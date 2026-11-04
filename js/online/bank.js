@@ -249,8 +249,9 @@ export function installBanker(g, bank, { sfx = () => {} } = {}) {
     const S0 = g.poi?.towns?.find((s) => s.id === 'elaia'); if (!S0) return false;
     const pr = (g.tradeSpots?.(S0) || []).find((m) => m.role === 'priest') || { x: S0.cx, z: S0.cz };
     let best = null, bd = Infinity;
-    for (const q of S0.spots?.plaza || []) { if (g.world.collide?.blocked?.(q.x, q.z, 1.2)) continue; const d = Math.abs(Math.hypot(q.x - pr.x, q.z - pr.z) - 10); if (d < bd) { bd = d; best = q; } }
+    for (const q of S0.spots?.plaza || []) { if (g.world.collide?.blocked?.(q.x, q.z, 1.2) || g.standClear && !g.standClear(S0, q.x, q.z, 2.6)) continue; const d = Math.abs(Math.hypot(q.x - pr.x, q.z - pr.z) - 10); if (d < bd) { bd = d; best = q; } } // (Roy 04.11: clear of the trades, Chiron, the guild master)
     best ||= { x: S0.cx - 6, z: S0.cz + 4 };
+    g.reserveStand?.(S0, best);
     B.x = best.x; B.z = best.z; B.ry = Math.atan2(S0.cx - best.x, S0.cz - best.z); B.pos.set(B.x, 0, B.z); return true;
   };
   const spawn = () => {
@@ -275,6 +276,6 @@ export function installBanker(g, bank, { sfx = () => {} } = {}) {
     const want2 = d < 7 ? Math.atan2(pl.x - B.x, pl.z - B.z) : B.ry; let da = want2 - B.rig.root.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); B.rig.root.rotation.y += da * Math.min(1, dt * 3);
     B.st.talk = g.ui?.speaker === 'banker'; animateRig(B.rig, dt, B.st);
   } });
-  g.banker = B;
+  g.banker = B; (g.talkFolk ||= new Set()).add(B); // (hover.js)
   return B;
 }

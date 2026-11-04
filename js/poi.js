@@ -435,7 +435,7 @@ function planSettlement(ctx, p) {
   for (const b of benches) for (const sx of [-.38, .38]) sp.seats.push({ ...at(b, sx, -.02), sit: true });
   for (const s of stalls) sp.stalls.push({ back: at(s, 0, .35), front: at(s, (R() - .5) * 1.4, 2.7, Math.PI) });
   if (shrine) sp.shrine = at(shrine, 0, 1.7, Math.PI);
-  if (temple) { sp.shrine = at(temple, 4.4, 9.8, 0); S.templeDoor = at(temple, 0, 8.4, 0); S.templeKeeper = at(temple, -4.4, 9.8, 0); }
+  if (temple) { sp.shrine = at(temple, 4.4, 9.8, 0); S.templeDoor = at(temple, 0, 8.4, 0); S.templeKeeper = keeperSpot(ctx, temple, at); }
   if (forge) sp.forge = at(forge, .75, .95, Math.PI);
   if (fire) for (const a of [0, 2.1, 4.2]) sp.out.push({ x: fire.x + Math.sin(a) * 2.2, z: fire.z + Math.cos(a) * 2.2, ry: a + Math.PI });
   for (let k = 0; k < 40 && sp.plaza.length < 8; k++) { const a = R() * TAU, d = 2.5 + R() * (plazaR - 3.5), [x, z] = S.ago ? S.ago.at((R() - .5) * 2 * (S.ago.hu - 2), (R() - .5) * 2 * (S.ago.hv - 2)) : [cx + Math.cos(a) * d, cz + Math.sin(a) * d]; if (!ctx.hitsLot(x, z, .4, .6) && !ctx.claimed(x, z, 1)) sp.plaza.push({ x, z, ry: R() * TAU }); }
@@ -444,6 +444,20 @@ function planSettlement(ctx, p) {
   planTownGreen(ctx, S);
   planCrowd(ctx, S);
   return S;
+}
+// Roy 04.11 (people inside walls): the temple keeper stands on the left of the steps; where another lot crowds the temple (at
+// Delphi the citadel's corner reaches its steps) that put her inside its walls. She takes the first of her places round the
+// steps that lies in no other lot, else the one furthest into the clear (the left of the steps everywhere it was free)
+// how far (m) a person at q stands clear of every planned lot but those of the given type (< 0: inside one)
+function lotRoom(ctx, q, skip) {
+  let m = Infinity; const i = Math.floor(q.x / 64), j = Math.floor(q.z / 64);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const l of ctx.grid.get((i + a) * 4096 + j + b) || []) if (l.type !== skip) m = Math.min(m, Math.hypot(l.x - q.x, l.z - q.z) - l.rad - .4);
+  return m;
+}
+function keeperSpot(ctx, temple, at) {
+  const room = (q) => lotRoom(ctx, q, 'townTemple');
+  const C = [at(temple, -4.4, 9.8, 0), at(temple, 4.4, 9.8, 0), at(temple, -4.4, 12.2, 0), at(temple, 4.4, 12.2, 0)];
+  return C.find((q) => room(q) >= 0) || C.reduce((b, q) => (room(q) > room(b) ? q : b), C[0]);
 }
 // ================================================================== walled towns
 // Cities, towns and V's home port get a curtain wall with towers and a gatehouse on every road, ring streets and
@@ -1036,8 +1050,16 @@ function planCrowd(ctx, S) {
     for (const q of road.pts) { if (Math.hypot(q[0] - cx, q[1] - cz) < S.r * 1.1) run.push([q[0] + 2.2, q[1]]); else if (run.length) break; }
     if (run.length > 1) C.paths.push({ pts: run, w: 2 });
   }
-  for (const q of S.spots.plaza.slice(0, S.big === 3 ? 8 : 4)) for (let k = 0; k < 2; k++) { const a = R() * TAU; C.idle.push({ x: q.x + Math.cos(a) * .7, z: q.z + Math.sin(a) * .7, ry: a + Math.PI }); }
+  // Roy 04.11 (people standing in one another): the two idlers of a plaza spot stood .7 m from it at random angles, so whoever
+  // rested on the spot (a townsman, the alchemist, Chiron...) had them in their body, and the two could share one place. Now they
+  // stand IDLE_R off, on two sides of it, and none where a trade or another kept spot is (keptSpots); the same draws as before
+  const kept = keptSpots(S, ctx), away = (x, z) => !kept.some((u) => Math.hypot(u.x - x, u.z - z) < IDLE_R) && !C.idle.some((u) => Math.hypot(u.x - x, u.z - z) < 1.2);
+  for (const q of S.spots.plaza.slice(0, S.big === 3 ? 8 : 4)) {
+    const a0 = R() * TAU, a1 = a0 + Math.PI * (.6 + R() * .8);
+    for (const a of [a0, a1]) { const x = q.x + Math.cos(a) * IDLE_R, z = q.z + Math.sin(a) * IDLE_R; if (away(x, z)) C.idle.push({ x, z, ry: a + Math.PI }); }
+  }
 }
+const IDLE_R = 1.5; // m from a plaza spot to the crowd's idlers round it
 
 // ================================================================== farmland and hamlets
 // Fields round every town and village outside its walls (Roy: "add farming areas around the cities"): a patchwork turned
@@ -1917,21 +1939,56 @@ const TRADE_WHERE = {
 };
 // where each trade keeps shop, the same on every visit (and on the maps): the weaponsmith by the forge, the armourer
 // behind the first free market stall, the trader at the far stall, the priest inside the temple of a walled town or
-// by the wayside shrine of a village. Without a forge or a free stall they keep a fixed corner of the square
-function tradeSpot(S, role) {
+// by the wayside shrine of a village. Without a forge or a free stall they keep a fixed corner of the square.
+// Roy 04.11 ("NPCs stand inside each other, you can't click them"): the corners were picked each on its own, so two trades
+// could share one (the artificer and the weaponsmith of a village with no forge on plaza[2]), or stand on a plaza spot a step
+// from another's, or on the smith's anvil spot. Now the trades are seated once per town, in a fixed order, each on the first of
+// its places that is SPACE (m) clear of the ones already given (the smith's forge, the temple keeper, the stalls' keepers);
+// with none clear, the next free plaza spot, else a step aside from its first choice. S.tradeAt keeps the answer.
+export const SPACE = 2; // m between two people who keep one spot
+const SPACE_REST = 1.4; // m between a townsman at rest and anyone else standing
+const TRADE_SEAT = ['priest', 'weaponsmith', 'armourer', 'trader', 'alchemist', 'crafter'];
+function tradeChoices(S, role) {
   const sp = S.spots, st = sp.stalls, nM = S.folk.reduce((n, f) => n + (f.role === 'merchant'), 0), last = st.length - 1;
   const stall = (i) => (i >= nM && i < st.length ? st[i].back : null), hasTrader = S.big >= 2;
+  const byForge = (lx, lz = .65) => { const a = sp.forge.ry - Math.PI, [dx, dz] = turn(lx, lz, a); return { x: sp.forge.x + dx, z: sp.forge.z + dz, ry: a, forge: true }; };
   switch (role) {
-    case 'priest': return S.templeDoor || sp.shrine || sp.plaza[0] || sp.well;
+    case 'priest': return [S.templeDoor || sp.shrine || sp.plaza[0] || sp.well];
     // by the forge, on the other side from the smith at the anvil, facing the street
-    case 'weaponsmith': return sp.forge ? (() => { const a = sp.forge.ry - Math.PI, [dx, dz] = turn(-2.45, .65, a); return { x: sp.forge.x + dx, z: sp.forge.z + dz, ry: a }; })() : stall(hasTrader && nM + 1 >= last ? -1 : nM + 1) || stall(hasTrader ? -1 : nM) || sp.plaza[2] || sp.well;
-    case 'armourer': return stall(nM < last ? nM : -1) || sp.plaza[2] || sp.well;
-    case 'trader': return stall(last > nM ? last : -1) || sp.plaza[3] || sp.well;
-    case 'alchemist': return sp.plaza[4] || sp.plaza[1] || sp.well;
+    case 'weaponsmith': return sp.forge ? [byForge(-2.45), byForge(-2.6, -1.5)] : [stall(hasTrader && nM + 1 >= last ? -1 : nM + 1), stall(hasTrader ? -1 : nM), sp.plaza[2], sp.well];
+    case 'armourer': return [stall(nM < last ? nM : -1), sp.plaza[2], sp.well];
+    case 'trader': return [stall(last > nM ? last : -1), sp.plaza[3], sp.well];
+    case 'alchemist': return [sp.plaza[4], sp.plaza[1], sp.well];
     // online only: the artificer by the forge, on the far side from the weaponsmith (else a corner of the square)
-    case 'crafter': return sp.forge ? (() => { const a = sp.forge.ry - Math.PI, [dx, dz] = turn(2.45, .65, a); return { x: sp.forge.x + dx, z: sp.forge.z + dz, ry: a }; })() : sp.plaza[5] || sp.plaza[2] || sp.well;
+    case 'crafter': return sp.forge ? [byForge(2.45, -.3), byForge(2.6, -1.5)] : [sp.plaza[5], sp.plaza[2], sp.well]; // (Roy 04.11: a step out from the hearth's face, not in it)
   }
-  return null;
+  return [];
+}
+// the spots of a town that someone keeps (a trade, the smith at the anvil, the temple keeper, a stall's keeper): no one else stands there
+// (ctx: while the town is planned, the lots: a place by the forge that falls in another lot, a house behind it, is passed over)
+export function keptSpots(S, ctx) {
+  if (S.kept) return S.kept;
+  const sp = S.spots || {}, out = [];
+  if (sp.forge && S.folk?.some((f) => f.role === 'smith')) out.push(sp.forge);
+  if (S.templeKeeper && S.folk?.some((f) => f.role === 'acolyte')) out.push(S.templeKeeper);
+  for (const f of S.folk || []) if (f.role === 'merchant' && sp.stalls?.[f.i]) out.push(sp.stalls[f.i].back);
+  const at = S.tradeAt = {}, clear = (q) => q && !out.some((u) => Math.hypot(u.x - q.x, u.z - q.z) < SPACE) && (!q.forge || !ctx || lotRoom(ctx, q, 'forge') >= 0);
+  for (const role of TRADE_SEAT) {
+    if (!S.folk?.some((f) => f.role === role)) continue;
+    const c = tradeChoices(S, role).filter(Boolean), inside = role === 'priest' && !!S.templeDoor;
+    let q = inside ? c[0] : c.find(clear) || (sp.plaza || []).find(clear);
+    if (!q && c[0]) { // a step aside from the first choice, round it
+      for (let d = SPACE; d <= SPACE * 2 && !q; d += .5) for (let k = 0; k < 8 && !q; k++) { const a = k / 8 * TAU, p = { x: c[0].x + Math.cos(a) * d, z: c[0].z + Math.sin(a) * d, ry: c[0].ry }; if (clear(p)) q = p; }
+    }
+    q ||= c[0] || null;
+    at[role] = q;
+    if (q && !inside) out.push(q); // (the priest inside the temple stands in there, not at its door)
+  }
+  return (S.kept = out);
+}
+function tradeSpot(S, role) {
+  if (!S.tradeAt) keptSpots(S);
+  return S.tradeAt[role] || null;
 }
 // a hanging sign beside a trade: a post, an arm and a board with the trade's own icon (the one the maps use)
 const signTex = {};
@@ -2178,7 +2235,8 @@ class Townsfolk {
       S, f, mode: 'idle', t: .5 + Math.random() * 2, spot: null, target: null, hidden: false, talking: false, onTalk: null,
       speed: 1.05 + (hashStr(f.id + 's') % 40) / 100, partner: null, last: -1,
     };
-    const s0 = this.homeSpot(npc) || S.spots.plaza[0] || { x: S.cx, z: S.cz, ry: 0 }, dn = this.dryNear(s0.x, s0.z), start = dn ? { ...s0, ...dn } : s0; // (Roy 27.10: never standing in the water)
+    const s0 = this.homeSpot(npc) || S.spots.plaza[0] || { x: S.cx, z: S.cz, ry: 0 }, dn = this.dryNear(s0.x, s0.z), start0 = dn ? { ...s0, ...dn } : s0; // (Roy 27.10: never standing in the water)
+    const start = this.keeps(npc) ? start0 : this.freeAt(npc, start0) || start0; // (Roy 04.11: not into someone already standing there)
     rig.root.position.set(start.x, g.world.ground(start.x, start.z), start.z);
     rig.root.rotation.y = npc.facing = start.ry || 0;
     g.scene.add(rig.root);
@@ -2270,9 +2328,66 @@ class Townsfolk {
     for (let d = 1; d <= 12; d += 1) for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (!this.wet(px, pz) && !this.g.world.collide.blocked(px, pz, .3)) return { x: px, z: pz }; }
     return null;
   }
+  // ---------------------------------------------------------------- room to stand (Roy 04.11: "lots of NPCs stand inside each
+  // other, so you can't click them"). The trades and the temple keeper keep their own spot (keptSpots: placed apart at the
+  // source); everyone else, wherever they stop (a door, a plaza spot, the well, a stall's front, a chat), stops SPACE_REST clear
+  // of the others standing or headed there, of the kept spots, of the people who are not townsfolk (the story's, the halls',
+  // Chiron, the guild master, the banker: g.speakers) and of the crowd's idlers; else a step aside, else another errand
+  keeps(npc) { return SHOP_ROLES.has(npc.role) || npc.role === 'acolyte'; }
+  others(S) {
+    const now = this.g.time || 0;
+    if (S.othersT !== undefined && now - S.othersT < 1 && S.others) return S.others;
+    const g = this.g, out = [], R2 = (S.r || 40) + 30;
+    for (const [key, rig] of Object.entries(g.speakers || {})) {
+      const r = rig?.root; if (key.startsWith('tf_') || !r || r === g.player?.rig?.root || !r.visible || r.parent !== g.scene) continue; // (tf_: the townsfolk themselves)
+      if (Math.hypot(r.position.x - S.cx, r.position.z - S.cz) < R2) out.push({ x: r.position.x, z: r.position.z, r: SPACE });
+    }
+    for (const q of S.reserved || []) out.push({ x: q.x, z: q.z, r: SPACE }); // (Chiron is long: two metres round them)
+    for (const T0 of g.poiCrowds?.towns || []) if (T0.id === S.id) for (const q of T0.idle) out.push(q);
+    S.othersT = now; return (S.others = out);
+  }
+  taken(npc, x, z, gap = SPACE_REST) {
+    const S = npc.S;
+    for (const o of S.npcs) {
+      if (o === npc || o.hidden) continue;
+      const q = o.mode === 'walk' && o.target ? o.target : o.pos;
+      if (Math.hypot(q.x - x, q.z - z) < gap) return true;
+    }
+    const own = S.spots && this.homeSpot(npc); // (the smith's anvil and a merchant's own stall are theirs to stand at)
+    if (S.spots && keptSpots(S).some((q) => q !== own && Math.hypot(q.x - x, q.z - z) < Math.max(gap, 1.6))) return true; // (a trade, with the sign at her side, wants a little more room)
+    return this.others(S).some((q) => Math.hypot(q.x - x, q.z - z) < Math.max(gap, q.r || 0));
+  }
+  // a kept spot that the buildings, once up, show to be inside a solid (Pella's and Delphi's temple keeper stood in the citadel's
+  // walls, which reach over the temple's steps there): moved out to the nearest open ground, for good (the spot object itself, so
+  // the maps, the quests and her walks home all follow); a stall's keeper behind the counter is meant to be there
+  unwall(n) {
+    const h = this.homeSpot(n), C = this.g.world.collide;
+    if (!h || h.unwalled || n.S.spots.stalls.some((s) => s.back === h)) return;
+    const q = { x: h.x, z: h.z }; if (!C.resolve(q, .15, false) || Math.hypot(q.x - h.x, q.z - h.z) < .4) return;
+    const o = { x: h.x, z: h.z }; C.resolve(o, .5, false); if (this.wet(o.x, o.z)) return;
+    h.x = o.x; h.z = o.z; h.unwalled = true; n.S.tradeMarks = null; n.S.othersT = undefined;
+    this.goTo(n, h, 'idle', 4);
+  }
+  // the spot itself when it is clear, else the nearest clear, dry, open place a step or two round it (null: none; a bench
+  // seat is taken or not, never shifted)
+  freeAt(npc, spot) {
+    const C = this.g.world.collide, own = this.homeSpot(npc);
+    // (a spot inside a solid, a chat's middle in a stall, is never reached: the walk ends pressed to its edge, where the stall's
+    // keeper steps out too. Her own spot, a seat, is hers however it stands)
+    if (!this.taken(npc, spot.x, spot.z) && (spot.sit || own && Math.hypot(spot.x - own.x, spot.z - own.z) < .05 || !C.blocked(spot.x, spot.z, .3))) return spot;
+    if (spot.sit) return null;
+    const a0 = (hashStr(npc.id) % 360) * Math.PI / 180;
+    for (const d of [1.4, 2, 2.6]) for (let k = 0; k < 8; k++) {
+      const a = a0 + k * TAU / 8, x = spot.x + Math.cos(a) * d, z = spot.z + Math.sin(a) * d;
+      if (this.wet(x, z) || C.blocked(x, z, .35) || this.taken(npc, x, z)) continue;
+      return { x, z, ry: spot.ry };
+    }
+    return null;
+  }
   goTo(npc, spot, then, dur) {
     if (!spot || this.wet(spot.x, spot.z) || !this.pathOK(npc, spot.x, spot.z)) return false;
     if (spot.occ && spot.occ !== npc) return false;
+    if (then !== 'home' && !this.keeps(npc)) { const f = this.freeAt(npc, spot); if (!f) return false; spot = f; }
     const route = this.route(npc, spot.x, spot.z); if (!route) return false; // (Roy 27.10: never across the water: another errand)
     if (npc.spot && npc.spot !== spot) npc.spot.occ = null;
     npc.spot = spot; spot.occ = npc;
@@ -2289,7 +2404,7 @@ class Townsfolk {
     const stay = (spot, mode, d0, d1) => this.goTo(npc, spot, mode, d0 + R() * (d1 - d0));
     const Bh = archetype(role).behavior, busy = R() < (Bh.share ?? 0) ? 'work' : 'idle'; // round 33 (NPC): the role's work loop at its spot, part of the time (npcs.js)
     if (role === 'smith' && sp.forge && r < .72 && stay(sp.forge, 'work', 10, 22)) return;
-    if (role === 'merchant' && sp.stalls[npc.f.i] && r < .8 && stay(sp.stalls[npc.f.i].back, busy, 10, 24)) return;
+    if (role === 'merchant' && sp.stalls[npc.f.i] && stay(sp.stalls[npc.f.i].back, busy, 10, 24)) return; // (Roy 04.11: always at her stall: off on errands she came back wedged against its edge, in someone's place)
     // the trades never leave their spot, day or night, so V always finds them in the same place
     if (SHOP_ROLES.has(role) || role === 'acolyte') { const h = this.homeSpot(npc); if (h && this.goTo(npc, { x: h.x, z: h.z, ry: h.ry }, busy, 20 + R() * 20)) return; npc.mode = 'idle'; npc.t = 4; return; }
     if (role === 'guard') { const h = r < .7 ? this.homeSpot(npc) : this.post(npc, 1); if (h && this.goTo(npc, { ...h }, r < .7 ? 'work' : 'idle', r < .7 ? 18 + R() * 20 : 6 + R() * 6)) return; }
@@ -2307,7 +2422,7 @@ class Townsfolk {
       if (other) {
         const mx = (npc.pos.x + other.pos.x) / 2, mz = (npc.pos.z + other.pos.z) / 2, a = Math.atan2(other.pos.x - npc.pos.x, other.pos.z - npc.pos.z);
         const d = 10 + R() * 6;
-        const s1 = { x: mx - Math.sin(a) * .65, z: mz - Math.cos(a) * .65, ry: a }, s2 = { x: mx + Math.sin(a) * .65, z: mz + Math.cos(a) * .65, ry: a + Math.PI };
+        const s1 = { x: mx - Math.sin(a) * .7, z: mz - Math.cos(a) * .7, ry: a }, s2 = { x: mx + Math.sin(a) * .7, z: mz + Math.cos(a) * .7, ry: a + Math.PI };
         if (this.goTo(npc, s1, 'chat', d)) { if (this.goTo(other, s2, 'chat', d)) { npc.partner = other; other.partner = npc; return; } }
       }
     }
@@ -2317,6 +2432,7 @@ class Townsfolk {
     if (k < .82 && sp.doors.length && stay(pickArr(sp.doors), 'idle', 6, 14)) return;
     if (night && sp.out.length && stay(pickArr(sp.out), 'idle', 8, 16)) return;
     if (sp.plaza.length && stay({ ...pickArr(sp.plaza) }, 'idle', 4, 10)) return;
+    if (this.taken(npc, npc.pos.x, npc.pos.z)) { const f = this.freeAt(npc, { x: npc.pos.x, z: npc.pos.z, ry: npc.facing }); if (f && stay(f, 'idle', 3, 7)) return; } // (Roy 04.11: not left standing in someone)
     npc.mode = 'idle'; npc.t = 3 + R() * 4;
   }
   step(npc, dt) {
@@ -2345,7 +2461,7 @@ class Townsfolk {
       // V standing in the way: wait
       if (dP < 1.1 && ((P.x - npc.pos.x) * dx + (P.z - npc.pos.z) * dz) > 0) { a.moving = false; return; }
       const s = Math.min(d, npc.speed * dt), nx = npc.pos.x + dx / d * s, nz = npc.pos.z + dz / d * s;
-      { const w1 = g.world.depthAt(nx, nz); if (w1 > 0 && w1 >= g.world.depthAt(npc.pos.x, npc.pos.z)) { npc.mode = 'idle'; npc.t = 1; a.moving = false; return; } } // (Roy 27.10: not one step into the water, however shallow; out of it, always)
+      { const w1 = g.world.depthAt(nx, nz); if (w1 > 0 && w1 >= g.world.depthAt(npc.pos.x, npc.pos.z)) { npc.mode = 'idle'; npc.t = this.taken(npc, npc.pos.x, npc.pos.z) ? .1 : 1; a.moving = false; return; } } // (Roy 27.10: not one step into the water, however shallow; out of it, always)
       const ox = npc.pos.x, oz = npc.pos.z;
       npc.pos.x = nx; npc.pos.z = nz;
       g.world.resolve(npc.pos, .32);
@@ -2355,7 +2471,7 @@ class Townsfolk {
       a.moving = true; a.speed = .42 + npc.speed * .1;
       if (d < npc.best - .3) { npc.best = d; npc.stuck = 0; }
       else if ((npc.stuck += dt) > 1 && !npc.replan) { npc.replan = true; npc.stuck = 0; npc.best = Infinity; const r2 = this.route(npc, npc.target.x, npc.target.z); if (r2) npc.route = r2.length ? r2 : null; } // (v31: held up: look for a way round once, on dry land)
-      else if (npc.stuck > 2.5) { npc.mode = 'idle'; npc.t = .5 + Math.random(); a.moving = false; }
+      else if (npc.stuck > 2.5) { npc.mode = 'idle'; npc.t = this.taken(npc, npc.pos.x, npc.pos.z) ? .1 : .5 + Math.random(); a.moving = false; } // (Roy 04.11: held up in someone's place: choose again at once)
       return;
     }
     a.moving = false;
@@ -2418,7 +2534,7 @@ class Townsfolk {
       const night = this.night();
       for (const n of this.all) {
         if (n.hidden && (!night || n.f.nightOut) && n.mode === 'home' && (n.t -= .5) <= 0) {
-          const h0 = this.homeSpot(n), h = h0 && (this.dryNear(h0.x, h0.z) || h0); if (h) { n.pos.set(h.x, g.world.ground(h.x, h.z), h.z); }
+          const h0 = this.homeSpot(n), h1 = h0 && (this.dryNear(h0.x, h0.z) || h0), h = h1 && (this.keeps(n) ? h1 : this.freeAt(n, h1) || h1); if (h) { n.pos.set(h.x, g.world.ground(h.x, h.z), h.z); }
           this.hide(n, false); n.mode = 'idle'; n.t = .5 + Math.random() * 2;
         } else if (!n.hidden && night && !n.f.nightOut && n.mode !== 'walk' && !n.talking && Math.random() < .15) { n.t = 0; }
       }
@@ -2430,6 +2546,14 @@ class Townsfolk {
         if (!n.asleep) this.awake.push(n);
         n.rig.root.visible = !n.hidden && d < 95;
         n.rig.root.userData.rbLazy = n.asleep; // (rigbatch.js: the ones that hold still are checked every 16th frame)
+      }
+      for (const n of this.awake) if (this.keeps(n) && !n.inside && n.mode !== 'walk' && !n.talking) this.unwall(n);
+      // (Roy 04.11) whoever still finds themselves at rest in someone's place chooses again now; one wedged there, against a
+      // stall or a wall with no way out, steps to the nearest clear place beside it
+      for (const n of this.awake) {
+        if (this.keeps(n) || n.hidden || n.talking || n.mode === 'walk' || n.mode === 'sit' || !this.taken(n, n.pos.x, n.pos.z)) { n.kicked = 0; continue; }
+        if ((n.kicked = (n.kicked || 0) + 1) < 3) { n.t = Math.min(n.t, .05); continue; }
+        const f = this.freeAt(n, { x: n.pos.x, z: n.pos.z, ry: n.facing }); if (f && f !== n.spot) { n.pos.set(f.x, g.world.ground(f.x, f.z), f.z); n.kicked = 0; if (n.spot) n.spot.occ = null; n.spot = null; }
       }
     }
     // new villagers. Roy 27.10 (stutters on the way into a town): building one takes 10-50 ms, and a town's twenty came one
@@ -2578,17 +2702,25 @@ export function registerPOIs(g) {
     }
     return null;
   };
+  // Roy 04.11 (people standing in one another): where someone who is not a townsman may stand for good in a town (online: the
+  // guild master, Chiron, the banker): SPACE clear of the kept spots (the trades, the smith, the stalls' keepers, the temple
+  // keeper) and of those placed so before; reserveStand records the place (the townsfolk keep off it too: Townsfolk.others)
+  g.standClear = (S, x, z, gap = SPACE) => !keptSpots(S).some((q) => Math.hypot(q.x - x, q.z - z) < gap) && !(S.reserved || []).some((q) => Math.hypot(q.x - x, q.z - z) < gap);
+  g.reserveStand = (S, q, r = 2.2) => {
+    (S.reserved ||= []).push({ x: q.x, z: q.z }); S.othersT = undefined;
+    for (const u of S.crowd?.idle || []) { const dx = u.x - q.x, dz = u.z - q.z, d = Math.hypot(dx, dz); if (d < r) { const k = d > .01 ? r / d : 0; u.x = q.x + (k ? dx * k : r); u.z = q.z + (k ? dz * k : 0); } } // (the crowd's idlers there step back: citykit Crowds keeps these objects)
+  };
   // the trades of a town for the maps (maps.js): where each keeps shop, what it sells
   const ORDER = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
   g.tradeSpots = (S) => S.tradeMarks ||= (S.folk || []).filter((f) => SHOP_ROLES.has(f.role)).sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role)).map((f) => {
     const q = tradeSpot(S, f.role);
-    return q && { role: f.role, x: q.x, z: q.z, name: TRADE_NAME[f.role], text: TRADE_WHERE[f.role === 'priest' && S.templeDoor ? 'temple' : (f.role === 'weaponsmith' || f.role === 'crafter') && !S.spots.forge ? f.role + 'Square' : f.role] };
+    return q && { role: f.role, x: q.x, z: q.z, name: TRADE_NAME[f.role], text: TRADE_WHERE[f.role === 'priest' && S.templeDoor ? 'temple' : (f.role === 'weaponsmith' || f.role === 'crafter') && !q.forge ? f.role + 'Square' : f.role] };
   }).filter(Boolean);
   // the first time V walks into a town, a note of who keeps shop there and where (never in the prologue or a cutscene)
   const tradeNote = (S) => {
     if (g.flags.tradesSeen?.[S.id] || g.cutscene || g.state !== 'play' || !g.story || g.story.ch === 'prologue' || g.ui?.modal) return;
     (g.flags.tradesSeen ||= {})[S.id] = 1;
-    const W = { weaponsmith: S.spots.forge ? L('מוכר הנשק ליד הנפחייה', 'the weaponsmith by the forge') : L('מוכר הנשק בכיכר', 'the weaponsmith on the square'), armourer: L('השריונאי בשוק', 'the armourer at the market'),
+    const W = { weaponsmith: tradeSpot(S, 'weaponsmith')?.forge ? L('מוכר הנשק ליד הנפחייה', 'the weaponsmith by the forge') : L('מוכר הנשק בכיכר', 'the weaponsmith on the square'), armourer: L('השריונאי בשוק', 'the armourer at the market'),
       trader: L('הסוחר הנודד בקצה השוק', 'the trader at the end of the market'), priest: S.templeDoor ? L('הכוהן בתוך המקדש', 'the priest inside the temple') : L('הכוהן ליד המקדשון', 'the priest by the shrine'), alchemist: L('האלכימאי בכיכר', 'the alchemist on the square'), crafter: L('האומנית', 'the artificer') };
     const list = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'].filter((r) => S.folk.some((f) => f.role === r)).map((r) => t(W[r]));
     g.ui?.toast?.(`<b>${t(S.p.name)}</b>: ${list.join(' · ')}`, 6500);

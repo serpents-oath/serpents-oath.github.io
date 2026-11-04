@@ -17,7 +17,7 @@ export function guildmasterSpot(g, S0) {
   if (S0.spots.well) trades.push(S0.spots.well);
   let best = null, bs = -1;
   for (const p of S0.spots.plaza || []) {
-    if (g.world?.collide?.blocked?.(p.x, p.z, .6)) continue;
+    if (g.world?.collide?.blocked?.(p.x, p.z, .6) || g.standClear && !g.standClear(S0, p.x, p.z)) continue; // (Roy 04.11: not on a spot someone keeps)
     const d = Math.min(...trades.map((q) => Math.hypot(q.x - p.x, q.z - p.z)), 99);
     if (d > bs) { bs = d; best = p; }
   }
@@ -28,6 +28,7 @@ export function guildmasterSpot(g, S0) {
 export function placeGuildmaster(g, { onTalk } = {}) {
   const S0 = g.poi?.towns?.find((s) => s.id === GM_TOWN); if (!S0 || !g.scene || !g.world) return null;
   const at = guildmasterSpot(g, S0), rig = makeGuildmaster(11, '#d8a838');
+  g.reserveStand?.(S0, at);
   const y = g.world.ground(at.x, at.z);
   rig.root.position.set(at.x, y, at.z); rig.root.rotation.y = at.ry;
   g.scene.add(rig.root);
@@ -42,5 +43,7 @@ export function placeGuildmaster(g, { onTalk } = {}) {
     st.talk = g.ui?.speaker === GM_KEY;
     const ad = animLod.step(rig, dt, pos, st.talk); if (ad) animateRig(rig, ad, st); // (Perf, Roy 31.10: animlod.js)
   } });
-  return { rig, pos, it, at };
+  const gm = { rig, pos, it, at };
+  (g.talkFolk ||= new Set()).add(gm); // (hover.js: the mouse over them shows the talk cursor)
+  return gm;
 }

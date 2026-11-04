@@ -43,7 +43,7 @@ const live = (it) => !it.hidden && (!it.cond || it.cond());
 const TALK_KINDS = new Set(['story', 'quest', 'trader']);
 function talkable(g, n) {
   if (n.hidden || n.asleep || n.talking || n.rig?.root?.visible === false) return false;
-  if (n.interact) return live(n.interact); // a villager (poi.js): her own talk spot
+  const own = n.interact || n.it; if (own) return live(own); // a villager (poi.js), a hall's or the square's person online (n.it): their own talk spot
   for (const it of g.interactables) {
     if (it.pos === n.pos) { if (live(it)) return true; continue; }
     if (TALK_KINDS.has(it.kind) && Math.hypot(it.pos.x - n.pos.x, it.pos.z - n.pos.z) < 1.2 && live(it)) return true;
@@ -82,6 +82,7 @@ export function createHover(g, canvas, input) {
       if (g.villagers) for (const n of g.villagers.values()) folk.push(n);
       for (const n of Object.values(g.npcs || {})) folk.push(n);
       if (g.encounters?.trader) folk.push(g.encounters.trader);
+      for (const n of g.talkFolk || []) folk.push(n); // online: the halls' people, Chiron, the guild master, the banker (Roy 04.11)
       for (const n of folk) {
         if (!n?.pos || !n.rig || Math.abs(n.pos.x - p.x) > NPC_R || Math.abs(n.pos.z - p.z) > NPC_R) continue;
         const s = shapeOf(n, n.rig, .32); if (!s) continue;
