@@ -47,15 +47,21 @@ export const UNLOCK = { shield: 1, sword1: 1, axe1: 5, sword2: 10, axe2: 20, spe
 export const MASTERY_LEVEL = 100, MASTERY_DMG = .85; // spec 4.2: a two-hander in one hand with a shield, at 85% weapon damage
 // tempo: swings a second relative to a sword; dps: damage per second relative to a sword (hit = ref x dps / tempo);
 // as / cr: the weapon's own attack-speed and crit contributions at item level 1; cleave: foes one swing can land on
+// Attack speed (Roy, small-fixes): the whole basic combo of every weapon takes about as long as three of the bow's shots (the
+// bow's own combo, tempo .9: about 2.1 s, see comboTime below). TEMPO_FIT is the tempo that gives each style that length
+// (solved from comboTime; tests/attack_speed.mjs checks it against the real engine), so a sword, an axe, a spear, a pair of
+// blades, a dagger, a wand and a staff all swing at one cadence; a weapon's attack-speed stat still speeds it up from there.
+// The blow is sized from the cadence (blowOf), so damage a second is unchanged: a slower combo hits harder.
+export const TEMPO_FIT = { blade: .583, twohand: .851, polearm: .702, spear: .57, dual: 1.123 };
 export const CATS = {
   shield: { hands: 'off', style: null, name: L('מגן', 'Shield'), nameHe: 'מגן', def: .22, hp: .2, block: true },
-  sword1: { hands: 1, style: 'blade', name: L('חרב ליד אחת', 'One-handed sword'), nameHe: 'חרב', tempo: 1.0, reach: 2.3, dps: 1.0, as: .08, cr: .05, cleave: 2 },
-  axe1: { hands: 1, style: 'blade', name: L('גרזן ליד אחת', 'One-handed axe'), nameHe: 'גרזן', tempo: .85, reach: 2.2, dps: 1.04, as: .05, cr: .04, cleave: 2 },
-  sword2: { hands: 2, style: 'twohand', mastery: 'blade', name: L('חרב דו־ידנית', 'Two-handed sword'), nameHe: 'חרב־ענק', tempo: .72, reach: 2.9, dps: 1.1, as: .06, cr: .05, cleave: 3 },
-  axe2: { hands: 2, style: 'twohand', mastery: 'blade', name: L('גרזן דו־ידני', 'Two-handed axe'), nameHe: 'גרזן־ענק', tempo: .62, reach: 2.8, dps: 1.14, as: .04, cr: .04, cleave: 3 },
-  spear2: { hands: 2, style: 'polearm', mastery: 'spear', name: L('חנית דו־ידנית', 'Two-handed spear'), nameHe: 'חנית', tempo: .82, reach: 3.6, dps: 1.05, as: .07, cr: .06, cleave: 3 },
-  dualSword: { hands: 'pair', style: 'dual', name: L('זוג חרבות', 'Dual swords'), nameHe: 'צמד חרבות', tempo: 1.7, reach: 2.05, dps: 1.1, as: .10, cr: .08, cleave: 2 },
-  dualAxe: { hands: 'pair', style: 'dual', name: L('זוג גרזנים', 'Dual axes'), nameHe: 'צמד גרזינים', tempo: 1.45, reach: 2.1, dps: 1.15, as: .07, cr: .06, cleave: 2 },
+  sword1: { hands: 1, style: 'blade', name: L('חרב ליד אחת', 'One-handed sword'), nameHe: 'חרב', tempo: TEMPO_FIT.blade, reach: 2.3, dps: 1.0, as: .08, cr: .05, cleave: 2 },
+  axe1: { hands: 1, style: 'blade', name: L('גרזן ליד אחת', 'One-handed axe'), nameHe: 'גרזן', tempo: TEMPO_FIT.blade, reach: 2.2, dps: 1.04, as: .05, cr: .04, cleave: 2 },
+  sword2: { hands: 2, style: 'twohand', mastery: 'blade', name: L('חרב דו־ידנית', 'Two-handed sword'), nameHe: 'חרב־ענק', tempo: TEMPO_FIT.twohand, reach: 2.9, dps: 1.1, as: .06, cr: .05, cleave: 3 },
+  axe2: { hands: 2, style: 'twohand', mastery: 'blade', name: L('גרזן דו־ידני', 'Two-handed axe'), nameHe: 'גרזן־ענק', tempo: TEMPO_FIT.twohand, reach: 2.8, dps: 1.14, as: .04, cr: .04, cleave: 3 },
+  spear2: { hands: 2, style: 'polearm', mastery: 'spear', name: L('חנית דו־ידנית', 'Two-handed spear'), nameHe: 'חנית', tempo: TEMPO_FIT.polearm, reach: 3.6, dps: 1.05, as: .07, cr: .06, cleave: 3 },
+  dualSword: { hands: 'pair', style: 'dual', name: L('זוג חרבות', 'Dual swords'), nameHe: 'צמד חרבות', tempo: TEMPO_FIT.dual, reach: 2.05, dps: 1.1, as: .10, cr: .08, cleave: 2 },
+  dualAxe: { hands: 'pair', style: 'dual', name: L('זוג גרזנים', 'Dual axes'), nameHe: 'צמד גרזינים', tempo: TEMPO_FIT.dual, reach: 2.1, dps: 1.15, as: .07, cr: .06, cleave: 2 },
   helmet: { armor: true, name: L('קסדה', 'Helmet'), nameHe: 'קסדת', def: .22, hp: .2, power: .5, crit: .012 },
   body: { armor: true, name: L('שריון גוף מלא', 'Full-body armor'), nameHe: 'שריון', def: .36, hp: .3 },
   boots: { armor: true, name: L('מגפיים', 'Boots'), nameHe: 'מגפי', def: .14, hp: .14, move: .8, as: .02 },
@@ -108,6 +114,12 @@ export const STYLE_T = {
 };
 // FRAME: the reference frame (60 a second). A hit-stop runs whole frames (main.js counts it down by each frame's dt: a
 // .05 s stop is 4 frames at 60 Hz), and the finisher's pause ends on a frame too, so the timing is counted in frames
+// the pace the engine swings a style at (entities.js startMove): the fitted tempo times the weapon's own rate (its attack-speed
+// stat and her gear's; 1 for the old named weapons, whose hand-set speed no longer sets the cadence). A style without a fit
+// (a bow with no arrows) keeps the weapon's own speed.
+export const paceOf = (W) => (TEMPO_FIT[W.style] ? TEMPO_FIT[W.style] * (W.rate ?? 1) : W.speed || 1);
+// the same cadence for a style held another way (a two-hander in one hand by mastery plays the sword's moves: the sword's pace)
+export const tempoIn = (C, style) => (style === C.style || !TEMPO_FIT[style] || !TEMPO_FIT[C.style] ? C.tempo : C.tempo * TEMPO_FIT[style] / TEMPO_FIT[C.style]);
 export const FINISH_PAUSE = .25 * ATK_SLOW, CHAIN_PAD = .12, STOP_KEEP = .16, FRAME = 1 / 60;
 const stopWall = (s) => (Math.floor(s / FRAME + 1e-6) + 1) * FRAME * (1 - STOP_KEEP);
 // wall-clock seconds one whole combo takes when she keeps attacking, at weapon speed sp
@@ -125,7 +137,7 @@ export const DUAL_EDGE = { dualSword: { vs: 'sword2', edge: 1.175 }, dualAxe: { 
 export const critExp = (cr) => 1 + .75 * (CRIT_BASE + cr);
 export function sustained(cat, lvl = 100, stance) { // expected damage per second of a category's NORMAL blow at its level (x her power), tooltip maths
   const C = CATS[cat], asF = LEVEL_SCALE.atkSpeed(lvl), crF = LEVEL_SCALE.crit(lvl), m = stance === 'mastery' && C.mastery;
-  return blowOf(C) * (m ? MASTERY_DMG : 1) * styleRate(m ? C.mastery : C.style, C.tempo * (1 + C.as * asF)) * critExp(C.cr * crF);
+  return blowOf(C) * (m ? MASTERY_DMG : 1) * styleRate(m ? C.mastery : C.style, tempoIn(C, m ? C.mastery : C.style) * (1 + C.as * asF)) * critExp(C.cr * crF);
 }
 for (const [d, { vs, edge }] of Object.entries(DUAL_EDGE)) {
   const D = CATS[d]; D.dps = 1; const one = sustained(d);
@@ -272,7 +284,7 @@ export function setPassiveText(setId, stage) { const P = SET_PASSIVES[setId]; re
 const HPS_REF = hitsPerSec('blade', CATS.sword1.tempo * (1 + CATS.sword1.as));
 export function procMul(cat, stance) {
   const C = CATS[cat]; if (!C?.style) return 1;
-  return r4(HPS_REF / hitsPerSec(stance === 'mastery' && C.mastery ? C.mastery : C.style, C.tempo * (1 + C.as)));
+  return r4(HPS_REF / hitsPerSec(stance === 'mastery' && C.mastery ? C.mastery : C.style, tempoIn(C, stance === 'mastery' && C.mastery ? C.mastery : C.style) * (1 + C.as)));
 }
 export const PROC_MUL = Object.fromEntries(Object.keys(CATS).filter((c) => CATS[c].style).map((c) => [c, procMul(c)]));
 // the handling lines (addendum 7) with the numbers the cadence above gives: the pair's edge and what the shield gives back
@@ -293,7 +305,7 @@ for (const c of ['sword2', 'axe2', 'spear2']) {
 export function loadoutDps(def, st, stance) {
   const C = CATS[def.cat]; if (!C?.style) return null;
   const m = stance === 'mastery' && C.mastery;
-  return r4(st.power * (m ? MASTERY_DMG : 1) * styleRate(m ? C.mastery : C.style, C.tempo * (1 + st.atkSpeed)) * critExp(st.crit));
+  return r4(st.power * (m ? MASTERY_DMG : 1) * styleRate(m ? C.mastery : C.style, tempoIn(C, m ? C.mastery : C.style) * (1 + st.atkSpeed)) * critExp(st.crit));
 }
 export const FAMILIES = {
   hunter: { name: L('אדם / צייד', 'Human / Hunter'), el: null, colors: ['#f0e0c0', '#a07850'], passive: { name: L('מרדף', 'Pursuit'), kind: 'pursuit', every: 4, dmg: .3, icd: 0,
@@ -727,7 +739,7 @@ export function effectiveWeapon(w, eq, stats) {
   let style = w.style;
   if (eq.stance === 'mastery' && C?.mastery) style = C.mastery;
   const as = Math.min(CAPS.atkSpeed, stats.atkSpeed || 0); // armour, wings, boots and the set package (the weapon's own is in w.speed already)
-  return { ...w, style, dmg: Math.round(w.dmg * eq.gripMul * 10) / 10, skill: w.cat && C?.tempo ? r4(w.dmg * eq.gripMul * styleRate(style, C.tempo) / RB * (C.skillK || 1)) : undefined, speed: r4(w.speed * (1 + as)), stance: eq.stance, gripMul: eq.gripMul, baseStyle: w.style };
+  return { ...w, style, dmg: Math.round(w.dmg * eq.gripMul * 10) / 10, skill: w.cat && C?.tempo ? r4(w.dmg * eq.gripMul * styleRate(style, tempoIn(C, style)) / RB * (C.skillK || 1)) : undefined, speed: r4(w.speed * (1 + as)), rate: r4((w.cat && C?.tempo ? w.speed / C.tempo : 1) * (1 + as)), stance: eq.stance, gripMul: eq.gripMul, baseStyle: w.style };
 }
 
 // ------------------------------------------------------------------ itemInfo (the UI contract)

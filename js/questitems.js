@@ -27,6 +27,7 @@ import { iconFor } from './weapons.js';
 import { questBanner } from './questlog.js';
 import { PLACES } from './terrain.js';
 
+const BY0 = (id) => QUESTS.find((q) => q.id === id);
 let cacheN = -1, BYITEM = new Map(); // item id -> [[quest, step index, step]]
 function table() {
   if (QUESTS.length === cacheN) return BYITEM;
@@ -48,7 +49,7 @@ export function questItemState(g, id) {
   let best = null;
   for (const [q, i, s] of T) {
     const st = Qs?.act?.[q.id]; if (!st) continue;
-    const state = st.s === i ? 'open' : st.s > i ? 'full' : null; if (!state) continue;
+    const state = (Qs.openSteps ? Qs.openSteps(q).includes(i) : st.s === i) ? 'open' : st.s > i ? 'full' : null; if (!state) continue;
     const r = { q, i, s, need: s.n, have, state, room: state === 'open' ? Math.max(0, s.n - have) : 0 };
     if (!best || r.room > best.room) best = r;
   }
@@ -81,13 +82,13 @@ export function installQuestItems(g) {
     Pr._qiWrapped = true;
     const onKill = Pr.onKill;
     Pr.onKill = function (e) {
-      const before = {}; for (const [id, st] of Object.entries(this.act)) before[id] = st.s;
+      const before = {}; for (const id of Object.keys(this.act)) before[id] = this.openSteps(BY0(id)); // (the open set: the steps up to its end are reached)
       const r = onKill.call(this, e);
       try {
         const G = this.g; if (!G?.dropLoot || !e?.pos) return r;
         for (const [, list] of table()) for (const [q, i, s] of list) {
-          const s0 = before[q.id]; if (s0 == null || s0 < i) continue; // (not open, or the step not reached yet)
-          if (s0 === i && e.questHunt === q.id) continue; // (quests.js dropped for its own spawn already)
+          const o0 = before[q.id]; if (!o0?.length || o0[o0.length - 1] < i) continue; // (not open, or the step not reached yet)
+          if (o0.includes(i) && e.questHunt === q.id) continue; // (quests.js dropped for its own spawn already)
           if (!isKind(s.hunt || [], e)) continue; // (online: the land's own species of that body too, quests.js isKind)
           const P = s.at && PLACES[s.at];
           if (s.r && P && Math.hypot(e.pos.x - P.x, e.pos.z - P.z) > s.r + 40) continue;

@@ -24,7 +24,7 @@ import * as THREE from '../three.module.min.js';
 import { t } from '../i18n.js';
 import { audio, addSfx } from '../audio.js';
 import { WEAPONS, GEAR, CATALOG } from '../weapons.js';
-import { CATS, BASES, BASE_IDS, STYLE_T, HANDLING, HERO_SLOT, UNLOCK, EQUIP_TEXT, makeId, parseId, catOf, resolve, styleRate } from '../catalog.js';
+import { TEMPO_FIT, CATS, BASES, BASE_IDS, STYLE_T, HANDLING, HERO_SLOT, UNLOCK, EQUIP_TEXT, makeId, parseId, catOf, resolve, styleRate } from '../catalog.js';
 import { STYLE, Player } from '../entities.js';
 import { POSES } from '../models.js';
 import { Hero } from '../rpg.js';
@@ -34,15 +34,17 @@ import { TIER_LEVEL } from './balance.js';
 
 const L = (he, en) => ({ he, en });
 const MAXL = 300;
+// attack speed (catalog.js TEMPO_FIT): the dagger, wand and staff combos take as long as the bow's three shots
+Object.assign(TEMPO_FIT, { dagger: .442, bow: .9, greatbow: .6, wand: .635, staff: .763 });
 
 // ------------------------------------------------------------------------------------------- the kinds (spec 6.1)
 // tempo / reach / dps / as / cr / cleave as catalog.js CATS reads them; offs: the off hands it takes; ranged: its blows fly
 export const JOB_CATS = {
-  dagger: { hands: 1, offs: ['charm'], style: 'dagger', name: L('פגיון', 'Dagger'), nameHe: 'פגיון', tempo: 1.5, reach: 2.0, dps: 1.05, as: .09, cr: .07, cleave: 1 },
-  bow: { hands: 2, offs: ['arrows'], style: 'bow', ranged: true, name: L('קשת', 'Bow'), nameHe: 'קשת', tempo: .9, reach: 17, dps: 1.0, as: .07, cr: .06, cleave: 1 },
-  greatbow: { hands: 2, offs: ['arrows'], style: 'greatbow', ranged: true, name: L('קשת גדולה', 'Greatbow'), nameHe: 'קשת גדולה', tempo: .6, reach: 22, dps: 1.0, as: .05, cr: .06, cleave: 1 },
-  wand: { hands: 1, offs: ['focus'], style: 'wand', ranged: true, name: L('שרביט', 'Wand'), nameHe: 'שרביט', tempo: 1.0, reach: 8, dps: .45, skillK: 1 / .45, as: .06, cr: .05, cleave: 1 },
-  staff: { hands: 2, offs: [], style: 'staff', name: L('מטה', 'Staff'), nameHe: 'מטה', tempo: .8, reach: 2.6, dps: .5, skillK: 1.05 / .5, as: .05, cr: .05, cleave: 2 },
+  dagger: { hands: 1, offs: ['charm'], style: 'dagger', name: L('פגיון', 'Dagger'), nameHe: 'פגיון', tempo: TEMPO_FIT.dagger, reach: 2.0, dps: 1.05, as: .09, cr: .07, cleave: 1 },
+  bow: { hands: 2, offs: ['arrows'], style: 'bow', ranged: true, name: L('קשת', 'Bow'), nameHe: 'קשת', tempo: TEMPO_FIT.bow, reach: 17, dps: 1.0, as: .07, cr: .06, cleave: 1 },
+  greatbow: { hands: 2, offs: ['arrows'], style: 'greatbow', ranged: true, name: L('קשת גדולה', 'Greatbow'), nameHe: 'קשת גדולה', tempo: TEMPO_FIT.greatbow, reach: 22, dps: 1.0, as: .05, cr: .06, cleave: 1 },
+  wand: { hands: 1, offs: ['focus'], style: 'wand', ranged: true, name: L('שרביט', 'Wand'), nameHe: 'שרביט', tempo: TEMPO_FIT.wand, reach: 8, dps: .45, skillK: 1 / .45, as: .06, cr: .05, cleave: 1 },
+  staff: { hands: 2, offs: [], style: 'staff', name: L('מטה', 'Staff'), nameHe: 'מטה', tempo: TEMPO_FIT.staff, reach: 2.6, dps: .5, skillK: 1.05 / .5, as: .05, cr: .05, cleave: 2 },
   arrows: { hands: 'off', style: null, name: L('חצים', 'Arrows'), nameHe: 'חיצי', def: 0, power: .5 },
   charm: { hands: 'off', style: null, name: L('קמע', 'Charm'), nameHe: 'קמע', def: .05, power: .35, crit: .006 },
   focus: { hands: 'off', style: null, name: L('מוקד', 'Focus'), nameHe: 'מוקד', def: .05, power: .35 },
