@@ -8,7 +8,8 @@
 // save (g.flags.ctl, set by whoever picks: the tutorial and Settings), so each character keeps hers. The first time, Elder
 // Kleon offers the choice in the tutorial (online/tutorial.js) as a window of three (openCtlPicker); Settings > Controls
 // changes it at any time (main.js). The window is laid out left to right in every language (Hebrew too).
-import { padOn, setPad } from './gamepad.js';
+import { padOn, setPad, onPadKind, onPadUsed } from './gamepad.js';
+import { padLabelSet } from './padui.js';
 import { input } from './input.js';
 import { setPadLabels } from './keys.js';
 
@@ -24,11 +25,11 @@ export const onCtlChange = (fn) => { subs.add(fn); return () => subs.delete(fn);
 // the controller's buttons for the HUD and the hints (gamepad.js PLAY / SHIFT)
 export const PAD_LABELS = Object.freeze({
   attack: 'A', dodge: 'B', interact: 'X', block: 'LT', sprint: 'L3', skill0: 'Y', skill1: 'LB', skill2: 'RB', skill3: 'RT', skill4: 'D▶',
-  potion0: 'D▲', potion1: 'D▼', whistle: 'D◀', map: 'R3', inventory: 'View', pause: 'Menu', skills: 'View+Y', quests: 'View+X',
+  potion0: 'D▲', potion1: 'D▼', whistle: 'D◀', map: 'R3', inventory: 'View', pause: 'Menu', skills: 'View+Y', quests: 'View+X', skill5: 'LT+Y', skill6: 'LT+LB', skill7: 'LT+RB',
 });
 function apply(m) {
   document.body?.setAttribute('data-ctl', m);
-  setPadLabels(m === 'pad' ? PAD_LABELS : null);
+  setPadLabels(m === 'pad' && input.padUsed ? padLabelSet(PAD_LABELS) : null); // (the keys again while the keyboard or mouse was used last)
 }
 export function setCtlMode(m, { store = true } = {}) {
   if (!CTL_MODES.includes(m)) return ctlMode();
@@ -41,12 +42,14 @@ export function setCtlMode(m, { store = true } = {}) {
   return m;
 }
 // the controller switch in Settings turned on or off by itself (main.js): the mode follows
-export function syncFromPad() { const m = padOn() ? 'pad' : kb ? 'keyboard' : 'mouse'; try { localStorage.setItem(KEY, m); } catch { /* */ } apply(m); for (const f of subs) { try { f(m); } catch { /* */ } } return m; }
+export function syncFromPad(store = true) { const m = padOn() ? 'pad' : kb ? 'keyboard' : 'mouse'; if (store) try { localStorage.setItem(KEY, m); } catch { /* */ } apply(m); for (const f of subs) { try { f(m); } catch { /* */ } } return m; }
 // at load: the stored mode (or a character's own, online) set up at once
 export function initCtl(saved) { if (CTL_MODES.includes(saved)) return setCtlMode(saved, { store: !ctlChosen() }); apply(ctlMode()); return ctlMode(); }
 // "- / =" zoom in keyboard mode (no wheel without a mouse); main.js cameraInput reads it each frame
 export function ctlZoom() { if (kb) { const k = input.keys; return (k.has('Equal') || k.has('NumpadAdd') ? -1 : 0) + (k.has('Minus') || k.has('NumpadSubtract') ? 1 : 0); } return 0; }
 
+onPadKind(() => apply(ctlMode()));
+onPadUsed(() => apply(ctlMode()));
 export const CTL_TEXT = {
   title: { he: 'איך תרצי לשחק?', en: 'How would you like to play?', es: '¿Cómo quieres jugar?' },
   sub: { he: 'אפשר לשנות את זה בכל רגע בהגדרות > שליטה.', en: 'You can change this at any time in Settings > Controls.', es: 'Puedes cambiarlo cuando quieras en Ajustes > Controles.' },

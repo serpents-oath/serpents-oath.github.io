@@ -8,7 +8,8 @@ import { seeThruFrame, seeThruCount } from './seethru.js'; // Roy 03.11: nothing
 import { fpsOn, setFps, markFrame } from './fpsmeter.js';
 import { pref, setPref, PREF_TEXT, FPS_CAPS, SPEED_RANGE, frameDue } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
 import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
-import { padOn, setPad, pollPad } from './gamepad.js';
+import { padOn, setPad, pollPad, padArmed, onPadAuto } from './gamepad.js';
+import { bindPadWindows } from './padui.js';
 import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad, CTL_TEXT } from './controls.js'; // Roy 31.10: mouse / keyboard only / controller
 import * as T from './terrain.js';
 import { World } from './overworld.js';
@@ -1162,7 +1163,7 @@ function aimPoint() {
   if (input.touch) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
   const cm = ctlMode();
   if (cm === 'keyboard') return null; // keyboard only (controls.js): every blow goes where she faces
-  if ((input.padUsed || cm === 'pad') && padOn()) { // the controller (gamepad.js): the right stick's way, else the nearest foe as on touch
+  if (padOn() && input.padUsed) { // the controller (gamepad.js): the right stick's way, else the nearest foe as on touch
     const a = input.padAim; if (!a) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
     const y = g.cam.yawCur, p = g.player.pos;
     return aimPt.set(p.x + (Math.cos(y) * a.x + Math.sin(y) * a.y) * 4, p.y, p.z + (-Math.sin(y) * a.x + Math.cos(y) * a.y) * 4);
@@ -2350,7 +2351,10 @@ function togglePause(tab, mode) {
 const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'Medium'), low: L('נמוכה', 'Low') };
 const padLabel = () => (padOn() ? { he: 'שלט: מופעל', en: 'Controller: On', es: 'Mando: sí' } : { he: 'שלט: כבוי', en: 'Controller: Off', es: 'Mando: no' });
 // a controller plugged in while the setting is off: say once where to turn it on
-addEventListener('gamepadconnected', () => { if (!padOn() && !g.padHinted) { g.padHinted = true; ui.toast?.(t({ he: 'זוהה שלט: אפשר להפעיל אותו בהגדרות > שליטה', en: 'Controller found: turn it on in Settings > Controls', es: 'Mando detectado: actívalo en Ajustes > Controles' }), 4200); } });
+addEventListener('gamepadconnected', () => { if (g.padHinted) return; g.padHinted = true; if (padArmed()) ui.toast?.(t({ he: 'זוהה שלט: לחצו על כפתור כלשהו כדי לשחק בו', en: 'Controller found: press any button to use it', es: 'Mando detectado: pulsa cualquier botón para usarlo' }), 4200); else if (!padOn()) ui.toast?.(t({ he: 'זוהה שלט: אפשר להפעיל אותו בהגדרות > שליטה', en: 'Controller found: turn it on in Settings > Controls', es: 'Mando detectado: actívalo en Ajustes > Controles' }), 4200); });
+// the first press on a pad nobody switched on or off turns it on for this session (gamepad.js); the side menu's windows (padui.js)
+onPadAuto(() => { syncFromPad(false); ui.toast?.(t({ he: 'שלט פעיל. Menu פותח את תפריט הצד', en: 'Controller on. Menu opens the side menu', es: 'Mando activo. Menu abre el menú lateral' }), 3600); });
+bindPadWindows({ g, ui, online: isOnline(), openInv, closeInv, openMap, togglePause, showHowTo: () => { showHowTo(); } });
 const capLabel = () => { const c = pref('fpsCap'); return { he: PREF_TEXT.cap.he + (c || PREF_TEXT.capNone.he), en: PREF_TEXT.cap.en + (c || PREF_TEXT.capNone.en), es: PREF_TEXT.cap.es + (c || PREF_TEXT.capNone.es) }; };
 const speedPct = (v) => Math.round((v - SPEED_RANGE[0]) / (SPEED_RANGE[1] - SPEED_RANGE[0]) * 100); // (the slider's gold fill)
 const fpsLabel = () => (fpsOn() ? { he: 'מונה FPS: מופעל', en: 'FPS counter: On', es: 'Contador de FPS: sí' } : { he: 'מונה FPS: כבוי', en: 'FPS counter: Off', es: 'Contador de FPS: no' });
