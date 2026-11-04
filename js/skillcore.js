@@ -66,6 +66,7 @@ export class Cast {
     this.k = this.e.k ?? this.s?.tier ?? 1; this.tgt = o.tgt || null; this.p = p; this.kit = core.kit.bind(this);
     this.color = (EL[this.e.el] || EL.physical)[0];
     this.origin = { x: p.pos.x, y: p.pos.y, z: p.pos.z, f: p.facing || 0 };
+    this.aim = p.castAim || null; // Roy 03.11: the cursor's ground point when she aimed with the mouse (skills.js castSkill), else null
     this.pose = o.pose !== false; this.carry = !!(this.s?.carry || this.e.carry); this.realm = g.world?.realm || null;
     this.end = Math.max(this.e.dur || this.s?.dur || .5, .3);
     this.poseDur = this.s?.dur || this.e.dur || .5;
@@ -95,7 +96,9 @@ export class Cast {
   aimPoint(range = this.e.range || 8) {
     const t = this.tgt, o = this.origin;
     if (alive(t) && flat(o, t.pos) <= range + (t.radius || .5) && losClear(this.g, o, t.pos)) return { x: t.pos.x, y: t.pos.y, z: t.pos.z };
-    let d = Math.min(range, 6); const dx = Math.sin(o.f), dz = Math.cos(o.f);
+    let d = Math.min(range, 6), dx = Math.sin(o.f), dz = Math.cos(o.f);
+    const A = this.aim; // aimed with the mouse: toward the cursor's point, as far as it is (never past the range)
+    if (A) { const ax = A.x - o.x, az = A.z - o.z, ad = Math.hypot(ax, az); if (ad > .05) { dx = ax / ad; dz = az / ad; d = Math.min(range, ad); } else d = 0; }
     for (let s = .5; s <= d; s += .5) if (blockedAt(this.g, o.x + dx * s, o.z + dz * s)) { d = Math.max(0, s - .6); break; }
     const x = o.x + dx * d, z = o.z + dz * d; return { x, y: this.g.world?.ground?.(x, z) ?? o.y, z };
   }

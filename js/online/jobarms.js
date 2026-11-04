@@ -420,8 +420,9 @@ export function installJobArms(g, { ui } = {}) {
     const W = this.hero?.W, ranged = st?.ranged && W?.ranged && this === g.player;
     const r = startMove0.call(this, st, i, ctl, mv, moving, cm);
     if (ranged) {
-      const e = pickTarget(this, (W.reach || 8) + 1);
-      this._shotTgt = e; if (e && !ctl?.aim) this.faceTo(e.pos);
+      const am = ctl?.aim ? g.mouseAim?.((W.reach || 8) + 1) : null; // Roy 03.11: Mouse and keyboard: the foe under the cursor, else the shot flies at the cursor (mouseaim.js)
+      const e = am ? am.foe : pickTarget(this, (W.reach || 8) + 1);
+      this._shotTgt = e; this._shotAimed = !!am; if (e && !ctl?.aim) this.faceTo(e.pos);
       this.stepD = 0;
     }
     return r;
@@ -453,7 +454,7 @@ export function installJobArms(g, { ui } = {}) {
   function fire(p, mul, x) {
     const hero = p.hero, W = hero.W, cm = p.charged ? p.chargeMul || 1 : 1, orb = !!x.orb && !x.shot;
     const range = (W.reach || 8) + (orb ? 1 : 2), speed = (orb ? 20 : 40) * (W.shotSpeed || 1);
-    let e = alive(p._shotTgt) ? p._shotTgt : pickTarget(p, range);
+    let e = alive(p._shotTgt) ? p._shotTgt : p._shotAimed ? null : pickTarget(p, range); // (_shotAimed: aimed with the mouse, never homed on another foe)
     const y0 = p.pos.y + (orb ? 1.25 : 1.4), fx = Math.sin(p.facing), fz = Math.cos(p.facing);
     const pos = new THREE.Vector3(p.pos.x + fx * .55, y0, p.pos.z + fz * .55);
     const aimAt = (q) => tmpV.set(q.pos.x, q.pos.y + ((q.T?.height || 2) * .55), q.pos.z);
