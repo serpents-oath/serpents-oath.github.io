@@ -1085,6 +1085,13 @@ function toggleFast() {
   ui.toast(t(g.fast ? L('מהירות x1.5 (לא בזמן קרב). לחצי על Ctrl השמאלי כדי לכבות.', 'Speed x1.5 (never during a fight). Left Ctrl to turn it off.') : L('מהירות רגילה', 'Normal speed')), 2600);
 }
 let peaceT = 0; // the "no fighting in town" note, now and then
+// the talk spot of the person under the mouse (hover.js), when it is live and she is within its reach (null otherwise)
+function hoverTalk(p) {
+  const n = hover.state === 'npc' ? hover.who : null; if (!n?.pos) return null;
+  const it = n.interact || n.it || g.interactables.find((q) => q.pos === n.pos) || null;
+  if (!it || it.hidden || (it.cond && !it.cond())) return null;
+  return Math.hypot(p.pos.x - it.pos.x, p.pos.z - it.pos.z) < it.r ? it : null;
+}
 function peaceHint() { if (g.time < peaceT) return; peaceT = g.time + 8; ui.toast(t(L('בעיר, הנשק נשאר על הגב.', 'In town, your weapons stay on your back.')), 2600); }
 
 // ---------------- teleport / fast travel ----------------
@@ -1286,6 +1293,10 @@ function loop() {
     if (free) {
       ctl = { move: worldMove(), attack: consume('attack'), dodge: consume('dodge'), block: input.blockHeld, aim: aimPoint(),
         sprint: held('sprint') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
+      // Roy 04.11 ("you can't click them"): the person under the mouse (hover.js, the speech-bubble cursor) is the one a click
+      // in town, or [E], talks to when she is within their reach, even with someone else a step nearer
+      const hvIt = hoverTalk(p), click = ctl.attack && !!hvIt && (g.townPeace || p.rig.unarmed);
+      if (click) { ctl.attack = false; ctl.attackHeld = false; input.attackHeld = false; }
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
       for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
@@ -1293,12 +1304,13 @@ function loop() {
       if (consume('potion1')) usePotion('mp');
       if (consume('whistle')) g.vehicles.whistle();
       // interactions: nearest available
-      let shown = null, sd = Infinity;
-      for (const it of g.interactables) {
+      let shown = hvIt, sd = Infinity;
+      if (!shown) for (const it of g.interactables) {
         if (it.hidden || (it.cond && !it.cond())) continue;
         const d = Math.hypot(p.pos.x - it.pos.x, p.pos.z - it.pos.z);
         if (d < it.r && d < sd) { shown = it; sd = d; }
       }
+      if (click) { ui.prompt(null); shown.onUse?.(shown); }
       const vehPrompt = !shown ? g.vehicles.prompt() : null;
       const label = shown ? shown.label : vehPrompt?.label;
       ui.prompt(label ? (input.touch || !keys.keyOf('interact') ? '' : `[${actionKey('interact')}] `) + t(typeof label === 'function' ? label() : label) : null);

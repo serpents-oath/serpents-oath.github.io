@@ -47,7 +47,7 @@ export const HALLS = {
   // temple; its mark, anchor, safe yard, people and quests follow the hall wherever siteSpot puts it
   hecate: { job: 'mage', x: 680, z: -400, r: 55, pad: 24, clear: 30, mk: 'hall_mage', name: L('מקדש הקטה בפרשת הדרכים', 'Temple of Hecate at the Crossroads'), sub: L('היכל האשפים', 'Hall of the mages'),
     theme: { key: 'C#', mode: 'hm', bpm: 66, prog: 'drone', feel: 'lyr', lead: 'pulse12', lv: .05, arp: 'bell', bass: 'drone', drum: 'shrine', rev: 1.8, pad: .06 }, // a dark choir, a held tone, bells
-    people: { circe: [0, -7.5], sibyl: [-7.5, -1], telchis: [-6.5, 5.5], iaso: [17, 8], chiron: [3, 5] }, dummy: [-1.5, 9, 'mag'] },
+    people: { circe: [0, -2.6], sibyl: [-7.5, -1], telchis: [-6.5, 5.5], iaso: [17, 8], chiron: [3, 5] }, dummy: [-1.5, 9, 'mag'] }, // (Roy 04.11: Circe stood 2 m into her temple's stepped base, sunk in it; now at the Door of Fire, between its braziers)
 };
 const HALL_BY_JOB = Object.fromEntries(Object.entries(HALLS).map(([id, h]) => [h.job, id]));
 const SHOP_TITLE = {
@@ -162,7 +162,7 @@ class People {
       const tr = def.role === 'job_trainer', hid = hall.id;
       p.shop = { key, role: def.role, place: 'hall_' + hid, hall: hid, job: hall.job, name: def.n, pos: p.pos, shopTitle: SHOP_TITLE[hid][tr ? 0 : 1], intro: SHOP_INTRO[key], mats: key === 'teucer' ? ['m_feather', 'm_bronze'] : null, anim: p.st };
     }
-    this.list.push(p); return p;
+    this.list.push(p); (g.talkFolk ||= new Set()).add(p); return p; // (hover.js: the mouse over them shows the talk cursor)
   }
   posOf(key) { const p = this.list.find((q) => q.key === key && q.on()); return p ? { x: p.x, z: p.z } : null; }
   // the rig appears within 170 m and leaves past 230 m; within 90 m it lives (turns to her, breathes, talks)
@@ -197,8 +197,9 @@ class People {
       const S0 = g.poi.towns.find((s) => s.id === 'elaia');
       if (S0) {
         const pr = (g.tradeSpots?.(S0) || []).find((m) => m.role === 'priest') || { x: S0.cx, z: S0.cz };
-        let best = null, bd = Infinity; for (const q of S0.spots?.plaza || []) { if (g.world.collide?.blocked?.(q.x, q.z, 1.2)) continue; const d = Math.abs(Math.hypot(q.x - pr.x, q.z - pr.z) - 6); if (d < bd) { bd = d; best = q; } }
+        let best = null, bd = Infinity; for (const q of S0.spots?.plaza || []) { if (g.world.collide?.blocked?.(q.x, q.z, 1.2) || g.standClear && !g.standClear(S0, q.x, q.z, 2.6)) continue; const d = Math.abs(Math.hypot(q.x - pr.x, q.z - pr.z) - 6); if (d < bd) { bd = d; best = q; } } // (Roy 04.11: clear of the trades, the guild master, the banker: a centaur is long)
         best ||= { x: S0.cx + 5, z: S0.cz - 4 };
+        g.reserveStand?.(S0, best);
         this.elaia = this.add('chiron', best.x, best.z, null, { on: () => !!F.chironMet, ry: Math.atan2(S0.cx - best.x, S0.cz - best.z) });
         const hc = {}; for (const h of Object.values(HALLS)) { const [dx, dz] = h.people.chiron; hc[h.job] = this.add('chiron', h.x + dx, h.z + dz, h, { on: () => !!F.chironMet && (g.flags.secondOath | 0) >= 1 && J.active === h.job && !J.second }); }
         this.hallChiron = hc;
