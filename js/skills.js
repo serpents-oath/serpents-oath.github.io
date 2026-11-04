@@ -119,6 +119,7 @@ export function castSkill(g, id) {
     if (p.dead || (!s.anyState && (p.mounted || p.boat))) return false;
     if (s.onCast(g, p, s) === false) return false;
     H.mp -= s.mana || 0; H.cds[id] = s.cd || 0; g.syncHud?.(true);
+    g.onSkillCast?.(id, null); // (BETA ONLINE: the others draw its light, online/remotefx.js)
     return true;
   }
   // round 30 (Roy): a blessing she casts on the move (Atropos' Edge, Skin of Stone): no stop, no pose, no turn; she keeps walking
@@ -132,6 +133,7 @@ export function castSkill(g, id) {
     const dur = s.dur || .5;
     (g.updaters || []).push({ fn: (dt) => { if (p.dead) return false; k = Math.min(1, k + dt / dur); tick?.(dt, k); return k < 1; } });
     g.syncHud?.(true);
+    g.onSkillCast?.(id, g.nearestEnemy?.(p.pos, (s.aim || 8) * adaptFor(H, itemInfo).reach));
     return true;
   }
   // round 31 (Roy): every skill is cast on the move, and mid-swing too (the swing gives way); not mid-roll, mid-skill or mid-draught
@@ -157,6 +159,7 @@ export function castSkill(g, id) {
   else if (!s.lateSound) sfx(...(SND[id] || []));
   p.skillTick = tick && ((dt, t) => { if (tok.cancelled) return; if (fx) fx.owner = tok; try { return tick(dt, t); } finally { if (fx) fx.owner = null; } });
   g.syncHud?.(true);
+  g.onSkillCast?.(id, tgt);
   return true;
 }
 
