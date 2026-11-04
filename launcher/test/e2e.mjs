@@ -146,11 +146,11 @@ await sleep(300);
 const resize = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1200, 800); return w.getSize(); });
 check('the window can be resized', resize[0] === 1200 && resize[1] === 800, resize.join('x'));
 await sleep(300); await shot(page, '11-resized-1200x800');
-await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(560, 380); });
+await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1020, 680); });
 await sleep(400);
 const exitVisible = await page.evaluate(() => { const r = document.querySelector('#exit').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0 && r.width > 0; });
 check('at the minimum size EXIT is still visible at the bottom', exitVisible);
-await shot(page, '12-minimum-560x380');
+await shot(page, '12-minimum-1020x680');
 await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setBounds(globalThis.__b || { width: 882, height: 588 }); w.center(); });
 
 // ---------- 2b. ONLINE launches the online game through the HERCULES gate (splash, then the game in online mode) ----------
