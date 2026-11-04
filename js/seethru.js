@@ -22,6 +22,9 @@
 //    rays only for the few meshes the line passes, material swaps only on those; the draw calls are the same ones moved from
 //    the opaque to the transparent pass. A twin's program is compiled in the background (compileAsync) before it is first
 //    used, so fading in never hitches.
+//  * (GPU pass, 04.11: the far land (farland.js, one 80k-triangle mesh of the whole map, sunk under the ground and never drawn
+//    where a chunk stands) was a candidate: its bounds hold every line, so every ray tested all its triangles, ~90-130 ms of
+//    main thread every 45 ms in software GL. It and anything a kilometre wide are no occluders now.)
 import * as THREE from './three.module.min.js';
 
 const N = 4; // targets at once: the hero and three signs
@@ -114,7 +117,7 @@ function rebuild(scene, hero) {
   cand = [];
   const nodes = new Map(); // prop node -> its plain meshes
   scene.traverseVisible((o) => {
-    if (!o.isMesh || o.isSkinnedMesh || o.userData.outline || o.userData.fx || o.userData.terrain) return;
+    if (!o.isMesh || o.isSkinnedMesh || o.userData.outline || o.userData.fx || o.userData.terrain || o.userData.farland) return;
     let rec = RECS.get(o); const mt = rec?.on ? rec.orig : o.material, arr = Array.isArray(mt); // (a faded mesh is judged by its own material)
     if (arr ? !mt.length || !mt.every(okMat) : !okMat(mt)) return;
     const inst = !!o.isInstancedMesh, geo = o.geometry; if (!geo?.attributes?.position) return;
@@ -122,7 +125,7 @@ function rebuild(scene, hero) {
     if (inst) { if (!o.count || (arr ? !mt.every(weighable) : !weighable(mt))) return; if (!o.boundingSphere) o.computeBoundingSphere(); _s.copy(o.boundingSphere); }
     else _s.copy(geo.boundingSphere);
     _s.applyMatrix4(o.matrixWorld);
-    if (_s.center.distanceTo(hero) - _s.radius > 55) return;
+    if (_s.center.distanceTo(hero) - _s.radius > 55 || _s.radius >= 1000) return; // (no prop is a kilometre wide: the far land, the far sea)
     if (!rec) { rec = { o, inst, grp: null, c: new THREE.Vector3(), r: 0, orig: null, twin: null, twinOf: null, ready: false, queued: false, sig: '', on: false, seen: 0, stamp: -1e9, big: true }; RECS.set(o, rec); }
     rec.c.copy(_s.center); rec.r = _s.radius; rec.seen = seenId;
     if (inst) {
