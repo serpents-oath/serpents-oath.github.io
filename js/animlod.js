@@ -20,6 +20,7 @@ export const animLod = {
   },
   step(rig, dt, pos, force = false, lod = ANIM_LOD, r = 0) {
     const acc = (rig._alAcc || 0) + dt;
+    if (!rig.root.userData.rbCull) rig.root.userData.rbCull = 4.5; // (rigbatch.js: out of everyone's view, left out of the frame)
     if (all || force || !me || !pos) { rig._alAcc = 0; return acc; }
     let shown = true; for (let o = rig.root; o; o = o.parent) if (!o.visible) { shown = false; break; }
     const d = Math.hypot(pos.x - me.x, pos.z - me.z);
