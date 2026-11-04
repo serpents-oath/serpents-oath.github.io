@@ -346,9 +346,9 @@ try {
     // the line over heads: Bion (party) shows his HP in the party's look, Chloris (not) her name and only the quiet bar
     // (Roy 28.10 "each other's HP", js/online/overhead.js: every other player's life shows, thinner, without the green)
     await page.evaluate(() => __social.refresh()); await frames(page, 3);
-    const plates = await page.evaluate(([b, c]) => { const P = __rtStub.plates(); const f = (id) => { const e = P.get(id)?.el; return e && { name: e.querySelector('.rt-name').textContent, hp: !e.querySelector('.rt-hp').hidden, w: e.querySelector('.rt-hp i').style.width, party: e.classList.contains('party'), shown: !e.hidden }; }; return [f(b), f(c)]; }, [B0.id, C0.id]);
-    ok('overhead: a party member shows the name and an HP bar (70/140 = 50%)', plates[0]?.name === 'Bion' && plates[0].hp && plates[0].party && parseFloat(plates[0].w) === 50 && plates[0].shown, JSON.stringify(plates[0]));
-    ok('overhead: a non-member shows the name and only the quiet bar (no party look)', plates[1]?.name === 'Chloris' && plates[1].hp && !plates[1].party, JSON.stringify(plates[1]));
+    const plates = await page.evaluate(([b, c]) => { const P = __rtStub.plates(); const f = (id) => { const e = P.get(id)?.el; return e && { name: e.querySelector('.rt-name').textContent, hp: !!e.querySelector('.rt-hp'), party: e.classList.contains('party'), shown: !e.hidden }; }; return [f(b), f(c)]; }, [B0.id, C0.id]);
+    ok('overhead: a party member shows the name in the party look and no HP bar (Roy 3.11)', plates[0]?.name === 'Bion' && !plates[0].hp && plates[0].party && plates[0].shown, JSON.stringify(plates[0]));
+    ok('overhead: a non-member shows the name only (no bar, no party look)', plates[1]?.name === 'Chloris' && !plates[1].hp && !plates[1].party, JSON.stringify(plates[1]));
     await shot(page, 'overhead_party_hp.png');
   }
   {

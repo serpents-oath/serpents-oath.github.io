@@ -17,6 +17,7 @@ import { makeHero, wearGear, gearPiece, GEAR_SLOTS } from './heroes.js';
 import { WEAPON_ITEM as STARTER, OUTFIT_DRESS, safeAppearance } from './appearance.js';
 import { ACTS } from './realtime.js';
 import { createAvLod, avBudget } from './avlod.js';
+import { createRemoteFx } from './remotefx.js';
 
 // Perf (Roy 31.10): `near` is still the furthest a figure is put in the world, but one past the fog's far edge (fully
 // fogged, not seen) is not; `builds` new figures are made per frame at most (a crowd coming into view: no long freeze),
@@ -67,6 +68,8 @@ export function createAvatars(g, rt) {
   }
 
   const lod = createAvLod(g);
+  const rfx = createRemoteFx(g, rt, null); // (their skills' and ranged blows' light: remotefx.js)
+  g.remoteFx = rfx;
   const newRig = (p) => {
     let rig;
     try { rig = g.avatarRig?.(p.appearance || {}) || makeHero(p.appearance || {}, { weapon: false }); } catch (e) { console.warn('avatar rig', e); rig = null; }
@@ -170,7 +173,11 @@ export function createAvatars(g, rt) {
   function startAct(a, e, now) {
     const [n, k] = e, num = (v, lo, hi, d) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
     a.actN = n;
-    if (k === 'a') a.act = { k, t0: now, dur: num(e[3], .15, ACTS.a, .5), combo: num(e[2], 0, 9, 0) | 0, move: typeof e[4] === 'string' && e[4] ? e[4] : null };
+    if (k === 'a') { a.act = { k, t0: now, dur: num(e[3], .15, ACTS.a, .5), combo: num(e[2], 0, 9, 0) | 0, move: typeof e[4] === 'string' && e[4] ? e[4] : null }; try { rfx.basic(a.id, a, a.act.combo, a.act.dur); } catch (err) { console.warn('remote fx', err); } }
+    else if (k === 'k') { // a skill: [n, 'k', id, dx, dz, pose, dur] (realtime.js queueSkill): its pose as a skill act, its light from remotefx.js
+      a.act = typeof e[5] === 'string' && e[5] ? { k: 's', t0: now, dur: num(e[6], .2, ACTS.s, .5), id: e[5] } : null;
+      try { rfx.skill(a.id, a, e[2], num(e[3], -99, 99, 0), num(e[4], -99, 99, 0)); } catch (err) { console.warn('remote fx', err); }
+    }
     else if (k === 'r') a.act = { k, t0: now, dur: num(e[2], .2, ACTS.r, .38) };
     else if (k === 's') a.act = typeof e[2] === 'string' ? { k, t0: now, dur: num(e[3], .2, ACTS.s, .5), id: e[2] } : null;
     else if (k === 'd' || k === 'c') a.act = { k, t0: now, dur: num(e[2], .3, ACTS[k], 1.1) };
@@ -279,6 +286,7 @@ export function createAvatars(g, rt) {
       if (a.tilt > .01) { const bd = a.rig.body; bd.rotation.x = a.tilt; bd.position.z = -Math.sin(a.tilt) * .9; bd.position.y = .9 - Math.cos(a.tilt) * .9 - .25 * a.tilt; }
     }
     lod.end(dt);
+    rfx.update(dt);
     // gone from the list, or hidden a long time: taken out of the scene
     for (const [id, a] of av) {
       if (!list.has(id)) { remove(id); bufs.delete(id); acts.delete(id); continue; }
@@ -294,7 +302,7 @@ export function createAvatars(g, rt) {
     // the figure (and its rig) of a player, when it stands in my world now
     get: (id) => av.get(id) || null,
     shown: () => [...av.values()].filter((a) => a.shown),
-    clear() { for (const id of [...av.keys()]) remove(id); bufs.clear(); lod.clear(); },
+    clear() { for (const id of [...av.keys()]) remove(id); bufs.clear(); lod.clear(); rfx.clear(); },
     lod, // (tools/crowdprof.mjs, the F3 overlay: how many are drawn as baked figures)
   };
 }

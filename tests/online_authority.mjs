@@ -7,7 +7,7 @@
 //   b. one of them chases B (B struck it): on both pages at the same place (within a few metres: B draws it a moment behind)
 //      and after the same player; its blows land on B's hero (sent to B, applied by B's game)
 //   c. hit points: A's blow shows on B, B's blow is settled by A and shows on both
-//   d. every nearby player's HP over their head (a quiet bar; a party member's keeps its green)
+//   d. every nearby player's HP is synced (rt.players, for the party frame) but NOT drawn over their head (Roy 3.11: names only)
 //   e. hand over: A's tab hidden -> B runs it from where it was; A back -> A runs it again
 //   f. a boss cave: both in it meet the same keeper, its one health bar, its fight shown on both
 //   f2. Roy 28.10 (MapleStory): a boss both hurt drops ONE loot set, the killer's (B's blow: B's page drops it, A's none;
@@ -211,12 +211,12 @@ ok('c. B\'s blow: settled by A (A\'s copy loses it too), the same on both', va2 
 // ======================================================== d. every nearby player's HP over their head
 const pA = await A.page.evaluate(() => ({ x: __g.player.pos.x, z: __g.player.pos.z }));
 await B.page.evaluate(({ x, z }) => { const H = __g.hero; H.hp = Math.round(H.maxHp * .5); __g.player.pos.set(x + 3, __g.world.ground(x + 3, z), z); }, pA); await sleep(2500); // (B beside A, half her life gone) // (B hurt: half her life, as A should see it)
-const tag = (P, id) => P.page.evaluate((id) => { const T = __rt.layer.overhead.tags.get(id); return T ? { hidden: T.el.hidden, bar: !T.hp.hidden, party: T.el.classList.contains('party'), w: T.fill.style.width } : null; }, id);
+const tag = (P, id) => P.page.evaluate((id) => { const T = __rt.layer.overhead.tags.get(id), pl = __rt.players().get(id); return T ? { hidden: T.el.hidden, bar: !!T.el.querySelector('.rt-hp'), party: T.el.classList.contains('party'), hp: pl ? pl.hp / pl.maxHp : null } : null; }, id);
 await sleep(600);
-const tagUp = (P, id, hurt) => until(P.page, ({ id, hurt }) => { const T = __rt.layer.overhead.tags.get(id); return !!T && !T.el.hidden && !T.hp.hidden && (!hurt || parseFloat(T.fill.style.width) < 100); }, { id, hurt }, 20);
+const tagUp = (P, id, hurt) => until(P.page, ({ id, hurt }) => { const T = __rt.layer.overhead.tags.get(id), pl = __rt.players().get(id); return !!T && !T.el.hidden && !!pl && (!hurt || pl.hp / pl.maxHp < 1); }, { id, hurt }, 20);
 await Promise.all([tagUp(B, ID.A, false), tagUp(A, ID.B, true)]);
 const tb = await tag(B, ID.A), ta = await tag(A, ID.B);
-ok('d. each sees the other\'s HP over the head (not in a party: the quiet bar)', tb?.bar && ta?.bar && !tb.party && !ta.party && parseFloat(ta.w) < 100, { onB: tb, onA: ta });
+ok('d. the other\'s HP is still synced (rt.players) but no bar is drawn over the head (Roy 3.11: names only)', tb && ta && !tb.bar && !ta.bar && !tb.party && !ta.party && ta.hp < 1, { onB: tb, onA: ta });
 
 // ======================================================== e. A's tab hidden: B runs it; A back: A again
 const hide = (P, h) => P.page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);

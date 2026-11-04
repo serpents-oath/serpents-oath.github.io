@@ -3,9 +3,9 @@
 // few seconds. One DOM layer under the HUD (#rt-over, no pointer events), each tag placed on the head's screen point
 // every frame and faded out with distance.
 // The social layer (js/online/social/index.js) says what else a line shows, with rt.setOverhead(character_id, o):
-//   hpBar: true   a member of MY party: an HP bar under the name (their hp / maxHp), the name in the party's green
-//                 (Roy 26.10: "in a party you see their life over the head, normally only the name"). Roy 28.10 ("each
-//                 other's HP"): every other player shows one too, thinner and fainter (.rt-tag:not(.party) .rt-hp)
+//   hpBar: true   a member of MY party: the name in the party's green. Roy 3.11 ("don't show other people's HP for no
+//                 reason, only names"): NO life bar over anyone's head any more (a party member's life is in the party frame,
+//                 social/partyframe.js); the monsters' bars are the monsters' own (entities.js)
 //   emblem, guild my own guild's emblem and name (for others both come from the server: players() guild_emblem, guild_name)
 // A guild member shows the emblem before the name and the guild's name after it, small. Over me there is no line at
 // all unless I am in a guild (then my emblem and guild, as the others see them). rt.overhead(character_id) is the tag
@@ -22,16 +22,16 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
   const layer = document.createElement('div');
   layer.id = 'rt-over'; layer.setAttribute('aria-hidden', 'true');
   root.prepend(layer); // under every window and HUD box of #ui
-  const tags = new Map(); // character_id (or 'me') -> { el, name, hp, bub, bubT }
+  const tags = new Map(); // character_id (or 'me') -> { el, name, bub, bubT }
   const optsBy = new Map(); // character_id -> { hpBar } (kept while the player is away, so a bar asked for early still shows)
 
   function tag(id) {
     let T = tags.get(id);
     if (T) return T;
     const el = document.createElement('div'); el.className = 'rt-tag'; el.dataset.id = id;
-    el.innerHTML = '<div class="rt-stack"><div class="rt-bub" hidden><span></span></div><div class="rt-line"><i class="rt-emb" hidden></i><b class="rt-name"></b><small class="rt-guild" hidden></small></div><div class="rt-hp" hidden><i></i></div></div>';
+    el.innerHTML = '<div class="rt-stack"><div class="rt-bub" hidden><span></span></div><div class="rt-line"><i class="rt-emb" hidden></i><b class="rt-name"></b><small class="rt-guild" hidden></small></div></div>';
     layer.appendChild(el);
-    T = { el, line: el.querySelector('.rt-line'), name: el.querySelector('.rt-name'), emb: el.querySelector('.rt-emb'), guild: el.querySelector('.rt-guild'), hp: el.querySelector('.rt-hp'), fill: el.querySelector('.rt-hp i'), bub: el.querySelector('.rt-bub'), text: el.querySelector('.rt-bub span'), bubT: 0, sig: null };
+    T = { el, line: el.querySelector('.rt-line'), name: el.querySelector('.rt-name'), emb: el.querySelector('.rt-emb'), guild: el.querySelector('.rt-guild'), bub: el.querySelector('.rt-bub'), text: el.querySelector('.rt-bub span'), bubT: 0, sig: null };
     if (id === 'me') el.classList.add('me');
     tags.set(id, T);
     return T;
@@ -75,19 +75,16 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
       if (T.op !== op) { T.op = op; T.el.style.opacity = op; }
       const o = optsBy.get(id === 'me' ? rt.meId() : id) || {};
       const emblem = okEmblem(o.emblem ?? info.guild_emblem), guild = o.guild || info.guild_name || '';
-      // Roy 28.10 ("each other's HP"): every other player near shows how much life they have, a thinner, quieter bar than
-      // a party member's (which keeps its green name); over me none (my own is on the HUD)
-      const party = !!o.hpBar, hpOn = (party || id !== 'me') && Number.isFinite(info.hp) && info.maxHp > 0;
-      const sig = [info.name, emblem ? emblem.length + emblem.slice(-24) : '', guild, hpOn, party].join('|');
+      // (Roy 3.11: no life bar over anyone; a party member only keeps the party's green name)
+      const party = !!o.hpBar;
+      const sig = [info.name, emblem ? emblem.length + emblem.slice(-24) : '', guild, party].join('|');
       if (T.sig !== sig) {
         T.sig = sig;
         T.name.textContent = info.name || ''; T.name.dir = 'auto';
         T.emb.hidden = !emblem; T.emb.style.backgroundImage = emblem ? `url("${emblem}")` : '';
         T.guild.hidden = !guild; T.guild.textContent = guild; T.guild.dir = 'auto';
-        T.el.classList.toggle('party', party && hpOn); T.el.classList.toggle('guilded', !!(emblem || guild));
-        T.hp.hidden = !hpOn;
+        T.el.classList.toggle('party', party); T.el.classList.toggle('guilded', !!(emblem || guild));
       }
-      if (hpOn) { const f = Math.max(0, Math.min(1, info.hp / info.maxHp)), w = (f * 100).toFixed(1) + '%'; if (T.w !== w) { T.w = w; T.fill.style.width = w; T.hp.classList.toggle('low', f < .3); } }
     };
     if (me.rig?.root) { const mine = rt.me() || {}; place('me', me.rig.root, { name: mine.name, hp: mine.hp, maxHp: mine.maxHp, guild_emblem: mine.guild_emblem, guild_name: mine.guild_name }); }
     for (const [id, p] of list) { const o = rt.playerEntity(id); if (o) place(id, o, p); }

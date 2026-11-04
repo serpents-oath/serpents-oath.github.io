@@ -60,7 +60,7 @@ export const RT = {
 };
 const FAST = new Set(['x', 'y', 'z', 'ry', 'anim', 'hp', 'maxHp', 'stow', 'block']);
 // the actions a figure plays (avatars.js), and the longest each may take (s): anything else in a message is dropped
-export const ACTS = { a: 3, r: 1, s: 6, d: 2, c: 2 };
+export const ACTS = { a: 3, r: 1, s: 6, d: 2, c: 2, k: 6 }; // (k: a skill, its light on their side: online/remotefx.js)
 const NAMED = new Set(['character_id', 'name', 'appearance', 'zone']); // never taken from a patch or a message
 const FROM_SERVER = new Set(['guild_id', 'guild_name', 'guild_emblem', 'job2', 'job2_level']); // others': only from rt_guilds, never from their message
 const LOCAL_ONLY = ['guild_emblem']; // mine: kept for rt.me(), never published (too big for presence; the server has it)
@@ -74,9 +74,9 @@ const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', ha
 const round = (v, k = 100) => Math.round(v * k) / k;
 // an action from a message, checked: [n, kind, ...args] with a known kind, a whole n, and short numbers and names only
 function actOf(e) {
-  if (!Array.isArray(e) || e.length > 6 || !Number.isInteger(e[0]) || ACTS[e[1]] == null) return null;
+  if (!Array.isArray(e) || e.length > 8 || !Number.isInteger(e[0]) || ACTS[e[1]] == null) return null;
   const out = [e[0], e[1]];
-  for (const v of e.slice(2)) out.push(typeof v === 'number' && Number.isFinite(v) ? Math.max(-99, Math.min(99, v)) : typeof v === 'string' ? v.slice(0, 24) : 0);
+  for (const v of e.slice(2)) out.push(typeof v === 'number' && Number.isFinite(v) ? Math.max(-99, Math.min(99, v)) : typeof v === 'string' ? v.slice(0, 32) : 0);
   return out;
 }
 
@@ -322,14 +322,24 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   // ---------- my actions (Roy 27.10: "even when I see my friend, I don't see any of his animation: no attack, no running")
   // Each frame the game's own state of her is watched for the start of a blow, a roll, a skill, a drink or the cheer; the
   // start goes out with the next position, at once ([n, kind, ...]: n counts them, so each plays once on the others' side)
-  let actN = 0, actQ = null, was = {};
-  function queueAct(kind, ...args) { actQ = [++actN, kind, ...args]; }
+  // (a short queue: a skill's act and the blow in the same frame both go out, one a message, 60 ms apart)
+  let actN = 0, was = {}, kSerial = -1; const actQs = [];
+  function queueAct(kind, ...args) { if (actQs.length >= 4) actQs.shift(); actQs.push([++actN, kind, ...args]); }
+  // a skill I cast (skills.js castSkill calls g.onSkillCast): its id, where my target stood relative to me, and the pose, so the
+  // others draw its light (online/remotefx.js: generic, visual only). Pose-less skills (on the move) are only this.
+  function queueSkill(id, tgt) {
+    const p = g?.player; if (!p?.pos || typeof id !== 'string') return;
+    const dx = tgt?.pos ? round(Math.max(-99, Math.min(99, tgt.pos.x - p.pos.x)), 10) : 0, dz = tgt?.pos ? round(Math.max(-99, Math.min(99, tgt.pos.z - p.pos.z)), 10) : 0;
+    const posed = p.skillT >= 0 && p.skillId === id && p.skillAnim;
+    if (posed) kSerial = p.skillSerial;
+    queueAct('k', id.slice(0, 32), dx, dz, posed ? String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24) : 0, round(p.skillDur || .5));
+  }
   function watchActs() {
     const p = g?.player; if (!p || p.dead) { was = {}; return; }
     const atk = p.atk ?? -1, roll = p.roll ?? -1, sk = p.skillT ?? -1, dr = p.drinkT ?? -1, ch = p.cheerT ?? -1;
     if (atk >= 0 && (!(was.atk >= 0) || atk < was.atk || p.move !== was.move)) queueAct('a', p.anim?.combo ?? p.combo ?? 0, round(p.atkDur || .5), typeof p.anim?.move === 'string' ? p.anim.move.slice(0, 16) : 0);
     else if (roll >= 0 && (!(was.roll >= 0) || roll < was.roll)) queueAct('r', .38);
-    else if (sk >= 0 && (!(was.sk >= 0) || sk < was.sk || p.skillId !== was.skId) && p.skillAnim) queueAct('s', String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24), round(p.skillDur || .5)); // ('cast~3': the pose and the skill's way of playing it, js/posevar.js)
+    else if (sk >= 0 && (!(was.sk >= 0) || sk < was.sk || p.skillId !== was.skId) && p.skillAnim && p.skillSerial !== kSerial) queueAct('s', String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24), round(p.skillDur || .5)); // ('cast~3': the pose and the skill's way of playing it, js/posevar.js)
     else if (dr >= 0 && !(was.dr >= 0)) queueAct('d', 1.15);
     else if (ch >= 0 && !(was.ch >= 0)) queueAct('c', 1.1);
     was = { atk, roll, sk, dr, ch, move: p.move, skId: p.skillId };
@@ -346,11 +356,11 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     const z = zoneOf(g), c = chans.get('zone:' + z);
     const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp || me.block !== myFast.block;
     const near = someoneNear(z);
-    const due = actQ ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? 1000 / RT.hz : RT.beat);
+    const due = actQs.length ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? 1000 / RT.hz : RT.beat);
     if (!due || sending || !c?.joined) return;
-    if (!near && actQ) { actQ = null; return; } // (no one to show it to)
+    if (!near && actQs.length) { actQs.length = 0; return; } // (no one to show it to)
     sending = true; lastSent = t; myFast = me;
-    const e = actQ; actQ = null;
+    const e = actQs.shift() || null;
     try {
       const msg = await sign({ c: meId, q: ++mySeq, t: now(), x: me.x, y: me.y, z: me.z, r: me.ry, a: me.anim, h: me.hp, m: me.maxHp, k: me.stow ? 1 : 0, ...(me.block ? { b: 1 } : {}), ...(e ? { e } : {}), zn: z });
       await c.ch.send({ type: 'broadcast', event: 'st', payload: { c: meId, ...msg } });
@@ -425,6 +435,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     status = 'connecting';
     try {
       g = opts.g || g;
+      if (g) g.onSkillCast = queueSkill; // (castSkill reports my casts: queueSkill)
       // the character I play: the one the sanctuary entered with (g.onlineChar), else (a dev start) my first one
       meId = opts.character_id || g?.onlineChar?.id || null;
       if (!meId) { const rows = await client.select('characters?select=id,name&order=slot&limit=1'); meId = rows?.[0]?.id || null; }
@@ -458,7 +469,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   }
   let refreshT = null, lastError = null, visOn = false;
   async function disconnect() {
-    clearInterval(refreshT); refreshT = null; clearInterval(hidT); hidT = null; actQ = null;
+    clearInterval(refreshT); refreshT = null; clearInterval(hidT); hidT = null; actQs.length = 0; if (g && g.onSkillCast === queueSkill) g.onSkillCast = null;
     const ids = [...list.keys()];
     for (const t of [...chans.keys()]) leave(t);
     try { socket?.disconnect(); } catch { /* */ }
