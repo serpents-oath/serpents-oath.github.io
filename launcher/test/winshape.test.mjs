@@ -29,10 +29,12 @@ for (const [name, wa] of Object.entries(SCREENS)) {
     const b = S.initialBounds(wa);
     assert.ok(S.isAspect(b, 1.5, 1), JSON.stringify(b));
     assert.ok(inside(b, wa));
-    const frac = (b.width * b.height) / (wa.width * wa.height);
-    assert.ok(frac > 0.24 && frac <= 0.255, `${(frac * 100).toFixed(1)}%`);
+    const frac = (b.width * b.height) / (wa.width * wa.height), m = S.minSize(wa);
+    if ((Math.sqrt((wa.width * wa.height * 0.25) / 1.5) >= m.height)) assert.ok(frac > 0.24 && frac <= 0.255, `${(frac * 100).toFixed(1)}%`);
+    else assert.deepEqual([b.width, b.height], [m.width, m.height], 'a quarter of the screen would be below the smallest size: the smallest size');
     assert.ok(Math.abs(b.x + b.width / 2 - (wa.x + wa.width / 2)) <= 1 && Math.abs(b.y + b.height / 2 - (wa.y + wa.height / 2)) <= 1, 'centred');
-    assert.deepEqual([b.minWidth, b.minHeight], [570, 380]);
+    assert.deepEqual([b.minWidth, b.minHeight], [m.width, m.height]);
+    assert.ok(S.isAspect(m, 1.5, 1) && m.height <= 680, `smallest size ${JSON.stringify(m)}`);
     assert.ok(b.width >= b.minWidth && b.height >= b.minHeight);
 
     const z = S.zoomBounds(wa);
@@ -41,6 +43,12 @@ for (const [name, wa] of Object.entries(SCREENS)) {
     assert.ok(S.sameBounds(S.restoreBounds(b, wa), b), 'restore puts the earlier size back');
   });
 }
+
+test('the smallest size: 1020 x 680 on any screen that has room, 3:2 (lib/winshape.js MIN_HEIGHT, test/minsize.test.mjs)', () => {
+  assert.equal(S.MIN_HEIGHT, 680);
+  assert.deepEqual(S.minSize({ x: 0, y: 0, width: 1920, height: 1032 }), { width: 1020, height: 680 });
+  assert.deepEqual(S.minSize({ x: 0, y: 0, width: 1280, height: 672 }), { width: 1008, height: 672 }, 'a work area shorter than that: as tall as it is');
+});
 
 test('a small screen: the smallest size, the first size and zoom still 3:2 and inside it', () => {
   const wa = { x: 0, y: 0, width: 800, height: 352 };
@@ -60,7 +68,7 @@ test('conform: a size that left 3:2 (a snap to half the screen, a window manager
   const full = S.conform({ x: 0, y: 0, width: 1920, height: 1032 }, wa); // filled by a window manager
   assert.ok(S.sameBounds(full, S.zoomBounds(wa), 1), JSON.stringify(full));
   const tiny = S.conform({ x: 1800, y: 1000, width: 300, height: 100 }, wa); // below the smallest size, off the edge
-  assert.ok(S.isAspect(tiny, 1.5, 1) && inside(tiny, wa) && tiny.height >= 380, JSON.stringify(tiny));
+  assert.ok(S.isAspect(tiny, 1.5, 1) && inside(tiny, wa) && tiny.height >= S.minSize(wa).height, JSON.stringify(tiny));
   const tall = S.conform({ x: 500, y: 100, width: 600, height: 800 }, wa);
   assert.ok(S.isAspect(tall, 1.5, 1) && inside(tall, wa), JSON.stringify(tall));
   assert.ok(Math.abs(ratio(tall) - 1.5) < 0.01);

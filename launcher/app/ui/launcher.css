@@ -644,3 +644,14 @@ html[lang="he"] .tile-herc .tile-h { direction: ltr !important; justify-content:
 @media (max-height: 800px) { .ac-card { gap: 10px; padding: 16px 22px 14px; } .ac-top { grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 16px; } .ac-card h2 { font-size: 23px !important; } .ac-lead { font-size: 13px !important; line-height: 1.45 !important; } .ac-l { padding: 9px 12px; } .ac-tx p { font-size: 12px; line-height: 1.42; } .ac-layers { gap: 8px; } }
 @media (max-width: 760px) { .ac-layers { grid-template-columns: 1fr; } .ac-top { grid-template-columns: 1fr; } .ac-logo { width: 180px; } }
 @media (prefers-reduced-motion: reduce) { .tile, .tile-art img { transition: none; } button.tile:hover .tile-art img { transform: none; } }
+
+/* ---- the smallest window (lib/winshape.js MIN_HEIGHT; test/minsize.test.mjs): the same layout, a little tighter, so the
+   footer, the tiles, the sign-in card and the HERCULES dialog still fit whole at the smallest size, in every language */
+@media (max-width: 1180px), (max-height: 790px) {
+  .bbar { gap: 7px; padding-inline: 12px; } .bbar .chip { padding-inline: 8px; font-size: 12px; } .b-auto { gap: 5px; font-size: 11px; } .b-ver { min-width: 0; font-size: 9px; letter-spacing: 0; } .b-herc { gap: 4px; font-size: 11px; } .b-acct { font-size: 11.5px; }
+  .tile-h { font-size: 15px; } .tile-tx { left: 11px; right: 11px; bottom: 9px; } .tile-p { font-size: 11.5px; line-height: 1.28; }
+  .online { min-width: 92px; padding-inline: 8px; } .big { padding-inline-end: 12px; gap: 10px; }
+  .ac-card { gap: 8px; padding: 12px 18px 10px; } .ac-top { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); gap: 12px; } .ac-card h2 { font-size: 20px !important; } .ac-lead { font-size: 12.5px !important; line-height: 1.38 !important; }
+  .ac-l { padding: 7px 10px; gap: 9px; } .ac-n { width: 26px; height: 26px; } .ac-tx h3 { font-size: 14px; } .ac-tx p { font-size: 11.5px; line-height: 1.36; } .ac-layers { gap: 6px; } .ac-close-l { font-size: 11.5px !important; }
+  .g-card { gap: 6px; padding: 10px 16px; } .g-crest { height: clamp(80px, 15vh, 120px); } .g-card:has(> .g-form.g-register) > .g-crest { height: clamp(56px, 9vh, 80px); }
+}
