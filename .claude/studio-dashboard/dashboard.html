@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Studio Dashboard</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M22 9c-4-3-11-1-11 4s10 3 10 8-7 6-11 3"/></svg>
+    <div>
+      <h1>Studio Dashboard</h1>
+      <p class="sub">The Serpent's Oath &middot; Claude Code studio</p>
+    </div>
+  </div>
+  <div class="top-right">
+    <span id="overall" class="chip" data-tone="muted">Loading&hellip;</span>
+    <span id="live" class="live" data-state="connecting"><span class="dot" aria-hidden="true"></span><span id="live-text">Connecting&hellip;</span></span>
+    <span id="updated" class="muted small"></span>
+  </div>
+</header>
+
+<p class="estimate-note" role="note"><strong>ESTIMATE</strong> Percentages are illustrative phase estimates from milestones the lead reports. They do not measure code written, tokens or time, and there are no finish-time predictions. An agent that finishes is not the same as a finished task: the lead still reviews its result.</p>
+
+<main class="grid">
+  <section class="col">
+    <h2>Lead session <span class="muted small">(Studio Director)</span></h2>
+    <div id="leads" class="stack"></div>
+    <h2>Active agents</h2>
+    <div id="agents" class="stack"></div>
+  </section>
+  <section class="col">
+    <h2>Blocked / waiting</h2>
+    <div id="blocked" class="stack"></div>
+    <h2>Recently finished</h2>
+    <div id="done" class="rows"></div>
+    <h2>Ended sessions</h2>
+    <div id="ended" class="rows"></div>
+  </section>
+</main>
+<footer class="foot muted small">Read-only view of hook events from Claude Code, served on 127.0.0.1 only. Stop it with <code>node .claude/studio-dashboard/stop.js</code>.</footer>
+<script src="/dashboard.js"></script>
+</body>
+</html>

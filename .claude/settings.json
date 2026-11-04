@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(node tests/*)",
+      "Bash(node --version)",
+      "Bash(npm --version)",
+      "Bash(npm test)",
+      "Bash(npm run test *)",
+      "Bash(npm run lint *)",
+      "Bash(node .claude/studio-dashboard/update-state.js *)",
+      "Bash(node .claude/studio-dashboard/open.js *)",
+      "Bash(node .claude/studio-dashboard/stop.js)",
+      "Bash(node .claude/studio-dashboard/test.mjs)",
+      "PowerShell(Get-ChildItem *)",
+      "PowerShell(Get-Content *)",
+      "PowerShell(Get-Location)",
+      "PowerShell(Test-Path *)",
+      "PowerShell(git status *)",
+      "PowerShell(git diff *)",
+      "PowerShell(git log *)",
+      "PowerShell(node tests/*)"
+    ],
+    "ask": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git stash drop *)",
+      "Bash(git stash clear *)",
+      "Bash(git branch -D *)",
+      "Bash(git rebase *)",
+      "Bash(npm install -g *)",
+      "Bash(npm i -g *)",
+      "Bash(winget *)",
+      "Bash(choco *)",
+      "Bash(taskkill *)",
+      "Bash(kill *)",
+      "Bash(pkill *)",
+      "PowerShell(Remove-Item *)",
+      "PowerShell(Move-Item *)",
+      "PowerShell(Stop-Process *)",
+      "PowerShell(git push *)",
+      "PowerShell(git checkout -- *)",
+      "PowerShell(git restore *)"
+    ],
+    "deny": [
+      "Bash(git reset --hard *)",
+      "Bash(git reset * --hard)",
+      "Bash(git reset * --hard *)",
+      "Bash(git clean *)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)",
+      "Bash(git push *+*)",
+      "Bash(rm -rf *)",
+      "Bash(rm -fr *)",
+      "Bash(rm -r *)",
+      "Bash(rm -R *)",
+      "Bash(rm --recursive *)",
+      "Bash(rm * -rf *)",
+      "Bash(rm * -r *)",
+      "Bash(rmdir /s *)",
+      "Bash(rd /s *)",
+      "Bash(del /s *)",
+      "Bash(robocopy */MIR*)",
+      "Bash(robocopy */mir*)",
+      "Bash(robocopy */PURGE*)",
+      "Bash(robocopy */purge*)",
+      "Bash(format *)",
+      "Bash(diskpart*)",
+      "Bash(mkfs*)",
+      "Bash(reg *)",
+      "Bash(reg.exe *)",
+      "Bash(regedit*)",
+      "Bash(setx *)",
+      "Bash(netsh *)",
+      "Bash(bcdedit*)",
+      "Bash(takeown *)",
+      "Bash(icacls *)",
+      "Bash(* Set-ExecutionPolicy*)",
+      "Bash(cat .env*)",
+      "Bash(cat */.env*)",
+      "PowerShell(Set-ExecutionPolicy *)",
+      "PowerShell(Remove-Item *-Recurse*)",
+      "PowerShell(Format-Volume *)",
+      "PowerShell(Clear-Disk *)",
+      "PowerShell(Initialize-Disk *)",
+      "PowerShell(Remove-Partition *)",
+      "PowerShell(Set-Partition *)",
+      "PowerShell(* HKLM:*)",
+      "PowerShell(* HKCU:*)",
+      "PowerShell(* Registry::*)",
+      "PowerShell(git reset --hard *)",
+      "PowerShell(git clean *)",
+      "PowerShell(git push *--force*)",
+      "PowerShell(git push * -f*)",
+      "PowerShell(robocopy */MIR*)",
+      "PowerShell(robocopy */PURGE*)",
+      "PowerShell(reg *)",
+      "PowerShell(setx *)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(**/*.pfx)",
+      "Read(**/*.p12)",
+      "Read(**/id_rsa*)",
+      "Read(**/id_ed25519*)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gcloud/**)",
+      "Edit(.env)",
+      "Edit(.env.*)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "TaskCreated": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "TaskCompleted": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v node >/dev/null 2>&1 && node \"$CLAUDE_PROJECT_DIR/.claude/studio-dashboard/hook-handler.js\" >/dev/null 2>&1; exit 0",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "command -v node >/dev/null 2>&1 && node \"${CLAUDE_PROJECT_DIR:-.}/.claude/studio-dashboard/statusline.js\" 2>/dev/null; exit 0"
+  }
+}
