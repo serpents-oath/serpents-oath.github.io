@@ -8,6 +8,7 @@ import * as THREE from '../../js/three.module.min.js';
 const L = (he, en) => ({ he: he ?? en ?? '', en: en ?? he ?? '' });
 const opt = async (p) => { try { return await import(p); } catch (e) { return null; } };
 const nm = (x) => (x == null ? null : typeof x === 'string' ? L(x, x) : x.he != null || x.en != null ? L(x.he, x.en) : null);
+const nm3 = (x) => (x == null ? null : typeof x === 'string' ? L(x, x) : (x.he != null || x.en != null) ? (x.es ? { ...L(x.he, x.en), es: x.es } : L(x.he, x.en)) : null); // (keeps the Spanish where the game has it)
 const r1 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 10) / 10);
 const r3 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 1000) / 1000);
 const W = []; // warnings
@@ -80,6 +81,7 @@ export async function extract(o = {}) {
   const RPG = await opt('../../js/rpg.js');
   const CAT = await opt('../../js/catalog.js');
   const PROG = await opt('../../js/progress.js');
+  const SELL_T = await opt('../../js/shops.js');
   const UPD = await opt('../../js/update.js');
   const I18N = await opt('../../js/i18n.js');
   const BEST = await opt('../../js/bestiary.js');
@@ -296,6 +298,21 @@ export async function extract(o = {}) {
     });
   } else warn('catalog', 'js/catalog.js not found: no sets or items');
 
+  // ------------------------------------------------ items: potions (ten tiers of health and mana), the EXP potion, trophies, quest items, keys, scrolls...
+  // (js/weapons.js ITEMS: everything that is not worn; the gear lives in the catalog above)
+  D.items = await part('items', async () => {
+    const out = [];
+    for (const [id, I] of Object.entries(WPN.ITEMS || {})) {
+      const x = { id, kind: I.kind, name: nm3(I.name), desc: nm3(I.desc), color: I.color || null, stack: !!I.stack, tier: I.tier ?? null, rarity: I.rarity || null };
+      if (I.restore) x.restore = { hp: I.restore.hp ?? null, hpMin: I.restore.hpMin ?? null, mp: I.restore.mp ?? null, mpMin: I.restore.mpMin ?? null };
+      if (SELL_T?.SELL?.[id] != null) x.sell = SELL_T.SELL[id];
+      if (o.icons !== false) x.img = await iconOf('items-' + id, id);
+      out.push(x); await tick();
+    }
+    const TIER_FROM = (await opt('../../js/potions.js'))?.TIER_FROM; if (TIER_FROM) for (const x of out) if (x.tier && /^potion_/.test(x.id)) x.from = TIER_FROM[x.tier - 1];
+    return out;
+  });
+
   // ------------------------------------------------ skills
   const ST = await opt('../../js/skilltree.js'), SB = await opt('../../js/skillbook.js');
   D.branches = ST?.BRANCHES ? ST.BRANCHES.map((b) => ({ id: b.id, name: nm(b.name), color: b.color, blurb: nm(b.blurb) })) : null;
@@ -420,7 +437,7 @@ export async function extract(o = {}) {
 
   D.warnings = W;
   D.counts = { monsters: D.monsters?.length || 0, onlineMonsters: D.onlineMonsters?.length || 0, onlineRegions: D.onlineRegions?.length || 0, sets: D.sets?.length || 0, setPieces: (D.sets || []).reduce((n, s) => n + s.pieces.length, 0), standalone: D.standalone?.length || 0, capes: (D.standalone || []).filter((p) => p.cape).length, flightWings: [...(D.standalone || []), ...(D.sets || []).flatMap((s) => s.pieces)].filter((p) => p.flight).length,
-    skills: D.skills?.length || 0, mounts: D.mounts?.length || 0, towns: D.towns?.length || 0, people: (D.towns || []).reduce((n, t) => n + t.people.length, 0),
+    skills: D.skills?.length || 0, items: D.items?.length || 0, mounts: D.mounts?.length || 0, towns: D.towns?.length || 0, people: (D.towns || []).reduce((n, t) => n + t.people.length, 0),
     characters: D.characters?.length || 0, quests: D.quests?.length || 0, dungeons: D.dungeons?.length || 0, images: Object.keys(images).length };
   return { data: D, images };
 }
@@ -543,12 +560,22 @@ export async function extractOnline(o = {}) {
   // ---- the jobs' weapons (6.1-6.5): the new kinds, every named piece as the catalog made it ('sa_' + its spec id)
   O.weaponKinds = await part('job weapon kinds', () => Object.entries(JA.JOB_CATS).map(([id, C]) => ({ id, name: nm(C.name), job: JA.JOB_OF_CAT[id] || null, hands: C.hands ?? null, ranged: !!C.ranged,
     tempo: C.tempo ?? null, reach: C.reach ?? null, offs: C.offs || [], unlock: CAT.UNLOCK?.[id] ?? null, handling: nm(CAT.HANDLING?.[id]) })).concat(CAT.CATS.rogPair ? [{ id: 'rogPair', name: nm(CAT.CATS.rogPair.name), job: 'rogue', hands: 'pair', unlock: CAT.UNLOCK?.rogPair ?? null, handling: nm(CAT.HANDLING?.rogPair) }] : []));
+  const ARROWS = (await opt('../../js/online/jobshops.js'))?.ARROW_RECIPES || {};
   O.weapons = await part('job weapons', async () => {
     const out = [];
     for (const x of JA.NAMED) {
       const base = 'sa_' + x.id, p = await piece(base, 'jitem-'); if (!p) continue;
       const B = CAT.BASES[base];
-      out.push({ ...p, spec: x.id, job: B.job || JA.JOB_OF_CAT[x.cat] || 'warrior', rar: x.rar, special: nm(x.sp), starter: x.starter || null, reward: !!x.reward, stub: !!x.stub, noRoll: !!B.noRoll });
+      // where it comes from (jobshops.js: the hall's outfitter sells every piece of [level - 10, level + 5] but the rewards and the arrows; catalog.js: a piece that
+      // is not noRoll is also rolled as a drop; Teucer makes the arrows from materials once their quest is done)
+      const R = ARROWS[base.slice(3)] || ARROWS[x.id], obtain = [];
+      if (x.starter) obtain.push('starter');
+      if (x.reward) obtain.push('reward');
+      if (R) obtain.push('craft');
+      if (!x.reward && x.cat !== 'arrows') obtain.push('hall');
+      if (!B.noRoll) obtain.push('drop');
+      out.push({ ...p, spec: x.id, job: B.job || JA.JOB_OF_CAT[x.cat] || 'warrior', rar: x.rar, special: nm(x.sp), starter: x.starter || null, reward: !!x.reward, stub: !!x.stub, noRoll: !!B.noRoll, obtain,
+        recipe: R ? { quest: R.quest, drachma: R.d, mats: R.mats.map(([id, n]) => ({ id, n, name: itemName(id) })) } : null });
     }
     return out.sort((a, b) => BAL.JOB_IDS.indexOf(a.job) - BAL.JOB_IDS.indexOf(b.job) || a.lvl - b.lvl);
   });
@@ -567,9 +594,34 @@ export async function extractOnline(o = {}) {
     }
     return out;
   });
+  // ---- the online items the campaign does not have (the monster materials m_*, the crafting materials and their cores), and CRAFTING (js/online/craft/data.js):
+  // the materials by tier (which monster level drops them), the recipes (a catalog set at one level and grade: every piece for the same materials and drachmas;
+  // a town's artificer, or a hidden forge) and the forges' names. The forges' places and riddles are the game's secrets: the wiki says they exist, not where.
+  const CR = await opt('../../js/online/craft/data.js'), skip = new Set(o.skipIds || []);
+  O.items = await part('online items', async () => {
+    const out = [];
+    for (const [id, I] of Object.entries(WPN.ITEMS || {})) {
+      if (skip.has(id)) continue;
+      const x = { id, kind: I.kind, name: nm3(I.name), desc: nm3(I.desc), color: I.color || null, stack: !!I.stack, rarity: I.rarity || null };
+      if (o.icons !== false) x.img = await iconOf('oitems-' + id, id);
+      out.push(x); await tick();
+    }
+    return out;
+  });
+  if (CR) O.craft = await part('crafting', async () => {
+    const GR = ['normal', 'epic', 'legendary'], mats = [], byId = {};
+    for (const T of CR.TIERS) for (const [k, id, nme, dsc] of [['mat', T.mat, T.name, T.desc], ['core', T.coreId, T.coreName, T.coreDesc]]) {
+      const m = { id, tier: T.id, core: k === 'core', min: T.min, chance: k === 'core' ? T.core : T.p, color: k === 'core' ? T.coreColor : T.color, name: nm3(nme), desc: nm3(dsc) };
+      if (o.icons !== false) m.img = await iconOf('oitems-' + id, id);
+      mats.push(m); byId[id] = m;
+    }
+    const recipes = CR.RECIPES.map((r) => { const S = CAT.SETS.find((x) => x.id === r.set);
+      return { id: r.id, set: r.set, name: nm3(S?.name), lvl: r.lvl, grade: GR[r.g] || 'normal', at: r.at, drachma: r.drachma, mats: Object.entries(r.mats).map(([id, n]) => ({ id, n, name: byId[id]?.name || itemName(id) })), extra: r.extra || null }; });
+    return { materials: mats, recipes, forges: CR.FORGES.map((f) => ({ id: f.id, name: nm3(f.name), kind: f.kind, hintLvl: f.hintLvl })), drop: CR.DROP, costMul: CR.CAT_COST, showAhead: CR.SHOW_AHEAD };
+  });
   O.warnings = W.slice();
   O.counts = { jobs: O.jobs?.length || 0, tiers: (O.jobs || []).reduce((n, j) => n + j.tiers.length, 0), skills: O.skills?.length || 0, people: O.people?.length || 0, halls: O.halls?.length || 0,
-    quests: O.quests?.length || 0, weapons: O.weapons?.length || 0, sets: O.sets?.length || 0, monsterStats: Object.keys(O.monsterStats || {}).length, images: Object.keys(images).length };
+    quests: O.quests?.length || 0, weapons: O.weapons?.length || 0, items: O.items?.length || 0, recipes: O.craft?.recipes?.length || 0, materials: O.craft?.materials?.length || 0, sets: O.sets?.length || 0, monsterStats: Object.keys(O.monsterStats || {}).length, images: Object.keys(images).length };
   return { data: { online: O }, images };
 }
 
