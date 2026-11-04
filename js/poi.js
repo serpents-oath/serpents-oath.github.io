@@ -11,6 +11,7 @@ import { ARCHETYPES, archetype, regionOf, extraRoles, attend, pose as npcPose, v
 import { tradeBadge } from './ui.js';
 import { animateRig, box } from './models.js';
 import { animLod } from './animlod.js';
+import { batchRig } from './rigbatch.js';
 import { NAMES, t } from './i18n.js';
 import { TX, L } from './text.js';
 import { regionLevel as monsterLevelAt } from './rpg.js';
@@ -2181,6 +2182,7 @@ class Townsfolk {
     rig.root.position.set(start.x, g.world.ground(start.x, start.z), start.z);
     rig.root.rotation.y = npc.facing = start.ry || 0;
     g.scene.add(rig.root);
+    batchRig(rig); rig.root.userData.rbCull = 4.5; // (Perf, Roy 03.11: the people who hold still were never merged (part by part draws) and every one was checked and matrix-updated each frame, seen or not; now merged, and left out of the frame while neither the camera nor the sun's shadow box reaches them: rigbatch.js)
     npc.interact = g.addInteract({ pos: npc.pos, label: TX.talk(name), r: A.interact.r, h: A.interact.h, kind: 'quiet', cond: () => !npc.hidden && !npc.asleep, onUse: () => this.talk(npc) });
     if (this.night() && !f.nightOut) this.hide(npc, true);
     if (SHOP_ROLES.has(f.role)) this.dress(npc, start);
@@ -2427,6 +2429,7 @@ class Townsfolk {
         n.asleep = !(d < 60 && this.awake.length < 10 && !n.hidden);
         if (!n.asleep) this.awake.push(n);
         n.rig.root.visible = !n.hidden && d < 95;
+        n.rig.root.userData.rbLazy = n.asleep; // (rigbatch.js: the ones that hold still are checked every 16th frame)
       }
     }
     // new villagers. Roy 27.10 (stutters on the way into a town): building one takes 10-50 ms, and a town's twenty came one
@@ -2445,6 +2448,7 @@ class Townsfolk {
     const pp = this.pp ||= P.clone(); this.still = Math.hypot(P.x - pp.x, P.z - pp.z) < .03 * Math.max(1, dt * 60); pp.copy(P); // is V standing still (npcs.js attend)
     for (const n of this.awake) {
       if (n.hidden) continue;
+      n.rig.root.userData.rbLazy = false;
       this.step(n, dt);
       const ad = animLod.step(n.rig, dt, n.pos, n.talking); if (!ad) continue; // (Perf, Roy 31.10: further off a step every 2nd / 3rd frame, off screen none: animlod.js)
       animateRig(n.rig, ad, n.anim);
