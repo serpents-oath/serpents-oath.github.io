@@ -109,6 +109,8 @@ function sigilTex(kind) {
     else if (m === 'wave') { for (let k = -1; k <= 1; k++) { x.lineWidth = 3; x.beginPath(); for (let i = 0; i <= 40; i++) { const u = i / 40, px = -64 + u * 128, py = k * 24 + Math.sin(u * TAU * 1.5) * 10; if (i) x.lineTo(px, py); else x.moveTo(px, py); } x.stroke(); } }
     else if (m === 'leaf') { for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; x.save(); x.rotate(a); x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, -12); x.quadraticCurveTo(18, -44, 0, -74); x.quadraticCurveTo(-18, -44, 0, -12); x.stroke(); x.restore(); } ring(12, 2.5); }
     else if (m === 'shield') { x.lineWidth = 3; x.beginPath(); x.moveTo(0, -70); x.lineTo(56, -40); x.lineTo(48, 26); x.quadraticCurveTo(24, 62, 0, 74); x.quadraticCurveTo(-24, 62, -48, 26); x.lineTo(-56, -40); x.closePath(); x.stroke(); ring(20, 2.5); }
+    else if (m === 'cup') { x.lineWidth = 3.5; x.beginPath(); x.moveTo(-46, -40); x.quadraticCurveTo(-44, 22, 0, 26); x.quadraticCurveTo(44, 22, 46, -40); x.closePath(); x.stroke(); x.beginPath(); x.moveTo(0, 26); x.lineTo(0, 54); x.moveTo(-26, 60); x.lineTo(26, 60); x.stroke(); x.beginPath(); x.ellipse(0, -40, 46, 8, 0, 0, TAU); x.stroke(); }
+    else if (m === 'gear') { x.lineWidth = 3; x.beginPath(); for (let i = 0; i <= 96; i++) { const a = i / 96 * TAU, r = 62 + ((i % 8) < 4 ? 12 : 0); if (i) x.lineTo(Math.sin(a) * r, -Math.cos(a) * r); else x.moveTo(Math.sin(a) * r, -Math.cos(a) * r); } x.stroke(); ring(28, 3); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; x.beginPath(); x.moveTo(Math.sin(a) * 28, -Math.cos(a) * 28); x.lineTo(Math.sin(a) * 60, -Math.cos(a) * 60); x.stroke(); } }
     else if (m === 'chaos') { for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.sin(a) * 74, -Math.cos(a) * 74); x.stroke(); x.beginPath(); x.moveTo(Math.sin(a + .2) * 60, -Math.cos(a + .2) * 60); x.lineTo(Math.sin(a) * 74, -Math.cos(a) * 74); x.lineTo(Math.sin(a - .2) * 60, -Math.cos(a - .2) * 60); x.stroke(); } ring(16, 3); }
     else { poly(6, 78, 0, 2.5); poly(6, 78, Math.PI / 6, 1.2); ring(30, 2); } // hex (the default arcane circle)
   });
@@ -126,6 +128,15 @@ function decalTex(kind) {
     else rad(C, [[0, 'rgba(255,255,255,.8)'], [.6, 'rgba(255,255,255,.3)'], [1, 'rgba(255,255,255,0)']]);
   });
 }
+// a curtain of light (a wall): bright at the foot, fading up, soft vertical streaks, soft side edges
+const curtainTex = () => canvasTex('curtain', 128, (x, N) => {
+  const img = x.createImageData(N, N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u = i / (N - 1), v = 1 - j / (N - 1), side = Math.min(1, u * 8, (1 - u) * 8), streak = .65 + .35 * Math.sin(u * 40 + Math.sin(u * 13) * 2);
+    const a = side * (Math.pow(1 - v, 1.4) * streak + Math.exp(-v * 30) * .8), k = (j * N + i) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = 255; img.data[k + 3] = Math.round(255 * Math.min(1, a));
+  }
+  x.putImageData(img, 0, 0);
+});
 // a text glyph (a note, an eye, a numeral) on a soft halo
 function glyphTex(ch) {
   return canvasTex('glyph:' + ch, 64, (x, N) => {
@@ -183,7 +194,8 @@ const ICO = () => geo('ico', () => new THREE.IcosahedronGeometry(1, 1));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const P3 = (p) => (typeof p === 'function' ? p() : p);
 export function fxFor(c, rec, { linger = false } = {}) {
-  const raw = c.kit.raw, add = linger ? (o, life, upd) => raw.add(o, life, upd) : (o, life, upd) => c.kit.add(o, life, upd);
+  const raw = c.kit.raw, add0 = linger ? (o, life, upd) => raw.add(o, life, upd) : (o, life, upd) => c.kit.add(o, life, upd);
+  const add = (o, life, upd) => { if (o) o.userData.wz = true; return add0(o, life, upd); }; // (tagged: the tests tell her pieces from the game's)
   const ground = (x, z, y) => raw.ground(x, z, y);
   const cam = () => c.g.skillFx?.camera || c.g.camera || null;
   let left = budget(rec); // (points left in this cast's budget)
@@ -243,8 +255,10 @@ export function fxFor(c, rec, { linger = false } = {}) {
     glow(at, o = {}) {
       const s = spriteOf(o.tex === 'tongue' ? tongueTex() : o.tex === 'shard' ? shardTex() : softTexture(), o.color || '#ffffff', o.add !== false, o.op ?? .9); s.renderOrder = o.order ?? 13;
       const A = P3(at); if (!A) return null; s.position.set(A.x, A.y, A.z); const sz = o.size ?? 1, sy = o.sy ?? 1; s.scale.set(sz, sz * sy, 1); s.material.rotation = o.rot ?? 0;
-      return add(s, o.life ?? .5, (e, k) => {
+      const vel = o.vel ? V(o.vel.x, o.vel.y, o.vel.z) : null;
+      return add(s, o.life ?? .5, (e, k, dt) => {
         if (o.follow) { const f = o.follow(); if (!f) return false; s.position.set(f.x, f.y, f.z); }
+        else if (vel) { vel.y -= (o.gravity ?? 0) * dt; s.position.addScaledVector(vel, dt); if (o.floor != null && s.position.y < o.floor) { s.position.y = o.floor; vel.set(0, 0, 0); } }
         const pz = o.pulse ? 1 + Math.sin(e.t * o.pulse) * .12 : 1, g0 = o.grow ? 1 + (o.grow - 1) * ease(k) : 1;
         s.scale.set(sz * pz * g0, sz * sy * pz * g0, 1); s.material.opacity = (o.op ?? .9) * (o.hold ? fade(k, .08, .25) : (k < .15 ? k / .15 : 1 - (k - .15) / .85));
         if (o.spin) s.material.rotation += o.spin * .016;
@@ -398,6 +412,17 @@ export function fxFor(c, rec, { linger = false } = {}) {
       const s = spriteOf(glyphTex(ch), o.color || '#ffe08a', o.add !== false, o.op ?? 1); s.renderOrder = 15; const sz = o.size ?? .45; s.scale.set(sz, sz, 1); s.position.set(A.x, A.y, A.z);
       const vx = o.vx ?? rnd(-.2, .2), vz = o.vz ?? rnd(-.2, .2);
       return add(s, o.life ?? 1.2, (e, k) => { if (o.follow) { const f = o.follow(); if (!f) return false; s.position.set(f.x + vx * e.t, f.y + (o.rise ?? .8) * e.t, f.z + vz * e.t); } else s.position.set(A.x + vx * e.t, A.y + (o.rise ?? .8) * e.t, A.z + vz * e.t); s.material.opacity = (o.op ?? 1) * fade(k, .15, .4); });
+    },
+    // ---- a curtain of light standing on the ground (a wall): w, h, face (yaw), color, life, follow
+    curtain(at, o = {}) {
+      const A = P3(at); if (!A) return null; const grp = new THREE.Group(), mats = [];
+      for (const [col2, op2, sc] of [[o.color || '#ffd76a', 1, 1], [o.core || '#ffffff', .5, .55]]) { const m = new THREE.Mesh(PLANE(), texMat(curtainTex(), col2, o.add !== false, op2)); m.position.y = .5 * sc; m.scale.set(1, sc, 1); m.renderOrder = o.order ?? 10; grp.add(m); mats.push([m.material, op2]); }
+      const piv = new THREE.Group(); piv.add(grp); piv.position.set(A.x, ground(A.x, A.z, A.y), A.z); piv.rotation.y = o.face ?? 0;
+      const w = o.w ?? 4, h = o.h ?? 2.5;
+      return add(piv, o.life ?? 1, (e, k) => {
+        const up = ease(Math.min(1, k / (o.riseT ?? .1))); grp.scale.set(w, h * up, 1);
+        const a = (o.op ?? .85) * fade(k, .05, o.out ?? .25) * (o.flicker ? .85 + .15 * Math.sin(e.t * 17) : 1); mats.forEach(([m, k2]) => { m.opacity = a * k2; });
+      });
     },
     // ---- a moving glowing core (a projectile body): returns the kit entry (entry.obj is moved by runStd)
     orb(at, o = {}) {
