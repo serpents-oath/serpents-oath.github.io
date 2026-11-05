@@ -3,6 +3,15 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Skills v2: buff stats in combat, buff looks settings, mobility cooldown (branch `sv2-set`; package U)
+- **Changed (behind `?skillsv2=1`, off by default):**
+  - `js/skillsv2/stats.js` (one line in `install.js`): maxhp, evade, lifesteal, tenacity, reflect, Momentum and Wrath from v2 buffs are real numbers. The engine is wrapped from outside on instances (Hero.stats, Player.damage / slowBy, skillCore.strike / dot, items.post); no core file changed.
+  - `js/skillsv2/settings.js` (one line in `install.js`): buff looks quality for self / party / enemy (full, reduced, off). It is a box in Settings > Display through `ui.volumePanel`, kept in `g.flags.sv2q` and in the browser.
+  - `js/skillsv2/runtime.js`: a mobility skill's cooldown is its own move (`moveTime`, Roy 05.11), not 6-12 s; its gate closes no longer than the move.
+  - RUNTIME_API.md §5, §8, §9.
+- **Why:** IMPLEMENTATION_PLAN.md row U, and RUNTIME_API.md "Stats the engine lacks". Roy 05.11: the mobility cooldown rule; mobility levels 40/60/110/170/240 confirmed.
+- **Verification:** `tests/skillsv2_stats.mjs`, `tests/skillsv2_settings.mjs` (new), `tests/skillsv2_runtime.mjs` (new `mob` section), skillsv2_catalog, skillsv2_buffs, skills_cd.
+
 ## 2026-11-05 — Party dungeons: framework + dungeon 1 (branch `dungeons`, base fbd0d53)
 - **Changed:** BETA ONLINE party dungeons (`js/online/dungeons/`, off with `?nodungeons`, never in the campaign).
   - Five dungeons in the table. Dungeon 1, *The Rootbound Delve* (levels 20-30), is built end to end:
