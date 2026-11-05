@@ -31,6 +31,7 @@ const open = async (q) => {
   await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&story=ch2&place=elaia&hour=11${q}`, { timeout: 300000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   await sleep(800);
+  await page.evaluate((k) => { window.__SLOW = k; }, SLOW);
   return page;
 };
 const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000 * SLOW, polling: 200 }); return true; } catch { return false; } };
@@ -179,7 +180,7 @@ const enter = async () => {
 };
 ok('a second run opens fresh', await enter());
 const wipe = await page.evaluate(async () => {
-  const g = __g, r = g.dungeons.run, wait = (ms) => new Promise((s) => setTimeout(s, ms));
+  const g = __g, r = g.dungeons.run, wait = (ms) => new Promise((s) => setTimeout(s, ms * (window.__SLOW || 1)));
   for (let i = 0; i < 5; i++) r.done[i] = true; r.stage = 4;
   for (let i = 1; i <= 5; i++) { r.stage = i; r.beat(); await wait(30); }
   await wait(800); const A = r.R.props.arena; await g.teleport(A.x, A.z + 6);
