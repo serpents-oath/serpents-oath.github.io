@@ -6,6 +6,7 @@
 //   2. in game  an existing character standing by Elaia: the island install leaves her where she is, her quests and flags
 //               as they were (no island quest, no flags.si), Kleon's lessons do not start, Chiron may still come to her (only
 //               the island holds him back), a fall wakes her by the old rule, the map opens
+//               the mainland's level curve keeps its old anchor by Elaia
 //   3. rollback ?oldstart=1 (the switch, js/startisle.js START_ISLE_ON): the old start village beside Elaia is laid out again,
 //               nothing is built on the island, onlineSpawn is the old one
 //   PORT=9611 node tests/startisle_existing.mjs   (a static server serving this folder on PORT)
@@ -58,6 +59,9 @@ ok('a fall: the old rule (no island haven); the map opens', g2.haven === null &&
 // Chiron: only the island holds him back
 const ch = await page.evaluate(async () => { const g = __g; return { held: !!g.startIsle.here(), src: (await (await fetch('/js/online/jobplaces.js')).text()).includes('!g.startIsle?.here?.()') }; });
 ok('Chiron is held back only on the island (here() false here)', !ch.held && ch.src, ch);
+// the mainland's levels: the curve's anchor (online/levels.js start cap) stays at the old start beside Elaia, not the island
+const lv = await page.evaluate(async () => { const T = await import('/js/terrain.js'), E = T.PLACES.elaia, st = __g.onlineLevels?.startPoint?.(), old = __g.poiOldStart; return { st, dE: st && Math.round(Math.hypot(st.x - E.x, st.z - E.z)), old: !!old, dOld: st && old && Math.round(Math.hypot(st.x - old.x, st.z - old.z)) }; });
+ok("the mainland's level curve is anchored at the old start by Elaia (unchanged for everyone)", lv.st && lv.dE < 500 && lv.old && lv.dOld < 80, lv);
 
 // ---- 3. the rollback switch
 const po = await pageOld;

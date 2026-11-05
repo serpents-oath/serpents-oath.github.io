@@ -28,7 +28,11 @@ is built on it, and no map shows it.
     nets, pier and fishing boats.
   - The **Circle of the Masters**.
   - The **Old Watch-Post** ruins with the watch-fire.
-- **Monster-free areas:** the spawn's 180 m clear zone (`setStart`) now follows the island spawn.
+- **Monster-free areas:** `mobspots.js` keeps its 180 m clear zone round the old start, and adds one round the island spawn.
+- **Mainland levels unchanged:** `levels.js` caps levels at 1–5 near the start and ramps up from there. That cap stays
+  anchored at the old start spot by Elaia. `poi.js` still computes that spot but does not lay it out (`g.poiOldStart`).
+  `onlineSpawn(g, T, { mainland: true })` returns it. If the anchor had moved with the spawn, the fields round Elaia
+  would have risen by about 7 levels for everyone.
 
 ## 3. References removed or updated
 | Reference | Change |
@@ -36,12 +40,13 @@ is built on it, and no map shows it.
 | `poi.js` `planHamlets` | With the switch on, it asks `g.startIsle.hamletSpots()` and does not call `startHamlet`. Island roads (`road.isle`) make no road hamlets. |
 | `online/play.js` `onlineSpawn` | Island branch: the village gate, facing the houses (`startisle.js spawnOf`). |
 | `online/tutorial.js` | Runs only on the island when the switch is on. Kleon's last lines send her to the Circle (`kleonEnd`). `afterTutorial()` starts `q_si_masters`. |
-| `online/levels.js` `onlineLevelAt` | Island levels 1–6: 1 by the village, +1 per 105 m, never over 6. |
+| `online/levels.js` `onlineLevelAt` | Island levels 1–6: 1 by the village, +1 per 105 m, never over 6. The start cap stays anchored at the old start (`onlineSpawn(..., { mainland: true })`). |
 | `online/bestiary.js` | `bandAt` on the island = Fields of Elaia. `listAt` / `seaPick` skip anything over 6. |
 | `online/jobplaces.js` | Chiron does not gallop up while she is on the island. `talkChiron` first takes Lykon's letter (`chironHandoff`). |
 | `main.js` | One install line (`online/startisle/index.js`). Death haven on the island (`g.startIsle.haven`). Map blocked on the island ("Prote is on no map"). |
 | `maps.js` | The island is painted as sea; its roads are not drawn; its markers are left off the world map (the minimap keeps them). |
-| `statue.js`, `mobspots.js` | Unchanged: they follow `onlineSpawn` / `poiHamlets`. |
+| `online/mobspots.js` | The 180 m clear zone also covers the island spawn. |
+| `statue.js` | Unchanged: it follows `onlineSpawn` / `poiHamlets`. |
 
 ## 4. Retained shared assets
 - The hamlet generator, `startFence` and `startHamlet`. `startHamlet` is kept for the rollback.
@@ -65,7 +70,9 @@ is built on it, and no map shows it.
   - this report
 - **Modified:**
   - `js/terrain.js`, `js/poi.js`, `js/main.js` (3 small edits), `js/maps.js`
-  - `js/online/play.js`, `js/online/levels.js`, `js/online/bestiary.js`, `js/online/tutorial.js`, `js/online/jobplaces.js`
+  - `js/online/play.js`, `js/online/levels.js`, `js/online/bestiary.js`, `js/online/tutorial.js`, `js/online/jobplaces.js`,
+    `js/online/mobspots.js`
+  - `tests/start_fixes.mjs`: its checks of the old start beside Elaia now run with `?oldstart=1`.
   - `server/supabase/setup.sql` (regenerated)
   - `Documentation/CHANGE_LEDGER.md`
 - **Removed:** none.
