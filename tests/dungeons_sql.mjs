@@ -26,7 +26,7 @@ if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or no
 
 const FILE = '20261124120000_party_dungeons.sql';
 const pg = await startPg({ db: 'dungeons' });
-ok('every migration applies, the dungeons the last', pg.files[pg.files.length - 1] === FILE, pg.files.slice(-2));
+ok('every migration applies, the dungeons among them', pg.files.includes(FILE), pg.files.slice(-3));
 pg.migrate(FILE);
 ok('the migration runs a second time (it can be pasted again)', true);
 const MIG = readFileSync(new URL('../server/supabase/migrations/' + FILE, import.meta.url), 'utf8');

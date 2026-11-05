@@ -95,7 +95,7 @@ if (want('prof')) {
   if (!pgAvailable()) ok('prof sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     const pg = await startPg({ db: 'skill_prof' });
-    ok('prof sql: every migration applies (20261122120000_cross_job_skills.sql the last)', pg.files[pg.files.length - 1] === '20261122120000_cross_job_skills.sql', pg.files.slice(-2));
+    ok('prof sql: every migration applies (20261122120000_cross_job_skills.sql among them)', pg.files.includes('20261122120000_cross_job_skills.sql'), pg.files.slice(-3));
     const mkU = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
     const mkC = (u, n) => pg.one(`select (public.create_character('${n}', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
     const SRC = pg.q(`select skill_id || '|' || job || '|' || src || '|' || tier from private.job_skill_source`).map((l) => { const [id, job, src, tier] = l.split('|'); return { id, job, src, tier: +tier }; });

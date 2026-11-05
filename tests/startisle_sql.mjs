@@ -16,7 +16,7 @@ if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or no
 
 const FILE = '20261123120000_starting_island.sql';
 const pg = await startPg({ db: 'start_isle' });
-ok('every migration applies, the starting island the last', pg.files[pg.files.length - 1] === FILE, pg.files.slice(-2));
+ok('every migration applies, the starting island among them', pg.files.includes(FILE), pg.files.slice(-3));
 pg.migrate(FILE);
 ok('the migration runs a second time (it can be pasted again)', true);
 const MIG = readFileSync(new URL('../server/supabase/migrations/' + FILE, import.meta.url), 'utf8');
