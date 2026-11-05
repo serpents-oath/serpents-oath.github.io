@@ -3,6 +3,22 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Shop: selling fast, a notice on pieces not for her, drops checked (branch `shop-fast`, base 965ea31)
+- **Changed:**
+  - `js/sellwin.js`: no question while selling. One click on Sell sells one piece at once (Shift: the whole stack; a
+    double click or Enter on a row: one). Rows never move while the window is open; a sold-out row stays, greyed, its
+    button "Sold" and dead. A "+N" floats up, coin sound, the top line says what sold. The Epic / Legendary guard (r37's
+    question) is now in place: the first click arms the button ("Confirm?"), the second sells; Escape lets it go.
+  - `js/shops.js`: `sellItems(…, { soon })` sends the sale window's save (online: the same `save_character_world` +
+    `report_progress` as every trade) once the clicks stop (1.2 s) and on close (`flushSales`). No SQL, no server change.
+  - Online (`js/online/jobs.js` `fitNote`, `jobshops.js` decorate, `ui.js` openShop, `shops.js` buy): another job's weapon or
+    off hand, or her own job's piece over her stats, shows a red line on the offer (he/en/es) and, when bought, a message
+    over the shop. The purchase still goes through.
+  - Drops: checked, no filter by job (`drops.js` / `catalog.js rollItem`); nothing changed.
+- **Why:** Roy 05.11 (shop-fast brief).
+- **Verification:** `tests/shop_fast.mjs` (new), `tests/shop_sell.mjs` (its sell part rewritten for the new behavior),
+  `tests/shop_fixes.mjs`, `tests/inv_drop.mjs`, `tests/inv_use.mjs`, `tests/items_test.mjs`.
+
 ## 2026-11-05 — Party dungeons: framework + dungeon 1 (branch `dungeons`, base fbd0d53)
 - **Changed:** BETA ONLINE party dungeons (`js/online/dungeons/`, off with `?nodungeons`, never in the campaign).
   - Five dungeons in the table. Dungeon 1, *The Rootbound Delve* (levels 20-30), is built end to end:
