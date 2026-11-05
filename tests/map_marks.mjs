@@ -68,7 +68,7 @@ for (const mode of ['campaign', 'online']) {
       const gv = document.querySelector('#tracker .tk-giver .pi');
       return { giver: gv ? gv.style.backgroundImage : null, q: u('quest').slice(0, 60), qm: u('qmark').slice(0, 60) };
     });
-    ok(`${mode}: the tracker's way back to the giver wears the '?'`, !!icons.giver && icons.giver.includes('--pi-qmark') && !icons.giver.includes('qmark-dim'), icons.giver);
+    ok(`${mode}: the tracker's way back to the giver wears the '?' (and is there only on the way back: Roy 05.11)`, S.turnStep === 'return' ? !!icons.giver && icons.giver.includes('--pi-qmark') && !icons.giver.includes('qmark-dim') : icons.giver == null, { step: S.turnStep, giver: icons.giver });
   }
   // the sprites: qoffer -> '!', qturn -> '?' (ui.js MK_ICON, drawn on the open map)
   const mk = await page.evaluate(async () => {
