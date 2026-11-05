@@ -20,12 +20,10 @@
 //             it the calls fail and the tree works on this device: the state rides the world save (g.flags.sv2t) and the
 //             queued learns are sent once the server has the calls (tree.js adopt: the server's word wins)
 // Layout is left to right in every language (Roy 31.10); only text runs RTL.
-import { t } from '../i18n.js';
-import { JOB_NAME, TIER_NAME } from '../online/jobs.js';
 import * as T from './tree.js';
 import { skill } from './catalog.js';
-import { iconFor } from '../weapons.js';
-import { isStaff } from '../online/staffrole.js';
+// the game's modules come in with installTree (browser only), so node can read this file's layout and texts (the tests)
+let t = (o) => (o == null ? '' : typeof o === 'string' ? o : o.en), JOB_NAME = {}, TIER_NAME = {}, iconFor = () => null, isStaff = () => false;
 
 const L = (he, en, es) => ({ he, en, es });
 const LANGS = ['he', 'en', 'es'];
@@ -196,8 +194,11 @@ function glyphIcon(kind) {
 }
 
 // ------------------------------------------------------------------------------------------- the window
-export function installTree(g, { ui = g.ui } = {}) {
+export async function installTree(g, { ui = g.ui } = {}) {
   if (!ui || g.skillsV2?.tree) return g.skillsV2?.tree || null;
+  const [I, Jm, W, R] = await Promise.all([import('../i18n.js'), import('../online/jobs.js'), import('../weapons.js'), import('../online/staffrole.js')]);
+  ({ t } = I); ({ JOB_NAME, TIER_NAME } = Jm); ({ iconFor } = W); ({ isStaff } = R);
+  if (g.skillsV2?.tree) return g.skillsV2.tree;
   let base = ui.skillView || null, baseSig = ui.skillViewSig || null;
   const api = { st: T.normState(g.flags?.sv2t), ver: 0, server: 'unknown', busy: false, view: null, seen: new WeakSet() };
   if (g.skillsV2) g.skillsV2.tree = api;
