@@ -66,6 +66,7 @@ ok('window: outside the circle, a refusal in words', await until(page, () => /ci
 // 3 in: from the circle
 await page.evaluate(async (C) => { await __g.teleport(C.x, C.z); }, L0.C);
 await sleep(1500);
+await shot(page, 'dg-lobby.jpg');
 const base = await page.evaluate(() => ({ its: __g.interactables.length, kids: __g.scene.children.length }));
 await page.click('#dg-info [data-a=enter]');
 ok('in the circle: the run starts (the realm is the dungeon)', await until(page, () => __g.world.realm?.kind === 'dungeon' && !__g.cutscene, null, 30));
@@ -119,6 +120,7 @@ await page.evaluate(() => {
   const B = r.boss, land = B.land.bind(B); B.land = () => { const P = B.part; log.push({ k: 'land', key: P?.key, t: P?.t, wind: P?.wind }); return land(); };
 });
 const samp = []; for (let i = 0; i < 16; i++) { await sleep(1000); samp.push(await page.evaluate(() => { const B = __g.dungeons.run.boss, p = __g.player.pos; return B ? `${B.state}/${B.anim.act}/${B.part?.key || '-'}/g${B.gap.toFixed(1)}/d${Math.hypot(B.pos.x - p.x, B.pos.z - p.z).toFixed(1)}` : 'none'; })); }
+await shot(page, 'dg-boss.jpg');
 const tl = await page.evaluate(() => window.__tl);
 const hits = tl.filter((x) => x.k === 'hit'), teles = tl.filter((x) => x.k === 'tele');
 const lands = tl.filter((x) => x.k === 'land'), leads = lands.map((x) => x.t);
@@ -145,15 +147,17 @@ ok('its death plays out', await until(page, () => { const B = __g.dungeons.run.b
 ok('the boss bar goes', await until(page, () => { const b = document.querySelector('.bossbar'); return !b || b.hidden || b.classList.contains('gone'); }, null, 5), await page.evaluate(() => { const b = document.querySelector('.bossbar'); return b && { hidden: b.hidden, cls: b.className, disp: getComputedStyle(b).display }; }));
 // 5 the reward, once
 await toRoom(6);
-const before = await page.evaluate(() => ({ relic: __g.hero.items?.relic ?? __g.hero.count?.('relic') ?? null, exp: __g.hero.exp, lv: __g.hero.level }));
+const before = await page.evaluate(() => ({ dr: __g.hero.count('drachma'), relic: __g.hero.items?.relic ?? __g.hero.count?.('relic') ?? null, exp: __g.hero.exp, lv: __g.hero.level }));
 await page.evaluate(() => __g.dungeons.run.claim());
 ok('the reward screen', await until(page, () => !!document.querySelector('#dg-reward'), null, 10));
 await shot(page, 'dg-reward.jpg');
-const after = await page.evaluate(() => ({ relic: __g.hero.items?.relic ?? __g.hero.count?.('relic') ?? null, exp: __g.hero.exp, lv: __g.hero.level, applied: Object.keys(__g.flags.dgApplied || {}).length, R: __g.dungeons.run.server.local.rewards.size, acked: [...__g.dungeons.run.server.local.rewards.values()][0]?.acked != null }));
+const after = await page.evaluate(() => ({ dr: __g.hero.count('drachma'), roll: [...__g.dungeons.run.server.local.rewards.values()][0]?.reward, relic: __g.hero.items?.relic ?? __g.hero.count?.('relic') ?? null, exp: __g.hero.exp, lv: __g.hero.level, applied: Object.keys(__g.flags.dgApplied || {}).length, R: __g.dungeons.run.server.local.rewards.size, acked: [...__g.dungeons.run.server.local.rewards.values()][0]?.acked != null }));
 ok('reward: in her satchel (EXP up), acknowledged to the server', (after.exp !== before.exp || after.lv > before.lv) && after.applied === 1 && after.acked, { before, after });
 await page.evaluate(async () => { const r = __g.dungeons.run; r.claimed = null; await r.claim(); });
 await sleep(500);
 const again = await page.evaluate(() => ({ relic: __g.hero.items?.relic ?? __g.hero.count?.('relic') ?? null, exp: __g.hero.exp, lv: __g.hero.level, R: __g.dungeons.run.server.local.rewards.size, again: /already|again/i.test(document.querySelector('#dg-reward')?.textContent || '') }));
+ok('reward: the drachmas paid are the server\'s roll exactly (no online x1.5 on top)', after.dr - before.dr === after.roll?.drachma, { got: after.dr - before.dr, roll: after.roll?.drachma });
+ok('reward: the relics and potions of the roll', after.relic - before.relic === after.roll?.items?.find((x) => x[0] === 'relic')?.[1], { before: before.relic, after: after.relic });
 ok('reward: a second claim pays nothing more (same roll, already applied)', again.exp === after.exp && again.lv === after.lv && again.relic === after.relic && again.R === 1, again);
 // a crash between the roll and the satchel: dungeon_pending, never twice
 const pend = await page.evaluate(async () => { const { applyReward } = await import('/js/online/dungeons/instance.js'), r = __g.dungeons.run, R = [...r.server.local.rewards.values()][0]; const e0 = __g.hero.exp; await applyReward(__g, r.server, r.id, R.reward); return { same: __g.hero.exp === e0 }; });

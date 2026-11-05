@@ -196,7 +196,7 @@ export function buildDungeonRealm(g, d, instId, hooks = {}) {
     id: 'dg:' + instId, kind: 'dungeon', dungeon: d.id, instance: instId, keepFoes: true,
     root, colliders: cols, lamps, own, layout: LY, gates, props, spots, surface: 'cave', fogNear: 6, fogFar: 46,
     music: 'rl_cave', drone: .7,
-    sky: { sun: '#8a7c98', sunI: .32, sky: '#6a5c70', ground: '#2a2018', hemiI: 1.15, fog: TH.fog || '#060508', night: 1, lamps: true },
+    sky: { sun: '#c8b498', sunI: .5, sky: '#a89482', ground: '#3e3024', hemiI: 1.55, fog: TH.fog || '#060508', night: .7, lamps: true }, // (a mine lit by its lanterns: dark, but the floor and the walls read)
     points: { shore: arrive, arrive, exit: FAR, mouth: { x: 0, z: E.z0 - .5 }, ...props },
     ground: () => 0,
     waterLevel: () => null,

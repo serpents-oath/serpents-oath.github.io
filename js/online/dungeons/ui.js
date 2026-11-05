@@ -45,7 +45,7 @@ const CSS = `
 .dgwin .dg-it span { unicode-bidi: plaintext; }
 #dg-obj { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--saT, 0px) + 64px); z-index: 11; pointer-events: none; max-width: min(420px, calc(100vw - 32px));
   padding: 6px 14px 7px; border-radius: 10px; background: rgba(20, 12, 10, .62); box-shadow: inset 0 0 0 1px rgba(226,173,72,.35); text-align: center; color: var(--parch-hi); text-shadow: 0 1px 0 #000; }
-#dg-obj.low { top: calc(var(--saT, 0px) + 118px); }
+#dg-obj.low { top: calc(var(--saT, 0px) + 142px); }
 #dg-obj b { display: block; font: 700 12px/1.2 var(--font-body); color: var(--gold); letter-spacing: .04em; unicode-bidi: plaintext; }
 #dg-obj span { display: block; font: 600 14px/1.3 var(--font-body); unicode-bidi: plaintext; }
 #dg-obj em { display: block; font: 400 12px/1.3 var(--font-num); font-style: normal; color: #ffe08a; unicode-bidi: plaintext; }

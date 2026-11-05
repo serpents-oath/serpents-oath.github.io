@@ -18,7 +18,7 @@ import * as THREE from '../../three.module.min.js';
 import { t } from '../../i18n.js';
 import { underLevelMul } from '../../pacing.js';
 import { dropItem } from '../../drops.js';
-import { ONLINE_COIN_MUL } from '../../shops.js';
+import { ONLINE_COIN_MUL, coinIncome } from '../../shops.js';
 import { DG, seeded, lifecycle } from './rules.js';
 import { buildDungeonRealm, roomAt } from './realm.js';
 import { Winches, ReadyCheck } from './mechanics.js';
@@ -412,7 +412,11 @@ export async function applyReward(g, server, inst, R, { acked = false } = {}) {
   if (!acked && !F.dgApplied[inst]) {
     F.dgApplied[inst] = Date.now();
     if (R.exp) g.giveExp?.(R.exp, g.player?.pos);
-    if (R.drachma) g.onLoot?.('drachma', Math.max(1, Math.round(R.drachma / ONLINE_COIN_MUL))); // (the online x1.5 of shops.js coinIncome brings it back to the roll)
+    if (R.drachma > 0) { // (shops.js coinIncome multiplies what give() pays online by 1.5: pay the roll's own number, no more)
+      const n = Math.floor(R.drachma / ONLINE_COIN_MUL), got = coinIncome(n);
+      if (n > 0) g.onLoot?.('drachma', n);
+      if (R.drachma - got > 0) H?.addItem?.('drachma', R.drachma - got);
+    }
     for (const [id, n] of R.items || []) if (n > 0) g.onLoot?.(id, n);
     if (gear) g.onLoot?.(gear, 1);
     g.autosave?.();
