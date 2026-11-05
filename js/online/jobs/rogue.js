@@ -18,6 +18,7 @@
 //   the named pieces   jobarms.js's rogue stubs played here: Autolycus' Dagger, Thorn of Nyx, Fang of Hermes, Eclipse of Nyx,
 //                      Hypnos and Thanatos, Ring of Gyges, Shard of Hades' Cap
 import * as THREE from '../../three.module.min.js';
+import { softSprite } from '../../softfx.js'; // (Roy 05.11: the dome's stars are soft dots, not cubes)
 import { L } from '../../text.js';
 import { t } from '../../i18n.js';
 import { SKILLS, EXTRA_ICONS, iconFor } from '../../weapons.js';
@@ -123,7 +124,7 @@ function dome(c, at, r, life) {
   const shell = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 14, 0, TAU, 0, PI / 2), new THREE.MeshBasicMaterial({ color: '#140a24', transparent: true, opacity: .0, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   const rim = new THREE.Mesh(new THREE.SphereGeometry(r * 1.002, 28, 14, 0, TAU, 0, PI / 2), new THREE.MeshBasicMaterial({ color: NYX, transparent: true, opacity: 0, wireframe: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   for (const m of [shell, rim]) { m.material.userData.own = true; m.geometry.userData.own = true; grp.add(m); }
-  const stars = []; for (let i = 0; i < 26; i++) { const a = i * 2.39996, el = .15 + (i * .37 % 1) * 1.25, rr = r * (.55 + (i * .53 % 1) * .4); const s = new THREE.Mesh(new THREE.BoxGeometry(.09, .09, .09), new THREE.MeshBasicMaterial({ color: i % 4 ? '#e8d8ff' : '#ff9af0', transparent: true, fog: false })); s.material.userData.own = true; s.geometry.userData.own = true; s.position.set(Math.cos(a) * rr * Math.cos(el * .6), Math.sin(el) * rr * .7 + .4, Math.sin(a) * rr * Math.cos(el * .6)); grp.add(s); stars.push(s); }
+  const stars = []; for (let i = 0; i < 26; i++) { const a = i * 2.39996, el = .15 + (i * .37 % 1) * 1.25, rr = r * (.55 + (i * .53 % 1) * .4); const s = softSprite(i % 4 ? '#e8d8ff' : '#ff9af0'); s.scale.setScalar(.17); s.position.set(Math.cos(a) * rr * Math.cos(el * .6), Math.sin(el) * rr * .7 + .4, Math.sin(a) * rr * Math.cos(el * .6)); grp.add(s); stars.push(s); }
   grp.position.set(at.x, c.kit.raw.ground(at.x, at.z, at.y), at.z);
   return c.kit.add(grp, life, (e, k, dt) => {
     const fade = k < .08 ? k / .08 : k > .9 ? (1 - k) / .1 : 1;

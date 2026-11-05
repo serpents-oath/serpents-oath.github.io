@@ -1,30 +1,52 @@
 // GPU pass (04.11, the client's brief: "use instancing for repeated effects"): the hit, death and skill particles
 // (entities.js Particles: little pixel-shaded cubes, hundreds of them in a busy fight) were one mesh and one material
 // each, so every live particle cost the CPU a draw call (a sandbox fight with ~390 live particles: 702 draw calls instead
-// of ~310). Here they are drawn as ONE instanced mesh: the same box, the same pxify shading (pxfx.js), each particle's
+// of ~310). Here they are drawn as ONE instanced mesh (then: the same box, the same pxify shading, pxfx.js), each particle's
 // position and size in its instance matrix, its colour in the instance colour and its opacity in a per-instance attribute.
 // The particles keep their own CPU motion (a few vector adds each, entities.js); only the drawing changed.
 // Draw order: three sorts transparent meshes back to front by their clip-space depth (then by id); the instances are
 // sorted the same way, by the same key, before every render (render.js renderHooks), so particles still overlap as before.
 // Only their order against OTHER transparent things (a see-through wall, water) is now the batch's as a whole.
-// ?nofxinst draws them one mesh each, as before (to compare).
+// ?nofxinst draws them one sprite each (to compare).
+// Soft pass (Roy 05.11: "all the squares around the character ... take this out, make it into something much more subtle"):
+// the instances are no longer cubes but camera-facing quads (one PlaneGeometry), each a soft round dot: the shared radial
+// texture (softfx.js), tinted by the particle's colour with a little white at its heart, its opacity smooth (no dithered
+// steps). Still one instanced mesh, one material, one draw call; four vertices an instance instead of 24.
 import * as THREE from './three.module.min.js';
 import { renderHooks } from './render.js';
-import { pxify } from './pxfx.js';
+import { softTexture } from './softfx.js';
 
 export const FXINST = !(typeof location !== 'undefined' && /[?&]nofxinst\b/.test(location.search));
 
-// the batch's material: pxify's stepped look, plus the per-instance opacity (multiplied in before pxify's alpha steps, where
-// the old per-particle material's opacity uniform stood)
-function batchMaterial() {
-  const m = pxify(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true }));
-  const px = m.onBeforeCompile;
-  m.onBeforeCompile = (sh, r) => {
-    px(sh, r);
-    sh.vertexShader = 'attribute float instOp;\nvarying float vInstOp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vInstOp = instOp;');
-    sh.fragmentShader = 'varying float vInstOp;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= vInstOp;');
-  };
-  m.customProgramCacheKey = () => 'pxfx1-inst';
+// the batch's material: each instance a billboard at its matrix's position, as wide as its matrix's scale (x), its colour
+// the instance colour (whiter at the heart), its alpha the soft texture's times the per-instance opacity
+const VERT = `attribute float instOp;
+varying vec2 vUv; varying vec3 vCol; varying float vOp;
+void main() {
+  vUv = uv; vOp = instOp;
+  #ifdef USE_INSTANCING_COLOR
+    vCol = instanceColor;
+  #else
+    vCol = vec3(1.0);
+  #endif
+  float s = length(instanceMatrix[0].xyz);
+  vec4 mv = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+  mv.xy += position.xy * s;
+  gl_Position = projectionMatrix * mv;
+}`;
+const FRAG = `uniform sampler2D map;
+varying vec2 vUv; varying vec3 vCol; varying float vOp;
+void main() {
+  vec4 t = texture2D(map, vUv);
+  float a = t.a * vOp; if (a < 0.004) discard;
+  float core = 1.0 - smoothstep(0.0, 0.32, length(vUv - 0.5) * 2.0);
+  gl_FragColor = vec4(mix(vCol, vec3(1.0), core * 0.35), a);
+  #include <colorspace_fragment>
+}`;
+export function softBatchMaterial() {
+  const m = new THREE.ShaderMaterial({ uniforms: { map: { value: softTexture() } }, vertexShader: VERT, fragmentShader: FRAG,
+    transparent: true, depthWrite: false, fog: false });
+  m.name = 'fxSoft';
   return m;
 }
 
@@ -34,7 +56,7 @@ const BATCHES = new Map();
 renderHooks.pre.push((R) => { const b = BATCHES.get(R.scene); if (b) b.pack(R.camera); });
 export class ParticleBatch {
   constructor(scene, geo) {
-    this.scene = scene; this.geo = geo; this.mat = batchMaterial(); this.cap = 0; this.mesh = null; this.order = []; this.list = null;
+    this.scene = scene; this.geo = geo; this.mat = softBatchMaterial(); this.cap = 0; this.mesh = null; this.order = []; this.list = null;
     this.grow(256);
     const prev = BATCHES.get(scene); if (prev && prev !== this) prev.mesh.removeFromParent();
     BATCHES.set(scene, this);
@@ -70,7 +92,7 @@ export class ParticleBatch {
     const M = m.instanceMatrix.array, C = m.instanceColor.array, A = this.geoI.attributes.instOp.array;
     for (let i = 0; i < O.length; i++) {
       const p = O[i], s = p.scale, q = p.position, k = i * 16;
-      _e.makeScale(s.x, s.y, s.z); _e.setPosition(q.x, q.y, q.z); // (what Object3D.updateMatrix composes for a part with no turn)
+      _e.makeScale(s.x, s.x, s.x); _e.setPosition(q.x, q.y, q.z); // (the shader reads the width from x and the place from the last column)
       for (let j = 0; j < 16; j++) M[k + j] = _e.elements[j];
       const c = p.material.color; C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b;
       A[i] = p.material.opacity;

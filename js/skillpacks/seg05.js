@@ -2,6 +2,7 @@
 // of skill_025-030, side skill_077 and the ultimate skill_089. Mechanics come from the data (js/skilldata/seg05.js) through
 // runStd; the local helpers (ground planes, sprites, flat voxels, beams, the hero ward) live in seg04.js.
 import * as THREE from '../three.module.min.js';
+import { softSprite } from '../softfx.js'; // (Roy 05.11: beads of light are soft dots, not cubes)
 import { runStd } from '../skillstd.js';
 import { voxel, setOpacity, pixTex as pixTexRaw } from '../skillkit.js';
 import { PI, play, V3, at, ptAt, spark, tex, flat, spr, lay, bill, glowMat, segMesh, setSeg, bolt, onBone, wardHero, WARD, holds, replaceOlder, alive } from './seg04.js';
@@ -188,8 +189,8 @@ export default {
       play('sfx_025_form', 1);
       spr(c, T_FOAM(), at(p, p.facing, .7, 1.25), .3, .32, (en, k) => { en.obj.material.rotation = -en.t * 14; en.obj.scale.setScalar(.3 + k * .7); const P = at(p, p.facing, .7, 1.25); en.obj.position.set(P.x, P.y, P.z); });
       // the tether: water cubes on a curve from her hand to the barb (or the hooked foe while it is dragged in)
-      const N = 16, tether = new THREE.Group(), mats = [glowMat('#8af0ff', .9, false), glowMat('#3ad8d0', .9, false)];
-      for (let i = 0; i < N; i++) { const m = new THREE.Mesh(BOX, mats[i % 2]); m.scale.setScalar(.11); tether.add(m); }
+      const N = 16, tether = new THREE.Group();
+      for (let i = 0; i < N; i++) { const m = softSprite(i % 2 ? '#3ad8d0' : '#8af0ff', .9); m.scale.setScalar(.2); tether.add(m); }
       let side = Math.random() < .5 ? 1 : -1, tEnd = 99;
       const te = c.kit.add(tether, 1.6, (en) => {
         const A = at(p, p.facing, .45, 1.15), B = hooked && !hooked.dead ? { x: hooked.pos.x, y: hooked.pos.y + .9, z: hooked.pos.z } : barb && !barb.dead ? barb.obj.position : null;
@@ -245,8 +246,8 @@ export default {
           const gem = voxel(GEM, GEM_PAL, { px: .075, depth: 3, outline: '#1a0838' }); gem.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(gem, 2.2, (en, k, dt, cam) => { gem.rotation.y += dt * 5; gem.rotation.x += dt * 3; });
           // the tail: two strands of cubes wound round its path
-          const tail = new THREE.Group(), mats = [glowMat('#e0b8ff', .9), glowMat('#7a3ad8', .9)], hist = [];
-          for (let i = 0; i < 20; i++) { const m = new THREE.Mesh(BOX, mats[i % 2]); m.scale.setScalar(.09); tail.add(m); }
+          const tail = new THREE.Group(), hist = [];
+          for (let i = 0; i < 20; i++) { const m = softSprite(i % 2 ? '#7a3ad8' : '#e0b8ff', .9); m.scale.setScalar(.17); tail.add(m); }
           c.kit.add(tail, 2.2, (en) => {
             if (ent.dead) return false;
             hist.unshift(gem.position.clone()); if (hist.length > 24) hist.pop();

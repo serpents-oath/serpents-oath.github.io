@@ -10,6 +10,7 @@
 // that level (weapons.js) and every blow rides the weapon in hand (g.hitEnemy -> rpg.js skillBase), like the old ones.
 // This file imports only three and audio, so weapons.js and skills.js can both import it without a cycle.
 import * as THREE from './three.module.min.js';
+import { softMaterial } from './softfx.js';
 import * as AUD from './audio.js';
 import { pxGlow, pxTag, pxify, PX, fxCount, fxLow } from './pxfx.js';
 import { kitMat, paGrit } from './pxart.js';
@@ -1456,8 +1457,8 @@ export const BOOK_CAST = {
     return once(.35, () => {
       const fx = g.skillFx, R = s.radius, grp = new THREE.Group(), flakes = [], gusts = [];
       const floor = mesh(geo('blizFloor', () => new THREE.RingGeometry(.45, 1, 48, 1).rotateX(-PI / 2)), glow('#d8f0ff', .16, false), grp); floor.position.y = .05;
-      const fm = [glow('#ffffff', .95), glow('#e0f4ff', .8), glow('#bfe8ff', .7)];
-      for (let i = 0, N = fxCount(110); i < N; i++) { const o = mesh(boxG(), fm[i % 3], grp); const sz = .05 + Math.random() * .06; o.scale.set(sz, sz, sz * (2.5 + Math.random() * 3)); flakes.push({ o, a: Math.random() * PI * 2, r: R * (.5 + Math.random() * .55), y: .2 + Math.random() * 2.8, w: 2.2 + Math.random() * 1.6, ph: Math.random() * 6 }); }
+      const fm = [softMaterial('#ffffff', .9), softMaterial('#e0f4ff', .75), softMaterial('#bfe8ff', .65)]; // (Roy 05.11: soft flakes, not streaks of cubes)
+      for (let i = 0, N = fxCount(70); i < N; i++) { const o = new THREE.Sprite(fm[i % 3]); grp.add(o); const sz = .1 + Math.random() * .1; o.scale.setScalar(sz); flakes.push({ o, a: Math.random() * PI * 2, r: R * (.5 + Math.random() * .55), y: .2 + Math.random() * 2.8, w: 2.2 + Math.random() * 1.6, ph: Math.random() * 6 }); }
       for (let i = 0; i < 3; i++) { const m = mesh(geo('blizGust', () => new THREE.RingGeometry(.93, 1, 48, 1, 0, PI * .9)), glow(i % 2 ? '#ffffff' : '#bfe8ff', .4), grp); m.rotation.x = -PI / 2 + (i - 1) * .12; m.position.y = .5 + i * .8; gusts.push({ m, r: R * (.7 + i * .12), w: 1.8 + i * .5 }); }
       let acc = 0;
       fx.add(grp, s.time, (e, k, dt) => {

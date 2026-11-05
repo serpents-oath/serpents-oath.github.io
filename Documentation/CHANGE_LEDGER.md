@@ -3,6 +3,21 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Soft particles, no flying cubes (branch `soft-fx`, base eef0dd3)
+- **Changed:** every spark, chip, ember, mote and dust puff is a small soft round dot instead of a pixel-shaded cube:
+  - `js/softfx.js`: one shared radial-gradient texture, `softSprite` / `softDot` helpers.
+  - `entities.js` Particles + `fxbatch.js`: still one instanced mesh and one draw call, now camera-facing quads
+    (4 vertices instead of 24) with one ShaderMaterial. Counts x0.6, life x0.85, colour tinted (no violet-grey
+    shade), smooth fade. `?nofxinst` uses sprites.
+  - The skill kit's `debris`, `trail`, `core`, seg10 `cube()`, seg01 `SK.box` motes, seg05/06 bead tethers,
+    Nyx's dome stars, the blizzard flakes and the level-up motes (`fx.js`) follow.
+  - The bow/weapon charge throws fewer motes and its rings are fainter.
+  - Shaped boxes (beams, bars, props) are unchanged.
+- **Why:** Roy 05.11 on `bow-preview.png`: "all the squares around the character ... take this out, make it into
+  something much more subtle", game-wide.
+- **Verification:** new `tests/soft_fx.mjs`; bow_draw, remote_vfx, attack_looks, hitfx, hitreact re-run.
+  Preview: `fx-preview.png`.
+
 ## 2026-11-05 — Starting island (branch `start-island`, base 257f21a)
 - **Changed:** online, new characters start on Prote, a hidden island in the north-east sea (`js/startisle.js`,
   `js/online/startisle/`). It has:
