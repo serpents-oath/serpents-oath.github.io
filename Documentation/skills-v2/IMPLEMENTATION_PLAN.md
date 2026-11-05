@@ -65,10 +65,10 @@ The work is cut into packages that separate agents can take **in parallel withou
 
 ## Decisions for Roy
 
-1. **Mobility levels.** The brief says "level 40", but jobs 3-5 start at 80 / 150 / 200, so a literal 40 is impossible there.
+1. **Mobility levels.** *Decided by Roy (05.11): 40 / 60 / 110 / 170 / 240, as proposed (already in the catalog).* The brief says "level 40", but jobs 3-5 start at 80 / 150 / 200, so a literal 40 is impossible there.
    - **Proposed:** `MOB_LVL {1: 40, 2: 60, 3: 110, 4: 170, 5: 240}`, each move from its own quest.
    - The tier-1 move keeps today's level 40 and today's Herald's Road. Level 40 is also where job 2 begins, so the hero earns it on the day she advances.
-2. **Mobility cooldowns.** These are proposed at 6-12 s (brief §8). `skillrules.js ruleCd` gives a no-damage move 0 today, so the rule needs an exception for `slot: 'mob'`.
+2. **Mobility cooldowns.** *Decided by Roy (05.11): a mobility skill's cooldown is the length of its own move (the pose's phase time, the cast time or a sustained move's duration, whichever is longest), so it is ready the moment the move is over. It replaces the proposed 6-12 s (`runtime.js moveTime`, RUNTIME_API.md §5).*
 3. **Skill points.** The proposal is points (TREE.md §3: 14 + 3 veteran for regular classes, 22 + 5 for the wizard). Roy chooses between **replacing** drachma prices (recommended) and points **on top of** them (TREE.md §5).
 4. **Wizard path lock.** DECIDED (Roy 05.11): the wizard splits at job 2 for good (TREE.md §4); each calling learns only its own skills.
 5. **One ultimate per wizard tier.** One record per tier with a damage and a support variant; her calling is the variant (2a-5a / 2b-5b).

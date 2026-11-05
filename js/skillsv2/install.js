@@ -47,7 +47,10 @@ export function installSkillsV2(g, { root, catalog = true } = {}) {
     if (catalog) api.treeReady = import('./treeview.js').then((m) => m.installTree(g)).catch((e) => { console.warn('skillsv2 tree', e); return null; }); // package T: the skill tree in the K window (online)
     if (catalog) api.runtimeReady = api.ready.then((m) => m && import('./runtime.js').then((R) => R.installRuntime(g, api))).catch((e) => { console.warn('skillsv2 runtime', e); return null; }); // package R: v2 records cast through castSkill (runtime.js)
     if (catalog && /sv2cls=[^&]*(wizard|wiz|mage|all)/.test(globalThis.location?.search || '')) api.wizardReady = api.runtimeReady.then((R) => R && import('./class/wizard/index.js').then((m) => m.installWizard(g, api, R))).catch((e) => { console.warn('skillsv2 wizard', e); return null; }); // package Z: the wizard's own looks, poses and cues
+    if (catalog) api.netReady = api.runtimeReady.then((R) => R && import('./net.js').then((N) => N.installNet(g, api))).catch((e) => { console.warn('skillsv2 net', e); return null; }); // package N: what other players see of v2 casts, buffs and foes' statuses (net.js)
     import('./poses.js').then((P) => P.installPoses()).catch((e) => console.warn('skillsv2 poses', e)); // package P: the five-phase poses, POSES.SV2 (poses.js)
+    if (catalog) api.statsReady = api.ready.then((m) => m && import('./stats.js').then((S) => S.installStats(g, api))).catch((e) => { console.warn('skillsv2 stats', e); return null; }); // package U: maxhp, evade, lifesteal, tenacity, reflect, Momentum, Wrath as numbers (stats.js)
+    api.settingsReady = import('./settings.js').then((S) => S.installSettings(g, api)).catch((e) => { console.warn('skillsv2 settings', e); return null; }); // package U: buff looks quality self / party / enemy, a row in Settings (settings.js)
   }
   if (g.scene && (!api.vfx || api.scene !== g.scene)) { api.vfx?.dispose(); api.vfx = createBuffVfx(g.scene); api.scene = g.scene; }
   // the HUD beat (skillcore.js onTray, 4 a second): the experience potion still adds its tile and keeps its clock (exppotion.js)

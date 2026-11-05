@@ -5,8 +5,9 @@
 //              ultimate a flat 250. Refreshed as her level, weapon, job or path change (a cheap key, 4 times a second)
 //   gate       castSkill's shared cast gate (one basic blow of the weapon in hand: skillGate, Roy 05.11 B)
 //   cooldown   cooldown.seconds as the catalog derives it (attacks 0: castSkill's castGap waits out the pose; buffs, heals,
-//              shields, summons and ultimates keep theirs). Mobility: MOB_KEEPS_CD (one constant, Roy to confirm: true gives a
-//              move its catalog cooldown, false gives it skillrules.js's 0 for a no-damage move)
+//              shields, summons and ultimates keep theirs). Mobility (Roy 05.11): its cooldown is the move itself (moveTime: the
+//              pose's whole phase time, the cast time, the cast's own end in the core, a sustained move's duration, whichever is
+//              longest), so it is ready again the moment the move is over; the shared gate closes no longer than that
 //   damage     the catalog's budget: beu_per_hit x c.k (= tierK(her level, the skill's tier) x the job's knob: JOB_MUL x the
 //              tier's knob of warrior_data / rogue_data / archer_data / magedata) through skillcore.js strike, which adds
 //              x0.8 for an attack (skillrules.js dmgMulOf) and x0.8 for an ultimate on a boss, and main.js hitEnemy, which adds
@@ -47,11 +48,18 @@ import { ROG_MUL } from '../online/jobs/rogue_data.js';
 import { TIER_MUL as ARC_MUL } from '../online/jobs/archer_data.js';
 import { TIER_MUL as MAGE_MUL } from '../online/jobs/magedata.js';
 import { tierK, manaFor, ULT_MANA } from './catalog/common.js';
-import { poseOf, phaseTimes, applyPose, installPoses } from './poses.js';
+import { poseOf, phaseTimes, applyPose, installPoses, PHASES } from './poses.js';
 import { mainStat, describe } from './buffs.js';
 
 // ---- the switches Roy may flip (IMPLEMENTATION_PLAN.md "Decisions for Roy" 2)
-export const MOB_KEEPS_CD = true; // mobility: the catalog's 6-12 s (true) or skillrules.js's no-damage 0 (false)
+// Roy 05.11: a mobility skill's cooldown is the length of its own move (replaces the catalog's proposed 6-12 s): moveTime below
+export const MOB_CD = 'move';
+// the move's whole length in seconds: the pose's five phases (poses.js phaseTimes total), the cast time, the core cast's length
+// (entry dur) and, for a sustained move (a sprint), its duration: whichever is longest, so the cooldown never ends mid-move
+export function moveTime(rec, e) {
+  const an = rec.animation_spec || {}, tot = PHASES.reduce((a, k) => a + Math.max(0, +an[k]?.seconds || 0), 0);
+  return Math.max(.3, tot, +rec.cast_time || 0, +e?.dur || 0, +rec.duration || 0);
+}
 // the catalog's cooldown.seconds are read as written (the catalog already applied Roy 05.11). The old table also reads every kept
 // non-ultimate cooldown x.8 (weapons.js CD_MUL, Roy 30.10): set this to .8 to read the v2 ones through that older rule too
 export const CD_RULE_MUL = 1;
@@ -240,7 +248,7 @@ export function installRuntime(g, api = g.skillsV2) {
     e.k = tierK(lvl, r.job_tier) * knobOf(r, v === 'support' ? 'support' : r.path);
     s.tier = e.k; s.power = +((e.hits[0]?.beu || 0) * e.k).toFixed(3);
     s.mana = r.slot === 'ult' ? ULT_MANA : manaFor(r.resource_cost.cost_units || 0, lvl, r.job_tier);
-    m.cd = r.slot === 'mob' ? (MOB_KEEPS_CD ? r.cooldown.seconds * CD_RULE_MUL : 0) : (r.cooldown.seconds || 0) * (r.slot === 'ult' ? 1 : CD_RULE_MUL);
+    m.cd = r.slot === 'mob' ? moveTime(r, e) : (r.cooldown.seconds || 0) * (r.slot === 'ult' ? 1 : CD_RULE_MUL);
   }
   let key = '';
   function refresh(force) {
@@ -256,9 +264,15 @@ export function installRuntime(g, api = g.skillsV2) {
     if (SKILLS[id] && !SKILLS[id].sv2) return null; // (never over an old id: v2 ids never collide, MIGRATION.md 2)
     const e = toEntry(r, variantOf(r)), s = toSkillRec(r, e), m = { rec: r, e, s };
     made.set(id, m); SKILLS[id] = s; // (weapons.js's table wraps it in its rules: ruleDmg, and ruleCd for the cooldown, which the next line takes back)
-    Object.defineProperty(s, 'cd', { get() { return m.cd; }, set(v) { m.cd = +v || 0; }, enumerable: true, configurable: true }); // (the catalog's cooldown, its mobility rule: MOB_KEEPS_CD)
+    Object.defineProperty(s, 'cd', { get() { return m.cd; }, set(v) { m.cd = +v || 0; }, enumerable: true, configurable: true }); // (the catalog's cooldown, or a mobility move's own length: moveTime)
     numbers(m);
-    addCast(id, (gg, p, sk, tgt) => { const c = gg.skillCore.start(id, { tgt, pose: true }); run(c, m); p.castSerial = c.serial; return null; });
+    addCast(id, (gg, p, sk, tgt) => {
+      const c = gg.skillCore.start(id, { tgt, pose: true }); run(c, m); p.castSerial = c.serial;
+      // mobility (Roy 05.11): ready again the moment the move is over (its cooldown = moveTime), so the shared gate (one basic blow)
+      // closes no longer than the move either
+      if (r.slot === 'mob' && gg.hero) { const H = gg.hero, cd = H.cds[id] || 0; if (H.gcd > cd) { H.gcd = cd; H.gcdMax = cd; } }
+      return null;
+    });
     EXTRA_ICONS[id] = () => catalogTile({ ...e, el: e.el, slot: r.slot, ult: r.job_tier, tgt: e.tgt === 'around' ? 'self' : e.tgt }, null, true);
     return s;
   }
@@ -507,7 +521,7 @@ export function installRuntime(g, api = g.skillsV2) {
   wrapFx(); wrapTray();
 
   const R = api.runtime = {
-    MOB_KEEPS_CD, CD_RULE_MUL, OVERRIDES, overrideSkill, ensure, learn, refresh: () => refresh(true), isV2, made, stats,
+    MOB_CD, moveTime: (id) => { const m = made.get(id); return m ? moveTime(m.rec, m.e) : null; }, CD_RULE_MUL, OVERRIDES, overrideSkill, ensure, learn, refresh: () => refresh(true), isV2, made, stats,
     entryOf: (id) => made.get(id)?.e || null, recordOf: (id) => made.get(id)?.rec || rec(id), poseFor, toEntry, knobOf,
     shield: () => ({ ...shield }), regen: () => regen.slice(), castGap,
     // tests and class packs: cast a learnt v2 skill as the bar would (castSkillId: the job lock, the mount and town rules)
