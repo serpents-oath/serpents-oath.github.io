@@ -186,6 +186,7 @@ if (process.env.SHEET) await section('sheet', async () => {
       if (J) Object.defineProperty(J, 'path', { get: () => path, configurable: true }); R.refresh();
       g.skillCore.cancelAll('sheet'); for (const e of [...g.skillCore.kit.live]) g.skillCore.kit.kill(e); for (const f of g.enemies) { f.dead = true; f.rig?.root && (f.rig.root.visible = false); } g.enemies.length = 0;
       A.store.clear(); g.skillFx.buffs = []; A.refresh?.([]); for (const e of g.skillFx.live || []) e.obj?.removeFromParent?.(); if (g.skillFx.live) g.skillFx.live.length = 0; // (the last cast's blessing looks off her: each frame shows its own cast)
+      (window.__wz0 ||= { x: p.pos.x, y: p.pos.y, z: p.pos.z }); p.pos.set(__wz0.x, __wz0.y, __wz0.z); p.vel?.set?.(0, 0, 0); p.roll = -1; // (each frame from the same spot under the same camera: a blink or dash in the last one moved her)
       g.fadeV = g.fadeTarget = 0; g.flashV = 0; g.godmode = true; g.townPeace = false; p.skillT = -1; p.skillId = null; p.lift = 0; p.inv = 0;
       const yaw = g.cam.yawCur ?? g.cam.yaw ?? 0, f = yaw + Math.PI + .75; p.facing = f;
       const d = Math.max(2, Math.min(3.2, (rec.range_and_area.range_m || 3) * .5)); // (close: her and her target fill the frame)
