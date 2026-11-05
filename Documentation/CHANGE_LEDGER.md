@@ -3,6 +3,15 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — No square of light round the artificer by Elaia's weaponsmith (branch `npclight`, base ff06cf4)
+- **Changed:** `js/cast.js goldFlicker` flickers a flame part relative to the scale it was built at. The artificer's glowing
+  ingot (`makeCrafter`, a `box()` part: unit geometry, its size in its scale) had its scale set outright to ~1 every frame, so
+  a .1 m ingot became a ~1.6 m cube of unlit pale-gold light round her tongs. Cones and pivots (the other flames) were unaffected.
+- **Why:** Roy 05.11 playtest: "an NPC next to the weapons NPC stands inside a square of light". The artificer (`crafter`) is in
+  every town only online (`poi.js planFolk`), so it showed on the online dev start / test page that plays the prologue morning,
+  not in a plain campaign save.
+- **Verification:** `tests/playtest1.mjs` item 6: every flame on Elaia's people keeps its built size (campaign and online dev
+  start), and what the artificer adds to a still frame is her own silhouette.
 ## 2026-11-05 — Controller pass 2: the whole game playable on a pad (branch `pad2`, base 552550d)
 - **Changed:**
   - `js/gamepad.js`: two button layouts (Standard; Triggers: RT strike, A roll, B / LB skills, RB ultimate), stick deadzones with a
