@@ -2,13 +2,12 @@
 // piling up and then selling; nothing to pile up; a bigger, more comfortable list" (js/sellwin.js, the question: ui.js
 // shopAsk), and "make sure you can obtain items that aren't of your job: the goal is a thriving trade".
 //   sell     (campaign, English; online, English; online, Hebrew) the sale window: one big list (icon, name, what, price, rows
-//            >= 64 px, two columns at 1280), no pile and no "Sell for N"; a single click only picks; a double click on a single
-//            piece sells it at once (paid, gone, the line says so); a stack asks how many (all filled in): Enter sells all,
-//            a number sells that many, Cancel nothing; an Epic piece asks once (Keep it / Sell); Enter on a row sells it; the
-//            row's Sell button sells with one click, and a second click at once (a double click on it) sells nothing more;
-//            Escape closes a question only; sorts (price, name, kind); Back returns to the wares; Hebrew keeps the English
-//            layout (icon left, text right of it); he/en/es texts. SHOTS=dir: English pictures (the list, a stack's question,
-//            an Epic piece's question) in the campaign and online
+//            >= 64 px, two columns at 1280), no pile and no "Sell for N"; Roy 05.11 (selling fast, tests/shop_fast.mjs has
+//            more): a single click on a row only picks; ONE click on Sell sells one piece at once, no question (a stack: one
+//            a click, at one mouse spot; Shift: all of it); a sold-out row keeps its place, "Sold", its button dead; a double
+//            click or Enter on a row sells one; an Epic piece's first click arms its button ("Confirm?"), Escape lets it go,
+//            a second click sells; a sort re-sorts; Back returns to the wares; Hebrew keeps the English layout (icon left,
+//            text right of it); he/en/es texts. SHOTS=dir: English pictures (the list, an armed Epic) in the campaign and online
 //   items    (online) drops of every profession's weapons and off hands at every level (the catalog's roll, as monsters,
 //            bosses, chests and quests use it); another profession's hall sells to a warrior (a wand bought at Telchis'); the
 //            relic trader's rack is any job's; the trade (and the bank) offer another job's piece and an Epic / Legendary one
@@ -61,87 +60,73 @@ try {
     ok(`${tag}: bigger and easier: rows >= 64 px high, the window ${Math.round(r.w)} px wide in two columns at 1280x720`, r.h >= 64 && r.w >= 1000 && r.cols === 2, { h: r.h, w: r.w, cols: r.cols });
     ok(`${tag}: sorted by price first (the dearest line on top)`, r.keys.every((k, i) => i === 0 || r.each[r.keys[i - 1]] >= r.each[k]), r.keys.map((k) => [k, r.each[k]]));
     ok(`${tag}: the layout is the English one in every language (left to right, the icon left of the name)`, r.dir === 'ltr' && r.iconLeft, { dir: r.dir });
-    if (lang === 'en') ok(`${tag}: the line says how ("Double-click an item to sell it at once. A stack asks how many.")`, /Double-click an item to sell it at once/.test(r.intro || ''), r.intro);
-    else ok(`${tag}: in Hebrew ("לחיצה כפולה ..."), the sorts too`, /לחיצה כפולה/.test(r.intro || '') && r.sorts.join() === 'מחיר,שם,סוג', r);
+    if (lang === 'en') ok(`${tag}: the line says how ("Each click on Sell sells one piece at once. Shift+click: the whole stack.")`, /Each click on Sell sells one piece at once/.test(r.intro || ''), r.intro);
+    else ok(`${tag}: in Hebrew ("כל לחיצה על "למכור" ..."), the sorts too`, /כל לחיצה על/.test(r.intro || '') && r.sorts.join() === 'מחיר,שם,סוג', r);
     if (lang === 'en') await shot(page, `${mode}_sell_list_en.png`);
-    const state = () => page.evaluate(([EP, HELM]) => { const H = __g.hero; return { d: H.count('drachma'), wool: H.count('wool'), pot: H.count('potion_hp'), helm: H.gearOwned.includes(HELM), ep: H.weapons.includes(EP), ask: !!document.querySelector('.sellov .shopask'), askT: document.querySelector('.sellov .shopask h3')?.textContent || '', askP: document.querySelector('.sellov .shopask p')?.textContent || '', qty: document.querySelector('.sellov .shopask input')?.value ?? null, line: document.querySelector('.sellov .shead .qtext')?.textContent, rows: document.querySelectorAll('.sellov .sprow').length }; }, [EP, HELM]);
+    const state = () => page.evaluate(([EP, HELM]) => { const H = __g.hero; return { d: H.count('drachma'), wool: H.count('wool'), pot: H.count('potion_hp'), helm: H.gearOwned.includes(HELM), ep: H.weapons.includes(EP), ask: !!document.querySelector('.sellov .shopask'), line: document.querySelector('.sellov .shead .qtext')?.textContent, rows: document.querySelectorAll('.sellov .sprow').length, gone: [...document.querySelectorAll('.sellov .sprow.gone')].map((x) => x.dataset.k) }; }, [EP, HELM]);
     const each = (k) => page.evaluate((k) => __g.shops.sellList(__g.shops.townLevel(_arm)).find((e) => e.key === k)?.each, k);
-    const row = (k) => `.sellov .sppick[data-k="${k}"]`;
-    // a single click only picks
+    const row = (k) => `.sellov .sppick[data-k="${k}"]`, btn = (k) => `.sellov .spsell[data-k="${k}"]`;
+    const box = async (k) => { const L = page.locator(btn(k)); await L.scrollIntoViewIfNeeded(); await sleep(120); return L.boundingBox(); };
+    // a single click on the row only picks
     let s0 = await state();
     await page.click(row('g:' + HELM)); await sleep(250);
     let s1 = await state();
-    ok(`${tag}: a single click only picks the row (nothing sold)`, s1.helm && s1.d === s0.d && await page.evaluate((k) => document.querySelector(`.sellov .sprow[data-k="${k}"]`).classList.contains('on'), 'g:' + HELM), s1);
-    // a double click on a single piece: sold at once
+    ok(`${tag}: a single click on the row only picks it (nothing sold)`, s1.helm && s1.d === s0.d && await page.evaluate((k) => document.querySelector(`.sellov .sprow[data-k="${k}"]`).classList.contains('on'), 'g:' + HELM), s1);
+    // one click on Sell: the spare helm is sold at once; its row stays in its place, "Sold"
     const ph = await each('g:' + HELM);
-    await page.dblclick(row('g:' + HELM)); await sleep(500);
+    await page.click(btn('g:' + HELM)); await sleep(300);
     s1 = await state();
-    ok(`${tag}: a DOUBLE CLICK on the spare helm sells it at once: no question, paid ${ph}, gone from the list, the line says so`, !s1.helm && !s1.ask && s1.d === s0.d + ph && s1.rows === s0.rows - 1 && (lang === 'he' ? /נמכר/.test(s1.line) : /^Sold: .*you got \d+ drachmas\.$/.test(s1.line)), s1);
-    // a stack: the question, all filled in; Enter sells them all
+    ok(`${tag}: ONE click on Sell sells the spare helm at once: no question, paid ${ph}, the line says so; the row keeps its place, greyed "Sold"`, !s1.helm && !s1.ask && s1.d === s0.d + ph && s1.rows === s0.rows && s1.gone.includes('g:' + HELM) && (lang === 'he' ? /נמכר/.test(s1.line) : /^Sold: .*you got \d+ drachmas\.$/.test(s1.line)), s1);
+    ok(`${tag}: the sold-out row's button is dead (a click there sells nothing)`, await page.evaluate((k) => document.querySelector(`.sellov .spsell[data-k="${k}"]`).disabled, 'g:' + HELM));
+    // a stack: each click sells one, the mouse never moves
     s0 = s1; const pw = await each('i:wool');
-    await page.dblclick(row('i:wool')); await sleep(600);
-    s1 = await state();
-    ok(`${tag}: a double click on a stack (wool x12) asks how many, all filled in, the number focused`, s1.ask && s1.qty === '12' && s1.wool === 12 && await page.evaluate(() => document.activeElement?.id === 'saskN'), s1);
-    if (lang === 'en' && mode === 'online') await shot(page, `${mode}_sell_stack_question_en.png`);
-    await page.keyboard.press('Enter'); await sleep(500);
-    s1 = await state();
-    ok(`${tag}: Enter sells the whole stack (12 x ${pw})`, !s1.ask && s1.wool === 0 && s1.d === s0.d + 12 * pw, s1);
-    // a number: 2 of the 5 potions; Cancel: none
-    s0 = s1; const pp = await each('i:potion_hp');
-    await page.dblclick(row('i:potion_hp')); await sleep(600);
-    await page.fill('.sellov .shopask input', '2'); await page.click('.sellov .shopask .yes'); await sleep(500);
-    s1 = await state();
-    ok(`${tag}: 2 of the 5 potions: 3 left, paid 2 x ${pp}, the potions' row still there and picked`, s1.pot === 3 && s1.d === s0.d + 2 * pp && await page.evaluate(() => document.querySelector('.sellov .sprow[data-k="i:potion_hp"]')?.classList.contains('on')), s1);
+    { const b = await box('i:wool'), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      for (let i = 0; i < 3; i++) { await page.mouse.click(x, y); await sleep(60); }
+      await sleep(250); const b2 = await box('i:wool'); s1 = await state();
+      ok(`${tag}: three clicks on a stack's Sell (wool x12) at one spot sell three, no question, the button still under the pointer`, !s1.ask && s1.wool === 9 && s1.d === s0.d + 3 * pw && Math.abs(b2.x - b.x) < 1 && Math.abs(b2.y - b.y) < 1, { s1, b, b2 }); }
+    // Shift+click: the rest of the stack
     s0 = s1;
-    await page.dblclick(row('i:potion_hp')); await sleep(600);
-    await page.keyboard.press('Escape'); await sleep(300);
+    await page.click(btn('i:wool'), { modifiers: ['Shift'] }); await sleep(300);
     s1 = await state();
-    ok(`${tag}: Escape closes the question only (the window stays), nothing sold`, !s1.ask && s1.pot === 3 && s1.d === s0.d && await page.evaluate(() => !!document.querySelector('.sellov')), s1);
-    await page.dblclick(row('i:potion_hp')); await sleep(600); await page.click('.sellov .shopask .no'); await sleep(300);
+    ok(`${tag}: Shift+click sells the rest of the stack (9 x ${pw}); the row stays, "Sold"`, !s1.ask && s1.wool === 0 && s1.d === s0.d + 9 * pw && s1.gone.includes('i:wool'), s1);
+    // a double click on the row sells one; Enter on it one more
+    s0 = s1; const pp = await each('i:potion_hp');
+    await page.dblclick(row('i:potion_hp')); await sleep(300);
     s1 = await state();
-    ok(`${tag}: Cancel ("Keep it"): nothing sold`, !s1.ask && s1.pot === 3 && s1.d === s0.d, s1);
-    // an Epic piece asks once
-    const pe = await each('w:' + EP);
-    await page.dblclick(row('w:' + EP)); await sleep(600);
+    ok(`${tag}: a double click on a row sells one (5 -> 4 potions, paid ${pp})`, !s1.ask && s1.pot === 4 && s1.d === s0.d + pp, s1);
+    await page.focus(row('i:potion_hp')); await page.keyboard.press('Enter'); await sleep(300);
     s1 = await state();
-    ok(`${tag}: an Epic piece asks first ("Sell this Epic piece?" ... "It cannot be bought back"), "Keep it" focused`, s1.ask && s1.ep && (lang === 'he' ? /אפי/.test(s1.askT) : s1.askT === 'Sell this Epic piece?' && /cannot be bought back/.test(s1.askP)) && await page.evaluate(() => /\bno\b/.test(document.activeElement?.className || '')), s1);
-    if (lang === 'en' && mode === 'campaign') await shot(page, `${mode}_sell_epic_question_en.png`);
-    await page.click('.sellov .shopask .no'); await sleep(300);
-    ok(`${tag}: "Keep it": the Epic sword stays`, (await state()).ep);
-    await page.dblclick(row('w:' + EP)); await sleep(600); await page.click('.sellov .shopask .yes'); await sleep(500);
+    ok(`${tag}: Enter on a row sells one (4 -> 3)`, !s1.ask && s1.pot === 3 && s1.d === s0.d + 2 * pp, s1);
+    // an Epic piece: the first click arms the button in place, no question; Escape lets it go; a second click sells
+    s0 = s1; const pe = await each('w:' + EP);
+    await page.click(btn('w:' + EP)); await sleep(250);
     s1 = await state();
-    ok(`${tag}: "Sell": the Epic sword goes for ${pe}`, !s1.ep && s1.d === s0.d + pe, s1);
-    // Enter on a focused row sells it; the Sell button sells with one click, and a double click on it sells only one thing
+    const armTxt = await page.evaluate((k) => { const b = document.querySelector(`.sellov .spsell[data-k="${k}"]`); return { arm: b.classList.contains('arm'), text: b.textContent }; }, 'w:' + EP);
+    ok(`${tag}: an Epic piece's first click only arms its button ("Confirm?"), no window; the line says why`, !s1.ask && s1.ep && s1.d === s0.d && armTxt.arm && (lang === 'he' ? armTxt.text === 'לאשר?' : armTxt.text === 'Confirm?') && (lang === 'he' ? /אפי/.test(s1.line) : /is Epic/.test(s1.line)), { s1, armTxt });
+    if (lang === 'en' && mode === 'campaign') await shot(page, `${mode}_sell_epic_armed_en.png`);
+    await page.keyboard.press('Escape'); await sleep(200);
+    ok(`${tag}: Escape lets the armed button go (the window stays, the sword stays)`, (await state()).ep && await page.evaluate((k) => !document.querySelector(`.sellov .spsell[data-k="${k}"]`).classList.contains('arm') && !!document.querySelector('.sellov'), 'w:' + EP));
+    { const b = await box('w:' + EP), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      await page.mouse.click(x, y); await sleep(80); await page.mouse.click(x, y); await sleep(300); }
+    s1 = await state();
+    ok(`${tag}: two clicks at one spot sell the Epic sword (${pe})`, !s1.ep && !s1.ask && s1.d === s0.d + pe && s1.gone.includes('w:' + EP), s1);
+    // sort by name, Back, open again: the sort is kept, the sold-out rows are gone
     await page.evaluate(async () => { const H = __g.hero; H.items.wolf_pelt = 1; H.items.boar_tusk = 1; H.items.deer_hide = 1; });
     await page.click('.sellov .spsort[data-s="name"]'); await sleep(300);
     const names = await page.evaluate(() => [...document.querySelectorAll('.sellov .sprow .nm')].map((x) => x.firstChild.textContent.trim()));
-    // (the list is drawn from sellList when it changes: the pelts come in with the next sale; the sort is by name now)
-    s0 = await state();
-    await page.focus(row('i:potion_hp')); await page.keyboard.press('Enter'); await sleep(400);
-    ok(`${tag}: Enter on a row sells it (a stack asks first)`, (await state()).ask);
-    await page.keyboard.press('Escape'); await sleep(250);
-    // a double click on a stack's Sell button: the question opens and stays (the second click is not taken as "no")
-    { const L = page.locator('.sellov .spsell[data-k="i:potion_hp"]'); await L.scrollIntoViewIfNeeded(); await sleep(150); const b = await L.boundingBox();
-      await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await sleep(500); }
-    s1 = await state();
-    ok(`${tag}: a double click on a stack's Sell button opens its question and it stays open`, s1.ask && s1.pot === 3, s1);
-    await page.keyboard.press('Escape'); await sleep(250);
-    // close and open again so the pelts are in it
+    ok(`${tag}: a sort re-sorts and drops the sold-out rows (the pelts come in)`, names.length > 0 && await page.evaluate(() => !document.querySelector('.sellov .sprow.gone') && !!document.querySelector('.sellov .sprow[data-k="i:wolf_pelt"]')), names);
     await page.click('.sellov .back'); const back = await page.evaluate(() => window._sell);
     ok(`${tag}: Back to the wares resolves 'back'`, back === 'back', back);
     await page.evaluate(() => { window._sell = __g.shops.sellWin(_arm); }); await page.waitForSelector('.sellov .sprow'); await sleep(400);
     const keysNow = await page.evaluate(() => [...document.querySelectorAll('.sellov .sprow')].map((x) => x.dataset.k));
-    ok(`${tag}: the sort is kept (by name) and the list is sorted so`, await page.evaluate(() => document.querySelector('.sellov .spsort[data-s="name"]')?.classList.contains('on')) && names.length > 0, keysNow);
-    s0 = await state(); const k0 = await page.evaluate(() => [...document.querySelectorAll('.sellov .sprow')].map((x) => x.dataset.k));
+    ok(`${tag}: the sort is kept (by name)`, await page.evaluate(() => document.querySelector('.sellov .spsort[data-s="name"]')?.classList.contains('on')), keysNow);
+    // a double click on a single piece's Sell: that piece is sold, and the second click lands on its dead button, not on another row
+    s0 = await state();
     const firstPelt = keysNow.find((k) => ['i:wolf_pelt', 'i:boar_tusk', 'i:deer_hide'].includes(k));
-    await page.locator(`.sellov .spsell[data-k="${firstPelt}"]`).scrollIntoViewIfNeeded(); await sleep(200);
-    const bb = await page.locator(`.sellov .spsell[data-k="${firstPelt}"]`).boundingBox();
-    await page.mouse.dblclick(bb.x + bb.width / 2, bb.y + bb.height / 2); await sleep(600);
+    { const b = await box(firstPelt); await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await sleep(400); }
     s1 = await state();
     const left = await page.evaluate(() => ['wolf_pelt', 'boar_tusk', 'deer_hide'].filter((k) => __g.hero.count(k) > 0));
-    const k1 = await page.evaluate(() => [...document.querySelectorAll('.sellov .sprow')].map((x) => x.dataset.k)), gone = k0.filter((k) => !k1.includes(k)), came = k1.filter((k) => !k0.includes(k));
-    const pPelt = await each(firstPelt) ?? null;
-    ok(`${tag}: a double click on a row's Sell button sells that one piece only (the next row that moves under the pointer is safe)`, left.length === 2 && JSON.stringify(gone) === JSON.stringify([firstPelt]), { left, gone, came, d: s1.d - s0.d, pPelt });
+    ok(`${tag}: a double click on a single piece's Sell sells that piece only (no row moved under the pointer)`, left.length === 2 && JSON.stringify(s1.gone) === JSON.stringify([firstPelt]) && s1.rows === s0.rows, { left, gone: s1.gone });
     await page.click('.sellov .close'); await sleep(300);
     ok(`${tag}: Goodbye closes it`, await page.evaluate(async () => (await window._sell) === undefined && !document.querySelector('.sellov')));
     ok(`${tag}: no page errors`, errors.length === 0, errors.slice(0, 3));

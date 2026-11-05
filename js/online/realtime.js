@@ -358,12 +358,12 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   function queueAct(kind, ...args) { if (actQs.length >= 4) actQs.shift(); actQs.push([++actN, kind, ...args]); }
   // a skill I cast (skills.js castSkill calls g.onSkillCast): its id, where my target stood relative to me, and the pose, so the
   // others draw its light (online/remotefx.js: generic, visual only). Pose-less skills (on the move) are only this.
-  function queueSkill(id, tgt) {
+  function queueSkill(id, tgt, v2 = null) { // (v2: skills v2's own id when id is its legacy id, sent as the act's eighth field: js/skillsv2/net.js)
     const p = g?.player; if (!p?.pos || typeof id !== 'string') return;
     const dx = tgt?.pos ? round(Math.max(-99, Math.min(99, tgt.pos.x - p.pos.x)), 10) : 0, dz = tgt?.pos ? round(Math.max(-99, Math.min(99, tgt.pos.z - p.pos.z)), 10) : 0;
-    const posed = p.skillT >= 0 && p.skillId === id && p.skillAnim;
+    const posed = p.skillT >= 0 && p.skillId === (v2 || id) && p.skillAnim;
     if (posed) kSerial = p.skillSerial;
-    queueAct('k', id.slice(0, 32), dx, dz, posed ? String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24) : 0, round(p.skillDur || .5));
+    queueAct('k', id.slice(0, 32), dx, dz, posed ? String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24) : 0, round(p.skillDur || .5), ...(typeof v2 === 'string' && v2 && v2 !== id ? [v2.slice(0, 32)] : []));
   }
   function watchActs() {
     const p = g?.player; if (!p || p.dead) { was = {}; return; }
