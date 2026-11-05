@@ -1154,13 +1154,21 @@ function planHamlets(ctx, towns) {
   // kilometre out, so online one more is laid out just outside Elaia's wall, beside a road out of town (last, so the
   // ones above and their ids stay as they were; online/play.js onlineSpawn starts a new character there). The campaign's
   // world is unchanged.
-  if (isOnline()) { const st = startHamlet(ctx, towns, places, out); if (st) out.push(st); }
-  const hamlets = out.map(({ x, z, start }, i) => {
-    const H = { id: start ? 'hamletStart' : 'hamlet' + i, start: !!start, cx: x, cz: z, r: 24, R: PR.rng(9001 + i * 17), lots: [], trees: [], crowd: { paths: [], idle: [] }, coast: false };
+  // Roy 05.11 (starting-island-brief.md): with the starting island on (startisle.js START_ISLE_ON), that hamlet is laid out on
+  // the island instead (the same layout, the copy), with Skala, the island's harbour hamlet (its own plan); beside Elaia
+  // nothing is laid out any more. The switch off brings the old start back exactly (online/startisle/index.js hamletSpots)
+  if (isOnline()) {
+    const SI = ctx.g.startIsle;
+    if (SI?.on) out.push(...SI.hamletSpots());
+    else { const st = startHamlet(ctx, towns, places, out); if (st) out.push(st); }
+  }
+  const hamlets = out.map(({ x, z, start, id, isle, plan }, i) => {
+    const H = { id: id || (start ? 'hamletStart' : 'hamlet' + i), start: !!start, isle: !!isle, cx: x, cz: z, r: 24, R: PR.rng(9001 + i * 17), lots: [], trees: [], crowd: { paths: [], idle: [] }, coast: false };
     const R2 = H.R, S = { R: R2, cx: x, cz: z, lots: H.lots };
     T.addFlat(x, z, 6, 10); ctx.g.world.chunks.reserve(x, z, 26);
     const n = 3 + Math.floor(R2() * 3);
     T.addTownGround({ x, z, R: 9, soft: 4 });
+    if (plan) { plan(ctx, H, { put: (...a) => put(ctx, ...a), addLot: (l) => addLot(ctx, H, l), fits: (...a) => fits(ctx, ...a), roadDir }); return H; } // (a hamlet with a plan of its own: the island's Skala)
     // BETA ONLINE (Roy 27.10: "put the statue in the middle of the village, and show people praying to it"): the start
     // hamlet keeps its middle open, a small green (H.plaza) where online/statue.js stands the statue and its worshippers;
     // the houses, the well, the shrine, the trees and the standing villagers keep round it

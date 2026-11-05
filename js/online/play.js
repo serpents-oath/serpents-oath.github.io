@@ -75,6 +75,10 @@ export function onlineSave(row, skills, { hour, keys, howSeen, wh } = {}) {
 // stands on the road beside it, facing its houses. With no hamlet that near: the road point START.fallback metres out of
 // Elaia. It is also where a fall wakes a new character until a later phase gives the village its own place.
 export function onlineSpawn(g, T) {
+  // Roy 05.11 (starting-island-brief.md): with the starting island on, a new character wakes outside the village copied onto
+  // the island (online/startisle: spawnOf), facing its houses; the old hamlet by Elaia is not laid out any more
+  const SI = g.startIsle;
+  if (SI?.on && START.at === 'hamlet') { const H = (g.poiHamlets || []).find((h) => h.start && h.isle) || null, sp = SI.spawn(); return { x: sp.x, z: sp.z, facing: sp.facing, hamlet: H?.id || null, fromTown: null, isle: true }; }
   const town = T.PLACES[START.near];
   let H = null, hd = Infinity;
   if (START.at === 'hamlet') H = (g.poiHamlets || []).find((h) => h.start) || null; // (Roy 27.10: the one laid out just outside Elaia for the online start, poi.js startHamlet)

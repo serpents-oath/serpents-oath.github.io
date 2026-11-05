@@ -16,6 +16,7 @@
 // the lower half of what the town sells, so its shop has gear for the land round it and a step beyond); the far mainland, the
 // islands and the hardest places carry 100-300, where the shops end and drops, bosses and quests take over.
 import * as T from '../terrain.js';
+import { onIsle, isleLevelAt } from '../startisle.js'; // Roy 05.11: the starting island, levels 1-6 only
 
 export const MIN = 1, MAX = 300;
 // the hamlet where a new online character starts (online/play.js onlineSpawn resolves it when the world is laid out; this
@@ -82,6 +83,7 @@ export function isHomeLand(x, z) {
 
 // the area level at (x, z): a whole number 1-300
 export function onlineLevelAt(x, z) {
+  if (onIsle(x, z)) return isleLevelAt(x, z); // the starting island and its waters: 1 by the village, never over 6 (startisle.js)
   prep();
   let ws = 0, ls = 0;
   for (const a of anchors) { const d = Math.hypot(x - a.x, z - a.z) + SOFT, w = 1 / (d * d * d * d); ws += w; ls += w * a.L; }
