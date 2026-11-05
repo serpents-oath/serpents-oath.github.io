@@ -51,7 +51,7 @@ export const JOB_SKILLS = Object.freeze({
   war_nemean_hide: {"job":"warrior","tier":5,"path":null,"lvl":274,"exists":false,"name":{"he":"עור האריה הנמאי","en":"Nemean Hide"}},
   war_heroes_rally: {"job":"warrior","tier":5,"path":null,"lvl":290,"exists":false,"name":{"he":"קריאת הגיבורים","en":"Rally of Heroes"}},
   arc_double_shot: {"job":"archer","tier":1,"path":null,"lvl":10,"exists":false,"needs":"bow","name":{"he":"ירייה כפולה","en":"Double Shot"}},
-  arc_piercing_arrow: {"job":"archer","tier":1,"path":null,"lvl":10,"exists":false,"needs":"bow","name":{"he":"חץ חודר","en":"Piercing Arrow"}},
+  arc_piercing_arrow: {"job":"archer","tier":1,"path":null,"lvl":10,"exists":false,"needs":"bow","name":{"he":"חץ ניתז","en":"Ricochet Arrow"}},
   arc_hunters_mark: {"job":"archer","tier":1,"path":null,"lvl":12,"exists":false,"needs":"bow","name":{"he":"סימן הצייד","en":"Hunter's Mark"}},
   arc_snare_arrow: {"job":"archer","tier":1,"path":null,"lvl":15,"exists":false,"needs":"bow","name":{"he":"חץ מלכודת","en":"Snare Arrow"}},
   zephyr: {"job":"archer","tier":1,"path":null,"lvl":18,"exists":true,"name":{"he":"משב הזפיר","en":"Zephyr's Gust"}},

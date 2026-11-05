@@ -41,6 +41,14 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
     check failed while running at fps 0.4; it was not compared against base.
   - Not verified: real multi-client play against the live server, and a real GPU browser.
 
+## 2026-11-05 — Skill rules: one skill under 10, no attack cooldowns (branch `skills-cd`, base 04db653)
+- **Changed:** new `js/skillrules.js` (classes, rules); weapons.js / skillcat.js raise every pre-10 skill but Charge to 10
+  (owned ones locked until then); attack skills cooldown 0 and damage x0.8, moves cooldown 0, buffs/heals/summons/ultimates
+  unchanged; one shared gate of one basic blow per cast (scales with attack speed) plus a skill's own animation; skill blows
+  give no mana back; online: Piercing Arrow -> Ricochet Arrow, no shared (non-job) skills (locked 'general', not sold).
+- **Why:** Roy 05.11 (four requests and two clarifications). PROGRESSION.md "Skill rules".
+- **Verification:** `tests/skills_cd.mjs` (new) and the related job / tree / quest tests against master (see the commit).
+
 ## 2026-11-04 — GPU/CPU pass (branch `gpu-pass`, base 350f126)
 - **Changed:** `seethru.js` no longer raycasts the far land or anything with a world radius ≥1000, and its candidate
   rebuild walks the scene without a closure (skips inside rigs). New `fxbatch.js`: particles drawn as one instanced

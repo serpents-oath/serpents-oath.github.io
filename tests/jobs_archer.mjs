@@ -84,18 +84,18 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
         await gwait(page, 1); // (the zone's peace and her pose settle after the teleport and the new bow)
         for (const [id] of ids.filter(([x]) => !process.env.ONLY_IDS || process.env.ONLY_IDS.split(',').includes(x))) {
           const r = await page.evaluate(async (id) => {
-            const g = __g, H = g.hero, p = g.player, B = window.__B, { ARC } = await import('/js/online/jobs/archer_data.js'), { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js');
+            const g = __g, H = g.hero, p = g.player, B = window.__B, { ARC } = await import('/js/online/jobs/archer_data.js'), { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js'), RULE = await import('/js/skillrules.js');
             for (const c of g.skillCore?.casts || []) c.cancel?.('bench'); // (a pet or a field of the skill before stays out of this one's count)
-            B.clear(); H.cds = {}; H.mp = H.maxMp = Math.max(H.maxMp, 400); p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true; H.hp = H.maxHp;
+            B.clear(); H.cds = {}; H.gcd = 0; H.mp = H.maxMp = Math.max(H.maxMp, 400); p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true; H.hp = H.maxHp;
             for (const b of g.skillFx?.buffs || []) b.until = 0;
             const e = B.foe('skeleton', ['skill_039', 'skill_062'].includes(id) ? 4 : id === 'skill_056' ? 1.8 : 3.4); // (Valkyrie Rise's take-off hit reaches 2.4 m round her start, seg10.js)
             const unit = skillBase(H.W) * Math.max(.01, H.stats.power) * (g.statDamage ? g.statDamage({ skill: true }) : 1), A = ARC[id], s = SKILLS[id];
-            const K = s.cat?.k ?? (id === 'chain' ? s.power / (A.beu / 5) : 1), want = A.beu * K * unit * g.jobArcher.oldMul(id);
+            const K = s.cat?.k ?? (id === 'chain' ? s.power / (A.beu / 5) : 1), want = A.beu * K * unit * g.jobArcher.oldMul(id) * RULE.dmgMulOf(s); // (Roy 05.11, skillrules.js: an attack that is not an ultimate x.8)
             const mp0 = H.mp, crit0 = H.stats.crit, pow0 = H.stats.power;
             const cast = g.castSkillId(id);
             if (id === 'chain') { window.__chainHits = 0; }
             window.__probe = { id, e, want, mp0, cast, crit0, pow0 };
-            return { cast, want: Math.round(want), mana: s.mana, mpSpent: Math.round(mp0 - H.mp), cd: H.cds[id] || 0, tableCd: A.cd, ult: !!s.ult, cdMul: CD_MUL }; // (weapons.js CD_MUL: non-ultimate cooldowns are read 20% shorter than written)
+            return { cast, want: Math.round(want), mana: s.mana, mpSpent: Math.round(mp0 - H.mp), cd: H.cds[id] || 0, tableCd: A.cd, ult: !!s.ult, cdMul: CD_MUL, keeps: s.cd > 0, gap: RULE.castGap(s) }; // (weapons.js CD_MUL: non-ultimate cooldowns are read 20% shorter than written)
           }, id);
           if (id === 'chain') { // its trigger: her next blows (tiny ones) carry the zaps
             await gwait(page, .7);
@@ -131,7 +131,7 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
             default: break;
           }
           const manaOk = r.ult ? r.mana === 250 : r.mana >= A.cost;
-          const pass = r.cast && okDmg && okFx && manaOk && Math.abs((r.ult ? r.cd : r.cd / r.cdMul) - A.cd) < .01;
+          const pass = r.cast && okDmg && okFx && manaOk && (r.keeps ? Math.abs((r.ult ? r.cd : r.cd / r.cdMul) - A.cd) < .01 : Math.abs(r.cd - r.gap) < .01); // (Roy 05.11: an attack's cooldown is 0, it waits its own animation)
           results[id] = { ok: pass, tier, ...r, ...after };
           ok(`cast T${tier} ${id}: casts${A.beu ? `, ${after.got} vs ${r.want} (x${after.ratio})` : ''}${FX[id] ? `, ${FX[id]}` : ''}, ${r.mpSpent} mana, cd ${r.cd}`, pass, pass ? '' : { r, after });
         }
@@ -157,13 +157,13 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
             oldT1: +g.jobArcher.oldMul('arc_double_shot', tier).toFixed(4), oldT2: +g.jobArcher.oldMul('spearrain', tier).toFixed(4), mul: TIER_MUL[tier] || 1,
             free: ['arc_power_shot', 'spearrain', 'skill_020', 'skill_018', 'skill_013', 'skill_044', 'arc_pleiades', 'skill_068'].filter((id) => H.skills.includes(id)) };
           // Hunter's Mark: one foe or two
-          const a = B.foe('skeleton', 6), b = B.foe('skeleton', 7, { side: .3 }); H.cds = {}; H.mp = H.maxMp = 999; if (!H.skills.includes('arc_hunters_mark')) H.skills.push('arc_hunters_mark');
+          const a = B.foe('skeleton', 6), b = B.foe('skeleton', 7, { side: .3 }); H.cds = {}; H.gcd = 0; H.mp = H.maxMp = 999; if (!H.skills.includes('arc_hunters_mark')) H.skills.push('arc_hunters_mark');
           g.player.skillT = -1; const cast = g.castSkillId('arc_hunters_mark');
           await new Promise((r) => { const t0 = g.time; const f = () => (g.time >= t0 + 2.2 ? r() : setTimeout(f, 60)); f(); });
           out.markCast = cast; out.marked = [a, b].filter((e) => (e._t1?.mark || 0) > g.time).length;
           // the boss: marked, slowed 5% from tier 5; Piercing Arrow's Break
           B.clear(); const boss = B.foe('skeleton', 5, { boss: true }); T1S.mark(g, boss); out.bossSlow = (boss.__slows || []).length > 0;
-          H.cds = {}; g.player.skillT = -1; if (!H.skills.includes('arc_piercing_arrow')) H.skills.push('arc_piercing_arrow'); g.castSkillId('arc_piercing_arrow');
+          H.cds = {}; H.gcd = 0; g.player.skillT = -1; if (!H.skills.includes('arc_piercing_arrow')) H.skills.push('arc_piercing_arrow'); g.castSkillId('arc_piercing_arrow');
           await new Promise((r) => { const t0 = g.time; const f = () => (g.time >= t0 + 2 ? r() : setTimeout(f, 60)); f(); });
           out.pierceBrk = boss._brk ? Math.round(boss._brk.max - boss._brk.poise + (boss._brk.n ? boss._brk.max : 0)) : 0; // (phase 8: _brk is breakmeter.js's gauge { max, poise, n, until }: the poise taken off)
           // +6% on a marked foe from tier 4: a plain arrow on a marked and an unmarked foe, the roll held

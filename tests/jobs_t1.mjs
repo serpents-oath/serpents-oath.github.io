@@ -135,12 +135,12 @@ if (want('cast') || want('trainer') || want('trials') || want('roads')) {
             if (results[id]?.ok) continue;
             const r = await page.evaluate(async ([id, job]) => {
               const g = __g, H = g.hero, p = g.player, B = window.__B, { T1, beuOf, STATUS } = await import('/js/online/jobt1data.js'), { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js');
-              B.clear(); H.cds = {}; H.mp = H.maxMp; p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true; H.hp = H.maxHp;
+              B.clear(); H.cds = {}; H.gcd = 0; H.mp = H.maxMp; p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true; H.hp = H.maxHp;
               const back = id === 'rog_backstab', e = B.foe(id === 'rog_cutpurse' ? 'satyr' : 'skeleton', id === 'arc_backstep_shot' ? 6 : id === 'skill_005' ? 5.2 : 3.2, { back });
               if (id === 'rog_cutpurse') { e.buffUntil = g.time + 30; e.buffK = 1.3; }
               const pos0 = { x: p.pos.x, z: p.pos.z }, d0 = H.count('drachma'), mp0 = H.mp, gd0 = H.stats.guard;
               const unit = skillBase(H.W) * Math.max(.01, H.stats.power) * (g.statDamage ? g.statDamage({ skill: true }) : 1);
-              const { JOB_MUL } = await import('/js/online/jobt1data.js'); const want = beuOf(id) * (id === 'mag_hecate_spark' ? JOB_MUL.mage : g.jobT1.kOf(id)) * unit * (back ? 2 : 1); // (the spark: basic-blow units, no tier factor)
+              const { JOB_MUL } = await import('/js/online/jobt1data.js'); const want = beuOf(id) * (id === 'mag_hecate_spark' ? JOB_MUL.mage : g.jobT1.kOf(id)) * unit * (back ? 2 : 1) * (await import('/js/skillrules.js')).dmgMulOf((await import('/js/weapons.js')).SKILLS[id]); // (Roy 05.11: an attack that is not an ultimate x.8) // (the spark: basic-blow units, no tier factor)
               const cast = g.castSkillId(id);
               window.__probe = { id, e, want, pos0, d0, mp0, gd0, cast, mana: SKILLS[id].mana };
               return { cast, want: Math.round(want), mana: SKILLS[id].mana, mpSpent: Math.round(mp0 - H.mp) };

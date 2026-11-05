@@ -52,9 +52,13 @@ const NEW = [
   { id: 'arc_double_shot', job: 'archer', name: L('ירייה כפולה', 'Double Shot'), el: 'physical', tags: ['physical', 'single', 'arrow', 'projectile'], arrow: true,
     desc: L('שני חצים מהירים, אחד אחרי השני, באותו יעד.', 'Two quick arrows, one after the other, at the same foe.'),
     tgt: 'proj', range: 18, speed: 42, cap: 1, anim: 'bowshot', dur: .55, hits: [{ at: .26, beu: .53, n: 2, every: .15, travel: true }] },
-  { id: 'arc_piercing_arrow', job: 'archer', name: L('חץ חודר', 'Piercing Arrow'), el: 'physical', tags: ['physical', 'line', 'arrow'], arrow: true,
-    desc: L('חץ כבד שעובר דרך כל מי שבקו של 18 מטרים.', 'A heavy arrow that goes through everyone in an 18 m line.'),
-    tgt: 'line', range: 18, width: 1.3, cap: 8, anim: 'bowshot', dur: .6, hits: [{ at: .34, beu: 1.53 }] },
+  // Roy 05.11 ("the archer has 2 starting skills that are pretty much the same; change one"): Piercing Arrow (a heavy arrow down
+  // an 18 m line) read as a second Double Shot. Same id, level, cost and budget; now a RICOCHET: the arrow strikes the foe she
+  // aims at, then glances off to up to three more within 6 m of it (each 60% of the first blow). Double Shot stays her one-foe
+  // shot; this is her small-crowd one.
+  { id: 'arc_piercing_arrow', job: 'archer', name: L('חץ ניתז', 'Ricochet Arrow', 'Flecha de rebote'), el: 'physical', tags: ['physical', 'multi', 'arrow', 'ricochet'], arrow: true,
+    desc: L('חץ שפוגע ביעד, ניתז ממנו וקופץ לעוד עד שלושה אויבים ב־6 מטרים סביבו. כל קפיצה פוגעת ב־60% מהמכה הראשונה.', 'An arrow that strikes its foe, then glances off to up to three more foes within 6 m of it. Each bounce deals 60% of the first blow.', 'Una flecha que golpea a su objetivo y luego rebota hasta a tres enemigos más a 6 m de él. Cada rebote inflige el 60% del primer golpe.'),
+    tgt: 'mark', range: 18, radius: 6, cap: 1, anim: 'bowshot', dur: .6, hits: [{ at: .34, beu: 1.53 }, { at: .46, beu: .918, cond: 'others', cap: 3 }] },
   { id: 'arc_hunters_mark', job: 'archer', name: L('סימן הצייד', "Hunter's Mark"), el: 'light', tags: ['utility', 'mark', 'arrow'], arrow: true,
     desc: L('חץ מסמן יעד ל־10 שניות: כל מי שפוגע בו מוריד לו 8% יותר, רואים אותו גם בתוך ערפל, ולך יש 10% יותר סיכוי לפגיעה קריטית נגדו.', 'An arrow marks a foe for 10 s: everyone who strikes it deals 8% more, it shows even inside fog, and you have 10% more chance to land a critical hit on it.'),
     tgt: 'mark', range: 22, cap: 1, anim: 'bowshot', dur: .5, hits: [] },
@@ -153,11 +157,19 @@ const RUN = {
     });
     void p;
   },
-  arc_piercing_arrow(c) {
+  arc_piercing_arrow(c) { // Roy 05.11: Ricochet Arrow (was Piercing Arrow's line): the first arrow, then the bounces off that foe
     const p = c.p; play('bow_draw', { sp: 1.1 });
     runStd(c, {
-      windup(c) { c.at(.3, null, () => { const a = hand(p), o = c.origin, b = { x: o.x + Math.sin(o.f) * 18, y: a.y, z: o.z + Math.cos(o.f) * 18 }; play('bow_twang', 1.2); play('spear_thrust', .6); play('dash_zip', .45); flyArrow(c, a, b, { speed: 70, trail: '#8af0d0', spiral: '#bff0e0' }); c.kit.shock({ x: a.x, y: p.pos.y, z: a.z }, { color: '#8af0d0', r0: .2, r1: 1, life: .25 }); }); }, // (Roy 30.10: a drill of green-white wind round the shaft, not the pale gold the other shots share)
-      impact(c, h, ctr, foes) { for (const f of foes) { c.kit.flash({ x: f.pos.x, y: f.pos.y + 1.1, z: f.pos.z }, { color: '#bff0e0', r: 1.1, life: .2 }); c.g.fx?.spawn?.(V3(f.pos.x, f.pos.y + 1.1, f.pos.z), 5, { colors: ['#8af0d0', '#ffffff'], speed: 3, gravity: 0, life: .3, size: .08 }); play('arrow_hit', .9); } },
+      impact(c, h, ctr, foes) {
+        const from = h.cond === 'others' ? c.primary : null;
+        for (const f of foes) {
+          const b = { x: f.pos.x, y: f.pos.y + (f.T?.height || 1.8) * .55, z: f.pos.z };
+          if (!from) { play('bow_twang', 1.1); flyArrow(c, hand(p), b, { speed: 80, trail: '#8af0d0' }); }
+          else { flyArrow(c, { x: from.pos.x, y: from.pos.y + (from.T?.height || 1.8) * .55, z: from.pos.z }, b, { speed: 55, trail: '#bff0e0', spiral: '#8af0d0' }); }
+          c.kit.flash(b, { color: '#bff0e0', r: from ? .8 : 1.1, life: .18 }); c.g.fx?.spawn?.(V3(b.x, b.y, b.z), 5, { colors: ['#8af0d0', '#ffffff'], speed: 3, gravity: 0, life: .3, size: .08 });
+        }
+        if (foes.length) play(from ? 'parry' : 'arrow_hit', from ? .45 : .9); // (a glancing ping on each bounce)
+      },
     });
   },
   arc_hunters_mark(c) {
@@ -303,7 +315,7 @@ const ICON = {
   war_shield_bash(d, c) { d.disk(10, 12, 7, '#8a5a2a'); d.disk(10, 12, 5.5, '#c8902a'); d.disk(10, 12, 2, '#ffe9a0'); d.line(16, 6, 21, 3, '#ffffff'); d.line(17, 10, 22, 9, c); d.line(16, 15, 21, 18, '#ffffff'); },
   war_challenge(d, c) { d.disk(12, 13, 6.5, '#8a5a2a'); d.disk(12, 13, 5, '#c8902a'); for (let i = 0; i < 7; i++) { const a = -PI / 2 + (i - 3) * .38; d.line(12 + Math.cos(a) * 8, 13 + Math.sin(a) * 8, 12 + Math.cos(a) * 11, 13 + Math.sin(a) * 11, i % 2 ? c : '#ffe08a'); } d.poly([[9, 11], [15, 11], [12, 17]], '#ff5a3a'); },
   arc_double_shot(d, c) { for (const y of [8, 15]) { d.line(3, y + 3, 19, y - 3, '#c8a878'); d.poly([[18, y - 5], [22, y - 4.5], [19, y - 1]], '#e8e8e8'); d.line(3, y + 3, 5, y + 5, '#ffffff'); } d.p(21, 4, c); },
-  arc_piercing_arrow(d, c) { for (const x of [8, 15]) { d.disk(x, 12, 4, '#e8e0d0'); d.disk(x, 12, 2.8, '#c8302a'); d.disk(x, 12, 1.4, '#e8e0d0'); } d.line(1, 12, 22, 12, '#c8a878'); d.poly([[19, 9], [23, 12], [19, 15]], '#ffffff'); d.line(1, 10, 3, 12, '#efe8d6'); d.line(1, 14, 3, 12, '#efe8d6'); d.p(12, 5, c); }, // (Roy 30.10, no look-alikes: an arrow through two targets, not a spear thrust like Hoplite Thrust's)
+  arc_piercing_arrow(d, c) { d.line(2, 20, 11, 8, '#c8a878'); d.poly([[10, 5], [14, 7], [11, 10]], '#ffffff'); d.disk(12, 7, 2.6, '#bff0e0'); for (const [x, y] of [[19, 4], [21, 13], [16, 20]]) { d.line(12, 7, x, y, '#8af0d0'); d.disk(x, y, 2.2, '#e8e0d0'); d.disk(x, y, 1.2, '#c8302a'); } d.p(3, 21, c); }, // (Roy 05.11: an arrow head with three bounces off it)
   arc_hunters_mark(d, c) { d.ring(12, 12, 8, c); d.ring(12, 12, 4.5, '#ffe9a0'); d.disk(12, 12, 1.5, '#ff5a3a'); d.line(12, 1, 12, 6, c); d.line(12, 18, 12, 23, c); d.line(1, 12, 6, 12, c); d.line(18, 12, 23, 12, c); },
   arc_snare_arrow(d, c) { for (let i = 0; i < 4; i++) { d.line(3 + i * 4, 10, 3 + i * 4, 22, '#a8906a'); d.line(2, 11 + i * 3.6, 16, 11 + i * 3.6, '#a8906a'); } d.line(8, 15, 20, 3, '#c8a878'); d.poly([[18, 2], [23, 1], [21, 6]], '#e8e8e8'); void c; }, // (Roy 30.10, no look-alikes: an arrow over a hunter's net)
   arc_scatter_shot(d, c) { for (let i = 0; i < 5; i++) { const a = -PI / 4 + (i - 2) * .3, x1 = 4 + Math.cos(a) * 17, y1 = 20 + Math.sin(a) * 17; d.line(4, 20, x1, y1, i === 2 ? '#ffffff' : '#c8a878'); d.disk(x1, y1, 1.2, '#e8e8e8'); } d.disk(4, 20, 2, c); },

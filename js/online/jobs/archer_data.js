@@ -59,7 +59,7 @@ export const FREE_BY_TIER = { 2: ['arc_power_shot', 'spearrain'], 3: ['skill_020
 // 9: the masteries (from the tier on, for good)
 export const MASTERY = {
   doubleShotArrows: { tier: 2, n: 3 },          // Double Shot looses 3 arrows (the third: one more of its .53 BEU)
-  piercingBreak: { tier: 2, brk: 6 },           // Piercing Arrow: a light Break
+  piercingBreak: { tier: 2, brk: 6 },           // Ricochet Arrow (arc_piercing_arrow; Piercing Arrow until Roy 05.11): a light Break
   markTargets: { tier: 3, n: 2 },               // Hunter's Mark on 2 foes at once
   snareCd: { tier: 3, less: 3 },                // Snare Arrow: cooldown -3 s
   vsMarked: { tier: 4, add: .06 },              // every arrow +6% against a marked foe

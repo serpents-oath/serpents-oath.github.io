@@ -113,7 +113,7 @@ export function cheatTick(g) {
   const p = g.player; if (!p) return;
   p.undead = cheatOn(g, 'undead');
   if (g.hero) g.hero.noLocks = cheatOn(g, 'max');
-  if (g.hero?.cds && cheatOn(g, 'nocd')) { const C = g.hero.cds; for (const k in C) if (C[k] > 0) C[k] = 0; } // code CD
+  if (g.hero?.cds && cheatOn(g, 'nocd')) { const C = g.hero.cds; for (const k in C) if (C[k] > 0) C[k] = 0; g.hero.gcd = 0; } // code CD (and the skill gate, Roy 05.11)
   p.baseSpeed ??= p.speed;
   const k = g.cheatSpeed = cheatOn(g, 'speed') ? SPEED_K : 1;
   p.speed = p.baseSpeed * k;

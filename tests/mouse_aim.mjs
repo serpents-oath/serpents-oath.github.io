@@ -33,7 +33,8 @@ await page.evaluate(async () => {
   g.godmode = true;
   T.clear = () => { for (const e of [...g.enemies]) { e.dead = true; e.hp = 0; } g.enemies = []; };
   T.foe = (x, z, hp = 9999) => { const e = g.spawnEnemy('skeleton', x, z, { level: 1, spawnFx: false }); e.hp = e.maxHp = hp; e.state = 'idle'; e.hidden = false; e.aggro = 0; e.update = () => {}; e.ai = () => {}; return e; }; // (stands still: it only takes what the skill deals)
-  T.give = (id) => { const H = g.hero; if (!H.skills.includes(id)) H.skills.push(id); H.mp = H.maxMp = 9999; H.cds[id] = 0; g.player.cancelAttack?.(); g.player.skillT = -1; g.player.roll = -1; g.player.atk = -1; };
+  T.give = (id) => { const H = g.hero; if (!H.skills.includes(id)) H.skills.push(id); H.mp = H.maxMp = 9999; H.cds[id] = 0; H.gcd = 0; if ((H.level | 0) < 10) H.level = 10; // (Roy 05.11: the cast gate and the level-10 lock, skillrules.js)
+  g.player.cancelAttack?.(); g.player.skillT = -1; g.player.roll = -1; g.player.atk = -1; };
   // the ground point the screen place (sx, sy) shows, on the plane at her height, found with the camera's own matrices (independent of mouseaim.js)
   T.groundOf = (sx, sy) => {
     const cam = g.R.camera, p = g.player.pos; cam.updateMatrixWorld(); const w = innerWidth, h = innerHeight;

@@ -65,6 +65,11 @@ js/skillpacks/index.js              PACKS table, sound/icon registration, castCa
 * **BEU** (basic-attack equivalent unit) = one blow of the weapon in hand (`rpg.js skillBase`). A hit's `mul` passed to
   `g.hitEnemy` is `beu x tierK(lvl)`, with `tierK(L) = 1 + (min(L, 30) - 1) x .06` (`BEU_TIER_CAP = 30`).
 * **Mana** `manaFor(e) = round(cost x (1 + (lvl-1) x .04))`; ultimates `ULT_MANA = 250`.
+* **Roy 05.11 (`js/skillrules.js`, PROGRESSION.md "Skill rules"):** a non-ultimate skill that deals damage reads `cd` 0 and
+  lands 0.8 of its BEU (skillcore.js `strike` / `dotAmount` x `dmgMulOf`); a move with no damage reads `cd` 0; buffs, heals,
+  summons and no-damage control keep theirs. The entries' own `cd` / `beu` stay as authored (the catalog validation still
+  wants a cooldown). skill_001 and skill_002 open at level 10 (`lvl` 10, `k` and mana of their authored levels 1 and 5).
+  Every cast closes one shared gate of one basic blow (skills.js `skillGate`).
 * **Ultimate cooldowns** by tier `ULT_TIER_CD = {1: 90, 2: 100, 3: 110, 4: 120, 5: 150}` s; levels
   `ULT_LEVELS = [35, 60, 80, 105, 130, 150, 180, 205, 230, 250, 275, 299]`.
 * **Bosses** take `ULT_BOSS_TAKEN = .8` of an ultimate; hard CC on a boss becomes `BOSS_SOFT` (slow .25 for <= .6 s).

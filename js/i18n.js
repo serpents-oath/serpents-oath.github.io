@@ -117,7 +117,7 @@ export const UI = {
   track: { he: 'לעקוב', en: 'Track' },
   noMana: { he: 'אין מספיק מאנה', en: 'Not enough mana' },
   skTipEmpty: { he: 'אפשר לשבץ כאן כישור בחלון הכישורים ({k})', en: 'Assign a skill here in the skills window ({k})' },
-  skTipReady: { he: 'מוכן', en: 'Ready' }, skTipCool: { he: 'בטעינה: עוד {n} שנ׳', en: 'Cooling down: {n}s' },
+  skTipReady: { he: 'מוכן', en: 'Ready' }, skTipLockLvl: { he: 'נפתח ברמה {n}', en: 'Opens at level {n}', es: 'Se abre en el nivel {n}' }, skTipCool: { he: 'בטעינה: עוד {n} שנ׳', en: 'Cooling down: {n}s' },
   skTipUlt: { he: 'כישור על', en: 'Ultimate skill' }, skTipAny: { he: 'בכל נשק', en: 'Any weapon' },
   emptySlot: { he: 'משבצת ריקה', en: 'Empty slot' },
   potionHp: { he: 'שיקוי חיים', en: 'Health potion' },
