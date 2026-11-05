@@ -131,8 +131,8 @@ ok('every blow landed after a wind-up of at least MIN_WIND (0.8 s) with its tele
 // phases: its HP down past 55%, then 22% (the phase comes from the HP on every page)
 const ph = await page.evaluate(async () => {
   const r = __g.dungeons.run, B = r.boss, out = []; window.__disc = []; const D0 = __g.ui.discover; __g.ui.discover = (a, b) => { window.__disc.push(JSON.stringify([a, b])); return D0.call(__g.ui, a, b); };
-  const to = async (f) => { while (B.frac() > f && !B.dead) { if (B.transT > 0) { await new Promise((s) => setTimeout(s, 100)); continue; } B.damage(B.maxHp * .04, __g.player.pos, {}); await new Promise((s) => setTimeout(s, 60)); } await new Promise((s) => setTimeout(s, 700)); out.push({ ph: B.ph, banner: (window.__disc || []).slice(-1)[0] || '', trans: B.transT > 0 || B.state === 'trans' }); };
-  await to(.54); await new Promise((s) => setTimeout(s, 3000)); await to(.21);
+  const to = async (f) => { while (B.frac() > f && !B.dead) { if (B.transT > 0) { await new Promise((s) => setTimeout(s, 100)); continue; } B.damage(B.maxHp * .04, __g.player.pos, {}); await new Promise((s) => setTimeout(s, 60)); } await new Promise((s) => setTimeout(s, 700 * (window.__SLOW || 1))); out.push({ ph: B.ph, banner: (window.__disc || []).slice(-1)[0] || '', trans: B.transT > 0 || B.state === 'trans' }); };
+  await to(.54); await new Promise((s) => setTimeout(s, 3000 * (window.__SLOW || 1))); await to(.21);
   return out;
 });
 ok('phase 2 at 55% (a banner, a pause)', ph[0]?.ph === 1 && /shell|charge/i.test(ph[0].banner), ph[0]);
