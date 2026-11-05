@@ -4,8 +4,9 @@
 // tree's ladder), so balance is tuned in one place (common.js) and never by hand per skill. Pure: node and the browser.
 import {
   GAME_JOB, CORE_LVL, WIZ_LVL, MOB_LVL, ULT_LVL, ULT_CD, ULT_MANA, ULT_BEU, CLASS_LOOK, JOB_ACCENT, PERF,
-  beuFor, costFor, manaFor, reachOf, rangeBand, round2, ATTACK_DMG_MUL,
+  beuFor, costFor, manaFor, reachOf, rangeBand, round2, ATTACK_DMG_MUL, RATE, REACH_K,
 } from './common.js';
+export const SUMMON_SHARE = .35;
 
 // the tree's point ladder (Documentation/skills-v2/TREE.md): what each node of a job costs, by its place in the ladder
 export const SP_LADDER = { regular: [1, 1, 2, 2, 2, 3, 3, 3], wizard: [1, 2, 2, 2, 3, 3, 3] };
@@ -37,7 +38,10 @@ export function job(cls, tier, meta, rows) {
     const dmg = isDamaging(r), reach = slot === 'ult' ? (r.t === 'Single Target' ? 'single' : 'aoe') : reachOf(r.t, r.cap);
     // ---- the numbers
     let beu = 0;
-    if (dmg) beu = slot === 'ult' ? round2(ULT_BEU[tier] * (reach === 'single' ? 1 : .5) * (r.bm || 1)) : beuFor(r.ct, reach, r.bm || 1);
+    if (dmg) beu = slot === 'ult' ? round2(ULT_BEU[tier] * (reach === 'single' ? 1 : .5) * (r.bm || 1))
+      // a summon that bites keeps its cooldown (Roy 05.11 'support'): it deals ~35% of her rate over its life while she keeps attacking
+      : r.tm === 'summon' && r.keepCd ? round2(RATE * (REACH_K[reach] ?? 1) * (r.d || 6) * SUMMON_SHARE * (r.bm || 1))
+      : beuFor(r.ct, reach, r.bm || 1);
     const cost = slot === 'ult' ? ULT_MANA : r.cost ?? (dmg ? costFor(beu, reach) : null);
     let cd, cdRule;
     if (slot === 'ult') { cd = ULT_CD[tier]; cdRule = 'ultimate: kept (Roy 05.11)'; }

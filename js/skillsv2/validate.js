@@ -60,14 +60,15 @@ export function validateCatalog(recs) {
     }
     // Roy 05.11: attacks have no cooldown; buffs / heals / shields / control / summons keep one
     const dmg = !!r.damage_or_heal_scaling?.beu_per_target;
-    if (r.slot === 'core' && DAMAGE_CATS.has(r.category) && r.cooldown.seconds !== 0) err(`${id}: an attack with a cooldown (Roy 05.11)`);
+    if (r.slot === 'core' && DAMAGE_CATS.has(r.category) && r.cooldown.seconds !== 0 && r.traits.timing !== 'summon') err(`${id}: an attack with a cooldown (Roy 05.11)`);
     if (r.slot === 'core' && !dmg && !(r.cooldown.seconds > 0)) err(`${id}: a non-damaging skill needs a cooldown`);
     if (r.slot === 'core' && DAMAGE_CATS.has(r.category) && !dmg) err(`${id}: an attack with no damage`);
     if (r.slot === 'mob' && !(r.cooldown.seconds > 0)) err(`${id}: mobility needs a cooldown (brief 8)`);
     if (r.resource_cost.cost_units == null) err(`${id}: no cost`);
     // the budget (brief 13): BEU per second of cast within the band of its reach; a knob above 1 needs a condition
     const sc = r.damage_or_heal_scaling;
-    if (dmg && r.slot === 'core') {
+    if (dmg && r.slot === 'core' && r.cooldown.seconds > 0 && !(r.cooldown.seconds >= r.duration)) err(`${id}: a damaging summon whose cooldown is shorter than its life`);
+    if (dmg && r.slot === 'core' && r.cooldown.seconds === 0) {
       const per = sc.beu_per_target / Math.max(r.cast_time, GATE_MIN), want = RATE * (REACH_K[sc.reach] ?? 1);
       if (per < want * .7 || per > want * 1.46) err(`${id}: ${per.toFixed(2)} BEU/s outside the band of ${sc.reach} (${want.toFixed(2)})`);
       if (sc.knob > 1 && !sc.condition) err(`${id}: knob ${sc.knob} with no condition`);
@@ -120,7 +121,8 @@ export function validateCatalog(recs) {
     // the job's buffs each look different (brief 10.2)
     const vis = J.filter((r) => r.buff).map((r) => r.buff.vis); if (new Set(vis).size !== vis.length && t >= 2) err(`${key}: two buffs share a visual (${vis})`);
     // AoE never beats the job's best single target on ONE foe (brief 13)
-    const rate = (r) => r.damage_or_heal_scaling.beu_per_target / Math.max(r.cast_time, GATE_MIN);
+    // a skill that keeps a cooldown (a biting summon) can only be recast once per cooldown: its rate is per cycle
+    const rate = (r) => r.damage_or_heal_scaling.beu_per_target / Math.max(r.cast_time, GATE_MIN, r.cooldown.seconds || 0);
     const bestST = Math.max(0, ...C.filter((r) => r.damage_or_heal_scaling?.beu_per_target && r.target_type === 'Single Target').map(rate));
     for (const r of C.filter((r) => r.damage_or_heal_scaling?.beu_per_target && isAoE(r))) if (rate(r) >= bestST) err(`${r.skill_id}: AoE out-damages the job's best single target on one foe`);
     // the tree: prerequisites inside the job, never above its level, never an ultimate / a move; no cycles; all reachable
