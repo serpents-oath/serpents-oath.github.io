@@ -8,6 +8,8 @@
 //   * castSkill (skills.js) turns her to it at once and hands the cast the point (Cast.aim, skillcore.js): projectiles and
 //     lines fly along her facing, ground skills land on the point clamped to their range (Cast.aimPoint), leaps land on it.
 //   * the ranged basic blow (online/jobarms.js, jobt1.js spark) takes the foe under the cursor, else flies at the cursor.
+//   * the controller and Keyboard only (Roy 05.11): the same mark under the aim assist's soft target (aimassist.js), full
+//     when the bent aim meets it, faint when it only pulls.
 //   * the reticle (aimReticle): a small pixel-art mark on the ground at the aim point (clamped to the reach of what she holds)
 //     while a skill key is held, the attack is held or a bow / staff is in hand; Settings > Display "Aim mark" (prefs.js aimHint).
 // The server is untouched: what is sent is her facing and position (realtime.js), which is now the aimed way; every range the
@@ -108,7 +110,14 @@ export function createAimMark(g, scene) {
     mesh: m,
     update(dt) {
       const p = g.player;
-      if (!p || !pref('aimHint') || g.state !== 'play' || g.cutscene || g.paused || p.dead || !mouseScheme()) { m.visible = false; return; }
+      if (!p || !pref('aimHint') || g.state !== 'play' || g.cutscene || g.paused || p.dead) { m.visible = false; return; }
+      if (!mouseScheme()) { // Roy 05.11: the controller / Keyboard only: the mark stands under the aim assist's soft target (aimassist.js)
+        const W = g.hero?.W, busy = input.padAim || input.attackHeld || input.blockHeld || (W?.ranged && !g.townPeace);
+        const am = busy ? g.assistAim?.(W?.ranged ? (W.reach || 8) + 1 : 6) : null, f = am?.soft;
+        if (!f) { m.visible = false; return; }
+        t += dt; m.position.set(f.pos.x, (g.world?.ground?.(f.pos.x, f.pos.z) ?? f.pos.y) + .08, f.pos.z); m.rotation.z = Math.round(t * 1.5) * Math.PI / 2;
+        m.material.opacity = am.foe ? 1 : .55; m.visible = true; return;
+      }
       const reach = holdReach(g); if (!reach) { m.visible = false; return; }
       const am = mouseAim(g, reach); if (!am) { m.visible = false; return; }
       let { x, z } = am.pt; const d = am.dist;

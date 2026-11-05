@@ -6,10 +6,10 @@ import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
 import { seeThruFrame, seeThruCount, seeThruGhosts, seeThruSettle } from './seethru.js'; // Roy 03.11: nothing may hide her or a cave sign
 import { fpsOn, setFps, markFrame } from './fpsmeter.js';
-import { pref, setPref, PREF_TEXT, FPS_CAPS, SPEED_RANGE, frameDue } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
+import { pref, setPref, PREF_TEXT, FPS_CAPS, SPEED_RANGE, frameDue, SENS_RANGE, PAD_LAYOUTS, AIM_ASSIST } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
 import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
-import { padOn, setPad, pollPad, padArmed, onPadAuto } from './gamepad.js';
-import { bindPadWindows } from './padui.js';
+import { padOn, setPad, pollPad, padArmed, onPadAuto, rumble } from './gamepad.js';
+import { bindPadWindows, glyph as padGlyph } from './padui.js';
 import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad, CTL_TEXT } from './controls.js'; // Roy 31.10: mouse / keyboard only / controller
 import * as T from './terrain.js';
 import { World } from './overworld.js';
@@ -21,6 +21,7 @@ import { createUI, sleep } from './ui.js';
 import { installQuestItems } from './questitems.js';
 import { installQuestLog } from './questlog.js'; // Roy 30.10: the quest log (U), the tracker's folds, the "1/20 Harpy Feather" banner
 import { mouseAim, createAimMark } from './mouseaim.js'; // Roy 03.11: skills and blows aim at the cursor in Mouse and keyboard mode (castSkill, jobarms.js), and the aim mark
+import { assistAim, assistScheme } from './aimassist.js'; // Roy 05.11: the controller's and Keyboard only's aim assist
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
 import { installHitReact } from './hitreact.js'; // v31b (Roy): the monsters' hit reactions and their own hurt sounds
@@ -152,7 +153,7 @@ function toScreen(x, y, z) { projV.set(x, y, z).project(R.camera); if (projV.z >
 const COMBAT_NUM = /^(dmg|crit|hurt|miss|burn|poison)\b/;
 const hideNum = (text, kind) => !pref('dmgNums') && COMBAT_NUM.test(kind || 'dmg') && (typeof text === 'number' || /^[\d.,]+[kM]?$/.test(String(text)));
 g.floatAt = (pos, text, kind, h = 2, o) => { if (hideNum(text, kind)) return; const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
-g.shake = (s) => (g.cam.shake = Math.max(g.cam.shake, s));
+g.shake = (s) => { if (s > .12) rumble(Math.min(1, s * 1.6), 70 + Math.min(.6, s) * 300); return (g.cam.shake = Math.max(g.cam.shake, s)); }; // (Roy 05.11: the controller rumbles with a heavy blow, gamepad.js)
 // round 33 (SHIP): an impact jolt (the Kraken's arm on the deck): the frame is knocked down and rings out in a few quick,
 // damped bounces, instead of the random jitter. No shake setting exists; a 'reduce motion' system preference softens it
 const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
@@ -1174,17 +1175,16 @@ const raycaster = new THREE.Raycaster(); const groundPlane = new THREE.Plane(new
 const ndc = new THREE.Vector2(); const aimPt = new THREE.Vector3();
 const hover = g.hover = createHover(g, canvas, input);
 let touchUI = null;
-g.mouseAim = (reach) => mouseAim(g, reach); // (skills.js castSkill, online/jobarms.js, jobt1.js: null outside Mouse and keyboard, over a window, or with the mouse never moved)
+g.mouseAim = (reach) => mouseAim(g, reach);
+g.assistAim = (reach) => assistAim(g, reach); // (the controller and Keyboard only: skills.js, online/jobarms.js, jobt1.js)
+// (g.mouseAim: skills.js castSkill, online/jobarms.js, jobt1.js: null outside Mouse and keyboard, over a window, or with the mouse never moved)
 let aimMark = null;
 function aimPoint() {
   if (input.touch) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
-  const cm = ctlMode();
-  if (cm === 'keyboard') return null; // keyboard only (controls.js): every blow goes where she faces
-  if (padOn() && input.padUsed) { // the controller (gamepad.js): the right stick's way, else the nearest foe as on touch
-    const a = input.padAim; if (!a) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
-    const y = g.cam.yawCur, p = g.player.pos;
-    return aimPt.set(p.x + (Math.cos(y) * a.x + Math.sin(y) * a.y) * 4, p.y, p.z + (-Math.sin(y) * a.x + Math.cos(y) * a.y) * 4);
-  }
+  // keyboard only and the controller (Roy 05.11: aim assist, not an aimbot; aimassist.js): the right stick's way, else the walk,
+  // else her facing, bent a little toward a foe inside a narrow cone that way; never a foe behind or to the side
+  if (assistScheme()) { const W = g.hero?.W, am = assistAim(g, W?.ranged ? (W.reach || 8) + 1 : 4.5); return am ? aimPt.set(am.pt.x, am.pt.y, am.pt.z) : null; }
+  if (ctlMode() === 'keyboard' || (padOn() && input.padUsed)) return null;
   if (!input.mouseMoved) return null;
   ndc.set(input.mx / innerWidth * 2 - 1, -(input.my / innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, R.camera);
@@ -2290,7 +2290,7 @@ function togglePause(tab, mode) {
       <label class="volrow"><span class="vl">${t(PREF_TEXT.speed)}</span><input type="range" data-a="camspeed" min="${SPEED_RANGE[0] * 100}" max="${SPEED_RANGE[1] * 100}" step="5" value="${Math.round(pref('camSpeed') * 100)}" style="--v:${speedPct(pref('camSpeed'))}%" aria-label="${t(PREF_TEXT.speedFull)}"><output>${Math.round(pref('camSpeed') * 100)}%</output></label>
       <small class="sethelp">${t(PREF_TEXT.speedHelp)}</small>
       <button class="slab ghost" data-a="zoominv" aria-pressed="${pref('zoomInvert')}">${t(pref('zoomInvert') ? PREF_TEXT.invOn : PREF_TEXT.invOff)}</button></fieldset>`)}
-    ${pane('controls', `${input.touch || home ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div>${home ? '' : `<button class="slab ghost" data-a="pad">${t(padLabel())}</button>`}<div class="padhelp"${padOn() ? '' : ' hidden'}></div>${home ? `<p class="help ctlhelp"${padOn() ? ' hidden' : ''}>${t(CTL_TEXT[ctlMode() + 'D'])}</p>` : `<p class="help keyhelp"${padOn() ? ' hidden' : ''}>${help}</p>`}`)}
+    ${pane('controls', `${input.touch || home ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div>${home ? '' : `<button class="slab ghost" data-a="pad">${t(padLabel())}</button>`}<div class="padhelp"${padOn() ? '' : ' hidden'}></div>${input.touch ? '' : padSetHtml()}${home ? `<p class="help ctlhelp"${padOn() ? ' hidden' : ''}>${t(CTL_TEXT[ctlMode() + 'D'])}</p>` : `<p class="help keyhelp"${padOn() ? ' hidden' : ''}>${help}</p>`}`)}
     </div>
     <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
   o.querySelector('.frame').classList.add('pauseframe');
@@ -2304,6 +2304,7 @@ function togglePause(tab, mode) {
   flip('shake', 'shake', PREF_TEXT.shakeOn, PREF_TEXT.shakeOff);
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
   flip('aimhint', 'aimHint', PREF_TEXT.aimOn, PREF_TEXT.aimOff);
+  if (!input.touch) wirePadSet(o, drawPad); // Roy 05.11: Settings > Controls > Controller
   o.querySelector('[data-a=fpscap]').onclick = (e) => { setPref('fpsCap', FPS_CAPS[(FPS_CAPS.indexOf(pref('fpsCap')) + 1) % FPS_CAPS.length]); e.target.textContent = t(capLabel()); audio.sfxPlay('ui'); };
   wireVsync(o, () => audio.sfxPlay('ui'));
   { const sp = o.querySelector('[data-a=camspeed]'), out = sp.parentElement.querySelector('output');
@@ -2375,12 +2376,42 @@ function togglePause(tab, mode) {
   show(pauseTab);
   o.querySelector('[data-a=resume]').focus();
 }
+// Roy 05.11 (the controller pass): Settings > Controls > Controller: stick sensitivity, invert Y, vibration, the button layout,
+// and the aim assist (prefs.js; gamepad.js, aimassist.js). Shown with every control mode but touch (the aim assist is the
+// keyboard-only player's too); left to right in every language, as the rest of the window.
+const LAYOUT_NAME = { standard: PREF_TEXT.layStandard, triggers: PREF_TEXT.layTriggers };
+const ASSIST_NAME = { off: PREF_TEXT.assistOff, low: PREF_TEXT.assistLow, std: PREF_TEXT.assistStd };
+const layLabel = () => t(PREF_TEXT.layout) + t(LAYOUT_NAME[pref('padLayout')]);
+const assistLabel = () => t(PREF_TEXT.assist) + t(ASSIST_NAME[pref('aimAssist')]);
+const sensPct = (v) => Math.round((v - SENS_RANGE[0]) / (SENS_RANGE[1] - SENS_RANGE[0]) * 100);
+function padSetHtml() {
+  const v = pref('padSens');
+  return `<fieldset class="volbox padset"><legend>${t(PREF_TEXT.pad)}</legend>
+    <label class="volrow"><span class="vl">${t(PREF_TEXT.sens)}</span><input type="range" data-a="padsens" min="${SENS_RANGE[0] * 100}" max="${SENS_RANGE[1] * 100}" step="5" value="${Math.round(v * 100)}" style="--v:${sensPct(v)}%" aria-label="${t(PREF_TEXT.sensFull)}"><output>${Math.round(v * 100)}%</output></label>
+    <small class="sethelp">${t(PREF_TEXT.sensHelp)}</small>
+    <button class="slab ghost" data-a="padinvy" aria-pressed="${pref('padInvY')}">${t(pref('padInvY') ? PREF_TEXT.invYOn : PREF_TEXT.invYOff)}</button>
+    <button class="slab ghost" data-a="padrumble" aria-pressed="${pref('padRumble')}">${t(pref('padRumble') ? PREF_TEXT.rumbleOn : PREF_TEXT.rumbleOff)}</button>
+    <button class="slab ghost" data-a="padlayout">${layLabel()}</button>
+    <button class="slab ghost" data-a="aimassist">${assistLabel()}</button>
+    <small class="sethelp">${t(PREF_TEXT.assistHelp)}</small></fieldset>`;
+}
+function wirePadSet(o, redraw) {
+  const q = (a) => o.querySelector(`[data-a=${a}]`); if (!q('padsens')) return;
+  const tog = (a, k, on, off) => { const b = q(a); b.onclick = () => { const v = setPref(k, !pref(k)); b.textContent = t(v ? on : off); b.setAttribute('aria-pressed', String(v)); audio.sfxPlay('ui'); if (k === 'padRumble' && v) rumble(.5, 160); }; };
+  tog('padinvy', 'padInvY', PREF_TEXT.invYOn, PREF_TEXT.invYOff);
+  tog('padrumble', 'padRumble', PREF_TEXT.rumbleOn, PREF_TEXT.rumbleOff);
+  q('padlayout').onclick = (e) => { setPref('padLayout', PAD_LAYOUTS[(PAD_LAYOUTS.indexOf(pref('padLayout')) + 1) % PAD_LAYOUTS.length]); e.currentTarget.textContent = layLabel(); audio.sfxPlay('ui'); redraw?.(); };
+  q('aimassist').onclick = (e) => { setPref('aimAssist', AIM_ASSIST[(AIM_ASSIST.indexOf(pref('aimAssist')) + 1) % AIM_ASSIST.length]); e.currentTarget.textContent = assistLabel(); audio.sfxPlay('ui'); };
+  const sp = q('padsens'), out = sp.parentElement.querySelector('output');
+  sp.addEventListener('input', () => { const v = setPref('padSens', +sp.value / 100); sp.style.setProperty('--v', sensPct(v) + '%'); out.textContent = Math.round(v * 100) + '%'; });
+  sp.addEventListener('keydown', (e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) e.stopPropagation(); });
+}
 const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'Medium'), low: L('נמוכה', 'Low') };
 const padLabel = () => (padOn() ? { he: 'שלט: מופעל', en: 'Controller: On', es: 'Mando: sí' } : { he: 'שלט: כבוי', en: 'Controller: Off', es: 'Mando: no' });
 // a controller plugged in while the setting is off: say once where to turn it on
 addEventListener('gamepadconnected', () => { if (g.padHinted) return; g.padHinted = true; if (padArmed()) ui.toast?.(t({ he: 'זוהה שלט: לחצו על כפתור כלשהו כדי לשחק בו', en: 'Controller found: press any button to use it', es: 'Mando detectado: pulsa cualquier botón para usarlo' }), 4200); else if (!padOn()) ui.toast?.(t({ he: 'זוהה שלט: אפשר להפעיל אותו בהגדרות > שליטה', en: 'Controller found: turn it on in Settings > Controls', es: 'Mando detectado: actívalo en Ajustes > Controles' }), 4200); });
 // the first press on a pad nobody switched on or off turns it on for this session (gamepad.js); the side menu's windows (padui.js)
-onPadAuto(() => { syncFromPad(false); ui.toast?.(t({ he: 'שלט פעיל. Menu פותח את תפריט הצד', en: 'Controller on. Menu opens the side menu', es: 'Mando activo. Menu abre el menú lateral' }), 3600); });
+onPadAuto(() => { syncFromPad(false); const m = padGlyph('Menu'); ui.toast?.(t({ he: `שלט פעיל. ${m} פותח את תפריט הצד`, en: `Controller on. ${m} opens the side menu`, es: `Mando activo. ${m} abre el menú lateral` }), 3600); }); // (the pad's own name for it: Options on a PlayStation pad)
 bindPadWindows({ g, ui, online: isOnline(), openInv, closeInv, openMap, togglePause, showHowTo: () => { showHowTo(); } });
 const capLabel = () => { const c = pref('fpsCap'); return { he: PREF_TEXT.cap.he + (c || PREF_TEXT.capNone.he), en: PREF_TEXT.cap.en + (c || PREF_TEXT.capNone.en), es: PREF_TEXT.cap.es + (c || PREF_TEXT.capNone.es) }; };
 const speedPct = (v) => Math.round((v - SPEED_RANGE[0]) / (SPEED_RANGE[1] - SPEED_RANGE[0]) * 100); // (the slider's gold fill)

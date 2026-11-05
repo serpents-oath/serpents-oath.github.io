@@ -107,18 +107,18 @@ async function run(tag, q) {
   await tap(page, 0); ok(`${tag}: A on a card sends the use / wear (Enter)`, await page.evaluate(() => __enter) === 1);
   await tap(page, 3); await frames(page, 4);
   ok(`${tag}: Y shows the item card`, await page.evaluate(() => { const t = document.getElementById('itemtip'); return !!t && t.getClientRects().length > 0; }));
-  // LT / RT: tabs of the satchel
+  // LB / RB: tabs of the satchel (Roy 05.11, the console way; LT / RT go between windows)
   const tab0 = await page.evaluate(() => document.querySelector('#inventory .tab[aria-selected="true"]')?.dataset.tab);
-  await tap(page, 7); await sleep(200); const tab1 = await page.evaluate(() => document.querySelector('#inventory .tab[aria-selected="true"]')?.dataset.tab);
-  ok(`${tag}: RT moves to the next satchel tab`, tab1 && tab1 !== tab0, { tab0, tab1 });
-  await tap(page, 6); await sleep(200); ok(`${tag}: LT moves back`, (await page.evaluate(() => document.querySelector('#inventory .tab[aria-selected="true"]')?.dataset.tab)) === tab0);
-  // 5. LB / RB cycle between open windows: open the skills window too
+  await tap(page, 5); await sleep(200); const tab1 = await page.evaluate(() => document.querySelector('#inventory .tab[aria-selected="true"]')?.dataset.tab);
+  ok(`${tag}: RB moves to the next satchel tab`, tab1 && tab1 !== tab0, { tab0, tab1 });
+  await tap(page, 4); await sleep(200); ok(`${tag}: LB moves back`, (await page.evaluate(() => document.querySelector('#inventory .tab[aria-selected="true"]')?.dataset.tab)) === tab0);
+  // 5. LT / RT cycle between open windows: open the skills window too
   await tap(page, 9); await frames(page, 2);
   await page.evaluate(() => document.querySelector('#padmenu .pmi[data-w="skills"]').focus()); await tap(page, 0); await until(page, () => __g.ui.skillsOpen); await sleep(300);
   s = await st(page); ok(`${tag}: the menu opens a second window (skills) beside the satchel`, s.skills && s.inv && !s.menu, s);
   const inWin = () => page.evaluate(() => (document.activeElement.closest('#inventory') ? 'inv' : document.activeElement.closest('.win') ? 'win' : 'none'));
-  const w0 = await inWin(); await tap(page, 5); await sleep(150); const w1 = await inWin(); await tap(page, 4); await sleep(150); const w2 = await inWin();
-  ok(`${tag}: LB / RB cycle between the open windows`, w0 !== w1 && w2 === w0 && w1 !== 'none', { w0, w1, w2 });
+  const w0 = await inWin(); await tap(page, 7); await sleep(150); const w1 = await inWin(); await tap(page, 6); await sleep(150); const w2 = await inWin();
+  ok(`${tag}: LT / RT cycle between the open windows`, w0 !== w1 && w2 === w0 && w1 !== 'none', { w0, w1, w2 });
   // 6. B closes the window it is in, one at a time
   await tap(page, 1); await sleep(300); s = await st(page); ok(`${tag}: B closes the current window only`, s.inv !== s.skills, s);
   await tap(page, 1); await sleep(300); s = await st(page); ok(`${tag}: B closes the other too`, !s.inv && !s.skills && !s.padnav, s);
