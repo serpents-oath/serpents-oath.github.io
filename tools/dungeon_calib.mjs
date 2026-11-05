@@ -122,14 +122,17 @@ export function calibrate(d, { gear = GEAR, seed = 7 } = {}) {
     const up = (MELEE[row] ? U.melee : U.ranged) * (1 + U.exposedGain), dummy = beu * beuHp(L, gear);
     return [row, { simOld: sim, engOld: oldE, engNew: newE, ratio, beu, dummyDps: dummy, uptime: up, dps: dummy * up }];
   }));
-  const top4 = per(top, U4), low6 = per(low, U6), top1 = per(top, U1);
+  // Roy 05.11 (cap 6): the reference party is six at the top of the range (TARGET_S: a strong full party ~7 min); six at the
+  // middle of the range is the "weak party" (~11-17 min); the floor of the range is past the target (documented, not tuned)
+  const mid = Math.round((top + low) / 2), U = U6;
+  const top6 = per(top, U6), top4 = per(top, U4), mid6 = per(mid, U6), low6 = per(low, U6), top1 = per(top, U1);
   const mean = (o) => JOBS.reduce((a, r) => a + o[r].dps, 0) / JOBS.length;
-  const ref = mean(top4), hp = Math.round(REF_PARTY * ref * TARGET_S / 100) * 100;
+  const ref = mean(top6), hp = Math.round(REF_PARTY * ref * TARGET_S / 100) * 100;
   return {
-    id: d.id, lv: d.lv, gear, beuHpTop: beuHp(top, gear), beuHpLow: beuHp(low, gear), uptime: { 4: U4, 6: U6, 1: U1 }, top4, low6, top1,
-    ref, hp, t4: hp / (4 * ref), t6low: hp / (6 * mean(low6)), t1: hp / mean(top1), low6Ref: mean(low6),
+    id: d.id, lv: d.lv, mid, gear, beuHpTop: beuHp(top, gear), beuHpLow: beuHp(low, gear), uptime: { 4: U4, 6: U6, 1: U1 }, top6, top4, mid6, low6, top1, U,
+    ref, hp, t6: hp / (6 * ref), t4: hp / (4 * mean(top4)), t6mid: hp / (6 * mean(mid6)), t6low: hp / (6 * mean(low6)), t1: hp / mean(top1), low6Ref: mean(low6),
     hp10: Math.round(6 * mean(low6) * 600 / 100) * 100, miniHp: Math.round(REF_PARTY * ref * (d.miniS || 45) / 100) * 100,
-    selfCheck: Math.max(...JOBS.map((r) => Math.abs(top4[r].engOld / top4[r].simOld - 1))),
+    selfCheck: Math.max(...JOBS.map((r) => Math.abs(top6[r].engOld / top6[r].simOld - 1))),
   };
 }
 
@@ -141,14 +144,14 @@ if (process.argv[1]?.endsWith('dungeon_calib.mjs')) {
   const lines = [], d0 = (c) => DUNGEONS.find((x) => x.id === c.id);
   for (const c of out) {
     lines.push(`### ${c.id} (levels ${c.lv.min}-${c.lv.max})`, '');
-    lines.push(`1 BEU at ${c.lv.max} = ${f1(c.beuHpTop)} HP, at ${c.lv.min} = ${f1(c.beuHpLow)} HP (gear x${c.gear}). Uptime (4 players): melee ${pct(c.uptime[4].melee)}, ranged ${pct(c.uptime[4].ranged)}, exposed core +${pct(c.uptime[4].exposedGain)}.`, '');
+    lines.push(`1 BEU at ${c.lv.max} = ${f1(c.beuHpTop)} HP, at ${c.lv.min} = ${f1(c.beuHpLow)} HP (gear x${c.gear}). Uptime (6 players): melee ${pct(c.uptime[6].melee)}, ranged ${pct(c.uptime[6].ranged)}, exposed +${pct(c.uptime[6].exposedGain)}; (4 players: melee ${pct(c.uptime[4].melee)}, ranged ${pct(c.uptime[4].ranged)}).`, '');
     lines.push('| job | jobsim BEU/s (old rules) | engine old | engine new | new/old | BEU/s now | dummy DPS | uptime | sustained DPS |', '|---|---|---|---|---|---|---|---|---|');
-    for (const r of JOBS) { const x = c.top4[r]; lines.push(`| ${r} @${c.lv.max} | ${f2(x.simOld)} | ${f2(x.engOld)} | ${f2(x.engNew)} | ${f2(x.ratio)} | ${f2(x.beu)} | ${f1(x.dummyDps)} | ${pct(x.uptime)} | ${f1(x.dps)} |`); }
-    lines.push('', `Reference sustained DPS (mean of four, level ${c.lv.max}): **${f1(c.ref)}**. Engine self-check (old rules vs jobsim): worst ${pct(c.selfCheck)} off.`);
-    lines.push(`**Boss HP = 4 x ${f1(c.ref)} x ${TARGET_S} = ${c.hp}** (rounded to 100).`, '');
+    for (const r of JOBS) { const x = c.top6[r]; lines.push(`| ${r} @${c.lv.max} | ${f2(x.simOld)} | ${f2(x.engOld)} | ${f2(x.engNew)} | ${f2(x.ratio)} | ${f2(x.beu)} | ${f1(x.dummyDps)} | ${pct(x.uptime)} | ${f1(x.dps)} |`); }
+    lines.push('', `Reference sustained DPS (mean of the four jobs, level ${c.lv.max}, six in the arena): **${f1(c.ref)}**. Engine self-check (old rules vs jobsim): worst ${pct(c.selfCheck)} off.`);
+    lines.push(`**Boss HP = ${REF_PARTY} x ${f1(c.ref)} x ${TARGET_S} = ${c.hp}** (rounded to 100).`, '');
     lines.push('| scenario | expected kill time | spec target |', '|---|---|---|');
-    lines.push(`| 4 players at ${c.lv.max} | ${mm(c.t4)} | ~7:00 |`, `| 6 players at ${c.lv.min} | ${mm(c.t6low)} | 7:00-10:00 |`, `| 1 player at ${c.lv.max} | ${mm(c.t1)} | very hard (no auto-scaling) |`, '');
-    lines.push(`If 6 players at ${c.lv.min} must finish in 10:00, HP would be ${c.hp10} (then 4 at ${c.lv.max}: ${mm(c.hp10 / (4 * c.ref))}). Mini-boss HP (4 at ${c.lv.max} in ~${d0(c).miniS || 45} s): ${c.miniHp}.`, '');
+    lines.push(`| 6 players at ${c.lv.max} (strong full party) | ${mm(c.t6)} | ~7:00 |`, `| 6 players at ${c.mid} (weak full party) | ${mm(c.t6mid)} | ~12:00-15:00 |`, `| 4 players at ${c.lv.max} | ${mm(c.t4)} | - |`, `| 6 players at ${c.lv.min} (the floor) | ${mm(c.t6low)} | past the target (under-levelled) |`, `| 1 player at ${c.lv.max} | ${mm(c.t1)} | very hard (no auto-scaling) |`, '');
+    lines.push(`Mini-boss HP (6 at ${c.lv.max} in ~${d0(c).miniS || 45} s): ${c.miniHp}.`, '');
   }
   const md = lines.join('\n'); console.log(md);
   if (opt('--md')) writeFileSync(opt('--md'), md + '\n');

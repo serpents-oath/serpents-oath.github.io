@@ -1,5 +1,6 @@
 // BETA ONLINE: PARTY DUNGEONS, the table (Roy 05.11, party-dungeons-brief.md: "five instanced dungeons, each with an NPC
-// outside, a real route and a big unique boss; HP so that 4 players at the top of the range kill it in ~420 s").
+// outside, a real route and a big unique boss"; Roy 05.11: six at most inside, HP so that six at the top of the range kill
+// it in ~420 s, six at the middle in ~12-15 min).
 // Plain data, no imports (node reads it: tools/dungeon_calib.mjs, tests/dungeons_*.mjs, the SQL test compares it with
 // private.dungeon_config). Everything a dungeon is lives in its line:
 //   id, n (1..5), lv {min, max} (the spec's ranges, kept as written), near (the online place its lobby stands by: levels.js),
@@ -8,13 +9,14 @@
 //   calib (how this boss's own pattern costs damage uptime: tools/dungeon_calib.mjs reads it), hp (the boss's hit points:
 //   the calibration's answer, tools/dungeon_calib.mjs; the SQL keeps the same number), built (false: a work package of
 //   Documentation/dungeons/IMPLEMENTATION_PLAN.md, not playable yet: its NPC tells so).
-// DUNGEON 1 is the only one built in this round; 2-5 carry their concept so the lobby can show them and the plan can cite them.
+// Dungeons 1-3 are built (1: Rootbound Delve; 2: Kabeiroi Furnace, kabeiroi.js; 3: Vault of the Anemoi, anemoi.js); 4-5 carry
+// their concept so the lobby can show them and the plan can cite them. loot: what every clearer gets (DESIGN.md, Loot).
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 
 // The calibration (tools/dungeon_calib.mjs, run 2026-11-05 on master fbd0d53 + this branch; see DESIGN.md "Calibration"):
-//   Boss HP = 4 x reference sustained DPS at the top of the range x 420 s (the four jobs' mean, the 05.11 skill rules,
+//   Boss HP = 6 x reference sustained DPS at the top of the range x 420 s (the four jobs' mean, the 05.11 skill rules,
 //   the boss's own uptime). Re-run it after skills-v2 lands and paste the new hp here and in the SQL (one number each).
-export const TARGET_S = 420, REF_PARTY = 4;
+export const TARGET_S = 420, REF_PARTY = 6;
 
 export const DUNGEONS = [
   {
@@ -48,9 +50,16 @@ export const DUNGEONS = [
       { id: 'arena', kind: 'arena', r: 19, goal: 'boss', pillars: 4 },
       { id: 'reward', kind: 'reward', len: 12, w: 12, goal: null },
     ],
-    hp: 519000,       // tools/dungeon_calib.mjs 2026-11-05: 4 x 308.9 sustained DPS at level 30 x 420 s (DESIGN.md, Calibration)
-    miniHp: 55600, miniS: 45, // the Overseer: ~45 s for four at 30, ~3 min alone (the same tool)
-    reward: { exp: 5200, drachma: 900, potions: 3, relics: 2, gearLv: 30, epic: .30, legendary: .04 },
+    hp: 801500,       // tools/dungeon_calib.mjs 2026-11-05 (cap 6): 6 x 318.0 sustained DPS at level 30 x 420 s (DESIGN.md, Calibration)
+    miniHp: 85900, miniS: 45, // the Overseer: ~45 s for six at 30 (the same tool)
+    reward: { exp: 5200, drachma: 900, potion: 'potion_hp3', potions: 3, relics: 2, gearLv: 30, epic: .30, legendary: .04 },
+    // Roy 05.11: every clearer gets something (DESIGN.md "Loot"): the mine's own spoils, potions of the band, and a gear roll
+    // (mostly a Normal piece of levels 24-30, any class; Epic rare, no Legendary at this level)
+    loot: {
+      etc: [['m_stone', .6, 2, 4], ['m_iron', .5, 1, 3], ['m_spore', .4, 1, 3], ['m_crystal', .1, 1, 1], ['relic', .5, 1, 2]],
+      potions: [['potion_hp3', .85, 2, 4], ['potion_mp3', .6, 2, 3]],
+      gear: { lvl: [24, 30], chance: .55, rarity: { common: .83, rare: .15, epic: .02, legendary: 0 } },
+    },
     // tools/dungeon_calib.mjs: what this fight costs a player in damage time (melee / ranged), beyond the pattern it plays
     calib: { reposition: .07, transitionS: 3.5, breakEvery: 0, exposedMul: 1.6 },
     bossDef: 'rootmaw',
@@ -87,9 +96,15 @@ export const DUNGEONS = [
       { id: 'kb_anvil', kind: 'arena', r: 22, goal: 'boss', pillars: 0, channels: 4 },
       { id: 'kb_hoard', kind: 'reward', len: 12, w: 12, goal: null },
     ],
-    hp: 2185400,      // tools/dungeon_calib.mjs 2026-11-05 (--dungeon kabeiroi): 4 x reference sustained DPS at level 60 x 420 s (DESIGN.md 7)
-    miniHp: 228500, miniS: 45, // the Forge Warden: ~45 s for four at 60 (the same tool)
+    hp: 13862200,     // tools/dungeon_calib.mjs 2026-11-05 (cap 6): 6 x 5500.9 sustained DPS at level 60 x 420 s (DESIGN.md 7)
+    miniHp: 1485200, miniS: 45, // the Forge Warden: ~45 s for six at 60 (the same tool)
     reward: { exp: 28200, drachma: 1450, potion: 'potion_hp4', potions: 3, relics: 3, gearLv: 60, epic: .30, legendary: .04 },
+    // the forge's spoils (embers, bronze, obsidian, sulphur), potions of 45-69, gear 52-60 (a little better: Epic now and then)
+    loot: {
+      etc: [['m_bronze', .6, 2, 4], ['m_ember', .5, 1, 3], ['m_obsidian', .4, 1, 2], ['m_sulfur', .45, 2, 4], ['relic', .55, 1, 3]],
+      potions: [['potion_hp4', .85, 2, 4], ['potion_mp4', .65, 2, 3]],
+      gear: { lvl: [52, 60], chance: .6, rarity: { common: .80, rare: .155, epic: .04, legendary: .005 } },
+    },
     calib: { reposition: .08, transitionS: 3.5, breakEvery: 0, exposedMul: 1.6 },
     bossDef: 'akmon',
     // this dungeon's own lines where dungeon 1's would name the mine (instance.js dx())
@@ -138,9 +153,16 @@ export const DUNGEONS = [
       { id: 'an_tholos', kind: 'arena', r: 23, goal: 'boss', pillars: 0, rods: 4, rimR: 16 },
       { id: 'an_aerie', kind: 'reward', len: 12, w: 12, goal: null },
     ],
-    hp: 5764500,      // tools/dungeon_calib.mjs 2026-11-05 (--dungeon anemoi): 4 x reference sustained DPS at level 100 x 420 s (DESIGN.md 7)
-    miniHp: 617600, miniS: 45, // the Gale Herald: ~45 s for four at 100 (the same tool)
-    reward: { exp: 189500, drachma: 2550, potion: 'potion_hp6', potions: 3, relics: 4, gearLv: 100, epic: .32, legendary: .05 },
+    hp: 269531600,    // tools/dungeon_calib.mjs 2026-11-05 (cap 6): 6 x 106957.0 sustained DPS at level 100 x 420 s (DESIGN.md 7)
+    miniHp: 28878400, miniS: 45, // the Gale Herald: ~45 s for six at 100 (the same tool)
+    reward: { exp: 189500, drachma: 2550, potion: 'potion_hp5', potions: 3, relics: 4, gearLv: 100, epic: .32, legendary: .05 },
+    // the vault's spoils (plumes, ghost dew, crystal; a soul spark or a glowing eye rarely), potions of 70-99 (a 100+ one now
+    // and then), gear 90-100 (Epic rare, Legendary very rare: under 120, DESIGN.md "Loot")
+    loot: {
+      etc: [['m_feather', .6, 2, 5], ['m_ecto', .45, 1, 3], ['m_crystal', .3, 1, 2], ['m_soul', .06, 1, 1], ['m_eye', .05, 1, 1], ['relic', .6, 2, 3]],
+      potions: [['potion_hp5', .85, 2, 4], ['potion_mp5', .65, 2, 3], ['potion_hp6', .15, 1, 2]],
+      gear: { lvl: [90, 100], chance: .65, rarity: { common: .78, rare: .16, epic: .05, legendary: .01 } },
+    },
     calib: { reposition: .1, transitionS: 3.5, breakEvery: 0, exposedMul: 1.5 },
     bossDef: 'thyella',
     obj: {

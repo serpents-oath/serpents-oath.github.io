@@ -70,6 +70,11 @@ export const DX = {
   victory: L('ניצחון!', 'Victory!', '¡Victoria!'),
   waitServer: L('מאמתים את הניצחון…', 'Confirming the victory…', 'Confirmando la victoria…'),
   claim: L('לפתוח את מטמון הכסף', 'Open the silver cache', 'Abrir el alijo de plata'),
+  rewardsLoot: L('כל מי שמנצח מקבל שלל משלו: ניסיון, דרכמות, חומרים ושיקויים בטוח, ובסיכוי גם ציוד ברמות {a}-{b} (לכל מקצוע; אפי נדיר).',
+    'Everyone who clears it gets loot of their own: EXP, drachmas, materials and potions for sure, and a chance of gear of levels {a}-{b} (any class; Epic is rare).',
+    'Todo el que la supera recibe su propio botín: experiencia, dracmas, materiales y pociones seguro, y la posibilidad de equipo de nivel {a}-{b} (cualquier clase; épico es raro).'),
+  lootH: L('השלל', 'The loot', 'El botín'),
+  noGear: L('הפעם לא נפל ציוד. אולי בפעם הבאה.', 'No gear this time. Maybe next run.', 'Esta vez no hubo equipo. Quizá la próxima.'),
   rewardH: L('הפרס שלך', 'Your reward', 'Tu recompensa'),
   rewardNote: L('כל שחקן מקבל פרס משלו, פעם אחת.', 'Every player gets a reward of their own, once.', 'Cada jugador recibe su propia recompensa, una vez.'),
   rewardAgain: L('את הפרס הזה כבר לקחת.', 'You already took this reward.', 'Ya tomaste esta recompensa.'),
@@ -135,3 +140,5 @@ export function entryLine(code, r = {}, d = null, lang = 'en', npc = '') {
   const T = ENTRY_TEXT[code] || ENTRY_TEXT.SERVICE;
   return fill(say(T, lang), { who: r.who ?? '', level: r.level ?? '', min: d?.lv?.min ?? '', max: d?.lv?.max ?? '', cap: r.cap ?? 8, npc });
 }
+// the gear roll's rarity (the reward screen)
+export const RARITY_TX = { common: L('רגיל', 'Common', 'Común'), rare: L('נדיר', 'Rare', 'Raro'), epic: L('אפי', 'Epic', 'Épico'), legendary: L('אגדי', 'Legendary', 'Legendario') };
