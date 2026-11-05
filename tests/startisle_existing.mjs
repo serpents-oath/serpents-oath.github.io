@@ -60,7 +60,7 @@ ok('a fall: the old rule (no island haven); the map opens', g2.haven === null &&
 const ch = await page.evaluate(async () => { const g = __g; return { held: !!g.startIsle.here(), src: (await (await fetch('/js/online/jobplaces.js')).text()).includes('!g.startIsle?.here?.()') }; });
 ok('Chiron is held back only on the island (here() false here)', !ch.held && ch.src, ch);
 // the mainland's levels: the curve's anchor (online/levels.js start cap) stays at the old start beside Elaia, not the island
-const lv = await page.evaluate(async () => { const T = await import('/js/terrain.js'), E = T.PLACES.elaia, st = __g.onlineLevels?.startPoint?.(), old = __g.poiOldStart; return { st, dE: st && Math.round(Math.hypot(st.x - E.x, st.z - E.z)), old: !!old, dOld: st && old && Math.round(Math.hypot(st.x - old.x, st.z - old.z)) }; });
+const lv = await page.evaluate(async () => { const T = await import('/js/terrain.js'), E = T.PLACES.elaia, _ = __g.onlineLevels?.level?.(E.x, E.z), st = __g.onlineLevels?.startPoint?.(), old = __g.poiOldStart; return { st, dE: st && Math.round(Math.hypot(st.x - E.x, st.z - E.z)), old: !!old, dOld: st && old && Math.round(Math.hypot(st.x - old.x, st.z - old.z)) }; });
 ok("the mainland's level curve is anchored at the old start by Elaia (unchanged for everyone)", lv.st && lv.dE < 500 && lv.old && lv.dOld < 80, lv);
 
 // ---- 3. the rollback switch
