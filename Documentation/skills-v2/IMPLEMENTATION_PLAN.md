@@ -54,6 +54,17 @@ The work is cut into packages that separate agents can take **in parallel withou
 - Then in parallel: W, G, A, Z, N, once R lands.
 - Last: Roy's flip (MIGRATION.md step 7).
 
+## Package Z (the wizard): how it is built
+
+- `js/skillsv2/class/wizard/`: `index.js` (installWizard, loaded by one `install.js` line behind `?skillsv2=1&sv2cls=wizard`), `fx.js` (the soft effect kit: round shader motes, glows, ribbons, rune circles, rim-lit shells and pillars, ground decals, curtains; no box anywhere), `elements.js` (each element's own language), `looks1.js`..`looks5.js` (one look per record), `ults.js` (the four ultimates by calling, the two biting summons), `poses.js` (a registered pose `wz:<id>` per record, per variant for the ultimates), `sfx.js` (three synth cues per record from its `sfx_spec` words), `saves.js` (the legacy map), `common.js`.
+- The catalog has **79** wizard records (job 1: 15, jobs 2-5: 16 each, an ultimate from job 2), so the sheets show 79 casts plus the four support variants.
+- Each look silences the generic look's hooks (`QUIET`), so nothing of the placeholder shows under hers. Pieces that outlive her pose (impacts, zones, auras) are unowned kit pieces on their own clock.
+- The support ultimates are a cast of their own (the runtime's support blessing is one flat +15% guard / regen for every tier); their numbers come from the variant text (`ults.js` header). The Three Faces' echo is in `index.js` (`withEcho`).
+- The familiar and the torches spread `beu_per_target` over their seconds as bolts (the first on the hit frame), and keep their cooldown.
+- Evade, tenacity, reflect, lifesteal and the like work from the records' buff stats (package U, `stats.js`). Not done here: Overload's next spells and Spell Echo's echoes (their tiles and looks show; their effect needs a spell-count hook).
+- Other players (package N, `net.js`): the looks replay from the overrides' hooks; her cues are named (not functions) so they replay too; the two summons give a `remote` look (the summon without its bolts). A support ultimate is drawn with its damage look on other pages: the caster's calling is not in the cast act.
+
+- Readability at the game camera: each light piece has a dark normal-blended "ink" copy under it (glows, rings, ground runes, shells, pillars, beams), every lasting self-buff draws its own rune under her feet, and fades are capped in seconds (a 10 s aura is there within .3 s). The contact sheet (`SHEET=dir node tests/skillsv2_wizard.mjs`) holds the world clock (`g.timeK`), lifts the opening fade, pins midday, and steps each cast by hand to its peak, so frames do not depend on the machine load. Looks that move on `performance.now()` (the chariot, ribbons) show at their start in it.
 ## Decisions for Roy
 
 1. **Mobility levels.** *Decided by Roy (05.11): 40 / 60 / 110 / 170 / 240, as proposed (already in the catalog).* The brief says "level 40", but jobs 3-5 start at 80 / 150 / 200, so a literal 40 is impossible there.
@@ -61,8 +72,8 @@ The work is cut into packages that separate agents can take **in parallel withou
    - The tier-1 move keeps today's level 40 and today's Herald's Road. Level 40 is also where job 2 begins, so the hero earns it on the day she advances.
 2. **Mobility cooldowns.** *Decided by Roy (05.11): a mobility skill's cooldown is the length of its own move (the pose's phase time, the cast time or a sustained move's duration, whichever is longest), so it is ready the moment the move is over. It replaces the proposed 6-12 s (`runtime.js moveTime`, RUNTIME_API.md §5).*
 3. **Skill points.** The proposal is points (TREE.md §3: 14 + 3 veteran for regular classes, 22 + 5 for the wizard). Roy chooses between **replacing** drachma prices (recommended) and points **on top of** them (TREE.md §5).
-4. **Wizard path lock.** Remove it: the major path picks the title and the ultimate's variant, and points may go to both paths.
-5. **One ultimate per wizard tier.** Today each tier has two (one per path). v2 has one per tier with a damage and a support variant, so the brief's count of 16 holds.
+4. **Wizard path lock.** DECIDED (Roy 05.11): the wizard splits at job 2 for good (TREE.md §4); each calling learns only its own skills.
+5. **One ultimate per wizard tier.** One record per tier with a damage and a support variant; her calling is the variant (2a-5a / 2b-5b).
 6. **Removals:** Mana Font, Avernus Bloom, Scatter Shot, Zephyr's Gust, Eagle Eye, Banner of Ares (`inventory.csv` has the reasons).
 7. **Summons that bite keep their cooldown.** For example Hecate's Torches and Hound of Artemis. Their budget is 35% of the class rate over their life, recast once per cooldown.
 8. **Level cap and tier levels stay as they are:** 300, and 10 / 40 / 80 / 150 / 200. The catalog fits them without change.

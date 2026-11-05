@@ -25,6 +25,9 @@
 // first step of job 2 is the door she picks (the master she asks). "Change my path" (11): with the other master, for a Water of
 // Lethe and 500 + 20 x her level in drachmas (switch_mage_path, 20261103150000_jobs_mage.sql; js/online/jobsdev.js on a dev start).
 // (17.4's shortcut is gone, Roy 29.10: "no shortcut; the full quest can always be taken at any level": every road is walked whole.)
+// SKILLS V2 (behind ?skillsv2, Roy 05.11 "the wizard splits"): whichever road to job 2 she walked, the master who raises her asks
+// her to choose her calling FOR GOOD (War-Magus = hecate or Oracle-Hierophant = asclepius: js/skillsv2/catalog/wizard.js
+// WIZ_CALLINGS); the server keeps it as her jobs.mage.path (job_advance p_path), and "Change my path" is gone.
 import * as THREE from '../../three.module.min.js';
 import * as T from '../../terrain.js';
 import { L } from '../../text.js';
@@ -47,6 +50,7 @@ import { MT } from './magedata.js';
 import { longTrial } from './ult_long.js';
 import { priceOf } from '../skillecon.js';
 import { installMageItems, MAGE_SETS } from './mage_items.js';
+import { skillsV2On } from '../../skillsv2/flags.js';
 
 const TAU = Math.PI * 2;
 const sfx = (n, o) => { try { audio.sfxPlay?.(n, o); } catch { /* audio not started */ } };
@@ -516,7 +520,20 @@ export function installMageQuests(g, { ui } = {}) {
     const J = g.jobs, H = g.hero, Jq = jq(); if (J?.active !== 'mage' || !Jq) return false;
     const key = p.key, mp = p.def.path || (key === 'iaso' ? 'asclepius' : 'hecate'), tier = J.tier || 1, path = J.path;
     const dust = () => g.jobPlaces?.people?.dust?.(g.player.pos.x, g.player.pos.z, 50);
+    const v2 = skillsV2On();
+    // skills v2: the job-2 calling, chosen for good (null: not now)
+    const choose = async () => {
+      const { WIZ_CALLINGS: W, wizTitle } = await import('../../skillsv2/catalog/wizard.js');
+      const c = await g.S.choose(key, W.ask, [W.damage.name, W.support.name, W.later]); if (c !== 0 && c !== 1) return null;
+      const m = c === 0 ? 'damage' : 'support', ttl = wizTitle(2, m, g.onlineChar?.body === 'm' ? 'm' : 'f');
+      const ok = await g.S.choose(key, Object.fromEntries(Object.keys(W.swear).map((l) => [l, W.swear[l].replace('{title}', ttl[l] || ttl.en)])), [W.oathYes, W.oathNo]);
+      return ok === 0 ? { path: W[m].oath, sworn: W.sworn[m] } : null;
+    };
     // 11: "switching path: with Circe / Iaso, for a Water of Lethe + drachmas; the other path's skills lock and are kept"
+    if (tier >= 2 && path && path !== mp && v2) { // (skills v2: her calling is sworn for good; the other master only greets her)
+      add(L('על הקריאה שלי', 'About my calling', 'Sobre mi vocación'), async () => { const { WIZ_CALLINGS: W } = await import('../../skillsv2/catalog/wizard.js'); await say(key, W.other); });
+      return true;
+    }
     if (tier >= 2 && path && path !== mp) {
       add(L('להחליף את הדרך שלי לדרך שלך', 'Change my path to yours'), async () => {
         const fee = 500 + 20 * (H.level | 0), lethe = H.count('lethe_water');
@@ -531,12 +548,14 @@ export function installMageQuests(g, { ui } = {}) {
       const q = roadFor(nt.tier, mp), id = q?.id;
       const advance = async () => {
         if (!nt.ready) { await say(key, L(`עברת את הדרך. עכשיו צריך רמה ${nt.level} ו־${nt.primary} INT.`, `You have walked the road. Now you need level ${nt.level} and ${nt.primary} INT.`)); return; }
-        const r = await J.chiron.advance(nt.tier === 2 ? mp : null);
-        if (r?.ok) { if (id && stepOf(id) === 'back') Q().advanceExt(id, 'back'); MI.tierStarter(nt.tier, mp); dust(); await say(key, q?.won || L('עלית בדרגה.', 'You have risen.')); }
+        const pick = v2 && nt.tier === 2 ? await choose() : null; if (v2 && nt.tier === 2 && !pick) return; // (skills v2: the calling first)
+        const mp2 = pick?.path || mp;
+        const r = await J.chiron.advance(nt.tier === 2 ? mp2 : null);
+        if (r?.ok) { if (id && stepOf(id) === 'back') Q().advanceExt(id, 'back'); MI.tierStarter(nt.tier, mp2); dust(); await say(key, pick?.sworn || q?.won || L('עלית בדרגה.', 'You have risen.')); }
       };
       if (q && act(id) && stepOf(id) === 'back') add(L('חזרתי מהדרך', 'I am back from the road'), advance);
       else if (q && act(id)) add(L('על הדרך שלי', 'About my road'), async () => { await say(key, q.hint); Jq.track(id); });
-      else if (q && !done(id)) add(nt.tier === 2 ? (mp === 'hecate' ? L('דלת האש (הדרך של הקטה)', "The door of fire (Hecate's path)") : L('דלת האור (הדרך של אסקלפיוס)', "The door of light (Asclepius' path)")) : L(`הדרך לעבודה ${nt.tier}`, `The road to job ${nt.tier}`), async () => {
+      else if (q && !done(id)) add(nt.tier === 2 && v2 ? L('הדרך לדרגה 2 (בסופה תבחרי את הקריאה שלך)', 'The road to job 2 (at its end you choose your calling)', 'El camino al trabajo 2 (al final eliges tu vocación)') : nt.tier === 2 ? (mp === 'hecate' ? L('דלת האש (הדרך של הקטה)', "The door of fire (Hecate's path)") : L('דלת האור (הדרך של אסקלפיוס)', "The door of light (Asclepius' path)")) : L(`הדרך לעבודה ${nt.tier}`, `The road to job ${nt.tier}`), async () => {
         if (H.level < q.lvl) { await say(key, L(`עוד מוקדם. חזרי אליי ברמה ${q.lvl}.`, `It is too early. Come back to me at level ${q.lvl}.`)); return; }
         const other = nt.tier === 2 && ROAD(2, mp === 'hecate' ? 'asclepius' : 'hecate');
         if (other && act(other.id)) {

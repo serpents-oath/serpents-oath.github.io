@@ -7,7 +7,8 @@
 //   * learn_v2_skill: NOT_SIGNED_IN, NOT_FOUND (someone else's), STALE_REV, NOT_NODE, QUEST / TRIAL (move / ultimate),
 //     JOB_NOT_ACTIVE, TIER_LOW, LEVEL_LOW, PREREQ_MISSING, NO_POINTS, SKILL_KNOWN; a good learn records the points; the
 //     points never go negative (a check on the table, and the rule); the answer carries the job view and the v2 state
-//   * the wizard learns in both paths (no path lock); a changed oath (the priest) gives her wizard points back
+//   * the wizard's split (Roy 05.11): job 1 both halves, from job 2 only her calling's nodes (PATH_LOCKED); a changed calling
+//     (an old page's priest) drops the left calling's nodes of job 2 and up, free
 //   * respec_v2_skills: free once per advancement, then the fee from her purse (NO_DRACHMA without it), NOTHING_TO_RESET
 //   * mode 'both' (Roy's other option): a node also takes its old skill's drachma price
 //   * the page and the server agree on a random walk of learns (tree.js learnProblem vs learn_v2_skill)
@@ -22,6 +23,7 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
 const end = () => { console.log(`SKILLS V2 SQL: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); };
 
 const FILE = '20261125120000_skills_v2_points.sql';
+const WIZ = '20261128120000_skills_v2_wizard_calling.sql'; // the wizard's calling (Roy 05.11), on top of FILE (already applied live)
 const MIG_URL = new URL('../server/supabase/migrations/' + FILE, import.meta.url);
 const BEGIN = '-- BEGIN GENERATED\n', END = '-- END GENERATED\n';
 const block = () => { const s = readFileSync(MIG_URL, 'utf8'); return s.slice(s.indexOf(BEGIN) + BEGIN.length, s.indexOf(END)); };
@@ -35,7 +37,7 @@ ok('the tree gate holds (tree.js validateTree: no dead ends)', T.validateTree().
 const { startPg, pgAvailable } = await import('./sql/pg.mjs');
 if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or not root)', true); end(); }
 const pg = await startPg({ db: 'skillsv2', upTo: '20261123120000' });
-ok('the migrations before this one apply', pg.files.includes(FILE) && !pg.files.some((f) => f > FILE), pg.files.slice(-2));
+ok('the migrations before this one apply', pg.files.includes(FILE) && pg.files.includes(WIZ), pg.files.slice(-2));
 
 const LOOK = '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}';
 const mkU = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
@@ -54,7 +56,7 @@ for (const [s, fee] of [['war_shield_bash', 50], ['pierce', 0], ['crescent', 400
 const ub2 = mkU('sv2_bf2'), cb2 = mkC(ub2, 'Kassandra'); // a jobless one with an old row: skipped (NO_JOB)
 pg.q(`insert into private.job_skill_learnt (character_id, skill_id, source, fee) values ('${cb2}', 'pierce', 'learn', 10)`);
 
-pg.migrate(FILE);
+pg.migrate(FILE); pg.migrate(WIZ);
 ok('the migration applies', true);
 const nCost = +pg.one('select count(*) from private.v2_skill_cost');
 ok(`the cost table holds every catalog skill (${nCost})`, nCost === SKILLS.length);
@@ -76,7 +78,7 @@ ok('backfill: a node above her tier is listed as skipped (TIER_LOW), the jobless
 ok('backfill: the old rows stay', +pg.one(`select count(*) from private.job_skill_learnt where character_id = '${cb}'`) === 8);
 const sp1 = pg.q(`select tier || ':' || spent from private.v2_points where character_id = '${cb}' and job = 'warrior' order by tier`);
 ok('backfill: the points spent recorded per tier (T1 9, T2 1+2+2 = 5)', sp1.join() === '1:9,2:5', sp1);
-pg.migrate(FILE);
+pg.migrate(FILE); pg.migrate(WIZ);
 ok('the migration runs a second time and changes nothing', pg.q(`select skill_id from private.v2_skill_learnt where character_id = '${cb}'`).length === got.length && pg.q(`select tier || ':' || spent from private.v2_points where character_id = '${cb}' and job = 'warrior' order by tier`).join() === sp1.join());
 
 // ---- learn_v2_skill
@@ -107,7 +109,7 @@ let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 214748364
 for (const [job, cls, lv, tier, path] of [['warrior', 'warrior', 70, 2, null], ['mage', 'wizard', 120, 3, 'hecate']]) {
   const uu = mkU('sv2_w_' + job), cc = mkC(uu, job === 'mage' ? 'Medea' : 'Hippolyta');
   setJob(cc, { level: lv, active: job, jobs: { [job]: { level: lv, exp: 0, tier, path } } });
-  let st = T.emptyState(); const ctx = { cls, tier, level: lv, hasOld: () => false, drachma: 0 }, ids = SKILLS.filter((r) => r.class === cls && r.job_tier <= tier + 1).map((r) => r.skill_id);
+  let st = T.emptyState(); const ctx = { cls, tier, level: lv, major: path === 'hecate' ? 'damage' : path === 'asclepius' ? 'support' : null, hasOld: () => false, drachma: 0 }, ids = SKILLS.filter((r) => r.class === cls && r.job_tier <= tier + 1).map((r) => r.skill_id);
   const mism = []; let learnt = 0;
   for (let i = 0; i < 140; i++) {
     const id = ids[Math.floor(rnd() * ids.length)], js = T.learnProblem(st, id, ctx), sq = learn(cc, uu, id), sqc = sq === 'NO_ERROR' ? null : sq;
@@ -117,16 +119,17 @@ for (const [job, cls, lv, tier, path] of [['warrior', 'warrior', 70, 2, null], [
   for (let t = 1; t <= tier; t++) { const s = +(pg.one(`select coalesce((select spent from private.v2_points where character_id = '${cc}' and job = '${job}' and tier = ${t}), 0)`)); if (s !== T.spent(st, cls, t) || s > T.avail(ctx, t)) mism.push({ t, sql: s, js: T.spent(st, cls, t) }); }
   ok(`${job}: 140 random learns, the page and the server agree on every answer and the points (${learnt} learnt, never over the pool)`, !mism.length, mism.slice(0, 4));
   if (job === 'mage') {
-    const paths = new Set(pg.q(`select k.path from private.v2_skill_learnt l join private.v2_skill_cost k using (skill_id) where l.character_id = '${cc}'`));
-    ok('the wizard learns nodes of both paths (no path lock)', paths.has('damage') && paths.has('support'), [...paths]);
-    // the priest: a changed oath gives her wizard points back
+    const rows = pg.q(`select k.path || ':' || k.tier from private.v2_skill_learnt l join private.v2_skill_cost k using (skill_id) where l.character_id = '${cc}'`);
+    ok('the wizard: job 1 from both halves, from job 2 only her calling (Hecate: damage)', rows.some((x) => x === 'support:1') && rows.some((x) => /^damage:[23]$/.test(x)) && !rows.some((x) => /^support:[2-5]$/.test(x)), rows);
+    ok('the wizard: another calling\'s node of job 2 is PATH_LOCKED on the server', learn(cc, uu, 'wiz2_touch') === 'PATH_LOCKED');
+    // a changed calling (an old page's priest): the left calling's nodes of job 2 and up go, job 1 stays
     pg.q(`update public.characters set jobs = '${JSON.stringify({ mage: { level: lv, exp: 0, tier, path: 'asclepius' } })}' where id = '${cc}'`);
     const s2 = JSON.parse(pg.one(`select public.v2_tree_state('${cc}', ${rev(cc)})`, uu));
-    ok('a changed oath (Hecate -> Asclepius): every wizard node comes back, free', s2.v2.learnt.length === 0 && !Object.keys(s2.v2.spent).length, s2.v2);
+    ok('a changed calling (Hecate -> Asclepius): the damage nodes of job 2+ go, job 1 stays', s2.v2.learnt.length > 0 && s2.v2.learnt.every((id) => skill(id).job_tier === 1) && s2.v2.spent.mage?.['2'] === 0, s2.v2);
     // same path again: nothing more happens
-    pg.one(`select public.learn_v2_skill('${cc}', ${rev(cc)}, 'wiz1_heal')`, uu);
+    pg.one(`select public.learn_v2_skill('${cc}', ${rev(cc)}, 'wiz2_touch')`, uu);
     const s3 = JSON.parse(pg.one(`select public.v2_tree_state('${cc}', ${rev(cc)})`, uu));
-    ok('the same oath again keeps what she learns after it', s3.v2.learnt.join() === 'wiz1_heal', s3.v2);
+    ok('the same calling again keeps what she learns after it', s3.v2.learnt.includes('wiz2_touch') && s2.v2.learnt.every((id) => s3.v2.learnt.includes(id)), s3.v2);
   }
 }
 

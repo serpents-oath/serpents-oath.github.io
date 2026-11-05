@@ -2,26 +2,27 @@
 // behind the switch (?skillsv2=1): with it off, nothing here loads and the window is master's (jobtreeui.js). Online only,
 // and only for a hero with a job (jobless and staff windows stay jobtreeui.js's). It feeds the SAME window (ui.js reads
 // ui.skillView): no new window, the learn / bind / double-click flow and the layout are ui.js's own.
-//   tabs      the five job tiers (I Hoplite ... V Heir of Heracles), each with its learnt / all count; the wizard's tabs come in
-//             two labelled groups, the Damage path (Hecate) and the Support path (Asclepius), a tab per tier each
+//   tabs      the five job tiers (I Hoplite ... V Heir of Heracles), each with its learnt / all count. The wizard SPLITS at job 2
+//             (Roy 05.11): her job 1 is one shared tab (both halves); before the job-2 oath both callings show as a preview (the
+//             War-Magus's jobs 2a-5a and the Oracle-Hierophant's 2b-5b, labelled groups); once sworn only her calling's tabs
 //   a tab     the tier's core nodes in rows by their prerequisite depth (Roots, Step 2...), the prerequisites drawn as the
 //             window's connectors (lit once both ends are learnt, dashed gold where the next one is ready), and a last row of
 //             SHARED nodes: the job's mobility move (the Herald's Road, a quest) and its ultimate (its trial; the wizard's
-//             variant follows her major path), shown in both of the wizard's groups
+//             variant is her calling), shown in both of the wizard's groups
 //   category  every node's frame and stripe in its category's colour: attack, buff (heals and shields too), utility,
 //             mobility, ultimate; the legend in the bar over the tree
 //   a node    its unlock level and point cost; locked ones say why (job tier, level, prerequisite, points, the quest, the
 //             trial) and what opens them; the detail has a moving preview (the job tour's reel, jobtour.js drawAct) and the
 //             LEARN button (points per tree.js; the price switch PRICE_MODE is tree.js's one line)
 //   the bar   the tier's points (left / given, the veteran points, the next point's level), the category legend, the reset
-//             (free once per advancement, else the fee; two clicks), the wizard's major path (her oath's once sworn, else
-//             her pick: it previews her title and ultimate), and whether the tree is on the server yet
+//             (free once per advancement, else the fee; two clicks), the wizard's calling (sworn at job 2 for good, or the
+//             choice still ahead of her), and whether the tree is on the server yet
 //   server    learns go to learn_v2_skill / respec_v2_skills (migration 20261125120000_skills_v2_points.sql). Until Roy applies
 //             it the calls fail and the tree works on this device: the state rides the world save (g.flags.sv2t) and the
 //             queued learns are sent once the server has the calls (tree.js adopt: the server's word wins)
 // Layout is left to right in every language (Roy 31.10); only text runs RTL.
 import * as T from './tree.js';
-import { skill } from './catalog.js';
+import { skill, WIZ_CALLINGS, wizTitle } from './catalog.js';
 // the game's modules come in with installTree (browser only), so node can read this file's layout and texts (the tests)
 let t = (o) => (o == null ? '' : typeof o === 'string' ? o : o.en), JOB_NAME = {}, TIER_NAME = {}, iconFor = () => null, isStaff = () => false;
 
@@ -57,8 +58,9 @@ export const TX = {
     lifesteal: L('גניבת חיים', 'Lifesteal', 'Robo de vida'), evade: L('התחמקות', 'Evade', 'Evasión'), mana: L('מאנה', 'Mana', 'Maná'), reflect: L('החזרה', 'Reflect', 'Reflejo'), immune: L('חסינות', 'Immune', 'Inmune'),
   },
   tabName: L('{r} · {title}', '{r} · {title}', '{r} · {title}'),
-  group: { damage: L('מסלול הנזק · הקטה', 'Damage path · Hecate', 'Senda de daño · Hécate'), support: L('מסלול התמיכה · אסקלפיוס', 'Support path · Asclepius', 'Senda de apoyo · Asclepio') },
-  pathName: { damage: L('נזק', 'Damage', 'Daño'), support: L('תמיכה', 'Support', 'Apoyo') },
+  group: { first: L('דרגה I · משותפת לשתי הקריאות', 'Job I · shared by both callings', 'Trabajo I · común a ambas vocaciones'), damage: WIZ_CALLINGS.damage.name, support: WIZ_CALLINGS.support.name },
+  groupPreview: L('{x} · תצוגה מקדימה', '{x} · preview', '{x} · vista previa'),
+  pathName: { damage: WIZ_CALLINGS.damage.short, support: WIZ_CALLINGS.support.short },
   roots: L('שורשים', 'Roots', 'Raíces'), step: L('שלב {n}', 'Step {n}', 'Paso {n}'), shared: L('משותף · דרך ועליון', 'Shared · road & ultimate', 'Común · camino y definitiva'),
   blurb: L('דרגה {r}: {left} נקודות פנויות מתוך {avail}{vet}{next}', 'Job {r}: {left} of {avail} points free{vet}{next}', 'Trabajo {r}: {left} de {avail} puntos libres{vet}{next}'),
   blurbVet: L(' (כולל {n} נקודות ותיק)', ' (incl. {n} veteran points)', ' (incl. {n} puntos de veterano)'),
@@ -76,27 +78,29 @@ export const TX = {
     quest: L('מגיע מדרך הכרוז (משימה) של דרגה {n}', "Comes from job {n}'s Herald's Road (a quest)", 'Viene del Camino del Heraldo del trabajo {n} (misión)'),
     trial: L('מגיע מניסיון הכוח העליון של דרגה {n}', "Comes from job {n}'s ultimate trial", 'Viene de la prueba de la definitiva del trabajo {n}'),
     given: L('הושג', 'Earned', 'Obtenida'),
+    path: L('של הקריאה האחרת: לא ייפתח לך', 'The other calling\'s art: never yours', 'Arte de la otra vocación: nunca será tuya'),
+    pathAhead: L('נפתח לקריאה {p}, שתבחרי בדרגה 2', 'Opens to the {p} calling, chosen at job 2', 'Se abre a la vocación {p}, elegida en el trabajo 2'),
   },
   needs: L('דרישות', 'Requires', 'Requisitos'), rqTier: L('דרגה {n}: {title}', 'Job {n}: {title}', 'Trabajo {n}: {title}'), rqLevel: L('רמה {n}', 'Level {n}', 'Nivel {n}'), rqPts: L('{n} נקודות', '{n} points', '{n} puntos'),
-  rqPath: L('מסלול {p}', '{p} path', 'Senda de {p}'), rqShared: L('לשני המסלולים', 'Both paths', 'Ambas sendas'),
+  rqPath: L('הקריאה: {p}', 'Calling: {p}', 'Vocación: {p}'), rqShared: L('לשתי הקריאות', 'Both callings', 'Ambas vocaciones'),
   opens: L('פותח את', 'Opens', 'Abre'),
   learn: L('ללמוד · {n} נקודות', 'Learn · {n} points', 'Aprender · {n} puntos'), learnBoth: L('ללמוד · {n} נקודות + {d} ₯', 'Learn · {n} points + {d} ₯', 'Aprender · {n} puntos + {d} ₯'),
   learnt: L('נלמד: {x}', 'Learnt: {x}', 'Aprendida: {x}'),
   preview: L('תצוגה מקדימה', 'Preview', 'Vista previa'),
-  variant: L('הגרסה לפי המסלול הראשי שלך: {p}', 'The variant follows your major path: {p}', 'La variante sigue tu senda principal: {p}'),
+  variant: L('הגרסה של הקריאה: {p}', "Your calling's form: {p}", 'La forma de tu vocación: {p}'),
   bar: {
     legend: L('קטגוריות', 'Categories', 'Categorías'), reset: L('איפוס נקודות המקצוע', "Reset this job's points", 'Reiniciar los puntos de la clase'),
     resetFree: L('איפוס חינם (אחד לכל קידום)', 'Free reset (one per advancement)', 'Reinicio gratis (uno por ascenso)'), resetFee: L('איפוס · {n} ₯', 'Reset · {n} ₯', 'Reiniciar · {n} ₯'),
     resetSure: L('ללחוץ שוב לאישור: כל הנקודות של המקצוע חוזרות', 'Click again to confirm: every point of this job comes back', 'Pulsa otra vez para confirmar: vuelven todos los puntos de la clase'),
-    major: L('מסלול ראשי', 'Major path', 'Senda principal'), majorSworn: L('נקבע בשבועת השביל · משנים אצל הכוהן (הנקודות חוזרות)', 'Set by the Path Oath · changed at the priest (points come back)', 'Fijada por el Juramento de la Senda · se cambia con el sacerdote (vuelven los puntos)'),
-    majorPick: L('בחירה עד שבועת השביל: קובעת תואר וגרסת כוח עליון', 'Your pick until the Path Oath: it sets your title and ultimate variant', 'Tu elección hasta el Juramento: fija tu título y la variante de tu definitiva'),
+    major: L('הקריאה שלך', 'Your calling', 'Tu vocación'), majorSworn: L('נשבעה בדרגה 2 · לעד', 'Sworn at job 2 · for good', 'Jurada en el trabajo 2 · para siempre'),
+    majorPick: L('בדרגה 2 תבחרי לעד: {a} או {b}. שתיהן מוצגות כאן', 'At job 2 you choose for good: {a} or {b}. Both are shown here', 'En el trabajo 2 eliges para siempre: {a} o {b}. Ambas se muestran aquí'),
     local: L('העץ נשמר במכשיר הזה עד שהשרת יעודכן', 'The tree is kept on this device until the server is updated', 'El árbol se guarda en este dispositivo hasta que se actualice el servidor'),
     synced: L('העץ שמור בשרת', 'The tree is saved on the server', 'El árbol está guardado en el servidor'),
   },
   toast: {
     learnt: L('נלמד: {x} ({n} נקודות)', 'Learnt: {x} ({n} points)', 'Aprendida: {x} ({n} puntos)'),
     reset: L('הנקודות של המקצוע חזרו ({n})', "This job's points are back ({n})", 'Los puntos de la clase han vuelto ({n})'),
-    oath: L('השבועה שלך השתנתה: כל נקודות האשפית חזרו', 'Your oath changed: every wizard point is back', 'Tu juramento cambió: vuelven todos los puntos de maga'),
+    oath: L('הקריאה שלך השתנתה: כישורי הקריאה האחרת הוסרו והנקודות חזרו', "Your calling changed: the other calling's skills are gone and their points are back", 'Tu vocación cambió: las habilidades de la otra se fueron y sus puntos volvieron'),
     carried: L('הכישורים שלך עברו לעץ החדש: {n}', 'Your skills moved into the new tree: {n}', 'Tus habilidades pasaron al árbol nuevo: {n}'),
     refused: L('השרת לא אישר את {x}: {why}', 'The server did not accept {x}: {why}', 'El servidor no aceptó {x}: {why}'),
     needServer: L('איפוס בתשלום יעבוד כשהשרת יעודכן', 'A paid reset works once the server is updated', 'Un reinicio de pago funcionará cuando se actualice el servidor'),
@@ -104,7 +108,7 @@ export const TX = {
   code: {
     NO_POINTS: L('אין מספיק נקודות', 'not enough points', 'no hay puntos suficientes'), LEVEL_LOW: L('הרמה נמוכה מדי', 'level too low', 'nivel demasiado bajo'), TIER_LOW: L('הדרגה נמוכה מדי', 'job tier too low', 'trabajo demasiado bajo'),
     PREREQ_MISSING: L('חסרה דרישת קדם', 'a prerequisite is missing', 'falta un requisito'), NO_DRACHMA: L('אין מספיק דרכמות', 'not enough drachmas', 'no hay dracmas suficientes'), SKILL_KNOWN: L('כבר נלמד', 'already learnt', 'ya aprendida'),
-    JOB_NOT_ACTIVE: L('לא המקצוע הפעיל', 'not your active job', 'no es tu clase activa'), NOTHING_TO_RESET: L('אין מה לאפס', 'nothing to reset', 'nada que reiniciar'), PATH_SWORN: L('המסלול נקבע בשבועה', 'the path is sworn', 'la senda está jurada'),
+    PATH_LOCKED: L('של הקריאה האחרת', "the other calling's art", 'de la otra vocación'), JOB_NOT_ACTIVE: L('לא המקצוע הפעיל', 'not your active job', 'no es tu clase activa'), NOTHING_TO_RESET: L('אין מה לאפס', 'nothing to reset', 'nada que reiniciar'), PATH_SWORN: L('המסלול נקבע בשבועה', 'the path is sworn', 'la senda está jurada'),
   },
   desc: {
     range: L('טווח {n} מ׳', 'Range {n} m', 'Alcance {n} m'), radius: L('רדיוס {n} מ׳', 'Radius {n} m', 'Radio {n} m'), foes: L('עד {n} אויבים', 'up to {n} foes', 'hasta {n} enemigos'),
@@ -122,8 +126,9 @@ const LAYOUTS = new Map();
 export function treeLayout(cls) {
   if (LAYOUTS.has(cls)) return LAYOUTS.get(cls);
   const tabs = [];
-  for (const grp of cls === 'wizard' ? T.MAJORS : [null]) for (let tier = 1; tier <= T.TIER_TOP; tier++) {
-    const N = T.jobNodes(cls, tier), core = N.filter((n) => n.buy && (!grp || n.path === grp));
+  const plan = cls === 'wizard' ? [['first', 1], ...T.MAJORS.flatMap((m) => [2, 3, 4, 5].map((t) => [m, t]))] : [1, 2, 3, 4, 5].map((t) => [null, t]);
+  for (const [grp, tier] of plan) {
+    const N = T.jobNodes(cls, tier), core = N.filter((n) => n.buy && (!grp || grp === 'first' || n.path === grp));
     const roots = core.filter((n) => !n.pre.length).sort((a, b) => a.lvl - b.lvl || a.id.localeCompare(b.id));
     const brs = [...new Set([...roots.map((n) => n.branch), ...core.map((n) => n.branch)])], bi = (n) => brs.indexOf(n.branch);
     const D = Math.max(0, ...core.map((n) => n.depth)), nodes = [], colOf = {};
@@ -134,7 +139,7 @@ export function treeLayout(cls) {
     const sh = N.filter((n) => !n.buy).sort((a) => (a.slot === 'mob' ? -1 : 1));
     sh.forEach((n, i) => nodes.push({ id: grp === 'support' ? n.id + ALIAS : n.id, real: n.id, col: i, row: D + 1, req: [], tier, lvl: n.lvl, path: null, ult: n.slot === 'ult', start: false, shared: true }));
     const cols = Math.max(3, ...Array.from({ length: D + 2 }, (_, r) => nodes.filter((n) => n.row === r).length));
-    tabs.push({ id: grp ? `${grp}${tier}` : `t${tier}`, tier, group: grp, nodes, cols, rows: D + 2, depthRows: D + 1 });
+    tabs.push({ id: grp === 'first' ? 'w1' : grp ? `${grp}${tier}` : `t${tier}`, tier, group: grp, nodes, cols, rows: D + 2, depthRows: D + 1 });
   }
   LAYOUTS.set(cls, tabs); return tabs;
 }
@@ -213,10 +218,11 @@ export async function installTree(g, { ui = g.ui } = {}) {
     return { job: j, cls, tier: J()?.tier || 1, level: h?.level || 1, major: T.majorOf(api.st, J()?.path), hasOld: (id) => !!h?.skills?.includes(id), drachma: h?.count?.('drachma') ?? 0 };
   };
   const tierTitle = (cls, tier, major) => {
-    const job = T.JOB_OF[cls], P = job === 'mage' && tier >= 2 ? TIER_NAME[T.PATH_OF_MAJOR[major] || 'hecate'] : TIER_NAME[job];
-    return P?.[tier]?.[body()] || null;
+    if (cls === 'wizard' && tier >= 2) return wizTitle(tier, major || 'damage', body()); // (her calling's title, catalog/wizard.js)
+    return TIER_NAME[T.JOB_OF[cls]]?.[tier]?.[body()] || null;
   };
-  const nameOf = (id, major) => { const r = skill(realId(id)); if (!r) return L(id, id, id); const v = r.slot === 'ult' && r.variants && major ? r.variants[major] : null; return v?.name || r.name; };
+  // a node's name: the ultimate in the calling it is shown under (its alias in the Oracle-Hierophant's tabs), else her own
+  const nameOf = (id, major) => { const r = skill(realId(id)); if (!r) return L(id, id, id); const m = String(id).endsWith(ALIAS) ? 'support' : major || 'damage'; const v = r.slot === 'ult' && r.variants ? r.variants[m] : null; return v?.name || r.name; };
   api.ctx = ctx;
 
   // ---- the state's changes
@@ -248,7 +254,7 @@ export async function installTree(g, { ui = g.ui } = {}) {
     if (!S?.local && g.onlineChar?.id && g.onlineProgress?.sync) await g.onlineProgress.sync().catch(() => {});
     else if (r?.fee > 0 && h?.takeItem) h.takeItem('drachma', Math.min(r.fee, h.count('drachma')));
   };
-  api.pickMajor = (m) => { const r = T.pickMajor(api.st, m, J()?.path); if (r.code) { toast(TX.code[r.code] || r.code); return false; } api.st = r.st; save(); refresh(); return true; };
+  api.pickMajor = () => false; // (no pick: the wizard swears her calling at the job-2 advancement, jobs/mage_quests.js)
 
   // ---- the server: learns queued on this device go out once learn_v2_skill exists; its word wins
   const MISSING = new Set(['UNEXPECTED', 'NO_JOBS_SERVER', 'NO_CHARACTER', 'NETWORK', 'RATE_LIMITED', 'SESSION_EXPIRED', 'NOT_SIGNED_IN', 'BUSY']);
@@ -284,19 +290,20 @@ export async function installTree(g, { ui = g.ui } = {}) {
     if (!api.st.bf[c.cls]) { const r = T.carryOver(api.st, c, h.skills || []); api.st = r.st; save(); if (r.got.length) toast(Object.fromEntries(LANGS.map((l) => [l, fmt(TX.toast.carried[l], { n: r.got.length })])), 4200); }
     const st = api.st, major = c.major;
     const raw = (id) => T.nodeState(st, realId(id), c, priceOf);
-    const tabs = treeLayout(c.cls).map((tb) => {
-      const ttl = tierTitle(c.cls, tb.tier, tb.group || major);
+    const sworn = c.cls === 'wizard' && !!major;
+    const tabs = treeLayout(c.cls).filter((tb) => !sworn || !tb.group || tb.group === 'first' || tb.group === major).map((tb) => { // (sworn: only her calling)
+      const ttl = tb.group === 'first' ? TIER_NAME.mage?.[1]?.[body()] : tierTitle(c.cls, tb.tier, tb.group || major);
       const av = T.avail(c, tb.tier), lf = T.left(st, c, tb.tier), vet = c.tier > tb.tier ? T.poolOf(c.cls).veteran : 0, nx = c.tier >= tb.tier ? T.nextPointLevel(c.cls, tb.tier, c.level) : null;
       const blurb = c.tier < tb.tier ? fmtL(TX.blurbLocked, (l) => ({ r: ROMAN[tb.tier], title: ttl?.[l] ?? ttl?.en ?? '' }))
         : fmtL(TX.blurb, (l) => ({ r: ROMAN[tb.tier], left: lf, avail: av, vet: vet ? fmt(TX.blurbVet[l], { n: vet }) : '', next: nx ? fmt(TX.blurbNext[l], { n: nx }) : '' }));
       return { id: tb.id, tier: tb.tier, name: fmtL(TX.tabName, (l) => ({ r: ROMAN[tb.tier], title: ttl?.[l] ?? ttl?.en ?? '' })), color: TIER_COLOR[tb.tier], icon: tb.group === 'support' ? 'heart' : tb.group === 'damage' ? 'flame' : CLS_ICON[c.cls] || 'star',
         blurb, group: tb.group, cols: tb.cols, depthRows: tb.depthRows, nodes: tb.nodes.map((n) => ({ ...n, branch: tb.id, req: [...n.req] })) };
     });
-    const all = tabs.flatMap((b) => b.nodes), node = (id) => all.find((n) => n.id === id) || null;
+    const all = tabs.flatMap((b) => b.nodes.map((n) => ({ ...n, group: b.group }))), node = (id) => all.find((n) => n.id === id) || null;
     const castable = (id) => !!h.skills?.includes(id) && d.skills.some((s) => s.id === id && s.learned);
     const extra = all.map((n) => {
       const r = skill(n.real), k = T.kindOf(r), leg = r.legacy_ids[0];
-      return { id: n.id, name: nameOf(n.id, major), icon: leg ? legacyIcon(leg) : glyphIcon(k), learned: castable(n.real), unlocked: false, soon: false, note: null, slot: -1, color: KIND_LOOK[k],
+      return { id: n.id, name: nameOf(n.id, n.group === 'support' ? 'support' : n.group === 'damage' ? 'damage' : major), icon: leg ? legacyIcon(leg) : glyphIcon(k), learned: castable(n.real), unlocked: false, soon: false, note: null, slot: -1, color: KIND_LOOK[k],
         sv2: true, ult: r.slot === 'ult', ultTier: r.slot === 'ult' ? r.job_tier : 0, mana: r.resource_cost?.mana_at_unlock || null, cd: r.cooldown?.seconds || 0, desc: nodeDesc(r) };
     });
     const stateOf = (id) => KSTATE[raw(id)] || 'level';
@@ -311,6 +318,7 @@ export async function installTree(g, { ui = g.ui } = {}) {
       if (s === 'drachma') return fmt(t(TX.state.drachma), { n: T.nodePrice(r.skill_id, priceOf) });
       if (s === 'quest') return fmt(t(TX.state.quest), { n: r.job_tier });
       if (s === 'trial') return fmt(t(TX.state.trial), { n: r.job_tier });
+      if (s === 'path') return major ? t(TX.state.path) : fmt(t(TX.state.pathAhead), { p: t(TX.pathName[r.path || (String(id).endsWith(ALIAS) ? 'support' : 'damage')]) });
       return '';
     };
     const chip = (ok, txt) => `<span class="rq${ok ? ' ok' : ''}"><span dir="auto">${esc(txt)}</span></span>`;
@@ -330,7 +338,7 @@ export async function installTree(g, { ui = g.ui } = {}) {
         const price = T.nodePrice(real, priceOf), lab = price ? fmt(t(TX.learnBoth), { n: n.cost, d: price }) : fmt(t(TX.learn), { n: n.cost });
         act = `<button type="button" class="sv2learn" data-sv2a="learn" data-id="${esc(real)}"${s === 'ready' ? '' : ' disabled aria-disabled="true"'}>${esc(lab)}</button>`;
       }
-      const vari = r.slot === 'ult' && r.variants && major ? `<p class="note">${esc(fmt(t(TX.variant), { p: t(TX.pathName[major]) }))}</p>` : '';
+      const vm = String(id).endsWith(ALIAS) ? 'support' : major || 'damage', vari = r.slot === 'ult' && r.variants ? `<p class="note">${esc(fmt(t(TX.variant), { p: t(TX.pathName[vm]) }))}</p>` : '';
       return `${vari}<div class="sv2pv"><canvas width="480" height="240" data-sv2pv="${esc(real)}" aria-hidden="true"></canvas><span>${esc(t(TX.preview))}</span></div>${act}`;
     };
     for (const x of extra) { const i = d.skills.findIndex((s) => s.id === x.id); if (i >= 0 && d.skills[i].sv2) d.skills[i] = x; } // (a record of the last render: this one's)
@@ -342,7 +350,7 @@ export async function installTree(g, { ui = g.ui } = {}) {
       state: stateOf, cls: (s) => (s === 'tier' ? 'level tier' : s), stateText, reqHtml, whereHtml,
       level: (id) => skill(realId(id))?.unlock_level || 1,
       lvText: (id) => fmt(t(TX.lv), { n: skill(realId(id))?.unlock_level || 1 }),
-      groupName: (gid) => t(TX.group[gid] || ''),
+      groupName: (gid) => (c.cls === 'wizard' && !major && (gid === 'damage' || gid === 'support') ? fmt(t(TX.groupPreview), { x: t(TX.group[gid]) }) : t(TX.group[gid] || '')),
       rowLabel: (r, b) => (r >= b.depthRows ? t(TX.shared) : r === 0 ? t(TX.roots) : fmt(t(TX.step), { n: r + 1 })),
     };
   }
@@ -357,7 +365,7 @@ export async function installTree(g, { ui = g.ui } = {}) {
     // first time this window shows the tree: her own tier's tab (her major path's group for the wizard)
     if (!api.seen.has(win)) {
       api.seen.add(win);
-      const want = c.cls === 'wizard' ? `${c.major || 'damage'}${c.tier}` : `t${c.tier}`;
+      const want = c.cls === 'wizard' ? (c.tier >= 2 && c.major ? `${c.major}${c.tier}` : 'w1') : `t${c.tier}`;
       if (sel !== want) { const b = win.querySelector(`.sktab[data-b="${want}"]`); if (b) { b.click(); return; } }
     }
     // the tabs' counts: learnt / all (core nodes she learnt, the move and ultimate she earned)
@@ -387,7 +395,7 @@ export async function installTree(g, { ui = g.ui } = {}) {
     const legend = T.KINDS.map((k) => `<span class="sv2lg" style="--kc:${KIND_LOOK[k]}"><i></i>${esc(t(TX.kind[k]))}</span>`).join('');
     const pts = [1, 2, 3, 4, 5].filter((x) => x <= c.tier).map((x) => `<span class="sv2pt${tab?.tier === x ? ' on' : ''}" dir="ltr">${ROMAN[x]} <b>${T.left(api.st, c, x)}</b>/${T.avail(c, x)}</span>`).join('');
     const resetLab = !I.ids.length ? t(TX.bar.reset) : I.free ? t(TX.bar.resetFree) : fmt(t(TX.bar.resetFee), { n: I.fee });
-    const major = c.cls !== 'wizard' ? '' : `<span class="sv2maj" role="group" aria-label="${esc(t(TX.bar.major))}"><b>${esc(t(TX.bar.major))}:</b>${T.MAJORS.map((m) => `<button type="button" data-sv2a="major" data-m="${m}" aria-pressed="${c.major === m}"${sworn ? ' disabled' : ''}>${esc(t(TX.pathName[m]))}</button>`).join('')}<small>${esc(t(sworn ? TX.bar.majorSworn : TX.bar.majorPick))}</small></span>`;
+    const major = c.cls !== 'wizard' ? '' : `<span class="sv2maj" role="group" aria-label="${esc(t(TX.bar.major))}"><b>${esc(t(TX.bar.major))}:</b>${sworn && c.major ? `<span class="sv2call" data-m="${c.major}">${esc(t(WIZ_CALLINGS[c.major].name))}</span><small>${esc(t(TX.bar.majorSworn))}</small>` : `<small>${esc(fmt(t(TX.bar.majorPick), { a: t(WIZ_CALLINGS.damage.short), b: t(WIZ_CALLINGS.support.short) }))}</small>`}</span>`;
     el.innerHTML = `<div class="sv2row"><span class="sv2pts">${pts}</span><button type="button" class="sv2reset" data-sv2a="respec"${I.ids.length ? '' : ' disabled'}>${esc(resetLab)}</button></div>
       ${major ? `<div class="sv2row">${major}</div>` : ''}<div class="sv2row sv2legend"><span class="sv2lgh">${esc(t(TX.bar.legend))}:</span>${legend}<small class="sv2sync">${esc(t(api.server === 'yes' ? TX.bar.synced : TX.bar.local))}</small></div>`;
   }
@@ -411,7 +419,6 @@ export async function installTree(g, { ui = g.ui } = {}) {
     e.preventDefault(); e.stopPropagation();
     const a = b.dataset.sv2a;
     if (a === 'learn') api.learn(b.dataset.id);
-    else if (a === 'major') { sfx('ui'); api.pickMajor(b.dataset.m); }
     else if (a === 'respec') {
       if (performance.now() - sure > 4000) { sure = performance.now(); b.textContent = t(TX.bar.resetSure); b.classList.add('sure'); sfx('ui'); return; }
       sure = 0; api.respec();
@@ -485,6 +492,8 @@ function addStyle() {
 #skillwin.sv2t .snode.sv2-points .sic .tic { filter: grayscale(.6) brightness(.7); }
 #skillwin.sv2t .snode.sv2-local .sic { outline: 2px dashed rgba(246, 214, 122, .7); outline-offset: 2px; }
 #skillwin.sv2t .tlines path.sv2open { stroke: #f6d67a; stroke-dasharray: 6 5; opacity: .9; }
+#skillwin.sv2t .snode.sv2-path { filter: saturate(.35); opacity: .62; }
+#skillwin.sv2t .sv2call { font-weight: 600; color: #f6d67a; margin-inline: .4em; }
 #skillwin.sv2t .jtrow span { unicode-bidi: plaintext; }
 #skillwin .sv2kind { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font: 700 13px/1.2 var(--font-body); color: var(--kc); }
 #skillwin .sv2kind span { unicode-bidi: plaintext; }
