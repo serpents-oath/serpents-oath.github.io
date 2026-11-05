@@ -1,4 +1,4 @@
-// SKILLS V2, package Z: the wizard's class pack. install.js loads it behind ?skillsv2=1&sv2cls=wizard (MIGRATION.md 1, step 3)
+// SKILLS V2, package Z: the wizard's class pack. install.js loads it behind ?skillsv2=1&sv2cls=wizard (or all; or remembered as 'so.sv2cls', MIGRATION.md 1, step 3)
 // once the runtime is up, and it gives every one of her 80 records (catalog/wizard.js) through runtime.overrideSkill:
 //   pose   'wz:<id>' (poses.js: her own registered pose; the ultimates one per variant, picked at the frame)
 //   look   the record's own effect (looks1..5.js over QUIET: the generic look never shows under hers; ults.js for the four
