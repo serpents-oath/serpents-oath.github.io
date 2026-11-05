@@ -9,7 +9,8 @@
 //   schedule(B, o)            a fight played on paper: [{t, part, wind, phase}] (the tests time it)
 import { MIN_WIND } from './data.js';
 
-export const DANGER = new Set(['bite', 'burrow', 'roots', 'ring', 'charge']); // the kinds that hurt (roar only calls adds)
+export const DANGER = new Set(['bite', 'burrow', 'roots', 'ring', 'charge', // the kinds that hurt (roar only calls adds)
+  'thrust', 'sweep', 'quake', 'gaze', 'flood', 'wave', 'pull', 'hand', 'meteor', 'beam', 'well', 'shatter']); // (dungeons 4-5: deepboss.js)
 // a part that hurts: one of dungeon 1's kinds, or any later kind with a blow (mul): the lint holds it to the same rules
 export const isDanger = (A) => DANGER.has(A?.kind) || A?.mul > 0;
 
@@ -29,6 +30,7 @@ export function pickPart(B, ph, next, t, ctx = {}, rnd = Math.random) {
     if (A.when === 'crowd' && !(ctx.crowd >= 3)) return false;
     if (A.when === 'behind' && !ctx.behind) return false; // (someone stands at its back)
     if (A.kind === 'bite' && ctx.far) return false; // (nobody in reach of its jaws: not the bite)
+    if (ctx.off?.has?.(k)) return false; // (a part it cannot use now: a broken lantern, a broken hand; deepboss.js)
     return true;
   });
   if (!cand.length) return null;
@@ -43,6 +45,7 @@ export function lint(B) {
   for (const [k, A] of Object.entries(B.parts)) {
     if (isDanger(A) && !(A.wind >= MIN_WIND)) out.push(`${k}: wind-up ${A.wind} s under ${MIN_WIND} s`);
     if (isDanger(A) && !A.tele) out.push(`${k}: no telegraph`);
+    if (A.wind2 != null && !(A.wind2 >= MIN_WIND)) out.push(`${k}: second wind-up ${A.wind2} s under ${MIN_WIND} s`); // (a quake's shockwave)
     if (!(A.cd > 0)) out.push(`${k}: no cooldown`);
   }
   B.phases.forEach((P, i) => {

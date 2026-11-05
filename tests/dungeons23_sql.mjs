@@ -38,7 +38,7 @@ ok('the config: cap 6 (= rules.js DG.cap), ref_party 6 (= data.js REF_PARTY), ta
 ok('dungeons 1-3: built, with data.js\'s HP, stages, levels, reward and loot', same(cfg), Object.fromEntries(['rootbound', 'kabeiroi', 'anemoi'].map((k) => [k, cfg.list[k]?.hp])));
 ok('dungeons 4-5: still sealed', DUNGEONS.filter((d) => !d.built).every((d) => cfg.list[d.id] && !cfg.list[d.id].built));
 // 20261124 pasted again (it overwrites the row), then this one: the same answer (in setup.sql order)
-pg.migrate(BASE); pg.migrate(FILE);
+pg.migrate(BASE); pg.migrate(FILE); for (const f of pg.files.filter((f) => f > FILE && /dungeon/.test(f))) pg.migrate(f); // (and the later dungeons' rows after it)
 cfg = cfgNow();
 ok('20261124 pasted again, then this one: the same config', cfg.cap === 6 && cfg.ref_party === 6 && same(cfg));
 

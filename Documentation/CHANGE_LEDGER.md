@@ -3,6 +3,15 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Party dungeons 4 and 5: The Drowned Reliquary of Helike, The Starfall Abyss (branch `dungeon45`, base 9e1ba0e)
+- **Changed:**
+  - Dungeon 4 (levels 120-150, by Kastoria, boss Keteios) and dungeon 5 (150-200, by Chios, boss Ouranos Unmade, the endgame) built: their own lobby, NPC, realm, music, combat room, mechanic room (tide locks `Valves` / `Orrery`, both solo-safe), mini-boss (the Drowned Strategos / Asteria's Shade), boss gate, arena and reward room.
+  - Bosses (`deepboss.js`, `keteios.js`, `ouranos.js`): 8 / 6 dangerous parts, 3 / 4 phases, enraged last phase with chained parts, soft enrage, breakable weak points (stagger + damage window or armour), arena-changing blows (flood, wave, undertow; falling plates, wells, beam), every blow telegraphed >= 0.8 s; a short look at the boss at its rise, each phase and its death (camera only, ~2 s).
+  - HP (`tools/dungeon_calib.mjs`, a reference party of 6 and a weak party's 15-min ceiling): Keteios 1,334,563,500; Ouranos 2,284,871,700 (DESIGN.md §7.1). Loot tables in Roy's roller shape (existing items only).
+  - Server: `20261127120000_dungeons_helike_starfall.sql` (their config rows with loot only, after 20261126120000; no function redefined); setup.sql regenerated.
+  - Framework, small and backward compatible (merged onto dungeons 2-3's): `instance.js` (hook points `this.X = EXT[d.id]`, the boss's offset `d.bossOff`, the reward room's own name on the tracker), `lobby.js` (lobby / npc / lobbyTick hooks, before `LOOKS` / `NPC_RIGS`), `bosscore.js` (new DANGER kinds, `off` set, `wind2` lint), `texts.js` (room names, `MECH_TX.valves` / `orrery`), `tools/dungeon_calib.mjs` (new kinds, weak points, `weakCapS`); test fixes in dungeon 1's tests for every dungeon being built.
+- **Why:** Roy 05.11, `party-dungeons-brief.md` §5-8; party cap 6 and loot shape (Roy's decisions via the coordinator).
+- **Verification:** `tests/dungeons_deep.mjs` (node), `tests/dungeons_deep_flow.mjs` (browser, both dungeons solo), `tests/dungeons_deep_sql.mjs` (local Postgres); dungeon 1's three tests re-run (counts in the report).
 ## 2026-11-05 — Skills v2: buff stats in combat, buff looks settings, mobility cooldown (branch `sv2-set`; package U)
 - **Changed (behind `?skillsv2=1`, off by default):**
   - `js/skillsv2/stats.js` (one line in `install.js`): maxhp, evade, lifesteal, tenacity, reflect, Momentum and Wrath from v2 buffs are real numbers. The engine is wrapped from outside on instances (Hero.stats, Player.damage / slowBy, skillCore.strike / dot, items.post); no core file changed.

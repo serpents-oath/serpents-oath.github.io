@@ -101,12 +101,23 @@ export const DX = {
   ascend: L('היא עולה מעבר להישג יד: לעמוד על כל אחד מארבעת מוטות הברק!', 'She rises out of reach: stand on each of the four lightning rods!', '¡Se eleva fuera de alcance: párate en cada una de las cuatro varas!'),
   rodGrounded: L('מוט הוארק ({n}/{m})', 'Rod grounded ({n}/{m})', 'Vara a tierra ({n}/{m})'),
   lavaRise: L('תעלה מתמלאת בלבה! להתרחק מהזוהר.', 'A channel is filling with lava! Keep off the glow.', '¡Un canal se llena de lava! Aléjate del resplandor.'),
+  // dungeons 4 and 5: the tide locks' valves, the orrery's rings (MECH_TX valves, orrery)
+  valve: L('לפתוח את הברז', 'Open the valve', 'Abrir la válvula'),
+  valveHeld: L('הברז פתוח. עוד {n} לפני שהגאות חוזרת!', 'Valve open. {n} more before the tide returns!', '¡Válvula abierta! Faltan {n} antes de que vuelva la marea.'),
+  valveBack: L('הגאות חזרה והברזים נסגרו. שוב — הפעם הגאות מחכה יותר.', 'The tide came back and closed the valves. Again: this time it waits longer.', 'La marea volvió y cerró las válvulas. Otra vez: ahora espera más.'),
+  locksOpen: L('שערי הגאות נפתחו! המים יורדים.', 'The tide locks open! The water drains.', '¡Las esclusas se abren! El agua baja.'),
+  ring: L('לסובב את הטבעת', 'Turn the ring', 'Girar el anillo'),
+  ringHeld: L('הטבעות: עוד {n} לא במקומן', 'Rings: {n} still out of line', 'Anillos: {n} aún desalineados'),
+  ringBack: L('הכוכבים נדדו: טבעת זזה בחזרה.', 'The stars drift: a ring slips back.', 'Las estrellas se desvían: un anillo retrocede.'),
+  orreryOpen: L('האורררי מיושר! קרן אור פותחת את הדרך.', 'The orrery aligns! A beam of light opens the way.', '¡El planetario se alinea! Un rayo de luz abre el camino.'),
 };
 // the lines of each kind of mechanic room (instance.js): what the interaction says, a turn held, a miss, the gate opening
 export const MECH_TX = {
   twin: { use: 'winch', held: 'winchHeld', back: 'winchBack', open: 'sluiceOpen' },
   levers: { use: 'lever', held: 'leverHeld', back: 'leverBack', open: 'bellowsOpen' },
   pylons: { use: 'pylon', held: 'pylonHeld', back: 'pylonBack', open: 'bridgeOpen', wrong: 'pylonWrong' },
+  valves: { use: 'valve', held: 'valveHeld', back: 'valveBack', open: 'locksOpen' },
+  orrery: { use: 'ring', held: 'ringHeld', back: 'ringBack', open: 'orreryOpen' },
 };
 // the room names on the tracker
 export const ROOM = {
@@ -133,6 +144,22 @@ export const ROOM = {
   an_eye: L('שער העין', 'The Eye Gate', 'La Puerta del Ojo'),
   an_tholos: L('כיפת הסערה', 'The Storm Tholos', 'El Tholos de la Tormenta'),
   an_aerie: L('קן הסערה', 'The Storm-Nest', 'El Nido de la Tormenta'),
+  // dungeon 4: the Drowned Reliquary of Helike
+  h_stair: L('המדרגות הטבועות', 'The Drowned Stair', 'La Escalera Ahogada'),
+  h_streets: L('הרחובות השקועים', 'The Sunken Streets', 'Las Calles Hundidas'),
+  h_locks: L('שערי הגאות', 'The Tide Locks', 'Las Esclusas de la Marea'),
+  h_strategos: L('חצר הסטרטגוס', 'The Strategos\' Court', 'El Patio del Estratego'),
+  h_seal: L('חותם המקדש', 'The Temple Seal', 'El Sello del Templo'),
+  h_temple: L('מקדש פוסידון הליקוניוס', 'The Temple of Poseidon Helikonios', 'El Templo de Poseidón Helikonios'),
+  h_vault: L('ארון השרידים', 'The Reliquary', 'El Relicario'),
+  // dungeon 5: the Starfall Abyss
+  s_rift: L('שפת השבר', 'The Rift\'s Edge', 'El Borde de la Grieta'),
+  s_isles: L('האיים הנסחפים', 'The Drifting Isles', 'Las Islas a la Deriva'),
+  s_orrery: L('האורררי', 'The Orrery', 'El Planetario'),
+  s_shade: L('משמרת אסטריה', 'Asteria\'s Watch', 'La Vigilia de Asteria'),
+  s_gate: L('שער השבר', 'The Rift Gate', 'La Puerta de la Grieta'),
+  s_throne: L('הכס השבור', 'The Broken Throne', 'El Trono Roto'),
+  s_hoard: L('אוצר הכוכבים', 'The Star Hoard', 'El Tesoro Estelar'),
 };
 export const say = (o, lang = 'en') => (o ? o[lang] ?? o.en ?? '' : '');
 // a refusal as she reads it: the code's line with the member's name and the dungeon's levels

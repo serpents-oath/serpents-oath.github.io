@@ -71,7 +71,12 @@ const age = (id, s) => pg.q(`update private.dungeon_instances set created_at = c
 // ------------------------------------------------------------------ solo
 const ua = mkU('dg_a'), a = mkC(ua, 'Atalanta', 24);
 ok('an unknown dungeon: DUNGEON_UNKNOWN', pg.err(`select public.dungeon_open('${a}', 'nowhere', null)`, ua) === 'DUNGEON_UNKNOWN');
-ok('a dungeon not built yet: {ok:false, DUNGEON_CLOSED}', open(a, ua, null, DUNGEONS.find((d) => !d.built).id).code === 'DUNGEON_CLOSED');
+{ // (every dungeon of data.js is built now: a sealed row of the test's own, then taken away)
+  const sealed = DUNGEONS.find((d) => !d.built)?.id || 'zz_sealed', own = sealed === 'zz_sealed';
+  if (own) pg.q(`update private.online_config set value = jsonb_set(value, '{list,zz_sealed}', '{"n":9,"lv_min":1,"lv_max":300,"built":false}'::jsonb) where key = 'dungeons'`);
+  ok('a dungeon not built yet: {ok:false, DUNGEON_CLOSED}', open(a, ua, null, sealed).code === 'DUNGEON_CLOSED');
+  if (own) pg.q(`update private.online_config set value = value #- '{list,zz_sealed}' where key = 'dungeons'`);
+}
 ok("someone else's character: NOT_FOUND", pg.err(`select public.dungeon_open('${a}', '${D1.id}', null)`, mkU('dg_x')) === 'NOT_FOUND');
 const lowU = mkU('dg_low'), low = mkC(lowU, 'Ikaros', 12);
 const rl = open(low, lowU);

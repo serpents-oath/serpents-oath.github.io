@@ -28,6 +28,16 @@ Brief: `party-dungeons-brief.md` (Roy, 05.11). What already existed: AUDIT.md. D
 | `tools/dungeon_calib.mjs` | HP calibration (re-runnable). |
 | `tests/dungeons_rules.mjs`, `dungeons_flow.mjs`, `dungeons_sql.mjs` | Node rules, the game in a browser, local Postgres. |
 | `tests/dungeons23_rules.mjs`, `dungeons23_flow.mjs`, `dungeons23_sql.mjs` | The same for dungeons 2–3, the cap of 6 and the loot. |
+| `js/online/dungeons/ext.js` | `EXT[d.id]`: the dungeons that bring their own pieces (4 and 5). A dungeon not listed plays the framework's way, unchanged. |
+| `js/online/dungeons/deep.js` | Dungeons 4 and 5's hooks into the run: kinds, realm, mechanic, their own shapes, the arena's state, the camera's moments, lobbies. |
+| `js/online/dungeons/deepcore.js` | Pure: `Valves` (the tide locks), `Orrery`, `seedOf`, the new shapes (annulus, flood, gaze, wave lanes, plates, beam). |
+| `js/online/dungeons/deepboss.js` | `DeepBoss extends DungeonBoss`: the new part kinds, breakable weak points, hands, flood and plates state. |
+| `js/online/dungeons/keteios.js`, `ouranos.js` | The two bosses' rigs and animations. |
+| `js/online/dungeons/deeprealm.js` | `buildDeepRealm`: the drowned city and the floating isles, on `layoutOf`/`onFloor`. |
+| `server/supabase/migrations/20261127120000_dungeons_helike_starfall.sql` | Dungeons 4 and 5's config rows (built, HP, reward, loot). |
+| `tests/dungeons_deep.mjs`, `dungeons_deep_flow.mjs`, `dungeons_deep_sql.mjs` | The same three layers for dungeons 4 and 5. |
+
+**Hook points for a dungeon's own pieces** (instance.js asks `this.X = EXT[d.id]`; each is optional): `register(g)`, `buildRealm`, `mechanic(mech, spots, run)`, `landed(run, S)` (true: handled), `update(run, dt)`, `fx(run, kind, e, x)` (true: handled), `objective(run, r)`, `cleanup(run)`; lobby.js: `lobby(grp, L0)`, `lobbyTick(L0, dt)`, `npc()`. A dungeon's own words come first (`d.dx`, instance.js `dx()`), then `texts.js DX`; their mechanics' lines are `MECH_TX.valves` / `MECH_TX.orrery`. A hook comes before §9's (`EXT[d.id].lobby` before `LOOKS`, `npc()` before `NPC_RIGS`, `mechanic()` before `makeMech`). The boss and mini-boss kinds are `'dg_' + d.bossDef` and `'dg_' + room.mini`; the boss stands `d.bossOff` (default .25) × r south of the arena's middle.
 
 `js/main.js` has three hooks: install after the boss caves, `g.dungeons?.update(dt)`, and `keepFoes` on rise. The campaign loads none of this.
 
@@ -166,7 +176,7 @@ loot: {
 
 - `etc` and `potions`: every row rolls `chance` (0–1), then a quantity in [qtyMin, qtyMax]. If nothing at all came, the first `potions` row is given at its `qtyMin` (so `potions` must have at least one row).
 - `gear`: one roll of `chance`; then a rarity by the weights (they need not sum to 1): **common** = a Normal piece of a level in [min, max]; **rare** = a Normal piece at `max` (the band's best); **epic** / **legendary** = that grade at `max`. The piece is `drops.js dropItem(lv, grade, seeded(seed), {free: true})`: the item catalog by level and grade (gear or weapon, any class), the same piece on every retry.
-- Item ids must exist (`weapons.js ITEMS` or `monsterdb.js MATERIALS`); `tests/dungeons23_rules.mjs` checks every table, its odds and that it never comes out empty. Keep `gear.lvl` inside the dungeon's level range.
+- Item ids must exist (`weapons.js ITEMS`, `monsterdb.js MATERIALS`, or the craft's materials `craft/data.js MATERIAL_IDS`, items online through `craft/index.js registerCraftItems`: dungeons 4 and 5 use them); `tests/dungeons23_rules.mjs` checks every table, its odds and that it never comes out empty. Keep `gear.lvl` inside the dungeon's level range.
 - The reward window lists every item, the gear with its rarity, or "No gear this time"; the NPC window says what the loot holds (`DX.rewardsLoot`).
 
 | Dungeon | ETC | Potions | Gear levels | Gear chance | Epic / Legendary per clear |
@@ -306,52 +316,54 @@ The concept as planned:
   - 20% "eye of the storm": she stays aloft except to dive, the rods fire in sequence, enrage.
 - **Animations:** descent from the clouds; wing-fold before the dive; charging crackle on the crown; landing shockwave dust; death with wings torn by her own storm, spiralling down.
 
-### 6.4 Dungeon 4: The Drowned Reliquary of Helike (120–150), boss **Keteios, the Abyssal Warden** (concept)
+### 6.4 Dungeon 4: The Drowned Reliquary of Helike (120–150), boss **Keteios, the Abyssal Warden** (built)
 
-- **Lobby:** Ariste, the sea archaeologist, by Kastoria.
-- **Myth:** the city Poseidon drowned in one night; Keto's son keeps the temple's seal.
-- **Silhouette:** a sea serpent-knight, a long eel body coiled round a sunken altar, an armoured upper torso with a trident, a lantern-lure over the head. It is half in the water.
+- **Lobby:** Ariste, the sea archaeologist (a scholar), by Kastoria: broken columns round a pool of sea water, her crate and drawings.
+- **Look:** a sunken marble city under green water light: colonnades for walls, fallen statues, coral and weed, teal braziers. Music `rl_underworld`.
 - **Route:**
-  - flooded streets: waves of drowned hoplites and crabs;
-  - the tide locks: a water level puzzle with three valves (any order, a timed tide). Solo: the tide waits longer for one player;
-  - mini-boss: the Drowned Strategos;
-  - the seal door;
-  - a temple floor with rising and falling water zones.
-- **Parts:**
-  - Trident Thrust: a long lane, 1.0 s;
-  - Coil Sweep: a 270° ring with a safe slice;
-  - Tidal Surge: a wave crossing the arena, with a gap to stand in;
-  - Lure: the lantern pulses and players facing it are slowed (a turn-away telegraph);
-  - Abyssal Grasp: tentacle circles under players, rooting.
-- **Phases:**
-  - 100%: thrust, sweep, grasp.
-  - 55% "the seal cracks": the water rises in half the arena, surge added.
-  - 20% "the abyss answers": the lure every 20 s, faster sweeps, enrage.
-- **Animations:** rising from the altar pool; coil tightening before the sweep; trident drawn back; the lure's light gathering; death by sinking back into the pool as the lantern goes out.
+  - `h_stair` the drowned stair;
+  - `h_streets` three waves of drowned hoplites, Delos crabs, guards, a siren and Karkinos;
+  - `h_locks` **the tide locks**: three valves, any order, all open inside the tide's window (`Valves`). A current crosses the room and drags her west while they are shut. Party: 9 s. Alone: the shortest walk through all three against the current × 1.5 + 2 s (~15 s), +25% per miss up to ×2. Tritons come at the first valve; falling debris as in dungeon 1;
+  - `h_strategos` mini-boss **the Drowned Strategos** (spear thrust, shield sweep that throws, a stamp with a shockwave ring);
+  - `h_seal` the temple seal (ready check);
+  - `h_temple` the arena (r 23): six broken columns (cover from the wave and the lure), the altar pool in the middle where Keteios is coiled;
+  - `h_vault` the reliquary.
+- **Keteios** (does not move; turns slowly; 13 m tall):
+  - Trident Thrust: a 26 m lane, 1.0 s, aims until halfway;
+  - Coil Sweep: a 270° cone with one safe slice behind it, 1.4 s; it throws you out;
+  - Abyssal Grasp: 3–6 tentacle circles under players, rooting, lingering;
+  - Quake: a slam round itself (1.1 s), then a shockwave ring 8–17 m with its own red ring (0.9 s): step out, then back in;
+  - Lure: the lantern kindles (1.6 s, a word on screen); whoever faces it when it flares is slowed for 4 s;
+  - Flood (from 60%): half the arena drowns for 11 s (2.5 s of rising water first); deep water hurts every half second and slows;
+  - Tidal Surge (from 60%): a wall of water across the arena with a 6 m gap; it throws you along;
+  - Undertow (from 60%): a pull towards its maw for 3.4 s you can walk against, then the middle is crushed.
+- **Breakable parts:** the lantern (from the front: a 4 s stagger, 5 s of ×1.5 damage, no lure for 45 s, then it relights); the left and right gills (from the side: a stagger and +12% damage taken for good, each).
+- **Phases:** 100% "rises from the altar pool"; 60% "the seal cracks: the sea pours in" (flood, surge, undertow; adds); 25% "the abyss answers": enraged, quicker, parts chain (45%).
+- **Animations:** rises out of the pool (spawn); the coil draws back before the sweep, the trident before the thrust; the lantern gathers light; a roar at each phase; a stagger when a part breaks; sinks back as its lantern goes out (death).
 
-### 6.5 Dungeon 5: The Starfall Abyss (150–200), boss **Ouranos Unmade, the Astral Sovereign** (concept)
+### 6.5 Dungeon 5: The Starfall Abyss (150–200), boss **Ouranos Unmade, the Astral Sovereign** (built, the endgame)
 
-- **Lobby:** the Rift-keeper of Asteria, by Chios.
-- **Myth:** beneath the world, where the sky-father fell.
-- **Silhouette:** a vast broken figure of night sky, a torso of floating rock shards held together by starlight, a crown of orbiting stars, giant hands that leave the body. It reads as a constellation.
+- **Lobby:** the Rift-keeper of Asteria (a temple priestess in violet), by Chios: a cracked standing stone with a shard of sky turning over it.
+- **Look:** violet isles floating in a void of stars, no walls but the edges' light, drifting rocks, star-lanterns. Music `rl_tartarus`.
 - **Route:**
-  - floating isles: waves of star-wraiths, with gaps crossed by moving platforms;
-  - the orrery: rotate three rings to align a beam. Solo: the rings keep their place and a hint shows the next turn;
-  - mini-boss: Asteria's Shade;
-  - the rift gate;
-  - an arena of floating plates that shift between phases.
-- **Parts:**
-  - Hand of Heaven: a hand slams a circle, 1.3 s;
-  - Meteor Rain: many small circles in waves;
-  - Starbeam: a rotating lane from the core, with safe arcs;
-  - Gravity Well: a pull towards a point, which you walk out of;
-  - Shatter: plates crack (telegraphed) and fall.
-- **Phases:**
-  - 100%: hand, meteors, beam.
-  - 66% "the crown turns": the arena plates rotate.
-  - 33% "unmade": shatter, two hands at once.
-  - 10% "the last light": all parts faster, enrage.
-- **Animations:** assembly from falling stars; hands detaching and returning; the crown flaring before a beam; plates' cracks glowing; death as the stars scatter into the sky and the rock falls.
+  - `s_rift` the rift's edge;
+  - `s_isles` three waves of Titan thralls, ash wraiths, Phlegra giants, echolings, Typhon's spawn, hero-wraiths;
+  - `s_orrery` **the orrery** (`Orrery`): three consoles, three rings of 6 notches; each use turns its ring one notch; all at 0 opens the way (a beam). The start is the instance's own (from its id: every page the same, never aligned). With two or more inside, the stars drift: every 7 s the next unaligned ring slips one notch back (from the shared clock, every page the same). Alone the rings keep their place and the tracker names the next turn ("Ring 2: 3 more"). No state it cannot be aligned from;
+  - `s_shade` mini-boss **Asteria's Shade** (claw, small meteors, a short beam, a pit);
+  - `s_gate` the rift gate (ready check);
+  - `s_throne` the arena (r 25): an inner island (r 9, never falls) and a ring of eight plates that turn between phases;
+  - `s_hoard` the star hoard.
+- **Ouranos** (walks slowly; 18 m tall; its hands leave its body):
+  - Hand of Heaven: a hand flies over a player and slams a circle (1.3 s; the circle follows until halfway); it rests there 2.5 s;
+  - Twin Hands (from 33%): both, on the nearest and the farthest player;
+  - Meteor Rain: three waves of 5–8 circles, each with its full warning;
+  - Starbeam: a lane from its core that turns through 120° in 3.2 s; the red fan shows the whole sweep (1.5 s);
+  - Gravity Well (from 66%): a point that drags everyone near for 4 s, then implodes;
+  - Shatter (from 33%): two or three plates crack red (2.4 s) and fall for 9 s; one under a player first. Who stands on one falls back to the island, hurt.
+- **Weak points revealed by progress:** its heart (from 66%: open for 5 s after every beam, from the front); its hands (from 33%: while one rests on the floor); its crown (in the last phase, from any side). Each break: a stagger, and a damage window (heart, crown) or a hand gone for 25 s.
+- **Phases:** 100% "gathers itself from the falling stars"; 66% "the crown turns" (the plates turn, wells, the heart); 33% "unmade" (twin hands, shatter, the hands breakable); 10% "the last light": enraged, everything before at once, parts chain (55%), the crown bare.
+- **Short cinematic moments** (every page, dungeons 4 and 5): at its rise, each phase change and its death, the camera looks at the boss for ~2 s (`g.cam.focus`), then comes back; she keeps her controls. In the arena during the fight the camera stands back (`g.camWide` 1.35).
+- **Animations:** assembled from falling stars (spawn); the shards spread wider each phase; the hands detach and return; the crown flares before a beam; the plates' cracks glow; the stars scatter into the void (death).
 
 ### 6.6 Solo-safe mechanics (all dungeons)
 
@@ -363,6 +375,8 @@ The concept as planned:
 - **Kabeiroi levers.** The same rules as the winches (party 6 s; solo the walk × 1.5 + 2 s, widened per miss up to ×2).
 - **Anemoi pylons.** Four in order: the next one is lit; a wrong one is refused (no penalty). Party (2 or more): 9 s from the first charge; solo: the walk along the order at 5.2 m/s × 1.5 + 2 s, widened 25% per miss up to ×2. Running out fades every charge and the order starts again. No soft lock (tested after 12 misses).
 - **Thyella's chain lightning** marks two players; alone it marks one. **The eye** needs four rods grounded: alone, one after the other within 22 s (the rods are ~19 m apart: ~15 s of running), or she simply comes down.
+- **Helike's tide locks** (three valves): the same rules (`Valves extends Winches`), the solo window reckoned against the current (§6.4).
+- **The Abyss's orrery:** alone nothing drifts and the hint finishes it in at most 18 turns; with a party a drifting ring is turned again (tests: about one turn a second always finishes).
 - The ready check at the boss gate waits for everyone, or the first word + 20 s. Alone, her own word is enough.
 
 ## 7. HP calibration (re-runnable: `node tools/dungeon_calib.mjs [--dungeon id] [--json]`)
@@ -386,6 +400,34 @@ The concept as planned:
 - The server's allowance (`dungeon_hit`) is `hp / (ref_party × target_s) × cap_mul` a second per member, so it follows the HP. One report carries at most `DG.hitMax` (1e8, the SQL's limit); the page sends the rest in the next report.
 - The engine self-check (old rules vs jobsim) is off by up to 50% (hecate). jobsim stays the base; the engine supplies only the ratio.
 - Re-run the tool after skills-v2 or any balance pass and paste the new `hp` / `miniHp` into data.js and the migration's config row. `tests/dungeons_rules.mjs` and `tests/dungeons23_rules.mjs` fail if they drift.
+
+### 7.1 Dungeons 4 and 5 (Roy 05.11: a party of up to 6; "about 7 min with a strong full party, 12–15 with a weak one")
+
+The tool's rule is §7's (HP = `REF_PARTY` 6 × reference DPS at the top × 420 s); these two add `weakCapS` (900 s): a ceiling for six at the floor of the range, so HP = min(that, 6 × their DPS × 900 s). The new parts' uptime costs are in `uptime()` (thrust, sweep, quake and its ring, gaze, flood, wave, pull, well, hand, meteor, beam, shatter); the weak points add their damage windows and armour (`weakGain`). 2026-11-05, this branch, seed 7:
+
+| job | @150 dummy DPS | uptime | sustained | @200 dummy DPS | uptime | sustained |
+|---|---|---|---|---|---|---|
+| warrior | 644,052 | 72% | 465,092 | 1,870,309 | 65% | 1,209,786 |
+| archer | 663,395 | 90% | 594,093 | 1,991,880 | 65% | 1,290,296 |
+| rogue | 642,839 | 72% | 464,215 | 1,897,584 | 65% | 1,227,428 |
+| hecate | 664,357 | 90% | 594,955 | 1,748,728 | 65% | 1,132,788 |
+
+- **Keteios HP = 6 × 529,588.7 × 420 = 1,334,563,500.** The Strategos: 158,876,600 (the boss's HP × 50 / 420).
+- **Ouranos:** 6 × 1,215,074.2 × 420 = 3,061,987,100 would leave 6 at 150 at 20:06. **HP = 6 × 423,124.4 (6 at 150) × 900 = 2,284,871,700.** Asteria's Shade: 272,008,500.
+
+| Scenario | Keteios | Ouranos | Target |
+|---|---|---|---|
+| 6 at the top (strong) | 7:00 | **5:13** | ~7:00 |
+| 6 at the middle (§7's weak party: 135 / 175) | 9:01 | 7:54 | ~12:00–15:00 |
+| 6 at the floor (120 / 150: `weakCapS`) | 14:15 | 15:00 | ≤ 15:00 |
+| 4 at the top | 10:41 | 7:56 | – |
+| 1 at the top | 43:16 | 35:17 | very hard |
+
+**Why Ouranos is short for a strong party:** one BEU is worth 2.7× more at 200 than at 150; no single HP gives both 7:00 at the top and ≤ 15:00 at the floor. The weak party's ceiling wins (a run is 7–15 min: the loot is sized for that); a strong party at 200 takes ~5 min. **Decision for Roy** if the top should be 7:00 instead (then HP 3,061,987,100 and 6 at 150 take 20 min).
+
+A solo level-150 player (spec 7) needs 43 min of perfect uptime against Keteios, past its soft enrage at 10 min: not easy.
+
+The server's allowance (`dungeon_hit`) is §7's (`ref_party` 6). One report is at most `DG.hitMax` (10⁸; a member's DPS at 200 is ~1.3 M, the backlog goes over several reports).
 
 ## 8. Switches and rollback
 
