@@ -41,13 +41,13 @@ export function toolkit(W, g) {
   X.gather = (c, o = {}) => {
     const B = X.B(c), cols = o.colors || ['#fff2c8'], until = o.until ?? c._arc.plan.first; let acc = 0, n = 0;
     return W.ent(Math.max(.1, until - c.t), (e, k, dt) => {
-      const T = X.tip(c); acc += dt * (o.rate ?? 26);
+      const T = X.tip(c); acc += dt * (o.rate ?? 26) * (B && B.live > B.max * .45 ? 0 : 1); // (the draw's light takes at most half the budget: the arrow and its hit come first)
       while (acc >= 1) {
         acc -= 1; n++; const a = Math.random() * TAU, el = (Math.random() - .5) * 2, r = (o.r ?? .55) * (.6 + Math.random() * .5);
         const P0 = { x: T.x + Math.cos(el) * Math.sin(a) * r, y: T.y + Math.sin(el) * r * .7, z: T.z + Math.cos(el) * Math.cos(a) * r }, life = .26 + Math.random() * .1;
         W.mote(B, P0, { color: cols[n % cols.length], size: o.size ?? .05, size1: .02, life, hot: .7, alpha: .9, fn: (p, dt2, kk) => { const Q = X.tip(c); p.x = P0.x + (Q.x - P0.x) * ease(kk); p.y = P0.y + (Q.y - P0.y) * ease(kk); p.z = P0.z + (Q.z - P0.z) * ease(kk); } });
       }
-      if (o.wind && Math.random() < dt * 30) { // a ring of wind round the point, tightening as the draw holds
+      if (o.wind && Math.random() < dt * 30 && !(B && B.live > B.max * .6)) { // a ring of wind round the point, tightening as the draw holds
         const a0 = Math.random() * TAU, R = .7 * (1 - k * .75) + .1, sp = 9 + k * 8;
         W.mote(B, X.tip(c), { color: o.wind, size: .03, size1: .015, life: .3, hot: .3, alpha: .7, fn: (p, dt2, kk) => { const Q = X.tip(c), a = a0 + kk * sp * .3, f = c.p.facing, rr = R * (1 - kk * .3); p.x = Q.x + Math.cos(a) * rr * Math.cos(f); p.y = Q.y + Math.sin(a) * rr; p.z = Q.z - Math.cos(a) * rr * Math.sin(f); p.sx = -Math.sin(a) * .12 * Math.cos(f); p.sy = Math.cos(a) * .12; p.sz = Math.sin(a) * .12 * Math.sin(f); } });
       }
@@ -65,10 +65,10 @@ export function toolkit(W, g) {
   // ---------------------------------------------------------------- the impact
   X.hitFx = (c, pos, dir, pal, o = {}) => {
     const B = X.B(c), d = dir || X.fwd(c), cols = pal || ['#fff2c8', '#ffffff'], s = o.scale ?? 1;
-    W.glow(B, pos, cols[0], .55 * s, .16, 1);
+    W.glow(B, pos, cols[0], .8 * s, .2, 1); W.glow(B, pos, '#ffffff', .3 * s, .08, 1); // (a hot white point inside the coloured flash)
     W.burst(B, pos, o.sparks ?? 6, { colors: cols, dir: [-d.x * .3 + (Math.random() - .5) * .2, .35, -d.z * .3], spread: .9, speed: 3.4 * s, life: .32, size: .045 * s, stretch: .05, hot: .7, drag: 4 });
     if (o.feathers !== 0) W.feathers(B, pos, o.feathers ?? 2, { speed: 1.4, life: .9, colors: o.flake });
-    if (o.ring !== false) W.ring(pos, { color: cols[0], r0: .1, r1: (o.ring || .55) * s, life: .26, thick: .18, up: [d.x, d.y || 0, d.z], y: pos.y, abs: true, alpha: .75, cast: c });
+    if (o.ring !== false) W.ring(pos, { color: cols[0], r0: .1, r1: (o.ring || .55) * 1.35 * s, life: .32, thick: .2, up: [d.x, d.y || 0, d.z], y: pos.y, abs: true, alpha: .75, cast: c });
     if (o.crit) g.shake?.(.06);
   };
   // ---------------------------------------------------------------- a visual arrow along a path: from -> to in T s
@@ -132,7 +132,7 @@ export function toolkit(W, g) {
   X.figure = (c, segs, life, place, o = {}) => {
     const B = X.B(c), out = [];
     for (const [x0, y0, x1, y1, leg] of segs) {
-      const p = W.mote(B, { x: 0, y: -99, z: 0 }, { color: o.color || '#e8f0ff', size: o.size ?? .07, size1: o.size ?? .07, life, hot: .45, alpha: o.alpha ?? .85, hold: .18, fadeIn: .12, fn: (q, dt, k) => {
+      const p = W.mote(B, { x: 0, y: -99, z: 0 }, { color: o.color || '#e8f0ff', size: (o.size ?? .07) * 1.4, size1: (o.size ?? .07) * 1.4, life, hot: .5, alpha: Math.min(1, (o.alpha ?? .85) * 1.25), hold: .18, fadeIn: .12, fn: (q, dt, k) => {
         const P = place(q.t, k); if (!P) return false;
         let a0 = x0, b0 = y0, a1 = x1, b1 = y1;
         if (leg) { const sw = Math.sin(P.gait * TAU + (leg === 1 ? 0 : Math.PI) + (a0 > 0 ? 0 : .9)) * .32; a1 = a0 + (a1 - a0) * Math.cos(sw) - (b1 - b0) * Math.sin(sw); b1 = b0 + (b1 - b0) * Math.cos(sw) + (x1 - x0) * Math.sin(sw); }
@@ -156,10 +156,10 @@ export function toolkit(W, g) {
   X.beam = (c, getA, getB, life, o = {}) => {
     const B = X.B(c), n = o.n ?? 10; let acc = 0;
     const segs = [];
-    for (let i = 0; i < n; i++) segs.push(W.mote(B, { x: 0, y: -99, z: 0 }, { color: o.color || '#fff0b0', size: o.width ?? .12, size1: o.width ?? .12, life, hot: .8, alpha: o.alpha ?? .8, hold: .12, fadeIn: .06, fn: (q, dt, k) => {
+    for (let i = 0; i < n; i++) segs.push(W.mote(B, { x: 0, y: -99, z: 0 }, { color: o.color || '#fff0b0', size: (o.width ?? .12) * 1.6, size1: (o.width ?? .12) * 1.6, life, hot: .8, alpha: o.alpha ?? .8, hold: .12, fadeIn: .06, fn: (q, dt, k) => {
       const A = getA(), Bp = getB(); if (!A || !Bp) return false; const w = (o.grow ? o.grow(k) : 1);
       const u0 = i / n, u1 = (i + 1) / n; q.x = A.x + (Bp.x - A.x) * (u0 + u1) / 2; q.y = A.y + (Bp.y - A.y) * (u0 + u1) / 2; q.z = A.z + (Bp.z - A.z) * (u0 + u1) / 2;
-      q.sx = (Bp.x - A.x) / n / 2; q.sy = (Bp.y - A.y) / n / 2; q.sz = (Bp.z - A.z) / n / 2; q.s0 = q.s1 = (o.width ?? .12) * w;
+      q.sx = (Bp.x - A.x) / n / 2; q.sy = (Bp.y - A.y) / n / 2; q.sz = (Bp.z - A.z) / n / 2; q.s0 = q.s1 = (o.width ?? .12) * 1.6 * 1.6 * w;
     } }));
     W.ent(life, (e, k, dt) => {
       const A = getA(), Bp = getB(); if (!A || !Bp) return false; acc += dt * (o.rate ?? 30);

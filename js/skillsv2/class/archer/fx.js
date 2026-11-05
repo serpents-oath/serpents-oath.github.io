@@ -27,22 +27,30 @@ export const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 // ------------------------------------------------------------------------------------------------ motes (instanced soft discs)
 const VS = `
 attribute vec3 iPos; attribute vec4 iCol; attribute vec2 iSz; attribute vec3 iVel;
+uniform float uPx; // (the size of one screen pixel at 1 m: a mote is never drawn under 4 pixels, its light spread thinner instead)
 varying vec4 vC; varying vec2 vU; varying float vH;
 void main() {
   vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
+  float s = max(iSz.x, 4.0 * uPx * max(.1, -mv.z));
   vec2 d = (modelViewMatrix * vec4(iVel, 0.0)).xy; float L = length(d);
   vec2 ax = L > 1e-5 ? d / L : vec2(1.0, 0.0); vec2 ay = vec2(-ax.y, ax.x);
-  mv.xy += ax * position.x * (iSz.x + L) + ay * position.y * iSz.x;
-  gl_Position = projectionMatrix * mv; vC = iCol; vU = position.xy * 2.0; vH = iSz.y;
+  mv.xy += ax * position.x * (s + 2.0 * L) + ay * position.y * s; // (iVel: half the streak, centre to end)
+  gl_Position = projectionMatrix * mv; vC = iCol; vC.a *= clamp(sqrt(iSz.x / s), .45, 1.0); vU = position.xy * 2.0; vH = iSz.y;
 }`;
 const FS = `
+uniform float uGlow;
 varying vec4 vC; varying vec2 vU; varying float vH;
 void main() {
   float r = length(vU); if (r >= 1.0) discard;
   float a = 1.0 - r; a = a * a * (3.0 - 2.0 * a);
   vec3 c = mix(vC.rgb, vec3(1.0), vH * smoothstep(0.6, 0.0, r));
-  gl_FragColor = vec4(c, vC.a * a);
+  float A = vC.a * a;
+  gl_FragColor = uGlow > .5 ? vec4(c * A, A * .62) : vec4(c, A); // (light: premultiplied, over a background dimmed under it)
 }`;
+// light that reads on the bright daylight ground as well as at night: premultiplied colour added over the background, which is
+// dimmed a little under it (an additive blend alone washes out to white on the sand)
+const GLOW = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+const PX = { value: .004 }; // (uPx, shared by both pools: ArcherFx.update)
 class Pool {
   constructor(n, additive) {
     const base = new THREE.PlaneGeometry(1, 1), geo = new THREE.InstancedBufferGeometry();
@@ -51,31 +59,43 @@ class Pool {
     const at = (a, k) => { const x = new THREE.InstancedBufferAttribute(a, k); x.setUsage(THREE.DynamicDrawUsage); return x; };
     geo.setAttribute('iPos', (this.aP = at(this.P, 3))); geo.setAttribute('iCol', (this.aC = at(this.C, 4))); geo.setAttribute('iSz', (this.aS = at(this.S, 2))); geo.setAttribute('iVel', (this.aV = at(this.V, 3)));
     geo.instanceCount = 0;
-    const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, depthTest: true, fog: false,
-      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const mat = new THREE.ShaderMaterial({ uniforms: { uPx: PX, uGlow: { value: additive ? 1 : 0 } }, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, depthTest: true, fog: false,
+      ...(additive ? GLOW : { blending: THREE.NormalBlending }) });
     this.mesh = new THREE.Mesh(geo, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 24 : 23;
     this.mesh.userData.arc = 'motes'; this.mesh.userData.noOutline = true; this.mesh.name = additive ? 'archerMotesAdd' : 'archerMotes';
     this.n = n; this.list = [];
   }
 }
 // one mote: o = { v: [vx, vy, vz], life, size, size1, color, color1, alpha, drag, grav, stretch (s of velocity), hot, fn(p, dt, k) }
+// the game's own look (render.js post: few colour levels, dithered, bright daylight ground) eats pale light: an additive mote
+// is drawn larger than its spec (SIZE_ADD) and its colour pushed away from white (SAT_ADD), its white kept for the hot core
+const SIZE_ADD = 1.85, SIZE_NORM = 1.3, SAT_ADD = 1.7;
+// (a pale tint keeps its hue but gets depth: saturation up to .75 at most .7 lightness; the white comes back in the hot core)
+const _h = new THREE.Color(), _hsl = {}, SATC = new Map();
+const sat = (c, k) => {
+  const key = c.join() + k; let o = SATC.get(key); if (o) return o;
+  _h.setRGB(c[0], c[1], c[2]); _h.getHSL(_hsl);
+  if (_hsl.s > .04) _h.setHSL(_hsl.h, Math.min(1, Math.max(_hsl.s, .75) * (k / SAT_ADD)), Math.min(_hsl.l, .7));
+  o = [_h.r, _h.g, _h.b]; SATC.set(key, o); return o;
+};
 function makeMote(pos, o) {
-  const c = rgb(o.color || '#ffffff'), c1 = o.color1 ? rgb(o.color1) : null, v = o.v || [0, 0, 0];
-  return { x: pos.x, y: pos.y, z: pos.z, vx: v[0], vy: v[1], vz: v[2], t: 0, life: o.life ?? .5, s0: o.size ?? .2, s1: o.size1 ?? (o.size ?? .2) * .4,
+  const add = o.add !== false, K = add ? SIZE_ADD : SIZE_NORM;
+  const c = add ? sat(rgb(o.color || '#ffffff'), SAT_ADD) : rgb(o.color || '#ffffff'), c1 = o.color1 ? (add ? sat(rgb(o.color1), SAT_ADD) : rgb(o.color1)) : null, v = o.v || [0, 0, 0];
+  return { x: pos.x, y: pos.y, z: pos.z, vx: v[0], vy: v[1], vz: v[2], t: 0, life: o.life ?? .5, s0: (o.size ?? .2) * K, s1: (o.size1 ?? (o.size ?? .2) * .4) * K,
     r: c[0], g: c[1], b: c[2], c1, a: o.alpha ?? 1, drag: o.drag ?? 1.5, grav: o.grav ?? 0, str: o.stretch ?? 0, hot: o.hot ?? .5, fn: o.fn || null,
     sx: o.sv ? o.sv[0] : 0, sy: o.sv ? o.sv[1] : 0, sz: o.sv ? o.sv[2] : 0, fin: o.fadeIn ?? .08, hold: o.hold || 0, flut: o.flutter || 0, ph: Math.random() * TAU, owner: null };
 }
 
 // ------------------------------------------------------------------------------------------------ rings (soft annulus)
 const RING_FS = `
-uniform vec3 uC; uniform float uA, uIn, uSoft, uFill, uDash, uRot, uDuty; varying vec2 vU;
+uniform vec3 uC; uniform float uGlow; uniform float uA, uIn, uSoft, uFill, uDash, uRot, uDuty; varying vec2 vU;
 void main() {
   float r = length(vU); if (r >= 1.0) discard;
   float band = smoothstep(uIn - uSoft, uIn, r) * (1.0 - smoothstep(1.0 - uSoft, 1.0, r));
   float fill = uFill * smoothstep(1.0, 0.0, r) * 0.6;
   float a = max(band, fill);
   if (uDash > 0.5) { float ang = atan(vU.y, vU.x) + uRot; float f = fract(ang / 6.2831853 * uDash); a *= smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(uDuty - 0.06, uDuty, f)); }
-  gl_FragColor = vec4(mix(uC, vec3(1.0), band * 0.35), a * uA);
+  gl_FragColor = uGlow > .5 ? vec4(mix(uC, vec3(1.0), band * 0.35) * a * uA, a * uA * .55) : vec4(mix(uC, vec3(1.0), band * 0.35), a * uA);
 }`;
 const RING_VS = 'varying vec2 vU; void main() { vU = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 let RING_GEO = null;
@@ -191,10 +211,10 @@ export class ArcherFx {
   // ---------------------------------------------------------------- rings
   // o = { color, r0, r1, life, thick (0..1 of the radius), soft, fill, dash (count), duty, spin, y, up:[x,y,z] (its normal), at: fn -> pos (follow), alpha, grow 'out'|'in'|fn(k) }
   ring(pos, o = {}) {
-    const c = rgb(o.color || '#ffffff');
+    const c = o.normal ? rgb(o.color || '#ffffff') : sat(rgb(o.color || '#ffffff'), SAT_ADD);
     const mat = new THREE.ShaderMaterial({ vertexShader: RING_VS, fragmentShader: RING_FS, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
-      blending: o.normal ? THREE.NormalBlending : THREE.AdditiveBlending,
-      uniforms: { uC: { value: new THREE.Vector3(c[0], c[1], c[2]) }, uA: { value: 0 }, uIn: { value: 1 - (o.thick ?? .12) }, uSoft: { value: o.soft ?? .06 }, uFill: { value: o.fill ?? 0 }, uDash: { value: o.dash || 0 }, uRot: { value: 0 }, uDuty: { value: o.duty ?? .55 } } });
+      ...(o.normal ? { blending: THREE.NormalBlending } : GLOW),
+      uniforms: { uGlow: { value: o.normal ? 0 : 1 }, uC: { value: new THREE.Vector3(c[0], c[1], c[2]) }, uA: { value: 0 }, uIn: { value: 1 - (o.thick ?? .12) }, uSoft: { value: o.soft ?? .06 }, uFill: { value: o.fill ?? 0 }, uDash: { value: o.dash || 0 }, uRot: { value: 0 }, uDuty: { value: o.duty ?? .55 } } });
     const m = new THREE.Mesh(ringGeo(), mat); m.userData.arc = 'ring'; m.userData.noOutline = true; m.renderOrder = o.order ?? 7; m.frustumCulled = false;
     const up = o.up || [0, 1, 0];
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(up[0], up[1], up[2]).normalize());
@@ -234,9 +254,10 @@ export class ArcherFx {
         while (acc >= every) {
           acc -= every; const u = acc / Math.max(dt, 1e-3);
           const at = { x: P.x - vx * acc, y: P.y - vy * acc, z: P.z - vz * acc };
-          this.mote(B, at, { color: o.color || '#e8f0ff', size: o.size ?? .05, size1: .01, life: o.life ?? .22, sv: sp > .1 ? [-vx * .012, -vy * .012, -vz * .012] : null, drag: 0, alpha: o.alpha ?? .85, hot: .6, fadeIn: .01 });
+          this.mote(B, at, { color: o.color || '#e8f0ff', size: (o.size ?? .05) * 1.5, size1: .015, life: (o.life ?? .22) * 1.2, hold: .5, sv: sp > .1 ? [-vx * every * .62, -vy * every * .62, -vz * every * .62] : null, drag: 0, alpha: o.alpha ?? .9, hot: .55, fadeIn: .01 }); // (each streak reaches the next: one unbroken line of light)
           void u;
         }
+        if (o.head !== 0 && sp > 2) this.mote(B, P, { color: o.color || '#e8f0ff', size: o.head ?? .26, size1: (o.head ?? .26) * .6, life: .06, hot: .85, alpha: .9, drag: 0, fadeIn: .01 }); // (a soft light riding the arrowhead)
         if (o.feathers && accF >= 1 / o.feathers && sp > 1) {
           accF = 0; const s = (Math.random() - .5) * .5;
           this.mote(B, { x: P.x - vx * .02, y: P.y - vy * .02, z: P.z - vz * .02 }, { add: false, color: o.flake || '#f4f0e8', size: o.fsize ?? .055, size1: .04, life: o.flife ?? .7,
@@ -273,6 +294,7 @@ export class ArcherFx {
   update(dt) {
     if (!(dt > 0)) return;
     this.bind();
+    const R = this.g.R, cam = R?.camera; if (cam?.isPerspectiveCamera) PX.value = 2 * Math.tan((cam.fov * Math.PI) / 360) / Math.max(120, R.rt?.height || R.h || 360);
     for (let i = this.ents.length - 1; i >= 0; i--) {
       const e = this.ents[i];
       if (!e.dead && e.cast?.cancelled) e.kill();
@@ -308,8 +330,8 @@ export class ArcherFx {
       const fade = Math.min(1, kk / Math.max(.001, p.fin)) * (p.hold ? (kk > 1 - p.hold ? (1 - kk) / p.hold : 1) : (1 - kk) ** 1.4);
       C[j4] = r; C[j4 + 1] = g; C[j4 + 2] = b; C[j4 + 3] = p.a * fade;
       S[j2] = p.s0 + (p.s1 - p.s0) * kk; S[j2 + 1] = p.hot;
-      if (p.flut) { const w = Math.sin(p.t * 11 + p.ph); V[j3] = w * p.s0 * 1.4; V[j3 + 1] = p.s0 * .6; V[j3 + 2] = Math.cos(p.t * 11 + p.ph) * p.s0 * 1.4; }
-      else if (p.str) { V[j3] = p.vx * p.str; V[j3 + 1] = p.vy * p.str; V[j3 + 2] = p.vz * p.str; }
+      if (p.flut) { const w = Math.sin(p.t * 11 + p.ph); V[j3] = w * p.s0 * .7; V[j3 + 1] = p.s0 * .3; V[j3 + 2] = Math.cos(p.t * 11 + p.ph) * p.s0 * .7; }
+      else if (p.str) { V[j3] = p.vx * p.str * .5; V[j3 + 1] = p.vy * p.str * .5; V[j3 + 2] = p.vz * p.str * .5; }
       else { V[j3] = p.sx; V[j3 + 1] = p.sy; V[j3 + 2] = p.sz; }
       n++;
     }

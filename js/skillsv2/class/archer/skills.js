@@ -421,22 +421,26 @@ function lastTick(e) { const h = e?.hits?.[0]; return h ? h.at + Math.max(0, (h.
 
 // ---- the moves the generic runtime does not make (the game's collision: p.moveBy stops at walls)
 // a hop: D m along her facing (negative: back) between t0 and t1, h m high at mid-air (Backstep Shot)
+// her own body only: a cast replayed for another player's body (net.js, visual only) never moves it here (their page does)
+const own = (c) => c.p === g().player;
+const mv = (c, p, x, z) => { if (own(c) && p.moveBy) p.moveBy(x, z); };
 function hop(X, c, D, t0, t1, h) {
   c.at(t0, null, () => { const p = c.p, f = p.facing, dx = Math.sin(f) * D, dz = Math.cos(f) * D, T = t1 - t0; let k0 = 0;
     X.W.trail(X.B(c), () => (c.done ? null : add(p.pos, { x: 0, y: .9 + (p.lift || 0), z: 0 })), T, { color: '#fff2c8', every: .035, size: .05, life: .3 });
-    c.kit.add(null, T, (en, k) => { const u = ease(k), d = u - k0; k0 = u; p.moveBy(dx * d, dz * d); p.lift = Math.sin(Math.PI * k) * h; if (k >= .999) { p.lift = 0; X.W.burst(X.B(c), add(p.pos, { x: 0, y: .1, z: 0 }), 4, { colors: ['#d8c8a8', '#efe4cc'], speed: 1.2, up: .5, life: .5, size: .1, add: false, grav: 2, alpha: .6 }); return false; } });
+    c.kit.add(null, T, (en, k) => { const u = ease(k), d = u - k0; k0 = u; mv(c, p, dx * d, dz * d); if (own(c)) p.lift = Math.sin(Math.PI * k) * h; if (k >= .999) { if (own(c)) p.lift = 0; X.W.burst(X.B(c), add(p.pos, { x: 0, y: .1, z: 0 }), 4, { colors: ['#d8c8a8', '#efe4cc'], speed: 1.2, up: .5, life: .5, size: .1, add: false, grav: 2, alpha: .6 }); return false; } });
     c.liftOwner = true; });
 }
 // a strafe: D m to her left (or right, whichever side is free) between t0 and t1 (Parthian Shot)
 function strafe(X, c, D, t0, t1) {
   c.at(t0, null, () => { const p = c.p, f = p.facing; let s = c._arc.side0 ?? (Math.random() < .5 ? 1 : -1); c._arc.side0 = -s;
     const rx = Math.cos(f) * s, rz = -Math.sin(f) * s, T = t1 - t0; let k0 = 0;
-    c.kit.add(null, T, (en, k) => { const u = ease(k), d = u - k0; k0 = u; p.moveBy(rx * D * d, rz * D * d); if (R1() < .4) X.W.burst(X.B(c), { x: p.pos.x, y: X.ground(p.pos.x, p.pos.z, p.pos.y) + .08, z: p.pos.z }, 1, { colors: ['#d8c8a8'], speed: .8, up: .4, life: .5, size: .12, add: false, alpha: .45 }); if (k >= .999) return false; }); });
+    c.kit.add(null, T, (en, k) => { const u = ease(k), d = u - k0; k0 = u; mv(c, p, rx * D * d, rz * D * d); if (R1() < .4) X.W.burst(X.B(c), { x: p.pos.x, y: X.ground(p.pos.x, p.pos.z, p.pos.y) + .08, z: p.pos.z }, 1, { colors: ['#d8c8a8'], speed: .8, up: .4, life: .5, size: .12, add: false, alpha: .45 }); if (k >= .999) return false; }); });
 }
 // a recoil: slides her back D m over T s after a heavy release (Primordial Shot)
-function recoil(X, c, D, T) { const p = c.p, f = p.facing; let k0 = 0; c.kit.add(null, T, (en, k) => { const u = 1 - (1 - k) ** 2, d = u - k0; k0 = u; p.moveBy(-Math.sin(f) * D * d, -Math.cos(f) * D * d); if (k >= .999) return false; }); X.W.burst(X.B(c), { x: p.pos.x, y: p.pos.y + .1, z: p.pos.z }, 4, { colors: ['#d8d0c0'], speed: 1.6, up: .4, life: .6, size: .14, add: false, alpha: .5 }); }
+function recoil(X, c, D, T) { const p = c.p, f = p.facing; let k0 = 0; c.kit.add(null, T, (en, k) => { const u = 1 - (1 - k) ** 2, d = u - k0; k0 = u; mv(c, p, -Math.sin(f) * D * d, -Math.cos(f) * D * d); if (k >= .999) return false; }); X.W.burst(X.B(c), { x: p.pos.x, y: p.pos.y + .1, z: p.pos.z }, 4, { colors: ['#d8d0c0'], speed: 1.6, up: .4, life: .6, size: .14, add: false, alpha: .5 }); }
 // a hover for d s (Icarus' Ascent): her body lifted by fxLift (the game's own visual lift), eased in and out, put back after
 function hover(X, c, d, h) {
+  if (!own(c)) return; // (another player's body: their page lifts it)
   const p = c.p; let mine = 0;
   X.W.ent(d, (e, k) => { if (p.dead) { if (p.fxLift === mine) p.fxLift = 0; return false; } const u = Math.min(1, e.t / .5) * (k > .9 ? (1 - k) / .1 : 1), v = h * ease(u) + Math.sin(e.t * 2.4) * .06 * u; if ((p.fxLift || 0) === mine || !p.fxLift) { p.fxLift = v; mine = v; } }, () => { if (p.fxLift === mine) p.fxLift = 0; }, null, null);
 }

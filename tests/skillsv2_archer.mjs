@@ -20,7 +20,7 @@
 import { writeFile } from 'node:fs/promises';
 import { ROOT, serve, browserUp, openGame, ok, tally, quiet } from './jobs_testkit.mjs';
 
-const PORT = +(process.env.PORT || 12840), SHEET = !!process.env.SHEET;
+const PORT = +(process.env.PORT || 12840), SHEET = !!process.env.SHEET, ONLY = (process.env.ONLY || '').split(',').filter(Boolean); // (ONLY: a few ids, for the sheet's look)
 const OUT = process.env.OUT || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/skills-archer.png';
 const srv = await serve(ROOT, PORT);
 const browser = await browserUp();
@@ -33,20 +33,22 @@ const EQUIP = async () => {
   return { bow: !!p.rig?._bowS };
 };
 
-const CAST_ARCHER = async (sheet) => {
+const CAST_ARCHER = async ([sheet, only]) => {
   const g = __g, A = g.skillsV2, R = A.runtime, C = A.catalog, P = A.archer, { castSkill } = await import('/js/skills.js');
   const { SKILLS } = await import('/js/weapons.js');
   const p = g.player, H = g.hero, x0 = p.pos.x, y0 = p.pos.y, z0 = p.pos.z, dt = 1 / 60, r = p.rig;
   g.paused = true; g.townPeace = false; g.godmode = true;
-  const foes = [0, 1, 2].map(() => { const f = g.spawnEnemy('boar', x0, z0 + 3, { level: 100, spawnFx: false }); f.update = () => {}; f.state = 'idle'; return f; });
+  const spawn = () => [0, 1, 2].map(() => { const f = g.spawnEnemy('boar', x0, z0 + 3, { level: 100, spawnFx: false }); f.update = () => {}; f.state = 'idle'; return f; });
+  let foes = spawn();
   const ev = []; g.skillCore.on((x) => { if (['strike', 'dotTick', 'sv2status', 'launch'].includes(x.type)) ev.push({ type: x.type, t: x.cast?.t ?? null, id: x.cast?.id ?? x.id, e: x.e || null, beu: x.beu ?? 0, k: x.k || null }); });
   const mineBoxes = (c) => { let n = 0; const look = (o) => o?.traverse?.((q) => { if (q.isMesh && q.geometry?.type === 'BoxGeometry' && q.visible) n++; }); for (const o of c?.owned || []) look(o.obj || o); for (const e of P.W.ents) look(e.obj); for (const m of [P.W.add.mesh, P.W.norm.mesh]) look(m); return n; }; // (her pack's own objects and the cast's kit pieces; the buffs' looks are package B's)
   const arrowsNow = () => { let n = 0; g.scene.traverse((o) => { if (o.userData?.arc === 'arrow' && o.visible) n++; }); return n; };
   const undo = () => { if (r._undo) { for (const [o, q, ps] of r._undo) { o.quaternion.copy(q); o.position.copy(ps); } r._undo = null; } };
   const out = [], frames = [];
-  for (const rec of C.SKILLS.filter((x) => x.class === 'archer')) {
+  for (const rec of C.SKILLS.filter((x) => x.class === 'archer' && (!only.length || only.includes(x.skill_id)))) {
     const id = rec.skill_id, A2 = rec.range_and_area, dmg = (rec.damage_or_heal_scaling?.beu_per_target || 0) > 0, plan = P.plans[id];
     p.pos.set(x0, y0, z0); p.lift = 0; p.fxLift = 0; p.facing = 0; p.skillT = -1; p.skillId = null; p.atk = -1; p.roll = -1; p.inv = 0; p.dead = false;
+    if (sheet) { for (const f of foes) { f.dead = true; f.rig?.root && (f.rig.root.visible = false); } g.enemies = g.enemies.filter((e) => !foes.includes(e)); foes = spawn(); } // (the sheet: fresh foes, no flash or status look left from the skill before)
     const d = Math.max(3, Math.min(7, (A2.range_m || 2.4) * .5));
     foes.forEach((f, i) => { f.dead = false; f.hp = f.maxHp = 1e9; f.pos.set(x0 + (i === 1 ? -.8 : i === 2 ? .8 : 0), y0, z0 + d + (i ? .4 : 0)); f.knock?.set(0, 0, 0); f.vy = 0; if (!g.enemies.includes(f)) g.enemies.push(f); });
     R.learn(id); const s = SKILLS[id];
@@ -56,9 +58,9 @@ const CAST_ARCHER = async (sheet) => {
     r._arcBow = null; const casted = castSkill(g, id), c = g.skillCore.casts.find((x) => x.id === id && !x.done);
     let steps = 0, langOk = false, drawn = 0, maxI = 0, peak = 0, max = c?._arc?.B?.max || 0, arrows = 0, boxMore = 0, tile = false, generic = 0, shotT = null;
     const T = Math.max(1.2, s.dur + 1.2, (rec.duration || 0) + 1.5), hf = rec.animation_spec.hit_frame_s;
-    const capT = sheet ? Math.min(Math.max(.12, plan.first + (plan.charge ? -.04 : .07)), Math.max(.12, s.dur - .02)) : -1;
+    const capT = sheet ? (plan.charge ? Math.max(.12, plan.first - .04) : rec.slot === 'mob' ? Math.max(.08, plan.first + .04) : hf + .1) : -1; // (a charge at full draw, a move as it leaves, the rest just after the hit)
     while (steps * dt < 16 && (steps * dt < T || g.skillCore.live(id).length)) {
-      undo(); r._fn = (r._fn || 0) + 1; if (p.skillT >= 0) { p.skillT += dt / (p.skillDur || .5); if (p.skillT >= 1) { p.skillT = -1; p.anim.skill = null; } } g.time += dt; g.skillFx.update(dt, null); steps++; // (the game's own frame stood in for: its pose put back, a new frame number, so the v2 pose lays over it)
+      undo(); r._fn = (r._fn || 0) + 1; if (p.skillT >= 0) { p.skillT += dt / (p.skillDur || .5); if (p.skillT >= 1) { p.skillT = -1; p.anim.skill = null; } } g.time += dt; g.skillFx.update(dt, null); steps++; if (sheet) for (let i = g.updaters.length - 1; i >= 0; i--) if (g.updaters[i].fn(dt) === false) g.updaters.splice(i, 1); // (the sheet: the game's updaters too, so a foe's hit flash fades) // (the game's own frame stood in for: its pose put back, a new frame number, so the v2 pose lays over it)
       const tt = steps * dt, B = r._arcBow;
       if (r._sv2At?.lang === 'arc:' + id) langOk = true;
       if (B && B.i === 0) drawn = Math.max(drawn, B.p);
@@ -91,7 +93,7 @@ const CAST_ARCHER = async (sheet) => {
 let N_ARC = 0;
 function judge(rows, errors, warns) {
   const DT = 1 / 60 + 1e-6, bad = (f) => rows.filter((r) => !f(r)).map((r) => r.id);
-  ok(`all ${rows.length} archer records cast through castSkill`, rows.length === N_ARC && rows.every((r) => r.casted), bad((r) => r.casted));
+  ok(`all ${rows.length} archer records cast through castSkill`, (rows.length === N_ARC || ONLY.length > 0) && rows.every((r) => r.casted), bad((r) => r.casted));
   ok('pose: each plays its own archer pose (arc:<id>)', rows.every((r) => r.langOk), bad((r) => r.langOk));
   ok('pose: the bow is drawn to her cheek before the first shot (a snap shot in its first .1 s: most of the way)', rows.every((r) => r.drawn >= (r.first < .1 ? .8 : .95)), rows.filter((r) => r.drawn < (r.first < .1 ? .8 : .95)).map((r) => [r.id, r.drawn]));
   ok('pose: every shot of the plan is loosed (the string released on each)', rows.every((r) => r.released === r.shots && r.maxI === r.shots), rows.filter((r) => !(r.released === r.shots && r.maxI === r.shots)).map((r) => [r.id, r.shots, r.released, r.maxI]));
@@ -128,7 +130,7 @@ function judge(rows, errors, warns) {
 
 // ------------------------------------------------------------------------------------------------ on
 {
-  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 300, q: '&skillsv2=1&sv2cls=archer', label: 'on', w: SHEET ? 960 : 1280, h: SHEET ? 640 : 720 });
+  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 300, q: '&skillsv2=1&sv2cls=archer' + (SHEET ? '&gfx=high' : ''), label: 'on', w: SHEET ? 960 : 1280, h: SHEET ? 640 : 720 });
   const warns = []; page.on('console', (m) => { if (m.type() === 'warning' && /archer|^skill /.test(m.text())) warns.push(m.text().slice(0, 300)); });
   await quiet(page);
   await page.waitForFunction(() => window.__g?.skillsV2?.archer, null, { timeout: 120000 });
@@ -151,7 +153,7 @@ function judge(rows, errors, warns) {
   ok('saves: old archer skills on the bar become their v2 records (slots and ultimate)', sv.now.s0 === 'arc1_double' && sv.now.s1 === 'arc2_power' && sv.now.s3 === 'arc2_ult' && sv.now.ult === 'arc2_ult' && sv.now.has, sv);
   ok('saves: the save writes the old ids back in those slots (a page without v2 loads it as before)', sv.back.s0 === 'arc_double_shot' && sv.back.s1 === 'arc_power_shot' && sv.back.s3 === 'arc_moonvolley' && sv.back.ult === 'arc_moonvolley' && sv.live === 'arc1_double', sv);
   if (SHEET) await sheetSetup(page);
-  const t0 = Date.now(), res = await page.evaluate(CAST_ARCHER, SHEET);
+  const t0 = Date.now(), res = await page.evaluate(CAST_ARCHER, [SHEET, ONLY]);
   console.log(`      ${res.out.length} casts in ${Math.round((Date.now() - t0) / 1000)} s`);
   judge(res.out, errors, warns);
   if (process.env.DUMP) console.log(JSON.stringify(res.out.map((r) => [r.id, r.made, r.peak, r.max, r.arrows, r.drawn, r.released, r.shots]), null, 0));
@@ -164,14 +166,16 @@ function judge(rows, errors, warns) {
 // and her foes into an 8 x 5 grid with the skill's name
 async function sheetSetup(page) {
   await page.evaluate(() => {
-    const g = __g, cells = window.__cells = [], cw = 240, ch = 180;
+    const g = __g, cells = window.__cells = [], cw = 200, ch = 150;
     window.__snap = async (id) => {
-      const p = g.player, cam = g.camera, f = p.facing, R = g.renderer;
-      const tx = p.pos.x + Math.sin(f) * 2.2, tz = p.pos.z + Math.cos(f) * 2.2;
-      cam.position.set(tx + Math.cos(f) * -6.2 - Math.sin(f) * 2.2, p.pos.y + 3.6, tz - Math.sin(f) * -6.2 - Math.cos(f) * 2.2);
-      cam.lookAt(tx, p.pos.y + 1.1, tz); cam.updateMatrixWorld();
-      R.render(g.scene, cam);
-      const src = R.domElement, W = src.width, H = src.height, w = Math.round(W * .62), h = Math.round(w * ch / cw);
+      const p = g.player, R = g.R, cam = R.camera, f = p.facing;
+      const fx = Math.sin(f), fz = Math.cos(f), rx = -fz, rz = fx; // (her forward and her right: the bow is in her right hand... she turns side-on, so we look from her front-right)
+      const tx = p.pos.x + fx * 1.5, tz = p.pos.z + fz * 1.5, ty = p.pos.y + 1.0;
+      cam.position.set(tx + rx * 8.4 - fx * 1.6, ty + 3.8, tz + rz * 8.4 - fz * 1.6); cam.up.set(0, 1, 0);
+      cam.lookAt(tx, ty, tz); cam.updateMatrixWorld(); cam.updateProjectionMatrix?.();
+      const U = R.post.uniforms, keep = [U.fade.value, U.flash.value]; U.fade.value = 0; U.flash.value = 0; // (the paused page's own fade is not the skill's)
+      R.render(g.scene); U.fade.value = keep[0]; U.flash.value = keep[1];
+      const src = R.renderer?.domElement || document.querySelector('canvas'), W = src.width, H = src.height, w = Math.round(W * .8), h = Math.round(w * ch / cw);
       const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
       cv.getContext('2d').drawImage(src, (W - w) / 2, (H - h) / 2 - H * .02, w, h, 0, 0, cw, ch);
       cells.push({ id, cv });
@@ -180,13 +184,13 @@ async function sheetSetup(page) {
 }
 async function sheetSave(page) {
   const b64 = await page.evaluate(() => {
-    const cells = window.__cells, C = __g.skillsV2.catalog, cw = 240, ch = 180, cols = 8, rows = Math.ceil(cells.length / cols);
+    const cells = window.__cells, C = __g.skillsV2.catalog, cw = 200, ch = 150, cols = 8, rows = Math.ceil(cells.length / cols);
     const out = document.createElement('canvas'); out.width = cols * cw; out.height = rows * ch; const x = out.getContext('2d');
     x.fillStyle = '#101418'; x.fillRect(0, 0, out.width, out.height);
     cells.forEach((c, i) => {
       const X = (i % cols) * cw, Y = Math.floor(i / cols) * ch; x.drawImage(c.cv, X, Y);
       const r = C.skill(c.id), nm = (r?.name?.en || r?.name || c.id);
-      x.fillStyle = 'rgba(8,10,14,.62)'; x.fillRect(X, Y + ch - 20, cw, 20); x.fillStyle = '#f4ecd8'; x.font = '12px sans-serif'; x.fillText(`${c.id}  ${nm}`.slice(0, 38), X + 5, Y + ch - 6);
+      x.fillStyle = 'rgba(8,10,14,.62)'; x.fillRect(X, Y + ch - 20, cw, 20); x.fillStyle = '#f4ecd8'; x.font = '11px sans-serif'; x.fillText(`${nm}`.slice(0, 32), X + 5, Y + ch - 6);
       x.strokeStyle = '#000'; x.strokeRect(X + .5, Y + .5, cw - 1, ch - 1);
     });
     return out.toDataURL('image/png').split(',')[1];
