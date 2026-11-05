@@ -1,0 +1,110 @@
+// BETA ONLINE: the boat from Prote to Elaia (Roy 05.11, starting-island-brief.md: "a small automatic boat, a fade, and she is
+// in the main world near Elaia"). Nausithous rows her out from Skala's pier in his boat (props.js makeBoat, build.js
+// buildBoat) with her own figure aboard (g.heroRig: her body), the camera following; the screen fades, and she wakes on
+// Elaia's quay (startisle.js arrivalOf), facing the town.
+// ONCE ONLY, and never twice at the same time: a guard (busy) for the window, the flag g.flags.si.left for the save. The
+// server's half (server/supabase/migrations/20261123120000_starting_island.sql: start_isle_depart) checks the quest, the level
+// and that she has not left already, moves her saved place to the quay and gives the new rev, so a second window, a second
+// click or a reload half-way cannot take her across twice or leave her between. Without that function (the migration not
+// applied yet) the same thing is done by the page alone: the flag and the place saved at once (and checked again on load:
+// index.js settleOnLoad). Returns true when she has arrived.
+import * as THREE from '../../three.module.min.js';
+import { animateRig } from '../../models.js';
+import { makeFisherman } from '../../cast.js';
+import { online as client } from '../client.js';
+import { t } from '../../i18n.js';
+import { pierOf, arrivalOf } from '../../startisle.js';
+import { TX } from './content.js';
+
+export const VOYAGE = { sail: 7.5, speed: 6, minLevel: 8 };
+// the server's answers that mean "no" (the rest: the function is not there yet, or the network: the page goes on alone)
+const REFUSE = new Set(['ISLE_NOT_READY', 'ISLE_LEVEL_LOW', 'ISLE_NOT_HERE', 'NOT_FOUND', 'NOT_SIGNED_IN', 'STALE_REV']);
+let busy = false;
+export const voyageBusy = () => busy;
+
+// ask the server (when there is one): 'ok' (it moved her: rev), 'refused' (code), or 'local' (no server function / no server)
+async function depart(g) {
+  const sess = g.online, id = g.onlineChar?.id;
+  if (!sess || !id) return { how: 'local' };
+  let rev = null;
+  try {
+    try { await g.onlineProgress?.flush?.(); } catch { /* the level is the server's anyway */ }
+    rev = await sess.freeze(g.onlineRecord?.());
+    const r = await client.rpc('start_isle_depart', { p_id: id, p_rev: rev });
+    const nr = Number.isInteger(r) ? r : Number.isInteger(r?.rev) ? r.rev : null;
+    return { how: 'ok', rev: nr };
+  } catch (e) {
+    const code = e?.code || '';
+    if (REFUSE.has(code) || /^ISLE_/.test(code)) { sess.thaw(); return { how: 'refused', code }; }
+    return { how: 'local', code, thaw: true };
+  }
+}
+
+// the whole crossing. `B` is the moored boat's feature (build.js buildBoat: B.boat, B.home), `done()` advances the quest
+export async function sail(g, B, { onArrive } = {}) {
+  if (busy) return false;
+  const F = (g.flags.si ||= {});
+  if (F.left) return false;
+  busy = true;
+  const S = g.S, p = g.player, P = pierOf(), AR = arrivalOf();
+  try {
+    if (!AR) return false;
+    const r = await depart(g);
+    if (r.how === 'refused') { g.ui?.toast?.(t(TX.boatRefused), 5000); return false; }
+    // she is leaving: the flag first (a reload from here on lands her in Elaia: index.js settleOnLoad)
+    F.left = 1; F.leftAt = Date.now();
+    g.cutscene = true;
+    await S.fade(1, .6);
+    // aboard: her figure in the boat (the real one stays hidden on the pier until the fade), the boatman at the oars
+    const boat = B?.boat; let her = null, man = null;
+    if (boat) {
+      B.sailing = true;
+      try { her = g.heroRig?.(); } catch { her = null; }
+      if (her) { boat.add(her.root); her.root.position.set(0, .35, -.6); her.root.rotation.y = 0; }
+      try { man = makeFisherman(); boat.add(man.root); man.root.position.set(0, .3, 1.3); man.root.rotation.y = Math.PI; } catch { man = null; }
+      boat.position.set(P.moor.x, .05, P.moor.z); boat.rotation.set(0, P.a, 0);
+    }
+    p.rig.root.visible = false;
+    const look = new THREE.Vector3(), cam = new THREE.Vector3();
+    let tt = 0;
+    const up = { fn: (dt) => {
+      tt += dt;
+      if (boat) {
+        const v = Math.min(VOYAGE.speed, tt * 2.2);
+        boat.position.x += Math.sin(P.a) * v * dt; boat.position.z += Math.cos(P.a) * v * dt;
+        boat.position.y = .05 + Math.sin(tt * 1.6) * .08; boat.rotation.set(Math.sin(tt * 1.2) * .04, P.a, Math.sin(tt * 1.4) * .05);
+        if (her) animateRig(her, dt, { moving: false, calm: true });
+        if (man) animateRig(man, dt, { moving: false, row: true });
+        look.set(boat.position.x, 1.2, boat.position.z);
+        cam.set(boat.position.x - Math.sin(P.a - .7) * 13, 6.5, boat.position.z - Math.cos(P.a - .7) * 13);
+        S.camTo(cam, look, 3);
+      }
+      return busy;
+    } };
+    g.updaters.push(up);
+    await S.fade(0, .8);
+    await S.say('si_boatman', TX.boatLines[0]);
+    await S.wait(Math.max(1.5, VOYAGE.sail - 3));
+    await S.fade(1, 1.1);
+    // across: on the quay, facing the town
+    if (her) her.root.removeFromParent();
+    if (man) man.root.removeFromParent();
+    if (B) { B.sailing = false; }
+    await g.teleport?.(AR.x, AR.z);
+    p.facing = AR.facing; p.rig.root.visible = true;
+    g.checkpoint = { x: AR.x, z: AR.z };
+    S.camFollow(20);
+    onArrive?.();
+    // the save: the server's rev when it moved her, else the page's own save now
+    if (r.how === 'ok') await g.online?.thaw?.(r.rev ?? undefined);
+    else { if (r.thaw) g.online?.thaw?.(); const rec = g.onlineRecord?.(); if (rec && g.online?.save && !g.online.stale) await g.online.save(rec, { now: true }); else g.autosave?.(); }
+    g.cutscene = false;
+    await S.fade(0, 1.2);
+    g.ui?.toast?.(t(TX.arrived), 7000);
+    return true;
+  } catch (e) {
+    console.warn('[startisle] voyage', e);
+    g.cutscene = false; if (p?.rig) p.rig.root.visible = true; S.fade?.(0, .4);
+    return !!F.left;
+  } finally { busy = false; }
+}

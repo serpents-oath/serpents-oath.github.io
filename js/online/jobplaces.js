@@ -207,7 +207,7 @@ class People {
     }
     if (F.chironMet && this.elaia) { const pin = (g.mapPins ||= new Map()); if (!pin.has('chiron')) pin.set('chiron', { x: this.elaia.x, z: this.elaia.z, kind: 'chiron', name: t(PEOPLE.chiron.n), sub: t(PEOPLE.chiron.title) }); }
     // his arrival (14.1): level 8 and no job yet (17.4: a beta character past 10 without one meets him at once)
-    if (!F.chironMet && this.elaia && (H.level >= 8 || J.active) && g.state === 'play' && !g.cutscene && !g.world.realm && !g.storyFight && !g.inCombat?.() && !this.arriving && !g.ui?.modal) this.arrive(); // (not in the middle of a fight: he waits until she is free)
+    if (!F.chironMet && this.elaia && (H.level >= 8 || J.active) && !g.startIsle?.here?.() && g.state === 'play' && !g.cutscene && !g.world.realm && !g.storyFight && !g.inCombat?.() && !this.arriving && !g.ui?.modal) this.arrive(); // (not in the middle of a fight: he waits until she is free)
   }
   async arrive() {
     const g = this.g, F = g.flags.jp, pl = g.player.pos, E = this.elaia; this.arriving = true;
@@ -254,6 +254,7 @@ class People {
   }
   async talkChiron(p) {
     const g = this.g, S = g.S, J = g.jobs, H = g.hero, jq = this.jq, say = (x) => S.say('chiron', x);
+    await g.startIsle?.chironHandoff?.(); // (Roy 05.11: Lykon's letter from the starting island first, then his words as ever)
     if (!jq.done('q_four_paths') && !jq.act('q_four_paths') || jq.stepOf('q_four_paths') === 'chiron') {
       if (!jq.act('q_four_paths')) jq.begin('q_four_paths', PEOPLE.chiron.n);
       await S.talk(CHIRON_LINES.map((l) => ['chiron', l]));

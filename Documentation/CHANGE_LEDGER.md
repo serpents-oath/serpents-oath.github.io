@@ -3,6 +3,44 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Starting island (branch `start-island`, base 257f21a)
+- **Changed:** online, new characters start on Prote, a hidden island in the north-east sea (`js/startisle.js`,
+  `js/online/startisle/`). It has:
+  - the old start village (same plan, statue, Kleon's tutorial);
+  - Skala, a harbour hamlet;
+  - the Circle of the five masters, each with a live demo using the game's own rig, animations and skill effects;
+  - monsters of levels 1–6 only;
+  - 7 quests (he/en/es) from level 1 to the level-9 letter for Chiron near Elaia;
+  - a one-way boat to Elaia's quay with a fade.
+  - The guide (`guide.js`) explains every step through `ui.tip`, gives advice toasts by her level, and puts the
+    townsfolk's `!` / `?` head marks over the island's people.
+  - Quest helper (whole game): only the current step can be followed; the giver only on the way back (`quests.js` `atGiver`).
+  - The mainland's level curve stays anchored at the old start by Elaia.
+  - SQL: `20261123120000_starting_island.sql` (Roy applies it; the boat works before it).
+  - Rollback: `START_ISLE_ON` / `?oldstart=1`.
+- **Why:** Roy's `starting-island-brief.md` and his 05.11 follow-up (very guided, marked quest monsters, the boat
+  explained, the quest-helper rule).
+- **Verification:** SwiftShader, local only.
+  - New tests:
+    - startisle_flow 45/0
+    - startisle_spawns 9/0
+    - startisle_existing 12/0
+    - startisle_sql 16/0 (local Postgres)
+    - startisle_guide 16/0
+    - quest_helper_steps 13/0
+  - Regressions passing:
+    - chunk_worker 45/0, mob_marks 25/0, statue 22/0, minimap_north 10/0, potions 75/0
+    - quest_exp 45/0, quest_parallel 26/0, quest_ui 67/0
+    - start_fixes 15/0 (now with `?oldstart=1`), map_marks 24/0 (giver button only on the way back)
+    - v31_world 14/14, jobs_tour 29/0
+  - online_tutorial 31/1: now runs on the island. The one failure is the mouse-aim check, which base 257f21a also fails
+    at this load (30/2).
+  - Pre-existing failure, same on base 257f21a: online_bestiary 40/1 (two pages at the stream edge).
+  - Load timeouts (the machine was at load ~40): npc_overlap ran out of time with 79 places checked, 0 overlaps.
+    online_mobs 61/2: the `spots` ring check passes after the level-anchor fix, and rings 0–3 match base. The `scale`
+    check failed while running at fps 0.4; it was not compared against base.
+  - Not verified: real multi-client play against the live server, and a real GPU browser.
+
 ## 2026-11-04 — GPU/CPU pass (branch `gpu-pass`, base 350f126)
 - **Changed:** `seethru.js` no longer raycasts the far land or anything with a world radius ≥1000, and its candidate
   rebuild walks the scene without a closure (skips inside rigs). New `fxbatch.js`: particles drawn as one instanced

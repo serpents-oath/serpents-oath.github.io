@@ -105,6 +105,7 @@ function spotNear(g, x, z, dir, dist) {
 export function runTutorial(g, S, o = {}) {
   const F = g.flags;
   if (F.tutDone || g.hero.level > 5) return null; // (a character past the start never sees it)
+  if (g.startIsle?.on && !g.startIsle.here()) return null; // (Roy 05.11: the lessons are on the starting island; one who is elsewhere, an older character, does not get them there)
   const st = F.tut ||= { s: 0, k: 0 };
   const hint = (h, ms = 7000) => g.ui?.toast?.(t(h), ms, 'centre');
   const save = () => g.autosave?.();
@@ -244,10 +245,11 @@ export function runTutorial(g, S, o = {}) {
     if (st.s === 7) {
       await S.reach(ePt, 3.4);
       await meet();
-      await talk(TX.back2);
+      await talk(g.startIsle?.on && g.startIsle.here() ? g.startIsle.kleonEnd : TX.back2); // (on the starting island: to the Circle of the Masters, online/startisle)
       S.give('potion_hp', 3); S.give('potion_mp', 2);
       S.exp(Math.round(questExp(1) * ONLINE_QUEST_EXP)); // (a level-1 quest by pacing.js questExp (Roy 2.11), x1.5 online as every quest: 473)
       F.tutDone = 1; delete F.tut;
+      g.startIsle?.afterTutorial?.(); // (the island's first quest: the five masters)
       bounds.off();
       refresh(); save();
       hint(hints.next, 12000);

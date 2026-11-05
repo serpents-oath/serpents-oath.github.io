@@ -1360,7 +1360,7 @@ export function createUI(root) {
           <i class="dot" aria-hidden="true"></i><b>${tx(q.title)}</b>${mn && cur?.progress != null ? `<em class="tk-mp">${esc(cur.progress)}</em>` : ''}</button>
           <button type="button" class="tk-min" data-id="${esc(q.id)}" aria-pressed="${mn}" aria-label="${esc(tx(mn ? TK.unmin : TK.min))}" title="${esc(tx(mn ? TK.unmin : TK.min))}"><i aria-hidden="true"></i></button></div>
         ${mn ? '' : `<ul class="tk-steps">${steps.map(stepHtml).join('')}</ul>`}
-        ${!mn && q.giver && q.back !== false && (q.tracked || q.ready) ? `<button class="tk-giver${q.toGiver ? ' on' : ''}" data-id="${esc(q.id)}" aria-pressed="${!!q.toGiver}" title="${esc(tx(TK.goGiver))}">${ico(q.ready ? 'qmark' : 'qmark-dim', 1)}<span>${tx(TK.giver(q.giver, q.giverPlace))}</span></button>` : ''}
+        ${!mn && q.giver && q.back !== false && q.ready ? /* (Roy 05.11: the giver only once the quest is on its way back) */ `<button class="tk-giver${q.toGiver ? ' on' : ''}" data-id="${esc(q.id)}" aria-pressed="${!!q.toGiver}" title="${esc(tx(TK.goGiver))}">${ico(q.ready ? 'qmark' : 'qmark-dim', 1)}<span>${tx(TK.giver(q.giver, q.giverPlace))}</span></button>` : ''}
       </div>`;
     }).join('') + '</div>';
     $('.tk-head', tracker).onclick = () => {

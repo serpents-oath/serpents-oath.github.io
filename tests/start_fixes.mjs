@@ -1,7 +1,8 @@
 // Roy 27.10 (BETA ONLINE play-test): 6 "you aren't supposed to get all the MOUNTS at the start", 7 "the starting village
 // needs to be next to ELAIA", 8 "the village NPCs shouldn't walk through water".
 //   online: the start hamlet (poi.js startHamlet) just outside Elaia's wall, the spawn beside it (online/play.js
-//     onlineSpawn); a fresh character owns no mount and the satchel lists none (vehicles.js onlineMounts / mountCollection);
+//     onlineSpawn), checked with ?oldstart=1 (Roy 05.11: new characters now start on the starting island, js/startisle.js;
+//     this placement is its rollback, and tests/startisle_flow.mjs checks the island's); a fresh character owns no mount and the satchel lists none (vehicles.js onlineMounts / mountCollection);
 //     a save owning all nine is cut back to the Bronze Warhorse; the townsfolk and the crowds of Elaia (its canal) never
 //     stand in water, sampled over time
 //   campaign: no start hamlet (the campaign's world unchanged), every mount still in the satchel's catalogue, and the
@@ -52,7 +53,7 @@ async function watch(page, at, secs) {
 
 // ------------------------------------------------------------------ online
 {
-  const page = await boot('&mode=online&story=ch2&place=elaia');
+  const page = await boot('&mode=online&story=ch2&place=elaia&oldstart=1'); // (the old start beside Elaia: the starting island's rollback switch)
   const st = await page.evaluate(async () => {
     const T = await import('/js/terrain.js'), { onlineSpawn } = await import('/js/online/play.js');
     const S = __g.poi.towns.find((s) => s.id === 'elaia'), E = T.PLACES.elaia, sp = onlineSpawn(__g, T), H = __g.poiHamlets.find((h) => h.id === sp.hamlet);

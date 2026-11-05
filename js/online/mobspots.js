@@ -126,8 +126,8 @@ export class MobSpots {
     const H = this.g.poiHamlets; if (!H) return true;
     let c = (this.clr ||= new Map()).get(S.id);
     if (c === undefined) {
-      const st = this.g.onlineLevels?.startPoint?.();
-      c = !(st && Math.hypot(S.x - st.x, S.z - st.z) < START_CLEAR) && !H.some((h) => Math.hypot(S.x - h.cx, S.z - h.cz) < HAMLET_CLEAR);
+      const st = this.g.onlineLevels?.startPoint?.(), si = this.g.startIsle?.on ? this.g.startIsle.spawn?.() : null; // (and the starting island's spawn, online/startisle)
+      c = !(st && Math.hypot(S.x - st.x, S.z - st.z) < START_CLEAR) && !(si && Math.hypot(S.x - si.x, S.z - si.z) < START_CLEAR) && !H.some((h) => Math.hypot(S.x - h.cx, S.z - h.cz) < HAMLET_CLEAR);
       this.clr.set(S.id, c);
     }
     return c;

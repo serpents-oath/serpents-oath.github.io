@@ -21,6 +21,7 @@
 // seeded streams and the land (onlineLevelAt), never Math.random.
 import * as THREE from '../three.module.min.js';
 import { L } from '../text.js';
+import { onIsle, ISLE } from '../startisle.js'; // Roy 05.11: the starting island holds levels 1-6 only
 
 // ------------------------------------------------------------------ rules
 export const SIZE = { at1: .85, at300: 1.65, pow: .8 }; // the body's scale over its base, by level
@@ -596,6 +597,7 @@ const gap = (L, B) => (L < B.lv[0] ? B.lv[0] - L : L > B.lv[1] ? L - B.lv[1] : 0
 export const ISLE_FAR = 900; // m from the nearest anchor: an island past this off the home land is the Far Isles'
 export function bandAt(x, z, lvl) {
   const A = anchors(), L = lvl ?? (levelFn ? levelFn(x, z) : OL.onlineLevelAt(x, z));
+  if (onIsle(x, z)) return { B: BAND_BY_ID.elaia, L }; // (the starting island: the Fields of Elaia's own species, startisle.js)
   const near = A.map((a) => [Math.hypot(x - a.x, z - a.z), a]).sort((p, q) => p[0] - q[0]).slice(0, 3);
   const cand = []; for (const [, a] of near) if (!cand.includes(a.B)) cand.push(a.B);
   const h = T.heightAt(x, z), m = Math.max(Math.abs(x), Math.abs(z)) / T.HALF;
@@ -611,8 +613,10 @@ const HAB = (biome) => { const b = T.B; return biome === b.BEACH || biome === b.
 export function listAt(x, z, biome, night, o = {}) {
   const { B, L } = bandAt(x, z, o.level);
   const c = Math.max(B.lv[0], Math.min(B.lv[1], L)), s = Math.max(2, (B.lv[1] - B.lv[0]) / 3), hab = biome != null ? HAB(biome) : null, out = [];
+  const isle = onIsle(x, z); // (the starting island: nothing over its top level, whatever the band holds)
   for (const R of B.rows) {
     if (R.elite || (R.hab === 'cave') !== !!o.cave || (R.night && !night && !o.cave)) continue;
+    if (isle && R.lv > ISLE.LV[1]) continue;
     const M = META_REF?.[R.id]; if (!M) continue;
     let w = (M.groupingType === 'solo' ? 1.5 : 2) * Math.exp(-Math.pow((R.lv - c) / s, 2)) + .05;
     if (R.hab && R.hab !== 'cave' && hab) w *= R.hab === hab ? 2.5 : .4;
@@ -639,7 +643,8 @@ export function seaBandAt(x, z, lvl) {
 // one of that sea's species for a spot's sea pack ([type, weight, packMin, packMax]), drawn with the spot's own seeded stream
 export function seaPick(x, z, rand = Math.random, lvl) {
   const { B, L } = seaBandAt(x, z, lvl), c = Math.max(B.lv[0], Math.min(B.lv[1], L)), s = Math.max(3, (B.lv[1] - B.lv[0]) / 3), list = [];
-  for (const R of B.rows) { const M = META_REF?.[R.id]; if (!M) continue; const [a, b] = M.pk || [1, 2]; list.push([R.id, Math.exp(-Math.pow((R.lv - c) / s, 2)) + .1, a, b]); }
+  const isle = onIsle(x, z); // (the starting island's waters: nothing over its top level)
+  for (const R of B.rows) { const M = META_REF?.[R.id]; if (!M || (isle && R.lv > ISLE.LV[1])) continue; const [a, b] = M.pk || [1, 2]; list.push([R.id, Math.exp(-Math.pow((R.lv - c) / s, 2)) + .1, a, b]); }
   const tot = list.reduce((q, e) => q + e[1], 0); if (!tot) return null;
   let r = rand() * tot; for (const e of list) { r -= e[1]; if (r <= 0) return e; }
   return list[list.length - 1];

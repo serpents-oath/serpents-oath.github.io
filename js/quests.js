@@ -1352,8 +1352,14 @@ export class Quests {
   track(id, guide = 'step') {
     if (id === 'story') { this.follow = false; return true; } // the story always has its arrow: this only puts the yellow one away
     if (!this.act[id]) return false;
+    if (guide === 'giver' && !this.atGiver(BY[id])) return false; // (Roy 05.11: the giver only once the quest is on its way back to him)
     this.tracked = id; this.follow = true; this.guide = guide === 'giver' && !BY[id]?.noReturn ? 'giver' : 'step'; return true; // (a quest that never goes back to its giver has no way back to show)
   }
+  // Roy 05.11 (the quest helper): only the step she is on may be pointed at. The way back to the giver is that step only
+  // once she is on it (a 'return' step); before that the giver is a step not reached yet, and a 'giver' guide saved earlier
+  // falls back to the current step
+  atGiver(q) { return !!q && !q.noReturn && !!this.act[q.id] && this.step(q)?.k === 'return'; }
+  guideOf(q) { return this.guide === 'giver' && this.atGiver(q) ? 'giver' : 'step'; }
   // a step's anchor in the world: a chest, a shrine, an offering spot, a lost thing, a place to look at.
   // The first step keeps the quest's own key (older saves); later steps get their own.
   spotKey(q, s) { const i = q.steps.indexOf(s); return i <= 0 ? q.id : q.id + ':' + i; }
@@ -1510,6 +1516,13 @@ export class Quests {
       if (v.tutSign || !v.questSign || v.hidden || !v.rig?.root?.visible) continue;
       const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < (v.pos === tg ? 120 : v.questSign === 'wait' ? 30 : 56)) near.push([d, v, v.questSign, v.pos]);
     }
+    // BETA ONLINE (Roy 05.11): people who are not townsfolk but give quests (online/startisle/guide.js g.questFolk: the
+    // starting island's) wear the same marks; each has pos, rig and questSign
+    if (show) for (const v of g.questFolk?.() || []) {
+      if (!v.questSign || !v.rig?.root?.visible) continue;
+      if (tg && Math.hypot(v.pos.x - tg.x, v.pos.z - tg.z) < 1.5) tgWho = v;
+      const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < (tgWho === v ? 120 : v.questSign === 'wait' ? 30 : 56)) near.push([d, v, v.questSign, v.pos]);
+    }
     // round 23 (Roy): the tutorial's sellers (story.js sets npc.tutSign until V buys there) wear a '!' from further off
     // (a story errand: round 33), over the temple door when the priest keeps shop inside; only those, never every seller
     if (show) for (const v of tutSellers(g)) {
@@ -1607,7 +1620,7 @@ export class Quests {
   markTarget() {
     if (!this.follow || !this.tracked || !this.act[this.tracked]) return null;
     const q = BY[this.tracked];
-    const tg = this.guide === 'giver' && !q.noReturn ? this.giverAt(q) : this.targetOf(q);
+    const tg = this.guideOf(q) === 'giver' ? this.giverAt(q) : this.targetOf(q);
     return tg && !tg.inside ? tg : null;
   }
   stepText(q) {
@@ -1660,7 +1673,7 @@ export class Quests {
       return {
         id, title: q.title, text: this.stepText(q), progress: this.progressOf(q), tracked: on, night: !!s?.night,
         giver: this.act[id].giver || L('נותן המשימה', 'the quest giver'), giverPlace: P(q.giver.place)?.name || null, back: !q.noReturn, // (back false: no way back to show for a quest that never goes back)
-        toGiver: on && this.guide === 'giver', ready: s?.k === 'return', steps: this.stepsOf(q),
+        toGiver: on && this.guideOf(q) === 'giver', ready: this.atGiver(q), steps: this.stepsOf(q),
       };
     });
   }
@@ -1690,9 +1703,9 @@ export class Quests {
       // round 33: a quest under way shows on the map only as the followed goal, or once it leads to a person ('?')
       const turn = s?.k === 'return' || s?.k === 'talk';
       if (!on && !turn) continue;
-      out.push({ id: 'q_' + id, kind: turn ? 'qturn' : 'quest', x: tg.x, z: tg.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: on, qnext: on && (this.guide !== 'giver') });
+      out.push({ id: 'q_' + id, kind: turn ? 'qturn' : 'quest', x: tg.x, z: tg.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: on, qnext: on && this.guideOf(q) !== 'giver' });
     }
-    if (this.follow && this.guide === 'giver' && this.act[this.tracked] && !BY[this.tracked]?.noReturn) {
+    if (this.follow && this.act[this.tracked] && this.guideOf(BY[this.tracked]) === 'giver') {
       const q = BY[this.tracked], at = this.giverAt(q);
       const same = at && out.find((m) => m.id === 'q_' + q.id && Math.hypot(m.x - at.x, m.z - at.z) < 1); // (on her way back the step's mark is the giver's: one mark, not two)
       if (same) Object.assign(same, { tracked: true, qnext: true });

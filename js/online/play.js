@@ -74,10 +74,15 @@ export function onlineSave(row, skills, { hour, keys, howSeen, wh } = {}) {
 // The hamlet poi.js lays out for it just outside Elaia (Roy 27.10: "next to Elaia"; startHamlet), else the hamlet nearest Elaia (poi.js planHamlets; the world is the same for everyone, so it is always the same hamlet): she
 // stands on the road beside it, facing its houses. With no hamlet that near: the road point START.fallback metres out of
 // Elaia. It is also where a fall wakes a new character until a later phase gives the village its own place.
-export function onlineSpawn(g, T) {
+export function onlineSpawn(g, T, o = {}) {
+  // Roy 05.11 (starting-island-brief.md): with the starting island on, a new character wakes outside the village copied onto
+  // the island (online/startisle: spawnOf), facing its houses; the old hamlet by Elaia is not laid out any more
+  const SI = g.startIsle;
+  // o.mainland: the old start beside Elaia even so (not laid out, poi.js g.poiOldStart): the anchor of the world's level curve
+  if (SI?.on && START.at === 'hamlet' && !o.mainland) { const H = (g.poiHamlets || []).find((h) => h.start && h.isle) || null, sp = SI.spawn(); return { x: sp.x, z: sp.z, facing: sp.facing, hamlet: H?.id || null, fromTown: null, isle: true }; }
   const town = T.PLACES[START.near];
   let H = null, hd = Infinity;
-  if (START.at === 'hamlet') H = (g.poiHamlets || []).find((h) => h.start) || null; // (Roy 27.10: the one laid out just outside Elaia for the online start, poi.js startHamlet)
+  if (START.at === 'hamlet') H = SI?.on ? (g.poiOldStart ? { id: 'hamletStart', cx: g.poiOldStart.x, cz: g.poiOldStart.z } : null) : (g.poiHamlets || []).find((h) => h.start) || null; // (Roy 27.10: the one laid out just outside Elaia for the online start, poi.js startHamlet)
   if (START.at === 'hamlet' && !H) for (const h of g.poiHamlets || []) { const d = Math.hypot(h.cx - town.x, h.cz - town.z); if (d < hd && d <= START.within) { hd = d; H = h; } }
   const target = H ? { x: H.cx, z: H.cz } : null;
   let best = null, bd = Infinity;

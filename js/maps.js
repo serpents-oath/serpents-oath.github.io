@@ -5,6 +5,7 @@
 import * as T from './terrain.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
+import { onIsle } from './startisle.js'; // Roy 05.11: the starting island is on no map
 
 const N = 1024;                 // world map raster
 const FOG = 128;                // fog-of-war cells per side (150 m each)
@@ -71,6 +72,7 @@ export class WorldMap {
     const S = T.SIZE / N;
     for (let i = 0; i < N; i++) {
       const x = -T.HALF + (i + .5) * S, z = -T.HALF + (j + .5) * S, k = j * N + i;
+      if (onIsle(x, z)) { this.H[k] = -30; this.SD[k] = -400; this.Bm[k] = T.B.SEA; this.Wt[k] = 1; continue; } // (Prote, the starting island: painted as open sea)
       const h = T.heightAt(x, z), sd = T.lastCoast;
       this.H[k] = h; this.SD[k] = sd; this.Bm[k] = T.biomeAt(x, z, h, 0, sd);
       const w = T.waterAt(x, z, h, sd); this.Wt[k] = w === null ? 0 : w > .01 ? 2 : 1;
@@ -110,6 +112,7 @@ export class WorldMap {
     }
     x.setLineDash([3, 2]);
     for (const r of T.roads) {
+      if (r.isle) continue; // (the starting island's roads)
       x.strokeStyle = 'rgba(110,78,44,.85)'; x.lineWidth = 1.6;
       x.beginPath(); r.pts.forEach(([a, b], n) => { const [px, pz] = P(a, b); n ? x.lineTo(px, pz) : x.moveTo(px, pz); }); x.stroke();
     }
@@ -189,7 +192,7 @@ export class WorldMap {
     const p = this.g.player;
     return {
       image: this.image || this.canvas, imageVersion: this.version, fog: null, fogVersion: 0, bounds: this.bounds, // round 31: no fog
-      markers: this.markers(), player: { x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing },
+      markers: this.markers().filter((m) => m.x == null || !onIsle(m.x, m.z)), player: { x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing },
     };
   }
   open({ onPick, onGround, groundHint } = {}) {

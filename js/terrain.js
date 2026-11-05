@@ -49,6 +49,9 @@ const BLOBS = {
   ithaca: [-.795, -.215, .03, 1.6, 1.2, 19], zakynthos: [-.685, .225, .042, 1.2, .4, 20], hesperides: [-.92, -.40, .05, 1.1, .3, 21], gorgon: [.205, .50, .052, 1.25, .7, 22],
   ogygia: [-.58, .86, .03, 1.2, 0, 23], skyros: [.40, -.45, .04, 1.6, .5, 24], aegina: [.0, .13, .022, 1.2, 0, 25], ios: [.47, .26, .025, 1.4, .3, 26],
   karpathos: [.66, .60, .035, 2, 1.1, 27], thasos: [.30, -.86, .04, 1.1, 0, 28], skiathos: [.27, -.52, .022, 1.3, .4, 29],
+  // BETA ONLINE starting island (Roy 05.11, starting-island-brief.md): Prote, the hidden green island new characters start on
+  // (js/startisle.js has its numbers; the world map paints it as open sea). Far out in the north-east, ~900 m of sea all round
+  prote: [.80, -.825, .062, 1.35, .35, 31],
 };
 function blobPoly([u, v, r, e, a, seed]) {
   const R = mulberry(seed * 977), out = [], n = 22, ph = R() * 10;
@@ -98,6 +101,7 @@ export const ZONES = [
   { id: 'hesperides', u: -.92, v: -.40, r: .065, biome: 'garden' },
   { id: 'thera', u: .55, v: .36, r: .075, biome: 'volcanic' },
   { id: 'lemnos', u: .50, v: -.70, r: .07, biome: 'volcanic' },
+  { id: 'prote', u: .80, v: -.825, r: .1, biome: 'isle' }, // the starting island: lush garden green with beaches (biomeAt)
 ];
 
 // named places. coast: true pulls the place onto the shore and gives it a dock.
@@ -599,7 +603,7 @@ export function biomeAt(x, z, h, slope = 0, sd = null) {
   if (h < -.05) return B.SEA;
   if (sd === null) sd = coastDist(x, z);
   const zn = zoneAt(x, z);
-  if (zn) return zn.biome === 'dark' ? (sd < 30 && h < 2 ? B.BEACH : B.DARK) : zn.biome === 'garden' ? B.GARDEN : zn.biome === 'volcanic' ? (h > 6 || sd > 60 ? B.VOLCANIC : B.BEACH) : B.HEROES;
+  if (zn) return zn.biome === 'dark' ? (sd < 30 && h < 2 ? B.BEACH : B.DARK) : zn.biome === 'garden' ? B.GARDEN : zn.biome === 'isle' ? (sd < 14 + perlin(x / 60, z / 60) * 8 && h < 2.2 ? B.BEACH : B.GARDEN) : zn.biome === 'volcanic' ? (h > 6 || sd > 60 ? B.VOLCANIC : B.BEACH) : B.HEROES;
   if (sd < 16 + perlin(x / 70, z / 70) * 12 && h < 2.4) return B.BEACH;
   if (h > 112) return B.SNOW;
   if (slope > 1.1 || h > 70) return B.ROCK;
