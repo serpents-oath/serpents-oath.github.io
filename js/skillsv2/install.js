@@ -46,6 +46,7 @@ export function installSkillsV2(g, { root, catalog = true } = {}) {
     if (catalog) api.ready = import('./catalog.js').then((m) => { api.catalog = m; return m; }).catch((e) => { console.warn('skillsv2 catalog', e); return null; });
     if (catalog) api.treeReady = import('./treeview.js').then((m) => m.installTree(g)).catch((e) => { console.warn('skillsv2 tree', e); return null; }); // package T: the skill tree in the K window (online)
     if (catalog) api.runtimeReady = api.ready.then((m) => m && import('./runtime.js').then((R) => R.installRuntime(g, api))).catch((e) => { console.warn('skillsv2 runtime', e); return null; }); // package R: v2 records cast through castSkill (runtime.js)
+    if (catalog) api.warriorReady = api.runtimeReady.then((R) => R && import('./class/warrior/index.js').then((m) => m.installWarrior(g, api))).catch((e) => { console.warn('skillsv2 warrior', e); return null; }); // sv2cls: package W, the warrior's 49 skills (class/warrior; ?sv2cls=warrior maps her saves)
     import('./poses.js').then((P) => P.installPoses()).catch((e) => console.warn('skillsv2 poses', e)); // package P: the five-phase poses, POSES.SV2 (poses.js)
   }
   if (g.scene && (!api.vfx || api.scene !== g.scene)) { api.vfx?.dispose(); api.vfx = createBuffVfx(g.scene); api.scene = g.scene; }
