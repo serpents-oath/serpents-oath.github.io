@@ -271,7 +271,7 @@ export function installRuntime(g, api = g.skillsV2) {
     const ctx = { g, rec: r, entry: e, cast: c, runtime: R, applyStatuses: (foes) => applyStatuses(c, r, foes), applyBuff: () => applyBuff(c, r), sound: (k) => sound(r, O, k) };
     sound(r, O, 'cast');
     if (O.run) { try { return O.run(c, ctx); } catch (err) { console.warn('skillsv2 pack', r.skill_id, err); } }
-    const base = genericLook(r, ctx), own = O.look ? O.look(ctx) || {} : O.hooks || {}, Hk = { ...base, ...own };
+    const base = genericLook(r, ctx), Hk = { ...base, ...(O.hooks || {}), ...(O.look ? O.look(ctx) || {} : {}) }; // (the generic look, then the pack's hooks, then its look)
     const struck = c.set('sv2:st');
     const H = {
       ...Hk,
