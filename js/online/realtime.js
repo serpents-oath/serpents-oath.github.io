@@ -29,7 +29,8 @@
 //
 // Channels (server/supabase/migrations/*_phase_h_realtime.sql has the policies; every channel is private):
 //   world                  presence of everyone online: my character id, zone, and the slow state above, signed
-//   zone:<id>              Broadcast of positions, a few a second while moving (a beat every few seconds while still), only
+//   zone:<id>              Broadcast of positions, a few a second while moving (one a second while everyone who listens is
+//                          known to be over RT.far m away; a beat every few seconds while still), only
 //                          while someone else is in or next to my zone; receivers interpolate (js/online/avatars.js)
 //   chat:global            chat lines, written only by the chat_send RPC (js/online/chat.js)
 //   player:<character_id>  mine alone: whispers (the whisper RPC) and social nudges (rt_nudge), both sent by the server
@@ -55,9 +56,16 @@ export const RT = {
   heal: 3000, rejoin: 15000, // every `heal` ms the channels I want are checked; one not joined for `rejoin` ms is made again
   hidden: 2000,       // ms between ticks while the tab is hidden (the game's frames stop then; timers still run, slowed)
   actGap: 60,         // ms: an action goes out at once, but not closer than this to the message before
+  // Perf (perf-online 05.11, interest management): while every other player near enough to listen (my zone or one beside it)
+  // is known to be further than `far` m, my moving positions go out once every `farEvery` ms instead of `hz` a second. They
+  // draw a figure only within 140 m (avatars.js AV.near) and monsters care within 150 m (authority.js AUTH.near): the margin
+  // covers two riders closing at full gallop for over three seconds. Someone whose place I don't know keeps the full rate.
+  // Same messages, same format: only fewer of them (a zone channel's broadcast is counted once per listener). ?rtnofar: off
+  far: 300, farEvery: 1000,
   // the library, loaded on the first connect: a literal import() so the launcher's esbuild bundle carries it (lazily)
   vendor: () => import('../vendor/supabase-js-2.117.3.mjs'),
 };
+const NOFAR = typeof location !== 'undefined' && /[?&]rtnofar\b/.test(location.search);
 const FAST = new Set(['x', 'y', 'z', 'ry', 'anim', 'hp', 'maxHp', 'stow', 'block']);
 // the actions a figure plays (avatars.js), and the longest each may take (s): anything else in a message is dropped
 export const ACTS = { a: 3, r: 1, s: 6, d: 2, c: 2, k: 6 }; // (k: a skill, its light on their side: online/remotefx.js)
@@ -318,6 +326,19 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     return false;
   }
   const posFresh = (cid) => { const f = fast.get(cid); return !!f && performance.now() - f.at < RT.posKeep; };
+  // every other player who could see me (as someoneNear) is known to be further than RT.far from me (me: {x, z})
+  function othersFar(me, z) {
+    if (!(RT.far < Infinity) || NOFAR) return false;
+    let any = false; const t = performance.now();
+    for (const [cid, p] of pres) {
+      const f = fast.get(cid), zn = (f && t - f.at < RT.posKeep && f.zone) || p.zone;
+      if (!zn || !neighbours(zn, z)) continue;
+      if (!f || t - f.at > RT.posKeep || !Number.isFinite(f.x) || !Number.isFinite(f.z)) return false; // (where they are is not known: as if near)
+      if ((f.x - me.x) ** 2 + (f.z - me.z) ** 2 < RT.far * RT.far) return false;
+      any = true;
+    }
+    return any;
+  }
 
   // ---------- my actions (Roy 27.10: "even when I see my friend, I don't see any of his animation: no attack, no running")
   // Each frame the game's own state of her is watched for the start of a blow, a roll, a skill, a drink or the cheer; the
@@ -356,7 +377,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     const z = zoneOf(g), c = chans.get('zone:' + z);
     const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp || me.block !== myFast.block;
     const near = someoneNear(z);
-    const due = actQs.length ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? 1000 / RT.hz : RT.beat);
+    const due = actQs.length ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? (othersFar(me, z) ? RT.farEvery : 1000 / RT.hz) : RT.beat);
     if (!due || sending || !c?.joined) return;
     if (!near && actQs.length) { actQs.length = 0; return; } // (no one to show it to)
     sending = true; lastSent = t; myFast = me;
