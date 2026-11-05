@@ -189,7 +189,10 @@ export function installNet(g, api = g.skillsV2) {
         runStd(c, H);
         if (quiet) c.at(e.hitAt, 'impact', () => { sound(r, O, 'impact', d); Hk.impact?.(c, { r: ['around', 'point'].includes(e.tgt) ? e.radius : 0 }, centerOf(c, {}), T ? [T] : [], 0); });
       }
-      c.finish(Math.max(e.dur || .5, r.duration || 0, .5));
+      // (a buff's duration is how long it lasts on her, which buffOnCaster shows on her body: the replay itself ends with its
+      // look, as her own cast does. Kept for 10-12 s it held one of the MAX_REPLAYS slots per remote buff once a class pack
+      // gave buffs a look (the warrior's war1_stoneskin): with a few buffs around, the next pack looks fell back to generic)
+      c.finish(Math.max(e.dur || .5, r.buff || r.category === 'Buff' ? 0 : r.duration || 0, .5));
       replays.push(c); stats.replays++;
       return true;
     } catch (err) {

@@ -240,6 +240,9 @@ await section('net', async () => {
   await until(A.page, () => !!__g.skillsV2?.runtime, null, 60);
   const seen = await Promise.all([B, C].map((P) => until(P.page, (id) => { const a = window.__rt?.layer?.avatars?.get?.(id); return !!a && a.shown && !!__g.remoteFx; }, ID.A, 150)));
   ok('net: B and C see A in the world', seen.every(Boolean), seen);
+  // (net.js wraps B's remotefx and receive hook from its own beat, after the runtime: watch them only once both are in place,
+  // or under load the test's watcher sits under net's wrap and never sees the v2 call net.js replays; as in skillsv2_net.mjs)
+  await until(B.page, () => !!__g.remoteFx?._sv2net && !!window.__rt?.hooks?.onState?._sv2net, null, 60);
   for (const P of [B, C]) await P.page.evaluate(async () => { const M = await import('/js/online/remotefx.js'); M.RFX.perSecond = 1e9; M.RFX.perPlayerGap = 0; const fx = __g.remoteFx; window.__calls = []; const f = fx.skill; fx.skill = (cid, a, id, dx, dz) => { const r = f(cid, a, id, dx, dz); window.__calls.push([id, r]); return r; }; });
   const noLegacy = await A.page.evaluate(() => __g.skillsV2.catalog.SKILLS.find((r) => !r.legacy_ids.length && r.cast_time >= .5 && r.slot === 'core' && r.class === 'warrior')?.skill_id);
   const results = [];

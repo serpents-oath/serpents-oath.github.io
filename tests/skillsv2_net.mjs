@@ -110,7 +110,10 @@ try {
   await B.page.evaluate(async (pick) => {
     const N = await import('/js/skillsv2/net.js'), R = __g.skillsV2.runtime; window.__pack = []; window.__hk = [];
     N.registerRemoteLook(pick.leg, (c, ctx) => { window.__pack.push({ remote: ctx.remote, body: c.p !== __g.player, same: ctx.g.player === c.p }); c.at(.05, 'impact', () => { c.kit.flash({ x: c.p.pos.x, y: c.p.pos.y + 1, z: c.p.pos.z }, { color: '#ff0', r: 1 }); window.__pack.push('flash'); }); });
-    R.overrideSkill(pick.noLeg, { hooks: { windup(c) { window.__hk.push(['windup', !!c.remote]); }, impact(c, h, ctr, foes) { window.__hk.push(['impact', !!c.remote, foes.length]); } } });
+    // (the class packs (warrior, archer) give every one of their records a look on every v2 page: B drops it for the two picks
+    // below, so one is the pack's hooks alone and the other has no pack look at all, as these checks mean; their poses stay)
+    const O = (await import('/js/skillsv2/runtime.js')).OVERRIDES.get(pick.plain); if (O) { delete O.look; delete O.hooks; delete O.remote; delete O.run; }
+    R.overrideSkill(pick.noLeg, { look: undefined, remote: undefined, hooks: { windup(c) { window.__hk.push(['windup', !!c.remote]); }, impact(c, h, ctr, foes) { window.__hk.push(['impact', !!c.remote, foes.length]); } } });
     const H = __g.hero; window.__b0 = { hp: H.hp, mp: H.mp, cds: JSON.stringify(H.cds), kit: __g.skillCore.kit.live.length };
   }, pick);
   const cast = (id) => A.page.evaluate((id) => { const g = __g, H = g.hero; g.skillsV2.runtime.learn(id); g.townPeace = false; H.mp = H.maxMp; H.cds = {}; H.gcd = 0; const p = g.player; p.skillT = -1; p.atk = -1; p.roll = -1; p.drinkT = -1; return g.castSkillId(id); }, id);
