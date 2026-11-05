@@ -8,7 +8,8 @@
 // save (g.flags.ctl, set by whoever picks: the tutorial and Settings), so each character keeps hers. The first time, Elder
 // Kleon offers the choice in the tutorial (online/tutorial.js) as a window of three (openCtlPicker); Settings > Controls
 // changes it at any time (main.js). The window is laid out left to right in every language (Hebrew too).
-import { padOn, setPad, onPadKind, onPadUsed } from './gamepad.js';
+import { padOn, setPad, onPadKind, onPadUsed, padActionNames } from './gamepad.js';
+import { onPref } from './prefs.js';
 import { padLabelSet } from './padui.js';
 import { input } from './input.js';
 import { setPadLabels } from './keys.js';
@@ -22,14 +23,15 @@ export const ctlMode = () => (padOn() ? 'pad' : kb ? 'keyboard' : 'mouse');
 export const ctlChosen = () => CTL_MODES.includes(read());
 export const onCtlChange = (fn) => { subs.add(fn); return () => subs.delete(fn); };
 
-// the controller's buttons for the HUD and the hints (gamepad.js PLAY / SHIFT)
+// the controller's buttons for the HUD and the hints (gamepad.js PLAY / SHIFT): the standard layout's; the layout in use is
+// gamepad.js padActionNames() (Settings > Controls > Controller > Button layout)
 export const PAD_LABELS = Object.freeze({
   attack: 'A', dodge: 'B', interact: 'X', block: 'LT', sprint: 'L3', skill0: 'Y', skill1: 'LB', skill2: 'RB', skill3: 'RT', skill4: 'D▶',
   potion0: 'D▲', potion1: 'D▼', whistle: 'D◀', map: 'R3', inventory: 'View', pause: 'Menu', skills: 'View+Y', quests: 'View+X', skill5: 'LT+Y', skill6: 'LT+LB', skill7: 'LT+RB',
 });
 function apply(m) {
   document.body?.setAttribute('data-ctl', m);
-  setPadLabels(m === 'pad' && input.padUsed ? padLabelSet(PAD_LABELS) : null); // (the keys again while the keyboard or mouse was used last)
+  setPadLabels(m === 'pad' && input.padUsed ? padLabelSet(padActionNames()) : null); // (the keys again while the keyboard or mouse was used last)
 }
 export function setCtlMode(m, { store = true } = {}) {
   if (!CTL_MODES.includes(m)) return ctlMode();
@@ -50,6 +52,7 @@ export function ctlZoom() { if (kb) { const k = input.keys; return (k.has('Equal
 
 onPadKind(() => apply(ctlMode()));
 onPadUsed(() => apply(ctlMode()));
+onPref((k) => { if (k === 'padLayout') apply(ctlMode()); });
 export const CTL_TEXT = {
   title: { he: 'איך תרצי לשחק?', en: 'How would you like to play?', es: '¿Cómo quieres jugar?' },
   sub: { he: 'אפשר לשנות את זה בכל רגע בהגדרות > שליטה.', en: 'You can change this at any time in Settings > Controls.', es: 'Puedes cambiarlo cuando quieras en Ajustes > Controles.' },

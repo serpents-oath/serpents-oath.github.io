@@ -6,10 +6,10 @@ import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
 import { seeThruFrame, seeThruCount, seeThruGhosts, seeThruSettle } from './seethru.js'; // Roy 03.11: nothing may hide her or a cave sign
 import { fpsOn, setFps, markFrame } from './fpsmeter.js';
-import { pref, setPref, PREF_TEXT, FPS_CAPS, SPEED_RANGE, frameDue } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
+import { pref, setPref, PREF_TEXT, SPEED_RANGE, frameDue, SENS_RANGE, PAD_LAYOUTS, AIM_ASSIST } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
 import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
-import { padOn, setPad, pollPad, padArmed, onPadAuto } from './gamepad.js';
-import { bindPadWindows } from './padui.js';
+import { padOn, setPad, pollPad, padArmed, onPadAuto, rumble } from './gamepad.js';
+import { bindPadWindows, glyph as padGlyph } from './padui.js';
 import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad, CTL_TEXT } from './controls.js'; // Roy 31.10: mouse / keyboard only / controller
 import * as T from './terrain.js';
 import { World } from './overworld.js';
@@ -21,6 +21,7 @@ import { createUI, sleep } from './ui.js';
 import { installQuestItems } from './questitems.js';
 import { installQuestLog } from './questlog.js'; // Roy 30.10: the quest log (U), the tracker's folds, the "1/20 Harpy Feather" banner
 import { mouseAim, createAimMark } from './mouseaim.js'; // Roy 03.11: skills and blows aim at the cursor in Mouse and keyboard mode (castSkill, jobarms.js), and the aim mark
+import { assistAim, assistScheme } from './aimassist.js'; // Roy 05.11: the controller's and Keyboard only's aim assist
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
 import { installHitReact } from './hitreact.js'; // v31b (Roy): the monsters' hit reactions and their own hurt sounds
@@ -57,11 +58,12 @@ import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
 import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
+import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
 import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
-import { levelLocked, lockLvlText, castGap } from './skillrules.js'; // Roy 05.11: one skill under level 10, no cooldown on attacks
+import { levelLocked, lockLvlText, castGap, FIRST_SKILL } from './skillrules.js'; // Roy 05.11: one skill under level 10, no cooldown on attacks
 const cdRing = (s) => s.cd || castGap(s); // (what the bar's ring runs over: the cooldown, else the wait of the skill's own animation)
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
 import { renderTray } from './skillui.js';
@@ -152,7 +154,7 @@ function toScreen(x, y, z) { projV.set(x, y, z).project(R.camera); if (projV.z >
 const COMBAT_NUM = /^(dmg|crit|hurt|miss|burn|poison)\b/;
 const hideNum = (text, kind) => !pref('dmgNums') && COMBAT_NUM.test(kind || 'dmg') && (typeof text === 'number' || /^[\d.,]+[kM]?$/.test(String(text)));
 g.floatAt = (pos, text, kind, h = 2, o) => { if (hideNum(text, kind)) return; const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
-g.shake = (s) => (g.cam.shake = Math.max(g.cam.shake, s));
+g.shake = (s) => { if (s > .12) rumble(Math.min(1, s * 1.6), 70 + Math.min(.6, s) * 300); return (g.cam.shake = Math.max(g.cam.shake, s)); }; // (Roy 05.11: the controller rumbles with a heavy blow, gamepad.js)
 // round 33 (SHIP): an impact jolt (the Kraken's arm on the deck): the frame is knocked down and rings out in a few quick,
 // damped bounces, instead of the random jitter. No shake setting exists; a 'reduce motion' system preference softens it
 const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
@@ -863,6 +865,7 @@ function showSkillHow() {
   });
 }
 g.showSkillHow = showSkillHow; // (tests)
+g.skillHowSoon = () => skillHowSoon(); // (story.js: a new V knows Charge from the start, so the card comes when the morning arms her)
 function skillHowSoon() {
   if (g.skillHowShown) return;
   g.skillHowShown = true; save({ skillHowSeen: true });
@@ -1174,17 +1177,16 @@ const raycaster = new THREE.Raycaster(); const groundPlane = new THREE.Plane(new
 const ndc = new THREE.Vector2(); const aimPt = new THREE.Vector3();
 const hover = g.hover = createHover(g, canvas, input);
 let touchUI = null;
-g.mouseAim = (reach) => mouseAim(g, reach); // (skills.js castSkill, online/jobarms.js, jobt1.js: null outside Mouse and keyboard, over a window, or with the mouse never moved)
+g.mouseAim = (reach) => mouseAim(g, reach);
+g.assistAim = (reach) => assistAim(g, reach); // (the controller and Keyboard only: skills.js, online/jobarms.js, jobt1.js)
+// (g.mouseAim: skills.js castSkill, online/jobarms.js, jobt1.js: null outside Mouse and keyboard, over a window, or with the mouse never moved)
 let aimMark = null;
 function aimPoint() {
   if (input.touch) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
-  const cm = ctlMode();
-  if (cm === 'keyboard') return null; // keyboard only (controls.js): every blow goes where she faces
-  if (padOn() && input.padUsed) { // the controller (gamepad.js): the right stick's way, else the nearest foe as on touch
-    const a = input.padAim; if (!a) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
-    const y = g.cam.yawCur, p = g.player.pos;
-    return aimPt.set(p.x + (Math.cos(y) * a.x + Math.sin(y) * a.y) * 4, p.y, p.z + (-Math.sin(y) * a.x + Math.cos(y) * a.y) * 4);
-  }
+  // keyboard only and the controller (Roy 05.11: aim assist, not an aimbot; aimassist.js): the right stick's way, else the walk,
+  // else her facing, bent a little toward a foe inside a narrow cone that way; never a foe behind or to the side
+  if (assistScheme()) { const W = g.hero?.W, am = assistAim(g, W?.ranged ? (W.reach || 8) + 1 : 4.5); return am ? aimPt.set(am.pt.x, am.pt.y, am.pt.z) : null; }
+  if (ctlMode() === 'keyboard' || (padOn() && input.padUsed)) return null;
   if (!input.mouseMoved) return null;
   ndc.set(input.mx / innerWidth * 2 - 1, -(input.my / innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, R.camera);
@@ -1451,7 +1453,7 @@ function loop() {
   syncHud();
   if (lt0 - mmAt >= 40 || lt0 < mmAt) { mmAt = lt0; g.map.drawMinimap(p.pos, p.facing, g.world.realm); } // 25 a second whatever the frame rate (it was every 4th frame: 30 a second at 120 FPS)
   if (g.tick % 90 === 0 && g.flags.tmap && g.flags['cave_' + g.flags.tmap]) markTreasure();
-  if (g.tick % 60 === 0) ownDresses();
+  ownDresses(); // (every frame: a dress just bought is hers at once; past the first check this is two lookups)
   if (g.tick % 30 === 0) { ui.setClock(g.world.realm ? null : g.world.sky.hour); if (!g.world.realm) g.map.reveal(p.pos.x, p.pos.z); ui.setTracker(g.quests?.trackerRows?.() || []); }
   saveT += dt; if (saveT > 20) { saveT = 0; autosave(); }
 
@@ -1514,10 +1516,22 @@ function ambience(dt) {
 // armourer in the morning (shops.js tutorial), or any save past the prologue. Both sit in the body slot's list and
 // either can be put on again
 function ownDresses() {
-  const H = g.hero; if (!H || isOnline() || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return; // BETA ONLINE (Roy 27.10): only the outfit chosen at creation (play.js onlineSave)
-  const T = g.flags.tutShop, got = T ? !!T.got?.dress : !g.story || g.story.ch !== 'prologue';
+  const H = g.hero; if (!H || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return;
+  const T = g.flags.tutShop;
+  if (isOnline()) { // BETA ONLINE (Roy 27.10): only the outfit chosen at creation (play.js onlineSave). The online dev start (no character,
+    // ?mode=online&play=1) plays the campaign's prologue: the dress bought there is its one outfit, worn (Roy 05.11)
+    if (T?.got?.dress && !H.gearOwned.includes('battle_dress') && !H.gear.body && H.addGear('battle_dress') && H.wear('battle_dress', 'body')) { g.player?.wearGear?.(); syncHud(true); }
+    return;
+  }
+  const got = T ? !!T.got?.dress : !g.story || g.story.ch !== 'prologue';
   if (!got) return;
+  // Roy 05.11 (playtest: "I bought the black suit; it's not in the INVENTORY and the PREVIEW doesn't show it on me"): the dress
+  // she has just bought was only drawn on her (shops.js tutApply), never hers as an item: it came into the satchel up to 60
+  // frames later, unworn, and the body slot stayed empty. Now the first time she owns it, it is put on in the body slot (the
+  // satchel shows it worn and the preview wears it); an outfit she chose later is left as it is
+  const first = !H.gearOwned.includes('battle_dress');
   for (const id of OUTFITS) if (!H.gearOwned.includes(id)) H.addGear(id);
+  if (first && !H.gear.body && H.wear('battle_dress', 'body')) { g.player?.wearGear?.(); syncHud(true); }
 }
 g.ownDresses = ownDresses;
 function seaNear(p) {
@@ -2092,7 +2106,7 @@ function invData() {
   return {
     hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
     weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.weaponWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })), // (weak: BETA ONLINE JOBS, spec 3.8)
-    equipped: H.weapon, weaponStyle: H.W.style,
+    equipped: H.bare ? null : H.weapon, weaponStyle: H.W.style, // (bare: no weapon yet, the hand slot is empty)
     gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.gearWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
     equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
@@ -2280,7 +2294,7 @@ function togglePause(tab, mode) {
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
       <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>
       <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>
-      <button class="slab ghost" data-a="fpscap">${t(capLabel())}</button>${vsyncHtml()}
+      ${fpsHtml()}${vsyncHtml()}
       <button class="slab ghost" data-a="shake" aria-pressed="${pref('shake')}">${t(pref('shake') ? PREF_TEXT.shakeOn : PREF_TEXT.shakeOff)}</button>
       <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>
       <button class="slab ghost" data-a="aimhint" aria-pressed="${pref('aimHint')}">${t(pref('aimHint') ? PREF_TEXT.aimOn : PREF_TEXT.aimOff)}</button>`)}
@@ -2290,7 +2304,7 @@ function togglePause(tab, mode) {
       <label class="volrow"><span class="vl">${t(PREF_TEXT.speed)}</span><input type="range" data-a="camspeed" min="${SPEED_RANGE[0] * 100}" max="${SPEED_RANGE[1] * 100}" step="5" value="${Math.round(pref('camSpeed') * 100)}" style="--v:${speedPct(pref('camSpeed'))}%" aria-label="${t(PREF_TEXT.speedFull)}"><output>${Math.round(pref('camSpeed') * 100)}%</output></label>
       <small class="sethelp">${t(PREF_TEXT.speedHelp)}</small>
       <button class="slab ghost" data-a="zoominv" aria-pressed="${pref('zoomInvert')}">${t(pref('zoomInvert') ? PREF_TEXT.invOn : PREF_TEXT.invOff)}</button></fieldset>`)}
-    ${pane('controls', `${input.touch || home ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div>${home ? '' : `<button class="slab ghost" data-a="pad">${t(padLabel())}</button>`}<div class="padhelp"${padOn() ? '' : ' hidden'}></div>${home ? `<p class="help ctlhelp"${padOn() ? ' hidden' : ''}>${t(CTL_TEXT[ctlMode() + 'D'])}</p>` : `<p class="help keyhelp"${padOn() ? ' hidden' : ''}>${help}</p>`}`)}
+    ${pane('controls', `${input.touch || home ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div>${home ? '' : `<button class="slab ghost" data-a="pad">${t(padLabel())}</button>`}<div class="padhelp"${padOn() ? '' : ' hidden'}></div>${input.touch ? '' : padSetHtml()}${home ? `<p class="help ctlhelp"${padOn() ? ' hidden' : ''}>${t(CTL_TEXT[ctlMode() + 'D'])}</p>` : `<p class="help keyhelp"${padOn() ? ' hidden' : ''}>${help}</p>`}`)}
     </div>
     <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
   o.querySelector('.frame').classList.add('pauseframe');
@@ -2304,7 +2318,8 @@ function togglePause(tab, mode) {
   flip('shake', 'shake', PREF_TEXT.shakeOn, PREF_TEXT.shakeOff);
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
   flip('aimhint', 'aimHint', PREF_TEXT.aimOn, PREF_TEXT.aimOff);
-  o.querySelector('[data-a=fpscap]').onclick = (e) => { setPref('fpsCap', FPS_CAPS[(FPS_CAPS.indexOf(pref('fpsCap')) + 1) % FPS_CAPS.length]); e.target.textContent = t(capLabel()); audio.sfxPlay('ui'); };
+  if (!input.touch) wirePadSet(o, drawPad); // Roy 05.11: Settings > Controls > Controller
+  wireFps(o, () => audio.sfxPlay('ui')); // Roy 05.11: Unlimited, or a limit of her own (fpsopts.js)
   wireVsync(o, () => audio.sfxPlay('ui'));
   { const sp = o.querySelector('[data-a=camspeed]'), out = sp.parentElement.querySelector('output');
     sp.addEventListener('input', () => { const v = setPref('camSpeed', +sp.value / 100); sp.style.setProperty('--v', speedPct(v) + '%'); out.textContent = Math.round(v * 100) + '%'; });
@@ -2375,14 +2390,43 @@ function togglePause(tab, mode) {
   show(pauseTab);
   o.querySelector('[data-a=resume]').focus();
 }
+// Roy 05.11 (the controller pass): Settings > Controls > Controller: stick sensitivity, invert Y, vibration, the button layout,
+// and the aim assist (prefs.js; gamepad.js, aimassist.js). Shown with every control mode but touch (the aim assist is the
+// keyboard-only player's too); left to right in every language, as the rest of the window.
+const LAYOUT_NAME = { standard: PREF_TEXT.layStandard, triggers: PREF_TEXT.layTriggers };
+const ASSIST_NAME = { off: PREF_TEXT.assistOff, low: PREF_TEXT.assistLow, std: PREF_TEXT.assistStd };
+const layLabel = () => t(PREF_TEXT.layout) + t(LAYOUT_NAME[pref('padLayout')]);
+const assistLabel = () => t(PREF_TEXT.assist) + t(ASSIST_NAME[pref('aimAssist')]);
+const sensPct = (v) => Math.round((v - SENS_RANGE[0]) / (SENS_RANGE[1] - SENS_RANGE[0]) * 100);
+function padSetHtml() {
+  const v = pref('padSens');
+  return `<fieldset class="volbox padset"><legend>${t(PREF_TEXT.pad)}</legend>
+    <label class="volrow"><span class="vl">${t(PREF_TEXT.sens)}</span><input type="range" data-a="padsens" min="${SENS_RANGE[0] * 100}" max="${SENS_RANGE[1] * 100}" step="5" value="${Math.round(v * 100)}" style="--v:${sensPct(v)}%" aria-label="${t(PREF_TEXT.sensFull)}"><output>${Math.round(v * 100)}%</output></label>
+    <small class="sethelp">${t(PREF_TEXT.sensHelp)}</small>
+    <button class="slab ghost" data-a="padinvy" aria-pressed="${pref('padInvY')}">${t(pref('padInvY') ? PREF_TEXT.invYOn : PREF_TEXT.invYOff)}</button>
+    <button class="slab ghost" data-a="padrumble" aria-pressed="${pref('padRumble')}">${t(pref('padRumble') ? PREF_TEXT.rumbleOn : PREF_TEXT.rumbleOff)}</button>
+    <button class="slab ghost" data-a="padlayout">${layLabel()}</button>
+    <button class="slab ghost" data-a="aimassist">${assistLabel()}</button>
+    <small class="sethelp">${t(PREF_TEXT.assistHelp)}</small></fieldset>`;
+}
+function wirePadSet(o, redraw) {
+  const q = (a) => o.querySelector(`[data-a=${a}]`); if (!q('padsens')) return;
+  const tog = (a, k, on, off) => { const b = q(a); b.onclick = () => { const v = setPref(k, !pref(k)); b.textContent = t(v ? on : off); b.setAttribute('aria-pressed', String(v)); audio.sfxPlay('ui'); if (k === 'padRumble' && v) rumble(.5, 160); }; };
+  tog('padinvy', 'padInvY', PREF_TEXT.invYOn, PREF_TEXT.invYOff);
+  tog('padrumble', 'padRumble', PREF_TEXT.rumbleOn, PREF_TEXT.rumbleOff);
+  q('padlayout').onclick = (e) => { setPref('padLayout', PAD_LAYOUTS[(PAD_LAYOUTS.indexOf(pref('padLayout')) + 1) % PAD_LAYOUTS.length]); e.currentTarget.textContent = layLabel(); audio.sfxPlay('ui'); redraw?.(); };
+  q('aimassist').onclick = (e) => { setPref('aimAssist', AIM_ASSIST[(AIM_ASSIST.indexOf(pref('aimAssist')) + 1) % AIM_ASSIST.length]); e.currentTarget.textContent = assistLabel(); audio.sfxPlay('ui'); };
+  const sp = q('padsens'), out = sp.parentElement.querySelector('output');
+  sp.addEventListener('input', () => { const v = setPref('padSens', +sp.value / 100); sp.style.setProperty('--v', sensPct(v) + '%'); out.textContent = Math.round(v * 100) + '%'; });
+  sp.addEventListener('keydown', (e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) e.stopPropagation(); });
+}
 const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'Medium'), low: L('נמוכה', 'Low') };
 const padLabel = () => (padOn() ? { he: 'שלט: מופעל', en: 'Controller: On', es: 'Mando: sí' } : { he: 'שלט: כבוי', en: 'Controller: Off', es: 'Mando: no' });
 // a controller plugged in while the setting is off: say once where to turn it on
 addEventListener('gamepadconnected', () => { if (g.padHinted) return; g.padHinted = true; if (padArmed()) ui.toast?.(t({ he: 'זוהה שלט: לחצו על כפתור כלשהו כדי לשחק בו', en: 'Controller found: press any button to use it', es: 'Mando detectado: pulsa cualquier botón para usarlo' }), 4200); else if (!padOn()) ui.toast?.(t({ he: 'זוהה שלט: אפשר להפעיל אותו בהגדרות > שליטה', en: 'Controller found: turn it on in Settings > Controls', es: 'Mando detectado: actívalo en Ajustes > Controles' }), 4200); });
 // the first press on a pad nobody switched on or off turns it on for this session (gamepad.js); the side menu's windows (padui.js)
-onPadAuto(() => { syncFromPad(false); ui.toast?.(t({ he: 'שלט פעיל. Menu פותח את תפריט הצד', en: 'Controller on. Menu opens the side menu', es: 'Mando activo. Menu abre el menú lateral' }), 3600); });
+onPadAuto(() => { syncFromPad(false); const m = padGlyph('Menu'); ui.toast?.(t({ he: `שלט פעיל. ${m} פותח את תפריט הצד`, en: `Controller on. ${m} opens the side menu`, es: `Mando activo. ${m} abre el menú lateral` }), 3600); }); // (the pad's own name for it: Options on a PlayStation pad)
 bindPadWindows({ g, ui, online: isOnline(), openInv, closeInv, openMap, togglePause, showHowTo: () => { showHowTo(); } });
-const capLabel = () => { const c = pref('fpsCap'); return { he: PREF_TEXT.cap.he + (c || PREF_TEXT.capNone.he), en: PREF_TEXT.cap.en + (c || PREF_TEXT.capNone.en), es: PREF_TEXT.cap.es + (c || PREF_TEXT.capNone.es) }; };
 const speedPct = (v) => Math.round((v - SPEED_RANGE[0]) / (SPEED_RANGE[1] - SPEED_RANGE[0]) * 100); // (the slider's gold fill)
 const fpsLabel = () => (fpsOn() ? { he: 'מונה FPS: מופעל', en: 'FPS counter: On', es: 'Contador de FPS: sí' } : { he: 'מונה FPS: כבוי', en: 'FPS counter: Off', es: 'Contador de FPS: no' });
 function gfxLabel() {
@@ -2618,7 +2662,11 @@ async function startGame(sv) {
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
   await g.onlineStats?.beforeHero?.(sv); // BETA ONLINE Phase E: the character's spent points first, so HP and Mana start against the right maximum
-  g.hero = new Hero(sv.hero || {});
+  // Roy 05.11 (playtest): a new journey (no hero saved, the story at its prologue; the online dev start's prologue too) sets out
+  // with no weapon (rpg.js Hero.bare: the morning's sword is her first) and with Charge learnt and on the bar (skillrules.js:
+  // "the CHARGE you get at the start", the only skill before level 10); the morning's list no longer sends her to the temple for it
+  const newJourney = !sv.hero && !sv.online && (!sv.story?.ch || sv.story.ch === 'prologue');
+  g.hero = new Hero(sv.hero || (newJourney ? { bare: true, skills: [FIRST_SKILL], slots: [FIRST_SKILL] } : {}));
   if (sv.hero?.devKit) g.hero.devKit = true; // Roy 29.10: the lvl= test start owns every weapon and piece: no satchel slot limit for it (satchel.js free), as the MAX code
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };

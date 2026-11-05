@@ -2,10 +2,10 @@
 // the game's design language, a line drawing of a gamepad with arrows and an explanation of what each button does").
 // Settings > Controls with the Controller mode: an outline of a modern pad in the window language's gold hairlines on the
 // dark plum plate, a gold leader with an arrowhead from every control to its label: the button's chip and what it does.
-// What each control does is read from gamepad.js PAD_MAP, the tables the controller itself is polled with, so the picture
+// What each control does is read from gamepad.js padMap() (the button layout in use), the tables the controller itself is polled with, so the picture
 // follows any change to the mapping. Laid out left to right in every language (Roy: the layout is never mirrored); only the
 // Hebrew lines run right to left inside their labels.
-import { PAD_MAP } from './gamepad.js';
+import { padMap } from './gamepad.js';
 import { ACTION } from './keys.js';
 import { isOnline } from './mode.js';
 import { glyph } from './padui.js';
@@ -33,9 +33,9 @@ export const PAD_TEXT = {
   tapView: X3('לחיצה', 'Tap', 'Pulsar'),
   ls: X3('סטיק שמאלי', 'Left stick', 'Stick izquierdo'), rs: X3('סטיק ימני', 'Right stick', 'Stick derecho'),
   dpad: X3('חיצים', 'D-pad', 'Cruceta'),
-  menus: X3('בחלונות: חיצים או סטיק שמאלי לבחירה · A בחירה / שימוש · X משני · Y מידע · B חזרה · LB / RB בין חלונות · LT / RT לשוניות · סטיק ימני גלילה',
-    'In windows: D-pad or left stick to choose · A select / use · X secondary · Y info · B back · LB / RB between windows · LT / RT tabs · right stick scrolls',
-    'En ventanas: cruceta o stick izquierdo para elegir · A elegir / usar · X secundaria · Y info · B atrás · LB / RB entre ventanas · LT / RT pestañas · stick derecho desplaza'),
+  menus: X3('בחלונות: חיצים או סטיק שמאלי לבחירה · A בחירה / שימוש · X משני · Y מידע · B חזרה · LB / RB לשוניות · LT / RT בין חלונות · סטיק ימני גלילה',
+    'In windows: D-pad or left stick to choose · A select / use · X secondary · Y info · B back · LB / RB tabs · LT / RT between windows · right stick scrolls',
+    'En ventanas: cruceta o stick izquierdo para elegir · A elegir / usar · X secundaria · Y info · B atrás · LB / RB pestañas · LT / RT entre ventanas · stick derecho desplaza'),
   bank2: X3('LT + {b}: כישור {n}', 'Hold LT + {b}: skill {n}', 'LT + {b}: habilidad {n}'),
   zoom: X3('View + סטיק ימני: זום', 'Hold View + right stick: zoom', 'View + stick derecho: zoom'),
 };
@@ -68,7 +68,7 @@ const COL_L = 232, COL_R = 588; // the chips' inner edges (the leaders start 4 p
 
 // the callouts, read from the mapping. Each: control, side, row (its first line's baseline), elbow x, chip, lines
 function callouts(t) {
-  const gl = (k) => glyph({ VIEW: 'View', MENU: 'Menu' }[k] || k), M = PAD_MAP, B = M.buttons, nm = (a) => nameOf(t, a);
+  const gl = (k) => glyph({ VIEW: 'View', MENU: 'Menu' }[k] || k), M = padMap(), B = M.buttons, nm = (a) => nameOf(t, a);
   const act = (b) => M.press[B[b]] || M.hold[B[b]] || M.toggle[B[b]] || null;
   const btn = (b) => { // a button's own line, and "(hold)" for one that is held
     const a = act(b); if (!a) return null;

@@ -158,9 +158,10 @@ export function castSkill(g, id) {
   // Roy 03.11: in Mouse and keyboard mode the skill goes toward the cursor: she turns to its ground point at once, the foe under the
   // cursor (or standing at it) is the target, and nothing else is auto-locked; with the cursor over a window, or in the other
   // schemes, the nearest foe as before (mouseaim.js)
-  const reach = (s.aim || 8) * adapt.reach, am = g.mouseAim?.(reach);
+  // (Roy 05.11: the controller and Keyboard only get the aim assist instead, aimassist.js: the foe inside a narrow cone that way, never one behind)
+  const reach = (s.aim || 8) * adapt.reach, am = g.mouseAim?.(reach) || g.assistAim?.(reach);
   const tgt = am ? am.foe : g.nearestEnemy?.(p.pos, reach); // a spear finds a foe a little further off, a pair of daggers a little closer
-  p.castAim = am ? am.pt : null; // (Cast reads it as c.aim: the point ground skills and leaps land on, clamped to their range)
+  p.castAim = am && (am.foe || !am.assist) ? am.pt : null; // (Cast reads it as c.aim: the point ground skills and leaps land on, clamped to their range)
   p.skillAdapt = adapt; p.skillDual = adapt.dual ? s.dualPattern || null : null; // (addendum §6: how a pair shows this skill's hits; never extra hits)
   if (tgt) p.facing = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
   else if (am && Math.hypot(am.pt.x - p.pos.x, am.pt.z - p.pos.z) > .05) p.facing = Math.atan2(am.pt.x - p.pos.x, am.pt.z - p.pos.z);

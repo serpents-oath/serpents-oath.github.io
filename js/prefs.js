@@ -10,16 +10,35 @@
 //   shake       the camera's shakes and jolts on heavy blows (main.js, where they are applied)
 //   dmgNums     the numbers over the heads (damage dealt and taken, blocked); EXP, healing and level-ups still show
 //   aimHint     the small aim mark on the ground at the cursor while a skill key or a bow / staff is held (mouseaim.js)
-//   fpsCap      at most this many frames a second (0: as many as the screen shows); the main loop skips frames over it
+//   fpsCap      at most this many frames a second (0: Unlimited); the main loop skips frames over it. Roy 05.11: any whole
+//               number from FPS_RANGE (30-360) the player sets (Settings > Display, fpsopts.js), not only the old 30/60/120
+//   fpsCustom   the player's own limit, kept while the limit is switched to Unlimited (so switching back restores it)
+// Roy 05.11 (the controller pass, "it didn't work and wasn't realistic to use"), Settings > Controls > Controller:
+//   padSens     the sticks' sensitivity (x0.5 ... x2): how quickly the walk and the aim reach full, the zoom speed (gamepad.js)
+//   padInvY     the right stick's up and down the other way round (the aim's and the zoom's)
+//   padRumble   the controller shakes on heavy blows taken and dealt (gamepad.js rumble)
+//   padLayout   'standard' (A strike, B roll, RT ultimate) or 'triggers' (RT strike, A roll, B a skill, RB the ultimate)
+//   aimAssist   'off' | 'low' | 'std': the gentle pull toward a foe in a narrow cone where she already faces or aims, for the
+//               controller and Keyboard only (never Mouse and keyboard; aimassist.js). Standard by default
 const KEY = 'so_prefs';
-export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fpsCap: 0, aimHint: true });
-export const FPS_CAPS = [0, 30, 60, 120];
+export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
+  padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std' });
+export const PAD_LAYOUTS = ['standard', 'triggers'];
+export const AIM_ASSIST = ['off', 'low', 'std'];
+export const SENS_RANGE = [.5, 2];
+export const FPS_CAPS = [0, 30, 60, 120]; // (the old presets: still valid values)
+export const FPS_RANGE = [30, 360];
+const fpsNum = (v) => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = Math.round(+v); return Number.isFinite(n) ? Math.min(FPS_RANGE[1], Math.max(FPS_RANGE[0], n)) : null; };
 const SPEED_MIN = .25, SPEED_MAX = 2.5;
 const fix = (k, v) => {
   const d = PREF_DEFAULTS[k];
   if (typeof d === 'boolean') return typeof v === 'boolean' ? v : d;
   if (k === 'camSpeed') return Number.isFinite(+v) ? Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(+v * 20) / 20)) : d;
-  if (k === 'fpsCap') return FPS_CAPS.includes(+v) ? +v : d;
+  if (k === 'fpsCap') return v === 0 || v === '0' ? 0 : fpsNum(v) ?? d;
+  if (k === 'fpsCustom') return fpsNum(v) ?? d;
+  if (k === 'padSens') return Number.isFinite(+v) ? Math.min(2, Math.max(.5, Math.round(+v * 20) / 20)) : d;
+  if (k === 'padLayout') return ['standard', 'triggers'].includes(v) ? v : d;
+  if (k === 'aimAssist') return ['off', 'low', 'std'].includes(v) ? v : d;
   return d;
 };
 const P = (() => {
@@ -67,4 +86,19 @@ export const PREF_TEXT = {
   aimOn: { he: 'סימן כוונה על הקרקע: מופעל', en: 'Aim mark on the ground: On', es: 'Marca de puntería en el suelo: sí' },
   aimOff: { he: 'סימן כוונה על הקרקע: כבוי', en: 'Aim mark on the ground: Off', es: 'Marca de puntería en el suelo: no' },
   centre: { he: 'מרכוז המצלמה', en: 'Centre camera', es: 'Centrar cámara' },
+  // Roy 05.11: Settings > Controls > Controller
+  pad: { he: 'שלט', en: 'Controller', es: 'Mando' },
+  sens: { he: 'רגישות', en: 'Sensitivity', es: 'Sensibilidad' },
+  sensFull: { he: 'רגישות הסטיקים', en: 'Stick sensitivity', es: 'Sensibilidad de los sticks' },
+  sensHelp: { he: 'כמה מהר הסטיקים מגיעים למלוא התנועה, והזום והגלילה בחלונות.', en: 'How quickly the sticks reach full movement, and the zoom and window scrolling speed.', es: 'Lo rápido que los sticks llegan al máximo, y la velocidad del zoom y del desplazamiento en ventanas.' },
+  invYOn: { he: 'היפוך ציר Y (סטיק ימני): מופעל', en: 'Invert Y (right stick): On', es: 'Invertir eje Y (stick derecho): sí' },
+  invYOff: { he: 'היפוך ציר Y (סטיק ימני): כבוי', en: 'Invert Y (right stick): Off', es: 'Invertir eje Y (stick derecho): no' },
+  rumbleOn: { he: 'רטט: מופעל', en: 'Vibration: On', es: 'Vibración: sí' },
+  rumbleOff: { he: 'רטט: כבוי', en: 'Vibration: Off', es: 'Vibración: no' },
+  layout: { he: 'פריסת כפתורים: ', en: 'Button layout: ', es: 'Distribución de botones: ' },
+  layStandard: { he: 'רגילה (A מכה, B גלגול)', en: 'Standard (A strike, B roll)', es: 'Estándar (A golpe, B rodar)' },
+  layTriggers: { he: 'הדקים (RT מכה, A גלגול)', en: 'Triggers (RT strike, A roll)', es: 'Gatillos (RT golpe, A rodar)' },
+  assist: { he: 'סיוע בכיוון: ', en: 'Aim assist: ', es: 'Asistencia de puntería: ' },
+  assistOff: { he: 'כבוי', en: 'Off', es: 'No' }, assistLow: { he: 'נמוך', en: 'Low', es: 'Baja' }, assistStd: { he: 'רגיל', en: 'Standard', es: 'Estándar' },
+  assistHelp: { he: 'לשלט ולמקלדת בלבד: משיכה עדינה אל אויב בקונוס צר לכיוון שאליו את פונה. לא נועל ולא מסתובב לבד. בעכבר אין סיוע.', en: 'Controller and keyboard only: a gentle pull toward a foe in a narrow cone where you already face. It never locks on or turns you by itself. No assist with the mouse.', es: 'Solo mando y teclado: un leve tirón hacia un enemigo en un cono estrecho hacia donde ya miras. Nunca fija ni te gira por sí sola. Sin asistencia con ratón.' },
 };

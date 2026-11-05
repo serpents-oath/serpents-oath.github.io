@@ -3,6 +3,29 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Controller pass 2: the whole game playable on a pad (branch `pad2`, base 552550d)
+- **Changed:**
+  - `js/gamepad.js`: two button layouts (Standard; Triggers: RT strike, A roll, B / LB skills, RB ultimate), stick deadzones with a
+    rescaled edge and a sensitivity curve, invert Y, rumble on heavy blows (`rumble`, from `g.shake`), LB / RB = tabs and LT / RT =
+    windows (console convention), D-pad wraps at a list's end, the focus comes back by itself when its button is disabled or
+    redrawn, A on a text field opens the on-screen keyboard, the chat line opens it by itself, the world map pans with the right
+    stick and zooms with LT / RT (a place chosen out of sight is centred), B in the sale window goes back to the wares.
+  - `js/padosk.js` (new): on-screen keyboard (Hebrew / English / Spanish letters, Shift, Space, Delete, Done / Send) with quick chat
+    messages; left to right in every language.
+  - `js/aimassist.js` (new): aim assist for the controller and Keyboard only, never the mouse: a narrow cone (Low 12°, Standard 20°)
+    around the right stick / walk / facing, a partial bend (50% / 70%), the foe handed on as the target only when the bent aim
+    meets it; no foe outside the cone, to the side or behind. Used by `main.js aimPoint`, `skills.js castSkill`,
+    `online/jobarms.js` (ranged blow), `online/jobt1.js` (spark); the aim mark shows the soft target (`mouseaim.js`). Client-side
+    only: the server's rules are unchanged.
+  - `js/prefs.js` + Settings > Controls > Controller (`main.js padSetHtml`): sensitivity, invert Y, vibration, button layout, aim
+    assist (Off / Low / Standard, Standard default); he / en / es.
+  - `js/padui.js`: Xbox pads were read as PlayStation ("Xbox Wireless Controller" matched "wireless controller"); keyboard keys drawn
+    in hints (`<kbd>Enter</kbd>`, Esc, Space, the arrows) show the pad's own button while the pad is used (`swapKbd`); hint bars
+    per window (map, keyboard). `ui.js`: the dialogue says "A to continue" (the pad's glyph). `sellwin.js`: selling the last piece
+    no longer drops the focus. `controls.js` / `paddiagram.js`: the HUD labels and the controller picture follow the layout.
+- **Why:** Roy 05.11: "it didn't work and it wasn't realistic to use it"; aim assist rule (assist, not an aimbot).
+- **Verification:** `tests/pad2.mjs` (new: every flow by the pad alone, the assist cone, layouts, glyphs, mouse / keyboard after
+  the pad), `tests/gamepad.mjs` (updated for LB / RB tabs, LT / RT windows).
 ## 2026-11-05 — Party dungeons 4 and 5: The Drowned Reliquary of Helike, The Starfall Abyss (branch `dungeon45`, base 9e1ba0e)
 - **Changed:**
   - Dungeon 4 (levels 120-150, by Kastoria, boss Keteios) and dungeon 5 (150-200, by Chios, boss Ouranos Unmade, the endgame) built: their own lobby, NPC, realm, music, combat room, mechanic room (tide locks `Valves` / `Orrery`, both solo-safe), mini-boss (the Drowned Strategos / Asteria's Shade), boss gate, arena and reward room.
@@ -44,6 +67,21 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   - Server: `20261126120000_dungeons_kabeiroi_anemoi.sql` (config update, `dg_roll_loot`, `dungeon_claim` / `dungeon_ack` replaced); setup.sql regenerated.
 - **Why:** WP2 + WP3 of `Documentation/dungeons/IMPLEMENTATION_PLAN.md`; Roy's three decisions of 05.11.
 - **Verification:** dungeons23_rules 104/0, dungeons23_flow kabeiroi 37/0 and anemoi 40/0, dungeons23_sql 30/0 (local Postgres 16); dungeon 1: dungeons_rules 112/0, dungeons_sql 75/0, dungeons_flow 46/1 under heavy machine load (SLOW=6). The one failure was the after-5-runs count, which counted world NPCs ('quiet' interactables, crowd meshes) that streamed in near the lobby, not dungeon objects. The check now leaves those out (it passes on the logged numbers).
+## 2026-11-05 — Roy's playtest fixes: dress, fresh-start weapon, Charge, FPS options (branch `playtest1`, base 965ea31)
+- **Changed:**
+  - The black battle dress bought in the morning is hers at once. It goes into the satchel and is worn in the body slot.
+    (`main.js ownDresses` runs every frame now. The online dev start keeps that dress as its one outfit.)
+    Before, it was only drawn on her, and came into the satchel up to 60 frames later, unworn.
+  - A new journey's V owns no weapon (`rpg.js Hero.bare`, from `main.js startGame`; also the online dev start's
+    prologue). The hand slot and the satchel are empty, and she cannot fight until the morning's sword, her first weapon.
+    `Hero.arm()` gives the spear if a town has no weaponsmith. Dev starts in a later chapter keep the spear.
+  - Charge is learnt and on the bar from the start (`skillrules.js`: "the CHARGE you get at the start"). The morning's
+    list is now sword, shield and dress (340 drachmas). The temple is off the list.
+  - Settings > Display: the FPS limit is "Unlimited" or a number the player sets (30-360, slider + number field;
+    `js/fpsopts.js`, `prefs.js` fpsCap / fpsCustom). A note says when V-Sync holds the rate.
+- **Why:** Roy's playtest 05.11 (a fresh campaign).
+- **Docs vs Roy:** DESIGN.md still names a starter weapon (`village_blade`). Roy's word wins: no weapon at the start.
+- **Verification:** `tests/playtest1.mjs` (new; all five), `skills_cd` 26/0, shop / inventory / start-isle / perf tests (see the commit).
 
 ## 2026-11-05 — Party dungeons: framework + dungeon 1 (branch `dungeons`, base fbd0d53)
 - **Changed:** BETA ONLINE party dungeons (`js/online/dungeons/`, off with `?nodungeons`, never in the campaign).

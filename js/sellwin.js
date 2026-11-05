@@ -148,7 +148,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
       // the row in place: what is left of it, or "Sold" (it keeps its place, so the next click under the pointer sells nothing new)
       const now = (list() || []).find((x) => x.key === key);
       if (now) Object.assign(e, now); else { e.n = 0; e.gone = true; }
-      const R = rowEl(key);
+      const R = rowEl(key), hadFocus = !!R?.contains(document.activeElement); // (before its button is disabled: a disabled button drops the focus)
       if (R) {
         const p = R.querySelector('.sppick'), b = R.querySelector('.spsell');
         p.innerHTML = pickHtml(e); p.setAttribute('aria-label', pickLabel(e));
@@ -156,7 +156,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
       }
       setLine(t(SX.sold(e.name, n, paid)), true); drawWallet(); sfx('pickup');
       floatGain(btn || R?.querySelector('.spsell'), paid);
-      if (e.gone && R?.contains(document.activeElement)) { const nx = rows.find((x) => !x.gone && x.key !== key); (nx && el.querySelector(`.sppick[data-k="${CSS.escape(nx.key)}"]`))?.focus({ preventScroll: true }); }
+      if (e.gone && (hadFocus || R?.contains(document.activeElement))) { const nx = rows.find((x) => !x.gone && x.key !== key); (nx && el.querySelector(`.sppick[data-k="${CSS.escape(nx.key)}"]`))?.focus({ preventScroll: true }); }
     };
     const pick = (key) => { sel = key; el.querySelectorAll('.sprow').forEach((r) => { const on = r.dataset.k === key; r.classList.toggle('on', on); r.querySelector('.sppick')?.setAttribute('aria-pressed', String(on)); }); };
     const wire = () => {

@@ -431,7 +431,8 @@ export function installJobArms(g, { ui } = {}) {
     const W = this.hero?.W, ranged = st?.ranged && W?.ranged && this === g.player;
     const r = startMove0.call(this, st, i, ctl, mv, moving, cm);
     if (ranged) {
-      const am = ctl?.aim ? g.mouseAim?.((W.reach || 8) + 1) : null; // Roy 03.11: Mouse and keyboard: the foe under the cursor, else the shot flies at the cursor (mouseaim.js)
+      const am = ctl?.aim ? g.mouseAim?.((W.reach || 8) + 1) || g.assistAim?.((W.reach || 8) + 1) : null; // (Roy 05.11: the controller / Keyboard only: the aim assist's target, aimassist.js)
+      // Roy 03.11: Mouse and keyboard: the foe under the cursor, else the shot flies at the cursor (mouseaim.js)
       const e = am ? am.foe : pickTarget(this, (W.reach || 8) + 1);
       this._shotTgt = e; this._shotAimed = !!am; if (e && !ctl?.aim) this.faceTo(e.pos);
       this.stepD = 0;

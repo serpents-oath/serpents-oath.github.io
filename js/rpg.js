@@ -43,9 +43,14 @@ export class Hero {
     this.level = Math.max(1, Math.min(MAX_LEVEL, d.level | 0 || 1)); this.exp = d.exp || 0;
     this.kills = d.kills | 0; // every monster V ever felled: the wild grows stronger with each one (see killGrowth)
     // a new V sets out with the two-handed spear (Philon gives her his sword in chapter 2); old saves keep what they hold
+    // Roy 05.11 (playtest: "why did I even have a weapon? there shouldn't be one"): a NEW journey's V owns no weapon at all
+    // (main.js startGame passes bare: true for a fresh campaign start). She is `bare` until the first weapon is hers (the
+    // morning's sword, shops.js tutApply); her hands keep the spear's numbers only as the code's fallback (W below), never as
+    // an item: nothing in the hand slot, nothing in the satchel, and the rig holds nothing (entities.js equip)
     this.weapon = d.weapon && forgedWeapon(d.weapon) ? d.weapon : 'village_spear';
-    this.weapons = (d.weapons || ['village_spear']).filter((w) => forgedWeapon(w));
-    if (!this.weapons.includes(this.weapon)) this.weapons.unshift(this.weapon);
+    this.weapons = (d.weapons || (d.bare ? [] : ['village_spear'])).filter((w) => forgedWeapon(w));
+    this.bare = !!d.bare && !this.weapons.length;
+    if (!this.bare && !this.weapons.includes(this.weapon)) this.weapons.unshift(this.weapon);
     this.items = Object.assign({ potion_hp: 3, potion_mp: 1 }, d.items || {});
     this.skills = (d.skills || []).filter((s) => SKILLS[s]);
     // F is the ultimate's own key (slot 3); Q E R X Z hold the regular skills (slots 0 1 2 4 5: X and Z came in round 17)
@@ -91,7 +96,7 @@ export class Hero {
     return notes;
   }
   // take a weapon in hand (Player.equip): the hands rule follows. Returns the notes
-  setWeapon(id) { this.weapon = id; this.newWeapons?.delete(id); const n = this.fitHands(); this.clamp?.(); return n; }
+  setWeapon(id) { if (id !== this.weapon) this.bare = false; this.weapon = id; /* (bare: the fallback taken in hand again stays no weapon: entities.js equip at the start) */ this.newWeapons?.delete(id); const n = this.fitHands(); this.clamp?.(); return n; }
   // everything the worn equipment gives (catalog.js heroEquip), cached on what is worn: re-read the moment a piece changes (spec 9.4)
   get equip() {
     const G = this.gear, k = `${this.weapon}|${G.head}|${G.body}|${G.feet}|${G.back}|${G.shield}|${this.level}`;
@@ -128,7 +133,9 @@ export class Hero {
     if (this._wK !== k || this._wBase !== w) { this._wK = k; this._wBase = w; this._W = effectiveWeapon(w, eq, { atkSpeed: as }); }
     return this._W;
   }
-  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare, stowedShield: this.stowedShield || null, bag: this.bag || {} }; }
+  // the first weapon of a bare V (the fallback spear, when the opening ends with no weapon bought: story.js morning)
+  arm() { if (!this.bare) return; this.bare = false; if (!this.weapons.includes(this.weapon)) this.weapons.unshift(this.weapon); }
+  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, bare: this.bare || undefined, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare, stowedShield: this.stowedShield || null, bag: this.bag || {} }; }
   // returns the number of levels gained
   gainExp(n) {
     if (this.level >= MAX_LEVEL) return 0;
@@ -141,11 +148,11 @@ export class Hero {
   count(id) { return this.items[id] || 0; }
   addItem(id, n = 1) { this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
   takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
-  addWeapon(id) { id = heroicOnly(id); if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
+  addWeapon(id) { id = heroicOnly(id); if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (this.bare) { this.bare = false; this.weapon = id; } /* (her first weapon is in her hand) */ if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
   // a second (third, ...) copy of an item already owned counts in spare[id]; returns 'spare' (truthy) so callers still announce it
   addSpare(id, n = 1) { this.spare[id] = (this.spare[id] | 0) + n; return 'spare'; }
   copies(id) { return this.weapons.includes(id) || this.gearOwned.includes(id) ? 1 + (this.spare[id] | 0) : 0; }
-  isWorn(id) { return id === this.weapon || Object.values(this.gear).includes(id); }
+  isWorn(id) { return (id === this.weapon && !this.bare) || Object.values(this.gear).includes(id); }
   // gives up n copies (spares first, then the first copy; the caller checks copies(id) >= n and that a lone first copy is not in use)
   loseCopies(id, n) {
     const sp = this.spare[id] | 0, take = Math.min(sp, n);
