@@ -32,8 +32,8 @@ const st = await page.evaluate(async () => {
     if (L < 1 || L > 6) bad.push(['level', x, z, L]);
     bands.add(B.bandAt(x, z).B.id);
     const h = T.heightAt(x, z), biome = T.biomeAt(x, z, h);
-    for (const night of [false, true]) for (const cave of [false, true]) for (const [type] of B.listAt(x, z, biome, night, { cave })) { rows++; const R = B.ROWS.find((r) => r.id === type); if (!R || R.lv > 6) bad.push(['list', type, R?.lv]); }
-    if (h < 0) for (let k = 0; k < 6; k++) { const e = B.seaPick(x, z, Math.random); if (e) { sea++; const R = B.SEA_ROWS?.find?.((r) => r.id === e[0]) || B.ROWS.find((r) => r.id === e[0]); if (R && R.lv > 6) bad.push(['sea', e[0], R.lv]); } }
+    for (const night of [false, true]) for (const cave of [false, true]) for (const [type] of B.listAt(x, z, biome, night, { cave }).list) { rows++; const R = B.BY_ID[type]; if (!R || R.lv > 6) bad.push(['list', type, R?.lv]); }
+    if (h < 0) for (let k = 0; k < 6; k++) { const e = B.seaPick(x, z, Math.random); if (e) { sea++; const R = B.BY_ID[e[0]]; if (R && R.lv > 6) bad.push(['sea', e[0], R.lv]); } }
   }
   return { n, rows, sea, lv, bands: [...bands], bad: bad.slice(0, 10), nBad: bad.length };
 });
