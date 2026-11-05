@@ -597,6 +597,7 @@ const gap = (L, B) => (L < B.lv[0] ? B.lv[0] - L : L > B.lv[1] ? L - B.lv[1] : 0
 export const ISLE_FAR = 900; // m from the nearest anchor: an island past this off the home land is the Far Isles'
 export function bandAt(x, z, lvl) {
   const A = anchors(), L = lvl ?? (levelFn ? levelFn(x, z) : OL.onlineLevelAt(x, z));
+  if (onIsle(x, z)) return { B: BAND_BY_ID.elaia, L }; // (the starting island: the Fields of Elaia's own species, startisle.js)
   const near = A.map((a) => [Math.hypot(x - a.x, z - a.z), a]).sort((p, q) => p[0] - q[0]).slice(0, 3);
   const cand = []; for (const [, a] of near) if (!cand.includes(a.B)) cand.push(a.B);
   const h = T.heightAt(x, z), m = Math.max(Math.abs(x), Math.abs(z)) / T.HALF;

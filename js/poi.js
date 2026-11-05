@@ -1139,6 +1139,7 @@ function planFarmland(ctx, F) {
 function planHamlets(ctx, towns) {
   const R = PR.rng(4242), out = [], places = T.placeList.filter((p) => p.kind !== 'sea');
   for (const road of T.roads) {
+    if (road.isle) continue; // (the starting island's roads: its two hamlets are its own, online/startisle)
     const P = road.pts; let run = 0;
     for (let i = 1; i < P.length && out.length < 14; i++) {
       run += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (run < 420) continue;

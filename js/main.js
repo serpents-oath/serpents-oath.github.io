@@ -1033,7 +1033,7 @@ g.onPlayerDeath = async () => {
     if (!g.storyFight) {
       for (const e of g.enemies) if (!e.story) e.dispose();
       g.enemies = g.enemies.filter((e) => !e.dead);
-      const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : g.confine?.haven?.() || nearestHaven(p.pos); // (a fall in the tutorial wakes her inside its bounds)
+      const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : g.confine?.haven?.() || g.startIsle?.haven?.(p.pos) || nearestHaven(p.pos); // (a fall in the tutorial wakes her inside its bounds)
       await teleport(c.x, c.z);
       if (!g.world.realm) { g.world.resolve?.(p.pos, p.radius || .4); p.snapGround(); snapCam(); autosave(); } // (out of any house wall at the town's heart)
     }
@@ -2055,7 +2055,7 @@ function renderPortrait() {
 
 // ---------------- map and satchel ----------------
 function openMap() {
-  if (g.world.realm) { ui.toast(t(TX.noMapHere), 2500); return; }
+  if (g.world.realm || g.startIsle?.here?.()) { ui.toast(t(g.world.realm ? TX.noMapHere : g.startIsle.noMap), 2500); return; } // (the starting island is on no map: online/startisle)
   g.map.open({
     onPick: (wp) => fastTravel(wp),
     onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap, { town: true }) : g.staff?.tpMode && staffAny() ? (x, z) => { const q = townSpot(g, x, z) || { x, z }; g.staff.logTp(q.x, q.z); mapTeleport(g, q.x, q.z, closeMap); } : null, // (STAFF: "/tp" alone, online/staff.js; the server logs it)
@@ -2616,6 +2616,7 @@ async function startGame(sv) {
   g.stage = sv.stage || 0; g.flags = sv.flags || {};
   g.jobs?.attach?.(g.hero, sv.hero || {}); // BETA ONLINE JOBS: the active job's skills, bar and gear sets from the save (jobs.js)
   if (isOnline()) { try { await (await import('./online/jobplaces.js')).installJobPlaces(g, { ui }); } catch (e) { console.warn('jobplaces', e); } } // BETA ONLINE JOBS phases 3, 5: Chiron, the four halls, their quests and shops (before the land streams; never in the campaign)
+  if (isOnline()) { try { (await import('./online/startisle/index.js')).installStartIsle(g, { ui }); } catch (e) { console.warn('startisle', e); } } // BETA ONLINE (Roy 05.11): Prote, the starting island (before the places are laid out: poi.js lays its village out; js/startisle.js START_ISLE_ON)
   // round 19 set the caves into hills, and their ids moved with them: what a save keeps by cave id (a looted chest, a cave
   // seen on the map, the treasure map's cave) would now land on some other cave, so it starts over and an
   // unread treasure map goes back into the satchel
