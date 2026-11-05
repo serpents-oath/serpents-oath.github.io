@@ -384,7 +384,7 @@ export class Player extends Actor {
       if (this.anim.skill) this.anim.skill.walk = this.skillWalk; // her legs keep walking under the skill's pose (models.js)
       if (this.skillT >= 1) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillWalk = false; }
     } else if (this.drinkT >= 0) {
-      this.drinkT += dt / 1.15; this.anim.drink = this.drinkT; // reach to the belt, uncork, drink head-back, flourish
+      this.drinkT += dt / .575; this.anim.drink = this.drinkT; // twice as fast (Roy 05.11): reach to the belt, uncork, drink head-back, flourish
       if (moving && ctl) this.moveBy(mv.x * this.speed * .4 * dt, mv.y * this.speed * .4 * dt);
       if (this.drinkT >= 1) { this.drinkT = -1; this.anim.drink = -1; }
     } else if (this.roll >= 0) {

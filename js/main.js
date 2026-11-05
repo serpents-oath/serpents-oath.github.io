@@ -1232,7 +1232,7 @@ function usePotion(kind, pid) {
     g.skillFx?.ring(p.pos, { r0: .3, r1: 1.8, color: kind === 'hp' ? '#ff6a7a' : '#6aa0ff', life: .6 });
     for (let i = 0; i < 3; i++) setTimeout(() => g.fx.spawn(new THREE.Vector3(p.pos.x, p.pos.y + .3 + i * .5, p.pos.z), 8, { colors: kind === 'hp' ? ['#ff8a8a', '#ffffff'] : ['#8ab8ff', '#ffffff'], speed: 1.2, gravity: -4, life: .7, spread: .6 }), i * 120);
     syncHud(true);
-  }, 760);
+  }, 380); // half the old 760 ms: the drink is twice as fast (Roy 05.11)
   syncHud(true);
 }
 
