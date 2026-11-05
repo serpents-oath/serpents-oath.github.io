@@ -4,15 +4,16 @@
 //           price switch is one constant; random walks of learn / respec / oath changes: points never negative, never over
 //           the pool, every learnt node's prerequisites learnt; carry-over and the server's word (adopt)
 //   off     the switch off (no query): nothing of skills-v2, the K window is master's (jobtreeui.js categories, no bar)
-//   jobs    the switch on: the K window for every one of the 20 jobs: its five tiers as tabs (the wizard's in two path groups),
+//   jobs    the switch on: the K window for every one of the 20 jobs: its five tiers as tabs (the wizard: job 1 shared, then
+//           both callings as a preview before her job-2 oath, only her calling's after it),
 //           her tier's tab first, every node of the tab drawn with its category, cost and row (Roots ... Shared), every
 //           prerequisite drawn as a connector, the next tier's nodes locked with the tier as the reason
 //   flows   learn (the button, the points, the lit connector), locks with their reasons (level, prerequisite, points, tier,
 //           quest, trial), the preview canvas, the reset (two clicks; free once per advancement; a paid one waits for the
 //           server), points never shown negative when her level falls under what she spent
-//   wizard  the Damage and Support groups, the shared move and ultimate in both, her pick of the major path before the oath
-//           (title and ultimate variant follow it), the sworn path locks the pick, a changed oath gives her points back, and
-//           she learns in both paths
+//   wizard  the split (Roy 05.11): job 1 one shared tab (both halves learnable), both callings previewed before the job-2
+//           oath (each with its ultimate's variant), no pick before it; sworn: only her calling's tabs, its title, the other
+//           calling's nodes PATH_LOCKED; a changed calling (an old page's priest) drops the left calling's job 2+ nodes
 //   server  before the migration (the stand-in has no learn_v2_skill): learns stay on the device, queued; once the calls
 //           exist (stand-ins of the migration's rules pushed into jobsdev.js DEV_RPC) the queue goes out, the server's
 //           word wins (a refused learn is taken back)
@@ -43,11 +44,11 @@ await section('pure', async () => {
     const allIn = recs.every((r) => ids.has(r.skill_id)) && ids.size === recs.length;
     const shared = recs.filter((r) => r.slot !== 'core').every((r) => tabs.every((x) => x.nodes.some((n) => n.real === r.skill_id && n.shared && n.row === x.rows - 1)));
     const rows = tabs.every((x) => x.nodes.filter((n) => !n.shared).every((n) => n.row === T.nodeOf(n.real).depth && n.req.every((p) => x.nodes.find((m) => m.id === p)?.row < n.row)));
-    if (allIn && shared && rows && tabs.length === (cls === 'wizard' ? 2 : 1)) n20++;
+    if (allIn && shared && rows && tabs.length === (cls === 'wizard' && t >= 2 ? 2 : 1)) n20++;
     else ok(`pure: ${cls} ${t} layout`, false, { allIn, shared, rows, tabs: tabs.length });
   }
   ok('pure: all 20 jobs lay out: every node once, in its prerequisite row, the move and ultimate in the shared row of every tab of the tier', n20 === 20, n20);
-  ok('pure: the wizard\'s two groups each hold only their path\'s core nodes', V.treeLayout('wizard').every((x) => x.nodes.every((n) => n.shared || T.nodeOf(n.real).path === x.group)));
+  ok('pure: the wizard: job 1 one shared tab with both halves; each calling\'s tabs hold only its own core nodes', V.treeLayout('wizard').every((x) => x.nodes.every((n) => n.shared || (x.group === 'first' ? x.tier === 1 : T.nodeOf(n.real).path === x.group))) && V.treeLayout('wizard')[0].nodes.filter((n) => !n.shared).length === 14);
   ok('pure: every node has a description in he / en / es and a preview act', C.SKILLS.every((r) => { const d = V.nodeDesc(r); return d.he && d.en && d.es && V.previewKind(r); }));
   // the points ladder
   ok('pure: regular job 1: 1 point at level 10, 14 at 39; +3 veteran once job 2 is hers', T.spEarned('warrior', 1, 10) === 1 && T.spEarned('warrior', 1, 39) === 14 && T.spAvail('warrior', 1, 2, 60) === 17 && T.spAvail('warrior', 2, 1, 60) === 0);
@@ -57,24 +58,26 @@ await section('pure', async () => {
   const bad = [];
   for (const cls of CLASSES) for (let run = 0; run < 25; run++) {
     const tier = 1 + Math.floor(rnd() * 5); let level = TIER_START[tier] + Math.floor(rnd() * 40);
-    let st = T.emptyState(); const ctx = () => ({ cls, tier, level, hasOld: () => false, drachma: 1e9 });
+    let st = T.emptyState(), oath = cls === 'wizard' && tier >= 2 ? (rnd() < .5 ? 'hecate' : 'asclepius') : null; st = T.seeOath(st, oath).st;
+    const ctx = () => ({ cls, tier, level, major: T.majorOf(st, oath), hasOld: () => false, drachma: 1e9 });
     const ids = C.SKILLS.filter((r) => r.class === cls && r.job_tier <= tier).map((r) => r.skill_id);
     for (let i = 0; i < 120; i++) {
       const x = rnd();
       if (x < .8) { const r = T.learn(st, ids[Math.floor(rnd() * ids.length)], ctx()); if (r.st) st = r.st; }
       else if (x < .85) { const r = T.respec(st, ctx()); if (r.st) st = r.st; }
       else if (x < .95) level = Math.min(300, level + 3);
-      else if (cls === 'wizard') st = T.seeOath(st, rnd() < .5 ? 'hecate' : 'asclepius').st;
+      else if (cls === 'wizard' && oath) { oath = rnd() < .5 ? 'hecate' : 'asclepius'; st = T.seeOath(st, oath).st; }
       for (let t = 1; t <= tier; t++) {
         const c = ctx();
         if (T.left(st, c, t) < 0) bad.push({ cls, t, neg: T.left(st, c, t) });
         if (T.spent(st, cls, t) > T.avail(c, t)) bad.push({ cls, t, spent: T.spent(st, cls, t), avail: T.avail(c, t) });
       }
       for (const id of Object.keys(st.learnt)) if (T.nodeOf(id).pre.some((p) => !st.learnt[p])) bad.push({ id, orphan: true });
+      for (const id of Object.keys(st.learnt)) if (!C.pathOpen(C.skill(id), ctx().major)) bad.push({ id, otherCalling: true });
       if (bad.length) break;
     }
   }
-  ok('pure: 100 random walks (learn, reset, levels, oath changes): points never negative, never over the pool, no orphan node', !bad.length, bad.slice(0, 3));
+  ok('pure: 100 random walks (learn, reset, levels, calling changes): points never negative, never over the pool, no orphan node, never the other calling\'s', !bad.length, bad.slice(0, 3));
   // the shown points never go negative even when her level falls under what she spent (a server that says more)
   { let st = T.emptyState(); const c = { cls: 'warrior', tier: 1, level: 33, hasOld: () => false }; for (const id of ['war1_thrust', 'war1_arc', 'war1_bash', 'war1_quake']) st = T.learn(st, id, c).st;
     const low = { ...c, level: 10 }; ok('pure: level under what she spent: left() is 0, never negative; nothing more can be learnt', T.left(st, low, 1) === 0 && T.over(st, low, 1) > 0 && T.learnProblem(st, 'war1_leap', low) !== null); }
@@ -167,11 +170,11 @@ await section('jobs', async () => {
     await page.evaluate(() => __g.ui.closeSkills());
     await setJob(page, job, t, lv, path);
     const w = await win(page);
-    const myTab = cls === 'wizard' ? `damage${t}` : `t${t}`, layTab = V.treeLayout(cls).find((x) => x.id === myTab);
+    const myTab = cls === 'wizard' ? (t >= 2 ? `damage${t}` : 'w1') : `t${t}`, layTab = V.treeLayout(cls).find((x) => x.id === myTab);
     const edges = layTab.nodes.reduce((a, n) => a + n.req.length, 0);
     const why = [];
-    if (w.tabs.length !== (cls === 'wizard' ? 10 : 5)) why.push('tabs ' + w.tabs.length);
-    if (cls === 'wizard' && w.groups.length !== 2) why.push('groups');
+    if (w.tabs.length !== (cls === 'wizard' ? (t >= 2 ? 5 : 9) : 5)) why.push('tabs ' + w.tabs.length);
+    if (cls === 'wizard' && w.groups.length !== (t >= 2 ? 2 : 3)) why.push('groups ' + w.groups.length);
     if (w.sel !== myTab) why.push('sel ' + w.sel);
     if (w.nodes.length !== layTab.nodes.length) why.push(`nodes ${w.nodes.length}/${layTab.nodes.length}`);
     if (!w.nodes.every((n) => /\bsv2n\b/.test(n.cls) && /\bk-(attack|buff|utility|mobility|ultimate)\b/.test(n.cls))) why.push('category');
@@ -180,7 +183,7 @@ await section('jobs', async () => {
     if (!/Roots/.test(w.rows[0] || '') || !/Shared/.test(w.rows.at(-1) || '')) why.push('rows ' + w.rows.join('/'));
     if (!w.bar || !/Categories/.test(w.bar)) why.push('bar');
     if (!/points free/.test(w.blurb)) why.push('blurb ' + w.blurb);
-    if (t < 5) { await tab(page, cls === 'wizard' ? `support${t + 1}` : `t${t + 1}`); const w2 = await win(page); if (!w2.nodes.filter((n) => !/~s$/.test(n.id) && T.nodeOf(n.id).buy).every((n) => /st-level tier/.test(n.cls))) why.push('next tier not locked by tier'); if (!/not yours yet/.test(w2.blurb)) why.push('next blurb'); }
+    if (t < 5) { await tab(page, cls === 'wizard' ? `damage${t + 1}` : `t${t + 1}`); const w2 = await win(page); if (!w2.nodes.filter((n) => !/~s$/.test(n.id) && T.nodeOf(n.id).buy).every((n) => /st-level tier/.test(n.cls))) why.push('next tier not locked by tier'); if (!/not yours yet/.test(w2.blurb)) why.push('next blurb'); }
     if (why.length) fails.push(`${cls}${t}: ${why.join(', ')}`); else good++;
   }
   ok('jobs: the tree renders for all 20 jobs (tabs, her tier first, every node with category and cost, rows, connectors, bar, the next tier locked)', good === 20, fails.slice(0, 6));
@@ -240,35 +243,30 @@ await section('wizard', async () => {
   await page.evaluate(() => __g.ui.closeSkills());
   await setJob(page, 'mage', 1, 30);
   let w = await win(page);
-  ok('wizard: two groups of tabs, the Damage path (Hecate) and the Support path (Asclepius)', w.groups.length === 2 && /Damage path/.test(w.groups[0]) && /Support path/.test(w.groups[1]) && w.tabs.length === 10, w.groups);
-  const dmg = w.nodes.map((n) => n.id);
-  await tab(page, 'support1'); w = await win(page);
-  ok('wizard: the shared move shows in both groups (the same node)', dmg.includes('wiz1_mob') && w.nodes.some((n) => n.id === 'wiz1_mob~s') && w.nodes.filter((n) => !/~s$/.test(n.id)).every((n) => T.nodeOf(n.id).path === 'support'));
+  ok('wizard: before the job-2 oath: job 1 shared, then both callings as a preview (War-Magus, Oracle-Hierophant)', w.groups.length === 3 && /shared by both/.test(w.groups[0]) && /War-Magus.*preview/.test(w.groups[1]) && /Oracle-Hierophant.*preview/.test(w.groups[2]) && w.tabs.length === 9 && w.sel === 'w1', { g: w.groups, sel: w.sel });
+  ok('wizard: job 1 holds both halves and the move', ['wiz1_needle', 'wiz1_heal', 'wiz1_mob'].every((id) => w.nodes.some((n) => n.id === id)));
   await pick(page, 'wiz1_heal'); await learnSel(page);
-  await tab(page, 'damage1'); await pick(page, 'wiz1_needle'); await learnSel(page);
+  await pick(page, 'wiz1_needle'); await learnSel(page);
   const L1 = await page.evaluate(() => Object.keys(__g.skillsV2.tree.st.learnt));
-  ok('wizard: she learns in both paths (no path lock)', L1.includes('wiz1_heal') && L1.includes('wiz1_needle'), L1);
-  // her pick before the oath: the title and the ultimate variant follow it
-  const pickM = (m) => page.evaluate(async (m) => { document.querySelector(`#skillwin [data-sv2a="major"][data-m="${m}"]`)?.click(); await new Promise((r) => setTimeout(r, 200)); }, m);
-  await pickM('support'); w = await win(page);
-  const sup = await page.evaluate(() => [...document.querySelectorAll('#skillwin [data-sv2a="major"]')].map((b) => b.dataset.m + ':' + b.getAttribute('aria-pressed') + ':' + b.disabled));
-  ok('wizard: before the oath she picks her major path (Support pressed, the buttons enabled)', sup.join() === 'damage:false:false,support:true:false', sup);
-  const ultName = async () => { await tab(page, 'damage2'); return page.evaluate(() => document.querySelector('#skillwin .snode[data-id="wiz2_ult"] .snm')?.textContent); };
-  const u1 = await ultName(); await pickM('damage'); const u2 = await ultName();
-  ok('wizard: the ultimate shows her major path\'s variant (Support: Hera\'s Grace, Damage: Dragonwake Cataclysm)', u1 === "Hera's Grace" && u2 === 'Dragonwake Cataclysm', { u1, u2 });
-  // sworn: the oath fixes it; a changed oath gives her wizard points back
+  ok('wizard: job 1: she learns both halves', L1.includes('wiz1_heal') && L1.includes('wiz1_needle'), L1);
+  const noPick = await page.evaluate(() => ({ btn: document.querySelectorAll('#skillwin [data-sv2a="major"]').length, bar: document.querySelector('#skillwin .sv2maj')?.textContent || '' }));
+  ok('wizard: no pick before the oath; the bar says the calling is chosen at job 2', noPick.btn === 0 && /At job 2 you choose for good/.test(noPick.bar), noPick);
+  const ultName = async (tb, id) => { await tab(page, tb); return page.evaluate((id) => document.querySelector(`#skillwin .snode[data-id="${id}"] .snm`)?.textContent, id); };
+  const u1 = await ultName('damage2', 'wiz2_ult'), u2 = await ultName('support2', 'wiz2_ult~s');
+  ok('wizard: each calling previews its own ultimate (War-Magus: Dragonwake Cataclysm, Oracle-Hierophant: Hera\'s Grace)', u1 === 'Dragonwake Cataclysm' && u2 === "Hera's Grace", { u1, u2 });
+  // sworn at job 2: only her calling
   await page.evaluate(() => __g.ui.closeSkills());
   await freshServer(page, { level: 45, active: 'mage', jobs: { mage: { level: 45, exp: 0, tier: 2, path: 'hecate', alloc: {}, frac: 0 } } });
   await page.evaluate(() => { __g.hero.level = 45; __g.jobs.refresh(); });
   w = await win(page);
-  const sw = await page.evaluate(() => ({ btn: [...document.querySelectorAll('#skillwin [data-sv2a="major"]')].map((b) => b.dataset.m + ':' + b.getAttribute('aria-pressed') + ':' + b.disabled), learnt: Object.keys(__g.skillsV2.tree.st.learnt) }));
-  ok('wizard: sworn to Hecate: Damage is her major path and the pick is locked (the priest changes it); her first oath keeps her nodes', sw.btn.join() === 'damage:true:true,support:false:true' && sw.learnt.length === 2 && w.sel === 'damage2' && /Magos/.test(w.tabs.find((x) => x.id === 'damage2').text), sw);
+  const sw = await page.evaluate(async () => ({ learnt: Object.keys(__g.skillsV2.tree.st.learnt), bar: document.querySelector('#skillwin .sv2maj')?.textContent || '', other: (await __g.skillsV2.tree.learn('wiz2_touch')).code }));
+  ok('wizard: sworn War-Magus: job 1 + her four calling tabs only, Magos title, job 1 kept, the other calling PATH_LOCKED', w.tabs.length === 5 && w.tabs.every((x) => x.id === 'w1' || /^damage/.test(x.id)) && sw.learnt.length === 2 && w.sel === 'damage2' && /Magos/.test(w.tabs.find((x) => x.id === 'damage2').text) && /War-Magus/.test(sw.bar) && sw.other === 'PATH_LOCKED', { sw, tabs: w.tabs.map((x) => x.id) });
   await page.evaluate(() => __g.ui.closeSkills());
   await freshServer(page, { level: 45, active: 'mage', jobs: { mage: { level: 45, exp: 0, tier: 2, path: 'asclepius', alloc: {}, frac: 0 } } });
   await page.evaluate(() => { __g.hero.level = 45; __g.jobs.refresh(); });
   w = await win(page);
   const ch = await page.evaluate(() => Object.keys(__g.skillsV2.tree.st.learnt));
-  ok('wizard: the oath changed at the priest (Asclepius): every wizard point back, Support now her major path', ch.length === 0 && /Healer/.test(w.tabs.find((x) => x.id === 'support2').text), { ch });
+  ok('wizard: a changed calling (an old priest): job 1 kept, now the Oracle-Hierophant\'s tabs and title', ch.length === 2 && w.tabs.every((x) => x.id === 'w1' || /^support/.test(x.id)) && /Oracle of Asclepius/.test(w.tabs.find((x) => x.id === 'support2').text), { ch, tabs: w.tabs.map((x) => x.id) });
   ok('wizard: no page errors', !errors.length, errors.slice(0, 2));
   await page.evaluate(() => __g.ui.closeSkills());
 });

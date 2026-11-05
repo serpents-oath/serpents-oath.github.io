@@ -61,8 +61,8 @@ The work is cut into packages that separate agents can take **in parallel withou
    - The tier-1 move keeps today's level 40 and today's Herald's Road. Level 40 is also where job 2 begins, so the hero earns it on the day she advances.
 2. **Mobility cooldowns.** These are proposed at 6-12 s (brief §8). `skillrules.js ruleCd` gives a no-damage move 0 today, so the rule needs an exception for `slot: 'mob'`.
 3. **Skill points.** The proposal is points (TREE.md §3: 14 + 3 veteran for regular classes, 22 + 5 for the wizard). Roy chooses between **replacing** drachma prices (recommended) and points **on top of** them (TREE.md §5).
-4. **Wizard path lock.** Remove it: the major path picks the title and the ultimate's variant, and points may go to both paths.
-5. **One ultimate per wizard tier.** Today each tier has two (one per path). v2 has one per tier with a damage and a support variant, so the brief's count of 16 holds.
+4. **Wizard path lock.** DECIDED (Roy 05.11): the wizard splits at job 2 for good (TREE.md §4); each calling learns only its own skills.
+5. **One ultimate per wizard tier.** One record per tier with a damage and a support variant; her calling is the variant (2a-5a / 2b-5b).
 6. **Removals:** Mana Font, Avernus Bloom, Scatter Shot, Zephyr's Gust, Eagle Eye, Banner of Ares (`inventory.csv` has the reasons).
 7. **Summons that bite keep their cooldown.** For example Hecate's Torches and Hound of Artemis. Their budget is 35% of the class rate over their life, recast once per cooldown.
 8. **Level cap and tier levels stay as they are:** 300, and 10 / 40 / 80 / 150 / 200. The catalog fits them without change.

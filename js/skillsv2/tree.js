@@ -5,15 +5,17 @@
 //   points    a pool per job tier (SP_POOL: 14 for a regular class, 22 for the wizard), earned level by level inside the tier,
 //             plus the "veteran" points once the NEXT advancement is taken (+3 / +5). A node costs its SP_LADDER place
 //   learn     tier, level, prerequisites (inside the job, validated: no dead ends), and the points left in that tier
-//   wizard    her two paths share the tier's pool (no path lock: a battle-healer is a build); her MAJOR path (the Path Oath,
-//             Hecate = damage, Asclepius = support) picks her title and her ultimate's variant. A changed oath resets her points
+//   wizard    the only class that SPLITS (Roy 05.11): job 1 is shared (both halves learnable); at the job-2 advancement she
+//             swears one calling for good (Hecate = damage = War-Magus, Asclepius = support = Oracle-Hierophant; the server keeps
+//             it as her jobs.mage.path). From job 2 she learns only her calling's nodes (PATH_LOCKED); no pick before the oath,
+//             no switching after it. Her calling is her title and her ultimate's variant
 //   respec    one free reset per job advancement; after that a fee in drachmas (the server takes it)
 // PRICE_MODE is Roy's decision (TREE.md 5): 'points' = points REPLACE the drachma prices of core skills (the recommendation and
 // the default); 'both' = a node needs its points AND today's drachma price of its old skill. The server reads its own copy of
 // the switch (private.v2_tree_config), never the page's.
 // The state is a small plain object (kept in the world save, g.flags.sv2t): which nodes she learnt, and which of those the
 // server has not confirmed yet (learnt on this device while the server had no learn_v2_skill: synced once it has).
-import { SKILLS, skill, jobSkills, ultimate, BY_LEGACY, SP_POOL, SP_LADDER } from './catalog.js';
+import { SKILLS, skill, jobSkills, ultimate, BY_LEGACY, SP_POOL, SP_LADDER, pathOpen } from './catalog.js';
 import { TIER_START, MAX_LEVEL } from './catalog/common.js';
 
 export const PRICE_MODE = 'points'; // 'points' (TREE.md 5 option 1, recommended) | 'both' (option 2) -- ONE switch
@@ -117,6 +119,7 @@ export function learnProblem(st, id, ctx, priceOf) {
   if (r.slot === 'ult') return 'TRIAL';
   if (has(st, id)) return 'SKILL_KNOWN';
   if (r.job_tier > (ctx.tier || 0)) return 'TIER_LOW';
+  if (!pathOpen(r, ctx.major)) return 'PATH_LOCKED'; // (the wizard's other calling: never hers)
   if ((ctx.level || 0) < r.unlock_level) return 'LEVEL_LOW';
   if (r.skill_tree_requirements.prerequisites.some((p) => !has(st, p))) return 'PREREQ_MISSING';
   if (left(st, ctx, r.job_tier) < r.skill_tree_requirements.sp_cost) return 'NO_POINTS';
@@ -128,13 +131,14 @@ export function nodeState(st, id, ctx, priceOf) {
   const r = skill(id); if (!r) return 'soon';
   if (r.slot !== 'core') {
     if (givenBy(ctx, id)) return 'learned';
+    if (r.class === 'wizard' && r.slot === 'ult' && !ctx.major) return 'path'; // (her calling picks it: chosen at job 2)
     if (r.job_tier > (ctx.tier || 0)) return 'tier';
     if ((ctx.level || 0) < r.unlock_level) return 'level';
     return r.slot === 'mob' ? 'quest' : 'trial';
   }
   if (has(st, id)) return 'learned';
   const c = learnProblem(st, id, ctx, priceOf);
-  return !c ? 'ready' : { TIER_LOW: 'tier', LEVEL_LOW: 'level', PREREQ_MISSING: 'prereq', NO_POINTS: 'points', NO_DRACHMA: 'drachma' }[c] || 'tier';
+  return !c ? 'ready' : { TIER_LOW: 'tier', PATH_LOCKED: 'path', LEVEL_LOW: 'level', PREREQ_MISSING: 'prereq', NO_POINTS: 'points', NO_DRACHMA: 'drachma' }[c] || 'tier';
 }
 // learn: a new state (src 'l': this device, queued for the server; 's': the server said so), or { code } when refused
 export function learn(st, id, ctx, { src = 'l', priceOf } = {}) {
@@ -159,22 +163,21 @@ export function respec(st, ctx, { local = true } = {}) {
   if (local && I.ids.some((id) => st.learnt[id] === 's')) s.pend.push(['respec', ctx.cls]);
   return { st: s, ...I };
 }
-// the wizard's major path: the oath's when she swore it (her J.path), else her own pick (the tree's toggle, a preview of the
-// title and ultimate). A CHANGED oath (the priest) resets her wizard points, free (TREE.md 4)
-export function majorOf(st, oathPath) { return MAJOR_OF_PATH[oathPath] || st.major.wizard || null; }
+// the wizard's calling: the oath she swore at the job-2 advancement (her J.path), else none yet (no pick before it, Roy 05.11).
+// seeOath remembers it; should the server ever report another one (an old page's priest), the nodes of the calling she left
+// (job 2 and up) go: she can never use them (job 1's are both callings' and stay)
+export function majorOf(st, oathPath) { return MAJOR_OF_PATH[oathPath] || null; }
 export function seeOath(st, oathPath) {
   const m = MAJOR_OF_PATH[oathPath] || null; if (!m || st.oath.wizard === m) return { st, reset: [] };
-  const s = clone(st), reset = st.oath.wizard ? Object.keys(s.learnt).filter((id) => skill(id)?.class === 'wizard') : [];
+  const s = clone(st), reset = Object.keys(s.learnt).filter((id) => !pathOpen(skill(id), m));
   for (const id of reset) delete s.learnt[id];
   s.pend = s.pend.filter((o) => !(o[0] === 'learn' && reset.includes(o[1])));
   s.oath.wizard = m; s.major.wizard = m;
   return { st: s, reset };
 }
-export function pickMajor(st, m, oathPath) {
-  if (!MAJORS.includes(m) || MAJOR_OF_PATH[oathPath]) return { code: 'PATH_SWORN' }; // (sworn: only the priest changes it)
-  const s = clone(st); s.major.wizard = m; return { st: s };
-}
-// the ultimate a job tier shows: the wizard's variant follows her major path
+// (the old pre-oath pick: gone with the split; kept as a refusal so an old caller gets a code, not a change)
+export function pickMajor() { return { code: 'PATH_SWORN' }; }
+// the ultimate a job tier shows: the wizard's variant is her calling
 export const ultOf = (cls, tier, major) => ultimate(cls, tier, major);
 // carry her old kit over once: every old skill she holds that a v2 node carries on (legacy_ids) is learnt, cheapest-first in
 // unlock order, while the rules allow (tier, level, prerequisites, points); what does not fit stays an old skill

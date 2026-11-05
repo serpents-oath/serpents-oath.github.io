@@ -6,7 +6,7 @@
 import { WARRIOR } from './catalog/warrior.js';
 import { ROGUE } from './catalog/rogue.js';
 import { ARCHER } from './catalog/archer.js';
-import { WIZARD } from './catalog/wizard.js';
+import { WIZARD, WIZ_CALLINGS, wizTitle } from './catalog/wizard.js';
 import { validateCatalog } from './validate.js';
 import { dupAudit } from './dupaudit.js';
 import { SP_LADDER, SP_POOL } from './catalog/define.js';
@@ -21,10 +21,14 @@ export const skill = (id) => BY_ID.get(id) || null;
 export const fromLegacy = (id) => BY_LEGACY.get(id) || null;
 // every record of one job ('warrior' | 'rogue' | 'archer' | 'wizard', tier 1-5), optional slot filter ('core' | 'mob' | 'ult')
 export const jobSkills = (cls, tier, slot) => SKILLS.filter((r) => r.class === cls && r.job_tier === tier && (!slot || r.slot === slot));
-// what a hero of this class can learn at this level and tier (tiers below hers included: jobs are cumulative). The wizard's
-// path does not lock a node (TREE.md "Paths": hybrids spend points across both); it only picks her ultimate's variant.
-export const learnable = (cls, tier, lvl) => SKILLS.filter((r) => r.class === cls && r.job_tier <= tier && r.unlock_level <= lvl);
-// the ultimate of a job, resolved to the variant her major path picks (wizard; Documentation/skills-v2/TREE.md "Paths")
+// the wizard's split (Roy 05.11, catalog/wizard.js): job 1 is shared; from job 2 a core skill belongs to one calling only.
+// pathOpen(rec, major): may a hero of that calling ('damage' | 'support'; null = not chosen yet) ever learn it?
+export const pathOpen = (r, major) => !r || r.class !== 'wizard' || r.slot !== 'core' || r.job_tier < 2 || (!!major && r.path === major);
+// what a hero of this class can learn at this level and tier (tiers below hers included: jobs are cumulative); the wizard only
+// her own calling's skills from job 2 (major: 'damage' | 'support')
+export const learnable = (cls, tier, lvl, major = null) => SKILLS.filter((r) => r.class === cls && r.job_tier <= tier && r.unlock_level <= lvl && pathOpen(r, major));
+export { WIZ_CALLINGS, wizTitle };
+// the ultimate of a job, resolved to the variant her calling IS (wizard: 2a-5a the damage ultimate, 2b-5b the support one)
 export function ultimate(cls, tier, major) {
   const u = jobSkills(cls, tier, 'ult')[0]; if (!u) return null;
   return u.variants && major && u.variants[major] ? { ...u, ...u.variants[major], variant: major } : u;

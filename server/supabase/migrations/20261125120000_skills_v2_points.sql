@@ -17,7 +17,7 @@
 --   * private.v2_skill_learnt   a character's learnt v2 core skills (source learn / backfill / admin, points paid)
 --   * private.v2_points         the points spent per character, job and tier (never negative: a check and the learn rule)
 --   * private.v2_job_state      per character and job: the tier whose free reset was used, the resets made, the wizard's
---                               sworn path last seen (a changed oath resets her wizard points, free)
+--                               calling last seen (sworn at job 2 for good; from job 2 she learns only its nodes: PATH_LOCKED)
 --   * learn_v2_skill(p_id, p_rev, p_skill)      a core node of her ACTIVE job: her tier there, her level, every
 --                               prerequisite learnt, the points left in that tier (earned by level + veteran - spent), and in
 --                               mode 'both' the drachmas. Errors: NOT_SIGNED_IN, NOT_FOUND, STALE_REV, NO_JOB, NOT_NODE,
@@ -573,7 +573,8 @@ as $$
 $$;
 revoke all on function private.v2_state(uuid) from public, anon, authenticated;
 
--- the wizard's sworn path (characters.jobs.mage.path): a CHANGED oath (the priest) gives every wizard point back, free
+-- the wizard's calling (characters.jobs.mage.path, sworn for good at the job-2 advancement, Roy 05.11): should it ever change
+-- (an old page's priest), the nodes of the calling she left (job 2 and up) go, free; job 1's are both callings' and stay
 create or replace function private.v2_oath_check(c public.characters) returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -582,8 +583,10 @@ begin
   if m is null then return; end if;
   select s.oath into was from private.v2_job_state s where s.character_id = c.id and s.job = 'mage';
   if was is not null and was <> m then
-    delete from private.v2_skill_learnt where character_id = c.id and job = 'mage';
-    delete from private.v2_points where character_id = c.id and job = 'mage';
+    delete from private.v2_skill_learnt l where l.character_id = c.id and l.job = 'mage' and l.tier >= 2
+      and exists (select 1 from private.v2_skill_cost k where k.skill_id = l.skill_id and k.path is distinct from m and k.slot = 'core');
+    update private.v2_points p set spent = coalesce((select sum(l.sp) from private.v2_skill_learnt l where l.character_id = c.id and l.job = 'mage' and l.tier = p.tier), 0)
+      where p.character_id = c.id and p.job = 'mage';
   end if;
   insert into private.v2_job_state (character_id, job, oath) values (c.id, 'mage', m)
     on conflict (character_id, job) do update set oath = excluded.oath;
@@ -607,6 +610,9 @@ begin
   t := private.v2_job_tier(c, k.job);
   if t is null then return 'JOB_NOT_ACTIVE'; end if;
   if t < k.tier then return 'TIER_LOW'; end if;
+  -- the wizard's split (Roy 05.11): from job 2 only her own calling's nodes (js/skillsv2/catalog.js pathOpen)
+  if k.job = 'mage' and k.slot = 'core' and k.tier >= 2 and k.path is distinct from
+     (case c.jobs #>> '{mage,path}' when 'hecate' then 'damage' when 'asclepius' then 'support' end) then return 'PATH_LOCKED'; end if;
   lv := private.v2_job_level(c, k.job);
   if lv < k.lvl then return 'LEVEL_LOW'; end if;
   if exists (select 1 from unnest(k.prereq) p where not exists (select 1 from private.v2_skill_learnt l where l.character_id = c.id and l.skill_id = p)) then return 'PREREQ_MISSING'; end if;

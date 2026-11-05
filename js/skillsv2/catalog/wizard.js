@@ -1,14 +1,57 @@
-// SKILLS V2 catalog: the WIZARD (the game's 'mage'). The most flexible class: every job splits into a Damage path (Hecate's
-// arcana: single target and AoE) and a Support path (Asclepius' healing: direct heal, heal over time, shields, offensive and
-// defensive blessings, cleansing, group utility), 7 + 7 core skills (brief 4.1). Job names: js/online/jobs.js TIER_NAME.mage /
-// .hecate / .asclepius (job 1 is shared; from job 2 the title follows her major path). One ultimate a job, shared by both paths:
-// its look and effect follow her MAJOR path (variants), so the count stays 16 (brief 3) and no build loses its ultimate.
+// SKILLS V2 catalog: the WIZARD (the game's 'mage'). The most flexible class, and the only one that SPLITS (Roy 05.11):
+//   job 1 (Acolyte of Hecate, 10-39) is shared: she learns both halves of it (the Damage half and the Support half)
+//   at the job-2 advancement (level 40) the master asks her to choose, PERMANENTLY, between two callings (WIZ_CALLINGS):
+//     the War-Magus (Hecate's arcana: single target and AoE, the 'damage' path, oath 'hecate') or
+//     the Oracle-Hierophant (Asclepius' sacred light: heals, shields, blessings, cleansing, group utility, the 'support' path,
+//     oath 'asclepius'). From then on her jobs are 2a-5a or 2b-5b: each calling only ever learns its own path's skills
+//     (catalog.js pathOpen, tree.js PATH_LOCKED) and there is no switching back (jobs/mage_quests.js, behind ?skillsv2)
+//   7 + 7 core skills a job (brief 4.1); the job's mobility move is both callings'. Each job has ONE ultimate record with a
+//   damage and a support variant: the calling she chose IS the variant (2a-5a the damage ultimate, 2b-5b the support one).
 // The tier's basic spell (Hecate's Spark, Twin Bolt...) stays her weapon's basic blow, outside the catalog (INVENTORY: Keep).
 import { job } from './define.js';
 
 const L = (he, en, es) => ({ he, en, es });
 const Z = 'wizard';
 const D = 'damage', S = 'support';
+const T2 = (m, f) => ({ m, f }); // a title, by the hero's body (Hebrew and Spanish are gendered)
+
+// the two callings of the job-2 choice (Roy 05.11: "two prestigious callings", the support one never called "support")
+export const WIZ_CALLINGS = {
+  damage: {
+    major: D, oath: 'hecate', icon: 'flame',
+    name: L('קריאת מאגוס המלחמה', 'The Calling of the War-Magus', 'La vocación del Mago de Guerra'),
+    short: L('מאגוס המלחמה', 'War-Magus', 'Mago de Guerra'),
+    pitch: L('הלפיד של הקטה: אש, כפור וסערה בפקודתך, וצבאות נשברים מולך.', "Hecate's torch: fire, frost and storm obey you, and armies break against you.", 'La antorcha de Hécate: el fuego, la escarcha y la tormenta te obedecen, y los ejércitos se quiebran ante ti.'),
+    titles: [null, null,
+      T2(L('מאגוס', 'Magos', 'Magos'), L('מאגוסית', 'Magos', 'Maga')),
+      T2(L('תאורג', 'Theurge', 'Teúrgo'), L('תאורגית', 'Theurge', 'Teúrga')),
+      T2(L('כרוז הקטה', 'Herald of Hecate', 'Heraldo de Hécate'), L('כרוזת הקטה', 'Herald of Hecate', 'Heraldo de Hécate')),
+      T2(L('קול הכאוס', 'Voice of Chaos', 'Voz del Caos'), L('קול הכאוס', 'Voice of Chaos', 'Voz del Caos'))],
+  },
+  support: {
+    major: S, oath: 'asclepius', icon: 'heart',
+    name: L('קריאת האורקל ההירופנט', 'The Calling of the Oracle-Hierophant', 'La vocación del Oráculo Hierofante'),
+    short: L('האורקל ההירופנט', 'Oracle-Hierophant', 'Oráculo Hierofante'),
+    pitch: L('האור הקדוש של אסקלפיוס: חיים ומוות בידייך, גיבורים קמים כי את עומדת מאחוריהם, ואף חבר שנפל לא אובד כל עוד את חיה.', "Asclepius' sacred light: life and death rest in your hands; heroes rise because you stand behind them, and no fallen friend is lost while you live.", 'La luz sagrada de Asclepio: la vida y la muerte descansan en tus manos; los héroes se alzan porque estás tras ellos, y ningún amigo caído se pierde mientras vivas.'),
+    titles: [null, null,
+      T2(L('אורקל אסקלפיוס', 'Oracle of Asclepius', 'Oráculo de Asclepio'), L('אורקלית אסקלפיוס', 'Oracle of Asclepius', 'Oráculo de Asclepio')),
+      T2(L('הירופנט', 'Hierophant', 'Hierofante'), L('הירופנטית', 'Hierophant', 'Hierofanta')),
+      T2(L('יד אסקלפיוס', 'Hand of Asclepius', 'Mano de Asclepio'), L('יד אסקלפיוס', 'Hand of Asclepius', 'Mano de Asclepio')),
+      T2(L('כרוז האליסיון', 'Herald of Elysium', 'Heraldo del Elíseo'), L('כרוזת האליסיון', 'Herald of Elysium', 'Heraldo del Elíseo'))],
+  },
+  // the master's words at the job-2 advancement (jobs/mage_quests.js): the choice, then its oath
+  ask: L('שתי דלתות פתוחות לפנייך, ורק באחת תוכלי לעבור, לעולם. מבעד לראשונה בוער הלפיד של הקטה: מאגוס המלחמה מצווה על אש, כפור וסערה. מבעד לשנייה זורח האור הקדוש של אסקלפיוס: האורקל ההירופנט מחזיק חיים ומוות בידיו, וגיבורים קמים בזכותו. בחרי בכל ליבך. אין דרך חזרה.',
+    'Two doors stand open before you, and you may walk through only one, forever. Through the first burns Hecate\'s torch: the War-Magus commands fire, frost and storm. Through the second shines Asclepius\' sacred light: the Oracle-Hierophant holds life and death in her hands, and heroes rise because of her. Choose with your whole heart. There is no road back.',
+    'Dos puertas se abren ante ti, y solo podrás cruzar una, para siempre. Tras la primera arde la antorcha de Hécate: el Mago de Guerra manda sobre el fuego, la escarcha y la tormenta. Tras la segunda brilla la luz sagrada de Asclepio: el Oráculo Hierofante sostiene la vida y la muerte en sus manos, y los héroes se alzan gracias a él. Elige con todo tu corazón. No hay camino de vuelta.'),
+  later: L('אחשוב על זה עוד', 'Let me think on it', 'Déjame pensarlo'),
+  swear: L('להישבע: מהיום את {title}, והדלת השנייה נסגרת לעד. להישבע?', 'Swear it: from this day you are {title}, and the other door closes forever. Swear?', 'Júralo: desde hoy eres {title}, y la otra puerta se cierra para siempre. ¿Lo juras?'),
+  oathYes: L('אני נשבעת', 'I swear it', 'Lo juro'), oathNo: L('עוד לא', 'Not yet', 'Todavía no'),
+  sworn: { damage: L('הלפיד שלך עכשיו. שהאויבים ילמדו לפחד מהאור שלו.', 'The torch is yours now. Let your foes learn to fear its light.', 'La antorcha es tuya. Que tus enemigos aprendan a temer su luz.'),
+    support: L('האור עובר דרכך עכשיו. איש לא ייפול כל עוד את לצידו.', 'The light flows through you now. No one falls while you stand beside them.', 'La luz fluye a través de ti. Nadie cae mientras estés a su lado.') },
+  other: L('את הולכת בקריאה האחרת, ושבועה היא שבועה. לכי בשלום.', 'You walk the other calling, and an oath is an oath. Go in peace.', 'Recorres la otra vocación, y un juramento es un juramento. Ve en paz.'),
+};
+// the title of a wizard job: job 1 shared, from job 2 her calling's (tier 2-5); body 'm' | 'f'
+export const wizTitle = (tier, major, body = 'f') => WIZ_CALLINGS[major]?.titles[tier]?.[body === 'm' ? 'm' : 'f'] || null;
 
 export const WIZARD = [
   // ======================================================================== JOB 1 · Acolyte of Hecate (10-39): elements and first light
@@ -66,8 +109,8 @@ export const WIZARD = [
       bn: 'Kept from today (job 1). Needs a free landing spot and LOS.' },
   ]),
 
-  // ======================================================================== JOB 2 · Magos / Healer (40-79): elemental resonance / mending
-  ...job(Z, 2, { name: L('מאגוס / מרפא', 'Magos / Healer', 'Magos / Sanador') }, [
+  // ======================================================================== JOB 2 · Magos / Oracle of Asclepius (40-79): elemental resonance / mending
+  ...job(Z, 2, { name: L('מאגוס / אורקל אסקלפיוס', 'Magos / Oracle of Asclepius', 'Magos / Oráculo de Asclepio') }, [
     { id: 'wiz2_prism', path: D, n: ['בריח הפריזמה', 'Prism Bolt', 'Rayo prismático'], c: 'Attack', t: 'Single Target', ro: 'Burst', sh: 'proj', r: 18, cap: 1, mv: 'none', tm: 'instant', ct: .6, bm: 1.2, cond: 'the foe carries an element (burn, chill, shock): x1.2 and Resonance (the element bursts)', st: [], ia: 'react:element', al: 'prism-cast',
       an: 'a prism of light turns between her hands | it fires a bolt that takes the colour of the foe\'s element | Resonance: the element bursts on it | colours scatter | the prism fades', vx: 'a white bolt that tints to the target\'s element colour, a burst in that element', sx: 'glass chime | resonant burst | ring', ic: 'prism', lg: [],
       bn: 'The job\'s signature: two elements -> a reaction. Without an element it is average.' },

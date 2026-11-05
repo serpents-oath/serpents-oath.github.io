@@ -50,13 +50,17 @@ The ladder is `define.js SP_LADDER`: what a node costs by its place in the job.
 - **Points are earned by level inside the tier.** The pool is spread evenly from the tier's first level to the next tier's first level: a point roughly every 2 levels in T1, and every 4-6 levels later. The exact schedule (`tree.js spEarned`, the same integer arithmetic as the SQL `private.v2_sp_earned`): 1 point on the tier's first level, then `1 + floor((pool - 1) x (level - first) / (last - first))`, the whole pool on the tier's last level (39, 79, 149, 199, 300).
 - **Respec.** One free reset per job advancement. After that, a reset costs drachmas (the existing economy). Learnt nodes return their points; bound slots that lose their skill are cleared.
 
-## 4. The wizard's paths
+## 4. The wizard's split (Roy 05.11)
 
-- Today the mage's path **locks** the other path's skills (`jobskills.js path`). v2 removes that lock.
-  - The **Path Oath** at tier 2 sets her **major** path.
-  - The major path picks her **title** (Magos / Theurge … or Healer / Hierophant …) and the **variant of her ultimate**. Each job has one ultimate with `variants: { damage, support }`, so the count stays 16 and no build loses its ultimate.
-  - Points can be spent in both paths, so a battle-healer is a build, not a bug.
-- The major path can be changed at the same priest as today's path change. This resets the wizard's points in that job.
+- The wizard is the only class that splits. **Job 1 is shared**: she learns both halves of it.
+- At the **job-2 advancement** (level 40) the master asks her to choose, **for good**, between two callings (`catalog/wizard.js WIZ_CALLINGS`, he/en/es):
+  - **The War-Magus** (Hecate's torch; path `damage`, oath `hecate`): Magos, Theurge, Herald of Hecate, Voice of Chaos (jobs 2a-5a).
+  - **The Oracle-Hierophant** (Asclepius' sacred light; path `support`, oath `asclepius`): Oracle of Asclepius, Hierophant, Hand of Asclepius, Herald of Elysium (jobs 2b-5b).
+- The choice is stored where the game already stores the mage's path (`characters.jobs.mage.path`, sent by `job_advance`): no new table. Behind `?skillsv2`, `jobs/mage_quests.js` asks it and hides "Change my path".
+- From job 2 she learns **only her calling's nodes**: `catalog.js pathOpen`, `tree.js` `PATH_LOCKED`, and the server's `private.v2_learn_problem` the same. There is no pick before the oath and no switching after it. Should the server ever report another calling (an old page's priest), the left calling's job 2+ nodes go, free; job 1's stay.
+- Each job's one ultimate record carries `variants: { damage, support }`; her calling **is** the variant (2a-5a the damage ultimate, 2b-5b the support one).
+- **The K window**: before the oath, the job 1 tab (both halves) plus both callings' jobs 2-5 as a labelled preview (each with its own ultimate); after it, job 1 and her calling's four tabs only.
+- **Points (open, for Roy):** the wizard's pool is still 22 a tier (+5). With the split, a calling's jobs 2-5 hold 16 points of nodes, so 22 buys the whole calling. 14 (+3), as the other classes, would keep "a build is a choice"; it is one number in `common.js`/`define.js` `SP_POOL` plus the migration's `v2_sp_pool`.
 
 ## 5. Decision for Roy: points vs. drachmas
 
