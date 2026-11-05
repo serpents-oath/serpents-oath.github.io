@@ -28,6 +28,7 @@ import { registerAnemoi } from './anemoi.js';
 import { dungeonNet } from './net.js';
 import { dungeonHud } from './ui.js';
 import { DX, MECH_TX, fill } from './texts.js';
+import { EXT } from './ext.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const short = (id) => String(id || '').replace(/-/g, '').slice(0, 10);
@@ -44,6 +45,7 @@ export class DungeonRun {
     this.waves = {}; this.boss = null; this.mini = null; this.serverState = view.state; this.hpLeft = view.hp_left ?? d.hp;
     this.beatT = 0; this.hitT = 0; this.evT = 0; this.rmT = 0; this.hzT = 3; this.wipeT = 0; this.gone = false; this.claimed = null; this.fightStart = null;
     this.local = server.mode === 'local';
+    this.X = EXT[d.id] || null; // (dungeons 4 and 5: their own realm, mechanic, shapes and moments: deep.js)
     LEAKS.runs++; LEAKS.open++;
   }
   // ---------------------------------------------------------------- who is here
@@ -66,10 +68,10 @@ export class DungeonRun {
   // ---------------------------------------------------------------- in
   async enter() {
     const g = this.g, d = this.d;
-    registerDungeonBosses(g); registerKabeiroi(g); registerAnemoi(g);
+    registerDungeonBosses(g); registerKabeiroi(g); registerAnemoi(g); this.X?.register?.(g);
     this.net = dungeonNet(this.rt, this.id);
     this.hud = dungeonHud(g);
-    const R = this.R = buildDungeonRealm(g, d, this.id, {
+    const R = this.R = (this.X?.buildRealm || buildDungeonRealm)(g, d, this.id, {
       gateOpen: (i) => this.done[i],
       arenaLock: () => !!(this.boss && this.boss.engaged && !this.boss.dead && this.boss.dyingT < 0),
       winches: () => this.winches, players: () => this.people().filter((p) => !p.dead).length, now: () => this.now(),
@@ -77,7 +79,7 @@ export class DungeonRun {
       onGate: (G, opening) => { if (opening) this.g.ui?.toast?.(t(this.d.route[G.from].kind === 'mechanic' ? this.mtx('open') : this.d.route[G.from].kind === 'gate' ? this.dx('sealOpen') : DX.roomClear), 2600); },
     });
     const mech = d.route.find((r) => r.kind === 'mechanic');
-    this.winches = mech && R.props.winchSpots ? makeMech(mech.mech, R.props.winchSpots) : null; // (the mechanic room's state: winches, levers, pylons)
+    this.winches = mech && R.props.winchSpots ? (this.X?.mechanic?.(mech.mech, R.props.winchSpots, this) || makeMech(mech.mech, R.props.winchSpots)) : null; // (the mechanic room's state: winches, levers, pylons)
     this.ready = new ReadyCheck({ waitS: 20 });
     this.ctx = this.bossCtx();
     // the server: in (or back in)
@@ -167,6 +169,7 @@ export class DungeonRun {
     this.fight(dt);
     this.hazards(dt);
     this.lingering(dt);
+    this.X?.update?.(this, dt);
     this.objective();
     if ((this.beatT -= dt) <= 0) this.beat(false);
     if (this.host() && (this.rmT -= dt) <= 0) { this.rmT = 3; if (this.people().length > 1) this.sendRoomState(); }
@@ -236,9 +239,9 @@ export class DungeonRun {
   }
   spawnBoss() {
     const A = this.R.props.arena; if (!A) return;
-    const name = `${this.tag}:boss`;
-    this.boss = this.spawn('dg_' + (this.d.bossDef || 'rootmaw'), A.x, A.z - A.r * .25, name, { level: this.d.lv.min, hp: this.d.hp, ctx: this.ctx, facing: 0, fx: false });
-    if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.d.hp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, A.z - A.r * .25); }
+    const name = `${this.tag}:boss`, bz = A.z - A.r * (this.d.bossOff ?? .25);
+    this.boss = this.spawn('dg_' + (this.d.bossDef || 'rootmaw'), A.x, bz, name, { level: this.d.lv.min, hp: this.d.hp, ctx: this.ctx, facing: 0, fx: false });
+    if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.d.hp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, bz); }
   }
   // ---------------------------------------------------------------- the boss's side of it
   bossCtx() {
@@ -252,11 +255,12 @@ export class DungeonRun {
       adds: (kind, n, x, z) => { if (!self.g.netAuth?.owns?.(self.boss) && self.g.netAuth?.on?.()) return; self.addsN = (self.addsN || 0) + 1; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; self.spawn(kind, x + Math.sin(a) * 5, z + Math.cos(a) * 5, `${self.tag}:add:${self.addsN}:${k}`, { aggro: 60 }); } },
       onEngage: (e) => { if (e !== self.boss) return; self.server.call('dungeon_boss', { p_inst: self.id, p_what: 'start' }).then((v) => self.apply(v)).catch(() => {}); self.fightStart ??= self.g.time; self.g.realmCheckpoint = self.R.props.antechamber; if (self.life.state === 'run') self.life.move('boss'); self.g.ui?.toast?.(t(DX.gateShut), 3000); },
       onPhase: (e, ph) => { if (e !== self.boss) return; const P = e.B.phases[ph]; self.R.onPhase?.(ph, P); self.hud.banner(self.d.boss, P.say); self.tele('phase', { ph, s: Math.round((self.g.time || 0) - (self.fightStart ?? self.g.time)) }); },
-      fx: (kind, e) => self.fx(kind, e),
+      fx: (kind, e, x) => self.fx(kind, e, x),
     };
   }
-  fx(kind, e) {
+  fx(kind, e, x) {
     const g = this.g, TH = this.d.theme;
+    if (this.X?.fx?.(this, kind, e, x)) return;
     if (kind === 'stuck') { g.shake?.(.6); if (e === this.boss) g.ui?.toast?.(t(this.dx('exposed')), 2400); }
     if (kind === 'ascend' && e === this.boss) g.ui?.toast?.(t(DX.ascend), 3200);
     if (kind === 'rod' && e === this.boss) g.ui?.toast?.(fill(t(DX.rodGrounded), { n: e.anim.rodsN || 0, m: e.B.parts.ascend?.rods || 4 }), 1600);
@@ -265,6 +269,7 @@ export class DungeonRun {
   }
   // a blow's shape landed (mine or the runner's word): my hero judges herself; the dust on every page
   landed(S) {
+    if (this.X?.landed?.(this, S)) return; // (its own shapes, and the blows that throw her: deep.js)
     const g = this.g, H = this.hero(); if (!S || !Number.isFinite(S.x)) return;
     // (dungeon23) a mark: the marked players are told; a shockwave: rings every page runs against its own hero (rings())
     if (Array.isArray(S.mk)) { if (S.mk.includes(this.me())) { g.ui?.toast?.(t(DX.marked), 2200); if (H) g.skillFx?.ring?.({ x: H.pos.x, y: 0, z: H.pos.z }, { r0: .4, r1: 3, color: this.d.theme.rootGlow || '#8ad0ff', life: .6 }); } return; }
@@ -406,10 +411,10 @@ export class DungeonRun {
     const d = this.d, i = Math.max(0, this.done.indexOf(false)), r = d.route[this.done.indexOf(false) < 0 ? d.route.length - 1 : i];
     let extra = '';
     if (r.kind === 'combat') { const w = this.waves[r.id] || 0; extra = fill(t(DX.wave), { n: Math.min(r.waves.length, w + 1), m: r.waves.length }); }
-    else if (r.kind === 'mechanic' && this.winches) { const n = this.winches.turned; extra = n ? fill(t(this.mtx('held')), { n: this.winches.n - n }) : `${n}/${this.winches.n}`; }
+    else if (r.kind === 'mechanic' && this.winches) { const n = this.winches.turned; extra = this.X?.objective?.(this, r) ?? (n ? fill(t(this.mtx('held')), { n: this.winches.n - n }) : `${n}/${this.winches.n}`); }
     else if (r.kind === 'gate') { const ids = this.people().map((p) => p.id), n = ids.filter((id) => this.ready.ready.has(id)).length, s = this.ready.countdown(this.now()); extra = s == null ? `${n}/${ids.length}` : fill(t(DX.readyWait), { n, m: ids.length, s }); }
     const goal = this.won ? 'reward' : r.goal;
-    this.hud.objective(this.won ? 'reward' : r.id, this.d.obj?.[goal] || goal, extra); // (a goal of this dungeon's own words: data.js obj)
+    this.hud.objective(this.won ? (d.route.find((x) => x.kind === 'reward')?.id || 'reward') : r.id, this.d.obj?.[goal] || goal, extra); // (a goal of this dungeon's own words: data.js obj)
   }
   winchPull(i, tt, mine) {
     if (!this.winches || !Number.isFinite(tt)) return;
@@ -443,6 +448,7 @@ export class DungeonRun {
     for (const e of [...g.enemies]) if (e.dgRun === this.id || String(e.netId || '').startsWith(this.tag)) e.dispose();
     g.enemies = g.enemies.filter((e) => !e.dead);
     for (const h of this.hz) h.tele?.kill(); this.hz = []; this.patches = []; this.rings = []; this.drags = [];
+    this.X?.cleanup?.(this);
     for (const it of this.its) g.removeInteract(it); this.its = [];
     for (const o of this.offs) o?.(); this.offs = [];
     this.net?.dispose(); this.hud?.dispose();

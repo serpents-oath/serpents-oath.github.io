@@ -124,7 +124,8 @@ ok('one honest report of the strongest boss stays far under hitMax', NEW.every((
 
 // ---------------------------------------------------------------- the loot (Roy 05.11)
 const BUILT = D.DUNGEONS.filter((d) => d.built);
-const known = (id) => !!(ITEMS[id] || MATERIALS[id]);
+const { MATERIAL_IDS } = await import('../js/online/craft/data.js'); // (the craft's materials: items online, craft/index.js registerCraftItems)
+const known = (id) => !!(ITEMS[id] || MATERIALS[id] || MATERIAL_IDS.includes(id));
 const fixed = (seed) => { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
 for (const d of BUILT) {
   const L = d.loot;

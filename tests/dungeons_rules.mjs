@@ -24,7 +24,7 @@ const d1 = D.byId('rootbound'), DG = R.DG;
 
 // ---------------------------------------------------------------- the table
 ok('five dungeons, the spec\'s level ranges', D.DUNGEONS.length === 5 && JSON.stringify(D.DUNGEONS.map((d) => [d.lv.min, d.lv.max])) === JSON.stringify([[20, 30], [40, 60], [80, 100], [120, 150], [150, 200]]));
-ok('dungeons 1-3 built, 4-5 sealed (their concept only)', D.DUNGEONS.slice(0, 3).every((d) => d.built) && D.DUNGEONS.slice(3).every((d) => !d.built));
+ok('dungeon 1 built; the others built only with a route and an HP (a sealed one: its concept only)', d1.built && D.DUNGEONS.every((d) => d.built === (d.route.length > 0 && d.hp > 0)));
 ok('every dungeon named in he / en / es (name, boss, npc, title)', D.DUNGEONS.every((d) => ['name', 'boss', 'npc', 'title'].every((k) => d[k]?.he && d[k]?.en && d[k]?.es)));
 const kinds = d1.route.map((r) => r.kind);
 ok('dungeon 1\'s route: entry, combat, mechanic, mini-boss, boss gate, arena, reward', JSON.stringify(kinds) === JSON.stringify(['entry', 'combat', 'mechanic', 'miniboss', 'gate', 'arena', 'reward']), kinds);
@@ -54,7 +54,7 @@ const big = Array.from({ length: DG.cap + 1 }, (_, i) => m('p' + i, 25));
 ok(`the cap: ${DG.cap} allowed, ${DG.cap + 1} refused`, R.entryCheck(d1, big[0], big.slice(0, DG.cap), at).ok && R.entryCheck(d1, big[0], big, at).code === 'PARTY_TOO_BIG');
 ok('the cap inside a dungeon is 6 (Roy 05.11), the social party cap stays 8', DG.cap === 6 && (await import('../js/online/social/rules.js')).PARTY_MAX === 8);
 ok('not the leader: refused for a party', R.entryCheck(d1, m('b', 22), [m('a', 22), m('b', 22)], at, { isLeader: false }).code === 'NOT_LEADER');
-ok('a sealed dungeon: refused', R.entryCheck(D.byId('helike'), m('a', 125), [], at).code === 'DUNGEON_CLOSED');
+ok('a sealed dungeon: refused', R.entryCheck({ ...D.byId('helike'), built: false }, m('a', 125), [], at).code === 'DUNGEON_CLOSED');
 for (const lang of ['he', 'en', 'es']) {
   const line = TX.entryLine('MEMBER_LOW', low, d1, lang, 'Deiokos');
   ok(`the refusal names the member and the levels (${lang})`, line.includes('Ione') && line.includes('19') && line.includes('20') && line.includes('30') && !/[{}]/.test(line), line);
