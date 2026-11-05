@@ -8,6 +8,8 @@
 //   d. still: the beat (one every RT.beat ms), wherever they are
 //   e. ?rtnofar: the full rate at 400 m too (the old way)
 //   f. the message itself: its size (printed)
+//   g. the world channel's presence list (30 signed players): each sync verifies only the entries that changed since the
+//      last (before: every entry, every sync), and the list is the same
 //   PORT=9625 node tests/online_rate.mjs        (serves this folder itself on PORT)
 // Prints one line per check and "ONLINE RATE: n passed, m failed"; exits 1 on any failure.
 import http from 'node:http';
@@ -35,8 +37,8 @@ const STUB = () => {
   if (!/^https?:$/.test(location.protocol)) return;
   const sent = window.__sent = [];
   class Ch {
-    constructor(topic, opts) { this.topic = topic; this.opts = opts; this.state = {}; }
-    on() { return this; }
+    constructor(topic, opts) { this.topic = topic; this.opts = opts; this.state = {}; this.hs = []; (window.__chs ||= []).push(this); }
+    on(type, f, cb) { this.hs.push([type, cb]); return this; }
     subscribe(cb) { setTimeout(() => cb('SUBSCRIBED'), 30); return this; }
     async send({ event, payload }) { sent.push({ t: performance.now(), topic: this.topic, event, n: JSON.stringify(payload).length }); return 'ok'; }
     async track(meta) { sent.push({ t: performance.now(), topic: this.topic, event: 'track', n: JSON.stringify(meta).length }); return 'ok'; }
@@ -46,7 +48,7 @@ const STUB = () => {
   (async () => {
     const C = await import('/js/online/client.js'), R = await import('/js/online/realtime.js');
     Object.assign(C.online, { configured: () => true, signedIn: () => true, accessToken: async () => 'tok', select: async () => [{ id: '00000000-0000-4000-8000-00000000000a', name: 'Alkmene' }],
-      rpc: async (fn) => (fn === 'rt_hello' ? { name: 'Alkmene', level: 40, appearance: {}, now: Date.now() } : []) });
+      rpc: async (fn, a) => (fn === 'rt_hello' ? { name: 'Alkmene', level: 40, appearance: {}, now: Date.now() } : fn === 'rt_who' ? (a?.p_ids || []).filter((i) => window.__keys?.[i]).map((i) => ({ character_id: i, name: 'P' + i.slice(-3), level: 30, appearance: {}, pubkey: window.__keys[i] })) : []) });
     R.RT.vendor = async () => ({ default: { RealtimeClient: RC } });
   })();
 };
@@ -87,6 +89,24 @@ ok('c. they come to 120 m: the full rate again', back.perSec >= 3.5, back);
 const still = await run(A, { dx: 4, dz: 4.5, walk: false, secs: 7 });
 ok('d. standing still: the beat (one every 3 s)', still.perSec <= .6, still);
 console.log('      f. a position message: ~' + near.bytes + ' bytes of JSON payload (signed: c, d, s)');
+// g. presence: 30 signed players on the world channel, the list synced again 10 times (one of them renews each time)
+const pres = await A.evaluate(async () => {
+  const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', hash: 'SHA-256' }, enc = new TextEncoder();
+  const b64u = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const rt = __rt, zone = rt.me().zone, world = __chs.find((c) => c.topic === 'world'); window.__keys = {};
+  const ps = []; for (let i = 0; i < 30; i++) { const id = 'eeeeeeee-0000-4000-8000-000000000' + String(100 + i); const k = await crypto.subtle.generateKey(ECDSA, false, ['sign', 'verify']); __keys[id] = b64u(new Uint8Array(await crypto.subtle.exportKey('raw', k.publicKey))); ps.push({ id, k }); }
+  const meta = async (p) => { const d = JSON.stringify({ c: p.id, t: rt.serverNow(), z: zone, sl: { level: 30 } }); return { c: p.id, d, s: b64u(new Uint8Array(await crypto.subtle.sign(SIGN, p.k.privateKey, enc.encode(d)))) }; };
+  const state = {}; for (const p of ps) state[p.id] = [await meta(p)];
+  const V = crypto.subtle.verify.bind(crypto.subtle); let nv = 0; crypto.subtle.verify = (...a) => { nv++; return V(...a); };
+  const sync = async () => { world.state = { ...state }; for (const [ty, cb] of world.hs) if (ty === 'presence') cb(); await new Promise((r) => setTimeout(r, 400)); };
+  await sync(); await new Promise((r) => setTimeout(r, 1500)); await sync(); // (the first look asks rt_who for their keys)
+  const listed0 = ps.filter((p) => rt.players().has(p.id)).length; nv = 0;
+  for (let i = 0; i < 10; i++) { state[ps[i].id] = [await meta(ps[i])]; await sync(); }
+  const per = nv / 10, listed = ps.filter((p) => rt.players().has(p.id)).length;
+  crypto.subtle.verify = V; for (const p of ps) state[p.id] = []; world.state = {}; for (const [ty, cb] of world.hs) if (ty === 'presence') cb();
+  return { listed0, listed, verifiesPerSync: per };
+});
+ok('g. presence: 30 players listed, each sync verifies only what changed (1 of 30)', pres.listed0 === 30 && pres.listed === 30 && pres.verifiesPerSync <= 2, pres);
 const B = await open('&rtnofar');
 const farOld = await run(B, { dx: 300, dz: 260 });
 ok('e. ?rtnofar: the full rate at 400 m (the old way)', farOld.perSec >= 3.5, farOld);

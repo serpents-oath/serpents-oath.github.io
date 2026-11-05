@@ -228,7 +228,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     presDirty = false; lastPres = performance.now();
     try { const r = await w.ch.track({ c: meId, ...msg }); if (r && r !== 'ok') { presDirty = true; log('track', r); } } catch (e) { presDirty = true; log('track', e.message || e); }
   }
-  let presGen = 0;
+  let presGen = 0; const presOk = new Map(); // character_id -> the presence entry last verified { s, dd (its signed text), pub, d }
   async function readPresence() {
     const w = chans.get('world'); if (!w) return;
     const gen = ++presGen, state = w.ch.presenceState(), seen = new Set(), found = new Map();
@@ -237,14 +237,24 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
       let best = null;
       for (const m of metas || []) {
         if (m.c !== key || typeof m.d !== 'string') continue;
-        if (!who.get(key)?.key) { need(key); continue; }
-        if (!(await verify(key, m))) { need(key, true); continue; }
-        let d; try { d = JSON.parse(m.d); } catch { continue; }
+        const wk = who.get(key);
+        if (!wk?.key) { need(key); continue; }
+        // Perf (perf-online 05.11): every sync of the world channel (anyone's join, leave or renewal) hands over the whole list,
+        // and each entry was verified again: N signatures on every page for every one of N players' renewals. One already
+        // verified (the same signed text and signature, under the same key) is not checked again
+        let d; const pc = presOk.get(key);
+        if (pc && pc.s === m.s && pc.dd === m.d && pc.pub === wk.pub) d = pc.d;
+        else {
+          if (!(await verify(key, m))) { need(key, true); continue; }
+          try { d = JSON.parse(m.d); } catch { continue; }
+          presOk.set(key, { s: m.s, dd: m.d, pub: wk.pub, d });
+        }
         if (d.c !== key || !Number.isFinite(d.t) || now() - d.t > RT.presenceMaxAge) continue;
         if (!best || d.t > best.t) best = d;
       }
       if (best) { seen.add(key); found.set(key, { t: best.t, zone: typeof best.z === 'string' ? best.z : null, slow: best.sl && typeof best.sl === 'object' ? best.sl : {} }); }
     }
+    for (const k of presOk.keys()) if (!(k in state)) presOk.delete(k); // (gone from the list: forgotten)
     if (gen !== presGen) return; // a newer look at the presence list is under way
     for (const [k, v] of found) pres.set(k, v);
     // (one missing from the list whose signed positions still come is kept, marked, until they stop: realtime.js frame)
@@ -494,7 +504,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     const ids = [...list.keys()];
     for (const t of [...chans.keys()]) leave(t);
     try { socket?.disconnect(); } catch { /* */ }
-    socket = null; status = 'off'; zoneTopics = new Set(); lastZoneKey = ''; pres.clear(); fast.clear(); list.clear();
+    socket = null; status = 'off'; zoneTopics = new Set(); lastZoneKey = ''; pres.clear(); fast.clear(); list.clear(); presOk.clear();
     if (ids.length) emit('leave', ids);
   }
 
