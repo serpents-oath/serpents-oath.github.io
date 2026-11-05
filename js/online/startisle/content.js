@@ -5,7 +5,7 @@
 //   line 2  Phaedra, the harbourmistress of Skala -> q_si_nets (L2) -> q_si_crows (L3) -> q_si_billy (L4, ends at Lykon)
 //   line 3  Lykon, the old watchman -> q_si_boars (L5) -> q_si_tusk (L6) -> q_si_letter (L9: the watch-fire, his letter, the
 //           boat to Elaia, and the letter into Chiron's hands on Elaia's square, where q_four_paths takes over)
-// EXP: questExp(level, expMul) x1.5 online (quests.js settle). expMul is low (.26, the final .3) so that the island's quests, the
+// EXP: questExp(level, expMul) x1.5 online (quests.js settle). expMul is low (.26, the final .4) so that the island's quests, the
 // tutorial and the kills on the way bring her to about level 9 before the last one and about 10 after it
 // (tests/startisle_flow.mjs works the sum out).
 import { L } from '../../text.js';
@@ -230,7 +230,7 @@ export function islandQuests() {
         { k: 'ext', id: 'lykon', text: L('חזרי אל ליקון', 'Go back to Lykon', 'Vuelve con Licón') },
       ],
       reward: { items: [['potion_hp', 3], ['potion_mp', 2], ['drachma', 220]], forge: 1 } },
-    { id: 'q_si_letter', ext: true, isle: true, giver: { place: 'prote', role: 'si_lykon' }, lvl: 9, takeLvl: 8, noReturn: true, expMul: .3,
+    { id: 'q_si_letter', ext: true, isle: true, giver: { place: 'prote', role: 'si_lykon' }, lvl: 9, takeLvl: 8, noReturn: true, expMul: .4,
       title: L('מכתב לכירון', 'A Letter for Chiron', 'Una carta para Quirón'),
       offer: SAY.lykon.letter[1],
       steps: [
@@ -245,4 +245,3 @@ export function islandQuests() {
 // the order of the island's quests (each one opens the next; tests/startisle_flow.mjs walks it)
 export const CHAIN = ['q_si_masters', 'q_si_nets', 'q_si_crows', 'q_si_billy', 'q_si_boars', 'q_si_tusk', 'q_si_letter'];
 export const GIVER = { q_si_nets: 'si_phaedra', q_si_crows: 'si_phaedra', q_si_billy: 'si_phaedra', q_si_boars: 'si_lykon', q_si_tusk: 'si_lykon', q_si_letter: 'si_lykon' };
-export const LETTER_ITEM = 'si_letter';

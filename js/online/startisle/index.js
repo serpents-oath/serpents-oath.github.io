@@ -106,7 +106,7 @@ export function installStartIsle(g, { ui } = {}) {
   const lvl = () => g.hero?.level || 1;
   const step = (id) => Q()?.extStep(id);
   const act = (id) => !!Q()?.act?.[id], done = (id) => !!Q()?.done?.has?.(id);
-  const offerLvl = (id) => Math.max(1, (islandQuests().find((q) => q.id === id)?.takeLvl ?? islandQuests().find((q) => q.id === id)?.lvl ?? 1) - 1);
+  const QS = islandQuests(), offerLvl = (id) => { const q = QS.find((x) => x.id === id); return q?.takeLvl ?? Math.max(1, (q?.lvl ?? 1) - 1); }; // (a quest one level early; the letter at its own takeLvl, 8)
   const begin = (id, who) => { const ok = Q()?.begin(id, FOLK[who]?.n); if (ok) Q().track(id); return ok; };
   const met = () => (F().met ||= {});
   async function talkMaster(p, m) {
@@ -229,6 +229,7 @@ export function installStartIsle(g, { ui } = {}) {
     if (here() && g.flags.tutDone && !CHAIN.some((id) => act(id) || done(id))) begin('q_si_masters', 'si_kleon');
     if (here() && !f.woke) { f.woke = 1; setTimeout(() => g.ui?.toast?.(t(TX.wake), 7000), 2500); }
   }
+  SI.settleOnLoad = settleOnLoad; SI.offerLvl = offerLvl;
   SI.folk = folk; SI.circle = circle; SI.ruins = ruins; SI.boat = () => boatF; SI.Q = Q; SI.VOYAGE = VOYAGE;
   SI.talk = { master: (key) => { const p = folk.list.find((q) => q.key === 'si_' + key); return p && folk.use(p); }, phaedra: () => folk.use(folk.list.find((q) => q.key === 'si_phaedra')), lykon: () => folk.use(folk.list.find((q) => q.key === 'si_lykon')), boatman: () => folk.use(folk.list.find((q) => q.key === 'si_boatman')) };
   return SI;
