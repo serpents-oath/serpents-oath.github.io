@@ -92,7 +92,7 @@ try {
   ok('setup: B and C see A in the world; net is installed on A and B, not on C', seen.every(Boolean) && (await C.page.evaluate(() => !__g.skillsV2)), seen);
   await sleep(600); // (net's beat: the sender, the receiver and remotefx wrapped)
   const kinds0 = new Set(events.map((e) => e[1] + '@' + e[2]));
-  ok('setup: B\'s remotefx is wrapped by net before the test watches it', await until(B.page, () => !!__g.remoteFx?._sv2net, null, 30));
+  ok('setup: B\'s remotefx and receive hook are wrapped (runtime, then net) before the test watches them', await until(B.page, () => !!__g.remoteFx?._sv2net && !!window.__rt?.hooks?.onState?._sv2net, null, 60));
   for (const P of [B, C]) await P.page.evaluate(async () => { const M = await import('/js/online/remotefx.js'); M.RFX.perSecond = 1e9; M.RFX.perPlayerGap = 0; const fx = __g.remoteFx; window.__calls = []; const f = fx.skill; fx.skill = (cid, a, id, dx, dz) => { const r = f(cid, a, id, dx, dz); window.__calls.push([id, r]); return r; }; });
   // A: every write to her skillAnim while a v2 cast starts is logged (a null there is the old hiding)
   await A.page.evaluate(() => {
@@ -120,16 +120,18 @@ try {
     const id = pick[k]; if (!id) { res[k] = null; continue; }
     for (let tries = 1; tries <= 3; tries++) {
       for (const P of [B, C]) await P.page.evaluate(() => { window.__calls.length = 0; });
-      const n0 = acts.length, s0 = await B.page.evaluate(() => ({ ...__g.skillsV2.net.stats }));
+      const n0 = acts.length, s0 = await B.page.evaluate(() => ({ ...__g.skillsV2.net.stats, rtRecv: __g.skillsV2.runtime.stats.recv }));
       const did = await cast(id);
       const legacy = await A.page.evaluate((id) => __g.skillsV2.catalog.skill(id).legacy_ids[0] || null, id);
+      const lang = await A.page.evaluate((id) => __g.skillsV2.catalog.skill(id).animation_spec.pose, id);
       const gotB = await until(B.page, (id) => window.__calls.some((c) => c[0] === id), id, 12);
+      const posedB = await until(B.page, ([cid, lang]) => window.__rt.layer.avatars.get(cid)?.rig?._sv2At?.lang === lang, [ID.A, lang], 6);
       const wantC = legacy || id; const gotC = await until(C.page, (id) => window.__calls.some((c) => c[0] === id), wantC, 12);
       await sleep(1600);
       const mine = acts.slice(n0).filter((a) => a[0] === 'A');
-      const b = await B.page.evaluate((id) => ({ call: window.__calls.find((c) => c[0] === id)?.[1], stats: { ...__g.skillsV2.net.stats } }), id);
+      const b = await B.page.evaluate((id) => ({ call: window.__calls.find((c) => c[0] === id)?.[1], stats: { ...__g.skillsV2.net.stats, rtRecv: __g.skillsV2.runtime.stats.recv } }), id);
       const cOk = await C.page.evaluate((id) => window.__calls.find((c) => c[0] === id)?.[1], wantC);
-      res[k] = { id, tries, did, legacy, k: mine.filter((a) => a[2][1] === 'k').map((a) => a[2]), s: mine.filter((a) => a[2][1] === 's').length, gotB, bCall: b.call, gotC, cOk,
+      res[k] = { id, tries, did, legacy, k: mine.filter((a) => a[2][1] === 'k').map((a) => a[2]), s: mine.filter((a) => a[2][1] === 's').length, gotB, posedB, bCall: b.call, gotC, cOk,
         d: Object.fromEntries(Object.entries(b.stats).map(([x, v]) => [x, v - (s0[x] || 0)])) };
       if (gotB && gotC) break;
     }
@@ -142,7 +144,7 @@ try {
   const nulls = await A.page.evaluate(() => window.__nulls);
   ok('legacy: her p.skillAnim is never hidden while a v2 cast starts (the duplicate-pose gap)', nulls.length === 0, nulls);
   ok('legacy: C (switch off) draws the legacy look; nothing for a v2 id it does not know', L.gotC && L.cOk === true && NL.gotC && NL.cOk === false, { L: [L.gotC, L.cOk], NL: [NL.gotC, NL.cOk] });
-  ok('legacy: B (switch on) swaps in the v2 id either way', L.gotB && NL.gotB, { L: L.gotB, NL: NL.gotB });
+  ok('legacy: B (switch on) swaps in the v2 id either way, and plays the v2 pose on A\'s body', L.gotB && NL.gotB && L.d.rtRecv === 1 && NL.d.rtRecv === 1 && L.posedB && NL.posedB, { L: [L.gotB, L.d.rtRecv, L.posedB], NL: [NL.gotB, NL.d.rtRecv, NL.posedB] });
   const pack = await B.page.evaluate(() => ({ pack: window.__pack, hk: window.__hk }));
   ok('looks: B plays the pack\'s registered remote look (not the generic) on a visual-only cast (a copy of A\'s body)', L.bCall === true && L.d.replays === 1 && L.d.generic === 0 && pack.pack.some((x) => x?.remote && x.body && x.same) && pack.pack.includes('flash'), { d: L.d, pack: pack.pack });
   ok('looks: B replays a pack\'s overrideSkill hooks for a remote cast (windup, impact, marked remote)', NL.bCall === true && NL.d.replays === 1 && pack.hk.some((x) => x[0] === 'windup' && x[1]) && pack.hk.some((x) => x[0] === 'impact' && x[1]), { d: NL.d, hk: pack.hk });
