@@ -5,7 +5,8 @@
 //   online    fps) against three still foes in front of her; per record:
 //               mana      what castSkill took = s.mana = manaFor(resource_cost.cost_units, 300, tier) (an ultimate 250)
 //               gate      the shared gate closed (H.gcd = skillGate: one basic blow of the weapon in hand)
-//               cooldown  H.cds = cooldown.seconds (mobility: MOB_KEEPS_CD), or the pose's wait (castGap) for a 0
+//               cooldown  H.cds = cooldown.seconds (mobility, Roy 05.11: the move's own length, R.moveTime; its gate no
+//                         longer than that), or the pose's wait (castGap) for a 0
 //               damage    every blow and tick on one foe adds up to no more than beu_per_target; a damaging record reaches a
 //                         foe; each blow's multiplier = beu x tierK(300, tier) x the job's knob x .8 (an ultimate x1)
 //               timing    the first blow (a projectile's launch, a no-damage cast's statuses) lands on hit_frame_s, the
@@ -19,7 +20,9 @@
 //             on, C with it off): a v2 cast with a legacy id goes out once ([n,'k',legacy, ..., v2 id], no second pose act);
 //             B draws the v2 id and plays the v2 pose on A's body; C draws the legacy id; a v2 record with no legacy id is
 //             drawn on B and nothing on C; no page errors
-//   PORT=12830 node tests/skillsv2_runtime.mjs        (serves this folder itself on PORT; SECT=off,campaign,online,net)
+//   mob       Roy 05.11: a mobility skill's cooldown is its own move (R.moveTime): cast again mid-move is refused, right after
+//             the move it is allowed; the shared gate closes no longer than the move
+//   PORT=12830 node tests/skillsv2_runtime.mjs        (serves this folder itself on PORT; SECT=off,campaign,online,mob,net)
 import { ROOT, serve, browserUp, openGame, ok, tally, quiet, sleep } from './jobs_testkit.mjs';
 
 const PORT = +(process.env.PORT || 12830);
@@ -77,9 +80,9 @@ const CAST_ALL = async () => {
     const syn = g.synergy ? foeSt.filter((k) => ['sunder', 'mark', 'expose', 'shock', 'taunt', 'chill', 'blind'].includes(k)).filter((k) => !mine.some((x) => x.type === 'sv2status' && x.k === k && x.has)) : []; // (read as it lands: synergy's clock is g.time)
     const gives = !!rec.buff || rec.status_effects.some((x) => ['haste', 'regen', 'shield', 'guard', 'power', 'crit', 'stealth', 'evade', 'reflect', 'immune', 'tenacity', 'lifesteal', 'maxhp', 'momentum', 'wrath', 'mana'].includes(x.status)) || rec.category === 'Shield' || (rec.category === 'Heal' && !!(rec.damage_or_heal_scaling?.ticks || rec.damage_or_heal_scaling?.every || rec.damage_or_heal_scaling?.hot)) || e.variant === 'support'; // (an instant heal: a number, no tile)
     const times = phaseTimes(rec.animation_spec), hf = rec.animation_spec.hit_frame_s;
-    const cdWant = rec.slot === 'mob' ? (R.MOB_KEEPS_CD ? rec.cooldown.seconds : 0) : rec.cooldown.seconds;
+    const cdWant = rec.slot === 'mob' ? R.moveTime(id) : rec.cooldown.seconds;
     out.push({ id, cls: rec.class, shape: rec.vfx_spec.shape, tgt: e.tgt, casted, again, spent, mana: s.mana, manaWant: rec.slot === 'ult' ? 250 : manaFor(rec.resource_cost.cost_units || 0, lvl, rec.job_tier),
-      cd, cdWant: cdWant > 0 ? cdWant * (rec.slot === 'ult' ? 1 : R.CD_RULE_MUL) : castGap(s), gcd, gate, dmg, budget: rec.damage_or_heal_scaling?.beu_per_target || 0, most, nStrikes: strikes.length + ticks.length, mulBad,
+      cd, cdWant: cdWant > 0 ? cdWant * (rec.slot === 'ult' || rec.slot === 'mob' ? 1 : R.CD_RULE_MUL) : castGap(s), gcd, gate: rec.slot === 'mob' ? Math.min(gate, cd) : gate, dmg, budget: rec.damage_or_heal_scaling?.beu_per_target || 0, most, nStrikes: strikes.length + ticks.length, mulBad,
       hf, firstStrike, firstLaunch, firstSt, poseHit: times.hit * rec.cast_time, foeSt, gotSt: [...gotSt], syn, gives, tile, tiles, store });
     p.skillT = -1; p.skillId = null; p.lift = 0; g.skillCore.cancelAll('test');
   }
@@ -93,7 +96,7 @@ function judge(mode, rows, errors) {
   ok(`${mode}: all 226 records cast through castSkill`, rows.length === 226 && rows.every((r) => r.casted), bad((r) => r.casted).slice(0, 8));
   ok(`${mode}: mana = resource_cost (manaFor at her level and the skill's tier; ultimates 250), and that is what the cast took`, rows.every((r) => r.mana === r.manaWant && Math.abs(r.spent - r.mana) < 1e-9), bad((r) => r.mana === r.manaWant && Math.abs(r.spent - r.mana) < 1e-9).slice(0, 8));
   ok(`${mode}: the shared cast gate closes on every cast (one basic blow) and a second press is refused`, rows.every((r) => Math.abs(r.gcd - r.gate) < 1e-9 && r.gate > 0 && r.again === false), bad((r) => Math.abs(r.gcd - r.gate) < 1e-9 && r.again === false).slice(0, 8));
-  ok(`${mode}: cooldown = cooldown.seconds (mobility kept: MOB_KEEPS_CD), an attack's 0 = the pose's wait`, rows.every((r) => Math.abs(r.cd - r.cdWant) < 1e-9), rows.filter((r) => Math.abs(r.cd - r.cdWant) >= 1e-9).slice(0, 6).map((r) => [r.id, r.cd, r.cdWant]));
+  ok(`${mode}: cooldown = cooldown.seconds (mobility: the move's own length), an attack's 0 = the pose's wait`, rows.every((r) => Math.abs(r.cd - r.cdWant) < 1e-9), rows.filter((r) => Math.abs(r.cd - r.cdWant) >= 1e-9).slice(0, 6).map((r) => [r.id, r.cd, r.cdWant]));
   const dm = rows.filter((r) => r.dmg);
   ok(`${mode}: every damaging record (${dm.length}) reaches a foe`, dm.every((r) => r.nStrikes > 0), dm.filter((r) => !r.nStrikes).map((r) => r.id + ':' + r.tgt).slice(0, 12));
   ok(`${mode}: damage on one foe stays within the record's budget (beu_per_target)`, dm.every((r) => r.most <= r.budget * 1.02 + .011), dm.filter((r) => r.most > r.budget * 1.02 + .011).map((r) => [r.id, r.most, r.budget]).slice(0, 8));
@@ -132,6 +135,41 @@ for (const mode of ['campaign', 'online']) await section(mode, async () => {
     });
     ok('online: a v2 skill is locked to its own job and tier (jobs.js skillLock)', lk.none || (lk.wrapped && lk.a === 'job' && lk.b === null && lk.c === 'tier'), lk);
   }
+  await ctx.close();
+});
+
+// ------------------------------------------------------------------------------------------------ mobility (Roy 05.11)
+// a mobility skill's cooldown is its own move: cast again mid-move is refused, right after the move it is allowed
+await section('mob', async () => {
+  const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 300, q: '&skillsv2=1' });
+  await quiet(page);
+  await page.waitForFunction(() => window.__g?.skillsV2?.runtime, null, { timeout: 120000 });
+  const rows = await page.evaluate(async () => {
+    const g = __g, A = g.skillsV2, R = A.runtime, { castSkill } = await import('/js/skills.js'), { phaseTimes } = await import('/js/skillsv2/poses.js');
+    const p = g.player, H = g.hero, dt = 1 / 60, x0 = p.pos.x, y0 = p.pos.y, z0 = p.pos.z;
+    g.paused = true; g.godmode = true;
+    const step = (sec) => { for (let i = 0; i < Math.round(sec / dt); i++) { g.time += dt; g.skillFx.update(dt, null); for (const k in H.cds) H.cds[k] = Math.max(0, H.cds[k] - dt); H.gcd = Math.max(0, (H.gcd || 0) - dt); } };
+    const out = [];
+    for (const rec of A.catalog.SKILLS.filter((r) => r.slot === 'mob')) {
+      const id = rec.skill_id; R.learn(id);
+      p.pos.set(x0, y0, z0); p.skillT = -1; p.skillId = null; p.atk = -1; p.roll = -1; H.cds = {}; H.gcd = 0; H.mp = H.maxMp = Math.max(H.maxMp, 5000);
+      const a = castSkill(g, id), cd = H.cds[id], gcd = H.gcd, mt = R.moveTime(id), tot = phaseTimes(rec.animation_spec).total;
+      step(mt / 2); const mid = castSkill(g, id);
+      step(Math.max(0, cd - Math.round(mt / 2 / dt) * dt) + dt); const done = H.cds[id], after = castSkill(g, id);
+      out.push({ id, a, cd, mt, tot, ct: rec.cast_time, dur: rec.duration || 0, gcd, mid, done, after, catCd: rec.cooldown.seconds });
+      g.skillCore.cancelAll('test'); p.skillT = -1; p.skillId = null;
+    }
+    g.paused = false; p.pos.set(x0, y0, z0);
+    return out;
+  });
+  const bad = (f) => rows.filter((r) => !f(r)).map((r) => r.id);
+  ok(`mob: all ${rows.length} mobility skills cast`, rows.length === 20 && rows.every((r) => r.a), bad((r) => r.a));
+  ok('mob: the cooldown is the move: the pose\'s whole phase time, the cast time and a sustained move\'s duration, never less', rows.every((r) => Math.abs(r.cd - r.mt) < 1e-9 && r.cd >= r.tot - 1e-9 && r.cd >= r.ct - 1e-9 && r.cd >= r.dur - 1e-9), rows.map((r) => [r.id, r.cd, r.tot, r.ct, r.dur]).slice(0, 6));
+  ok('mob: no longer the catalog\'s 6-12 s', rows.every((r) => r.cd < r.catCd), rows.map((r) => [r.id, r.cd, r.catCd]).slice(0, 4));
+  ok('mob: the shared gate closes no longer than the move', rows.every((r) => r.gcd <= r.cd + 1e-9), rows.map((r) => [r.id, r.gcd, r.cd]).slice(0, 4));
+  ok('mob: cast again mid-move is refused', rows.every((r) => r.mid === false), bad((r) => r.mid === false));
+  ok('mob: cast again right after the move is allowed', rows.every((r) => r.done === 0 && r.after === true), rows.filter((r) => !(r.done === 0 && r.after === true)).map((r) => [r.id, r.done, r.after]));
+  ok('mob: no page errors', !errors.length, errors.slice(0, 2));
   await ctx.close();
 });
 

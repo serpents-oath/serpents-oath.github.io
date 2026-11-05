@@ -3,22 +3,26 @@
 // alchemist's too, fusion.js, and the riding trader's, encounters.js), in the campaign and online alike.
 // Roy r37: "the system for selling items to a shop must be more comfortable: in sell mode a DOUBLE CLICK sells right away,
 // not piling up and then selling; nothing to pile up, sell at once; and a bigger, more comfortable list". So there is no
-// pile and no "Sell for N" any more:
+// pile and no "Sell for N" any more.
+// Roy 05.11 ("selling fast"): no window and no question pops up when she sells: she clicks SELL again and again with the mouse
+// in one spot, and each click sells one piece at once:
 //   * one big list of everything she may sell (two columns on a wide screen): each row her item's icon, its name in its
 //     grade's colour, what it is (weapon / armour / item, its level), how many she has, the price each and for all of them
-//   * a DOUBLE CLICK on a row sells it at once (or Enter on it, or the row's own "Sell" button: one click); a single click
-//     only picks the row
-//   * a stack (more than one of a thing) asks how many first, in a small question over the window, ALL already filled in:
-//     Enter or "Sell" sells them (a double click and Enter sell a whole stack)
-//   * an Epic or Legendary piece asks once before it goes ("Sell X (Epic) for N drachmas?"), so a valuable piece is never
-//     sold by a stray double click; the game has no item lock, the grade is the guard
-//   * a click that comes right after a sale is not taken (a double click on a "Sell" button would otherwise sell the next
-//     row that moved under the pointer)
+//   * a click on a row's "Sell" sells ONE piece at once (a stack: one of it; Shift+click: the whole stack); a double click on
+//     the row or Enter on it sells one too; a single click on the row only picks it
+//   * nothing moves under the pointer: the rows keep their places while the window is open (a sale never re-sorts them),
+//     and a row sold out stays where it was, greyed, its button "Sold" and dead, so the next click never sells the row
+//     that would have slid into its place. A sort button re-sorts (and drops the sold-out rows)
+//   * the feedback is small: a "+N" floats up from the button, a coin sound, the line at the top says what was sold
+//   * an Epic or Legendary piece (the guard r37 had, now without a question): its first click arms the button in place
+//     ("Confirm?", the line says why) and a second click within a few seconds sells it; the game has no item lock
+//   * online, every sale is still the same shops.js sellItems; the save to the server waits until the clicks stop (Shops
+//     sellWin: one save a moment after the last sale, and one as the window closes), so fast clicks are not a save each
 //   * sorted by price (the dearest first), by name, or by kind; the choice is kept while the game runs
 // What can be sold and for how much is shops.js sellList (never what she wears or holds, a quest's or a key item, a story
 // keepsake, coins or relics; online every price is x1.5, as every coin she earns there). Each sale goes through
 // shops.js sellItems at once (online: saved at once with the purse, as every trade).
-// openSellWin(g, { who, title, list(), sell(picks) }) resolves 'back' (back to the shop's wares) or undefined (closed).
+// openSellWin(g, { who, title, list(), sell(picks), flush() }) resolves 'back' (back to the shop's wares) or undefined (closed).
 import { t, NAMES } from './i18n.js';
 import { ITEMS, iconFor } from './weapons.js';
 
@@ -26,7 +30,7 @@ const L = (he, en, es) => ({ he, en, es: es ?? en });
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 export const SX = {
   title: L('מכירה', 'Sell', 'Vender'),
-  intro: L('לחיצה כפולה על פריט מוכרת אותו מיד. ערימה שואלת כמה.', 'Double-click an item to sell it at once. A stack asks how many.', 'Haz doble clic en un objeto para venderlo al instante. Un montón pregunta cuántos.'),
+  intro: L('כל לחיצה על "למכור" מוכרת פריט אחד מיד. Shift ולחיצה: את כל הערימה.', 'Each click on Sell sells one piece at once. Shift+click: the whole stack.', 'Cada clic en Vender vende una pieza al instante. Mayús+clic: todo el montón.'),
   empty: L('אין בתיק שלך מה שאפשר למכור כאן.', 'Nothing in your satchel can be sold here.', 'Nada de tu morral se puede vender aquí.'),
   each: L('ליחידה', 'each', 'c/u'),
   sell: L('למכור', 'Sell', 'Vender'),
@@ -43,6 +47,9 @@ export const SX = {
   dearQ: L('{x} הוא פריט {g}. למכור אותו תמורת {p} דרכמות? אי אפשר לקנות אותו בחזרה.', '{x} is {g}. Sell it for {p} drachmas? It cannot be bought back.', '{x} es una pieza {g}. ¿Venderla por {p} dracmas? No se puede recomprar.'),
   grade: { epic: L('אפי', 'Epic', 'Épica'), legendary: L('אגדי', 'Legendary', 'Legendaria') },
   no: L('לא למכור', 'Keep it', 'Conservar'),
+  sure: L('לאשר?', 'Confirm?', '¿Confirmar?'),
+  sureLine: L('{x} הוא פריט {g}: לחצו שוב על "לאשר?" כדי למכור אותו ב-{p} דרכמות.', '{x} is {g}: click "Confirm?" to sell it for {p} drachmas.', '{x} es una pieza {g}: haz clic en "¿Confirmar?" para venderla por {p} dracmas.'),
+  soldOut: L('נמכר', 'Sold', 'Vendido'),
   total: L('סך הכול {p}', 'Total {p}', 'Total {p}'),
   sold: (x, n, p) => L(`נמכר: ${t(x)}${n > 1 ? ` ×${n}` : ''}, קיבלת ${p} דרכמות.`, `Sold: ${t(x)}${n > 1 ? ` ×${n}` : ''}, you got ${p} drachmas.`, `Vendido: ${t(x)}${n > 1 ? ` ×${n}` : ''}, recibiste ${p} dracmas.`),
   back: L('חזרה לסחורה', 'Back to the wares', 'Volver a la mercancía'),
@@ -56,10 +63,10 @@ const SORTS = {
   kind: (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || (b.lvl || 0) - (a.lvl || 0) || t(a.name).localeCompare(t(b.name)),
 };
 let sortBy = 'price'; // (kept while the game runs)
-export const DEAR = new Set(['epic', 'legendary']); // the grades that ask before they are sold
-const QUIET_MS = 450; // a click this soon after a sale is not taken
+export const DEAR = new Set(['epic', 'legendary']); // the grades that need a second click before they are sold
+const ARM_MS = 4000; // how long an armed Epic / Legendary "Confirm?" waits for its second click
 
-export function openSellWin(g, { who, title, list, sell } = {}) {
+export function openSellWin(g, { who, title, list, sell, flush } = {}) {
   const ui = g.ui, K = ui.kit, { h, esc, iconAttr, rar, sfx, ico, fbIcon, moveKey } = K, tx = (o) => esc(t(o));
   return new Promise((resolve) => {
     ui.closeShop?.();
@@ -73,93 +80,120 @@ export function openSellWin(g, { who, title, list, sell } = {}) {
     K.root.appendChild(el);
     ui.questOpen = true; ui._adv = null;
     const $ = (s) => el.querySelector(s), prevFocus = document.activeElement;
-    let L0 = list() || [], sel = null, flash = null, quietT = 0, busy = false;
+    // rows: what is on the list, in the order it is shown; a row sold out stays (gone) until the next sort
+    let rows = [], sel = null, armed = null, armT = 0;
     const coins = () => g.hero?.count?.('drachma') || 0;
     const coinTag = (n, cls = '') => `<span class="coin ${cls}"><i class="tic" ${iconAttr(iconFor('drachma'), 'drachma', 'diamond')}></i><b dir="ltr">${esc(n)}</b><span class="sr">${tx(ITEMS.drachma.name)}</span></span>`;
     const icon = (e) => `<span class="bigic r-${rar(e.rarity)}"><span class="tic" ${iconAttr(e.icon, e.id, fbIcon(e))}></span></span>`;
     const what = (e) => [t(SX.kind[e.kind] || SX.kind.item), e.kind !== 'item' && e.lvl ? fmt(t(SX.lv), { n: e.lvl }) : '', DEAR.has(e.rarity) ? t(SX.grade[e.rarity]) : ''].filter(Boolean).join(' · ');
-    const rows = () => [...L0].sort(SORTS[sortBy] || SORTS.price);
+    const resort = () => { rows = [...(list() || [])].sort(SORTS[sortBy] || SORTS.price); };
+    // the inside of a row's pick button (name, what, price): redrawn in place after a sale, the Sell button beside it kept
+    const pickHtml = (e) => e.gone
+      ? `${icon(e)}<span class="otx"><b class="nm r-${rar(e.rarity)}">${tx(e.name)}</b><small>${tx(SX.soldOut)}</small></span><span class="spprice"></span>`
+      : `${icon(e)}<span class="otx"><b class="nm r-${rar(e.rarity)}">${tx(e.name)}${e.n > 1 ? ` <span class="cnt" dir="ltr">×${esc(e.n)}</span>` : ''}</b><small>${esc(what(e))}</small></span>
+            <span class="spprice">${coinTag(e.each)}${e.n > 1 ? `<small>${tx(SX.each)} · ${tx({ he: 'הכול', en: 'all', es: 'todo' })} <b dir="ltr">${esc(e.each * e.n)}</b></small>` : ''}</span>`;
+    const pickLabel = (e) => `${t(e.name)}${e.n > 1 ? ` ×${e.n}` : ''}${e.gone ? `, ${t(SX.soldOut)}` : `, ${e.each} ${t(ITEMS.drachma.name)} ${t(SX.each)}`}`;
+    const setLine = (text, sold = false) => { const q = $('.sphead .qtext'); if (!q) return; q.textContent = text; q.classList.toggle('sold', sold); };
+    const drawWallet = () => { const w = $('.spbar .wallet'); if (w) w.innerHTML = `${coinTag(coins())}<span class="wl">${tx(ITEMS.drachma.name)}</span>`; };
     const draw = (focusKey) => {
-      if (sel && !L0.some((x) => x.key === sel)) sel = null;
+      if (sel && !rows.some((x) => x.key === sel && !x.gone)) sel = null;
+      armed = null;
       $('.sphead').innerHTML = `
         <div class="kicker">${ico('bag', 2)}<span id="sellttl">${tx(SX.title)}${title ? ` · ${tx(title)}` : ''}</span>${ico('bag', 2)}</div>
         ${gname ? `<div class="giver"><span class="name" style="--spk:${esc(gcol)}"><span class="rb">${esc(gname)}</span></span></div>` : ''}
-        <p class="qtext${flash ? ' sold' : ''}" role="status" aria-live="polite">${tx(flash || SX.intro)}</p>`;
+        <p class="qtext" role="status" aria-live="polite">${tx(SX.intro)}</p>`;
       // the sorts on the left, her purse on the right (one line: the list keeps the height)
       $('.spbar').innerHTML = `<span class="spsl">${tx(SX.sort)}</span>${['price', 'name', 'kind'].map((k) => `<button type="button" class="slab ghost spsort${sortBy === k ? ' on' : ''}" data-s="${k}" aria-pressed="${sortBy === k}">${tx(SX['by' + k[0].toUpperCase() + k.slice(1)])}</button>`).join('')}
-        <div class="wallet">${coinTag(coins())}<span class="wl">${tx(ITEMS.drachma.name)}</span></div>`;
-      const R = rows();
-      $('.splist').innerHTML = R.length ? R.map((e) => `<li class="offer sprow r-${rar(e.rarity)}${e.key === sel ? ' on' : ''}" data-k="${esc(e.key)}">
-          <button type="button" class="sppick" data-k="${esc(e.key)}" aria-pressed="${e.key === sel}" aria-label="${esc(t(e.name))}${e.n > 1 ? ` ×${esc(e.n)}` : ''}, ${esc(e.each)} ${tx(ITEMS.drachma.name)} ${tx(SX.each)}">
-            ${icon(e)}<span class="otx"><b class="nm r-${rar(e.rarity)}">${tx(e.name)}${e.n > 1 ? ` <span class="cnt" dir="ltr">×${esc(e.n)}</span>` : ''}</b><small>${esc(what(e))}</small></span>
-            <span class="spprice">${coinTag(e.each)}${e.n > 1 ? `<small>${tx(SX.each)} · ${tx({ he: 'הכול', en: 'all', es: 'todo' })} <b dir="ltr">${esc(e.each * e.n)}</b></small>` : ''}</span></button>
+        <div class="wallet"></div>`;
+      drawWallet();
+      $('.splist').innerHTML = rows.length ? rows.map((e) => `<li class="offer sprow r-${rar(e.rarity)}${e.key === sel ? ' on' : ''}" data-k="${esc(e.key)}">
+          <button type="button" class="sppick" data-k="${esc(e.key)}" aria-pressed="${e.key === sel}" aria-label="${esc(pickLabel(e))}">${pickHtml(e)}</button>
           <button type="button" class="slab spsell" data-k="${esc(e.key)}">${tx(SX.sell)}</button></li>`).join('')
         : `<li class="empty-note"><p>${tx(SX.empty)}</p></li>`;
       $('.sfoot').innerHTML = `<button type="button" class="slab ghost back">${tx(SX.back)}</button><button type="button" class="slab ghost close">${tx(SX.bye)}</button>`;
       wire();
       setTimeout(() => {
-        if (el.querySelector('.shopask')) return;
         const f = (focusKey && el.querySelector(`.sppick[data-k="${CSS.escape(focusKey)}"]`)) || el.querySelector('.sppick') || $('.close');
         f?.focus({ preventScroll: true });
       }, 20);
     };
-    // one sale: a stack asks how many (all filled in), an Epic or Legendary piece asks once; then it is sold at once
-    const sellOne = async (key) => {
-      if (busy || performance.now() < quietT || el.querySelector('.shopask')) return;
-      const e = L0.find((x) => x.key === key); if (!e) return;
-      const at = rows().findIndex((x) => x.key === key);
-      let n = 1;
-      busy = true;
-      try {
-        if (e.n > 1) {
-          const a = await ui.shopAsk(el, { title: SX.howMany, text: fmt(t(SX.stackQ), { n: e.n, x: t(e.name), each: e.each }), icon: e, qty: { max: e.n, value: e.n }, qtyLabel: SX.howMany,
-            price: (k) => `${tx(fmt(t(SX.total), { p: '' }))}${coinTag(k * e.each, 'sm')}`, yes: SX.sell, no: SX.no, focus: 'yes' });
-          if (!a.ok) return;
-          n = a.n;
-          if (DEAR.has(e.rarity) && !(await dear(e, n))) return;
-        } else if (DEAR.has(e.rarity) && !(await dear(e, 1))) return;
-        if (!el.isConnected) return;
-        const paid = sell({ [key]: n });
-        if (!paid) { sfx('ui'); return; }
-        L0 = list() || [];
-        flash = SX.sold(e.name, n, paid); sfx('equip');
-        quietT = performance.now() + QUIET_MS;
-        // the focus stays where she was: the same row (part of a stack left), else the row that took its place
-        const R = rows(), next = R.find((x) => x.key === key) || R[Math.min(at, R.length - 1)];
-        sel = next?.key || null;
-        draw(sel);
-      } finally { busy = false; }
+    const rowEl = (key) => el.querySelector(`.sprow[data-k="${CSS.escape(key)}"]`);
+    const disarm = () => {
+      if (!armed) return;
+      const b = rowEl(armed)?.querySelector('.spsell'); if (b) { b.classList.remove('arm'); b.textContent = t(SX.sell); }
+      armed = null; clearTimeout(armT);
     };
-    const dear = (e, n) => ui.shopAsk(el, { title: fmt(t(SX.dearT), { g: t(SX.grade[e.rarity]) }), text: fmt(t(SX.dearQ), { x: t(e.name) + (n > 1 ? ` ×${n}` : ''), g: t(SX.grade[e.rarity]), p: n * e.each }), icon: e, yes: SX.sell, no: SX.no, focus: 'no' }).then((a) => a.ok);
+    // "+N" floats up from the button (a small mark, gone in under a second; it takes no clicks)
+    const floatGain = (b, paid) => {
+      if (!b?.isConnected) return;
+      const r = b.getBoundingClientRect(), o = el.getBoundingClientRect(), k = el.offsetWidth / Math.max(1, o.width); // (k: the UI's own scale, if any)
+      const f = h(`<span class="spgain" aria-hidden="true" dir="ltr">+${esc(paid)}</span>`);
+      f.style.left = `${Math.round((r.left + r.width / 2 - o.left) * k)}px`; f.style.top = `${Math.round((r.top - o.top) * k)}px`;
+      el.appendChild(f); setTimeout(() => f.remove(), 900);
+    };
+    // one sale, at once: one piece (all: the whole stack); an Epic or Legendary piece needs its button's second click
+    const sellOne = (key, { all = false, btn = null } = {}) => {
+      const e = rows.find((x) => x.key === key); if (!e || e.gone || !el.isConnected) return;
+      const n = all ? e.n : 1;
+      if (DEAR.has(e.rarity) && armed !== key) {
+        disarm(); armed = key;
+        const b = rowEl(key)?.querySelector('.spsell'); if (b) { b.classList.add('arm'); b.textContent = t(SX.sure); }
+        setLine(fmt(t(SX.sureLine), { x: t(e.name), g: t(SX.grade[e.rarity]), p: n * e.each }));
+        sfx('ui'); clearTimeout(armT); armT = setTimeout(disarm, ARM_MS);
+        return;
+      }
+      disarm();
+      const paid = sell({ [key]: n });
+      if (!paid) { sfx('ui'); return; }
+      // the row in place: what is left of it, or "Sold" (it keeps its place, so the next click under the pointer sells nothing new)
+      const now = (list() || []).find((x) => x.key === key);
+      if (now) Object.assign(e, now); else { e.n = 0; e.gone = true; }
+      const R = rowEl(key);
+      if (R) {
+        const p = R.querySelector('.sppick'), b = R.querySelector('.spsell');
+        p.innerHTML = pickHtml(e); p.setAttribute('aria-label', pickLabel(e));
+        if (e.gone) { R.classList.add('gone'); R.classList.remove('on'); b.disabled = true; b.textContent = t(SX.soldOut); if (sel === key) sel = null; }
+      }
+      setLine(t(SX.sold(e.name, n, paid)), true); drawWallet(); sfx('pickup');
+      floatGain(btn || R?.querySelector('.spsell'), paid);
+      if (e.gone && R?.contains(document.activeElement)) { const nx = rows.find((x) => !x.gone && x.key !== key); (nx && el.querySelector(`.sppick[data-k="${CSS.escape(nx.key)}"]`))?.focus({ preventScroll: true }); }
+    };
     const pick = (key) => { sel = key; el.querySelectorAll('.sprow').forEach((r) => { const on = r.dataset.k === key; r.classList.toggle('on', on); r.querySelector('.sppick')?.setAttribute('aria-pressed', String(on)); }); };
     const wire = () => {
       el.querySelectorAll('.sppick').forEach((b) => {
-        b.onclick = (e) => { e.stopPropagation(); if (performance.now() < quietT) return; if (sel !== b.dataset.k) sfx('ui'); pick(b.dataset.k); };
-        b.ondblclick = (e) => { e.stopPropagation(); e.preventDefault(); sellOne(b.dataset.k); };
+        b.onclick = (e) => { e.stopPropagation(); if (rowEl(b.dataset.k)?.classList.contains('gone')) return; if (sel !== b.dataset.k) sfx('ui'); pick(b.dataset.k); };
+        b.ondblclick = (e) => { e.stopPropagation(); e.preventDefault(); sellOne(b.dataset.k, { all: e.shiftKey }); };
         b.onkeydown = (e) => {
-          if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); e.stopPropagation(); pick(b.dataset.k); sellOne(b.dataset.k); return; }
+          if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); e.stopPropagation(); pick(b.dataset.k); sellOne(b.dataset.k, { all: e.shiftKey }); return; }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { // (up and down walk the list; a wide screen shows it in two columns)
             const all = [...el.querySelectorAll('.sppick')], i = all.indexOf(b), cols = getComputedStyle($('.splist')).gridTemplateColumns.split(' ').length || 1;
             const j = i + (e.key === 'ArrowDown' ? cols : -cols); if (all[j]) { e.preventDefault(); e.stopPropagation(); all[j].focus(); pick(all[j].dataset.k); }
           }
         };
       });
-      el.querySelectorAll('.spsell').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); pick(b.dataset.k); sellOne(b.dataset.k); }; b.ondblclick = (e) => { e.stopPropagation(); e.preventDefault(); }; });
-      el.querySelectorAll('.spsort').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); sortBy = b.dataset.s; sfx('ui'); draw(sel); }; });
+      // (no dblclick handler: each click of a double click is a click, and sells one more)
+      el.querySelectorAll('.spsell').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); pick(b.dataset.k); sellOne(b.dataset.k, { all: e.shiftKey, btn: b }); }; b.ondblclick = (e) => { e.stopPropagation(); e.preventDefault(); }; });
+      el.querySelectorAll('.spsort').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); sortBy = b.dataset.s; sfx('ui'); resort(); draw(sel); }; });
       $('.back').onclick = (e) => { e.stopPropagation(); done('back'); };
       $('.close').onclick = (e) => { e.stopPropagation(); done(); };
     };
     const done = (v) => {
       if (!el.isConnected) return;
+      clearTimeout(armT);
       el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
+      try { flush?.(); } catch (e) { console.warn('sell flush', e); } // (online: the sales' save goes now, sellwin's caller)
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
       resolve(v);
     };
     ui.closeShop = () => done();
-    // X or Escape closes it, as any shop (caught before the game's own keys), unless a question is open (it takes its own keys)
-    const keyClose = (e) => { if (el.querySelector('.shopask')) return; if ((e.code === 'KeyX' && e.target?.tagName !== 'INPUT') || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
+    // X or Escape closes it, as any shop (caught before the game's own keys); an armed "Confirm?" is let go first
+    const keyClose = (e) => {
+      if (el.querySelector('.shopask')) return;
+      if (e.key === 'Escape' && armed) { e.preventDefault(); e.stopPropagation(); disarm(); setLine(t(SX.intro)); return; }
+      if ((e.code === 'KeyX' && e.target?.tagName !== 'INPUT') || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); }
+    };
     window.addEventListener('keydown', keyClose, true);
     el.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); if (e.target?.tagName === 'INPUT' || !moveKey(e)) e.stopPropagation(); });
-    draw();
+    resort(); draw();
   });
 }
