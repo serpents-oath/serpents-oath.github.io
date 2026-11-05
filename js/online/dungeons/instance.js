@@ -311,7 +311,7 @@ export class DungeonRun {
     // my damage on it, to the server, every DG.hitS (and a last word while it is held at 1)
     if ((this.hitT -= dt) <= 0 && (B.engaged || this.serverState === 'boss') && !this.won) {
       this.hitT = DG.hitS;
-      const n = Math.round(B.mine); B.mine = 0;
+      const n = Math.min(1e8, Math.round(B.mine)); B.mine -= n; // (the server's cap on one report: a backlog goes over several)
       if (this.serverState === 'boss' || n > 0) this.server.call('dungeon_hit', { p_inst: this.id, p_dmg: n }).then((v) => { this.apply(v); if (v?.state === 'done') this.net.send('dn', {}); }).catch(() => { B.mine += n; });
     }
     // everyone inside fell: the boss goes back to its lair, whole (its runner says so; unlimited tries)

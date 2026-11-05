@@ -248,11 +248,11 @@ function fx(run, kind, e, extra) {
   switch (kind) {
     case 'emerge':
       g.shake?.(.6); g.fx?.spawn?.(at(.5), 46, { colors: cols, speed: star ? 9 : 8, life: 1.2, gravity: star ? -1 : 6, spread: 3.5 });
-      if (boss) X.cine = { t: 0, e };
+      if (boss) X.cine = { t: 0, e, f: X.cine?.f };
       return true;
     case 'die':
       g.flash?.(.4, star ? '#e8d8ff' : '#bff8f0'); g.fx?.spawn?.(at(4), 70, { colors: cols, speed: 10, life: 1.6, gravity: star ? -2 : 4, spread: 5 });
-      if (boss) X.cine = { t: 0, e };
+      if (boss) X.cine = { t: 0, e, f: X.cine?.f };
       return true;
     case 'break': {
       g.fx?.spawn?.(at((e.T?.height || 8) * .6), 36, { colors: ['#ffffff', TH.glow || TH.light, '#ffd080'], speed: 9, life: .9, gravity: 5, spread: 2 });
@@ -264,7 +264,7 @@ function fx(run, kind, e, extra) {
       if (!boss) return true;
       g.flash?.(.3, star ? '#c8b0ff' : '#9af0e0'); g.shake?.(.7);
       g.fx?.spawn?.(at((e.T?.height || 10) * .5), 60, { colors: cols, speed: 7, life: 1.4, gravity: star ? -1.5 : 2, spread: 6 });
-      X.cine = { t: 0, e };
+      X.cine = { t: 0, e, f: X.cine?.f };
       return true;
     case 'meteor': case 'implode': case 'crush': case 'shock':
       return true; // (the shape's own word draws it on every page)

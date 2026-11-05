@@ -53,7 +53,7 @@ const L0 = await page.evaluate((P) => {
 }, lob);
 ok('lobby: 60-75 m from the village, on dry ground', L0.d > 55 && L0.d < 80 && L0.dry, L0);
 ok('lobby: a map mark and a "talk" interaction', L0.pin && L0.it);
-ok('lobby: only dungeon 1 is placed (2-5 sealed)', await page.evaluate(() => __g.dungeons.lobbies.list.length === 1));
+ok('lobby: only the built dungeons are placed (the sealed ones not)', await page.evaluate(async () => { const { DUNGEONS } = await import('/js/online/dungeons/data.js'); const L = __g.dungeons.lobbies.list; return L.length === DUNGEONS.filter((d) => d.built).length && L.every((x) => x.d.built) && L[0].d.id === 'rootbound'; }));
 // 2 the window, and its refusal outside the circle
 await page.evaluate(async (C) => { await __g.teleport(C.x + 30, C.z); }, L0.C);
 await page.evaluate(() => __g.dungeons.lobbies.list[0].it.onUse());

@@ -24,7 +24,7 @@ const d1 = D.byId('rootbound'), DG = R.DG;
 
 // ---------------------------------------------------------------- the table
 ok('five dungeons, the spec\'s level ranges', D.DUNGEONS.length === 5 && JSON.stringify(D.DUNGEONS.map((d) => [d.lv.min, d.lv.max])) === JSON.stringify([[20, 30], [40, 60], [80, 100], [120, 150], [150, 200]]));
-ok('dungeon 1 built, 2-5 sealed (their concept only)', d1.built && D.DUNGEONS.slice(1).every((d) => !d.built));
+ok('dungeon 1 built; the others built only with a route and an HP (a sealed one: its concept only)', d1.built && D.DUNGEONS.every((d) => d.built === (d.route.length > 0 && d.hp > 0)));
 ok('every dungeon named in he / en / es (name, boss, npc, title)', D.DUNGEONS.every((d) => ['name', 'boss', 'npc', 'title'].every((k) => d[k]?.he && d[k]?.en && d[k]?.es)));
 const kinds = d1.route.map((r) => r.kind);
 ok('dungeon 1\'s route: entry, combat, mechanic, mini-boss, boss gate, arena, reward', JSON.stringify(kinds) === JSON.stringify(['entry', 'combat', 'mechanic', 'miniboss', 'gate', 'arena', 'reward']), kinds);

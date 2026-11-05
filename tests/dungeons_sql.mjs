@@ -27,7 +27,7 @@ if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or no
 const FILE = '20261124120000_party_dungeons.sql';
 const pg = await startPg({ db: 'dungeons' });
 ok('every migration applies, the dungeons among them', pg.files.includes(FILE), pg.files.slice(-3));
-pg.migrate(FILE);
+pg.migrate(FILE); for (const f of pg.files.filter((f) => f > FILE)) pg.migrate(f); // (pasted again as setup.sql has it: the later ones after it)
 ok('the migration runs a second time (it can be pasted again)', true);
 const MIG = readFileSync(new URL('../server/supabase/migrations/' + FILE, import.meta.url), 'utf8');
 ok('setup.sql carries it (node server/supabase/make-setup.mjs)', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').includes(MIG.trim().split('\n').slice(-6).join('\n')));
