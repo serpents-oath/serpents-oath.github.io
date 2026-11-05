@@ -64,6 +64,22 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Why:** Roy 05.11 (four requests and two clarifications). PROGRESSION.md "Skill rules".
 - **Verification:** `tests/skills_cd.mjs` (new) and the related job / tree / quest tests against master (see the commit).
 
+## 2026-11-05 — Performance and online pass (branch `perf-online`, base 257f21a)
+- **Changed:** `rigbatch.js` sync check skips the transform test for bones and live parts (per-node kind array;
+  `?norbfast` = old check) and spends at most 3 ms a frame on first merges (`?rbnobudget` = no budget).
+  `online/realtime.js`: own position sent at 1/s instead of 5/s when every other player in the nearby zones is known
+  to be more than 300 m away (`?rtnofar` = off); presence signatures verified once per (signature, text, key), not
+  on every presence sync. New `tests/online_rate.mjs`, new `tools/rpcbench.mjs` (server call cost, local Postgres).
+- **Why:** client's `perf-online-brief.md`: frame pacing in fights, spawn hitches, realtime message rates.
+- **Verification:** SwiftShader, CPU ms only, load 30-45. In-page A/B, 120 mobs: rigbatch sync 5.0→3.8 ms (-24%).
+  30 monsters spawned in view: worst frame 330-590→49-142 ms (merges spread over ~25 frames). Far player: 4.37→1.00
+  msg/s; presence verifies per sync with 30 players: 30→1. `online_rate` 6/6 (master: far rate and verify count
+  fail). Pass: freeze, see_through, seraph_draws, hitreact, mob_marks,
+  map_marks (24/0 on rerun; 23/1 under load, the fixed-wait flake), mouse_aim, perfhud, online_looks, online_mobs_r36,
+  remote_vfx, npc_overlap, online_rate. online_sync 27/2 (master 25/4; the same "B sees A skill" and spot d cases
+  fail on both). online_authority branch 38/3, 35/6 vs master 40/1, 39/2, 38/3 at the same load: sections a/b/c fail
+  on both (K4). No SQL change.
+
 ## 2026-11-04 — GPU/CPU pass (branch `gpu-pass`, base 350f126)
 - **Changed:** `seethru.js` no longer raycasts the far land or anything with a world radius ≥1000, and its candidate
   rebuild walks the scene without a closure (skips inside rigs). New `fxbatch.js`: particles drawn as one instanced

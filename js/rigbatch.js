@@ -21,6 +21,9 @@ import { thawTree } from './freeze.js';
 import { viewBegin, viewSees } from './viewcull.js';
 
 const OFF = typeof location !== 'undefined' && /[?&]nobatch\b/.test(location.search);
+// first merges per frame (sync): at most this many ms of them a frame, the rest wait (?rbnobudget: no limit, to compare)
+export const FIRST = { on: !(typeof location !== 'undefined' && /[?&]rbnobudget\b/.test(location.search)), ms: 3, spent: 0, waited: 0 };
+export const RBFAST = { on: !(typeof location !== 'undefined' && /[?&]norbfast\b/.test(location.search)) }; // (perf-online: ?norbfast, the old full check of every node every frame, to compare)
 const WATCH = 12; // frames a new rig is watched before it is batched
 const FLIP_MAX = 6, FLIP_WIN = 90; // a part that changes more than this often in this many frames draws by itself
 const batches = new Set();
@@ -143,7 +146,7 @@ const white = () => { if (!WHITE) { const c = document.createElement('canvas'); 
 const texKey = (t) => t.source.uuid + '|' + lastMip(t);
 // a part's maps as one number (the snapshot): a map swapped, repainted, moved or wrapped otherwise re-merges its bone
 const t1 = (m) => { const t = m?.map; if (!t) return 0; return t.id * 1009 + (t.version + t.source.version) * 7919 + t.offset.x * 31.7 + t.offset.y * 37.3 + t.repeat.x * 41.1 + t.repeat.y * 43.9 + t.rotation * 47.3 + t.wrapS * 3 + t.wrapT * 5 + t.minFilter * 11; };
-function texSig(o) { const ms = o.material; if (!Array.isArray(ms)) return t1(ms); let h = 0; for (const m of ms) h = h * 31 + t1(m); return h; }
+function texSig(o) { const ms = o.material; if (!Array.isArray(ms)) return t1(ms); let h = 0; for (let i = 0; i < ms.length; i++) h = h * 31 + t1(ms[i]); return h; }
 const ATLAS_VS = ['#include <common>', `#include <common>
 attribute vec4 atlasRect;
 attribute vec2 atlasMip;
@@ -182,9 +185,11 @@ function atlasCompile(sh) {
 const atlasKey = () => 'rbatlas1';
 const attrSig = (g) => Object.keys(g.attributes).sort().map((k) => `${k}:${g.attributes[k].itemSize}`).join(',');
 
-const kids = (o) => { let n = 0; for (const c of o.children) if (!c.userData.rbProxy) n++; return n; };
+const kids = (o) => { const ch = o.children; let n = 0; for (let i = 0; i < ch.length; i++) if (!ch[i].userData.rbProxy) n++; return n; }; // (an index loop: no iterator made, per node per frame)
 // the state of a node the batch relies on, as one array; changed() compares and refreshes it
-function snap(o, s = []) {
+// (a snapshot is one array of a fixed length, filled in index order, so it stays one compact array kind)
+const newSnap = () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+function snap(o, s = newSnap()) {
   const p = o.position, q = o.quaternion, k = o.scale;
   s[0] = p.x; s[1] = p.y; s[2] = p.z; s[3] = q.x; s[4] = q.y; s[5] = q.z; s[6] = q.w; s[7] = k.x; s[8] = k.y; s[9] = k.z;
   s[10] = o.visible; s[11] = o.layers.mask; s[12] = kids(o); s[21] = o.matrixAutoUpdate;
@@ -199,6 +204,21 @@ function changed(o, s) {
   const kn = kids(o), k4 = s[12] !== kn ? 4 : 0;
   if (s[10] !== o.visible || s[11] !== o.layers.mask || k4 || s[21] !== o.matrixAutoUpdate) r |= 2;
   else if (o.isMesh && (s[13] !== o.material || s[14] !== o.geometry || s[15] !== o.geometry?.attributes.position?.version || s[16] !== o.castShadow || s[17] !== o.receiveShadow || s[18] !== o.renderOrder || s[19] !== o.frustumCulled || s[20] !== o.customDepthMaterial || s[22] !== colSig(o) || s[23] !== emSig(o) || s[24] !== texSig(o))) r |= 2;
+  if (r) snap(o, s);
+  return r | k4;
+}
+// Perf (perf-online 05.11): the same check without the transform, for a node whose own movement the batch follows anyway
+// (a bone, the root, a part left to draw by itself): their transforms change every frame, and the full check above then
+// took a new snapshot of every one of them every frame (with the colour, emissive and texture sums). What the batch acts on
+// for them is only this (sync: a bone shown/hidden or its material changed, parts added or taken off), so the result is the
+// same; their snapshot's transform is simply not kept current (the batch never reads it for them; collect() renews all).
+// kidsOnly: the root and parts left to draw by themselves, where only a change in the children counts
+function changedNT(o, s, kidsOnly) {
+  const kn = kids(o), k4 = s[12] !== kn ? 4 : 0;
+  let r = 0;
+  if (kidsOnly) r = k4 ? 2 : 0;
+  else if (s[10] !== o.visible || s[11] !== o.layers.mask || k4 || s[21] !== o.matrixAutoUpdate) r = 2;
+  else if (o.isMesh && (s[13] !== o.material || s[14] !== o.geometry || s[15] !== o.geometry?.attributes.position?.version || s[16] !== o.castShadow || s[17] !== o.receiveShadow || s[18] !== o.renderOrder || s[19] !== o.frustumCulled || s[20] !== o.customDepthMaterial || s[22] !== colSig(o) || s[23] !== emSig(o) || s[24] !== texSig(o))) r = 2;
   if (r) snap(o, s);
   return r | k4;
 }
@@ -274,7 +294,7 @@ class RigBatch {
     this.collect();
   }
   collect() {
-    this.snaps.clear(); this.sn.length = 0; this.ss.length = 0;
+    this.snaps.clear(); this.sn.length = 0; this.ss.length = 0; this.sk = null; // (sk: sync's per-node kinds, made again from these)
     const walk = (o) => { const s = snap(o); this.snaps.set(o, s); this.sn.push(o); this.ss.push(s); for (const c of o.children) if (!c.userData.rbProxy && !c.userData.outline) walk(c); };
     walk(this.root);
   }
@@ -463,24 +483,34 @@ class RigBatch {
       if (grew) this.collect();
       return;
     }
-    if (!this.ready) { this.ready = true; this.collect(); this.build(); return; }
+    if (!this.ready) {
+      // Perf (perf-online 05.11): a rig's first merge costs a few ms (all its parts joined); a crowd that comes into view at
+      // once (a horde spawning, the camera turning onto a big fight) made them all on one frame: a hitch. Past FIRST.ms of
+      // first merges in a frame the rest wait a frame or more, drawn part by part meanwhile (the same picture, more draws)
+      if (FIRST.on && FIRST.spent >= FIRST.ms) { FIRST.waited++; return; }
+      const t0 = performance.now(); this.ready = true; this.collect(); this.build(); FIRST.spent += performance.now() - t0; return;
+    }
     let full = false, join = false; let touched = null; // (made on the first change: most frames nothing changes)
+    if (!this.sk) this.kinds();
+    const K = this.sk; // per node: 0 still (the full check), 1 a bone (no transform), 2 the root or a live part (children only)
     for (let i = 0, N = this.sn.length; i < N; i++) {
-      const o = this.sn[i], c = changed(o, this.ss[i]); if (!c) continue;
+      const o = this.sn[i], k = K && RBFAST.on ? K[i] : 0, c = k ? changedNT(o, this.ss[i], k === 2) : changed(o, this.ss[i]); if (!c) continue;
       if (c & 4) { full = true; why('parts added/removed'); break; }
       if (o === this.root || this.live.has(o)) continue;
       if (this.moving.has(o)) { // a bone: its pieces follow it as they are; shown or hidden, the rig's meshes are put together again
         if (!(c & 2)) continue;
-        if (o.isMesh) { this.flip(o, c); (touched ||= new Set()).add(o); } else { join = true; why('bone shown/hidden'); }
+        if (o.isMesh) { this.flip(o, c); if (K && this.live.has(o)) K[i] = 2; (touched ||= new Set()).add(o); } else { join = true; why('bone shown/hidden'); }
         continue;
       }
-      if (c & 1 || !o.matrixAutoUpdate) { this.moving.add(o); (touched ||= new Set()).add(this.ownerAnchor(o)); (touched ||= new Set()).add(o); why(o.isMesh ? 'part moves' : 'pivot moves'); continue; }
-      if (o.isMesh) this.flip(o, c); else why('pivot shown/hidden');
+      if (c & 1 || !o.matrixAutoUpdate) { this.moving.add(o); if (K && K[i] === 0) K[i] = 1; (touched ||= new Set()).add(this.ownerAnchor(o)); (touched ||= new Set()).add(o); why(o.isMesh ? 'part moves' : 'pivot moves'); continue; }
+      if (o.isMesh) { this.flip(o, c); if (K && this.live.has(o)) K[i] = 2; } else why('pivot shown/hidden');
       (touched ||= new Set()).add(this.ownerAnchor(o));
     }
     if (full) { this.dispose(); this.collect(); this.build(); return; }
     if (touched) this.build(touched); else if (join) { const t0 = performance.now(); ST.builds++; this.put(); ST.buildMs += performance.now() - t0; }
   }
+  // each node's kind of check (sync): after a (re)collect, from the bones and the parts left to draw by themselves
+  kinds() { const N = this.sn.length; if (!this.sk || this.sk.length !== N) this.sk = new Uint8Array(N); for (let i = 0; i < N; i++) { const o = this.sn[i]; this.sk[i] = o === this.root || this.live.has(o) ? 2 : this.moving.has(o) ? 1 : 0; } }
   // a part changed (material, visibility...): one that keeps changing is left to draw by itself
   flip(o, c) {
     const f = (this.flips.get(o) || []).filter((t) => frameNo - t < FLIP_WIN); f.push(frameNo); this.flips.set(o, f);
@@ -561,7 +591,7 @@ export const CULL = { culled: 0, rigs: 0 }; // (tools/perf.mjs)
 renderHooks.pre.push((R) => {
   shadowWrap(R?.renderer);
   if (!enabled) { shown = []; return; }
-  const check = synced !== rafN; synced = rafN; if (check) frameNo++;
+  const check = synced !== rafN; synced = rafN; if (check) { frameNo++; FIRST.spent = 0; }
   const cull = check && !R.fixed && R.scene; // (the main view decides once a frame; the portraits and previews draw with what it decided)
   if (cull) viewBegin(R.camera, R.scene);
   shown = []; hid.length = 0; if (cull) { CULL.culled = 0; CULL.rigs = 0; }
