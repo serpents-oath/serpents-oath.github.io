@@ -1,0 +1,75 @@
+# Skills v2 — the skill tree
+
+The tree reuses the online skill window that exists today (K). The data comes from the catalog (`js/skillsv2/catalog.js`); no new UI is built from scratch.
+
+## 1. What is reused
+
+| Today | Reused as |
+|---|---|
+| `js/online/jobtree.js` | Gives each job its categories (`JOB_CATS`). One tab per category, a row per tier, nodes marked learnt / ready / level / tier / path / soon. The categories become the catalog's **branches** (`skill_tree_requirements.branch`). |
+| `js/online/jobtreeui.js` | Sets `ui.skillView`, which `ui.js` reads only online. The same window gets a points counter in its head and a cost badge on each node. A node shows its prerequisite line as the existing grid's connector between rows. |
+| The learn / bind / double-click flow (`ui.js`) | Unchanged. "Learn" spends points instead of drachmas (see §5 for the choice Roy has to make). |
+| Switch Main (`jobs.js putKit`) | Unchanged. Each job keeps its own kit, and now its own spent points as well. |
+
+Every job's branches come straight from the catalog rows (`br`):
+
+| Job | Branches (tabs) |
+|---|---|
+| Warrior 1-5 | spear · shield / spear · heavy · shield / command · banner / wrath · rage / labour · beast |
+| Rogue 1-5 | venom · shadow / shadow · venom / night · venom / shade · step / herald · thief |
+| Archer 1-5 | aim · field / draw · volley · ride / moon · wild / sun · rift / star · sky |
+| Wizard 1-5 | **damage** · **support**: the two paths as two groups of tabs, like today's hecate / asclepius groups |
+
+## 2. Nodes and order
+
+- **Core skills.** Every core skill is a node.
+  - Its **unlock level** comes from the ladder in `common.js`:
+    - Regular classes (`CORE_LVL`), 8 a job: T1 `10 10 13 16 20 24 28 33` … T5 `200 200 212 226 242 258 274 290`.
+    - Wizard (`WIZ_LVL`), 7 a path: T1 `10 12 15 19 24 29 34` … T5 `200 212 226 242 258 274 290`.
+  - Its **prerequisites** (`prerequisites`) are skills of the same job and path, at a lower level. They are validated: a node never needs a skill from another job, and every path has at least one root.
+- **Roots.** Each job opens with **two roots** at its first level (one for each wizard path). A new job therefore always offers a choice, never a single forced first node.
+- **Mobility** (`slot: 'mob'`) is **not** a node to buy. It comes from the job's quest (the Herald's Road, `mobility_quest.js`). The tree shows it in a "Road" cell, locked until the quest is done.
+- **Ultimates** (`slot: 'ult'`) are **not** bought either. They come from the job's trial (`ult_long.js`), as today. The tree shows the ultimate cell with its trial's state.
+- **Charge** and the wizard's **basic spells** stay outside the tree (Common tab / weapon), as today.
+
+## 3. Points
+
+The ladder is `define.js SP_LADDER`: what a node costs by its place in the job.
+
+| | Node costs | Total for the whole job | Points the job gives (`SP_POOL`) | Veteran points (when the next advancement is taken) |
+|---|---|---|---|---|
+| Warrior, rogue, archer | `1 1 2 2 2 3 3 3` | 17 | 14 | +3 |
+| Wizard (each path) | `1 2 2 2 3 3 3` | 16 a path, 32 both | 22 | +5 |
+
+- **The pool covers most of a job, not all of it.**
+  - A regular class leaves one 3-point skill out until it advances.
+  - The wizard can take one full path plus about 6 points of the other, or split them.
+
+  The pool always sits between half the job and the whole job (validated), which makes a build a choice.
+- **The veteran points arrive when the next job is taken**, so the earlier job can be completed later. Nothing is lost by advancing.
+- **Points are earned by level inside the tier.** The pool is spread evenly from the tier's first level to the next tier's first level: a point roughly every 2 levels in T1, and every 4-6 levels later. The exact schedule is in work package S.
+- **Respec.** One free reset per job advancement. After that, a reset costs drachmas (the existing economy). Learnt nodes return their points; bound slots that lose their skill are cleared.
+
+## 4. The wizard's paths
+
+- Today the mage's path **locks** the other path's skills (`jobskills.js path`). v2 removes that lock.
+  - The **Path Oath** at tier 2 sets her **major** path.
+  - The major path picks her **title** (Magos / Theurge … or Healer / Hierophant …) and the **variant of her ultimate**. Each job has one ultimate with `variants: { damage, support }`, so the count stays 16 and no build loses its ultimate.
+  - Points can be spent in both paths, so a battle-healer is a build, not a bug.
+- The major path can be changed at the same priest as today's path change. This resets the wizard's points in that job.
+
+## 5. Decision for Roy: points vs. drachmas
+
+Today skills are bought with drachmas and quests (`skillecon.js`). There are two options:
+
+1. **Points replace drachma prices for core skills.** The tree becomes the only way to learn core skills. Drachmas pay for respecs. Lessons and gifts become sources of *points*, not of skills.
+2. **Points on top of drachmas.** A node needs both its points and today's price. This is slower, and it keeps the gold sink.
+
+**Recommendation:** option 1. The brief's tree is a points tree, and two currencies for one node is a lot to explain. The economy keeps its sinks in respecs and in the mobility and ultimate quests.
+
+## 6. Server (work package S)
+
+- A migration (in `server/supabase/migrations`, following its naming) adds the points spent per character and job. It sits next to `private.job_skill_learnt`, which keeps the learnt ids, so old and v2 ids live side by side.
+- An RPC `learn_v2_skill(character, skill_id)` checks three things: level, prerequisites, and the points left. The points left are computed from the level, as `SP_POOL` plus veteran points minus the points spent.
+- The node costs are a SQL table generated from the catalog, so the server never trusts the client's numbers.
+- The client degrades safely: until the RPC exists, learning stays local (dev) or uses today's `learn_job_skill` with the legacy id where one exists (`legacy_ids`).

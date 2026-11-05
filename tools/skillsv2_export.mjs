@@ -49,7 +49,11 @@ export function inventory() {
     const rec = BY_LEGACY.get(id);
     if (rec) {
       v2 = rec.skill_id; v2n = rec.name.en;
-      if (rec.legacy_ids.length > 1) { verdict = 'Replace'; why = `merged with ${rec.legacy_ids.filter((x) => x !== id).join(', ')} into one ultimate with a variant per major path (the brief's count: one ultimate per job).`; }
+      if (rec.legacy_ids.length > 1) {
+        verdict = 'Replace'; const with_ = rec.legacy_ids.filter((x) => x !== id).join(', ');
+        why = rec.slot === 'ult' ? `merged with ${with_} into one ultimate with a variant per major path (the brief's count: one ultimate per job).`
+          : `merged with ${with_} into ${rec.name.en}: the two did the same job (brief 6, no duplicates).`;
+      }
       else if (rec.name.en === j.name.en) { verdict = 'Keep'; why = `same concept and name; every number is re-derived by the v2 rules (BEU from cast time and reach, cooldown by Roy's rules), new animation, VFX and SFX specs.`; }
       else { verdict = 'Rewrite'; why = `reworked as ${rec.name.en}: ${(rec.balance_notes || '').split('. ')[0].replace(/\.$/, '')}.`; }
     } else {
