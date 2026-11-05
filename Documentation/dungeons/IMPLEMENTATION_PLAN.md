@@ -61,6 +61,8 @@ The lobby needs no code: `installLobbies` places every `built` dungeon at `PLACE
 
 ### WP4: The Drowned Reliquary of Helike (120–150), Keteios
 
+**Status: built (branch `dungeon45`).** What it became: DESIGN.md §6.4, §7.1. Differences from the plan below: no swimming (the flood is a half-disc of deep water that hurts and slows: `inFlood`; a current in the tide locks drags her west); `sweep` is a wide cone with knockback (one safe slice behind it); added `thrust`, `quake` (a slam + a shockwave ring, `A`/`a` words), `pull` (undertow), and breakable parts (lantern, gills). Hooks, not edits: `ext.js` / `deep.js`.
+
 - **New part kinds:**
   - `sweep`: a ring with a safe slice (`inShape` gets an `o` cone subtracted);
   - `wave`: a lane that crosses the arena with a gap;
@@ -71,6 +73,8 @@ The lobby needs no code: `installLobbies` places every `built` dungeon at `PLACE
 - **Estimate:** high (water in a realm is new).
 
 ### WP5: The Starfall Abyss (150–200), Ouranos Unmade
+
+**Status: built (branch `dungeon45`).** What it became: DESIGN.md §6.5, §7.1. The hands are the boss's own state (world x/z, rest, gone) packed into its animation fields (no puppet actors); the plates are a ring of eight round an inner island, `blocked` per fallen plate (`realm.plateDown`) from the boss's `anim.pd`, turned by `anim.po` (no moving colliders). Realtime: the meteors' circles and the grasp's travel in one `M` word; the beam's sweep is one `B` word every page plays itself.
 
 - **New part kinds:**
   - `hands`: two independent actors that slam; the boss spawns two puppet parts it moves itself, which the runner replicates as its own state;
