@@ -29,14 +29,14 @@ const P = (await import('/js/models.js')).POSES.SV2;   // poses.js REGISTRY
 | `toEntry(rec, variant)` / `knobOf(rec, variant)` | Pure helpers: record → entry, and the job's damage knob. |
 | `poseFor(id)` | `{ pose, times }`: the pose the skill plays (a pack's override included) and its phase times. |
 | `isV2(id)`, `made`, `stats` | Tests and debugging (`stats`: casts, statuses, buffs, sent, recv, posed). |
-| `MOB_KEEPS_CD`, `CD_RULE_MUL` | The two rule switches (§5). |
+| `MOB_CD`, `moveTime(id)`, `CD_RULE_MUL` | The mobility rule (a move's cooldown is its own length) and the cooldown switch (§5). |
 
 ## 2. What a record becomes (no pack)
 
 | catalog field | in the game |
 |---|---|
 | `resource_cost` | `SKILLS[id].mana`: `manaFor(cost_units, level, tier)`; an ultimate costs 250. It is recomputed when her level, weapon, job, tier or path changes. |
-| `cooldown.seconds` | `H.cds[id]` after the cast. An attack's 0 becomes the pose's wait (`castGap`). Mobility keeps its catalog cooldown while `MOB_KEEPS_CD` is on. |
+| `cooldown.seconds` | `H.cds[id]` after the cast. An attack's 0 becomes the pose's wait (`castGap`). **Mobility (slot `mob`, Roy 05.11):** the cooldown is the move's own length, `moveTime` (§5), not the catalog's 6–12 s. |
 | `damage_or_heal_scaling` | Each blow's multiplier is `beu × tierK(level, tier) × the job's knob × .8`; an ultimate takes ×1 instead of .8. No foe takes more than `beu_per_target` from one cast. |
 | `animation_spec.hit_frame_s` | The first blow, a projectile's launch, or a no-damage cast's statuses land on it. It is also the pose's impact key. |
 | `range_and_area.shape` | The target shape: melee, cone, line, proj, dash, leap, point, around, mark, chain, tether or self. |
@@ -155,7 +155,7 @@ Other registry functions:
 
 | switch | default | meaning |
 |---|---|---|
-| `MOB_KEEPS_CD` | `true` | A mobility skill (slot `mob`) keeps its catalog cooldown (6–12 s). `false` gives the old rule: a no-damage move has 0 and only the pose's wait. |
+| `MOB_CD` | `'move'` | Roy 05.11 (decided): a mobility skill's cooldown equals its own move, `moveTime(rec)` = the longest of the pose's five phase times summed (`poses.js phaseTimes(...).total`), `cast_time`, the core entry's `dur`, and a sustained move's `duration` (Bloodrush 2.5 s). It is ready again the moment the move is over; casting again mid-move is refused. The shared gate (one basic blow) closes no longer than the move. This replaces the proposed 6–12 s. |
 | `CD_RULE_MUL` | `1` | The catalog's cooldowns are read as written. `.8` would also apply the old table's `CD_MUL` (weapons.js) to non-ultimates. |
 
 Both are constants at the top of `runtime.js`.
@@ -186,8 +186,58 @@ Both are constants at the top of `runtime.js`.
 
 ## 7. Known limits
 
-- **Stats the engine lacks.** The game has no `maxhp`, `evade`, `lifesteal`, `tenacity`, `reflect`, `momentum` or `wrath`. These show as the bar's tile and look only, and add no number yet.
+- **Stats the engine lacked.** `maxhp`, `evade`, `lifesteal`, `tenacity`, `reflect`, `momentum` and `wrath` are real numbers now (§8, `stats.js`).
 - **Shield and regen.** Shields absorb through a wrap on her `damage`. Regen ticks in the runtime's updater.
 - **Stacking.** A stacking buff refreshes its blessing, and the bar counts its stacks.
 - **The wizard's support ultimate.** It uses the catalog variant's flat +15% guard and 5% heal per second.
 - **Saves.** A learnt v2 id is not yet filtered out of saves (packages T/S).
+
+## 8. Stats in combat (package U, `js/skillsv2/stats.js`)
+
+**For the class packs: these buffs just work.** Put the number in the record's `buff.stats` (or only the status in `status_effects`) and the runtime's `applyBuff` puts the buff in the Buff Bar's store; `stats.js` reads the store every frame and makes it a number. A pack writes no code for them. `g.skillsV2.statsReady` resolves once it is in place; `g.skillsV2.stats` exposes `current()`, `momentum()`, `wrath()`, `gauges`, and the pure helpers `recStats`, `sumStats`, `spends`, `primes`.
+
+Only with the switch on. Everything is wrapped from outside on instances (her Hero's `stats`, her Player's `damage` and `slowBy`, the skill core's `strike` and `dot`, the item runtime's `post`); no core file was changed. With the switch off none of it exists.
+
+### Where a number comes from
+
+A buff's value is `buff.stats[key]`; a record that only names the status gets the default in `DEF`. Several buffs add up, then the total is capped (`CAP`). Only her own buffs count: online an ally's party buff reaches her page as its power/guard blessing (`partybuff.js`), never as these stats. An attack (`category: 'Attack'`) is not a buff: its statuses act on its own blows.
+
+| stat | buff.stats key | default (`DEF`) | cap | what it does |
+|---|---|---|---|---|
+| `maxhp` | `maxHp` | .2 | .5 | `Hero.stats.maxHp` x (1 + k), so `Hero.maxHp` and `Player.maxHp` follow. The HP it adds comes with it; when it ends her HP is held under the new max. Gear and levels keep the game's own rule. |
+| `evade` | `evade` | .2 | .6 | A blow that would land misses on a roll under k (a floating "Evaded"). Never a `pierce`, a `tick` or a `ground` blow (the same ones the online LUK evasion leaves). `dodgeCharges` / `dodgeNext`: that many blows miss surely, one each; a recast refreshes them. |
+| `lifesteal` | `lifesteal` | .08 | .55 (with gear, `rpg.js STAT_CAP`) | Added to `Hero.stats.lifesteal`: `main.js hitEnemy` heals that share of every blow she lands, basic or skill. An **attack** with a `lifesteal` status heals `ATTACK_LIFESTEAL` (.2) of what its own blows take off the foe. |
+| `tenacity` | `tenacity` (`unstoppable: 1` = 1) | .3 | 1 | Control on her is shorter: `Player.slowBy`'s time x (1 - k); at 1 she ignores it. (Slows and snares are the only control the engine puts on the hero.) |
+| `reflect` | `reflect` | .2 | .5 | k of each blow that reaches her (after her guard; a blow her shield absorbs or her guard blocks counts) goes back to the foe that struck it, through the foe's own `damage()` as a skill blow (online through `authority.js` like any of her blows; her side's level rule applies). |
+
+### Momentum and Wrath (the warrior's gauges)
+
+The rules follow IDENTITY.md and the records' `balance_notes`; which record builds or spends is read from the catalog, never from an id:
+
+- **Builds.** A record (Attack or Ultimate) with a `momentum` or `wrath` status gives, per landed beat (one per blow time, whatever the foes): Momentum +1, Wrath +10.
+- **Spends.** A record whose `resource_cost.note` says `consume:momentum` / `consume:wrath` spends on its first blow (or dot). Its beu already carries the condition's knob (`damage_or_heal_scaling.knob`), so:
+  - Momentum: max 3, lasts 6 s from the last beat. Spending 3 hits at the full knob (Cyclops Breaker x1.3); fewer hits x1 (beu / knob). All stacks are spent either way.
+  - Wrath: 0-100. While she knows a wrath skill, every blow she lands adds 2 and every blow she takes adds 4. It holds 6 s after the last gain, then falls 5 a second. At 50 or more (from the condition text) a spender hits at the knob, heals the condition's share of max HP (Olympus Cleaver: 8%), and spends it all; under 50 it hits x1 and spends nothing.
+- **On screen.** The gauge counts on the Buff Bar tile of the cast that built it (its stacks), and keeps that tile while it lasts.
+
+Constants (`MOMENTUM`, `WRATH`, `DEF`, `CAP`, `ATTACK_LIFESTEAL`) are at the top of `stats.js`.
+
+### Online
+
+- Her own hero only: other players' bodies are never touched.
+- Nothing the server validates is computed here (EXP, items, coins, learning).
+- Her HP is her own page's, as on master. Damage she deals (reflect, the gauges' factors) goes through the same blow path as every blow, so the dungeon damage reports and their server cap see it as usual. The gauges only ever lower a spender's blow under its catalog beu, never raise it.
+
+## 9. Buff looks quality (package U, `js/skillsv2/settings.js`)
+
+- The Settings window's **Display** topic has a **Buff effects** box: one row each for **On you**, **On your party** and **On enemies**, each Full / Reduced / Off.
+- The rows set `vfx.setQuality(audience, q)` at once. Reduced leaves out the minor pieces of each look; Off fades the looks out.
+- The defaults are buffvfx.js's: self full, party full, enemy reduced.
+- **Storage.**
+  - The choice is kept per player, on the character: `g.flags.sv2q`, which is the campaign save, or online the character's own save, like the control mode.
+  - It is also kept in the browser (`localStorage 'so.sv2q'`) for the home screen and a new journey. The character's choice wins.
+  - It is applied again when a character loads, and when the looks are rebuilt for a new scene.
+- **How the box gets there.** It comes in through the window's existing extension point, `ui.volumePanel`, which sound.js wraps the same way, and is then moved to the Display topic.
+- **Language.** Every word is in he, en and es. The rows are laid out left to right in every language; only the words run right to left in Hebrew.
+- `g.skillsV2.settings` exposes `{ get(), set(partial), panel() }`, and `settingsReady` resolves once it is in place.
+
