@@ -18,7 +18,7 @@ await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&mode=online&hour=11&gfx=low`, { timeout: 300000 });
+await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&mode=online&story=ch2&place=elaia&hour=11&gfx=low`, { timeout: 300000 });
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 900000 });
 
 // ---- 1. static

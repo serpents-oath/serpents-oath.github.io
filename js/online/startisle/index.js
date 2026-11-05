@@ -39,7 +39,7 @@ export function installStartIsle(g, { ui } = {}) {
   const here = () => { const p = g.player?.pos; return !!p && !g.world?.realm && onIsle(p.x, p.z); };
   const SI = g.startIsle = { on, here, spawn: spawnOf, hamletSpots: () => [], noMap: TX.noMap, kleonEnd: TX.kleonEnd };
   if (!on) return SI;
-  const W = g.world, F = () => (g.flags.si ||= {});
+  const W = g.world, F = () => (g.flags.si ||= {}), Fr = () => g.flags.si || {}; // Fr: read without creating (an old save stays as it was)
   const C = isleCentre(), V = siteOf('village'), M = siteOf('masters'), K = siteOf('skala'), RU = siteOf('ruins'), P = pierOf(), sp = spawnOf();
 
   // ---- the roads (before the land streams; poi.js planHamlets leaves roads marked isle alone)
@@ -57,7 +57,7 @@ export function installStartIsle(g, { ui } = {}) {
   T.addFlat(ruins.x, ruins.z, 8, 10, ruins.y); W.chunks.reserve(ruins.x, ruins.z, 12); g.claims.push({ x: ruins.x, z: ruins.z, r: 16 });
   g.claims.push({ x: P.shore.x, z: P.shore.z, r: 5 }); // (the pier's foot: no house on it)
   W.addFeature({ id: 'si_circle', x: circle.x, z: circle.z, r: 260, build: () => buildCircle(g, circle) });
-  W.addFeature({ id: 'si_ruins', x: ruins.x, z: ruins.z, r: 240, build: () => buildRuins(g, ruins, { lit: () => !!F().fire }) });
+  W.addFeature({ id: 'si_ruins', x: ruins.x, z: ruins.z, r: 240, build: () => buildRuins(g, ruins, { lit: () => !!Fr().fire }) });
   let boatF = null;
   W.addFeature({ id: 'si_boat', x: P.moor.x, z: P.moor.z, r: 220, build: () => (boatF = buildBoat(g)) });
   // ---- the hamlets: the starting village (the same plan as the old one beside Elaia) and Skala (its own)
@@ -157,7 +157,7 @@ export function installStartIsle(g, { ui } = {}) {
   }
   async function talkBoatman() {
     const who = 'si_boatman';
-    if (step('q_si_letter') !== 'boat' || F().left) { await S().say(who, act('q_si_letter') || done('q_si_letter') ? SAY.boatman.idle : TX.boatNotYet); return; }
+    if (step('q_si_letter') !== 'boat' || Fr().left) { await S().say(who, act('q_si_letter') || done('q_si_letter') ? SAY.boatman.idle : TX.boatNotYet); return; }
     if (voyageBusy()) { g.ui?.toast?.(t(TX.boatBusy), 3000); return; }
     const c = await S().choose(who, TX.boatAsk, [TX.boatGo, TX.boatWait]);
     if (c !== 0) return;
@@ -219,7 +219,7 @@ export function installStartIsle(g, { ui } = {}) {
   // a character that has left (the flag saved) but loads on the island (a reload half-way, the server's place not taken): on
   // the quay; and the boat step done if the save missed it. One that finished the tutorial here without the masters' quest: given
   function settleOnLoad() {
-    const f = F();
+    const f = Fr();
     if (f.left) {
       if (step('q_si_letter') === 'boat') arrived();
       const AR = arrivalOf();
@@ -227,7 +227,7 @@ export function installStartIsle(g, { ui } = {}) {
       return;
     }
     if (here() && g.flags.tutDone && !CHAIN.some((id) => act(id) || done(id))) begin('q_si_masters', 'si_kleon');
-    if (here() && !f.woke) { f.woke = 1; setTimeout(() => g.ui?.toast?.(t(TX.wake), 7000), 2500); }
+    if (here() && !f.woke) { F().woke = 1; setTimeout(() => g.ui?.toast?.(t(TX.wake), 7000), 2500); }
   }
   SI.settleOnLoad = settleOnLoad; SI.offerLvl = offerLvl;
   SI.folk = folk; SI.circle = circle; SI.ruins = ruins; SI.boat = () => boatF; SI.Q = Q; SI.VOYAGE = VOYAGE;
