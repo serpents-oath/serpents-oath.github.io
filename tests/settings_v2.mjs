@@ -28,6 +28,9 @@ async function ctxOf(init) {
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
   return { ctx, page, errors };
 }
+// the pause menu opens and closes on the game's next frame: wait for it (a fixed 400-500 ms was too short on a loaded machine)
+const pauseOpen = async (page, open) => { try { await page.waitForFunction((o) => !!document.querySelector('#pause .ptab') === o, open, { timeout: 30000, polling: 50 }); } catch { /* the checks below say what is missing */ } };
+const escPause = async (page, open) => { await page.keyboard.press('Escape'); await pauseOpen(page, open); await sleep(100); };
 const tab = async (page, id) => { await page.evaluate((id) => document.querySelector(`#pause .ptab[data-tab="${id}"]`)?.click(), id); await sleep(250); };
 // the picture: its labels, each label's box inside the drawing (nothing cut at either side), and every label's text
 const diagram = (page) => page.evaluate(() => {
@@ -45,7 +48,7 @@ async function home(lang) {
   await page.waitForSelector('[data-a=settings]', { timeout: 300000 }); await sleep(1200);
   const P = await page.evaluate(async () => { const m = await import('/js/prefs.js'); return { lock: m.pref('camLock'), speed: m.pref('camSpeed'), shake: m.pref('shake'), dmg: m.pref('dmgNums'), cap: m.pref('fpsCap') }; });
   ok(`home ${lang}: a fresh player's camera is locked on the character (and the other defaults)`, P.lock === true && P.speed === 1 && P.shake && P.dmg && P.cap === 0, P);
-  await page.click('[data-a=settings]'); await sleep(600);
+  await page.click('[data-a=settings]'); await pauseOpen(page, true); await sleep(200);
   const s = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('#pause .ptab')].map((b) => b.dataset.tab), home: document.getElementById('pause')?.classList.contains('homeset') }));
   ok(`home ${lang}: the settings have the general topics, Camera among them`, s.home && ['game', 'sound', 'display', 'camera', 'controls'].every((x) => s.tabs.includes(x)), s);
   await tab(page, 'controls');
@@ -96,7 +99,7 @@ async function game(lang) {
   let c = await camOff();
   ok(`game ${lang}: locked, the mouse at the screen edge does not move the camera`, c.anchor === null && c.look < 1.5 && !c.btn, c);
   // the settings: everything of the game's own is there
-  await page.keyboard.press('Escape'); await sleep(500);
+  await escPause(page, true);
   await tab(page, 'controls');
   const s = await page.evaluate(() => ({ keys: !!document.querySelector('#pause [data-a=keys]'), pad: !!document.querySelector('#pause [data-a=pad]'), keyhelp: !!document.querySelector('#pause .keyhelp:not([hidden])'), cam: !!document.querySelector('#pause [data-a=camlock]'), home: document.getElementById('pause').classList.contains('homeset') }));
   ok(`game ${lang}: the game's settings keep the key bindings, the controller switch and the key help`, !s.home && s.keys && s.pad && s.keyhelp && s.cam, s);
@@ -107,7 +110,7 @@ async function game(lang) {
   await page.evaluate(() => document.querySelector('#pause [data-a=camlock]').click()); await sleep(100);
   await page.screenshot({ path: `${SHOTS}/game-camera-unlocked-${lang}.png` });
   await tab(page, 'display'); await page.screenshot({ path: `${SHOTS}/game-display-${lang}.png` });
-  await page.mouse.move(640, 360); await page.keyboard.press('Escape'); await sleep(400);
+  await page.mouse.move(640, 360); await escPause(page, false);
   // unlocked: the mouse at the right edge pans the camera away from her; the HUD offers the way back
   await page.mouse.move(640, 360); await gameWait(.3);
   c = await camOff();
@@ -154,7 +157,7 @@ async function game(lang) {
     const plain = await step(1); m.setPref('zoomInvert', true); const inv = await step(1); m.setPref('zoomInvert', false); m.setPref('camSpeed', 2); const fast = await step(1); m.setPref('camSpeed', 1); return { plain, inv, fast }; });
   ok(`game ${lang}: the wheel follows Invert zoom and Camera speed`, wz.plain > .7 && wz.inv < .7 && wz.fast > wz.plain, wz);
   // the controller picture in the game's settings too
-  await page.keyboard.press('Escape'); await sleep(400); await tab(page, 'controls');
+  await escPause(page, true); await tab(page, 'controls');
   await page.evaluate(() => (document.querySelector('#pause .ctlrow [data-ctl=pad]').click(), document.querySelector('#pause [data-ctlsave]')?.click())); await sleep(300);
   const d = await diagram(page);
   ok(`game ${lang}: the game's Controls draws the controller when it is picked`, d.shown && d.n >= 13 && d.labels.every((l) => l.inside), { n: d.n });

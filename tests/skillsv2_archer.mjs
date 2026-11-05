@@ -38,6 +38,9 @@ const CAST_ARCHER = async ([sheet, only, FACE, TIMES = []]) => {
   const { SKILLS } = await import('/js/weapons.js');
   const p = g.player, H = g.hero, x0 = p.pos.x, y0 = p.pos.y, z0 = p.pos.z, dt = 1 / 60, r = p.rig;
   g.paused = true; g.townPeace = false; g.godmode = true;
+  // (paused, the game's loop no longer takes her bow off her back once out of the town's peace (main.js stowWeapons): whether
+  // Elaia's frames had slung it before the pause was a race, and a slung bow is never drawn (bow.js driveBow). In her hands, as out of town)
+  (await import('/js/models.js')).stowWeapons(r, false);
   const spawn = () => [0, 1, 2].map(() => { const f = g.spawnEnemy('boar', x0, z0 + 3, { level: 100, spawnFx: false }); f.update = () => {}; f.state = 'idle'; return f; });
   let foes = spawn();
   const ev = []; g.skillCore.on((x) => { if (['strike', 'dotTick', 'sv2status', 'launch'].includes(x.type)) ev.push({ type: x.type, t: x.cast?.t ?? null, id: x.cast?.id ?? x.id, e: x.e || null, beu: x.beu ?? 0, k: x.k || null }); });

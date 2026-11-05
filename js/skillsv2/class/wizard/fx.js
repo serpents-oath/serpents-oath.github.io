@@ -355,7 +355,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
         if (!hist.length) return o.keep ? undefined : false;
         const camO = cam(); const cp = camO ? camO.position : V(0, 50, 0);
         for (let i = 0; i < N; i++) {
-          const q = hist[Math.min(i, hist.length - 1)], q2 = hist[Math.min(i + 1, hist.length - 1)] || q, q0 = hist[Math.max(0, i - 1)];
+          const L = hist.length - 1, q = hist[Math.min(i, L)], q2 = hist[Math.min(i + 1, L)], q0 = hist[Math.min(Math.max(0, i - 1), L)]; // (a young trail holds fewer than N points: every index stays inside it)
           tmp.subVectors(q0, q2); if (tmp.lengthSq() < 1e-8) tmp.set(1, 0, 0); view.subVectors(cp, q); side.crossVectors(tmp, view).normalize();
           const u = i / (N - 1), w = (o.width ?? .3) * (o.taper === false ? 1 : (1 - u) ** (o.tail ?? 1)) * (o.pulse ? 1 + .25 * Math.sin(e.t * o.pulse - i * .5) : 1);
           posA.set([q.x + side.x * w, q.y + side.y * w, q.z + side.z * w], i * 6); posA.set([q.x - side.x * w, q.y - side.y * w, q.z - side.z * w], i * 6 + 3);
