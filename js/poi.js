@@ -1160,7 +1160,9 @@ function planHamlets(ctx, towns) {
   // nothing is laid out any more. The switch off brings the old start back exactly (online/startisle/index.js hamletSpots)
   if (isOnline()) {
     const SI = ctx.g.startIsle;
-    if (SI?.on) out.push(...SI.hamletSpots());
+    // (the old spot is still found, not laid out: online/levels.js keeps the world's level curve anchored there, so the
+    // levels round Elaia stay as they were for everyone; online/play.js onlineSpawn(g, T, { mainland: true }))
+    if (SI?.on) { ctx.g.poiOldStart = startHamlet(ctx, towns, places, out); out.push(...SI.hamletSpots()); }
     else { const st = startHamlet(ctx, towns, places, out); if (st) out.push(st); }
   }
   const hamlets = out.map(({ x, z, start, id, isle, plan }, i) => {

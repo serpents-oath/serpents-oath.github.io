@@ -100,10 +100,12 @@ export const startPoint = () => start;
 
 // main.js (online only): the region hooks of rpg.js and monsterdb.js read this map instead of the campaign's; the story's floor
 // does not apply (online characters do not play the chapters). The start is the hamlet onlineSpawn finds, once the world has it.
+// (Roy 05.11: with the starting island on it stays at the old start beside Elaia, so the mainland's levels are unchanged; the
+// island has its own 1-6, startisle.js isleLevelAt)
 export function installOnlineLevels(g, RP, MD, onlineSpawn) {
   let resolved = false;
   const level = (x, z) => {
-    if (!resolved && g.poiHamlets) { resolved = true; try { setStart(onlineSpawn(g, T)); } catch { /* the default START */ } }
+    if (!resolved && g.poiHamlets) { resolved = true; try { setStart(onlineSpawn(g, T, { mainland: true })); } catch { /* the default START */ } }
     return onlineLevelAt(x, z);
   };
   RP.setRegionLevel(level, (x, z) => level(x, z));
