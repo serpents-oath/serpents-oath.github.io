@@ -17,7 +17,7 @@ import { arrowMesh } from '../../../online/jobmodels.js';
 import { fxLow } from '../../../pxfx.js';
 
 const TAU = Math.PI * 2;
-export const STATS = { spawned: 0, refused: 0, peak: 0, arrows: 0, rings: 0, ents: 0 };
+export const STATS = { spawned: 0, refused: 0, peak: 0, arrows: 0, rings: 0, ents: 0, ribbons: 0 };
 const COL = new Map();
 export function rgb(hex) { let c = COL.get(hex); if (!c) { const t = new THREE.Color(hex); c = [t.r, t.g, t.b]; COL.set(hex, c); } return c; }
 export const lerp = (a, b, k) => a + (b - a) * k;
@@ -45,7 +45,7 @@ void main() {
   float a = 1.0 - r; a = a * a * (3.0 - 2.0 * a);
   vec3 c = mix(vC.rgb, vec3(1.0), vH * smoothstep(0.6, 0.0, r));
   float A = vC.a * a;
-  gl_FragColor = uGlow > .5 ? vec4(c * A, A * .62) : vec4(c, A); // (light: premultiplied, over a background dimmed under it)
+  gl_FragColor = uGlow > .5 ? vec4(c * A, A * .86) : vec4(c, A); // (light: premultiplied, over a background dimmed under it)
 }`;
 // light that reads on the bright daylight ground as well as at night: premultiplied colour added over the background, which is
 // dimmed a little under it (an additive blend alone washes out to white on the sand)
@@ -69,13 +69,14 @@ class Pool {
 // one mote: o = { v: [vx, vy, vz], life, size, size1, color, color1, alpha, drag, grav, stretch (s of velocity), hot, fn(p, dt, k) }
 // the game's own look (render.js post: few colour levels, dithered, bright daylight ground) eats pale light: an additive mote
 // is drawn larger than its spec (SIZE_ADD) and its colour pushed away from white (SAT_ADD), its white kept for the hot core
+export const shade = (hex, k) => { const c = sat(rgb(hex), SAT_ADD); return '#' + c.map((x) => Math.round(x * k * 255).toString(16).padStart(2, '0')).join(''); };
 const SIZE_ADD = 1.85, SIZE_NORM = 1.3, SAT_ADD = 1.7;
 // (a pale tint keeps its hue but gets depth: saturation up to .75 at most .7 lightness; the white comes back in the hot core)
 const _h = new THREE.Color(), _hsl = {}, SATC = new Map();
 const sat = (c, k) => {
   const key = c.join() + k; let o = SATC.get(key); if (o) return o;
   _h.setRGB(c[0], c[1], c[2]); _h.getHSL(_hsl);
-  if (_hsl.s > .04) _h.setHSL(_hsl.h, Math.min(1, Math.max(_hsl.s, .75) * (k / SAT_ADD)), Math.min(_hsl.l, .7));
+  if (_hsl.s > .04) _h.setHSL(_hsl.h, Math.min(1, Math.max(_hsl.s, .88) * (k / SAT_ADD)), Math.min(_hsl.l, .58)); // (pass 2b: deeper still, so the class gold never sinks into sunlit sand)
   o = [_h.r, _h.g, _h.b]; SATC.set(key, o); return o;
 };
 function makeMote(pos, o) {
@@ -95,11 +96,34 @@ void main() {
   float fill = uFill * smoothstep(1.0, 0.0, r) * 0.6;
   float a = max(band, fill);
   if (uDash > 0.5) { float ang = atan(vU.y, vU.x) + uRot; float f = fract(ang / 6.2831853 * uDash); a *= smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(uDuty - 0.06, uDuty, f)); }
-  gl_FragColor = uGlow > .5 ? vec4(mix(uC, vec3(1.0), band * 0.35) * a * uA, a * uA * .55) : vec4(mix(uC, vec3(1.0), band * 0.35), a * uA);
+  gl_FragColor = uGlow > .5 ? vec4(mix(uC, vec3(1.0), band * 0.35) * a * uA, a * uA * .82) : vec4(mix(uC, vec3(1.0), band * 0.35), a * uA);
 }`;
 const RING_VS = 'varying vec2 vU; void main() { vU = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 let RING_GEO = null;
 const ringGeo = () => RING_GEO || (RING_GEO = new THREE.PlaneGeometry(2, 2));
+
+// ------------------------------------------------------------------------------------------------ ribbons (a trail of light)
+// one camera-facing strip through a moving point's recent path: soft across, fading toward the tail, a white-hot spine at the
+// head. One mesh and one draw per trail, no particles: the bold readable line every arrow and every move leaves (pass 2)
+const RIB_VS = 'attribute float aS; attribute float aU; varying float vS; varying float vU; void main() { vS = aS; vU = aU; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const RIB_FS = `uniform vec3 uC; uniform float uA, uHot; varying float vS; varying float vU;
+void main() {
+  float d = abs(vS) / .7; if (d > 1.0) discard;
+  float e = 1.0 - smoothstep(.55, 1.0, d);
+  float a = e * pow(vU, 1.15) * uA;
+  vec3 c = mix(uC, vec3(1.0), (1.0 - smoothstep(.12, .42, d)) * vU * uHot);
+  gl_FragColor = vec4(c * a, a * .94);
+}`; // (pass 2b: a solid coloured band with a white-hot spine, inside the dark outline below)
+const RIB_DARK = `uniform vec3 uC; uniform float uA; varying float vS; varying float vU;
+void main() { float e = 1.0 - smoothstep(.72, 1.0, abs(vS)); gl_FragColor = vec4(uC, e * pow(vU, .9) * uA); }`; // (its outline: a dark band a little wider than the light, so it reads on bright sand and at night)
+const RIB_N = 28;
+let RIB_IDX = null, RIB_S = null;
+function ribIndex() {
+  if (RIB_IDX) return RIB_IDX;
+  const I = []; for (let i = 0; i < RIB_N - 1; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  RIB_IDX = I; RIB_S = new Float32Array(RIB_N * 2); for (let i = 0; i < RIB_N; i++) { RIB_S[i * 2] = -1; RIB_S[i * 2 + 1] = 1; }
+  return I;
+}
 
 // ------------------------------------------------------------------------------------------------ arrows (one mesh each)
 export const LOOKS = {
@@ -121,6 +145,9 @@ export const LOOKS = {
   glass: { shaft: '#e0c890', head: '#fff4c0', fl: '#f8ecc8', glow: '#ffe8b0' },
   laurel: { shaft: '#c8e070', head: '#fff2c0', fl: '#7aaa48', glow: '#e8ff9a' },
 };
+// each arrow's trail colour (pass 2b): saturated and distinct per look, so two skills never leave the same line
+export const TRAIL = { plain: '#f0f0ff', gold: '#ffa818', silver: '#8fb4ff', sky: '#2ab0ff', ochre: '#ff7a28', iron: '#7a92c0', ember: '#ff4a10', blood: '#e8203a',
+  moon: '#5a8cff', sun: '#ffbe00', bolt: '#30d8ff', rift: '#d040ff', plague: '#7ad020', star: '#8a6cff', brass: '#e09820', glass: '#20d8c8', laurel: '#3cc040' };
 const ARROWS = new Map();
 const _m = new THREE.Matrix4();
 function bakeArrow(key) {
@@ -185,7 +212,10 @@ export class ArcherFx {
     return out;
   }
   // a soft light at a point (an impact's bloom, a muzzle flash at the bow)
-  glow(B, pos, color, size = .8, life = .22, hot = .8) { return this.mote(B, pos, { color, size, size1: size * 1.25, life, hot, alpha: .95, drag: 0, fadeIn: .02 }); }
+  glow(B, pos, color, size = .8, life = .22, hot = .8) {
+    if (size >= .5) this.mote(B, pos, { add: false, color: shade(color, .3), size: size * .95, size1: size * 1.15, life: life * 1.1, hot: 0, alpha: .32, drag: 0, fadeIn: .02 }); // (a dark halo under a big flash: it reads on bright sand as well as at night)
+    return this.mote(B, pos, { color, size, size1: size * 1.25, life, hot, alpha: .95, drag: 0, fadeIn: .02 });
+  }
   // feather flakes: small pale streaks that flutter and drift down (the archer's signature trail and impact)
   feathers(B, pos, n, o = {}) {
     const out = [];
@@ -214,7 +244,7 @@ export class ArcherFx {
     const c = o.normal ? rgb(o.color || '#ffffff') : sat(rgb(o.color || '#ffffff'), SAT_ADD);
     const mat = new THREE.ShaderMaterial({ vertexShader: RING_VS, fragmentShader: RING_FS, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
       ...(o.normal ? { blending: THREE.NormalBlending } : GLOW),
-      uniforms: { uGlow: { value: o.normal ? 0 : 1 }, uC: { value: new THREE.Vector3(c[0], c[1], c[2]) }, uA: { value: 0 }, uIn: { value: 1 - (o.thick ?? .12) }, uSoft: { value: o.soft ?? .06 }, uFill: { value: o.fill ?? 0 }, uDash: { value: o.dash || 0 }, uRot: { value: 0 }, uDuty: { value: o.duty ?? .55 } } });
+      uniforms: { uGlow: { value: o.normal ? 0 : 1 }, uC: { value: new THREE.Vector3(c[0], c[1], c[2]) }, uA: { value: 0 }, uIn: { value: 1 - Math.max(o.thick ?? .12, Math.min(.7, .09 / Math.max(.1, o.r1 ?? 2))) }, uSoft: { value: o.soft ?? .06 }, uFill: { value: o.fill ?? 0 }, uDash: { value: o.dash || 0 }, uRot: { value: 0 }, uDuty: { value: o.duty ?? .55 } } });
     const m = new THREE.Mesh(ringGeo(), mat); m.userData.arc = 'ring'; m.userData.noOutline = true; m.renderOrder = o.order ?? 7; m.frustumCulled = false;
     const up = o.up || [0, 1, 0];
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(up[0], up[1], up[2]).normalize());
@@ -242,22 +272,54 @@ export class ArcherFx {
     this.scene?.add(m);
     return this.ent(life, (e, k, dt) => upd(m, k, e, dt), () => m.removeFromParent(), m, o.cast);
   }
+  // a ribbon of light behind getPos() (null: the source is gone, the ribbon runs out): o = { color, width (m), len (s of path it
+  // keeps), hot (white spine), alpha, taper, dur (s at most), cast }
+  ribbon(getPos, o = {}) {
+    ribIndex();
+    const c = sat(rgb(o.color || '#e8f0ff'), SAT_ADD), geo = new THREE.BufferGeometry(), P = new Float32Array(RIB_N * 6), U = new Float32Array(RIB_N * 2);
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('aU', new THREE.BufferAttribute(U, 1).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aS', new THREE.BufferAttribute(RIB_S, 1)); geo.setIndex(RIB_IDX); geo.setDrawRange(0, 0);
+    const mat = new THREE.ShaderMaterial({ vertexShader: RIB_VS, fragmentShader: RIB_FS, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, ...GLOW,
+      uniforms: { uC: { value: new THREE.Vector3(c[0], c[1], c[2]) }, uA: { value: o.alpha ?? .95 }, uHot: { value: o.hot ?? .4 } } });
+    const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 22; m.userData.arc = 'ribbon'; m.userData.noOutline = true; this.scene?.add(m); STATS.ribbons = (STATS.ribbons || 0) + 1;
+    const dmat = new THREE.ShaderMaterial({ vertexShader: RIB_VS, fragmentShader: RIB_DARK, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Vector3(c[0] * .22, c[1] * .22, c[2] * .26) }, uA: { value: (o.alpha ?? .95) * (o.under ?? .8) } } });
+    const dm = new THREE.Mesh(geo, dmat); dm.frustumCulled = false; dm.renderOrder = 21; dm.userData.noOutline = true; this.scene?.add(dm); // (its shadow: a dark band under the light, so it reads on any ground)
+    const pts = [], len = o.len ?? .3, W = o.width ?? .3, tp = o.taper ?? .75; let gone = false, T = 0;
+    const cam = () => this.g.R?.camera?.position;
+    return this.ent(o.dur ?? 8, (e, k, dt) => {
+      T += dt;
+      if (!gone) { const Q = getPos(); if (!Q) { if (pts.length || T > .8) gone = true; } else { const h = pts[0], h1 = pts[1]; if (!h1 || Math.hypot(Q.x - h1.x, Q.y - h1.y, Q.z - h1.z) > .06) pts.unshift({ x: Q.x, y: Q.y, z: Q.z, t: T }); else { h.x = Q.x; h.y = Q.y; h.z = Q.z; h.t = T; } } }
+      while (pts.length && (T - pts[pts.length - 1].t > len || pts.length > RIB_N)) pts.pop();
+      if (gone && pts.length < 2) return false;
+      const n = pts.length, C = cam(); if (n < 2 || !C) { geo.setDrawRange(0, 0); return; }
+      for (let i = 0; i < n; i++) {
+        const q = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+        let dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z; const vx = C.x - q.x, vy = C.y - q.y, vz = C.z - q.z;
+        let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const L = Math.hypot(sx, sy, sz) || 1;
+        const u = Math.max(0, 1 - (T - q.t) / len), w = W * .5 * (1 - tp + tp * u) / L; sx *= w; sy *= w; sz *= w;
+        const j = i * 6; P[j] = q.x - sx; P[j + 1] = q.y - sy; P[j + 2] = q.z - sz; P[j + 3] = q.x + sx; P[j + 4] = q.y + sy; P[j + 5] = q.z + sz;
+        U[i * 2] = U[i * 2 + 1] = u;
+      }
+      geo.attributes.position.needsUpdate = true; geo.attributes.aU.needsUpdate = true; geo.setDrawRange(0, (n - 1) * 6);
+    }, () => { m.removeFromParent(); dm.removeFromParent(); geo.dispose(); mat.dispose(); dmat.dispose(); }, m, o.cast);
+  }
   // a feathered trail behind a moving point: o = { color, core (streak colour), feathers (flakes a second), size, every }
   trail(B, getPos, life, o = {}) {
     let acc = 0, accF = 0, last = null;
+    const rib = o.ribbon === false ? null : this.ribbon(getPos, { color: o.color, width: o.width ?? Math.max(.34, (o.size ?? .05) * 7), len: o.len ?? Math.max(.16, (o.life ?? .22) * 1.1), dur: life + 1, cast: o.cast, hot: o.hot });
     return this.ent(life, (e, k, dt) => {
-      const P = getPos(); if (!P) return o.keep ? true : false;
+      const P = getPos(); if (!P) return o.keep || (!last && e.t < .8) ? true : false; // (an arrow not shown yet, a delayed one: wait for it)
       if (last) {
         const vx = (P.x - last.x) / Math.max(dt, 1e-3), vy = (P.y - last.y) / Math.max(dt, 1e-3), vz = (P.z - last.z) / Math.max(dt, 1e-3), sp = Math.hypot(vx, vy, vz);
         acc += dt; accF += dt;
         const every = o.every ?? .022;
-        while (acc >= every) {
+        while (!rib && acc >= every) { // (no ribbon: the old streak of motes)
           acc -= every; const u = acc / Math.max(dt, 1e-3);
           const at = { x: P.x - vx * acc, y: P.y - vy * acc, z: P.z - vz * acc };
           this.mote(B, at, { color: o.color || '#e8f0ff', size: (o.size ?? .05) * 1.5, size1: .015, life: (o.life ?? .22) * 1.2, hold: .5, sv: sp > .1 ? [-vx * every * .62, -vy * every * .62, -vz * every * .62] : null, drag: 0, alpha: o.alpha ?? .9, hot: .55, fadeIn: .01 }); // (each streak reaches the next: one unbroken line of light)
           void u;
         }
-        if (o.head !== 0 && sp > 2) this.mote(B, P, { color: o.color || '#e8f0ff', size: o.head ?? .26, size1: (o.head ?? .26) * .6, life: .06, hot: .85, alpha: .9, drag: 0, fadeIn: .01 }); // (a soft light riding the arrowhead)
+        if (o.head !== 0 && sp > 2) this.mote(B, P, { color: o.color || '#e8f0ff', size: o.head ?? .34, size1: (o.head ?? .34) * .6, life: .05, hot: .85, alpha: .9, drag: 0, fadeIn: .01 }); // (a soft light riding the arrowhead)
         if (o.feathers && accF >= 1 / o.feathers && sp > 1) {
           accF = 0; const s = (Math.random() - .5) * .5;
           this.mote(B, { x: P.x - vx * .02, y: P.y - vy * .02, z: P.z - vz * .02 }, { add: false, color: o.flake || '#f4f0e8', size: o.fsize ?? .055, size1: .04, life: o.flife ?? .7,
