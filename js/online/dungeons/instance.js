@@ -119,7 +119,7 @@ export class DungeonRun {
     on('h', (p) => this.landed(p));
     on('hz', (p) => this.hazard(p));
     on('dn', () => this.checkServer());
-    on('wp', () => { if (this.boss && !this.boss.dead) { this.boss.reset(); this.hud.bossGone(); this.g.ui?.toast?.(t(DX.wipe), 5000); } });
+    on('wp', () => { if (this.boss && !this.boss.dead) { this.fightStart = null; this.boss.reset(); this.hud.bossGone(); this.g.ui?.toast?.(t(DX.wipe), 5000); } });
     on('hello', () => { if (this.host()) this.sendRoomState(); });
     on('rm', (p) => {
       if (Array.isArray(p.dead)) for (const id of p.dead.slice(0, 200)) if (typeof id === 'string' && id.startsWith(this.tag)) this.dead.add(id);
@@ -233,7 +233,7 @@ export class DungeonRun {
     const A = this.R.props.arena; if (!A) return;
     const name = `${this.tag}:boss`;
     this.boss = this.spawn('dg_rootmaw', A.x, A.z - A.r * .25, name, { level: this.d.lv.min, hp: this.d.hp, ctx: this.ctx, facing: 0, fx: false });
-    if (this.boss) { this.boss.ctx = this.ctx; this.boss.maxHp = this.d.hp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, A.z - A.r * .25); }
+    if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.d.hp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, A.z - A.r * .25); }
   }
   // ---------------------------------------------------------------- the boss's side of it
   bossCtx() {
@@ -241,7 +241,7 @@ export class DungeonRun {
     return {
       people: () => self.people(),
       hit: (S) => { self.net.send('h', S); self.landed(S); },
-      hold: () => !self.won, // (the server has not said it fell: on every page, the HP stays over 0)
+      hold: (e) => e === self.boss && !self.won, // (the boss only: the server has not said it fell, so on every page its HP stays over 0)
       wall: (x, z, a) => self.R.wall(x, z, a),
       get arena() { return self.R.props.arena; },
       adds: (kind, n, x, z) => { if (!self.g.netAuth?.owns?.(self.boss) && self.g.netAuth?.on?.()) return; self.addsN = (self.addsN || 0) + 1; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; self.spawn(kind, x + Math.sin(a) * 5, z + Math.cos(a) * 5, `${self.tag}:add:${self.addsN}:${k}`, { aggro: 60 }); } },
@@ -297,7 +297,7 @@ export class DungeonRun {
   // ---------------------------------------------------------------- the fight: reports, the server's word, a wipe
   fight(dt) {
     const B = this.boss, g = this.g; if (!B) return;
-    if (B.dead && !g.enemies.includes(B)) { if (!this.won) { this.boss = null; } else { this.hud.bossGone(); } return; }
+    if (B.dead) { if (B._ui) { this.hud.bossGone(); B._ui = false; } if (!this.won && !g.enemies.includes(B)) this.boss = null; return; }
     if (!B.ctx) B.ctx = this.ctx;
     if (B.engaged && !B._ui && B.dyingT < 0) { this.hud.boss(B, this.d); B._ui = true; }
     if (B._ui) this.hud.bossHp(B, { wait: B.hp <= 1 && !this.won });
@@ -310,14 +310,14 @@ export class DungeonRun {
     }
     // everyone inside fell: the boss goes back to its lair, whole (its runner says so; unlimited tries)
     const own = !g.netAuth?.on?.() || g.netAuth.owns(B);
-    if (own && B.engaged && B.fightT > 3 && !this.won) {
+    if (own && B.engaged && (g.time || 0) - (this.fightStart ?? 1e9) > 3 && !this.won) { // (the run's clock: a boss whose page stops it while everyone is down still counts)
       const P = this.people();
       this.wipeT = P.length && P.every((p) => p.dead) ? this.wipeT + dt : 0;
       if (this.wipeT > 2.5) {
-        this.wipeT = 0; B.reset(); this.hud.bossGone(); this.net.send('wp', {}); g.ui?.toast?.(t(DX.wipe), 5000);
+        const fs = Math.round((g.time || 0) - (this.fightStart ?? g.time)); this.wipeT = 0; this.fightStart = null; B.reset(); this.hud.bossGone(); this.net.send('wp', {}); g.ui?.toast?.(t(DX.wipe), 5000);
         this.server.call('dungeon_boss', { p_inst: this.id, p_what: 'wipe' }).then((v) => this.apply(v)).catch(() => {});
         if (this.life.state === 'boss') this.life.move('run');
-        this.tele('wipe', { s: Math.round((g.time || 0) - (this.fightStart ?? g.time)) });
+        this.tele('wipe', { s: fs });
       }
     }
   }

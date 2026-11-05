@@ -69,7 +69,7 @@ export class DungeonBoss extends Enemy {
   // its hit points: never under 1 while the server has not said it fell (the runner's page holds it there)
   get hp() { return this._hp; }
   set hp(v) { this._want = v; this._hp = this._holdNow() ? Math.max(1, v) : v; }
-  _holdNow() { return !!(this.ctx?.hold?.() && this.dyingT < 0 && this.dead !== true); }
+  _holdNow() { return !!(this.ctx?.hold?.(this) && this.dyingT < 0 && this.dead !== true); }
   // its blow before the level rule: the soft enrage and the last phase on top (each page that is hit adds its own level rule)
   raw() { return this._dmg * softMul(this.B, this.fightT) * (this.B.phases[this.ph]?.enrage ? 1.15 : 1); }
   get dmg() { return super.dmg * softMul(this.B, this.fightT) * (this.B.phases[this.ph]?.enrage ? 1.15 : 1); }
@@ -106,6 +106,11 @@ export class DungeonBoss extends Enemy {
     A.moving = false; A.windup = -1; A.attackT = -1; A.flinch = this.flinch;
     this.links = this.links.filter((l) => { l.t -= dt; if (l.t <= 0) { l.tele?.kill(); return false; } return true; });
     if (this.dyingT >= 0) return this.dyingStep(dt);
+    // a player steps into its arena (or, outside one, comes within its aggro): the fight begins
+    if (!this.engaged) {
+      const Ar = this.inArena ? this.ctx?.arena : null, ppl = (this.ctx?.people?.() || []).filter((p) => !p.dead);
+      if (ppl.some((p) => (Ar ? Math.hypot(p.x - Ar.x, p.z - Ar.z) < Ar.r - 3 : Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < (this.B.aggro || 30)))) this.engage();
+    }
     // the rise out of the earth (its first moments; nothing reaches it until it stands)
     if (this.state === 'spawn') {
       if (!this.engaged) { A.emerge = 0; this.rig.root.visible = false; return this.finish(dt); }
