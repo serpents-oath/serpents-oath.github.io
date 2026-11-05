@@ -96,7 +96,7 @@ export class Hero {
     return notes;
   }
   // take a weapon in hand (Player.equip): the hands rule follows. Returns the notes
-  setWeapon(id) { this.bare = false; this.weapon = id; this.newWeapons?.delete(id); const n = this.fitHands(); this.clamp?.(); return n; }
+  setWeapon(id) { if (id !== this.weapon) this.bare = false; this.weapon = id; /* (bare: the fallback taken in hand again stays no weapon: entities.js equip at the start) */ this.newWeapons?.delete(id); const n = this.fitHands(); this.clamp?.(); return n; }
   // everything the worn equipment gives (catalog.js heroEquip), cached on what is worn: re-read the moment a piece changes (spec 9.4)
   get equip() {
     const G = this.gear, k = `${this.weapon}|${G.head}|${G.body}|${G.feet}|${G.back}|${G.shield}|${this.level}`;

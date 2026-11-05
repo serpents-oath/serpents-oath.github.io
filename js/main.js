@@ -1515,8 +1515,14 @@ function ambience(dt) {
 // armourer in the morning (shops.js tutorial), or any save past the prologue. Both sit in the body slot's list and
 // either can be put on again
 function ownDresses() {
-  const H = g.hero; if (!H || isOnline() || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return; // BETA ONLINE (Roy 27.10): only the outfit chosen at creation (play.js onlineSave)
-  const T = g.flags.tutShop, got = T ? !!T.got?.dress : !g.story || g.story.ch !== 'prologue';
+  const H = g.hero; if (!H || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return;
+  const T = g.flags.tutShop;
+  if (isOnline()) { // BETA ONLINE (Roy 27.10): only the outfit chosen at creation (play.js onlineSave). The online dev start (no character,
+    // ?mode=online&play=1) plays the campaign's prologue: the dress bought there is its one outfit, worn (Roy 05.11)
+    if (T?.got?.dress && !H.gearOwned.includes('battle_dress') && !H.gear.body && H.addGear('battle_dress') && H.wear('battle_dress', 'body')) { g.player?.wearGear?.(); syncHud(true); }
+    return;
+  }
+  const got = T ? !!T.got?.dress : !g.story || g.story.ch !== 'prologue';
   if (!got) return;
   // Roy 05.11 (playtest: "I bought the black suit; it's not in the INVENTORY and the PREVIEW doesn't show it on me"): the dress
   // she has just bought was only drawn on her (shops.js tutApply), never hers as an item: it came into the satchel up to 60

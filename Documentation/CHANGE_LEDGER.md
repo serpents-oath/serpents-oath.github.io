@@ -3,6 +3,22 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Roy's playtest fixes: dress, fresh-start weapon, Charge, FPS options (branch `playtest1`, base 965ea31)
+- **Changed:**
+  - The black battle dress bought in the morning is hers at once. It goes into the satchel and is worn in the body slot.
+    (`main.js ownDresses` runs every frame now. The online dev start keeps that dress as its one outfit.)
+    Before, it was only drawn on her, and came into the satchel up to 60 frames later, unworn.
+  - A new journey's V owns no weapon (`rpg.js Hero.bare`, from `main.js startGame`; also the online dev start's
+    prologue). The hand slot and the satchel are empty, and she cannot fight until the morning's sword, her first weapon.
+    `Hero.arm()` gives the spear if a town has no weaponsmith. Dev starts in a later chapter keep the spear.
+  - Charge is learnt and on the bar from the start (`skillrules.js`: "the CHARGE you get at the start"). The morning's
+    list is now sword, shield and dress (340 drachmas). The temple is off the list.
+  - Settings > Display: the FPS limit is "Unlimited" or a number the player sets (30-360, slider + number field;
+    `js/fpsopts.js`, `prefs.js` fpsCap / fpsCustom). A note says when V-Sync holds the rate.
+- **Why:** Roy's playtest 05.11 (a fresh campaign).
+- **Docs vs Roy:** DESIGN.md still names a starter weapon (`village_blade`). Roy's word wins: no weapon at the start.
+- **Verification:** `tests/playtest1.mjs` (new; all five), `skills_cd` 26/0, shop / inventory / start-isle / perf tests (see the commit).
+
 ## 2026-11-05 — Party dungeons: framework + dungeon 1 (branch `dungeons`, base fbd0d53)
 - **Changed:** BETA ONLINE party dungeons (`js/online/dungeons/`, off with `?nodungeons`, never in the campaign).
   - Five dungeons in the table. Dungeon 1, *The Rootbound Delve* (levels 20-30), is built end to end:
