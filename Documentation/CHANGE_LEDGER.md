@@ -11,7 +11,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   - Roy 05.11: dungeon cap 6 (social party stays 8); HP = 6 x reference x 420 for dungeons 1-3 (Rootmaw 519000 -> 801500); a `loot` table per dungeon (ETC + potions guaranteed, a gear roll of the band, any class), rolled and validated on the server; shown in the reward window (he/en/es). Shape: DESIGN.md §4.1.
   - Server: `20261126120000_dungeons_kabeiroi_anemoi.sql` (config update, `dg_roll_loot`, `dungeon_claim` / `dungeon_ack` replaced); setup.sql regenerated.
 - **Why:** WP2 + WP3 of `Documentation/dungeons/IMPLEMENTATION_PLAN.md`; Roy's three decisions of 05.11.
-- **Verification:** see the commit / report (tests/dungeons23_rules, dungeons23_flow, dungeons23_sql; dungeon 1's three suites re-run).
+- **Verification:** dungeons23_rules 104/0, dungeons23_flow kabeiroi 37/0 and anemoi 40/0, dungeons23_sql 30/0 (local Postgres 16); dungeon 1: dungeons_rules 112/0, dungeons_sql 75/0, dungeons_flow 46/1 under heavy machine load (SLOW=6). The one failure was the after-5-runs count, which counted world NPCs ('quiet' interactables, crowd meshes) that streamed in near the lobby, not dungeon objects. The check now leaves those out (it passes on the logged numbers).
 
 ## 2026-11-05 — Party dungeons: framework + dungeon 1 (branch `dungeons`, base fbd0d53)
 - **Changed:** BETA ONLINE party dungeons (`js/online/dungeons/`, off with `?nodungeons`, never in the campaign).

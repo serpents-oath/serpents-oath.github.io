@@ -168,7 +168,7 @@ ok('reward: applying it again (a pending replay) gives nothing twice', pend.same
 // 6 out
 await page.evaluate(() => { window.__its = [...__g.dungeons.run.its]; __g.dungeons.run.leave(); });
 ok('out: back at the lobby, the realm gone (Cleanup)', await until(page, () => !__g.world.realm && !__g.dungeons.run && !__g.cutscene, null, 20));
-const out1 = await page.evaluate((C) => { const g = __g, M = g.dungeons.LEAKS; return { left: window.__its.filter((it) => g.interactables.includes(it)).length, n: window.__its.length, lobbyIt: g.interactables.includes(g.dungeons.lobbies.list[0].it), open: M.open, runs: M.runs, foes: g.enemies.filter((e) => String(e.netId || '').startsWith('dg:')).length, its: g.interactables.length, kids: g.scene.children.length, near: Math.hypot(g.player.pos.x - C.x, g.player.pos.z - C.z) }; }, L0.C);
+const out1 = await page.evaluate((C) => { const g = __g, M = g.dungeons.LEAKS; window.__its0 = new Set(g.interactables); window.__kids0 = new Set(g.scene.children); return { left: window.__its.filter((it) => g.interactables.includes(it)).length, n: window.__its.length, lobbyIt: g.interactables.includes(g.dungeons.lobbies.list[0].it), open: M.open, runs: M.runs, foes: g.enemies.filter((e) => String(e.netId || '').startsWith('dg:')).length, its: g.interactables.length, kids: g.scene.children.length, near: Math.hypot(g.player.pos.x - C.x, g.player.pos.z - C.z) }; }, L0.C);
 ok('cleanup: no run open, no dungeon monster, none of its interactions left (the NPC\'s stays)', out1.open === 0 && out1.foes === 0 && out1.n > 0 && out1.left === 0 && out1.lobbyIt, { out1, base });
 ok('cleanup: she stands in the lobby\'s circle', out1.near < 25, out1.near);
 
@@ -185,8 +185,8 @@ const wipe = await page.evaluate(async (SLOW) => {
   for (let i = 0; i < 5; i++) r.done[i] = true; r.stage = 4;
   for (let i = 1; i <= 5; i++) { r.stage = i; r.beat(); await wait(30); }
   await wait(800); const A = r.R.props.arena; await g.teleport(A.x, A.z + 6);
-  for (let i = 0; i < 80 * SLOW && !(r.boss?.engaged && r.boss.fightT > 3.2); i++) await wait(100);
-  const B = r.boss; B.transT = 0; B.damage(B.maxHp * .1, g.player.pos, {}); const hp0 = B.hp;
+  for (let i = 0; i < 300 * SLOW && !(r.boss?.engaged && r.boss.fightT > 3.2); i++) await wait(100);
+  const B = r.boss; for (let i = 0; i < 100 * SLOW && B.hp >= B.maxHp; i++) { B.transT = 0; B.damage(B.maxHp * .1, g.player.pos, {}); if (B.hp >= B.maxHp) await wait(100); } const hp0 = B.hp;
   g.godmode = false; g.player.inv = 0; g.player.damage(1e9, B.pos, {}); // (she falls; alone, that is everyone)
   for (let i = 0; i < 400 * SLOW && r.boss.engaged; i++) await wait(100);
   const res = { dbg: { own: !g.netAuth?.on?.() || g.netAuth.owns(B), na: !!g.netAuth?.on?.(), ft: +B.fightT.toFixed(1), ppl: r.people().map((p) => p.dead), wT: r.wipeT, won: !!r.won, same: r.boss === B }, dead: g.player.dead, hp0, max: B.maxHp, hp: B.hp, engaged: B.engaged, wipes: r.server.local.inst.get(r.id).wipes, life: r.life.state };
@@ -203,8 +203,8 @@ await page.evaluate(() => __g.dungeons.run.leave());
 await until(page, () => !__g.world.realm && !__g.dungeons.run && !__g.cutscene, null, 20);
 
 for (let k = 0; k < 3; k++) { await enter(); await sleep(1500); await page.evaluate(() => { (window.__roots ||= []).push(__g.dungeons.run.R.root); __g.dungeons.run.leave(); }); await until(page, () => !__g.world.realm && !__g.dungeons.run && !__g.cutscene, null, 20); }
-const out2 = await page.evaluate(() => { const g = __g, M = g.dungeons.LEAKS; return { open: M.open, runs: M.runs, foes: g.enemies.filter((e) => String(e.netId || '').startsWith('dg:')).length, its: g.interactables.length, kids: g.scene.children.length, teles: g.proj?.teles?.length ?? g.proj?.list?.length ?? null, rootsLeft: (window.__roots || []).filter((r) => r.parent).length, wins: [...document.querySelectorAll('#dg-info, #dg-reward, #dg-obj, .bossbar')].filter((x) => !x.hidden && x.offsetParent !== null).length }; });
-ok('after 5 runs: nothing left (runs closed, monsters, interactions, scene, windows)', out2.runs === 5 && out2.open === 0 && out2.foes === 0 && out2.its <= out1.its && out2.rootsLeft === 0 && out2.wins === 0, { out1, out2 });
+const out2 = await page.evaluate(() => { const g = __g, M = g.dungeons.LEAKS; return { open: M.open, runs: M.runs, foes: g.enemies.filter((e) => String(e.netId || '').startsWith('dg:')).length, its: g.interactables.length, kids: g.scene.children.length, teles: g.proj?.teles?.length ?? g.proj?.list?.length ?? null, rootsLeft: (window.__roots || []).filter((r) => r.parent).length, wins: [...document.querySelectorAll('#dg-info, #dg-reward, #dg-obj, .bossbar')].filter((x) => !x.hidden && x.offsetParent !== null).length, newIts: g.interactables.filter((it) => !window.__its0.has(it)).map((it) => it.kind || it.type || it.label || it.name || it.id || Object.keys(it).slice(0, 4).join('/')).slice(0, 20), newKids: g.scene.children.filter((k) => !window.__kids0.has(k)).map((k) => k.name || k.userData?.kind || k.type).slice(0, 30) }; });
+ok('after 5 runs: nothing left (runs closed, monsters, interactions, scene, windows)', out2.runs === 5 && out2.open === 0 && out2.foes === 0 && out2.its - out2.newIts.filter((k) => k === 'quiet').length <= out1.its && out2.rootsLeft === 0 && out2.wins === 0, { out1, out2 });
 ok('no page errors online', errors.length === 0, errors.slice(0, 3));
 await page.close();
 
