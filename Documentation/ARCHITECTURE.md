@@ -34,7 +34,7 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
 ### Rendering and characters
 - **Does:** low-res render target + post (depth outline, banded colour, Bayer dither, vignette); procedural toon rigs.
 - **Files:** `render.js`, `models.js` (primitives, `mat()`, `humanoid`, `animateRig`), `cast.js`, `pxart.js`/`pxfx.js`,
-  `rigbatch.js` (merges rig parts to cut draw calls), `viewcull.js`, `animlod.js`, `seethru.js` (occluder translucency),
+  `rigbatch.js` (merges rig parts to cut draw calls; first merges capped at 3 ms a frame, `?rbnobudget`), `viewcull.js`, `animlod.js`, `seethru.js` (occluder translucency),
   `shadowmerge.js` (frozen casters merged for the shadow pass only), `fxbatch.js` (particles as one instanced mesh),
   `wingflex.js`, `posevar.js`, `display.js`/`vsync.js`, `perfhud.js` (F3 overlay).
 - **Risks:** performance is CPU-bound on render submission (F3 on the client's PC: town ~10-13 ms render CPU, GPU 6-8 ms).
@@ -82,7 +82,7 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
 ### BETA ONLINE client (`js/online/`)
 - **Does:** accounts, character select/creation, shared world, monsters, loot, jobs, stats, social, trade, bank, crafting, chat.
 - **Entry:** `client.js` (Auth + PostgREST via fetch), `play.js` (enter/leave world), `layer.js` (installs online
-  features, `g.rtFrame`), `realtime.js` (one Supabase Realtime socket, signed position messages), `authority.js`
+  features, `g.rtFrame`), `realtime.js` (one Supabase Realtime socket, signed position messages; 5/s near others, 1/s when all are >300 m, `?rtnofar`), `authority.js`
   (one runner per shared monster), `shared.js`/`worldclock.js` (same weather/time for all), `netloot.js`, `mobs.js`.
 - **Features:** `jobs*.js` + `jobs/` (4 jobs, tiers, lessons), `stats.js`/`balance.js`, `progress.js` (reports to server),
   `social/` (friends, party, guild, party frame), `trade.js`, `bank.js`, `craft/`, `chat.js`/`translate.js`,
