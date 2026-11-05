@@ -134,7 +134,11 @@ const pick = (page, id) => page.evaluate(async (id) => {
   }
   return false;
 }, id);
-const learnSel = (page) => page.evaluate(async () => { document.querySelector('#skillwin .sv2learn')?.click(); for (let i = 0; i < 30 && __g.skillsV2.tree.busy; i++) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 200)); });
+const learnSel = (page) => page.evaluate(async () => {
+  const b = document.querySelector('#skillwin .sv2learn'), info = { id: b?.dataset.id || null, disabled: !!b?.disabled, n0: Object.keys(__g.skillsV2.tree.st.learnt).length, sel: document.querySelector('#skillwin .snode.sel')?.dataset.id, det: document.querySelector('#skillwin .skdet')?.textContent.replace(/\s+/g, ' ').slice(0, 300) };
+  b?.click(); await new Promise((r) => setTimeout(r, 50)); for (let i = 0; i < 30 && __g.skillsV2.tree.busy; i++) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 200));
+  info.n1 = Object.keys(__g.skillsV2.tree.st.learnt).length; window.__lastLearn = info; return info;
+});
 
 // ---- off: master's window
 await section('off', async () => {
@@ -203,7 +207,9 @@ await section('flows', async () => {
   await pick(page, 'war1_arc'); w = await win(page);
   ok('flows: the points lock says what it needs and that levels bring more', /Needs 1 points: 0 left in job I/.test(w.det), w.det.slice(0, 200));
   await tab(page, 't2'); w = await win(page);
-  ok('flows: job 2\'s nodes say they open at job 2 (Myrmidon)', w.nodes.filter((n) => !n.id.includes('_mob') && !n.id.includes('_ult')).every((n) => /st-level tier/.test(n.cls)) && await page.evaluate(async () => { document.querySelector('#skillwin .snode[data-id="war2_combo"]').click(); await new Promise((r) => setTimeout(r, 120)); return /Locked: opens at job 2 \(Myrmidon\)/.test(document.querySelector('#skillwin .skdet').textContent); }));
+  const locked2 = w.nodes.filter((n) => !n.id.includes('_mob') && !n.id.includes('_ult')).every((n) => /st-level tier/.test(n.cls));
+  await pick(page, 'war2_combo'); w = await win(page);
+  ok('flows: job 2\'s nodes say they open at job 2 (Myrmidon)', locked2 && /Locked: opens at job 2 \(Myrmidon\)/.test(w.det), w.det.slice(0, 160));
   await pick(page, 'war2_ult'); w = await win(page);
   ok('flows: at job 1 the ultimate says it opens at job 2 (no Learn button)', /Locked: opens at job 2/.test(w.det) && !w.learnBtn, w.det.slice(0, 160));
   // points never shown negative: her level drops under what she spent (a server that knows better)
@@ -276,7 +282,7 @@ await section('server', async () => {
   await pick(page, 'rog1_bite'); await learnSel(page); await pick(page, 'rog1_backstab'); await learnSel(page);
   w = await win(page);
   const a = await page.evaluate(() => { const A = __g.skillsV2.tree; return { server: A.server, learnt: A.st.learnt, pend: A.st.pend.length, saved: JSON.stringify(__g.flags.sv2t?.learnt || {}) }; });
-  ok('server: before the migration (no learn_v2_skill): the learns stay on this device, queued, in the world save', a.server === 'no' && a.learnt.rog1_bite === 'l' && a.pend === 2 && /rog1_bite/.test(a.saved), a);
+  ok('server: before the migration (no learn_v2_skill): the learns stay on this device, queued, in the world save', a.server === 'no' && a.learnt.rog1_bite === 'l' && a.pend === 2 && /rog1_bite/.test(a.saved), { ...a, last: await page.evaluate(() => window.__lastLearn) });
   ok('server: the bar says the tree waits for the server; the nodes show it', /kept on this device/.test(w.bar) && w.nodes.some((n) => /sv2-local/.test(n.cls)), w.bar);
   // the migration lands: stand-ins of its calls on the dev server (the same rules: tree.js), and one refusal
   const b = await page.evaluate(async () => {
@@ -304,7 +310,7 @@ await section('server', async () => {
   ok('server: the bar now says the tree is saved on the server', /saved on the server/.test(w.bar), w.bar);
   await pick(page, 'rog1_flurry'); await learnSel(page);
   const c = await page.evaluate(() => ({ learnt: __g.skillsV2.tree.st.learnt, db: window.__sv2db.learnt, pend: __g.skillsV2.tree.st.pend.length }));
-  ok('server: a new learn goes straight to the server', c.learnt.rog1_flurry === 's' && c.db.includes('rog1_flurry') && c.pend === 0, c);
+  ok('server: a new learn goes straight to the server', c.learnt.rog1_flurry === 's' && c.db.includes('rog1_flurry') && c.pend === 0, { ...c, last: await page.evaluate(() => window.__lastLearn) });
   ok('server: no page errors', !errors.length, errors.slice(0, 2));
   await page.evaluate(() => __g.ui.closeSkills());
 });

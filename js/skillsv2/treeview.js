@@ -297,7 +297,7 @@ export async function installTree(g, { ui = g.ui } = {}) {
     const extra = all.map((n) => {
       const r = skill(n.real), k = T.kindOf(r), leg = r.legacy_ids[0];
       return { id: n.id, name: nameOf(n.id, major), icon: leg ? legacyIcon(leg) : glyphIcon(k), learned: castable(n.real), unlocked: false, soon: false, note: null, slot: -1, color: KIND_LOOK[k],
-        ult: r.slot === 'ult', ultTier: r.slot === 'ult' ? r.job_tier : 0, mana: r.resource_cost?.mana_at_unlock || null, cd: r.cooldown?.seconds || 0, desc: nodeDesc(r) };
+        sv2: true, ult: r.slot === 'ult', ultTier: r.slot === 'ult' ? r.job_tier : 0, mana: r.resource_cost?.mana_at_unlock || null, cd: r.cooldown?.seconds || 0, desc: nodeDesc(r) };
     });
     const stateOf = (id) => KSTATE[raw(id)] || 'level';
     const stateText = (id) => {
@@ -333,7 +333,8 @@ export async function installTree(g, { ui = g.ui } = {}) {
       const vari = r.slot === 'ult' && r.variants && major ? `<p class="note">${esc(fmt(t(TX.variant), { p: t(TX.pathName[major]) }))}</p>` : '';
       return `${vari}<div class="sv2pv"><canvas width="480" height="240" data-sv2pv="${esc(real)}" aria-hidden="true"></canvas><span>${esc(t(TX.preview))}</span></div>${act}`;
     };
-    api.view = { tabs, c };
+    for (const x of extra) { const i = d.skills.findIndex((s) => s.id === x.id); if (i >= 0 && d.skills[i].sv2) d.skills[i] = x; } // (a record of the last render: this one's)
+    api.view = { tabs, c }; api.extra = extra;
     if (api.server === 'unknown' && !api.busy) setTimeout(() => api.sync(), 0); // (the first look: what the server holds)
     queueMicrotask(decorate);
     return {
@@ -436,6 +437,11 @@ export async function installTree(g, { ui = g.ui } = {}) {
     let tagFn = baseTag;
     Object.defineProperty(ui, 'skillProfTag', { configurable: true, get: () => (id) => { const r = id && skill(realId(id)); return r ? fmt(t(TX.prof), { job: t(JOB_NAME[r.game_job]?.[body()]), n: r.job_tier }) : tagFn ? tagFn(id) : ''; }, set: (f) => { tagFn = f; } });
   } catch { /* (no tag: the detail just leaves it out) */ }
+  // ui.js keeps the window's data fresh between renders (its poll) without the view's extra records, so a click between two
+  // renders would find no record for a v2 node: the data the window reads carries them too
+  const withExtras = (d) => { if (d?.skills && api.live && api.extra) for (const x of api.extra) if (!d.skills.some((s) => s.id === x.id)) d.skills.push(x); return d; };
+  const open0 = ui.openSkills;
+  if (typeof open0 === 'function') ui.openSkills = (opts = {}) => open0(typeof opts.data === 'function' ? { ...opts, data: () => withExtras(opts.data()) } : opts);
   function refresh() { api.ver++; if (ui.skillsOpen) ui.refreshSkills?.(); }
   api.refresh = refresh;
   api.uninstall = () => { document.removeEventListener('click', onClick, true); delete ui.skillView; delete ui.skillViewSig; ui.skillView = base; ui.skillViewSig = baseSig; };
