@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Party dungeons: framework + dungeon 1 (branch `dungeons`, base fbd0d53)
+- **Changed:** BETA ONLINE party dungeons (`js/online/dungeons/`, off with `?nodungeons`, never in the campaign).
+  - Five dungeons in the table. Dungeon 1, *The Rootbound Delve* (levels 20-30), is built end to end:
+    - the lobby by Stymphalos: NPC Deiokos, his window, a gathering circle, a map mark;
+    - party entry rules on the server, naming the member who blocks it;
+    - an instanced realm with its own realtime zone, and a route of 7 rooms: waves, a solo-safe twin winch, a mini-boss, a ready check, the arena, the cache;
+    - the boss Rootmaw: 5 parts, 3 phases, every blow telegraphed >= 0.8 s, an emergence, a stagger, a stuck/exposed core, an enrage, a death;
+    - an HP bar with a phase strip; personal loot once per member; cleanup.
+  - Server: `20261124120000_party_dungeons.sql`. It adds instance, member, reward and log tables and the `dungeon_*` RPCs. Boss HP is the server's tally of capped damage reports, and completion and reward are idempotent. A RESTRICTIVE realtime policy limits `zone:r.dg-*` to the roster.
+  - `main.js`: install + update hooks; on rise, a realm with `keepFoes` keeps its monsters.
+  - Calibration tool `tools/dungeon_calib.mjs`: Rootmaw HP 519000 = 4 x 308.9 x 420.
+- **Why:** Roy 05.11, `party-dungeons-brief.md`.
+- **Verification:**
+  - `tests/dungeons_rules.mjs` 107/0 (node);
+  - `tests/dungeons_flow.mjs` 47/0 (browser: solo run, phases, server hold, reward once, wipe, 5 runs without leaks, switch, campaign);
+  - `tests/dungeons_sql.mjs` 74/0 (local Postgres).
+  - Docs: `Documentation/dungeons/` (AUDIT, DESIGN, IMPLEMENTATION_PLAN).
+
 ## 2026-11-05 — Soft particles, no flying cubes (branch `soft-fx`, base eef0dd3)
 - **Changed:** every spark, chip, ember, mote and dust puff is a small soft round dot instead of a pixel-shaded cube:
   - `js/softfx.js`: one shared radial-gradient texture, `softSprite` / `softDot` helpers.

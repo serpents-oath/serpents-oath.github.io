@@ -1038,7 +1038,7 @@ g.onPlayerDeath = async () => {
     const p = g.player, H = g.hero;
     H.hp = H.maxHp; H.mp = H.maxMp; p.dead = false; p.inv = 2;
     if (!g.storyFight) {
-      for (const e of g.enemies) if (!e.story) e.dispose();
+      for (const e of g.enemies) if (!e.story && !g.world.realm?.keepFoes) e.dispose(); // (a party dungeon keeps its monsters: the others still fight them, online/dungeons/realm.js)
       g.enemies = g.enemies.filter((e) => !e.dead);
       const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : g.confine?.haven?.() || g.startIsle?.haven?.(p.pos) || nearestHaven(p.pos); // (a fall in the tutorial wakes her inside its bounds)
       await teleport(c.x, c.z);
@@ -1392,6 +1392,7 @@ function loop() {
   g.interiors?.update(dt);
   g.ferry?.update(dt);
   g.giants?.update(dt);
+  g.dungeons?.update(dt); // BETA ONLINE: party dungeons, the lobbies and the run inside (online/dungeons/index.js; ?nodungeons turns them off)
   g.bossCaves?.update(dt); // BETA ONLINE: the boss caves' signs, map marks and fights; after the knights and giants, as it widens the camera too (online/bosscaves.js)
 
   // camera
@@ -2597,7 +2598,8 @@ async function startGame(sv) {
     MD.registerItems(W.ITEMS, W.ITEM_BUILD, SH.SELL, K.matIcon);
     g.mdb = MD;
   } catch (e) { console.warn('monsterdb', e); }
-  if (isOnline()) { try { (await import('./online/bosscaves.js')).installBossCaves(g); } catch (e) { console.warn('bosscaves', e); } } // BETA ONLINE (Roy 27.10): the boss caves, levels 30-300 (planned with the caves, poi.js)
+  if (isOnline()) { try { (await import('./online/bosscaves.js')).installBossCaves(g); } catch (e) { console.warn('bosscaves', e); } }
+  if (isOnline()) { try { const m = await import('./online/dungeons/index.js'); if (m.DUNGEONS_ON()) m.installDungeons(g); } catch (e) { console.warn('dungeons', e); } } // BETA ONLINE: party dungeons (Roy 05.11), dungeon 1 by Stymphalos; ?nodungeons turns them off // BETA ONLINE (Roy 27.10): the boss caves, levels 30-300 (planned with the caves, poi.js)
   // scene
   g.scene = new THREE.Scene();
   // round 24: anything about to join the scene with a material the renderer has not met yet (a new biome's trees, the far land, a
