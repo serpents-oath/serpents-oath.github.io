@@ -8,7 +8,7 @@
 // and the chat (a quick message, typed letters). Also: the aim assist (pulls inside its cone, nothing outside or behind,
 // none for the mouse), the button layouts, the sensitivity curve, invert Y, the rumble, Xbox / PlayStation glyphs (the
 // keyboard keys drawn in hints become the pad's buttons) and that the mouse and keyboard still work after the pad.
-//   PORT=9493 node tests/pad2.mjs [title|creator|campaign|online|makes|assist]   (serves this folder itself on PORT)
+//   PORT=9493 node tests/pad2.mjs [title|creator|campaign|campaign2|online|makes|assist]   (serves this folder itself on PORT)
 // Machine load: every wait is generous (SLOW=2 doubles them). Prints one line per check, "PAD2: n passed, m failed"; exit 1 on a failure.
 import { ROOT, serve, ok, tally, sleep, browserUp } from './jobs_testkit.mjs';
 
@@ -227,6 +227,13 @@ async function campaign() {
   ok('play: A sells from the sale window', (await page.evaluate(() => __g.hero.count('drachma'))) > d0);
   await tap(page, B); await sleep(800); if (await page.evaluate(() => !!document.getElementById('shop'))) { await tap(page, B); await sleep(600); }
   ok('play: B leaves the sale window and the shop', await page.evaluate(() => !document.getElementById('shop') && !document.querySelector('.sellov') && !__g.ui.questOpen));
+  ok('play: no page errors (the first half)', !errors.length, errors.slice(0, 2));
+  await ctx.close();
+}
+// the second half of the campaign walk (its own page: one long run outlasts a loaded machine)
+async function campaign2() {
+  const { page, errors, ctx } = await boot(CAMP);
+  await tap(page, L3); await tap(page, L3);
   // the skills window (View + Y), the quest log (View + X)
   await chord(page, VIEW, Y); await until(page, () => __g.ui.skillsOpen); await tap(page, DOWN);
   ok('play: View + Y opens the skills window, the focus inside it', (await act(page))?.win !== '' && await page.evaluate(() => !!document.activeElement?.closest('#skillwin, .win')));
@@ -241,9 +248,9 @@ async function campaign() {
   const tf = () => page.evaluate(() => document.querySelector('#worldmap .mapworld')?.style.transform || '');
   const z0 = await tf(); await tap(page, RT); await sleep(300); const z1 = await tf();
   ok('play: on the map RT zooms', z1 !== z0, { z0, z1 });
-  await tap(page, LT); await sleep(200);
+  await tap(page, LT); await sleep(300); const z1b = await tf();
   await axes(page, [0, 0, 1, 0]); await sleep(700 * SLOW); await axes(page, [0, 0, 0, 0]); await sleep(300); const z2 = await tf();
-  ok('play: the right stick pans the map', z2 !== z1, { z1, z2 });
+  ok('play: LT zooms back out, the right stick pans the map', z1b !== z1 && z2 !== z1b, { z1, z1b, z2 });
   ok('play: the map hint bar names the pan and the zoom', await page.evaluate(() => /Pan/.test(document.querySelector('.padhints')?.textContent || '') && /Zoom/.test(document.querySelector('.padhints')?.textContent || '')));
   ok('play: the D-pad reaches a place on the map', await reach(page, '#worldmap .mk', RIGHT, 6) || await reach(page, '#worldmap .mk', DOWN, 6));
   await tap(page, A); await sleep(400);
@@ -332,10 +339,10 @@ async function online() {
     const a = await act(page), inWin = await page.evaluate(() => !!document.activeElement?.closest('.win, [role="dialog"], .overlay'));
     ok(`online: the ${w} window opens from the menu and takes the pad focus`, got && inWin && !(await page.evaluate(() => !!document.getElementById('padmenu'))), a);
     if (w === 'party' && await page.evaluate(() => !!document.querySelector('.win input.soname'))) { // a name to invite: the on-screen keyboard
-      const got2 = await reach(page, '.win input.soname', UP, 10) || await reach(page, '.win input.soname', DOWN, 10);
+      const got2 = await reach(page, '.win .soadd button', DOWN, 10) && await reach(page, '.win input.soname', LEFT, 3); // (the field sits left of its Invite)
       await tap(page, A); const osk = await until(page, () => !!document.getElementById('padosk'), null, 6000);
       await tap(page, B); const back = await until(page, () => !document.getElementById('padosk') && document.activeElement?.matches('input.soname'), null, 6000);
-      ok('online: the party window\'s name field opens the on-screen keyboard; B hands the focus back', got2 && osk && back);
+      ok('online: the party window\'s name field opens the on-screen keyboard; B hands the focus back', got2 && osk && back, { got2, osk, back, at: await act(page) });
     }
     if (w === 'stats' && await page.evaluate(() => !!document.querySelector('.pm.plus:not([disabled])'))) { // a + redraws the window: the focus stays on a +
       await reach(page, '.pm.plus:not([disabled])', DOWN, 12); await tap(page, A); await sleep(400); await frames(page, 4);
@@ -397,6 +404,7 @@ try {
   if (want('creator')) await creator();
   if (want('assist')) await assist();
   if (want('campaign')) await campaign();
+  if (want('campaign') || want('campaign2')) await campaign2();
   if (want('online')) await online();
 } catch (e) { ok('ran to the end', false, String(e.stack || e).slice(0, 400)); }
 const { pass, fail } = tally();

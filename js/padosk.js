@@ -37,7 +37,7 @@ let box = null, st = null;
 export const oskOpen = () => !!box;
 export const oskEl = () => box;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const CSS = `
+const OSK_CSS = `
 .padosk{position:fixed;z-index:9200;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(720px,calc(100vw - 16px));box-sizing:border-box;
   direction:ltr;padding:10px 10px 8px;background:linear-gradient(180deg,#2b1a24,#1a0f17);border:3px solid var(--gold,#f6d67a);box-shadow:0 0 0 2px #0d070b,6px 6px 0 rgba(0,0,0,.4);
   color:var(--parch-hi,#f5ecd6);font-family:var(--font-body,sans-serif)}
@@ -58,11 +58,21 @@ const CSS = `
 .padosk .okhint{margin:4px 0 0;font:500 12px/1.2 var(--font-body,sans-serif);color:var(--parch-2,#d9caa8);text-align:center;unicode-bidi:plaintext}
 @media (max-height:480px){.padosk button{height:30px;font-size:15px}.padosk .okquick{display:none}}
 `;
-function css() { if (document.getElementById('padosk-css')) return; const s = document.createElement('style'); s.id = 'padosk-css'; s.textContent = CSS; document.head.appendChild(s); }
+function css() { if (document.getElementById('padosk-css')) return; const s = document.createElement('style'); s.id = 'padosk-css'; s.textContent = OSK_CSS; document.head.appendChild(s); }
 
 const maxOf = (el) => { const m = +el.getAttribute('maxlength'); return m > 0 ? m : 200; };
+// the field typed into: a window that redraws itself (the party / guild / friends windows refresh their rows) puts a new one in
+// its place, found again by its id, else its name inside the same window
+const fieldSel = (el) => el.id ? `#${CSS.escape(el.id)}` : el.name ? `${el.tagName.toLowerCase()}[name="${CSS.escape(el.name)}"]` : '';
+function live() {
+  if (!st) return null;
+  if (st.el.isConnected) return st.el;
+  const n = st.sel && ((st.win?.isConnected && st.win.querySelector(st.sel)) || document.querySelector(st.sel));
+  if (n && isTextField(n)) st.el = n;
+  return st.el.isConnected ? st.el : null;
+}
 function put(v) {
-  const el = st?.el; if (!el || !el.isConnected) return;
+  const el = live(); if (!el) return;
   el.value = v.slice(0, maxOf(el));
   el.dispatchEvent(new Event('input', { bubbles: true }));
   draw(false);
@@ -70,10 +80,10 @@ function put(v) {
 export function oskType(ch) {
   if (!st) return;
   const c = st.shift ? ch.toLocaleUpperCase(st.alpha === 'he' ? 'en' : st.alpha) : ch;
-  put((st.el.value || '') + c);
+  put((live()?.value || '') + c);
   if (st.shift && st.shiftOnce) { st.shift = false; st.shiftOnce = false; draw(true); }
 }
-export const oskBack = () => { if (st) put((st.el.value || '').slice(0, -1)); };
+export const oskBack = () => { if (st) put((live()?.value || '').slice(0, -1)); };
 export const oskSpace = () => oskType(' ');
 export function oskAlpha(d = 1) { if (!st) return; st.alpha = ORDER[(ORDER.indexOf(st.alpha) + d + ORDER.length) % ORDER.length]; draw(true); }
 function shift() { if (!st) return; st.shift = !st.shift; st.shiftOnce = st.shift; draw(true); }
@@ -81,7 +91,7 @@ function shift() { if (!st) return; st.shift = !st.shift; st.shiftOnce = st.shif
 // rebuild the keys (keep: the key the focus was on, by its place in the grid)
 function draw(keys = true) {
   if (!box || !st) return;
-  const v = box.querySelector('.okv'); v.textContent = st.el.type === 'password' ? '•'.repeat((st.el.value || '').length) : st.el.value || ''; v.dataset.ph = st.el.placeholder || '';
+  live(); const v = box.querySelector('.okv'); v.textContent = st.el.type === 'password' ? '•'.repeat((st.el.value || '').length) : st.el.value || ''; v.dataset.ph = st.el.placeholder || '';
   if (!keys) return;
   const at = box.querySelector('button:focus')?.dataset.at;
   const rows = ROWS[st.alpha] || ROWS.en;
@@ -103,7 +113,7 @@ export function openOsk(target, { send = null, quick = false, onClose = null } =
   if (!target) return false;
   if (box) closeOsk(false);
   css();
-  st = { el: target, send, onClose, shift: false, shiftOnce: false, alpha: LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en' };
+  st = { el: target, sel: fieldSel(target), win: target.closest('.win, [role="dialog"], .overlay'), send, onClose, shift: false, shiftOnce: false, alpha: LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en' };
   box = document.createElement('div'); box.className = 'padosk'; box.id = 'padosk'; box.dir = 'ltr';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', t(OSK_TEXT.title));
   box.innerHTML = `<div class="okline"><span class="okv" dir="auto"></span></div>${quick ? `<div class="okquick" role="group" aria-label="${esc(t(OSK_TEXT.quick))}">${QUICK.map((q, i) => `<button type="button" data-q="${i}">${esc(t(q))}</button>`).join('')}</div>` : ''}<div class="okkeys"></div><p class="okhint">${esc(t(OSK_TEXT.hint).replace(/\{(\w+)\}/g, (_, b) => glyph(b)))}</p>`;
@@ -115,15 +125,15 @@ export function openOsk(target, { send = null, quick = false, onClose = null } =
 // Done / Send (Menu, or the green key)
 export function oskDone() {
   if (!st) return;
-  const { send, el } = st;
+  const { send } = st, el = live() || st.el;
   closeOsk(!send);
   if (send) send(el);
 }
 // B: put it away (refocus: hand the focus back to the field, else leave it)
 export function closeOsk(refocus = true) {
   if (!box) return;
-  const s = st, b = box; box = null; st = null; b.remove();
-  if (refocus && s?.el?.isConnected) s.el.focus({ preventScroll: true });
+  const el = live(), s = st, b = box; box = null; st = null; b.remove();
+  if (refocus && el) el.focus({ preventScroll: true });
   try { s?.onClose?.(); } catch (e) { console.warn('osk', e); }
 }
 // a text field the keyboard types into
