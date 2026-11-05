@@ -367,7 +367,10 @@ function toga(r, col, fold, o = {}) { // draped cloth over the left shoulder, lo
   robe(r, col, { top: .23, bot: o.bot ?? .35, y1: o.y1 ?? -.8, folds: fold, n: 6 });
   sash(r, col, o.w ?? .2, -.72, .36);
 }
-function goldFlicker(m, t, i) { m.scale.setScalar(.92 + Math.sin(t * 13 + i * 2.7) * .1 + Math.sin(t * 31 + i) * .05); }
+// a flame's flicker, relative to the size it was built at: a box() part carries its size in its scale (unit geometry), so
+// setting the scale outright blew the artificer's glowing ingot (.1 x .05 x .06) up to a metre cube of unlit light round her
+// tongs (Roy 05.11: "an NPC next to the weaponsmith stands inside a square of light")
+function goldFlicker(m, t, i) { const s0 = (m.userData.flick0 ||= m.scale.clone()), k = .92 + Math.sin(t * 13 + i * 2.7) * .1 + Math.sin(t * 31 + i) * .05; m.scale.set(s0.x * k, s0.y * k, s0.z * k); }
 
 // ---------- dress kit (townsfolk, gods, heroes) ----------
 // all trims are noShadow (no outline, one draw call); bake() then merges same-material parts per joint.

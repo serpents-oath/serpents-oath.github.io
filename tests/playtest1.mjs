@@ -6,6 +6,8 @@
 //   4. Charge is learnt and on the bar from the start (the temple is off the morning's list), and castable once she is armed
 //   5. Settings > Display: "Unlimited" or a limit of her own (30-360, slider and number field), stored (so_prefs) and used by the
 //      main loop's gate; the V-Sync note (browser / launcher, on / off); he, en, es; the same layout in every language
+//   6. no square of light round the artificer (online's crafter) beside Elaia's weaponsmith: every flame on a villager keeps
+//      its built size (cast.js goldFlicker), and what she adds to the frame is her own silhouette
 //   PORT=12841 node tests/playtest1.mjs   (serves this folder itself; ~15 min in software GL)
 import { ROOT, serve, browserUp, ok, tally, sleep } from './jobs_testkit.mjs';
 
@@ -36,24 +38,33 @@ const hero = (page) => page.evaluate(() => { const g = __g, H = g.hero, D = g.in
     saved: JSON.parse(JSON.stringify(H)) }; });
 const buy = (page, k) => page.evaluate((k) => { const g = __g, role = { sword: 'weaponsmith', shield: 'weaponsmith', dress: 'armourer', charge: 'priest' }[k];
   const npc = [...g.villagers.values()].find((n) => n.place === 'elaia' && n.role === role); return !!npc && !!g.shops.buy(npc, 't:' + k); }, k);
-// the pixels her rig adds to a still frame: rendered with and without it (the game paused, the HUD hidden)
-async function heroFootprint(page) {
+// the pixels a rig adds to a still frame: rendered with and without it (the game paused, the HUD hidden); hers, or a villager's (id)
+async function heroFootprint(page, id = null) {
   await page.evaluate(() => { document.getElementById('ui').style.visibility = 'hidden'; __g.world.sky.frozen = true; __g.paused = true; });
   await sleep(1500);
   const a = await page.screenshot();
-  await page.evaluate(() => { __g.player.rig.root.visible = false; }); await sleep(1500);
+  const rig = `(${JSON.stringify(id)} ? __g.villagers.get(${JSON.stringify(id)}).rig : __g.player.rig)`;
+  await page.evaluate(`${rig}.root.visible = false`); await sleep(1500);
   const b = await page.screenshot();
-  await page.evaluate(() => { __g.player.rig.root.visible = true; __g.paused = false; document.getElementById('ui').style.visibility = ''; });
-  return page.evaluate(async ([a, b]) => {
+  await page.evaluate(`${rig}.root.visible = true; __g.paused = false; document.getElementById('ui').style.visibility = '';`);
+  return page.evaluate(async ([a, b, id]) => {
     const img = (s) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = 'data:image/png;base64,' + s; });
     const [A, B] = await Promise.all([img(a), img(b)]), c = document.createElement('canvas'); c.width = A.width; c.height = A.height; const x = c.getContext('2d');
     x.drawImage(A, 0, 0); const da = x.getImageData(0, 0, c.width, c.height).data; x.drawImage(B, 0, 0); const db = x.getImageData(0, 0, c.width, c.height).data;
-    const v = __g.player.pos.clone(); v.y += 1; v.project(__g.R.camera); const cx = (v.x + 1) / 2 * c.width, cy = (1 - v.y) / 2 * c.height;
+    const v = (id ? __g.villagers.get(id).pos : __g.player.pos).clone(); v.y += 1; v.project(__g.R.camera); const cx = (v.x + 1) / 2 * c.width, cy = (1 - v.y) / 2 * c.height;
     let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, n = 0;
     for (let y = 0; y < c.height; y++) for (let X = 0; X < c.width; X++) { if (Math.hypot(X - cx, y - cy) > 160) continue; const i = (y * c.width + X) * 4; if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 18) { n++; x0 = Math.min(x0, X); y0 = Math.min(y0, y); x1 = Math.max(x1, X); y1 = Math.max(y1, y); } }
     return { w: x1 - x0 + 1, h: y1 - y0 + 1, n, fill: n / Math.max(1, (x1 - x0 + 1) * (y1 - y0 + 1)) };
-  }, [a.toString('base64'), b.toString('base64')]);
+  }, [a.toString('base64'), b.toString('base64'), id]);
 }
+
+// Roy 05.11 ("an NPC next to the weaponsmith stands inside a square of light"): a rig's flickering flames (r.flames, cast.js
+// goldFlicker) keep the size they were built at. The artificer's glowing ingot is a box() part (unit geometry, its size in its
+// scale), and the flicker used to set its scale outright: a metre cube of unlit light round her. The biggest flame part of
+// every villager in a place, in metres
+const flameSizes = (page, place) => page.evaluate(async (place) => { const THREE = await import('/js/three.module.min.js'), out = {}, s = new THREE.Vector3(), B = new THREE.Box3();
+  for (const n of __g.villagers.values()) if (n.place === place) for (const f of n.rig.flames || []) { f.updateWorldMatrix(true, true); B.setFromObject(f); B.getSize(s); out[n.id] = Math.max(out[n.id] || 0, +Math.max(s.x, s.y, s.z).toFixed(3)); }
+  return out; }, place);
 
 // ---------------------------------------------------------------- the campaign, a new journey's morning (the reload point after the night)
 await section('campaign', async () => {
@@ -96,6 +107,8 @@ await section('campaign', async () => {
   ok('4. Charge casts once she is armed', cast.r, cast);
   const f1 = await heroFootprint(page);
   ok('2. armed and dressed: still only her silhouette', f1.w > 8 && f1.w < 70 && f1.h < 120 && f1.fill > .2, f1);
+  const flc = await flameSizes(page, 'elaia');
+  ok('6. campaign: every flame on Elaia\'s people keeps its built size', Object.values(flc).every((v) => v < .35), flc);
   ok('campaign: no page errors', errors.length === 0, errors.slice(0, 2).join(' | ').slice(0, 300));
   await ctx.close();
 });
@@ -107,6 +120,15 @@ await section('online dev start', async () => {
   const h = await hero(page);
   ok('3. online dev start: no weapon', h.bare && h.weapons.length === 0 && h.equipped === null, { bare: h.bare, ws: h.weapons });
   ok('1. online dev start: the dress bought is worn', (await buy(page, 'dress')) && (await (async () => { await frames(page, 3); return (await hero(page)).body; })()) === 'battle_dress');
+  // the artificer (online only) works beside Elaia's weaponsmith: her ingot is a small glow in the tongs, not a cube of light
+  // (V walks up to her first: only the people near V are animated, and so flickered)
+  await page.evaluate(() => { const c = __g.villagers.get('elaia_crafter0'); c.mode = 'idle'; c.t = 1e3; __g.player.pos.set(c.pos.x + 3, __g.player.pos.y, c.pos.z + 3); });
+  await sleep(4000);
+  const fl = await flameSizes(page, 'elaia');
+  ok('6. online dev start: the artificer by the weaponsmith is there, with her glowing ingot', fl.elaia_crafter0 > 0, fl);
+  ok('6. every flame on Elaia\'s people keeps its built size (the ingot ~.1 m, no metre cube of light)', Object.values(fl).every((v) => v < .35), fl);
+  const fc = await heroFootprint(page, 'elaia_crafter0');
+  ok('6. what the artificer adds to the frame is her own silhouette (no square of light round her)', fc.w > 8 && fc.w < 60 && fc.h < 110 && fc.fill > .25, fc);
   ok('online dev start: no page errors', errors.length === 0, errors.slice(0, 2).join(' | ').slice(0, 300));
   await ctx.close();
 });
