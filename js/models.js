@@ -2524,6 +2524,7 @@ function animateRig0(r, dt, st0) {
   if (on(st.roll) && !st.ride) rollTuck(r, st.roll, style, bare); // arms and weapon in, then clear of the ground
   if (r.snakes) wiggleSnakes(r, dt, st);
   if (r.isV) { carryV(r, dt, st, style, bare); strainV(r, dt, st, style, bare); trailV(r, dt, st, style, bare); axeRoll(r, dt, st, bare); } // round 33 (Roy): how she carries and holds her weapons
+  if (r._bowS) bowDraw(r, dt, st, bare); // Roy 05.11: a bow drawn at the foe, the string to her cheek, the arrow on it
   xfApply(r, dt); bodyDyn(r, dt, st, idle); // motion 29.10: transitions crossfaded, the body answering its own motion
   if (r.wings?.length) hoverRig(r, dt, st0);
   if (r.tick) r.tick(r, dt, st);
@@ -3603,7 +3604,9 @@ function guardTarget(G, st) {
   return _gk;
 }
 // BETA ONLINE JOBS (js/online/jobarms.js): the new styles' keyframes are added to these at run time, online only
-export const POSES = { KEYS, GUARD, GUARD_POSE, CARRY, pose, seq };
+// DRAW: a bow style's loose, the fraction of each combo pose's move at which the arrow leaves the string (bowDraw)
+const DRAW = {};
+export const POSES = { KEYS, GUARD, GUARD_POSE, CARRY, DRAW, pose, seq };
 export const OFF_MOUNTS = {}; // off hands that are no shield, by model id: { bone, pos, rot } (placeShield)
 // right hand at h (torso space) with the weapon along d; the left hand takes the grip `g` units along the weapon
 function twoHands(r, h, d, g, k) {
@@ -3818,6 +3821,46 @@ function poseVar(r, id, n, t, style, legs) {
     else if (F.off === 'Lback') armIK(r, 'L', _hL.set(-.34, .14, -.36), w);
   }
 }
+// Roy 05.11 (the archer: "she draws the bow toward herself and shoots toward herself, and the arrow comes out sideways"): a bow
+// in her right hand is held out at the foe with its belly (weapon +x) facing it and its string toward her, canted a little
+// (the top limb toward her draw side), and her left hand takes the string at the nocking point and draws it straight back
+// along the line of the shot to her cheek, the arrow on the string pointing where she faces. Laid over whatever posed the
+// body (a combo move's keys, the charge, the archer's bowshot skill): the keys turn her side-on, this puts the arms, the
+// string and the arrow, blended in by w. The pull p: 0 the string at rest, 1 the nock at her cheek, past 1 (a charge) further
+// back toward her ear. The string snaps back the instant the arrow leaves it (DRAW: when that is in each move).
+const _bwq = new THREE.Quaternion(), _bwf = new THREE.Vector3(), _bwu = new THREE.Vector3(), _bwc = new THREE.Vector3(), _bwg = new THREE.Vector3(), _bwn = new THREE.Vector3();
+function bowState(r, st) {
+  const sk = st.skill && on(st.skill.t) ? st.skill : null, t = on(st.attackT) ? st.attackT : -1;
+  if (sk?.id === 'chargeHold') return [1, 1 + .35 * sk.t, true];
+  if (sk?.id === 'bowshot') { const u = sk.t; return [win(u, 0, .14, .7, .95), u < .48 ? smooth((u - .1) / .3) : 0, u < .48]; }
+  if (sk || t < 0 || st.move || (st.style !== 'bow' && st.style !== 'greatbow')) return null;
+  const c = st.combo || 0, h = DRAW[st.style]?.[c] ?? .55, quick = h < .3; // (quick: the charged shot, already drawn)
+  const w = quick ? (t < h + .3 ? 1 : 1 - smooth((t - h - .3) / .35)) : t < h + .2 ? smooth(t / .16) : 1 - smooth((t - h - .2) / (.92 - h - .2));
+  return [w, t < h ? quick ? 1.3 : smooth((t - .06) / (h - .12)) : 0, t < h];
+}
+function bowDraw(r, dt, st, bare) {
+  const B = r._bowS, S = bowState(r, st), w = S && !bare && !r._stowed && r.weaponR?.visible !== false ? S[0] : 0;
+  if (w <= .001) { if (r._bowP || r._bowN) { B.lay(); r._bowP = 0; r._bowN = false; } return; }
+  const [, pt, nocked] = S, H = r.hip, T = r.torso;
+  // pull: eased toward where it is going (a charge picks up from the basic draw it came out of), let go at once
+  r._bowP = pt <= 0 ? 0 : (r._bowP || 0) + (pt - (r._bowP || 0)) * Math.min(1, dt * 14);
+  _bwq.copy(H.quaternion).multiply(T.quaternion).invert(); // body frame -> torso space
+  const F = _bwf.set(0, 0, 1).applyQuaternion(_bwq), U = _bwu.set(0, 1, 0).applyQuaternion(_bwq);
+  U.addScaledVector(F, -U.dot(F)).normalize().applyAxisAngle(F, .24); // upright, canted: the top limb toward her draw side
+  // the anchor: her left cheek by the corner of the mouth (head space), in torso space
+  r.head.updateMatrix(); const A = _bwc.set(-.07, .05, .15).applyMatrix4(r.head.matrix);
+  // the bow hand out along the line of the shot, the arrow's line through the anchor (the nock sits nz up the bow from the grip)
+  const D = .5 + .04 * Math.min(1, r._bowP), G = _bwg.copy(A).addScaledVector(F, D).addScaledVector(U, -B.nz);
+  armIK(r, 'R', G, w); aimHand(r, 'R', U, w, _bwn.crossVectors(U, F));
+  const full = -(D - .02), x = B.rest + (full - B.rest) * Math.min(1, r._bowP) - Math.max(0, r._bowP - 1) * .3;
+  const hold = nocked || r._bowP > 0;
+  B.lay(hold ? x : B.rest, nocked && w > .4);
+  r._bowN = nocked;
+  // the draw hand on the string's nocking point; once loosed it flies on back past her cheek and drops away (w)
+  if (hold) handToTorso(r, 'R', _bwn.set(x - .03, 0, B.nz), _bwg);
+  else _bwg.copy(A).addScaledVector(F, -.12).addScaledVector(U, -.02).add(_bwn.set(-.05, 0, 0).applyQuaternion(_bwq));
+  armIK(r, 'L', _bwg, w); aimHand(r, 'L', F, w);
+}
 function skillPose(r, id, t, style, seated, v = 0) {
   const T = r.torso, two = style === 'twohand' || style === 'polearm', dual = style === 'dual';
   const legs = !seated;
@@ -3831,6 +3874,13 @@ function skillPose(r, id, t, style, seated, v = 0) {
       break;
     }
     case 'chargeHold': { // weapon drawn back over the shoulder, weight low, shaking with power when full
+      if (r._bowS && !r._stowed) { // a bow (Roy 05.11): side-on at the foe, sinking into her knees as the draw builds (bowDraw: the arms and string)
+        const j = t >= 1 ? Math.sin(performance.now() * .05) * .012 : 0;
+        r.hip.rotation.y = -1.05 * HIPY; T.rotation.set(.06 + .08 * t, -1.05 * (1 - HIPY) + j, 0);
+        r.head.rotation.y = .84; r.head.rotation.x = -.05 - .06 * t;
+        if (legs) stance(r, .1 + .16 * t, .3, .28, 1, .12 + .06 * t);
+        break;
+      }
       const w = Math.min(1, .35 + t * 2), j = t >= 1 ? Math.sin(performance.now() * .06) * .03 : 0;
       T.rotation.x = -.22 * w; T.rotation.y = .55 * w + j;
       if (legs) stance(r, .2 * w, .32 * w, .25 * w, 1, .12);
@@ -4170,6 +4220,7 @@ export function equipWeapon(rig, w = {}, style = 'blade') {
     return g;
   };
   if (w.right) { rig.handR.add(prep(w.right)); rig.weaponR = w.right; rig.sword = w.right; }
+  rig._bowS = w.right?.getObjectByName('bowString')?.userData.bow || null; rig._bowP = 0; // a bow's string and nocked arrow (bowDraw)
   if (w.left && shieldy) {
     const g = prep(w.left);
     if (base && base.parent) { base.parent.add(g); g.position.copy(base.position); g.quaternion.copy(base.quaternion); }

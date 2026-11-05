@@ -14,6 +14,7 @@
 import * as THREE from '../three.module.min.js';
 import { SKILLS, WEAPONS, forgedWeapon } from '../weapons.js';
 import { audio } from '../audio.js';
+import { POSES } from '../models.js';
 
 export const RFX = { range: 45, near: 10, perPlayerGap: 110, perSecond: 8, soundsPerSecond: 4, ring: 16, arc: 8, orb: 18, bar: 14, pillar: 8, maxPieces: 40 };
 const PI = Math.PI;
@@ -193,7 +194,7 @@ export function createRemoteFx(g, rt, avatars) {
     const d = gate(cid, a); if (d == null) return false;
     build();
     const f = a.ry, fx = Math.sin(f), fz = Math.cos(f), x = a.x + fx * .55, y = a.y + (arrow ? 1.4 : 1.25), z = a.z + fz * .55;
-    const at = Math.min(.9, Math.max(.1, dur * .55)), reach = Math.min(22, (W.reach || (arrow ? 17 : 8)) + 1);
+    const at = Math.min(.9, Math.max(.02, dur * (POSES.DRAW[style]?.[combo] ?? .55))) /* (a bow's loose on their side when it is on theirs: models.js DRAW) */, reach = Math.min(22, (W.reach || (arrow ? 17 : 8)) + 1);
     if (arrow) bar('#e8d8b8', x, y, z, f, .9, .06, reach / 40, at, 40, 3);
     else { const o = orb(W.orbColor || (W.element === 'fire' ? '#ff8a3a' : '#9ff0ff'), x, y, z, fx, fz, 20, reach / 20, combo === 2 ? .4 : .28, at, 6); if (o) o.vy = 0; }
     if (!arrow) sound('proj', d);

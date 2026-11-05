@@ -31,9 +31,11 @@ function bow(g, o) {
   // the riser: a thicker hand-shaped grip in the middle, wrapped
   px(rod(g, .036, .036, -.1, .1, o.grip || P.leather, 8), 'grip');
   for (const z of [-.07, 0, .07]) px(band(g, .039, z, .016, o.wrap || P.leatherD, { noShadow: true }), 'wrap');
-  // the string, tip to tip (a thin bright line)
+  // the string, tip to tip (a thin bright line), in two halves that meet at the nocking point, and an arrow on it: models.js
+  // bowDraw pulls the nocking point back toward her as she draws (Roy 05.11: "the string toward her, the arrow straight at the
+  // monster"); at rest the halves lie in one straight line and the arrow is hidden. Drawn by themselves (noBatch): they move.
   const a = o.tipPt[-1], b = o.tipPt[1];
-  noOL(seg(g, [a[0] + .004, 0, a[2]], [b[0] + .004, 0, b[2]], .006, .006, o.string || '#efe8d6', 4, { noShadow: true }));
+  bowString(g, a, b, o.string || '#efe8d6');
   const orn = o.ornament, gr = R();
   if (orn === 'horn') for (const s of [-1, 1]) px(cone(g, .028, .14, '#e8dcc0', -.02, 0, s * (L * .55), 5), 'bone').rotation.x = s * HP;
   if (orn === 'gold' || orn === 'sun' || orn === 'titan') for (const z of [-.13, .13, -.3, .3]) px(band(g, .03, z, .014, z * z > .05 ? P.goldD : P.gold), 'band');
@@ -47,6 +49,22 @@ function bow(g, o) {
   if (orn === 'eros') { for (const s of [-1, 1]) { const w = flat(g, featherPts(.08, .16), .01, '#fff2f6'); w.position.set(-.02, 0, s * .12); w.rotation.y = s > 0 ? 0 : PI; } glowBall(g, .02, '#ff7aa8', .05, 0, 0); }
   if (gr >= 1) { gem(g, .045, 0, 0, .018, o.glow || '#ffd84a', P.gold); }
   if (gr >= 2) { motes(g, 6, .08, -L * .8, L * .8, o.glow || '#ffd84a'); for (const s of [-1, 1]) glowBall(g, .016, o.glow || '#ffd84a', o.tipPt[s][0], 0, o.tipPt[s][2]); }
+}
+const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sup = new THREE.Vector3(0, 1, 0);
+function bowString(g, a, b, color) {
+  const S = pivot(g, 0, 0, 0); S.name = 'bowString';
+  const half = () => { const p = pivot(S, 0, 0, 0), m = noOL(tcyl(p, .006, .006, 1, color, 0, .5, 0, 4, { noShadow: true })); m.userData.noBatch = true; return p; };
+  const top = half(), bot = half(), rest = a[0] + .004, nz = .05;
+  const arrow = arrowMesh(); arrow.rotation.y = HP; arrow.visible = false; S.add(arrow); // (its +z, the head, along the bow's belly: +x)
+  arrow.userData.kind = 'nocked'; arrow.traverse((m) => { m.userData.noBatch = true; m.userData.noOutline = true; }); // (not 'arrow': no flying shot)
+  const span = (p, from, to) => { _sa.set(...from); _sb.set(...to).sub(_sa); p.position.copy(_sa); p.scale.set(1, Math.max(1e-3, _sb.length()), 1); p.quaternion.setFromUnitVectors(_sup, _sb.normalize()); };
+  // x: where the nocking point is (weapon x; rest: the straight string); nocked: the arrow on the string
+  const lay = (x = rest, nocked = false) => {
+    x = Math.min(rest, x); span(bot, [a[0] + .004, 0, a[2]], [x, 0, nz]); span(top, [x, 0, nz], [b[0] + .004, 0, b[2]]);
+    arrow.visible = nocked; if (nocked) arrow.position.set(x + .59, .03, nz); // (the arrow's nock end, 0.59 behind its origin, on the string)
+  };
+  lay();
+  S.userData.bow = { lay, rest, nz, arrow };
 }
 // ------------------------------------------------------------------------------------------- daggers
 // o: blade, core, hilt, guard, len, w, shape ('leaf' | 'straight' | 'curved' | 'fang' | 'wavy' | 'eclipse'), gem, glow
@@ -295,8 +313,11 @@ export function registerJobModels(kindOf) {
   // the pairs: makeWeapon builds the left blade mirrored from the same builder (no `left` of their own)
 }
 // the arrow and the orb in flight (jobarms.js shots): built once, cloned
+// (an arrow aims with lookAt from where it is now: three's lookAt reads the world matrix, which a fresh clone or an arrow moved this
+// frame does not have yet, so it pointed from the old spot, often the world's origin: "the arrow comes out sideways", Roy 05.11)
+class ArrowGroup extends THREE.Group { lookAt(x, y, z) { this.updateWorldMatrix(true, false); return super.lookAt(x, y, z); } }
 export function arrowMesh(o = {}) {
-  const g = new THREE.Group(); g.userData.kind = 'arrow'; // (Roy 31.10: every archer skill looses arrows; the tests look for this tag)
+  const g = new ArrowGroup(); g.userData.kind = 'arrow'; // (Roy 31.10: every archer skill looses arrows; the tests look for this tag)
   noOL(box(g, .022, .022, .78, o.shaft || '#c8a878', 0, 0, -.2, { noShadow: true }));
   cone(g, .04, .13, o.head || '#d8d8d8', 0, 0, .25, 4, o.glow ? GLOW : { noShadow: true }).rotation.x = HP;
   for (let i = 0; i < 3; i++) { const f = flat(g, featherPts(.05, .14), .006, o.fl || '#efe8d6'); f.position.set(0, 0, -.6); f.rotation.set(-HP, i / 3 * PI * 2, 0); f.rotateX(PI); }
