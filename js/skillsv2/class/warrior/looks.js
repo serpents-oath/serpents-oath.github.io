@@ -144,7 +144,7 @@ const LOOK = {
   war2_combo: (X) => ({
     impact(c, h, ctr, foes, i) {
       const p = c.p, side = i % 2 ? -1 : 1, A = handOf(p, side * .6, 1.1 + i * .08, .4), B = foes[0] ? foeMid(foes[0]) : ahead(p, 2.8, 1.1 + (i - 1) * .12, p.facing + side * .12);
-      streak(X, A, B, { w: .13, hot: '#ffffff', body: X.T.glow, tailCol: X.T.body, life: .22, sweep: .2, tail: .8 });
+      streak(X, A, B, { w: .2, hot: '#ffffff', body: X.T.glow, tailCol: X.T.body, life: .3, sweep: .2, tail: .8 });
       blows(X, foes, { sparks: 3, r: 1, shake: .08 + i * .04, stop: i === 2 ? .08 : .05 });
       const k = Math.min(3, i + 1);
       for (let j = 0; j < k; j++) glyph(X, 'chevron', { x: p.pos.x, y: p.pos.y + 2.25 + j * .18, z: p.pos.z }, { color: X.T.glow, r: .32, life: .7, follow: () => ({ x: p.pos.x, y: p.pos.y + 2.25 + j * .18, z: p.pos.z }) });
@@ -450,8 +450,9 @@ const LOOK = {
       const grp = new THREE.Group(); grp.position.set(from.x, from.y, from.z);
       const ent = put(X, grp, 3, () => {});
       // (group space, +z the way it flies: a crescent bowed forward across her front, tilted, a dark rim behind a red edge)
-      arc(X, { parent: grp, at: { x: 0, y: 0, z: -1.5 }, f: 0, r: 1.5, a0: -1.15, a1: 1.15, y: 0, roll: .35, w: .5, hot: '#ffffff', body: X.T.body, tailCol: X.T.deep, life: 3, headAt: () => 1, tail: 2, fadeAt: .98 });
-      arc(X, { parent: grp, at: { x: 0, y: 0, z: -1.68 }, f: 0, r: 1.55, a0: -1.2, a1: 1.2, y: 0, roll: .35, w: .3, hot: X.T.deep, body: '#2a0408', life: 3, headAt: () => 1, tail: 2, fadeAt: .98, add: false, op: .75 });
+      arc(X, { parent: grp, at: { x: 0, y: 0, z: -2.05 }, f: 0, r: 2.05, a0: -1.2, a1: 1.2, y: 0, roll: .35, w: .42, hot: '#8a1018', body: '#3a0408', life: 3, headAt: () => 1, tail: 2, fadeAt: .98, add: false, op: .8, n: 36 });
+      arc(X, { parent: grp, at: { x: 0, y: 0, z: -1.9 }, f: 0, r: 1.9, a0: -1.12, a1: 1.12, y: 0, roll: .35, w: .62, hot: '#ff6a50', body: '#c41a22', tailCol: '#6a0810', life: 3, headAt: () => 1, tail: 2, fadeAt: .98, add: false, op: .95, n: 36 });
+      arc(X, { parent: grp, at: { x: 0, y: 0, z: -1.82 }, f: 0, r: 1.82, a0: -1.0, a1: 1.0, y: .02, roll: .35, w: .26, hot: '#ffffff', body: '#ffb0a0', tailCol: X.T.body, life: 3, headAt: () => 1, tail: 2, fadeAt: .98, under: false, n: 36 });
       trail(X, () => (ent.dead ? null : grp.position), { color: '#8a1018', size: .2, life: .3, dur: 3 });
       return ent;
     },
@@ -645,6 +646,12 @@ export function lookFor(id, extra = {}) {
     X.T = TIER[rec.job_tier] || TIER[1]; X.O = {}; X.dur = Math.max(.4, extra.dur?.(id) || rec.cast_time);
     const hooks = L(X);
     // (an impact on a no-damage cast arrives once on the hit frame with h = { r }; a whole cast's statuses already landed)
+    // a lasting zone's cast (runtime.js: Hk.zone on the hit frame, and no impact when it hits no foe) lands its impact once
+    if (hooks.impact && !hooks.zone) {
+      const imp = hooks.impact; let did = false;
+      hooks.impact = (c2, h, ctr, foes, i) => { if (!i) { if (did) return; did = true; } return imp(c2, h, ctr, foes, i); };
+      hooks.zone = (c2, ctr) => { if (did) return; did = true; imp(c2, { r: c2.e?.radius || rec.range_and_area?.radius_m || 3 }, ctr, [], 0); };
+    }
     return { ...SILENT, ...hooks };
   };
 }

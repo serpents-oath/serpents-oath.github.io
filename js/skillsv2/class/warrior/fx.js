@@ -120,12 +120,17 @@ function crackTex(seed, seam) {
       lines.push({ pts, wd });
     };
     const n = 6 + (seed % 3);
-    for (let i = 0; i < n; i++) branch(64, 64, i / n * TAU + R() * .4, 34 + R() * 26, 4.2, 0);
+    for (let i = 0; i < n; i++) branch(64, 64, i / n * TAU + R() * .4, 30 + R() * 24, 2.8, 0);
     x.lineCap = 'round'; x.lineJoin = 'round';
-    const stroke = (col, k) => { x.strokeStyle = col; for (const L of lines) { x.lineWidth = L.wd * k; x.beginPath(); L.pts.forEach(([X, Y], i) => (i ? x.lineTo(X, Y) : x.moveTo(X, Y))); x.stroke(); } };
-    stroke('rgba(70,52,38,.55)', 2.2); stroke('rgba(28,18,12,.95)', 1);
-    if (seam) stroke(seam, .38);
-    const g = x.createRadialGradient(64, 64, 0, 64, 64, 22); g.addColorStop(0, 'rgba(30,20,14,.7)'); g.addColorStop(1, 'rgba(30,20,14,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    const stroke = (col, k, dx = 0, dy = 0) => { x.strokeStyle = col; for (const L of lines) { x.lineWidth = L.wd * k; x.beginPath(); L.pts.forEach(([X, Y], i) => (i ? x.lineTo(X + dx, Y + dy) : x.moveTo(X + dx, Y + dy))); x.stroke(); } };
+    // a chiselled split, not an ink blot: a soft dusty shoulder, a lit lip on one side, a thin dark seam
+    stroke('rgba(120,92,64,.3)', 2.1); stroke('rgba(255,236,200,.28)', .55, -.9, -.9); stroke('rgba(44,28,18,.85)', .75);
+    if (seam) stroke(seam, .34);
+    const g = x.createRadialGradient(64, 64, 0, 64, 64, 18); g.addColorStop(0, 'rgba(40,26,18,.5)'); g.addColorStop(1, 'rgba(40,26,18,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    // the far ends run out into the ground
+    x.globalCompositeOperation = 'destination-in';
+    const m = x.createRadialGradient(64, 64, 20, 64, 64, 63); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = m; x.fillRect(0, 0, 128, 128);
+    x.globalCompositeOperation = 'source-over';
   });
 }
 // a crater: a dark dished floor and a bright broken rim
@@ -197,6 +202,12 @@ function ribbonMat(add) {
 export function ribbon(X, o) {
   const n = o.n ?? 28, geo = ribbonGeo(n), mesh = new THREE.Mesh(geo, ribbonMat(o.add !== false)), P = geo.attributes.position.array, Cl = geo.attributes.color.array;
   mesh.renderOrder = o.order ?? 8; mesh.frustumCulled = false;
+  // a glow stroke carries a soft dark bed under it (the same geometry, its colours deepened, normal blending): on bright
+  // ground (sand, marble, snow) an additive stroke alone washes out; with its bed it reads on any ground
+  if (o.add !== false && o.under !== false) {
+    const bed = new THREE.Mesh(geo, own(new THREE.MeshBasicMaterial({ vertexColors: true, color: o.underCol || X.T?.deep || '#4a1408', transparent: true, opacity: (o.underOp ?? .5) * X.dim, depthWrite: false, side: THREE.DoubleSide, fog: false })));
+    bed.renderOrder = (o.order ?? 8) - 1; bed.frustumCulled = false; mesh.add(bed);
+  }
   const v = new THREE.Vector3(), w = new THREE.Vector3();
   const place = () => { for (let i = 0; i <= n; i++) { const u = i / n; o.edge(u, v); o.inner(u, w); P.set([v.x, v.y, v.z], i * 6); P.set([w.x, w.y, w.z], i * 6 + 3); } geo.attributes.position.needsUpdate = true; geo.computeBoundingSphere(); };
   place();
@@ -222,7 +233,7 @@ export function ribbon(X, o) {
   };
   upd(null, 0);
   const ent = holder ? addTo(X, holder, life, upd, o.keep) : addTo(X, null, life, upd, o.keep);
-  if (!holder) { const kill0 = ent.kill; ent.kill = () => { mesh.removeFromParent(); geo.dispose(); mesh.material.dispose(); kill0(); }; }
+  if (!holder) { const kill0 = ent.kill; ent.kill = () => { mesh.removeFromParent(); geo.dispose(); mesh.material.dispose(); for (const q of mesh.children) q.material?.dispose(); kill0(); }; }
   ent.mesh = mesh; return ent;
 }
 // a crescent: centre, facing f, radius r, from angle a0 to a1 (radians from her front, + to her right), at height y, the
@@ -372,7 +383,7 @@ export function decal(X, at, o = {}) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), own(new THREE.MeshBasicMaterial({ map, color: glyph ? o.color || '#ffd870' : '#ffffff', transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, blending: glyph && o.add !== false ? THREE.AdditiveBlending : THREE.NormalBlending })));
   m.geometry.userData.own = true; m.rotation.x = -Math.PI / 2; m.rotation.z = o.rot ?? Math.random() * TAU; m.renderOrder = o.order ?? 2;
   m.position.set(at.x, groundY(X, at.x, at.z, at.y) + (o.lift ?? .04), at.z);
-  const r = o.r ?? 2, life = o.life ?? 2.4, grow = o.grow ?? .08, fade = o.fade ?? .35, op = (o.op ?? 1) * X.dim;
+  const r = o.r ?? 2, life = o.life ?? 2.4, grow = o.grow ?? .08, fade = o.fade ?? .35, op = (o.op ?? (kind === 'crack' ? .85 : 1)) * X.dim;
   notePiece(X.B, 'decal');
   return addTo(X, m, life, (e, k) => {
     const g0 = easeOut(k / grow), s = r * 2 * (o.from ?? .55) + r * 2 * (1 - (o.from ?? .55)) * g0; m.scale.set(s, s, 1);

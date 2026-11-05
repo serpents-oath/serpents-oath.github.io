@@ -100,7 +100,7 @@ if (['pack', 'cast', 'live'].some(want)) {
         const parts = W.played.filter((x) => x.id === id).map((x) => x.part);
         const gives = !!rec.buff || rec.status_effects.some((x) => SELF.includes(x.status) && x.status !== 'cleanse' && x.status !== 'momentum' && x.status !== 'wrath') || rec.category === 'Shield';
         out.push({ id, casted, look: (W.casts[id] || 0) > casts0, pieces: W.stats.pieces[id] || {}, peak: W.stats.peak[id] || 0, max: W.stats.max[id] || rec.vfx_spec.particles.max, cube,
-          pose: PF.pose.lang === id, posed: !!sm && lang === id, parts, cues: W.cues[id], foeSt, got: [...got], gives, tile });
+          pose: PF.pose === P.poseOf(id) && PF.pose.custom && PF.pose.lang === rec.animation_spec.pose, posed: !!sm && lang === rec.animation_spec.pose, parts, cues: W.cues[id], foeSt, got: [...got], gives, tile });
         p.skillT = -1; p.skillId = null; p.lift = 0; g.skillCore.cancelAll('test'); for (let i = 0; i < 30; i++) { g.time += dt; g.skillFx.update(dt, null); }
       }
       for (const f of foes) { f.dead = true; f.rig?.root && (f.rig.root.visible = false); }
@@ -127,12 +127,12 @@ if (['pack', 'cast', 'live'].some(want)) {
 
   await section('live', async () => {
     const r = await page.evaluate(async () => {
-      const g = __g, R = g.skillsV2.runtime, p = g.player, H = g.hero, ids = ['war1_thrust', 'war2_combo', 'war4_guard'], seen = {};
+      const g = __g, R = g.skillsV2.runtime, C = g.skillsV2.catalog, P = await import('/js/skillsv2/poses.js'), p = g.player, H = g.hero, ids = ['war1_thrust', 'war2_combo', 'war4_guard'], seen = {};
       g.townPeace = false; g.paused = false;
       for (const id of ids) {
         R.learn(id); H.cds = {}; H.gcd = 0; H.mp = H.maxMp; p.skillT = -1;
         const okc = R.cast(id); const t0 = performance.now();
-        while (performance.now() - t0 < 2500) { await new Promise((res) => requestAnimationFrame(res)); if (p.rig?._sv2At?.lang === id) { seen[id] = true; } if (p.skillT < 0 && performance.now() - t0 > 400) break; }
+        while (performance.now() - t0 < 2500) { await new Promise((res) => requestAnimationFrame(res)); if (p.rig?._sv2At?.lang === C.skill(id).animation_spec.pose && R.poseFor(id).pose === P.poseOf(id)) { seen[id] = true; } if (p.skillT < 0 && performance.now() - t0 > 400) break; }
         seen[id] = !!seen[id] && okc !== false;
       }
       return seen;
@@ -175,31 +175,45 @@ await section('sheet', async () => {
   const W0 = 300, H0 = 200, COLS = 7;
   const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 300, q: '&skillsv2=1&gfx=high', w: W0, h: H0 });
   await quiet(page); await ready(page);
-  const ids = await page.evaluate(() => {
+  await page.evaluate(async () => { const T = await import('/js/terrain.js'); T.initTerrain?.(); window.__T = T; });
+  const ids = (await page.evaluate(() => {
     const g = __g, p = g.player; g.townPeace = false; g.godmode = true;
     document.body.classList.add('shot'); for (const el of document.querySelectorAll('#hud, #ui, .hud, #buffbar, #skillbar, #minimap, .toast, #toast')) el.style.visibility = 'hidden';
-    let freeze = false; Object.defineProperty(g, 'timeK', { configurable: true, get: () => (freeze ? 0 : 1), set() {} }); window.__freeze = (v) => { freeze = v; };
+    // a quiet field out of town (the Road of Dead Heroes), the camera close, a 3/4 view from her left: she strikes to the right
+    const P = window.__T?.PLACES?.heroes; if (P && isFinite(P.x)) { p.pos.x = P.x + 6; p.pos.z = P.z + 6; p.pos.y = g.world.ground?.(p.pos.x, p.pos.z) ?? p.pos.y; }
+    for (const n of Object.values(g.npcs || {})) if (n.rig?.root) n.rig.root.visible = false;
+    g.cam.zoom = .4; g.cam.pitch = .74; g.snapCam?.();
+    let freeze = false; Object.defineProperty(g, 'timeK', { configurable: true, get: () => (freeze ? 0 : window.__K ?? 2), set() {} }); window.__freeze = (v) => { freeze = v; }; // (headless frames are slow: twice the game time a frame, each step still .1 s)
     return g.skillsV2.catalog.SKILLS.filter((x) => x.class === 'warrior').map((x) => ({ id: x.skill_id, name: x.name.en, hf: x.animation_spec.hit_frame_s, shape: x.vfx_spec.shape, tier: x.job_tier, slot: x.slot, ct: x.cast_time }));
-  });
+  })).filter((it) => !process.env.SHEETIDS || process.env.SHEETIDS.split(',').includes(it.id));
+  await sleep(2500); // the field's ground and props stream in
+  if (process.env.SHEETIDS) console.log('      cam', await page.evaluate(() => [__g.camDist(), __g.cam.zoom, __g.cam.autoZoom, __g.cam.kick, __g.cam.pos.distanceTo(__g.cam.look), __g.player.pos.x, __g.player.pos.z]));
   const tiles = [];
   for (const it of ids) {
     await page.evaluate(async (it) => {
       const g = __g, R = g.skillsV2.runtime, p = g.player, H = g.hero; window.__freeze(false);
-      g.skillCore.cancelAll('shot'); g.skillCore.kit.clear?.();
+      g.skillCore.reset('shot'); g.skillFx.buffs = []; g.skillsV2.store?.clear?.(); for (const k of Object.keys(p.buffs || {})) delete p.buffs[k];
       for (const e of g.enemies) { e.dead = true; e.rig?.root && (e.rig.root.visible = false); } g.enemies.length = 0;
-      const x0 = window.__x0 ??= p.pos.x, z0 = window.__z0 ??= p.pos.z; p.pos.x = x0; p.pos.z = z0; p.facing = 0; p.lift = 0; p.skillT = -1;
-      const d = it.shape === 'proj' || it.shape === 'line' || it.shape === 'tether' ? 4.5 : it.shape === 'leap' ? 4 : 2.2;
-      window.__foes = [-1, 0, 1].map((i) => { const f = g.spawnEnemy(i ? 'boar' : 'wolf', x0 + i * 1.3, z0 + d + Math.abs(i) * .6, { level: 100, spawnFx: false }); f.update = () => {}; f.state = 'idle'; f.hp = f.maxHp = 1e9; return f; });
+      const x0 = window.__x0 ??= p.pos.x, z0 = window.__z0 ??= p.pos.z; p.pos.x = x0; p.pos.z = z0; p.lift = 0; p.skillT = -1;
+      const f0 = p.facing = g.cam.yaw + Math.PI / 2 + .45, fx = Math.sin(f0), fz = Math.cos(f0), rx = -fz, rz = fx;
+      const d = it.shape === 'proj' ? 6 : it.shape === 'line' || it.shape === 'tether' ? 4.5 : it.shape === 'leap' ? 4 : 2.2;
+      g.cam.focus = it.slot === 'mob' || it.shape === 'dash' || it.shape === 'leap' ? null : { x: x0 + fx * d * .45, y: p.pos.y + .9, z: z0 + fz * d * .45, k: 1 }; // (one that moves her: the camera follows her)
+      window.__foes = [-1, 0, 1].map((i) => { const f = g.spawnEnemy(i ? 'boar' : 'wolf', x0 + fx * (d + Math.abs(i) * .6) + rx * i * 1.3, z0 + fz * (d + Math.abs(i) * .6) + rz * i * 1.3, { level: 100, spawnFx: false }); f.update = () => {}; f.state = 'idle'; f.hp = f.maxHp = 1e9; return f; });
       for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r));
       R.learn(it.id); H.cds = {}; H.gcd = 0; H.mp = H.maxMp = 9999;
-      R.cast(it.id);
+      const { castSkill } = await import('/js/skills.js'); castSkill(g, it.id);
       // freeze the world mid-cast: a moment after the impact (the effect's best frame), in the real loop
-      const want = it.id === 'war5_ult' ? it.hf + 1.1 : it.id === 'war2_ult' || it.id === 'war3_ult' ? it.hf + .45 : it.slot === 'mob' ? Math.min(it.hf, .35) : it.id === 'war3_colossus' || it.id === 'war4_reprisal' || it.id === 'war5_club' ? it.hf - .08 : it.hf + .09;
+      const want = it.id === 'war5_ult' ? it.hf + 1.1 : it.id === 'war2_ult' || it.id === 'war3_ult' ? it.hf + .45 : it.slot === 'mob' || it.shape === 'dash' ? Math.max(.2, it.hf * .75) : it.id === 'war3_colossus' || it.id === 'war4_reprisal' || it.id === 'war5_club' ? it.hf - .08 : it.shape === 'proj' ? it.hf + .05 : (() => { const T = g.skillsV2.warrior.timing[it.id]; return T ? T.beats[Math.min(T.beats.length - 1, 2)].at + .045 : it.hf + .045; })(); // (a blow's flash lives a quarter second: just after it lands)
       const t0 = performance.now();
-      while (performance.now() - t0 < 15000) { const c = g.skillCore.live(it.id)[0]; if (!c || c.t >= want) break; await new Promise((r) => requestAnimationFrame(r)); }
+      let frames = 0; const gt0 = g.time;
+      while (performance.now() - t0 < 150000) { const c = g.skillCore.live(it.id)[0]; if (!c || c.t >= want - .004) break; window.__K = Math.max(.15, Math.min(2, (want - c.t) / .05)); frames++; await new Promise((r) => requestAnimationFrame(r)); }
+      const c1 = g.skillCore.live(it.id)[0]; window.__K = 2;
+      g.snapCam?.(); // (the follow camera's lag: she sits where it means her to)
       window.__freeze(true);
+      const rib = []; g.scene.traverse((o) => { const C = o.geometry?.attributes?.color; if (o.isMesh && C?.itemSize === 4 && o.material?.blending !== undefined) { let mx = 0; for (let i = 3; i < C.array.length; i += 4) mx = Math.max(mx, C.array[i]); const w = o.getWorldPosition(o.position.clone()); rib.push([+(w.x - p.pos.x).toFixed(1), +(w.y - p.pos.y).toFixed(1), +(w.z - p.pos.z).toFixed(1), +mx.toFixed(2), +o.material.opacity.toFixed(2), o.visible]); } });
       for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
-    }, it);
+      return { t: c1?.t ?? null, pieces: g.skillsV2.warrior.stats.pieces[it.id] || {}, frames, ms: Math.round(performance.now() - t0), rib, gt: g.time - gt0, paused: g.paused, cut: !!g.cutscene, timeK: g.timeK };
+    }, it).then((d) => { if (process.env.SHEETIDS) console.log('     ', it.id, JSON.stringify(d)); });
     const buf = await page.screenshot({ type: 'png' });
     tiles.push({ ...it, b64: buf.toString('base64') });
   }

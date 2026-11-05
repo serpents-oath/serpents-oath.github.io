@@ -88,7 +88,7 @@ function lerpK(a, b, w, out = {}) {
 }
 // a scripted multi-blow pose: t (0..1 of the pose's length dur seconds) -> one key laid on the rig through applyPose
 const HOLD = { b: [0, .2, .4, .6, .8, 1], hit: .4 }, HOLD_T = .5;
-function multiPose(id, M, beats, dur, anticip) {
+function multiPose(id, M, beats, dur, anticip, lang) {
   const base = poseOf(M.lang), A = full(copyKey(base.keys[0])), F = full(copyKey(base.keys[3]));
   const tmp = { lang: id, family: 'war-multi', base: base.base, keys: [null, null, null, null] }, K = {};
   const n = beats.length, t0 = beats[0].at, tl = beats[n - 1].at;
@@ -107,8 +107,10 @@ function multiPose(id, M, beats, dur, anticip) {
   };
   return registerPose(id, { base: base.base, family: 'war-multi', apply(r, st, t, phase) {
     const k = bodyAt(clamp(t, 0, 1) * dur); tmp.keys[0] = tmp.keys[1] = tmp.keys[2] = tmp.keys[3] = full(k);
-    return applyPose(r, st, tmp, HOLD, HOLD_T, { THREE, style: st?.style });
-  } });
+    const out = applyPose(r, st, tmp, HOLD, HOLD_T, { THREE, style: st?.style });
+    r._sv2At = { t, phase, lang }; // (the record's own language and the cast's real phase, not the held key's)
+    return out;
+  } }).lang = lang;
 }
 // register every warrior pose; R: the runtime (toEntry: the blows' times). Returns { id: { pose id, dur } }
 export function registerWarriorPoses(records, R, timing) {
@@ -116,13 +118,13 @@ export function registerWarriorPoses(records, R, timing) {
   for (const rec of records) {
     const id = rec.skill_id, T = timing[id];
     if (MULTI[id] && T?.beats?.length > 1) {
-      multiPose(id, MULTI[id], T.beats, T.dur, (rec.animation_spec.anticipation?.seconds || .1) / Math.max(.05, T.beats[0].at));
+      multiPose(id, MULTI[id], T.beats, T.dur, (rec.animation_spec.anticipation?.seconds || .1) / Math.max(.05, T.beats[0].at), rec.animation_spec.pose);
       out[id] = { pose: id, multi: true };
       continue;
     }
     const base = poseOf(rec.animation_spec.pose), keys = weigh(base.keys.map(copyKey));
     OWN[id]?.(keys);
-    registerPose(id, { base: base.base, family: 'war-' + base.family, keys });
+    registerPose(id, { base: base.base, family: 'war-' + base.family, keys }).lang = rec.animation_spec.pose; // (registered under her id, it speaks the record's language: _sv2At.lang)
     out[id] = { pose: id, multi: false, own: !!OWN[id] };
   }
   return out;
