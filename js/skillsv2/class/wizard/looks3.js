@@ -93,7 +93,9 @@ export const LOOKS3 = {
     windup: windup('fire', { up: 1.9 }),
     impact(c) {
       const F = LG(c), d = lifeOf(c), head = () => (c.p.dead ? null : over(c.p.pos, 2.15));
-      for (let i = 0; i < 5; i++) { const at = orbit(head, .26, 2.4, 0, i * TAU / 5); F.glow(at, { tex: 'tongue', color: i % 2 ? F_[1] : F_[0], size: .2, sy: 1.7, follow: at, life: d, hold: true, pulse: 10 + i }); }
+      for (let i = 0; i < 7; i++) { const at = orbit(head, .42, 2.4, 0, i * TAU / 7); F.glow(at, { tex: 'tongue', color: i % 2 ? F_[1] : F_[0], size: .42, sy: 1.8, follow: at, life: d, hold: true, pulse: 10 + i }); }
+      F.glow(head, { color: F_[1], size: 1.3, follow: head, life: d, hold: true, pulse: 3, op: .55 });
+      F.sigil(feetOf(c), { kind: 'sun', color: F_[0], r: 1.05, follow: feetOf(c), life: d, spin: .4, op: .65, out: .12 });
       F.ring(head(), { color: F_[1], r0: .1, r1: .9, y: 0, life: .5 });
       F.burst(head(), { n: 10, colors: [F_[1], F_[0], F_[3]], speed: 2.4, up: 1, gravity: -2, life: [.4, .8], size: [.05, .1] });
     },
@@ -116,7 +118,7 @@ export const LOOKS3 = {
     impact(c) {
       const F = LG(c), d = lifeOf(c), get = heroAt(c, .5);
       F.glow(over(c.p.pos, 2.6), { tex: 'tongue', color: B_[0], size: .35, sy: -1.6, life: .3, vel: { x: 0, y: -4, z: 0 } });
-      F.shell(get, { r: .78, sy: 1.45, color: B_[0], color2: B_[1], follow: get, life: d, op: .45, flicker: true, out: .1 });
+      F.shell(get, { r: .9, sy: 1.45, color: B_[0], color2: B_[1], follow: get, life: d, op: .72, flicker: true, out: .1 }); F.decal(feet(c.p), { r: 1.2, color: B_[0], life: Math.min(d, 3), op: .55 }); F.glow(over(c.p.pos, 2.4), { tex: 'tongue', sy: -1.5, color: B_[0], size: .6, life: Math.min(d, 1.6), op: .95 });
       F.motes({ n: 10, colors: ['#3a3030', '#5a4a44'], add: false, center: over(c.p.pos, .8), life: [.8, 1.3], size: [.06, .12], grow: .4, gravity: -.6, drag: .8, at: () => ({ x: rnd(-.35, .35), y: rnd(0, 1), z: rnd(-.35, .35) }), vel: () => ({ x: rnd(-.2, .2), y: rnd(.4, 1), z: rnd(-.2, .2) }) });
       F.burst(heroAt(c)(), { n: 8, colors: [B_[1], B_[0]], speed: 2, up: 1, gravity: -1, life: [.4, .7], size: [.05, .1] });
     },

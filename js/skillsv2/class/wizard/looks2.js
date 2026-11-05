@@ -127,8 +127,11 @@ export const LOOKS2 = {
     windup: windup('life'),
     impact(c) {
       const F = LG(c), d = lifeOf(c), t0 = performance.now(), arm = () => (c.p.dead ? null : hand(c, -1, 1.05)), coilAt = () => { const q = arm(); if (!q) return null; const t = (performance.now() - t0) / 1000, a = t * 6; return { x: q.x + Math.cos(a) * .17, y: q.y + Math.sin(t * 2) * .2, z: q.z + Math.sin(a) * .17 }; };
-      F.ribbon(coilAt, { color: V_[2], width: .06, len: 16, life: d, hold: true, tail: .8 });
-      F.glow(coilAt, { color: V_[0], size: .3, follow: coilAt, life: d, hold: true, op: .7 });
+      const body = () => { if (c.p.dead) return null; const t = (performance.now() - t0) / 1000, a = t * 5, u = (Math.sin(t * 1.6) + 1) / 2; return { x: c.p.pos.x + Math.cos(a) * .62, y: c.p.pos.y + .25 + u * 1.5, z: c.p.pos.z + Math.sin(a) * .62 }; };
+      F.sigil(feetOf(c), { kind: 'asclepius', color: V_[0], r: 1.1, follow: feetOf(c), life: d, spin: -.3, op: .7, out: .12 });
+      F.ribbon(body, { color: V_[2], width: .17, len: 22, life: d, hold: true, tail: .7 }); F.glow(body, { color: V_[3], size: .55, follow: body, life: d, hold: true, op: .85 });
+      F.ribbon(coilAt, { color: V_[2], width: .08, len: 16, life: d, hold: true, tail: .8 });
+      F.glow(coilAt, { color: V_[0], size: .45, follow: coilAt, life: d, hold: true, op: .8 });
       F.rise(feet(c.p), { follow: feetOf(c), r: .45, n: 8, colors: [V_[1], V_[0]], h: 1.6, loop: true, total: d, size: [.04, .08] });
       c.kit.raw.add(null, d, (e, k) => { if (k > .94 && !e.arc) { e.arc = 1; const a = arm(); if (a) F.burst(a, { n: 8, colors: [V_[0], V_[3]], speed: 2.4, up: 2, gravity: 6, life: [.4, .7], size: [.05, .1] }); } });
     },

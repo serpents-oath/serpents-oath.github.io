@@ -9,7 +9,7 @@ export const LOOKS1 = {
   // a thin orange needle of fire with a short ember trail, a tiny burn mark
   wiz1_needle: { el: 'fire', look: () => ({
     windup: windup('fire'),
-    ...shot('fire', { size: .13, w: .1, len: 12, trail: 1, s: .6, hit: (F, at) => F.decal(at, { kind: 'scorch', r: .45, life: 1.4, op: .7 }) }),
+    ...shot('fire', { size: .2, w: .16, len: 14, trail: 1.3, s: .9, hit: (F, at) => F.decal(at, { kind: 'scorch', r: .45, life: 1.4, op: .7 }) }),
   }) },
   // three cyan ice shards, rime rings drawn on the foe
   wiz1_shards: { el: 'frost', look: () => ({
@@ -40,7 +40,7 @@ export const LOOKS1 = {
   wiz1_spike: { el: 'earth', look: () => ({
     windup: windup('earth', { up: .9 }),
     telegraph(c, pt, life) { const F = FX(c); F.decal(pt, { kind: 'crack', r: 1.1, life: life + .5, op: .8 }); F.motes({ n: 5, colors: [E_[0], E_[1]], add: false, center: pt, life: [.3, .5], size: [.06, .1], gravity: 6, dur: life, at: () => ({ x: rnd(-.5, .5), y: .05, z: rnd(-.5, .5) }), vel: () => ({ x: 0, y: rnd(1, 2), z: 0 }) }); },
-    impact(c, h, ctr) { const F = LG(c); F.crystals(ctr, { n: 3, r: .25, h: 1.9, w: .3, lean: .12, color: E_[1], color2: E_[2], add: false, life: 1.3, riseT: .06, shatter: true }); hit(F, 'earth', { x: ctr.x, y: ctr.y + 1, z: ctr.z }, 1); F.ring(ctr, { color: E_[0], r0: .2, r1: 1.4, life: .4, add: false, op: .6 }); },
+    impact(c, h, ctr) { const F = LG(c); F.decal(ctr, { kind: 'crack', r: 1.5, life: 1.6, op: .85 }); F.crystals(ctr, { n: 5, r: .4, h: 2.5, w: .42, lean: .16, color: E_[1], color2: E_[2], add: false, life: 1.3, riseT: .06, shatter: true }); hit(F, 'earth', { x: ctr.x, y: ctr.y + 1, z: ctr.z }, 1); F.ring(ctr, { color: E_[0], r0: .2, r1: 1.4, life: .4, add: false, op: .6 }); },
   }) },
   // a rolling wall of flame in a cone, embers, burnt ground
   wiz1_cascade: { el: 'fire', look: () => ({
@@ -81,7 +81,7 @@ export const LOOKS1 = {
   // gentle green motes rising, a slow pulse ring each tick
   wiz1_renew: { el: 'life', look: () => ({
     windup: windup('life'),
-    impact(c) { const F = LG(c), d = lifeOf(c); F.rise(feetOf(c)(), { follow: feetOf(c), loop: true, total: d, r: .5, n: 10, colors: [V_[0], V_[1]], h: 1.6, life: [1, 1.6], size: [.05, .1] }); every(F, Math.floor(d), 1, () => F.ring(feet(c.p), { color: V_[0], r0: .2, r1: 1, life: .7, op: .5 })); },
+    impact(c) { const F = LG(c), d = lifeOf(c); F.sigil(feetOf(c), { kind: 'leaf', color: V_[0], r: 1.15, follow: feetOf(c), life: d, spin: .35, op: .7, out: .12 }); F.glow(heroAt(c, .5), { color: V_[1], size: 1.9, follow: heroAt(c, .5), life: d, hold: true, pulse: 2, op: .35 }); F.rise(feetOf(c)(), { follow: feetOf(c), loop: true, total: d, r: .6, n: 14, colors: [V_[0], V_[1]], h: 2, life: [1, 1.6], size: [.09, .16] }); every(F, Math.floor(d), 1, () => F.ring(feet(c.p), { color: V_[0], r0: .2, r1: 1, life: .7, op: .5 })); },
   }) },
   // two small gold owl runes orbiting at chest height
   wiz1_athena: { el: 'light', look: () => ({

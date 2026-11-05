@@ -175,6 +175,8 @@ if (process.env.SHEET) await section('sheet', async () => {
   await quiet(page);
   await page.waitForFunction(() => window.__g?.skillsV2?.wizard, null, { timeout: 120000 });
   await page.addStyleTag({ content: '#ui{visibility:hidden !important}' });
+  // midday light for every frame, and the scene's opening fade lifted (it runs on game time, which crawls under load)
+  await page.evaluate(() => { const g = __g, k = g.world?.sky; if (k) { k.hour = 11; k.frozen = true; } g.fadeV = g.fadeTarget = 0; });
   const ids = await page.evaluate(() => { const C = __g.skillsV2.catalog; const w = C.SKILLS.filter((r) => r.class === 'wizard').map((r) => r.skill_id); const u = w.filter((id) => /_ult$/.test(id)); return [...w.map((id) => [id, u.includes(id) ? 'hecate' : 'hecate']), ...u.map((id) => [id, 'asclepius'])]; });
   const only = (process.env.SHEET_IDS || '').split(',').filter(Boolean); if (only.length) ids.splice(0, ids.length, ...ids.filter(([id]) => only.includes(id))); // (SHEET_IDS: a few, to look at)
   const frames = [];
@@ -184,19 +186,26 @@ if (process.env.SHEET) await section('sheet', async () => {
       if (J) Object.defineProperty(J, 'path', { get: () => path, configurable: true }); R.refresh();
       g.skillCore.cancelAll('sheet'); for (const e of [...g.skillCore.kit.live]) g.skillCore.kit.kill(e); for (const f of g.enemies) { f.dead = true; f.rig?.root && (f.rig.root.visible = false); } g.enemies.length = 0;
       A.store.clear(); g.skillFx.buffs = []; A.refresh?.([]); for (const e of g.skillFx.live || []) e.obj?.removeFromParent?.(); if (g.skillFx.live) g.skillFx.live.length = 0; // (the last cast's blessing looks off her: each frame shows its own cast)
-      g.godmode = true; g.townPeace = false; p.skillT = -1; p.skillId = null; p.lift = 0; p.inv = 0;
+      g.fadeV = g.fadeTarget = 0; g.flashV = 0; g.godmode = true; g.townPeace = false; p.skillT = -1; p.skillId = null; p.lift = 0; p.inv = 0;
       const yaw = g.cam.yawCur ?? g.cam.yaw ?? 0, f = yaw + Math.PI + .75; p.facing = f;
       const d = Math.max(2, Math.min(3.2, (rec.range_and_area.range_m || 3) * .5)); // (close: her and her target fill the frame)
       for (let i = 0; i < 3; i++) { const a = f + (i - 1) * .35, e = g.spawnEnemy('boar', p.pos.x + Math.sin(a) * (d + (i ? .6 : 0)), p.pos.z + Math.cos(a) * (d + (i ? .6 : 0)), { level: 100, spawnFx: false }); e.update = () => {}; e.hp = e.maxHp = 1e9; e.state = 'idle'; }
       R.learn(id); H.cds = {}; H.gcd = 0; H.mp = H.maxMp = 9999;
       // the game runs on (a pause dims the picture); the frame is taken when the cast's own clock is a little past its hit frame
       castSkill(g, id);
-      const T = rec.animation_spec.hit_frame_s + (rec.duration > 0 || rec.slot === 'ult' || rec.traits.timing === 'channel' ? .35 : rec.range_and_area.shape === 'proj' ? .1 : .05), c = g.skillCore.live(id)[0], t0 = performance.now();
-      await new Promise((r) => { const tick = () => ((c?.t ?? (performance.now() - t0) / 1000) >= T || performance.now() - t0 > 8000 ? r() : requestAnimationFrame(tick)); tick(); });
+      const T = rec.traits.timing === 'channel' ? Math.max(.4, Math.min(rec.animation_spec.hit_frame_s + .35, (g.skillsV2.runtime.entryOf(id)?.dur || 1) * .55)) : rec.animation_spec.hit_frame_s + (rec.duration > 0 || rec.slot === 'ult' ? .35 : rec.range_and_area.shape === 'proj' ? .12 : .14), c = g.skillCore.live(id)[0], t0 = performance.now(), dt = 1 / 60;
+      // the world's clock is held at that moment (g.timeK pinned to 0: the scene still draws, nothing moves) until the shot is taken
+      if (!g._wzK) { g._wzK = { hold: false }; let k = g.timeK; Object.defineProperty(g, 'timeK', { get: () => (g._wzK.hold ? 0 : k), set: (v) => { k = v; }, configurable: true }); }
+      // her cast is stepped by hand to that moment (under load the page draws a frame every few seconds, and its dt is clamped)
+      g._wzK.hold = true; void t0;
+      for (let n = 0; n * dt < T; n++) { // (time since the cast began: a pose shorter than T is done, its clock stops, its lasting pieces go on)
+        g.time += dt; p.update(dt, null); g.skillFx.update(dt, null); }
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       return T;
     }, { id, path });
     void at;
-    const shotB = await page.screenshot({ clip: { x: 350, y: 215, width: 420, height: 280 }, type: 'jpeg', quality: 80, timeout: 180000, animations: 'allow', caret: 'initial' });
+    const shotB = await page.screenshot({ clip: { x: 385, y: 212, width: 345, height: 230 }, type: 'jpeg', quality: 80, timeout: 180000, animations: 'allow', caret: 'initial' });
+    await page.evaluate(() => { __g._wzK.hold = false; });
     frames.push([id + (path === 'asclepius' ? ' (support)' : ''), shotB.toString('base64')]);
   }
   await page.evaluate(() => { __g.paused = false; });
