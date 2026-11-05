@@ -5,6 +5,7 @@
 // A pack entry: { run(c) (fills the cast's timeline; usually runStd(c, hooks)), icon(d, colour) (the 24 px figure on a Px),
 //   sfx: { name: audio.js def } (registered with addSfx at load) }. An id with no entry here plays the PLACEHOLDER look.
 import * as THREE from '../three.module.min.js';
+import { softDot } from '../softfx.js';
 import { runStd, resolveHit } from '../skillstd.js';
 import { blockedAt } from '../skillcore.js';
 import { voxel, setOpacity, runeSprite, shadeHex, pixTex } from '../skillkit.js';
@@ -165,7 +166,8 @@ SK.flat = (c, rows, pal, pos, f, o = {}, life = 1, upd) => {
   const e = c.kit.add(grp, life, upd); e.inner = inner; return e;
 };
 // a box mesh of its own colour (debris-like pieces a pack moves itself)
-SK.box = (color, sx, sy, sz, glow) => { const m = new THREE.Mesh(BOX, glow ? new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }) : new THREE.MeshBasicMaterial({ color, transparent: true, fog: false })); m.material.userData.own = true; m.scale.set(sx, sy ?? sx, sz ?? sx); return m; };
+// (Roy 05.11, "no squares": a box of one size, a mote / chip / ember the pack flies about, is a soft dot; shaped boxes stay boxes)
+SK.box = (color, sx, sy, sz, glow) => { if (sy == null && sz == null) { const d = softDot(color, 1, 1.8, !!glow); d.scale.setScalar(sx); return d; } const m = new THREE.Mesh(BOX, glow ? new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }) : new THREE.MeshBasicMaterial({ color, transparent: true, fog: false })); m.material.userData.own = true; m.scale.set(sx, sy ?? sx, sz ?? sx); return m; };
 // a guard on the blows that reach her: fn(amount, from, o) -> undefined (no change) | number (new amount) | 'blocked'.
 // The first call wraps her Player.damage once (an own property calling the class method); a guard lives while its cast does.
 SK.guard = (c, fn) => {

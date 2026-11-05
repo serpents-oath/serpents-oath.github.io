@@ -11,8 +11,9 @@ import { ATK_SLOW, paceOf } from './catalog.js'; // v31 T5: normal attacks 30% s
 import { pxRig } from './render.js';
 import { batchRig } from './rigbatch.js';
 import { animLod } from './animlod.js';
-import { pxify, fxRamp, fxCount } from './pxfx.js';
+import { fxRamp, fxCount } from './pxfx.js';
 import { ParticleBatch, FXINST } from './fxbatch.js';
+import { softSprite } from './softfx.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
 import { isOnline } from './mode.js';
@@ -77,33 +78,37 @@ const ZERO3 = new THREE.Vector3(), KICKV = new THREE.Vector3();
 const KICK = { grass: ['#5a4430', '#9cc45a', '#7a5a3a'], leaves: ['#7a8a3a', '#a07a3a', '#4e3a26'], sand: ['#f0dca6', '#b89a62', '#fff0c8'],
   snow: ['#ffffff', '#eef6fb', '#dfeaf2'], ice: ['#e6f6ff', '#c8e8fa'], dirt: ['#6e5236', '#a8865a', '#4e3a26'], mud: ['#5a4630', '#6e5a3a'],
   gravel: ['#7e6e52', '#5e523e', '#c8b892'], stone: ['#a49e94', '#88827a'], cave: ['#6a6058', '#4e4640'], water: ['#e6f6ff', '#bfe6ff'], wade: ['#e6f6ff', '#bfe6ff'] };
-// round 33 (graphics stage 9): every spark, chip, ember and drop is a small cube in the effects' stepped pixel look
-// (pxfx.js): its faces in stepped tones (the side away from the eye in violet shade), its colour cooling as it ages
-// (warm light, its own colour, then the violet shade) and its fade a dithered dissolve; the low tier throws half as many
+// round 33 (graphics stage 9) made every spark, chip, ember and drop a small pixel-shaded cube; Roy 05.11 ("all the squares
+// around the character ... take this out, make it into something much more subtle"): each is now a soft round dot
+// (softfx.js), fewer of them (SOFT.n), a little smaller and shorter-lived, tinted by its own colour (its light tone cooling to
+// the colour itself, never the old violet-grey shade), shrinking a little and fading out smoothly. Drawn as one instanced
+// batch (fxbatch.js); ?nofxinst draws them one sprite each. The low tier throws half as many (pxfx.js fxCount).
+export const SOFT = { n: .6, size: 1.7, life: .85, op: .9 };
+const _pc = new THREE.Color();
 export class Particles {
   constructor(scene) {
     this.scene = scene; this.pool = []; this.live = [];
-    this.geo = new THREE.BoxGeometry(1, 1, 1);
+    this.geo = new THREE.PlaneGeometry(1, 1);
     // GPU pass (04.11): drawn as one instanced mesh (fxbatch.js), not one mesh and draw call each; ?nofxinst: as before
     this.batch = FXINST ? new ParticleBatch(scene, this.geo) : null; this.ids = 0;
     if (this.batch) this.batch.set(this.live);
   }
   // returns how many it threw (fewer on the low tier), newest last in this.live
   spawn(pos, n, opts = {}) {
-    n = fxCount(n);
+    n = fxCount(Math.max(1, Math.round(n * SOFT.n)));
     for (let i = 0; i < n; i++) {
       let p = this.pool.pop();
       if (this.batch) { if (!p) p = { id: this.ids++, visible: true, z: 0, position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1), material: { color: new THREE.Color('#fff'), opacity: 1 }, userData: null }; } // (a particle of the batch: what the drawing reads)
       else {
-        if (!p) { p = new THREE.Mesh(this.geo, pxify(new THREE.MeshBasicMaterial({ color: '#fff', transparent: true }))); this.scene.add(p); }
+        if (!p) { p = softSprite('#fff'); this.scene.add(p); }
         if (p.parent !== this.scene) this.scene.add(p);
       }
-      const hex = opts.colors ? opts.colors[i % opts.colors.length] : opts.color || '#fff';
-      p.visible = true; p.material.color.copy(fxRamp(hex)[3]); p.material.opacity = 1;
-      const s = (opts.size || .14) * (.6 + Math.random() * .8); p.scale.setScalar(s);
+      const hex = opts.colors ? opts.colors[i % opts.colors.length] : opts.color || '#fff', R = fxRamp(hex);
+      p.visible = true; p.material.color.copy(R[3]); p.material.opacity = 0;
+      const s = (opts.size || .14) * (.6 + Math.random() * .8) * SOFT.size; p.scale.setScalar(s);
       p.position.set(pos.x + (Math.random() - .5) * (opts.spread ?? .4), pos.y + (Math.random() - .5) * (opts.spread ?? .4), pos.z + (Math.random() - .5) * (opts.spread ?? .4));
-      const sp = opts.speed ?? 3;
-      p.userData = { v: new THREE.Vector3((Math.random() - .5) * sp, Math.random() * sp * (opts.up ?? 1), (Math.random() - .5) * sp).add(opts.vel || ZERO3), life: opts.life ?? .6, max: opts.life ?? .6, g: opts.gravity ?? 6, hex, tone: 3 };
+      const sp = opts.speed ?? 3, life = (opts.life ?? .6) * SOFT.life;
+      p.userData = { v: new THREE.Vector3((Math.random() - .5) * sp, Math.random() * sp * (opts.up ?? 1), (Math.random() - .5) * sp).add(opts.vel || ZERO3), life, max: life, g: opts.gravity ?? 6, s, a: R[3], b: R[2] };
       this.live.push(p);
     }
     return n;
@@ -113,9 +118,10 @@ export class Particles {
       const p = this.live[i], u = p.userData;
       u.life -= dt; if (u.life <= 0) { p.visible = false; this.live.splice(i, 1); this.pool.push(p); continue; }
       u.v.y -= u.g * dt; p.position.addScaledVector(u.v, dt);
-      const k = u.life / u.max, tone = k > .7 ? 3 : k > .3 ? 2 : 1; // warm light, its colour, the violet shade
-      if (tone !== u.tone) { u.tone = tone; p.material.color.copy(fxRamp(u.hex)[tone]); }
-      p.material.opacity = Math.min(1, k * 2);
+      const k = u.life / u.max; // 1 new .. 0 gone
+      p.material.color.copy(_pc.copy(u.a).lerp(u.b, 1 - k)); // its light tone settling into its own colour
+      p.material.opacity = SOFT.op * Math.min(1, (1 - k) * 12) * k * (2 - k); // a quick rise, then an ease-out fade
+      p.scale.setScalar(u.s * (.55 + .45 * k));
     }
   }
   clear() { for (const p of this.live) { p.visible = false; this.pool.push(p); } this.live.length = 0; }
@@ -411,10 +417,11 @@ export class Player extends Actor {
         this.charge += dt; this.atkBuf = 0;
         const lv = Math.min(1, this.charge / 1.1);
         if (ctl.aim) this.faceTo(ctl.aim, 1 - Math.pow(.001, dt)); else if (moving) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.01, dt));
-        if (Math.random() < .25 + lv * .6) { const a = Math.random() * 6.283, r = 1.2 - lv * .6; g.fx.spawn(tmp.set(this.pos.x + Math.sin(a) * r, this.pos.y + .2 + Math.random() * 1.4, this.pos.z + Math.cos(a) * r), 1, { colors: lv >= 1 ? ['#fff6c0', '#ffd24a'] : ['#9ff0ff', '#ffffff'], speed: .6, life: .35, gravity: -2, size: .1 + lv * .06 }); }
+        // (Roy 05.11) a few soft motes drawing in as it builds, not a cloud of cubes; its rings fainter
+        if (Math.random() < .1 + lv * .25) { const a = Math.random() * 6.283, r = 1.2 - lv * .6; g.fx.spawn(tmp.set(this.pos.x + Math.sin(a) * r, this.pos.y + .2 + Math.random() * 1.4, this.pos.z + Math.cos(a) * r), 1, { colors: lv >= 1 ? ['#fff6c0', '#ffd24a'] : ['#9ff0ff', '#ffffff'], speed: .6, life: .35, gravity: -2, size: .1 + lv * .06 }); }
         // rings drawing in to her feet, quicker as it builds; gold once it's full
-        if ((this.chargePulse = (this.chargePulse || 0) - dt) <= 0) { this.chargePulse = lv >= 1 ? .3 : .42 - lv * .14; g.skillFx?.ring(this.pos, { r0: 2.1 - lv * .4, r1: .35, color: lv >= 1 ? '#ffd24a' : '#9ff0ff', life: .38, opacity: .5 + lv * .35 }); }
-        if (lv >= 1 && !this.chargeFull) { this.chargeFull = true; sfx('charge_full', 'magic', { vol: .8 * LOUD }); g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.1, this.pos.z), 18, { colors: ['#fff6c0', '#ffd24a', '#ffffff'], speed: 4, life: .4, gravity: 0, size: .12 }); g.skillFx?.ring(this.pos, { r0: .4, r1: 2.6, color: '#fff2b0', life: .35 }); }
+        if ((this.chargePulse = (this.chargePulse || 0) - dt) <= 0) { this.chargePulse = lv >= 1 ? .3 : .42 - lv * .14; g.skillFx?.ring(this.pos, { r0: 2.1 - lv * .4, r1: .35, color: lv >= 1 ? '#ffd24a' : '#9ff0ff', life: .38, opacity: .3 + lv * .25 }); }
+        if (lv >= 1 && !this.chargeFull) { this.chargeFull = true; sfx('charge_full', 'magic', { vol: .8 * LOUD }); g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.1, this.pos.z), 18, { colors: ['#fff6c0', '#ffd24a', '#ffffff'], speed: 4, life: .4, gravity: 0, size: .12 }); g.skillFx?.ring(this.pos, { r0: .4, r1: 2.6, color: '#fff2b0', life: .35, opacity: .6 }); }
         this.anim.skill = { id: 'chargeHold', t: lv };
         if (!ctl.attackHeld) { // let go: the heavy blow, stronger the longer she held
           this.anim.skill = null; this.charge = -1; this.chargeFull = false;

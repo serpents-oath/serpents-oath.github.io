@@ -2,6 +2,7 @@
 // skill_031-036, side skill_078 and the ultimate skill_090. Mechanics come from the data (js/skilldata/seg06.js) through
 // runStd; the local helpers (ground planes, sprites, flat voxels, beams, bolts, the hero ward) live in seg04.js.
 import * as THREE from '../three.module.min.js';
+import { softSprite } from '../softfx.js'; // (Roy 05.11: beads and chips are soft dots, not cubes)
 import { runStd, resolveHit } from '../skillstd.js';
 import { voxel, setOpacity } from '../skillkit.js';
 import { PI, play, V3, at, ptAt, spark, tex, flat, spr, lay, bill, glowMat, segMesh, setSeg, bolt, onBone, wardHero, WARD, holds, replaceOlder, alive } from './seg04.js';
@@ -256,8 +257,8 @@ export default {
       const me = () => ({ x: p.pos.x, y: p.pos.y + 1.15 + (p.lift || 0), z: p.pos.z }), foe = () => chest(t);
       flat(c, T_DRAIN(), t.pos, { r: (t.radius || .5) + 1.1, lift: .07 }, END, (en, k) => { if (t.dead) return false; en.obj.position.x = t.pos.x; en.obj.position.z = t.pos.z; en.obj.rotation.z += .08; en.obj.material.opacity = Math.min(1, en.t / .15) * (k > .85 ? (1 - k) / .15 : .9); });
       // the thread: purple cubes on a waving line
-      const N = 20, grp = new THREE.Group(), mats = [glowMat('#c890ff', .9), glowMat('#5a2aa8', .9, false)];
-      for (let i = 0; i < N; i++) { const m = new THREE.Mesh(BOX, mats[i % 2]); m.scale.setScalar(.09); grp.add(m); }
+      const N = 20, grp = new THREE.Group();
+      for (let i = 0; i < N; i++) { const m = softSprite(i % 2 ? '#5a2aa8' : '#c890ff', .9); m.scale.setScalar(.17); grp.add(m); }
       const pt = (s, tt) => { const A = foe(), B = me(), dx = B.x - A.x, dz = B.z - A.z, L = Math.hypot(dx, dz) || 1, w = Math.sin(s * PI) * Math.sin(tt * 10 + s * 7) * .18; return { x: A.x + dx * s - dz / L * w, y: A.y + (B.y - A.y) * s + Math.sin(s * PI) * .35, z: A.z + dz * s + dx / L * w }; };
       c.kit.add(grp, END, (en) => { if (t.dead) return false; grp.visible = en.t > .08; grp.children.forEach((m, i) => { const q = pt((i + .5) / N, en.t); m.position.set(q.x, q.y, q.z); }); });
       // soul motes drifting from the foe to her chest
@@ -480,7 +481,7 @@ export default {
             const fr = (fo.radius || .5) * .9, Hh = fo.T?.height || 1.6;
             c.kit.groundMark(fo.pos, { kind: 'crack', r: fr + .6, color: '#8a8a78', life: 1.4 });
             for (let i = 0; i < 10; i++) {
-              const a = i * 2.4, y0 = (i / 10) * Hh * .85, d = fr * (1 - i / 14), sz = .16 + (i % 3) * .04, cm = new THREE.Mesh(BOX, glowMat(i % 3 ? '#8a8a78' : '#a8905a', 1, false)); cm.scale.setScalar(sz);
+              const a = i * 2.4, y0 = (i / 10) * Hh * .85, d = fr * (1 - i / 14), sz = .16 + (i % 3) * .04, cm = softSprite(i % 3 ? '#8a8a78' : '#a8905a', 1); cm.scale.setScalar(sz * 1.6);
               c.kit.add(cm, 1.3, (en, k) => { if (fo.dead) return false; const appear = en.t > i * .04; cm.visible = appear; cm.position.set(fo.pos.x + Math.sin(a) * d, fo.pos.y + .15 + y0, fo.pos.z + Math.cos(a) * d); cm.material.opacity = k < .75 ? 1 : (1 - k) * 4; }).launched = true;
             }
             c.at(c.t + 1.2, null, () => { if (!fo.dead) c.kit.debris(chest(fo), { n: 4, colors: ['#8a8a78', '#5a5a48'], size: .1, speed: 1.6, up: 1.5, life: .5 }); });

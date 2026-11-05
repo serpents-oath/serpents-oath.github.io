@@ -1,7 +1,8 @@
 import * as THREE from './three.module.min.js';
 import { liveV, edgeAt } from './models.js';
 import { toonRamp } from './render.js';
-import { pxify, pxTag, PX, sparkTexture, moteTexture, fxCount, fxLow } from './pxfx.js';
+import { pxify, pxTag, PX, sparkTexture, fxCount, fxLow } from './pxfx.js';
+import { softTexture } from './softfx.js';
 
 // Sword trails and hit splashes. Short-lived meshes, pooled by kind.
 // round 33 (stage 9): the hit spark is a painted pixel burst (pxfx.js sparkTexture: white-hot core, gold, ember, a violet
@@ -49,7 +50,7 @@ export class CombatFx {
     const arc = 2.6, start = -Math.PI / 2 - arc / 2;
     this.wide = new THREE.RingGeometry(.5, 1.5, 16, 1, start, arc);
     this.edge = new THREE.RingGeometry(1.36, 1.6, 16, 1, start, arc);
-    this.star = starTexture(); this.moteTex = moteTexture(); this.ringGeo = new THREE.RingGeometry(.3, .42, 16); this.sparkMat = null;
+    this.star = starTexture(); this.moteTex = softTexture(); /* (Roy 05.11: motes are soft round dots, not pixel diamonds) */ this.ringGeo = new THREE.RingGeometry(.3, .42, 16); this.sparkMat = null;
   }
   // hand (round 33): which blade the blow is, for a pair: 'R', 'L' or 'B' (both blades at once); left out, the one moving
   slash(pos, facing, combo, span = 1.5, look = null, hand = null) { // span: how far the arc must reach (the blade's tip), the ring is 1.5 m as drawn; look: weapons.js swingLook (round 30)

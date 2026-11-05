@@ -8,6 +8,7 @@
 // for anchored / pre-pulled blows, and her own side of three blessings the core does not carry yet (heroHooks: a barrier
 // with a reflect, a death save, slows shortened by crowd-control resistance, and weakened foes hitting softer).
 import * as THREE from '../three.module.min.js';
+import { softDot } from '../softfx.js';
 import { runStd, shapeFor, centerOf, applyDot, applyCC } from '../skillstd.js';
 import { voxel, setOpacity, runeSprite, shadeHex, pixTex } from '../skillkit.js';
 import { pxGlow } from '../pxfx.js';
@@ -116,9 +117,10 @@ export function skyPlace(cam, C, ny, height, share) {
 }
 // a few particles (the game's own pixel sparks)
 export const sparks = (c, pos, n, o) => c.g.fx?.spawn?.(V3(pos.x, pos.y, pos.z), n, o);
-// a cube of light (a meteor head, a star, a mote) that a pack moves itself
+// a mote of light (a meteor head, a star, a mote) that a pack moves itself: once a cube, since Roy 05.11 ("no squares") a
+// soft round dot (softfx.js softDot: the pack's scale and .material.opacity still apply)
 export function cube(c, pos, color, s, life, upd, add = true) {
-  const m = new THREE.Mesh(BOX(), add ? glow(color, 1) : mat(color)); m.scale.setScalar(s); m.position.set(pos.x, pos.y, pos.z); m.renderOrder = 17;
+  const m = softDot(color, add ? 1 : .9, 1.8); m.scale.setScalar(s); m.position.set(pos.x, pos.y, pos.z); m.children[0].renderOrder = 17;
   return c.kit.add(m, life, upd ? (e, k, dt) => upd(e, k, m, dt) : null);
 }
 

@@ -5,13 +5,14 @@
 //   voxel(rows, pal, o)     a solid voxel model from an ASCII pixel mask (one char = one cube; '.' empty), vertex-coloured,
 //                           lit top / shaded bottom like the game's pixel models, an optional ink outline (inverted hull)
 //   core(pos, o)            a glowing voxel core / orb (stepped colours) that can be moved (returns the entry; entry.obj)
-//   trail(getPos, o)        a pixel trail: cubes dropped along a moving thing, shrinking and stepping darker
+//   trail(getPos, o)        a trail: soft dots (softfx.js) dropped along a moving thing, shrinking and fading (Roy 05.11: no cubes)
 //   impact(pos, o)          a hit: a pixel starburst sprite, a ring, a few chips
 //   flash(pos, o)           a pixel starburst sprite (billboard)
 //   shock(pos, o)           a flat expanding pixel ring (a shockwave), optional height (a wall of light)
 //   groundMark(pos, o)      a decal laid on the ground: 'crack' | 'sigil' | 'scorch' | 'shield' | 'venom', fading out
 //   telegraph(pos, o)       a readable warning: the boundary ring plus a fill that grows to it by the moment of impact
-//   debris(pos, o)          tumbling voxel chips / slabs with gravity, bouncing once on the ground, then sinking
+//   debris(pos, o)          flying chips with gravity, bouncing once on the ground, then fading: since Roy 05.11 ("no squares")
+//                           soft dots of dust in the chips' colours, fewer and smaller, not tumbling cubes
 //   runes(pos, o)           Greek-letter pixel sprites in a circle, rising and flickering
 //   afterimage(rig, o)      a flat-coloured copy of a rig (a dash's echo)
 //   follow(obj, getPos)     keep an object on a moving point
@@ -21,6 +22,7 @@
 // (graphics tier). Every texture is a NearestFilter canvas cached by key; geometries of voxel models are cached per mask.
 import * as THREE from './three.module.min.js';
 import { pxGlow, pxTag, fxCount } from './pxfx.js';
+import { softSprite, softMaterial } from './softfx.js';
 
 export const MAX_LIVE = 260;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -206,11 +208,11 @@ export class Kit {
 
   // -------------------------------------------------------------- pieces
   voxelAt(rows, pal, pos, o = {}, life = 1, upd) { const m = voxel(rows, pal, o); m.position.set(pos.x, pos.y, pos.z); return this.add(m, life, upd); }
-  core(pos, o = {}) {
+  core(pos, o = {}) { // (Roy 05.11: a soft glowing orb, its colour round a white heart, no longer two spinning cubes)
     const c = o.color || '#ffd24a', grp = new THREE.Group(), r = o.r ?? .25;
-    const shell = new THREE.Mesh(box(), pxGlow(shadeHex(c, .85), .85)), hot = new THREE.Mesh(box(), pxGlow('#ffffff', 1));
-    shell.scale.setScalar(r * 2); hot.scale.setScalar(r * 1.1); shell.rotation.set(.6, .8, 0); grp.add(shell, hot); grp.position.set(pos.x, pos.y, pos.z);
-    return this.add(grp, o.life ?? 1, (e, k, dt) => { shell.rotation.y += dt * 6; shell.rotation.x += dt * 4; hot.rotation.z += dt * 9; o.upd?.(e, k, dt); });
+    const shell = softSprite(shadeHex(c, 1.05), .9), hot = softSprite('#ffffff', 1);
+    shell.scale.setScalar(r * 3.4); hot.scale.setScalar(r * 1.5); grp.add(shell, hot); grp.position.set(pos.x, pos.y, pos.z);
+    return this.add(grp, o.life ?? 1, (e, k, dt) => { const w = 1 + Math.sin(e.t * 18) * .06; shell.scale.setScalar(r * 3.4 * w); o.upd?.(e, k, dt); });
   }
   flash(pos, o = {}) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: burstTex(o.color || '#ffd24a'), transparent: true, depthWrite: false, depthTest: o.depthTest ?? true, fog: false }));
@@ -250,20 +252,19 @@ export class Kit {
     return this.add(grp, o.life ?? 1, (e, k) => { const q = Math.max(.02, k); fill.scale.set(r * 2 * q, r * 2 * q, 1); ring.material.opacity = .75 + .25 * Math.sin(e.t * 18); fill.material.opacity = .55 + .35 * k; });
   }
   debris(pos, o = {}) {
-    const n = fxCount(o.n ?? 6), out = [], colors = o.colors || ['#8a7058', '#c8a878', '#5a4a3a'];
+    const n = fxCount(Math.max(1, Math.round((o.n ?? 6) * .6))), out = [], colors = o.colors || ['#8a7058', '#c8a878', '#5a4a3a'];
     for (let i = 0; i < n; i++) {
-      const s = (o.size ?? .16) * (.6 + Math.random() * .8), cc = colors[i % colors.length];
-      const m = new THREE.Mesh(box(), new THREE.MeshBasicMaterial({ color: cc, transparent: true, fog: false })); m.material.userData.own = true;
-      const slab = o.slab ? [1.6, .5, 1.1] : [1, 1, 1]; m.scale.set(s * slab[0], s * slab[1], s * slab[2]);
+      const s = (o.size ?? .16) * (.6 + Math.random() * .8) * (o.slab ? 1.2 : 1) * 1.4, cc = colors[i % colors.length], op = .8;
+      const m = softSprite(cc, 0); m.scale.setScalar(s);
       const a = (o.a0 ?? 0) + (o.spread ?? Math.PI * 2) * (i + Math.random() * .7) / n, sp = (o.speed ?? 4) * (.6 + Math.random() * .7);
-      const v = V3(Math.sin(a) * sp, (o.up ?? 5) * (.7 + Math.random() * .6), Math.cos(a) * sp), spin = V3(Math.random() * 9, Math.random() * 9, Math.random() * 9);
+      const v = V3(Math.sin(a) * sp, (o.up ?? 5) * (.7 + Math.random() * .6), Math.cos(a) * sp);
       const r0 = o.r0 ?? 0; m.position.set(pos.x + Math.sin(a) * r0, pos.y + (o.y0 ?? .2), pos.z + Math.cos(a) * r0); m.renderOrder = 3;
       let bounced = false;
-      out.push(this.add(m, (o.life ?? 1.1) * (.8 + Math.random() * .4), (e, k, dt) => {
-        v.y -= (o.gravity ?? 16) * dt; m.position.addScaledVector(v, dt); m.rotation.x += spin.x * dt; m.rotation.y += spin.y * dt; m.rotation.z += spin.z * dt;
+      out.push(this.add(m, (o.life ?? 1.1) * .8 * (.8 + Math.random() * .4), (e, k, dt) => {
+        v.y -= (o.gravity ?? 16) * dt; m.position.addScaledVector(v, dt);
         const gy = this.ground(m.position.x, m.position.z, pos.y);
-        if (m.position.y < gy + s * .3) { m.position.y = gy + s * .3; if (!bounced) { bounced = true; v.y = Math.abs(v.y) * .3; v.x *= .4; v.z *= .4; spin.multiplyScalar(.3); } else { v.set(0, 0, 0); spin.set(0, 0, 0); } }
-        if (k > .75) { const q = 1 - (k - .75) / .25; m.scale.set(s * slab[0] * q, s * slab[1] * q, s * slab[2] * q); }
+        if (m.position.y < gy + s * .3) { m.position.y = gy + s * .3; if (!bounced) { bounced = true; v.y = Math.abs(v.y) * .3; v.x *= .4; v.z *= .4; } else v.set(0, 0, 0); }
+        m.material.opacity = op * Math.min(1, k * 12) * (1 - k * k); m.scale.setScalar(s * (1 - k * .45));
       }));
     }
     return out;
@@ -285,12 +286,13 @@ export class Kit {
     return out;
   }
   trail(getPos, o = {}) {
-    const c = o.color || '#ffb050', every = o.every ?? .025, size = o.size ?? .16, life = o.life ?? .35, mats = [shadeHex(c, 1.3), c, shadeHex(c, .7)].map((h) => { const m = new THREE.MeshBasicMaterial({ color: h, transparent: true, depthWrite: false, fog: false }); m.userData.own = true; return m; });
+    const c = o.color || '#ffb050', every = (o.every ?? .025) * 1.5, size = (o.size ?? .16) * 1.4, life = (o.life ?? .35) * .85, mat = softMaterial(shadeHex(c, 1.2), .8);
     let acc = 0; const grp = new THREE.Group(), bits = [];
+    grp.userData.soft = true; grp.material = mat; // (the shared material of its dots, freed with the trail)
     return this.add(grp, o.dur ?? 1, (e, k, dt) => {
       const p = getPos(); acc = p ? acc + dt : 0;
-      while (p && acc >= every && bits.length < 40 && k < (o.stopAt ?? 1)) { acc -= every; const m = new THREE.Mesh(box(), mats[0]); m.position.set(p.x + (Math.random() - .5) * (o.jitter ?? .06), p.y + (Math.random() - .5) * (o.jitter ?? .06), p.z + (Math.random() - .5) * (o.jitter ?? .06)); m.scale.setScalar(size); m.rotation.set(Math.random(), Math.random(), 0); grp.add(m); bits.push({ m, t: 0 }); }
-      for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.t += dt; const q = b.t / life; if (q >= 1) { grp.remove(b.m); bits.splice(i, 1); continue; } b.m.material = mats[q < .33 ? 0 : q < .66 ? 1 : 2]; b.m.scale.setScalar(size * (1 - q * .8)); b.m.position.y += (o.rise ?? 0) * dt; }
+      while (p && acc >= every && bits.length < 28 && k < (o.stopAt ?? 1)) { acc -= every; const m = new THREE.Sprite(mat); m.position.set(p.x + (Math.random() - .5) * (o.jitter ?? .06), p.y + (Math.random() - .5) * (o.jitter ?? .06), p.z + (Math.random() - .5) * (o.jitter ?? .06)); m.scale.setScalar(size); grp.add(m); bits.push({ m, t: 0 }); }
+      for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.t += dt; const q = b.t / life; if (q >= 1) { grp.remove(b.m); bits.splice(i, 1); continue; } b.m.scale.setScalar(size * (1 - q * .75)); b.m.position.y += (o.rise ?? 0) * dt; }
       if (k >= 1 - 1e-6) return false;
     });
   }
