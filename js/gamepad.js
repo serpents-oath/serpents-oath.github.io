@@ -84,10 +84,10 @@ const mapOf = (L) => Object.freeze({
 });
 export const PAD_MAP = mapOf(LAYOUTS.standard);
 export const PAD_MAPS = Object.freeze({ standard: PAD_MAP, triggers: mapOf(LAYOUTS.triggers) });
-export const padMap = () => PAD_MAPS[layName] || PAD_MAP;
+export const padMap = () => (layout(), PAD_MAPS[layName] || PAD_MAP);
 const NAME = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D▲', 'D▼', 'D◀', 'D▶'];
 // the HUD's button names for each action in the current layout (controls.js PAD_LABELS: { action: 'A', skill5: 'LT+Y', ... })
-export function padActionNames(L = LAYOUTS[layName] || LAYOUTS.standard) {
+export function padActionNames(L = (layout(), LAY)) {
   const out = {};
   for (const [i, a] of Object.entries(L.press)) if (a !== 'padmenu') out[a] = NAME[+i];
   for (const [i, a] of Object.entries(L.hold)) out[a] = NAME[+i];
