@@ -1516,6 +1516,13 @@ export class Quests {
       if (v.tutSign || !v.questSign || v.hidden || !v.rig?.root?.visible) continue;
       const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < (v.pos === tg ? 120 : v.questSign === 'wait' ? 30 : 56)) near.push([d, v, v.questSign, v.pos]);
     }
+    // BETA ONLINE (Roy 05.11): people who are not townsfolk but give quests (online/startisle/guide.js g.questFolk: the
+    // starting island's) wear the same marks; each has pos, rig and questSign
+    if (show) for (const v of g.questFolk?.() || []) {
+      if (!v.questSign || !v.rig?.root?.visible) continue;
+      if (tg && Math.hypot(v.pos.x - tg.x, v.pos.z - tg.z) < 1.5) tgWho = v;
+      const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < (tgWho === v ? 120 : v.questSign === 'wait' ? 30 : 56)) near.push([d, v, v.questSign, v.pos]);
+    }
     // round 23 (Roy): the tutorial's sellers (story.js sets npc.tutSign until V buys there) wear a '!' from further off
     // (a story errand: round 33), over the temple door when the priest keeps shop inside; only those, never every seller
     if (show) for (const v of tutSellers(g)) {

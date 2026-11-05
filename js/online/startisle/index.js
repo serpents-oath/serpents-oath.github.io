@@ -11,6 +11,7 @@
 //   the quests   content.js: three lines from level 1 to the level-9 letter for Chiron; their `ext` steps run here
 //   the monsters 1-6 only: online/levels.js (the island's own levels), online/bestiary.js (the Fields of Elaia's species, none
 //                above 6), and the guard on g.spawnEnemy below (whatever spawns here: a pack leader, a quest's quarry)
+//   the guide    guide.js: what to do and why at every step, the gold marks over the people, advice by her level
 //   leaving      the boat (voyage.js): once, to Elaia's quay; the server's half in
 //                server/supabase/migrations/20261123120000_starting_island.sql
 // THE SWITCH: js/startisle.js START_ISLE_ON (false, or ?oldstart=1: the old start beside Elaia, nothing built here).
@@ -27,6 +28,7 @@ import { PEOPLE } from '../jobcast.js';
 import { NAMES_SI, FOLK, MASTERS, MASTER_TELL, TX, SAY, islandQuests, CHAIN, GIVER } from './content.js';
 import { CIRCLE, daisSpot, buildCircle, buildRuins, buildBoat, planSkala } from './build.js';
 import { sail, voyageBusy, VOYAGE } from './voyage.js';
+import { installGuide } from './guide.js';
 
 const sfx = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };
 // the island's own species (online/bestiary.js 'elaia' band) by level: what a spawn above the island's top level becomes
@@ -168,8 +170,11 @@ export function installStartIsle(g, { ui } = {}) {
     if (step('q_si_letter') === 'boat') Q().advanceExt('q_si_letter', 'boat');
     const jp = (g.flags.jp ||= {}); jp.chironMet = 1;
     Q()?.track?.('q_si_letter');
+    guide.arrive();
   }
   SI.arrived = arrived;
+  // ---- the guide (guide.js): the tips, the advice, the gold marks over the people
+  const guide = SI.guide = installGuide(g, ui, { here, step, act, done, nextOf, folk, circle, met: () => Fr().met || {}, left: () => !!Fr().left });
   // the letter in Chiron's hands (jobplaces.js talkChiron asks this first): then his own words on the four paths go on
   SI.chironHandoff = async () => {
     if (step('q_si_letter') !== 'chiron') return false;

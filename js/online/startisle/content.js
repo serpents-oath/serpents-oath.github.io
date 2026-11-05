@@ -90,7 +90,7 @@ export const TX = {
   close: L('סגירה', 'Close', 'Cerrar'),
   pupil: L('את, בעוד כמה רמות', 'You, a few levels from now', 'Tú, dentro de unos niveles'),
   // the map
-  noMap: L('פרוטה לא מופיעה באף מפה. המפה תיפתח כשתפליגי לאליאה.', 'Prote is on no map. The map opens once you sail to Elaia.', 'Prote no aparece en ningún mapa. El mapa se abrirá cuando zarpes hacia Elaia.'),
+  noMap: L('פרוטה לא מופיעה באף מפה. כאן השתמשי במפה הקטנה בפינה; המפה הגדולה תיפתח כשתפליגי לאליאה.', 'Prote is on no map. Here, use the minimap in the corner; the big map opens once you sail to Elaia.', 'Prote no aparece en ningún mapa. Aquí usa el minimapa de la esquina; el mapa grande se abrirá cuando zarpes hacia Elaia.'),
   // the boat
   boatLabel: L('להפליג לאליאה', 'Sail to Elaia', 'Zarpar hacia Elaia'),
   boatNotYet: L('הסירה שלי יוצאת רק עם מכתב של ליקון. הוא יודע מתי מישהי מוכנה.', 'My boat only sails with a letter from Lykon. He knows when someone is ready.', 'Mi barca solo zarpa con una carta de Licón. Él sabe cuándo alguien está lista.'),
@@ -155,6 +155,7 @@ export const SAY = {
     letter: [
       L('לפני שאת עוזבת אותנו, עוד דבר אחד. המשואה על המגדל הישן כבתה כשהמגדל נפל.', 'Before you leave us, one more thing. The watch-fire on the old tower went out when the tower fell.', 'Antes de que nos dejes, una cosa más. La hoguera de la vieja torre se apagó cuando cayó la torre.'),
       L('תדליקי אותה שוב, ותחזרי אליי. יש לי מכתב בשבילך, אל מישהו שמחכה לך מעבר לים.', 'Light it again, and come back to me. I have a letter for you, to someone who waits for you across the sea.', 'Enciéndela de nuevo y vuelve conmigo. Tengo una carta para ti, para alguien que te espera al otro lado del mar.'),
+      L('המכתב הוא לכירון, באליאה שביבשה. לשם מגיעים רק בסירה של נאוסיתואוס, מקצה המזח של סקאלה. היא מפליגה פעם אחת: מי שעולה עליה לא חוזר לפרוטה.', 'The letter is for Chiron, in Elaia on the mainland. The only way there is Nausithous\' boat, from the end of Skala\'s pier. It sails once: whoever boards it does not come back to Prote.', 'La carta es para Quirón, en Elaia, en tierra firme. Solo se llega en la barca de Nausítoo, desde el final del muelle de Skala. Zarpa una vez: quien sube no vuelve a Prote.'),
     ],
     letterGive: [
       L('ראיתי את האש מכאן. אחרי כל כך הרבה שנים.', 'I saw the fire from here. After so many years.', 'Vi el fuego desde aquí. Después de tantos años.'),
@@ -187,7 +188,7 @@ export function islandQuests() {
         { k: 'ext', id: 'phaedra', text: L('דברי עם פיידרה בנמל של סקאלה', "Talk to Phaedra at Skala's harbour", 'Habla con Fedra en el puerto de Skala') },
       ],
       reward: REW(2, 1, 60) },
-    { id: 'q_si_nets', ext: true, isle: true, giver: { place: 'prote', role: 'si_phaedra' }, lvl: 2, noReturn: true, expMul: .26,
+    { id: 'q_si_nets', ext: true, isle: true, giver: { place: 'prote', role: 'si_phaedra' }, lvl: 2, takeLvl: 1, noReturn: true, expMul: .26,
       title: L('רשתות ולולים', 'Nets and Coops', 'Redes y gallineros'),
       offer: SAY.phaedra.nets[1],
       steps: [
@@ -196,7 +197,7 @@ export function islandQuests() {
         { k: 'ext', id: 'phaedra', text: L('חזרי אל פיידרה בסקאלה', 'Go back to Phaedra in Skala', 'Vuelve con Fedra en Skala') },
       ],
       reward: REW(2, 1, 90) },
-    { id: 'q_si_crows', ext: true, isle: true, giver: { place: 'prote', role: 'si_phaedra' }, lvl: 3, noReturn: true, expMul: .26,
+    { id: 'q_si_crows', ext: true, isle: true, giver: { place: 'prote', role: 'si_phaedra' }, lvl: 3, takeLvl: 2, noReturn: true, expMul: .26,
       title: L('הכרי האחרון', 'The Last Harvest', 'La última cosecha'),
       offer: SAY.phaedra.crows[1],
       steps: [
@@ -205,7 +206,7 @@ export function islandQuests() {
         { k: 'ext', id: 'phaedra', text: L('חזרי אל פיידרה בסקאלה', 'Go back to Phaedra in Skala', 'Vuelve con Fedra en Skala') },
       ],
       reward: REW(2, 2, 120) },
-    { id: 'q_si_billy', ext: true, isle: true, giver: { place: 'prote', role: 'si_phaedra' }, lvl: 4, noReturn: true, expMul: .26,
+    { id: 'q_si_billy', ext: true, isle: true, giver: { place: 'prote', role: 'si_phaedra' }, lvl: 4, takeLvl: 3, noReturn: true, expMul: .26,
       title: L('גדרות האבן', 'The Stone Walls', 'Los muros de piedra'),
       offer: SAY.phaedra.billy[0],
       steps: [
@@ -213,7 +214,7 @@ export function islandQuests() {
         { k: 'ext', id: 'lykon', text: L('לכי אל ליקון, השומר הזקן ליד מעגל המדריכים', 'Go to Lykon, the old watchman by the Circle of the Masters', 'Ve con Licón, el viejo vigía junto al Círculo de los Maestros') },
       ],
       reward: REW(3, 2, 150) },
-    { id: 'q_si_boars', ext: true, isle: true, giver: { place: 'prote', role: 'si_lykon' }, lvl: 5, noReturn: true, expMul: .26,
+    { id: 'q_si_boars', ext: true, isle: true, giver: { place: 'prote', role: 'si_lykon' }, lvl: 5, takeLvl: 4, noReturn: true, expMul: .26,
       title: L('הדרך למגדל', 'The Road to the Tower', 'El camino a la torre'),
       offer: SAY.lykon.boars[0],
       steps: [
@@ -221,7 +222,7 @@ export function islandQuests() {
         { k: 'ext', id: 'lykon', text: L('חזרי אל ליקון', 'Go back to Lykon', 'Vuelve con Licón') },
       ],
       reward: REW(3, 2, 180) },
-    { id: 'q_si_tusk', ext: true, isle: true, giver: { place: 'prote', role: 'si_lykon' }, lvl: 6, noReturn: true, expMul: .26,
+    { id: 'q_si_tusk', ext: true, isle: true, giver: { place: 'prote', role: 'si_lykon' }, lvl: 6, takeLvl: 5, noReturn: true, expMul: .26,
       title: L('הניב הזקן', 'Old Tusk', 'Colmillo Viejo'),
       offer: SAY.lykon.tusk[1],
       steps: [
@@ -232,12 +233,14 @@ export function islandQuests() {
       reward: { items: [['potion_hp', 3], ['potion_mp', 2], ['drachma', 220]], forge: 1 } },
     { id: 'q_si_letter', ext: true, isle: true, giver: { place: 'prote', role: 'si_lykon' }, lvl: 9, takeLvl: 8, noReturn: true, expMul: .4,
       title: L('מכתב לכירון', 'A Letter for Chiron', 'Una carta para Quirón'),
-      offer: SAY.lykon.letter[1],
+      offer: L('הדליקי את משואת השמירה, קחי מליקון מכתב לכירון, והפליגי בסירה של נאוסיתואוס מהמזח של סקאלה אל אליאה שביבשה. שם, בכיכר, מחכה כירון. ההפלגה בכיוון אחד בלבד.',
+        "Light the watch-fire, take Lykon's letter for Chiron, and sail in Nausithous' boat from Skala's pier to Elaia on the mainland. Chiron waits there, on the square. The crossing is one way only.",
+        'Enciende la hoguera, toma la carta de Licón para Quirón y zarpa en la barca de Nausítoo desde el muelle de Skala hacia Elaia, en tierra firme. Allí, en la plaza, espera Quirón. El viaje es solo de ida.'),
       steps: [
         { k: 'ext', id: 'fire', text: L('הדליקי את משואת השמירה במגדל הישן', 'Light the watch-fire at the old tower', 'Enciende la hoguera de la vieja atalaya') },
         { k: 'ext', id: 'lykon', text: L('חזרי אל ליקון לקחת את המכתב', 'Go back to Lykon for the letter', 'Vuelve con Licón por la carta') },
-        { k: 'ext', id: 'boat', text: L('הפליגי לאליאה בסירה של נאוסיתואוס, מהמזח של סקאלה', "Sail to Elaia in Nausithous' boat, from Skala's pier", 'Zarpa hacia Elaia en la barca de Nausítoo, desde el muelle de Skala') },
-        { k: 'ext', id: 'chiron', text: L('תני את המכתב לכירון בכיכר של אליאה', "Give the letter to Chiron on Elaia's square", 'Entrega la carta a Quirón en la plaza de Elaia') },
+        { k: 'ext', id: 'boat', text: L('לכי לקצה המזח של סקאלה ודברי עם נאוסיתואוס: הסירה שלו תיקח אותך לאליאה שביבשה (בלי דרך חזרה)', "Go to the end of Skala's pier and talk to Nausithous: his boat takes you to Elaia on the mainland (no way back)", 'Ve al final del muelle de Skala y habla con Nausítoo: su barca te lleva a Elaia, en tierra firme (sin vuelta)') },
+        { k: 'ext', id: 'chiron', text: L('ביבשה: תני את המכתב לכירון בכיכר של אליאה, והוא יראה לך את הדרכים', "On the mainland: give the letter to Chiron on Elaia's square, and he will show you the paths", 'En tierra firme: entrega la carta a Quirón en la plaza de Elaia, y él te mostrará los caminos') },
       ],
       reward: { items: [['potion_hp', 4], ['potion_mp', 3], ['drachma', 400]], forge: 1 } },
   ];
