@@ -182,17 +182,22 @@ if (process.env.SHEET) await section('sheet', async () => {
       const g = __g, A = g.skillsV2, R = A.runtime, C = A.catalog, J = g.jobs, { castSkill } = await import('/js/skills.js'), rec = C.skill(id), p = g.player, H = g.hero;
       if (J) Object.defineProperty(J, 'path', { get: () => path, configurable: true }); R.refresh();
       g.skillCore.cancelAll('sheet'); for (const e of [...g.skillCore.kit.live]) g.skillCore.kit.kill(e); for (const f of g.enemies) { f.dead = true; f.rig?.root && (f.rig.root.visible = false); } g.enemies.length = 0;
-      g.godmode = true; g.townPeace = false; g.cam.zoom = .5; p.skillT = -1; p.skillId = null; p.lift = 0; p.inv = 0;
+      g.godmode = true; g.townPeace = false; p.skillT = -1; p.skillId = null; p.lift = 0; p.inv = 0;
       const yaw = g.cam.yawCur ?? g.cam.yaw ?? 0, f = yaw + Math.PI + .75; p.facing = f;
       const d = Math.max(2.4, Math.min(6, (rec.range_and_area.range_m || 3) * .5));
       for (let i = 0; i < 3; i++) { const a = f + (i - 1) * .35, e = g.spawnEnemy('boar', p.pos.x + Math.sin(a) * (d + (i ? .6 : 0)), p.pos.z + Math.cos(a) * (d + (i ? .6 : 0)), { level: 100, spawnFx: false }); e.update = () => {}; e.hp = e.maxHp = 1e9; e.state = 'idle'; }
       R.learn(id); H.cds = {}; H.gcd = 0; H.mp = H.maxMp = 9999;
-      g.paused = false; castSkill(g, id);
-      return rec.animation_spec.hit_frame_s + (rec.duration > 0 || rec.slot === 'ult' ? .55 : .14);
+      // the game runs on (a pause dims the picture); the frame is taken when the cast's own clock is a little past its hit frame
+      castSkill(g, id);
+      const T = rec.animation_spec.hit_frame_s + (rec.duration > 0 || rec.slot === 'ult' ? .5 : .12), c = g.skillCore.live(id)[0], t0 = performance.now();
+      await new Promise((r) => { const tick = () => ((c?.t ?? (performance.now() - t0) / 1000) >= T || performance.now() - t0 > 8000 ? r() : requestAnimationFrame(tick)); tick(); });
+      return T;
     }, { id, path });
-    await sleep(at * 1000); // (the game runs on: a pause would dim the picture)
-    frames.push([id + (path === 'asclepius' ? ' (support)' : ''), (await page.screenshot({ type: 'jpeg', quality: 80, timeout: 180000, animations: 'allow', caret: 'initial' })).toString('base64')]);
+    void at;
+    const shotB = await page.screenshot({ clip: { x: 140, y: 93, width: 560, height: 374 }, type: 'jpeg', quality: 80, timeout: 180000, animations: 'allow', caret: 'initial' });
+    frames.push([id + (path === 'asclepius' ? ' (support)' : ''), shotB.toString('base64')]);
   }
+  await page.evaluate(() => { __g.paused = false; });
   const sheet = (list) => page.evaluate(async (list) => {
     const W = 252, Hh = 168, cols = 7, rows = Math.ceil(list.length / cols), cv = document.createElement('canvas'); cv.width = cols * W; cv.height = rows * Hh; const x = cv.getContext('2d');
     x.fillStyle = '#121018'; x.fillRect(0, 0, cv.width, cv.height);
