@@ -10,6 +10,8 @@
 import { MIN_WIND } from './data.js';
 
 export const DANGER = new Set(['bite', 'burrow', 'roots', 'ring', 'charge']); // the kinds that hurt (roar only calls adds)
+// a part that hurts: one of dungeon 1's kinds, or any later kind with a blow (mul): the lint holds it to the same rules
+export const isDanger = (A) => DANGER.has(A?.kind) || A?.mul > 0;
 
 export function phaseOf(B, frac) {
   let k = 0;
@@ -25,6 +27,7 @@ export function pickPart(B, ph, next, t, ctx = {}, rnd = Math.random) {
   const cand = P.parts.filter((k) => {
     const A = B.parts[k]; if (!A || !(A.w > 0) || (next[k] || 0) > t) return false;
     if (A.when === 'crowd' && !(ctx.crowd >= 3)) return false;
+    if (A.when === 'behind' && !ctx.behind) return false; // (someone stands at its back)
     if (A.kind === 'bite' && ctx.far) return false; // (nobody in reach of its jaws: not the bite)
     return true;
   });
@@ -38,8 +41,8 @@ export const gapOf = (B, ph, rnd = Math.random) => (B.gapS[0] + rnd() * (B.gapS[
 export function lint(B) {
   const out = [];
   for (const [k, A] of Object.entries(B.parts)) {
-    if (DANGER.has(A.kind) && !(A.wind >= MIN_WIND)) out.push(`${k}: wind-up ${A.wind} s under ${MIN_WIND} s`);
-    if (DANGER.has(A.kind) && !A.tele) out.push(`${k}: no telegraph`);
+    if (isDanger(A) && !(A.wind >= MIN_WIND)) out.push(`${k}: wind-up ${A.wind} s under ${MIN_WIND} s`);
+    if (isDanger(A) && !A.tele) out.push(`${k}: no telegraph`);
     if (!(A.cd > 0)) out.push(`${k}: no cooldown`);
   }
   B.phases.forEach((P, i) => {
@@ -58,7 +61,7 @@ export function schedule(B, { secs = 420, n = 4, seed = 7 } = {}) {
   while (t < secs) {
     const p2 = phaseOf(B, 1 - t / secs);
     if (p2 !== ph) { ph = p2; out.push({ t, part: '@phase', phase: ph, wind: B.phases[ph].transition || 0 }); t += B.phases[ph].transition || 0; continue; }
-    const k = pickPart(B, ph, next, t, { crowd: n >= 3 ? n : 1 }, rnd);
+    const k = pickPart(B, ph, next, t, { crowd: n >= 3 ? n : 1, behind: n >= 2 }, rnd); // (two or more: one of them is at its back now and then)
     if (!k) { t += gapOf(B, ph, rnd); continue; }
     const A = B.parts[k]; next[k] = t + A.cd;
     out.push({ t, part: k, kind: A.kind, wind: windOf(B, A, ph), phase: ph });
