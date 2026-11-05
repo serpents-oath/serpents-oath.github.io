@@ -182,7 +182,7 @@ const ids = await A.page.evaluate(async () => {
 const before = await B.page.evaluate(() => { const H = __g.hero; return JSON.stringify({ hp: Math.round(H.hp), mp: Math.round(H.mp), cds: H.cds, en: __g.enemies.reduce((n, e) => n + e.hp, 0), nen: __g.enemies.length, al: __g.allies.length, buf: H.temp || null }); });
 const cast = [];
 for (const id of ids) {
-  const r = await A.page.evaluate((id) => { const H = __g.hero; if (!H.skills.includes(id)) H.skills.push(id); __g.townPeace = false; H.mp = H.maxMp; H.hp = H.maxHp; H.cds = {}; const p = __g.player; p.skillT = -1; p.atk = -1; p.roll = -1; p.drinkT = -1; return __g.castSkillId(id); }, id);
+  const r = await A.page.evaluate((id) => { const H = __g.hero; if (!H.skills.includes(id)) H.skills.push(id); __g.townPeace = false; H.mp = H.maxMp; H.hp = H.maxHp; H.cds = {}; H.gcd = 0; if ((H.level | 0) < 10) H.level = 10; const p = __g.player; p.skillT = -1; p.atk = -1; p.roll = -1; p.drinkT = -1; return __g.castSkillId(id); }, id);
   if (!r) { console.log('      (A could not cast ' + id + ': job or weapon rule)'); continue; }
   const got = await until(B.page, (id) => window.__calls.some((c) => c[0] === id && c[1] === true), id, 20);
   cast.push([id, got]);
