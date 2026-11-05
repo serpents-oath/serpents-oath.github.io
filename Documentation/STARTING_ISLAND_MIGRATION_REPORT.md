@@ -151,7 +151,24 @@ Results are on SwiftShader, local only.
   call, an accepted next save, and old characters untouched. It also checks that the migration can be re-run and that
   `setup.sql` includes it.
 
-Pass/fail counts are in the final report and the ledger entry.
+- `tests/startisle_guide.mjs`: the guide's text in he/en/es and the boat's explanation; the `!` / `?` over the masters,
+  Phaedra and Nausithous; the minimap `!`; the tips; marked hunt monsters inside the area only; the level advice; the
+  potion tip; the arrow on the pier.
+- `tests/quest_helper_steps.mjs`: the quest-helper rule, in campaign and online.
+
+**Results** (SwiftShader, with the machine under heavy load from other agents):
+- New tests:
+  - startisle_flow 45/0
+  - startisle_spawns 9/0
+  - startisle_existing 12/0
+  - startisle_sql 16/0
+  - startisle_guide 16/0
+  - quest_helper_steps 13/0
+- Regressions passing: start_fixes 15/0, map_marks 24/0, quest_exp 45/0, v31_world 14/14, jobs_tour 29/0, and the other
+  regressions listed in the ledger.
+- online_tutorial 31/1: the failing mouse-aim check fails on base too (30/2).
+- online_bestiary 40/1: fails the same way on base.
+- npc_overlap and online_mobs `scale` were cut short or slowed by the load; see the ledger.
 
 ## 8. Server (Roy applies; nothing was written to the live database)
 `20261123120000_starting_island.sql` is re-runnable and should be pasted after `20261122120000`. It adds:
@@ -179,6 +196,10 @@ cells without any server change.
   wall time; it should be about 12 s on a real machine.
 - **Leaving early:** a player can still leave the island early by rowing a boat or by a staff teleport. The quest stays
   open and Chiron still takes the letter.
-- **Kill pacing:** the flow test counts only the kills the quests require. With them she is level 8 before the letter and
-  9 after it (the final quest's EXP has since been raised from ×.30 to ×.40). Real play adds kills, so expect about 9 → 10.
+- **Kill pacing:** the flow test counts only the kills the quests require. With them she reaches levels 3, 4, 5, 6, 7
+  and 8 across the quests, and 9 after the letter (at ×.40). Real play adds kills, so expect about 9 → 10.
 - **No world-map marker:** the island has none. The minimap and the quest arrow guide her on it.
+- **Tips are once per device:** `ui.tip` remembers what it has shown in the local save, so a second new character on the
+  same device gets the advice toasts and head marks, but not the explanations again. This is the game's existing rule.
+- **Island quests start on talking:** there is no separate Accept button, as before. The tips explain that the `!`
+  means a quest and that talking takes it.
