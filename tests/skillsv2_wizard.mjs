@@ -168,7 +168,44 @@ await section('save', async () => {
 });
 
 // ------------------------------------------------------------------------------------------------ the contact sheets (SHEET=dir)
-// (SHEET: below)
+// every record mid-cast (a little after its hit frame), the game paused there and drawn: two sheets of 40 small frames
+if (process.env.SHEET) await section('sheet', async () => {
+  const { writeFile } = await import('node:fs/promises');
+  const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 300, q: '&skillsv2=1&sv2cls=wizard', w: 840, h: 560 });
+  await quiet(page);
+  await page.waitForFunction(() => window.__g?.skillsV2?.wizard, null, { timeout: 120000 });
+  await page.addStyleTag({ content: '#ui{visibility:hidden !important}' });
+  const ids = await page.evaluate(() => { const C = __g.skillsV2.catalog; const w = C.SKILLS.filter((r) => r.class === 'wizard').map((r) => r.skill_id); const u = w.filter((id) => /_ult$/.test(id)); return [...w.map((id) => [id, u.includes(id) ? 'hecate' : 'hecate']), ...u.map((id) => [id, 'asclepius'])]; });
+  const frames = [];
+  for (const [id, path] of ids) {
+    const at = await page.evaluate(async ({ id, path }) => {
+      const g = __g, A = g.skillsV2, R = A.runtime, C = A.catalog, J = g.jobs, { castSkill } = await import('/js/skills.js'), rec = C.skill(id), p = g.player, H = g.hero;
+      if (J) Object.defineProperty(J, 'path', { get: () => path, configurable: true }); R.refresh();
+      g.skillCore.cancelAll('sheet'); for (const e of [...g.skillCore.kit.live]) g.skillCore.kit.kill(e); for (const f of g.enemies) { f.dead = true; f.rig?.root && (f.rig.root.visible = false); } g.enemies.length = 0;
+      g.godmode = true; g.townPeace = false; g.cam.zoom = .5; p.skillT = -1; p.skillId = null; p.lift = 0; p.inv = 0;
+      const yaw = g.cam.yawCur ?? g.cam.yaw ?? 0, f = yaw + Math.PI + .75; p.facing = f;
+      const d = Math.max(2.4, Math.min(6, (rec.range_and_area.range_m || 3) * .5));
+      for (let i = 0; i < 3; i++) { const a = f + (i - 1) * .35, e = g.spawnEnemy('boar', p.pos.x + Math.sin(a) * (d + (i ? .6 : 0)), p.pos.z + Math.cos(a) * (d + (i ? .6 : 0)), { level: 100, spawnFx: false }); e.update = () => {}; e.hp = e.maxHp = 1e9; e.state = 'idle'; }
+      R.learn(id); H.cds = {}; H.gcd = 0; H.mp = H.maxMp = 9999;
+      g.paused = false; castSkill(g, id);
+      return rec.animation_spec.hit_frame_s + (rec.duration > 0 || rec.slot === 'ult' ? .55 : .14);
+    }, { id, path });
+    await sleep(at * 1000); // (the game runs on: a pause would dim the picture)
+    frames.push([id + (path === 'asclepius' ? ' (support)' : ''), (await page.screenshot({ type: 'jpeg', quality: 80, timeout: 180000, animations: 'allow', caret: 'initial' })).toString('base64')]);
+  }
+  const sheet = (list) => page.evaluate(async (list) => {
+    const W = 252, Hh = 168, cols = 7, rows = Math.ceil(list.length / cols), cv = document.createElement('canvas'); cv.width = cols * W; cv.height = rows * Hh; const x = cv.getContext('2d');
+    x.fillStyle = '#121018'; x.fillRect(0, 0, cv.width, cv.height);
+    for (let i = 0; i < list.length; i++) { const im = new Image(); im.src = 'data:image/jpeg;base64,' + list[i][1]; await im.decode(); const cx = (i % cols) * W, cy = Math.floor(i / cols) * Hh; x.drawImage(im, cx + 2, cy + 2, W - 4, Hh - 4); x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(cx + 2, cy + Hh - 20, W - 4, 18); x.fillStyle = '#fff'; x.font = '12px sans-serif'; x.fillText(list[i][0], cx + 6, cy + Hh - 6); }
+    return cv.toDataURL('image/png').split(',')[1];
+  }, list);
+  const half = Math.ceil(frames.length / 2);
+  await writeFile(process.env.SHEET + '/skills-wizard-1.png', Buffer.from(await sheet(frames.slice(0, half)), 'base64'));
+  await writeFile(process.env.SHEET + '/skills-wizard-2.png', Buffer.from(await sheet(frames.slice(half)), 'base64'));
+  ok(`sheet: ${frames.length} frames in two sheets (${process.env.SHEET})`, frames.length === 83, frames.length);
+  ok('sheet: no page errors', !errors.length, errors.slice(0, 2));
+  await ctx.close();
+});
 
 await browser.close(); srv.close();
 tally();

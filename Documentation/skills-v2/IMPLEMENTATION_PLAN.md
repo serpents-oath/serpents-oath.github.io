@@ -54,6 +54,15 @@ The work is cut into packages that separate agents can take **in parallel withou
 - Then in parallel: W, G, A, Z, N, once R lands.
 - Last: Roy's flip (MIGRATION.md step 7).
 
+## Package Z (the wizard): how it is built
+
+- `js/skillsv2/class/wizard/`: `index.js` (installWizard, loaded by one `install.js` line behind `?skillsv2=1&sv2cls=wizard`), `fx.js` (the soft effect kit: round shader motes, glows, ribbons, rune circles, rim-lit shells and pillars, ground decals, curtains; no box anywhere), `elements.js` (each element's own language), `looks1.js`..`looks5.js` (one look per record), `ults.js` (the four ultimates by calling, the two biting summons), `poses.js` (a registered pose `wz:<id>` per record, per variant for the ultimates), `sfx.js` (three synth cues per record from its `sfx_spec` words), `saves.js` (the legacy map), `common.js`.
+- The catalog has **79** wizard records (job 1: 15, jobs 2-5: 16 each, an ultimate from job 2), so the sheets show 79 casts plus the four support variants.
+- Each look silences the generic look's hooks (`QUIET`), so nothing of the placeholder shows under hers. Pieces that outlive her pose (impacts, zones, auras) are unowned kit pieces on their own clock.
+- The support ultimates are a cast of their own (the runtime's support blessing is one flat +15% guard / regen for every tier); their numbers come from the variant text (`ults.js` header). The Three Faces' echo is in `index.js` (`withEcho`).
+- The familiar and the torches spread `beu_per_target` over their seconds as bolts (the first on the hit frame), and keep their cooldown.
+- Not done here (stats package U): Overload's next spells, Spell Echo's echoes, evade, tenacity: their tiles and looks show, their numbers wait for `stats.js`.
+
 ## Decisions for Roy
 
 1. **Mobility levels.** The brief says "level 40", but jobs 3-5 start at 80 / 150 / 200, so a literal 40 is impossible there.
