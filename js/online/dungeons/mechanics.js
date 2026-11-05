@@ -66,3 +66,50 @@ export class ReadyCheck {
   }
   countdown(t) { return this.first == null || this.done ? null : Math.max(0, Math.ceil(this.waitS - (t - this.first))); }
 }
+
+// ------------------------------------------------------------------ dungeon23 (WP2, WP3)
+//   Levers (the Kabeiroi bellows, mech kind 'levers'): the Winches' rule (two pulled within a window; alone, the window is the
+//     walk between them and widens per miss), with the realm's fire jets as the hazard between them. Same class.
+//   Pylons (the Anemoi wind bridge, mech kind 'pylons'): n crystals charged IN ORDER (only the next one takes a charge: a wrong
+//     one is refused, not punished), all n alive at once. The charge holds `hold` seconds from the FIRST one: a party
+//     (partyHold, 9 s) splits up along the bridge and calls the order; alone, the hold is the walk along the order at WALK, x1.5,
+//     plus 2 s, and every time it fades (a miss) it grows by 25% (up to x2). The next crystal in the order is always lit (next),
+//     so a player alone is never lost, and a fade only starts the order again: no state from which the gate cannot be opened.
+//   makeMech(mech, spots) picks the class by mech.kind; both answer the same questions (instance.js: pull, tick, left, window,
+//   turned, pulled, open, misses, n).
+export class Pylons {
+  constructor(mech, spots) {
+    this.mech = mech; this.spots = spots; this.n = mech.n || spots.length;
+    this.pulled = new Array(this.n).fill(null); // [t, by] while charged
+    this.open = false; this.misses = 0; this.log = [];
+  }
+  walkS() { let s = 0; for (let i = 1; i < this.spots.length; i++) s += Math.hypot(this.spots[i].x - this.spots[i - 1].x, this.spots[i].z - this.spots[i - 1].z); return s / WALK; }
+  window(players = 1) {
+    if (players >= 2) return this.mech.partyHold || 9;
+    const base = this.mech.soloHold > 0 ? this.mech.soloHold : Math.round((this.walkS() * 1.5 + 2) * 10) / 10;
+    return Math.min(2, 1 + .25 * this.misses) * base;
+  }
+  get next() { const i = this.pulled.findIndex((p) => !p); return i < 0 ? null : i; }
+  get turned() { return this.pulled.filter(Boolean).length; }
+  first() { return this.pulled[0]?.[0] ?? null; }
+  // 'open' (the last one), 'held' (charged, the next is lit), 'wrong' (not the next one: refused), 'already', 'bad'
+  pull(i, t, by = null, players = 1) {
+    if (this.open) return 'already';
+    if (!(i >= 0 && i < this.n)) return 'bad';
+    this.tick(t, players);
+    if (this.pulled[i]) return 'already';
+    if (i !== this.next) return 'wrong';
+    this.pulled[i] = [t, by]; this.log.push({ i, t, by });
+    if (this.pulled.every(Boolean)) { this.open = true; return 'open'; }
+    return 'held';
+  }
+  // the hold ran out from the first charge: every charge fades (one miss), the order starts again
+  tick(t, players = 1) {
+    if (this.open) return 0;
+    const f = this.first(); if (f == null || t - f <= this.window(players)) return 0;
+    const back = this.turned; this.pulled.fill(null); this.misses++;
+    return back;
+  }
+  left(i, t, players = 1) { const p = this.pulled[i], f = this.first(); if (!p || this.open || f == null) return 0; return Math.max(0, 1 - (t - f) / this.window(players)); }
+}
+export const makeMech = (mech, spots) => (mech?.kind === 'pylons' ? new Pylons(mech, spots) : new Winches(mech, spots));

@@ -7,17 +7,18 @@
 //   dpsCap      the most damage a character may report in a window (server tally of the boss's hit points)
 //   eligible    who gets the reward of a completed instance (personal loot, once each)
 import { PARTY_MAX } from '../social/rules.js';
+import { TARGET_S, REF_PARTY } from './data.js';
 
 export const DG = {
-  // the spec: "use the project's party cap; else 6". The project's is 8 (social/rules.js PARTY_MAX, Roy 26.10). DESIGN.md: a
-  // decision for Roy (8 keeps one party = one instance; 6 would split a full party)
-  cap: PARTY_MAX,
+  // Roy 05.11: six inside a dungeon (the social party stays at PARTY_MAX = 8: a full party of 8 sends at most 6 in)
+  cap: Math.min(6, PARTY_MAX),
   lobbyR: 22,          // m: the gathering place round the NPC: everyone going in must stand within it
   graceS: 120,         // s: a member who dropped may come back into the instance this long after their last word
   idleFailS: 1800,     // s: an instance where nothing moved for this long fails (and is cleaned up)
   maxLifeS: 7200,      // s: no instance lives longer than this
   beatS: 10,           // s between a member's heartbeats (dungeon_beat)
   hitS: 1.5,           // s between a member's damage reports while the boss is fought
+  hitMax: 1e8,         // the most damage one report may carry (the server refuses more: HIT_INVALID)
   // the plausibility cap of a damage report (the server's tally of the boss's hit points): a character may report at most
   // capMul x the calibrated reference DPS of the dungeon's top level, plus a burst of burstS seconds' worth (ultimates, crits)
   capMul: 4, burstS: 25,
@@ -70,8 +71,8 @@ export function lifecycle(onMove = null) {
 
 // ------------------------------------------------------------------ the boss's hit points on the server
 // the most damage one report may carry: what capMul x refDps could deal since the last report (at most 60 s), plus the
-// bucket's burst. refDps: the dungeon's calibrated reference (hp / (4 x 420)).
-export const refDpsOf = (d, target = 420, party = 4) => (d?.hp > 0 ? d.hp / (party * target) : 0);
+// bucket's burst. refDps: the dungeon's calibrated reference (hp / (REF_PARTY x TARGET_S) = hp / (6 x 420)).
+export const refDpsOf = (d, target = TARGET_S, party = REF_PARTY) => (d?.hp > 0 ? d.hp / (party * target) : 0);
 export function dpsCap(d, secs, { capMul = DG.capMul, burstS = DG.burstS } = {}) {
   const r = refDpsOf(d); return Math.round(r * capMul * (Math.min(60, Math.max(0, secs)) + burstS));
 }
@@ -86,14 +87,42 @@ export function eligible(members, at, { graceS = DG.graceS } = {}) {
 }
 
 // ------------------------------------------------------------------ the reward (the server rolls it; this is its mirror for the dev server)
-// r: data.js reward; rnd: () => [0, 1). Returns {exp, drachma, items: [[id, n]], gear: {grade 0|1|2, lv, seed}}
-export function rollReward(d, rnd = Math.random, potionId = 'potion_hp') {
-  const R = d.reward, u = rnd(), grade = u < R.legendary ? 2 : u < R.legendary + R.epic ? 1 : 0;
-  return {
-    exp: R.exp, drachma: Math.round(R.drachma * (.9 + rnd() * .2)),
-    items: [[potionId, R.potions], ['relic', R.relics]],
-    gear: { grade, lv: R.gearLv, seed: Math.floor(rnd() * 2147483647) },
-  };
+// d: data.js dungeon; rnd: () => [0, 1). Returns {exp, drachma, items: [[id, n]], gear: {grade 0|1|2, rarity, lv, seed} | null}.
+// With d.loot (Roy 05.11: something for everyone on every clear): the loot table's own roll (rollLoot); without it, the
+// first round's fixed reward (potions + relics + one gear piece of reward.gearLv). EXP and drachmas: d.reward either way.
+export function rollReward(d, rnd = Math.random, potionId = d?.reward?.potion || 'potion_hp') {
+  const R = d.reward, exp = R.exp, drachma = Math.round(R.drachma * (.9 + rnd() * .2));
+  if (d.loot) return { exp, drachma, ...rollLoot(d.loot, rnd) };
+  const u = rnd(), grade = u < R.legendary ? 2 : u < R.legendary + R.epic ? 1 : 0;
+  return { exp, drachma, items: [[potionId, R.potions], ['relic', R.relics]], gear: { grade, lv: R.gearLv, seed: Math.floor(rnd() * 2147483647) } };
+}
+// the loot table (data.js loot; DESIGN.md "Loot"; the SQL dungeon_claim rolls the same table the same way):
+//   etc / potions: [[itemId, chance, qtyMin, qtyMax]]: each row its own roll; if nothing at all came, the first potions row
+//     at its qtyMin (every clearer gets at least one item);
+//   gear: {lvl: [min, max], chance, rarity: {common, rare, epic, legendary}}: one roll of chance; then the rarity by weight:
+//     common = a Normal piece of a level in [min, max]; rare = a Normal piece of level max (the band's best); epic / legendary
+//     = that grade at level max. The piece itself: drops.js dropItem (the item catalog by level and grade, any class) from
+//     the roll's seed, so every try makes the same item.
+export const RARITY = ['common', 'rare', 'epic', 'legendary'];
+export const gradeOfRarity = (k) => (k === 'legendary' ? 2 : k === 'epic' ? 1 : 0);
+export function rollLoot(L, rnd = Math.random) {
+  const items = [], qty = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  for (const rows of [L.etc, L.potions]) for (const [id, ch, a, b] of rows || []) if (rnd() < ch) items.push([id, qty(a, b)]);
+  if (!items.length && L.potions?.[0]) items.push([L.potions[0][0], L.potions[0][2]]);
+  let gear = null; const G = L.gear;
+  if (G && rnd() < G.chance) {
+    const W = G.rarity || { common: 1 }, sum = RARITY.reduce((a, k) => a + (W[k] || 0), 0);
+    let u = rnd() * sum, rarity = 'common';
+    for (const k of ['legendary', 'epic', 'rare', 'common']) { if (u < (W[k] || 0)) { rarity = k; break; } u -= W[k] || 0; }
+    const lv = rarity === 'common' ? qty(G.lvl[0], G.lvl[1]) : G.lvl[1];
+    gear = { grade: gradeOfRarity(rarity), rarity, lv, seed: Math.floor(rnd() * 2147483647) };
+  }
+  return { items, gear };
+}
+// what a loot table gives on average per clear (the tests and DESIGN.md read it): items, gear chance, P(epic), P(legendary)
+export function lootOdds(L) {
+  const G = L.gear, W = G?.rarity || {}, sum = RARITY.reduce((a, k) => a + (W[k] || 0), 0) || 1, ch = G?.chance || 0;
+  return { gear: ch, epic: ch * (W.epic || 0) / sum, legendary: ch * (W.legendary || 0) / sum, items: [...(L.etc || []), ...(L.potions || [])].reduce((a, r) => a + r[1] * (r[2] + r[3]) / 2, 0) };
 }
 // the gear id the page makes of a reward's gear (drops.js dropItem with the reward's own seed): the same on every try
 export function seeded(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }

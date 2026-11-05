@@ -2,7 +2,7 @@
 
 Brief: `party-dungeons-brief.md` (Roy, 05.11). What already existed: AUDIT.md. Dungeons 2–5 as work packages: IMPLEMENTATION_PLAN.md.
 
-**Status:** framework and dungeon 1 (*The Rootbound Delve*, levels 20–30) are built and tested on branch `dungeons`. The server half is one migration, which Roy applies. Until then the page plays against a stand-in that keeps the same rules.
+**Status:** framework and dungeon 1 (*The Rootbound Delve*, levels 20–30) are built and tested on branch `dungeons`. Dungeons 2 (*The Kabeiroi Furnace*, 40–60) and 3 (*The Vault of the Anemoi*, 80–100) are built on branch `dungeon23`, together with Roy's 05.11 decisions: **six inside a dungeon**, HP for six, and **loot for everyone on every clear** (§4.1). The server half is two migrations (`20261124120000_party_dungeons.sql`, `20261126120000_dungeons_kabeiroi_anemoi.sql`), which Roy applies. Until then the page plays against a stand-in that keeps the same rules.
 
 ## 0. Map of the code
 
@@ -11,18 +11,23 @@ Brief: `party-dungeons-brief.md` (Roy, 05.11). What already existed: AUDIT.md. D
 | `js/online/dungeons/data.js` | The table: five dungeons (levels, NPC, names in he/en/es, theme, route, boss script, reward, HP). Plain data. |
 | `js/online/dungeons/rules.js` | Pure rules: `DG` numbers, `entryCheck`, `LIFE`/`lifecycle`, `refDpsOf`/`dpsCap`/`minKillS`, `eligible`, `rollReward`, `seeded`. |
 | `js/online/dungeons/bosscore.js` | A boss script as pure functions: `phaseOf`, `softMul`, `pickPart`, `windOf`, `lint`, `schedule`. |
-| `js/online/dungeons/mechanics.js` | `Winches` (solo-safe twin winch) and `ReadyCheck`. |
+| `js/online/dungeons/mechanics.js` | `Winches` (solo-safe twin winch; also the Furnace's levers), `Pylons` (in order, the Vault's bridge), `makeMech`, `ReadyCheck`. |
 | `js/online/dungeons/server.js` | `dungeonServer`: real RPCs while connected, otherwise `devDungeonServer` (the migration's rules on Maps). |
 | `js/online/dungeons/net.js` | **The only module that touches realtime.** A swappable adapter (see §2.4). |
 | `js/online/dungeons/realm.js` | `layoutOf` (pure) and `buildDungeonRealm` (the 3D place, a realm of the interiors contract). |
 | `js/online/dungeons/rootmaw.js`, `boss.js` | Rootmaw's rig and animation; `DungeonBoss extends Enemy` (the fight), `inShape`. |
+| `js/online/dungeons/bossparts.js` | `PartsBoss extends DungeonBoss`: the later bosses' part kinds (vent, shockwave, pull, pour, dive, push, cyclone, spread, storm, ascend). |
+| `js/online/dungeons/kabeiroi.js`, `akmon.js` | Dungeon 2: its theme (`THEMES.forge`), lobby (`LOOKS.forge`), boss rows; Akmon's rig and animation. |
+| `js/online/dungeons/anemoi.js`, `thyella.js` | Dungeon 3: its theme (`THEMES.storm`), lobby (`LOOKS.storm`), `StormBoss` (the eye and its rods); Thyella's rig and animation. |
 | `js/online/dungeons/lobby.js` | The lobby outside: spot, mine mouth, gathering circle, NPC, map mark. |
 | `js/online/dungeons/ui.js`, `texts.js` | NPC window, objective panel, boss bar + phase strip, reward window; every line in he/en/es. |
 | `js/online/dungeons/instance.js` | `DungeonRun`: one run on this page, from the door to the way out; `applyReward`. |
 | `js/online/dungeons/index.js` | Wiring and the switch `DUNGEONS_ON` (online only, off with `?nodungeons`). |
 | `server/supabase/migrations/20261124120000_party_dungeons.sql` | Tables, RPCs, realtime policy, grants. |
+| `server/supabase/migrations/20261126120000_dungeons_kabeiroi_anemoi.sql` | Dungeons 2–3 built, cap 6, HP for six, the loot tables; `dungeon_claim` rolls the loot (`private.dg_roll_loot`), `dungeon_ack` takes a roll without gear. |
 | `tools/dungeon_calib.mjs` | HP calibration (re-runnable). |
 | `tests/dungeons_rules.mjs`, `dungeons_flow.mjs`, `dungeons_sql.mjs` | Node rules, the game in a browser, local Postgres. |
+| `tests/dungeons23_rules.mjs`, `dungeons23_flow.mjs`, `dungeons23_sql.mjs` | The same for dungeons 2–3, the cap of 6 and the loot. |
 
 `js/main.js` has three hooks: install after the boss caves, `g.dungeons?.update(dt)`, and `keepFoes` on rise. The campaign loads none of this.
 
@@ -121,7 +126,7 @@ All are checked on the server (`dungeon_open`), in this order. The same order is
 |---|---|---|
 | 1 | The dungeon exists and is built (`built`) | `DUNGEON_UNKNOWN`, `DUNGEON_CLOSED` |
 | 2 | In a party, only the leader opens it (members join an open one from the NPC) | `NOT_LEADER` |
-| 3 | No more than the party cap: **8** (`PARTY_MAX`) | `PARTY_TOO_BIG` |
+| 3 | No more than the dungeon cap: **6** (Roy 05.11; `DG.cap`, config `cap`). The social party stays at 8 (`PARTY_MAX`): a party of 7–8 is refused at the door, by name of the rule | `PARTY_TOO_BIG` |
 | 4 | Every member's level is in [min, max] (20–30 for dungeon 1) | `MEMBER_LOW` / `MEMBER_HIGH` (who, level) |
 | 5 | Every member is online | `MEMBER_OFFLINE` (who) |
 | 6 | Every member stands in the gathering circle (r = 22 m) by the NPC: the leader's page sends the ids it sees there (`p_near`) | `MEMBER_AWAY` (who) |
@@ -141,7 +146,34 @@ Before any call, the page itself refuses when the leader is outside the circle (
   3. `g.flags.dgApplied[inst]` marks it applied.
   4. `dungeon_ack(gear id)` checks the gear's level (±8/+2 of the roll's) and writes the items as `admin_grants` for the anticheat, once.
 - **A page that dies between claim and ack** finds the reward in `dungeon_pending` at the next sign-in. `applyReward` gives it only if `dgApplied` does not already have it, then acks. Tested: a double claim, a replayed pending, and a claim after the instance closed.
-- **Dungeon 1's table:** 5200 EXP, ~900 drachmas (±10%), 3 potions, 2 relics, gear level 30. Grades: 66% normal, 30% epic, 4% legendary. Existing items only: no new item ids, so no `ac_items` change.
+- **Dungeon 1's first table** (5200 EXP, ~900 drachmas ±10%, 3 potions, 2 relics, gear level 30 at 66% normal / 30% epic / 4% legendary) is replaced by its loot table (§4.1) from migration 20261126120000; EXP and drachmas stay. Existing items only: no new item ids, so no `ac_items` change.
+
+### 4.1 Loot for everyone (Roy 05.11; all dungeons)
+
+Every player who clears a dungeon gets **at least one item** (ETC or potions, guaranteed) and **one gear roll** (the gear may be for any class, not only theirs). A run takes 7–15 minutes, so nothing is too good: low dungeons give mostly the band's Normal gear; higher ones somewhat better; from level 120 up a dungeon may give gear of its own band with Epic very rare and Legendary extremely rare. EXP and drachmas still come from `reward` (`exp`, `drachma` ±10%).
+
+**Server-validated.** `dungeon_claim` rolls the loot from the config row (`list.<id>.loot`, the same table as data.js; the SQL test checks they agree) in `private.dg_roll_loot`, once per member; `dungeon_ack` grants exactly the rolled items, and the gear only when there is one (its level checked as before). The page's `rules.js rollLoot` is the mirror for the stand-in and the tests. A dungeon without `loot` keeps the first round's fixed reward.
+
+**The shape** (data.js, one per dungeon; the config row holds the same JSON):
+
+```js
+loot: {
+  etc:     [[itemId, chance, qtyMin, qtyMax], ...],   // materials (monsterdb.js MATERIALS m_*), 'relic', ...: each row its own roll
+  potions: [[itemId, chance, qtyMin, qtyMax], ...],   // the band's potion tier (potion_hpN / potion_mpN): each row its own roll
+  gear: { lvl: [min, max], chance, rarity: { common, rare, epic, legendary } },
+}
+```
+
+- `etc` and `potions`: every row rolls `chance` (0–1), then a quantity in [qtyMin, qtyMax]. If nothing at all came, the first `potions` row is given at its `qtyMin` (so `potions` must have at least one row).
+- `gear`: one roll of `chance`; then a rarity by the weights (they need not sum to 1): **common** = a Normal piece of a level in [min, max]; **rare** = a Normal piece at `max` (the band's best); **epic** / **legendary** = that grade at `max`. The piece is `drops.js dropItem(lv, grade, seeded(seed), {free: true})`: the item catalog by level and grade (gear or weapon, any class), the same piece on every retry.
+- Item ids must exist (`weapons.js ITEMS` or `monsterdb.js MATERIALS`); `tests/dungeons23_rules.mjs` checks every table, its odds and that it never comes out empty. Keep `gear.lvl` inside the dungeon's level range.
+- The reward window lists every item, the gear with its rarity, or "No gear this time"; the NPC window says what the loot holds (`DX.rewardsLoot`).
+
+| Dungeon | ETC | Potions | Gear levels | Gear chance | Epic / Legendary per clear |
+|---|---|---|---|---|---|
+| 1 Rootbound (20–30) | stone, iron, spore caps, cave crystal, relic | hp3, mp3 | 24–30 | 55% | 1.1% / 0 |
+| 2 Kabeiroi (40–60) | bronze scrap, living ember, obsidian, sulphur, relic | hp4, mp4 | 52–60 | 60% | 2.4% / 0.3% |
+| 3 Anemoi (80–100) | great plume, ghost dew, cave crystal, soul spark, glowing eye, relic | hp5, mp5, hp6 (rare) | 90–100 | 65% | 3.3% / 0.65% |
 
 ### Death
 
@@ -220,7 +252,11 @@ The common rules for every boss:
   - phase roar: segments flare;
   - death: it rears up, the glow dies and it collapses into the mound.
 
-### 6.2 Dungeon 2: The Kabeiroi Furnace (40–60), boss **Akmon, the Furnace Colossus** (concept)
+### 6.2 Dungeon 2: The Kabeiroi Furnace (40–60), boss **Akmon, the Furnace Colossus** (built, round dungeon23)
+
+**As built** (`kabeiroi.js`, `akmon.js`, data.js `kabeiroi` / `BOSSES.akmon`, `forgewarden`): dark iron and basalt, bronze pipes, braziers and glowing floor cracks (`THEMES.forge`); the lobby a basalt mound with a furnace door and a smoking stack by Pylos (`LOOKS.forge`), Kadmilos with the weaponsmith's body. Hall: kourai and salamanders, tripods and ember hounds, an elite telchine. The bellows hall: two levers (`Winches` rules: party 6 s, solo the walk × 1.5 + 2 s, widening per miss) and fire jets across the hall from wall nozzles (lane hazards, 1.3 s warning). The Forge Warden: a bronze bull ×1.9 (gore, stomp shockwave, fire breath). Akmon: 9.6 m, 7 parts, 4 phases (100% hammer / shockwave ×3 / chain pull / back vent only when someone is behind it; 70% + molten pour, its chest bare after each; 40% + slag rain (lingering circles that slow); 18% overheat, enraged: the four lava channels fill one by one, each glowing 3 s before it burns). A wipe cools them. Animations: climb out of the forge pit, phase roar, stagger shake, overheat glow and steam, death by cooling to black with the plates falling.
+
+The concept as planned:
 
 - **Lobby:** Kadmilos, the last engineer, by Pylos.
 - **Myth:** Hephaestus' smith-helpers in a lava foundry whose engines ran wild.
@@ -243,7 +279,11 @@ The common rules for every boss:
   - 25% "overheat": everything faster, and the arena's channels fill one by one (soft space pressure).
 - **Animations:** steam emergence from the forge pit; hammer wind-up raising both arms; vents glowing before the shockwave; overheat glow on the plates; death by cooling to black, with the plates falling off.
 
-### 6.3 Dungeon 3: The Vault of the Anemoi (80–100), boss **Thyella, the Stormbound** (concept)
+### 6.3 Dungeon 3: The Vault of the Anemoi (80–100), boss **Thyella, the Stormbound** (built, round dungeon23)
+
+**As built** (`anemoi.js`, `thyella.js`, data.js `anemoi` / `BOSSES.thyella`, `galeherald`): pale marble under daylight (open sky), colonnades, wind banners, fallen statues (`THEMES.storm`); the lobby a marble propylon with a wind crystal by Rhodos (`LOOKS.storm`), the priest of Aeolus with the temple priest's body. Colonnade: harpies, stymphalian birds, boreads, keres, an elite aethon. The Bridge of Pylons: four crystals in order (`Pylons`: the next one lit, a wrong one refused, party 9 s from the first charge; solo the walk along the order × 1.5 + 2 s, widening per miss up to ×2) and gusts across it that shove (lanes, 1.3 s warning). The Gale Herald: a boread ×2 (talon, gust, swoop). Thyella: 8.4 m, wings ~17 m, 8 parts, 5 phases (100% rake / dive / gale / crystal storm on the four rods and the middle; 75% + cyclone; 50% the rim falls away: the floor shrinks from 23 m to 16 m, the ways in and on kept, chain lightning marks two; 30% + the eye: she ascends, takes ×0.3, casts storm / chain / gale from above, the four rods crackle; standing 1 s on each grounds it; all four: she crashes, stunned 5 s, ×1.5; otherwise she comes down after 22 s; 12% enraged, the storm strikes rod by rod). A wipe restores the rim. Animations: descent from the clouds, wing-fold before the dive, crown crackle, the spin of the cyclone, the crash, death in a spiral with her primaries torn away.
+
+The concept as planned:
 
 - **Lobby:** the priest of Aeolus, by Rhodos.
 - **Myth:** the harpy-queen of Aeolus' winds in a storm temple open to the sky.
@@ -320,52 +360,43 @@ The common rules for every boss:
   - party (2 or more alive inside): 6 s;
   - solo: the walk between them at 5.2 m/s × 1.5 + 2 s (5.8 s in dungeon 1), widened 25% per miss up to ×2.
 - A turned winch springs back only when its window runs out. **No state cannot be opened**: tested after 12 misses.
+- **Kabeiroi levers.** The same rules as the winches (party 6 s; solo the walk × 1.5 + 2 s, widened per miss up to ×2).
+- **Anemoi pylons.** Four in order: the next one is lit; a wrong one is refused (no penalty). Party (2 or more): 9 s from the first charge; solo: the walk along the order at 5.2 m/s × 1.5 + 2 s, widened 25% per miss up to ×2. Running out fades every charge and the order starts again. No soft lock (tested after 12 misses).
+- **Thyella's chain lightning** marks two players; alone it marks one. **The eye** needs four rods grounded: alone, one after the other within 22 s (the rods are ~19 m apart: ~15 s of running), or she simply comes down.
 - The ready check at the boss gate waits for everyone, or the first word + 20 s. Alone, her own word is enough.
 
 ## 7. HP calibration (re-runnable: `node tools/dungeon_calib.mjs [--dungeon id] [--json]`)
 
-**Target (the brief):** Boss HP = 4 × reference sustained DPS at the **top** of the range × 420 s.
+**Target (Roy 05.11, cap 6, "by logic, MapleStory-like"):** a strong full party (six at the **top** of the range) kills the boss in ~7 minutes; a weak one (six at the **middle** of the range) in ~12–15. Boss HP = **6** × reference sustained DPS at the top × 420 s (`REF_PARTY = 6`, `TARGET_S = 420`; the server's damage allowance reads the same `ref_party`). The floor of a range is past the target on purpose: one BEU is worth 2.5× (dungeon 1) to 5× (dungeons 2–3) more at the top than at the bottom.
 
-1. **Per job** (warrior, archer, rogue, hecate) at the top level:
-   - jobsim's rotation BEU/s (old rules);
-   - × the engine's new/old ratio (the 05.11 skill rules: one skill under 10, no attack cooldowns);
-   - × the damage of one BEU at that level (weapon reference × level power × gear 1.0).
-   This gives dummy DPS.
-2. **Uptime.** Play the boss's own `schedule()` for 420 s with 4 players. The time lost to repositioning (bite cones and lanes for melee, eruptions and roots for everyone), phase transitions and burrowing gives a melee and a ranged uptime. Exposed-core time is added back at its ×1.6.
-3. **Reference** = the mean of the four jobs' sustained DPS. HP = 4 × reference × 420, rounded to 100.
+1. **Per job** (warrior, archer, rogue, hecate) at the level: jobsim's rotation BEU/s (old rules) × the engine's new/old ratio (the 05.11 skill rules) × the damage of one BEU at that level (weapon reference × level power × gear 1.0) = dummy DPS.
+2. **Uptime.** Play the boss's own `schedule()` for 420 s with six players. The time each part costs a melee and a ranged player (its cone, lane or circles; data.js `lost: [melee s, ranged s]` for the later kinds), the transitions, the burrow / the eye, give a melee and a ranged uptime; bare time (exposed) is added back at its multiplier.
+3. **Reference** = the mean of the four jobs. HP = 6 × reference × 420, rounded to 100. Mini-boss: 6 × reference × 45 s.
 
-**Today's numbers** (2026-11-05, master `fbd0d53` + this branch, seed 7):
+**Today's numbers** (2026-11-05, this branch, seed 7):
 
-| job @30 | jobsim BEU/s | engine old | engine new | new/old | BEU/s now | dummy DPS | uptime | sustained DPS |
-|---|---|---|---|---|---|---|---|---|
-| warrior | 1.98 | 1.57 | 1.47 | 0.94 | 1.86 | 399.0 | 67% | 266.2 |
-| archer | 1.99 | 1.59 | 1.48 | 0.93 | 1.85 | 396.5 | 87% | 346.2 |
-| rogue | 1.99 | 1.80 | 1.65 | 0.92 | 1.83 | 392.4 | 67% | 261.8 |
-| hecate | 1.99 | 1.24 | 1.20 | 0.97 | 1.93 | 414.2 | 87% | 361.6 |
+| Dungeon | Uptime (6) melee / ranged | Reference DPS (top) | **Boss HP** | Mini-boss HP | 6 @ top | 6 @ middle | 4 @ top | 6 @ floor | 1 @ top |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 Rootbound (20–30), Rootmaw | 63% / 81% | 318.0 | **801,500** | 85,900 | 7:00 | 11:31 (@25) | 10:49 | 19:04 (@20) | 44:35 |
+| 2 Kabeiroi (40–60), Akmon | 73% / 78% | 5,510.1 | **13,885,500** | 1,487,700 | 7:00 | 16:51 (@50) | 10:36 | 38:52 (@40) | 43:20 |
+| 3 Anemoi (80–100), Thyella | 56% / 68% | 106,957.0 | **269,531,600** | 28,878,400 | 7:00 | 15:46 (@90) | 10:34 | 36:41 (@80) | 42:57 |
 
-- Reference sustained DPS at 30: **308.9**. **Rootmaw HP = 4 × 308.9 × 420 = 519,000.**
-- Overseer (mini-boss, ~45 s for four at 30): 55,600.
-
-| Scenario | Expected kill time | Brief's target |
-|---|---|---|
-| 4 players at 30 | 7:00 | ~7:00 ✔ |
-| 6 players at 20 | **12:21** | 7:00–10:00 ✘ |
-| 1 player at 30 | 28:52 | very hard ✔ (no scaling) |
-
-**The two targets conflict.** One BEU is worth 214 HP at level 30 but 85 at level 20 (×2.5). So 6 low-end players deal ~60% of 4 top-end ones. Either HP satisfies one target:
-
-- **519,000** (the brief's formula; 6@20 takes 12:21);
-- **420,300** (6@20 in 10:00; then 4@30 take 5:40).
-
-The code ships 519,000 (data.js `hp` and the SQL config, one number each). **Decision for Roy.**
-
-**Caveats:**
-
-- The engine self-check (old rules vs jobsim) is off by up to 38% for hecate. That is why jobsim is the base and the engine only supplies the ratio.
-- Re-run the tool after skills-v2 or any balance pass, and paste the new `hp` into data.js and the migration's config row. `tests/dungeons_rules.mjs` fails if they drift.
+- Dungeon 1's HP went from 519,000 (four at the top) to 801,500 (six at the top): same kill time for a full party, now six.
+- The middle-of-range time is 11.5–17 min: inside Roy's 12–15 for dungeon 1, a little over for 2–3 (their ranges are 20 levels wide, so the middle is further below the top). Tuning to 15:00 for the middle would mean ~6:15 for six at the top.
+- The server's allowance (`dungeon_hit`) is `hp / (ref_party × target_s) × cap_mul` a second per member, so it follows the HP. One report carries at most `DG.hitMax` (1e8, the SQL's limit); the page sends the rest in the next report.
+- The engine self-check (old rules vs jobsim) is off by up to 50% (hecate). jobsim stays the base; the engine supplies only the ratio.
+- Re-run the tool after skills-v2 or any balance pass and paste the new `hp` / `miniHp` into data.js and the migration's config row. `tests/dungeons_rules.mjs` and `tests/dungeons23_rules.mjs` fail if they drift.
 
 ## 8. Switches and rollback
 
 - **Page.** `DUNGEONS_ON()` is online only and off with `?nodungeons`. main.js installs nothing otherwise, and the campaign never loads the folder (tested).
 - **Server.** The migration is additive: new private tables, new functions, one RESTRICTIVE policy that only matches `zone:r.dg-%`. Rollback is the page switch. The file can stay.
 - **Before the migration is applied.** The page's `dungeonServer` falls back to the stand-in for 5 minutes after any non-rule error, so the client degrades safely. The NPC window and a toast inside say "local mode: the server is not available, progress is kept in this page only". A party in that state goes in as separate solo instances; it is not shared.
+
+## 9. Adding a dungeon (the hooks dungeons 2–3 use; backward compatible)
+
+- **data.js:** the row (`built: true`, `npcRig`, `theme.kind`, `route`, `hp`, `miniHp`, `reward`, `loot`, `calib`, `bossDef`, `obj` / `dx` overrides of the shared lines) and its `BOSSES` scripts. Part kinds: boss.js's (`bite`, `ring`, `burrow`, `roots`, `charge`, `roar`) and bossparts.js `NEW_KINDS`; a new kind sets `lost: [melee s, ranged s]` for the calibration and `mul` (dangerous: linted for its wind-up).
+- **The place:** `realm.js THEMES[kind] = (api) => X`, where X may define `room`, `arena`, `mouth`, `gate`, `mech`, `mechUpdate`, `cache`, `dress`, `update`, `blocked`, `burns`, `hazard`, `onPhase(ph, P, props)`, `sky`, `surface`, `fogNear` / `fogFar`, `music`, `dispose`. Each hook returns true to replace the mine's own. `R.rodsAt` in `arena` becomes `props.arena.rods`.
+- **The lobby:** `lobby.js LOOKS[kind](grp, d)` replaces the mine mouth; `NPC_RIGS[npcRig]` picks the NPC's body; `theme.ring` / `theme.sign` colour the circle and the sign.
+- **The mechanic:** `mechanics.js makeMech` picks by `mech.kind` (`pylons` → Pylons, else Winches); `texts.js MECH_TX[kind]` names its lines.
+- **The bosses:** register the ETYPES rows and `g.enemyClass` (PartsBoss, or a subclass with `script()`, `takenMul()`, `landAir()`), and call the register function from `instance.js enter`.
