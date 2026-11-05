@@ -139,7 +139,7 @@ export const LOOKS2 = {
   // a single white eye rune circling her that closes when it is spent
   wiz2_prophecy: { el: 'light', look: () => ({
     windup: windup('light', { up: 1.9 }),
-    impact(c) { const F = LG(c), d = lifeOf(c), at = orbit(heroAt(c, .75), .75, 1.3); F.sigil(at, { kind: 'eye', color: '#ffffff', r: .26, vertical: true, follow: at, faceFn: () => c.p.facing + Math.PI, life: d, spin: 0, op: .9, out: .15 }); F.glow(at, { color: L_[1], size: .7, follow: at, life: d, hold: true, op: .4 }); F.glow(heroAt(c, 1.05)(), { color: '#ffffff', size: 1.6, life: .4 }); },
+    impact(c) { const F = LG(c), d = lifeOf(c), at = orbit(heroAt(c, .75), .75, 1.3); F.sigil(feetOf(c), { kind: 'eye', color: L_[1], r: 1.1, follow: feetOf(c), life: d, spin: .2, op: .6, out: .1 }); F.sigil(at, { kind: 'eye', color: '#ffffff', r: .42, vertical: true, follow: at, faceFn: () => c.p.facing + Math.PI, life: d, spin: 0, op: .9, out: .15 }); F.glow(at, { color: L_[1], size: .7, follow: at, life: d, hold: true, op: .4 }); F.glow(heroAt(c, 1.05)(), { color: '#ffffff', size: 1.6, life: .4 }); },
   }) },
   // a golden translucent dome with sun rays, projectiles bursting into sparks on it
   wiz2_dome: { el: 'sun', look: () => ({

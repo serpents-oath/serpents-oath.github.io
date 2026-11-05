@@ -194,7 +194,7 @@ if (process.env.SHEET) await section('sheet', async () => {
       R.learn(id); H.cds = {}; H.gcd = 0; H.mp = H.maxMp = 9999;
       // the game runs on (a pause dims the picture); the frame is taken when the cast's own clock is a little past its hit frame
       castSkill(g, id);
-      const T = rec.traits.timing === 'channel' ? Math.max(.4, Math.min(rec.animation_spec.hit_frame_s + .35, (g.skillsV2.runtime.entryOf(id)?.dur || 1) * .55)) : rec.animation_spec.hit_frame_s + (rec.duration > 0 || rec.slot === 'ult' ? .35 : rec.range_and_area.shape === 'proj' ? .12 : .14), c = g.skillCore.live(id)[0], t0 = performance.now(), dt = 1 / 60;
+      const T = rec.traits.timing === 'channel' ? Math.max(rec.animation_spec.hit_frame_s + .08, Math.min(rec.animation_spec.hit_frame_s + .3, (g.skillsV2.runtime.entryOf(id)?.dur || 1) - .15)) : rec.animation_spec.hit_frame_s + (rec.duration > 0 || rec.slot === 'ult' ? .35 : rec.range_and_area.shape === 'proj' ? .12 : .14), c = g.skillCore.live(id)[0], t0 = performance.now(), dt = 1 / 60;
       // the world's clock is held at that moment (g.timeK pinned to 0: the scene still draws, nothing moves) until the shot is taken
       if (!g._wzK) { g._wzK = { hold: false }; let k = g.timeK; Object.defineProperty(g, 'timeK', { get: () => (g._wzK.hold ? 0 : k), set: (v) => { k = v; }, configurable: true }); }
       // her cast is stepped by hand to that moment (under load the page draws a frame every few seconds, and its dt is clamped)

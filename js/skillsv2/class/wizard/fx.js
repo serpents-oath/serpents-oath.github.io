@@ -30,6 +30,8 @@ const col = (c) => new THREE.Color(c);
 const inkOf = (c) => { const k = new THREE.Color(c); const h = {}; k.getHSL(h); k.setHSL(h.h, Math.min(1, h.s * 1.2 + .15), Math.max(.12, h.l * .42)); return '#' + k.getHexString(); };
 const ease = (k) => 1 - (1 - k) * (1 - k);
 const fade = (k, a = .12, b = .3) => Math.min(1, k / a) * Math.min(1, (1 - k) / b); // in over `a`, out over the last `b`
+// the same with the fractions capped in seconds: a lasting aura (10 s) is there within .3 s and leaves over the last .9 s
+const fadeL = (e, k, a = .12, b = .3) => { const L = Math.max(.05, e?.life || 1); return fade(k, Math.min(a, .3 / L), Math.min(b, Math.max(.9 / L, .02))); };
 export { TAU, rnd, ease, fade };
 
 // ---------------------------------------------------------------------------------------------------------- the budget
@@ -263,7 +265,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
         if (o.follow) { const f = o.follow(); if (!f) return false; s.position.set(f.x, f.y, f.z); }
         else if (vel) { vel.y -= (o.gravity ?? 0) * dt; s.position.addScaledVector(vel, dt); if (o.floor != null && s.position.y < o.floor) { s.position.y = o.floor; vel.set(0, 0, 0); } }
         const pz = o.pulse ? 1 + Math.sin(e.t * o.pulse) * .12 : 1, g0 = o.grow ? 1 + (o.grow - 1) * ease(k) : 1;
-        s.scale.set(sz * pz * g0, sz * sy * pz * g0, 1); s.material.opacity = (o.op ?? .9) * (o.hold ? fade(k, .08, .25) : (k < .15 ? k / .15 : 1 - (k - .15) / .85));
+        s.scale.set(sz * pz * g0, sz * sy * pz * g0, 1); s.material.opacity = (o.op ?? .9) * (o.hold ? fadeL(e, k, .08, .25) : (k < .15 ? k / .15 : 1 - (k - .15) / .85));
         if (o.spin) s.material.rotation += o.spin * .016;
       });
     },
@@ -275,18 +277,19 @@ export function fxFor(c, rec, { linger = false } = {}) {
       if (!o.vertical) m.rotation.x = -Math.PI / 2; else m.rotation.y = o.face ?? 0;
       const y = o.y != null ? A.y + o.y : ground(A.x, A.z, A.y) + .06; m.position.set(A.x, o.vertical ? A.y : y, A.z);
       const r0 = o.r0 ?? .3, r1 = o.r1 ?? 3;
-      return add(m, o.life ?? .5, (e, k) => { const r = r0 + (r1 - r0) * (o.linear ? k : ease(k)); m.scale.set(r * 2, r * 2, 1); m.material.opacity = (o.op ?? .9) * (o.hold ? fade(k, .1, .3) : (1 - k) ** 1.3); });
+      return add(m, o.life ?? .5, (e, k) => { const r = r0 + (r1 - r0) * (o.linear ? k : ease(k)); m.scale.set(r * 2, r * 2, 1); m.material.opacity = (o.op ?? .9) * (o.hold ? fadeL(e, k, .1, .3) : (1 - k) ** 1.3); });
     },
     // ---- a pool of light on the ground
     pool(at, o = {}) {
       const A = P3(at); if (!A) return null;
       const m = new THREE.Mesh(PLANE(), texMat(discTex(), o.color || '#ffffff', o.add !== false, o.op ?? .5)); m.rotation.x = -Math.PI / 2; m.renderOrder = 5;
       m.position.set(A.x, ground(A.x, A.z, A.y) + .05, A.z); const r = o.r ?? 2; m.scale.set(r * 2, r * 2, 1);
-      return add(m, o.life ?? 1, (e, k) => { if (o.follow) { const f = o.follow(); if (!f) return false; m.position.set(f.x, ground(f.x, f.z, f.y) + .05, f.z); } m.material.opacity = (o.op ?? .5) * fade(k, o.in ?? .15, o.out ?? .35) * (o.pulse ? .8 + .2 * Math.sin(e.t * o.pulse) : 1); });
+      return add(m, o.life ?? 1, (e, k) => { if (o.follow) { const f = o.follow(); if (!f) return false; m.position.set(f.x, ground(f.x, f.z, f.y) + .05, f.z); } m.material.opacity = (o.op ?? .5) * fadeL(e, k, o.in ?? .15, o.out ?? .35) * (o.pulse ? .8 + .2 * Math.sin(e.t * o.pulse) : 1); });
     },
     // ---- a rune circle: kind, r, y (above ground), vertical (faces `face` yaw), spin, grow, follow
     sigil(at, o = {}) {
       const A = P3(at); if (!A) return null;
+      if (o.add !== false && o.ink !== false && !o.vertical) F.sigil(at, { ...o, add: false, ink: false, color: inkOf(o.color || '#c8a0ff'), op: (o.op ?? .9) * .5, order: (o.order ?? 8) - 1 }); // (its lines read on sand)
       const m = new THREE.Mesh(PLANE(), texMat(sigilTex(o.kind || 'hex'), o.color || '#c8a0ff', o.add !== false, o.op ?? .9)); m.renderOrder = o.order ?? 8;
       const piv = new THREE.Group(); piv.add(m);
       if (o.vertical) { piv.rotation.y = o.face ?? 0; } else m.rotation.x = -Math.PI / 2;
@@ -294,9 +297,9 @@ export function fxFor(c, rec, { linger = false } = {}) {
       place(A); const r = o.r ?? 1.5;
       return add(piv, o.life ?? 1, (e, k) => {
         if (o.follow) { const f = o.follow(); if (!f) return false; place(f); if (o.faceFn) piv.rotation.y = o.faceFn(); }
-        const g0 = o.grow === false ? 1 : .4 + .6 * ease(Math.min(1, k * (o.growRate ?? 4)));
+        const g0 = o.grow === false ? 1 : .4 + .6 * ease(Math.min(1, o.growRate ? k * o.growRate : e.t / Math.min(.35, (e.life || 1) / 4))); // (a lasting rune is whole within .35 s)
         m.scale.set(r * 2 * g0, r * 2 * g0, 1); m.rotation.z = (o.spin ?? .6) * e.t + (o.rot ?? 0);
-        m.material.opacity = (o.op ?? .9) * fade(k, o.in ?? .12, o.out ?? .3) * (o.flicker ? .85 + .15 * Math.sin(e.t * 30) : 1);
+        m.material.opacity = (o.op ?? .9) * fadeL(e, k, o.in ?? .12, o.out ?? .3) * (o.flicker ? .85 + .15 * Math.sin(e.t * 30) : 1);
       });
     },
     // ---- a beam: from/to points or getters; width, core colour, flow (scroll), life, wobble
@@ -313,7 +316,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
         inner.position.set((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); inner.lookAt(B.x, B.y, B.z);
         const ww = w * (o.wobble ? 1 + Math.sin(e.t * o.wobble) * .18 : 1) * (o.grow ? Math.min(1, k / .15) : 1);
         grp.scale.set(ww, Math.max(.01, L * (o.extend ? Math.min(1, k / o.extend) : 1)), 1); grp.position.z = o.extend ? -L / 2 * (1 - Math.min(1, k / o.extend)) : 0;
-        const a = (o.op ?? .9) * (o.hold ? fade(k, .06, .3) : 1 - k);
+        const a = (o.op ?? .9) * (o.hold ? fadeL(e, k, .06, .3) : 1 - k);
         mats.forEach((m) => { m.opacity = a; });
         void up;
       });
@@ -358,7 +361,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
           posA.set([q.x + side.x * w, q.y + side.y * w, q.z + side.z * w], i * 6); posA.set([q.x - side.x * w, q.y - side.y * w, q.z - side.z * w], i * 6 + 3);
         }
         gg.attributes.position.needsUpdate = true; gg.computeBoundingSphere();
-        m.opacity = (o.op ?? .85) * (o.hold ? fade(k, .05, .25) : 1 - k * k);
+        m.opacity = (o.op ?? .85) * (o.hold ? fadeL(e, k, .05, .25) : 1 - k * k);
         if (colors) m.color.copy(colors[Math.floor(e.t * 6) % colors.length]);
       });
     },
@@ -373,7 +376,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
       return add(m, o.life ?? 1, (e, k) => {
         if (o.follow) { const f = o.follow(); if (!f) return false; place(f); }
         const g0 = o.grow === false ? 1 : o.burst ? .2 + .8 * ease(k) : .7 + .3 * ease(Math.min(1, k * 5)); m.scale.set(r * g0 * (o.sx ?? 1), r * sy * g0, r * g0 * (o.sx ?? 1));
-        m.material.uniforms.uT.value = e.t; m.material.uniforms.uO.value = (o.op ?? .9) * (o.burst ? (1 - k) ** 1.4 : fade(k, o.in ?? .1, o.out ?? .3)) * (o.flicker ? .85 + .15 * Math.sin(e.t * 25) : 1);
+        m.material.uniforms.uT.value = e.t; m.material.uniforms.uO.value = (o.op ?? .9) * (o.burst ? (1 - k) ** 1.4 : fadeL(e, k, o.in ?? .1, o.out ?? .3)) * (o.flicker ? .85 + .15 * Math.sin(e.t * 25) : 1);
         if (o.spin) m.rotation.y += o.spin * .016;
       });
     },
@@ -386,7 +389,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
       return add(m, o.life ?? .8, (e, k) => {
         if (o.follow) { const f = o.follow(); if (!f) return false; m.position.set(f.x, ground(f.x, f.z, f.y), f.z); }
         const up = o.rise === false ? 1 : ease(Math.min(1, k / (o.riseT ?? .2))), nar = o.narrow ? 1 - .7 * Math.max(0, k - .5) * 2 : 1;
-        m.scale.set(r * nar, h * up, r * nar); m.material.uniforms.uT.value = e.t; m.material.uniforms.uO.value = (o.op ?? 1) * fade(k, .05, o.out ?? .35);
+        m.scale.set(r * nar, h * up, r * nar); m.material.uniforms.uT.value = e.t; m.material.uniforms.uO.value = (o.op ?? 1) * fadeL(e, k, .05, o.out ?? .35);
         if (o.spin) m.rotation.y += o.spin * .016;
       });
     },
@@ -396,7 +399,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
       const m = new THREE.Mesh(PLANE(), texMat(decalTex(o.kind || 'scorch'), o.color || '#ffffff', !!o.add, o.op ?? .9)); m.rotation.x = -Math.PI / 2; m.rotation.z = o.rot ?? rnd(0, TAU); m.renderOrder = 4;
       m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2;
       m.position.set(A.x, ground(A.x, A.z, A.y) + .04, A.z); const r = o.r ?? 2;
-      return add(m, o.life ?? 2.5, (e, k) => { const g0 = o.grow === false ? 1 : .5 + .5 * ease(Math.min(1, k * (o.growRate ?? 6))); m.scale.set(r * 2 * g0 * (o.sx ?? 1), r * 2 * g0, 1); m.material.opacity = (o.op ?? .9) * fade(k, .04, o.out ?? .4); });
+      return add(m, o.life ?? 2.5, (e, k) => { const g0 = o.grow === false ? 1 : .5 + .5 * ease(Math.min(1, k * (o.growRate ?? 6))); m.scale.set(r * 2 * g0 * (o.sx ?? 1), r * 2 * g0, 1); m.material.opacity = (o.op ?? .9) * fadeL(e, k, .04, o.out ?? .4); });
     },
     // ---- standing crystals round a point (ice, obsidian): n, r (ring radius, 0 = clustered), h, w, color, color2, life, lean
     crystals(at, o = {}) {
@@ -410,7 +413,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
       return add(grp, o.life ?? 1.2, (e, k) => {
         const up = ease(Math.min(1, k / (o.riseT ?? .12))), sink = o.shatter && k > .8 ? 1 + (k - .8) * 3 : 1;
         grp.children.forEach((m) => { m.position.y = m.userData.h * (up - 1) * .9; m.scale.y = m.userData.h * up / sink; });
-        const a = (o.op ?? .9) * fade(k, .05, .25); mats.forEach((mm) => { mm.uniforms.uO.value = a; });
+        const a = (o.op ?? .9) * fadeL(e, k, .05, .25); mats.forEach((mm) => { mm.uniforms.uO.value = a; });
       });
     },
     // ---- a text glyph sprite (♪, an eye, a numeral): rises and fades
@@ -418,7 +421,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
       const A = P3(at); if (!A) return null;
       const s = spriteOf(glyphTex(ch), o.color || '#ffe08a', o.add !== false, o.op ?? 1); s.renderOrder = 15; const sz = o.size ?? .45; s.scale.set(sz, sz, 1); s.position.set(A.x, A.y, A.z);
       const vx = o.vx ?? rnd(-.2, .2), vz = o.vz ?? rnd(-.2, .2);
-      return add(s, o.life ?? 1.2, (e, k) => { if (o.follow) { const f = o.follow(); if (!f) return false; s.position.set(f.x + vx * e.t, f.y + (o.rise ?? .8) * e.t, f.z + vz * e.t); } else s.position.set(A.x + vx * e.t, A.y + (o.rise ?? .8) * e.t, A.z + vz * e.t); s.material.opacity = (o.op ?? 1) * fade(k, .15, .4); });
+      return add(s, o.life ?? 1.2, (e, k) => { if (o.follow) { const f = o.follow(); if (!f) return false; s.position.set(f.x + vx * e.t, f.y + (o.rise ?? .8) * e.t, f.z + vz * e.t); } else s.position.set(A.x + vx * e.t, A.y + (o.rise ?? .8) * e.t, A.z + vz * e.t); s.material.opacity = (o.op ?? 1) * fadeL(e, k, .15, .4); });
     },
     // ---- a curtain of light standing on the ground (a wall): w, h, face (yaw), color, life, follow
     curtain(at, o = {}) {
@@ -428,7 +431,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
       const w = o.w ?? 4, h = o.h ?? 2.5;
       return add(piv, o.life ?? 1, (e, k) => {
         const up = ease(Math.min(1, k / (o.riseT ?? .1))); grp.scale.set(w, h * up, 1);
-        const a = (o.op ?? .85) * fade(k, .05, o.out ?? .25) * (o.flicker ? .85 + .15 * Math.sin(e.t * 17) : 1); mats.forEach(([m, k2]) => { m.opacity = a * k2; });
+        const a = (o.op ?? .85) * fadeL(e, k, .05, o.out ?? .25) * (o.flicker ? .85 + .15 * Math.sin(e.t * 17) : 1); mats.forEach(([m, k2]) => { m.opacity = a * k2; });
       });
     },
     // ---- a moving glowing core (a projectile body): returns the kit entry (entry.obj is moved by runStd)

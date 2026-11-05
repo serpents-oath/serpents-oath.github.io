@@ -80,7 +80,7 @@ export const LOOKS5 = {
   // two pale violet echo orbs orbiting; one leaves with each echoed spell
   wiz5_echo: { el: 'arcane', look: () => ({
     windup: windup('arcane'),
-    impact(c) { const F = LG(c), d = lifeOf(c); for (let i = 0; i < 2; i++) { const at = orbit(heroAt(c, .7), .7, 2.6, 0, i * Math.PI); F.orb(at(), { color: '#d8c8ff', core: '#ffffff', size: .12, pulse: 6, life: d, upd: (e, k, o) => { const q = at(); if (q) o.position.set(q.x, q.y, q.z); } }); F.ribbon(at, { color: '#c8b0ff', width: .06, len: 10, life: d, hold: true }); } F.ring(feet(c.p), { color: A_[1], r0: .3, r1: 1.4, life: .4 }); },
+    impact(c) { const F = LG(c), d = lifeOf(c); F.sigil(feetOf(c), { kind: 'chaos', color: '#c8b0ff', r: 1.15, follow: feetOf(c), life: d, spin: -.4, op: .6, out: .1 }); for (let i = 0; i < 2; i++) { const at = orbit(heroAt(c, .7), .85, 2.6, 0, i * Math.PI); F.glow(at, { color: '#c8b0ff', size: .9, follow: at, life: d, hold: true, op: .6 }); F.orb(at(), { color: '#d8c8ff', core: '#ffffff', size: .24, pulse: 6, life: d, upd: (e, k, o) => { const q = at(); if (q) o.position.set(q.x, q.y, q.z); } }); F.ribbon(at, { color: '#c8b0ff', width: .06, len: 10, life: d, hold: true }); } F.ring(feet(c.p), { color: A_[1], r0: .3, r1: 1.4, life: .4 }); },
   }) },
   // a gold pillar of light on the foe, a green ring healing allies near it
   wiz5_judgment: { el: 'light', look: () => ({
@@ -118,7 +118,7 @@ export const LOOKS5 = {
   // warm gold motes rising, a cup glyph
   wiz5_hebe: { el: 'light', look: () => ({
     windup: windup('light'),
-    impact(c) { const F = LG(c), d = lifeOf(c), cup = () => (c.p.dead ? null : over(c.p.pos, 2.3)); F.sigil(cup, { kind: 'cup', color: '#ffe08a', r: .3, vertical: true, faceFn: () => c.p.facing + Math.PI, follow: cup, life: Math.min(3, d), spin: 0, op: .9 }); F.rise(feet(c.p), { follow: feetOf(c), r: .5, n: 10, colors: ['#ffe08a', '#fff2c8'], h: 1.8, loop: true, total: d, size: [.04, .08] }); F.glow(heroAt(c), { color: '#ffe08a', size: 1.8, life: .4 }); },
+    impact(c) { const F = LG(c), d = lifeOf(c), cup = () => (c.p.dead ? null : over(c.p.pos, 2.3)); F.sigil(feetOf(c), { kind: 'cup', color: '#ffe08a', r: 1.15, follow: feetOf(c), life: d, spin: .3, op: .65, out: .1 }); F.sigil(cup, { kind: 'cup', color: '#ffe08a', r: .5, vertical: true, faceFn: () => c.p.facing + Math.PI, follow: cup, life: Math.min(3, d), spin: 0, op: .9 }); F.rise(feet(c.p), { follow: feetOf(c), r: .5, n: 10, colors: ['#ffe08a', '#fff2c8'], h: 1.8, loop: true, total: d, size: [.04, .08] }); F.glow(heroAt(c), { color: '#ffe08a', size: 1.8, life: .4 }); },
   }) },
   // gold hex shells round her, a re-forming flash once, flakes
   wiz5_aegis: { el: 'light', look: () => ({
@@ -147,7 +147,7 @@ export const LOOKS5 = {
     impact(c) {
       const F = LG(c), d = lifeOf(c), t0 = performance.now(), at = () => { if (c.p.dead) return null; const t = (performance.now() - t0) / 1000, a = t * 1.3; return { x: c.p.pos.x + Math.cos(a) * 1.6, y: c.p.pos.y + 1.4 + Math.sin(t * 2.6) * .45, z: c.p.pos.z + Math.sin(a) * 1.6 }; };
       F.ribbon(at, { color: V_[0], width: .3, len: 36, life: d, hold: true, tail: 1.1, pulse: 5 }); F.ribbon(at, { color: '#ffe08a', width: .08, len: 30, life: d, hold: true });
-      F.orb(at(), { color: V_[0], core: '#ffe08a', size: .2, life: d, upd: (e, k, o) => { const q = at(); if (q) o.position.set(q.x, q.y, q.z); } });
+      F.sigil(feetOf(c), { kind: 'asclepius', color: '#ffe08a', r: 1.2, follow: feetOf(c), life: d, spin: .25, op: .55, out: .1 }); F.glow(at, { color: V_[0], size: 1.1, follow: at, life: d, hold: true, op: .6 }); F.orb(at(), { color: V_[0], core: '#ffe08a', size: .36, life: d, upd: (e, k, o) => { const q = at(); if (q) o.position.set(q.x, q.y, q.z); } });
       every(F, Math.floor(d / 2), 2, () => { const q = at(); if (q) { F.beam(q, heroAt(c, .6), { color: V_[0], core: '#ffffff', width: .1, life: .35 }); F.glow(heroAt(c), { color: V_[1], size: 1.2, life: .3 }); } }, d, true);
     },
   }) },

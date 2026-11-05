@@ -72,8 +72,8 @@ export const LOOKS3 = {
   wiz3_overload: { el: 'arcane', look: () => ({
     windup: windup('arcane'),
     impact(c) {
-      const F = LG(c), d = lifeOf(c), cols = [F_[0], I_[0], '#ffffff'], ch = ['Δ', 'Ψ', 'Ξ'];
-      for (let i = 0; i < 3; i++) { const at = orbit(heroAt(c, .6), .8, 2.2, 0, i * TAU / 3); F.glyph(at(), ch[i], { color: cols[i], size: .4, follow: at, life: d, rise: 0, vx: 0, vz: 0 }); F.glow(at, { color: cols[i], size: .6, follow: at, life: d, hold: true, op: .5 }); }
+      const F = LG(c), d = lifeOf(c), cols = [F_[0], I_[0], '#ffffff'], ch = ['Δ', 'Ψ', 'Ξ']; F.sigil(feetOf(c), { kind: 'hex', color: A_[0], r: 1.15, follow: feetOf(c), life: d, spin: .5, op: .65, out: .1 });
+      for (let i = 0; i < 3; i++) { const at = orbit(heroAt(c, .6), .8, 2.2, 0, i * TAU / 3); F.glyph(at(), ch[i], { color: cols[i], size: .6, follow: at, life: d, rise: 0, vx: 0, vz: 0 }); F.glow(at, { color: cols[i], size: .95, follow: at, life: d, hold: true, op: .5 }); }
       F.ring(feet(c.p), { color: A_[0], r0: .3, r1: 1.5, life: .4 }); F.glow(heroAt(c), { color: A_[1], size: 1.8, life: .35 });
     },
   }) },
@@ -82,7 +82,7 @@ export const LOOKS3 = {
     windup: windup('light'),
     impact(c, h, ctr, foes) {
       const F = LG(c), f = c.origin.f, R = c.e.range || 14, from = over(step(c.origin, f, .6), 1.25), to = over(step(c.origin, f, R), 1.1);
-      F.beam(from, to, { color: L_[0], core: '#ffffff', width: .26, life: .45, extend: .1 });
+      F.beam(from, to, { color: L_[0], core: '#ffffff', width: .5, life: .7, extend: .1 }); F.decal(step(c.origin, f, R / 2), { kind: 'scorch', color: L_[0], r: R / 2, sx: .12, rot: along(f), life: 1.4, op: .5 }); F.glow(from, { color: '#ffffff', size: 1.4, life: .4 });
       F.glow(to, { tex: 'shard', color: L_[1], size: .8, sy: 2, rot: Math.PI / 2, life: .3 });
       F.motes({ n: 12, colors: [V_[0], V_[1]], center: c.origin, life: [.5, .9], size: [.05, .09], at: () => { const d = rnd(1, R); return { x: Math.sin(f) * d, y: rnd(.4, 1.4), z: Math.cos(f) * d }; }, vel: () => ({ x: 0, y: rnd(.4, .9), z: 0 }), drag: .5 });
       for (const e of foes.slice(0, 6)) { hit(F, 'light', chest(e), .6); F.burst(chest(e), { n: 5, colors: [L_[0], '#ffffff'], speed: 3, up: .3, gravity: 3, life: [.2, .4], size: [.04, .08] }); }

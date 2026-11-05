@@ -79,13 +79,13 @@ export const LOOKS4 = {
   // golden musical-note sprites rising, a soft pulse ring
   wiz4_paean: { el: 'light', look: () => ({
     windup(c) { const F = FX(c), hf = c.rec.animation_spec.hit_frame_s; gather(F, 'light', handOf(c, 1, 1.6), hf); every(F, Math.floor(hf / .25), .25, (i) => F.glyph(over(c.p.pos, rnd(1.2, 1.8)), ['♪', '♫', '♩'][i % 3], { color: L_[0], size: .32, life: 1.3, rise: .9, vx: rnd(-.5, .5), vz: rnd(-.5, .5) })); every(F, Math.floor(hf / .6), .6, () => F.ring(feet(c.p), { color: L_[0], r0: .3, r1: 2.4, life: .7, op: .45 })); },
-    impact(c) { const F = LG(c), d = Math.max(1, c.rec.duration || 4), r = c.e.radius || 10; F.ring(feet(c.p), { color: L_[1], r0: .4, r1: r, life: .7 }); every(F, Math.floor(d / .4), .4, (i) => F.glyph(over(c.p.pos, 1.5), ['♪', '♫'][i % 2], { color: L_[0], size: .3, life: 1.1, rise: 1 })); F.rise(feet(c.p), { follow: feetOf(c), r: .7, n: 12, colors: [L_[1], L_[0]], h: 2, loop: true, total: d }); },
+    impact(c) { const F = LG(c), d = Math.max(1, c.rec.duration || 4), r = c.e.radius || 10; F.sigil(feetOf(c), { kind: 'sun', color: L_[0], r: 1.3, follow: feetOf(c), life: d, spin: .6, op: .65, out: .1 }); F.glow(heroAt(c, .9), { color: L_[1], size: 1.6, follow: heroAt(c, .9), life: Math.min(d, 2), hold: true, op: .45 }); F.ring(feet(c.p), { color: L_[1], r0: .4, r1: r, life: .7 }); every(F, Math.floor(d / .4), .4, (i) => F.glyph(over(c.p.pos, 1.5), ['♪', '♫'][i % 2], { color: L_[0], size: .3, life: 1.1, rise: 1 })); F.rise(feet(c.p), { follow: feetOf(c), r: .7, n: 12, colors: [L_[1], L_[0]], h: 2, loop: true, total: d }); },
   }) },
   // a gold chariot with horses of flame, a burning line on the ground, green motes on allies
   wiz4_chariot: { el: 'sun', look: () => ({
     windup: windup('sun'),
     impact(c, h, ctr, foes) {
-      const F = LG(c), f = c.origin.f, R = c.e.range || 14, o = { ...c.origin }, T = .45, t0 = performance.now(), at = (dy = 0, side = 0) => () => { const u = Math.min(1, (performance.now() - t0) / 1000 / T), q = step(o, f, .5 + u * (R - .5)); return { x: q.x + Math.cos(f) * side, y: (o.y ?? c.p.pos.y) + .9 + dy, z: q.z - Math.sin(f) * side }; };
+      const F = LG(c), f = c.origin.f, R = c.e.range || 14, o = { ...c.origin }, T = .8, t0 = performance.now(), at = (dy = 0, side = 0) => () => { const u = Math.min(1, (performance.now() - t0) / 1000 / T), q = step(o, f, .5 + u * (R - .5)); return { x: q.x + Math.cos(f) * side, y: (o.y ?? c.p.pos.y) + .9 + dy, z: q.z - Math.sin(f) * side }; };
       F.orb(at()(), { color: SU[0], core: SU[1], size: .4, life: T + .1, upd: (e, k, obj) => { const q = at()(); obj.position.set(q.x, q.y, q.z); } });
       for (const sd of [-.35, .35]) { const h2 = at(.2, sd), lead = () => { const q = h2(); return step(q, f, .8); }; F.glow(lead, { tex: 'tongue', color: F_[0], size: .7, sy: 1.5, follow: lead, life: T + .1, hold: true, pulse: 16 }); F.ribbon(lead, { color: F_[1], width: .14, len: 14, life: T + .5 }); }
       F.ribbon(at(), { color: SU[0], width: .35, len: 20, life: T + .6 });
@@ -99,7 +99,8 @@ export const LOOKS4 = {
     windup: windup('time'),
     impact(c) {
       const F = LG(c), get = heroAt(c, .6);
-      F.sigil(get, { kind: 'gear', color: T_[0], r: .9, vertical: true, face: c.p.facing, follow: get, life: 1.3, spin: -4, op: .7 });
+      F.sigil(feetOf(c), { kind: 'clock', color: T_[0], r: 1.3, follow: feetOf(c), life: 1.6, spin: -2, op: .7, out: .2 });
+      F.sigil(get, { kind: 'gear', color: T_[0], r: 1.05, vertical: true, face: c.p.facing, follow: get, life: 1.3, spin: -4, op: .7 });
       for (const [dx, r0, sp] of [[-.7, .45, 6], [.7, .38, -7]]) { const q = () => { const P = get(); return P ? { x: P.x + Math.cos(c.p.facing) * dx, y: P.y + .4, z: P.z - Math.sin(c.p.facing) * dx } : null; }; F.sigil(q, { kind: 'gear', color: T_[1], r: r0, vertical: true, face: c.p.facing, follow: q, life: 1.2, spin: sp, op: .55 }); }
       F.motes({ n: 14, colors: [T_[1], T_[0]], center: heroAt(c, .5)(), life: [.5, .8], size: [.05, .09], drag: 0, swirl: -4, at: () => { const a = rnd(0, TAU); return { x: Math.cos(a) * 1.1, y: rnd(-.6, .8), z: Math.sin(a) * 1.1 }; }, vel: (i, st) => ({ x: -st.x * 1.2, y: 0, z: -st.z * 1.2 }) });
       F.glow(get, { color: '#ffffff', size: 1.4, sy: 1.8, life: .5, op: .4 });
@@ -108,7 +109,7 @@ export const LOOKS4 = {
   // three small note-runes orbiting her head, bobbing to a beat
   wiz4_muse: { el: 'light', look: () => ({
     windup(c) { const F = FX(c), hf = c.rec.animation_spec.hit_frame_s; gather(F, 'light', handOf(c, -1, 1.3), hf); every(F, Math.floor(hf / .3), .3, (i) => F.glyph(handOf(c, -1, 1.3)(), '♪', { color: '#e8d0ff', size: .28, life: .8, rise: .7 })); },
-    impact(c) { const F = LG(c), d = lifeOf(c); for (let i = 0; i < 3; i++) { const base = orbit(heroAt(c, 1.12), .45, 1.8, 0, i * TAU / 3), t0 = performance.now(), at = () => { const q = base(); return q ? { x: q.x, y: q.y + Math.abs(Math.sin((performance.now() - t0) / 1000 * 4 + i)) * .12, z: q.z } : null; }; F.glyph(at(), ['♪', '♫', '♩'][i], { color: i === 1 ? '#e8d0ff' : L_[0], size: .3, follow: at, life: d, rise: 0, vx: 0, vz: 0 }); } F.ring(feet(c.p), { color: L_[0], r0: .3, r1: 1.8, life: .5 }); },
+    impact(c) { const F = LG(c), d = lifeOf(c); F.sigil(feetOf(c), { kind: 'star', color: '#e8d0ff', r: 1.1, follow: feetOf(c), life: d, spin: .4, op: .6, out: .1 }); for (let i = 0; i < 3; i++) { const base = orbit(heroAt(c, 1.12), .6, 1.8, 0, i * TAU / 3), t0 = performance.now(), at = () => { const q = base(); return q ? { x: q.x, y: q.y + Math.abs(Math.sin((performance.now() - t0) / 1000 * 4 + i)) * .12, z: q.z } : null; }; F.glyph(at(), ['♪', '♫', '♩'][i], { color: i === 1 ? '#e8d0ff' : L_[0], size: .3, follow: at, life: d, rise: 0, vx: 0, vz: 0 }); } F.ring(feet(c.p), { color: L_[0], r0: .3, r1: 1.8, life: .5 }); },
   }) },
   // a green column over her, a serpent of light circling her (the long breath, channelled)
   wiz4_breath: { el: 'life', look: () => ({
