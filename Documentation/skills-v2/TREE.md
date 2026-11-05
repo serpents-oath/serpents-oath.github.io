@@ -47,7 +47,7 @@ The ladder is `define.js SP_LADDER`: what a node costs by its place in the job.
 
   The pool always sits between half the job and the whole job (validated), which makes a build a choice.
 - **The veteran points arrive when the next job is taken**, so the earlier job can be completed later. Nothing is lost by advancing.
-- **Points are earned by level inside the tier.** The pool is spread evenly from the tier's first level to the next tier's first level: a point roughly every 2 levels in T1, and every 4-6 levels later. The exact schedule is in work package S.
+- **Points are earned by level inside the tier.** The pool is spread evenly from the tier's first level to the next tier's first level: a point roughly every 2 levels in T1, and every 4-6 levels later. The exact schedule (`tree.js spEarned`, the same integer arithmetic as the SQL `private.v2_sp_earned`): 1 point on the tier's first level, then `1 + floor((pool - 1) x (level - first) / (last - first))`, the whole pool on the tier's last level (39, 79, 149, 199, 300).
 - **Respec.** One free reset per job advancement. After that, a reset costs drachmas (the existing economy). Learnt nodes return their points; bound slots that lose their skill are cleared.
 
 ## 4. The wizard's paths
@@ -65,7 +65,7 @@ Today skills are bought with drachmas and quests (`skillecon.js`). There are two
 1. **Points replace drachma prices for core skills.** The tree becomes the only way to learn core skills. Drachmas pay for respecs. Lessons and gifts become sources of *points*, not of skills.
 2. **Points on top of drachmas.** A node needs both its points and today's price. This is slower, and it keeps the gold sink.
 
-**Recommendation:** option 1. The brief's tree is a points tree, and two currencies for one node is a lot to explain. The economy keeps its sinks in respecs and in the mobility and ultimate quests.
+**Recommendation:** option 1. It is built as the default and is ONE switch: `js/skillsv2/tree.js PRICE_MODE` for the page, `private.v2_tree_config` (`mode`) for the server. The brief's tree is a points tree, and two currencies for one node is a lot to explain. The economy keeps its sinks in respecs and in the mobility and ultimate quests.
 
 ## 6. Server (work package S)
 
@@ -73,3 +73,9 @@ Today skills are bought with drachmas and quests (`skillecon.js`). There are two
 - An RPC `learn_v2_skill(character, skill_id)` checks three things: level, prerequisites, and the points left. The points left are computed from the level, as `SP_POOL` plus veteran points minus the points spent.
 - The node costs are a SQL table generated from the catalog, so the server never trusts the client's numbers.
 - The client degrades safely: until the RPC exists, learning stays local (dev) or uses today's `learn_job_skill` with the legacy id where one exists (`legacy_ids`).
+
+## 7. As built (packages T and S)
+
+- **Window.** The tabs are the five job tiers (the wizard: a Damage group and a Support group, a tab per tier each), not the catalog branches: a tier's prerequisites never leave it, so every connector is drawn. Rows are prerequisite depth (Roots, Step 2 ...), the last row is the shared move and ultimate (in both of the wizard's groups). The branch still orders the nodes inside a row. Categories (attack / buff incl. heal and shield / utility / mobility / ultimate) are the node's frame colour and stripe, with a legend in the bar.
+- **Client first.** Until Roy applies `20261125120000_skills_v2_points.sql`, learns are kept on the device (world save `flags.sv2t`) and queued; once `learn_v2_skill` answers, the queue goes out and the server's state wins. A paid respec waits for the server (the fee is the server's to take); the free one works locally.
+- **Backfill.** Old purchases (`job_skill_learnt`) become nodes by the same rules; what does not fit (tier, level, prerequisite, points) is listed in `private.v2_backfill_skipped` with its old fee. On the page, the old kit is carried over once per class by the same rules.
