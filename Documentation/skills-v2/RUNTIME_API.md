@@ -191,3 +191,88 @@ Both are constants at the top of `runtime.js`.
 - **Stacking.** A stacking buff refreshes its blessing, and the bar counts its stacks.
 - **The wizard's support ultimate.** It uses the catalog variant's flat +15% guard and 5% heal per second.
 - **Saves.** A learnt v2 id is not yet filtered out of saves (packages T/S).
+
+## 8. The network: what other players see (package N, `js/skillsv2/net.js`)
+
+`install.js` loads `net.js` after the runtime. `g.skillsV2.netReady` resolves to `g.skillsV2.net`. It sends no message of its own and adds nothing per frame. It uses the two messages the game already has.
+
+### The cast act (replaces §6's sending)
+
+A v2 cast goes out once, through realtime's own `queueSkill`. Realtime's pose watcher therefore knows the act was sent and sends no second `'s'` act. `p.skillAnim` is no longer hidden for a tick.
+
+| the record | the act |
+|---|---|
+| has a `legacy_ids[0]` this page knows | `[n, 'k', legacy id, dx, dz, base pose, dur, v2 id]` |
+| has none | `[n, 'k', v2 id, dx, dz, base pose, dur]`: seven fields, because an eighth would only repeat the id |
+
+- **Old pages, and pages with the switch off**, read the first seven fields. A legacy id shows its old look and the base pose. An unknown v2 id shows nothing, as on master.
+- **Pages with the switch on** take the v2 id from the eighth field, or from the third when that is a catalog id. Then the runtime does its §6 work: `ensure`, the v2 pose on the caster's body, and the look below.
+- **The hook in `realtime.js`:** `queueSkill(id, tgt, v2)`. The optional third argument is the act's eighth field. It also names the skill the pose check compares with `p.skillId`.
+
+### Remote looks: the registry
+
+A remote cast is drawn with the first of these that exists:
+
+1. **`REMOTE_LOOKS.get(skill id)`**, registered by a pack.
+2. **The pack's `overrideSkill` spec:**
+   - its `remote` field, if it has one;
+   - otherwise its `hooks` and/or `look`, replayed. An override's `run` is never replayed, because it is the whole cast, damage included.
+3. **`REMOTE_LOOKS.get(class)`**: `'warrior' | 'rogue' | 'archer' | 'wizard'`, a class-wide fallback.
+4. **The generic look:** `remotefx.js`, by shape, as before.
+
+```js
+import { registerRemoteLook } from '/js/skillsv2/net.js';   // or g.skillsV2.net.registerRemoteLook (it is the same map)
+registerRemoteLook('war2_earthsplit', { hooks: { impact(c, h, ctr, foes) { /* … */ } } });  // replayed over the generic look
+registerRemoteLook('wiz3_phoenix', (c, ctx) => { c.at(.3, 'impact', () => c.kit.flash(/* … */)); }); // a look of its own
+registerRemoteLook('rog4_smoke', false);   // always the generic remote look
+// or, in the override itself:  R.overrideSkill(id, { hooks, look, remote: false | (c, ctx) => {} | { hooks, look } })
+```
+
+Packs can register at any time, before or after `net.js` loads, without editing `net.js`.
+
+**The visual-only cast.** A replay builds the real `Cast` and runs `runStd`, but on a sandboxed core:
+
+- `strike`, `cc`, `dot`, `buff` and `emit` do nothing.
+- `targets` returns at most one stand-in foe, at the point the act says their target stood.
+- `c.p` is a copy of their body (`pos`, `facing`, `rig`, and `moveBy` moving the copy).
+- `ctx.g` is the game with `player` set to that copy. `hitEnemy`, `floatAt`, `syncHud` and the cast functions are blocked there, and writes to it are ignored.
+
+`ctx` holds the same fields as a local cast, plus `remote` (their character id), `body` (their avatar) and `target`. `applyStatuses` and `applyBuff` do nothing. `sound(kind)` plays a pack's sound by name, quietly and fading with distance. A function sound is skipped, because it might touch her state.
+
+A remote look must stay look-only:
+
+- no damage outside `strike`;
+- no change to `g.hero` or her body;
+- check `c.remote` when one hook serves both local and remote casts.
+
+A look that throws is marked broken, and that id gets the generic look from then on (`net.broken`).
+
+**Budgets:**
+
+- the caps in `remotefx.js` `RFX`: 45 m, per player, per second, off-screen;
+- at most `MAX_REPLAYS` (6) replays at once, each cut after `REPLAY_MAX_S` (12 s).
+
+### Buffs on other players and statuses on foes
+
+All of this goes through `g.skillsV2.showOn`, and nothing is sent for it.
+
+- **Their v2 buff:** the act is enough. The record's `buff.vis` (a shield's `shell_dome`) shows on the caster's body for its time, with `showOn(host, …, 'party')`.
+- **A party buff:**
+  - The `jbuff` message that `partybuff.js` already sends has kind `'v2_<id>'`, so a v2 page reads the look from the record. No `vis` field is added.
+  - On each party member it reached (where she stood, `r`, `behind`), the look shows on that member's body. `net.showPartyBuff(msg, members)` is the same path, for tests.
+  - My own blessing from the party (`'pb:v2_<id>'`) shows the record's name and look in the Buff Bar.
+- **Foes:** 4 times a second, every foe within 45 m shows its statuses with `showOn(e, entries, 'enemy')`. The enemy budget is one look, the first in `STATUS_LOOK` order. A look fades when its status ends. The statuses come from:
+  - `synergy.js activeOf` (online, shared between pages);
+  - the runtime's `e._sv2st`;
+  - the core's stun and root.
+
+`net` exposes:
+
+- `REMOTE_LOOKS`, `registerRemoteLook`, `lookOf(rec)`, `wireId(rec)`;
+- `STATUS_LOOK`, `buffVisOf(rec)`, `showPartyBuff`, `statusLooks(e, now)`;
+- `stats` (sent, legacy, recvV2, replays, generic, broken, partyLooks, foeLooks), `replays()`, `bodies`, `broken`, `sender()`.
+
+### Limits
+
+- A self buff from the old skills, and a v2 buff cast before I came into range, show only from the next cast. No state is synced for them, to save messages.
+- A pack's `run`-only override is drawn with the generic look until the pack registers a `remote` look.
