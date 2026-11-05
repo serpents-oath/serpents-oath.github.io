@@ -57,7 +57,7 @@ export function installWizard(g, api, R = api?.runtime) {
 // the Three Faces (wiz4_ult, damage): while it lasts, each blow of her spells is echoed on up to two other foes near it at 40%
 function withEcho(g, ctx, H) {
   const imp = H.impact;
-  const area = ['around', 'point', 'leap'].includes(ctx.entry?.tgt) && (ctx.entry?.radius || 0) >= 1.5 && ctx.rec.category !== 'Mobility';
+  const area = ['around', 'point', 'leap'].includes(ctx.entry?.tgt) && (ctx.entry?.radius || 0) >= 1.5 && (ctx.entry?.radius || 0) <= 8 && ctx.rec.category !== 'Mobility' && (ctx.rec.damage_or_heal_scaling?.beu_per_target > 0 || ['zone', 'ground', 'circle', 'ring'].includes(ctx.rec.vfx_spec.shape)); // (a blessing round her needs no mark on the ground)
   return { ...H, impact(c, h, ctr, foes, i) {
     imp?.(c, h, ctr, foes, i);
     if (area && !c._wzArea && ctr) { // (an area spell marks its ground once: its reach reads at the game's camera)

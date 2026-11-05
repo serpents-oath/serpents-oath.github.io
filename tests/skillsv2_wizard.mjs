@@ -183,7 +183,7 @@ if (process.env.SHEET) await section('sheet', async () => {
       const g = __g, A = g.skillsV2, R = A.runtime, C = A.catalog, J = g.jobs, { castSkill } = await import('/js/skills.js'), rec = C.skill(id), p = g.player, H = g.hero;
       if (J) Object.defineProperty(J, 'path', { get: () => path, configurable: true }); R.refresh();
       g.skillCore.cancelAll('sheet'); for (const e of [...g.skillCore.kit.live]) g.skillCore.kit.kill(e); for (const f of g.enemies) { f.dead = true; f.rig?.root && (f.rig.root.visible = false); } g.enemies.length = 0;
-      A.store.clear(); g.skillFx.buffs = []; A.refresh?.([]); // (the last cast's blessing looks off her: each frame shows its own cast)
+      A.store.clear(); g.skillFx.buffs = []; A.refresh?.([]); for (const e of g.skillFx.live || []) e.obj?.removeFromParent?.(); if (g.skillFx.live) g.skillFx.live.length = 0; // (the last cast's blessing looks off her: each frame shows its own cast)
       g.godmode = true; g.townPeace = false; p.skillT = -1; p.skillId = null; p.lift = 0; p.inv = 0;
       const yaw = g.cam.yawCur ?? g.cam.yaw ?? 0, f = yaw + Math.PI + .75; p.facing = f;
       const d = Math.max(2, Math.min(3.2, (rec.range_and_area.range_m || 3) * .5)); // (close: her and her target fill the frame)
