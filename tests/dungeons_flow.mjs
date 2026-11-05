@@ -9,7 +9,8 @@ const { chromium } = await import(PW);
 const http = await import('node:http'), fs = await import('node:fs/promises'), path = await import('node:path'), url = await import('node:url');
 const ROOT = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..');
 const PORT = +(process.env.PORT || 9661);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SLOW = +(process.env.SLOW || 1); // (a loaded machine runs the game's clock slowly: SLOW=6 waits six times as long)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * SLOW));
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + JSON.stringify(info) : ''}`); return !!cond; };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.woff2': 'font/woff2' };
@@ -32,7 +33,7 @@ const open = async (q) => {
   await sleep(800);
   return page;
 };
-const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000, polling: 200 }); return true; } catch { return false; } };
+const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000 * SLOW, polling: 200 }); return true; } catch { return false; } };
 const SHOTS = process.env.SHOTS || null; // (pictures only when asked: the disk is small)
 const shot = async (page, name) => { if (!SHOTS) return; await fs.mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name), type: 'jpeg', quality: 70 }); };
 
