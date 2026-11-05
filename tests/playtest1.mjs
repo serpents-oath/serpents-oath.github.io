@@ -63,8 +63,8 @@ await section('campaign', async () => {
   ok('3. a new journey: no weapon (bare), nothing in the hand slot or the satchel', h.bare && h.weapons.length === 0 && h.equipped === null && h.invWeapons.length === 0, h);
   ok('3. her save keeps it: bare, no weapons', h.saved.bare === true && h.saved.weapons.length === 0, { bare: h.saved.bare, weapons: h.saved.weapons });
   ok('3. no fighting before the sword (rig unarmed: no swing, no guard, no skill)', h.unarmed);
-  ok('4. Charge learnt and on the bar from the start', h.skills.includes('charge') && h.slots[0] === 'charge', { skills: h.skills, slots: h.slots });
-  ok('4. the morning list: sword, shield, dress (Charge is already hers: no temple), the purse exactly for it', JSON.stringify(h.want) === '["sword","shield","dress"]' && h.purse === 340, { want: h.want, purse: h.purse });
+  ok('4. Charge is not hers yet: bought in the temple, as ever (Roy 05.11)', !h.skills.includes('charge'), { skills: h.skills, slots: h.slots });
+  ok('4. the morning list: sword and shield (weaponsmith), dress (clothier), Charge (the temple)', ['sword','shield','dress','charge'].every((k) => h.want.includes(k)), { want: h.want, purse: h.purse });
   const f0 = await heroFootprint(page);
   ok('2. home clothes: what she adds to the frame is her own silhouette (no square of light round her)', f0.w > 8 && f0.w < 60 && f0.h < 110 && f0.fill > .25, f0);
 
@@ -87,6 +87,9 @@ await section('campaign', async () => {
   ok('3. the sword is her first weapon: in her hand, in the hand slot', !h.bare && h.weapon === 'set_hunt_sword1' && h.weapons.join() === 'set_hunt_sword1' && h.equipped === 'set_hunt_sword1', { bare: h.bare, w: h.weapon, ws: h.weapons });
   ok('1. the dress stays on', h.body === 'battle_dress');
   ok('3. the shield bought', await buy(page, 'shield'));
+  ok('4. Charge bought in the temple', await buy(page, 'charge'));
+  h = await hero(page);
+  ok('4. Charge learnt and on the bar once bought', h.skills.includes('charge'), { skills: h.skills, slots: h.slots });
   await page.waitForFunction(() => __g.flags.tutShop.done, null, { timeout: 300000 });
   await page.evaluate(() => { __g.godmode = true; __g.townPeace = false; }); await frames(page, 2);
   const cast = await page.evaluate(() => { const g = __g, p = g.player; g.hero.mp = g.hero.maxMp; p.rig.unarmed = false; const T = g.townAt; g.townAt = () => null; g.townPeace = false; const r = g.castSkillId('charge'); g.townAt = T; return { r: !!r, armed: !p.rig.unarmed }; });
@@ -102,7 +105,7 @@ await section('online dev start', async () => {
   const { page, ctx, errors } = await open('lang=en&mode=online&story=prologue&done=p_night');
   await toPlay(page);
   const h = await hero(page);
-  ok('3+4. online dev start: no weapon, Charge on the bar', h.bare && h.weapons.length === 0 && h.equipped === null && h.slots[0] === 'charge', { bare: h.bare, ws: h.weapons, slots: h.slots });
+  ok('3. online dev start: no weapon', h.bare && h.weapons.length === 0 && h.equipped === null, { bare: h.bare, ws: h.weapons });
   ok('1. online dev start: the dress bought is worn', (await buy(page, 'dress')) && (await (async () => { await frames(page, 3); return (await hero(page)).body; })()) === 'battle_dress');
   ok('online dev start: no page errors', errors.length === 0, errors.slice(0, 2).join(' | ').slice(0, 300));
   await ctx.close();

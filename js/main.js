@@ -865,7 +865,6 @@ function showSkillHow() {
   });
 }
 g.showSkillHow = showSkillHow; // (tests)
-g.skillHowSoon = () => skillHowSoon(); // (story.js: a new V knows Charge from the start, so the card comes when the morning arms her)
 function skillHowSoon() {
   if (g.skillHowShown) return;
   g.skillHowShown = true; save({ skillHowSeen: true });
@@ -2666,7 +2665,7 @@ async function startGame(sv) {
   // with no weapon (rpg.js Hero.bare: the morning's sword is her first) and with Charge learnt and on the bar (skillrules.js:
   // "the CHARGE you get at the start", the only skill before level 10); the morning's list no longer sends her to the temple for it
   const newJourney = !sv.hero && !sv.online && (!sv.story?.ch || sv.story.ch === 'prologue');
-  g.hero = new Hero(sv.hero || (newJourney ? { bare: true, skills: [FIRST_SKILL], slots: [FIRST_SKILL] } : {}));
+  g.hero = new Hero(sv.hero || (newJourney ? { bare: true } : {}));
   if (sv.hero?.devKit) g.hero.devKit = true; // Roy 29.10: the lvl= test start owns every weapon and piece: no satchel slot limit for it (satchel.js free), as the MAX code
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };
