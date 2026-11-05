@@ -106,7 +106,7 @@ export function devDungeonServer({ now = () => Date.now() / 1000, who, rnd = Mat
     dungeon_hit({ p_char: c, p_inst: i, p_dmg: dmg }) {
       const { I, M } = member(c, i);
       if (M.joined == null || M.left != null) throw err('NOT_MEMBER');
-      if (!Number.isFinite(dmg) || dmg < 0 || dmg > 1e8) throw err('HIT_INVALID');
+      if (!Number.isFinite(dmg) || dmg < 0 || dmg > DG.hitMax) throw err('HIT_INVALID');
       if (I.state !== 'boss') return { ...view(I), took: 0 };
       const rate = refDpsOf({ hp: I.hp }) * DG.capMul, burst = rate * DG.burstS;
       const cr = Math.min(burst, M.credit + rate * Math.min(60, Math.max(0, now() - (M.creditAt ?? I.bossAt ?? now()))));

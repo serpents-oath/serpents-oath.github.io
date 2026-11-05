@@ -17,7 +17,7 @@ const FAR = { x: 1e6, z: 1e6 };
 // mechanic's props and the cache instead of dungeon 1's mine (each hook returns true when it did; absent: the mine's).
 // kabeiroi.js ('forge') and anemoi.js ('storm') register theirs. Optional hooks: room(R), arena(R), mouth(E), gate(G, grp, kind),
 // mech(S, props), mechUpdate(dt, W, t, players), cache(W, props), dress(), update(dt, tt), blocked(x, z), burns(x, z) (0..1: the
-// ground hurts there), hazard(mech, people, room) (a hazard's shape), onPhase(ph, P) (the boss's phase; 0: back to the start),
+// ground hurts there), hazard(mech, people, room) (a hazard's shape), onPhase(ph, P, props) (the boss's phase; 0: back to the start),
 // sky / music / surface / fogNear / fogFar, dispose().
 export const THEMES = {};
 
@@ -171,7 +171,7 @@ export function buildDungeonRealm(g, d, instId, hooks = {}) {
       const wg = new THREE.PlaneGeometry(CW + 6, 3); wg.rotateX(-Math.PI / 2); own.push(wg);
       const water = new THREE.Mesh(wg, wm); water.position.set(0, .06, S.z1 - CL / 2 - 1.2); water.userData.fx = true; root.add(water); props.water = water;
     }
-    const A = roomOf('arena'); if (A) props.arena = { x: A.cx, z: A.cz, r: A.r, pillars: A.pillarAt || [] };
+    const A = roomOf('arena'); if (A) props.arena = { x: A.cx, z: A.cz, r: A.r, pillars: A.pillarAt || [], rods: A.rodsAt || [] }; // (rods: a theme's lightning rods, anemoi.js)
     const G = roomOf('gate'); if (G) props.antechamber = { x: G.cx, z: G.cz + 1 };
     const W = roomOf('reward');
     if (W && !X?.cache?.(W, props)) {
@@ -207,7 +207,7 @@ export function buildDungeonRealm(g, d, instId, hooks = {}) {
     root, colliders: cols, lamps, own, layout: LY, gates, props, spots, surface: X?.surface || 'cave', fogNear: X?.fogNear ?? 6, fogFar: X?.fogFar ?? 46,
     music: X?.music || 'rl_cave', drone: .7,
     sky: X?.sky || { sun: '#c8b498', sunI: .5, sky: '#a89482', ground: '#3e3024', hemiI: 1.55, fog: TH.fog || '#060508', night: .7, lamps: true }, // (a mine lit by its lanterns: dark, but the floor and the walls read)
-    theme: X, onPhase: (ph, P) => X?.onPhase?.(ph, P), burns: (x, z) => X?.burns?.(x, z) || 0, hazard: X?.hazard || null,
+    theme: X, onPhase: (ph, P) => X?.onPhase?.(ph, P, props), burns: (x, z) => X?.burns?.(x, z) || 0, hazard: X?.hazard || null,
     points: { shore: arrive, arrive, exit: FAR, mouth: { x: 0, z: E.z0 - .5 }, ...props },
     ground: () => 0,
     waterLevel: () => null,

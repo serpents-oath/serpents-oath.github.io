@@ -96,8 +96,8 @@ export const DUNGEONS = [
       { id: 'kb_anvil', kind: 'arena', r: 22, goal: 'boss', pillars: 0, channels: 4 },
       { id: 'kb_hoard', kind: 'reward', len: 12, w: 12, goal: null },
     ],
-    hp: 13862200,     // tools/dungeon_calib.mjs 2026-11-05 (cap 6): 6 x 5500.9 sustained DPS at level 60 x 420 s (DESIGN.md 7)
-    miniHp: 1485200, miniS: 45, // the Forge Warden: ~45 s for six at 60 (the same tool)
+    hp: 13885500,     // tools/dungeon_calib.mjs 2026-11-05 (cap 6): 6 x 5510.1 sustained DPS at level 60 x 420 s (DESIGN.md 7)
+    miniHp: 1487700, miniS: 45, // the Forge Warden: ~45 s for six at 60 (the same tool)
     reward: { exp: 28200, drachma: 1450, potion: 'potion_hp4', potions: 3, relics: 3, gearLv: 60, epic: .30, legendary: .04 },
     // the forge's spoils (embers, bronze, obsidian, sulphur), potions of 45-69, gear 52-60 (a little better: Epic now and then)
     loot: {
@@ -252,7 +252,7 @@ export const BOSSES = {
       chain: { kind: 'pull', w: 2, cd: 10, wind: 1.1, tele: 'l', width: 2.6, mul: .8, to: 3.2, root: .8, lost: [0, 1.2] },
       vent: { kind: 'vent', w: 1.5, cd: 7, wind: 1.0, tele: 'o', r: 9.5, half: .7, mul: 1.1, when: 'behind', lost: [.8, 0] },
       pour: { kind: 'pour', w: 2, cd: 12, wind: 1.4, tele: 'l', n: 3, width: 3, len: 20, linger: 6, dot: .15, mul: .9, expose: 3.5, exposeFrom: 1, lost: [1.0, 1.0] },
-      slag: { kind: 'slag', w: 1.5, cd: 11, wind: 1.3, tele: 'c', r: 2.6, n: [4, 6], linger: 3, dot: .1, mul: .7, lost: [.9, .9] },
+      slag: { kind: 'roots', root: .4, w: 1.5, cd: 11, wind: 1.3, tele: 'c', r: 2.6, n: [4, 6], linger: 3, dot: .1, mul: .7, lost: [.9, .9] },
       roar: { kind: 'roar', w: 0, cd: 99, wind: 1.2, adds: [['salamander', 2]] },
     },
     exposedMul: 1.6, // (its chest furnace open after a pour: damage taken x this)

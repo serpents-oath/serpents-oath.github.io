@@ -18,6 +18,7 @@ export const DG = {
   maxLifeS: 7200,      // s: no instance lives longer than this
   beatS: 10,           // s between a member's heartbeats (dungeon_beat)
   hitS: 1.5,           // s between a member's damage reports while the boss is fought
+  hitMax: 1e8,         // the most damage one report may carry (the server refuses more: HIT_INVALID)
   // the plausibility cap of a damage report (the server's tally of the boss's hit points): a character may report at most
   // capMul x the calibrated reference DPS of the dungeon's top level, plus a burst of burstS seconds' worth (ultimates, crits)
   capMul: 4, burstS: 25,

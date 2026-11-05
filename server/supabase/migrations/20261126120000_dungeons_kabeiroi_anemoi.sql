@@ -21,7 +21,7 @@ update private.online_config set value = jsonb_set(jsonb_set(jsonb_set(jsonb_set
       "loot": {"etc": [["m_stone", 0.6, 2, 4], ["m_iron", 0.5, 1, 3], ["m_spore", 0.4, 1, 3], ["m_crystal", 0.1, 1, 1], ["relic", 0.5, 1, 2]],
                "potions": [["potion_hp3", 0.85, 2, 4], ["potion_mp3", 0.6, 2, 3]],
                "gear": {"lvl": [24, 30], "chance": 0.55, "rarity": {"common": 0.83, "rare": 0.15, "epic": 0.02, "legendary": 0}}}}'::jsonb),
-    '{list,kabeiroi}', coalesce(value #> '{list,kabeiroi}', '{}'::jsonb) || '{"n": 2, "lv_min": 40, "lv_max": 60, "built": true, "hp": 13862200, "stages": 7,
+    '{list,kabeiroi}', coalesce(value #> '{list,kabeiroi}', '{}'::jsonb) || '{"n": 2, "lv_min": 40, "lv_max": 60, "built": true, "hp": 13885500, "stages": 7,
       "reward": {"exp": 28200, "drachma": 1450, "potion": "potion_hp4", "potions": 3, "relics": 3, "gear_lv": 60, "epic": 0.30, "legendary": 0.04},
       "loot": {"etc": [["m_bronze", 0.6, 2, 4], ["m_ember", 0.5, 1, 3], ["m_obsidian", 0.4, 1, 2], ["m_sulfur", 0.45, 2, 4], ["relic", 0.55, 1, 3]],
                "potions": [["potion_hp4", 0.85, 2, 4], ["potion_mp4", 0.65, 2, 3]],
