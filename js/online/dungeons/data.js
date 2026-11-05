@@ -8,7 +8,9 @@
 //   calib (how this boss's own pattern costs damage uptime: tools/dungeon_calib.mjs reads it), hp (the boss's hit points:
 //   the calibration's answer, tools/dungeon_calib.mjs; the SQL keeps the same number), built (false: a work package of
 //   Documentation/dungeons/IMPLEMENTATION_PLAN.md, not playable yet: its NPC tells so).
-// DUNGEON 1 is the only one built in this round; 2-5 carry their concept so the lobby can show them and the plan can cite them.
+// DUNGEONS 1, 4 and 5 are built (4 and 5: deep.js and its files); the others carry their concept so the lobby can show them
+// and the plan can cite them. refParty (4 and 5: 6, Roy 05.11's party cap) and weakCapS (a weak full party's ceiling) are the
+// calibration's knobs per dungeon; loot is the roller's table (Roy 05.11).
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 
 // The calibration (tools/dungeon_calib.mjs, run 2026-11-05 on master fbd0d53 + this branch; see DESIGN.md "Calibration"):
@@ -105,8 +107,8 @@ export const DUNGEONS = [
       { id: 'h_vault', kind: 'reward', len: 12, w: 14, goal: null },
     ],
     bossOff: 0,      // (it is coiled round the altar pool in the temple's middle: realm.js arena centre)
-    hp: 0, miniHp: 0, miniS: 50,
-    refParty: 6,     // (Roy 05.11: a party of up to 6 inside; HP = 6 x the reference DPS at the top x 420 s: a strong full party ~7 min)
+    hp: 1334563500, miniHp: 158876600, miniS: 50, // (tools/dungeon_calib.mjs: 6 at 150 ~7:00, 6 at 120 ~14:15, alone at 150 ~43 min)
+    refParty: 6, weakCapS: 900, // (Roy 05.11: a party of up to 6 inside; HP = 6 x the reference DPS at the top x 420 s: a strong full party ~7 min)
     reward: { exp: 432000, drachma: 6000, potion: 'potion_hp7', potions: 4, relics: 4, gearLv: 150, epic: .03, legendary: .002 },
     // Roy 05.11 (the loot roller's shape): everyone who clears gets the sure rows (chance 1); gear of the band now and then, epic
     // very rare, legendary extremely rare; existing items only (the craft's own materials of these levels, relics, draughts)
@@ -161,8 +163,8 @@ export const DUNGEONS = [
       { id: 's_hoard', kind: 'reward', len: 12, w: 14, goal: null },
     ],
     bossOff: .3,
-    hp: 0, miniHp: 0, miniS: 50,
-    refParty: 6,
+    hp: 2284871700, miniHp: 272008500, miniS: 50, // (the weak party's ceiling: 6 at 150 ~15:00, 6 at 200 ~5:13; DESIGN.md 7)
+    refParty: 6, weakCapS: 900,
     reward: { exp: 723000, drachma: 10000, potion: 'potion_hp8', potions: 5, relics: 6, gearLv: 200, epic: .035, legendary: .005 },
     // the endgame's: more of everything and the Titans' metal, still not a shortcut (a run is 7-15 min)
     loot: {

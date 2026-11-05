@@ -26,6 +26,7 @@ import { registerDungeonBosses, inShape } from './boss.js';
 import { dungeonNet } from './net.js';
 import { dungeonHud } from './ui.js';
 import { DX, fill } from './texts.js';
+import { EXT } from './ext.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const short = (id) => String(id || '').replace(/-/g, '').slice(0, 10);
@@ -42,6 +43,7 @@ export class DungeonRun {
     this.waves = {}; this.boss = null; this.mini = null; this.serverState = view.state; this.hpLeft = view.hp_left ?? d.hp;
     this.beatT = 0; this.hitT = 0; this.evT = 0; this.rmT = 0; this.hzT = 3; this.wipeT = 0; this.gone = false; this.claimed = null; this.fightStart = null;
     this.local = server.mode === 'local';
+    this.X = EXT[d.id] || null; // (dungeons 4 and 5: their own realm, mechanic, shapes and moments: deep.js)
     LEAKS.runs++; LEAKS.open++;
   }
   // ---------------------------------------------------------------- who is here
@@ -61,18 +63,18 @@ export class DungeonRun {
   // ---------------------------------------------------------------- in
   async enter() {
     const g = this.g, d = this.d;
-    registerDungeonBosses(g);
+    registerDungeonBosses(g); this.X?.register?.(g);
     this.net = dungeonNet(this.rt, this.id);
     this.hud = dungeonHud(g);
-    const R = this.R = buildDungeonRealm(g, d, this.id, {
+    const R = this.R = (this.X?.buildRealm || buildDungeonRealm)(g, d, this.id, {
       gateOpen: (i) => this.done[i],
       arenaLock: () => !!(this.boss && this.boss.engaged && !this.boss.dead && this.boss.dyingT < 0),
       winches: () => this.winches, players: () => this.people().filter((p) => !p.dead).length, now: () => this.now(),
       cacheOpen: () => !!this.claimed,
-      onGate: (G, opening) => { if (opening) this.g.ui?.toast?.(t(this.d.route[G.from].kind === 'mechanic' ? DX.sluiceOpen : this.d.route[G.from].kind === 'gate' ? DX.sealOpen : DX.roomClear), 2600); },
+      onGate: (G, opening) => { if (opening) this.g.ui?.toast?.(t(this.tx(this.d.route[G.from].kind === 'mechanic' ? 'sluiceOpen' : this.d.route[G.from].kind === 'gate' ? 'sealOpen' : 'roomClear')), 2600); },
     });
     const mech = d.route.find((r) => r.kind === 'mechanic');
-    this.winches = mech && R.props.winchSpots ? new Winches(mech.mech, R.props.winchSpots) : null;
+    this.winches = mech && R.props.winchSpots ? (this.X?.mechanic?.(mech.mech, R.props.winchSpots, this) || new Winches(mech.mech, R.props.winchSpots)) : null;
     this.ready = new ReadyCheck({ waitS: 20 });
     this.ctx = this.bossCtx();
     // the server: in (or back in)
@@ -100,6 +102,7 @@ export class DungeonRun {
     this.tele('enter', { stage: this.stage, n: (v.members || []).length, local: this.local });
     return true;
   }
+  tx(key) { return this.d.lines?.[key] || DX[key]; } // (a dungeon's own words first: data.js lines)
   spotOf(stage) { const s = this.R.spots[Math.max(0, Math.min(this.R.spots.length - 1, stage))]; return { x: s.x, z: s.z }; }
   // the server's view of the instance
   apply(v) {
@@ -119,7 +122,7 @@ export class DungeonRun {
     on('h', (p) => this.landed(p));
     on('hz', (p) => this.hazard(p));
     on('dn', () => this.checkServer());
-    on('wp', () => { if (this.boss && !this.boss.dead) { this.fightStart = null; this.boss.reset(); this.hud.bossGone(); this.g.ui?.toast?.(t(DX.wipe), 5000); } });
+    on('wp', () => { if (this.boss && !this.boss.dead) { this.fightStart = null; this.boss.reset(); this.hud.bossGone(); this.g.ui?.toast?.(t(this.tx('wipe')), 5000); } });
     on('hello', () => { if (this.host()) this.sendRoomState(); });
     on('rm', (p) => {
       if (Array.isArray(p.dead)) for (const id of p.dead.slice(0, 200)) if (typeof id === 'string' && id.startsWith(this.tag)) this.dead.add(id);
@@ -141,10 +144,10 @@ export class DungeonRun {
   addInteracts() {
     const g = this.g, R = this.R, add = (o) => { const it = g.addInteract({ ...o, cond: () => g.world.realm === R && !this.gone && (o.cond ? o.cond() : true) }); this.its.push(it); return it; };
     add({ pos: { x: R.points.mouth.x, z: R.points.mouth.z }, r: 2.4, h: 2.4, kind: 'quiet', label: () => t(DX.leave), onUse: () => this.leave() });
-    if (this.winches) R.props.winchSpots.forEach((w, i) => add({ pos: w, r: 2.2, h: 1.8, label: () => t(DX.winch), cond: () => this.roomActive('mechanic') && !this.winches.open && !this.winches.pulled[i], onUse: () => this.winchPull(i, this.now(), true) }));
+    if (this.winches) R.props.winchSpots.forEach((w, i) => add({ pos: w, r: 2.2, h: 1.8, label: () => t(this.tx('winch')), cond: () => this.roomActive('mechanic') && !this.winches.open && !this.winches.pulled[i], onUse: () => this.winchPull(i, this.now(), true) }));
     if (R.props.antechamber) add({ pos: { x: R.props.antechamber.x, z: R.props.antechamber.z - 2 }, r: 3.2, h: 2.2, label: () => t(DX.ready), cond: () => this.roomActive('gate') && !this.ready.ready.has(this.me()), onUse: () => { this.ready.say(this.me(), this.now()); this.net.send('rd', {}); } });
     if (R.props.cache) {
-      add({ pos: R.props.cache, r: 2.6, h: 1.8, label: () => t(DX.claim), cond: () => this.won && !this.claimed, onUse: () => this.claim() });
+      add({ pos: R.props.cache, r: 2.6, h: 1.8, label: () => t(this.tx('claim')), cond: () => this.won && !this.claimed, onUse: () => this.claim() });
       add({ pos: { x: R.props.cache.x, z: R.props.cache.z + 4 }, r: 2, h: 2.2, kind: 'quiet', label: () => t(DX.leave), cond: () => this.won, onUse: () => this.leave() });
     }
   }
@@ -162,6 +165,7 @@ export class DungeonRun {
     this.fight(dt);
     this.hazards(dt);
     this.lingering(dt);
+    this.X?.update?.(this, dt);
     this.objective();
     if ((this.beatT -= dt) <= 0) this.beat(false);
     if (this.host() && (this.rmT -= dt) <= 0) { this.rmT = 3; if (this.people().length > 1) this.sendRoomState(); }
@@ -177,7 +181,7 @@ export class DungeonRun {
       if (r.kind === 'reward') return;
       if (!reached) return;
       if (r.kind === 'combat') this.combat(r, i);
-      else if (r.kind === 'mechanic') { if (this.winches?.open) this.goal(i); else { const back = this.winches?.tick(this.now(), this.people().filter((p) => !p.dead).length); if (back) { this.g.ui?.toast?.(t(DX.winchBack), 2600); this.tele('mech_miss', { misses: this.winches.misses }); } this.adds(r, i); } }
+      else if (r.kind === 'mechanic') { if (this.winches?.open) this.goal(i); else { const back = this.winches?.tick(this.now(), this.people().filter((p) => !p.dead).length); if (back) { this.g.ui?.toast?.(t(this.tx('winchBack')), 2600); this.tele('mech_miss', { misses: this.winches.misses }); } this.adds(r, i); } }
       else if (r.kind === 'miniboss') this.miniboss(r, i);
       else if (r.kind === 'gate') { const ids = this.people().map((p) => p.id); if (this.ready.check(ids, this.now())) this.goal(i); }
       else if (r.kind === 'arena') { if (this.won) this.goal(i); }
@@ -226,14 +230,14 @@ export class DungeonRun {
     if (this.dead.has(name) || (this.mini && this.mini.dead && this.mini.hp <= 0)) { if (!this.done[i]) { this.goal(i); this.g.giveExp?.(Math.round(this.d.reward.exp * .12), this.mini?.pos); } return; }
     if (this.mini) return;
     const R = this.R.layout.rooms[i];
-    this.mini = this.spawn('dg_overseer', R.cx, R.cz - 2, name, { level: this.d.lv.min, hp: this.d.miniHp, ctx: this.ctx, emerge: false, fx: false });
+    this.mini = this.spawn('dg_' + (r.mini || 'overseer'), R.cx, R.cz - 2, name, { level: this.d.lv.min, hp: this.d.miniHp, ctx: this.ctx, emerge: false, fx: false });
     if (this.mini) { this.mini.maxHp = this.mini.hp = this.d.miniHp; this.mini.ctx = this.ctx; }
   }
   spawnBoss() {
     const A = this.R.props.arena; if (!A) return;
-    const name = `${this.tag}:boss`;
-    this.boss = this.spawn('dg_rootmaw', A.x, A.z - A.r * .25, name, { level: this.d.lv.min, hp: this.d.hp, ctx: this.ctx, facing: 0, fx: false });
-    if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.d.hp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, A.z - A.r * .25); }
+    const name = `${this.tag}:boss`, bz = A.z - A.r * (this.d.bossOff ?? .25);
+    this.boss = this.spawn('dg_' + (this.d.bossDef || 'rootmaw'), A.x, bz, name, { level: this.d.lv.min, hp: this.d.hp, ctx: this.ctx, facing: 0, fx: false });
+    if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.d.hp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, bz); }
   }
   // ---------------------------------------------------------------- the boss's side of it
   bossCtx() {
@@ -247,17 +251,19 @@ export class DungeonRun {
       adds: (kind, n, x, z) => { if (!self.g.netAuth?.owns?.(self.boss) && self.g.netAuth?.on?.()) return; self.addsN = (self.addsN || 0) + 1; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; self.spawn(kind, x + Math.sin(a) * 5, z + Math.cos(a) * 5, `${self.tag}:add:${self.addsN}:${k}`, { aggro: 60 }); } },
       onEngage: (e) => { if (e !== self.boss) return; self.server.call('dungeon_boss', { p_inst: self.id, p_what: 'start' }).then((v) => self.apply(v)).catch(() => {}); self.fightStart ??= self.g.time; self.g.realmCheckpoint = self.R.props.antechamber; if (self.life.state === 'run') self.life.move('boss'); self.g.ui?.toast?.(t(DX.gateShut), 3000); },
       onPhase: (e, ph) => { if (e !== self.boss) return; const P = e.B.phases[ph]; self.hud.banner(self.d.boss, P.say); self.tele('phase', { ph, s: Math.round((self.g.time || 0) - (self.fightStart ?? self.g.time)) }); },
-      fx: (kind, e) => self.fx(kind, e),
+      fx: (kind, e, x) => self.fx(kind, e, x),
     };
   }
-  fx(kind, e) {
+  fx(kind, e, x) {
     const g = this.g, TH = this.d.theme;
-    if (kind === 'stuck') { g.shake?.(.6); if (e === this.boss) g.ui?.toast?.(t(DX.exposed), 2400); }
+    if (this.X?.fx?.(this, kind, e, x)) return;
+    if (kind === 'stuck') { g.shake?.(.6); if (e === this.boss) g.ui?.toast?.(t(this.tx('exposed')), 2400); }
     if (kind === 'emerge') { g.shake?.(.5); g.fx?.spawn?.(new THREE.Vector3(e.pos.x, .4, e.pos.z), 40, { colors: [TH.rock, TH.root, '#8a7b62'], speed: 7, life: 1, gravity: 7, spread: 2.5 }); }
     if (kind === 'die') { g.flash?.(.3, TH.rootGlow || '#ffb040'); }
   }
   // a blow's shape landed (mine or the runner's word): my hero judges herself; the dust on every page
   landed(S) {
+    if (this.X?.landed?.(this, S)) return; // (its own shapes, and the blows that throw her: deep.js)
     const g = this.g, H = this.hero(); if (!S || !Number.isFinite(S.x)) return;
     const y = 0, at = new THREE.Vector3(S.x, y + .3, S.z);
     if (S.s === 'c') g.skillFx?.ring?.({ x: S.x, y, z: S.z }, { r0: .4, r1: S.r, color: this.d.theme.rootGlow || '#e0a040', life: .45 });
@@ -314,7 +320,7 @@ export class DungeonRun {
       const P = this.people();
       this.wipeT = P.length && P.every((p) => p.dead) ? this.wipeT + dt : 0;
       if (this.wipeT > 2.5) {
-        const fs = Math.round((g.time || 0) - (this.fightStart ?? g.time)); this.wipeT = 0; this.fightStart = null; B.reset(); this.hud.bossGone(); this.net.send('wp', {}); g.ui?.toast?.(t(DX.wipe), 5000);
+        const fs = Math.round((g.time || 0) - (this.fightStart ?? g.time)); this.wipeT = 0; this.fightStart = null; B.reset(); this.hud.bossGone(); this.net.send('wp', {}); g.ui?.toast?.(t(this.tx('wipe')), 5000);
         this.server.call('dungeon_boss', { p_inst: this.id, p_what: 'wipe' }).then((v) => this.apply(v)).catch(() => {});
         if (this.life.state === 'boss') this.life.move('run');
         this.tele('wipe', { s: fs });
@@ -357,17 +363,17 @@ export class DungeonRun {
     const d = this.d, i = Math.max(0, this.done.indexOf(false)), r = d.route[this.done.indexOf(false) < 0 ? d.route.length - 1 : i];
     let extra = '';
     if (r.kind === 'combat') { const w = this.waves[r.id] || 0; extra = fill(t(DX.wave), { n: Math.min(r.waves.length, w + 1), m: r.waves.length }); }
-    else if (r.kind === 'mechanic' && this.winches) { const n = this.winches.turned; extra = n ? fill(t(DX.winchHeld), { n: this.winches.n - n }) : `${n}/${this.winches.n}`; }
+    else if (r.kind === 'mechanic' && this.winches) { const n = this.winches.turned; extra = this.X?.objective?.(this, r) ?? (n ? fill(t(this.tx('winchHeld')), { n: this.winches.n - n }) : `${n}/${this.winches.n}`); }
     else if (r.kind === 'gate') { const ids = this.people().map((p) => p.id), n = ids.filter((id) => this.ready.ready.has(id)).length, s = this.ready.countdown(this.now()); extra = s == null ? `${n}/${ids.length}` : fill(t(DX.readyWait), { n, m: ids.length, s }); }
     const goal = this.won ? 'reward' : r.goal;
-    this.hud.objective(this.won ? 'reward' : r.id, goal, extra);
+    this.hud.objective(this.won ? (d.route.find((x) => x.kind === 'reward')?.id || 'reward') : r.id, goal, extra);
   }
   winchPull(i, tt, mine) {
     if (!this.winches || !Number.isFinite(tt)) return;
     const res = this.winches.pull(i, tt, mine ? this.me() : null, this.people().filter((p) => !p.dead).length);
     if (mine && res !== 'already' && res !== 'bad') this.net.send('w', { i, t: tt });
     if (res === 'open') { const mi = this.d.route.findIndex((r) => r.kind === 'mechanic'); this.goal(mi); this.tele('mech', { misses: this.winches.misses, window: this.winches.window(1) }); }
-    else if (res === 'held' && mine) this.g.ui?.toast?.(fill(t(DX.winchHeld), { n: this.winches.n - this.winches.turned }), 2000);
+    else if (res === 'held' && mine) this.g.ui?.toast?.(fill(t(this.tx('winchHeld')), { n: this.winches.n - this.winches.turned }), 2000);
   }
   // ---------------------------------------------------------------- out
   async leave({ why = 'left' } = {}) {
@@ -393,6 +399,7 @@ export class DungeonRun {
     for (const e of [...g.enemies]) if (e.dgRun === this.id || String(e.netId || '').startsWith(this.tag)) e.dispose();
     g.enemies = g.enemies.filter((e) => !e.dead);
     for (const h of this.hz) h.tele?.kill(); this.hz = []; this.patches = [];
+    this.X?.cleanup?.(this);
     for (const it of this.its) g.removeInteract(it); this.its = [];
     for (const o of this.offs) o?.(); this.offs = [];
     this.net?.dispose(); this.hud?.dispose();

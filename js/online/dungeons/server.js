@@ -129,7 +129,7 @@ export function devDungeonServer({ now = () => Date.now() / 1000, who, rnd = Mat
       if (!['done', 'closed'].includes(I.state) || I.doneAt == null) throw err('NOT_DONE');
       if (!M.eligible) throw err('NOT_ELIGIBLE');
       let R = rewards.get(key(i, c)), fresh = false;
-      if (!R) { const d = byId(I.dungeon); R = { reward: rollReward(d, rnd, 'potion_hp3'), acked: null, gear: null }; rewards.set(key(i, c), R); fresh = true; L(i, c, 'reward', R.reward); }
+      if (!R) { const d = byId(I.dungeon); R = { reward: rollReward(d, rnd, d.reward?.potion || 'potion_hp3'), acked: null, gear: null }; rewards.set(key(i, c), R); fresh = true; L(i, c, 'reward', R.reward); }
       return { ok: true, instance: i, reward: R.reward, fresh, acked: R.acked != null, dungeon: I.dungeon };
     },
     dungeon_ack({ p_char: c, p_inst: i, p_gear: gid }) {

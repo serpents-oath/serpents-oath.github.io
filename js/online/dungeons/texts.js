@@ -92,6 +92,22 @@ export const ROOM = {
   gate: L('חותם השורשים', 'The Root Seal', 'El Sello de Raíces'),
   arena: L('המאורה', 'The Lair', 'La Guarida'),
   reward: L('מטמון הכסף', 'The Silver Cache', 'El Alijo de Plata'),
+  // dungeon 4: the Drowned Reliquary of Helike
+  h_stair: L('המדרגות הטבועות', 'The Drowned Stair', 'La Escalera Ahogada'),
+  h_streets: L('הרחובות השקועים', 'The Sunken Streets', 'Las Calles Hundidas'),
+  h_locks: L('שערי הגאות', 'The Tide Locks', 'Las Esclusas de la Marea'),
+  h_strategos: L('חצר הסטרטגוס', 'The Strategos\' Court', 'El Patio del Estratego'),
+  h_seal: L('חותם המקדש', 'The Temple Seal', 'El Sello del Templo'),
+  h_temple: L('מקדש פוסידון הליקוניוס', 'The Temple of Poseidon Helikonios', 'El Templo de Poseidón Helikonios'),
+  h_vault: L('ארון השרידים', 'The Reliquary', 'El Relicario'),
+  // dungeon 5: the Starfall Abyss
+  s_rift: L('שפת השבר', 'The Rift\'s Edge', 'El Borde de la Grieta'),
+  s_isles: L('האיים הנסחפים', 'The Drifting Isles', 'Las Islas a la Deriva'),
+  s_orrery: L('האורררי', 'The Orrery', 'El Planetario'),
+  s_shade: L('משמרת אסטריה', 'Asteria\'s Watch', 'La Vigilia de Asteria'),
+  s_gate: L('שער השבר', 'The Rift Gate', 'La Puerta de la Grieta'),
+  s_throne: L('הכס השבור', 'The Broken Throne', 'El Trono Roto'),
+  s_hoard: L('אוצר הכוכבים', 'The Star Hoard', 'El Tesoro Estelar'),
 };
 export const say = (o, lang = 'en') => (o ? o[lang] ?? o.en ?? '' : '');
 // a refusal as she reads it: the code's line with the member's name and the dungeon's levels

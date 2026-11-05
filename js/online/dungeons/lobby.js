@@ -11,6 +11,7 @@ import { makeBlacksmith } from '../../cast.js';
 import { t, NAMES } from '../../i18n.js';
 import { DG } from './rules.js';
 import { DX, fill } from './texts.js';
+import { EXT } from './ext.js';
 
 const TAU = Math.PI * 2;
 const CANDS = [[2.2, 62], [2.6, 62], [1.8, 66], [3.0, 64], [1.4, 70], [3.4, 70], [.9, 72], [4.0, 72], [5.0, 66], [5.6, 70]]; // [bearing, metres]
@@ -49,12 +50,15 @@ export function installLobbies(g, list, { onTalk }) {
   const build = (L0) => {
     const at = L0.at, W = g.world, grp = new THREE.Group(), y = W.ground(at.x, at.z);
     grp.position.set(at.x, y, at.z); grp.rotation.y = at.face; // (local -z: the mouth behind him, away from the village; +z: the circle, toward it)
+    const X = EXT[L0.d.id], own = X?.lobby ? X.lobby(grp, L0) || [] : null; // (dungeons 4 and 5: their own way in, deep.js)
     // the mouth: a rock mound and a timber frame over a dark way down
-    for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.6, r = 4.2; box(grp, 2.4, 2 + (i % 3) * .8, 2, i % 2 ? '#5a4c3c' : '#6a5a48', Math.sin(a) * r, 1.1, -6 + Math.cos(a) * r * .5).rotation.y = a; }
-    box(grp, 3.6, 3, .4, '#120c08', 0, 1.5, -6.4);
-    for (const sx of [-1, 1]) box(grp, .35, 3.4, .35, '#6a4a2a', sx * 1.9, 1.7, -6);
-    box(grp, 4.4, .4, .45, '#5a3c22', 0, 3.4, -6);
-    for (let i = 0; i < 6; i++) box(grp, .14, .1, 2.2, '#4a4a50', (i % 2 ? .6 : -.6), .05, -3.6 + Math.floor(i / 2) * 2.2); // (the rails out of it)
+    if (!own) for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.6, r = 4.2; box(grp, 2.4, 2 + (i % 3) * .8, 2, i % 2 ? '#5a4c3c' : '#6a5a48', Math.sin(a) * r, 1.1, -6 + Math.cos(a) * r * .5).rotation.y = a; }
+    if (!own) {
+      box(grp, 3.6, 3, .4, '#120c08', 0, 1.5, -6.4);
+      for (const sx of [-1, 1]) box(grp, .35, 3.4, .35, '#6a4a2a', sx * 1.9, 1.7, -6);
+      box(grp, 4.4, .4, .45, '#5a3c22', 0, 3.4, -6);
+    }
+    if (!own) for (let i = 0; i < 6; i++) box(grp, .14, .1, 2.2, '#4a4a50', (i % 2 ? .6 : -.6), .05, -3.6 + Math.floor(i / 2) * 2.2); // (the rails out of it)
     // the gathering circle: a ring of white stones and a faint gold ring of light
     const ringMat = new THREE.MeshBasicMaterial({ color: '#ffd878', transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide });
     const rg = new THREE.RingGeometry(DG.lobbyR * .55 - .25, DG.lobbyR * .55, 64); rg.rotateX(-Math.PI / 2);
@@ -63,14 +67,14 @@ export function installLobbies(g, list, { onTalk }) {
     // a signpost with the dungeon's colours
     tcyl(grp, .08, .1, 2.6, '#6a4a2a', 3.4, 1.3, -2.6, 6); box(grp, 1.4, .5, .1, '#8a6a42', 3.4, 2.3, -2.6); cone(grp, .15, .4, L0.d.theme.rootGlow || '#e0a040', 3.4, 2.75, -2.6, 4);
     g.scene.add(grp);
-    const rig = makeBlacksmith(); rig.root.position.set(L0.npcAt.x, W.ground(L0.npcAt.x, L0.npcAt.z), L0.npcAt.z); rig.root.rotation.y = at.face; g.scene.add(rig.root);
-    L0.props = { grp, ring, ringMat, rg }; L0.rig = rig; L0.st = { moving: false, talk: false };
+    const rig = X?.npc?.() || makeBlacksmith(); rig.root.position.set(L0.npcAt.x, W.ground(L0.npcAt.x, L0.npcAt.z), L0.npcAt.z); rig.root.rotation.y = at.face; g.scene.add(rig.root);
+    L0.props = { grp, ring, ringMat, rg, own: own || [] }; L0.rig = rig; L0.st = { moving: false, talk: false };
     g.speakers && (g.speakers[L0.key] = rig);
   };
   const unbuild = (L0) => {
     if (!L0.rig) return;
     L0.rig.root.removeFromParent(); L0.rig = null;
-    L0.props.grp.removeFromParent(); L0.props.ringMat.dispose(); L0.props.rg.dispose(); L0.props = null;
+    L0.props.grp.removeFromParent(); L0.props.ringMat.dispose(); L0.props.rg.dispose(); for (const o of L0.props.own) o.dispose?.(); L0.props = null;
     if (g.speakers) delete g.speakers[L0.key];
   };
   let tick = 0;
@@ -93,6 +97,7 @@ export function installLobbies(g, list, { onTalk }) {
         let da = want - r.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); r.rotation.y += da * Math.min(1, dt * 3);
         L0.st.talk = !!g._dgWin; animateRig(L0.rig, dt, L0.st);
         L0.props.ringMat.opacity = .2 + .12 * Math.sin((g.time || 0) * 2);
+        EXT[L0.d.id]?.lobbyTick?.(L0, dt);
       }
     },
     // the lobby's gathering circle in world space (rules.js entryCheck `at`)
