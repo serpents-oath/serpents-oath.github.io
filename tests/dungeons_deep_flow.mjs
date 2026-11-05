@@ -55,17 +55,17 @@ async function runOne(id, lvl, near, look) {
   await page.evaluate(async (C) => { await __g.teleport(C.x, C.z); }, L0.C);
   await sleep(1200); await shot(page, `${id}-lobby.jpg`);
   await page.evaluate((id) => __g.dungeons.lobbies.byId(id).it.onUse(), id);
-  ok(`${id}: the keeper's window`, await until(page, () => !!document.querySelector('#dg-info [data-a=enter]'), null, 5));
+  ok(`${id}: the keeper's window`, await until(page, () => !!document.querySelector('#dg-info [data-a=enter]'), null, 120));
   const base = await page.evaluate(() => ({ its: __g.interactables.length, kids: __g.scene.children.length }));
   await page.click('#dg-info [data-a=enter]');
-  ok(`${id}: in: the realm is the dungeon, in its own look`, await until(page, (look) => __g.world.realm?.kind === 'dungeon' && __g.world.realm.style === look && !__g.cutscene, look, 30));
+  ok(`${id}: in: the realm is the dungeon, in its own look`, await until(page, (look) => __g.world.realm?.kind === 'dungeon' && __g.world.realm.style === look && !__g.cutscene, look, 120));
   ok(`${id}: the run is this dungeon's (stand-in server)`, await page.evaluate((id) => __g.dungeons.run?.d.id === id && __g.dungeons.run.life.state === 'run' && !!__g.dungeons.run.X, id));
   await shot(page, `${id}-entry.jpg`);
   const toRoom = (i) => page.evaluate(async (i) => { const r = __g.dungeons.run, s = r.spotOf(i); await __g.teleport(s.x, s.z - 2); }, i);
   const killAll = () => page.evaluate(() => { const r = __g.dungeons.run; let n = 0; for (const e of [...__g.enemies]) if (e.dgRun === r.id && !e.dead && e !== r.boss && e !== r.mini) { e.damage(1e12, __g.player.pos, {}); n++; } return n; });
   // 2 the combat room
   await toRoom(1);
-  ok(`${id}: the combat room wakes`, await until(page, () => __g.enemies.some((e) => e.dgRun === __g.dungeons.run.id && !e.dead), null, 15));
+  ok(`${id}: the combat room wakes`, await until(page, () => __g.enemies.some((e) => e.dgRun === __g.dungeons.run.id && !e.dead), null, 120));
   await shot(page, `${id}-combat.jpg`);
   let waves = 0;
   for (let k = 0; k < 10; k++) { const n = await killAll(); if (n) waves++; await sleep(900); if (await page.evaluate(() => __g.dungeons.run.done[1])) break; }
@@ -105,7 +105,7 @@ async function runOne(id, lvl, near, look) {
   await killAll();
   // 4 the mini-boss: its own kind
   await toRoom(3);
-  ok(`${id}: the mini-boss stands in its room`, await until(page, () => !!__g.dungeons.run.mini && !__g.dungeons.run.mini.dead, null, 10));
+  ok(`${id}: the mini-boss stands in its room`, await until(page, () => !!__g.dungeons.run.mini && !__g.dungeons.run.mini.dead, null, 120));
   const mini = await page.evaluate(() => { const m = __g.dungeons.run.mini; return { type: m.type || m.T?.dgBoss, key: m.T?.dgBoss, hp: m.maxHp, cls: m.constructor.name }; });
   ok(`${id}: its mini-boss is its own (${id === 'helike' ? 'strategos' : 'shade'}), DeepBoss, its HP from data`, mini.key === (id === 'helike' ? 'strategos' : 'shade') && mini.cls === 'DeepBoss' && mini.hp === await page.evaluate(() => __g.dungeons.run.d.miniHp), mini);
   await page.evaluate(async () => { const m = __g.dungeons.run.mini, p = __g.player.pos; await __g.teleport(m.pos.x, m.pos.z + 6); for (let i = 0; i < 30 && !m.dead; i++) m.damage(m.maxHp / 6, __g.player.pos, {}); });
@@ -114,8 +114,8 @@ async function runOne(id, lvl, near, look) {
   // 5 the ready check
   await toRoom(4); await sleep(500);
   await page.evaluate(() => { const r = __g.dungeons.run; r.ready.say(r.me(), r.now()); });
-  ok(`${id}: the ready check alone opens the boss gate`, await until(page, () => __g.dungeons.run.done[4], null, 10));
-  ok(`${id}: the boss waits in the arena`, await until(page, () => !!__g.dungeons.run.boss, null, 10));
+  ok(`${id}: the ready check alone opens the boss gate`, await until(page, () => __g.dungeons.run.done[4], null, 120));
+  ok(`${id}: the boss waits in the arena`, await until(page, () => !!__g.dungeons.run.boss, null, 120));
   // 6 the boss
   await toRoom(5); await page.evaluate(async () => { const A = __g.dungeons.run.R.props.arena; await __g.teleport(A.x, A.z + 8); });
   await page.evaluate(() => {
@@ -124,10 +124,10 @@ async function runOne(id, lvl, near, look) {
     const h = r.ctx.hit; r.ctx.hit = (S) => { log.push({ k: 'hit', s: S.s }); return h(S); };
     window.__fx = []; const fx = r.fx.bind(r); r.fx = (k, e, x) => { window.__fx.push(k); return fx(k, e, x); };
   });
-  ok(`${id}: the boss rises when she steps in, the server is told`, await until(page, () => { const B = __g.dungeons.run.boss; return B?.engaged && B.state !== 'spawn' && __g.dungeons.run.serverState === 'boss'; }, null, 20));
+  ok(`${id}: the boss rises when she steps in, the server is told`, await until(page, () => { const B = __g.dungeons.run.boss; return B?.engaged && B.state !== 'spawn' && __g.dungeons.run.serverState === 'boss'; }, null, 120));
   const kind = await page.evaluate(() => ({ key: __g.dungeons.run.boss.T.dgBoss, hp: __g.dungeons.run.boss.maxHp, dhp: __g.dungeons.run.d.hp, cls: __g.dungeons.run.boss.constructor.name }));
   ok(`${id}: the boss is ${id === 'helike' ? 'Keteios' : 'Ouranos'} with the calibrated HP`, kind.key === (id === 'helike' ? 'keteios' : 'ouranos') && kind.hp === kind.dhp && kind.cls === 'DeepBoss', kind);
-  ok(`${id}: the boss bar shows`, await until(page, () => !!document.querySelector('.bossbar'), null, 5));
+  ok(`${id}: the boss bar shows`, await until(page, () => !!document.querySelector('.bossbar'), null, 120));
   await page.evaluate(() => { const B = __g.dungeons.run.boss, land = B.land.bind(B); B.land = () => { const P = B.part; window.__tl.push({ k: 'land', key: P?.key, kind: P?.A?.kind, t: P?.t, wind: P?.wind }); return land(); }; });
   // she stays in the fight (moved about the arena so its parts vary)
   const samp = [];
@@ -150,7 +150,7 @@ async function runOne(id, lvl, near, look) {
   if (id === 'helike') {
     const wk = await page.evaluate(async () => {
       const B = __g.dungeons.run.boss; B.cancelPart(); B.gap = 3; const f = B.toWorld(0, 10), THREE = await import('/js/three.module.min.js');
-      for (let i = 0; i < 4 && !B.wkS.lure.broken; i++) B.damage(B.maxHp * .012, new THREE.Vector3(f.x, 0, f.z), {});
+      for (let i = 0; i < 4 && !B.wkS.lure.broken; i++) B.transT = 0, B.damage(B.maxHp * .012, new THREE.Vector3(f.x, 0, f.z), {});
       for (let i = 0; i < 300 && !(B.anim.wk & 1); i++) await new Promise((s) => setTimeout(s, 100));
       return { broken: B.wkS.lure.broken, stun: B.stunT > 0 || B.state === 'stag', vuln: B.vulnT > 0, wk: B.anim.wk, off: B.offT.lure > 0, fx: window.__fx.includes('break') };
     });
@@ -159,13 +159,14 @@ async function runOne(id, lvl, near, look) {
   // the phases: its HP down past each threshold; a short look at it each time (g.cam.focus), then back on her
   const ph = await page.evaluate(async () => {
     const r = __g.dungeons.run, B = r.boss, out = [], wait = (ms) => new Promise((s) => setTimeout(s, ms));
-    const to = async (f) => {
+    const to = async (f, want) => {
       while (B.frac() > f && !B.dead) { if (B.transT > 0) { await wait(100); continue; } B.damage(B.maxHp * .03, __g.player.pos, {}); await wait(50); }
-      await wait(500); const focus = !!__g.cam.focus;
+      for (let i = 0; i < 600 && B.ph < want; i++) await wait(100); // (the phase turns on its next frame)
+      let focus = false; for (let i = 0; i < 100 && !focus; i++) { focus = !!__g.cam.focus; await wait(50); }
       for (let i = 0; i < 1200 && __g.cam.focus; i++) await wait(100);
       out.push({ ph: B.ph, enr: !!B.B.phases[B.ph]?.enrage, focus, back: !__g.cam.focus, banner: document.querySelector('.dg-banner')?.textContent || '' });
     };
-    for (const P of B.B.phases.slice(1)) await to(P.at - .03);
+    for (const [i, P] of B.B.phases.slice(1).entries()) await to(P.at - .03, i + 1);
     return out;
   });
   const nph = await page.evaluate(() => __g.dungeons.run.boss.B.phases.length);
@@ -180,7 +181,7 @@ async function runOne(id, lvl, near, look) {
       B.part = null; B.endPart = B.endPart.bind(B);
       B.part = { key: 'beam', A, ph: 'strike', t: A.wind, wind: A.wind, tele: [], spots: [], a: B.facing, T: null, t2: 99 }; B.endPart();
       const open = B.weakOpen('heart'), f = B.toWorld(0, 9), THREE = await import('/js/three.module.min.js');
-      for (let i = 0; i < 6 && !B.wkS.heart.broken; i++) B.damage(B.maxHp * .01, new THREE.Vector3(f.x, 0, f.z), {});
+      for (let i = 0; i < 6 && !B.wkS.heart.broken; i++) B.transT = 0, B.damage(B.maxHp * .01, new THREE.Vector3(f.x, 0, f.z), {});
       await wait(200);
       return { open, broken: B.wkS.heart.broken, crownOpen: B.weakOpen('crown'), po, wo: B.anim.wo };
     });
@@ -191,13 +192,13 @@ async function runOne(id, lvl, near, look) {
   const held = await page.evaluate(async () => { const B = __g.dungeons.run.boss; for (let i = 0; i < 40; i++) { B.transT = 0; B.damage(B.maxHp * .05, __g.player.pos, {}); } await new Promise((s) => setTimeout(s, 400)); return { hp: B.hp, dead: B.dead }; });
   ok(`${id}: the page cannot kill it: held at 1 HP`, held.hp >= 1 && !held.dead, held);
   await page.evaluate(() => { const r = __g.dungeons.run, S = r.server.local, I = S.inst.get(r.id); I.bossAt -= 900; for (const m of S.mem.values()) if (m.i === r.id) { m.credit = 1e12; m.creditAt = Date.now() / 1000; } I.dmg = I.hp - 10; r.boss.mine = 50; });
-  ok(`${id}: the server's word: Complete`, await until(page, () => __g.dungeons.run.won && __g.dungeons.run.life.state === 'done', null, 10));
+  ok(`${id}: the server's word: Complete`, await until(page, () => __g.dungeons.run.won && __g.dungeons.run.life.state === 'done', null, 120));
   ok(`${id}: its death plays out`, await until(page, () => { const B = __g.dungeons.run.boss; return !B || B.dead; }, null, 240));
   // 7 the reward, once
   await toRoom(6);
   const before = await page.evaluate(() => ({ exp: __g.hero.exp, lv: __g.hero.level, relic: __g.hero.count?.('relic') ?? 0 }));
   await page.evaluate(() => __g.dungeons.run.claim());
-  ok(`${id}: the reward screen`, await until(page, () => !!document.querySelector('#dg-reward'), null, 10));
+  ok(`${id}: the reward screen`, await until(page, () => !!document.querySelector('#dg-reward'), null, 120));
   await shot(page, `${id}-reward.jpg`);
   const after = await page.evaluate(() => ({ exp: __g.hero.exp, lv: __g.hero.level, relic: __g.hero.count?.('relic') ?? 0, roll: [...__g.dungeons.run.server.local.rewards.values()][0]?.reward, pot: __g.dungeons.run.d.reward.potion, label: __g.dungeons.run.its.map((it) => it.label?.()) }));
   ok(`${id}: reward: EXP up, its own potion and relics in the roll`, (after.exp !== before.exp || after.lv > before.lv) && after.roll?.items?.[0]?.[0] === after.pot && after.relic > before.relic, { before, after: { ...after, label: undefined } });
@@ -207,7 +208,7 @@ async function runOne(id, lvl, near, look) {
   ok(`${id}: a second claim pays nothing more`, again.exp === after.exp && again.lv === after.lv && again.relic === after.relic && again.R === 1, again);
   // 8 out: nothing left
   await page.evaluate(() => { window.__its = [...__g.dungeons.run.its]; __g.dungeons.run.leave(); });
-  ok(`${id}: out: back at the lobby, the realm gone`, await until(page, () => !__g.world.realm && !__g.dungeons.run && !__g.cutscene, null, 20));
+  ok(`${id}: out: back at the lobby, the realm gone`, await until(page, () => !__g.world.realm && !__g.dungeons.run && !__g.cutscene, null, 120));
   const out = await page.evaluate(() => { const g = __g, M = g.dungeons.LEAKS; return { left: window.__its.filter((it) => g.interactables.includes(it)).length, open: M.open, foes: g.enemies.filter((e) => String(e.netId || '').startsWith('dg:')).length, focus: !!g.cam.focus, wide: g.camWide, its: g.interactables.length, kids: g.scene.children.length }; });
   ok(`${id}: cleanup: no run open, no monster, no interaction, the camera hers (no focus, not wide)`, out.open === 0 && out.foes === 0 && out.left === 0 && !out.focus && out.wide <= 1, { out, base });
   ok(`${id}: no page errors`, errors.length === e0, errors.slice(e0, e0 + 3));

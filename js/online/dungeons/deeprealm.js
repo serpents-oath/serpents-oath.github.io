@@ -230,6 +230,13 @@ export function buildDeepRealm(g, d, instId, hooks = {}) {
         const cg = geo.clone(); own.push(cg); const cm = basic('#ff3a2a', 0); const crack = fxMesh(cg, cm, gp); crack.position.y = .08; crack.renderOrder = 5;
         plates.push({ gp, crack, cm, y: 0 });
       }
+      // the plates' seams in starlight (one line set, turning with them): the ring reads in the dark, and so does each plate
+      const pts = [], C = (r, i, n) => [Math.sin(i / n * TAU) * r, .1, Math.cos(i / n * TAU) * r];
+      for (const r of [PLATES.inner + .1, A.r - .1]) for (let i = 0; i < 64; i++) pts.push(...C(r, i, 64), ...C(r, i + 1, 64));
+      for (let i = 0; i < PLATES.n; i++) pts.push(...C(PLATES.inner + .1, i, PLATES.n), ...C(A.r - .1, i, PLATES.n));
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); own.push(sg);
+      const sm = new THREE.LineBasicMaterial({ color: TH.light, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false }); own.push(sm);
+      const seams = new THREE.LineSegments(sg, sm); seams.userData.fx = true; ring.add(seams);
       props.plates = { ring, list: plates };
     }
   }

@@ -148,7 +148,7 @@ export const DUNGEONS = [
       L('נקודות תורפה נחשפות עם ההתקדמות: הלב אחרי הקרן, הידיים כשהן נחות, הכתר באור האחרון.', 'Weak points show as the fight goes on: its heart after a beam, its hands while they rest, its crown in the last light.', 'Los puntos débiles aparecen con el combate: su corazón tras un rayo, sus manos al reposar, su corona en la última luz.'),
       L('האורררי: שלוש טבעות ליישר. בקבוצה הן נודדות בחזרה; לבד הן נשארות במקום ורמז מראה את הסיבוב הבא.', 'The orrery: three rings to align. With a party they drift back; alone they stay put and a hint shows the next turn.', 'El planetario: tres anillos que alinear. En grupo se desvían; en solitario se quedan y una pista muestra el siguiente giro.'),
     ],
-    theme: { style: 'starfall', rock: '#3a3050', floor: '#241c38', marble: '#6a5a8a', light: '#c0a0ff', glow: '#f0e0ff', star: '#fff2c0', rootGlow: '#b090ff', fog: '#05030c', crystal: '#d8c8ff' },
+    theme: { style: 'starfall', rock: '#4a3e66', floor: '#3a2e58', marble: '#6a5a8a', light: '#c0a0ff', glow: '#f0e0ff', star: '#fff2c0', rootGlow: '#b090ff', fog: '#05030c', crystal: '#d8c8ff' },
     route: [
       { id: 's_rift', kind: 'entry', len: 14, w: 10, goal: null },
       { id: 's_isles', kind: 'combat', len: 30, w: 20, goal: 's_clear', waves: [
