@@ -10,13 +10,14 @@
 // What it types goes into the field itself (its value, an 'input' event: the field's own checks run as for typing), at its
 // end, never past its maxlength. Send on the chat line is the chat's own Enter (online/chat.js); Done hands the focus back.
 import { t, LANG } from './i18n.js';
+import { glyph } from './padui.js';
 
 const X3 = (he, en, es) => ({ he, en, es });
 export const OSK_TEXT = {
   title: X3('מקלדת', 'Keyboard', 'Teclado'), done: X3('סיום', 'Done', 'Listo'), send: X3('שליחה', 'Send', 'Enviar'),
   space: X3('רווח', 'Space', 'Espacio'), back: X3('מחיקה', 'Delete', 'Borrar'), shift: X3('אותיות גדולות', 'Shift', 'Mayús'),
   quick: X3('הודעות מהירות', 'Quick messages', 'Mensajes rápidos'), close: X3('סגירה', 'Close', 'Cerrar'),
-  hint: X3('A הקלדה · X מחיקה · Y רווח · LB/RB שפה · Menu סיום · B סגירה', 'A type · X delete · Y space · LB/RB alphabet · Menu done · B close', 'A escribir · X borrar · Y espacio · LB/RB alfabeto · Menu listo · B cerrar'),
+  hint: X3('{A} הקלדה · {X} מחיקה · {Y} רווח · {LB}/{RB} שפה · {Menu} סיום · {B} סגירה', '{A} type · {X} delete · {Y} space · {LB}/{RB} alphabet · {Menu} done · {B} close', '{A} escribir · {X} borrar · {Y} espacio · {LB}/{RB} alfabeto · {Menu} listo · {B} cerrar'),
 };
 // the ready messages of the chat line (each in the three languages: the player's own is sent)
 export const QUICK = [
@@ -105,7 +106,7 @@ export function openOsk(target, { send = null, quick = false, onClose = null } =
   st = { el: target, send, onClose, shift: false, shiftOnce: false, alpha: LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en' };
   box = document.createElement('div'); box.className = 'padosk'; box.id = 'padosk'; box.dir = 'ltr';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', t(OSK_TEXT.title));
-  box.innerHTML = `<div class="okline"><span class="okv" dir="auto"></span></div>${quick ? `<div class="okquick" role="group" aria-label="${esc(t(OSK_TEXT.quick))}">${QUICK.map((q, i) => `<button type="button" data-q="${i}">${esc(t(q))}</button>`).join('')}</div>` : ''}<div class="okkeys"></div><p class="okhint">${esc(t(OSK_TEXT.hint))}</p>`;
+  box.innerHTML = `<div class="okline"><span class="okv" dir="auto"></span></div>${quick ? `<div class="okquick" role="group" aria-label="${esc(t(OSK_TEXT.quick))}">${QUICK.map((q, i) => `<button type="button" data-q="${i}">${esc(t(q))}</button>`).join('')}</div>` : ''}<div class="okkeys"></div><p class="okhint">${esc(t(OSK_TEXT.hint).replace(/\{(\w+)\}/g, (_, b) => glyph(b)))}</p>`;
   document.body.appendChild(box);
   box.querySelectorAll('.okquick button').forEach((b) => { b.onclick = () => { put(t(QUICK[+b.dataset.q])); oskDone(); }; });
   draw(true);

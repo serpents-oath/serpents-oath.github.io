@@ -9,7 +9,7 @@ import { fpsOn, setFps, markFrame } from './fpsmeter.js';
 import { pref, setPref, PREF_TEXT, FPS_CAPS, SPEED_RANGE, frameDue, SENS_RANGE, PAD_LAYOUTS, AIM_ASSIST } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
 import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
 import { padOn, setPad, pollPad, padArmed, onPadAuto, rumble } from './gamepad.js';
-import { bindPadWindows } from './padui.js';
+import { bindPadWindows, glyph as padGlyph } from './padui.js';
 import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad, CTL_TEXT } from './controls.js'; // Roy 31.10: mouse / keyboard only / controller
 import * as T from './terrain.js';
 import { World } from './overworld.js';
@@ -2411,7 +2411,7 @@ const padLabel = () => (padOn() ? { he: 'שלט: מופעל', en: 'Controller: O
 // a controller plugged in while the setting is off: say once where to turn it on
 addEventListener('gamepadconnected', () => { if (g.padHinted) return; g.padHinted = true; if (padArmed()) ui.toast?.(t({ he: 'זוהה שלט: לחצו על כפתור כלשהו כדי לשחק בו', en: 'Controller found: press any button to use it', es: 'Mando detectado: pulsa cualquier botón para usarlo' }), 4200); else if (!padOn()) ui.toast?.(t({ he: 'זוהה שלט: אפשר להפעיל אותו בהגדרות > שליטה', en: 'Controller found: turn it on in Settings > Controls', es: 'Mando detectado: actívalo en Ajustes > Controles' }), 4200); });
 // the first press on a pad nobody switched on or off turns it on for this session (gamepad.js); the side menu's windows (padui.js)
-onPadAuto(() => { syncFromPad(false); ui.toast?.(t({ he: 'שלט פעיל. Menu פותח את תפריט הצד', en: 'Controller on. Menu opens the side menu', es: 'Mando activo. Menu abre el menú lateral' }), 3600); });
+onPadAuto(() => { syncFromPad(false); const m = padGlyph('Menu'); ui.toast?.(t({ he: `שלט פעיל. ${m} פותח את תפריט הצד`, en: `Controller on. ${m} opens the side menu`, es: `Mando activo. ${m} abre el menú lateral` }), 3600); }); // (the pad's own name for it: Options on a PlayStation pad)
 bindPadWindows({ g, ui, online: isOnline(), openInv, closeInv, openMap, togglePause, showHowTo: () => { showHowTo(); } });
 const capLabel = () => { const c = pref('fpsCap'); return { he: PREF_TEXT.cap.he + (c || PREF_TEXT.capNone.he), en: PREF_TEXT.cap.en + (c || PREF_TEXT.capNone.en), es: PREF_TEXT.cap.es + (c || PREF_TEXT.capNone.es) }; };
 const speedPct = (v) => Math.round((v - SPEED_RANGE[0]) / (SPEED_RANGE[1] - SPEED_RANGE[0]) * 100); // (the slider's gold fill)

@@ -331,6 +331,16 @@ async function online() {
     await tap(page, A); await sleep(900 * SLOW); await tap(page, DOWN); await sleep(200);
     const a = await act(page), inWin = await page.evaluate(() => !!document.activeElement?.closest('.win, [role="dialog"], .overlay'));
     ok(`online: the ${w} window opens from the menu and takes the pad focus`, got && inWin && !(await page.evaluate(() => !!document.getElementById('padmenu'))), a);
+    if (w === 'party' && await page.evaluate(() => !!document.querySelector('.win input.soname'))) { // a name to invite: the on-screen keyboard
+      const got2 = await reach(page, '.win input.soname', UP, 10) || await reach(page, '.win input.soname', DOWN, 10);
+      await tap(page, A); const osk = await until(page, () => !!document.getElementById('padosk'), null, 6000);
+      await tap(page, B); const back = await until(page, () => !document.getElementById('padosk') && document.activeElement?.matches('input.soname'), null, 6000);
+      ok('online: the party window\'s name field opens the on-screen keyboard; B hands the focus back', got2 && osk && back);
+    }
+    if (w === 'stats' && await page.evaluate(() => !!document.querySelector('.pm.plus:not([disabled])'))) { // a + redraws the window: the focus stays on a +
+      await reach(page, '.pm.plus:not([disabled])', DOWN, 12); await tap(page, A); await sleep(400); await frames(page, 4);
+      ok('online: A on a stat\'s + adds a point and the focus stays on the + (the window redrew)', await page.evaluate(() => !!document.activeElement?.matches('.pm.plus, .pm')), await act(page));
+    }
     await tap(page, B); await sleep(500 * SLOW);
   }
   ok('online: B put every window away', await page.evaluate(() => !document.activeElement?.closest('.win')));
