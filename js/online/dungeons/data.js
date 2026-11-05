@@ -123,7 +123,7 @@ export const BOSSES = {
     soft: { from: 600, rate: .05, max: .5 },
   },
   overseer: {
-    body: 'troglodyte', size: 1.75, lvFrom: 'mid', blow: 22, speed: 3.4, radius: 1.3, height: 3.6, aggro: 24, gapS: [1.6, 2.4],
+    body: 'troglodyte', size: 1.75, lvFrom: 'min', blow: 22, speed: 3.4, radius: 1.3, height: 3.6, aggro: 24, gapS: [1.6, 2.4],
     parts: {
       slam: { kind: 'ring', w: 2, cd: 5, wind: 1.0, tele: 'c', r: 4.4, mul: 1.0 },
       sprout: { kind: 'roots', w: 2, cd: 8, wind: 1.3, tele: 'c', r: 2.0, n: [2, 3], linger: 3, dot: .08, mul: .7, root: .8 }, // (the boss's roots, smaller: the lesson)
