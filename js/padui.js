@@ -6,7 +6,11 @@
 //   bindPadWindows   main.js hands over what opens and closes the windows
 //   the side menu    Menu opens a panel on the LEFT edge (always left to right, in every language: only Hebrew text lines flip)
 //                    listing the windows; the hint line at its foot names the buttons by the connected pad's own symbols
-//   padHints         the one-line hint bar at the foot of the screen while a window is worked with the pad
+//   padHints         the one-line hint bar at the foot of the screen while a window is worked with the pad (its buttons
+//                    follow the window: the world map pans and zooms, the on-screen keyboard types)
+//   swapKbd          Roy 05.11: while the pad is the device in use, every key hint drawn as a keyboard key (<kbd>Enter</kbd>,
+//                    Esc, Space, the arrows) shows the pad's own button instead (Xbox letters, PlayStation shapes); the
+//                    keyboard or the mouse used again puts the keys back
 import { t } from './i18n.js';
 
 const X3 = (he, en, es) => ({ he, en, es });
@@ -44,6 +48,9 @@ export const PADUI = {
   chat: X3('צ׳אט', 'Chat', 'Chat'), help: X3('איך משחקים', 'How to play', 'Cómo jugar'), settings: X3('הגדרות', 'Settings', 'Ajustes'),
   bank: X3('הבנק', 'Bank', 'Banco'), trade: X3('מסחר', 'Trade', 'Comercio'),
   now: X3('פתוח', 'Open', 'Abierto'),
+  pan: X3('הזזת המפה', 'Pan', 'Mover'), zoom: X3('זום', 'Zoom', 'Zoom'), mark: X3('סימון', 'Mark', 'Marcar'),
+  type: X3('הקלדה', 'Type', 'Escribir'), del: X3('מחיקה', 'Delete', 'Borrar'), space: X3('רווח', 'Space', 'Espacio'), abc: X3('שפה', 'Alphabet', 'Alfabeto'), done: X3('סיום', 'Done', 'Listo'),
+  cont: X3('{b} להמשך', '{b} to continue', '{b} para continuar'),
 };
 
 // ---- the windows the side menu lists ----
@@ -115,7 +122,9 @@ function css() { if (document.getElementById('padui-css')) return; const s = doc
 
 const hintsHtml = (pairs) => pairs.map(([b, l]) => `<span>${b.split('/').map(chip).join('')}<b>${t(l)}</b></span>`).join('');
 const MENU_HINTS = [['A', PADUI.open], ['B', PADUI.close], ['Menu', PADUI.close]];
-const WIN_HINTS = [['A', PADUI.select], ['X', PADUI.second], ['Y', PADUI.info], ['B', PADUI.back], ['LB/RB', PADUI.wins], ['LT/RT', PADUI.tabs], ['Menu', PADUI.sidemenu]];
+const WIN_HINTS = [['A', PADUI.select], ['X', PADUI.second], ['Y', PADUI.info], ['B', PADUI.back], ['LB/RB', PADUI.tabs], ['LT/RT', PADUI.wins], ['Menu', PADUI.sidemenu]];
+const MAP_HINTS = [['A', PADUI.select], ['B', PADUI.back], ['RS', PADUI.pan], ['LT/RT', PADUI.zoom], ['X', PADUI.mark]];
+const OSK_HINTS = [['A', PADUI.type], ['X', PADUI.del], ['Y', PADUI.space], ['LB/RB', PADUI.abc], ['Menu', PADUI.done], ['B', PADUI.close]];
 
 function fillMenu() {
   if (!menu) return;
@@ -147,14 +156,36 @@ export function closeMenu() {
 export const toggleMenu = () => (menu ? (closeMenu(), false) : openMenu());
 // the open windows' marks follow what happens behind the menu
 export const refreshMenu = () => { if (menu) { const open = new Set(entries().filter((w) => w.isOpen()).map((w) => w.id)); menu.querySelectorAll('.pmi').forEach((b) => b.classList.toggle('open', open.has(b.dataset.w))); } };
-function refreshText() { if (menu) { menu.querySelector('.pmh').innerHTML = hintsHtml(MENU_HINTS); } hintKey = ''; }
+function refreshText() { if (menu) { menu.querySelector('.pmh').innerHTML = hintsHtml(MENU_HINTS); } hintKey = ''; if (swapOn) { swapKbd(false); swapKbd(true); } }
 
 // ---- the hint bar (windows) ----
-export function padHints(show) {
+export function padHints(show, root = null) {
   css();
   if (!show) { if (hintBar) hintBar.classList.add('hidden'); hintKey = ''; return; }
   if (!hintBar) { hintBar = document.createElement('div'); hintBar.className = 'padhints hidden'; hintBar.setAttribute('aria-hidden', 'true'); hintBar.dir = 'ltr'; document.body.appendChild(hintBar); }
-  const key = kind + '|' + document.documentElement.lang + '|' + (menu ? 'm' : 'w');
-  if (key !== hintKey) { hintKey = key; hintBar.innerHTML = hintsHtml(WIN_HINTS); }
-  hintBar.classList.toggle('hidden', !!menu); // (the menu carries its own hints at its foot)
+  const ctx = root?.id === 'worldmap' ? 'map' : root?.id === 'padosk' ? 'osk' : 'win';
+  const key = kind + '|' + document.documentElement.lang + '|' + (menu ? 'm' : ctx);
+  if (key !== hintKey) { hintKey = key; hintBar.innerHTML = hintsHtml(ctx === 'map' ? MAP_HINTS : ctx === 'osk' ? OSK_HINTS : WIN_HINTS); }
+  hintBar.classList.toggle('hidden', !!menu || ctx === 'osk'); // (the menu and the keyboard carry their own hints)
 }
+
+// ---- keyboard keys drawn in hints, shown as the pad's buttons while the pad is used ----
+// what each key is on the pad (the confirm button, back, the D-pad); anything else stays a key
+const KEY_PAD = { enter: 'A', space: 'A', 'רווח': 'A', esc: 'B', escape: 'B', backspace: 'B', tab: 'RB', '↑↓': '✛', '←→': '✛', '↑': '✛', '↓': '✛' };
+let swapOn = false, swapT = 0;
+export function swapKbd(onNow, now = performance.now()) {
+  if (!onNow) {
+    if (!swapOn) return; swapOn = false;
+    for (const k of document.querySelectorAll('kbd[data-key0]')) { k.textContent = k.dataset.key0; k.removeAttribute('data-key0'); k.className = k.dataset.cls0 || ''; k.removeAttribute('data-cls0'); k.removeAttribute('data-k'); if (!k.className) k.removeAttribute('class'); }
+    return;
+  }
+  if (swapOn && now - swapT < 350) return; // (a light pass a few times a second: new hints come and go with the windows)
+  swapOn = true; swapT = now;
+  for (const k of document.querySelectorAll('kbd:not(.pgl)')) {
+    const b = KEY_PAD[(k.textContent || '').trim().toLowerCase()]; if (!b) continue;
+    k.dataset.key0 = k.textContent; k.dataset.cls0 = k.className || '';
+    k.textContent = b === '✛' ? '✛' : glyph(b); k.className = `${k.className} pgl pgl-${b === '✛' ? 'D' : b}`.trim(); k.dataset.k = kind;
+  }
+}
+// the dialogue's "… to continue" with the pad's confirm button (ui.js)
+export const padContinue = () => t(PADUI.cont).replace('{b}', glyph('A'));

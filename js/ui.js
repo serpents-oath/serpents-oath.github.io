@@ -17,6 +17,7 @@ import { SKILLS, ITEMS } from './weapons.js';
 import { TIERS as POTION_TIERS, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
+import { padContinue } from './padui.js'; // Roy 05.11: the dialogue's "A to continue" with the controller's own button
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
 import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
@@ -1783,7 +1784,7 @@ export function createUI(root) {
     const txt = $('.text', dialog); const full = t(line); txt.textContent = '';
     $('.choices', dialog).innerHTML = ''; dialog.classList.remove('choice');
     dialog.classList.remove('hidden'); catcher.classList.remove('hidden');
-    $('.more', dialog).innerHTML = `<span>${tx(input.touch ? UI.contTouch : UI.contDesk)}</span><span class="arrow">▶</span>`; // (▶ at the right in every language: the layout is English's, Roy 31.10)
+    $('.more', dialog).innerHTML = `<span>${input.padUsed && !input.touch ? esc(padContinue()) : tx(input.touch ? UI.contTouch : UI.contDesk)}</span><span class="arrow">▶</span>`; // (▶ at the right in every language: the layout is English's, Roy 31.10)
     let i = 0; let done = false;
     const step = () => {
       if (i < full.length) {
@@ -2107,6 +2108,7 @@ export function createUI(root) {
       if (s) M.s = clamp(s, M.minS, M.maxS);
       M.ox = M.vw / 2 - uv[0] * M.iw * M.s; M.oy = M.vh / 2 - uv[1] * M.ih * M.s; clampView(); schedule();
     };
+    el.__centerOn = (mk) => { if (mk?._uv) M.centerOn(mk._uv); }; // (the controller: a place chosen out of sight comes into the middle, gamepad.js)
     // pan / zoom
     const ptrs = new Map(); let drag = null, pinch = null; M.moved = false;
     view.addEventListener('pointerdown', (e) => {
