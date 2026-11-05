@@ -66,13 +66,16 @@ is built on it, and no map shows it.
   - `js/online/startisle/masterdemo.js`
   - `js/online/startisle/voyage.js`
   - `server/supabase/migrations/20261123120000_starting_island.sql`
-  - `tests/startisle_flow.mjs`, `tests/startisle_spawns.mjs`, `tests/startisle_existing.mjs`, `tests/startisle_sql.mjs`
+  - `js/online/startisle/guide.js`
+  - `tests/startisle_flow.mjs`, `tests/startisle_spawns.mjs`, `tests/startisle_existing.mjs`, `tests/startisle_sql.mjs`,
+    `tests/startisle_guide.mjs`, `tests/quest_helper_steps.mjs`
   - this report
 - **Modified:**
   - `js/terrain.js`, `js/poi.js`, `js/main.js` (3 small edits), `js/maps.js`
   - `js/online/play.js`, `js/online/levels.js`, `js/online/bestiary.js`, `js/online/tutorial.js`, `js/online/jobplaces.js`,
     `js/online/mobspots.js`
   - `tests/start_fixes.mjs`: its checks of the old start beside Elaia now run with `?oldstart=1`.
+  - `js/quests.js` (quest helper: current step only; `g.questFolk` head marks), `js/ui.js` (the giver button), `tests/map_marks.mjs`
   - `server/supabase/setup.sql` (regenerated)
   - `Documentation/CHANGE_LEDGER.md`
 - **Removed:** none.
@@ -104,6 +107,35 @@ is built on it, and no map shows it.
     - `flags.si.left` stops her sailing again after she has left.
     - The server RPC makes the move atomic.
     - On load, a character with the flag who is still on the island is moved to the quay.
+
+## 6b. Guidance (Roy's second brief, 05.11)
+- **The guide** (`js/online/startisle/guide.js`) only runs on the island, after Kleon's lessons. It uses the game's own
+  channels:
+  - `ui.tip` first-time explanations (once per key; Settings > Explanations turns them off). They cover: the quest list
+    and log, the `!` and `?` over heads, the Circle, the marked quest monsters, levelling up, the satchel, skills,
+    health and mana potions, the minimap (the big map shows only the mainland), handing in, the boat, and arriving.
+  - Advice toasts: where to go at her level (the island's areas and their monster levels), how strong a hunt's monsters
+    are next to her, and a potion reminder when her health is low (at most one toast every 6 s; the potion reminder at
+    most every 75 s).
+  - The townsfolk's gold `!` / `?` / grey `?` head marks now also appear over the island's people. `Quests.drawSigns`
+    reads `g.questFolk` (a small hook in `quests.js`).
+  - A quest she can take shows a `!` on the minimap (`quests.js` `extOffer`). The island quests have explicit `takeLvl`
+    values so the minimap mark and the NPC agree.
+- **Quest monsters** are marked by the existing `mobmarks.js` arrow (`Quests.markGoals`): only the asked kinds, only
+  inside the quest's area. `tests/startisle_guide.mjs` checks this on the island.
+- **The letter quest:**
+  - Its offer and steps explain the boat at the end of Skala's pier, that the crossing is one way, and Chiron on Elaia's
+    square. Lykon says this too, in a third line.
+  - The arrow and a `!` lead to Nausithous at the pier.
+  - On arrival, a tip names Chiron and the map key.
+- **Quest helper (whole game):**
+  - Only the step she is on can be followed. `quests.js` `atGiver` / `guideOf`: `track(id, 'giver')` is refused before
+    a quest's `return` step.
+  - The tracker's "back to the giver" button shows only on that step. The arrow and the giver's map marks follow the
+    current step.
+  - A `giver` guide saved in an old save falls back to the current step.
+  - `tests/quest_helper_steps.mjs` covers campaign and online. `tests/map_marks.mjs` now expects the button only on the
+    way back.
 
 ## 7. Tests proving the new village works and the old placement is gone
 Results are on SwiftShader, local only.
