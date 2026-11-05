@@ -108,7 +108,7 @@ const LOOK = {
     damage: () => ({
       windup: windup('arcane', { up: 1.9 }),
       impact(c, h, ctr, foes) { const F = LG(c); F.ring(feet(c.p), { color: A_[0], r0: .5, r1: c.e.radius || 10, life: .6 }); for (const f of foes.slice(0, 6)) { F.beam(over(chest(c.p), .9), chest(f), { color: A_[0], core: '#ffffff', width: .14, life: .35 }); hit(F, 'arcane', chest(f), .8); } faces(F, c, A_, F_[0], 10); },
-      buff(c) { Object.assign(echoState, { mode: 'damage', until: now(c.g) + 10 }); },
+      buff(c) { if (!c.remote) Object.assign(echoState, { mode: 'damage', until: now(c.g) + 10 }); },
     }),
     support: () => ({ windup: windup('light', { up: 1.9 }), impact(c) { const F = LG(c); faces(F, c, L_, V_[0], 10, 'key'); F.ring(feet(c.p), { color: L_[0], r0: .4, r1: 3, life: .6 }); } }),
   },
@@ -139,8 +139,10 @@ for (const [id, V] of Object.entries(LOOK)) {
 }
 
 // ---------------------------------------------------------------------------------------------------------- the biting summons
+// what other players see of a summon (net.js replays hooks, never a run): her windup, then the summon for its life, no bolts
+const summonRemote = (o) => ({ look: () => ({ ...QUIET, windup: o.windup || QUIET.windup, zone(c, ctr, life) { o.start(LG(c), c, ctr, life); } }) });
 function summon(o) {
-  return (c, ctx) => {
+  return Object.assign((c, ctx) => {
     const r = ctx.rec, g = ctx.g, p = c.p, e0 = c.e, hf = r.animation_spec.hit_frame_s, dur = r.duration || 8;
     const n = Math.max(3, Math.round(dur)), beu = (r.damage_or_heal_scaling.beu_per_target || 0) / n, reach = Math.min(14, r.range_and_area.range_m || 12);
     const H = { ...QUIET, windup: o.windup || QUIET.windup };
@@ -161,7 +163,7 @@ function summon(o) {
     });
     c.at(Math.max(hf + .05, c.end - .02), null, () => ctx.sound('end'));
     return c;
-  };
+  }, { o });
 }
 export const SUMMONS = {
   // a small owl-like orb of violet light with a ring, firing small bolts (it keeps to her shoulder)
@@ -188,3 +190,4 @@ export const SUMMONS = {
     bolt(F, from, f) { F.beam(from, chest(f), { color: F_[0], core: A_[1], width: .1, life: .22, extend: .1 }); hit(F, 'fire', chest(f), .5); },
   }) },
 };
+for (const S of Object.values(SUMMONS)) S.remote = summonRemote(S.run.o);

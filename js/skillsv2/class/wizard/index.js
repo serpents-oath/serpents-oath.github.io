@@ -7,7 +7,8 @@
 // plus the Three Faces' echo (wiz4_ult: her spells echo on two more foes at 40% for 10 s), the save mapping (saves.js) and
 // g.skillsV2.wizard for the tests (cues, looks, the variant, mapSave).
 import { registerWizardPoses, setVariantSource, poseKey } from './poses.js';
-import { registerCues, play } from './sfx.js';
+import { registerCues } from './sfx.js';
+import { audio } from '../../../audio.js';
 import { QUIET, chest, LG, hit } from './common.js';
 import { LOOKS1 } from './looks1.js';
 import { LOOKS2 } from './looks2.js';
@@ -30,11 +31,13 @@ export function installWizard(g, api, R = api?.runtime) {
   const poses = registerWizardPoses();
   const cues = [], W = { recs: recs.length, looks: LOOKS, poses, cues, variant, echo: echoState, mapSave: () => mapSave(g, api, R), cueNames: {}, overridden: 0 };
   const log = (n) => { cues.push(n); if (cues.length > 400) cues.splice(0, 200); };
+  if (!audio.sfxPlay._wz) { const p0 = audio.sfxPlay; audio.sfxPlay = Object.assign(function (n, ...a) { if (typeof n === 'string' && n.startsWith('wz_')) log(n); return p0.call(this, n, ...a); }, { _wz: true }); } // (the tests read which of her cues played)
   for (const r of recs) {
     const id = r.skill_id, L0 = LOOKS[id] || ULTS[id] || SUMMONS[id], el = L0?.el || 'arcane';
     const names = registerCues(r, el, r.slot === 'ult' ? 1.3 : 1); W.cueNames[id] = names;
-    const sfx = {}; for (const k of ['cast', 'impact', 'end']) sfx[k] = () => { play(names[k]); log(names[k]); };
+    const sfx = { cast: names.cast, impact: names.impact, end: names.end }; // (names, not functions: other players' pages play them too, net.js)
     const spec = { pose: poseKey(id), sfx };
+    if (L0?.remote) spec.remote = L0.remote; // (a whole cast of its own is never replayed: its look for other players)
     if (L0?.run) spec.run = L0.run; // (a whole cast of its own: the biting summons; the ultimates choose by variant)
     if (L0?.look) spec.look = (ctx) => withEcho(g, ctx, { ...QUIET, ...L0.look(ctx) });
     else spec.hooks = { ...QUIET };
@@ -56,6 +59,7 @@ function withEcho(g, ctx, H) {
   const imp = H.impact;
   return { ...H, impact(c, h, ctr, foes, i) {
     imp?.(c, h, ctr, foes, i);
+    if (c.remote || ctx.remote) return; // (another player's cast: her own echo is not theirs)
     const E = echoState;
     if (E.mode === 'support' && E.until > (g.skillFx?.now?.() ?? g.time ?? 0) && ['Heal', 'Shield'].includes(c.rec.category) && !c._echoed) { // (the Key: her heal or shield, to the party at 40%)
       c._echoed = true; const sc = c.rec.damage_or_heal_scaling || {}, F = LG(c);

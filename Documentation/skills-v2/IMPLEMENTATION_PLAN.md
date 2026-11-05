@@ -61,7 +61,8 @@ The work is cut into packages that separate agents can take **in parallel withou
 - Each look silences the generic look's hooks (`QUIET`), so nothing of the placeholder shows under hers. Pieces that outlive her pose (impacts, zones, auras) are unowned kit pieces on their own clock.
 - The support ultimates are a cast of their own (the runtime's support blessing is one flat +15% guard / regen for every tier); their numbers come from the variant text (`ults.js` header). The Three Faces' echo is in `index.js` (`withEcho`).
 - The familiar and the torches spread `beu_per_target` over their seconds as bolts (the first on the hit frame), and keep their cooldown.
-- Not done here (stats package U): Overload's next spells, Spell Echo's echoes, evade, tenacity: their tiles and looks show, their numbers wait for `stats.js`.
+- Evade, tenacity, reflect, lifesteal and the like work from the records' buff stats (package U, `stats.js`). Not done here: Overload's next spells and Spell Echo's echoes (their tiles and looks show; their effect needs a spell-count hook).
+- Other players (package N, `net.js`): the looks replay from the overrides' hooks; her cues are named (not functions) so they replay too; the two summons give a `remote` look (the summon without its bolts). A support ultimate is drawn with its damage look on other pages: the caster's calling is not in the cast act.
 
 ## Decisions for Roy
 
