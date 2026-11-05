@@ -64,6 +64,7 @@ The work is cut into packages that separate agents can take **in parallel withou
 - Evade, tenacity, reflect, lifesteal and the like work from the records' buff stats (package U, `stats.js`). Not done here: Overload's next spells and Spell Echo's echoes (their tiles and looks show; their effect needs a spell-count hook).
 - Other players (package N, `net.js`): the looks replay from the overrides' hooks; her cues are named (not functions) so they replay too; the two summons give a `remote` look (the summon without its bolts). A support ultimate is drawn with its damage look on other pages: the caster's calling is not in the cast act.
 
+- Readability at the game camera: each light piece has a dark normal-blended "ink" copy under it (glows, rings, ground runes, shells, pillars, beams), every lasting self-buff draws its own rune under her feet, and fades are capped in seconds (a 10 s aura is there within .3 s). The contact sheet (`SHEET=dir node tests/skillsv2_wizard.mjs`) holds the world clock (`g.timeK`), lifts the opening fade, pins midday, and steps each cast by hand to its peak, so frames do not depend on the machine load. Looks that move on `performance.now()` (the chariot, ribbons) show at their start in it.
 ## Decisions for Roy
 
 1. **Mobility levels.** *Decided by Roy (05.11): 40 / 60 / 110 / 170 / 240, as proposed (already in the catalog).* The brief says "level 40", but jobs 3-5 start at 80 / 150 / 200, so a literal 40 is impossible there.
