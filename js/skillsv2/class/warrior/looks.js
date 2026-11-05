@@ -30,6 +30,8 @@ function blows(X, foes, o = {}) {
     sparks(X, m, { n: o.sparks ?? 6, colors: o.colors || ['#ffffff', C.hot, C.body], speed: o.speed ?? 4.5, up: 3 });
     if (o.dust !== false) dust(X, atFeet(X, f.pos), { n: 3, r: .5, size: .6, speed: 1.2, life: .8 });
   }
+  // the blow marks the ground under the first two it lands on (a bold, readable beat at the game's camera)
+  if (o.mark !== false) for (const f of foes.slice(0, 2)) decal(X, atFeet(X, f.pos), { kind: 'crater', r: .75, life: 1.1, op: .55, grow: .12 });
   weight(X, foes, { stop: o.stop ?? .07, shake: o.shake ?? .14 });
 }
 // a heavy blow into the ground: ring, standing wave, crack, dust, stones
@@ -187,9 +189,9 @@ const LOOK = {
       const p = c.p, f = c.origin.f, L = 10, o = c.origin;
       for (let s = 1; s <= L; s += 1.25) {
         const q = { x: o.x + Math.sin(f) * s, y: o.y, z: o.z + Math.cos(f) * s }, dl = (s / 20);
-        setTimeoutKit(X, dl, () => { decal(X, q, { kind: 'crack', r: .95, seam: '#ffb050', rot: f + rnd(-.3, .3), life: 1.8 }); dust(X, atFeet(X, q), { n: 1, r: .2, size: .9, speed: .8, up: .6, life: 1 }); if ((s | 0) % 2) rocks(X, q, { n: 1, speed: 1.2, up: 5, size: .34 }); });
+        setTimeoutKit(X, dl, () => { decal(X, q, { kind: 'crack', r: 1.4, seam: '#ffb050', rot: f + rnd(-.3, .3), life: 2.2, op: 1 }); dust(X, atFeet(X, q), { n: 1, r: .2, size: .9, speed: .8, up: .6, life: 1 }); if ((s | 0) % 2) rocks(X, q, { n: 1, speed: 1.2, up: 5, size: .34 }); });
       }
-      setTimeoutKit(X, .02, () => streak(X, { x: o.x, y: o.y + .1, z: o.z }, { x: o.x + Math.sin(f) * L, y: o.y + .1, z: o.z + Math.cos(f) * L }, { w: .3, hot: '#fff0c0', body: '#ff9a40', tailCol: X.T.deep, life: .7, sweep: .7, tail: .5, single: true, flat: true }));
+      setTimeoutKit(X, .02, () => { const ex = o.x + Math.sin(f) * L, ez = o.z + Math.cos(f) * L; streak(X, { x: o.x, y: gy(X, o.x, o.z, o.y) + .3, z: o.z }, { x: ex, y: gy(X, ex, ez, o.y) + .3, z: ez }, { w: .38, hot: '#fff0c0', body: '#ff9a40', tailCol: X.T.deep, life: 1, sweep: .55, tail: .8, flat: true, underOp: .7 }); }); // (the glowing seam: a flat blade and a standing one, so it reads over the grass)
       bloom(X, ahead(p, .9, .3), { color: X.T.glow, r: 1.2 });
       for (const f2 of foes.slice(0, 4)) setTimeoutKit(X, Math.hypot(f2.pos.x - o.x, f2.pos.z - o.z) / 20, () => { blows(X, [f2], { shake: .12 }); rocks(X, f2.pos, { n: 2, speed: 1.5, up: 6 }); });
       weight(X, [], { shake: .25, always: true });
@@ -412,7 +414,7 @@ const LOOK = {
   war4_cleaver: (X) => ({
     impact(c, h, ctr, foes) {
       const p = c.p, f = p.facing, at = foes[0] ? foes[0].pos : ahead(p, 1.8);
-      glyph(X, 'mountain', { x: at.x, y: at.y + 2.6, z: at.z }, { color: '#ffb070', r: 3.6, life: .45, depthTest: true, op: .55 });
+      glyph(X, 'mountain', { x: at.x, y: at.y + 2.1, z: at.z }, { color: '#ffb070', r: 2.6, life: .45, depthTest: true, op: .38 });
       arc(X, { at: p.pos, f: f + .3, r: 2, a0: 2.4, a1: -.4, y: 1.2, roll: 1.25, w: .65, hot: '#ffffff', body: '#ffb040', tailCol: X.T.body, life: .45, sweep: .25, tail: .8 });
       arc(X, { at: p.pos, f: f + .3, r: 2.05, a0: 2.3, a1: -.35, y: 1.2, roll: 1.25, w: .3, hot: X.T.body, body: X.T.deep, life: .5, sweep: .27, tail: .6, add: false, op: .6 });
       slam(X, at, 1.8, { crack: true, seam: '#ff5030', rocks: 4, dust: 4, foes, shake: .3 });

@@ -173,7 +173,7 @@ await section('saves', async () => {
 
 // ------------------------------------------------------------------------------------------------ the contact sheet for Roy
 await section('sheet', async () => {
-  const W0 = 300, H0 = 200, COLS = 7;
+  const W0 = 320, H0 = 214, COLS = 7;
   const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 300, q: '&skillsv2=1&gfx=high', w: W0, h: H0 });
   await quiet(page); await ready(page);
   await page.evaluate(async () => { const T = await import('/js/terrain.js'); T.initTerrain?.(); window.__T = T; });
@@ -183,8 +183,8 @@ await section('sheet', async () => {
     // a quiet field out of town (the Road of Dead Heroes), the camera close, a 3/4 view from her left: she strikes to the right
     const P = window.__T?.PLACES?.heroes; if (P && isFinite(P.x)) { p.pos.x = P.x + 6; p.pos.z = P.z + 6; p.pos.y = g.world.ground?.(p.pos.x, p.pos.z) ?? p.pos.y; }
     for (const n of Object.values(g.npcs || {})) if (n.rig?.root) n.rig.root.visible = false;
-    g.cam.zoom = .4; g.cam.pitch = .74; g.snapCam?.();
-    let freeze = false; Object.defineProperty(g, 'timeK', { configurable: true, get: () => (freeze ? 0 : window.__K ?? 2), set() {} }); window.__freeze = (v) => { freeze = v; }; // (headless frames are slow: twice the game time a frame, each step still .1 s)
+    g.cam.pitch = .74; g.snapCam?.();
+    let freeze = false; Object.defineProperty(g, 'timeK', { configurable: true, get: () => (freeze ? 0 : window.__K ?? 2), set() {} }); window.__freeze = (v) => { freeze = v; g.paused = v; }; // (paused: the frame is only drawn again, no pose laid twice on her rig) // (headless frames are slow: twice the game time a frame, each step still .1 s)
     return g.skillsV2.catalog.SKILLS.filter((x) => x.class === 'warrior').map((x) => ({ id: x.skill_id, name: x.name.en, hf: x.animation_spec.hit_frame_s, shape: x.vfx_spec.shape, tier: x.job_tier, slot: x.slot, ct: x.cast_time }));
   })).filter((it) => !process.env.SHEETIDS || process.env.SHEETIDS.split(',').includes(it.id));
   await sleep(2500); // the field's ground and props stream in
@@ -198,22 +198,22 @@ await section('sheet', async () => {
       const x0 = window.__x0 ??= p.pos.x, z0 = window.__z0 ??= p.pos.z; p.pos.x = x0; p.pos.z = z0; p.lift = 0; p.skillT = -1;
       const f0 = p.facing = g.cam.yaw + Math.PI / 2 + .45, fx = Math.sin(f0), fz = Math.cos(f0), rx = -fz, rz = fx;
       const d = it.shape === 'proj' ? 6 : it.shape === 'line' || it.shape === 'tether' ? 4.5 : it.shape === 'leap' ? 4 : 2.2;
+      g.cam.zoom = it.slot === 'ult' ? .5 : it.shape === 'proj' || it.shape === 'line' || it.shape === 'tether' ? .44 : it.shape === 'leap' || it.shape === 'ring' || it.shape === 'zone' || it.shape === 'aura' ? .4 : .32; // (close: she and her mark fill the cell)
       g.cam.focus = it.slot === 'mob' || it.shape === 'dash' || it.shape === 'leap' ? null : { x: x0 + fx * d * .45, y: p.pos.y + .9, z: z0 + fz * d * .45, k: 1 }; // (one that moves her: the camera follows her)
       window.__foes = [-1, 0, 1].map((i) => { const f = g.spawnEnemy(i ? 'boar' : 'wolf', x0 + fx * (d + Math.abs(i) * .6) + rx * i * 1.3, z0 + fz * (d + Math.abs(i) * .6) + rz * i * 1.3, { level: 100, spawnFx: false }); f.update = () => {}; f.state = 'idle'; f.hp = f.maxHp = 1e9; return f; });
       for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r));
       R.learn(it.id); H.cds = {}; H.gcd = 0; H.mp = H.maxMp = 9999;
       const { castSkill } = await import('/js/skills.js'); castSkill(g, it.id);
       // freeze the world mid-cast: a moment after the impact (the effect's best frame), in the real loop
-      const want = it.id === 'war5_ult' ? it.hf + 1.1 : it.id === 'war2_ult' || it.id === 'war3_ult' ? it.hf + .45 : it.slot === 'mob' || it.shape === 'dash' ? Math.max(.2, it.hf * .75) : it.id === 'war3_colossus' || it.id === 'war4_reprisal' || it.id === 'war5_club' ? it.hf - .08 : it.shape === 'proj' ? it.hf + .05 : (() => { const T = g.skillsV2.warrior.timing[it.id]; return T ? T.beats[Math.min(T.beats.length - 1, 2)].at + .045 : it.hf + .045; })(); // (a blow's flash lives a quarter second: just after it lands)
+      const want = it.id === 'war5_ult' ? it.hf + 1.1 : it.id === 'war2_ult' || it.id === 'war3_ult' ? it.hf + .45 : it.slot === 'mob' || it.shape === 'dash' ? Math.max(.2, it.hf * .75) : it.id === 'war3_colossus' || it.id === 'war4_reprisal' || it.id === 'war5_club' ? it.hf - .08 : it.shape === 'proj' ? it.hf + .05 : it.id === 'war2_earthsplit' ? it.hf + .3 : (() => { const T = g.skillsV2.warrior.timing[it.id]; return T ? T.beats[Math.min(T.beats.length - 1, 2)].at + .045 : it.hf + .045; })(); // (a blow's flash lives a quarter second: just after it lands)
       const t0 = performance.now();
       let frames = 0; const gt0 = g.time;
-      while (performance.now() - t0 < 150000) { const c = g.skillCore.live(it.id)[0]; if (!c || c.t >= want - .004) break; window.__K = Math.max(.15, Math.min(2, (want - c.t) / .05)); frames++; await new Promise((r) => requestAnimationFrame(r)); }
+      while (performance.now() - t0 < 150000) { const c = g.skillCore.live(it.id)[0]; if (!c || c.t >= want - .004) break; window.__K = Math.max(.15, Math.min(it.slot === 'mob' || it.shape === 'dash' || it.shape === 'leap' ? 1 : 2, (want - c.t) / .05)); frames++; /* (her hair's own physics wants small steps while she flies) */ await new Promise((r) => requestAnimationFrame(r)); }
       const c1 = g.skillCore.live(it.id)[0]; window.__K = 2;
       g.snapCam?.(); // (the follow camera's lag: she sits where it means her to)
       window.__freeze(true);
-      const rib = []; g.scene.traverse((o) => { const C = o.geometry?.attributes?.color; if (o.isMesh && C?.itemSize === 4 && o.material?.blending !== undefined) { let mx = 0; for (let i = 3; i < C.array.length; i += 4) mx = Math.max(mx, C.array[i]); const w = o.getWorldPosition(o.position.clone()); rib.push([+(w.x - p.pos.x).toFixed(1), +(w.y - p.pos.y).toFixed(1), +(w.z - p.pos.z).toFixed(1), +mx.toFixed(2), +o.material.opacity.toFixed(2), o.visible]); } });
       for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
-      return { t: c1?.t ?? null, pieces: g.skillsV2.warrior.stats.pieces[it.id] || {}, frames, ms: Math.round(performance.now() - t0), rib, gt: g.time - gt0, paused: g.paused, cut: !!g.cutscene, timeK: g.timeK };
+      return { t: c1?.t ?? null, pieces: g.skillsV2.warrior.stats.pieces[it.id] || {}, frames, ms: Math.round(performance.now() - t0), tilt: (() => { const T = p.rig?.torso; if (!T) return null; const u = T.up.clone().set(0, 1, 0).applyQuaternion(T.getWorldQuaternion(T.quaternion.clone())); return +Math.acos(Math.max(-1, Math.min(1, u.y))).toFixed(2); })(), gt: g.time - gt0, paused: g.paused, cut: !!g.cutscene, timeK: g.timeK };
     }, it).then((d) => { if (process.env.SHEETIDS) console.log('     ', it.id, JSON.stringify(d)); });
     const buf = await page.screenshot({ type: 'png' });
     tiles.push({ ...it, b64: buf.toString('base64') });

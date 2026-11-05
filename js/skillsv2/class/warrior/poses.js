@@ -21,6 +21,10 @@ function weigh(keys) {
   A.c += .03; E.p += .03; I.c = clamp(I.c + .06, 0, .48); I.p += .05; I.f += .04; F.c = clamp(F.c + .04, 0, .45); F.p += .03;
   return keys;
 }
+// the base poses that already pitch her torso well forward (models.js skillPose: 'dash' .5 rad, 'smash' .55 at its blow,
+// 'slam' a dive): their v2 keys lean half as far on top, or at the game's camera she reads as lying on the ground
+const DEEP = new Set(['dash', 'smash', 'slam']);
+const tame = (k, base) => { if (k && DEEP.has(base) && k.p > 0) { k.p *= .5; k.c = (k.c || 0) * .8; } return k; };
 // per skill: (keys) => void, editing the A E I F keys (fields: c p y r b j f k hd, h / l hand targets)
 const set = (k, o) => { for (const [n, v] of Object.entries(o)) k[n] = Array.isArray(v) ? [...v] : v; };
 const add = (k, o) => { for (const [n, v] of Object.entries(o)) { if (Array.isArray(v)) { k[n] = k[n] ? k[n].map((x, i) => x + v[i]) : [...v]; } else k[n] = (k[n] || 0) + v; } };
@@ -106,7 +110,7 @@ function multiPose(id, M, beats, dur, anticip, lang) {
     return k;
   };
   return registerPose(id, { base: base.base, family: 'war-multi', apply(r, st, t, phase) {
-    const k = bodyAt(clamp(t, 0, 1) * dur); tmp.keys[0] = tmp.keys[1] = tmp.keys[2] = tmp.keys[3] = full(k);
+    const k = tame(full(bodyAt(clamp(t, 0, 1) * dur)), base.base); tmp.keys[0] = tmp.keys[1] = tmp.keys[2] = tmp.keys[3] = k;
     const out = applyPose(r, st, tmp, HOLD, HOLD_T, { THREE, style: st?.style });
     r._sv2At = { t, phase, lang }; // (the record's own language and the cast's real phase, not the held key's)
     return out;
@@ -123,7 +127,7 @@ export function registerWarriorPoses(records, R, timing) {
       continue;
     }
     const base = poseOf(rec.animation_spec.pose), keys = weigh(base.keys.map(copyKey));
-    OWN[id]?.(keys);
+    OWN[id]?.(keys); for (const k of keys) tame(k, base.base);
     registerPose(id, { base: base.base, family: 'war-' + base.family, keys }).lang = rec.animation_spec.pose; // (registered under her id, it speaks the record's language: _sv2At.lang)
     out[id] = { pose: id, multi: false, own: !!OWN[id] };
   }

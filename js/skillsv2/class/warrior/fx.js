@@ -186,6 +186,9 @@ export function glyphTex(kind) {
   });
 }
 
+// how loud the pack reads at the game's own camera (Roy 05.11, the contact sheets: on bright sand a thin, quick stroke is not
+// there at all): strokes a third wider, every flash and stroke a third longer, hit flashes and sparks larger
+export const READ = { w: 1.3, life: 1.3, dot: 1.35, bloom: 1.3 };
 // ------------------------------------------------------------------------------------------------ the swept ribbon
 // one mesh of n segments; edge(u, out) and inner(u, out) give the two edges (world or group space); per frame the head runs
 // 0 -> 1 over `sweep` of its life, the tail trails it by `tail` (shares of the length), then everything fades out
@@ -212,7 +215,7 @@ export function ribbon(X, o) {
   const place = () => { for (let i = 0; i <= n; i++) { const u = i / n; o.edge(u, v); o.inner(u, w); P.set([v.x, v.y, v.z], i * 6); P.set([w.x, w.y, w.z], i * 6 + 3); } geo.attributes.position.needsUpdate = true; geo.computeBoundingSphere(); };
   place();
   const hot = C3(o.hot || '#ffffff'), body = C3(o.body || '#e0a050'), tail = C3(o.tailCol || o.body || '#e0a050'), cc = new THREE.Color();
-  const sweep = o.sweep ?? .35, tl = o.tail ?? .7, op = (o.op ?? 1) * X.dim, innerK = o.innerK ?? .12, life = o.life ?? .45;
+  const sweep = o.sweep ?? .35, tl = o.tail ?? .7, op = (o.op ?? 1) * X.dim, innerK = o.innerK ?? .12, life = (o.life ?? .45) * (o.headAt ? 1 : READ.life);
   if (o.parent) o.parent.add(mesh);
   const holder = o.parent ? null : mesh;
   if (o.pos) mesh.position.set(o.pos.x, o.pos.y, o.pos.z);
@@ -241,13 +244,13 @@ export function ribbon(X, o) {
 export function arc(X, o) {
   const r = o.r ?? 2, w = o.w ?? .5, a0 = o.a0 ?? -1, a1 = o.a1 ?? 1, y = o.y ?? 1;
   const at = (u, rr, out) => { const t = a0 + (a1 - a0) * u; return out.set(Math.sin(t) * rr, 0, Math.cos(t) * rr); };
-  const thick = (u) => w * Math.sin(Math.PI * u) ** .6 + (o.w0 ?? .02);
+  const thick = (u) => w * READ.w * Math.sin(Math.PI * u) ** .6 + (o.w0 ?? .02);
   return ribbon(X, { ...o, pos: { x: o.at.x, y: o.at.y + y, z: o.at.z }, rot: [o.pitch || 0, o.f || 0, o.roll || 0],
     edge: (u, out) => at(u, r + (o.out ?? 0) * thick(u), out), inner: (u, out) => at(u, r - thick(u), out) });
 }
 // a straight stroke from A to B (a thrust, a beam, a cut line): two crossed ribbons give it body from every view
 export function streak(X, A, B, o = {}) {
-  const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, L = Math.hypot(dx, dz) || 1, sx = -dz / L, sz = dx / L, w = o.w ?? .18;
+  const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, L = Math.hypot(dx, dz) || 1, sx = -dz / L, sz = dx / L, w = (o.w ?? .18) * READ.w;
   const prof = (u) => w * (o.flat ? 1 : Math.sin(Math.PI * Math.min(1, u * 1.15)) ** .5 * (1 - u * .5)) + .01;
   const pt = (u, out) => out.set(A.x + dx * u, A.y + dy * u, A.z + dz * u);
   const mk = (vert) => ribbon(X, { ...o, n: o.n ?? 16, taper: false,
@@ -273,7 +276,7 @@ export function ring(X, at, o = {}) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), own(new THREE.MeshBasicMaterial({ map: ringTex(o.inner ?? .78), color: o.color || '#ffd8a0', transparent: true, depthWrite: false, fog: false, blending: o.add === false ? THREE.NormalBlending : THREE.AdditiveBlending, side: THREE.DoubleSide })));
   m.geometry.userData.own = true; m.rotation.x = -Math.PI / 2; m.renderOrder = o.order ?? 3;
   const y = (o.y ?? groundY(X, at.x, at.z, at.y)) + (o.lift ?? .06); m.position.set(at.x, y, at.z);
-  const r0 = o.r0 ?? .3, r1 = o.r1 ?? 3, op = (o.op ?? 1) * X.dim, delay = o.delay || 0, life = (o.life ?? .5) + delay;
+  const r0 = o.r0 ?? .3, r1 = o.r1 ?? 3, op = (o.op ?? 1) * X.dim, delay = o.delay || 0, life = (o.life ?? .5) * (o.hold || o.ease ? 1 : READ.life) + delay; // (a telegraph, timed to its blow, keeps its time)
   m.visible = delay <= 0; m.scale.set(r0 * 2, r0 * 2, 1);
   notePiece(X.B, 'ring');
   return addTo(X, m, life, (e, k) => {
@@ -319,11 +322,11 @@ export function dust(X, at, o = {}) {
 }
 // sparks: hot additive dots thrown out and falling (bronze struck on bronze)
 export function sparks(X, at, o = {}) {
-  const cols = o.colors || ['#ffffff', '#ffe0a0', '#ffb050'], life = o.life ?? .5;
+  const cols = o.colors || ['#ffffff', '#ffe0a0', '#ffb050'], life = (o.life ?? .5) * READ.life;
   return dots(X, o.n ?? 8, (i, k) => {
     const a = (o.a0 ?? 0) + (o.spread ?? TAU) * Math.random() - (o.spread ? o.spread / 2 : 0), sp = (o.speed ?? 5) * rnd(.4, 1), s = softSprite(cols[i % cols.length], 1, true);
     s.renderOrder = 22; s.position.set(at.x, at.y, at.z);
-    return { s, v: new THREE.Vector3(Math.sin(a) * sp, (o.up ?? 3) * rnd(.3, 1.2), Math.cos(a) * sp), z: (o.size ?? .16) * rnd(.6, 1.2) };
+    return { s, v: new THREE.Vector3(Math.sin(a) * sp, (o.up ?? 3) * rnd(.3, 1.2), Math.cos(a) * sp), z: (o.size ?? .16) * READ.dot * rnd(.6, 1.2) };
   }, life, (ps, e, q, dt) => {
     for (const p of ps) { p.v.y -= (o.gravity ?? 12) * dt; p.v.multiplyScalar(1 - Math.min(.9, dt * 1.5)); p.s.position.addScaledVector(p.v, dt); p.s.scale.setScalar(p.z * (1 - q * .6)); p.s.material.opacity = X.dim * (1 - q * q); }
   }, o.keep);
@@ -362,7 +365,7 @@ export function trail(X, getPos, o = {}) { if (take(X.B, 10) < 10) return null; 
 export function bloom(X, at, o = {}) {
   if (!take(X.B, 1)) return null;
   const s = softSprite(o.color || '#ffe0a0', 0, true); s.renderOrder = 23; s.position.set(at.x, at.y, at.z);
-  const r = o.r ?? 1.2, life = o.life ?? .25;
+  const r = (o.r ?? 1.2) * READ.bloom, life = (o.life ?? .25) * READ.life * 1.3;
   const ent = addTo(X, s, life, (e, k) => { s.scale.setScalar(r * (.5 + easeOut(k) * .8)); s.material.opacity = (o.op ?? .9) * X.dim * (k < .15 ? k / .15 : 1 - sm((k - .15) / .85)); if (o.follow) { const P = o.follow(); if (P) s.position.set(P.x, P.y, P.z); } }, o.keep);
   noteLive(X.B, ent, 1); return ent;
 }
