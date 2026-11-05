@@ -10,16 +10,21 @@
 //   shake       the camera's shakes and jolts on heavy blows (main.js, where they are applied)
 //   dmgNums     the numbers over the heads (damage dealt and taken, blocked); EXP, healing and level-ups still show
 //   aimHint     the small aim mark on the ground at the cursor while a skill key or a bow / staff is held (mouseaim.js)
-//   fpsCap      at most this many frames a second (0: as many as the screen shows); the main loop skips frames over it
+//   fpsCap      at most this many frames a second (0: Unlimited); the main loop skips frames over it. Roy 05.11: any whole
+//               number from FPS_RANGE (30-360) the player sets (Settings > Display, fpsopts.js), not only the old 30/60/120
+//   fpsCustom   the player's own limit, kept while the limit is switched to Unlimited (so switching back restores it)
 const KEY = 'so_prefs';
-export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fpsCap: 0, aimHint: true });
-export const FPS_CAPS = [0, 30, 60, 120];
+export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fpsCap: 0, fpsCustom: 60, aimHint: true });
+export const FPS_CAPS = [0, 30, 60, 120]; // (the old presets: still valid values)
+export const FPS_RANGE = [30, 360];
+const fpsNum = (v) => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = Math.round(+v); return Number.isFinite(n) ? Math.min(FPS_RANGE[1], Math.max(FPS_RANGE[0], n)) : null; };
 const SPEED_MIN = .25, SPEED_MAX = 2.5;
 const fix = (k, v) => {
   const d = PREF_DEFAULTS[k];
   if (typeof d === 'boolean') return typeof v === 'boolean' ? v : d;
   if (k === 'camSpeed') return Number.isFinite(+v) ? Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(+v * 20) / 20)) : d;
-  if (k === 'fpsCap') return FPS_CAPS.includes(+v) ? +v : d;
+  if (k === 'fpsCap') return v === 0 || v === '0' ? 0 : fpsNum(v) ?? d;
+  if (k === 'fpsCustom') return fpsNum(v) ?? d;
   return d;
 };
 const P = (() => {

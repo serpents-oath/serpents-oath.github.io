@@ -609,6 +609,10 @@ html[lang="he"] #card .act { letter-spacing: .04em; font-family: var(--font-body
 .volrow { display: grid; grid-template-columns: 92px 1fr 56px; align-items: center; gap: 10px; color: var(--ink-2); font: 600 19px/1.2 var(--font-body); }
 .volrow .vl { text-align: left; }
 .volrow output { font: 15px/1 var(--font-num); color: var(--ink); text-align: right; }
+.fpsrow .fpsnum { width: 100%; min-width: 0; box-sizing: border-box; padding: 4px 2px; font: 15px/1 var(--font-num); color: var(--ink); text-align: center; background: var(--parch-hi); border: 2px solid var(--night); -moz-appearance: textfield; }
+.fpsrow .fpsnum::-webkit-inner-spin-button, .fpsrow .fpsnum::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.fpsrow input:disabled { opacity: .45; cursor: default; }
+.fpsbox .pduo .slab[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }
 .volrow input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 32px; margin: 0; background: transparent; cursor: var(--cur-hand, pointer); touch-action: pan-x; }
 .volrow input[type=range]::-webkit-slider-runnable-track { height: 12px; border: 2px solid var(--night); background: linear-gradient(to right, var(--bronze-hi) 0 var(--v, 100%), var(--parch-hi) var(--v, 100%) 100%); box-shadow: inset 0 -3px 0 rgba(90, 60, 20, .3); }
 .volrow input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 26px; margin-top: -9px; border: 2px solid var(--night); background: var(--gold); box-shadow: inset 0 0 0 2px var(--bronze-hi), inset 0 -5px 0 var(--bronze), 0 2px 0 var(--night); }
