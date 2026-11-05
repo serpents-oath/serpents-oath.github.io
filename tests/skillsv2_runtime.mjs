@@ -120,7 +120,7 @@ for (const mode of ['campaign', 'online']) await section(mode, async () => {
   if (mode === 'online') {
     const lk = await page.evaluate(() => {
       const J = __g.jobs; if (!J) return { none: true };
-      const R = __g.skillsV2.runtime; R.ensure('war1_thrust'); R.ensure('war3_' + 'x');
+      const R = __g.skillsV2.runtime; R.ensure('war1_thrust'); R.ensure(__g.skillsV2.catalog.jobSkills('warrior', 3)[0].skill_id);
       // her job and tier are jobs.js getters (over the stats it was given at install): stood in for here, put back after
       const dA = Object.getOwnPropertyDescriptor(J, 'active'), dT = Object.getOwnPropertyDescriptor(J, 'tier'); let a = null, b = null, c = null, job = 'archer';
       try {
