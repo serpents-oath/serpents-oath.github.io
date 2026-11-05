@@ -32,7 +32,10 @@ const open = async (q) => {
   await sleep(800);
   return page;
 };
-const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000, polling: 200 }); return true; } catch { return false; } };
+// the game's own clock: wait for g.time to move on by secs (with a long real limit)
+const gwait = (page, secs, real = 240) => page.evaluate(async ([secs, real]) => { const t0 = __g.time, r0 = performance.now(); while (__g.time - t0 < secs && performance.now() - r0 < real * 1000) await new Promise((s) => setTimeout(s, 100)); return __g.time - t0; }, [secs, real]);
+const SLOW = +(process.env.SLOW || 1); // (a loaded machine renders a few frames a second: SLOW=5 stretches every real-time limit)
+const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000 * SLOW, polling: 200 }); return true; } catch { return false; } };
 const SHOTS = process.env.SHOTS || null; // (pictures only when asked: the disk is small)
 const shot = async (page, name) => { if (!SHOTS) return; await fs.mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name), type: 'jpeg', quality: 70 }); };
 
@@ -53,7 +56,7 @@ const L0 = await page.evaluate((P) => {
 }, lob);
 ok('lobby: 60-75 m from the village, on dry ground', L0.d > 55 && L0.d < 80 && L0.dry, L0);
 ok('lobby: a map mark and a "talk" interaction', L0.pin && L0.it);
-ok('lobby: only dungeon 1 is placed (2-5 sealed)', await page.evaluate(() => __g.dungeons.lobbies.list.length === 1));
+ok('lobby: only the built dungeons have a lobby (4-5 sealed)', await page.evaluate(async () => { const { DUNGEONS } = await import('/js/online/dungeons/data.js'); return __g.dungeons.lobbies.list.length === DUNGEONS.filter((d) => d.built).length && __g.dungeons.lobbies.list[0].d.id === 'rootbound'; }));
 // 2 the window, and its refusal outside the circle
 await page.evaluate(async (C) => { await __g.teleport(C.x + 30, C.z); }, L0.C);
 await page.evaluate(() => __g.dungeons.lobbies.list[0].it.onUse());
@@ -81,7 +84,7 @@ const killAll = () => page.evaluate(() => { const r = __g.dungeons.run; let n = 
 await toRoom(1);
 ok('the hall wakes: its first wave', await until(page, () => __g.enemies.some((e) => e.dgRun === __g.dungeons.run.id && !e.dead), null, 15));
 let waves = 0;
-for (let k = 0; k < 8; k++) { const n = await killAll(); if (n) waves++; await sleep(900); if (await page.evaluate(() => __g.dungeons.run.done[1])) break; }
+for (let k = 0; k < 8; k++) { const n = await killAll(); if (n) waves++; await sleep(900); await gwait(page, .9); if (await page.evaluate(() => __g.dungeons.run.done[1])) break; }
 ok('the hall: every wave down, its gate opens', await page.evaluate(() => __g.dungeons.run.done[1]), { waves });
 ok('the hall had more than one wave', waves >= 2, waves);
 // the sluice, alone: one winch, then the other within the solo window
@@ -119,7 +122,7 @@ await page.evaluate(() => {
   const h = r.ctx.hit; r.ctx.hit = (S) => { log.push({ k: 'hit', s: S.s, t: performance.now() }); return h(S); };
   const B = r.boss, land = B.land.bind(B); B.land = () => { const P = B.part; log.push({ k: 'land', key: P?.key, t: P?.t, wind: P?.wind }); return land(); };
 });
-const samp = []; for (let i = 0; i < 16; i++) { await sleep(1000); samp.push(await page.evaluate(() => { const B = __g.dungeons.run.boss, p = __g.player.pos; return B ? `${B.state}/${B.anim.act}/${B.part?.key || '-'}/g${B.gap.toFixed(1)}/d${Math.hypot(B.pos.x - p.x, B.pos.z - p.z).toFixed(1)}` : 'none'; })); }
+const samp = []; for (let i = 0; i < 16; i++) { await gwait(page, 1); samp.push(await page.evaluate(() => { const B = __g.dungeons.run.boss, p = __g.player.pos; return B ? `${B.state}/${B.anim.act}/${B.part?.key || '-'}/g${B.gap.toFixed(1)}/d${Math.hypot(B.pos.x - p.x, B.pos.z - p.z).toFixed(1)}` : 'none'; })); }
 await shot(page, 'dg-boss.jpg');
 const tl = await page.evaluate(() => window.__tl);
 const hits = tl.filter((x) => x.k === 'hit'), teles = tl.filter((x) => x.k === 'tele');
@@ -129,13 +132,13 @@ ok('every blow landed after a wind-up of at least MIN_WIND (0.8 s) with its tele
 // phases: its HP down past 55%, then 22% (the phase comes from the HP on every page)
 const ph = await page.evaluate(async () => {
   const r = __g.dungeons.run, B = r.boss, out = []; window.__disc = []; const D0 = __g.ui.discover; __g.ui.discover = (a, b) => { window.__disc.push(JSON.stringify([a, b])); return D0.call(__g.ui, a, b); };
-  const to = async (f) => { while (B.frac() > f && !B.dead) { if (B.transT > 0) { await new Promise((s) => setTimeout(s, 100)); continue; } B.damage(B.maxHp * .04, __g.player.pos, {}); await new Promise((s) => setTimeout(s, 60)); } await new Promise((s) => setTimeout(s, 700)); out.push({ ph: B.ph, banner: (window.__disc || []).slice(-1)[0] || '', trans: B.transT > 0 || B.state === 'trans' }); };
-  await to(.54); await new Promise((s) => setTimeout(s, 3000)); await to(.21);
+  const to = async (f) => { while (B.frac() > f && !B.dead) { if (B.transT > 0) { await new Promise((s) => setTimeout(s, 100)); continue; } B.damage(B.maxHp * .04, __g.player.pos, {}); await new Promise((s) => setTimeout(s, 60)); } { const t0 = __g.time, r0 = performance.now(); while (__g.time - t0 < .7 && performance.now() - r0 < 60000) await new Promise((s) => setTimeout(s, 100)); } out.push({ ph: B.ph, banner: (window.__disc || []).slice(-1)[0] || '', trans: B.transT > 0 || B.state === 'trans' }); };
+  await to(.54); { const t0 = __g.time, r0 = performance.now(); while (__g.time - t0 < 3 && performance.now() - r0 < 120000) await new Promise((s) => setTimeout(s, 100)); } await to(.21);
   return out;
 });
 ok('phase 2 at 55% (a banner, a pause)', ph[0]?.ph === 1 && /shell|charge/i.test(ph[0].banner), ph[0]);
 ok('phase 3 at 22%: enraged', ph[1]?.ph === 2 && /enraged/i.test(ph[1].banner), ph[1]);
-await sleep(3000);
+await gwait(page, 3);
 ok('a phase change calls its adds', await page.evaluate(() => __g.enemies.some((e) => String(e.netId || '').includes(':add:'))));
 // the server holds it at 1 until its tally is whole
 const held = await page.evaluate(async () => { const B = __g.dungeons.run.boss; for (let i = 0; i < 40; i++) { B.transT = 0; B.damage(B.maxHp * .05, __g.player.pos, {}); } await new Promise((s) => setTimeout(s, 400)); return { hp: B.hp, dead: B.dead, dying: B.dyingT }; });
@@ -157,7 +160,7 @@ await page.evaluate(async () => { const r = __g.dungeons.run; r.claimed = null; 
 await sleep(500);
 const again = await page.evaluate(() => ({ relic: __g.hero.items?.relic ?? __g.hero.count?.('relic') ?? null, exp: __g.hero.exp, lv: __g.hero.level, R: __g.dungeons.run.server.local.rewards.size, again: /already|again/i.test(document.querySelector('#dg-reward')?.textContent || '') }));
 ok('reward: the drachmas paid are the server\'s roll exactly (no online x1.5 on top)', after.dr - before.dr === after.roll?.drachma, { got: after.dr - before.dr, roll: after.roll?.drachma });
-ok('reward: the relics and potions of the roll', after.relic - before.relic === after.roll?.items?.find((x) => x[0] === 'relic')?.[1], { before: before.relic, after: after.relic });
+ok('reward: the relics of the roll (the loot table: maybe none)', after.relic - before.relic === (after.roll?.items?.find((x) => x[0] === 'relic')?.[1] || 0), { before: before.relic, after: after.relic });
 ok('reward: a second claim pays nothing more (same roll, already applied)', again.exp === after.exp && again.lv === after.lv && again.relic === after.relic && again.R === 1, again);
 // a crash between the roll and the satchel: dungeon_pending, never twice
 const pend = await page.evaluate(async () => { const { applyReward } = await import('/js/online/dungeons/instance.js'), r = __g.dungeons.run, R = [...r.server.local.rewards.values()][0]; const e0 = __g.hero.exp; await applyReward(__g, r.server, r.id, R.reward); return { same: __g.hero.exp === e0 }; });
@@ -177,23 +180,23 @@ const enter = async () => {
   return until(page, () => __g.world.realm?.kind === 'dungeon' && !__g.cutscene && __g.dungeons.run, null, 30);
 };
 ok('a second run opens fresh', await enter());
-const wipe = await page.evaluate(async () => {
+const wipe = await page.evaluate(async (SLOW) => {
   const g = __g, r = g.dungeons.run, wait = (ms) => new Promise((s) => setTimeout(s, ms));
   for (let i = 0; i < 5; i++) r.done[i] = true; r.stage = 4;
   for (let i = 1; i <= 5; i++) { r.stage = i; r.beat(); await wait(30); }
   await wait(800); const A = r.R.props.arena; await g.teleport(A.x, A.z + 6);
-  for (let i = 0; i < 80 && !(r.boss?.engaged && r.boss.fightT > 3.2); i++) await wait(100);
+  for (let i = 0; i < 80 * SLOW && !(r.boss?.engaged && r.boss.fightT > 3.2); i++) await wait(100);
   const B = r.boss; B.transT = 0; B.damage(B.maxHp * .1, g.player.pos, {}); const hp0 = B.hp;
   g.godmode = false; g.player.inv = 0; g.player.damage(1e9, B.pos, {}); // (she falls; alone, that is everyone)
-  for (let i = 0; i < 400 && r.boss.engaged; i++) await wait(100);
+  for (let i = 0; i < 400 * SLOW && r.boss.engaged; i++) await wait(100);
   const res = { dbg: { own: !g.netAuth?.on?.() || g.netAuth.owns(B), na: !!g.netAuth?.on?.(), ft: +B.fightT.toFixed(1), ppl: r.people().map((p) => p.dead), wT: r.wipeT, won: !!r.won, same: r.boss === B }, dead: g.player.dead, hp0, max: B.maxHp, hp: B.hp, engaged: B.engaged, wipes: r.server.local.inst.get(r.id).wipes, life: r.life.state };
-  for (let i = 0; i < 60 && !document.querySelector('[data-a=retry]'); i++) await wait(100);
+  for (let i = 0; i < 60 * SLOW && !document.querySelector('[data-a=retry]'); i++) await wait(100);
   document.querySelector('[data-a=retry]')?.click();
-  for (let i = 0; i < 60 && (g.player.dead || g.cutscene); i++) await wait(100);
+  for (let i = 0; i < 60 * SLOW && (g.player.dead || g.cutscene); i++) await wait(100);
   await wait(800);
   res.rose = !g.player.dead; res.realm = g.world.realm === r.R; res.bossKept = !!r.boss && !r.boss.dead && g.enemies.includes(r.boss); res.at = Math.round(Math.hypot(g.player.pos.x - r.R.props.antechamber.x, g.player.pos.z - r.R.props.antechamber.z));
   g.godmode = true; return res;
-});
+}, SLOW);
 ok('a wipe: the boss is whole again, the server counts it, the run goes on', wipe.dead && wipe.hp === wipe.max && wipe.hp0 < wipe.max && !wipe.engaged && wipe.wipes === 1 && wipe.life === 'run', wipe);
 ok('after the fall: she rises at the boss gate\'s antechamber, still inside, the boss still there', wipe.rose && wipe.realm && wipe.bossKept && wipe.at < 6, wipe);
 await page.evaluate(() => __g.dungeons.run.leave());

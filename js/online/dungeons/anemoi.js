@@ -77,7 +77,6 @@ export class StormBoss extends PartsBoss {
   }
   clearRods() { for (const R of this.rodSt) R.tele?.kill(); this.rodSt = []; }
   update(dt) { if (this.aloft && !this.dead && this.dyingT < 0) this.aloftStep(dt); super.update(dt); }
-  cancelPart() { super.cancelPart(); this.anim.air = 0; }
   netPuppet(dt) {
     super.netPuppet(dt);
     const up = (this.anim.aloft || 0) > 0;
