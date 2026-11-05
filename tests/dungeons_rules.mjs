@@ -52,9 +52,9 @@ ok('a member whose place is unknown (near null): refused', R.entryCheck(d1, m('a
 ok('an offline member: refused', R.entryCheck(d1, m('a', 22), [m('a', 22), m('b', 24, { online: false })], at).code === 'MEMBER_OFFLINE');
 const big = Array.from({ length: DG.cap + 1 }, (_, i) => m('p' + i, 25));
 ok(`the cap: ${DG.cap} allowed, ${DG.cap + 1} refused`, R.entryCheck(d1, big[0], big.slice(0, DG.cap), at).ok && R.entryCheck(d1, big[0], big, at).code === 'PARTY_TOO_BIG');
-ok('the cap is the project\'s party cap (social/rules.js PARTY_MAX)', DG.cap === (await import('../js/online/social/rules.js')).PARTY_MAX);
+ok('the cap inside a dungeon is 6 (Roy 05.11), the social party cap stays 8', DG.cap === 6 && (await import('../js/online/social/rules.js')).PARTY_MAX === 8);
 ok('not the leader: refused for a party', R.entryCheck(d1, m('b', 22), [m('a', 22), m('b', 22)], at, { isLeader: false }).code === 'NOT_LEADER');
-ok('a sealed dungeon: refused', R.entryCheck(D.byId('kabeiroi'), m('a', 45), [], at).code === 'DUNGEON_CLOSED');
+ok('a sealed dungeon: refused', R.entryCheck({ ...D.byId('helike'), built: false }, m('a', 125), [], at).code === 'DUNGEON_CLOSED');
 for (const lang of ['he', 'en', 'es']) {
   const line = TX.entryLine('MEMBER_LOW', low, d1, lang, 'Deiokos');
   ok(`the refusal names the member and the levels (${lang})`, line.includes('Ione') && line.includes('19') && line.includes('20') && line.includes('30') && !/[{}]/.test(line), line);
@@ -119,10 +119,13 @@ const as = (who, name, a = {}) => { me = who; return dev.call(name, { p_char: wh
   ok('reward: a second kill report after done changes nothing', as('a', 'dungeon_hit', { p_inst: I, p_dmg: 1000 }).state === 'done' && dev.rewards.size === 1);
   ok('reward: waits in pending until acknowledged (a page that closed in between)', as('a', 'dungeon_pending').length === 1);
   ok('reward: a gear id out of the reward\'s level is refused', throws(() => as('a', 'dungeon_ack', { p_inst: I, p_gear: 'sword@90' }), 'GEAR_INVALID'));
-  const a1 = as('a', 'dungeon_ack', { p_inst: I, p_gear: `blade@${c1.reward.gear.lv}` }), a2 = as('a', 'dungeon_ack', { p_inst: I, p_gear: `blade@${c1.reward.gear.lv}` });
+  const gw = c1.reward.gear ? `blade@${c1.reward.gear.lv}` : 'none';
+  const a1 = as('a', 'dungeon_ack', { p_inst: I, p_gear: gw }), a2 = as('a', 'dungeon_ack', { p_inst: I, p_gear: gw });
   ok('reward: acknowledged once (the second says again)', a1.acked && !a1.again && a2.again);
   ok('reward: nothing pending after the ack', as('a', 'dungeon_pending').length === 0);
-  ok('reward: the reward is what the table says', c1.reward.exp === d1.reward.exp && c1.reward.items.some(([id, n]) => id === 'relic' && n === d1.reward.relics) && c1.reward.gear.lv === d1.reward.gearLv);
+  const rows = [...d1.loot.etc, ...d1.loot.potions];
+  ok('reward: the reward is what the loot table says (exp, at least one item of the table within its qty, gear none or in its levels)', c1.reward.exp === d1.reward.exp && c1.reward.items.length >= 1
+    && c1.reward.items.every(([id, n]) => rows.some((r) => r[0] === id && n >= r[2] && n <= r[3])) && (c1.reward.gear === null || (c1.reward.gear.lv >= d1.loot.gear.lvl[0] && c1.reward.gear.lv <= d1.loot.gear.lvl[1])), c1.reward);
   as('a', 'dungeon_leave', { p_inst: I });
   ok('dev server: the last one out closes it', dev.inst.get(I).state === 'closed');
   ok('reward: a claim after the close still answers the same roll', JSON.stringify(as('a', 'dungeon_claim', { p_inst: I }).reward) === JSON.stringify(c1.reward));
@@ -172,14 +175,15 @@ const as = (who, name, a = {}) => { me = who; return dev.call(name, { p_char: wh
   ok('one live run per character at a time', live === 1, live);
 }
 
-// ---------------------------------------------------------------- the calibration (the brief: 4 at the top in ~420 s)
+// ---------------------------------------------------------------- the calibration (Roy 05.11: 6 at the top in ~420 s)
 {
   const C = CAL.calibrate(d1);
   ok('calibration: re-run gives the HP in the table (data.js = tool)', Math.abs(C.hp - d1.hp) <= 100, { tool: C.hp, table: d1.hp });
-  ok('calibration: 4 players at the top kill it in 420 s (+-5 s)', Math.abs(C.t4 - 420) <= 5, Math.round(C.t4));
-  ok('calibration: the reference DPS = HP / (4 x 420)', Math.abs(R.refDpsOf(d1) - d1.hp / 1680) < 1e-9);
+  ok('calibration: 6 players at the top kill it in 420 s (+-5 s)', Math.abs(C.t6 - 420) <= 5, Math.round(C.t6));
+  ok('calibration: 6 at the middle of the range (a weak full party) take ~10-17 min', C.t6mid > 600 && C.t6mid < 1020, Math.round(C.t6mid));
+  ok('calibration: the reference DPS = HP / (6 x 420)', D.REF_PARTY === 6 && Math.abs(R.refDpsOf(d1) - d1.hp / 2520) < 1e-9);
   ok('calibration: solo is very hard (over 20 min) but possible (the soft enrage caps at x1.5)', C.t1 > 1200 && B.soft.max <= .5, Math.round(C.t1));
-  console.log(`      report: 4@${d1.lv.max} ${(C.t4 / 60).toFixed(2)} min, 6@${d1.lv.min} ${(C.t6low / 60).toFixed(2)} min (spec 7-10), 1@${d1.lv.max} ${(C.t1 / 60).toFixed(1)} min; ref DPS ${C.ref.toFixed(1)}; HP for 6@${d1.lv.min} in 10:00 = ${C.hp10}`);
+  console.log(`      report: 6@${d1.lv.max} ${(C.t6 / 60).toFixed(2)} min, 6@${C.mid} ${(C.t6mid / 60).toFixed(2)} min, 4@${d1.lv.max} ${(C.t4 / 60).toFixed(2)} min, 6@${d1.lv.min} ${(C.t6low / 60).toFixed(2)} min, 1@${d1.lv.max} ${(C.t1 / 60).toFixed(1)} min; ref DPS ${C.ref.toFixed(1)}; HP for 6@${d1.lv.min} in 10:00 = ${C.hp10}`);
   ok('calibration: the mini-boss HP is the tool\'s', Math.abs(C.miniHp - d1.miniHp) <= 100, { tool: C.miniHp, table: d1.miniHp });
 }
 

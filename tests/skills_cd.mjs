@@ -12,7 +12,7 @@ import { execSync } from 'node:child_process';
 import { ROOT, serve, masterTree, browserUp, openGame, ok, tally, sleep } from './jobs_testkit.mjs';
 
 const PORT = +process.env.PORT || 8941;
-const base = process.env.BASE || execSync(`git -C "${ROOT}" merge-base HEAD master`).toString().trim();
+const base = process.env.BASE || 'eef0dd3'; // the commit before the skills-cd change
 const MDIR = process.env.MDIR || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/skills_cd_master';
 const R = await import('../js/skillrules.js');
 const servers = [await serve(ROOT, PORT), await serve(await masterTree(base, MDIR), PORT + 1)];

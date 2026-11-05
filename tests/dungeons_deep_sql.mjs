@@ -4,7 +4,7 @@
 //     dungeon 1's row is untouched
 //   * the migration runs again (after the dungeons' own migration is pasted again too: setup.sql's order) and setup.sql carries it
 //   * dungeon_open with each one's levels (a level-150 character: in for both; 119 low for helike; 201 high for starfall), a
-//     solo kill paced by the allowance, the claim from its own table (its potion, relics, gear of its level), once
+//     solo kill paced by the allowance, the claim rolled from its own loot table (private.dg_roll_loot), once
 //   PG_USER=pgdg PG_PORT=9797 node tests/dungeons_deep_sql.mjs
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
@@ -71,13 +71,13 @@ for (const id of ['helike', 'starfall']) {
   let last, guard = 0, step = Math.max(1, Math.ceil(chunk / rate));
   while (guard++ < 600) { age(o.instance, step); last = call('dungeon_hit', c, u, o.instance, chunk); if (last.state === 'done') break; }
   ok(`${id}: a solo kill paced by the allowance: done`, last.state === 'done' && last.hp_left === 0, { guard, boss_s: last.boss_s });
-  const r1 = call('dungeon_claim', c, u, o.instance), r2 = call('dungeon_claim', c, u, o.instance), R = r1.reward;
-  ok(`${id}: the reward from its own table (EXP, drachma within 10%, ${d.reward.potion} x${d.reward.potions}, ${d.reward.relics} relics, gear of level ${d.reward.gearLv})`,
-    r1.fresh && R.exp === d.reward.exp && Math.abs(R.drachma - d.reward.drachma) <= d.reward.drachma * .1 + 1 && R.items[0][0] === d.reward.potion && R.items[0][1] === d.reward.potions
-    && R.items[1][0] === 'relic' && R.items[1][1] === d.reward.relics && R.gear.lv === d.reward.gearLv, R);
+  const r1 = call('dungeon_claim', c, u, o.instance), r2 = call('dungeon_claim', c, u, o.instance), R = r1.reward, L = d.loot, rows = [...L.etc, ...L.potions];
+  const fits = R.items.length >= 1 && R.items.every(([it, n]) => rows.some((x) => x[0] === it && n >= x[2] && n <= x[3]))
+    && (R.gear === null || (R.gear.lv >= L.gear.lvl[0] && R.gear.lv <= L.gear.lvl[1] && ['common', 'rare', 'epic', 'legendary'].includes(R.gear.rarity)));
+  ok(`${id}: the reward from its own loot table (its EXP, at least one item of the table in range, gear none or of levels ${L.gear.lvl.join('-')})`, r1.fresh && R.exp === d.reward.exp && fits, R);
   ok(`${id}: claimed again: the same reward, not fresh (once per player)`, r2.fresh === false && JSON.stringify(r2.reward) === JSON.stringify(R));
-  const k = call('dungeon_ack', c, u, o.instance, `'sword@${d.reward.gearLv}'`);
-  ok(`${id}: acknowledged with gear of its level`, k.again === false);
+  const k = call('dungeon_ack', c, u, o.instance, R.gear ? `'sword@${R.gear.lv}'` : `'none'`);
+  ok(`${id}: acknowledged (${R.gear ? 'with its gear' : 'no gear this time'}), once`, k.again === false && call('dungeon_ack', c, u, o.instance, R.gear ? `'sword@${R.gear.lv}'` : `'none'`).again === true);
   ok(`${id}: leave closes it (done)`, call('dungeon_leave', c, u, o.instance).state === 'closed');
 }
 await pg.stop?.();

@@ -7,13 +7,17 @@
 import * as THREE from '../../three.module.min.js';
 import { PLACES } from '../../terrain.js';
 import { animateRig, box, tcyl, cone } from '../../models.js';
-import { makeBlacksmith } from '../../cast.js';
+import { makeBlacksmith, makeWeaponsmith, makeTemplePriest, makeArmourer } from '../../cast.js';
 import { t, NAMES } from '../../i18n.js';
 import { DG } from './rules.js';
 import { DX, fill } from './texts.js';
 import { EXT } from './ext.js';
 
 const TAU = Math.PI * 2;
+// a dungeon's own lobby (data.js theme.kind): LOOKS[kind](grp, d) builds its door instead of the mine's mouth (local -z behind
+// the NPC, the circle at +z); kabeiroi.js and anemoi.js register theirs. Its NPC's body: data.js npcRig (NPC_RIGS).
+export const LOOKS = {};
+const NPC_RIGS = { blacksmith: makeBlacksmith, weaponsmith: makeWeaponsmith, templePriest: makeTemplePriest, armourer: makeArmourer };
 const CANDS = [[2.2, 62], [2.6, 62], [1.8, 66], [3.0, 64], [1.4, 70], [3.4, 70], [.9, 72], [4.0, 72], [5.0, 66], [5.6, 70]]; // [bearing, metres]
 export function lobbySpot(g, d) {
   const P = PLACES[d.near]; if (!P || P.x == null) return null;
@@ -50,24 +54,24 @@ export function installLobbies(g, list, { onTalk }) {
   const build = (L0) => {
     const at = L0.at, W = g.world, grp = new THREE.Group(), y = W.ground(at.x, at.z);
     grp.position.set(at.x, y, at.z); grp.rotation.y = at.face; // (local -z: the mouth behind him, away from the village; +z: the circle, toward it)
-    const X = EXT[L0.d.id], own = X?.lobby ? X.lobby(grp, L0) || [] : null; // (dungeons 4 and 5: their own way in, deep.js)
-    // the mouth: a rock mound and a timber frame over a dark way down
-    if (!own) for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.6, r = 4.2; box(grp, 2.4, 2 + (i % 3) * .8, 2, i % 2 ? '#5a4c3c' : '#6a5a48', Math.sin(a) * r, 1.1, -6 + Math.cos(a) * r * .5).rotation.y = a; }
-    if (!own) {
-      box(grp, 3.6, 3, .4, '#120c08', 0, 1.5, -6.4);
-      for (const sx of [-1, 1]) box(grp, .35, 3.4, .35, '#6a4a2a', sx * 1.9, 1.7, -6);
-      box(grp, 4.4, .4, .45, '#5a3c22', 0, 3.4, -6);
+    // the mouth: a rock mound and a timber frame over a dark way down (or the dungeon's own door: LOOKS, or deep.js for 4 and 5)
+    const X = EXT[L0.d.id], own = X?.lobby ? X.lobby(grp, L0) || [] : null, look = own ? null : LOOKS[L0.d.theme?.kind];
+    if (look) look(grp, L0.d); else if (!own) for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.6, r = 4.2; box(grp, 2.4, 2 + (i % 3) * .8, 2, i % 2 ? '#5a4c3c' : '#6a5a48', Math.sin(a) * r, 1.1, -6 + Math.cos(a) * r * .5).rotation.y = a; }
+    if (!look && !own) {
+    box(grp, 3.6, 3, .4, '#120c08', 0, 1.5, -6.4);
+    for (const sx of [-1, 1]) box(grp, .35, 3.4, .35, '#6a4a2a', sx * 1.9, 1.7, -6);
+    box(grp, 4.4, .4, .45, '#5a3c22', 0, 3.4, -6);
     }
-    if (!own) for (let i = 0; i < 6; i++) box(grp, .14, .1, 2.2, '#4a4a50', (i % 2 ? .6 : -.6), .05, -3.6 + Math.floor(i / 2) * 2.2); // (the rails out of it)
+    if (!look && !own) for (let i = 0; i < 6; i++) box(grp, .14, .1, 2.2, '#4a4a50', (i % 2 ? .6 : -.6), .05, -3.6 + Math.floor(i / 2) * 2.2); // (the rails out of it)
     // the gathering circle: a ring of white stones and a faint gold ring of light
-    const ringMat = new THREE.MeshBasicMaterial({ color: '#ffd878', transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide });
+    const ringMat = new THREE.MeshBasicMaterial({ color: L0.d.theme?.ring || '#ffd878', transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide });
     const rg = new THREE.RingGeometry(DG.lobbyR * .55 - .25, DG.lobbyR * .55, 64); rg.rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(rg, ringMat); ring.position.set(0, .08, 4); ring.userData.fx = true; grp.add(ring);
     for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = DG.lobbyR * .55; box(grp, .45, .3, .45, '#d8d0bc', Math.sin(a) * r, .1, 4 + Math.cos(a) * r).rotation.y = a; }
     // a signpost with the dungeon's colours
-    tcyl(grp, .08, .1, 2.6, '#6a4a2a', 3.4, 1.3, -2.6, 6); box(grp, 1.4, .5, .1, '#8a6a42', 3.4, 2.3, -2.6); cone(grp, .15, .4, L0.d.theme.rootGlow || '#e0a040', 3.4, 2.75, -2.6, 4);
+    tcyl(grp, .08, .1, 2.6, '#6a4a2a', 3.4, 1.3, -2.6, 6); box(grp, 1.4, .5, .1, '#8a6a42', 3.4, 2.3, -2.6); cone(grp, .15, .4, L0.d.theme.sign || L0.d.theme.rootGlow || '#e0a040', 3.4, 2.75, -2.6, 4);
     g.scene.add(grp);
-    const rig = X?.npc?.() || makeBlacksmith(); rig.root.position.set(L0.npcAt.x, W.ground(L0.npcAt.x, L0.npcAt.z), L0.npcAt.z); rig.root.rotation.y = at.face; g.scene.add(rig.root);
+    const rig = X?.npc?.() || (NPC_RIGS[L0.d.npcRig] || makeBlacksmith)(); rig.root.position.set(L0.npcAt.x, W.ground(L0.npcAt.x, L0.npcAt.z), L0.npcAt.z); rig.root.rotation.y = at.face; g.scene.add(rig.root);
     L0.props = { grp, ring, ringMat, rg, own: own || [] }; L0.rig = rig; L0.st = { moving: false, talk: false };
     g.speakers && (g.speakers[L0.key] = rig);
   };

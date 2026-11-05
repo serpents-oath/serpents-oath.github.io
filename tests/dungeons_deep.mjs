@@ -40,7 +40,9 @@ for (const d of BOTH) {
   ok(`${d.id}: room ids its own (no clash with another dungeon)`, d.route.every((r) => D.DUNGEONS.every((o) => o === d || !o.route.some((x) => x.id === r.id))));
   ok(`${d.id}: every room named on the tracker in he / en / es`, d.route.every((r) => tri(TX.ROOM[r.id])), d.route.filter((r) => !tri(TX.ROOM[r.id])).map((r) => r.id));
   ok(`${d.id}: every goal has its line (OBJ)`, d.route.every((r) => !r.goal || tri(D.OBJ[r.goal])));
-  ok(`${d.id}: its own words (lines) in he / en / es, the {n} kept`, Object.values(d.lines).every(tri) && ['winch', 'winchHeld', 'winchBack', 'sluiceOpen', 'sealOpen', 'wipe', 'exposed', 'claim'].every((k) => d.lines[k]) && ['he', 'en', 'es'].every((l) => d.lines.winchHeld[l].includes('{n}')));
+  { const M = TX.MECH_TX[d.route.find((r) => r.kind === 'mechanic').mech.kind];
+    ok(`${d.id}: its own words (dx, and its mechanic's MECH_TX lines) in he / en / es, the {n} kept`, Object.values(d.dx).every(tri) && ['sealOpen', 'wipe', 'exposed', 'claim'].every((k) => d.dx[k])
+      && M && ['use', 'held', 'back', 'open'].every((k) => tri(TX.DX[M[k]])) && ['he', 'en', 'es'].every((l) => TX.DX[M.held][l].includes('{n}'))); }
   ok(`${d.id}: name, boss, npc, title, blurb and five warnings in three languages`, ['name', 'boss', 'npc', 'title', 'blurb'].every((k) => tri(d[k])) && d.warn.length >= 5 && d.warn.every(tri));
   ok(`${d.id}: a combat room of 2+ waves, of monsters that exist in the bestiary's ids`, d.route[1].waves.length >= 2 && d.route[1].waves.every((w) => w.foes.every(([t]) => /^ob[A-Z]/.test(t))));
   ok(`${d.id}: its boss and mini-boss scripts exist`, !!D.BOSSES[d.bossDef] && !!D.BOSSES[d.route[3].mini]);
@@ -132,10 +134,10 @@ ok('dungeon 1\'s script untouched by the new kinds (lint clean)', BC.lint(D.BOSS
 for (const d of BOTH) {
   const C = CAL.calibrate(d);
   ok(`${d.id}: calibration re-run gives the table's HP and mini-boss HP`, Math.abs(C.hp - d.hp) <= 100 && Math.abs(C.miniHp - d.miniHp) <= 100, { tool: [C.hp, C.miniHp], table: [d.hp, d.miniHp] });
-  ok(`${d.id}: reference party of 6`, d.refParty === 6 && C.nRef === 6);
-  ok(`${d.id}: a strong full party (6 at the top) in about 7 min or less, a weak full party (6 at the floor) in at most 15`, C.t4 <= 425 && C.t4 >= 240 && C.t6low <= 905, { strong: +(C.t4 / 60).toFixed(2), weak: +(C.t6low / 60).toFixed(2) });
+  ok(`${d.id}: reference party of 6 (rules.js REF_PARTY), the floor's ceiling at 15 min`, D.REF_PARTY === 6 && d.weakCapS === 900);
+  ok(`${d.id}: a strong full party (6 at the top) in about 7 min or less, a weak full party (6 at the floor) in at most 15`, C.t6 <= 425 && C.t6 >= 240 && C.t6low <= 905, { strong: +(C.t6 / 60).toFixed(2), weak: +(C.t6low / 60).toFixed(2) });
   ok(`${d.id}: solo at the top is very hard (over 30 min)`, C.t1 > 1800, +(C.t1 / 60).toFixed(1));
-  console.log(`      report ${d.id}: 6@${d.lv.max} ${(C.t4 / 60).toFixed(2)} min, 6@${d.lv.min} ${(C.t6low / 60).toFixed(2)} min, 4@${d.lv.min} ${(C.t4low / 60).toFixed(2)} min, 1@${d.lv.max} ${(C.t1 / 60).toFixed(1)} min; HP ${d.hp}`);
+  console.log(`      report ${d.id}: 6@${d.lv.max} ${(C.t6 / 60).toFixed(2)} min, 6@${C.mid} ${(C.t6mid / 60).toFixed(2)} min, 6@${d.lv.min} ${(C.t6low / 60).toFixed(2)} min, 4@${d.lv.max} ${(C.t4 / 60).toFixed(2)} min, 1@${d.lv.max} ${(C.t1 / 60).toFixed(1)} min; HP ${d.hp}`);
 }
 {
   // spec 7: a solo level-150 player must not beat dungeon 4's boss easily
@@ -175,7 +177,10 @@ ok('the endgame pays more than dungeon 4 (exp, drachma, relics, gear level)', F.
   for (let i = 0; i < 5000 && !dn; i++) { t += R.DG.hitS; for (const id of ids) { if (i % 6 === 0) as(id, 'dungeon_beat', { p_inst: o.instance }); const v = as(id, 'dungeon_hit', { p_inst: o.instance, p_dmg: Math.min(1e8, Math.round(rate * R.DG.hitS)) }); if (v.state === 'done') { dn = v; break; } } }
   ok('stand-in: the six kill it', !!dn);
   const rolls = ids.map((id) => as(id, 'dungeon_claim', { p_inst: o.instance }));
-  ok('stand-in: each of the six a roll of their own, its potion (potion_hp8), its relics, gear of level 200', rolls.every((r) => r.fresh && r.reward.items[0][0] === 'potion_hp8' && r.reward.items[1][1] === F.reward.relics && r.reward.gear.lv === 200) && new Set(rolls.map((r) => r.reward.gear.seed)).size === 6);
+  const LT = F.loot, rows = [...LT.etc, ...LT.potions], fits = (x) => x.items.length >= 1 && x.items.every(([it, n]) => rows.some((w) => w[0] === it && n >= w[2] && n <= w[3]))
+    && (x.gear === null || (x.gear.lv >= LT.gear.lvl[0] && x.gear.lv <= LT.gear.lvl[1]));
+  ok('stand-in: each of the six a roll of their own from the Abyss\'s loot table (items of it in range, gear none or of levels 160-200)', rolls.every((r) => r.fresh && r.reward.exp === F.reward.exp && fits(r.reward))
+    && new Set(rolls.map((r) => JSON.stringify(r.reward))).size === 6, rolls.map((r) => r.reward));
   ok('stand-in: a second claim is the same roll (once per player)', ids.every((id, i) => { const r = as(id, 'dungeon_claim', { p_inst: o.instance }); return !r.fresh && JSON.stringify(r.reward) === JSON.stringify(rolls[i].reward); }) && dev.rewards.size === 6);
   party = null;
   const lo = { id: 'z', name: 'Low', level: 149, online: true }; people.z = lo;

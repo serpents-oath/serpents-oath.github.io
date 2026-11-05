@@ -8,10 +8,42 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   - Dungeon 4 (levels 120-150, by Kastoria, boss Keteios) and dungeon 5 (150-200, by Chios, boss Ouranos Unmade, the endgame) built: their own lobby, NPC, realm, music, combat room, mechanic room (tide locks `Valves` / `Orrery`, both solo-safe), mini-boss (the Drowned Strategos / Asteria's Shade), boss gate, arena and reward room.
   - Bosses (`deepboss.js`, `keteios.js`, `ouranos.js`): 8 / 6 dangerous parts, 3 / 4 phases, enraged last phase with chained parts, soft enrage, breakable weak points (stagger + damage window or armour), arena-changing blows (flood, wave, undertow; falling plates, wells, beam), every blow telegraphed >= 0.8 s; a short look at the boss at its rise, each phase and its death (camera only, ~2 s).
   - HP (`tools/dungeon_calib.mjs`, a reference party of 6 and a weak party's 15-min ceiling): Keteios 1,334,563,500; Ouranos 2,284,871,700 (DESIGN.md §7.1). Loot tables in Roy's roller shape (existing items only).
-  - Server: `20261127120000_dungeons_helike_starfall.sql` (their config rows only); setup.sql regenerated.
-  - Framework, small and backward compatible: `instance.js` (hook points `this.X = EXT[d.id]`, `tx()` for a dungeon's own words, boss / mini-boss kinds from the data, a report backlog over several 10^8 reports), `lobby.js` (lobby / npc hooks), `bosscore.js` (new DANGER kinds, `off` set, `wind2` lint), `server.js` (the dev reward's potion from the data), `texts.js` (room names), `tools/dungeon_calib.mjs` (new kinds, weak points, `refParty`, `weakCapS`).
+  - Server: `20261127120000_dungeons_helike_starfall.sql` (their config rows with loot only, after 20261126120000; no function redefined); setup.sql regenerated.
+  - Framework, small and backward compatible (merged onto dungeons 2-3's): `instance.js` (hook points `this.X = EXT[d.id]`, the boss's offset `d.bossOff`, the reward room's own name on the tracker), `lobby.js` (lobby / npc / lobbyTick hooks, before `LOOKS` / `NPC_RIGS`), `bosscore.js` (new DANGER kinds, `off` set, `wind2` lint), `texts.js` (room names, `MECH_TX.valves` / `orrery`), `tools/dungeon_calib.mjs` (new kinds, weak points, `weakCapS`); test fixes in dungeon 1's tests for every dungeon being built.
 - **Why:** Roy 05.11, `party-dungeons-brief.md` §5-8; party cap 6 and loot shape (Roy's decisions via the coordinator).
 - **Verification:** `tests/dungeons_deep.mjs` (node), `tests/dungeons_deep_flow.mjs` (browser, both dungeons solo), `tests/dungeons_deep_sql.mjs` (local Postgres); dungeon 1's three tests re-run (counts in the report).
+## 2026-11-05 — Skills v2: buff stats in combat, buff looks settings, mobility cooldown (branch `sv2-set`; package U)
+- **Changed (behind `?skillsv2=1`, off by default):**
+  - `js/skillsv2/stats.js` (one line in `install.js`): maxhp, evade, lifesteal, tenacity, reflect, Momentum and Wrath from v2 buffs are real numbers. The engine is wrapped from outside on instances (Hero.stats, Player.damage / slowBy, skillCore.strike / dot, items.post); no core file changed.
+  - `js/skillsv2/settings.js` (one line in `install.js`): buff looks quality for self / party / enemy (full, reduced, off). It is a box in Settings > Display through `ui.volumePanel`, kept in `g.flags.sv2q` and in the browser.
+  - `js/skillsv2/runtime.js`: a mobility skill's cooldown is its own move (`moveTime`, Roy 05.11), not 6-12 s; its gate closes no longer than the move.
+  - RUNTIME_API.md §5, §8, §9.
+- **Why:** IMPLEMENTATION_PLAN.md row U, and RUNTIME_API.md "Stats the engine lacks". Roy 05.11: the mobility cooldown rule; mobility levels 40/60/110/170/240 confirmed.
+- **Verification:** `tests/skillsv2_stats.mjs`, `tests/skillsv2_settings.mjs` (new), `tests/skillsv2_runtime.mjs` (new `mob` section), skillsv2_catalog, skillsv2_buffs, skills_cd.
+## 2026-11-05 — Shop: selling fast, a notice on pieces not for her, drops checked (branch `shop-fast`, base 965ea31)
+- **Changed:**
+  - `js/sellwin.js`: no question while selling. One click on Sell sells one piece at once (Shift: the whole stack; a
+    double click or Enter on a row: one). Rows never move while the window is open; a sold-out row stays, greyed, its
+    button "Sold" and dead. A "+N" floats up, coin sound, the top line says what sold. The Epic / Legendary guard (r37's
+    question) is now in place: the first click arms the button ("Confirm?"), the second sells; Escape lets it go.
+  - `js/shops.js`: `sellItems(…, { soon })` sends the sale window's save (online: the same `save_character_world` +
+    `report_progress` as every trade) once the clicks stop (1.2 s) and on close (`flushSales`). No SQL, no server change.
+  - Online (`js/online/jobs.js` `fitNote`, `jobshops.js` decorate, `ui.js` openShop, `shops.js` buy): another job's weapon or
+    off hand, or her own job's piece over her stats, shows a red line on the offer (he/en/es) and, when bought, a message
+    over the shop. The purchase still goes through.
+  - Drops: checked, no filter by job (`drops.js` / `catalog.js rollItem`); nothing changed.
+- **Why:** Roy 05.11 (shop-fast brief).
+- **Verification:** `tests/shop_fast.mjs` (new), `tests/shop_sell.mjs` (its sell part rewritten for the new behavior),
+  `tests/shop_fixes.mjs`, `tests/inv_drop.mjs`, `tests/inv_use.mjs`, `tests/items_test.mjs`.
+## 2026-11-05 — Party dungeons 2 and 3, cap 6, loot for everyone (branch `dungeon23`, base 9e1ba0e)
+- **Changed:**
+  - Dungeon 2, *The Kabeiroi Furnace* (40-60, by Pylos): forge theme, levers + fire jets, the Forge Warden, Akmon (9.6 m, 7 parts, 4 phases, lava channels in the overheat).
+  - Dungeon 3, *The Vault of the Anemoi* (80-100, by Rhodos): open-sky storm theme, ordered pylons + gusts, the Gale Herald, Thyella (8.4 m, 8 parts, 5 phases, the rim falls, the eye with four lightning rods).
+  - Framework (additive): `bossparts.js` PartsBoss (10 new part kinds), realm `THEMES` / lobby `LOOKS` / `NPC_RIGS` hooks, `Pylons` + `makeMech`, shockwave rings / drags / moving and lane patches in `instance.js`, per-dungeon `obj` / `dx` lines, `DG.hitMax` per report.
+  - Roy 05.11: dungeon cap 6 (social party stays 8); HP = 6 x reference x 420 for dungeons 1-3 (Rootmaw 519000 -> 801500); a `loot` table per dungeon (ETC + potions guaranteed, a gear roll of the band, any class), rolled and validated on the server; shown in the reward window (he/en/es). Shape: DESIGN.md §4.1.
+  - Server: `20261126120000_dungeons_kabeiroi_anemoi.sql` (config update, `dg_roll_loot`, `dungeon_claim` / `dungeon_ack` replaced); setup.sql regenerated.
+- **Why:** WP2 + WP3 of `Documentation/dungeons/IMPLEMENTATION_PLAN.md`; Roy's three decisions of 05.11.
+- **Verification:** dungeons23_rules 104/0, dungeons23_flow kabeiroi 37/0 and anemoi 40/0, dungeons23_sql 30/0 (local Postgres 16); dungeon 1: dungeons_rules 112/0, dungeons_sql 75/0, dungeons_flow 46/1 under heavy machine load (SLOW=6). The one failure was the after-5-runs count, which counted world NPCs ('quiet' interactables, crowd meshes) that streamed in near the lobby, not dungeon objects. The check now leaves those out (it passes on the logged numbers).
 
 ## 2026-11-05 — Party dungeons: framework + dungeon 1 (branch `dungeons`, base fbd0d53)
 - **Changed:** BETA ONLINE party dungeons (`js/online/dungeons/`, off with `?nodungeons`, never in the campaign).

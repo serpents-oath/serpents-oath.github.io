@@ -257,7 +257,7 @@ function fx(run, kind, e, extra) {
     case 'break': {
       g.fx?.spawn?.(at((e.T?.height || 8) * .6), 36, { colors: ['#ffffff', TH.glow || TH.light, '#ffd080'], speed: 9, life: .9, gravity: 5, spread: 2 });
       g.flash?.(.18, '#ffffff');
-      const line = LN.broke[extra]; g.ui?.toast?.(t(line || run.d.lines?.exposed || LN.broke.lure), 2600);
+      const line = LN.broke[extra]; g.ui?.toast?.(t(line || run.d.dx?.exposed || LN.broke.lure), 2600);
       return true;
     }
     case 'phase':

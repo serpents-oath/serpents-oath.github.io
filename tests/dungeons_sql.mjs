@@ -27,17 +27,21 @@ if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or no
 const FILE = '20261124120000_party_dungeons.sql';
 const pg = await startPg({ db: 'dungeons' });
 ok('every migration applies, the dungeons among them', pg.files.includes(FILE), pg.files.slice(-3));
-pg.migrate(FILE); for (const f of pg.files.filter((f) => f > FILE)) pg.migrate(f); // (pasted again as setup.sql has it: the later ones after it)
+pg.migrate(FILE);
+// (the later dungeon migrations update the same config row: run them again after it, in order, as setup.sql does)
+for (const f of pg.files.filter((f) => f > FILE && /dungeon/.test(f))) pg.migrate(f);
 ok('the migration runs a second time (it can be pasted again)', true);
 const MIG = readFileSync(new URL('../server/supabase/migrations/' + FILE, import.meta.url), 'utf8');
 ok('setup.sql carries it (node server/supabase/make-setup.mjs)', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').includes(MIG.trim().split('\n').slice(-6).join('\n')));
 
 // ------------------------------------------------------------------ the config = data.js / rules.js
+const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((y) => [y, x[y]])) : x));
 const cfg = JSON.parse(pg.one(`select value from private.online_config where key = 'dungeons'`));
 const D1 = DUNGEONS[0], S1 = cfg.list[D1.id];
 ok('the rules numbers are rules.js DG (cap, grace, idle, life, cap_mul, burst)', cfg.cap === DG.cap && cfg.grace_s === DG.graceS && cfg.idle_fail_s === DG.idleFailS && cfg.max_life_s === DG.maxLifeS && cfg.cap_mul === DG.capMul && cfg.burst_s === DG.burstS, cfg);
 ok('every dungeon of data.js is there with its levels; only the built ones open', DUNGEONS.every((d) => cfg.list[d.id] && cfg.list[d.id].lv_min === d.lv.min && cfg.list[d.id].lv_max === d.lv.max && !!cfg.list[d.id].built === !!d.built));
 ok('dungeon 1: the boss HP, the stages (the route) and the reward are data.js\'s', S1.hp === D1.hp && S1.stages === D1.route.length && S1.reward.exp === D1.reward.exp && S1.reward.drachma === D1.reward.drachma && S1.reward.gear_lv === D1.reward.gearLv && S1.reward.epic === D1.reward.epic && S1.reward.legendary === D1.reward.legendary && S1.reward.potions === D1.reward.potions && S1.reward.relics === D1.reward.relics, { S1 });
+ok('dungeon 1: the loot table is data.js\'s', canon(S1.loot) === canon(D1.loot), { sql: S1.loot, js: D1.loot });
 
 // ------------------------------------------------------------------ people
 const LOOK = '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}';
@@ -67,7 +71,12 @@ const age = (id, s) => pg.q(`update private.dungeon_instances set created_at = c
 // ------------------------------------------------------------------ solo
 const ua = mkU('dg_a'), a = mkC(ua, 'Atalanta', 24);
 ok('an unknown dungeon: DUNGEON_UNKNOWN', pg.err(`select public.dungeon_open('${a}', 'nowhere', null)`, ua) === 'DUNGEON_UNKNOWN');
-ok('a dungeon not built yet: {ok:false, DUNGEON_CLOSED}', open(a, ua, null, 'kabeiroi').code === 'DUNGEON_CLOSED');
+{ // (every dungeon of data.js is built now: a sealed row of the test's own, then taken away)
+  const sealed = DUNGEONS.find((d) => !d.built)?.id || 'zz_sealed', own = sealed === 'zz_sealed';
+  if (own) pg.q(`update private.online_config set value = jsonb_set(value, '{list,zz_sealed}', '{"n":9,"lv_min":1,"lv_max":300,"built":false}'::jsonb) where key = 'dungeons'`);
+  ok('a dungeon not built yet: {ok:false, DUNGEON_CLOSED}', open(a, ua, null, sealed).code === 'DUNGEON_CLOSED');
+  if (own) pg.q(`update private.online_config set value = value #- '{list,zz_sealed}' where key = 'dungeons'`);
+}
 ok("someone else's character: NOT_FOUND", pg.err(`select public.dungeon_open('${a}', '${D1.id}', null)`, mkU('dg_x')) === 'NOT_FOUND');
 const lowU = mkU('dg_low'), low = mkC(lowU, 'Ikaros', 12);
 const rl = open(low, lowU);
@@ -116,9 +125,13 @@ while (guard++ < 400) {
 ok(`solo: the boss falls after enough honest time (>= min_kill_s ${Math.round(minS)} s), state done`, last.state === 'done' && last.hp_left === 0 && last.boss_s >= minS - 1, { boss_s: last.boss_s, minS, guard });
 ok('solo: she is eligible', mem(s1.instance, a).eligible === true);
 ok('a hit after the kill takes nothing', call('dungeon_hit', a, ua, s1.instance, 100).took === 0);
+// (the test makes the gear roll certain for dungeon 1, so the gear checks below always have a piece, for the rest of this test)
+pg.q(`update private.online_config set value = jsonb_set(value, '{list,${D1.id},loot,gear,chance}', '1') where key = 'dungeons'`);
 const c1 = call('dungeon_claim', a, ua, s1.instance);
-ok('claim: the reward rolled from the table (exp, drachma within 10%, potions, relics, gear of level 30)', c1.fresh === true && c1.reward.exp === D1.reward.exp && Math.abs(c1.reward.drachma - D1.reward.drachma) <= D1.reward.drachma * .1 + 1
-  && c1.reward.items[0][1] === D1.reward.potions && c1.reward.items[1][0] === 'relic' && c1.reward.gear.lv === D1.reward.gearLv && [0, 1, 2].includes(c1.reward.gear.grade), c1.reward);
+const lootIds = new Set([...D1.loot.etc, ...D1.loot.potions].map((r) => r[0]));
+ok('claim: the reward rolled from the loot table (exp, drachma within 10%, at least one item, each of the table within its qty, gear in its levels)', c1.fresh === true && c1.reward.exp === D1.reward.exp && Math.abs(c1.reward.drachma - D1.reward.drachma) <= D1.reward.drachma * .1 + 1
+  && c1.reward.items.length >= 1 && c1.reward.items.every(([id, n]) => { const r = [...D1.loot.etc, ...D1.loot.potions].find((x) => x[0] === id); return lootIds.has(id) && n >= r[2] && n <= r[3]; })
+  && c1.reward.gear.lv >= D1.loot.gear.lvl[0] && c1.reward.gear.lv <= D1.loot.gear.lvl[1] && [0, 1, 2].includes(c1.reward.gear.grade) && !!c1.reward.gear.rarity, c1.reward);
 const c2 = call('dungeon_claim', a, ua, s1.instance);
 ok('claim again (double complete / second window): the SAME reward, not fresh', c2.fresh === false && JSON.stringify(c2.reward) === JSON.stringify(c1.reward));
 ok('one reward row only', +pg.one(`select count(*) from private.dungeon_rewards where instance_id = '${s1.instance}'`) === 1);
@@ -126,10 +139,11 @@ const pend = J(pg.one(`select public.dungeon_pending('${a}')`, ua));
 ok('pending (a page that crashed before applying it): listed', pend.length === 1 && pend[0].instance === s1.instance);
 ok('ack with a gear far off the level: GEAR_INVALID', err('dungeon_ack', a, ua, s1.instance, `'sword@80'`) === 'GEAR_INVALID');
 const g0 = +pg.one(`select count(*) from private.admin_grants where character_id = '${a}'`);
-const k1 = call('dungeon_ack', a, ua, s1.instance, `'sword@30'`);
+const gw = `'sword@${c1.reward.gear.lv}'`;
+const k1 = call('dungeon_ack', a, ua, s1.instance, gw);
 const g1 = +pg.one(`select count(*) from private.admin_grants where character_id = '${a}'`);
-ok('ack: written as grants (potions, relics, the gear, the drachmas) so the save check explains them', k1.again === false && g1 - g0 === 4, { g0, g1 });
-const k2 = call('dungeon_ack', a, ua, s1.instance, `'sword@30'`);
+ok('ack: written as grants (each loot item, the gear, the drachmas) so the save check explains them', k1.again === false && g1 - g0 === c1.reward.items.length + 2, { g0, g1 });
+const k2 = call('dungeon_ack', a, ua, s1.instance, gw);
 ok('ack again: nothing more (no second set of grants)', k2.again === true && +pg.one(`select count(*) from private.admin_grants where character_id = '${a}'`) === g1);
 ok('pending: empty after the ack', J(pg.one(`select public.dungeon_pending('${a}')`, ua)).length === 0);
 const lv = call('dungeon_leave', a, ua, s1.instance);

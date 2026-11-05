@@ -70,6 +70,11 @@ export const DX = {
   victory: L('ניצחון!', 'Victory!', '¡Victoria!'),
   waitServer: L('מאמתים את הניצחון…', 'Confirming the victory…', 'Confirmando la victoria…'),
   claim: L('לפתוח את מטמון הכסף', 'Open the silver cache', 'Abrir el alijo de plata'),
+  rewardsLoot: L('כל מי שמנצח מקבל שלל משלו: ניסיון, דרכמות, חומרים ושיקויים בטוח, ובסיכוי גם ציוד ברמות {a}-{b} (לכל מקצוע; אפי נדיר).',
+    'Everyone who clears it gets loot of their own: EXP, drachmas, materials and potions for sure, and a chance of gear of levels {a}-{b} (any class; Epic is rare).',
+    'Todo el que la supera recibe su propio botín: experiencia, dracmas, materiales y pociones seguro, y la posibilidad de equipo de nivel {a}-{b} (cualquier clase; épico es raro).'),
+  lootH: L('השלל', 'The loot', 'El botín'),
+  noGear: L('הפעם לא נפל ציוד. אולי בפעם הבאה.', 'No gear this time. Maybe next run.', 'Esta vez no hubo equipo. Quizá la próxima.'),
   rewardH: L('הפרס שלך', 'Your reward', 'Tu recompensa'),
   rewardNote: L('כל שחקן מקבל פרס משלו, פעם אחת.', 'Every player gets a reward of their own, once.', 'Cada jugador recibe su propia recompensa, una vez.'),
   rewardAgain: L('את הפרס הזה כבר לקחת.', 'You already took this reward.', 'Ya tomaste esta recompensa.'),
@@ -82,6 +87,37 @@ export const DX = {
   back: L('חזרת למבוך.', 'You are back in the dungeon.', 'Has vuelto a la mazmorra.'),
   failed: L('המבוך נסגר (זמן רב מדי בלי תנועה).', 'The dungeon closed (too long without progress).', 'La mazmorra se cerró (demasiado tiempo sin avanzar).'),
   local: L('(מצב מקומי: השרת לא זמין, ההתקדמות נשמרת רק בדף הזה)', '(local mode: the server is not available, progress is kept in this page only)', '(modo local: el servidor no está disponible)'),
+  // dungeon23 (WP2 the Kabeiroi Furnace, WP3 the Vault of the Anemoi)
+  lever: L('למשוך בידית', 'Pull the lever', 'Tirar de la palanca'),
+  leverHeld: L('הידית נמשכה. עוד {n}, מהר!', 'Lever pulled. {n} more, quick!', 'Palanca bajada. ¡Falta(n) {n}, rápido!'),
+  leverBack: L('הידית קפצה בחזרה. אפשר לנסות שוב (החלון גדל).', 'The lever sprang back. Try again (the window grew).', 'La palanca volvió. Inténtalo otra vez (la ventana creció).'),
+  bellowsOpen: L('המפוחים נעצרו! שער הכבשן נפתח.', 'The bellows stop! The furnace door opens.', '¡Los fuelles se detienen! La puerta del horno se abre.'),
+  pylon: L('לטעון את הגביש', 'Charge the crystal', 'Cargar el cristal'),
+  pylonHeld: L('הגביש טעון. עוד {n}, לפי הסדר!', 'Crystal charged. {n} more, in order!', 'Cristal cargado. ¡Falta(n) {n}, en orden!'),
+  pylonBack: L('המטען דעך. מתחילים שוב מהגביש הראשון (הזמן גדל).', 'The charge faded. Start again from the first crystal (the time grew).', 'La carga se desvaneció. De nuevo desde el primer cristal (el tiempo creció).'),
+  pylonWrong: L('לא הגביש הזה: קודם הגביש המואר.', 'Not this crystal: the lit one first.', 'Este cristal no: primero el iluminado.'),
+  bridgeOpen: L('הגבישים מאירים יחד! שער הגשר נפתח.', 'The crystals blaze together! The bridge gate opens.', '¡Los cristales brillan juntos! La puerta del puente se abre.'),
+  marked: L('ברק מסמן אותך: להתרחק מהאחרים!', 'Lightning marks you: move away from the others!', '¡El rayo te marca: aléjate de los demás!'),
+  ascend: L('היא עולה מעבר להישג יד: לעמוד על כל אחד מארבעת מוטות הברק!', 'She rises out of reach: stand on each of the four lightning rods!', '¡Se eleva fuera de alcance: párate en cada una de las cuatro varas!'),
+  rodGrounded: L('מוט הוארק ({n}/{m})', 'Rod grounded ({n}/{m})', 'Vara a tierra ({n}/{m})'),
+  lavaRise: L('תעלה מתמלאת בלבה! להתרחק מהזוהר.', 'A channel is filling with lava! Keep off the glow.', '¡Un canal se llena de lava! Aléjate del resplandor.'),
+  // dungeons 4 and 5: the tide locks' valves, the orrery's rings (MECH_TX valves, orrery)
+  valve: L('לפתוח את הברז', 'Open the valve', 'Abrir la válvula'),
+  valveHeld: L('הברז פתוח. עוד {n} לפני שהגאות חוזרת!', 'Valve open. {n} more before the tide returns!', '¡Válvula abierta! Faltan {n} antes de que vuelva la marea.'),
+  valveBack: L('הגאות חזרה והברזים נסגרו. שוב — הפעם הגאות מחכה יותר.', 'The tide came back and closed the valves. Again: this time it waits longer.', 'La marea volvió y cerró las válvulas. Otra vez: ahora espera más.'),
+  locksOpen: L('שערי הגאות נפתחו! המים יורדים.', 'The tide locks open! The water drains.', '¡Las esclusas se abren! El agua baja.'),
+  ring: L('לסובב את הטבעת', 'Turn the ring', 'Girar el anillo'),
+  ringHeld: L('הטבעות: עוד {n} לא במקומן', 'Rings: {n} still out of line', 'Anillos: {n} aún desalineados'),
+  ringBack: L('הכוכבים נדדו: טבעת זזה בחזרה.', 'The stars drift: a ring slips back.', 'Las estrellas se desvían: un anillo retrocede.'),
+  orreryOpen: L('האורררי מיושר! קרן אור פותחת את הדרך.', 'The orrery aligns! A beam of light opens the way.', '¡El planetario se alinea! Un rayo de luz abre el camino.'),
+};
+// the lines of each kind of mechanic room (instance.js): what the interaction says, a turn held, a miss, the gate opening
+export const MECH_TX = {
+  twin: { use: 'winch', held: 'winchHeld', back: 'winchBack', open: 'sluiceOpen' },
+  levers: { use: 'lever', held: 'leverHeld', back: 'leverBack', open: 'bellowsOpen' },
+  pylons: { use: 'pylon', held: 'pylonHeld', back: 'pylonBack', open: 'bridgeOpen', wrong: 'pylonWrong' },
+  valves: { use: 'valve', held: 'valveHeld', back: 'valveBack', open: 'locksOpen' },
+  orrery: { use: 'ring', held: 'ringHeld', back: 'ringBack', open: 'orreryOpen' },
 };
 // the room names on the tracker
 export const ROOM = {
@@ -92,6 +128,22 @@ export const ROOM = {
   gate: L('חותם השורשים', 'The Root Seal', 'El Sello de Raíces'),
   arena: L('המאורה', 'The Lair', 'La Guarida'),
   reward: L('מטמון הכסף', 'The Silver Cache', 'El Alijo de Plata'),
+  // dungeon 2: the Kabeiroi Furnace
+  kb_mouth: L('פתח הכבשן', 'The Furnace Mouth', 'La Boca del Horno'),
+  kb_foundry: L('בית היציקה', 'The Foundry', 'La Fundición'),
+  kb_bellows: L('אולם המפוחים', 'The Bellows Hall', 'La Sala de los Fuelles'),
+  kb_warden: L('מכלאת שור הנחושת', 'The Bronze Bull\'s Pen', 'El Corral del Toro de Bronce'),
+  kb_crucible: L('שער הכור', 'The Crucible Gate', 'La Puerta del Crisol'),
+  kb_anvil: L('הסדן הגדול', 'The Great Anvil', 'El Gran Yunque'),
+  kb_hoard: L('אוצר הנפחים', 'The Smiths\' Hoard', 'El Tesoro de los Herreros'),
+  // dungeon 3: the Vault of the Anemoi
+  an_propylon: L('שער המקדש', 'The Propylon', 'Los Propileos'),
+  an_colonnade: L('שדרת העמודים', 'The Colonnade', 'La Columnata'),
+  an_bridge: L('גשר הרוחות', 'The Wind Bridge', 'El Puente de los Vientos'),
+  an_herald: L('מרפסת המבשר', 'The Herald\'s Terrace', 'La Terraza del Heraldo'),
+  an_eye: L('שער העין', 'The Eye Gate', 'La Puerta del Ojo'),
+  an_tholos: L('כיפת הסערה', 'The Storm Tholos', 'El Tholos de la Tormenta'),
+  an_aerie: L('קן הסערה', 'The Storm-Nest', 'El Nido de la Tormenta'),
   // dungeon 4: the Drowned Reliquary of Helike
   h_stair: L('המדרגות הטבועות', 'The Drowned Stair', 'La Escalera Ahogada'),
   h_streets: L('הרחובות השקועים', 'The Sunken Streets', 'Las Calles Hundidas'),
@@ -115,3 +167,5 @@ export function entryLine(code, r = {}, d = null, lang = 'en', npc = '') {
   const T = ENTRY_TEXT[code] || ENTRY_TEXT.SERVICE;
   return fill(say(T, lang), { who: r.who ?? '', level: r.level ?? '', min: d?.lv?.min ?? '', max: d?.lv?.max ?? '', cap: r.cap ?? 8, npc });
 }
+// the gear roll's rarity (the reward screen)
+export const RARITY_TX = { common: L('רגיל', 'Common', 'Común'), rare: L('נדיר', 'Rare', 'Raro'), epic: L('אפי', 'Epic', 'Épico'), legendary: L('אגדי', 'Legendary', 'Legendario') };

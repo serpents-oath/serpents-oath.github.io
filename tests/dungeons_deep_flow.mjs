@@ -3,7 +3,7 @@
 // mark), the way in, the combat room's waves, the mechanic room alone (the tide locks' valves within the solo window / the
 // orrery by its hint), the current that drags her, the mini-boss (its own kind), the ready check, the boss: its rise, its
 // telegraphs (every blow after >= 0.8 s), its own shapes (the words every page draws), a weak point broken (a stagger), the
-// phases with their short look at it (the camera comes back), the server's hold, its death; the reward once (its own potion),
+// phases with their short look at it (the camera comes back), the server's hold, its death; the reward once (a roll of its loot table),
 // the way out and nothing left behind (monsters, interactions, meshes, the camera).
 //   PORT=9671 node tests/dungeons_deep_flow.mjs
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -201,7 +201,8 @@ async function runOne(id, lvl, near, look) {
   ok(`${id}: the reward screen`, await until(page, () => !!document.querySelector('#dg-reward'), null, 120));
   await shot(page, `${id}-reward.jpg`);
   const after = await page.evaluate(() => ({ exp: __g.hero.exp, lv: __g.hero.level, relic: __g.hero.count?.('relic') ?? 0, roll: [...__g.dungeons.run.server.local.rewards.values()][0]?.reward, pot: __g.dungeons.run.d.reward.potion, label: __g.dungeons.run.its.map((it) => it.label?.()) }));
-  ok(`${id}: reward: EXP up, its own potion and relics in the roll`, (after.exp !== before.exp || after.lv > before.lv) && after.roll?.items?.[0]?.[0] === after.pot && after.relic > before.relic, { before, after: { ...after, label: undefined } });
+  const rows = await (async () => { const { byId: byIdOf } = await import('../js/online/dungeons/data.js'), L = byIdOf(id).loot; return [...L.etc, ...L.potions].map((r) => r[0]); })(), gotRelic = after.roll?.items?.find(([i]) => i === 'relic')?.[1] || 0;
+  ok(`${id}: reward: EXP up, a roll of its own loot table (its items given)`, (after.exp !== before.exp || after.lv > before.lv) && after.roll?.items?.length >= 1 && after.roll.items.every(([i]) => rows.includes(i)) && after.relic - before.relic === gotRelic, { before, after: { ...after, label: undefined } });
   await page.evaluate(async () => { const r = __g.dungeons.run; r.claimed = null; await r.claim(); });
   await sleep(500);
   const again = await page.evaluate(() => ({ exp: __g.hero.exp, lv: __g.hero.level, relic: __g.hero.count?.('relic') ?? 0, R: __g.dungeons.run.server.local.rewards.size }));

@@ -91,7 +91,9 @@ export function installJobShops(g) {
 // profession is SOLD after a question: `profOther` (its tag red), a note that it is not of her profession, and `confirm` (the
 // dialog ui.js openShop shows before it buys); a profession's skill before she has a profession stays refused (`can` false,
 // the note says why). A weapon or off hand of her job carries its stat requirements (jobs.js gearReqs: shown in the list,
-// met plain and unmet red); bought, it waits in the satchel until she meets them.
+// met plain and unmet red); bought, it waits in the satchel until she meets them. Roy 05.11: a weapon or off hand that is not
+// for her (another job's, or hers over her stats) carries `unfit` (jobs.js fitNote): a line on the offer, before she buys, and
+// a message when she buys it (shops.js buy). It is still sold: the trade between the jobs is the point (Roy r37).
 function decorate(g, out) {
   const P = g.skillProf, J = g.jobs;
   for (const o of out) {
@@ -100,7 +102,7 @@ function decorate(g, out) {
       const b = P.block(o.id);
       if (b?.code === 'noJob') { o.can = false; o.profBlocked = b.code; o.note = b.text; }
       else if (b?.code === 'otherProf') { o.profOther = b.code; if (!o.note) o.note = b.text; if (!o.owned) o.confirm = P.ask(o.id); }
-    } else if ((o.kind === 'weapon' || o.kind === 'gear') && J?.gearReqs) o.reqs = J.gearReqs(o.id);
+    } else if ((o.kind === 'weapon' || o.kind === 'gear') && J?.gearReqs) { o.reqs = J.gearReqs(o.id); o.unfit = J.fitNote?.(o.id) || null; } // (Roy 05.11: unfit, a line on the offer and a message as she buys it: shops.js buy)
   }
   return out;
 }

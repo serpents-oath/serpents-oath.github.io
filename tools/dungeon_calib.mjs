@@ -88,7 +88,7 @@ export function uptime(bossId, d, { n = 4, secs = TARGET_S, seed = 7 } = {}) {
   while (t < secs) {
     phase = P.length - 1 - [...P].reverse().findIndex((p) => p.at >= 1 - t / secs); // (the phases by the fight's progress: HP falls ~ evenly with time)
     const ph = P[Math.max(0, Math.min(P.length - 1, phase))], gap = (B.gapS[0] + rnd() * (B.gapS[1] - B.gapS[0])) * ph.pace;
-    const cand = ph.parts.filter((k) => (next[k] || 0) <= t && B.parts[k].w > 0 && (B.parts[k].when !== 'crowd' || n >= 3));
+    const cand = ph.parts.filter((k) => (next[k] || 0) <= t && B.parts[k].w > 0 && (B.parts[k].when !== 'crowd' || n >= 3) && (B.parts[k].when !== 'behind' || n >= 2));
     if (!cand.length) { t += gap; continue; }
     let r = rnd() * cand.reduce((a, k) => a + B.parts[k].w, 0), k = cand[0];
     for (const c of cand) { r -= B.parts[c].w; if (r <= 0) { k = c; break; } }
@@ -107,12 +107,18 @@ export function uptime(bossId, d, { n = 4, secs = TARGET_S, seed = 7 } = {}) {
       case 'gaze': lostM += Math.min(1, A.wind) * .8; lostR += Math.min(1, A.wind) * .8; break;                // turned away from it
       case 'flood': lostM += 1.5 + (A.dur || 10) * .2; lostR += 1.5; break;                                     // to the dry side; half the melee ring is water
       case 'wave': lostM += A.wind * .8 + close; lostR += A.wind * .8; break;                                   // everyone to the gap
-      case 'pull': lostM += (A.dur || 3) * .7; lostR += (A.dur || 3) * .3; break;                               // walking out against it
+      case 'pull': if (A.lost) { lostM += A.lost[0]; lostR += A.lost[1]; break; } lostM += (A.dur || 3) * .7; lostR += (A.dur || 3) * .3; break;                               // walking out against it
       case 'well': lostM += (A.dur || 4) * .35; lostR += (A.dur || 4) * .35; break;
       case 'hand': { const s = reach((A.both ? 2 : 1) / n); lostM += A.wind * .6 * s; lostR += A.wind * .6 * s; break; }
       case 'meteor': { const s = reach((A.n[0] + A.n[1]) / 2 / n); lostM += (A.waves || 1) * .9 * s; lostR += (A.waves || 1) * .9 * s; t += ((A.waves || 1) - 1) * (A.every || .7); break; }
       case 'beam': lostM += A.wind * .5 + (A.dur || 3) * .3; lostR += A.wind * .4 + (A.dur || 3) * .3; t += A.dur || 3; break;
       case 'shatter': lostM += A.wind * .3; lostR += A.wind * .6; break;                                        // off the cracking plates
+      // the later dungeons' kinds (dungeon23: shockwave, pull, vent, pour, slag, dive, push, cyclone, spread, storm, ascend): each
+      // part says what it costs a melee / a ranged player (lost: [s, s]) and how long it leaves its weak point bare (expose)
+      default: if (A.lost) { lostM += A.lost[0]; lostR += A.lost[1]; } break;
+    }
+    if (A.expose && !A.stuck && phase >= (A.exposeFrom || 0)) exposed += A.expose;
+    switch (A.kind) {
       default: break;
     }
     t += A.wind + .6 + gap;
@@ -129,25 +135,26 @@ export function uptime(bossId, d, { n = 4, secs = TARGET_S, seed = 7 } = {}) {
 
 // ---------------------------------------------------------------- the report
 export function calibrate(d, { gear = GEAR, seed = 7 } = {}) {
-  const NR = d.refParty || REF_PARTY; // (dungeons 4 and 5: Roy 05.11, a party of up to 6: the reference party is 6)
-  const top = d.lv.max, low = d.lv.min, U4 = uptime(d.bossDef, d, { n: NR, seed }), U6 = uptime(d.bossDef, d, { n: 6, seed }), U1 = uptime(d.bossDef, d, { n: 1, seed });
+  const top = d.lv.max, low = d.lv.min, U4 = uptime(d.bossDef, d, { n: 4, seed }), U6 = uptime(d.bossDef, d, { n: 6, seed }), U1 = uptime(d.bossDef, d, { n: 1, seed });
   const per = (L, U) => Object.fromEntries(JOBS.map((row) => {
     const oldE = rotation(row, L, 'old'), newE = rotation(row, L, 'new'), ratio = newE / oldE, sim = jobsimPlay(row, L), beu = sim * ratio;
     const up = (MELEE[row] ? U.melee : U.ranged) * (1 + U.exposedGain), dummy = beu * beuHp(L, gear);
     return [row, { simOld: sim, engOld: oldE, engNew: newE, ratio, beu, dummyDps: dummy, uptime: up, dps: dummy * up }];
   }));
-  const top4 = per(top, U4), low6 = per(low, U6), top1 = per(top, U1);
-  const mean = (o) => JOBS.reduce((a, r) => a + o[r].dps, 0) / JOBS.length, ref = mean(top4);
-  // a weak full party's ceiling (data.js weakCapS: Roy 05.11 "~12-15 min with a weak one"): a wide level range (150-200) cannot give
-  // both ~7 min at the top and <= 15 min at the floor, so the floor's ceiling wins and the top party is quicker than 7
-  const hpTop = Math.round(NR * ref * TARGET_S / 100) * 100, hpWeak = d.weakCapS ? Math.round(6 * mean(low6) * d.weakCapS / 100) * 100 : Infinity;
-  const hp = Math.min(hpTop, hpWeak);
-  const low4 = NR === 4 ? null : per(low, uptime(d.bossDef, d, { n: 4, seed }));
+  // Roy 05.11 (cap 6): the reference party is six at the top of the range (TARGET_S: a strong full party ~7 min); six at the
+  // middle of the range is the "weak party" (~11-17 min); the floor of the range is past the target (documented, not tuned)
+  const mid = Math.round((top + low) / 2), U = U6;
+  const top6 = per(top, U6), top4 = per(top, U4), mid6 = per(mid, U6), low6 = per(low, U6), top1 = per(top, U1);
+  const mean = (o) => JOBS.reduce((a, r) => a + o[r].dps, 0) / JOBS.length;
+  const ref = mean(top6), hpTop = Math.round(REF_PARTY * ref * TARGET_S / 100) * 100;
+  // (dungeons 4 and 5) data.js weakCapS: a ceiling for six at the floor of the range. A wide range (150-200) cannot give both
+  // ~7 min at the top and a bearable fight at the floor, so the floor's ceiling wins and the top party is quicker than 7
+  const hpWeak = d.weakCapS ? Math.round(6 * mean(low6) * d.weakCapS / 100) * 100 : Infinity, hp = Math.min(hpTop, hpWeak);
   return {
-    id: d.id, lv: d.lv, gear, nRef: NR, beuHpTop: beuHp(top, gear), beuHpLow: beuHp(low, gear), uptime: { 4: U4, 6: U6, 1: U1 }, top4, low6, top1,
-    ref, hp, t4: hp / (NR * ref), t6low: hp / (6 * mean(low6)), t1: hp / mean(top1), low6Ref: mean(low6), t4low: low4 ? hp / (4 * mean(low4)) : null,
-    hp10: Math.round(6 * mean(low6) * 600 / 100) * 100, miniHp: Math.round(hp * (d.miniS || 45) / TARGET_S / 100) * 100, hpTop,
-    selfCheck: Math.max(...JOBS.map((r) => Math.abs(top4[r].engOld / top4[r].simOld - 1))),
+    id: d.id, lv: d.lv, mid, gear, beuHpTop: beuHp(top, gear), beuHpLow: beuHp(low, gear), uptime: { 4: U4, 6: U6, 1: U1 }, top6, top4, mid6, low6, top1, U,
+    ref, hp, t6: hp / (6 * ref), t4: hp / (4 * mean(top4)), t6mid: hp / (6 * mean(mid6)), t6low: hp / (6 * mean(low6)), t1: hp / mean(top1), low6Ref: mean(low6),
+    hp10: Math.round(6 * mean(low6) * 600 / 100) * 100, miniHp: Math.round(hp * (d.miniS || 45) / TARGET_S / 100) * 100, hpTop, weakCapS: d.weakCapS || null,
+    selfCheck: Math.max(...JOBS.map((r) => Math.abs(top6[r].engOld / top6[r].simOld - 1))),
   };
 }
 
@@ -159,16 +166,14 @@ if (process.argv[1]?.endsWith('dungeon_calib.mjs')) {
   const lines = [], d0 = (c) => DUNGEONS.find((x) => x.id === c.id);
   for (const c of out) {
     lines.push(`### ${c.id} (levels ${c.lv.min}-${c.lv.max})`, '');
-    lines.push(`1 BEU at ${c.lv.max} = ${f1(c.beuHpTop)} HP, at ${c.lv.min} = ${f1(c.beuHpLow)} HP (gear x${c.gear}). Uptime (${c.nRef} players): melee ${pct(c.uptime[4].melee)}, ranged ${pct(c.uptime[4].ranged)}, exposed core +${pct(c.uptime[4].exposedGain)}.`, '');
+    lines.push(`1 BEU at ${c.lv.max} = ${f1(c.beuHpTop)} HP, at ${c.lv.min} = ${f1(c.beuHpLow)} HP (gear x${c.gear}). Uptime (6 players): melee ${pct(c.uptime[6].melee)}, ranged ${pct(c.uptime[6].ranged)}, exposed +${pct(c.uptime[6].exposedGain)}; (4 players: melee ${pct(c.uptime[4].melee)}, ranged ${pct(c.uptime[4].ranged)}).`, '');
     lines.push('| job | jobsim BEU/s (old rules) | engine old | engine new | new/old | BEU/s now | dummy DPS | uptime | sustained DPS |', '|---|---|---|---|---|---|---|---|---|');
-    for (const r of JOBS) { const x = c.top4[r]; lines.push(`| ${r} @${c.lv.max} | ${f2(x.simOld)} | ${f2(x.engOld)} | ${f2(x.engNew)} | ${f2(x.ratio)} | ${f2(x.beu)} | ${f1(x.dummyDps)} | ${pct(x.uptime)} | ${f1(x.dps)} |`); }
-    lines.push('', `Reference sustained DPS (mean of four, level ${c.lv.max}): **${f1(c.ref)}**. Engine self-check (old rules vs jobsim): worst ${pct(c.selfCheck)} off.`);
-    lines.push(c.hp < c.hpTop ? `${c.nRef} x ${f1(c.ref)} x ${TARGET_S} = ${c.hpTop}, over the weak party's ceiling: **Boss HP = 6 x ${f1(c.low6Ref)} (6 at ${c.lv.min}) x ${DUNGEONS.find((x) => x.id === c.id).weakCapS} = ${c.hp}** (rounded to 100).` : `**Boss HP = ${c.nRef} x ${f1(c.ref)} x ${TARGET_S} = ${c.hp}** (rounded to 100).`, '');
+    for (const r of JOBS) { const x = c.top6[r]; lines.push(`| ${r} @${c.lv.max} | ${f2(x.simOld)} | ${f2(x.engOld)} | ${f2(x.engNew)} | ${f2(x.ratio)} | ${f2(x.beu)} | ${f1(x.dummyDps)} | ${pct(x.uptime)} | ${f1(x.dps)} |`); }
+    lines.push('', `Reference sustained DPS (mean of the four jobs, level ${c.lv.max}, six in the arena): **${f1(c.ref)}**. Engine self-check (old rules vs jobsim): worst ${pct(c.selfCheck)} off.`);
+    lines.push(c.hp < c.hpTop ? `${REF_PARTY} x ${f1(c.ref)} x ${TARGET_S} = ${c.hpTop}, over the floor's ceiling: **Boss HP = 6 x ${f1(c.low6Ref)} (6 at ${c.lv.min}) x ${c.weakCapS} = ${c.hp}** (rounded to 100).` : `**Boss HP = ${REF_PARTY} x ${f1(c.ref)} x ${TARGET_S} = ${c.hp}** (rounded to 100).`, '');
     lines.push('| scenario | expected kill time | spec target |', '|---|---|---|');
-    lines.push(`| ${c.nRef} players at ${c.lv.max} | ${mm(c.t4)} | ~7:00 |`, `| 6 players at ${c.lv.min} | ${mm(c.t6low)} | ${c.nRef === 4 ? '7:00-10:00' : '12:00-15:00 (a weak full party)'} |`);
-    if (c.t4low) lines.push(`| 4 players at ${c.lv.min} | ${mm(c.t4low)} | longer (a small weak party) |`);
-    lines.push(`| 1 player at ${c.lv.max} | ${mm(c.t1)} | very hard (no auto-scaling) |`, '');
-    lines.push(`If 6 players at ${c.lv.min} must finish in 10:00, HP would be ${c.hp10} (then 4 at ${c.lv.max}: ${mm(c.hp10 / (4 * c.ref))}). Mini-boss HP (the boss's HP x ${d0(c).miniS || 45} / ${TARGET_S}): ${c.miniHp}.`, '');
+    lines.push(`| 6 players at ${c.lv.max} (strong full party) | ${mm(c.t6)} | ~7:00 |`, `| 6 players at ${c.mid} (weak full party) | ${mm(c.t6mid)} | ~12:00-15:00 |`, `| 4 players at ${c.lv.max} | ${mm(c.t4)} | - |`, `| 6 players at ${c.lv.min} (the floor) | ${mm(c.t6low)} | ${c.weakCapS ? `<= ${mm(c.weakCapS)} (data.js weakCapS)` : 'past the target (under-levelled)'} |`, `| 1 player at ${c.lv.max} | ${mm(c.t1)} | very hard (no auto-scaling) |`, '');
+    lines.push(`Mini-boss HP (6 at ${c.lv.max} in ~${d0(c).miniS || 45} s): ${c.miniHp}.`, '');
   }
   const md = lines.join('\n'); console.log(md);
   if (opt('--md')) writeFileSync(opt('--md'), md + '\n');

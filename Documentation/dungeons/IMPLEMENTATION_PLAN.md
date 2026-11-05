@@ -37,6 +37,8 @@ The lobby needs no code: `installLobbies` places every `built` dungeon at `PLACE
 
 ### WP2: The Kabeiroi Furnace (40–60), Akmon
 
+**Built** (branch `dungeon23`; DESIGN.md §6.2). Lava channels burn through `realm.burns` (a damage tick) rather than `blocked`, so the fight keeps its floor; the levers use the Winches rules through `makeMech`.
+
 - **New part kinds:**
   - `shockwave`: expanding rings; on top of `ring`, with a radius over time;
   - `pull`: lane + drag; a slow on the struck player, and their page pulls its own hero.
@@ -47,6 +49,8 @@ The lobby needs no code: `installLobbies` places every `built` dungeon at `PLACE
 - **Estimate:** medium.
 
 ### WP3: The Vault of the Anemoi (80–100), Thyella
+
+**Built** (branch `dungeon23`; DESIGN.md §6.3). Added the eye (`ascend`: lightning rods to ground) as the last-phase mechanic. Realtime: the new parts send one `h` per strike as before (a spread sends one per mark, a storm one per rod); the cyclone and the shockwave rings are run by every page from one word.
 
 - **New part kinds:**
   - `dive`: circle, the boss jumps to the spot;
