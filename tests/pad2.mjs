@@ -288,7 +288,7 @@ async function assist() {
       cone: [ASSIST.low.cone / D, ASSIST.std.cone / D],
     };
   });
-  ok('assist: a foe 10 degrees off inside the cone bends the aim toward it (Standard 80%)', r.in10 === 8, r);
+  ok('assist: a foe 10 degrees off inside the cone bends the aim toward it (Standard 70%)', r.in10 === 7, r);
   ok('assist: Low bends half as far, Off not at all', r.in10low === 5 && r.in10off === 0, r);
   ok('assist: nothing outside the cone: 40 degrees off, to the side, behind her', r.out40 === 0 && r.side === 0 && r.behind === 0, r);
   ok('assist: nothing beyond the reach', r.far === 0, r);

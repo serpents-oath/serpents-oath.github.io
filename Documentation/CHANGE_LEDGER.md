@@ -13,7 +13,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   - `js/padosk.js` (new): on-screen keyboard (Hebrew / English / Spanish letters, Shift, Space, Delete, Done / Send) with quick chat
     messages; left to right in every language.
   - `js/aimassist.js` (new): aim assist for the controller and Keyboard only, never the mouse: a narrow cone (Low 12°, Standard 20°)
-    around the right stick / walk / facing, a partial bend (50% / 80%), the foe handed on as the target only when the bent aim
+    around the right stick / walk / facing, a partial bend (50% / 70%), the foe handed on as the target only when the bent aim
     meets it; no foe outside the cone, to the side or behind. Used by `main.js aimPoint`, `skills.js castSkill`,
     `online/jobarms.js` (ranged blow), `online/jobt1.js` (spark); the aim mark shows the soft target (`mouseaim.js`). Client-side
     only: the server's rules are unchanged.

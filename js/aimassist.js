@@ -4,7 +4,7 @@
 //     none (mouseScheme, mouseaim.js: the cursor is the aim), and touch keeps its own.
 //   * the way she aims: the right stick when it is pushed (the controller), else the way she walks, else the way she faces.
 //   * the help: the foe nearest that way inside a narrow cone around it (Low 12 degrees each side, Standard 20) and within the
-//     reach is the "soft target"; the aim bends toward it by a share of the angle (Low half, Standard 80%). It never turns
+//     reach is the "soft target"; the aim bends toward it by a share of the angle (Low half, Standard 70%). It never turns
 //     her toward anything outside the cone, never behind her, and the bend is partial: a foe at the cone's edge is still
 //     missed unless she turns a little herself. The foe is handed on as the target (a skill's, a shot's) only when the bent
 //     aim actually meets its body.
@@ -16,7 +16,7 @@ import { padOn } from './gamepad.js';
 import { pref } from './prefs.js';
 
 const DEG = Math.PI / 180;
-export const ASSIST = Object.freeze({ off: { cone: 0, k: 0 }, low: { cone: 12 * DEG, k: .5 }, std: { cone: 20 * DEG, k: .8 } });
+export const ASSIST = Object.freeze({ off: { cone: 0, k: 0 }, low: { cone: 12 * DEG, k: .5 }, std: { cone: 20 * DEG, k: .7 } });
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const live = (e) => e && !e.dead && e.state !== 'spawn' && !e.noAim && !e.hidden && !e.peaceful;
 
@@ -35,7 +35,7 @@ export function bendAim(from, a0, foes, reach, level = 'std') {
   }
   if (!best) return { a: a0, foe: null, dist: 0, bend: 0 };
   const bend = ba * L.k, a = wrap(a0 + bend), left = Math.abs(ba - bend);
-  const meets = left <= Math.atan2((best.radius || .5) + .35, bd); // the bent aim reaches its body: it is the target
+  const meets = left <= Math.atan2(best.radius || .5, bd); // the bent aim reaches its body: it is the target
   return { a, foe: meets ? best : null, soft: best, dist: bd, bend };
 }
 
