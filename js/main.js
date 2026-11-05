@@ -6,7 +6,7 @@ import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
 import { seeThruFrame, seeThruCount, seeThruGhosts, seeThruSettle } from './seethru.js'; // Roy 03.11: nothing may hide her or a cave sign
 import { fpsOn, setFps, markFrame } from './fpsmeter.js';
-import { pref, setPref, PREF_TEXT, FPS_CAPS, SPEED_RANGE, frameDue, SENS_RANGE, PAD_LAYOUTS, AIM_ASSIST } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
+import { pref, setPref, PREF_TEXT, SPEED_RANGE, frameDue, SENS_RANGE, PAD_LAYOUTS, AIM_ASSIST } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
 import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
 import { padOn, setPad, pollPad, padArmed, onPadAuto, rumble } from './gamepad.js';
 import { bindPadWindows, glyph as padGlyph } from './padui.js';
@@ -58,11 +58,12 @@ import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
 import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
+import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
 import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
-import { levelLocked, lockLvlText, castGap } from './skillrules.js'; // Roy 05.11: one skill under level 10, no cooldown on attacks
+import { levelLocked, lockLvlText, castGap, FIRST_SKILL } from './skillrules.js'; // Roy 05.11: one skill under level 10, no cooldown on attacks
 const cdRing = (s) => s.cd || castGap(s); // (what the bar's ring runs over: the cooldown, else the wait of the skill's own animation)
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
 import { renderTray } from './skillui.js';
@@ -864,6 +865,7 @@ function showSkillHow() {
   });
 }
 g.showSkillHow = showSkillHow; // (tests)
+g.skillHowSoon = () => skillHowSoon(); // (story.js: a new V knows Charge from the start, so the card comes when the morning arms her)
 function skillHowSoon() {
   if (g.skillHowShown) return;
   g.skillHowShown = true; save({ skillHowSeen: true });
@@ -1451,7 +1453,7 @@ function loop() {
   syncHud();
   if (lt0 - mmAt >= 40 || lt0 < mmAt) { mmAt = lt0; g.map.drawMinimap(p.pos, p.facing, g.world.realm); } // 25 a second whatever the frame rate (it was every 4th frame: 30 a second at 120 FPS)
   if (g.tick % 90 === 0 && g.flags.tmap && g.flags['cave_' + g.flags.tmap]) markTreasure();
-  if (g.tick % 60 === 0) ownDresses();
+  ownDresses(); // (every frame: a dress just bought is hers at once; past the first check this is two lookups)
   if (g.tick % 30 === 0) { ui.setClock(g.world.realm ? null : g.world.sky.hour); if (!g.world.realm) g.map.reveal(p.pos.x, p.pos.z); ui.setTracker(g.quests?.trackerRows?.() || []); }
   saveT += dt; if (saveT > 20) { saveT = 0; autosave(); }
 
@@ -1514,10 +1516,22 @@ function ambience(dt) {
 // armourer in the morning (shops.js tutorial), or any save past the prologue. Both sit in the body slot's list and
 // either can be put on again
 function ownDresses() {
-  const H = g.hero; if (!H || isOnline() || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return; // BETA ONLINE (Roy 27.10): only the outfit chosen at creation (play.js onlineSave)
-  const T = g.flags.tutShop, got = T ? !!T.got?.dress : !g.story || g.story.ch !== 'prologue';
+  const H = g.hero; if (!H || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return;
+  const T = g.flags.tutShop;
+  if (isOnline()) { // BETA ONLINE (Roy 27.10): only the outfit chosen at creation (play.js onlineSave). The online dev start (no character,
+    // ?mode=online&play=1) plays the campaign's prologue: the dress bought there is its one outfit, worn (Roy 05.11)
+    if (T?.got?.dress && !H.gearOwned.includes('battle_dress') && !H.gear.body && H.addGear('battle_dress') && H.wear('battle_dress', 'body')) { g.player?.wearGear?.(); syncHud(true); }
+    return;
+  }
+  const got = T ? !!T.got?.dress : !g.story || g.story.ch !== 'prologue';
   if (!got) return;
+  // Roy 05.11 (playtest: "I bought the black suit; it's not in the INVENTORY and the PREVIEW doesn't show it on me"): the dress
+  // she has just bought was only drawn on her (shops.js tutApply), never hers as an item: it came into the satchel up to 60
+  // frames later, unworn, and the body slot stayed empty. Now the first time she owns it, it is put on in the body slot (the
+  // satchel shows it worn and the preview wears it); an outfit she chose later is left as it is
+  const first = !H.gearOwned.includes('battle_dress');
   for (const id of OUTFITS) if (!H.gearOwned.includes(id)) H.addGear(id);
+  if (first && !H.gear.body && H.wear('battle_dress', 'body')) { g.player?.wearGear?.(); syncHud(true); }
 }
 g.ownDresses = ownDresses;
 function seaNear(p) {
@@ -2092,7 +2106,7 @@ function invData() {
   return {
     hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
     weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.weaponWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })), // (weak: BETA ONLINE JOBS, spec 3.8)
-    equipped: H.weapon, weaponStyle: H.W.style,
+    equipped: H.bare ? null : H.weapon, weaponStyle: H.W.style, // (bare: no weapon yet, the hand slot is empty)
     gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.gearWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
     equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
@@ -2280,7 +2294,7 @@ function togglePause(tab, mode) {
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
       <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>
       <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>
-      <button class="slab ghost" data-a="fpscap">${t(capLabel())}</button>${vsyncHtml()}
+      ${fpsHtml()}${vsyncHtml()}
       <button class="slab ghost" data-a="shake" aria-pressed="${pref('shake')}">${t(pref('shake') ? PREF_TEXT.shakeOn : PREF_TEXT.shakeOff)}</button>
       <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>
       <button class="slab ghost" data-a="aimhint" aria-pressed="${pref('aimHint')}">${t(pref('aimHint') ? PREF_TEXT.aimOn : PREF_TEXT.aimOff)}</button>`)}
@@ -2305,7 +2319,7 @@ function togglePause(tab, mode) {
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
   flip('aimhint', 'aimHint', PREF_TEXT.aimOn, PREF_TEXT.aimOff);
   if (!input.touch) wirePadSet(o, drawPad); // Roy 05.11: Settings > Controls > Controller
-  o.querySelector('[data-a=fpscap]').onclick = (e) => { setPref('fpsCap', FPS_CAPS[(FPS_CAPS.indexOf(pref('fpsCap')) + 1) % FPS_CAPS.length]); e.target.textContent = t(capLabel()); audio.sfxPlay('ui'); };
+  wireFps(o, () => audio.sfxPlay('ui')); // Roy 05.11: Unlimited, or a limit of her own (fpsopts.js)
   wireVsync(o, () => audio.sfxPlay('ui'));
   { const sp = o.querySelector('[data-a=camspeed]'), out = sp.parentElement.querySelector('output');
     sp.addEventListener('input', () => { const v = setPref('camSpeed', +sp.value / 100); sp.style.setProperty('--v', speedPct(v) + '%'); out.textContent = Math.round(v * 100) + '%'; });
@@ -2413,7 +2427,6 @@ addEventListener('gamepadconnected', () => { if (g.padHinted) return; g.padHinte
 // the first press on a pad nobody switched on or off turns it on for this session (gamepad.js); the side menu's windows (padui.js)
 onPadAuto(() => { syncFromPad(false); const m = padGlyph('Menu'); ui.toast?.(t({ he: `שלט פעיל. ${m} פותח את תפריט הצד`, en: `Controller on. ${m} opens the side menu`, es: `Mando activo. ${m} abre el menú lateral` }), 3600); }); // (the pad's own name for it: Options on a PlayStation pad)
 bindPadWindows({ g, ui, online: isOnline(), openInv, closeInv, openMap, togglePause, showHowTo: () => { showHowTo(); } });
-const capLabel = () => { const c = pref('fpsCap'); return { he: PREF_TEXT.cap.he + (c || PREF_TEXT.capNone.he), en: PREF_TEXT.cap.en + (c || PREF_TEXT.capNone.en), es: PREF_TEXT.cap.es + (c || PREF_TEXT.capNone.es) }; };
 const speedPct = (v) => Math.round((v - SPEED_RANGE[0]) / (SPEED_RANGE[1] - SPEED_RANGE[0]) * 100); // (the slider's gold fill)
 const fpsLabel = () => (fpsOn() ? { he: 'מונה FPS: מופעל', en: 'FPS counter: On', es: 'Contador de FPS: sí' } : { he: 'מונה FPS: כבוי', en: 'FPS counter: Off', es: 'Contador de FPS: no' });
 function gfxLabel() {
@@ -2649,7 +2662,11 @@ async function startGame(sv) {
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
   await g.onlineStats?.beforeHero?.(sv); // BETA ONLINE Phase E: the character's spent points first, so HP and Mana start against the right maximum
-  g.hero = new Hero(sv.hero || {});
+  // Roy 05.11 (playtest): a new journey (no hero saved, the story at its prologue; the online dev start's prologue too) sets out
+  // with no weapon (rpg.js Hero.bare: the morning's sword is her first) and with Charge learnt and on the bar (skillrules.js:
+  // "the CHARGE you get at the start", the only skill before level 10); the morning's list no longer sends her to the temple for it
+  const newJourney = !sv.hero && !sv.online && (!sv.story?.ch || sv.story.ch === 'prologue');
+  g.hero = new Hero(sv.hero || (newJourney ? { bare: true, skills: [FIRST_SKILL], slots: [FIRST_SKILL] } : {}));
   if (sv.hero?.devKit) g.hero.devKit = true; // Roy 29.10: the lvl= test start owns every weapon and piece: no satchel slot limit for it (satchel.js free), as the MAX code
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };

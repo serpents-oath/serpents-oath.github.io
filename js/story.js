@@ -1705,7 +1705,7 @@ export class Story {
     setOutfit(p.rig, 'home');
     g.checkpoint = { x: ST.vAt.x, z: ST.vAt.z };
     const town = g.poiTowns?.find((q) => q.id === 'elaia'), spots = town && g.tradeSpots ? g.tradeSpots(town) : [];
-    const T0 = tutStart(g, STARTER(), spots.map((q) => q.role));
+    const T0 = tutStart(g, H.skills.includes('charge') ? null : STARTER(), spots.map((q) => q.role)); // (Roy 05.11: a new V knows Charge from the start, main.js startGame: the temple is off the list)
     H.items.drachma = tutLeft(g); g.syncHud?.(true); // exactly enough for what is left on her list, set for this moment only
     tutApply(g); // (a reload in the middle of the list: what she bought is on her again)
     // nothing she hasn't bought shows on her (a new game's hero owns the village spear; the sword brings its own aspis)
@@ -1742,7 +1742,8 @@ export class Story {
     await S.until(() => !g.ui.modal && !g.cutscene);
     // round 24 (Roy): the last thing bought in the temple: she walks out first, and the road starts outside
     if (g.world.realm) { S.objective(L('צאי מהמקדש', 'Leave the temple')); await S.until(() => !g.world.realm && !g.cutscene); await S.wait(.6); }
-    T0.done = true; signs(); g.player.equip?.(H.weapon); // (everything she bought shows from here on)
+    T0.done = true; signs(); H.arm?.(); g.player.equip?.(H.weapon); // (everything she bought shows from here on; arm: a town with no weaponsmith left her bare, rpg.js)
+    if (H.skills.length) g.skillHowSoon?.(); // (Roy 05.11: Charge was hers from the start, not bought: the skills card comes now that she can use it)
     S.objective(null);
     g.autosave?.();
     await S.say('V', L('חרב, מגן, השמלה השחורה. אני מוכנה. מחכה לי, Roye.', "Sword, shield, the black dress. I'm ready. Wait for me, Roye."));

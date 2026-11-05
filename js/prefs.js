@@ -10,7 +10,9 @@
 //   shake       the camera's shakes and jolts on heavy blows (main.js, where they are applied)
 //   dmgNums     the numbers over the heads (damage dealt and taken, blocked); EXP, healing and level-ups still show
 //   aimHint     the small aim mark on the ground at the cursor while a skill key or a bow / staff is held (mouseaim.js)
-//   fpsCap      at most this many frames a second (0: as many as the screen shows); the main loop skips frames over it
+//   fpsCap      at most this many frames a second (0: Unlimited); the main loop skips frames over it. Roy 05.11: any whole
+//               number from FPS_RANGE (30-360) the player sets (Settings > Display, fpsopts.js), not only the old 30/60/120
+//   fpsCustom   the player's own limit, kept while the limit is switched to Unlimited (so switching back restores it)
 // Roy 05.11 (the controller pass, "it didn't work and wasn't realistic to use"), Settings > Controls > Controller:
 //   padSens     the sticks' sensitivity (x0.5 ... x2): how quickly the walk and the aim reach full, the zoom speed (gamepad.js)
 //   padInvY     the right stick's up and down the other way round (the aim's and the zoom's)
@@ -19,18 +21,21 @@
 //   aimAssist   'off' | 'low' | 'std': the gentle pull toward a foe in a narrow cone where she already faces or aims, for the
 //               controller and Keyboard only (never Mouse and keyboard; aimassist.js). Standard by default
 const KEY = 'so_prefs';
-export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fpsCap: 0, aimHint: true,
+export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std' });
 export const PAD_LAYOUTS = ['standard', 'triggers'];
 export const AIM_ASSIST = ['off', 'low', 'std'];
 export const SENS_RANGE = [.5, 2];
-export const FPS_CAPS = [0, 30, 60, 120];
+export const FPS_CAPS = [0, 30, 60, 120]; // (the old presets: still valid values)
+export const FPS_RANGE = [30, 360];
+const fpsNum = (v) => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = Math.round(+v); return Number.isFinite(n) ? Math.min(FPS_RANGE[1], Math.max(FPS_RANGE[0], n)) : null; };
 const SPEED_MIN = .25, SPEED_MAX = 2.5;
 const fix = (k, v) => {
   const d = PREF_DEFAULTS[k];
   if (typeof d === 'boolean') return typeof v === 'boolean' ? v : d;
   if (k === 'camSpeed') return Number.isFinite(+v) ? Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(+v * 20) / 20)) : d;
-  if (k === 'fpsCap') return FPS_CAPS.includes(+v) ? +v : d;
+  if (k === 'fpsCap') return v === 0 || v === '0' ? 0 : fpsNum(v) ?? d;
+  if (k === 'fpsCustom') return fpsNum(v) ?? d;
   if (k === 'padSens') return Number.isFinite(+v) ? Math.min(2, Math.max(.5, Math.round(+v * 20) / 20)) : d;
   if (k === 'padLayout') return ['standard', 'triggers'].includes(v) ? v : d;
   if (k === 'aimAssist') return ['off', 'low', 'std'].includes(v) ? v : d;

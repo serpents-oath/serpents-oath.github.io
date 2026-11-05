@@ -161,8 +161,8 @@ await section('launcher', async () => {
   ok('8. the launcher\'s screen rate and V-Sync OFF on the panel', /refresh 120 Hz screen.* vsync OFF/.test(P.hz), P.hz);
   await page.keyboard.press('F3');
   await page.keyboard.press('Escape'); await page.waitForSelector('#pause [data-a=vsync]', { state: 'attached' });
-  const b0 = await page.evaluate(() => { const b = document.querySelector('#pause [data-a=vsync]'), n = document.querySelector('#pause [data-a=vsyncnote]'); return { text: b.textContent, prev: b.previousElementSibling?.dataset.a, note: n.hidden ? '' : n.textContent }; });
-  ok('8. Settings > Display: "Unlimited (no V-Sync)" next to the frame limit, with the tearing note', b0.text === 'Unlimited (no V-Sync)' && b0.prev === 'fpscap' && /tear/.test(b0.note), JSON.stringify(b0));
+  const b0 = await page.evaluate(() => { const b = document.querySelector('#pause [data-a=vsync]'), n = document.querySelector('#pause [data-a=vsyncnote]'); return { text: b.textContent, prev: b.previousElementSibling?.dataset.a || b.previousElementSibling?.className, note: n.hidden ? '' : n.textContent }; });
+  ok('8. Settings > Display: "Unlimited (no V-Sync)" next to the frame limit, with the tearing note', b0.text === 'Unlimited (no V-Sync)' && /fpsbox/.test(b0.prev) && /* (Roy 05.11: the frame limit is the FPS box now, fpsopts.js) */ /tear/.test(b0.note), JSON.stringify(b0));
   await page.evaluate(() => document.querySelector('#pause [data-a=vsync]').click()); await sleep(200);
   const b1 = await page.evaluate(() => { const b = document.querySelector('#pause [data-a=vsync]'), n = document.querySelector('#pause [data-a=vsyncnote]'); return { text: b.textContent, note: n.hidden ? '' : n.textContent, sent: window.__vs }; });
   ok('8. a click: "V-Sync: On", saved in the launcher, "Applies after restarting the game"', b1.text === 'V-Sync: On' && b1.sent.join() === 'true' && /Applies after restarting the game/.test(b1.note), JSON.stringify(b1));
