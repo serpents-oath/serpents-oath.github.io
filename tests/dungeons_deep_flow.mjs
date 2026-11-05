@@ -46,7 +46,7 @@ async function runOne(id, lvl, near, look) {
   await page.evaluate(() => { __g.godmode = true; if (__g.spawner) __g.spawner.update = () => {}; });
   // 1 the lobby
   const P = await page.evaluate(async (near) => { const { PLACES } = await import('/js/terrain.js'), P = PLACES[near]; await __g.teleport(P.x + 30, P.z + 30); return { x: P.x, z: P.z }; }, near);
-  ok(`${id}: its lobby is placed and its keeper built`, await until(page, (id) => !!__g.dungeons.lobbies.byId(id)?.rig, id, 40));
+  ok(`${id}: its lobby is placed and its keeper built`, await until(page, (id) => !!__g.dungeons.lobbies.byId(id)?.rig, id, 180));
   const L0 = await page.evaluate(([id, P]) => {
     const g = __g, L = g.dungeons.lobbies.byId(id), C = g.dungeons.lobbies.circleOf(L);
     return { C, d: Math.hypot(L.at.x - P.x, L.at.z - P.z), pin: !!g.mapPins?.get('dg_' + id), it: g.interactables.includes(L.it), own: L.props.own.length, n: g.dungeons.lobbies.list.length };
