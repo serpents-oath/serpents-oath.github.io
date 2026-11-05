@@ -200,6 +200,19 @@ function regain(root) {
   if (lastRect) { const cx = lastRect.left + lastRect.width / 2, cy = lastRect.top + lastRect.height / 2; let bd = Infinity; for (const el of list) { const e = centre(el), d = Math.hypot(e.x - cx, e.y - cy); if (d < bd) { bd = d; best = el; } } }
   focus(best, root);
 }
+// a direction in a window: first the focused button's own arrow key (a window that walks its own grid or list, steps a
+// creator's row, turns a tab row, does it as for the keyboard); a key nobody took: the nearest button that way (move)
+const ARROW = { '0,-1': 'ArrowUp', '0,1': 'ArrowDown', '-1,0': 'ArrowLeft', '1,0': 'ArrowRight' };
+function nav(root, dx, dy) {
+  const a = document.activeElement, k = ARROW[dx + ',' + dy];
+  if (k && a && a !== document.body && root.contains(a) && !root.matches('#worldmap, #padosk, .padmenu') && !a.matches('input, select, textarea, .mapview')) {
+    const ev = new KeyboardEvent('keydown', { code: k, key: k, bubbles: true, cancelable: true });
+    a.dispatchEvent(ev); a.dispatchEvent(new KeyboardEvent('keyup', { code: k, key: k, bubbles: true, cancelable: true }));
+    const now = document.activeElement; // (taken: the focus moved, or a row that steps its own value took it)
+    if (ev.defaultPrevented && now !== document.body && (now !== a || a.matches('.crow'))) return;
+  }
+  move(root, dx, dy);
+}
 function focus(el, root = null) {
   try { el.focus({ preventScroll: true, focusVisible: true }); } catch { el.focus(); }
   el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -349,8 +362,8 @@ export function pollPad(state) {
     if (!dir && ls.l > .5) dir = Math.abs(ls.x) > Math.abs(ls.y) ? [Math.sign(ls.x), 0] : [0, Math.sign(ls.y)];
     const id = dir && dir.join(), rep = 130 / Math.sqrt(sens());
     if (!id) { navDir = null; navN0 = false; }
-    else if (id !== navDir) { navDir = id; navNext = now + 380; navN = 0; navN0 = false; move(root, dir[0], dir[1]); }
-    else if (++navN >= (navN0 ? 3 : 14) && now >= navNext) { navNext = now + rep; navN0 = true; navN = 0; move(root, dir[0], dir[1]); } // (held: after a pause, and never from one slow frame)
+    else if (id !== navDir) { navDir = id; navNext = now + 380; navN = 0; navN0 = false; nav(root, dir[0], dir[1]); }
+    else if (++navN >= (navN0 ? 3 : 14) && now >= navNext) { navNext = now + rep; navN0 = true; navN = 0; nav(root, dir[0], dir[1]); } // (held: after a pause, and never from one slow frame)
     const a = document.activeElement, onItem = a && a !== document.body && root.contains(a) && focusables(root).includes(a);
     if (hit(A)) {
       if (onItem) press(a); else focus(focusables(root)[0], root);

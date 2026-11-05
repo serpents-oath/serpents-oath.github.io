@@ -17,7 +17,8 @@ const X3 = (he, en, es) => ({ he, en, es });
 
 // ---- the pad's kind and what its buttons are called ----
 let kind = 'xbox';
-export const padKind = (id = '') => (/054c|dualsense|dualshock|playstation|wireless controller|ps[345]/i.test(id) ? 'ps' : /057e|nintendo|switch|joy-?con|pro controller/i.test(id) ? 'switch' : 'xbox');
+// (Xbox first: an Xbox Series pad calls itself "Xbox Wireless Controller", and "Wireless Controller" alone is a PlayStation pad)
+export const padKind = (id = '') => (/xbox|045e|xinput/i.test(id) ? 'xbox' : /054c|dualsense|dualshock|playstation|wireless controller|ps[345]/i.test(id) ? 'ps' : /057e|nintendo|switch|joy-?con|pro controller/i.test(id) ? 'switch' : 'xbox');
 const NAMES = {
   xbox: {},
   ps: { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', View: 'Share', Menu: 'Options' },
@@ -182,6 +183,7 @@ export function swapKbd(onNow, now = performance.now()) {
   if (swapOn && now - swapT < 350) return; // (a light pass a few times a second: new hints come and go with the windows)
   swapOn = true; swapT = now;
   for (const k of document.querySelectorAll('kbd:not(.pgl)')) {
+    if (k.closest('#keybinds, .keyhelp')) continue; // (the key-binding window and the keys' own help are about the keyboard)
     const b = KEY_PAD[(k.textContent || '').trim().toLowerCase()]; if (!b) continue;
     k.dataset.key0 = k.textContent; k.dataset.cls0 = k.className || '';
     k.textContent = b === '✛' ? '✛' : glyph(b); k.className = `${k.className} pgl pgl-${b === '✛' ? 'D' : b}`.trim(); k.dataset.k = kind;

@@ -66,7 +66,7 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
 
 ### UI and input
 - **Files:** `ui.js` (3.7k lines: HUD, windows, inventory, dialogs), `style.css`, `hudopts.*`, `winmgr.js` (draggable
-  windows, snapping), `skillui.js`, `prefs.js`, `input.js`, `keys.js`/`keyboard.js` (bindings), `gamepad.js`, `padui.js`,
+  windows, snapping), `skillui.js`, `prefs.js`, `input.js`, `keys.js`/`keyboard.js` (bindings), `gamepad.js`, `padui.js`, `padosk.js` (pad keyboard), `aimassist.js`,
   `paddiagram.js`, `hover.js`.
 - **Rule:** layout never mirrors for Hebrew; only text lines are RTL.
 - **Risks:** controller overhaul is untested on a real pad. **Tests:** `gamepad.mjs`, `settings_v2.mjs`, `r33_ui.mjs`, `hudbar.mjs`.
