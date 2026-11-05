@@ -12,6 +12,7 @@
 // (Before the split the armourer sold both weapons and gear; nothing of a shop is saved, so old saves simply meet the two.)
 import * as PR from './props.js';
 import { L } from './text.js';
+import { t } from './i18n.js';
 import { regionLevel } from './rpg.js';
 import { isOnline } from './mode.js'; // BETA ONLINE: shops sell nothing past level 100 (townLevel)
 import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel, itemOf, heroicOnly, HEIRLOOM_IDS } from './weapons.js';
@@ -44,6 +45,9 @@ const relic = (n) => ({ id: 'relic', n, name: ITEMS.relic.name, icon: iconFor('r
 
 // the two smiths both buy the hunt
 export const BUYS_HUNT = new Set(['weaponsmith', 'armourer']);
+const BOUGHT_UNFIT = (x) => ({ he: `קנית: ${x.he ?? x.en}. שימי לב, הוא לא מתאים לך:`, en: `Bought: ${x.en}. Note, it is not for you:`, es: `Comprado: ${x.es ?? x.en}. Ojo, no es para ti:` });
+const escH = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const SAVE_SOON_MS = 1200; // the sale window's save, this long after the last sale (sellItems soon)
 // round 33: the catalog's pieces (17 sets and the standalone identities) whose level window reaches the town's level (a little
 // above it too), each made at the town's level inside its own window: NORMAL here; the trader grades them
 function catalogNear(lv, catOk, below = 12) {
@@ -352,6 +356,9 @@ export class Shops {
       return this.state(npc);
     }
     if (o.kind === 'skill') g.learnSkill(o.id); else if (o.kind === 'horse') g.vehicles.buySale(npc); else { g.give(o.id, 1); this.putOn(o); }
+    // Roy 05.11: a piece that is not for her (online: jobs.js fitNote, on the offer as `unfit`) is still sold, and says so as
+    // she buys it, over the shop (the offer's own line said it before she clicked)
+    if (o.unfit) { const ttl = BOUGHT_UNFIT(o.name); g.ui.toast?.(`<b>${escH(t(ttl))}</b> ${escH(t(o.unfit))}`, 6500, 'centre'); }
     this.saveNow();
     return this.state(npc);
   }
@@ -394,8 +401,10 @@ export class Shops {
     }
     return out;
   }
-  // sells picks ({ key: how many }); returns the drachmas paid (0: nothing was sold)
-  sellItems(picks, lv) {
+  // sells picks ({ key: how many }); returns the drachmas paid (0: nothing was sold). soon (the sale window, Roy 05.11: a
+  // click a sale): the save (online: the server's, the same save_character_world and report_progress as every trade) waits
+  // until the clicks stop (SAVE_SOON_MS after the last one), and flushSales() sends it at once (the window closing)
+  sellItems(picks, lv, { soon = false } = {}) {
     const g = this.g, H = g.hero, list = this.sellList(lv); let paid = 0;
     for (const [key, k0] of Object.entries(picks || {})) {
       const e = list.find((x) => x.key === key), k = Math.min(e?.n || 0, Math.max(0, Math.floor(+k0 || 0))); if (!e || !k) continue;
@@ -403,13 +412,16 @@ export class Shops {
       paid += k * e.each;
     }
     if (!paid) return 0;
-    H.addItem('drachma', paid); g.syncHud?.(true); g.autosave?.(); this.saveNow();
+    H.addItem('drachma', paid); g.syncHud?.(true);
+    if (soon) { clearTimeout(this._saleT); this._saleT = setTimeout(() => this.flushSales(), SAVE_SOON_MS); this._salePending = true; }
+    else { g.autosave?.(); this.saveNow(); }
     return paid;
   }
+  flushSales() { clearTimeout(this._saleT); if (!this._salePending) return; this._salePending = false; this.g.autosave?.(); this.saveNow(); }
   // the sale window for npc (any shopkeeper: the smiths, the temple, the traders, the alchemist, the riding trader)
   async sellWin(npc, { who, title } = {}) {
     const g = this.g, lv = npc?.S ? this.townLevel(npc) : g.hero.level, { openSellWin } = await import('./sellwin.js');
-    return openSellWin(g, { who: who || npc?.key, title: title || (npc?.role && SHOP_TITLE[npc.role]), list: () => this.sellList(lv), sell: (picks) => this.sellItems(picks, lv) });
+    return openSellWin(g, { who: who || npc?.key, title: title || (npc?.role && SHOP_TITLE[npc.role]), list: () => this.sellList(lv), sell: (picks) => this.sellItems(picks, lv, { soon: true }), flush: () => this.flushSales() });
   }
   async open(npc) {
     const g = this.g;

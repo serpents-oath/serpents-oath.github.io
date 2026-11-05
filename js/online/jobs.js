@@ -74,6 +74,13 @@ export const JX = {
   // Roy r36 (MapleStory): a job's own piece asks for her stats; under them it cannot be put on
   reqLock: L('אי אפשר ללבוש: דורש {list}', "Can't equip: requires {list}", 'No se puede equipar: requiere {list}'),
   reqHead: L('דרישות', 'Requires', 'Requisitos'),
+  // Roy 05.11: a shop's piece that is not for her (shops.js / jobshops.js decorate: a line on the offer before she buys, and a
+  // message when she buys it; the purchase is still hers to make)
+  unfit: {
+    weapon: L('נשק של {job}: בידיים שלך בלי כישורים, ומכה רגילה חלשה.', "A {job}'s weapon: in your hands, no skills and a weak basic attack.", 'Arma de {job}: en tus manos, sin habilidades y con un ataque básico débil.'),
+    off: L('פריט ליד השנייה של {job}: נכנס ליד רק לצד נשק של {job}.', "A {job}'s off hand: it goes on only beside a {job}'s weapon.", 'Mano secundaria de {job}: solo se equipa junto a un arma de {job}.'),
+    stats: L('עוד אי אפשר ללבוש: דורש {list}. הוא יחכה בתיק.', "You can't equip it yet: requires {list}. It waits in your satchel.", 'Aún no puedes equiparlo: requiere {list}. Esperará en tu morral.'),
+  },
   otherLevel: L('ה{job} שלך הגיע לרמה {n} (+{p} נקודות).', 'Your {job} reached level {n} (+{p} points).', 'Tu {job} llegó al nivel {n} (+{p} puntos).'),
   switched: L('עכשיו את {title}, רמה {n}.', 'You are now a {title}, level {n}.', 'Ahora eres {title}, nivel {n}.'),
   noSwitch: {
@@ -306,6 +313,17 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     return list.map((x) => { const have = (S.alloc[x.stat] | 0) + (J.gearStat?.(x.stat) || 0); return { ...x, ab: STAT_AB[x.stat], have, ok: have >= x.need }; });
   };
   J.reqsMet = (id) => !(J.gearReqs(id) || []).some((x) => !x.ok);
+  // Roy 05.11: why a piece is not for her, in he / en / es (null: it is, or she has no job yet, or staff / the MAX code):
+  // another job's weapon or off hand, or her own job's piece over her stats
+  J.pieceJob = pieceJob;
+  J.fitNote = (id) => {
+    const j = job(); if (!j || !H || H.noLocks || g.staffWardrobe?.()) return null;
+    const pj = pieceJob(id); if (!pj) return null;
+    const one = (k, o) => ({ he: fmt(JX.unfit[k].he, { job: JOB_NAME[pj]?.m.he, ...o }), en: fmt(JX.unfit[k].en, { job: JOB_NAME[pj]?.m.en, ...o }), es: fmt(JX.unfit[k].es, { job: JOB_NAME[pj]?.m.es, ...o }) });
+    if (pj !== j) return one(forgedWeapon(id) ? 'weapon' : 'off', {});
+    if (!J.reqsMet(id)) return one('stats', { list: J.reqText(id) });
+    return null;
+  };
   J.reqText = (id) => (J.gearReqs(id) || []).filter((x) => !x.ok).map((x) => `${x.ab} ${x.need}`).join(', ');
   // may she put this on now? (false only for a job piece whose requirements she does not meet; staff and the MAX code: always)
   J.equipBlocked = (id, hero = H) => !!hero && !hero.noLocks && !g.staffWardrobe?.() && !J.reqsMet(id);
