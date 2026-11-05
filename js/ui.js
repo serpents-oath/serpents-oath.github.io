@@ -3635,7 +3635,7 @@ export function createUI(root) {
         <div class="mzr" aria-hidden="true"></div>`;
       offersEl.innerHTML = `${S.offers.length ? S.offers.map((f) => `<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}">
           <span class="bigic r-${rar(f.rarity)}"><span class="tic" ${iconAttr(f.icon, f.id, fbIcon(f))}></span></span>
-          <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note">${tx(f.note)}</small>` : ''}</span>
+          <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note">${tx(f.note)}</small>` : ''}${f.unfit ? `<small class="note unfit">${ico('warn', 1)}<span>${tx(f.unfit)}</span></small>` : ''}</span>
           <span class="obuy"><span class="price">${price(f.price)}</span>
             <button type="button" class="slab buy" data-k="${esc(f.key)}" ${f.can ? '' : 'disabled'}>${f.owned ? (f.can ? tx({ he: 'לקנות עוד', en: 'Buy another' }) : tx({ he: 'כבר שלך', en: 'Owned' })) : tx({ he: 'לקנות', en: 'Buy' })}</button></span></li>`).join('')
           : `<li class="empty-note"><p>${tx({ he: 'אין כרגע מה להציע לך.', en: 'Nothing to offer you right now.' })}</p></li>`}`;

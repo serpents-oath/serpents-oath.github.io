@@ -8,7 +8,7 @@ import { t, LANG } from '../../i18n.js';
 import { ITEMS, WEAPONS, GEAR, itemOf, forgedWeapon } from '../../weapons.js';
 import { bossBar } from '../../boss.js';
 import { gameWindow, putIcon, onlineCss } from '../inspect.js';
-import { DX, ROOM, ENTRY_TEXT, fill, entryLine } from './texts.js';
+import { DX, ROOM, ENTRY_TEXT, RARITY_TX, fill, entryLine } from './texts.js';
 import { OBJ, DUNGEONS } from './data.js';
 import { DG } from './rules.js';
 
@@ -42,6 +42,7 @@ const CSS = `
 .dgwin .dg-it { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 10px; background: rgba(0,0,0,.25); box-shadow: inset 0 0 0 1px rgba(226,173,72,.25); font: 600 12px/1.2 var(--font-body); color: var(--parch-hi); }
 .dgwin .dg-it .tic { width: 32px; height: 32px; flex: none; background: center / 32px 32px no-repeat; image-rendering: pixelated; }
 .dgwin .dg-it.g1 { box-shadow: inset 0 0 0 2px #b070ff; } .dgwin .dg-it.g2 { box-shadow: inset 0 0 0 2px #ffc040; }
+.dgwin .dg-it.none { opacity: .7; font-style: italic; } .dgwin .dg-it.none .tic { width: 0; }
 .dgwin .dg-it span { unicode-bidi: plaintext; }
 #dg-obj { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--saT, 0px) + 64px); z-index: 11; pointer-events: none; max-width: min(420px, calc(100vw - 32px));
   padding: 6px 14px 7px; border-radius: 10px; background: rgba(20, 12, 10, .62); box-shadow: inset 0 0 0 1px rgba(226,173,72,.35); text-align: center; color: var(--parch-hi); text-shadow: 0 1px 0 #000; }
@@ -90,7 +91,7 @@ export function infoWindow(g, view, act) {
     <h3>${esc(party ? t(DX.partyH) : t(DX.solo))}</h3>
     <div class="dg-party">${(party || [view.me]).filter(Boolean).map(row).join('')}</div>
     <p class="dg-blurb">${esc(tf(DX.gatherHint, { npc }))}</p>
-    <p class="dg-blurb">${esc(tf(DX.rewards, { lv: d.reward?.gearLv ?? '' }))}</p>
+    <p class="dg-blurb">${esc(d.loot?.gear ? tf(DX.rewardsLoot, { a: d.loot.gear.lvl[0], b: d.loot.gear.lvl[1] }) : tf(DX.rewards, { lv: d.reward?.gearLv ?? '' }))}</p>
     <div class="dg-act"><button type="button" class="sobtn" data-a="enter"${d.built && (lead || view.live) ? '' : ' disabled'}>${esc(d.built ? label : t(DX.sealed))}</button></div>
     <p class="dg-note" role="status" aria-live="polite">${!d.built ? esc(t(ENTRY_TEXT.DUNGEON_CLOSED)) : !lead && !view.live ? esc(t(ENTRY_TEXT.NOT_LEADER)) : view.local ? esc(t(DX.local)) : ''}</p>
     <h3>${esc(t(DX.others))}</h3><div class="dg-others">${others}</div>`;
@@ -152,12 +153,13 @@ export function dungeonHud(g) {
       if (r.exp) items.push({ txt: tf(DX.exp, { n: r.exp }), icon: null });
       if (r.drachma) items.push({ txt: tf(DX.drachma, { n: r.drachma }), id: 'drachma' });
       for (const [id, n] of r.items || []) items.push({ id, txt: `${nameOf(id)} ×${n}` });
-      if (r.gearId) items.push({ id: r.gearId, txt: nameOf(r.gearId), grade: r.gear?.grade || 0 });
+      if (r.gearId) items.push({ id: r.gearId, txt: nameOf(r.gearId) + (r.gear?.rarity ? ` · ${t(RARITY_TX[r.gear.rarity] || RARITY_TX.common)}` : ''), grade: r.gear?.grade || 0 });
+      else if ('gear' in r && !r.gear) items.push({ txt: t(DX.noGear), icon: null, none: true });
       W.body.innerHTML = `<p class="dg-note ok">${esc(t(again ? DX.rewardAgain : DX.victory))}</p>
-        <div class="dg-rw">${items.map((it, i) => `<div class="dg-it g${it.grade || 0}" data-i="${i}"><i class="tic"></i><span>${esc(it.txt)}</span></div>`).join('')}</div>
+        <p class="dg-blurb">${esc(t(DX.lootH))}</p><div class="dg-rw">${items.map((it, i) => `<div class="dg-it g${it.grade || 0}${it.none ? ' none' : ''}" data-i="${i}"><i class="tic"></i><span>${esc(it.txt)}</span></div>`).join('')}</div>
         <p class="dg-blurb">${esc(t(DX.rewardNote))}</p>
         <div class="dg-act"><button type="button" class="sobtn" data-a="ok">${esc(t(DX.close))}</button>${onLeave ? `<button type="button" class="sobtn" data-a="leave">${esc(t(DX.leave))}</button>` : ''}</div>`;
-      items.forEach((it, i) => { const ic = W.body.querySelector(`[data-i="${i}"] .tic`); if (ic && it.id) putIcon(ic, it.id); else if (ic) ic.style.backgroundImage = 'var(--pi-star)'; });
+      items.forEach((it, i) => { const ic = W.body.querySelector(`[data-i="${i}"] .tic`); if (ic && it.id) putIcon(ic, it.id); else if (ic && !it.none) ic.style.backgroundImage = 'var(--pi-star)'; });
       W.body.querySelector('[data-a=ok]').addEventListener('click', () => W.close());
       W.body.querySelector('[data-a=leave]')?.addEventListener('click', () => { W.close(); onLeave?.(); });
       setTimeout(() => W.body.querySelector('[data-a=ok]')?.focus(), 30);
