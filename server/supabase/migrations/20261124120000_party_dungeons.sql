@@ -1,6 +1,6 @@
 -- =====================================================================================================================
 -- The Serpent's Oath, BETA ONLINE: PARTY DUNGEONS (Roy 05.11, party-dungeons-brief.md). The game: js/online/dungeons/*
--- (switch DUNGEONS_ON in js/online/dungeons/config.js), design: Documentation/dungeons/DESIGN.md; this file's test:
+-- (switch: DUNGEONS_ON in js/online/dungeons/index.js, ?nodungeons), design: Documentation/dungeons/DESIGN.md; this file's test:
 -- tests/dungeons_sql.mjs. The server is the source of truth for: who may go in, the instance's state, the boss's hit points
 -- (the damage the members report, each report capped by what a character can deal), the completion, and the reward (rolled
 -- here, once per eligible member; the page applies it and acknowledges it).
