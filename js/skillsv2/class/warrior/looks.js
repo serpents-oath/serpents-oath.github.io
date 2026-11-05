@@ -387,7 +387,7 @@ const LOOK = {
       const p = c.p, f = p.facing;
       if (i === 0) {
         arc(X, { at: ahead(p, .6), f: f + .35, r: 1.5, a0: -.7, a1: 2.0, y: .9, roll: 1.3, w: .45, hot: '#ffffff', body: X.T.body, tailCol: X.T.deep, life: .4, sweep: .3, tail: .8 });
-        for (const f2 of foes.slice(0, 3)) { const y0 = f2.pos.y; put(X, null, .35, (e, k) => { if (alive(f2) && !f2.boss) f2.pos.y = y0 + Math.sin(Math.PI * k) * 1.4; else return false; if (k >= .99) f2.pos.y = y0; }); }
+        if (!c.remote) for (const f2 of foes.slice(0, 3)) { const y0 = f2.pos.y; put(X, null, .35, (e, k) => { if (alive(f2) && !f2.boss) f2.pos.y = y0 + Math.sin(Math.PI * k) * 1.4; else return false; if (k >= .99) f2.pos.y = y0; }); }
         blows(X, foes, { bloom: X.T.glow, colors: ['#ffffff', '#ff8060', '#c8202a'], sparks: 6, shake: .12 });
       } else {
         const at = foes[0] ? foes[0].pos : ahead(p, 1.6);
@@ -532,7 +532,7 @@ const LOOK = {
     impact(c, h, ctr, foes) {
       const p = c.p, t = foes[0];
       glyph(X, 'lion', handOf(p, 0, 1.2, .9), { color: X.T.glyph, r: 1, life: .35, depthTest: true });
-      if (t && !t.boss && !t.T?.boss) {
+      if (t && !t.boss && !t.T?.boss && !c.remote) { // (a remote replay draws its own lift, never moves the foe)
         const from = { x: t.pos.x, y: t.pos.y, z: t.pos.z }, to = ahead(p, -2.2), y0 = t.pos.y, T = .45;
         to.y = gy(X, to.x, to.z, p.pos.y);
         put(X, null, T, (e, k) => { if (!alive(t)) return false; const u = easeOut(k); t.pos.x = from.x + (to.x - from.x) * u; t.pos.z = from.z + (to.z - from.z) * u; t.pos.y = y0 + (to.y - y0) * u + Math.sin(Math.PI * k) * 2.2; if (k >= .99) { t.pos.y = to.y; } });

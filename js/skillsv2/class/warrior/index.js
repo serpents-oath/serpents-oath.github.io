@@ -65,10 +65,10 @@ export function installWarrior(g, api = g.skillsV2) {
     R.overrideSkill(id, {
       pose: poses[id]?.pose || id,
       look: (ctx) => {
-        casts[id] = (casts[id] || 0) + 1;
+        if (!ctx.remote) casts[id] = (casts[id] || 0) + 1;
         const H = L(ctx), imp = H.impact;
         // each later blow of a multi-blow skill rings too (the runtime sounds the first)
-        H.impact = (c, h, ctr, foes, i) => { if (i > 0 && h) play(cue.impact, id, 'impact'); return imp(c, h, ctr, foes, i); };
+        H.impact = (c, h, ctr, foes, i) => { if (i > 0 && h && !c.remote) play(cue.impact, id, 'impact'); return imp(c, h, ctr, foes, i); };
         return H;
       },
       sfx: { cast: () => play(cue.cast, id, 'cast'), impact: () => play(cue.impact, id, 'impact'), end: () => play(cue.end, id, 'end') },

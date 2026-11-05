@@ -557,7 +557,7 @@ export const foeMid = (f) => ({ x: f.pos.x, y: f.pos.y + (f.T?.height || 1.8) * 
 export { sm, easeOut, clamp, rnd, TAU };
 // impact feel (her own casts only): hit-stop 60-90 ms and a shake sized to the blow (CLASS_LOOK.warrior.impact)
 export function weight(X, foes, o = {}) {
-  const g = X.g; if (X.c.p !== g.player) return;
+  const g = X.g; if (X.c.remote || X.c.p !== g.player) return; // (her own casts only: a remote replay never stops her world)
   if (foes?.length && o.stop !== 0) g.hitstop?.(o.stop ?? .07);
   if (o.shake) g.shake?.(o.shake * (foes?.length || o.always ? 1 : .6));
 }

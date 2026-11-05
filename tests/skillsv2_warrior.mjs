@@ -127,12 +127,13 @@ if (['pack', 'cast', 'live'].some(want)) {
 
   await section('live', async () => {
     const r = await page.evaluate(async () => {
-      const g = __g, R = g.skillsV2.runtime, C = g.skillsV2.catalog, P = await import('/js/skillsv2/poses.js'), p = g.player, H = g.hero, ids = ['war1_thrust', 'war2_combo', 'war4_guard'], seen = {};
+      const g = __g, R = g.skillsV2.runtime, C = g.skillsV2.catalog, P = await import('/js/skillsv2/poses.js'), { castSkill } = await import('/js/skills.js'), p = g.player, H = g.hero, ids = ['war1_thrust', 'war2_combo', 'war4_guard'], seen = {};
       g.townPeace = false; g.paused = false;
       for (const id of ids) {
         R.learn(id); H.cds = {}; H.gcd = 0; H.mp = H.maxMp; p.skillT = -1;
-        const okc = R.cast(id); const t0 = performance.now();
-        while (performance.now() - t0 < 2500) { await new Promise((res) => requestAnimationFrame(res)); if (p.rig?._sv2At?.lang === C.skill(id).animation_spec.pose && R.poseFor(id).pose === P.poseOf(id)) { seen[id] = true; } if (p.skillT < 0 && performance.now() - t0 > 400) break; }
+        { const t1 = performance.now(); while ((p.skillT >= 0 || g.skillCore.live().length) && performance.now() - t1 < 20000) await new Promise((res) => requestAnimationFrame(res)); }
+        H.cds = {}; H.gcd = 0; const okc = castSkill(g, id); const t0 = performance.now(); // (headless frames are slow: a few a second)
+        while (performance.now() - t0 < 30000) { await new Promise((res) => requestAnimationFrame(res)); if (p.rig?._sv2At?.lang === C.skill(id).animation_spec.pose && R.poseFor(id).pose === P.poseOf(id)) { seen[id] = true; } if (p.skillT < 0 && performance.now() - t0 > 400) break; }
         seen[id] = !!seen[id] && okc !== false;
       }
       return seen;
