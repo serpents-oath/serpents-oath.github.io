@@ -88,7 +88,7 @@ export function uptime(bossId, d, { n = 4, secs = TARGET_S, seed = 7 } = {}) {
   while (t < secs) {
     phase = P.length - 1 - [...P].reverse().findIndex((p) => p.at >= 1 - t / secs); // (the phases by the fight's progress: HP falls ~ evenly with time)
     const ph = P[Math.max(0, Math.min(P.length - 1, phase))], gap = (B.gapS[0] + rnd() * (B.gapS[1] - B.gapS[0])) * ph.pace;
-    const cand = ph.parts.filter((k) => (next[k] || 0) <= t && B.parts[k].w > 0 && (B.parts[k].when !== 'crowd' || n >= 3));
+    const cand = ph.parts.filter((k) => (next[k] || 0) <= t && B.parts[k].w > 0 && (B.parts[k].when !== 'crowd' || n >= 3) && (B.parts[k].when !== 'behind' || n >= 2));
     if (!cand.length) { t += gap; continue; }
     let r = rnd() * cand.reduce((a, k) => a + B.parts[k].w, 0), k = cand[0];
     for (const c of cand) { r -= B.parts[c].w; if (r <= 0) { k = c; break; } }
@@ -100,6 +100,12 @@ export function uptime(bossId, d, { n = 4, secs = TARGET_S, seed = 7 } = {}) {
       case 'roots': { const s = reach((A.n[0] + A.n[1]) / 2 / n); lostM += 1.0 * s; lostR += 1.0 * s; break; }
       case 'burrow': lostM += A.wind + close; lostR += A.wind * .8; break;                          // underground: no one can hit it
       case 'charge': { lostM += A.wind * .5 + (10 / run); lostR += A.wind * .35; exposed += A.stuck || 0; break; }
+      // the later dungeons' kinds (dungeon23: shockwave, pull, vent, pour, slag, dive, push, cyclone, spread, storm, ascend): each
+      // part says what it costs a melee / a ranged player (lost: [s, s]) and how long it leaves its weak point bare (expose)
+      default: if (A.lost) { lostM += A.lost[0]; lostR += A.lost[1]; } break;
+    }
+    if (A.expose && !A.stuck && phase >= (A.exposeFrom || 0)) exposed += A.expose;
+    switch (A.kind) {
       default: break;
     }
     t += A.wind + .6 + gap;

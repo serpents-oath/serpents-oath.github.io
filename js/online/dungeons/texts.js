@@ -82,6 +82,26 @@ export const DX = {
   back: L('חזרת למבוך.', 'You are back in the dungeon.', 'Has vuelto a la mazmorra.'),
   failed: L('המבוך נסגר (זמן רב מדי בלי תנועה).', 'The dungeon closed (too long without progress).', 'La mazmorra se cerró (demasiado tiempo sin avanzar).'),
   local: L('(מצב מקומי: השרת לא זמין, ההתקדמות נשמרת רק בדף הזה)', '(local mode: the server is not available, progress is kept in this page only)', '(modo local: el servidor no está disponible)'),
+  // dungeon23 (WP2 the Kabeiroi Furnace, WP3 the Vault of the Anemoi)
+  lever: L('למשוך בידית', 'Pull the lever', 'Tirar de la palanca'),
+  leverHeld: L('הידית נמשכה. עוד {n}, מהר!', 'Lever pulled. {n} more, quick!', 'Palanca bajada. ¡Falta(n) {n}, rápido!'),
+  leverBack: L('הידית קפצה בחזרה. אפשר לנסות שוב (החלון גדל).', 'The lever sprang back. Try again (the window grew).', 'La palanca volvió. Inténtalo otra vez (la ventana creció).'),
+  bellowsOpen: L('המפוחים נעצרו! שער הכבשן נפתח.', 'The bellows stop! The furnace door opens.', '¡Los fuelles se detienen! La puerta del horno se abre.'),
+  pylon: L('לטעון את הגביש', 'Charge the crystal', 'Cargar el cristal'),
+  pylonHeld: L('הגביש טעון. עוד {n}, לפי הסדר!', 'Crystal charged. {n} more, in order!', 'Cristal cargado. ¡Falta(n) {n}, en orden!'),
+  pylonBack: L('המטען דעך. מתחילים שוב מהגביש הראשון (הזמן גדל).', 'The charge faded. Start again from the first crystal (the time grew).', 'La carga se desvaneció. De nuevo desde el primer cristal (el tiempo creció).'),
+  pylonWrong: L('לא הגביש הזה: קודם הגביש המואר.', 'Not this crystal: the lit one first.', 'Este cristal no: primero el iluminado.'),
+  bridgeOpen: L('הגבישים מאירים יחד! שער הגשר נפתח.', 'The crystals blaze together! The bridge gate opens.', '¡Los cristales brillan juntos! La puerta del puente se abre.'),
+  marked: L('ברק מסמן אותך: להתרחק מהאחרים!', 'Lightning marks you: move away from the others!', '¡El rayo te marca: aléjate de los demás!'),
+  ascend: L('היא עולה מעבר להישג יד: לעמוד על כל אחד מארבעת מוטות הברק!', 'She rises out of reach: stand on each of the four lightning rods!', '¡Se eleva fuera de alcance: párate en cada una de las cuatro varas!'),
+  rodGrounded: L('מוט הוארק ({n}/{m})', 'Rod grounded ({n}/{m})', 'Vara a tierra ({n}/{m})'),
+  lavaRise: L('תעלה מתמלאת בלבה! להתרחק מהזוהר.', 'A channel is filling with lava! Keep off the glow.', '¡Un canal se llena de lava! Aléjate del resplandor.'),
+};
+// the lines of each kind of mechanic room (instance.js): what the interaction says, a turn held, a miss, the gate opening
+export const MECH_TX = {
+  twin: { use: 'winch', held: 'winchHeld', back: 'winchBack', open: 'sluiceOpen' },
+  levers: { use: 'lever', held: 'leverHeld', back: 'leverBack', open: 'bellowsOpen' },
+  pylons: { use: 'pylon', held: 'pylonHeld', back: 'pylonBack', open: 'bridgeOpen', wrong: 'pylonWrong' },
 };
 // the room names on the tracker
 export const ROOM = {
@@ -92,6 +112,22 @@ export const ROOM = {
   gate: L('חותם השורשים', 'The Root Seal', 'El Sello de Raíces'),
   arena: L('המאורה', 'The Lair', 'La Guarida'),
   reward: L('מטמון הכסף', 'The Silver Cache', 'El Alijo de Plata'),
+  // dungeon 2: the Kabeiroi Furnace
+  kb_mouth: L('פתח הכבשן', 'The Furnace Mouth', 'La Boca del Horno'),
+  kb_foundry: L('בית היציקה', 'The Foundry', 'La Fundición'),
+  kb_bellows: L('אולם המפוחים', 'The Bellows Hall', 'La Sala de los Fuelles'),
+  kb_warden: L('מכלאת שור הנחושת', 'The Bronze Bull\'s Pen', 'El Corral del Toro de Bronce'),
+  kb_crucible: L('שער הכור', 'The Crucible Gate', 'La Puerta del Crisol'),
+  kb_anvil: L('הסדן הגדול', 'The Great Anvil', 'El Gran Yunque'),
+  kb_hoard: L('אוצר הנפחים', 'The Smiths\' Hoard', 'El Tesoro de los Herreros'),
+  // dungeon 3: the Vault of the Anemoi
+  an_propylon: L('שער המקדש', 'The Propylon', 'Los Propileos'),
+  an_colonnade: L('שדרת העמודים', 'The Colonnade', 'La Columnata'),
+  an_bridge: L('גשר הרוחות', 'The Wind Bridge', 'El Puente de los Vientos'),
+  an_herald: L('מרפסת המבשר', 'The Herald\'s Terrace', 'La Terraza del Heraldo'),
+  an_eye: L('שער העין', 'The Eye Gate', 'La Puerta del Ojo'),
+  an_tholos: L('כיפת הסערה', 'The Storm Tholos', 'El Tholos de la Tormenta'),
+  an_aerie: L('קן הסערה', 'The Storm-Nest', 'El Nido de la Tormenta'),
 };
 export const say = (o, lang = 'en') => (o ? o[lang] ?? o.en ?? '' : '');
 // a refusal as she reads it: the code's line with the member's name and the dungeon's levels

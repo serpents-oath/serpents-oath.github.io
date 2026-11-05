@@ -82,7 +82,7 @@ export class DungeonBoss extends Enemy {
     if (this.dead || this.dyingT >= 0 || this.state === 'spawn' || this.anim.bur > .6) return false;
     if (this.transT > 0) { this.g.floatAt?.(this.pos, '—', 'miss', this.T.height); return false; } // (a phase change: it cannot be hurt)
     if (!this.engaged) this.engage();
-    const k = this.exposedT > 0 ? (this.B.parts.charge?.exposed || 1.6) : 1;
+    const k = (this.exposedT > 0 ? (this.B.exposedMul || this.B.parts.charge?.exposed || 1.6) : 1) * (this.takenMul?.() ?? 1); // (takenMul: a later boss's own, e.g. Thyella aloft)
     const before = this.hp;
     const r = super.damage(amount * k, from, { ...o, stun: o.stun ? o.stun * .25 : 0, stagger: 0 });
     if (!o.net && r === true) this.mine += Math.max(0, before - (this._want ?? this.hp)); // (what my blow took, before the hold: the server's report)

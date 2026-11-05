@@ -21,11 +21,13 @@ import { dropItem } from '../../drops.js';
 import { ONLINE_COIN_MUL, coinIncome } from '../../shops.js';
 import { DG, seeded, lifecycle } from './rules.js';
 import { buildDungeonRealm, roomAt } from './realm.js';
-import { Winches, ReadyCheck } from './mechanics.js';
+import { ReadyCheck, makeMech } from './mechanics.js';
 import { registerDungeonBosses, inShape } from './boss.js';
+import { registerKabeiroi } from './kabeiroi.js';
+import { registerAnemoi } from './anemoi.js';
 import { dungeonNet } from './net.js';
 import { dungeonHud } from './ui.js';
-import { DX, fill } from './texts.js';
+import { DX, MECH_TX, fill } from './texts.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const short = (id) => String(id || '').replace(/-/g, '').slice(0, 10);
@@ -38,7 +40,7 @@ export class DungeonRun {
     this.id = view.instance; this.tag = 'dg:' + short(this.id);
     this.life = lifecycle((a, b) => this.tele('life', { from: a, to: b }));
     this.done = new Array(d.route.length).fill(false); this.stage = 0; this.dead = new Set(); this.spawned = new Map(); this.woke = new Set();
-    this.its = []; this.offs = []; this.events = []; this.hz = []; this.patches = [];
+    this.its = []; this.offs = []; this.events = []; this.hz = []; this.patches = []; this.rings = []; this.drags = []; this.burnT = 0;
     this.waves = {}; this.boss = null; this.mini = null; this.serverState = view.state; this.hpLeft = view.hp_left ?? d.hp;
     this.beatT = 0; this.hitT = 0; this.evT = 0; this.rmT = 0; this.hzT = 3; this.wipeT = 0; this.gone = false; this.claimed = null; this.fightStart = null;
     this.local = server.mode === 'local';
@@ -57,11 +59,14 @@ export class DungeonRun {
     return out;
   }
   host() { return this.people().map((p) => p.id).sort()[0] === this.me(); }
+  // a line of this dungeon's own (data.js dx), else the shared one (texts.js DX); the mechanic room's lines by its kind
+  dx(k) { return this.d.dx?.[k] || DX[k]; }
+  mtx(k) { const M = MECH_TX[this.d.route.find((r) => r.kind === 'mechanic')?.mech?.kind] || MECH_TX.twin; return DX[M[k]] || DX[MECH_TX.twin[k]]; }
   now() { return this.net.now(); }
   // ---------------------------------------------------------------- in
   async enter() {
     const g = this.g, d = this.d;
-    registerDungeonBosses(g);
+    registerDungeonBosses(g); registerKabeiroi(g); registerAnemoi(g);
     this.net = dungeonNet(this.rt, this.id);
     this.hud = dungeonHud(g);
     const R = this.R = buildDungeonRealm(g, d, this.id, {
@@ -69,10 +74,10 @@ export class DungeonRun {
       arenaLock: () => !!(this.boss && this.boss.engaged && !this.boss.dead && this.boss.dyingT < 0),
       winches: () => this.winches, players: () => this.people().filter((p) => !p.dead).length, now: () => this.now(),
       cacheOpen: () => !!this.claimed,
-      onGate: (G, opening) => { if (opening) this.g.ui?.toast?.(t(this.d.route[G.from].kind === 'mechanic' ? DX.sluiceOpen : this.d.route[G.from].kind === 'gate' ? DX.sealOpen : DX.roomClear), 2600); },
+      onGate: (G, opening) => { if (opening) this.g.ui?.toast?.(t(this.d.route[G.from].kind === 'mechanic' ? this.mtx('open') : this.d.route[G.from].kind === 'gate' ? this.dx('sealOpen') : DX.roomClear), 2600); },
     });
     const mech = d.route.find((r) => r.kind === 'mechanic');
-    this.winches = mech && R.props.winchSpots ? new Winches(mech.mech, R.props.winchSpots) : null;
+    this.winches = mech && R.props.winchSpots ? makeMech(mech.mech, R.props.winchSpots) : null; // (the mechanic room's state: winches, levers, pylons)
     this.ready = new ReadyCheck({ waitS: 20 });
     this.ctx = this.bossCtx();
     // the server: in (or back in)
@@ -119,7 +124,7 @@ export class DungeonRun {
     on('h', (p) => this.landed(p));
     on('hz', (p) => this.hazard(p));
     on('dn', () => this.checkServer());
-    on('wp', () => { if (this.boss && !this.boss.dead) { this.fightStart = null; this.boss.reset(); this.hud.bossGone(); this.g.ui?.toast?.(t(DX.wipe), 5000); } });
+    on('wp', () => { if (this.boss && !this.boss.dead) { this.fightStart = null; this.boss.reset(); this.R.onPhase?.(0); this.hud.bossGone(); this.g.ui?.toast?.(t(this.dx('wipe')), 5000); } });
     on('hello', () => { if (this.host()) this.sendRoomState(); });
     on('rm', (p) => {
       if (Array.isArray(p.dead)) for (const id of p.dead.slice(0, 200)) if (typeof id === 'string' && id.startsWith(this.tag)) this.dead.add(id);
@@ -141,10 +146,10 @@ export class DungeonRun {
   addInteracts() {
     const g = this.g, R = this.R, add = (o) => { const it = g.addInteract({ ...o, cond: () => g.world.realm === R && !this.gone && (o.cond ? o.cond() : true) }); this.its.push(it); return it; };
     add({ pos: { x: R.points.mouth.x, z: R.points.mouth.z }, r: 2.4, h: 2.4, kind: 'quiet', label: () => t(DX.leave), onUse: () => this.leave() });
-    if (this.winches) R.props.winchSpots.forEach((w, i) => add({ pos: w, r: 2.2, h: 1.8, label: () => t(DX.winch), cond: () => this.roomActive('mechanic') && !this.winches.open && !this.winches.pulled[i], onUse: () => this.winchPull(i, this.now(), true) }));
+    if (this.winches) R.props.winchSpots.forEach((w, i) => add({ pos: w, r: 2.2, h: 1.8, label: () => t(this.mtx('use')), cond: () => this.roomActive('mechanic') && !this.winches.open && !this.winches.pulled[i], onUse: () => this.winchPull(i, this.now(), true) }));
     if (R.props.antechamber) add({ pos: { x: R.props.antechamber.x, z: R.props.antechamber.z - 2 }, r: 3.2, h: 2.2, label: () => t(DX.ready), cond: () => this.roomActive('gate') && !this.ready.ready.has(this.me()), onUse: () => { this.ready.say(this.me(), this.now()); this.net.send('rd', {}); } });
     if (R.props.cache) {
-      add({ pos: R.props.cache, r: 2.6, h: 1.8, label: () => t(DX.claim), cond: () => this.won && !this.claimed, onUse: () => this.claim() });
+      add({ pos: R.props.cache, r: 2.6, h: 1.8, label: () => t(this.dx('claim')), cond: () => this.won && !this.claimed, onUse: () => this.claim() });
       add({ pos: { x: R.props.cache.x, z: R.props.cache.z + 4 }, r: 2, h: 2.2, kind: 'quiet', label: () => t(DX.leave), cond: () => this.won, onUse: () => this.leave() });
     }
   }
@@ -177,7 +182,7 @@ export class DungeonRun {
       if (r.kind === 'reward') return;
       if (!reached) return;
       if (r.kind === 'combat') this.combat(r, i);
-      else if (r.kind === 'mechanic') { if (this.winches?.open) this.goal(i); else { const back = this.winches?.tick(this.now(), this.people().filter((p) => !p.dead).length); if (back) { this.g.ui?.toast?.(t(DX.winchBack), 2600); this.tele('mech_miss', { misses: this.winches.misses }); } this.adds(r, i); } }
+      else if (r.kind === 'mechanic') { if (this.winches?.open) this.goal(i); else { const back = this.winches?.tick(this.now(), this.people().filter((p) => !p.dead).length); if (back) { this.g.ui?.toast?.(t(this.mtx('back')), 2600); this.tele('mech_miss', { misses: this.winches.misses }); } this.adds(r, i); } }
       else if (r.kind === 'miniboss') this.miniboss(r, i);
       else if (r.kind === 'gate') { const ids = this.people().map((p) => p.id); if (this.ready.check(ids, this.now())) this.goal(i); }
       else if (r.kind === 'arena') { if (this.won) this.goal(i); }
@@ -226,13 +231,13 @@ export class DungeonRun {
     if (this.dead.has(name) || (this.mini && this.mini.dead && this.mini.hp <= 0)) { if (!this.done[i]) { this.goal(i); this.g.giveExp?.(Math.round(this.d.reward.exp * .12), this.mini?.pos); } return; }
     if (this.mini) return;
     const R = this.R.layout.rooms[i];
-    this.mini = this.spawn('dg_overseer', R.cx, R.cz - 2, name, { level: this.d.lv.min, hp: this.d.miniHp, ctx: this.ctx, emerge: false, fx: false });
+    this.mini = this.spawn('dg_' + (r.mini || 'overseer'), R.cx, R.cz - 2, name, { level: this.d.lv.min, hp: this.d.miniHp, ctx: this.ctx, emerge: false, fx: false });
     if (this.mini) { this.mini.maxHp = this.mini.hp = this.d.miniHp; this.mini.ctx = this.ctx; }
   }
   spawnBoss() {
     const A = this.R.props.arena; if (!A) return;
     const name = `${this.tag}:boss`;
-    this.boss = this.spawn('dg_rootmaw', A.x, A.z - A.r * .25, name, { level: this.d.lv.min, hp: this.d.hp, ctx: this.ctx, facing: 0, fx: false });
+    this.boss = this.spawn('dg_' + (this.d.bossDef || 'rootmaw'), A.x, A.z - A.r * .25, name, { level: this.d.lv.min, hp: this.d.hp, ctx: this.ctx, facing: 0, fx: false });
     if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.d.hp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, A.z - A.r * .25); }
   }
   // ---------------------------------------------------------------- the boss's side of it
@@ -246,37 +251,72 @@ export class DungeonRun {
       get arena() { return self.R.props.arena; },
       adds: (kind, n, x, z) => { if (!self.g.netAuth?.owns?.(self.boss) && self.g.netAuth?.on?.()) return; self.addsN = (self.addsN || 0) + 1; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; self.spawn(kind, x + Math.sin(a) * 5, z + Math.cos(a) * 5, `${self.tag}:add:${self.addsN}:${k}`, { aggro: 60 }); } },
       onEngage: (e) => { if (e !== self.boss) return; self.server.call('dungeon_boss', { p_inst: self.id, p_what: 'start' }).then((v) => self.apply(v)).catch(() => {}); self.fightStart ??= self.g.time; self.g.realmCheckpoint = self.R.props.antechamber; if (self.life.state === 'run') self.life.move('boss'); self.g.ui?.toast?.(t(DX.gateShut), 3000); },
-      onPhase: (e, ph) => { if (e !== self.boss) return; const P = e.B.phases[ph]; self.hud.banner(self.d.boss, P.say); self.tele('phase', { ph, s: Math.round((self.g.time || 0) - (self.fightStart ?? self.g.time)) }); },
+      onPhase: (e, ph) => { if (e !== self.boss) return; const P = e.B.phases[ph]; self.R.onPhase?.(ph, P); self.hud.banner(self.d.boss, P.say); self.tele('phase', { ph, s: Math.round((self.g.time || 0) - (self.fightStart ?? self.g.time)) }); },
       fx: (kind, e) => self.fx(kind, e),
     };
   }
   fx(kind, e) {
     const g = this.g, TH = this.d.theme;
-    if (kind === 'stuck') { g.shake?.(.6); if (e === this.boss) g.ui?.toast?.(t(DX.exposed), 2400); }
+    if (kind === 'stuck') { g.shake?.(.6); if (e === this.boss) g.ui?.toast?.(t(this.dx('exposed')), 2400); }
+    if (kind === 'ascend' && e === this.boss) g.ui?.toast?.(t(DX.ascend), 3200);
+    if (kind === 'rod' && e === this.boss) g.ui?.toast?.(fill(t(DX.rodGrounded), { n: e.anim.rodsN || 0, m: e.B.parts.ascend?.rods || 4 }), 1600);
     if (kind === 'emerge') { g.shake?.(.5); g.fx?.spawn?.(new THREE.Vector3(e.pos.x, .4, e.pos.z), 40, { colors: [TH.rock, TH.root, '#8a7b62'], speed: 7, life: 1, gravity: 7, spread: 2.5 }); }
     if (kind === 'die') { g.flash?.(.3, TH.rootGlow || '#ffb040'); }
   }
   // a blow's shape landed (mine or the runner's word): my hero judges herself; the dust on every page
   landed(S) {
     const g = this.g, H = this.hero(); if (!S || !Number.isFinite(S.x)) return;
+    // (dungeon23) a mark: the marked players are told; a shockwave: rings every page runs against its own hero (rings())
+    if (Array.isArray(S.mk)) { if (S.mk.includes(this.me())) { g.ui?.toast?.(t(DX.marked), 2200); if (H) g.skillFx?.ring?.({ x: H.pos.x, y: 0, z: H.pos.z }, { r0: .4, r1: 3, color: this.d.theme.rootGlow || '#8ad0ff', life: .6 }); } return; }
+    if (S.s === 'w') { if (this.rings.length < 6) this.rings.push({ ...S, t: 0, hit: 0, shown: 0 }); return; }
     const y = 0, at = new THREE.Vector3(S.x, y + .3, S.z);
     if (S.s === 'c') g.skillFx?.ring?.({ x: S.x, y, z: S.z }, { r0: .4, r1: S.r, color: this.d.theme.rootGlow || '#e0a040', life: .45 });
     g.fx?.spawn?.(at, S.s === 'l' ? 24 : 16, { colors: [this.d.theme.rock, '#8a7b62', this.d.theme.rootGlow || '#ffb040'], speed: 6, life: .6, gravity: 6, spread: S.s === 'c' ? Math.min(3, S.r * .5) : 1.5 });
     if (S.hv) g.shake?.(.35);
-    if (S.ln) this.patches.push({ x: S.x, z: S.z, r: S.r, t: S.ln, dt: S.dt || 0, m: S.m, tick: 0 });
+    if (S.ln && this.patches.length < 24) this.patches.push({ x: S.x, z: S.z, r: S.r, t: S.ln, dt: S.dt || 0, m: S.m, tick: 0, sh: S.s === 'l' ? { ...S } : null, vx: +S.vx || 0, vz: +S.vz || 0, kb: +S.lkb || 0, fx: S.fx || null, fxT: 0 });
     if (!H || H.dead || !inShape(S, H.pos.x, H.pos.z, H.radius || .4)) return;
     const amt = (+S.m || 0) * underLevelMul(this.d.lv.min, g.hero?.level || 1);
-    H.damage(Math.max(1, amt), new THREE.Vector3(S.x, 0, S.z), { heavy: !!S.hv, ground: true });
+    const r = H.damage(Math.max(1, amt), new THREE.Vector3(S.x, 0, S.z), { heavy: !!S.hv, ground: true });
     if (S.rt > 0) H.slowBy?.(.75, S.rt);
+    if (r !== false) this.shove(H, S);
+  }
+  // (dungeon23) a blow that moves her: kb metres away from its spot or along its lane (ka), or pl: dragged to pl metres from
+  // (px, pz) (the chain). Her own page moves her, over a moment, through the realm's walls' rules (moveBy)
+  shove(H, S) {
+    if (S.kb > 0) { const a = Number.isFinite(S.ka) ? S.ka : Math.atan2(H.pos.x - S.x, H.pos.z - S.z), d = Math.min(14, S.kb); this.drags.push({ vx: Math.sin(a) * d / .35, vz: Math.cos(a) * d / .35, t: .35 }); }
+    if (S.pl >= 0 && Number.isFinite(S.px)) { const dx = S.px - H.pos.x, dz = S.pz - H.pos.z, dd = Math.hypot(dx, dz), go = Math.min(30, dd - S.pl); if (go > .3) this.drags.push({ vx: dx / dd * go / .4, vz: dz / dd * go / .4, t: .4 }); }
+  }
+  // (dungeon23) the shockwaves' rings: ring i rolls out from the spot at sp m/s, gap s after the one before; it strikes her once
+  // as it passes (a roll goes through it). Every page draws them and judges its own hero.
+  ringStep(dt) {
+    const g = this.g, H = this.hero(), lv = g.hero?.level || 1;
+    this.rings = this.rings.filter((W) => {
+      W.t += dt; const n = Math.max(1, W.n | 0), band = (+W.b || 2) / 2;
+      for (let i = 0; i < n; i++) {
+        const t0 = i * (+W.gap || .7), rr = (W.t - t0) * (+W.sp || 9); if (rr < 0) continue;
+        if (!(W.shown & (1 << i))) { W.shown |= 1 << i; g.skillFx?.ring?.({ x: W.x, y: 0, z: W.z }, { r0: .5, r1: W.r, color: this.d.theme.rootGlow || '#ffb040', life: W.r / (+W.sp || 9) }); g.shake?.(.2); }
+        if (rr > W.r + band || (W.hit & (1 << i)) || !H || H.dead) continue;
+        const d = Math.hypot(H.pos.x - W.x, H.pos.z - W.z);
+        if (Math.abs(d - rr) < band + (H.radius || .4)) { W.hit |= 1 << i; H.damage(Math.max(1, (+W.m || 0) * underLevelMul(this.d.lv.min, lv)), new THREE.Vector3(W.x, 0, W.z), { heavy: true, ground: true }); }
+      }
+      return W.t < (n - 1) * (+W.gap || .7) + W.r / (+W.sp || 9) + .2;
+    });
+    this.drags = this.drags.filter((D) => { const h = this.hero(); if (h && !h.dead) h.moveBy?.(D.vx * Math.min(dt, D.t), D.vz * Math.min(dt, D.t)); D.t -= dt; return D.t > 0; });
   }
   // the roots' ground: it hurts a little every half second while she stands in it
   lingering(dt) {
     const H = this.hero(), lv = this.g.hero?.level || 1;
+    this.ringStep(dt);
     this.patches = this.patches.filter((P) => {
-      P.t -= dt; P.tick -= dt;
-      if (P.tick <= 0 && H && !H.dead && Math.hypot(H.pos.x - P.x, H.pos.z - P.z) < P.r) { P.tick = .5; H.damage(Math.max(1, P.m * P.dt * .5 * underLevelMul(this.d.lv.min, lv)), new THREE.Vector3(P.x, 0, P.z), { tick: true, ground: true }); H.slowBy?.(.4, .6); }
+      P.t -= dt; P.tick -= dt; P.x += P.vx * dt; P.z += P.vz * dt; // (a moving one: the cyclone)
+      if (P.fx && (P.fxT -= dt) <= 0) { P.fxT = .12; this.g.fx?.spawn?.(new THREE.Vector3(P.x, .4, P.z), 5, { colors: P.fx, speed: 4, life: .7, gravity: -2, spread: P.r * .7 }); }
+      const inside = H && !H.dead && (P.sh ? inShape(P.sh, H.pos.x, H.pos.z, 0) : Math.hypot(H.pos.x - P.x, H.pos.z - P.z) < P.r);
+      if (P.tick <= 0 && inside) { P.tick = .5; H.damage(Math.max(1, P.m * P.dt * .5 * underLevelMul(this.d.lv.min, lv)), new THREE.Vector3(P.x, 0, P.z), { tick: true, ground: true }); H.slowBy?.(.4, .6); if (P.kb) this.shove(H, { x: P.x, z: P.z, kb: P.kb }); }
       return P.t > 0;
     });
+    // (dungeon23) the realm's own burning ground (the Kabeiroi's lava channels): a sting every half second while she stands in it
+    const b = H && !H.dead ? this.R.burns?.(H.pos.x, H.pos.z) || 0 : 0;
+    if (b > 0 && (this.burnT -= dt) <= 0) { this.burnT = .5; H.damage(Math.max(1, this.trashBlow() * .35 * b * underLevelMul(this.d.lv.min, lv)), new THREE.Vector3(H.pos.x, 0, H.pos.z), { tick: true, ground: true }); }
   }
   // the sluice's falling rocks (the host drops them near someone in the room; every page draws them and judges its hero)
   hazards(dt) {
@@ -284,15 +324,24 @@ export class DungeonRun {
     if (this.host() && (this.hzT -= dt) <= 0) {
       this.hzT = r.mech.hazardEvery || 4.2;
       const R = this.R.layout.rooms[this.d.route.indexOf(r)], ppl = this.people().filter((p) => !p.dead && roomAt(this.R.layout, p.x, p.z) === R);
-      if (ppl.length) { const p = ppl[Math.floor(Math.random() * ppl.length)], a = Math.random() * 6.28, rr = Math.random() * 2.5, S = { x: p.x + Math.sin(a) * rr, z: p.z + Math.cos(a) * rr, r: 2.2, w: 1.4 }; this.net.send('hz', S); this.hazard(S); }
+      if (ppl.length) {
+        const p = ppl[Math.floor(Math.random() * ppl.length)], a = Math.random() * 6.28, rr = Math.random() * 2.5;
+        const S = this.R.hazard?.(r.mech, ppl, R) || { x: p.x + Math.sin(a) * rr, z: p.z + Math.cos(a) * rr, r: 2.2, w: 1.4 }; // (the realm's own: a fire jet, a gust)
+        this.net.send('hz', S); this.hazard(S);
+      }
     }
     this.hz = this.hz.filter((h) => {
-      h.t += dt; h.tele?.set(Math.min(1, h.t / h.w));
-      if (h.t >= h.w) { h.tele?.kill(); this.landed({ s: 'c', x: h.x, z: h.z, r: h.r, m: this.trashBlow() * 1.1, hv: 1 }); return false; }
+      const wt = h.wt ?? h.w; h.t += dt; h.tele?.set(Math.min(1, h.t / wt));
+      if (h.t >= wt) { h.tele?.kill(); this.landed({ ...h, s: h.s || 'c', m: this.trashBlow() * (h.mm || 1.1), hv: 1, tele: undefined }); return false; }
       return true;
     });
   }
-  hazard(S) { if (!Number.isFinite(S?.x) || this.hz.length > 8) return; this.hz.push({ ...S, t: 0, w: Math.max(.9, +S.w || 1.4), tele: this.g.proj?.circle(S.x, S.z, Math.min(4, +S.r || 2.2)) }); }
+  hazard(S) {
+    if (!Number.isFinite(S?.x) || this.hz.length > 8) return;
+    const lane = S.s === 'l' && Number.isFinite(S.a), w = Math.max(.9, +S.w || 1.4);
+    if (lane) { const len = Math.min(40, +S.len || 10), wd = Math.min(8, +S.lw || 3); this.hz.push({ s: 'l', x: S.x, z: S.z, a: S.a, len, w: wd, kb: Math.min(10, +S.kb || 0), ka: Number.isFinite(S.ka) ? S.ka : undefined, mm: Math.min(2, +S.mm || 1.1), t: 0, wt: w, tele: this.g.proj?.lane(S.x, S.z, S.a, len, wd, { end: 'cap' }) }); return; }
+    this.hz.push({ ...S, t: 0, w, tele: this.g.proj?.circle(S.x, S.z, Math.min(4, +S.r || 2.2)) });
+  }
   trashBlow() { return 40 + 3 * this.d.lv.min; } // (a falling rock: about a kobalos's blow at the dungeon's floor)
   // ---------------------------------------------------------------- the fight: reports, the server's word, a wipe
   fight(dt) {
@@ -314,7 +363,7 @@ export class DungeonRun {
       const P = this.people();
       this.wipeT = P.length && P.every((p) => p.dead) ? this.wipeT + dt : 0;
       if (this.wipeT > 2.5) {
-        const fs = Math.round((g.time || 0) - (this.fightStart ?? g.time)); this.wipeT = 0; this.fightStart = null; B.reset(); this.hud.bossGone(); this.net.send('wp', {}); g.ui?.toast?.(t(DX.wipe), 5000);
+        const fs = Math.round((g.time || 0) - (this.fightStart ?? g.time)); this.wipeT = 0; this.fightStart = null; B.reset(); this.R.onPhase?.(0); this.hud.bossGone(); this.net.send('wp', {}); g.ui?.toast?.(t(this.dx('wipe')), 5000);
         this.server.call('dungeon_boss', { p_inst: this.id, p_what: 'wipe' }).then((v) => this.apply(v)).catch(() => {});
         if (this.life.state === 'boss') this.life.move('run');
         this.tele('wipe', { s: fs });
@@ -357,17 +406,18 @@ export class DungeonRun {
     const d = this.d, i = Math.max(0, this.done.indexOf(false)), r = d.route[this.done.indexOf(false) < 0 ? d.route.length - 1 : i];
     let extra = '';
     if (r.kind === 'combat') { const w = this.waves[r.id] || 0; extra = fill(t(DX.wave), { n: Math.min(r.waves.length, w + 1), m: r.waves.length }); }
-    else if (r.kind === 'mechanic' && this.winches) { const n = this.winches.turned; extra = n ? fill(t(DX.winchHeld), { n: this.winches.n - n }) : `${n}/${this.winches.n}`; }
+    else if (r.kind === 'mechanic' && this.winches) { const n = this.winches.turned; extra = n ? fill(t(this.mtx('held')), { n: this.winches.n - n }) : `${n}/${this.winches.n}`; }
     else if (r.kind === 'gate') { const ids = this.people().map((p) => p.id), n = ids.filter((id) => this.ready.ready.has(id)).length, s = this.ready.countdown(this.now()); extra = s == null ? `${n}/${ids.length}` : fill(t(DX.readyWait), { n, m: ids.length, s }); }
     const goal = this.won ? 'reward' : r.goal;
-    this.hud.objective(this.won ? 'reward' : r.id, goal, extra);
+    this.hud.objective(this.won ? 'reward' : r.id, this.d.obj?.[goal] || goal, extra); // (a goal of this dungeon's own words: data.js obj)
   }
   winchPull(i, tt, mine) {
     if (!this.winches || !Number.isFinite(tt)) return;
     const res = this.winches.pull(i, tt, mine ? this.me() : null, this.people().filter((p) => !p.dead).length);
-    if (mine && res !== 'already' && res !== 'bad') this.net.send('w', { i, t: tt });
+    if (mine && (res === 'held' || res === 'open')) this.net.send('w', { i, t: tt });
+    if (res === 'wrong' && mine) this.g.ui?.toast?.(t(this.mtx('wrong') || DX.winchBack), 1800);
     if (res === 'open') { const mi = this.d.route.findIndex((r) => r.kind === 'mechanic'); this.goal(mi); this.tele('mech', { misses: this.winches.misses, window: this.winches.window(1) }); }
-    else if (res === 'held' && mine) this.g.ui?.toast?.(fill(t(DX.winchHeld), { n: this.winches.n - this.winches.turned }), 2000);
+    else if (res === 'held' && mine) this.g.ui?.toast?.(fill(t(this.mtx('held')), { n: this.winches.n - this.winches.turned }), 2000);
   }
   // ---------------------------------------------------------------- out
   async leave({ why = 'left' } = {}) {
@@ -392,7 +442,7 @@ export class DungeonRun {
     const g = this.g;
     for (const e of [...g.enemies]) if (e.dgRun === this.id || String(e.netId || '').startsWith(this.tag)) e.dispose();
     g.enemies = g.enemies.filter((e) => !e.dead);
-    for (const h of this.hz) h.tele?.kill(); this.hz = []; this.patches = [];
+    for (const h of this.hz) h.tele?.kill(); this.hz = []; this.patches = []; this.rings = []; this.drags = [];
     for (const it of this.its) g.removeInteract(it); this.its = [];
     for (const o of this.offs) o?.(); this.offs = [];
     this.net?.dispose(); this.hud?.dispose();
