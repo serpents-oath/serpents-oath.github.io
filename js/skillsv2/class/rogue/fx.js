@@ -20,6 +20,9 @@ export const COL = {
   star: '#c8d4ff', moon: '#eef0ff', erebus: '#8a9ab8', erebusDk: '#3a4458', gold: '#ffd870', goldHi: '#fff2c0', blood: '#c8303a', ash: '#4a4258',
 };
 const TAU = Math.PI * 2;
+// read at the game's own camera (about 9 m off, bright sand): every small piece drawn bigger, bolder and a little longer than
+// its numbers say (size, width, life), so a cut, a glint or a mark is a shape at a glance, not a speck (still within the budget)
+export const BOLD = { size: 1.7, w: 1.7, life: 1.35, r: 1.2 };
 let CAM = null; // the last camera the kit handed an update (ribbons face it)
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();
 const col = (h) => new THREE.Color(h);
@@ -151,7 +154,7 @@ const posOf = (q) => (typeof q === 'function' ? q() : q);
 //      pitch, col, hot (the head's colour), life, sweep (share of life the head takes to cross), len (the tail, share of arc),
 //      op, y (lift), linger }
 export function arc(c, o = {}) {
-  const segs = 22, a0 = o.a0 ?? -1.1, a1 = o.a1 ?? 1.1, r1 = o.r ?? 1.3, r0 = Math.max(.05, r1 - (o.w ?? .38));
+  const segs = 22, a0 = o.a0 ?? -1.1, a1 = o.a1 ?? 1.1, r1 = (o.r ?? 1.3) * BOLD.r, r0 = Math.max(.05, r1 - (o.w ?? .38) * BOLD.w);
   const g = new THREE.BufferGeometry(), pos = new Float32Array((segs + 1) * 2 * 3), uv = new Float32Array((segs + 1) * 2 * 2), cl = new Float32Array((segs + 1) * 2 * 4), idx = [];
   for (let i = 0; i <= segs; i++) {
     const u = i / segs, a = a0 + (a1 - a0) * u, wob = 1 + Math.sin(u * Math.PI) * .06;
@@ -165,7 +168,7 @@ export function arc(c, o = {}) {
   const grp = new THREE.Group(); grp.add(mesh); grp.rotation.order = 'YXZ';
   // a soft dark backing under the light (the same strip, drawn normally): the crescent reads on a bright sunlit ground too
   if (o.under !== false) { const u = new THREE.Mesh(g, meshMat(arcProfile(), o.under || '#1a1028', .55, false, { vertexColors: true })); u.frustumCulled = false; u.renderOrder = 11; u.scale.setScalar(1.03); u.position.y = -.015; grp.add(u); }
-  const C0 = col(o.col || COL.silver), C1 = col(o.hot || COL.white), tmp = new THREE.Color(), life = o.life ?? .26, sweep = o.sweep ?? .55, len = o.len ?? .55, op = o.op ?? 1;
+  const C0 = col(o.col || COL.silver), C1 = col(o.hot || COL.white), tmp = new THREE.Color(), life = (o.life ?? .26) * BOLD.life, sweep = o.sweep ?? .55, len = o.len ?? .55, op = o.op ?? 1;
   const place = () => { const P = posOf(o.at); if (!P) return false; grp.position.set(P.x, P.y + (o.y ?? 1.05), P.z); grp.rotation.set(o.pitch ?? 0, o.yaw ?? 0, o.tilt ?? 0); return true; };
   place(); budget(c).take(4);
   return kitOf(c, o).add(grp, life, (e, k) => {
@@ -182,7 +185,7 @@ export function arc(c, o = {}) {
 // ------------------------------------------------------------------------------------------------ glints, sparks, smoke, drops
 export function glint(c, p, o = {}) {
   const s = new THREE.Sprite(spriteMat(starTex(), o.col || COL.white, 1)); s.renderOrder = 14; const P = posOf(p); if (!P) { s.material.dispose(); return null; } s.position.set(P.x, P.y + (o.y ?? 0), P.z);
-  const size = o.size ?? .9, life = o.life ?? .28, r0 = o.rot ?? Math.random() * .6; budget(c).take(1);
+  const size = (o.size ?? .9) * BOLD.size, life = (o.life ?? .28) * BOLD.life, r0 = o.rot ?? Math.random() * .6; budget(c).take(1);
   return kitOf(c, o).add(s, life, (e, k) => { const q = k < .2 ? k / .2 : 1 - (k - .2) / .8; s.scale.setScalar(size * (.35 + .65 * Math.min(1, k * 5)) * (1 - k * .25)); s.material.opacity = Math.max(0, q); s.material.rotation = r0 + k * (o.spin ?? .5); if (o.follow) { const Q = posOf(p); if (Q) s.position.set(Q.x, Q.y + (o.y ?? 0), Q.z); } });
 }
 // soft dots thrown from a point (additive light: sparks, motes of a burst)
@@ -192,12 +195,12 @@ export function sparks(c, p, o = {}) {
   const grp = new THREE.Group(), parts = [], cols = [].concat(o.col || [COL.silver, COL.white]), mat = cols.map((h) => spriteMat(softTexture(), h, .95, o.add !== false));
   for (let i = 0; i < n; i++) {
     const s = new THREE.Sprite(mat[i % mat.length]); const a = (o.a0 ?? 0) + (o.spread ?? TAU) * (i + Math.random() * .8) / n - (o.spread != null ? o.spread / 2 : 0), up = (o.up ?? .5) * (.5 + Math.random()), sp = (o.speed ?? 3) * (.55 + Math.random() * .6);
-    s.scale.setScalar((o.size ?? .16) * (.7 + Math.random() * .6)); s.renderOrder = 13; grp.add(s);
+    s.scale.setScalar((o.size ?? .16) * BOLD.size * (.7 + Math.random() * .6)); s.renderOrder = 13; grp.add(s);
     parts.push({ s, v: new THREE.Vector3(Math.sin(a) * sp, up * sp, Math.cos(a) * sp), z: s.scale.x });
   }
   grp.position.set(P.x, P.y + (o.y ?? 0), P.z);
   grp.userData.mats = mat; // (freed with it)
-  const life = o.life ?? .45;
+  const life = (o.life ?? .45) * BOLD.life;
   const ent = kitOf(c, o).add(grp, life, (e, k, dt) => {
     for (const q of parts) { q.v.y -= (o.gravity ?? 3) * dt; q.v.multiplyScalar(1 - Math.min(.9, dt * (o.drag ?? 2.4))); q.s.position.addScaledVector(q.v, dt); q.s.scale.setScalar(q.z * (1 - k * (o.shrink ?? .6))); }
     for (const m of mat) m.opacity = .95 * (1 - k) * Math.min(1, k * 12 + .3);
@@ -216,7 +219,7 @@ export function puff(c, p, o = {}) {
     grp.add(s);
   }
   grp.position.set(P.x, P.y + (o.y ?? .2), P.z);
-  const life = o.life ?? .8, op = o.op ?? .55;
+  const life = (o.life ?? .8) * BOLD.life, op = Math.min(.92, (o.op ?? .55) * 1.35);
   return kitOf(c, o).add(grp, life, (e, k, dt) => {
     for (const q of parts) { q.v.multiplyScalar(1 - Math.min(.9, dt * 1.6)); q.s.position.addScaledVector(q.v, dt); q.s.scale.setScalar(q.z * (.55 + k * (o.grow ?? .9))); q.m.rotation += q.rot * dt; q.m.opacity = op * Math.min(1, k * 8) * (1 - k) ** 1.2; }
   });
@@ -229,7 +232,7 @@ export function drops(c, p, o = {}) {
 export function motes(c, p, o = {}) {
   const n = budget(c).take(o.n ?? 8); if (!n) return null;
   const grp = new THREE.Group(), dots = [], cols = [].concat(o.col || [COL.violet, COL.silver]);
-  for (let i = 0; i < n; i++) { const s = new THREE.Sprite(spriteMat(softTexture(), cols[i % cols.length], .8, o.add !== false)); s.scale.setScalar(o.size ?? .14); s.renderOrder = 11; grp.add(s); dots.push({ s, a: Math.random() * TAU, r: (o.r ?? .8) * Math.sqrt(Math.random()), ph: Math.random() }); }
+  for (let i = 0; i < n; i++) { const s = new THREE.Sprite(spriteMat(softTexture(), cols[i % cols.length], .8, o.add !== false)); s.scale.setScalar((o.size ?? .14) * BOLD.size); s.renderOrder = 11; grp.add(s); dots.push({ s, a: Math.random() * TAU, r: (o.r ?? .8) * Math.sqrt(Math.random()), ph: Math.random() }); }
   const life = o.life ?? 1;
   return kitOf(c, o).add(grp, life, (e, k) => {
     const P = posOf(p); if (!P) return false; grp.position.set(P.x, P.y + (o.y ?? 0), P.z);
@@ -242,8 +245,8 @@ export function orbit(c, p, o = {}) {
   const grp = new THREE.Group(), items = [];
   for (let i = 0; i < n; i++) {
     let it;
-    if (o.blade) { it = new THREE.Mesh(PLANE, meshMat(daggerTex(...(o.blade.length ? o.blade : [])), '#ffffff', 1, false, { alphaTest: .05 })); it.scale.set(.18, .66, 1); }
-    else { it = new THREE.Sprite(spriteMat(softTexture(), [].concat(o.col || COL.venom)[i % [].concat(o.col || COL.venom).length], .95, o.add !== false)); it.scale.setScalar(o.size ?? .2); }
+    if (o.blade) { it = new THREE.Mesh(PLANE, meshMat(daggerTex(...(o.blade.length ? o.blade : [])), '#ffffff', 1, false, { alphaTest: .05 })); it.scale.set(.18 * BOLD.r, .66 * BOLD.r, 1); }
+    else { it = new THREE.Sprite(spriteMat(softTexture(), [].concat(o.col || COL.venom)[i % [].concat(o.col || COL.venom).length], .95, o.add !== false)); it.scale.setScalar((o.size ?? .2) * BOLD.size); }
     it.renderOrder = 12; grp.add(it); items.push(it);
   }
   const life = o.life ?? 1;
@@ -264,7 +267,7 @@ export function orbit(c, p, o = {}) {
 // ------------------------------------------------------------------------------------------------ ground decals
 export function ring(c, p, o = {}) {
   if (!posOf(p)) return null;
-  const m = new THREE.Mesh(PLANE, meshMat(ringTex(), o.col || COL.violet, o.op ?? .9, o.add !== false)); m.rotation.x = -Math.PI / 2; m.renderOrder = 6;
+  const m = new THREE.Mesh(PLANE, meshMat(ringTex(), o.col || COL.violet, o.op ?? .9, !!o.add)); m.rotation.x = -Math.PI / 2; m.renderOrder = 6; // (drawn normally: additive light vanishes on sunlit sand)
   const P = posOf(p); m.position.set(P.x, (o.gy ?? gy(c, P.x, P.z, P.y)) + (o.y ?? .06), P.z);
   const r0 = o.r0 ?? .3, r1 = o.r1 ?? 2, life = o.life ?? .45, op = o.op ?? .9; budget(c).take(1);
   return kitOf(c, o).add(m, life, (e, k) => { const q = o.hold ? Math.min(1, k / (o.hold)) : 1 - (1 - k) ** 2.4, r = r0 + (r1 - r0) * q; m.scale.set(r * 2, r * 2, 1); m.material.opacity = op * (o.hold ? (k > .8 ? (1 - k) / .2 : Math.min(1, e.t * 6)) : (1 - k) ** 1.4); if (o.follow) { const Q = posOf(p); if (Q) m.position.set(Q.x, gy(c, Q.x, Q.z, Q.y) + (o.y ?? .06), Q.z); } });
@@ -281,7 +284,7 @@ export function disc(c, p, o = {}) {
 // a painted mark that follows a point (a foe's head) for its life; o.upd(e, k, sprite) may change it (a seal filling)
 export function glyph(c, p, kind, o = {}) {
   const s = new THREE.Sprite(spriteMat(glyphTex(kind, o.arg ?? 0), o.col || '#ffffff', 1, !!o.add)); s.renderOrder = 22;
-  const size = o.size ?? .55, life = o.life ?? 1; budget(c).take(1);
+  const size = (o.size ?? .55) * BOLD.size, life = o.life ?? 1; budget(c).take(1);
   const place = () => { const P = posOf(p); if (!P) return false; s.position.set(P.x, P.y + (o.y ?? 0), P.z); return true; };
   place();
   return kitOf(c, o).add(s, life, (e, k) => {
@@ -304,7 +307,7 @@ export function ribbon(c, A, B, o = {}) {
   const pa = new THREE.BufferAttribute(pos, 3); pa.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', pa); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex([0, 1, 3, 0, 3, 2]); g.userData.own = true;
   // (the profile runs across the strip: u along it, v across; the texture's rows are v, so the map is turned with a rotation)
   const m = meshMat(lineProfile(), o.col || COL.silver, 1, o.add !== false); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 13;
-  const w = o.w ?? .12, life = o.life ?? .3, op = o.op ?? 1; budget(c).take(2);
+  const w = (o.w ?? .12) * BOLD.w, life = (o.life ?? .3) * (o.hold ? 1 : BOLD.life), op = o.op ?? 1; budget(c).take(2);
   const grow = o.grow ?? 0;
   return kitOf(c, o).add(mesh, life, (e, k, dt, cam) => {
     if (cam) CAM = cam;
@@ -322,7 +325,7 @@ export function ribbon(c, A, B, o = {}) {
 // a baked copy of a rig (an afterimage, a shade, a statue): kit.afterimage, tinted; o.hold keeps it solid until the end
 export function ghost(c, rig, o = {}) {
   if (!rig?.root) return null;
-  const ent = kitOf(c, o).afterimage(rig, { color: o.col || COL.violet, op: o.op ?? .5, life: o.life ?? .35 });
+  const ent = kitOf(c, o).afterimage(rig, { color: o.col || COL.violet, op: Math.min(.85, (o.op ?? .5) * 1.25), life: (o.life ?? .35) * (o.hold ? 1 : BOLD.life) });
   if (ent && o.blend === 'normal' && ent.obj?.material) { ent.obj.material.blending = THREE.NormalBlending; }
   else if (ent?.obj?.material && o.add) ent.obj.material.blending = THREE.AdditiveBlending;
   if (ent && (o.hold || o.at || o.scale || o.yaw != null)) {
@@ -352,7 +355,7 @@ export function dome(c, p, o = {}) {
 // a small flat dagger (a thrown blade, a winged dagger): a mesh plane that faces along its way
 export function blade(c, p, o = {}) {
   if (!posOf(p)) return null;
-  const mesh = new THREE.Mesh(PLANE, meshMat(daggerTex(o.blade, o.grip, o.guard), '#ffffff', 1, false, { alphaTest: .05 })); mesh.scale.set(o.w ?? .16, o.h ?? .6, 1); mesh.renderOrder = 12;
+  const mesh = new THREE.Mesh(PLANE, meshMat(daggerTex(o.blade, o.grip, o.guard), '#ffffff', 1, false, { alphaTest: .05 })); mesh.scale.set((o.w ?? .16) * BOLD.r * 1.15, (o.h ?? .6) * BOLD.r * 1.15, 1); mesh.renderOrder = 12;
   const P = posOf(p); mesh.position.set(P.x, P.y, P.z); budget(c).take(1);
   const grp = new THREE.Group(); grp.add(mesh);
   if (o.flat) { mesh.rotation.x = Math.PI / 2; } // (lying along +z: Object3D.lookAt turns the group's +z to its way)
@@ -402,7 +405,7 @@ export function cloud(c, p, o = {}) {
     parts.push({ s, m, z: (o.size ?? 2) * (.75 + Math.random() * .5), ph: Math.random() * TAU, y0: s.position.y, rot: (Math.random() - .5) * .5 }); grp.add(s);
   }
   grp.position.set(P.x, gy(c, P.x, P.z, P.y), P.z);
-  const life = o.life ?? 3, op = o.op ?? .5, fin = o.fadeAt ?? .8;
+  const life = o.life ?? 3, op = Math.min(.9, (o.op ?? .5) * 1.3), fin = o.fadeAt ?? .8;
   return kitOf(c, o).add(grp, life, (e, k, dt) => {
     const g0 = Math.min(1, e.t / (o.grow ?? .5)), f = k > fin ? (1 - k) / (1 - fin) : 1;
     for (const q of parts) { q.s.scale.setScalar(q.z * (.45 + .55 * g0) * (1 + Math.sin(e.t * .9 + q.ph) * .06)); q.s.position.y = q.y0 + Math.sin(e.t * .7 + q.ph) * .08; q.m.rotation += q.rot * dt; q.m.opacity = op * g0 * f * (.8 + Math.sin(e.t * 1.3 + q.ph) * .2); }

@@ -79,12 +79,12 @@ const CAST_ROGUE = async ({ sheet }) => {
     const look = () => { A.refresh(g.skillCore.activeBuffs()); tile = !!document.querySelector(`#buffbar .bb[data-key="v2:${id}"]`); tiles = document.querySelectorAll('#buffbar .bb').length; store = A.store.list().some((x) => x.id === id); };
     const lasting = ['zone', 'ground', 'aura', 'summon', 'trap', 'self', 'orbit', 'wall'].includes(rec.vfx_spec.shape) || /mob|veil|coat|ult/.test(id);
     const sheetAt = hf0 + (lasting ? .42 : .1); // (a field or a body grows in: caught a little later than a blow)
-    if (sheet && H.weapon !== 'nyx_daggers') p.equip?.('nyx_daggers');
+    if (sheet && H.weapon !== 'moirai_shears') p.equip?.('moirai_shears');
     while (steps * dt < 16 && (steps * dt < T || g.skillCore.live(id).length)) {
       frame(); g.time += dt; g.skillFx.update(dt, null); for (const u of g.updaters || []) if (u.rogue) u.fn(dt); steps++;
       if (Math.abs(steps * dt - (hf0 + .25)) < dt / 2) look();
       if (steps * dt < hf0 + .6) { box = Math.max(box, boxes()); peak = Math.max(peak, kit.live.length); }
-      if (sheet && !shot && steps * dt >= sheetAt) { shot = true; for (const f of foes) if (f.flashT > 0) { f.flashT = 0; f.restoreMats?.(); } shots.push(window.__rogShot(id, rec.name.en, { x: x0, y: y0, z: z0 }, d)); }
+      if (sheet && !shot && steps * dt >= sheetAt) { shot = true; for (const f of foes) if (f.flashT > 0) { f.flashT = 0; f.restoreMats?.(); } shots.push(window.__rogShot(id, rec.name.en, { x: x0, y: y0, z: z0 }, d, A2.radius_m || 0)); }
     }
     const e = s.cat, mine = ev.filter((x) => x.id === id), strikes = mine.filter((x) => x.type === 'strike'), ticks = mine.filter((x) => x.type === 'dotTick');
     const per = new Map(); for (const x of [...strikes, ...ticks]) per.set(x.e, (per.get(x.e) || 0) + x.beu);
@@ -129,12 +129,14 @@ await section('cast', async () => {
   ok('cast: each of the 49 rogue poses is registered with its four keys and moves her body at its impact key; the next frame puts her back', !pr.still.length && !pr.back.length && !pr.keys.length, pr);
   const SHEET = process.env.SHEET || '';
   if (SHEET) { // the contact sheet: her own daggers, the screen's fade-in done; each tile rendered in the page (no HUD)
-    await page.evaluate(() => { __g.player.equip?.('nyx_daggers'); __g.paused = false; });
+    await page.evaluate(() => { __g.player.equip?.('moirai_shears'); __g.paused = false; });
     await page.waitForTimeout(2500);
     await page.evaluate(() => {
-      window.__rogShot = (id, name, P, d) => {
+      window.__rogShot = (id, name, P, d, R = 0) => {
         const g = __g, cam = g.R.camera, U = g.R.post.uniforms, pos = cam.position.clone(), q = cam.quaternion.clone(), f0 = U.fade.value;
-        cam.position.set(P.x - 3.6, P.y + 7.2, P.z - 4.4); cam.lookAt(P.x, P.y + .8, P.z + d * .5); U.fade.value = 0;
+        const sk = g.world?.sky; if (sk) { sk.hour = 11.5; sk.frozen = true; try { sk.update(0, P, cam); } catch { /* */ } } // (noon: online the hour follows the real clock)
+        const k = Math.min(1.9, Math.max(1, R / 2.6)); cam.position.set(P.x - 2.6 * k, P.y + 5 * k, P.z - 3 * k + d * .2); cam.lookAt(P.x, P.y + .75, P.z + d * .45); // (close: her and the foe fill the tile; an area backs off to its edge)
+        U.fade.value = 0;
         g.R.render(g.scene);
         const src = g.R.renderer.domElement, cv = document.createElement('canvas'); cv.width = 320; cv.height = 240; cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
         U.fade.value = f0; cam.position.copy(pos); cam.quaternion.copy(q);
@@ -273,6 +275,44 @@ await section('saves', async () => {
   ok(`saves: every rogue record's legacy ids map (${r.n} records)`, r.all, r.all);
   ok('saves: on a rogue\'s page her learnt skills and bar are carried, once (idempotent)', r.live && r.live.n1 >= 2 && r.live.n2 === 0 && r.live.skills.every(Boolean) && r.live.slots.join() === 'rog1_bite,rog2_veil', r.live);
   ok('saves: no page errors', !errors.length, errors.slice(0, 2));
+  await ctx.close();
+});
+
+// ------------------------------------------------------------------------------------------------ another player's cast
+// net.js (package N) replays a remote rogue cast with her pack's look (a run's remote twin, or the hooks / look) on its
+// sandboxed core: every record is drawn by the pack (not the generic look), none breaks, and nothing of this page's hero or
+// her rogue state moves
+await section('remote', async () => {
+  const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 300, q: Q });
+  await page.waitForFunction(() => window.__g?.skillsV2?.rogue && window.__g.skillsV2.net, null, { timeout: 120000 });
+  // (alone on the page there are no avatars, so no remotefx.js: one made here, its caps lifted as skillsv2_net.mjs does)
+  await page.evaluate(async () => { const M = await import('/js/online/remotefx.js'); M.RFX.perSecond = 1e9; M.RFX.perPlayerGap = 0; if (!__g.remoteFx) __g.remoteFx = M.createRemoteFx(__g, null, null); });
+  // (net.js wraps it on its next beat: that beat, the updater that takes the sender, ticked here)
+  const st = await page.evaluate(() => { const u = __g.updaters.find((x) => String(x.fn).includes('takeSender')); let err = null; try { u?.fn(1); } catch (e) { err = String(e.stack || e).slice(0, 400); } return { u: !!u, err, wrapped: !!__g.remoteFx._sv2net }; });
+  ok('remote: net.js takes this page\'s remotefx.js on its beat', st.u && st.wrapped, st);
+  const r = await page.evaluate(async () => {
+    const g = __g, A = g.skillsV2, N = A.net, S = A.rogue.S, H = g.hero, p = g.player;
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    const snap = () => JSON.stringify({ hp: H.hp, mp: H.mp, cds: H.cds, pos: [p.pos.x, p.pos.y, p.pos.z].map((v) => +v.toFixed(3)), venom: S.stats.venomAdded, shades: S.stats.shadesMade, traps: S.stats.traps, decoy: S.stats.decoyTurns, seal: S.stats.sealBursts, veiled: !!S.veiled?.(), recasts: Object.keys(g.skillFx?.recasts || {}).length, buffs: A.store.list?.().length ?? null });
+    const ids = A.catalog.SKILLS.filter((x) => x.class === 'rogue').map((x) => x.skill_id);
+    const before = snap(), s0 = { ...N.stats }, res = [];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      while (N.replays() >= N.MAX_REPLAYS) await wait(100);
+      const a = { x: p.pos.x + 2, y: p.pos.y, z: p.pos.z + 1, ry: 0, shown: true, rig: null };
+      const fromPack = !!N.lookOf(A.catalog.skill(id));
+      let did = null; try { did = g.remoteFx.skill('00000000-0000-4000-8000-0000000' + String(500 + i).padStart(5, '0'), a, id, 0, 2.5); } catch (e) { did = 'throw ' + e.message; }
+      res.push([id, fromPack, did]);
+    }
+    const gt0 = g.time;
+    for (let k = 0; k < 900 && N.replays() && g.time - gt0 < 13; k++) await wait(100); // (each cut at net.js REPLAY_MAX_S of its own time; a loaded page runs slow)
+    return { res, before, after: snap(), broken: [...N.broken], d: Object.fromEntries(Object.entries(N.stats).map(([k, v]) => [k, typeof v === 'number' ? v - (s0[k] || 0) : v])), left: N.replays(), gameT: +(g.time - gt0).toFixed(2) };
+  });
+  const bad = r.res.filter(([, fp, did]) => !fp || typeof did === 'string'); // (the outer remotefx return is the runtime's: net's own count says)
+  ok(`remote: every rogue record (${r.res.length}) is replayed with her pack's look, not the generic one`, r.res.length === 49 && !bad.length && r.d.replays === 49 && r.d.generic === 0, { bad, d: r.d });
+  ok('remote: no replay broke, and they all end', !r.broken.length && r.left === 0, { broken: r.broken, left: r.left, gameT: r.gameT });
+  ok('remote: visual only (this hero, her body, her venom, shades, traps, veil, recasts and buffs untouched)', r.before === r.after, [r.before, r.after]);
+  ok('remote: no page errors', !errors.length, errors.slice(0, 3));
   await ctx.close();
 });
 

@@ -103,7 +103,7 @@ export function createRogueSkills(g, api, S) {
 
   // ---------------------------------------------------------------- the rogue's own look under every hooked skill
   function BASE(ctx) {
-    const rec = ctx.rec, sh = rec.vfx_spec.shape, mob = rec.slot === 'mob';
+    const rec = ctx.rec, sh = rec.vfx_spec.shape, mob = rec.slot === 'mob', pal = rec.vfx_spec.palette || [];
     return {
       windup(c) { F.motes(c, () => hand(c.p, 1, .35, 1.05), { n: 3, col: [COL.violet, COL.silver], r: .16, h: .35, life: Math.max(.2, c.e.hitAt), size: .08, rate: 2 }); },
       telegraph(c, pt, life) { if (c.e.tgt === 'around') return; F.ring(c, pt, { r0: (c.e.radius || 3) * .85, r1: c.e.radius || 3, col: COL.violet, op: .45, life: Math.max(.2, life), hold: .3 }); },
@@ -111,6 +111,8 @@ export function createRogueSkills(g, api, S) {
         if (mob || !foes.length) return;
         if (sh === 'melee' || sh === 'cone') slash(c, { tilt: i % 2 ? -.7 : .7 });
         for (const f of foes.slice(0, 4)) { F.glint(c, chest(f)(), { col: COL.silver, size: .6 }); F.sparks(c, chest(f), { n: 3, speed: 2, size: .07, life: .3 }); }
+        // where it landed, on the ground in the skill's own colour: a dark bruise and a ring that opens (reads on bright sand)
+        for (const f of foes.slice(0, 3)) { F.disc(c, f.pos, { col: COL.night, r: 1.1, op: .6, life: 1, grow: .1 }); F.ring(c, f.pos, { col: pal[0] || COL.violet, r0: .4, r1: 1.7, op: 1, life: .7 }); }
       },
       launch(c, from, dir) { return dagger(c, from, dir); },
       fly() {},
@@ -175,7 +177,8 @@ export function createRogueSkills(g, api, S) {
         for (const f of foes) F.drops(c, chest(f, .7), { n: 3 });
       },
       zone(c, ctr, life) {
-        F.cloud(c, ctr, { linger: true, n: 9, r: (c.e.radius || 3) * .85, h: .45, col: [COL.ichor, '#2f5a34', '#3c7a44'], op: .42, life, size: 2.1, spin: .06 });
+        F.cloud(c, ctr, { linger: true, n: 9, r: (c.e.radius || 3) * .85, h: .45, col: [COL.ichor, '#2f5a34', '#3c7a44'], op: .6, life, size: 2.3, spin: .06, add: false });
+        F.disc(c, ctr, { linger: true, r: (c.e.radius || 3) * .95, col: '#1f4a26', op: .45, life, grow: .1, fadeAt: .85 });
         F.motes(c, ctr, { linger: true, n: 8, col: [COL.venom, '#b8f0a8'], r: (c.e.radius || 3) * .8, h: .7, life, size: .1, rate: .7 });
       },
     }) },
@@ -197,7 +200,8 @@ export function createRogueSkills(g, api, S) {
     rog1_slip: { look: () => ({
       impact(c) { const p = c.p; F.ghost(c, p.rig, { col: COL.violet, op: .4, life: .3, at: { x: p.pos.x + cos(p.facing) * .5, y: p.pos.y, z: p.pos.z - sin(p.facing) * .5 }, yaw: p.facing }); F.puff(c, p.pos, { n: 4, r: .4, h: .3, life: .5, size: .6 }); },
       buff(c) { // two dark wisps at her ankles, one a dodge charge
-        F.orbit(c, () => c.p.pos, { linger: true, n: 2, col: ['#9a7ac8', '#6a4a98'], r: .42, y: .22, size: .26, speed: 3.2, bob: .06, life: Math.max(1, c.rec.duration || 6) });
+        F.orbit(c, () => c.p.pos, { linger: true, n: 2, col: ['#9a7ac8', '#6a4a98'], r: .5, y: .22, size: .3, speed: 3.2, bob: .06, life: Math.max(1, c.rec.duration || 6), add: false });
+        F.ring(c, () => c.p.pos, { linger: true, follow: true, r0: .55, r1: .7, col: '#6a4a98', op: .7, life: Math.max(1, c.rec.duration || 6), hold: .1 });
       },
     }) },
     rog1_cutpurse: { look: () => ({
@@ -488,7 +492,9 @@ export function createRogueSkills(g, api, S) {
         const p = c.p, dur = Math.max(1, c.rec.duration || 5);
         F.arc(c, { at: p.pos, yaw: p.facing, a0: -2.8, a1: 2.8, r: 2.2, w: 1.3, y: 1.6, pitch: .25, col: '#5a3a8a', hot: COL.star, life: .7, sweep: .7, len: .9 });
         F.motes(c, () => c.p.pos, { linger: true, n: 6, col: [COL.star, '#9a8ac8'], r: .7, h: 1.8, life: dur, size: .08, rate: .5 });
-        F.orbit(c, () => c.p.pos, { linger: true, n: 3, col: ['#7a5ab0', '#5a3a8a'], r: .5, y: .15, size: .3, speed: 2, life: dur });
+        F.orbit(c, () => c.p.pos, { linger: true, n: 3, col: ['#7a5ab0', '#5a3a8a'], r: .6, y: .15, size: .36, speed: 2, life: dur, add: false });
+        F.disc(c, () => c.p.pos, { linger: true, follow: true, r: .95, col: '#1a1028', op: .55, life: dur, grow: .08, fadeAt: .85 }); // (night under her feet)
+        F.ring(c, () => c.p.pos, { linger: true, follow: true, r0: .85, r1: 1, col: COL.star, op: .65, life: dur, hold: .1 });
       },
     }) },
     rog3_ult: { run(c, ctx, hf) { // Night of Nyx: night falls on 10 m; foes are blind; she melts into stealth after every kill
