@@ -864,6 +864,7 @@ function showSkillHow() {
   });
 }
 g.showSkillHow = showSkillHow; // (tests)
+g.skillHowSoon = () => skillHowSoon(); // (story.js: a new V knows Charge from the start, so the card comes when the morning arms her)
 function skillHowSoon() {
   if (g.skillHowShown) return;
   g.skillHowShown = true; save({ skillHowSeen: true });

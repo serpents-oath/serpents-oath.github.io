@@ -1743,6 +1743,7 @@ export class Story {
     // round 24 (Roy): the last thing bought in the temple: she walks out first, and the road starts outside
     if (g.world.realm) { S.objective(L('צאי מהמקדש', 'Leave the temple')); await S.until(() => !g.world.realm && !g.cutscene); await S.wait(.6); }
     T0.done = true; signs(); H.arm?.(); g.player.equip?.(H.weapon); // (everything she bought shows from here on; arm: a town with no weaponsmith left her bare, rpg.js)
+    if (H.skills.length) g.skillHowSoon?.(); // (Roy 05.11: Charge was hers from the start, not bought: the skills card comes now that she can use it)
     S.objective(null);
     g.autosave?.();
     await S.say('V', L('חרב, מגן, השמלה השחורה. אני מוכנה. מחכה לי, Roye.', "Sword, shield, the black dress. I'm ready. Wait for me, Roye."));
