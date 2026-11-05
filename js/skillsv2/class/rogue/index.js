@@ -1,5 +1,5 @@
 // SKILLS V2, package G: the rogue's pack. install.js loads it behind the class switch (?skillsv2=1&sv2cls=rogue, or
-// sv2cls=all; MIGRATION.md step 3) once the runtime is ready; with the switch off nothing of it is even loaded.
+// sv2cls=all, or remembered as localStorage 'so.sv2cls'; MIGRATION.md step 3) once the runtime is ready; with the switch off nothing of it is even loaded.
 //   installRogue(g, api)  her sounds (sfx.js) and poses (poses.js) registered, her state (mech.js), and each of the 49 rogue
 //                         records given its own cast through runtime.js overrideSkill (skills.js)
 //   saves                 MIGRATION.md 3: on a rogue's page each learnt old id (a record's legacy_ids) is also learnt as its
@@ -13,7 +13,8 @@ import { createRogueState } from './mech.js';
 import { createRogueSkills } from './skills.js';
 
 export const classOn = (loc = typeof location !== 'undefined' ? location : null) => {
-  try { const v = new URLSearchParams(loc?.search || '').get('sv2cls') || ''; return v.split(',').some((x) => x === 'rogue' || x === 'all'); } catch { return false; }
+  let v = null; try { v = new URLSearchParams(loc?.search || '').get('sv2cls'); if (!v) v = globalThis.localStorage?.getItem('so.sv2cls'); } catch { /* private window */ } // (the warrior's switch remembers the list)
+  return String(v || '').split(',').some((x) => ['rogue', 'all'].includes(x.trim()));
 };
 
 // a saved kit -> the same kit with every rogue legacy id carried to its v2 id (pure; old ids kept in skills)
