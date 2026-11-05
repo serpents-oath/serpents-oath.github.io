@@ -81,6 +81,9 @@ if (['registry', 'rig', 'hero'].some(want)) {
     ok('rig: seated, the torso and arms still pose', !r.seatArms.length, r.seatArms.slice(0, 8));
   }
 
+  // a cast's own pose: its language's (animation_spec.pose), or the one its class pack registered for this very skill, whose key
+  // names the skill ('sv2rog:<id>', 'arc:<id>', 'wz:<id>[:variant]'; with ?sv2cls=rogue|archer|wizard|all). Another skill's is not.
+  const ownPose = (lang, want, id) => lang === want || (typeof lang === 'string' && lang.split(':').includes(id));
   if (want('hero')) {
     const r = await page.evaluate(async () => {
       const g = __g, R = g.skillsV2.runtime, { castSkill } = await import('/js/skills.js'), C = g.skillsV2.catalog;
@@ -99,7 +102,7 @@ if (['registry', 'rig', 'hero'].some(want)) {
     });
     const order = ['anticipation', 'execution', 'impact', 'follow_through', 'recovery'];
     const inOrder = (s) => s.every((x, i) => !i || order.indexOf(x) > order.indexOf(s[i - 1]));
-    ok('hero: a real cast poses her rig with its own language (game loop)', r.every((x) => x.casted && x.lang === x.want && x.posed > 5), r.map((x) => [x.id, x.casted, x.lang, x.want, x.posed]));
+    ok('hero: a real cast poses her rig with its own language (game loop)', r.every((x) => x.casted && ownPose(x.lang, x.want, x.id) && x.posed > 5), r.map((x) => [x.id, x.casted, x.lang, x.want, x.posed]));
     ok('hero: the five phases go by in order', r.every((x) => inOrder(x.seen) && x.seen.length === 5), r.map((x) => [x.id, x.seen]));
   }
   ok('campaign page: no page errors', !errors.length, errors.slice(0, 2));
@@ -113,6 +116,7 @@ if (want('bodies')) {
   const BODIES = [['f', 'sword'], ['m', 'spear'], ['f', 'axe'], ['m', 'sword']];
   const r = await page.evaluate(async (BODIES) => {
     const g = __g, rt = __rt, p = g.player, out = [];
+    const own = (lang, want, id) => lang === want || (typeof lang === 'string' && lang.split(':').includes(id)); // (as ownPose above)
     const ids = BODIES.map((b, i) => `00000000-0000-4000-8000-0000000001${i}0`);
     BODIES.forEach(([body, weapon], i) => rt._test.add({ character_id: ids[i], name: 'Fake' + i, level: 60, appearance: { body, weapon }, x: p.pos.x + (i - 1.5) * 1.6, z: p.pos.z + 3, hp: 100, maxHp: 100 }));
     await new Promise((res) => setTimeout(res, 2500)); // (their rigs are built)
@@ -122,11 +126,15 @@ if (want('bodies')) {
       if (!a) { out.push({ cid, none: true }); continue; }
       if (a.rig) a.rig._sv2At = null;
       const t = Date.now() + 5000 + i, base = g.skillsV2.runtime.poseFor(rec.skill_id) ? (await import('/js/skillsv2/poses.js')).poseOf(rec.animation_spec.pose).base : 'cast';
+      // (stretched, as for her: a few frames a second headless. Stretched the moment the act is made, and so that its shortest phase
+      // lasts 1.5 s: a frame of a loaded page passed the whole impact of a short cast (war1_thrust: .05 s of .51) otherwise)
+      const PT = (await import('/js/skillsv2/poses.js')).phaseTimes(rec.animation_spec), share = Math.min(...PT.b.slice(1).map((x, k) => x - PT.b[k]).filter((x) => x > 0));
+      const DUR = Math.max(8, Math.min(30, 1.5 / share));
+      let actV = a.act; Object.defineProperty(a, 'act', { configurable: true, enumerable: true, get: () => actV, set(v) { if (v && v.k === 's') v.dur = DUR; actV = v; } });
       rt._test.state(cid, { c: cid, q: 1e6 + i, t, x: p.pos.x + (i - 1.5) * 1.6, z: p.pos.z + 3, r: 0, a: 'idle', h: 100, m: 100, e: [7 + i, 'k', 'pierce', 0, 0, base, Math.max(.6, rec.cast_time), rec.skill_id] });
       const seen = [];
       await new Promise((res) => { const t0 = performance.now(); const f = () => (a.act?.k === 's' || performance.now() - t0 > 3000 ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
-      if (a.act) a.act.dur = 8; // (stretched, as for her: a few frames a second headless)
-      await new Promise((res) => { const t0 = performance.now(); const f = () => { const s = a.rig?._sv2At; if (s && s.lang === rec.animation_spec.pose && seen[seen.length - 1] !== s.phase) seen.push(s.phase); if (!a.act || performance.now() - t0 > 12000) res(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+      await new Promise((res) => { const t0 = performance.now(); const f = () => { const s = a.rig?._sv2At; if (s && own(s.lang, rec.animation_spec.pose, rec.skill_id) && seen[seen.length - 1] !== s.phase) seen.push(s.phase); if (!a.act || performance.now() - t0 > DUR * 1000 + 4000) res(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
       out.push({ cid, body: BODIES[i].join('/'), id: rec.skill_id, rig: !!a.rig && !a.rig.stub, seen });
     }
     for (const id of ids) rt._test.remove(id);
