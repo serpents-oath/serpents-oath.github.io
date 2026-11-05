@@ -824,10 +824,11 @@ export function createRogueSkills(g, api, S) {
   // ---------------------------------------------------------------- the overrides
   const out = new Map();
   for (const [id, sp] of Object.entries(SPEC)) {
+    // cast and impact are sound names, so other players hear them too (net.js replays names, never a pack's function)
     const cue = (k) => () => S.sound(cueName(id, k));
     // a dash carries her: its cast ends with her pose (a roll or the pose's end cuts it), so its end cue plays on arrival
     const rec = api.catalog?.skill(id), dash = !sp.run && ['dash', 'blink'].includes(rec?.range_and_area?.shape);
-    const o = { pose: poseKey(id), sfx: { cast: cue('cast'), impact: cue('impact'), end: sp.sfxEnd === false || dash ? () => {} : cue('end') } };
+    const o = { pose: poseKey(id), sfx: { cast: cueName(id, 'cast'), impact: cueName(id, 'impact'), end: sp.sfxEnd === false || dash ? () => {} : cue('end') } };
     const prep = (c) => { c.rog = c.rog || {}; F.budget(c); };
     // a run moves her itself (a blink, a teleport): it is not cut when her pose ends (Cast.carry), only by her next skill
     // a run is the whole cast (damage included): other players see it through its remote twin, the same run on net.js's

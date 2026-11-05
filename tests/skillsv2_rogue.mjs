@@ -52,6 +52,8 @@ const CAST_ROGUE = async ({ sheet }) => {
   const SELF = ['stealth', 'cleanse', 'decoy', 'revive', 'haste', 'regen', 'shield', 'guard', 'power', 'crit', 'maxhp', 'tenacity', 'lifesteal', 'evade', 'mana', 'reflect', 'immune', 'momentum', 'wrath'];
   const GIVES = ['haste', 'regen', 'shield', 'guard', 'power', 'crit', 'stealth', 'evade', 'reflect', 'immune', 'tenacity', 'lifesteal', 'maxhp', 'momentum', 'wrath', 'mana'];
   const out = [], shots = [];
+  // her cast / impact cues are sound names (net.js replays only names): heard through audio.sfxPlay
+  const sp0 = g.audio?.sfxPlay; if (g.audio && !g.audio._rogSpy) { g.audio._rogSpy = true; g.audio.sfxPlay = function (n, ...a) { if (typeof n === 'string' && n.startsWith('sv2rog_')) S.stats.sounds.push(n); return sp0.call(this, n, ...a); }; }
   // the game's next frame for her body (paused, the Player does not animate): the pose overlay's bones put back (poses.js
   // r._undo), a new animation frame (r._fn), and her pose's clock (skillT) moved on
   const frame = () => {
