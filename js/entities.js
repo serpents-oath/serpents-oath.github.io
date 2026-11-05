@@ -227,6 +227,7 @@ export class Player extends Actor {
     this.wearGear();
     const st = this.W.style;
     try { const w = makeWeapon(id); equipWeapon(this.rig, w, st); } catch (e) { console.warn('equip', e); }
+    if (this.hero.bare && this.rig) { this.rig.unarmed = true; for (const k of ['weaponR', 'weaponL', 'sword']) if (this.rig[k]) this.rig[k].visible = false; } // Roy 05.11: a new V owns no weapon yet (rpg.js Hero.bare): nothing in her hands, no fighting
     this._wstyle = st; this.anim.style = st; this.combo = 0; this.cancelAttack();
     this._equipping = false;
     if (notes?.length) this.g?.onEquipNotes?.(notes);
