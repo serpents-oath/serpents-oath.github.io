@@ -16,7 +16,7 @@
 //   the bar   the tier's points (left / given, the veteran points, the next point's level), the category legend, the reset
 //             (free once per advancement, else the fee; two clicks), the wizard's major path (her oath's once sworn, else
 //             her pick: it previews her title and ultimate), and whether the tree is on the server yet
-//   server    learns go to learn_v2_skill / respec_v2_skills (migration 20261124120000_skills_v2_points.sql). Until Roy applies
+//   server    learns go to learn_v2_skill / respec_v2_skills (migration 20261125120000_skills_v2_points.sql). Until Roy applies
 //             it the calls fail and the tree works on this device: the state rides the world save (g.flags.sv2t) and the
 //             queued learns are sent once the server has the calls (tree.js adopt: the server's word wins)
 // Layout is left to right in every language (Roy 31.10); only text runs RTL.

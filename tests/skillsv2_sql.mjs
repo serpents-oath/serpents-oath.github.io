@@ -1,4 +1,4 @@
-// SKILLS V2, the tree's server half (server/supabase/migrations/20261124120000_skills_v2_points.sql, package S) on a plain local
+// SKILLS V2, the tree's server half (server/supabase/migrations/20261125120000_skills_v2_points.sql, package S) on a plain local
 // Postgres (tests/sql/pg.mjs: every migration in order up to the starting island, then a few old purchases, then this one):
 //   * the generated cost table is the catalog's (js/skillsv2/tree.js sqlCostBlock; --regen rewrites the migration's block)
 //   * the points: private.v2_sp_earned / v2_sp_avail agree with js/skillsv2/tree.js at every level of every tier
@@ -21,7 +21,7 @@ let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`); return !!cond; };
 const end = () => { console.log(`SKILLS V2 SQL: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); };
 
-const FILE = '20261124120000_skills_v2_points.sql';
+const FILE = '20261125120000_skills_v2_points.sql';
 const MIG_URL = new URL('../server/supabase/migrations/' + FILE, import.meta.url);
 const BEGIN = '-- BEGIN GENERATED\n', END = '-- END GENERATED\n';
 const block = () => { const s = readFileSync(MIG_URL, 'utf8'); return s.slice(s.indexOf(BEGIN) + BEGIN.length, s.indexOf(END)); };

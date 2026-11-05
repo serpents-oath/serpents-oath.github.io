@@ -12,7 +12,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   - `js/skillsv2/treeview.js` (one line in `install.js`): the K window shows the five tiers as tabs (the wizard's in a
     Damage and a Support group, the move and ultimate shared in both), rows by prerequisite depth, connectors, category
     colours, costs, locks with their reason, a preview (jobtour.js reel), Learn / Reset / major path in the window.
-  - `server/supabase/migrations/20261124120000_skills_v2_points.sql` (+ setup.sql): cost table generated from the
+  - `server/supabase/migrations/20261125120000_skills_v2_points.sql` (+ setup.sql): cost table generated from the
     catalog, `learn_v2_skill`, `respec_v2_skills`, `v2_tree_state`, backfill from `job_skill_learnt`. NOT applied.
 - **Why:** skills-redesign brief 9; Documentation/skills-v2/TREE.md, IMPLEMENTATION_PLAN.md rows T and S.
 - **Client before the migration:** learns stay on the device (world save `flags.sv2t`), queued, sent once the RPC exists.
