@@ -120,7 +120,7 @@ const LOOK = {
     }),
     support: () => ({
       windup(c) { const F = FX(c), at = ctrOf(c), hf = c.rec.animation_spec.hit_frame_s; gather(F, 'light', handOf(c, 1, 1.9), hf); F.sigil(at, { kind: 'sun', color: L_[0], r: 4, y: 9, life: hf + 1, spin: .2, op: .8 }); },
-      impact(c) { const F = LG(c), at = ctrOf(c); F.pillar(at, { color: L_[0], core: L_[1], r: 3.5, h: 9, life: 3.2, out: .2 }); F.decal(at, { kind: 'meadow', r: 9, life: 4 }); F.ring(at, { color: L_[1], r0: 1, r1: 12, life: .8 }); F.shell(heroAt(c, .5), { r: 1.1, sy: 1.2, color: L_[0], color2: '#ffffff', follow: heroAt(c, .5), life: 3, mode: 2, op: .6 }); F.rise(at, { r: 6, n: 20, colors: [L_[1], L_[0], '#ffffff'], h: 3, loop: true, total: 3.5 }); },
+      impact(c) { const F = LG(c), at = ctrOf(c); F.sigil(at, { kind: 'sun', color: L_[0], r: 7, life: 3.5, spin: .25, op: .9 }); F.pillar(at, { color: L_[0], core: L_[1], r: 3.5, h: 9, life: 3.2, out: .2 }); F.decal(at, { kind: 'meadow', r: 9, life: 4 }); F.ring(at, { color: L_[1], r0: 1, r1: 12, life: .8 }); F.shell(heroAt(c, .5), { r: 1.1, sy: 1.2, color: L_[0], color2: '#ffffff', follow: heroAt(c, .5), life: 3, mode: 2, op: .6 }); F.rise(at, { r: 6, n: 20, colors: [L_[1], L_[0], '#ffffff'], h: 3, loop: true, total: 3.5 }); },
     }),
   },
 };
@@ -171,8 +171,8 @@ export const SUMMONS = {
     windup: windup('arcane', { up: 1.5 }),
     start(F, c, ctr, dur) {
       const t0 = performance.now(), at = () => { if (c.p.dead) return null; const q = heroAt(c, 1.2)(); const t = (performance.now() - t0) / 1000; return { x: q.x + Math.cos(t * 1.2) * .9, y: q.y + .25 + Math.sin(t * 2.3) * .12, z: q.z + Math.sin(t * 1.2) * .9 }; };
-      F.orb(at(), { color: A_[0], core: A_[1], size: .16, pulse: 5, life: dur, upd: (e, k, o) => { const q = at(); if (q) o.position.set(q.x, q.y, q.z); } });
-      F.sigil(at, { kind: 'owl', color: A_[0], r: .28, vertical: true, follow: at, faceFn: () => c.p.facing + Math.PI, life: dur, spin: 0, op: .8, out: .06 });
+      F.orb(at(), { color: A_[0], core: A_[1], size: .3, pulse: 5, life: dur, upd: (e, k, o) => { const q = at(); if (q) o.position.set(q.x, q.y, q.z); } });
+      F.glow(at, { color: A_[0], size: 1.4, follow: at, life: dur, hold: true, pulse: 4, op: .6 }); F.sigil(at, { kind: 'owl', color: A_[0], r: .5, vertical: true, follow: at, faceFn: () => c.p.facing + Math.PI, life: dur, spin: 0, op: .8, out: .06 });
       F.ring(at(), { color: A_[1], r0: .1, r1: .9, y: 0, life: .5 });
       F.motes({ n: 6, colors: [A_[1], A_[0]], follow: at, loop: true, total: dur, life: [.4, .7], size: [.03, .06], drag: 1, at: () => ({ x: rnd(-.1, .1), y: 0, z: rnd(-.1, .1) }), vel: () => ({ x: rnd(-.2, .2), y: rnd(-.3, .1), z: rnd(-.2, .2) }) });
       return { from: () => at() };
@@ -184,7 +184,7 @@ export const SUMMONS = {
     windup: windup('fire', { up: 1.6 }),
     start(F, c, ctr, dur) {
       const ats = [0, 1, 2].map((i) => orbit(heroAt(c, .85), 1.05, 1.4, 0, i * TAU / 3));
-      for (const at of ats) { F.glow(at, { tex: 'tongue', color: A_[0], size: .42, sy: 1.7, follow: at, life: dur, hold: true, pulse: 13 }); F.glow(at, { color: F_[0], size: .7, follow: at, life: dur, hold: true, op: .5 }); F.motes({ n: 4, colors: [A_[1], F_[1]], follow: at, loop: true, total: dur, life: [.3, .5], size: [.03, .06], gravity: -2, drag: 1, at: () => ({ x: 0, y: .1, z: 0 }), vel: () => ({ x: rnd(-.2, .2), y: rnd(.3, .8), z: rnd(-.2, .2) }) }); }
+      for (const at of ats) { F.glow(at, { tex: 'tongue', color: A_[0], size: .62, sy: 1.7, follow: at, life: dur, hold: true, pulse: 13 }); F.glow(at, { color: F_[0], size: 1.1, follow: at, life: dur, hold: true, op: .6 }); F.motes({ n: 4, colors: [A_[1], F_[1]], follow: at, loop: true, total: dur, life: [.3, .5], size: [.03, .06], gravity: -2, drag: 1, at: () => ({ x: 0, y: .1, z: 0 }), vel: () => ({ x: rnd(-.2, .2), y: rnd(.3, .8), z: rnd(-.2, .2) }) }); }
       return { from: (i) => ats[i % 3]() };
     },
     bolt(F, from, f) { F.beam(from, chest(f), { color: F_[0], core: A_[1], width: .1, life: .22, extend: .1 }); hit(F, 'fire', chest(f), .5); },

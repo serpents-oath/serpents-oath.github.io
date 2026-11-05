@@ -21,8 +21,8 @@ export const PAL = {
   peacock: ['#3ad8c0', '#ffe08a', '#2a8aff', '#a0ffd8'], blood: ['#ff4a3a', '#ffc070', '#a01a2a', '#fff0d0'], star: ['#e8e0ff', '#ffffff', '#9ab0ff', '#ffe8a0'],
 };
 // the hit of an element on a point (pos at chest height), s = scale
-export function hit(F, el, pos, s = 1) {
-  const P = PAL[el] || PAL.arcane;
+export function hit(F, el, pos, s0 = 1) {
+  const P = PAL[el] || PAL.arcane, s = s0 * 1.5; // (x1.5: a hit reads at the game's camera, Roy 05.11 sheets)
   switch (el) {
     case 'fire':
       F.glow(pos, { color: P[0], size: 1.6 * s, life: .35 });
@@ -60,7 +60,7 @@ export function hit(F, el, pos, s = 1) {
       F.burst(pos, { n: 8 * s, colors: [P[3], P[1]], speed: 1.6, up: .4, gravity: -.6, drag: 2, add: false, life: [.5, .9], size: [.12, .22], grow: 1.5 });
       break;
     case 'chaos':
-      hit(F, ['fire', 'frost', 'storm'][Math.floor(rnd(0, 3))], pos, s * .8); F.glow(pos, { color: PAL.arcane[0], size: 1.2 * s, life: .3 });
+      hit(F, ['fire', 'frost', 'storm'][Math.floor(rnd(0, 3))], pos, s0 * .8); F.glow(pos, { color: PAL.arcane[0], size: 1.2 * s, life: .3 });
       break;
     default: // arcane
       F.glow(pos, { color: P[0], size: 1.3 * s, life: .35 });
@@ -79,9 +79,9 @@ export function gather(F, el, getPos, life) {
 // a projectile body per element
 export function body(F, el, from, o = {}) {
   const P = PAL[el] || PAL.arcane;
-  const e = F.orb(from, { color: P[0], core: P[3] || '#ffffff', size: o.size ?? (el === 'storm' ? .16 : .22), tongue: el === 'fire', pulse: el === 'storm' ? 45 : 18, life: 3 });
+  const e = F.orb(from, { color: P[0], core: P[3] || '#ffffff', size: (o.size ?? (el === 'storm' ? .16 : .22)) * 1.4, tongue: el === 'fire', pulse: el === 'storm' ? 45 : 18, life: 3 });
   const get = () => (e.dead ? null : e.obj.position);
-  F.ribbon(get, { color: P[o.trail ?? 0], width: o.w ?? .14, len: o.len ?? 14, life: 3, keep: false });
+  F.ribbon(get, { color: P[o.trail ?? 0], width: (o.w ?? .14) * 1.4, len: o.len ?? 14, life: 3, keep: false });
   if (el === 'fire') F.motes({ n: 10, colors: [P[1], P[0]], follow: get, life: [.3, .6], size: [.05, .1], drag: 1, gravity: -2, loop: true, total: 2.6, at: () => ({ x: rnd(-.1, .1), y: 0, z: rnd(-.1, .1) }), vel: () => ({ x: rnd(-.4, .4), y: rnd(.2, .8), z: rnd(-.4, .4) }) });
   if (el === 'frost') F.motes({ n: 8, colors: [P[1], P[3]], follow: get, life: [.3, .5], size: [.04, .08], drag: 1, gravity: 2, loop: true, total: 2.6, at: () => ({ x: rnd(-.1, .1), y: 0, z: rnd(-.1, .1) }), vel: () => ({ x: rnd(-.3, .3), y: rnd(-.2, .3), z: rnd(-.3, .3) }) });
   return e;

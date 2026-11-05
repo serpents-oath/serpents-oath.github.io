@@ -26,6 +26,8 @@ import { fxCount, fxLow } from '../../../pxfx.js';
 const TAU = Math.PI * 2;
 const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
 const col = (c) => new THREE.Color(c);
+// the ink: a darker, normal-blended copy under an additive piece, so light still reads on bright ground (sand, marble)
+const inkOf = (c) => { const k = new THREE.Color(c); const h = {}; k.getHSL(h); k.setHSL(h.h, Math.min(1, h.s * 1.2 + .15), Math.max(.12, h.l * .42)); return '#' + k.getHexString(); };
 const ease = (k) => 1 - (1 - k) * (1 - k);
 const fade = (k, a = .12, b = .3) => Math.min(1, k / a) * Math.min(1, (1 - k) / b); // in over `a`, out over the last `b`
 export { TAU, rnd, ease, fade };
@@ -125,7 +127,7 @@ function decalTex(kind) {
     else if (kind === 'moss' || kind === 'meadow') { rad(C, [[0, kind === 'moss' ? 'rgba(90,180,90,.7)' : 'rgba(250,230,160,.6)'], [.75, kind === 'moss' ? 'rgba(60,140,70,.35)' : 'rgba(240,220,150,.3)'], [1, 'rgba(0,0,0,0)']]); for (let i = 0; i < 90; i++) { const a = R() * TAU, r = Math.sqrt(R()) * C * .85, px = C + Math.cos(a) * r, py = C + Math.sin(a) * r; const flower = R() < .45; x.fillStyle = flower ? (kind === 'moss' ? ['#ffe8f0', '#fff6a0', '#d8c8ff'][i % 3] : ['#ffffff', '#fff2c0', '#f4e0ff'][i % 3]) : 'rgba(150,230,120,.8)'; if (flower) { for (let p = 0; p < 5; p++) { const pa = p / 5 * TAU; x.beginPath(); x.arc(px + Math.cos(pa) * 2.4, py + Math.sin(pa) * 2.4, 1.8, 0, TAU); x.fill(); } } else { x.beginPath(); x.ellipse(px, py, 1.4, 3.6, R() * 3, 0, TAU); x.fill(); } } }
     else if (kind === 'crack' || kind === 'rift') { rad(C, [[0, kind === 'rift' ? 'rgba(255,90,40,.6)' : 'rgba(255,220,150,.35)'], [.5, 'rgba(0,0,0,.15)'], [1, 'rgba(0,0,0,0)']]); x.lineCap = 'round'; for (let i = 0; i < 9; i++) { let a = i / 9 * TAU + R() * .4, px = C, py = C; x.beginPath(); x.moveTo(px, py); const len = 10 + R() * 8; for (let k = 0; k < len; k++) { a += (R() - .5) * .5; px += Math.cos(a) * 6.5; py += Math.sin(a) * 6.5; x.lineTo(px, py); } x.strokeStyle = kind === 'rift' ? 'rgba(255,170,90,.95)' : 'rgba(40,24,12,.85)'; x.lineWidth = 3.4; x.stroke(); x.strokeStyle = kind === 'rift' ? 'rgba(255,240,200,.9)' : 'rgba(255,230,180,.45)'; x.lineWidth = 1.1; x.stroke(); } }
     else if (kind === 'wave') { for (let r = 30; r < C; r += 18) { x.strokeStyle = `rgba(255,255,255,${.75 - r / C * .6})`; x.lineWidth = 3; x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * TAU, rr = r + Math.sin(a * 7 + r) * 4; if (i) x.lineTo(C + Math.cos(a) * rr, C + Math.sin(a) * rr); else x.moveTo(C + Math.cos(a) * rr, C + Math.sin(a) * rr); } x.stroke(); } }
-    else rad(C, [[0, 'rgba(255,255,255,.8)'], [.6, 'rgba(255,255,255,.3)'], [1, 'rgba(255,255,255,0)']]);
+    else { rad(C, [[0, 'rgba(255,255,255,.55)'], [.6, 'rgba(255,255,255,.3)'], [.84, 'rgba(255,255,255,.55)'], [.92, 'rgba(255,255,255,.95)'], [1, 'rgba(255,255,255,0)']]); } // (a disc with a bright rim: an area's reach)
   });
 }
 // a curtain of light (a wall): bright at the foot, fading up, soft vertical streaks, soft side edges
@@ -212,7 +214,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
       const m = new THREE.ShaderMaterial({ uniforms: { uScale: { value: 400 } }, vertexShader: DOT_V, fragmentShader: DOT_F, transparent: true, depthWrite: false, fog: false, blending: o.add === false ? THREE.NormalBlending : THREE.AdditiveBlending });
       m.userData.own = true;
       const pts = new THREE.Points(gg, m); pts.frustumCulled = false; pts.renderOrder = o.order ?? 11;
-      pts.onBeforeRender = (r, s, camera) => { const rt = r.getRenderTarget(), h = rt ? rt.height : r.domElement.height / (r.getPixelRatio?.() ? 1 : 1); m.uniforms.uScale.value = h / (2 * Math.tan((camera.fov || 50) * Math.PI / 360)); };
+      pts.onBeforeRender = (r, s, camera) => { const rt = r.getRenderTarget(), h = rt ? rt.height : r.domElement.height / (r.getPixelRatio?.() ? 1 : 1); m.uniforms.uScale.value = 1.8 * h / (2 * Math.tan((camera.fov || 50) * Math.PI / 360)); }; // (x1.8: a mote reads at the game's far camera)
       const cs = (o.colors || ['#ffffff']).map(col), L = o.life || [.4, .8], S = o.size || [.12, .22], dur = o.dur ?? 0;
       const P = [];
       for (let i = 0; i < n; i++) {
@@ -253,6 +255,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
     },
     // ---- a soft glow sprite: size, life, pulse, follow
     glow(at, o = {}) {
+      if (o.add !== false && o.ink !== false && (o.size ?? 1) >= .55 && !o.tex) F.glow(at, { ...o, add: false, ink: false, color: inkOf(o.color || '#ffffff'), op: (o.op ?? .9) * .38, size: (o.size ?? 1) * 1.25 });
       const s = spriteOf(o.tex === 'tongue' ? tongueTex() : o.tex === 'shard' ? shardTex() : softTexture(), o.color || '#ffffff', o.add !== false, o.op ?? .9); s.renderOrder = o.order ?? 13;
       const A = P3(at); if (!A) return null; s.position.set(A.x, A.y, A.z); const sz = o.size ?? 1, sy = o.sy ?? 1; s.scale.set(sz, sz * sy, 1); s.material.rotation = o.rot ?? 0;
       const vel = o.vel ? V(o.vel.x, o.vel.y, o.vel.z) : null;
@@ -266,6 +269,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
     },
     // ---- a ring on the ground: r0 -> r1, width (0..1 of the radius), y, vertical, life
     ring(at, o = {}) {
+      if (o.add !== false && o.ink !== false && !o.vertical) F.ring(at, { ...o, add: false, ink: false, color: inkOf(o.color || '#ffffff'), op: (o.op ?? .9) * .45 });
       const A = P3(at); if (!A) return null;
       const m = new THREE.Mesh(PLANE(), texMat(ringTex(), o.color || '#ffffff', o.add !== false, o.op ?? .9)); m.renderOrder = o.order ?? 7;
       if (!o.vertical) m.rotation.x = -Math.PI / 2; else m.rotation.y = o.face ?? 0;
@@ -297,6 +301,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
     },
     // ---- a beam: from/to points or getters; width, core colour, flow (scroll), life, wobble
     beam(from, to, o = {}) {
+      if (o.add !== false && o.ink !== false) F.beam(from, to, { ...o, add: false, ink: false, core: null, color: inkOf(o.color || '#ffffff'), op: (o.op ?? .9) * .4, width: (o.width ?? .3) * 1.35 });
       const grp = new THREE.Group(), mats = [];
       for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(PLANE(), texMat(beamTex(), o.color || '#ffffff', o.add !== false, o.op ?? .9)); m.rotation.y = i * Math.PI / 2; grp.add(m); mats.push(m.material); m.renderOrder = o.order ?? 10; }
       if (o.core) { const m = new THREE.Mesh(PLANE(), texMat(beamTex(), o.core, true, .9)); m.rotation.y = Math.PI / 4; m.scale.x = .35; grp.add(m); mats.push(m.material); m.renderOrder = (o.order ?? 10) + 1; }
@@ -359,6 +364,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
     },
     // ---- a rim-lit shell (sphere, dome): r, sy (squash), color, color2, mode (0 rim, 2 hex shimmer), follow, op
     shell(at, o = {}) {
+      if (o.add !== false && o.ink !== false) F.shell(at, { ...o, add: false, ink: false, color: inkOf(o.color || '#a080ff'), color2: inkOf(o.color || '#a080ff'), op: (o.op ?? .9) * .4, r: (o.r ?? 1) * 1.02 });
       const A = P3(at); if (!A) return null;
       const m = new THREE.Mesh(o.dome ? DOME() : o.ico ? ICO() : SPHERE(), rimMat(o.color || '#a080ff', o.color2 || '#ffffff', o.mode ?? 0, o.add !== false)); m.renderOrder = o.order ?? 9;
       const r = o.r ?? 1, sy = o.sy ?? 1;
@@ -373,6 +379,7 @@ export function fxFor(c, rec, { linger = false } = {}) {
     },
     // ---- a pillar of light: r, h, color (rim), core (center), life, rise (grows up), follow
     pillar(at, o = {}) {
+      if (o.add !== false && o.ink !== false) F.pillar(at, { ...o, add: false, ink: false, color: inkOf(o.color || '#ffd27a'), core: inkOf(o.color || '#ffd27a'), op: (o.op ?? 1) * .35, r: (o.r ?? .6) * 1.08 });
       const A = P3(at); if (!A) return null;
       const m = new THREE.Mesh(o.cone ? CONE() : CYL(), rimMat(o.color || '#ffd27a', o.core || '#ffffff', 1, o.add !== false)); m.renderOrder = o.order ?? 10;
       m.position.set(A.x, (o.y != null ? A.y + o.y : ground(A.x, A.z, A.y)), A.z); const r = o.r ?? .6, h = o.h ?? 6;

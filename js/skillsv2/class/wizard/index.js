@@ -57,8 +57,13 @@ export function installWizard(g, api, R = api?.runtime) {
 // the Three Faces (wiz4_ult, damage): while it lasts, each blow of her spells is echoed on up to two other foes near it at 40%
 function withEcho(g, ctx, H) {
   const imp = H.impact;
+  const area = ['around', 'point', 'leap'].includes(ctx.entry?.tgt) && (ctx.entry?.radius || 0) >= 1.5 && ctx.rec.category !== 'Mobility';
   return { ...H, impact(c, h, ctr, foes, i) {
     imp?.(c, h, ctr, foes, i);
+    if (area && !c._wzArea && ctr) { // (an area spell marks its ground once: its reach reads at the game's camera)
+      c._wzArea = true; const F = LG(c), r = (h?.r || c.e.radius || 3) * .95, col = c.rec.vfx_spec.palette?.[0] || '#b07aff';
+      F.decal(ctr, { kind: 'disc', color: col, add: false, r, life: Math.min(4, Math.max(1.4, c.rec.duration || 0)), op: .32, growRate: 5 });
+    }
     if (c.remote || ctx.remote) return; // (another player's cast: her own echo is not theirs)
     const E = echoState;
     if (E.mode === 'support' && E.until > (g.skillFx?.now?.() ?? g.time ?? 0) && ['Heal', 'Shield'].includes(c.rec.category) && !c._echoed) { // (the Key: her heal or shield, to the party at 40%)

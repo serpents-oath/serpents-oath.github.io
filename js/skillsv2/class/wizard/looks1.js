@@ -9,7 +9,7 @@ export const LOOKS1 = {
   // a thin orange needle of fire with a short ember trail, a tiny burn mark
   wiz1_needle: { el: 'fire', look: () => ({
     windup: windup('fire'),
-    ...shot('fire', { size: .1, w: .06, len: 10, trail: 1, s: .6, hit: (F, at) => F.decal(at, { kind: 'scorch', r: .45, life: 1.4, op: .7 }) }),
+    ...shot('fire', { size: .13, w: .1, len: 12, trail: 1, s: .6, hit: (F, at) => F.decal(at, { kind: 'scorch', r: .45, life: 1.4, op: .7 }) }),
   }) },
   // three cyan ice shards, rime rings drawn on the foe
   wiz1_shards: { el: 'frost', look: () => ({
@@ -73,7 +73,7 @@ export const LOOKS1 = {
   wiz1_ward: { el: 'arcane', look: () => ({
     impact(c) {
       const F = LG(c), d = lifeOf(c), get = heroAt(c, .5);
-      F.shell(get, { r: 1.05, sy: 1.15, mode: 2, color: A_[0], color2: A_[1], life: d, follow: get, op: .55, out: .08 });
+      F.shell(get, { r: 1.05, sy: 1.15, mode: 2, color: A_[0], color2: A_[1], life: d, follow: get, op: .85, out: .08 }); F.sigil(feetOf(c), { kind: 'hex', color: A_[0], r: 1.1, follow: feetOf(c), life: d, spin: .3, op: .6, out: .08 });
       F.ring(feet(c.p), { color: A_[0], r0: .3, r1: 1.6, life: .45 });
       c.kit.raw.add(null, d, (e, k) => { if (k > .8 && !e.cr) { e.cr = 1; for (let i = 0; i < 3; i++) F.glow(get, { tex: 'shard', color: A_[1], size: .5, sy: .2, rot: rnd(0, TAU), life: d * .2, follow: get }); } });
     },
