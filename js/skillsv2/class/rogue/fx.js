@@ -179,14 +179,15 @@ export function arc(c, o = {}) {
 
 // ------------------------------------------------------------------------------------------------ glints, sparks, smoke, drops
 export function glint(c, p, o = {}) {
-  const s = new THREE.Sprite(spriteMat(starTex(), o.col || COL.white, 1)); s.renderOrder = 14; const P = posOf(p); s.position.set(P.x, P.y + (o.y ?? 0), P.z);
+  const s = new THREE.Sprite(spriteMat(starTex(), o.col || COL.white, 1)); s.renderOrder = 14; const P = posOf(p); if (!P) { s.material.dispose(); return null; } s.position.set(P.x, P.y + (o.y ?? 0), P.z);
   const size = o.size ?? .9, life = o.life ?? .28, r0 = o.rot ?? Math.random() * .6; budget(c).take(1);
   return kitOf(c, o).add(s, life, (e, k) => { const q = k < .2 ? k / .2 : 1 - (k - .2) / .8; s.scale.setScalar(size * (.35 + .65 * Math.min(1, k * 5)) * (1 - k * .25)); s.material.opacity = Math.max(0, q); s.material.rotation = r0 + k * (o.spin ?? .5); if (o.follow) { const Q = posOf(p); if (Q) s.position.set(Q.x, Q.y + (o.y ?? 0), Q.z); } });
 }
 // soft dots thrown from a point (additive light: sparks, motes of a burst)
 export function sparks(c, p, o = {}) {
+  const P = posOf(p); if (!P) return null;
   const n = budget(c).take(o.n ?? 8); if (!n) return null;
-  const grp = new THREE.Group(), parts = [], cols = [].concat(o.col || [COL.silver, COL.white]), P = posOf(p), mat = cols.map((h) => spriteMat(softTexture(), h, .95, o.add !== false));
+  const grp = new THREE.Group(), parts = [], cols = [].concat(o.col || [COL.silver, COL.white]), mat = cols.map((h) => spriteMat(softTexture(), h, .95, o.add !== false));
   for (let i = 0; i < n; i++) {
     const s = new THREE.Sprite(mat[i % mat.length]); const a = (o.a0 ?? 0) + (o.spread ?? TAU) * (i + Math.random() * .8) / n - (o.spread != null ? o.spread / 2 : 0), up = (o.up ?? .5) * (.5 + Math.random()), sp = (o.speed ?? 3) * (.55 + Math.random() * .6);
     s.scale.setScalar((o.size ?? .16) * (.7 + Math.random() * .6)); s.renderOrder = 13; grp.add(s);
@@ -203,8 +204,9 @@ export function sparks(c, p, o = {}) {
 }
 // violet-black smoke: soft cloudy puffs drawn normally (they darken), swelling and drifting up as they thin out
 export function puff(c, p, o = {}) {
+  const P = posOf(p); if (!P) return null;
   const n = budget(c).take(o.n ?? 6); if (!n) return null;
-  const grp = new THREE.Group(), parts = [], cols = [].concat(o.col || [COL.night, COL.violet, '#3a2a52']), P = posOf(p);
+  const grp = new THREE.Group(), parts = [], cols = [].concat(o.col || [COL.night, COL.violet, '#3a2a52']);
   for (let i = 0; i < n; i++) {
     const m = spriteMat(smokeTex(), cols[i % cols.length], 0, !!o.add), s = new THREE.Sprite(m); s.renderOrder = 9;
     const a = Math.random() * TAU, r = (o.r ?? .35) * Math.sqrt(Math.random()); s.position.set(Math.sin(a) * r, (o.h ?? .9) * Math.random(), Math.cos(a) * r);
@@ -259,12 +261,14 @@ export function orbit(c, p, o = {}) {
 
 // ------------------------------------------------------------------------------------------------ ground decals
 export function ring(c, p, o = {}) {
+  if (!posOf(p)) return null;
   const m = new THREE.Mesh(PLANE, meshMat(ringTex(), o.col || COL.violet, o.op ?? .9, o.add !== false)); m.rotation.x = -Math.PI / 2; m.renderOrder = 6;
   const P = posOf(p); m.position.set(P.x, (o.gy ?? gy(c, P.x, P.z, P.y)) + (o.y ?? .06), P.z);
   const r0 = o.r0 ?? .3, r1 = o.r1 ?? 2, life = o.life ?? .45, op = o.op ?? .9; budget(c).take(1);
   return kitOf(c, o).add(m, life, (e, k) => { const q = o.hold ? Math.min(1, k / (o.hold)) : 1 - (1 - k) ** 2.4, r = r0 + (r1 - r0) * q; m.scale.set(r * 2, r * 2, 1); m.material.opacity = op * (o.hold ? (k > .8 ? (1 - k) / .2 : Math.min(1, e.t * 6)) : (1 - k) ** 1.4); if (o.follow) { const Q = posOf(p); if (Q) m.position.set(Q.x, gy(c, Q.x, Q.z, Q.y) + (o.y ?? .06), Q.z); } });
 }
 export function disc(c, p, o = {}) {
+  if (!posOf(p)) return null;
   const m = new THREE.Mesh(PLANE, meshMat(discTex(), o.col || COL.night, 0, !!o.add)); m.rotation.x = -Math.PI / 2; m.renderOrder = 5;
   const P = posOf(p); m.position.set(P.x, gy(c, P.x, P.z, P.y) + (o.y ?? .04), P.z);
   const r = o.r ?? 1.5, life = o.life ?? 1, op = o.op ?? .55, grow = o.grow ?? .15; budget(c).take(1);
@@ -331,6 +335,7 @@ export function ghost(c, rig, o = {}) {
 
 // a soft hemisphere (a dome of fog, of night, a void sphere when full)
 export function dome(c, p, o = {}) {
+  if (!posOf(p)) return null;
   const full = !!o.sphere, g = new THREE.SphereGeometry(1, 28, 14, 0, TAU, 0, full ? Math.PI : Math.PI / 2); g.userData.own = true;
   const m = meshMat(domeTex(), o.col || COL.night, 0, !!o.add, { side: o.side ?? THREE.DoubleSide }); const mesh = new THREE.Mesh(g, m); mesh.renderOrder = o.order ?? 8;
   const P = posOf(p); mesh.position.set(P.x, (full ? P.y : gy(c, P.x, P.z, P.y)) + (o.y ?? 0), P.z);
@@ -344,9 +349,15 @@ export function dome(c, p, o = {}) {
 
 // a small flat dagger (a thrown blade, a winged dagger): a mesh plane that faces along its way
 export function blade(c, p, o = {}) {
+  if (!posOf(p)) return null;
   const mesh = new THREE.Mesh(PLANE, meshMat(daggerTex(o.blade, o.grip, o.guard), '#ffffff', 1, false, { alphaTest: .05 })); mesh.scale.set(o.w ?? .16, o.h ?? .6, 1); mesh.renderOrder = 12;
   const P = posOf(p); mesh.position.set(P.x, P.y, P.z); budget(c).take(1);
   const grp = new THREE.Group(); grp.add(mesh);
+  if (o.flat) { mesh.rotation.x = Math.PI / 2; } // (lying along +z: Object3D.lookAt turns the group's +z to its way)
+  if (o.wings) for (const sd of [-1, 1]) { // two small gold wings at the grip (Hermes' winged daggers)
+    const w = new THREE.Mesh(PLANE, meshMat(glyphTex('wing'), o.wings === true ? COL.gold : o.wings, .95, true)); w.scale.set(.34 * sd, .26, 1);
+    w.rotation.x = -Math.PI / 2; w.position.set(sd * .16, 0, -.16); w.renderOrder = 12; grp.add(w);
+  }
   return kitOf(c, o).add(grp, o.life ?? 1, (e, k, dt) => { o.upd?.(e, k, dt, grp, mesh); });
 }
 // turn a group so its +Y (a blade's point) lies along dir (unit)
@@ -357,5 +368,52 @@ export function onEnd(c, life, fn, upd) {
   const o = new THREE.Object3D(); const r0 = o.removeFromParent.bind(o); let done = false;
   o.removeFromParent = () => { if (!done) { done = true; try { fn(); } catch { /* */ } } return r0(); };
   return c.kit.add(o, life, upd);
+}
+
+// ------------------------------------------------------------------------------------------------ a painted ground decal
+// a flat plane on the ground wearing a glyph (the caduceus sigil, the nightshade flower, a seal ring): o.size, life, op, spin,
+// col, add, fadeAt, hold (no pop), y, follow
+export function decal(c, p, kind, o = {}) {
+  if (!posOf(p)) return null;
+  const m = new THREE.Mesh(PLANE, meshMat(glyphTex(kind, o.arg ?? 0), o.col || '#ffffff', 0, !!o.add)); m.rotation.x = -Math.PI / 2; m.renderOrder = 7;
+  const P = posOf(p); m.position.set(P.x, gy(c, P.x, P.z, P.y) + (o.y ?? .05), P.z); m.rotation.z = o.rot ?? 0;
+  const size = o.size ?? 1.2, life = o.life ?? 1, op = o.op ?? 1; budget(c).take(1);
+  return kitOf(c, o).add(m, life, (e, k) => {
+    const g0 = Math.min(1, e.t / (o.grow ?? .18)), s = size * (o.pop === false ? 1 : .6 + .4 * (1 - (1 - g0) ** 3)) * (o.pulse ? 1 + Math.sin(e.t * o.pulse) * .04 : 1);
+    m.scale.set(s, s, 1); m.rotation.z += (o.spin ?? 0) * .016;
+    m.material.opacity = op * g0 * (k > (o.fadeAt ?? .85) ? (1 - k) / (1 - (o.fadeAt ?? .85)) : 1);
+    if (o.follow) { const Q = posOf(p); if (Q) m.position.set(Q.x, gy(c, Q.x, Q.z, Q.y) + (o.y ?? .05), Q.z); }
+    if (o.upd && o.upd(e, k, m) === false) return false;
+  });
+}
+// ------------------------------------------------------------------------------------------------ a standing cloud
+// soft smoke sprites that hold for the cloud's life (fog, a venom cloud, a smoke wall): filled disc, or o.ring on its rim;
+// each one breathes and turns slowly, the whole thinning out at the end. o: n, r, h, col, op, life, size, ring, add
+export function cloud(c, p, o = {}) {
+  const P = posOf(p); if (!P) return null;
+  const n = budget(c).take(o.n ?? 10); if (!n) return null;
+  const grp = new THREE.Group(), parts = [], cols = [].concat(o.col || [COL.night, COL.violet]), R = o.r ?? 3;
+  for (let i = 0; i < n; i++) {
+    const m = spriteMat(smokeTex(), cols[i % cols.length], 0, !!o.add), s = new THREE.Sprite(m); s.renderOrder = 9;
+    const a = (i / n) * TAU + Math.random() * .4, r = o.ring ? R * (.92 + Math.random() * .12) : R * Math.sqrt((i + .5) / n) * .85;
+    s.position.set(Math.sin(a) * r, (o.h ?? .6) * (.35 + Math.random() * .65), Math.cos(a) * r);
+    parts.push({ s, m, z: (o.size ?? 2) * (.75 + Math.random() * .5), ph: Math.random() * TAU, y0: s.position.y, rot: (Math.random() - .5) * .5 }); grp.add(s);
+  }
+  grp.position.set(P.x, gy(c, P.x, P.z, P.y), P.z);
+  const life = o.life ?? 3, op = o.op ?? .5, fin = o.fadeAt ?? .8;
+  return kitOf(c, o).add(grp, life, (e, k, dt) => {
+    const g0 = Math.min(1, e.t / (o.grow ?? .5)), f = k > fin ? (1 - k) / (1 - fin) : 1;
+    for (const q of parts) { q.s.scale.setScalar(q.z * (.45 + .55 * g0) * (1 + Math.sin(e.t * .9 + q.ph) * .06)); q.s.position.y = q.y0 + Math.sin(e.t * .7 + q.ph) * .08; q.m.rotation += q.rot * dt; q.m.opacity = op * g0 * f * (.8 + Math.sin(e.t * 1.3 + q.ph) * .2); }
+    if (o.spin) grp.rotation.y += o.spin * dt;
+    if (o.upd && o.upd(e, k, grp) === false) return false;
+  });
+}
+// a point travelling from A to B over life (a stolen glint, a heal mote coming home): a glint that follows the lerp
+export function travel(c, A, B, o = {}) {
+  let t = 0; const life = o.life ?? .4, ease = (u) => 1 - (1 - u) ** 2;
+  const pt = () => { const a = posOf(A), b = posOf(B); if (!a || !b) return null; const u = ease(Math.min(1, t / life)), arcY = Math.sin(u * Math.PI) * (o.arc ?? .5); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u + arcY, z: a.z + (b.z - a.z) * u }; };
+  const s = new THREE.Sprite(spriteMat(o.kind ? glyphTex(o.kind) : starTex(), o.col || COL.gold, 1, o.add !== false)); s.renderOrder = 15; budget(c).take(1);
+  const P0 = pt(); if (P0) s.position.set(P0.x, P0.y, P0.z);
+  return kitOf(c, o).add(s, life, (e, k, dt) => { t += dt; const Q = pt(); if (!Q) return false; s.position.set(Q.x, Q.y, Q.z); s.scale.setScalar((o.size ?? .45) * (1 - k * .4)); s.material.opacity = Math.min(1, e.t * 10) * (k > .85 ? (1 - k) / .15 : 1); s.material.rotation += dt * (o.spin ?? 4); });
 }
 export { at, TAU };

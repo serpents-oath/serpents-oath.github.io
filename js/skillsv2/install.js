@@ -47,6 +47,7 @@ export function installSkillsV2(g, { root, catalog = true } = {}) {
     if (catalog) api.treeReady = import('./treeview.js').then((m) => m.installTree(g)).catch((e) => { console.warn('skillsv2 tree', e); return null; }); // package T: the skill tree in the K window (online)
     if (catalog) api.runtimeReady = api.ready.then((m) => m && import('./runtime.js').then((R) => R.installRuntime(g, api))).catch((e) => { console.warn('skillsv2 runtime', e); return null; }); // package R: v2 records cast through castSkill (runtime.js)
     import('./poses.js').then((P) => P.installPoses()).catch((e) => console.warn('skillsv2 poses', e)); // package P: the five-phase poses, POSES.SV2 (poses.js)
+    if (catalog && /[?&]sv2cls=[^&]*\b(rogue|all)\b/.test(globalThis.location?.search || '')) api.runtimeReady.then((R) => R && import('./class/rogue/index.js').then((m) => m.installRogue(g, api))).catch((e) => console.warn('skillsv2 rogue', e)); // sv2cls G: the rogue's pack (class/rogue/index.js)
   }
   if (g.scene && (!api.vfx || api.scene !== g.scene)) { api.vfx?.dispose(); api.vfx = createBuffVfx(g.scene); api.scene = g.scene; }
   // the HUD beat (skillcore.js onTray, 4 a second): the experience potion still adds its tile and keeps its clock (exppotion.js)

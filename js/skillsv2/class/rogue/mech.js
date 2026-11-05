@@ -130,6 +130,11 @@ export function createRogueState(g, api) {
 
   // ------------------------------------------------------------------ the strike: conditional damage, ambush, venom on hit
   function wrapCore() {
+    // every blow she lands (a basic one too: g.hitEnemy, main.js, wrapped from outside): Coated Blades' venom flick
+    if (!g._rogHit && typeof g.hitEnemy === 'function') {
+      const h0 = g.hitEnemy; g._rogHit = true;
+      g.hitEnemy = function (e, ...a) { const r = h0.call(this, e, ...a); if (r === true && S.coat) { try { onBlow(e); } catch (err) { console.warn('rogue blow', err); } } return r; };
+    }
     const cr = core(); if (!cr || cr._rogue) return; cr._rogue = true;
     const s0 = cr.strike;
     cr.strike = function (c, e, beu, o = {}) {
@@ -153,18 +158,19 @@ export function createRogueState(g, api) {
       } catch (err) { console.warn('rogue core event', err); }
     });
   }
+  function onBlow(f) {
+    // Coated Blades: every blow of hers flicks a drop of venom onto the foe (a Venom stack), until the four drops are gone
+    const C = S.coat, p = g.player; if (!C || !p || C.until <= now() || C.left <= 0 || !alive(f)) return;
+    C.left--; const kc = kitC(C.c?.done ? null : C.c);
+    S.addVenom(kc === C.c ? C.c : null, f, 1, 8);
+    const hand = { x: p.pos.x + Math.sin(p.facing) * .4, y: p.pos.y + 1.1, z: p.pos.z + Math.cos(p.facing) * .4 }, to = F.chestOf(f, .6)();
+    if (to) F.ribbon(kitC(null), hand, to, { linger: true, w: .06, col: COL.venom, life: .2, grow: .08 });
+    F.drops(kitC(null), F.chestOf(f, .6), { linger: true, n: 3, life: .5 });
+    C.orbs?.gone?.add(3 - C.left);
+    if (C.left <= 0) { C.until = 0; if (C.orbs) C.orbs.life = C.orbs.t + .3; }
+  }
   function onStrike(ev) {
     const c = ev.cast, p = g.player; if (!p || c.p !== p) return;
-    // Coated Blades: every blow of hers flicks a drop of venom onto the foe (a Venom stack), until the four drops are gone
-    const C = S.coat;
-    if (C && C.until > now() && C.left > 0 && alive(ev.e) && c !== C.c) {
-      C.left--; S.addVenom(c, ev.e, 1, 8);
-      const hand = { x: p.pos.x + Math.sin(p.facing) * .4, y: p.pos.y + 1.1, z: p.pos.z + Math.cos(p.facing) * .4 }, to = F.chestOf(ev.e, .6)();
-      if (to) F.ribbon(kitC(c), hand, to, { linger: true, w: .06, col: COL.venom, life: .2, grow: .08 });
-      F.drops(kitC(c), F.chestOf(ev.e, .6), { linger: true, n: 3, life: .5 });
-      C.orbs?.gone?.add(3 - C.left);
-      if (C.left <= 0) C.until = 0;
-    }
     // Legion: each shade copies the blow at 30% on a foe of its own
     const LG = S.legion;
     if (LG && LG.until > now() && !LG.c.done && c !== LG.c && ev.mul > 0) {
@@ -186,7 +192,7 @@ export function createRogueState(g, api) {
 
   // ------------------------------------------------------------------ every frame
   let acc = 0;
-  g.updaters?.push({ fn: (dt) => {
+  g.updaters?.push({ rogue: true, fn: (dt) => {
     wrapCore();
     const t = now();
     // decoys
