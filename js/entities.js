@@ -430,6 +430,16 @@ export class Player extends Actor {
       if (this.atk >= 0) {
         const M = this.move;
         this.atk += dt / this.atkDur;
+        // Roy 05.11 (the bow: "charging a strong attack first shoots an arrow and only then charges"): a weapon that draws
+        // (st.drawHold: the bows, js/online/jobarms.js) holds the string just short of the loose while the press is held, and a
+        // press held as long as any wind-up takes goes straight into the charge from there: no arrow first
+        if (st.drawHold && !this.charged && this.hitIx === 0 && ctl.attackHeld && this.atk > M.h[0][0] - .03) {
+          if (this.holdT > .38 && this.hitT <= 0) {
+            this.atk = -1; this.move = null; this.atkBuf = 0; this.atkQ = 0; this.comboWin = 0; this.stepD = 0;
+            this.charge = 0; this.chargeFull = false; this.chargePulse = 0; this.block = false; this.anim.skill = { id: 'chargeHold', t: 0 };
+            sfx('charge_start', null, { vol: LOUD });
+          } else this.atk = M.h[0][0] - .03;
+        }
         // the step in eases on and off, and is done just after the last blow lands (her feet: models.js footwork)
         const u = Math.min(1, Math.max(0, (this.atk - .02) / (this.stepEnd - .02))), want = this.stepD * u * u * (3 - 2 * u), d = want - this.stepDone;
         if (d > 1e-4) this.moveBy(Math.sin(this.facing) * d, Math.cos(this.facing) * d);

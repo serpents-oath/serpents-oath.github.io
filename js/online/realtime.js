@@ -336,13 +336,14 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   }
   function watchActs() {
     const p = g?.player; if (!p || p.dead) { was = {}; return; }
-    const atk = p.atk ?? -1, roll = p.roll ?? -1, sk = p.skillT ?? -1, dr = p.drinkT ?? -1, ch = p.cheerT ?? -1;
+    const atk = p.atk ?? -1, roll = p.roll ?? -1, sk = p.skillT ?? -1, dr = p.drinkT ?? -1, ch = p.cheerT ?? -1, cg = p.charge ?? -1;
     if (atk >= 0 && (!(was.atk >= 0) || atk < was.atk || p.move !== was.move)) queueAct('a', p.anim?.combo ?? p.combo ?? 0, round(p.atkDur || .5), typeof p.anim?.move === 'string' ? p.anim.move.slice(0, 16) : 0);
     else if (roll >= 0 && (!(was.roll >= 0) || roll < was.roll)) queueAct('r', .38);
     else if (sk >= 0 && (!(was.sk >= 0) || sk < was.sk || p.skillId !== was.skId) && p.skillAnim && p.skillSerial !== kSerial) queueAct('s', String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24), round(p.skillDur || .5)); // ('cast~3': the pose and the skill's way of playing it, js/posevar.js)
+    else if (cg >= 0 && !(was.cg >= 0) && p.style?.drawHold) queueAct('s', 'chargeHold', ACTS.s); // Roy 05.11: a bow's held charge, drawn and crouching on their side too (until her shot replaces it)
     else if (dr >= 0 && !(was.dr >= 0)) queueAct('d', 1.15);
     else if (ch >= 0 && !(was.ch >= 0)) queueAct('c', 1.1);
-    was = { atk, roll, sk, dr, ch, move: p.move, skId: p.skillId };
+    was = { atk, roll, sk, dr, ch, cg, move: p.move, skId: p.skillId };
   }
   let sending = false, mySeq = 0, lastTrack = 0;
   async function tick() {

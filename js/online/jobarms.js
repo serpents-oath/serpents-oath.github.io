@@ -16,6 +16,8 @@
 //   * the ranged basic attack (spec 6.1 "a projectile basic blow"): a bow with arrows looses three arrows a combo (the third
 //     pierces), a wand throws a small orb, a staff strikes and its third move throws one; the arrow or orb flies, homes a
 //     little on the foe it was loosed at, and lands as her basic blow (main.js hitEnemy through g.basicHit)
+//   * Roy 05.11: the bow drawn at the foe with the string to her cheek and the arrow on it (models.js bowDraw), the arrow flying on
+//     from her string head first; a held press holds the draw and goes straight into the charge, which looses on release (drawHold)
 //   * a bow with no arrows (spec 6.2a): a close blow with the bow (reach 2.2, the bow's own damage, style 'bowmelee') and no
 //     bow skills (jobs.js skillLock 'arrows')
 //   * the starter pieces (spec 6.2-6.5, 18.2 "a starter item at every advancement"): given by jobs.js advance
@@ -78,16 +80,19 @@ const JOB_STYLE = {
     { dur: .2, h: [hit(.35, 1)], sfx: 'swing', pose: 1 },
     { dur: .36, h: [hit(.3, .75, { arc: .9 }), hit(.6, .9, { heavy: true, knock: 1 })], sfx: 'swing3', pose: 2, step: .5 },
   ], heavy: { dur: .4, h: [hit(.45, 1, { arc: 1.2 })], sfx: 'swing3', pose: 2, step: .55 } },
-  bow: { block: .3, step: 0, arc: .5, ranged: true, steps: [
+  // drawHold (Roy 05.11, "charging a strong shot first shoots an arrow and only then charges"): a held press keeps the string
+  // drawn short of the loose and goes straight into the charge (entities.js); the charged shot (heavy, pose 3) is already drawn,
+  // so it looses at once when she lets go
+  bow: { block: .3, step: 0, arc: .5, ranged: true, drawHold: true, steps: [
     { dur: .5, h: [hit(.55, 1, { shot: 1 })], sfx: 'bow_draw', pose: 0, step: 0 },
     { dur: .5, h: [hit(.55, 1, { shot: 1 })], sfx: 'bow_draw', pose: 1, step: 0 },
     { dur: .62, h: [hit(.6, 1.4, { shot: 1, pierce: 3, heavy: true })], sfx: 'bow_draw', pose: 2, step: 0 },
-  ], heavy: { dur: .7, h: [hit(.6, 1, { shot: 1, pierce: 3, heavy: true })], sfx: 'bow_draw', pose: 2, step: 0 } },
-  greatbow: { block: .3, step: 0, arc: .5, ranged: true, steps: [
+  ], heavy: { dur: .45, h: [hit(.1, 1, { shot: 1, pierce: 3, heavy: true })], sfx: 'bow_draw', pose: 3, step: 0 } },
+  greatbow: { block: .3, step: 0, arc: .5, ranged: true, drawHold: true, steps: [
     { dur: .7, h: [hit(.6, 1.2, { shot: 1, heavy: true })], sfx: 'bow_draw', pose: 0, step: 0 },
     { dur: .7, h: [hit(.6, 1.2, { shot: 1, heavy: true })], sfx: 'bow_draw', pose: 1, step: 0 },
     { dur: .9, h: [hit(.62, 1.9, { shot: 1, pierce: 4, heavy: true })], sfx: 'bow_draw', pose: 2, step: 0 },
-  ], heavy: { dur: .9, h: [hit(.62, 1, { shot: 1, pierce: 4, heavy: true })], sfx: 'bow_draw', pose: 2, step: 0 } },
+  ], heavy: { dur: .55, h: [hit(.1, 1, { shot: 1, pierce: 4, heavy: true })], sfx: 'bow_draw', pose: 3, step: 0 } },
   wand: { block: .3, step: 0, arc: .6, ranged: true, steps: [
     { dur: .36, h: [hit(.45, 1, { orb: 1 })], sfx: 'wand_cast', pose: 0, step: 0 },
     { dur: .36, h: [hit(.45, 1, { orb: 1 })], sfx: 'wand_cast', pose: 1, step: 0 },
@@ -271,17 +276,23 @@ function addStyles() {
     s.combos = s.steps.length; s.mul = s.steps.map((m) => m.h.reduce((a, b) => a + b[1], 0)); s.sfx = s.steps.map((m) => m.sfx);
     STYLE[k] = s;
   }
-  const { KEYS, CARRY, pose, seq } = POSES;
-  // a bow: held out in the right hand, the left hand nocks at the grip and draws the string back to the chin, then lets go
+  const { KEYS, CARRY, DRAW, pose, seq } = POSES;
+  // a bow: held out in the right hand, the left hand nocks at the grip and draws the string back to the chin, then lets go. The keys
+  // turn her side-on and set her feet; models.js bowDraw puts the arms on the line of the shot, the string and the arrow (Roy 05.11),
+  // the loose at DRAW's fraction of each move (the move's hit: the arrow leaves then, fire below)
   const A_REST = pose(0, { h: [.27, .14, .2], d: [.06, .93, .35], hl: [-.27, .1, .14], dl: [0, -1, .2], y: .1, p: .03, dr: .03, f: .14, b: .12 });
-  const A_AIM = { h: [.06, .5, .52], d: [.12, .98, .12], y: -1.0, p: .02, dr: .06, f: .2, b: .22 };
-  const draw = (k = 1, x = 0) => seq(A_REST, [0, {}],
-    [.18 * k, { ...A_AIM, hl: [.04, .5, .46], dl: [0, 0, 1], e: 1 }], // up, the arrow laid on at the grip
-    [.48 * k, { hl: [-.12 + x, .53, .02], h: [.06, .51, .55] }], // drawn to the chin
-    [.56 * k, { hl: [-.24 + x, .56, -.12], h: [.06, .5, .57], e: 1 }], // loosed: the string hand flies back
-    [.8, { hl: [-.24, .5, -.06] }], [1, A_REST]);
-  KEYS.bow = [draw(), draw(1, .02), seq(A_REST, [0, {}], [.2, { ...A_AIM, hl: [.04, .5, .46], dl: [0, 0, 1], p: -.04, e: 1 }], [.52, { hl: [-.16, .54, -.02], h: [.05, .52, .56], dr: .1 }], [.62, { hl: [-.3, .58, -.16], e: 1 }], [.82, { hl: [-.26, .5, -.08] }], [1, A_REST])];
-  KEYS.greatbow = [draw(1.05), draw(1.05, .02), KEYS.bow[2]];
+  const A_AIM = { h: [-.02, .62, .55], d: [-.1, .98, .1], y: -1.05, p: .04, dr: .06, f: .24, b: .24 };
+  const draw = (h, k = 0) => seq(A_REST, [0, {}],
+    [.16, { ...A_AIM, hl: [-.02, .66, .4], dl: [0, 0, 1], e: 1 }], // up, the arrow laid on the string
+    [h - .06, { hl: [-.05, .68, .14], h: [-.02, .63, .56], dr: .06 + k }], // drawn to the cheek
+    [h + .04, { hl: [-.1, .66, .02], e: 1 }], // loosed: the string hand flies back past the cheek
+    [h + .25, { hl: [-.14, .58, .04] }], [1, A_REST]);
+  const loose = (h) => seq(A_REST, [0, { ...A_AIM, hl: [-.08, .66, .06], dl: [0, 0, 1], dr: .2, p: .1 }], // the charged shot: drawn and low, as the charge left her
+    [h + .04, { hl: [-.14, .66, -.02], dr: .14, e: 1 }], [h + .3, { hl: [-.16, .58, .02], dr: .08 }], [1, A_REST]);
+  const hitAt = (k) => [...JOB_STYLE[k].steps.map((m) => m.h[0][0]), JOB_STYLE[k].heavy.h[0][0]];
+  DRAW.bow = hitAt('bow'); DRAW.greatbow = hitAt('greatbow');
+  KEYS.bow = [draw(DRAW.bow[0]), draw(DRAW.bow[1], .02), draw(DRAW.bow[2], .05), loose(DRAW.bow[3])];
+  KEYS.greatbow = [draw(DRAW.greatbow[0], .03), draw(DRAW.greatbow[1], .04), draw(DRAW.greatbow[2], .07), loose(DRAW.greatbow[3])];
   CARRY.bow = { rest: A_REST, walk: pose(0, { h: [.27, .16, .16], d: [.1, .9, .4], hl: [-.27, .1, .1], dl: [0, -1, .2], y: .05, p: .03 }), run: pose(0, { h: [.3, .2, .02], d: [.12, .7, -.7], hl: [-.28, .12, .1], dl: [0, -1, .2], y: 0, p: 0 }) };
   CARRY.bow.block = CARRY.bow.rest;
   CARRY.greatbow = { ...CARRY.bow, rest: pose(0, { h: [.27, .3, .14], d: [.05, .98, .15], hl: [-.27, .1, .14], dl: [0, -1, .2], y: .1, p: .03, dr: .03, f: .14, b: .12 }) };
@@ -450,18 +461,20 @@ export function installJobArms(g, { ui } = {}) {
   const shots = []; let shotsOn = false, lastShot = -9;
   const meshCache = new Map();
   const meshFor = (kind, o) => { const k = kind + JSON.stringify(o); if (!meshCache.has(k)) meshCache.set(k, kind === 'orb' ? orbMesh(o.color, o.r) : arrowMesh(o)); return meshCache.get(k).clone(); };
-  const tmpV = new THREE.Vector3();
+  const tmpV = new THREE.Vector3(), FWD = new THREE.Vector3(0, 0, 1);
   function fire(p, mul, x) {
     const hero = p.hero, W = hero.W, cm = p.charged ? p.chargeMul || 1 : 1, orb = !!x.orb && !x.shot;
     const range = (W.reach || 8) + (orb ? 1 : 2), speed = (orb ? 20 : 40) * (W.shotSpeed || 1);
     let e = alive(p._shotTgt) ? p._shotTgt : p._shotAimed ? null : pickTarget(p, range); // (_shotAimed: aimed with the mouse, never homed on another foe)
     const y0 = p.pos.y + (orb ? 1.25 : 1.4), fx = Math.sin(p.facing), fz = Math.cos(p.facing);
     const pos = new THREE.Vector3(p.pos.x + fx * .55, y0, p.pos.z + fz * .55);
+    const nk = !orb && p.rig?._bowS?.arrow; // (Roy 05.11: the arrow on her string flies on from where it lies: models.js bowDraw)
+    if (nk?.visible && nk.parent) { nk.updateWorldMatrix(true, false); nk.getWorldPosition(pos); }
     const aimAt = (q) => tmpV.set(q.pos.x, q.pos.y + ((q.T?.height || 2) * .55), q.pos.z);
     const dir = e ? aimAt(e).sub(pos).normalize() : new THREE.Vector3(fx, 0, fz);
     const A = arrowSpec(hero);
     const mesh = orb ? meshFor('orb', { color: W.orbColor || (W.element === 'fire' ? '#ff8a3a' : '#9ff0ff'), r: x.orb === 2 ? .2 : .14 }) : meshFor('arrow', A?.arrow || {});
-    mesh.position.copy(pos); mesh.lookAt(pos.clone().add(dir)); g.scene?.add(mesh);
+    mesh.position.copy(pos); mesh.quaternion.setFromUnitVectors(FWD, dir); g.scene?.add(mesh); // (its head, +z, along the flight)
     let pierce = orb ? 0 : Math.max(x.pierce ? x.pierce - 1 : 0, W.pierce ? W.pierce - 1 : 0);
     // the Bow of Pandarus: the first arrow after 3 s of quiet hits 30% harder
     const pand = W.jobSpecial === 'pandarus' && (g.time ?? 0) - lastShot > 3; lastShot = g.time ?? 0;
@@ -475,7 +488,7 @@ export function installJobArms(g, { ui } = {}) {
       const s = shots[i]; s.t += dt;
       if (alive(s.tgt) && !s.hit.has(s.tgt)) { const want = tmpV.set(s.tgt.pos.x, s.tgt.pos.y + ((s.tgt.T?.height || 2) * .55), s.tgt.pos.z).sub(s.pos).normalize(); s.dir.lerp(want, Math.min(1, dt * (s.orb ? 9 : 6))).normalize(); }
       const step = s.speed * dt; s.pos.addScaledVector(s.dir, step); s.left -= step;
-      s.mesh.position.copy(s.pos); s.mesh.lookAt(tmpV.copy(s.pos).add(s.dir));
+      s.mesh.position.copy(s.pos); s.mesh.quaternion.setFromUnitVectors(FWD, s.dir);
       if (s.orb) s.mesh.rotation.z += dt * 8;
       let done = s.left <= 0;
       const gy = g.world?.ground?.(s.pos.x, s.pos.z); if (gy != null && s.pos.y < gy + .05) done = true;
