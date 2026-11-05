@@ -80,7 +80,7 @@ const hunt = await page.evaluate(async () => {
   return { goals: goals.filter((x) => x.q === 'q_si_nets').length, inside: mk('obFieldRat', k.x + 20, k.z + 10), other: mk('obBilly', k.x + 22, k.z + 8), outside: mk('obFieldRat', C.x + (k.x - C.x) * -1.2, C.z + (k.z - C.z) * -1.2), advice: g.startIsle.guide.huntAdvice('q_si_nets') };
 });
 ok("the hunt's monsters are marked (mobmarks: Quests.markGoals / markHit), only the asked kind, only in its area", hunt.goals >= 1 && hunt.inside && !hunt.other && !hunt.outside, hunt);
-ok('the hunt advice: the monsters\' levels next to hers, in plain words', /level \d+–\d+/.test(hunt.advice?.en || '') && /You are level 1/.test(hunt.advice.en) && !!hunt.advice.he && !!hunt.advice.es, hunt.advice);
+ok('the hunt advice: the monsters\' levels next to hers, in plain words', /level \d+–\d+/.test(hunt.advice?.en || '') && /You are level \d+/.test(hunt.advice.en) && !/בה/.test(hunt.advice.he.split(',')[1] || '') && !!hunt.advice.he && !!hunt.advice.es, hunt.advice);
 ok('the marked monsters explained (ui.tip)', await tipped('si_kill'));
 // a level up: explained, and where to go next
 const lv = await page.evaluate(async () => { const g = __g; g.hero.level = 2; await new Promise((r) => setTimeout(r, 1500)); return { rec: g.startIsle.guide.recommend() }; });

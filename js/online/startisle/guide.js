@@ -20,6 +20,7 @@ import { FOLK, MASTERS, CHAIN, GIVER, islandQuests } from './content.js';
 
 const key = (id, pad, touch) => { const m = ctlMode(); return m === 'pad' ? pad : input.touch ? touch : actionKey(id); };
 const B = (s) => `<b>${s}</b>`;
+const inHe = (s) => 'ב' + s.replace(/^ה/, ''); // (Hebrew 'in the ...': the prefix takes the article's place)
 // the island's hunting grounds: where each kind of hunt is, by name (the quests' own sites)
 export const AREAS = {
   skala: L('השדות סביב סקאלה', 'the fields round Skala', 'los campos alrededor de Skala'),
@@ -74,9 +75,9 @@ export const GX = {
   // the advice: where to go at her level, and how a hunt compares with her
   recTake: (lv, who) => L(`את ברמה ${lv}: ל${who.he} יש משימה חדשה בשבילך (ה-${B('!')} במפה הקטנה).`, `You are level ${lv}: ${who.en} has a new quest for you (the ${B('!')} on the minimap).`, `Eres nivel ${lv}: ${who.es || who.en} tiene una misión nueva para ti (el ${B('!')} del minimapa).`),
   recArea: (lv, a, lo, hi) => L(`את ברמה ${lv}: ${a.he} (מפלצות ברמה ${lo}–${hi}) הם הצעד הבא הטוב בשבילך.`, `You are level ${lv}: ${a.en} (monsters of level ${lo}–${hi}) are a good next step for you.`, `Eres nivel ${lv}: ${a.es || a.en} (monstruos de nivel ${lo}–${hi}) son un buen siguiente paso para ti.`),
-  recWait: (lv, n, a) => L(`את ברמה ${lv}. המשימה הבאה מחכה לרמה ${n}: בינתיים הילחמי ב${a.he}.`, `You are level ${lv}. The next quest waits for level ${n}: meanwhile, fight in ${a.en}.`, `Eres nivel ${lv}. La próxima misión espera al nivel ${n}: mientras, lucha en ${a.es || a.en}.`),
+  recWait: (lv, n, a) => L(`את ברמה ${lv}. המשימה הבאה מחכה לרמה ${n}: בינתיים הילחמי ${inHe(a.he)}.`, `You are level ${lv}. The next quest waits for level ${n}: meanwhile, fight in ${a.en}.`, `Eres nivel ${lv}. La próxima misión espera al nivel ${n}: mientras, lucha en ${a.es || a.en}.`),
   recBoat: (lv) => L(`את ברמה ${lv} ומוכנה ליבשה. הסירה מחכה בקצה המזח של סקאלה.`, `You are level ${lv} and ready for the mainland. The boat waits at the end of Skala's pier.`, `Eres nivel ${lv} y estás lista para tierra firme. La barca espera al final del muelle de Skala.`),
-  hunt: (lv, lo, hi, a) => L(`במשימה הזאת המפלצות ברמה ${lo}–${hi}, ב${a.he}. את ברמה ${lv}.`, `In this quest the monsters are level ${lo}–${hi}, in ${a.en}. You are level ${lv}.`, `En esta misión los monstruos son de nivel ${lo}–${hi}, en ${a.es || a.en}. Eres nivel ${lv}.`),
+  hunt: (lv, lo, hi, a) => L(`במשימה הזאת המפלצות ברמה ${lo}–${hi}, ${inHe(a.he)}. את ברמה ${lv}.`, `In this quest the monsters are level ${lo}–${hi}, in ${a.en}. You are level ${lv}.`, `En esta misión los monstruos son de nivel ${lo}–${hi}, en ${a.es || a.en}. Eres nivel ${lv}.`),
   huntHard: L(' הן חזקות ממך: הילחמי באחת בכל פעם, ושמרי שיקויים מוכנים.', ' They are stronger than you: fight one at a time and keep potions ready.', ' Son más fuertes que tú: lucha contra uno cada vez y ten pociones a mano.'),
   huntOk: L(' זה בדיוק בשבילך.', ' Just right for you.', ' Justo para ti.'),
 };
