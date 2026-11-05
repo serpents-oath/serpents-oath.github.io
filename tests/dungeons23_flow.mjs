@@ -37,7 +37,8 @@ const open = async (q) => {
   await sleep(800);
   return page;
 };
-const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000, polling: 200 }); return true; } catch { return false; } };
+const SLOW = +(process.env.SLOW || 5); // (a loaded machine: every real-time limit x this)
+const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000 * SLOW, polling: 250 }); return true; } catch { return false; } };
 // the game's own clock (a loaded machine renders a few frames a second: waits are in game seconds, with a long real limit)
 const gwait = (page, secs, real = 240) => page.evaluate(async ([secs, real]) => { const t0 = __g.time, r0 = performance.now(); while (__g.time - t0 < secs && performance.now() - r0 < real * 1000) await new Promise((s) => setTimeout(s, 100)); return __g.time - t0; }, [secs, real]);
 const SHOTS = process.env.SHOTS || null;

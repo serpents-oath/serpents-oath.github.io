@@ -3,6 +3,16 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Party dungeons 2 and 3, cap 6, loot for everyone (branch `dungeon23`, base 9e1ba0e)
+- **Changed:**
+  - Dungeon 2, *The Kabeiroi Furnace* (40-60, by Pylos): forge theme, levers + fire jets, the Forge Warden, Akmon (9.6 m, 7 parts, 4 phases, lava channels in the overheat).
+  - Dungeon 3, *The Vault of the Anemoi* (80-100, by Rhodos): open-sky storm theme, ordered pylons + gusts, the Gale Herald, Thyella (8.4 m, 8 parts, 5 phases, the rim falls, the eye with four lightning rods).
+  - Framework (additive): `bossparts.js` PartsBoss (10 new part kinds), realm `THEMES` / lobby `LOOKS` / `NPC_RIGS` hooks, `Pylons` + `makeMech`, shockwave rings / drags / moving and lane patches in `instance.js`, per-dungeon `obj` / `dx` lines, `DG.hitMax` per report.
+  - Roy 05.11: dungeon cap 6 (social party stays 8); HP = 6 x reference x 420 for dungeons 1-3 (Rootmaw 519000 -> 801500); a `loot` table per dungeon (ETC + potions guaranteed, a gear roll of the band, any class), rolled and validated on the server; shown in the reward window (he/en/es). Shape: DESIGN.md §4.1.
+  - Server: `20261126120000_dungeons_kabeiroi_anemoi.sql` (config update, `dg_roll_loot`, `dungeon_claim` / `dungeon_ack` replaced); setup.sql regenerated.
+- **Why:** WP2 + WP3 of `Documentation/dungeons/IMPLEMENTATION_PLAN.md`; Roy's three decisions of 05.11.
+- **Verification:** see the commit / report (tests/dungeons23_rules, dungeons23_flow, dungeons23_sql; dungeon 1's three suites re-run).
+
 ## 2026-11-05 — Party dungeons: framework + dungeon 1 (branch `dungeons`, base fbd0d53)
 - **Changed:** BETA ONLINE party dungeons (`js/online/dungeons/`, off with `?nodungeons`, never in the campaign).
   - Five dungeons in the table. Dungeon 1, *The Rootbound Delve* (levels 20-30), is built end to end:
