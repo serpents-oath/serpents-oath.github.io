@@ -223,6 +223,7 @@ export function kindOf(id, job) {
   if (id === 'leap') return 'leap';
   if (S.tgt === 'mark' || tags.includes('mark')) return 'mark';
   if (!T.beu || S.tgt === 'self') return 'buff';
+  if ((job === 'archer' || S.arrow || T.needs === 'bow') && shape === 'multi' && tags.includes('ricochet')) return 'ricochet'; // (Roy 05.11: Ricochet Arrow)
   if (job === 'archer' || S.arrow || T.needs === 'bow') return shape === 'line' ? 'pierceArrow' : shape === 'cone' ? 'volley' : shape === 'aoe' ? 'rain' : 'arrow';
   if (job === 'mage' || T.needs === 'magic') return shape === 'cone' ? 'fan' : shape === 'multi' ? 'chain' : shape === 'aoe' ? 'quake' : 'orb';
   if (job === 'rogue' && shape === 'aoe') return 'cloud';
@@ -283,6 +284,12 @@ export function drawAct(c, W, H, kind, u, col, job, id = '') {
       st.arm = -.1; st.lean = .1; const n = kind === 'volley' ? 5 : id === 'arc_double_shot' ? 2 : 1, tg = (i) => (kind === 'volley' ? i % 3 : 0);
       for (let i = 0; i < n; i++) { const t0 = .28 + i * (kind === 'volley' ? .02 : .12), k = seg(u, t0, t0 + .22); const dst = TX_[tg(i)] - 8, dy = kind === 'volley' ? (i - 2) * 8 : 0; arrow(HX + 36, GY - 54, kind === 'pierceArrow' ? 460 : dst, GY - 56 + dy, kind === 'pierceArrow' ? seg(u, .28, .5) : k, kind === 'pierceArrow' ? 1.7 : 1); if (k >= 1) { hitAt(tg(i), t0 + .22); sparks(dst, GY - 56 + dy, t0 + .22, 5, 18); } }
       if (kind === 'pierceArrow') [0, 1, 2].forEach((i) => { hitAt(i, .36 + i * .03); sparks(TX_[i], GY - 56, .38 + i * .03, 5, 20); });
+      break;
+    }
+    case 'ricochet': { // Roy 05.11: one arrow to the first foe, then two glancing bounces on to the others
+      st.arm = -.1; st.lean = .1; const k0 = seg(u, .28, .44); arrow(HX + 36, GY - 54, TX_[0] - 8, GY - 56, k0, 1);
+      if (k0 >= 1) { hitAt(0, .44); sparks(TX_[0], GY - 56, .44, 6, 20); }
+      for (let i = 1; i < 3; i++) { const t0 = .44 + (i - 1) * .1, k = seg(u, t0, t0 + .12); if (k > 0) arrow(TX_[i - 1], GY - 56, TX_[i] - 8, GY - 60, k, .8); if (k >= 1) { hitAt(i, t0 + .12); sparks(TX_[i], GY - 58, t0 + .12, 4, 16); } }
       break;
     }
     case 'rain': {

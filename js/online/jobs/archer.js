@@ -12,7 +12,7 @@
 //   numbers             cooldown and mana by her job level (7.2; an ultimate 250), damage = the table's BEU x tierK x the job's
 //                       knob x TIER_MUL[her tier] (7.1, 13.4; archer_data.js), the weapon each needs (6.2a: bow AND arrows, the
 //                       jobs.js lock reads JOB_SKILLS), tags (an arrow is physical)
-//   masteries (9)       Double Shot 3 arrows and Piercing Arrow a light Break (T2); Hunter's Mark on 2 foes and Snare -3 s
+//   masteries (9)       Double Shot 3 arrows and Ricochet Arrow (id arc_piercing_arrow, Roy 05.11) a light Break (T2); Hunter's Mark on 2 foes and Snare -3 s
 //                       (T3); every arrow +6% on a marked foe and Power Shot charged in .6 s (T4); tier 1-2 skills +15% and the
 //                       mark slows a boss 5% (T5)
 //   statuses (12.1)     Marked by the Stars (+12%, +10% crit, in place of the Hunter's Mark), Eagle Eye's weak mark (+5%), the

@@ -145,11 +145,11 @@ if (['cast', 'heal', 'basic', 'quests', 'shops', 'shots'].some(want)) {
         for (const [id, lock, beu] of ids) {
           if (lock) { bad.push(id + ':' + lock); ok(`cast ${pth} ${id}: not locked at 260 on job 5`, false, lock); continue; }
           const r = await page.evaluate(async ([id, fx]) => {
-            const g = __g, H = g.hero, p = g.player, B = window.__B, A = g.mageAllies; B.clear(); H.cds = {}; H.mp = H.maxMp; p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true;
+            const g = __g, H = g.hero, p = g.player, B = window.__B, A = g.mageAllies; B.clear(); H.cds = {}; H.gcd = 0; H.mp = H.maxMp; p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true;
             g.mage.S.echo = 0; g.mage.S.ovUntil = 0; H.hp = H.maxHp * .4; for (const k of Object.keys(A.S)) if (Array.isArray(A.S[k])) A.S[k].length = 0; A.S.shield = null;
             const e = B.foe('skeleton', 5);
             if (fx === 'raise') { const W = { pos: { x: p.pos.x + 1.5, y: p.pos.y, z: p.pos.z }, hp: 0, maxHp: 1000, dead: true, name: { he: 'בדיקה', en: 'Test' } }; A.npcAdd(W); window.__fallen = W; }
-            const { JOB_MUL } = await import('/js/online/jobt1data.js'), basic = !!g.mage.MT[id]?.basic, want = (g.mage.MB[id] ?? 0) * (basic ? JOB_MUL.mage : g.mage.kNow(id)) * g.mage.unit(), mp0 = H.mp, hp0 = H.hp, mana = (await import('/js/weapons.js')).SKILLS[id].mana;
+            const { JOB_MUL } = await import('/js/online/jobt1data.js'), basic = !!g.mage.MT[id]?.basic, want = (g.mage.MB[id] ?? 0) * (basic ? JOB_MUL.mage : g.mage.kNow(id)) * g.mage.unit() * (await import('/js/skillrules.js')).dmgMulOf((await import('/js/weapons.js')).SKILLS[id]), mp0 = H.mp, hp0 = H.hp, mana = (await import('/js/weapons.js')).SKILLS[id].mana;
             if (id === 'mag_elemental_convergence') for (const el of ['fire', 'ice', 'lightning']) g.mage.MG.elOn(e, el); // (its budget: with the three elements on the foe)
             let cast; try { cast = g.castSkillId(id); } catch (x) { cast = 'ERR ' + x.message; }
             window.__pr = { e, want, mp0, hp0, ov: g.mage.S.ovUntil, echo: g.mage.S.echo };

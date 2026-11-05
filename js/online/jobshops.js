@@ -57,6 +57,9 @@ export function installJobShops(g) {
       return decorate(this.g, out);
     }
     let out = stock0.call(this, npc);
+    // Roy 05.11 (A): online has no shared skill path: a town's priest and the travelling trader teach no skill that belongs to no
+    // job (the Path of Ascent, the campaign's temple book, Pegasus' Bound); the priest's job skills (the economy's 8) stay
+    out = out.filter((o) => !(o.kind === 'skill' && !JOB_SKILLS[o.id]));
     if (npc?.role === 'priest') { out = out.filter((o) => !(o.kind === 'skill' && JOB_SKILLS[o.id])); out.unshift(...priestOffers(this.g, npc)); } // 16.4: the jobs' skills are the halls' (but the economy's 8: priestOffers)
     else if (npc?.role === 'armourer') out = out.filter((o) => !(o.kind === 'gear' && JOB_OF_CAT[catOf(o.id)]));
     else if (npc?.role === 'weaponsmith') { let n = 0; out = out.filter((o) => { const w = o.kind === 'weapon' && WEAPONS[o.id]; if (!w || !STYLE_JOB[w.style]) return true; return n++ < 1; }); }

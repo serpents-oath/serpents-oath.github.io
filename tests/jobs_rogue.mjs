@@ -88,7 +88,7 @@ if (want('cast') || want('effects') || want('tiers') || want('shop') || want('qu
         ok(`tiers 7.3: job ${tr} gives its two free skills (${got.want.join(', ')})`, r.tier === tr && got.free.length === 2, { r, got });
         ok(`tiers 18.2: job ${tr} gives the tier's starter piece${tr === 2 ? ' (the Night Thief\'s hood)' : tr === 4 ? ' (a charm)' : ' (a pair of blades)'}`, got.gifts.some((x) => (tr === 2 ? /set_nightthief_helmet/.test(x) : tr === 4 ? /charm|gyges/.test(x) : /pair|keres|twin|blades|rog/.test(x))), got.gifts);
       }
-      const m = await page.evaluate(async () => { const { T1, JOB_MUL } = await import('/js/online/jobt1data.js'); __g.jobRogue.refresh(true); const { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'); return { fangs: T1.fangs.cd, mul: JOB_MUL.rogue, s057: +(SKILLS.skill_057.cd / CD_MUL).toFixed(6) }; }); // (weapons.js CD_MUL: the cooldown as written)
+      const m = await page.evaluate(async () => { const { T1, JOB_MUL } = await import('/js/online/jobt1data.js'); __g.jobRogue.refresh(true); const { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'); return { fangs: T1.fangs.cd, mul: JOB_MUL.rogue, s057: +(SKILLS.skill_057.cdWritten ?? SKILLS.skill_057.cd / CD_MUL).toFixed(6) }; }); // (weapons.js CD_MUL: the cooldown as written)
       ok('tiers 10: the masteries at job 5: Viper\'s Bite -1 s, the first tiers x1.15 (the job knob), Triple Shadowstep -2 s', m.fangs > 0 && m.s057 === 16 && m.mul > 1, m);
       ok('tiers: no page errors', errors.length === 0, errors.slice(0, 3));
       await page.context().close();
@@ -112,7 +112,7 @@ if (want('cast') || want('effects') || want('tiers') || want('shop') || want('qu
             const g = __g, H = g.hero, p = g.player, B = window.__B, Rg = g.jobRogue, T = Rg.R[id], { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js'), { tierK } = await import('/js/online/jobt1data.js'), { ROG_MUL } = await import('/js/online/jobs/rogue_data.js');
             B.reset(); const e = B.foe(SKILLS[id].cat?.tgt === 'proj' ? 'cyclops' : 'skeleton', id === 'rog_lethe_poison' ? 6 : id === 'rog_talaria_dash' ? 3 : 2.4);
             const mp0 = H.mp, unit = skillBase(H.W) * Math.max(.01, H.stats.power) * (g.statDamage ? g.statDamage({ skill: true }) : 1);
-            const K = tierK(H.level, T.tier) * ROG_MUL[5] * (T.tier <= 2 ? 1.15 : 1); // (the knob of the tier she holds, on every skill: balance-all.md)
+            const K = tierK(H.level, T.tier) * ROG_MUL[5] * (T.tier <= 2 ? 1.15 : 1) * (await import('/js/skillrules.js')).dmgMulOf(SKILLS[id]); H.gcd = 0; // (Roy 05.11, skillrules.js: an attack that is not an ultimate x.8; the cast gate opened between the probes) // (the knob of the tier she holds, on every skill: balance-all.md)
             const want = T.beu * K * unit, ev = { beu: 0, mul: 0, n: 0 };
             const off = g.skillCore?.on?.((x) => { if (x.e !== e || x.id !== id || (x.type !== 'strike' && x.type !== 'dotTick')) return; ev.beu += x.beu; ev.mul += x.mul; ev.n++; });
             const cast = g.castSkillId(id);

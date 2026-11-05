@@ -61,6 +61,8 @@ import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited 
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
+import { levelLocked, lockLvlText, castGap } from './skillrules.js'; // Roy 05.11: one skill under level 10, no cooldown on attacks
+const cdRing = (s) => s.cd || castGap(s); // (what the bar's ring runs over: the cooldown, else the wait of the skill's own animation)
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
 import { renderTray } from './skillui.js';
 import { setStatus, itemInfo } from './catalog.js';
@@ -346,7 +348,9 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   if (!extra.tick2) g.items?.post(e, amount, info); // (a skill's second tick never procs)
   const ls = H.stats.lifesteal; if (ls) g.player.hp += amount * ls;
   if (extra.tick2) return r; // (a skill's second tick: the mana and the weapon's specials came with the first)
-  H.mp = Math.min(H.maxMp, H.mp + 2);
+  // Roy 05.11 (skillrules.js): with no cooldowns a skill's own blows give no mana back (2 a blow made Cyclone of Ares, 5 blows on
+  // each foe, cost less than it returned in any pack of 2+: free, endless casting). Basic blows still give 2: they refill the pool
+  if (!extra.skill) H.mp = Math.min(H.maxMp, H.mp + 2);
   if (!extra.skill) g.skillFx?.chainProc?.(e); // round 31: Chain Lightning, charged into her weapon (skillbook.js chainProc)
   for (const s of SPECIALS) {
     const roll = Math.random();
@@ -533,7 +537,7 @@ g.learnSkill = (id, quiet) => {
     iconFor(id).then((icon) => ui.itemGet({ name: SKILLS[id].name, icon, rarity: 'epic', id })).catch(() => {});
     const slot = g.hero.slots.indexOf(id);
     const k = slot >= 0 ? keys.keyOf('skill' + slot) : null; // the key that skill's place sits on (keys.js); none: bind it in the satchel
-    ui.toast(t(TX.skillLearned(SKILLS[id], k ? actionKey('skill' + slot) : null)), 6500);
+    ui.toast(t(TX.skillLearned(SKILLS[id], k ? actionKey('skill' + slot) : null)) + (levelLocked(SKILLS[id], g.hero.level) ? ' · ' + t(lockLvlText(SKILLS[id])) : ''), 6500); // (Roy 05.11: one learnt under the level it opens at says so)
     skillHowSoon(); // v31 T4: the first skill learnt brings the skill system's card, once
   }
   syncHud(true); autosave();
@@ -960,7 +964,7 @@ let hudKey = '', skKey = '', skAt = 0;
 function skillsKey(H) {
   let k = (H.W?.style || '') + '|' + H.weapon + '|' + (H.gear?.shield || '') + '|' + H.level;
   const rc = g.skillFx?.recasts;
-  for (const id of H.slots) { const s = id && SKILLS[id]; if (!s) { k += ',-'; continue; } const cd = H.cds[id] || 0; k += ',' + id + ':' + (cd > 0 ? Math.ceil(cd / s.cd * 1000) : 0) + (H.mp >= s.mana ? 'm' : '') + (rc?.[id]?.ready ? 'r' : ''); }
+  for (const id of H.slots) { const s = id && SKILLS[id]; if (!s) { k += ',-'; continue; } const cd = H.cds[id] || 0; k += ',' + id + ':' + (cd > 0 ? Math.ceil(cd / cdRing(s) * 1000) : 0) + (levelLocked(s, H.level) ? 'L' : '') + (H.mp >= s.mana ? 'm' : '') + (rc?.[id]?.ready ? 'r' : ''); }
   return k;
 }
 function syncHud(force) {
@@ -972,9 +976,11 @@ function syncHud(force) {
   const now = performance.now(), sk = skillsKey(H);
   if (force || sk !== skKey || now - skAt > 500) { skKey = sk; skAt = now; ui.setSkills(H.slots.map((id, i) => {
     if (!id) return null; const s = SKILLS[id]; if (!s) return null; const cd = H.cds[id] || 0;
-    const blocked = !meetsNeeds(s, H.W.style, H); // round 23: a shield skill needs a worn shield
+    const lockLv = levelLocked(s, H.level) ? s.lockLvl : 0; // Roy 05.11: owned under the level it opens at now (skillrules.js): grey until then
+    const blocked = !meetsNeeds(s, H.W.style, H) || !!lockLv; // round 23: a shield skill needs a worn shield
     const rc = !!g.skillFx?.recasts?.[id]?.ready; // round 31: a double cast's second cast is waiting (free)
-    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 && !rc ? cd / s.cd : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, desc: s.desc, cdTotal: s.cd, power: s.power, ult: !!s.ult };
+    // (Roy 05.11: a skill with no cooldown shows the short wait of its own animation as its ring; cdTotal 0 hides the tooltip's cooldown line)
+    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
   }), barSlots()); }
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
@@ -1287,6 +1293,7 @@ function loop() {
   lifeSigns(p);
   // cooldowns tick even in cutscenes
   for (const k in H.cds) H.cds[k] = Math.max(0, H.cds[k] - dt);
+  if (H.gcd > 0) H.gcd = Math.max(0, H.gcd - dt); // Roy 05.11 (B): the shared skill gate, one basic blow (skills.js castSkill)
   if (p) {
     let ctl = null;
     const free = !g.cutscene && !p.dead;
@@ -2087,7 +2094,7 @@ function invData() {
     gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.gearWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
     equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
-    skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id), jl = has && g.jobs?.skillLock?.(s.id); return { ...s, icon: iconFor(s.id), learned: has && !jl, unlocked: has && !jl, note: jl ? g.jobs.lockText(s.id) : has ? null : s.source, slot: H.slots.indexOf(s.id) }; }) // (jl: BETA ONLINE JOBS, a skill of another job stays known but grey, spec 7.3 / 17.4)
+    skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id), jl = has && g.jobs?.skillLock?.(s.id), ll = has && !jl && levelLocked(s, H.level); return { ...s, icon: iconFor(s.id), learned: has && !jl && !ll, unlocked: has && !jl && !ll, note: jl ? g.jobs.lockText(s.id) : ll ? lockLvlText(s) : has ? null : s.source, slot: H.slots.indexOf(s.id) }; }) // (ll: Roy 05.11, owned under the level it opens at now: grey, "opens at level 10") // (jl: BETA ONLINE JOBS, a skill of another job stays known but grey, spec 7.3 / 17.4)
       .sort((a, b) => (b.learned - a.learned) || ((a.ult ? 1 : 0) - (b.ult ? 1 : 0)) || ((a.rank || 0) - (b.rank || 0)) || ((a.unlock || 1) - (b.unlock || 1))),
     slots: H.slots.slice(),
     keys: input.touch ? undefined : H.slots.map((_, i) => actionKey('skill' + i)), // each skill place's key as the player bound it (keys.js); touch: the arc's I..IV

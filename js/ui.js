@@ -1634,12 +1634,12 @@ export function createUI(root) {
     if (!s) html = `<div class="tt-h"><b>${esc(t(UI.emptySlot))}</b><kbd>${esc(k)}</kbd></div><p>${esc(fmt(t(UI.skTipEmpty), { k: actionKey('skills', true) || 'K' }))}</p>`;
     else {
       const wrong = !!(s.wrongWeapon ?? !needsOk(s.needs, ui.weaponStyle)), n = Array.isArray(s.needs) ? s.needs[0] : s.needs;
-      const cdLeft = (s.cd || 0) * (s.cdTotal || 0), state = wrong ? ['bad', t(UI.wrongWeapon)] : cdLeft > 0 ? ['cool', fmt(t(UI.skTipCool), { n: cdLeft.toFixed(1) })] : s.noMana ? ['bad', t(UI.noMana)] : ['ok', t(UI.skTipReady)];
+      const cdLeft = (s.cd || 0) * (s.cdRing ?? s.cdTotal ?? 0), state = s.lockLvl ? ['bad', fmt(t(UI.skTipLockLvl), { n: s.lockLvl })] : wrong ? ['bad', t(UI.wrongWeapon)] : cdLeft > 0 ? ['cool', fmt(t(UI.skTipCool), { n: cdLeft.toFixed(1) })] : s.noMana ? ['bad', t(UI.noMana)] : ['ok', t(UI.skTipReady)];
       html = `<div class="tt-h"><b style="color:${esc(s.color || '#f2cf72')}">${esc(label(s.name))}</b><kbd>${esc(k)}</kbd></div>`
         + (ui.skillProfTag && s.id ? `<div class="tt-prof">${esc(ui.skillProfTag(s.id))}</div>` : '') // (BETA ONLINE, Roy r36: the skill's profession)
         + `<div class="tt-t${n && wrong ? ' bad' : ''}">${esc(s.ult ? t(UI.skTipUlt) : n ? fmt(t(UI.needs), { x: t(UI.needsKind[n]) || n }) : t(UI.skTipAny))}</div>`
         + (s.desc ? `<p>${esc(label(s.desc))}</p>` : '')
-        + `<div class="tt-n">${s.mana ? `<span class="m">${esc(s.mana)} ${esc(t(UI.mana))}</span>` : ""}<span>${esc(t(UI.cooldown))} ${esc(s.cdTotal != null ? +(+s.cdTotal).toFixed(1) : '—')}${esc(t(UI.sec))}</span>${s.power && !s.ult ? `<span>${esc(t({ he: 'עוצמה', en: 'Power' }))} ×${esc(s.power.toFixed(1))}</span>` : ''}</div>`
+        + `<div class="tt-n">${s.mana ? `<span class="m">${esc(s.mana)} ${esc(t(UI.mana))}</span>` : ""}${s.cdTotal > 0 ? `<span>${esc(t(UI.cooldown))} ${esc(+(+s.cdTotal).toFixed(1))}${esc(t(UI.sec))}</span>` : ''}${s.power && !s.ult ? `<span>${esc(t({ he: 'עוצמה', en: 'Power' }))} ×${esc(s.power.toFixed(1))}</span>` : ''}</div>`
         + `<div class="tt-s ${state[0]}">${esc(state[1])}</div>`;
     }
     skTip.style.setProperty('--sk', s?.color || '#d29a3a');
@@ -3442,7 +3442,7 @@ export function createUI(root) {
       ${TV ? TV.reqHtml(s.id) : reqs ? `<div class="sreq"><span>${tx(IX.path)}:</span>${reqs}</div>` : n?.start ? `<div class="sreq"><span>${tx(IX.firstNode)}</span></div>` : ''}
       ${s.desc ? `<p class="desc">${tx(s.desc)}</p>` : ''}
       ${isCat ? catDetail(s.id, uiG?.hero, t, fmt, esc, !!s.soon) : ''}
-      <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd != null ? `<span>${tx(UI.cooldown)} ${esc(Math.round(s.cd * 10) / 10)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult && !isCat ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}</span>
+      <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd > 0 ? `<span>${tx(UI.cooldown)} ${esc(Math.round(s.cd * 10) / 10)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult && !isCat ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}</span>
       ${prof ? `<p class="dmgp">${ico('sword', 1)}<span>${esc(prof)}</span></p>` : ''}
       ${TV ? '' : (() => { const dp = (SKILLS[s.id] || s).dualPattern || 'none', on = !!A.dual; return `<p class="dualp${on ? ' on' : ''}">${catIco(on ? cat : 'dualSword')}<span>${esc(fmt(t(IX.pat[dp] || IX.pat.none), { n: P?.hitCount || 1 }))}</span></p>`; })()}
       ${TV ? '' : `<p class="wadapt">${catIco(cat)}<span>${esc(fmt(t(IX.adapt), { w: t(A.name) }))}${aff ? ` <small>${tx(AFFINITY_TEXT[aff] || '')}${affinityFits(SKILLS[s.id] || s, cat) ? '' : ` · ${tx(IX.affAny)}`}</small>` : ''}</span></p>`}

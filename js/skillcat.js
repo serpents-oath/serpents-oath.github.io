@@ -33,6 +33,7 @@ import S09 from './skilldata/seg09.js';
 import S10 from './skilldata/seg10.js';
 import S11 from './skilldata/seg11.js';
 import S12 from './skilldata/seg12.js';
+import { minLevelFor } from './skillrules.js';
 
 const L = (he, en) => ({ he, en });
 export const SEGMENTS = [S01, S02, S03, S04, S05, S06, S07, S08, S09, S10, S11, S12];
@@ -83,7 +84,8 @@ SEGMENTS.forEach((seg, k) => {
     x.mana = manaFor(e);
     x.cdS = e.slot === 'ult' ? (e.cd || ULT_TIER_CD[e.ult]) : e.cd;
     x.k = tierK(e.lvl);
-    x.price = catPrice(e);
+    { const lv = minLevelFor(e.id, e.lvl); if (lv !== e.lvl) { x.lvlWas = e.lvl; x.lvl = lv; x.lockLvl = lv; } } // Roy 05.11 (skillrules.js): only Charge under level 10; power and mana stay those of its old level
+    x.price = catPrice(x);
     CATALOG.push(x); CAT[e.id] = x;
   }
 });
@@ -134,7 +136,7 @@ export function toSkill(e) {
     power: +((firstHit?.beu || 0) * k).toFixed(3), radius: e.radius || 0, range: e.range || 0, aim: Math.max(8, e.range || 0),
     move: 0, // (a dash moves her itself, skillcore.js: never the Player's skillMove)
     prof, dualPattern: catDual(e), grade: Math.min(5, 1 + Math.floor((e.lvl - 1) / 60)), tier: k, el: e.el,
-    onMove: !!e.onMove, carry: !!e.carry, ready: !!e.ready,
+    onMove: !!e.onMove, carry: !!e.carry, ready: !!e.ready, ...(e.lockLvl ? { lockLvl: e.lockLvl, unlockWas: e.lvlWas } : {}),
   };
   if (e.slot === 'ult') { s.ult = true; s.rank = +(e.lvl / 10).toFixed(1); s.ultTier = e.ult; }
   return s;

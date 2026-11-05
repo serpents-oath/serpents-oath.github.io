@@ -28,6 +28,7 @@ import { TEMPLE_PRICE } from '../skillcat.js';
 import { QUESTS } from '../quests.js';
 import { JOB_STATS, JOB_IDS, TIER_LEVEL, ADVANCE_PRIMARY, SECOND_OATH_LEVEL, levelPower, weaponNeed, gearNeeds, evadeChance, pointsTotal } from './balance.js';
 import { JOB_SKILLS } from './jobskills.js';
+import { FIRST_SKILL } from '../skillrules.js'; // Roy 05.11 (A): Charge, the start kit, is the one shared skill online
 import { questOnly } from './questskills.js'; // (Roy 30.10: a job quest's gift has no price: the mobility skills)
 import { SWITCH_SKILL as SW, defineSwitchSkill } from './jobswitch.js'; // Roy 1.11: Switch Main as a skill on the bar (jobswitch.js)
 import { installJobsBeta } from './jobsbeta.js'; // phase 9a (spec 17.4): the beta characters (the refund on the server, the skills that come back; no quest shortcut, Roy 29.10)
@@ -66,6 +67,7 @@ export const JX = {
     path: L('הכישור הזה שייך לדרך האחרת של האשף.', "This skill belongs to the mage's other path.", 'Esta habilidad es de la otra senda del mago.'),
     weapon: L('הנשק שבידך שייך למקצוע אחר: בלי כישורים, ומכה רגילה חלשה.', 'The weapon in your hand belongs to another job: no skills, and a weak basic attack.', 'El arma en tu mano es de otra clase: sin habilidades y con un ataque básico débil.'),
     arrows: L('צריך חצים: שימי חצים ביד השנייה.', 'Needs arrows: put arrows in your off hand.', 'Necesitas flechas: ponlas en la otra mano.'),
+    general: L('בעולם המקוון יש רק כישורי מקצוע: הכישור הזה לא זמין כאן.', 'Online there are only job skills: this skill is not available here.', 'En línea solo hay habilidades de clase: esta habilidad no está disponible aquí.'), // Roy 05.11 (A)
   },
   weak: L('הנשק דורש {stat} {n} (יש לך {have}): הוא עובד ב־50% ובלי האפקטים שלו.', 'This weapon needs {stat} {n} (you have {have}): it works at 50% and without its effects.', 'Esta arma requiere {stat} {n} (tienes {have}): funciona al 50% y sin sus efectos.'),
   weakShort: L('דורש {stat} {n}', 'Needs {stat} {n}', 'Requiere {stat} {n}'),
@@ -197,7 +199,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     // the active job's kit: what it learnt (the world save keeps it; the server's character_skills only holds what it hands
     // out itself), its bar and ultimate
     const k = kit[kitKey()];
-    if (k) putKit(k, d);
+    if (k) putKit(k, d); else dropGeneral();
     if (loadouts) loadouts[activeLoadout] = snapSet();
     const S0 = jobsNow(), sj = secondId();
     other = sj ? { job: sj, level: S0[sj].level, exp: S0[sj].exp, frac: S0[sj].frac || 0 } : null;
@@ -217,9 +219,17 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     H.skills = [...new Set([...(H.skills || []), ...(k.skills || []).filter(has)])];
     const slots = Array.isArray(k.slots) ? k.slots : d.slots;
     if (Array.isArray(slots)) { const seen = new Set(); H.slots = slots.map((s, i) => (i !== 3 && s && has(s) && H.skills.includes(s) && !SKILLS[s].ult && !seen.has(s) && seen.add(s) ? s : null)); while (H.slots.length < 6) H.slots.push(null); }
-    const u = k.ult ?? d.ult; H.ult = u && SKILLS[u]?.ult && H.skills.includes(u) ? u : H.skills.find((s) => SKILLS[s]?.ult && !['job', 'tier', 'path'].includes(J.skillLock(s))) || null; // (phase 9a: never a returning skill's ultimate she cannot use yet)
+    const u = k.ult ?? d.ult; H.ult = u && SKILLS[u]?.ult && H.skills.includes(u) ? u : H.skills.find((s) => SKILLS[s]?.ult && !['job', 'tier', 'path', 'general'].includes(J.skillLock(s))) || null; // (phase 9a: never a returning skill's ultimate she cannot use yet)
     H.slots[3] = H.ult;
+    dropGeneral();
   }
+  // Roy 05.11 (A): a shared (non-job) skill an older character still owns stays in her list, locked ('general'), off the bar
+  function dropGeneral() {
+    if (!H) return;
+    H.slots = H.slots.map((s, i) => (s && J.skillLock(s) === 'general' ? null : s));
+    if (H.ult && J.skillLock(H.ult) === 'general') { H.ult = H.skills.find((s) => SKILLS[s]?.ult && !J.skillLock(s)) || null; H.slots[3] = H.ult; }
+  }
+  J.dropGeneral = dropGeneral;
   const snapKit = () => ({ skills: [...H.skills], slots: [...H.slots], ult: H.ult || null });
   const cleanSet = (s) => ({ weapon: s?.weapon || null, gear: { head: s?.gear?.head || null, body: s?.gear?.body || null, feet: s?.gear?.feet || null, back: s?.gear?.back || null, shield: s?.gear?.shield || null } });
   const snapSet = () => cleanSet({ weapon: H.weapon, gear: H.gear });
@@ -338,7 +348,9 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   // null (free), or why: 'job' | 'tier' | 'path' | 'weapon'. Before a first job nothing is locked (spec 17.4: the lock comes
   // with the oath); the shared skills (spec 17.1, not in the job tables) stay everyone's.
   J.skillLock = (id) => {
-    const j = job(); if (!j || !SKILLS[id] || SKILLS[id].mount || SKILLS[id].switchMain) return null;
+    if (!SKILLS[id] || SKILLS[id].mount || SKILLS[id].switchMain) return null;
+    if (!JOB_SKILLS[id] && id !== FIRST_SKILL && !g.staffWardrobe?.()) return 'general'; // Roy 05.11 (A): online has no shared path; Charge (the start kit) stays
+    const j = job(); if (!j) return null;
     const ov = JOB_SKILLS[id];
     if (ov && !g.staffWardrobe?.()) { if (ov.job !== j) return 'job'; if (ov.tier > tierOf(j)) return 'tier'; if (ov.path && ov.path !== pathOf(j)) return 'path'; }
     if (J.offJob()) return 'weapon'; // (STAFF, online/staff.js: a GM / an admin uses every job's skills: /skill)
@@ -542,6 +554,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   J.pointsOf = (level) => pointsTotal(level);
 
   function refreshAll() {
+    dropGeneral(); // (Roy 05.11 A: a shared skill never sits on the bar online)
     J.showLethe();
     g.syncHud?.(true); g.statsWin?.render?.(); ui?.refreshSkills?.(); g.jobsUi?.refresh?.();
     if (ui?.invOpen && g.invData) ui.refreshInventory?.(g.invData());

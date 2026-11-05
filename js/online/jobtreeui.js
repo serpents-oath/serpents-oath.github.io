@@ -39,7 +39,7 @@ export function installJobTree(g, { ui, J = g.jobs } = {}) {
     if (isStaff()) return staffView(d, H, learnt);
     // ---- no job yet: no tree (Roy: "what would it show them?"): the skills she holds, Dash first
     if (!job) {
-      const ids = [...new Set([...STARTER, ...(H.skills || []).filter((id) => SKILLS[id] && !SKILLS[id].mount && !SKILLS[id].switchMain)])].filter((id) => SKILLS[id]);
+      const ids = [...new Set([...STARTER, ...(H.skills || []).filter((id) => SKILLS[id] && !SKILLS[id].mount && !SKILLS[id].switchMain && J.skillLock?.(id) !== 'general')])].filter((id) => SKILLS[id]); // (Roy 05.11 A: no shared path online)
       const nodes = ids.map((id, i) => ({ id, branch: 'start', col: i % 6, row: Math.floor(i / 6), req: [] })); // (six to a row)
       const br = [{ id: 'start', name: TX.starter, color: '#d29a3a', icon: 'star', blurb: TX.noJob, nodes, cols: Math.max(1, Math.min(6, nodes.length)) }];
       const node = (id) => nodes.find((n) => n.id === id) || null;
@@ -56,7 +56,7 @@ export function installJobTree(g, { ui, J = g.jobs } = {}) {
     // ---- the active job's whole line, by categories (and a Common tab for shared skills she knows)
     const tier = J.tier || 1, path = J.path || null;
     const cats = jobTree(job).map((b) => ({ ...b }));
-    const common = (H.skills || []).filter((id) => SKILLS[id] && !JOB_SKILLS[id] && !SKILLS[id].mount && !SKILLS[id].switchMain);
+    const common = (H.skills || []).filter((id) => SKILLS[id] && !JOB_SKILLS[id] && !SKILLS[id].mount && !SKILLS[id].switchMain && J.skillLock?.(id) !== 'general'); // (Roy 05.11 A: only Charge, the start kit)
     if (common.length) cats.push({ id: 'common', name: TX.common, color: '#d29a3a', icon: 'star', blurb: TX.commonBlurb, group: null, cols: Math.min(6, common.length), nodes: common.map((id, i) => ({ id, branch: 'common', col: i % 6, row: Math.floor(i / 6), req: [], tier: 0 })) });
     // Roy r37: another profession's skills she bought (jobshops.js asks first): a tab of their own, locked until that profession
     // is her active job (jobs.js skillLock 'job'), each saying whose it is

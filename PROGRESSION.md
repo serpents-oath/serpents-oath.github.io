@@ -78,3 +78,48 @@ Ours (ONLINE ONLY; js/online/balance.js `primaryNeed`, `weaponNeed`, `gearNeeds`
 - From level 1 the four masters (Kallimachos, Atalanta, Autolycus, Circe, made again as `tour_<job>`; the halls keep their own) stand together in the Temple of the Four Paths: an open round colonnade ~130 m from Elaia's square, front toward the town (`js/online/jobtour.js`, a map place, anchor 4, a safe yard). Each tells of his job in three lines, then "See the skills" opens a looping reel in a window: the job's first-tier skills (levels 10-39) one after the other, each with its icon, name, job level, words and a 3 s act of its effect drawn on a canvas in the skill's colour (a cut, a thrust, a sweep, a quake, arrows, an orb, a chain of bolts, a ring of light...; the act comes from the skill's own shape in `jobt1data.js`). No files; the icons are the game's. Icons below jump to any skill, the arrow keys step, Esc closes; reduced motion shows one still frame. Layout is left-to-right in every language, only the text lines follow their own direction.
 - Pure show: no choosing, no stats, no job, no quest. The visits are kept in `g.flags.jp.tour`; once all four were seen a line says the choice waits at level 10. No SQL.
 - Tests: `tests/jobs_tour.mjs`.
+
+## Skill rules (Roy 05.11, campaign and BETA ONLINE; `js/skillrules.js`)
+Roy: "Before level 10 there is only ONE skill, the same for every character: the CHARGE you get at the start." "Archer has 2
+starting skills that are pretty much the same; change one." "Remove the COOLDOWN from all skills; only BUFF skills keep theirs.
+Every attack skill that is not an ULTIMATE: no cooldown, and 20% less damage." Then: "online, remove the general skill path
+shared by all characters" and "no cooldown, but a skill is never cast faster than the basic attack".
+
+- **Only Charge under level 10.** Every other skill that opened under 10 opens at 10 now (weapons.js after its tier loop;
+  skillcat.js for the Path of Ascent): Hermes' Stride 3, Cyclone of Ares 3, Atropos' Edge 4, Holy Heal 6, Deadly Fireball 9,
+  Dark Fog 8, Prometheus' Arc 2, Hoplite Thrust 2, Viper's Bite 3, Wide Cleave 4, Skin of Stone 5, Zephyr's Arrow Ring 5,
+  Arachne's Shuttle 7, Hades' Veil 9, Riposte 7, Perseus' Leap 8, Hydra's Venom 9, Titan Knuckle (skill_001) 1, Ember Needle
+  (skill_002) 5 -> all 10. Their power and mana stay those of the old level; grade and temple price follow level 10. Online
+  every job skill already opened at 10+.
+- **Owned under 10** (an older save, a story gift such as Philon's Cyclone or Athena's Skin of Stone, a quest reward such as
+  Hermes' Stride): kept, but locked (`lockLvl`): grey on the bar and in the skills window, "Opens at level 10" (he/en/es),
+  refused if cast; it unlocks by itself at 10. Nothing is taken away. The temples refuse to sell it under 10 (their level rule).
+- **Classes** (`skillClass`, from each skill's data): `attack` (it deals damage: blows or damage over time) -> cooldown 0,
+  damage x0.8 (old skills through getters on power / wavePower / final / burn / poison...; catalog and job skills in
+  skillcore.js strike and dotAmount). `mobility` (a move with no damage: Pegasus' Bound, Blink, the four Herald's Road moves)
+  -> cooldown 0. `ult` -> unchanged. `buff` (blessings, shields, stances, and control / mark / utility skills with no damage:
+  Serpent's Gaze, Dark Fog, Tiresias' Prophecy, Hunter's Mark, Dispel...) and `support` (heals and summons, even a summon that
+  bites) -> keep their cooldown (still the 20% shorter one of Roy 30.10) and damage. `basic` (the mage's basic spells) and
+  `system` (Call Mount, Switch Main) -> unchanged. The cooldown and damage numbers are kept as written in the tables; only
+  reading them applies the rule (`ruleCd`, `ruleDmg`), so the online refreshes and masteries work as before.
+  Counts (campaign + online records): attack 142, buff 47, support 13, ult 28, mobility 6, basic 9, system 2.
+- **The pace without cooldowns.** One shared gate (`Hero.gcd`, skills.js `skillGate`): every skill cast closes it for one basic
+  blow of the weapon in hand (the style's combo / its blows at the weapon's pace, which carries her attack speed), so faster
+  attacks open it sooner (+50% attack speed: a sword's 0.74 s gate becomes 0.49 s). Ultimates and buffs wait for it too and
+  keep their own cooldowns. A skill with no cooldown also waits out its own animation before it can be cast again
+  (`castGap`, at least 0.45 s), so it never cuts its own cast. Mana is the limiter: a skill's own blows no longer give the
+  2 mana a blow back (with no cooldown, Cyclone of Ares' five blows on two foes returned more than it cost); basic blows
+  still do. At level 10 mana comes back at 0.8 a second (122 in the pool): a level-10 Charge (8 mana) can be cast about 15 times
+  in a row, then about once every 10 s from regeneration alone, or once every 4 basic hits. At 40 (362 mana, 1.55 a second) the
+  archer's Double Shot (28) is 13 casts, then one every 18 s or 14 basic arrows.
+- **The archer** (online, `jobt1.js`): her two free skills were Double Shot (two arrows at one foe) and Piercing Arrow (one
+  arrow down a line). Piercing Arrow (id kept) is now **Ricochet Arrow** (he "חץ ניתז", es "Flecha de rebote"): it strikes the foe
+  she aims at, then glances off to up to three more within 6 m (60% each). Level 10, mana, budget and its tier-2 Break mastery
+  as before.
+- **Online: no shared path.** Online keeps only the job skills, plus Charge (the start kit). A skill of no job (the Path of
+  Ascent's, the campaign temple book, Pegasus' Bound) is no longer sold by a priest or the travelling trader; one a character
+  already owns stays in her list but locked (`skillLock` 'general', "Online there are only job skills"), off the bar and out of
+  the skills window. No refund (the only refund mechanism, rpc/job_refund, is the one-time job-skill refund of 17.4).
+- **The server.** No server rule reads a skill's cooldown or damage (the server never sees a cast; the anticheat's exp_rate
+  watches EXP over 30 minutes), so there is no SQL for this change.
+- Tests: `tests/skills_cd.mjs`.

@@ -50,7 +50,7 @@ await page.evaluate(async () => {
     const prng = Math.random; if (c.flat) Math.random = () => .5; // flat: no crits, no damage spread, the same paths (one skill cast compared to one)
     for (const e of g.enemies) { e.dead = true; e.rig?.root?.removeFromParent(); } g.enemies.length = 0;
     const R = g.items; R.cd = {}; R.stats = {}; R.hits = 0; R.chain = 0; R.lastFoe = null; R.bless = 0; R.store = 0; R.hurtAt = -99; R.impactAt = -9;
-    p.cancelAttack(); p.atkCd = 0; p.inv = 0; p.hitT = 0; p.block = false; p.charge = -1; p.skillT = -1;
+    p.cancelAttack(); p.atkCd = 0; p.inv = 0; p.hitT = 0; p.block = false; p.charge = -1; p.skillT = -1; H.gcd = 0; // (Roy 05.11: the cast gate, skillrules.js: one cast per fight)
     for (const k in H.cds) H.cds[k] = 0;
     const x0 = p.pos.x, y0 = p.pos.y, z0 = p.pos.z; p.facing = 0;
     const foes = [];

@@ -23,6 +23,9 @@ import { pxGlow, pxTag, pxify, PX, fxCount, fxLow, sparkTexture } from './pxfx.j
 import { SkillCore } from './skillcore.js'; // v31: the Path of Ascent's combat core and its packs
 import { castCatalog } from './skillpacks/index.js';
 import { POSE_VAR } from './posevar.js'; // (Roy 30.10: each skill its own way of playing a shared pose)
+import { skillClass, castGap, levelLocked, lockLvlText, attackInterval, gcdExempt } from './skillrules.js'; // (Roy 05.11)
+import { STYLE } from './entities.js';
+import { paceOf, ATK_SLOW } from './catalog.js';
 // round 33 (Roy's spec §18): every skill works with every weapon. The one adaptation layer (skilltree.js WEAPON_ADAPT) runs here,
 // once: a skill's old weapon requirement becomes an affinity, and the weapon in hand decides pose, reach, trail and icon.
 adaptAllSkills();
@@ -100,16 +103,25 @@ const lvlMul = (g) => 1 + ((g.hero?.level || 1) - 1) * .06;
 // ---------------------------------------------------------------------------------------------
 // castSkill
 // ---------------------------------------------------------------------------------------------
+// Roy 05.11 (skillrules.js): a skill with no cooldown still waits out its own animation before it can be cast again (a skill
+// cuts into a skill, v31: without this wait, the same key could cut its own cast again and again, faster than it plays). The
+// mage's basic spells keep their own rhythm (no wait, as before)
+// Roy 05.11 (B): the shared gate, one basic blow of the weapon in hand (it carries her attack speed)
+export const skillGate = (H) => { const W = H?.W; return W ? attackInterval(STYLE[W.style] || STYLE.blade, paceOf(W), ATK_SLOW) : .5; };
+const closeGate = (H, s) => { if (!gcdExempt(s)) { H.gcd = skillGate(H); H.gcdMax = H.gcd; } };
+export const cdAfterCast = (s) => (s.cd > 0 || skillClass(s) === 'basic' ? s.cd || 0 : castGap(s));
 export function castSkill(g, id) {
   const s = SKILLS[id], H = g.hero, p = g.player;
   g.interruptSkill ||= (why) => interruptSkill(g, why); // (entities.js: deep water cuts a skill she is in; it cannot import this file)
   if (s?.switchMain) { g.jobs?.switchMain?.(); return true; } // BETA ONLINE JOBS: Switch Main (online/jobswitch.js)
   if (s?.mount) return !!g.vehicles?.callMount?.(); // round 30: Call mount (mounts.js) summons or sends off, riding or not (vehicles.js)
   if (!s || !H || !p || !(H.skills || []).includes(id)) return false;
+  if (levelLocked(s, H.level)) { g.ui?.toast?.(t(lockLvlText(s)), 2600); sfx('ui'); return false; } // Roy 05.11: owned under the level it opens at now (skillrules.js)
   // round 31 (Roy): a double cast (Achilles' Spear). While its first cast's mark waits (fx.recasts), the key does the second, free
   const rc = g.skillFx?.recasts?.[id];
   if (rc) { if (rc.ready && rc.fire?.() !== false) return true; sfx('ui'); return false; }
   if ((H.cds[id] || 0) > 0) { sfx('ui'); return false; }
+  if ((H.gcd || 0) > 0 && !gcdExempt(s)) return false; // Roy 05.11 (B): never faster than her basic blow (skillrules.js; a held key just waits, no refusal sound)
   if (!meetsNeeds(s, H.W.style, H)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; } // (round 33: no skill names a weapon any more, adaptAllSkills; kept for a skill another module adds with one)
   const adapt = adaptFor(H, itemInfo); // round 33: the weapon in hand (skilltree.js WEAPON_ADAPT)
   if (H.mp < s.mana) { g.floatAt?.(p.pos, 'MP', 'miss', 2.4); sfx('ui'); return false; }
@@ -126,7 +138,7 @@ export function castSkill(g, id) {
   // or running at full pace while the cast's light and sound play out around her
   if (s.onMove) {
     if (p.dead || p.mounted || p.boat) return false;
-    H.mp -= s.mana; H.cds[id] = s.cd;
+    H.mp -= s.mana; H.cds[id] = cdAfterCast(s); closeGate(H, s);
     let tick = (CAST[id] || (() => null))(g, p, s, null) || null, k = 0;
     if (PHASE_SND[id]) tick = phased(PHASE_SND[id](s), tick);
     else if (!s.lateSound) sfx(...(SND[id] || []));
@@ -142,7 +154,7 @@ export function castSkill(g, id) {
   // allowed it (checked above: a refused Q leaves R alone). An ultimate whose impact has begun plays out (skillLocked).
   if (p.skillT >= 0) { if (skillLocked(g)) { sfx('ui'); return false; } interruptSkill(g, 'recast'); }
   if (p.atk >= 0) p.cancelAttack?.(); if (p.charge >= 0) p.cancelCharge?.();
-  H.mp -= s.mana; H.cds[id] = s.cd;
+  H.mp -= s.mana; H.cds[id] = cdAfterCast(s); closeGate(H, s);
   // Roy 03.11: in Mouse and keyboard mode the skill goes toward the cursor: she turns to its ground point at once, the foe under the
   // cursor (or standing at it) is the target, and nothing else is auto-locked; with the cursor over a window, or in the other
   // schemes, the nearest foe as before (mouseaim.js)

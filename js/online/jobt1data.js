@@ -21,7 +21,7 @@ export const T1 = {
   riposte: { job: 'warrior', lvl: 32, cd: 9, beu: 2.95, cost: 24, needs: 'shield', shape: 'single', cast: 1.2 },
   // ---- archer (9): Hunter
   arc_double_shot: { job: 'archer', lvl: 10, cd: 3, beu: 1.06, cost: 11, needs: 'bow', shape: 'single', cast: .55 },
-  arc_piercing_arrow: { job: 'archer', lvl: 10, cd: 6, beu: 1.53, cost: 17, needs: 'bow', shape: 'line', cast: .6 },
+  arc_piercing_arrow: { job: 'archer', lvl: 10, cd: 6, beu: 1.53, cost: 17, needs: 'bow', shape: 'multi', cast: .6 }, // (Roy 05.11: Ricochet Arrow, jobt1.js; was a line)
   arc_hunters_mark: { job: 'archer', lvl: 12, cd: 12, beu: 0, cost: 20, needs: 'bow', cast: .5 },
   arc_snare_arrow: { job: 'archer', lvl: 15, cd: 12, beu: 2.75, cost: 30, needs: 'bow', shape: 'single', cast: .6 },
   zephyr: { job: 'archer', lvl: 18, cd: 14, beu: 1.91, cost: 35, shape: 'aoe', cast: .6 },

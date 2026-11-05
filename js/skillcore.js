@@ -31,6 +31,7 @@ import { skillBase, weaponEdge } from './rpg.js';
 import { CAT, ULT_BOSS_TAKEN, EL } from './skillcat.js';
 import { bless } from './skillbook.js';
 import { Kit } from './skillkit.js';
+import { dmgMulOf } from './skillrules.js';
 
 const L = (he, en) => ({ he, en });
 export const MAX_CASTS = 24;
@@ -200,7 +201,7 @@ export class SkillCore {
   strike(c, e, beu, o = {}) {
     if (!alive(e) || c.done) return false;
     if (o.set) { if (o.set.has(e)) return false; o.set.add(e); }
-    const g = this.g; let mul = beu * c.k;
+    const g = this.g; let mul = beu * c.k * dmgMulOf(c.s || SKILLS[c.id]); // (Roy 05.11, skillrules.js: an attack skill that is not an ultimate deals 80%)
     if (c.s?.ult && tierOf(e) === 'boss') mul *= ULT_BOSS_TAKEN;
     const from = o.from ? new THREE.Vector3(o.from.x, o.from.y ?? e.pos.y, o.from.z) : g.player.pos.clone();
     const r = g.hitEnemy(e, mul, !!o.heavy, from, { snd: o.snd, knock: o.knock ?? .3, critAdd: o.critAdd || 0, el: o.el || c.e.el, tags: c.e.tags }); // (tags: online STR / INT, main.js hitEnemy)
@@ -211,7 +212,7 @@ export class SkillCore {
   // a damage-over-time tick's size in hit points (no roll, no crit: her skill base x level power x the tick's beu x tierK)
   dotAmount(st, e) {
     const H = this.g.hero; if (!H) return 0;
-    return skillBase(H.W) * Math.max(.01, H.stats.power) * st.beu * st.k * weaponEdge(H.W, e.level || 1) * (st.ult && tierOf(e) === 'boss' ? ULT_BOSS_TAKEN : 1)
+    return skillBase(H.W) * Math.max(.01, H.stats.power) * st.beu * st.k * dmgMulOf(SKILLS[st.id]) * weaponEdge(H.W, e.level || 1) * (st.ult && tierOf(e) === 'boss' ? ULT_BOSS_TAKEN : 1)
       * (this.g.statDamage ? this.g.statDamage({ skill: true, tags: CAT[st.id]?.tags }) : 1); // BETA ONLINE: STR / INT (js/online/stats.js); never set in the campaign
   }
   // spec: { kind, n, every, beu, rule: 'refresh' | 'stack', max }
@@ -241,7 +242,7 @@ export class SkillCore {
           st.next += st.every; st.left--;
           const amt = this.dotAmount(st, e);
           e.damage(amt, e.pos, { skill: true, knock: 0, dot: st.kind, el: st.kind }); // (straight to the foe: no crit, no item procs; entities.js keeps it quiet)
-          this.stats.ticks++; this.emit('dotTick', { id: st.id, e, beu: st.beu, mul: st.beu * st.k, kind: st.kind, amount: amt });
+          this.stats.ticks++; this.emit('dotTick', { id: st.id, e, beu: st.beu, mul: st.beu * st.k * dmgMulOf(SKILLS[st.id]), kind: st.kind, amount: amt });
           this.kit.dotPuff(e, st);
         }
         if (st.left <= 0) list.splice(i, 1);

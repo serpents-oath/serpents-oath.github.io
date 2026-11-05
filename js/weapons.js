@@ -17,6 +17,7 @@ import { PXART, ramp, paOnce, paTex, stud } from './pxart.js';
 import { BOOK, BOOK_DRAW, gradeOf as skillTier, STORY_GIFTS } from './skillbook.js';
 import { GRADES, MAX_LEVEL, weaponDmgRef } from './progress.js';
 import { CATALOG as PATH_SKILLS, toSkill as catSkill } from './skillcat.js';
+import { ruleCd, ruleDmg, minLevelFor } from './skillrules.js';
 import { TIERS as POTION_TIERS, amountText as potionAmount, levelText as potionLevelText, lighter as potionLight } from './potions.js';
 
 const PI = Math.PI, HP = PI / 2;
@@ -881,13 +882,11 @@ const K = (id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source
 // (the tables, the jobs' tiers and masteries all set it as before) and read 20% shorter, unless the skill is an ultimate.
 // The table watches what is put in it, so a skill added later (the paths, the jobs, the mount) is read the same way.
 export const CD_MUL = .8;
-const cdShort = (s) => {
-  if (!s || typeof s !== 'object' || Object.getOwnPropertyDescriptor(s, 'cd')?.get) return s;
-  let base = s.cd;
-  Object.defineProperty(s, 'cd', { get() { return base == null || this.ult ? base : base * CD_MUL; }, set(v) { base = v; }, enumerable: true, configurable: true });
-  return s;
-};
-const skillTable = (t) => { for (const k of Object.keys(t)) cdShort(t[k]); return new Proxy(t, { set(o, k, v) { o[k] = cdShort(v); return true; } }); };
+// Roy 05.11 (skillrules.js): no cooldown at all for an attack skill that is not an ultimate (and 20% less damage), nor for a
+// move; a blessing, a heal, a summon and the like keep theirs (still 20% shorter). The damage getters go on the old skills
+// after the tier loop below (it scales the numbers as written) and on every skill put in the table later.
+const cdShort = (s) => ruleCd(s, CD_MUL);
+const skillTable = (t) => { for (const k of Object.keys(t)) cdShort(t[k]); return new Proxy(t, { set(o, k, v) { o[k] = ruleDmg(cdShort(v)); return true; } }); };
 export const SKILLS = skillTable(Object.fromEntries([
   K('dash', '#7fd8ff', '#1e3a5a', 12, 5, 'light', 'dash', .4, 3,
     { he: 'הצעד של הרמס', en: "Hermes' Stride" },
@@ -990,6 +989,15 @@ for (const s of Object.values(SKILLS)) {
 }
 // skills the story hands over as gifts (a god, a priestess, Hades): never sold in any shop
 for (const id of STORY_GIFTS) if (SKILLS[id]) SKILLS[id].gift = true;
+// Roy 05.11 (skillrules.js): before level 10 there is one skill only, Charge. Every other old skill that opened under 10 opens at
+// 10 now; its power (the tier above, from the level it had), mana and words stay; its grade and price follow the new level.
+// lockLvl: owned under that level (an older save, a story gift, a quest's reward), it stays locked until she reaches it.
+for (const s of Object.values(SKILLS)) {
+  if (s.ult) continue;
+  const lv = minLevelFor(s.id, s.unlock || 1); if (lv === (s.unlock || 1)) continue;
+  s.unlockWas = s.unlock || 1; s.unlock = lv; s.lockLvl = lv; s.grade = skillTier(lv);
+}
+for (const s of Object.values(SKILLS)) ruleDmg(s); // (the damage rule, read through getters: after the tier loop, which scales the numbers as written)
 // v31 (Roy's skill rework): the Path of Ascent (skillcat.js). Its ready skills join SKILLS here, after the old tier loop (they
 // carry their own numbers: skillcat.js converts the spec's units); the rest are shown in the tree, locked. ?skilldev=1 (a
 // developer's switch, never in a save) lets every catalog skill in, placeholders included, to test them.
