@@ -3,6 +3,22 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-05 — Skills v2: the skill tree and its points (branch `sv2-tree`, base f26c431; packages T + S)
+- **Changed (behind `?skillsv2=1`, off by default):**
+  - `js/skillsv2/tree.js`: nodes from the catalog, points per TREE.md 3 (earned by level inside the tier, veteran
+    points on the next advancement), learn rules, respec (free once per advancement, then 200 + 10/level drachmas),
+    the wizard's major path (oath / pick; a changed oath gives her points back), carry-over of the old kit, the server's
+    word (`adopt`), the gate (`validateTree`: no dead ends). `PRICE_MODE = 'points'` is Roy's one switch (TREE.md 5).
+  - `js/skillsv2/treeview.js` (one line in `install.js`): the K window shows the five tiers as tabs (the wizard's in a
+    Damage and a Support group, the move and ultimate shared in both), rows by prerequisite depth, connectors, category
+    colours, costs, locks with their reason, a preview (jobtour.js reel), Learn / Reset / major path in the window.
+  - `server/supabase/migrations/20261124120000_skills_v2_points.sql` (+ setup.sql): cost table generated from the
+    catalog, `learn_v2_skill`, `respec_v2_skills`, `v2_tree_state`, backfill from `job_skill_learnt`. NOT applied.
+- **Why:** skills-redesign brief 9; Documentation/skills-v2/TREE.md, IMPLEMENTATION_PLAN.md rows T and S.
+- **Client before the migration:** learns stay on the device (world save `flags.sv2t`), queued, sent once the RPC exists.
+- **Verification:** `tests/skillsv2_tree.mjs` (new), `tests/skillsv2_sql.mjs` (new, local Postgres), skillsv2_catalog,
+  skillsv2_buffs, online_skilltree.
+
 ## 2026-11-05 — Soft particles, no flying cubes (branch `soft-fx`, base eef0dd3)
 - **Changed:** every spark, chip, ember, mote and dust puff is a small soft round dot instead of a pixel-shaded cube:
   - `js/softfx.js`: one shared radial-gradient texture, `softSprite` / `softDot` helpers.
