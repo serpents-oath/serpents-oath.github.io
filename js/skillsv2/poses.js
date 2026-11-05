@@ -126,7 +126,8 @@ export function phaseTimes(spec) {
   const s = PHASES.map((p) => Math.max(0, +spec?.[p]?.seconds || 0)), tot = s.reduce((a, b) => a + b, 0) || 1;
   const b = [0]; for (const x of s) b.push(b[b.length - 1] + x / tot);
   const hit = spec?.hit_frame_s != null && spec.cast_time > 0 ? spec.hit_frame_s / spec.cast_time : b[2];
-  return { b, hit: clamp(hit, 0, 1), total: tot };
+  const h = clamp(hit, 0, 1); if (Math.abs(h - b[2]) < .02 && h < b[3]) b[2] = h; // (the impact starts on the hit: shares that sum to it in seconds land a rounding off)
+  return { b, hit: h, total: tot };
 }
 // which phase t (0..1) is in, and the key frame times: N at 0, A at end of anticipation, E midway through execution,
 // I at the impact (= the hit), I held to the end of impact, F at the end of follow-through, N again at 1 (recovery)
