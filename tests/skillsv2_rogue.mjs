@@ -75,12 +75,14 @@ const CAST_ROGUE = async ({ sheet }) => {
     const T = Math.max(1.2, s.dur + 1.2, Math.min(6, (rec.duration || 0) + 1.5), id === 'rog3_seal' ? 4.8 : 0);
     let tile = false, tiles = 0, store = false;
     const look = () => { A.refresh(g.skillCore.activeBuffs()); tile = !!document.querySelector(`#buffbar .bb[data-key="v2:${id}"]`); tiles = document.querySelectorAll('#buffbar .bb').length; store = A.store.list().some((x) => x.id === id); };
-    const sheetAt = Math.min(hf0 + .07, (rec.cast_time || .5) - .02 > hf0 ? hf0 + .07 : hf0 + .04);
+    const lasting = ['zone', 'ground', 'aura', 'summon', 'trap', 'self', 'orbit', 'wall'].includes(rec.vfx_spec.shape) || /mob|veil|coat|ult/.test(id);
+    const sheetAt = hf0 + (lasting ? .42 : .1); // (a field or a body grows in: caught a little later than a blow)
+    if (sheet && H.weapon !== 'nyx_daggers') p.equip?.('nyx_daggers');
     while (steps * dt < 16 && (steps * dt < T || g.skillCore.live(id).length)) {
       frame(); g.time += dt; g.skillFx.update(dt, null); for (const u of g.updaters || []) if (u.rogue) u.fn(dt); steps++;
       if (Math.abs(steps * dt - (hf0 + .25)) < dt / 2) look();
       if (steps * dt < hf0 + .6) { box = Math.max(box, boxes()); peak = Math.max(peak, kit.live.length); }
-      if (sheet && !shot && steps * dt >= sheetAt) { shot = true; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); shots.push(await window.__rogShot(id, rec.name.en)); }
+      if (sheet && !shot && steps * dt >= sheetAt) { shot = true; for (const f of foes) if (f.flashT > 0) { f.flashT = 0; f.restoreMats?.(); } shots.push(window.__rogShot(id, rec.name.en, { x: x0, y: y0, z: z0 }, d)); }
     }
     const e = s.cat, mine = ev.filter((x) => x.id === id), strikes = mine.filter((x) => x.type === 'strike'), ticks = mine.filter((x) => x.type === 'dotTick');
     const per = new Map(); for (const x of [...strikes, ...ticks]) per.set(x.e, (per.get(x.e) || 0) + x.beu);
@@ -124,8 +126,20 @@ await section('cast', async () => {
   });
   ok('cast: each of the 49 rogue poses is registered with its four keys and moves her body at its impact key; the next frame puts her back', !pr.still.length && !pr.back.length && !pr.keys.length, pr);
   const SHEET = process.env.SHEET || '';
-  if (SHEET) await page.exposeFunction('__rogShotNode', async () => (await page.screenshot({ clip: { x: 240, y: 150, width: 480, height: 360 } })).toString('base64'));
-  if (SHEET) await page.evaluate(() => { window.__rogShot = async (id, name) => ({ id, name, b64: await window.__rogShotNode() }); });
+  if (SHEET) { // the contact sheet: her own daggers, the screen's fade-in done; each tile rendered in the page (no HUD)
+    await page.evaluate(() => { __g.player.equip?.('nyx_daggers'); __g.paused = false; });
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => {
+      window.__rogShot = (id, name, P, d) => {
+        const g = __g, cam = g.R.camera, U = g.R.post.uniforms, pos = cam.position.clone(), q = cam.quaternion.clone(), f0 = U.fade.value;
+        cam.position.set(P.x - 3.6, P.y + 7.2, P.z - 4.4); cam.lookAt(P.x, P.y + .8, P.z + d * .5); U.fade.value = 0;
+        g.R.render(g.scene);
+        const src = g.R.renderer.domElement, cv = document.createElement('canvas'); cv.width = 320; cv.height = 240; cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+        U.fade.value = f0; cam.position.copy(pos); cam.quaternion.copy(q);
+        return { id, name, url: cv.toDataURL('image/png') };
+      };
+    });
+  }
   const t0 = Date.now(), { rows, shots } = await page.evaluate(CAST_ROGUE, { sheet: !!SHEET });
   console.log(`      cast: ${rows.length} rogue casts in ${Math.round((Date.now() - t0) / 1000)} s`);
   const DT = 1 / 60 + 1e-6, bad = (f) => rows.filter((r) => !f(r)).map((r) => r.id);
@@ -152,7 +166,7 @@ await section('cast', async () => {
       const W = 240, Hh = 180, cols = 7, rows = Math.ceil(shots.length / cols), cv = document.createElement('canvas'); cv.width = cols * W; cv.height = rows * Hh; const x = cv.getContext('2d');
       x.fillStyle = '#0c0a12'; x.fillRect(0, 0, cv.width, cv.height);
       for (let i = 0; i < shots.length; i++) {
-        const im = new Image(); im.src = 'data:image/png;base64,' + shots[i].b64; await im.decode();
+        const im = new Image(); im.src = shots[i].url; await im.decode();
         const cx = (i % cols) * W, cy = Math.floor(i / cols) * Hh; x.drawImage(im, cx + 1, cy + 1, W - 2, Hh - 2);
         x.fillStyle = 'rgba(8,6,14,.72)'; x.fillRect(cx + 1, cy + Hh - 19, W - 2, 18); x.fillStyle = '#e8e4f4'; x.font = '11px sans-serif'; x.fillText(`${shots[i].id}  ${shots[i].name}`, cx + 6, cy + Hh - 6);
       }

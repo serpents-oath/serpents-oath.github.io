@@ -163,6 +163,8 @@ export function arc(c, o = {}) {
   const ca = new THREE.BufferAttribute(cl, 4); ca.setUsage(THREE.DynamicDrawUsage); g.setAttribute('color', ca); g.setIndex(idx); g.userData.own = true;
   const m = meshMat(arcProfile(), '#ffffff', 1, true, { vertexColors: true }), mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 12;
   const grp = new THREE.Group(); grp.add(mesh); grp.rotation.order = 'YXZ';
+  // a soft dark backing under the light (the same strip, drawn normally): the crescent reads on a bright sunlit ground too
+  if (o.under !== false) { const u = new THREE.Mesh(g, meshMat(arcProfile(), o.under || '#1a1028', .55, false, { vertexColors: true })); u.frustumCulled = false; u.renderOrder = 11; u.scale.setScalar(1.03); u.position.y = -.015; grp.add(u); }
   const C0 = col(o.col || COL.silver), C1 = col(o.hot || COL.white), tmp = new THREE.Color(), life = o.life ?? .26, sweep = o.sweep ?? .55, len = o.len ?? .55, op = o.op ?? 1;
   const place = () => { const P = posOf(o.at); if (!P) return false; grp.position.set(P.x, P.y + (o.y ?? 1.05), P.z); grp.rotation.set(o.pitch ?? 0, o.yaw ?? 0, o.tilt ?? 0); return true; };
   place(); budget(c).take(4);
@@ -171,7 +173,7 @@ export function arc(c, o = {}) {
     const head = Math.min(1 + len, (k / sweep) * (1 + len * .2)), fade = k > sweep ? 1 - (k - sweep) / (1 - sweep) : 1;
     for (let i = 0; i <= segs; i++) {
       const u = i / segs, d = head - u, a = d < 0 ? 0 : Math.max(0, 1 - d / len) * fade * op, hot = d < 0 ? 0 : Math.max(0, 1 - d / (len * .35));
-      tmp.copy(C0).lerp(C1, hot); cl.set([tmp.r, tmp.g, tmp.b, a * .7, tmp.r, tmp.g, tmp.b, a], i * 8);
+      tmp.copy(C0).lerp(C1, hot); cl.set([tmp.r, tmp.g, tmp.b, Math.min(1, a * .9), tmp.r, tmp.g, tmp.b, Math.min(1, a * 1.15)], i * 8);
     }
     ca.needsUpdate = true;
   });
@@ -241,7 +243,7 @@ export function orbit(c, p, o = {}) {
   for (let i = 0; i < n; i++) {
     let it;
     if (o.blade) { it = new THREE.Mesh(PLANE, meshMat(daggerTex(...(o.blade.length ? o.blade : [])), '#ffffff', 1, false, { alphaTest: .05 })); it.scale.set(.18, .66, 1); }
-    else { it = new THREE.Sprite(spriteMat(softTexture(), [].concat(o.col || COL.venom)[i % [].concat(o.col || COL.venom).length], .95)); it.scale.setScalar(o.size ?? .2); }
+    else { it = new THREE.Sprite(spriteMat(softTexture(), [].concat(o.col || COL.venom)[i % [].concat(o.col || COL.venom).length], .95, o.add !== false)); it.scale.setScalar(o.size ?? .2); }
     it.renderOrder = 12; grp.add(it); items.push(it);
   }
   const life = o.life ?? 1;

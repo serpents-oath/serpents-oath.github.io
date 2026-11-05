@@ -50,6 +50,20 @@ export function createRogueSkills(g, api, S) {
   const per = (c) => c.e.hits?.[0]?.beu || 0, total = (c) => (c.e.hits?.[0]?.beu || 0) * Math.max(1, c.e.hits?.[0]?.n | 0);
   const kit0 = (c) => ({ kit: { raw: c.kit.raw, add: (...a) => c.kit.raw.add(...a), afterimage: (...a) => c.kit.raw.afterimage(...a) }, _rogB: F.budget(c), rec: c.rec });
 
+  // ---------------------------------------------------------------- remote replays (net.js): look only
+  // Another player's cast replayed on this page (c.remote) draws the same look, but never touches her state: no Venom, no
+  // shade, veil, seal, decoy, trap or Legion of hers, no recast window, no blessing. $(c) is her state for her own casts
+  // and this stand-in for theirs (a shade there is only its ghost)
+  const sink = { strikes: 0, ambush: 0, venomAdded: 0, venomSpent: 0, shadesMade: 0, shadesSpent: 0, echoes: 0, decoyTurns: 0, sealBursts: 0, traps: 0, sounds: [] };
+  const RS = {
+    stats: sink, legion: {}, coat: null, nyx: null, theft: null,
+    get traps() { return []; },
+    venom: () => 0, addVenom: () => 0, takeVenom: () => 0, veiled: () => false, veil() {}, reveal() {}, sound() {},
+    liveShades: () => [], takeShades: () => [], seal: () => null, decoy: () => ({}), endDecoy() {}, startLegion() {},
+    addShade(c, pos, facing) { const ent = c.p?.rig ? F.ghost(c, c.p.rig, { linger: true, col: COL.erebus, op: .42, life: 6, hold: true, fadeAt: .9, flicker: 3, at: pos, yaw: facing }) : null; return { pos: { ...pos }, facing, until: now() + 6, ent }; },
+  };
+  const $ = (c) => (c?.remote ? RS : S);
+
   // ---------------------------------------------------------------- pieces every skill draws with
   // a stab: a short bright line from her hand into the foe and a glint where it went in
   function stab(c, f, o = {}) {
@@ -59,7 +73,7 @@ export function createRogueSkills(g, api, S) {
     F.glint(c, to, { col: o.glint || o.col || COL.white, size: o.size ?? .55, life: .22 });
   }
   // a blade arc in front of her
-  const slash = (c, o = {}) => F.arc(c, { at: c.p.pos, yaw: c.p.facing, r: 1.35, w: .3, col: COL.silver, hot: COL.white, life: .24, ...o });
+  const slash = (c, o = {}) => F.arc(c, { at: c.p.pos, yaw: c.p.facing, r: 1.35, w: .34, col: COL.silver, hot: COL.white, life: .3, ...o });
   // a projectile: a small flat dagger with a soft trail (launched: it keeps flying if she casts something else)
   function dagger(c, from, dir, o = {}) {
     const ent = F.blade(c, from, { flat: true, w: o.w ?? .13, h: o.h ?? .5, life: 3, blade: o.blade, grip: o.grip, guard: o.guard, wings: o.wings });
@@ -85,14 +99,14 @@ export function createRogueSkills(g, api, S) {
     c.finish(s.dur); return c;
   }
   // a cast of the same skill with no pose: what outlives her pose (a shade's echo, the Legion) and must not be cut by her next cast
-  function sideCast(c, dur) { const c2 = c.core.start(c.id, { pose: false }); c2.rec = c.rec; c2.sv2 = true; c2.color = c.color; c2.rog = {}; c2.finish(dur); return c2; }
+  function sideCast(c, dur) { if (c.remote) { c.finish(c.t + dur); return c; } const c2 = c.core.start(c.id, { pose: false }); c2.rec = c.rec; c2.sv2 = true; c2.color = c.color; c2.rog = {}; c2.finish(dur); return c2; }
 
   // ---------------------------------------------------------------- the rogue's own look under every hooked skill
   function BASE(ctx) {
     const rec = ctx.rec, sh = rec.vfx_spec.shape, mob = rec.slot === 'mob';
     return {
       windup(c) { F.motes(c, () => hand(c.p, 1, .35, 1.05), { n: 3, col: [COL.violet, COL.silver], r: .16, h: .35, life: Math.max(.2, c.e.hitAt), size: .08, rate: 2 }); },
-      telegraph(c, pt, life) { F.ring(c, pt, { r0: (c.e.radius || 3) * .85, r1: c.e.radius || 3, col: COL.violet, op: .45, life: Math.max(.2, life), hold: .3 }); },
+      telegraph(c, pt, life) { if (c.e.tgt === 'around') return; F.ring(c, pt, { r0: (c.e.radius || 3) * .85, r1: c.e.radius || 3, col: COL.violet, op: .45, life: Math.max(.2, life), hold: .3 }); },
       impact(c, h, ctr, foes, i) {
         if (mob || !foes.length) return;
         if (sh === 'melee' || sh === 'cone') slash(c, { tilt: i % 2 ? -.7 : .7 });
@@ -169,10 +183,12 @@ export function createRogueSkills(g, api, S) {
       windup(c) { F.glyph(c, () => hand(c.p, 1, .3, 1.15), 'pellet', { size: .22, life: c.e.hitAt, pop: false }); },
       impact(c, h, ctr) { // the dome of fog; foes outside arm's length lose her inside it (the game's own playerHidden rule)
         const R = c.e.radius || 4, life = Math.max(.6, c.rec.duration || 6);
-        F.dome(c, ctr, { linger: true, r: R, col: '#2a1838', op: .34, life, grow: .5, breathe: true, flat: .55 });
-        F.cloud(c, ctr, { linger: true, ring: true, r: R * .95, n: 12, h: .9, col: [COL.night, '#3a2a52', '#4a3a68'], op: .5, life, size: 2.4, spin: .05, add: false });
+        F.disc(c, ctr, { linger: true, r: R, col: COL.night, op: .5, life, grow: .12, fadeAt: .9 });
+        F.dome(c, ctr, { linger: true, r: R, col: '#2a1838', op: .45, life, grow: .5, breathe: true, flat: .55 });
+        F.cloud(c, ctr, { linger: true, ring: true, r: R * .95, n: 12, h: .9, col: [COL.night, '#3a2a52', '#4a3a68'], op: .65, life, size: 2.4, spin: .05, add: false });
         F.cloud(c, ctr, { linger: true, n: 5, r: R * .6, h: .5, col: ['#3a2a52', COL.night], op: .3, life, size: 2.6, add: false });
         F.puff(c, ctr, { n: 5, col: [COL.night, COL.violet], r: .5, h: .3, rise: .3, speed: 2.5, life: .7, size: 1.2 });
+        if (c.remote) return; // (their fog hides them on their own page, not her here)
         const H = g.playerHidden = { x: ctr.x, z: ctr.z, r: R, until: g.time + life };
         c.kit.raw.add(null, life + .3, (e) => { if (g.playerHidden !== H) return false; if (g.time >= H.until) { g.playerHidden = null; return false; } });
       },
@@ -216,7 +232,7 @@ export function createRogueSkills(g, api, S) {
     rog2_brand: { look: () => ({
       impact(c, h, ctr, foes) {
         slash(c, { a0: -.8, a1: .9, tilt: .85, col: COL.venom, hot: '#e0ffe0', w: .26 });
-        for (const f of foes) { S.addVenom(c, f, 1, 8); F.drops(c, chest(f, .6), { n: 4 }); F.glint(c, chest(f, .6)(), { col: COL.venom, size: .5 }); }
+        for (const f of foes) { $(c).addVenom(c, f, 1, 8); F.drops(c, chest(f, .6), { n: 4 }); F.glint(c, chest(f, .6)(), { col: COL.venom, size: .5 }); }
       } }) },
     rog2_shuttle: { look: () => ({
       impact(c, h, ctr, foes) { // the shuttle to the first foe; silk from it to each the shuttle leaps on to
@@ -243,7 +259,7 @@ export function createRogueSkills(g, api, S) {
       } }) },
     rog2_rupture: { look: (ctx, c) => {
       // every Venom on the foe is spent: +8% a stack (x1.4 at five), x1 with none
-      c.rog.mul = (e) => { if (c._rupN == null) c._rupN = S.takeVenom(e); return (1 + .08 * c._rupN) / 1.4; };
+      c.rog.mul = (e) => { if (c._rupN == null) c._rupN = $(c).takeVenom(e); return (1 + .08 * c._rupN) / 1.4; };
       return {
         impact(c, h, ctr, foes) {
           const n = c._rupN || 0;
@@ -271,16 +287,16 @@ export function createRogueSkills(g, api, S) {
     rog2_veil: { look: () => ({
       impact(c) { F.puff(c, c.p.pos, { n: 7, col: [COL.night, COL.violet, '#3a2a52'], r: .45, h: 1.4, rise: .5, speed: .6, life: .9, size: .8 }); },
       buff(c) { // Hades' Veil (the game's own: monsters lose her); her next rogue blow is an ambush (mech.js)
-        const dur = Math.max(1, c.rec.duration || 4); S.veil(dur);
-        F.motes(c, () => (S.veiled() ? F.at(c.p.pos, 1.15) : null), { linger: true, n: 6, col: ['#9a8ac8', COL.violet], r: .4, h: .5, life: dur, size: .1, rate: .7 });
+        const dur = Math.max(1, c.rec.duration || 4); $(c).veil(dur);
+        F.motes(c, () => ($(c).veiled() ? F.at(c.p.pos, 1.15) : null), { linger: true, n: 6, col: ['#9a8ac8', COL.violet], r: .4, h: .5, life: dur, size: .1, rate: .7 });
       },
     }) },
     rog2_coat: { look: () => ({
       impact(c) { F.drops(c, hand(c.p, 1, .3, 1.05), { n: 4, speed: .6, up: .3 }); F.glint(c, hand(c.p, 1, .3, 1.1), { col: COL.venom, size: .45 }); },
       buff(c) { // four drops round her blades; each blow she lands flicks one onto the foe (mech.js onBlow)
         const dur = Math.max(1, c.rec.duration || 10);
-        const orbs = F.orbit(c, () => hand(c.p, 0, .25, 1.0), { linger: true, n: 4, col: [COL.venom, '#b8f0a8'], r: .36, size: .15, speed: 3.6, y: 0, life: dur });
-        S.coat = { until: now() + dur, left: 4, c, orbs };
+        const orbs = F.orbit(c, () => hand(c.p, 0, .25, 1.0), { linger: true, n: 4, col: [COL.venom, '#4ac060'], r: .42, size: .2, speed: 3.6, y: 0, life: dur, add: false });
+        $(c).coat = { until: now() + dur, left: 4, c, orbs };
       },
     }) },
     rog2_ult: { run(c, ctx, hf) { // Hermes' Heist: a coin flipped, she is gone; five gold dash-cuts between five foes
@@ -322,11 +338,11 @@ export function createRogueSkills(g, api, S) {
         const a = ahead(p, c.e.range || 5); go(p, a.x, a.z);
         F.ribbon(cc, F.at(from, .9), F.at(p.pos, .9), { w: .18, col: COL.violet, life: .22 });
         F.disc(cc, p.pos, { linger: true, r: .55, col: COL.night, op: .7, life: .9, grow: .1 }); F.puff(cc, p.pos, { n: 3, r: .3, h: .6, rise: .5, life: .45, size: .55 });
-        if (again) S.sound('sv2rog_rog2_mob_again');
+        if (again) $(c).sound('sv2rog_rog2_mob_again');
       };
       c.at(hf, 'launch', () => {
         hop(c, false); ctx.sound('impact');
-        recastWindow(c.id, 2, () => { const c2 = posePlay(c.id); if (c2) hop(c2, true); });
+        if (!c.remote) recastWindow(c.id, 2, () => { const c2 = posePlay(c.id); if (c2) hop(c2, true); });
       });
       return { end: c.end };
     } },
@@ -337,12 +353,12 @@ export function createRogueSkills(g, api, S) {
       return {
         impact(c, h, ctr, foes) { // two fingers: a black moon stamps on it and drinks for 4 s
           for (const f of foes) {
-            const base = Math.max(1, (c._hp0 ?? f.hp) - f.hp), s = S.seal(c, f, 4, base); if (!s) continue;
+            const base = Math.max(1, (c._hp0 ?? f.hp) - f.hp), s = $(c).seal(c, f, 4, base); if (!s) continue;
             F.glint(c, chest(f, .6)(), { col: COL.star, size: .55 });
             let q = 0;
             s.ent = F.glyph(c, F.headOf(f, .55), 'seal', { linger: true, size: .75, life: 4.4, fadeAt: .97, upd: (e, k, sp) => {
               const nq = Math.min(4, Math.floor(4 * s.store / s.cap + 1e-9));
-              if (nq !== q) { q = nq; sp.material.map = F.glyphTex('seal', q / 4); sp.material.needsUpdate = true; S.sound('sv2rog_rog3_seal_fill'); }
+              if (nq !== q) { q = nq; sp.material.map = F.glyphTex('seal', q / 4); sp.material.needsUpdate = true; $(c).sound('sv2rog_rog3_seal_fill'); }
             } });
             s.onBurst = () => { // the seal cracks and bursts
               const P = chest(f, .7)(); if (!P) return; const kc = kit0(c);
@@ -350,7 +366,7 @@ export function createRogueSkills(g, api, S) {
               F.sparks(kc, P, { linger: true, n: 10, col: [COL.star, COL.moon, COL.violet], speed: 3.2, size: .09, life: .6 });
               F.arc(kc, { linger: true, at: f.pos, yaw: Math.random() * TAU, r: 1, w: .2, tilt: 1.2, col: COL.star, hot: COL.white, life: .3 });
               if (s.ent) s.ent.life = s.ent.t + .05;
-              S.sound(cueName('rog3_seal', 'end'));
+              $(c).sound(cueName('rog3_seal', 'end'));
             };
           }
         },
@@ -375,7 +391,7 @@ export function createRogueSkills(g, api, S) {
       };
     } },
     rog3_ambush: { run(c, ctx, hf) { // from stealth: out of the dark above its back, a sure crit; else a lunge in (x1)
-      const p = c.p, hid = S.veiled(); let f = null;
+      const p = c.p, hid = $(c).veiled(); let f = null;
       c.rog.mul = () => (hid ? 1 : 1 / 1.45);
       c.at(.03, 'windup', () => { f = pickFoe(c, c.e.range || 10); F.puff(c, p.pos, { n: 4, col: [COL.night, '#1a1028'], r: .3, h: 1, rise: .8, life: .5, size: .7 }); });
       c.at(Math.max(.05, hf - .14), 'launch', () => {
@@ -443,8 +459,8 @@ export function createRogueSkills(g, api, S) {
       const p = c.p; c.point = c.aimPoint(c.e.range || 6);
       c.at(hf, 'impact', () => {
         const pt = c.point, R = c.e.radius || 2, life = Math.max(1, c.rec.duration || 20);
-        S.sound('sv2rog_rog3_snare_set');
-        const mine = S.traps.filter((t) => t.snare && !t.done); while (mine.length >= 2) { const o = mine.shift(); o.done = true; o.wilt(); } // (two at most: a third removes the oldest)
+        $(c).sound('sv2rog_rog3_snare_set');
+        const mine = $(c).traps.filter((t) => t.snare && !t.done); while (mine.length >= 2) { const o = mine.shift(); o.done = true; o.wilt(); } // (two at most: a third removes the oldest)
         const kc = kit0(c);
         const flower = F.decal(kc, pt, 'flower', { linger: true, size: 1.1, op: .8, life, grow: .3, rot: Math.random() * TAU });
         const ring = F.ring(kc, pt, { linger: true, r0: R, r1: R, col: '#5a3a7a', op: .22, life, hold: .05 });
@@ -453,7 +469,7 @@ export function createRogueSkills(g, api, S) {
           wilt() { for (const x of [flower, ring]) if (x && !x.dead) x.life = x.t + .4; },
           check() {
             const foes = c.core.targets({ kind: 'circle', x: pt.x, z: pt.z, r: R, cap: 8, los: false }); if (!foes.length) return;
-            T.done = true; S.stats.traps++;
+            T.done = true; $(c).stats.traps++;
             ctx.applyStatuses(foes); ctx.sound('impact');
             for (const f of foes) {
               for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + Math.random(); F.ribbon(kc, { x: f.pos.x + sin(a) * .6, y: f.pos.y, z: f.pos.z + cos(a) * .6 }, chest(f, .45), { linger: true, w: .07, col: '#4a3a6a', life: 2, hold: true, grow: .15, add: false }); }
@@ -463,7 +479,7 @@ export function createRogueSkills(g, api, S) {
           },
           onEnd() { T.wilt(); },
         };
-        S.traps.push(T); T.check();
+        $(c).traps.push(T); T.check();
       });
       return { end: c.end };
     } },
@@ -480,6 +496,7 @@ export function createRogueSkills(g, api, S) {
       c.at(.05, 'windup', () => F.motes(c, () => p.pos, { n: 8, col: [COL.star, COL.moon], r: .9, h: 2, life: hf, size: .1, rate: 1.2, inward: true }));
       c.at(hf, 'hit', () => {
         const ctr = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, R = c.rec.range_and_area.radius_m || 10, life = Math.max(1, c.rec.duration || 8), kc = kit0(c);
+        F.disc(kc, ctr, { linger: true, r: R, col: '#0a0c26', op: .55, life, grow: .1, fadeAt: .9 });
         F.dome(kc, ctr, { linger: true, r: R, col: '#0a0c26', op: .5, life, grow: .7, breathe: true, flat: .45 });
         F.motes(kc, ctr, { linger: true, n: 22, col: [COL.star, COL.moon, '#9aa8ff'], r: R * .9, h: 4, life, size: .12, rate: .08, swirl: .05 });
         let pulse = 0;
@@ -489,8 +506,8 @@ export function createRogueSkills(g, api, S) {
         for (const f of foes) { c.core.strike(c, f, per(c), { phase: 'hit', from: ctr }); F.glint(c, chest(f, .7)(), { col: COL.star, size: .7 }); }
         ctx.applyStatuses(foes.filter(alive));
         const inside = new Set(foes);
-        S.nyx = { until: now() + life, tick() { for (const f of inside) if (f.dead) { inside.delete(f); S.veil(1.5); } for (const f of g.enemies || []) if (alive(f) && flat(f.pos, ctr) < R) inside.add(f); } };
-        S.nyx.tick();
+        $(c).nyx = { until: now() + life, tick() { for (const f of inside) if (f.dead) { inside.delete(f); $(c).veil(1.5); } for (const f of g.enemies || []) if (alive(f) && flat(f.pos, ctr) < R) inside.add(f); } };
+        $(c).nyx.tick();
       });
       c.at(hf + .01, 'launch', () => ctx.applyBuff());
       return { end: c.end + .2 };
@@ -510,21 +527,21 @@ export function createRogueSkills(g, api, S) {
         ctx.sound('impact');
         slash(c, { a0: -1, a1: 1, tilt: .9, col: '#6a5a8a', hot: '#d8d0ff', w: .3 }); slash(c, { a0: 1, a1: -1, tilt: -.9, col: '#6a5a8a', hot: '#d8d0ff', w: .3, life: .28 });
         if (alive(f)) { c.core.strike(c, f, T * 2 / 3, { phase: 'hit' }); F.glint(c, chest(f, .6)(), { col: COL.erebus, size: .7 }); }
-        shade = S.addShade(c, { x: p.pos.x, y: p.pos.y, z: p.pos.z }, p.facing);
+        shade = $(c).addShade(c, { x: p.pos.x, y: p.pos.y, z: p.pos.z }, p.facing);
         const e2 = sideCast(c, 1.3), foe = f;
-        e2.at(1.0, 'hit', () => { // the shade's echo (its own pose-less cast: her next skill does not cut it)
+        e2.at((e2 === c ? c.t : 0) + 1.0, 'hit', () => { // the shade's echo (its own pose-less cast: her next skill does not cut it)
           if (!shade || shade.until <= now() || !alive(foe)) return;
           const a = yawTo(shade.pos, foe.pos);
           for (const s of [1, -1]) F.arc(e2, { at: shade.pos, yaw: a, a0: -1 * s, a1: 1 * s, tilt: .9 * s, r: 1.3, w: .28, col: COL.erebus, hot: '#eef2ff', life: .26 });
           e2.core.strike(e2, foe, T / 3, { phase: 'echo', from: shade.pos });
           F.glint(e2, chest(foe, .6)(), { col: COL.erebus, size: .6 });
-          S.sound('sv2rog_rog4_shade_echo'); S.stats.echoes++;
+          $(c).sound('sv2rog_rog4_shade_echo'); $(c).stats.echoes++;
         });
       });
       return { end: c.end };
     } },
     rog4_wraith: { look: () => ({
-      dashStart(c) { const p = c.p; S.addShade(c, { x: p.pos.x, y: p.pos.y, z: p.pos.z }, p.facing); c._dl = { x: p.pos.x, z: p.pos.z }; c._d0 = F.at(p.pos, 1); },
+      dashStart(c) { const p = c.p; $(c).addShade(c, { x: p.pos.x, y: p.pos.y, z: p.pos.z }, p.facing); c._dl = { x: p.pos.x, z: p.pos.z }; c._d0 = F.at(p.pos, 1); },
       dashStep(c, pos) { const d = c._dl; if (d && Math.hypot(pos.x - d.x, pos.z - d.z) > 1.6) { F.ghost(c, c.p.rig, { col: COL.erebus, op: .3, life: .3 }); c._dl = { x: pos.x, z: pos.z }; } },
       dashEnd(c, pos) { if (c._d0) F.ribbon(c, c._d0, F.at(pos, 1), { w: .3, col: COL.erebus, life: .35 }); },
       impact(c, h, ctr, foes) { for (const f of foes) { F.arc(c, { at: f.pos, yaw: c.p.facing, a0: -.9, a1: .9, r: 1, w: .26, tilt: .4, col: COL.erebus, hot: COL.white, life: .24 }); F.glint(c, chest(f, .6)(), { col: '#eef2ff', size: .7 }); } },
@@ -547,7 +564,7 @@ export function createRogueSkills(g, api, S) {
           const last = i === n - 1, bk = last && isBehind(f, p);
           c.core.strike(c, f, last && !bk ? beus[0] : beus[i], { phase: 'hit' });
           stab(c, f, { col: last ? COL.violet : COL.silver, glint: last ? '#d8c8ff' : COL.white, size: last ? 1 : .6, w: last ? .12 : .08 });
-          if (last) S.sound(cueName('rog4_triple', 'impact'));
+          if (last) $(c).sound(cueName('rog4_triple', 'impact'));
         });
       }
       return { end: Math.max(c.end, hf + .6) };
@@ -566,7 +583,7 @@ export function createRogueSkills(g, api, S) {
     rog4_sever: { look: (ctx, c) => {
       // her shades are spent: x1.4 with three, x1 with none; +30% on a petrified foe (within the budget's cap)
       c.at(Math.max(.05, c.e.hitAt - .2), null, () => {
-        const sh = S.takeShades(), f = meleeFoe(c); c._shN = sh.length;
+        const sh = $(c).takeShades(), f = meleeFoe(c); c._shN = sh.length;
         for (const s of sh) { if (f) F.ribbon(c, F.at(s.pos, 1.1), chest(f, .6), { w: .2, col: COL.erebus, life: .26, grow: .16 }); if (s.ent) s.ent.life = s.ent.t + .18; }
       });
       c.rog.mul = (e) => Math.min(1, (1 + .4 * (c._shN || 0) / 3) / 1.4 * (((e._sv2st?.petrify || 0) > now()) ? 1.3 : 1));
@@ -595,11 +612,11 @@ export function createRogueSkills(g, api, S) {
     rog4_double: { look: () => ({
       impact(c) { // a glassy copy of her that the foes nearby turn on; it shatters at the end
         const p = c.p, life = Math.max(1, c.rec.duration || 5), pos = { x: p.pos.x + cos(p.facing) * 1.1, y: p.pos.y, z: p.pos.z - sin(p.facing) * 1.1 };
-        const d = S.decoy(c, pos, life, 7); let gone = false; const kc = kit0(c);
+        const d = $(c).decoy(c, pos, life, 7); let gone = false; const kc = kit0(c);
         const shatter = () => {
-          if (gone) return; gone = true; S.endDecoy(d);
+          if (gone) return; gone = true; $(c).endDecoy(d);
           F.sparks(kc, F.at(pos, 1.1), { linger: true, n: 14, col: [COL.white, '#cfe0ff', COL.silver], speed: 3.6, up: .8, gravity: 7, size: .09, life: .7 });
-          F.glint(kc, F.at(pos, 1.2), { linger: true, col: '#eef4ff', size: 1.1 }); S.sound('sv2rog_rog4_double_crack');
+          F.glint(kc, F.at(pos, 1.2), { linger: true, col: '#eef4ff', size: 1.1 }); $(c).sound('sv2rog_rog4_double_crack');
         };
         F.ghost(c, p.rig, { linger: true, col: '#cfe0ff', op: .5, life, hold: true, add: true, at: pos, yaw: p.facing, flicker: 6, upd: (e) => { if (e.t > life - .1) shatter(); } });
         F.motes(c, F.at(pos, .1), { linger: true, n: 5, col: [COL.white, '#cfe0ff'], r: .4, h: 1.8, life, size: .07, rate: .6 });
@@ -609,7 +626,7 @@ export function createRogueSkills(g, api, S) {
     rog4_smoke: { look: () => ({
       impact(c, h, ctr) { // a ring wall of grey smoke; those inside stand on a faint ward ring
         const R = c.e.radius || 5, life = Math.max(1, c.rec.duration || 8);
-        F.cloud(c, ctr, { linger: true, ring: true, n: 16, r: R, h: 1.1, col: ['#6a6a78', '#8a8a98', '#4a4a58'], op: .55, life, size: 2.6, spin: .04, add: false });
+        F.cloud(c, ctr, { linger: true, ring: true, n: 16, r: R, h: 1.1, col: ['#6a6a78', '#8a8a98', '#4a4a58'], op: .72, life, size: 2.6, spin: .04, add: false });
         F.ring(c, ctr, { linger: true, r0: R * .92, r1: R * .95, col: '#aab0c0', op: .3, life, hold: .15 });
         F.puff(c, ctr, { n: 6, col: ['#8a8a98', '#6a6a78'], r: .6, h: .4, speed: 3, rise: .3, life: .8, size: 1.2 });
       },
@@ -638,21 +655,22 @@ export function createRogueSkills(g, api, S) {
           F.ribbon(c, F.at(at, 1.3), chest(f, .6), { w: .16, col: COL.erebus, life: .3, grow: .12 });
           F.arc(c, { at: f.pos, yaw: yawTo(at, f.pos), r: 1.1, w: .24, tilt: i % 2 ? .8 : -.8, col: COL.erebus, hot: COL.white, life: .25 });
         });
-        const L = sideCast(c, life + .2); S.startLegion(L, shades, life);
-        S.legion.onEnd = () => { for (const s of shades) if (s.ent && !s.ent.dead) s.ent.life = s.ent.t + .4; };
+        if (c.remote) { c.finish(c.t + life); return; } // (their shades stand for their whole length on their page; here, the ghosts alone)
+        const L = sideCast(c, life + .2); $(c).startLegion(L, shades, life);
+        $(c).legion.onEnd = () => { for (const s of shades) if (s.ent && !s.ent.dead) s.ent.life = s.ent.t + .4; };
       });
       return { end: c.end + .1 };
     } },
     rog4_mob: { run(c, ctx, hf) { // Shade Swap: she trades places with her newest shade; with none, a blink that leaves one
       const p = c.p;
       c.at(hf, 'launch', () => {
-        const from = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, live = S.liveShades(), sh = live[live.length - 1] || null;
+        const from = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, live = $(c).liveShades(), sh = live[live.length - 1] || null;
         F.glint(c, F.at(from, 1), { col: '#b88aff', size: .8 }); F.ghost(c, p.rig, { col: COL.violet, op: .45, life: .3 });
         p.inv = Math.max(p.inv || 0, .3);
         if (sh) {
           const to = { ...sh.pos }; tp(p, to.x, to.z);
           sh.pos = from; if (sh.ent?.obj) sh.ent.obj.position.set(from.x, from.y, from.z);
-        } else { const a = ahead(p, c.e.range || 12); go(p, a.x, a.z); S.addShade(c, from, p.facing); }
+        } else { const a = ahead(p, c.e.range || 12); go(p, a.x, a.z); $(c).addShade(c, from, p.facing); }
         F.ribbon(c, F.at(from, 1), F.at(p.pos, 1), { w: .12, col: COL.violet, life: .22 });
         F.glint(c, F.at(p.pos, 1), { col: '#b88aff', size: .8 });
         ctx.sound('impact');
@@ -708,8 +726,8 @@ export function createRogueSkills(g, api, S) {
       impact(c, h, ctr, foes, i) { // each strike snatches: gold motes from the foe into her, +4% power a stack (5 at most)
         slash(c, { a0: i % 2 ? 1 : -1, a1: i % 2 ? -.8 : .8, tilt: i % 2 ? -.6 : .6, r: 1.2, w: .22, col: COL.silver, hot: COL.goldHi });
         for (const f of foes) for (let k = 0; k < 2; k++) F.travel(c, chest(f, .55 + k * .15), () => F.at(c.p.pos, 1.1), { col: COL.gold, life: .45 + k * .1, size: .28, arc: .5 + k * .3 });
-        if (foes.length) c.at(c.t + .02, null, () => steal(c));
-        F.glint(c, hand(c.p), { col: COL.goldHi, size: .3 + .1 * (S.theft?.n || 0) });
+        if (foes.length && !c.remote) c.at(c.t + .02, null, () => steal(c));
+        F.glint(c, hand(c.p), { col: COL.goldHi, size: .3 + .1 * ($(c).theft?.n || 0) });
       } }) },
     rog5_storm: { look: () => ({
       zone(c, ctr, life) { F.orbit(c, () => c.p.pos, { n: 6, blade: [], r: 1.7, speed: 5.5, y: 1, tiltY: .12, life: life + .3, grow: .3 }); },
@@ -778,12 +796,12 @@ export function createRogueSkills(g, api, S) {
         const a = ahead(p, c.e.range || 12); go(p, a.x, a.z);
         F.ribbon(c, F.at(from, 1), F.at(p.pos, 1), { w: .08, col: COL.gold, life: .2 }); F.glint(c, F.at(p.pos, 1), { col: COL.goldHi, size: .8 });
         ctx.sound('impact');
-        recastWindow(c.id, 8, () => {
+        if (!c.remote) recastWindow(c.id, 8, () => {
           const c2 = posePlay(c.id); const k2 = c2 || c, at = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
           F.ghost(k2, p.rig, { col: COL.gold, op: .4, life: .3, add: true }); tp(p, from.x, from.z);
           F.ribbon(k2, F.at(at, 1), F.at(p.pos, 1), { w: .08, col: COL.gold, life: .22 }); F.glint(k2, F.at(p.pos, 1), { col: COL.goldHi, size: 1 });
           if (sig && !sig.dead) sig.life = sig.t + .3;
-          S.sound('sv2rog_rog5_mob_back');
+          $(c).sound('sv2rog_rog5_mob_back');
         });
       });
       return { end: c.end };
@@ -812,10 +830,13 @@ export function createRogueSkills(g, api, S) {
     const o = { pose: poseKey(id), sfx: { cast: cue('cast'), impact: cue('impact'), end: sp.sfxEnd === false || dash ? () => {} : cue('end') } };
     const prep = (c) => { c.rog = c.rog || {}; F.budget(c); };
     // a run moves her itself (a blink, a teleport): it is not cut when her pose ends (Cast.carry), only by her next skill
+    // a run is the whole cast (damage included): other players see it through its remote twin, the same run on net.js's
+    // sandboxed core (strike, cc, statuses, buffs do nothing there) with her state swapped for the stand-in ($ above)
+    if (sp.run) o.remote = (c, ctx) => { prep(c); c.carry = false; const r = sp.run(c, ctx, c.e.hitAt) || {}; c.finish(Math.max(c.end, r.end || 0)); return c; };
     if (sp.run) o.run = (c, ctx) => { prep(c); c.carry = false; const hf = c.e.hitAt; const r = sp.run(c, ctx, hf) || {}; const end = Math.max(c.end, r.end || 0); c.at(Math.max(hf + .05, end - .02), null, () => ctx.sound('end')); c.finish(end); return c; };
     else o.look = (ctx) => {
       const c = ctx.cast; prep(c); const hk = { ...BASE(ctx), ...(sp.look ? sp.look(ctx, c) || {} : {}) };
-      if (dash) { const d0 = hk.dashEnd; hk.dashEnd = (cc, pos, ...a) => { d0?.(cc, pos, ...a); if (!cc._endCue) { cc._endCue = true; S.sound(cueName(id, 'end')); } }; }
+      if (dash) { const d0 = hk.dashEnd; hk.dashEnd = (cc, pos, ...a) => { d0?.(cc, pos, ...a); if (!cc._endCue && !cc.remote) { cc._endCue = true; S.sound(cueName(id, 'end')); } }; }
       return hk;
     };
     out.set(id, o);
