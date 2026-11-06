@@ -7,31 +7,16 @@
 // filtered like the HP plates. The goals are read four times a second, not every frame; the pass walks g.enemies once.
 // It runs from the name-tag pass (entities.js tagPass, the scene's onBeforeRender: after the camera moved for the frame).
 import * as THREE from './three.module.min.js';
+import { QARROW_ART as ART, qarrowCanvas } from './questarrow.js';
+import { markBoost, MARKBOOST } from './marks.js'; // Roy 06.11: the starting island up to level 3: the arrows grow and bob more
 
 export const MOBMARK = { far: 60, max: 24, every: .25, size: .9, gap: .62, bob: .07 };
-// the arrow, point down ('k' ink rim, 'h' lit edge, 'r' red, 'd' shade, 'g' gold glint)
-const ART = [
-  '..kkkkkkkk..',
-  '..khrrrrdk..',
-  '..khgrrrdk..',
-  '..khrrrrdk..',
-  'kkkhrrrrdkkk',
-  'khhhrrrrrddk',
-  '.khrrrrrrdk.',
-  '..khrrrrdk..',
-  '...khrrdk...',
-  '....khdk....',
-  '.....kk.....',
-];
-const PAL = { k: '#1a0e0a', h: '#ff9a6a', r: '#e0392a', d: '#8e1a1a', g: '#ffe08a' };
-
-const MM = { scene: null, mesh: null, goals: [], at: -1e9, list: [], marked: [] };
+// the arrow, point down: questarrow.js (Roy 06.11: the same arrow marks every quest target that is not a person)
+const MM = { scene: null, mesh: null, goals: [], at: -1e9, list: [], marked: [], boost: false };
 const m4 = new THREE.Matrix4(), vp = new THREE.Vector3(), vs = new THREE.Vector3();
 
 function build() {
-  const W = ART[0].length, H = ART.length, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const ch = ART[j][i]; if (PAL[ch]) { x.fillStyle = PAL[ch]; x.fillRect(i, j, 1, 1); } }
+  const W = ART[0].length, H = ART.length, c = qarrowCanvas();
   const tex = new THREE.CanvasTexture(c); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: .5, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
   const geo = new THREE.PlaneGeometry(MOBMARK.size, MOBMARK.size * H / W); geo.translate(0, MOBMARK.size * H / W / 2, 0); // (its point at the origin)
@@ -64,14 +49,14 @@ export function markPass(g, cam, on, plateTop) {
   }
   MM.marked = list.slice();
   if (!list.length) { if (mesh.visible) { mesh.visible = false; mesh.count = 0; } return; }
-  const t = g.time ?? now;
-  vs.set(1, 1, 1);
+  const t = g.time ?? now, B = markBoost(g), bk = B ? MARKBOOST.scale : 1, bb = B ? MARKBOOST.bob : 1;
+  MM.boost = B; vs.set(bk, bk, bk);
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
-    vp.set(e.pos.x, markY(e, plateTop) + Math.round(Math.sin(t * 3.2 + (e._mmPh ??= Math.random() * 6.28)) * 2) / 2 * MOBMARK.bob, e.pos.z); // (the bob in three steps, pixel-art)
+    vp.set(e.pos.x, markY(e, plateTop) + Math.round(Math.sin(t * 3.2 * (B ? MARKBOOST.speed : 1) + (e._mmPh ??= Math.random() * 6.28)) * 2) / 2 * MOBMARK.bob * bb, e.pos.z); // (the bob in three steps, pixel-art)
     m4.compose(vp, cam.quaternion, vs); mesh.setMatrixAt(i, m4);
   }
   mesh.count = list.length; mesh.instanceMatrix.needsUpdate = true; mesh.visible = true;
 }
 // for the tests: the monsters marked on the last frame, and the goals in force
-export const mobMarkState = () => ({ marked: MM.marked, goals: MM.goals, mesh: MM.mesh });
+export const mobMarkState = () => ({ marked: MM.marked, goals: MM.goals, mesh: MM.mesh, boost: !!MM.boost });

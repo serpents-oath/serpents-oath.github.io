@@ -14,6 +14,36 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Verification:** in-engine screenshots of every concept (headless Chromium, noon, no HUD); normal online pages (no flag) load
   as before. No colliders/map/NPC paths yet (phase 2, after Roy picks).
 
+## 2026-11-06 — Quest marks: gold '!', gold '?', grey '?', and the arrow for things (branch `questmarks`)
+- **Changed:** `js/marks.js` HeadMarks: one mark a person, three kinds: '!' (gold, pulsing: a new quest at her level),
+  '?' (gold, pulsing: done, the reward / the step ends with her), 'wait' (grey, still '?': under way); the dim '!' + level
+  ('lock') is gone; new kind 'arrow' for a thing to use. GoalMark ("go here"): the quest arrow over the ground plate instead
+  of the voxel '!'. `js/questarrow.js` (new): the one arrow art, shared by `mobmarks.js` (monsters), marks.js and the maps
+  (`ui.js` `pi-qarrow`: map kind 'quest' = the followed goal; 'tutshop' now the '?'). `quests.js markNpc`: priority
+  '?' > '!' > 'wait', '!' only when `available()` (level >= needOf(q)), nothing for a quest above her. `main.js`: a story
+  spot at a person wears the gold '?' (Charon's markWho too), any other story / quest spot the arrow; explicit `sign` on
+  the giants, the wounded man (offers: '!'), the online tutorial's elder and the campaign's priestess / old man ('?');
+  `interiors.js` priest shows her real sign. Starting island (online) up to level 3: `markBoost(g)` / `MARKBOOST` (x1.5,
+  higher, faster bob, brighter glow, a pulsing gold ring on the ground; the monster arrows grow too). Island guide:
+  masters and boatman '?' (a step under way), the signs / quest / kill tips name the grey '?' and the red arrow (he/en/es).
+- **Why:** Roy 06.11, MapleStory's model: grey '?' under way, gold '!' a new quest at her level, gold '?' complete; objects,
+  places and monsters get our arrow, never '!'; the starting island marks stronger up to level 3.
+- **Verification:** `tests/questmarks.mjs` (new, 41/41: each state, priorities, the arrow, the map sprites, the island boost
+  at 1/3/4 and off the island, campaign + online dev start, no page errors); `startisle_guide.mjs` 16/16 (updated for the
+  masters' / boatman's '?'), `map_marks.mjs` 24/24, `mob_marks.mjs` 25/25. Sheet: previews/quest-marks.png.
+## 2026-11-06 — Map icons: hover labels and decluttering (branch `mapicons`, base dfc5169)
+- **Changed:** `js/ui.js`: every world-map icon shows a small label (#maptip, the skill tooltip's look) on mouse hover or
+  keyboard/controller focus ("Weaponsmith · Elaia", "Priest: skills", "Quest: <title>", "Waystone: <name>", "Dungeon: <name>",
+  party members' names); a tap opens the card, which now has the same heading. The minimap's pins show it too
+  (`ui.minimapTipAt`). `mapArrange` replaces `mapSpread`: icons laid out on screen by priority (V, goal, followed quest,
+  quests, places fixed, travel pins, docks/ferries, caves last); quests and travel pins step aside with a thin leader line
+  (`.mapleads`), shops and decorations fold into the icon they would cover ("+N"; a click on it zooms in; its label/card
+  lists what is folded in); a town's trades fold into its sign until zoomed in. Icons scale with zoom (0.75 / 0.875 / 1,
+  `--mks`); names keep off quests and places (go above their own icon, or wait for a hover); cave names show only up close.
+  `js/maps.js`: trade pins carry `town`, online dungeon / boss cave pins `tip`. `js/i18n.js`: `UI.mk` in es, new
+  cave/dungeon/bosscave/halls/chiron, `UI.mkTip`. `partymap.js`: members give `data-tip` instead of a native title.
+- **Why:** Roy 06.11: hover over icons in town on the map; the map is too crowded.
+- **Verification:** `tests/mapicons.mjs` (new) 51/51 (campaign en + he, online dev start en: hover / focus / minimap labels, no two icons on one another at three zooms, trades fold until zoomed in, leader lines, +N zoom, no page errors); `map_marks` 24/24, `questmap` 10/10, `minimap_north` 10/10, `pad2 campaign` 61/61. Sheet: `previews/map-icons.png`.
 ## 2026-11-06 — Monster sounds, phase 2: each foe's own hit / knock / kill (branch `deathsfx`)
 - **Changed:** Roy's picks wired in. `js/deathvoice.js`: `DV_PICK` (the one per-family table of the kill sound, B for all),
   `dieDef` (+10%, bosses / giants x1.9 more, a fade-away: releases x1.7 and +.14 reverb), `DV_HURT` / `hurtDef` (hit and knock

@@ -156,7 +156,7 @@ export function runTutorial(g, S, o = {}) {
   const aim = () => { const a = alive(); if (!a.length) return; const p = g.player.pos; a.sort((x, y) => x.pos.distanceToSquared(p) - y.pos.distanceToSquared(p)); g.markTarget = a[0].pos; };
   const near = (p, r) => Math.hypot(g.player.pos.x - p.x, g.player.pos.z - p.z) < r;
   const talk = (lines) => S.talk(lines.map((l) => [WHO, l]));
-  const meet = () => { S.face(elder, g.player.pos); return S.interact(ePt, t(TX.label), 2.6, 2.1, 'quest'); };
+  const meet = () => { S.face(elder, g.player.pos); return S.interact(ePt, t(TX.label), 2.6, 2.1, 'quest', { sign: '?' }); }; // (Roy 06.11: a person the step ends with: the gold '?')
   let hints = H(o);
 
   (async () => {

@@ -143,20 +143,31 @@ export const UI = {
   travelTo: { he: 'לנסוע לכאן', en: 'Travel here' },
   notAttuned: { he: 'אבן הדרך עוד ישנה. געי בה כדי להעיר אותה.', en: 'This waystone is still asleep. Touch it to wake it up.' },
   mk: {
-    player: { he: 'את', en: 'You' }, quest: { he: 'יעד המשימה', en: 'Quest goal', es: 'Objetivo de misión' }, waystone: { he: 'אבן דרך', en: 'Waystone' },
-    village: { he: 'כפר', en: 'Village' }, landmark: { he: 'אתר', en: 'Landmark' }, portal: { he: 'שער', en: 'Portal' },
-    dock: { he: 'רציף', en: 'Dock' }, ferry: { he: 'מעבורת', en: 'Ferry' }, horse: { he: 'הסוס שלך', en: 'Your horse' }, giant: { he: 'ענק משוטט', en: 'Roaming giant' },
-    city: { he: 'עיר', en: 'City' }, town: { he: 'עיירה', en: 'Town' }, home: { he: 'בית', en: 'Home' },
-    story: { he: 'אתר בעלילה', en: 'Story site' }, next: { he: 'היעד הבא', en: 'Next destination' },
-    unexplored: { he: 'עוד לא ביקרת', en: 'Not visited yet' },
-    weaponsmith: { he: 'נשקייה', en: 'Weaponsmith' }, armourer: { he: 'שריונאי', en: 'Armourer' },
-    trader: { he: 'סוחר נודד', en: 'Trader' }, alchemist: { he: 'אלכימאי: איחוד פריטים', en: 'Alchemist: fusion' }, crafter: { he: 'אומנית: יצירת ציוד', en: 'Artificer: crafting' }, priest: { he: 'כוהן: כישורים', en: 'Priest: skills' },
+    player: { he: 'את', en: 'You', es: 'Tú' }, quest: { he: 'יעד המשימה', en: 'Quest goal', es: 'Objetivo de misión' }, waystone: { he: 'אבן דרך', en: 'Waystone', es: 'Piedra de paso' },
+    village: { he: 'כפר', en: 'Village', es: 'Aldea' }, landmark: { he: 'אתר', en: 'Landmark', es: 'Lugar' }, portal: { he: 'שער', en: 'Portal', es: 'Portal' },
+    dock: { he: 'רציף', en: 'Dock', es: 'Muelle' }, ferry: { he: 'מעבורת', en: 'Ferry', es: 'Transbordador' }, horse: { he: 'הסוס שלך', en: 'Your horse', es: 'Tu caballo' }, giant: { he: 'ענק משוטט', en: 'Roaming giant', es: 'Gigante errante' },
+    city: { he: 'עיר', en: 'City', es: 'Ciudad' }, town: { he: 'עיירה', en: 'Town', es: 'Pueblo' }, home: { he: 'בית', en: 'Home', es: 'Hogar' },
+    story: { he: 'אתר בעלילה', en: 'Story site', es: 'Lugar de la historia' }, next: { he: 'היעד הבא', en: 'Next destination', es: 'Próximo destino' },
+    unexplored: { he: 'עוד לא ביקרת', en: 'Not visited yet', es: 'Aún sin visitar' },
+    weaponsmith: { he: 'נשקייה', en: 'Weaponsmith', es: 'Armero' }, armourer: { he: 'שריונאי', en: 'Armourer', es: 'Forjador de armaduras' },
+    trader: { he: 'סוחר נודד', en: 'Trader', es: 'Mercader' }, alchemist: { he: 'אלכימאי: איחוד פריטים', en: 'Alchemist: fusion', es: 'Alquimista: fusión' }, crafter: { he: 'אומנית: יצירת ציוד', en: 'Artificer: crafting', es: 'Artesana: fabricación' }, priest: { he: 'כוהן: כישורים', en: 'Priest: skills', es: 'Sacerdote: habilidades' },
     // Roy 3.11, MapleStory's way: ! = a quest to take (or the followed goal), ? = one to hand in, grey ? = one under way,
     // dim ! = a quest above her level
     qoffer: { he: 'משימה לקחת', en: 'Quest to take', es: 'Misión para aceptar' }, qlock: { he: 'משימה ברמה גבוהה', en: 'Quest above your level', es: 'Misión de nivel superior' },
     qturn: { he: 'משימה להחזיר', en: 'Quest to hand in', es: 'Misión para entregar' }, qwait: { he: 'משימה בדרך', en: 'Quest under way', es: 'Misión en curso' },
     // round 23 (Roy): the wandering trader while he is near, and a tutorial seller V still has to buy from
-    merchant: { he: 'סוחר בדרכים', en: 'Travelling trader' }, tutshop: { he: 'קונים כאן', en: 'Buy here' },
+    merchant: { he: 'סוחר בדרכים', en: 'Travelling trader', es: 'Mercader ambulante' }, tutshop: { he: 'קונים כאן', en: 'Buy here', es: 'Compra aquí' },
+    // Roy 06.11 (the map's hover labels): the caves, the online dungeons and boss caves, the jobs' halls, Chiron
+    cave: { he: 'מערה', en: 'Cave', es: 'Cueva' }, dungeon: { he: 'מבוך', en: 'Dungeon', es: 'Mazmorra' }, bosscave: { he: 'מערת בוס', en: 'Boss cave', es: 'Cueva del jefe' },
+    hall_warrior: { he: 'היכל הלוחמים', en: 'Warriors\' hall', es: 'Salón de guerreros' }, hall_archer: { he: 'היכל הקשתים', en: 'Archers\' hall', es: 'Salón de arqueros' },
+    hall_rogue: { he: 'היכל הנוכלים', en: 'Rogues\' hall', es: 'Salón de pícaros' }, hall_mage: { he: 'היכל הקוסמים', en: 'Mages\' hall', es: 'Salón de magos' },
+    chiron: { he: 'כירון', en: 'Chiron', es: 'Quirón' },
+  },
+  // Roy 06.11: the map's hover label, "Quest: <name>"; a town folded into one icon until zoomed in ("+3: ...")
+  mkTip: {
+    quest: { he: 'משימה: {n}', en: 'Quest: {n}', es: 'Misión: {n}' }, kn: { he: '{k}: {n}', en: '{k}: {n}', es: '{k}: {n}' },
+    more: { he: 'גם כאן: {list}', en: 'Also here: {list}', es: 'También aquí: {list}' }, zoom: { he: 'להתקרב לראות', en: 'Zoom in to see', es: 'Acerca para ver' },
+    lvl: { he: 'רמה {n}', en: 'Level {n}', es: 'Nivel {n}' },
   },
   questLeads: { he: 'המשימה במעקב', en: 'Followed quest' },
   // inventory

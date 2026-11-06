@@ -3894,3 +3894,31 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 .tags span.reqtag.no { color: #fff2e8; background: #a8302a; border-color: #5a1410; }
 #skillwin .skdet .tags span.proftag { color: #1a0f17; background: linear-gradient(#f6d67a, #d9a548); box-shadow: none; font-weight: 700; }
 #sktip .tt-prof { display: inline-block; margin: 0 0 6px; padding: 2px 7px; border-radius: 6px; font: 700 12px/1.3 var(--font-body); color: #1a0f17; background: linear-gradient(#f6d67a, #d9a548); unicode-bidi: plaintext; }
+
+/* ---- Roy 06.11 (map icons): sized by the zoom (ui.js apply, --mks), folded into a busier one ("+N"), the thin line from a
+   pin that stepped aside back to its true spot (ui.js mapArrange), and the hover / focus label (#maptip, the skill bar's
+   tooltip look). The caves' names wait for a close zoom or a hover. ---- */
+.mapmarks .mk > .pi { scale: var(--mks, 1); }
+.mapmarks .mk:is(.t-quest, .t-qoffer, .t-qturn, .t-qwait, .t-qlock, .t-tutshop, .next, .tracked) > .pi { scale: max(var(--mks, 1), .875); }
+.mapmarks .mk.fold { display: none; }
+.mk .cnt { position: absolute; left: calc(50% + 5px); top: 1px; min-width: 20px; padding: 2px 4px 1px; box-sizing: border-box; text-align: center; direction: ltr;
+  font: 400 11px/1 var(--font-num); color: var(--parch-hi); background: var(--leather); border: 2px solid var(--night); border-radius: var(--rad-chip); cursor: zoom-in; }
+.mk .cnt.hidden { display: none; }
+.mapleads { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.mapleads line { stroke: rgba(28, 16, 24, .8); stroke-width: 1.5; }
+.mapleads circle { fill: var(--parch-hi); stroke: rgba(28, 16, 24, .85); stroke-width: 1.5; }
+.mapview:not(.near) .mk.t-cave .lb { display: none; }
+#maptip { position: fixed; left: 0; top: 0; z-index: 9600; width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: 7px 11px; box-sizing: border-box; pointer-events: none !important;
+  color: #f1e6cc; background: rgba(30, 19, 26, .97); border-radius: var(--rad-panel, 8px); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px var(--bronze), 0 8px 20px rgba(0, 0, 0, .5);
+  opacity: 0; visibility: hidden; transition: opacity .1s ease-out, visibility 0s .1s; }
+#maptip.on { opacity: 1; visibility: visible; transition: opacity .1s ease-out; }
+#maptip .tt-h b { font: 700 15px/1.2 var(--font-body); color: var(--gold); }
+#maptip .tt-t { margin-top: 2px; font: 500 12.5px/1.3 var(--font-body); color: #c9b896; }
+#maptip .tt-m { margin-top: 5px; padding-top: 5px; font: 500 12px/1.3 var(--font-body); color: #f1e6cc; border-top: 1px solid rgba(226, 173, 72, .28); }
+#maptip.nosub .tt-t, #maptip.nomore .tt-m { display: none; }
+.mappop .more { font-size: 15px; }
+@media (prefers-reduced-motion: reduce) { #maptip, #maptip.on { transition: none; } }
+.mapmarks .mk .lb.lbup { top: auto; bottom: 40px; }
+.mapmarks .mk.next .lb.lbup { bottom: 46px; }
+.mapmarks .mk .lb.lbr { top: 50%; bottom: auto; left: calc(50% + var(--lbo, 22px)); right: auto; transform: translateY(-50%); }
+.mapmarks .mk .lb.lbl { top: 50%; bottom: auto; left: auto; right: calc(50% + var(--lbo, 22px)); transform: translateY(-50%); }

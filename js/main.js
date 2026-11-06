@@ -74,7 +74,7 @@ import { DeathFx } from './deathfx.js'; // v31b: her grave and her ghost while t
 import { Weather } from './weather.js';
 import { Shops, coinIncome } from './shops.js';
 import { SHOP_ROLES } from './poi.js';
-import { GoalMark, HeadMarks, TalkDots, MARKCAM } from './marks.js';
+import { GoalMark, HeadMarks, TalkDots, MARKCAM, markBoost } from './marks.js';
 import { Fusion } from './fusion.js';
 import { registerSites, Story } from './story.js';
 import { registerPOIs } from './poi.js';
@@ -735,21 +735,26 @@ function updateMarkers(dt) {
   const dist = tgt ? Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z) : 0;
   const near = tgt && dist < 2.2;
   const yaw = g.cam.yawCur, T0 = g.time; MARKCAM.tilt = -g.cam.pitch * .45; MARKCAM.tiltGoal = -g.cam.pitch * .82;
-  // g.markWho (story.js): the goal is a person to go and talk to, so the '!' rides over the head instead of the ground mark
+  // g.markWho (story.js): the goal is a person to go and talk to, so her mark rides over the head instead of the ground
+  // arrow: the gold '?' (Roy 06.11: the step is done once V reaches her, MapleStory's "go to her")
   const who = show && tgt && g.markWho ? g.markWho() : null;
   const goalOn = !!tgt && !near && dist < 90 && !who;
-  markers.goal.update(g.scene, goalOn ? tgt : null, goalOn ? g.world.ground(tgt.x, tgt.z) : 0, T0, dt, yaw);
+  const boost = show && markBoost(g); // the starting island up to level 3 (Roy 06.11, marks.js)
+  markers.goal.update(g.scene, goalOn ? tgt : null, goalOn ? g.world.ground(tgt.x, tgt.z) : 0, T0, dt, yaw, boost);
   markers.heads.begin(); markers.dots.begin(); markers.trades.begin();
-  if (who) { who.getWorldPosition(whoV); const e = who.matrixWorld.elements; if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90) markers.heads.put(g.scene, '!', whoV.x, overRoof(who, whoV.x, whoV.z, whoV.y + 2.35), whoV.z, T0, yaw, 0, 0, Math.atan2(e[8], e[10])); }
+  if (who) { who.getWorldPosition(whoV); const e = who.matrixWorld.elements; if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90) markers.heads.put(g.scene, '?', whoV.x, overRoof(who, whoV.x, whoV.z, whoV.y + 2.35), whoV.z, T0, yaw, 0, 0, Math.atan2(e[8], e[10]), { boost, gy: g.world.ground(whoV.x, whoV.z) }); }
   const story = (it) => it.kind === 'story' || it.kind === 'quest';
   const close = show ? g.interactables.filter((it) => !it.hidden && (!it.cond || it.cond()) && it.kind !== 'quiet' && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < (story(it) ? 60 : 26)) : [];
   for (const it of close) {
     if (tgt === it.pos && goalOn) continue;
     const y = (it.pos.y || g.world.ground(it.pos.x, it.pos.z)) + (it.h ?? 2.5);
     if (story(it) && it.sign !== 'dot') {
-      // the '!' turns the way its person looks, when the spot is a story person's own (S.interact(npc.pos, ...))
-      let face = null; for (const n of Object.values(g.npcs)) if (n.pos === it.pos && n.rig) { face = n.rig.root.rotation.y; break; }
-      markers.heads.put(g.scene, it.sign || '!', it.pos.x, y - .05, it.pos.z, T0, yaw, 0, it.pos.x, face);
+      // Roy 06.11: a person wears the gold '?' (the step ends with her: S.interact(npc.pos, ...)) or what the spot says
+      // (it.sign: '!' an offer, '?', 'wait'); a thing or a place, the quest arrow. Her mark turns the way she looks.
+      let face = null, person = !!it.person;
+      for (const n of Object.values(g.npcs)) if (n.rig && (n.pos === it.pos || Math.hypot(n.pos.x - it.pos.x, n.pos.z - it.pos.z) < 1.2)) { face = n.pos === it.pos ? n.rig.root.rotation.y : null; person = true; break; }
+      const kind = it.sign || (person ? '?' : 'arrow');
+      if (kind !== 'lock') markers.heads.put(g.scene, kind, it.pos.x, y - .05, it.pos.z, T0, yaw, 0, it.pos.x, face, { boost, gy: kind === 'arrow' ? null : g.world.ground(it.pos.x, it.pos.z) });
     }
     else markers.dots.put(g.scene, it.pos.x, y, it.pos.z);
   }
@@ -759,7 +764,7 @@ function updateMarkers(dt) {
   if (show) {
     const folk = [];
     for (const v of g.villagers.values()) {
-      if (v.tutSign || v.questSign && !(v.badge && (v.questSign === 'lock' || v.questSign === 'wait'))) continue; // quests.js draws the "!" / "?" sign over this one (a trade's dim mark floats above her diamond)
+      if (v.tutSign || v.questSign && !(v.badge && v.questSign === 'wait')) continue; // quests.js draws the "!" / "?" sign over this one (a trade's grey '?' floats above her diamond)
       if (v.badge) {
         if (!v.badgeOn) continue;
         if (v.inside) markers.trades.put(g.scene, v.badge.position.x, v.badge.position.y, v.badge.position.z);

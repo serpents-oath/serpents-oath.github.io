@@ -239,12 +239,12 @@ export class GiantsQuest {
       onUse: () => (this.dragging ? this.letGo() : this.grab()),
     });
     this.chatIt = g.addInteract({
-      pos: { x: 0, z: 0 }, r: 7, h: 2, kind: 'quest', label: TX.talk,
+      pos: { x: 0, z: 0 }, r: 7, h: 2, kind: 'quest', sign: '?', label: TX.talk, // (Roy 06.11: people: the gold '?', the feast done)
       cond: () => !!this.F.fed && !!this.gs && !g.world.realm && !this.busy, onUse: () => this.chat(),
     });
     // once met and not yet taken: talking to them offers the quest again (from level NEED)
     this.offerIt = g.addInteract({
-      pos: { x: 0, z: 0 }, r: TALK_R, h: 2, kind: 'quest', label: TX.talk,
+      pos: { x: 0, z: 0 }, r: TALK_R, h: 2, kind: 'quest', sign: '!', label: TX.talk, // (Roy 06.11: their quest to take: '!')
       cond: () => !!this.F.met && this.open() && !!this.gs && !this.hidden && !g.world.realm && !this.busy && !g.cutscene, onUse: () => this.offer(),
     });
     // saves from before round 19: the beat played (and they went away); they are back where they were most likely seen

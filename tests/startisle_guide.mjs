@@ -1,13 +1,13 @@
 // BETA ONLINE, the starting island's guide (Roy 05.11, second brief: "VERY guided", marked quest monsters with advice on the
 // way, the boat explained and pointed at; js/online/startisle/guide.js):
 //   1. text     every guide line in Hebrew, English and Spanish; the letter quest's text names the boat, the pier and Chiron
-//   2. signs    the gold '!' over the masters while the first quest asks for them, '?' over Phaedra when it leads back to her,
+//   2. signs    the gold '?' over the masters while the first quest asks for them (Roy 06.11: a step under way ends with them), '?' over Phaedra when it leads back to her,
 //               drawn by the townsfolk's own head marks (Quests.drawSigns); the '!' of a quest she can take on the minimap
 //   3. tips     the quest list, the '!' / '?', the Circle, the marked monsters, a level up, low health: each explained once
 //               (ui.tip, the game's first-time explanations)
 //   4. marks    a hunt's monsters are marked (Quests.markGoals / markHit, mobmarks.js) inside its area and not outside; the
 //               advice says how strong they are next to her; at a level up, where to go next
-//   5. boat     the letter's boat step: the arrow on Nausithous at the pier, a '!' over him, the boat explained
+//   5. boat     the letter's boat step: the arrow on Nausithous at the pier, a gold '?' over him (Roy 06.11), the boat explained
 //   PORT=9611 node tests/startisle_guide.mjs   (a static server serving this folder on PORT)
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
 const { chromium } = await import(PW);
@@ -50,10 +50,10 @@ await page.evaluate(async () => {
 });
 // ---- 3. the first tips
 ok('the quest list explained once the first quest is under way (ui.tip)', await tipped('si_quest'), await page.evaluate(() => ({ act: Object.keys(__g.quests.act), here: __g.startIsle.here() })));
-// ---- 2. the masters' '!' and the Circle
+// ---- 2. the masters' '?' and the Circle
 await page.evaluate(async () => { const c = __g.startIsle.circle; await __g.teleport(c.x + 6, c.z + 14); });
-ok('at the Circle: the masters wear a gold "!" while the quest asks for them', await until(() => (__g.questFolk?.() || []).filter((p) => p.key !== 'si_lykon' && p.questSign === '!').length === 5, null, 180), await page.evaluate(() => (__g.questFolk?.() || []).map((p) => [p.key, p.questSign])));
-ok('the "!" is drawn by the townsfolk\'s own head marks', await until(() => (__g.quests.heads?.slots || []).some((s) => s.root.visible && s.cur?.kind === '!'), null, 60));
+ok('at the Circle: the masters wear a gold "?" while the quest asks for them', await until(() => (__g.questFolk?.() || []).filter((p) => p.key !== 'si_lykon' && p.key !== 'si_phaedra' && p.questSign === '?').length === 5, null, 180), await page.evaluate(() => (__g.questFolk?.() || []).map((p) => [p.key, p.questSign])));
+ok('the "?" is drawn by the townsfolk\'s own head marks', await until(() => (__g.quests.heads?.slots || []).some((s) => s.root.visible && s.cur?.kind === '?'), null, 60));
 ok('the Circle and the marks over heads explained', (await tipped('si_circle')) && (await tipped('si_signs')));
 // the five met: Phaedra's '?'
 const ph = await page.evaluate(async () => {
@@ -104,7 +104,7 @@ const bt = await page.evaluate(async () => {
 });
 bt.tip = await tipped('si_boat');
 ok("the boat step: the arrow on Nausithous at Skala's pier", bt.step === 'boat' && bt.arrow != null && bt.arrow < 2, bt);
-ok("the boat step: a '!' over Nausithous; the boat explained (one way, Chiron on Elaia's square)", bt.sign === '!' && bt.tip && /pier/.test(bt.text || '') && /pier/.test(bt.rec || ''), bt);
+ok("the boat step: a gold '?' over Nausithous; the boat explained (one way, Chiron on Elaia's square)", bt.sign === '?' && bt.tip && /pier/.test(bt.text || '') && /pier/.test(bt.rec || ''), bt);
 ok('no page errors', errors.length === 0, errors.slice(0, 3));
 await browser.close();
 console.log(`STARTING ISLAND GUIDE: ${pass} passed, ${fail} failed`);
