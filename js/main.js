@@ -78,6 +78,8 @@ import { GoalMark, HeadMarks, TalkDots, MARKCAM, markBoost } from './marks.js';
 import { Fusion } from './fusion.js';
 import { registerSites, Story } from './story.js';
 import { registerPOIs } from './poi.js';
+import { WVU_ON } from './wvu/flag.js'; // Roy 06.11 world visual upgrade: the feature flag (?wvu=1 or the pref; off by default)
+import { installWorldVisualUpgrade } from './wvu/poc.js';
 import { Ferry } from './ferry.js';
 import { Roamers } from './roamers.js';
 import { Knights } from './knights.js';
@@ -2698,6 +2700,7 @@ async function startGame(sv) {
   g.story = new Story(g, S, sv.story);
   registerSites(g);
   g.poi = registerPOIs(g);
+  if (WVU_ON) installWorldVisualUpgrade(g); // Roy 06.11: the world upgrade's Phase 1 proof of concept (js/wvu/poc.js); off: nothing runs
   if (isOnline()) import('./online/social/index.js').then((m) => m.initSocial(g)).catch((e) => console.warn('social', e)); // BETA ONLINE Phase I: party, guild, friends (the guild master stands in Elaia)
   if (isOnline()) import('./online/craft/index.js').then((m) => m.installCraft(g)).catch((e) => console.warn('craft', e)); // BETA ONLINE (Roy 27.10): crafting: materials from high-level monsters, the artificer in every town, the hidden forges (never in the campaign)
   if (isOnline()) import('./online/statue.js').then((m) => m.placeStatue(g)).catch((e) => console.warn('statue', e)); // BETA ONLINE (Roy 27.10): the statue in the starting hamlet, a glass of water and question marks (never in the campaign)

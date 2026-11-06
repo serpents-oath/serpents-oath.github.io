@@ -1950,3 +1950,5 @@ export function vegKit() {
     kinds: [...new Set([...TREES, ...SWAY, ...Object.keys(TALL_KIND)])].filter((k) => VEG[k]) };
 }
 export { TREE_KIT };
+// Roy 06.11 world upgrade (js/wvu/olive.js): the vegetation part makers, so new trees are built from the same parts and surfaces
+export const vegParts = () => ({ T, part, limb, leaf, clump, trunk, roots, merge, mergeY, ico, octa, deg, K_LEAF, K_BARK });
