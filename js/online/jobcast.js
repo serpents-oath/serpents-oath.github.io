@@ -6,7 +6,8 @@ import * as THREE from '../three.module.min.js';
 import { L } from '../text.js';
 import { makeCentaur } from '../bestiary.js';
 import { box, ball, cone, cyl, tcyl, pivot } from '../models.js';
-import { makeAchilles, makeTemplePriest, makeArmourer, makeWeaponsmith, makeArtemis, makeHermes, makeAlchemist, makeTrader, makeCirce, makeOracle, makeCrafter, makeTiresias, CASTKIT } from '../cast.js';
+import { makeAchilles, makeTemplePriest, makeArmourer, makeWeaponsmith, makeAlchemist, makeTrader, makeOracle, makeCrafter, makeTiresias, CASTKIT } from '../cast.js';
+import { makeHuntress, makeAmazon, makeDactyl, makeFatRogue } from './masterrigs.js';
 
 const near = (a, b, d = 40) => { const A = new THREE.Color(a), B = new THREE.Color(b); return Math.abs(A.r - B.r) * 255 + Math.abs(A.g - B.g) * 255 + Math.abs(A.b - B.b) * 255 < d; };
 // a rig's colours moved: [from, to] pairs (each material that matches is cloned once, then recoloured)
@@ -29,37 +30,33 @@ function groundGlow(rig, color, r = .9, op = .45) {
 }
 const ghost = (rig, op = .82) => { const f = (m) => { if (!m?.clone) return m; m = m.clone(); m.transparent = true; m.opacity = op; m.depthWrite = op > .7; return m; }; rig.root.traverse((o) => { if (!o.isMesh || !o.material) return; o.material = Array.isArray(o.material) ? o.material.map(f) : f(o.material); }); return rig; };
 
+// the hoplites who fell at Marathon (the Plain's ghosts at night, jobplaces.js): Achilles' kit in the camp's red and bronze
+export const makeHoplite = () => recolor(makeAchilles(), [['#b42a2a', '#9e1b1b'], ['#d0a040', '#b07a3a']]);
+
 // ------------------------------------------------------------------------------------------- the people
 // key: the dialogue's speaker key (NAMES, g.speakers); n: the name; c: the name's colour; role: job_master | job_trainer |
 // job_outfitter | chiron; make(): the rig
 export const PEOPLE = {
   chiron: { n: L('כירון', 'Chiron'), c: '#e8d9a0', role: 'chiron', title: L('המורה של כל הדרכים', 'Teacher of every path'), centaur: true, make: makeChiron },
   // the Plain of Marathon (14.2)
-  kallimachos: { n: L('קלימכוס הפולמרך', 'Kallimachos the Polemarch'), c: '#e8d9a0', role: 'job_master', job: 'warrior', make: () => {
-    const r = recolor(makeAchilles(), [['#b42a2a', '#9e1b1b'], ['#d0a040', '#b07a3a']]);
-    groundGlow(r, '#e8d9a0', .8, .5); r.ghostT = 0; return r; } },
+  kallimachos: { n: L('היפוליטה, מלכת האמזונות', 'Hippolyta, Queen of the Amazons', 'Hipólita, reina de las amazonas'), c: '#e8d9a0', role: 'job_master', job: 'warrior', make: () => {
+    const r = makeAmazon(); groundGlow(r, '#e8d9a0', 1, .5); r.ghostT = 0; return r; } },
   enyo: { n: L('אניו, כוהנת ארס', 'Enyo, Priestess of Ares'), c: '#d85a4a', role: 'job_trainer', job: 'warrior', make: () => {
     const r = recolor(makeTemplePriest(7, '#9e1b1b'), [['#f2ede2', '#2a1416'], ['#ece6d8', '#5a1a1a'], ['#3a6ab0', '#9e1b1b'], ['#e0b040', '#b07a3a']]);
     CASTKIT.torch(r.handR, r); return r; } },
   lykos: { n: L('ליקוס, שריונאי המחנה', 'Lykos, Armourer of the Camp'), c: '#d8a85a', role: 'job_outfitter', job: 'warrior', make: () => makeArmourer(3, '#9e1b1b') },
   // Artemis' Grove (14.3)
-  atalanta: { n: L('אטלנטה', 'Atalanta'), c: '#9fd08a', role: 'job_master', job: 'archer', make: () => {
-    const r = recolor(makeArtemis(), [['#4f8a3e', '#3f6b3a'], ['#3a6a2e', '#2e5229'], ['#e2c47a', '#8a4a26'], ['#e8e0cc', '#8a5a34']]);
-    const ap = ball(r.torso, .055, '#e5b43a', -.2, -.06, .14, 1, { noShadow: true }); ap.name = 'golden_apple'; // the race's golden apple at her belt
-    return r; } },
+  atalanta: { n: L('אטלנטה', 'Atalanta'), c: '#9fd08a', role: 'job_master', job: 'archer', make: makeHuntress },
   iphigenia: { n: L('איפיגניה, כוהנת ארטמיס', 'Iphigenia, Priestess of Artemis'), c: '#d8dde3', role: 'job_trainer', job: 'archer', make: () => recolor(makeTemplePriest(11, '#d8dde3'), [['#3a6ab0', '#3f6b3a'], ['#e0b040', '#d8dde3']]) },
   teucer: { n: L('טאוקרוס הקשת', 'Teucer the Archer'), c: '#c8d88a', role: 'job_outfitter', job: 'archer', make: () => {
     const r = recolor(makeWeaponsmith(5, '#3f6b3a'), [['#4e5260', '#5a4a30'], ['#c0302a', '#3f6b3a']]);
     CASTKIT.quiver(r, '#6a4428', '#efe8d6'); r.bow = CASTKIT.bow(r.handL, '#6a4428'); return r; } },
   // the Den of Autolycus (14.4)
-  autolycus: { n: L('אוטוליקוס', 'Autolycus'), c: '#c9a0d8', role: 'job_master', job: 'rogue', shifts: true, make: () => {
-    const r = recolor(makeHermes(), [['#f0ead8', '#2b2a33'], ['#d8a03a', '#5b3a5e'], ['#e0b040', '#d9a83a'], ['#8a5a2a', '#6a4a32']]);
-    for (const sx of [-1, 1]) { const d = pivot(r.torso, sx * .13, -.02, .2); d.rotation.z = sx * .7; box(d, .03, .24, .02, '#c8ccd4', 0, 0, 0, { noShadow: true }); box(d, .07, .02, .03, '#d9a83a', 0, -.1, 0, { noShadow: true }); } // two daggers crossed at the belt
-    return r; } },
+  autolycus: { n: L('אוטוליקוס', 'Autolycus'), c: '#c9a0d8', role: 'job_master', job: 'rogue', shifts: true, make: () => recolor(makeFatRogue(), [['#5b3a5e', '#5b3a5e'], ['#3a2440', '#3a2440']]) }, // (recoloured to itself: his clothes' own materials, which shiftHue moves)
   agamede: { n: L('אגמדה, יודעת הסמים', 'Agamede, Knower of Herbs'), c: '#a8d88a', role: 'job_trainer', job: 'rogue', make: () => makeAlchemist(4, '#5b3a5e') },
   sinon: { n: L('סינון, הסוחר בגנוב', 'Sinon, Dealer in Stolen Goods'), c: '#d9a83a', role: 'job_outfitter', job: 'rogue', make: () => recolor(makeTrader(9, '#5b3a5e'), [['#e8b040', '#5b3a5e']]) },
   // the Temple of Hecate at the Crossroads (14.5)
-  circe: { n: L('קירקה', 'Circe'), c: '#c9a0ff', role: 'job_master', job: 'mage', path: 'hecate', make: () => { const r = makeCirce(); groundGlow(r, '#a66bff', .9, .35); return r; } },
+  circe: { n: L('דמנמנאוס הדקטיל', 'Damnameneus the Dactyl', 'Damnameneo el Dáctilo'), c: '#c9a0ff', role: 'job_master', job: 'mage', path: 'hecate', make: () => { const r = makeDactyl(); groundGlow(r, '#a66bff', .7, .35); return r; } },
   iaso: { n: L('יאסו', 'Iaso'), c: '#9fe8b0', role: 'job_master', job: 'mage', path: 'asclepius', make: () => {
     const r = recolor(makeTemplePriest(13, '#7ab87a'), [['#3a6ab0', '#7ab87a'], ['#e0b040', '#5a8a3a']]);
     // the rod of Asclepius: one serpent round a staff

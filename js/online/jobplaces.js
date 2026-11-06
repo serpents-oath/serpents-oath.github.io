@@ -23,7 +23,7 @@ import { animateCentaur, animateCritter, makeDeer, makeDog } from '../bestiary.j
 import { batchRig } from '../rigbatch.js';
 import { addAnchor } from './levels.js';
 import { jobBiomeHook } from './jobbiome.js';
-import { PEOPLE, makeChiron, makeDummy, recolor, shiftHue } from './jobcast.js';
+import { PEOPLE, makeChiron, makeDummy, makeHoplite, recolor, shiftHue } from './jobcast.js';
 import { installJobQuests, HALL_OF, MASTER_OF } from './jobquests.js';
 import { installJobShops } from './jobshops.js';
 import { JOB_IDS } from './balance.js';
@@ -157,7 +157,8 @@ class People {
   add(key, x, z, hall, o = {}) {
     const g = this.g, def = PEOPLE[key], p = { key, def, hall, x, z, ry: o.ry ?? Math.atan2(hall ? hall.x - x : 0, hall ? hall.z - z : 1), rig: null, st: { moving: false, talk: false }, on: o.on || (() => true), pos: new THREE.Vector3(x, 0, z) };
     NAMES[key] ||= { n: def.n, c: def.c };
-    p.it = g.addInteract({ pos: p.pos, r: def.centaur ? 3.4 : 2.6, h: 2.6, kind: 'social', label: () => t(L(`לדבר עם ${def.n.he}`, `Talk to ${def.n.en}`)), cond: () => !!p.rig && p.on() && !g.cutscene && !p.busy, onUse: () => this.talk(p) });
+    p.it = g.addInteract({ pos: p.pos, r: def.centaur ? 3.4 : 2.6, get h() { return p.rig?.markH ?? 2.6; }, // (the talk mark over the head: a master's own height, masterrigs.js)
+      kind: 'social', label: () => t(L(`לדבר עם ${def.n.he}`, `Talk to ${def.n.en}`)), cond: () => !!p.rig && p.on() && !g.cutscene && !p.busy, onUse: () => this.talk(p) });
     if (def.role === 'job_trainer' || def.role === 'job_outfitter') {
       const tr = def.role === 'job_trainer', hid = hall.id;
       p.shop = { key, role: def.role, place: 'hall_' + hid, hall: hid, job: hall.job, name: def.n, pos: p.pos, shopTitle: SHOP_TITLE[hid][tr ? 0 : 1], intro: SHOP_INTRO[key], mats: key === 'teucer' ? ['m_feather', 'm_bronze'] : null, anim: p.st };
@@ -546,7 +547,7 @@ function buildHall(g, h) {
 function ghosts(g, h, root, dt, tt) {
   const night = !!g.world.sky?.isNight;
   if (night && !h.ghosts.length && !h.ghostFail) try { for (let i = 0; i < 5; i++) {
-    const rig = PEOPLE.kallimachos.make(); const pale = (m) => { if (!m?.clone) return m; m = m.clone(); m.transparent = true; m.opacity = .38; m.depthWrite = false; m.color?.lerp?.(new THREE.Color('#e8d9a0'), .55); return m; }; rig.root.traverse((o) => { if ((o.isMesh || o.isSprite) && o.material) o.material = Array.isArray(o.material) ? o.material.map(pale) : pale(o.material); }); // (a material may be a list)
+    const rig = makeHoplite(); const pale = (m) => { if (!m?.clone) return m; m = m.clone(); m.transparent = true; m.opacity = .38; m.depthWrite = false; m.color?.lerp?.(new THREE.Color('#e8d9a0'), .55); return m; }; rig.root.traverse((o) => { if ((o.isMesh || o.isSprite) && o.material) o.material = Array.isArray(o.material) ? o.material.map(pale) : pale(o.material); }); // (a material may be a list)
     const x = h.x - 6 + i * 3, z = h.z + 16; rig.root.position.set(x, g.world.ground(x, z), z); rig.root.rotation.y = 0; root.add(rig.root); h.ghosts.push({ rig, ph: i * .35 });
   } } catch (e) { h.ghostFail = true; console.warn('jobplaces ghosts', e); } // (once: never a failure every frame)
   if (!night && h.ghosts.length) { for (const q of h.ghosts) q.rig.root.removeFromParent(); h.ghosts = []; }

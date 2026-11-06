@@ -248,7 +248,8 @@ class Folk {
   add(key, def, x, z, ry, o = {}) {
     const g = this.g, p = { key, def, x, z, ry, yOff: o.yOff || 0, rig: null, st: { moving: false, talk: false }, pos: new THREE.Vector3(x, 0, z), talk: o.talk, busy: false };
     NAMES[key] ||= { n: def.n, c: def.c };
-    p.it = g.addInteract({ pos: p.pos, r: 2.6, h: 2.6, kind: 'social', label: () => t(o.label ? o.label() : TX.talkTo(def.n)), cond: () => !!p.rig && !g.cutscene && !p.busy && !g.siDemo, onUse: () => this.use(p) });
+    p.it = g.addInteract({ pos: p.pos, r: 2.6, get h() { return p.rig?.markH ?? 2.6; }, // (the talk mark over the head: a master's own height, masterrigs.js)
+      kind: 'social', label: () => t(o.label ? o.label() : TX.talkTo(def.n)), cond: () => !!p.rig && !g.cutscene && !p.busy && !g.siDemo, onUse: () => this.use(p) });
     this.list.push(p); (g.talkFolk ||= new Set()).add(p);
     return p;
   }
