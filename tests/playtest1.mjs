@@ -123,7 +123,10 @@ await section('online dev start', async () => {
   // the artificer (online only) works beside Elaia's weaponsmith: her ingot is a small glow in the tongs, not a cube of light
   // (V walks up to her first: only the people near V are animated, and so flickered)
   await page.evaluate(() => { const c = __g.villagers.get('elaia_crafter0'); c.mode = 'idle'; c.t = 1e3; __g.player.pos.set(c.pos.x + 3, __g.player.pos.y, c.pos.z + 3); });
-  await sleep(4000);
+  // (4 s of the game's own time, and the follow camera caught up with V: under load software GL runs a frame a second or
+  // slower, and a fixed wait measured her from a camera still ~9 m back, shadow and all, at the screen's edge)
+  const t0 = await page.evaluate(() => __g.time);
+  await page.waitForFunction((t0) => __g.time - t0 > 4 && __g.cam.pos.distanceTo(__g.cam.tPos) < .05, t0, { timeout: 600000, polling: 250 });
   const fl = await flameSizes(page, 'elaia');
   ok('6. online dev start: the artificer by the weaponsmith is there, with her glowing ingot', fl.elaia_crafter0 > 0, fl);
   ok('6. every flame on Elaia\'s people keeps its built size (the ingot ~.1 m, no metre cube of light)', Object.values(fl).every((v) => v < .35), fl);
