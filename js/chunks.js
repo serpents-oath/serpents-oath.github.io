@@ -810,10 +810,10 @@ const gp = (k, list) => ({ k, list, sum: list.reduce((a, q) => a + q[1], 0) });
 const GROVE_P = {
   [T.B.FOREST]: gp(.45, [['holmoak', 3], ['oak', 3], ['laurel', 2], ['sapling', 2.5], ['plane', .8], ['poplar', .6]]),
   [T.B.PINE]: gp(.28, [['pine', 3], ['fir', 1.5], ['holmoak', 1], ['sapling', 1.2], ['twisted', .4]]),
-  [T.B.MEADOW]: gp(.1, [['oak', 2], ['holmoak', 1.5], ['fig', 1], ['poplar', 1.2], ['sapling', 2], ['laurel', .8], ['stonepine', .6]]),
-  [T.B.OLIVE]: gp(.11, [['olive', 3], ['fig', 1.5], ['sapling', 1.2], ['cypress', 1], ['twisted', .3]]),
-  [T.B.FARM]: gp(.035, [['fig', 2], ['poplar', 1.5], ['olive', 1], ['cypress', 1]]),
-  [T.B.SCRUB]: gp(.11, [['holmoak', 2.5], ['laurel', 1.5], ['twisted', 1.2], ['sapling', 1], ['cypress', 1], ['stonepine', .7]]),
+  [T.B.MEADOW]: gp(.14, [['oak', 2], ['holmoak', 1.5], ['fig', 1], ['poplar', 1.2], ['sapling', 2], ['laurel', .8], ['stonepine', .6]]),
+  [T.B.OLIVE]: gp(.2, [['olive', 3], ['fig', 1.5], ['sapling', 1.2], ['cypress', 1], ['twisted', .3]]),
+  [T.B.FARM]: gp(.05, [['fig', 2], ['poplar', 1.5], ['olive', 1], ['cypress', 1]]),
+  [T.B.SCRUB]: gp(.14, [['holmoak', 2.5], ['laurel', 1.5], ['twisted', 1.2], ['sapling', 1], ['cypress', 1], ['stonepine', .7]]),
   [T.B.ROCK]: gp(.045, [['twisted', 2], ['holmoak', 1.5], ['pine', 1]]),
   [T.B.MARSH]: gp(.09, [['poplar', 3], ['laurel', 1], ['plane', 1], ['sapling', 1]]),
   [T.B.GARDEN]: gp(.12, [['fig', 2], ['laurel', 2], ['poplar', 1], ['fruit', 1], ['cypress', 1]]),
@@ -1459,8 +1459,8 @@ class Chunk {
       if (dv < 42 && GROVE_EDGE.has(b)) ctx = 'edge'; else if (rd < 10.5 && GROVE_ROAD.has(b)) ctx = 'road';
       const dens = .55 + .9 * smooth(-.1, .3, T.perlin(x / 300 - 4, z / 300 + 9)), h = this.ground(x, z);
       let P = null, chance = 0;
-      if (ctx === 'road') { P = this.E[k] < 30 || b === T.B.MARSH || b === T.B.FARM ? ROAD_WET : ROAD_DRY; chance = .4 * (.7 + .3 * dens); }
-      else if (ctx === 'edge') { P = EDGE_P; chance = .34 * smooth(42, 18, dv) + .06; }
+      if (ctx === 'road') { P = this.E[k] < 30 || b === T.B.MARSH || b === T.B.FARM ? ROAD_WET : ROAD_DRY; chance = .5 * (.7 + .3 * dens); }
+      else if (ctx === 'edge') { P = EDGE_P; chance = .5 * smooth(42, 18, dv) + .08; }
       else { P = GROVE_P[b]; if (!P) continue; chance = P.k * dens * (h > 28 && GROVE_HILL.has(b) ? 1.6 : 1); }
       if (roll >= chance) continue;
       let kind = P.list[P.list.length - 1][0];
