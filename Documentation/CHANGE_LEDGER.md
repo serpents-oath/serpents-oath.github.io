@@ -25,7 +25,12 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Why:** Roy 06.11 (round 5): warrior B, archer C, rogue B "but it must be improved, it doesn't look good enough", wizard A "but I
   want this whole area to be a bit darker in general, including the trees, including everything ... the temple's angle, though, A is
   really good ... also make the temple itself inside darker, so it fits its exterior better"; the arena and grove maps less empty.
-- **Verification:** see the next commit's line.
+- **Verification:** a scratch harness on the four picks (Hebrew): master hidden in the village, npcPos = entrance, 3 villagers
+  talking and pointing at it, goal arrow, into the master's map and out (gate and walking out), the master's own talk, no page
+  errors: warrior 12/12, archer 12/12, rogue 12/12, mage 11/11; `?mastervil=all`: four villages (B C B A) built with entrances
+  and folk, the wizard's village darker (sun x.63, sky light x.79 against the warrior's, lamps lit), the quarter dimmer, no
+  errors 8/8. `tests/audio33b.mjs realms` 4/4 (town temple interior unchanged), `tests/jobs_places.mjs game` 47/47. Sheet:
+  previews/master-villages-final.png.
 
 ## 2026-11-06 — The four masters' villages, round 4: each master's own map, entered from the village (branch `mastervil`, dev flag only)
 - **Changed:** new `js/online/masterarea.js`: each master keeps a map of their own, entered like the game's other maps
