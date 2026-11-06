@@ -3,6 +3,17 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — The four masters' villages, phase 1: mockups behind a dev flag (branch `mastervil`)
+- **Changed:** new `js/online/mastervil.js` (online, dev only): `?mode=online&play=1&mastervil=<warrior|archer|rogue|mage>:<A|B|C>`
+  swaps that master's hall build (jobplaces.js) for a concept village + temple, flattens a wider pad, moves the hall's people and
+  poses the master (throne, bema, kneeling, drawing a bow, on a platform / beam / tower, at the Hekataion, on the tripod).
+  10 concepts (warrior A-C, archer A-C, rogue A-B, mage A-B). `main.js`: one guarded import after installJobPlaces; without the
+  flag nothing changes. Live halls, positions, map, server untouched.
+- **Why:** Roy 06.11: the masters stand "in the middle of nowhere"; wants a themed small village and a real temple per master,
+  chosen from mockups. Sheets: /mnt/project-files/serpents-oath/previews/master-villages-{warrior,archer,rogue,wizard}.png.
+- **Verification:** in-engine screenshots of every concept (headless Chromium, noon, no HUD); normal online pages (no flag) load
+  as before. No colliders/map/NPC paths yet (phase 2, after Roy picks).
+
 ## 2026-11-06 — Monster sounds, phase 2: each foe's own hit / knock / kill (branch `deathsfx`)
 - **Changed:** Roy's picks wired in. `js/deathvoice.js`: `DV_PICK` (the one per-family table of the kill sound, B for all),
   `dieDef` (+10%, bosses / giants x1.9 more, a fade-away: releases x1.7 and +.14 reverb), `DV_HURT` / `hurtDef` (hit and knock
