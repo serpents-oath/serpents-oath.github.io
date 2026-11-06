@@ -3,6 +3,17 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — The four masters' villages, phase 1b: art pass on all 10 mockups (branch `mastervil`, dev flag only)
+- **Changed:** `js/online/mastervil.js` kit: ground painted as biomes through a dev-only `mv` spec in `jobbiome.js` (ragged
+  discs, rects, lanes; the worker rebuilds it from the same spec), laid flagstones / rings / stepping stones, tufts, flowers,
+  litter, pebbles, puddles, dry-stone walls, fences, yards (pens, coops, gardens, groves, wood piles, wells), offerings,
+  laundry, clutter (`props.js` new `DRESS` export of the kit's amphora / crate / barrel / bale / bush / flowers / pot /
+  olive / cypress); `texturize` on everything built here; fire glow sprites, smoke and embers, lamps; motes (dust, leaves,
+  fireflies, embers, mist); a per-place post grade. Perf: statues baked with the static parts, critters batched.
+- **Why:** Roy 06.11: "invest more in the graphics / detail / texture of all the areas around".
+- **Verification:** in-engine renders of all 10 (before/after), main-pass draw calls measured per concept (report); normal
+  online start without the flag unchanged (the hook only reads `mv` when the flag passes it).
+
 ## 2026-11-06 — The four masters' villages, phase 1: mockups behind a dev flag (branch `mastervil`)
 - **Changed:** new `js/online/mastervil.js` (online, dev only): `?mode=online&play=1&mastervil=<warrior|archer|rogue|mage>:<A|B|C>`
   swaps that master's hall build (jobplaces.js) for a concept village + temple, flattens a wider pad, moves the hall's people and
