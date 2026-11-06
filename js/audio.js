@@ -1455,7 +1455,7 @@ const SFX = {
     A.tone(t, { fc: [[0, big ? 110 : 150], [.35, big ? 28 : 38]], a: .002, d: big ? .6 : .4, v: big ? .7 : .55 });
     A.nz(t, { buf: 'pink', type: 'lowpass', fc: [[0, 3000], [.5, 200]], a: .003, d: .45, v: .45 });
     A.nz(t + .02, { type: 'bandpass', q: 2, fc: [[0, 2400], [.3, 500]], d: .3, v: .22 });
-    A.pl(t + .03, [38, 45, 41][Math.random() * 3 | 0], .3, 'kith');
+    // (Roy 06.11: the kithara string that rang on every kill is gone; nothing in the game plays kill_blow any more, deathvoice.js)
     if (big) { A.metal(t, 98, [1, 1.6, 2.3], [.5, .35, .2], [1, .7, .5], .1); A.crk(t + .05, .5, [50, 6], .3, 1500, 'bandpass', 1); }
   } },
   // weapon specials when they trigger

@@ -724,7 +724,7 @@ export class Boss extends Enemy {
     const g = this.g; this.hp = 0; this.dying = 0; this.act = null; this.clearFx(); this.flashT = 0; this.restoreMats();
     this.st.act = 'idle'; this.st.ph = 'idle';
     for (const a of this.adds) if (!a.dead) a.die();
-    sfx('kill_blow', null, { heavy: true }); sfx('boss_roar', 'rumble', { vol: .8 }); g.shake?.(.6); g.flash?.(.4, '#ffffff');
+    g.sound?.enemyDie?.(this); sfx('boss_roar', 'rumble', { vol: .8 }); // (Roy 06.11: its own kill groan, no kill_blow string) g.shake?.(.6); g.flash?.(.4, '#ffffff');
     this.drawHp(); this.hideBar();
     this.dead = true; this.bar.removeFromParent();
     g.onEnemyKilled?.(this);

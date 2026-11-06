@@ -1584,9 +1584,9 @@ export class Enemy extends Actor {
       if ((this.state === 'windup' || this.state === 'aim' || this.state === 'leapWind') && !heavy) { this.state = 'stagger'; this.t = .3; }
       if ((heavy || o.stagger) && this.state !== 'exposed') { this.state = 'stagger'; this.t = o.stagger || .45; }
     }
-    if (!o.dot) g.hitReact?.hit(this, amount, from, o); // v31b (Roy): over 10% of its life, its own flinch; its own hurt sound (hitreact.js)
+    if (!o.dot) g.hitReact?.hit(this, amount, from, o, (o.knock ?? 1) > 0 && (heavy || o.stagger || (o.knock ?? 1) > 1.2) && !this.T.heavy && !this.T.turret); // (5th: a blow that sends it flying back, Roy 06.11's 'knock' cry) v31b (Roy): over 10% of its life, its own flinch; its own hurt sound (hitreact.js)
     if (o.stun) { if (this.feat) this.endFeat(); this.stunT = Math.max(this.stunT, o.stun); this.state = 'chase'; }
-    if (this.hp <= 0) { sfx('kill_blow', null, { heavy: this.T.heavy || this.elite || this.T.boss }); this.die(); }
+    if (this.hp <= 0) this.die(); // (Roy 06.11: no generic kill sound: its own kill groan plays from its death, sound.js enemyDie)
     return true;
   }
   // the blow's sound: o.snd names an impact kind (bash, crush, magic, water...), else the weapon style;
@@ -1614,7 +1614,7 @@ export class Enemy extends Actor {
     if (this.dead) return;
     if (this.feat) { const S = this.feat; this.feat = null; S.tele?.kill(); this.rig.root.visible = true; }
     if (this.mabS) this.g.mdb?.abilityEnd(this, true);
-    this.dead = true; audio.sfxPlay('die');
+    this.dead = true; // (Roy 06.11: SFX.die is gone; sound.js enemyDie plays its own kill groan)
     const g = this.g;
     // a hydra's whelp: where it falls, smaller heads wriggle free
     const Sp = this.T.split;

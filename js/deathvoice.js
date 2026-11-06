@@ -1,25 +1,31 @@
 // Roy 06.11: "Get rid of that string sound every time a monster dies. Every monster should get its own sound that suggests a
 // really, really soft 'groan' of how that monster would sound (wolf, boar and so on). Bigger beasts can get a deeper groan,
 // but again super soft. Send me a few options and I'll choose."
+// Roy 06.11 (phase 2): "B for all for now, we may change later. Bosses can get a bit stronger, giants the same. Look at how
+// it is in MapleStory." / "Each monster is supposed to have 3 sounds: 1. a hit where it doesn't fly back, 2. a hit where it
+// flies back (knockback), 3. the kill." / "The kill sound should be a bit stronger, about 10%, and with a fadeaway."
 //
-// PHASE 1 (options only): nothing imports this file yet. Each family has three candidates (A / B / C) for Roy to audition
-// (the audition page inlines this file). Once he picks, the chosen ones are wired in (audio.js addSfx + sound.js enemyDie)
-// and the kithara pluck in audio.js SFX.kill_blow goes.
-//
-// The string sound today: audio.js SFX.kill_blow layers A.pl(t + .03, 38|45|41, .3, 'kith'), a low Karplus-Strong kithara
-// string that rings ~3 s, on every kill (entities.js Enemy.hit when hp <= 0; boss.js / isle_foes.js / ferry.js at a boss's
-// end). Each death also plays SFX.die and sound.js enemyDie's mon_voice 'die'.
+// So every monster has the MapleStory set of three, all in its family's voice:
+//   hit    a light, short, very soft cry: a blow that does not knock it back (MON_HURT[fam].hit)
+//   knock  a fuller, longer yelp-grunt: a blow that knocks it back (MON_HURT[fam].knock)
+//   die    its kill groan, the family's pick in DV_PICK (A / B / C of DEATH_VOICES), +10% (DV_DIE_GAIN), bosses and giants
+//          ~+5.6 dB more (DV_BIG_GAIN), with a fade-away (DV_FADE: a longer smooth release and more reverb tail)
+// and nothing generic plays over a death any more (no kill_blow and its kithara string, no SFX.die, no mon_voice 'die').
+// sound.js registers DV_SFX (dv_hit_<fam>, dv_knock_<fam>, dv_die_<fam>) and plays them: SoundDirector.enemyDie (every foe's
+// death, campaign, online and kills by other players), monHit (hitreact.js decides hit or knock), deathAt (the Kraken).
+// To switch a family's kill to A or C: one letter in DV_PICK.
 //
 // Every candidate is a pure scheduling function f(A, t, o) in the game's own SFX style: it only calls the audio.js engine's
 // A.tone / A.nz / A.crinkle (WebAudio synthesis, no samples) at time t, and returns nothing. o (all optional):
 //   k  pitch factor (audiodata.js MONSTER_SIZES k: tiny 1.9 ... colossal .34; 1 = medium)
 //   w  weight (MONSTER_SIZES w: tiny .35 ... colossal 2.1): bigger = deeper, a little longer, a touch fuller (still soft)
-// Rules for all of them: soft attacks (>= 25 ms), smooth exponential releases, no clicks or bright transients, well under a
-// second (the biggest ~0.9 s), and quieter than the current death sound (tools: the audition page's offline check).
+//   g  a level factor (the die gains below)
+// Rules for all of them: soft attacks (>= 20 ms), smooth exponential releases, no clicks or bright transients, short, and
+// quieter than the old death sound (the audition page's offline check: scratchpad tools/measure.mjs, tests/deathvoice.mjs).
 
 const cl = (x, a, b) => Math.max(a, Math.min(b, x));
 // size -> pitch, length and level factors
-const sz = (o = {}) => { const w = cl(o.w ?? 1, .3, 2.4), k = cl(o.k ?? 1, .3, 2); return { k, w, L: cl(.78 + .22 * w, .8, 1.3), V: 2 * (.85 + .15 * Math.min(w, 2)) }; };
+const sz = (o = {}) => { const w = cl(o.w ?? 1, .3, 2.4), k = cl(o.k ?? 1, .3, 2); return { k, w, L: cl(.78 + .22 * w, .8, 1.3), V: 2 * (.85 + .15 * Math.min(w, 2)) * cl(o.g ?? 1, .1, 4) }; };
 // a breath: filtered noise gliding from f0 to f1 (pink by default), soft in and out
 function breath(A, t, { f0, f1 = f0, q = 1, a = .05, d = .4, v = .1, buf = 'pink', type = 'bandpass', am }) {
   A.nz(t, { buf, type, q, fc: [[0, f0], [a + d, f1]], a, d, v, am });
@@ -272,3 +278,58 @@ export function deathFamilyOf(fam, type = '', T = {}) {
   if (fam === 'beast') return /boar|swine|pig|tusk/.test(nm) ? 'swine' : 'hoofed';
   return { rodent: 'critter', insect: 'chitin', shell: 'chitin' }[fam] || (DV_FAMILIES[fam] ? fam : 'humanoid');
 }
+
+// ---------------------------------------------------------------- phase 2: the picks and the hit / knock cries
+// THE TABLE: each family's kill sound (A, B or C of DEATH_VOICES). Roy 06.11: B for all, for now.
+export const DV_PICK = { canine: 'B', feline: 'B', swine: 'B', hoofed: 'B', bear: 'B', critter: 'B', avian: 'B', serpent: 'B', chitin: 'B',
+  marine: 'B', slime: 'B', plant: 'B', fire: 'B', undead: 'B', spirit: 'B', humanoid: 'B', stone: 'B', giant: 'B', boss: 'B' };
+export const DV_DIE_GAIN = 1.1; // Roy: the kill a bit stronger, about 10%
+export const DV_BIG_GAIN = { boss: 1.9, giant: 1.9 }; // ~+5.6 dB on top (Roy: "bosses can get a bit stronger, giants the same")
+export const DV_FADE = { d: 1.7, rv: .14 }; // the fade-away: every release of the kill x1.7 (a soft exponential tail), +.14 reverb
+// the engine as the voice sees it, with every release stretched (fc glides keep their timing: the tail rests on the last pitch)
+const fadeA = (A, k) => { const F = Object.create(A); F.tone = (t, o) => A.tone(t, { ...o, d: (o.d ?? .2) * k }); F.nz = (t, o) => A.nz(t, { ...o, d: (o.d ?? .1) * k }); return F; };
+export function dieDef(fam, id = DV_PICK[fam] || 'B') {
+  const D = (DEATH_VOICES[fam] || DEATH_VOICES.humanoid)[id], G = DV_DIE_GAIN * (DV_BIG_GAIN[fam] || 1);
+  return { rv: D.rv + DV_FADE.rv, vol: D.vol, gap: .03, grp: 'mon', f(A, t, o = {}) { D.f(fadeA(A, DV_FADE.d), t, { ...o, g: (o.g ?? 1) * G }); } };
+}
+// the hit and knock cries: B's own voice (its wave, pitch, formants, breath), short (hit ~.14 s) or a yelp that rises and
+// falls (knock ~.3 s). w: wave ('sine' = a plain hum), p: [start, end] Hz at medium size, form: [F, q, gain], v: voice level,
+// br: [f0, f1, q, level, buf, type] a breath under it; hv / kv: the level they play at (sfxPlay vol, measured: DV_TARGET
+// minus 8 dB for a hit, minus 4 for a knock)
+export const DV_HURT = {
+  canine: { w: 'triangle', p: [520, 300], form: [[900, 1.5, 1], [1700, 2, .4]], v: .03, vib: [6, 25, .05], hv: 0.8, kv: 0.68 },
+  feline: { w: 'triangle', p: [340, 250], form: [[700, 1.4, 1], [1300, 2, .45]], v: .03, hv: 1.08, kv: 0.96 },
+  swine: { w: 'sawtooth', p: [170, 105], form: [[450, 2, 1], [950, 3, .35]], v: .04, am: [20, .4], br: [500, 300, 1, .06, 'brown', 'lowpass'], hv: 0.56, kv: 0.43 },
+  hoofed: { w: 'sawtooth', p: [130, 85], form: [[400, 2, 1], [820, 2.5, .45]], v: .035, vib: [6.5, 18, .05], hv: 1.27, kv: 1.14 },
+  bear: { w: 'sawtooth', p: [92, 58], form: [[320, 1.8, 1], [620, 2.2, .5]], v: .04, hv: 1.05, kv: 0.96 },
+  critter: { w: 'triangle', p: [1100, 750], form: [[1800, 1.5, 1]], v: .07, am: [28, .55], hv: 0.55, kv: 0.45 },
+  avian: { w: 'triangle', p: [850, 480], form: [[1400, 2.5, 1], [2300, 3, .3]], v: .07, hv: 0.42, kv: 0.35 },
+  serpent: { w: 'sine', p: [120, 80], v: .04, br: [1400, 900, 1, .055], hv: 0.28, kv: 0.26 },
+  chitin: { w: 'triangle', p: [2000, 1200], form: [[2400, 2, 1]], v: .06, am: [42, .7], hv: 0.46, kv: 0.35 },
+  marine: { w: 'sine', p: [190, 120], v: .04, am: [6, .4], br: [700, 350, 1, .03], hv: 0.3, kv: 0.27 },
+  slime: { w: 'sine', p: [150, 95], v: .045, am: [11, .7], hv: 0.24, kv: 0.26 },
+  plant: { v: 0, br: [2600, 1000, .8, .06], hv: 1.74, kv: 1.5 },
+  fire: { w: 'sawtooth', p: [115, 72], form: [[380, 1.2, 1]], v: .03, br: [2000, 1300, 1.2, .035], hv: 1.08, kv: 0.97 },
+  undead: { w: 'triangle', p: [165, 110], form: [[450, 2.2, 1], [800, 3, .4]], v: .08, hv: 0.7, kv: 0.63 },
+  spirit: { v: 0, br: [1600, 500, 4, .2], hv: 1.13, kv: 0.93 },
+  humanoid: { w: 'sawtooth', p: [135, 95], form: [[620, 3, 1], [1150, 4, .55], [2400, 5, .15]], v: .03, br: [900, 600, 1.3, .03], hv: 1.62, kv: 1.45 },
+  stone: { w: 'sine', p: [95, 62], v: .04, hv: 0.33, kv: 0.31 },
+  giant: { w: 'sawtooth', p: [74, 46], form: [[360, 2.2, 1], [700, 3, .45]], v: .04, hv: 1.68, kv: 1.72 },
+  boss: { w: 'sawtooth', p: [62, 38], form: [[300, 2, 1], [640, 2.6, .45]], v: .042, vib: [4.5, 15, .05], hv: 1.48, kv: 1.33 },
+};
+export function hurtDef(fam, knock) {
+  const S = DV_HURT[fam] || DV_HURT.humanoid;
+  return { rv: knock ? .16 : .1, vol: knock ? S.kv : S.hv, gap: .04, grp: 'mon', f(A, t, o) {
+    const s = sz(o), d = (knock ? .3 : .14) * s.L, a = knock ? .025 : .02, lv = knock ? 1.25 : .9;
+    if (S.v) {
+      const p0 = S.p[0] * s.k, p1 = S.p[1] * s.k, fc = knock ? [[0, p0], [d * .3, p0 * 1.18], [d, p1 * 1.05]] : [[0, p0 * 1.06], [d, (p0 + p1) / 2]];
+      if (S.w === 'sine') hum(A, t, { fc, a, d, v: S.v * s.V * lv, am: S.am });
+      else vox(A, t, { w: S.w, fc, a, d, v: S.v * s.V * lv, form: S.form.map(([F, q, gg]) => [F * s.k, q, gg]), am: S.am, vib: knock ? S.vib : undefined });
+    }
+    if (S.br) { const [f0, f1, q, bv, buf, type] = S.br; breath(A, t, { f0: f0 * s.k, f1: f1 * s.k, q, a, d: d * .9, v: bv * s.V * (knock ? 1.2 : .8), buf, type }); }
+  } };
+}
+// every sound the game registers (sound.js): dv_hit_<fam>, dv_knock_<fam>, dv_die_<fam>
+export const DV_SFX = Object.fromEntries(Object.keys(DV_FAMILIES).flatMap((f) => [['dv_hit_' + f, hurtDef(f, false)], ['dv_knock_' + f, hurtDef(f, true)], ['dv_die_' + f, dieDef(f)]]));
+// the size a family's voice is played at: a boss at least colossal, a giant at least huge (what the levels were set for)
+export const DV_MIN_SIZE = { boss: 'colossal', giant: 'huge' };
