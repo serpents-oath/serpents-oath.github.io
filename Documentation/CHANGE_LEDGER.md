@@ -18,7 +18,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Verification:** a scratch harness on A and B (online dev start, `&mastervil=mage:A|B`, en/he/es): master hidden outside, npcPos =
   door, 3 villagers built and talking through the dialogue, pointing within .2 rad of the door, goal arrow + map goal on the door and
   cleared inside, the interior entered with her rig (and `g.speakers`), her own choice menu, out again at the door, no page errors.
-  `tests/audio33b.mjs realms` and `tests/jobs_places.mjs game` (see the commit). Wizard sheet redone (exterior, villager pointing,
+  `tests/audio33b.mjs realms` 4/4 (a town temple interior unchanged) and `tests/jobs_places.mjs game` 47/47. Wizard sheet redone (exterior, villager pointing,
   her inside). There is no mage C concept (A and B only).
 
 ## 2026-11-06 — The four masters' villages, phase 1b: art pass on all 10 mockups (branch `mastervil`, dev flag only)
