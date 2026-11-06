@@ -52,12 +52,15 @@ export const MB_QUEST = { warrior: 'q_job_war_4', archer: 'q_job_arc_4', rogue: 
 export const questOf = (job, path) => (job === 'mage' ? 'q_job_mag_4_' + (path === 'asclepius' ? 'asclepius' : 'hecate') : MB_QUEST[job]);
 export const PATH_KEY = { hecate: 'circe', asclepius: 'iaso' };
 export const keyOf = (job, path) => (job === 'mage' ? PATH_KEY[path] || 'circe' : { warrior: 'kallimachos', archer: 'atalanta', rogue: 'autolycus' }[job]);
-// hp / dmg: x the boss's own scaling (pacing.js monsterStats, a named boss of her level); speed m/s; want: the distance she keeps
+// hp / dmg: x the boss's own scaling (pacing.js monsterStats, a named boss of her level); speed m/s; want: the distance she keeps.
+// Tuned against a level-155 character of the path at job 3 in on-level gear (gearUp; tests/masterboss.mjs prints the numbers):
+// her hit points come to about 230 of that character's plain blows (78 at x1: about 3-4 minutes with skills, between dodges), and a
+// x1 blow takes 12-14% of her life after guard (the warrior's guard and shield are higher: x2.3 there; a big one: 30-35%), so standing in four or five marks ends the try
 export const TUNE = {
-  warrior: { hp: 1, dmg: 1, speed: 4.4, want: 2.6, radius: .9 },
-  archer: { hp: 1, dmg: 1, speed: 5.2, want: 11, radius: .8 },
-  rogue: { hp: 1, dmg: 1, speed: 5.6, want: 2.4, radius: .8 },
-  mage: { hp: 1, dmg: 1, speed: 3.6, want: 10, radius: .8 },
+  warrior: { hp: 3, dmg: 2.3, speed: 4.4, want: 2.6, radius: .9 },
+  archer: { hp: 3, dmg: 1.6, speed: 5.2, want: 11, radius: .8 },
+  rogue: { hp: 3, dmg: 2, speed: 5.6, want: 2.4, radius: .8 },
+  mage: { hp: 2.6, dmg: 2, speed: 3.6, want: 10, radius: .8 },
 };
 export const PHASE_AT = { warrior: [.66, .33], archer: [.66, .33], rogue: [.66, .33], mage: [.6, .3] };
 // the authored base the scaling starts from (as BOSSES.kampe's): hp and the blow all her moves are multiples of
@@ -328,7 +331,7 @@ class MasterClone extends Enemy {
     if (this.dead) return; const g = this.g, p = g.player, B = this.boss2; if (!p || p.dead || !B || B.dead) { this.die(); return; }
     const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z); this.faceTo(p.pos, 1 - Math.pow(.02, dt)); this.ast.moving = false;
     if (d > 6) { const a = angTo(this.pos, p.pos), sp = 4.2; const q = B.inArena(this.pos.x + Math.sin(a) * sp * dt, this.pos.z + Math.cos(a) * sp * dt, 1); this.moveBy(q.x - this.pos.x, q.z - this.pos.z); this.ast.moving = true; }
-    this.cd -= dt; if (this.cd <= 0) { this.cd = 2.4 + Math.random() * 1.4; MOVES.rogue.knives(B, this.pos, angTo(this.pos, p.pos), 3, .5); }
+    this.cd -= dt; if (this.cd <= 0) { this.cd = 2.4 + Math.random() * 1.4; MOVES.rogue.fan(B, this.pos, angTo(this.pos, p.pos), 3, .5); }
     this.ast.look = p.pos; animateRig(this.rig, dt, this.ast); this.sync();
   }
 }
@@ -470,7 +473,7 @@ export const MOVES = {
     pick: (B, d) => d < 4.5 ? [['slash', 3], ['backstab', 1.4], ['poison', 1], ['knives', 1]]
       : [['knives', 3], ['poison', 2], ['backstab', 2], ['slash', .3]],
     onPhase(B, ph) { if (ph === 2) MOVES.rogue.split(B); if (ph === 3) { B.g.flash?.(.6, '#000000'); B.night = true; } },
-    knives(B, from, a, n, mul = .7) { const sp = .17; for (let i = 0; i < n; i++) shot(B, 'bronze', from, a + (i - (n - 1) / 2) * sp, mul); },
+    fan(B, from, a, n, mul = .7) { const sp = .17; for (let i = 0; i < n; i++) shot(B, 'bronze', from, a + (i - (n - 1) / 2) * sp, mul); },
     split(B) { const g = B.g, C = B.center; for (let i = 0; i < 2; i++) { const a = i * Math.PI + Math.random(), x = C.x + Math.sin(a) * 7, z = C.z + Math.cos(a) * 7; const c = new MasterClone(g, B.type, x, z, { level: B.level, boss2: B }); g.enemies.push(c); B.clones.push(c); g.fx.spawn(tmp.set(x, c.pos.y + 1, z), 30, { colors: ['#b48cff', '#2a1a3a', '#e8d8ff'], speed: 4, life: .8, gravity: -1 }); } sfx('smoke', 'magic'); },
     slash: {
       begin(B, A) { A.wind = B.phase > 1 ? .45 : .55; A.end = A.wind + .5; A.pose = 'swing'; A.combo = Math.random() < .5 ? 0 : 1; A.a = angTo(B.pos, B.g.player.pos); A.tele = B.g.proj.cone(B.pos.x, B.pos.z, A.a, 3.6, .9); },
@@ -479,8 +482,8 @@ export const MOVES = {
     knives: {
       begin(B, A) { const g = B.g; A.n = [5, 7, 7][B.phase - 1]; A.a = angTo(B.pos, g.player.pos); A.fan = Array.from({ length: A.n }, (_, i) => (i - (A.n - 1) / 2) * .17); A.wind = .6; A.end = A.wind + (B.phase === 3 ? .9 : .45); A.pose = 'swing'; A.combo = 1; A.tele = g.proj.lane(B.pos.x, B.pos.z, A.a, 16, .6, { fan: A.fan }); },
       step(B, A, dt) { B.facing = A.a; if (!A.struck) { if (A.t < A.wind * .5) { A.a = lerpAng(A.a, angTo(B.pos, B.g.player.pos), 1 - Math.pow(.05, dt)); A.tele.move(B.pos.x, B.pos.z, A.a); } A.tele.set(A.t / A.wind); }
-        if (!A.struck && A.t >= A.wind) { A.struck = true; A.tele.kill(); MOVES.rogue.knives(B, B.pos, A.a, A.n); }
-        if (B.phase === 3 && A.struck && !A.two && A.t >= A.wind + .4) { A.two = true; MOVES.rogue.knives(B, B.pos, angTo(B.pos, B.g.player.pos) + .085, A.n); } },
+        if (!A.struck && A.t >= A.wind) { A.struck = true; A.tele.kill(); MOVES.rogue.fan(B, B.pos, A.a, A.n); }
+        if (B.phase === 3 && A.struck && !A.two && A.t >= A.wind + .4) { A.two = true; MOVES.rogue.fan(B, B.pos, angTo(B.pos, B.g.player.pos) + .085, A.n); } },
     },
     poison: {
       begin(B, A) { A.wind = .55; A.end = 1.4; A.pose = 'swing'; A.combo = 2; },
@@ -499,7 +502,7 @@ export const MOVES = {
     },
     clones: {
       begin(B, A) { A.wind = .6; A.end = 1.4; A.pose = 'raise'; },
-      step(B, A) { if (!A.struck && A.t >= A.wind) { A.struck = true; if (B.clones.length < 2) MOVES.rogue.split(B); else MOVES.rogue.knives(B, B.pos, angTo(B.pos, B.g.player.pos), 9); } },
+      step(B, A) { if (!A.struck && A.t >= A.wind) { A.struck = true; if (B.clones.length < 2) MOVES.rogue.split(B); else MOVES.rogue.fan(B, B.pos, angTo(B.pos, B.g.player.pos), 9); } },
     },
     flurry: { // Hermes' night: five dashes across the arena, each shown as a lane a beat before
       begin(B, A) { A.wind = .5; A.end = 999; A.i = 0; A.n = 5; A.pose = null; A.next = .5; smoke(B); B.hidden2 = true; sfx('smoke', 'magic'); },
@@ -704,7 +707,7 @@ export function installMasterBoss(g, { ui } = {}) {
   }
   // ---- dev: ?masterboss=warrior|archer|rogue|mage[&mbpath=asclepius][&mblvl=155]: a job-3 character of that path, the quest on its
   // last step, the duel at once
-  async function dev(job, { path = null, lvl = 155 } = {}) {
+  async function prep(job, { path = null, lvl = 155 } = {}) {
     path = job === 'mage' ? (path === 'asclepius' ? 'asclepius' : 'hecate') : null;
     for (let i = 0; i < 6000 && !(g.state === 'play' && g.jobs && g.quests && g.jobPlaces && g.onlineStats && g.player?.rig && !g.cutscene); i++) await frames(5);
     const { devServer } = await import('../jobsdev.js'), { JOB_STATS, pointsTotal, TIER_LEVEL } = await import('../balance.js'), { JOB_SKILLS } = await import('../jobskills.js');
@@ -721,10 +724,13 @@ export function installMasterBoss(g, { ui } = {}) {
     const qid = questOf(job, path), Qs = g.quests; if (!Qs.act[qid]) Qs.begin(qid, PEOPLE[keyOf(job, path)].n);
     const q = Qs.act[qid] && (await import('../../quests.js')).QUESTS.find?.((x) => x.id === qid);
     for (let i = 0; i < 12 && Qs.extStep(qid) !== 'back'; i++) Qs.advance(q || { id: qid });
-    if (g.flags) g.flags.mbDev = job;
-    return start(job, { path, onWin: async () => { Qs.advanceExt(qid, 'back'); await g.jobs.chiron.advance(null); } });
+    return { qid, path };
   }
-  const api = g.masterBoss = { start, end, gate, dev, won, arenaOf, questOf, keyOf, LINES, TUNE, PHASE_AT,
+  async function dev(job, o = {}) {
+    const { qid, path } = await prep(job, o);
+    return start(job, { path, onWin: async () => { g.quests.advanceExt(qid, 'back'); await g.jobs.chiron.advance(null); } });
+  }
+  const api = g.masterBoss = { start, end, gate, dev, prep, won, arenaOf, questOf, keyOf, LINES, TUNE, PHASE_AT,
     get fight() { return F; }, state: () => F && { job: F.job, path: F.path, state: F.state, phase: F.boss?.phase, hp: F.boss?.hp, maxHp: F.boss?.maxHp, act: F.boss?.act?.kind || null, arena: F.arena } };
   const q = new URLSearchParams(location.search), want = q.get('masterboss');
   if (want && ['warrior', 'archer', 'rogue', 'mage'].includes(want)) dev(want, { path: q.get('mbpath'), lvl: +(q.get('mblvl') || 155) }).catch((e) => console.warn('masterboss dev', e));
@@ -744,6 +750,8 @@ export async function gearUp(g, job, lvl) {
     const b = ids.find((id) => C.BASES[id].cat === slot || C.BASES[id].slot === slot); if (!b) continue;
     const id = C.makeId(b, lvl); C.resolve(id); if (!H.gearOwned.includes(id)) H.gearOwned.push(id); try { H.wear(id); out.armour.push(id); } catch { /* */ }
   }
-  if (job === 'warrior') { const s = ids.find((id) => C.BASES[id].cat === 'shield'); if (s) { const id = C.makeId(s, lvl); C.resolve(id); if (!H.gearOwned.includes(id)) H.gearOwned.push(id); try { H.wear(id); out.off = id; } catch { /* */ } } }
+  // the off hand the weapon takes (a warrior's shield, an archer's arrows, a wand's focus): without arrows a bow is only a club
+  const offs = job === 'warrior' ? ['shield'] : (C.CATS[C.BASES[wid]?.cat]?.offs || []);
+  for (const oc of offs) { const s = ids.find((id) => C.BASES[id].cat === oc); if (!s) continue; const id = C.makeId(s, lvl); C.resolve(id); if (!H.gearOwned.includes(id)) H.gearOwned.push(id); try { H.wear(id); out.off = id; } catch { /* */ } break; }
   p.wearGear?.(); return out;
 }

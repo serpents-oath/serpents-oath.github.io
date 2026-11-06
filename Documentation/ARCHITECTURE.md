@@ -84,7 +84,8 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
 - **Entry:** `client.js` (Auth + PostgREST via fetch), `play.js` (enter/leave world), `layer.js` (installs online
   features, `g.rtFrame`), `realtime.js` (one Supabase Realtime socket, signed position messages; 5/s near others, 1/s when all are >300 m, `?rtnofar`), `authority.js`
   (one runner per shared monster), `shared.js`/`worldclock.js` (same weather/time for all), `netloot.js`, `mobs.js`.
-- **Features:** `jobs*.js` + `jobs/` (4 jobs, tiers, lessons), `stats.js`/`balance.js`, `progress.js` (reports to server),
+- **Features:** `jobs*.js` + `jobs/` (4 jobs, tiers, lessons; `jobs/masterboss.js`: the job-4 duel with the path's master,
+  gating the tier-4 quests' last 'back' step, a solo instance, `g.masterBoss`, arena hook `g.masterBossArena`), `stats.js`/`balance.js`, `progress.js` (reports to server),
   `social/` (friends, party, guild, party frame), `trade.js`, `bank.js`, `craft/`, `chat.js`/`translate.js`,
   `remotefx.js` (others' skill VFX), `overhead.js` (names), `staffrole.js` (role from server), anti-cheat `acnotice.js`/`vacwatch.js`.
 - **Dev:** `jobsdev.js` is an in-page stand-in of server RPCs for `?mode=online&play=1` and tests.
