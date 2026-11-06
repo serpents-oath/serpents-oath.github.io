@@ -3,6 +3,27 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — Trees: a tree kit, more kinds and sizes, denser land (branch `trees`, base 74a9b53)
+- **Changed:** `js/treekit.js` (new): eight Greek species, two shapes each, from the wild's own parts (layered leaf clumps,
+  knuckled bark, root flares, the leaf/bark shader): sapling (young broadleaf / young cypress, walk-through), fig, bay laurel,
+  twisted dead tree / lightning-split snag, holm oak (and a wind-sheared one), Lombardy and white poplar (~11 m), and two
+  landmarks: the ancient olive (~8 m tall, ~11 m wide, hollow) and the ancient cypress (~21 m, single or twin). `TREE_KIT`
+  catalogue (size class, height, collider). `js/chunks.js`: the kit in the vegetation geometry; the old trees come in ages by
+  a hash of the spot (young x.62-.78, old x1.18-1.35, colliders scale with them); `Chunk.grove`, a planting pass on its own
+  random stream (8 m cells): denser woods, pine woods, meadows, olive land, scrub hills (x1.6 above 28 m), rows of cypress /
+  poplar / plane 6.5-10.5 m off the roads, olives/figs/cypresses/laurels in a ring just outside villages and towns; it keeps
+  6+ m from road centres, off paving, fields, town ground, water and the sites' reserved yards (2.5 m ring), and off every
+  trunk; one shape a chunk for the kit's kinds (one draw each). Landmarks on the tall trees' pass (`TALL_P`, appended).
+  The poplar and the landmarks use the tall trees' material (gentle whole-tree sway, see-through window). `vegKit()` now
+  also returns `tallMat`, `tall(kind)`, `kinds`; `citykit.js buildTrees` plants any kind (the master-village mockups can
+  reuse it); `poi.js` town/village yards also get figs, laurels and poplars (same random draws).
+- **Why:** Roy 06.11: "more trees, in more sizes, more kinds, more impressive, more detailed".
+- **Perf (headless swiftshader, quality high, master vs trees):** old wood (-718,-3218): trees 992 -> 1464, draws 60 -> 68,
+  tris 2.24M -> 2.38M, render submit 4.0 -> 4.1 ms; olive country (-2094,952): trees 727 -> 905, draws 68 -> 69; Elaia
+  219 -> 264 trees, draws 153 -> 152; online start 385 -> 448 trees, draws 101 -> 101.
+- **Verification:** `trees.mjs` 26/26, `chunk_worker.mjs` 45/0 (worker = page, bit for bit), `city_exits.mjs`
+  28/0, `startisle_flow.mjs` 45/0; `npc_overlap.mjs` 11/1: online Rhodos' priest of Aeolus inside a prop, the same
+  failure on master (pre-existing, not trees). Sheet: previews/trees.png.
 ## 2026-11-06 — Quest marks: gold '!', gold '?', grey '?', and the arrow for things (branch `questmarks`)
 - **Changed:** `js/marks.js` HeadMarks: one mark a person, three kinds: '!' (gold, pulsing: a new quest at her level),
   '?' (gold, pulsing: done, the reward / the step ends with her), 'wait' (grey, still '?': under way); the dim '!' + level
