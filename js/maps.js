@@ -166,7 +166,7 @@ export class WorldMap {
     // (the minimap puts them on their spots; the world map lines them up under the town's name: ax/az, i of n)
     for (const S of g.poiTowns || []) {
       const tr = g.tradeSpots?.(S) || [], P = T.PLACES[S.id] || S.p;
-      tr.forEach((m, i) => out.push({ id: 'trade_' + S.id + '_' + m.role, kind: m.role, x: m.x, z: m.z, ax: P.x, az: P.z, i, n: tr.length, name: t(S.p.name), text: m.text, known: true }));
+      tr.forEach((m, i) => out.push({ id: 'trade_' + S.id + '_' + m.role, kind: m.role, x: m.x, z: m.z, ax: P.x, az: P.z, i, n: tr.length, town: S.id, name: t(S.p.name), text: m.text, known: true }));
     }
     // caves (poi.js planCaves): all of them, from the start (round 31)
     for (const c of g.caves || []) out.push({ id: c.id, kind: 'cave', x: c.x, z: c.z, name: t(c.name), sub: g.flags?.['cave_' + c.id] ? t(L('נחקרה', 'Explored')) : '', known: true });
@@ -179,7 +179,7 @@ export class WorldMap {
     for (const [id, m] of g.mapPins || []) {
       if (!m || m.x == null || m.z == null) continue;
       const kind = m.kind === 'trader' ? 'merchant' : m.kind || 'landmark';
-      out.push({ id: 'pin_' + id, kind, x: m.x, z: m.z, name: m.name ? t(m.name) : kind === 'merchant' ? t(PIN_NAME.trader) : undefined, sub: m.sub ? t(m.sub) : '', known: true, active: true });
+      out.push({ id: 'pin_' + id, kind, x: m.x, z: m.z, tip: /^dg_/.test(id) ? 'dungeon' : /^bc_/.test(id) ? 'bosscave' : undefined, name: m.name ? t(m.name) : kind === 'merchant' ? t(PIN_NAME.trader) : undefined, sub: m.sub ? t(m.sub) : '', known: true, active: true });
     }
     // a tutorial seller V still has to buy from (story.js sets npc.tutSign): the gold '?' on her spot until she buys (Roy 06.11)
     for (const n of tutSellers(g)) { const at = tutSpot(n); out.push({ id: 'tut_' + (n.id || n.key), kind: 'tutshop', x: at.x, z: at.z, name: t(n.name?.en ? n.name : PIN_NAME.buy), sub: t(PIN_NAME.buy), known: true, active: true }); }

@@ -30,8 +30,8 @@ export const PM = {
   answer: 3000, // ms: I tell a member I have just heard from for the first time where I am, at most this often
 };
 const TX = {
-  member: L('חבר בחבורה', 'Party member'),
-  away: L('מכאן', 'from here'),
+  member: L('חבר בחבורה', 'Party member', 'Miembro del grupo'),
+  away: L('מכאן', 'from here', 'de aquí'),
 };
 // member colours: dark, mid, light, highlight. No yellow or gold (the quests, the story), no teal (her own mark)
 export const COLORS = [
@@ -236,7 +236,7 @@ export function createPartyMap(g, { rt }) {
         e.classList.toggle('hidden', px < -30 || py < -30 || px > vr.width + 30 || py > vr.height + 40);
         e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
         const d = me ? fmtDist(Math.hypot(m.x - me.x, m.z - me.z)) : '';
-        if (e._d !== d) { e._d = d; e._b.textContent = d; const s = `${m.name}, ${t(TX.member)}${d ? ', ' + d + ' ' + t(TX.away) : ''}`; e._hit.setAttribute('aria-label', s); e._hit.title = `${m.name} · ${d}`; }
+        if (e._d !== d) { e._d = d; e._b.textContent = d; const s = `${m.name}, ${t(TX.member)}${d ? ', ' + d + ' ' + t(TX.away) : ''}`; e._hit.setAttribute('aria-label', s); e._hit.dataset.tip = m.name; e._hit.dataset.tipSub = `${t(TX.member)}${d ? ' · ' + d : ''}`; } // (the map's hover label, ui.js mapTipFor: Roy 06.11)
       }
       for (const [id, e] of els) if (!seen.has(id)) { e.remove(); els.delete(id); }
       // the legend lists them while any is shown (ui.js rewrites the legend on refresh, so check each frame)
