@@ -2,12 +2,15 @@
 // The look is painted in two layers: baked vertex colours (biome palettes blended across borders, relief shading,
 // snow caps) and a per-pixel ground shader (grass, sand, rock strata, crisp roads, painted cliffs over river banks).
 // Everything added for looks is purely visual: no colliders, no changes to heights the game reads.
+// Trees (Roy 06.11): the species here and the kit in treekit.js; Chunk.plant places the old tables, Chunk.grove (its own
+// random stream) the kit and the denser woods, roadsides, village edges and hills, Chunk.tall the giants and landmarks.
 import * as THREE from './three.module.min.js';
 import { WIND } from './wind.js'; // round 33 (physics): the trees and the grass lean and sway with the world's wind
 import * as T from './terrain.js';
 import { toonRamp, GFX, onGfx, LOOK } from './render.js';
 import { TONE_GLSL, LEAF_GLSL } from './worldpal.js';
 import { ChunkPool } from './chunkpool.js';
+import { treeKitGeometry, TREE_KIT } from './treekit.js'; // Roy 06.11: more kinds and sizes of trees (treekit.js)
 
 export const CS = 64, RES = 32, STEP = CS / RES; // 2 units between vertices
 const V = RES + 1, G = RES + 3; // vertices per side; sampled grid with a one-vertex ring for normals
@@ -727,6 +730,7 @@ function vegGeometry() {
     flowerbed: flowerbedG(0), flowerbed2: flowerbedG(1), drybrush: brushG(false), frostshrub: brushG(true), succulent: succulentG(), snowbirch: birchG(0), snowbirch2: birchG(1), snowbush: snowbushG(),
     crag: cragG(), outcrop: outcropG(),
     grandoak: grandoakG(0), grandoak2: grandoakG(1), blackpine: blackpineG(0), blackpine2: blackpineG(1), titan: titanG(0), titan2: titanG(1), titanfir: titanfirG(0), titanfir2: titanfirG(1), // v31
+    ...treeKitGeometry({ T, part, limb, leaf, clump, trunk, roots, merge, mergeY, ico, octa, deg, K_LEAF, K_BARK }), // Roy 06.11 (treekit.js)
     bush: (() => { const R = T.mulberry(17), P = [], C = ['#203c20', '#335a2c', '#4a7636', '#7aa64e'], band = [0, 1.0]; clump(P, 0, .45, 0, .52, C, band, R, { d: 0 }); P.push(leaf(.4, 0, C[1], { x: .45, y: .3, z: .12, sy: .75, band })); P.push(leaf(.32, 0, C[0], { x: -.35, y: .24, z: -.2, sy: .75, ry: 1.3, band })); return merge(P); })(),
     // maquis of the scrub: grey-olive mounds, a dusty sunlit top
     shrub: (() => { const R = T.mulberry(19), P = [], C = ['#3e4628', '#5a6338', '#737c48', '#959c62'], band = [0, .8]; clump(P, 0, .32, 0, .42, C, band, R, { d: 0, sy: .7 }); P.push(leaf(.32, 0, C[1], { x: .35, y: .22, z: .15, sy: .7, band })); P.push(leaf(.3, 0, C[0], { x: -.3, y: .2, z: -.1, sy: .7, band })); return merge(P); })(),
@@ -752,7 +756,8 @@ function vegGeometry() {
 // collider radius for each kind (0 = walk through)
 const SOLID = { cypress: .4, cypresses: .75, olive: .45, stonepine: .4, oak: .6, pine: .45, dead: .3, fruit: .45, boulder: 1.3, stump: .3, palm: .3, plane: .6, fir: .45, snowfir: .45,
   willow: .5, thin: .18, acacia: .3, dragon: .5, agave: .4, pricklypear: .45, snowbirch: .25, rock: .42, crag: 1.45, outcrop: 2.0, ledge: .75, searock: .85,
-  grandoak: .85, blackpine: .5, titan: 1.75, titanfir: 1.05 }; // v31: the tall trees' trunks
+  grandoak: .85, blackpine: .5, titan: 1.75, titanfir: 1.05, // v31: the tall trees' trunks
+  ...Object.fromEntries(Object.entries(TREE_KIT).filter(([, q]) => q.solid).map(([k, q]) => [k, q.solid])) }; // Roy 06.11: the kit's trunks (the saplings are walked through)
 // what grows where: [kind, chance per 4x4 cell]. (These tables drive the original placement stream: leave them be, add
 // new growth to EXTRA below, which runs on its own stream in the cells these leave empty.)
 const FLORA = {
@@ -790,10 +795,41 @@ const EXTRA = {
 };
 // v31: the tall trees (Chunk.tall): chance per 16 m cell (times the grove noise, but for the lone meadow oaks), the room each
 // needs round it, how far the small growth gives way to its trunk, its size range
-const TALL_KIND = { grandoak: { room: 4, clear: 2.6, s: [.85, 1.18] }, blackpine: { room: 3, clear: 1.8, s: [.85, 1.15] }, titan: { room: 7, clear: 4.6, s: [.88, 1.12] }, titanfir: { room: 5.5, clear: 3.2, s: [.88, 1.12] } };
+const TALL_KIND = { grandoak: { room: 4, clear: 2.6, s: [.85, 1.18] }, blackpine: { room: 3, clear: 1.8, s: [.85, 1.15] }, titan: { room: 7, clear: 4.6, s: [.88, 1.12] }, titanfir: { room: 5.5, clear: 3.2, s: [.88, 1.12] },
+  ancientolive: { room: 6.5, clear: 4.2, s: [.85, 1.15] }, ancientcypress: { room: 4.5, clear: 2.8, s: [.85, 1.12] } }; // (Roy 06.11: the kit's landmarks)
 const TALL_P = { [T.B.FOREST]: [['titan', .04], ['grandoak', .17]], [T.B.PINE]: [['titanfir', .035], ['blackpine', .2], ['grandoak', .02]], [T.B.MEADOW]: [['titan', .004], ['grandoak', .018]],
   [T.B.GARDEN]: [['titan', .02], ['grandoak', .06]], [T.B.ROCK]: [['blackpine', .03]], [T.B.MARSH]: [['grandoak', .012]], [T.B.OLIVE]: [['grandoak', .006]] };
+// Roy 06.11: the kit's landmarks, after the v31 kinds in each draw (so a cell that held a v31 giant still does): the ancient
+// olives of the olive country and the gardens, giant cypresses on the dry hills and by the heroes' graves
+for (const [b, add] of [[T.B.OLIVE, [['ancientolive', .035], ['ancientcypress', .006]]], [T.B.MEADOW, [['ancientolive', .004], ['ancientcypress', .005]]], [T.B.SCRUB, [['ancientolive', .008], ['ancientcypress', .014]]],
+  [T.B.GARDEN, [['ancientolive', .012]]], [T.B.HEROES, [['ancientcypress', .03]]], [T.B.FARM, [['ancientolive', .006]]]]) TALL_P[b] = [...(TALL_P[b] || []), ...add];
 const SETTLE_KINDS = new Set(['city', 'town', 'village', 'home']);
+// Roy 06.11: the old trees come in ages by a hash of the spot: a seventh young (x .62-.78), a few old (x 1.18-1.35)
+const AGED = new Set(['oak', 'pine', 'cypress', 'cypresses', 'olive', 'stonepine', 'plane', 'fir', 'snowfir', 'palm', 'fruit', 'willow']);
+function ageK(x, z) { const q = T.hash2(x * .71 + 3.3, z * .67 - 1.9); return q < .14 ? .62 + q / .14 * .16 : q > .88 ? 1.18 + (q - .88) / .12 * .17 : 1; }
+// the grove pass (Chunk.grove): chance per 8 m cell (k, times the grove noise) and the species' shares, by biome
+const gp = (k, list) => ({ k, list, sum: list.reduce((a, q) => a + q[1], 0) });
+const GROVE_P = {
+  [T.B.FOREST]: gp(.45, [['holmoak', 3], ['oak', 3], ['laurel', 2], ['sapling', 2.5], ['plane', .8], ['poplar', .6]]),
+  [T.B.PINE]: gp(.28, [['pine', 3], ['fir', 1.5], ['holmoak', 1], ['sapling', 1.2], ['twisted', .4]]),
+  [T.B.MEADOW]: gp(.14, [['oak', 2], ['holmoak', 1.5], ['fig', 1], ['poplar', 1.2], ['sapling', 2], ['laurel', .8], ['stonepine', .6]]),
+  [T.B.OLIVE]: gp(.2, [['olive', 3], ['fig', 1.5], ['sapling', 1.2], ['cypress', 1], ['twisted', .3]]),
+  [T.B.FARM]: gp(.05, [['fig', 2], ['poplar', 1.5], ['olive', 1], ['cypress', 1]]),
+  [T.B.SCRUB]: gp(.14, [['holmoak', 2.5], ['laurel', 1.5], ['twisted', 1.2], ['sapling', 1], ['cypress', 1], ['stonepine', .7]]),
+  [T.B.ROCK]: gp(.045, [['twisted', 2], ['holmoak', 1.5], ['pine', 1]]),
+  [T.B.MARSH]: gp(.09, [['poplar', 3], ['laurel', 1], ['plane', 1], ['sapling', 1]]),
+  [T.B.GARDEN]: gp(.12, [['fig', 2], ['laurel', 2], ['poplar', 1], ['fruit', 1], ['cypress', 1]]),
+  [T.B.HEROES]: gp(.06, [['twisted', 2], ['cypress', 2], ['laurel', 1]]),
+  [T.B.DARK]: gp(.06, [['twisted', 3], ['dead', 1]]),
+  [T.B.VOLCANIC]: gp(.02, [['twisted', 1]]),
+};
+const ROAD_DRY = gp(1, [['cypress', 4], ['poplar', 1], ['olive', 1], ['stonepine', 1]]), ROAD_WET = gp(1, [['poplar', 4], ['plane', 1.5], ['cypress', 1]]);
+const EDGE_P = gp(1, [['olive', 3], ['fig', 2], ['cypress', 2], ['laurel', 1.2], ['sapling', 1], ['fruit', .8], ['poplar', .6]]);
+const GROVE_ROAD = new Set([T.B.MEADOW, T.B.OLIVE, T.B.FARM, T.B.SCRUB, T.B.GARDEN, T.B.HEROES, T.B.MARSH, T.B.FOREST]);
+const GROVE_EDGE = new Set([T.B.MEADOW, T.B.OLIVE, T.B.FARM, T.B.SCRUB, T.B.GARDEN, T.B.FOREST, T.B.MARSH, T.B.HEROES]);
+const GROVE_HILL = new Set([T.B.SCRUB, T.B.ROCK, T.B.MEADOW, T.B.OLIVE]);
+// the kit's kinds that take one shape a chunk (grove: one draw a kind), the landmarks split by position as the giants do
+const PER_CHUNK = new Set(['fig', 'laurel', 'twisted', 'holmoak', 'poplar']);
 // a species swapped for its local cousin by a hash of the spot (the placement stream is untouched)
 function swapKind(kind, b, x, z, h, e) {
   const q = T.hash2(x * .23 + 7, z * .29 - 3);
@@ -813,11 +849,13 @@ const TUFT_DRY = ['#a8a062', '#b6ad72', '#948d55', '#8f9a58']; // tufts in a sun
 const FLOWERS = ['#e04848', '#f2e6c4', '#e8a33a', '#b06ad8', '#ffffff', '#f07ab0'];
 // leaf tints per tree so a wood is many greens, not one
 const LEAF_TINTS = ['#ffffff', '#f0ffe0', '#fff4d6', '#e2f4e6', '#ffffff', '#f6ffd0', '#e8f0d8'];
-const TREES = new Set(['oak', 'pine', 'cypress', 'cypresses', 'olive', 'stonepine', 'fruit', 'bush', 'palm', 'plane', 'fir', 'willow', 'thin', 'acacia', 'dragon', 'oleander']);
-const SWAY = new Set(['oak', 'pine', 'cypress', 'olive', 'stonepine', 'fruit', 'dead', 'palm', 'plane', 'fir', 'cypresses', 'willow', 'thin', 'acacia', 'dragon', 'snowfir', 'snowbirch']);
+const TREES = new Set(['oak', 'pine', 'cypress', 'cypresses', 'olive', 'stonepine', 'fruit', 'bush', 'palm', 'plane', 'fir', 'willow', 'thin', 'acacia', 'dragon', 'oleander', 'sapling', 'fig', 'laurel', 'holmoak', 'poplar']);
+const SWAY = new Set(['oak', 'pine', 'cypress', 'olive', 'stonepine', 'fruit', 'dead', 'palm', 'plane', 'fir', 'cypresses', 'willow', 'thin', 'acacia', 'dragon', 'snowfir', 'snowbirch', ...Object.keys(TREE_KIT)]);
+// the kinds drawn with the tall trees' material (built with each vertex's height, aY: they bend as a whole, gently)
+const AYK = new Set([...Object.keys(TALL_KIND), ...Object.keys(TREE_KIT).filter((k) => TREE_KIT[k].ay)]);
 const NO_SHADOW = new Set(['tuft', 'flower', 'reeds', 'flowerbed', 'succulent', 'frostshrub']);
 // small things that cast shadows only when the quality tier affords it (render.js GFX.castSmall; the low tier drops them)
-const SMALL = new Set(['bush', 'shrub', 'rock', 'stump', 'driftwood', 'agave', 'agave2', 'pricklypear', 'oleander', 'drybrush', 'snowbush', 'searock', 'ledge']);
+const SMALL = new Set(['sapling', 'bush', 'shrub', 'rock', 'stump', 'driftwood', 'agave', 'agave2', 'pricklypear', 'oleander', 'drybrush', 'snowbush', 'searock', 'ledge']);
 const casts = (kind) => { const base = kind.replace(/2$/, ''); return !NO_SHADOW.has(base) && (GFX.castSmall || !SMALL.has(base)); };
 // trees sway in the wind: the crown (above ~1.2 units) leans with slow gusts and its leaves flutter; the shadow follows
 const vegU = { uTime: { value: 0 }, uWind: WIND.shader }; // (uWind: the world's wind, wind.js: dir x, dir z, strength, base strength)
@@ -1297,7 +1335,7 @@ class Chunk {
     this.colors = D.mapc;
     const veg = vegGeometry(), ims = [];
     for (const { kind, mats, cols } of D.inst) {
-      const base = kind.replace(/2$/, ''), tall = !!TALL_KIND[base], sway = SWAY.has(base) || tall;
+      const base = kind.replace(/2$/, ''), tall = AYK.has(base), sway = SWAY.has(base) || tall;
       const mat = tall ? tallMaterial() : sway ? treeMaterial() : natMaterial();
       const im = new THREE.InstancedMesh(veg[kind], mat, mats.length / 16);
       im.instanceMatrix = new THREE.InstancedBufferAttribute(mats, 16); im.instanceColor = new THREE.InstancedBufferAttribute(cols, 3);
@@ -1333,7 +1371,7 @@ class Chunk {
       const fd = T.fieldAt(x, z) || (T.townGroundAt(x, z) > .3 ? TOWN_F : null), add = fd ? (fd.grass ? (kd, ...r) => { if (kd === 'tuft') add0(kd, ...r); } : () => {}) : add0;
       const flora = FLORA[b]; if (!flora) continue;
       // olive groves in tidy rows
-      if (b === T.B.OLIVE && i % 2 === 0 && j % 2 === 0 && R() < .7) { const ox = this.x0 + (i + .5) * CELLV + (R() - .5) * .6, oz = this.z0 + (j + .5) * CELLV + (R() - .5) * .6, oh = this.ground(ox, oz), s = .85 + R() * .3; add('olive', ox, oz, oh, s, R() * 6); if (!fd) this.colliders.push({ type: 'circle', x: ox, z: oz, r: SOLID.olive * s, kind: 'olive' }); continue; }
+      if (b === T.B.OLIVE && i % 2 === 0 && j % 2 === 0 && R() < .7) { const ox = this.x0 + (i + .5) * CELLV + (R() - .5) * .6, oz = this.z0 + (j + .5) * CELLV + (R() - .5) * .6, oh = this.ground(ox, oz), s = (.85 + R() * .3) * ageK(ox, oz); add('olive', ox, oz, oh, s, R() * 6); if (!fd) this.colliders.push({ type: 'circle', x: ox, z: oz, r: SOLID.olive * s, kind: 'olive' }); continue; }
       const dens = .75 + .5 * (T.perlin(x / 90, z / 90) + .5);
       let roll = R(), placed = false;
       for (const [kind0, p0] of flora) {
@@ -1342,7 +1380,7 @@ class Chunk {
           // date palms along the coasts, plane trees on river and lake banks (hashed, so the random stream is untouched)
           let kind = !SWAY.has(kind0) || kind0 === 'dead' ? kind0 : this.SDv[k] < 55 && T.hash2(x * .13, z * .17) < .55 * smooth(55, 22, this.SDv[k]) ? 'palm' : this.E[k] < 24 && T.hash2(x * .19, z * .11) < .5 ? 'plane' : kind0;
           kind = swapKind(kind, b, x, z, h, this.E[k]);
-          const s = kind === 'boulder' ? .7 + R() * .8 : kind === 'tuft' ? 1.3 + R() * .9 : kind === 'flower' ? 1.2 + R() * .5 : .8 + R() * .45;
+          const s = (kind === 'boulder' ? .7 + R() * .8 : kind === 'tuft' ? 1.3 + R() * .9 : kind === 'flower' ? 1.2 + R() * .5 : .8 + R() * .45) * (AGED.has(kind) ? ageK(x, z) : 1);
           let color = null;
           if (kind === 'tuft') { const tc = (b === T.B.MEADOW || b === T.B.OLIVE) && dryness(x, z) > .3 ? TUFT_DRY : TUFT[b] || TUFT[T.B.MEADOW]; color = tc[Math.floor(R() * tc.length)]; }
           else if (kind === 'flower') color = FLOWERS[Math.floor(R() * FLOWERS.length)];
@@ -1371,11 +1409,12 @@ class Chunk {
         }
       }
     }
+    this.grove(mgr, lists); // Roy 06.11: the kit's species and the denser woods, roadsides, village edges and hills
     this.tall(mgr, lists); // v31
     this.decorate(mgr, (kind, x, z, ...r) => { if (T.fieldAt(x, z) || T.townGroundAt(x, z) >= .3) return false; add0(kind, x, z, ...r); return true; });
     const R2 = T.mulberry(this.ci * 3571 + this.cj * 6131 + 5);
     // each species grows in two shapes, picked by position (the placement streams stay as they were)
-    for (const k of Object.keys(lists)) if (veg[k + '2']) { const b = []; lists[k] = lists[k].filter((e) => T.hash2(e[0] * .37, e[2] * .53) < .5 || !b.push(e)); if (b.length) lists[k + '2'] = b; if (!lists[k].length) delete lists[k]; }
+    for (const k of Object.keys(lists)) if (veg[k + '2'] && !PER_CHUNK.has(k)) { const b = []; lists[k] = lists[k].filter((e) => T.hash2(e[0] * .37, e[2] * .53) < .5 || !b.push(e)); if (b.length) lists[k + '2'] = b; if (!lists[k].length) delete lists[k]; }
     const R5 = T.mulberry(this.ci * 9001 + this.cj * 4271 + 3); // (v31: the tall trees' own jitter, so the others' stays as it was)
     const inst = [], oaks = [];
     for (const [kind, arr] of Object.entries(lists)) {
@@ -1396,6 +1435,53 @@ class Chunk {
       inst.push({ kind, mats, cols });
     }
     return { inst, oaks };
+  }
+  // Roy 06.11 ("more trees, in more sizes, more kinds"): a planting pass of its own random stream (six draws per 8 m cell,
+  // always, so nothing else moves): the kit's species (treekit.js) and more of the old ones, thicker in the old-growth
+  // groves (a slow noise), along the roads (rows of cypress and poplar a few metres off the verge), round the villages
+  // (olives, figs, laurels and cypresses in a ring just outside their ground) and up the dry hills (holm oaks, laurels,
+  // twisted dead trees). A tree here keeps well off roads, paving, fields, town ground, water and the sites' reserved
+  // yards (2.5 m more than the old trees do, so no door, NPC or quest spot is crowded), and off every trunk already
+  // standing; trunks are solid as the old trees' are (SOLID), saplings are walked through like bushes.
+  grove(mgr, lists) {
+    const R = T.mulberry(this.ci * 4049 + this.cj * 8111 + 211), CELL = 8, n = CS / CELL, x0 = this.x0, z0 = this.z0;
+    const near = []; // the settlements whose edge ring reaches this chunk
+    for (const p of Object.values(T.PLACES)) if (p.x != null && SETTLE_KINDS.has(p.kind) && Math.abs(p.x - x0 - CS / 2) < (p.r || 60) + 80 && Math.abs(p.z - z0 - CS / 2) < (p.r || 60) + 80) near.push(p);
+    const shape = (k) => (T.hash2(this.ci * 1.7 + k.length, this.cj * 2.3 - k.charCodeAt(1)) < .5 ? k : k + '2'); // one shape a chunk (one draw)
+    const cols = this.colliders;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = x0 + (i + .1 + R() * .8) * CELL, z = z0 + (j + .1 + R() * .8) * CELL, roll = R(), pick = R(), sz = R(), rot = R() * 6.283;
+      const vi = Math.min(RES, Math.round((x - x0) / STEP)), vj = Math.min(RES, Math.round((z - z0) / STEP)), k = vj * V + vi, b = this.Bm[k];
+      if (this.W[k] > -999 || this.CF[k] > .2) continue;
+      const rd = T.roadAt(x, z); if (rd < 6.5) continue;
+      // where it stands: by a road, at a village's edge, or in the open country
+      let ctx = 'wild', dv = 1e9;
+      for (const p of near) { const d = Math.hypot(x - p.x, z - p.z) - (p.r || 60); if (d < dv) dv = d; }
+      if (dv < 5) continue;
+      if (dv < 42 && GROVE_EDGE.has(b)) ctx = 'edge'; else if (rd < 10.5 && GROVE_ROAD.has(b)) ctx = 'road';
+      const dens = .55 + .9 * smooth(-.1, .3, T.perlin(x / 300 - 4, z / 300 + 9)), h = this.ground(x, z);
+      let P = null, chance = 0;
+      if (ctx === 'road') { P = this.E[k] < 30 || b === T.B.MARSH || b === T.B.FARM ? ROAD_WET : ROAD_DRY; chance = .5 * (.7 + .3 * dens); }
+      else if (ctx === 'edge') { P = EDGE_P; chance = .5 * smooth(42, 18, dv) + .08; }
+      else { P = GROVE_P[b]; if (!P) continue; chance = P.k * dens * (h > 28 && GROVE_HILL.has(b) ? 1.6 : 1); }
+      if (roll >= chance) continue;
+      let kind = P.list[P.list.length - 1][0];
+      { let acc = 0; for (const [kd, p] of P.list) { acc += p; if (pick * P.sum < acc) { kind = kd; break; } } }
+      if (kind === 'plane' && this.E[k] > 40 && ctx !== 'road') kind = 'holmoak';
+      if (kind === 'sapling') kind = b === T.B.SCRUB || b === T.B.HEROES || b === T.B.OLIVE || ctx === 'edge' ? 'sapling2' : 'sapling';
+      else if (PER_CHUNK.has(kind)) kind = shape(kind);
+      const base = kind.replace(/2$/, ''), aged = base === 'sapling' ? 1 : .62 + sz * .3 + (sz > .82 ? (sz - .82) * 2.6 : 0); // saplings to old trees: .62-1.39
+      const s = (ctx === 'road' ? .85 + sz * .3 : aged) * (base === 'sapling' ? .8 + sz * .5 : 1), rr = (SOLID[base] || .2) * s;
+      // firm open ground, well off everything that must stay clear
+      if (T.paveAt(x, z) > -3 || T.fieldAt(x, z) || T.townGroundAt(x, z) > 0 || mgr.reserved(x, z)) continue;
+      let ok = true;
+      for (let a = 0; a < 4 && ok; a++) { const px = x + Math.sin(a * 1.571 + .4) * 2.5, pz = z + Math.cos(a * 1.571 + .4) * 2.5; if (mgr.reserved(px, pz) || T.townGroundAt(px, pz) > 0 || T.fieldAt(px, pz) || Math.abs(this.ground(Math.min(x0 + CS, Math.max(x0, px)), Math.min(z0 + CS, Math.max(z0, pz))) - h) > 1.8) ok = false; }
+      if (!ok || rd < 6 + rr * 2) continue;
+      for (const c of cols) if (Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && Math.hypot(c.x - x, c.z - z) < c.r + rr + (base === 'sapling' ? .3 : .8)) { ok = false; break; }
+      if (!ok) continue;
+      (lists[kind] ||= []).push([x, h, z, s, rot, null]);
+      if (SOLID[base]) cols.push({ type: 'circle', x, z, r: rr, kind: base });
+    }
   }
   // v31: the tall trees, on a placement pass of their own (one cell of 16 m holds at most one, three draws per cell always,
   // so the rest of the wild is untouched). Old-growth groves come and go with a slow noise; a giant needs firm, dry, open
@@ -1855,5 +1941,12 @@ export class ChunkManager {
 }
 // cores (Roy 29.10): one chunk's numbers, for the chunk worker (chunkworker.js; mgr: the sites' reserved yards)
 export function chunkData(ci, cj, mgr) { return new Chunk(ci, cj).compute(mgr); }
-// the wild's tree and bush shapes and their swaying material, for the planted trees in towns and farms (citykit.js)
-export function vegKit() { return { veg: vegGeometry(), treeMat: treeMaterial(), natMat: natMaterial(), solid: SOLID }; }
+// the wild's tree and bush shapes and their swaying material, for the planted trees in towns and farms (citykit.js).
+// Roy 06.11: every species of the tree kit (treekit.js TREE_KIT) is in veg too; tall(kind) says which take tallMat (the
+// poplar and the landmarks bend as a whole), kinds lists every tree kind with its two shapes (kind, kind + '2').
+// The master-village mockups and anything else can plant them through citykit.js buildTrees.
+export function vegKit() {
+  return { veg: vegGeometry(), treeMat: treeMaterial(), natMat: natMaterial(), tallMat: tallMaterial(), solid: SOLID, tall: (k) => AYK.has(k.replace(/2$/, '')),
+    kinds: [...new Set([...TREES, ...SWAY, ...Object.keys(TALL_KIND)])].filter((k) => VEG[k]) };
+}
+export { TREE_KIT };

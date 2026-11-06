@@ -1031,7 +1031,7 @@ function planTownGreen(ctx, S) {
   for (let gx = cx - Rmax; gx < cx + Rmax; gx += 6.5) for (let gz = cz - Rmax; gz < cz + Rmax; gz += 6.5) {
     const x = gx + (R() - .5) * 3, z = gz + (R() - .5) * 3, rr = Math.hypot(x - cx, z - cz);
     if (rr > rIn(x, z) || rr < S.plazaR + 3 || R() > .5 * mul || T.paveAt(x, z) > -1.6 || !ok(x, z)) continue;
-    const u = R(); tree(u < .45 ? 'olive' : u < .75 ? 'cypress' : u < .88 ? 'fruit' : u < .95 ? 'oak' : 'stonepine', x, z);
+    const u = R(); tree(u < .36 ? 'olive' : u < .6 ? 'cypress' : u < .7 ? 'fig' : u < .78 ? 'laurel' : u < .87 ? 'fruit' : u < .92 ? 'oak' : u < .96 ? 'stonepine' : 'poplar', x, z); // (Roy 06.11: figs, laurels and poplars too)
   }
 }
 // the paths the town's ambient crowd walks: its streets, rounds of the agora and the waterfront; idlers on the square

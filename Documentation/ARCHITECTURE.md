@@ -29,6 +29,10 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
   worker computes geometry), `overworld.js` (`World`: ground, collide, features), `poi.js`, `props.js`, `citykit.js`,
   `interiors.js`, `portals.js`, `sky.js`/`skydome.js`/`weather.js`, `water.js`/`sea.js`, `farland.js`/`vistas.js`.
 - **Data:** terrain journal replayed by the worker; features built lazily by distance (`addFeature`).
+- **Trees:** shapes in `chunks.js` (v23/v31 species) and `treekit.js` (06.11 kit: sapling, fig, laurel, twisted, holm oak,
+  poplar, ancient olive, ancient cypress; `TREE_KIT` catalogue). Placement in `Chunk.plant` (FLORA/EXTRA), `Chunk.grove`
+  (06.11: own random stream; woods, roadsides, village edges, hills), `Chunk.tall` (giants and landmarks). Reuse:
+  `vegKit()` (every shape, materials, collider radii) + `citykit.js buildTrees(g, [{k, x, z, s}])`.
 - **Tests:** `chunk_worker.mjs`, `v31_world.mjs`, `city_exits.mjs`, `see_through.mjs`, `trees.mjs`.
 
 ### Rendering and characters
