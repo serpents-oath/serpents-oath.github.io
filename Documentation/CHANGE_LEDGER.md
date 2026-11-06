@@ -20,7 +20,12 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   `People.posOf(master)` answers the entrance.
 - **Why:** Roy 06.11 (round 4): "Every master needs an area of their own inside their village that looks like where they are now.
   The battle arena, for example, should be a map of its own."
-- **Verification:** see the next commit's line (harness on all 10 concepts, tests).
+- **Verification:** a scratch harness on all 10 concepts (warrior A-C, archer A-C, rogue A-B, mage A-B; Hebrew): master hidden in
+  the village, npcPos = entrance, 3 villagers talking and pointing at the entrance (within .25 rad), goal arrow on it, the entrance
+  takes V into the master's map (realm id = masterArena(key).map), the master's rig there, the hall's own talk (choice menu), out
+  again at the entrance by the gate and by walking out, no page errors: all pass. `tests/audio33b.mjs realms` 4/4 (town temple
+  interior), `tests/jobs_places.mjs game` 47/47. Sheet: previews/master-areas.png.
+- **Also:** round 3's move of mage B's decorative priest off the temple door is reverted (Roy's rule zero: not asked for).
 
 ## 2026-11-06 — The four masters' villages, round 3: the wizard inside her temple, villagers point the way (branch `mastervil`, dev flag only)
 - **Changed:** `js/online/mastervil.js`: in mage A and B the master no longer stands in the court; she keeps Hecate's basalt temple
@@ -30,7 +35,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   `People.posOf(master)` answers the door, so the quests' goal arrow and map goal lead there. Three villagers per village (`C.folk`,
   he/en/es; Hebrew by the master's own gender, read off her rig) say she is inside, turn to the temple and point while they say it,
   and put V's goal arrow (`g.markTarget`: the quest arrow and the map's goal) on the door until she reaches it. The temple blocks the
-  walk (one box collider); B's decorative priest moved off the door. `interiors.js buildTemple`: optional `def.keeper` / `keeperAt`
+  walk (one box collider). `interiors.js buildTemple`: optional `def.keeper` / `keeperAt`
   / `statue` (without them the town temples are unchanged).
 - **Why:** Roy 06.11 (round 2 review): "I want the wizard to be inside the building, but if you ask a random NPC in his village, he
   points you there."
