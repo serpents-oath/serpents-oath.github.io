@@ -3,6 +3,25 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — The four masters' villages, round 4: each master's own map, entered from the village (branch `mastervil`, dev flag only)
+- **Changed:** new `js/online/masterarea.js`: each master keeps a map of their own, entered like the game's other maps
+  (`interiors.js` enter/leave; new `def.build` hook builds a realm made elsewhere). The map is the master's live hall
+  (`jobplaces.js buildHall`, now exported) built again at the map's origin as a realm feature (so it stands on that map's own
+  ground), made richer round it with the village kit (`mastervil.js kit`, now exported): Kallimachos in a sand arena with tiers of
+  stone, a seated crowd, banners, braziers, Ares statues; Atalanta in Artemis' grove inside a forest, a range of targets and hay,
+  Artemis statues, deer, leaves; Autolycus in the den's pit (its own sunk ground) in a ring of dark cliffs at dusk, violet torches,
+  Hermes herms. Circe's map is the temple interior of round 3. The master stands where the hall puts them (`HALLS[..].people`),
+  made by `PEOPLE[key].make()`, turns to V and talks the hall's own talk (`talkHere`: Autolycus' colour shift on this rig). A gate at
+  the map's rim (walk out or use it) returns V to the village entrance. `masterArena(key)` (exported) gives the map id, the arena
+  centre and radius, bounds, arrive and master spots (for the job-4 trial, branch masterboss); `g.masterAreas.enter(key, from)`.
+  `mastervil.js`: no master figure in any village; every concept has an entrance (`C.gate`: a gate in the master's colours, or
+  the mage's temple door); `masterGuide` (round 3's villagers, generalised): three villagers per village (he/en/es, Hebrew by the
+  master's gender) say where the master is, turn (by time) and point at the entrance, and put the goal arrow and map goal on it;
+  `People.posOf(master)` answers the entrance.
+- **Why:** Roy 06.11 (round 4): "Every master needs an area of their own inside their village that looks like where they are now.
+  The battle arena, for example, should be a map of its own."
+- **Verification:** see the next commit's line (harness on all 10 concepts, tests).
+
 ## 2026-11-06 — The four masters' villages, round 3: the wizard inside her temple, villagers point the way (branch `mastervil`, dev flag only)
 - **Changed:** `js/online/mastervil.js`: in mage A and B the master no longer stands in the court; she keeps Hecate's basalt temple
   (`C.temple`), inside. Its door (an interact, `kind: 'quiet'` like the town temples) opens the game's own temple interior

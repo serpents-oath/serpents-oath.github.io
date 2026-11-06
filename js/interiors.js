@@ -10,6 +10,7 @@
 // API (main.js keeps one as g.interiors and calls update(dt) every frame; poi.js calls the enter methods):
 //   enterCave({id, x, z, face, seed, level, kind: 'tunnel'|'treasure', name})
 //   enterTemple({id, name, x, z, face, seed, tint, priest, keeper?, keeperAt?, statue?})  (keeper: who stands in the priest's place)
+//   enter(kind, def) with def.build(g, I, def) -> realm: any other map (online/masterarea.js: a master's own area)
 //   update(dt), leave(), active (getter)
 // Built realms are cached by id (the last few), so a second visit is instant. A cave's chest remembers being emptied
 // in g.flags['cave_' + id]; its monsters come back on every visit. Online (Roy 28.10) the caves run on a shared 15-minute cycle
@@ -1152,7 +1153,7 @@ export class Interiors {
     let R = this.cache.get(key);
     if (R) { this.cache.delete(key); this.cache.set(key, R); return R; }
     const t0 = performance.now();
-    R = kind === 'cave' ? buildCave(this.g, this, def) : buildTemple(this.g, this, def);
+    R = def.build ? def.build(this.g, this, def) : kind === 'cave' ? buildCave(this.g, this, def) : buildTemple(this.g, this, def); // (def.build: a map made elsewhere, e.g. a master's own area: online/masterarea.js)
     R.buildMs = Math.round(performance.now() - t0);
     this.cache.set(key, R);
     for (const [k, old] of this.cache) { if (this.cache.size <= CACHE) break; if (old !== this.g.world.realm) { disposeRealm(old); this.cache.delete(k); } }
