@@ -13,7 +13,7 @@ import { isOnline } from './mode.js';
 import { questExp } from './pacing.js';
 import { onlineQuestLevels, takeLevel } from './online/questlevels.js';
 import { ANCHORS as ONLINE_ANCHORS } from './online/levels.js';
-import { GoalMark, HeadMarks } from './marks.js';
+import { GoalMark, HeadMarks, markBoost } from './marks.js';
 import { tutSellers, tutSpot } from './maps.js';
 // Roy r36 #4 ("pigs spawn infinitely"): online every monster is its region's own species (online/bestiary.js: the Olive-Grove
 // Boar of the fields of Elaia is a 'boar' body, ETYPES[...].obBody), so a quest that asks for boars counts them, and its hunt (update)
@@ -1231,23 +1231,23 @@ export class Quests {
     npc.onTalk = () => this.talk(npc);
     this.markNpc(npc);
   }
-  // round 33 (Roy): what floats over a quest-giver's head (and marks her on the map). MapleStory's way (Roy, 3.11: "swap
-  // the question marks and the exclamation marks: a question mark is when you completed the quest"): '!' when she has a
-  // quest V can take, '?' when V has something to hand in or a delivery to make here, a still grey '?' while a quest of
-  // hers is under way and not ready (questSign 'wait'), a dim '!' with the level when the next one is still above V.
+  // round 33 (Roy): what floats over a quest-giver's head (and marks her on the map). Roy 06.11, MapleStory's model, one
+  // mark a person, in this order: '?' (gold, pulsing) when a quest is done and she gives the reward (a hand-in, or a
+  // delivery / talk step that ends with her), else '!' (gold, pulsing) when she has a new quest at V's level (available():
+  // hero.level >= needOf(q), the scroll's own gate), else a still grey '?' (questSign 'wait') while a quest of hers is
+  // under way and its requirements are not all met. A quest still above V's level shows nothing (no dim '!' any more).
   // questMark stays "something to do here now" (it hides the trade badge, poi.js).
   markNpc(npc) {
-    let m = false, sign = null, lock = 0;
+    let m = false, sign = null;
+    const rank = { '?': 3, '!': 2, wait: 1 }, put = (k) => { if (!sign || rank[k] > rank[sign]) sign = k; };
     for (const q of Q) {
       const s = this.step(q), mine = this.isWho(npc, q.giver);
-      if (s && s.k === 'return' && mine) { m = true; sign = '?'; }
-      else if (s && s.k === 'talk' && this.isWho(npc, s.who)) { m = true; sign = '?'; }
-      else if (s && mine) { if (!sign) sign = 'wait'; }
-      else if (this.available(q) && mine) { m = true; if (sign !== '?') sign = '!'; }
-      else if (mine && this.soon(q) && (!lock || needOf(q) < lock)) lock = needOf(q);
+      if (s && s.k === 'return' && mine) { m = true; put('?'); }
+      else if (s && s.k === 'talk' && this.isWho(npc, s.who)) { m = true; put('?'); }
+      else if (s && mine) put('wait');
+      else if (this.available(q) && mine) { m = true; put('!'); }
     }
-    if (sign === 'wait' && lock) sign = null;
-    npc.questMark = m; npc.questSign = sign || (lock ? 'lock' : null); npc.questLvl = lock || 0;
+    npc.questMark = m; npc.questSign = sign; npc.questLvl = 0;
   }
   refreshMarks() { for (const npc of this.g.villagers?.values?.() || []) if (npc.questHooked) this.markNpc(npc); this.g.ui?.setTracker?.(this.trackerRows()); }
   npcFor(who) { for (const npc of this.g.villagers?.values?.() || []) if (this.isWho(npc, who)) return npc; return null; }
@@ -1527,21 +1527,25 @@ export class Quests {
     // (a story errand: round 33), over the temple door when the priest keeps shop inside; only those, never every seller
     if (show) for (const v of tutSellers(g)) {
       const at = tutSpot(v); if (!v.inside && (v.hidden || v.rig?.root?.visible === false)) continue;
-      const d = Math.abs(at.x - p.pos.x) + Math.abs(at.z - p.pos.z); if (d < 90) near.push([d - 1000, v, '!', at]); // first in line
+      const d = Math.abs(at.x - p.pos.x) + Math.abs(at.z - p.pos.z); if (d < 90) near.push([d - 1000, v, '?', at]); // first in line (Roy 06.11: the gold '?': the errand ends with her)
     }
     near.sort((a, b) => a[0] - b[0]);
     const t0 = g.time || 0, yaw = g.cam?.yawCur ?? Math.PI / 4, H = (this.heads ||= new HeadMarks(10));
+    const boost = show && markBoost(g); // the starting island up to level 3 (Roy 06.11, marks.js)
     H.begin();
     for (const [, v, kind, at] of near) {
       // above the head, and a trade's dim mark above her gold talk diamond (main.js); a priest inside her temple: over the
       // spot at the door where her diamond floats
       let head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) - .05;
       if (!v.inside && g.overRoof) head = g.overRoof(v, at.x, at.z, head); // v31 (Roy): over a stall's roof, not up through it
-      H.put(g.scene, kind, at.x, head + (v.badgeOn && (kind === 'lock' || kind === 'wait') ? .4 : 0), at.z, t0, yaw, kind === 'lock' ? v.questLvl : 0, at.x * .7, at === v.pos && v.rig?.root ? v.rig.root.rotation.y : null); // turned the way she looks (Roy)
+      if (kind === 'lock') continue; // (no mark for a quest above her level: Roy 06.11)
+      H.put(g.scene, kind, at.x, head + (v.badgeOn && kind === 'wait' ? .4 : 0), at.z, t0, yaw, 0, at.x * .7, at === v.pos && v.rig?.root ? v.rig.root.rotation.y : null, // turned the way she looks (Roy)
+        { boost, gy: v.inside ? null : v.pos.y || g.world.ground(at.x, at.z) });
     }
     H.end();
+    // the followed quest's next spot (a place, a thing, a monster's grounds): the quest arrow over the ground mark
     const goal = (this.goal ||= new GoalMark()), on = !!tg && !tgWho && dd > 2.4 && dd < 90;
-    goal.update(g.scene, on ? tg : null, on ? g.world.ground(tg.x, tg.z) : 0, t0, dt, yaw);
+    goal.update(g.scene, on ? tg : null, on ? g.world.ground(tg.x, tg.z) : 0, t0, dt, yaw, boost);
   }
   update(dt) {
     const g = this.g, p = g.player?.pos;
@@ -1693,7 +1697,7 @@ export class Quests {
     return out;
   }
   // the map's quest marks (round 22, Roy; MapleStory's way since 3.11): '?' ('qturn') on the person an open quest leads
-  // back to (a hand-in, a delivery), '!' ('quest') where the followed quest's step is (it rides the minimap's rim), '!'
+  // back to (a hand-in, a delivery), the quest arrow ('quest', Roy 06.11) where the followed quest's step is (it rides the minimap's rim), '!'
   // ('qoffer') on a giver with a quest V can take (a quest still above her level is not shown: Roy, 27.10)
   mapMarkers() {
     const g = this.g, out = [], seen = new Set();

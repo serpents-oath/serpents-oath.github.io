@@ -6,6 +6,7 @@ import { t, UI, NAMES } from './i18n.js';
 import * as I18N from './i18n.js';
 import { input, consume, moveKey } from './input.js';
 import { isOnline } from './mode.js';
+import { QARROW_ART, QARROW_PAL } from './questarrow.js'; // Roy 06.11: the quest arrow on the maps
 import { keys as KEYS, actionKey } from './keys.js';
 import { audio } from './audio.js';
 import { CRIT_BASE, itemOf, itemLevel } from './weapons.js';
@@ -956,8 +957,9 @@ function installArt() {
   set('pi-potion-mp', sprite(SPR.potion, { r: '#3f7fe0', R: '#1d3a7a', w: '#cfe4ff' }));
   // Roy 1.11: the other nine tiers of each draught (js/potions.js): the same sprite in the tier's own liquid (pi-potion2 .. 10, pi-potion-mp2 .. 10)
   for (const T of POTION_TIERS.slice(1)) for (const k of ['hp', 'mp']) { const c = T[k].color; set('pi-' + potionIcon(T[k].id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); }
-  // the quest marks, MapleStory's way (Roy 3.11): '!' to take / a story errand / the followed goal, '?' to hand in, a grey
-  // '?' under way, a dim '!' above V's level
+  // the quest marks, MapleStory's way (Roy 3.11, 06.11): '!' a quest to take at her level, '?' to hand in, a grey '?' under
+  // way; the followed goal that is not a person: the quest arrow ('pi-quest-dim' stays for the crafting hints' pins)
+  set('pi-qarrow', sprite(QARROW_ART, QARROW_PAL)); // Roy 06.11: the followed goal that is a place / a thing / a monster: the quest arrow (questarrow.js)
   set('pi-quest', sprite(SPR.quest, QYEL)); set('pi-quest-dim', sprite(SPR.quest, QDIM)); set('pi-qmark', sprite(SPR.qmark, QYEL)); set('pi-qmark-dim', sprite(SPR.qmark, QDIM));
   set('pi-shield', ringSprite(12, { band: 2, fill: (dx, dy, d) => ((dx + 1.2) * (dx + 1.2) + dy * dy < 7 && !((dx - 0.3) * (dx - 0.3) + dy * dy < 4) ? '#d6dae2' : '#33404d') }));
   set('pi-emblem', sprite(SPR.emblem));
@@ -1032,12 +1034,12 @@ const ELEM_ICON = { fire: 'fire', frost: 'frost', lightning: 'bolt', poison: 'po
 // map marker kinds -> sprite. Places (city/town/village/landmark/home/story) are always drawn, even under fog.
 const MK_ICON = {
   city: 'city', town: 'village', village: 'hut', landmark: 'landmark', home: 'home', story: 'book', waystone: 'waystone',
-  quest: 'quest', qoffer: 'quest', qlock: 'quest-dim', qturn: 'qmark', qwait: 'qmark-dim', portal: 'portal', dock: 'dock', ferry: 'ferry', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
+  quest: 'qarrow', qoffer: 'quest', qlock: 'quest-dim', qturn: 'qmark', qwait: 'qmark-dim', portal: 'portal', dock: 'dock', ferry: 'ferry', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
   weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', alchemist: 'star', crafter: 'fire', // the town trades (shops.js; crafter: online only, js/online/craft/)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
   hall_warrior: 'dual', hall_archer: 'target', hall_rogue: 'shadow', hall_mage: 'star', chiron: 'horseshoe', // BETA ONLINE JOBS: the four halls and Chiron (js/online/jobplaces.js)
-  tutshop: 'quest', // a tutorial seller V still has to buy from (npc.tutSign, story.js): a story errand, so the gold '!' (round 33)
+  tutshop: 'qmark', // a tutorial seller V still has to buy from (npc.tutSign, story.js): the errand ends with her, so the gold '?' (Roy 06.11)
 };
 const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
 // the round badge a trade wears over the head (poi.js): its sign's icon on a bronze disc of the trade's colour

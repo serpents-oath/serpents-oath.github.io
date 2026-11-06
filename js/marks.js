@@ -1,15 +1,33 @@
-// Round 33 (Roy): the marks that tell V where to go and whom to talk to. One look, Roy's pick from three (round 33 sheets):
-//  GoalMark  : "go here" (a story trigger spot, the followed quest's next spot): a gold voxel '!' that leans toward the
-//              player's eye, over a small glowing plate in a broken ring of gold blocks, a soft beam and a few sparks.
-//  HeadMarks : "talk here": a small voxel '!' or '?' over a person's head, slim, with a round coin for its dot, bobbing
-//              gently and turned the way she looks. MapleStory's way (Roy, 3.11: "a question mark is when you completed the
-//              quest"): '!' = a quest she can take / a story person V must talk to, '?' = a quest ready to hand in (or a
-//              delivery to make here), 'wait' = a dim '?' that holds still (her quest is under way, not done yet),
-//              'lock' = a dim '!' with the quest's level (above V for now).
+// Round 33 (Roy): the marks that tell V where to go and whom to talk to. Roy 06.11, MapleStory's model, exactly three marks
+// over a person and the arrow for everything else:
+//  HeadMarks : over a person (one mark a person; quests.js markNpc picks it: '?' > '!' > 'wait'):
+//                '!'    gold, pulsing: she has a new quest for V, at V's level (Quests.available: level >= needOf(q))
+//                '?'    gold, pulsing: a quest is done and she gives the reward (a hand-in, a delivery, the person a story
+//                       step or a quest's talk step leads to)
+//                'wait' grey, still, unlit '?': a quest of hers is under way, its requirements not all met yet
+//              and 'arrow': the quest arrow (questarrow.js, the one over a marked monster: mobmarks.js) over a THING to use
+//              or pick up (a story stone, a quest's lost item). There is no '!' over anything that is not a person, and no
+//              dim '!' with a level any more (a quest above V shows nothing until she is there).
+//  GoalMark  : "go here" (a story trigger spot, the followed quest's next spot): the quest arrow, big, pointing down at a
+//              small glowing plate in a broken ring of gold blocks, a soft beam and a few sparks.
 //  TalkDots  : anyone else V can talk to (townsfolk, the trades, the ferryman): the small gold diamond, holding still.
+//  Starting island (BETA ONLINE, Roy 06.11: "up to level 3 the marking must be a bit more aggressive so it's seen"):
+//  markBoost(g) while V stands on the island at level MARKBOOST.lvl or under: the marks grow, bob higher and faster, glow
+//  brighter, and a pulsing gold ring lies on the ground under a gold mark (mobmarks.js grows the monster arrows too).
 // Everything is built once and shared; the per-frame work only moves things and writes a few floats in place.
 import * as THREE from './three.module.min.js';
 import { outlineMat } from './render.js';
+import { isOnline } from './mode.js';
+import { startIsleOn, onIsle } from './startisle.js';
+import { qarrowCanvas, QARROW_ART } from './questarrow.js';
+
+// ---------------------------------------------------------------- the starting island's stronger marks (Roy 06.11)
+export const MARKBOOST = { lvl: 3, scale: 1.5, bob: 2.3, speed: 1.5, glow: 2, ring: 1.15 };
+export function markBoost(g) {
+  if (g.markBoostForce != null) return !!g.markBoostForce; // (tests)
+  const p = g.player?.pos, lv = g.hero?.level ?? 99;
+  return !!p && lv <= MARKBOOST.lvl && isOnline() && startIsleOn() && !g.world?.realm && onIsle(p.x, p.z);
+}
 
 // the glyphs lean back toward the high camera (main.js sets both from the camera's pitch) so their face reads whole:
 // the goal's '!' nearly faces the eye, the small marks over heads lean less
@@ -109,22 +127,33 @@ function bandGlow(size, rgb, bands = 5, power = 1.6) {
 }
 const addMat = (map, opacity = 1) => new THREE.SpriteMaterial({ map, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
 const addPlaneMat = (map, opacity = 1) => new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
-// 3x5 pixel digits for the level plate under a dim '!'
-const DIG = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001010010010', '111101111101111', '111101111001111'];
-const plateCache = new Map();
-function levelPlate(lvl) {
-  if (plateCache.has(lvl)) return plateCache.get(lvl);
-  const s = String(lvl), w = s.length * 4 + 3, c = cnv(w, 9), x = c.getContext('2d');
-  x.fillStyle = '#1c1018'; x.fillRect(0, 0, w, 9); x.fillStyle = '#3d2428'; x.fillRect(1, 1, w - 2, 7); x.fillStyle = '#efe6cf';
-  [...s].forEach((d, k) => { const m = DIG[+d]; for (let b = 0; b < 15; b++) if (m[b] === '1') x.fillRect(2 + k * 4 + (b % 3), 2 + ((b / 3) | 0), 1, 1); });
-  const t = pixTex(c); plateCache.set(lvl, t); return t;
-}
 // a light column: brightest at the base, fading upward in hard steps
 function beamTex(bands = 6, rgb = '255,214,110') {
   const c = cnv(4, 32), x = c.getContext('2d');
   for (let j = 0; j < 32; j++) { const k = 1 - j / 31, a = Math.ceil(Math.pow(k, 1.4) * bands) / bands; x.fillStyle = `rgba(${rgb},${(a * .55).toFixed(3)})`; x.fillRect(0, j, 4, 1); }
   return pixTex(c); // row 0 = top of the canvas = the top of the cylinder (flipY): bright at the base after flip below
 }
+
+// the quest arrow (questarrow.js) as a texture, and a sprite of it whose point sits on its origin
+let arrowTex = null;
+const qarrowTex = () => (arrowTex ||= pixTex(qarrowCanvas()));
+export const QARROW_K = QARROW_ART.length / QARROW_ART[0].length; // its height over its width
+function arrowSprite(w) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: qarrowTex(), alphaTest: .5, fog: false, toneMapped: false }));
+  s.center.set(.5, 0); s.scale.set(w, w * QARROW_K, 1); s.userData.qarrow = true; s.raycast = () => {}; return s;
+}
+// a ring of light on the ground (the starting island's boost), in hard bands
+let ringT = null;
+function ringTex() {
+  if (ringT) return ringT;
+  const S = 32, c = cnv(S, S), x = c.getContext('2d'), h = S / 2;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const d = Math.hypot(i + .5 - h, j + .5 - h) / h, k = 1 - Math.abs(d - .8) / .2; if (k <= 0) continue;
+    x.fillStyle = `rgba(255,214,90,${(Math.ceil(k * 3) / 3 * .9).toFixed(3)})`; x.fillRect(i, j, 1, 1);
+  }
+  return (ringT = pixTex(c));
+}
+const groundRing = (r) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), addPlaneMat(ringTex(), .8)); m.rotation.x = -Math.PI / 2; m.raycast = () => {}; m.userData.boostRing = true; return m; };
 
 // ---------------------------------------------------------------- sparks: a few pixel squares rising round the spot
 const sparkMat = (color, size) => new THREE.ShaderMaterial({
@@ -166,32 +195,14 @@ function tintedBox(w, h, d, top, side) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
 }
 
-// a box narrower at the bottom than the top, centred, with flat face shading in vertex colours: front/back pal[f],
-// top pal[f-1] (lit), sides pal[3]/pal[4], underside pal[5]
-function taperBox(wTop, wBot, h, d, pal, f = 2) {
-  const g = new THREE.BoxGeometry(1, h, d).toNonIndexed(), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const k = p.getY(i) / h + .5; p.setX(i, p.getX(i) * (wBot + (wTop - wBot) * k)); }
-  g.computeVertexNormals();
-  const n = g.attributes.normal, C = [], T = pal.map(col);
-  for (let i = 0; i < n.count; i++) {
-    const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
-    const c = Math.abs(nz) > .7 ? (p.getY(i) < -h * .2 ? T[Math.min(5, f + 1)] : T[f]) : ny > .5 ? T[Math.max(0, f - 1)] : ny < -.5 ? T[5] : nx > 0 ? T[3] : T[4];
-    C.push(c.r, c.g, c.b);
-  }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
-}
-
 // ================================================================ the "go here" mark
-// Roy: the first look, more modest: a smaller footprint, a softer beam and glow, fewer sparks, the '!' turned to the eye
+// Roy: the first look, more modest: a smaller footprint, a softer beam and glow, fewer sparks. Roy 06.11: the quest arrow, not
+// a '!', over the spot: a place, a thing or a monster's grounds is never marked as a person is.
 function buildGoal() {
   const root = new THREE.Group(); root.userData.mark = true;
-  // the reference's chunky wedge: a tapered bar with a raised bright panel on its face and a bevelled lid, a cube dot
-  const bar = new THREE.Group(), body = inked(taperBox(.46, .3, .7, .24, GOLD, 3)), panel = new THREE.Mesh(taperBox(.32, .17, .58, .29, GOLD, 1), VCOL), glint = new THREE.Mesh(taperBox(.05, .035, .4, .3, GOLD, 0), VCOL);
-  const lid = inked(taperBox(.54, .54, .07, .3, GOLD, 1)); body.position.y = .35; panel.position.y = .36; glint.position.set(-.1, .42, .004); lid.position.y = .735; bar.add(body, panel, glint, lid); bar.position.y = .4;
-  const dot = inked(taperBox(.24, .24, .24, .24, GOLD, 2)); dot.position.y = .12;
-  const glyph = new THREE.Group(), tilt = new THREE.Group(); glyph.add(bar, dot); tilt.add(glyph);
+  const arrow = arrowSprite(.95);
   const halo = new THREE.Sprite(addMat(bandGlow(32, '255,190,70', 5, 2.4), .16)); halo.scale.set(1.5, 1.8, 1); halo.position.y = .5;
-  const lift = new THREE.Group(); lift.add(halo, tilt); root.add(lift);
+  const lift = new THREE.Group(); lift.add(halo, arrow); root.add(lift);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(.14, .26, 1.4, 10, 1, true), addPlaneMat(beamTex(6), .32)); beam.position.y = .7;
   const plateMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   const plate = new THREE.Group();
@@ -201,23 +212,28 @@ function buildGoal() {
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, s = new THREE.Mesh(seg, plateMat); s.position.set(Math.cos(a) * .72, .035, Math.sin(a) * .72); s.rotation.y = -a + Math.PI / 2; ring.add(s); }
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), addPlaneMat(bandGlow(32, '255,190,70', 4, 1.4), .22)); floor.rotation.x = -Math.PI / 2; floor.position.y = .03;
   const sparks = new Sparks(7, { r: .7, h: 2.1, speed: .4, color: GOLD[1], size: 2 });
-  root.add(beam, plate, ring, floor, sparks.obj);
-  return { root, lift, tilt, glyph, dot, halo, ring, sparks, beam, base: 1.3 };
+  const bring = groundRing(1.3); bring.position.y = .05; bring.visible = false;
+  root.add(beam, plate, ring, floor, sparks.obj, bring);
+  return { root, lift, arrow, halo, ring, sparks, beam, bring, base: 1.1 };
 }
 export class GoalMark {
-  constructor() { this.U = null; }
-  // pos: {x, z} or null; y: the ground there; yaw: the camera's yaw (the '!' turns to face it)
-  update(scene, pos, y, t, dt, yaw) {
+  constructor() { this.U = null; this.boost = false; }
+  // pos: {x, z} or null; y: the ground there; yaw: the camera's yaw (unused: the arrow faces the eye); boost: the starting
+  // island's stronger look (markBoost)
+  update(scene, pos, y, t, dt, yaw, boost = false) {
+    this.boost = !!boost && !!pos;
     if (!pos) { if (this.U) this.U.root.visible = false; return; }
-    const U = (this.U ||= buildGoal());
+    const U = (this.U ||= buildGoal()), B = boost ? MARKBOOST : null;
     if (U.root.parent !== scene) scene.add(U.root);
     U.root.visible = true; U.root.position.set(pos.x, y, pos.z);
-    U.lift.position.y = U.base + Math.sin(t * 2.1) * .07;
+    const sp = B ? B.speed : 1, k = B ? B.scale : 1;
+    U.lift.position.y = U.base + Math.sin(t * 2.1 * sp) * .09 * (B ? B.bob : 1);
+    U.lift.scale.setScalar(k * (1 + Math.max(0, Math.sin(t * 3.2 * sp)) * .06));
     U.sparks.update(dt);
-    lean(U.tilt, yaw, MARKCAM.tiltGoal); U.glyph.rotation.y = .12; // just off square, so its gold depth shows
-    U.dot.position.y = .12 - Math.max(0, Math.sin(t * 2.1 - .9)) * .025;
-    U.ring.rotation.y += dt * .25; U.halo.material.opacity = .16 + Math.sin(t * 2.4) * .05;
-    U.beam.material.opacity = .3 + Math.sin(t * 3.1) * .06;
+    U.ring.rotation.y += dt * .25 * sp; U.halo.material.opacity = (.16 + Math.sin(t * 2.4 * sp) * .05) * (B ? B.glow : 1);
+    U.beam.material.opacity = (.3 + Math.sin(t * 3.1) * .06) * (B ? 1.6 : 1);
+    U.bring.visible = !!B;
+    if (B) { const r = 1 + ((t * .8) % 1) * .6; U.bring.scale.set(r, r, 1); U.bring.material.opacity = .85 * (1 - ((t * .8) % 1)); }
   }
   hide() { if (this.U) this.U.root.visible = false; }
 }
@@ -225,12 +241,15 @@ export class GoalMark {
 // ================================================================ the marks over heads
 // One pooled slot holds a group per kind; only the one in use is shown.
 function buildHead(kind) {
-  const dim = kind === 'lock' || kind === 'wait', root = new THREE.Group(), U = { root, kind };
-  const lean0 = new THREE.Group(), glyph = inked(voxelGeo(kind === '!' || kind === 'lock' ? G_BANG : G_ASK, CELL, .085, dim ? DIM : GOLD, .014));
+  const root = new THREE.Group(), U = { root, kind };
+  if (kind === 'arrow') { // a thing to use or pick up: the quest arrow, point down over it
+    const lean0 = new THREE.Group(), glyph = arrowSprite(.5); lean0.add(glyph); root.add(lean0);
+    Object.assign(U, { lean: lean0, glyph, sprite: true, h: .5 * QARROW_K });
+    return U;
+  }
+  const dim = kind === 'wait', lean0 = new THREE.Group(), glyph = inked(voxelGeo(kind === '!' ? G_BANG : G_ASK, CELL, .085, dim ? DIM : GOLD, .014));
   lean0.add(glyph); root.add(lean0); Object.assign(U, { lean: lean0, glyph, h: G_BANG.length * CELL });
-  if (kind === 'wait') { /* a quiet grey '?': no glow, no level */ }
-  else if (!dim) { const halo = new THREE.Sprite(addMat(bandGlow(24, '255,196,70', 4), .2)); halo.scale.set(.8, 1, 1); halo.position.y = .28; root.add(halo); U.halo = halo; }
-  else { const plate = new THREE.Sprite(new THREE.SpriteMaterial({ fog: false, transparent: true })); plate.center.set(.5, 1); plate.position.y = -.04; root.add(plate); U.plate = plate; }
+  if (!dim) { const halo = new THREE.Sprite(addMat(bandGlow(24, '255,196,70', 4), .2)); halo.scale.set(.8, 1, 1); halo.position.y = .28; root.add(halo); U.halo = halo; }
   return U;
 }
 const TURN = 1.15; // how far a mark turns off the camera with her gaze (~65 deg): it never shows its mirrored back
@@ -238,31 +257,45 @@ export class HeadMarks {
   constructor(max = 10) { this.max = max; this.slots = []; this.i = 0; }
   begin() { this.i = 0; }
   // (x, y, z): the spot just over the head where the mark's foot floats; face: the way she looks (radians, as a rig's
-  // rotation.y), or null to face the camera; phase: keeps neighbours from bobbing in step
-  put(scene, kind, x, y, z, t, yaw, lvl = 0, phase = 0, face = null) {
+  // rotation.y), or null to face the camera; phase: keeps neighbours from bobbing in step; o.boost: the starting island's
+  // stronger look (markBoost), o.gy: the ground under her (its pulsing ring)
+  put(scene, kind, x, y, z, t, yaw, _lvl = 0, phase = 0, face = null, o = null) {
     if (this.i >= this.max) return;
-    let S = this.slots[this.i]; if (!S) { S = { root: new THREE.Group(), v: new Map(), cur: null }; S.root.userData.mark = true; this.slots.push(S); }
+    if (kind === 'lock') return; // (Roy 06.11: no mark for a quest above V's level)
+    let S = this.slots[this.i]; if (!S) { S = { root: new THREE.Group(), v: new Map(), cur: null, ring: null }; S.root.userData.mark = true; this.slots.push(S); }
     this.i++;
     if (S.root.parent !== scene) scene.add(S.root);
     let U = S.v.get(kind);
     if (!U) { U = buildHead(kind); S.v.set(kind, U); S.root.add(U.root); }
     if (S.cur && S.cur !== U) S.cur.root.visible = false;
     S.cur = U; U.root.visible = true; S.root.visible = true;
-    const bob = kind === 'lock' || kind === 'wait' ? 0 : Math.sin(t * 2.2 + phase) * .06; // the sprite look's motion (Roy): a plain, gentle bob
-    S.root.position.set(x, y + bob + (kind === 'lock' && lvl ? .3 : 0), z); // (the level plate hangs under a dim '!')
-    // leaning back toward the camera, and turned the way she looks
-    lean(U.lean, yaw, MARKCAM.tilt);
-    const off = face == null ? 0 : wrapA(face - yaw);
-    U.glyph.rotation.y = Math.max(-TURN, Math.min(TURN, off));
-    if (U.halo) U.halo.material.opacity = .17 + Math.sin(t * 2.2 + phase) * .05;
-    if (U.plate && lvl) {
-      const tx = levelPlate(lvl); if (U.plate.material.map !== tx) { U.plate.material.map = tx; U.plate.material.needsUpdate = true; }
-      const k = .034; U.plate.scale.set(tx.image.width * k, tx.image.height * k, 1);
+    const B = o?.boost ? MARKBOOST : null, still = kind === 'wait', sp = B ? B.speed : 1;
+    S.boost = !!B;
+    // the sprite look's motion (Roy): a plain, gentle bob; the gold marks pulse (Roy 06.11); the grey '?' holds still
+    const bob = still ? 0 : Math.sin(t * 2.2 * sp + phase) * .06 * (B ? B.bob : 1);
+    const k = (B ? B.scale : 1) * (still ? 1 : 1 + Math.max(0, Math.sin(t * 3.4 * sp + phase)) * .1);
+    S.root.position.set(x, y + bob, z);
+    U.root.scale.setScalar(k);
+    if (!U.sprite) {
+      // leaning back toward the camera, and turned the way she looks
+      lean(U.lean, yaw, MARKCAM.tilt);
+      const off = face == null ? 0 : wrapA(face - yaw);
+      U.glyph.rotation.y = Math.max(-TURN, Math.min(TURN, off));
     }
-    if (U.plate) U.plate.visible = !!lvl;
+    if (U.halo) U.halo.material.opacity = (.17 + Math.sin(t * 3.4 * sp + phase) * .07) * (B ? B.glow : 1);
+    // the starting island: a pulsing ring of gold on the ground under a gold mark
+    const ringOn = !!B && !still && o?.gy != null;
+    if (ringOn && !S.ring) { S.ring = groundRing(MARKBOOST.ring); scene.add(S.ring); }
+    if (S.ring) {
+      if (S.ring.parent !== scene) scene.add(S.ring);
+      S.ring.visible = ringOn;
+      if (ringOn) { const f = (t * .9 + phase * .1) % 1, r = .8 + f * .5; S.ring.position.set(x, o.gy + .06, z); S.ring.scale.set(r, r, 1); S.ring.material.opacity = .9 * (1 - f * .8); }
+    }
   }
-  end() { for (let i = this.i; i < this.slots.length; i++) this.slots[i].root.visible = false; }
+  end() { for (let i = this.i; i < this.slots.length; i++) { this.slots[i].root.visible = false; if (this.slots[i].ring) this.slots[i].ring.visible = false; } }
   hide() { this.i = 0; this.end(); }
+  // for the tests: what each slot in use shows
+  shown() { return this.slots.slice(0, this.i).map((S) => ({ kind: S.cur?.kind, boost: !!S.boost, ring: !!S.ring?.visible, scale: S.cur?.root.scale.x, x: S.root.position.x, z: S.root.position.z })); }
 }
 
 // ================================================================ the talk dot (Roy, round 33): anyone V can talk to without a
