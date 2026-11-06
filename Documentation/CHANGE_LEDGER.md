@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — Basic blows on the move; mouse buttons bindable (branch `walkatk`, base dfc5169)
+- **Changed:** `entities.js` Player: a basic blow (every style) and a held press before its charge no longer root her: she
+  walks through it at `catalog.js ATK_WALK_MELEE` (1) with a melee weapon, `ATK_WALK_RANGED` (.65) while a bow draws, a wand's
+  orb is cast, or a basic spell replaces the blow (`g.basicIsSpell`, set by `online/jobt1.js` (the spark) and `online/jobs/mage.js`
+  (the tier spells); v2 wizard uses the same). No sprint mid-blow; walking, the step-in is skipped; she keeps facing the blow.
+  The charged strike's wind-up stays planted. `models.js`: walking, a blow poses the upper body only (legs keep the walk, no
+  footwork); `online/avatars.js` keeps remote legs walking under a blow. `keys.js`: `Mouse0..Mouse4` binding codes (defaults:
+  left strikes, right shields; `withMouse` migrates older tables, saved flag `mb`), he/en/es names (`MOUSE_NAMES`).
+  `input.js`: mouse buttons go through the table, only on the canvas (HUD clicks fire nothing); left still advances dialogue and
+  a left click on someone in town still talks (`main.js`, edge `lmb`). `keyboard.js`: the mouse drawn beside the number pad
+  (click a button, or press the real right/middle/side button with an action lifted). `main.js` mouse help names the binding.
+- **Why:** Roy 06.11: "basic attacks can be done while walking; only an archer, or a wizard's basic spell, slows a little";
+  "attacks must also be bindable to the left mouse button".
+- **Verification:** `tests/walkatk.mjs` (new). See the branch report for the related suites.
 ## 2026-11-06 — Monster sounds, phase 2: each foe's own hit / knock / kill (branch `deathsfx`)
 - **Changed:** Roy's picks wired in. `js/deathvoice.js`: `DV_PICK` (the one per-family table of the kill sound, B for all),
   `dieDef` (+10%, bosses / giants x1.9 more, a fade-away: releases x1.7 and +.14 reverb), `DV_HURT` / `hurtDef` (hit and knock
