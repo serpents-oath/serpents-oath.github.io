@@ -70,7 +70,7 @@ export const AQ = [
       { k: 'ext', id: 'stones', n: 3, at: 'samos', r0: 90, r1: 260, text: L('פגעי מרחוק בשלוש אבני השמש על הסלעים ליד סאמוס', 'Strike the three sun stones on the rocks by Samos from afar') },
       { k: 'kill', type: null, n: 40, at: 'ithaca', r: 1000, text: L('הביסי 40 יצורים באיתקה', 'Defeat 40 creatures on Ithaca') },
       { k: 'trial', id: 'python', at: 'delphoi', r0: 140, r1: 260, secs: 240, text: L('הנקיק הפיתי, ליד דלפי: הביסי את פיתון ואת צאצאיו בזמן', 'The Pythian cleft, by Delphi: beat Python and his brood in time') },
-      back('iphigenia'),
+      { ...back('iphigenia'), text: L('חזרי לאיפיגניה: אטלנטה מחכה לך לדו־קרב', 'Go back to Iphigenia: Atalanta waits to duel you', 'Vuelve con Ifigenia: Atalanta te espera para un duelo') }, // (the duel: masterboss.js)
     ],
     reward: { items: [['potion_hp', 6], ['potion_mp', 6]] } },
   { id: 'q_job_arc_5', ext: true, giver: G('atalanta'), lvl: 200, noReturn: true, expMul: .8, jobs: true,
@@ -521,7 +521,7 @@ export function installArcherQuests(g) {
     const add = (label, fn) => { opts.push(label); acts.push(fn); };
     if (key === 'iphigenia') {
       const nt = J().nextTier(), q = AQ_BY.q_job_arc_4;
-      if (stepIs(q.id, 'back')) add(L('אפולו ראה', 'Apollo has seen'), async () => { finish(q.id); await say(L('גם אני ראיתי. העין שלך עכשיו של אפולו.', 'I saw too. Your eye is Apollo’s now.')); await advanceNow(say); });
+      if (stepIs(q.id, 'back')) { const run = async () => { finish(q.id); await say(L('גם אני ראיתי. העין שלך עכשיו של אפולו.', 'I saw too. Your eye is Apollo’s now.')); await advanceNow(say); }; add(L('אפולו ראה', 'Apollo has seen'), () => (g.masterBoss ? g.masterBoss.gate({ job: 'archer', sayKey: key }, run) : run())); } // (job 4: Atalanta's duel first, masterboss.js)
       else if (act(q.id)) add(L('על העין של אפולו', 'About the Eye of Apollo'), async () => { await say(L('אבני השמש ליד סאמוס, ארבעים יצורים באיתקה, ואז הנקיק הפיתי ליד דלפי.', 'The sun stones by Samos, forty creatures on Ithaca, then the Pythian cleft by Delphi.')); Q().track(q.id); Q().refreshMarks(); });
       else if (nt?.tier === 4 && !done(q.id)) add(L('העין של אפולו', 'The Eye of Apollo'), async () => { if (H().level < q.lvl) { await say(L(`חזרי אליי ברמה ${q.lvl}.`, `Come back to me at level ${q.lvl}.`)); return; } await say(q.offer); begin(q.id, p.def.n); });
     } else if (key === 'teucer') {

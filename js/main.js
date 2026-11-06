@@ -960,7 +960,7 @@ if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Ph
 if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Phase E: g.onlineProgress, rpc/report_progress (never in the campaign)
 if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); installJobArms(g, { ui }); installJobT1(g, { ui }); installMage(g, { ui }); installJobRogue(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js), the jobs' weapons (jobarms.js); never in the campaign
 if (isOnline()) installJobArcher(g, { ui }); // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (js/online/jobs/archer.js; after jobt1.js); never in the campaign
-if (isOnline()) { installJobWarrior(g, { ui }); installWarriorQuests(g, { ui }); } // BETA ONLINE JOBS phase 7 (warrior): its skills of tiers 2-5 (jobs/warrior.js), quests, trials and shops (jobs/warrior_quests.js); never in the campaign
+if (isOnline()) { installJobWarrior(g, { ui }); installWarriorQuests(g, { ui }); } if (isOnline()) import('./online/jobs/masterboss.js').then((m) => m.installMasterBoss(g, { ui })).catch((e) => console.warn('masterboss', e)); // Roy 06.11: the duel with the master at the end of the road to job 4 (online only) // BETA ONLINE JOBS phase 7 (warrior): its skills of tiers 2-5 (jobs/warrior.js), quests, trials and shops (jobs/warrior_quests.js); never in the campaign
 if (isOnline()) { installJobMobility(g); installMobilityQuest(g, { ui }); installQuestSkills(g); } // BETA ONLINE JOBS (Roy 30.10: "every job its own MOBILITY skill, a skill of job 2"): js/online/jobs/mobility.js, after the four jobs; the only way to them is the Herald's Road (jobs/mobility_quest.js, a 4-stage quest; questskills.js grants a quest's skill)
 if (isOnline()) installLessons(g, { ui }); // BETA ONLINE JOBS, the skill economy phase 1 (Roy 30.10): the 16 lessons of job 2 and g.skillEcon (js/online/lessons.js; skillecon.js the table)
 if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12): shared statuses, reactions, Break, caps (js/online/synergy.js; after every job module it hooks); never in the campaign
@@ -2774,6 +2774,7 @@ if (qs.get('play')) {
   if (qs.get('hour')) sv.hour = +qs.get('hour');
   if (qs.get('stage')) sv.stage = +qs.get('stage');
   if (qs.get('story')) sv.story = { ch: qs.get('story'), done: (qs.get('done') || '').split(',').filter(Boolean) };
+  if (qs.get('masterboss') && !qs.get('story')) { sv.story = { ch: 'ch2', done: [] }; sv.hour ??= 11; } // (online/jobs/masterboss.js dev start: no opening scene, straight to the duel)
   if (qs.get('lvl')) sv.hero = { devKit: true, ultsEarned: true, level: +qs.get('lvl'), weapons: Object.keys(WEAPONS), skills: Object.keys(SKILLS), slots: ['whirl', 'fate', 'thunder'], ult: qs.get('ult') || 'oath' };
   // &gear=id,id,...: wear these pieces (the lvl test hero owns every piece)
   if (sv.hero) { sv.hero.gearOwned = Object.keys(GEAR); if (qs.get('gear')) sv.hero.gear = Object.fromEntries(qs.get('gear').split(',').filter((id) => GEAR[id]).map((id) => [GEAR[id].slot, id])); }

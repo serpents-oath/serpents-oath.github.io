@@ -149,7 +149,7 @@ export const MQ = [
       { k: 'collect', item: 'hecate_key', n: 3, at: 'acheron', r: 600, elites: ['keres', 'vrykolakas', 'empusa'], text: L('קחי 3 מפתחות של הקטה מאויבי עילית סביב האכרון', 'Take 3 Keys of Hecate from elite foes round the Acheron') },
       { k: 'ext', id: 'kampe', at: 'acheron', r0: 90, r1: 200, fight: { boss: { id: 'mag_kampe', base: 'kampe', alt: 'lamia', theme: 'venom', tint: '#4a8a3a', hp: 1.3, name: L('קמפה, שומרת הטרטרוס', 'Kampe, Keeper of Tartarus'), title: L('גרסה מוגברת', 'Boosted') } },
         start: L('האדמה נפתחת, וזנב של עקרב עולה ממנה.', "The earth opens, and a scorpion's tail rises from it."), text: L('הביסי את קמפה (מוגברת) ליד האכרון', 'Beat Kampe (boosted) by the Acheron') },
-      back(H2),
+      { ...back(H2), text: L('חזרי למקדש הקטה: הדו־קרב האחרון מחכה לך', 'Go back to the Temple of Hecate: the last duel waits for you', 'Vuelve al templo de Hécate: te espera el último duelo') }, // (the duel: masterboss.js)
     ],
     reward: { items: [['potion_hp', 8], ['potion_mp', 8], ['drachma', 12000]] } },
   { id: 'q_job_mag_4_asclepius', ext: true, giver: giverOf(A2), lvl: 150, noReturn: true, expMul: 1.6, jobs: true, tier: 4, path: A2,
@@ -163,7 +163,7 @@ export const MQ = [
       { k: 'collect', item: 'gorgon_blood', n: 6, hunt: ['keres', 'vrykolakas', 'boneArcher', 'empusa', 'spiderling', 'nykteris'], at: 'noreturn', r: 600, feed: true, text: L('אספי 6 בקבוקוני דם מהיצורים של האי שאין ממנו חזרה', 'Collect 6 vials of blood from the creatures of the Island of No Return') },
       { k: 'ext', id: 'hades', at: 'acheron', r0: 20, r1: 60, talk: 'hades', text: L('דברי עם האדס ליד האכרון: בקשי להחזיר נשמה', 'Talk to Hades by the Acheron: ask for a soul back') },
       { k: 'ext', id: 'escort', at: 'acheron', r0: 20, r1: 60, escort: { dist: 150, secs: 240, hp: 3 }, text: L('הובילי את הנשמה האבודה החוצה, 150 מ׳ מהאכרון, בתוך 4 דקות ותחת התקפה', 'Lead the lost soul out, 150 m from the Acheron, within 4 minutes and under attack') },
-      back(A2),
+      { ...back(A2), text: L('חזרי לגן המרפא: הדו־קרב האחרון מחכה לך', "Go back to the healer's garden: the last duel waits for you", 'Vuelve al jardín del sanador: te espera el último duelo') }, // (the duel: masterboss.js)
     ],
     reward: { items: [['potion_hp', 8], ['potion_mp', 8], ['drachma', 12000]] } },
   { id: 'q_job_mag_5_hecate', ext: true, giver: giverOf(H2), lvl: 200, noReturn: true, expMul: 2, jobs: true, tier: 5, path: H2,
@@ -553,7 +553,7 @@ export function installMageQuests(g, { ui } = {}) {
         const r = await J.chiron.advance(nt.tier === 2 ? mp2 : null);
         if (r?.ok) { if (id && stepOf(id) === 'back') Q().advanceExt(id, 'back'); MI.tierStarter(nt.tier, mp2); dust(); await say(key, pick?.sworn || q?.won || L('עלית בדרגה.', 'You have risen.')); }
       };
-      if (q && act(id) && stepOf(id) === 'back') add(L('חזרתי מהדרך', 'I am back from the road'), advance);
+      if (q && act(id) && stepOf(id) === 'back') add(L('חזרתי מהדרך', 'I am back from the road'), () => (nt.tier === 4 && g.masterBoss ? g.masterBoss.gate({ job: 'mage', path: mp }, advance) : advance())); // (job 4: the duel with the path's master first, masterboss.js)
       else if (q && act(id)) add(L('על הדרך שלי', 'About my road'), async () => { await say(key, q.hint); Jq.track(id); });
       else if (q && !done(id)) add(nt.tier === 2 && v2 ? L('הדרך לדרגה 2 (בסופה תבחרי את הקריאה שלך)', 'The road to job 2 (at its end you choose your calling)', 'El camino al trabajo 2 (al final eliges tu vocación)') : nt.tier === 2 ? (mp === 'hecate' ? L('דלת האש (הדרך של הקטה)', "The door of fire (Hecate's path)") : L('דלת האור (הדרך של אסקלפיוס)', "The door of light (Asclepius' path)")) : L(`הדרך לעבודה ${nt.tier}`, `The road to job ${nt.tier}`), async () => {
         if (H.level < q.lvl) { await say(key, L(`עוד מוקדם. חזרי אליי ברמה ${q.lvl}.`, `It is too early. Come back to me at level ${q.lvl}.`)); return; }

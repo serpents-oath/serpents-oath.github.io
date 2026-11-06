@@ -58,7 +58,7 @@ export const QUESTS = [
       { k: 'ext', id: 'charon', at: 'acheron', r0: 20, r1: 60, text: L('שלמי לכרון מטבע ליד האכרון (100 דרכמות)', 'Pay Charon a coin by the Acheron (100 drachmas)') },
       { k: 'chest', at: 'acheron', r0: 80, r1: 160, guards: [{ type: 'shade', n: 3 }, { type: 'keres', n: 2, elite: true }], items: [['hades_cap', 1]], text: L('קחי את הכובע של האדס מהתיבה, ומשומריה החזקים', 'Take the Cap of Hades from its chest, and from its strong guards') },
       { k: 'ext', id: 'flee', text: L('ברחי מקרברוס בחזרה לסירה של כרון לפני שהוא תופס אותך', "Run from Cerberus back to Charon's boat before he catches you") },
-      back,
+      { ...back, text: L('חזרי למאורה: הדו־קרב האחרון מחכה לך', 'Go back to the den: the last duel waits for you', 'Vuelve a la guarida: te espera el último duelo') }, // (the duel: masterboss.js)
     ],
     reward: { items: [['potion_hp', 6], ['potion_mp', 5], ['drachma', 5000]] } }),
   Q({ id: 'q_job_rog_5', lvl: 200, expMul: .8, tier: 5, title: L('היד של הרמס', 'The Hand of Hermes'),
@@ -279,13 +279,14 @@ export function installRogueQuests(g, { ui = null, RS } = {}) {
     const j = J(); if (!j || j.active !== 'rogue') return;
     const S = g.S, name = (q) => t(q.title);
     // back from a quest: it ends; the tier's quest takes her up at once when she is ready (or says what is missing)
-    for (const q of QUESTS) if (stepOf(q.id) === 'back') add(L(`חזרתי: ${q.title.he}`, `I'm back: ${q.title.en}`), async () => {
+    for (const q of QUESTS) if (stepOf(q.id) === 'back') add(L(`חזרתי: ${q.title.he}`, `I'm back: ${q.title.en}`), async () => (q.tier === 4 && !q.ult && g.masterBoss ? g.masterBoss.gate({ job: 'rogue' }, () => back(q)) : back(q))); // (job 4: the duel with him first, masterboss.js)
+    async function back(q) {
       Qs().advanceExt(q.id, 'back');
       if (q.ult) { await say(L(`טוב. אגמדה תמכור לך את ${SKILLS_NAME(ULT_OF[q.ult]).he} עכשיו.`, `Good. Agamede will sell you ${SKILLS_NAME(ULT_OF[q.ult]).en} now.`)); return; }
       const nt = j.nextTier();
       if (nt?.tier === q.tier && nt.ready) { const r = await j.chiron.advance(null); if (r?.ok) { g.jobPlaces?.people?.dust?.(g.player.pos.x, g.player.pos.z, 50); await say(L('עלית בדרגה. אבא שלי היה גאה. ואז גונב לך משהו.', 'You have risen. My father would be proud. Then steal something from you.')); } }
       else if (nt?.tier === q.tier) await say(L(`עשית את זה. עכשיו רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}, ותעלי בדרגה.`, `You did it. Now level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}, and you rise.`));
-    });
+    }
     // the tier's quest
     const nt = j.nextTier(), tq = nt && TIER_QUEST[nt.tier];
     if (tq && !done(tq)) {
