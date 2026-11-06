@@ -170,7 +170,7 @@ export class WorldMap {
     }
     // caves (poi.js planCaves): all of them, from the start (round 31)
     for (const c of g.caves || []) out.push({ id: c.id, kind: 'cave', x: c.x, z: c.z, name: t(c.name), sub: g.flags?.['cave_' + c.id] ? t(L('נחקרה', 'Explored')) : '', known: true });
-    for (const m of g.quests?.mapMarkers?.() || []) out.push({ ...m, kind: m.kind || 'quest' }); // quest (! to hand in / the followed goal), qoffer (?), qlock (dim ? + level)
+    for (const m of g.quests?.mapMarkers?.() || []) out.push({ ...m, kind: m.kind || 'quest' }); // quest (the followed goal: the quest arrow), qturn (? to hand in), qoffer (! to take), qwait (grey ?)
     for (const m of g.portals?.mapMarkers?.() || []) out.push({ ...m, name: t(m.name) });
     for (const m of g.hiddenMarks || []) if (m.until > g.time) out.push({ ...m, kind: m.kind || 'quest' });
     const h = g.vehicles?.horseMarker?.(); if (h) out.push({ ...h, kind: 'horse', known: true });
@@ -181,7 +181,7 @@ export class WorldMap {
       const kind = m.kind === 'trader' ? 'merchant' : m.kind || 'landmark';
       out.push({ id: 'pin_' + id, kind, x: m.x, z: m.z, name: m.name ? t(m.name) : kind === 'merchant' ? t(PIN_NAME.trader) : undefined, sub: m.sub ? t(m.sub) : '', known: true, active: true });
     }
-    // a tutorial seller V still has to buy from (story.js sets npc.tutSign): the gold '!' on her spot until she buys
+    // a tutorial seller V still has to buy from (story.js sets npc.tutSign): the gold '?' on her spot until she buys (Roy 06.11)
     for (const n of tutSellers(g)) { const at = tutSpot(n); out.push({ id: 'tut_' + (n.id || n.key), kind: 'tutshop', x: at.x, z: at.z, name: t(n.name?.en ? n.name : PIN_NAME.buy), sub: t(PIN_NAME.buy), known: true, active: true }); }
     const s = g.story?.target?.();
     if (s) out.push({ id: 'next', kind: 'story', x: s.x, z: s.z, name: t(s.name), sub: s.sub ? t(s.sub) : '', chapter: s.chapter, next: true, known: true });

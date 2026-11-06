@@ -1806,7 +1806,7 @@ export class Story {
       }
       S.setCutscene(false);
       S.objective(L('דברי עם הכוהנת', 'Talk to the priestess'));
-      await S.interact(pr.pos, L('לדבר עם הכוהנת', 'Talk to the priestess'), 3.4);
+      await S.interact(pr.pos, L('לדבר עם הכוהנת', 'Talk to the priestess'), 3.4, undefined, 'story', { sign: '?' });
       S.objective(null);
       S.setCutscene(true);
       // V walks up on her mid-pour: she finishes with the plant first, then turns round
@@ -1934,7 +1934,7 @@ export class Story {
       await S.say('V', L('בעמק הזה עברו הרקלס, אורפאוס ותזאוס בדרך אל המתים. ומישהו הדליק כאן מדורה.', 'Heracles, Orpheus and Theseus walked this valley to the dead. Someone lit a fire here.'));
       S.setCutscene(false);
       S.objective(L('גשי למדורה', 'Head over to the campfire'));
-      await S.interact(ST.philon, L('לדבר עם הזקן', 'Talk to the old man'), 3);
+      await S.interact(ST.philon, L('לדבר עם הזקן', 'Talk to the old man'), 3, undefined, 'story', { sign: '?' });
       S.objective(null);
       S.setCutscene(true);
       ph.anim.kneel = false; S.face(ph, g.player.pos); S.face(g.player, ph.pos);

@@ -328,7 +328,7 @@ export class Encounters {
     const c = this.scene('wounded', at.x, at.z, [{ root: pack.root, x: at.x, z: at.z, ry }]); // he sits on his pack
     const npc = S.npc('enc_wounded', rig, { x: at.x, z: at.z }, ry); npc.anim = { moving: false, sit: true }; c.npc = 'enc_wounded';
     this.approach(c, 24, () => S.toast(TX.woundedSeen, 3500));
-    const it = g.addInteract({ pos: npc.pos, r: 2.6, h: 1.7, kind: 'quest', label: TX.woundedLabel, cond: () => !c.done && !g.cutscene,
+    const it = g.addInteract({ pos: npc.pos, r: 2.6, h: 1.7, kind: 'quest', sign: '!', label: TX.woundedLabel, /* (Roy 06.11: a person with something to offer: '!') */ cond: () => !c.done && !g.cutscene,
       onUse: async () => {
         if (c.done) return; c.done = true; g.removeInteract(it);
         const H = g.hero, lv = this.lvl(at.x, at.z), spare = potionIds('hp').find((id) => H.count(id) > 0), has = !!spare; // (the lowest tier she carries)

@@ -6,7 +6,7 @@
 //     skills, the potions, the minimap (the big map is the mainland's), handing in, the boat, the arrival
 //   * the toast: advice that changes with her, never more than one every few seconds: where to go at her level (the island's
 //     own areas and their levels), how the monsters of a hunt compare with her, a potion when her health is low
-//   * the gold '!' / '?' over the island's people (Quests.drawSigns via g.questFolk) and the '!' on the minimap (quests.js
+//   * the gold '!' / '?' and the grey '?' over the island's people (Roy 06.11: a pulsing ring under them up to level 3) (Quests.drawSigns via g.questFolk) and the '!' on the minimap (quests.js
 //     extOffer), as the townsfolk's
 // Only on the island, only once Kleon's lessons are done (online/tutorial.js teaches moving, talking, running, fighting,
 // looting and a skill; this goes on from there), and only into g.flags.si (an older character gets nothing).
@@ -32,18 +32,18 @@ const AREA_OF = { q_si_nets: 'skala', q_si_crows: 'east', q_si_billy: 'ridge', q
 export const PACE = { lowHp: .4, lowMp: .2, again: 75, gap: 6 }; // health / mana share that brings the potion advice, s between repeats, s between any two pieces of advice
 
 export const GX = {
-  quest: () => L(`זאת ${B('משימה')}. כל המשימות שלך מופיעות ברשימה בפינה הימנית העליונה: השלב שאת בו מודגש, והחץ הצהוב והסימן הזהוב על הקרקע מראים לאן ללכת. ${B(key('quests', 'Back', 'כפתור המשימות'))} פותח את יומן המשימות עם כל הפרטים.`,
-    `This is a ${B('quest')}. All your quests are listed at the top right: the step you are on is lit, and the yellow arrow and the gold mark on the ground show where to go. ${B(key('quests', 'Back', 'the quests button'))} opens the quest log with every detail.`,
-    `Esto es una ${B('misión')}. Todas tus misiones aparecen arriba a la derecha: el paso en el que estás se resalta, y la flecha amarilla y la marca dorada en el suelo muestran adónde ir. ${B(key('quests', 'Back', 'el botón de misiones'))} abre el diario de misiones con todos los detalles.`),
-  signs: () => L(`${B('!')} זהוב מעל ראש של מישהו: יש לו משימה בשבילך. גשי ולחצי ${B(key('interact', 'X', 'על כפתור הדיבור'))} כדי לדבר. ${B('?')} זהוב: סיימת, ואפשר למסור את המשימה ולקבל פרס.`,
-    `A gold ${B('!')} over someone's head: they have a quest for you. Walk up and press ${B(key('interact', 'X', 'the talk button'))} to talk. A gold ${B('?')}: you are done, and can hand the quest in for a reward.`,
-    `Un ${B('!')} dorado sobre la cabeza de alguien: tiene una misión para ti. Acércate y pulsa ${B(key('interact', 'X', 'el botón de hablar'))} para hablar. Un ${B('?')} dorado: has terminado y puedes entregar la misión a cambio de una recompensa.`),
+  quest: () => L(`זאת ${B('משימה')}. כל המשימות שלך מופיעות ברשימה בפינה הימנית העליונה: השלב שאת בו מודגש, והחץ האדום מעל הסימן הזהוב על הקרקע מראה לאן ללכת. ${B(key('quests', 'Back', 'כפתור המשימות'))} פותח את יומן המשימות עם כל הפרטים.`,
+    `This is a ${B('quest')}. All your quests are listed at the top right: the step you are on is lit, and the red arrow over the gold mark on the ground shows where to go. ${B(key('quests', 'Back', 'the quests button'))} opens the quest log with every detail.`,
+    `Esto es una ${B('misión')}. Todas tus misiones aparecen arriba a la derecha: el paso en el que estás se resalta, y la flecha roja sobre la marca dorada en el suelo muestra adónde ir. ${B(key('quests', 'Back', 'el botón de misiones'))} abre el diario de misiones con todos los detalles.`),
+  signs: () => L(`${B('!')} זהוב מעל ראש של מישהו: יש לו משימה חדשה בשבילך. גשי ולחצי ${B(key('interact', 'X', 'על כפתור הדיבור'))} כדי לדבר. ${B('?')} זהוב: סיימת, ואפשר לקבל ממנו את הפרס. ${B('?')} אפור: המשימה שלו עוד בדרך. ${B('חץ אדום')} מסמן מקום, חפץ או מפלצת של המשימה.`,
+    `A gold ${B('!')} over someone's head: they have a new quest for you. Walk up and press ${B(key('interact', 'X', 'the talk button'))} to talk. A gold ${B('?')}: you are done, and they give you the reward. A grey ${B('?')}: their quest is still under way. A ${B('red arrow')} marks a place, a thing or a monster of the quest.`,
+    `Un ${B('!')} dorado sobre la cabeza de alguien: tiene una misión nueva para ti. Acércate y pulsa ${B(key('interact', 'X', 'el botón de hablar'))} para hablar. Un ${B('?')} dorado: has terminado y te da la recompensa. Un ${B('?')} gris: su misión sigue en curso. Una ${B('flecha roja')} marca un lugar, un objeto o un monstruo de la misión.`),
   circle: () => L(`במעגל עומדים חמישה ${B('מדריכים')}, אחד לכל דרך: לוחם, קשת, נוכל, מכשפה ומרפאה. דברי עם כל אחד ובחרי "לראות הדגמה" כדי לראות איך הדרך שלו נלחמת. שום דבר לא נבחר עכשיו: את הדרך בוחרים ברמה 10, ביבשה.`,
     `Five ${B('masters')} stand in the Circle, one for each path: warrior, archer, rogue, mage and healer. Talk to each and choose "Watch a demonstration" to see how their path fights. Nothing is chosen now: you choose a path at level 10, on the mainland.`,
     `En el Círculo hay cinco ${B('maestros')}, uno por camino: guerrero, arquero, pícaro, maga y sanadora. Habla con cada uno y elige "Ver una demostración" para ver cómo lucha su camino. No eliges nada ahora: el camino se elige a nivel 10, en tierra firme.`),
-  kill: () => L(`המפלצות שהמשימה מבקשת מסומנות ב${B('חץ זהוב')} מעל הראש. רק הן נספרות, ורק בתוך האזור של המשימה. המונה ברשימת המשימות מראה כמה נשארו.`,
-    `The monsters the quest asks for wear a ${B('gold arrow')} over their heads. Only they count, and only inside the quest's area. The counter in the quest list shows how many are left.`,
-    `Los monstruos que pide la misión llevan una ${B('flecha dorada')} sobre la cabeza. Solo cuentan ellos, y solo dentro de la zona de la misión. El contador de la lista de misiones muestra cuántos quedan.`),
+  kill: () => L(`המפלצות שהמשימה מבקשת מסומנות ב${B('חץ אדום')} מעל הראש. רק הן נספרות, ורק בתוך האזור של המשימה. המונה ברשימת המשימות מראה כמה נשארו.`,
+    `The monsters the quest asks for wear a ${B('red arrow')} over their heads. Only they count, and only inside the quest's area. The counter in the quest list shows how many are left.`,
+    `Los monstruos que pide la misión llevan una ${B('flecha roja')} sobre la cabeza. Solo cuentan ellos, y solo dentro de la zona de la misión. El contador de la lista de misiones muestra cuántos quedan.`),
   handin: (who) => L(`סיימת את השלב! חזרי אל ${B(who.he)}: היא מסומנת ב${B('?')} והחץ מוביל אלייה. כשתדברי איתה תמסרי את המשימה ותקבלי את הפרס.`,
     `Step done! Go back to ${B(who.en)}: the ${B('?')} marks them and the arrow leads there. Talking to them hands the quest in and gives you the reward.`,
     `¡Paso hecho! Vuelve con ${B(who.es || who.en)}: el ${B('?')} lo marca y la flecha lleva hasta allí. Al hablar entregas la misión y recibes la recompensa.`),
@@ -119,8 +119,10 @@ export function installGuide(g, ui, ctx) {
   function signOf(p) {
     if (!here() || !tutDone()) return null;
     const k = p.key;
-    if (k === 'si_boatman') return step('q_si_letter') === 'boat' && !left() ? '!' : null;
-    if (k.startsWith('si_') && MASTERS.some((m) => 'si_' + m.key === k)) return step('q_si_masters') === 'masters' && !met()[k.slice(3)] ? '!' : null;
+    // Roy 06.11: one mark a person, '?' (a quest's step ends with her: the reward / the next step) > '!' (a new quest at her
+    // level: nextOf) > a grey '?' (hers is under way). The masters and the boatman end a step of a quest under way: '?'
+    if (k === 'si_boatman') return step('q_si_letter') === 'boat' && !left() ? '?' : null;
+    if (k.startsWith('si_') && MASTERS.some((m) => 'si_' + m.key === k)) return step('q_si_masters') === 'masters' && !met()[k.slice(3)] ? '?' : null;
     if (k === 'si_phaedra') {
       if (step('q_si_masters') === 'phaedra' || ['q_si_nets', 'q_si_crows'].some((id) => step(id) === 'phaedra')) return '?';
       if (typeof nextOf(k) === 'string') return '!';

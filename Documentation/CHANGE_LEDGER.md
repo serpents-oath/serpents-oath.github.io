@@ -3,6 +3,21 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — Quest marks: gold '!', gold '?', grey '?', and the arrow for things (branch `questmarks`)
+- **Changed:** `js/marks.js` HeadMarks: one mark a person, three kinds: '!' (gold, pulsing: a new quest at her level),
+  '?' (gold, pulsing: done, the reward / the step ends with her), 'wait' (grey, still '?': under way); the dim '!' + level
+  ('lock') is gone; new kind 'arrow' for a thing to use. GoalMark ("go here"): the quest arrow over the ground plate instead
+  of the voxel '!'. `js/questarrow.js` (new): the one arrow art, shared by `mobmarks.js` (monsters), marks.js and the maps
+  (`ui.js` `pi-qarrow`: map kind 'quest' = the followed goal; 'tutshop' now the '?'). `quests.js markNpc`: priority
+  '?' > '!' > 'wait', '!' only when `available()` (level >= needOf(q)), nothing for a quest above her. `main.js`: a story
+  spot at a person wears the gold '?' (Charon's markWho too), any other story / quest spot the arrow; explicit `sign` on
+  the giants, the wounded man (offers: '!'), the online tutorial's elder and the campaign's priestess / old man ('?');
+  `interiors.js` priest shows her real sign. Starting island (online) up to level 3: `markBoost(g)` / `MARKBOOST` (x1.5,
+  higher, faster bob, brighter glow, a pulsing gold ring on the ground; the monster arrows grow too). Island guide:
+  masters and boatman '?' (a step under way), the signs / quest / kill tips name the grey '?' and the red arrow (he/en/es).
+- **Why:** Roy 06.11, MapleStory's model: grey '?' under way, gold '!' a new quest at her level, gold '?' complete; objects,
+  places and monsters get our arrow, never '!'; the starting island marks stronger up to level 3.
+- **Verification:** `tests/questmarks.mjs` (new). `tests/startisle_guide.mjs` updated for the masters' / boatman's '?'.
 ## 2026-11-06 — Monster sounds, phase 2: each foe's own hit / knock / kill (branch `deathsfx`)
 - **Changed:** Roy's picks wired in. `js/deathvoice.js`: `DV_PICK` (the one per-family table of the kill sound, B for all),
   `dieDef` (+10%, bosses / giants x1.9 more, a fade-away: releases x1.7 and +.14 reverb), `DV_HURT` / `hurtDef` (hit and knock
