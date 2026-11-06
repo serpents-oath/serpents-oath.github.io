@@ -2,6 +2,8 @@
 // The look is painted in two layers: baked vertex colours (biome palettes blended across borders, relief shading,
 // snow caps) and a per-pixel ground shader (grass, sand, rock strata, crisp roads, painted cliffs over river banks).
 // Everything added for looks is purely visual: no colliders, no changes to heights the game reads.
+// Trees (Roy 06.11): the species here and the kit in treekit.js; Chunk.plant places the old tables, Chunk.grove (its own
+// random stream) the kit and the denser woods, roadsides, village edges and hills, Chunk.tall the giants and landmarks.
 import * as THREE from './three.module.min.js';
 import { WIND } from './wind.js'; // round 33 (physics): the trees and the grass lean and sway with the world's wind
 import * as T from './terrain.js';
