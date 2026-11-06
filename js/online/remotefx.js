@@ -129,6 +129,7 @@ export function createRemoteFx(g, rt, avatars) {
     const tx = hasT ? x + dx : x + fx * Math.min(range, 6), tz = hasT ? z + dz : z + fz * Math.min(range, 6);
     const ty = (g.world?.ground ? g.world.ground(tx, tz) : y);
     const hx = x + fx * .6, hy = y + 1.25, hz = z + fz * .6;
+    g.fx2d?.cast(id, { pos: { x, y, z }, facing: f }, { pos: { x: tx, y: ty, z: tz } }, { remote: true }); // the hand-drawn 2D layer (fx2d.js: half its sprites, near the camera only)
     switch (shape) {
       case 'proj': {
         const dist = hasT ? Math.min(tl, range) : range, sp = Math.max(14, Math.min(30, (s.speed || 22)));
