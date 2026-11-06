@@ -2,8 +2,11 @@
 // lift its action, then click (or press) the key to put it on. Whatever that key held and is left without a key drops
 // into the tray under the keyboard, to be bound again from there. BIND in the skills window (K) opens it holding
 // that skill. "Reset to default" brings back today's keys. The table itself lives in keys.js; this file only draws.
+// Roy 06.11: the mouse is drawn beside the keyboard (left, middle and right buttons, the two side buttons): its buttons
+// take any action as a key does (click the drawn button; with an action lifted, a press of the real right, middle or side
+// button anywhere in the window puts it there too; the real left button picks the drawn cap under it, as on any key).
 import { t } from './i18n.js';
-import { keys, keyLabel, ACTION, LOCKED, BROWSER } from './keys.js';
+import { keys, keyLabel, ACTION, LOCKED, BROWSER, isMouseCode } from './keys.js';
 import { audio } from './audio.js';
 import { input } from './input.js';
 import { makeDraggable } from './winmgr.js';
@@ -22,8 +25,8 @@ export const KX = {
   tray: { he: 'בלי מקש', en: 'Unbound' },
   trayEmpty: { he: 'לכל פעולה יש מקש.', en: 'Every action has a key.' },
   trayDrop: { he: 'שחררי כאן כדי להוריד מהמקש', en: 'Drop here to take it off its key' },
-  idle: { he: 'לחצי על מקש כדי להרים את מה שעליו, ואז על המקש החדש. אפשר גם ללחוץ על המקש במקלדת. קליק ימני מוריד פעולה מהמקש.', en: 'Click a key to lift what is on it, then click its new key (or press it on your keyboard). Right-click a key to clear it.' },
-  holding: { he: 'בחרי מקש בשביל <b>{a}</b> (לחיצה או הקשה). Esc לביטול.', en: 'Choose a key for <b>{a}</b> (click or press it). Esc to cancel.' },
+  idle: { he: 'לחצי על מקש או על לחצן של העכבר כדי להרים את מה שעליו, ואז על המקש החדש. אפשר גם ללחוץ על המקש במקלדת. קליק ימני מוריד פעולה מהמקש.', en: 'Click a key or a mouse button to lift what is on it, then click its new key (or press it on your keyboard). Right-click a key to clear it.', es: 'Haz clic en una tecla o un botón del ratón para levantar lo que tiene, luego en su nueva tecla (o púlsala en el teclado). Clic derecho en una tecla la vacía.' },
+  holding: { he: 'בחרי מקש או לחצן עכבר בשביל <b>{a}</b> (לחיצה או הקשה). Esc לביטול.', en: 'Choose a key or mouse button for <b>{a}</b> (click or press it). Esc to cancel.', es: 'Elige una tecla o un botón del ratón para <b>{a}</b> (haz clic o púlsala). Esc para cancelar.' },
   placed: { he: '<b>{a}</b> על <kbd>{k}</kbd>.', en: '<b>{a}</b> is on <kbd>{k}</kbd>.' },
   dropped: { he: '<b>{a}</b> ירד למגש: צריך לתת לו מקש חדש.', en: '<b>{a}</b> went to the tray: give it a new key.' },
   offBar: { he: '<b>{a}</b> ירד מסרגל הכישורים.', en: '<b>{a}</b> left the skill bar.' },
@@ -43,7 +46,7 @@ export const KX = {
 const lockWhy = (code) => t(code === 'Escape' ? KX.lockedPause : code === 'Enter' ? KX.lockedEnter : KX.lockedBrowser);
 const isLock = (code) => !!(LOCKED[code] || BROWSER[code]);
 // a 1-unit cap writes a long key name short (Home -> HOM, Num 7 -> N7)
-const legend = (code, w) => { const l = keyLabel(code); return w < 1.5 && (l.length > 5 || /^Numpad/.test(code)) ? keyLabel(code, true) : l; };
+const legend = (code, w) => { const l = keyLabel(code); return isMouseCode(code) || (w < 1.5 && (l.length > 5 || /^Numpad/.test(code))) ? keyLabel(code, true) : l; };
 const LAYOUT = (() => {
   const L = [], row = (y, x0, list) => { let x = x0; for (const k of list) { if (typeof k === 'number') { x += k; continue; } const [c, w = 1, h = 1] = Array.isArray(k) ? k : [k]; L.push([c, x, y, w, h]); x += w; } };
   const Y = [0, 1.3, 2.3, 3.3, 4.3, 5.3];
@@ -62,9 +65,13 @@ const LAYOUT = (() => {
   row(Y[3], px, ['Numpad4', 'Numpad5', 'Numpad6']);
   row(Y[4], px, ['Numpad1', 'Numpad2', 'Numpad3', ['NumpadEnter', 1, 2]]);
   row(Y[5], px, [['Numpad0', 2], 'NumpadDecimal']);
+  // Roy 06.11: the mouse, right of the number pad: left, wheel and right buttons on top, the two side buttons under them
+  const mx = 23.4;
+  L.push(['Mouse0', mx, Y[1], 1.25, 1.9], ['Mouse1', mx + 1.25, Y[1], .9, 1.2], ['Mouse2', mx + 2.15, Y[1], 1.25, 1.9]);
+  L.push(['Mouse4', mx, Y[3] + .3, 1.8, 1], ['Mouse3', mx, Y[4] + .3, 1.8, 1]);
   return L;
 })();
-const KB_W = 23, KB_H = 6.3;
+const KB_W = 26.8, KB_H = 6.3;
 const ON_BOARD = new Set(LAYOUT.map((k) => k[0]));
 
 let open = null;
@@ -168,6 +175,16 @@ export function openKeyboard(root, opts = {}) {
     const code = b.dataset.code;
     if (pick) drop(code); else lift(code);
   });
+  // with an action lifted, a real right / middle / side button pressed anywhere in the window puts it on that button
+  let ateCtx = 0;
+  el.addEventListener('mousedown', (e) => {
+    if (!pick || !(e.button >= 1 && e.button <= 4)) return;
+    e.preventDefault(); e.stopPropagation(); ateCtx = performance.now() + 800;
+    drop('Mouse' + e.button);
+  });
+  el.addEventListener('mouseup', (e) => { if (e.button >= 3) e.preventDefault(); });
+  el.addEventListener('auxclick', (e) => e.preventDefault());
+  el.addEventListener('contextmenu', (e) => { if (performance.now() < ateCtx) { e.preventDefault(); e.stopPropagation(); ateCtx = 0; } }, true);
   board.addEventListener('contextmenu', (e) => { const b = e.target.closest('.kc'); e.preventDefault(); if (b) clearKey(b.dataset.code); });
   chips.addEventListener('click', (e) => {
     const b = e.target.closest('.kchip[data-a]');

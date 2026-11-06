@@ -7,7 +7,7 @@ import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon } from './weapons.js';
 import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
-import { ATK_SLOW, paceOf } from './catalog.js'; // v31 T5: normal attacks 30% slower
+import { ATK_SLOW, paceOf, ATK_WALK_MELEE, ATK_WALK_RANGED } from './catalog.js'; // v31 T5: normal attacks 30% slower
 import { pxRig } from './render.js';
 import { batchRig } from './rigbatch.js';
 import { animLod } from './animlod.js';
@@ -243,17 +243,29 @@ export class Player extends Actor {
   startMove(st, i, ctl, mv, moving, cm = 1) {
     const M = this.move = cm > 1 ? st.heavy : st.steps[i];
     this.combo = i; this.charged = cm > 1; this.chargeMul = cm; this.block = false;
+    this.atkWalk = this.atkWalkK(st); // Roy 06.11: her pace if she walks through this move (catalog.js ATK_WALK_*)
     this.atk = 0; this.hitIx = 0; this.atkSp = paceOf(this.W) / (cm > 1 ? 1 : ATK_SLOW); this.atkDur = M.dur / this.atkSp; this.chainAt = M.h[M.h.length - 1][0] + .12; // (v31 T5: a normal move x1.3 long)
     this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1); this.atkBuf = this.atkQ > 0 ? this.atkDur + .35 : 0; // a second queued press waits out this move
     if (moving && !ctl.aim) this.facing = Math.atan2(mv.x, mv.y);
     if (ctl.aim) this.faceTo(ctl.aim);
     else { const near = this.g.nearestEnemy?.(this.pos, 4.5); if (near) this.faceTo(near.pos); }
     // the step in: never into a foe straight ahead (she stops about a pace off its body)
-    let D = M.step ?? st.step ?? .4;
+    let D = moving ? 0 : M.step ?? st.step ?? .4; // (walking, her own steps carry her: no step in on top of them)
     const foe = this.g.nearestEnemy?.(this.pos, D + 2.5);
     if (foe) { const dx = foe.pos.x - this.pos.x, dz = foe.pos.z - this.pos.z, d = Math.hypot(dx, dz); if ((dx * Math.sin(this.facing) + dz * Math.cos(this.facing)) > d * .5) D = Math.max(0, Math.min(D, d - (foe.radius || .5) - .75)); }
     this.stepD = D; this.stepDone = 0; this.stepEnd = M.h[M.h.length - 1][0] + .15;
     if (cm <= 1) sfx('wh_' + this.W.style, M.sfx, { step: M.ss ?? i, sp: this.atkSp, vol: LOUD }); // (the whoosh as long as the swing)
+  }
+  // Roy 06.11: how fast she walks while a basic blow of style st plays: full pace with a melee weapon, ATK_WALK_RANGED while
+  // a bow draws or the mage's basic spell is cast (a ranged style, or g.basicIsSpell: online, a basic spell replaces the blow)
+  atkWalkK(st) { return st.ranged || this.g.basicIsSpell?.() ? ATK_WALK_RANGED : ATK_WALK_MELEE; }
+  // a frame of walking at k x her pace (the walk below, and through a basic blow): ice, footsteps; turn: face the way she goes
+  walkOn(dt, mv, k, depth, wadeK, turn) {
+    const sp = this.speed * this.speedK * k * wadeK * this.snareK;
+    this.iceStep(dt, mv.x * sp, mv.y * sp);
+    if (turn) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.0001, dt));
+    this.stepT = (this.stepT || 0) + dt * wadeK * k;
+    if (this.stepT > .32) { this.stepT = 0; if (!this.rig?.hovering) this.g.footstep?.(this.pos, depth, { run: false, heavy: false }); }
   }
   // helmet, amulet, armour and footwear models follow hero.gear
   // a heel's worth of the ground thrown up and back as she runs (each footfall, the foot that just pushed off)
@@ -380,6 +392,7 @@ export class Player extends Actor {
       this.facing = Math.atan2(this.rollDir.x, this.rollDir.z);
       audio.sfxPlay('dodge'); g.onPlayerDodge?.(this.rollDir);
     }
+    let walkAtk = 0; // (Roy 06.11: > 0 while she walks through a basic blow: her pace then)
     if (swim) { /* handled above */ } else if (this.skillT >= 0) {
       this.skillT += dt / (this.skillDur || .5);
       this.anim.skill = { id: this.skillAnim, t: Math.min(1, this.skillT), v: this.skillPV || 0 }; // (v: the skill's way of playing the pose, js/posevar.js)
@@ -452,6 +465,8 @@ export class Player extends Actor {
         const u = Math.min(1, Math.max(0, (this.atk - .02) / (this.stepEnd - .02))), want = this.stepD * u * u * (3 - 2 * u), d = want - this.stepDone;
         if (d > 1e-4) this.moveBy(Math.sin(this.facing) * d, Math.cos(this.facing) * d);
         this.stepDone = want;
+        // Roy 06.11: she walks through her basic blows (no root); she keeps facing the blow, her legs walk under it (models.js)
+        if (moving && !this.drag && this.atk >= 0) { this.walkOn(dt, mv, this.atkWalk ?? 1, depth, wadeK, false); walkAtk = this.atkWalk ?? 1; }
         while (this.hitIx < M.h.length && this.atk >= M.h[this.hitIx][0]) {
           const i = this.hitIx++; g.slashFx?.(this, i); g.playerHit(this, this.combo, M.h[i]);
           if (this.hitIx < M.h.length) sfx('wh_' + this.W.style, M.sfx, { step: (M.ss ?? this.combo) + this.hitIx, sp: this.atkSp || 1, vol: LOUD }); // the next blade's whoosh
@@ -460,8 +475,9 @@ export class Player extends Actor {
           const fin = this.charged || this.combo === st.combos - 1;
           this.atk = -1; this.comboWin = fin ? 0 : .55; this.atkCd = fin ? (this.charged ? .25 : .25 * ATK_SLOW) : 0; this.charged = false; this.chargeMul = 1; this.move = null; // a pause, or the finisher, starts a fresh combo
         }
-      } else if (moving && ctl.attackHeld) {
-        if (this.charge < 0) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.01, dt)); // a held button roots her: turn, don't walk
+      } else if (moving && ctl.attackHeld && this.charge < 0) {
+        // Roy 06.11: a held press (before its charge begins) no longer roots her: she walks on at the blow's pace, no sprint
+        walkAtk = this.atkWalkK(st); this.walkOn(dt, mv, walkAtk, depth, wadeK, true);
       } else if (moving) {
         const run = ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
         if (run) { this.sprinting = true; if (g.inCombat?.() !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
@@ -475,7 +491,7 @@ export class Player extends Actor {
     } else { this.block = false; }
     if (depth > .2 && moving && Math.random() < .25) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: '#e8f8ff', speed: 1.4, life: .35, gravity: 5, size: .1 });
     if (this.cheerT >= 0) { this.cheerT += dt / 1.1; this.anim.cheer = this.cheerT; if (this.cheerT >= 1) { this.cheerT = -1; this.anim.cheer = -1; } }
-    if (!this.walkTarget) { this.anim.moving = moving && ctl && !ctl.attackHeld && this.atk < 0 && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim; this.anim.speed = (this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
+    if (!this.walkTarget) { this.anim.moving = moving && ctl && ((!ctl.attackHeld && this.atk < 0) || walkAtk > 0) && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim; this.anim.speed = (walkAtk > 0 ? walkAtk : this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
     // Roy 26.10 (campaign and online): her running speed over its base (everything that makes her faster or slower; the
     // sprint itself is what is compared, its own 1.65 x is not counted); more than 30% over it and her sprint trails her weapon
     // behind her (models.js trailV; a little under 1.3 to drop it, so a speed right at the line never flickers)

@@ -15,7 +15,7 @@ import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
 import { input, initInput, moveVector, consume, clearEdges, buildTouch, held } from './input.js';
-import { keys, actionKey, actionKeys, ACTION, skillSlotOf, regSkillActions } from './keys.js';
+import { keys, actionKey, actionKeys, ACTION, skillSlotOf, regSkillActions, keyLabel } from './keys.js';
 import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
 import { installQuestItems } from './questitems.js';
@@ -1304,8 +1304,9 @@ function loop() {
         sprint: held('sprint') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
       // Roy 04.11 ("you can't click them"): the person under the mouse (hover.js, the speech-bubble cursor) is the one a click
       // in town, or [E], talks to when she is within their reach, even with someone else a step nearer
-      const hvIt = hoverTalk(p), click = ctl.attack && !!hvIt && (g.townPeace || p.rig.unarmed);
-      if (click) { ctl.attack = false; ctl.attackHeld = false; input.attackHeld = false; }
+      // (Roy 06.11: a left click talks whatever the left button is bound to: then what the button holds does not fire)
+      const lmb = consume('lmb'), hvIt = hoverTalk(p), click = (ctl.attack || lmb) && !!hvIt && (g.townPeace || p.rig.unarmed);
+      if (click) { ctl.attack = false; ctl.attackHeld = false; input.attackHeld = false; const a0 = lmb && keys.actionOf('Mouse0'); if (a0 && a0 !== 'attack') input.edges.delete(a0); }
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
       for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
@@ -2246,9 +2247,11 @@ function deskHelp() {
     en: `${actionKeys(['up', 'left', 'down', 'right'])} move · ${k('attack')} strike (where you face) · ${k('block')} shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · ${k('quests')} quest log · - / = zoom · ${k('pause')} / Esc ${isOnline() ? 'settings' : 'pause'}`,
     es: `${actionKeys(['up', 'left', 'down', 'right'])} mover · ${k('attack')} golpe (hacia donde miras) · ${k('block')} escudo · ${k('dodge')} rodar\n${sk} habilidades · ${k('skill3')} definitiva · ${k('potion0')}/${k('potion1')} pociones · ${k('interact')} hablar / montar / embarcar\n${k('whistle')} montura · ${k('map')} mapa · ${k('inventory')} morral · ${k('skills')} habilidades · ${k('quests')} misiones · - / = zoom · ${k('pause')} / Esc ${isOnline() ? 'ajustes' : 'pausa'}`,
   };
+  // Roy 06.11: the strike and the shield as the mouse holds them (keys.js Mouse0 / Mouse2: "click" while they are where they started)
+  const mb = (a, code, word) => (keys.actionOf(code) === a ? word : keys.keysOf(a).find((c) => /^Mouse/.test(c)) ? keyLabel(keys.keysOf(a).find((c) => /^Mouse/.test(c))) : k(a));
   return L(
-    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · ${k('quests')} משימות · גלגלת זום · ${k('pause')} / Esc ${isOnline() ? 'הגדרות' : 'הפסקה'}`,
-    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · ${k('quests')} quest log · wheel zoom · ${k('pause')} / Esc ${isOnline() ? 'settings' : 'pause'}`); // (nopause: online the settings don't pause)
+    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · ${mb('attack', 'Mouse0', 'קליק')} מכה · ${mb('block', 'Mouse2', 'קליק ימני')} מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · ${k('quests')} משימות · גלגלת זום · ${k('pause')} / Esc ${isOnline() ? 'הגדרות' : 'הפסקה'}`,
+    `${actionKeys(['up', 'left', 'down', 'right'])} move · ${mb('attack', 'Mouse0', 'click')} strike · ${mb('block', 'Mouse2', 'right-click')} shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · ${k('quests')} quest log · wheel zoom · ${k('pause')} / Esc ${isOnline() ? 'settings' : 'pause'}`); // (nopause: online the settings don't pause)
 }
 
 // ---------------- pause ----------------

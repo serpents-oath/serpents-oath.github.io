@@ -105,6 +105,11 @@ export const LEVEL_SCALE = {
 // stretches every normal combo move (entities.js startMove: its length, so the pose and the hit frames stay together)
 // and the finisher's pause by 1.3; the model below counts the same stretch (the hit-stops are per blow and stay)
 export const ATK_SLOW = 1.3;
+// Roy 06.11 ("basic attacks can be done while walking; it just slows you a little if you are an archer, or a wizard doing the
+// spell that replaces the basic attack"): her pace while a basic blow plays (entities.js Player: the move, and the held press
+// before a charge). Melee keeps her full walk; a bow's draw and the mage's basic spell (a wand's orb, or a staff / wand blow
+// that a basic spell replaces online) walk her at ATK_WALK_RANGED. No sprint mid-blow. The charged strike's wind-up stays planted.
+export const ATK_WALK_MELEE = 1, ATK_WALK_RANGED = .65;
 export const STYLE_T = {
   blade: [[.25, .3, 1, [.05]], [.25, .3, 1.05, [.05]], [.5, .6, .55 + 1.35, [.085, .085]]],
   twohand: [[.42, .42, 1.25, [.075]], [.42, .42, 1.25, [.075]], [.62, .52, 2.1, [.085]]],
