@@ -3,6 +3,25 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — World visual upgrade, Phases 0 and 1 (branch `worldvis`, base 0e3fbf0)
+- **Added:** `docs/world_upgrade/BASELINE_AUDIT.md` (audit, map inventory, units, perf baseline, integration points,
+  risks, Phase 2-5 batch plan), `docs/world_upgrade/ASSET_MANIFEST.json` (all 140 concept ids + kit; written by
+  `tools/wvu-manifest.mjs` from `js/wvu/registry.js`). `js/wvu/`: flag (`worldVisualUpgrade`: `?wvu=1`/`?wvu=0` or the
+  pref, default off) and UNITS, kit base (painted textures at 16 texels/m in the world ramp, merged geometry, asset
+  contract), B01 village house, T01/T02 olives (from `chunks.js vegParts()`), Doric column kit piece, M28 cobbles,
+  M01/M02/M08 water derived from water.js's live shader, and the PoC placement 220 m north of Elaia (free shore: nothing
+  moved). Gallery `tools/wvu-lineup.html`, test `tests/wvu_poc.mjs`. All procedural; no image-to-3D tool was available.
+- **Changed (existing files):** main.js (2 imports, 1 flag-gated call), prefs.js (one default key + comment), chunks.js
+  (one added export `vegParts`). Flag off: no behaviour or picture change.
+- **Why:** Roy 06.11, world_upgrade/SerpentsOath_Instructions.md (Phase 0 and Phase 1 only).
+- **Verification:** perf at the PoC spot (`tools/perf.mjs`, SwiftShader): flag off = master exactly (campaign 87 calls,
+  0.80 M tris, 64 programs; online 84 / 0.76 M / 70); flag on: campaign 115 calls / 0.57 M / 64, online 118 / 0.54 M / 69
+  (+28 to +34 draws: Phase 3 must merge or atlas). `tests/wvu_poc.mjs` 32/32 (kit, tile, water, manifest, off, on).
+  chunk_worker, city_exits, startisle_existing / guide / spawns pass as on master; startisle_flow 45/45 on a rerun (two
+  runs failed the demo-pose timing checks under machine load 60-70); trees fails its streaming-timing checks (tall /
+  collide) on master too under the same load (paired run: master 25/26, branch 21/26 with chunks not yet streamed),
+  passed them on the branch's first run. Preview: previews/wvu-phase1.png.
+
 ## 2026-11-06 — Trees: a tree kit, more kinds and sizes, denser land (branch `trees`, base 74a9b53)
 - **Changed:** `js/treekit.js` (new): eight Greek species, two shapes each, from the wild's own parts (layered leaf clumps,
   knuckled bark, root flares, the leaf/bark shader): sapling (young broadleaf / young cypress, walk-through), fig, bay laurel,

@@ -2,7 +2,7 @@
 // js/wvu/registry.js side by side with V for scale, the M28 cobble tile as a 5 x 5 repeat, and the M01/M02/M08 water on
 // a sloping shore, through the game's own renderer (render.js: low-res target, outlines, toon ramp).
 //   ?view=lineup (default) | tile (the 5 x 5 repeat, from straight above, tile edges marked with ?edges=1) | water
-//   &dist=26 &yaw=.785 &pitch=.98 (the game camera's angles) &t=<seconds of water time>
+//   &dist=34 (lineup; tile 62, water 30) &yaw=.785 &pitch=.98 (the game camera's angles) &t=<seconds of water time>
 // window.__wvu: per asset { id, tris, draws, colliders, anchors, height, footprint } for tests/wvu_poc.mjs.
 import * as THREE from '../js/three.module.min.js';
 import { createRenderer } from '../js/render.js';
@@ -64,7 +64,7 @@ if (view === 'lineup') {
   out.push({ id: 'M01+M02+M08', upgraded: m !== W.mat });
   target.set(2, 0, 0);
 }
-const yaw = +(qs.get('yaw') || (view === 'tile' ? 0 : Math.PI / 4)), pitch = view === 'tile' ? Math.PI / 2 - 1e-3 : +(qs.get('pitch') || .98), dist = +(qs.get('dist') || (view === 'tile' ? 62 : view === 'water' ? 30 : 27));
+const yaw = +(qs.get('yaw') || (view === 'tile' ? 0 : Math.PI / 4)), pitch = view === 'tile' ? Math.PI / 2 - 1e-3 : +(qs.get('pitch') || .98), dist = +(qs.get('dist') || (view === 'tile' ? 62 : view === 'water' ? 30 : 34));
 R.camera.position.set(target.x + Math.sin(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
 R.camera.lookAt(target);
 sun.position.copy(target).add(new THREE.Vector3(-10, 22, 8)); sun.target.position.copy(target);
