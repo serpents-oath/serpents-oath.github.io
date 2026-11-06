@@ -1297,7 +1297,7 @@ export class KrakenArm extends Enemy {
   die() {
     if (this.dead) return;
     const g = this.g; this.endAct(); this.hp = 0; this.dead = true; this.restoreMats(); this.bar.removeFromParent();
-    sfx('kill_blow', { heavy: true }); sfx('boss_roar', { vol: .7 }); g.shake?.(.5);
+    g.sound?.deathAt?.('marine', this.pos, 'huge'); sfx('boss_roar', { vol: .7 }); g.shake?.(.5); // (Roy 06.11: an arm's own kill groan, no kill_blow string)
     g.onEnemyKilled?.(this);
     this.K.armDied(this);
     let t2 = 0; const R = this.rig, spot = this.spot;
@@ -1441,7 +1441,7 @@ class Kraken {
   slain() {
     if (this.done) return; this.done = true;
     const g = this.g, p = g.player, H = g.hero;
-    this.hideBar(); g.shake?.(1); g.flash?.(.4, '#e6d4f4'); sfx('boss_roar', { heavy: true }); sfx('quest_done');
+    this.hideBar(); g.shake?.(1); g.flash?.(.4, '#e6d4f4'); sfx('boss_roar', { heavy: true }); g.sound?.deathAt?.('boss'); sfx('quest_done'); // (Roy 06.11: the Kraken's kill groan)
     for (let i = 0; i < 6; i++) setTimeout(() => g.fx.spawn(tmp.set((Math.random() - .5) * 28, .5, (Math.random() - .5) * 48), 30, { colors: ['#0b0510', '#261236', '#62337c'], speed: 4, life: 2, gravity: -.6, size: .5, spread: 3 }), i * 250);
     const at = p ? { x: p.pos.x, z: p.pos.z } : { x: 0, z: 0 }, lvl = KRAKEN_LEVEL, rnd = Math.random, drops = [];
     for (let i = 0; i < 3; i++) drops.push(...bossDrops('story', lvl, rnd, H?.level));

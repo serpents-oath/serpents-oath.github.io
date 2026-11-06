@@ -3,6 +3,33 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — Monster sounds, phase 2: each foe's own hit / knock / kill (branch `deathsfx`)
+- **Changed:** Roy's picks wired in. `js/deathvoice.js`: `DV_PICK` (the one per-family table of the kill sound, B for all),
+  `dieDef` (+10%, bosses / giants x1.9 more, a fade-away: releases x1.7 and +.14 reverb), `DV_HURT` / `hurtDef` (hit and knock
+  cries in each family's B voice, measured levels), `DV_SFX`. `sound.js` registers them: `enemyDie` plays the kill groan
+  (every Enemy death: campaign, online, kills by other players), `monHit` the cry, `deathAt` the Kraken. `hitreact.js` plays
+  hit, or knock when the blow throws the foe back (`entities.js` passes heavy / staggering / strong-knock blows on a foe that is
+  not heavy; a big hit's flinch counts too); per-foe gaps and the 'mon' group limit as before; `mon_hurt` only as fallback and
+  for the Kraken's arms. Gone: `kill_blow` on the killing hit (its weapon impact stays, so a kill is not silent), its kithara
+  string, `SFX.die`, `mon_voice` 'die'. Kampe / Echo (`boss.js`, `isle_foes.js`) and the Kraken and its arms (`ferry.js`) play
+  their kill groan in place of `kill_blow`; `boss_roar` stays.
+- **Why:** Roy 06.11: "B for all", "bosses / giants a bit stronger", "the kill about 10% stronger with a fadeaway", and the
+  MapleStory model: every monster has a hit, a knocked-back hit and a kill sound, nothing generic over a death.
+- **Verification:** `tests/deathvoice.mjs` (new, 62/62: kills and hits campaign + online + remote kill, no pluck, every sound
+  rendered under the old death sound), `tests/hitreact.mjs` types/sound/time/online 31/31 (updated for the new cries),
+  `tests/audio33b.mjs` basics/elaia 13/13, `tests/weapon_sounds.mjs` 38/38, `tests/playtest1.mjs` 46/46. Loudest kill (a boss)
+  peak -13.2 dBFS vs the old death sound's -2.4.
+## 2026-11-06 — Monster death groans, phase 1: options only (branch `deathsfx`, base 5bdbbe8)
+- **Changed:** `js/deathvoice.js` (new, not imported by the game yet): 19 death-sound families (canines, big cats, boars, hoofed
+  beasts, bears, small critters, birds, serpents, bugs/crabs, sea creatures, oozes, plants, fire, undead, spirits, humanoids,
+  stone, giants, bosses), each with three soft groans A / B / C as pure `f(A, t, o)` on the audio.js engine (synthesized, no
+  samples), sized by `o.k` / `o.w` (audiodata.js MONSTER_SIZES), a measured `vol` per candidate (`DV_TARGET`), and
+  `deathFamilyOf` (+ `DV_OVERRIDE`) mapping audiodata.js `familyOf` onto them.
+- **Why:** Roy 06.11: drop the string sound on every monster death (the kithara pluck in `audio.js SFX.kill_blow`, played from
+  `entities.js Enemy.hit` and the bosses' `die`); give each monster a very soft groan of its own; he picks from the options.
+- **Verification:** every candidate rendered offline through the game's audio.js (OfflineAudioContext, headless Chromium, raw
+  master): peaks -18 to -31 dBFS (the string alone -13.8, today's full kill -2.4), loudest 50 ms RMS -28 to -39 (today -11),
+  none clips. Audition page built outside the repo. Next: wire Roy's picks (sound.js enemyDie, kill_blow without the pluck).
 ## 2026-11-05 — No square of light round the artificer by Elaia's weaponsmith (branch `npclight`, base ff06cf4)
 - **Changed:** `js/cast.js goldFlicker` flickers a flame part relative to the scale it was built at. The artificer's glowing
   ingot (`makeCrafter`, a `box()` part: unit geometry, its size in its scale) had its scale set outright to ~1 every frame, so

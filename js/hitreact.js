@@ -251,7 +251,7 @@ export class HitReact {
   }
   profile(e) { return hurtProfile(e.type, e.T || {}); }
   // from Enemy.damage, after the blow has been taken (amount: what it actually lost)
-  hit(e, amount, from, o = {}) {
+  hit(e, amount, from, o = {}, knockBlow = false) {
     if (!this.on || !e || e.dead || !(amount > 0) || o.dot || !(e.hp > 0)) return null; // (a killing blow: its death is its reaction)
     const g = this.g, now = g.time || 0, frac = amount / Math.max(1, e.maxHp || 1), big = frac > BIG_HIT;
     const H = e._hr || (e._hr = { t: 0, dur: 0, on: false, at: -9, snd: -9, n: 0, s: null });
@@ -268,16 +268,22 @@ export class HitReact {
         if (plan === 'construct') this.jolt(e);
       } else this.stats.held++;
     }
-    this.sound(e, big, H, now);
+    this.sound(e, big || react || knockBlow, H, now, react || knockBlow);
     this.log.push({ type: e.type, frac: +frac.toFixed(4), big, react, n: H.n }); if (this.log.length > 40) this.log.shift();
     return react;
   }
-  sound(e, big, H, now) {
+  // Roy 06.11 (deathvoice.js, the MapleStory set): its family's 'hit' cry, or 'knock' when the blow sends it back (a heavy /
+  // knocking blow, or a big hit's flinch); the old per-type cry (mon_hurt) stays only where sound.js is missing or the foe
+  // has its own set (_noVoice: the Kraken's arms keep their body sound)
+  sound(e, big, H, now, knock = big) {
     const gap = big ? SND_GAP.big : SND_GAP.small;
     if (now - H.snd < gap && !(big && !H.sndBig)) return; // (a big hit always gets through a small one's wait)
     H.snd = now; H.sndBig = big; this.stats.sounds++;
     const P = this.profile(e); this.lastSound = { id: P.id, sig: P.sig, big, type: e.type };
-    try { audio.sfxPlay('mon_hurt', { p: P, big, noVoice: !!e._noVoice, pos: e.pos, max: P.reach * (big ? 1.2 : 1), vol: SND_VOL[big ? 'big' : 'small'] }); } catch (err) { /* a sound must never break the game */ }
+    try {
+      if (this.g.sound?.monHit && !e._noVoice) { this.g.sound.monHit(e, knock); this.lastSound.dv = knock ? 'knock' : 'hit'; }
+      else audio.sfxPlay('mon_hurt', { p: P, big, noVoice: !!e._noVoice, pos: e.pos, max: P.reach * (big ? 1.2 : 1), vol: SND_VOL[big ? 'big' : 'small'] });
+    } catch (err) { /* a sound must never break the game */ }
   }
   // stone, bronze, crystal: a puff where it was struck
   jolt(e) {

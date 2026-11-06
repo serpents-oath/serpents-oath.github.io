@@ -4,7 +4,8 @@
 // and impacts, and every monster's voice and steps. installSound(g) hooks in from outside (wrapping a few g.* functions
 // and the Enemy prototype), so the files other people work on barely change; main.js calls g.sound.update(dt) each frame
 // (from ambience). Every hook is guarded: a failure here never breaks the game, it only falls back to the old behaviour.
-import { audio, addSongs, SONGS, battleSong, LOOP_NAMES, BUSES, AUDIO_OPTS, townSong, hasTheme, REGION_OF } from './audio.js';
+import { audio, addSongs, SONGS, battleSong, LOOP_NAMES, BUSES, AUDIO_OPTS, townSong, hasTheme, REGION_OF, addSfx } from './audio.js';
+import { DV_SFX, DV_MIN_SIZE, deathFamilyOf } from './deathvoice.js';
 import { citySongs } from './music.js';
 import * as AD from './audiodata.js';
 import { Enemy } from './entities.js';
@@ -22,6 +23,9 @@ const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.ch
 const BIO_NAME = Object.fromEntries(Object.entries(T.B || {}).map(([k, v]) => [v, k]));
 // an elite (a miniboss), a giant or a boss: only these bring the full battle themes in the songs33 score
 const isBig = (e) => !!(e.elite || e.boss || e.giant || (e.T && (e.T.boss || e.T.bossScale || e.T.giant)));
+// Roy 06.11 (deathvoice.js): every monster's own hit / knock / kill sounds, the MapleStory way
+for (const [n, d] of Object.entries(DV_SFX)) addSfx(n, d);
+const SIZE_ORDER = ['tiny', 'small', 'medium', 'large', 'huge', 'colossal'];
 const safe = (fn) => { try { return fn(); } catch (e) { if (!safe.warned) { safe.warned = true; console.warn('sound.js', e); } return undefined; } };
 
 // the settings panel's words (Hebrew and English)
@@ -342,10 +346,29 @@ class SoundDirector {
   enemyHurt(e) {
     const P = this.profile(e), A = e._au || (e._au = { st: e.state, x: e.pos.x, z: e.pos.z, acc: 0, vcd: 0, step: 0 }), now = this.g.time;
     if (this.g.hitReact?.on) return; // v31b: each type's own hurt sound (hitreact.js) plays instead
-    if (now - (A.hurt || -9) < .55 || P.stone) return; A.hurt = now;
-    this.voice(e, P, 'hurt', .75);
+    if (now - (A.hurt || -9) < .55) return; A.hurt = now;
+    this.monHit(e, false);
   }
-  enemyDie(e) { const P = this.profile(e); if (!P.stone) this.voice(e, P, 'die', .9); }
+  // Roy 06.11 (deathvoice.js): a foe's three sounds. Its death plays only its own kill groan (nothing generic over it); a blow
+  // plays 'hit' or, when it knocks the foe back, 'knock' (hitreact.js decides; the weapon's impact plays apart, as before)
+  dvFam(e) {
+    const boss = !!(e.boss || e.T?.boss || e.T?.bossScale || e.T?.giant), key = e.type + (boss ? '!' : '');
+    let F = this.dvf?.get(key); if (F) return F;
+    const P = this.profile(e), fam = deathFamilyOf(P.fam, e.type, { ...(e.T || {}), boss }), m = DV_MIN_SIZE[fam];
+    const size = m && SIZE_ORDER.indexOf(P.size) < SIZE_ORDER.indexOf(m) ? m : P.size, Z = AD.MONSTER_SIZES[size] || AD.MONSTER_SIZES.medium;
+    F = { fam, k: Z.k, w: Z.w, reach: P.reach }; (this.dvf || (this.dvf = new Map())).set(key, F); return F;
+  }
+  dvPlay(e, kind) {
+    const F = this.dvFam(e), n = 'dv_' + kind + '_' + F.fam, D = DV_SFX[n]; if (!D) return;
+    audio.sfxPlay(n, { k: F.k * (.96 + Math.random() * .08), w: F.w, vol: D.vol, pos: e.pos, max: F.reach * (kind === 'die' ? 1.3 : 1) });
+  }
+  monHit(e, knock) { if (!e._noVoice) this.dvPlay(e, knock ? 'knock' : 'hit'); }
+  enemyDie(e) { this.dvPlay(e, 'die'); }
+  // a death with no Enemy behind it (the Kraken): its family's kill groan, at a size
+  deathAt(fam, pos, size = 'colossal') {
+    const n = 'dv_die_' + fam, D = DV_SFX[n], Z = AD.MONSTER_SIZES[size]; if (!D || !Z) return;
+    audio.sfxPlay(n, { k: Z.k, w: Z.w, vol: D.vol, ...(pos ? { pos, max: 60 } : {}) });
+  }
 }
 
 // the hooks. Each wraps a function and calls the old one first; the sound comes after and can never stop it.

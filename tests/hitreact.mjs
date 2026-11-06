@@ -5,8 +5,8 @@
 //   types  every monster type in the game (ETYPES, the isle's too): a hit of 10% or less never starts the reaction, more than
 //          10% does (through Enemy.damage, and exactly at the line through the director); a second big hit inside REACT_GAP is
 //          held; the reaction moves the rig and leaves it exactly as it was; the reaction never changes state, wind-up or move;
-//          a boss / noStagger kind in its wind-up keeps it through a big hit; each hit plays the type's own hurt sound (the
-//          strong one for a big hit); every type has its own plan, sound id and a unique sound signature
+//          a boss / noStagger kind in its wind-up keeps it through a big hit; each hit plays its family's hit cry, a big one its
+//          knock cry (Roy 06.11, deathvoice.js; the Kraken's arm its own per-type sound); every type has its own plan, sound id and a unique sound signature
 //   sound  every type's hurt sound rendered offline, small and big: not silent, no NaN, the big one stronger
 //   time   the rate limit on the game's own clock (a many-hit skill), and the switch (HITREACT_IN) for both games
 //   sheet  a contact sheet of 12 monsters at rest and mid-flinch (/mnt/project-files/serpents-oath/v31b/hitreact-sheet.png)
@@ -52,7 +52,7 @@ async function typeChecks(page, tag) {
     const E = await import('./js/entities.js'), HR = await import('./js/hitreact.js'), A = await import('./js/audio.js');
     const g = __g, p = g.player, H = g.hitReact, out = [];
     g.godmode = true; g.paused = true; // (the game loop stands still: nothing but these calls moves them)
-    const calls = []; const sp0 = A.audio.sfxPlay; A.audio.sfxPlay = function (name, o) { if (name === 'mon_hurt') calls.push({ id: o?.p?.id, big: !!o?.big }); return sp0.call(this, name, o); };
+    const calls = []; const sp0 = A.audio.sfxPlay; A.audio.sfxPlay = function (name, o) { if (name === 'mon_hurt') calls.push({ id: o?.p?.id, big: !!o?.big }); else if (/^dv_(hit|knock)_/.test(name)) calls.push({ dv: name, big: name.startsWith('dv_knock_') }); return sp0.call(this, name, o); };
     const snap = (e) => JSON.stringify([e.state, e.t, e.feat?.kind || null, e.feat?.ph || null, e.mabS?.id || null, e.act?.kind || e.act?.id || e.act?.name || null, e.st?.act || null, e.cd]);
     const rootOf = (e) => { const r = e.rig.root; return [r.position.x, r.position.y, r.position.z, r.rotation.x, r.rotation.y, r.rotation.z, r.scale.x, r.scale.y, r.scale.z]; };
     const prep = (e) => { e.hidden = false; e.wardHp = 0; e.wardDown = 9999; e.shellUntil = 0; e.wallUntil = 0; e.marked = 0; e.vuln = 0; e.exposed = 1; e.asleep = false; if (e.type === 'krakenArm') e.mode = 'lie'; }; // (the Kraken's arm can be struck while it lies across the deck)
@@ -118,8 +118,11 @@ async function typeChecks(page, tag) {
     ok(`${tag}: the Talos, struck, stays bronze (not the stone soldier's grey it is built from)`, !!ta && !!so && ta.flashed && ta.col1 === ta.col0 && ta.col1 !== so.col0, { talos: [ta?.col0?.slice(0, 40), ta?.col1?.slice(0, 40)], stone: so?.col0?.slice(0, 40) }); }
   const bosses = R.filter((r) => r.boss);
   ok(`${tag}: bosses / noStagger kinds keep their wind-up through a big hit and still flinch (${bosses.length})`, bosses.length > 20 && bosses.every((r) => r.bossKept), bosses.filter((r) => !r.bossKept).map((r) => r.type).slice(0, 8));
-  ok(`${tag}: a small hit plays the type's own hurt sound (small)`, bad((r) => r.sndS?.length === 1 && r.sndS[0].id === r.id && !r.sndS[0].big).length === 0, bad((r) => r.sndS?.length === 1 && r.sndS[0].id === r.id && !r.sndS[0].big).slice(0, 8));
-  ok(`${tag}: a big hit plays its strong version`, bad((r) => r.sndB?.length === 1 && r.sndB[0].id === r.id && r.sndB[0].big).length === 0, bad((r) => r.sndB?.length === 1 && r.sndB[0].id === r.id && r.sndB[0].big).slice(0, 8));
+  // Roy 06.11 (deathvoice.js): the cry is the family's 'hit' (no knockback) or 'knock' (a big hit's flinch knocks it back); the
+  // Kraken's arm (its own set, _noVoice) keeps the old per-type sound
+  const cry = (s, r, big) => s?.length === 1 && (s[0].dv ? s[0].big === big : s[0].id === r.id && s[0].big === big && r.type === 'krakenArm');
+  ok(`${tag}: a small hit plays its family's hit cry`, bad((r) => cry(r.sndS, r, false)).length === 0, bad((r) => cry(r.sndS, r, false)).slice(0, 8));
+  ok(`${tag}: a big hit (it flinches back) plays its family's knock cry`, bad((r) => cry(r.sndB, r, true)).length === 0, bad((r) => cry(r.sndB, r, true)).slice(0, 8));
   const ids = new Set(R.map((r) => r.id)), sigs = new Set(R.map((r) => r.sig));
   ok(`${tag}: every type has its own hurt sound id (${ids.size}/${R.length})`, ids.size === R.length);
   ok(`${tag}: and its own sound signature (voice/body/pitch/length) (${sigs.size}/${R.length})`, sigs.size === R.length);
