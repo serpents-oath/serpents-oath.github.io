@@ -117,7 +117,9 @@ for (const mode of ['campaign', 'online']) {
     const n = Object.values(g.npcs)[0] || null;
     const thing = g.addInteract({ pos: { x: p.x + 1.6, z: p.z - 2.6 }, label: 'qm thing', kind: 'story' });
     const person = g.addInteract({ pos: { x: p.x + 5, z: p.z + 6 }, label: 'qm person', kind: 'story', person: true }); // (a story person's spot: main.js also finds her by g.npcs)
-    await new Promise((r) => setTimeout(r, 400));
+    // two whole frames of the game's loop past the new spots (main.js updateMarkers draws them): under load software GL
+    // can take more than a second a frame, so a fixed wait may see none
+    for (let k = 0, t0 = g.time; k < 2; k++, t0 = g.time) for (let w = 0; w < 600 && g.time === t0; w++) await new Promise((r) => setTimeout(r, 100));
     const sh = g.markers.heads.shown(), kindAt = (q) => sh.find((h) => Math.hypot(h.x - q.x, h.z - q.z) < .5)?.kind || null;
     const out = { goal, thing: kindAt(thing.pos), person: kindAt(person.pos), n: !!n };
     g.removeInteract(person);

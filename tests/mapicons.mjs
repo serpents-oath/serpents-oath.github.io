@@ -114,6 +114,7 @@ for (const [mode, lang] of [['campaign', 'en'], ['campaign', 'he'], ['online', '
   const any = await page.evaluate(async () => {
     const v = document.querySelector('.maptools .zout'); for (let i = 0; i < 6; i++) { v.click(); await new Promise((r) => setTimeout(r, 200)); }
     await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // (the view is drawn on a frame: under load one can take longer than the waits above)
     const moved = [...document.querySelectorAll('.mapmarks .mk')].filter((e) => e.offsetParent && e._tx != null && Math.hypot(e._x - e._tx, e._y - e._ty) > 1).length;
     const leads = document.querySelectorAll('.mapleads line').length;
     const sc = () => +(/scale\(([\d.]+)\)/.exec(document.querySelector('.mapworld').style.transform)?.[1] || 0);
