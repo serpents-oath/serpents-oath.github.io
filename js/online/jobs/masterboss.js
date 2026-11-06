@@ -589,17 +589,23 @@ function moonFx(B, a) { const g = B.g, C = B.center; g.flash?.(.18, '#cfe8ff'); 
 function dashGhosts(B, x, z, a) { for (let s = 0; s < 24; s += 3) { const px = x + Math.sin(a) * s, pz = z + Math.cos(a) * s; B.g.fx.spawn(tmp.set(px, B.g.world.ground(px, pz) + 1, pz), 4, { colors: ['#b48cff', '#2a1a3a'], speed: 2, life: .5, gravity: -1 }); } }
 
 // ------------------------------------------------------------------------------------------- the arena
-// the flattest open spot near the master's hall where nothing stands (collide.blocked) inside r: rings out from the hall's edge
+// the flattest open spot near the master's hall where nothing stands inside r: rings out from the hall's edge. The land and
+// the water are known everywhere (terrain.js); the trees and rocks only once their chunk is built, so the best few spots
+// by the land are built (world.preload, under the fade) and the first one with no tree or stone in the ring is taken
 export function findArena(g, hall, r = ARENA_R) {
-  const ok = (x, z) => {
+  const land = (x, z) => {
     const c = T.heightAt(x, z); if (c < 1.6 || T.waterAt(x, z, c, T.coastDist(x, z)) != null) return null;
     let lo = c, hi = c, bad = 0;
-    for (let ring = 1; ring <= 3; ring++) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, d = r * ring / 3, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, h = g.world.ground(px, pz); lo = Math.min(lo, h); hi = Math.max(hi, h); if (g.world.collide?.blocked?.(px, pz, .6)) bad++; if (T.waterAt(px, pz, h, T.coastDist(px, pz)) != null) bad += 3; }
+    for (let ring = 1; ring <= 3; ring++) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, d = r * ring / 3, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, h = g.world.ground(px, pz); lo = Math.min(lo, h); hi = Math.max(hi, h); if (T.waterAt(px, pz, h, T.coastDist(px, pz)) != null) bad += 3; }
     return bad > 1 ? null : hi - lo + bad * 2;
   };
-  let best = null, bs = Infinity; const base = (hall.r || 40) * .7 + r;
-  for (let d = base; d <= base + 90; d += 10) for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, x = hall.x + Math.sin(a) * d, z = hall.z + Math.cos(a) * d; const v = ok(x, z); if (v == null) continue; const s = v + (d - base) * .04; if (s < bs) { bs = s; best = { x, z, r }; } }
-  return best || { x: hall.x + base, z: hall.z, r };
+  const things = (x, z) => { let n = 0; for (let k = 0; k <= 5; k++) { const d = (r + 1) * k / 5, m = k ? 8 + k * 6 : 1; for (let i = 0; i < m; i++) { const a = i / m * TAU; if (g.world.collide?.blocked?.(x + Math.sin(a) * d, z + Math.cos(a) * d, 1.1)) n++; } } return n; };
+  const list = []; const base = (hall.r || 40) * .7 + r;
+  for (let d = base; d <= base + 90; d += 10) for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, x = hall.x + Math.sin(a) * d, z = hall.z + Math.cos(a) * d; const v = land(x, z); if (v != null) list.push({ x, z, r, s: v + (d - base) * .04 }); }
+  list.sort((a, b) => a.s - b.s);
+  let best = null, bn = Infinity;
+  for (const c of list.slice(0, 8)) { g.world.preload?.(c.x, c.z); const n = things(c.x, c.z); if (n < bn) { bn = n; best = c; } if (n === 0) break; }
+  return best ? { x: best.x, z: best.z, r } : { x: hall.x + base, z: hall.z, r };
 }
 function makeRing(g, A, col) {
   const root = new THREE.Group(), stone = new THREE.MeshLambertMaterial({ color: '#c8bca4' }), fire = new THREE.MeshBasicMaterial({ color: col }), R = A.r + 1.2;
@@ -629,16 +635,18 @@ export function installMasterBoss(g, { ui } = {}) {
   let F = null; // the duel on now
   const Q = () => g.quests, hallOf = (job) => g.jobPlaces?.ctx?.hall?.(job);
   const npcOf = (key) => g.jobPlaces?.people?.list?.find?.((p) => p.key === key);
-  const arenaOf = (job, path) => { const own = g.masterBossArena?.(job, path); if (own && isFinite(own.x)) return { r: ARENA_R, ...own }; const h = hallOf(job) || { x: g.player.pos.x, z: g.player.pos.z, r: 40 }; return findArena(g, h); };
+  const arenas = {}; // (found once a session: the same ground for every try)
+  const arenaOf = (job, path) => { const own = g.masterBossArena?.(job, path); if (own && isFinite(own.x)) return { r: ARENA_R, ...own }; const k = job + (path || ''); if (arenas[k]) return arenas[k]; const h = hallOf(job) || { x: g.player.pos.x, z: g.player.pos.z, r: 40 }; return (arenas[k] = findArena(g, h)); };
   const won = (qid) => !!Q()?.act?.[qid]?.x?.mb;
   const nameOf = (key) => t(PEOPLE[key].n).split(/[,،]/)[0];
   async function start(job, { path = null, onWin = null, arena = null, hpMul = 1 } = {}) {
     if (F) return F; const p = g.player, H = g.hero; if (!p || !H) return null;
     path = job === 'mage' ? (path || g.jobs?.path || 'hecate') : null;
-    const key = keyOf(job, path), qid = questOf(job, path), A = arena || arenaOf(job, path);
-    F = { job, path, key, qid, arena: A, onWin, t: 0, state: 'start' };
+    const key = keyOf(job, path), qid = questOf(job, path);
+    F = { job, path, key, qid, arena: null, onWin, t: 0, state: 'start' };
     for (let i = 0; i < 600 && g.cutscene; i++) await frames(1); // (the talk that asked for it closes first)
     await g.fade?.(1, .45);
+    const A = F.arena = arena || arenaOf(job, path); // (under the black: finding it may build the ground round a few spots)
     g.world.preload?.(A.x, A.z);
     const sa = Math.PI, sx = A.x + Math.sin(sa) * (A.r - 4), sz = A.z + Math.cos(sa) * (A.r - 4);
     await g.teleport(sx, sz); p.facing = angTo(p.pos, A);

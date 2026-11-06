@@ -3,6 +3,28 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — Job 4: the duel with the path's master (branch `masterboss`)
+- **Changed:** `js/online/jobs/masterboss.js` (new): `MasterBoss` (extends boss.js `Boss`; the master's own model from
+  `PEOPLE[key].make()`), three phases each (warrior/archer/rogue at 66% / 33%, mage 60% / 30%: a 2.6 s untouchable turn, a
+  knock-back wave, a he/en/es line), ground marks for every move (`g.proj` circle/lane, a new ring band with an optional gap), the
+  boss bar, boss music. Warrior (Kallimachos): spear thrust, triple charge, shield bash + shockwaves, leaping slam, falling
+  spears, war cry (+20% blows, faster, shades of heroes), Wrath (three leaps and a fire ring with one gap). Archer (Atalanta):
+  fans of 5/7/9 arrows, arrow rain, silver traps, dash, the golden-apple shot (two crossing in phase 3), the race round the
+  ring, Artemis' moon (half the arena, then the other). Rogue (Autolycus): slash, knife fans, poison pools, smoke backstab,
+  shadow clones, a five-dash flurry, night in phase 3. Mage (Circe / Iaso): hexes, nova, meteors, sweeping beam (two in
+  phase 2+), glyph circles, blink, time-slow, starfall. The arena: `g.masterBossArena(job, path)` when set (the master's own
+  place, later), else the flattest open spot by the master's hall, ringed by columns and braziers. Gate:
+  `g.masterBoss.gate()` wraps the 'back' option of q_job_war_4, q_job_arc_4 (Iphigenia), q_job_rog_4, q_job_mag_4_hecate /
+  _asclepius (`jobs/*_quests.js`; their step texts say the duel waits); a win sets `act[qid].x.mb` and runs the old step
+  (the master raises her); a loss is a normal death (30% of the level's EXP, a haven) and the option offers the duel again.
+  Solo instance (story fight; authority.js never shares it). Dev: `?mode=online&play=1&masterboss=warrior|archer|rogue|mage
+  [&mbpath=asclepius][&mblvl=155]` (`main.js`: story ch2 for it). No server change: job_advance checks only the quest's last
+  step, which is unchanged.
+- **Why:** Roy: the last part of the job-4 quest a fight with the master, really hard, insane skills for each.
+- **Verification:** `tests/masterboss.mjs` (new, 31/31: each of five duels starts from the real option, phases 2 and 3,
+  loss keeps the step and offers the retry, win gives job 4; prints the numbers: about 200-240 plain blows of a level-155
+  job-3 character in on-level gear (mage: about 420-470 staff blows, its spells x2.1), a x1 blow 11-18% of her life after
+  guard). `tests/jobs_archer.mjs` marks the duel won before Iphigenia's job-4 talk. Sheet: previews/master-bosses.png.
 ## 2026-11-06 — Quest marks: gold '!', gold '?', grey '?', and the arrow for things (branch `questmarks`)
 - **Changed:** `js/marks.js` HeadMarks: one mark a person, three kinds: '!' (gold, pulsing: a new quest at her level),
   '?' (gold, pulsing: done, the reward / the step ends with her), 'wait' (grey, still '?': under way); the dim '!' + level
