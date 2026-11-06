@@ -23,7 +23,7 @@ export function recolor(rig, pairs) {
 export function shiftHue(rig, dh) {
   rig.root.traverse((o) => { const m = o.material; if (!o.isMesh || !m?.userData?.jobOwn || !m.color) return; m.color.offsetHSL(dh, 0, 0); });
 }
-// a soft light on the ground under one (Kallimachos' ghostly feet, Iaso's green, Circe's runes)
+// a soft light on the ground under one (Hippolyta's ghostly feet, Iaso's green, Damnameneus' runes)
 function groundGlow(rig, color, r = .9, op = .45) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending }));
   m.rotation.x = -Math.PI / 2; m.position.y = .04; m.renderOrder = 2; rig.root.add(m); (rig.glows ||= []).push(m); return m;

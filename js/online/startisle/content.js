@@ -44,7 +44,7 @@ export const MASTERS = [
 // what each master says before the demonstration: who they are, the path, and "watch"
 export const MASTER_TELL = {
   kallimachos: [
-    L('נפלתי בשדה מרתון ומעולם לא עזבתי אותו. לוחם עומד מקדימה, כדי שהאחרים יוכלו לעמוד מאחוריו.', 'I fell on the plain of Marathon and never left it. A warrior stands in front, so that the others can stand behind.', 'Caí en la llanura de Maratón y nunca me fui. El guerrero se planta delante, para que los demás puedan plantarse detrás.'),
+    L('נפלתי בשדה מרתון, כשהבאתי את האמזונות שלי לאטיקה, ומעולם לא עזבתי אותו. לוחם עומד מקדימה, כדי שהאחרים יוכלו לעמוד מאחוריו.', 'I fell on the plain of Marathon, when I brought my Amazons into Attica, and never left it. A warrior stands in front, so that the others can stand behind.', 'Caí en la llanura de Maratón, cuando traje a mis amazonas al Ática, y nunca me fui. El guerrero se planta delante, para que los demás puedan plantarse detrás.'),
     L('חנית, חרב, גרזן ומגן. הכוח מכה, והאומץ מחזיק.', 'Spear, sword, axe and shield. Strength strikes, courage holds.', 'Lanza, espada, hacha y escudo. La fuerza golpea, el valor aguanta.'),
   ],
   atalanta: [

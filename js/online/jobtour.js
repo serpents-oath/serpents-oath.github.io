@@ -4,7 +4,7 @@
 //   the temple   the Temple of the Four Paths, an open round colonnade just outside Elaia (the flattest dry spot ~130 m from its
 //                square), its front toward the town: steps, 14 columns and an architrave, a flame of four colours on the altar
 //                (one a job), four banners with their emblems, the four masters on their daises (the same four as the halls:
-//                Kallimachos, Atalanta, Autolycus, Circe, made again as tour_<job> so the halls' own people stay where they are)
+//                Hippolyta, Atalanta, Autolycus, Damnameneus (keys kallimachos .. circe), made again as tour_<job> so the halls' own people stay where they are)
 //   the talk     from level 1: the master tells of his job (3 short lines), then "see the skills": a small looping reel in a
 //                window (canvas 2D, no files): the job's first-tier skills one after the other, each with its own icon, name,
 //                words, level and a little act of its effect (a cut, a thrust, a shot, a bolt, a ring...) in the skill's colour
@@ -36,7 +36,7 @@ const RING = 6.3, COLR = 9.4, FACE = [-54, -18, 18, 54].map((a) => (180 + a) * P
 // ------------------------------------------------------------------------------------------- the words
 const TELL = {
   warrior: [
-    L('נפלתי בשדה מרתון ומעולם לא עזבתי אותו. לוחם עומד מקדימה, כדי שהאחרים יוכלו לעמוד מאחוריו.', "I fell on the plain of Marathon and never left it. A warrior stands in front, so that the others can stand behind.", 'Caí en la llanura de Maratón y nunca me fui. El guerrero se planta delante, para que los demás puedan plantarse detrás.'),
+    L('נפלתי בשדה מרתון, כשהבאתי את האמזונות שלי לאטיקה, ומעולם לא עזבתי אותו. לוחם עומד מקדימה, כדי שהאחרים יוכלו לעמוד מאחוריו.', "I fell on the plain of Marathon, when I brought my Amazons into Attica, and never left it. A warrior stands in front, so that the others can stand behind.", 'Caí en la llanura de Maratón, cuando traje a mis amazonas al Ática, y nunca me fui. El guerrero se planta delante, para que los demás puedan plantarse detrás.'),
     L('חנית, חרב, גרזן ומגן. הכוח מכה, והאומץ מחזיק. כשהקו מתכופף, אני במקום שבו הוא מתכופף.', 'Spear, sword, axe and shield. Strength strikes, courage holds. When the line bends, I am where it bends.', 'Lanza, espada, hacha y escudo. La fuerza golpea, el valor aguanta. Cuando la línea se dobla, yo estoy donde se dobla.'),
     L('הסתכלי. כך נראה הדף הראשון של ההופליט.', "Watch. This is the first page of the Hoplite.", 'Mira. Esta es la primera página del hoplita.'),
   ],

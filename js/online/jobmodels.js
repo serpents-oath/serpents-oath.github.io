@@ -131,7 +131,7 @@ function staff(g, o) {
   if (R() >= 2) motes(g, 7, .14, z - .1, z + .3, c);
 }
 // ------------------------------------------------------------------------------------------- the warrior's new pieces
-function dory(g) { // Kallimachos' dory: ash shaft, a long bronze leaf head, a sauroter, a red ribbon
+function dory(g) { // Kallimachos' dory (the polemarch of Marathon, not the hall's master): ash shaft, a long bronze leaf head, a sauroter, a red ribbon
   haft(g, -.6, 1.5, .026, '#9a7448');
   grip(g, -.42, -.16, .031, P.leather, P.leatherD, 2); grip(g, .34, .58, .03, P.leather, P.leatherD, 2);
   px(rod(g, .032, .008, -.6, -.82, P.bronzeD, 6), 'band');
