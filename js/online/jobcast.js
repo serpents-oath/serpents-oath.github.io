@@ -1,5 +1,6 @@
 // BETA ONLINE JOBS, phases 3 and 5 (Roy's jobs spec, SerpentsOath_Jobs.md 14): the people of the four halls and Chiron, dressed
-// from the cast's own makers (cast.js) with each one's colours and marks (14.1-14.5), never a new body. ONLINE ONLY: only
+// from the cast's own makers (cast.js) with each one's colours and marks (14.1-14.5); the four job masters have bodies of their
+// own since Roy 06.11 (masterrigs.js: Hippolyta, Atalanta, Autolycus, Damnameneus; keys kallimachos .. circe kept). ONLINE ONLY: only
 // jobplaces.js imports this, and only online (main.js). The campaign's makers are called as they are; what changes is on the
 // copies these return (materials cloned before a colour moves, so no shared material of the campaign's rigs is touched).
 import * as THREE from '../three.module.min.js';
