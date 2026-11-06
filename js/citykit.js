@@ -500,20 +500,22 @@ export const KIT_COST = { insula: 1.2, planter: .3, helios: 4, pier: 1, mole: 1.
 
 // ================================================================== instanced planting
 // trees: [{k: 'olive'|'cypress'|'oak'|'stonepine'|'fruit'|'bush'|'vine', x, z, y?, s?, ry?}] -> a feature build
+// (Roy 06.11: any kind of chunks.js vegKit().kinds, the tree kit's fig, laurel, poplar, holmoak, sapling, twisted and the
+// landmarks ancientolive / ancientcypress included; a poplar or a landmark gets the tall trees' gentle sway)
 let VINE = null;
 function vineGeo() {
   return (VINE ||= mergeParts([[BOX, '#6a4c34', 0, .6, 0, .1, 1.2, .1], [BOX, '#6a4c34', 0, 1.15, 0, 1.9, .05, .05],
     [ICO, '#4f7f36', -.5, 1.05, 0, .55, .42, .42], [ICO, '#5e8e40', .45, 1.0, .05, .5, .4, .4], [ICO, '#47732f', 0, .85, -.08, .5, .45, .4], [ICO, '#6a2a5a', .2, .7, .2, .12, .14, .12]]));
 }
 export function buildTrees(g, list) {
-  const { veg, treeMat, natMat, solid } = vegKit(), root = new THREE.Group(), colliders = [], by = {}, R = PR.rng(list.length + 7);
+  const { veg, treeMat, natMat, tallMat, tall, solid } = vegKit(), root = new THREE.Group(), colliders = [], by = {}, R = PR.rng(list.length + 7);
   root.name = 'planted';
   for (const t of list) { const k = t.k === 'vine' ? 'vine' : veg[t.k + '2'] && R() < .5 ? t.k + '2' : t.k; (by[k] ||= []).push(t); }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
   for (const [k, arr] of Object.entries(by)) {
     const geo = k === 'vine' ? vineGeo() : veg[k]; if (!geo) continue;
-    const sway = k !== 'vine' && k !== 'bush', im = new THREE.InstancedMesh(geo, sway ? treeMat : k === 'bush' && natMat ? natMat : vcMat(), arr.length);
-    if (sway) im.customDepthMaterial = treeMat.userData.depth;
+    const sway = k !== 'vine' && k !== 'bush', mat = sway ? (tall?.(k) ? tallMat : treeMat) : k === 'bush' && natMat ? natMat : vcMat(), im = new THREE.InstancedMesh(geo, mat, arr.length);
+    if (sway) im.customDepthMaterial = mat.userData.depth;
     arr.forEach((t, i) => {
       const s = t.s ?? .85 + R() * .35, y = t.y ?? g.world.ground(t.x, t.z);
       M.compose(V.set(t.x, y - .02, t.z), Q.setFromEuler(E.set(0, t.ry ?? R() * TAU, 0)), S.set(s, s * (k.startsWith('cypress') ? .95 + R() * .35 : 1), s));
