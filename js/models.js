@@ -3690,11 +3690,14 @@ function animateExt(r, dt, st, style, k) {
     // every style's steps (blade on horseback keeps the old cut): the live pose takes over from wherever the last move
     // left her by the first 20% of the move, then follows the keys exactly (Roy 29.10: per second, not per frame, and gentler
     // in its first frames: 35% of the way in the first frame moved a hoplite's hand ~120 degrees)
-    const E = keys[keys.length - 1], fw = st.feet && !st.ride && st.move !== 'spin' ? (_fwc.F = st.feet, _fwc.E = E, _fwc.atk = atk, _fwc) : null; // the spin turns on its own feet
+    // Roy 06.11: walking through a blow (entities.js), only the upper body strikes: the legs keep the walk (no planted stance, no
+    // footwork), as the guard and a skill on the move do
+    const walk = !!st.moving && !st.ride && !legsDone;
+    const E = keys[keys.length - 1], fw = !walk && st.feet && !st.ride && st.move !== 'spin' ? (_fwc.F = st.feet, _fwc.E = E, _fwc.atk = atk, _fwc) : null; // the spin turns on its own feet
     r._blow = keys === D_FIN ? 2 : 1; // (a blow's arms: armIK leans an elbow out where its plane is undefined; a pair's only in the overhead finisher)
-    applyPose(r, chase(r, sampleKeys(keys, atk), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone, dt, st.ride, 0, fw);
+    applyPose(r, chase(r, sampleKeys(keys, atk), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
     r._blow = 0;
-    armsDone = legsDone = spun = true;
+    armsDone = spun = true; if (!walk) legsDone = true;
   } else if (st.block && !st.ride && !st.sit && (G = guardPose(r, style))) {
     // Roy 31.10: the guard, a keyed pose of its own for every weapon (GUARD_POSE): eased in over ~0.12 s, a recoil laid over
     // it when a blow is taken on it (st.guardHit); walking, the legs keep the stride and only the upper body guards

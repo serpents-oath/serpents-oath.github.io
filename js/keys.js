@@ -3,12 +3,18 @@
 // A key holds at most one action; an action may sit on several keys (W and the up arrow both walk up) or on none:
 // then it waits in the tray under the keyboard until the player binds it again.
 // Escape always pauses and closes windows and Enter always moves dialogue on: those two are never rebound.
+// Roy 06.11 ("make sure attacks can also be bound to the left mouse button"): the mouse's buttons sit in the same table as
+// keys, under codes of their own: Mouse0 left, Mouse1 middle (the wheel), Mouse2 right, Mouse3 back, Mouse4 forward (the
+// MouseEvent.button number). By default the left strikes and the right raises the shield, as they always did; the keys
+// window draws the mouse beside the keyboard, so any action (a skill, the strike, the shield) can go on any button. A press
+// counts only on the game itself (input.js: the canvas), so a click on a HUD button or a window never fires what the button holds.
 
 // the actions, in the order the tray and the help list show them. skill0..skill5 are the skill bar's first six places
 // (rpg.js Hero.slots: 0 1 2 regular, 3 the ultimate, 4 5 regular); which skill sits in each is the hero's, the key is ours.
 // Round 30 (Roy: "unlimited skill slots"): there are as many places as skills she binds. skill6, skill7, ... are made up on
 // demand (ACTION below answers for any skillN); place 3 stays the ultimate's, so only one ultimate is ever on a key.
 import { isOnline } from './mode.js';
+import { t } from './i18n.js';
 // BETA ONLINE Phase E: the stats window (js/online/statswin.js) is an online action only, on O (Roy: "a key fairly far to the
 // right"). In the campaign the action does not exist: it is not in the table, the keyboard window or the tray.
 const ONLINE = isOnline();
@@ -63,6 +69,10 @@ export const ACTION = new Proxy(BASE, {
 const FREE_KEYS = ['KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'KeyU', 'KeyO', 'KeyN', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyH'].filter((c) => !ONLINE || (c !== 'KeyO' && !SOCIAL_KEYS[c]));
 const SKILL_KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyX', 'KeyZ']; // skill0..skill5 (F is the ultimate's place)
 
+// the mouse's buttons (MouseEvent.button 0..4) as binding codes, and what they hold before the player changes anything
+export const MOUSE_CODES = ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4'];
+export const isMouseCode = (c) => typeof c === 'string' && /^Mouse[0-4]$/.test(c);
+const MOUSE_DEFAULTS = Object.freeze({ Mouse0: 'attack', Mouse2: 'block' });
 // today's keys: the defaults a new game and every old save start from, and what "Reset to default" brings back
 export const DEFAULTS = Object.freeze({
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
@@ -73,6 +83,7 @@ export const DEFAULTS = Object.freeze({
   KeyH: 'whistle', KeyM: 'map', KeyI: 'inventory', Tab: 'inventory', KeyP: 'pause', ControlLeft: 'fast',
   Backquote: 'camcentre', // Roy 02.11: the camera back onto her (prefs.js camLock off); ` is free and under the left hand
   ...(ONLINE ? { KeyO: 'stats', ...SOCIAL_KEYS } : {}), // BETA ONLINE: the stats window; P party (Escape still pauses), G guild, B friends
+  ...MOUSE_DEFAULTS, // Roy 06.11: the left button strikes, the right raises the shield (rebindable like any key)
 });
 // keys that keep their job whatever the table says (and can't take another)
 export const LOCKED = Object.freeze({ Escape: 'pause', Enter: 'advance' });
@@ -92,7 +103,7 @@ function reverse() {
   return rev;
 }
 // prefer the main block's key over its numpad / arrow / right-hand twin when one key has to stand for the action
-const rank = (c) => (/^Numpad/.test(c) ? 2 : /^Arrow/.test(c) ? 1 : /Right$/.test(c) ? 1 : 0);
+const rank = (c) => (/^Mouse/.test(c) ? 3 : /^Numpad/.test(c) ? 2 : /^Arrow/.test(c) ? 1 : /Right$/.test(c) ? 1 : 0); // (a mouse button last: the HUD cap names the key, J, while the left button also strikes)
 
 export const keys = {
   actionOf: (code) => LOCKED[code] || (BROWSER[code] ? null : map[code]) || null,
@@ -121,7 +132,7 @@ export const keys = {
   // the actions in `list` that sit on no key: the tray
   unbound: (list) => list.filter((a) => !keys.keysOf(a).length),
   // what the save keeps: null while nothing changed (an old save and a fresh one read the same), else the whole table
-  toJSON: () => (keys.isDefault() ? null : { v: ONLINE ? 4 : KEYS_V, q: 1, c: 1, map: { ...map } }), // (q: saved since the quest log's key; versions untouched, so online keeps reading campaign tables as before)
+  toJSON: () => (keys.isDefault() ? null : { v: ONLINE ? 4 : KEYS_V, q: 1, c: 1, mb: 1, map: { ...map } }), // (q: saved since the quest log's key; versions untouched, so online keeps reading campaign tables as before)
   load(d) {
     map = { ...DEFAULTS };
     if (d && d.map && typeof d.map === 'object') {
@@ -132,6 +143,7 @@ export const keys = {
       if (ONLINE && (d.v | 0) < 4) map = withSocial(map); // (and v 4 since the social windows)
       if (!d.q) map = withQuests(map); // (and the quest log, Roy 30.10)
       if (!d.c) map = withCamCentre(map); // (and the camera's centring key, Roy 02.11)
+      if (!d.mb) map = withMouse(map); // (and the mouse's buttons, Roy 06.11: a table saved before had them hard-wired)
     }
     changed();
   },
@@ -159,7 +171,7 @@ export function migrateV1(m) {
   const shieldOnK = m.KeyK === 'block';
   if (shieldOnK) {
     delete m.KeyK;
-    if (!Object.values(m).includes('block')) { const k = SHIELD_KEYS.find((c) => !m[c]); if (k) m[k] = 'block'; }
+    if (!Object.entries(m).some(([c, a]) => a === 'block' && !isMouseCode(c))) { const k = SHIELD_KEYS.find((c) => !m[c]); if (k) m[k] = 'block'; } // (a key of its own: the right button does not count)
   }
   if (!m.KeyK) m.KeyK = 'skills';
   return m;
@@ -187,6 +199,21 @@ export function withCamCentre(m) {
   if (Object.values(m).includes('camcentre')) return m;
   return m.Backquote ? m : { ...m, Backquote: 'camcentre' };
 }
+// Roy 06.11: a key table saved before the mouse's buttons were in it: the left button strikes and the right shields, as they
+// did then (an older table never holds a mouse code, so nothing the player chose is moved)
+export function withMouse(m) {
+  const o = { ...m };
+  for (const [c, a] of Object.entries(MOUSE_DEFAULTS)) if (!o[c]) o[c] = a;
+  return o;
+}
+// the mouse's buttons, written out (keyLabel): the long name in the keys window and the help, the short one on the HUD caps
+export const MOUSE_NAMES = {
+  Mouse0: [{ he: 'לחצן שמאלי בעכבר', en: 'Left mouse button', es: 'Botón izquierdo del ratón' }, { he: 'עכ׳ ש', en: 'LMB', es: 'R-IZ' }],
+  Mouse1: [{ he: 'לחצן אמצעי בעכבר', en: 'Middle mouse button', es: 'Botón central del ratón' }, { he: 'עכ׳ א', en: 'MMB', es: 'R-CE' }],
+  Mouse2: [{ he: 'לחצן ימני בעכבר', en: 'Right mouse button', es: 'Botón derecho del ratón' }, { he: 'עכ׳ י', en: 'RMB', es: 'R-DE' }],
+  Mouse3: [{ he: 'לחצן עכבר 4 (אחורה)', en: 'Mouse button 4 (back)', es: 'Botón 4 del ratón (atrás)' }, { he: 'עכ׳ 4', en: 'M4', es: 'R4' }],
+  Mouse4: [{ he: 'לחצן עכבר 5 (קדימה)', en: 'Mouse button 5 (forward)', es: 'Botón 5 del ratón (adelante)' }, { he: 'עכ׳ 5', en: 'M5', es: 'R5' }],
+};
 // how a key is written: `label` on the keyboard window and in help text, `short` on the small HUD caps
 const NAMED = {
   Space: ['Space', 'SPC'], Enter: ['Enter', 'ENT'], Escape: ['Esc', 'ESC'], Tab: ['Tab', 'TAB'], Backspace: ['Bksp', 'BKS'],
@@ -202,6 +229,7 @@ const NAMED = {
 export function keyLabel(code, short = false) {
   if (!code) return short ? '' : '—';
   const n = NAMED[code]; if (n) return n[short ? 1 : 0];
+  const mb = MOUSE_NAMES[code]; if (mb) return t(mb[short ? 1 : 0]);
   let m;
   if ((m = /^Key([A-Z])$/.exec(code))) return m[1];
   if ((m = /^Digit(\d)$/.exec(code))) return m[1];

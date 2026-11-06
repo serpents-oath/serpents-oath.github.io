@@ -1884,7 +1884,7 @@ html[lang="he"] .allkeys { font: 700 15px/1 var(--font-body); }
 #skillbar .slot.skill.nokey .key { opacity: .6; }
 
 .kbov { z-index: 60; }
-.kbov .kbbook { --u: max(20px, min(46px, calc((min(1160px, 100vw - 24px) - 64px) / 23), calc((100vh - 380px) / 6.3))); width: min(1160px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 12px 18px 16px; }
+.kbov .kbbook { --u: max(20px, min(46px, calc((min(1160px, 100vw - 24px) - 64px) / 26.8), calc((100vh - 380px) / 6.3))); width: min(1160px, 100%); max-height: 100%; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 12px 18px 16px; }
 .kbov .invhead { padding-bottom: 2px; }
 .kbhint { min-height: 2.9em; margin: 0; padding: 6px 12px; font: 500 16px/1.4 var(--font-body); color: var(--ink-2); text-align: center; background: rgba(255, 252, 240, .55); border: 2px solid var(--parch-3); }
 .kbhint b { color: var(--hp-dk); }

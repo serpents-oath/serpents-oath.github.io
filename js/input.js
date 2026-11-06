@@ -60,9 +60,7 @@ export function initInput(canvas) {
     const a = keys.actionOf(e.code);
     if (tapKey && tapKey === e.code && a) fire(a);
     tapKey = null;
-    if (a === 'block' && !held('block')) input.blockHeld = false;
-    if (a === 'attack' && !held('attack')) input.attackHeld = false;
-    if (a === 'sprint' && !held('sprint')) input.sprintHeld = false; // letting go of Shift ends the run, even if a pad / touch toggle had left it latched
+    letGo(a);
   });
   window.addEventListener('blur', () => { input.keys.clear(); input.blockHeld = false; if (input.attackHeld) press('attackCancel'); input.attackHeld = false; }); // a lost focus drops a wind-up, it doesn't fire it
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -74,12 +72,30 @@ export function initInput(canvas) {
   // Roy 02.11: the free camera pans at the window's edges (main.js edgePan) only while the cursor is inside the window
   document.documentElement.addEventListener('mouseleave', () => { input.mouseIn = false; });
   window.addEventListener('blur', () => { input.mouseIn = false; });
+  // Roy 06.11: the mouse's buttons go through the key table too (keys.js Mouse0..Mouse4: by default the left strikes, the right
+  // shields). Only a press on the game itself counts: a click on a HUD button, a window or a panel lands on that element, never
+  // on the canvas, so it fires nothing. The left button still moves dialogue on (as Space does) whatever it holds, and 'lmb'
+  // tells main.js it was the left button (a click on someone in town talks to them, hover.js)
   canvas.addEventListener('mousedown', (e) => {
-    if (e.button === 0) { press('attack'); press('advance'); input.attackHeld = true; }
-    if (e.button === 2) input.blockHeld = true;
-    if (e.button === 1) e.preventDefault();
+    const b = e.button; if (!(b >= 0 && b <= 4)) return;
+    if (b !== 0) e.preventDefault(); // (the middle button's autoscroll, the side buttons' back / forward)
+    if (b === 0) { press('advance'); press('lmb'); }
+    const code = 'Mouse' + b; input.keys.add(code);
+    const a = keys.actionOf(code); if (a) fire(a);
   });
-  window.addEventListener('mouseup', (e) => { if (e.button === 0) input.attackHeld = false; if (e.button === 2) input.blockHeld = false; });
+  window.addEventListener('mouseup', (e) => {
+    const b = e.button; if (!(b >= 0 && b <= 4)) return;
+    if (b >= 3 && e.target === canvas) e.preventDefault();
+    const code = 'Mouse' + b; if (!input.keys.has(code)) return;
+    input.keys.delete(code); letGo(keys.actionOf(code));
+  });
+  canvas.addEventListener('auxclick', (e) => { if (e.button >= 1) e.preventDefault(); });
+}
+// a key or button let go: a held action ends once nothing it sits on is still down
+function letGo(a) {
+  if (a === 'block' && !held('block')) input.blockHeld = false;
+  if (a === 'attack' && !held('attack')) input.attackHeld = false;
+  if (a === 'sprint' && !held('sprint')) input.sprintHeld = false; // letting go of Shift ends the run, even if a pad / touch toggle had left it latched
 }
 
 // what a key's action does the moment it goes down
