@@ -282,7 +282,7 @@ export function deathFamilyOf(fam, type = '', T = {}) {
 // ---------------------------------------------------------------- phase 2: the picks and the hit / knock cries
 // THE TABLE: each family's kill sound (A, B or C of DEATH_VOICES). Roy 06.11: B for all, for now.
 export const DV_PICK = { canine: 'B', feline: 'B', swine: 'B', hoofed: 'B', bear: 'B', critter: 'B', avian: 'B', serpent: 'B', chitin: 'B',
-  marine: 'B', slime: 'B', plant: 'B', fire: 'B', undead: 'B', spirit: 'B', humanoid: 'B', stone: 'B', giant: 'B', boss: 'B' };
+  marine: 'B', slime: 'B', plant: 'B', fire: 'B', undead: 'B', spirit: 'B', humanoid: 'B', stone: 'A', giant: 'B', boss: 'B' };
 export const DV_DIE_GAIN = 1.1; // Roy: the kill a bit stronger, about 10%
 export const DV_BIG_GAIN = { boss: 1.9, giant: 1.9 }; // ~+5.6 dB on top (Roy: "bosses can get a bit stronger, giants the same")
 export const DV_FADE = { d: 1.7, rv: .14 }; // the fade-away: every release of the kill x1.7 (a soft exponential tail), +.14 reverb
