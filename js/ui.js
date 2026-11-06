@@ -1460,9 +1460,23 @@ export function createUI(root) {
       MMS.fogC = c; if (MMS.last) ui.updateMinimap(MMS.last);
     });
   }
+  // Roy 06.11: the minimap's pins wear the map's hover label too (the mouse only: a tap on the minimap opens the map)
+  ui.minimapTipAt = (cx, cy) => { // (client coordinates; tests call it too)
+    const c = ui.minimapCanvas, r = c?.getBoundingClientRect(); if (!r?.width || !MMS.hov?.length) { tipPaintOff(); return null; }
+    const k = c.width / r.width, px = (cx - r.left) * k, py = (cy - r.top) * k;
+    let best = null, bd = (MMS.gap || 12) * 0.8;
+    for (const q of MMS.hov) { const d = Math.hypot(q.x - px, q.y - py); if (d < bd) { bd = d; best = q; } }
+    if (!best) { tipPaintOff(); return null; }
+    const tp = best.m.next && best.m.id === 'guide' ? { head: t(UI.nextDest), sub: '' } : mkTip(best.m, best.kind), s = 7 / k;
+    tipPaint({ left: r.left + best.x / k - s, right: r.left + best.x / k + s, top: r.top + best.y / k - s, bottom: r.top + best.y / k + s, width: 2 * s }, tp.head, tp.sub);
+    return tp;
+  };
+  mm.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') ui.minimapTipAt(e.clientX, e.clientY); });
+  mm.addEventListener('pointerleave', () => tipPaintOff());
+  mm.addEventListener('pointerdown', () => tipPaintOff());
   ui.minimapPins = () => ({ pins: MMS.pins || [], gap: MMS.gap, w: ui.minimapCanvas?.width || 0 }); // the pins the minimap drew last, most important first (tests)
   ui.updateMinimap = (o = {}) => {
-    MMS.last = o; MMS.goal = null;
+    MMS.last = o; MMS.goal = null; MMS.hov = [];
     if (o.image !== MMS.imgSrc) {
       const src = o.image; MMS.imgSrc = src; MMS.img = null;
       toDrawable(src).then((d) => { if (MMS.imgSrc === src) { MMS.img = d; if (MMS.last) ui.updateMinimap(MMS.last); } });
@@ -1511,6 +1525,10 @@ export function createUI(root) {
         if (at) { q.sx = at[0]; q.sy = at[1]; kept.push(q); }
       }
       MMS.pins = kept.map((q) => ({ kind: q.kind, x: Math.round(q.sx), y: Math.round(q.sy) })); MMS.gap = gap; // (tests: what the minimap shows, and where)
+      MMS.hov.push(...kept.map((q) => ({ x: q.sx, y: q.sy, m: q.m, kind: q.kind })));
+      // Roy 06.11: a thin line from where a pin that stepped aside really is
+      x.strokeStyle = 'rgba(28, 16, 24, .7)'; x.lineWidth = 1;
+      for (const q of kept) if (Math.hypot(q.sx - q.ox, q.sy - q.oy) > 2) { x.beginPath(); x.moveTo(q.ox, q.oy); x.lineTo(q.sx, q.sy); x.stroke(); }
       for (let i = kept.length - 1; i >= 0; i--) { const q = kept[i]; x.globalAlpha = q.known ? 1 : 0.6; blit(MK_ICON[q.kind], q.sx, q.sy, q.kind === 'city' && W >= 140 ? 1.5 : 1); }
       x.globalAlpha = 1;
     };
@@ -1555,11 +1573,12 @@ export function createUI(root) {
           x.globalAlpha = 1 - ph * 0.8; x.strokeStyle = '#ffe14a'; x.lineWidth = 2; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), rr, 0, Math.PI * 2); x.stroke();
         }
         x.globalAlpha = 1; blit(MK_ICON[kind] || 'quest', sx, sy); // its own mark: '!' the step, '?' the hand-in
+        MMS.hov.push({ x: sx, y: sy, m, kind });
         continue;
       }
       if (d > rim) { if (!(m.active || m.tracked)) continue; sx *= rim / d; sy *= rim / d; }
       sx += W / 2; sy += W / 2;
-      pins.push({ kind, known, sx, sy, r: mmRank(m, kind) });
+      pins.push({ kind, known, sx, sy, ox: sx, oy: sy, m, r: mmRank(m, kind) });
     }
     if (!flushed) flush();
     x.globalAlpha = 1;
@@ -2044,6 +2063,7 @@ export function createUI(root) {
           <div class="mapview" tabindex="0" aria-label="${tx(UI.worldMap)}">
             <div class="mapworld"><canvas class="mimg"></canvas><canvas class="mfog"></canvas></div>
             <div class="mapvig" aria-hidden="true"></div>
+            <svg class="mapleads" aria-hidden="true"></svg>
             <div class="mapmarks"></div>
             <button class="nextptr hidden" type="button"><span class="dir" aria-hidden="true"></span>${ico('gstar', 2)}</button>
             <button class="nextban hidden" type="button"></button>
@@ -2083,6 +2103,9 @@ export function createUI(root) {
       for (const e of M.els) { e._x = M.ox + e._uv[0] * sw; e._y = M.oy + e._uv[1] * sh; e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`; }
       view.classList.toggle('far', M.s < M.minS * 1.6);
       view.classList.toggle('near', M.s > M.minS * 4);
+      // Roy 06.11: the icons grow as she zooms in (three steps, so the pixels stay even): small far out, full size up close
+      const mks = M.s < M.minS * 1.6 ? 0.75 : M.s > M.minS * 4 ? 1 : 0.875;
+      if (M.mks !== mks) { M.mks = mks; view.style.setProperty('--mks', mks); }
       if (M.nextEl) {
         const nx = M.ox + M.nextEl._uv[0] * sw, ny = M.oy + M.nextEl._uv[1] * sh, pad = -6;
         const off = nx < pad || ny < pad || nx > M.vw - pad || ny > M.vh - pad;
@@ -2094,9 +2117,10 @@ export function createUI(root) {
           M.ptr.firstElementChild.style.transform = `rotate(${a.toFixed(3)}rad)`;
         }
       } else M.ptr.classList.add('hidden');
-      mapSpread(M);
+      mapArrange(M);
       if (M.popFor) placePop();
       mapDeclutter(M);
+      if (M.tipFor) mapTipFor(M, M.tipFor);
     };
     const schedule = () => { if (!M.raf) M.raf = requestAnimationFrame(apply); };
     M.apply = apply; M.schedule = schedule; M.layout = layout; M.clampView = clampView;
@@ -2104,6 +2128,7 @@ export function createUI(root) {
       const ns = clamp(M.s * f, M.minS, M.maxS); if (ns === M.s) return;
       M.ox = px - ((px - M.ox) * ns) / M.s; M.oy = py - ((py - M.oy) * ns) / M.s; M.s = ns; clampView(); schedule();
     };
+    M.zoomAt = zoomAt;
     M.centerOn = (uv, s) => {
       if (s) M.s = clamp(s, M.minS, M.maxS);
       M.ox = M.vw / 2 - uv[0] * M.iw * M.s; M.oy = M.vh / 2 - uv[1] * M.ih * M.s; clampView(); schedule();
@@ -2133,7 +2158,7 @@ export function createUI(root) {
       }
       if (!drag) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (!M.moved && Math.hypot(dx, dy) > 6) { M.moved = true; try { view.setPointerCapture(e.pointerId); } catch (err) { /* gone */ } view.classList.add('grabbing'); hidePop(); }
+      if (!M.moved && Math.hypot(dx, dy) > 6) { M.moved = true; try { view.setPointerCapture(e.pointerId); } catch (err) { /* gone */ } view.classList.add('grabbing'); hidePop(); mapTipOff(M); }
       if (M.moved) { M.ox = drag.ox + dx; M.oy = drag.oy + dy; clampView(); schedule(); }
     });
     const up = (e) => {
@@ -2157,6 +2182,17 @@ export function createUI(root) {
       if (u < 0 || v < 0 || u > 1 || v > 1) return;
       M.opts.onGround(b.x0 + u * (b.x1 - b.x0), b.z0 + v * (b.z1 - b.z0));
     });
+    // Roy 06.11: a small label for the icon under the mouse, or the one the keys / the controller have the focus on (a
+    // touch shows the icon's card instead, with the same words at its head)
+    const tipTarget = (n) => n?.closest?.('.mk, [data-tip]');
+    view.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch' || M.moved && ptrs.size) return;
+      const k = tipTarget(e.target); if (k && view.contains(k)) mapTipFor(M, k); else mapTipOff(M);
+    });
+    view.addEventListener('pointerleave', () => { if (!view.contains(document.activeElement) || !tipTarget(document.activeElement)) mapTipOff(M); });
+    view.addEventListener('pointerdown', () => { M.ptrT = performance.now(); }, true);
+    view.addEventListener('focusin', (e) => { const k = tipTarget(e.target); if (k && performance.now() - (M.ptrT || 0) > 400) mapTipFor(M, k); }); // (not for the focus a click gives)
+    view.addEventListener('focusout', () => mapTipOff(M));
     view.addEventListener('wheel', (e) => {
       e.preventDefault(); e.stopPropagation();
       const r = view.getBoundingClientRect();
@@ -2247,6 +2283,8 @@ export function createUI(root) {
       if (m.ax != null) e.style.cssText = `--i:${m.i | 0};--n:${m.n || 1}`; // a town's trades in a row under its name
       e.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        // the "+N" on an icon that holds others (Roy 06.11): closer in, round it, until they part
+        if (ev.target.closest('.cnt') && M.zoomAt) { mapTipOff(M); M.zoomAt(e._x, e._y, 2.2); return; }
         // the teleport (code 20, a staff member's /tp map mode): a click on a town's sign goes to the town itself (Roy 3.11)
         if (M.opts.onGround && place && kind !== 'story') { M.opts.onGround(m.x, m.z, m); return; }
         showPop(m, e);
@@ -2279,67 +2317,154 @@ export function createUI(root) {
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
     $('.legend ul', M.el).innerHTML = rows.join('');
   }
-  // Roy 3.11 ("arrange the icons on the map a bit, many sit on top of each other in the town"): pins closer than an icon's
-  // width on screen are gathered round the most important of them, which keeps its true spot (a town's own sign first, so
-  // its name stays under it, and two places never move for each other; else the goal, a tracked quest, a quest to hand in,
-  // one to take...); the others step out on a
-  // small ring round it, upper side first, so every one of them can still be seen and clicked. Only screen positions
-  // move; zooming in far enough parts them by themselves. (A town's trades already stand in their own row: left alone.)
-  const SPREAD_RANK = { qturn: 8, qoffer: 7, tutshop: 7, quest: 6, story: 6, qwait: 5, qlock: 4, waystone: 3, portal: 3, dock: 2, ferry: 2 };
+  // Roy 06.11 ("see how to arrange the icons better, it's very crowded on the map"; before him, 3.11's step-aside ring):
+  // each time the view moves, the icons are laid out on the screen by a clear order of importance: V's own arrow, the goal
+  // and a followed quest, then the quests (to hand in, to take, under way), then the places (which never move: their names
+  // stay under them), then the travel pins (waystone, portal, the halls...), then the docks and ferries, the caves last.
+  // Where one would sit on one already laid out:
+  //   * a quest or a travel pin steps aside on a small ring round it, with a thin line back to its true spot;
+  //   * a shop or a decoration (dock, ferry, cave...) folds into it: that icon wears a "+N" (its label and card list what
+  //     is folded in; a click on the "+N" zooms in), and zooming in far enough parts them by themselves.
+  // A town's trades stand in a row under its name once zoomed in (style.css .mk.trade); until then they fold into the town's
+  // own sign. Only screen positions change: nothing in the world moves.
   const SPREAD_A = [-135, -45, 180, 0, -90, 135, 45, 90, -112, -68, 158, 22, -158, -22, 112, 68].map((d) => (d * Math.PI) / 180);
-  function mapSpread(M) {
-    const pins = [];
+  const TIER = { qturn: 80, tutshop: 78, qoffer: 76, quest: 74, qwait: 70, qlock: 66, merchant: 56, giant: 55, horse: 54, waystone: 52, portal: 51, hall_warrior: 50, hall_archer: 50, hall_rogue: 50, hall_mage: 50, chiron: 49, ferry: 36, dock: 35, cave: 30 };
+  const STEPS = 46; // from this tier up a pin steps aside; below it folds in
+  const QUESTISH = (kind, m) => m.next || m.tracked || TIER[kind] >= 66;
+  function mapArrange(M) {
+    const near = M.view.classList.contains('near'), k = M.mks || 1, byId = new Map(), pins = [];
+    for (const e of M.els) { e._fold = null; e._n = 0; e._folds = null; if (e._m?.id != null && e.classList.contains('place')) byId.set(e._m.id, e); } // (a town's waystone has the town's id: the sign only)
+    const size = (e, kk) => { const pi = e._pi ?? (e._pi = e.querySelector(':scope > .pi, :scope > .pa > .pi') || false); if (!e._sz && pi && pi.offsetWidth) e._sz = pi.offsetWidth; return (e._sz || 32) * kk; };
+    const trades = [];
     for (const e of M.els) {
-      if (e === M.playerEl || e._x == null) continue;
-      const m = e._m, kind = mkKind(m || {});
-      if (TRADE_KINDS.includes(kind) || m?.ax != null) continue;
-      if (e._x < -60 || e._y < -60 || e._x > M.vw + 60 || e._y > M.vh + 60) continue;
-      const place = PLACE_KINDS.includes(kind) && kind !== 'story', pi = e._pi ?? (e._pi = e.querySelector(':scope > .pi') || false);
-      const sz = (e._sz ||= (pi && pi.offsetWidth) || 24);
-      pins.push({ e, x: e._x, y: e._y, sz, place, r: place ? 100 + (MK_RANK[kind] || 0) : (m.next ? 50 : m.tracked ? 40 : 0) + (SPREAD_RANK[kind] ?? 1) });
+      if (e._x == null) continue;
+      e._tx = e._x; e._ty = e._y; // (its true spot: apply puts every icon there first)
+      if (e._x < -80 || e._y < -80 || e._x > M.vw + 80 || e._y > M.vh + 80) continue;
+      const m = e._m || {};
+      if (e === M.playerEl) { pins.push({ e, x: e._x, y: e._y, sz: 30, fixed: true, me: true, r: 1000 }); continue; }
+      const kind = mkKind(m);
+      if (m.ax != null) { trades.push(e); if (near) pins.push({ e, x: e._x + ((m.i | 0) - ((m.n || 1) - 1) / 2) * 30, y: e._y + 72, sz: 28, fixed: true, r: 95 }); continue; }
+      const place = PLACE_KINDS.includes(kind) && kind !== 'story', q = QUESTISH(kind, m);
+      pins.push({ e, x: e._x, y: e._y, sz: size(e, q ? Math.max(k, 0.875) : k), fixed: place, r: place ? 100 + (MK_RANK[kind] || 0) : (m.next ? 200 : m.tracked ? 100 : 0) + (TIER[kind] ?? 40) });
     }
-    pins.sort((a, b) => b.r - a.r);
+    // not zoomed in: a town's trades fold into its sign
+    if (!near) for (const e of trades) { const h = byId.get(e._m.town); if (h && h._x != null) { e._fold = h; h._n++; (h._folds ||= []).push(e); } }
+    pins.sort((a, b) => !!b.fixed - !!a.fixed || b.r - a.r); // (what never moves first: her arrow, the places, a town's trades in their row)
     const placed = [], hit = (x, y, sz) => placed.find((q) => Math.abs(q.x - x) < (q.sz + sz) / 2 - 1 && Math.abs(q.y - y) < (q.sz + sz) / 2 - 1);
-    let moved = 0;
-    for (const p of pins) {
-      const h = !p.place && hit(p.x, p.y, p.sz); // (places never move)
-      if (!h) { placed.push(p); continue; }
-      let at = null;
-      for (const k of [1, 1.7, 2.4]) {
-        const R = Math.max(34, (h.sz + p.sz) / 2 + 6) * k;
-        for (const a of SPREAD_A) { const x = h.x + Math.cos(a) * R, y = h.y + Math.sin(a) * R; if (!hit(x, y, p.sz)) { at = [x, y]; break; } }
-        if (at) break;
+    const lines = []; let moved = 0, folded = 0;
+    const ring = (p, h) => {
+      for (const f of [1, 1.6, 2.3]) {
+        const R = ((h.sz + p.sz) / 2 + 5) * f;
+        for (const a of SPREAD_A) { const x = h.x + Math.cos(a) * R, y = h.y + Math.sin(a) * R; if (!hit(x, y, p.sz)) return [x, y]; }
       }
-      if (!at) { placed.push(p); continue; }
-      p.x = at[0]; p.y = at[1]; p.e._x = p.x; p.e._y = p.y; moved++; placed.push(p);
-      p.e.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
+      return null;
+    };
+    for (const p of pins) {
+      const h = !p.fixed && hit(p.x, p.y, p.sz);
+      if (!h) { placed.push(p); continue; }
+      const steps = p.r >= STEPS || h.me, at = steps ? ring(p, h) : null;
+      if (at) {
+        lines.push([p.x, p.y, at[0], at[1]]);
+        p.x = at[0]; p.y = at[1]; p.e._x = p.x; p.e._y = p.y; moved++; placed.push(p);
+        p.e.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
+        continue;
+      }
+      if (h.me || h.e._m?.ax != null) { placed.push(p); continue; } // (nothing folds into her arrow or into a shop in its row)
+      p.e._fold = h.e; h.e._n++; (h.e._folds ||= []).push(p.e); folded++;
     }
-    M.spread = moved; // (tests: how many stepped aside)
+    for (const e of M.els) {
+      e.classList.toggle('fold', !!e._fold);
+      const n = e._n + (e._folds || []).reduce((s, f) => s + (f._n || 0), 0); // (what was folded into one folded in its turn)
+      if (n > 0 || e._cnt) {
+        e._cnt ||= e.appendChild(h('<span class="cnt" aria-hidden="true"></span>'));
+        e._cnt.textContent = n > 0 ? '+' + n : ''; e._cnt.classList.toggle('hidden', !(n > 0));
+      }
+    }
+    // the thin lines from where a pin that stepped aside really is (a dot) to its icon
+    M.leads ||= $('.mapleads', M.el);
+    if (M.leads) M.leads.innerHTML = lines.map(([x0, y0, x1, y1]) => `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/><circle cx="${x0.toFixed(1)}" cy="${y0.toFixed(1)}" r="2.5"/>`).join('');
+    M.spread = moved; M.folded = folded; // (tests)
+    M.icons = placed.map((p) => ({ e: p.e, big: !p.me && (p.fixed || p.r >= 66), b: [p.x - p.sz / 2, p.y - p.sz / 2, p.x + p.sz / 2, p.y + p.sz / 2] })); // (mapDeclutter: names keep off the icons)
   }
+  // ---- Roy 06.11: the map icons' hover label (and the focus's: keys, the controller), in the skill bar's tooltip look
+  const TIPW = UI.mkTip;
+  function mkTip(m, kind) {
+    const nm = (m.label ?? m.name) != null ? t(m.label ?? m.name) : '', kl = t(UI.mk[m.tip] || UI.mk[kind] || UI.mk.landmark);
+    const sub = []; let head;
+    if (m.next) { head = nm || kl; sub.push(chapterOf(m) || t(UI.nextDest)); }
+    else if (TRADE_KINDS.includes(kind)) { head = kl; sub.push(nm); } // "Priest: skills" · Elaia
+    else if (/^q/.test(kind) || kind === 'tutshop') { const pre = fmt(t(TIPW.quest), { n: '' }); head = nm && kind !== 'tutshop' && !nm.startsWith(pre) ? pre + nm : nm || kl; /* (a quest to take is named "Quest: ..." already) */ sub.push(kl); if (m.lvl) sub.push(fmt(t(TIPW.lvl), { n: m.lvl })); }
+    else if (PLACE_KINDS.includes(kind)) { head = nm || kl; sub.push(kl); }
+    else head = nm && nm !== kl ? fmt(t(TIPW.kn), { k: kl, n: nm }) : kl; // "Waystone: Elaia", "Dungeon: ..."
+    if (m.sub && !/^q/.test(kind) && kind !== 'tutshop' && !m.next) sub.push(t(m.sub));
+    if (!mkKnown(m)) sub.push(t(UI.mk.unexplored));
+    return { head, sub: [...new Set(sub.filter(Boolean))].join(' · ') };
+  }
+  // what is folded into an icon, by kind ("Weaponsmith, Armourer, Cave ×2")
+  function foldList(e) {
+    const all = [], walk = (x) => { for (const f of x._folds || []) { all.push(f); walk(f); } }; walk(e);
+    const c = new Map();
+    for (const f of all) { const m = f._m || {}, kind = mkKind(m), w = /^q/.test(kind) && m.name ? mkTip(m, kind).head : t(UI.mk[m.tip] || UI.mk[kind] || UI.mk.landmark); c.set(w, (c.get(w) || 0) + 1); }
+    return [...c].map(([w, n]) => (n > 1 ? `${w} ×${n}` : w)).join(', ');
+  }
+  let mtip = null;
+  function mapTipFor(M, el) {
+    if (!M || !el?.isConnected || el.classList.contains('fold') || M.popFor && el._m === M.popFor) return mapTipOff(M);
+    let head, sub = '', more = '';
+    if (el.classList.contains('mk')) {
+      const m = el._m || {}; if (el === M.playerEl) head = t(UI.mk.player);
+      else { const r = mkTip(m, mkKind(m)); head = r.head; sub = r.sub; const fl = foldList(el); if (fl) more = fmt(t(TIPW.more), { list: fl }) + ' · ' + t(TIPW.zoom); }
+    } else { head = el.dataset.tip; sub = el.dataset.tipSub || ''; }
+    if (!head) return mapTipOff(M);
+    M.tipFor = el;
+    tipPaint((el.querySelector(':scope > .pi') || el).getBoundingClientRect(), head, sub, more);
+  }
+  function tipPaint(r, head, sub = '', more = '') {
+    mtip ||= root.appendChild(h('<div id="maptip" role="tooltip" aria-hidden="true"><div class="tt-h"><b dir="auto"></b></div><div class="tt-t" dir="auto"></div><div class="tt-m" dir="auto"></div></div>'));
+    const html = head + '\n' + sub + '\n' + more;
+    if (mtip._k !== html) { mtip._k = html; $('b', mtip).textContent = head; $('.tt-t', mtip).textContent = sub; $('.tt-m', mtip).textContent = more; mtip.classList.toggle('nosub', !sub); mtip.classList.toggle('nomore', !more); }
+    mtip.classList.add('on'); mtip.setAttribute('aria-hidden', 'false');
+    const w = mtip.offsetWidth, hh = mtip.offsetHeight;
+    const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    let y = r.top - hh - 8; if (y < 8) y = r.bottom + 8;
+    mtip.style.left = Math.round(x) + 'px'; mtip.style.top = Math.round(y) + 'px';
+  }
+  function tipPaintOff() { if (mtip) { mtip.classList.remove('on'); mtip.setAttribute('aria-hidden', 'true'); } }
+  function mapTipOff(M) { if (M) M.tipFor = null; tipPaintOff(); }
+  ui.mapTip = () => (mtip && mtip.classList.contains('on') ? { head: $('b', mtip).textContent, sub: $('.tt-t', mtip).textContent, more: $('.tt-m', mtip).textContent } : null); // (tests)
   // round 33 (Roy: map labels hard to read): where names fall on one another, the more important one keeps its name (the
   // next goal or a tracked quest, then cities, towns, villages, then the rest) and the other's name waits for a hover or a
-  // closer zoom. Boxes from the markers' own positions (apply) and each label's size; nothing moves.
+  // closer zoom. Roy 06.11: a name keeps off the icons too: one that would cover another icon goes over its own icon
+  // instead (.lbup), and if that covers one as well it waits for a hover (the goal's and a followed quest's always show).
+  // A place's name only keeps off the quests and the other places; the goal's name off every icon.
+  // Boxes from the markers' own positions (apply, mapArrange) and each label's size; no icon moves for a name.
   const MAP_RANK = (e) => (e.classList.contains('next') || e.classList.contains('tracked') ? 0 : e.classList.contains('t-city') ? 1 : e.classList.contains('t-town') ? 2 : e.classList.contains('place') ? 3 : 4);
   function mapDeclutter(M) {
-    const items = [];
+    const items = [], icons = M.icons || [];
     for (const e of M.els) {
       const lb = e._lb ?? (e._lb = e.querySelector(':scope > .lb') || false); if (!lb || e._x == null) continue;
+      if (lb.classList.contains('lbup')) lb.classList.remove('lbup');
       const w = lb.offsetWidth, hh = lb.offsetHeight; if (!w) { lb.classList.remove('lbx'); continue; }
       if (e._x < -w || e._y < -60 || e._x > M.vw + w || e._y > M.vh + 60) continue;
-      const x0 = e._x - w / 2, y0 = e._y + lb.offsetTop;
-      items.push({ lb, r: MAP_RANK(e), b: [x0, y0, x0 + w, y0 + hh] });
+      const x0 = e._x - w / 2, y0 = e._y + lb.offsetTop - e.offsetHeight / 2, up = e._y - 18 - hh;
+      items.push({ e, lb, r: MAP_RANK(e), bs: [[x0, y0, x0 + w, y0 + hh], [x0, up, x0 + w, up + hh]] });
     }
     items.sort((a, b) => a.r - b.r);
     const kept = [];
+    const onLb = ([a0, b0, a1, b1]) => kept.some((k) => a0 < k[2] + 3 && a1 + 3 > k[0] && b0 < k[3] + 1 && b1 + 1 > k[1]);
+    const onIcon = ([a0, b0, a1, b1], e, all) => icons.some((q) => q.e !== e && (all || q.big) && a0 < q.b[2] && a1 > q.b[0] && b0 < q.b[3] && b1 > q.b[1]);
     for (const it of items) {
-      const [a0, b0, a1, b1] = it.b, hit = kept.some((k) => a0 < k[2] + 3 && a1 + 3 > k[0] && b0 < k[3] + 1 && b1 + 1 > k[1]);
-      it.lb.classList.toggle('lbx', hit); if (!hit) kept.push(it.b);
+      const all = it.r === 0 || it.r === 4; // (a place's name may lie over a cave, a shop or V's arrow in her town; never over a quest or a place)
+      let i = it.bs.findIndex((b) => !onLb(b) && !onIcon(b, it.e, all));
+      if (i < 0 && it.r === 0) i = Math.max(0, it.bs.findIndex((b) => !onIcon(b, it.e, all))); // (the goal's name always shows)
+      it.lb.classList.toggle('lbx', i < 0); it.lb.classList.toggle('lbup', i === 1);
+      if (i >= 0) kept.push(it.bs[i]);
     }
   }
   function placePop() {
     const M = map, e = M.els.find((x) => x._m === M.popFor); if (!e) return hidePop();
     const sw = M.iw * M.s, sh = M.ih * M.s;
-    const x = e._x ?? M.ox + e._uv[0] * sw, y = e._y ?? M.oy + e._uv[1] * sh; // (where it is drawn: mapSpread may have stepped it aside)
+    const x = e._x ?? M.ox + e._uv[0] * sw, y = e._y ?? M.oy + e._uv[1] * sh; // (where it is drawn: mapArrange may have stepped it aside)
     const pw = M.pop.offsetWidth, ph = M.pop.offsetHeight;
     let left = clamp(x - pw / 2, 6, M.vw - pw - 6), top = y - ph - 30;
     if (top < 6) top = y + 28;
@@ -2350,12 +2475,17 @@ export function createUI(root) {
     const kind = mkKind(m), known = mkKnown(m);
     const canTravel = kind === 'waystone' && known && !!M.opts.onPick;
     const ch = m.next ? chapterOf(m) : '';
-    M.pop.innerHTML = `<div class="pophead">${ico(MK_ICON[kind], 2)}<div><b>${esc(mkName(m, kind))}</b><small>${tx(UI.mk[kind])}</small></div></div>
+    const tp = mkTip(m, kind), host = M.els.find((x) => x._m === m), fl = host ? foldList(host) : '';
+    mapTipOff(M);
+    M.pop.innerHTML = `<div class="pophead">${ico(MK_ICON[kind], 2)}<div><b>${esc(tp.head)}</b><small>${esc(tp.sub || t(UI.mk[kind]))}</small></div></div>
+      ${fl ? `<p class="more">${esc(fmt(t(UI.mkTip.more), { list: fl }))}</p><button type="button" class="slab zm">${ico('target', 2)}<span>${tx(UI.zoomIn)}</span></button>` : ''}
       ${m.next ? `<p class="nextline">${ico('gstar', 1)}<span>${esc(ch ? ch + ' · ' + t(UI.nextDest) : t(UI.nextDest))}</span></p>` : ''}
       ${m.text ? `<p>${tx(m.text)}</p>` : ''}${m.sub && /^q/.test(kind) ? `<p>${esc(m.sub)}</p>` : ''}
       ${kind === 'waystone' ? (canTravel ? `<button type="button" class="slab go">${ico('waystone', 2)}<span>${tx(UI.travelTo)}</span></button>` : (!known ? `<p class="dim">${tx(UI.notAttuned)}</p>` : ''))
         : !known ? `<p class="dim">${tx(UI.notVisited)}</p>` : ''}`;
     M.pop.classList.remove('hidden'); M.popFor = m; placePop();
+    const zm = $('.zm', M.pop);
+    if (zm && host) zm.onclick = () => { hidePop(); M.zoomAt?.(host._x, host._y, 2.2); };
     const go = $('.go', M.pop);
     if (go) { go.onclick = () => { play('fast_travel'); M.opts.onPick?.(m.id, m); }; setTimeout(() => go.focus(), 20); }
   }
@@ -2381,7 +2511,7 @@ export function createUI(root) {
     const M = map; if (!M) return;
     play('map_close');
     window.removeEventListener('resize', M.onResize); cancelAnimationFrame(M.raf);
-    M.el.remove(); map = null; ui.mapOpen = false;
+    mapTipOff(M); M.el.remove(); map = null; ui.mapOpen = false;
     if (M.prevFocus && M.prevFocus.isConnected && M.prevFocus !== document.body) M.prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
   };
 
