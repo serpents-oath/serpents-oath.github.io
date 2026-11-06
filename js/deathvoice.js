@@ -258,8 +258,16 @@ export const DV_TYPICAL = { canine: 'medium', feline: 'large', swine: 'medium', 
 
 // audiodata.js familyOf (the voice families) -> death-voice family. Two of them split by name: a 'beast' is a boar / swine or
 // a hoofed beast; 'rodent' is the small critters; 'insect' and 'shell' are both chitin.
+// species whose voice family (audiodata.js familyOf) does not fit a death groan: their own death family
+export const DV_OVERRIDE = {
+  obNemeaCub: 'feline', obPelionBear: 'bear', lernaSnake: 'serpent', obLernaSnake: 'serpent', obAmphis: 'serpent', obGorAmph: 'serpent', obTyphonSpawn: 'serpent',
+  obLetoFrog: 'slime', obGadfly: 'chitin', obScolo: 'chitin', obNRScolo: 'chitin', obMyrmex: 'chitin', obHenThief: 'critter', obBeaver: 'critter',
+  obChimera: 'fire', obEnceBrood: 'fire', obPelionCent: 'humanoid', obLotus: 'plant', obGoldLotus: 'plant', sporeling: 'plant', obCorycian: 'plant',
+  obSporeGhoul: 'plant', obDrownedGuard: 'undead', obAtlantean: 'spirit',
+};
 export function deathFamilyOf(fam, type = '', T = {}) {
   if (T.boss || T.bossScale || T.giant) return 'boss';
+  if (DV_OVERRIDE[type]) return DV_OVERRIDE[type];
   const nm = (String(type) + ' ' + String((T.name && (T.name.en || T.name)) || '')).toLowerCase();
   if (fam === 'beast') return /boar|swine|pig|tusk/.test(nm) ? 'swine' : 'hoofed';
   return { rodent: 'critter', insect: 'chitin', shell: 'chitin' }[fam] || (DV_FAMILIES[fam] ? fam : 'humanoid');

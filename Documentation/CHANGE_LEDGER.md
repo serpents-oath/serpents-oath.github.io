@@ -3,6 +3,17 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — Monster death groans, phase 1: options only (branch `deathsfx`, base 5bdbbe8)
+- **Changed:** `js/deathvoice.js` (new, not imported by the game yet): 19 death-sound families (canines, big cats, boars, hoofed
+  beasts, bears, small critters, birds, serpents, bugs/crabs, sea creatures, oozes, plants, fire, undead, spirits, humanoids,
+  stone, giants, bosses), each with three soft groans A / B / C as pure `f(A, t, o)` on the audio.js engine (synthesized, no
+  samples), sized by `o.k` / `o.w` (audiodata.js MONSTER_SIZES), a measured `vol` per candidate (`DV_TARGET`), and
+  `deathFamilyOf` (+ `DV_OVERRIDE`) mapping audiodata.js `familyOf` onto them.
+- **Why:** Roy 06.11: drop the string sound on every monster death (the kithara pluck in `audio.js SFX.kill_blow`, played from
+  `entities.js Enemy.hit` and the bosses' `die`); give each monster a very soft groan of its own; he picks from the options.
+- **Verification:** every candidate rendered offline through the game's audio.js (OfflineAudioContext, headless Chromium, raw
+  master): peaks -18 to -33 dBFS (the string alone -13.8, today's full kill -2.4), loudest 50 ms RMS -28 to -44 (today -11),
+  none clips. Audition page built outside the repo. Next: wire Roy's picks (sound.js enemyDie, kill_blow without the pluck).
 ## 2026-11-05 — No square of light round the artificer by Elaia's weaponsmith (branch `npclight`, base ff06cf4)
 - **Changed:** `js/cast.js goldFlicker` flickers a flame part relative to the scale it was built at. The artificer's glowing
   ingot (`makeCrafter`, a `box()` part: unit geometry, its size in its scale) had its scale set outright to ~1 every frame, so
