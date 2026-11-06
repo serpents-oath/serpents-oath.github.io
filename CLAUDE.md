@@ -1,5 +1,10 @@
 # The Serpent's Oath — project instructions
 
+**RULE ZERO (Roy, 06.11): change nothing Roy did not ask for.** Never remove, replace, move, rename, restyle, re-time or
+"simplify" any existing feature, control, text, rule, skill or name that the request does not name, even if it looks
+unused or in the way. If a task seems to need it, leave it and ask Roy. Before merging, read every changed and deleted line
+outside the asked-for scope and revert what was not asked for.
+
 Greek-myth 3D pixel-art action RPG in the browser (three.js r180, plain ES modules, no bundler in dev).
 Two games in one page: the **campaign** (story, local saves) and **BETA ONLINE** (Supabase backend). Shipped through
 an Electron **launcher** that installs signed game content from GitHub Releases. Owner/client: Roy.
