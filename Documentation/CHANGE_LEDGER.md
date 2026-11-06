@@ -3,6 +3,16 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — FX2D: a hand-drawn 2D effect layer, first attempt on Prometheus' Arc (branch `fx2d`)
+- **Changed:** `js/fx2d.js` (new): camera-facing flat sprites drawn pixel by pixel on one canvas atlas (hard alpha, a
+  limited palette per skill, thin ink outline), moved and switched on a 12 fps beat, one pooled InstancedMesh (160
+  sprites, one draw call). First skill: Prometheus' Arc (`skillbook.js bluearc`: `g.fx2d?.bluearc`, `g.fx2d?.impact` per
+  foe struck): speed lines outside the 3D arc, flame licks, spark streaks + amber embers, ink smoke, impact stars.
+  `main.js`: installs it only when `fx2dOn()` and updates it after `skillFx`. Off by default; `?fx2d=1` turns it on
+  (remembered as localStorage `so.fx2d`), `?fx2d=0` off.
+- **Why:** Roy 06.11 (a frame from Arcane): try 2D elements around one of V's skills; if it looks good, all skills.
+- **Verification:** `tests/attack_looks.mjs warrior` 29/29 (one earlier run had a pose-drift fail on `war_heracles_club`,
+  not touched here; the next run passed, and master's tree passed). Preview: previews/fx2d-bluearc.gif + .png (before/after).
 ## 2026-11-06 — Quest marks: gold '!', gold '?', grey '?', and the arrow for things (branch `questmarks`)
 - **Changed:** `js/marks.js` HeadMarks: one mark a person, three kinds: '!' (gold, pulsing: a new quest at her level),
   '?' (gold, pulsing: done, the reward / the step ends with her), 'wait' (grey, still '?': under way); the dim '!' + level

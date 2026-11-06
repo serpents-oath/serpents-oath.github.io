@@ -104,6 +104,7 @@ import { initItems } from './passives.js'; // round 33: the equipment's passives
 import { EQUIP_TEXT } from './catalog.js';
 import * as SAT from './satchel.js'; // Roy 29.10: the satchel's slots per tab (48, rows bought up to 96)
 import { translateSettingsRow } from './online/translate.js'; // Roy 30.10: spontaneous translation (online only)
+import { fx2dOn, installFx2d } from './fx2d.js'; // FX2D: the hand-drawn 2D effect layer, off by default (?fx2d=1)
 import { skillsV2On } from './skillsv2/flags.js'; // SKILLS V2: the switch (off by default; Documentation/skills-v2/MIGRATION.md)
 
 const canvas = document.getElementById('view');
@@ -1385,6 +1386,7 @@ function loop() {
   g.cfx.update(dt, R.camera);
   g.hitFx?.update(dt); // v31b (hitfx.js)
   g.skillFx.update(dt, R.camera);
+  g.fx2d?.update(dt, R.camera); // FX2D: the hand-drawn 2D effect layer (fx2d.js; only with ?fx2d=1)
   g.vehicles.update(dt);
   g.poi?.update?.(dt);
   faceTalk(dt);
@@ -2665,6 +2667,7 @@ async function startGame(sv) {
   g.world = new World(g.scene, { hour: sv.hour ?? 8.5 });
   g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.skillCore.onTray = (list) => g.expPotion.tray(list, (l) => renderTray(l, iconFor)); /* (exppotion.js: its clock and HUD tile ride this beat) */ if (skillsV2On()) import('./skillsv2/install.js').then((m) => m.installSkillsV2(g)).catch((e) => console.warn('skillsv2', e)); /* SKILLS V2 (off by default, ?skillsv2=1): the Buff Bar and the buffs' looks (js/skillsv2/install.js) */ g.proj = new Projectiles(g); g.weather = new Weather(g);
   g.deathFx = DeathFx(g);
+  if (fx2dOn()) installFx2d(g); // FX2D (Roy 06.11, off by default: ?fx2d=1)
   installHitFx(g); // v31b (hitfx.js): the hit effect, five styles (?hitfx=1..5)
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places

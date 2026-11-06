@@ -1109,10 +1109,12 @@ export const BOOK_CAST = {
       sweepArc(fx, p, { r: R, arc: s.arc, color: '#2a6aff', edge: '#d8f4ff', life: .45, y: .95, inner: .3, flip: true });
       sweepArc(fx, p, { r: R * .96, arc: s.arc, color: '#7ad8ff', edge: '#ffffff', life: .32, y: 1.2, inner: .72, tilt: .1, flip: true });
       blueFlames(fx, p, R, s.arc, f0);
+      g.fx2d?.bluearc(p, R, s.arc, f0); // the hand-drawn 2D layer (fx2d.js, off by default: ?fx2d=1)
       let any = false;
       for (const e of foes(g, p.pos.x, p.pos.z, R)) if (inCone(p, e, R, s.arc / 2 + .12, f0)) {
         any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: .9, magic: true, el: 'fire', snd: 'magic' });
         g.fx.spawn(topOf(e), 8, { colors: ['#ffffff', '#8ad8ff', '#2a6aff'], speed: 3.5, life: .4, gravity: -1, size: .1 });
+        g.fx2d?.impact(topOf(e));
       }
       if (any) { g.shake(.2); g.hitstop(.05); }
       g.flash?.(.06, '#8ad0ff');
