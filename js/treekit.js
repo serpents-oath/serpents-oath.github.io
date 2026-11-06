@@ -184,9 +184,10 @@ export function treeKitGeometry(H) {
     // the vast silver crown: loose tufts over every stem's end and between them, pale caps, open enough to see the limbs
     for (const p of tops) {
       for (let k = 0; k < 2; k++) { const [x, z] = deg(R() * 6.28, .7 + R() * .6); P.push(limb(p, [p[0] + x, p[1] + .7 + R() * .4, p[2] + z], .14, .05, bark2, 4)); }
-      for (let k = 0; k < 3; k++) { const [x, z] = deg(k * 2.1 + R(), .9 + R() * .5), r = .85 + R() * .35; P.push(leaf(r, 0, AOC[(k + (p[0] > 0 ? 1 : 0)) % 2 ? 1 : 4], { x: p[0] + x, y: p[1] + 1.0 + R() * .5, z: p[2] + z, sy: .55, ry: R() * 3, lump: .35, band })); if (k !== 1) P.push(leaf(r * .5, 0, AOC[2], { x: p[0] + x * .9, y: p[1] + 1.45 + R() * .3, z: p[2] + z * .9, sy: .6, band })); }
+      for (let k = 0; k < 4; k++) { const [x, z] = deg(k * 1.57 + R(), .9 + R() * .7), r = 1.0 + R() * .4; P.push(leaf(r, 0, AOC[(k + (p[0] > 0 ? 1 : 0)) % 2 ? 1 : 4], { x: p[0] + x, y: p[1] + 1.0 + R() * .5, z: p[2] + z, sy: .55, ry: R() * 3, lump: .35, band })); if (k !== 1) P.push(leaf(r * .5, 0, AOC[2], { x: p[0] + x * .9, y: p[1] + 1.45 + R() * .3, z: p[2] + z * .9, sy: .6, band })); }
     }
-    for (let i = 0; i < 5; i++) { const [x, z] = deg(i * 1.26 + .5, 1.6); P.push(leaf(1.2, 0, AOC[0], { x: x + (v ? 1.2 : 0), y: 5.6 + R() * .4, z, sy: .55, band })); } // shade masses at the heart
+    for (let i = 0; i < 6; i++) { const [x, z] = deg(i * 1.05 + .5, 1.9); P.push(leaf(1.45, 1, AOC[0], { x: x + (v ? 1.2 : 0), y: 5.5 + R() * .5, z, sy: .6, band })); } // shade masses at the heart
+    for (let i = 0; i < 5; i++) { const [x, z] = deg(i * 1.26 + 1.1, 1.3); clump(P, x + (v ? 1.2 : 0), 6.7 + R() * .4, z, 1.05, [AOC[0], AOC[1], AOC[2], AOC[3]], band, R, { d: 0, fleck: i % 2 === 0, sy: .62 }); } // the crown's high dome
     for (let i = 0; i < 4; i++) { const [x, z] = deg(i * 1.57 + R(), 1.2 + R()); P.push(leaf(.4, 0, AOC[3], { x: x + (v ? 1.2 : 0), y: 7.2 + R() * .4, z, sy: .6, band })); }
     return mergeY(P);
   }
