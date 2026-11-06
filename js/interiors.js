@@ -9,7 +9,7 @@
 //           light shafts and incense; the town's priest stands by the altar and opens the priest's shop.
 // API (main.js keeps one as g.interiors and calls update(dt) every frame; poi.js calls the enter methods):
 //   enterCave({id, x, z, face, seed, level, kind: 'tunnel'|'treasure', name})
-//   enterTemple({id, name, x, z, face, seed, tint, priest})
+//   enterTemple({id, name, x, z, face, seed, tint, priest, keeper?, keeperAt?, statue?})  (keeper: who stands in the priest's place)
 //   update(dt), leave(), active (getter)
 // Built realms are cached by id (the last few), so a second visit is instant. A cave's chest remembers being emptied
 // in g.flags['cave_' + id]; its monsters come back on every visit. Online (Roy 28.10) the caves run on a shared 15-minute cycle
@@ -950,11 +950,15 @@ function buildTemple(g, I, def) {
     box(stat, 3.2, 1.3, 2.6, MB2, 0, .5 + .65, pz); box(stat, 3.5, .22, 2.9, MB3, 0, .5 + .11, pz); box(stat, 3.4, .2, 2.8, MB3, 0, 1.9, pz);
     box(stat, 3.22, .12, 2.62, tint, 0, 1.6, pz, { noShadow: true });
     cols.push({ type: 'box', x: 0, z: pz, hw: 1.8, hd: 1.5, rot: 0 });
-    const st = makeStatue('#efe6d2'); st.root.scale.setScalar(2.55); st.root.position.set(0, 2, pz); root.add(st.root);
+    // (def.statue: a temple of another god brings its own cult image, standing on the pedestal; mastervil.js, Hecate's)
+    const own2 = def.statue?.(); if (own2) { own2.root.position.set(0, 2, pz); root.add(own2.root); }
+    const st = own2 ? null : makeStatue('#efe6d2'); if (st) { st.root.scale.setScalar(2.55); st.root.position.set(0, 2, pz); root.add(st.root); }
+    if (!own2) {
     rod(stat, [1.45, 2, pz + .2], [1.45, 8.6, pz + .2], .07, GOLD, 6); cone(stat, .16, .7, GOLD, 1.45, 8.9, pz + .2, 4);
     const sh = tcyl(stat, .95, .95, .14, GOLD, -1.55, 2.95, pz + .55, 14); sh.rotation.set(Math.PI / 2 - .25, .5, 0);
     const em = tcyl(stat, .5, .5, .16, tint, -1.53, 2.96, pz + .58, 10); em.rotation.copy(sh.rotation);
     ball(stat, .55, GOLD, 0, 2 + 2.55 * 1.83, pz, 1).scale.set(1, .55, 1.05); // a gilded helmet
+    }
     // offerings at the foot: amphorae, fruit, flowers, coins, little lamps
     const amph = (x, z, s, c) => { tcyl(stat, .1 * s, .14 * s, .12 * s, c, x, ground(x, z) + .06 * s, z, 6); ball(stat, .25 * s, c, x, ground(x, z) + .38 * s, z, 1).scale.y = 1.25; tcyl(stat, .08 * s, .12 * s, .25 * s, c, x, ground(x, z) + .72 * s, z, 6); };
     amph(-1.9, pz + 1.9, 1, '#bc5a33'); amph(-2.35, pz + 1.4, .8, '#9a4426'); amph(2.1, pz + 1.7, .9, '#bc5a33');
@@ -1022,7 +1026,9 @@ function buildTemple(g, I, def) {
   });
   let puffT = 0;
   // the priest by the altar
-  const priest = makeTemplePriest(def.pseed ?? seed, tint); const PP = { x: 2.3, z: -7.7 }; // pseed: the face of the town's own priest (poi.js)
+  // (def.keeper: someone else keeps this temple in the priest's place, e.g. a job master (mastervil.js, Roy 06.11: "the wizard
+  // inside the building"): keeper() makes the rig, keeperAt where they stand, def.priest is their npc with onTalk)
+  const priest = def.keeper ? def.keeper() : makeTemplePriest(def.pseed ?? seed, tint), PP = def.keeperAt || { x: 2.3, z: -7.7 }; // pseed: the face of the town's own priest (poi.js)
   priest.root.position.set(PP.x, 0, PP.z); root.add(priest.root);
   const panim = { moving: false, talk: false };
   cols.push({ type: 'circle', x: PP.x, z: PP.z, r: .45 });
@@ -1046,7 +1052,7 @@ function buildTemple(g, I, def) {
       const p = g.player;
       // the priest turns to her when she comes near, and talks while the shop is open
       const d = p ? Math.hypot(p.pos.x - PP.x, p.pos.z - PP.z) : 99;
-      const want = d < 6 ? Math.atan2(p.pos.x - PP.x, p.pos.z - PP.z) : -.5;
+      const want = d < 6 ? Math.atan2(p.pos.x - PP.x, p.pos.z - PP.z) : def.keeper ? 0 : -.5;
       let dr = want - priest.root.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); priest.root.rotation.y += dr * (1 - Math.pow(.05, dt));
       panim.talk = !!npc?.talking;
       if (npc?.key && g.speakers[npc.key] !== priest) g.speakers[npc.key] = priest; // the priest speaks from in here
@@ -1078,7 +1084,7 @@ function buildTemple(g, I, def) {
       const nm = NAMES[npc.key]?.n;
       its.push(g.addInteract({
         pos: { x: PP.x, z: PP.z }, r: 2.8, h: 2.4, label: nm ? TX.talk(nm) : fem ? L('לדבר עם הכוהנת', 'Talk to the priestess') : L('לדבר עם הכוהן', 'Talk to the priest'),
-        get kind() { return npc.questSign ? 'quest' : 'priest'; }, // the mark over the head: the gold talk diamond, or her quest's '!' (to take) / '?' (to hand in) / grey '?' (under way)
+        get kind() { return npc.questSign ? 'quest' : def.keeper ? 'social' : 'priest'; }, // the mark over the head: the gold talk diamond, or her quest's '!' (to take) / '?' (to hand in) / grey '?' (under way)
         get sign() { return npc.questSign || '!'; }, // round 33, Roy 06.11 (marks.js)
         cond: () => g.world.realm === realm && !npc.talking,
         // a quest of hers first (quests.js hooks the town's priest), else the shop

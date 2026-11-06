@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — The four masters' villages, round 3: the wizard inside her temple, villagers point the way (branch `mastervil`, dev flag only)
+- **Changed:** `js/online/mastervil.js`: in mage A and B the master no longer stands in the court; she keeps Hecate's basalt temple
+  (`C.temple`), inside. Its door (an interact, `kind: 'quiet'` like the town temples) opens the game's own temple interior
+  (`interiors.js enterTemple`) with her in the priest's place: the rig is `PEOPLE[key].make()` (so masterlooks' Damnameneus slots in),
+  her talk the hall's own (`People.talk`), a triple Hecate on the pedestal, a violet tint. Outside her hall NPC stays hidden and
+  `People.posOf(master)` answers the door, so the quests' goal arrow and map goal lead there. Three villagers per village (`C.folk`,
+  he/en/es; Hebrew by the master's own gender, read off her rig) say she is inside, turn to the temple and point while they say it,
+  and put V's goal arrow (`g.markTarget`: the quest arrow and the map's goal) on the door until she reaches it. The temple blocks the
+  walk (one box collider); B's decorative priest moved off the door. `interiors.js buildTemple`: optional `def.keeper` / `keeperAt`
+  / `statue` (without them the town temples are unchanged).
+- **Why:** Roy 06.11 (round 2 review): "I want the wizard to be inside the building, but if you ask a random NPC in his village, he
+  points you there."
+- **Verification:** a scratch harness on A and B (online dev start, `&mastervil=mage:A|B`, en/he/es): master hidden outside, npcPos =
+  door, 3 villagers built and talking through the dialogue, pointing within .2 rad of the door, goal arrow + map goal on the door and
+  cleared inside, the interior entered with her rig (and `g.speakers`), her own choice menu, out again at the door, no page errors.
+  `tests/audio33b.mjs realms` and `tests/jobs_places.mjs game` (see the commit). Wizard sheet redone (exterior, villager pointing,
+  her inside). There is no mage C concept (A and B only).
+
 ## 2026-11-06 — The four masters' villages, phase 1b: art pass on all 10 mockups (branch `mastervil`, dev flag only)
 - **Changed:** `js/online/mastervil.js` kit: ground painted as biomes through a dev-only `mv` spec in `jobbiome.js` (ragged
   discs, rects, lanes; the worker rebuilds it from the same spec), laid flagstones / rings / stepping stones, tufts, flowers,

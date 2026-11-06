@@ -13,7 +13,10 @@
 //                 the kit's textures (props.js texturize) and baked; dressing (props.js DRESS, yards with animals, offerings,
 //                 laundry, ring walls / fences); fires glow and smoke; motes (dust, leaves, fireflies, embers, mist); a grade
 //                 per place; statues baked with the static parts, critters batched (rigbatch) so the draw calls stay down
-//   not done yet  colliders are only the props' own; no map/minimap change, no server positions, no paths for the people
+//   round 3       (Roy 06.11, round 2 review: "the wizard inside the building, and a random NPC in his village points you there")
+//                 mage A and B: Circe keeps Hecate's basalt temple, inside (the game's temple interior, interiors.js keeper);
+//                 its door is the quests' "where is she", and three villagers send V there (masterInside below)
+//   not done yet  colliders are only the props' own (and the mage temples'); no map/minimap change, no server positions, no paths for the people
 //                 (that is phase 2, once Roy has chosen)
 // g.masterVil.view(job, close) gives the screenshot harness a camera focus for the concept's overview / close shot.
 import * as THREE from '../three.module.min.js';
@@ -25,6 +28,8 @@ import { makeGuard, makeVillager, makeAres, makeAthena, makeApollo, makeArtemis,
 import { PEOPLE, makeDummy, recolor } from './jobcast.js';
 import { batchRig } from '../rigbatch.js';
 import { jobBiomeHook } from './jobbiome.js';
+import { t, NAMES } from '../i18n.js';
+import { L } from '../text.js';
 
 const TAU = Math.PI * 2, PI = Math.PI, VIEW = PI / 4; // the game camera's yaw: a concept is laid out in screen terms (+x right, +z toward the camera)
 const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
@@ -444,6 +449,7 @@ export const CONCEPTS = {
   },
   mage: {
     A: { he: 'מצפה הכוכבים בפרשת הדרכים', en: 'The Crossroads Observatory', pad: 28, clear: 38,
+      temple: [-12, -12, PI / 4, .95], folk: [[2, 13, PI, 11], [-3, 4.5, 2.4, 23], [12, -1, -1.4, 37]], // (round 3: her temple, the folk who send V in)
       people: { sibyl: [-9, 2, PI / 2], telchis: [8.5, 9, -PI / 2], iaso: [15, -3, -PI / 2] },
       build(K) {
         // the three roads meeting in a round paved court; at its heart the Hekataion (the triple Hecate) where Circe stands
@@ -452,11 +458,10 @@ export const CONCEPTS = {
         const hk = K.grp(0, 0); cyl(hk, 1.3, .5, '#403c49', 0, .25, 0, 12); cyl(hk, 1, .3, '#2f2d37', 0, .65, 0, 12);
         for (let i = 0; i < 3; i++) { const f = new THREE.Group(); f.rotation.y = i / 3 * TAU; hk.add(f); tcyl(f, .2, .3, 2.1, '#c8c4d0', 0, 1.85, .25, 7); ball(f, .18, '#d8d4e0', 0, 3.05, .27, 1); }
         for (let i = 0; i < 3; i++) { const a = PI / 2 + i * TAU / 3 + PI / 3; K.torch(Math.cos(a) * 3, Math.sin(a) * 3, ['#6a2aff', '#a66bff', '#f0e0ff'], 2.4); }
-        K.fig('circe', 0, 2.4, 0, {}, { pose: both(raise('L', -2.4, .5), raise('R', -2.4, -.5)) });
         // the observatory tower behind (a bronze armillary sphere on top), the basalt temple of Hecate on the left
         K.tower(9, -13, 3, 9, '#5a5664', { trim: '#403c49' });
         const ar = K.grp(9, -13, 0, { dyn: true, dy: 10.4 }); for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(1.3, .07, 5, 22), new THREE.MeshToonMaterial({ color: '#d9a63a' })); t.rotation.set(i * .9, i * .6, 0); ar.add(t); } ball(ar, .35, '#a8e0ff', 0, 0, 0, 1);
-        K.basalt(-12, -12, PI / 4, .95);
+        K.basalt(...this.temple); // (round 3: Circe keeps it, inside: masterInside below)
         // the white shrine of Asclepius on the right (Iaso's), its snake fountain; scroll stalls; the cauldron
         K.put(PR.makeShrine(5), 18, -6, -PI / 2, 1.3, { noCol: true }); K.put(PR.makeFountain(3), 16, 3, 0, .6, { noCol: true });
         const ca = K.grp(5, 6); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; box(ca, .06, .9, .06, '#3a3640', Math.cos(a) * .55, .45, Math.sin(a) * .55); } const bowl = ball(ca, .7, '#b0702f', 0, .9, 0, 1); bowl.scale.y = .6; cyl(ca, .62, .05, '#2a1840', 0, 1.2, 0, 14);
@@ -467,17 +472,17 @@ export const CONCEPTS = {
       },
       view: { x: 0, z: -3, k: 1.4 }, close: { x: 0, z: 1.5, k: .55 } },
     B: { he: 'מתחם האורקל והאסקלפיון', en: 'The Oracle and the Asklepieion', pad: 30, clear: 40,
+      temple: [-15, -2, PI / 2, .85], folk: [[2.5, 13, PI, 11], [4, 4, -2.2, 23], [-7, 9, 2.6, 37]],
       people: { sibyl: [-5.5, -2, PI / 2], telchis: [-14, 12, PI / 2], iaso: [9.5, 1.5, -PI / 2] },
       build(K) {
         // the sacred court: Hecate's basalt temple on the left, Asclepius' white temple on the right, facing each other;
         // the incubation stoa at the back; in the middle the omphalos, where Circe sits on the oracle's tripod
         K.flags(0, 0, 31, 17, 0, { s: 1.2, miss: .05 });
-        K.basalt(-15, -2, PI / 2, .85);
+        K.basalt(...this.temple); // (round 3: Circe keeps it, inside: masterInside below)
         K.put(PR.makeTownTemple(8, '#5a8a3a'), 15.5, -2, -PI / 2, .85, { noCol: true });
         K.put(PR.makeStoa(22, 5), 0, -15, 0, 1, { noCol: true });
         K.put(PR.makeOmphalos(), 0, -2, 0, 1, { noCol: true });
         const tp = K.grp(0, 2.2); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, l = tcyl(tp, .04, .04, 1, '#b07a3a', Math.cos(a) * .3, .5, Math.sin(a) * .3, 4); l.rotation.z = Math.cos(a) * .15; } tcyl(tp, .4, .3, .1, '#d9a63a', 0, .98, 0, 10);
-        K.fig('circe', 0, 2.2, 0, { sit: true }, { y: K.gy(0, 2.2) + 1.03 - .47 + .05 });
         K.fig('iaso', 9.5, -2.5, -PI / 2, {}, { pose: raise('R', -1.2) });
         // the healer garden on the right: the snake fountain, stone beds of the sick, laurels; braziers each side
         K.put(PR.makeFountain(3), 9, 7, 0, .7, { noCol: true });
@@ -621,7 +626,7 @@ export const DRESSUP = {
       K.bushes(8, 11, 5, 9, ['#4f7a42', '#5e8a46', '#3f6b3a']); K.flowers(10, 9, 4, 50, ['#f2efe6', '#fff1b0', '#9fe8b0', '#e8b8d8']); K.puddle(-5, 6, .8, .5);
       const sn = K.grp(9, 7.2); for (let i = 0; i < 9; i++) ball(sn, .06, '#4a9a5a', Math.sin(i * .8) * .4, .1, -1 + i * .2, 0);
       K.amphorae(-12, 7, 5); K.crates(13, -9, 3); K.sacks(-13, -9, 3); K.put(PR.makeBench(4), -5, 7, PI, 1, { noCol: true });
-      K.fig(() => makeVillager(101), -5, 7, 0, { sit: true }, { y: K.gy(-5, 7) + .05 }); K.fig(() => makeTemplePriest(4, '#a66bff'), -9, 1, PI / 2, {});
+      K.fig(() => makeVillager(101), -5, 7, 0, { sit: true }, { y: K.gy(-5, 7) + .05 }); K.fig(() => makeTemplePriest(4, '#a66bff'), -11, 6, PI / 2, {}); // (round 3: off the temple's door)
       for (let i = 0; i < 10; i++) { const q = K.grp(-3 + (i % 5) * 1.5, 6.5 + Math.floor(i / 5) * 1.5); tcyl(q, .05, .05, .22, '#efe8d6', 0, .11, 0, 5); }
       K.lowWall([[-17, -9], [-17, 9]], .8); K.lowWall([[17, -9], [17, 9]], .8); K.treeRow([-8, 20], [-8, 30], 4); K.treeRow([8, 20], [8, 30], 4);
       BLEND(K, 15, 30, 200, { not: (x, z) => Math.abs(x) < 16 && Math.abs(z) < 9.5 }); K.motes('fly', 0, 0, 14, 40, { y0: .6, y1: 4, color: '#fff1b0' }); K.motes('mist', 0, -2, 3, 14, { y0: .2, y1: 1.6, color: '#c8a0ff', op: .14 });
@@ -633,6 +638,68 @@ function surround(K, C, D) {
   for (const y of D.yards || []) K.yard(...y);
   for (let i = 0; i < 14; i++) { const a = PI / 2 + .55 + i / 14 * (TAU - 1.1); K.bushes(Math.cos(a) * (r - 1.5), Math.sin(a) * (r - 1.5), 1.6, 2 + (i % 2), D.bushCs); }
   K.tufts(0, 0, r - 3, r + 3, 160, { flowers: .1, c: D.tuftCs });
+}
+// ------------------------------------------------------------------------------------------- round 3: the wizard inside
+// Roy 06.11 (round 2 review): "I want the wizard to be inside the building, but if you ask a random NPC in his village, he
+// points you there." The concept's temple (C.temple: the kit's basalt temple, layout x, z, ry, scale) gets a door; through it
+// the game's own temple interior (interiors.js enterTemple, the town temples' way) with the master keeping it in the priest's
+// place: the rig is the master's own (PEOPLE[key].make(), so a new look slots in), the talk is the hall's own (People.talk).
+// Outside, the master's hall NPC stays hidden and every "where is the master" (the quests' arrow and map goal: ctx.npcPos)
+// answers with the door. A few villagers (C.folk: x, z, ry, seed) say so when asked (he/en/es; Hebrew by the master's own
+// gender), turn to the temple and point at it, and V's goal arrow (questarrow.js through marks.js GoalMark, and the map's goal)
+// stands on the door until she reaches it.
+const FOLK_N = { f: [L('פידרה', 'Phaedra', 'Fedra'), L('תאליה', 'Thaleia', 'Talía'), L('מירטו', 'Myrto', 'Mirto')], m: [L('ניקיאס', 'Nikias', 'Nicias'), L('דמון', 'Damon', 'Damón'), L('לאון', 'Leon', 'León')] };
+const FOLK_LINES = [
+  (n, f) => L(`מחפשת את ${n.he}? ${f ? 'היא' : 'הוא'} בפנים, במקדש השחור של הקטה. הדלת שם, רואה?`, `Looking for ${n.en}? ${f ? 'She' : 'He'} is inside, in Hecate's black temple. The door is over there, see?`, `¿Buscas a ${n.es}? Está dentro, en el templo negro de Hécate. La puerta está allí, ¿ves?`),
+  (n, f) => L(`${n.he} כמעט לא ${f ? 'יוצאת' : 'יוצא'} החוצה. ${f ? 'היא מקבלת' : 'הוא מקבל'} תלמידים רק בתוך המקדש, מול המזבח.`, `${n.en} hardly ever comes out. ${f ? 'She sees' : 'He sees'} pupils only inside the temple, before the altar.`, `${n.es} casi nunca sale. Solo recibe a sus alumnos dentro del templo, ante el altar.`),
+  (n, f) => L(`לא כאן בחוץ. ${n.he} מחכה לך בפנים: היכנסי בדלת של המקדש, שם, בין העמודים.`, `Not out here. ${n.en} waits for you inside: go in by the temple door, there, between the columns.`, `Aquí fuera no. ${n.es} te espera dentro: entra por la puerta del templo, allí, entre las columnas.`),
+];
+function masterInside(g, C, h, key, P) {
+  const c = Math.cos(VIEW), s = Math.sin(VIEW), W = (lx, lz) => ({ x: h.x + lx * c + lz * s, z: h.z - lx * s + lz * c });
+  const [tx, tz, ry, sc] = C.temple, fx = Math.sin(ry), fz = Math.cos(ry), dl = { x: tx + fx * 5.75 * sc, z: tz + fz * 5.75 * sc }; // its front (+z local), a step out
+  const door = W(dl.x, dl.z), face = ry + VIEW, master = P.list.find((q) => q.key === key && q.hall === h), name = () => { const n = PEOPLE[key].n; return { he: n.he, en: n.en, es: n.es || n.en }; };
+  let fem = null; const female = () => { if (fem == null) { try { const r = PEOPLE[key].make(); fem = !!(r.s?.female || r.info?.female); } catch { fem = true; } } return fem; }; // (Circe she; Damnameneus of masterlooks he)
+  // the quests' "where is the master": her door while she keeps the temple (People.posOf answers null for a hidden one)
+  const pos0 = P.posOf.bind(P); P.posOf = (k) => (k === key ? { x: door.x, z: door.z } : pos0(k));
+  // the cult image inside: the triple Hecate of the court, in the interior's marble
+  const statue = () => { const q = new THREE.Group(); cyl(q, .9, .4, '#5a5664', 0, .2, 0, 12); for (let i = 0; i < 3; i++) { const f = new THREE.Group(); f.rotation.y = i / 3 * TAU; q.add(f); tcyl(f, .32, .48, 3.2, '#e2dcea', 0, 2, .38, 8); ball(f, .3, '#ece6f2', 0, 3.85, .4, 1); cone(f, .14, .5, '#d9a63a', .45, 2.6, .55, 5); } return { root: q }; };
+  const npc = { key, role: 'job_master', anim: { moving: false }, get talking() { return !!master?.busy; }, onTalk: () => master && P.talk(master) };
+  const enter = () => g.interiors?.enterTemple({ id: 'mastervil_' + key + '_' + h.id, name: L('מקדש הקטה', 'The Temple of Hecate', 'El templo de Hécate'), sub: L('המורה מחכה בפנים', 'The master waits inside', 'El maestro espera dentro'),
+    x: door.x, z: door.z, face, seed: 7, tint: '#7a4ad8', priest: npc, keeper: () => PEOPLE[key].make(), keeperAt: { x: 0, z: -4.6 }, statue });
+  g.addInteract({ pos: { x: door.x, z: door.z }, r: 2.6, h: 3.4, kind: 'quiet', label: L('להיכנס למקדש של הקטה', 'Enter the temple of Hecate', 'Entrar en el templo de Hécate'), cond: () => !g.world.realm && !!g.interiors && !g.cutscene, onUse: enter });
+  // V's goal arrow on the door once a villager has sent her there, gone when she reaches it (or goes in)
+  const goal = { x: door.x, z: door.z }; let goalOn = false;
+  g.updaters?.push({ fn: () => { if (!goalOn) return; const p = g.player?.pos; if (g.markTarget !== goal) { goalOn = false; return; } if (g.world.realm || p && Math.hypot(p.x - goal.x, p.z - goal.z) < 3) { g.markTarget = null; goalOn = false; } } });
+  // the folk: built with the village (rigs in the kit), asked through the game's talk (interact + S.say), pointing while they say it
+  const folk = (C.folk || []).map(([lx, lz, ry0, seed], i) => ({ i, lx, lz, ry0, seed, rig: null, key: 'mv_folk_' + i, wp: W(lx, lz), point: 0 }));
+  for (const F of folk) {
+    F.it = g.addInteract({ pos: { x: F.wp.x, z: F.wp.z }, r: 2.4, h: 2.4, kind: 'social', label: () => t(L(`לדבר עם ${t(NAMES[F.key]?.n || L('', ''))}`, `Talk to ${t(NAMES[F.key]?.n || L('', ''))}`, `Hablar con ${t(NAMES[F.key]?.n || L('', ''))}`)), cond: () => !!F.rig && !g.world.realm && !g.cutscene && !F.busy,
+      onUse: async () => {
+        F.busy = true; F.point = 1;
+        try { g.speakers[F.key] = F.rig; await g.S.say(F.key, FOLK_LINES[F.i % FOLK_LINES.length](name(), female())); if (!g.markTarget || g.markTarget === goal) { g.markTarget = goal; goalOn = true; } }
+        finally { F.busy = false; F.point = 0; }
+      } });
+  }
+  const toLay = (x, z) => { const dx = x - h.x, dz = z - h.z; return [dx * c - dz * s, dx * s + dz * c]; };
+  return {
+    door, enter, folk,
+    // in the village's build (kit K): the temple blocks the walk (its door stays the way in), the folk stand where C.folk says
+    build(K) {
+      const w = W(tx, tz); K.cols.push({ type: 'box', x: w.x, z: w.z, hw: 6.25 * sc, hd: 4.75 * sc, rot: -face });
+      for (const F of folk) {
+        const r = K.fig(() => makeVillager(F.seed), F.lx, F.lz, 0, {}, { pose: (rr, tt) => {
+          // she looks at V when V is near, at the temple (pointing, her arm out) while she tells of it
+          const p = g.player?.pos, [px, pz] = p ? toLay(p.x, p.z) : [0, 0], near = p && Math.hypot(px - F.lx, pz - F.lz) < 6;
+          const want = F.point ? Math.atan2(dl.x - F.lx, dl.z - F.lz) : near ? Math.atan2(px - F.lx, pz - F.lz) : F.ry0;
+          let da = want - rr.root.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); rr.root.rotation.y += da * .12;
+          if (F.point) raise('R', -1.55, .05)(rr);
+        } });
+        if (!r) continue; F.rig = r; r.root.rotation.y = F.ry0; F.female = !!r.info?.female;
+        NAMES[F.key] = { n: FOLK_N[F.female ? 'f' : 'm'][F.i % 3], c: '#e7ddc4' };
+      }
+    },
+    gone() { for (const F of folk) F.rig = null; },
+  };
 }
 const R0 = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
@@ -651,7 +718,9 @@ export function installMasterVillages(g, spec) {
   // the ground painted as biomes (jobbiome.js mv), the hook rebuilt with the halls' own numbers plus this layout's shapes
   if (D.ground) { const wr = D.wallR || 26, vary = []; for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + .3, rr = wr * (.55 + (i % 3) * .17); vary.push(['c', Math.cos(a) * rr, Math.sin(a) * rr, 3.5 + (i % 4), D.vary?.[i % (D.vary.length)] || ['SCRUB', 'GARDEN', 'OLIVE'][i % 3], 1.6]); } D.ground = [...vary, ...D.ground]; }
   if (D.ground) { const H = JP.HALLS, G = H.grove, M = H.marathon, HK = H.hecate, DN = H.den; const spec = { G: { x: G.x, z: G.z, clear: G.clear }, M: { x: M.x, z: M.z }, garden: { x: HK.x + 17, z: HK.z + 9 }, DN: { x: DN.x, z: DN.z, pad: DN.pad }, HK: { x: HK.x, z: HK.z }, mv: { x: h.x, z: h.z, c: c0, s: s0, shapes: D.ground } }; T.setBiomeHook(jobBiomeHook(spec), { mod: 'jobbiome', spec }); }
-  const build = () => { const K = kit(g, h); C.build(K, h); D.dress?.(K, h); surround(K, C, D); const b = K.done(), up = b.update; b.update = (dt, t0) => { up(dt, t0); grade(); }; return b; };
+  // round 3 (Roy 06.11): a concept with a temple of the master's own keeps the master inside it (masterInside above)
+  const IN = C.temple ? masterInside(g, C, h, MASTER[job], JP.people) : null;
+  const build = () => { const K = kit(g, h); C.build(K, h); D.dress?.(K, h); IN?.build(K); surround(K, C, D); const b = K.done(), up = b.update; b.update = (dt, t0) => { up(dt, t0); grade(); }; return b; };
   // a touch of the place's own grade while the camera is on it (post: saturation, contrast, exposure), eased in and out
   const U = g.R?.post?.uniforms, base = U && { sat: U.sat.value, con: U.con.value, expo: U.expo.value }; let gk = 0;
   const grade = () => { if (!U || !D.grade) return; const f = g.cam?.focus || g.player?.pos, d = f ? Math.hypot(f.x - h.x, f.z - h.z) : 1e9, want = d < 70 ? 1 : d < 110 ? 1 - (d - 70) / 40 : 0; gk += (want - gk) * .05; for (const k of ['sat', 'con', 'expo']) if (typeof base[k] === 'number' && D.grade[k]) U[k].value = base[k] * (1 + D.grade[k] * gk); };
@@ -666,6 +735,6 @@ export function installMasterVillages(g, spec) {
     const [lx, lz, ry] = at; p.x = h.x + lx * c + lz * s; p.z = h.z - lx * s + lz * c; p.pos.x = p.x; p.pos.z = p.z; p.ry = ry + VIEW;
   }
   const view = (j, close) => { const V = (close ? C.close : C.view) || C.view, w = { x: h.x + V.x * c + V.z * s, z: h.z - V.x * s + V.z * c }; const o = { x: h.x + 34 * s, z: h.z + 34 * c }; return { x: w.x, z: w.z, k: V.k * (close ? 1.3 : 1.75), dy: V.dy || 0, pitch: V.pitch ?? (close ? .7 : undefined), at: [o.x, o.z] }; }; // (she waits off to the camera's side, out of every roof's cut-away)
-  g.masterVil = { job, letter, concept: C, hall: h, view };
+  g.masterVil = { job, letter, concept: C, hall: h, view, inside: IN };
   return g.masterVil;
 }
