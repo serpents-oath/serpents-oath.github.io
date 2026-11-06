@@ -12,7 +12,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Why:** Roy 06.11: drop the string sound on every monster death (the kithara pluck in `audio.js SFX.kill_blow`, played from
   `entities.js Enemy.hit` and the bosses' `die`); give each monster a very soft groan of its own; he picks from the options.
 - **Verification:** every candidate rendered offline through the game's audio.js (OfflineAudioContext, headless Chromium, raw
-  master): peaks -18 to -34 dBFS (the string alone -13.8, today's full kill -2.4), loudest 50 ms RMS -28 to -44 (today -11),
+  master): peaks -18 to -31 dBFS (the string alone -13.8, today's full kill -2.4), loudest 50 ms RMS -28 to -39 (today -11),
   none clips. Audition page built outside the repo. Next: wire Roy's picks (sound.js enemyDie, kill_blow without the pluck).
 ## 2026-11-05 — No square of light round the artificer by Elaia's weaponsmith (branch `npclight`, base ff06cf4)
 - **Changed:** `js/cast.js goldFlicker` flickers a flame part relative to the scale it was built at. The artificer's glowing
