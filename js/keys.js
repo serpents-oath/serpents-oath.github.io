@@ -171,7 +171,7 @@ export function migrateV1(m) {
   const shieldOnK = m.KeyK === 'block';
   if (shieldOnK) {
     delete m.KeyK;
-    if (!Object.values(m).includes('block')) { const k = SHIELD_KEYS.find((c) => !m[c]); if (k) m[k] = 'block'; }
+    if (!Object.entries(m).some(([c, a]) => a === 'block' && !isMouseCode(c))) { const k = SHIELD_KEYS.find((c) => !m[c]); if (k) m[k] = 'block'; } // (a key of its own: the right button does not count)
   }
   if (!m.KeyK) m.KeyK = 'skills';
   return m;
