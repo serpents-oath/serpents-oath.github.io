@@ -3,6 +3,19 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — Map icons: hover labels and decluttering (branch `mapicons`, base dfc5169)
+- **Changed:** `js/ui.js`: every world-map icon shows a small label (#maptip, the skill tooltip's look) on mouse hover or
+  keyboard/controller focus ("Weaponsmith · Elaia", "Priest: skills", "Quest: <title>", "Waystone: <name>", "Dungeon: <name>",
+  party members' names); a tap opens the card, which now has the same heading. The minimap's pins show it too
+  (`ui.minimapTipAt`). `mapArrange` replaces `mapSpread`: icons laid out on screen by priority (V, goal, followed quest,
+  quests, places fixed, travel pins, docks/ferries, caves last); quests and travel pins step aside with a thin leader line
+  (`.mapleads`), shops and decorations fold into the icon they would cover ("+N"; a click on it zooms in; its label/card
+  lists what is folded in); a town's trades fold into its sign until zoomed in. Icons scale with zoom (0.75 / 0.875 / 1,
+  `--mks`); names keep off quests and places (go above their own icon, or wait for a hover); cave names show only up close.
+  `js/maps.js`: trade pins carry `town`, online dungeon / boss cave pins `tip`. `js/i18n.js`: `UI.mk` in es, new
+  cave/dungeon/bosscave/halls/chiron, `UI.mkTip`. `partymap.js`: members give `data-tip` instead of a native title.
+- **Why:** Roy 06.11: hover over icons in town on the map; the map is too crowded.
+- **Verification:** `tests/mapicons.mjs` (new) 51/51 (campaign en + he, online dev start en: hover / focus / minimap labels, no two icons on one another at three zooms, trades fold until zoomed in, leader lines, +N zoom, no page errors); `map_marks` 24/24, `questmap` 10/10, `minimap_north` 10/10, `pad2 campaign` 61/61. Sheet: `previews/map-icons.png`.
 ## 2026-11-06 — Monster sounds, phase 2: each foe's own hit / knock / kill (branch `deathsfx`)
 - **Changed:** Roy's picks wired in. `js/deathvoice.js`: `DV_PICK` (the one per-family table of the kill sound, B for all),
   `dieDef` (+10%, bosses / giants x1.9 more, a fade-away: releases x1.7 and +.14 reverb), `DV_HURT` / `hurtDef` (hit and knock

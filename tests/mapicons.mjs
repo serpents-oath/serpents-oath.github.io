@@ -118,7 +118,7 @@ for (const [mode, lang] of [['campaign', 'en'], ['campaign', 'he'], ['online', '
     const leads = document.querySelectorAll('.mapleads line').length;
     const sc = () => +(/scale\(([\d.]+)\)/.exec(document.querySelector('.mapworld').style.transform)?.[1] || 0);
     const c = [...document.querySelectorAll('.mapmarks .mk .cnt:not(.hidden)')].find((x) => x.offsetParent); const s0 = sc();
-    c?.click(); await new Promise((r) => setTimeout(r, 400));
+    c?.click(); for (let i = 0; i < 20 && sc() === s0; i++) await new Promise((r) => setTimeout(r, 150)); // (the view is redrawn on the next frame)
     return { moved, leads, cnt: !!c, s0, s1: sc() };
   });
   ok(`${tag}: every pin that stepped aside has its thin line back to its spot`, any.moved === any.leads, any);

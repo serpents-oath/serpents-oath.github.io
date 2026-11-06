@@ -2435,19 +2435,21 @@ export function createUI(root) {
   // round 33 (Roy: map labels hard to read): where names fall on one another, the more important one keeps its name (the
   // next goal or a tracked quest, then cities, towns, villages, then the rest) and the other's name waits for a hover or a
   // closer zoom. Roy 06.11: a name keeps off the icons too: one that would cover another icon goes over its own icon
-  // instead (.lbup), and if that covers one as well it waits for a hover (the goal's and a followed quest's always show).
-  // A place's name only keeps off the quests and the other places; the goal's name off every icon.
+  // instead (.lbup), or beside it (.lbr, .lbl: right first), and if those cover one as well it waits for a hover (the goal's
+  // too: the banner on top names it).
+  // A place's name only keeps off the quests and the other places; the goal's name (and a cave's) off every icon.
   // Boxes from the markers' own positions (apply, mapArrange) and each label's size; no icon moves for a name.
   const MAP_RANK = (e) => (e.classList.contains('next') || e.classList.contains('tracked') ? 0 : e.classList.contains('t-city') ? 1 : e.classList.contains('t-town') ? 2 : e.classList.contains('place') ? 3 : 4);
   function mapDeclutter(M) {
     const items = [], icons = M.icons || [];
     for (const e of M.els) {
       const lb = e._lb ?? (e._lb = e.querySelector(':scope > .lb') || false); if (!lb || e._x == null) continue;
-      if (lb.classList.contains('lbup')) lb.classList.remove('lbup');
+      if (lb.classList.contains('lbup') || lb.classList.contains('lbr') || lb.classList.contains('lbl')) lb.classList.remove('lbup', 'lbr', 'lbl');
       const w = lb.offsetWidth, hh = lb.offsetHeight; if (!w) { lb.classList.remove('lbx'); continue; }
       if (e._x < -w || e._y < -60 || e._x > M.vw + w || e._y > M.vh + 60) continue;
-      const x0 = e._x - w / 2, y0 = e._y + lb.offsetTop - e.offsetHeight / 2, up = e._y - 18 - hh;
-      items.push({ e, lb, r: MAP_RANK(e), bs: [[x0, y0, x0 + w, y0 + hh], [x0, up, x0 + w, up + hh]] });
+      const x0 = e._x - w / 2, y0 = e._y + lb.offsetTop - e.offsetHeight / 2, up = e._y - 18 - hh, sd = Math.round(16 * (M.mks || 1)) + 6, ym = e._y - hh / 2;
+      if (lb._sd !== sd) { lb._sd = sd; lb.style.setProperty('--lbo', sd + 'px'); }
+      items.push({ e, lb, r: MAP_RANK(e), bs: [[x0, y0, x0 + w, y0 + hh], [x0, up, x0 + w, up + hh], [e._x + sd, ym, e._x + sd + w, ym + hh], [e._x - sd - w, ym, e._x - sd, ym + hh]] });
     }
     items.sort((a, b) => a.r - b.r);
     const kept = [];
@@ -2456,8 +2458,7 @@ export function createUI(root) {
     for (const it of items) {
       const all = it.r === 0 || it.r === 4; // (a place's name may lie over a cave, a shop or V's arrow in her town; never over a quest or a place)
       let i = it.bs.findIndex((b) => !onLb(b) && !onIcon(b, it.e, all));
-      if (i < 0 && it.r === 0) i = Math.max(0, it.bs.findIndex((b) => !onIcon(b, it.e, all))); // (the goal's name always shows)
-      it.lb.classList.toggle('lbx', i < 0); it.lb.classList.toggle('lbup', i === 1);
+      it.lb.classList.toggle('lbx', i < 0); it.lb.classList.toggle('lbup', i === 1); it.lb.classList.toggle('lbr', i === 2); it.lb.classList.toggle('lbl', i === 3);
       if (i >= 0) kept.push(it.bs[i]);
     }
   }
