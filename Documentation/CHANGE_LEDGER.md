@@ -17,7 +17,9 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   masters and boatman '?' (a step under way), the signs / quest / kill tips name the grey '?' and the red arrow (he/en/es).
 - **Why:** Roy 06.11, MapleStory's model: grey '?' under way, gold '!' a new quest at her level, gold '?' complete; objects,
   places and monsters get our arrow, never '!'; the starting island marks stronger up to level 3.
-- **Verification:** `tests/questmarks.mjs` (new). `tests/startisle_guide.mjs` updated for the masters' / boatman's '?'.
+- **Verification:** `tests/questmarks.mjs` (new, 41/41: each state, priorities, the arrow, the map sprites, the island boost
+  at 1/3/4 and off the island, campaign + online dev start, no page errors); `startisle_guide.mjs` 16/16 (updated for the
+  masters' / boatman's '?'), `map_marks.mjs` 24/24, `mob_marks.mjs` 25/25. Sheet: previews/quest-marks.png.
 ## 2026-11-06 — Monster sounds, phase 2: each foe's own hit / knock / kill (branch `deathsfx`)
 - **Changed:** Roy's picks wired in. `js/deathvoice.js`: `DV_PICK` (the one per-family table of the kill sound, B for all),
   `dieDef` (+10%, bosses / giants x1.9 more, a fade-away: releases x1.7 and +.14 reverb), `DV_HURT` / `hurtDef` (hit and knock
