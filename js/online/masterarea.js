@@ -22,9 +22,9 @@ import { toonRamp } from '../render.js';
 import { t, NAMES } from '../i18n.js';
 import { L } from '../text.js';
 import { audio } from '../audio.js';
-import { makeVillager, makeArtemis, makeAres, makeHermes } from '../cast.js';
-import { makeDeer } from '../bestiary.js';
-import { PEOPLE, shiftHue } from './jobcast.js';
+import { makeVillager, makeArtemis, makeAres, makeHermes, makeGuard } from '../cast.js';
+import { makeDeer, makeDog } from '../bestiary.js';
+import { PEOPLE, shiftHue, makeDummy } from './jobcast.js';
 import { buildHall, HALLS } from './jobplaces.js';
 import { kit, PAL } from './mastervil.js';
 
@@ -134,7 +134,7 @@ function buildArea(g, I, def) {
 function dress(g, key, A, h) {
   const h0 = { ...h, x: 0, z: 0, ghosts: undefined, gourds: undefined, deer: undefined, smoke: undefined };
   let hall = null; try { hall = buildHall(g, h0); } catch (e) { console.warn('masterarea hall', e); }
-  const K = kit(g, { id: 'area_' + h.id, x: 0, z: 0 }), R = K.R;
+  const K = kit(g, { id: 'area_' + h.id, x: 0, z: 0 }), R = K.R, pick = K.pick;
   const rr = (r0, r1) => r0 + R() * (r1 - r0), open = (a) => Math.abs(Math.atan2(Math.sin(a - PI / 2), Math.cos(a - PI / 2))) < .2; // (layout: the gate is +z, angle PI/2)
   if (key === 'kallimachos') {
     // the arena: tiers of stone all round (open at the gate), a crowd on them, banners and braziers on the top, statues of Ares
@@ -144,6 +144,27 @@ function dress(g, key, A, h) {
     for (const sx of [-1, 1]) K.statue(makeAres, sx * 4.2, 31.5, PI, { s: 1.5 });
     K.litter(0, 0, 24, 60, ['#c8a870', '#b8985e', '#a8884e']);
     K.motes('dust', 0, 0, 16, 60, { y0: .2, y1: 2.5 });
+    // round 5 (Roy: the arena "less empty"): more of the crowd, the awning masts over the top tier, the judges' box with its
+    // throne, weapon racks and straw men round the sand, spears and shields left in it, water for the fighters, a chariot
+    for (let i = 0; i < 16; i++) { const a = PI / 2 + .62 + (i + .5) / 16 * (TAU - 1.24), k = (i + 1) % 5, r = 33.5 + k * 1.15; if (Math.abs(Math.sin(a) + 1) < .05) continue; K.fig(() => makeVillager(300 + i), Math.cos(a) * r, Math.sin(a) * r, -a - PI / 2, { sit: true }, { y: .55 * (k + 1) + .05 }); }
+    for (let i = 0; i < 9; i++) { const a = PI / 2 + .55 + i / 8 * (TAU - 1.1), r = 39.4, q = K.grp(Math.cos(a) * r, Math.sin(a) * r, -a + PI / 2); box(q, .2, 7, .2, PAL.wood5, 0, 3.5, 0); const sl = box(q, .05, 3.4, 3, i % 2 ? '#9e1b1b' : '#e8dcc4', 0, 5.4, -1.5); sl.rotation.x = -1.1; }
+    { const q = K.grp(0, -38.2, 0); box(q, 6, 3.2, 3, PAL.stone, 0, 1.6, 0); box(q, 6.4, .25, 3.4, PAL.stone2, 0, 3.25, 0); for (const sx of [-2.8, 2.8]) for (const sz of [-1.3, 1.2]) box(q, .25, 3, .25, PAL.marble, sx, 4.8, sz); box(q, 6.4, .2, 3.2, '#9e1b1b', 0, 6.35, 0); for (let i = 0; i < 12; i++) box(q, .5, .4, .04, i % 2 ? '#9e1b1b' : '#b07a3a', -2.75 + i * .5, 6.05, 1.62, { noShadow: true }); }
+    K.throne(0, -37.6, 0, PAL.marble, '#b07a3a', { y: 3.4 }); K.fig(() => makeVillager(331), 0, -37.4, 0, { sit: true }, { y: 3.4 + .5 });
+    for (const sx of [-1.8, 1.8]) K.fig(() => makeGuard(sx > 0 ? 3 : 4), sx, -36.3, 0, {}, { y: 3.4 });
+    const toC = (x, z) => Math.atan2(-x, -z);
+    for (let i = 0; i < 8; i++) { const a = PI / 2 + .9 + i / 7 * (TAU - 1.8), x = Math.cos(a) * 30.6, z = Math.sin(a) * 30.6; if (i % 2) K.rack(x, z, toC(x, z)); else K.put(makeDummy('war'), Math.cos(a) * 28.6, Math.sin(a) * 28.6, toC(x, z), 1.15, { noCol: true }); }
+    for (let i = 0; i < 7; i++) { const a = R() * TAU, r = rr(26.5, 29.5); if (open(a)) continue; const q = K.grp(Math.cos(a) * r, Math.sin(a) * r, R() * TAU); for (let k = 0; k < 3; k++) { const sp = tcyl(q, .03, .035, 2.4, PAL.wood2, (k - 1) * .25, 1, 0, 5); sp.rotation.z = (k - 1) * .25; cone(q, .06, .26, '#c8ccd4', (k - 1) * .25 + Math.sin((k - 1) * .25) * -1.2, 2.2, 0, 4).rotation.z = (k - 1) * .25; } const sh = cyl(q, .45, .07, R() < .5 ? '#9e1b1b' : '#b07a3a', .7, .32, .3, 12); sh.rotation.set(1.2, 0, .3); }
+    for (const sx of [-1, 1]) { const q = K.grp(sx * 7.5, 29.5, 0); box(q, 2.4, .6, .9, PAL.stone2, 0, .3, 0); box(q, 2.2, .05, .7, '#5a8aa8', 0, .58, 0, { noShadow: true }); K.amphorae(sx * 10, 29.2, 4, 0); }
+    K.put(PR.makeCart(2), -24, -18, .9, 1.1, { noCol: true }); K.bales(24, -17, 4, -.8); K.hay(-27, 8, 1.2, 2);
+    // and on the open sand (the ring round the centre left clear for the fight): a sparring yard with straw men and a rack, the
+    // lifting stones and the javelin line, two chariots and the ruts of their laps
+    for (const [x, z, ry] of [[-17, 6, .9], [-14.5, 11, .6], [-19.5, 12.5, 1.1]]) K.put(makeDummy('war'), x, z, ry, 1.1, { noCol: true });
+    K.rack(-21, 4, 1.2); for (let i = 0; i < 4; i++) { const q = K.grp(-22.5 + i * .5, 8.5 + i * .6, 1); const d = cyl(q, .5, .08, i % 2 ? '#9e1b1b' : '#b07a3a', 0, .55, 0, 12); d.rotation.x = 1.25; }
+    for (let i = 0; i < 6; i++) { const q = K.grp(14 + (i % 3) * 1.6, 3 + Math.floor(i / 3) * 1.8); ball(q, .28 + i * .07, pick([PAL.rub, PAL.rub2, PAL.grey2]), 0, .2 + i * .05, 0, 0).scale.y = .8; }
+    { const q = K.grp(19, 9, -.3); box(q, .08, .02, 9, '#efe8d6', 0, .02, 0, { noShadow: true }); for (let i = 0; i < 5; i++) { const j = tcyl(q, .025, .03, 2.2, PAL.wood2, (R() - .5) * 1.2, .9, -3 + i * 1.6, 4); j.rotation.x = -.5 - R() * .2; } box(q, .1, 2.6, .1, PAL.wood5, 0, 1.3, 4.6); box(q, .05, .7, .4, '#9e1b1b', 0, 2.2, 4.8); }
+    for (const sx of [-1, 1]) K.put(PR.makeCart(sx > 0 ? 4 : 1), sx * 16, 19, sx * -.9, .95, { noCol: true });
+    for (const r of [22.4, 23.6]) for (let i = 0; i < 70; i++) { const a = i / 70 * TAU; if (open(a)) continue; const q = K.grp(Math.cos(a) * r, Math.sin(a) * r, -a); box(q, .12, .02, TAU * r / 70 * .9, '#a8884e', 0, .012, 0, { noShadow: true }); }
+    K.pebbles(0, 0, 26, 32, 50, ['#b8a070', '#a89060', '#c8b080']); for (let i = 0; i < 40; i++) { const a = R() * TAU, r = rr(26, 32), q = K.grp(Math.cos(a) * r, Math.sin(a) * r, a); box(q, 1.2 + R(), .02, .06, '#a8884e', 0, .015, 0, { noShadow: true }); }
   } else if (key === 'atalanta') {
     // the forest round the grove (a wall of oaks and cypresses, open at the gate), a long range along the right, Artemis at the gate
     for (let i = 0; i < 70; i++) { const a = R() * TAU; if (open(a)) continue; const r = rr(30, 44); K.tree(Math.cos(a) * r, Math.sin(a) * r, .9 + R() * .5, i % 3 ? 'oak' : 'cypress'); }
@@ -156,6 +177,26 @@ function dress(g, key, A, h) {
     K.pebbles(0, 0, 10, 28, 40); K.litter(0, 0, 28, 80); K.flowers(-14, 14, 3, 40, ['#f2efe6', '#e8b8d8', '#fff1b0']); K.puddle(16, 18, 1.4, .9);
     for (let i = 0; i < 2; i++) K.critter(makeDeer, -14 + i * 5, 20 - i * 3, 1 + i);
     K.motes('leaf', 0, 0, 26, 60, { y0: 1, y1: 9 }); K.motes('fly', 0, 0, 20, 30, { y0: .5, y1: 3 });
+    // round 5 (Roy: the grove "less empty"): the hunters' camp (tents, the fire and its spit, a drying rack of hides, antlers on
+    // a post, Artemis' hounds), her altar of antlers in the trees, bow racks and straw men by the range, a brook with a plank
+    // bridge on the way in, fallen logs, mossy rocks, ferns and mushrooms
+    const tent = (x, z, ry, c) => { const q = K.grp(x, z, ry); for (const sx of [-1, 1]) { const w = box(q, .06, 2.3, 3, c, sx * .78, 1.02, 0); w.rotation.z = sx * .6; } box(q, .1, .1, 3.3, PAL.wood5, 0, 1.95, 0); for (const sz of [-1.6, 1.6]) box(q, .08, 2, .08, PAL.wood5, 0, 1, sz); box(q, 1.1, .02, .7, '#3a2a1e', 0, .02, 1.7); };
+    tent(-23, -4, .4, '#c8b48a'); tent(-21.5, 3.5, -.3, '#a89070');
+    { const q = K.grp(-17, -1); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; ball(q, .2, PAL.rub2, Math.cos(a) * .7, .08, Math.sin(a) * .7, 0); } for (let i = 0; i < 4; i++) { const l = tcyl(q, .07, .07, .9, '#5a4028', 0, .12, 0, 5); l.rotation.set(PI / 2, i * .8, 0); }
+      for (const sx of [-.9, .9]) { const p = tcyl(q, .04, .04, 1.3, PAL.wood5, sx, .6, 0, 4); p.rotation.z = sx * -.1; } const sp = tcyl(q, .03, .03, 2.1, PAL.wood2, 0, 1.18, 0, 4); sp.rotation.z = PI / 2; ball(q, .3, '#8a4a2a', 0, 1.15, 0, 0).scale.set(1.5, .8, .8);
+      const fq = K.grp(-17, -1, 0, { dyn: true }); K.fire(fq, 0, .1, 0, 1.1); for (const [x, z, ry] of [[-15, -2.6, .3], [-18.8, .8, -.4], [-15.4, 1.2, 1.4]]) { const lq = K.grp(x, z, ry); tcyl(lq, .28, .28, 1.6, '#6a4a2a', 0, .28, 0, 7).rotation.z = PI / 2; } }
+    { const q = K.grp(-25, 9, .9); for (const sx of [-1.2, 1.2]) box(q, .1, 2, .1, PAL.wood5, sx, 1, 0); box(q, 2.6, .08, .08, PAL.wood5, 0, 1.95, 0); for (let i = 0; i < 3; i++) box(q, .65, 1.1, .04, ['#8a5a32', '#a0703a', '#6a4426'][i], -.8 + i * .8, 1.3, 0); }
+    const antlers = (q, y) => { for (const sx of [-1, 1]) { const a = tcyl(q, .03, .04, .7, '#e8dcc4', sx * .22, y + .3, 0, 4); a.rotation.z = sx * -.5; for (let k = 0; k < 2; k++) { const t = tcyl(q, .02, .03, .3, '#e8dcc4', sx * (.3 + k * .12), y + .45 + k * .15, .05, 4); t.rotation.z = sx * .4; } } };
+    { const q = K.grp(-19.5, 6.5); box(q, .14, 2.6, .14, PAL.wood5, 0, 1.3, 0); box(q, .3, .3, .25, '#e8dcc4', 0, 2.5, .05); antlers(q, 2.5); }
+    for (let i = 0; i < 2; i++) K.critter(makeDog, -18.5 + i * 2.6, -3.2 + i * 4.4, 1.4 - i * 2.2, { tint: [['#c8955a', '#d8c4a0']] });
+    { const q = K.grp(-9, -24.5, .2); box(q, 2.4, .9, 1.2, PAL.marble, 0, .45, 0); box(q, 2.6, .14, 1.4, PAL.stone2, 0, .97, 0); antlers(q, 1.05); K.offerings(-9, -23, .2, .7); for (const sx of [-1.8, 1.8]) K.torch(-9 + sx, -24.2, undefined, 1.8); }
+    for (let i = 0; i < 3; i++) { const q = K.grp(17.2, -12 + i * 9, -PI / 2); box(q, 2.2, .1, .1, PAL.wood, 0, 1.6, 0); for (const sx of [-1, 1]) box(q, .1, 1.7, .1, PAL.wood, sx, .85, 0); for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.TorusGeometry(.6, .03, 4, 12, PI), new THREE.MeshToonMaterial({ color: '#7a5230' })); b.position.set(-.75 + k * .5, .95, .06); b.rotation.z = PI / 2; q.add(b); } }
+    for (let i = 0; i < 3; i++) K.put(makeDummy('arc'), 25.5, -15 + i * 12, -PI / 2, 1.1, { noCol: true });
+    { const P = [[-34, 16], [-24, 19], [-12, 16.5], [0, 18], [11, 20.5], [22, 18], [34, 21]]; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.round(Math.hypot(bx - ax, bz - az) / 1.6); for (let k = 0; k < n; k++) { const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (Math.hypot(x, z) > 31) continue; K.puddle(x, z, .8, 1.1, Math.atan2(bx - ax, bz - az)); if (R() < .5) K.pebbles(x, z, 1.2, 1.6, 3); } }
+      const q = K.grp(0, 18, 0); for (let k = 0; k < 6; k++) box(q, 2.6, .12, .42, k % 2 ? PAL.wood3 : PAL.wood4, 0, .22, -1.15 + k * .46); for (const sx of [-1.2, 1.2]) box(q, .14, .16, 2.8, PAL.wood5, sx, .3, 0); }
+    for (let i = 0; i < 6; i++) { const a = R() * TAU, r = rr(16, 28); if (open(a)) continue; const q = K.grp(Math.cos(a) * r, Math.sin(a) * r, R() * TAU); tcyl(q, .32, .38, 3 + R() * 2, '#5a4028', 0, .32, 0, 7).rotation.z = PI / 2; box(q, .5, .08, 1.2, '#4f7a36', 0, .66, .3); }
+    for (let i = 0; i < 10; i++) { const a = R() * TAU, r = rr(14, 30); if (open(a)) continue; const q = K.grp(Math.cos(a) * r, Math.sin(a) * r, R() * TAU); ball(q, .6 + R() * .7, pick(['#8a8478', '#7a7468', '#9d9686']), 0, .2, 0, 0).scale.set(1.3, .7, 1); box(q, .7, .1, .6, '#5e7a40', .1, .55, 0); if (R() < .6) for (let k = 0; k < 3; k++) { cyl(q, .015, .14, '#efe8d6', .8 + k * .15, .07, (k - 1) * .2, 4); cone(q, .09, .08, '#c8302a', .8 + k * .15, .17, (k - 1) * .2, 6); } }
+    K.bushes(-27, -12, 3, 7, ['#2f5a2a', '#3f6a32', '#4a7a3a']); K.bushes(26, 2, 3, 6, ['#2f5a2a', '#3f6a32']); K.bushes(-6, -27, 3, 6, ['#2f5a2a', '#3f6a32']); K.bushes(12, -26, 3, 6);
   } else if (key === 'autolycus') {
     // the cliffs round the den (heaped dark rock, open at the gate), violet torches on the rim, Hermes' herm at the gate
     for (let i = 0; i < 46; i++) { const a = i / 46 * TAU + R() * .05; if (open(a)) continue; const r = rr(28, 33), q = K.grp(Math.cos(a) * r, Math.sin(a) * r, R() * TAU); for (let k = 0; k < 3; k++) ball(q, 2.2 + R() * 1.6, ['#4a4440', '#3e3a36', '#56504a'][k], (R() - .5) * 2, k * 1.8, (R() - .5) * 2, 0).scale.set(1, 1.1 + R() * .5, 1); }

@@ -9,7 +9,7 @@
 //           light shafts and incense; the town's priest stands by the altar and opens the priest's shop.
 // API (main.js keeps one as g.interiors and calls update(dt) every frame; poi.js calls the enter methods):
 //   enterCave({id, x, z, face, seed, level, kind: 'tunnel'|'treasure', name})
-//   enterTemple({id, name, x, z, face, seed, tint, priest, keeper?, keeperAt?, statue?})  (keeper: who stands in the priest's place)
+//   enterTemple({id, name, x, z, face, seed, tint, priest, keeper?, keeperAt?, statue?, marble?, dim?, sky?, shaft?})  (keeper: who stands in the priest's place; marble..shaft: a darker temple)
 //   enter(kind, def) with def.build(g, I, def) -> realm: any other map (online/masterarea.js: a master's own area)
 //   update(dt), leave(), active (getter)
 // Built realms are cached by id (the last few), so a second visit is instant. A cave's chest remembers being emptied
@@ -894,15 +894,17 @@ function buildTemple(g, I, def) {
   const seed = def.seed ?? 1, tint = def.tint || '#d8a838', R = P.rng(seed * 5 + 77);
   const root = new THREE.Group(), stat = new THREE.Group(); root.add(stat);
   const own = [], cols = [], lamps = [], pools = [], flames = new FlameSet();
-  const MB = '#eee8d8', MB2 = '#dcd3c0', MB3 = '#c7bca5', GOLD = '#e2ab38', BRONZE = '#b0702f';
+  // (def.marble [MB, MB2, MB3], def.dim {floor, wall} (colours the painted floor and walls are multiplied by), def.sky, def.shaft:
+  // a darker temple of another god, e.g. Hecate's black basalt one (mastervil.js); the town temples leave them out)
+  const [MB, MB2, MB3] = def.marble || ['#eee8d8', '#dcd3c0', '#c7bca5'], GOLD = '#e2ab38', BRONZE = '#b0702f';
   const ground = (x, z) => (z < -8.4 && Math.abs(x) < TW + .5 ? .5 * clamp((-8.4 - z) / .9, 0, 1) : 0);
   // floor: the mosaic over the nave, marble around, a dark void outside the walls
   {
     const tex = mosaicTex(tint); own.push(tex);
     const geo = new THREE.PlaneGeometry(TW * 2, TDOOR - TPLAT + .6); geo.rotateX(-Math.PI / 2); own.push(geo);
-    const m = new THREE.MeshToonMaterial({ map: tex, gradientMap: toonRamp() }); own.push(m);
+    const m = new THREE.MeshToonMaterial({ map: tex, gradientMap: toonRamp() }); own.push(m); if (def.dim?.floor) m.color.set(def.dim.floor);
     const fl = new THREE.Mesh(geo, m); fl.position.set(0, .005, (TDOOR + TPLAT - .6) / 2); fl.receiveShadow = true; root.add(fl);
-    box(stat, TW * 2 + 1.6, .3, TDOOR - TBACK + 1.4, '#8a8070', 0, -.155, (TDOOR + TBACK) / 2);
+    box(stat, TW * 2 + 1.6, .3, TDOOR - TBACK + 1.4, def.dim?.base || '#8a8070', 0, -.155, (TDOOR + TBACK) / 2);
     box(stat, 4.2, .3, 6, '#b8ae98', 0, -.15, TDOOR + 3); // the threshold outside, in the sun
   }
   // the cella: platform, step, inlaid strips
@@ -913,7 +915,7 @@ function buildTemple(g, I, def) {
   // walls: tall and painted on the far sides, cut down to a low parapet on the camera's sides
   const wall = (len, rot, x, z) => {
     const tex = wallTex(tint, len); own.push(tex);
-    const mt = new THREE.MeshToonMaterial({ map: tex, gradientMap: toonRamp() }); own.push(mt);
+    const mt = new THREE.MeshToonMaterial({ map: tex, gradientMap: toonRamp() }); own.push(mt); if (def.dim?.wall) mt.color.set(def.dim.wall);
     const geo = new THREE.BoxGeometry(len, 7.5, .6); own.push(geo);
     const w = new THREE.Mesh(geo, mt); w.position.set(x, 3.75, z); w.rotation.y = rot; w.castShadow = true; w.receiveShadow = true; root.add(w);
     const cap = box(stat, len + .4, .5, 1, MB3, x, 7.6, z); cap.rotation.y = rot;
@@ -1001,14 +1003,14 @@ function buildTemple(g, I, def) {
   {
     const tex = canvasTex(8, 32, (x) => { for (let j = 0; j < 32; j++) for (let i = 0; i < 8; i++) { const e = Math.min(i, 7 - i) / 3.5, a = Math.floor(Math.min(1, e) * (.35 + .65 * j / 32) * 4) / 4; x.fillStyle = `rgba(255,255,255,${a})`; x.fillRect(i, j, 1, 1); } }); own.push(tex);
     tex.colorSpace = THREE.NoColorSpace;
-    const sm = new THREE.MeshBasicMaterial({ map: tex, color: '#ffe6b0', transparent: true, opacity: .28, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }); own.push(sm);
+    const sm = new THREE.MeshBasicMaterial({ map: tex, color: def.shaft || '#ffe6b0', transparent: true, opacity: .28, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }); own.push(sm);
     for (const z of [9.5, 1.5, -5]) {
       const top = new THREE.Vector3(-TW, 8.5, z), bot = new THREE.Vector3(-1.2, 0, z), d = bot.clone().sub(top), len = d.length();
       const geo = new THREE.PlaneGeometry(2, len); own.push(geo);
       const s = new THREE.Mesh(geo, sm); s.position.copy(top).addScaledVector(d, .5);
       const ax = new THREE.Vector3(0, 0, 1), ay = d.clone().normalize().negate(), az = new THREE.Vector3().crossVectors(ax, ay);
       s.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ay, az)); root.add(s);
-      pools.push({ x: -1.6, y: .03, z, r: 3.6, color: '#fff0c8', k: .45 });
+      pools.push({ x: -1.6, y: .03, z, r: 3.6, color: def.shaft || '#fff0c8', k: .45 });
       shafts.push({ top, bot, z });
     }
   }
@@ -1042,7 +1044,7 @@ function buildTemple(g, I, def) {
   const realm = {
     id: 'interior:temple:' + def.id, kind: 'temple', root, colliders: cols, lamps, surface: 'marble', fogNear: 12, fogFar: 48,
     points: { shore: arrive, arrive, door: { x: 0, z: TDOOR }, priest: PP, exit: FAR }, music: 'rl_temple', // round 33b: the temples' theme (songs33.js; our own score plays rx_temple)
-    sky: { sun: '#ffe2b8', sunI: .55, sky: '#f0dcc0', ground: '#4a3a2c', hemiI: 1.05, fog: '#140f0b', night: .5, lamps: true },
+    sky: def.sky || { sun: '#ffe2b8', sunI: .55, sky: '#f0dcc0', ground: '#4a3a2c', hemiI: 1.05, fog: '#140f0b', night: .5, lamps: true },
     ground, priest, own,
     waterLevel: () => null,
     inBounds: (x, z) => Math.abs(x) < TW + 2 && z > TBACK - 2 && z < TDOOR + 6,

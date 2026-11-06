@@ -6,9 +6,9 @@ import * as T from '../terrain.js';
 const TAU = Math.PI * 2;
 // S: { G: {x, z, clear}, M: {x, z}, garden: {x, z}, DN: {x, z, pad}, HK: {x, z} } (the halls' spots, jobplaces.js)
 export function jobBiomeHook(S) {
-  const { G, M, garden, DN, HK } = S, MV = S.mv ? mvPaint(S.mv) : null;
+  const { G, M, garden, DN, HK } = S, MV = S.mv ? [].concat(S.mv).map(mvPaint) : null;
   return (x, z, h) => {
-    if (MV) { const b = MV(x, z); if (b != null) return b; } // (dev only: the masters' village mockups, js/online/mastervil.js)
+    if (MV) for (const f of MV) { const b = f(x, z); if (b != null) return b; } // (dev only: the masters' village mockups, js/online/mastervil.js)
     let d = Math.hypot(x - G.x, z - G.z);
     if (d < 260 && h < 60) { const edge = 215 + Math.sin(Math.atan2(z - G.z, x - G.x) * 5 + 1.3) * 22 + Math.sin(x * .05) * 8; if (d < G.clear + 2) return T.B.MEADOW; if (d < edge && T.coastDist(x, z) > 22) return T.B.FOREST; }
     d = Math.hypot(x - M.x, z - M.z); if (d < 95) return T.B.MEADOW;
@@ -20,7 +20,7 @@ export function jobBiomeHook(S) {
   };
 }
 
-// DEV ONLY (Roy 06.11, js/online/mastervil.js ?mastervil=<job>:<letter>): a mockup village's ground painted as biomes, so its
+// DEV ONLY (Roy 06.11, js/online/mastervil.js ?mastervil=<job> or all): a master's village's ground painted as biomes, so its
 // courts, lanes and yards blend into the land round them. mv: {x, z, c, s, shapes}: the layout's origin and its rotation's
 // cos/sin; shapes (layout metres, later ones on top): ['c', x, z, r, biome, jag] a ragged disc, ['r', x, z, w, d, ry, biome,
 // jag] a ragged rectangle, ['p', [[x, z], ...], width, biome, jag] a lane along a polyline. biome: a key of T.B.

@@ -3,6 +3,30 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — The four masters' villages, round 5: Roy's picks are the villages; the thieves' quarter; the wizard's darker village (branch `mastervil`, dev flag only)
+- **Changed:** `js/online/mastervil.js`: `PICKS` (warrior B, archer C, rogue B, mage A) are the villages; the other mockups (warrior
+  A/C, archer A/B, rogue A, mage B) are removed from `CONCEPTS`/`DRESSUP` (data entries only, nothing else used them). Still behind the
+  dev flag: `?mastervil=<job>` builds that master's pick (a letter after it is ignored), `?mastervil=all` all four at once (biome
+  hook takes several layouts: `jobbiome.js` `mv` may be a list; folk speaker keys per job; the nearest village's grade wins, eased
+  by `g.updaters`, back to the base inside a map). Rogue B made a thieves' quarter round the same layout and gate
+  (`rogueQuarter`): its own rough wall, trodden ground and dark cobbles, sheds packed in the gaps, awnings over the fence's stalls
+  (silver, a chest of coins, rugs), lanterns under the lines and on posts, a dice game, a lookout on the tower and one by the gate,
+  a notice board, a trapdoor, loot and coins, more mist, a dimmer light there (`mood`); the cypress that stood in front of its gate
+  is left out. Mage A darker over the whole village: every built part shaded darker and cooler (trees and grass the most: `shade`
+  in `K.done`, on copies of the materials), the light dimmed and cooled, darker fog, the lamps lit a little (`mood`: the sky's own
+  `apply` wrapped, eased by distance, off in maps), a darker grade, darker ground biomes; the temple's place and angle unchanged.
+  `js/interiors.js buildTemple`: optional `def.marble` / `dim` / `sky` / `shaft` (without them the town temples are unchanged);
+  Hecate's temple inside uses them: basalt for marble, the floor and walls dimmed, a cooler dimmer light, moonlit shafts.
+  `js/online/masterarea.js`: the arena more crowded (16 more seated, awning masts, the judges' box with a throne and guards, racks
+  and straw men, spears and shields in the sand, water troughs, a sparring yard, lifting stones, a javelin line, chariots and their
+  ruts; the fight's centre left open); the grove fuller (the hunters' camp with tents, fire and spit, hides, antlers and hounds,
+  Artemis' antler altar, bow racks and straw men at the range, a brook with a plank bridge on the way in, logs, mossy rocks,
+  mushrooms, ferns).
+- **Why:** Roy 06.11 (round 5): warrior B, archer C, rogue B "but it must be improved, it doesn't look good enough", wizard A "but I
+  want this whole area to be a bit darker in general, including the trees, including everything ... the temple's angle, though, A is
+  really good ... also make the temple itself inside darker, so it fits its exterior better"; the arena and grove maps less empty.
+- **Verification:** see the next commit's line.
+
 ## 2026-11-06 — The four masters' villages, round 4: each master's own map, entered from the village (branch `mastervil`, dev flag only)
 - **Changed:** new `js/online/masterarea.js`: each master keeps a map of their own, entered like the game's other maps
   (`interiors.js` enter/leave; new `def.build` hook builds a realm made elsewhere). The map is the master's live hall
