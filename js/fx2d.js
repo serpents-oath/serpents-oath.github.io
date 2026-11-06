@@ -400,7 +400,8 @@ export class Fx2D {
     if (o.remote && cam && cam.position.distanceTo(p.pos) > 45) return false;
     const load = this.live / MAX, k = (o.remote ? .5 : 1) * (load > .75 ? .3 : load > .5 ? .6 : 1);
     this.cur = this.row(id, R.color, R.bg, R.el); this.tok = o.tok || null; // (castSkill's token: a cut cast drops what had not shown yet)
-    this.last = { R, row: this.cur, t: this.g.time ?? 0 }; this.stats.casts++;
+    if (!o.remote) this.last = { R, row: this.cur, t: this.g.time ?? 0 }; // (her own blows that follow wear this cast's colours)
+    this.stats.casts++;
     try { (CUSTOM[id] || generic)(this, R, p, tgt, k, o); } catch (e) { console.warn('fx2d', id, e); }
     this.tok = null; return true;
   }
