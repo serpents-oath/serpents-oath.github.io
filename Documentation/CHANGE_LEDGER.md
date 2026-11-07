@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Online performance audit: PING next to the FPS, network diagnostics, a crowd-aware position rate (branch `netaudit`, base a14f652)
+- **Added:** `js/netping.js` (ping stats: 30 samples, p95, jitter). `js/online/realtime.js`: a Phoenix heartbeat frame on the existing
+  socket every 2 s (not a channel message: no quota, no fan-out; measured round trip), `rt.ping`, `rt.diag` (messages and bytes in /
+  out, ms per received message, dup / out-of-order / gaps / late positions, joins, reconnects, tracks), `chanCount()`.
+  `js/fpsmeter.js` + `style.css`: the chip shows `ping N ms` (green < 90, amber < 180, red) after the FPS, ONLINE only (the campaign
+  chip is unchanged). `js/perfhud.js`: the F3 panel and the `SO perf:` line carry `ping N ms (p95 M)`. `js/netdiag.js` (new, loaded
+  only with `?netdiag` or `localStorage.so_netdiag = 1`; nothing runs otherwise): F4 shows / hides the NETWORK DIAGNOSTICS panel
+  (CLIENT / NETWORK / SIMULATION / DATABASE / HEALTH, 60 s history, JSON + CSV, N/A for what is not measured), Shift+F4 saves JSON.
+  `docs/performance/00..07`; `tests/perf/` (`rt_stub.mjs` a local Realtime stand-in with a network simulator, `synth_players.mjs`,
+  `netaudit_load.mjs`, `netaudit_latency.mjs`); `tests/netaudit_ping.mjs`.
+- **Changed behaviour (one):** `RT.budget = 70` / `RT.hzMin = 2` (realtime.js): with k other players near, my moving positions go out at
+  min(5, 70 / ((k+1)k)) a second, never under 2. Up to 3 others near (4 players): unchanged, 5 a second; 5 others: 2.3; 8 others: 2.
+  Why: the Free plan allows 100 messages/s for the whole project and a zone of n players costs n(n-1) x 5 (six players: 150).
+  `tests/online_rate.mjs` gained the `h.` cases.
+- **Not changed (asked in docs/performance/05):** `report_progress` cadence, presence tracking on rejoin, `AV.delay`, any server code.
+- **Why:** Roy 07.11: "Add PING please. Where the FPS is shown, show the PING too." and "We must solve the lag."
+- **Verification:** see docs/performance/03 and 06; `tests/netaudit_ping.mjs` 17/17, `tests/online_rate.mjs` (with `h.`) 10/10 (case `a.` is
+  load-sensitive on a shared box), perfhud, online_sync / online_authority compared with master on the same box.
 ## 2026-11-07 — Trailer music in the launcher, with a mute button (branch `trailer`, base eb0df59)
 - **Changed:** `tools/trailer-music.mjs` (new): the trailer track as code, rendered offline through WebAudio in Chromium
   (OfflineAudioContext, 48 kHz stereo, compressor + lookahead limiter, peaks at -1 dBFS, a 3 s tail folded onto the start
