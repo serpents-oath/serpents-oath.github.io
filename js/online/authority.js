@@ -44,6 +44,7 @@ import { underLevelMul } from '../pacing.js';
 import { ETYPES } from '../entities.js';
 import { worldSeconds } from './shared.js';
 import { DENSITY } from './mobs.js';
+import { vetHit, newBuckets } from './hitguard.js';
 
 export const AUTH = {
   near: 150,      // m: another player within this of a monster I run may have it too: it is sent
@@ -95,7 +96,8 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   const nonce = Math.random().toString(36).slice(2, 6);
   let ctr = 0, cur = null, firing = 0, lastSend = 0, lastKill = 0, away = false, frameN = 0, rem = null, remN = -1;
   const awayIds = new Set();
-  const stats = { sent: 0, bytes: 0, entries: 0, recv: 0, hits: 0, dmg: 0, takeovers: 0, spawned: 0 };
+  const stats = { sent: 0, bytes: 0, entries: 0, recv: 0, hits: 0, dmg: 0, takeovers: 0, spawned: 0, drop: { peer: 0, rate: 0, range: 0, shape: 0 } };
+  const hitBuckets = newBuckets();
   const me = () => rt.meId() || '';
   const on = () => rt.status === 'on' && !!rt.meId();
   const now = () => performance.now();
@@ -150,15 +152,20 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
       if (!Array.isArray(h) || h[0] !== mine || typeof h[1] !== 'string' || !(+h[2] > 0)) continue;
       const e = byNet.get(h[1]); if (e?._n?.own && on()) continue; // (mine to run: a blow sent before it came to me)
       if (!P || P.dead || !H) continue;
-      const lv = +h[10] || e?.level || 1, fl = h[5] | 0, o = { heavy: !!(fl & 1), pierce: !!(fl & 2), boss: !!(fl & 4), ranged: !!(fl & 8), tick: !!(fl & 16), net: from };
-      let amt = Math.min(+h[2], 1e7) * underLevelMul(lv, H.level || 1);
+      // (F-03-01: only a peer I know in my zones, near, within the rate and the size a blow can have; else dropped, counted)
+      const R = typeof from === 'string' ? remoteOf(from) : null;
+      const v = vetHit({ h, id: from, now: now(), buckets: hitBuckets, sender: R ? { x: R.p.x, z: R.p.z, level: R.p.level } : null,
+        me: { x: P.pos.x, z: P.pos.z, level: H.level || 1 }, mon: e ? { x: e.pos.x, z: e.pos.z, level: e.level || 1 } : null });
+      if (!v.ok) { stats.drop[v.why]++; continue; }
+      const lv = v.lv, fl = h[5] | 0, o = { heavy: !!(fl & 1), pierce: !!(fl & 2), boss: !!(fl & 4), ranged: !!(fl & 8), tick: !!(fl & 16), net: from };
+      let amt = v.base * underLevelMul(lv, H.level || 1);
       if (o.pierce && o.boss) amt = Math.max(amt, (H.maxHp + 40) / Math.max(.05, 1 - (H.stats?.guard || 0))); // (the knights' red: meant to kill, knights.js lethal)
       const at = V3(+h[3] || P.pos.x, P.pos.y, +h[4] || P.pos.z);
       let r;
       if (o.pierce && o.boss) { const bl = P.block; P.block = false; try { r = P.damage(amt, at, o); } finally { P.block = bl; } }
       else r = P.damage(amt, at, o);
-      if (r === true && (h[6] || h[7])) P.knock?.set(+h[6] || 0, 0, +h[7] || 0);
-      if (r === true && +h[8] > 0) P.slowBy?.(+h[8], +h[9] || 1);
+      if (r === true && (h[6] || h[7])) P.knock?.set(v.knockX, 0, v.knockZ);
+      if (r === true && +h[8] > 0) P.slowBy?.(v.slowK, v.slowT);
     }
   }
 

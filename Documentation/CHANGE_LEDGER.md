@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Vet the blows other pages send to my hero, audit F-03-01 / F-03-06 (branch `sec1`, base a14f652)
+- **Changed:** `js/online/hitguard.js` (new, pure): `vetHit` + per-sender token bucket. `js/online/authority.js` `takeHits` runs every
+  entry addressed to my hero through it: the sender must be a player I know in my zones (presence), within 320 m of the blow's origin,
+  of me and of the monster I hold; per-blow base capped at `monsterDmgLevel(L) x 400` (was 1e7; L = the blow's level held to the
+  highest level this page knows + 60, `underLevelMul` kept); 60 blows/s per sender (burst 120); the lethal pierce+boss path
+  (`maxHp+40`) also needs its origin within 160 m of me; knock (+-60) and slow (<=.7, <=12 s) clamped. A failed entry is dropped
+  silently and counted in `g.netAuth.stats.drop` (`peer`, `rate`, `range`). `tests/sec_takehits.mjs` (new).
+- **Why:** audit F-03-01 (any signed peer could kill any player with one message) and F-03-06; receiver-side only, honest runners
+  always satisfy every bound, no kicks, no server change.
+- **Not done (needs Roy / not small):** the same trust in `p.d` (damage to monsters I run) and `mk` kills; zone-channel membership
+  (F-01-02, server); protocol version gate (F-01-03); everything in audit A (server/RLS/economy/backups) is server-side or changes
+  feel; a monster-known / runner-ownership check on `h` (a page can hold the monster late, so it would drop honest blows).
+- **Verification:** `tests/sec_takehits.mjs` 23/23 (13 unit, 10 on two pages); `tests/online_authority.mjs`: the machine ran at ~0.1 frames a second, so its fight checks (b, c, e, i, k) fail identically on untouched master a14f652; no check about takeHits regressed.
+
 ## 2026-11-07 — Trailer music in the launcher, with a mute button (branch `trailer`, base eb0df59)
 - **Changed:** `tools/trailer-music.mjs` (new): the trailer track as code, rendered offline through WebAudio in Chromium
   (OfflineAudioContext, 48 kHz stereo, compressor + lookahead limiter, peaks at -1 dBFS, a 3 s tail folded onto the start
