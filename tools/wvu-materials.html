@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World upgrade materials</title>
+<style>
+body{margin:0;background:#1d1a17;color:#efe6d3;font:13px sans-serif}
+#grid{display:flex;flex-wrap:wrap;gap:10px;padding:10px}
+.sw{display:flex;flex-direction:column;gap:3px} canvas{image-rendering:pixelated;display:block}
+</style></head>
+<body><div id="grid"></div>
+<script type="module">
+// World upgrade material gallery: every ground material (js/wvu/materials.js) as an N x N repeat of its 8 m tile
+//   ?n=5 (repeats per side) &px=1 (texels per screen pixel: 1 = every texel, .5 = half size) &ids=M09,M10 &edges=1
+import { MATERIALS, GROUND_IDS, materialPix, MAT_PX } from '../js/wvu/materials.js';
+const q = new URLSearchParams(location.search), n = +(q.get('n') || 5), sc = +(q.get('px') || .4), ids = q.get('ids') ? q.get('ids').split(',') : GROUND_IDS;
+const t0 = performance.now(), out = [];
+for (const id of ids) {
+  const t = performance.now(), P = materialPix(id), src = P.canvas(), ms = performance.now() - t;
+  const cv = document.createElement('canvas'), S = Math.round(MAT_PX * n * sc); cv.width = cv.height = S;
+  const cx = cv.getContext('2d'); cx.imageSmoothingEnabled = sc < 1;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) cx.drawImage(src, i * MAT_PX * sc, j * MAT_PX * sc, MAT_PX * sc, MAT_PX * sc);
+  if (q.get('edges') === '1') { cx.strokeStyle = '#ff2040'; for (let k = 0; k <= n; k++) { cx.strokeRect(0, k * MAT_PX * sc, S, 0); cx.strokeRect(k * MAT_PX * sc, 0, 0, S); } }
+  const d = document.createElement('div'); d.className = 'sw'; d.append(cv, Object.assign(document.createElement('span'), { textContent: id + ' ' + MATERIALS[id].name }));
+  document.getElementById('grid').append(d); out.push({ id, ms: +ms.toFixed(1) });
+}
+window.__mats = { out, total: performance.now() - t0 }; window.__ready = true;
+</script>
+</body></html>

@@ -21,9 +21,12 @@
 //   padLayout   'standard' (A strike, B roll, RT ultimate) or 'triggers' (RT strike, A roll, B a skill, RB the ultimate)
 //   aimAssist   'off' | 'low' | 'std': the gentle pull toward a foe in a narrow cone where she already faces or aims, for the
 //               controller and Keyboard only (never Mouse and keyboard; aimassist.js). Standard by default
+// Roy 06.11 (world visual upgrade brief, SerpentsOath_Instructions.md section 1.9):
+//   worldVisualUpgrade  the new world assets (js/wvu/); on by default (Roy 07.11: finished, not a preview), no settings button; ?wvu=0 / ?wvu=1 override it (rollback)
 const KEY = 'so_prefs';
 export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
-  padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std' });
+  padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std',
+  worldVisualUpgrade: true }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
 export const PAD_LAYOUTS = ['standard', 'triggers'];
 export const AIM_ASSIST = ['off', 'low', 'std'];
 export const SENS_RANGE = [.5, 2];

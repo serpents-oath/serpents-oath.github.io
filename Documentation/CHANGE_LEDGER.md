@@ -26,6 +26,54 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   selfupdate, stickykeys, winshape) 109 pass / 0 fail / 1 pre-existing skip. Electron e2e not run (no Electron here).
   Track: 165.7 s loop, Vorbis q4, 1.97 MB, peaks -1.0 dBFS, mastered RMS -12 dB; previews in `previews/trailer-music.ogg`
   and `previews/trailer-music-climax.ogg` (30 s of the climax).
+## 2026-11-07 — World visual upgrade, Phases 2-5, on by default (branch `worldvis`, base 0e3fbf0)
+- **Added (`js/wvu/`):**
+  - materials.js, terrain.js: 32 painted ground materials in one texture array, wired into the ground shader by biome
+  - water.js: the water family world-wide (sea, shelf, deep, rivers, rapids, lakes, marsh, foam, ice)
+  - trees.js: all 50 tree concepts, wearing the world's vegetation kinds in place, with local cousins by biome
+  - buildings.js: all 50 building concepts in one texture array; the world's farmhouses, huts, market stalls and quay
+    warehouses wear them in place
+  - kitpieces.js: a 41-piece modular kit
+  - docs in `docs/world_upgrade/`: ART_BIBLE, BIOME_PLACEMENT_RULES, PERFORMANCE_BASELINE_VS_AFTER, VISUAL_QA,
+    CHANGELOG_AND_DAMAGE_REPORT; ASSET_MANIFEST with real statuses (trees 50 integrated; buildings 11 integrated and
+    39 validated; materials 32 integrated and 8 validated; kit 2 integrated and 41 validated)
+- **Changed (existing files):**
+  - chunks.js: two optional hooks, unset with the flag off
+  - main.js, prefs.js: `worldVisualUpgrade` is now on by default; `?wvu=0` or the pref rolls everything back
+  - tests/chunk_worker.mjs: with the upgrade on, the plant comparison joins a kind's split cousin meshes back before
+    comparing (the old byte comparison stays for the flag off)
+- **Kept (Rule Zero):** no lot, NPC, quest, door or road moved; colliders and positions are the same (tested). Town
+  buildings keep the CITY_STYLE Roy picked; the 39 unplaced building concepts need new lots, which is Roy's call (list
+  in CHANGELOG_AND_DAMAGE_REPORT.md).
+- **Why:** Roy 07.11: "finish everything, including the world graphics", on by default.
+- **Verification:**
+  - `tests/wvu_poc.mjs` 217 checks (kit, tile, water, manifest, off, on)
+  - regression tests: see VISUAL_QA.md section 5
+  - perf (`tools/perf.mjs`, flag off against on):
+    - Elaia: draw calls 371 to 393, triangles 0.56 to 0.47 M
+    - forest: draw calls 110 to 113, triangles 1.29 to 1.44 M
+    - online: unchanged
+  - before / after previews: previews/wvu-final-*.png
+
+## 2026-11-06 — World visual upgrade, Phases 0 and 1 (branch `worldvis`, base 0e3fbf0)
+- **Added:** `docs/world_upgrade/BASELINE_AUDIT.md` (audit, map inventory, units, perf baseline, integration points,
+  risks, Phase 2-5 batch plan), `docs/world_upgrade/ASSET_MANIFEST.json` (all 140 concept ids + kit; written by
+  `tools/wvu-manifest.mjs` from `js/wvu/registry.js`). `js/wvu/`: flag (`worldVisualUpgrade`: `?wvu=1`/`?wvu=0` or the
+  pref, default off) and UNITS, kit base (painted textures at 16 texels/m in the world ramp, merged geometry, asset
+  contract), B01 village house, T01/T02 olives (from `chunks.js vegParts()`), Doric column kit piece, M28 cobbles,
+  M01/M02/M08 water derived from water.js's live shader, and the PoC placement 220 m north of Elaia (free shore: nothing
+  moved). Gallery `tools/wvu-lineup.html`, test `tests/wvu_poc.mjs`. All procedural; no image-to-3D tool was available.
+- **Changed (existing files):** main.js (2 imports, 1 flag-gated call), prefs.js (one default key + comment), chunks.js
+  (one added export `vegParts`). Flag off: no behaviour or picture change.
+- **Why:** Roy 06.11, world_upgrade/SerpentsOath_Instructions.md (Phase 0 and Phase 1 only).
+- **Verification:** perf at the PoC spot (`tools/perf.mjs`, SwiftShader): flag off = master exactly (campaign 87 calls,
+  0.80 M tris, 64 programs; online 84 / 0.76 M / 70); flag on: campaign 115 calls / 0.57 M / 64, online 118 / 0.54 M / 69
+  (+28 to +34 draws: Phase 3 must merge or atlas). `tests/wvu_poc.mjs` 32/32 (kit, tile, water, manifest, off, on).
+  chunk_worker, city_exits, startisle_existing / guide / spawns pass as on master; startisle_flow 45/45 on a rerun (two
+  runs failed the demo-pose timing checks under machine load 60-70); trees fails its streaming-timing checks (tall /
+  collide) on master too under the same load (paired run: master 25/26, branch 21/26 with chunks not yet streamed),
+  passed them on the branch's first run. Preview: previews/wvu-phase1.png.
+
 ## 2026-11-06 — Trees: a tree kit, more kinds and sizes, denser land (branch `trees`, base 74a9b53)
 - **Changed:** `js/treekit.js` (new): eight Greek species, two shapes each, from the wild's own parts (layered leaf clumps,
   knuckled bark, root flares, the leaf/bark shader): sapling (young broadleaf / young cypress, walk-through), fig, bay laurel,

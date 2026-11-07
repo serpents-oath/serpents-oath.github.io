@@ -116,7 +116,14 @@ if (want('walk')) {
       const cols = (L) => JSON.stringify(L.map(({ type, x, z, r, kind }) => [type, x, z, r, kind])); // (the collide grid adds its own fields to each)
       if (cols(ch.colliders) !== cols(H.colliders)) diff.push([ch.ci, ch.cj, 'colliders']);
       const ims = ch.group.children.filter((o) => o.isInstancedMesh);
-      if (ims.length !== H.inst.length || ims.some((im, q) => im.userData.kind !== H.inst[q].kind || !same(im.instanceMatrix.array, H.inst[q].mats) || !same(im.instanceColor.array, H.inst[q].cols))) diff.push([ch.ci, ch.cj, 'plants']);
+      // Roy 07.11 world upgrade (js/wvu/trees.js): a kind's instances may stand in several meshes (local cousins split out
+      // per chunk); the plants are the same, so join a kind's meshes back and compare the frames and tints as sets
+      const upg = !!window.__g?.wvu?.treeState, rows = (arr, w) => { const out = []; for (let i = 0; i + w <= arr.length; i += w) out.push(Array.from(arr.subarray(i, i + w)).join(',')); return out.sort().join(';'); };
+      const joined = (kind, field, w) => rows(Float32Array.from(ims.filter((im) => im.userData.kind === kind).flatMap((im) => Array.from(im[field].array.subarray(0, im.count * w)))), w);
+      const plantsOK = upg
+        ? H.inst.every((e) => joined(e.kind, 'instanceMatrix', 16) === rows(e.mats, 16) && joined(e.kind, 'instanceColor', 3) === rows(e.cols, 3)) && new Set(ims.map((im) => im.userData.kind)).size === H.inst.length
+        : ims.length === H.inst.length && !ims.some((im, q) => im.userData.kind !== H.inst[q].kind || !same(im.instanceMatrix.array, H.inst[q].mats) || !same(im.instanceColor.array, H.inst[q].cols));
+      if (!plantsOK) diff.push([ch.ci, ch.cj, 'plants']);
     }
     const st = pool.stats;
     return { frames: k, walked: s, n, diff, used: st.used - s0.used, sync: st.sync - s0.sync, stale: st.stale - s0.stale, asked: st.asked - s0.asked, ms: (st.ms / Math.max(1, st.used)).toFixed(1) };
