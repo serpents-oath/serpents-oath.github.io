@@ -21,7 +21,7 @@
 // seeded streams and the land (onlineLevelAt), never Math.random.
 import * as THREE from '../three.module.min.js';
 import { L } from '../text.js';
-import { onIsle, ISLE } from '../startisle.js'; // Roy 05.11: the starting island holds levels 1-6 only
+import { onIsle, ISLE, startIsleOn } from '../startisle.js'; // Roy 05.11: the starting island holds levels 1-6 only
 
 // ------------------------------------------------------------------ rules
 export const SIZE = { at1: .85, at300: 1.65, pow: .8 }; // the body's scale over its base, by level
@@ -45,6 +45,10 @@ export const SKILLS = {
 export const BANDS = [
   { id: 'elaia', at: ['elaia', 'temple'], lv: [1, 6], name: L('שדות אליאה', 'Fields of Elaia') },
   { id: 'attica', at: ['athenai', 'piraeus'], lv: [7, 11], name: L('אטיקה', 'Attica') },
+  // Roy 07.11 (mobs41): the outer rings round the early towns (RING below): levels 12-22 where the land used to stop at 11 (no anchor:
+  // bandAt adds them as candidates only inside a ring)
+  { id: 'attica_out', at: [], ring: true, lv: [12, 16], name: L('גבעות הימטוס ופרנס', 'Hymettus and Parnes Foothills') },
+  { id: 'attica_far', at: [], ring: true, lv: [17, 22], name: L('גבול קיתירון', 'Marches of Kithairon') },
   { id: 'heroes', at: ['heroes'], lv: [11, 14], name: L('דרך הגיבורים המתים', 'Road of Dead Heroes') },
   { id: 'acheron', at: ['acheron'], lv: [15, 17], name: L('מפגש האכרון', 'Acheron Confluence') },
   { id: 'isthmus', at: ['korinthos', 'epidauros'], lv: [17, 21], name: L('האיסתמוס', 'The Isthmus') },
@@ -113,6 +117,26 @@ X('obOwl', 'attica', 9, 'strix', ['ינשוף אתנה', "Athena's Owl"], { nigh
 X('obLaurionMiner', 'attica', 9, 'troglodyte', ['כורה לאוריון', 'Laurion Miner'], { hab: 'cave' });
 X('obBacchant', 'attica', 10, 'maenad', ['מנאדה אטית', 'Attic Maenad']);
 X('obMarathonBull', 'attica', 11, 'marathonBull', ['השור ממרתון', 'Bull of Marathon'], { elite: true });
+// ---- the outer ring of Attica 12-16 (round Elaia, the Temple, Athens and Piraeus; RING): the land's own wild kinds, grown up
+X('obHymSatyr', 'attica_out', 12, 'satyr', ['סאטיר ההימטוס', 'Hymettus Satyr'], { t: '#9a7a4a' });
+X('obParnesWolf', 'attica_out', 12, 'wolf', ['זאב פרנס', 'Parnes Wolf'], { t: '#7a7a82' });
+X('obParnesHarpy', 'attica_out', 13, 'harpy', ['הרפיה של פרנס', 'Harpy of Parnes'], { t: '#8a7ab0' });
+X('obBrauronBoar', 'attica_out', 14, 'boar', ['חזיר בראורון', 'Brauron Boar'], { t: '#6a4a3a' });
+X('obHighwayman', 'attica_out', 14, 'roadBandit', ['שודד דרכים של קיתירון', 'Kithairon Highwayman'], { t: '#7a6a50' });
+X('obHymCentaur', 'attica_out', 15, 'centaurBrute', ['קנטאור ההימטוס', 'Hymettus Centaur'], { t: '#8a6a4a' });
+X('obParnesWere', 'attica_out', 15, 'lycan', ['איש־זאב של פרנס', 'Werewolf of Parnes'], { night: true, t: '#5a5a6a' });
+X('obLaurionCentipede', 'attica_out', 14, 'scolopendra', ['נדלית לאוריון', 'Laurion Centipede'], { hab: 'cave', t: '#8a7a6a' });
+X('obCrommyonSow', 'attica_out', 16, 'boar', ['החזירה מקרומיון', 'Crommyonian Sow'], { elite: true, t: '#b88a7a' });
+// ---- the Marches of Kithairon 17-22 (the outermost ring: meets the Isthmus 17-21, the Road of Dead Heroes and Lerna 21-24)
+X('obMarchSatyr', 'attica_far', 17, 'satyr', ['סאטיר קיתירון', 'Kithairon Satyr'], { t: '#5a7a4a' });
+X('obMarchWolf', 'attica_far', 17, 'wolf', ['זאב הגבול', 'March Wolf'], { t: '#4a4a5a' });
+X('obEleusisHarpy', 'attica_far', 18, 'harpy', ['הרפיה מאלאוסיס', 'Eleusinian Harpy'], { t: '#b08a6a' });
+X('obKerkyonWrestler', 'attica_far', 19, 'roadBandit', ['מתאבק של קרקיון', "Kerkyon's Wrestler"], { t: '#6a5a8a' });
+X('obStrayBird', 'attica_far', 19, 'stymphalian', ['ציפור נחושת תועה', 'Stray Bronze-Bird'], { t: '#b0a060' });
+X('obPholosCentaur', 'attica_far', 20, 'centaurBrute', ['קנטאור של פולוס', "Pholos' Centaur"], { t: '#5a4a3a' });
+X('obAsoposLamia', 'attica_far', 21, 'lamia', ['למיה של האסופוס', 'Lamia of the Asopos'], { night: true, t: '#6a8a7a' });
+X('obMarchSpider', 'attica_far', 20, 'trapdoorSpider', ['עכביש מלכודת של קיתירון', 'Kithairon Trapdoor'], { hab: 'cave', t: '#6a6a5a' });
+X('obKithGryphon', 'attica_far', 22, 'gryphon', ['הגריפון של קיתירון', 'Gryphon of Kithairon'], { elite: true, t: '#c8a860' });
 // ---- the Road of Dead Heroes 11-14
 X('obGraveAsp', 'heroes', 11, 'boneAsp', ['אפעת הקברים', 'Grave Asp']);
 X('obFallen', 'heroes', 12, 'skeleton', ['הופליט נופל', 'Fallen Hoplite']);
@@ -588,18 +612,46 @@ function anchors() {
   for (const [id, lv] of Object.entries(OL.ANCHORS)) {
     const p = T.PLACES[id]; if (!p || p.x == null) continue;
     let B = anchorBand.get(id);
-    if (!B) { let bd = Infinity; for (const C of BANDS) { if (C.wild) continue; const d = gap(lv, C); if (d < bd) { bd = d; B = C; } } anchorBand.set(id, B); } // (an anchor added later, a jobs hall: the band of its level)
+    if (!B) { let bd = Infinity; for (const C of BANDS) { if (C.wild || C.ring) continue; const d = gap(lv, C); if (d < bd) { bd = d; B = C; } } anchorBand.set(id, B); } // (an anchor added later, a jobs hall: the band of its level)
     anchorList.push({ id, x: p.x, z: p.z, lv, B });
   }
   return anchorList;
 }
 const gap = (L, B) => (L < B.lv[0] ? B.lv[0] - L : L > B.lv[1] ? L - B.lv[1] : 0);
 export const ISLE_FAR = 900; // m from the nearest anchor: an island past this off the home land is the Far Isles'
-export function bandAt(x, z, lvl) {
-  const A = anchors(), L = lvl ?? (levelFn ? levelFn(x, z) : OL.onlineLevelAt(x, z));
-  if (onIsle(x, z)) return { B: BAND_BY_ID.elaia, L }; // (the starting island: the Fields of Elaia's own species, startisle.js)
+// Roy 07.11 (mobs41: "monsters only up to level 10-12 round the first towns and you arrive at 16+"): the OUTER RINGS round the early
+// towns. Beyond RING.cities[town] m of Elaia (800), the Temple (700), Athens or Piraeus (450) the level that picks the band and its species rises as a ramp
+// (11, the top of Attica's own band, at the ring's start; +11 per km; to `cap` 22), only ever over what the land already says (never under), fading out
+// within `keep` m of any other anchor of level 10+ (the Road of Dead Heroes, Corinth: their own ground stays theirs) and `end` m further out.
+// It changes which species a spot holds (the two ring bands above, 12-22), not the area level the rest of the game reads
+// (levels.js onlineLevelAt, shops, quests, sea packs) and not how many monsters there are.
+export const RING = { cities: { elaia: 800, temple: 700, athenai: 450, piraeus: 450 }, base: 11, ramp: 100, rise: .011, cap: 22, end: 1450, endFade: 300, keep: 350, fade: 250, other: 10 };
+// { L, on }: the level a ring makes of `L` at (x, z), and whether the spot is inside a ring (its two bands then stand first among the
+// candidates, so over 12-22 they win a tie against the Road of Dead Heroes' and the Isthmus' kinds). A ring starts RING.cities[town]
+// metres out of its town (Elaia's is wider: the first fields a new character walks stay as they were) and runs `end` m further.
+export function ringAt(x, z, L, A = anchors()) {
+  let e = Infinity, dO = Infinity;
+  for (const a of A) {
+    const d = Math.hypot(x - a.x, z - a.z), f = RING.cities[a.id];
+    if (f != null) { if (d - f < e) e = d - f; } else if (a.lv >= RING.other && d < dO) dO = d;
+  }
+  if (!(e > 0) || e >= RING.end) return { L, on: false };
+  const F = Math.min(RING.cap, RING.base + e * RING.rise);
+  const k = Math.max(0, Math.min(1, (dO - RING.keep) / RING.fade)) * Math.max(0, Math.min(1, e / RING.ramp)) * Math.max(0, Math.min(1, (RING.end - e) / RING.endFade));
+  if (!(k > 0) || L > RING.cap + 3) return { L, on: false }; // (past the top of the rings the land belongs to the next region's own kinds)
+  if (!(F > L)) return { L, on: true };
+  // (the old start beside Elaia, back when the starting island is off: its own 1-5 ceiling, levels.js startCap, still holds)
+  const sp = startIsleOn() ? null : OL.startPoint?.(), cap = sp ? OL.startCap(Math.hypot(x - sp.x, z - sp.z)) : Infinity;
+  return { L: Math.max(L, Math.min(Math.round(L + (F - L) * k), Math.round(cap))), on: true };
+}
+export const ringLevel = (x, z, L, A) => ringAt(x, z, L, A).L;
+export function bandAt(x, z, lvl, raw = false) {
+  const A = anchors(), L0 = lvl ?? (levelFn ? levelFn(x, z) : OL.onlineLevelAt(x, z));
+  if (onIsle(x, z)) return { B: BAND_BY_ID.elaia, L: L0 }; // (the starting island: the Fields of Elaia's own species, startisle.js)
+  const R = lvl == null && !raw ? ringAt(x, z, L0, A) : { L: L0, on: false }, L = R.L; // (a level given by the caller, a boss's, is taken as it is)
   const near = A.map((a) => [Math.hypot(x - a.x, z - a.z), a]).sort((p, q) => p[0] - q[0]).slice(0, 3);
-  const cand = []; for (const [, a] of near) if (!cand.includes(a.B)) cand.push(a.B);
+  const cand = []; if (R.on) cand.push(BAND_BY_ID.attica_out, BAND_BY_ID.attica_far); // (inside a ring: its bands first, they win a tie)
+  for (const [, a] of near) if (!cand.includes(a.B)) cand.push(a.B);
   const h = T.heightAt(x, z), m = Math.max(Math.abs(x), Math.abs(z)) / T.HALF;
   if (h > OL.PEAK_H0 || m > OL.EDGE0) cand.push(BAND_BY_ID.peaks);
   if (near.length && near[0][0] > ISLE_FAR && !OL.isHomeLand(x, z)) cand.push(BAND_BY_ID.isles);
@@ -611,7 +663,7 @@ const HAB = (biome) => { const b = T.B; return biome === b.BEACH || biome === b.
 // the weighted list of a band's species for a spot ([type, weight, packMin, packMax], spawner.js format): by its level nearest the
 // area level, the ground it favours, day or night
 export function listAt(x, z, biome, night, o = {}) {
-  const { B, L } = bandAt(x, z, o.level);
+  const { B, L } = o.band ? { B: o.band, L: o.level } : bandAt(x, z, o.level); // (o.band: a cave names the band it already settled on, ring bands too)
   const c = Math.max(B.lv[0], Math.min(B.lv[1], L)), s = Math.max(2, (B.lv[1] - B.lv[0]) / 3), hab = biome != null ? HAB(biome) : null, out = [];
   const isle = onIsle(x, z); // (the starting island: nothing over its top level, whatever the band holds)
   for (const R of B.rows) {
@@ -636,7 +688,7 @@ export function pick(biome, night, x, z, rand = Math.random) {
 export const eliteAt = (x, z) => bandAt(x, z).B.elite;
 // the sea at a spot: by the area level, as the land's region is (the sea whose range is nearest it)
 export function seaBandAt(x, z, lvl) {
-  const L = lvl ?? bandAt(x, z).L; let best = SEA_BANDS[0], bg = Infinity;
+  const L = lvl ?? bandAt(x, z, undefined, true).L; let best = SEA_BANDS[0], bg = Infinity;
   for (const B of SEA_BANDS) { const d = gap(L, B); if (d < bg - 1e-9) { bg = d; best = B; } }
   return { B: best, L };
 }
@@ -652,7 +704,7 @@ export function seaPick(x, z, rand = Math.random, lvl) {
 // a cave's own: the band at its mouth (its cave dwellers first), the levels the sign shows, the keeper (the band's elite)
 export function caveOf(c) {
   const { B, L } = bandAt(c.x, c.z);
-  const cave = B.rows.filter((r) => r.hab === 'cave').map((r) => r.id), rest = listAt(c.x, c.z, null, true, { cave: false, level: L }).list.map((e) => e[0]);
+  const cave = B.rows.filter((r) => r.hab === 'cave').map((r) => r.id), rest = listAt(c.x, c.z, null, true, { cave: false, level: L, band: B }).list.map((e) => e[0]);
   const pool = [...cave, ...rest.filter((id) => !BY_ID[id].night || cave.length < 2)];
   const lvs = pool.map((id) => BY_ID[id].lv);
   return { band: B.id, pool, keeper: B.elite, min: Math.min(...lvs), max: Math.max(...lvs, B.elite ? BY_ID[B.elite].lv : 0), rec: Math.round(lvs.reduce((s, v) => s + v, 0) / lvs.length) };
@@ -669,6 +721,6 @@ export function install(g, { ETYPES, META, BESTIARY, SPECIES, PLANS, ABIL, FEATS
   const bad = register({ ETYPES, META, BESTIARY, SPECIES, PLANS, ABIL, FEATS });
   if (bad.length) console.warn('[bestiary]', bad.length, 'problems:', bad.slice(0, 8).join('; '));
   MD.setCaveHook?.((c) => caveOf(c));
-  g.obest = { pick, eliteAt, bandAt, listAt, caveOf, bossPool, seaBandAt, seaPick, ROWS, BANDS, SEA_BANDS, BY_ID, HUM, SKILLS, SKILL_LV, problems: bad };
+  g.obest = { pick, eliteAt, bandAt, ringAt, ringLevel, RING, listAt, caveOf, bossPool, seaBandAt, seaPick, ROWS, BANDS, SEA_BANDS, BY_ID, HUM, SKILLS, SKILL_LV, problems: bad };
   return g.obest;
 }

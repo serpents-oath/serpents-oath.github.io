@@ -3,6 +3,22 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Outer monster rings round the early towns, levels 12-22 (branch `mobs41`, from master)
+- **Roy (07.11):** monsters stop at level 10-12 round the first towns while players arrive at 16+; wants more monsters and more types there.
+- **Changed (online only; `js/online/bestiary.js`, `tests/mob_rings.mjs`, `docs/monsters/early-ring-levels.md`):** two new bands, `attica_out`
+  (12-16, Hymettus and Parnes Foothills) and `attica_far` (17-22, Marches of Kithairon), 18 new species on existing bodies (satyr, wolf, harpy,
+  boar, road bandit, centaur, lycan, scolopendra, stymphalian, lamia, trapdoor spider, gryphon; tinted and renamed, no new models); `RING` /
+  `ringAt`: round Athens and Piraeus (from 450 m), the Temple (700) and Elaia (800) the level that picks the species is lifted along a ramp
+  11 -> 22 over what the land says (never under it), the ring bands win ties there, fading out within 350 m of any other level 10+ anchor
+  and 1450 m past the ring's start.
+- **Existing behaviour changed (and why):** (1) inside the rings the species chosen differ (ring bands instead of Attica / Dead Heroes / Isthmus
+  kinds, higher levels): that is the ask. (2) `bandAt` gained an optional 4th argument `raw` and returns the lifted level; `seaBandAt` asks for the
+  raw one, so sea packs are as before. (3) `caveOf` passes its settled band to `listAt` (new `o.band`), so a cave in a ring is all one band.
+  (4) the anchor-fallback in `anchors()` skips ring bands. Not touched: onlineLevelAt, shops, quests, mobspots/zonecount/mobs (densities,
+  caps, `WILD_CAP`), campaign, any existing species' stats, EXP formula.
+- **Tests:** `PORT=<p> node tests/mob_rings.mjs` (tables + a live headless online page); `tests/online_bestiary.mjs` still passes except
+  section 5 "the same spot on both pages", which fails identically on master (pre-existing, unrelated).
+
 ## 2026-11-07 — Boat arrival camera fix and coordinates on the big map (branch `fix40`, from master d957fa2)
 - **Roy (07.11):** (1) after sailing from Prote to Elaia's quay he saw only water until he left and re-entered the area;
   (2) show the hero's x,z (and the cursor's world x,z) on the big map.
