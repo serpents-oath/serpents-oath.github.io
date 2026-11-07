@@ -38,9 +38,12 @@ if (want('kit') || want('tile') || want('water')) {
         const door = a.anchors?.door ? a.anchors.door.getWorldPosition(new THREE.Vector3()) : null;
         out[id] = { tris: a.meta.tris, draws: a.meta.draws, budget: e.budget, colliders: a.colliders.length, door: door && [+door.x.toFixed(2), +door.y.toFixed(2), +door.z.toFixed(2)], doorH: a.meta.doorHeight, height: a.meta.height, snaps: Object.keys(a.snaps || {}) };
       }
-      return { out, UNITS };
+      const { STATUS } = await import('/js/wvu/status.js'), { MATERIALS } = await import('/js/wvu/materials.js');
+      const orphan = Object.keys(STATUS).filter((k) => !REGISTRY[k] && !MATERIALS[k] && !/^M0[1-8]$/.test(k));
+      return { out, UNITS, orphan };
     });
     const { out: A, UNITS } = r;
+    ok('kit: every id status.js lists has a runtime asset (registry, material library or the water shader)', r.orphan.length === 0, r.orphan);
     for (const [id, a] of Object.entries(A)) if (a.budget) ok(`kit: ${id} within budget (tris ${a.tris} <= ${a.budget.tris}, draws ${a.draws} <= ${a.budget.draws})`, a.tris > 200 && a.tris <= a.budget.tris && a.draws <= a.budget.draws);
     for (const id of ['B01', 'T01', 'T02', 'kit_column_doric']) ok(`kit: ${id} has a collision proxy`, A[id]?.colliders >= 1, A[id]?.colliders);
     ok('kit: B01 door anchor on the ground, in front of the door', A.B01?.door && Math.abs(A.B01.door[1]) < .01 && A.B01.door[2] > 2.2, A.B01?.door);
@@ -49,24 +52,24 @@ if (want('kit') || want('tile') || want('water')) {
     for (const id of ['T01', 'T02']) ok(`kit: ${id} height in the game's tree range`, A[id]?.height >= UNITS.TREE_HEIGHT_RANGE[0] && A[id].height <= UNITS.TREE_HEIGHT_RANGE[1], A[id]?.height);
     ok('kit: T02 (ancient) bigger than T01 (young)', A.T02?.height > A.T01?.height * 1.3, [A.T01?.height, A.T02?.height]);
     ok('kit: column snaps foot and top', A.kit_column_doric?.snaps.includes('foot') && A.kit_column_doric.snaps.includes('top'), A.kit_column_doric?.snaps);
-    ok('kit: M28 material with a 64 px tile (4 m at 16 texels/m)', A.M28?.material && A.M28.tex === 64, A.M28);
+    ok('kit: M28 material with a 128 px tile (8 m at 16 texels/m)', A.M28?.material && A.M28.tex === 128, A.M28);
   }
   if (want('tile')) {
-    const r = await page.evaluate(async () => {
-      const { cobbleTexture } = await import('/js/wvu/ground.js'); const P = cobbleTexture().userData.pix, W = P.w, H = P.h;
-      const d = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-      // the mean difference across each pair of neighbouring columns (and rows); the wrap pair is the last with the first
-      const col = (x0, x1) => { let s = 0; for (let y = 0; y < H; y++) s += d(P.get(x0, y), P.get(x1, y)); return s / H; };
-      const row = (y0, y1) => { let s = 0; for (let x = 0; x < W; x++) s += d(P.get(x, y0), P.get(x, y1)); return s / W; };
-      const cin = []; for (let x = 0; x < W - 1; x++) cin.push(col(x, x + 1)); const rin = []; for (let y = 0; y < H - 1; y++) rin.push(row(y, y + 1));
-      const mean = (a) => a.reduce((p, q) => p + q, 0) / a.length, max = (a) => Math.max(...a);
-      const pct = (a, v) => +(a.filter((q) => q < v).length / a.length).toFixed(2); // the share of interior edges softer than the wrap
-      return { w: W, h: H, colWrap: col(W - 1, 0), colMean: mean(cin), colMax: max(cin), colPct: pct(cin, col(W - 1, 0)), rowWrap: row(H - 1, 0), rowMean: mean(rin), rowMax: max(rin), rowPct: pct(rin, row(H - 1, 0)), rowTop: rin.map((v, i) => [i, Math.round(v)]).sort((a, b) => b[1] - a[1]).slice(0, 8) };
+    // every ground material (js/wvu/materials.js), each its 8 m tile: the wrap edges against the tile's own interior edges
+    const R = await page.evaluate(async () => {
+      const { GROUND_IDS, materialPix } = await import('/js/wvu/materials.js'), res = {};
+      for (const id of GROUND_IDS) {
+        const P = materialPix(id), W = P.w, H = P.h, d = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+        const col = (x0, x1) => { let s = 0; for (let y = 0; y < H; y++) s += d(P.get(x0, y), P.get(x1, y)); return s / H; };
+        const row = (y0, y1) => { let s = 0; for (let x = 0; x < W; x++) s += d(P.get(x, y0), P.get(x, y1)); return s / W; };
+        const cin = [], rin = []; for (let x = 0; x < W - 1; x++) cin.push(col(x, x + 1)); for (let y = 0; y < H - 1; y++) rin.push(row(y, y + 1));
+        res[id] = { w: W, colWrap: +col(W - 1, 0).toFixed(1), colMax: +Math.max(...cin).toFixed(1), rowWrap: +row(H - 1, 0).toFixed(1), rowMax: +Math.max(...rin).toFixed(1) };
+      }
+      return res;
     });
-    // (a wrap edge may fall on a course of joints, which is as strong as the other joint courses inside the tile: the test is
-    // that it is not stronger than the strongest interior edge, i.e. no edge in a 5 x 5 repeat stands out as the tile's border)
-    ok('tile: M28 wraps left-right with no seam (wrap edge within the interior column edges)', r.colWrap <= r.colMax, { colWrap: r.colWrap, colMean: r.colMean, colMax: r.colMax, softerShare: r.colPct });
-    ok('tile: M28 wraps top-bottom with no seam (wrap edge within the interior row edges)', r.rowWrap <= r.rowMax, { rowWrap: r.rowWrap, rowMean: r.rowMean, rowMax: r.rowMax, softerShare: r.rowPct, strongest: r.rowTop });
+    // (a wrap edge may fall on a course of joints, as strong as the other joint courses inside the tile: the test is that
+    // it is not stronger than the strongest interior edge, i.e. no edge in a 5 x 5 repeat stands out as the tile's border)
+    for (const [id, r] of Object.entries(R)) ok(`tile: ${id} repeats with no seam (wrap edges within the interior edges, 128 px)`, r.w === 128 && r.colWrap <= r.colMax && r.rowWrap <= r.rowMax, r);
   }
   if (want('water')) {
     const p2 = await page0('tools/wvu-lineup.html?view=water');
@@ -85,7 +88,8 @@ if (want('manifest')) {
   const M = (await import('node:fs')).readFileSync(path.join(ROOT, 'docs/world_upgrade/ASSET_MANIFEST.json'), 'utf8'), J = JSON.parse(M);
   ok('manifest: 50 trees, 50 buildings, 40 materials', J.trees.length === 50 && J.buildings.length === 50 && J.materials.length === 40);
   const gen = [...J.trees, ...J.buildings, ...J.materials].filter((e) => e.status !== 'planned').map((e) => e.assetId).sort();
-  ok('manifest: only the Phase 1 ids are past planned', JSON.stringify(gen) === JSON.stringify(['B01', 'M01', 'M02', 'M08', 'M28', 'T01', 'T02']), gen);
+  const { STATUS } = await import(path.join(ROOT, 'js/wvu/status.js'));
+  ok('manifest: every id past planned is in status.js, and only those', gen.every((id) => STATUS[id]) && Object.keys(STATUS).filter((k) => !k.startsWith('kit_')).every((k) => gen.includes(k)), gen.length);
 }
 
 const GAME = 'index.html?play=1&nohow=1&nosave=1&lang=en&lvl=5&story=ch1&place=elaia&dx=-44.6&dz=-217.6&hour=15';
@@ -106,18 +110,20 @@ for (const mode of ['off', 'on']) {
     const placesNear = Object.entries(T.PLACES).filter(([, p]) => Math.hypot(p.x - x, p.z - z) < (p.r || 50) + 40).map(([k]) => k);
     const people = []; g.scene.traverse((o) => { if (o.userData?.npc || o.userData?.folk) { const v = o.getWorldPosition(new o.position.constructor()); if (Math.hypot(v.x - x, v.z - z) < 30) people.push(o.name); } });
     const npcs = Object.values(g.npcs || {}).map((n) => n.pos || n.rig?.root?.position).filter((p) => p && Math.hypot(p.x - x, p.z - z) < 30).length;
-    return { wvu: g.wvu ? { placed: g.wvu.placed, water: g.wvu.water, door: g.wvu.door } : null, names: [...new Set(names)], water: [...water], cols: cols.length, built: !!f?.built,
+    return { ground: g.wvu?.ground ? { ...g.wvu.ground } : null, terr: (() => { let n = 0, m = 0; for (const ch of g.world.chunks.chunks.values()) { if (!ch.mesh) continue; n++; if (ch.mesh.geometry.attributes.aWvA) m++; } return [n, m]; })(), wvu: g.wvu ? { placed: g.wvu.placed, water: g.wvu.water, door: g.wvu.door } : null, names: [...new Set(names)], water: [...water], cols: cols.length, built: !!f?.built,
       road: T.roadAt(x, z), lotsNear, placesNear, people: people.length, npcs, doorGround: g.wvu?.door ? +(g.wvu.door.y - g.world.ground(g.wvu.door.x, g.wvu.door.z)).toFixed(2) : null };
   });
   if (mode === 'off') {
     ok('off: g.wvu unset (installer not run)', r.wvu === null, r.wvu);
     ok('off: nothing of js/wvu/ in the scene', r.names.length === 0, r.names);
+    ok('off: no chunk carries the upgrade\'s attributes', r.terr[1] === 0, r.terr);
     ok('off: the water is the game\'s own material', !r.water.some((n) => n.startsWith('wvu')), r.water);
   } else {
     ok('on: PoC placed, feature built', r.wvu?.placed && r.built, r);
     ok('on: house, olives, column, yard in the scene', ['wvu:B01_village_house', 'wvu:T01_young_olive', 'wvu:T02_ancient_olive', 'wvu:kit_column_doric', 'wvu:M28_cobblestone_road'].every((n) => r.names.includes(n)), r.names);
-    ok('on: colliders in (2 house boxes, 2 columns, 4 trunks)', r.cols === 8, r.cols);
-    ok('on: water upgraded round the spot', r.wvu?.water && r.water.includes('wvu:water-M01-M02-M08'), r.water);
+    ok('on: colliders in (2 house boxes, 2 columns, 4 trunks, a ruined column and its 3 fallen pieces)', r.cols === 12, r.cols);
+    ok('on: ground materials on, every standing chunk carries its biome weights', r.ground?.ok === true && r.terr[0] > 0 && r.terr[0] === r.terr[1], { ground: r.ground, chunks: r.terr });
+    ok('on: water upgraded round the spot', r.wvu?.water && r.water.includes('wvu:water-M01-M08'), r.water);
     ok('on: door anchor on the ground (within 15 cm)', r.doorGround !== null && Math.abs(r.doorGround) < .15, r.doorGround);
     ok('on: no settlement lot, place, road or NPC near the spot', r.lotsNear === 0 && r.placesNear.length === 0 && r.road > 30 && r.people === 0 && r.npcs === 0, { lots: r.lotsNear, places: r.placesNear, road: r.road, people: r.people, npcs: r.npcs });
   }

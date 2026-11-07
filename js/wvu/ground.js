@@ -7,10 +7,12 @@
 // under the turf so the edge breaks up instead of ending in a straight line. Purely a look: the ground the game reads is
 // untouched (no terrain journal entry, no collider).
 import * as THREE from '../three.module.min.js';
-import { PAINT, paintedTexture, kitMaterial } from './kit.js';
+import { kitMaterial } from './kit.js';
+import { materialTexture, MAT_M } from './materials.js';
 
-export const COBBLE_TILE_M = 4;
-export function cobbleTexture() { return paintedTexture('cobble-M28', COBBLE_TILE_M, COBBLE_TILE_M, PAINT.cobble('#bdb19a', .42), 28); }
+export const COBBLE_TILE_M = MAT_M; // (Phase 2: the library's M28, js/wvu/materials.js, an 8 m tile with mixed stones, wear and moss)
+let COB = null;
+export function cobbleTexture() { return (COB ||= materialTexture('M28')); }
 export function cobbleMaterial() {
   const m = kitMaterial('cobble-M28', cobbleTexture());
   m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;

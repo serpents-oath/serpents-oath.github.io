@@ -1332,6 +1332,7 @@ class Chunk {
     geo.setIndex(idxBuf); geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, terrainMat); mesh.receiveShadow = true; mesh.castShadow = true; mesh.userData.terrain = true;
     this.group.add(mesh); this.mesh = mesh;
+    chunkHooks.made?.(this); // Roy 07.11 world upgrade (js/wvu/terrain.js): unset unless the flag is on
     this.colors = D.mapc;
     const veg = vegGeometry(), ims = [];
     for (const { kind, mats, cols } of D.inst) {
@@ -1951,4 +1952,6 @@ export function vegKit() {
 }
 export { TREE_KIT };
 // Roy 06.11 world upgrade (js/wvu/olive.js): the vegetation part makers, so new trees are built from the same parts and surfaces
+// Roy 07.11 world upgrade: hooks js/wvu/ sets when its flag is on (made(chunk): after a chunk's terrain mesh is made)
+export const chunkHooks = { made: null };
 export const vegParts = () => ({ T, part, limb, leaf, clump, trunk, roots, merge, mergeY, ico, octa, deg, K_LEAF, K_BARK });

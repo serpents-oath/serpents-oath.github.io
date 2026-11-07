@@ -79,7 +79,7 @@ import { Fusion } from './fusion.js';
 import { registerSites, Story } from './story.js';
 import { registerPOIs } from './poi.js';
 import { WVU_ON } from './wvu/flag.js'; // Roy 06.11 world visual upgrade: the feature flag (?wvu=1 or the pref; off by default)
-import { installWorldVisualUpgrade } from './wvu/poc.js';
+import { installWorldVisualUpgrade } from './wvu/install.js';
 import { Ferry } from './ferry.js';
 import { Roamers } from './roamers.js';
 import { Knights } from './knights.js';

@@ -18,5 +18,6 @@ export const REGISTRY = {
   M01: { id: 'M01', name: 'Calm Sea Water', kind: 'water', concept: 1, biomes: ['coastal_harbor', 'sunny_island'], shader: 'js/wvu/water.js', budget: null },
   M02: { id: 'M02', name: 'Shallow Turquoise Water', kind: 'water', concept: 2, biomes: ['coastal_harbor', 'sunny_island'], shader: 'js/wvu/water.js', budget: null },
   M08: { id: 'M08', name: 'Shore Foam Water', kind: 'water', concept: 8, biomes: ['coastal_harbor', 'sunny_island'], shader: 'js/wvu/water.js', budget: null },
+  kit_column_doric_ruined: { id: 'kit_column_doric_ruined', name: 'Doric column, ruined (kit)', kind: 'prop', concept: null, biomes: ['sacred_temple', 'mediterranean_town'], build: () => makeDoricColumn({ ruined: true, seed: 11 }), budget: { tris: 3000, draws: 4 } },
   kit_column_doric: { id: 'kit_column_doric', name: 'Doric column (kit)', kind: 'prop', concept: null, biomes: ['*'], build: () => makeDoricColumn({ stylobate: true }), budget: { tris: 2600, draws: 4 } },
 };

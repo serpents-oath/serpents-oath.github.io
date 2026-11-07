@@ -5,7 +5,7 @@
 // is moved or reskinned: no NPC, quest anchor, door, road or spawn is near it. On it, as one world feature:
 //   B01 village house (door toward the sea), M28 cobbled yard before it, two kit Doric columns carrying a marble lintel
 //   as the yard's gate (the kit's snap points), T02 ancient olive and T01 young olives round it, and the sea in front in
-//   the M01 / M02 / M08 water (upgradeWater, a circle round the spot fading out between 70 and 150 m).
+//   the upgraded water (since Phase 2 the whole world's, install.js).
 // Colliders: the assets' proxies (house boxes, column and trunk circles). The yard is footstep `stone`. The ground the game
 // reads is untouched (no flattening, no terrain journal entry); wild trees and rocks keep off the yard (chunk reservation).
 import * as THREE from '../three.module.min.js';
@@ -15,14 +15,13 @@ import { makeVillageHouse } from './house.js';
 import { makeOlive } from './olive.js';
 import { makeDoricColumn, columnMaterials } from './column.js';
 import { makeCobblePatch } from './ground.js';
-import { upgradeWater } from './water.js';
 
 export const POC_SPOT = Object.freeze({ x: 1098.7, z: -394.8 });
 
 // the way to the sea from (x, z): down the coast distance
 function seaward(x, z) { const e = 6, gx = T.coastDist(x + e, z) - T.coastDist(x - e, z), gz = T.coastDist(x, z + e) - T.coastDist(x, z - e); return Math.atan2(-gx, -gz); }
 
-export function installWorldVisualUpgrade(g) {
+export function placePoc(g) {
   const { x, z } = POC_SPOT, world = g.world;
   // a last check that the spot is still free (a later change to the towns could reach it): then the PoC stands down
   const busy = world.chunks.reservations.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + 14) || (g.claims || []).some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 14);
@@ -52,12 +51,12 @@ export function installWorldVisualUpgrade(g) {
       const cols = [-1.7, 1.7].map((u) => { const c = makeDoricColumn({ D: .5, H: 2.9, stylobate: true }); place(c, -.6 + u, 11.6, 0, gy); return c; });
       const top = cols[0].snaps.top[1];
       { const M = columnMaterials(), lintel = new THREE.Mesh(new THREE.BoxGeometry(4.3, .38, .58), M.marbleS); const [px, pz] = turn(-.6, 11.6); lintel.position.set(px, gy + top + .19, pz); lintel.rotation.y = ry; lintel.castShadow = lintel.receiveShadow = true; root.add(lintel); }
+      { const ru = makeDoricColumn({ D: .5, H: 2.9, ruined: true, seed: 5 }); place(ru, 5.6, 14.2, .8); } // a ruined one beyond the gate
       // olives: the ancient one beside the house, young ones round the yard
       const anc = makeOlive('ancient', [{ x: 0, z: 0, ry: .7 }]); place(anc, -6.6, 3.2);
       for (const [lx, lz, s, r] of [[6.4, 6.4, 1, 2.1], [4.6, 10.8, .85, .4], [-5.4, 10.2, .95, 4.2]]) { const t = makeOlive('young', [{ x: 0, z: 0, s, ry: r }]); place(t, lx, lz); }
       return { root, colliders, dispose: () => {} };
     },
   });
-  info.water = !!upgradeWater(world, POC_SPOT, 70, 150);
   return info;
 }
