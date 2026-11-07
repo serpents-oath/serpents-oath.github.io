@@ -44,6 +44,37 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   (headless Chromium) pass with the new screens; the other launcher unit tests pass. Electron e2e (`e2e-selfupdate.mjs`
   rewritten for the one flow, `e2e.mjs`, `e2e-buttons.mjs`, `e2e-hercules.mjs` expect no notice) could not run here (no
   Electron). No version bump (Roy decides).
+## 2026-11-07 — Starting island: leave early for 500 drachma, the island's own map, four masters (branch `isle2`, base a14f652)
+- **Changed (1, the early boat):** `js/online/startisle/index.js` talkBoatman: whenever the letter quest is not at its boat step
+  (and she has not crossed) Nausithous names the fare on his label ("Sail to Elaia (500 drachma)") and his talk offers
+  "Pay 500 drachma and sail" / "Not yet"; with less than 500 he refuses in words and nothing changes. `voyage.js` sail({early})
+  + `EARLY_FARE` 500: the same crossing; the server's `start_isle_depart_early` (new migration
+  `server/supabase/migrations/20261129130000_start_isle_depart_early.sql`, a sibling of `start_isle_depart`, which is untouched;
+  config `start_isle.early_cost` 500) checks the purse (ISLE_NOT_ENOUGH) and takes the fare in the statement that moves her
+  (flags.si.left / early / fare); the page then syncs its purse through the progress report. Without the function (not applied
+  yet) the page takes the fare itself and the progress report carries it. `setup.sql` regenerated. The free crossing with the
+  letter is exactly as before. Texts he/en/es in `content.js`.
+- **Changed (2, the map on the island):** `js/maps.js`: the painter shared (`makeRaster` / `sampleRasterRow` / `paintRaster`,
+  the mainland map's own output unchanged) and an island raster (512 px over the island's 1.6 km bounds, its roads only,
+  painted in slices while she is there); `isleShown()`, `options()` returns the island image / bounds / marks (only the
+  island's: village, Skala, the Circle, the watch-post, the quest marks, her arrow; no mainland, no fog; zoom 1 = whole) and
+  `bounds` is a getter (waypoint / party layers follow). `js/main.js` openMap no longer refuses on the island (the "on no map"
+  toast and `TX.noMap` gone); `index.js` registers the village as a place (`si_village`, kind village); `guide.js` GX.map tip
+  reworded. Off the island nothing changes.
+- **Changed (3, four masters):** `content.js` MASTERS: Circe alone for the mage (Iaso gone from the island); her second line
+  names the heal too; `masterdemo.js` demoReel: the mage's whole first page (the heal among it; ASCLEPIUS list gone);
+  `build.js` DAIS four daises 90° apart (45/135/225/315, the way in open), four path colours, four flame colours; every
+  "five" text now "four" (the Circle's subtitle, Kleon's words, the quest 'Four Paths' and its steps, mastersAll, metN "n of
+  4", the guide's circle tip). The quest id, the job choice and the mage's path choice (the halls) are unchanged.
+- **Why:** Roy 07.11: "an option to leave the first island early... it simply costs 500 money"; "it must be possible to open the
+  MAP on the island; it simply shows only the map of the current island"; "the preview of all the professions: not 5, only
+  4; no need to show the two options of the wizard".
+- **Verification:** `tests/startisle_early_sql.mjs` (new, local Postgres) 20/0; `tests/startisle_sql.mjs` 16/0;
+  `node server/supabase/make-setup.mjs --check` ok; `tests/startisle_isle2.mjs` (new: the three asks in one Chromium);
+  21/0 (early boat, island map, four masters, one Chromium at a time on a load-55 machine); `startisle_existing` 12/0;
+  `startisle_spawns` 9/0 and `startisle_guide` 16/0 (each failed one timing check on the first run under load, passed on
+  the rerun); `startisle_flow` (updated for four masters and the island map) 43/1 on its one run: "kallimachos: the basic
+  attack plays its combo" (a 1 s pose sampler, load), not rerun (the test takes ~25 min). Preview: `previews/isle2.png`.
 ## 2026-11-07 — Trailer music in the launcher, with a mute button (branch `trailer`, base eb0df59)
 - **Changed:** `tools/trailer-music.mjs` (new): the trailer track as code, rendered offline through WebAudio in Chromium
   (OfflineAudioContext, 48 kHz stereo, compressor + lookahead limiter, peaks at -1 dBFS, a 3 s tail folded onto the start

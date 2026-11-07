@@ -1,11 +1,12 @@
 // BETA ONLINE, the starting island (Roy 05.11, starting-island-brief.md): a new character's whole way through Prote.
 //   1. spawn     a new character (no place saved) wakes on the island, outside the copied village (statue, fence, Kleon's
 //                lessons), facing its houses; the old village beside Elaia is not laid out any more
-//   2. hidden    the world map paints the island as sea and shows none of its places; opening the map on the island says
-//                "on no map"; nothing of it on the map's road layer
-//   3. masters   all five stand on their daises in the Circle; each demonstration opens a live stage (her own body with the
-//                path's weapon, the skill's own pose, the game's skill light), steps / pauses / mutes / closes (Esc too), and
-//                leaves nothing behind; the five seen move the first quest on
+//   2. hidden    the world map paints the island as sea and shows none of its places (checked once she is across); nothing of
+//                it on the mainland map's road layer. Roy 07.11: on the island the map opens and shows the island alone
+//                (tests/startisle_isle2.mjs has the whole of it)
+//   3. masters   all four stand on their daises in the Circle (Roy 07.11: four, one a profession); each demonstration opens a
+//                live stage (her own body with the path's weapon, the skill's own pose, the game's skill light), steps /
+//                pauses / mutes / closes (Esc too), and leaves nothing behind; the four seen move the first quest on
 //   4. quests    Phaedra's line and Lykon's line, kill by kill and talk by talk, the levels each one asks, the EXP they give
 //                (with the kills' own EXP: she reaches level 8+ before the letter and ~10 after it)
 //   5. boat      the watch-fire, Lykon's letter, the boatman: two clicks at once sail once; she lands on Elaia's quay facing the
@@ -62,31 +63,30 @@ const vil = await page.evaluate(async () => {
 ok("Elder Kleon's lessons run in the island village, the statue in its middle", vil.tut && vil.here && vil.elder && vil.statue, vil);
 // (the lessons themselves: tests/online_tutorial.mjs) done; Kleon sends her to the Circle
 const t1 = await page.evaluate(() => { const g = __g; g.flags.tutDone = 1; delete g.flags.tut; g.startIsle.afterTutorial(); return { act: Object.keys(g.quests.act), step: g.quests.extStep('q_si_masters'), kleon: g.startIsle.kleonEnd.map((l) => l.en).join(' ') }; });
-ok("after the lessons: Kleon's last words send her to the Circle, the quest 'Five Paths' starts", t1.act.includes('q_si_masters') && t1.step === 'masters' && /Circle of the Masters/.test(t1.kleon), t1);
+ok("after the lessons: Kleon's last words send her to the Circle, the quest 'Four Paths' starts", t1.act.includes('q_si_masters') && t1.step === 'masters' && /Circle of the Masters/.test(t1.kleon), t1);
 
-// ---- 2. hidden from the world map
+// ---- 2. hidden from the world map (the mainland's); on the island the map shows the island alone (Roy 07.11)
 await until(() => __g.map.done, null, 300);
 const mp = await page.evaluate(async () => {
   const g = __g, SI = await import('/js/startisle.js'), T = await import('/js/terrain.js'), c = SI.isleCentre(), v = SI.siteOf('village');
   const N = g.map.canvas.width, px = (x, z) => { const d = g.map.ctx.getImageData(Math.floor((x + T.HALF) / T.SIZE * N), Math.floor((z + T.HALF) / T.SIZE * N), 1, 1).data; return [d[0], d[1], d[2]]; };
-  const marks = g.map.options().markers.filter((m) => m.x != null && SI.onIsle(m.x, m.z)).map((m) => m.id);
   const mini = g.map.markers().filter((m) => m.x != null && SI.onIsle(m.x, m.z)).length;
   const was = g.ui.mapOpen; __toasts.length = 0;
   document.dispatchEvent(new KeyboardEvent('keydown', {})); // (nothing)
   g.ui.mapBtn?.onclick?.();
-  const opened = !!g.ui.mapOpen; if (opened) g.ui.mapBtn.onclick();
-  return { village: px(v.x, v.z), centre: px(c.x, c.z), sea: px(c.x + 1100, c.z + 300), marks, mini, opened, was, toast: __toasts.join(' | '), roads: T.roads.filter((r) => r.isle).length };
+  const opened = !!g.ui.mapOpen, o = g.map.options(), isleOnly = o.markers.every((m) => SI.onIsle(m.x, m.z)), b = o.bounds; if (opened) g.ui.mapBtn.onclick();
+  return { village: px(v.x, v.z), centre: px(c.x, c.z), sea: px(c.x + 1100, c.z + 300), mini, opened, isleOnly, marks: o.markers.length, isleBounds: Math.abs(b.x1 - b.x0 - 2 * SI.ISLE.R) < 1 && Math.abs((b.x0 + b.x1) / 2 - c.x) < 1, was, toast: __toasts.join(' | '), roads: T.roads.filter((r) => r.isle).length };
 });
 const seaLike = (p) => p[2] > p[0] && p[2] >= p[1] - 25; // the map's sea: blue over red
 ok('the world map paints the island as open sea', seaLike(mp.village) && seaLike(mp.centre), mp);
-ok('none of its places or people shows on the world map (the minimap keeps them near her)', mp.marks.length === 0 && mp.mini > 0, mp);
-ok('opening the map on the island: "Prote is on no map"', !mp.opened && /on no map/.test(mp.toast), mp.toast);
-ok('its roads are laid (and kept off the painted map)', mp.roads >= 3, mp.roads);
+ok('the minimap keeps its places and people near her', mp.mini > 0, mp);
+ok("opening the map on the island: it opens, over the island's own bounds, with the island's marks alone (Roy 07.11)", mp.opened && mp.isleBounds && mp.isleOnly && mp.marks > 0 && !mp.toast, mp);
+ok('its roads are laid (and kept off the painted mainland map)', mp.roads >= 3, mp.roads);
 
 // ---- 3. the masters and their demonstrations
 const ms = await page.evaluate(() => { const SI = __g.startIsle; return SI.folk.list.filter((p) => p.key.startsWith('si_') && p.def.role === 'isle_master').map((p) => ({ key: p.key, d: Math.hypot(p.x - SI.circle.x, p.z - SI.circle.z) })); });
-ok('the five masters stand on their daises in the Circle', ms.length === 5 && ms.every((m) => Math.abs(m.d - 7.2) < .3), ms);
-const MASTERS = ['kallimachos', 'atalanta', 'autolycus', 'circe', 'iaso'];
+ok('the four masters stand on their daises in the Circle', ms.length === 4 && ms.every((m) => Math.abs(m.d - 7.2) < .3), ms);
+const MASTERS = ['kallimachos', 'atalanta', 'autolycus', 'circe'];
 for (const [i, key] of MASTERS.entries()) {
   await page.evaluate((key) => { const p = __g.startIsle.folk.list.find((q) => q.key === 'si_' + key); __g.teleport(p.x + (__g.startIsle.circle.x - p.x) * .3, p.z + (__g.startIsle.circle.z - p.z) * .3); }, key);
   await sleep(1500);
@@ -123,7 +123,7 @@ for (const [i, key] of MASTERS.entries()) {
   await page.evaluate(() => window.__talk);
 }
 const m5 = await page.evaluate(() => ({ step: __g.quests.extStep('q_si_masters'), met: __g.flags.si?.met }));
-ok('all five seen: "Five Paths" moves on to Phaedra', m5.step === 'phaedra', m5);
+ok('all four seen: "Four Paths" moves on to Phaedra', m5.step === 'phaedra', m5);
 
 // ---- 4. the quest lines
 const kill = (type, n, site) => page.evaluate(async ([type, n, site]) => {
@@ -136,7 +136,7 @@ const state = () => page.evaluate(() => ({ lvl: __g.hero.level, act: Object.from
 const levels = {};
 await talk('phaedra');
 let s = await state();
-ok('Phaedra: "Five Paths" done, "Nets and Coops" given', s.done.includes('q_si_masters') && s.act.q_si_nets === 0, s);
+ok('Phaedra: "Four Paths" done, "Nets and Coops" given', s.done.includes('q_si_masters') && s.act.q_si_nets === 0, s);
 levels.masters = s.lvl;
 await kill('obFieldRat', 4, 'skala'); await kill('obGrainBeetle', 2, 'skala'); await kill('obHenThief', 3, 'skala');
 s = await state(); ok('the nets: the kills count, back to Phaedra', s.act.q_si_nets === 2, s);
@@ -193,8 +193,8 @@ ok("she lands on Elaia's quay, near the town, off the island; the flag set, the 
 ok('the quest now at Chiron; Chiron on the square; the game hers again', boat.step === 'chiron' && boat.chiron === 1 && !boat.cut && boat.visible, boat);
 ok('a third click (already across) does nothing', boat.tps2 === 1, boat.tps2);
 // the map again
-const mp2 = await page.evaluate(() => { __g.ui.mapBtn?.onclick?.(); const o = !!__g.ui.mapOpen; if (o) __g.ui.mapBtn.onclick(); return o; });
-ok('across, the world map opens again', mp2);
+const mp2 = await page.evaluate(async () => { const SI = await import('/js/startisle.js'); __g.ui.mapBtn?.onclick?.(); const o = !!__g.ui.mapOpen, opts = __g.map.options(); if (o) __g.ui.mapBtn.onclick(); return { o, isleMarks: opts.markers.filter((m) => m.x != null && SI.onIsle(m.x, m.z)).map((m) => m.id), mainland: opts.bounds.x0 === -5018 }; });
+ok("across, the mainland's world map opens, with none of the island's places or people on it", mp2.o && mp2.mainland && mp2.isleMarks.length === 0, mp2);
 // a reload that finds her on the island with the flag (the save of the place missed): settled on the quay
 const rl = await page.evaluate(async () => { const g = __g, SI = await import('/js/startisle.js'), v = SI.siteOf('skala'); g.teleport(v.x, v.z); g.startIsle.settleOnLoad(); await new Promise((r) => setTimeout(r, 500)); const AR = SI.arrivalOf(); return Math.hypot(g.player.pos.x - AR.x, g.player.pos.z - AR.z); });
 ok('a reload half-way (flag saved, still on the island): she is put on the quay, not sent across again', rl < 3, rl);

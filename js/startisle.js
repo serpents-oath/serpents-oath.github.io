@@ -2,11 +2,12 @@
 // Every newly created online character starts here: a green island far out in the north-east sea (terrain.js BLOBS.prote and
 // ZONES.prote, the 'isle' biome: garden green with beaches), with the starting village copied from beside Elaia (poi.js
 // planHamlets lays the same hamlet out here: houses, well, shrine, pen, fence, the statue and Elder Kleon's tutorial), a tiny
-// harbour settlement (Skala) that is the quest hub, the Circle of the Masters (all five profession masters, each with a live
-// demonstration of the path's attacks), monsters of levels 1-6 only (the Fields of Elaia's own species), three quest lines up
+// harbour settlement (Skala) that is the quest hub, the Circle of the Masters (the four profession masters, one a profession
+// since Roy 07.11, each with a live demonstration of the path's attacks), monsters of levels 1-6 only (the Fields of Elaia's own species), three quest lines up
 // to level ~9-10, and a small boat that carries her, by itself, to Elaia's harbour (online/startisle/*.js).
 // This module is data and geometry only (no DOM, no three.js), so terrain-side code, the online level map and the tests can
-// read it in both modes. The campaign has the land (one deterministic world) but nothing on it, and no map shows it.
+// read it in both modes. The campaign has the land (one deterministic world) but nothing on it, and no mainland map shows it
+// (on the island itself the map shows the island alone, Roy 07.11: maps.js).
 //
 // THE SWITCH (rollback): START_ISLE_ON below. false (or the URL ?oldstart=1 on one page) = the old start: new characters wake
 // by the hamlet beside Elaia, which is laid out there again, and nothing is built on the island. The server's half is in
