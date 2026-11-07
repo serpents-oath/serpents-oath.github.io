@@ -3,6 +3,23 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-06 — FX2D for every skill, on by default (branch `fx2d`)
+- **Changed:** `js/fx2d.js` became a data-driven kit: the atlas holds tones, a palette row per skill (its `color`/`bg` +
+  an element accent) colours them; `recipeOf(id)` picks the shape (arc/ring/burst/proj/line/bolt/dash/aura, as
+  `online/remotefx.js`) and the element (catalog `el`; `ELEMENT` for the book/first skills; id/name words; hue) whose
+  motifs it lays out (flames+embers, bolts+sparks, shards, drops, bubbles, leaves, rocks+dust, streaks, runes, twinkles,
+  ink smoke), sized by reach, ultimates x1.3 and more. `skills.js castSkill` calls `g.fx2d.cast` on all three cast paths
+  (a cut cast drops what had not shown), `main.js hitEnemy` gives a skill's blow an impact star (throttled), other
+  players' casts too (`remotefx.js`, half, near the camera). Prometheus' Arc toned down (3 flames, 10 sparks, half-dissolved
+  speed lines). One pool of 256 sprites, one draw call; a cast's budget shrinks as the pool fills. Mage basic spells and
+  plain swings get no 2D (noise on every blow; hitfx.js marks swings). Pref `fx2d` (default on), Settings > Display
+  button (he/en/es); `?fx2d=0/1` overrides for one page.
+- **Why:** Roy 06.11 on the bluearc attempt: "looks great, a bit more subtle, run this concept on all our skills".
+- **Verification:** `attack_looks.mjs` (all jobs) 151/0, `skills_cd` 26/0, `settings_v2` 58/0 (new button), `remote_vfx`
+  17/0; `skill_economy` 114/21 = master's same 21 (lesson-walk + setup.sql checks); `skills_combat` 209/9: 8 are master's
+  own (budget / cut, slow headless frames), `037` (Focus vs 18% buff) not reached by the master run (crashed earlier).
+  Every skill cast once with the layer on: 154 campaign + 91 job skills, all show it except heal_breath_of_asclepius
+  (not cast on the Hecate path the capture used). Sheets: previews/fx2d-all-1..7.png; clip: previews/fx2d-bluearc.gif.
 ## 2026-11-06 — FX2D: a hand-drawn 2D effect layer, first attempt on Prometheus' Arc (branch `fx2d`)
 - **Changed:** `js/fx2d.js` (new): camera-facing flat sprites drawn pixel by pixel on one canvas atlas (hard alpha, a
   limited palette per skill, thin ink outline), moved and switched on a 12 fps beat, one pooled InstancedMesh (160
