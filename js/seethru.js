@@ -141,10 +141,20 @@ function consider(o, owned, scene, hero, nodes) {
 }
 function walk(o, owned, scene, hero, nodes) {
   if (o.visible === false) return;
+  if (!owned && o.userData.rb) {
+    // Perf (perf3 07.11, F3 "1%" 24-96 ms with 300-450 monsters): a batched character's ~90 nodes are never candidates
+    // unless one is an instanced mesh (consider: owned), and no rig holds one. The rebuild walked every one of them twice a
+    // second (31k nodes with 350 monsters: ~20 ms of one frame). A rig's subtree is now walked only when it has an instanced
+    // mesh inside, re-checked for one every 20th rebuild (staggered by id, so each rebuild looks inside a twentieth of the rigs).
+    const u = o.userData;
+    if (u.stInst === undefined || (seenId + o.id) % 20 === 0) u.stInst = hasInst(o);
+    if (!u.stInst) { consider(o, true, scene, hero, nodes); return; }
+  }
   owned = owned || !!(o.userData.seeThru || o.userData.rb);
   consider(o, owned, scene, hero, nodes);
   const ch = o.children; for (let i = 0; i < ch.length; i++) walk(ch[i], owned, scene, hero, nodes);
 }
+function hasInst(o) { if (o.isInstancedMesh) return true; const ch = o.children; for (let i = 0; i < ch.length; i++) if (hasInst(ch[i])) return true; return false; }
 function rebuild(scene, hero) {
   castT = performance.now(); castC.copy(hero); castScene = scene; seenId++;
   cand = [];

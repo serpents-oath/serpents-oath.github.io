@@ -50,12 +50,12 @@ export function stepRope(R, dt, st = {}) {
     for (let i = 0; i < N; i++) { R.p[i] = R.initRest && i ? R.rest(i, new THREE.Vector3()) : a.clone().addScaledVector(hang, i * L); R.q[i] = R.p[i].clone(); R.v[i] = new THREE.Vector3(); }
     R.live = true; R.vs = null;
   }
-  const va = _A.subVectors(a, R.p[0]).divideScalar(dtv).clone(); // how fast the rope's root is moving (over the whole frame: at 20 fps a run read as a gallop)
+  const va = (R._va ||= new THREE.Vector3()).subVectors(a, R.p[0]).divideScalar(dtv); // how fast the rope's root is moving (over the whole frame: at 20 fps a run read as a gallop) (perf3 07.11: kept on the rope, not a new vector every step)
   if (va.lengthSq() > 400) va.set(0, 0, 0);
   // this frame's resting line and last frame's (to sweep between in the substeps, and for how fast the body carries each spot)
   const Rv = R.r || [], R0 = Rv, R1 = Rv === R._ba ? (R._bb ||= []) : (R._ba ||= []); // (two buffers, this frame's and last frame's)
   for (let i = 0; i < N; i++) R1[i] = i ? R.rest(i, R1[i] || new THREE.Vector3()) : (R1[i] || new THREE.Vector3()).copy(a);
-  const a0 = R.p[0].clone(), hits = (R._hits ||= []);
+  const a0 = (R._a0 ||= new THREE.Vector3()).copy(R.p[0]), hits = (R._hits ||= []);
   if ((st.roll !== undefined && st.roll >= 0) || st.dead === true) { // a roll or a fall tumbles the body: the rope rides with it
     const fr = 1 - Math.exp(-40 * dt); for (let i = 1; i < N; i++) { R.p[i].lerp(R1[i], fr); R.q[i].copy(R.p[i]); R.v[i].copy(va); }
   } else if (run) {
