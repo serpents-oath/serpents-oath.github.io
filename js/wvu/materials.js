@@ -174,7 +174,7 @@ export const MATERIALS = {
       const q = y * P.w + x, p = V.pts[V.id[q]], e = V.gap[q], rr = 2.5 + p.s * 5;
       if (p.t < .45 || V.d0[q] > rr) { P.set(x, y, hash2(x, y) < .12 ? Sd[3] : hash2(x + 1, y) < .1 ? Sd[1] : Sd[2]); continue; }
       const C = Pal[Math.floor(p.h * 4)], up = V.d0[V.at(x + 1, y + 1)] > rr || V.id[V.at(x + 1, y + 1)] !== V.id[q], lo = V.d0[V.at(x - 1, y - 1)] > rr || V.id[V.at(x - 1, y - 1)] !== V.id[q];
-      P.set(x, y, e < 1 ? C[0] : lo ? C[4] : up ? C[0] : (x - p.x) + (y - p.y) > rr * .4 ? C[1] : C[2]);
+      P.set(x, y, e < 1 ? C[0] : lo ? C[4] : up ? C[0] : (((x - p.x) % P.w + P.w * 1.5) % P.w - P.w / 2) + (((y - p.y) % P.h + P.h * 1.5) % P.h - P.h / 2) > rr * .4 ? C[1] : C[2]); // (deltas on the torus)
     }
     for (let i = 0; i < 26; i++) { const x = R() * P.w, y = R() * P.h; for (let k = 0; k < 3; k++) blade(P, x + k * 2 - 2, y, 3 + Math.floor(R() * 2), (k - 1) * 1.3, G); }
   } },
@@ -231,8 +231,8 @@ export const MATERIALS = {
     for (let i = 0; i < 40; i++) { const x = R() * P.w, y = R() * P.h; P.patch(x, y, 1 + Math.floor(R() * 2), L[2], R); P.set(x, y, L[4]); }
   } },
   M39: { name: 'Obsidian Rock', paint: (P, R) => {
-    const V = voronoi(P, R, 6, 6, { jit: 1, sy: .7 }), C = tones('#2e2a30'), H = tones('#5e5466'); // (round 2b: a dull glint, not violet neon)
-    for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) { const q = y * P.w + x, e = V.gap[q], p = V.pts[V.id[q]], f = ((x - p.x) * (p.t - .5) + (y - p.y) * .8); P.set(x, y, e < 1 ? C[0] : e < 2 && V.id[V.at(x, y + 2)] !== V.id[q] ? H[3] : f > 4 ? C[3] : f < -6 ? C[1] : C[2]); }
+    const V = voronoi(P, R, 6, 6, { jit: 1, sy: .7 }), C = tones('#2e2a30'), H = tones('#5e5466'); // (round 2b: a dull glint, not violet neon; shading deltas on the torus, so no seam at the wrap)
+    for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) { const q = y * P.w + x, e = V.gap[q], p = V.pts[V.id[q]], wd = (d, n) => ((d % n) + n * 1.5) % n - n / 2, f = (wd(x - p.x, P.w) * (p.t - .5) + wd(y - p.y, P.h) * .8); P.set(x, y, e < 1 ? C[0] : e < 2 && V.id[V.at(x, y + 2)] !== V.id[q] ? H[3] : f > 4 ? C[3] : f < -6 ? C[1] : C[2]); }
   } },
   M40: { name: 'Wooden Dock Planks', paint: (P, R) => {
     const C = tones('#8f6a45'), ph = 8;
