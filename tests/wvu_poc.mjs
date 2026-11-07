@@ -44,7 +44,7 @@ if (want('kit') || want('tile') || want('water')) {
     });
     const { out: A, UNITS } = r;
     ok('kit: every id status.js lists has a runtime asset (registry, material library or the water shader)', r.orphan.length === 0, r.orphan);
-    for (const [id, a] of Object.entries(A)) if (a.budget) ok(`kit: ${id} within budget (tris ${a.tris} <= ${a.budget.tris}, draws ${a.draws} <= ${a.budget.draws})`, a.tris > 200 && a.tris <= a.budget.tris && a.draws <= a.budget.draws);
+    for (const [id, a] of Object.entries(A)) if (a.budget) ok(`kit: ${id} within budget (tris ${a.tris} <= ${a.budget.tris}, draws ${a.draws} <= ${a.budget.draws})`, (id.startsWith('kit_') ? a.tris >= 12 : a.tris > 200) && a.tris <= a.budget.tris && a.draws <= a.budget.draws);
     for (const id of ['B01', 'T01', 'T02', 'kit_column_doric']) ok(`kit: ${id} has a collision proxy`, A[id]?.colliders >= 1, A[id]?.colliders);
     ok('kit: B01 door anchor on the ground, in front of the door', A.B01?.door && Math.abs(A.B01.door[1]) < .01 && A.B01.door[2] > 2.2, A.B01?.door);
     ok('kit: B01 door is the game door height', A.B01?.doorH === UNITS.DOOR_HEIGHT, A.B01?.doorH);
@@ -52,6 +52,9 @@ if (want('kit') || want('tile') || want('water')) {
     const trees = Object.keys(A).filter((k) => /^T\d\d$/.test(k));
     ok('kit: all 50 tree concepts build', trees.length === 50, trees.length);
     ok('kit: every tree has a trunk collider and a height in the game\'s tree range', trees.every((id) => A[id].colliders === 1 && A[id].height >= UNITS.TREE_HEIGHT_RANGE[0] && A[id].height <= UNITS.TREE_HEIGHT_RANGE[1]), trees.filter((id) => !(A[id].colliders === 1 && A[id].height >= UNITS.TREE_HEIGHT_RANGE[0] && A[id].height <= UNITS.TREE_HEIGHT_RANGE[1])).map((id) => [id, A[id].height]));
+    const blds = Object.keys(A).filter((k) => /^B\d\d$/.test(k));
+    ok('kit: all 50 building concepts build', blds.length === 50, blds.length);
+    ok('kit: every building has colliders, a door anchor on the ground in front, the game door height, a height from 2 to 16 m', blds.every((id) => A[id].colliders >= 1 && A[id].door && Math.abs(A[id].door[1]) < .01 && A[id].door[2] > 0 && A[id].doorH === UNITS.DOOR_HEIGHT && A[id].height >= 2 && A[id].height <= 16), blds.filter((id) => !(A[id].colliders >= 1 && A[id].door && Math.abs(A[id].door[1]) < .01 && A[id].door[2] > 0 && A[id].height >= 2 && A[id].height <= 16)).map((id) => [id, A[id].door, A[id].height]));
     for (const id of ['T01', 'T02']) ok(`kit: ${id} height in the game's tree range`, A[id]?.height >= UNITS.TREE_HEIGHT_RANGE[0] && A[id].height <= UNITS.TREE_HEIGHT_RANGE[1], A[id]?.height);
     ok('kit: T02 (ancient) bigger than T01 (young)', A.T02?.height > A.T01?.height * 1.3, [A.T01?.height, A.T02?.height]);
     ok('kit: column snaps foot and top', A.kit_column_doric?.snaps.includes('foot') && A.kit_column_doric.snaps.includes('top'), A.kit_column_doric?.snaps);
@@ -95,7 +98,7 @@ if (want('manifest')) {
   ok('manifest: every id past planned is in status.js, and only those', gen.every((id) => STATUS[id]) && Object.keys(STATUS).filter((k) => !k.startsWith('kit_')).every((k) => gen.includes(k)), gen.length);
 }
 
-const TREE_STATE = {}; // per chunk, flag off: [instances, sum x, sum z, colliders] of the vegetation (the on pass must match)
+const TREE_STATE = {}, BLD_STATE = {}; // BLD_STATE: per built feature with houses, flag off: its lots' places and its colliders // per chunk, flag off: [instances, sum x, sum z, colliders] of the vegetation (the on pass must match)
 const GAME = 'index.html?play=1&nohow=1&nosave=1&lang=en&lvl=5&story=ch1&place=elaia&dx=-44.6&dz=-217.6&hour=15';
 for (const mode of ['off', 'on']) {
   if (!want(mode)) continue;
@@ -126,13 +129,35 @@ for (const mode of ['off', 'on']) {
     return { veg, oldGeo, wvuGeo, trees: g.wvu?.treeState ? { split: g.wvu.treeState.split, used: g.wvu.treeState.used.size, kinds: g.wvu.treeState.kinds } : null, ground: g.wvu?.ground ? { ...g.wvu.ground } : null, terr: (() => { let n = 0, m = 0; for (const ch of g.world.chunks.chunks.values()) { if (!ch.mesh) continue; n++; if (ch.mesh.geometry.attributes.aWvA) m++; } return [n, m]; })(), wvu: g.wvu ? { placed: g.wvu.placed, water: g.wvu.water, door: g.wvu.door } : null, names: [...new Set(names)], water: [...water], cols: cols.length, built: !!f?.built,
       road: T.roadAt(x, z), lotsNear, placesNear, people: people.length, npcs, doorGround: g.wvu?.door ? +(g.wvu.door.y - g.world.ground(g.wvu.door.x, g.wvu.door.z)).toFixed(2) : null };
   });
+  // the houses: go to Elaia's market (the town and the farms round it), let them build, then read their lots
+  await page.evaluate(() => { const g = __g; g.teleport ? g.teleport(1150, -172) : g.player.pos.set(1150, g.world.ground(1150, -172), -172); });
+  await page.waitForFunction(() => __g.world.features.some((f) => f.built && (f.lots || []).some((l) => l.type === 'marketStall' && l.built)), null, { timeout: 300000 }).catch(() => {});
+  await sleep(6000);
+  Object.assign(r, await page.evaluate(async () => {
+    const g = __g;
+    const KINDS = ['farmhouse', 'hut', 'marketStall', 'warehouse'], bld = {}, lotsAt = {}; let refit = 0, plain = 0;
+    for (const f of g.world.features) {
+      const L = (f.lots || []).filter((l) => KINDS.includes(l.type)); if (!L.length) continue;
+      lotsAt[f.id] = L.map((l) => [l.type, +l.x.toFixed(2), +l.z.toFixed(2), +(l.ry || 0).toFixed(3)]).join(';');
+      if (!f.built) continue;
+      bld[f.id] = (f.built.colliders || []).map((c) => [c.type, +c.x.toFixed(2), +c.z.toFixed(2), +(c.hw ?? c.r).toFixed(2), +(c.hd ?? 0).toFixed(2), +(c.rot || 0).toFixed(3)].join(',')).sort().join(';');
+      for (const l of L) if (l.built) { if (l.built.p.wvu) refit++; else plain++; }
+    }
+    let same = 0, diff = [];
+    if (g.wvu?.buildings) { const PR = await import('/js/props.js'), CK = await import('/js/citykit.js'); const seen = new Set();
+      for (const f of g.world.features) for (const l of f.lots || []) { if (!KINDS.includes(l.type)) continue; const id = l.args[l.args.length - 1].__wvu, k = l.type + id; if (seen.has(k)) continue; seen.add(k);
+        const S = PR.PROPS[l.type] ? PR.PROPS : CK.KIT, a = S[l.type](...l.args), b = S[l.type].wvuOrig(...l.args.slice(0, -1));
+        if (JSON.stringify(a.colliders) === JSON.stringify(b.colliders) && a.wvu === id) same++; else diff.push(k); } }
+    return { bld, lotsAt, refit, plain, same, diff };
+  }));
   if (mode === 'off') {
     ok('off: g.wvu unset (installer not run)', r.wvu === null, r.wvu);
     ok('off: nothing of js/wvu/ in the scene', r.names.length === 0, r.names);
     ok('off: no chunk carries the upgrade\'s attributes', r.terr[1] === 0, r.terr);
     ok('off: the water is the game\'s own material', !r.water.some((n) => n.startsWith('wvu')), r.water);
     ok('off: the trees are the game\'s own shapes', r.wvuGeo === 0 && r.oldGeo > 0, [r.oldGeo, r.wvuGeo]);
-    Object.assign(TREE_STATE, r.veg);
+    Object.assign(TREE_STATE, r.veg); Object.assign(BLD_STATE, { bld: r.bld, lotsAt: r.lotsAt });
+    ok('off: the houses are the game\'s own (no lot refitted)', r.refit === 0 && r.plain > 0, [r.refit, r.plain]);
   } else {
     ok('on: PoC placed, feature built', r.wvu?.placed && r.built, r);
     ok('on: house, olives, column, yard in the scene', ['wvu:B01_village_house', 'wvu:T01_young_olive', 'wvu:T02_ancient_olive', 'wvu:kit_column_doric', 'wvu:M28_cobblestone_road'].every((n) => r.names.includes(n)), r.names);
@@ -142,6 +167,10 @@ for (const mode of ['off', 'on']) {
     ok('on: local cousins split out (fruit, juniper, autumn oak...)', r.trees?.split > 0, r.trees);
     const keys = Object.keys(r.veg).filter((k) => TREE_STATE[k]);
     if (Object.keys(TREE_STATE).length) ok('on: every tree stands where it stood with the flag off, same colliders (chunks seen both times)', keys.length > 0 && keys.every((k) => r.veg[k][0] === TREE_STATE[k][0] && Math.abs(r.veg[k][1] - TREE_STATE[k][1]) < .5 && Math.abs(r.veg[k][2] - TREE_STATE[k][2]) < .5 && r.veg[k][3] === TREE_STATE[k][3]), keys.filter((k) => JSON.stringify(r.veg[k]) !== JSON.stringify(TREE_STATE[k])).map((k) => [k, r.veg[k].slice(0, 4), TREE_STATE[k].slice(0, 4), Object.keys({ ...r.veg[k][4], ...TREE_STATE[k][4] }).filter((q) => r.veg[k][4][q] !== TREE_STATE[k][4][q]).map((q) => q + ' ' + TREE_STATE[k][4][q] + '>' + r.veg[k][4][q])]).slice(0, 4));
+    ok('on: farmhouses, huts, market stalls and warehouses wear their concept (every built one)', r.refit > 0 && r.plain === 0, [r.refit, r.plain]);
+    ok('on: each refitted kind keeps the game\'s own colliders exactly (one prop per kind and concept)', r.same > 0 && r.diff.length === 0, [r.same, r.diff]);
+    if (BLD_STATE.lotsAt) { const ks = Object.keys(BLD_STATE.lotsAt); ok('on: every house lot where it was (type, place, turn)', ks.length > 0 && ks.every((k) => r.lotsAt[k] === BLD_STATE.lotsAt[k]), ks.filter((k) => r.lotsAt[k] !== BLD_STATE.lotsAt[k]).slice(0, 4)); }
+    if (BLD_STATE.bld) { const ks = Object.keys(BLD_STATE.bld).filter((k) => r.bld[k]); ok('on: the settlements built both times have the same colliders', ks.length > 0 && ks.every((k) => r.bld[k] === BLD_STATE.bld[k]), [ks.length, ks.filter((k) => r.bld[k] !== BLD_STATE.bld[k])]); }
     ok('on: water upgraded round the spot', r.wvu?.water && r.water.includes('wvu:water-M01-M08'), r.water);
     ok('on: door anchor on the ground (within 15 cm)', r.doorGround !== null && Math.abs(r.doorGround) < .15, r.doorGround);
     ok('on: no settlement lot, place, road or NPC near the spot', r.lotsNear === 0 && r.placesNear.length === 0 && r.road > 30 && r.people === 0 && r.npcs === 0, { lots: r.lotsNear, places: r.placesNear, road: r.road, people: r.people, npcs: r.npcs });

@@ -6,6 +6,9 @@
 //   integrated  it is wired into the real world under the flag (where: says where)
 // Each entry: [status, renderPath, where (integrated) or why not]
 const G = 'js/wvu/materials.js MATERIALS (painted, 8 m tile, ground texture array) + js/wvu/terrain.js (ground shader)';
+const BL = 'js/wvu/buildings.js';
+// the kit pieces kitpieces.js builds (kept here as plain names, so the manifest tool reads this file without a browser)
+const KIT_NAMES = ['capital_ionic', 'half_column', 'lintel', 'pediment', 'courtyard_arch', 'colonnade', 'stair_block', 'marble_platform', 'stone_plinth', 'plaster_wall', 'castle_wall_segment', 'gate_arch', 'crenellation', 'balcony', 'door_wood', 'window_blue_shutter', 'roof_ridge', 'roof_tile', 'mosaic_panel', 'temple_floor', 'fountain', 'amphora', 'clay_jar', 'barrel', 'crate', 'market_awning', 'wooden_fence', 'stone_fence', 'torch', 'brazier', 'banner', 'well', 'dock_rope', 'bollard', 'bridge_plank', 'signpost', 'stone_lamp', 'rubble_cluster', 'shrine_pedestal', 'altar', 'statue_plinth'];
 const W = 'js/wvu/water.js (derived from water.js\'s live shader, world-wide)';
 export const STATUS = {
   // water (shader family; validated = compiles in the gallery and in game, no shader errors)
@@ -101,8 +104,21 @@ export const STATUS = {
   T48: ['integrated', 'js/wvu/trees.js', 'the world\'s twisted2'],
   T49: ['integrated', 'js/wvu/trees.js', 'the world\'s titan'],
   T50: ['integrated', 'js/wvu/trees.js', 'twisted (and a third of the dead) trees in DARK'],
-  // Phase 1 kit pieces
-  B01: ['generated', 'js/wvu/house.js', 'PoC spot only'],
-  kit_column_doric: ['generated', 'js/wvu/column.js', 'PoC spot (yard gate)'],
-  kit_column_doric_ruined: ['generated', 'js/wvu/column.js makeDoricColumn({ ruined })', 'PoC spot (beyond the gate)'],
+  // buildings (js/wvu/buildings.js; the world's lots refitted in place by installBuildings: same lot, turn, colliders)
+  B01: ['validated', 'js/wvu/house.js', 'PoC spot only (the world\'s houses are the town style Roy picked, kept)'],
+  ...Object.fromEntries(['B02', 'B03', 'B04'].map((id) => [id, ['integrated', BL, 'the world\'s farmhouses (by the lot\'s seed), inland']])),
+  B05: ['integrated', BL, 'the world\'s huts, inland'],
+  B09: ['integrated', BL, 'every market stall (the town markets)'],
+  B21: ['integrated', BL, 'huts and farmhouses by the sea'],
+  B22: ['integrated', BL, 'the quay warehouses of the harbour towns'],
+  B26: ['integrated', BL, 'market stalls by the sea (the current map has none)'],
+  B41: ['integrated', BL, 'huts and farmhouses in the snow (the current map has none)'],
+  B42: ['integrated', BL, 'farmhouses in the snow (the current map has none)'],
+  B43: ['integrated', BL, 'farmhouses in the snow (the current map has none)'],
+  ...Object.fromEntries(Array.from({ length: 50 }, (_, i) => 'B' + String(i + 1).padStart(2, '0')).filter((id) => !['B01', 'B02', 'B03', 'B04', 'B05', 'B09', 'B21', 'B22', 'B26', 'B41', 'B42', 'B43'].includes(id))
+    .map((id) => [id, ['validated', BL, 'not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy\'s call)']])),
+  // the modular kit (js/wvu/kitpieces.js; inside the buildings above as their parts)
+  kit_column_doric: ['integrated', 'js/wvu/column.js', 'PoC spot (yard gate)'],
+  kit_column_doric_ruined: ['integrated', 'js/wvu/column.js makeDoricColumn({ ruined })', 'PoC spot (beyond the gate)'],
+  ...Object.fromEntries(KIT_NAMES.map((k) => ['kit_' + k, ['validated', 'js/wvu/kitpieces.js', 'a standalone piece; the same parts are in the buildings the world wears']])),
 };

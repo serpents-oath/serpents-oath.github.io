@@ -996,7 +996,7 @@
     "mediterranean_town"
    ],
    "existing": "townhouse / hut",
-   "status": "generated",
+   "status": "validated",
    "renderPath": "js/wvu/house.js makeVillageHouse",
    "dimensions": {
     "height": 4.23,
@@ -1021,7 +1021,7 @@
    "LOD": "one level",
    "textureSet": "kit: plaster, ashlar, rubble, tile, tile2, blue-planks, dark, leaf, bloom, pot (16 texels/m)",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "note": "PoC spot only"
+   "note": "PoC spot only (the world's houses are the town style Roy picked, kept)"
   },
   {
    "assetId": "B02",
@@ -1036,7 +1036,10 @@
     "mediterranean_town"
    ],
    "existing": "townhouse",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's farmhouses (by the lot's seed), inland"
   },
   {
    "assetId": "B03",
@@ -1051,7 +1054,10 @@
     "mediterranean_town"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's farmhouses (by the lot's seed), inland"
   },
   {
    "assetId": "B04",
@@ -1066,7 +1072,10 @@
     "mediterranean_town"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's farmhouses (by the lot's seed), inland"
   },
   {
    "assetId": "B05",
@@ -1081,7 +1090,10 @@
     "mediterranean_town"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's huts, inland"
   },
   {
    "assetId": "B06",
@@ -1096,7 +1108,10 @@
     "mediterranean_town"
    ],
    "existing": "townhouse v0 (court)",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B07",
@@ -1111,7 +1126,10 @@
     "mediterranean_town"
    ],
    "existing": "townTemple",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B08",
@@ -1126,7 +1144,10 @@
     "mediterranean_town"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B09",
@@ -1141,7 +1162,10 @@
     "mediterranean_town"
    ],
    "existing": "marketStall",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "every market stall (the town markets)"
   },
   {
    "assetId": "B10",
@@ -1156,7 +1180,10 @@
     "mediterranean_town"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B11",
@@ -1171,7 +1198,10 @@
     "acropolis_fortified"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B12",
@@ -1186,7 +1216,10 @@
     "acropolis_fortified"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B13",
@@ -1201,7 +1234,10 @@
     "acropolis_fortified"
    ],
    "existing": "watchtower",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B14",
@@ -1216,7 +1252,10 @@
     "acropolis_fortified"
    ],
    "existing": "cityGate",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B15",
@@ -1231,7 +1270,10 @@
     "acropolis_fortified"
    ],
    "existing": "wallTower",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B16",
@@ -1246,7 +1288,10 @@
     "acropolis_fortified"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B17",
@@ -1261,7 +1306,10 @@
     "acropolis_fortified"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B18",
@@ -1276,7 +1324,10 @@
     "acropolis_fortified"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B19",
@@ -1291,7 +1342,10 @@
     "acropolis_fortified"
    ],
    "existing": "citadel",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B20",
@@ -1306,7 +1360,10 @@
     "acropolis_fortified"
    ],
    "existing": "acropolis",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B21",
@@ -1322,7 +1379,10 @@
     "sunny_island"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "huts and farmhouses by the sea"
   },
   {
    "assetId": "B22",
@@ -1338,7 +1398,10 @@
     "sunny_island"
    ],
    "existing": "warehouse (citykit)",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the quay warehouses of the harbour towns"
   },
   {
    "assetId": "B23",
@@ -1354,7 +1417,10 @@
     "sunny_island"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B24",
@@ -1370,7 +1436,10 @@
     "sunny_island"
    ],
    "existing": "shipShed (citykit)",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B25",
@@ -1386,7 +1455,10 @@
     "sunny_island"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B26",
@@ -1402,7 +1474,10 @@
     "sunny_island"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "market stalls by the sea (the current map has none)"
   },
   {
    "assetId": "B27",
@@ -1418,7 +1493,10 @@
     "sunny_island"
    ],
    "existing": "shrine",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B28",
@@ -1434,7 +1512,10 @@
     "sunny_island"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B29",
@@ -1450,7 +1531,10 @@
     "sunny_island"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B30",
@@ -1466,7 +1550,10 @@
     "sunny_island"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B31",
@@ -1482,7 +1569,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B32",
@@ -1498,7 +1588,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B33",
@@ -1514,7 +1607,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B34",
@@ -1530,7 +1626,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B35",
@@ -1546,7 +1645,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B36",
@@ -1562,7 +1664,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B37",
@@ -1578,7 +1683,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B38",
@@ -1594,7 +1702,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B39",
@@ -1610,7 +1721,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B40",
@@ -1626,7 +1740,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B41",
@@ -1642,7 +1759,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "huts and farmhouses in the snow (the current map has none)"
   },
   {
    "assetId": "B42",
@@ -1658,7 +1778,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "farmhouses in the snow (the current map has none)"
   },
   {
    "assetId": "B43",
@@ -1674,7 +1797,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "farmhouses in the snow (the current map has none)"
   },
   {
    "assetId": "B44",
@@ -1690,7 +1816,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B45",
@@ -1706,7 +1835,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B46",
@@ -1722,7 +1854,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B47",
@@ -1738,7 +1873,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B48",
@@ -1754,7 +1892,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B49",
@@ -1770,7 +1911,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   },
   {
    "assetId": "B50",
@@ -1786,7 +1930,10 @@
     "frozen_highlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/buildings.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "not placed: the world has no lot of this kind; adding one is a new building in the world (Rule Zero: Roy's call)"
   }
  ],
  "materials": [
@@ -1981,7 +2128,7 @@
    "status": "integrated",
    "renderPath": "js/wvu/materials.js MATERIALS (painted, 8 m tile, ground texture array) + js/wvu/terrain.js (ground shader)",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "integrated": "OLIVE groves (dry half), SCRUB, wheat and barley fields"
+   "integrated": "OLIVE groves (dry half), SCRUB, the HEROES fields, wheat and barley fields"
   },
   {
    "assetId": "M11",
@@ -2019,7 +2166,7 @@
    "status": "integrated",
    "renderPath": "js/wvu/materials.js MATERIALS (painted, 8 m tile, ground texture array) + js/wvu/terrain.js (ground shader)",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "integrated": "moss patches in the forests; the DARK lands"
+   "integrated": "moss patches in the forests"
   },
   {
    "assetId": "M13",
@@ -2057,7 +2204,7 @@
    "status": "integrated",
    "renderPath": "js/wvu/materials.js MATERIALS (painted, 8 m tile, ground texture array) + js/wvu/terrain.js (ground shader)",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "integrated": "GARDEN, the starting isle, the HEROES fields"
+   "integrated": "GARDEN, the starting isle"
   },
   {
    "assetId": "M15",
@@ -2137,7 +2284,7 @@
    "status": "integrated",
    "renderPath": "js/wvu/materials.js MATERIALS (painted, 8 m tile, ground texture array) + js/wvu/terrain.js (ground shader)",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "integrated": "cracked patches in the SCRUB"
+   "integrated": "cracked patches in the SCRUB and the HEROES fields"
   },
   {
    "assetId": "M19",
@@ -2179,7 +2326,7 @@
    "status": "integrated",
    "renderPath": "js/wvu/materials.js MATERIALS (painted, 8 m tile, ground texture array) + js/wvu/terrain.js (ground shader)",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "integrated": "VOLCANIC biome"
+   "integrated": "VOLCANIC biome (ground and flat rock), the DARK lands (in their own grey-violet)"
   },
   {
    "assetId": "M21",
@@ -2263,7 +2410,7 @@
    "status": "integrated",
    "renderPath": "js/wvu/materials.js MATERIALS (painted, 8 m tile, ground texture array) + js/wvu/terrain.js (ground shader)",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "integrated": "a pebble strip at every sea waterline and river bank on sand"
+   "integrated": "a narrow pebble strip at every sea waterline and river bank on sand"
   },
   {
    "assetId": "M25",
@@ -2577,7 +2724,7 @@
    "status": "integrated",
    "renderPath": "js/wvu/materials.js MATERIALS (painted, 8 m tile, ground texture array) + js/wvu/terrain.js (ground shader)",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "integrated": "rock in the VOLCANIC biome and the DARK lands"
+   "integrated": "steep rock and cliffs in the VOLCANIC biome"
   },
   {
    "assetId": "M40",
@@ -2606,7 +2753,7 @@
    "assetId": "kit_column_doric",
    "category": "modular",
    "name": "Doric column (fluted shaft with entasis, annulets, echinus, abacus, weathered marble, optional stylobate)",
-   "status": "generated",
+   "status": "integrated",
    "renderPath": "js/wvu/column.js makeDoricColumn",
    "dimensions": {
     "height": 3.75,
@@ -2625,7 +2772,7 @@
    "assetId": "kit_column_doric_ruined",
    "category": "modular",
    "name": "Doric column, ruined (broken stump, fallen drums and capital)",
-   "status": "generated",
+   "status": "integrated",
    "renderPath": "js/wvu/column.js makeDoricColumn({ ruined })",
    "collisionShape": "circles (stump, drums, capital)"
   },
@@ -2633,252 +2780,370 @@
    "assetId": "kit_capital_ionic",
    "category": "modular",
    "name": "capital ionic",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_half_column",
    "category": "modular",
    "name": "half column",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_lintel",
    "category": "modular",
    "name": "lintel",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_pediment",
    "category": "modular",
    "name": "pediment",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_courtyard_arch",
    "category": "modular",
    "name": "courtyard arch",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_colonnade",
    "category": "modular",
    "name": "colonnade",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_stair_block",
    "category": "modular",
    "name": "stair block",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_marble_platform",
    "category": "modular",
    "name": "marble platform",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_stone_plinth",
    "category": "modular",
    "name": "stone plinth",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_plaster_wall",
    "category": "modular",
    "name": "plaster wall",
-   "status": "planned",
-   "note": "exists inside B01 (house.js) as parts; to be split out as a standalone kit piece"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_castle_wall_segment",
    "category": "modular",
    "name": "castle wall segment",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_gate_arch",
    "category": "modular",
    "name": "gate arch",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_crenellation",
    "category": "modular",
    "name": "crenellation",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_balcony",
    "category": "modular",
    "name": "balcony",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_door_wood",
    "category": "modular",
    "name": "door wood",
-   "status": "planned",
-   "note": "exists inside B01 (house.js) as parts; to be split out as a standalone kit piece"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_window_blue_shutter",
    "category": "modular",
    "name": "window blue shutter",
-   "status": "planned",
-   "note": "exists inside B01 (house.js) as parts; to be split out as a standalone kit piece"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_roof_ridge",
    "category": "modular",
    "name": "roof ridge",
-   "status": "planned",
-   "note": "exists inside B01 (house.js) as parts; to be split out as a standalone kit piece"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_roof_tile",
    "category": "modular",
    "name": "roof tile",
-   "status": "planned",
-   "note": "exists inside B01 (house.js) as parts; to be split out as a standalone kit piece"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_mosaic_panel",
    "category": "modular",
    "name": "mosaic panel",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_temple_floor",
    "category": "modular",
    "name": "temple floor",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_fountain",
    "category": "modular",
    "name": "fountain",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_amphora",
    "category": "modular",
    "name": "amphora",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_clay_jar",
    "category": "modular",
    "name": "clay jar",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_barrel",
    "category": "modular",
    "name": "barrel",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_crate",
    "category": "modular",
    "name": "crate",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_market_awning",
    "category": "modular",
    "name": "market awning",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_wooden_fence",
    "category": "modular",
    "name": "wooden fence",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_stone_fence",
    "category": "modular",
    "name": "stone fence",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_torch",
    "category": "modular",
    "name": "torch",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_brazier",
    "category": "modular",
    "name": "brazier",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_banner",
    "category": "modular",
    "name": "banner",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_well",
    "category": "modular",
    "name": "well",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_dock_rope",
    "category": "modular",
    "name": "dock rope",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_bollard",
    "category": "modular",
    "name": "bollard",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_bridge_plank",
    "category": "modular",
    "name": "bridge plank",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_signpost",
    "category": "modular",
    "name": "signpost",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_stone_lamp",
    "category": "modular",
    "name": "stone lamp",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_rubble_cluster",
    "category": "modular",
    "name": "rubble cluster",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_shrine_pedestal",
    "category": "modular",
    "name": "shrine pedestal",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_altar",
    "category": "modular",
    "name": "altar",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   },
   {
    "assetId": "kit_statue_plinth",
    "category": "modular",
    "name": "statue plinth",
-   "status": "planned"
+   "status": "validated",
+   "renderPath": "js/wvu/kitpieces.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "note": "a standalone piece; the same parts are in the buildings the world wears"
   }
  ],
  "summary": {
@@ -2935,6 +3200,55 @@
    "T49",
    "T50",
    "B01",
+   "B02",
+   "B03",
+   "B04",
+   "B05",
+   "B06",
+   "B07",
+   "B08",
+   "B09",
+   "B10",
+   "B11",
+   "B12",
+   "B13",
+   "B14",
+   "B15",
+   "B16",
+   "B17",
+   "B18",
+   "B19",
+   "B20",
+   "B21",
+   "B22",
+   "B23",
+   "B24",
+   "B25",
+   "B26",
+   "B27",
+   "B28",
+   "B29",
+   "B30",
+   "B31",
+   "B32",
+   "B33",
+   "B34",
+   "B35",
+   "B36",
+   "B37",
+   "B38",
+   "B39",
+   "B40",
+   "B41",
+   "B42",
+   "B43",
+   "B44",
+   "B45",
+   "B46",
+   "B47",
+   "B48",
+   "B49",
+   "B50",
    "M01",
    "M02",
    "M03",
@@ -2978,7 +3292,48 @@
   ],
   "kitGenerated": [
    "kit_column_doric",
-   "kit_column_doric_ruined"
+   "kit_column_doric_ruined",
+   "kit_capital_ionic",
+   "kit_half_column",
+   "kit_lintel",
+   "kit_pediment",
+   "kit_courtyard_arch",
+   "kit_colonnade",
+   "kit_stair_block",
+   "kit_marble_platform",
+   "kit_stone_plinth",
+   "kit_plaster_wall",
+   "kit_castle_wall_segment",
+   "kit_gate_arch",
+   "kit_crenellation",
+   "kit_balcony",
+   "kit_door_wood",
+   "kit_window_blue_shutter",
+   "kit_roof_ridge",
+   "kit_roof_tile",
+   "kit_mosaic_panel",
+   "kit_temple_floor",
+   "kit_fountain",
+   "kit_amphora",
+   "kit_clay_jar",
+   "kit_barrel",
+   "kit_crate",
+   "kit_market_awning",
+   "kit_wooden_fence",
+   "kit_stone_fence",
+   "kit_torch",
+   "kit_brazier",
+   "kit_banner",
+   "kit_well",
+   "kit_dock_rope",
+   "kit_bollard",
+   "kit_bridge_plank",
+   "kit_signpost",
+   "kit_stone_lamp",
+   "kit_rubble_cluster",
+   "kit_shrine_pedestal",
+   "kit_altar",
+   "kit_statue_plinth"
   ],
   "registry": [
    "M01",
@@ -3072,8 +3427,98 @@
    "T49",
    "T50",
    "B01",
+   "B02",
+   "B03",
+   "B04",
+   "B05",
+   "B09",
+   "B21",
+   "B22",
+   "B26",
+   "B41",
+   "B42",
+   "B43",
+   "B06",
+   "B07",
+   "B08",
+   "B10",
+   "B11",
+   "B12",
+   "B13",
+   "B14",
+   "B15",
+   "B16",
+   "B17",
+   "B18",
+   "B19",
+   "B20",
+   "B23",
+   "B24",
+   "B25",
+   "B27",
+   "B28",
+   "B29",
+   "B30",
+   "B31",
+   "B32",
+   "B33",
+   "B34",
+   "B35",
+   "B36",
+   "B37",
+   "B38",
+   "B39",
+   "B40",
+   "B44",
+   "B45",
+   "B46",
+   "B47",
+   "B48",
+   "B49",
+   "B50",
    "kit_column_doric",
-   "kit_column_doric_ruined"
+   "kit_column_doric_ruined",
+   "kit_capital_ionic",
+   "kit_half_column",
+   "kit_lintel",
+   "kit_pediment",
+   "kit_courtyard_arch",
+   "kit_colonnade",
+   "kit_stair_block",
+   "kit_marble_platform",
+   "kit_stone_plinth",
+   "kit_plaster_wall",
+   "kit_castle_wall_segment",
+   "kit_gate_arch",
+   "kit_crenellation",
+   "kit_balcony",
+   "kit_door_wood",
+   "kit_window_blue_shutter",
+   "kit_roof_ridge",
+   "kit_roof_tile",
+   "kit_mosaic_panel",
+   "kit_temple_floor",
+   "kit_fountain",
+   "kit_amphora",
+   "kit_clay_jar",
+   "kit_barrel",
+   "kit_crate",
+   "kit_market_awning",
+   "kit_wooden_fence",
+   "kit_stone_fence",
+   "kit_torch",
+   "kit_brazier",
+   "kit_banner",
+   "kit_well",
+   "kit_dock_rope",
+   "kit_bollard",
+   "kit_bridge_plank",
+   "kit_signpost",
+   "kit_stone_lamp",
+   "kit_rubble_cluster",
+   "kit_shrine_pedestal",
+   "kit_altar",
+   "kit_statue_plinth"
   ]
  }
 }

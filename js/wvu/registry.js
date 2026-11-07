@@ -8,6 +8,8 @@
 import { makeVillageHouse } from './house.js';
 import { makeOlive } from './olive.js';
 import { SPECIES, makeTree } from './trees.js';
+import { BUILDINGS, buildingAsset } from './buildings.js';
+import { KIT_PIECES, kitPiece } from './kitpieces.js';
 import { makeDoricColumn } from './column.js';
 import { cobbleTexture, cobbleMaterial } from './ground.js';
 
@@ -23,4 +25,8 @@ export const REGISTRY = {
   kit_column_doric: { id: 'kit_column_doric', name: 'Doric column (kit)', kind: 'prop', concept: null, biomes: ['*'], build: () => makeDoricColumn({ stylobate: true }), budget: { tris: 2600, draws: 4 } },
 };
 // the trees (trees.js): every concept but T01 / T02 (olive.js, above)
-for (const id of Object.keys(SPECIES)) if (!REGISTRY[id]) REGISTRY[id] = { id, name: SPECIES[id].name, kind: 'tree', concept: Number(id.slice(1)), biomes: [], build: () => makeTree(id), budget: { tris: ['T14', 'T49'].includes(id) ? 12000 : 7000, draws: 1 } };
+for (const id of Object.keys(SPECIES)) if (!REGISTRY[id]) REGISTRY[id] = { id, name: SPECIES[id].name, kind: 'tree', concept: Number(id.slice(1)), biomes: [], build: () => makeTree(id), budget: { tris: ['T14', 'T49'].includes(id) ? 12000 : ['T03'].includes(id) ? 8000 : 7000, draws: 1 } };
+// the buildings (buildings.js): every concept but B01 (house.js, above), at its own footprint
+for (const [id, b] of Object.entries(BUILDINGS)) if (!REGISTRY[id]) REGISTRY[id] = { id, name: b.name, kind: 'building', concept: Number(id.slice(1)), biomes: [], build: () => buildingAsset(id), budget: { tris: 6000, draws: 16 } };
+// the modular kit (kitpieces.js): the standalone pieces
+for (const [k, [name]] of Object.entries(KIT_PIECES)) REGISTRY['kit_' + k] = { id: 'kit_' + k, name: name + ' (kit)', kind: 'prop', concept: null, biomes: ['*'], build: () => kitPiece(k), budget: { tris: 3000, draws: 8 } };

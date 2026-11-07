@@ -14,6 +14,7 @@ import { upgradedWaterMaterial } from '../js/wvu/water.js';
 import { UNITS } from '../js/wvu/flag.js';
 import { vegKit } from '../js/chunks.js';
 import { TREE_IDS, treeGeometry, treeStats, KIND_MAP } from '../js/wvu/trees.js';
+import { BUILDING_IDS, buildingAsset } from '../js/wvu/buildings.js';
 
 const qs = new URLSearchParams(location.search), view = qs.get('view') || 'lineup';
 const R = createRenderer(document.getElementById('view'));
@@ -55,6 +56,19 @@ if (view === 'lineup') {
     geo.computeBoundingBox(); out.push({ id, ...(old ? { tris: geo.attributes.position.count / 3, height: +geo.boundingBox.max.y.toFixed(2) } : treeStats(id)) });
   });
   target.set(0, 2, 0);
+} else if (view === 'buildings') {
+  // the buildings: ?ids=B01,B02 &cols=5 &gap=16 (metres); V beside the first of each row
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), groundMat); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
+  const ids = (qs.get('ids') || BUILDING_IDS.join(',')).split(','), cols = +(qs.get('cols') || 5), gap = +(qs.get('gap') || 16);
+  const yaw = +(qs.get('yaw') || Math.PI / 4), ax = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), dn = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), rows = Math.ceil(ids.length / cols);
+  ids.forEach((id, i) => {
+    const c = i % cols, r = Math.floor(i / cols); let a;
+    try { a = id.startsWith('kit_') ? REGISTRY[id].build() : buildingAsset(id); } catch (e) { out.push({ id, error: String(e && e.stack || e) }); return; }
+    a.root.position.copy(ax).multiplyScalar((c - (cols - 1) / 2) * gap).addScaledVector(dn, (r - (rows - 1) / 2) * gap * 1.1); a.root.rotation.y = +(qs.get('ry') || 0); scene.add(a.root);
+    if (c === 0) { const v = makeV().root; v.position.copy(a.root.position).addScaledVector(ax, -gap * .45); scene.add(v); }
+    out.push({ id, tris: a.meta.tris, draws: a.meta.draws, colliders: a.colliders.length, anchors: Object.keys(a.anchors || {}), height: a.meta.height, footprint: a.meta.footprint });
+  });
+  target.set(0, 3, 0);
 } else if (view === 'tile') {
   // the 5 x 5 repeat: one plane of 5 x 5 tiles, seen from straight above (no perspective, no light falloff)
   const n = 5, L = n * COBBLE_TILE_M, m = REGISTRY.M28.build().material;
