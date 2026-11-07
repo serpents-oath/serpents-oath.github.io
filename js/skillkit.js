@@ -47,17 +47,20 @@ const P = (x, X, Y, c) => { x.fillStyle = c; x.fillRect(Math.round(X), Math.roun
 // a pixel starburst (impact / flash): 32 px, four long rays, four short, a hot core
 function burstTex(c) {
   return pixTex('burst' + c, 32, 32, (x) => {
-    const hot = '#ffffff', mid = shadeHex(c, 1.25), dk = shadeHex(c, .7);
+    const hot = '#fff6d0', mid = shadeHex(c, 1.25), dk = shadeHex(c, .7); // (reference look: a white-yellow core)
     for (let i = 0; i < 16; i++) { P(x, 16 + i, 16, i < 6 ? hot : i < 11 ? mid : dk); P(x, 16 - i, 16, i < 6 ? hot : i < 11 ? mid : dk); P(x, 16, 16 + i, i < 6 ? hot : i < 11 ? mid : dk); P(x, 16, 16 - i, i < 6 ? hot : i < 11 ? mid : dk); }
     for (let i = 0; i < 9; i++) { const k = i < 4 ? mid : dk; P(x, 16 + i, 16 + i, k); P(x, 16 - i, 16 + i, k); P(x, 16 + i, 16 - i, k); P(x, 16 - i, 16 - i, k); }
     for (let y = -3; y <= 3; y++) for (let X = -3; X <= 3; X++) if (X * X + y * y <= 10) P(x, 16 + X, 16 + y, X * X + y * y <= 3 ? hot : mid);
+      // ember shards flung round it (fixed spots, stepped: the reference look's sparks)
+    for (const [ex, ey, k] of [[-11, -5, 1], [10, -9, 1], [12, 6, 0], [-8, 10, 0], [3, -13, 0], [-13, 3, 0], [6, 12, 1], [-5, -12, 1]]) { P(x, 16 + ex, 16 + ey, k ? mid : dk); if (k) P(x, 16 + ex + 1, 16 + ey - 1, dk); }
   });
 }
 // a pixel ring band (for shockwaves and the telegraph's boundary): stepped bright edge, dark inner rim
-function ringTex(c) {
-  return pixTex('ring' + c, 64, 64, (x) => {
+function ringTex(c, ticks) {
+  return pixTex('ring' + (ticks ? 'k' : '') + c, 64, 64, (x) => {
     for (let y = 0; y < 64; y++) for (let X = 0; X < 64; X++) {
       const r = Math.hypot(X - 31.5, y - 31.5) / 32;
+      if (ticks && r > .66 && r < .74 && Math.floor(Math.atan2(y - 31.5, X - 31.5) / (Math.PI * 2) * 32 + 32) % 2 === 0) { P(x, X, y, shadeHex(c, 1.1)); continue; } // (shockwave rings: a dashed rune band inside the rim)
       if (r > .97 || r < .78) continue;
       P(x, X, y, r > .93 ? shadeHex(c, .55) : r > .88 ? '#ffffff' : r > .83 ? shadeHex(c, 1.2) : shadeHex(c, .8));
     }
@@ -221,7 +224,7 @@ export class Kit {
     return this.add(s, o.life ?? .22, (e, k) => { const q = k < .3 ? k / .3 : 1; s.scale.setScalar(r * (.4 + .6 * q) * (1 + k * .2)); s.material.opacity = k < .5 ? 1 : (1 - k) * 2; });
   }
   shock(pos, o = {}) {
-    const c = o.color || '#ffd8a0', m = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: ringTex(c), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    const c = o.color || '#ffd8a0', m = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: ringTex(c, true), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
     m.material.userData.own = true; m.rotation.x = -Math.PI / 2; m.position.set(pos.x, (o.y ?? this.ground(pos.x, pos.z, pos.y)) + .07, pos.z); m.renderOrder = 6;
     const r0 = o.r0 ?? .4, r1 = o.r1 ?? 3;
     return this.add(m, o.life ?? .45, (e, k) => { const q = 1 - (1 - k) ** 2, r = r0 + (r1 - r0) * q; m.scale.set(r * 2, r * 2, 1); m.material.opacity = (o.opacity ?? 1) * (k < .7 ? 1 : (1 - k) / .3); o.upd?.(e, k, r); });

@@ -21,6 +21,18 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   q_job_war_1 trial, q_job_arc_1 gourds, q_job_mag_1 braziers 2-3, q_oath_rogue sneak, q_oath_mage brazier 2, q_arrows_scythian ranged, q_arrows_hydra venom sacs, q_job_arc_5 scorpion, q_job_rog_3 assassin, q_job_rog_4 flee, q_job_rog_5 argus, q_hermes (each now names its place).
 - **Not changed (needs Roy):** q_rise is never offered online (story chapter never runs); the lesson masters show nothing below level/tier; the Herald's Road gate is told only when it opens.
 - **Test:** `tests/quest_prereqs.mjs` (static, node): places exist, he/en texts, hidden-place rule, from-prev chains, the clarified texts keep their place names.
+## 2026-11-07 — Skills: the reference look in the shared VFX helpers (branch `skillvfx41`, from master 1dc61e5)
+- **Roy (07.11):** "the skills still do not look good ... read the skills MD, I sent references; they MUST stay fast." References:
+  golden crescent slash with a white-yellow core, glowing laurel / Greek-key ground ring flaring under the caster, ember shards.
+- **Changed (look only, central):** `js/fx2d.js`: ground rune ring flare at every non-basic cast (own, remote, trailers), solid
+  crescent slash (core + trailing sparks) for arc skills, ray burst + embers on every skill hit, class tints (warrior bronze-gold,
+  archer green-gold, rogue violet-bronze, wizard blue-violet-gold) and a warm white core in the palette rows, low-tier thinning;
+  `js/skillkit.js`: warmer starburst with ember pixels (flash / impact), dashed rune band on shock rings. `docs/skills/vfx-audit.md`
+  has the audit. NOT changed: any skill record, damage, range, cooldown, cast / recovery / hit time, projectile speed, name, the
+  192-skill brief (a proposal), packs' own looks, hitfx.js, basic-attack trails, CUSTOM bluearc recipe, remotefx pieces, network.
+- **Verified:** `tests/skillvfx.mjs` (all skill records + 96 catalog entries + job table byte-identical to the pre-change hashes in
+  `tests/skillvfx_numbers.json`, campaign and online; no 2D effect longer than before; at most +4 sprites a cast; pool cap;
+  effects CPU a frame vs the old tree); `tests/skillvfx_preview.mjs` makes `previews/skillvfx-before|after.png` and a webm.
 
 ## 2026-11-07 — Boat arrival camera fix and coordinates on the big map (branch `fix40`, from master d957fa2)
 - **Roy (07.11):** (1) after sailing from Prote to Elaia's quay he saw only water until he left and re-entered the area;
