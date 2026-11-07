@@ -3,6 +3,32 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — The masters' villages, their own maps and the job-4 duels in the real online game (branch `integ2`)
+- **Changed:** `main.js`: every online game builds the four villages (`mastervil.js installMasterVillages(g, 'all')`: warrior B,
+  archer C, rogue B, mage A) on the halls' own sites (jobplaces.js HALLS after siteSpot), each master in her own map
+  (masterarea.js) entered from the village; the villagers and the quests' arrow point at the entrance. Dev only: `?mastervil=<job>`
+  one village, `?mastervil=0` the old halls. Campaign untouched (online-only import). The duels: `mastervil.js duelArena` sets
+  `g.masterBossArena`: the arena is `masterArena(key)` (that map's centre and radius); `masterboss.js start` first takes V in
+  through the village's entrance when she is not in the map (the archer: Iphigenia asks in the village; after a win V walks out
+  to her), hides the map's own master while the boss fights. Iaso (the healer's path) has no map: her duel stays on the open
+  ground beside the wizard's village (masterboss.js findArena). Names: the villagers and the duel's phase lines say the short
+  name (Hippolyta, not her title); the gate line's Hebrew forms read the master's own body when her hall NPC is hidden; the
+  arena map's subtitle says Hippolyta (he/en/es); comments Circe/Kallimachos -> Damnameneus/Hippolyta. The rogue gate's
+  cypress is back, beside the gate on its left. The halls' DPS training dummy (16.1) would have gone with the hall build: one
+  stands in each village (`trainDummy`, jobplaces.js `dummyOf` exported). The master's talk is off while her duel runs.
+  Atalanta's bow (`masterrigs.js makeHuntress`, Roy 07.11): it was the wrong way round; turned round its own long axis through
+  the grip (the grip where it was) so the string is toward her and the limbs curve away, .6 rad short of the half turn so the
+  string runs just before her body instead of inside it.
+- **Why:** Roy 07.11: everything approved (looks, names, villages, own maps, duels); make it the real game; the archer master's bow reversed.
+- **Verification:** `tests/mastervil_live.mjs` (new) 25/25. `tests/masterboss.mjs` 31/31 (now fought in the maps),
+  `jobs_places` 73/1 (adapted: a hidden master is talked to as in her map; the Grove's centre and Hecate's paving are the
+  villages' ground now; the one fail, campaign shelves vs master, BASEPLACES), `jobs_tour` 29/0, `questmarks` 41/0,
+  `startisle_flow` 45/0, `startisle_guide` 16/0, `quest_ui` 67/0, `audio33b realms` 4/4. `jobs_warrior` 86/2 to the job-4 quest (an outside browser kill there; `quests shops campaign` again:
+  25/1), `jobs_archer` 87/2 to the ultimates (the same kill; `ults campaign` again: 11/1); the fails are the ones the masterboss
+  entry lists on its base (cast 34/36, Club of Heracles break, Snare Arrow mastery, Scythian set, campaign vs the old BASE_REF).
+  JOBS_RM
+  Sheet: previews/masters-final.png.
+
 ## 2026-11-06 — Trees: a tree kit, more kinds and sizes, denser land (branch `trees`, base 74a9b53)
 - **Changed:** `js/treekit.js` (new): eight Greek species, two shapes each, from the wild's own parts (layered leaf clumps,
   knuckled bark, root flares, the leaf/bark shader): sapling (young broadleaf / young cypress, walk-through), fig, bay laurel,
