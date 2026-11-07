@@ -254,6 +254,31 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   `jobs_rogue` 91 to the quests (browser closed from outside) then `quests campaign` 16/1 (Talaria Dash, campaign ref); `jobs_mage` 176/1 (campaign ref).
   Sheet: previews/masters-final.png.
 
+## 2026-11-07 — Multi-hit lines: skills hit in ticks, numbers stacked (branch `multihit`, base eb0df59)
+- **Changed:** `js/skilllines.js` (new): `LINES`, how many lines a damage skill's main blow lands in (168 skills: ordinary
+  attacks 3-6, fast blades and big finishers 6-8, ultimates 8-15, skills that already rain 7+ blows 1-2); a smaller blow of
+  the same skill by its share squared (at least 1); unlisted skills (Charge, Call Mount, the mage's basic spells, buffs,
+  heals) and every basic weapon blow stay one hit; `lineGap` 45-70 ms. `js/main.js` `hitLines`: the blow's multiplier split
+  evenly over its lines, each line its own crit roll (her chance and crit damage) and ±8% roll, so the expected total is the
+  blow's; the items' pre/post, the weapon's specials, FX2D's star, shove/stun/stagger happen once with the first line
+  (post and specials on the whole amount), lifesteal per line (same total); the later lines are `tick2` + `mline` on the
+  game clock, never dropped by a skill that cuts in. `js/skillcore.js` passes the skill id and the blow's share;
+  old skills are read off her cast. `js/entities.js`: a line's number goes into its column (`o.col`); a later line never
+  shakes the camera, hops or staggers the foe again; `js/boss.js` its flinch once a blow. `js/ui.js` + `style.css`: one
+  column a blow over the foe, lines bottom-up overlapping 6% (Roy: at most 10%), crits styled as crits, the column rises
+  and fades as one, never before its last line is in; a second blow on the same foe starts its own column beside it; the dmgNums setting still hides them.
+  `js/online/authority.js`: a line on another page's monster carries [k, i, n] after the 8 old fields (older pages read
+  the 8), the runner stacks them too and never re-shoves on a later line. No server change (damage is client-side; the
+  totals and the dungeon boss reports are unchanged).
+- **Why:** Roy 07.11: "some damage attacks do ticks, not one hit, like today's MapleStory; numbers one above the other,
+  overlapping at most 10%; each tick crits by the percentages, a high-crit rogue crits most of them."
+- **Verification:** `multihit.mjs` (table, lines, totals crit off/natural, per-line crit 0/50/100% and low vs high crit,
+  procs once, kill once, column geometry, second column, dmgNums off, two pages online: lines relayed, one column on the
+  runner, hit points equal). Regression against master 348660f on a loaded box (load 25-60): attack_looks 150/1 (two mage
+  buffs' looks overlap, no damage); skills_combat: the same checks fail on both (001 cast, budgets 018/096/024, 30-casts
+  budget, the cut checks: casts refused under load), 085 and every damage count pass; skill_economy: the same sql and
+  archer-lesson fails on both; remote_vfx 17/0; skills_cd could not load its base tree page on either (120 s goto timeout).
+  Sheet: previews/multihit.png.
 ## 2026-11-06 — Trees: a tree kit, more kinds and sizes, denser land (branch `trees`, base 74a9b53)
 - **Changed:** `js/treekit.js` (new): eight Greek species, two shapes each, from the wild's own parts (layered leaf clumps,
   knuckled bark, root flares, the leaf/bark shader): sapling (young broadleaf / young cypress, walk-through), fig, bay laurel,

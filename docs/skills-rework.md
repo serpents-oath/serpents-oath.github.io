@@ -127,6 +127,9 @@ tooltip) and in no shop. `?skilldev=1` merges every entry (unready ones play the
   line-of-sight (`losClear`, `blockedAt`).
 * **Damage** `core.strike(c, e, beu, {set, phase, from, heavy, knock, snd, el})`: one blow through `g.hitEnemy`; `set` makes
   it once per foe per set.
+  Roy 07.11: the blow lands in its skill's **lines** (`js/skilllines.js` LINES, lines on the skill's main blow; a smaller
+  blow by its share squared): `main.js hitLines` splits the multiplier evenly, each line rolls crit on its own, procs /
+  specials / shove / stun / stagger happen once with the first line; the numbers stack in one column (`ui.js floatText` col).
 * **DoT** `core.dot(c, e, {kind, n, every, beu, rule, max})`: statuses in `e._sk`; `refresh` restarts the remaining ticks
   (never stacks), `stack` up to `max`. Ticks are discrete: `e.damage(amt, pos, {skill, knock: 0, dot: kind})`, straight to the foe (no crit, no item procs)
   (`entities.js` gives a dot tick its own sound and float, no shake, flinch or stagger).
