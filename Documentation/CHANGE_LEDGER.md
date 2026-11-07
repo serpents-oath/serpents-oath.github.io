@@ -3,6 +3,36 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Playtest v38 fixes: the watch-fire, EXP x1.2, attacks 20% slower, the dash, basic-attack VFX (branch `playtest2`, base a14f652)
+- **Changed:** (1) `js/online/startisle/build.js` buildRuins: the old tower's stump (16 stones at 3.2 m, .7 m colliders each)
+  closed the ring round the watch-fire's brazier, so the level-9 quest step could not be reached on foot; two stones of the
+  low west side (toward the road) are left out, a fallen doorway. (2) `js/pacing.js` LOW_BOOST 1.5 -> 1.2 (EXP up to level
+  10, main.js giveExp, campaign and online); `js/ui.js` the EXP bar's tooltip +20%; `server/supabase/migrations/
+  20261129120000_exp_low_boost_120.sql` replaces `private.exp_level_boost` (1.2 at level 10 and under; the anticheat's EXP
+  log divides by it), `setup.sql` regenerated; PROGRESSION.md. (3) `js/catalog.js` ATK_RATE .8 in ATK_SLOW (1.3 / .8): every
+  basic blow's move and the finisher's pause x1.25, every job and weapon, campaign and online, the player only; attack-speed
+  stats still multiply from there; the skills' cast gate (one basic blow) grows with it; the blow's damage is pinned (what
+  sizes a blow reads the cadence model at BLOW_SLOW 1.3: RB, blowOf, the skill-equal blow, the proc rate, `online/jobarms.js`
+  bow's close blow), only the displayed damage a second follows. (4) `js/weapons.js` SKILLS.dash range 7 -> 4.5 m, its
+  description (he/en/es); `js/skills.js` dash strikes only the first monster passed (nearest the start along the line), once a
+  cast. (5) `js/online/remotefx.js` basic: other players' MELEE basic blows online showed nothing but the pose (only a bow's
+  arrow and a wand's orb were drawn): a short swing arc in the weapon's trail colours on the move's hit frame; `kinds()` for
+  the tests.
+- **Why:** Roy 07.11 after version 38: "the fire quest is impossible, it is exactly inside a blocked stone circle"; "EXP up to
+  level 10 120% instead of 150%"; "make the attacks 20% slower"; "the DASH must be shorter and must not hit several monsters
+  together"; "sometimes you don't see the VFX of the normal attacks".
+- **Verification:** new `tests/startisle_fire.mjs` 6/6 (a grid path with her radius from 9 m west reaches the brazier, she
+  walks in with moveBy, the game offers the watch-fire, lighting it moves the quest on; 0/4 before the fix), `attack_rate.mjs`
+  26/26, `attack_vfx.mjs` 58/58 (ten weapons x campaign/online x standing/walking x press cadence x a wolf in front: every blow
+  of hers drew its trail or ring; the shield bash cuts none by design), `dash_skill.mjs` 10/10; existing `quest_exp.mjs`
+  formula+sql 14/14 and game 20/20 (local Postgres), `anticheat.mjs sql` 118/1 (the one failure is its stale allowlist of
+  migration names after the rules, failing on master too), `attack_speed.mjs` 17/17 (the bow's combo 2.1 -> 2.58 s, every
+  weapon within 7% of it), `motion.mjs` 26/26, `remote_vfx.mjs` 17/17, `skill_economy.mjs` model/curve/sources/pace 25/25,
+  `startisle_flow.mjs` (see the hand-back). `make-setup.mjs --check` clean. Preview: `previews/playtest2.png`.
+- **Not changed:** the skills_v2 catalogue's own dashes (different skills), the charged strike's length, monsters' attack
+  speed, the island's quest EXP (expMul) — with x1.2 she reaches the letter's level 8 a little later (the flow test's extra
+  kills), a question for Roy.
+
 ## 2026-11-07 — Trailer music in the launcher, with a mute button (branch `trailer`, base eb0df59)
 - **Changed:** `tools/trailer-music.mjs` (new): the trailer track as code, rendered offline through WebAudio in Chromium
   (OfflineAudioContext, 48 kHz stereo, compressor + lookahead limiter, peaks at -1 dBFS, a 3 s tail folded onto the start
