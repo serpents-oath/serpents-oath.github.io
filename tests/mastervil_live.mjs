@@ -9,6 +9,7 @@
 //   * the duel (g.masterBoss.start, the quest on its last step): it runs inside that master's map, the arena centre and radius
 //     masterArena's, V and the boss inside it, the map's own master hidden while it lasts and back after; the archer's starts in
 //     the village (Iphigenia asks there) and goes in by the entrance; the healer's path (Iaso) stays on open ground (no map)
+//   * the hall's DPS training dummy stands in each village
 //   * the campaign builds none of it
 //   PORT=9796 node tests/mastervil_live.mjs        (serves the folder itself)
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
@@ -35,6 +36,8 @@ try {
       try { for (const F of VL.inside.folk) { const it = F.it; if (it.cond()) await it.onUse(); } } finally { g.S.say = s0; }
       out.lines = said.map((l) => ({ he: l.he, en: l.en, es: l.es }));
       out.goal = g.markTarget && Math.hypot(g.markTarget.x - VL.inside.door.x, g.markTarget.z - VL.inside.door.z) < .01;
+      const D = (g.dummies || []).find((d) => Math.hypot(d.pos.x - VL.hall.x, d.pos.z - VL.hall.z) < 25); // (the hall's DPS dummy, kept in the village)
+      if (D) { D.damage(100, null, {}); out.dps = D.dps() > 0; }
       return out;
     }, [job, key]);
     const fem = job === 'warrior' || job === 'archer', he = a.lines.map((l) => l.he).join(' | '), en = a.lines.map((l) => l.en).join(' | ');
@@ -42,6 +45,7 @@ try {
     const enOk = fem ? /\bShe\b/.test(en) && !/\bHe\b/.test(en) : /\bHe\b/.test(en) && !/\bShe\b/.test(en);
     const nameOk = !/Kallimachos|Circe|קלימכוס|קירקה|Queen of the Amazons|מלכת האמזונות/.test(he + en + a.lines.map((l) => l.es).join(''));
     ok(`${job}: the master is not in the village, the quests' "where" is its entrance, three villagers point there`, a.hidden && a.posAtDoor && a.folk === 3 && a.lines.length === 3 && a.goal, { ...a, lines: undefined });
+    ok(`${job}: the hall's training dummy (DPS meter) stands in the village`, a.dps === true, a.dps);
     ok(`${job}: the villagers' lines name the master shortly and by gender (he/en/es)`, heOk && enOk && nameOk && a.lines.every((l) => l.he && l.en && l.es), { he, en });
 
     // ---- the entrance takes V into the master's own map, the master stands there; out again to the village
