@@ -304,16 +304,21 @@ const CAST = {
       }
     };
   },
-  // Hermes' Stride: 7 m dash that strikes everything passed
+  // Hermes' Stride: a 4.5 m dash that strikes the FIRST monster passed (Roy 07.11, v38: "shorter in distance, and must not
+  // hit several monsters together"; it was 7 m and struck everything passed). Of the foes within the dash's width on a
+  // step, the one nearest the start along the line is the one struck; then no more this cast.
   dash(g, p, s) {
-    const hit = new Set(); let moved = 0;
+    let hit = null, moved = 0; const x0 = p.pos.x, z0 = p.pos.z;
     p.inv = Math.max(p.inv || 0, s.dur + .1);
     g.skillFx.windTrail(p, s.dur * .9);
     return (dt, t) => {
       if (t < .1 || t > .86 || moved >= s.range) return;
       const [fx, fz] = fwd(p), step = Math.min(s.range - moved, s.range / (s.dur * .74) * dt);
       if (!p.moveBy(fx * step, fz * step)) moved = s.range; else moved += step;
-      for (const e of foes(g, p.pos.x, p.pos.z, s.width)) { if (hit.has(e)) continue; hit.add(e); g.hitEnemy(e, s.power, false, p.pos); }
+      if (hit) return;
+      let best = null, bd = Infinity;
+      for (const e of foes(g, p.pos.x, p.pos.z, s.width)) { const d = (e.pos.x - x0) * fx + (e.pos.z - z0) * fz; if (d < bd) { bd = d; best = e; } }
+      if (best) { hit = best; g.hitEnemy(best, s.power, false, p.pos); }
     };
   },
   // Cyclone of Ares: three hits all around

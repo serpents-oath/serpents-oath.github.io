@@ -890,9 +890,9 @@ const skillTable = (t) => { for (const k of Object.keys(t)) cdShort(t[k]); retur
 export const SKILLS = skillTable(Object.fromEntries([
   K('dash', '#7fd8ff', '#1e3a5a', 12, 5, 'light', 'dash', .4, 3,
     { he: 'הצעד של הרמס', en: "Hermes' Stride" },
-    { he: 'זינוק של 7 מטרים על עקבים מכונפים, פוגע בכל מי שבדרך.', en: 'Dash 7 m on winged heels, striking everything in your path.' },
+    { he: 'זינוק של 4.5 מטרים על עקבים מכונפים, פוגע במפלצת הראשונה שבדרך.', en: 'Dash 4.5 m on winged heels, striking the first monster in your path.', es: 'Un salto de 4,5 m con talones alados que golpea al primer monstruo en tu camino.' },
     { he: 'מקדש הדרכים של הרמס', en: "Hermes' crossroads shrine" },
-    { power: 1.5, range: 7, width: 1.5 }),
+    { power: 1.5, range: 4.5, width: 1.5 }), // Roy 07.11 (v38): 4.5 m (was 7) and one monster, the first passed (skills.js dash)
   K('whirl', '#ff5a3a', '#4a1a14', 20, 8, null, 'whirl', 1.5, 3,
     { he: 'הסופה של ארס', en: 'Cyclone of Ares' },
     { he: 'סופת להבים: שלושה סיבובים וחמש מכות סביבך בכל הכיוונים.', en: 'A storm of steel: three turns and five hits all around you.' },
