@@ -1732,7 +1732,7 @@ export function createUI(root) {
   // column over the foe, each a step above the last (overlapping 6% of its height: Roy's "at most 10%"), crits styled as crits;
   // the column rises and fades as one, as a number does. Another blow on the same foe while one is still up starts its own
   // column a little beside it (COL_DX), so two never merge.
-  const cols = new Map(), COL_DX = [0, 52, -52, 104, -104]; // (52 px: a five-digit number's width, so two columns never read as one) let colFrame = 0; // (colFrame: frames drawn, ui.update)
+  const cols = new Map(), COL_DX = [0, 52, -52, 104, -104]; let colFrame = 0; // (52 px: a five-digit number's width, so two columns never read as one; colFrame: frames drawn, ui.update)
   const column = (x, y, c) => {
     const n = Math.max(1, c.n | 0), gap = lineGap(n) * 1000, i = Math.max(0, c.i | 0);
     let C = cols.get(c.k);
