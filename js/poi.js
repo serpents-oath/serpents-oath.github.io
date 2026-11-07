@@ -2707,8 +2707,9 @@ export function registerPOIs(g) {
   // weapons stay slung in town (main.js g.townPeace); the spawner can use it to keep monsters out. pad widens it (m).
   g.townAt = (x, z, pad = 0) => {
     if (g.world?.realm) return null;
-    for (const S of towns) {
-      const d = Math.hypot(x - S.cx, z - S.cz); if (d > S.r + 30 + pad) continue;
+    for (const S of towns) { // (perf3 07.11: asked twice a step by every monster, overworld.js walkable; a town plainly too far is passed over without the square root. Same answer.)
+      const dx = x - S.cx, dz = z - S.cz, lim = S.r + 30 + pad; if (Math.abs(dx) > lim || Math.abs(dz) > lim) continue;
+      const d = Math.hypot(dx, dz); if (d > lim) continue;
       if (d < (S.rwAt ? S.rwAt(x, z) + 2 : S.vR ?? S.r * .85) + pad) return S;
     }
     return null;

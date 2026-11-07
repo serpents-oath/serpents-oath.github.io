@@ -1253,6 +1253,25 @@ function usePotion(kind, pid) {
   syncHud(true);
 }
 
+// the actor pairs within reach of a shove (see the loop): cells of PP_CELL m, each actor's index filed by where it stands,
+// then for every actor (in order) the later ones in its own and the eight cells about it, ascending. Nothing is kept between
+// frames but the arrays (no garbage per frame).
+const PP_CELL = 6, ppMap = new Map(), ppPool = [], ppNear = [];
+function pushPairs(actors, fn) {
+  const n = actors.length;
+  if (n < 24) { for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) fn(actors[i], actors[j]); return; } // (a handful: the plain loop is cheaper than the filing)
+  for (const l of ppMap.values()) { l.length = 0; ppPool.push(l); } ppMap.clear();
+  const keyOf = (a) => (Math.floor(a.pos.x / PP_CELL) + 32768) * 65536 + (Math.floor(a.pos.z / PP_CELL) + 32768);
+  for (let i = 0; i < n; i++) { const a = actors[i]; if (!a) continue; const k = keyOf(a); let l = ppMap.get(k); if (!l) { l = ppPool.pop() || []; ppMap.set(k, l); } l.push(i); }
+  for (let i = 0; i < n; i++) {
+    const a = actors[i]; if (!a) continue;
+    const cx = Math.floor(a.pos.x / PP_CELL) + 32768, cz = Math.floor(a.pos.z / PP_CELL) + 32768; ppNear.length = 0;
+    for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) { const l = ppMap.get((cx + ox) * 65536 + cz + oz); if (l) for (let q = 0; q < l.length; q++) if (l[q] > i) ppNear.push(l[q]); }
+    if (ppNear.length > 1) ppNear.sort((x, y) => x - y);
+    for (let q = 0; q < ppNear.length; q++) fn(a, actors[ppNear[q]]);
+  }
+}
+
 let mapT = 0; // nopause: the open map's arrow is moved five times a second
 const capSt = { last: 0 };
 function loop() {
@@ -1366,14 +1385,19 @@ function loop() {
     stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || (talk && !danger) || (p.dead && !!g.deathFx?.active)); // (fallen: nothing in her hands to drive into the ground as she goes down, deathfx.js)
   }
   // actors push each other apart
+  // Perf (perf3 07.11: CPU-bound with 300-450 monsters): the pairs were every actor against every other (100k pairs a frame
+  // at 450), nearly all of them more than 3 m apart. Now each actor is filed in a 6 m cell and only the actors of the
+  // neighbouring cells are looked at: the same pairs in the same order (i before j, j ascending) as the plain double loop,
+  // so the shoves come out the same; a pair never nearer than 3 m is the only kind left out, and that one was skipped anyway
+  // (a shove moves an actor under 1.5 m, so the cells are judged by where everyone stood as the loop began).
   const actors = [p, ...g.allies, ...g.enemies], px0 = p?.pos.x, pz0 = p?.pos.z;
-  for (let i = 0; i < actors.length; i++) for (let j = i + 1; j < actors.length; j++) {
-    const a = actors[i], b = actors[j]; if (!a || !b || a.mounted || a.boat || a.ghostly || b.ghostly) continue; // round 22: RISE's risen push nobody
+  pushPairs(actors, (a, b) => {
+    if (!a || !b || a.mounted || a.boat || a.ghostly || b.ghostly) return; // round 22: RISE's risen push nobody
     const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
-    if (Math.abs(dx) > 3 || Math.abs(dz) > 3) continue;
+    if (Math.abs(dx) > 3 || Math.abs(dz) > 3) return;
     const d = Math.hypot(dx, dz), m = a.radius + b.radius;
     if (d > 0 && d < m) { const push = (m - d) / 2; if (a !== p || a.roll < 0) { a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; if (a !== p) g.world.resolve?.(a.pos, a.radius); } b.pos.x += dx / d * push; b.pos.z += dz / d * push; g.world.resolve?.(b.pos, b.radius); } // a shove never ends inside a wall
-  }
+  });
   // round 33 (physics): a shove moves her under the same rules as a step (never into a wall, up a cliff or off the ground)
   if (p && !p.mounted && !p.boat && (p.pos.x !== px0 || p.pos.z !== pz0)) {
     const dx = p.pos.x - px0, dz = p.pos.z - pz0; p.pos.x = px0; p.pos.z = pz0;
