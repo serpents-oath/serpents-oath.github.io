@@ -24,6 +24,33 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Verification:** `trees.mjs` 26/26, `chunk_worker.mjs` 45/0 (worker = page, bit for bit), `city_exits.mjs`
   28/0, `startisle_flow.mjs` 45/0; `npc_overlap.mjs` 11/1: online Rhodos' priest of Aeolus inside a prop, the same
   failure on master (pre-existing, not trees). Sheet: previews/trees.png.
+## 2026-11-06 — FX2D for every skill, on by default (branch `fx2d`)
+- **Changed:** `js/fx2d.js` became a data-driven kit: the atlas holds tones, a palette row per skill (its `color`/`bg` +
+  an element accent) colours them; `recipeOf(id)` picks the shape (arc/ring/burst/proj/line/bolt/dash/aura, as
+  `online/remotefx.js`) and the element (catalog `el`; `ELEMENT` for the book/first skills; id/name words; hue) whose
+  motifs it lays out (flames+embers, bolts+sparks, shards, drops, bubbles, leaves, rocks+dust, streaks, runes, twinkles,
+  ink smoke), sized by reach, ultimates x1.3 and more. `skills.js castSkill` calls `g.fx2d.cast` on all three cast paths
+  (a cut cast drops what had not shown), `main.js hitEnemy` gives a skill's blow an impact star (throttled), other
+  players' casts too (`remotefx.js`, half, near the camera). Prometheus' Arc toned down (3 flames, 10 sparks, half-dissolved
+  speed lines). One pool of 256 sprites, one draw call; a cast's budget shrinks as the pool fills. Mage basic spells and
+  plain swings get no 2D (noise on every blow; hitfx.js marks swings). Pref `fx2d` (default on), Settings > Display
+  button (he/en/es); `?fx2d=0/1` overrides for one page.
+- **Why:** Roy 06.11 on the bluearc attempt: "looks great, a bit more subtle, run this concept on all our skills".
+- **Verification:** `attack_looks.mjs` (all jobs) 151/0, `skills_cd` 26/0, `settings_v2` 58/0 (new button), `remote_vfx`
+  17/0; `skill_economy` 114/21 = master's same 21 (lesson-walk + setup.sql checks); `skills_combat` 209/9: 8 are master's
+  own (budget / cut, slow headless frames), `037` (Focus vs 18% buff) not reached by the master run (crashed earlier).
+  Every skill cast once with the layer on: 154 campaign + 91 job skills, all show it except heal_breath_of_asclepius
+  (not cast on the Hecate path the capture used). Sheets: previews/fx2d-all-1..7.png; clip: previews/fx2d-bluearc.gif.
+## 2026-11-06 — FX2D: a hand-drawn 2D effect layer, first attempt on Prometheus' Arc (branch `fx2d`)
+- **Changed:** `js/fx2d.js` (new): camera-facing flat sprites drawn pixel by pixel on one canvas atlas (hard alpha, a
+  limited palette per skill, thin ink outline), moved and switched on a 12 fps beat, one pooled InstancedMesh (160
+  sprites, one draw call). First skill: Prometheus' Arc (`skillbook.js bluearc`: `g.fx2d?.bluearc`, `g.fx2d?.impact` per
+  foe struck): speed lines outside the 3D arc, flame licks, spark streaks + amber embers, ink smoke, impact stars.
+  `main.js`: installs it only when `fx2dOn()` and updates it after `skillFx`. Off by default; `?fx2d=1` turns it on
+  (remembered as localStorage `so.fx2d`), `?fx2d=0` off.
+- **Why:** Roy 06.11 (a frame from Arcane): try 2D elements around one of V's skills; if it looks good, all skills.
+- **Verification:** `tests/attack_looks.mjs warrior` 29/29 (one earlier run had a pose-drift fail on `war_heracles_club`,
+  not touched here; the next run passed, and master's tree passed). Preview: previews/fx2d-bluearc.gif + .png (before/after).
 ## 2026-11-06 — Quest marks: gold '!', gold '?', grey '?', and the arrow for things (branch `questmarks`)
 - **Changed:** `js/marks.js` HeadMarks: one mark a person, three kinds: '!' (gold, pulsing: a new quest at her level),
   '?' (gold, pulsing: done, the reward / the step ends with her), 'wait' (grey, still '?': under way); the dim '!' + level

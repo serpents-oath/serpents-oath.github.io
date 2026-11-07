@@ -9,6 +9,7 @@
 //   zoomInvert  the mouse wheel zooms the other way round
 //   shake       the camera's shakes and jolts on heavy blows (main.js, where they are applied)
 //   dmgNums     the numbers over the heads (damage dealt and taken, blocked); EXP, healing and level-ups still show
+//   fx2d        the hand-drawn 2D effects over the skills (fx2d.js, Roy 06.11; ?fx2d=0/1 overrides it for one page)
 //   aimHint     the small aim mark on the ground at the cursor while a skill key or a bow / staff is held (mouseaim.js)
 //   fpsCap      at most this many frames a second (0: Unlimited); the main loop skips frames over it. Roy 05.11: any whole
 //               number from FPS_RANGE (30-360) the player sets (Settings > Display, fpsopts.js), not only the old 30/60/120
@@ -21,7 +22,7 @@
 //   aimAssist   'off' | 'low' | 'std': the gentle pull toward a foe in a narrow cone where she already faces or aims, for the
 //               controller and Keyboard only (never Mouse and keyboard; aimassist.js). Standard by default
 const KEY = 'so_prefs';
-export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
+export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std' });
 export const PAD_LAYOUTS = ['standard', 'triggers'];
 export const AIM_ASSIST = ['off', 'low', 'std'];
@@ -81,6 +82,8 @@ export const PREF_TEXT = {
   shakeOff: { he: 'רעידות מסך: כבויות', en: 'Screen shake: Off', es: 'Temblor de pantalla: no' },
   dmgOn: { he: 'מספרי נזק: מוצגים', en: 'Damage numbers: On', es: 'Números de daño: sí' },
   dmgOff: { he: 'מספרי נזק: מוסתרים', en: 'Damage numbers: Off', es: 'Números de daño: no' },
+  fx2dOn: { he: 'אפקטים מצוירים לכישורים: מופעלים', en: 'Hand-drawn skill effects: On', es: 'Efectos dibujados de habilidades: sí' },
+  fx2dOff: { he: 'אפקטים מצוירים לכישורים: כבויים', en: 'Hand-drawn skill effects: Off', es: 'Efectos dibujados de habilidades: no' },
   cap: { he: 'הגבלת FPS: ', en: 'Frame rate limit: ', es: 'Límite de FPS: ' },
   capNone: { he: 'ללא', en: 'None', es: 'Sin límite' },
   aimOn: { he: 'סימן כוונה על הקרקע: מופעל', en: 'Aim mark on the ground: On', es: 'Marca de puntería en el suelo: sí' },

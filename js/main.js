@@ -104,6 +104,7 @@ import { initItems } from './passives.js'; // round 33: the equipment's passives
 import { EQUIP_TEXT } from './catalog.js';
 import * as SAT from './satchel.js'; // Roy 29.10: the satchel's slots per tab (48, rows bought up to 96)
 import { translateSettingsRow } from './online/translate.js'; // Roy 30.10: spontaneous translation (online only)
+import { installFx2d } from './fx2d.js'; // FX2D: the hand-drawn 2D effect layer over the skills (on by default, prefs fx2d)
 import { skillsV2On } from './skillsv2/flags.js'; // SKILLS V2: the switch (off by default; Documentation/skills-v2/MIGRATION.md)
 
 const canvas = document.getElementById('view');
@@ -335,6 +336,7 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   let amount = dmg;
   // round 33: the worn sets' and the weapon family's effect on this blow (passives.js)
   const info = { heavy, crit, fin: !!extra.fin, skill: !!extra.skill };
+  if (extra.skill && !extra.tick2) g.fx2d?.hit(e, extra); // FX2D: a skill's blow gets the 2D impact star (fx2d.js)
   if (g.items && !extra.tick2) { const P = g.items.pre(e, info); amount = amount * P.mul + P.add; }
   // an old weapon dulls against monsters far above it (see weaponEdge); say so now and then
   const edge = weaponEdge(W, e.level || 1); amount *= edge;
@@ -1385,6 +1387,7 @@ function loop() {
   g.cfx.update(dt, R.camera);
   g.hitFx?.update(dt); // v31b (hitfx.js)
   g.skillFx.update(dt, R.camera);
+  g.fx2d?.update(dt, R.camera); // FX2D: the hand-drawn 2D effect layer (fx2d.js)
   g.vehicles.update(dt);
   g.poi?.update?.(dt);
   faceTalk(dt);
@@ -2304,6 +2307,7 @@ function togglePause(tab, mode) {
       ${fpsHtml()}${vsyncHtml()}
       <button class="slab ghost" data-a="shake" aria-pressed="${pref('shake')}">${t(pref('shake') ? PREF_TEXT.shakeOn : PREF_TEXT.shakeOff)}</button>
       <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>
+      <button class="slab ghost" data-a="fx2d" aria-pressed="${pref('fx2d')}">${t(pref('fx2d') ? PREF_TEXT.fx2dOn : PREF_TEXT.fx2dOff)}</button>
       <button class="slab ghost" data-a="aimhint" aria-pressed="${pref('aimHint')}">${t(pref('aimHint') ? PREF_TEXT.aimOn : PREF_TEXT.aimOff)}</button>`)}
     ${pane('camera', `<fieldset class="volbox cambox"><legend>${t(PREF_TEXT.camera)}</legend>
       <button class="slab ghost" data-a="camlock" aria-pressed="${pref('camLock')}">${t(pref('camLock') ? PREF_TEXT.lockOn : PREF_TEXT.lockOff)}</button>
@@ -2324,6 +2328,7 @@ function togglePause(tab, mode) {
   flip('zoominv', 'zoomInvert', PREF_TEXT.invOn, PREF_TEXT.invOff);
   flip('shake', 'shake', PREF_TEXT.shakeOn, PREF_TEXT.shakeOff);
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
+  flip('fx2d', 'fx2d', PREF_TEXT.fx2dOn, PREF_TEXT.fx2dOff); // Roy 06.11: the 2D effects over the skills (fx2d.js)
   flip('aimhint', 'aimHint', PREF_TEXT.aimOn, PREF_TEXT.aimOff);
   if (!input.touch) wirePadSet(o, drawPad); // Roy 05.11: Settings > Controls > Controller
   wireFps(o, () => audio.sfxPlay('ui')); // Roy 05.11: Unlimited, or a limit of her own (fpsopts.js)
@@ -2665,6 +2670,7 @@ async function startGame(sv) {
   g.world = new World(g.scene, { hour: sv.hour ?? 8.5 });
   g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.skillCore.onTray = (list) => g.expPotion.tray(list, (l) => renderTray(l, iconFor)); /* (exppotion.js: its clock and HUD tile ride this beat) */ if (skillsV2On()) import('./skillsv2/install.js').then((m) => m.installSkillsV2(g)).catch((e) => console.warn('skillsv2', e)); /* SKILLS V2 (off by default, ?skillsv2=1): the Buff Bar and the buffs' looks (js/skillsv2/install.js) */ g.proj = new Projectiles(g); g.weather = new Weather(g);
   g.deathFx = DeathFx(g);
+  installFx2d(g); // FX2D (Roy 06.11): the hand-drawn 2D layer over the skills (fx2d.js; Settings > Display, ?fx2d=0/1)
   installHitFx(g); // v31b (hitfx.js): the hit effect, five styles (?hitfx=1..5)
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places

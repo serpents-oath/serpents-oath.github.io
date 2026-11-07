@@ -132,6 +132,7 @@ export function castSkill(g, id) {
     if (s.onCast(g, p, s) === false) return false;
     H.mp -= s.mana || 0; H.cds[id] = s.cd || 0; g.syncHud?.(true);
     g.onSkillCast?.(id, null); // (BETA ONLINE: the others draw its light, online/remotefx.js)
+    g.fx2d?.cast(id, p, null); // the hand-drawn 2D layer (fx2d.js)
     return true;
   }
   // round 30 (Roy): a blessing she casts on the move (Atropos' Edge, Skin of Stone): no stop, no pose, no turn; she keeps walking
@@ -146,6 +147,7 @@ export function castSkill(g, id) {
     (g.updaters || []).push({ fn: (dt) => { if (p.dead) return false; k = Math.min(1, k + dt / dur); tick?.(dt, k); return k < 1; } });
     g.syncHud?.(true);
     g.onSkillCast?.(id, g.nearestEnemy?.(p.pos, (s.aim || 8) * adaptFor(H, itemInfo).reach));
+    g.fx2d?.cast(id, p, null);
     return true;
   }
   // round 31 (Roy): every skill is cast on the move, and mid-swing too (the swing gives way); not mid-roll, mid-skill or mid-draught
@@ -179,6 +181,7 @@ export function castSkill(g, id) {
   p.skillTick = tick && ((dt, t) => { if (tok.cancelled) return; if (fx) fx.owner = tok; try { return tick(dt, t); } finally { if (fx) fx.owner = null; } });
   g.syncHud?.(true);
   g.onSkillCast?.(id, tgt);
+  g.fx2d?.cast(id, p, tgt, { tok }); // the hand-drawn 2D layer (fx2d.js: its recipe from the skill's data)
   return true;
 }
 
