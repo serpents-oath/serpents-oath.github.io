@@ -241,6 +241,12 @@ html[lang="he"] .sech { letter-spacing: 0; }
 .t-langw { position: relative; display: flex; align-items: center; -webkit-app-region: no-drag; }
 .globe { width: 14px; height: 14px; flex: none; fill: var(--gold); shape-rendering: crispEdges; }
 .t-lang[aria-expanded="true"] { background: rgba(255, 255, 255, .14); color: var(--gold); }
+/* (Roy 07.11) the trailer music's mute: the globe's pill with a pixel speaker; the crossed one while muted */
+.t-mus { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 28px; border-radius: var(--rad-btn); color: var(--gold); background: rgba(255, 255, 255, .06); transition: background .12s; }
+.t-mus:hover { background: rgba(255, 255, 255, .12); }
+.t-mus svg { width: 14px; height: 14px; fill: currentColor; shape-rendering: crispEdges; }
+.t-mus .i-mus-off { display: none; } .t-mus[aria-pressed="false"] .i-mus-on { display: none; } .t-mus[aria-pressed="false"] .i-mus-off { display: block; }
+.t-mus[aria-pressed="false"] { color: var(--tx-2); }
 .lmenu { position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; min-width: 150px; display: grid; gap: 2px; padding: 6px; border-radius: var(--rad-box);
   background: var(--tip); box-shadow: 0 0 0 1px var(--edge), 0 14px 32px rgba(0, 0, 0, .6); animation: lm .14s ease-out; }
 .lopt { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 12px 6px 10px; border-radius: 8px; text-align: start; color: var(--tx); font: 600 14px/1.2 var(--font-body); }

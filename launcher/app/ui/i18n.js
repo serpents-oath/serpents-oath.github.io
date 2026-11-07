@@ -3,6 +3,7 @@ window.SO_TEXT = {
   en: {
     launcher: 'Launcher', lang: 'English', lang_aria: 'Language: English. Change the language of the launcher and the game', lang_first: 'You can change it later from the globe at the top. The game uses the same language.',
     w_min: 'Minimize', w_max: 'Maximize', w_restore: 'Restore', w_close: 'Close launcher',
+    music_on: 'Music is on. Mute the music', music_off: 'Music is off. Play the music',
     campaign: 'CAMPAIGN', install: 'INSTALL', resume: 'RESUME INSTALLATION', repair: 'REPAIR', updating: 'UPDATING', installing: 'INSTALLING', checking: 'CHECKING',
     // Roy 28.10: DOWNLOAD when the game is not there yet, UPDATE when a newer version is out, CAMPAIGN when up to date
     download: 'DOWNLOAD', downloading: 'DOWNLOADING', update: 'UPDATE', sub_update: 'Version {v} is available',
@@ -77,6 +78,7 @@ window.SO_TEXT = {
   he: {
     launcher: 'משגר', lang: 'עברית', lang_aria: 'שפה: עברית. החלפת השפה של המשגר ושל המשחק', lang_first: 'אפשר להחליף אותה אחר כך מהגלובוס למעלה. המשחק משתמש באותה שפה.',
     w_min: 'מזעור', w_max: 'הגדלה', w_restore: 'שחזור גודל', w_close: 'סגירת המשגר',
+    music_on: 'המוזיקה פועלת. השתקת המוזיקה', music_off: 'המוזיקה מושתקת. הפעלת המוזיקה',
     campaign: 'קמפיין', install: 'התקנה', resume: 'המשך התקנה', repair: 'תיקון', updating: 'מעדכנים', installing: 'מתקינים', checking: 'בודקים',
     download: 'הורדה', downloading: 'מורידים', update: 'עדכון', sub_update: 'גרסה {v} זמינה',
     s_update: 'יצאה גרסה {v} (אצלכם {cur}). לחצו על עדכון כדי להוריד אותה.', a_play_old: 'לשחק בגרסה {v}', sub_beta_update: 'קודם צריך לעדכן את המשחק',
@@ -149,6 +151,7 @@ window.SO_TEXT = {
 window.SO_TEXT.es = {
   launcher: 'Lanzador', lang: 'Español', lang_aria: 'Idioma: español. Cambia el idioma del lanzador y del juego', lang_first: 'Puedes cambiarlo después desde el globo de arriba. El juego usa el mismo idioma.',
   w_min: 'Minimizar', w_max: 'Maximizar', w_restore: 'Restaurar', w_close: 'Cerrar el lanzador',
+  music_on: 'La música está activada. Silenciar la música', music_off: 'La música está silenciada. Reproducir la música',
   campaign: 'CAMPAÑA', install: 'INSTALAR', resume: 'REANUDAR INSTALACIÓN', repair: 'REPARAR', updating: 'ACTUALIZANDO', installing: 'INSTALANDO', checking: 'COMPROBANDO',
   download: 'DESCARGAR', downloading: 'DESCARGANDO', update: 'ACTUALIZAR', sub_update: 'La versión {v} está disponible',
   s_update: 'Ha salido la versión {v} (tienes la {cur}). Pulsa ACTUALIZAR para descargarla.', a_play_old: 'Jugar la versión {v}', sub_beta_update: 'Actualiza el juego primero',
