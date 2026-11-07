@@ -42,7 +42,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const sfx = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };
 // where in a pose the blow lands (fx2d.js REL), as a share of the skill's length
 const HIT_AT = { sweep: .62, smash: .62, slam: .6, whirl: .3, flurry: .3, dash: .35, charge: .4, throw: .62, fireball: .6, bowshot: .6, cast: .6, gaze: .45, ult: .68, rise: .6, fate: .6, fog: .5, heal: .6, thunder: .6, quake: .62, wave: .6, aegis: .5, summon: .6, prophecy: .6 };
-export const JT = { sec: TRAILER_SEC, level: 45, foeLevel: 42, basicDur: .5, pack: .38, boss: .22, lb: .11, melee: { warrior: true, rogue: true }, fade: .7, camK: .72 };
+export const JT = { sec: TRAILER_SEC, level: 45, foeLevel: 42, basicDur: .5, pack: .38, boss: .22, lb: .11, melee: { warrior: true, rogue: true }, fade: .7, camK: .6 };
 export const TX = {
   skip: L('Esc / לחיצה: דילוג', 'Esc / tap: skip', 'Esc / toque: saltar'),
   head: L('מה הדרך דורשת', 'What the path asks', 'Lo que pide el camino'),
@@ -196,7 +196,8 @@ export function playJobTrailer(g, job, o = {}) {
     let e;
     try { const Cl = g.enemyClass?.[type] || Enemy; e = new Cl(g, type, x, z, { level: JT.foeLevel, spawnFx: false, facing: ang + Math.PI, noNight: true }); }
     catch (err) { console.warn('[jobtrailer] spawn', type, err); return null; }
-    e._jt = true; e.isBoss = !!(boss || e.boss || e.T?.boss);
+    e._jt = true; e._rewarded = true; e.noExp = true; // (nothing is earned: main.js onEnemyKilled rewards once per death, and this one is marked rewarded)
+     e.isBoss = !!(boss || e.boss || e.T?.boss);
     e.target = () => standin; e.townShut = () => false; e.state = 'chase'; e.facing = ang + Math.PI; e.aggro = 400;
     e.bar.visible = false; e.updateBar = () => { e.bar.visible = false; };
     // the giants (giants.js) walk the roamers' routes (roamers.js patrol wants its manager) and the bulls engage her by the player's
