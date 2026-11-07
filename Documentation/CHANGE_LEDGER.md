@@ -19,7 +19,13 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   `music_off` in he/en/es. `launcher/test/music.test.mjs` (new).
 - **Why:** Roy 07.11: "put music in the trailer... pixel-art music combined with something really EPIC... make it possible
   to mute it in the launcher".
-- **Verification:** see the entry's commits; previews in `previews/trailer-music.ogg` and `previews/trailer-music-climax.ogg`.
+- **Verification:** `launcher/test/music.test.mjs` 5/5 (headless Chromium: plays on the main page, the speaker mutes / unmutes
+  it with the `music` action and the Hebrew label, a muted kept state starts silent, stops for the launch gate and the running
+  game and comes back, one element across sign-in -> main with a dip); `launcher/test/minsize.test.mjs` 3/3 (every screen
+  still fits at 1020x680 in he/en/es with the new button); launcher unit tests (account, install, manifest, hercules,
+  selfupdate, stickykeys, winshape) 109 pass / 0 fail / 1 pre-existing skip. Electron e2e not run (no Electron here).
+  Track: 165.7 s loop, Vorbis q4, 1.97 MB, peaks -1.0 dBFS, mastered RMS -12 dB; previews in `previews/trailer-music.ogg`
+  and `previews/trailer-music-climax.ogg` (30 s of the climax).
 ## 2026-11-06 — Trees: a tree kit, more kinds and sizes, denser land (branch `trees`, base 74a9b53)
 - **Changed:** `js/treekit.js` (new): eight Greek species, two shapes each, from the wild's own parts (layered leaf clumps,
   knuckled bark, root flares, the leaf/bark shader): sapling (young broadleaf / young cypress, walk-through), fig, bay laurel,
