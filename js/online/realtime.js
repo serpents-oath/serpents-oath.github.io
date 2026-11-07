@@ -41,9 +41,15 @@
 import { online as defaultClient } from './client.js';
 import { isOnline } from '../mode.js';
 import { HALF } from '../terrain.js';
+import { PING, pingSample, pingReset } from '../netping.js'; // Roy 07.11: the PING next to the FPS (a heartbeat on this socket every 2 s)
 
 export const RT = {
   hz: 5,              // position messages a second while moving
+  // Perf audit 07.11 (docs/performance/03 §2.3): the server hands each position to every other player in the zone, so a zone of
+  // n players costs n(n-1) x hz messages a second, and the Free plan's 100 msg/s covers the whole project (six players moving
+  // at 5 Hz are already past it). With k others near, my rate is the smaller of hz and budget / ((k+1) k), never under hzMin:
+  // one other (or two) still 5 a second, five others 2.3, eight others 2.
+  budget: 70, hzMin: 2,
   beat: 3000,         // ms between position messages while standing still
   cell: 1000,         // m: an overworld zone is one cell of this size (the 10 km world: 10 x 10 cells)
   edge: 160,          // m: closer than this to a cell's border, the next cell is listened to as well
@@ -126,6 +132,12 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   const playerFns = new Set(), changed = new Set();
   const mySlow = {}; let myFast = {}, lastSent = 0, lastPres = 0, presDirty = true, lastZoneKey = '', zoneTopics = new Set();
   const hooks = { entity: null, overhead: null, setOverhead: null }; // filled by the world layer (avatars.js / overhead.js)
+  // Diagnostics (perf audit 07.11, js/netdiag.js reads these): plain counters, a few integer adds per message (nothing is
+  // kept per message, nothing is shown unless the overlay is on). sent/recv count channel messages (presence tracks too),
+  // bytes are JSON payload lengths; proc is the main-thread ms spent in deliver() (verify + handlers); dup/ooo/gap: position
+  // messages by their sequence number (a gap is NOT proof of packet loss: Realtime may drop or reorder, and a sender's rate
+  // change leaves none); late: positions older than the interpolation delay when they arrive (seen behind the shown time)
+  const diag = { sent: 0, sentBytes: 0, recv: 0, recvBytes: 0, procMs: 0, procN: 0, dup: 0, ooo: 0, gap: 0, late: 0, reconnects: 0, joins: 0, joinFails: 0, tracks: 0, connectedAt: 0, lastRecvAt: 0, lastSendAt: 0 };
   const log = (...a) => { try { console.info('[online]', ...a); } catch { /* */ } };
   const now = () => Date.now() + offset; // the server's clock (rt_hello sends it)
 
@@ -194,8 +206,8 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     c.ready = new Promise((res) => {
       ch.subscribe((st, err) => {
         if (chans.get(topic) !== c) return; // (an old channel of this topic, made again since)
-        if (st === 'SUBSCRIBED') { c.joined = true; c.lastSt = st; c.downAt = 0; res(true); opts.onJoin?.(); }
-        else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') { c.joined = false; c.lastSt = st; c.downAt ||= performance.now(); res(false); if (err) log(topic, st, err.message || err); }
+        if (st === 'SUBSCRIBED') { c.joined = true; c.lastSt = st; c.downAt = 0; diag.joins++; res(true); opts.onJoin?.(); }
+        else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') { c.joined = false; c.lastSt = st; c.downAt ||= performance.now(); diag.joinFails++; res(false); if (err) log(topic, st, err.message || err); }
       });
     });
     chans.set(topic, c);
@@ -204,8 +216,9 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   function leave(topic) { const c = chans.get(topic); if (!c) return; chans.delete(topic); try { socket.removeChannel(c.ch); } catch { /* */ } }
   async function deliver(c, m) {
     const p = m.payload ?? {};
-    if (c.topic.startsWith('zone:') && m.event === 'st') return onState(p);
-    if (c.topic.startsWith('zone:') && zoneFns.has(m.event)) return onZoneEvent(m.event, p);
+    diag.recv++; diag.lastRecvAt = performance.now(); if (typeof p.d === 'string') diag.recvBytes += p.d.length + (typeof p.s === 'string' ? p.s.length : 0) + 60; // (the signed body and signature; ~60 bytes of framing)
+    if (c.topic.startsWith('zone:') && m.event === 'st') { const t0 = performance.now(); await onState(p); diag.procMs += performance.now() - t0; diag.procN++; return; }
+    if (c.topic.startsWith('zone:') && zoneFns.has(m.event)) { const t0 = performance.now(); await onZoneEvent(m.event, p); diag.procMs += performance.now() - t0; diag.procN++; return; }
     const fns = subs.get(c.topic); if (!fns?.size) return;
     let payload = p, from = null, signed = false;
     if (p && typeof p.d === 'string' && typeof p.s === 'string' && typeof p.c === 'string') { // a signed message (rt.send)
@@ -225,7 +238,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     const z = zoneOf(g);
     const sl = { ...mySlow }; for (const k of LOCAL_ONLY) delete sl[k]; // (the emblem: the others get it from the server)
     const msg = await sign({ c: meId, t: now(), z, sl });
-    presDirty = false; lastPres = performance.now();
+    presDirty = false; lastPres = performance.now(); diag.tracks++; diag.sent++; diag.sentBytes += msg.d.length + msg.s.length + 60;
     try { const r = await w.ch.track({ c: meId, ...msg }); if (r && r !== 'ok') { presDirty = true; log('track', r); } } catch (e) { presDirty = true; log('track', e.message || e); }
   }
   let presGen = 0; const presOk = new Map(); // character_id -> the presence entry last verified { s, dd (its signed text), pub, d }
@@ -274,7 +287,9 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   function applyState(cid, d) {
     if (d.c !== cid || !Number.isFinite(d.q) || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
     const f = fast.get(cid);
-    if (f && d.q <= f.q) return; // an old or replayed message
+    if (f && d.q <= f.q) { if (d.q === f.q) diag.dup++; else diag.ooo++; return; } // an old or replayed message
+    if (f && d.q > f.q + 1) diag.gap += d.q - f.q - 1;
+    if (Number.isFinite(d.t) && now() - d.t > 260 + 200) diag.late++; // (older than the avatars' delay plus one send interval when it arrives: shown late or extrapolated over)
     const s = { q: d.q, t: d.t, x: d.x, y: Number.isFinite(d.y) ? d.y : null, z: d.z, ry: +d.r || 0, anim: String(d.a || 'idle').slice(0, 12), hp: +d.h || 0, maxHp: +d.m || 0, stow: !!d.k, block: !!d.b, zone: typeof d.zn === 'string' ? d.zn.slice(0, 50) : null, at: performance.now(), act: actOf(d.e) };
     fast.set(cid, s);
     // a signed position is proof enough that they are here: if their presence has not reached me (a lost sync, a world
@@ -330,6 +345,18 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     presDirty = true; // my zone changed: everyone hears it
   }
   // anyone online who could see me (in my zone or a cell next to it)
+  // how many others could see me (the same test as someoneNear), and from it the rate my moving positions go out at
+  function nearCount(z) {
+    let n = 0;
+    for (const p of pres.values()) if (p.zone && neighbours(p.zone, z)) n++;
+    for (const [cid, f] of fast) if (!pres.has(cid) && f.zone && neighbours(f.zone, z)) n++;
+    return n;
+  }
+  let hzAt = 0, hzVal = RT.hz;
+  function hzNow(z, t) {
+    if (t - hzAt > 1000) { hzAt = t; const k = nearCount(z); hzVal = k < 2 ? RT.hz : Math.max(RT.hzMin, Math.min(RT.hz, RT.budget / ((k + 1) * k))); }
+    return hzVal;
+  }
   function someoneNear(z) {
     for (const p of pres.values()) if (p.zone && neighbours(p.zone, z)) return true;
     for (const f of fast.values()) if (f.zone && neighbours(f.zone, z)) return true;
@@ -388,13 +415,14 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     const z = zoneOf(g), c = chans.get('zone:' + z);
     const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp || me.block !== myFast.block;
     const near = someoneNear(z);
-    const due = actQs.length ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? (othersFar(me, z) ? RT.farEvery : 1000 / RT.hz) : RT.beat);
+    const due = actQs.length ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? (othersFar(me, z) ? RT.farEvery : 1000 / hzNow(z, t)) : RT.beat);
     if (!due || sending || !c?.joined) return;
     if (!near && actQs.length) { actQs.length = 0; return; } // (no one to show it to)
     sending = true; lastSent = t; myFast = me;
     const e = actQs.shift() || null;
     try {
       const msg = await sign({ c: meId, q: ++mySeq, t: now(), x: me.x, y: me.y, z: me.z, r: me.ry, a: me.anim, h: me.hp, m: me.maxHp, k: me.stow ? 1 : 0, ...(me.block ? { b: 1 } : {}), ...(e ? { e } : {}), zn: z });
+      diag.sent++; diag.sentBytes += msg.d.length + msg.s.length + 60; diag.lastSendAt = performance.now();
       await c.ch.send({ type: 'broadcast', event: 'st', payload: { c: meId, ...msg } });
     } catch (e) { log('send', e.message || e); } finally { sending = false; }
     seq = mySeq;
@@ -407,7 +435,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     lastHeal = t;
     if (status !== 'on' || !socket) return;
     const up = socket.isConnected?.() ?? true;
-    if (!up) { sockDown ||= t; if (t - sockDown > RT.rejoin) { sockDown = t; try { log('socket down: connecting again'); socket.connect?.(); } catch { /* */ } } } else sockDown = 0;
+    if (!up) { sockDown ||= t; if (t - sockDown > RT.rejoin) { sockDown = t; diag.reconnects++; try { log('socket down: connecting again'); socket.connect?.(); } catch { /* */ } } } else sockDown = 0;
     const want = ['world', 'player:' + meId, ...zoneTopics, ...subs.keys()];
     for (const topic of new Set(want)) {
       const c = chans.get(topic);
@@ -457,6 +485,30 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     if (changed.size) { const ids = [...changed]; changed.clear(); emit('update', ids); }
   }
 
+  // ---------- the ping (Roy 07.11: "Add PING please. Where the FPS is shown, show the PING too.") ----------
+  // Every PING.every ms a Phoenix heartbeat frame of our own goes down the same websocket the positions ride (the library's
+  // own heartbeat stays as it is, every 25 s); the server answers with the same ref, and the round trip is the ping
+  // (js/netping.js has the numbers; fpsmeter.js and perfhud.js show them). The library's socket is reached through its
+  // adapter (vendor: RealtimeClient.socketAdapter.socket, the Phoenix Socket: push, makeRef, onMessage); a stand-in socket
+  // without them (the tests' stubs) measures nothing, and the HUD shows "—". One pending ping at a time; one unanswered for
+  // PING.timeout ms counts as lost and the next goes out. No allocation per ping beyond the one small frame object.
+  let pingT = null, pingRef = null, pingAt = 0, pingOff = null;
+  const phoenix = () => socket?.socketAdapter?.socket || socket;
+  function startPing() {
+    stopPing(); pingReset();
+    const ph = phoenix();
+    if (!ph || typeof ph.push !== 'function' || typeof ph.makeRef !== 'function' || typeof ph.onMessage !== 'function') return;
+    const ref = ph.onMessage((m) => { if (pingRef && m && m.ref === pingRef && m.topic === 'phoenix') { pingRef = null; pingSample(performance.now() - pingAt); } });
+    pingOff = () => { try { ph.off?.([ref]); } catch { /* */ } };
+    pingT = setInterval(() => {
+      if (status !== 'on' || !(ph.isConnected?.() ?? true)) { pingRef = null; return; }
+      if (pingRef) { if (performance.now() - pingAt < PING.timeout) return; PING.lost++; pingRef = null; PING.ms = null; }
+      pingRef = ph.makeRef(); pingAt = performance.now(); PING.sent++;
+      try { ph.push({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: pingRef }); } catch { pingRef = null; }
+    }, PING.every);
+  }
+  function stopPing() { clearInterval(pingT); pingT = null; pingRef = null; pingOff?.(); pingOff = null; pingReset(); }
+
   // ---------- connect / disconnect ----------
   async function connect(opts = {}) {
     if (!isOnline()) return false; // the campaign never connects
@@ -483,7 +535,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
         timeout: 30000, // (a join on a busy page, e.g. the first seconds of a big area, can take longer than the default 10 s)
       });
       await socket.setAuth(token);
-      status = 'on';
+      status = 'on'; diag.connectedAt = performance.now();
       const w = channel('world', worldOpts());
       if (typeof document !== 'undefined' && !visOn) { visOn = true; document.addEventListener('visibilitychange', onVis); }
       channel('player:' + meId);
@@ -491,6 +543,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
       const ok = await w.ready;
       if (!ok) { const c = w.lastSt === 'TIMED_OUT' ? 'JOIN_TIMEOUT' : 'JOIN_REFUSED'; throw Object.assign(new Error(c), { code: c }); }
       refreshT = setInterval(async () => { try { await socket.setAuth(await client.accessToken()); } catch (e) { log('token', e.code || e.message); } }, 4 * 60000);
+      startPing();
       log('connected as', meInfo?.name);
       return true;
     } catch (e) {
@@ -502,6 +555,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   let refreshT = null, lastError = null, visOn = false;
   async function disconnect() {
     clearInterval(refreshT); refreshT = null; clearInterval(hidT); hidT = null; actQs.length = 0; if (g && g.onSkillCast === queueSkill) g.onSkillCast = null;
+    stopPing();
     const ids = [...list.keys()];
     for (const t of [...chans.keys()]) leave(t);
     try { socket?.disconnect(); } catch { /* */ }
@@ -545,12 +599,14 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
       if (status !== 'on') return 'offline';
       const c = channel(topic); if (!(await c.ready)) return 'refused';
       const msg = await sign({ c: meId, t: now(), p: payload });
+      diag.sent++; diag.sentBytes += msg.d.length + msg.s.length + 60; diag.lastSendAt = performance.now();
       try { return await c.ch.send({ type: 'broadcast', event, payload: { c: meId, ...msg } }); } catch { return 'error'; }
     },
     async sendZone(event, payload) {
       if (status !== 'on') return 'offline';
       const c = chans.get('zone:' + zoneOf(g)); if (!c?.joined) return 'not-joined';
       const msg = await sign({ c: meId, t: now(), p: payload });
+      diag.sent++; diag.sentBytes += msg.d.length + msg.s.length + 60; diag.lastSendAt = performance.now();
       try { return await c.ch.send({ type: 'broadcast', event, payload: { c: meId, ...msg } }); } catch { return 'error'; }
     },
     onZone(event, fn) { let s = zoneFns.get(event); if (!s) zoneFns.set(event, (s = new Set())); s.add(fn); return () => s.delete(fn); },
@@ -561,6 +617,9 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     overhead(cid) { return hooks.overhead?.(cid) || null; },
     rpc: (fn, args) => client.rpc(fn, args),
     serverNow: now,
+    ping: PING, // (the round trip to the realtime server: js/netping.js)
+    diag, // (the counters above: js/netdiag.js)
+    chanCount: () => chans.size, joinedCount: () => { let n = 0; for (const c of chans.values()) if (c.joined) n++; return n; },
     hooks, chat: null,
     _debug: () => ({ status, me: meId, chans: [...chans.keys()], joined: [...chans.values()].filter((c) => c.joined).map((c) => c.topic), pres: [...pres.entries()], fast: [...fast.entries()], who: [...who.entries()].map(([k, v]) => [k, v.name, !!v.key]) }),
   };

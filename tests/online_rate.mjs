@@ -8,6 +8,8 @@
 //   d. still: the beat (one every RT.beat ms), wherever they are
 //   e. ?rtnofar: the full rate at 400 m too (the old way)
 //   f. the message itself: its size (printed)
+//   h. (perf audit 07.11) a crowd: 8 others near -> RT.budget (70 msg/s a zone) lowers my rate to RT.hzMin (2 a second);
+//      5 others -> ~2.3; with RT.budget = Infinity (the old way) 5 a second whatever the crowd
 //   g. the world channel's presence list (30 signed players): each sync verifies only the entries that changed since the
 //      last (before: every entry, every sync), and the list is the same
 //   PORT=9625 node tests/online_rate.mjs        (serves this folder itself on PORT)
@@ -67,17 +69,20 @@ async function open(extra = '') {
 }
 // the other player at (dx, dz) from her, then N seconds of her walking (or standing): st messages a second
 const OTHER = 'ffffffff-0000-4000-8000-0000000000b0';
-const run = (page, { dx, dz, secs = 8, walk = true }) => page.evaluate(async ({ dx, dz, secs, walk, OTHER }) => {
+const run = (page, { dx, dz, secs = 8, walk = true, n = 1, budget }) => page.evaluate(async ({ dx, dz, secs, walk, OTHER, n, budget }) => {
   const g = __g, rt = __rt, P = g.player;
-  rt._test.add({ character_id: OTHER, name: 'Bias', level: 40, x: P.pos.x + dx, z: P.pos.z + dz, hp: 100, maxHp: 100 });
+  if (budget != null) rt.RT.budget = budget;
+  for (const id of [...(rt._debug().pres.map((e) => e[0]))]) if (id.startsWith('ffffffff-')) rt._test.remove(id); // (the others of the runs before)
+  const others = Array.from({ length: n }, (_, i) => OTHER.slice(0, -2) + String(10 + i));
+  for (const id of others) rt._test.add({ character_id: id, name: 'Bias', level: 40, x: P.pos.x + dx, z: P.pos.z + dz, hp: 100, maxHp: 100 });
   const t0 = performance.now(); let k = 0;
-  const iv = setInterval(() => { if (walk) { k++; P.pos.x += .07 * Math.cos(k / 90); P.pos.z += .07 * Math.sin(k / 90); P.anim.moving = true; } rt._test.add({ character_id: OTHER, x: P.pos.x + dx, z: P.pos.z + dz }); rt.frame(); }, 16);
+  const iv = setInterval(() => { if (walk) { k++; P.pos.x += .07 * Math.cos(k / 90); P.pos.z += .07 * Math.sin(k / 90); P.anim.moving = true; } for (const id of others) rt._test.add({ character_id: id, x: P.pos.x + dx, z: P.pos.z + dz }); rt.frame(); }, 16);
   await new Promise((r) => setTimeout(r, 1500)); const n0 = __sent.length, t1 = performance.now();
   await new Promise((r) => setTimeout(r, secs * 1000)); clearInterval(iv); if (walk) P.anim.moving = false;
   const st = __sent.slice(n0).filter((m) => m.event === 'st'), dt = (performance.now() - t1) / 1000;
   void t0;
   return { perSec: +(st.length / dt).toFixed(2), bytes: st.length ? Math.round(st.reduce((a, m) => a + m.n, 0) / st.length) : 0 };
-}, { dx, dz, secs, walk, OTHER });
+}, { dx, dz, secs, walk, OTHER, n, budget });
 
 const A = await open();
 const near = await run(A, { dx: 4, dz: 4.5 });
@@ -88,6 +93,15 @@ const back = await run(A, { dx: 90, dz: 80, secs: 4 });
 ok('c. they come to 120 m: the full rate again', back.perSec >= 3.5, back);
 const still = await run(A, { dx: 4, dz: 4.5, walk: false, secs: 7 });
 ok('d. standing still: the beat (one every 3 s)', still.perSec <= .6, still);
+const crowd8 = await run(A, { dx: 4, dz: 4.5, n: 8 });
+ok('h. eight others near: the rate falls to the floor (RT.hzMin, 2 a second)', crowd8.perSec >= 1.4 && crowd8.perSec <= 2.6, crowd8);
+const crowd5 = await run(A, { dx: 4, dz: 4.5, n: 5 });
+ok('h. five others near: about 2.3 a second (budget 70 / (6 x 5))', crowd5.perSec >= 1.6 && crowd5.perSec <= 3.1, crowd5);
+const crowd3 = await run(A, { dx: 4, dz: 4.5, n: 3 });
+ok('h. three others near (a party of four): still the full rate', crowd3.perSec >= 3.5 && crowd3.perSec <= 5.6, crowd3);
+const crowdOld = await run(A, { dx: 4, dz: 4.5, n: 8, budget: Infinity });
+ok('h. eight others near with RT.budget = Infinity (the old way): the full rate', crowdOld.perSec >= 3.5 && crowdOld.perSec <= 5.6, crowdOld);
+await A.evaluate(() => { __rt.RT.budget = 70; });
 console.log('      f. a position message: ~' + near.bytes + ' bytes of JSON payload (signed: c, d, s)');
 // g. presence: 30 signed players on the world channel, the list synced again 10 times (one of them renews each time)
 const pres = await A.evaluate(async () => {
