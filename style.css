@@ -788,6 +788,9 @@ html[lang="he"] .nextban .nb-ch { font: 700 19px/1.1 var(--font-body); letter-sp
   pointer-events: none; background: rgba(231, 221, 196, .78); border: 2px solid rgba(24, 13, 24, .7);
 }
 .rose b { font: 700 13px/1 var(--font-num); color: var(--hp); order: -1; margin-bottom: 1px; }
+.mapxz { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; pointer-events: none; direction: ltr; font: 700 13px/1.2 var(--font-num); color: var(--ink-2); }
+.mapxz span { padding: 1px 6px; background: rgba(231, 221, 196, .78); border-radius: 3px; }
+.mapxz span:empty { display: none; }
 .legend { width: 224px; flex: none; padding: 10px 12px; overflow: auto; background: rgba(255, 250, 235, .45); border: 2px solid var(--parch-3); }
 .legend h3 { margin: 0 0 8px; font: 700 20px/1.2 var(--font-title); color: var(--ink); }
 .legend ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; } /* 17 kinds at the larger size still fit a 720 px screen */

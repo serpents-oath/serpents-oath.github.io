@@ -2103,6 +2103,7 @@ export function createUI(root) {
             <button class="nextban hidden" type="button"></button>
             <div class="mappop hidden"></div>
             <div class="rose" aria-hidden="true">${ico('compass', 3)}<b>N</b></div>
+            <div class="mapxz" aria-hidden="true"><span class="me"></span><span class="cur"></span></div>
           </div>
           <aside class="legend"><h3>${tx(UI.legend)}</h3><ul></ul></aside>
         </div>
@@ -2157,6 +2158,16 @@ export function createUI(root) {
       if (M.tipFor) mapTipFor(M, M.tipFor);
     };
     const schedule = () => { if (!M.raf) M.raf = requestAnimationFrame(apply); };
+    // Roy 07.11: her own world coordinates, and the cursor's under the mouse, in a small readout on the map (numbers only)
+    M.xz = { me: $('.mapxz .me', el), cur: $('.mapxz .cur', el) };
+    M.showXZ = () => { const q = M.opts.player; M.xz.me.textContent = q && q.x != null ? `${t(UI.mapAtMe)} x ${Math.round(q.x)}  z ${Math.round(q.z)}` : ''; };
+    view.addEventListener('pointermove', (e) => {
+      const b = M.opts.bounds; if (!b || e.pointerType === 'touch') return;
+      const r = view.getBoundingClientRect(), u = (e.clientX - r.left - M.ox) / (M.iw * M.s), v = (e.clientY - r.top - M.oy) / (M.ih * M.s);
+      M.xz.cur.textContent = u < 0 || v < 0 || u > 1 || v > 1 ? '' : `${t(UI.mapAtCur)} x ${Math.round(b.x0 + u * (b.x1 - b.x0))}  z ${Math.round(b.z0 + v * (b.z1 - b.z0))}`;
+    });
+    view.addEventListener('pointerleave', () => { M.xz.cur.textContent = ''; });
+    M.showXZ();
     M.apply = apply; M.schedule = schedule; M.layout = layout; M.clampView = clampView;
     const zoomAt = (px, py, f) => {
       const ns = clamp(M.s * f, M.minS, M.maxS); if (ns === M.s) return;
@@ -2531,13 +2542,14 @@ export function createUI(root) {
     Object.assign(M.opts, opts);
     if (imgChanged) loadMapImage(M).then(() => { M.layout(); M.clampView(); M.apply(); });
     else if ('fog' in opts) drawFog(M);
+    if ('player' in opts) M.showXZ?.();
     if ('markers' in opts || 'player' in opts) { renderMarkers(M); renderLegend(M); if (M.popFor) hidePop(); }
   };
   // nopause (Roy 26.10): the game runs on under the map, so her arrow follows her (main.js, a few times a second). Only the
   // arrow moves: the pins, an open pop-up and the view stay as they are
   ui.mapPlayer = (p) => {
     const M = map, e = M?.playerEl; if (!e || !e.isConnected || !p) return;
-    M.opts.player = p; e._m = p; e._uv = toUV(p);
+    M.opts.player = p; e._m = p; e._uv = toUV(p); M.showXZ?.();
     e._x = M.ox + e._uv[0] * M.iw * M.s; e._y = M.oy + e._uv[1] * M.ih * M.s;
     e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`;
     const pa = e.querySelector('.pa'); if (pa) pa.style.transform = `rotate(${(Math.PI - (p.angle ?? p.facing ?? Math.PI)).toFixed(3)}rad)`;

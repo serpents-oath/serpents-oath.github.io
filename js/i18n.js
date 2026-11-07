@@ -136,6 +136,8 @@ export const UI = {
   legend: { he: 'מקרא', en: 'Legend' },
   zoomIn: { he: 'התקרבות', en: 'Zoom in' },
   zoomOut: { he: 'התרחקות', en: 'Zoom out' },
+  mapAtMe: { he: 'אני', en: 'You', es: 'Tú' },
+  mapAtCur: { he: 'סמן', en: 'Cursor', es: 'Cursor' },
   centerMe: { he: 'למיקום שלי', en: 'Center on me' },
   mapHintDesk: { he: 'גררי להזזה · גלגלת לזום · קליק על אבן דרך למסע מהיר', en: 'Drag to pan · wheel to zoom · click a waystone to fast travel' },
   mapHintTouch: { he: 'גררי להזזה · צביטה לזום · נגיעה באבן דרך למסע מהיר', en: 'Drag to pan · pinch to zoom · tap a waystone to fast travel' },

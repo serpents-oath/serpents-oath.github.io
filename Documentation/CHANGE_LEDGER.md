@@ -3,6 +3,19 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Boat arrival camera fix and coordinates on the big map (branch `fix40`, from master d957fa2)
+- **Roy (07.11):** (1) after sailing from Prote to Elaia's quay he saw only water until he left and re-entered the area;
+  (2) show the hero's x,z (and the cursor's world x,z) on the big map.
+- **Root cause (1):** `js/online/startisle/voyage.js` sail(): the boat scene's per-frame updater kept calling `S.camTo`
+  (manual camera, aimed at the boat sailing on out at sea) until `busy` cleared, i.e. through the whole final fade-in, after
+  the `S.camFollow(20)` on arrival. The camera ended in manual mode ~4.5 km from her (terrain and chunks around her were
+  fine). Fix: a flag set at arrival makes the updater stop steering the camera. Nothing else in the voyage changed.
+- **Feature (2):** `js/ui.js` openMap: a small `.mapxz` readout inside the map view (bottom right; her `You x .. z ..` follows
+  her with the map's arrow, the `Cursor x .. z ..` follows the mouse and clears on leave); `style.css` `.mapxz`; labels
+  `UI.mapAtMe` / `UI.mapAtCur` (he/en/es) in `js/i18n.js`. Works for the world map and the island map (same openMap). The
+  minimap tooltip was not touched.
+- **Tests:** `tests/voyage_arrive.mjs` (fails on master: camera manual, 4.5 km away; passes now), `tests/map_coords.mjs`.
+
 ## 2026-11-07 — Job trailers: the look (branch `jt2`, from master after jobtrailers)
 - **Roy (07.11):** the first job trailers looked weak (tiny figures in an open meadow, a distant boss, almost no visible skill
   light); he wants them like the game's launcher trailer: 2-3 skills of the profession against monsters and a boss, impressive.
