@@ -45,6 +45,11 @@ import { PING, pingSample, pingReset } from '../netping.js'; // Roy 07.11: the P
 
 export const RT = {
   hz: 5,              // position messages a second while moving
+  // Perf audit 07.11 (docs/performance/03 §2.3): the server hands each position to every other player in the zone, so a zone of
+  // n players costs n(n-1) x hz messages a second, and the Free plan's 100 msg/s covers the whole project (six players moving
+  // at 5 Hz are already past it). With k others near, my rate is the smaller of hz and budget / ((k+1) k), never under hzMin:
+  // one other (or two) still 5 a second, five others 2.3, eight others 2.
+  budget: 70, hzMin: 2,
   beat: 3000,         // ms between position messages while standing still
   cell: 1000,         // m: an overworld zone is one cell of this size (the 10 km world: 10 x 10 cells)
   edge: 160,          // m: closer than this to a cell's border, the next cell is listened to as well
@@ -340,6 +345,18 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     presDirty = true; // my zone changed: everyone hears it
   }
   // anyone online who could see me (in my zone or a cell next to it)
+  // how many others could see me (the same test as someoneNear), and from it the rate my moving positions go out at
+  function nearCount(z) {
+    let n = 0;
+    for (const p of pres.values()) if (p.zone && neighbours(p.zone, z)) n++;
+    for (const [cid, f] of fast) if (!pres.has(cid) && f.zone && neighbours(f.zone, z)) n++;
+    return n;
+  }
+  let hzAt = 0, hzVal = RT.hz;
+  function hzNow(z, t) {
+    if (t - hzAt > 1000) { hzAt = t; const k = nearCount(z); hzVal = k < 2 ? RT.hz : Math.max(RT.hzMin, Math.min(RT.hz, RT.budget / ((k + 1) * k))); }
+    return hzVal;
+  }
   function someoneNear(z) {
     for (const p of pres.values()) if (p.zone && neighbours(p.zone, z)) return true;
     for (const f of fast.values()) if (f.zone && neighbours(f.zone, z)) return true;
@@ -398,7 +415,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     const z = zoneOf(g), c = chans.get('zone:' + z);
     const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp || me.block !== myFast.block;
     const near = someoneNear(z);
-    const due = actQs.length ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? (othersFar(me, z) ? RT.farEvery : 1000 / RT.hz) : RT.beat);
+    const due = actQs.length ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? (othersFar(me, z) ? RT.farEvery : 1000 / hzNow(z, t)) : RT.beat);
     if (!due || sending || !c?.joined) return;
     if (!near && actQs.length) { actQs.length = 0; return; } // (no one to show it to)
     sending = true; lastSent = t; myFast = me;
