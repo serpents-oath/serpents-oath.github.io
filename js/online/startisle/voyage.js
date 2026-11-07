@@ -77,8 +77,9 @@ export async function sail(g, B, { onArrive, early = false } = {}) {
     }
     p.rig.root.visible = false;
     const look = new THREE.Vector3(), cam = new THREE.Vector3();
-    let tt = 0;
+    let tt = 0, across = false;
     const up = { fn: (dt) => {
+      if (across) return false; // (Roy 07.11: once she has landed this scene must stop steering the camera: it ran on, in manual mode, after the final camFollow, and left the camera at the boat out at sea: "only water")
       tt += dt;
       if (boat) {
         const v = Math.min(VOYAGE.speed, tt * 2.2);
@@ -101,6 +102,7 @@ export async function sail(g, B, { onArrive, early = false } = {}) {
     if (her) her.root.removeFromParent();
     if (man) man.root.removeFromParent();
     if (B) { B.sailing = false; }
+    across = true;
     await g.teleport?.(AR.x, AR.z);
     p.facing = AR.facing; p.rig.root.visible = true;
     g.checkpoint = { x: AR.x, z: AR.z };
