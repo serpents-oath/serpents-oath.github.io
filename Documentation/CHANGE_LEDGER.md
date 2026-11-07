@@ -3,6 +3,27 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Job trailers: the look (branch `jt2`, from master after jobtrailers)
+- **Roy (07.11):** the first job trailers looked weak (tiny figures in an open meadow, a distant boss, almost no visible skill
+  light); he wants them like the game's launcher trailer: 2-3 skills of the profession against monsters and a boss, impressive.
+- **Changed (the look only; `js/jobtrailer.js`, `js/jobtrailer_data.js`, this ledger):** (1) stage: while the trailer plays the
+  foliage within 30 m of the stage is sunk out of sight (chunk instance matrices, restored exactly on close; a few far trees
+  stay on the horizon; the meadow layer is hidden; no world data touched), the stage search now prefers ground with no walls
+  or houses round it, the sky is held at the golden hour (18.3, `sky.hour/frozen`, restored) and the rain is held off
+  (`weather.force/want/k`, restored); a warm soft-light grade, a contrast/saturation lift and a vignette sit in the `#jt`
+  overlay only. (2) camera: scripted shots (`CAM` in the data file: low and close on her, a push-in on the first skill, an orbit,
+  a wide side view as the boss walks in, a low shot up at him over her shoulder, a push-in on the last blow, a pull-up for the
+  card), the camera turns with the line from her to the fight and fits both of them in frame, never nearer than 6 m to her (the
+  game's near plane is 4 m); pack and boss now start 8-12 m / 15 m away and are tethered to 6.5 / 7 m so they stay in frame;
+  the title card moved to the sky. (3) FX: ground rings, a lamp, a screen flash and brightness pulse at every blow, sparks, a
+  stronger shake, and the trailer's own remote-fx instance with raised caps (`RFX.*`, restored) so the skills draw in full; the
+  skills, damage, stats, requirements card and hooks are untouched.
+- **Kept:** length (about 22 s on screen), slow motion on the hits, title card (he/en/es), the requirements card, Esc skip.
+- **Verification:** `node tests/jobtrailer.mjs` (see the commit); frames reviewed by eye (`previews/jobtrailers2.png`,
+  `jobtrailer2-<job>.webm`).
+- **Weak points:** see the report: flat ground colour under the golden light, hero is a small figure in the boss shots, stage
+  search is per place so a cluttered spot still falls back to the nearest clear patch.
+
 ## 2026-11-07 — Every offensive dash shorter and first-monster-only (branch `dash2`, from master after playtest2)
 - **Roy (07.11):** "every skill that is a DASH: make it shorter, EXCEPT the pure-mobility skills (the level 40 or 50 ones). Only
   if a skill's entire point is the dash, leave it as is." Hermes' Stride was done in playtest2 (7 -> 4.5 m, first monster once).
