@@ -55,7 +55,7 @@
     winState(document.body.classList.contains('maxed'));
     $('#online-more').setAttribute('aria-label', T.online_more); $('#online-more').title = T.online_more;
     caption();
-    slCaption(); renderAc();
+    slCaption(); renderAc(); musicLabel();
     window.SO_ACCOUNT?.lang(T, L);
     if (model) render(model); else renderOnline(null);
     renderNews();
@@ -71,6 +71,7 @@
     const gate = window.SO_ACCOUNT ? window.SO_ACCOUNT.render(m, T, L) : false;
     $('#main').hidden = gate;
     renderAccountBar(m, gate);
+    musicModel(m);
     const inst = m.install, job = m.job, remote = m.remote;
     const busyJob = job && job.kind !== 'verify' ? job : null;
     // version line under the logo
@@ -620,6 +621,65 @@
     sync();
   }
 
+  // ---------- (Roy 07.11) the trailer music: one <audio> (assets/trailer.ogg, an original loop made by tools/trailer-music.mjs)
+  // behind the account page's cinematic and the main page's landscape / showcase. It fades in and out between the pages,
+  // never overlaps itself (one element, one play), stops while the game starts or runs and while the window is hidden
+  // (minimized), and the title bar's speaker mutes it; the choice is kept in the launcher's state (main.js 'music') and
+  // comes back with the model on the next start. If sound may not start before a gesture, it starts on the first
+  // click / key press instead. ----------
+  const music = { on: true, want: false, blocked: false, vol: 0, target: 0, timer: null, page: null, loaded: false, game: false };
+  const MUSIC_VOL = .55;
+  function musicLabel() {
+    const b = $('#music-btn'); if (!b) return;
+    b.setAttribute('aria-pressed', String(music.on));
+    const k = music.on ? 'music_on' : 'music_off'; b.setAttribute('aria-label', T[k]); b.title = T[k];
+  }
+  function musicStep() {
+    const a = $('#music'); if (!a) return;
+    const d = music.target - music.vol, step = music.target > music.vol ? .025 : .05; // in ~1.6 s, out ~0.8 s (40 ms ticks)
+    music.vol = Math.abs(d) <= step ? music.target : music.vol + Math.sign(d) * step;
+    a.volume = Math.max(0, Math.min(1, music.vol));
+    if (music.vol === music.target) { clearInterval(music.timer); music.timer = null; if (music.target === 0 && !a.paused) a.pause(); }
+  }
+  function musicFade(to) { music.target = to; if (!music.timer) music.timer = setInterval(musicStep, 40); }
+  function musicStart() {
+    const a = $('#music'); if (!a) return;
+    if (!music.loaded) { music.loaded = true; a.preload = 'auto'; a.load(); }
+    if (!a.paused) return;
+    a.volume = Math.max(0, Math.min(1, music.vol));
+    const p = a.play();
+    if (p && p.catch) p.catch(() => { music.blocked = true; }); // no gesture yet, or no file: musicGesture retries
+  }
+  function musicSync() {
+    const a = $('#music'); if (!a) return;
+    const page = !$('#gate').hidden ? 'gate' : !$('#main').hidden ? 'main' : null;
+    const want = music.on && !!page && !document.hidden && !music.game;
+    if (want && page !== music.page && music.page && music.vol > .2) { // a page change: out, then in again on the new page
+      music.page = page; musicFade(0); const t = music.timer;
+      const back = () => { if (music.timer === t && music.target === 0) return setTimeout(back, 40); if (music.on && !music.game && !document.hidden) { music.vol = 0; musicStart(); musicFade(MUSIC_VOL); } };
+      setTimeout(back, 900); return;
+    }
+    music.page = page;
+    if (want) { musicStart(); musicFade(MUSIC_VOL); } else musicFade(0);
+  }
+  function musicGesture() { if (music.blocked) { music.blocked = false; musicSync(); } }
+  function musicSetup() {
+    const a = $('#music'), b = $('#music-btn'); if (!a || !b) return;
+    a.addEventListener('error', () => { music.blocked = false; }, true); // no file: nothing plays, the button still shows the choice
+    b.onclick = () => { music.on = !music.on; musicLabel(); api.action('music', music.on ? 'true' : 'false'); music.blocked = false; musicSync(); };
+    new MutationObserver(musicSync).observe($('#main'), { attributes: true, attributeFilter: ['hidden'] });
+    document.addEventListener('visibilitychange', musicSync);
+    document.addEventListener('pointerdown', musicGesture, true);
+    document.addEventListener('keydown', musicGesture, true);
+    musicLabel(); musicSync();
+  }
+  // the model: the kept choice (settings.music, false = muted), and the game starting / running (the music stops)
+  function musicModel(m) {
+    const on = !(m.settings && m.settings.music === false);
+    const game = !!(m.game && (m.game.running || m.game.launching)) || !!(m.launch && m.launch.busy);
+    if (on !== music.on || game !== music.game) { music.on = on; music.game = game; musicLabel(); musicSync(); }
+  }
+
   // ---------- wiring ----------
   function winState(maxed) {
     document.body.classList.toggle('maxed', !!maxed);
@@ -684,6 +744,6 @@
     // the updater starts first; news and video follow and can never hold it up
     setTimeout(async () => { try { news = await api.news(); } catch { news = { entries: [], source: 'none' }; } renderNews(); }, 400);
     setTimeout(startShow, STILL ? 0 : 900);
-    slStart(); bgVideo();
+    slStart(); bgVideo(); musicSetup();
   })();
 })();

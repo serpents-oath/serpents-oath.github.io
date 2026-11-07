@@ -92,7 +92,8 @@ function start() {
     installPanel: null, // { dir, check, adopt }
     // Roy 28.10: "only the launcher installs, and then instead of CAMPAIGN, if the game isn't there, there's DOWNLOAD, and if
     // there's an update, there's UPDATE". A newer release waits for the player's UPDATE press unless they opted in here.
-    settings: { autoUpdate: false },
+    // (Roy 07.11) music: the trailer track behind the cinematic and the main page (ui/launcher.js); on unless muted here
+    settings: { autoUpdate: false, music: true },
     notice: null, // { kind: 'error' | 'info' | 'ok', code }
     defaultDir: null,
     account: null, // lib/account.js view(): who is signed in, what is missing (never a token)
@@ -444,7 +445,7 @@ function start() {
 
   async function startup() {
     const st = await mgr.readState().catch(() => ({}));
-    set({ settings: { autoUpdate: st.autoUpdate === true } }); // off unless the player ticked it (state.json, next to installDir)
+    set({ settings: { autoUpdate: st.autoUpdate === true, music: st.music !== false } }); // off unless the player ticked it (state.json, next to installDir); the music is on unless muted
     await selfUpdateOutcome(st).catch((e) => log('self-update outcome', e.message));
     await detect();
     await inspectHercules().catch((e) => log('hercules inspect', e.message));
@@ -709,6 +710,12 @@ function start() {
         await mgr.writeState({ autoUpdate: on });
         set({ settings: { ...model.settings, autoUpdate: on } });
         if (on && updateAvailable() && !model.job) return runJob('update');
+        return on;
+      }
+      case 'music': { // (Roy 07.11) the trailer music's mute button; remembered in state.json like the auto-update box
+        const on = arg === 'true';
+        await mgr.writeState({ music: on });
+        set({ settings: { ...model.settings, music: on } });
         return on;
       }
       case 'online': return model.install.status === 'ready' ? launchGame('online') : null; // ONLINE (the online beta), through the same gate
