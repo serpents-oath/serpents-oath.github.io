@@ -10,7 +10,8 @@
 //   * its rig is its own (heroes.js: the body, hair and skin chosen, the gear put on by the game's own code);
 //   * the hour is the shared world clock's (worldclock.js), kept in step while it plays;
 //   * every save of the game goes to the server (save_character_world, with the rev it read: a second window playing the
-//     same character is told, and stops saving, rather than overwriting);
+//     same character is told, and stops saving, rather than overwriting; a save whose answer was lost is told from another window's
+//     by the row itself, see send);
 //   * leaving (Back to title) saves at once and paints the character's full-body picture again with what it wears now
 //     (Roy 26.10 18:08: the Hall of Fame shows it as it is today); closing the window saves as it goes (keepalive).
 //   * levels, EXP, time played and drachmas reach the server through progress.js (report_progress, which checks them;
@@ -106,13 +107,40 @@ export const heroRigOf = (row) => () => makeHero(row.appearance, { weapon: false
 export function onlineSession(g, client, row, { toast, lang, clock } = {}) {
   let rev = row.rev | 0, last = null, pending = null, stale = false, lastAt = 0, timer = null, held = false, heldDirty = false;
   const MIN_GAP = 15000; // at most one save every 15 s (the game saves often: every discovery, every quest step)
+  // (Roy 07.11, audit F-13-01) A save whose answer is lost (timeout, network drop) may still have been committed: the server's rev
+  // moved on, ours did not, and the next save would be refused as STALE_REV for good. Each world save therefore carries a
+  // small tag (saveTag; the server keeps unknown keys of the world as sent); the tags sent since the last answer we saw are
+  // kept in `tags`. Before the next save, and when a save is refused as STALE_REV with tags outstanding, the row is read once:
+  // its rev is ours (nothing was committed), or it is our rev + 1 and its world carries one of our tags (our own save went
+  // through: adopt its rev), or else another window really saved (the latch below, as before).
+  let tags = [];
+  const tagId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  const ambiguous = (e) => e?.code === 'TIMEOUT' || e?.code === 'NETWORK';
+  async function reconcile() { // -> 'same' (nothing committed), 'ours' (adopted), 'other' (another writer); throws when the row cannot be read
+    const rows = await client.select(`characters?select=rev,world&id=eq.${encodeURIComponent(row.id)}`);
+    const r = Array.isArray(rows) ? rows[0] : null;
+    if (!r || !Number.isInteger(r.rev)) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
+    if (r.rev === rev) return 'same';
+    if (r.rev === rev + 1 && tags.includes(r.world?.saveTag)) { rev = r.rev; tags = []; return 'ours'; }
+    return 'other';
+  }
+  const latch = (e) => { stale = true; toast?.(errorText(e, lang?.())); };
+  async function attempt(rec) {
+    const tag = tagId(); tags.push(tag);
+    rev = await client.rpc('save_character_world', { p_id: row.id, p_world: { ...rec, saveTag: tag }, p_rev: rev }); tags = []; lastAt = Date.now();
+  }
   async function send(rec, force = false) {
     if (stale) return;
     if (held && !force) { heldDirty = true; return; } // (a trade waits on the server with the rev of the last save: trade.js freeze)
-    try { rev = await client.rpc('save_character_world', { p_id: row.id, p_world: rec, p_rev: rev }); lastAt = Date.now(); }
-    catch (e) {
-      if (e?.code === 'STALE_REV') { stale = true; toast?.(errorText(e, lang?.())); }
-      else console.warn('online save', e?.code || e);
+    try {
+      if (tags.length && await reconcile() === 'other') return latch({ code: 'STALE_REV' });
+      await attempt(rec);
+    } catch (e) {
+      if (e?.code === 'STALE_REV' && tags.length) { // (an earlier save of ours may have landed after the read, or the read failed)
+        try { if (await reconcile() === 'other') return latch(e); await attempt(rec); }
+        catch (e2) { if (e2?.code === 'STALE_REV') latch(e2); else console.warn('online save', e2?.code || e2); }
+      } else if (e?.code === 'STALE_REV') latch(e);
+      else console.warn('online save', ambiguous(e) ? 'unsure' : '', e?.code || e);
     }
   }
   function save(rec, { now = false } = {}) {

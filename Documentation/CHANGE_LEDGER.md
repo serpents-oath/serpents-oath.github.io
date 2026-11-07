@@ -3,6 +3,19 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Online world save survives a lost answer (branch `save1`, audit F-13-01 / batch B-13-A)
+- **Changed:** `js/online/play.js` `onlineSession.send`: each world save now carries a small `saveTag` key in the world (the
+  server keeps unknown keys; no protocol or DB change). A save that fails with TIMEOUT / NETWORK is "unsure"; before the next
+  save (and on a STALE_REV with unsure saves outstanding) the row is read once (`characters?select=rev,world`, as stats.js
+  does): rev equal = nothing committed, carry on; rev + 1 with one of our tags = our own save landed, adopt the rev and save
+  again; anything else = another writer, latch `stale` with the existing toast as before. A plain STALE_REV with nothing
+  outstanding still latches at once. New `tests/save_ambiguous.mjs`.
+- **Why:** the audit: a committed save whose response is lost kept the old rev, the next save was refused, `stale` latched and
+  every later save (items, quests, position, the save on leaving) was skipped for the rest of the session.
+- **Not done:** B-13-B (a new "used on another device" notice, `rt.disconnect()`): a real stale already shows the existing
+  STALE_REV toast; rewording or disconnecting changes existing behaviour/text, left for Roy.
+- **Verification:** see the commit message / report.
+
 ## 2026-11-07 — Launcher: one update flow, the launcher's own update and HERCULES inside the update (branch `launcherupd`, base a14f652)
 - **Changed:** `launcher/app/lib/updateflow.js` (new): `UpdateFlow.run({ kind, root, manifest, launcherInfo, ... })`, one job
   with one event stream: the game's files (`install.js`, unchanged), then HERCULES (`hercules.js install`, now followed by the
