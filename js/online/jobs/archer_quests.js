@@ -79,7 +79,7 @@ export const AQ = [
     steps: [
       { k: 'ext', id: 'shards', n: 7, text: L('אספי 7 רסיסי כוכב מעיליות במיטילנה ובכיוס', 'Gather 7 star shards from the elites of Mytilene and Chios') },
       { k: 'ext', id: 'cliff', at: 'thera', r0: 80, r1: 200, night: true, text: L('עמדי על הצוק בתרה, בלילה', 'Stand on the cliff on Thera, by night') },
-      { k: 'ext', id: 'scorpion', from: 'prev', r0: 25, r1: 60, text: L('הביסי את העקרב של גאיה', "Defeat Gaia's Scorpion") },
+      { k: 'ext', id: 'scorpion', from: 'prev', r0: 25, r1: 60, text: L('הביסי את העקרב של גאיה על הצוק בתרה', "Defeat Gaia's Scorpion on the cliff on Thera") },
       back('atalanta'),
     ],
     reward: { items: [['potion_hp', 8], ['potion_mp', 8]] } },
@@ -109,7 +109,7 @@ export const AQ = [
     title: L('הדם של ההידרה', "The Hydra's Blood"),
     offer: L('פילוקטטס ירש מהרקלס חצים שטבלו בדם ההידרה. הארס עוד חי על האי שאין ממנו חזרה.', "Philoctetes inherited from Heracles arrows dipped in the Hydra's blood. The venom still lives on the Island of No Return."),
     steps: [
-      { k: 'collect', item: 'venom_sac', n: 25, text: L('אספי 25 שקי ארס מיצורים ברמה 130 ומעלה', 'Gather 25 venom sacs from creatures of level 130 or more') },
+      { k: 'collect', item: 'venom_sac', n: 25, text: L('אספי 25 שקי ארס מיצורים ברמה 130 ומעלה (קסטוריה, האי שאין ממנו חזרה, סאמוס ומעבר להם)', 'Gather 25 venom sacs from creatures of level 130 or more (Kastoria, the Island of No Return, Samos and beyond)') },
       { k: 'ext', id: 'marsh', at: 'noreturn', r0: 40, r1: 140, night: true, text: L('הגיעי לביצה על האי שאין ממנו חזרה, בלילה', 'Reach the marsh on the Island of No Return, by night') },
       { k: 'ext', id: 'hydra', from: 'prev', r0: 20, r1: 50, text: L('הביסי את בן ההידרה: אש, או הרבה מכות מהר', "Defeat the Hydra's Spawn: fire, or many quick blows") },
       back('teucer'),

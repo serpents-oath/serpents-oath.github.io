@@ -38,7 +38,7 @@ export const JQ = [
     offer: L('כירון מחכה בכיכר של אליאה. יש ארבע דרכים, ולכל אחת היכל לא רחוק.', "Chiron waits on Elaia's square. There are four paths, each with a hall not far off."),
     steps: [
       { k: 'ext', id: 'chiron', text: L('דברי עם כירון בכיכר של אליאה', "Talk to Chiron on Elaia's square") },
-      { k: 'job', text: L('ברמה 10: עברי את הניסיון של אחד המדריכים, והישבעי שבועה ראשונה', "At level 10: pass one master's trial, and swear a first oath") },
+      { k: 'job', text: L('ברמה 10: לכי להיכל של אחת הדרכים (שדה מרתון, חורשת ארטמיס, מאורת אוטוליקוס או מקדש הקטה), בקשי מהמדריך שם את הניסיון שלו, עברי אותו והישבעי שבועה ראשונה', "At level 10: go to the hall of one path (the Plain of Marathon, Artemis' Grove, the Den of Autolycus or the Temple of Hecate), ask its master for his trial, pass it and swear a first oath") },
     ],
     reward: { items: [['potion_hp', 2], ['potion_mp', 2], ['drachma', 300]] } },
   // ---- 15.2-15.5: the first oath's trials (level 10; ~25 min each)
@@ -50,7 +50,7 @@ export const JQ = [
       { k: 'collect', item: 'hoplon_shard', n: 5, at: 'marathon', r: 300, scatter: [70, 260], text: L('מצאי 5 חלקי מגן שבורים בשדה', 'Find 5 broken shield pieces on the plain') },
       { k: 'trial', id: 'line', at: 'marathon', r0: 30, r1: 44, secs: 240, waves: [['myrmex', 4, -1], ['maenad', 3, 0], ['marathonBull', 2, 1]], foe: L('תוקף', 'Raider'),
         start: L('היפוליטה: "הם באים! החזיקי את הקו!"', 'Hippolyta: "Here they come! Hold the line!"'), won: L('הקו החזיק. היפוליטה מרימה את החנית שלה אלייך.', 'The line held. Hippolyta raises her spear to you.'),
-        text: L('"החזיקי את הקו": שלושה גלים ליד התל, בתוך 4 דקות', '"Hold the line": three waves by the mound, within 4 minutes') },
+        text: L('"החזיקי את הקו": שלושה גלים ליד התל בשדה מרתון, בתוך 4 דקות', '"Hold the line": three waves by the mound on the Plain of Marathon, within 4 minutes') },
       back('warrior'),
     ],
     reward: { items: [['potion_hp', 3], ['drachma', 200]] } },
@@ -60,7 +60,7 @@ export const JQ = [
     steps: [
       { k: 'kill', type: ['deer'], n: 8, at: 'grove', r: 280, text: L('צודי 8 צבאים בחורשה', 'Hunt 8 deer in the grove') },
       { k: 'collect', item: 'boar_tusk', n: 6, hunt: ['boar'], at: 'elaia', r: 520, text: L('אספי 6 ניבי חזיר בר סביב אליאה', 'Collect 6 boar tusks around Elaia') },
-      { k: 'ext', id: 'gourds', at: 'grove', r0: 16, r1: 30, n: 6, secs: 90, text: L('פגעי ב־6 הדלעות המתנדנדות בתוך 90 שניות', 'Hit the 6 swinging gourds within 90 seconds') },
+      { k: 'ext', id: 'gourds', at: 'grove', r0: 16, r1: 30, n: 6, secs: 90, text: L('פגעי ב־6 הדלעות המתנדנדות בחורשת ארטמיס בתוך 90 שניות', "Hit the 6 swinging gourds in Artemis' Grove within 90 seconds") },
       back('archer'),
     ],
     reward: { items: [['potion_hp', 3], ['drachma', 200]] } },
@@ -82,8 +82,8 @@ export const JQ = [
     steps: [
       { k: 'collect', item: 'moly', n: 6, at: 'temple', r: 260, scatter: [40, 150], text: L('אספי 6 עשבי מולי סביב מקדש אתנה', "Gather 6 moly herbs around Athena's temple") },
       { k: 'use', at: 'elaia', r0: 90, r1: 170, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('להבה סגולה עולה מהמבער.', 'A violet flame rises from the brazier.'), text: L('הדליקי את המבער הראשון בפרשת דרכים ליד אליאה', 'Light the first brazier at a crossroads by Elaia') },
-      { k: 'use', at: 'elaia', r0: 180, r1: 260, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('הלהבה השנייה. משהו מקשיב.', 'The second flame. Something is listening.'), text: L('הדליקי את המבער השני', 'Light the second brazier') },
-      { k: 'use', at: 'elaia', r0: 270, r1: 360, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('שלוש להבות, שלוש דרכים. הקטה רואה אותך.', 'Three flames, three roads. Hecate sees you.'), text: L('הדליקי את המבער השלישי', 'Light the third brazier') },
+      { k: 'use', at: 'elaia', r0: 180, r1: 260, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('הלהבה השנייה. משהו מקשיב.', 'The second flame. Something is listening.'), text: L('הדליקי את המבער השני בפרשת דרכים רחוקה יותר מאליאה', 'Light the second brazier, at a crossroads farther from Elaia') },
+      { k: 'use', at: 'elaia', r0: 270, r1: 360, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('שלוש להבות, שלוש דרכים. הקטה רואה אותך.', 'Three flames, three roads. Hecate sees you.'), text: L('הדליקי את המבער השלישי בפרשת הדרכים הרחוקה ביותר מאליאה', 'Light the third brazier, at the farthest crossroads from Elaia') },
       { k: 'kill', type: ['maenad'], n: 10, at: 'elaia', r: 700, night: true, text: L('הביסי 10 מאינדות בלילה', 'Defeat 10 maenads at night') },
       back('mage'),
     ],
@@ -92,8 +92,8 @@ export const JQ = [
     title: L('השבועה השנייה', 'The Second Oath'),
     offer: L('ברמה 30 האלים מאפשרים שבועה שנייה, לדרך נוספת.', 'At level 30 the gods allow a second oath, for another path.'),
     steps: [
-      { k: 'ext', id: 'chiron', text: L('דברי עם כירון', 'Talk to Chiron') },
-      { k: 'ext', id: 'oath', text: L('עברי את ניסיון השבועה השנייה בהיכל של מקצוע אחר', 'Pass the Second Oath trial at the hall of another job') },
+      { k: 'ext', id: 'chiron', text: L('דברי עם כירון בכיכר של אליאה', "Talk to Chiron on Elaia's square") },
+      { k: 'ext', id: 'oath', text: L('לכי להיכל של מקצוע אחר (לא של המקצוע שלך), בקשי מהמדריך שם את "ניסיון השבועה השנייה" ועברי אותו', 'Go to the hall of a job other than yours, ask its master for "The Second Oath trial" and pass it') },
     ],
     reward: { items: [['potion_hp', 3]] } },
   { id: 'q_oath_warrior', ext: true, giver: { place: 'marathon', role: 'kallimachos' }, lvl: 30, noReturn: true, expMul: .5, jobs: true,
@@ -116,7 +116,7 @@ export const JQ = [
     title: L('ניסיון השבועה: מגילת החידות', 'The Oath Trial: the Scroll of Riddles'),
     offer: L('הספינקס ישנה על מגילת החידות שלה, ליד תבאי. תביאי לי אותה. ואם היא פוקחת עין, חוזרים להתחלה.', 'The sphinx sleeps on her scroll of riddles, near Thebes. Bring it to me. And if she opens an eye, you start again.'),
     steps: [
-      { k: 'sneak', id: 'sphinx', at: 'thebai', r0: 160, r1: 260, text: L('התגנבי אל המאורה של הספינקס בלי שאף מפלצת תבחין בך', "Sneak to the sphinx's lair without any monster noticing you") },
+      { k: 'sneak', id: 'sphinx', at: 'thebai', r0: 160, r1: 260, text: L('התגנבי אל המאורה של הספינקס ליד תבאי בלי שאף מפלצת תבחין בך', "Sneak to the sphinx's lair near Thebes without any monster noticing you") },
       { k: 'chest', from: 'prev', r0: 1, r1: 3, items: [['riddle_scroll', 1]], text: L('גנבי את מגילת החידות מהתיבה', 'Steal the scroll of riddles from the chest') },
       back('rogue'),
     ],
@@ -128,7 +128,7 @@ export const JQ = [
       { k: 'ext', id: 'tiresias', at: 'thebai', r0: 70, r1: 130, text: L('דברי עם טירסיאס, הנביא העיוור, ליד תבאי', 'Talk to Tiresias, the blind seer, by Thebes') },
       { k: 'collect', item: 'kirrha_herb', n: 5, at: 'kirrha', r: 320, text: L('אספי 5 עשבים ליד קירה', 'Gather 5 herbs near Kirrha') },
       { k: 'use', at: 'thebai', r0: 50, r1: 110, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('העשבים בוערים באש סגולה.', 'The herbs burn with a violet flame.'), take: [['kirrha_herb', 2]], text: L('הדליקי את המבער הראשון ליד תבאי', 'Light the first brazier by Thebes') },
-      { k: 'use', at: 'thebai', r0: 50, r1: 110, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('העשן מתפתל למעלה כמו נחש.', 'The smoke coils upward like a serpent.'), take: [['kirrha_herb', 3]], text: L('הדליקי את המבער השני', 'Light the second brazier') },
+      { k: 'use', at: 'thebai', r0: 50, r1: 110, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('העשן מתפתל למעלה כמו נחש.', 'The smoke coils upward like a serpent.'), take: [['kirrha_herb', 3]], text: L('הדליקי את המבער השני ליד תבאי', 'Light the second brazier by Thebes') },
       back('mage'),
     ],
     reward: { items: [['potion_mp', 3]] } },
@@ -137,7 +137,7 @@ export const JQ = [
     offer: L('"חיצי ארד טובים לצבאים. לא למה שמחכה לך."', '"Bronze arrows are fine for deer. Not for what waits for you."'),
     steps: [
       { k: 'collect', item: 'great_feather', n: 15, questItem: true, hunt: ['harpy'], at: 'delphoi', r: 800, text: L('אספי 15 נוצות גדולות מעופות סביב דלפי', 'Collect 15 great feathers from birds round Delphi') },
-      { k: 'ext', id: 'ranged', n: 10, at: 'stymphalos', text: L('הפילי 10 ציפורי סטימפלוס מטווח של יותר מ־10 מ׳', 'Down 10 Stymphalian birds from more than 10 m') },
+      { k: 'ext', id: 'ranged', n: 10, at: 'stymphalos', text: L('הפילי 10 ציפורי סטימפלוס ליד סטימפלוס, מטווח של יותר מ־10 מ׳', 'Down 10 Stymphalian birds round Stymphalos, from more than 10 m') },
       back('archer'),
     ],
     reward: { items: [['arrows:arc_scythian_arrows', 1]] } },
