@@ -332,6 +332,7 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
           await X.until(() => !!A.trialState(), 15); out.again = !!A.trialState() && A.trialState().key !== k0;
           for (let k = 0; k < 6 && A.trialState(); k++) { const key = A.trialState().key; for (const e of [...g.enemies]) if (e.arcTrial === key) X.kill(e); await X.wait(.8); }
           out.left = A.trialState(); out.s = X.step('q_job_arc_4');
+          (g.quests.act.q_job_arc_4.x ||= {}).mb = 1; // (Atalanta's duel won: the duel itself is tests/masterboss.mjs)
           const ip = g.jobPlaces.people.list.find((p) => p.key === 'iphigenia'), S = g.S, c0 = S.choose, s0 = S.say; S.say = async () => {}; S.choose = async () => 0;
           try { await g.jobExt.archer.talk(ip); } finally { S.choose = c0; S.say = s0; }
           await X.wait(1); out.tier = g.jobs.tier;

@@ -97,7 +97,7 @@ export const WQ = [
           { id: 'war_deimos', base: 'heroWraith', theme: 'storm', tint: '#2a2a6a', hp: .6, name: L('דימוס', 'Deimos'), title: L('האימה, בנו של ארס', 'Terror, son of Ares') }],
         start: L('שער הזירה נטרק. "ארס צופה!"', 'The arena gate slams. "Ares is watching!"'), won: L('הזירה שותקת. ארס ראה מספיק.', 'The arena falls silent. Ares has seen enough.'),
         text: L('"הזירה של ארס" ליד קסטוריה: חמישה גלים, ואז פובוס ודימוס', '"The Arena of Ares" by Kastoria: five waves, then Phobos and Deimos') },
-      back,
+      { ...back, text: L('חזרי לשדה מרתון: הדו־קרב האחרון מחכה לך', 'Go back to the Plain of Marathon: the last duel waits for you', 'Vuelve a la llanura de Maratón: te espera el último duelo') }, // (the duel: masterboss.js)
     ],
     reward: { items: [['potion_hp', 8], ['potion_mp', 6], ['drachma', 12000]] } },
   { id: 'q_job_war_5', ext: true, giver, lvl: 200, noReturn: true, expMul: 2, jobs: true, tier: 5,
@@ -322,7 +322,7 @@ export function installWarriorQuests(g, { ui } = {}) {
     };
     if (nt) {
       const id = 'q_job_war_' + nt.tier, q = WQ_BY[id];
-      if (q && act(id) && stepOf(id) === 'back') add(L('חזרתי מהדרך', 'I am back from the road'), () => advance(id));
+      if (q && act(id) && stepOf(id) === 'back') add(L('חזרתי מהדרך', 'I am back from the road'), () => (nt.tier === 4 && g.masterBoss ? g.masterBoss.gate({ job: 'warrior' }, () => advance(id)) : advance(id))); // (job 4: the duel with her first, masterboss.js)
       else if (q && act(id)) add(L('על הדרך שלי', 'About my road'), async () => { await say(key, q.hint); Jq.track(id); });
       else if (q && !done(id)) add(L(`הדרך לעבודה ${nt.tier}`, `The road to job ${nt.tier}`), async () => {
         if (H.level < q.lvl) { await say(key, L(`עוד מוקדם. חזרי אליי ברמה ${q.lvl}.`, `It is too early. Come back to me at level ${q.lvl}.`)); return; }
