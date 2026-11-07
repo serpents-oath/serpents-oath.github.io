@@ -9,7 +9,8 @@
 //           light shafts and incense; the town's priest stands by the altar and opens the priest's shop.
 // API (main.js keeps one as g.interiors and calls update(dt) every frame; poi.js calls the enter methods):
 //   enterCave({id, x, z, face, seed, level, kind: 'tunnel'|'treasure', name})
-//   enterTemple({id, name, x, z, face, seed, tint, priest})
+//   enterTemple({id, name, x, z, face, seed, tint, priest, keeper?, keeperAt?, statue?, marble?, dim?, sky?, shaft?})  (keeper: who stands in the priest's place; marble..shaft: a darker temple)
+//   enter(kind, def) with def.build(g, I, def) -> realm: any other map (online/masterarea.js: a master's own area)
 //   update(dt), leave(), active (getter)
 // Built realms are cached by id (the last few), so a second visit is instant. A cave's chest remembers being emptied
 // in g.flags['cave_' + id]; its monsters come back on every visit. Online (Roy 28.10) the caves run on a shared 15-minute cycle
@@ -893,15 +894,17 @@ function buildTemple(g, I, def) {
   const seed = def.seed ?? 1, tint = def.tint || '#d8a838', R = P.rng(seed * 5 + 77);
   const root = new THREE.Group(), stat = new THREE.Group(); root.add(stat);
   const own = [], cols = [], lamps = [], pools = [], flames = new FlameSet();
-  const MB = '#eee8d8', MB2 = '#dcd3c0', MB3 = '#c7bca5', GOLD = '#e2ab38', BRONZE = '#b0702f';
+  // (def.marble [MB, MB2, MB3], def.dim {floor, wall} (colours the painted floor and walls are multiplied by), def.sky, def.shaft:
+  // a darker temple of another god, e.g. Hecate's black basalt one (mastervil.js); the town temples leave them out)
+  const [MB, MB2, MB3] = def.marble || ['#eee8d8', '#dcd3c0', '#c7bca5'], GOLD = '#e2ab38', BRONZE = '#b0702f';
   const ground = (x, z) => (z < -8.4 && Math.abs(x) < TW + .5 ? .5 * clamp((-8.4 - z) / .9, 0, 1) : 0);
   // floor: the mosaic over the nave, marble around, a dark void outside the walls
   {
     const tex = mosaicTex(tint); own.push(tex);
     const geo = new THREE.PlaneGeometry(TW * 2, TDOOR - TPLAT + .6); geo.rotateX(-Math.PI / 2); own.push(geo);
-    const m = new THREE.MeshToonMaterial({ map: tex, gradientMap: toonRamp() }); own.push(m);
+    const m = new THREE.MeshToonMaterial({ map: tex, gradientMap: toonRamp() }); own.push(m); if (def.dim?.floor) m.color.set(def.dim.floor);
     const fl = new THREE.Mesh(geo, m); fl.position.set(0, .005, (TDOOR + TPLAT - .6) / 2); fl.receiveShadow = true; root.add(fl);
-    box(stat, TW * 2 + 1.6, .3, TDOOR - TBACK + 1.4, '#8a8070', 0, -.155, (TDOOR + TBACK) / 2);
+    box(stat, TW * 2 + 1.6, .3, TDOOR - TBACK + 1.4, def.dim?.base || '#8a8070', 0, -.155, (TDOOR + TBACK) / 2);
     box(stat, 4.2, .3, 6, '#b8ae98', 0, -.15, TDOOR + 3); // the threshold outside, in the sun
   }
   // the cella: platform, step, inlaid strips
@@ -912,7 +915,7 @@ function buildTemple(g, I, def) {
   // walls: tall and painted on the far sides, cut down to a low parapet on the camera's sides
   const wall = (len, rot, x, z) => {
     const tex = wallTex(tint, len); own.push(tex);
-    const mt = new THREE.MeshToonMaterial({ map: tex, gradientMap: toonRamp() }); own.push(mt);
+    const mt = new THREE.MeshToonMaterial({ map: tex, gradientMap: toonRamp() }); own.push(mt); if (def.dim?.wall) mt.color.set(def.dim.wall);
     const geo = new THREE.BoxGeometry(len, 7.5, .6); own.push(geo);
     const w = new THREE.Mesh(geo, mt); w.position.set(x, 3.75, z); w.rotation.y = rot; w.castShadow = true; w.receiveShadow = true; root.add(w);
     const cap = box(stat, len + .4, .5, 1, MB3, x, 7.6, z); cap.rotation.y = rot;
@@ -950,11 +953,15 @@ function buildTemple(g, I, def) {
     box(stat, 3.2, 1.3, 2.6, MB2, 0, .5 + .65, pz); box(stat, 3.5, .22, 2.9, MB3, 0, .5 + .11, pz); box(stat, 3.4, .2, 2.8, MB3, 0, 1.9, pz);
     box(stat, 3.22, .12, 2.62, tint, 0, 1.6, pz, { noShadow: true });
     cols.push({ type: 'box', x: 0, z: pz, hw: 1.8, hd: 1.5, rot: 0 });
-    const st = makeStatue('#efe6d2'); st.root.scale.setScalar(2.55); st.root.position.set(0, 2, pz); root.add(st.root);
+    // (def.statue: a temple of another god brings its own cult image, standing on the pedestal; mastervil.js, Hecate's)
+    const own2 = def.statue?.(); if (own2) { own2.root.position.set(0, 2, pz); root.add(own2.root); }
+    const st = own2 ? null : makeStatue('#efe6d2'); if (st) { st.root.scale.setScalar(2.55); st.root.position.set(0, 2, pz); root.add(st.root); }
+    if (!own2) {
     rod(stat, [1.45, 2, pz + .2], [1.45, 8.6, pz + .2], .07, GOLD, 6); cone(stat, .16, .7, GOLD, 1.45, 8.9, pz + .2, 4);
     const sh = tcyl(stat, .95, .95, .14, GOLD, -1.55, 2.95, pz + .55, 14); sh.rotation.set(Math.PI / 2 - .25, .5, 0);
     const em = tcyl(stat, .5, .5, .16, tint, -1.53, 2.96, pz + .58, 10); em.rotation.copy(sh.rotation);
     ball(stat, .55, GOLD, 0, 2 + 2.55 * 1.83, pz, 1).scale.set(1, .55, 1.05); // a gilded helmet
+    }
     // offerings at the foot: amphorae, fruit, flowers, coins, little lamps
     const amph = (x, z, s, c) => { tcyl(stat, .1 * s, .14 * s, .12 * s, c, x, ground(x, z) + .06 * s, z, 6); ball(stat, .25 * s, c, x, ground(x, z) + .38 * s, z, 1).scale.y = 1.25; tcyl(stat, .08 * s, .12 * s, .25 * s, c, x, ground(x, z) + .72 * s, z, 6); };
     amph(-1.9, pz + 1.9, 1, '#bc5a33'); amph(-2.35, pz + 1.4, .8, '#9a4426'); amph(2.1, pz + 1.7, .9, '#bc5a33');
@@ -996,14 +1003,14 @@ function buildTemple(g, I, def) {
   {
     const tex = canvasTex(8, 32, (x) => { for (let j = 0; j < 32; j++) for (let i = 0; i < 8; i++) { const e = Math.min(i, 7 - i) / 3.5, a = Math.floor(Math.min(1, e) * (.35 + .65 * j / 32) * 4) / 4; x.fillStyle = `rgba(255,255,255,${a})`; x.fillRect(i, j, 1, 1); } }); own.push(tex);
     tex.colorSpace = THREE.NoColorSpace;
-    const sm = new THREE.MeshBasicMaterial({ map: tex, color: '#ffe6b0', transparent: true, opacity: .28, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }); own.push(sm);
+    const sm = new THREE.MeshBasicMaterial({ map: tex, color: def.shaft || '#ffe6b0', transparent: true, opacity: .28, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }); own.push(sm);
     for (const z of [9.5, 1.5, -5]) {
       const top = new THREE.Vector3(-TW, 8.5, z), bot = new THREE.Vector3(-1.2, 0, z), d = bot.clone().sub(top), len = d.length();
       const geo = new THREE.PlaneGeometry(2, len); own.push(geo);
       const s = new THREE.Mesh(geo, sm); s.position.copy(top).addScaledVector(d, .5);
       const ax = new THREE.Vector3(0, 0, 1), ay = d.clone().normalize().negate(), az = new THREE.Vector3().crossVectors(ax, ay);
       s.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ay, az)); root.add(s);
-      pools.push({ x: -1.6, y: .03, z, r: 3.6, color: '#fff0c8', k: .45 });
+      pools.push({ x: -1.6, y: .03, z, r: 3.6, color: def.shaft || '#fff0c8', k: .45 });
       shafts.push({ top, bot, z });
     }
   }
@@ -1022,7 +1029,9 @@ function buildTemple(g, I, def) {
   });
   let puffT = 0;
   // the priest by the altar
-  const priest = makeTemplePriest(def.pseed ?? seed, tint); const PP = { x: 2.3, z: -7.7 }; // pseed: the face of the town's own priest (poi.js)
+  // (def.keeper: someone else keeps this temple in the priest's place, e.g. a job master (mastervil.js, Roy 06.11: "the wizard
+  // inside the building"): keeper() makes the rig, keeperAt where they stand, def.priest is their npc with onTalk)
+  const priest = def.keeper ? def.keeper() : makeTemplePriest(def.pseed ?? seed, tint), PP = def.keeperAt || { x: 2.3, z: -7.7 }; // pseed: the face of the town's own priest (poi.js)
   priest.root.position.set(PP.x, 0, PP.z); root.add(priest.root);
   const panim = { moving: false, talk: false };
   cols.push({ type: 'circle', x: PP.x, z: PP.z, r: .45 });
@@ -1035,7 +1044,7 @@ function buildTemple(g, I, def) {
   const realm = {
     id: 'interior:temple:' + def.id, kind: 'temple', root, colliders: cols, lamps, surface: 'marble', fogNear: 12, fogFar: 48,
     points: { shore: arrive, arrive, door: { x: 0, z: TDOOR }, priest: PP, exit: FAR }, music: 'rl_temple', // round 33b: the temples' theme (songs33.js; our own score plays rx_temple)
-    sky: { sun: '#ffe2b8', sunI: .55, sky: '#f0dcc0', ground: '#4a3a2c', hemiI: 1.05, fog: '#140f0b', night: .5, lamps: true },
+    sky: def.sky || { sun: '#ffe2b8', sunI: .55, sky: '#f0dcc0', ground: '#4a3a2c', hemiI: 1.05, fog: '#140f0b', night: .5, lamps: true },
     ground, priest, own,
     waterLevel: () => null,
     inBounds: (x, z) => Math.abs(x) < TW + 2 && z > TBACK - 2 && z < TDOOR + 6,
@@ -1046,7 +1055,7 @@ function buildTemple(g, I, def) {
       const p = g.player;
       // the priest turns to her when she comes near, and talks while the shop is open
       const d = p ? Math.hypot(p.pos.x - PP.x, p.pos.z - PP.z) : 99;
-      const want = d < 6 ? Math.atan2(p.pos.x - PP.x, p.pos.z - PP.z) : -.5;
+      const want = d < 6 ? Math.atan2(p.pos.x - PP.x, p.pos.z - PP.z) : def.keeper ? 0 : -.5;
       let dr = want - priest.root.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); priest.root.rotation.y += dr * (1 - Math.pow(.05, dt));
       panim.talk = !!npc?.talking;
       if (npc?.key && g.speakers[npc.key] !== priest) g.speakers[npc.key] = priest; // the priest speaks from in here
@@ -1078,7 +1087,7 @@ function buildTemple(g, I, def) {
       const nm = NAMES[npc.key]?.n;
       its.push(g.addInteract({
         pos: { x: PP.x, z: PP.z }, r: 2.8, h: 2.4, label: nm ? TX.talk(nm) : fem ? L('לדבר עם הכוהנת', 'Talk to the priestess') : L('לדבר עם הכוהן', 'Talk to the priest'),
-        get kind() { return npc.questSign ? 'quest' : 'priest'; }, // the mark over the head: the gold talk diamond, or her quest's '!' (to take) / '?' (to hand in) / grey '?' (under way)
+        get kind() { return npc.questSign ? 'quest' : def.keeper ? 'social' : 'priest'; }, // the mark over the head: the gold talk diamond, or her quest's '!' (to take) / '?' (to hand in) / grey '?' (under way)
         get sign() { return npc.questSign || '!'; }, // round 33, Roy 06.11 (marks.js)
         cond: () => g.world.realm === realm && !npc.talking,
         // a quest of hers first (quests.js hooks the town's priest), else the shop
@@ -1146,7 +1155,7 @@ export class Interiors {
     let R = this.cache.get(key);
     if (R) { this.cache.delete(key); this.cache.set(key, R); return R; }
     const t0 = performance.now();
-    R = kind === 'cave' ? buildCave(this.g, this, def) : buildTemple(this.g, this, def);
+    R = def.build ? def.build(this.g, this, def) : kind === 'cave' ? buildCave(this.g, this, def) : buildTemple(this.g, this, def); // (def.build: a map made elsewhere, e.g. a master's own area: online/masterarea.js)
     R.buildMs = Math.round(performance.now() - t0);
     this.cache.set(key, R);
     for (const [k, old] of this.cache) { if (this.cache.size <= CACHE) break; if (old !== this.g.world.realm) { disposeRealm(old); this.cache.delete(k); } }

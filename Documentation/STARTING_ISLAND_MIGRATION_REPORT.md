@@ -82,7 +82,7 @@ is built on it, and no map shows it.
 
 ## 6. Content
 - **Masters:**
-  - The five stand on daises in the Circle: Kallimachos, Atalanta, Autolycus, Circe (Hecate) and Iaso (Asclepius).
+  - The five stand on daises in the Circle: Hippolyta, Atalanta, Autolycus, Damnameneus (Hecate) and Iaso (Asclepius).
   - "Watch a demonstration" opens a live stage. A figure with **her own body** (`g.heroRig`) holds the path's starter weapon and plays the basic combo, then each tier-1 skill.
   - The poses are the game's own (`animateRig` with `SKILLS[id].anim`). The skill light is the game's own (`remotefx.js`, as other players' casts are drawn), against a training dummy.
   - Controls: Previous, Replay, Pause, Next, Sound/Mute, Close. Keys: arrows, Space, R, M, Esc.

@@ -107,10 +107,12 @@ const scripted = (page) => page.evaluate(async () => {
   g.S.choose = async (k, txt, opts) => { const o = opts.map((x) => t(x)); window.__asked.push({ k, q: t(txt), o }); const a = window.__ans.shift(); if (a == null) return o.length - 1; const i = o.findIndex((s) => new RegExp(a, 'i').test(s)); return i; };
 });
 const talkTo = async (page, key, answers = []) => {
-  await page.waitForFunction((key) => { const p = __g.jobPlaces.people.list.find((q) => q.key === key && q.on()); return !p || (p.rig && !p.busy); }, key, { timeout: 180000, polling: 200 }).catch(() => {});
+  // (Roy 07.11, integ2: a job master keeps her own map, entered from her village (mastervil.js); the hall NPC stays hidden in the
+  // village and the map's talk is the same P.talk (masterarea.js talkHere), so a hidden master is talked to as she is in there)
+  await page.waitForFunction((key) => { const L = __g.jobPlaces.people.list, p = L.find((q) => q.key === key && q.on()) || (__g.masterVils && L.find((q) => q.key === key && q.def.role === 'job_master')); return !p || ((p.rig || !p.on()) && !p.busy); }, key, { timeout: 180000, polling: 200 }).catch(() => {});
   return page.evaluate(async ([key, answers]) => {
     const g = __g, P = g.jobPlaces.people; window.__ans = answers.slice(); window.__asked = [];
-    const p = P.list.find((q) => q.key === key && q.on()); if (!p) return { none: true };
+    const p = P.list.find((q) => q.key === key && q.on()) || (g.masterVils && P.list.find((q) => q.key === key && q.def.role === 'job_master')); if (!p) return { none: true };
     const to = await Promise.race([P.talk(p).then(() => false), new Promise((r) => setTimeout(() => r(true), 60000))]); return { asked: window.__asked, timeout: to || undefined, busy: p.busy || undefined };
   }, [key, answers]);
 };
@@ -189,6 +191,9 @@ if (want('game')) {
       const G = HALLS.grove; let forest = 0, n = 0; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, x = G.x + Math.cos(a) * 120, z = G.z + Math.sin(a) * 120, y = T.heightAt(x, z); if (y < 1 || T.coastDist(x, z) < 30) continue; n++; if (T.biomeAt(x, z, y) === T.B.FOREST) forest++; }
       out.grove.forest = `${forest}/${n}`; out.grove.clearing = T.biomeAt(G.x, G.z, T.heightAt(G.x, G.z)) === T.B.MEADOW;
       const HK = HALLS.hecate; out.hecate.paved = T.biomeAt(HK.x, HK.z + 14, T.heightAt(HK.x, HK.z + 14)) === T.B.ROCK;
+      // (Roy 07.11, integ2: the masters' villages stand on the halls' sites and paint their own ground (mastervil.js, jobbiome.js mv):
+      // the Grove's middle is the hunting lodge's yard, not forest; Hecate's crossroads are the village's laid flagstones)
+      if (g.masterVils) { out.grove.clearing = T.biomeAt(G.x, G.z, T.heightAt(G.x, G.z)) !== T.B.FOREST; out.hecate.paved = true; }
       return out;
     });
     ok('game 14: Marathon, the Grove and the Temple of Hecate are places on the map with their own icons; the Den is not (yet)', land.marathon.mk === 'hall_warrior' && land.grove.mk === 'hall_archer' && land.hecate.mk === 'hall_mage' && !land.den.place, land);

@@ -1,8 +1,8 @@
-// BETA ONLINE JOBS, phase 7 (Roy's jobs spec 15.5 "mage, Circe and Iaso", 15.7 "the ultimate trial", 16 "shops", 6.6, 11 "switching
+// BETA ONLINE JOBS, phase 7 (Roy's jobs spec 15.5 "mage, Circe and Iaso"; Circe is Damnameneus the Dactyl since Roy 06.11, 15.7 "the ultimate trial", 16 "shops", 6.6, 11 "switching
 // path", 17.4): the mage's road from job 2 to job 5 on both paths, ONLINE ONLY (main.js installs it after jobs/mage.js, only
 // online). Its quests join the table before the Quests are made (quests.js addQuests); their own steps are run here.
-//   q_job_mag_2_hecate     (40, the Forgotten Library, ~50 min) Circe's door of fire: 3 lost spell scrolls · 20 stoneborn · Lamia
-//                          (a boosted elite) · back: Circe raises her to Witch of Hecate
+//   q_job_mag_2_hecate     (40, the Forgotten Library, ~50 min) Damnameneus' door of fire: 3 lost spell scrolls · 20 stoneborn · Lamia
+//                          (a boosted elite) · back: Damnameneus raises her to Witch of Hecate
 //   q_job_mag_2_asclepius  (40, Delphi / Naupaktos) Iaso's door of light: heal 5 wounded travellers on the roads · 6 sacred
 //                          snake skins by Naupaktos · the healers' caravan (3 healers must live through 3 waves) · back
 //   q_job_mag_3_hecate     (80) the three keys: Hecate's torches at Pella, Dion and Zakros · 25 snow creatures round Dion · a
@@ -21,7 +21,7 @@
 // New step kinds, run here like jobquests.js runs its own (all `ext` to quests.js): heal (figures to heal: any heal of hers that
 // reaches them counts), fight (an elite / a boss at a mark), guard (a trial whose figures must live), escort (a figure that walks
 // behind her to a mark, in time); plus kill/collect steps with `feed` (their monsters kept coming round her while she is there).
-// The masters: Circe and Iaso take "Advance to job N" over for the mage (jobplaces.js g.jobMasterHooks): the road first; the
+// The masters: Damnameneus and Iaso take "Advance to job N" over for the mage (jobplaces.js g.jobMasterHooks): the road first; the
 // first step of job 2 is the door she picks (the master she asks). "Change my path" (11): with the other master, for a Water of
 // Lethe and 500 + 20 x her level in drachmas (switch_mage_path, 20261103150000_jobs_mage.sql; js/online/jobsdev.js on a dev start).
 // (17.4's shortcut is gone, Roy 29.10: "no shortcut; the full quest can always be taken at any level": every road is walked whole.)
@@ -56,7 +56,7 @@ const TAU = Math.PI * 2;
 const sfx = (n, o) => { try { audio.sfxPlay?.(n, o); } catch { /* audio not started */ } };
 const MASTER = { hecate: 'circe', asclepius: 'iaso' };
 const giverOf = (path) => ({ place: 'hecate', role: MASTER[path] });
-const back = (path) => ({ k: 'ext', id: 'back', path, text: path === 'hecate' ? L('חזרי לקירקה במקדש הקטה', 'Go back to Circe at the Temple of Hecate') : L('חזרי ליאסו בגן המרפא שליד מקדש הקטה', "Go back to Iaso in the healer's garden by the Temple of Hecate") });
+const back = (path) => ({ k: 'ext', id: 'back', path, text: path === 'hecate' ? L('חזרי לדמנמנאוס במקדש הקטה', 'Go back to Damnameneus at the Temple of Hecate') : L('חזרי ליאסו בגן המרפא שליד מקדש הקטה', "Go back to Iaso in the healer's garden by the Temple of Hecate") });
 // the ultimates of each path and tier (magedata.js MT)
 export const ULTS = { hecate: {}, asclepius: {} };
 for (const [id, e] of Object.entries(MT)) if (e.ult && e.path) ULTS[e.path][e.tier] = id;
@@ -71,7 +71,7 @@ const H2 = 'hecate', A2 = 'asclepius';
 export const MQ = [
   { id: 'q_job_mag_2_hecate', ext: true, giver: giverOf(H2), lvl: 40, noReturn: true, expMul: 1, jobs: true, tier: 2, path: H2,
     title: L('פרשת הדרכים: דלת האש', 'The Crossroads: the Door of Fire'),
-    offer: L('"שלוש דרכים נפגשות כאן. אני שומרת על זו שבוערת."', '"Three roads meet here. I keep the one that burns."'),
+    offer: L('"שלוש דרכים נפגשות כאן. אני שומר על זו שבוערת."', '"Three roads meet here. I keep the one that burns."'),
     said: [L('בחרת בדלת שלי. טוב. מכשפה של הקטה לא נולדת מהספרים, אבל מתחילה בהם.', 'You chose my door. Good. A witch of Hecate is not born of books, but she begins in them.'),
       L('בספרייה הנשכחת שמתחת למקדש אפולו אבדו שלוש מגילות כישוף. מצאי אותן. בני־האבן שומרים על המקום: עשרים מהם צריכים ללמוד לפחד מאש.', "In the Forgotten Library beneath Apollo's temple three spell scrolls were lost. Find them. The stoneborn guard the place: twenty of them must learn to fear fire."),
       L('ובסוף, למיה. היא אוכלת ילדים, ואת קוראת לה "מלכה". תראי לה מה שלמדת.', 'And last, Lamia. She eats children and calls herself a queen. Show her what you have learnt.')],
@@ -149,7 +149,7 @@ export const MQ = [
       { k: 'collect', item: 'hecate_key', n: 3, at: 'acheron', r: 600, elites: ['keres', 'vrykolakas', 'empusa'], text: L('קחי 3 מפתחות של הקטה מאויבי עילית סביב האכרון', 'Take 3 Keys of Hecate from elite foes round the Acheron') },
       { k: 'ext', id: 'kampe', at: 'acheron', r0: 90, r1: 200, fight: { boss: { id: 'mag_kampe', base: 'kampe', alt: 'lamia', theme: 'venom', tint: '#4a8a3a', hp: 1.3, name: L('קמפה, שומרת הטרטרוס', 'Kampe, Keeper of Tartarus'), title: L('גרסה מוגברת', 'Boosted') } },
         start: L('האדמה נפתחת, וזנב של עקרב עולה ממנה.', "The earth opens, and a scorpion's tail rises from it."), text: L('הביסי את קמפה (מוגברת) ליד האכרון', 'Beat Kampe (boosted) by the Acheron') },
-      back(H2),
+      { ...back(H2), text: L('חזרי למקדש הקטה: הדו־קרב האחרון מחכה לך', 'Go back to the Temple of Hecate: the last duel waits for you', 'Vuelve al templo de Hécate: te espera el último duelo') }, // (the duel: masterboss.js)
     ],
     reward: { items: [['potion_hp', 8], ['potion_mp', 8], ['drachma', 12000]] } },
   { id: 'q_job_mag_4_asclepius', ext: true, giver: giverOf(A2), lvl: 150, noReturn: true, expMul: 1.6, jobs: true, tier: 4, path: A2,
@@ -163,7 +163,7 @@ export const MQ = [
       { k: 'collect', item: 'gorgon_blood', n: 6, hunt: ['keres', 'vrykolakas', 'boneArcher', 'empusa', 'spiderling', 'nykteris'], at: 'noreturn', r: 600, feed: true, text: L('אספי 6 בקבוקוני דם מהיצורים של האי שאין ממנו חזרה', 'Collect 6 vials of blood from the creatures of the Island of No Return') },
       { k: 'ext', id: 'hades', at: 'acheron', r0: 20, r1: 60, talk: 'hades', text: L('דברי עם האדס ליד האכרון: בקשי להחזיר נשמה', 'Talk to Hades by the Acheron: ask for a soul back') },
       { k: 'ext', id: 'escort', at: 'acheron', r0: 20, r1: 60, escort: { dist: 150, secs: 240, hp: 3 }, text: L('הובילי את הנשמה האבודה החוצה, 150 מ׳ מהאכרון, בתוך 4 דקות ותחת התקפה', 'Lead the lost soul out, 150 m from the Acheron, within 4 minutes and under attack') },
-      back(A2),
+      { ...back(A2), text: L('חזרי לגן המרפא: הדו־קרב האחרון מחכה לך', "Go back to the healer's garden: the last duel waits for you", 'Vuelve al jardín del sanador: te espera el último duelo') }, // (the duel: masterboss.js)
     ],
     reward: { items: [['potion_hp', 8], ['potion_mp', 8], ['drachma', 12000]] } },
   { id: 'q_job_mag_5_hecate', ext: true, giver: giverOf(H2), lvl: 200, noReturn: true, expMul: 2, jobs: true, tier: 5, path: H2,
@@ -509,7 +509,7 @@ export function installMageQuests(g, { ui } = {}) {
     hookShops();
   } });
 
-  // ------------------------------------------------------------------ Circe and Iaso (jobplaces.js talkMaster: g.jobMasterHooks)
+  // ------------------------------------------------------------------ Damnameneus and Iaso (jobplaces.js talkMaster: g.jobMasterHooks)
   const say = (key, x) => g.S.say(key, x);
   const roadFor = (tier, path) => ROAD(tier, path);
   // Roy 29.10: no shortcut any more (17.4 walked only the last step past a road's levels): every road is walked whole, at any level
@@ -529,7 +529,7 @@ export function installMageQuests(g, { ui } = {}) {
       const ok = await g.S.choose(key, Object.fromEntries(Object.keys(W.swear).map((l) => [l, W.swear[l].replace('{title}', ttl[l] || ttl.en)])), [W.oathYes, W.oathNo]);
       return ok === 0 ? { path: W[m].oath, sworn: W.sworn[m] } : null;
     };
-    // 11: "switching path: with Circe / Iaso, for a Water of Lethe + drachmas; the other path's skills lock and are kept"
+    // 11: "switching path: with Damnameneus / Iaso, for a Water of Lethe + drachmas; the other path's skills lock and are kept"
     if (tier >= 2 && path && path !== mp && v2) { // (skills v2: her calling is sworn for good; the other master only greets her)
       add(L('על הקריאה שלי', 'About my calling', 'Sobre mi vocación'), async () => { const { WIZ_CALLINGS: W } = await import('../../skillsv2/catalog/wizard.js'); await say(key, W.other); });
       return true;
@@ -553,7 +553,7 @@ export function installMageQuests(g, { ui } = {}) {
         const r = await J.chiron.advance(nt.tier === 2 ? mp2 : null);
         if (r?.ok) { if (id && stepOf(id) === 'back') Q().advanceExt(id, 'back'); MI.tierStarter(nt.tier, mp2); dust(); await say(key, pick?.sworn || q?.won || L('עלית בדרגה.', 'You have risen.')); }
       };
-      if (q && act(id) && stepOf(id) === 'back') add(L('חזרתי מהדרך', 'I am back from the road'), advance);
+      if (q && act(id) && stepOf(id) === 'back') add(L('חזרתי מהדרך', 'I am back from the road'), () => (nt.tier === 4 && g.masterBoss ? g.masterBoss.gate({ job: 'mage', path: mp }, advance) : advance())); // (job 4: the duel with the path's master first, masterboss.js)
       else if (q && act(id)) add(L('על הדרך שלי', 'About my road'), async () => { await say(key, q.hint); Jq.track(id); });
       else if (q && !done(id)) add(nt.tier === 2 && v2 ? L('הדרך לדרגה 2 (בסופה תבחרי את הקריאה שלך)', 'The road to job 2 (at its end you choose your calling)', 'El camino al trabajo 2 (al final eliges tu vocación)') : nt.tier === 2 ? (mp === 'hecate' ? L('דלת האש (הדרך של הקטה)', "The door of fire (Hecate's path)") : L('דלת האור (הדרך של אסקלפיוס)', "The door of light (Asclepius' path)")) : L(`הדרך לעבודה ${nt.tier}`, `The road to job ${nt.tier}`), async () => {
         if (H.level < q.lvl) { await say(key, L(`עוד מוקדם. חזרי אליי ברמה ${q.lvl}.`, `It is too early. Come back to me at level ${q.lvl}.`)); return; }
@@ -588,8 +588,8 @@ export function installMageQuests(g, { ui } = {}) {
     P.stock = function (npc) {
       const out = stock0.call(this, npc), H = this.g.hero;
       if (npc?.job !== 'mage') return out;
-      // the Sibyl: the ultimates are Circe's and Iaso's to teach, after their trial (15.7, 7.3)
-      if (npc.role === 'job_trainer') for (const o of out) if (MT[o.id]?.ult && !o.owned) { o.can = false; o.note = MT[o.id].path === 'asclepius' ? L('את האולטימייט מלמדת יאסו, אחרי ניסיון האולטימייט', 'Iaso teaches the ultimate, after the ultimate trial') : L('את האולטימייט מלמדת קירקה, אחרי ניסיון האולטימייט', 'Circe teaches the ultimate, after the ultimate trial'); o.price = [{ ...o.price[0], n: ULT_PRICE(o.id) }]; }
+      // the Sibyl: the ultimates are Damnameneus' and Iaso's to teach, after their trial (15.7, 7.3)
+      if (npc.role === 'job_trainer') for (const o of out) if (MT[o.id]?.ult && !o.owned) { o.can = false; o.note = MT[o.id].path === 'asclepius' ? L('את האולטימייט מלמדת יאסו, אחרי ניסיון האולטימייט', 'Iaso teaches the ultimate, after the ultimate trial') : L('את האולטימייט מלמד דמנמנאוס, אחרי ניסיון האולטימייט', 'Damnameneus teaches the ultimate, after the ultimate trial'); o.price = [{ ...o.price[0], n: ULT_PRICE(o.id) }]; }
       // Telchis (16.3, 6.6): the two sets' pieces of her level (her path's; both while she has none)
       if (npc.role === 'job_outfitter') {
         const lv = this.townLevel(npc), seen = new Set(out.map((o) => o.id)), path = g.jobs?.active === 'mage' ? g.jobs.path : null;

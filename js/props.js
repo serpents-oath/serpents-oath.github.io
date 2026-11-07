@@ -325,6 +325,9 @@ function crate(parent, x, y, z, s = 1, ry = 0, color = PAL.wood3) {
   beam(g, [-s / 2, t, s / 2 + .01], [s / 2, s - t, s / 2 + .01], t * .9, t * .4, dk);
   return g;
 }
+// the kit's small dressing as builders on any group (js/online/mastervil.js, Roy 06.11: the masters' villages): each takes
+// (parent, x, y, z, ...) like the props' own; olive and cypress take a group as the props' p does
+export const DRESS = { amphora: (...a) => amphora(...a), crate: (...a) => crate(...a), barrel: (...a) => barrel(...a), rope: (...a) => ropeCoil(...a), bale: (...a) => hayBale(...a), bush: (...a) => bush(...a), flowers: (...a) => flowers(...a), pot: (...a) => pot(...a), olive: (q, ...a) => gOlive({ root: q }, ...a), cypress: (q, ...a) => gCypress({ root: q }, ...a) };
 // a loose crate on its own (Charon shuttles one along his landing, round 19): origin at the middle of its bottom
 export function makeCrate(s = .45) { const g = new THREE.Group(); crate(g, 0, 0, 0, s); return g; }
 function barrel(parent, x, y, z, s = 1) {

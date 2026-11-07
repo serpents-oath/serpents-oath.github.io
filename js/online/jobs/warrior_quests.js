@@ -1,8 +1,8 @@
-// BETA ONLINE JOBS, phase 7 (Roy's jobs spec 15.2 "warrior, Kallimachos", 15.7 "the ultimate trial", 16 "shops", 6.6): the
+// BETA ONLINE JOBS, phase 7 (Roy's jobs spec 15.2 "warrior, Kallimachos"; Hippolyta since Roy 06.11, 15.7 "the ultimate trial", 16 "shops", 6.6): the
 // warrior's road from job 2 to job 5, ONLINE ONLY (main.js installs it after jobs/warrior.js, only online). Its quests join the
 // table before the Quests are made (quests.js addQuests); their own steps are run here, like jobquests.js runs its own.
 //   q_job_war_2  (40, Olympia, ~50 min)  20 wild centaurs round Olympia · 6 Arcadian bear hides · a duel with the Shade of Milo of
-//                Croton in the stadium (an elite) · back to Kallimachos, who raises her to Myrmidon
+//                Croton in the stadium (an elite) · back to Hippolyta, who raises her to Myrmidon
 //   q_job_war_3  (80, Dion / Pella, 1.5-2 h)  30 creatures round Dion by night · the spear Achilles lost, in a guarded chest at the
 //                foot of Olympus · Gegenes by Pella (an elite) · "Line of Marathon": 5 waves on the plain in 6 minutes · back
 //   q_job_war_4  (150, Samos / Kastoria, ~3 h)  Enyo's words · 40 creatures on Samos · 5 Bronze of Ares from elites · the Arena
@@ -10,9 +10,9 @@
 //   q_job_war_5  (200, Mytilene -> Hephaistia, 4-6 h)  the forge at Hephaistia · the echo of the Nemean Lion (boss) · the echo
 //                of the Hydra (boss: a head cut regrows unless the next blow follows fast or burns) · Cerberus at 200 · back
 //   q_ult_war_N  (15.7, at each ultimate's level, ~15-20 min) a champion of the region (an elite of its level) · back: then
-//                Kallimachos teaches the ultimate at the temples' price x1.5 (7.3); Enyo shows it, but does not sell it
-//   the master   Kallimachos takes "Advance to job N" over for the warrior (jobplaces.js g.jobMasterHooks): the road first
-//   the shops    Enyo: the ultimates go to Kallimachos; Lykos: the heavy sets' armour of her level (6.6: "the warrior uses the
+//                Hippolyta teaches the ultimate at the temples' price x1.5 (7.3); Enyo shows it, but does not sell it
+//   the master   Hippolyta takes "Advance to job N" over for the warrior (jobplaces.js g.jobMasterHooks): the road first
+//   the shops    Enyo: the ultimates go to Hippolyta; Lykos: the heavy sets' armour of her level (6.6: "the warrior uses the
 //                existing heavy sets": Cyclopean Stone 15, Sparta 45, Olympian 90, Titans 180, Athena 200, Nemesis 230)
 // Deviation: the spec's "inner room" arenas (Arena of Ares, Cerberus) are open-air arenas ringed with columns at their places.
 import * as THREE from '../../three.module.min.js';
@@ -36,7 +36,7 @@ let BC = null;
 
 const TAU = Math.PI * 2;
 const sfx = (n, o) => { try { audio.sfxPlay?.(n, o); } catch { /* audio not started */ } };
-const back = { k: 'ext', id: 'back', text: L('חזרי לקלימכוס בשדה מרתון', 'Go back to Kallimachos on the Plain of Marathon') };
+const back = { k: 'ext', id: 'back', text: L('חזרי להיפוליטה בשדה מרתון', 'Go back to Hippolyta on the Plain of Marathon') };
 const giver = { place: 'marathon', role: 'kallimachos' };
 export const ULT_PRICE = (id) => priceOf(id); // the skill economy (Roy 30.10): an ultimate x2 after its ~2 h trial (skillecon.js; 7.3 was x1.5)
 const HEAVY_SETS = ['cyclops', 'sparta', 'olympian', 'titans', 'athena', 'nemesis'];
@@ -63,7 +63,7 @@ export const WQ = [
   { id: 'q_job_war_3', ext: true, giver, lvl: 80, noReturn: true, expMul: 1.3, jobs: true, tier: 3,
     title: L('הפולמרך', 'The Polemarch'),
     offer: L('"פולמרך מוביל אחרים. קודם תראי לי שאת יודעת להחזיק שורה לבד."', '"A polemarch leads others. First show me you can hold a line alone."'),
-    said: [L('פולמרך מוביל אחרים. אני הובלתי במרתון, ונפלתי בשורה הראשונה.', 'A polemarch leads others. I led at Marathon, and fell in the first rank.'),
+    said: [L('פולמרך מוביל אחרים. אני הובלתי את האמזונות שלי לאטיקה, ונפלתי כאן, בשורה הראשונה.', 'A polemarch leads others. I led my Amazons into Attica, and fell here, in the first rank.'),
       L('לכי לדיון. בלילה יוצאים שם יצורים שאף צבא לא רוצה לפגוש. אחר כך: למרגלות האולימפוס שוכבת החנית שאכילס איבד, ושומר עליה משהו גדול.', 'Go to Dion. By night creatures come out there that no army wants to meet. Then: at the foot of Olympus lies the spear Achilles lost, and something big guards it.'),
       L('ליד פלה מחכה גגנס, ענק בן־האדמה. ובסוף: השורה של מרתון. חמישה גלים, שש דקות.', 'By Pella waits Gegenes, the earth-born giant. And last: the line of Marathon. Five waves, six minutes.')],
     hint: L('דיון בלילה, החנית למרגלות האולימפוס, גגנס ליד פלה, והשורה של מרתון.', 'Dion by night, the spear at the foot of Olympus, Gegenes by Pella, and the line of Marathon.'),
@@ -75,7 +75,7 @@ export const WQ = [
         start: L('האדמה נפתחת, וגגנס קם ממנה בששת זרועותיו.', 'The earth opens, and Gegenes rises from it on his six arms.'), text: L('הביסי את גגנס ליד פלה', 'Beat Gegenes near Pella') },
       { k: 'trial', id: 'marathon_line', at: 'marathon', r0: 34, r1: 52, secs: 360, foe: L('פשטן', 'Raider'),
         waves: [['stoneSoldier', 4, 0], ['centaurBrute', 4, 0], ['minotaurKin', 3, 1], ['laistrygon', 3, 1], ['gegenes', 1, 2, { elite: true, hp: 2 }]],
-        start: L('קלימכוס: "שורה אחת. אף אחד לא עובר!"', 'Kallimachos: "One line. No one gets through!"'), won: L('חמישה גלים נשברו על המגן שלך.', 'Five waves broke on your shield.'),
+        start: L('היפוליטה: "שורה אחת. אף אחד לא עובר!"', 'Hippolyta: "One line. No one gets through!"'), won: L('חמישה גלים נשברו על המגן שלך.', 'Five waves broke on your shield.'),
         text: L('"השורה של מרתון": חמישה גלים בשדה, בתוך 6 דקות', '"The Line of Marathon": five waves on the plain, within 6 minutes') },
       back,
     ],
@@ -97,7 +97,7 @@ export const WQ = [
           { id: 'war_deimos', base: 'heroWraith', theme: 'storm', tint: '#2a2a6a', hp: .6, name: L('דימוס', 'Deimos'), title: L('האימה, בנו של ארס', 'Terror, son of Ares') }],
         start: L('שער הזירה נטרק. "ארס צופה!"', 'The arena gate slams. "Ares is watching!"'), won: L('הזירה שותקת. ארס ראה מספיק.', 'The arena falls silent. Ares has seen enough.'),
         text: L('"הזירה של ארס" ליד קסטוריה: חמישה גלים, ואז פובוס ודימוס', '"The Arena of Ares" by Kastoria: five waves, then Phobos and Deimos') },
-      back,
+      { ...back, text: L('חזרי לשדה מרתון: הדו־קרב האחרון מחכה לך', 'Go back to the Plain of Marathon: the last duel waits for you', 'Vuelve a la llanura de Maratón: te espera el último duelo') }, // (the duel: masterboss.js)
     ],
     reward: { items: [['potion_hp', 8], ['potion_mp', 6], ['drachma', 12000]] } },
   { id: 'q_job_war_5', ext: true, giver, lvl: 200, noReturn: true, expMul: 2, jobs: true, tier: 5,
@@ -135,7 +135,7 @@ export const WQ_BY = Object.fromEntries(WQ.map((q) => [q.id, q]));
 
 function addItems() {
   const reg = (id, o) => { ITEMS[id] ||= { id, kind: 'quest', stack: true, ...o }; };
-  reg('arcadian_hide', { color: '#7a5a3a', name: L('עור דוב ארקדי', 'Arcadian Bear Hide', 'Piel de oso arcadio'), desc: L('עור עבה של דוב מהרי ארקדיה. קלימכוס ביקש שישה.', 'The thick hide of a bear from the Arcadian hills. Kallimachos asked for six.', 'La gruesa piel de un oso de los montes de Arcadia. Calímaco pidió seis.') });
+  reg('arcadian_hide', { color: '#7a5a3a', name: L('עור דוב ארקדי', 'Arcadian Bear Hide', 'Piel de oso arcadio'), desc: L('עור עבה של דוב מהרי ארקדיה. היפוליטה ביקשה שישה.', 'The thick hide of a bear from the Arcadian hills. Hippolyta asked for six.', 'La gruesa piel de un oso de los montes de Arcadia. Hipólita pidió seis.') });
   reg('achilles_spear', { color: '#e8d8a8', name: L('החנית של אכילס', "Achilles' Spear", 'La lanza de Aquiles'), desc: L('חנית אפר מפליון, שרק אכילס יכול היה להניף. עכשיו היא שלך לשמור.', 'An ash spear from Pelion that only Achilles could wield. Now it is yours to keep.', 'Una lanza de fresno del Pelión que solo Aquiles podía blandir. Ahora es tuya.') });
   reg('ares_bronze', { color: '#c8702a', name: L('ארד של ארס', 'Bronze of Ares', 'Bronce de Ares'), desc: L('ארד אדום וחם, שנופל רק מהחזקים שבלוחמים. אניו ביקשה חמישה.', 'Red, warm bronze that falls only from the strongest fighters. Enyo asked for five.', 'Bronce rojo y cálido que solo dejan caer los guerreros más fuertes. Enío pidió cinco.') });
 }
@@ -310,7 +310,7 @@ export function installWarriorQuests(g, { ui } = {}) {
     hookShops();
   } });
 
-  // ------------------------------------------------------------------ Kallimachos (jobplaces.js talkMaster: g.jobMasterHooks)
+  // ------------------------------------------------------------------ Hippolyta (jobplaces.js talkMaster: g.jobMasterHooks)
   const say = (key, x) => g.S.say(key, x);
   (g.jobMasterHooks ||= {}).warrior = ({ p, add, nt }) => {
     const J = g.jobs, H = g.hero, Jq = jq(); if (J?.active !== 'warrior' || !Jq) return false;
@@ -322,7 +322,7 @@ export function installWarriorQuests(g, { ui } = {}) {
     };
     if (nt) {
       const id = 'q_job_war_' + nt.tier, q = WQ_BY[id];
-      if (q && act(id) && stepOf(id) === 'back') add(L('חזרתי מהדרך', 'I am back from the road'), () => advance(id));
+      if (q && act(id) && stepOf(id) === 'back') add(L('חזרתי מהדרך', 'I am back from the road'), () => (nt.tier === 4 && g.masterBoss ? g.masterBoss.gate({ job: 'warrior' }, () => advance(id)) : advance(id))); // (job 4: the duel with her first, masterboss.js)
       else if (q && act(id)) add(L('על הדרך שלי', 'About my road'), async () => { await say(key, q.hint); Jq.track(id); });
       else if (q && !done(id)) add(L(`הדרך לעבודה ${nt.tier}`, `The road to job ${nt.tier}`), async () => {
         if (H.level < q.lvl) { await say(key, L(`עוד מוקדם. חזרי אליי ברמה ${q.lvl}.`, `It is too early. Come back to me at level ${q.lvl}.`)); return; }
@@ -353,7 +353,7 @@ export function installWarriorQuests(g, { ui } = {}) {
     const stock0 = P.stock;
     P.stock = function (npc) {
       const out = stock0.call(this, npc), H = this.g.hero;
-      if (npc?.role === 'job_trainer' && npc.job === 'warrior') for (const o of out) if (WAR[o.id]?.ult && !o.owned) { o.can = false; o.note = L('את האולטימייט מלמד קלימכוס, אחרי ניסיון האולטימייט', 'Kallimachos teaches the ultimate, after the ultimate trial'); o.price = [{ ...o.price[0], n: ULT_PRICE(o.id) }]; }
+      if (npc?.role === 'job_trainer' && npc.job === 'warrior') for (const o of out) if (WAR[o.id]?.ult && !o.owned) { o.can = false; o.note = L('את האולטימייט מלמדת היפוליטה, אחרי ניסיון האולטימייט', 'Hippolyta teaches the ultimate, after the ultimate trial'); o.price = [{ ...o.price[0], n: ULT_PRICE(o.id) }]; }
       if (npc?.role === 'job_outfitter' && npc.job === 'warrior') {
         const lv = this.townLevel(npc), seen = new Set(out.map((o) => o.id));
         for (const b of BASE_IDS) {

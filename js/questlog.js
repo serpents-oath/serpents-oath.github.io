@@ -65,7 +65,7 @@ const P = (id) => T.PLACES[id];
 
 // ------------------------------------------------------------------------------------------------- who and where
 // a giver or a person to talk to: the villager's own name when she is about, else her trade ("the Smith"), or a named person
-// of the online halls (NAMES[role]: Chiron, Kallimachos, ...)
+// of the online halls (NAMES[role]: Chiron, Hippolyta, ...)
 function personName(g, who) {
   if (!who) return null;
   const n = g.quests?.npcFor?.(who);

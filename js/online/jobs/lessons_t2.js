@@ -26,10 +26,10 @@ export const CITY = {
 };
 const ROLE = { priest: L('הכוהן', 'the priest', 'el sacerdote'), weaponsmith: L('מוכר הנשק', 'the weaponsmith', 'el armero') };
 export const MASTER = {
-  kallimachos: { n: L('קלימכוס', 'Kallimachos', 'Calímaco'), at: L('בשדה מרתון', 'on the Plain of Marathon', 'en la llanura de Maratón') },
+  kallimachos: { n: L('היפוליטה', 'Hippolyta', 'Hipólita'), at: L('בשדה מרתון', 'on the Plain of Marathon', 'en la llanura de Maratón') },
   atalanta: { n: L('אטלנטה', 'Atalanta', 'Atalanta'), at: L('בחורשת ארטמיס', "in Artemis' Grove", 'en el bosque de Artemisa') },
   autolycus: { n: L('אוטוליקוס', 'Autolycus', 'Autólico'), at: L('במאורה', 'in his den', 'en su guarida') },
-  circe: { n: L('קירקה', 'Circe', 'Circe'), at: L('במקדש הקטה', 'at the Temple of Hecate', 'en el templo de Hécate') },
+  circe: { n: L('דמנמנאוס', 'Damnameneus', 'Damnameneo'), at: L('במקדש הקטה', 'at the Temple of Hecate', 'en el templo de Hécate') },
   iaso: { n: L('יאסו', 'Iaso', 'Iaso'), at: L('במקדש הקטה', 'at the Temple of Hecate', 'en el templo de Hécate') },
 };
 const pre = (n, c, x) => L(`${n}/3 · ${CITY[c].he}: ${x.he}`, `${n}/3 · ${CITY[c].en}: ${x.en}`, `${n}/3 · ${CITY[c].es}: ${x.es}`);
@@ -71,7 +71,7 @@ function lesson(id, d) {
 export const LESSON_ITEMS = {};
 
 export const LESSON_QUESTS = [
-  // ------------------------------------------------------------------------------------------------ the warrior (Kallimachos)
+  // ------------------------------------------------------------------------------------------------ the warrior (Hippolyta)
   lesson('q_lesson_war_2a', { master: 'kallimachos', lvl: 44, cities: ['sparta', 'gytheion', 'pylos'], kills: [160, 165, 155],
     title: L('השיעור: המגן של ספרטה', 'The Lesson: the Shield of Sparta', 'La lección: el escudo de Esparta'),
     offer: L('"מבקע האדמה וחומת הפלנקס. שניהם מתחילים באותו מקום: ברגליים שלא זזות."', '"The Earth Splitter and the Phalanx Wall. Both begin in the same place: in feet that do not move."', '"El Rompetierras y el Muro de la falange. Ambos empiezan en el mismo lugar: en unos pies que no se mueven."'),
@@ -182,20 +182,20 @@ export const LESSON_QUESTS = [
     use: { label: L('להקים את המזבח של אסקלפיוס', 'Raise the altar of Asclepius', 'Levantar el altar de Asclepio'), msg: L('לרגע אין לך צל.', 'For a moment you have no shadow.', 'Por un instante no tienes sombra.'), text: L('הקימי את המזבח של אסקלפיוס על הגבעה', 'Raise the altar of Asclepius on the hill', 'Levanta el altar de Asclepio en la colina') },
     chest: { text: L('מצאי את הבדים השחורים מהשאול', 'Find the black cloth of the underworld', 'Encuentra la tela negra del inframundo'), guards: [{ type: 'keres', n: 3 }, { type: 'keres', n: 1, elite: true }] },
     boss: { type: 'shade', tint: '#1a1a2a', name: L('סיסיפוס הצעיר', 'Sisyphus the Younger', 'Sísifo el Joven'), title: L('הגנב שהאדס השאיר', 'the thief Hades left behind', 'el ladrón que Hades dejó atrás'), start: L('קר פתאום. מישהו כבר עומד מאחורייך.', 'Suddenly cold. Someone is already behind you.', 'De pronto, frío. Alguien ya está detrás de ti.') } }),
-  // ------------------------------------------------------------------------------------------------ the mage, both paths (Circe)
+  // ------------------------------------------------------------------------------------------------ the mage, both paths (Damnameneus)
   lesson('q_lesson_mag_2a', { master: 'circe', lvl: 53, cities: ['iolkos', 'larisa', 'trikka'], kills: [135, 165, 145], collect: { stage: 1, item: 'qi_spring_shard', n: 12, hunt: ['maenad'], color: '#6ac0e0', name: L('רסיס מעיין', 'Spring Shard', 'Esquirla de manantial'), desc: L('אבן רטובה שבה המים עוד זוכרים את המאנה.', 'A wet stone in which the water still remembers the mana.', 'Una piedra húmeda en la que el agua aún recuerda el maná.'), text: L('אספי 12 רסיסי מעיין מהמאנדות סביב יולקוס', 'Gather 12 spring shards from the maenads round Iolkos', 'Reúne 12 esquirlas de manantial de las ménades alrededor de Yolcos') },
     title: L('השיעור: מעיין המאנה', 'The Lesson: the Mana Font', 'La lección: la fuente de maná'),
     offer: L('"מעיין המאנה. מדיאה למדה אותו ביולקוס, לפני שברחה עם יאסון. כל אשפית צריכה אותו, באיזו דרך שלא תלך."', '"The Mana Font. Medea learnt it at Iolkos, before she ran away with Jason. Every mage needs it, whichever path she walks."', '"La Fuente de maná. Medea la aprendió en Yolcos, antes de huir con Jasón. Toda maga la necesita, sea cual sea su senda."'),
     said: [L('יולקוס, לריסה, טריקה. שלושה מעיינות, ושלושתם יבשים.', 'Iolkos, Larisa, Trikka. Three springs, and all three dry.', 'Yolcos, Larisa, Trica. Tres fuentes, y las tres secas.'),
       L('בטריקה שותה מהן משהו. תמצאי אותו.', 'At Trikka something drinks from them. Find it.', 'En Trica algo bebe de ellas. Encuéntralo.')],
-    won: L('המעיינות זורמים. אני מרגישה את זה מכאן. הסיבילה תלמד אותך.', 'The springs flow. I feel it from here. The Sibyl will teach you.', 'Las fuentes manan. Lo siento desde aquí. La Sibila te enseñará.'),
+    won: L('המעיינות זורמים. אני מרגיש את זה מכאן. הסיבילה תלמד אותך.', 'The springs flow. I feel it from here. The Sibyl will teach you.', 'Las fuentes manan. Lo siento desde aquí. La Sibila te enseñará.'),
     lines: [L('המעיין של מדיאה, על הצוק מעל הנמל. מאז שהיא הלכה, הוא שותק. תעירי אותו.', "Medea's spring, on the cliff over the port. Since she left, it has been silent. Wake it.", 'La fuente de Medea, en el acantilado sobre el puerto. Desde que se fue, calla. Despiértala.'),
       L('הכדים של הכוהנות, עם מים מהמעיין, היו בתיבה מחוץ לעיר. משהו שתה ממנה ונשאר.', "The priestesses' jars, with water from the spring, were in a chest outside the town. Something drank from it and stayed.", 'Las jarras de las sacerdotisas, con agua de la fuente, estaban en un cofre fuera de la ciudad. Algo bebió de él y se quedó.'),
       L('לאמיה. היא שותה את הקסם מהמים, ומהאנשים שבאים לשתות.', 'A lamia. She drinks the magic from the water, and from the people who come to drink.', 'Una lamia. Bebe la magia del agua, y de la gente que viene a beber.')],
     use: { label: L('להעיר את המעיין', 'Wake the spring', 'Despertar la fuente'), msg: L('המים זזים. אור כחול עולה מהם.', 'The water stirs. A blue light rises from it.', 'El agua se agita. Una luz azul sube de ella.'), text: L('העירי את המעיין של מדיאה', "Wake Medea's spring", 'Despierta la fuente de Medea') },
     chest: { text: L('מצאי את הכדים של הכוהנות', "Find the priestesses' jars", 'Encuentra las jarras de las sacerdotisas'), guards: [{ type: 'maenad', n: 3 }, { type: 'maenad', n: 1, elite: true }] },
     boss: { type: 'lamia', tint: '#3a6a9a', name: L('לאמיה של המעיינות', 'the Lamia of the Springs', 'la Lamia de las fuentes'), title: L('שותת הקסם', 'Drinker of Magic', 'bebedora de magia'), start: L('המים מתרוממים, ובתוכם פנים.', 'The water rises, and in it a face.', 'El agua se alza, y en ella un rostro.') } }),
-  // ------------------------------------------------------------------------------------------------ Hecate's path (Circe)
+  // ------------------------------------------------------------------------------------------------ Hecate's path (Damnameneus)
   lesson('q_lesson_mag_hec_2a', { master: 'circe', lvl: 44, cities: ['naupaktos', 'olympia', 'sparta'], kills: [175, 170, 160],
     title: L('השיעור: מטאור וברק', 'The Lesson: Meteor and Lightning', 'La lección: meteoro y rayo'),
     offer: L('"המטאור של הפייסטוס וקריאת הברק. אש מלמעלה. קודם תלמדי לבקש אותה."', '"Hephaestus\' Meteor and the Lightning Call. Fire from above. First learn to ask for it."', '"El Meteoro de Hefesto y la Llamada del rayo. Fuego de lo alto. Primero aprende a pedirlo."'),
