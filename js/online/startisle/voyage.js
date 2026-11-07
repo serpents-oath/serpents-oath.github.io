@@ -8,6 +8,12 @@
 // click or a reload half-way cannot take her across twice or leave her between. Without that function (the migration not
 // applied yet) the same thing is done by the page alone: the flag and the place saved at once (and checked again on load:
 // index.js settleOnLoad). Returns true when she has arrived.
+// EARLY (Roy 07.11: "an option to leave the first island early, before all the quests; it simply costs 500 money"): sail(...,
+// { early: true }) is the same crossing for a fare of EARLY_FARE drachma, with no quest and no level asked. The server's half
+// (20261129130000_start_isle_depart_early.sql: start_isle_depart_early) checks the purse (ISLE_NOT_ENOUGH) and takes the fare
+// in the statement that moves her; the page then asks a progress report (progress.js sync) so her purse here follows the
+// server's, and never takes the fare itself as well. Without that function (the migration not applied yet) the page takes
+// the fare from her purse itself, and the progress report carries the spending. The free crossing is untouched.
 import * as THREE from '../../three.module.min.js';
 import { animateRig } from '../../models.js';
 import { makeFisherman } from '../../cast.js';
@@ -17,20 +23,21 @@ import { pierOf, arrivalOf } from '../../startisle.js';
 import { TX } from './content.js';
 
 export const VOYAGE = { sail: 7.5, speed: 6, minLevel: 8 };
+export const EARLY_FARE = 500; // (the server's own number is private.online_config 'start_isle' early_cost: the same 500)
 // the server's answers that mean "no" (the rest: the function is not there yet, or the network: the page goes on alone)
-const REFUSE = new Set(['ISLE_NOT_READY', 'ISLE_LEVEL_LOW', 'ISLE_NOT_HERE', 'NOT_FOUND', 'NOT_SIGNED_IN', 'STALE_REV']);
+const REFUSE = new Set(['ISLE_NOT_READY', 'ISLE_LEVEL_LOW', 'ISLE_NOT_HERE', 'ISLE_NOT_ENOUGH', 'NOT_FOUND', 'NOT_SIGNED_IN', 'STALE_REV']);
 let busy = false;
 export const voyageBusy = () => busy;
 
 // ask the server (when there is one): 'ok' (it moved her: rev), 'refused' (code), or 'local' (no server function / no server)
-async function depart(g) {
+async function depart(g, early) {
   const sess = g.online, id = g.onlineChar?.id;
   if (!sess || !id) return { how: 'local' };
   let rev = null;
   try {
     try { await g.onlineProgress?.flush?.(); } catch { /* the level is the server's anyway */ }
     rev = await sess.freeze(g.onlineRecord?.());
-    const r = await client.rpc('start_isle_depart', { p_id: id, p_rev: rev });
+    const r = await client.rpc(early ? 'start_isle_depart_early' : 'start_isle_depart', { p_id: id, p_rev: rev });
     const nr = Number.isInteger(r) ? r : Number.isInteger(r?.rev) ? r.rev : null;
     return { how: 'ok', rev: nr };
   } catch (e) {
@@ -41,7 +48,7 @@ async function depart(g) {
 }
 
 // the whole crossing. `B` is the moored boat's feature (build.js buildBoat: B.boat, B.home), `done()` advances the quest
-export async function sail(g, B, { onArrive } = {}) {
+export async function sail(g, B, { onArrive, early = false } = {}) {
   if (busy) return false;
   const F = (g.flags.si ||= {});
   if (F.left) return false;
@@ -49,8 +56,12 @@ export async function sail(g, B, { onArrive } = {}) {
   const S = g.S, p = g.player, P = pierOf(), AR = arrivalOf();
   try {
     if (!AR) return false;
-    const r = await depart(g);
-    if (r.how === 'refused') { g.ui?.toast?.(t(TX.boatRefused), 5000); return false; }
+    if (early && (g.hero?.count?.('drachma') || 0) < EARLY_FARE) { g.ui?.toast?.(t(TX.boatEarlyPoor(EARLY_FARE)), 5000); return false; }
+    const r = await depart(g, early);
+    if (r.how === 'refused') { g.ui?.toast?.(t(r.code === 'ISLE_NOT_ENOUGH' ? TX.boatEarlyPoor(EARLY_FARE) : TX.boatRefused), 5000); return false; }
+    // the fare (early): the server took it when it moved her (the purse follows after the crossing: sync below); with no
+    // server function the page takes it here, once, and the progress report carries the spending
+    if (early) { if (r.how === 'ok') F.early = 1; else { if (!g.hero?.takeItem?.('drachma', EARLY_FARE)) return false; F.early = 1; F.fare = EARLY_FARE; g.syncHud?.(true); } }
     // she is leaving: the flag first (a reload from here on lands her in Elaia: index.js settleOnLoad)
     F.left = 1; F.leftAt = Date.now();
     g.cutscene = true;
@@ -98,8 +109,10 @@ export async function sail(g, B, { onArrive } = {}) {
     // the save: the server's rev when it moved her, else the page's own save now
     if (r.how === 'ok') await g.online?.thaw?.(r.rev ?? undefined);
     else { if (r.thaw) g.online?.thaw?.(); const rec = g.onlineRecord?.(); if (rec && g.online?.save && !g.online.stale) await g.online.save(rec, { now: true }); else g.autosave?.(); }
+    if (early && r.how === 'ok') { try { await g.onlineProgress?.sync?.(); } catch { /* the next report brings the purse in line */ } } // (the fare the server took reaches her purse)
     g.cutscene = false;
     await S.fade(0, 1.2);
+    if (early) g.ui?.toast?.(t(TX.boatEarlyPaid(EARLY_FARE)), 5000);
     g.ui?.toast?.(t(TX.arrived), 7000);
     return true;
   } catch (e) {

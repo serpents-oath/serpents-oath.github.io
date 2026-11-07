@@ -98,6 +98,16 @@ export const TX = {
   boatGo: L('להפליג', 'Sail', 'Zarpar'),
   boatWait: L('עוד לא', 'Not yet', 'Todavía no'),
   boatBusy: L('רגע, הסירה עוד לא מוכנה.', 'A moment, the boat is not ready yet.', 'Un momento, la barca aún no está lista.'),
+  // the early crossing (Roy 07.11): before the quests are done, the boat sails for a fare (voyage.js EARLY_FARE)
+  boatEarlyLabel: (n) => L(`להפליג לאליאה (${n} דרכמות)`, `Sail to Elaia (${n} drachma)`, `Zarpar hacia Elaia (${n} dracmas)`),
+  boatEarlyAsk: (n) => L(`בלי מכתב? אפשר. ${n} דרכמות, והים ייקח אותך לאליאה. אבל מי שמפליגה לא חוזרת לפרוטה: מה שלא סיימת כאן יישאר כאן. מוכנה?`,
+    `Without a letter? It can be done. ${n} drachma, and the sea takes you to Elaia. But whoever sails does not come back to Prote: what you have not finished here stays here. Ready?`,
+    `¿Sin carta? Se puede. ${n} dracmas, y el mar te lleva a Elaia. Pero quien zarpa no vuelve a Prote: lo que no hayas terminado aquí se queda aquí. ¿Lista?`),
+  boatEarlyGo: (n) => L(`לשלם ${n} דרכמות ולהפליג`, `Pay ${n} drachma and sail`, `Pagar ${n} dracmas y zarpar`),
+  boatEarlyPoor: (n) => L(`אין לך ${n} דרכמות. תחזרי כשהארנק יהיה מלא יותר, או כשליקון ייתן לך מכתב: אז ההפלגה חינם.`,
+    `You do not have ${n} drachma. Come back with a fuller purse, or with Lykon's letter: then the crossing is free.`,
+    `No tienes ${n} dracmas. Vuelve con la bolsa más llena, o con la carta de Licón: entonces el viaje es gratis.`),
+  boatEarlyPaid: (n) => L(`${n} דרכמות שולמו לנאוסיתואוס.`, `${n} drachma paid to Nausithous.`, `${n} dracmas pagadas a Nausítoo.`),
   boatRefused: L('הנמל לא נותן לצאת עכשיו. נסי שוב בעוד רגע.', 'The harbour will not let you sail just now. Try again in a moment.', 'El puerto no te deja zarpar ahora mismo. Inténtalo de nuevo en un momento.'),
   arrived: L('אליאה. כירון מחכה בכיכר עם המכתב של ליקון.', "Elaia. Chiron waits on the square for Lykon's letter.", 'Elaia. Quirón espera en la plaza la carta de Licón.'),
   boatLines: [
