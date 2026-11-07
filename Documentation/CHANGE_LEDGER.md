@@ -3,6 +3,25 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — CPU costs with 300-450 monsters: see-through rebuild, actor shoves, townAt, rope garbage (branch `perf3`, base a14f652)
+- **Changed:** `js/seethru.js` walk/rebuild: the candidate rebuild (twice a second) walked every node of every batched
+  character rig (userData.rb; 49k scene nodes with 350 monsters, a 3-10 ms spike each time) although inside a rig only an
+  instanced mesh can be a candidate and no rig holds one; a rig's subtree is now skipped unless `hasInst` finds one,
+  re-checked every 20th rebuild staggered by id. `js/main.js`: the actors' push-apart loop was every pair (100k pairs a
+  frame at 450 actors); `pushPairs` files the actors in 6 m cells and visits the same pairs in the same order (i before j,
+  j ascending) within the neighbouring cells, so the shoves are identical (checked bit for bit against the double loop on
+  random crowds, 40 rounds). `js/poi.js g.townAt` (asked twice a step by every monster, overworld.js walkable): a town
+  plainly too far is skipped before the square root, same answer. `js/rope.js stepRope`: two Vector3 allocations per step
+  per rope (every braid, cape, tail and mane, every frame) kept on the rope instead.
+- **Why:** Roy after v38 ("still a lot of lags, the FPS a little better"): F3 showed CPU-bound on an RTX 4070 laptop
+  (update 7.1 ms, render 7.2, 1% frame 24 ms, 337 monsters) and a GTX 1050 (update 35, render 35, 1% 96 ms, 447 monsters).
+- **Verification:** headless Chromium (swiftshader, a loaded shared machine: numbers are relative), campaign forest with
+  350 spawned monsters: in-page A/B min/median of 12-30 runs: see-through rebuild 3.4/10 ms -> 0.7/1.1 ms (352 rigs);
+  push loop 0.4/1.9 ms -> 0.1/0.5 ms (351 actors); CPU-profile self time of the loop's own code 1.70 -> 0.26 ms/frame,
+  seethru walk+consider 0.65 -> 0.34 ms/frame. Tests (load 50-70 on the shared machine): chunk_worker 45/45;
+  see_through 23/24 (the one pixel check that fails is timing-flaky: master failed 2 other checks of it in the same hour);
+  trees 23/26 (the 3 failures are tall-tree placement data checks, not touched here); skills_combat: the same 5 "001 cast"
+  failures on master and on this branch, every per-skill budget check passes (both runs were cut by a 25 min timeout).
 ## 2026-11-07 — Trailer music in the launcher, with a mute button (branch `trailer`, base eb0df59)
 - **Changed:** `tools/trailer-music.mjs` (new): the trailer track as code, rendered offline through WebAudio in Chromium
   (OfflineAudioContext, 48 kHz stereo, compressor + lookahead limiter, peaks at -1 dBFS, a 3 s tail folded onto the start
