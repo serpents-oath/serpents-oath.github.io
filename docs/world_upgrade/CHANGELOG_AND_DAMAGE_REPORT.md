@@ -55,6 +55,7 @@ Catalogue (real runtime assets, in the manifest):
 | js/main.js | 2 imports, 1 flag-gated call after `registerPOIs` | none |
 | js/prefs.js | one pref `worldVisualUpgrade` (now default true) and a comment | none when false |
 | js/chunks.js | 2 optional hook calls (`chunkHooks.made`, `chunkHooks.planted`), 2 exports (`chunkHooks`, `vegParts`) | none (hooks unset) |
+| tests/chunk_worker.mjs | the plant comparison joins split cousin meshes when the upgrade is on | the old comparison |
 
 At runtime, with the flag on, `installWorldVisualUpgrade`:
 - swaps entries of chunks.js's vegetation geometry cache
@@ -88,6 +89,9 @@ Nothing is written to save files, the server or the database.
 | building textures were sampled at 64 texels/m (texture repeat per metre, not per tile) | the building texture array samples 4 m layers: 16 texels/m as the art bible says; roof tiles read as tiles |
 | a building cost 9-13 draw calls before town baking | one texture array, so one painted mesh per building (plus lit and steam bits) |
 | the young olive, the world's commonest tree, at 3.9k tris | two tufts a branch tip: 2.9k |
+| M39 (and M26) showed a seam at the 5 x 5 wrap | the rock shading deltas are taken on the torus |
+| the steep road into the rock region (near 381, -1074) reads as cream and tan stripes | looked into, left as is: the stripes are the mountain's stair-cut terraces (each riser in the sun's shade), which the old road shows too, faintly; the road there is #M15 dirt path (not #M21 sand or #M25 gravel: rock weight is under .5 on that slope), and its brighter cream makes the terraces read stronger (row contrast .89 before, .84 after). Softening M15's patches changed nothing, so it was reverted. A fix (gravel or a flatter shade on road risers) is a look decision for Roy |
+| `tests/chunk_worker.mjs` failed with the flag on: a kind's instances now stand in several meshes (cousins) | the test joins a kind's meshes back and compares the frames and tints as sets; flag off, the old byte comparison runs |
 
 ## 6. Rule Zero: left alone, needs Roy's decision
 

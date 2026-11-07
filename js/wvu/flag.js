@@ -1,6 +1,6 @@
 // World visual upgrade (Roy 06.11, world_upgrade/SerpentsOath_Instructions.md section 1.9): the feature flag
 // `worldVisualUpgrade` and the scale constants every asset builder in js/wvu/ reads.
-// Flag: ?wvu=1 turns it on, ?wvu=0 off; without the parameter the pref (prefs.js `worldVisualUpgrade`, default false)
+// Flag: ?wvu=1 turns it on, ?wvu=0 off; without the parameter the pref (prefs.js `worldVisualUpgrade`, default true since Roy 07.11; ?wvu=0 is the rollback)
 // decides. Off, nothing under js/wvu/ builds or changes anything: the game draws exactly as before.
 import { pref } from '../prefs.js';
 

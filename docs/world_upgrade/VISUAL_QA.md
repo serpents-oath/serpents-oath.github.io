@@ -63,7 +63,21 @@ Environmental checks (brief section 10):
 - The market stalls' wares are generic goods (the awning colour still varies by the stall's kind).
 - Lit windows and lanterns use an unshaded glow and look the same by day and by night.
 - Fog and weather apply as on the rest of the world.
+- On steep stair-cut slopes the road (M15 dirt path) shows the terraces as cream and tan stripes: the old road shows
+  them too, more faintly (sheet 3, the rock row; CHANGELOG_AND_DAMAGE_REPORT.md section 5).
 
 ## 5. Results log
 
-(see the end of this file, appended with each run)
+2026-11-07, branch `worldvis` at the final commit, flag on by default (`js/prefs.js`), headless Chromium with
+SwiftShader, one run at a time:
+
+| test | result |
+|---|---|
+| tests/wvu_poc.mjs (kit, tile, water, manifest, off, on) | 217 / 217 |
+| tests/chunk_worker.mjs | 45 / 45 (the plant check joins a kind's cousin meshes when the upgrade is on) |
+| tests/trees.mjs | 26 / 26, 0 errors (the Hamadryad's grand oaks untouched) |
+| tests/city_exits.mjs | 28 / 28 |
+| tests/startisle_existing.mjs | 12 / 12 |
+| tests/startisle_spawns.mjs | 9 / 9 |
+
+tests/wvu_poc.mjs: 217 / 217.
