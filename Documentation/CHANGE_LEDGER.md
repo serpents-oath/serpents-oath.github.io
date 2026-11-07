@@ -3,6 +3,23 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Trailer music in the launcher, with a mute button (branch `trailer`, base eb0df59)
+- **Changed:** `tools/trailer-music.mjs` (new): the trailer track as code, rendered offline through WebAudio in Chromium
+  (OfflineAudioContext, 48 kHz stereo, compressor + lookahead limiter, peaks at -1 dBFS, a 3 s tail folded onto the start
+  so it loops without a seam) and encoded with ffmpeg (Vorbis q4) to `launcher/app/ui/assets/trailer.ogg` (~2:46, 58 bars
+  at 84 bpm): a quiet chip intro on the game's own title motif (js/audio.js THEME melA/melB), a build (taiko pulse, choir,
+  strings, riser, a breath, the hit), the epic section (taiko, Phrygian-leaning bass ostinato, brass-like saw stacks on a
+  D Aeolian/Dorian theme, choir pads, string swells, lyre plucks), the climax with the chip lead on top playing the whole
+  title theme, a breath, and the quiet motif's return. `--from/--to/--sr` render a preview window; `--taster` writes 30 s of
+  the climax. `launcher/app/ui/index.html`: one `<audio id="music">` and the speaker button `#music-btn` in the title bar
+  next to the globe; `launcher.css` its pill (`.t-mus`); `launcher.js` the `music` block: plays behind the sign-in page's
+  cinematic and the main page, fades in/out between the pages (one element, never overlapping itself), stops while the
+  launch gate / the game runs and while the window is hidden, starts on the first click / key if sound is blocked before a
+  gesture; `main.js`: `settings.music` (state.json, on by default) and the `music` action; `i18n.js`: `music_on` /
+  `music_off` in he/en/es. `launcher/test/music.test.mjs` (new).
+- **Why:** Roy 07.11: "put music in the trailer... pixel-art music combined with something really EPIC... make it possible
+  to mute it in the launcher".
+- **Verification:** see the entry's commits; previews in `previews/trailer-music.ogg` and `previews/trailer-music-climax.ogg`.
 ## 2026-11-06 — Trees: a tree kit, more kinds and sizes, denser land (branch `trees`, base 74a9b53)
 - **Changed:** `js/treekit.js` (new): eight Greek species, two shapes each, from the wild's own parts (layered leaf clumps,
   knuckled bark, root flares, the leaf/bark shader): sapling (young broadleaf / young cypress, walk-through), fig, bay laurel,
