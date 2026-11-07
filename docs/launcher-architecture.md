@@ -77,8 +77,19 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
    folder (`SerpentsOath-Setup.exe`, `SerpentsOath-Launcher.zip`, `SerpentsOath-Launcher-Mac.zip`,
    `SerpentsOath-Launcher-Mac-Intel.zip`), per platform and kind, each with its size, SHA-256 and URL inside this release,
    all covered by the manifest signature. Older launchers read only `latest`/`minimum` and ignore the block.
-   - The banner's button is "Update launcher" (he/en/es). One click, always: also with "Update automatically" on, and
-     never while the game window is open, a game update runs or a launch is in progress.
+   - **One update flow (Roy 07.11, `lib/updateflow.js`).** Nothing asks the player to update the launcher. Every job
+     the launcher runs (DOWNLOAD / UPDATE / REPAIR / Repair HERCULES, or "Update automatically") is one run behind one
+     progress line: the game's files, then HERCULES Anti-Cheat (installed, verified, and its runtime checked, which the
+     old "installation complete" notice asked the player to do by hand; the notice now appears only when that check
+     FAILS, and the gate stays shut), then, when the release's signed launcher block names a newer launcher this one
+     can become here, the launcher itself: downloaded and verified, the job waits for an open game window to close,
+     hands over and shows "Restarting to finish the update…"; the launcher quits and the new one comes up. A release
+     with nothing new for the game but a newer launcher shows UPDATE for the launcher alone ("Launcher x is ready"),
+     and so does a launcher below `launcher.minimum` (the launcher alone, from the signed block that came with the
+     refusal; the installed game stays playable meanwhile through "Play version N"). The banner only informs ("the
+     update brings launcher x; the launcher restarts by itself"); its one remaining button is the website's download
+     where the launcher cannot update itself, and "Try again" after a failed launcher step. A self-update that did not
+     take at the last start is never retried by itself.
    - `lib/selfupdate.js` picks the package for this platform and this kind of installation, downloads it into
      `userData/launcher/update/` with the launcher's normal progress line (resumable, cancellable), checks size + SHA-256
      against the signed manifest, gets it ready, hands over to something that outlives the launcher, and quits:
@@ -99,8 +110,8 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
      always the website's download. The next start reads the record written before the hand-over: "The launcher was
      updated to x", or "the last update did not finish" if the version did not change.
    - If `minimum` is above the running launcher, the new game is not installed, the installed version stays playable,
-     and the banner is marked as required. The same one-click update runs from the signed launcher block that comes
-     with the refusal.
+     and the banner is marked as required. UPDATE (or "Update automatically") runs the launcher's update from the signed
+     launcher block that comes with the refusal; after the restart the new launcher updates the game.
    - Launchers 1.3.0 and older do not have this code. Their players get the new launcher from the website once; from
      1.4.0 on it updates itself.
 6. **Install detection**: a marker file, `.serpents-oath-install.json`, in the install root, plus the location saved in

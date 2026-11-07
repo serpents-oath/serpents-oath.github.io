@@ -469,7 +469,9 @@
     const cur = steps.indexOf(job.step);
     for (const [id, name] of [['#ph-game', 'game'], ['#ph-herc', 'hercules'], ['#ph-launcher', 'launcher']]) {
       const li = $(id), i = steps.indexOf(name);
-      li.hidden = i < 0;
+      // a step this job does not run: the game's item stays, dimmed, in a HERCULES-only job (as before); the launcher's item
+      // shows only when the job has that step; a launcher-only job shows its step alone
+      li.hidden = i < 0 && (name === 'launcher' || job.kind === 'launcher');
       li.dataset.st = i < 0 ? 'skip' : i < cur ? 'done' : i === cur ? 'active' : 'todo';
       li.setAttribute('aria-current', String(i === cur));
     }

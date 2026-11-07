@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startWorld, publish, launch as launch0, waitFor as waitFor0, APP, addHercules, passHerculesNotice } from './e2e-harness.mjs';
+import { startWorld, publish, launch as launch0, waitFor as waitFor0, APP, addHercules } from './e2e-harness.mjs';
 import { tmpdir, testKeys } from './helpers.mjs';
 import { FakeAuth } from './fake-auth.mjs';
 
@@ -126,7 +126,7 @@ try {
   const mn = await metaNums(page);
   check('the download figures (en): done ≤ total, the percentage matches them, done reads first', metaOk(mn), JSON.stringify(mn));
   await shot(page, 'h1-installer-hercules-phase-en');
-  await waitFor(async () => page.isVisible('#hnotice'), { what: 'completion notice' });
+  await waitFor(async () => (await page.evaluate(() => document.querySelector('#primary').dataset.kind)) === 'campaign', { what: 'install finished' });
   slowHercules('v40', false);
   const rec = await page.evaluate(() => window.__rec);
   const hrec = rec.filter((x) => x.step === 'hercules');
@@ -139,21 +139,14 @@ try {
   check('HERCULES download progress is real: bytes of the package, rising, to the exact total', mono && dl.length >= 3 && dl.every((x) => x.total === dlTotal) && Math.max(...dl.map((x) => x.done)) === dlTotal, `${dl.length} updates, total ${dl[0] && dl[0].total} (package ${dlTotal} bytes gz)`);
   const listing = fs.readdirSync(HDIR).sort();
   check('HERCULES is installed in the game folder: hercules.json, the runtime, the badge', JSON.stringify(listing) === JSON.stringify(['hercules-badge-2x.png', 'hercules-badge.png', 'hercules-runtime.js', 'hercules.json']), listing.join(','));
-  // ---- the completion notice
-  const nt = await page.evaluate(() => ({ h: document.querySelector('#hn-h').textContent, p: document.querySelector('#hn-p').textContent, acts: [...document.querySelectorAll('#hn-acts button')].map((b) => b.dataset.a), focus: document.activeElement && document.activeElement.dataset.a, role: document.querySelector('#hnotice').getAttribute('role') }));
-  check('completion notice: says HERCULES is required before play, offers "Continue to HERCULES verification", has the focus', /HERCULES/.test(nt.h + nt.p) && /must be installed and verified/.test(nt.p) && nt.acts.join() === 'hercules-verify' && nt.focus === 'hercules-verify', JSON.stringify(nt));
-  await page.keyboard.press('Escape'); await sleep(300);
-  check('completion notice: Esc does not dismiss it (mandatory until verified)', await page.isVisible('#hnotice'));
-  await shot(page, 'h2-completion-notice-en');
+  // ---- no completion notice (Roy 07.11): HERCULES was installed, verified and its runtime checked inside the job
+  const nt = await page.evaluate(() => ({ notice: !document.querySelector('#hnotice').hidden, modal: !document.querySelector('#hmodal').hidden, status: document.querySelector('#status-text').textContent, hn: !!window.__rec.find((x) => x.phase === 'hercules-check') }));
+  check('after the install: no HERCULES notice and no dialog; the status line says downloaded and verified; the HERCULES check ran inside the job', !nt.notice && !nt.modal && /verified/i.test(nt.status) && nt.hn, JSON.stringify(nt));
+  await shot(page, 'h2-installed-no-notice-en');
   await setLang(page, 'he');
-  const nthe = await page.evaluate(() => document.querySelector('#hn-h').textContent + ' | ' + document.querySelector('#hn-p').textContent);
-  check('completion notice in Hebrew (the brief\'s copy)', /ההתקנה הושלמה/.test(nthe) && /הרקולס|HERCULES/.test(nthe), nthe);
-  await shot(page, 'h2-completion-notice-he');
-  await page.click('#hn-acts [data-a=hercules-verify]');
-  await page.waitForSelector('#hnotice[data-stage=verified]');
-  await shot(page, 'h2b-hercules-verified-he');
-  await page.click('#hn-acts [data-a=hercules-notice-close]');
-  await page.waitForSelector('#hnotice', { state: 'hidden' });
+  const nthe = await page.evaluate(() => document.querySelector('#status-text').textContent);
+  check('the finished state in Hebrew', /אומת/.test(nthe), nthe);
+  await shot(page, 'h2-installed-no-notice-he');
   await setLang(page, 'en');
   check('after verification: CAMPAIGN and ONLINE are ready; the footer shows HERCULES and its version', await page.evaluate(() => document.querySelector('#primary').dataset.kind === 'campaign' && !document.querySelector('#online').disabled && /HERCULES/.test(document.querySelector('#b-herc-t').textContent) && /1\.0\.0/.test(document.querySelector('#b-herc-t').textContent)));
   const marker0 = JSON.parse(fs.readFileSync(path.join(root, '.hercules-install.json'), 'utf8'));

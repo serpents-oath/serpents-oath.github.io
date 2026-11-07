@@ -67,13 +67,13 @@ await page.click('#ip-go');
 await waitFor(async () => (await ui(page)).kind === 'campaign', { timeout: 90000, what: 'downloaded' });
 u = await ui(page);
 check('after the download: CAMPAIGN, progress was inside the launcher, the game folder holds round 30 (4 game files + the 4 HERCULES files)', u.primary === 'CAMPAIGN' && marker()?.round === 30 && contentHits() === 8, `${u.primary} / ${u.status} / ${contentHits()}`);
-check('after the download: the HERCULES completion notice is up', await page.isVisible('#hnotice'));
+check('after the download: no HERCULES completion notice (Roy 07.11: verified inside the job), status says verified', !(await page.isVisible('#hnotice')) && /verified/i.test(u.status), u.status);
 await app.close();
 
 // ---------- 2. up to date: CAMPAIGN (and ONLINE) ----------
 ({ app, page } = await launch({ server, userData: ud, defaultDir }));
 await waitFor(async () => /Up to date/.test((await ui(page)).status), { what: 'up to date' });
-check('the HERCULES notice not yet verified comes back at the next start, and verifying closes it', await passHerculesNotice(page));
+check('no HERCULES notice at the next start either (nothing left to verify by hand)', !(await passHerculesNotice(page)) && !(await page.isVisible('#hnotice')));
 u = await ui(page);
 check('up to date: CAMPAIGN, enabled, ready', u.primary === 'CAMPAIGN' && !u.disabled && u.kind === 'campaign', u.status);
 check('up to date: BETA ONLINE is enabled', (await page.textContent('#online-t')) === 'BETA ONLINE' && !(await page.evaluate(() => document.querySelector('#online').disabled)));
