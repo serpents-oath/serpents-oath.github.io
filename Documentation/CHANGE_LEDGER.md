@@ -24,7 +24,9 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Verification:** `tests/masterboss.mjs` (new, 31/31: each of five duels starts from the real option, phases 2 and 3,
   loss keeps the step and offers the retry, win gives job 4; prints the numbers: about 200-240 plain blows of a level-155
   job-3 character in on-level gear (mage: about 420-470 staff blows, its spells x2.1), a x1 blow 11-18% of her life after
-  guard). `tests/jobs_archer.mjs` marks the duel won before Iphigenia's job-4 talk. Sheet: previews/master-bosses.png.
+  guard). `tests/jobs_archer.mjs` marks the duel won before Iphigenia's job-4 talk. Job tests on the branch: warrior 99/3, archer 94/3,
+  rogue 95/3, mage 176/1; every failure also fails on the branch's base 74a9b53 (campaign-vs-old-ref, cast 36/34, Club of Heracles
+  break, Snare Arrow mastery, Scythian set, Talaria Dash) except rogue `cast blink`, which passes on a rerun (flaky). Sheet: previews/master-bosses.png.
 ## 2026-11-06 — Quest marks: gold '!', gold '?', grey '?', and the arrow for things (branch `questmarks`)
 - **Changed:** `js/marks.js` HeadMarks: one mark a person, three kinds: '!' (gold, pulsing: a new quest at her level),
   '?' (gold, pulsing: done, the reward / the step ends with her), 'wait' (grey, still '?': under way); the dim '!' + level
