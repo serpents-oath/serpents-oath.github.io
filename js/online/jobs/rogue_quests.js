@@ -48,7 +48,7 @@ export const QUESTS = [
       { k: 'ext', id: 'agamede', text: L('דברי עם אגמדה במאורה', 'Talk to Agamede in the den') },
       { k: 'chest', at: 'labyrinth', r0: 60, r1: 140, guards: [{ type: 'minotaurKin', n: 2 }], items: [['ariadne_thread', 1]], text: L('מצאי את התיבה עם חוט הזהב של אריאדנה, ליד המבוך', "Find the chest with Ariadne's golden thread, by the Labyrinth") },
       { k: 'sneak', id: 'heart', at: 'labyrinth', r0: 0, r1: 22, toward: 'knossos', startD: 60, guards: 4, guardType: 'minotaurKin', guardName: L('בן מינוטאור', 'Minotaur-kin'), guardSeen: L('בן מינוטאור הריח אותך! חזרי לנקודת ההתחלה.', 'A minotaur-kin smelled you! Back to the starting point.'), guardDone: L('הגעת ללב המבוך בלי שאף אחד מהם הריח אותך.', 'You reached the heart of the Labyrinth without one of them smelling you.'), text: L('התגנבי אל לב המבוך בלי שיבחינו בך (החוט מוביל)', 'Sneak to the heart of the Labyrinth unseen (the thread leads)') },
-      { k: 'ext', id: 'assassin', text: L('התנקשי באם בני המינוטאור לפני שהיא מזעיקה עזרה', 'Assassinate the mother of the minotaur-kin before she calls for help') },
+      { k: 'ext', id: 'assassin', text: L('התנקשי באם בני המינוטאור בלב המבוך בכרתים לפני שהיא מזעיקה עזרה', 'Assassinate the mother of the minotaur-kin in the heart of the Labyrinth, on Crete, before she calls for help') },
       back,
     ],
     reward: { items: [['potion_hp', 5], ['potion_mp', 4], ['drachma', 2000]] } }),
@@ -57,7 +57,7 @@ export const QUESTS = [
     steps: [
       { k: 'ext', id: 'charon', at: 'acheron', r0: 20, r1: 60, text: L('שלמי לכרון מטבע ליד האכרון (100 דרכמות)', 'Pay Charon a coin by the Acheron (100 drachmas)') },
       { k: 'chest', at: 'acheron', r0: 80, r1: 160, guards: [{ type: 'shade', n: 3 }, { type: 'keres', n: 2, elite: true }], items: [['hades_cap', 1]], text: L('קחי את הכובע של האדס מהתיבה, ומשומריה החזקים', 'Take the Cap of Hades from its chest, and from its strong guards') },
-      { k: 'ext', id: 'flee', text: L('ברחי מקרברוס בחזרה לסירה של כרון לפני שהוא תופס אותך', "Run from Cerberus back to Charon's boat before he catches you") },
+      { k: 'ext', id: 'flee', text: L('ברחי מקרברוס בחזרה לסירה של כרון ליד האכרון לפני שהוא תופס אותך', "Run from Cerberus back to Charon's boat by the Acheron before he catches you") },
       { ...back, text: L('חזרי למאורה: הדו־קרב האחרון מחכה לך', 'Go back to the den: the last duel waits for you', 'Vuelve a la guarida: te espera el último duelo') }, // (the duel: masterboss.js)
     ],
     reward: { items: [['potion_hp', 6], ['potion_mp', 5], ['drachma', 5000]] } }),
@@ -66,7 +66,7 @@ export const QUESTS = [
     steps: [
       { k: 'kill', type: ['khalkotauros'], n: 30, at: 'hephaistia', r: 600, text: L('הביסי 30 שוורי ארד ליד הכבשן', 'Defeat 30 bronze bulls by the forge') },
       { k: 'sneak', id: 'keys', at: 'hephaistia', r0: 90, r1: 150, toward: 'hephaistia', startD: 60, guards: 4, guardType: 'khalkotauros', guardName: L('שור ארד', 'Bronze Bull'), guardSeen: L('שור ארד שמע אותך! חזרי לנקודת ההתחלה.', 'A bronze bull heard you! Back to the starting point.'), guardDone: L('הגעת לאולם המפתחות בלי שאף שור שמע.', 'You reached the hall of keys without a bull hearing you.'), text: L('התגנבי אל אולם המפתחות של הפייסטוס', "Sneak into Hephaestus' hall of keys") },
-      { k: 'ext', id: 'argus', text: L('הביסי את ארגוס בעל מאה העיניים: כל מכה עוצמת עיניים, וכשכולן עצומות הוא נרדם', 'Defeat Argus of the hundred eyes: every blow shuts eyes, and with all of them shut he sleeps') },
+      { k: 'ext', id: 'argus', text: L('הביסי את ארגוס בעל מאה העיניים באולם המפתחות בהפייסטיה: כל מכה עוצמת עיניים, וכשכולן עצומות הוא נרדם', 'Defeat Argus of the hundred eyes in the hall of keys at Hephaistia: every blow shuts eyes, and with all of them shut he sleeps') },
       back,
     ],
     reward: { items: [['potion_hp', 8], ['potion_mp', 6], ['drachma', 12000]] } }),

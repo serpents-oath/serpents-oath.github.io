@@ -14,6 +14,13 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   back; not doubled when the tracker already draws it); the step text (he/en/es) now says to go to the mark, sneak between the
   dogs to the chest, and return to the mark if one barks.
 - **Tests:** `tests/rogue_sneak_start.mjs` (den known, spotFor, mark, 6 m toast, 3 dogs, caught -> mark back, village entry).
+## 2026-11-07 — Quest clarity audit: every step says where and what (branch `quests41`, from master)
+- **Roy (07.11):** "all quests must be far clearer ... you cannot do a quest almost to the middle and then discover you must talk to Chiron to see something there."
+- **Audit:** `docs/quests/quest-audit.md` (all 207 quests; table of problems, fixes, what is left for Roy). The only hidden place is the Den (rogue first-oath sneak: branch fix41 fixes it, not touched here).
+- **Changed (step TEXT only, he/en; logic, markers, levels, rewards untouched):** q_four_paths (job step names the four halls and "ask its master for his trial"), q_second_oath (Chiron's square; the hall of another job and the "Second Oath trial" menu entry),
+  q_job_war_1 trial, q_job_arc_1 gourds, q_job_mag_1 braziers 2-3, q_oath_rogue sneak, q_oath_mage brazier 2, q_arrows_scythian ranged, q_arrows_hydra venom sacs, q_job_arc_5 scorpion, q_job_rog_3 assassin, q_job_rog_4 flee, q_job_rog_5 argus, q_hermes (each now names its place).
+- **Not changed (needs Roy):** q_rise is never offered online (story chapter never runs); the lesson masters show nothing below level/tier; the Herald's Road gate is told only when it opens.
+- **Test:** `tests/quest_prereqs.mjs` (static, node): places exist, he/en texts, hidden-place rule, from-prev chains, the clarified texts keep their place names.
 
 ## 2026-11-07 — Boat arrival camera fix and coordinates on the big map (branch `fix40`, from master d957fa2)
 - **Roy (07.11):** (1) after sailing from Prote to Elaia's quay he saw only water until he left and re-entered the area;

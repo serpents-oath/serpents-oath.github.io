@@ -106,7 +106,7 @@ const Q = [
     remind: L('המזבח בפרשת הדרכים, בדרך לאתונה.', "The shrine is at the crossroads on the Athens road."),
     steps: [{ k: 'use', uv: [-.04, .02], r0: 9, r1: 22, shrine: true, take: [['olive_branch', 1]],
       label: L('הניחי מנחה', 'Leave an offering'), msg: L('רוח קלה עוברת על הקרסוליים. הרמס מרוצה.', 'A light breeze brushes your ankles. Hermes is pleased.'),
-      text: L('הניחי את ענף הזית במזבח של הרמס', "Leave the olive branch at Hermes' shrine") }],
+      text: L('הניחי את ענף הזית במזבח של הרמס בפרשת הדרכים בדרך לאתונה', "Leave the olive branch at Hermes' shrine, at the crossroads on the Athens road") }],
     reward: { skill: 'dash' },
   },
   {
