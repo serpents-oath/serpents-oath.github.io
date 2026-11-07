@@ -64,7 +64,7 @@ const met = await page.evaluate(async () => {
   const toasts = [];
   for (const m of MASTERS) { // (watch: the demonstration opens and is closed at once; the demonstration itself: tests/startisle_flow.mjs)
     __toasts.length = 0; const p = SI.folk.list.find((q) => q.key === 'si_' + m.key); const t0 = g.S.choose; g.S.choose = async () => 0;
-    const pr = SI.folk.use(p); for (let k = 0; k < 200 && !g.siDemo; k++) await new Promise((r) => setTimeout(r, 50)); g.siDemo?.close(); await pr;
+    const pr = SI.folk.use(p); for (let k = 0; k < 200 && !(g.siDemo || g.jobTrailer); k++) await new Promise((r) => setTimeout(r, 50)); (g.jobTrailer || g.siDemo)?.skip?.(); g.siDemo?.close?.(); await pr;
     g.S.choose = t0; toasts.push(__toasts.join(' | '));
   }
   return { toasts, step: g.quests.extStep('q_si_masters'), met: Object.keys(g.flags.si.met || {}).filter((k) => !k.endsWith('_shown')).sort() };
