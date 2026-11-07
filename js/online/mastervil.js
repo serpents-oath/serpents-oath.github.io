@@ -39,6 +39,7 @@ import { jobBiomeHook } from './jobbiome.js';
 import { t, NAMES } from '../i18n.js';
 import { L } from '../text.js';
 import { installMasterAreas, talkHere, masterArena } from './masterarea.js';
+import { dummyOf } from './jobplaces.js';
 
 const TAU = Math.PI * 2, PI = Math.PI, VIEW = PI / 4; // the game camera's yaw: a concept is laid out in screen terms (+x right, +z toward the camera)
 const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
@@ -632,7 +633,7 @@ function village(g, JP, job) {
   const IN = masterGuide(g, C, h, job, MASTER[job], JP.people);
   const near = () => { const f0 = g.cam?.focus || g.player?.pos, d = f0 && !g.world.realm ? Math.hypot(f0.x - h.x, f0.z - h.z) : 1e9; return d < 70 ? 1 : d < 110 ? 1 - (d - 70) / 40 : 0; };
   const GD = { near, grade: D.grade, mood: D.mood, k: 0 };
-  const build = () => { const K = kit(g, h); C.build(K, h); D.dress?.(K, h); IN?.build(K); surround(K, C, D); return K.done({ shade: D.shade }); };
+  const build = () => { const K = kit(g, h); C.build(K, h); D.dress?.(K, h); IN?.build(K); surround(K, C, D); const TD = trainDummy(g, K, h, job); return withDummy(g, K.done({ shade: D.shade }), TD); };
   if (f) { if (f.built) g.world.unbuild(f); f.build = build; f.r = Math.max(f.r, 260); }
   grades(g).push(GD);
   // the hall's people: the master keeps their own map (hidden here); the others stand where the village says, the rest stay away
@@ -644,6 +645,22 @@ function village(g, JP, job) {
   }
   const view = (j, close) => { const V = (close ? C.close : C.view) || C.view, w = { x: h.x + V.x * c0 + V.z * s0, z: h.z - V.x * s0 + V.z * c0 }; const o = { x: h.x + 34 * s0, z: h.z + 34 * c0 }; return { x: w.x, z: w.z, k: V.k * (close ? 1.3 : 1.75), dy: V.dy || 0, pitch: V.pitch ?? (close ? .7 : undefined), at: [o.x, o.z] }; }; // (she waits off to the camera's side, out of every roof's cut-away)
   return { job, letter, concept: C, hall: h, view, inside: IN, mv };
+}
+// Roy 07.11 (integ2): the hall's training dummy with its DPS meter (jobplaces.js dummyOf, 16.1) stood in the hall the village
+// replaces; it stays in the village (DUMMY: layout x, z, facing), counting as before (the den's "Behind!", Hecate's elements)
+const DUMMY = { warrior: [8.5, 7.2, -PI / 2], archer: [-5.5, .5, PI / 2], rogue: [-8, -1, PI / 2], mage: [5, -4, 0] };
+const DUMMY_KIND = { warrior: 'war', archer: 'arc', rogue: 'rog', mage: 'mag' };
+function trainDummy(g, K, h, job) {
+  const [lx, lz, ry] = DUMMY[job] || [], kind = h.dummy?.[2] || DUMMY_KIND[job]; if (lx == null) return null;
+  try {
+    const dum = makeDummy(kind), dg = K.grp(lx, lz, ry, { dyn: true }); dg.add(dum.root);
+    const w = K.W(lx, lz), D = dummyOf(g, h, dum, dg); D.pos.set(w.x, K.gy(lx, lz), w.z); D.facing = ry + VIEW;
+    K.cols.push({ type: 'circle', x: w.x, z: w.z, r: .35 }); return D;
+  } catch (e) { console.warn('mastervil dummy', e); return null; }
+}
+function withDummy(g, b, D) {
+  if (!D) return b; const up = b.update, dis = b.dispose;
+  return { ...b, update: (dt, t0) => { up?.(dt, t0); D.tick(dt); }, dispose: () => { dis?.(); const i = g.dummies?.indexOf(D); if (i >= 0) g.dummies.splice(i, 1); } };
 }
 // each village's touch of its own grade while the camera is on it (post: saturation, contrast, exposure), eased in and out;
 // the nearest one wins (all four can be built). mood (round 5, Roy: the wizard's village "a bit darker in general, including

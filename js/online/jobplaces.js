@@ -555,7 +555,7 @@ function ghosts(g, h, root, dt, tt) {
 }
 // the training dummy (16.1): takes every blow (an arrow, an orb, a swing) like a foe, never falls, and shows her damage per
 // second over the last five seconds; Autolycus' shows a blow from behind, Hecate's the element of each spell
-function dummyOf(g, h, dum, grp0) {
+export function dummyOf(g, h, dum, grp0) { // (exported: online/mastervil.js puts the hall's dummy in the master's village)
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const cx = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv), spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })); spr.scale.set(2.4, .6, 1); spr.position.set(0, 2.75, 0); spr.renderOrder = 5; grp0.add(spr);
   const draw = (txt) => { cx.clearRect(0, 0, 256, 64); cx.fillStyle = 'rgba(28,18,12,.72)'; cx.beginPath(); cx.roundRect ? cx.roundRect(8, 8, 240, 48, 12) : cx.rect(8, 8, 240, 48); cx.fill(); cx.strokeStyle = '#c9973f'; cx.lineWidth = 3; cx.stroke(); cx.fillStyle = '#fbe7a1'; cx.font = 'bold 26px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, 128, 33); tex.needsUpdate = true; };
