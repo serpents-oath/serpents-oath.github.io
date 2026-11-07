@@ -62,7 +62,7 @@ export function oliveGeometry(kind = 'young', v = 0) {
     P.push(part(ico(.26, 0), bark, { y: .1, sy: .45, lump: .5, shade: .6, k: K_BARK }));
     roots(P, 4, .09, .45, bark3, R);
     for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + .4; grow(H, P, R, [.1, 1.35, .04], new THREE.Vector3(Math.cos(a) * .8, 1, Math.sin(a) * .8).normalize(), .8, .075, 2, tips, bark2, { up: .12 }); }
-    crown(H, P, R, tips, { tufts: 3, tuft: .21, spread: .55, capY: 2.6, band: [1.4, 3.3, .15] });
+    crown(H, P, R, tips, { tufts: 2, tuft: .25, spread: .6, capY: 2.6, band: [1.4, 3.3, .15] }); // (two tufts a tip: 2.3k tris, the world's commonest tree)
     return (GEO[key] = mergeY(P));
   }
   // ancient: a hollow bole of four wrung stems round a dark heart, burls, a swollen foot, wide low scaffold limbs

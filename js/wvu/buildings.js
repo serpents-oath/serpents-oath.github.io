@@ -14,6 +14,7 @@ import * as THREE from '../three.module.min.js';
 import { GeoSet, PAINT, paintedTexture, kitMaterial, tones, asset, anchor, xform, rng } from './kit.js';
 import { houseMaterials, makeVillageHouse } from './house.js';
 import { UNITS } from './flag.js';
+import { toonRamp } from '../render.js';
 import * as T from '../terrain.js';
 
 const TAU = Math.PI * 2;
@@ -54,6 +55,53 @@ export function buildingMaterials() {
   const glow = new THREE.MeshBasicMaterial({ color: '#ffc066' }); glow.name = 'wvu:glow'; glow.userData.keep = true; MAT.glow = glow;
   const steam = new THREE.MeshBasicMaterial({ color: '#f4f6f8', transparent: true, opacity: .55, depthWrite: false }); steam.name = 'wvu:steam'; steam.userData.keep = true; MAT.steam = steam;
   return MAT;
+}
+
+// ------------------------------------------------------------------ one material for a whole building
+// Every painted material of the buildings sits in one texture array (a layer each, 64 x 64 texels = 4 x 4 m at 16
+// texels/m), so a building is one mesh and one draw (plus its lit and steam bits), and a town's baked lots merge into a
+// few meshes. The layer rides on the uv (u + 1000 x layer; u stays within +-500 m), the one attribute the town baker
+// (props.js bake) keeps beside position, normal and colour.
+let ATLAS = null;
+function atlas() {
+  if (ATLAS) return ATLAS;
+  const M = buildingMaterials(), keys = Object.keys(M).filter((k) => M[k].map?.userData?.pix), N = keys.length, S = 64;
+  const data = new Uint8Array(S * S * 4 * N);
+  keys.forEach((k, L) => {
+    const P = M[k].map.userData.pix, tx = Math.max(1, Math.round(S / P.w)), ty = Math.max(1, Math.round(S / P.h));
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const c = P.get(Math.floor(x * tx * P.w / S) % P.w, P.h - 1 - (Math.floor(y * ty * P.h / S) % P.h)), o = ((L * S + y) * S + x) * 4; // (canvas rows run down, texture rows up)
+      data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
+    }
+  });
+  const tex = new THREE.DataArrayTexture(data, S, S, N);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.colorSpace = THREE.NoColorSpace; tex.needsUpdate = true;
+  const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true; // (a map, so the baker keeps the uvs)
+  const mat = new THREE.MeshToonMaterial({ map: white, gradientMap: toonRamp() }); mat.name = 'wvu:buildings'; mat.userData.keep = true;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWvuB = { value: tex };
+    sh.fragmentShader = 'uniform highp sampler2DArray uWvuB;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+      'float wvL = floor((vMapUv.x + 500.) / 1000.); vec2 wvS = vec2(vMapUv.x - wvL * 1000., vMapUv.y) / 4.;\n  diffuseColor.rgb *= texture(uWvuB, vec3(wvS, wvL)).rgb;');
+  };
+  mat.customProgramCacheKey = () => 'wvu-buildings';
+  const layer = new Map(keys.map((k, i) => [M[k], i]));
+  return (ATLAS = { mat, layer, keys, tex });
+}
+// fold every atlas-painted mesh under root into one
+export function atlasRoot(root) {
+  const A = atlas(), parts = root.children.filter((m) => m.isMesh && A.layer.has(m.material)); if (!parts.length) return root;
+  let n = 0; for (const m of parts) n += m.geometry.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2); let at = 0;
+  for (const m of parts) {
+    const G = m.geometry, L = A.layer.get(m.material), c = G.attributes.position.count, U = G.attributes.uv.array;
+    pos.set(G.attributes.position.array, at * 3); nor.set(G.attributes.normal.array, at * 3);
+    for (let i = 0; i < c; i++) { uv[(at + i) * 2] = U[i * 2] + L * 1000; uv[(at + i) * 2 + 1] = U[i * 2 + 1]; }
+    at += c; m.removeFromParent(); G.dispose();
+  }
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  G.computeBoundingSphere(); G.computeBoundingBox();
+  const mesh = new THREE.Mesh(G, A.mat); mesh.name = 'wvu:painted'; mesh.castShadow = mesh.receiveShadow = true; root.add(mesh);
+  return root;
 }
 
 // ------------------------------------------------------------------ the builder
@@ -192,7 +240,7 @@ export class Bld {
   steam(x, y, z, n = 4) { for (let i = 0; i < n; i++) this.add('steam', new THREE.IcosahedronGeometry(.35 + this.R() * .3, 0), xform(x + (this.R() - .5) * 1.2, y + i * .55, z + (this.R() - .5) * 1.2)); }
   stairs(x, z, w, n, rise = .2, run = .35, mk = 'ashlar', f = 1) { for (let i = 0; i < n; i++) this.box(mk, w, rise, run * (n - i), x, rise * (i + .5), z + f * run * i / 2); }
   finish(id, meta = {}) {
-    const root = this.S.build(buildingMaterials()), da = this.doorAt || [0, 0, 1, 0];
+    const root = atlasRoot(this.S.build(buildingMaterials())), da = this.doorAt || [0, 0, 1, 0];
     const door = anchor(root, 'door', da[0], da[1], da[2], da[3]);
     return asset(id, root, { colliders: this.cols, anchors: { door }, snaps: { ground: [0, 0, 0] }, meta: { height: +this.top.toFixed(2), doorHeight: UNITS.DOOR_HEIGHT, ...meta } });
   }
@@ -221,7 +269,7 @@ export const BUILDINGS = {
   B06: { name: 'Courtyard Home', F: [9, 8], make: (b, W, D) => { const m = b.block({ x: 0, z: -D * .25, w: W, d: D * .5, h: 3.2 }); b.roof(m, 'gable', {}); for (const s of [-1, 1]) { const w = b.block({ x: s * (W / 2 - 1.1), z: D * .2, w: 2.2, d: D * .45, h: 2.8 }); b.roof(w, 'lean', { pitch: 14 }); } b.box('plaster', W - 4.4, 2.2, .3, 0, 1.1, D / 2 - .15); b.door({ ...m, z: D * .5 - .15, d: .3, w: W - 4.4, sh: 0, x: 0 }, 0, { arch: true }); b.box('cob', W - 4.6, .04, D * .45, 0, .02, D * .17); b.add('ashlar', new THREE.CylinderGeometry(.6, .7, .7, 10), xform(0, .35, D * .15)); b.add('water', new THREE.CylinderGeometry(.5, .5, .05, 10), xform(0, .7, D * .15)); b.plants(0, -D * .02, 3); b.windows(m, 1, [-W * .3, W * .3], 2.0, {}); } },
   B07: { name: 'Small Temple House', F: [6, 8], make: (b, W, D) => { const st = .6; b.box('marble', W + .6, st, D + .6, 0, st / 2 - .1, 0); b.stairs(0, D / 2 + .3, W * .6, 3, st / 3, .35, 'marble'); const m = b.block({ z: -D * .12, w: W * .8, d: D * .7, h: 3.6, wall: 'marble', socle: null, cornice: 'marble' }); m.sh = 0; b.colonnade(-W * .4 + .25, W * .4 - .25, D * .38, st, 3.0, 4, .2); const roofB = { x: 0, z: 0, w: W * .82, d: D * .98, h: 3.6 + st, sh: 0 }; b.roof(roofB, 'gable', { pitch: 16, gableMat: 'marble', fascia: 'marble' }); b.door({ ...m, sh: st }, 0, { leaf: 'gold', frame: 'marble' }); b.add('gold', new THREE.OctahedronGeometry(.3), xform(0, 3.6 + st + Math.tan(16 * Math.PI / 180) * D * .49 + .3, D * .5)); b.cols.push({ type: 'box', x: 0, z: 0, hw: W / 2 + .3, hd: D / 2 + .3, rot: 0 }); } },
   B08: { name: 'Public Bath', F: [10, 8], make: (b, W, D) => { const m = b.block({ w: W, d: D, h: 3.4, wall: 'plasterW', quoin: 'ashlar' }); b.roof(m, 'dome', { mat: 'plasterB', r: Math.min(W, D) * .32, finial: 'gold' }); b.roof({ ...m, w: W * .9, d: D * .9 }, 'flat', {}); b.door(m, 0, { arch: true, leaf: 'wood' }); b.windows(m, 1, [-W * .32, W * .32], 2.2, { arch: true, shutter: null }); b.colonnade(-W * .4, W * .4, D / 2 + .9, 0, 2.6, 5, .17); b.steam(-W * .3, 3.6, -D * .2, 3); b.steam(W * .3, 3.6, -D * .2, 3); } },
-  B09: { name: 'Market Stall Cluster', F: [6, 4], make: (b, W, D) => { const n = Math.max(1, Math.round(W / 2.4)); const k = ['awnR', 'awnB', 'awnY']; for (let i = 0; i < n; i++) b.stall(-W / 2 + (i + .5) * W / n, -D * .1, W / n - .3, k[i % 3]); for (let i = 0; i < 3; i++) b.jar(-W / 2 + .4 + i * .5, D / 2 - .3, .8); b.crate(W / 2 - .5, D / 2 - .4); b.barrel(W / 2 - 1.2, D / 2 - .4); b.cols.push({ type: 'box', x: 0, z: -D * .1, hw: W / 2, hd: .5, rot: 0 }); b.doorAt = [0, 0, D / 2 + .5, 0]; } },
+  B09: { name: 'Market Stall Cluster', F: [6, 4], make: (b, W, D) => { const n = Math.max(1, Math.round(W / 2.4)); const k = ['awnR', 'awnB', 'awnY']; for (let i = 0; i < n; i++) b.stall(-W / 2 + (i + .5) * W / n, -D * .1, W / n - .3, k[(i + (b.v || 0)) % 3]); // (b.v: the world stall's own kind picks its awning) for (let i = 0; i < 3; i++) b.jar(-W / 2 + .4 + i * .5, D / 2 - .3, .8); b.crate(W / 2 - .5, D / 2 - .4); b.barrel(W / 2 - 1.2, D / 2 - .4); b.cols.push({ type: 'box', x: 0, z: -D * .1, hw: W / 2, hd: .5, rot: 0 }); b.doorAt = [0, 0, D / 2 + .5, 0]; } },
   B10: { name: 'Town Villa', F: [11, 8], make: (b, W, D) => { const { m } = civ(b, W, D * .75, { h: 4.4, quoin: 'ashlar', roof: 'hip', archWin: true, shutter: 'green' }); b.windows(m, 1, [-W * .35, W * .35], 1.4, { shutter: 'green' }); b.colonnade(-W * .3, W * .3, D * .375 + 1.4, 0, 3.0, 4, .18); b.box('tile', W * .65, .1, 1.8, 0, 3.4, D * .375 + .9, 0, { rx: .2 }); b.plants(-W * .42, D * .375 + 1.6, 2); b.plants(W * .42, D * .375 + 1.6, 2); b.box('cob', W, .04, 2.4, 0, .02, D * .375 + 1.2); } },
   // fortified (acropolis, citadel)
   B11: { name: 'Guard House', F: [5, 5], make: (b, W, D) => { const { m, H } = fort(b, W, D, { h: 3.6 }); b.banner(W * .35, D / 2, 1.2, 1.4, 'red'); b.lantern(-W * .28, 2.4, D / 2 + .2); b.box('wood', .9, .5, .4, W * .3, .25, D / 2 + .7); void m; void H; } },
@@ -298,7 +346,7 @@ export function refitProp(p, id, seed = 1) {
   const boxes = p.colliders.filter((c) => c.type === 'box'); if (!boxes.length) return p;
   const main = boxes.reduce((a, c) => (c.hw * c.hd > a.hw * a.hd ? c : a));
   const W = Math.max(2.4, main.hw * 2 - .2), D = Math.max(1.6, main.hd * 2 - .2), s = BUILDINGS[id];
-  const a = s.make ? (() => { const b = new Bld(seed * 131 + Number(id.slice(1))); s.make(b, W, D); return b.finish(id, { footprint: [W, D] }); })() : makeVillageHouse({ seed });
+  const a = s.make ? (() => { const b = new Bld(seed * 131 + Number(id.slice(1))); b.v = seed; s.make(b, W, D); return b.finish(id, { footprint: [W, D] }); })() : makeVillageHouse({ seed });
   if (!s.make) { const bb = new THREE.Box3().setFromObject(a.root), sz = bb.getSize(new THREE.Vector3()); a.root.scale.set((W + .2) / sz.x, 1, (D + .2) / sz.z); }
   const dressing = new Bld(seed * 7 + 3), snowy = id >= 'B41';
   for (const c of p.colliders) if (c !== main) dressing.dress(c, snowy);
@@ -322,7 +370,7 @@ export function installBuildings(g, stores) {
       let id = null; const last = args[args.length - 1];
       if (last && typeof last === 'object' && last.__wvu) { id = last.__wvu; args = args.slice(0, -1); }
       const p = orig(...args);
-      try { refitProp(p, id || FAMILY[type]({}, Math.abs(args[0] | 0) || 1), Math.abs(args[0] | 0) || 1); st.built++; } catch (e) { console.warn('wvu: building', type, e); }
+      try { refitProp(p, id || FAMILY[type]({}, Math.abs(args[0] | 0) || 1), Math.abs(args[0] | 0) + 1); st.built++; } catch (e) { console.warn('wvu: building', type, e); } // (refit seed: the lot's own seed or kind, 1 up)
       return p;
     };
     f.wvuOrig = orig; store[type] = f; st.wrapped.push(type);
