@@ -3,7 +3,7 @@
 //   PW_CORE=<playwright-core/index.mjs>  CHROMIUM=<chromium binary>   (defaults: the paths the round's machines use)
 // Boots the game in headless Chromium, takes V to an open field and casts the slice skills on pinned wolves with a billion
 // hit points. Reads the core's events ('strike', 'dotTick', 'hit', 'cleanup'...) and each wolf's own damage() calls.
-// Checks: damage lands once, at the hit event; per-foe BEU totals (blows + ticks) equal the data budget; target caps hold;
+// Checks: damage lands once, at the hit event (Roy 07.11: a blow's later lines, js/skilllines.js, follow it and are not counted as blows); per-foe BEU totals (blows + ticks) equal the data budget; target caps hold;
 // a DoT refreshes instead of stacking; a blessing raises her stats and its expiry restores them; an AoE only hits inside
 // its radius; repeated casts leave no casts, statuses or kit objects behind. Prints one line per check and
 // "SKILLS COMBAT: n passed, m failed"; exits 1 on any failure.
@@ -52,7 +52,7 @@ await page.evaluate(async (home) => {
     spots.forEach(([a, d], i) => {
       const x = p.pos.x + Math.sin(f + a) * d, z = p.pos.z + Math.cos(f + a) * d, e = g.spawnEnemy('wolf', x, z, { level: 1 });
       e.maxHp = e.hp = e.baseMaxHp = 1e9; e.noNight = true; e.featCd = e.lcd = 1e9; e._tid = i; e._dmg = []; // (baseMaxHp too: the night layer, monsterdb.js nightTick, rescales hp from it)
-      const d0 = e.damage.bind(e); e.damage = (amt, from, o = {}) => { e._dmg.push({ t: g.time, amt, dot: o.dot || null }); return d0(amt, from, o); };
+      const d0 = e.damage.bind(e); e.damage = (amt, from, o = {}) => { e._dmg.push({ t: g.time, amt, dot: o.dot || null, line: !!o.mline }); return d0(amt, from, o); };
       g.updaters.push({ pin: true, fn: () => { if (e.dead) return false; e.pos.x = x; e.pos.z = z; e.knock?.set?.(0, 0, 0); e.facing = Math.atan2(p.pos.x - x, p.pos.z - z); return true; } });
       out.push(e);
     });
@@ -71,7 +71,7 @@ const ev = (fn, arg) => page.evaluate(fn, arg);
   await ev(() => __sk.spawn([[0, 2.2]]));
   const r = await ev(async () => {
     const T = __sk, ok = T.cast('skill_001'); await T.wait(1.4);
-    const strikes = T.log.filter((x) => x.type === 'strike'), hitPh = T.log.filter((x) => x.type === 'hit'), dmg = T.foes[0]._dmg;
+    const strikes = T.log.filter((x) => x.type === 'strike'), hitPh = T.log.filter((x) => x.type === 'hit'), dmg = T.foes[0]._dmg.filter((d) => !d.line); // (Roy 07.11, skilllines.js: a blow lands in lines; the blow is its first, the rest are its lines)
     return { ok, strikes: strikes.map((s) => ({ ct: s.ct, t: s.t, beu: s.beu })), hitPh: hitPh.map((h) => ({ ct: h.ct, t: h.t })), dmg: dmg.map((d) => ({ t: d.t, dot: d.dot })), types: [...new Set(T.log.map((x) => x.type))] };
   });
   ok('001 cast', r.ok);
@@ -121,7 +121,7 @@ for (const [id, spots, wait] of [
     const tmp = !g.hero.skills.includes(id); if (tmp) g.hero.skills.push(id); // (a skill outside the learned slice is learned for its cast only)
     const ok = T.cast(id); await T.wait(wait); if (tmp) g.hero.skills.splice(g.hero.skills.indexOf(id), 1);
     const per = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).reduce((a, x) => a + x.beu, 0));
-    const calls = T.foes.map((e) => e._dmg.length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
+    const calls = T.foes.map((e) => e._dmg.filter((d) => !d.line).length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
     return { ok, per, calls, evs, live: g.skillCore.live(id).length };
   }, [id, wait]);
   ok(`${id}: per-foe BEU total equals the budget ${BUDGET[id]}`, r.ok && r.per.every((v) => near(v, BUDGET[id])), r.per.map((v) => v.toFixed(3)).join(' '));
@@ -145,7 +145,7 @@ await ev(async () => { const H = __g.hero, S = window.__sk4; if (!S) return; del
     const r = await ev(async ([id, wait]) => {
       const T = __sk, g = __g; T.face(T.foes[0].pos.x, T.foes[0].pos.z); const ok = T.cast(id); await T.wait(wait);
       const per = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).reduce((a, x) => a + x.beu, 0));
-      const calls = T.foes.map((e) => e._dmg.length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
+      const calls = T.foes.map((e) => e._dmg.filter((d) => !d.line).length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
       return { ok, per, calls, evs };
     }, [id, wait]);
     const want = r.per.map((_, i) => (Array.isArray(bud) ? bud[i] : bud));
@@ -425,7 +425,7 @@ await ev(async () => { const H = __g.hero, S = window.__sk4; if (!S) return; del
       for (const e of T.foes) { const d0 = e.die.bind(e); e.die = (...a) => { e._why = [g.time.toFixed(2), Math.round(e.hp), String(new Error().stack).split('\n').slice(2, 6).map((l) => l.trim().replace(/https?:\/\/[^/]+/, '')).join(' < ')].join(' '); return d0(...a); }; }
       const ok = T.cast(id); await T.wait(wait);
       const per = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).reduce((a, x) => a + x.beu, 0));
-      const calls = T.foes.map((e) => e._dmg.length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
+      const calls = T.foes.map((e) => e._dmg.filter((d) => !d.line).length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
       const cut = T.log.filter((x) => x.type !== 'strike' && x.type !== 'dotTick' && x.type !== 'tick').map((x) => `${x.type}:${x.id}:${x.reason || x.phase || ''}@${(x.ct ?? -1).toFixed(2)}`);
       const fs = T.foes.map((e) => [g.enemies.includes(e) ? 'in' : 'OUT', e.dead ? 'dead' : '', e.state, e.hidden ? 'hidden' : '', e.peaceful ? 'peaceful' : '', Math.hypot(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z).toFixed(1), 'dmg ' + e._dmg.map((d) => Math.round(d.amt)).join(','), 'died ' + (e._why || '-')].join('/'));
       return { ok, per, calls, evs, cut, at: g.time - T.t0, pid: g.player.skillId, fs };
