@@ -65,6 +65,9 @@
   function versionOf(m) { return m.install.round || m.remote.round || ''; }
   // a newer release than the installed game (main.js updateAvailable): UPDATE takes CAMPAIGN's place (Roy 28.10)
   const hasUpdate = (m) => m.install.status === 'ready' && m.remote.state === 'ok' && m.remote.serial > (m.install.serial || 0);
+  // the release carries a newer launcher this one can become here (main.js launcherUpdateAvailable): UPDATE too, no question
+  // asked (Roy 07.11); the job's launcher step installs it and the launcher restarts by itself
+  const hasLauncherUpdate = (m) => !!(m.launcher && (m.launcher.updateAvailable || m.launcher.tooOld) && m.launcher.self && m.launcher.self.ok);
   function render(m) {
     model = m;
     // the account (Roy 30.10): the sign-in page comes first and covers the launcher until the player is signed in
@@ -88,8 +91,12 @@
       if (busyJob.phase === 'waiting-for-game' && m.game.running) { kind = 'campaign'; label = T.campaign; disabled = false; }
     } else if (inst.status === 'unknown' || (job && job.kind === 'verify') || (m.phase === 'checking' && inst.status !== 'ready')) {
       kind = 'busy'; label = T.checking; sub = T.sub_wait; disabled = true;
-    } else if (inst.status === 'ready' && hasUpdate(m) && !m.game.launching) {
-      kind = 'update'; label = T.update; sub = fill(T.sub_update, { v: remote.round });
+    } else if (inst.status === 'ready' && (hasUpdate(m) || hasLauncherUpdate(m)) && !m.game.launching) {
+      // the game's update (the launcher's own rides along), or the launcher alone (nothing new for the game, or too old for it)
+      kind = 'update'; label = T.update; sub = hasUpdate(m) ? fill(T.sub_update, { v: remote.round }) : fill(T.sub_update_launcher, { v: m.launcher.latest || '' });
+    } else if (inst.status !== 'ready' && hasLauncherUpdate(m) && remote.state !== 'ok') {
+      // too old for the release and no game to play: the launcher first (DOWNLOAD / RESUME / REPAIR cannot run without the release)
+      kind = 'update'; label = T.update; sub = fill(T.sub_update_launcher, { v: m.launcher.latest || '' });
     } else if (inst.status === 'ready') {
       // a launch in progress (HERCULES checks, the splash, the game starting): both buttons wait, whichever was pressed
       const launching = !!(m.launch && m.launch.busy) || (m.game.launching && !m.game.running);
@@ -119,14 +126,15 @@
     $('#b-ver').textContent = `Launcher ${info?.version || ''} · ${(T.platform[info?.platform] || info?.platform || '')}${info?.test ? ' · TEST' : ''}`;
   }
 
-  // the banner: a newer launcher. Launcher 1.4.0+ updates itself (main.js updateLauncher, lib/selfupdate.js): "Update
-  // launcher" downloads, checks and installs it and the launcher restarts by itself. Where it cannot (no package for this
-  // system, a read-only location, a failed try) the website's download stays offered. Too old for the latest release:
-  // the same banner, marked as required.
+  // the banner: a newer launcher. Launcher 1.4.0+ updates itself (lib/selfupdate.js); since Roy 07.11 that is a step of the
+  // one update job (main.js runJob, lib/updateflow.js): the banner only says the update brings launcher {v} and that the
+  // launcher restarts by itself, it never asks. Where it cannot update itself (no package for this system, a read-only
+  // location) the website's download stays offered; a failed step shows why, with Try again and the website. Too old for
+  // the latest release: the same line, marked as required.
   function renderBanner(m, busyJob) {
     const b = $('#banner'), L8 = m.launcher || {}; b.textContent = '';
     const need = L8.updateAvailable || L8.tooOld, self = L8.self, v = L8.latest;
-    const mine = busyJob && busyJob.kind === 'launcher';
+    const mine = busyJob && (busyJob.kind === 'launcher' || busyJob.step === 'launcher');
     b.classList.toggle('must', !!L8.tooOld); b.classList.toggle('bad', !!L8.error && !mine);
     b.dataset.state = mine ? 'busy' : L8.error ? 'error' : L8.result === 'updated' ? 'done' : need ? (self && self.ok ? 'self' : 'site') : '';
     const site = (label = T.a_get_launcher) => { const go = el('button', 'chip ghost', label); go.type = 'button'; go.dataset.a = 'launcher-site'; go.onclick = () => api.action('open', 'launcherDownload'); return go; };
@@ -149,10 +157,9 @@
       return;
     }
     if (self && self.ok) {
+      // no button: UPDATE (or "update automatically") runs it with everything else; it waits for an open game to close
       const playing = m.game.running || (m.launch && m.launch.busy);
       b.append(el('span', '', playing ? fill(T.b_su_close_game, { v }) : fill(L8.tooOld ? T.b_su_needed : T.b_su_ready, { v })));
-      const go = el('button', 'chip', T.a_update_launcher); go.type = 'button'; go.dataset.a = 'launcher-update';
-      go.disabled = !!busyJob || !!playing; go.onclick = () => api.action('launcher-update'); b.append(go);
       return;
     }
     // no automatic update possible here: say why when it is something the player can act on, and link the website
@@ -193,8 +200,9 @@
     } else if (job) {
       tone = 'busy';
       const ph = job.phase;
-      if (job.kind === 'launcher') {
-        // the launcher's own update: its download (real bytes), unpacking, then the restart
+      if (ph === 'waiting-for-game') { msg = T.s_wait_game; tone = 'warn'; }
+      else if (job.kind === 'launcher' || job.step === 'launcher') {
+        // the job's launcher step: its download (real bytes), unpacking, then the restart that finishes the update
         if (ph === 'downloading') {
           msg = fill(T.s_su_download, { v: job.version || '' });
           if (job.total > 0) {
@@ -217,8 +225,7 @@
         } else indet = true;
         if (job.retry) msg = fill(T.s_retry, { n: job.retry + 1 });
         acts.append(act(T.a_cancel, 'cancel', null, 'chip ghost'));
-      } else if (ph === 'waiting-for-game') { msg = T.s_wait_game; tone = 'warn'; }
-      else if (ph === 'installing') { msg = T.s_installing; if (job.total > 0) { prog = [job.done, job.total]; metaBit(ratio(T.m_files, job.done, job.total)); } else indet = true; }
+      } else if (ph === 'installing') { msg = T.s_installing; if (job.total > 0) { prog = [job.done, job.total]; metaBit(ratio(T.m_files, job.done, job.total)); } else indet = true; }
       else if (ph === 'verifying-update') { msg = T.s_verifying_update; if (job.total > 0) prog = [job.done, job.total]; else indet = true; }
       else if (ph === 'rolling-back') { msg = T.s_rollback; indet = true; tone = 'warn'; }
       else if (/^hercules-/.test(ph)) {
@@ -255,9 +262,10 @@
       if (hasUpdate(m)) acts.append(act(T.update, 'primary'));
       else acts.append(act(hs === 'missing' ? T.a_h_install : hs === 'damaged' ? T.a_h_repair : T.a_h_update, hs === 'missing' ? 'hercules-install' : 'hercules-repair'));
     } else if (inst.status === 'ready') {
-      if (remote.state === 'ok' && remote.serial <= (inst.serial || 0)) { tone = 'ok'; msg = fill(T.s_uptodate, { v }); }
+      if (remote.state === 'ok' && remote.serial <= (inst.serial || 0) && hasLauncherUpdate(m)) { tone = 'warn'; msg = fill(T.s_launcher_update, { v: m.launcher.latest }); acts.append(act(fill(T.a_play_old, { v: inst.round }), 'campaign', null, 'chip ghost')); } // the launcher alone
+      else if (remote.state === 'ok' && remote.serial <= (inst.serial || 0)) { tone = 'ok'; msg = fill(T.s_uptodate, { v }); }
       else if (hasUpdate(m)) { tone = 'warn'; msg = fill(T.s_update, { v: remote.round, cur: inst.round }); acts.append(act(fill(T.a_play_old, { v: inst.round }), 'campaign', null, 'chip ghost')); }
-      else if (m.launcher.tooOld) { tone = 'warn'; msg = fill(T.s_too_old, { v }); }
+      else if (m.launcher.tooOld) { tone = 'warn'; msg = fill(T.s_too_old, { v }); if (hasLauncherUpdate(m)) acts.append(act(fill(T.a_play_old, { v: inst.round }), 'campaign', null, 'chip ghost')); } // (UPDATE is the launcher's; the installed version stays playable)
       else if (remote.state === 'offline') { tone = 'warn'; msg = fill(T.s_offline, { v }); acts.append(act(T.a_retry, 'retry')); }
       else if (remote.state === 'no-release') { tone = 'warn'; msg = fill(T.s_norelease, { v }); }
       else if (remote.state === 'error') { tone = 'error'; msg = remote.error === 'NO_KEY' ? T.e_NO_KEY : remote.error === 'WRONG_PLATFORM' ? T.e_WRONG_PLATFORM : fill(T.s_insecure, { v }); acts.append(act(T.a_retry, 'retry')); }
@@ -452,15 +460,19 @@
 
   // ---------- HERCULES Anti-Cheat: the gate's error dialog, the completion notice, the footer line ----------
   function renderPhases(m) {
-    // the two phases of an install / update / repair: the game's files, then HERCULES (its own, real work)
-    // (the launcher's own update is neither: no phase strip for it)
-    const job = m.job && m.job.kind !== 'verify' && m.job.kind !== 'launcher' ? m.job : null, box = $('#phases');
+    // the steps of the one job (main.js runJob, lib/updateflow.js): the game's files, then HERCULES (its own, real work),
+    // then the launcher itself when the release carries a newer one. Only the steps this job runs are shown.
+    const job = m.job && m.job.kind !== 'verify' ? m.job : null, box = $('#phases');
     box.hidden = !job;
     if (!job) return;
-    const herc = job.step === 'hercules';
-    $('#ph-game').dataset.st = job.kind === 'hercules' ? 'skip' : herc ? 'done' : 'active';
-    $('#ph-herc').dataset.st = herc ? 'active' : 'todo';
-    $('#ph-game').setAttribute('aria-current', String(!herc)); $('#ph-herc').setAttribute('aria-current', String(herc));
+    const steps = job.steps || (job.kind === 'launcher' ? ['launcher'] : job.kind === 'hercules' ? ['hercules'] : ['game', 'hercules']);
+    const cur = steps.indexOf(job.step);
+    for (const [id, name] of [['#ph-game', 'game'], ['#ph-herc', 'hercules'], ['#ph-launcher', 'launcher']]) {
+      const li = $(id), i = steps.indexOf(name);
+      li.hidden = i < 0;
+      li.dataset.st = i < 0 ? 'skip' : i < cur ? 'done' : i === cur ? 'active' : 'todo';
+      li.setAttribute('aria-current', String(i === cur));
+    }
   }
   const probText = (p) => `${p.path} — ${(T.prob && T.prob[p.problem]) || p.problem}`;
   function details(listEl, wrap, items, detail) {
