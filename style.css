@@ -3516,6 +3516,11 @@ html:not([lang="he"]) #ui .overlay h2, html:not([lang="he"]) #ui .qov h2, html:n
 #fpsmeter[data-lvl="low"] b { color: #ff7a6b; }
 #fpsmeter span { font-size: 10px; opacity: .75; }
 #fpsmeter i { font-style: normal; font-size: 10px; opacity: .6; margin-left: 4px; }
+/* Roy 07.11: the ping next to the FPS (online play only; js/netping.js) */
+#fpsmeter em { font-style: normal; font-size: 11px; margin-left: 6px; padding-left: 6px; border-left: 1px solid rgba(201, 162, 106, .35); color: #8fe39a; }
+#fpsmeter em[data-lvl="mid"] { color: #f2cf63; }
+#fpsmeter em[data-lvl="low"] { color: #ff7a6b; }
+#fpsmeter em[hidden] { display: none; }
 /* the controller (gamepad.js): a clear ring on the button it has chosen in a window */
 body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px; }
 /* Roy 27.10 (#10): the satchel's purse, her drachmas with the coin, in the satchel's head */

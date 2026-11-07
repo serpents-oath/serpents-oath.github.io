@@ -15,6 +15,7 @@ import * as THREE from './three.module.min.js';
 import { renderHooks, GFX } from './render.js';
 import { LANG } from './i18n.js';
 import { pref } from './prefs.js';
+import { PING } from './netping.js'; // Roy 07.11: the PING next to the FPS (online play; measured by js/online/realtime.js)
 
 const KEY = 'so_perfhud';
 const X = (he, en, es) => ({ he, en, es });
@@ -225,6 +226,7 @@ function snapshot(now) {
     fps: n > 1 ? 1000 / ft : 0, ft, low, cpu, rnd, upd: Math.max(0, cpu - rnd), gpu, gpuOk: !!tq, hz, hzSrc: src, measHz: vsyncOn() ? measHz : null, screenHz, cap, vsync: vsyncOn(),
     calls, tris, geo: info?.memory.geometries ?? 0, tex: info?.memory.textures ?? 0, prog: info?.programs?.length ?? 0, ...slow,
     gpuName: gpuName || gpuInfo(''), paused: !!g.paused, state: g.state, t: now,
+    ping: PING.ms, pingP95: PING.p95, // (null in the campaign and while offline: nothing shown)
   };
   s.v = verdict(s);
   return s;
@@ -236,10 +238,12 @@ const f1 = (x) => (x == null ? 'n/a' : x.toFixed(1));
 const kfmt = (x) => (x >= 1e6 ? (x / 1e6).toFixed(2) + 'M' : x >= 1e3 ? (x / 1e3).toFixed(0) + 'k' : String(x));
 const hzText = (s) => (s.hz ? `${Math.round(s.hz)} Hz ${s.hzSrc === 'screen' ? 'screen' : 'meas.'}${s.hzSrc === 'screen' && s.measHz && Math.abs(s.measHz - s.hz) / s.hz > .08 ? ` (meas. ${Math.round(s.measHz)})` : ''}` : '? Hz');
 const gpuText = (G) => `${G.name}${G.api ? ` · ${G.angle ? 'ANGLE ' : ''}${G.api}` : ''}${G.igpu ? ' (integrated?)' : ''}${G.soft ? ' (software!)' : ''}`;
+// Roy 07.11: the ping, in the line and the panel, only when there is one (online play, connected)
+const pingLine = (s) => (s.ping == null ? '' : `ping ${s.ping} ms (p95 ${s.pingP95}) | `);
 // one line for a bug report (Copy, Shift+F3), English whatever the language (the reader is the developer)
 export function perfLine(s = lastSnap || (g && snapshot(performance.now()))) {
   if (!s) return '';
-  return `SO perf: ${fpsT(s.fps)} fps | ft ${f1(s.ft)} ms, 1% ${f1(s.low)} | ${hzText(s)} | vsync ${s.vsync ? 'on' : 'OFF'} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
+  return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)} | ${hzText(s)} | vsync ${s.vsync ? 'on' : 'OFF'} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
     ` | draws ${s.calls}, tris ${kfmt(s.tris)}, meshes ${s.meshes}, geo ${s.geo}, tex ${s.tex}, prog ${s.prog} | mobs ${s.mobs}${s.players ? ', players ' + s.players : ''}` +
     ` | grid ${s.grid}, ${s.quality}${s.paused ? ' | paused' : ''} | ${gpuText(s.gpuName)} | ${navigator.userAgent.match(/(Electron|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
 }
@@ -271,6 +275,7 @@ text-shadow:0 1px 0 #000;font-variant-numeric:tabular-nums;white-space:nowrap}
 #perfhud .ph-fps{font:400 16px/1 var(--font-num,monospace);color:#8fe39a;min-width:3ch;text-align:right}
 #perfhud .ph-fps[data-lvl=mid]{color:#f2cf63}#perfhud .ph-fps[data-lvl=low]{color:#ff7a6b}
 #perfhud .ph-u{font:400 9px/1 var(--font-num,monospace);opacity:.75}
+#perfhud .ph-ping{font:400 13px/1 var(--font-num,monospace);color:#8fe39a;margin-left:6px}#perfhud .ph-ping[data-lvl=mid]{color:#f2cf63}#perfhud .ph-ping[data-lvl=low]{color:#ff7a6b}#perfhud .ph-ping[hidden]{display:none}
 #perfhud .ph-copy{margin-left:auto;pointer-events:auto;cursor:pointer;font:400 9px/1 var(--font-num,monospace);color:#f6d67a;background:rgba(0,0,0,.35);
 border:0;border-radius:4px;padding:4px 6px;box-shadow:inset 0 0 0 1px rgba(226,173,72,.55)}
 #perfhud .ph-copy:hover{background:rgba(226,173,72,.2)}#perfhud .ph-copy:focus-visible{outline:2px solid #ffd36b;outline-offset:1px}
@@ -282,7 +287,7 @@ const ROWS = ['ft', 'hz', 'cpu', 'gpu', '-', 'dc', 'mem', 'ents', 'grid', 'gpun'
 function build() {
   if (!document.getElementById('perfhud-css')) { const st = document.createElement('style'); st.id = 'perfhud-css'; st.textContent = CSS; document.head.appendChild(st); }
   el = document.createElement('div'); el.id = 'perfhud'; el.setAttribute('dir', 'ltr'); el.setAttribute('translate', 'no');
-  el.innerHTML = `<div class="ph-top"><b class="ph-fps" data-k="fps">--</b><span class="ph-u">FPS</span><button type="button" class="ph-copy" title="Shift+F3" aria-label="Copy performance summary"></button></div>` +
+  el.innerHTML = `<div class="ph-top"><b class="ph-fps" data-k="fps">--</b><span class="ph-u">FPS</span><b class="ph-ping" data-k="ping" hidden></b><button type="button" class="ph-copy" title="Shift+F3" aria-label="Copy performance summary"></button></div>` +
     `<div class="ph-v" data-k="v" role="status"></div>` + ROWS.map((k) => (k === '-' ? '<hr>' : `<div data-k="${k}"${k === 'gpun' ? ' class="ph-gpu"' : ''}></div>`)).join('');
   const b = el.querySelector('.ph-copy'); b.textContent = tr(TXT.copy);
   for (const ev of ['pointerdown', 'mousedown', 'mouseup', 'click', 'contextmenu']) b.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'click') { e.preventDefault(); copyLine(); b.blur(); } });
@@ -292,6 +297,8 @@ function draw(s) {
   const $ = (k) => el.querySelector(`[data-k="${k}"]`), fps = Math.round(s.fps);
   const F = $('fps'); F.textContent = s.fps ? fpsT(s.fps) : '--'; F.dataset.lvl = !s.fps ? '' : s.hz && fps >= s.hz * .93 ? 'ok' : fps >= 55 ? 'ok' : fps >= 30 ? 'mid' : 'low';
   const V = $('v'); V.textContent = tr(TXT.v[s.v]); V.dataset.v = s.v.replace('?', '');
+  const P = $('ping'), pt = s.ping == null ? '' : `ping ${s.ping} ms`; // (Roy 07.11: next to the FPS, online only)
+  if (P.textContent !== pt) { P.textContent = pt; P.hidden = !pt; P.dataset.lvl = !pt ? '' : s.ping < 90 ? 'ok' : s.ping < 180 ? 'mid' : 'low'; }
   $('ft').innerHTML = `<i>frame</i> ${f1(s.ft)} ms <i>1% low</i> ${f1(s.low)}`;
   $('hz').innerHTML = `<i>refresh</i> ${hzText(s)} <i>vsync</i> ${s.vsync ? 'on' : 'OFF'} <i>cap</i> ${s.cap || 'off'}`;
   $('cpu').innerHTML = `<i>CPU</i> ${f1(s.cpu)} <i>update</i> ${f1(s.upd)} <i>render</i> ${f1(s.rnd)}`;

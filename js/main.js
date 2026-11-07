@@ -142,6 +142,9 @@ const g = {
 };
 installQuestLog(g, ui); ui.onQuestLog = () => g.questLog?.toggle(); // (g.questLog: the window; it reads g.quests live, every game)
 window.__g = g; g.R = R; g.audio = audio; installPerfHud(g);
+// Perf audit 07.11: the network diagnostics overlay (js/netdiag.js, F4) is loaded only when asked for (?netdiag, or
+// localStorage so_netdiag = 1); otherwise nothing of it runs
+try { if (/[?&]netdiag\b/.test(location.search) || localStorage.getItem('so_netdiag') === '1') import('./netdiag.js').then((m) => { g.netDiag = m.installNetDiag(g); }).catch((e) => console.warn('[netdiag]', e)); } catch { /* storage off */ }
 // Perf (Roy 31.10, "the game will just crash"): the graphics card can take the picture back (out of video memory, a driver
 // reset). three.js keeps the page alive and draws again when it is given back; the player is told what happened instead of
 // a frozen black screen, and the grid is set up again on its return
