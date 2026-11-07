@@ -15,6 +15,7 @@ import * as THREE from '../three.module.min.js';
 import { SKILLS, WEAPONS, forgedWeapon } from '../weapons.js';
 import { audio } from '../audio.js';
 import { POSES } from '../models.js';
+import { STYLE } from '../entities.js'; // (Roy 07.11: a melee blow's hit frame, for its swing arc)
 
 export const RFX = { range: 45, near: 10, perPlayerGap: 110, perSecond: 8, soundsPerSecond: 4, ring: 16, arc: 8, orb: 18, bar: 14, pillar: 8, maxPieces: 40 };
 const PI = Math.PI;
@@ -188,10 +189,23 @@ export function createRemoteFx(g, rt, avatars) {
   }
 
   // their ranged basic blow: a bow's arrow, a wand's or staff's orb, loosed on the hit frame of the move
+  // Roy 07.11 (v38: "sometimes you don't see the VFX of the normal attacks"): their MELEE basic blow (a sword, an axe, a
+  // spear, a pair, a dagger, a staff's first blows, a bow with no arrows) showed nothing but the pose; now a short swing arc
+  // in the weapon's own trail colours, on the move's hit frame (entities.js STYLE), a white one over it on a finisher.
   function basic(cid, a, combo, dur) {
     const w = a?.weapon, W = w ? (WEAPONS[w] || forgedWeapon(w)) : null, style = W?.style;
     const arrow = style === 'bow' || style === 'greatbow', orbW = style === 'wand' || (style === 'staff' && combo === 2);
-    if (!arrow && !orbW) return false;
+    if (!arrow && !orbW) {
+      if (!W || !style) return false;
+      const d = gate(cid, a); if (d == null) return false;
+      build();
+      const S = STYLE[style], M = S?.steps?.[Math.min(combo, (S?.combos || 1) - 1)], hitAt = M ? M.h[M.h.length - 1][0] : .4, fin = !!S && combo >= S.combos - 1;
+      const at = Math.min(.9, Math.max(.02, dur * hitAt)), tr = Array.isArray(W.trail) ? W.trail : ['#ffffff', '#7ff0e2'];
+      const r = Math.max(1.6, Math.min((W.reach || 2.3) + .3, 4));
+      arc(/^#[0-9a-f]{3,8}$/i.test(tr[1] || '') ? tr[1] : '#7ff0e2', a.x, a.y, a.z, a.ry, r, .22, at);
+      if (fin) arc('#ffffff', a.x, a.y, a.z, a.ry, r * .85, .18, at + .03);
+      return true;
+    }
     const d = gate(cid, a); if (d == null) return false;
     build();
     const f = a.ry, fx = Math.sin(f), fz = Math.cos(f), x = a.x + fx * .55, y = a.y + (arrow ? 1.4 : 1.25), z = a.z + fz * .55;
@@ -227,5 +241,6 @@ export function createRemoteFx(g, rt, avatars) {
     }
   }
   const stats = () => ({ live: liveN, built });
-  return { skill, basic, update, stats, shapeOf, live: () => liveN, clear() { for (let i = 0; i < liveN; i++) { const p = live[i]; p.on = false; p.m.visible = false; } liveN = 0; } };
+  const kinds = () => { const o = {}; for (let i = 0; i < liveN; i++) o[live[i].kind] = (o[live[i].kind] || 0) + 1; return o; }; // (tests: the live pieces by kind)
+  return { skill, basic, update, stats, shapeOf, live: () => liveN, kinds, clear() { for (let i = 0; i < liveN; i++) { const p = live[i]; p.on = false; p.m.visible = false; } liveN = 0; } };
 }
