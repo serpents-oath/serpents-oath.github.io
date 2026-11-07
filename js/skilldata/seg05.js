@@ -24,7 +24,7 @@ export default [
     id: 'skill_027', slot: 'm3', lvl: 114, name: L('שביל הרמץ', 'Cinder Path'),
     desc: L('זינוק בקו קצר שפוגע בדרך ומשאיר סדק כתום לוהט בדיוק לאורך המסלול ל־3 שניות: עד שלוש פעימות אש לכל אויב.', 'A dash down a short line that strikes on the way and leaves a hot orange fissure exactly along your path for 3 seconds: at most three fire pulses on each foe.'),
     tags: ['mobility', 'fire', 'trail', 'dot'], el: 'fire', cd: 12, cost: 22,
-    tgt: 'dash', move: 7, width: 1.4, cap: 8, los: true, anim: 'dash', dur: .5, carry: true,
+    tgt: 'dash', move: 4.5, width: 1.4, first: true, cap: 8, los: true, anim: 'dash', dur: .5, carry: true,
     hits: [{ at: .08, beu: .55, phase: 'path', once: 'cast' }],
     dot: { kind: 'burn', n: 3, every: 1, beu: .22, rule: 'refresh', max: 1, field: true },
     budget: 1.21, vfx: 'vfx_027', sfx: 'sfx_027', icon: 'icon_027', ready: true,

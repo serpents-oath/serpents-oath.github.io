@@ -4,7 +4,7 @@
 // Blood's heal over time): those are scheduled here on the same core (c.at, resolveHit, core.targets), noted for the merge.
 // Shared SK1 helpers (ground decals, flat voxels, the guard on her damage, heals) live in seg01.js (SK).
 import * as THREE from '../three.module.min.js';
-import { runStd, resolveHit } from '../skillstd.js';
+import { runStd, resolveHit, firstAlong } from '../skillstd.js';
 import { blockedAt, losClear, alive } from '../skillcore.js';
 import { voxel, setOpacity, shadeHex } from '../skillkit.js';
 import { SK } from './seg01.js';
@@ -399,8 +399,9 @@ export default {
           const step = Math.min(ELEN - went, ELEN / .15 * dt), nx = S0.x + dir.x * (went + step), nz = S0.z + dir.z * (went + step);
           if (blockedAt(g, nx, nz)) { stopped = true; c.kit.flash({ x: nx - dir.x * .3, y: S0.y + 1, z: nz - dir.z * .3 }, { color: '#7ad8f0', r: 1, life: .14 }); return false; }
           went += step; ghost.obj.position.x = nx; ghost.obj.position.z = nz;
-          const fs = c.core.targets({ kind: 'line', x: last.x, z: last.z, f, len: Math.hypot(nx - last.x, nz - last.z) + .3, w: e0.width, cap: e0.cap ?? 6, los: false }).filter((x) => !set.has(x));
+          let fs = c.core.targets({ kind: 'line', x: last.x, z: last.z, f, len: Math.hypot(nx - last.x, nz - last.z) + .3, w: e0.width, cap: e0.cap ?? 6, los: false }).filter((x) => !set.has(x));
           last = { x: nx, z: nz };
+          if (e0.first) fs = set.size ? [] : firstAlong(fs, S0.x, S0.z, dir); // (the echo too strikes only the first foe, once)
           if (fs.length) { resolveHit(c, echo, 0, set, false, fs); for (const fo of fs) c.kit.flash({ x: fo.pos.x, y: fo.pos.y + 1, z: fo.pos.z }, { color: '#7ad8f0', r: .9, life: .12 }); play('sfx_075_cut', .6); }
           if (went >= ELEN) { stopped = true; SK.ringMove(c, { x: nx, y: S0.y, z: nz }, { color: '#d8f4ff', r0: .3, r1: 1.3, life: .25 }); return false; }
         });
