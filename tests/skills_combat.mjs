@@ -298,7 +298,7 @@ await ev(async () => { const H = __g.hero, S = window.__sk4; if (!S) return; del
     // cast in the middle of whatever she is doing (T.cast clears her pose first; this does not)
     T.cut = (id) => { H.cds[id] = 0; H.mp = H.maxMp; return g.castSkillId(id); };
     T.until = async (fn, max = 6) => { const t0 = g.time; while (!fn() && g.time - t0 < max) await new Promise((r) => setTimeout(r, 16)); return fn(); };
-    T.dmgN = () => T.foes.reduce((a, e) => a + e._dmg.length, 0);
+    T.dmgN = () => T.foes.reduce((a, e) => a + e._dmg.filter((d) => !d.line).length, 0); // (blows: a blow's later lines, Roy 07.11, are its own)
   });
   // an old skill (Cyclone of Ares: five blows over 1.5 s) cut by skill_001 after its first blow
   await ev((s) => __sk.spawn(s), [[0, 2], [2.1, 2], [-2.1, 2]]);
