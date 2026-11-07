@@ -6,8 +6,8 @@
 //                world map: maps.js), the Circle of the Masters and the old watch-post (build.js), the moored boat
 //   the village  the starting hamlet, laid out by poi.js planHamlets on the island instead of beside Elaia (hamletSpots: the
 //                same plan, the statue, Elder Kleon's tutorial), and Skala, the harbour hamlet (build.js planSkala)
-//   the people   the five masters (copies of the halls' masters: jobcast.js PEOPLE), each with a live demonstration
-//                (masterdemo.js); Phaedra (Skala), Lykon (by the Circle), Nausithous the boatman (the pier)
+//   the people   the five masters (copies of the halls' masters: jobcast.js PEOPLE), each with the path's trailer
+//                (js/jobtrailer.js, Roy 07.11); Phaedra (Skala), Lykon (by the Circle), Nausithous the boatman (the pier)
 //   the quests   content.js: three lines from level 1 to the level-9 letter for Chiron; their `ext` steps run here
 //   the monsters 1-6 only: online/levels.js (the island's own levels), online/bestiary.js (the Fields of Elaia's species, none
 //                above 6), and the guard on g.spawnEnemy below (whatever spawns here: a pack leader, a quest's quarry)
@@ -40,6 +40,8 @@ export function installStartIsle(g, { ui } = {}) {
   const on = startIsleOn();
   const here = () => { const p = g.player?.pos; return !!p && !g.world?.realm && onIsle(p.x, p.z); };
   const SI = g.startIsle = { on, here, spawn: spawnOf, hamletSpots: () => [], noMap: TX.noMap, kleonEnd: TX.kleonEnd };
+  // Roy 07.11: ?trailer=1&job=<warrior|archer|rogue|mage> plays one master's trailer on its own (tests/jobtrailer.mjs, the previews)
+  try { const q = new URLSearchParams(location.search); if (q.get('trailer') === '1') import('../../jobtrailer.js').then((M) => M.autoPlay(g, q.get('job'))).catch((e) => console.warn('[jobtrailer]', e)); } catch { /* no location */ }
   if (!on) return SI;
   const W = g.world, F = () => (g.flags.si ||= {}), Fr = () => g.flags.si || {}; // Fr: read without creating (an old save stays as it was)
   const C = isleCentre(), V = siteOf('village'), M = siteOf('masters'), K = siteOf('skala'), RU = siteOf('ruins'), P = pierOf(), sp = spawnOf();
@@ -117,8 +119,10 @@ export function installStartIsle(g, { ui } = {}) {
     const c = await S().choose(key, TX.ask, [first || !met()[m.key + '_shown'] ? TX.watch : TX.again, TX.bye]);
     if (c === 0) {
       met()[m.key] = 1; // (seen: the path shown to her)
-      const D = await import('./masterdemo.js');
-      await D.openDemo(g, m, circle);
+      // Roy 07.11: the path's trailer (js/jobtrailer.js: a real-time cinematic of 2-3 of the job's skills against monsters and a
+      // boss, the job's name and its stat requirements), in place of the skill-by-skill stage (masterdemo.js)
+      const D = await import('../../jobtrailer.js');
+      await D.playJobTrailer(g, m.job);
       met()[m.key + '_shown'] = 1;
       await S().say(key, TX.masterBye);
     } else met()[m.key] ||= 0;
