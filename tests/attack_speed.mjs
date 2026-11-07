@@ -62,7 +62,7 @@ try {
       ok(`${r.name}: combo ${r.secs?.toFixed(2)} s is within ${Math.round(TOL * 100)}% of three bow shots (${bow.toFixed(2)} s)`, r.secs != null && Math.abs(r.secs / bow - 1) <= TOL);
     }
     for (const r of rows.filter((x) => x.name.startsWith('village'))) ok(`${r.name} (an old named weapon): same cadence`, r.secs != null && Math.abs(r.secs / bow - 1) <= TOL);
-    ok('the bow itself: three shots, about 2.1 s (it was the same before: it is the yardstick)', Math.abs(bow - 2.1) < .12, bow.toFixed(3));
+    ok('the bow itself: three shots, about 2.58 s (2.1 before Roy 07.11\'s 20% slower attacks, catalog.js ATK_RATE: the moves and the pause x1.25, the hit-stops as they were)', Math.abs(bow - 2.58) < .15, bow.toFixed(3));
     ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
   }
 } finally { await browser.close(); srv.close(); }

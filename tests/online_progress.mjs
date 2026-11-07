@@ -259,7 +259,7 @@ try {
     const e0 = await page.evaluate(() => ({ level: __g.hero.level, exp: __g.hero.exp, installed: !!__g.onlineProgress, stats: __g.onlineStats.view() }));
     ok('in the world: progress reporting is installed, the hero starts at the row\'s level 1', e0.installed && e0.level === 1 && e0.stats.level === 1 && e0.stats.total === 0, JSON.stringify(e0));
 
-    // a real level-up: EXP through the game's own giveExp (x .7, x1.5 up to level 10): 400 -> 420 EXP = level 3 and 178 into it
+    // a real level-up: EXP through the game's own giveExp (x .7, x1.2 up to level 10; Roy 07.11, was x1.5): 400 -> 336 EXP = level 3 and 94 into it
     const before = rowOf(cD.id);
     await page.evaluate(() => __g.giveExp(400));
     const h = await page.evaluate(() => ({ level: __g.hero.level, exp: __g.hero.exp }));
@@ -284,7 +284,7 @@ try {
     await page.keyboard.press('KeyO'); await frames(page, 3);
 
     // EXP from kills (no level-up) follows with the saves; Back to title flushes
-    await page.evaluate(() => __g.giveExp(100)); // 105 EXP (x .7 x1.5), still level 3
+    await page.evaluate(() => __g.giveExp(100)); // 84 EXP (x .7 x1.2), still level 3
     const h2 = await page.evaluate(() => ({ level: __g.hero.level, exp: __g.hero.exp }));
     await page.evaluate(() => __g.onlineProgress.report()); // (what autosave calls: at most one every 10 s)
     row = rowOf(cD.id);

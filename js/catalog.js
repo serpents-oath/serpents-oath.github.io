@@ -104,7 +104,17 @@ export const LEVEL_SCALE = {
 // v31 T5 (Roy 23.10: "slow all the weapons by 30%, every NORMAL ATTACK with every weapon feels too fast"): ATK_SLOW
 // stretches every normal combo move (entities.js startMove: its length, so the pose and the hit frames stay together)
 // and the finisher's pause by 1.3; the model below counts the same stretch (the hit-stops are per blow and stay)
-export const ATK_SLOW = 1.3;
+// Roy 07.11 (v38: "make the attacks 20% slower"): ATK_RATE, the one factor on her basic blows' cadence, campaign and online,
+// every job and weapon (monsters untouched): .8 of the rate, so every blow and the pause after a finisher take 1.25 x as long.
+// It rides in ATK_SLOW (1.3 / .8 = 1.625), so everything that stretched with the v31 slow stretches with it: the move's
+// length (entities.js startMove), the finisher's pause, comboTime (the catalog's damage a second) and the skills' cast gate
+// (skillrules.js attackInterval: one basic blow). A weapon's or a buff's attack-speed stat still multiplies from there
+// (paceOf). The charged strike keeps its own length, as before. The blow's damage is unchanged: everything that SIZES a
+// blow (RB and blowOf, the skill-equal blow, the proc rate, the bow's close blow in online/jobarms.js) reads the cadence
+// model at BLOW_SLOW, the v31 cadence the blows were fitted at; only the displayed damage a second follows the real cadence.
+export const ATK_RATE = .8;
+export const ATK_SLOW = 1.3 / ATK_RATE;
+export const BLOW_SLOW = 1.3;
 // Roy 06.11 ("basic attacks can be done while walking; it just slows you a little if you are an archer, or a wizard doing the
 // spell that replaces the basic attack"): her pace while a basic blow plays (entities.js Player: the move, and the held press
 // before a charge). Melee keeps her full walk; a bow's draw and the mage's basic spell (a wand's orb, or a staff / wand blow
@@ -128,13 +138,14 @@ export const tempoIn = (C, style) => (style === C.style || !TEMPO_FIT[style] || 
 export const FINISH_PAUSE = .25 * ATK_SLOW, CHAIN_PAD = .12, STOP_KEEP = .16, FRAME = 1 / 60;
 const stopWall = (s) => (Math.floor(s / FRAME + 1e-6) + 1) * FRAME * (1 - STOP_KEEP);
 // wall-clock seconds one whole combo takes when she keeps attacking, at weapon speed sp
-export const comboTime = (style, sp) => { const T = STYLE_T[style] || STYLE_T.blade; return T.reduce((t, [d, last, , stops], i) => t + (i < T.length - 1 ? d * (last + CHAIN_PAD) : d) * ATK_SLOW / sp + stops.reduce((u, x) => u + stopWall(x), 0), 0) + FINISH_PAUSE + FRAME; };
+// (slow: the stretch of the moves and the pause; ATK_SLOW, the real cadence, unless a blow is being sized: BLOW_SLOW)
+export const comboTime = (style, sp, slow = ATK_SLOW) => { const T = STYLE_T[style] || STYLE_T.blade; return T.reduce((t, [d, last, , stops], i) => t + (i < T.length - 1 ? d * (last + CHAIN_PAD) : d) * slow / sp + stops.reduce((u, x) => u + stopWall(x), 0), 0) + .25 * slow + FRAME; };
 // move weight landed per second (x Power = damage per second before crits and her power)
-export const styleRate = (style, sp) => (STYLE_T[style] || STYLE_T.blade).reduce((m, x) => m + x[2], 0) / comboTime(style, sp);
-export const hitsPerSec = (style, sp) => (STYLE_T[style] || STYLE_T.blade).reduce((m, x) => m + x[3].length, 0) / comboTime(style, sp);
-const RB = styleRate('blade', 1); // a one-handed sword at speed 1: the yardstick (its blow is the reference damage)
+export const styleRate = (style, sp, slow = ATK_SLOW) => (STYLE_T[style] || STYLE_T.blade).reduce((m, x) => m + x[2], 0) / comboTime(style, sp, slow);
+export const hitsPerSec = (style, sp, slow = ATK_SLOW) => (STYLE_T[style] || STYLE_T.blade).reduce((m, x) => m + x[3].length, 0) / comboTime(style, sp, slow);
+const RB = styleRate('blade', 1, BLOW_SLOW); // a one-handed sword at speed 1: the yardstick (its blow is the reference damage; sized at BLOW_SLOW, Roy 07.11)
 // a category's blow: its dps factor is a true damage-per-second factor against that yardstick
-export const blowOf = (C) => C.dps * RB / styleRate(C.style, C.tempo);
+export const blowOf = (C) => C.dps * RB / styleRate(C.style, C.tempo, BLOW_SLOW);
 // the pair edge (addendum 2): a matched pair's sustained damage over the matching mastered two-hander held with a shield,
 // with every hit timing, recovery, attack speed and crit expectation counted, at level 100 NORMAL (rarity then moves both
 // loadouts alike). The pairs' dps factors are derived from it here, in one place, not set by hand.
@@ -286,10 +297,10 @@ export function setPassiveText(setId, stage) { const P = SET_PASSIVES[setId]; re
 // category (and stance) triggers its passives about as often each second as a one-handed sword does; a proc's damage is
 // then sized from the hit times the same factor's inverse (passives.js base), so proc damage per second follows the
 // weapon's damage per second and never the number of blades. Derived from the cadence, not set by hand.
-const HPS_REF = hitsPerSec('blade', CATS.sword1.tempo * (1 + CATS.sword1.as));
+const HPS_REF = hitsPerSec('blade', CATS.sword1.tempo * (1 + CATS.sword1.as), BLOW_SLOW);
 export function procMul(cat, stance) {
   const C = CATS[cat]; if (!C?.style) return 1;
-  return r4(HPS_REF / hitsPerSec(stance === 'mastery' && C.mastery ? C.mastery : C.style, tempoIn(C, stance === 'mastery' && C.mastery ? C.mastery : C.style) * (1 + C.as)));
+  return r4(HPS_REF / hitsPerSec(stance === 'mastery' && C.mastery ? C.mastery : C.style, tempoIn(C, stance === 'mastery' && C.mastery ? C.mastery : C.style) * (1 + C.as), BLOW_SLOW));
 }
 export const PROC_MUL = Object.fromEntries(Object.keys(CATS).filter((c) => CATS[c].style).map((c) => [c, procMul(c)]));
 // the handling lines (addendum 7) with the numbers the cadence above gives: the pair's edge and what the shield gives back
@@ -571,7 +582,7 @@ function register(id) {
     const w = { ...common, style: C.style, tier: tierOf(lvl), dmg: st.power, speed: r4(C.tempo * (1 + st.atkSpeed)), reach: C.reach, crit: r4(CRIT_BASE + st.crit), element: elementOf(def),
       trail: swingOf(def), specials: [], special: F ? { type: 'family', he: `${F.passive.name.he}: ${F.passive.desc.he}`, en: `${F.passive.name.en}: ${F.passive.desc.en}` } : null,
       cleave: C.cleave + (lvl >= 100 ? 1 : 0) + (g === 2 ? 1 : 0), twoHanded: C.hands !== 1, shield: null, dps: r4(st.power * styleRate(C.style, C.tempo * (1 + st.atkSpeed))), suit: def.setId,
-      skill: r4(st.power * styleRate(C.style, C.tempo) / RB * (C.skillK || 1)) }; // (skillK: online jobs' wand and staff, spec 6.1: a light basic blow, a full skill) // skill: the sword-equal blow skills ride (rpg.js skillBase), so a pair's quick light blows don't shrink its skills and a slow heavy one doesn't swell them
+      skill: r4(st.power * styleRate(C.style, C.tempo, BLOW_SLOW) / RB * (C.skillK || 1)) }; // (skillK: online jobs' wand and staff, spec 6.1: a light basic blow, a full skill) // skill: the sword-equal blow skills ride (rpg.js skillBase), so a pair's quick light blows don't shrink its skills and a slow heavy one doesn't swell them
     Object.defineProperty(WEAPONS, id, { value: w, enumerable: !id.includes('@') && !g, configurable: true, writable: true });
     return w;
   }
@@ -744,7 +755,7 @@ export function effectiveWeapon(w, eq, stats) {
   let style = w.style;
   if (eq.stance === 'mastery' && C?.mastery) style = C.mastery;
   const as = Math.min(CAPS.atkSpeed, stats.atkSpeed || 0); // armour, wings, boots and the set package (the weapon's own is in w.speed already)
-  return { ...w, style, dmg: Math.round(w.dmg * eq.gripMul * 10) / 10, skill: w.cat && C?.tempo ? r4(w.dmg * eq.gripMul * styleRate(style, tempoIn(C, style)) / RB * (C.skillK || 1)) : undefined, speed: r4(w.speed * (1 + as)), rate: r4((w.cat && C?.tempo ? w.speed / C.tempo : 1) * (1 + as)), stance: eq.stance, gripMul: eq.gripMul, baseStyle: w.style };
+  return { ...w, style, dmg: Math.round(w.dmg * eq.gripMul * 10) / 10, skill: w.cat && C?.tempo ? r4(w.dmg * eq.gripMul * styleRate(style, tempoIn(C, style), BLOW_SLOW) / RB * (C.skillK || 1)) : undefined, speed: r4(w.speed * (1 + as)), rate: r4((w.cat && C?.tempo ? w.speed / C.tempo : 1) * (1 + as)), stance: eq.stance, gripMul: eq.gripMul, baseStyle: w.style };
 }
 
 // ------------------------------------------------------------------ itemInfo (the UI contract)

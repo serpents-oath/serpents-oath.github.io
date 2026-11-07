@@ -379,9 +379,10 @@ if (want('sql')) {
 
     // the EXP log and exp_rate (an alert only)
     const ue = user('euryalos'), eu = mk(ue, 'Euryalos');
-    // (Roy 2.11, 20261120140000_quest_exp_low_boost.sql: the log keeps a gain without the x1.5 of level 10 and under: 71 / 1.5)
+    // (Roy 2.11, 20261120140000_quest_exp_low_boost.sql: the log keeps a gain without the boost of level 10 and under; Roy 07.11,
+    // 20261129120000_exp_low_boost_120.sql: x1.2, so 71 / 1.2)
     ok('sql rules exp: an accepted report writes its gain to the EXP log (without the low-level boost)', pg.err(`select public.report_progress('${eu}', 2, 10, 60)`, ue) === 'NO_ERROR'
-      && +pg.one(`select sum(gain) from private.ac_exp_log where character_id = '${eu}'`) === 47.33);
+      && +pg.one(`select sum(gain) from private.ac_exp_log where character_id = '${eu}'`) === 59.17);
     pg.q(`insert into private.ac_exp_log (character_id, gain) values ('${eu}', 10000000)`);
     ok('sql rules exp: EXP far over the half-hour rate -> exp_rate (medium): an alert, no ban', pg.err(`select public.report_progress('${eu}', 2, 20, 60)`, ue) === 'NO_ERROR'
       && JSON.stringify(flags(eu, 'exp_rate')) === '["medium"]' && !banned(ue) && nalerts(ue) === 1);

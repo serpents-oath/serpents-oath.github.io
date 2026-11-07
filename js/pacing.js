@@ -34,10 +34,12 @@ export const EXP_RATE = .7;
 // worth ~2 boars, a level-5 one ~9 kills; now ~20 and ~27 at the default effort). PROGRESSION.md, "Quest EXP".
 export const QUEST_KILLS = 40, QUEST_EFFORT = .45;
 export const questExp = (L, effort = QUEST_EFFORT) => Math.round(effort * (expFor(L) + QUEST_KILLS * killExp(L)));
-// Roy 2.11: "up to level 10, 150% EXP": every EXP she gets (kills, quests, a party's share, a discovery) x LOW_BOOST while
+// Roy 2.11: "up to level 10, 150% EXP"; Roy 07.11 (v38): "make the EXP up to level 10 120% instead of 150%": every EXP she
+// gets (kills, quests, a party's share, a discovery) x LOW_BOOST while
 // her level is LOW_BOOST_MAX or under (main.js giveExp, on her level before the gain; campaign and online alike). The server
-// knows it too (20261120140000_quest_exp_low_boost.sql: private.exp_level_boost takes it back out of the anticheat's EXP log).
-export const LOW_BOOST = 1.5, LOW_BOOST_MAX = 10;
+// knows it too (20261120140000_quest_exp_low_boost.sql, then 20261129120000_exp_low_boost_120.sql: private.exp_level_boost
+// takes it back out of the anticheat's EXP log).
+export const LOW_BOOST = 1.2, LOW_BOOST_MAX = 10;
 export const expBoost = (L) => (L <= LOW_BOOST_MAX ? LOW_BOOST : 1);
 
 // every kill makes the next monster a little tougher: softened in round 28 (the level curve already does the work)
