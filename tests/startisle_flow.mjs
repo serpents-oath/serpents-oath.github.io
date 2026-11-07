@@ -83,7 +83,7 @@ ok('the minimap keeps its places and people near her', mp.mini > 0, mp);
 ok("opening the map on the island: it opens, over the island's own bounds, with the island's marks alone (Roy 07.11)", mp.opened && mp.isleBounds && mp.isleOnly && mp.marks > 0 && !mp.toast, mp);
 ok('its roads are laid (and kept off the painted mainland map)', mp.roads >= 3, mp.roads);
 
-// ---- 3. the masters and their demonstrations
+// ---- 3. the masters and their trailers
 const ms = await page.evaluate(() => { const SI = __g.startIsle; return SI.folk.list.filter((p) => p.key.startsWith('si_') && p.def.role === 'isle_master').map((p) => ({ key: p.key, d: Math.hypot(p.x - SI.circle.x, p.z - SI.circle.z) })); });
 ok('the four masters stand on their daises in the Circle', ms.length === 4 && ms.every((m) => Math.abs(m.d - 7.2) < .3), ms);
 const MASTERS = ['kallimachos', 'atalanta', 'autolycus', 'circe'];
@@ -91,35 +91,16 @@ for (const [i, key] of MASTERS.entries()) {
   await page.evaluate((key) => { const p = __g.startIsle.folk.list.find((q) => q.key === 'si_' + key); __g.teleport(p.x + (__g.startIsle.circle.x - p.x) * .3, p.z + (__g.startIsle.circle.z - p.z) * .3); }, key);
   await sleep(1500);
   await page.evaluate((key) => { window.__talk = __g.startIsle.talk.master(key); }, key);
-  const opened = await until(() => !!__g.siDemo && !!document.getElementById('si-demo'), null, 30);
-  if (!opened) { ok(`${key}: the demonstration opens`, false); continue; }
-  if (i === 0) {
-    // the first one in full: the stage, a pose, the light, the controls, the keys
-    await sleep(600);
-    const a = await page.evaluate(() => { const D = __g.siDemo; return { ids: D.ids, inScene: !!D.rig.root.parent && !!D.dummy.root.parent, cut: __g.cutscene, focus: !!__g.cam.focus, buttons: [...document.querySelectorAll('#si-demo button')].map((b) => b.textContent), pose: D.pose, cur: D.cur }; });
-    ok(`${key}: a live stage (her body + the path's weapon, a dummy), the game held, the camera on it`, a.inScene && a.cut && a.focus && a.ids.length >= 4 && a.ids[0] === '__basic', a);
-    ok(`${key}: the controls: Previous, Replay, Pause, Next, Mute, Close`, a.buttons.length === 6, a.buttons);
-    const bp = await page.evaluate(async () => { const D = __g.siDemo; D.replay(); const seen = new Set(); for (let k = 0; k < 20; k++) { await new Promise((r) => setTimeout(r, 50)); if (D.pose) seen.add(D.pose); } return [...seen]; });
-    ok(`${key}: the basic attack plays its combo`, bp.includes('attack'), bp);
-    await page.evaluate(() => __g.siDemo.next());
-    if (process.env.SHOTS) { await sleep(400); await page.screenshot({ path: `${process.env.SHOTS}/startisle-demo.png` }); } // (SHOTS=dir: a picture of the stage)
-    await sleep(300);
-    const b = await page.evaluate(async () => { const D = __g.siDemo, { SKILLS } = await import('/js/weapons.js'); const poses = new Set(); let fx = 0; for (let k = 0; k < 20; k++) { await new Promise((r) => setTimeout(r, 60)); if (D.pose) poses.add(D.pose); fx = Math.max(fx, D.fx); } return { cur: D.cur, anim: SKILLS[D.cur]?.anim, poses: [...poses], fx, name: document.querySelector('#si-demo .cap b').textContent }; });
-    ok(`${key}: Next: the first skill in its own pose, with the game's skill light`, b.cur !== '__basic' && b.poses.includes(b.anim || 'cast') && b.fx > 0 && b.name.length > 2, b);
-    const c = await page.evaluate(async () => { const D = __g.siDemo; D.pause(true); const i0 = D.idx; await new Promise((r) => setTimeout(r, 2500)); const held = D.idx === i0; D.pause(false); D.mute(true); const m = D.muted; D.prev(); const back = D.idx; D.replay(); return { held, m, back, txt: document.querySelector('[data-a=mute]').textContent }; });
-    ok(`${key}: Pause holds it, Mute toggles (and says so), Previous steps back`, c.held && c.m && c.back === 0 && c.txt === 'Sound', c);
-    await page.keyboard.press('ArrowRight'); await sleep(100);
-    const k1 = await page.evaluate(() => __g.siDemo?.idx);
-    await page.keyboard.press('Escape');
-    const closed = await until(() => !__g.siDemo && !document.getElementById('si-demo'), null, 10);
-    const after = await page.evaluate(() => ({ cut: __g.cutscene, focus: __g.cam.focus, demoRigs: __g.scene.children.filter((o) => o.userData?.siDemo).length }));
-    ok(`${key}: the arrow key steps; Esc closes it and nothing is left (no hold, the camera back)`, k1 === 1 && closed && !after.cut && !after.focus, { k1, after });
-  } else {
-    const a = await page.evaluate(() => ({ ids: __g.siDemo.ids, master: __g.siDemo.master }));
-    ok(`${key}: its own path's reel`, a.master === key && a.ids.length >= 3, a.ids);
-    await page.evaluate(() => document.querySelector('#si-demo [data-a=close]').click());
-    await until(() => !__g.siDemo, null, 10);
-  }
+  const opened = await until(() => !!__g.jobTrailer && !!document.getElementById('jt'), null, 60);
+  if (!opened) { ok(`${key}: the trailer opens`, false); continue; }
+  await sleep(1200);
+  const a = await page.evaluate(() => { const J = __g.jobTrailer; return { job: J.job, name: J.name, cut: __g.cutscene, rigHidden: !__g.player.rig.root.visible, title: J.titleOn, enemies: __g.enemies.length }; });
+  const JOB = { kallimachos: 'warrior', atalanta: 'archer', autolycus: 'rogue', circe: 'mage' }[key];
+  ok(`${key}: its own path's trailer opens (${JOB}), the game held, her body hidden for the stage`, a.job === JOB && a.cut && a.rigHidden && a.name.length > 2, a);
+  await page.keyboard.press('Escape');
+  const closed = await until(() => !__g.jobTrailer && !document.getElementById('jt'), null, 20);
+  const after = await page.evaluate(() => ({ cut: __g.cutscene, mode: __g.cam.mode, vis: __g.player.rig.root.visible }));
+  ok(`${key}: Esc skips it and nothing is left (no hold, the camera back, her body shown)`, closed && !after.cut && after.mode !== 'manual' && after.vis, after);
   await page.evaluate(() => window.__talk);
 }
 const m5 = await page.evaluate(() => ({ step: __g.quests.extStep('q_si_masters'), met: __g.flags.si?.met }));

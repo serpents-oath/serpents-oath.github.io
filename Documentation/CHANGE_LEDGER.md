@@ -23,6 +23,20 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   Charge of the Myrmidons (13 m, ultimate-like), Hoplite Thrust (a lunge of 1.6 m); the skillsv2 catalogue (off by default).
 - **Verification:** new `tests/dash_all.mjs` (data of every dash/leap/mobility, distance and one-foe casts of 039, 046, 062); `dash_skill.mjs`,
   `skills_catalog.mjs` pass; `skills_cd.mjs` (26 passed) pass.
+## 2026-11-07 — Job trailers at the masters (branch `jobtrailers`, base a14f652)
+- **Changed:** `js/jobtrailer.js` (new): a real-time in-engine cinematic per job (warrior, archer, rogue, mage): letterbox,
+  a scripted camera, slow motion on the hits, the job's title card (he/en/es) and a requirements card (primary stat, the
+  first oath, tiers 2-5 with level and stat, secondary stat, read at run time from `JOB_STATS` / `ADVANCE_PRIMARY` /
+  `TIER_LEVEL`), ~20 s (~22 s on screen). A staged hero (her body, the job's weapon) uses 2-3 real skills of the job on a
+  pack, then a boss, in the real game's effects; the foes are built directly (never in `g.enemies`: no EXP, loot, sync);
+  her real character is frozen and hidden meanwhile and restored exactly. Esc / click skips. `js/jobtrailer_data.js`
+  (new): the scripts. `js/online/startisle/index.js`: `talkMaster` plays the trailer in place of `masterdemo.js` (the
+  dialogue is kept) and `?trailer=1&job=<job>` plays one on its own (tests, previews). `tests/jobtrailer.mjs` (new).
+- **Why:** Roy 07.11: the masters' demonstration "doesn't look good"; wanted short trailers per profession against
+  monsters and bosses, and the stats needed for the profession shown.
+- **Verification:** `node tests/jobtrailer.mjs` (virtual clock): all four 15-25 s, requirements card numbers match
+  balance.js, her state unchanged, Esc skips, no page errors. Previews: `previews/jobtrailers.png`, `jobtrailer-<job>.webm`.
+- **Note:** `js/online/startisle/masterdemo.js` is left in place but the island no longer calls it.
 
 ## 2026-11-07 — Online world save survives a lost answer (branch `save1`, audit F-13-01 / batch B-13-A)
 - **Changed:** `js/online/play.js` `onlineSession.send`: each world save now carries a small `saveTag` key in the world (the
