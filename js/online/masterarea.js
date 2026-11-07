@@ -1,19 +1,19 @@
-// BETA ONLINE, MOCKUPS ONLY (Roy 06.11, round 4): "Every master needs an area of their own inside their village that looks like
+// BETA ONLINE (Roy 06.11, round 4; live in every online game since 07.11, mastervil.js): "Every master needs an area of their own inside their village that looks like
 // where they are now. The battle arena, for example, should be a map of its own." Each job master keeps a map of their own,
 // entered from their village (mastervil.js: the gate, or the wizard's temple door) the way the game enters its other maps
 // (interiors.js: the fade, the teleport, the realm, the way back out to the same spot):
-//   warrior   Kallimachos: the Plain of Marathon's hall (jobplaces.js buildHall: the Soros, the training ring, the camp, the
+//   warrior   Hippolyta (key kallimachos): the Plain of Marathon's hall (jobplaces.js buildHall: the Soros, the training ring, the camp, the
 //             altar of Ares, the field of broken spears) built again in the middle of a sand arena of its own, tiers of stone
 //             all round with a crowd on them, banners, braziers
 //   archer    Atalanta: Artemis' grove (the great tree and her platform, the targets, the gourds, Teucer's shed, the deer) in a
 //             forest of its own, a long range of targets along one side, Artemis' statues at its gate
 //   rogue     Autolycus: the den (the pit, the olive press on the rim, the loot, the dice) down in a ring of dark cliffs, at
 //             dusk, violet torches
-//   mage      Circe: Hecate's temple inside (interiors.js temple, mastervil.js keeper): that is her own map already
+//   mage      Damnameneus (key circe): Hecate's temple inside (interiors.js temple, mastervil.js keeper): his own map already
 // The master stands where they stand today in the hall (HALLS[...].people), is made by PEOPLE[key].make() (a new look slots
 // in), turns to V and talks the hall's own talk (People.talk). Leaving: the gate behind V (walk back out, or use it) returns
 // her to the village's entrance.
-// masterArena(key) (for the job-4 trial against the master, branch masterboss): the map's id, its arena centre and bounds, in
+// masterArena(key) (the job-4 duel against the master, jobs/masterboss.js through mastervil.js duelArena): the map's id, its arena centre and bounds, in
 // that map's own coordinates. g.masterAreas.enter(key, from) takes V in (mastervil.js's gates call it).
 import * as THREE from '../three.module.min.js';
 import * as PR from '../props.js';
@@ -33,7 +33,7 @@ const GX = Math.sin(VIEW), GZ = Math.cos(VIEW); // the way in and out: toward th
 const R_IN = 31.5, GATE_R = 33; // walkable radius; the gate stands on the rim toward the camera
 // each master's map (in its own coordinates: the hall's centre is the origin, world axes as the live hall)
 export const AREAS = {
-  kallimachos: { hall: 'marathon', job: 'warrior', name: L('הזירה של מרתון', 'The Arena of Marathon', 'La arena de Maratón'), sub: L('קלימכוס מחכה בחול', 'Kallimachos waits on the sand', 'Calímaco espera en la arena'),
+  kallimachos: { hall: 'marathon', job: 'warrior', name: L('הזירה של מרתון', 'The Arena of Marathon', 'La arena de Maratón'), sub: L('היפוליטה מחכה בחול', 'Hippolyta waits on the sand', 'Hipólita espera en la arena'),
     centre: { x: 0, z: 2 }, arenaR: 8, ground: '#c9ad78', ground2: '#b39a68', rim: '#8a7a58' },
   atalanta: { hall: 'grove', job: 'archer', name: L('המטווח בחורשת ארטמיס', "The Range in Artemis' Grove", 'El campo de tiro del bosque de Artemisa'), sub: L('אטלנטה מחכה בקרחת', 'Atalanta waits in the clearing', 'Atalanta espera en el claro'),
     centre: { x: 0, z: 0 }, arenaR: 15, ground: '#4f7a36', ground2: '#3f6a2e', rim: '#2f4a22' },
@@ -99,7 +99,7 @@ function buildArea(g, I, def) {
   root.visible = false;
   const inGate = (x, z) => { const along = x * GX + z * GZ, side = Math.abs(x * GZ - z * GX); return side < 1.6 && along > 0; };
   const realm = {
-    id, kind: 'area', root, colliders, lamps: [], surface: A.night ? 'stone' : 'grass', fogNear: 40, fogFar: 120,
+    id, kind: 'area', root, colliders, lamps: [], masterRig: rig, surface: A.night ? 'stone' : 'grass', fogNear: 40, fogFar: 120,
     points: { shore: arrive, arrive, door: gate, exit: { x: 1e6, z: 1e6 }, master: MP }, music: 'lm_' + h.id,
     sky: A.night ? { sun: '#c8b8e8', sunI: .95, sky: '#9a8ab8', ground: '#4a4050', hemiI: 1.8, fog: '#2a2438', night: .55, lamps: true, dome: .6 } : { dome: 1, night: 0 },
     ground, own, waterLevel: () => null,
@@ -119,7 +119,7 @@ function buildArea(g, I, def) {
     enter() {
       const its = [], n = PEOPLE[key].n;
       its.push(g.addInteract({ pos: { x: mx, z: mz }, r: 2.8, h: 2.6, kind: 'social', label: () => t(L(`לדבר עם ${n.he}`, `Talk to ${n.en}`, `Hablar con ${n.es || n.en}`)),
-        cond: () => g.world.realm === realm && !master()?.busy && !g.cutscene, onUse: () => { audio.sfxPlay?.('ui'); const p = master(); if (p) talkHere(P, p, rig); } }));
+        cond: () => g.world.realm === realm && !master()?.busy && !g.cutscene && !g.masterBoss?.fight, onUse: () => { audio.sfxPlay?.('ui'); const p = master(); if (p) talkHere(P, p, rig); } }));
       its.push(g.addInteract({ pos: { x: arrive.x + GX * 1.5, z: arrive.z + GZ * 1.5 }, r: 2, h: 3, kind: 'quiet', label: L('לחזור לכפר', 'Back to the village', 'Volver a la aldea'), cond: () => g.world.realm === realm, onUse: () => I.leave() }));
       return its;
     },

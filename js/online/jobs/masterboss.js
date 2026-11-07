@@ -20,9 +20,11 @@
 //               across the arena, one lane after another, in Hermes' night)
 //     mage      homing hexes · meteors · the arcane beam (sweeping; two crossed in phase 2) · glyph circles that burst in turn · a
 //               blink · time-slow (a field that drags her, and a meteor in its heart) · starfall (phase 3: the sky falls
-//               in rings with gaps). Circe's are violet fire, Iaso's green and gold (the path's master, PATH_KEY)
-//   the arena   arenaOf(job, path): g.masterBossArena?.(job, path) when a place gives one ({x, z, r}: the masters' own grounds,
-//               mastervil), else the flattest open spot near the master's hall (nothing standing in it). A ring of columns and
+//               in rings with gaps). Damnameneus' are violet fire, Iaso's green and gold (the path's master, PATH_KEY)
+//   the arena   arenaOf(job, path): g.masterBossArena?.(job, path) when a place gives one ({x, z, r}: since 07.11 the master's own
+//               map, mastervil.js duelArena: enter() takes her in through the village's entrance first, rig() is the master standing
+//               there (hidden while the boss fights), back: out again after a win (the archer's, asked by Iphigenia)), else the
+//               flattest open spot near the master's hall (nothing standing in it; the healer's path, Iaso). A ring of columns and
 //               braziers rises round it while the duel lasts; she cannot leave it (a soft wall) and wild things inside are gone
 //   party       a solo instance: the duel is hers alone (a story boss: online/authority.js never shares it); a party member near
 //               sees her fight, not the master
@@ -220,7 +222,7 @@ export class MasterBoss extends Boss {
   beginPhase(A) {
     const g = this.g; A.wind = 1.6; A.end = 2.6; this.trans = A.end; this.clearFx(true);
     sfx('boss_roar', 'rumble', { vol: 1 }); g.shake?.(.7); g.flash?.(.3, this.C.main);
-    g.ui?.toast?.(t(say(LINES[this.job]['p' + this.phase], { mf: this.mf, pf: pfem(g), n: t(PEOPLE[this.key].n) })), 4200);
+    g.ui?.toast?.(t(say(LINES[this.job]['p' + this.phase], { mf: this.mf, pf: pfem(g), n: t(PEOPLE[this.key].n).split(/[,،]/)[0] })), 4200);
     g.onMasterPhase?.(this, this.phase);
   }
   stepPhase(A, dt) {
@@ -512,7 +514,7 @@ export const MOVES = {
         if (A.i >= A.n && !A.fin) { A.fin = true; A.end = A.t + 1.4; A.done = () => { const q = B.inArena(p.pos.x + 5, p.pos.z + 5, 2); B.pos.x = q.x; B.pos.z = q.z; B.snapGround(); smoke(B); B.vuln = 1.5; g.floatAt?.(B.pos, t(LINES.opening), 'crit', 4.4); }; } },
     },
   },
-  // ======================================================================== mage: Circe's fire (Hecate) or Iaso's light (Asclepius)
+  // ======================================================================== mage: Damnameneus' fire (Hecate) or Iaso's light (Asclepius)
   mage: {
     sig: ['meteors', 'timeslow', 'starfall'], sigEvery: [14, 13, 12],
     want: (B) => (B.phase === 2 ? 9 : 10),
@@ -639,12 +641,18 @@ export function installMasterBoss(g, { ui } = {}) {
   const arenaOf = (job, path) => { const own = g.masterBossArena?.(job, path); if (own && isFinite(own.x)) return { r: ARENA_R, ...own }; const k = job + (path || ''); if (arenas[k]) return arenas[k]; const h = hallOf(job) || { x: g.player.pos.x, z: g.player.pos.z, r: 40 }; return (arenas[k] = findArena(g, h)); };
   const won = (qid) => !!Q()?.act?.[qid]?.x?.mb;
   const nameOf = (key) => t(PEOPLE[key].n).split(/[,،]/)[0];
+  // the master's sex for her lines: the hall NPC has no rig while she keeps her own map (mastervil.js), so her own body is asked once
+  const mfC = {}, mfOf = (key) => (mfC[key] ??= femaleRig(npcOf(key)?.rig || (() => { try { return PEOPLE[key].make(); } catch { return null; } })()));
   async function start(job, { path = null, onWin = null, arena = null, hpMul = 1 } = {}) {
     if (F) return F; const p = g.player, H = g.hero; if (!p || !H) return null;
     path = job === 'mage' ? (path || g.jobs?.path || 'hecate') : null;
     const key = keyOf(job, path), qid = questOf(job, path);
     F = { job, path, key, qid, arena: null, onWin, t: 0, state: 'start' };
     for (let i = 0; i < 600 && g.cutscene; i++) await frames(1); // (the talk that asked for it closes first)
+    // the master's own map (mastervil.js duelArena, Roy 07.11): in through its entrance first when she is not in there yet
+    // (the archer, asked in the village by Iphigenia), the way the game enters its maps (its own fade)
+    const own = !arena && g.masterBossArena?.(job, path);
+    if (own?.enter && !(await own.enter().catch((e) => { console.warn('masterboss map', e); return false; }))) { F = null; return null; }
     await g.fade?.(1, .45);
     const A = F.arena = arena || arenaOf(job, path); // (under the black: finding it may build the ground round a few spots)
     g.world.preload?.(A.x, A.z);
@@ -657,6 +665,7 @@ export function installMasterBoss(g, { ui } = {}) {
     const id = 'mb_' + job + (path ? '_' + path : ''), B = new MasterBoss(g, id, A.x, A.z + 3, { level: Math.max(150, H.level), arena: A, key, path, facing: Math.PI, hpMul });
     B.facing = angTo(B.pos, p.pos); g.enemies.push(B); F.boss = B;
     const npc = npcOf(key); if (npc?.rig) { F.npc = npc; npc.rig.root.visible = false; }
+    const mrig = A.rig?.(); if (mrig?.root) { F.mrig = mrig; mrig.root.visible = false; } // (the master standing in her own map: the boss is her)
     g.storyFight = true; g.musicAuto = false; try { audio.play('boss', { fade: 1.5 }); } catch { /* */ }
     await g.fade?.(0, .6);
     const intro = job === 'mage' && path === 'asclepius' ? LINES.mage.introA : LINES[job].intro;
@@ -673,6 +682,7 @@ export function installMasterBoss(g, { ui } = {}) {
     g.enemies = g.enemies.filter((e) => !e.dead);
     f.ring?.removeFromParent(); f.ring?.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose?.(); } });
     if (f.npc?.rig) f.npc.rig.root.visible = true;
+    if (f.mrig?.root) f.mrig.root.visible = true;
     g.onMasterDuelEnd?.(f, why);
   }
   async function win(f) {
@@ -682,6 +692,7 @@ export function installMasterBoss(g, { ui } = {}) {
     await frames(90);
     try { await g.S?.say?.(f.key, say(LINES[f.job].defeat, { mf: B.mf, pf: pfem(g), n: nameOf(f.key) })); } catch { /* */ }
     end('won');
+    if (f.arena?.back) await f.arena.leave?.(); // (the archer: out again to Iphigenia's village, who asked for it)
     if (f.onWin) await f.onWin();
   }
   g.updaters.push({ fn: (dt) => {
@@ -705,7 +716,7 @@ export function installMasterBoss(g, { ui } = {}) {
   async function gate({ job, path = null, sayKey = null }, run) {
     const qid = questOf(job, path);
     if (won(qid) || !Q()?.act?.[qid]) return run();
-    const key = keyOf(job, path), mf = femaleRig(npcOf(key)?.rig);
+    const key = keyOf(job, path), mf = mfOf(key);
     const intro = job === 'mage' && path === 'asclepius' ? LINES.mage.introA : LINES[job].intro;
     try { await g.S?.say?.(key, say(intro, { mf, pf: pfem(g), n: nameOf(key) })); } catch { /* */ }
     let c = 0; try { c = await g.S?.choose?.(sayKey || key, say(LINES.ask, { pf: pfem(g) }), [say(LINES.fight), say(LINES.later)]); } catch { /* */ }

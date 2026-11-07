@@ -1,10 +1,9 @@
-// BETA ONLINE, MOCKUPS ONLY (Roy 06.11: "every NPC who is a MASTER of a job (4 in all): it is a bit harsh that you just stuck
+// BETA ONLINE: the four job masters' villages (Roy 06.11: "every NPC who is a MASTER of a job (4 in all): it is a bit harsh that you just stuck
 // them in the middle of nowhere. Make a real small village in a style of its own round each of them, with them in the middle
 // of it, each in a different way: the archer by the targets, the warrior in a kind of arena, and so on; and real temples of
 // their own, because they are MASTERS. Send me mockups and I will choose.")
-// Phase 1: two or three concepts per master, built for real in the engine on the master's own hall site, behind a dev flag
-// only: ?mode=online&play=1&mastervil=<job> or all (job: warrior, archer, rogue, mage; round 5: one village each, Roy's pick). main.js imports this module only when
-// that flag is in the address; nothing of it runs in normal play, and the live halls (jobplaces.js) are not changed.
+// Phase 1: two or three concepts per master, built for real in the engine on the master's own hall site (round 5: one village
+// each, Roy's pick; live since 07.11, see "live" below).
 //   what it does  the chosen hall's own build (jobplaces.js buildHall) is swapped for the concept's, the land under it is made
 //                 flat a little wider (before the land streams), the hall's people stand where the concept puts them, and the
 //                 master is posed the concept's way (on a throne, at the shooting line, on a ledge, kneeling at an altar...)
@@ -14,7 +13,7 @@
 //                 laundry, ring walls / fences); fires glow and smoke; motes (dust, leaves, fireflies, embers, mist); a grade
 //                 per place; statues baked with the static parts, critters batched (rigbatch) so the draw calls stay down
 //   round 3       (Roy 06.11, round 2 review: "the wizard inside the building, and a random NPC in his village points you there")
-//                 mage A and B: Circe keeps Hecate's basalt temple, inside (the game's temple interior, interiors.js keeper);
+//                 mage A and B: the master keeps Hecate's basalt temple, inside (the game's temple interior, interiors.js keeper);
 //                 its door is the quests' "where is she", and three villagers send V there (masterInside below)
 //   round 4       (Roy 06.11: "every master needs an area of their own inside their village that looks like where they are
 //                 now; the battle arena should be a map of its own") no master stands in the village: each keeps a map of their
@@ -23,8 +22,10 @@
 //                 temple kept as it stands, and darker inside")) the picks are the villages (PICKS; the other mockups removed);
 //                 ?mastervil=<job> builds one, ?mastervil=all all four; rogue B made a thieves' quarter (rogueQuarter), mage A
 //                 darker (DRESSUP shade and mood, a darker temple inside: interiors.js marble / dim / sky / shaft)
-//   not done yet  colliders are only the props' own (and the mage temples' and the gates'); no map/minimap change, no server positions, no paths for the people
-//                 (that is phase 2, once Roy has chosen)
+//   live          (Roy 07.11, branch integ2: everything approved) main.js builds all four in every online game (never in the
+//                 campaign), on the halls' own sites (jobplaces.js HALLS, after siteSpot); ?mastervil=<job> builds only that one,
+//                 ?mastervil=0 none (the old halls, for comparing). The job-4 duel is fought in the master's own map (duelArena:
+//                 g.masterBossArena, jobs/masterboss.js). Colliders are only the props' own (and the mage temples' and the gates')
 // g.masterVil.view(job, close) gives the screenshot harness a camera focus for the concept's overview / close shot.
 import * as THREE from '../three.module.min.js';
 import * as T from '../terrain.js';
@@ -37,7 +38,7 @@ import { batchRig } from '../rigbatch.js';
 import { jobBiomeHook } from './jobbiome.js';
 import { t, NAMES } from '../i18n.js';
 import { L } from '../text.js';
-import { installMasterAreas, talkHere } from './masterarea.js';
+import { installMasterAreas, talkHere, masterArena } from './masterarea.js';
 
 const TAU = Math.PI * 2, PI = Math.PI, VIEW = PI / 4; // the game camera's yaw: a concept is laid out in screen terms (+x right, +z toward the camera)
 const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
@@ -334,7 +335,7 @@ export const CONCEPTS = {
         const cis = K.grp(-5.5, 5.5); cyl(cis, 1.2, .6, '#7f796c', 0, .3, 0, 14); cyl(cis, 1, .02, '#1a2a3a', 0, .55, 0, 14);
         const dg = K.critter(makeDog, 3, 7.5, 2.4, { tint: [['#c8955a', '#3a3036'], ['#5a3e26', '#241e22']] }); dg.root.scale.y *= .7;
         for (let i = 0; i < 6; i++) K.torch(-12 + i * 4.8, 13, ['#ff6a1a', '#ffb02e', '#fff2a8'], 2);
-        for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .1, r0 = 19 + K.R() * 3; if (Math.abs(a - Math.atan2(16, 8)) < .2) continue; /* (round 5: not in front of the gate) */ K.tree(Math.cos(a) * r0, Math.sin(a) * r0, .9 + K.R() * .3, i % 2 ? 'olive' : 'cypress'); }
+        for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .1, r0 = 19 + K.R() * 3; if (Math.abs(a - Math.atan2(16, 8)) < .2) { K.tree(3.8, 15.6, 1.05, 'cypress'); continue; } /* (round 5 took the cypress that stood in front of the gate; Roy 07.11 brought it back, just beside the gate on its left, clear of it) */ K.tree(Math.cos(a) * r0, Math.sin(a) * r0, .9 + K.R() * .3, i % 2 ? 'olive' : 'cypress'); }
       },
       view: { x: 0, z: -4, k: 1.3 }, close: { x: 4, z: -7, k: .6, dy: 3 } },
   },
@@ -343,7 +344,7 @@ export const CONCEPTS = {
       temple: [-12, -12, PI / 4, .95], folk: [[2, 13, PI, 11], [-3, 4.5, 2.4, 23], [12, -1, -1.4, 37]], // (round 3: her temple, the folk who send V in)
       people: { sibyl: [-9, 2, PI / 2], telchis: [8.5, 9, -PI / 2], iaso: [15, -3, -PI / 2] },
       build(K) {
-        // the three roads meeting in a round paved court; at its heart the Hekataion (the triple Hecate) where Circe stands
+        // the three roads meeting in a round paved court; at its heart the Hekataion (the triple Hecate) where the master stood
         for (const a of [PI / 2, PI / 2 + TAU / 3, PI / 2 - TAU / 3]) K.flags(Math.cos(a) * 15, Math.sin(a) * 15, 3.4, 15, -a + PI / 2, { c: [PAL.paveD, PAL.paveD2, '#9a95a2'], s: 1, miss: .1 });
         K.flagRing(0, 0, 1.4, 7.8, { c: [PAL.paveD, PAL.paveD2, '#9a95a2', '#8a8494'], s: 1 }); K.wallRing(0, 0, 8, .35, PAL.bas2, 0, TAU, 40, { w: .4, gap: (i) => [9, 10, 22, 23, 35, 36].includes(i % 40) });
         const hk = K.grp(0, 0); cyl(hk, 1.3, .5, '#403c49', 0, .25, 0, 12); cyl(hk, 1, .3, '#2f2d37', 0, .65, 0, 12);
@@ -352,7 +353,7 @@ export const CONCEPTS = {
         // the observatory tower behind (a bronze armillary sphere on top), the basalt temple of Hecate on the left
         K.tower(9, -13, 3, 9, '#5a5664', { trim: '#403c49' });
         const ar = K.grp(9, -13, 0, { dyn: true, dy: 10.4 }); for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(1.3, .07, 5, 22), new THREE.MeshToonMaterial({ color: '#d9a63a' })); t.rotation.set(i * .9, i * .6, 0); ar.add(t); } ball(ar, .35, '#a8e0ff', 0, 0, 0, 1);
-        K.basalt(...this.temple); // (round 3: Circe keeps it, inside: masterInside below)
+        K.basalt(...this.temple); // (round 3: the master keeps it, inside: masterInside below)
         // the white shrine of Asclepius on the right (Iaso's), its snake fountain; scroll stalls; the cauldron
         K.put(PR.makeShrine(5), 18, -6, -PI / 2, 1.3, { noCol: true }); K.put(PR.makeFountain(3), 16, 3, 0, .6, { noCol: true });
         const ca = K.grp(5, 6); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; box(ca, .06, .9, .06, '#3a3640', Math.cos(a) * .55, .45, Math.sin(a) * .55); } const bowl = ball(ca, .7, '#b0702f', 0, .9, 0, 1); bowl.scale.y = .6; cyl(ca, .62, .05, '#2a1840', 0, 1.2, 0, 14);
@@ -510,8 +511,8 @@ const FOLK_LINES = [
 const GATE_C = { warrior: ['#9e1b1b', '#b07a3a', '#ff8a4a'], archer: ['#3f7a3a', '#d8dde3', '#c8e8ff'], rogue: ['#4a3a5a', '#b07a3a', '#c88aff'] };
 function masterGuide(g, C, h, job, key, P) {
   const c = Math.cos(VIEW), s = Math.sin(VIEW), W = (lx, lz) => ({ x: h.x + lx * c + lz * s, z: h.z - lx * s + lz * c });
-  const PL = PLACE[job], master = P.list.find((q) => q.key === key && q.hall === h), name = () => { const n = PEOPLE[key].n; return { he: n.he, en: n.en, es: n.es || n.en }; };
-  let fem = null; const female = () => { if (fem == null) { try { const r = PEOPLE[key].make(); fem = !!(r.s?.female || r.info?.female); } catch { fem = true; } } return fem; }; // (Circe she; Damnameneus of masterlooks he)
+  const PL = PLACE[job], master = P.list.find((q) => q.key === key && q.hall === h), name = () => { const n = PEOPLE[key].n, s1 = (x) => String(x).split(/[,،]/)[0]; return { he: s1(n.he), en: s1(n.en), es: s1(n.es || n.en) }; }; // (the short name: "Hippolyta", not her title)
+  let fem = null; const female = () => { if (fem == null) { try { const r = PEOPLE[key].make(); fem = !!(r.s?.female || r.info?.female); } catch { fem = true; } } return fem; }; // (Hippolyta she; Damnameneus he)
   // the entrance: the basalt temple's door (mage), or the gate (layout x, z, ry: its front faces ry)
   let dl, face, enter, label;
   if (C.temple) {
@@ -519,7 +520,7 @@ function masterGuide(g, C, h, job, key, P) {
     const door = W(dl.x, dl.z);
     // the cult image inside: the triple Hecate of the court, in the interior's marble
     const statue = () => { const q = new THREE.Group(); cyl(q, .9, .4, '#5a5664', 0, .2, 0, 12); for (let i = 0; i < 3; i++) { const f = new THREE.Group(); f.rotation.y = i / 3 * TAU; q.add(f); tcyl(f, .32, .48, 3.2, '#e2dcea', 0, 2, .38, 8); ball(f, .3, '#ece6f2', 0, 3.85, .4, 1); cone(f, .14, .5, '#d9a63a', .45, 2.6, .55, 5); } return { root: q }; };
-    const npc = { key, role: 'job_master', anim: { moving: false }, get talking() { return !!master?.busy; }, onTalk: () => master && talkHere(P, master, g.world.realm?.priest) };
+    const npc = { key, role: 'job_master', anim: { moving: false }, get talking() { return !!master?.busy; }, onTalk: () => master && !g.masterBoss?.fight && talkHere(P, master, g.world.realm?.priest) }; // (not while the duel is on: masterboss.js)
     enter = () => g.interiors?.enterTemple({ id: 'mastervil_' + key + '_' + h.id, name: L('מקדש הקטה', 'The Temple of Hecate', 'El templo de Hécate'), sub: L('המורה מחכה בפנים', 'The master waits inside', 'El maestro espera dentro'),
       x: door.x, z: door.z, face, seed: 7, tint: '#7a4ad8', priest: npc, keeper: () => PEOPLE[key].make(), keeperAt: { x: 0, z: -4.6 }, statue,
       // round 5 (Roy: "make the temple itself inside darker, so it fits its exterior"): basalt for the marble, the painted floor
@@ -582,12 +583,12 @@ function masterGuide(g, C, h, job, key, P) {
   };
 }
 
-// ------------------------------------------------------------------------------------------- the dev hook
-// Roy 06.11, round 5: his picks are the villages (warrior B, archer C, rogue B, mage A); the other mockups are gone. Still
-// behind the dev flag: ?mastervil=<job> builds that master's village (a letter after it is the pick's or nothing),
-// ?mastervil=all builds all four
+// ------------------------------------------------------------------------------------------- the hook
+// Roy 06.11, round 5: his picks are the villages (warrior B, archer C, rogue B, mage A); the other mockups are gone. Live
+// (07.11): main.js passes 'all' in every online game; ?mastervil=<job> builds only that master's village (a letter after it is
+// the pick's or nothing), ?mastervil=0 none
 export const PICKS = { warrior: 'B', archer: 'C', rogue: 'B', mage: 'A' };
-// main.js, online and only with ?mastervil=..., after installJobPlaces and before the land streams
+// main.js, online only (spec 'all' unless ?mastervil= says otherwise), after installJobPlaces and before the land streams
 export function installMasterVillages(g, spec) {
   const JP = g.jobPlaces; if (!JP) return null;
   const s0 = String(spec || '').toLowerCase().split(':')[0], jobs = s0 === 'all' || s0 === '1' ? Object.keys(PICKS) : [s0 === 'wizard' ? 'mage' : s0];
@@ -597,7 +598,24 @@ export function installMasterVillages(g, spec) {
   // the ground painted as biomes (jobbiome.js mv), the hook rebuilt with the halls' own numbers plus these layouts' shapes
   if (mv.length) { const H = JP.HALLS, G = H.grove, M = H.marathon, HK = H.hecate, DN = H.den; const sp = { G: { x: G.x, z: G.z, clear: G.clear }, M: { x: M.x, z: M.z }, garden: { x: HK.x + 17, z: HK.z + 9 }, DN: { x: DN.x, z: DN.z, pad: DN.pad }, HK: { x: HK.x, z: HK.z }, mv }; T.setBiomeHook(jobBiomeHook(sp), { mod: 'jobbiome', spec: sp }); }
   g.masterVils = Object.fromEntries(vils.map((v) => [v.job, v])); g.masterVil = vils.length === 1 ? vils[0] : null;
+  g.masterBossArena = (job, path) => duelArena(g, job, path);
   return g.masterVils;
+}
+// Roy 07.11 (integ2): the job-4 duel (jobs/masterboss.js, its hook g.masterBossArena) is fought in the master's own map: the arena
+// is masterArena's (that map's coordinates, its centre and open radius). enter() takes V in through the village's own entrance
+// (the gate's g.masterAreas.enter, or the wizard's temple door) when she is not in there yet, as the archer is when Iphigenia asks
+// for it in the village; back: after a win she walks out again to the one who asked (the archer's Iphigenia); rig(): the master
+// standing in the map, hidden while the boss (her own body) fights. The healer's path (Iaso, who has no map of her own and stands
+// in the wizard's village) answers null: her duel stays on the open ground beside the village (masterboss.js findArena).
+function duelArena(g, job, path) {
+  const v = g.masterVils?.[job]; if (!v) return null;
+  if (job === 'mage' && path === 'asclepius') return null;
+  const A = masterArena(MASTER[job]); if (!A) return null;
+  const here = () => g.world.realm?.id === A.map;
+  return { x: A.centre.x, z: A.centre.z, r: A.radius, map: A.map, key: A.key, here, back: job === 'archer',
+    rig: () => (here() ? g.world.realm.masterRig || g.world.realm.priest || null : null),
+    async enter() { if (here()) return true; if (g.world.realm) await g.interiors?.leave?.(); if (g.world.realm) return false; await v.inside.enter(); return here(); },
+    async leave() { if (here()) await g.interiors?.leave?.(); } };
 }
 // one master's village: the land, the build swapped in, the hall's people placed, the way to the master's own map
 function village(g, JP, job) {
