@@ -31,6 +31,7 @@ import * as THREE from './three.module.min.js';
 import { SKILLS } from './weapons.js';
 import { pref, onPref } from './prefs.js';
 import { JOB_SKILLS } from './online/jobskills.js';
+import { fxLow } from './pxfx.js';
 
 // on? ?fx2d=1 / ?fx2d=0 (this page only) wins over the setting
 export function fx2dOn(loc = typeof location !== 'undefined' ? location : null) {
@@ -41,7 +42,7 @@ export function fx2dOn(loc = typeof location !== 'undefined' ? location : null) 
   return pref('fx2d') !== false;
 }
 
-const STEP = 1 / 12, MAX = 256, AW = 512, AH = 256, ROWS = 64;
+const STEP = 1 / 12, MAX = 256, AW = 512, AH = 384, ROWS = 64;
 // tones in the atlas (R channel = tone x 32 + 16): the palette row gives each its colour
 const OUT = 0, INK = 1, DEEP = 2, MID = 3, LIGHT = 4, WHITE = 5, ACC = 6, ACCL = 7;
 
@@ -164,6 +165,55 @@ function boltFn(seed) { // jagged lightning across a 128 x 32 cell, a white core
 }
 function streakFn(k) { return (x, y) => { const s = x / 128, h = (k ? 1.2 : 2) * Math.pow(s, .8) * Math.min(1, (1 - s) * 6), dy = Math.abs(y - 8); return dy > h ? 0 : dy < h * .45 && s > .5 ? WHITE : s > .35 ? LIGHT : MID; }; }
 
+
+// ---- the reference look (Roy 07.11, from his four reference animations: a golden crescent slash with a white-yellow core and
+// thin trailing sparks, a glowing laurel / Greek-key rune ring on the ground that flares under the caster, ember shards, a short
+// ray burst on the hit). Drawn pixel by pixel like the rest: tones only, alpha 0 or 1, the palette row gives the colours
+// a flat ground ring, 64 px: an outer rim, a Greek-key meander band, a thin inner ring, a laurel wreath, a sun at its heart.
+// k 0 = the flare (white rims), 1 = settled, 2 = fading (broken)
+function ringFn(k) {
+  return (x, y) => {
+    const dx = x - 32, dy = y - 32, r = Math.hypot(dx, dy), u = (((Math.atan2(dy, dx) / (Math.PI * 2)) % 1) + 1) % 1, sec = u * 24, si = Math.floor(sec), su = sec - si;
+    if (r > 29.2 && r < 31.6) return k === 2 ? (si % 3 ? 0 : MID) : k === 0 ? WHITE : LIGHT;
+    if (r > 19.2 && r < 20.7) return k === 2 ? 0 : k === 0 ? WHITE : MID;
+    if (r > 22.4 && r < 27.8) { // the meander: a bar, a hook along the outer edge and its return
+      const on = su < .2 || (r > 25.6 && su < .68) || (su > .5 && su < .68 && r > 23.6);
+      if (on) return k === 2 ? (si % 2 ? 0 : DEEP) : k === 0 ? LIGHT : MID;
+    }
+    if (k < 2 && r > 9.5 && r < 17) { // laurel leaves, alternate sides of a circle
+      const lu = u * 16, lf = lu - Math.floor(lu), side = Math.floor(lu) % 2 ? 1 : -1;
+      if (lf > .1 && lf < .82 && Math.abs(r - (13.2 + side * 1.4)) < 1.9 * Math.sin(Math.PI * (lf - .1) / .72)) return k === 0 ? LIGHT : MID;
+    }
+    if (k < 2 && r < 2.8) return k === 0 ? WHITE : ACC;
+    if (k < 2 && r > 28 && r <= 29.2 && si % 2 === 0 && su > .3 && su < .7) return ACC;
+    return 0;
+  };
+}
+// a crescent slash, same frame geometry as smearFn (a crescent bowing up, head at hp along the arc, tail to the left) but SOLID: a
+// pale leading edge, a white-yellow core, the colour, a deep rim, and two thin broken arcs of trailing sparks outside it
+function crescentFn(hp, Wm, from, trail = true) {
+  return (x, y) => {
+    const u = (x - 64) / 61, v = (y - 61) / 57, r = Math.hypot(u, v) / .9, th = Math.atan2(v, u);
+    const t = (th - (-Math.PI + .12)) / (Math.PI - .24); if (t < from || t > hp || t < 0) return 0;
+    const s = t / hp, W = Wm * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(s, 2.4))), .6) + .012 * (s > .97 ? 0 : 1), d = (1 - r) / W;
+    if (d >= 0 && d <= 1) return d < .1 ? LIGHT : d < .42 ? WHITE : d < .62 ? LIGHT : d < .84 ? MID : DEEP;
+    if (trail && d < 0 && s > .3 && s < .96) { const ro = r - 1; if (ro > .035 && ro < .06 && (s * 9) % 1 < .55) return LIGHT; if (ro > .095 && ro < .115 && (s * 6 + .4) % 1 < .4) return MID; }
+    return 0;
+  };
+}
+// a ray burst: eight thin spikes, long and short, a white heart; k 1 = the same pulled apart and shorter
+function rayFn(k) {
+  return (x, y) => {
+    const dx = x - 16, dy = y - 16, r = Math.hypot(dx, dy);
+    if (k === 0 && r < 2.6) return WHITE;
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2 + .2, L = (i % 2 ? 9 : 15.5) * (k ? .7 : 1), al = dx * Math.cos(a) + dy * Math.sin(a), ac = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
+      if (al > (k ? 5 : 1.5) && al < L && ac < 1.5 * (1 - al / L) + .35) return ac < .55 && al < L * .6 ? (k ? LIGHT : WHITE) : k ? MID : LIGHT;
+    }
+    return 0;
+  };
+}
+
 let ATLAS = null;
 function atlas() {
   if (ATLAS) return ATLAS;
@@ -184,6 +234,9 @@ function atlas() {
   F.twinkle = [c32(11, 1, twinkleFn(0), null), c32(12, 1, twinkleFn(1), null)];
   F.bolt = [1, 2, 3].map((s, i) => cell(img, i * 128, 128, 128, 32, boltFn(s), DEEP));
   F.streak = [cell(img, 384, 128, 128, 16, streakFn(0), null), cell(img, 384, 144, 128, 16, streakFn(1), null)];
+  F.ring = [0, 1, 2].map((k) => cell(img, k * 64, 160, 64, 64, ringFn(k), null)); // (the reference look: the ground rune ring, flare / settled / fading)
+  F.cres = [[.5, .2, .05], [.85, .22, .05], [1, .22, .1], [1, .13, .5]].map(([hp, W, from], i) => cell(img, i * 128, 224, 128, 64, crescentFn(hp, W, from, i < 3), DEEP));
+  F.ray = [0, 1].map((k) => cell(img, 192 + k * 32, 160, 32, 32, rayFn(k), null));
   cx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   return (ATLAS = { tex, F, cv });
@@ -195,8 +248,24 @@ const ACCENT = { fire: ['#ff8a2a', '#ffd27a'], lightning: ['#c89aff', '#f4e8ff']
   celestial: ['#c8d8ff', '#ffffff'], shadow: ['#b04aff', '#e0b0ff'], time: ['#ffd88a', '#fff4d0'], dragon: ['#ff4a2a', '#ffc06a'], physical: ['#ffd27a', '#fff4d0'] };
 const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 };
 function hsl(hex, f) { _c.set(hex); _c.getHSL(_h); const o = f({ ..._h }); _c.setHSL(o.h, Math.min(1, Math.max(0, o.s)), Math.min(1, Math.max(0, o.l))); return [_c.r, _c.g, _c.b]; }
-function paletteRow(color, bg, el) {
+// the class tints (Roy 07.11): bronze-gold, green-gold, violet-bronze, blue-violet-gold. A light lean toward them, never a recolour: a fire
+// skill stays fire, a frost skill stays frost, but a warrior's, an archer's, a rogue's and a wizard's light each sit in their own family
+export const CLASS_TINT = { warrior: '#e2a248', archer: '#a8d44c', rogue: '#b27ad8', mage: '#8290f4' };
+const TINT_AMT = [0, 0, .2, .22, .18, 0, .3, .26]; // by tone: outline, ink, deep, mid, light, white, accent, accent light
+const WARM = new THREE.Color('#fff0c0');
+function paletteRow(color, bg, el, cls) {
   const A = ACCENT[el] || ACCENT.physical;
+  const P = paletteRow0(color, bg, A);
+  const tint = CLASS_TINT[cls] ? new THREE.Color(CLASS_TINT[cls]) : null;
+  for (let i = 0; i < 8; i++) { // (the white core leans warm for every class: white-yellow, never a cold white)
+    _t.setRGB(P[i][0], P[i][1], P[i][2]);
+    if (i === 5) _t.lerp(WARM, .3); else if (tint && TINT_AMT[i]) _t.lerp(tint, TINT_AMT[i]);
+    P[i] = [_t.r, _t.g, _t.b];
+  }
+  return P;
+}
+const _t = new THREE.Color();
+function paletteRow0(color, bg, A) {
   return [
     hsl(bg, (c) => ({ ...c, l: Math.min(c.l, .14) * .55 })), // outline
     hsl(bg, (c) => ({ ...c, s: c.s * 1.1, l: Math.min(c.l, .16) })), // ink
@@ -269,9 +338,9 @@ const RECIPES = new Map();
 export function recipeOf(id) {
   if (RECIPES.has(id)) return RECIPES.get(id);
   const s = SKILLS[id]; if (!s) return null;
-  const el = elementOf(id, s), shape = shapeOf(s), basic = !!JOB_SKILLS[id]?.basic, ult = !!s.ult;
+  const el = elementOf(id, s), shape = shapeOf(s), cls = JOB_SKILLS[id]?.job || null, basic = !!JOB_SKILLS[id]?.basic, ult = !!s.ult;
   const reach = Math.max(1.5, Math.min(s.radius || s.cat?.radius || (shape === 'arc' ? 3 : 2.5), 9));
-  const r = { id, el, shape, basic, ult, buff: !!(s.buff || s.heal || s.onMove || shape === 'aura'), reach, range: Math.min(s.range || s.cat?.range || 6, 18),
+  const r = { id, el, cls, shape, basic, ult, buff: !!(s.buff || s.heal || s.onMove || shape === 'aura'), reach, range: Math.min(s.range || s.cat?.range || 6, 18),
     color: s.color || '#ffffff', bg: s.bg || '#101018', rel: (REL[s.anim] ?? .55) * (s.dur || .5), size: ult ? 1.3 : basic ? .6 : 1, budget: ult ? 34 : basic ? 4 : 20,
     motifs: MOTIFS[el] || MOTIFS.physical, row: -1 };
   RECIPES.set(id, r); return r;
@@ -313,10 +382,10 @@ export class Fx2D {
     this.g.scene.add(m);
     this.pool = Array.from({ length: MAX }, () => ({ on: false })); this.live = 0;
   }
-  row(key, color, bg, el) { // a palette row (built once a skill, recycled when all 64 are used)
+  row(key, color, bg, el, cls) { // a palette row (built once a skill, recycled when all 64 are used)
     let r = this.rows.get(key); if (r != null) return r;
     r = this.rows.size % ROWS; if (this.rows.size >= ROWS) for (const [k, v] of this.rows) if (v === r) { this.rows.delete(k); break; }
-    this.rows.set(key, r); const P = paletteRow(color, bg, el);
+    this.rows.set(key, r); const P = paletteRow(color, bg, el, cls);
     for (let i = 0; i < 8; i++) { const o = (r * 8 + i) * 4; this.palData[o] = P[i][0] * 255; this.palData[o + 1] = P[i][1] * 255; this.palData[o + 2] = P[i][2] * 255; this.palData[o + 3] = 255; }
     this.palTex.needsUpdate = true; return r;
   }
@@ -324,7 +393,7 @@ export class Fx2D {
   emit(o) {
     if (this.live >= MAX) { this.stats.dropped++; return null; }
     let P = null; for (const q of this.pool) if (!q.on) { P = q; break; } if (!P) return null;
-    Object.assign(P, { on: true, age: -(o.delay || 0), fi: 0, hold: 1, vx: 0, vy: 0, vz: 0, grav: 0, drag: 1, rot: 0, spin: 0, velRot: false, rotOff: 0, flip: 1, sy: null, axis: null, dir: null, swing: null, alpha: 1, row: this.cur, tok: this.tok }, o);
+    Object.assign(P, { on: true, age: -(o.delay || 0), fi: 0, hold: 1, vx: 0, vy: 0, vz: 0, grav: 0, drag: 1, rot: 0, spin: 0, velRot: false, rotOff: 0, flip: 1, sy: null, axis: null, dir: null, swing: null, flat: false, grow: 0, alpha: 1, row: this.cur, tok: this.tok }, o);
     P.sy ??= P.sx; this.live++; this.stats.sprites++; return P;
   }
   beat() {
@@ -333,7 +402,7 @@ export class Fx2D {
       if (!P.on) continue;
       P.age++; if (P.age <= 0) { n++; continue; }
       if (P.age === 1 && P.tok?.cancelled) { P.on = false; this.live--; continue; } // (its cast was cut before it landed)
-      if (P.age > 1) { P.x += P.vx * STEP; P.y += P.vy * STEP; P.z += P.vz * STEP; P.vy -= P.grav * STEP; P.vx *= P.drag; P.vy *= P.drag; P.vz *= P.drag; P.rot += P.spin; }
+      if (P.age > 1) { P.x += P.vx * STEP; P.y += P.vy * STEP; P.z += P.vz * STEP; P.vy -= P.grav * STEP; P.vx *= P.drag; P.vy *= P.drag; P.vz *= P.drag; P.rot += P.spin; if (P.grow) { P.sx += P.grow; P.sy += P.grow; } }
       P.fi = Math.floor((P.age - 1) / P.hold); if (P.fi >= P.frames.length) { P.on = false; this.live--; } else n++;
     }
     this.stats.peak = Math.max(this.stats.peak, n);
@@ -348,6 +417,12 @@ export class Fx2D {
     if (this.live) for (const P of this.pool) {
       if (!P.on || P.age <= 0) continue;
       let a = P.rot, X = P.sx;
+      if (P.flat) { // lying on the ground (the rune ring): right = east, up = north, facing the sky
+        const c = Math.cos(a), s = Math.sin(a), Y = P.sy, o = n * 16;
+        M[o] = c * X; M[o + 1] = 0; M[o + 2] = -s * X; M[o + 3] = 0; M[o + 4] = s * Y; M[o + 5] = 0; M[o + 6] = c * Y; M[o + 7] = 0; M[o + 8] = 0; M[o + 9] = 1; M[o + 10] = 0; M[o + 11] = 0;
+        M[o + 12] = P.x; M[o + 13] = P.y; M[o + 14] = P.z; M[o + 15] = 1;
+        FR.set(P.frames[P.fi], n * 4); PA[n * 2] = P.row; PA[n * 2 + 1] = P.fi === P.frames.length - 1 && P.frames.length > 2 ? P.alpha * .5 : P.alpha; n++; continue;
+      }
       if (P.velRot) a = Math.atan2(P.vx * _u.x + P.vy * _u.y + P.vz * _u.z, P.vx * _r.x + P.vy * _r.y + P.vz * _r.z) + P.rotOff;
       else if (P.axis) { const ar = P.axis.x * _r.x + P.axis.y * _r.y + P.axis.z * _r.z, au = P.axis.x * _u.x + P.axis.y * _u.y + P.axis.z * _u.z; a = Math.atan2(au, ar); X = Math.max(.3, Math.hypot(ar, au)); }
       else if (P.dir) a = Math.atan2(-(P.dir.x * _r.x + P.dir.z * _r.z), P.dir.x * _u.x + P.dir.z * _u.z); // its +y (the bow) along a world direction on screen
@@ -371,6 +446,7 @@ export class Fx2D {
     switch (kind) {
       case 'flame': return this.emit({ frames: F.flame, delay: w, x, y, z, sx: 1.15 * s * (.85 + rnd() * .3), vy: 1.8 });
       case 'ember': case 'spark': { const v = sp(8); return this.emit({ frames: kind === 'ember' ? F.ember : F.spark, hold: 2, delay: w, x, y, z, sx: 1.05 * s * (.8 + rnd() * .4), vx: d.x * v, vz: d.z * v, vy: 1.5 + rnd() * 3, grav: 9, drag: .82, velRot: true }); }
+      case 'rays': return this.emit({ frames: F.ray, delay: w, x, y, z, sx: 2.2 * s, rot: rnd() * 6 });
       case 'star': return this.emit({ frames: F.star, delay: w, x, y, z, sx: 1.6 * s, rot: (rnd() - .5) * .5 });
       case 'puff': case 'dust': return this.emit({ frames: F.puff, hold: 2, delay: w, x, y, z, sx: (kind === 'dust' ? .75 : .85) * s, vx: d.x * .6, vz: d.z * .6, vy: .6, rot: rnd() * 6, drag: .9 });
       case 'bubble': { const v = sp(2.5); return this.emit({ frames: [F.drop[0], F.drop[0], F.drop[1]], hold: 2, delay: w, x, y, z, sx: .7 * s, vx: d.x * v, vz: d.z * v, vy: 2.4, drag: .85, rot: Math.PI, row: this.cur }); }
@@ -399,11 +475,21 @@ export class Fx2D {
     const cam = this.g.R?.camera;
     if (o.remote && cam && cam.position.distanceTo(p.pos) > 45) return false;
     const load = this.live / MAX, k = (o.remote ? .5 : 1) * (load > .75 ? .3 : load > .5 ? .6 : 1);
-    this.cur = this.row(id, R.color, R.bg, R.el); this.tok = o.tok || null; // (castSkill's token: a cut cast drops what had not shown yet)
+    this.cur = this.row(id, R.color, R.bg, R.el, R.cls); this.tok = o.tok || null; // (castSkill's token: a cut cast drops what had not shown yet)
     if (!o.remote) this.last = { R, row: this.cur, t: this.g.time ?? 0 }; // (her own blows that follow wear this cast's colours)
     this.stats.casts++;
-    try { (CUSTOM[id] || generic)(this, R, p, tgt, k, o); } catch (e) { console.warn('fx2d', id, e); }
+    try { if (!R.basic && !(o.remote && load > .5)) this.flare(R, p); (CUSTOM[id] || generic)(this, R, p, tgt, fxLow() ? k * .6 : k, o); } catch (e) { console.warn('fx2d', id, e); }
     this.tok = null; return true;
+  }
+  // the ground rune ring (the reference look): flares under the caster the moment a skill starts, three beats (.25 s, an ultimate's second
+  // ring one beat behind), then gone. One or two sprites a cast; it never outlasts the skill's own 2D effect (tests/skillvfx.mjs)
+  flare(R, p) {
+    const F = this.F, big = R.shape === 'ring' || R.shape === 'burst', d = Math.min(R.ult ? 11 : 7, Math.max(3.2, (big ? R.reach * 1.5 : R.shape === 'arc' ? R.reach * 1.1 : 3) * (R.ult ? 1.4 : 1)));
+    const cur = this.cur; this.cur = this.row('ring:' + (R.cls || '-') + ':' + R.el, R.color, '#160f24', R.el, R.cls);
+    const y = p.pos.y + .09, rot = rnd() * 6.283;
+    this.emit({ frames: F.ring, flat: true, x: p.pos.x, y, z: p.pos.z, sx: d * .85, grow: d * .07, rot, alpha: 1 });
+    if (R.ult && !fxLow()) this.emit({ frames: F.ring, flat: true, delay: 1, x: p.pos.x, y: y + .01, z: p.pos.z, sx: d * .6, grow: d * .12, rot: -rot, alpha: .8 });
+    this.cur = cur;
   }
   // a foe struck by a skill: a sharp star at the contact and a few of the element's bits (main.js hitEnemy)
   hit(e, extra = {}) {
@@ -417,6 +503,8 @@ export class Fx2D {
     const s = (R?.size || 1) * (R?.basic ? .6 : 1), q = { x: e.pos.x, y: e.pos.y + (e.T?.height || 1.8) * .6, z: e.pos.z };
     this.motif('star', q, { x: 0, z: 0 }, s, 0);
     if (R?.basic) return;
+    this.motif('rays', q, { x: 0, z: 0 }, s * (R?.ult ? 1.3 : 1), 0); // the reference look: a short ray burst and embers flung from the hit
+    for (let i = 0, c = fxLow() ? 1 : 3; i < c; i++) { const a = rnd() * 6.283; this.motif('ember', q, { x: Math.cos(a), z: Math.sin(a) }, s * .9, i); }
     const m = (R?.motifs || MOTIFS[el] || MOTIFS.physical)[1];
     for (let i = 0; i < 3; i++) { const a = rnd() * 6.283; this.motif(m === 'twinkle' ? 'spark' : m, q, { x: Math.cos(a), z: Math.sin(a) }, s * .8, i ? 1 : 0); }
   }
@@ -433,8 +521,10 @@ function generic(X, R, p, tgt, k) {
   switch (R.shape) {
     case 'arc': {
       const Rr = Math.max(2.2, Math.min(R.reach * 1.1, 5)), arc = 2.6, sy = Rr * 1.25;
-      const sm = X.emit({ frames: X.F.smear, delay: w0, x: x0 + fx * sy * .45, y: y0 + 1.4, z: z0 + fz * sy * .45, sx: Rr * 2.5, sy, dir: { x: fx, z: fz }, alpha: .5 });
-      if (sm) sm.swing = { x: -Math.cos(f0), z: Math.sin(f0) };
+      // the reference look: a solid crescent with a white-yellow core and thin trailing sparks, the old speed lines behind it
+      const sw = { x: -Math.cos(f0), z: Math.sin(f0) }, cx = x0 + fx * sy * .45, cz = z0 + fz * sy * .45;
+      const cr = X.emit({ frames: X.F.cres, delay: w0, x: cx, y: y0 + 1.4, z: cz, sx: Rr * 2.7, sy: sy * 1.08, dir: { x: fx, z: fz }, alpha: 1 }); if (cr) cr.swing = sw;
+      if (!fxLow()) { const sm = X.emit({ frames: X.F.smear, delay: w0, x: cx, y: y0 + 1.4, z: cz, sx: Rr * 2.5, sy, dir: { x: fx, z: fz }, alpha: .5 }); if (sm) sm.swing = sw; }
       for (let i = 0, c = Math.round(n * .3); i < c; i++) { const u = (i + .5) / c, a = f0 + arc / 2 - arc * u; X.motif(M1, at(a, Rr * (.7 + rnd() * .25), .4 + rnd() * .5), out(a), s, w0 + Math.floor(u * 2)); }
       for (let i = 0, c = Math.round(n * .35); i < c; i++) { const u = rnd(), a = f0 + arc / 2 - arc * u; X.motif(M2, at(a, Rr * (.85 + rnd() * .2), .7 + rnd() * .6), out(a), s, w0 + Math.floor(u * 2)); }
       break;
