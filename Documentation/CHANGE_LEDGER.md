@@ -3,6 +3,18 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — The rogue's den sneak: known den, visible start mark, clearer text (branch `fix41`, from master)
+- **Roy (07.11):** 55 m out of the rogue village toward Athens he saw nothing for q_job_rog_1's sneak step (no mark, no dogs, no message).
+- **Cause:** the sneak's start is `startOf(spotFor(q, s))` and spotFor needs `T.PLACES.den`, which only `showDen()` creates (after
+  talking to Chiron). A character who got to the rogue another way had no den: no start, no target, no hall on the map. Also
+  nothing stood at the start in the world (only the tracker's arrow / the followed quest's mark within 90 m).
+- **Changed:** `js/online/jobplaces.js`: an updater calls `showDen()` once the rogue's q_job_rog_1 is on, or she is within the
+  den's radius + 30 m (the village); hidden as before for everyone else. `js/online/jobquests.js`: a gold ground mark (the
+  quests' own `GoalMark`) at the sneak's start while the step waits there (gone once the sneak starts, back when a dog sends her
+  back; not doubled when the tracker already draws it); the step text (he/en/es) now says to go to the mark, sneak between the
+  dogs to the chest, and return to the mark if one barks.
+- **Tests:** `tests/rogue_sneak_start.mjs` (den known, spotFor, mark, 6 m toast, 3 dogs, caught -> mark back, village entry).
+
 ## 2026-11-07 — Boat arrival camera fix and coordinates on the big map (branch `fix40`, from master d957fa2)
 - **Roy (07.11):** (1) after sailing from Prote to Elaia's quay he saw only water until he left and re-entered the area;
   (2) show the hero's x,z (and the cursor's world x,z) on the big map.

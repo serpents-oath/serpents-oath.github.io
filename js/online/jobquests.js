@@ -25,6 +25,7 @@ import { addQuests } from '../quests.js';
 import { namedId } from './jobarms.js';
 import { resolve } from '../catalog.js';
 import { audio } from '../audio.js';
+import { GoalMark } from '../marks.js';
 import { PEOPLE } from './jobcast.js';
 
 export const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
@@ -71,7 +72,7 @@ export const JQ = [
       { k: 'find', item: 'den_key', at: 'athenai', r0: 120, r1: 260, msg: L('מפתח ברונזה קטן, עם הסימן של אוטוליקוס.', "A small bronze key, with Autolycus' mark."), text: L('מצאי את המפתח הראשון בגבעות סביב אתונה', 'Find the first key in the hills around Athens') },
       { k: 'find', item: 'den_key', at: 'piraeus', r0: 50, r1: 150, coast: true, msg: L('המפתח השני, קבור בחול.', 'The second key, buried in the sand.'), text: L('מצאי את המפתח השני ליד פיראוס', 'Find the second key near Piraeus') },
       { k: 'find', item: 'den_key', at: 'athenai', r0: 270, r1: 420, msg: L('המפתח השלישי. אוטוליקוס החביא אותם טוב.', 'The third key. Autolycus hid them well.'), text: L('מצאי את המפתח השלישי, רחוק יותר מאתונה', 'Find the third key, further out from Athens') },
-      { k: 'sneak', id: 'den', at: 'den', r0: 7, r1: 11, toward: 'athenai', startD: 55, guards: 3, text: L('התגנבי אל חדר האוצר במאורה בלי שכלבי השמירה יבחינו בך', "Sneak to the den's treasure room without the watchdogs noticing you") },
+      { k: 'sneak', id: 'den', at: 'den', r0: 7, r1: 11, toward: 'athenai', startD: 55, guards: 3, text: L('לכי לסימן ליד הכפר ועברי בשקט בין כלבי השמירה עד התיבה. אם כלב נובח, חזרי לסימן', 'Go to the mark near the village and sneak between the watchdogs to the chest. If a dog barks, go back to the mark.', 'Ve a la marca cerca de la aldea y avanza en silencio entre los perros guardianes hasta el cofre. Si un perro ladra, vuelve a la marca.') },
       { k: 'chest', from: 'prev', r0: 0, r1: 2, items: [['drachma', 120]], text: L('פתחי את תיבת האוצר עם המפתחות', 'Open the treasure chest with the keys') },
       back('rogue'),
     ],
@@ -322,6 +323,22 @@ export function installJobQuests(g, ctx) {
     for (const h of herbs) if (g.pickups?.includes(h.loot) && (h.fx -= dt) <= 0) { h.fx = .8; const lp = h.loot.pos || h; g.fx?.spawn?.(new THREE.Vector3(lp.x, g.world.ground(lp.x, lp.z) + .6, lp.z), 6, { colors: ['#b8ff8a', '#ffffff', '#7ab84a'], speed: 1.4, life: .9, gravity: -1, size: .12, spread: .5 }); }
   }
 
+  // ---- the sneak's start mark (Roy 07.11, fix41): a sneak step waiting at its start (not begun, or sent back) shows the
+  // game's gold "go here" ground mark there, followed or not (the tracker's own mark covers it within 90 m when followed)
+  const startMark = new GoalMark();
+  const startSpot = () => {
+    const Qs = Q(); if (!Qs || !g.hero || g.state !== 'play' || g.world?.realm || g.cutscene) return null;
+    const sk = SNEAKS.map(([id, sid]) => (Qs.extStep(id) === sid ? JQ_BY[id] : null)).find(Boolean); if (!sk || sneak?.go) return null;
+    const s = Qs.step(sk); if (!s.guards) return null; /* (the den's only: the sphinx's keeps the tracker's mark) */ const B = Qs.spotFor(sk, s); return B ? startOf(B, s) : null;
+  };
+  g.updaters.push({ fn: (dt) => {
+    const A = startSpot(), p = g.player?.pos; let on = !!A;
+    if (on && p && Q().tracked && Q().follow && Q().markTarget?.()) { const tg = Q().markTarget(), d = Math.hypot(tg.x - p.x, tg.z - p.z); if (Math.hypot(tg.x - A.x, tg.z - A.z) < 1 && d > 2.4 && d < 90) on = false; }
+    if (!on && !A && !startMark.U) return;
+    startMark.update(g.scene, on ? A : null, on ? g.world.ground(A.x, A.z) : 0, g.time || 0, dt, 0, false);
+    startMark.shown = on;
+  } });
+
   // ---- every quarter of a second
   g.updaters.push({ fn: (dt) => {
     const Qs = Q(); if (!Qs || !g.hero || g.state !== 'play') return;
@@ -380,6 +397,7 @@ export function installJobQuests(g, ctx) {
     trialClock: (t) => { if (trial) trial.t = t; },
     gourdState: () => gourds && { t: gourds.t, left: gourds.list.filter((x) => !x.hit).length },
     gourdClock: (t) => { if (gourds) gourds.t = t; },
+    startMarker: () => { const A = startSpot(); return A && { x: A.x, z: A.z, visible: !!startMark.U?.root.visible, inScene: startMark.U?.root.parent === g.scene, at: startMark.U && { x: startMark.U.root.position.x, z: startMark.U.root.position.z } }; },
     sneakState: () => sneak && { go: !!sneak.go, dogs: dogs.filter((e) => !e.dead).length },
     flags: F, JQ, JQ_BY, STUB_QUESTS,
   };

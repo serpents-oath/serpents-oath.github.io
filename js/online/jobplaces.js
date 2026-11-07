@@ -142,6 +142,13 @@ export async function installJobPlaces(g, { ui } = {}) {
   } });
   // ---- the map: the Den's mark once Chiron told of it; Chiron's own pin
   const showDen = () => { const h = HALLS.den; if (!T.PLACES.den) T.PLACES.den = h.place; F().denKnown = 1; };
+  // Roy 07.11 (fix41): the den is known as soon as the rogue's own quest is on or she is at its village (the halls are live
+  // villages online), not only after Chiron told of it; hidden as before for everyone else
+  g.updaters.push({ fn: () => {
+    if (F().denKnown || g.state !== 'play' || g.world?.realm) return;
+    const h = HALLS.den, p = g.player?.pos; if (!p) return;
+    if (JQ.act('q_job_rog_1') || Math.hypot(p.x - h.x, p.z - h.z) < h.r + 30) showDen();
+  } });
   g.jobsHallsOnMap = () => { if (JQ.act('q_second_oath')) JQ.track('q_second_oath'); else if (JQ.act('q_four_paths')) JQ.track('q_four_paths'); };
   g.jobPlaces = { HALLS, people: P, showDen, ctx, tour: TR };
   P.showDen = showDen;
