@@ -3,10 +3,12 @@
 // land streams in. Every newly created online character wakes here; characters that already have a place keep it.
 //   the land     the island itself is in the one world (terrain.js BLOBS.prote, the 'isle' biome); js/startisle.js has its
 //                sites, pier, spawn and roads. Here: the roads (terrain.js addRoad), the places (T.PLACES, hidden from the
-//                world map: maps.js), the Circle of the Masters and the old watch-post (build.js), the moored boat
+//                mainland's world map; on the island the map shows the island alone, Roy 07.11: maps.js), the Circle of the
+//                Masters and the old watch-post (build.js), the moored boat
 //   the village  the starting hamlet, laid out by poi.js planHamlets on the island instead of beside Elaia (hamletSpots: the
 //                same plan, the statue, Elder Kleon's tutorial), and Skala, the harbour hamlet (build.js planSkala)
-//   the people   the five masters (copies of the halls' masters: jobcast.js PEOPLE), each with a live demonstration
+//   the people   the four masters (copies of the halls' masters: jobcast.js PEOPLE; Roy 07.11: one a profession, Circe for the
+//                mage), each with a live demonstration
 //                (masterdemo.js); Phaedra (Skala), Lykon (by the Circle), Nausithous the boatman (the pier)
 //   the quests   content.js: three lines from level 1 to the level-9 letter for Chiron; their `ext` steps run here
 //   the monsters 1-6 only: online/levels.js (the island's own levels), online/bestiary.js (the Fields of Elaia's species, none
@@ -39,16 +41,18 @@ export function installStartIsle(g, { ui } = {}) {
   if (g.startIsle) return g.startIsle;
   const on = startIsleOn();
   const here = () => { const p = g.player?.pos; return !!p && !g.world?.realm && onIsle(p.x, p.z); };
-  const SI = g.startIsle = { on, here, spawn: spawnOf, hamletSpots: () => [], noMap: TX.noMap, kleonEnd: TX.kleonEnd };
+  const SI = g.startIsle = { on, here, spawn: spawnOf, hamletSpots: () => [], kleonEnd: TX.kleonEnd };
   if (!on) return SI;
   const W = g.world, F = () => (g.flags.si ||= {}), Fr = () => g.flags.si || {}; // Fr: read without creating (an old save stays as it was)
   const C = isleCentre(), V = siteOf('village'), M = siteOf('masters'), K = siteOf('skala'), RU = siteOf('ruins'), P = pierOf(), sp = spawnOf();
 
   // ---- the roads (before the land streams; poi.js planHamlets leaves roads marked isle alone)
   for (const pts of roadsOf()) { try { T.addRoad(pts, { isle: true }); } catch (e) { console.warn('[startisle] road', e); } }
-  // ---- the places: the island, Skala, the Circle, the watch-post (discovered as she comes; never on the world map: maps.js)
-  const place = (id, s, r, name, sub) => { T.PLACES[id] ||= { id, u: s.x / T.HALF, v: s.z / T.HALF, x: s.x, z: s.z, kind: 'isle', r, name, sub, mk: 'landmark', isle: true }; };
+  // ---- the places: the island, the village, Skala, the Circle, the watch-post (discovered as she comes; never on the mainland's
+  // world map; the island's own map shows them: maps.js isleMarkers, Roy 07.11)
+  const place = (id, s, r, name, sub, mk = 'landmark') => { T.PLACES[id] ||= { id, u: s.x / T.HALF, v: s.z / T.HALF, x: s.x, z: s.z, kind: 'isle', r, name, sub, mk, isle: true }; };
   place(ISLE.id, C, 380, NAMES_SI.prote, NAMES_SI.proteSub);
+  place('si_village', V, 30, NAMES_SI.village, NAMES_SI.villageSub, 'village');
   place('si_skala', K, 40, NAMES_SI.skala, NAMES_SI.skalaSub);
   place('si_circle', M, 26, NAMES_SI.circle, NAMES_SI.circleSub);
   place('si_ruins', RU, 30, NAMES_SI.ruins, NAMES_SI.ruinsSub);

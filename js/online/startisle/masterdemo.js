@@ -27,14 +27,14 @@ import { TX } from './content.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // the path's first weapon (the job's starter piece, online/jobarms.js STARTERS; the warrior keeps the village spear)
 const WEAPON = { warrior: 'village_spear', archer: 'arc_shepherd_bow', rogue: 'rog_harbor_shiv', mage: 'mag_olive_wand' };
-// Iaso's page: the healer's way (Asclepius), the skills of it the game has
-const ASCLEPIUS = ['heal', 'sunshield', 'hera', 'prophecy', 'mag_mana_ward'];
 export const DEMO = { gap: 1.15, basicDur: .5, figure: 3.6, dummy: 4.4, camK: .8 };
 let RFX = null, styled = false;
 
-// the reel of a master: the basic attack first, then the path's skills the game has (SKILLS) in the order they open
+// the reel of a master: the basic attack first, then the profession's first-page skills the game has (SKILLS) in the order
+// they open. Roy 07.11: one master a profession, so the mage's reel (Circe) is the mage's whole page, the heal among it (the
+// healer's way is no longer shown apart; the mage's two ways are chosen later, in the halls)
 export function demoReel(master) {
-  const ids = master.path === 'asclepius' ? ASCLEPIUS.filter((id) => SKILLS[id]) : reelOf(master.job).filter((id) => SKILLS[id] && id !== 'heal');
+  const ids = reelOf(master.job).filter((id) => SKILLS[id]);
   return ['__basic', ...ids];
 }
 function weaponFor(g, job) {

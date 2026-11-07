@@ -2,12 +2,17 @@
 // Round 31 (Roy): "the map fully revealed, nothing to discover": no fog of war any more, and every place, dock, town trade
 // and cave shows from the start (old saves too: their stored fog is ignored). Discovering a place still gives its exp and
 // its banner; waystones still have to be attuned before she can travel by them.
+// Roy 05.11: the starting island (startisle.js) is on no mainland map: the world map paints it as sea and shows none of its
+// places. Roy 07.11: ON the island the map opens all the same and shows the island alone (the same painter over the island's
+// own bounds, ISLE_N px across: its land, roads, village, Skala, the Circle, the quest marks, her arrow; nothing of the
+// mainland, no fog). Off the island the mainland map is as it was.
 import * as T from './terrain.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
-import { onIsle } from './startisle.js'; // Roy 05.11: the starting island is on no map
+import { onIsle, isleCentre, ISLE } from './startisle.js';
 
 const N = 1024;                 // world map raster
+const ISLE_N = 512;             // the island's own raster (Roy 07.11): 1.6 km across, ~3 m a pixel
 const FOG = 128;                // fog-of-war cells per side (150 m each)
 const TILE = 32;                // minimap tile per chunk (2 m per pixel)
 const CS = 64;
@@ -36,18 +41,81 @@ export function tutSellers(g) {
 export const tutSpot = (n) => (n.inside && n.badge ? n.badge.position : n.pos);
 const PLACE_KIND = { home: 'home', city: 'city', town: 'town', village: 'village', landmark: 'landmark', sea: 'landmark' };
 
+// ------------------------------------------------------------------ the painter (the world map and, Roy 07.11, the island's own)
+// a raster R: {N, x0, z0, S (m a pixel), H, Bm, Wt, SD, isleAsSea}: sampled a row at a time, then painted onto a 2d context
+function makeRaster(n, x0, z0, S, isleAsSea) {
+  return { N: n, x0, z0, S, isleAsSea, H: new Float32Array(n * n), Bm: new Uint8Array(n * n), Wt: new Int8Array(n * n), SD: new Float32Array(n * n) };
+}
+function sampleRasterRow(R, j) {
+  const { N: n, S } = R;
+  for (let i = 0; i < n; i++) {
+    const x = R.x0 + (i + .5) * S, z = R.z0 + (j + .5) * S, k = j * n + i;
+    if (R.isleAsSea && onIsle(x, z)) { R.H[k] = -30; R.SD[k] = -400; R.Bm[k] = T.B.SEA; R.Wt[k] = 1; continue; } // (Prote, the starting island: painted as open sea)
+    const h = T.heightAt(x, z), sd = T.lastCoast;
+    R.H[k] = h; R.SD[k] = sd; R.Bm[k] = T.biomeAt(x, z, h, 0, sd);
+    const w = T.waterAt(x, z, h, sd); R.Wt[k] = w === null ? 0 : w > .01 ? 2 : 1;
+  }
+}
+// roads(r): which of T.roads to draw (the mainland map leaves the island's out, the island's map draws only them)
+function paintRaster(R, ctx, roads) {
+  const { N: n, S, H } = R, img = ctx.createImageData(n, n), d = img.data;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = j * n + i, w = R.Wt[k];
+    let c;
+    if (w === 1) {
+      const depth = Math.max(0, -H[k]);
+      c = mix(SEA_SH, SEA_DP, Math.min(1, depth / 14));
+      // engraved wave lines near the shore
+      const sd = -R.SD[k]; if (sd < 260 && ((j + (i >> 3)) % 9 === 0) && (sd > 40)) c = mix(c, [235, 240, 230], .18 * (1 - sd / 260));
+    } else if (w === 2) c = LAKE;
+    else {
+      c = LANDC[R.Bm[k]] || LANDC[T.B.MEADOW];
+      // hill shading from the north-west, stronger on high ground
+      const hx = H[k + (i < n - 1 ? 1 : 0)] - H[k - (i > 0 ? 1 : 0)], hz = H[k + (j < n - 1 ? n : 0)] - H[k - (j > 0 ? n : 0)];
+      const shade = Math.max(-.32, Math.min(.32, -(hx + hz) / (S * 2) * 2.2));
+      c = shade > 0 ? mix(c, [255, 248, 225], shade * .55) : mix(c, [60, 48, 40], -shade * .8);
+      if (H[k] > 70) c = mix(c, [246, 246, 240], Math.min(.85, (H[k] - 70) / 60));
+      c = mix(c, PARCH, .2);
+      // a dark ink coast line
+      if ((i > 0 && R.Wt[k - 1] === 1) || (i < n - 1 && R.Wt[k + 1] === 1) || (j > 0 && R.Wt[k - n] === 1) || (j < n - 1 && R.Wt[k + n] === 1)) c = COAST;
+    }
+    const nz = ((i * 73856093) ^ (j * 19349663)) & 15; const g = 1 + (nz - 7.5) * .006;
+    d[k * 4] = c[0] * g; d[k * 4 + 1] = c[1] * g; d[k * 4 + 2] = c[2] * g; d[k * 4 + 3] = 255;
+  }
+  const x = ctx; x.putImageData(img, 0, 0);
+  const P = (wx, wz) => [(wx - R.x0) / S, (wz - R.z0) / S];
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  for (const r of T.rivers) {
+    x.strokeStyle = '#4f8fa6'; x.lineWidth = Math.max(1.5, r.w / S * 1.2);
+    x.beginPath(); r.pts.forEach(([a, b], m) => { const [px, pz] = P(a, b); m ? x.lineTo(px, pz) : x.moveTo(px, pz); }); x.stroke();
+  }
+  x.setLineDash([3, 2]);
+  for (const r of T.roads) {
+    if (!roads(r)) continue;
+    x.strokeStyle = 'rgba(110,78,44,.85)'; x.lineWidth = 1.6;
+    x.beginPath(); r.pts.forEach(([a, b], m) => { const [px, pz] = P(a, b); m ? x.lineTo(px, pz) : x.moveTo(px, pz); }); x.stroke();
+  }
+  x.setLineDash([]);
+}
+
 export class WorldMap {
   constructor(g, fogSaved) {
     this.g = g;
     this.canvas = document.createElement('canvas'); this.canvas.width = N; this.canvas.height = N;
     this.ctx = this.canvas.getContext('2d');
     this.ctx.fillStyle = '#cdbb8e'; this.ctx.fillRect(0, 0, N, N);
-    this.H = new Float32Array(N * N); this.Bm = new Uint8Array(N * N); this.Wt = new Int8Array(N * N); this.SD = new Float32Array(N * N);
+    this.R = makeRaster(N, -T.HALF, -T.HALF, T.SIZE / N, true);
+    this.H = this.R.H; this.Bm = this.R.Bm; this.Wt = this.R.Wt; this.SD = this.R.SD;
     this.row = 0; this.done = false; this.building = false; this.version = 0;
     this.fog = new Uint8Array(FOG * FOG); this.fogC = document.createElement('canvas'); this.fogC.width = FOG; this.fogC.height = FOG;
     this.fogVer = 0; this.fogDirty = true;
     this.fog.fill(1); // round 31: everything uncovered (a saved fog, fogSaved, no longer matters)
-    this.bounds = { x0: -T.HALF, z0: -T.HALF, x1: T.HALF, z1: T.HALF };
+    this.B = { x0: -T.HALF, z0: -T.HALF, x1: T.HALF, z1: T.HALF }; // the mainland map's bounds (this.bounds while the mainland map is the one shown)
+    // Roy 07.11: the starting island's own map (painted when she is there: drawMinimap starts it, open() too)
+    const c = isleCentre(), r = ISLE.R, isle = this.isle = { N: ISLE_N, bounds: { x0: c.x - r, z0: c.z - r, x1: c.x + r, z1: c.z + r }, row: 0, done: false, building: false, version: 0, image: null };
+    isle.canvas = document.createElement('canvas'); isle.canvas.width = ISLE_N; isle.canvas.height = ISLE_N;
+    isle.ctx = isle.canvas.getContext('2d'); isle.ctx.fillStyle = '#cdbb8e'; isle.ctx.fillRect(0, 0, ISLE_N, ISLE_N);
+    isle.R = makeRaster(ISLE_N, isle.bounds.x0, isle.bounds.z0, r * 2 / ISLE_N, false);
     g.mapPins ||= new Map(); // round 23: anyone may pin something on both maps: g.mapPins.set(id, {x, z, kind, name?})
     // minimap: chunk tiles painted from the streamed terrain's own colours
     this.tiles = new Map();
@@ -68,59 +136,34 @@ export class WorldMap {
     };
     setTimeout(step, 0);
   }
-  sampleRow(j) {
-    const S = T.SIZE / N;
-    for (let i = 0; i < N; i++) {
-      const x = -T.HALF + (i + .5) * S, z = -T.HALF + (j + .5) * S, k = j * N + i;
-      if (onIsle(x, z)) { this.H[k] = -30; this.SD[k] = -400; this.Bm[k] = T.B.SEA; this.Wt[k] = 1; continue; } // (Prote, the starting island: painted as open sea)
-      const h = T.heightAt(x, z), sd = T.lastCoast;
-      this.H[k] = h; this.SD[k] = sd; this.Bm[k] = T.biomeAt(x, z, h, 0, sd);
-      const w = T.waterAt(x, z, h, sd); this.Wt[k] = w === null ? 0 : w > .01 ? 2 : 1;
-    }
-  }
+  sampleRow(j) { sampleRasterRow(this.R, j); }
   paint() {
-    const img = this.ctx.createImageData(N, N), d = img.data, H = this.H, S = T.SIZE / N;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const k = j * N + i, w = this.Wt[k];
-      let c;
-      if (w === 1) {
-        const depth = Math.max(0, -H[k]);
-        c = mix(SEA_SH, SEA_DP, Math.min(1, depth / 14));
-        // engraved wave lines near the shore
-        const sd = -this.SD[k]; if (sd < 260 && ((j + (i >> 3)) % 9 === 0) && (sd > 40)) c = mix(c, [235, 240, 230], .18 * (1 - sd / 260));
-      } else if (w === 2) c = LAKE;
-      else {
-        c = LANDC[this.Bm[k]] || LANDC[T.B.MEADOW];
-        // hill shading from the north-west, stronger on high ground
-        const hx = H[k + (i < N - 1 ? 1 : 0)] - H[k - (i > 0 ? 1 : 0)], hz = H[k + (j < N - 1 ? N : 0)] - H[k - (j > 0 ? N : 0)];
-        const shade = Math.max(-.32, Math.min(.32, -(hx + hz) / (S * 2) * 2.2));
-        c = shade > 0 ? mix(c, [255, 248, 225], shade * .55) : mix(c, [60, 48, 40], -shade * .8);
-        if (H[k] > 70) c = mix(c, [246, 246, 240], Math.min(.85, (H[k] - 70) / 60));
-        c = mix(c, PARCH, .2);
-        // a dark ink coast line
-        if ((i > 0 && this.Wt[k - 1] === 1) || (i < N - 1 && this.Wt[k + 1] === 1) || (j > 0 && this.Wt[k - N] === 1) || (j < N - 1 && this.Wt[k + N] === 1)) c = COAST;
-      }
-      const n = ((i * 73856093) ^ (j * 19349663)) & 15; const g = 1 + (n - 7.5) * .006;
-      d[k * 4] = c[0] * g; d[k * 4 + 1] = c[1] * g; d[k * 4 + 2] = c[2] * g; d[k * 4 + 3] = 255;
-    }
-    const x = this.ctx; x.putImageData(img, 0, 0);
-    const P = (wx, wz) => [(wx + T.HALF) / S, (wz + T.HALF) / S];
-    x.lineCap = 'round'; x.lineJoin = 'round';
-    for (const r of T.rivers) {
-      x.strokeStyle = '#4f8fa6'; x.lineWidth = Math.max(1.5, r.w / S * 1.2);
-      x.beginPath(); r.pts.forEach(([a, b], n) => { const [px, pz] = P(a, b); n ? x.lineTo(px, pz) : x.moveTo(px, pz); }); x.stroke();
-    }
-    x.setLineDash([3, 2]);
-    for (const r of T.roads) {
-      if (r.isle) continue; // (the starting island's roads)
-      x.strokeStyle = 'rgba(110,78,44,.85)'; x.lineWidth = 1.6;
-      x.beginPath(); r.pts.forEach(([a, b], n) => { const [px, pz] = P(a, b); n ? x.lineTo(px, pz) : x.moveTo(px, pz); }); x.stroke();
-    }
-    x.setLineDash([]);
-    this.H = this.Bm = this.Wt = this.SD = null; // free the samples
+    paintRaster(this.R, this.ctx, (r) => !r.isle); // (the starting island's roads stay off the mainland map)
+    this.H = this.Bm = this.Wt = this.SD = this.R.H = this.R.Bm = this.R.Wt = this.R.SD = null; // free the samples
     this.image = this.canvas; this.version++;
     if (this.g.ui.mapOpen) this.refresh();
   }
+  // ------------------------------------------------------------------ the island's own map (Roy 07.11)
+  // she is on the starting island: the map shows the island alone (startisle.js onIsle; never in a realm)
+  isleShown() { return !this.g.world?.realm && !!this.g.startIsle?.here?.(); }
+  get bounds() { return this.isleShown() ? this.isle.bounds : this.B; } // (waypoint.js, online/social/partymap.js read the open map's bounds here)
+  startIsleBuilding() {
+    const I = this.isle; if (I.building || I.done) return; I.building = true;
+    const step = () => {
+      const t0 = performance.now();
+      while (I.row < I.N && performance.now() - t0 < 7) sampleRasterRow(I.R, I.row++);
+      if (I.row < I.N) setTimeout(step, 0);
+      else {
+        paintRaster(I.R, I.ctx, (r) => !!r.isle); // (only the island's roads)
+        I.R = null; I.image = I.canvas; I.version++; I.done = true; I.building = false;
+        if (this.g.ui.mapOpen) this.refresh();
+      }
+    };
+    setTimeout(step, 0);
+  }
+  // the island's marks: everything of the island (its places, people with quests, the quest marks), nothing of the mainland;
+  // the island's own name is the map itself, not a pin
+  isleMarkers() { return this.markers().filter((m) => m.x != null && onIsle(m.x, m.z) && m.id !== ISLE.id); }
   // ------------------------------------------------------------------ fog of war
   loadFog(s) {
     try {
@@ -189,14 +232,19 @@ export class WorldMap {
   }
   // ------------------------------------------------------------------ the open map
   options() {
-    const p = this.g.player;
+    const p = this.g.player, player = { x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing };
+    if (this.isleShown()) { // Roy 07.11: on the starting island, the island alone (whole, at its own size: zoom 1 = fits the view)
+      const I = this.isle;
+      return { image: I.image || I.canvas, imageVersion: I.version, fog: null, fogVersion: 0, bounds: I.bounds, markers: this.isleMarkers(), player, zoom: 1 };
+    }
     return {
-      image: this.image || this.canvas, imageVersion: this.version, fog: null, fogVersion: 0, bounds: this.bounds, // round 31: no fog
-      markers: this.markers().filter((m) => m.x == null || !onIsle(m.x, m.z)), player: { x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing },
+      image: this.image || this.canvas, imageVersion: this.version, fog: null, fogVersion: 0, bounds: this.B, // round 31: no fog
+      markers: this.markers().filter((m) => m.x == null || !onIsle(m.x, m.z)), player,
     };
   }
   open({ onPick, onGround, groundHint } = {}) {
     if (!this.done && !this.building) this.startBuilding();
+    if (this.isleShown()) this.startIsleBuilding();
     this.onPick = onPick;
     // onGround(x, z): a click on open ground (the teleport cheat); waystone clicks still go to onPick
     this.g.ui.openMap({ ...this.options(), onGround, groundHint, onPick: (id, m) => { const w = (this.g.waystones || []).find((q) => q.id === id) || m; this.onPick?.(w); } });
@@ -242,6 +290,7 @@ export class WorldMap {
     // the gold star goes where V must go right now (the story step or the followed quest), else to the chapter's goal
     const gt = g.guideTarget?.(), gm = gt ? { id: 'guide', kind: 'story', x: gt.x, z: gt.z, next: true, known: true } : null;
     if (realm) { ui.updateMinimap({ image: null, bounds: { x0: pos.x - 100, z0: pos.z - 100, x1: pos.x + 100, z1: pos.z + 100 }, player: { x: pos.x, z: pos.z, facing }, radius: 70, markers: gm ? [gm] : [], rotate: 0 }); g.partyMap?.drawMini(ui.minimapCanvas, pos, 0, 70, realm, facing); return; } // (online only: party members in this same realm)
+    if (!this.isle.done && !this.isle.building && this.isleShown()) this.startIsleBuilding(); // (Roy 07.11: the island's map painted while she is there, ready when she opens it)
     this.composeLocal(pos.x, pos.z);
     // the minimap turns with the camera so "up" on it is "up" on screen
     // (the followed quest's mark rides the rim from any distance, like the story's star: round 22)

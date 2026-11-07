@@ -1,7 +1,8 @@
 // BETA ONLINE: Prote, the starting island (Roy 05.11, /mnt/project-files/serpents-oath/starting-island-brief.md): its words,
 // its people and its quest lines. Data only: online/startisle/index.js lays out the island, places the people and runs the
 // quests' ext steps; js/startisle.js has the geometry. Every line in Hebrew, English and Spanish (text.js L).
-//   line 1  Elder Kleon (the tutorial, online/tutorial.js) -> q_si_masters (L1): the five masters at the Circle, then Phaedra
+//   line 1  Elder Kleon (the tutorial, online/tutorial.js) -> q_si_masters (L1): the four masters at the Circle, then Phaedra
+//           (Roy 07.11: four, not five: one master for the mage, Circe; the mage's two ways are chosen later, as ever)
 //   line 2  Phaedra, the harbourmistress of Skala -> q_si_nets (L2) -> q_si_crows (L3) -> q_si_billy (L4, ends at Lykon)
 //   line 3  Lykon, the old watchman -> q_si_boars (L5) -> q_si_tusk (L6) -> q_si_letter (L9: the watch-fire, his letter, the
 //           boat to Elaia, and the letter into Chiron's hands on Elaia's square, where q_four_paths takes over)
@@ -18,10 +19,12 @@ const uv = (k) => { const s = siteOf(k); return [s.x / T.HALF, s.z / T.HALF]; };
 export const NAMES_SI = {
   prote: L('פרוטה', 'Prote', 'Prote'),
   proteSub: L('האי שבו הכול מתחיל', 'The island where it all begins', 'La isla donde todo empieza'),
+  village: L('הכפר', 'The Village', 'La aldea'),
+  villageSub: L('כאן התעוררת', 'Where you woke', 'Donde despertaste'),
   skala: L('סקאלה', 'Skala', 'Skala'),
   skalaSub: L('נמל הדייגים של פרוטה', "Prote's fishing harbour", 'El puerto pesquero de Prote'),
   circle: L('מעגל המדריכים', 'Circle of the Masters', 'Círculo de los Maestros'),
-  circleSub: L('חמש הדרכים, במקום אחד', 'Five paths, in one place', 'Cinco caminos, en un solo lugar'),
+  circleSub: L('ארבע הדרכים, במקום אחד', 'Four paths, in one place', 'Cuatro caminos, en un solo lugar'),
   ruins: L('מגדל השמירה הישן', 'The Old Watch-Post', 'La Vieja Atalaya'),
   ruinsSub: L('על הכף המזרחי', 'On the eastern headland', 'En el cabo oriental'),
 };
@@ -32,13 +35,15 @@ export const FOLK = {
   si_lykon: { n: L('ליקון, השומר הזקן', 'Lykon the Old Watchman', 'Licón, el viejo vigía'), c: '#d8b878', site: 'masters' },
   si_boatman: { n: L('נאוסיתואוס הסירן', 'Nausithous the Boatman', 'Nausítoo el barquero'), c: '#a8c8a0', site: 'skala' },
 };
-// the five masters on the island (the same five as the halls by Elaia, made again under their own keys: si_<hall key>)
+// the four masters on the island (the halls' masters by Elaia, made again under their own keys: si_<hall key>), one a
+// profession. Roy 07.11: "not 5, only 4; no need to show the two options of the wizard": Circe alone stands for the mage,
+// and her demonstration is the mage's whole first page (Hecate's spells and the healer's light: masterdemo.js demoReel);
+// Iaso is not on the island any more (the two ways of the mage are chosen later, in the halls, as ever)
 export const MASTERS = [
   { key: 'kallimachos', job: 'warrior', path: null },
   { key: 'atalanta', job: 'archer', path: null },
   { key: 'autolycus', job: 'rogue', path: null },
-  { key: 'circe', job: 'mage', path: 'hecate' },
-  { key: 'iaso', job: 'mage', path: 'asclepius' },
+  { key: 'circe', job: 'mage', path: null },
 ];
 
 // what each master says before the demonstration: who they are, the path, and "watch"
@@ -57,11 +62,7 @@ export const MASTER_TELL = {
   ],
   circe: [
     L('להקטה שלוש דרכים ושלושה פנים. אשפית לא מנפנפת על העולם: היא מבקשת ממנו להשתנות.', 'Hecate keeps three roads and three faces. A mage does not swing at the world: she asks it to change.', 'Hécate guarda tres caminos y tres rostros. Una maga no golpea al mundo: le pide que cambie.'),
-    L('אש, קרח וברק. אלה הדרך של הקטה.', 'Fire, frost and lightning. That is Hecate\'s way.', 'Fuego, escarcha y rayo. Ese es el camino de Hécate.'),
-  ],
-  iaso: [
-    L('אני יאסו, בתו של אסקלפיוס. גם מרפאה היא אשפית: היא רק מבקשת מהעולם דברים אחרים.', 'I am Iaso, daughter of Asclepius. A healer is a mage too: she only asks the world for other things.', 'Soy Iaso, hija de Asclepio. Una sanadora también es maga: solo le pide al mundo otras cosas.'),
-    L('ריפוי, ברכות ואור שמגן. בלעדינו, הלוחמים לא חוזרים הביתה.', 'Healing, blessings and a light that shields. Without us, the warriors do not come home.', 'Curación, bendiciones y una luz que protege. Sin nosotras, los guerreros no vuelven a casa.'),
+    L('אש, קרח וברק, וגם אור שמרפא. איזו מהן תהיה הדרך שלך, תבחרי מאוחר יותר.', 'Fire, frost and lightning, and the light that heals too. Which of them is your way, you choose later on.', 'Fuego, escarcha y rayo, y también la luz que cura. Cuál de ellas es tu camino, lo eliges más adelante.'),
   ],
 };
 
@@ -72,8 +73,8 @@ export const TX = {
   bye: L('להתראות', 'Goodbye', 'Hasta luego'),
   ask: L('מה תרצי?', 'What would you like?', '¿Qué deseas?'),
   masterBye: L('ברמה 10 תבחרי דרך, בהיכל של המדריך שתבחרי ליד אליאה. עד אז, תסתכלי גם אצל האחרים.', 'At level 10 you choose a path, at the hall of the master you pick, near Elaia. Until then, look at the others too.', 'A nivel 10 eliges camino, en la sala del maestro que elijas, cerca de Elaia. Hasta entonces, mira también a los demás.'),
-  mastersAll: L('פגשת את חמשת המדריכים. עכשיו לנמל, אל פיידרה בסקאלה.', 'You have met all five masters. Now to the harbour, to Phaedra in Skala.', 'Has conocido a los cinco maestros. Ahora al puerto, con Fedra en Skala.'),
-  metN: (n) => L(`פגשת ${n} מתוך 5 מדריכים`, `Masters met: ${n} of 5`, `Maestros conocidos: ${n} de 5`),
+  mastersAll: L('פגשת את ארבעת המדריכים. עכשיו לנמל, אל פיידרה בסקאלה.', 'You have met all four masters. Now to the harbour, to Phaedra in Skala.', 'Has conocido a los cuatro maestros. Ahora al puerto, con Fedra en Skala.'),
+  metN: (n, of = MASTERS.length) => L(`פגשת ${n} מתוך ${of} מדריכים`, `Masters met: ${n} of ${of}`, `Maestros conocidos: ${n} de ${of}`),
   // the demonstration window
   demoTitle: (n) => L(`הדגמה: ${n.he}`, `Demonstration: ${n.en}`, `Demostración: ${n.es || n.en}`),
   demoSub: L('הדף הראשון של הדרך, בתנועה. רק להצגה: אין צורך לבחור עכשיו.', 'The first page of the path, in motion. Only a show: no need to choose now.', 'La primera página del camino, en movimiento. Solo una muestra: no hay que elegir ahora.'),
@@ -89,8 +90,6 @@ export const TX = {
   unmute: L('צליל', 'Sound', 'Sonido'),
   close: L('סגירה', 'Close', 'Cerrar'),
   pupil: L('את, בעוד כמה רמות', 'You, a few levels from now', 'Tú, dentro de unos niveles'),
-  // the map
-  noMap: L('פרוטה לא מופיעה באף מפה. כאן השתמשי במפה הקטנה בפינה; המפה הגדולה תיפתח כשתפליגי לאליאה.', 'Prote is on no map. Here, use the minimap in the corner; the big map opens once you sail to Elaia.', 'Prote no aparece en ningún mapa. Aquí usa el minimapa de la esquina; el mapa grande se abrirá cuando zarpes hacia Elaia.'),
   // the boat
   boatLabel: L('להפליג לאליאה', 'Sail to Elaia', 'Zarpar hacia Elaia'),
   boatNotYet: L('הסירה שלי יוצאת רק עם מכתב של ליקון. הוא יודע מתי מישהי מוכנה.', 'My boat only sails with a letter from Lykon. He knows when someone is ready.', 'Mi barca solo zarpa con una carta de Licón. Él sabe cuándo alguien está lista.'),
@@ -116,7 +115,7 @@ export const TX = {
   // after the tutorial (online/tutorial.js asks for these when she started on the island)
   kleonEnd: [
     L('את מוכנה לצעד הבא. קחי את השיקויים האלה.', 'You are ready for the next step. Take these potions.', 'Estás lista para el siguiente paso. Toma estas pociones.'),
-    L('במורד הדרך, בין הכפר לנמל, עומד מעגל המדריכים. חמש דרכים, וכל מדריך יראה לך את שלו. לכי לראות את כולם.', 'Down the road, between the village and the harbour, stands the Circle of the Masters. Five paths, and each master will show you theirs. Go and see them all.', 'Camino abajo, entre la aldea y el puerto, está el Círculo de los Maestros. Cinco caminos, y cada maestro te mostrará el suyo. Ve a verlos a todos.'),
+    L('במורד הדרך, בין הכפר לנמל, עומד מעגל המדריכים. ארבע דרכים, וכל מדריך יראה לך את שלו. לכי לראות את כולם.', 'Down the road, between the village and the harbour, stands the Circle of the Masters. Four paths, and each master will show you theirs. Go and see them all.', 'Camino abajo, entre la aldea y el puerto, está el Círculo de los Maestros. Cuatro caminos, y cada maestro te mostrará el suyo. Ve a verlos a todos.'),
   ],
   wake: L('פרוטה, אי ירוק בים הצפוני־מזרחי. אף מפה לא מכירה אותו.', 'Prote, a green island in the north-eastern sea. No map knows it.', 'Prote, una isla verde en el mar del nordeste. Ningún mapa la conoce.'),
   fireLabel: L('להדליק את משואת השמירה', 'Light the watch-fire', 'Encender la hoguera de la atalaya'),
@@ -191,10 +190,10 @@ const REW = (hp, mp, dr) => ({ items: [['potion_hp', hp], ['potion_mp', mp], ['d
 export function islandQuests() {
   return [
     { id: 'q_si_masters', ext: true, isle: true, giver: { place: 'prote', role: 'si_kleon' }, lvl: 1, noReturn: true, expMul: .26,
-      title: L('חמש דרכים', 'Five Paths', 'Cinco caminos'),
-      offer: L('במעגל המדריכים עומדים חמישה מדריכים. כל אחד יראה לך את הדרך שלו.', 'Five masters stand in the Circle of the Masters. Each will show you their path.', 'Cinco maestros esperan en el Círculo de los Maestros. Cada uno te mostrará su camino.'),
+      title: L('ארבע דרכים', 'Four Paths', 'Cuatro caminos'),
+      offer: L('במעגל המדריכים עומדים ארבעה מדריכים. כל אחד יראה לך את הדרך שלו.', 'Four masters stand in the Circle of the Masters. Each will show you their path.', 'Cuatro maestros esperan en el Círculo de los Maestros. Cada uno te mostrará su camino.'),
       steps: [
-        { k: 'ext', id: 'masters', text: L('פגשי את חמשת המדריכים במעגל וראי את ההדגמות שלהם', 'Meet the five masters at the Circle and watch their demonstrations', 'Conoce a los cinco maestros del Círculo y mira sus demostraciones') },
+        { k: 'ext', id: 'masters', text: L('פגשי את ארבעת המדריכים במעגל וראי את ההדגמות שלהם', 'Meet the four masters at the Circle and watch their demonstrations', 'Conoce a los cuatro maestros del Círculo y mira sus demostraciones') },
         { k: 'ext', id: 'phaedra', text: L('דברי עם פיידרה בנמל של סקאלה', "Talk to Phaedra at Skala's harbour", 'Habla con Fedra en el puerto de Skala') },
       ],
       reward: REW(2, 1, 60) },
