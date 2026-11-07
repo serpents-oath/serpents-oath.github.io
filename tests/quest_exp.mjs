@@ -2,10 +2,10 @@
 // proportions. Up to level 10, there should be 150% EXP." (js/pacing.js questExp / expBoost, js/quests.js settle, js/main.js
 // giveExp, js/ui.js the EXP bar's tooltip, server/supabase/migrations/20261120140000_quest_exp_low_boost.sql, PROGRESSION.md)
 //   formula  questExp = effort x (expFor(L) + 40 killExp(L)): every level's default quest is worth 18+ on-level kills and at
-//            least its old share of the bar; the boost is x1.5 up to level 10 and x1 from 11; the doc says so
+//            least its old share of the bar; the boost is x1.2 up to level 10 (Roy 07.11: was x1.5) and x1 from 11; the doc says so
 //   game     in the real game (headless Chromium), campaign and online: every quest's EXP is questExp(lvl, expMul) (x1.5
-//            online, the jobs' quests too); giveExp pays x1.5 at level 10 and x1 at 11 (kills and quests alike: one path);
-//            the EXP bar's tooltip has the +50% note at level 10 and under (he / en / es) and not above; the server's EXP
+//            online, the jobs' quests too); giveExp pays x1.2 at level 10 and x1 at 11 (kills and quests alike: one path);
+//            the EXP bar's tooltip has the +20% note at level 10 and under (he / en / es) and not above; the server's EXP
 //            bucket (CAP 5.25 x need(L + 20), 20261121120000) takes two of the richest quests she may hold handed in together, at every level
 //   levels   Roy 2.11 ("change the quests so they fit ONLINE, only online"): online, a side quest's level is its giver's area
 //            level (online/levels.js ANCHORS) + up to 5 for a harder errand of that giver, at least the area it sends her to
@@ -31,7 +31,7 @@ if (want('formula')) {
   ok('formula: and never less than its old share of the bar (.45 x expFor)', LV.every((L) => questExp(L) >= .45 * expFor(L)));
   ok('formula: it grows with the level', Array.from({ length: 298 }, (_, i) => i + 1).every((L) => questExp(L + 1) > questExp(L)));
   ok('formula: past level 50 the bar dominates (the kills add at most ~11%)', [50, 100, 200, 299].every((L) => questExp(L) / (.45 * expFor(L)) < 1.12));
-  ok('boost: x1.5 at levels 1-10, x1 from 11', LOW_BOOST === 1.5 && LOW_BOOST_MAX === 10 && [1, 5, 10].every((L) => expBoost(L) === 1.5) && [11, 50, 300].every((L) => expBoost(L) === 1));
+  ok('boost: x1.2 at levels 1-10, x1 from 11 (Roy 07.11: 120%, was 150%)', LOW_BOOST === 1.2 && LOW_BOOST_MAX === 10 && [1, 5, 10].every((L) => expBoost(L) === 1.2) && [11, 50, 300].every((L) => expBoost(L) === 1));
   const doc = await readFile(path.join(ROOT, 'PROGRESSION.md'), 'utf8');
   ok('doc: PROGRESSION.md explains the quest formula and the boost', /Quest EXP/.test(doc) && /40/.test(doc) && /level 10/i.test(doc) && /20261120140000_quest_exp_low_boost/.test(doc));
   for (const L of [1, 3, 5, 10, 20, 50, 100]) {
@@ -115,9 +115,9 @@ if (want('game')) {
         ok(`online: the jobs' quests keep their own levels (${jobs.length})`, jobs.length > 0 && jobs.every((q) => q[4] === null));
         ok(`online: the anchor quests.js uses is a level of the land round each giver place (onlineLevelAt within 400 m, ${r.areaGap.length} places), and within 3 of its median for 90% of them`, r.areaGap.length > 30 && r.areaGap.every(([, a, [lo, , hi]]) => a >= lo && a <= hi) && r.areaGap.filter(([, a, [, md]]) => Math.abs(a - md) <= 3).length >= .9 * r.areaGap.length, r.areaGap.filter(([, a, [, md]]) => Math.abs(a - md) > 3));
       }
-      ok(`${mode}: 1,000 EXP at level 10 gives 1,050 (x .7 x 1.5), at level 11 gives 700`, r.at10 === 1050 && r.at11 === 700, { at10: r.at10, at11: r.at11 });
-      ok(`${mode}: 10 EXP at level 3 gives 11 (x .7 x 1.5, rounded)`, r.at3 === 11, r.at3);
-      ok(`${mode}: the EXP bar's tooltip says +50% EXP until level 10 at level 10, not at 11`, /\+50% EXP until level 10/.test(r.t10) && !/\+50%/.test(r.t11), { t10: r.t10, t11: r.t11 });
+      ok(`${mode}: 1,000 EXP at level 10 gives 840 (x .7 x 1.2), at level 11 gives 700`, r.at10 === 840 && r.at11 === 700, { at10: r.at10, at11: r.at11 });
+      ok(`${mode}: 10 EXP at level 3 gives 8 (x .7 x 1.2, rounded)`, r.at3 === 8, r.at3);
+      ok(`${mode}: the EXP bar's tooltip says +20% EXP until level 10 at level 10, not at 11`, /\+20% EXP until level 10/.test(r.t10) && !/\+20%/.test(r.t11), { t10: r.t10, t11: r.t11 });
       if (mode === 'online') {
         // the bucket: two of the richest quests she may hold handed in together (gear +20%, no potion), at the level she takes
         // them (a plain quest up to 10 levels over her: online/balance's rule; a job's quest at its own level)
@@ -132,7 +132,7 @@ if (want('game')) {
           await p2.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=${lang}&mode=online&lvl=4&story=ch2&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
           await p2.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
           const t = await p2.evaluate(() => { const H = __g.hero; __g.ui.setStats({ level: H.level, exp: H.exp + 1, expNext: H.expNext }); return document.querySelector('#hud .bar.exp')?.getAttribute('title') || ''; });
-          ok(`online ${lang}: the tooltip's note is in ${lang}`, lang === 'he' ? /\+50% EXP עד רמה 10/.test(t) : /\+50% de EXP hasta el nivel 10/.test(t), t);
+          ok(`online ${lang}: the tooltip's note is in ${lang}`, lang === 'he' ? /\+20% EXP עד רמה 10/.test(t) : /\+20% de EXP hasta el nivel 10/.test(t), t);
           await p2.close();
         }
       }
@@ -148,16 +148,16 @@ if (want('sql')) {
   else {
     const pg = await startPg({ db: process.env.PG_DB || 'quest_exp' });
     try {
-      ok('sql: exp_level_boost is 1.5 at 1 and 10, 1 at 11 and 300', ['1', '10'].every((L) => +pg.one(`select private.exp_level_boost(${L})`) === 1.5) && ['11', '300'].every((L) => +pg.one(`select private.exp_level_boost(${L})`) === 1));
+      ok('sql: exp_level_boost is 1.2 at 1 and 10 (20261129120000_exp_low_boost_120.sql; was 1.5), 1 at 11 and 300', ['1', '10'].every((L) => +pg.one(`select private.exp_level_boost(${L})`) === 1.2) && ['11', '300'].every((L) => +pg.one(`select private.exp_level_boost(${L})`) === 1));
       ok('sql: CAP is 5.25 x need(L + 20) (was 4.5, then 5), RATE 5 x killExp(L + 20), the boost not in them', [1, 10, 11, 150, 280].every((L) => +pg.one(`select private.progress_cap(${L})`) === 5.25 * expFor(Math.min(299, L + 20)) && +pg.one(`select private.progress_rate(${L})`) === 5 * killExp(L + 20)));
       const user = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
       const mk = (uid, name) => pg.one(`select (public.create_character('${name}', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, uid);
       const logged = (c) => +pg.one(`select coalesce(sum(gain), 0) from private.ac_exp_log where character_id = '${c}'`);
       const ua = user('qx_alkmene'), ca = mk(ua, 'Alkmene');
-      // level 1 -> 5 and 200 into it: a quest's lump at x1.5; logged / 1.5
+      // level 1 -> 5 and 200 into it: a quest's lump at x1.2; logged / 1.2
       const tot5 = expFor(1) + expFor(2) + expFor(3) + expFor(4) + 200;
       ok('sql: a level-1 report of a boosted quest lump (to level 5) is accepted', pg.err(`select public.report_progress('${ca}', 5, 200, 60)`, ua) === 'NO_ERROR' && +pg.one(`select level from public.characters where id = '${ca}'`) === 5);
-      ok('sql: the EXP log keeps it without the boost (gain / 1.5)', Math.abs(logged(ca) - tot5 / 1.5) < .01, { logged: logged(ca), want: tot5 / 1.5 });
+      ok('sql: the EXP log keeps it without the boost (gain / 1.2)', Math.abs(logged(ca) - tot5 / 1.2) < .01, { logged: logged(ca), want: tot5 / 1.2 });
       const ub = user('qx_bias'), cb = mk(ub, 'Bias');
       pg.q(`update public.characters set level = 11, exp = 0 where id = '${cb}'`);
       ok('sql: at level 11 the gain is logged whole', pg.err(`select public.report_progress('${cb}', 11, 900, 60)`, ub) === 'NO_ERROR' && logged(cb) === 900, logged(cb));

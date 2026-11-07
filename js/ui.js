@@ -1108,7 +1108,7 @@ function setIconVar(el, icon, prop = '--icon', isCurrent = () => true) {
   else if (icon instanceof HTMLCanvasElement) apply(icon.toDataURL());
   else if (typeof icon.then === 'function') { el.style.removeProperty(prop); icon.then(apply).catch(() => {}); }
 }
-const EXP_BOOST_NOTE = { he: '+50% EXP עד רמה 10', en: '+50% EXP until level 10', es: '+50% de EXP hasta el nivel 10' }; // Roy 2.11 (pacing.js expBoost): the EXP bar's tooltip says so while it runs
+const EXP_BOOST_NOTE = { he: '+20% EXP עד רמה 10', en: '+20% EXP until level 10', es: '+20% de EXP hasta el nivel 10' }; // Roy 2.11 (pacing.js expBoost): the EXP bar's tooltip says so while it runs; Roy 07.11: 120% (was 150%)
 const QLOG_LABEL = { he: 'יומן המשימות', en: 'Quest log', es: 'Diario de misiones' }; // the HUD's quest log button (Roy 30.10, questlog.js)
 // anything that may be a {he,en} object, a NAMES key, or plain text
 const label = (o) => (o == null ? '' : t(o));
