@@ -22,11 +22,11 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Why:** Roy 07.11: everything approved (looks, names, villages, own maps, duels); make it the real game; the archer master's bow reversed.
 - **Verification:** `tests/mastervil_live.mjs` (new) 25/25. `tests/masterboss.mjs` 31/31 (now fought in the maps),
   `jobs_places` 73/1 (adapted: a hidden master is talked to as in her map; the Grove's centre and Hecate's paving are the
-  villages' ground now; the one fail, campaign shelves vs master, BASEPLACES), `jobs_tour` 29/0, `questmarks` 41/0,
+  villages' ground now; the one fail, campaign shelves vs master, fails the same on eb0df59), `jobs_tour` 29/0, `questmarks` 41/0,
   `startisle_flow` 45/0, `startisle_guide` 16/0, `quest_ui` 67/0, `audio33b realms` 4/4. `jobs_warrior` 86/2 to the job-4 quest (an outside browser kill there; `quests shops campaign` again:
   25/1), `jobs_archer` 87/2 to the ultimates (the same kill; `ults campaign` again: 11/1); the fails are the ones the masterboss
   entry lists on its base (cast 34/36, Club of Heracles break, Snare Arrow mastery, Scythian set, campaign vs the old BASE_REF).
-  JOBS_RM
+  `jobs_rogue` 91 to the quests (browser closed from outside) then `quests campaign` 16/1 (Talaria Dash, campaign ref); `jobs_mage` 176/1 (campaign ref).
   Sheet: previews/masters-final.png.
 
 ## 2026-11-06 — Trees: a tree kit, more kinds and sizes, denser land (branch `trees`, base 74a9b53)
