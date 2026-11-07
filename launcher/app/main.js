@@ -27,10 +27,11 @@ const { createAuth } = require('./lib/auth');
 const { createVault } = require('./lib/vault');
 const { Account, cleanForm } = require('./lib/account');
 const { startLoopback } = require('./lib/loopback');
-const { Hercules, splitManifest } = require('./lib/hercules');
+const { Hercules } = require('./lib/hercules');
 const { LaunchCoordinator } = require('./lib/launch');
 const { createSplash } = require('./lib/splash');
 const { SelfUpdater } = require('./lib/selfupdate');
+const { UpdateFlow } = require('./lib/updateflow');
 const { createAccessKeys } = require('./lib/stickykeys');
 const Shape = require('./lib/winshape');
 
@@ -69,6 +70,7 @@ function start() {
   let manifest = null;
   let launcherInfo = null; // the signed manifest's launcher block (also when this launcher is too old for the release)
   let selfUpdater = null;
+  let flow = null; // one update flow (lib/updateflow.js, Roy 07.11): the game, HERCULES and the launcher itself in one job
   let accessKeys = null; // Windows: the Sticky / Filter / Toggle Keys hotkeys off while the game window is open (lib/stickykeys.js)
   let gameMode = 'campaign';
   let gameSession = null; // the session handed to the BETA ONLINE window (null: the game shows its own sign-in) // which game the open game window is: 'campaign' or 'online' (BETA ONLINE); game-preload.js asks
@@ -78,16 +80,17 @@ function start() {
     phase: 'initializing',
     install: { status: 'unknown', dir: null, round: null, tag: null, problems: 0 },
     remote: { state: 'unknown', round: null, tag: null, dlSize: null, size: null, error: null, checkedAt: null },
-    job: null, // { kind, phase, done, total, speed, file, retry }
+    job: null, // { kind, step, steps, phase, done, total, speed, file, retry, version (the launcher the job brings) }
     game: { running: false, launching: false, error: null, mode: null }, // mode: the open game window's ('campaign' | 'online')
     // HERCULES Anti-Cheat (lib/hercules.js): the installed package as last inspected, the launch state machine (lib/launch.js),
     // and the mandatory "installation complete" notice after an install / update / repair (stays until HERCULES is verified)
     hercules: { status: 'unknown', code: null, version: null, problems: [], detail: null },
     launch: { state: 'IDLE', mode: null, error: null, progress: null, busy: false },
+    // (Roy 07.11: the notice no longer follows a successful job; it is shown only when HERCULES FAILS its check in the flow)
     herculesNotice: null, // { stage: 'notice' | 'verifying' | 'verified' | 'failed', code, progress, repair }
-    // the launcher's own update (lib/selfupdate.js, launcher 1.4.0+): self = can it update itself from this release
-    // ({ ok, code }), error = why the last try failed (the page then offers the website's download), result = what the
-    // update before this start did ('updated' | 'failed')
+    // the launcher's own update (lib/selfupdate.js, launcher 1.4.0+; Roy 07.11: part of every update job, lib/updateflow.js,
+    // never a separate question): self = can it update itself from this release ({ ok, code }), error = why the last try
+    // failed (the page then offers the website's download), result = what the update before this start did ('updated' | 'failed')
     launcher: { version: LAUNCHER_VERSION, latest: null, updateAvailable: false, tooOld: false, keyMissing: !trust.manifestPublicKey, self: null, error: null, result: null },
     installPanel: null, // { dir, check, adopt }
     // Roy 28.10: "only the launcher installs, and then instead of CAMPAIGN, if the game isn't there, there's DOWNLOAD, and if
@@ -457,115 +460,119 @@ function start() {
 
   // Is a newer release than the installed one published? (the page shows UPDATE then; launcher.js derives the same)
   const updateAvailable = () => !!(manifest && model.install.status === 'ready' && model.remote.state === 'ok' && manifest.serial > (model.install.serial || 0));
+  // Does the release carry a newer launcher this one can become here? (the page shows UPDATE for that too; the launcher
+  // step then runs inside the job, alone when the game itself has nothing new: launcher-only, or too old for the release)
+  const launcherUpdateAvailable = () => !!(launcherInfo && cmpSemver(LAUNCHER_VERSION, launcherInfo.latest) < 0 && model.launcher.self && model.launcher.self.ok);
 
   // decide what happens after a check. Nothing is downloaded here unless the player turned on "update automatically"
-  // (Roy 28.10): a missing game waits for DOWNLOAD, a newer release for UPDATE, a damaged one for REPAIR.
+  // (Roy 28.10): a missing game waits for DOWNLOAD, a newer release for UPDATE, a damaged one for REPAIR. With it on,
+  // the whole job runs by itself (Roy 07.11), the launcher's own update included: a release with only a newer launcher,
+  // or a launcher below launcher.minimum, updates the launcher alone. A self-update that did not take at the last start
+  // (launcher.result 'failed') is never retried by itself: the banner says so and the player's Try again runs it.
   async function afterCheck() {
     const inst = model.install;
     if (inst.status === 'ready' && manifest) {
       if (updateAvailable() && model.settings.autoUpdate) return runJob('update');
-      set({ phase: 'ready' });
-      return;
     }
+    if (launcherUpdateAvailable() && model.settings.autoUpdate && model.launcher.result !== 'failed' && !(gameWin && !gameWin.isDestroyed())) return runJob('launcher');
+    if (inst.status === 'ready' && manifest) { set({ phase: 'ready' }); return; }
     set({ phase: manifest ? 'ready' : model.remote.state === 'offline' ? 'offline' : 'ready' });
   }
 
-  // install / update / repair: phase 1 the game files (lib/install.js, as before), phase 2 HERCULES Anti-Cheat
-  // (lib/hercules.js: its own real work, its own progress). kind 'hercules': phase 2 alone (install or repair HERCULES).
-  // A job that finished phase 1 but not phase 2 never reports success: the error says HERCULES, and the gate stays shut.
+  // install / update / repair / hercules / launcher: one job (lib/updateflow.js, Roy 07.11): the game files
+  // (lib/install.js, as before), then HERCULES Anti-Cheat (lib/hercules.js, with the runtime check the old notice asked
+  // the player to run), then the launcher's own update when the release carries one (lib/selfupdate.js: the hand-over is
+  // started and this launcher quits; the new one comes up by itself). kind 'hercules': without the game's files; kind
+  // 'launcher': the launcher alone (also with no manifest at all: too old for the release, the signed launcher block from
+  // the refusal). A job that finished the game but not HERCULES never reports success: the error says HERCULES, and the
+  // gate stays shut. A job whose launcher step failed reports the game part as done and the launcher's failure in the banner.
   async function runJob(kind, rootOverride) {
     if (model.job && model.job.kind !== 'verify') return;
     if (coordinator.busy) return; // never while a launch is in progress
-    if (!manifest) await checkRemote();
-    if (!manifest) { set({ notice: { kind: 'error', code: kind === 'hercules' ? 'H_NETWORK' : model.remote.error || 'OFFLINE', job: kind } }); return; }
+    const launcherOnly = kind === 'launcher';
+    if (!manifest && !(launcherOnly && launcherInfo)) await checkRemote();
+    if (launcherOnly) {
+      if (!launcherInfo) { set({ notice: { kind: 'error', code: model.remote.error || 'OFFLINE', job: kind } }); return { ok: false, code: 'SU_NO_PACKAGE' }; }
+      if (!launcherUpdateAvailable()) return { ok: false, code: model.launcher.self ? model.launcher.self.code : 'SU_NO_PACKAGE' };
+    } else if (!manifest) { set({ notice: { kind: 'error', code: kind === 'hercules' ? 'H_NETWORK' : model.remote.error || 'OFFLINE', job: kind } }); return; }
     const st = await mgr.readState();
     const root = rootOverride || st.installDir;
-    if (!root) return;
+    if (!root && !launcherOnly) return;
     jobAbort = new AbortController();
-    const first = kind === 'hercules' ? { step: 'hercules', phase: 'hercules-verify' } : { step: 'game', phase: 'planning' };
-    set({ phase: kind === 'update' ? 'updating' : kind === 'repair' || kind === 'hercules' ? 'repairing' : 'installing', job: { kind, ...first, done: 0, total: 0 }, notice: null, installPanel: null, herculesNotice: null, game: { ...model.game, error: null } });
+    const first = launcherOnly ? { step: 'launcher', phase: 'downloading' } : kind === 'hercules' ? { step: 'hercules', phase: 'hercules-verify' } : { step: 'game', phase: 'planning' };
+    const withLauncher = launcherUpdateAvailable() ? launcherInfo : null;
+    set({
+      phase: kind === 'update' || launcherOnly ? 'updating' : kind === 'repair' || kind === 'hercules' ? 'repairing' : 'installing',
+      job: { kind, ...first, steps: null, done: 0, total: 0, version: withLauncher ? withLauncher.latest : null },
+      notice: null, installPanel: null, herculesNotice: null, game: { ...model.game, error: null },
+      launcher: { ...model.launcher, error: null, result: null },
+    });
     coordinator.clearError();
-    const onPhase = (p) => { model.job = { ...model.job, phase: p.phase, done: 0, total: p.total || 0, file: null, speed: null }; push(); };
+    const onSteps = (s) => { model.job = { ...model.job, steps: s }; push(); };
+    const onStep = (s) => { model.job = { ...model.job, step: s.step, done: 0, total: 0, file: null, speed: null, retry: null }; push(); };
+    const onPhase = (p) => { model.job = { ...model.job, step: p.step || model.job.step, phase: p.phase, done: 0, total: p.total || 0, file: null, speed: null }; push(); };
     const onProgress = (p) => { model.job = { ...model.job, ...p }; push(); };
     const onRetry = (r) => { model.job = { ...model.job, retry: r.attempt }; push(); };
-    for (const em of [mgr, herc]) { em.on('phase', onPhase); em.on('progress', onProgress); em.on('retry', onRetry); }
-    let inHercules = kind === 'hercules';
+    flow.on('steps', onSteps); flow.on('step', onStep); flow.on('phase', onPhase); flow.on('progress', onProgress); flow.on('retry', onRetry);
+    let restarting = false;
     try {
-      if (kind !== 'hercules') {
-        await mgr.run({
-          root, manifest: splitManifest(manifest).game, mode: kind, signal: jobAbort.signal,
-          mayApply: () => !(gameWin && !gameWin.isDestroyed()),
-          waitApply: () => new Promise((r) => { applyRelease = r; }),
-        });
+      const r = await flow.run({
+        kind, root, manifest, launcherInfo: withLauncher, signal: jobAbort.signal,
+        mayApply: () => !(gameWin && !gameWin.isDestroyed()),
+        waitApply: () => new Promise((res) => { applyRelease = res; }),
+        beforeHandover: (h) => mgr.writeState({ selfUpdate: { from: LAUNCHER_VERSION, to: withLauncher.latest, kind: h.install.kind, at: new Date().toISOString() } }),
+      });
+      if (r.hercules) {
+        const code = kind === 'hercules' ? (r.hercules.upToDate ? 'H_UPTODATE' : 'H_REPAIRED') : kind === 'install' ? 'INSTALLED' : kind === 'repair' ? 'REPAIRED' : 'UPDATED';
+        // HERCULES was installed and verified inside the job (Roy 07.11): no "installation complete" notice; a pending one is cleared
+        set({ notice: { kind: 'ok', code, hercules: { version: r.hercules.version, upToDate: r.hercules.upToDate } }, herculesNotice: null });
+        await mgr.writeState({ herculesNotice: false });
       }
-      // phase 2: HERCULES Anti-Cheat
-      inHercules = true;
-      model.job = { ...model.job, step: 'hercules', phase: 'hercules-verify', done: 0, total: 0, file: null, speed: null, retry: null }; push();
-      const r = await herc.install(root, manifest, { signal: jobAbort.signal, gameMarker: await mgr.readMarker(root) });
-      log('hercules', r.upToDate ? 'up to date' : 'installed', r.version, r.downloaded.join(','));
-      const code = kind === 'hercules' ? (r.upToDate ? 'H_UPTODATE' : 'H_REPAIRED') : kind === 'install' ? 'INSTALLED' : kind === 'repair' ? 'REPAIRED' : 'UPDATED';
-      // the mandatory "installation complete" notice: after an installation, and whenever HERCULES itself was (re)installed
-      const notice = kind === 'install' || (kind !== 'hercules' && !r.upToDate);
-      set({ job: null, notice: { kind: 'ok', code, hercules: { version: r.version, upToDate: r.upToDate } }, herculesNotice: notice ? { stage: 'notice', version: r.version, upToDate: r.upToDate } : null });
-      if (notice) await mgr.writeState({ herculesNotice: true });
+      if (r.restarting) {
+        // the new launcher comes up by itself (the setup's /RELAUNCH, or the script); this one goes now, the job stays 'restarting'
+        restarting = true; jobAbort = null;
+        log('self-update: quitting for the new launcher', r.launcher.to);
+        setTimeout(() => { quitting = true; app.quit(); }, env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN') ? 1500 : 300);
+        return { ok: true, restarting: true };
+      }
+      set({ job: null });
     } catch (e) {
-      log('job failed', kind, inHercules ? 'hercules' : 'game', e.code, e.message);
-      const code = e.code === 'ABORTED' ? null : inHercules ? 'H_' + (['NETWORK', 'DAMAGED', 'NOT_IN_RELEASE', 'VERSION_MISMATCH', 'BUSY', 'NO_KEY'].includes(e.code) ? e.code : ['OFFLINE', 'SERVER', 'HTTP', 'STALLED', 'INCOMPLETE'].includes(e.code) ? 'NETWORK' : 'ERROR') : e.code || 'ERROR';
-      set({ job: null, notice: code ? { kind: 'error', code, job: kind, step: inHercules ? 'hercules' : 'game', detail: e.problems || null } : null });
+      const step = e.step || 'game';
+      log('job failed', kind, step, e.code, e.message);
+      if (step === 'launcher') {
+        // the game and HERCULES parts (if any) are in place; the launcher's own failure goes to the banner, as before
+        await mgr.writeState({ selfUpdate: null }).catch(() => {});
+        const done = e.flow && e.flow.hercules ? { kind: 'ok', code: kind === 'install' ? 'INSTALLED' : kind === 'repair' ? 'REPAIRED' : kind === 'hercules' ? (e.flow.hercules.upToDate ? 'H_UPTODATE' : 'H_REPAIRED') : 'UPDATED', hercules: e.flow.hercules } : null;
+        set({ job: null, notice: done, launcher: { ...model.launcher, error: e.code === 'ABORTED' ? null : e.code || 'SU_ERROR' } });
+        if (done) await mgr.writeState({ herculesNotice: false });
+      } else if (step === 'hercules' && e.bootstrap) {
+        // the files are in place but the runtime did not pass its check: the existing repair notice, and the gate stays shut
+        set({ job: null, herculesNotice: { stage: 'failed', code: e.code === 'DAMAGED' ? 'DAMAGED' : 'INIT_FAILED', detail: e.message || null, problems: (e.problems || []).slice(0, 20), version: e.hercules && e.hercules.version } });
+        await mgr.writeState({ herculesNotice: true }).catch(() => {});
+      } else {
+        const code = e.code === 'ABORTED' ? null : step === 'hercules' ? 'H_' + (['NETWORK', 'DAMAGED', 'NOT_IN_RELEASE', 'VERSION_MISMATCH', 'BUSY', 'NO_KEY'].includes(e.code) ? e.code : ['OFFLINE', 'SERVER', 'HTTP', 'STALLED', 'INCOMPLETE'].includes(e.code) ? 'NETWORK' : 'ERROR') : e.code || 'ERROR';
+        set({ job: null, notice: code ? { kind: 'error', code, job: kind, step, detail: e.problems || null } : null });
+      }
     } finally {
-      for (const em of [mgr, herc]) { em.off('phase', onPhase); em.off('progress', onProgress); em.off('retry', onRetry); }
-      jobAbort = null; applyRelease = null;
+      flow.off('steps', onSteps); flow.off('step', onStep); flow.off('phase', onPhase); flow.off('progress', onProgress); flow.off('retry', onRetry);
+      if (!restarting) { jobAbort = null; applyRelease = null; }
     }
+    if (launcherOnly && !model.install.dir) { set({ phase: 'ready' }); return { ok: !model.launcher.error, code: model.launcher.error }; }
     await detect();
     await inspectHercules().catch((e) => log('hercules inspect', e.message));
     set({ phase: 'ready' });
     if (closeWhenDone && launcherWin && !launcherWin.isDestroyed()) launcherWin.close();
+    return { ok: !model.launcher.error && !(model.notice && model.notice.kind === 'error'), code: model.launcher.error || (model.notice && model.notice.code) || null };
   }
 
   // ---------- the launcher's own update (lib/selfupdate.js) ----------
-  // Can this launcher update itself from the release's launcher block? (the banner's button: "Update launcher", or the
-  // website's download when it cannot)
+  // Can this launcher update itself from the release's launcher block? (the page then shows UPDATE and the job's launcher
+  // step runs it; the website's download is offered when it cannot)
   async function checkSelf() {
     const need = launcherInfo && cmpSemver(LAUNCHER_VERSION, launcherInfo.latest) < 0;
     let self = null;
     if (need) { try { const c = await selfUpdater.check(launcherInfo); self = { ok: c.ok, code: c.code || null, kind: c.install.kind }; } catch (e) { self = { ok: false, code: 'SU_ERROR' }; } }
     model.launcher = { ...model.launcher, self }; push();
-  }
-
-  // "Update launcher": download the package for this platform, check it against the signed manifest, get it ready, hand
-  // over to the setup / a small script that outlives this process, and quit. One click always (also with "update
-  // automatically" on), and never while the game window is open, a game update runs or a launch is in progress.
-  async function updateLauncher() {
-    if (!launcherInfo || !(model.launcher.self && model.launcher.self.ok)) return { ok: false, code: model.launcher.self ? model.launcher.self.code : 'SU_NO_PACKAGE' };
-    if (gameWin && !gameWin.isDestroyed()) { set({ launcher: { ...model.launcher, error: 'SU_GAME_OPEN' } }); return { ok: false, code: 'SU_GAME_OPEN' }; }
-    if ((model.job && model.job.kind !== 'verify') || coordinator.busy) return { ok: false, code: 'BUSY' };
-    jobAbort = new AbortController();
-    const to = launcherInfo.latest;
-    set({ job: { kind: 'launcher', phase: 'downloading', done: 0, total: 0, version: to }, launcher: { ...model.launcher, error: null, result: null }, notice: null });
-    const onPhase = (p) => { model.job = { ...model.job, phase: p.phase, done: 0, total: p.total || 0, speed: null }; push(); };
-    const onProgress = (p) => { model.job = { ...model.job, ...p }; push(); };
-    const onRetry = (r) => { model.job = { ...model.job, retry: r.attempt }; push(); };
-    selfUpdater.on('phase', onPhase); selfUpdater.on('progress', onProgress); selfUpdater.on('retry', onRetry);
-    try {
-      const h = await selfUpdater.prepare(launcherInfo, { signal: jobAbort.signal });
-      if (gameWin && !gameWin.isDestroyed()) throw Object.assign(new Error('the game was opened'), { code: 'SU_GAME_OPEN' }); // (ONLINE pressed meanwhile)
-      model.job = { ...model.job, phase: 'restarting', done: 0, total: 0, speed: null }; push();
-      await mgr.writeState({ selfUpdate: { from: LAUNCHER_VERSION, to, kind: h.install.kind, at: new Date().toISOString() } });
-      selfUpdater.handover(h);
-      log('self-update: handed over to', h.type, h.spawn.file, '; quitting');
-      jobAbort = null;
-      // the new launcher comes up by itself (the setup's /RELAUNCH, or the script); this one goes now
-      setTimeout(() => { quitting = true; app.quit(); }, env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN') ? 1500 : 300);
-      return { ok: true };
-    } catch (e) {
-      log('self-update failed', e.code, e.message);
-      await mgr.writeState({ selfUpdate: null }).catch(() => {});
-      set({ job: null, launcher: { ...model.launcher, error: e.code === 'ABORTED' ? null : e.code || 'SU_ERROR' } });
-      return { ok: false, code: e.code };
-    } finally {
-      selfUpdater.off('phase', onPhase); selfUpdater.off('progress', onProgress); selfUpdater.off('retry', onRetry);
-      if (!(model.job && model.job.kind === 'launcher' && model.job.phase === 'restarting')) jobAbort = null;
-    }
   }
 
   // After a restart: did the update before it work? (the record is written just before the hand-over)
@@ -579,7 +586,8 @@ function start() {
       await mgr.writeState({ selfUpdate: null });
     }
     // what the update left behind (the downloaded package, an unpacked copy), once its setup / script is surely done
-    setTimeout(() => { if (!(model.job && model.job.kind === 'launcher')) selfUpdater.cleanup().catch(() => {}); }, rec ? 60000 : 5000);
+    // (never while a job runs: its launcher step may be downloading into that folder)
+    setTimeout(() => { if (!(model.job && model.job.kind !== 'verify')) selfUpdater.cleanup().catch(() => {}); }, rec ? 60000 : 5000);
   }
 
   // the completion notice's "Continue to HERCULES verification": the gate's own checks, without launching anything
@@ -699,7 +707,9 @@ function start() {
     switch (name) {
       case 'primary': {
         const s = model.install.status;
-        if (s === 'ready') return updateAvailable() ? runJob('update') : launchGame('campaign'); // UPDATE, else CAMPAIGN
+        // UPDATE (the game, HERCULES and the launcher in one job), UPDATE for the launcher alone, else CAMPAIGN
+        if (s === 'ready') return updateAvailable() ? runJob('update') : launcherUpdateAvailable() ? runJob('launcher') : launchGame('campaign');
+        if (!manifest && launcherUpdateAvailable()) return runJob('launcher'); // too old for the release: the launcher first
         if (s === 'damaged') return runJob('repair');
         if (s === 'partial') return runJob('install');
         return openInstall(); // not-installed / missing
@@ -710,6 +720,7 @@ function start() {
         await mgr.writeState({ autoUpdate: on });
         set({ settings: { ...model.settings, autoUpdate: on } });
         if (on && updateAvailable() && !model.job) return runJob('update');
+        if (on && launcherUpdateAvailable() && !model.job && model.launcher.result !== 'failed' && !(gameWin && !gameWin.isDestroyed())) return runJob('launcher');
         return on;
       }
       case 'music': { // (Roy 07.11) the trailer music's mute button; remembered in state.json like the auto-update box
@@ -745,7 +756,7 @@ function start() {
       case 'hercules-install': return model.install.status === 'ready' ? runJob(updateAvailable() ? 'update' : 'hercules') : null;
       case 'launch-retry': { const m = (model.launch.error && model.launch.error.mode) || 'campaign'; coordinator.clearError(); if (model.remote.state !== 'ok') await checkRemote(); return launchGame(m); }
       case 'launch-dismiss': coordinator.clearError(); return null;
-      case 'launcher-update': return updateLauncher();
+      case 'launcher-update': return runJob('launcher'); // the banner's Try again after a failed launcher step (never a question)
       case 'launcher-dismiss': set({ launcher: { ...model.launcher, error: null, result: null } }); return null;
       case 'open': if (LINKS[arg]) await shell.openExternal(LINKS[arg]); return !!LINKS[arg];
       default: return null;
@@ -838,6 +849,7 @@ function start() {
       ...(env('SO_LAUNCHER_TEST_BASE') && env('SO_LAUNCHER_TEST_INSTALL') ? { install: JSON.parse(env('SO_LAUNCHER_TEST_INSTALL')) } : {}),
       ...(env('SO_LAUNCHER_TEST_BASE') && env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN') ? { spawn: (file, args, options) => { fs.writeFileSync(env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN'), JSON.stringify({ file, args, options })); return null; } } : {}),
     });
+    flow = new UpdateFlow({ mgr, herc, selfUpdater, launcherVersion: LAUNCHER_VERSION, log: (...a) => log(...a) });
     accessKeys = createAccessKeys({
       store: { read: async () => (await mgr.readState()).accessKeys || null, write: (v) => mgr.writeState({ accessKeys: v }) },
       log: (...a) => log(...a),

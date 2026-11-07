@@ -133,7 +133,7 @@ const R = await page.evaluate(async () => {
     r.root.removeFromParent(); return out;
   };
   res.chains = { sword: chain('village_blade'), axe: chain(ofc('axe1')), great: chain('flamberge'), polearm: chain('village_spear'), spear: chain(Object.keys(W.WEAPONS).find((i) => W.WEAPONS[i].style === 'spear')), dual: chain('harbor_daggers') };
-  res.timing = { blade: s0('blade'), twohand: s0('twohand'), dual: s0('dual'), slow: C.ATK_SLOW, win: /comboWin = fin \? 0 : \.55/.test(await (await fetch('/js/entities.js')).text()) };
+  res.timing = { blade: s0('blade'), twohand: s0('twohand'), dual: s0('dual'), slow: C.ATK_SLOW, rate: C.ATK_RATE, win: /comboWin = fin \? 0 : \.55/.test(await (await fetch('/js/entities.js')).text()) };
   Math.random = rnd;
   return res;
 });
@@ -150,7 +150,7 @@ ok('a left turn: the chest banks into it and the head leads it', R.turn.bank < -
 ok('standing still a while: the lean has settled', R.lean60.still < .005, R.lean60.still);
 ok('the feet lift higher at a run than at a walk', R.liftRun > R.liftWalk + .05, { walk: +R.liftWalk.toFixed(3), run: +R.liftRun.toFixed(3) });
 const K = R.cuts;
-ok("the first cuts keep their timing (STYLE step 0: duration, hit frames, pose, move; ATK_SLOW; the .55 s combo window)", R.timing.blade === '0.25 0.3 0 ' && R.timing.twohand === '0.42 0.42 0 ' && R.timing.dual === '0.42 0.28/0.78 0 cross' && R.timing.slow === 1.3 && R.timing.win, R.timing);
+ok("the first cuts keep their timing (STYLE step 0: duration, hit frames, pose, move; ATK_SLOW 1.3 / ATK_RATE, Roy 07.11; the .55 s combo window)", R.timing.blade === '0.25 0.3 0 ' && R.timing.twohand === '0.42 0.42 0 ' && R.timing.dual === '0.42 0.28/0.78 0 cross' && R.timing.slow === 1.3 / R.timing.rate && R.timing.win, R.timing);
 ok("the sword's first cut: no bone turns 48 degrees in a frame, nor the blade 45 (it snapped ~95 / 53)", K.sword.bone < 48 && K.sword.weapon < 45, K.sword);
 ok("the sword's first cut winds up: the blade rises from the low hold before it cuts down (it stayed under it, or flicked up for a frame)", K.sword.rise > .2 && K.sword.windup >= 3, K.sword);
 ok("the axe's first cut (the same keys): no bone turns 65 degrees in a frame (it snapped ~96-111; its single edge turns half round between the wind-up and the cut)", K.axe.bone < 65 && K.axe.weapon < 45, K.axe);

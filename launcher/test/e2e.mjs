@@ -98,7 +98,7 @@ check('install folder holds only the markers (game, HERCULES, the signed release
 check('unrelated files next to the chosen folder are untouched', fs.readFileSync(path.join(myGames, 'notes.txt'), 'utf8') === 'not the game');
 check('each content file (the game and HERCULES) was downloaded exactly once', server.hits(/content-/).length === NFILES, server.hits(/content-/).map((h) => h.path).join(' '));
 server.faults.delete('/releases/download/v30/content-game.js.gz');
-check('after the installation: the mandatory HERCULES notice, passed by verifying HERCULES', await passHerculesNotice(page));
+check('after the installation: no HERCULES notice (Roy 07.11: HERCULES is verified inside the job), CAMPAIGN ready', !(await page.isVisible('#hnotice')) && (await ui(page)).kind === 'campaign' && !(await passHerculesNotice(page)));
 
 // ---------- 2. ONLINE + its arrow menu (BETA ONLINE by default, through the HERCULES gate), LEARN MORE, window controls, Hebrew ----------
 step('2.');
@@ -296,6 +296,7 @@ await app.close();
 await publish(server, { content: v31, tag: 'v33', round: 33, key: KEY, serial: serial++, launcherLatest: '2.0.0', launcherMin: '2.0.0' });
 ({ app, page } = await launch({ server, userData: ud, defaultDir }));
 await waitFor(async () => /newer launcher/.test((await ui(page)).status), { what: 'too old' });
+// (a development run cannot update itself: SU_UNSUPPORTED, so the website's link; a packaged launcher would show UPDATE for the launcher, e2e-selfupdate.mjs)
 check('a release that needs a newer launcher: banner to get it from the website, old game still playable', !(await page.evaluate(() => document.querySelector('#banner').hidden)) && !(await ui(page)).disabled);
 await shot(page, '21-launcher-too-old');
 await app.close();

@@ -6,22 +6,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { MockServer, makeRelease, newManager, tmpdir, testKeys, require, LIB } from './helpers.mjs';
+import { MockServer, makeRelease, newManager, newFlow, tmpdir, testKeys, require, LIB, herculesFiles, HERCULES_PKG } from './helpers.mjs';
 
 const { Hercules, splitManifest, SIGNED } = require(path.join(LIB, 'hercules.js'));
 const { LaunchCoordinator } = require(path.join(LIB, 'launch.js'));
 const { makeConfig } = require(path.join(LIB, 'config.js'));
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const HPKG = path.join(REPO, 'hercules');
-
-// a release: a tiny game + the real HERCULES package from the repo (hercules/, exactly as build-content.mjs ships it)
-export function herculesFiles(edit = {}) {
-  const pkg = JSON.parse(fs.readFileSync(path.join(HPKG, 'hercules.json'), 'utf8'));
-  const out = { 'hercules/hercules.json': fs.readFileSync(path.join(HPKG, 'hercules.json')) };
-  for (const f of pkg.files) out['hercules/' + f.path] = fs.readFileSync(path.join(HPKG, f.path));
-  return { ...out, ...edit };
-}
+const HPKG = HERCULES_PKG;
+// a release: a tiny game + the real HERCULES package from the repo (helpers.mjs herculesFiles: hercules/, exactly as
+// build-content.mjs ships it)
+export { herculesFiles };
 const GAME = (round) => ({ 'index.html': `<!doctype html><script src="hercules/hercules-runtime.js"></script><script src="game.js"></script>`, 'game.js': `window.R=${round};` + 'x'.repeat(50_000), 'style.css': 'body{}', 'fonts.css': '' });
 
 async function setup(t, { round = 33, files } = {}) {
@@ -228,4 +221,72 @@ test('splash: the window (the logo fills it) is 70% of its old size, 3:2, centre
   assert.deepEqual(splashBounds(scr({ x: 0, y: 0, width: 3840, height: 2120 })), { x: 1652, y: 881, width: 537, height: 358 }); // was 768 x 512 (the cap)
   const near = splashBounds({ getPrimaryDisplay: () => { throw new Error('not this one'); }, getDisplayMatching: () => ({ workArea: { x: 1920, y: 0, width: 1920, height: 1040 } }) }, { x: 2000, y: 10, width: 10, height: 10 });
   assert.equal(near.x, 1920 + 731); // on the launcher's screen
+});
+
+// ---------------------------------------------------------------- HERCULES inside the one update job (lib/updateflow.js, Roy 07.11)
+const SETUP_PKG = () => ({ 'SerpentsOath-Setup.exe': Buffer.from('setup '.repeat(5000)) });
+test('one job: a HERCULES failure still blocks: the launcher step never runs, nothing is handed over, the gate stays shut', async (t) => {
+  const server = await new MockServer(await tmpdir('so-hsrv')).start();
+  t.after(() => server.stop());
+  const root = path.join(await tmpdir('so-hwork'), 'Game');
+  await makeRelease(server, { tag: 'v33', round: 33, serial: 100, files: { ...GAME(33), ...herculesFiles() }, launcherLatest: '1.5.0', launcherPackages: SETUP_PKG() });
+  const f = await newFlow(server, root);
+  const manifest = await f.mgr.fetchManifest();
+  const asset = '/releases/download/v33/content-hercules__hercules-runtime.js.gz';
+  server.faults.set(asset, { corrupt: true });
+  const steps = [];
+  f.flow.on('step', (s) => steps.push(s.step));
+  let err;
+  try { await f.flow.run({ kind: 'install', root, manifest, launcherInfo: manifest.launcher }); } catch (e) { err = e; }
+  assert.ok(['DAMAGED', 'NETWORK'].includes(err.code), err.code); assert.equal(err.step, 'hercules');
+  assert.deepEqual(err.flow.steps, ['game', 'hercules', 'launcher'], 'the launcher step was planned');
+  assert.deepEqual(steps, ['game', 'hercules'], 'but never begun');
+  assert.equal(f.spawned.length, 0);
+  assert.equal(err.flow.hercules, null); assert.equal(err.flow.restarting, false);
+  assert.ok(!fs.existsSync(path.join(root, 'game', 'hercules', 'hercules-runtime.js')), 'nothing half-installed');
+  const marker = await f.mgr.readMarker(root);
+  const h = await f.herc.inspect(root, { gameMarker: marker });
+  assert.notEqual(h.status, 'ready');
+  // the gate: the coordinator refuses the launch with HERCULES' code, the game is never opened
+  const calls = [];
+  const c = new LaunchCoordinator({ steps: { signedIn: () => true, auth: async () => ({ ok: true }), check: async () => ({ ok: h.ok, code: h.code }), splash: async () => calls.push('splash'), open: async () => calls.push('open') } });
+  c.authenticated(true);
+  assert.equal((await c.launch('campaign')).code, h.code); assert.deepEqual(calls, []);
+  // the retry (the launcher's Try again): HERCULES again, and now the launcher step too
+  server.faults.delete(asset);
+  const r = await f.flow.run({ kind: 'hercules', root, manifest, launcherInfo: manifest.launcher });
+  assert.deepEqual(r.steps, ['hercules', 'launcher']); assert.equal(r.hercules.version, '1.0.0'); assert.equal(r.restarting, true); assert.equal(f.spawned.length, 1);
+  assert.equal((await f.herc.inspect(root, { gameMarker: marker })).status, 'ready');
+});
+
+test('one job: a runtime that does not pass its check (the verification the old notice asked for) fails the HERCULES step; the launcher is not handed over', async (t) => {
+  const bad = fs.readFileSync(path.join(HPKG, 'hercules-runtime.js'), 'utf8').replace("'use strict';", "'use strict'; if (;");
+  const pkg = JSON.parse(fs.readFileSync(path.join(HPKG, 'hercules.json'), 'utf8'));
+  const crypto = await import('node:crypto');
+  pkg.files = pkg.files.map((f) => (f.path === 'hercules-runtime.js' ? { ...f, size: Buffer.byteLength(bad), sha256: crypto.createHash('sha256').update(bad).digest('hex') } : f));
+  const server = await new MockServer(await tmpdir('so-hsrv')).start();
+  t.after(() => server.stop());
+  const root = path.join(await tmpdir('so-hwork'), 'Game');
+  await makeRelease(server, { tag: 'v33', round: 33, serial: 100, files: { ...GAME(33), ...herculesFiles({ 'hercules/hercules-runtime.js': bad, 'hercules/hercules.json': JSON.stringify(pkg) }) }, launcherLatest: '1.5.0', launcherPackages: SETUP_PKG() });
+  const f = await newFlow(server, root);
+  const manifest = await f.mgr.fetchManifest();
+  let err;
+  try { await f.flow.run({ kind: 'install', root, manifest, launcherInfo: manifest.launcher }); } catch (e) { err = e; }
+  assert.equal(err.code, 'INIT_FAILED'); assert.equal(err.step, 'hercules'); assert.equal(err.bootstrap, true);
+  assert.equal(err.hercules.version, '1.0.0', 'the files themselves went in and verified');
+  assert.equal(f.spawned.length, 0); assert.equal(err.flow.restarting, false);
+});
+
+test('one job without the game: "Repair HERCULES" (kind hercules) also brings the launcher the release carries; nothing to install for the game', async (t) => {
+  const s = await setup(t);
+  await installBoth(s);
+  await makeRelease(s.server, { tag: 'v33b', round: 33, serial: 100, files: { ...GAME(33), ...herculesFiles() }, launcherLatest: '1.5.0', launcherPackages: SETUP_PKG() });
+  const f = await newFlow(s.server, s.root, { stateDir: s.mgr.o.stateDir });
+  const manifest = await f.mgr.fetchManifest();
+  s.server.log.length = 0;
+  const r = await f.flow.run({ kind: 'hercules', root: s.root, manifest, launcherInfo: manifest.launcher });
+  assert.deepEqual(r.steps, ['hercules', 'launcher']);
+  assert.equal(r.hercules.upToDate, true); assert.equal(r.game, null);
+  assert.equal(s.server.hits(/content-/).length, 0, 'nothing of the game or HERCULES fetched');
+  assert.equal(f.spawned.length, 1); assert.equal(r.restarting, true);
 });

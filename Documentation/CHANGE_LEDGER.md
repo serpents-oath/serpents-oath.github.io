@@ -18,6 +18,121 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   balance.js, her state unchanged, Esc skips, no page errors. Previews: `previews/jobtrailers.png`, `jobtrailer-<job>.webm`.
 - **Note:** `js/online/startisle/masterdemo.js` is left in place but the island no longer calls it.
 
+## 2026-11-07 — Online world save survives a lost answer (branch `save1`, audit F-13-01 / batch B-13-A)
+- **Changed:** `js/online/play.js` `onlineSession.send`: each world save now carries a small `saveTag` key in the world (the
+  server keeps unknown keys; no protocol or DB change). A save that fails with TIMEOUT / NETWORK is "unsure"; before the next
+  save (and on a STALE_REV with unsure saves outstanding) the row is read once (`characters?select=rev,world`, as stats.js
+  does): rev equal = nothing committed, carry on; rev + 1 with one of our tags = our own save landed, adopt the rev and save
+  again; anything else = another writer, latch `stale` with the existing toast as before. A plain STALE_REV with nothing
+  outstanding still latches at once. New `tests/save_ambiguous.mjs`.
+- **Why:** the audit: a committed save whose response is lost kept the old rev, the next save was refused, `stale` latched and
+  every later save (items, quests, position, the save on leaving) was skipped for the rest of the session.
+- **Not done:** B-13-B (a new "used on another device" notice, `rt.disconnect()`): a real stale already shows the existing
+  STALE_REV toast; rewording or disconnecting changes existing behaviour/text, left for Roy.
+- **Verification:** see the commit message / report.
+
+## 2026-11-07 — Launcher: one update flow, the launcher's own update and HERCULES inside the update (branch `launcherupd`, base a14f652)
+- **Changed:** `launcher/app/lib/updateflow.js` (new): `UpdateFlow.run({ kind, root, manifest, launcherInfo, ... })`, one job
+  with one event stream: the game's files (`install.js`, unchanged), then HERCULES (`hercules.js install`, now followed by the
+  runtime check `bootstrap` that the old completion notice made the player run), then the launcher itself (`selfupdate.js`:
+  download + verification against the signed manifest, wait for an open game window, hand-over, restart) when the release's
+  signed launcher block names a newer launcher this one can become here. Kinds: install / update / repair / hercules /
+  launcher (the launcher alone: a launcher-only release, or a launcher below `launcher.minimum` with no manifest at all).
+  `main.js`: `runJob` runs every job through the flow (`updateLauncher()` and the `launcher-update` prompt are gone; the
+  action now runs the launcher-only job as the banner's Try again after a failure); `launcherUpdateAvailable()`; UPDATE and
+  "update automatically" also cover the launcher-only and too-old cases (a self-update that did not take is never retried
+  by itself); the success-only `herculesNotice` is no longer set (state `herculesNotice` cleared); a failed runtime check
+  sets the existing 'failed' repair notice; `hercules.js install()` also returns `info`. `ui/launcher.js`: no "Update
+  launcher" button (the banner informs), UPDATE for the launcher alone / too old (with "Play version N"), the launcher step
+  in the status line and a third item in the step strip (`index.html` `#ph-launcher`), "Restarting to finish the update…".
+  `ui/i18n.js`: `ph_launcher`, `sub_update_launcher`, `s_launcher_update`, reworded `b_su_ready` / `b_su_needed` /
+  `s_su_restart` (he/en/es). `docs/launcher-architecture.md` § 5.
+- **Why:** Roy 07.11: "in the launcher there is no need to ask to update the launcher; it must happen together with the
+  update, period, including the anti-cheat."
+- **Verification:** `launcher/test/install.test.mjs` 25/25 (+3: game → HERCULES → launcher in one run with the order of
+  events and the hand-over; the launcher step waits for the open game; a failed launcher step leaves the game and HERCULES in
+  place and names the step; a launcher that cannot update here is skipped and reported), `hercules.test.mjs` 13/13 (+3: a
+  HERCULES failure still blocks and the launcher step never runs; a runtime that fails its check fails the job; Repair
+  HERCULES carries the launcher), `selfupdate.test.mjs` 20/20 (+3: launcher.minimum enforcement end to end; launcher-only and
+  the cannot-update-here codes; the real page in headless Chromium never shows an "Update launcher" button in any state,
+  UPDATE carries it, the restart line, no notice after a finished job, he/es), `minsize.test.mjs` and `music.test.mjs`
+  (headless Chromium) pass with the new screens; the other launcher unit tests pass. Electron e2e (`e2e-selfupdate.mjs`
+  rewritten for the one flow, `e2e.mjs`, `e2e-buttons.mjs`, `e2e-hercules.mjs` expect no notice) could not run here (no
+  Electron). No version bump (Roy decides).
+## 2026-11-07 — Starting island: leave early for 500 drachma, the island's own map, four masters (branch `isle2`, base a14f652)
+- **Changed (1, the early boat):** `js/online/startisle/index.js` talkBoatman: whenever the letter quest is not at its boat step
+  (and she has not crossed) Nausithous names the fare on his label ("Sail to Elaia (500 drachma)") and his talk offers
+  "Pay 500 drachma and sail" / "Not yet"; with less than 500 he refuses in words and nothing changes. `voyage.js` sail({early})
+  + `EARLY_FARE` 500: the same crossing; the server's `start_isle_depart_early` (new migration
+  `server/supabase/migrations/20261129130000_start_isle_depart_early.sql`, a sibling of `start_isle_depart`, which is untouched;
+  config `start_isle.early_cost` 500) checks the purse (ISLE_NOT_ENOUGH) and takes the fare in the statement that moves her
+  (flags.si.left / early / fare); the page then syncs its purse through the progress report. Without the function (not applied
+  yet) the page takes the fare itself and the progress report carries it. `setup.sql` regenerated. The free crossing with the
+  letter is exactly as before. Texts he/en/es in `content.js`.
+- **Changed (2, the map on the island):** `js/maps.js`: the painter shared (`makeRaster` / `sampleRasterRow` / `paintRaster`,
+  the mainland map's own output unchanged) and an island raster (512 px over the island's 1.6 km bounds, its roads only,
+  painted in slices while she is there); `isleShown()`, `options()` returns the island image / bounds / marks (only the
+  island's: village, Skala, the Circle, the watch-post, the quest marks, her arrow; no mainland, no fog; zoom 1 = whole) and
+  `bounds` is a getter (waypoint / party layers follow). `js/main.js` openMap no longer refuses on the island (the "on no map"
+  toast and `TX.noMap` gone); `index.js` registers the village as a place (`si_village`, kind village); `guide.js` GX.map tip
+  reworded. Off the island nothing changes.
+- **Changed (3, four masters):** `content.js` MASTERS: Circe alone for the mage (Iaso gone from the island); her second line
+  names the heal too; `masterdemo.js` demoReel: the mage's whole first page (the heal among it; ASCLEPIUS list gone);
+  `build.js` DAIS four daises 90° apart (45/135/225/315, the way in open), four path colours, four flame colours; every
+  "five" text now "four" (the Circle's subtitle, Kleon's words, the quest 'Four Paths' and its steps, mastersAll, metN "n of
+  4", the guide's circle tip). The quest id, the job choice and the mage's path choice (the halls) are unchanged.
+- **Why:** Roy 07.11: "an option to leave the first island early... it simply costs 500 money"; "it must be possible to open the
+  MAP on the island; it simply shows only the map of the current island"; "the preview of all the professions: not 5, only
+  4; no need to show the two options of the wizard".
+- **Verification:** `tests/startisle_early_sql.mjs` (new, local Postgres) 20/0; `tests/startisle_sql.mjs` 16/0;
+  `node server/supabase/make-setup.mjs --check` ok; `tests/startisle_isle2.mjs` (new: the three asks in one Chromium);
+  21/0 (early boat, island map, four masters, one Chromium at a time on a load-55 machine); `startisle_existing` 12/0;
+  `startisle_spawns` 9/0 and `startisle_guide` 16/0 (each failed one timing check on the first run under load, passed on
+  the rerun); `startisle_flow` (updated for four masters and the island map) 43/1 on its one run: "kallimachos: the basic
+  attack plays its combo" (a 1 s pose sampler, load), not rerun (the test takes ~25 min). Preview: `previews/isle2.png`.
+## 2026-11-07 — Vet the blows other pages send to my hero, audit F-03-01 / F-03-06 (branch `sec1`, base a14f652)
+- **Changed:** `js/online/hitguard.js` (new, pure): `vetHit` + per-sender token bucket. `js/online/authority.js` `takeHits` runs every
+  entry addressed to my hero through it: the sender must be a player I know in my zones (presence), within 320 m of the blow's origin,
+  of me and of the monster I hold; per-blow base capped at `monsterDmgLevel(L) x 400` (was 1e7; L = the blow's level held to the
+  highest level this page knows + 60, `underLevelMul` kept); 60 blows/s per sender (burst 120); the lethal pierce+boss path
+  (`maxHp+40`) also needs its origin within 160 m of me; knock (+-60) and slow (<=.7, <=12 s) clamped. A failed entry is dropped
+  silently and counted in `g.netAuth.stats.drop` (`peer`, `rate`, `range`). `tests/sec_takehits.mjs` (new).
+- **Why:** audit F-03-01 (any signed peer could kill any player with one message) and F-03-06; receiver-side only, honest runners
+  always satisfy every bound, no kicks, no server change.
+- **Not done (needs Roy / not small):** the same trust in `p.d` (damage to monsters I run) and `mk` kills; zone-channel membership
+  (F-01-02, server); protocol version gate (F-01-03); everything in audit A (server/RLS/economy/backups) is server-side or changes
+  feel; a monster-known / runner-ownership check on `h` (a page can hold the monster late, so it would drop honest blows).
+- **Verification:** `tests/sec_takehits.mjs` 23/23 (13 unit, 10 on two pages); `tests/online_authority.mjs`: the machine ran at ~0.1 frames a second, so its fight checks (b, c, e, i, k) fail identically on untouched master a14f652; no check about takeHits regressed.
+## 2026-11-07 — Playtest v38 fixes: the watch-fire, EXP x1.2, attacks 20% slower, the dash, basic-attack VFX (branch `playtest2`, base a14f652)
+- **Changed:** (1) `js/online/startisle/build.js` buildRuins: the old tower's stump (16 stones at 3.2 m, .7 m colliders each)
+  closed the ring round the watch-fire's brazier, so the level-9 quest step could not be reached on foot; two stones of the
+  low west side (toward the road) are left out, a fallen doorway. (2) `js/pacing.js` LOW_BOOST 1.5 -> 1.2 (EXP up to level
+  10, main.js giveExp, campaign and online); `js/ui.js` the EXP bar's tooltip +20%; `server/supabase/migrations/
+  20261129120000_exp_low_boost_120.sql` replaces `private.exp_level_boost` (1.2 at level 10 and under; the anticheat's EXP
+  log divides by it), `setup.sql` regenerated; PROGRESSION.md. (3) `js/catalog.js` ATK_RATE .8 in ATK_SLOW (1.3 / .8): every
+  basic blow's move and the finisher's pause x1.25, every job and weapon, campaign and online, the player only; attack-speed
+  stats still multiply from there; the skills' cast gate (one basic blow) grows with it; the blow's damage is pinned (what
+  sizes a blow reads the cadence model at BLOW_SLOW 1.3: RB, blowOf, the skill-equal blow, the proc rate, `online/jobarms.js`
+  bow's close blow), only the displayed damage a second follows. (4) `js/weapons.js` SKILLS.dash range 7 -> 4.5 m, its
+  description (he/en/es); `js/skills.js` dash strikes only the first monster passed (nearest the start along the line), once a
+  cast. (5) `js/online/remotefx.js` basic: other players' MELEE basic blows online showed nothing but the pose (only a bow's
+  arrow and a wand's orb were drawn): a short swing arc in the weapon's trail colours on the move's hit frame; `kinds()` for
+  the tests.
+- **Why:** Roy 07.11 after version 38: "the fire quest is impossible, it is exactly inside a blocked stone circle"; "EXP up to
+  level 10 120% instead of 150%"; "make the attacks 20% slower"; "the DASH must be shorter and must not hit several monsters
+  together"; "sometimes you don't see the VFX of the normal attacks".
+- **Verification:** new `tests/startisle_fire.mjs` 6/6 (a grid path with her radius from 9 m west reaches the brazier, she
+  walks in with moveBy, the game offers the watch-fire, lighting it moves the quest on; 0/4 before the fix), `attack_rate.mjs`
+  26/26, `attack_vfx.mjs` 58/58 (ten weapons x campaign/online x standing/walking x press cadence x a wolf in front: every blow
+  of hers drew its trail or ring; the shield bash cuts none by design), `dash_skill.mjs` 10/10; existing `quest_exp.mjs`
+  formula+sql 14/14 and game 20/20 (local Postgres), `anticheat.mjs sql` 118/1 (the one failure is its stale allowlist of
+  migration names after the rules, failing on master too), `attack_speed.mjs` 17/17 (the bow's combo 2.1 -> 2.58 s, every
+  weapon within 7% of it), `motion.mjs` 26/26, `remote_vfx.mjs` 17/17, `skill_economy.mjs` model/curve/sources/pace 25/25,
+  `startisle_flow.mjs` (see the hand-back). `make-setup.mjs --check` clean. Preview: `previews/playtest2.png`.
+- **Not changed:** the skills_v2 catalogue's own dashes (different skills), the charged strike's length, monsters' attack
+  speed, the island's quest EXP (expMul) — with x1.2 she reaches the letter's level 8 a little later (the flow test's extra
+  kills), a question for Roy.
+
 ## 2026-11-07 — Trailer music in the launcher, with a mute button (branch `trailer`, base eb0df59)
 - **Changed:** `tools/trailer-music.mjs` (new): the trailer track as code, rendered offline through WebAudio in Chromium
   (OfflineAudioContext, 48 kHz stereo, compressor + lookahead limiter, peaks at -1 dBFS, a 3 s tail folded onto the start

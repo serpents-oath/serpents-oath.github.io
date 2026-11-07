@@ -4,7 +4,7 @@
 //      and that each one puts pieces in B's world (generic, from the skill's data; nothing of the skill's own code runs)
 //   2. real casts on A over the wire (a sample of every job's skills, a legacy one of each kind, an on-the-move one): B draws the
 //      same skill id; B's hero, mana, cooldowns, monsters' HP and allies are untouched (visual only: no damage)
-//   3. ranged basic blows (a bow's arrow, a wand's orb) draw a projectile on B
+//   3. ranged basic blows (a bow's arrow, a wand's orb) draw a projectile on B; a melee blow a swing arc (Roy 07.11)
 //   4. budget: pieces never pass RFX.maxPieces, casts per second are capped, one past 45 m or an unknown id draws nothing
 //   5. the line over A on B: the name only (no HP bar), 18 px or more
 //   PORT=11930 node tests/remote_vfx.mjs      (serves this folder itself on PORT)
@@ -200,13 +200,13 @@ const basic = await B.page.evaluate(async (idA) => {
   const find = (style) => { for (const id of [...Object.keys(W.WEAPONS), ...(__g.jobArms?.NAMED || []).map((n) => __g.jobArms.namedId(n.id))]) { const w = W.WEAPONS[id] || W.forgedWeapon(id); if (w?.style === style) return id; } return null; };
   const out = {}, w0 = a.weapon;
   for (const [k, style, combo] of [['bow', 'bow', 0], ['wand', 'wand', 0], ['staff3', 'staff', 2], ['staff1', 'staff', 1], ['sword', 'blade', 0]]) {
-    const id = find(style); a.weapon = id; fx.clear(); const r = id ? fx.basic(a.id, a, combo, .5) : 'noweapon'; out[k] = { id, r, live: fx.live() };
+    const id = find(style); a.weapon = id; fx.clear(); const r = id ? fx.basic(a.id, a, combo, .5) : 'noweapon'; const K = fx.kinds(); out[k] = { id, r, live: fx.live(), arc: K.arc || 0, orb: K.orb || 0 };
   }
   a.weapon = w0; fx.clear(); return out;
 }, ID.A);
 console.log('      basic:', JSON.stringify(basic));
 ok('3. a bow draws an arrow, a wand an orb, a staff\'s third blow an orb', basic.bow.r === true && basic.bow.live > 0 && basic.wand.r === true && basic.staff3.r === true, basic);
-ok('3. a staff\'s first blow and a melee weapon draw no projectile', basic.staff1.r === false && (basic.sword.r === false || basic.sword.r === 'noweapon'), basic);
+ok('3. a staff\'s first blow and a melee weapon draw a swing arc (Roy 07.11; no projectile)', basic.staff1.r === true && basic.staff1.live > 0 && basic.sword.r === true && basic.sword.live > 0 && basic.sword.arc > 0 && basic.sword.orb === 0, basic);
 
 // ======================================================== 4. budget
 await sleep(1300); // (the per-second window of the catalog pass runs out)

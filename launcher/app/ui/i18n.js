@@ -372,7 +372,7 @@ Object.assign(window.SO_TEXT.es, {
 // ---------- HERCULES Anti-Cheat (the install phase, the launch gate, the completion notice). The Hebrew is the brief's own
 // copy where it gives one (HERCULES_ANTICHEAT_LAUNCH_FLOW.md, sections 2 and 6). ----------
 Object.assign(window.SO_TEXT.en, {
-  ph_game: 'Game installation', sub_online: 'Online beta: play with others',
+  ph_game: 'Game installation', ph_launcher: 'Launcher update', sub_online: 'Online beta: play with others',
   s_h_verify: 'HERCULES Anti-Cheat: checking the installed protection files…', s_h_download: 'HERCULES Anti-Cheat: downloading the protection files…',
   s_h_install: 'HERCULES Anti-Cheat: installing…', s_h_check: 'HERCULES Anti-Cheat: verifying the installation…',
   s_l_check: 'HERCULES Anti-Cheat: checking the game and protection files…', s_l_ready: 'HERCULES is ready. Starting the game…', s_l_starting: 'Starting the game…',
@@ -406,7 +406,7 @@ Object.assign(window.SO_TEXT.en, {
   prob: { missing: 'missing', size: 'wrong size', hash: 'changed (SHA-256 does not match)', signature: 'signature check failed', list: 'not as the package lists it', invalid: 'not valid', unsafe: 'unsafe path' },
 });
 Object.assign(window.SO_TEXT.he, {
-  ph_game: 'התקנת המשחק', sub_online: 'בטא אונליין: משחק עם אחרים',
+  ph_game: 'התקנת המשחק', ph_launcher: 'עדכון המשגר', sub_online: 'בטא אונליין: משחק עם אחרים',
   s_h_verify: 'HERCULES Anti-Cheat: בודקים את קובצי ההגנה המותקנים…', s_h_download: 'HERCULES Anti-Cheat: מורידים את קובצי ההגנה…',
   s_h_install: 'HERCULES Anti-Cheat: מתקינים…', s_h_check: 'HERCULES Anti-Cheat: מאמתים את ההתקנה…',
   s_l_check: 'HERCULES Anti-Cheat: בודקים את קובצי המשחק וההגנה…', s_l_ready: 'HERCULES מוכן. מפעילים את המשחק…', s_l_starting: 'מפעילים את המשחק…',
@@ -440,7 +440,7 @@ Object.assign(window.SO_TEXT.he, {
   prob: { missing: 'חסר', size: 'גודל שגוי', hash: 'שונה (ה-SHA-256 לא תואם)', signature: 'בדיקת החתימה נכשלה', list: 'לא כפי שרשום בחבילה', invalid: 'לא תקין', unsafe: 'נתיב לא בטוח' },
 });
 Object.assign(window.SO_TEXT.es, {
-  ph_game: 'Instalación del juego', sub_online: 'Beta en línea: juega con otros',
+  ph_game: 'Instalación del juego', ph_launcher: 'Actualización del lanzador', sub_online: 'Beta en línea: juega con otros',
   s_h_verify: 'HERCULES Anti-Cheat: comprobando los archivos de protección instalados…', s_h_download: 'HERCULES Anti-Cheat: descargando los archivos de protección…',
   s_h_install: 'HERCULES Anti-Cheat: instalando…', s_h_check: 'HERCULES Anti-Cheat: verificando la instalación…',
   s_l_check: 'HERCULES Anti-Cheat: comprobando los archivos del juego y de la protección…', s_l_ready: 'HERCULES está listo. Abriendo el juego…', s_l_starting: 'Abriendo el juego…',
@@ -474,17 +474,19 @@ Object.assign(window.SO_TEXT.es, {
   prob: { missing: 'falta', size: 'tamaño incorrecto', hash: 'modificado (el SHA-256 no coincide)', signature: 'falló la comprobación de la firma', list: 'no coincide con la lista del paquete', invalid: 'no válido', unsafe: 'ruta no segura' },
 });
 
-// ---------- the launcher's own update (launcher 1.4.0+: "Update launcher" installs it and restarts by itself) ----------
+// ---------- the launcher's own update (launcher 1.4.0+; Roy 07.11: a step of the one update job, never a question; the
+// launcher restarts by itself to finish the update) ----------
 Object.assign(window.SO_TEXT.en, {
   e_SU_HASH_MISMATCH: 'The downloaded launcher failed its security check (SHA-256), so it was not installed. Your current launcher still works.',
   e_SU_HTTP: 'The new launcher could not be downloaded from the release. Try again, or get it from the website.',
   a_update_launcher: 'Update launcher', a_su_retry: 'Try again', b_launcher_needed_v: 'The latest version of the game needs launcher {v}. Get it from the website.',
-  b_su_ready: 'A new launcher ({v}) is ready. Update it here; the launcher restarts by itself.',
-  b_su_needed: 'The latest version of the game needs launcher {v}. Update it now; the launcher restarts by itself.',
+  b_su_ready: 'The update brings launcher {v}. It installs with the update and the launcher restarts by itself.',
+  b_su_needed: 'The latest version of the game needs launcher {v}. UPDATE installs it and the launcher restarts by itself.',
+  sub_update_launcher: 'Launcher {v} is ready', s_launcher_update: 'Launcher {v} is out. Press UPDATE to install it; the launcher restarts by itself.',
   b_su_close_game: 'Launcher {v} is ready. Close the game to update the launcher.',
   b_su_busy: 'Updating the launcher to {v}. It restarts by itself when it is ready.',
   b_su_done: 'The launcher was updated to {v}.',
-  s_su_download: 'Downloading launcher {v}…', s_su_prepare: 'Checking and preparing launcher {v}…', s_su_restart: 'Restarting with the new launcher…',
+  s_su_download: 'Downloading launcher {v}…', s_su_prepare: 'Checking and preparing launcher {v}…', s_su_restart: 'Restarting to finish the update…',
   e_SU_ERROR: 'The launcher could not update itself. Your current launcher still works; you can get the new one from the website.',
   e_SU_NOT_APPLIED: 'The last launcher update did not finish, so your launcher was kept as it was. Try again, or get it from the website.',
   e_SU_READONLY: 'The launcher is in a folder it cannot change (for example opened straight from the download). Get the new launcher from the website.',
@@ -499,12 +501,13 @@ Object.assign(window.SO_TEXT.he, {
   e_SU_HASH_MISMATCH: 'המשגר שהורד לא עבר את בדיקת האבטחה (SHA-256), ולכן לא הותקן. המשגר הנוכחי ממשיך לעבוד.',
   e_SU_HTTP: 'לא הצלחנו להוריד את המשגר החדש מהגרסה. נסו שוב, או הורידו אותו מהאתר.',
   a_update_launcher: 'לעדכן את המשגר', a_su_retry: 'לנסות שוב', b_launcher_needed_v: 'הגרסה האחרונה של המשחק דורשת משגר {v}. אפשר להוריד אותו מהאתר.',
-  b_su_ready: 'משגר חדש ({v}) מוכן. אפשר לעדכן אותו כאן; המשגר יופעל מחדש מעצמו.',
-  b_su_needed: 'הגרסה האחרונה של המשחק דורשת משגר {v}. עדכנו אותו עכשיו; המשגר יופעל מחדש מעצמו.',
+  b_su_ready: 'העדכון כולל את משגר {v}. הוא מותקן יחד עם העדכון והמשגר מופעל מחדש מעצמו.',
+  b_su_needed: 'הגרסה האחרונה של המשחק דורשת משגר {v}. עדכון מתקין אותו והמשגר מופעל מחדש מעצמו.',
+  sub_update_launcher: 'משגר {v} מוכן', s_launcher_update: 'יצא משגר {v}. לחצו על עדכון כדי להתקין אותו; המשגר יופעל מחדש מעצמו.',
   b_su_close_game: 'משגר {v} מוכן. סגרו את המשחק כדי לעדכן את המשגר.',
   b_su_busy: 'המשגר מתעדכן לגרסה {v}. הוא יופעל מחדש מעצמו כשיהיה מוכן.',
   b_su_done: 'המשגר עודכן לגרסה {v}.',
-  s_su_download: 'מוריד את משגר {v}…', s_su_prepare: 'בודק ומכין את משגר {v}…', s_su_restart: 'מפעיל מחדש עם המשגר החדש…',
+  s_su_download: 'מוריד את משגר {v}…', s_su_prepare: 'בודק ומכין את משגר {v}…', s_su_restart: 'מפעיל מחדש כדי להשלים את העדכון…',
   e_SU_ERROR: 'המשגר לא הצליח לעדכן את עצמו. המשגר הנוכחי ממשיך לעבוד; אפשר להוריד את החדש מהאתר.',
   e_SU_NOT_APPLIED: 'העדכון האחרון של המשגר לא הסתיים, ולכן המשגר נשאר כפי שהיה. נסו שוב, או הורידו אותו מהאתר.',
   e_SU_READONLY: 'המשגר נמצא בתיקייה שהוא לא יכול לשנות (למשל כשנפתח ישר מההורדה). אפשר להוריד את המשגר החדש מהאתר.',
@@ -519,12 +522,13 @@ Object.assign(window.SO_TEXT.es, {
   e_SU_HASH_MISMATCH: 'El lanzador descargado no superó la comprobación de seguridad (SHA-256), así que no se instaló. Tu lanzador actual sigue funcionando.',
   e_SU_HTTP: 'No se pudo descargar el nuevo lanzador. Reinténtalo o descárgalo de la web.',
   a_update_launcher: 'Actualizar lanzador', a_su_retry: 'Reintentar', b_launcher_needed_v: 'La última versión del juego necesita el lanzador {v}. Descárgalo de la web.',
-  b_su_ready: 'Hay un lanzador nuevo ({v}) listo. Actualízalo aquí; el lanzador se reinicia solo.',
-  b_su_needed: 'La última versión del juego necesita el lanzador {v}. Actualízalo ahora; el lanzador se reinicia solo.',
+  b_su_ready: 'La actualización incluye el lanzador {v}. Se instala con la actualización y el lanzador se reinicia solo.',
+  b_su_needed: 'La última versión del juego necesita el lanzador {v}. ACTUALIZAR lo instala y el lanzador se reinicia solo.',
+  sub_update_launcher: 'El lanzador {v} está listo', s_launcher_update: 'Ha salido el lanzador {v}. Pulsa ACTUALIZAR para instalarlo; el lanzador se reinicia solo.',
   b_su_close_game: 'El lanzador {v} está listo. Cierra el juego para actualizar el lanzador.',
   b_su_busy: 'Actualizando el lanzador a {v}. Se reinicia solo cuando esté listo.',
   b_su_done: 'El lanzador se actualizó a {v}.',
-  s_su_download: 'Descargando el lanzador {v}…', s_su_prepare: 'Comprobando y preparando el lanzador {v}…', s_su_restart: 'Reiniciando con el nuevo lanzador…',
+  s_su_download: 'Descargando el lanzador {v}…', s_su_prepare: 'Comprobando y preparando el lanzador {v}…', s_su_restart: 'Reiniciando para terminar la actualización…',
   e_SU_ERROR: 'El lanzador no pudo actualizarse. Tu lanzador actual sigue funcionando; puedes descargar el nuevo de la web.',
   e_SU_NOT_APPLIED: 'La última actualización del lanzador no terminó, así que tu lanzador se quedó como estaba. Reinténtalo o descárgalo de la web.',
   e_SU_READONLY: 'El lanzador está en una carpeta que no puede modificar (por ejemplo, abierto directamente desde la descarga). Descarga el nuevo lanzador de la web.',

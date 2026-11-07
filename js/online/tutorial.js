@@ -249,7 +249,7 @@ export function runTutorial(g, S, o = {}) {
       S.give('potion_hp', 3); S.give('potion_mp', 2);
       S.exp(Math.round(questExp(1) * ONLINE_QUEST_EXP)); // (a level-1 quest by pacing.js questExp (Roy 2.11), x1.5 online as every quest: 473)
       F.tutDone = 1; delete F.tut;
-      g.startIsle?.afterTutorial?.(); // (the island's first quest: the five masters)
+      g.startIsle?.afterTutorial?.(); // (the island's first quest: the four masters)
       bounds.off();
       refresh(); save();
       hint(hints.next, 12000);

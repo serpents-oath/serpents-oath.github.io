@@ -52,10 +52,10 @@ await page.evaluate(async () => {
 ok('the quest list explained once the first quest is under way (ui.tip)', await tipped('si_quest'), await page.evaluate(() => ({ act: Object.keys(__g.quests.act), here: __g.startIsle.here() })));
 // ---- 2. the masters' '?' and the Circle
 await page.evaluate(async () => { const c = __g.startIsle.circle; await __g.teleport(c.x + 6, c.z + 14); });
-ok('at the Circle: the masters wear a gold "?" while the quest asks for them', await until(() => (__g.questFolk?.() || []).filter((p) => p.key !== 'si_lykon' && p.key !== 'si_phaedra' && p.questSign === '?').length === 5, null, 180), await page.evaluate(() => (__g.questFolk?.() || []).map((p) => [p.key, p.questSign])));
+ok('at the Circle: the masters wear a gold "?" while the quest asks for them', await until(() => (__g.questFolk?.() || []).filter((p) => p.key !== 'si_lykon' && p.key !== 'si_phaedra' && p.questSign === '?').length === 4, null, 180), await page.evaluate(() => (__g.questFolk?.() || []).map((p) => [p.key, p.questSign])));
 ok('the "?" is drawn by the townsfolk\'s own head marks', await until(() => (__g.quests.heads?.slots || []).some((s) => s.root.visible && s.cur?.kind === '?'), null, 60));
 ok('the Circle and the marks over heads explained', (await tipped('si_circle')) && (await tipped('si_signs')));
-// the five met: Phaedra's '?'
+// the four met: Phaedra's '?'
 const ph = await page.evaluate(async () => {
   const g = __g, F = (g.flags.si ||= {}), C = await import('/js/online/startisle/content.js'); F.met = {}; for (const m of C.MASTERS) F.met[m.key] = 1;
   g.quests.advanceExt('q_si_masters', 'masters');

@@ -3,7 +3,7 @@
 // at: it speaks through the game's own channels.
 //   * ui.tip (ui.js, once per key ever, Settings > Explanations turns them off): what a thing is, the first time it matters:
 //     a quest and the quest list, the '!' and '?' over heads, the masters, the marked monsters, levels, the satchel, the
-//     skills, the potions, the minimap (the big map is the mainland's), handing in, the boat, the arrival
+//     skills, the potions, the map (on the island it shows the island alone: Roy 07.11) and the minimap, handing in, the boat, the arrival
 //   * the toast: advice that changes with her, never more than one every few seconds: where to go at her level (the island's
 //     own areas and their levels), how the monsters of a hunt compare with her, a potion when her health is low
 //   * the gold '!' / '?' and the grey '?' over the island's people (Roy 06.11: a pulsing ring under them up to level 3) (Quests.drawSigns via g.questFolk) and the '!' on the minimap (quests.js
@@ -38,9 +38,9 @@ export const GX = {
   signs: () => L(`${B('!')} זהוב מעל ראש של מישהו: יש לו משימה חדשה בשבילך. גשי ולחצי ${B(key('interact', 'X', 'על כפתור הדיבור'))} כדי לדבר. ${B('?')} זהוב: סיימת, ואפשר לקבל ממנו את הפרס. ${B('?')} אפור: המשימה שלו עוד בדרך. ${B('חץ אדום')} מסמן מקום, חפץ או מפלצת של המשימה.`,
     `A gold ${B('!')} over someone's head: they have a new quest for you. Walk up and press ${B(key('interact', 'X', 'the talk button'))} to talk. A gold ${B('?')}: you are done, and they give you the reward. A grey ${B('?')}: their quest is still under way. A ${B('red arrow')} marks a place, a thing or a monster of the quest.`,
     `Un ${B('!')} dorado sobre la cabeza de alguien: tiene una misión nueva para ti. Acércate y pulsa ${B(key('interact', 'X', 'el botón de hablar'))} para hablar. Un ${B('?')} dorado: has terminado y te da la recompensa. Un ${B('?')} gris: su misión sigue en curso. Una ${B('flecha roja')} marca un lugar, un objeto o un monstruo de la misión.`),
-  circle: () => L(`במעגל עומדים חמישה ${B('מדריכים')}, אחד לכל דרך: לוחם, קשת, נוכל, מכשפה ומרפאה. דברי עם כל אחד ובחרי "לראות הדגמה" כדי לראות איך הדרך שלו נלחמת. שום דבר לא נבחר עכשיו: את הדרך בוחרים ברמה 10, ביבשה.`,
-    `Five ${B('masters')} stand in the Circle, one for each path: warrior, archer, rogue, mage and healer. Talk to each and choose "Watch a demonstration" to see how their path fights. Nothing is chosen now: you choose a path at level 10, on the mainland.`,
-    `En el Círculo hay cinco ${B('maestros')}, uno por camino: guerrero, arquero, pícaro, maga y sanadora. Habla con cada uno y elige "Ver una demostración" para ver cómo lucha su camino. No eliges nada ahora: el camino se elige a nivel 10, en tierra firme.`),
+  circle: () => L(`במעגל עומדים ארבעה ${B('מדריכים')}, אחד לכל מקצוע: לוחם, קשת, נוכל ומכשפה. דברי עם כל אחד ובחרי "לראות הדגמה" כדי לראות איך הדרך שלו נלחמת. שום דבר לא נבחר עכשיו: את הדרך בוחרים ברמה 10, ביבשה.`,
+    `Four ${B('masters')} stand in the Circle, one for each profession: warrior, archer, rogue and mage. Talk to each and choose "Watch a demonstration" to see how their path fights. Nothing is chosen now: you choose a path at level 10, on the mainland.`,
+    `En el Círculo hay cuatro ${B('maestros')}, uno por profesión: guerrero, arquero, pícaro y maga. Habla con cada uno y elige "Ver una demostración" para ver cómo lucha su camino. No eliges nada ahora: el camino se elige a nivel 10, en tierra firme.`),
   kill: () => L(`המפלצות שהמשימה מבקשת מסומנות ב${B('חץ אדום')} מעל הראש. רק הן נספרות, ורק בתוך האזור של המשימה. המונה ברשימת המשימות מראה כמה נשארו.`,
     `The monsters the quest asks for wear a ${B('red arrow')} over their heads. Only they count, and only inside the quest's area. The counter in the quest list shows how many are left.`,
     `Los monstruos que pide la misión llevan una ${B('flecha roja')} sobre la cabeza. Solo cuentan ellos, y solo dentro de la zona de la misión. El contador de la lista de misiones muestra cuántos quedan.`),
@@ -63,9 +63,9 @@ export const GX = {
   skills: () => L(`הכישורים שלך: ${B(key('skills', 'Y (החזיקי)', 'כפתור הכישורים'))}. כל כישור עולה מאנה וצריך זמן להיטען שוב. עוד כישורים תלמדי אחרי שתבחרי דרך.`,
     `Your skills: ${B(key('skills', 'Y (hold)', 'the skills button'))}. Each skill costs mana and needs a moment to charge again. You learn more once you choose a path.`,
     `Tus habilidades: ${B(key('skills', 'Y (mantén)', 'el botón de habilidades'))}. Cada habilidad cuesta maná y tarda un momento en recargarse. Aprenderás más cuando elijas camino.`),
-  map: () => L(`המפה הגדולה מכירה רק את היבשה. כאן, על פרוטה, השתמשי ב${B('מפה הקטנה')} בפינה: הסימן הזהוב הוא היעד שלך, ה-${B('!')} הם אנשים עם משימות.`,
-    `The big map only knows the mainland. Here on Prote, use the ${B('minimap')} in the corner: the gold mark is your goal, the ${B('!')} are people with quests.`,
-    `El mapa grande solo conoce tierra firme. Aquí, en Prote, usa el ${B('minimapa')} de la esquina: la marca dorada es tu destino, los ${B('!')} son personas con misiones.`),
+  map: () => L(`ה${B('מפה')} (${B(key('map', 'R3', 'כפתור המפה'))}) מראה כאן את פרוטה בלבד: הכפר, סקאלה, מעגל המדריכים והסימנים של המשימות. ב${B('מפה הקטנה')} בפינה הסימן הזהוב הוא היעד שלך, ה-${B('!')} הם אנשים עם משימות. היבשה תופיע כשתפליגי.`,
+    `The ${B('map')} (${B(key('map', 'R3', 'the map button'))}) shows Prote alone here: the village, Skala, the Circle of the Masters and the quest marks. On the ${B('minimap')} in the corner the gold mark is your goal, the ${B('!')} are people with quests. The mainland appears once you sail.`,
+    `El ${B('mapa')} (${B(key('map', 'R3', 'el botón del mapa'))}) muestra aquí solo Prote: la aldea, Skala, el Círculo de los Maestros y las marcas de las misiones. En el ${B('minimapa')} de la esquina la marca dorada es tu destino, los ${B('!')} son personas con misiones. Tierra firme aparecerá cuando zarpes.`),
   boat: () => L(`המכתב של ליקון הוא ל${B('כירון')}, שמחכה בכיכר של ${B('אליאה')}, ביבשה. כדי להגיע לשם צריך ${B('סירה')}: נאוסיתואוס מחכה בקצה המזח של סקאלה, והחץ מוביל אליו. ההפלגה היא בכיוון אחד: אי אפשר לחזור לפרוטה, אז סיימי קודם מה שאת רוצה כאן.`,
     `Lykon's letter is for ${B('Chiron')}, who waits on ${B("Elaia's")} square, on the mainland. To get there you need the ${B('boat')}: Nausithous waits at the end of Skala's pier, and the arrow leads to him. The crossing is one way: you cannot come back to Prote, so finish what you want here first.`,
     `La carta de Licón es para ${B('Quirón')}, que espera en la plaza de ${B('Elaia')}, en tierra firme. Para llegar necesitas la ${B('barca')}: Nausítoo espera al final del muelle de Skala, y la flecha lleva hasta él. El viaje es de ida: no se puede volver a Prote, así que termina antes lo que quieras aquí.`),

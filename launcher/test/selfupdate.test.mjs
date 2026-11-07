@@ -410,3 +410,165 @@ test('PowerShell script: every path is a literal (apostrophes and typographic qu
   assert.ok(ps.indexOf('for ($k = $pairs.Count - 1') > ps.indexOf('foreach ($x in $pairs)'));
   assert.ok(ps.includes("Remove-Item -LiteralPath 'C:\\L\\.so-update-old' -Recurse"));
 });
+
+// ---------- the one update job (lib/updateflow.js, Roy 07.11): the launcher alone, launcher.minimum, and no question asked ----------
+import { newFlow, herculesFiles, MockServer as MS2 } from './helpers.mjs';
+import { pathToFileURL } from 'node:url';
+import { loadPlaywright, chromiumPath, UI } from './ui-sweep.mjs';
+const GAME33 = { 'index.html': '<!doctype html><script src="hercules/hercules-runtime.js"></script>', 'game.js': 'window.R=33;' };
+
+test('launcher.minimum: below it the release is refused (LAUNCHER_TOO_OLD) and the job runs the launcher alone from the signed block that came with the refusal; from the new version on the release opens', async (t) => {
+  const server = await new MS2(await tmpdir('so-min')).start();
+  t.after(() => server.stop());
+  const setup = crypto.randomBytes(64 * 1024);
+  await makeRelease(server, { tag: 'v35', round: 35, serial: 500, files: { ...GAME33, ...herculesFiles() }, launcherMin: '1.5.0', launcherLatest: '1.5.0', launcherPackages: { 'SerpentsOath-Setup.exe': setup } });
+  const root = path.join(await tmpdir('so-min-game'), 'Game');
+  const old = await newFlow(server, root, { launcherVersion: '1.3.0' });
+  let refusal;
+  try { await old.mgr.fetchManifest(); } catch (e) { refusal = e; }
+  assert.equal(refusal.code, 'LAUNCHER_TOO_OLD', 'the game is not installed or updated by a launcher below the minimum');
+  assert.equal(refusal.launcher.latest, '1.5.0');
+  assert.ok(refusal.launcher.assets['win32-x64'].setup, 'the signed launcher block comes with the refusal');
+  // the job: no manifest, no game folder: the launcher step alone, handed over, restart
+  const ev = [];
+  old.flow.on('phase', (p) => ev.push(p));
+  const rec = [];
+  const r = await old.flow.run({ kind: 'launcher', root: null, manifest: null, launcherInfo: refusal.launcher, beforeHandover: (h) => rec.push(h.install.kind) });
+  assert.deepEqual(r.steps, ['launcher']); assert.equal(r.restarting, true); assert.equal(r.game, null); assert.equal(r.hercules, null);
+  assert.deepEqual(ev.map((e) => e.phase), ['downloading', 'restarting']); assert.ok(ev.every((e) => e.step === 'launcher'));
+  assert.deepEqual(rec, ['win-setup']);
+  assert.equal(old.spawned.length, 1); assert.equal(sha(fs.readFileSync(old.spawned[0].file)), sha(setup));
+  assert.ok(!fs.existsSync(root), 'nothing of the game was written');
+  // the same kind with a game installed and no manifest: still the launcher alone (the game's update follows after the restart)
+  // the new launcher: the release opens, and the job has nothing to do for the launcher
+  const fresh = await newFlow(server, root, { launcherVersion: '1.5.0' });
+  const m = await fresh.mgr.fetchManifest();
+  assert.equal(m.launcher.minimum, '1.5.0');
+  assert.deepEqual(await fresh.flow.launcherStep(m.launcher), { need: false, ok: false, code: null, to: '1.5.0', install: null });
+  await assert.rejects(fresh.flow.run({ kind: 'launcher', root, manifest: m, launcherInfo: m.launcher }), (e) => e.code === 'SU_UPTODATE' && e.step === 'launcher');
+  assert.equal(fresh.spawned.length, 0);
+});
+
+test('launcher-only: a release with nothing new for the game but a newer launcher runs the launcher step alone; where it cannot update itself the job says why and nothing is downloaded', async (t) => {
+  const server = await new MS2(await tmpdir('so-lo')).start();
+  t.after(() => server.stop());
+  await makeRelease(server, { tag: 'v33', round: 33, serial: 100, files: { ...GAME33, ...herculesFiles() }, launcherLatest: '1.3.0' });
+  const root = path.join(await tmpdir('so-lo-game'), 'Game');
+  const f = await newFlow(server, root);
+  await f.flow.run({ kind: 'install', root, manifest: await f.mgr.fetchManifest() });
+  await makeRelease(server, { tag: 'v33b', round: 33, serial: 100, files: { ...GAME33, ...herculesFiles() }, launcherLatest: '1.5.0', launcherPackages: { 'SerpentsOath-Setup.exe': crypto.randomBytes(30 * 1024) } });
+  const m = await f.mgr.fetchManifest();
+  assert.equal(m.serial, (await f.mgr.readMarker(root)).serial, 'the game is up to date');
+  server.log.length = 0;
+  const r = await f.flow.run({ kind: 'launcher', root, manifest: m, launcherInfo: m.launcher });
+  assert.deepEqual(r.steps, ['launcher']); assert.equal(r.restarting, true); assert.equal(f.spawned.length, 1);
+  assert.deepEqual(server.hits(/content-/), [], 'no game or HERCULES file fetched');
+  // cannot here: read-only / no package / a development run
+  const ro = await newFlow(server, root, { stateDir: f.mgr.o.stateDir, platform: 'darwin-arm64', install: { kind: 'unsupported', reason: 'READONLY' } });
+  await assert.rejects(ro.flow.run({ kind: 'launcher', root, manifest: m, launcherInfo: m.launcher }), (e) => e.code === 'SU_READONLY' && e.step === 'launcher');
+  const mac = await newFlow(server, root, { stateDir: f.mgr.o.stateDir, platform: 'darwin-arm64', install: { kind: 'mac-app', assetKind: 'zip', bundle: '/A/x.app', appDir: '/A' } });
+  await assert.rejects(mac.flow.run({ kind: 'launcher', root, manifest: m, launcherInfo: m.launcher }), (e) => e.code === 'SU_NO_PACKAGE');
+  assert.equal(ro.spawned.length + mac.spawned.length, 0);
+  assert.equal(server.hits(/SerpentsOath-Setup/).length, 1, 'only the one real run downloaded the package');
+});
+
+// the real launcher page (app/ui) in headless Chromium: no "Update launcher" question anywhere, the launcher's update is
+// UPDATE's / the job's; the restart line; no HERCULES notice after a finished job (as test/music.test.mjs loads it)
+const pw = await loadPlaywright();
+const UISKIP = pw ? false : 'playwright is not installed';
+const uiModel = (over = {}) => ({
+  phase: 'ready',
+  install: { status: 'ready', dir: 'C:\\Games\\SerpentsOath', round: '37', tag: 'v37', serial: 5, problems: 0 },
+  remote: { state: 'ok', round: '37', tag: 'v37', serial: 5, dlSize: 412345678, size: 500000000, error: null },
+  job: null, game: { running: false, launching: false, error: null, mode: null },
+  hercules: { status: 'ready', code: null, version: '1.2.0', problems: [], detail: null },
+  launch: { state: 'IDLE', mode: null, error: null, progress: null, busy: false },
+  herculesNotice: null,
+  launcher: { version: '1.5.0', latest: '1.6.0', updateAvailable: true, tooOld: false, self: { ok: true, code: null, kind: 'win-setup' }, error: null, result: null },
+  installPanel: null, settings: { autoUpdate: false, music: false }, notice: null, defaultDir: 'C:\\Games',
+  account: { status: 'signed-in', username: 'MedusaSlayer', email: 'a@b.co', storage: 'os', remember: true, terms: { version: '1', minAge: 13 } },
+  ...over,
+});
+const UISTUB = ({ model, lang }) => {
+  try { localStorage.setItem('so-launcher-lang', lang); localStorage.setItem('serpents-oath-lang', lang); } catch { /* none */ }
+  let cb = null;
+  window.__push = (m) => cb && cb(m);
+  window.__actions = [];
+  window.soLauncher = {
+    hello: async () => ({ version: '1.5.0', platform: 'win32-x64', locale: 'en', systemLangs: [], clips: [], mediaBase: '', test: false, model }),
+    news: async () => ({ source: 'none', entries: [] }),
+    action: async (name, arg) => { window.__actions.push([name, arg]); return { ok: true }; }, win: () => {}, auth: async () => ({ ok: true }), setLang: () => {},
+    onModel: (f) => { cb = f; }, onWin: () => {},
+  };
+};
+const seen = (page) => page.evaluate(() => ({
+  primary: document.querySelector('#primary-t').textContent, sub: document.querySelector('#primary-s').textContent, kind: document.querySelector('#primary').dataset.kind, disabled: document.querySelector('#primary').disabled,
+  status: document.querySelector('#status-text').textContent, acts: [...document.querySelectorAll('#st-acts button')].map((b) => b.dataset.a),
+  banner: { hidden: document.querySelector('#banner').hidden, text: document.querySelector('#banner span')?.textContent || '', buttons: [...document.querySelectorAll('#banner button')].map((b) => b.dataset.a || b.textContent), state: document.querySelector('#banner').dataset.state },
+  notice: !document.querySelector('#hnotice').hidden, hmodal: !document.querySelector('#hmodal').hidden,
+  phases: !document.querySelector('#phases').hidden, ph: ['#ph-game', '#ph-herc', '#ph-launcher'].map((s) => { const li = document.querySelector(s); return li.hidden ? '-' : li.dataset.st; }),
+  anyLauncherUpdateButton: !!document.querySelector('button[data-a=launcher-update]'),
+}));
+
+test('the page never asks to update the launcher: UPDATE carries it (game update, launcher-only, too old), the banner only informs, the job shows the launcher step and "restarting to finish"; no HERCULES notice after a finished job', { skip: UISKIP, timeout: 120000 }, async () => {
+  const chromium = pw.chromium || pw.default.chromium;
+  const browser = await chromium.launch({ executablePath: chromiumPath(), args: ['--no-sandbox', '--allow-file-access-from-files'] });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1, bypassCSP: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(UISTUB, { model: uiModel(), lang: 'en' });
+    await page.goto(pathToFileURL(UI).href);
+    await page.waitForFunction(() => document.querySelector('#primary-t') && document.querySelector('#primary-t').textContent);
+    const show = async (m) => { await page.evaluate((x) => window.__push(x), m); return seen(page); };
+    // launcher-only (the game is up to date, the launcher is not): UPDATE for the launcher, an informative banner with no button, play-old chip
+    let s = await seen(page);
+    assert.equal(s.primary, 'UPDATE'); assert.equal(s.kind, 'update'); assert.equal(s.disabled, false); assert.match(s.sub, /Launcher 1\.6\.0/);
+    assert.equal(s.banner.hidden, false); assert.deepEqual(s.banner.buttons, []); assert.match(s.banner.text, /launcher 1\.6\.0/); assert.equal(s.banner.state, 'self');
+    assert.match(s.status, /Launcher 1\.6\.0 is out/); assert.deepEqual(s.acts, ['campaign']);
+    assert.equal(s.anyLauncherUpdateButton, false); assert.equal(s.notice, false);
+    // a game update too: UPDATE says the game's version, the banner still informs, still no button
+    s = await show(uiModel({ remote: { state: 'ok', round: '38', tag: 'v38', serial: 6, dlSize: 1e6, size: 2e6, error: null } }));
+    assert.equal(s.primary, 'UPDATE'); assert.match(s.sub, /38/); assert.deepEqual(s.banner.buttons, []); assert.equal(s.anyLauncherUpdateButton, false);
+    // too old for the release (launcher.minimum): UPDATE for the launcher, the installed version still playable, the banner marked as required with no button
+    s = await show(uiModel({ remote: { state: 'error', round: null, tag: null, serial: null, dlSize: null, size: null, error: 'LAUNCHER_TOO_OLD' }, launcher: { version: '1.5.0', latest: '1.6.0', updateAvailable: false, tooOld: true, self: { ok: true }, error: null, result: null } }));
+    assert.equal(s.primary, 'UPDATE'); assert.match(s.sub, /1\.6\.0/); assert.deepEqual(s.banner.buttons, []); assert.match(s.banner.text, /needs launcher 1\.6\.0/); assert.deepEqual(s.acts, ['campaign']);
+    // too old and no game installed: UPDATE (the launcher first), not a disabled DOWNLOAD
+    s = await show(uiModel({ install: { status: 'not-installed', dir: null, round: null, tag: null, serial: 0, problems: 0 }, hercules: { status: 'unknown' }, remote: { state: 'error', error: 'LAUNCHER_TOO_OLD' }, launcher: { version: '1.5.0', latest: '1.6.0', updateAvailable: false, tooOld: true, self: { ok: true }, error: null, result: null } }));
+    assert.equal(s.primary, 'UPDATE'); assert.equal(s.disabled, false); assert.deepEqual(s.banner.buttons, []);
+    // where it cannot update itself: the website's link, as before (the one button that is not a question)
+    s = await show(uiModel({ launcher: { version: '1.5.0', latest: '1.6.0', updateAvailable: true, tooOld: false, self: { ok: false, code: 'SU_NO_PACKAGE' }, error: null, result: null } }));
+    assert.equal(s.primary, 'CAMPAIGN'); assert.deepEqual(s.banner.buttons, ['launcher-site']);
+    // the job: the launcher step inside an update (three steps in the strip), its download, then the restart line
+    s = await show(uiModel({ job: { kind: 'update', step: 'launcher', steps: ['game', 'hercules', 'launcher'], phase: 'downloading', version: '1.6.0', done: 4e6, total: 9e6, speed: 2e6 } }));
+    assert.equal(s.primary, 'UPDATING'); assert.equal(s.phases, true); assert.deepEqual(s.ph, ['done', 'done', 'active']);
+    assert.match(s.status, /Downloading launcher 1\.6\.0/); assert.equal(s.banner.state, 'busy'); assert.deepEqual(s.banner.buttons, []);
+    s = await show(uiModel({ job: { kind: 'update', step: 'launcher', steps: ['game', 'hercules', 'launcher'], phase: 'restarting', version: '1.6.0', done: 0, total: 0 } }));
+    assert.equal(s.status, 'Restarting to finish the update…');
+    s = await show(uiModel({ job: { kind: 'launcher', step: 'launcher', steps: ['launcher'], phase: 'downloading', version: '1.6.0', done: 1, total: 9 } }));
+    assert.deepEqual(s.ph, ['-', '-', 'active'], 'launcher-only: only its own step in the strip');
+    s = await show(uiModel({ job: { kind: 'update', step: 'hercules', steps: ['game', 'hercules'], phase: 'hercules-check', done: 1, total: 9 } }));
+    assert.deepEqual(s.ph, ['done', 'active', '-'], 'no launcher step when the release carries none');
+    // a finished job: "Updated and verified.", no HERCULES notice, nothing to click
+    s = await show(uiModel({ launcher: { version: '1.6.0', latest: '1.6.0', updateAvailable: false, tooOld: false, self: null, error: null, result: null }, notice: { kind: 'ok', code: 'UPDATED', hercules: { version: '1.2.0', upToDate: false } } }));
+    assert.equal(s.status, 'Updated and verified.'); assert.equal(s.notice, false); assert.equal(s.banner.hidden, true); assert.equal(s.primary, 'CAMPAIGN');
+    // a failed HERCULES check still shows the existing repair notice
+    s = await show(uiModel({ herculesNotice: { stage: 'failed', code: 'INIT_FAILED', detail: 'x', problems: [] } }));
+    assert.equal(s.notice, true);
+    // a failed launcher step: the banner's error with Try again (the player's retry) and the website, as before
+    s = await show(uiModel({ launcher: { version: '1.5.0', latest: '1.6.0', updateAvailable: true, tooOld: false, self: { ok: true }, error: 'HASH_MISMATCH', result: null } }));
+    assert.equal(s.banner.state, 'error'); assert.deepEqual(s.banner.buttons, ['launcher-update', 'launcher-site']);
+    // Hebrew and Spanish: the same, in their words
+    await page.click('#lang'); await page.click('#lang-menu [data-l=he]');
+    s = await show(uiModel());
+    assert.equal(s.primary, 'עדכון'); assert.match(s.sub, /1\.6\.0/); assert.deepEqual(s.banner.buttons, []); assert.match(s.banner.text, /המשגר/);
+    s = await show(uiModel({ job: { kind: 'update', step: 'launcher', steps: ['game', 'hercules', 'launcher'], phase: 'restarting', version: '1.6.0', done: 0, total: 0 } }));
+    assert.equal(s.status, 'מפעיל מחדש כדי להשלים את העדכון…');
+    await page.click('#lang'); await page.click('#lang-menu [data-l=es]');
+    s = await show(uiModel());
+    assert.equal(s.primary, 'ACTUALIZAR'); assert.deepEqual(s.banner.buttons, []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await browser.close(); }
+});

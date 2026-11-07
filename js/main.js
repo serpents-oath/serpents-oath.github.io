@@ -2088,7 +2088,7 @@ function renderPortrait() {
 
 // ---------------- map and satchel ----------------
 function openMap() {
-  if (g.world.realm || g.startIsle?.here?.()) { ui.toast(t(g.world.realm ? TX.noMapHere : g.startIsle.noMap), 2500); return; } // (the starting island is on no map: online/startisle)
+  if (g.world.realm) { ui.toast(t(TX.noMapHere), 2500); return; } // (Roy 07.11: on the starting island the map opens too and shows the island alone: maps.js isleShown)
   g.map.open({
     onPick: (wp) => fastTravel(wp),
     onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap, { town: true }) : g.staff?.tpMode && staffAny() ? (x, z) => { const q = townSpot(g, x, z) || { x, z }; g.staff.logTp(q.x, q.z); mapTeleport(g, q.x, q.z, closeMap); } : null, // (STAFF: "/tp" alone, online/staff.js; the server logs it)

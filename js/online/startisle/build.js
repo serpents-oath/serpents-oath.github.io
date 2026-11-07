@@ -1,7 +1,8 @@
 // BETA ONLINE: Prote's buildings (Roy 05.11, starting-island-brief.md). Made from the game's own props (props.js PROPS,
 // citykit.js KIT) and the primitives of models.js, like the job halls (online/jobplaces.js buildHall):
-//   circle   the Circle of the Masters: a round paved floor, a ring of columns (some fallen), five daises with their path's
-//            banner, a flame of five colours on the altar in the middle, where the demonstrations play (masterdemo.js)
+//   circle   the Circle of the Masters: a round paved floor, a ring of columns (some fallen), four daises with their path's
+//            banner (Roy 07.11: four masters, one a profession; it was five), a flame of four colours on the altar in the
+//            middle, where the demonstrations play (masterdemo.js)
 //   ruins    the old watch-post on the eastern headland: the stump of a round tower, fallen columns, a broken arch, and the
 //            watch-fire's brazier (dark until she lights it: q_si_letter)
 //   skala    the harbour hamlet's plan (poi.js planHamlets calls it with the hamlet's own helpers): white houses, a stall, a
@@ -15,11 +16,11 @@ import { pierOf } from '../../startisle.js';
 
 const TAU = Math.PI * 2;
 export const CIRCLE = { r: 10, pad: 13, clear: 18, ring: 7.2, cols: 12, safe: 22 };
-// the five daises, by angle (degrees) round the middle from the way in (0, toward the road from the village), the way in
-// itself left open; each master stands on his
-export const DAIS = { iaso: 36, atalanta: 108, kallimachos: 180, autolycus: 252, circe: 324 };
-export const PATH_COLOR = { kallimachos: '#9e1b1b', atalanta: '#3f6b3a', autolycus: '#6a4a8a', circe: '#7a4ad8', iaso: '#3aa86a' };
-const FLAME = ['#ff5a2a', '#2fe060', '#a85cff', '#3a98ff', '#6ee07a'];
+// the four daises, evenly spaced (90 degrees apart), by angle (degrees) round the middle from the way in (0, toward the road
+// from the village), the way in itself left open; each master stands on his (Roy 07.11: four, not five)
+export const DAIS = { atalanta: 45, kallimachos: 135, autolycus: 225, circe: 315 };
+export const PATH_COLOR = { kallimachos: '#9e1b1b', atalanta: '#3f6b3a', autolycus: '#6a4a8a', circe: '#7a4ad8' };
+const FLAME = ['#ff5a2a', '#2fe060', '#a85cff', '#3a98ff'];
 
 // a feature's small builder: everything placed relative to (x, z), static parts baked, colliders and lamps collected
 function kit(g, x, z, name) {
@@ -75,14 +76,14 @@ export function buildCircle(g, c) {
     box(q, .9, .25, .9, '#d8d0b8', 0, .12, 0); cyl(q, .34, 4.2, '#efe9d8', 0, 2.35, 0, 12); box(q, .95, .3, .95, '#d8d0b8', 0, 4.6, 0);
     K.col(x, z, .5);
   }
-  // the five daises, each with its path's banner behind it
+  // the four daises, each with its path's banner behind it
   for (const key of Object.keys(DAIS)) {
     const s = daisSpot(c, key), dx = s.x - c.x, dz = s.z - c.z, q = K.grp(dx, dz, s.ry, { y: y0 });
     tcyl(q, 1.15, 1.3, .3, '#bdb39a', 0, .15, 0, 14); tcyl(q, 1.0, 1.1, .1, PATH_COLOR[key], 0, .33, 0, 14);
     const bx = dx - Math.sin(s.ry) * 1.6, bz = dz - Math.cos(s.ry) * 1.6;
     K.put(PR.PROPS.banner(PATH_COLOR[key], key.length), bx, bz, s.ry, { y: y0 });
   }
-  // the altar in the middle: a round stone, the flame of five colours
+  // the altar in the middle: a round stone, the flame of four colours
   const al = K.grp(0, 0, 0, { y: y0, dyn: true });
   tcyl(al, .7, .85, .9, '#d8d0b8', 0, .45, 0, 12); tcyl(al, .8, .7, .12, '#b8ad92', 0, .96, 0, 12); tcyl(al, .5, .35, .25, '#8a6a3a', 0, 1.12, 0, 10);
   const fires = FLAME.map((col, i) => { const a = i / FLAME.length * TAU; return flame(al, Math.sin(a) * .18, 1.2, Math.cos(a) * .18, .9, [col, col, '#ffffff']); });
@@ -97,9 +98,12 @@ export function buildCircle(g, c) {
 // ------------------------------------------------------------------------------------------- the old watch-post
 export function buildRuins(g, c, st) {
   const K = kit(g, c.x, c.z, 'si_ruins');
-  // the stump of the round tower: a ring of stones, one side higher
+  // the stump of the round tower: a ring of stones, one side higher. Roy 07.11 (v38: "the fire is exactly inside a blocked
+  // stone circle"): the stones' colliders closed the ring and the watch-fire could not be reached; two stones of the low
+  // west side (toward the road) are gone: the tower's fallen doorway, wide enough to walk in to the brazier
   const tw = K.grp(0, 0, 0);
   for (let i = 0; i < 16; i++) {
+    if (i === 11 || i === 12) continue; // the doorway
     const a = i / 16 * TAU, h = 1 + Math.max(0, Math.sin(a + .6)) * 2.6 + (i % 3) * .3;
     box(tw, 1.3, h, .8, i % 2 ? '#a89f8a' : '#9a917c', Math.sin(a) * 3.2, h / 2, Math.cos(a) * 3.2).rotation.y = a;
     K.col(Math.sin(a) * 3.2, Math.cos(a) * 3.2, .7);

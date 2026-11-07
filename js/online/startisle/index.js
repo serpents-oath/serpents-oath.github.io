@@ -3,10 +3,12 @@
 // land streams in. Every newly created online character wakes here; characters that already have a place keep it.
 //   the land     the island itself is in the one world (terrain.js BLOBS.prote, the 'isle' biome); js/startisle.js has its
 //                sites, pier, spawn and roads. Here: the roads (terrain.js addRoad), the places (T.PLACES, hidden from the
-//                world map: maps.js), the Circle of the Masters and the old watch-post (build.js), the moored boat
+//                mainland's world map; on the island the map shows the island alone, Roy 07.11: maps.js), the Circle of the
+//                Masters and the old watch-post (build.js), the moored boat
 //   the village  the starting hamlet, laid out by poi.js planHamlets on the island instead of beside Elaia (hamletSpots: the
 //                same plan, the statue, Elder Kleon's tutorial), and Skala, the harbour hamlet (build.js planSkala)
-//   the people   the five masters (copies of the halls' masters: jobcast.js PEOPLE), each with the path's trailer
+//   the people   the four masters (copies of the halls' masters: jobcast.js PEOPLE; Roy 07.11: one a profession, Circe for the
+//                mage), each with the path's trailer
 //                (js/jobtrailer.js, Roy 07.11); Phaedra (Skala), Lykon (by the Circle), Nausithous the boatman (the pier)
 //   the quests   content.js: three lines from level 1 to the level-9 letter for Chiron; their `ext` steps run here
 //   the monsters 1-6 only: online/levels.js (the island's own levels), online/bestiary.js (the Fields of Elaia's species, none
@@ -27,7 +29,7 @@ import { ISLE, startIsleOn, onIsle, isleCentre, isleLevelAt, siteOf, pierOf, spa
 import { PEOPLE } from '../jobcast.js';
 import { NAMES_SI, FOLK, MASTERS, MASTER_TELL, TX, SAY, islandQuests, CHAIN, GIVER } from './content.js';
 import { CIRCLE, daisSpot, buildCircle, buildRuins, buildBoat, planSkala } from './build.js';
-import { sail, voyageBusy, VOYAGE } from './voyage.js';
+import { sail, voyageBusy, VOYAGE, EARLY_FARE } from './voyage.js';
 import { installGuide } from './guide.js';
 
 const sfx = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };
@@ -39,7 +41,7 @@ export function installStartIsle(g, { ui } = {}) {
   if (g.startIsle) return g.startIsle;
   const on = startIsleOn();
   const here = () => { const p = g.player?.pos; return !!p && !g.world?.realm && onIsle(p.x, p.z); };
-  const SI = g.startIsle = { on, here, spawn: spawnOf, hamletSpots: () => [], noMap: TX.noMap, kleonEnd: TX.kleonEnd };
+  const SI = g.startIsle = { on, here, spawn: spawnOf, hamletSpots: () => [], kleonEnd: TX.kleonEnd };
   // Roy 07.11: ?trailer=1&job=<warrior|archer|rogue|mage> plays one master's trailer on its own (tests/jobtrailer.mjs, the previews)
   try { const q = new URLSearchParams(location.search); if (q.get('trailer') === '1') import('../../jobtrailer.js').then((M) => M.autoPlay(g, q.get('job'))).catch((e) => console.warn('[jobtrailer]', e)); } catch { /* no location */ }
   if (!on) return SI;
@@ -48,9 +50,11 @@ export function installStartIsle(g, { ui } = {}) {
 
   // ---- the roads (before the land streams; poi.js planHamlets leaves roads marked isle alone)
   for (const pts of roadsOf()) { try { T.addRoad(pts, { isle: true }); } catch (e) { console.warn('[startisle] road', e); } }
-  // ---- the places: the island, Skala, the Circle, the watch-post (discovered as she comes; never on the world map: maps.js)
-  const place = (id, s, r, name, sub) => { T.PLACES[id] ||= { id, u: s.x / T.HALF, v: s.z / T.HALF, x: s.x, z: s.z, kind: 'isle', r, name, sub, mk: 'landmark', isle: true }; };
+  // ---- the places: the island, the village, Skala, the Circle, the watch-post (discovered as she comes; never on the mainland's
+  // world map; the island's own map shows them: maps.js isleMarkers, Roy 07.11)
+  const place = (id, s, r, name, sub, mk = 'landmark') => { T.PLACES[id] ||= { id, u: s.x / T.HALF, v: s.z / T.HALF, x: s.x, z: s.z, kind: 'isle', r, name, sub, mk, isle: true }; };
   place(ISLE.id, C, 380, NAMES_SI.prote, NAMES_SI.proteSub);
+  place('si_village', V, 30, NAMES_SI.village, NAMES_SI.villageSub, 'village');
   place('si_skala', K, 40, NAMES_SI.skala, NAMES_SI.skalaSub);
   place('si_circle', M, 26, NAMES_SI.circle, NAMES_SI.circleSub);
   place('si_ruins', RU, 30, NAMES_SI.ruins, NAMES_SI.ruinsSub);
@@ -80,7 +84,8 @@ export function installStartIsle(g, { ui } = {}) {
   const toEast = Math.atan2(siteOf('east').x - M.x, siteOf('east').z - M.z), ly = offset(M, toEast, CIRCLE.r + 6, 3);
   folk.add('si_phaedra', { ...FOLK.si_phaedra, make: () => makeTrader(17, '#3a7ab0') }, ph.x, ph.z, toPier + Math.PI, { talk: () => talkPhaedra() });
   folk.add('si_lykon', { ...FOLK.si_lykon, make: () => makeGuard(23, '#7a6a4a', 'attica') }, ly.x, ly.z, Math.atan2(M.x - ly.x, M.z - ly.z), { talk: () => talkLykon() });
-  folk.add('si_boatman', { ...FOLK.si_boatman, make: () => makeFisherman() }, bm.x, bm.z, P.a + Math.PI, { talk: () => talkBoatman(), label: () => (Q()?.extStep('q_si_letter') === 'boat' ? TX.boatLabel : TX.talkTo(FOLK.si_boatman.n)) });
+  // (Roy 07.11: before the letter his label names the fare; with it, the free crossing as before)
+  folk.add('si_boatman', { ...FOLK.si_boatman, make: () => makeFisherman() }, bm.x, bm.z, P.a + Math.PI, { talk: () => talkBoatman(), label: () => (Q()?.extStep('q_si_letter') === 'boat' ? TX.boatLabel : !Fr().left && !act('q_si_letter') && !done('q_si_letter') ? TX.boatEarlyLabel(EARLY_FARE) : TX.talkTo(FOLK.si_boatman.n)) });
   // the watch-fire (q_si_letter's first step)
   g.addInteract({ pos: { x: ruins.x, z: ruins.z }, r: 3.2, h: 2.4, kind: 'quest', label: () => t(TX.fireLabel), cond: () => Q()?.extStep('q_si_letter') === 'fire' && !g.cutscene,
     onUse: () => {
@@ -163,7 +168,18 @@ export function installStartIsle(g, { ui } = {}) {
   }
   async function talkBoatman() {
     const who = 'si_boatman';
-    if (step('q_si_letter') !== 'boat' || Fr().left) { await S().say(who, act('q_si_letter') || done('q_si_letter') ? SAY.boatman.idle : TX.boatNotYet); return; }
+    if (Fr().left || done('q_si_letter')) { await S().say(who, SAY.boatman.idle); return; }
+    if (step('q_si_letter') !== 'boat') {
+      // Roy 07.11: before the letter (the quests not done) the boat sails all the same, for a fare: the purse must hold it
+      // (the server checks and takes it: voyage.js early). The free crossing with the letter is below, as it was
+      if (voyageBusy()) { g.ui?.toast?.(t(TX.boatBusy), 3000); return; }
+      await S().say(who, act('q_si_letter') ? SAY.boatman.idle : TX.boatNotYet);
+      const c = await S().choose(who, TX.boatEarlyAsk(EARLY_FARE), [TX.boatEarlyGo(EARLY_FARE), TX.boatWait]);
+      if (c !== 0) return;
+      if ((g.hero?.count?.('drachma') || 0) < EARLY_FARE) { await S().say(who, TX.boatEarlyPoor(EARLY_FARE)); return; }
+      await sail(g, boatF, { onArrive: arrived, early: true });
+      return;
+    }
     if (voyageBusy()) { g.ui?.toast?.(t(TX.boatBusy), 3000); return; }
     const c = await S().choose(who, TX.boatAsk, [TX.boatGo, TX.boatWait]);
     if (c !== 0) return;
