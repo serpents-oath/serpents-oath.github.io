@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Skills reference look, second pass: gold (branch `skillvfx41`)
+- **Roy / coordinator:** the cast rings read pale and small. Now: ring in warm ember gold with a brighter gold rim and inner line
+  (white-yellow only at the heart), 1.5x the radius, class tint a light lean (60% of before); the crescent slash, the hit ray burst
+  and embers use the same gold row by default (`Fx2D.goldRow`); `Kit.flash` starburst leans 45% to gold. Look only; `tests/skillvfx.mjs`
+  still passes (numbers byte-identical, nothing longer, budgets). The crescent no longer takes the skill's element colour.
+  Preview harness: `--close 1` (closer camera, no damage numbers, no plates), `--name`.
+
 ## 2026-11-07 — The rogue's den sneak: known den, visible start mark, clearer text (branch `fix41`, from master)
 - **Roy (07.11):** 55 m out of the rogue village toward Athens he saw nothing for q_job_rog_1's sneak step (no mark, no dogs, no message).
 - **Cause:** the sneak's start is `startOf(spotFor(q, s))` and spotFor needs `T.PLACES.den`, which only `showDen()` creates (after

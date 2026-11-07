@@ -174,8 +174,8 @@ function streakFn(k) { return (x, y) => { const s = x / 128, h = (k ? 1.2 : 2) *
 function ringFn(k) {
   return (x, y) => {
     const dx = x - 32, dy = y - 32, r = Math.hypot(dx, dy), u = (((Math.atan2(dy, dx) / (Math.PI * 2)) % 1) + 1) % 1, sec = u * 24, si = Math.floor(sec), su = sec - si;
-    if (r > 29.2 && r < 31.6) return k === 2 ? (si % 3 ? 0 : MID) : k === 0 ? WHITE : LIGHT;
-    if (r > 19.2 && r < 20.7) return k === 2 ? 0 : k === 0 ? WHITE : MID;
+    if (r > 29.2 && r < 31.6) return k === 2 ? (si % 3 ? 0 : MID) : k === 0 ? ACCL : ACC;
+    if (r > 19.2 && r < 20.7) return k === 2 ? 0 : k === 0 ? ACCL : ACC;
     if (r > 22.4 && r < 27.8) { // the meander: a bar, a hook along the outer edge and its return
       const on = su < .2 || (r > 25.6 && su < .68) || (su > .5 && su < .68 && r > 23.6);
       if (on) return k === 2 ? (si % 2 ? 0 : DEEP) : k === 0 ? LIGHT : MID;
@@ -253,13 +253,13 @@ function hsl(hex, f) { _c.set(hex); _c.getHSL(_h); const o = f({ ..._h }); _c.se
 export const CLASS_TINT = { warrior: '#e2a248', archer: '#a8d44c', rogue: '#b27ad8', mage: '#8290f4' };
 const TINT_AMT = [0, 0, .2, .22, .18, 0, .3, .26]; // by tone: outline, ink, deep, mid, light, white, accent, accent light
 const WARM = new THREE.Color('#fff0c0');
-function paletteRow(color, bg, el, cls) {
+function paletteRow(color, bg, el, cls, lean = 1) {
   const A = ACCENT[el] || ACCENT.physical;
   const P = paletteRow0(color, bg, A);
   const tint = CLASS_TINT[cls] ? new THREE.Color(CLASS_TINT[cls]) : null;
   for (let i = 0; i < 8; i++) { // (the white core leans warm for every class: white-yellow, never a cold white)
     _t.setRGB(P[i][0], P[i][1], P[i][2]);
-    if (i === 5) _t.lerp(WARM, .3); else if (tint && TINT_AMT[i]) _t.lerp(tint, TINT_AMT[i]);
+    if (i === 5) _t.lerp(WARM, .3); else if (tint && TINT_AMT[i]) _t.lerp(tint, TINT_AMT[i] * lean);
     P[i] = [_t.r, _t.g, _t.b];
   }
   return P;
@@ -382,10 +382,10 @@ export class Fx2D {
     this.g.scene.add(m);
     this.pool = Array.from({ length: MAX }, () => ({ on: false })); this.live = 0;
   }
-  row(key, color, bg, el, cls) { // a palette row (built once a skill, recycled when all 64 are used)
+  row(key, color, bg, el, cls, lean) { // a palette row (built once a skill, recycled when all 64 are used)
     let r = this.rows.get(key); if (r != null) return r;
     r = this.rows.size % ROWS; if (this.rows.size >= ROWS) for (const [k, v] of this.rows) if (v === r) { this.rows.delete(k); break; }
-    this.rows.set(key, r); const P = paletteRow(color, bg, el, cls);
+    this.rows.set(key, r); const P = paletteRow(color, bg, el, cls, lean);
     for (let i = 0; i < 8; i++) { const o = (r * 8 + i) * 4; this.palData[o] = P[i][0] * 255; this.palData[o + 1] = P[i][1] * 255; this.palData[o + 2] = P[i][2] * 255; this.palData[o + 3] = 255; }
     this.palTex.needsUpdate = true; return r;
   }
@@ -481,11 +481,13 @@ export class Fx2D {
     try { if (!R.basic && !(o.remote && load > .5)) this.flare(R, p); (CUSTOM[id] || generic)(this, R, p, tgt, fxLow() ? k * .6 : k, o); } catch (e) { console.warn('fx2d', id, e); }
     this.tok = null; return true;
   }
+  // the reference gold (warm ember gold, a brighter gold line, white-yellow only at the heart); the class a light lean on it
+  goldRow(cls) { return this.row('gold:' + (cls || '-'), '#f2a83a', '#2a1408', 'fire', cls, .6); }
   // the ground rune ring (the reference look): flares under the caster the moment a skill starts, three beats (.25 s, an ultimate's second
   // ring one beat behind), then gone. One or two sprites a cast; it never outlasts the skill's own 2D effect (tests/skillvfx.mjs)
   flare(R, p) {
-    const F = this.F, big = R.shape === 'ring' || R.shape === 'burst', d = Math.min(R.ult ? 11 : 7, Math.max(3.2, (big ? R.reach * 1.5 : R.shape === 'arc' ? R.reach * 1.1 : 3) * (R.ult ? 1.4 : 1)));
-    const cur = this.cur; this.cur = this.row('ring:' + (R.cls || '-') + ':' + R.el, R.color, '#160f24', R.el, R.cls);
+    const F = this.F, big = R.shape === 'ring' || R.shape === 'burst', d = Math.min(R.ult ? 15 : 10.5, Math.max(4.8, (big ? R.reach * 2.25 : R.shape === 'arc' ? R.reach * 1.65 : 4.5) * (R.ult ? 1.4 : 1)));
+    const cur = this.cur; this.cur = this.goldRow(R.cls);
     const y = p.pos.y + .09, rot = rnd() * 6.283;
     this.emit({ frames: F.ring, flat: true, x: p.pos.x, y, z: p.pos.z, sx: d * .85, grow: d * .07, rot, alpha: 1 });
     if (R.ult && !fxLow()) this.emit({ frames: F.ring, flat: true, delay: 1, x: p.pos.x, y: y + .01, z: p.pos.z, sx: d * .6, grow: d * .12, rot: -rot, alpha: .8 });
@@ -503,8 +505,9 @@ export class Fx2D {
     const s = (R?.size || 1) * (R?.basic ? .6 : 1), q = { x: e.pos.x, y: e.pos.y + (e.T?.height || 1.8) * .6, z: e.pos.z };
     this.motif('star', q, { x: 0, z: 0 }, s, 0);
     if (R?.basic) return;
-    this.motif('rays', q, { x: 0, z: 0 }, s * (R?.ult ? 1.3 : 1), 0); // the reference look: a short ray burst and embers flung from the hit
+    const own = this.cur; this.cur = this.goldRow(R?.cls); this.motif('rays', q, { x: 0, z: 0 }, s * (R?.ult ? 1.3 : 1), 0); // the reference look: a short ray burst and embers flung from the hit
     for (let i = 0, c = fxLow() ? 1 : 3; i < c; i++) { const a = rnd() * 6.283; this.motif('ember', q, { x: Math.cos(a), z: Math.sin(a) }, s * .9, i); }
+    this.cur = own;
     const m = (R?.motifs || MOTIFS[el] || MOTIFS.physical)[1];
     for (let i = 0; i < 3; i++) { const a = rnd() * 6.283; this.motif(m === 'twinkle' ? 'spark' : m, q, { x: Math.cos(a), z: Math.sin(a) }, s * .8, i ? 1 : 0); }
   }
@@ -523,7 +526,7 @@ function generic(X, R, p, tgt, k) {
       const Rr = Math.max(2.2, Math.min(R.reach * 1.1, 5)), arc = 2.6, sy = Rr * 1.25;
       // the reference look: a solid crescent with a white-yellow core and thin trailing sparks, the old speed lines behind it
       const sw = { x: -Math.cos(f0), z: Math.sin(f0) }, cx = x0 + fx * sy * .45, cz = z0 + fz * sy * .45;
-      const cr = X.emit({ frames: X.F.cres, delay: w0, x: cx, y: y0 + 1.4, z: cz, sx: Rr * 2.7, sy: sy * 1.08, dir: { x: fx, z: fz }, alpha: 1 }); if (cr) cr.swing = sw;
+      const cr = X.emit({ row: X.goldRow(R.cls), frames: X.F.cres, delay: w0, x: cx, y: y0 + 1.4, z: cz, sx: Rr * 2.7, sy: sy * 1.08, dir: { x: fx, z: fz }, alpha: 1 }); if (cr) cr.swing = sw;
       if (!fxLow()) { const sm = X.emit({ frames: X.F.smear, delay: w0, x: cx, y: y0 + 1.4, z: cz, sx: Rr * 2.5, sy, dir: { x: fx, z: fz }, alpha: .5 }); if (sm) sm.swing = sw; }
       for (let i = 0, c = Math.round(n * .3); i < c; i++) { const u = (i + .5) / c, a = f0 + arc / 2 - arc * u; X.motif(M1, at(a, Rr * (.7 + rnd() * .25), .4 + rnd() * .5), out(a), s, w0 + Math.floor(u * 2)); }
       for (let i = 0, c = Math.round(n * .35); i < c; i++) { const u = rnd(), a = f0 + arc / 2 - arc * u; X.motif(M2, at(a, Rr * (.85 + rnd() * .2), .7 + rnd() * .6), out(a), s, w0 + Math.floor(u * 2)); }
