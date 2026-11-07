@@ -47,7 +47,7 @@ const P = (x, X, Y, c) => { x.fillStyle = c; x.fillRect(Math.round(X), Math.roun
 // a pixel starburst (impact / flash): 32 px, four long rays, four short, a hot core
 function burstTex(c) {
   return pixTex('burst' + c, 32, 32, (x) => {
-    const hot = '#fff6d0', mid = shadeHex(c, 1.25), dk = shadeHex(c, .7); // (reference look: a white-yellow core)
+    const cg = '#' + col(c).lerp(col('#ffb43a'), .45).getHexString(), hot = '#fff6d0', mid = shadeHex(cg, 1.25), dk = shadeHex(cg, .7); // (gold in it too) // (reference look: a white-yellow core)
     for (let i = 0; i < 16; i++) { P(x, 16 + i, 16, i < 6 ? hot : i < 11 ? mid : dk); P(x, 16 - i, 16, i < 6 ? hot : i < 11 ? mid : dk); P(x, 16, 16 + i, i < 6 ? hot : i < 11 ? mid : dk); P(x, 16, 16 - i, i < 6 ? hot : i < 11 ? mid : dk); }
     for (let i = 0; i < 9; i++) { const k = i < 4 ? mid : dk; P(x, 16 + i, 16 + i, k); P(x, 16 - i, 16 + i, k); P(x, 16 + i, 16 - i, k); P(x, 16 - i, 16 - i, k); }
     for (let y = -3; y <= 3; y++) for (let X = -3; X <= 3; X++) if (X * X + y * y <= 10) P(x, 16 + X, 16 + y, X * X + y * y <= 3 ? hot : mid);

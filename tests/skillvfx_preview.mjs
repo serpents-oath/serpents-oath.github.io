@@ -15,7 +15,7 @@ import { args, serve, browser, newPage, openGame, FFMPEG } from '../tools/site/c
 const A = args(), ROOT = path.resolve(A.root || path.join(path.dirname(new URL(import.meta.url).pathname), '..'));
 const PORT = +(A.port || 9700 + Math.floor(Math.random() * 200)), TAG = A.tag || 'after', OUT = path.resolve(A.out || os.tmpdir()), HOUR = A.hour || 18;
 const FRAMES = path.resolve(A.frames || fs.mkdtempSync(path.join(os.tmpdir(), 'svp-')));
-const W = 960, H = 540, FPS = 30;
+const W = 960, H = 540, FPS = 30, NAME = A.name || 'skillvfx'; // (--name: the files' prefix; --close 1: the camera a bit closer and lower, no damage numbers, no plates)
 const SETS = {
   warrior: ['bluearc', 'cleave', 'quake', 'warcry'],
   archer: ['spearrain', 'chain', 'storm', 'zephyr'],
@@ -28,11 +28,13 @@ try {
   const { page, cdp, errors } = await newPage(b, W, H);
   await openGame(page, PORT, `play=1&nohow=1&nosave=1&lang=en&mode=campaign&lvl=300&story=ch2&place=elaia&hour=${HOUR}&gfx=high&god=1`);
   await page.evaluate(() => window.__vclock.start());
+  if (A.close) await page.evaluate(() => { window.__close = true; });
   const step = (draw) => page.evaluate(async ([dt, draw]) => { window.__vclock.skipDraw = !draw; await window.__vclock.step(dt); }, [1 / FPS, !!draw]);
   const png = async (file, clip) => { const r = await cdp.send('Page.captureScreenshot', { format: 'png', clip: clip ? { ...clip, scale: 1 } : undefined }); fs.writeFileSync(file, Buffer.from(r.data, 'base64')); };
   // a quiet bench, her in an open spot; a pinned wolf 3.2 m in front of the camera
   await page.evaluate(() => { const g = __g; if (g.spawner) g.spawner.update = () => {}; for (const e of g.enemies) { e.dead = true; e.rig?.root && (e.rig.root.visible = false); } g.enemies.length = 0; g.godmode = true; g.hero.mp = g.hero.maxMp = 9999; });
   await page.addStyleTag({ content: 'body > *:not(canvas) { visibility: hidden !important; }' }); // (only the world: no bars, numbers or banners)
+  if (A.close) await page.evaluate(async () => { const P = await import('/js/prefs.js'); P.setPref('dmgNums', false); __g.cam.zoom = .62; });
   for (let i = 0; i < 330; i++) await step(false);
   const setup = (id) => page.evaluate((id) => {
     const g = __g, p = g.player, H = g.hero, cam = g.R.camera;
@@ -44,6 +46,7 @@ try {
     p.facing = Math.atan2(dx, dz);
     for (const e of g.enemies.slice()) { e.dead = true; e.rig?.root && (e.rig.root.visible = false); } g.enemies.length = 0;
     const x = hm.x + dx * 3.2, z = hm.z + dz * 3.2, e = g.spawnEnemy('wolf', x, z, { level: 1 });
+    if (window.__close) Object.defineProperty(e.bar, 'visible', { get: () => false, set() {} });
     e.maxHp = e.hp = e.baseMaxHp = 1e9; e.noNight = true; e.featCd = e.lcd = 1e9; e.state = 'idle'; e.stunT = 0; e.pos.y = g.world.ground(x, z);
     return true;
   }, id);
@@ -87,7 +90,7 @@ for e in sh:
         S.paste(im,((c*2+m)*cw,r*ch))
 S.save(out)
 `;
-  const sheetPng = path.join(OUT, `skillvfx-${TAG}.png`);
+  const sheetPng = path.join(OUT, `${NAME}-${TAG}.png`);
   fs.writeFileSync(path.join(FRAMES, 'sheet.py'), py);
   execFileSync('python3', ['-I', path.join(FRAMES, 'sheet.py'), path.join(FRAMES, 'sheet.json'), sheetPng], { stdio: 'inherit' });
   console.log('wrote', sheetPng);
@@ -102,7 +105,7 @@ S.save(out)
       parts.push(part);
     }
     fs.writeFileSync(list, parts.map((p) => `file '${p}'`).join('\n'));
-    const webm = path.join(OUT, `skillvfx-${TAG}.webm`);
+    const webm = path.join(OUT, `${NAME}${A.clipname || '-' + TAG}.webm`);
     execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c:v', 'libvpx-vp9', '-crf', '30', '-b:v', '0', '-pix_fmt', 'yuv420p', webm]);
     console.log('wrote', webm, fs.statSync(webm).size);
   }
