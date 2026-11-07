@@ -33,7 +33,9 @@ vec3 wvuS(float L, vec2 r){
   float m = step(.5, vn(r * .085 + L * 3.1));
   return textureGrad(uWvuG, vec3(m > .5 ? uv2 : uv, L), dFdx(uv), dFdy(uv)).rgb;
 }
-vec3 wvuTint(float L, vec3 vc, float k){ return mix(vec3(1.), clamp(vc / max(uWvuMean[int(L)], vec3(.02)), .55, 1.6), k); }
+// the world's colour drift on a painted texel: the vertex colour over the material's mean, its hue swing halved (a
+// brown texel under a green-tinted vertex must not turn maroon), its brightness kept
+vec3 wvuTint(float L, vec3 vc, float k){ vec3 q = vc / max(uWvuMean[int(L)], vec3(.02)); q = mix(vec3(dot(q, vec3(.3333))), q, .55); return mix(vec3(1.), clamp(q, .55, 1.6), k); }
 `;
 const L = (id) => GL[id].toFixed(1);
 const PICK = (w, id, i) => `if (${w} > .002) { float s = (${w}) * (.62 + .76 * vn(rr + vec2(${(i * 7.31).toFixed(2)}, ${(i * 3.17).toFixed(2)}))); if (s > best) { best = s; lay = ${L(id)}; } }`;
@@ -44,29 +46,31 @@ const BODY = `float k = 0., blade = 0.;
     float fam = dot(vWvA, vec4(1.)) + dot(vWvB, vec4(1.)) + dot(vWvC, vec4(1.));
     vec4 a = fam > .01 ? vWvA / fam : vec4(1., 0., 0., 0.), b = fam > .01 ? vWvB / fam : vec4(0.), c3 = fam > .01 ? vWvC / fam : vec4(0.);
     float clov = step(.64, vn(r * .11 + 4.)), moss = step(.72, vn(r * .1 - 7.)), crack = step(.62, vn(r * .09 + 11.)), mudg = step(.58, vn(r * .13 + 2.)), dryp = step(.5, vn(r * .07 - 3.));
-    float coast = vEdge.y, bank = vEdge.x, volc = b.z + c3.x;
+    float coast = vEdge.y, bank = vEdge.x, volc = b.z;
     float best = -1., lay = ${L('M09')};
     ${PICK('grass * (a.x * (1. - clov) + a.y * (1. - dryp))', 'M09', 0)}
     ${PICK('grass * a.x * clov', 'M13', 1)}
     ${PICK('grass * (a.y * dryp + c3.y * (1. - crack))', 'M10', 2)}
     ${PICK('grass * c3.y * crack', 'M18', 3)}
     ${PICK('grass * a.z * (1. - moss)', 'M11', 4)}
-    ${PICK('grass * (a.z * moss + c3.x)', 'M12', 5)}
+    ${PICK('grass * a.z * moss', 'M12', 5)}
+    ${PICK('grass * c3.x', 'M20', 19)}
     ${PICK('grass * a.w', 'M14', 6)}
     ${PICK('grass * b.x * (1. - mudg * .6)', 'M17', 7)}
     ${PICK('grass * b.x * mudg * .6', 'M09', 8)}
     ${PICK('grass * b.y', 'M19', 9)}
     ${PICK('grass * b.z', 'M20', 10)}
     ${PICK('grass * b.w', 'M16', 11)}
-    ${PICK('sand * (1. - smoothstep(18., 30., coast)) * (1. - step(coast, 2.4 + (n2 - .5) * 2.))', 'M22', 12)}
+    ${PICK('sand * (1. - smoothstep(18., 30., coast)) * (1. - step(coast, 1.5 + (n2 - .5) * 1.2))', 'M22', 12)}
     ${PICK('sand * smoothstep(18., 30., coast) * (1. - step(bank, 1.6))', 'M21', 13)}
-    ${PICK('sand * max(step(coast, 2.4 + (n2 - .5) * 2.), step(bank, 1.6) * step(-1., bank))', 'M24', 14)}
+    ${PICK('sand * max(step(coast, 1.5 + (n2 - .5) * 1.2), step(bank, 1.6) * step(-1., bank))', 'M24', 14)}
     ${PICK('rock * (1. - volc) * (1. - steep)', 'M26', 15)}
     ${PICK('rock * (1. - volc) * steep', 'M27', 16)}
-    ${PICK('rock * volc', 'M39', 17)}
+    ${PICK('rock * volc * (1. - steep)', 'M20', 17)}
+    ${PICK('rock * volc * steep', 'M39', 20)}
     ${PICK('snow', 'M33', 18)}
     vec3 tx = wvuS(lay, r);
-    diffuseColor.rgb = tx * wvuTint(lay, vc, lay < ${L('M15')} ? .82 : .55);
+    diffuseColor.rgb = tx * wvuTint(lay, vc, lay < ${L('M15')} ? .82 : lay == ${L('M20')} || lay == ${L('M39')} || c3.x > .5 ? .9 : .55); // (ash, volcanic rock and anything in the dark lands keep the region's own colour)
     if (lay < ${L('M15')} || lay == ${L('M17')}) { float lt = dot(tx - uWvuMean[int(lay)], vec3(.33)); blade = step(.04, lt); }
     if (lay == ${L('M33')}) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .9, 1.), clamp(steep * .7, 0., 1.));
   }
@@ -99,10 +103,10 @@ function patchMaterial(m) {
   m.needsUpdate = true;
 }
 // the biome family weights of a chunk's vertices (Chunk.Bm, the mesh's own positions): three vec4 per vertex
-//   A: meadow, dry grass (olive groves, wheat), forest floor, garden (the gardens, the isle, the heroes' fields)
+//   A: meadow, dry grass (olive groves, wheat), forest floor, garden (the gardens, the isle)
 //   B: marsh mud, ploughed farmland, volcanic ash, town ground (terrain.js townGroundAt)
-//   C: the dark lands (moss and shade), scrub (dry grass with cracked soil)
-const FAM = (() => { const B = T.B, f = {}; f[B.MEADOW] = ['A', 0]; f[B.OLIVE] = ['A', 1]; f[B.FOREST] = ['A', 2]; f[B.PINE] = ['A', 2]; f[B.GARDEN] = ['A', 3]; f[B.HEROES] = ['A', 3];
+//   C: the dark lands (ash, in their own grey-violet), scrub and the heroes' fields (dry grass with cracked soil)
+const FAM = (() => { const B = T.B, f = {}; f[B.MEADOW] = ['A', 0]; f[B.OLIVE] = ['A', 1]; f[B.FOREST] = ['A', 2]; f[B.PINE] = ['A', 2]; f[B.GARDEN] = ['A', 3]; f[B.HEROES] = ['C', 1];
   f[B.MARSH] = ['B', 0]; f[B.FARM] = ['B', 1]; f[B.VOLCANIC] = ['B', 2]; f[B.DARK] = ['C', 0]; f[B.SCRUB] = ['C', 1]; return f; })();
 const FIELD = { wheat: ['A', 1], barley: ['A', 1], olive: ['A', 1], vine: ['B', 3], ploughed: ['B', 3], garden: ['B', 3], orchard: ['A', 0], green: ['A', 0], pasture: ['A', 0], fallow: ['A', 0], flax: ['A', 0] };
 export function chunkWeights(ch) {

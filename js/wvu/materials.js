@@ -83,21 +83,21 @@ export const MATERIALS = {
   // grasses
   M09: { name: 'Bright Meadow Grass', paint: grassField('#6f9a45', { dens: .2, h: 4, cool: '#5e8f5e', flowers: [.0035, ['#f2f0e6', '#f0d25a', '#b9a3e3']] }) },
   M10: { name: 'Dry Sun Grass', paint: (P, R) => {
-    const S = tones('#a88a55'), C = tones('#c9a24c'), N = pnoise(R, P.w, P.h, 12);
+    const S = tones('#9a8a5c'), C = tones('#b0a052'), G = tones('#8e9552'), N = pnoise(R, P.w, P.h, 12); // (round 2b: straw with green in it, not mustard)
     for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) P.set(x, y, N(x, y) < .4 ? S[1] : S[2]);
-    for (let i = 0; i < P.w * P.h / 26; i++) { const x = Math.floor(R() * P.w), y = Math.floor(R() * P.h), n = 3 + Math.floor(R() * 3), h = 3 + Math.floor(R() * 4); P.patch(x, y + 1, 1, C[0], R, .5); for (let k = 0; k < n; k++) blade(P, x + k - (n >> 1), y, h - Math.abs(k - (n >> 1)), (k - (n - 1) / 2) * 1.6, C, R() < .6 ? 4 : 3); }
+    for (let i = 0; i < P.w * P.h / 26; i++) { const x = Math.floor(R() * P.w), y = Math.floor(R() * P.h), n = 3 + Math.floor(R() * 3), h = 3 + Math.floor(R() * 4); P.patch(x, y + 1, 1, C[0], R, .5); const Cb = R() < .35 ? G : C; for (let k = 0; k < n; k++) blade(P, x + k - (n >> 1), y, h - Math.abs(k - (n >> 1)), (k - (n - 1) / 2) * 1.6, Cb, R() < .6 ? 4 : 3); }
     for (let i = 0; i < P.w * P.h / 900; i++) { const x = R() * P.w, y = R() * P.h; P.patch(x, y, 1, tones('#b5ad9c')[2], R); P.set(x - 1, y - 1, tones('#b5ad9c')[4]); }
   } },
   M11: { name: 'Dark Forest Grass', paint: (P, R) => {
-    grassField('#3f6a37', { dens: .14, h: 3, soil: '#4d3c2a', soilAt: .8 })(P, R);
+    grassField('#3f6a37', { dens: .14, h: 3, soil: '#4a4632', soilAt: .8 })(P, R); // (round 2b: olive-brown soil; the red-brown read as blood under the world's tint)
     const F = tones('#4f7d3a');
     for (let i = 0; i < P.w * P.h / 420; i++) { const x = R() * P.w, y = R() * P.h, L = 5 + Math.floor(R() * 4); for (let k = 0; k < L; k++) { P.set(x, y - k, F[k > L - 2 ? 4 : 2]); if (k % 2 === 0 && k > 0) { P.set(x - 1 - (k >> 2), y - k + 1, F[3]); P.set(x + 1 + (k >> 2), y - k + 1, F[1]); } } } // fern fronds
-    const Lf = ['#8a5a2e', '#a9733a', '#6d4a2a'].map(tones);
+    const Lf = ['#7a6a3e', '#8f7a46', '#6a5a38'].map(tones);
     for (let i = 0; i < P.w * P.h / 260; i++) { const c = Lf[Math.floor(R() * 3)]; const x = R() * P.w, y = R() * P.h; P.set(x, y, c[3]); P.set(x + 1, y, c[2]); P.blend(x, y + 1, c[0], .6); } // fallen leaves
   } },
   M12: { name: 'Mossy Ground', paint: (P, R) => {
     // moss cushions over dark soil, a few grey stones half sunk in it, each cushion lit on its upper-left
-    const M = tones('#5f8a3a'), S = tones('#9d978a'), D = tones('#4a3c2c'), N = pnoise(R, P.w, P.h, 12), N2 = pnoise(R, P.w, P.h, 4);
+    const M = tones('#5f8a3a'), S = tones('#9d978a'), D = tones('#4a4532'), N = pnoise(R, P.w, P.h, 12), N2 = pnoise(R, P.w, P.h, 4);
     for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) { const n = N(x, y) * .7 + N2(x, y) * .3, up = N(x - 1, y - 1) * .7 + N2(x - 1, y - 1) * .3; P.set(x, y, n < .36 ? D[(x * 3 + y) % 7 ? 2 : 1] : n < .42 ? M[0] : up < .42 ? M[4] : n > .7 ? M[3] : M[2]); }
     for (let i = 0; i < 12; i++) { const x = R() * P.w, y = R() * P.h, w = 3 + Math.floor(R() * 4), h = 2 + Math.floor(R() * 3); for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) P.set(x + xx, y + yy, yy === 0 ? S[4] : yy === h - 1 ? S[1] : xx === w - 1 ? S[1] : S[2]); P.set(x + 1, y, M[3]); }
     for (let i = 0; i < P.w * P.h / 300; i++) blade(P, R() * P.w, R() * P.h, 2 + Math.floor(R() * 2), (R() - .5) * 2, M);
@@ -109,9 +109,9 @@ export const MATERIALS = {
     for (let i = 0; i < P.w * P.h / 260; i++) { const x = R() * P.w, y = R() * P.h, w = tones('#f1eee6'), p = tones('#e7b9c9'); P.set(x, y, w[4]); P.set(x + 1, y, w[3]); P.set(x, y - 1, R() < .3 ? p[3] : w[4]); P.set(x + 1, y - 1, w[3]); }
   } },
   M14: { name: 'Ancient Garden Grass', paint: (P, R) => {
-    grassField('#6a9a48', { dens: .18, h: 5, cool: '#5c8d62', flowers: [.004, ['#e9a7c6', '#f2f0e6', '#d86f9a']] })(P, R);
+    grassField('#6a9a48', { dens: .18, h: 5, cool: '#5c8d62', flowers: [.0025, ['#e9a7c6', '#f2f0e6', '#d86f9a']] })(P, R);
     const Lv = tones('#8f74c9');
-    for (let i = 0; i < P.w * P.h / 300; i++) { const x = Math.floor(R() * P.w), y = Math.floor(R() * P.h); for (let s = 0; s < 3; s++) { const xx = x + s * 2 - 2, h = 4 + Math.floor(R() * 3); blade(P, xx, y + 2, 3, 0, tones('#5b7f45')); for (let k = 0; k < h; k++) P.set(xx, y - k, Lv[k === h - 1 ? 4 : k % 2 ? 3 : 1]); } } // lavender
+    for (let i = 0; i < P.w * P.h / 700; i++) { const x = Math.floor(R() * P.w), y = Math.floor(R() * P.h); for (let s = 0; s < 3; s++) { const xx = x + s * 2 - 2, h = 4 + Math.floor(R() * 3); blade(P, xx, y + 2, 3, 0, tones('#5b7f45')); for (let k = 0; k < h; k++) P.set(xx, y - k, Lv[k === h - 1 ? 4 : k % 2 ? 3 : 1]); } } // lavender
     const Mb = tones('#e4ddcf');
     for (let i = 0; i < 2; i++) { const x = R() * P.w, y = R() * P.h, w = 6 + R() * 6; for (let yy = 0; yy < 3; yy++) for (let xx = 0; xx < w; xx++) P.set(x + xx, y + yy, yy === 0 ? Mb[4] : yy === 2 ? Mb[1] : Mb[2]); } // a fallen marble fragment
   } },
@@ -231,7 +231,7 @@ export const MATERIALS = {
     for (let i = 0; i < 40; i++) { const x = R() * P.w, y = R() * P.h; P.patch(x, y, 1 + Math.floor(R() * 2), L[2], R); P.set(x, y, L[4]); }
   } },
   M39: { name: 'Obsidian Rock', paint: (P, R) => {
-    const V = voronoi(P, R, 6, 6, { jit: 1, sy: .7 }), C = tones('#2a2433'), H = tones('#8a73c8');
+    const V = voronoi(P, R, 6, 6, { jit: 1, sy: .7 }), C = tones('#2e2a30'), H = tones('#5e5466'); // (round 2b: a dull glint, not violet neon)
     for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) { const q = y * P.w + x, e = V.gap[q], p = V.pts[V.id[q]], f = ((x - p.x) * (p.t - .5) + (y - p.y) * .8); P.set(x, y, e < 1 ? C[0] : e < 2 && V.id[V.at(x, y + 2)] !== V.id[q] ? H[3] : f > 4 ? C[3] : f < -6 ? C[1] : C[2]); }
   } },
   M40: { name: 'Wooden Dock Planks', paint: (P, R) => {
@@ -244,10 +244,12 @@ export const MATERIALS = {
   } },
 };
 function sandRipples(P, R, base, period, seed) {
-  const C = tones(base), N = pnoise(R, P.w, P.h, 32), N2 = pnoise(R, P.w, P.h, 8);
+  const C = tones(base), N = pnoise(R, P.w, P.h, 32), N2 = pnoise(R, P.w, P.h, 8), Mk = pnoise(R, P.w, P.h, 16);
+  // (round 2b: the ripples come in patches, crests and troughs a half-step off the sand, not ruled lines)
+  const lit = mix3(C[2], C[3], .55), hi = mix3(C[2], C[4], .45), lo = mix3(C[2], C[1], .55), mid = mix3(C[2], C[1], .3);
   for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
-    const w = (y + Math.sin((x / P.w) * Math.PI * 2 * 2 + seed) * 3 + N(x, y) * 10) % period, n = N2(x, y);
-    P.set(x, y, w < 1 ? C[3] : w < 2 ? C[4] : w > period - 2 ? C[1] : n < .3 ? mix3(C[2], C[1], .5) : C[2]);
+    const w = (y + Math.sin((x / P.w) * Math.PI * 2 * 2 + seed) * 3 + N(x, y) * 10) % period, n = N2(x, y), on = Mk(x, y) > .42;
+    P.set(x, y, on && w < 1 ? lit : on && w < 2 ? hi : on && w > period - 2 ? lo : n < .3 ? mid : C[2]);
   }
   for (let i = 0; i < P.w * P.h / 50; i++) P.set(R() * P.w, R() * P.h, R() < .5 ? C[3] : C[1]); // grains
 }

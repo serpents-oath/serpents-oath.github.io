@@ -49,6 +49,9 @@ if (want('kit') || want('tile') || want('water')) {
     ok('kit: B01 door anchor on the ground, in front of the door', A.B01?.door && Math.abs(A.B01.door[1]) < .01 && A.B01.door[2] > 2.2, A.B01?.door);
     ok('kit: B01 door is the game door height', A.B01?.doorH === UNITS.DOOR_HEIGHT, A.B01?.doorH);
     ok('kit: B01 taller than the player, under 6 m', A.B01?.height > UNITS.PLAYER_HEIGHT_UNITS * 1.8 && A.B01.height < 6, A.B01?.height);
+    const trees = Object.keys(A).filter((k) => /^T\d\d$/.test(k));
+    ok('kit: all 50 tree concepts build', trees.length === 50, trees.length);
+    ok('kit: every tree has a trunk collider and a height in the game\'s tree range', trees.every((id) => A[id].colliders === 1 && A[id].height >= UNITS.TREE_HEIGHT_RANGE[0] && A[id].height <= UNITS.TREE_HEIGHT_RANGE[1]), trees.filter((id) => !(A[id].colliders === 1 && A[id].height >= UNITS.TREE_HEIGHT_RANGE[0] && A[id].height <= UNITS.TREE_HEIGHT_RANGE[1])).map((id) => [id, A[id].height]));
     for (const id of ['T01', 'T02']) ok(`kit: ${id} height in the game's tree range`, A[id]?.height >= UNITS.TREE_HEIGHT_RANGE[0] && A[id].height <= UNITS.TREE_HEIGHT_RANGE[1], A[id]?.height);
     ok('kit: T02 (ancient) bigger than T01 (young)', A.T02?.height > A.T01?.height * 1.3, [A.T01?.height, A.T02?.height]);
     ok('kit: column snaps foot and top', A.kit_column_doric?.snaps.includes('foot') && A.kit_column_doric.snaps.includes('top'), A.kit_column_doric?.snaps);
@@ -92,6 +95,7 @@ if (want('manifest')) {
   ok('manifest: every id past planned is in status.js, and only those', gen.every((id) => STATUS[id]) && Object.keys(STATUS).filter((k) => !k.startsWith('kit_')).every((k) => gen.includes(k)), gen.length);
 }
 
+const TREE_STATE = {}; // per chunk, flag off: [instances, sum x, sum z, colliders] of the vegetation (the on pass must match)
 const GAME = 'index.html?play=1&nohow=1&nosave=1&lang=en&lvl=5&story=ch1&place=elaia&dx=-44.6&dz=-217.6&hour=15';
 for (const mode of ['off', 'on']) {
   if (!want(mode)) continue;
@@ -110,7 +114,16 @@ for (const mode of ['off', 'on']) {
     const placesNear = Object.entries(T.PLACES).filter(([, p]) => Math.hypot(p.x - x, p.z - z) < (p.r || 50) + 40).map(([k]) => k);
     const people = []; g.scene.traverse((o) => { if (o.userData?.npc || o.userData?.folk) { const v = o.getWorldPosition(new o.position.constructor()); if (Math.hypot(v.x - x, v.z - z) < 30) people.push(o.name); } });
     const npcs = Object.values(g.npcs || {}).map((n) => n.pos || n.rig?.root?.position).filter((p) => p && Math.hypot(p.x - x, p.z - z) < 30).length;
-    return { ground: g.wvu?.ground ? { ...g.wvu.ground } : null, terr: (() => { let n = 0, m = 0; for (const ch of g.world.chunks.chunks.values()) { if (!ch.mesh) continue; n++; if (ch.mesh.geometry.attributes.aWvA) m++; } return [n, m]; })(), wvu: g.wvu ? { placed: g.wvu.placed, water: g.wvu.water, door: g.wvu.door } : null, names: [...new Set(names)], water: [...water], cols: cols.length, built: !!f?.built,
+    const veg = {}; let oldGeo = 0, wvuGeo = 0;
+    const { KIND_MAP } = await import('/js/wvu/trees.js');
+    for (const [key, ch] of g.world.chunks.chunks) {
+      if (!ch.mesh || Math.hypot(ch.x0 + 32 - POC_SPOT.x, ch.z0 + 32 - POC_SPOT.z) < 110) continue; // (the PoC's own lot clears the ground round it)
+      let n = 0, sx = 0, sz = 0; const per = {};
+      for (const o of ch.group.children) { if (!o.isInstancedMesh || !o.userData.kind || o.userData.kind.startsWith('meadow')) continue; const M = o.instanceMatrix.array; for (let i = 0; i < o.count; i++) { n++; sx += M[i * 16 + 12]; sz += M[i * 16 + 14]; } per[o.userData.kind] = (per[o.userData.kind] || 0) + o.count;
+        if (KIND_MAP[o.userData.kind] && o.count) { if (o.geometry.userData.wvu) wvuGeo++; else oldGeo++; } }
+      veg[key] = [n, +sx.toFixed(1), +sz.toFixed(1), ch.colliders.length, per];
+    }
+    return { veg, oldGeo, wvuGeo, trees: g.wvu?.treeState ? { split: g.wvu.treeState.split, used: g.wvu.treeState.used.size, kinds: g.wvu.treeState.kinds } : null, ground: g.wvu?.ground ? { ...g.wvu.ground } : null, terr: (() => { let n = 0, m = 0; for (const ch of g.world.chunks.chunks.values()) { if (!ch.mesh) continue; n++; if (ch.mesh.geometry.attributes.aWvA) m++; } return [n, m]; })(), wvu: g.wvu ? { placed: g.wvu.placed, water: g.wvu.water, door: g.wvu.door } : null, names: [...new Set(names)], water: [...water], cols: cols.length, built: !!f?.built,
       road: T.roadAt(x, z), lotsNear, placesNear, people: people.length, npcs, doorGround: g.wvu?.door ? +(g.wvu.door.y - g.world.ground(g.wvu.door.x, g.wvu.door.z)).toFixed(2) : null };
   });
   if (mode === 'off') {
@@ -118,11 +131,17 @@ for (const mode of ['off', 'on']) {
     ok('off: nothing of js/wvu/ in the scene', r.names.length === 0, r.names);
     ok('off: no chunk carries the upgrade\'s attributes', r.terr[1] === 0, r.terr);
     ok('off: the water is the game\'s own material', !r.water.some((n) => n.startsWith('wvu')), r.water);
+    ok('off: the trees are the game\'s own shapes', r.wvuGeo === 0 && r.oldGeo > 0, [r.oldGeo, r.wvuGeo]);
+    Object.assign(TREE_STATE, r.veg);
   } else {
     ok('on: PoC placed, feature built', r.wvu?.placed && r.built, r);
     ok('on: house, olives, column, yard in the scene', ['wvu:B01_village_house', 'wvu:T01_young_olive', 'wvu:T02_ancient_olive', 'wvu:kit_column_doric', 'wvu:M28_cobblestone_road'].every((n) => r.names.includes(n)), r.names);
     ok('on: colliders in (2 house boxes, 2 columns, 4 trunks, a ruined column and its 3 fallen pieces)', r.cols === 12, r.cols);
     ok('on: ground materials on, every standing chunk carries its biome weights', r.ground?.ok === true && r.terr[0] > 0 && r.terr[0] === r.terr[1], { ground: r.ground, chunks: r.terr });
+    ok('on: every tree kind of the world wears its concept (no old shape left in a standing chunk)', r.oldGeo === 0 && r.wvuGeo > 0 && r.trees?.kinds === 50, [r.oldGeo, r.wvuGeo, r.trees]);
+    ok('on: local cousins split out (fruit, juniper, autumn oak...)', r.trees?.split > 0, r.trees);
+    const keys = Object.keys(r.veg).filter((k) => TREE_STATE[k]);
+    if (Object.keys(TREE_STATE).length) ok('on: every tree stands where it stood with the flag off, same colliders (chunks seen both times)', keys.length > 0 && keys.every((k) => r.veg[k][0] === TREE_STATE[k][0] && Math.abs(r.veg[k][1] - TREE_STATE[k][1]) < .5 && Math.abs(r.veg[k][2] - TREE_STATE[k][2]) < .5 && r.veg[k][3] === TREE_STATE[k][3]), keys.filter((k) => JSON.stringify(r.veg[k]) !== JSON.stringify(TREE_STATE[k])).map((k) => [k, r.veg[k].slice(0, 4), TREE_STATE[k].slice(0, 4), Object.keys({ ...r.veg[k][4], ...TREE_STATE[k][4] }).filter((q) => r.veg[k][4][q] !== TREE_STATE[k][4][q]).map((q) => q + ' ' + TREE_STATE[k][4][q] + '>' + r.veg[k][4][q])]).slice(0, 4));
     ok('on: water upgraded round the spot', r.wvu?.water && r.water.includes('wvu:water-M01-M08'), r.water);
     ok('on: door anchor on the ground (within 15 cm)', r.doorGround !== null && Math.abs(r.doorGround) < .15, r.doorGround);
     ok('on: no settlement lot, place, road or NPC near the spot', r.lotsNear === 0 && r.placesNear.length === 0 && r.road > 30 && r.people === 0 && r.npcs === 0, { lots: r.lotsNear, places: r.placesNear, road: r.road, people: r.people, npcs: r.npcs });

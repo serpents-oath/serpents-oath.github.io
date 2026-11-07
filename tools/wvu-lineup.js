@@ -12,6 +12,8 @@ import { REGISTRY } from '../js/wvu/registry.js';
 import { COBBLE_TILE_M } from '../js/wvu/ground.js';
 import { upgradedWaterMaterial } from '../js/wvu/water.js';
 import { UNITS } from '../js/wvu/flag.js';
+import { vegKit } from '../js/chunks.js';
+import { TREE_IDS, treeGeometry, treeStats, KIND_MAP } from '../js/wvu/trees.js';
 
 const qs = new URLSearchParams(location.search), view = qs.get('view') || 'lineup';
 const R = createRenderer(document.getElementById('view'));
@@ -39,6 +41,20 @@ if (view === 'lineup') {
   patch.rotation.z = yaw; patch.position.addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 6.5); patch.receiveShadow = true; scene.add(patch);
   { const p = patch.geometry.attributes.position, uv = patch.geometry.attributes.uv; patch.updateMatrixWorld(); const v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(patch.matrixWorld); uv.setXY(i, v.x / COBBLE_TILE_M, -v.z / COBBLE_TILE_M); } uv.needsUpdate = true; }
   target.set(0, 1.6, 0);
+} else if (view === 'trees') {
+  // the trees: ?ids=T01,T02,k:olive (k: the world's old shape of a kind) &cols=10 &gap=7 (metres); V at the left of each row
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), groundMat); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
+  const ids = (qs.get('ids') || TREE_IDS.join(',')).split(','), cols = +(qs.get('cols') || 10), gap = +(qs.get('gap') || 7), K = vegKit();
+  const yaw = +(qs.get('yaw') || Math.PI / 4), ax = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), dn = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), rows = Math.ceil(ids.length / cols);
+  ids.forEach((id, i) => {
+    const c = i % cols, r = Math.floor(i / cols), old = id.startsWith('k:'), kind = old ? id.slice(2) : (Object.entries(KIND_MAP).find(([, q]) => q[0] === id)?.[0] || 'olive');
+    const geo = old ? K.veg[kind] : treeGeometry(id, +(qs.get('v') || 0)), mat = K.tall(kind) ? K.tallMat : K.treeMat, im = new THREE.InstancedMesh(geo, mat, 1);
+    im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, new THREE.Color(1, 1, 1)); im.customDepthMaterial = mat.userData.depth; im.castShadow = im.receiveShadow = true;
+    im.position.copy(ax).multiplyScalar((c - (cols - 1) / 2) * gap).addScaledVector(dn, (r - (rows - 1) / 2) * gap * 1.6); im.computeBoundingSphere(); scene.add(im);
+    if (c === 0 && qs.get('v0') !== '0') { const v = makeV().root; v.position.copy(im.position).addScaledVector(ax, -gap * .45); scene.add(v); }
+    geo.computeBoundingBox(); out.push({ id, ...(old ? { tris: geo.attributes.position.count / 3, height: +geo.boundingBox.max.y.toFixed(2) } : treeStats(id)) });
+  });
+  target.set(0, 2, 0);
 } else if (view === 'tile') {
   // the 5 x 5 repeat: one plane of 5 x 5 tiles, seen from straight above (no perspective, no light falloff)
   const n = 5, L = n * COBBLE_TILE_M, m = REGISTRY.M28.build().material;

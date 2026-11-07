@@ -4,10 +4,12 @@
 import { placePoc } from './poc.js';
 import { upgradeGround } from './terrain.js';
 import { upgradeWater } from './water.js';
+import { installTrees } from './trees.js';
 
 export function installWorldVisualUpgrade(g) {
   const info = placePoc(g);
   try { info.ground = upgradeGround(g.world); } catch (e) { console.warn('wvu: ground', e); }
   try { info.water = !!upgradeWater(g.world, { x: 0, z: 0 }, 1e7, 2e7); } catch (e) { console.warn('wvu: water', e); }
+  try { const t = installTrees(g); info.trees = { kinds: t.kinds, swapped: t.swapped }; info.treeState = t; } catch (e) { console.warn('wvu: trees', e); }
   return info;
 }

@@ -7,6 +7,7 @@
 //          budget: { tris, draws } }
 import { makeVillageHouse } from './house.js';
 import { makeOlive } from './olive.js';
+import { SPECIES, makeTree } from './trees.js';
 import { makeDoricColumn } from './column.js';
 import { cobbleTexture, cobbleMaterial } from './ground.js';
 
@@ -21,3 +22,5 @@ export const REGISTRY = {
   kit_column_doric_ruined: { id: 'kit_column_doric_ruined', name: 'Doric column, ruined (kit)', kind: 'prop', concept: null, biomes: ['sacred_temple', 'mediterranean_town'], build: () => makeDoricColumn({ ruined: true, seed: 11 }), budget: { tris: 3000, draws: 4 } },
   kit_column_doric: { id: 'kit_column_doric', name: 'Doric column (kit)', kind: 'prop', concept: null, biomes: ['*'], build: () => makeDoricColumn({ stylobate: true }), budget: { tris: 2600, draws: 4 } },
 };
+// the trees (trees.js): every concept but T01 / T02 (olive.js, above)
+for (const id of Object.keys(SPECIES)) if (!REGISTRY[id]) REGISTRY[id] = { id, name: SPECIES[id].name, kind: 'tree', concept: Number(id.slice(1)), biomes: [], build: () => makeTree(id), budget: { tris: ['T14', 'T49'].includes(id) ? 12000 : 7000, draws: 1 } };

@@ -1349,6 +1349,7 @@ class Chunk {
     }
     // the grand oaks, for the Hamadryad (hamadryad.js): where each stands, in which mesh, its frame and tint
     this.oaks = D.oaks.map(([m, i, x, z, y, s, rot, w, hh, v, r, g, b]) => ({ im: ims[m], i, x, z, y, s, rot, w, hh, v, color: new THREE.Color(r, g, b), ch: this }));
+    chunkHooks.planted?.(this, ims); // Roy 07.11 world upgrade (js/wvu/trees.js): unset unless the flag is on
     this.stairs();
     this.E = this.CF = this.SDv = null;
   }
@@ -1953,5 +1954,5 @@ export function vegKit() {
 export { TREE_KIT };
 // Roy 06.11 world upgrade (js/wvu/olive.js): the vegetation part makers, so new trees are built from the same parts and surfaces
 // Roy 07.11 world upgrade: hooks js/wvu/ sets when its flag is on (made(chunk): after a chunk's terrain mesh is made)
-export const chunkHooks = { made: null };
+export const chunkHooks = { made: null, planted: null };
 export const vegParts = () => ({ T, part, limb, leaf, clump, trunk, roots, merge, mergeY, ico, octa, deg, K_LEAF, K_BARK });

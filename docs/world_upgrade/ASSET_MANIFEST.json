@@ -31,7 +31,7 @@
     "dry_badlands"
    ],
    "existing": "olive",
-   "status": "generated",
+   "status": "integrated",
    "renderPath": "js/wvu/olive.js oliveGeometry(\"young\")",
    "dimensions": {
     "height": 3.21,
@@ -46,7 +46,7 @@
    "LOD": "one level (instanced; vegetation shader fades leaf detail with distance)",
    "textureSet": "vegetation shader (chunks.js VEG_FS: leaf flecks, bark grooves)",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "note": "PoC spot only"
+   "integrated": "the world's olive, olive2"
   },
   {
    "assetId": "T02",
@@ -62,7 +62,7 @@
     "dry_badlands"
    ],
    "existing": "ancientolive",
-   "status": "generated",
+   "status": "integrated",
    "renderPath": "js/wvu/olive.js oliveGeometry(\"ancient\")",
    "dimensions": {
     "height": 5.23,
@@ -77,7 +77,7 @@
    "LOD": "one level (tall material)",
    "textureSet": "vegetation shader",
    "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
-   "note": "PoC spot only"
+   "integrated": "the world's ancientolive"
   },
   {
    "assetId": "T03",
@@ -93,7 +93,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/olive.js + js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's ancientolive2"
   },
   {
    "assetId": "T04",
@@ -109,7 +112,10 @@
     "dry_badlands"
    ],
    "existing": "twisted",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's twisted"
   },
   {
    "assetId": "T05",
@@ -125,7 +131,10 @@
     "dry_badlands"
    ],
    "existing": "cypress",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's cypress, cypress2"
   },
   {
    "assetId": "T06",
@@ -140,7 +149,10 @@
     "temperate_forest"
    ],
    "existing": "ancientcypress",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's cypresses, ancientcypress, ancientcypress2"
   },
   {
    "assetId": "T07",
@@ -155,7 +167,10 @@
     "temperate_forest"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's cypresses2"
   },
   {
    "assetId": "T08",
@@ -170,7 +185,10 @@
     "temperate_forest"
    ],
    "existing": "stonepine",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's stonepine"
   },
   {
    "assetId": "T09",
@@ -185,7 +203,10 @@
     "temperate_forest"
    ],
    "existing": "pine",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's pine, pine2"
   },
   {
    "assetId": "T10",
@@ -200,7 +221,10 @@
     "temperate_forest"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's stonepine2"
   },
   {
    "assetId": "T11",
@@ -216,7 +240,10 @@
     "sacred_temple"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's blackpine, blackpine2"
   },
   {
    "assetId": "T12",
@@ -232,7 +259,10 @@
     "sacred_temple"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "pines on ROCK / SCRUB"
   },
   {
    "assetId": "T13",
@@ -248,7 +278,10 @@
     "sacred_temple"
    ],
    "existing": "plane",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's plane, plane2"
   },
   {
    "assetId": "T14",
@@ -264,7 +297,10 @@
     "sacred_temple"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's titan2"
   },
   {
    "assetId": "T15",
@@ -280,7 +316,10 @@
     "sacred_temple"
    ],
    "existing": "laurel",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's laurel, laurel2"
   },
   {
    "assetId": "T16",
@@ -295,7 +334,10 @@
     "river_valley"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "laurels in GARDEN"
   },
   {
    "assetId": "T17",
@@ -310,7 +352,10 @@
     "river_valley"
    ],
    "existing": "fig",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's fig"
   },
   {
    "assetId": "T18",
@@ -325,7 +370,10 @@
     "river_valley"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's fig2"
   },
   {
    "assetId": "T19",
@@ -340,7 +388,10 @@
     "river_valley"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "fruit trees (two cousins a chunk)"
   },
   {
    "assetId": "T20",
@@ -355,7 +406,10 @@
     "river_valley"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "fruit trees (two cousins a chunk)"
   },
   {
    "assetId": "T21",
@@ -370,7 +424,10 @@
     "river_valley"
    ],
    "existing": "fruit",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's fruit; fruit trees (two cousins a chunk)"
   },
   {
    "assetId": "T22",
@@ -385,7 +442,10 @@
     "river_valley"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's fruit2; fruit trees (two cousins a chunk)"
   },
   {
    "assetId": "T23",
@@ -400,7 +460,10 @@
     "river_valley"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "fruit trees (two cousins a chunk)"
   },
   {
    "assetId": "T24",
@@ -415,7 +478,10 @@
     "river_valley"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "fruit trees (two cousins a chunk)"
   },
   {
    "assetId": "T25",
@@ -430,7 +496,10 @@
     "river_valley"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "fruit trees (two cousins a chunk)"
   },
   {
    "assetId": "T26",
@@ -446,7 +515,10 @@
     "temperate_forest"
    ],
    "existing": "palm",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's palm"
   },
   {
    "assetId": "T27",
@@ -462,7 +534,10 @@
     "temperate_forest"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's palm2"
   },
   {
    "assetId": "T28",
@@ -478,7 +553,10 @@
     "temperate_forest"
    ],
    "existing": "fir",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's fir, fir2, titanfir, titanfir2"
   },
   {
    "assetId": "T29",
@@ -494,7 +572,10 @@
     "temperate_forest"
    ],
    "existing": "holmoak",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's holmoak, holmoak2"
   },
   {
    "assetId": "T30",
@@ -510,7 +591,10 @@
     "temperate_forest"
    ],
    "existing": "oak",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's oak, oak2"
   },
   {
    "assetId": "T31",
@@ -526,7 +610,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "a tenth of the FOREST oaks"
   },
   {
    "assetId": "T32",
@@ -542,7 +629,10 @@
     "dry_badlands"
    ],
    "existing": "poplar",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's poplar, poplar2"
   },
   {
    "assetId": "T33",
@@ -558,7 +648,10 @@
     "dry_badlands"
    ],
    "existing": "willow",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's willow"
   },
   {
    "assetId": "T34",
@@ -574,7 +667,10 @@
     "dry_badlands"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's thin, thin2"
   },
   {
    "assetId": "T35",
@@ -590,7 +686,10 @@
     "dry_badlands"
    ],
    "existing": "acacia",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's acacia, acacia2"
   },
   {
    "assetId": "T36",
@@ -606,7 +705,10 @@
     "alpine_snow"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's dead2"
   },
   {
    "assetId": "T37",
@@ -622,7 +724,10 @@
     "alpine_snow"
    ],
    "existing": "dead",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's dead"
   },
   {
    "assetId": "T38",
@@ -638,7 +743,10 @@
     "alpine_snow"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "dead and twisted trees in VOLCANIC"
   },
   {
    "assetId": "T39",
@@ -654,7 +762,10 @@
     "alpine_snow"
    ],
    "existing": "snowfir",
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's snowfir"
   },
   {
    "assetId": "T40",
@@ -670,7 +781,10 @@
     "alpine_snow"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's snowfir2"
   },
   {
    "assetId": "T41",
@@ -685,7 +799,10 @@
     "sacred_temple"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "town fruit trees (poi.js green planting)"
   },
   {
    "assetId": "T42",
@@ -700,7 +817,10 @@
     "sacred_temple"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "town fruit trees (green planting)"
   },
   {
    "assetId": "T43",
@@ -715,7 +835,10 @@
     "sacred_temple"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "town fruit trees and GARDEN fruit trees"
   },
   {
    "assetId": "T44",
@@ -730,7 +853,10 @@
     "sacred_temple"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "laurels in HEROES"
   },
   {
    "assetId": "T45",
@@ -745,7 +871,10 @@
     "sacred_temple"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "olives in GARDEN and in towns"
   },
   {
    "assetId": "T46",
@@ -763,7 +892,10 @@
     "underworld"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's willow2"
   },
   {
    "assetId": "T47",
@@ -781,7 +913,10 @@
     "underworld"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "poplars in MARSH"
   },
   {
    "assetId": "T48",
@@ -799,7 +934,10 @@
     "underworld"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's twisted2"
   },
   {
    "assetId": "T49",
@@ -817,7 +955,10 @@
     "underworld"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "the world's titan"
   },
   {
    "assetId": "T50",
@@ -835,7 +976,10 @@
     "underworld"
    ],
    "existing": null,
-   "status": "planned"
+   "status": "integrated",
+   "renderPath": "js/wvu/trees.js",
+   "qa": "tests/wvu_poc.mjs (builds, budget / tiling 5 x 5 / shader); tools/wvu-lineup.html, tools/wvu-materials.html; in game with ?wvu=1",
+   "integrated": "twisted (and a third of the dead) trees in DARK"
   }
  ],
  "buildings": [
@@ -2742,6 +2886,54 @@
   "generated": [
    "T01",
    "T02",
+   "T03",
+   "T04",
+   "T05",
+   "T06",
+   "T07",
+   "T08",
+   "T09",
+   "T10",
+   "T11",
+   "T12",
+   "T13",
+   "T14",
+   "T15",
+   "T16",
+   "T17",
+   "T18",
+   "T19",
+   "T20",
+   "T21",
+   "T22",
+   "T23",
+   "T24",
+   "T25",
+   "T26",
+   "T27",
+   "T28",
+   "T29",
+   "T30",
+   "T31",
+   "T32",
+   "T33",
+   "T34",
+   "T35",
+   "T36",
+   "T37",
+   "T38",
+   "T39",
+   "T40",
+   "T41",
+   "T42",
+   "T43",
+   "T44",
+   "T45",
+   "T46",
+   "T47",
+   "T48",
+   "T49",
+   "T50",
    "B01",
    "M01",
    "M02",
@@ -2831,6 +3023,54 @@
    "M40",
    "T01",
    "T02",
+   "T03",
+   "T04",
+   "T05",
+   "T06",
+   "T07",
+   "T08",
+   "T09",
+   "T10",
+   "T11",
+   "T12",
+   "T13",
+   "T14",
+   "T15",
+   "T16",
+   "T17",
+   "T18",
+   "T19",
+   "T20",
+   "T21",
+   "T22",
+   "T23",
+   "T24",
+   "T25",
+   "T26",
+   "T27",
+   "T28",
+   "T29",
+   "T30",
+   "T31",
+   "T32",
+   "T33",
+   "T34",
+   "T35",
+   "T36",
+   "T37",
+   "T38",
+   "T39",
+   "T40",
+   "T41",
+   "T42",
+   "T43",
+   "T44",
+   "T45",
+   "T46",
+   "T47",
+   "T48",
+   "T49",
+   "T50",
    "B01",
    "kit_column_doric",
    "kit_column_doric_ruined"
