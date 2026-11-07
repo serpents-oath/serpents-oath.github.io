@@ -15,7 +15,7 @@ export default [
     id: 'skill_032', slot: 'm2', lvl: 134, name: L('הסתערות המינוטאור', 'Minotaur Charge'),
     desc: L('הסתערות בקו ישר עד מרחק בטוח; התנגשות בקרקע עוצרת אותך. האויב הראשון סופג את המכה המלאה, ומי שמאחוריו פחות.', 'A straight charge up to a safe distance; hitting terrain stops you. The first foe takes the full impact, those behind it less.'),
     tags: ['mobility', 'physical', 'impact'], el: 'physical', cd: 12, cost: 24,
-    tgt: 'dash', move: 9, width: 1.6, cap: 5, los: true, anim: 'charge', dur: .8, carry: true, stopAtFirst: true,
+    tgt: 'dash', move: 5.8, width: 1.6, cap: 5, los: true, anim: 'charge', dur: .8, carry: true, stopAtFirst: true,
     hits: [{ at: .1, beu: 1.45, phase: 'first' }, { at: .1, beu: .6, phase: 'behind', cond: 'others' }],
     budget: 1.45, vfx: 'vfx_032', sfx: 'sfx_032', icon: 'icon_032', ready: true,
   },

@@ -21,9 +21,9 @@ export default [
   },
   {
     id: 'skill_057', slot: 'm3', lvl: 237, name: L('צעד המטאור', 'Meteorstep'),
-    desc: L('שלושה זינוקים קצרים לכיוונים שאת בוחרת, כל אחד משאיר עקבת מטאור בצבע אחר. כל אויב נפגע לכל היותר פעם אחת בכל זינוק; רק בזינוק הראשון את חמקנית לרגע.', 'Three short dashes in directions you choose, each leaving a meteor trace of its own colour. Each foe is struck at most once per dash; only the first dash makes you briefly untouchable.'),
+    desc: L('שלושה זינוקים קצרים לכיוונים שאת בוחרת, כל אחד משאיר עקבת מטאור בצבע אחר. כל זינוק פוגע באויב הראשון בדרכו, פעם אחת; רק בזינוק הראשון את חמקנית לרגע.', 'Three short dashes in directions you choose, each leaving a meteor trace of its own colour. Each dash strikes the first foe in its way, once; only the first dash makes you briefly untouchable.'),
     tags: ['mobility', 'fire', 'dash', 'multihit'], el: 'fire', cd: 18, cost: 36,
-    tgt: 'dash', move: 4, width: 1.4, cap: 5, los: true, anim: 'dash', dur: 1.1, carry: true, iframes: .18,
+    tgt: 'dash', move: 2.6, width: 1.4, first: true, cap: 5, los: true, anim: 'dash', dur: 1.1, carry: true, iframes: .18,
     hits: [{ at: .06, beu: .48, n: 3, every: .36, phase: 'dash', once: 'pulse' }],
     budget: 1.44, vfx: 'vfx_057', sfx: 'sfx_057', icon: 'icon_057', ready: true,
   },

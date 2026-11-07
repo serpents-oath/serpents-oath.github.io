@@ -84,7 +84,7 @@ export const OLD_HITS = {
 // the renamed ones (7.3 "where it says 'was:' only the name, text and look change")
 export const RENAME = {
   skill_034: { name: { he: 'החותם של ניקס', en: "Nyx's Seal" }, desc: { he: 'רונה מגנטה־שחורה ננעלת על היעד ל־3 שניות, ואז מתפוצצת לנזק כבד.', en: 'A magenta-black rune locks onto the foe for 3 s, then bursts for heavy damage.' }, el: 'shadow' },
-  skill_057: { name: { he: 'שלושה צעדי צל', en: 'Triple Shadowstep' }, desc: { he: 'שלושה זינוקים קצרים של צל, כל אחד חותך את מי שבדרך ומשאיר עקבה.', en: 'Three short dashes of shadow, each one cutting whoever is in the way and leaving its own trace.' }, el: 'shadow' },
+  skill_057: { name: { he: 'שלושה צעדי צל', en: 'Triple Shadowstep' }, desc: { he: 'שלושה זינוקים קצרים של צל, כל אחד חותך את המפלצת הראשונה שבדרך ומשאיר עקבה.', en: 'Three short dashes of shadow, each one cutting the first monster in the way and leaving its own trace.' }, el: 'shadow' },
   skill_064: { name: { he: 'גן הסולנום', en: 'Nightshade Garden' }, desc: { he: 'פרחים שחורים־סגולים צומחים לשדה של 4 שניות: שש פעימות של נבגים ארסיים.', en: 'Black-violet flowers grow into a field for 4 s: six pulses of poisonous spores.' } },
 };
 // the simulator's shapes (13.3): how many of a crowd of N one cast reaches

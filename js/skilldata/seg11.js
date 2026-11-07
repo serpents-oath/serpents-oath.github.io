@@ -14,9 +14,9 @@ export default [
   },
   {
     id: 'skill_062', slot: 'm2', lvl: 255, name: L('כנפי הסערה', 'Tempest Wings'),
-    desc: L('שתי כנפי סערה נפרשות לזינוק אווירי ארוך: כל אויב לאורך הדרך נפגע פעם אחת. לא חוצה פערים שהעולם לא מאפשר.', 'Two storm wings unfold for a long aerial dash: every foe along the way is struck once. It never crosses gaps the world does not allow.'),
+    desc: L('שתי כנפי סערה נפרשות לזינוק אווירי ארוך: האויב הראשון לאורך הדרך נפגע פעם אחת. לא חוצה פערים שהעולם לא מאפשר.', 'Two storm wings unfold for a long aerial dash: the first foe along the way is struck once. It never crosses gaps the world does not allow.'),
     tags: ['mobility', 'wind', 'dash'], el: 'wind', cd: 18, cost: 40,
-    tgt: 'dash', move: 11, width: 1.6, cap: 8, los: true, anim: 'dash', dur: .7, carry: true,
+    tgt: 'dash', move: 7, width: 1.6, first: true, cap: 8, los: true, anim: 'dash', dur: .7, carry: true,
     hits: [{ at: .08, beu: 1.5, phase: 'path', once: 'cast' }],
     budget: 1.5, vfx: 'vfx_062', sfx: 'sfx_062', icon: 'icon_062', ready: true,
   },

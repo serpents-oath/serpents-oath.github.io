@@ -29,9 +29,9 @@ export default [
   },
   {
     id: 'skill_046', slot: 'm4', lvl: 193, name: L('זינוק הרפאים', 'Wraith Dash'),
-    desc: L('צל בצורת עורב נקרע לאורך המסלול: זינוק דרך עד שלושה אויבים, כל אחד נפגע פעם אחת. הנזק מוגבל להטלה ונעצר בקירות.', 'A raven-shaped shadow tears along the path: you dash through up to three foes, each struck once. Damage is capped per cast and walls stop you.'),
+    desc: L('צל בצורת עורב נקרע לאורך המסלול: זינוק שחותך את האויב הראשון בדרך פעם אחת. הנזק מוגבל להטלה ונעצר בקירות.', 'A raven-shaped shadow tears along the path: you dash and strike the first foe in the way once. Damage is capped per cast and walls stop you.'),
     tags: ['mobility', 'shadow', 'dash'], el: 'shadow', cd: 14, cost: 30,
-    tgt: 'dash', move: 7, width: 1.5, cap: 3, los: true, anim: 'dash', dur: .5, carry: true,
+    tgt: 'dash', move: 4.5, width: 1.5, first: true, cap: 3, los: true, anim: 'dash', dur: .5, carry: true,
     hits: [{ at: .08, beu: 1.2, phase: 'path', once: 'cast' }],
     budget: 1.2, vfx: 'vfx_046', sfx: 'sfx_046', icon: 'icon_046', ready: true,
   },

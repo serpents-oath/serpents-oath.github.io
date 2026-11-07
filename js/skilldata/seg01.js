@@ -45,9 +45,9 @@ export default [
   },
   {
     id: 'skill_005', slot: 'm5', lvl: 21, name: L('זינוק הצעד המהיר', 'Quickstep Lunge'),
-    desc: L('זינוק קצר וממוקד: כל מי שבדרך נחתך פעם אחת, ובסוף הזינוק דקירה. קירות וסלעים עוצרים אותך.', 'A short, aimed dash: everyone in the way is cut once, and the dash ends in a thrust. Walls and rocks stop you.'),
+    desc: L('זינוק קצר וממוקד: המפלצת הראשונה שבדרך נחתכת פעם אחת, ובסוף הזינוק דקירה. קירות וסלעים עוצרים אותך.', 'A short, aimed dash: the first monster in the way is cut once, and the dash ends in a thrust. Walls and rocks stop you.'),
     tags: ['mobility', 'physical', 'dash'], el: 'physical', cd: 7, cost: 12,
-    tgt: 'dash', move: 6, width: 1.4, range: 8, cap: 6, los: true, anim: 'dash', dur: .5, carry: true,
+    tgt: 'dash', move: 3.9, width: 1.4, range: 5.1, first: true, cap: 6, los: true, anim: 'dash', dur: .5, carry: true,
     hits: [{ at: .08, beu: .35, phase: 'path', once: 'cast' }, { at: .36, beu: .5, phase: 'end', r: 1.9, cap: 3 }],
     budget: .85, vfx: 'vfx_005', sfx: 'sfx_005', icon: 'icon_005', ready: true,
   },

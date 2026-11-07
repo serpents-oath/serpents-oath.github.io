@@ -166,6 +166,12 @@ function launch(c, H, h, i, others, lastOne) {
 }
 
 // ------------------------------------------------------------------------------------------------ dashes and leaps
+// the one foe of `foes` nearest the start (x0, z0) along the dash line `dir` (a dash with e.first strikes only that one)
+export function firstAlong(foes, x0, z0, dir) {
+  let best = null, bd = Infinity;
+  for (const f of foes) { const d = (f.pos.x - x0) * dir.x + (f.pos.z - z0) * dir.z; if (d < bd) { bd = d; best = f; } }
+  return best ? [best] : [];
+}
 function scheduleDash(c, H) {
   const e = c.e, p = c.p, hits = e.hits || [], path = hits.filter((h) => h.phase === 'path' || h.phase === 'first' || h.phase === 'dash');
   const at0 = path.length ? Math.min(...path.map((h) => h.at)) : .06, dist = e.move || 6, T = Math.min(e.dur * .7, Math.max(.16, dist / 22));
@@ -175,7 +181,7 @@ function scheduleDash(c, H) {
     c.at(t0, 'launch', () => {
       if (e.iframes && r === 0) p.inv = Math.max(p.inv || 0, e.iframes);
       H.dashStart?.(c, r);
-      let went = 0, last = { x: p.pos.x, z: p.pos.z }; const set = new Set(), f = p.facing, dir = { x: Math.sin(f), z: Math.cos(f) };
+      let went = 0, last = { x: p.pos.x, z: p.pos.z }; const set = new Set(), f = p.facing, dir = { x: Math.sin(f), z: Math.cos(f) }, sx = p.pos.x, sz = p.pos.z;
       c.kit.add(null, T + .05, (en, k, dt) => {
         if (went >= dist) return false;
         const step = Math.min(dist - went, dist / T * dt);
@@ -186,7 +192,9 @@ function scheduleDash(c, H) {
         const fs = c.core.targets(sh); last = { x: p.pos.x, z: p.pos.z };
         for (const h of path) {
           const shared = h.once === 'cast' ? c.set('path') : set;
-          const fresh = fs.filter((x) => !shared.has(x) && (c.hitsOn.size < (e.cap ?? 6) || c.hitsOn.has(x)));
+          let fresh = fs.filter((x) => !shared.has(x) && (c.hitsOn.size < (e.cap ?? 6) || c.hitsOn.has(x)));
+          // Roy 07.11 (v38, "every dash shorter, hitting the first monster only"): e.first = the foe nearest the start of this run, once
+          if (e.first) fresh = shared.size ? [] : firstAlong(fresh, sx, sz, dir);
           if (!fresh.length) continue;
           if (e.stopAtFirst && h.phase === 'first') { resolveHit(c, h, r, shared, h === path[path.length - 1], [fresh[0]]); for (const o of (e.hits || []).filter((q) => q.cond === 'others')) resolveHit(c, o, 0, null, false); went = dist; H.dashEnd?.(c, p.pos, false, r); return false; }
           resolveHit(c, h, r, shared, h === path[path.length - 1], fresh);

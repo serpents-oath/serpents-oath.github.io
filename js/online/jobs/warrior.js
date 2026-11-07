@@ -262,7 +262,7 @@ const ONLINE_TEXT = {
   warcry: { add: L('וכל הפארטי ב־12 מ׳ מקבל 10% נזק.', 'And the whole party within 12 m gets 10% more damage.') },
   skill_032: { add: L('יעד עם שבירת שריון מופל לרגע.', 'A Sundered foe is knocked down for a moment.') },
   skill_085: { add: L('מול בוס: Break פי 3.', 'Against a boss: Break x3.') },
-  skill_014: { name: L('הסתערות הנמאי', 'Nemean Rush'), desc: L('רעמת אריה רפאים סביבך: ריצה בנתיב קצר, מכה לכל אויב בדרך, וסיום במכת טופר צולבת.', 'A ghostly lion\'s mane round you: a short rush along a path, a blow to every foe on the way, and a crossed claw strike to finish.') },
+  skill_014: { name: L('הסתערות הנמאי', 'Nemean Rush'), desc: L('רעמת אריה רפאים סביבך: ריצה בנתיב קצר, מכה לאויב הראשון בדרך, וסיום במכת טופר צולבת.', 'A ghostly lion\'s mane round you: a short rush along a path, a blow to the first foe on the way, and a crossed claw strike to finish.') },
   skill_066: { name: L('הצלילה של לאדון', "Ladon's Descent"), desc: L('קומבו יורד של שלוש מכות, כמו הדרקון שעל עץ התפוחים; האחרונה איטית מספיק כדי להתחמק ממנה, עם התזה קטנה.', 'A descending combo of three blows, like the dragon of the apple tree; the last is slow enough to dodge, with a small splash.') },
 };
 const NEED_TEXT_BLADE2 = L('הכישור הזה דורש חרב או נשק דו־ידני.', 'This skill needs a sword or a two-handed weapon.');

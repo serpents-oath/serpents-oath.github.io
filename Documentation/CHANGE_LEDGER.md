@@ -3,6 +3,27 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Every offensive dash shorter and first-monster-only (branch `dash2`, from master after playtest2)
+- **Roy (07.11):** "every skill that is a DASH: make it shorter, EXCEPT the pure-mobility skills (the level 40 or 50 ones). Only
+  if a skill's entire point is the dash, leave it as is." Hermes' Stride was done in playtest2 (7 -> 4.5 m, first monster once).
+- **Changed (class a: an offensive dash that also damages; reach x ~0.64, the path blow strikes only the first monster passed,
+  once a cast):** `js/skilldata/seg*.js` (`move`, new `first: true`; descriptions he/en say "the first monster"):
+  skill_005 Quickstep Lunge 6 -> 3.9 (range 8 -> 5.1), skill_014 Lionheart Rush / Nemean Rush 7 -> 4.5, skill_032 Minotaur Charge
+  9 -> 5.8 (it already stops at the first foe; no `first`), skill_039 Lightning Step 6 -> 3.9, skill_046 Wraith Dash 7 -> 4.5,
+  skill_062 Tempest Wings 11 -> 7, skill_075 Tempest Echo 6 -> 3.9 (the echo, 60% of it, strikes the first foe once too),
+  skill_079 Dragon's Afterimage 5 -> 3.2, skill_027 Cinder Path 7 -> 4.5, skill_057 Meteorstep / Triple Shadowstep 4 -> 2.6 per
+  dash (each of the 3 dashes strikes the first foe in its way); online `jobs/rogue.js` rog_talaria_dash 6 -> 3.9 (he/en text).
+  `js/skillstd.js` `scheduleDash` reads `e.first` (new `firstAlong`); `skillpacks/seg03.js` echo likewise. Descriptions also
+  updated in `online/jobs/warrior.js` (014), `archer_arrows.js` (039, 062; he/en/es), `rogue_data.js` (057). remotefx.js and
+  fx2d.js read the entry's own `move`/`range`, so the other players' streak and the 2D layer follow with no second table.
+- **Left as it was (class b, pure mobility, or ambiguous: question for Roy):** the four level-40 moves (Ajax's Tower Rush 9,
+  Golden Hind's Tether 13, Echidna's Slide 8, Iris' Rainbow Bridge 10), Shadow Step / Blink, Pegasus' Bound; the leaps
+  (Tempest Vault 011, Windstrider Leap 023, Dragon Spear Dive 050, Valkyrie Rise 056, Perseus' Leap): their damage is the landing,
+  not the path; old skillbook Charge (4 m, shared first skill), Arachne's Shuttle (lvl 44 mobility branch, out-and-back, 6 m),
+  Charge of the Myrmidons (13 m, ultimate-like), Hoplite Thrust (a lunge of 1.6 m); the skillsv2 catalogue (off by default).
+- **Verification:** new `tests/dash_all.mjs` (data of every dash/leap/mobility, distance and one-foe casts of 039, 046, 062); `dash_skill.mjs`,
+  `skills_catalog.mjs` pass; `skills_cd.mjs` (26 passed) pass.
+
 ## 2026-11-07 — Online world save survives a lost answer (branch `save1`, audit F-13-01 / batch B-13-A)
 - **Changed:** `js/online/play.js` `onlineSession.send`: each world save now carries a small `saveTag` key in the world (the
   server keeps unknown keys; no protocol or DB change). A save that fails with TIMEOUT / NETWORK is "unsure"; before the next
