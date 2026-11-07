@@ -23,7 +23,7 @@ import { animateCentaur, animateCritter, makeDeer, makeDog } from '../bestiary.j
 import { batchRig } from '../rigbatch.js';
 import { addAnchor } from './levels.js';
 import { jobBiomeHook } from './jobbiome.js';
-import { PEOPLE, makeChiron, makeDummy, recolor, shiftHue } from './jobcast.js';
+import { PEOPLE, makeChiron, makeDummy, makeHoplite, recolor, shiftHue } from './jobcast.js';
 import { installJobQuests, HALL_OF, MASTER_OF } from './jobquests.js';
 import { installJobShops } from './jobshops.js';
 import { JOB_IDS } from './balance.js';
@@ -47,7 +47,7 @@ export const HALLS = {
   // temple; its mark, anchor, safe yard, people and quests follow the hall wherever siteSpot puts it
   hecate: { job: 'mage', x: 680, z: -400, r: 55, pad: 24, clear: 30, mk: 'hall_mage', name: L('מקדש הקטה בפרשת הדרכים', 'Temple of Hecate at the Crossroads'), sub: L('היכל האשפים', 'Hall of the mages'),
     theme: { key: 'C#', mode: 'hm', bpm: 66, prog: 'drone', feel: 'lyr', lead: 'pulse12', lv: .05, arp: 'bell', bass: 'drone', drum: 'shrine', rev: 1.8, pad: .06 }, // a dark choir, a held tone, bells
-    people: { circe: [0, -2.6], sibyl: [-7.5, -1], telchis: [-6.5, 5.5], iaso: [17, 8], chiron: [3, 5] }, dummy: [-1.5, 9, 'mag'] }, // (Roy 04.11: Circe stood 2 m into her temple's stepped base, sunk in it; now at the Door of Fire, between its braziers)
+    people: { circe: [0, -2.6], sibyl: [-7.5, -1], telchis: [-6.5, 5.5], iaso: [17, 8], chiron: [3, 5] }, dummy: [-1.5, 9, 'mag'] }, // (Roy 04.11: the master stood 2 m into her temple's stepped base, sunk in it; now at the Door of Fire, between its braziers)
 };
 const HALL_BY_JOB = Object.fromEntries(Object.entries(HALLS).map(([id, h]) => [h.job, id]));
 const SHOP_TITLE = {
@@ -157,7 +157,8 @@ class People {
   add(key, x, z, hall, o = {}) {
     const g = this.g, def = PEOPLE[key], p = { key, def, hall, x, z, ry: o.ry ?? Math.atan2(hall ? hall.x - x : 0, hall ? hall.z - z : 1), rig: null, st: { moving: false, talk: false }, on: o.on || (() => true), pos: new THREE.Vector3(x, 0, z) };
     NAMES[key] ||= { n: def.n, c: def.c };
-    p.it = g.addInteract({ pos: p.pos, r: def.centaur ? 3.4 : 2.6, h: 2.6, kind: 'social', label: () => t(L(`לדבר עם ${def.n.he}`, `Talk to ${def.n.en}`)), cond: () => !!p.rig && p.on() && !g.cutscene && !p.busy, onUse: () => this.talk(p) });
+    p.it = g.addInteract({ pos: p.pos, r: def.centaur ? 3.4 : 2.6, get h() { return p.rig?.markH ?? 2.6; }, // (the talk mark over the head: a master's own height, masterrigs.js)
+      kind: 'social', label: () => t(L(`לדבר עם ${def.n.he}`, `Talk to ${def.n.en}`)), cond: () => !!p.rig && p.on() && !g.cutscene && !p.busy, onUse: () => this.talk(p) });
     if (def.role === 'job_trainer' || def.role === 'job_outfitter') {
       const tr = def.role === 'job_trainer', hid = hall.id;
       p.shop = { key, role: def.role, place: 'hall_' + hid, hall: hid, job: hall.job, name: def.n, pos: p.pos, shopTitle: SHOP_TITLE[hid][tr ? 0 : 1], intro: SHOP_INTRO[key], mats: key === 'teucer' ? ['m_feather', 'm_bronze'] : null, anim: p.st };
@@ -319,7 +320,7 @@ class People {
       await S.talk(TRIAL1_SAID[j].map((l) => [key, l]));
       jq.begin(fq, p.def.n); jq.track(fq);
     });
-    // a tier of this job (her active one): mage tier 2 by the path of the master she asks (Circe: Hecate, Iaso: Asclepius)
+    // a tier of this job (her active one): mage tier 2 by the path of the master she asks (Damnameneus: Hecate, Iaso: Asclepius)
     const nt = J.active === j ? J.nextTier() : null;
     const pathOk = j !== 'mage' || !p.def.path || (J.tier === 1 ? true : J.path === p.def.path);
     const ownTier = g.jobMasterHooks?.[j]?.({ p, add, say, nt, pathOk, key }) === true; // BETA ONLINE JOBS phase 7: a job's own module adds its master's options (warrior/mage: jobMasterHooks; the warrior's: tier quests, ultimate trials, jobs/warrior_quests.js); true = it gives "Advance" itself
@@ -370,7 +371,7 @@ const CHIRON_LINES = [
   L('כשתישבעי, אתן לך מים מהלתה. אם חילקת את הנקודות שלך לא נכון, הם ישכיחו מגופך את מה שלמד.', 'When you swear, I will give you water from the Lethe. If you spent your points wrong, it makes your body forget what it learned.'),
 ];
 const MASTER_HELLO = {
-  kallimachos: L('נפלתי בשדה הזה, ומעולם לא עזבתי אותו. כוח מחזיק את השורה, ואומץ שומר עליה.', 'I fell on this field, and I never left it. Strength holds the line, and courage keeps it.'),
+  kallimachos: L('נפלתי בשדה הזה, כשהאמזונות שלי באו לאטיקה, ומעולם לא עזבתי אותו. כוח מחזיק את השורה, ואומץ שומר עליה.', 'I fell on this field when my Amazons came to Attica, and I never left it. Strength holds the line, and courage keeps it.'),
   atalanta: L('אף אחד לא עוקף אותי בריצה, ושום דבר לא בורח מהחץ שלי. נסי לעמוד בקצב.', 'Nobody outruns me, and nothing outruns my arrow. Try to keep up.'),
   autolycus: L('מצאת אותנו. זו התחלה. רובם לא מוצאים אפילו את הארנק שלהם אחרי שעברתי לידם.', "You found us. That's a start. Most can't even find their own purse once I have walked past."),
   circe: L('להקטה שלוש דרכים ושלושה פנים. בחרי היטב במה שתהיי.', 'Hecate keeps three roads and three faces. Choose well what you would become.'),
@@ -387,7 +388,7 @@ const TRIAL1_SAID = {
   warrior: [L('כל אחד יכול להחזיק חנית. לוחם מחזיק את הקו.', 'Anyone can hold a spear. A warrior holds the line.'), L('שתים־עשרה שוורים מסתובבים בשדה. הפילי אותם. אחר כך אספי חמישה חלקי מגן מהקרב הישן, וחזרי לתל: נראה אם את מחזיקה את הקו.', 'Twelve bulls roam the plain. Bring them down. Then gather five shield pieces from the old battle, and come to the mound: we shall see if you hold the line.')],
   archer: [L('הקשת לא מתחילה בקשת. היא מתחילה ברגליים.', 'An archer does not begin with the bow. She begins with her legs.'), L('שמונה צבאים בחורשה, שישה ניבים של חזירי בר סביב אליאה, ואז הדלעות שלי: שש, מתנדנדות, תשעים שניות.', 'Eight deer in the grove, six tusks from the wild boars round Elaia, and then my gourds: six, swinging, ninety seconds.')],
   rogue: [L('כולם רוצים להיות גנבים. מעטים יודעים לא להיתפס.', 'Everyone wants to be a thief. Few know how not to get caught.'), L('החבאתי שלושה מפתחות, באתונה ובפיראוס. מצאי אותם, ואז היכנסי לחדר האוצר שלי בלי שהכלבים ישמעו. מה שתמצאי בתיבה, תחזירי לי.', 'I hid three keys, in Athens and in Piraeus. Find them, then get into my treasure room without the dogs hearing. What you find in the chest, you bring back to me.')],
-  mage: [L('מולי. העשב היחיד שמגן מפניי. מצחיק, נכון?', 'Moly. The one herb that guards against me. Funny, isn\'t it?'), L('שישה עשבים ליד מקדש אתנה. שלושה מבערים בפרשות הדרכים של אליאה. ובלילה, עשר מאינדות. הקטה אוהבת את הלילה.', "Six herbs by Athena's temple. Three braziers at the crossroads of Elaia. And by night, ten maenads. Hecate loves the night.")],
+  mage: [L('מולי. העשב היחיד שהכשפים של קירקה לא עוברים דרכו. אשף טוב מכיר גם את מה שעוצר כשפים.', 'Moly. The one herb Circe\'s spells cannot get through. A good mage knows what stops magic, too.'), L('שישה עשבים ליד מקדש אתנה. שלושה מבערים בפרשות הדרכים של אליאה. ובלילה, עשר מאינדות. הקטה אוהבת את הלילה.', "Six herbs by Athena's temple. Three braziers at the crossroads of Elaia. And by night, ten maenads. Hecate loves the night.")],
 };
 const TRIAL1_HINT = {
   warrior: L('שוורים, חלקי מגן, ואז הקו ליד התל. אל תזוזי ממנו.', 'Bulls, shield pieces, then the line by the mound. Do not step back from it.'),
@@ -405,7 +406,7 @@ const ABOUT = {
   warrior: [L('הלוחם עומד מקדימה: STR מכה, DEX מחזיק את הנשק. חרבות, חניתות, גרזנים ומגן.', 'The warrior stands in front: STR strikes, DEX holds the weapon. Swords, spears, axes and a shield.'), L('אניו מלמדת את הסקילים, וליקוס מוכר את הציוד.', 'Enyo teaches the skills, and Lykos sells the gear.')],
   archer: [L('הקשתת פוגעת מרחוק: DEX מכוון, STR מותח. קשת בלי חצים היא סתם מקל.', 'The archer strikes from afar: DEX aims, STR draws. A bow without arrows is just a stick.'), L('איפיגניה מלמדת, וטאוקרוס מוכר קשתות וחצים.', 'Iphigenia teaches, and Teucer sells bows and arrows.')],
   rogue: [L('הנוכלת מהירה ובת מזל: LUK מכה ומתחמק, DEX מחזיק את הפגיון. מאחור זה כואב יותר.', 'The rogue is quick and lucky: LUK strikes and dodges, DEX holds the dagger. From behind it hurts more.'), L('אגמדה מלמדת, וסינון מוכר. אל תשאלי מאיפה.', "Agamede teaches, and Sinon sells. Don't ask where from.")],
-  mage: [L('האשפית מכשפת: INT לכישופים, LUK למזל. בעבודה 2 בוחרים: הקטה או אסקלפיוס.', 'The mage casts: INT for the spells, LUK for luck. At job 2 you choose: Hecate or Asclepius.'), L('קירקה מובילה את דרך הקטה, ויאסו את דרך המרפא בגן. הסיבילה מלמדת, וטלכיס מוכר שרביטים.', "Circe leads Hecate's path, and Iaso the healer's path in the garden. The Sibyl teaches, and Telchis sells wands.")],
+  mage: [L('האשפית מכשפת: INT לכישופים, LUK למזל. בעבודה 2 בוחרים: הקטה או אסקלפיוס.', 'The mage casts: INT for the spells, LUK for luck. At job 2 you choose: Hecate or Asclepius.'), L('דמנמנאוס מוביל את דרך הקטה, ויאסו את דרך המרפא בגן. הסיבילה מלמדת, וטלכיס מוכר שרביטים.', "Damnameneus leads Hecate's path, and Iaso the healer's path in the garden. The Sibyl teaches, and Telchis sells wands.")],
 };
 
 // ------------------------------------------------------------------------------------------- the halls' buildings
@@ -546,7 +547,7 @@ function buildHall(g, h) {
 function ghosts(g, h, root, dt, tt) {
   const night = !!g.world.sky?.isNight;
   if (night && !h.ghosts.length && !h.ghostFail) try { for (let i = 0; i < 5; i++) {
-    const rig = PEOPLE.kallimachos.make(); const pale = (m) => { if (!m?.clone) return m; m = m.clone(); m.transparent = true; m.opacity = .38; m.depthWrite = false; m.color?.lerp?.(new THREE.Color('#e8d9a0'), .55); return m; }; rig.root.traverse((o) => { if ((o.isMesh || o.isSprite) && o.material) o.material = Array.isArray(o.material) ? o.material.map(pale) : pale(o.material); }); // (a material may be a list)
+    const rig = makeHoplite(); const pale = (m) => { if (!m?.clone) return m; m = m.clone(); m.transparent = true; m.opacity = .38; m.depthWrite = false; m.color?.lerp?.(new THREE.Color('#e8d9a0'), .55); return m; }; rig.root.traverse((o) => { if ((o.isMesh || o.isSprite) && o.material) o.material = Array.isArray(o.material) ? o.material.map(pale) : pale(o.material); }); // (a material may be a list)
     const x = h.x - 6 + i * 3, z = h.z + 16; rig.root.position.set(x, g.world.ground(x, z), z); rig.root.rotation.y = 0; root.add(rig.root); h.ghosts.push({ rig, ph: i * .35 });
   } } catch (e) { h.ghostFail = true; console.warn('jobplaces ghosts', e); } // (once: never a failure every frame)
   if (!night && h.ghosts.length) { for (const q of h.ghosts) q.rig.root.removeFromParent(); h.ghosts = []; }

@@ -1536,7 +1536,7 @@ export class Quests {
     for (const [, v, kind, at] of near) {
       // above the head, and a trade's dim mark above her gold talk diamond (main.js); a priest inside her temple: over the
       // spot at the door where her diamond floats
-      let head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) - .05;
+      let head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + (v.rig?.markH ?? 2.55 * (v.rig?.s?.scale || 1)) - .05; // (markH: a rig whose head is not where its scale says, the online masters: masterrigs.js)
       if (!v.inside && g.overRoof) head = g.overRoof(v, at.x, at.z, head); // v31 (Roy): over a stall's roof, not up through it
       if (kind === 'lock') continue; // (no mark for a quest above her level: Roy 06.11)
       H.put(g.scene, kind, at.x, head + (v.badgeOn && kind === 'wait' ? .4 : 0), at.z, t0, yaw, 0, at.x * .7, at === v.pos && v.rig?.root ? v.rig.root.rotation.y : null, // turned the way she looks (Roy)

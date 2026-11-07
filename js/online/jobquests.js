@@ -30,7 +30,7 @@ import { PEOPLE } from './jobcast.js';
 export const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
 export const MASTER_OF = { warrior: 'kallimachos', archer: 'atalanta', rogue: 'autolycus', mage: 'circe' };
 const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
-const back = (job) => ({ k: 'ext', id: 'back', job, text: L(`חזרי ל${{ warrior: 'קלימכוס בשדה מרתון', archer: 'אטלנטה בחורשת ארטמיס', rogue: 'אוטוליקוס במאורה', mage: 'קירקה במקדש הקטה' }[job]}`, `Go back to ${{ warrior: 'Kallimachos on the Plain of Marathon', archer: "Atalanta in Artemis' Grove", rogue: 'Autolycus in his den', mage: 'Circe at the Temple of Hecate' }[job]}`) });
+const back = (job) => ({ k: 'ext', id: 'back', job, text: L(`חזרי ל${{ warrior: 'היפוליטה בשדה מרתון', archer: 'אטלנטה בחורשת ארטמיס', rogue: 'אוטוליקוס במאורה', mage: 'דמנמנאוס במקדש הקטה' }[job]}`, `Go back to ${{ warrior: 'Hippolyta on the Plain of Marathon', archer: "Atalanta in Artemis' Grove", rogue: 'Autolycus in his den', mage: 'Damnameneus at the Temple of Hecate' }[job]}`) });
 
 export const JQ = [
   { id: 'q_four_paths', ext: true, giver: { place: 'elaia', role: 'chiron' }, lvl: 8, noReturn: true, expMul: .6, jobs: true,
@@ -49,7 +49,7 @@ export const JQ = [
       { k: 'kill', type: ['marathonBull'], n: 12, at: 'marathon', r: 420, text: L('הביסי 12 שורי מרתון סביב השדה', 'Defeat 12 Marathon bulls around the plain') },
       { k: 'collect', item: 'hoplon_shard', n: 5, at: 'marathon', r: 300, scatter: [70, 260], text: L('מצאי 5 חלקי מגן שבורים בשדה', 'Find 5 broken shield pieces on the plain') },
       { k: 'trial', id: 'line', at: 'marathon', r0: 30, r1: 44, secs: 240, waves: [['myrmex', 4, -1], ['maenad', 3, 0], ['marathonBull', 2, 1]], foe: L('תוקף', 'Raider'),
-        start: L('קלימכוס: "הם באים! החזיקי את הקו!"', 'Kallimachos: "Here they come! Hold the line!"'), won: L('הקו החזיק. קלימכוס מרים את החנית שלו אלייך.', 'The line held. Kallimachos raises his spear to you.'),
+        start: L('היפוליטה: "הם באים! החזיקי את הקו!"', 'Hippolyta: "Here they come! Hold the line!"'), won: L('הקו החזיק. היפוליטה מרימה את החנית שלה אלייך.', 'The line held. Hippolyta raises her spear to you.'),
         text: L('"החזיקי את הקו": שלושה גלים ליד התל, בתוך 4 דקות', '"Hold the line": three waves by the mound, within 4 minutes') },
       back('warrior'),
     ],
@@ -159,7 +159,7 @@ function addItems() {
   const reg = (id, o) => { ITEMS[id] ||= { id, kind: 'quest', stack: true, ...o }; };
   reg('kirrha_herb', { color: '#7ab84a', name: L('עשב מקירה', 'Herb of Kirrha', 'Hierba de Cirra'), desc: L('עשב מר שגדל בין הסלעים ליד קירה. טירסיאס ביקש חמישה.', 'A bitter herb that grows among the rocks by Kirrha. Tiresias asked for five.', 'Una hierba amarga que crece entre las rocas junto a Cirra. Tiresias pidió cinco.') });
   reg('riddle_scroll', { color: '#e8d8a8', name: L('מגילת החידות', 'Scroll of Riddles', 'Pergamino de los enigmas'), desc: L('החידות של הספינקס. אוטוליקוס רוצה אותה.', "The sphinx's riddles. Autolycus wants it.", 'Los enigmas de la esfinge. Autólico lo quiere.') });
-  reg('hoplon_shard', { color: '#c8902a', name: L('חלק של מגן', 'Shield Piece', 'Trozo de escudo'), desc: L('שבר של הופלון ארד מהקרב הגדול. קלימכוס ביקש חמישה.', 'A shard of a bronze hoplon from the great battle. Kallimachos asked for five.', 'Un fragmento de un hoplon de bronce de la gran batalla. Calímaco pidió cinco.') });
+  reg('hoplon_shard', { color: '#c8902a', name: L('חלק של מגן', 'Shield Piece', 'Trozo de escudo'), desc: L('שבר של הופלון ארד מהקרב הגדול. היפוליטה ביקשה חמישה.', 'A shard of a bronze hoplon from the great battle. Hippolyta asked for five.', 'Un fragmento de un hoplon de bronce de la gran batalla. Hipólita pidió cinco.') });
   reg('moly', { color: '#e8f0ff', name: L('מולי', 'Moly', 'Moly'), desc: L('עשב עם שורש שחור ופרח לבן כחלב. מגן מפני כישופים.', 'A herb with a black root and a milk-white flower. It guards against spells.', 'Una hierba de raíz negra y flor blanca como la leche. Protege de los hechizos.') });
   reg('den_key', { color: '#c8a050', name: L('מפתח המאורה', 'Den Key', 'Llave de la guarida'), desc: L('אחד משלושת המפתחות שאוטוליקוס החביא.', 'One of the three keys Autolycus hid.', 'Una de las tres llaves que escondió Autólico.') });
   reg('great_feather', { color: '#f2eee4', name: L('נוצה גדולה', 'Great Feather', 'Pluma grande'), desc: L('נוצת כנף ארוכה וחזקה, טובה לחיצים.', 'A long, strong flight feather, good for arrows.', 'Una pluma de vuelo larga y fuerte, buena para flechas.') });

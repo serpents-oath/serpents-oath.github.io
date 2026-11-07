@@ -1,5 +1,5 @@
 // BETA ONLINE JOBS, the skill economy (Roy 30.10): the warrior's lessons of jobs 3, 4 and 5 (skillecon.js LESSONS: 9 lessons,
-// q_lesson_war_3a .. 5c), from Kallimachos, the polemarch who fell at Marathon; the hall's trainer, Enyo, teaches each pair
+// q_lesson_war_3a .. 5c), from Hippolyta, the Amazon queen who fell on the Plain of Marathon (the hall's key is still kallimachos); the hall's trainer, Enyo, teaches each pair
 // once its lesson is done, at x1.5. Pure data (node reads it for the tests); built by lessons_kit.js (the shape, the pace),
 // gathered with the other lessons in lessons_all.js. Their lands follow the tiers' levels (online/levels.js ANCHORS):
 //   job 3 (88-135)    Rhodes 92, Pella 80, Dodona 105, Naxos 110, Kos 115, Mykonos 120, Samos 150, Kastoria 130

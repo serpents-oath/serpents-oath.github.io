@@ -51,6 +51,21 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Why:** Roy 06.11 (a frame from Arcane): try 2D elements around one of V's skills; if it looks good, all skills.
 - **Verification:** `tests/attack_looks.mjs warrior` 29/29 (one earlier run had a pose-drift fail on `war_heracles_club`,
   not touched here; the next run passed, and master's tree passed). Preview: previews/fx2d-bluearc.gif + .png (before/after).
+## 2026-11-06 — The four job masters' new looks; Hippolyta and Damnameneus (branch `masterlooks`)
+- **Changed:** `js/online/masterrigs.js` (new): the masters' own bodies on the game's rig (humanoid + the cast kit, pixel art):
+  Atalanta a young huntress (long chestnut braid, short green chiton, laced boots, quiver and bow); the warrior master
+  Hippolyta, queen of the Amazons (x1.24, broad, thick limbs, crested helm pushed up, cuirass, shoulder guards, pteruges,
+  greaves, red cape, dory and shield); the mage master Damnameneus, an Idaean Dactyl (x0.6, child height, a big head, an old
+  face, a white beard to the ground, star robe, tall hat, staff); Autolycus a fat man (wide chest, belly, round face, black
+  curls and beard, a sword sheathed at the left hip, purses; his colours still shift). `jobcast.js` PEOPLE uses them (keys
+  unchanged: kallimachos, circe); the Plain's night ghosts keep the old hoplite (`makeHoplite`). `r.markH`: quest marks
+  (`quests.js`) and the talk mark (`jobplaces.js`, `startisle/index.js` interact `h`) sit over each master's real head.
+  Names and lines (he/en/es): Kallimachos -> Hippolyta (she fell on the Plain when her Amazons came to Attica), Circe ->
+  Damnameneus (Circe, her island, sister and pigs now spoken of in the third person); gendered Hebrew verbs fixed.
+  Kallimachos' Dory and Circe's Wand stay (the historical polemarch and the witch of Aeaea).
+- **Why:** Roy 06.11: a beautiful young archer, a big very muscular woman warrior, a small kid-like wizard with a huge white
+  beard, a fat black-haired rogue with a sword at his waist.
+- **Verification:** see the commit; sheet previews/master-looks.png.
 ## 2026-11-06 — Quest marks: gold '!', gold '?', grey '?', and the arrow for things (branch `questmarks`)
 - **Changed:** `js/marks.js` HeadMarks: one mark a person, three kinds: '!' (gold, pulsing: a new quest at her level),
   '?' (gold, pulsing: done, the reward / the step ends with her), 'wait' (grey, still '?': under way); the dim '!' + level

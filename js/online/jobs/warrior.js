@@ -9,7 +9,7 @@
 //                       Ladon's Descent named so (were Lionheart Rush, Dragon Soul Descent)
 //   the new ones (7)    Spirits of Marathon, Banner of Ares, The Twelve Labours (ult), Hydra Cleave, Club of Heracles, Nemean
 //                       Hide, Rally of Heroes: catalog-style entries cast on the combat core with their own look (packs here)
-//   ultimates (4)       a flat 250 mana (7.2); bought from Kallimachos after the ultimate trial (warrior_quests.js)
+//   ultimates (4)       a flat 250 mana (7.2); bought from Hippolyta after the ultimate trial (warrior_quests.js)
 //   masteries (8)       Myrmidon's Discipline (sunder 15%, Thrust and Arc -1 s), Polemarch's Command (Challenge guards the
 //                       party, Axe Smash Break x1.5), Grace of Ares (+6% on a sundered foe, Leap -2 s), Blood of Heracles
 //                       (jobs 1-2 +15% BEU, Challenge -6 s): while the warrior is the active job, from her tier
@@ -45,7 +45,7 @@ const own = (m) => { m.material.userData.own = true; m.geometry.userData.own = t
 const glow = (color, op = .6, add = true) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, fog: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
 const solid = (color) => new THREE.MeshLambertMaterial({ color });
 const SRC = L('נלמד אצל אניו, כוהנת ארס, בשדה מרתון (או ניתן בעלייה בדרגה)', 'Taught by Enyo, priestess of Ares, on the Plain of Marathon (or given with the tier)');
-const SRC_ULT = L('אולטימייט: קלימכוס מלמד אותו אחרי ניסיון האולטימייט', 'Ultimate: Kallimachos teaches it after the ultimate trial');
+const SRC_ULT = L('אולטימייט: היפוליטה מלמדת אותו אחרי ניסיון האולטימייט', 'Ultimate: Hippolyta teaches it after the ultimate trial');
 const sundered = (e) => (e?._t1?.sunder || 0) > (T1S.g?.time || 0);
 
 // ------------------------------------------------------------------------------------------- the new skills (catalog format)
