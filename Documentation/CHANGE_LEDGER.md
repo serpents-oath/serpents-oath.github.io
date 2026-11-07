@@ -23,8 +23,11 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   overlapping at most 10%; each tick crits by the percentages, a high-crit rogue crits most of them."
 - **Verification:** `multihit.mjs` (table, lines, totals crit off/natural, per-line crit 0/50/100% and low vs high crit,
   procs once, kill once, column geometry, second column, dmgNums off, two pages online: lines relayed, one column on the
-  runner, hit points equal). Regression (machine at load 30-70): attack_looks 150/1 (mage buff look overlap, not
-  damage); skills_combat budget/cut fails seen under load, skill_018 fails on master too; rest pending a quiet machine.
+  runner, hit points equal). Regression against master 348660f on a loaded box (load 25-60): attack_looks 150/1 (two mage
+  buffs' looks overlap, no damage); skills_combat: the same checks fail on both (001 cast, budgets 018/096/024, 30-casts
+  budget, the cut checks: casts refused under load), 085 and every damage count pass; skill_economy: the same sql and
+  archer-lesson fails on both; remote_vfx 17/0; skills_cd could not load its base tree page on either (120 s goto timeout).
+  Sheet: previews/multihit.png.
 ## 2026-11-06 — Trees: a tree kit, more kinds and sizes, denser land (branch `trees`, base 74a9b53)
 - **Changed:** `js/treekit.js` (new): eight Greek species, two shapes each, from the wild's own parts (layered leaf clumps,
   knuckled bark, root flares, the leaf/bark shader): sapling (young broadleaf / young cypress, walk-through), fig, bay laurel,
