@@ -22,6 +22,7 @@ import { markPass } from './mobmarks.js'; // Roy 3.11: the monsters a kill / hun
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+let COL_T = 0; // Roy 07.11: each foe's own key for its columns of numbers (ui.js floatText col.t)
 // the states whose ground telegraph (this.tele) stays up; any other state takes it down
 const TELE_STATES = new Set(['leapWind', 'leap', 'rushWind', 'rush', 'windup', 'attack', 'sgChargeWind', 'sgCharge', 'sgAir', 'sgFall']);
 // the stone hoplite's moves it will not break off to copy her roll (mid-charge, crouched to spring, in the air)
@@ -1579,24 +1580,25 @@ export class Enemy extends Actor {
     }
     amount = gate && gate.mul === 0 ? 0 : Math.max(1, Math.round(amount)); // (exactly 20 levels under: 0%, spec 5.1)
     this.hp -= amount; this.hitT = .2;
-    if (o.dot) sfx(o.dot === 'poison' ? 'dot_poison' : 'dot_burn', null, { vol: .55 }); else { this.hitSound(o, heavy); g.shake(heavy ? .16 : .09); } // v31: a skill's damage-over-time tick (skillcore.js) is quiet: no knock, flinch or interruption
+    if (o.dot) sfx(o.dot === 'poison' ? 'dot_poison' : 'dot_burn', null, { vol: .55 }); else { this.hitSound(o, heavy); if (!o.mline) g.shake(heavy ? .16 : .09); } // (mline: a skill's later line, main.js hitLines: the shake came with the first) // v31: a skill's damage-over-time tick (skillcore.js) is quiet: no knock, flinch or interruption
     // round 31 (Roy): a skill's numbers rise straight up, the next one a step above the last while they come quick (ticks)
     // round 33 (Roy): a plain number's yellow darkens a step when the blow lands above what it should (o.expect: her hit before its
     // roll and crit, main.js hitEnemy), and another when well above it (a finisher on a marked foe, an execute, an open back...)
     const tone = !o.crit && o.expect > 0 ? dmgTone(amount / o.expect) : 0;
     if (o.dot) g.floatAt?.(this.pos, amount, o.dot === 'poison' ? 'poison' : 'burn', this.T.height);
+    else if (o.col) g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { col: { ...o.col, t: this._colT ||= ++COL_T }, tone }); // Roy 07.11: a skill's lines, one column (ui.js)
     else if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18, tone }); }
     else g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, tone ? { tone } : undefined);
     if (this.petT <= 0) { this.flashT = .09; for (const [m] of this.mats) m.material = WHITE; this.rig.root.userData.rbPause = true; } // (rbPause: the white blink draws the parts as they are, rigbatch.js, so it neither re-merges the rig twice nor leaves its parts unmerged for good)
     const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); if (!o.tick2 && !o.dot) this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb); // (a second tick keeps the first's push; so does a damage-over-time tick)
-    if (!this.T.heavy && !o.dot) { this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; }
+    if (!this.T.heavy && !o.dot) { if (!o.mline) this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; } // (a later line flinches it, never hops it again)
     const hy = this.T.hy ?? (this.T.height || 1.8) * .6;
     // v31b (Roy 27.10): the blow's effect sits where the weapon met the body (hitfx.js contactPoint), no flying cubes
     if (!o.dot && g.hitFx) { const B = bladeAt(g, from); g.hitFx.hit(this, from, { heavy, crit: o.crit, amount, wy: B ? B.wy : o.ranged || from?.y == null ? null : from.y + 1, swing: B?.swing }); }
     else if (!o.dot) g.impactFx?.(tmp.set(this.pos.x - Math.sin(a) * .35, this.pos.y + hy, this.pos.z - Math.cos(a) * .35), this.T.splash, heavy || o.crit);
     if (this.feat) { if ((heavy || o.stun) && this.feat.ph === 'wind' && !this.T.noStagger) this.endFeat(); } // a move under way only breaks while it is still winding up, to a heavy blow
     if (this.mabS && (heavy || o.stun) && this.mabS.ph === 'wind' && !this.T.noStagger && !(this.leader && Math.random() < .5)) g.mdb?.abilityEnd(this, true); // round 33: a move under way breaks only in its wind-up
-    if (!o.dot && !this.T.noStagger && !this.feat && !this.mabS && !(this.leader && Math.random() < .5)) { // (a leader shrugs off half of them)
+    if (!o.dot && !o.mline && !this.T.noStagger && !this.feat && !this.mabS && !(this.leader && Math.random() < .5)) { // (a leader shrugs off half of them; a skill's later line never staggers again)
       if ((this.state === 'windup' || this.state === 'aim' || this.state === 'leapWind') && !heavy) { this.state = 'stagger'; this.t = .3; }
       if ((heavy || o.stagger) && this.state !== 'exposed') { this.state = 'stagger'; this.t = o.stagger || .45; }
     }

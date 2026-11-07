@@ -15,6 +15,7 @@
 //    given `set` strikes a foe at most once per set (once per pulse: a fresh set each pulse; once per cast: one shared set).
 //  * damage: core.strike(c, e, beu) -> g.hitEnemy(e, beu x tierK [x .8 for an ultimate on a boss]) (main.js: her weapon's
 //    skill base, level power, crit, set procs, the level gate), so a catalog skill's blow is weighed exactly like an old one's.
+//    Roy 07.11: the blow lands in the skill's lines (skilllines.js, main.js hitLines), each with its own crit roll; same total.
 //  * statuses: core.dot(c, e, spec) a damage-over-time in discrete ticks (refresh: the same skill's burn re-applied resets
 //    its remaining ticks, never a second timer; stack: up to `max` independent stacks, the oldest refreshed past that). A tick
 //    never crits, knocks back or interrupts (Enemy.damage o.dot). core.cc(c, e, spec): slow / root / stun / freeze / stagger /
@@ -55,6 +56,15 @@ export function losClear(g, a, b) {
   const n = Math.ceil(d / .45);
   for (let i = 1; i < n; i++) { const k = i / n; if (k * d < .6 || (1 - k) * d < .6) continue; if (blockedAt(g, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k)) return false; }
   return true;
+}
+
+// Roy 07.11 (skilllines.js): a blow's share of its skill's main blow (the biggest hit in its data), for its lines (main.js
+// hitLines). c may be a pack's stand-in cast (a plain object: mage.js, jobt1.js pseudo)
+const BMAX = new WeakMap();
+function lineShare(c, beu) {
+  const e = c?.e; if (!e || typeof e !== 'object') return 1;
+  let m = BMAX.get(e); if (m == null) { m = Math.max(0, ...(Array.isArray(e.hits) ? e.hits : []).map((h) => +h?.beu || 0)); BMAX.set(e, m); }
+  return m > 0 ? Math.min(1, beu / m) : 1;
 }
 
 // ------------------------------------------------------------------------------------------------ a cast
@@ -204,7 +214,7 @@ export class SkillCore {
     const g = this.g; let mul = beu * c.k * dmgMulOf(c.s || SKILLS[c.id]); // (Roy 05.11, skillrules.js: an attack skill that is not an ultimate deals 80%)
     if (c.s?.ult && tierOf(e) === 'boss') mul *= ULT_BOSS_TAKEN;
     const from = o.from ? new THREE.Vector3(o.from.x, o.from.y ?? e.pos.y, o.from.z) : g.player.pos.clone();
-    const r = g.hitEnemy(e, mul, !!o.heavy, from, { snd: o.snd, knock: o.knock ?? .3, critAdd: o.critAdd || 0, el: o.el || c.e.el, tags: c.e.tags }); // (tags: online STR / INT, main.js hitEnemy)
+    const r = g.hitEnemy(e, mul, !!o.heavy, from, { snd: o.snd, knock: o.knock ?? .3, critAdd: o.critAdd || 0, el: o.el || c.e.el, tags: c.e.tags, sid: c.id, lineK: lineShare(c, beu) }); // (tags: online STR / INT, main.js hitEnemy; sid: its lines, Roy 07.11 skilllines.js)
     c.hitsOn.set(e, (c.hitsOn.get(e) || 0) + 1);
     this.stats.hits++; this.emit('strike', { cast: c, id: c.id, e, beu, mul, phase: o.phase || 'hit', r });
     return r === true;

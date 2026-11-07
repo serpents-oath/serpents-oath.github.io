@@ -484,7 +484,7 @@ export class Boss extends Enemy {
     let k = 1;
     if (this.vuln > 0) k *= 1.3;
     const r = super.damage(amount * k, from, { ...o, stun: o.stun ? o.stun * .35 : 0, stagger: 0 });
-    if (r === true) this.st.flinch = Math.min(.25, this.st.flinch + .08);
+    if (r === true && !o.mline) this.st.flinch = Math.min(.25, this.st.flinch + .08); // (Roy 07.11: a skill's blow flinches it once, not once a line)
     if (this.flashT > 0) for (const [m, mt] of this.mats) m.material = tinted(mt); // not the plain white flash: see tinted()
     this.drawHp();
     return r;

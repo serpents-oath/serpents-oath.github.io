@@ -338,7 +338,9 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     let r; try { r = N.orig.D.call(e, amount, from, o); } finally { N.hold = false; } // (here at once: my numbers, its flinch; its runner settles it)
     if (r !== 'miss' && raw > 0) {
       const fl = (o.heavy ? 1 : 0) | (o.crit ? 2 : 0) | (o.magic ? 4 : 0) | (o.shade ? 16 : 0) | (o.skill ? 32 : 0) | (o.dot ? 8 : 0);
-      out.d.push([N.id, Math.round(raw * 10) / 10, fl, q(from?.x ?? g.player?.pos.x ?? e.pos.x, 10), q(from?.z ?? g.player?.pos.z ?? e.pos.z, 10), r2(o.knock ?? 1), r2(o.stun || 0), r2(o.stagger || 0)]);
+      const D = [N.id, Math.round(raw * 10) / 10, fl, q(from?.x ?? g.player?.pos.x ?? e.pos.x, 10), q(from?.z ?? g.player?.pos.z ?? e.pos.z, 10), r2(o.knock ?? 1), r2(o.stun || 0), r2(o.stagger || 0)];
+      if (o.col) D.push(o.col.k | 0, o.col.i | 0, o.col.n | 0); // Roy 07.11: a skill's line (main.js hitLines): its blow, its place, its count, so the runner stacks them too (an older page reads the first 8)
+      out.d.push(D);
       N.pred = now() + 900; stats.dmg++;
     }
     return r;
@@ -356,7 +358,8 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
       if (!N.focus || QUIET.has(e.state) || e.state === 'return' || Math.random() < .35) N.focus = from; // (it turns on whoever struck it, now and then on a new one)
       if (e.remoteHit && !e.T?.mimic) { e._netBy = from; try { e.remoteHit(amt, -1); } finally { e._netBy = null; } continue; } // (a boss cave's keeper: its shared bar, online/bosscaves.js)
       e._netBy = from;
-      try { N.orig.D.call(e, amt, V3(+d[3] || e.pos.x, e.pos.y, +d[4] || e.pos.z), { noLevel: true, heavy: !!(fl & 1), crit: !!(fl & 2), magic: !!(fl & 4), shade: !!(fl & 16), skill: !!(fl & 32), knock: +d[5], stun: +d[6] || 0, stagger: +d[7] || 0, net: from }); }
+      const ln = d.length > 10 && Number.isFinite(+d[8]) ? { k: from + ':' + (d[8] | 0), i: Math.max(0, Math.min(30, d[9] | 0)), n: Math.max(1, Math.min(30, d[10] | 0)) } : null; // (Roy 07.11: a line of their skill's blow: one column here too; a later line never shoves or staggers again)
+      try { N.orig.D.call(e, amt, V3(+d[3] || e.pos.x, e.pos.y, +d[4] || e.pos.z), { noLevel: true, heavy: !!(fl & 1), crit: !!(fl & 2), magic: !!(fl & 4), shade: !!(fl & 16), skill: !!(fl & 32), knock: +d[5], stun: +d[6] || 0, stagger: +d[7] || 0, net: from, ...(ln ? { col: ln, mline: ln.i > 0, tick2: ln.i > 0 } : null) }); }
       finally { e._netBy = null; }
     }
   }

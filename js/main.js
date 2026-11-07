@@ -63,6 +63,7 @@ import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited 
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
+import { linesFor, lineGap } from './skilllines.js'; // Roy 07.11: a skill's blow in lines (hitLines)
 import { levelLocked, lockLvlText, castGap, FIRST_SKILL } from './skillrules.js'; // Roy 05.11: one skill under level 10, no cooldown on attacks
 const cdRing = (s) => s.cd || castGap(s); // (what the bar's ring runs over: the cooldown, else the wait of the skill's own animation)
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
@@ -357,6 +358,12 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   // each foe, cost less than it returned in any pack of 2+: free, endless casting). Basic blows still give 2: they refill the pool
   if (!extra.skill) H.mp = Math.min(H.maxMp, H.mp + 2);
   if (!extra.skill) g.skillFx?.chainProc?.(e); // round 31: Chain Lightning, charged into her weapon (skillbook.js chainProc)
+  weaponProcs(e, amount, SPECIALS);
+  return r;
+}
+// the weapon's specials after a blow that landed (burn, poison, chill, stagger, lifesteal, mana, chain), once a blow
+function weaponProcs(e, amount, SPECIALS) {
+  const H = g.hero;
   for (const s of SPECIALS) {
     const roll = Math.random();
     if (s.type === 'burn' && roll < s.chance) { e.addDot('burn', s.dps * (1 + (H.level - 1) * .05), s.dur); audio.sfxPlay('proc_burn'); }
@@ -367,11 +374,62 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
     else if (s.type === 'mana') H.mp = Math.min(H.maxMp, H.mp + s.perHit);
     else if (s.type === 'chain' && roll < s.chance) g.skillFx.chain(e, s.jumps, s.range, amount * s.mult);
   }
+}
+// Roy 07.11 (skilllines.js): a skill's blow lands in lines, a beat apart inside its animation, MapleStory-style. The blow's
+// multiplier is split evenly over the lines and each line rolls her crit on its own (the same chance and crit damage the one
+// blow rolled), so the expected total is the blow's. Everything else the blow does happens once, with the first line, as it
+// did for the one blow: the items' pre (with the first line's crit) and post (on the whole blow's amount), the weapon's
+// specials (on the whole amount), FX2D's star, the shove, stun and stagger. Lifesteal follows each line's damage (the same
+// total). The later lines carry tick2 (no procs, no shove: as the old ticks) and mline (entities.js: no camera shake, hop or
+// stagger again); every line's number goes into one column over the foe (col: ui.js floatText).
+let colSerial = 0;
+function hitLines(e, mul, heavy, from, extra, n) {
+  const H = g.hero, W = H.W, mul0 = mul;
+  if (g.statDamage) mul *= g.statDamage(extra);
+  const base = skillBase(W), expect = base * Math.max(.01, H.stats.power - (H.temp?.power || 0)) * mul;
+  n = Math.min(n, Math.max(1, Math.floor(expect / 2))); // (a tiny blow never splits into more lines than whole points: a line is at least 1)
+  if (n < 2) return hitEnemy(e, mul0, heavy, from, extra);
+  const cAdd = (g.critBonus || 0) + (extra.critAdd || 0) + (g.items?.critAdd(e) || 0);
+  const rolls = []; for (let i = 0; i < n; i++) rolls.push(swingDamage(H, mul / n, Math.random, cAdd, base));
+  const info = { heavy, crit: rolls[0].crit, fin: !!extra.fin, skill: true };
+  g.fx2d?.hit(e, extra);
+  const P = g.items ? g.items.pre(e, info) : { mul: 1, add: 0 };
+  const edge = weaponEdge(W, e.level || 1);
+  if (edge < .8 && !e.story && performance.now() > (g.weakHintAt || 0)) { g.weakHintAt = performance.now() + 60000; ui.toast(t(TX.weakWeapon), 5000); }
+  const SPECIALS = g.jobs?.specialsOff?.() ? [] : W.specials || [];
+  let ex = 1; for (const s of SPECIALS) if (s.type === 'execute' && e.hp / e.maxHp < s.below) { ex *= s.mult; audio.sfxPlay('proc_execute'); }
+  const amt = rolls.map((r, i) => (r.dmg * P.mul + (i ? 0 : P.add)) * edge * ex);
+  if (cheatOn(g, 'onehit')) { amt[0] = Math.max(amt[0], e.hp * 4 + 10); if (e.T?.mimic) extra = { ...extra, magic: true }; }
+  const col = { k: ++colSerial, n }, line = (i) => ({ heavy, crit: rolls[i].crit, style: W.style, el: W.element, expect: expect / n, ...extra, col: { ...col, i } });
+  const r = e.damage(amt[0], from, line(0));
+  g.fightAt = g.time; g.hasAttacked = true;
+  if (r !== true) return r; // (a miss, a ward, a block: the whole blow, as before)
+  const total = amt.reduce((a, b) => a + b, 0), ls = H.stats.lifesteal;
+  g.items?.post(e, total, info);
+  if (ls) g.player.hp += amt[0] * ls;
+  const at = from?.clone ? from.clone() : from, gap = lineGap(n);
+  for (let i = 1; i < n; i++) g.skillFx?.after(i * gap, () => { // (owner null: a skill that cuts in never drops lines already dealt)
+    if (e.dead) return;
+    const r2 = e.damage(amt[i], at, { ...line(i), tick2: true, mline: true, knock: 0, stun: 0, stagger: 0 });
+    if (r2 === true) { g.fightAt = g.time; if (ls) g.player.hp += amt[i] * ls; }
+  }, null);
+  weaponProcs(e, total, SPECIALS);
   return r;
+}
+// the lines of a blow: the table's count for the skill dealing it (the core passes its id and the blow's share of the skill's
+// main blow; an old skill's blow is read off her cast: its timers' owner, else the skill she is playing, its share by its power).
+// A proc's own blow (an echo, a jump, a reaction, a shard) and a basic spell's are one line
+function linesOf(x, mul) {
+  if (x.echo || x.jumped || x.reaction || x.shard || x.tick2 || x.dot || x.chainZap || x.basicMg) return 1;
+  if (x.lines != null) return Math.max(1, x.lines | 0);
+  const p = g.player, id = x.sid ?? g.skillFx?.owner?.id ?? (p?.skillT >= 0 ? p.skillId : null); if (!id) return 1;
+  const pw = SKILLS[id]?.power;
+  return linesFor(id, x.lineK ?? (x.sid == null && pw > 0 ? mul / pw : 1));
 }
 // skills.js: a skill's blow, weighed by skillBase. Round 31 (Roy): extra.ticks splits it into that many blows a beat apart (each rolls
 // its own crit; the shove and the stun come with the first), for the skills whose hit reads as more than one
 g.hitEnemy = (e, mul, heavy, from, extra = {}) => {
+  { const L = linesOf(extra, mul); if (L > 1) return hitLines(e, mul, heavy, from, { ...extra, ticks: 0, skill: true }, L); } // Roy 07.11: lines (skilllines.js)
   const n = Math.max(1, extra.ticks | 0); if (n === 1) return hitEnemy(e, mul, heavy, from, { ...extra, skill: true });
   const part = mul / n, at = from?.clone ? from.clone() : from;
   for (let i = 1; i < n; i++) g.skillFx?.after(i * .13, () => { if (!e.dead) hitEnemy(e, part, heavy, at, { ...extra, ticks: 0, skill: true, tick2: true, knock: 0, stun: 0, stagger: 0 }); });

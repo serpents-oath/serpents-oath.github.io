@@ -21,6 +21,7 @@ import { makeDraggable, frontmost, raise } from './winmgr.js';
 import { padContinue } from './padui.js'; // Roy 05.11: the dialogue's "A to continue" with the controller's own button
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
+import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
 import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
@@ -1727,6 +1728,32 @@ export function createUI(root) {
 
   // ---------------- float texts ----------------
   // o.up (round 31, Roy): a skill's damage in ticks rises straight up (no sideways drift), each next number a little higher (o.lift px)
+  // Roy 07.11 (skilllines.js, main.js hitLines): o.col {k, i, n, t}: line i of n of one blow on foe t. A blow's lines stack in one
+  // column over the foe, each a step above the last (overlapping 6% of its height: Roy's "at most 10%"), crits styled as crits;
+  // the column rises and fades as one, as a number does. Another blow on the same foe while one is still up starts its own
+  // column a little beside it (COL_DX), so two never merge.
+  const cols = new Map(), COL_DX = [0, 34, -34, 68, -68];
+  const column = (x, y, c) => {
+    const n = Math.max(1, c.n | 0), gap = lineGap(n) * 1000, i = Math.max(0, c.i | 0), tn = performance.now();
+    let C = cols.get(c.k);
+    if (!C || !C.el.isConnected) {
+      for (const [k, v] of cols) if (!v.el.isConnected) cols.delete(k);
+      let j = 0; for (const v of cols.values()) if (v.t === c.t) j++;
+      const el = document.createElement('div'), st = document.createElement('div');
+      el.className = 'ftcol'; st.className = 'ftstack'; el.appendChild(st);
+      el.style.left = (x + COL_DX[j % COL_DX.length]) + 'px'; el.style.top = (y - (j ? 10 : 0)) + 'px';
+      st.style.animationDuration = (1100 + (n - 1) * gap) + 'ms'; // (the rise: the whole column, from its first line)
+      el.addEventListener('animationend', (ev) => { if (ev.target === el) el.remove(); });
+      floats.appendChild(el);
+      C = { el, st, t: c.t, timer: 0 }; cols.set(c.k, C);
+    }
+    // the fade: what is left of the blow's lines, then a number's life. Restarted with each line, so on a slow frame rate the
+    // column never fades before its last line is in (at speed it ends exactly when it would have)
+    const left = 1100 + (n - 1 - Math.min(i, n - 1)) * gap, el = C.el;
+    el.style.animationName = 'none'; void el.offsetWidth; el.style.animationName = ''; el.style.animationDuration = left + 'ms';
+    clearTimeout(C.timer); C.timer = setTimeout(() => el.remove(), left + 1500);
+    return C.st;
+  };
   ui.floatText = (x, y, text, kind = 'dmg', o) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     while (floats.childElementCount > 46) floats.firstChild.remove();
@@ -1740,6 +1767,7 @@ export function createUI(root) {
     el.className = 'ft ' + kind; el.textContent = s;
     // round 33 (Roy): a critical blow no longer says so over its number: its colour is enough
     if (kind === 'dmg' && o?.tone) el.classList.add('t' + o.tone); // round 33 (Roy): a darker yellow for a blow above what it should be (entities.js dmgTone)
+    if (o?.col) { el.classList.add('ln'); el.style.order = String(o.col.i | 0); column(x, y, o.col).appendChild(el); return; } // (a line: into its column, which owns the rise and the fade)
     el.style.left = x + 'px'; el.style.top = y + 'px';
     if (o?.up) { el.classList.add('up'); el.style.setProperty('--dx', '0px'); if (o.lift) el.style.top = (y - o.lift) + 'px'; }
     else el.style.setProperty('--dx', ((Math.random() - 0.5) * 34).toFixed(1) + 'px');
