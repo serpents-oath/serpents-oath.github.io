@@ -66,6 +66,99 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Why:** Roy 06.11: a beautiful young archer, a big very muscular woman warrior, a small kid-like wizard with a huge white
   beard, a fat black-haired rogue with a sword at his waist.
 - **Verification:** see the commit; sheet previews/master-looks.png.
+## 2026-11-06 — The four masters' villages, round 5: Roy's picks are the villages; the thieves' quarter; the wizard's darker village (branch `mastervil`, dev flag only)
+- **Changed:** `js/online/mastervil.js`: `PICKS` (warrior B, archer C, rogue B, mage A) are the villages; the other mockups (warrior
+  A/C, archer A/B, rogue A, mage B) are removed from `CONCEPTS`/`DRESSUP` (data entries only, nothing else used them). Still behind the
+  dev flag: `?mastervil=<job>` builds that master's pick (a letter after it is ignored), `?mastervil=all` all four at once (biome
+  hook takes several layouts: `jobbiome.js` `mv` may be a list; folk speaker keys per job; the nearest village's grade wins, eased
+  by `g.updaters`, back to the base inside a map). Rogue B made a thieves' quarter round the same layout and gate
+  (`rogueQuarter`): its own rough wall, trodden ground and dark cobbles, sheds packed in the gaps, awnings over the fence's stalls
+  (silver, a chest of coins, rugs), lanterns under the lines and on posts, a dice game, a lookout on the tower and one by the gate,
+  a notice board, a trapdoor, loot and coins, more mist, a dimmer light there (`mood`); the cypress that stood in front of its gate
+  is left out. Mage A darker over the whole village: every built part shaded darker and cooler (trees and grass the most: `shade`
+  in `K.done`, on copies of the materials), the light dimmed and cooled, darker fog, the lamps lit a little (`mood`: the sky's own
+  `apply` wrapped, eased by distance, off in maps), a darker grade, darker ground biomes; the temple's place and angle unchanged.
+  `js/interiors.js buildTemple`: optional `def.marble` / `dim` / `sky` / `shaft` (without them the town temples are unchanged);
+  Hecate's temple inside uses them: basalt for marble, the floor and walls dimmed, a cooler dimmer light, moonlit shafts.
+  `js/online/masterarea.js`: the arena more crowded (16 more seated, awning masts, the judges' box with a throne and guards, racks
+  and straw men, spears and shields in the sand, water troughs, a sparring yard, lifting stones, a javelin line, chariots and their
+  ruts; the fight's centre left open); the grove fuller (the hunters' camp with tents, fire and spit, hides, antlers and hounds,
+  Artemis' antler altar, bow racks and straw men at the range, a brook with a plank bridge on the way in, logs, mossy rocks,
+  mushrooms, ferns).
+- **Why:** Roy 06.11 (round 5): warrior B, archer C, rogue B "but it must be improved, it doesn't look good enough", wizard A "but I
+  want this whole area to be a bit darker in general, including the trees, including everything ... the temple's angle, though, A is
+  really good ... also make the temple itself inside darker, so it fits its exterior better"; the arena and grove maps less empty.
+- **Verification:** a scratch harness on the four picks (Hebrew): master hidden in the village, npcPos = entrance, 3 villagers
+  talking and pointing at it, goal arrow, into the master's map and out (gate and walking out), the master's own talk, no page
+  errors: warrior 12/12, archer 12/12, rogue 12/12, mage 11/11; `?mastervil=all`: four villages (B C B A) built with entrances
+  and folk, the wizard's village darker (sun x.63, sky light x.79 against the warrior's, lamps lit), the quarter dimmer, no
+  errors 8/8. `tests/audio33b.mjs realms` 4/4 (town temple interior unchanged), `tests/jobs_places.mjs game` 47/47. Sheet:
+  previews/master-villages-final.png.
+
+## 2026-11-06 — The four masters' villages, round 4: each master's own map, entered from the village (branch `mastervil`, dev flag only)
+- **Changed:** new `js/online/masterarea.js`: each master keeps a map of their own, entered like the game's other maps
+  (`interiors.js` enter/leave; new `def.build` hook builds a realm made elsewhere). The map is the master's live hall
+  (`jobplaces.js buildHall`, now exported) built again at the map's origin as a realm feature (so it stands on that map's own
+  ground), made richer round it with the village kit (`mastervil.js kit`, now exported): Kallimachos in a sand arena with tiers of
+  stone, a seated crowd, banners, braziers, Ares statues; Atalanta in Artemis' grove inside a forest, a range of targets and hay,
+  Artemis statues, deer, leaves; Autolycus in the den's pit (its own sunk ground) in a ring of dark cliffs at dusk, violet torches,
+  Hermes herms. Circe's map is the temple interior of round 3. The master stands where the hall puts them (`HALLS[..].people`),
+  made by `PEOPLE[key].make()`, turns to V and talks the hall's own talk (`talkHere`: Autolycus' colour shift on this rig). A gate at
+  the map's rim (walk out or use it) returns V to the village entrance. `masterArena(key)` (exported) gives the map id, the arena
+  centre and radius, bounds, arrive and master spots (for the job-4 trial, branch masterboss); `g.masterAreas.enter(key, from)`.
+  `mastervil.js`: no master figure in any village; every concept has an entrance (`C.gate`: a gate in the master's colours, or
+  the mage's temple door); `masterGuide` (round 3's villagers, generalised): three villagers per village (he/en/es, Hebrew by the
+  master's gender) say where the master is, turn (by time) and point at the entrance, and put the goal arrow and map goal on it;
+  `People.posOf(master)` answers the entrance.
+- **Why:** Roy 06.11 (round 4): "Every master needs an area of their own inside their village that looks like where they are now.
+  The battle arena, for example, should be a map of its own."
+- **Verification:** a scratch harness on all 10 concepts (warrior A-C, archer A-C, rogue A-B, mage A-B; Hebrew): master hidden in
+  the village, npcPos = entrance, 3 villagers talking and pointing at the entrance (within .25 rad), goal arrow on it, the entrance
+  takes V into the master's map (realm id = masterArena(key).map), the master's rig there, the hall's own talk (choice menu), out
+  again at the entrance by the gate and by walking out, no page errors: all pass. `tests/audio33b.mjs realms` 4/4 (town temple
+  interior), `tests/jobs_places.mjs game` 47/47. Sheet: previews/master-areas.png.
+- **Also:** round 3's move of mage B's decorative priest off the temple door is reverted (Roy's rule zero: not asked for).
+
+## 2026-11-06 — The four masters' villages, round 3: the wizard inside her temple, villagers point the way (branch `mastervil`, dev flag only)
+- **Changed:** `js/online/mastervil.js`: in mage A and B the master no longer stands in the court; she keeps Hecate's basalt temple
+  (`C.temple`), inside. Its door (an interact, `kind: 'quiet'` like the town temples) opens the game's own temple interior
+  (`interiors.js enterTemple`) with her in the priest's place: the rig is `PEOPLE[key].make()` (so masterlooks' Damnameneus slots in),
+  her talk the hall's own (`People.talk`), a triple Hecate on the pedestal, a violet tint. Outside her hall NPC stays hidden and
+  `People.posOf(master)` answers the door, so the quests' goal arrow and map goal lead there. Three villagers per village (`C.folk`,
+  he/en/es; Hebrew by the master's own gender, read off her rig) say she is inside, turn to the temple and point while they say it,
+  and put V's goal arrow (`g.markTarget`: the quest arrow and the map's goal) on the door until she reaches it. The temple blocks the
+  walk (one box collider). `interiors.js buildTemple`: optional `def.keeper` / `keeperAt`
+  / `statue` (without them the town temples are unchanged).
+- **Why:** Roy 06.11 (round 2 review): "I want the wizard to be inside the building, but if you ask a random NPC in his village, he
+  points you there."
+- **Verification:** a scratch harness on A and B (online dev start, `&mastervil=mage:A|B`, en/he/es): master hidden outside, npcPos =
+  door, 3 villagers built and talking through the dialogue, pointing within .2 rad of the door, goal arrow + map goal on the door and
+  cleared inside, the interior entered with her rig (and `g.speakers`), her own choice menu, out again at the door, no page errors.
+  `tests/audio33b.mjs realms` 4/4 (a town temple interior unchanged) and `tests/jobs_places.mjs game` 47/47. Wizard sheet redone (exterior, villager pointing,
+  her inside). There is no mage C concept (A and B only).
+
+## 2026-11-06 — The four masters' villages, phase 1b: art pass on all 10 mockups (branch `mastervil`, dev flag only)
+- **Changed:** `js/online/mastervil.js` kit: ground painted as biomes through a dev-only `mv` spec in `jobbiome.js` (ragged
+  discs, rects, lanes; the worker rebuilds it from the same spec), laid flagstones / rings / stepping stones, tufts, flowers,
+  litter, pebbles, puddles, dry-stone walls, fences, yards (pens, coops, gardens, groves, wood piles, wells), offerings,
+  laundry, clutter (`props.js` new `DRESS` export of the kit's amphora / crate / barrel / bale / bush / flowers / pot /
+  olive / cypress); `texturize` on everything built here; fire glow sprites, smoke and embers, lamps; motes (dust, leaves,
+  fireflies, embers, mist); a per-place post grade. Perf: statues baked with the static parts, critters batched.
+- **Why:** Roy 06.11: "invest more in the graphics / detail / texture of all the areas around".
+- **Verification:** in-engine renders of all 10 (before/after), main-pass draw calls measured per concept (report); normal
+  online start without the flag unchanged (the hook only reads `mv` when the flag passes it).
+
+## 2026-11-06 — The four masters' villages, phase 1: mockups behind a dev flag (branch `mastervil`)
+- **Changed:** new `js/online/mastervil.js` (online, dev only): `?mode=online&play=1&mastervil=<warrior|archer|rogue|mage>:<A|B|C>`
+  swaps that master's hall build (jobplaces.js) for a concept village + temple, flattens a wider pad, moves the hall's people and
+  poses the master (throne, bema, kneeling, drawing a bow, on a platform / beam / tower, at the Hekataion, on the tripod).
+  10 concepts (warrior A-C, archer A-C, rogue A-B, mage A-B). `main.js`: one guarded import after installJobPlaces; without the
+  flag nothing changes. Live halls, positions, map, server untouched.
+- **Why:** Roy 06.11: the masters stand "in the middle of nowhere"; wants a themed small village and a real temple per master,
+  chosen from mockups. Sheets: /mnt/project-files/serpents-oath/previews/master-villages-{warrior,archer,rogue,wizard}.png.
+- **Verification:** in-engine screenshots of every concept (headless Chromium, noon, no HUD); normal online pages (no flag) load
+  as before. No colliders/map/NPC paths yet (phase 2, after Roy picks).
+
 ## 2026-11-06 — Quest marks: gold '!', gold '?', grey '?', and the arrow for things (branch `questmarks`)
 - **Changed:** `js/marks.js` HeadMarks: one mark a person, three kinds: '!' (gold, pulsing: a new quest at her level),
   '?' (gold, pulsing: done, the reward / the step ends with her), 'wait' (grey, still '?': under way); the dim '!' + level

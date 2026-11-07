@@ -411,7 +411,7 @@ const ABOUT = {
 
 // ------------------------------------------------------------------------------------------- the halls' buildings
 // one feature a hall: the props of props.js and a few made here, the dummy, the moving parts (fires, gourds, smoke, ghosts)
-function buildHall(g, h) {
+export function buildHall(g, h) { // (exported: online/masterarea.js builds the same hall again as a master's own map)
   const root = new THREE.Group(), stat = new THREE.Group(); root.add(stat); root.name = 'jobhall_' + h.id;
   const cols = [], lamps = [], live = [], R = PR.rng(h.id.length * 7 + 3);
   const gy = (dx, dz) => g.world.ground(h.x + dx, h.z + dz);
