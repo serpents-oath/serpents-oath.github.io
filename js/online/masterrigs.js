@@ -56,6 +56,10 @@ export function makeHuntress() {
   ball(r.torso, .012, '#5a8a3a', -.19, .155, .14, 0, { noShadow: true });
   if (PXART) { PG.quiver(r, '#7a4a28', CREAM, PG.AG); r.bow = PG.bow(r.handL, '#8a5a2a', PG.AG); PG.seal(r); }
   else { K.quiver(r, '#7a4a28', CREAM); r.bow = K.bow(r.handL, '#8a5a2a'); }
+  // Roy 07.11: her bow was the wrong way round; the string toward her, the limbs curving away, held where she held it: the
+  // bow turned half round its own long axis through the grip (the grip: the arc's middle, x 0 in PG.bow, -.25 in K.bow), and
+  // .6 rad short of the half turn, so the string runs just before her body (a full half turn hides it inside her)
+  { const gx = PXART ? 0 : -.25, a = Math.PI - .6; r.bow.rotation.y += a; r.bow.position.x += gx * (1 - Math.cos(a)); r.bow.position.z += gx * Math.sin(a); }
   r.markH = 2.5;
   return K.done(r);
 }
