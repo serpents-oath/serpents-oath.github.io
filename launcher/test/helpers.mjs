@@ -85,7 +85,9 @@ export class MockServer {
 }
 
 // Make a signed release <tag> on the mock server from a {path: content} map, with the real release tool.
-export async function makeRelease(server, { tag, round = 30, files, serial, platforms = `${process.platform}-${process.arch}`, launcherMin = '1.0.0', launcherLatest = '1.0.0', del, setLatest = true, editManifest }) {
+// launcherPackages: { 'SerpentsOath-Setup.exe': bytes, ... } put next to the content before finalize, so the signed
+// manifest's launcher.assets names them (the launcher's own update, lib/selfupdate.js).
+export async function makeRelease(server, { tag, round = 30, files, serial, platforms = `${process.platform}-${process.arch}`, launcherMin = '1.0.0', launcherLatest = '1.0.0', del, setLatest = true, editManifest, launcherPackages }) {
   const k = await testKeys();
   const content = await tmpdir('so-content');
   for (const [rel, data] of Object.entries(files)) { await fsp.mkdir(path.dirname(path.join(content, rel)), { recursive: true }); await fsp.writeFile(path.join(content, rel), data); }
@@ -95,6 +97,7 @@ export async function makeRelease(server, { tag, round = 30, files, serial, plat
   const a = ['pack', '--content', content, '--out', out, '--tag', tag, '--round', String(round), '--asset-base', base, '--platforms', platforms, '--launcher-min', launcherMin, '--launcher-latest', launcherLatest];
   if (del) a.push('--delete', del.join(','));
   execFileSync(process.execPath, [RELEASE_TOOL, ...a]);
+  for (const [n, bytes] of Object.entries(launcherPackages || {})) await fsp.writeFile(path.join(out, n), bytes);
   const f = ['finalize', '--dir', out, '--key', k.priv, '--asset-base', base];
   if (serial) f.push('--serial', String(serial));
   execFileSync(process.execPath, [RELEASE_TOOL, ...f]);
@@ -135,4 +138,37 @@ export async function snapshot(dir) {
   };
   await walk(dir);
   return out;
+}
+
+// The HERCULES Anti-Cheat package (the repo's hercules/: hercules.json and the files it lists) as release content, exactly
+// as launcher/build/build-content.mjs ships it. edit: { 'hercules/<file>': bytes } overrides.
+export const HERCULES_PKG = path.join(here, '..', '..', 'hercules');
+export function herculesFiles(edit = {}) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(HERCULES_PKG, 'hercules.json'), 'utf8'));
+  const out = { 'hercules/hercules.json': fs.readFileSync(path.join(HERCULES_PKG, 'hercules.json')) };
+  for (const f of pkg.files) out['hercules/' + f.path] = fs.readFileSync(path.join(HERCULES_PKG, f.path));
+  return { ...out, ...edit };
+}
+
+// The one update flow (lib/updateflow.js) wired like main.js does it: the GameManager and Hercules for this machine's
+// platform, a SelfUpdater acting as a Windows setup installation (launcher packages exist for win32-x64) whose hand-over
+// is recorded in `spawned` instead of started. launcherVersion is the running launcher's.
+export async function newFlow(server, root, { launcherVersion = '1.3.0', stateDir, install, platform = 'win32-x64' } = {}) {
+  const { makeConfig } = require(path.join(LIB, 'config.js'));
+  const { Hercules } = require(path.join(LIB, 'hercules.js'));
+  const { SelfUpdater } = require(path.join(LIB, 'selfupdate.js'));
+  const { UpdateFlow } = require(path.join(LIB, 'updateflow.js'));
+  const k = await testKeys();
+  const mgr = await newManager(server, root, { launcherVersion, ...(stateDir ? { stateDir } : {}) });
+  const cfg = makeConfig({ testBase: server.base });
+  const herc = new Hercules({ cfg, fetch: globalThis.fetch, publicKey: k.pubPem, platform: `${process.platform}-${process.arch}`, launcherVersion, lock: (r) => mgr.lock(r, false) });
+  const spawned = [];
+  const appDir = 'C:\\Users\\Ana\\AppData\\Local\\Programs\\The Serpent\'s Oath Launcher';
+  const selfUpdater = new SelfUpdater({
+    cfg, fetch: globalThis.fetch, stateDir: mgr.o.stateDir, platform, version: launcherVersion, pid: 999999,
+    install: install || { kind: 'win-setup', assetKind: 'setup', appDir, exe: appDir + '\\The Serpent\'s Oath.exe' },
+    spawn: (file, args, options) => { spawned.push({ file, args, options }); return { unref() {}, on() {} }; },
+  });
+  const flow = new UpdateFlow({ mgr, herc, selfUpdater, launcherVersion });
+  return { mgr, herc, selfUpdater, flow, spawned, appDir };
 }
