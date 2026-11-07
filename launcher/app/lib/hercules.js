@@ -230,7 +230,8 @@ class Hercules extends EventEmitter {
       if (!r.ok) throw new HerculesError(r.code || 'DAMAGED', 'HERCULES did not verify after installing' + (r.detail ? ': ' + r.detail : ''), { problems: r.problems, detail: r.detail });
       await writeJsonAtomic(path.join(root, STATE), { product: 'hercules-anticheat', version: r.version, serial: manifest.serial, installedAt: new Date().toISOString(), downloaded: need.map((f) => f.path) });
       this.emit('phase', { phase: 'hercules-done', total: 0 });
-      return { upToDate: need.length === 0, downloaded: need.map((f) => f.path), kept: keep.map((f) => f.path), version: r.version };
+      // info: the inspect() result, so the caller can bootstrap the runtime without hashing everything again (lib/updateflow.js)
+      return { upToDate: need.length === 0, downloaded: need.map((f) => f.path), kept: keep.map((f) => f.path), version: r.version, info: r };
     } finally {
       await release();
     }

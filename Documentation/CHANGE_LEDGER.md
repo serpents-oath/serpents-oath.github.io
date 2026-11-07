@@ -3,6 +3,34 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-07 — Launcher: one update flow, the launcher's own update and HERCULES inside the update (branch `launcherupd`, base a14f652)
+- **Changed:** `launcher/app/lib/updateflow.js` (new): `UpdateFlow.run({ kind, root, manifest, launcherInfo, ... })`, one job
+  with one event stream: the game's files (`install.js`, unchanged), then HERCULES (`hercules.js install`, now followed by the
+  runtime check `bootstrap` that the old completion notice made the player run), then the launcher itself (`selfupdate.js`:
+  download + verification against the signed manifest, wait for an open game window, hand-over, restart) when the release's
+  signed launcher block names a newer launcher this one can become here. Kinds: install / update / repair / hercules /
+  launcher (the launcher alone: a launcher-only release, or a launcher below `launcher.minimum` with no manifest at all).
+  `main.js`: `runJob` runs every job through the flow (`updateLauncher()` and the `launcher-update` prompt are gone; the
+  action now runs the launcher-only job as the banner's Try again after a failure); `launcherUpdateAvailable()`; UPDATE and
+  "update automatically" also cover the launcher-only and too-old cases (a self-update that did not take is never retried
+  by itself); the success-only `herculesNotice` is no longer set (state `herculesNotice` cleared); a failed runtime check
+  sets the existing 'failed' repair notice; `hercules.js install()` also returns `info`. `ui/launcher.js`: no "Update
+  launcher" button (the banner informs), UPDATE for the launcher alone / too old (with "Play version N"), the launcher step
+  in the status line and a third item in the step strip (`index.html` `#ph-launcher`), "Restarting to finish the update…".
+  `ui/i18n.js`: `ph_launcher`, `sub_update_launcher`, `s_launcher_update`, reworded `b_su_ready` / `b_su_needed` /
+  `s_su_restart` (he/en/es). `docs/launcher-architecture.md` § 5.
+- **Why:** Roy 07.11: "in the launcher there is no need to ask to update the launcher; it must happen together with the
+  update, period, including the anti-cheat."
+- **Verification:** `launcher/test/install.test.mjs` 25/25 (+3: game → HERCULES → launcher in one run with the order of
+  events and the hand-over; the launcher step waits for the open game; a failed launcher step leaves the game and HERCULES in
+  place and names the step; a launcher that cannot update here is skipped and reported), `hercules.test.mjs` 13/13 (+3: a
+  HERCULES failure still blocks and the launcher step never runs; a runtime that fails its check fails the job; Repair
+  HERCULES carries the launcher), `selfupdate.test.mjs` 20/20 (+3: launcher.minimum enforcement end to end; launcher-only and
+  the cannot-update-here codes; the real page in headless Chromium never shows an "Update launcher" button in any state,
+  UPDATE carries it, the restart line, no notice after a finished job, he/es), `minsize.test.mjs` and `music.test.mjs`
+  (headless Chromium) pass with the new screens; the other launcher unit tests pass. Electron e2e (`e2e-selfupdate.mjs`
+  rewritten for the one flow, `e2e.mjs`, `e2e-buttons.mjs`, `e2e-hercules.mjs` expect no notice) could not run here (no
+  Electron). No version bump (Roy decides).
 ## 2026-11-07 — Trailer music in the launcher, with a mute button (branch `trailer`, base eb0df59)
 - **Changed:** `tools/trailer-music.mjs` (new): the trailer track as code, rendered offline through WebAudio in Chromium
   (OfflineAudioContext, 48 kHz stereo, compressor + lookahead limiter, peaks at -1 dBFS, a 3 s tail folded onto the start

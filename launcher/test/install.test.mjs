@@ -419,3 +419,106 @@ test('partial install can be cleaned up safely (only the launcher\'s own files)'
   assert.ok(!fs.existsSync(root));
   assert.equal((await mgr.detect()).status, 'not-installed');
 });
+
+// ---------- the one update job (lib/updateflow.js, Roy 07.11): the game, HERCULES and the launcher itself in one run ----------
+import { newFlow, herculesFiles } from './helpers.mjs';
+const GAME = (round) => ({ 'index.html': `<!doctype html><script src="hercules/hercules-runtime.js"></script><script src="game.js"></script>`, 'game.js': `window.R=${round};` + 'x'.repeat(50_000), 'style.css': 'body{}', 'fonts.css': '' });
+const SETUP = () => crypto.randomBytes(200 * 1024);
+const PKG = { 'SerpentsOath-Setup.exe': SETUP() };
+const byStep = (ev) => ev.map((e) => e.step);
+const firstIdx = (ev, s) => ev.findIndex((e) => e.step === s), lastIdx = (ev, s) => ev.length - 1 - [...ev].reverse().findIndex((e) => e.step === s);
+function record(flow) {
+  const ev = [];
+  for (const n of ['steps', 'step', 'phase', 'progress', 'retry']) flow.on(n, (p) => ev.push(n === 'steps' ? { kind: n, steps: p } : { kind: n, ...p }));
+  return ev;
+}
+
+test('one job: the game files, then HERCULES, then the launcher itself; one event stream in that order; the restart is handed over by itself', async (t) => {
+  const { server, work, root } = await setup(t);
+  // round 33: the game and HERCULES, the launcher this one already is (1.3.0): the job has two steps and no restart
+  await makeRelease(server, { tag: 'v33', round: 33, serial: 1000, files: { ...GAME(33), ...herculesFiles() }, launcherLatest: '1.3.0' });
+  const f = await newFlow(server, work);
+  const r0 = await f.flow.run({ kind: 'install', root, manifest: await f.mgr.fetchManifest(), launcherInfo: (await f.mgr.fetchManifest()).launcher });
+  assert.deepEqual(r0.steps, ['game', 'hercules']);
+  assert.equal(r0.restarting, false); assert.equal(f.spawned.length, 0);
+  assert.equal(r0.hercules.version, '1.0.0'); assert.equal(r0.hercules.upToDate, false);
+  assert.equal((await f.mgr.detect()).status, 'ready');
+  assert.equal((await f.herc.inspect(root, { gameMarker: await f.mgr.readMarker(root) })).status, 'ready');
+  // round 34: a changed game file, the same HERCULES, and launcher 1.5.0 with its setup in the release
+  const v34 = GAME(34);
+  await makeRelease(server, { tag: 'v34', round: 34, serial: 2000, files: { ...v34, ...herculesFiles() }, launcherLatest: '1.5.0', launcherPackages: PKG });
+  server.log.length = 0;
+  const manifest = await f.mgr.fetchManifest();
+  const ev = record(f.flow);
+  const before = [];
+  const r = await f.flow.run({ kind: 'update', root, manifest, launcherInfo: manifest.launcher, beforeHandover: async (h) => before.push({ h, spawnedThen: f.spawned.length }) });
+  assert.deepEqual(r.steps, ['game', 'hercules', 'launcher']);
+  assert.deepEqual(ev[0], { kind: 'steps', steps: ['game', 'hercules', 'launcher'] });
+  // never interleaved: every game event before every HERCULES event before every launcher event
+  const named = ev.filter((e) => e.step);
+  assert.ok(lastIdx(named, 'game') < firstIdx(named, 'hercules') && lastIdx(named, 'hercules') < firstIdx(named, 'launcher'), byStep(named).join(','));
+  assert.deepEqual([...new Set(named.filter((e) => e.kind === 'phase' && e.step === 'game').map((e) => e.phase))], ['planning', 'downloading', 'installing', 'verifying-update', 'done']);
+  assert.deepEqual([...new Set(named.filter((e) => e.kind === 'phase' && e.step === 'hercules').map((e) => e.phase))], ['hercules-verify', 'hercules-check', 'hercules-done'], 'HERCULES unchanged: verified, nothing downloaded');
+  assert.deepEqual([...new Set(named.filter((e) => e.kind === 'phase' && e.step === 'launcher').map((e) => e.phase))], ['downloading', 'restarting']);
+  const dl = named.filter((e) => e.kind === 'progress' && e.step === 'launcher');
+  assert.ok(dl.length >= 1 && dl.at(-1).done === PKG['SerpentsOath-Setup.exe'].length && dl.every((e, i) => i === 0 || e.done >= dl[i - 1].done), 'the launcher download has real, rising progress');
+  // the game is at 34, HERCULES still ready for it, the record was written before the hand-over, the setup handed over silently
+  assert.equal(fs.readFileSync(path.join(root, 'game', 'game.js'), 'utf8'), v34['game.js']);
+  assert.equal((await f.mgr.detect()).marker.round, 34);
+  assert.equal((await f.herc.inspect(root, { gameMarker: await f.mgr.readMarker(root) })).status, 'ready');
+  assert.equal(server.hits(/content-hercules/).length, 0, 'HERCULES up to date: not fetched again');
+  assert.equal(before.length, 1); assert.equal(before[0].spawnedThen, 0, 'beforeHandover runs before the spawn');
+  assert.equal(before[0].h.install.kind, 'win-setup');
+  assert.equal(f.spawned.length, 1);
+  assert.deepEqual(f.spawned[0].args, ['/S', '/RELAUNCH', '/D=' + f.appDir]);
+  assert.equal(sha(fs.readFileSync(f.spawned[0].file)), sha(PKG['SerpentsOath-Setup.exe']), 'the handed-over file is the release\'s setup, verified');
+  assert.deepEqual(r.launcher, { to: '1.5.0', kind: 'win-setup', type: 'setup' });
+  assert.equal(r.restarting, true);
+});
+
+test('the game window is open: the game files wait for it as before, and so does the launcher step; nothing is handed over until the game closes', async (t) => {
+  const { server, work, root } = await setup(t);
+  await makeRelease(server, { tag: 'v33', round: 33, serial: 1000, files: { ...GAME(33), ...herculesFiles() }, launcherLatest: '1.3.0' });
+  const f = await newFlow(server, work);
+  await f.flow.run({ kind: 'install', root, manifest: await f.mgr.fetchManifest() });
+  await makeRelease(server, { tag: 'v34', round: 34, serial: 2000, files: { ...GAME(34), ...herculesFiles() }, launcherLatest: '1.5.0', launcherPackages: PKG });
+  const manifest = await f.mgr.fetchManifest();
+  let gameOpen = true, release = null;
+  const waits = [];
+  f.flow.on('phase', (p) => { if (p.phase === 'waiting-for-game') waits.push(p.step); });
+  const job = f.flow.run({ kind: 'update', root, manifest, launcherInfo: manifest.launcher, mayApply: () => !gameOpen, waitApply: () => new Promise((r) => { release = r; }) });
+  while (!release) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(waits, ['game']);
+  assert.equal(fs.readFileSync(path.join(root, 'game', 'game.js'), 'utf8'), GAME(33)['game.js'], 'the running game\'s files are untouched');
+  const first = release; release = null; first(); // the game closes... and is opened again while HERCULES runs
+  while (!release) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(waits, ['game', 'launcher']);
+  assert.equal(f.spawned.length, 0, 'the launcher package is downloaded and verified, but not handed over while the game runs');
+  assert.equal(fs.readFileSync(path.join(root, 'game', 'game.js'), 'utf8'), GAME(34)['game.js'], 'the game files went in when it first closed');
+  gameOpen = false; release();
+  const r = await job;
+  assert.equal(r.restarting, true); assert.equal(f.spawned.length, 1);
+});
+
+test('the launcher step fails (a package that fails its SHA-256): the game and HERCULES are in place, the error names the launcher step, nothing is handed over', async (t) => {
+  const { server, work, root } = await setup(t);
+  await makeRelease(server, { tag: 'v33', round: 33, serial: 1000, files: { ...GAME(33), ...herculesFiles() }, launcherLatest: '1.3.0' });
+  const f = await newFlow(server, work);
+  await f.flow.run({ kind: 'install', root, manifest: await f.mgr.fetchManifest() });
+  await makeRelease(server, { tag: 'v34', round: 34, serial: 2000, files: { ...GAME(34), ...herculesFiles() }, launcherLatest: '1.5.0', launcherPackages: PKG });
+  server.faults.set('/releases/download/v34/SerpentsOath-Setup.exe', { corrupt: true });
+  const manifest = await f.mgr.fetchManifest();
+  let err;
+  try { await f.flow.run({ kind: 'update', root, manifest, launcherInfo: manifest.launcher }); } catch (e) { err = e; }
+  assert.equal(err.code, 'HASH_MISMATCH'); assert.equal(err.step, 'launcher');
+  assert.deepEqual(err.flow.steps, ['game', 'hercules', 'launcher']);
+  assert.equal(err.flow.hercules.version, '1.0.0', 'what finished before it is reported');
+  assert.equal((await f.mgr.detect()).marker.round, 34);
+  assert.equal((await f.herc.inspect(root, { gameMarker: await f.mgr.readMarker(root) })).status, 'ready');
+  assert.equal(f.spawned.length, 0);
+  // a launcher that cannot update itself here (no package for this installation): the job runs the rest and says so
+  const g = await newFlow(server, work, { stateDir: f.mgr.o.stateDir, install: { kind: 'win-portable', assetKind: 'zip', appDir: 'C:\\x', exe: 'C:\\x\\a.exe' } });
+  const r = await g.flow.run({ kind: 'repair', root, manifest, launcherInfo: manifest.launcher });
+  assert.deepEqual(r.steps, ['game', 'hercules']); assert.equal(r.launcherSkipped, 'SU_NO_PACKAGE'); assert.equal(r.to, '1.5.0');
+  assert.equal(r.restarting, false); assert.equal(g.spawned.length, 0);
+});

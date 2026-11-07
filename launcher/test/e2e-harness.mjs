@@ -97,8 +97,9 @@ export const ui = (page) => page.evaluate(() => ({
   bar: document.querySelector('#pbar-fill').style.width, news: document.querySelectorAll('.n-item .n-title').length,
 }));
 
-// The mandatory HERCULES notice after an installation (or a HERCULES reinstall): "Continue to HERCULES verification",
-// then OK. Returns false when no notice was up.
+// The HERCULES notice: since Roy 07.11 it no longer follows a finished install / update (HERCULES is verified inside the
+// job); it comes up only when that check FAILS. Passes a notice that is up ("Continue to HERCULES verification", then OK)
+// and returns false when none was up, which is now the normal case.
 export async function passHerculesNotice(page, { timeout = 180000 } = {}) {
   if (!(await page.isVisible('#hnotice'))) return false;
   await page.click('#hn-acts [data-a=hercules-verify]');
