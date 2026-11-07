@@ -97,9 +97,12 @@ export function buildCircle(g, c) {
 // ------------------------------------------------------------------------------------------- the old watch-post
 export function buildRuins(g, c, st) {
   const K = kit(g, c.x, c.z, 'si_ruins');
-  // the stump of the round tower: a ring of stones, one side higher
+  // the stump of the round tower: a ring of stones, one side higher. Roy 07.11 (v38: "the fire is exactly inside a blocked
+  // stone circle"): the stones' colliders closed the ring and the watch-fire could not be reached; two stones of the low
+  // west side (toward the road) are gone: the tower's fallen doorway, wide enough to walk in to the brazier
   const tw = K.grp(0, 0, 0);
   for (let i = 0; i < 16; i++) {
+    if (i === 11 || i === 12) continue; // the doorway
     const a = i / 16 * TAU, h = 1 + Math.max(0, Math.sin(a + .6)) * 2.6 + (i % 3) * .3;
     box(tw, 1.3, h, .8, i % 2 ? '#a89f8a' : '#9a917c', Math.sin(a) * 3.2, h / 2, Math.cos(a) * 3.2).rotation.y = a;
     K.col(Math.sin(a) * 3.2, Math.cos(a) * 3.2, .7);
