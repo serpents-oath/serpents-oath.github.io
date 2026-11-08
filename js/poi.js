@@ -19,6 +19,7 @@ import { forLevel as potionFor } from './potions.js'; // Roy 1.11: ten tiers of 
 import { findSite } from './giants.js';
 import { ferryBerth } from './ferry.js';
 import { isOnline } from './mode.js';
+import { registerScenery } from './scenery.js'; // Roy 08.11: waterfalls and places to look at in the early areas
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) % 99991; };
@@ -2606,7 +2607,7 @@ class Townsfolk {
 
 // ================================================================== flags for music and ambience
 function riverIndex() {
-  return (T.rivers || []).map((r) => {
+  return [...(T.rivers || []), ...(T.SCENERY || []).flatMap((f) => f.sound || [])].map((r) => { // (the scenery's falls, brook and spring play the river's loop too)
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of r.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     return { r, x0: x0 - 40, z0: z0 - 40, x1: x1 + 40, z1: z1 + 40 };
@@ -2633,6 +2634,7 @@ export function registerPOIs(g) {
   g.waystones = g.waystones || []; g.docks = g.docks || []; g.villagers = g.villagers || new Map();
   g.hiddenMarks = g.hiddenMarks || []; g.landmarks = g.landmarks || {}; g.claims = g.claims || [];
   g.flags = g.flags || {};
+  registerScenery(g); // Roy 08.11: waterfalls and places to look at in the early areas (scenery.js): their footprints are claimed first, so nothing else is planned on them
   WS.clear(); FEATURES.length = 0;
   const ctx = new Ctx(g);
   const chestTick = chestApi(g);

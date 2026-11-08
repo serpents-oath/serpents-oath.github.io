@@ -1,5 +1,7 @@
 // The world: a mythic Aegean about 19 km across (roughly an hour's walk from edge to edge).
 // Everything here is deterministic: the same seed always yields the same coasts, mountains, rivers and roads.
+import { defineScenery, sceneryHeight, sceneryWater, sceneryIn, SCENERY } from './sceneryland.js'; // Roy 08.11: waterfalls and places to look at in the early areas
+export { SCENERY };
 
 // was 9600, 8200, 6970, 5576: the owner asked for a smaller world four times (-15%, -15%, -20%, and round 31 -10%, mostly
 // for the mainland: the islands keep their size, see ISLE below); saves migrate by sv.wh (main.js)
@@ -467,6 +469,7 @@ function buildClear() {
   for (const r of rivers) line(r.pts, r.w * .5 + 12);
   for (const L of lakes) disc(L.x, L.z, L.r * 1.5);
   for (const p of placeList) if (p.kind !== 'sea') disc(p.x, p.z, p.r + (p.kind === 'landmark' ? 40 : 70));
+  for (const f of SCENERY) for (const q of f.foot) disc(q.x, q.z, q.r); // the early-area scenery (sceneryland.js): no crag on a waterfall or a gorge
   const d = edt(m, 1);
   for (let i = 0; i < N * N; i++) CLEAR[i] = Math.sqrt(d[i]) * CELL;
   massifsSet = true; // (phase 6: addRoad runs this again; the massifs are set up once)
@@ -573,7 +576,7 @@ function roadHeight(x, z) {
   return h;
 }
 export function heightAt(x, z) {
-  let h = roadHeight(x, z);
+  let h = sceneryHeight(x, z, roadHeight(x, z)); // (sceneryland.js: a no-op away from its features)
   const fl = cellOf(idxFlat, x, z);
   for (const f of fl) {
     if (f.cut) continue;
@@ -625,6 +628,7 @@ function farmAt(x, z) {
 export function roadAt(x, z) { const r = roadInfo(x, z); return r.d; }
 export function waterLevelAt(x, z) {
   // the surface height of whatever water covers this point (sea 0, lakes and rivers their own), or null
+  if (sceneryIn(x, z)) { const sw = sceneryWater(x, z, heightAt(x, z)); if (sw !== null) return sw; }
   for (const L of cellOf(idxLakes, x, z)) { const d = Math.hypot(x - L.x, z - L.z); if (d < L.r * 1.35) { const h = heightAt(x, z); if (h < L.level) return L.level; } }
   for (const r of cellOf(idxRivers, x, z)) {
     for (let i = 0; i < r.pts.length - 1; i++) {
@@ -757,6 +761,7 @@ export function initTerrain(onProgress = () => {}) {
   if (ach && coc) { const end = coc.pts[coc.pts.length - 1]; let best = 0, bd = Infinity; ach.pts.forEach((p, i) => { const d = Math.hypot(p[0] - end[0], p[1] - end[1]); if (d < bd) { bd = d; best = i; } }); const L = ach.level[best]; for (let i = 0; i < coc.level.length; i++) coc.level[i] = Math.max(coc.level[i], L); coc.level[coc.level.length - 1] = L; }
   onProgress(.65);
   for (const R0 of ROADS) layRoad(R0.map((w) => (typeof w === 'string' ? [PLACES[w].x, PLACES[w].z] : [W(w[0]), W(w[1])])), R0.map((w, i) => typeof w === 'string' || i === R0.length - 1));
+  defineScenery({ nat: roadHeight, perlin, hash2 }); // the early-area scenery: after the roads (it keeps off them), before the rugged country (buildClear keeps crags off it)
   buildClear(); // rugged country starts only now: nothing above (road levels, lakes, rivers) ever sees a crag
   onProgress(.8);
   ready = true;
@@ -782,6 +787,7 @@ export function inWorld(x, z) { return Math.abs(x) < HALF - 120 && Math.abs(z) <
 export const LAKES_LIST = lakes, RIVERS_LIST = rivers;
 // water covering a ground point (h = ground height, sd = coast distance): its surface level, or null for dry land
 export function waterAt(x, z, h, sd) {
+  { const sw = sceneryWater(x, z, h); if (sw !== null) return sw; } // (sceneryland.js: the streams, plunge pools and brooks of the early scenery)
   for (const L of cellOf(idxLakes, x, z)) { const d = Math.hypot(x - L.x, z - L.z); if (d < L.r * 1.45 && h < L.level) return L.level; }
   for (const r of cellOf(idxRivers, x, z)) {
     let best = Infinity, lvl = 0;

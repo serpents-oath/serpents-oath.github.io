@@ -3,6 +3,23 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-08 — Early-area scenery: waterfalls, a gorge, an olive hill, an aqueduct, a sea stack, a grotto, a hot spring (branch `scenery46`, from master)
+- **Roy (08.11):** "maybe even add some waterfalls and interesting geography in the first areas too, so there is somewhere to look."
+- **Changed:** new `js/sceneryland.js` (9 features as pure numbers: cliff terraces + plunge pools + streams, slot gorge with brook, terraced hill, ridge,
+  sea stack, knolls, spring basin) and `js/scenery.js` (their looks as world features: animated stepped waterfalls with foam/mist, rope bridge deck,
+  olives and dry-stone walls, aqueduct arches, grotto glow). `terrain.js`: 4 hooks (`initTerrain` defines them, `heightAt`, `waterAt`/`waterLevelAt`,
+  `buildClear`); `poi.js`: `registerScenery(g)` and the falls' sound lines join the river loop. Positions and how-to in `docs/scenery.md`.
+- **Same in campaign and online**, constants only; the chunk worker replays `init` so it holds the same ground. Roads, place rings and every placed spot
+  keep their exact ground (tested). No cache keys exist for terrain, none bumped. No server/DB change, BUILD_ROUND untouched, camera untouched.
+- **Verification:** `tests/scenery.mjs` 74/74 (both modes); chunk_worker 45/45, roads_octilinear, map_marks, map_coords, minimap_north, map_icons, startisle_spawns,
+  mastervil_live all pass; jobs_places 73/74 and mapicons 49/51 with only the known failures (Elaia shelves; crowded Elaia zoom).
+- **Existing behaviour changed (rule zero list):** (1) `heightAt`/`waterAt`/`waterLevelAt` now differ from master inside the nine footprints (and up to ~25 m round
+  them); nowhere else; (2) `buildClear` keeps crags (and so rugged ground) away from the footprints, which shifts crag terrain within a few tens of metres of them;
+  (3) `g.claims` gets the footprints, so planners, spawner, fences and vehicles keep off them, and `chunks.reserve` keeps wild trees off them; (4) the river ambience
+  loop also plays near the falls, gorge brook and spring; (5) a rope-bridge deck is registered (`T.addDeck`); (6) the online spur roads are unchanged but sit
+  19+ m from the temple falls, whose edit bends their verge by <= 0.25 m outside the inner footprint.
+- **Left out:** world-map vista marks (a mapicons risk for no gain), a webm, any new audio asset, anything past the early country.
+
 ## 2026-11-08 — Movement V2: acceleration/braking, capped turning, stride that follows a stop (branch `move45`, from master)
 - **Roy (08.11):** operate the Movement/Physics Overhaul brief (`skillrefs/Movement_Physics_Overhaul.md`); camera angle must stay exactly as it is.
 - **Was:** her ground velocity jumped 0 <-> full speed in one frame (`entities.js` `iceStep`, `k = 1` off ice), the heading took 250 ms to 90 % at any angle
