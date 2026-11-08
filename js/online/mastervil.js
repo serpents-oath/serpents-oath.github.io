@@ -236,11 +236,15 @@ export function kit(g, h) {
       for (const q of rigs) if (q.frozen) { animateRig(q.r, 1 / 60, q.st); if (q.pose) q.pose(q.r, 0); }
       lay.updateMatrixWorld(true); const v = new THREE.Vector3();
       for (const f of fires) { f.f.getWorldPosition(v); lamps.push({ x: v.x, y: v.y + .4, z: v.z, color: f.lamp, r: 14, i: 2.6, flicker: true }); f.w = v.clone(); }
-      let tt = 0, sm = 0, smI = 0;
+      // Perf (rogue village, Roy: ~20 FPS): small props (coins, dice, cloth fringes, jars) stop casting shadows (o.lean: rogue B only),
+      // and the glow sprites and the mist / firefly points are hidden while the camera is far from the village (they cannot be seen there)
+      if (o.lean) lay.traverse((m) => { if (!m.isMesh || !m.castShadow || rigs.some((q) => q.r.root === m)) return; const gg = m.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius * Math.max(m.scale.x, m.scale.y, m.scale.z) < o.lean) m.castShadow = false; });
+      let tt = 0, sm = 0, smI = 0, far = 0;
       return {
         root, colliders: cols, lamps,
         update: (dt, t0) => {
           tt += dt; for (const p of live) p.update(dt, t0);
+          if (o.lean) { const f0 = g.cam?.focus || g.player?.pos; far = f0 ? Math.hypot(f0.x - h.x, f0.z - h.z) > 62 : 0; for (const f of fires) f.gl.visible = !far; for (const m of motes) m.pts.visible = !far; if (far) return; }
           for (const f of fires) { const k = Math.sin(tt * 13 + f.ph) * .12 + Math.sin(tt * 7.3 + f.ph * 2) * .08; f.a.scale.set(1 + k, 1 + k * 1.6, 1 + k); f.b.scale.set(1 - k, 1 + k, 1 - k); f.c.rotation.y = tt * 3; f.gl.material.opacity = .45 + k * .6; }
           if ((sm -= dt) <= 0 && fires.length) { sm = .22; const f = fires[smI++ % fires.length]; if (f.smoke) g.fx?.spawn?.(new THREE.Vector3(f.w.x, f.w.y + .7, f.w.z), 1, { colors: ['#9a948c', '#b8b2a8', '#7a746c'], speed: .35, life: 2.6, gravity: -.55, size: .32, spread: .15 }); if (f.ember) g.fx?.spawn?.(new THREE.Vector3(f.w.x, f.w.y + .4, f.w.z), 1, { colors: ['#ffb04a', '#ff7a2a'], speed: 1, life: .9, gravity: -1.4, size: .07, spread: .2 }); }
           for (const m of motes) { const P = m.pts.geometry.attributes.position, A = P.array;
@@ -401,7 +405,7 @@ export const DRESSUP = {
   // round 5 (Roy: "B, but it must be improved, it doesn't look good enough"): the same layout and gate, made a thieves' quarter
   // (rogueQuarter below): its own wall, cobbles, awnings over the fence's stalls, lanterns on the lines, a dice game, lookouts,
   // and a dimmer light of its own there (mood) so the lanterns and the violet fires tell
-  'rogue:B': { yards: [['coop', -13, 13, .4], ['wood', 15, -12, -.6]], wallR: 21, vary: ['SCRUB', 'HEROES', 'ROCK'],
+  'rogue:B': { lean: .25, yards: [['coop', -13, 13, .4], ['wood', 15, -12, -.6]], wallR: 21, vary: ['SCRUB', 'HEROES', 'ROCK'],
     mood: { sun: .8, hemi: .86, sky: '#9a90b8', sunC: '#ffd8b0', skyK: .3, fog: '#3a3448', fogK: .35, night: .3 }, tuftCs: ['#5a6a3a', '#4a5a32'], bushCs: ['#3f5a3a', '#4a6a40', '#3a4a32'], grade: { sat: -.06, con: .1, expo: -.05 },
     ground: [['c', 0, 0, 22.5, 'HEROES', 1.4], ['c', 0, 0, 12.8, 'HEROES', .8], ['c', 0, 0, 9.2, 'DARK', .4], ['p', [[0, 9], [0, 20], [2, 34]], 2.6, 'ROAD', .5]],
     dress(K, h) {
@@ -633,7 +637,7 @@ function village(g, JP, job) {
   const IN = masterGuide(g, C, h, job, MASTER[job], JP.people);
   const near = () => { const f0 = g.cam?.focus || g.player?.pos, d = f0 && !g.world.realm ? Math.hypot(f0.x - h.x, f0.z - h.z) : 1e9; return d < 70 ? 1 : d < 110 ? 1 - (d - 70) / 40 : 0; };
   const GD = { near, grade: D.grade, mood: D.mood, k: 0 };
-  const build = () => { const K = kit(g, h); C.build(K, h); D.dress?.(K, h); IN?.build(K); surround(K, C, D); const TD = trainDummy(g, K, h, job); return withDummy(g, K.done({ shade: D.shade }), TD); };
+  const build = () => { const K = kit(g, h); C.build(K, h); D.dress?.(K, h); IN?.build(K); surround(K, C, D); const TD = trainDummy(g, K, h, job); return withDummy(g, K.done({ shade: D.shade, lean: D.lean }), TD); };
   if (f) { if (f.built) g.world.unbuild(f); f.build = build; f.r = Math.max(f.r, 260); }
   grades(g).push(GD);
   // the hall's people: the master keeps their own map (hidden here); the others stand where the village says, the rest stay away
