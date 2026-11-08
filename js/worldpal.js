@@ -23,7 +23,6 @@
 // Purely a look: geometry, colliders and every lookup are untouched.
 import * as THREE from './three.module.min.js';
 import { GFX, onGfx } from './render.js';
-import { VIEW_C, VIEW_S } from './view.js';
 
 // ------------------------------------------------------------------ the palette
 // ramp(base): five tones round a base colour, the same steps as the shader's wpTone
@@ -56,13 +55,13 @@ vec3 wpToneW(vec3 base, float f){ // the same steps with warm darks (sandstone, 
 }`;
 
 // leaves, the same everywhere (trees and bushes of the wild, chunks.js; hedges, vines and potted plants of the props):
-// overlapping scales of leaf clusters laid out on the screen's own axes (the game camera's fixed yaw and pitch, view.js), so each
+// overlapping scales of leaf clusters laid out on the screen's own axes (the game camera's fixed yaw and pitch), so each
 // cluster reads as a round clump with a lit cap and a shaded lip, the way a hand-painted crown does, whatever the
 // facet under it. wp = world position, up = the surface normal's height (lit tops get the brighter caps).
 export const LEAF_GLSL = `
 float wpLeafH(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float wpLeaf(vec3 wp, float up, float sc){
-  vec2 q = vec2(dot(wp, vec3(${VIEW_C.toFixed(5)}, 0., ${(-VIEW_S).toFixed(5)})), dot(wp, vec3(${(-VIEW_S * .83).toFixed(5)}, .557, ${(-VIEW_C * .83).toFixed(5)}))) * vec2(2.7, 3.2) * sc;
+  vec2 q = vec2(dot(wp, vec3(.7071, 0., -.7071)), dot(wp, vec3(-.587, .557, -.587))) * vec2(2.7, 3.2) * sc;
   vec2 iq = floor(q), fq = fract(q), v1 = vec2(0.); float d1 = 9., d2 = 9., h1 = 0.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { // the nearest clump centres (a jittered grid)
     vec2 c = iq + vec2(float(i), float(j)); float h = wpLeafH(c);

@@ -20,6 +20,22 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   non-walking skill she starts walking from rest; (8) `tests/orientation.mjs` now holds keys for game time, not wall time (it was load-fragile); other tests untouched.
 - **Verification:** `tests/movement_v2.mjs` (36 checks), `tests/movement_baseline.mjs`; dash_all, multihit, walkatk, shift_run, minimap_north, sec_takehits, netaudit_ping,
   mastervil_live, startisle_flow, motion, r33_physics, orientation green; jobs_t1 / runpose failures are identical on the untouched base (docs/movement/TEST_REPORT.md).
+## 2026-11-08 — Orientation 2: camera back to PI/4, the MAPS turn with it (branch `orient45`, from master)
+- **Roy (08.11):** "The camera is NOT straight! The viewing angle must stay exactly as it was (like MU Online); only the orientation of the MAP may change."
+- **Changed:** the `orient44` camera change is undone: the eleven files it touched (`main.js`, `chunks.js`, `water.js`, `farisles.js`, `worldpal.js`,
+  `interiors.js`, `spawner.js`, `online/masterarea.js`, `online/mastervil.js`, `online/statue.js`; `js/view.js` stays but now `VIEW_YAW = PI/4`) are
+  byte-identical to the tree before the merge (`git diff 5bd4e31^1 -- js` lists only the map files below + view.js). The minimap and the
+  world map are now drawn turned by `VIEW_YAW`: map-up = the way W walks (north-west in world axes), A left, S down, D right. `ui.js`
+  (`updateMinimap` rot = VIEW_YAW; big map: the picture is turned round its centre with `M.at(u, v)` / `M.uvAt(x, y)` for markers, readout,
+  teleport click, centring, zoom keeps its point; the clamp uses the turned box), `maps.js`/`waypoint.js`/`partymap.js` (minimap marks get
+  the same turn; the world map's mark placement and right-click go through `M.at/uvAt`), `style.css` (N marker's letter counter-turned,
+  `.rose` compass: arrow turned to true north, upright N at its tip). Labels and icons stay upright; the cached terrain raster is only drawn
+  rotated, not re-rendered. True north (-z) is up-right on both maps (compass).
+- **Also (turned-layout fallout, `mapicons.mjs` went red):** `mapArrange` flips a town's trade row above its sign when it would sit on another place/row, extra spread-ring radii, spacing by an icon's larger side; style.css: with a fine pointer only the icon sprite takes the mouse (touch keeps its 44 px box).
+- **Tests:** `orientation.mjs`, `minimap_north.mjs` rewritten for the new truth (W moves up on the screen and on both maps, ...); WD/SA made
+  steady (hold 1.2 s, measure the last 0.5 s, from an open spot); new `roads_octilinear.mjs` (all road legs are multiples of 45 degrees on the turned view).
+- **Not changed:** world coordinates, saves, server, roads, streets, BUILD_ROUND. Doc: `docs/orientation.md` (final decision).
+- **Existing behaviour changed:** the minimap and the big map are no longer north up; they are rotated 45 degrees (the N marker / compass says where north is).
 
 ## 2026-11-08 — Orientation: W walks north, the screen is the map (branch `orient44`, from master)
 - **Roy (08.11):** W should go north, S south, WA north-west; the minimap/map and the movement were out of sync; paths only at 45 degrees.

@@ -257,7 +257,7 @@ html[lang="he"] #objective b, html[lang="he"] .tk-head, html[lang="he"] .ds-sub 
 #minimap .ring { position: absolute; inset: 0; background: var(--mm-ring) center / 100% 100% no-repeat; image-rendering: pixelated; pointer-events: none; }
 #minimap .north { position: absolute; inset: 0; pointer-events: none; }
 #minimap .north span {
-  position: absolute; left: 50%; top: -7px; transform: translateX(-50%); padding: 2px 4px 1px;
+  position: absolute; left: 50%; top: -7px; transform: translateX(-50%) rotate(calc(-1 * var(--nr, 0rad))); padding: 2px 4px 1px;
   font: 700 13px/1 var(--font-num); color: var(--parch-hi); background: var(--hp); border: 2px solid var(--night); box-shadow: 0 2px 0 rgba(18, 6, 26, .45);
 }
 #minimap:hover .ring { filter: brightness(1.15); }
@@ -709,6 +709,12 @@ html[lang="he"] #skillhow li b { font: 700 16px/1.2 "Rubik", sans-serif; directi
 }
 .mk .pi { position: relative; }
 .mk:hover .pi { transform: scale(1.15); }
+/* a mouse points at the icon itself: the 44px touch box of a neighbour would otherwise sit over this icon's middle (the turned map puts
+   a waystone / a quest 22px apart) and steal its hover and click. Touch keeps the whole box. */
+@media (hover: hover) and (pointer: fine) {
+  .mapmarks .mk { pointer-events: none; }
+  .mapmarks .mk > .pi, .mapmarks .mk > .lb, .mapmarks .mk > .cnt { pointer-events: auto; }
+}
 .mk:focus-visible { outline: 3px solid var(--teal); outline-offset: -4px; }
 .mk .lb {
   position: absolute; top: 36px; left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
@@ -788,6 +794,11 @@ html[lang="he"] .nextban .nb-ch { font: 700 19px/1.1 var(--font-body); letter-sp
   pointer-events: none; background: rgba(231, 221, 196, .78); border: 2px solid rgba(24, 13, 24, .7);
 }
 .rose b { font: 700 13px/1 var(--font-num); color: var(--hp); order: -1; margin-bottom: 1px; }
+/* the compass of the turned map: the arrow points to true north (-z), which is up-right on the screen; the N stays upright */
+.rose { position: absolute; }
+.rose .rarrow { display: block; width: 40px; height: 40px; transform: rotate(var(--nr, 0rad)); }
+.rose .rarrow svg { display: block; }
+.rose b { position: absolute; left: 50%; top: 50%; margin: 0; transform: translate(calc(-50% + 24px * sin(var(--nr, 0rad))), calc(-50% - 24px * cos(var(--nr, 0rad)))); }
 .mapxz { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; pointer-events: none; direction: ltr; font: 700 13px/1.2 var(--font-num); color: var(--ink-2); }
 .mapxz span { padding: 1px 6px; background: rgba(231, 221, 196, .78); border-radius: 3px; }
 .mapxz span:empty { display: none; }

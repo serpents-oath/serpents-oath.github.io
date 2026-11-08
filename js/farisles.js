@@ -19,7 +19,6 @@
 import * as THREE from './three.module.min.js';
 import { toonRamp } from './render.js';
 import { TONE_GLSL, WORLD } from './worldpal.js';
-import { GLSL_SCREEN } from './view.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -268,7 +267,7 @@ ${TONE_GLSL}`)
   }
   if (sand > .05) f += sand * (step(.84, fract(dot(w.xz, vec2(.31, .19)) + n1 * 1.7)) * .12 + (g > .93 ? .12 : 0.));
   if (veg > .05) { // round clumps of maquis, olive and pine: each lit across its cap, dark under it, a shadow below
-    vec2 q = ${GLSL_SCREEN('w.x', 'w.z')} * 1.41421 * vec2(.62, .78); q.x += floor(q.y) * .5;
+    vec2 q = vec2(w.x - w.z, w.x + w.z) * vec2(.62, .78); q.x += floor(q.y) * .5;
     vec2 c = floor(q); float hc = ih(c + 7.);
     vec2 fr = fract(q) - .5 - (vec2(ih(c + 3.), ih(c + 5.)) - .5) * .4;   // each clump off the cell's centre: no rows
     float rad = .2 + hc * .22 * (.6 + veg * .6), d = length(fr * vec2(1., 1.2));
