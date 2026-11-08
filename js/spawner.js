@@ -8,6 +8,7 @@ import { CRITTERS, animateCritter } from './bestiary.js';
 import { audio } from './audio.js';
 import { MOB_RULES, spawnScale, WILD_CAP, RING_ONLINE } from './online/mobs.js'; // BETA ONLINE: density x players, the cap (off: as before)
 import { MobSpots } from './online/mobspots.js'; // BETA ONLINE: the fixed monster spots
+import { VIEW_C, VIEW_S } from './view.js';
 import { leaderLevel } from './mlevels.js'; // (a mini-boss leader's +4, Roy 29.10)
 
 const B = T.B, TAU = Math.PI * 2;
@@ -353,10 +354,10 @@ export class Spawner {
   }
   findSpot(near, far, monsters) {
     const g = this.g, p = g.player.pos, w = g.world;
-    // the camera looks from +x+z towards -x-z: points far "up" the screen stay in view longest, so avoid them
+    // the camera looks from (sin yaw, cos yaw) (view.js: from the south, towards the north): points far "up" the screen stay in view longest, so avoid them
     for (let k = 0; k < 6; k++) {
       const a = Math.random() * TAU, dx = Math.sin(a), dz = Math.cos(a);
-      if ((-dx - dz) * .7071 > .55 && Math.random() < .75) continue;
+      if (-(dx * VIEW_S + dz * VIEW_C) > .55 && Math.random() < .75) continue;
       const r = rnd(near, far), x = p.x + dx * r, z = p.z + dz * r;
       if (this.blocked(x, z)) continue;
       if (monsters) {

@@ -2,6 +2,7 @@
 // Depth below the surface drives the colour (turquoise shelf -> deep blue) and the foam that rolls onto beaches.
 import * as THREE from './three.module.min.js';
 import { CS, RES, STEP } from './chunks.js';
+import { GLSL_SCREEN, GLSL_UNSCREEN } from './view.js';
 import { RIVERS_LIST } from './terrain.js';
 import { SKY_PARS, withSky } from './skydome.js';
 
@@ -39,12 +40,12 @@ vec2 wavesF(vec2 p, float o){ return vec2(vn((p - vec2(o, 0.)) * .32 + vec2(uTim
 vec3 band(float x){ return x < .35 ? vec3(.5, .85, .76) : (x < 1.1 ? vec3(.3, .73, .76) : (x < 2.6 ? vec3(.18, .57, .71) : (x < 7. ? vec3(.12, .41, .62) : (x < 16. ? vec3(.1, .28, .54) : vec3(.09, .19, .44))))); }
 void main(){
   float d = max(vDepth, 0.);
-  vec2 r = vec2(vWp.x - vWp.z, vWp.x + vWp.z) * .7071;            // pixel grid aligned with the camera
+  vec2 r = ${GLSL_SCREEN('vWp.x', 'vWp.z')};            // pixel grid aligned with the camera (view.js)
   vec2 pr = floor(r * vec2(2.4, 3.4)) / vec2(2.4, 3.4);
-  vec2 pw = vec2(pr.x + pr.y, pr.y - pr.x) * .7071;
+  vec2 pw = ${GLSL_UNSCREEN('pr.x', 'pr.y')};
   vec2 cell = floor(r * vec2(3., 4.2));
   vec2 pf = floor(r * vec2(6., 7.)) / vec2(6., 7.);              // a finer grid, about one screen pixel, for thin lines
-  vec2 pfw = vec2(pf.x + pf.y, pf.y - pf.x) * .7071;
+  vec2 pfw = ${GLSL_UNSCREEN('pf.x', 'pf.y')};
   float fs = length(vFlow), river = step(.001, fs), near = 1. - uFar;
   // rivers draw in river space (down the river, across it) taken from the vertices and snapped to the same pixel grids.
   // Patterns there bend with the river; a world-space offset of flow * time sheared apart wherever the flow turned
