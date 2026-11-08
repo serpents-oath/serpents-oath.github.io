@@ -9,7 +9,9 @@
 // they stay null, and nothing is shown. No allocation per sample: a fixed ring of PING.keep samples, a sorted copy only
 // when the p95 is asked for (every 2 s at most).
 export const PING = {
-  every: 2000, keep: 30, timeout: 8000, // ms between pings; samples kept (= 60 s); a ping unanswered this long counts as lost
+  every: 2000, keep: 30, timeout: 8000, beat: 50, // ms between pings; samples kept (= 60 s); a ping unanswered this long counts as lost
+  raw: null,    // the last plain difference (answer handled - frame sent), stalls of the main thread included (ms)
+  stalled: 0,   // answers that were handled late because the main thread was busy (the shown ms leaves that out)
   ms: null,     // the last round trip (ms), null when not measured (campaign, offline, no answer yet)
   p95: null,    // over the last `keep` samples
   jitter: null, // mean |difference| between consecutive samples (RFC 3550-style estimate, ms)
@@ -20,8 +22,9 @@ export const PING = {
 const ring = new Float32Array(PING.keep); let ri = 0, rn = 0; const sorted = new Float32Array(PING.keep);
 let jit = 0;
 // a round trip measured (realtime.js): kept, and the summary numbers brought up to date
-export function pingSample(ms) {
+export function pingSample(ms, raw = ms) {
   if (!(ms >= 0) || !(ms < 60000)) return;
+  PING.raw = Math.round(raw); if (raw - ms > 1) PING.stalled++;
   if (rn) jit += (Math.abs(ms - ring[(ri - 1 + PING.keep) % PING.keep]) - jit) / 16;
   ring[ri] = ms; ri = (ri + 1) % PING.keep; if (rn < PING.keep) rn++;
   sorted.set(ring.subarray(0, rn)); sorted.subarray(0, rn).sort();
@@ -29,7 +32,7 @@ export function pingSample(ms) {
   PING.got++; PING.at = performance.now();
 }
 // offline again (or the campaign): nothing to show
-export function pingReset() { PING.ms = PING.p95 = PING.jitter = null; PING.lost = PING.sent = PING.got = 0; PING.at = 0; ri = rn = 0; jit = 0; }
+export function pingReset() { PING.ms = PING.p95 = PING.jitter = PING.raw = null; PING.stalled = 0; PING.lost = PING.sent = PING.got = 0; PING.at = 0; ri = rn = 0; jit = 0; }
 // the samples kept, oldest first (the diagnostics overlay's history, js/netdiag.js)
 export function pingSamples() { const out = []; for (let k = 0; k < rn; k++) out.push(ring[(ri - rn + k + PING.keep) % PING.keep]); return out; }
 // one short text for a HUD: "42 ms", "—" while unknown
