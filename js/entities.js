@@ -338,7 +338,7 @@ export class Player extends Actor {
     if (rx || rz) {
       const px = P.x, pz = P.z; this.moveBy(rx, rz);
       const req = Math.hypot(rx, rz), got = Math.hypot(P.x - px, P.z - pz);
-      if (got < req * .6) { const r = got / req; nx *= r; nz *= r; } // a wall (or a cliff) keeps her speed: no momentum builds against it
+      if (got < req * .25) { const r = got / req; nx *= r; nz *= r; } // pressed flat against a wall (or a cliff): no momentum builds against it (a slide along it keeps its speed)
     }
     o.ax = dt > 0 ? (nx - v.x) / dt : 0; o.az = dt > 0 ? (nz - v.z) / dt : 0; o.st = true; o.prof = prof;
     v.x = nx; v.z = nz;
