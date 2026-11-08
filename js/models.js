@@ -2515,6 +2515,7 @@ function animateRig0(r, dt, st0) {
   r.body.rotation.z = st.stagger ? Math.sin(st.stagger * 30) * .15 : 0;
   // flinch: lean back from a hit
   if (st.flinch) r.body.rotation.x = -st.flinch * 1.6;
+  else if (st.lean && (st.lean.x || st.lean.z) && !(st.roll >= 0)) { r.body.rotation.x = st.lean.x; r.body.rotation.z += st.lean.z; } // Movement V2 (entities.js mvPost): a small cosmetic lean into a push or a stop
   // ---- extensions (weapon styles, skills, riding, sitting, drinking, cheering, held props) ----
   const style = bare ? 'blade' : st.style || r.style || 'blade'; // empty hands hold no guard (it read as a raised hand)
   if ((style !== 'blade' && r.elbowR) || ((st.move || (st.style && on(st.attackT))) && r.elbowR) || (st.block && r.isV && r.elbowR) || st.skill || st.ride || st.sit || on(st.drink) || on(st.cheer) || r.holds || st.drag) animateExt(r, dt, st, style, k);
@@ -2988,7 +2989,7 @@ function gaitPhase(r, dt, st, moving, spd) {
     if (v < 20) { ok = true; vf = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / dt / sc; const vl = Math.sqrt(Math.max(0, v * v - vf * vf)); vf = Math.sign(vf || 1) * Math.hypot(vf, vl * .7); if (dh > 1e-4) rise = (P.y - G.y) / dh; }
   }
   G.x = P.x; G.y = P.y; G.z = P.z;
-  const kv = 1 - Math.exp(-dt * 14);
+  const kv = 1 - Math.exp(-dt * (st.gaitK || 14)); // (st.gaitK: Movement V2 follows a brake closely, entities.js mvPost)
   if (ok) { G.v += (vf - G.v) * kv; if (Math.abs(rise) < 1.2 && moving) G.sl += (rise - G.sl) * (1 - Math.exp(-dt * 6)); }
   if (!moving) G.sl *= Math.exp(-dt * 6);
   const real = moving && Math.abs(G.v) > .35, has = !!(r.kneeL && r.legL && r.hip);

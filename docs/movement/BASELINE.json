@@ -1,0 +1,245 @@
+{
+  "generated": "2026-11-08T11:57:17.410Z",
+  "note": "scripted 60 fps steps on a flat test zone; v2off = the old movement, v2on = Movement V2",
+  "v2off": {
+    "run": {
+      "firstMoveMs": 16.7,
+      "firstFrameDispCm": 9,
+      "steadySpeed": 5.4,
+      "topSpeedExpected": 5.4,
+      "t90Ms": 16.7,
+      "slideStart": {
+        "mean": 0.107,
+        "p95": 0.497,
+        "n": 28
+      },
+      "stopDistM": 0,
+      "stopTo10Ms": 16.7,
+      "slideStop": {
+        "mean": null,
+        "p95": null,
+        "n": 0
+      },
+      "reverseTo90Ms": 16.7,
+      "reverseZeroCrossMs": 16.7,
+      "turn90deg90Ms": 250,
+      "turnPeakRadS": 11.5,
+      "turn180deg90Ms": 250,
+      "animToggles": 11,
+      "animTogglesPerSec": 5.5,
+      "glideNoStepFrames": 0,
+      "cameraPeakAccel": 45.1,
+      "cameraJolt": 2708,
+      "cameraLagMaxM": 0.56,
+      "distAtFps": {
+        "30": 8.1,
+        "60": 8.1,
+        "120": 8.1,
+        "144": 8.1
+      }
+    },
+    "sprint": {
+      "firstMoveMs": 16.7,
+      "firstFrameDispCm": 14.85,
+      "steadySpeed": 8.91,
+      "topSpeedExpected": 8.91,
+      "t90Ms": 16.7,
+      "slideStart": {
+        "mean": 0.107,
+        "p95": 0.496,
+        "n": 28
+      },
+      "stopDistM": 0,
+      "stopTo10Ms": 16.7,
+      "slideStop": {
+        "mean": null,
+        "p95": null,
+        "n": 0
+      },
+      "reverseTo90Ms": 16.7,
+      "reverseZeroCrossMs": 16.7,
+      "turn90deg90Ms": 250,
+      "turnPeakRadS": 11.5,
+      "turn180deg90Ms": 250,
+      "animToggles": 11,
+      "animTogglesPerSec": 5.5,
+      "glideNoStepFrames": 0,
+      "cameraPeakAccel": 74.5,
+      "cameraJolt": 4468,
+      "cameraLagMaxM": 0.92,
+      "distAtFps": {
+        "30": 13.365,
+        "60": 13.365,
+        "120": 13.365,
+        "144": 13.365
+      }
+    },
+    "combat": {
+      "firstMoveMs": 16.7,
+      "firstFrameDispCm": 4.05,
+      "steadySpeed": 2.43,
+      "topSpeedExpected": 2.43,
+      "t90Ms": 16.7,
+      "slideStart": {
+        "mean": 0.107,
+        "p95": 0.495,
+        "n": 28
+      },
+      "stopDistM": 0,
+      "stopTo10Ms": 16.7,
+      "slideStop": {
+        "mean": null,
+        "p95": null,
+        "n": 0
+      },
+      "reverseTo90Ms": 16.7,
+      "reverseZeroCrossMs": 16.7,
+      "turn90deg90Ms": 250,
+      "turnPeakRadS": 11.5,
+      "turn180deg90Ms": 250,
+      "animToggles": 11,
+      "animTogglesPerSec": 5.5,
+      "glideNoStepFrames": 0,
+      "cameraPeakAccel": 20.3,
+      "cameraJolt": 1219,
+      "cameraLagMaxM": 0.25,
+      "distAtFps": {
+        "30": 3.645,
+        "60": 3.645,
+        "120": 3.645,
+        "144": 3.645
+      }
+    },
+    "updateMs": {
+      "p50": 0.3,
+      "p95": 0.5
+    }
+  },
+  "v2on": {
+    "run": {
+      "firstMoveMs": 16.7,
+      "firstFrameDispCm": 1.4,
+      "steadySpeed": 5.4,
+      "topSpeedExpected": 5.4,
+      "t90Ms": 133.3,
+      "slideStart": {
+        "mean": 0.097,
+        "p95": 0.271,
+        "n": 29
+      },
+      "stopDistM": 0.233,
+      "stopTo10Ms": 116.7,
+      "slideStop": {
+        "mean": 1.654,
+        "p95": 2.658,
+        "n": 4
+      },
+      "reverseTo90Ms": 183.3,
+      "reverseZeroCrossMs": 66.7,
+      "turn90deg90Ms": 150,
+      "turnPeakRadS": 18,
+      "turn180deg90Ms": 200,
+      "animToggles": 11,
+      "animTogglesPerSec": 5.5,
+      "glideNoStepFrames": 1,
+      "cameraPeakAccel": 26.4,
+      "cameraJolt": 653,
+      "cameraLagMaxM": 0.56,
+      "distAtFps": {
+        "30": 8.075,
+        "60": 8.075,
+        "120": 8.075,
+        "144": 8.075
+      }
+    },
+    "sprint": {
+      "firstMoveMs": 16.7,
+      "firstFrameDispCm": 1.75,
+      "steadySpeed": 8.91,
+      "topSpeedExpected": 8.91,
+      "t90Ms": 166.7,
+      "slideStart": {
+        "mean": 0.18,
+        "p95": 0.627,
+        "n": 27
+      },
+      "stopDistM": 0.462,
+      "stopTo10Ms": 133.3,
+      "slideStop": {
+        "mean": 1.953,
+        "p95": 3.12,
+        "n": 7
+      },
+      "reverseTo90Ms": 233.3,
+      "reverseZeroCrossMs": 83.3,
+      "turn90deg90Ms": 150,
+      "turnPeakRadS": 16,
+      "turn180deg90Ms": 216.7,
+      "animToggles": 10,
+      "animTogglesPerSec": 5,
+      "glideNoStepFrames": 1,
+      "cameraPeakAccel": 41,
+      "cameraJolt": 957,
+      "cameraLagMaxM": 0.92,
+      "distAtFps": {
+        "30": 13.247,
+        "60": 13.247,
+        "120": 13.247,
+        "144": 13.246
+      }
+    },
+    "combat": {
+      "firstMoveMs": 16.7,
+      "firstFrameDispCm": 0.63,
+      "steadySpeed": 2.43,
+      "topSpeedExpected": 2.43,
+      "t90Ms": 133.3,
+      "slideStart": {
+        "mean": 0.138,
+        "p95": 0.515,
+        "n": 26
+      },
+      "stopDistM": 0.083,
+      "stopTo10Ms": 100,
+      "slideStop": {
+        "mean": 0.947,
+        "p95": 0.947,
+        "n": 1
+      },
+      "reverseTo90Ms": 166.7,
+      "reverseZeroCrossMs": 66.7,
+      "turn90deg90Ms": 166.7,
+      "turnPeakRadS": 14,
+      "turn180deg90Ms": 233.3,
+      "animToggles": 11,
+      "animTogglesPerSec": 5.5,
+      "glideNoStepFrames": 1,
+      "cameraPeakAccel": 12.8,
+      "cameraJolt": 334,
+      "cameraLagMaxM": 0.25,
+      "distAtFps": {
+        "30": 3.613,
+        "60": 3.612,
+        "120": 3.612,
+        "144": 3.612
+      }
+    },
+    "updateMs": {
+      "p50": 0.4,
+      "p95": 0.6
+    }
+  },
+  "realLoop": {
+    "v2off": {
+      "frames": 14,
+      "ftP50": 683,
+      "ftP95": 1367
+    },
+    "v2on": {
+      "frames": 14,
+      "ftP50": 317,
+      "ftP95": 450
+    }
+  },
+  "pageErrors": 0
+}
