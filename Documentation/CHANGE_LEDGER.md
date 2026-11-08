@@ -3,6 +3,19 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-08 — Maple-style monster knockback: a damage threshold per monster, ON by default with a kill switch (branch `kb46`, from master `bd5ee7d`)
+- **Roy (08.11):** the MapleStory knockback spec (`skillrefs/SerpentsOath_MapleStyle_Knockback_System.md`), shipped in the next release, enabled.
+- **Was:** `Enemy.damage` shoved a monster ~1.3 m (heavy blow ~2.1 m) on **every** hit whatever its size; bosses a little (boss.js x.3).
+- **Changed:** new pure `js/knockback.js` (body x rank thresholds in units of `refHit(level)` = a level-matched Normal weapon's plain blow, so they follow the damage curve and never the monster's HP;
+  deterministic `decide`: `resolved >= threshold` on ONE hit, DOT / killing blow / `knock: 0` never, boss poise, stationary / flyer no translation, busy states, immunity window, resistance, explicit `o.push`).
+  `entities.js`: `Enemy.kbHit / kbApply / kbFx` wrap the two old shove lines (slide 0.4-1.2 m through `moveBy`, dust, a short recovery in the existing `stagger` state, AI / aggro / cooldowns kept).
+  `prefs.js` `monsterKnockback` (default on), `online/bestiary.js` row field `kbH`. Docs `docs/knockback/00-06` (table of every monster in 02), `tests/knockback.mjs`.
+- **Switch:** `?kb=0` (one page) or the pref; off, the old lines run exactly. Online: the monster's runner decides in `Enemy.damage`; the slide reaches other pages through the existing monster sync. No new message, no DB write, no schema, BUILD_ROUND untouched, camera untouched.
+- **Existing behaviour changed (rule zero list):** (1) a hit under the threshold no longer shoves or hops a monster; (2) bosses and giants are no longer shoved; (3) turrets and flyers never translate, and a hit during a move / stun / spawn / charge no longer pushes;
+  (4) a slide gives a recovery beat (existing `stagger` state) to a free chasing monster; (5) a skill's later lines are tested alone. Damage, EXP, drops, stun, stagger rules, the 30 percent flinch layer: unchanged.
+- **Verification:** see `docs/knockback/04_TEST_PLAN_AND_RESULTS.md`.
+- **Left out:** a settings-menu button, a painted 2D streak per knockback, per-row `T.kb` overrides (supported, none used), a 50-monster load test, any release or version bump.
+
 ## 2026-11-08 — Early-area scenery: waterfalls, a gorge, an olive hill, an aqueduct, a sea stack, a grotto, a hot spring (branch `scenery46`, from master)
 - **Roy (08.11):** "maybe even add some waterfalls and interesting geography in the first areas too, so there is somewhere to look."
 - **Changed:** new `js/sceneryland.js` (9 features as pure numbers: cliff terraces + plunge pools + streams, slot gorge with brook, terraced hill, ridge,
