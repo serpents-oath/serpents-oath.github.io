@@ -10,6 +10,7 @@ import * as T from './terrain.js';
 import { toonRamp, GFX, onGfx, LOOK } from './render.js';
 import { TONE_GLSL, LEAF_GLSL } from './worldpal.js';
 import { ChunkPool } from './chunkpool.js';
+import { GLSL_SCREEN } from './view.js';
 import { treeKitGeometry, TREE_KIT } from './treekit.js'; // Roy 06.11: more kinds and sizes of trees (treekit.js)
 
 export const CS = 64, RES = 32, STEP = CS / RES; // 2 units between vertices
@@ -1011,7 +1012,7 @@ vec3 pxTone(vec3 base, float f){
 }
 ${TONE_GLSL}`;
 const GROUND_FS_BODY = `
-{ vec2 r = vec2(vWp.x - vWp.z, vWp.x + vWp.z) * .7071;            // axes of the screen's pixel grid
+{ vec2 r = ${GLSL_SCREEN('vWp.x', 'vWp.z')};            // axes of the screen's pixel grid (view.js)
   float g = gh(floor(r * vec2(5., 6.4))), g2 = gh(floor(r * vec2(2.2, 2.8)) + 17.);
   float n1 = vn(vWp.xz * .5), n2 = vn(vWp.xz * 1.6 + 3.1), n3 = vn(vWp.xz * .11 - 5.);
   float rock = vMat.x, sand = vMat.y, snow = vMat.z, grass = clamp(1. - rock - sand - snow, 0., 1.);

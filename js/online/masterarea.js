@@ -27,8 +27,9 @@ import { makeDeer, makeDog } from '../bestiary.js';
 import { PEOPLE, shiftHue, makeDummy } from './jobcast.js';
 import { buildHall, HALLS } from './jobplaces.js';
 import { kit, PAL } from './mastervil.js';
+import { VIEW_YAW } from '../view.js';
 
-const TAU = Math.PI * 2, PI = Math.PI, VIEW = PI / 4;
+const TAU = Math.PI * 2, PI = Math.PI, VIEW = VIEW_YAW;
 const GX = Math.sin(VIEW), GZ = Math.cos(VIEW); // the way in and out: toward the camera (the maps are laid out round the origin)
 const R_IN = 31.5, GATE_R = 33; // walkable radius; the gate stands on the rim toward the camera
 // each master's map (in its own coordinates: the hall's centre is the origin, world axes as the live hall)

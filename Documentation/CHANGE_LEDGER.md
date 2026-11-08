@@ -3,6 +3,21 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-08 — Orientation: W walks north, the screen is the map (branch `orient44`, from master)
+- **Roy (08.11):** W should go north, S south, WA north-west; the minimap/map and the movement were out of sync; paths only at 45 degrees.
+- **Was:** north = -z (both maps, north up), but the camera yaw was PI/4 (stood south-east, looked north-west), so W walked north-west and the
+  screen was a diamond view of the map. The player cannot rotate the camera (nothing writes `g.cam.yaw`). The roads were already laid in the
+  eight world directions (terrain.js `octiRoad`, round 23), which held on screen only because of the 45-degree yaw.
+- **Changed:** new `js/view.js` (`VIEW_YAW = 0`): the default camera now stands south and looks north (screen up = north, right = east), so
+  W/A/S/D/WA/... walk N/W/S/E/NW/... and the north-up minimap and big map are the screen. Everything that assumed the old yaw takes it from
+  view.js: the ground, water, far-isle and leaf shaders' pixel grid (identity at yaw 0), `masterarea.js` / `mastervil.js` VIEW (same look on
+  screen), `statue.js` facing + fallback side, `interiors.js` camSide, `spawner.js` findSpot. Doc: `docs/orientation.md` (incl. the Part 2 plan
+  for non-octilinear town streets/lanes: not implemented). Test: `tests/orientation.mjs` (36 checks, campaign + online).
+- **Not changed:** world coordinates, saves, online positions, server, roads, BUILD_ROUND; the minimap stays north up (existing rule, minimap_north).
+- **Existing behaviour changed:** the default view is straight-on (south to north) instead of diagonal; keys walk along the map axes;
+  buildings' lit/shaded faces appear turned 45 degrees (sun is a world constant); the terrain/water pixel texture is now axis aligned on
+  screen (as before in intent); master areas' gate is south; statue faces south.
+
 ## 2026-11-08 — PING no longer reads the main thread's stalls as network time (branch `ping43`, from master)
 - **Roy (08.11):** playing online alone, the PING next to the FPS jumps to ~200 ms again and again.
 - **Measured (headless, stand-in server, 2x45 s idle + walking, long tasks + every timer callback timed):** the ping is a Phoenix

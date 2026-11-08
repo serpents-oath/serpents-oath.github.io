@@ -18,6 +18,7 @@ import { makeVillager } from '../cast.js';
 import { bake } from '../props.js';
 import * as T from '../terrain.js';
 import { onlineSpawn } from './play.js';
+import { VIEW_YAW } from '../view.js';
 
 // the plinth (metres) and the figure on it (built at life size in its own units, then scaled up a little: a statue)
 const PL = { base: 1.7, baseH: .2, body: 1.3, bodyH: .58, cap: 1.46, capH: .14, foot: .6 };
@@ -263,7 +264,7 @@ export function buildStatue() {
 // ------------------------------------------------------------------ where it stands
 // Beside the road the new character first stands on, a few steps toward the hamlet and off to one side, so it is the
 // first thing in view without being in the way: clear of every house, well, shrine, pen and tree of the hamlet and of the
-// villagers' idle spots, off the road, on gentle ground. Facing the follow camera (it looks from the south-east,
+// villagers' idle spots, off the road, on gentle ground. Facing the follow camera (it looks from the south,
 // main.js g.cam.yaw), turned a little toward the road she arrives on.
 // Roy 27.10: "in the village you start in, put the statue in the middle of the village": where the start hamlet keeps
 // its middle open for it (poi.js H.plaza), it stands there, facing the follow camera, turned a little toward the road she
@@ -271,7 +272,7 @@ export function buildStatue() {
 export function statueSpot(g, Tm = T) {
   const at = onlineSpawn(g, Tm), H = (g.poiHamlets || []).find((h) => h.id === at.hamlet);
   if (H?.plaza) {
-    const cam = Math.PI / 4, toSpawn = Math.atan2(at.x - H.plaza.x, at.z - H.plaza.z);
+    const cam = VIEW_YAW, toSpawn = Math.atan2(at.x - H.plaza.x, at.z - H.plaza.z);
     let da = toSpawn - cam; da = Math.atan2(Math.sin(da), Math.cos(da));
     return { x: H.plaza.x, z: H.plaza.z, ry: cam + Math.max(-.45, Math.min(.45, da * .35)), hamlet: H.id, middle: true };
   }
@@ -288,7 +289,7 @@ export function statueSpot(g, Tm = T) {
     return hi - lo < .7;
   };
   // the side away from the follow camera first (higher on the screen, clear of the action bar)
-  const up = Math.sign(-(-dz) * Math.sin(Math.PI / 4) - dx * Math.cos(Math.PI / 4)) || 1;
+  const up = Math.sign(dz * Math.sin(VIEW_YAW) - dx * Math.cos(VIEW_YAW)) || 1;
   let best = null;
   for (const d of [6, 7, 5, 8, 9, 10, 11, 12, 13, 14]) {
     for (const l0 of [2.5, 3.5, 4.5, 5.5, 6.5, -2.5, -3.5, -4.5, -5.5, -6.5]) {
@@ -299,7 +300,7 @@ export function statueSpot(g, Tm = T) {
     if (best) break;
   }
   best ||= { x: at.x + dx * 8 - dz * 4, z: at.z + dz * 8 + dx * 4 };
-  const cam = Math.PI / 4, toSpawn = Math.atan2(at.x - best.x, at.z - best.z);
+  const cam = VIEW_YAW, toSpawn = Math.atan2(at.x - best.x, at.z - best.z);
   let da = toSpawn - cam; da = Math.atan2(Math.sin(da), Math.cos(da));
   return { x: best.x, z: best.z, ry: cam + Math.max(-.45, Math.min(.45, da * .35)), hamlet: H?.id || null };
 }
