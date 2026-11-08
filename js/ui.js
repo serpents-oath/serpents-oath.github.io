@@ -673,6 +673,19 @@ const SPR = {
     'kPpppppppPk.',
     '.kkkkkkkkk..',
   ],
+  moon: [ // Roy 08.11: the Hall of Wizard's own sign (Hecate's moon and her star), no longer the star the goal and the alchemist wear
+    '..kkkkk.....',
+    '.kUUUUUk..k.',
+    'kUwUUkkk.kYk',
+    'kUUUkk....k.',
+    'kUUk........',
+    'kUUk........',
+    'kUUuk.......',
+    'kUUUukk....k',
+    '.kUUUUuukkkk',
+    '..kkUUUUuuk.',
+    '....kkkkkk..',
+  ],
   star: [
     '.....k.....',
     '....kYk....',
@@ -950,7 +963,7 @@ function installArt() {
   set('clock-disc', clockDisc());
   set('clock-dome', domeSprite());
   const icons = ['compass', 'bag', 'pause', 'close', 'quest', 'waystone', 'village', 'landmark', 'portal', 'dock', 'ferry', 'horse', 'cave',
-    'horseshoe', 'player', 'sun', 'potion', 'lock', 'check', 'sword', 'bolt', 'scroll', 'star', 'chevrons', 'fire', 'frost',
+    'horseshoe', 'player', 'sun', 'potion', 'lock', 'check', 'sword', 'bolt', 'scroll', 'star', 'moon', 'chevrons', 'fire', 'frost',
     'poison', 'shadow', 'target', 'drop', 'diamond', 'helm', 'amulet', 'armor', 'boots', 'axe', 'dual', 'search', 'figure'];
   for (const n of icons) set('pi-' + n, sprite(SPR[n]));
   set('pi-city', sprite(SPR.city)); set('pi-hut', sprite(SPR.hut)); set('pi-book', sprite(SPR.book));
@@ -1039,7 +1052,7 @@ const MK_ICON = {
   weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', alchemist: 'star', crafter: 'fire', // the town trades (shops.js; crafter: online only, js/online/craft/)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
-  hall_warrior: 'dual', hall_archer: 'target', hall_rogue: 'shadow', hall_mage: 'star', chiron: 'horseshoe', // BETA ONLINE JOBS: the four halls and Chiron (js/online/jobplaces.js)
+  hall_warrior: 'axe', hall_archer: 'target', hall_rogue: 'shadow', hall_mage: 'moon', chiron: 'horseshoe', // BETA ONLINE JOBS: the four halls and Chiron (js/online/jobplaces.js)
   tutshop: 'qmark', // a tutorial seller V still has to buy from (npc.tutSign, story.js): the errand ends with her, so the gold '?' (Roy 06.11)
 };
 const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];

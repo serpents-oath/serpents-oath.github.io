@@ -3,6 +3,15 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-08 — Map icons: the Hall of Wizard's own sign; the Den on the map from the start (branch `icons42`, from master)
+- **Roy (08.11):** icons on the map share a glyph with the Hall of Wizard; and the Den of Autolycus should show from the start.
+  Collisions found (same sprite): `hall_mage` = `next` (the goal) = `alchemist` (all `star`); `hall_warrior` = `weaponsmith` (`dual`).
+  Left alone, reported: `armourer` = `giant` (`helm`), `next` = `alchemist` (`star`). `js/ui.js`: new `moon` sprite (pale-blue
+  crescent and a gold star) for `hall_mage`; `hall_warrior` now `axe` (an existing sprite, no new art). `js/online/jobplaces.js`:
+  all four halls register `T.PLACES` at once (the den too), so its marker is on the world map and minimap from a fresh character;
+  `h.known()` and `denKnown` still gate the quests' targets. `tests/jobs_places.mjs` "the Den is not (yet) on the map" is now "on the
+  map from the start". New `tests/map_icons.mjs` (glyphs distinct, den marker present; sheets in previews/map-icons-before|after.png).
+
 ## 2026-11-07 — Skills reference look, second pass: gold (branch `skillvfx41`)
 - **Roy / coordinator:** the cast rings read pale and small. Now: ring in warm ember gold with a brighter gold rim and inner line
   (white-yellow only at the heart), 1.5x the radius, class tint a light lean (60% of before); the crescent slash, the hit ray burst

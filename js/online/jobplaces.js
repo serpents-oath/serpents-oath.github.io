@@ -92,7 +92,7 @@ export async function installJobPlaces(g, { ui } = {}) {
     g.claims.push({ x: h.x, z: h.z, r: h.clear + 6 });
     h.known = () => !h.hidden || !!F().denKnown;
     h.place = { id, u: h.x / T.HALF, v: h.z / T.HALF, x: h.x, z: h.z, kind: 'landmark', r: h.r, name: h.name, sub: h.sub, mk: h.mk, jobHall: h.job };
-    if (h.known() && !T.PLACES[id]) T.PLACES[id] = h.place;
+    if (!T.PLACES[id]) T.PLACES[id] = h.place; // Roy 08.11: all four halls are on the map from the start (the den too); h.known() still gates the quests' targets
     addAnchor(id, 5); // 14: "a level anchor online (~5), so the place does not change the area's levels"
     try { const songs = addTheme('lm_' + id, h.theme); if (songs) addSongs(songs); } catch (e) { console.warn('jobplaces theme', e); }
     UI.mk[h.mk] ||= L(`${h.sub.he}`, `${h.sub.en}`);
