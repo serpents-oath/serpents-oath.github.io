@@ -17,9 +17,9 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   sprint) instead of stepping; (2) the heading catches up in ~130 ms with a turn-rate cap instead of 250 ms; (3) after a release the legs keep stepping until the glide ends
   (`anim.moving`/`run` stay true ~100 ms, so online peers see walk/run that long); (4) a small cosmetic lean (<= .09 rad) into starts/stops/turns;
   (5) the stride's speed estimate follows speed changes closely for her only (`gaitK`); (6) pressed flat against a wall she keeps no momentum; (7) after a roll or a
-  non-walking skill she starts walking from rest; (8) `tests/` untouched except new files.
+  non-walking skill she starts walking from rest; (8) `tests/orientation.mjs` now holds keys for game time, not wall time (it was load-fragile); other tests untouched.
 - **Verification:** `tests/movement_v2.mjs` (36 checks), `tests/movement_baseline.mjs`; dash_all, multihit, walkatk, shift_run, minimap_north, sec_takehits, netaudit_ping,
-  mastervil_live, startisle_flow, r33_physics green; see docs/movement/TEST_REPORT.md for orientation / jobs_t1 / runpose notes.
+  mastervil_live, startisle_flow, motion, r33_physics, orientation green; jobs_t1 / runpose failures are identical on the untouched base (docs/movement/TEST_REPORT.md).
 
 ## 2026-11-08 — Orientation: W walks north, the screen is the map (branch `orient44`, from master)
 - **Roy (08.11):** W should go north, S south, WA north-west; the minimap/map and the movement were out of sync; paths only at 45 degrees.
