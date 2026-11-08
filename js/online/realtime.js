@@ -492,13 +492,30 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   // adapter (vendor: RealtimeClient.socketAdapter.socket, the Phoenix Socket: push, makeRef, onMessage); a stand-in socket
   // without them (the tests' stubs) measures nothing, and the HUD shows "—". One pending ping at a time; one unanswered for
   // PING.timeout ms counts as lost and the next goes out. No allocation per ping beyond the one small frame object.
-  let pingT = null, pingRef = null, pingAt = 0, pingOff = null;
+  let pingT = null, pingRef = null, pingAt = 0, pingOff = null, beatT = null, seen = 0, stallFrom = 0, stallTo = 0;
+  // the network part of a raw round trip: when the main thread was stalled (`alive` = the last time it was seen running), the
+  // answer arrived no earlier than `alive`, so the round trip was at most alive - pingAt (+ half a beat, the beat's own resolution)
+  const pingNet = (raw, alive) => (alive == null ? raw : Math.max(0, Math.min(raw, alive - pingAt + PING.beat / 2)));
   const phoenix = () => socket?.socketAdapter?.socket || socket;
   function startPing() {
     stopPing(); pingReset();
     const ph = phoenix();
     if (!ph || typeof ph.push !== 'function' || typeof ph.makeRef !== 'function' || typeof ph.onMessage !== 'function') return;
-    const ref = ph.onMessage((m) => { if (pingRef && m && m.ref === pingRef && m.topic === 'phoenix') { pingRef = null; pingSample(performance.now() - pingAt); } });
+    // The answer is read in a websocket message task, which the browser runs only when the main thread is free: a long frame
+    // (a chunk build, a GC, a village appearing) delays that task and the raw difference then reads "200 ms" on a quiet
+    // network. A 50 ms beat records the last time the main thread was seen alive; when the answer is handled after a stall
+    // (the beat is overdue), it cannot have arrived before the thread was last seen alive (it would have been handled then),
+    // so the network part is (last seen - sent) at most; that, not the stall, is what is shown (PING.raw keeps the plain difference).
+    seen = performance.now(); stallFrom = stallTo = 0;
+    beatT = setInterval(() => { const n = performance.now(); if (n - seen > PING.beat * 2) { stallFrom = seen; stallTo = n; } seen = n; }, PING.beat); // (a late beat = a stall: when it began, when it ended)
+    const ref = ph.onMessage((m) => {
+      if (!(pingRef && m && m.ref === pingRef && m.topic === 'phoenix')) return;
+      pingRef = null;
+      const now = performance.now(), raw = now - pingAt;
+      // stalled: the beat is overdue (this task came first), or it already ran and noted a stall that ended within a beat before this task
+      const alive = document.hidden ? null : now - seen > PING.beat * 2 ? seen : stallTo > pingAt && now - stallTo < PING.beat ? Math.max(stallFrom, pingAt) : null;
+      pingSample(pingNet(raw, alive), raw);
+    });
     pingOff = () => { try { ph.off?.([ref]); } catch { /* */ } };
     pingT = setInterval(() => {
       if (status !== 'on' || !(ph.isConnected?.() ?? true)) { pingRef = null; return; }
@@ -507,7 +524,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
       try { ph.push({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: pingRef }); } catch { pingRef = null; }
     }, PING.every);
   }
-  function stopPing() { clearInterval(pingT); pingT = null; pingRef = null; pingOff?.(); pingOff = null; pingReset(); }
+  function stopPing() { clearInterval(pingT); clearInterval(beatT); pingT = beatT = null; pingRef = null; pingOff?.(); pingOff = null; pingReset(); }
 
   // ---------- connect / disconnect ----------
   async function connect(opts = {}) {

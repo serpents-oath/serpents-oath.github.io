@@ -63,7 +63,7 @@ function sample() {
   row.t = Date.now(); row.at = now;
   row.fps = fts.length ? Math.round(1000 / (fts.reduce((a, b) => a + b, 0) / fts.length)) : null; row.ftP95 = q(fts, .95); row.ftWorst = fts.length ? Math.round(rafWorst) : null;
   row.mainMs = P?.on && P.snap ? P.snap.cpu : null; row.rtMs = rtN ? rtMs / rtN : null; row.longTasks = longTasks;
-  row.ping = PING.ms; row.pingP95 = PING.p95; row.jitter = PING.jitter; row.pingLost = PING.lost;
+  row.ping = PING.ms; row.pingRaw = PING.raw; row.pingStalled = PING.stalled; row.pingP95 = PING.p95; row.jitter = PING.jitter; row.pingLost = PING.lost;
   row.sent = d(D, lastDiag, 'sent'); row.recv = d(D, lastDiag, 'recv'); row.kbOut = D ? (d(D, lastDiag, 'sentBytes') / 1024) : null; row.kbIn = D ? (d(D, lastDiag, 'recvBytes') / 1024) : null;
   const pn = d(D, lastDiag, 'procN'); row.procMs = pn ? d(D, lastDiag, 'procMs') / pn : (D ? 0 : null);
   row.dup = d(D, lastDiag, 'dup'); row.ooo = d(D, lastDiag, 'ooo'); row.gap = d(D, lastDiag, 'gap'); row.late = d(D, lastDiag, 'late');
