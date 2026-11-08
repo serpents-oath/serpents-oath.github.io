@@ -196,7 +196,7 @@ if (want('game')) {
       if (g.masterVils) { out.grove.clearing = T.biomeAt(G.x, G.z, T.heightAt(G.x, G.z)) !== T.B.FOREST; out.hecate.paved = true; }
       return out;
     });
-    ok('game 14: Marathon, the Grove and the Temple of Hecate are places on the map with their own icons; the Den is not (yet)', land.marathon.mk === 'hall_warrior' && land.grove.mk === 'hall_archer' && land.hecate.mk === 'hall_mage' && !land.den.place, land);
+    ok('game 14: Marathon, the Grove and the Temple of Hecate are places on the map with their own icons; the Den is on the map from the start (Roy 08.11)', land.marathon.mk === 'hall_warrior' && land.grove.mk === 'hall_archer' && land.hecate.mk === 'hall_mage' && !!land.den.place, land);
     ok('game 14: each hall is flat ground, claimed (no sites, no spawns), with its own music', Object.values(land).every((h) => h.flat < 1.2 && h.claim && h.theme), land);
     ok('game 14.4: the Den is a sunken pit (its floor 3 m+ below the rim)', land.den.sunk <= -3, land.den.sunk);
     ok('game 14.3: the Grove is a forest round its clearing; Hecate\'s crossroads are paved', +land.grove.forest.split('/')[0] >= +land.grove.forest.split('/')[1] * .6 && land.grove.clearing && land.hecate.paved, land.grove);
