@@ -47,7 +47,7 @@ export function installLobbies(g, list, { onTalk }) {
     L0.npcAt = { x: nx, z: nz };
     L0.pos = new THREE.Vector3(nx, 0, nz);
     L0.it = g.addInteract({ pos: L0.pos, r: 2.8, h: 2.6, kind: 'social', label: () => fill(t(DX.talk), { npc: t(L0.d.npc) }), cond: () => !!L0.rig && !g.cutscene && !g.world.realm, onUse: () => onTalk(L0) });
-    (g.mapPins ||= new Map()).set('dg_' + L0.d.id, { x: at.x, z: at.z, kind: 'giant', name: L0.d.name, sub: { he: `מבוך · רמות ${L0.d.lv.min}-${L0.d.lv.max}`, en: `Dungeon · levels ${L0.d.lv.min}-${L0.d.lv.max}`, es: `Mazmorra · niveles ${L0.d.lv.min}-${L0.d.lv.max}` } });
+    (g.mapPins ||= new Map()).set('dg_' + L0.d.id, { x: at.x, z: at.z, kind: 'cave', name: L0.d.name, sub: { he: `מבוך · רמות ${L0.d.lv.min}-${L0.d.lv.max}`, en: `Dungeon · levels ${L0.d.lv.min}-${L0.d.lv.max}`, es: `Mazmorra · niveles ${L0.d.lv.min}-${L0.d.lv.max}` } });
     return true;
   };
   // the mouth, the circle, the warden: built within 180 m, taken away past 240 m (as the island's people, startisle/index.js)
@@ -89,7 +89,8 @@ export function installLobbies(g, list, { onTalk }) {
       if ((tick -= dt) <= 0) {
         tick = .5;
         for (const L0 of out) {
-          if (!L0.at) { const P = PLACES[L0.d.near]; if (!P || Math.hypot(P.x - p.x, P.z - p.z) > 400 || !place(L0)) continue; }
+          if (!L0.at) { const P = PLACES[L0.d.near]; if (P && P.x != null && !g.mapPins?.has('dg_' + L0.d.id)) (g.mapPins ||= new Map()).set('dg_' + L0.d.id, { x: P.x, z: P.z, kind: 'cave', name: L0.d.name, sub: { he: `מבוך · רמות ${L0.d.lv.min}-${L0.d.lv.max}`, en: `Dungeon · levels ${L0.d.lv.min}-${L0.d.lv.max}`, es: `Mazmorra · niveles ${L0.d.lv.min}-${L0.d.lv.max}` } }); // (marked from the start near its village; the exact mouth replaces it once built)
+           if (!P || Math.hypot(P.x - p.x, P.z - p.z) > 400 || !place(L0)) continue; }
           const dd = Math.hypot(L0.at.x - p.x, L0.at.z - p.z), want = dd < 180 && !g.world.realm;
           if (want && !L0.rig) build(L0); else if (L0.rig && (!want || dd > 240)) unbuild(L0);
         }
