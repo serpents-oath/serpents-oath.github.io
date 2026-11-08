@@ -26,6 +26,7 @@ import { jobBiomeHook } from './jobbiome.js';
 import { PEOPLE, makeChiron, makeDummy, makeHoplite, recolor, shiftHue } from './jobcast.js';
 import { installJobQuests, HALL_OF, MASTER_OF } from './jobquests.js';
 import { installJobShops } from './jobshops.js';
+import { masterWhy } from './masterwhy.js'; // (Roy 08.11: a master with nothing to offer says why)
 import { JOB_IDS } from './balance.js';
 import { TOUR, TOUR_JOBS, installTourSite, buildTemple, masterSpot, tourTalk } from './jobtour.js';
 
@@ -278,7 +279,7 @@ class People {
       jq.begin('q_second_oath', PEOPLE.chiron.n); jq.advance('q_second_oath', 'chiron'); jq.track('q_second_oath');
       return;
     }
-    const herald = g.heraldRoad?.option?.(p) || null; // (Roy 30.10: the Herald's Road, the mobility skills' quest: js/online/jobs/mobility_quest.js)
+    const herald = g.heraldRoad?.option?.(p, true) || null; // (Roy 30.10: the Herald's Road, the mobility skills' quest: js/online/jobs/mobility_quest.js)
     const opts = [...(herald ? [herald.label] : []), L('על ארבע הדרכים', 'About the four paths'), L('להחליף מקצוע (מי לתה + דרכמות)', 'Replace a job (Water of Lethe + drachmas)'), L('להתראות', 'Goodbye')];
     let c = await S.choose('chiron', L('מה תרצי לדעת, גיבורה?', 'What would you know, heroine?'), opts);
     if (herald) { if (c === 0) { await herald.run(); return; } if (c >= 0) c--; }
@@ -328,6 +329,7 @@ class People {
       jq.begin(fq, p.def.n); jq.track(fq);
     });
     // a tier of this job (her active one): mage tier 2 by the path of the master she asks (Damnameneus: Hecate, Iaso: Asclepius)
+    let lessonsOffered = 0; // (how many lessons this master offers her now; none: she can ask why, masterwhy.js)
     const nt = J.active === j ? J.nextTier() : null;
     const pathOk = j !== 'mage' || !p.def.path || (J.tier === 1 ? true : J.path === p.def.path);
     const ownTier = g.jobMasterHooks?.[j]?.({ p, add, say, nt, pathOk, key }) === true; // BETA ONLINE JOBS phase 7: a job's own module adds its master's options (warrior/mage: jobMasterHooks; the warrior's: tier quests, ultimate trials, jobs/warrior_quests.js); true = it gives "Advance" itself
@@ -341,7 +343,7 @@ class People {
     // the Herald's Road (Roy 30.10: the mobility skills' quest, the same for every job): the master of her active job gives it too
     if (J.active === j) { const hr = g.heraldRoad?.option?.(p); if (hr) add(hr.label, hr.run); }
     // the skill economy's lessons (Roy 30.10, lessons.js): the master of her active job gives each, and hears she is back
-    if (J.active === j) for (const o of g.lessons?.options?.(p) || []) add(o.label, o.run);
+    if (J.active === j) for (const o of g.lessons?.options?.(p) || []) { add(o.label, o.run); lessonsOffered++; }
     // the Second Oath's trial, given (15.6)
     if (jq.trialOpen(j)) add(L('ניסיון השבועה השנייה', 'The Second Oath trial'), async () => {
       await say(TRIAL_SAID[j]); jq.begin('q_oath_' + j, p.def.n); jq.track('q_oath_' + j);
@@ -350,6 +352,10 @@ class People {
     if (key === 'atalanta') {
       if (jq.stepOf('q_arrows_scythian') === 'back') add(L('הבאתי את הנוצות', 'I brought the feathers'), async () => { jq.advance('q_arrows_scythian', 'back'); await say(L('קחי. וטאוקרוס כבר יודע להכין עוד.', 'Take them. And Teucer knows how to make more now.')); });
       else if (J.active === 'archer' && H.level >= 30 && !jq.act('q_arrows_scythian') && !jq.done('q_arrows_scythian')) add(L('חצים טובים יותר', 'Better arrows'), async () => { await say(L('"חיצי ארד טובים לצבאים. לא למה שמחכה לך." נוצות גדולות מסביב לדלפי, ועשר ציפורי סטימפלוס מרחוק.', '"Bronze arrows are fine for deer. Not for what waits for you." Great feathers from round Delphi, and ten Stymphalian birds from afar.')); jq.begin('q_arrows_scythian', p.def.n); jq.track('q_arrows_scythian'); });
+    }
+    if (!lessonsOffered) { // Roy 08.11: no lesson offered, so the master says what holds every lesson back (level, job tier, the lesson before it)
+      const why = masterWhy(key, { job: J.active, second: J.second, tier: J.tier || 1, path: J.path, level: H.level, done: (id) => !!g.quests?.done?.has(id) });
+      if (why.length) add(L('מה אפשר ללמוד ממך?', 'What can you teach me?', '¿Qué puedes enseñarme?'), async () => { await S.talk(why.map((l) => [key, l])); });
     }
     add(L(`על ה${J.jobName(j)}`, `About the ${name}`), async () => { await S.talk(ABOUT[j].map((l) => [key, l])); });
     add(L('להתראות', 'Goodbye'), async () => {});
