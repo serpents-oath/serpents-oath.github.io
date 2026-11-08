@@ -88,5 +88,8 @@ Not causes (checked): frame-rate dependence (all `pow(c, dt)`/`exp` forms were a
 | reversal to 90 % | 16.7 ms | 183 ms |
 | heading to 90 % of a 90 / 180 degree turn | 250 / 250 ms | 150 / 200 ms |
 | camera look jolt at start/stop (run) | 2708 m/s^3 | 653 |
+| foot slide while setting off (stride speed vs ground speed, mean ratio) | 0.107 | 0.040 |
+| braking: frames gliding > .5 m/s with the legs switched off | 0 (no glide at all) | 0 (legs keep stepping; the last ~5 frames of a brake still show ~.7 m/s stride error) |
+| anim moving/run flips per second in the tap script | 5.5 | 5.0 |
 Frame time p50/p95: the headless sandbox renders in software (~0.4-1 s per frame), so real-loop frame time says nothing about movement;
 `Player.update` itself costs .4 / .6 ms (p50/p95) old and .5 / .7 ms V2.
