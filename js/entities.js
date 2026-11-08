@@ -1230,6 +1230,7 @@ export class Enemy extends Actor {
         // graze around the den until someone comes close
         const dd = this.sightD(d); // (BETA ONLINE: the distance as its sight judges it, see sightD; touchR: she is on it)
         if (tgt && ((this.ai && !this.story ? g.mdb.ai.wantsFight(this, dd, tp) : dd < this.aggro) || d < this.touchR || (angry(this) && dd < this.aggro)) && !g.cutscene && !this.townShut(tp)) { if (d < this.touchR) provoke(this); this.state = 'chase'; this.alert(); break; } // round 33: its aggression profile (species/ai.js)
+        if (this.netId && g.wlife?.drive(this, dt, d, tgt)) break; // BETA ONLINE (online/worldlife.js): a world scene's cosmetic idle (a skirmish, a dance, a patrol); a blow or a touch has ended it above
         this.wanderT -= dt;
         if (this.wanderT <= 0) { this.wanderT = 2 + Math.random() * 4; const a = Math.random() * 6.28, r = Math.random() * (this.ai ? g.mdb.ai.wanderR(this) : 7); this.wanderTo = Math.random() < .55 ? new THREE.Vector3(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r) : null; }
         if (this.wanderTo) {
