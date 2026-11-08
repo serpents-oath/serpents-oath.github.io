@@ -363,7 +363,7 @@ export class Player extends Actor {
     const sp = this.iceV ? Math.hypot(this.iceV.x, this.iceV.z) : 0;
     const free = this.roll < 0 && this.skillT < 0 && this.charge < 0 && this.atk < 0 && this.drinkT < 0 && !swim && !this.walkTarget && !this.mounted && !this.boat;
     if (A.moving) { o.animSp = A.speed; o.sprint = !!A.run; }
-    else if (free && !moving && o.st && sp > .6) { A.moving = true; A.speed = o.animSp; A.run = o.sprint; } // braking: the legs follow her speed down
+    else if (free && !moving && o.st && sp > .4) { A.moving = true; A.speed = o.animSp; A.run = o.sprint; } // braking: the legs follow her speed down
     let tx = 0, tz = 0;
     if (o.st && free) { // lean: forward into a push, back into a stop, over to the side into a turn (her own frame: forward sin/cos of facing)
       const P = MV.cfg[o.prof] || MV.cfg.ground, f = this.facing, fx = Math.sin(f), fz = Math.cos(f), af = o.ax * fx + o.az * fz, al = o.ax * -Math.cos(f) + o.az * Math.sin(f);
@@ -371,6 +371,7 @@ export class Player extends Actor {
     }
     const k = 1 - Math.exp(-dt * 12); L.x += (tx - L.x) * k; L.z += (tz - L.z) * k;
     if (Math.abs(L.x) < 1e-3 && Math.abs(L.z) < 1e-3 && !tx && !tz) L.x = L.z = 0;
+    if (!free && this.iceV && (this.roll >= 0 || (this.skillT >= 0 && !this.skillWalk))) { this.iceV.x = 0; this.iceV.z = 0; } // a roll or a skill that carries her starts from rest and ends at rest: no walking speed rides into or out of a dash
     o.st = false; T.facing = this.facing;
   }
   update(dt, ctl) {
@@ -449,7 +450,7 @@ export class Player extends Actor {
       this.skillTick?.(dt, this.skillT);
       // she keeps walking through any skill, slower (Roy); one that carries her itself this frame (a dash, a charge, a lunge) keeps its line
       this.skillWalk = false;
-      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * this.speedK * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; }
+      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * this.speedK * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; if (MV.on && this.skillWalk && dt > 0) { const v = this.iceV ||= { x: 0, z: 0, t: 0 }; v.x = mv.x * k / dt; v.z = mv.y * k / dt; v.t = g.time; } } // (V2: the walk under a skill is the velocity she leaves it with, no dip after)
       if (this.anim.skill) this.anim.skill.walk = this.skillWalk; // her legs keep walking under the skill's pose (models.js)
       if (this.skillT >= 1) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillWalk = false; }
     } else if (this.drinkT >= 0) {

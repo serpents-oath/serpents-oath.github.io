@@ -1248,6 +1248,7 @@ const ndc = new THREE.Vector2(); const aimPt = new THREE.Vector3();
 const hover = g.hover = createHover(g, canvas, input);
 let touchUI = null;
 g.mouseAim = (reach) => mouseAim(g, reach);
+if (/[?&]movementlab=1\b/.test(location.search)) import('./movementlab.js').then((m) => m.startLab(g)).catch((e) => console.warn('[movementlab]', e)); // developer-only (Movement V2 tuning overlay, docs/movement/TUNING_GUIDE.md); a normal page never loads it
 g.assistAim = (reach) => assistAim(g, reach); // (the controller and Keyboard only: skills.js, online/jobarms.js, jobt1.js)
 // (g.mouseAim: skills.js castSkill, online/jobarms.js, jobt1.js: null outside Mouse and keyboard, over a window, or with the mouse never moved)
 let aimMark = null;
