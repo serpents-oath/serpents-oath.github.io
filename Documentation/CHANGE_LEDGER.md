@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-08 — The masters say WHY there is no lesson; Chiron always shows the Herald's Road (branch `masters42`, from master)
+- **Roy (08.11):** "The masters must say WHY there is no lesson. You cannot leave the player wondering why things do not work for them." (quest-audit.md: the lesson masters showed nothing below level/tier; the Herald's Road gate was told only when it opened.)
+- **Added:** `js/online/masterwhy.js` (pure): every offer a master can give (63 lessons, 20 ultimates' trials, Atalanta's 2 arrow quests, the rank quest Iphigenia gives) with its gates read from the same tables; `talkMaster` (jobplaces.js) adds one menu entry "What can you teach me?" when the master offers no lesson, and she answers in her own voice (he/en/es): job tier, level (with the player's current one), or the lesson that must come first (named); the 3 nearest, the rest counted. Also: a master of her second job (switch the path active), a mage at the other door (Iaso / Damnameneus teaches hers). Chiron: "The Herald's Road (locked)" (`option(p, true)`) with the reason (job sworn / job 2 / level 40, what she has), the normal entry once open.
+- **Not changed:** when anything is offered, quest logic, levels, rewards, q_rise, the rogue sneak, the masters' own on-click "too early" lines, other callers of `heraldRoad.option` (a master still shows it only when open).
+- **Test:** `tests/master_why.mjs` (static: every offer x every gate; live: Hippolyta, Chiron). `jobs_mobility.mjs quest`, `quest_prereqs.mjs` still pass.
 ## 2026-11-07 — Skills reference look, second pass: gold (branch `skillvfx41`)
 - **Roy / coordinator:** the cast rings read pale and small. Now: ring in warm ember gold with a brighter gold rim and inner line
   (white-yellow only at the heart), 1.5x the radius, class tint a light lean (60% of before); the crescent slash, the hit ray burst

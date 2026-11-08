@@ -44,6 +44,21 @@ const herm = L('להקים את ההרמס', 'Raise the herm', 'Alzar la herma')
 export const PODARGE = { type: 'harpy', dl: 2, hp: 10, escorts: 2, tint: '#5a7ad8',
   name: L('פודרגה קלת הרגליים', 'Podarge the Swift-foot', 'Podarge la de Pies Veloces'),
   title: L('מלכת ההרפיות', 'Queen of the Harpies', 'Reina de las Harpías') };
+// the road opens at job tier HERALD_TIER and level HQ.lvl, with a job sworn; Chiron's words when it is closed (Roy 08.11: say why)
+export const HERALD_TIER = 2;
+export function heraldWhy(st) {
+  const need = { job: !st.job, tier: (st.tier || 1) < HERALD_TIER, level: (st.level || 0) < HQ.lvl };
+  const lv = (lg) => ({ he: `רמה ${HQ.lvl} (את ברמה ${st.level})`, en: `level ${HQ.lvl} (you are level ${st.level})`, es: `nivel ${HQ.lvl} (eres de nivel ${st.level})` })[lg];
+  const parts = (lg) => [
+    need.job && { he: 'שבועה ראשונה לאחת מארבע הדרכים (ברמה 10)', en: 'a first oath to one of the four paths (at level 10)', es: 'un primer juramento a uno de los cuatro caminos (en el nivel 10)' }[lg],
+    need.tier && { he: `עבודה ${HERALD_TIER} (את בעבודה ${st.tier || 1})`, en: `job ${HERALD_TIER} (you are job ${st.tier || 1})`, es: `oficio de rango ${HERALD_TIER} (eres de rango ${st.tier || 1})` }[lg],
+    need.level && lv(lg)].filter(Boolean);
+  const list = (lg) => { const a = parts(lg), and = { he: ' ו', en: ' and ', es: ' y ' }[lg]; return a.length < 2 ? a[0] : a.slice(0, -1).join(', ') + and + a[a.length - 1]; };
+  if (!need.job && !need.tier && !need.level) return HQ.offer;
+  return L(`דרכו של הכרוז עוד סגורה בפנייך. צריך: ${list('he')}. כשיהיה לך הכול, חזרי אליי או אל המדריך שלך, והרמס ילמד אותך את התנועה של הדרך שלך.`,
+    `The Herald's Road is still closed to you. You need: ${list('en')}. When you have all of it, come back to me or to your own master, and Hermes will teach you the movement of your path.`,
+    `El camino del heraldo aún está cerrado para ti. Necesitas: ${list('es')}. Cuando lo tengas todo, vuelve conmigo o con tu maestro, y Hermes te enseñará el movimiento de tu camino.`);
+}
 let G = null; // (the reward's skill follows the game's hero: questskills.js)
 
 export const HQ = {
@@ -133,7 +148,7 @@ export function installMobilityQuest(g, { ui } = {}) {
   const F = () => (g.flags.herald ||= {});
   let hooked = null, acc = 0, fight = null;
   const stageOf = () => { const s = Q()?.step(HQ); return s?.stage || 0; };
-  const eligible = () => { const J = g.jobs, H = g.hero; return !!J?.active && (J.tier || 1) >= 2 && (H?.level || 0) >= HQ.lvl && !done() && !act(); };
+  const eligible = () => { const J = g.jobs, H = g.hero; return !!J?.active && (J.tier || 1) >= HERALD_TIER && (H?.level || 0) >= HQ.lvl && !done() && !act(); };
 
   function hook(Qs) {
     if (hooked === Qs) return; hooked = Qs;
@@ -188,10 +203,13 @@ export function installMobilityQuest(g, { ui } = {}) {
 
   // ---- who gives it: Chiron, and the master of her active job (jobplaces.js talkChiron / talkMaster ask here)
   const hint = () => { const n = stageOf(), st = STAGES[n - 1]; return st ? L(`השלב ה־${n} מתוך 4, ב${st.name.he}. הדרך מסומנת לך.`, `Stage ${n} of 4, in ${st.name.en}. Your road is marked.`, `Etapa ${n} de 4, en ${st.name.es}. Tu camino está marcado.`) : HQ.offer; };
-  function option(p) {
+  function option(p, always) { // (always: Chiron's menu, Roy 08.11: the entry is there even while the road is closed, and says why)
     const S0 = g.S, key = p?.key || 'chiron', name = p?.def?.n || null;
     if (act()) return { label: L('על דרכו של הכרוז', "About the Herald's Road", 'Sobre el camino del heraldo'), run: async () => { await S0.say(key, hint()); if (Q().track(QID)) Q().refreshMarks(); } };
-    if (!eligible()) return null;
+    if (!eligible()) {
+      if (!always || done()) return null;
+      return { locked: true, label: L('דרכו של הכרוז (נעולה)', "The Herald's Road (locked)", 'El camino del heraldo (bloqueado)'), run: async () => { await S0.say(key, heraldWhy({ job: g.jobs?.active, tier: g.jobs?.tier || 1, level: g.hero?.level || 0 })); } };
+    }
     return { label: L('דרכו של הכרוז', "The Herald's Road", 'El camino del heraldo'), run: async () => {
       await S0.talk(HQ.said.map((l) => [key, l]));
       const ok = await Q().offer(QID, key, name);
