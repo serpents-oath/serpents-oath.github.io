@@ -18,6 +18,7 @@ import { t } from './i18n.js';
 import { L } from './text.js';
 import { isOnline } from './mode.js';
 import { sightOf, HP_MUL, provoke, angry, leashOf } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES); monsters' HP x1.5 (HP_MUL)
+import { MV, groundVel, turnStep, kOf } from './movement.js'; // Movement V2 (docs/movement/): the ground velocity's and the heading's feel; ?mv2=0 gives the old lines back
 import { markPass } from './mobmarks.js'; // Roy 3.11: the monsters a kill / hunt quest asks for are marked
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 
@@ -263,8 +264,8 @@ export class Player extends Actor {
   // a frame of walking at k x her pace (the walk below, and through a basic blow): ice, footsteps; turn: face the way she goes
   walkOn(dt, mv, k, depth, wadeK, turn) {
     const sp = this.speed * this.speedK * k * wadeK * this.snareK;
-    this.iceStep(dt, mv.x * sp, mv.y * sp);
-    if (turn) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.0001, dt));
+    this.iceStep(dt, mv.x * sp, mv.y * sp, 'combat');
+    if (turn) this.turnTo(Math.atan2(mv.x, mv.y), dt, 'combat');
     this.stepT = (this.stepT || 0) + dt * wadeK * k;
     if (this.stepT > .32) { this.stepT = 0; if (!this.rig?.hovering) this.g.footstep?.(this.pos, depth, { run: false, heavy: false }); }
   }
@@ -307,7 +308,7 @@ export class Player extends Actor {
   // a step of walking at speed (vx, vz). On ice (ice.js) without ice boots (bonus.ice) her feet find little grip (Roy:
   // "a little hard to walk and run, not too much"): her speed follows the stick slowly, runs on after she lets go and
   // swings wide on a turn; sprinting adds little. Off the ice she walks at (vx, vz) exactly.
-  iceStep(dt, vx, vz) {
+  iceStep(dt, vx, vz, prof = 'ground') {
     const g = this.g, v = this.iceV || (this.iceV = { x: 0, z: 0, t: 0 }), now = g.time || 0;
     if (now - v.t > .15) { v.x = 0; v.z = 0; } // back from a blow, a roll or a skill: she starts from rest
     v.t = now;
@@ -316,6 +317,7 @@ export class Player extends Actor {
       const cap = this.speed * this.speedK * 1.15, s = Math.hypot(vx, vz); // a sprint is barely faster than a walk
       if (s > cap) { vx *= cap / s; vz *= cap / s; }
     }
+    if (MV.on && ice <= 0) return this.v2Step(dt, vx, vz, prof, v); // Movement V2: off the ice her velocity follows the stick through accel / brake curves (below)
     const lam = (vx || vz ? 1.8 : 2.4) * ice + 40 * (1 - ice), k = ice > 0 ? 1 - Math.exp(-lam * dt) : 1; // ~2 m of glide from a walk
     const skid = Math.hypot(vx - v.x, vz - v.z);
     v.x += (vx - v.x) * k; v.z += (vz - v.z) * k;
@@ -324,6 +326,53 @@ export class Player extends Actor {
     // arms out for balance; a spray of shavings from a hard skid
     this.anim.slip = (this.anim.slip || 0) + ((ice > .3 ? ice * Math.min(1, .45 + skid * .2 + Math.hypot(v.x, v.z) * .08) : 0) - (this.anim.slip || 0)) * Math.min(1, dt * 6);
     if (ice > .3 && skid > 2.5 && Math.random() < .35) g.fx?.spawn(tmp.set(this.pos.x, this.pos.y + .08, this.pos.z), 1, { colors: ['#ffffff', '#dff2fb'], speed: 1.6, life: .4, gravity: 3, size: .09 });
+  }
+  // Movement V2 (js/movement.js): one frame of her ground velocity toward (vx, vz), the velocity the stick asks for (the same one
+  // the old line set outright). Exact for any dt (the mean velocity over the frame moves her), the walls take her speed with them.
+  v2Step(dt, vx, vz, prof, v) {
+    const P = this.pos, o = this._mv2 ||= { vx: 0, vz: 0, mx: 0, mz: 0, k: 0, ax: 0, az: 0, st: false, lx: 0, lz: 0, prof: 'ground', animSp: 1, sprint: false };
+    if (v.px !== undefined && Math.hypot(P.x - v.px, P.z - v.pz) > 2.5) { v.x = 0; v.z = 0; } // set down somewhere else (a teleport, a respawn): she starts from rest
+    groundVel(v.x, v.z, vx, vz, dt, prof, o);
+    let nx = o.vx, nz = o.vz;
+    const rx = o.mx * dt, rz = o.mz * dt;
+    if (rx || rz) {
+      const px = P.x, pz = P.z; this.moveBy(rx, rz);
+      const req = Math.hypot(rx, rz), got = Math.hypot(P.x - px, P.z - pz);
+      if (got < req * .25) { const r = got / req; nx *= r; nz *= r; } // pressed flat against a wall (or a cliff): no momentum builds against it (a slide along it keeps its speed)
+    }
+    o.ax = dt > 0 ? (nx - v.x) / dt : 0; o.az = dt > 0 ? (nz - v.z) / dt : 0; o.st = true; o.prof = prof;
+    v.x = nx; v.z = nz;
+    if (!vx && !vz && Math.abs(v.x) + Math.abs(v.z) < .05) { v.x = 0; v.z = 0; }
+    v.px = P.x; v.pz = P.z;
+    this.anim.slip = (this.anim.slip || 0) * (1 - Math.min(1, dt * 6));
+    const T = MV.tele; T.mode = prof; T.speed = Math.hypot(v.x, v.z); T.target = Math.hypot(vx, vz); T.ix = vx; T.iz = vz; T.vx = v.x; T.vz = v.z; T.ax = o.ax; T.az = o.az; T.steps++;
+  }
+  // her heading toward ang (the way the stick points): the old fixed 250 ms catch-up, or V2's turn-rate-capped one
+  turnTo(ang, dt, prof) {
+    if (!MV.on) { this.facing = lerpAng(this.facing, ang, 1 - Math.pow(.0001, dt)); return; }
+    const P = MV.cfg[prof] || MV.cfg.ground; MV.tele.turn = ang;
+    this.facing = turnStep(this.facing, ang, dt, kOf(P.face90), P.maxTurn);
+  }
+  // Movement V2, once a frame after the walk: (1) a stride that goes on while she brakes (anim.moving stays up until the
+  // glide is done, so the feet keep stepping at the speed she really has: models.js gaitPhase reads it) and (2) a cosmetic lean
+  // into a push or a stop (anim.lean, models.js; nothing that collides, hits or travels reads it)
+  mvPost(dt, moving, swim) {
+    const o = this._mv2, A = this.anim, L = A.lean ||= { x: 0, z: 0 }, T = MV.tele;
+    if (!MV.on || !o) { L.x = L.z = 0; A.gaitK = 0; return; }
+    A.gaitK = MV.cfg.gaitK || 70; // (models.js gaitPhase: the stride's speed estimate follows a brake within ~15 ms instead of ~70)
+    const sp = this.iceV ? Math.hypot(this.iceV.x, this.iceV.z) : 0;
+    const free = this.roll < 0 && this.skillT < 0 && this.charge < 0 && this.atk < 0 && this.drinkT < 0 && !swim && !this.walkTarget && !this.mounted && !this.boat;
+    if (A.moving) { o.animSp = A.speed; o.sprint = !!A.run; }
+    else if (free && !moving && o.st && sp > .4) { A.moving = true; A.speed = o.animSp; A.run = o.sprint; } // braking: the legs follow her speed down
+    let tx = 0, tz = 0;
+    if (o.st && free) { // lean: forward into a push, back into a stop, over to the side into a turn (her own frame: forward sin/cos of facing)
+      const P = MV.cfg[o.prof] || MV.cfg.ground, f = this.facing, fx = Math.sin(f), fz = Math.cos(f), af = o.ax * fx + o.az * fz, al = o.ax * -Math.cos(f) + o.az * Math.sin(f);
+      tx = Math.max(-P.leanMax, Math.min(P.leanMax, af * P.leanK)); tz = -Math.max(-P.leanMax, Math.min(P.leanMax, al * P.leanK)); // (z: the body is mirrored, models.js: -z tips her to her own right)
+    }
+    const k = 1 - Math.exp(-dt * 12); L.x += (tx - L.x) * k; L.z += (tz - L.z) * k;
+    if (Math.abs(L.x) < 1e-3 && Math.abs(L.z) < 1e-3 && !tx && !tz) L.x = L.z = 0;
+    if (!free && this.iceV && (this.roll >= 0 || (this.skillT >= 0 && !this.skillWalk))) { this.iceV.x = 0; this.iceV.z = 0; } // a roll or a skill that carries her starts from rest and ends at rest: no walking speed rides into or out of a dash
+    o.st = false; T.facing = this.facing;
   }
   update(dt, ctl) {
     const g = this.g, st = this.style;
@@ -401,7 +450,7 @@ export class Player extends Actor {
       this.skillTick?.(dt, this.skillT);
       // she keeps walking through any skill, slower (Roy); one that carries her itself this frame (a dash, a charge, a lunge) keeps its line
       this.skillWalk = false;
-      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * this.speedK * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; }
+      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * this.speedK * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; if (MV.on && this.skillWalk && dt > 0) { const v = this.iceV ||= { x: 0, z: 0, t: 0 }; v.x = mv.x * k / dt; v.z = mv.y * k / dt; v.t = g.time; } } // (V2: the walk under a skill is the velocity she leaves it with, no dip after)
       if (this.anim.skill) this.anim.skill.walk = this.skillWalk; // her legs keep walking under the skill's pose (models.js)
       if (this.skillT >= 1) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillWalk = false; }
     } else if (this.drinkT >= 0) {
@@ -483,16 +532,18 @@ export class Player extends Actor {
         const run = ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
         if (run) { this.sprinting = true; if (g.inCombat?.() !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
         const sp = this.speed * this.speedK * (this.block ? .45 : run ? 1.65 : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
-        this.iceStep(dt, mv.x * sp, mv.y * sp); // (on ice her speed lags the stick, see iceStep)
-        if (!(this.block && ctl.aim)) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.0001, dt));
+        const prof = run ? 'sprint' : this.block || this.drag ? 'combat' : 'ground';
+        this.iceStep(dt, mv.x * sp, mv.y * sp, prof); // (on ice her speed lags the stick, see iceStep)
+        if (!(this.block && ctl.aim)) this.turnTo(Math.atan2(mv.x, mv.y), dt, prof);
         this.stepT = (this.stepT || 0) + dt * wadeK * (run ? 1.5 : 1);
         if (this.stepT > .32) { this.stepT = 0; if (!this.rig?.hovering) { g.footstep?.(this.pos, depth, { run, heavy: !!this.drag }); if (run) this.kick(depth); } } // round 22 (Roy): on the dragon wings she flies a hand over the ground, no steps
-      } else if (this.anim.slip > .01 || (this.iceV && (this.iceV.x || this.iceV.z))) this.iceStep(dt, 0, 0); // let go on ice: she glides on and stops
+      } else if (this.anim.slip > .01 || (this.iceV && (this.iceV.x || this.iceV.z))) this.iceStep(dt, 0, 0, this._mv2?.prof); // let go on ice: she glides on and stops
       if (this.block && ctl.aim) this.faceTo(ctl.aim, 1 - Math.pow(.0001, dt));
     } else { this.block = false; }
     if (depth > .2 && moving && Math.random() < .25) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: '#e8f8ff', speed: 1.4, life: .35, gravity: 5, size: .1 });
     if (this.cheerT >= 0) { this.cheerT += dt / 1.1; this.anim.cheer = this.cheerT; if (this.cheerT >= 1) { this.cheerT = -1; this.anim.cheer = -1; } }
     if (!this.walkTarget) { this.anim.moving = moving && ctl && ((!ctl.attackHeld && this.atk < 0) || walkAtk > 0) && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim; this.anim.speed = (walkAtk > 0 ? walkAtk : this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
+    this.mvPost(dt, moving && !!ctl, swim);
     // Roy 26.10 (campaign and online): her running speed over its base (everything that makes her faster or slower; the
     // sprint itself is what is compared, its own 1.65 x is not counted); more than 30% over it and her sprint trails her weapon
     // behind her (models.js trailV; a little under 1.3 to drop it, so a speed right at the line never flickers)

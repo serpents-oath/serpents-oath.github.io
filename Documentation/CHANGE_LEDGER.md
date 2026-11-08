@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-08 — Movement V2: acceleration/braking, capped turning, stride that follows a stop (branch `move45`, from master)
+- **Roy (08.11):** operate the Movement/Physics Overhaul brief (`skillrefs/Movement_Physics_Overhaul.md`); camera angle must stay exactly as it is.
+- **Was:** her ground velocity jumped 0 <-> full speed in one frame (`entities.js` `iceStep`, `k = 1` off ice), the heading took 250 ms to 90 % at any angle
+  (`1 - .0001^dt`), `anim.moving` flipped with the key and the stride's speed estimate (14 /s) lagged a speed that changed in one frame.
+- **Changed:** new `js/movement.js` (flag, profiles, dt-exact velocity law, wrap-safe capped heading); `entities.js` routes the plain walk, sprint, guard, rope-drag
+  and walk-through-a-blow through it (`iceStep` profile, `turnTo`, `mvPost`: stride stays up while braking, cosmetic lean); `models.js` two hooks (`gaitK`, `lean`);
+  `prefs.js` pref `movementV2` (default on); `main.js` one line for the dev-only Movement Lab (`?movementlab=1`, `js/movementlab.js`).
+  Rollback: `?mv2=0` or `setPref('movementV2', false)`. Docs: `docs/movement/` (AUDIT, ARCHITECTURE, TUNING_GUIDE, TEST_REPORT, REGRESSION_CHECKLIST, CHANGELOG, BASELINE.json).
+- **Not changed:** every speed (steady speeds identical, tested), skills, dashes, rolls, knockback, cooldowns, hitboxes, collision, ice, swimming, mounts, the online
+  protocol and server, the camera angle/pitch/zoom/yaw and its follow law, BUILD_ROUND. Not done: flight, IK, secondary motion, online reconciliation (docs/movement/ARCHITECTURE.md).
+- **Existing behaviour changed (rule zero list):** (1) off ice, her speed now ramps (run 90 % in ~110 ms, stop to 10 % in ~100 ms, ~0.23 m glide at a run, ~0.46 m at a
+  sprint) instead of stepping; (2) the heading catches up in ~130 ms with a turn-rate cap instead of 250 ms; (3) after a release the legs keep stepping until the glide ends
+  (`anim.moving`/`run` stay true ~100 ms, so online peers see walk/run that long); (4) a small cosmetic lean (<= .09 rad) into starts/stops/turns;
+  (5) the stride's speed estimate follows speed changes closely for her only (`gaitK`); (6) pressed flat against a wall she keeps no momentum; (7) after a roll or a
+  non-walking skill she starts walking from rest; (8) `tests/orientation.mjs` now holds keys for game time, not wall time (it was load-fragile); other tests untouched.
+- **Verification:** `tests/movement_v2.mjs` (36 checks), `tests/movement_baseline.mjs`; dash_all, multihit, walkatk, shift_run, minimap_north, sec_takehits, netaudit_ping,
+  mastervil_live, startisle_flow, motion, r33_physics, orientation green; jobs_t1 / runpose failures are identical on the untouched base (docs/movement/TEST_REPORT.md).
+
 ## 2026-11-08 — Orientation: W walks north, the screen is the map (branch `orient44`, from master)
 - **Roy (08.11):** W should go north, S south, WA north-west; the minimap/map and the movement were out of sync; paths only at 45 degrees.
 - **Was:** north = -z (both maps, north up), but the camera yaw was PI/4 (stood south-east, looked north-west), so W walked north-west and the

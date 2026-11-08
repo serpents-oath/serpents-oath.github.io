@@ -26,7 +26,7 @@ try {
       // back to the start spot (nothing in the way is guaranteed there: the step is short), then hold the keys
       const r0 = await page.evaluate(() => { const p = __g.player; return { x: p.pos.x, z: p.pos.z }; });
       for (const k of keys) await page.keyboard.down(k);
-      await sleep(900);
+      { const t0 = await page.evaluate(() => __g.time); await page.waitForFunction((t) => __g.time >= t + .5, t0, { timeout: 120000, polling: 50 }); } // (half a second of GAME time, not of wall time: a software-rendered headless frame can take 0.5 s, and Movement V2's speed-up needs a few frames)
       for (const k of keys) await page.keyboard.up(k);
       await sleep(150);
       const r1 = await page.evaluate(() => { const p = __g.player; return { x: p.pos.x, z: p.pos.z }; });
@@ -35,7 +35,7 @@ try {
       ok(L + `${name} walks ${{ W: 'north', S: 'south', A: 'west', D: 'east', WA: 'north-west', WD: 'north-east', SA: 'south-west', SD: 'south-east' }[name]} (-z is north)`, d > 0.15 && ang < 20, { moved: +d.toFixed(2), off: +ang.toFixed(1), dx: +dx.toFixed(2), dz: +dz.toFixed(2) });
       // she walks back to where she was (the other way), so the next key starts from the same place
       await page.evaluate(([x, z]) => { const p = __g.player; p.pos.x = x; p.pos.z = z; __g.snapCam?.(); }, [r0.x, r0.z]);
-      await sleep(250);
+      { const t0 = await page.evaluate(() => __g.time); await page.waitForFunction((t) => __g.time >= t + .15, t0, { timeout: 120000, polling: 50 }); } // (two game frames, so the snapped camera is drawn before the next key)
     }
     // ---- the screen and the maps, from where she stands
     const r = await page.evaluate(async () => {
