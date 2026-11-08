@@ -794,7 +794,7 @@ html[lang="he"] .nextban .nb-ch { font: 700 19px/1.1 var(--font-body); letter-sp
   pointer-events: none; background: rgba(231, 221, 196, .78); border: 2px solid rgba(24, 13, 24, .7);
 }
 .rose b { font: 700 13px/1 var(--font-num); color: var(--hp); order: -1; margin-bottom: 1px; }
-/* the compass of the turned map: the arrow points to true north (-z), which is up-right on the screen; the N stays upright */
+/* the compass of the turned map: north is the way W walks, straight up the screen (Roy 08.11); the N stays upright */
 .rose { position: absolute; }
 .rose .rarrow { display: block; width: 40px; height: 40px; transform: rotate(var(--nr, 0rad)); }
 .rose .rarrow svg { display: block; }

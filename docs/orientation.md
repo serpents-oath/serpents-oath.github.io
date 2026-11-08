@@ -72,3 +72,6 @@ What is **not** octilinear (inventory):
 
 ### Effort
 Roads and hall spurs: **0** (done). Town streets (ring/lane/grid): ~2 days including the lot-placement pass and visual checks of ~15 towns. Hamlet lanes and crowd paths: ~0.5 day. Tests (street angles all multiples of 45 degrees, houses clear of streets, deterministic across two runs): ~0.5 day. Total ~3 days, mostly visual QA.
+
+## Update 08.11 (Roy): north is up
+The maps stay turned with the view so that map-up is the way W walks. The compass N now points straight up (north = the way W walks, i.e. world north-west in the x,z axes); it is only a label. Coordinates, saves and the x,z readout are unchanged.

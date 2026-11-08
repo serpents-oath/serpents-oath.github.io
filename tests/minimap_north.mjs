@@ -38,8 +38,8 @@ try {
     });
     const L = mode + ': ';
     const ang = (m) => { const q = /^matrix\(([-\d.e]+), ([-\d.e]+)/.exec(m); return q ? Math.atan2(+q[2], +q[1]) : null; };
-    ok(L + 'the N marker is turned by the camera yaw (45 degrees, up-right) at every camera yaw', r.sig.every((s) => /^rotate\(0\.785\d*rad\)$/.test(s.tf)), r.sig.map((s) => s.tf));
-    ok(L + 'its letter stays upright (counter-turned)', r.sig.every((s) => Math.abs(ang(s.letter) + PI4) < 1e-3), r.sig.map((s) => s.letter));
+    ok(L + 'the N marker stays straight up at every camera yaw (north = the way W walks, Roy 08.11)', r.sig.every((s) => /^rotate\(0rad\)$/.test(s.tf)), r.sig.map((s) => s.tf));
+    ok(L + 'its letter stays upright (counter-turned)', r.sig.every((s) => Math.abs(ang(s.letter)) < 1e-3), r.sig.map((s) => s.letter));
     ok(L + 'the map turns by VIEW_YAW only, never by the camera swings', r.sig.every((s) => !s.camYawRot && s.rots.some((a) => Math.abs(a - PI4) < 1e-6)), r.sig.map((s) => s.rots));
     ok(L + 'the minimap picture is identical at every camera yaw', r.same && r.hasPixels);
     ok(L + 'the player arrow still turns with her facing', r.arrowTurns);

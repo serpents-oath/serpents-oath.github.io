@@ -101,7 +101,7 @@ try {
     ok(L + 'minimap: a landmark world-north-east of her is straight to the right of her arrow', right.length === 1, { c, pins: r.pins });
     ok(L + 'minimap: a landmark due (world) north is up and to the right of her', diag.length === 1, { c, pins: r.pins });
     const ang = (m) => { const q = /^matrix\(([-\d.e]+), ([-\d.e]+)/.exec(m); return q ? Math.atan2(+q[2], +q[1]) : null; };
-    ok(L + 'minimap: the N marker sits at the up-right of the ring, its letter upright', r.mmNorth.dx > 20 && r.mmNorth.dy < -20 && Math.abs(r.mmNorth.dx + r.mmNorth.dy) < 12 && /^rotate\(0\.785/.test(r.mmNorth.tfp) && Math.abs(ang(r.mmNorth.tf) + Math.PI / 4) < 1e-3, r.mmNorth);
+    ok(L + 'minimap: the N marker sits at the top of the ring (north = the way W walks), its letter upright', Math.abs(r.mmNorth.dx) < 4 && r.mmNorth.dy < -20 && /^rotate\(0rad\)/.test(r.mmNorth.tfp) && Math.abs(ang(r.mmNorth.tf)) < 1e-3, r.mmNorth);
     ok(L + 'minimap: does not follow camera swings (same pins)', JSON.stringify(r.pinsSwung) === JSON.stringify(r.pins));
     if (r.bigPlayer && r.bigLm.length === 3) {
       const f = (nm) => r.bigLm.find((q) => q.t.replace(/\s+/g, '') === nm), nw = f('LMNW'), ne = f('LMNE'), nn = f('LMN'), P = r.bigPlayer;
@@ -110,7 +110,7 @@ try {
       ok(L + 'big map: a landmark due north is up and to the right of her marker (45 degrees)', nn && nn.x > P.x + 10 && nn.y < P.y - 10 && Math.abs((nn.x - P.x) + (nn.y - P.y)) < 10, { nn, P });
     } else ok(L + 'big map: her marker and the three landmarks are on it', false, { p: r.bigPlayer, lm: r.bigLm, err: r.openErr });
     ok(L + 'big map: marker placement and the hover/click hit-test (at / uvAt) are inverses', r.roundTrip < 1e-9, r.roundTrip);
-    ok(L + 'big map: the compass arrow points up-right (true north) and its N is upright beside the tip', r.rose && r.rose.nx > 8 && r.rose.ny < -8 && r.rose.inBox && /^matrix\(0\.7071|^matrix\(0\.707/.test(r.rose.tf) && upright(r.rose.nTf), r.rose);
+    ok(L + 'big map: the compass arrow points straight up (north = the way W walks) and its N is upright above the tip', r.rose && Math.abs(r.rose.nx) < 4 && r.rose.ny < -8 && r.rose.inBox && /^matrix\(1, 0, 0, 1|^matrix\(1, -?0, -?0, 1|^none/.test(r.rose.tf) && upright(r.rose.nTf), r.rose);
     ok(L + 'no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
   }
 } finally { await browser.close(); srv.close(); }

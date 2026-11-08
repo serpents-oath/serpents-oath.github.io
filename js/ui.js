@@ -1601,7 +1601,7 @@ export function createUI(root) {
     x.globalAlpha = 1;
     const a = P.angle ?? P.yaw ?? P.facing ?? Math.PI, pl = ART.cnv['pi-player'];
     if (pl) { x.save(); x.translate(W / 2, W / 2); x.rotate(Math.PI - a + rot); x.drawImage(pl, -pl.width / 2, -pl.height / 2); x.restore(); }
-    ui.setNorth(rot);
+    ui.setNorth(0); // (Roy 08.11: north is the way W walks, straight up the screen; the maps are turned with the view, the compass N stays up)
   };
 
   // ---------------- skills + potions ----------------
@@ -2116,7 +2116,7 @@ export function createUI(root) {
             <button class="nextptr hidden" type="button"><span class="dir" aria-hidden="true"></span>${ico('gstar', 2)}</button>
             <button class="nextban hidden" type="button"></button>
             <div class="mappop hidden"></div>
-            <div class="rose" aria-hidden="true"><span class="rarrow" style="--nr:${VIEW_YAW.toFixed(4)}rad"><svg viewBox="-20 -20 40 40" width="40" height="40"><path d="M0 -17 L6 4 L0 0 L-6 4 Z" fill="#b8321f" stroke="#180d18" stroke-width="2" stroke-linejoin="round"/><circle r="2.2" fill="#e7ddc4" stroke="#180d18" stroke-width="1.5"/></svg></span><b style="--nr:${VIEW_YAW.toFixed(4)}rad">N</b></div>
+            <div class="rose" aria-hidden="true"><span class="rarrow" style="--nr:0rad"><svg viewBox="-20 -20 40 40" width="40" height="40"><path d="M0 -17 L6 4 L0 0 L-6 4 Z" fill="#b8321f" stroke="#180d18" stroke-width="2" stroke-linejoin="round"/><circle r="2.2" fill="#e7ddc4" stroke="#180d18" stroke-width="1.5"/></svg></span><b style="--nr:0rad">N</b></div>
             <div class="mapxz" aria-hidden="true"><span class="me"></span><span class="cur"></span></div>
           </div>
           <aside class="legend"><h3>${tx(UI.legend)}</h3><ul></ul></aside>
