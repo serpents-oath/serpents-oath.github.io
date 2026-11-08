@@ -355,7 +355,7 @@ class People {
     }
     if (!lessonsOffered) { // Roy 08.11: no lesson offered, so the master says what holds every lesson back (level, job tier, the lesson before it)
       const why = masterWhy(key, { job: J.active, second: J.second, tier: J.tier || 1, path: J.path, level: H.level, done: (id) => !!g.quests?.done?.has(id) });
-      if (why.length) add(L('מה אפשר ללמוד ממך?', 'What can you teach me?', '¿Qué puedes enseñarme?'), async () => { await S.talk(why.map((l) => [key, l])); });
+      if (why.length) { await S.talk(why.map((l) => [key, l])); add(L('מה אפשר ללמוד ממך?', 'What can you teach me?', '¿Qué puedes enseñarme?'), async () => { await S.talk(why.map((l) => [key, l])); }); } // (Roy 08.11: said on its own when she opens the talk, the entry repeats it)
     }
     add(L(`על ה${J.jobName(j)}`, `About the ${name}`), async () => { await S.talk(ABOUT[j].map((l) => [key, l])); });
     add(L('להתראות', 'Goodbye'), async () => {});
