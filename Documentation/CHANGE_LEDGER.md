@@ -3,6 +3,30 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-08 — World life: camps, fights, patrols and points of life between the places (branch `life46`, from master)
+- **Roy (08.11):** "before you prepare the files, add a few things that happen on the map (many monsters, one with the other, maybe..) because it is a bit boring from point to point."
+- **Was:** between the towns, hamlets and caves the road held only `mobspots.js` packs and the road director's random encounters; nothing to see for hundreds of metres.
+- **Changed:** `js/online/worldlife.js` (new: the TABLE of 33 scene templates, the deterministic layout along the roads, the poses of the cosmetic loops; node-safe),
+  `js/online/worldlifeplay.js` (new: the runtime, `g.wlife`), `mobspots.js` (+5 lines: scenes are offered as spots, ticked, filled), `entities.js` (+1 line in the idle state),
+  `tests/worldlife.mjs` (new), `docs/worldlife.md` + `docs/worldlife-map.svg` (the table, the rules and the map of every scene). Layout today: 103 scenes (point 49: cart 13,
+  ambush place 14, standing stones 13, shrine 6, hermit 2, sleeping guardian 1; camp 12: bandit 7, satyr 3, revelry 1, infested cart 1; den 14: wolf 8, harpy nest 1, centaur herd 5;
+  skirmish 17: two-sided duels, baited mule/boar, chases of a deer or hens; patrol 11), 82 of them within 2300 m of the first towns. Species and levels are the bestiary's rows
+  of the land's band (Elaia 1-6, Attica 7-11, rings 12-22...), nothing invented; camps and bandit patrols carry a leader at +4. Scene monsters are ordinary authority-owned monsters
+  (`wl:<scene>:<window>:<place>`, `sp.make`, `_netSp`, woken 30-95 m, killed for normal EXP, rested, refilled by window); skirmish/dance/orbit/patrol/sleep are idle poses
+  that are pure functions of `worldSeconds` (the same on every page); within 18 m they stop and look at her, a blow or touch ends them for that monster. The road ambush
+  reuses `encounters.trigger('ambush')`; props reuse `props.js` makers, `g.addChest`, the NPC pipeline (`g.S.npc`/`g.S.say`) and the critters.
+- **Not changed:** the network protocol and server (no new message type, no DB), `WILD_CAP` (180, shared with the spots), the spot tables and rings, the bestiary, levels,
+  MOB_RULES (under 30 nothing aggroes by sight), EXP/drop rules, encounters.js, BUILD_ROUND. No new art, models or sounds. Not done: scenes beyond 3200 m of the first towns,
+  sounder / lamia ruins / harpy duels are in the table but the layout drew few or none of them (the band's rows decide), damage between the monsters (the fights are a pose).
+- **Existing behaviour changed (rule zero list):** (1) `MobSpots.near()` also returns the scenes as spots, so `tick` wakes them and counts them against `WILD_CAP`
+  (the cap is shared, the room for plain spots near a scene is smaller by the scene's pack); (2) `MobSpots.fill` hands scene spots to `WorldLife.fill`; (3) an idle monster
+  with a `netId` asks `g.wlife.drive` first (it returns false for everything that is not a scene monster, so no other monster changes); (4) the road shows more things
+  (props, camps, tents, chests, a hermit, shrines, stones) and monsters standing in packs/fights/patrols within 3200 m of the first towns; (5) the road ambush can
+  spring at the marked places (same `encounters.js` code, level 7+, once in 40 windows per place, only when the encounters' own checks pass).
+- **Verification:** `tests/worldlife.mjs` 43/43 (tables 21, live 22) (valid ground, bestiary rows at their own levels, levels rise outward to 2500 m, first ground gentle,
+  worst gap with no scene within 100 m of a road 210 m, wild never over 180, skirmish start/stop/restart/blow/kill, patrol walks, props/chest/hermit, ambush once,
+  CPU 0.04 ms a frame with 9 scene monsters awake, first look 2.7 ms, layout 34 ms once, no page errors). Previews `previews/worldlife-camp|skirmish|patrol.png`.
+  Existing: mob_rings 26/0, mastervil_live 25/0, online_mobs 62/1 (`scale`, known on master), online_bestiary 40/1 (section 5, known on master).
 ## 2026-11-08 — Movement V2: acceleration/braking, capped turning, stride that follows a stop (branch `move45`, from master)
 - **Roy (08.11):** operate the Movement/Physics Overhaul brief (`skillrefs/Movement_Physics_Overhaul.md`); camera angle must stay exactly as it is.
 - **Was:** her ground velocity jumped 0 <-> full speed in one frame (`entities.js` `iceStep`, `k = 1` off ice), the heading took 250 ms to 90 % at any angle

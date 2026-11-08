@@ -22,6 +22,7 @@ import { ETYPES } from '../entities.js';
 import { rng, hashStr, leaderLevel } from '../mlevels.js';
 import { spawnScale, WILD_CAP, DENSITY } from './mobs.js';
 import { worldSeconds } from './shared.js';
+import { WorldLife } from './worldlifeplay.js'; // Roy 08.11: the world scenes (camps, dens, skirmishes, patrols) are spots too
 
 // Roy 27.10 ("we need to spread a bit more monsters from now on, but not make the packs bigger; they're a good size"): the
 // spots closer together (big ones 60 -> 52 m, small ones 30 -> 26 m: about a third more of each), the packs as they were
@@ -109,6 +110,7 @@ export class MobSpots {
     this.state = new Map(); // id -> { live: [enemies], kills, until, n, gen, restGen }
     this.dead = new Map(); // e.netId -> the window it fell in (mine and the others': not made again in that window)
     this.net = null; // online/shared.js: { kill(netId), others() -> [{x, z}], flush() }
+    this.life = new WorldLife(g, this); // Roy 08.11 (online/worldlife.js): the scenes between the places; they wake, fill, die and rest here
   }
   // the world clock's window now (online/shared.js; a test can set this.clock)
   gen() { return Math.floor((this.clock ? this.clock() : worldSeconds(this.g)) / GEN); }
@@ -119,6 +121,7 @@ export class MobSpots {
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const S = spotAt(i, j); if (S && Math.hypot(S.x - x, S.z - z) < r && this.clear(S)) out.push(S); }
     const C = MINOR.cell, m0 = Math.floor((x - r) / C), m1 = Math.floor((x + r) / C), n0 = Math.floor((z - r) / C), n1 = Math.floor((z + r) / C);
     for (let i = m0; i <= m1; i++) for (let j = n0; j <= n1; j++) { const S = minorAt(i, j); if (S && Math.hypot(S.x - x, S.z - z) < r) out.push(S); }
+    for (const S of this.life.near(x, z, r)) out.push(S); // the world scenes (online/worldlife.js)
     return out;
   }
   // (the hamlets are laid out with the world, so this check is made in play, once a spot, and kept)
@@ -159,6 +162,7 @@ export class MobSpots {
     }
     for (const [id, w] of this.dead) if (w < gen - 2) this.dead.delete(id);
     if (g.world.realm) return;
+    this.life.tick(); // the scenes' props, first-sight lines and the road ambush (online/worldlifeplay.js)
     let wild = this.sp.wild().filter((e) => !e._netSpawned).length; // (another page's monsters shown here, online/authority.js, are theirs to count)
     for (const S of this.near(p.x, p.z, WAKE + 20)) {
       if (wild >= WILD_CAP) return;
@@ -172,6 +176,7 @@ export class MobSpots {
   // its pack, drawn from the spot and the window: the land's kind for this spot (seeded), base size x the player scale
   // (the small spots: x the region's density too), places round the spot and levels from the area, all from the same seed
   fill(S, s, room = 99, gen = this.gen()) {
+    if (S.wl) return this.life.fill(this, S, s, room, gen); // a world scene's fixed pack (online/worldlifeplay.js)
     const g = this.g, sp = this.sp, night = !!g.world.sky?.isNight;
     if (sp.blocked(S.x, S.z) || g.townAt?.(S.x, S.z, 35)) { s.restGen = gen + 1; return 0; }
     for (const c of g.caves || []) if (Math.hypot(S.x - c.x, S.z - c.z) < 30) { s.restGen = 1e12; return 0; } // a cave mouth
