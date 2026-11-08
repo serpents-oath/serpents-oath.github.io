@@ -218,13 +218,13 @@ export class Waypoint {
     if (hintP) { const s = document.createElement('span'); s.className = 'wp-hint'; s.textContent = t(input.touch ? TX.hintTouch : TX.hintDesk); hintP.appendChild(s); }
     const B = () => g.map.bounds;
     const toWorld = (cx, cy) => {
-      const r = img.getBoundingClientRect(), b = B(); if (!r.width) return null;
-      const u = (cx - r.left) / r.width, v = (cy - r.top) / r.height; if (u < 0 || v < 0 || u > 1 || v > 1) return null;
+      const M = el._M, b = B(); if (!M || !M.iw) return null;
+      const vr0 = view.getBoundingClientRect(), [u, v] = M.uvAt(cx - vr0.left, cy - vr0.top); if (u < 0 || v < 0 || u > 1 || v > 1) return null;
       return { x: b.x0 + u * (b.x1 - b.x0), z: b.z0 + v * (b.z1 - b.z0) };
     };
     const toView = (w) => {
-      const r = img.getBoundingClientRect(), vr = view.getBoundingClientRect(), b = B();
-      return [r.left - vr.left + (w.x - b.x0) / (b.x1 - b.x0) * r.width, r.top - vr.top + (w.z - b.z0) / (b.z1 - b.z0) * r.height];
+      const b = B(); // (the map is turned by the camera yaw: ui.js M.at does the turn)
+      return el._M.at((w.x - b.x0) / (b.x1 - b.x0), (w.z - b.z0) / (b.z1 - b.z0));
     };
     const onMark = (cx, cy) => {
       const w = this.pos; if (!w) return false;

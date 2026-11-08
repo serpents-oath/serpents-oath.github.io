@@ -30,7 +30,6 @@ import { toonRamp } from './render.js';
 import { ETYPES } from './entities.js'; // (round 33: the dungeon pools keep to kinds that exist)
 import { paintWorld } from './worldpal.js';
 import { isOnline } from './mode.js';
-import { VIEW_C, VIEW_S } from './view.js';
 import { chestTaken, chestLooted, sweep as sweepCaves, restText, cycleLeft, killsOf, noteKills, lockCave, lockLeft, lockText } from './caverest.js'; // (online: the caves' shared 15-minute cycle)
 import { rng as seeded, leaderLevel } from './mlevels.js';
 
@@ -395,7 +394,7 @@ function buildCave(g, I, def) {
     else if (A && dA < TOUT + .6 && tiersAt(x, z) > 0) y = tierY(x, z) - .1; // under the tiers
     else if (fv < 0) {
       const gx = f(x + .6, z) - f(x - .6, z), gz = f(x, z + .6) - f(x, z - .6), gl = Math.hypot(gx, gz) || 1;
-      const camSide = clamp(((gx * VIEW_S + gz * VIEW_C) * -1 / gl) * 1.4, 0, 1);
+      const camSide = clamp(((gx + gz) * -.7071 / gl) * 1.4, 0, 1);
       y += (1 - Math.exp(fv * 1.1)) * (2.3 + 2.6 * vnoise(x * .18, z * .18, seed + 5)) * (1 - .5 * camSide);
       if (A && dA < TOUT + 9) y += tiersAt(x, z) * TIER_H * (1 - smooth(TOUT + 3, TOUT + 9, dA)); // the rock rises from the top tier
     } else { const pd = inPuddle(x, z); if (pd) y = Math.min(y, pd.p.y - .16 * (1 - pd.v)); }

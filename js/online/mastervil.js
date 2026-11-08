@@ -40,9 +40,8 @@ import { t, NAMES } from '../i18n.js';
 import { L } from '../text.js';
 import { installMasterAreas, talkHere, masterArena } from './masterarea.js';
 import { dummyOf } from './jobplaces.js';
-import { VIEW_YAW } from '../view.js';
 
-const TAU = Math.PI * 2, PI = Math.PI, VIEW = VIEW_YAW; // the game camera's yaw: a concept is laid out in screen terms (+x right, +z toward the camera)
+const TAU = Math.PI * 2, PI = Math.PI, VIEW = PI / 4; // the game camera's yaw: a concept is laid out in screen terms (+x right, +z toward the camera)
 const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
 const MASTER = { warrior: 'kallimachos', archer: 'atalanta', rogue: 'autolycus', mage: 'circe' };
 

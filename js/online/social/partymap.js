@@ -227,12 +227,12 @@ export function createPartyMap(g, { rt }) {
     const loop = () => {
       if (!el.isConnected) return;
       requestAnimationFrame(loop);
-      const r = img.getBoundingClientRect(), vr = view.getBoundingClientRect(), b = g.map?.bounds, me = g.player?.pos;
-      const list = r.width && b ? shown(null) : [], seen = new Set();
+      const M = el._M, vr = view.getBoundingClientRect(), b = g.map?.bounds, me = g.player?.pos;
+      const list = M?.iw && b ? shown(null) : [], seen = new Set();
       for (const m of list) {
         let e = els.get(m.id); if (e && (e._k !== m.k || e._name !== m.name)) { e.remove(); els.delete(m.id); e = null; }
         e ||= make(m); seen.add(m.id);
-        const px = r.left - vr.left + (m.x - b.x0) / (b.x1 - b.x0) * r.width, py = r.top - vr.top + (m.z - b.z0) / (b.z1 - b.z0) * r.height;
+        const [px, py] = M.at((m.x - b.x0) / (b.x1 - b.x0), (m.z - b.z0) / (b.z1 - b.z0));
         e.classList.toggle('hidden', px < -30 || py < -30 || px > vr.width + 30 || py > vr.height + 40);
         e.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
         const d = me ? fmtDist(Math.hypot(m.x - me.x, m.z - me.z)) : '';

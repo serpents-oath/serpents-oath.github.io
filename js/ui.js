@@ -18,6 +18,7 @@ import { SKILLS, ITEMS } from './weapons.js';
 import { TIERS as POTION_TIERS, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
+import { VIEW_YAW } from './view.js'; // the maps are turned by the camera's yaw (docs/orientation.md)
 import { padContinue } from './padui.js'; // Roy 05.11: the dialogue's "A to continue" with the controller's own button
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
@@ -1425,7 +1426,7 @@ export function createUI(root) {
     if (fastEl.dataset.st === (st || '')) return;
     fastEl.dataset.st = st || ''; fastEl.hidden = !st; fastEl.classList.toggle('held', st === 'held'); fastEl.title = st ? t(st === 'held' ? UI.fastHeld : UI.fastOn).replace('{k}', actionKey('fast')) : '';
   };
-  ui.setNorth = (rad) => { $('.north', mm).style.transform = `rotate(${rad || 0}rad)`; };
+  ui.setNorth = (rad) => { const n = $('.north', mm); n.style.transform = `rotate(${rad || 0}rad)`; n.style.setProperty('--nr', `${rad || 0}rad`); }; // (the letter is counter-turned in css so it stays upright)
   // the first objective is behind her: the guide shows itself beside V aimed at the goal, then arcs into the minimap and
   // settles where the gold star now leads (sx, sy: screen start; ang: the way to the goal, screen radians)
   ui.guideFly = (sx, sy, ang) => new Promise((res) => {
@@ -1507,7 +1508,7 @@ export function createUI(root) {
     const wz = (q) => [q.x ?? b.x0 + (q.u ?? 0.5) * bw, q.z ?? q.y ?? b.z0 + (q.v ?? 0.5) * bh];
     const P = o.player || { x: b.x0 + bw / 2, z: b.z0 + bh / 2 };
     const [px, pz] = wz(P);
-    const R = o.radius ?? Math.max(bw, bh) / 8, sc = W / 2 / R, rot = 0; // north is always up: the map never turns with the camera (only the player arrow turns)
+    const R = o.radius ?? Math.max(bw, bh) / 8, sc = W / 2 / R, rot = VIEW_YAW; // the map is turned by the (fixed) camera yaw so that map-up = the way W walks; it does not follow camera swings (pins, N marker and arrow are placed through rot, their pictures stay upright)
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.fillStyle = '#cdbb8e'; x.fillRect(0, 0, W, W);
     x.save(); x.translate(W / 2, W / 2); x.rotate(rot); x.scale(sc, sc); x.translate(-px, -pz);
@@ -2115,7 +2116,7 @@ export function createUI(root) {
             <button class="nextptr hidden" type="button"><span class="dir" aria-hidden="true"></span>${ico('gstar', 2)}</button>
             <button class="nextban hidden" type="button"></button>
             <div class="mappop hidden"></div>
-            <div class="rose" aria-hidden="true">${ico('compass', 3)}<b>N</b></div>
+            <div class="rose" aria-hidden="true"><span class="rarrow" style="--nr:${VIEW_YAW.toFixed(4)}rad"><svg viewBox="-20 -20 40 40" width="40" height="40"><path d="M0 -17 L6 4 L0 0 L-6 4 Z" fill="#b8321f" stroke="#180d18" stroke-width="2" stroke-linejoin="round"/><circle r="2.2" fill="#e7ddc4" stroke="#180d18" stroke-width="1.5"/></svg></span><b style="--nr:${VIEW_YAW.toFixed(4)}rad">N</b></div>
             <div class="mapxz" aria-hidden="true"><span class="me"></span><span class="cur"></span></div>
           </div>
           <aside class="legend"><h3>${tx(UI.legend)}</h3><ul></ul></aside>
@@ -2129,33 +2130,39 @@ export function createUI(root) {
       vw: 1, vh: 1, els: [], playerEl: null, nextEl: null, popFor: null, raf: 0, prevFocus, ready: false,
       ban: $('.nextban', el), ptr: $('.nextptr', el),
     };
-    ui.mapOpen = true;
+    ui.mapOpen = true; el._M = M; // (waypoint.js and partymap.js place their marks through M.at / M.uvAt)
     const { view } = M;
+    // the picture is turned by the camera yaw (a fixed 45 degrees), round its centre; ox, oy are the top-left of the turned
+    // picture's bounding box. rc/rs: the turn; bbW/bbH: the box at scale 1; at(u, v) -> screen point; uvAt(x, y) -> [u, v]
+    const rc = Math.cos(VIEW_YAW), rs = Math.sin(VIEW_YAW);
+    const bbW = () => M.iw * Math.abs(rc) + M.ih * Math.abs(rs), bbH = () => M.iw * Math.abs(rs) + M.ih * Math.abs(rc);
+    const at = (u, v) => { const lx = (u - 0.5) * M.iw * M.s, ly = (v - 0.5) * M.ih * M.s; return [M.ox + bbW() * M.s / 2 + lx * rc - ly * rs, M.oy + bbH() * M.s / 2 + lx * rs + ly * rc]; };
+    const uvAt = (x, y) => { const dx = x - M.ox - bbW() * M.s / 2, dy = y - M.oy - bbH() * M.s / 2, lx = dx * rc + dy * rs, ly = -dx * rs + dy * rc; return [lx / (M.iw * M.s) + 0.5, ly / (M.ih * M.s) + 0.5]; };
+    M.at = at; M.uvAt = uvAt;
     const layout = () => {
       const r = view.getBoundingClientRect(); M.vw = r.width || 1; M.vh = r.height || 1;
       const prevMin = M.minS;
-      M.minS = Math.min(M.vw / M.iw, M.vh / M.ih); M.maxS = Math.max(M.minS * 10, 4);
+      M.minS = Math.min(M.vw / bbW(), M.vh / bbH()); M.maxS = Math.max(M.minS * 10, 4);
       if (!M.ready) return;
       M.s = clamp(M.s * (M.minS / (prevMin || M.minS)), M.minS, M.maxS);
     };
     const clampView = () => {
-      const w = M.iw * M.s, hh = M.ih * M.s;
+      const w = bbW() * M.s, hh = bbH() * M.s;
       M.ox = w <= M.vw ? (M.vw - w) / 2 : clamp(M.ox, M.vw - w, 0);
       M.oy = hh <= M.vh ? (M.vh - hh) / 2 : clamp(M.oy, M.vh - hh, 0);
     };
     const apply = () => {
       M.raf = 0;
-      M.world.style.transform = `translate(${M.ox}px,${M.oy}px) scale(${M.s})`;
+      M.world.style.transform = `translate(${M.ox + bbW() * M.s / 2}px,${M.oy + bbH() * M.s / 2}px) rotate(${VIEW_YAW}rad) scale(${M.s}) translate(${-M.iw / 2}px,${-M.ih / 2}px)`;
       M.world.style.width = M.iw + 'px'; M.world.style.height = M.ih + 'px';
-      const sw = M.iw * M.s, sh = M.ih * M.s;
-      for (const e of M.els) { e._x = M.ox + e._uv[0] * sw; e._y = M.oy + e._uv[1] * sh; e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`; }
+      for (const e of M.els) { [e._x, e._y] = at(e._uv[0], e._uv[1]); e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`; }
       view.classList.toggle('far', M.s < M.minS * 1.6);
       view.classList.toggle('near', M.s > M.minS * 4);
       // Roy 06.11: the icons grow as she zooms in (three steps, so the pixels stay even): small far out, full size up close
       const mks = M.s < M.minS * 1.6 ? 0.75 : M.s > M.minS * 4 ? 1 : 0.875;
       if (M.mks !== mks) { M.mks = mks; view.style.setProperty('--mks', mks); }
       if (M.nextEl) {
-        const nx = M.ox + M.nextEl._uv[0] * sw, ny = M.oy + M.nextEl._uv[1] * sh, pad = -6;
+        const [nx, ny] = at(M.nextEl._uv[0], M.nextEl._uv[1]), pad = -6;
         const off = nx < pad || ny < pad || nx > M.vw - pad || ny > M.vh - pad;
         M.ptr.classList.toggle('hidden', !off);
         if (off) {
@@ -2176,7 +2183,7 @@ export function createUI(root) {
     M.showXZ = () => { const q = M.opts.player; M.xz.me.textContent = q && q.x != null ? `${t(UI.mapAtMe)} x ${Math.round(q.x)}  z ${Math.round(q.z)}` : ''; };
     view.addEventListener('pointermove', (e) => {
       const b = M.opts.bounds; if (!b || e.pointerType === 'touch') return;
-      const r = view.getBoundingClientRect(), u = (e.clientX - r.left - M.ox) / (M.iw * M.s), v = (e.clientY - r.top - M.oy) / (M.ih * M.s);
+      const r = view.getBoundingClientRect(), [u, v] = uvAt(e.clientX - r.left, e.clientY - r.top);
       M.xz.cur.textContent = u < 0 || v < 0 || u > 1 || v > 1 ? '' : `${t(UI.mapAtCur)} x ${Math.round(b.x0 + u * (b.x1 - b.x0))}  z ${Math.round(b.z0 + v * (b.z1 - b.z0))}`;
     });
     view.addEventListener('pointerleave', () => { M.xz.cur.textContent = ''; });
@@ -2189,7 +2196,7 @@ export function createUI(root) {
     M.zoomAt = zoomAt;
     M.centerOn = (uv, s) => {
       if (s) M.s = clamp(s, M.minS, M.maxS);
-      M.ox = M.vw / 2 - uv[0] * M.iw * M.s; M.oy = M.vh / 2 - uv[1] * M.ih * M.s; clampView(); schedule();
+      const [sx, sy] = at(uv[0], uv[1]); M.ox += M.vw / 2 - sx; M.oy += M.vh / 2 - sy; clampView(); schedule();
     };
     el.__centerOn = (mk) => { if (mk?._uv) M.centerOn(mk._uv); }; // (the controller: a place chosen out of sight comes into the middle, gamepad.js)
     // pan / zoom
@@ -2236,7 +2243,7 @@ export function createUI(root) {
     view.addEventListener('click', (e) => {
       if (!M.opts.onGround || M.popWas || e.target.closest('.mk, .mappop, button')) return;
       const r = view.getBoundingClientRect(), b = M.opts.bounds; if (!b) return;
-      const u = (e.clientX - r.left - M.ox) / (M.iw * M.s), v = (e.clientY - r.top - M.oy) / (M.ih * M.s);
+      const [u, v] = uvAt(e.clientX - r.left, e.clientY - r.top);
       if (u < 0 || v < 0 || u > 1 || v > 1) return;
       M.opts.onGround(b.x0 + u * (b.x1 - b.x0), b.z0 + v * (b.z1 - b.z0));
     });
@@ -2352,7 +2359,7 @@ export function createUI(root) {
     const p = M.opts.player;
     if (p) {
       const a = p.angle ?? p.yaw ?? p.facing ?? Math.PI;
-      M.playerEl = add(`<div class="mk t-player" role="img" aria-label="${tx(UI.mk.player)}"><span class="pulse"></span><span class="pa" style="transform:rotate(${(Math.PI - a).toFixed(3)}rad)">${ico('player', 2)}</span></div>`, p, toUV(p));
+      M.playerEl = add(`<div class="mk t-player" role="img" aria-label="${tx(UI.mk.player)}"><span class="pulse"></span><span class="pa" style="transform:rotate(${(Math.PI - a + VIEW_YAW).toFixed(3)}rad)">${ico('player', 2)}</span></div>`, p, toUV(p));
     }
     // "Chapter 3 · Thebes" banner for the next destination
     const nm = M.nextEl?._m;
@@ -2392,8 +2399,8 @@ export function createUI(root) {
   function mapArrange(M) {
     const near = M.view.classList.contains('near'), k = M.mks || 1, byId = new Map(), pins = [];
     for (const e of M.els) { e._fold = null; e._n = 0; e._folds = null; if (e._m?.id != null && e.classList.contains('place')) byId.set(e._m.id, e); } // (a town's waystone has the town's id: the sign only)
-    const size = (e, kk) => { const pi = e._pi ?? (e._pi = e.querySelector(':scope > .pi, :scope > .pa > .pi') || false); if (!e._sz && pi && pi.offsetWidth) e._sz = pi.offsetWidth; return (e._sz || 32) * kk; };
-    const trades = [];
+    const size = (e, kk) => { const pi = e._pi ?? (e._pi = e.querySelector(':scope > .pi, :scope > .pa > .pi') || false); if (!e._sz && pi && pi.offsetWidth) e._sz = Math.max(pi.offsetWidth, pi.offsetHeight || 0); return (e._sz || 32) * kk; }; // (a tall mark, a quest's '!', keeps its height clear too)
+    const trades = [], rows = new Map();
     for (const e of M.els) {
       if (e._x == null) continue;
       e._tx = e._x; e._ty = e._y; // (its true spot: apply puts every icon there first)
@@ -2401,9 +2408,17 @@ export function createUI(root) {
       const m = e._m || {};
       if (e === M.playerEl) { pins.push({ e, x: e._x, y: e._y, sz: 30, fixed: true, me: true, r: 1000 }); continue; }
       const kind = mkKind(m);
-      if (m.ax != null) { trades.push(e); if (near) pins.push({ e, x: e._x + ((m.i | 0) - ((m.n || 1) - 1) / 2) * 30, y: e._y + 72, sz: 28, fixed: true, r: 95 }); continue; }
+      if (m.ax != null) { trades.push(e); if (near) { const row = rows.get(m.town) || rows.set(m.town, []).get(m.town); row.push({ e, x: e._x + ((m.i | 0) - ((m.n || 1) - 1) / 2) * 30, y: e._y + 72, sz: 28, fixed: true, trade: true, r: 95 }); } continue; }
       const place = PLACE_KINDS.includes(kind) && kind !== 'story', q = QUESTISH(kind, m);
       pins.push({ e, x: e._x, y: e._y, sz: size(e, q ? Math.max(k, 0.875) : k), fixed: place, r: place ? 100 + (MK_RANK[kind] || 0) : (m.next ? 200 : m.tracked ? 100 : 0) + (TIER[kind] ?? 40) });
+    }
+    // a town's trade row stands under its sign; where the turned map would put it on another place's sign or on another town's row,
+    // the whole row stands above the sign instead (and a pin of it that still sits on something steps aside below)
+    const sits = (q, list) => list.some((o) => Math.abs(o.x - q.x) < (o.sz + q.sz) / 2 - 1 && Math.abs(o.y - q.y) < (o.sz + q.sz) / 2 - 1);
+    const taken = pins.filter((q) => q.fixed);
+    for (const row of rows.values()) {
+      if (row.some((q) => sits(q, taken))) { const up = row.map((q) => ({ ...q, y: 2 * q.e._y - q.y })); if (!up.some((q) => sits(q, taken))) row.splice(0, row.length, ...up); }
+      taken.push(...row); pins.push(...row);
     }
     // not zoomed in: a town's trades fold into its sign
     if (!near) for (const e of trades) { const h = byId.get(e._m.town); if (h && h._x != null) { e._fold = h; h._n++; (h._folds ||= []).push(e); } }
@@ -2411,23 +2426,24 @@ export function createUI(root) {
     const placed = [], hit = (x, y, sz) => placed.find((q) => Math.abs(q.x - x) < (q.sz + sz) / 2 - 1 && Math.abs(q.y - y) < (q.sz + sz) / 2 - 1);
     const lines = []; let moved = 0, folded = 0;
     const ring = (p, h) => {
-      for (const f of [1, 1.6, 2.3]) {
+      for (const f of [1, 1.6, 2.3, 3.1, 4]) { // (the last two only matter where a turned map has crowded a town's trade row)
         const R = ((h.sz + p.sz) / 2 + 5) * f;
         for (const a of SPREAD_A) { const x = h.x + Math.cos(a) * R, y = h.y + Math.sin(a) * R; if (!hit(x, y, p.sz)) return [x, y]; }
       }
       return null;
     };
     for (const p of pins) {
-      const h = !p.fixed && hit(p.x, p.y, p.sz);
+      // (a town's trade row keeps its place unless the turned map has put it on another place's sign or another row: then it steps aside too)
+      const h = (!p.fixed || p.trade) && hit(p.x, p.y, p.sz);
       if (!h) { placed.push(p); continue; }
-      const steps = p.r >= STEPS || h.me, at = steps ? ring(p, h) : null;
+      const steps = p.r >= STEPS || h.me || h.e._m?.ax != null, at = steps ? ring(p, h) : null;
       if (at) {
         lines.push([p.x, p.y, at[0], at[1]]);
         p.x = at[0]; p.y = at[1]; p.e._x = p.x; p.e._y = p.y; moved++; placed.push(p);
         p.e.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
         continue;
       }
-      if (h.me || h.e._m?.ax != null) { placed.push(p); continue; } // (nothing folds into her arrow or into a shop in its row)
+      if (h.me || p.trade || h.e._m?.ax != null) { placed.push(p); continue; } // (nothing folds into her arrow or into a shop in its row)
       p.e._fold = h.e; h.e._n++; (h.e._folds ||= []).push(p.e); folded++;
     }
     for (const e of M.els) {
@@ -2522,8 +2538,8 @@ export function createUI(root) {
   }
   function placePop() {
     const M = map, e = M.els.find((x) => x._m === M.popFor); if (!e) return hidePop();
-    const sw = M.iw * M.s, sh = M.ih * M.s;
-    const x = e._x ?? M.ox + e._uv[0] * sw, y = e._y ?? M.oy + e._uv[1] * sh; // (where it is drawn: mapArrange may have stepped it aside)
+    const [ux, uy] = M.at(e._uv[0], e._uv[1]);
+    const x = e._x ?? ux, y = e._y ?? uy; // (where it is drawn: mapArrange may have stepped it aside)
     const pw = M.pop.offsetWidth, ph = M.pop.offsetHeight;
     let left = clamp(x - pw / 2, 6, M.vw - pw - 6), top = y - ph - 30;
     if (top < 6) top = y + 28;
@@ -2563,9 +2579,9 @@ export function createUI(root) {
   ui.mapPlayer = (p) => {
     const M = map, e = M?.playerEl; if (!e || !e.isConnected || !p) return;
     M.opts.player = p; e._m = p; e._uv = toUV(p); M.showXZ?.();
-    e._x = M.ox + e._uv[0] * M.iw * M.s; e._y = M.oy + e._uv[1] * M.ih * M.s;
+    [e._x, e._y] = M.at(e._uv[0], e._uv[1]);
     e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`;
-    const pa = e.querySelector('.pa'); if (pa) pa.style.transform = `rotate(${(Math.PI - (p.angle ?? p.facing ?? Math.PI)).toFixed(3)}rad)`;
+    const pa = e.querySelector('.pa'); if (pa) pa.style.transform = `rotate(${(Math.PI - (p.angle ?? p.facing ?? Math.PI) + VIEW_YAW).toFixed(3)}rad)`;
   };
   ui.closeMap = () => {
     const M = map; if (!M) return;

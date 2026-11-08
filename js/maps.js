@@ -9,6 +9,7 @@
 import * as T from './terrain.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
+import { VIEW_YAW } from './view.js';
 import { onIsle, isleCentre, ISLE } from './startisle.js';
 
 const N = 1024;                 // world map raster
@@ -289,15 +290,15 @@ export class WorldMap {
     if (!ui.updateMinimap) return;
     // the gold star goes where V must go right now (the story step or the followed quest), else to the chapter's goal
     const gt = g.guideTarget?.(), gm = gt ? { id: 'guide', kind: 'story', x: gt.x, z: gt.z, next: true, known: true } : null;
-    if (realm) { ui.updateMinimap({ image: null, bounds: { x0: pos.x - 100, z0: pos.z - 100, x1: pos.x + 100, z1: pos.z + 100 }, player: { x: pos.x, z: pos.z, facing }, radius: 70, markers: gm ? [gm] : [], rotate: 0 }); g.partyMap?.drawMini(ui.minimapCanvas, pos, 0, 70, realm, facing); return; } // (online only: party members in this same realm)
+    if (realm) { ui.updateMinimap({ image: null, bounds: { x0: pos.x - 100, z0: pos.z - 100, x1: pos.x + 100, z1: pos.z + 100 }, player: { x: pos.x, z: pos.z, facing }, radius: 70, markers: gm ? [gm] : [], rotate: 0 }); g.partyMap?.drawMini(ui.minimapCanvas, pos, VIEW_YAW, 70, realm, facing); return; } // (online only: party members in this same realm)
     if (!this.isle.done && !this.isle.building && this.isleShown()) this.startIsleBuilding(); // (Roy 07.11: the island's map painted while she is there, ready when she opens it)
     this.composeLocal(pos.x, pos.z);
-    // the minimap turns with the camera so "up" on it is "up" on screen
+    // the minimap is turned by the camera's yaw (view.js, fixed) so "up" on it is "up" on screen: the way W walks
     // (the followed quest's mark rides the rim from any distance, like the story's star: round 22)
     let near = this.markers().filter((m) => m.next || m.qnext || Math.abs(m.x - pos.x) < 400 && Math.abs(m.z - pos.z) < 400);
     if (gm) near = near.filter((m) => !m.next).concat(gm);
     ui.updateMinimap({ image: this.local, imageVersion: this.localVer, bounds: this.localB, player: { x: pos.x, z: pos.z, facing, angle: facing }, radius: 80, markers: near, rotate: 0 });
-    g.partyMap?.drawMini(ui.minimapCanvas, pos, 0, 80, null, facing); // online only (js/online/social/partymap.js): my party's members, on their spot or on the rim
-    g.waypoint?.drawMini(ui.minimapCanvas, pos, 0, 80); // round 33: V's own mark, on its spot or on the rim
+    g.partyMap?.drawMini(ui.minimapCanvas, pos, VIEW_YAW, 80, null, facing); // online only (js/online/social/partymap.js): my party's members, on their spot or on the rim
+    g.waypoint?.drawMini(ui.minimapCanvas, pos, VIEW_YAW, 80); // round 33: V's own mark, on its spot or on the rim
   }
 }

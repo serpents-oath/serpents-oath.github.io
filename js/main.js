@@ -108,7 +108,6 @@ import { EQUIP_TEXT } from './catalog.js';
 import * as SAT from './satchel.js'; // Roy 29.10: the satchel's slots per tab (48, rows bought up to 96)
 import { translateSettingsRow } from './online/translate.js'; // Roy 30.10: spontaneous translation (online only)
 import { installFx2d } from './fx2d.js'; // FX2D: the hand-drawn 2D effect layer over the skills (on by default, prefs fx2d)
-import { VIEW_YAW } from './view.js'; // the default camera yaw (north up the screen; docs/orientation.md)
 import { skillsV2On } from './skillsv2/flags.js'; // SKILLS V2: the switch (off by default; Documentation/skills-v2/MIGRATION.md)
 
 const canvas = document.getElementById('view');
@@ -135,7 +134,7 @@ const g = {
   waiters: [], updaters: [], interactables: [], cutscene: false, freeze: false, paused: true, time: 0, state: 'title',
   cam: {
     mode: 'follow', pos: new THREE.Vector3(), look: new THREE.Vector3(), tPos: new THREE.Vector3(), tLook: new THREE.Vector3(),
-    k: 4, shake: 0, locked: false, yaw: VIEW_YAW, yawCur: VIEW_YAW, pitch: .98, zoom: ZOOM_OUT, autoZoom: 1, // round 33 (Roy): a game starts as far out as the wheel goes
+    k: 4, shake: 0, locked: false, yaw: Math.PI / 4, yawCur: Math.PI / 4, pitch: .98, zoom: ZOOM_OUT, autoZoom: 1, // round 33 (Roy): a game starts as far out as the wheel goes
   },
   flashV: 0, fadeV: 0, fadeTarget: 0, fadeSpeed: 2, fx: null, markTarget: null, cloud: false, speakers: {}, extraRigs: [],
   stage: 0, discovered: new Set(), flags: {},
