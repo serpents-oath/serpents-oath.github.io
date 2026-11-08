@@ -20,6 +20,7 @@ import { isOnline } from './mode.js';
 import { sightOf, HP_MUL, provoke, angry, leashOf } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES); monsters' HP x1.5 (HP_MUL)
 import { MV, groundVel, turnStep, kOf } from './movement.js'; // Movement V2 (docs/movement/): the ground velocity's and the heading's feel; ?mv2=0 gives the old lines back
 import { markPass } from './mobmarks.js'; // Roy 3.11: the monsters a kill / hunt quest asks for are marked
+import { KB, configFor, decide as kbDecide, speedFor as kbSpeed, count as kbCount } from './knockback.js'; // Maple-style monster knockback (Roy 08.11): the threshold rules, one pure module
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -28,6 +29,10 @@ let COL_T = 0; // Roy 07.11: each foe's own key for its columns of numbers (ui.j
 const TELE_STATES = new Set(['leapWind', 'leap', 'rushWind', 'rush', 'windup', 'attack', 'sgChargeWind', 'sgCharge', 'sgAir', 'sgFall']);
 // the stone hoplite's moves it will not break off to copy her roll (mid-charge, crouched to spring, in the air)
 const SG_BUSY = new Set(['sgCharge', 'sgCrouch', 'sgAir', 'sgFall']);
+const KB_BUSY = new Set(['spawn', 'rush', 'leap', 'mimicRoll', 'sgCharge', 'sgCrouch', 'sgAir', 'sgFall', 'sgLand']); // knockback.js: in these a qualifying hit does not move it
+const KB_RECOVER = new Set(['chase', 'windup', 'aim', 'attack', 'leapWind', 'rushWind']); // ...and these are the states a slide gives a beat of recovery to
+const KB_DUST = 6; // dust bursts a tenth of a second at most
+const KB_REDUCED = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' }); // a monster's hit flash
 // round 33 (Roy): after a blow lands V can't be hurt again for this long, so a crowd can't melt her in one moment (Player.damage)
 export const HURT_GRACE = 1;
@@ -1642,8 +1647,12 @@ export class Enemy extends Actor {
     else if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18, tone }); }
     else g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, tone ? { tone } : undefined);
     if (this.petT <= 0) { this.flashT = .09; for (const [m] of this.mats) m.material = WHITE; this.rig.root.userData.rbPause = true; } // (rbPause: the white blink draws the parts as they are, rigbatch.js, so it neither re-merges the rig twice nor leaves its parts unmerged for good)
-    const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); if (!o.tick2 && !o.dot) this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb); // (a second tick keeps the first's push; so does a damage-over-time tick)
-    if (!this.T.heavy && !o.dot) { if (!o.mline) this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; } // (a later line flinches it, never hops it again)
+    const a = angTo(from, this.pos);
+    const K = this.kbHit(amount, o); // Maple-style knockback (knockback.js): null with the switch off, then the old two lines below run exactly
+    if (!K) {
+      const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); if (!o.tick2 && !o.dot) this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb); // (a second tick keeps the first's push; so does a damage-over-time tick)
+      if (!this.T.heavy && !o.dot) { if (!o.mline) this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; } // (a later line flinches it, never hops it again)
+    } else this.kbApply(K, a, heavy, o);
     const hy = this.T.hy ?? (this.T.height || 1.8) * .6;
     // v31b (Roy 27.10): the blow's effect sits where the weapon met the body (hitfx.js contactPoint), no flying cubes
     if (!o.dot && g.hitFx) { const B = bladeAt(g, from); g.hitFx.hit(this, from, { heavy, crit: o.crit, amount, wy: B ? B.wy : o.ranged || from?.y == null ? null : from.y + 1, swing: B?.swing }); }
@@ -1658,6 +1667,42 @@ export class Enemy extends Actor {
     if (o.stun) { if (this.feat) this.endFeat(); this.stunT = Math.max(this.stunT, o.stun); this.state = 'chase'; }
     if (this.hp <= 0) this.die(); // (Roy 06.11: no generic kill sound: its own kill groan plays from its death, sound.js enemyDie)
     return true;
+  }
+  // ---- Maple-style knockback (Roy 08.11, js/knockback.js, docs/knockback/). Enemy.damage asks once per resolved hit; online only the
+  // monster's runner moves it (authority.js: a copy's hit is sent on and this runs there), the other pages see the slide in the sync.
+  kbConfig() {
+    const T = this.T, k = this.level + '|' + (this.elite ? 1 : 0) + (this.leader ? 1 : 0);
+    if (this._kbc?.k !== k) this._kbc = { k, c: configFor({ boss: !!(T.boss || T.bossScale || this.boss || this.giant), turret: T.turret, flying: this.flying || T.flying, heavy: T.heavy, mimic: T.mimic, stone: T.stone, height: T.kbH ?? T.height, elite: this.elite, leader: this.leader, level: this.level, kb: T.kb }) };
+    return this._kbc.c;
+  }
+  kbBusy() { return !!(this.feat || this.mabS || this.stunT > 0 || this.hidden || KB_BUSY.has(this.state)); }
+  // null: the switch is off (or this is a copy that only shows the blow); else {fx, why, dist, cfg}
+  kbHit(amount, o) {
+    if (!KB.on) return null;
+    const g = this.g, st = this._kb || (this._kb = { nextOk: -1, n: 0, last: null }), c0 = this.kbConfig();
+    const cfg = this._n?.own === false ? { ...c0, move: false } : c0; // (online, a copy: its runner decides and moves it; here the blow only flashes and flinches it, the slide arrives with the monster sync)
+    const r = kbDecide(cfg, st, { amount, dot: !!o.dot, dead: this.hp <= 0, now: g.time || 0, busy: this.kbBusy(), push: o.push, noKnock: o.knock === 0 && !o.tick2 && !o.mline, k: o.knock, // (a skill's later lines carry knock: 0 so the old shove came once; here every line is tested on its own, the immunity window keeps them from chaining)
+      seed: this.netId || this.type + ':' + this.level });
+    r.cfg = cfg; st.last = { fx: r.fx, why: r.why, at: g.time || 0, amount, th: cfg.th }; kbCount(r);
+    return r;
+  }
+  kbApply(K, a, heavy, o) {
+    const T = this.T, moves = K.fx === 'knockback' || K.fx === 'push';
+    if (K.fx === 'none') return;
+    if (moves) {
+      const v = kbSpeed(K.dist); this.knock.set(Math.sin(a) * v, 0, Math.cos(a) * v);
+      this.kbFx(a, K.dist);
+      // the beat of recovery: the same short stagger a heavy blow gives (it keeps its target, aggro and cooldowns; a move under way, a noStagger body and a feat are left alone)
+      if (!T.noStagger && !this.feat && !this.mabS && KB_RECOVER.has(this.state)) { this.state = 'stagger'; this.t = K.cfg.dur; }
+    }
+    if (K.fx === 'poise') this.flashT = Math.max(this.flashT, .14); // a boss: a longer white blink, nothing else
+    if (!T.heavy) { if (moves && !o.mline) this.vy = heavy ? 5 : 3.2; this.flinch = heavy || K.fx === 'heavy' || moves ? .32 : .22; }
+  }
+  // the dust of the slide: a few puffs at the feet; fewer on the low tier, none for reduced motion, and at most KB_DUST a tenth of a second (a mass AoE)
+  kbFx(a, dist) {
+    const g = this.g; if (!g.hitFx?.scuff || KB_REDUCED()) return;
+    const bk = Math.floor((g.time || 0) * 10); if (g._kbDust?.[0] !== bk) g._kbDust = [bk, 0]; if (g._kbDust[1] >= KB_DUST) return; g._kbDust[1]++;
+    if (g.hitFx?.scuff) g.hitFx.scuff(this, ['#c4b48c', '#8a7d63', '#e0d4b4'], a); // soft dust sprites (hitfx.js), no cubes
   }
   // the blow's sound: o.snd names an impact kind (bash, crush, magic, water...), else the weapon style;
   // the body's material and the weapon's element are layered in, a crit adds its own ring

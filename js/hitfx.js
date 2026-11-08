@@ -254,6 +254,15 @@ export class HitFx {
       this.part({ anchor: e.pos, tex: 'streak', color: SPARK[i % 3], at: new THREE.Vector3(C.x - base.x, C.y - base.y, C.z - base.z), vel: v, g: 8, life: .16 + Math.random() * .08, w: [.25, .1], h: [.05, .03], a: 1, fin: .03, velAng: true, stretch: .045, pow: 1.4, minH: 2, minW: 5 });
     }
   }
+  // Maple-style knockback (entities.js kbFx): a soft scuff of dust at the feet, thrown back along the slide (a = the push's heading). Same
+  // soft glow sprites as dust(), no cubes; fxCount thins it on the low tiers
+  scuff(e, cols, a) {
+    const n = fxCount(5), bx = Math.sin(a + Math.PI), bz = Math.cos(a + Math.PI), r = Math.min(.7, (e.radius || .5) * .8);
+    for (let i = 0; i < n; i++) {
+      const v = new THREE.Vector3(bx * (.5 + Math.random() * .7) + (Math.random() - .5) * .6, .35 + Math.random() * .5, bz * (.5 + Math.random() * .7) + (Math.random() - .5) * .6);
+      this.part({ anchor: e.pos, tex: 'glow', color: cols[i % cols.length], at: new THREE.Vector3((Math.random() - .5) * r, .08, (Math.random() - .5) * r), vel: v, g: -.5, life: .35 + Math.random() * .15, w: [.18, .55], h: [.14, .42], a: .55, fin: .12, pow: 1.2 });
+    }
+  }
   update(dt) {
     const cam = this.g.R?.camera || this.g.camera, tanF = cam ? Math.tan((cam.fov || 30) * Math.PI / 360) : 0, rows = Math.max(90, (globalThis.innerHeight || 720) / 2); // (2 device px a game pixel: render.js LOOK.px)
     for (let i = this.live.length - 1; i >= 0; i--) {

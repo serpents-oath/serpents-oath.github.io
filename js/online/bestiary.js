@@ -581,7 +581,7 @@ export function register({ ETYPES, META, BESTIARY, SPECIES, PLANS, ABIL, FEATS }
     const B = ETYPES[R.b], M0 = META[R.b]; if (!B || !M0 || ETYPES[R.id]) continue;
     const k = scaleOf(R), hum = M0.humanoidness || 0, hk = humK(hum, R.lv), reach = 1 + (k - 1) * .5;
     const T = Object.assign({}, B, {
-      name: R.name, make: makerOf(R, B, SPEC[R.b], PLANS), height: (B.height || 1.8) * k, radius: +((B.radius || .5) * k).toFixed(3), range: +((B.range || 1.8) * reach).toFixed(2),
+      name: R.name, make: makerOf(R, B, SPEC[R.b], PLANS), height: (B.height || 1.8) * k, kbH: B.height || 1.8, radius: +((B.radius || .5) * k).toFixed(3), range: +((B.range || 1.8) * reach).toFixed(2),
       speed: +((B.speed ?? 3.6) * (1 + HUM.speed * hum * hk)).toFixed(2), dmg: +((B.dmg ?? 10) * (1 + HUM.dmg * hum * hk)).toFixed(2),
       fixedLv: R.lv, obBand: R.band, species: R.id, obBody: R.b, // (obBody: what it is built on, for the quests that ask for that kind: quests.js isKind)
     });
