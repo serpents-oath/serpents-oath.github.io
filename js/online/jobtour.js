@@ -219,7 +219,7 @@ export function kindOf(id, job) {
   const T = T1[id] || {}, S = SKILLS[id] || {}, tags = S.tags || [], shape = T.shape;
   if (id === 'heal') return 'heal';
   if (id === 'mag_blink') return 'blink';
-  if (id === 'dash') return 'dash';
+  if (id === 'dash' && T.beu) return 'dash'; // (Roy 09.11: Hermes' Stride is a speed blessing now: T1.dash.beu is 0, so it plays as a buff)
   if (id === 'leap') return 'leap';
   if (S.tgt === 'mark' || tags.includes('mark')) return 'mark';
   if (!T.beu || S.tgt === 'self') return 'buff';

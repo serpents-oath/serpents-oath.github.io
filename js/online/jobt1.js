@@ -27,7 +27,8 @@ import { audio } from '../audio.js';
 import { planOf } from '../hitreact.js';
 import { arrowMesh, orbMesh } from './jobmodels.js';
 import { JX } from './jobs.js';
-import { T1, JOB_MUL, OLD_HITS, FREE, STATUS, tierK, manaFor, beuOf } from './jobt1data.js';
+import { T1, JOB_MUL, OLD_HITS, FREE, STATUS, STRIDE, tierK, manaFor, beuOf } from './jobt1data.js';
+import { bless } from '../skillbook.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -402,6 +403,37 @@ export function installJobT1(g, { ui } = {}) {
     PACKS[d.id] = { run: RUN[d.id], icon: ICON[d.id] };
     addCast(d.id, (gg, p, sk, tgt) => { const c = castCatalog(gg, sk.id, tgt, !sk.onMove); if (!sk.onMove) p.castSerial = c.serial; return null; });
     EXTRA_ICONS[d.id] = () => catalogTile(e, ICON[d.id], true);
+  }
+  // ---- Hermes' Stride (`dash`, the winged boot): ONLY speed (Roy 09.11: "not every skill needs to give DMG"). The campaign keeps its dash;
+  // online it is a self blessing cast on the move: no blow, no projectile, no damage number, no hit star. Same id, same slot, same saved
+  // points. Its cooldown and mana are the table's (T1.dash; the mana halving is skillrules.js's, once).
+  const stride = SKILLS.dash;
+  if (stride) {
+    for (const f of ['power', 'range', 'width']) stride[f] = undefined;
+    Object.assign(stride, { speed: STRIDE.speed, time: STRIDE.time, buff: true, onMove: true, anim: 'cast', dur: .4, jobT1: true,
+      desc: L(`מגפי הרמס המכונפים: מהירות הריצה שלך גבוהה ב־${Math.round(STRIDE.speed * 100)}% למשך ${STRIDE.time} שניות. הכישור נותן מהירות בלבד: בלי נזק ובלי פגיעה.`,
+        `Hermes' winged boots: you run ${Math.round(STRIDE.speed * 100)}% faster for ${STRIDE.time} s. It gives speed only: no damage and no hit.`,
+        `Las botas aladas de Hermes: corres un ${Math.round(STRIDE.speed * 100)} % más rápido durante ${STRIDE.time} s. Solo da velocidad: sin daño y sin golpe.`) });
+    let trail = null;
+    addCast('dash', (gg, p, sk) => {
+      let done = false;
+      return (dt, k) => {
+        if (done || k < .25) return; done = true;
+        const fx = gg.skillFx, H = gg.hero; if (!fx || !H) return;
+        bless(gg, 'stride', { speed: sk.speed }, sk.time, '#ffd24a', t(L(`+${Math.round(sk.speed * 100)}% מהירות`, `+${Math.round(sk.speed * 100)}% speed`, `+${Math.round(sk.speed * 100)} % velocidad`)));
+        fx.ring(p.pos, { r0: .3, r1: 1.7, color: '#ffd24a', life: .4 });
+        fx.windTrail(p, .7, { color: '#ffd24a', deep: '#6a4a9a' });
+        gg.fx.spawn(new THREE.Vector3(p.pos.x, p.pos.y + .2, p.pos.z), 14, { colors: ['#ffd24a', '#fff2b0', '#6a4a9a', '#2a1a40'], speed: 2.6, gravity: -1, life: .6, size: .1, spread: .5 });
+        if (trail) trail.t = 1e9; // (a recast replaces the old trail)
+        const last = p.pos.clone(); let acc2 = 0;
+        trail = fx.add(null, sk.time, (e, kk, d2) => { // gold and shadow dust shed at her heels while the blessing lasts and she moves
+          if (p.dead || !fx.buffs?.some((b) => b.id === 'stride')) return false;
+          const moved = last.distanceTo(p.pos); last.copy(p.pos);
+          if (moved > 0.01 && (acc2 += d2) > .05) { acc2 = 0; gg.fx.spawn(new THREE.Vector3(p.pos.x, p.pos.y + .15, p.pos.z), 2, { colors: ['#ffd24a', '#fff2b0', '#6a4a9a'], speed: .5, gravity: -.4, life: .5, size: .09, spread: .3 }); }
+          return true;
+        });
+      };
+    });
   }
   // ---- the old ones: remembered as they are, re-numbered as she plays (refresh)
   for (const id of Object.keys(T1)) if (!NEW_BY[id]) remember(id);

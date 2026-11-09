@@ -68,7 +68,7 @@ export const MASTERY = {
   2: { fangsCd: 1, backstabAny: true }, // Son of Shadows: Backstab counts as "behind" against a stunned, rooted or marked foe; Viper's Bite -1 s
   3: { ambush: .8, poisonStacks: 3, thievesLuck: 2 }, // Daughter of Night: ambush +80%; your poisons stack to 3; after an evade the next blow within 2 s crits
   4: { poison: .10, stepCd: 2 }, // Shade of Erebus: every poison +10%; Triple Shadowstep -2 s
-  5: { lowTier: .15, dashCharges: 2 }, // Hand of Hermes: the skills of jobs 1-2 +15% BEU; Hermes' Stride has 2 charges
+  5: { lowTier: .15, dashCharges: 2 }, // Hand of Hermes: the skills of jobs 1-2 +15% BEU; (dashCharges: unused since 09.11, Hermes' Stride is a speed blessing, rogue.js tickCds)
 };
 // 12.1: stealth (monsters do not see her; a blow breaks it) and the ambush (the first blow out of it: +50%, a sure critical)
 export const STEALTH = { ambush: .5, heist: 2, cloak: 3, smoke: 2, smokeR: 6, nyxR: 10, nyxDur: 6 };

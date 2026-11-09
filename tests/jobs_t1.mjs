@@ -152,7 +152,7 @@ if (want('cast') || want('trainer') || want('trials') || want('roads')) {
               const got = e.__log.reduce((a, x) => a + x, 0) + Math.max(0, e.__lost() - (e.__log.raw || 0)); // (a crit counted as a plain blow; the old skills' burns and poisons go straight to its health)
               const out = { got: Math.round(got), n: e.__log.length, ratio: P.want ? +(got / P.want).toFixed(2) : null, moved: +Math.hypot(p.pos.x - P.pos0.x, p.pos.z - P.pos0.z).toFixed(1), cd: +(H.cds[id] || 0).toFixed(1),
                 sunder: s.sunder > t, mark: s.mark > t, expose: !!s.expose && s.expose.until > t, shock: s.shock > t, taunt: s.taunt > t, chill: s.chill?.n || 0, frozen: (e.stunT || 0) > 0 || (e.freezeT || 0) > 0,
-                rooted: !!e.__slow, stolen: H.count('drachma') - P.d0, buff: (e.buffUntil || 0) > t, ember: g.jobT1.T1S.emberUntil > t, ward: g.jobT1.T1S.wardUntil > t, guard: H.stats.guard - P.gd0, fog: !!(g.fogUntil > t || p.hidden || p.invisT > 0 || g.skillCore?.active?.length) };
+                rooted: !!e.__slow, stolen: H.count('drachma') - P.d0, buff: (e.buffUntil || 0) > t, ember: g.jobT1.T1S.emberUntil > t, ward: g.jobT1.T1S.wardUntil > t, guard: H.stats.guard - P.gd0, fog: !!(g.fogUntil > t || p.hidden || p.invisT > 0 || g.skillCore?.active?.length), speedBuff: !!(g.skillFx.buffs || []).find((b) => b.id === 'stride') };
               return out;
             }, id);
             const okDmg = !T.beu || (after.ratio >= .8 && after.ratio <= 1.3);
@@ -165,6 +165,7 @@ if (want('cast') || want('trainer') || want('trials') || want('roads')) {
               case 'arc_backstep_shot': okFx = after.moved > 3; fx = 'hop back'; break;
               case 'arc_ember_arrows': okFx = after.ember; fx = 'ember'; break;
               case 'rog_backstab': okFx = after.expose; fx = 'x2 + expose'; break;
+              case 'dash': okFx = after.speedBuff && after.moved < 1; fx = 'speed only (rogue_speed_skill.mjs)'; break; // Roy 09.11
               case 'rog_cutpurse': okFx = after.stolen > 0 && !after.buff; fx = 'theft + blessing'; break;
               case 'mag_static_bolt': okFx = after.shock; fx = 'shock'; break;
               case 'skill_008': okFx = after.chill >= 1 || after.frozen; fx = 'chill'; break;
