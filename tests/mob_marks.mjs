@@ -7,8 +7,8 @@
 //           player's own quarry; others (a wolf, a boar far outside) are not; a hunt (collect) quest marks its quarry until
 //           she has what it asks; a quest over level 20 marks nothing; a finished step's marks go
 //   draw    all the arrows are one InstancedMesh: one draw call for any number of marks, none with none marked
-//   look    the monsters' HP plate stays 1.6 x .4 m (the +50% was for a party member's bar) drawn at 72 x 18 texels; the name tag is bold, 15 px at 720 lines
-//           and 17 at 1080; online the bar over a player is 72 x 9 (party) / 54 x 6 (others), the name 700 weight
+//   look    the monsters' HP plate stays 1.6 x .4 m (the +50% was for a party member's bar) drawn at 72 x 18 texels; the name tag is bold, 20 px at 720 lines
+//           and 30 at 1080 (names60); online the bar over a player is 72 x 9 (party) / 54 x 6 (others), the name 700 weight
 //   PORT=10810 node tests/mob_marks.mjs [campaign] [online]      (a static server serving this folder on PORT)
 // Prints one line per check and "MOB_MARKS: n passed, m failed"; exits 1 on any failure.
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -110,15 +110,15 @@ async function run(tag, q, online) {
     return { sx: e.bar.scale.x, sy: e.bar.scale.y, tw: e.bar.material.map.image.width, th: e.bar.material.map.image.height, font: E.tagFont(720), font1080: E.tagFont(1080), weight: cs?.fontWeight, size: cs?.fontSize, op: tag?.style.opacity };
   });
   ok(`${tag}: the monsters' HP plate is 1.6 x .4 m, 72 x 18 texels`, look.sx === 1.6 && Math.abs(look.sy - .4) < 1e-9 && look.tw === 72 && look.th === 18, look);
-  ok(`${tag}: the name is bold, 15 px at 720 lines and 17 at 1080`, look.font === 15 && look.font1080 === 17 && (!look.weight || +look.weight >= 700) && (!look.size || look.size === '15px'), look);
+  ok(`${tag}: the name is bold, 20 px at 720 lines and 30 at 1080 (names60; was 15 / 17)`, look.font === 20 && look.font1080 === 30 && (!look.weight || +look.weight >= 700) && (!look.size || look.size === '20px'), look);
   if (online) {
     const css = await page.evaluate(() => {
       const d = document.createElement('div'); d.innerHTML = '<div class="rt-tag party"><b class="rt-name">X</b></div>';
-      (document.getElementById('rt-over') || document.body).appendChild(d);
+      (document.getElementById('rt-over') || document.body).appendChild(d); // (#rt-over carries --nm-fs: overhead.js, entities.js playerFont)
       const n = d.querySelector('.rt-name'), cs = getComputedStyle(n);
       const out = { weight: cs.fontWeight, size: cs.fontSize, stroke: cs.webkitTextStrokeWidth, hpRules: !!document.querySelector('.rt-hp'), hpEl: !!window.__g && !!document.querySelector('#rt-over .rt-hp') }; d.remove(); return out;
     });
-    ok(`${tag}: the name over a player is heavy (800) and 18-20 px with a dark stroke; no HP bar element over players`, +css.weight >= 800 && ['18px', '19px', '20px'].includes(css.size) && parseFloat(css.stroke) >= 2 && !css.hpEl, css);
+    ok(`${tag}: the name over a player is heavy (800) and 20-32 px (names60: 23 at 720 lines; was 18-20) with a dark stroke; no HP bar element over players`, +css.weight >= 800 && parseFloat(css.size) >= 20 && parseFloat(css.size) <= 32 && parseFloat(css.stroke) >= 2 && !css.hpEl, css);
   }
   ok(`${tag}: no page errors`, errors.length === 0, errors.slice(0, 3));
   await ctx.close();

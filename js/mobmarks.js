@@ -10,7 +10,7 @@ import * as THREE from './three.module.min.js';
 import { QARROW_ART as ART, qarrowCanvas } from './questarrow.js';
 import { markBoost, MARKBOOST } from './marks.js'; // Roy 06.11: the starting island up to level 3: the arrows grow and bob more
 
-export const MOBMARK = { far: 60, max: 24, every: .25, size: .9, gap: .62, bob: .07 };
+export const MOBMARK = { far: 60, max: 24, every: .25, size: .9, gap: 1, bob: .07 }; // (gap: names60, .62 -> 1 m: over the larger name box, entities.js tagFont)
 // the arrow, point down: questarrow.js (Roy 06.11: the same arrow marks every quest target that is not a person)
 const MM = { scene: null, mesh: null, goals: [], at: -1e9, list: [], marked: [], boost: false };
 const m4 = new THREE.Matrix4(), vp = new THREE.Vector3(), vs = new THREE.Vector3();
