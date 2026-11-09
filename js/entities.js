@@ -820,10 +820,20 @@ function plate(lvl, elite) {
 // has moved for the frame, so the tags never trail the monsters.
 let BEST = null; import('./bestiary.js').then((B) => { BEST = B.BESTIARY; }).catch(() => {});
 const TAGS = { el: null, pool: [], scene: null }, tagV = new THREE.Vector3(), TAG_NEAR = 9, TAG_FAR = 20, TAG_MAX = 5;
-// Roy 3.11: the name's size from the screen's height (15 px up to 720 lines, 17 at 1080) and its rim: a hard one-pixel
-// outline all round, a second ring on the diagonals' outside and a drop below, so it holds on grass, sand and snow alike
-export const tagFont = (H) => Math.round((15 + Math.round(Math.max(0, Math.min(2, (H - 720) / 180)))) * COMBAT_TEXT_K); // (combat57: x1.4)
+// Roy 3.11: the name's size from the screen's height and its rim: a hard one-pixel outline all round, a second ring on the
+// diagonals' outside and a drop below, so it holds on grass, sand and snow alike.
+// Roy 09.11 (names60: "people's names need to be bigger and more prominent; for proportions see MU Online"): MU draws a
+// name at about 2.8% of the screen's height (12-13 px bold on 480-600 lines) on a dark see-through name box. Here the same
+// share: round(H / 36) px clamped 18..30 (20 at 720 lines, 25 at 900, 30 at 1080; was 15 / 16 / 17), on the same box.
+// The players' names (online/overhead.js) one step larger: round(H / 32) clamped 20..32 (23 at 720, 32 at 1080; was 18-20).
+// A camera that stays at one distance (camhades.js) keeps every character the same size on screen, so a size from the
+// screen's height keeps the name's proportion to the body at any resolution; the clamps guard tiny and huge windows.
+export const tagFont = (H) => Math.max(18, Math.min(30, Math.round(H / 36)));
+export const playerFont = (H) => Math.max(20, Math.min(32, Math.round(H / 32)));
 const TAG_INK = ['1px 0', '-1px 0', '0 1px', '0 -1px', '1px 1px', '-1px 1px', '1px -1px', '-1px -1px'].map((o) => o + ' 0 #140d08').join(',') + ',0 2px 0 #140d08,1px 2px 0 #140d08,-1px 2px 0 #140d08,0 3px 2px rgba(8,5,3,.55)';
+// the colours (names60): a monster's name a pale blood-red (players are near-white, a party member green, a guild gold:
+// style.css .rt-name), an elite's and a group leader's gold, as before
+export const TAG_COLOR = { mob: '#ffb4a4', elite: '#ffd66e' };
 const tagName = (e) => { if (e.title) return t(e.title); const n = BEST?.[e.type]?.name || e.T.name || e.B?.name; return n ? t(n) : ''; }; // round 33: a leader's title
 function hookTags(g) {
   if (TAGS.scene === g.scene || !g.scene || typeof document === 'undefined') return;
@@ -856,17 +866,19 @@ function tagPass(g, cam) {
       const top = e.pos.y + (e.hop || 0) + ((e.T.height || 2) + (e.rig.lift || 0)) * (e.elite ? 1.25 : 1) * (e.boss ? 1.2 : 1) + (e.bar?.visible ? PLATE.lift + PLATE.sy / 2 + .07 : .5); // (Roy 3.11: over the larger plate)
       tagV.set(e.pos.x, top, e.pos.z).project(cam); if (tagV.z > 1 || tagV.z < -1) continue;
       const x = (tagV.x * .5 + .5) * W, y = (-tagV.y * .5 + .5) * H; if (x < -60 || x > W + 60 || y < 0 || y > H + 20) continue;
-      const w = name.length * cw + 18, box = [x - w / 2, y - fs - 4, x + w / 2, y];
+      const w = name.length * cw + 22, box = [x - w / 2, y - fs * 1.1 - 6, x + w / 2, y]; // (the name box: the text, 8 px each side, 5 above and below)
       if (used.some((u) => box[0] < u.b[2] && box[2] > u.b[0] && box[1] < u.b[3] + 2 && box[3] + 2 > u.b[1])) continue; // on top of a nearer one
       if (used.some((u) => u.name === name && Math.hypot(u.x - x, u.y - y) < 150)) continue; // a pack wears its name once
-      used.push({ e, d, x, y, name, b: box });
+      // (names60) on a nearer player's name box (online/overhead.js g.nameBoxes): shown, dimmed
+      const pb = g.nameBoxes, dim = !!pb?.length && pb.some((u) => u[4] < d && box[0] < u[2] && box[2] > u[0] && box[1] < u[3] && box[3] > u[1]);
+      used.push({ e, d, x, y, name, b: box, dim });
     }
   }
   levelPass(g, cam);
   markPass(g, cam, on, PLATE.lift + PLATE.sy / 2); // (Roy 3.11: the arrow over a monster a quest asks for, mobmarks.js)
   for (let i = 0; i < Math.max(used.length, TAGS.pool.length); i++) {
     let s = TAGS.pool[i];
-    if (!s) { if (i >= used.length) break; s = document.createElement('span'); s.dir = 'auto'; s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform,opacity;text-shadow:' + TAG_INK; TAGS.el.appendChild(s); TAGS.pool.push(s); }
+    if (!s) { if (i >= used.length) break; s = document.createElement('span'); s.dir = 'auto'; s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform,opacity;padding:2px 8px 3px;border-radius:3px;background:rgba(14,9,6,.6);box-shadow:0 0 0 1px rgba(14,9,6,.35);-webkit-text-stroke:2px #140d08;paint-order:stroke fill;text-shadow:' + TAG_INK; TAGS.el.appendChild(s); TAGS.pool.push(s); } // (names60: MU's name box, a stroke under the rim)
     const u = used[i];
     if (!u) { if (s.style.display !== 'none') s.style.display = 'none'; continue; }
     const he = /[֐-׿]/.test(u.name), key = u.name + (u.e.elite || u.e.leader ? '*' : '') + he + ':' + fs;
@@ -876,12 +888,15 @@ function tagPass(g, cam) {
       // blurs at 12 px), with a full one-pixel outline. An elite's and a group's leader's name (with its title) in gold.
       // Roy 3.11 ("make the name read a bit better"): bold, 15 px (17 on a 1080-line screen), a full dark rim with a
       // drop under it (TAG_INK), the parchment a shade brighter, and no longer see-through up close
-      s.style.font = `700 ${fs}px/1 Rubik, sans-serif`;
-      s.style.color = u.e.elite || u.e.leader ? '#ffdf8a' : '#fbf4e2'; s.style.letterSpacing = he ? '0' : '.03em';
+      s.style.font = `800 ${fs}px/1.1 Rubik, sans-serif`;
+      s.style.color = u.e.elite || u.e.leader ? TAG_COLOR.elite : TAG_COLOR.mob; s.style.letterSpacing = he ? '0' : '.03em';
     }
-    s.style.display = '';
-    s.style.opacity = Math.min(1, Math.max(0, (TAG_FAR - u.d) / (TAG_FAR - TAG_NEAR))).toFixed(2);
-    s.style.transform = `translate(${(u.x).toFixed(1)}px, ${(u.y).toFixed(1)}px) translate(-50%, -100%)`;
+    if (s.style.display === 'none') s.style.display = '';
+    // (only what changed is written: names60)
+    const op = (Math.min(1, Math.max(0, (TAG_FAR - u.d) / (TAG_FAR - TAG_NEAR))) * (u.dim ? .3 : 1)).toFixed(2), tr = `translate(${Math.round(u.x)}px, ${Math.round(u.y)}px) translate(-50%, -100%)`;
+    if (s._op !== op) { s._op = op; s.style.opacity = op; }
+    s._d = u.d; // (tests: how far it is)
+    if (s._tr !== tr) { s._tr = tr; s.style.transform = tr; }
   }
 }
 

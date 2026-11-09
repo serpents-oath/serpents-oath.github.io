@@ -232,7 +232,7 @@ ok('4. the pieces are pooled (the same meshes: a fixed number in the scene, a fr
 
 // ======================================================== 5. the name over A on B
 const tagA = await B.page.evaluate((id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); if (!e) return null; const n = e.querySelector('.rt-name'), cs = getComputedStyle(n); return { name: n.textContent, hp: !!e.querySelector('.rt-hp'), size: parseFloat(cs.fontSize), weight: +cs.fontWeight }; }, ID.A);
-ok('5. over A on B: the name, no HP bar, 18 px or more, heavy', tagA && tagA.name === NAME.A && !tagA.hp && tagA.size >= 18 && tagA.weight >= 800, tagA);
+ok('5. over A on B: the name, no HP bar, 20 px or more (names60), heavy', tagA && tagA.name === NAME.A && !tagA.hp && tagA.size >= 20 && tagA.weight >= 800, tagA);
 
 for (const P of [A, B]) ok('no page errors on ' + P.name, P.errors.length === 0, P.errors.slice(0, 2));
 await browser.close(); server.close();

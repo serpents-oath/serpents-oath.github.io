@@ -7,10 +7,16 @@
 //                 reason, only names"): NO life bar over anyone's head any more (a party member's life is in the party frame,
 //                 social/partyframe.js); the monsters' bars are the monsters' own (entities.js)
 //   emblem, guild my own guild's emblem and name (for others both come from the server: players() guild_emblem, guild_name)
-// A guild member shows the emblem before the name and the guild's name after it, small. Over me there is no line at
+// A guild member shows the emblem before the name and the guild's name under it (names60; was after it), small. Over me there is no line at
 // all unless I am in a guild (then my emblem and guild, as the others see them). rt.overhead(character_id) is the tag
 // element itself, to add to.
+// Roy 09.11 (names60: "people's names need to be bigger and more prominent; for proportions see MU Online"): the name in a
+// dark see-through name box (MU's), near-white, sized from the screen's height (entities.js playerFont: 22-23 px at 720
+// lines, 32 at 1080; set as --nm-fs on the layer on a resize only), the guild on its own gold line under it. In a crowd a
+// farther name that would sit on a nearer one is dimmed (.dim), never moved: me, my party and anyone speaking come first.
+// The box's size is measured once per change of its text (no layout read per frame).
 import * as THREE from '../three.module.min.js';
+import { playerFont } from '../entities.js';
 
 // an emblem only as a base64 PNG data URL (it goes into a CSS url())
 const okEmblem = (u) => (typeof u === 'string' && u.length <= 56000 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(u) ? u : null);
@@ -52,12 +58,16 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
     return tag(cid === rt.meId() ? 'me' : cid).el;
   }
 
+  try { document.fonts?.ready?.then(() => { for (const T of tags.values()) T.bm = false; }); } catch { /* */ } // (measured before the font came: again)
   const hide = (T) => { if (T.off !== true) { T.off = true; T.el.hidden = true; } };
+  let fsH = -1, fs = 0;
+  const shownT = [], boxes = []; // boxes: [left, top, right, bottom, metres from me] of the names shown in full
   function update() {
     const cam = g.R?.camera, W = innerWidth, H = innerHeight, list = rt.players(), now = performance.now(), me = g.player;
     if (!cam || !me) { layer.hidden = true; return; }
     layer.hidden = !!(g.cutscene || document.getElementById('pause'));
-    const seen = new Set();
+    if (fsH !== H) { fsH = H; fs = playerFont(H); layer.style.setProperty('--nm-fs', fs + 'px'); } // (a resize only)
+    const seen = new Set(); shownT.length = 0;
     const place = (id, obj, info) => {
       const T = tag(id); seen.add(id);
       // (Perf, Roy 31.10: the root's own place only; updateMatrixWorld() walked the whole rig, ~460 parts, again each frame)
@@ -69,7 +79,8 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
       if (off) { hide(T); return; }
       if (T.off !== false) { T.off = false; T.el.hidden = false; }
       // (only what changed is written: a style write each frame per tag kept the browser restyling the layer)
-      const tr = `translate(${Math.round((v.x * .5 + .5) * W)}px, ${Math.round((-v.y * .5 + .5) * H)}px)`;
+      T.sx = Math.round((v.x * .5 + .5) * W); T.sy = Math.round((-v.y * .5 + .5) * H); T.d = d; shownT.push(T);
+      const tr = `translate(${T.sx}px, ${T.sy}px)`;
       if (T.tr !== tr) { T.tr = tr; T.el.style.transform = tr; }
       const op = d <= OH.fadeFrom ? '' : String(Math.max(0, 1 - (d - OH.fadeFrom) / (OH.hideAt - OH.fadeFrom)).toFixed(2));
       if (T.op !== op) { T.op = op; T.el.style.opacity = op; }
@@ -84,17 +95,42 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
         T.emb.hidden = !emblem; T.emb.style.backgroundImage = emblem ? `url("${emblem}")` : '';
         T.guild.hidden = !guild; T.guild.textContent = guild; T.guild.dir = 'auto';
         T.el.classList.toggle('party', party); T.el.classList.toggle('guilded', !!(emblem || guild));
+        T.party = party; T.bm = false;
       }
+      if (T.bfs !== fs) { T.bfs = fs; T.bm = false; }
     };
     if (me.rig?.root) { const mine = rt.me() || {}; place('me', me.rig.root, { name: mine.name, hp: mine.hp, maxHp: mine.maxHp, guild_emblem: mine.guild_emblem, guild_name: mine.guild_name }); }
     for (const [id, p] of list) { const o = rt.playerEntity(id); if (o) place(id, o, p); }
+    declutter();
     for (const [id, T] of tags) {
       if (T.bubT && now > T.bubT) { T.bubT = 0; T.bub.classList.remove('in'); T.bub.classList.add('out'); setTimeout(() => { if (!T.bubT) T.bub.hidden = true; }, 600); }
       if (!seen.has(id)) { hide(T); if (!list.has(id) && id !== 'me') { T.el.remove(); tags.delete(id); } }
     }
   }
 
+  // a crowd: nearest first (me, my party and a speaker before anyone), a name box that would lie on one already placed is
+  // dimmed; its box measured once per text / size change (T.bw), never per frame
+  function declutter() {
+    for (const T of shownT) {
+      if (!T.bm) { T.bm = true; T.bw = T.line.offsetWidth || 0; T.bh = T.line.offsetHeight || 0; } // (0: the line is not shown: never in the way)
+      T.pri = T.d - (T.el.classList.contains('me') ? 1e4 : 0) - (T.party ? 1e3 : 0) - (T.bubT ? 500 : 0);
+    }
+    shownT.sort((a, b) => a.pri - b.pri);
+    boxes.length = 0;
+    for (const T of shownT) {
+      const hw = T.bw / 2 - 4, h = T.bh - 4; // (a few px of the boxes' rims may touch)
+      let dim = false;
+      if (T.bw && T.bh) {
+        for (const b of boxes) if (T.sx - hw < b[2] && T.sx + hw > b[0] && T.sy - h < b[3] && T.sy > b[1]) { dim = true; break; }
+        if (!dim) boxes.push([T.sx - hw, T.sy - h, T.sx + hw, T.sy, T.d]);
+      }
+      if (T.bubT) dim = false;
+      if (T.dim !== dim) { T.dim = dim; T.el.classList.toggle('dim', dim); }
+    }
+    g.nameBoxes = boxes; // (the monsters' names, entities.js tagPass: one under a nearer player's name is dimmed too)
+  }
+
   rt.hooks.overhead = (cid) => tag(cid === rt.meId() ? 'me' : cid).el;
   rt.hooks.setOverhead = setOverhead;
-  return { update, say, setOverhead, layer, tags, clear() { layer.remove(); tags.clear(); } };
+  return { update, say, setOverhead, layer, tags, clear() { layer.remove(); tags.clear(); if (g.nameBoxes === boxes) g.nameBoxes = null; } };
 }
