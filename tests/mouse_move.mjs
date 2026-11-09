@@ -116,15 +116,15 @@ const long = (p) => p.reduce((s, q, i) => s + Math.hypot(q.x - (i ? p[i - 1].x :
 // 7. the marker's numbers and art
 {
   const T = MK.TIMES;
-  ok('marker: spawn pulse 100-160 ms, linger 300-550 ms, fade 140-220 ms (the brief)', T.spawn >= .1 && T.spawn <= .16 && T.linger >= .3 && T.linger <= .55 && T.fade >= .14 && T.fade <= .22, T);
+  ok('marker (Roy 09.11): ~100 ms pulse in, a quick fade, 250-320 ms in all, no linger and no on-the-way phase', T.spawn >= .09 && T.spawn <= .12 && T.fade >= .15 && T.fade <= .22 && T.spawn + T.fade >= .25 && T.spawn + T.fade <= .32 && T.linger === undefined && T.enRoute === undefined, T);
   ok('marker: ring about 1 m, chevron about 0.8 m (Roy: bigger and golden; ring wider than her 0.9 m footprint on purpose)', MK.SIZE.ring <= 1.1 && MK.SIZE.ring >= .9 && MK.SIZE.chevron <= .8, MK.SIZE);
   const A = MK.CHEVRON_ART; ok('marker: the chevron art is a rectangle of pixels with an ink rim and no stray characters', A.every((r) => r.length === A[0].length && /^[.khyodu]+$/.test(r)) && A.some((r) => r.includes('k')) && A.some((r) => r.includes('h')), A.length + 'x' + A[0].length);
   console.log('      ' + A.join('\n      '));
 }
 // 8. the pref
 {
-  ok('pref: controlMode defaults to wasd (the one constant to flip is prefs.js DEFAULT_CONTROL_MODE)', PF.DEFAULT_CONTROL_MODE === 'wasd' && PF.PREF_DEFAULTS.controlMode === 'wasd');
-  ok('pref: an unknown value falls back to the default, "mouse" is kept', PF.setPref('controlMode', 'banana') === 'wasd' && PF.setPref('controlMode', 'mouse') === 'mouse' && PF.pref('controlMode') === 'mouse' && PF.setPref('controlMode', 'wasd') === 'wasd');
+  ok('pref: controlMode defaults to mouse (the one constant is prefs.js DEFAULT_CONTROL_MODE)', PF.DEFAULT_CONTROL_MODE === 'mouse' && PF.PREF_DEFAULTS.controlMode === 'mouse');
+  ok('pref: an unknown value falls back to the default, "mouse" is kept', PF.setPref('controlMode', 'banana') === 'mouse' && PF.setPref('controlMode', 'wasd') === 'wasd' && PF.pref('controlMode') === 'wasd' && PF.setPref('controlMode', 'mouse') === 'mouse');
 }
 if (process.env.UNIT) { const r = tally(); console.log(`\nunit only: ${r.pass} passed, ${r.fail} failed`); process.exit(r.fail ? 1 : 0); }
 
@@ -173,22 +173,31 @@ const live = async (mode) => {
   const settle = async () => { await ev(() => { __g.clickMove.cancel('test'); __IN.input.keys.clear(); }); await sleep(250); };
 
   // ---- 1. mode on, the click, the walk, the arrival
+  await page.waitForFunction(() => __g.clickMove.on === true, null, { timeout: 30000 }).catch(() => {});
   const st0 = await ev(() => ({ on: __g.clickMove.on, keyMove: __IN.input.keyMove, mode: __PF.pref('controlMode'), ctl: document.body.dataset.ctl }));
   ok(`${tag} ?mouse=1: the mode is on, the keys are off`, st0.on === true && st0.keyMove === false, st0);
   const o1 = await ev(() => { const o = __open(5, 9); return o && { x: o.x, z: o.z, sx: o.s.x, sy: o.s.y }; });
   ok(`${tag} found an open spot on screen to click`, !!o1, o1);
   const p0 = await ev(() => [__g.player.pos.x, __g.player.pos.z]);
+  await ev(() => { const m = __g.clickMove.marker, f = m.show.bind(m); window.__shows = []; m.show = (...a) => { f(...a); __shows.push(m.state()); }; window.__t0 = __g.time; });
   await rmb(o1.sx, o1.sy);
   await sleep(200);
-  const m1 = await ev(() => ({ s: __g.clickMove.stats, dest: __g.clickMove.dest, mk: __g.clickMove.marker.state(), gy: __g.clickMove.dest ? __g.world.ground(__g.clickMove.dest.x, __g.clickMove.dest.z) : null }));
+  const m1 = await ev(() => ({ shown: __shows[0], s: __g.clickMove.stats, dest: __g.clickMove.dest, mk: __g.clickMove.marker.state(), gy: __g.clickMove.dest ? __g.world.ground(__g.clickMove.dest.x, __g.clickMove.dest.z) : null }));
   ok(`${tag} RMB on open ground: one plan, accepted, one destination near the click (within the pixel error)`, m1.s.plans === 1 && m1.s.accepted === 1 && m1.dest && Math.hypot(m1.dest.x - o1.x, m1.dest.z - o1.z) < 1.3, { s: m1.s, d: m1.dest, want: [o1.x, o1.z] });
-  ok(`${tag} the marker is on the ground at the destination (its y = world.ground there, not floating, not buried)`, m1.mk && m1.mk.visible && Math.abs(m1.mk.y - m1.gy) < 1e-4 && Math.abs(m1.mk.x - m1.dest.x) < 1e-6, m1.mk);
+  ok(`${tag} the marker is on the ground at the destination (its y = world.ground there, not floating, not buried)`, m1.shown && m1.shown.visible && Math.abs(m1.shown.y - m1.gy) < 1e-4 && Math.abs(m1.shown.x - m1.dest.x) < 1e-6, m1.shown);
   if (SHOTSON) { await sleep(150); await shot(page, `mouse-marker-${mode}-spawn.png`); }
+  // Roy 09.11: the marker does NOT stay: 0.6 s of game time after the click (she is still walking) it is gone
+  await page.waitForFunction(() => __g.time - __t0 >= .65 || !__g.clickMove.nav.active, null, { timeout: 60000 }).catch(() => {});
+  const gone = await ev(() => ({ dt: +(__g.time - __t0).toFixed(2), nav: __g.clickMove.nav.active, phase: __g.clickMove.marker.phase, vis: __g.clickMove.marker.state().visible, kids: __g.clickMove.marker.U.root.visible }));
+  ok(`${tag} 0.6 s after the click the marker is gone (alpha 0, not visible) while she is still walking`, gone.dt >= .6 && gone.nav === true && gone.phase === 'off' && gone.vis === false, gone);
+  await sleep(1200);
+  ok(`${tag} ... and it stays gone for the whole walk (no dim ring on the way)`, await ev(() => __g.clickMove.marker.state().visible === false && __g.clickMove.marker.phase === 'off'));
   await idle();
   const a1 = await ev(() => ({ p: [__g.player.pos.x, __g.player.pos.z], dest: __g.clickMove.dest, st: __g.clickMove.stats, mk: __g.clickMove.marker.state(), mv: __g.player.anim.moving }));
   const err = Math.hypot(a1.p[0] - o1.x, a1.p[1] - o1.z);
   ok(`${tag} she walked there and stopped within the click's pixel error + arrival radius`, a1.dest === null && a1.st.arrivals === 1 && err < 1.3 + CFG.ARRIVE + .2, { err: +err.toFixed(2), arrivals: a1.st.arrivals });
   await page.waitForFunction(() => __g.clickMove.marker.phase === 'off', null, { timeout: 60000 }).catch(() => {});
+  await page.waitForFunction(() => __g.player.anim.moving === false, null, { timeout: 20000 }).catch(() => {});
   const idle1 = await ev(() => ({ moving: __g.player.anim.moving, sp: Math.hypot(__g.player.vel?.x || 0, __g.player.vel?.z || 0), phase: __g.clickMove.marker.phase, vis: __g.clickMove.marker.state().visible }));
   ok(`${tag} after arriving she is idle (the walk animation is off), the marker has faded out`, idle1.moving === false && idle1.vis === false, idle1);
 
@@ -305,6 +314,24 @@ const live = async (mode) => {
     ok(`${tag} ... and she arrives`, (await ev(() => __g.clickMove.stats.arrivals)) >= 2);
   } else ok(`${tag} found a second far open spot`, false);
   await settle();
+  // Roy 09.11: a click on a monster is the game's own (its sword cursor, no walk order, no marker)
+  await settle();
+  const foeSpot = await ev(() => { const o = __open(5, 9); if (!o) return null; for (const e of [...__g.enemies]) { e.dead = true; e.hp = 0; } __g.enemies = [];
+    const e = __g.spawnEnemy('skeleton', o.x, o.z, { level: 1, spawnFx: false }); e.hp = e.maxHp = 1e9; e.state = 'idle'; e.hidden = false; e.aggro = 0; const f = e.update, fx = e.pos.x, fz = e.pos.z; e.update = function (...q) { const r = f.apply(this, q); this.pos.x = fx; this.pos.z = fz; return r; }; window.__foe = e; __g.storyFight = true; return { x: o.x, z: o.z }; }); // (storyFight: a fight is on, so the town's peace does not hide the sword cursor)
+  if (foeSpot) {
+    const fs = () => ev(() => { const e = __foe, s = __scr(e.pos.x, e.pos.z), up = __scr(e.pos.x, e.pos.z); return { x: s.x, y: s.y - 16, armed: !__g.player.rig?.unarmed }; });
+    let a = await fs(); for (let i = 0; i < 20; i++) { await sleep(500); const b = await fs(); if (Math.hypot(a.x - b.x, a.y - b.y) < .6) { a = b; break; } a = b; }
+    await page.mouse.move(a.x, a.y);
+    await page.waitForFunction(() => document.getElementById('view').classList.contains('hot-foe'), null, { timeout: 30000 }).catch(() => {});
+    const hov = await ev(() => ({ armed: !__g.player.rig?.unarmed, cls: document.getElementById('view').className, st: __g.hover.state }));
+    ok(`${tag} Mouse mode: the sword cursor still shows over a monster (hover.js is unchanged)`, /hot-foe/.test(hov.cls), hov);
+    const f0 = await ev(() => ({ plans: __g.clickMove.stats.plans, acc: __g.clickMove.stats.accepted, spawns: __g.clickMove.marker.spawns, on: __g.clickMove.stats.onTarget || 0 }));
+    await page.mouse.down({ button: 'right' }); await page.mouse.up({ button: 'right' }); await sleep(600);
+    const f1 = await ev(() => ({ plans: __g.clickMove.stats.plans, acc: __g.clickMove.stats.accepted, spawns: __g.clickMove.marker.spawns, on: __g.clickMove.stats.onTarget || 0, nav: __g.clickMove.nav.active, vis: __g.clickMove.marker.state().visible }));
+    ok(`${tag} RMB on a monster: no plan, no walk order, no marker (the click is left to the game)`, f1.plans === f0.plans && f1.acc === f0.acc && f1.spawns === f0.spawns && f1.nav === false && f1.vis === false && f1.on === f0.on + 1, { f0, f1 });
+    await ev(() => { __g.storyFight = false; __foe.dead = true; __foe.hp = 0; __g.enemies = __g.enemies.filter((q) => !q.dead); });
+  } else ok(`${tag} found a spot for the monster`, false);
+  await settle();
   // supersede + throttle: 12 clicks in ~150 ms at 12 different spots; only the last wins, few plans, one marker object
   await sleep(1500);
   const spots = await ev(() => { const r = [], p = __g.player, pr = __CM.worldProbe(__g, p); for (let R = 3; R < 11 && r.length < 12; R += 1) for (let a = 0; a < 360 && r.length < 12; a += 30) { const x = p.pos.x + Math.cos(a * Math.PI / 180) * R, z = p.pos.z + Math.sin(a * Math.PI / 180) * R, s = __scr(x, z); if (pr.stand(x, z) && pr.seg(p.pos.x, p.pos.z, x, z) && s.x > 30 && s.y > 30 && s.x < innerWidth - 30 && s.y < innerHeight - 30 && document.elementFromPoint(s.x, s.y)?.tagName === 'CANVAS') r.push({ x, z, sx: s.x, sy: s.y }); } return r; });
@@ -370,7 +397,7 @@ const liveWasd = async (mode) => {
   const ev = (fn, a) => page.evaluate(fn, a);
   await page.evaluate(HELP);
   const st = await ev(() => ({ on: __g.clickMove.on, keyMove: __IN.input.keyMove, mode: __PF.pref('controlMode') }));
-  ok(`${tag} WASD mode: the click-to-move is off, the keys are on, the pref is wasd`, st.on === false && st.keyMove === true && st.mode === 'wasd', st);
+  ok(`${tag} WASD mode: the click-to-move is off, the keys are on (?mouse=0 pins it; the pref default is mouse)`, st.on === false && st.keyMove === true, st);
   const q0 = await ev(() => [__g.player.pos.x, __g.player.pos.z]); await page.keyboard.down('KeyW'); await page.waitForFunction((q) => Math.hypot(__g.player.pos.x - q[0], __g.player.pos.z - q[1]) > .3, q0, { timeout: 15000 }).catch(() => {}); await page.keyboard.up('KeyW'); await sleep(200);
   const q1 = await ev(() => [__g.player.pos.x, __g.player.pos.z]); const d = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]);
   ok(`${tag} holding W moves her ${d.toFixed(2)} m (as always; the headless page runs at about 2 fps)`, d > .15, d);
@@ -388,10 +415,11 @@ const liveWasd = async (mode) => {
 // a mode switch through the pref (no ?mouse override): held Guard released, destination dropped, no stale button
 const liveSwitch = async (mode) => {
   const tag = `[${mode} switch]`;
-  const { page, ctx, errors } = await openGame(browser, PORT, { mode, lvl: 30, q: '&god=1&hour=11&rain=0', w: 960, h: 540, label: mode + '-switch' });
+  const { page, ctx, errors } = await openGame(browser, PORT, { mode, lvl: 30, q: '&mouse=pref&god=1&hour=11&rain=0', w: 960, h: 540, label: mode + '-switch' });
   await quiet(page); await page.evaluate(HELP);
   const ev = (fn, a) => page.evaluate(fn, a);
-  ok(`${tag} no override: default is WASD (the constant)`, (await ev(() => __g.clickMove.on)) === false && (await ev(() => __PF.pref('controlMode'))) === 'wasd');
+  ok(`${tag} no override: the default is Mouse (the constant)`, (await ev(() => __g.clickMove.on)) === true && (await ev(() => __PF.pref('controlMode'))) === 'mouse');
+  await ev(() => __PF.setPref('controlMode', 'wasd')); await sleep(400);
   await page.mouse.move(480, 200); await page.mouse.down({ button: 'right' }); await sleep(300);
   ok(`${tag} WASD: RMB held raises the guard`, (await ev(() => __IN.input.blockHeld)) === true);
   await ev(() => __PF.setPref('controlMode', 'mouse')); await sleep(400);

@@ -36,3 +36,7 @@ Not exercised live: **refusal of a click on deep water** (from the shore in Elai
 ## Not run
 
 The known master failures listed in the brief (online_mobs "scale", online_bestiary section 5, jobs_places Elaia shelves, mapicons crowded-Elaia, worldlife "scene updaters cost", skills_combat 4 BEU fails, online_balance stalker 292 vs 289) were not run; this change touches none of those areas (no server, mob, balance or world data). No test was run on a real touch device, with a real gamepad, or in a real (non-headless) browser. The reduced-motion path is covered by number checks, not by a screenshot.
+
+## mouse50 (marker leaves at once; monsters keep their click)
+
+Run on branch mouse50: `tests/mouse_move.mjs` 132/0 (about 2 fps headless, polling waits); movement_v2 36/0; r33_cursor 19/0; gamepad 121/0; mouse_aim 26/1 (the one failure, 'keyboard: the nearest foe is auto-targeted', is the known master failure); nopause was not rerun. Checks added to `tests/mouse_move.mjs`: the checks added to `tests/mouse_move.mjs`: the marker is gone (not visible) 0.6 s of game time after the click while she is still walking and stays gone; the sword cursor shows over a monster in Mouse mode; RMB on a monster makes no plan, no walk order and no marker. The default-pref checks now expect `mouse`.

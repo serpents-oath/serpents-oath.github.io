@@ -108,10 +108,25 @@ export class ClickMove {
     if (!this.on) return false;
     this.stats.clicks++;
     if (!this.gate(e)) return true;
+    if (this.targetUnder(e.clientX, e.clientY)) { this.stats.onTarget = (this.stats.onTarget || 0) + 1; return false; } // Roy 09.11: on a monster or a person the click is the game's own (its normal cursor, the Guard as in WASD mode): no walk, no marker
     this.rmbDown = true; this.holdT = performance.now();
     const v = this.thr.offer(performance.now(), { x: e.clientX, y: e.clientY });
     if (v) this.moveTo(v.x, v.y); else this.stats.throttled++;
     return true;
+  }
+  // a foe or a talkable person under the pointer: hover.js's own answer (the sword / speech-bubble cursor), or, when that has not looked yet
+  // (unarmed, a stale frame), a foe whose body is within ~34 px of the point on the screen
+  targetUnder(cx, cy) {
+    const g = this.g, h = g.hover;
+    if (h && (h.state === 'foe' || h.state === 'npc') && h.who && Math.hypot((h.mx ?? cx) - cx, (h.my ?? cy) - cy) < 40) return h.who;
+    const cam = g.R?.camera, r = this.canvas.getBoundingClientRect(); if (!cam || !r.width) return null;
+    const p = g.player.pos, v = this.v3 || (this.v3 = new THREE.Vector3());
+    for (const e of g.enemies || []) {
+      if (e.dead || e.hidden || e.noAim || e.state === 'spawn' || e.rig?.root?.visible === false || Math.abs(e.pos.x - p.x) > 40 || Math.abs(e.pos.z - p.z) > 40) continue;
+      v.set(e.pos.x, (e.pos.y || 0) + .8 * (e.scale || 1), e.pos.z).project(cam);
+      if (Math.hypot(r.left + (v.x + 1) / 2 * r.width - cx, r.top + (1 - v.y) / 2 * r.height - cy) < 34) return e;
+    }
+    return null;
   }
   // screen point -> the terrain point under it (the active camera's ray over the canvas's own rectangle: scale and DPI cancel out)
   pick(cx, cy) {

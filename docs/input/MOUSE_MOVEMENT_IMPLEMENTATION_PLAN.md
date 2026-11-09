@@ -4,7 +4,7 @@ Roy 08.11. Audit: `MOUSE_MOVEMENT_AUDIT.md`. Keys: `KEYBIND_CONFLICT_MATRIX.md`.
 
 ## Design in one paragraph
 
-A new pref `controlMode` (`'wasd'` default | `'mouse'`) is a **movement scheme of the Mouse and keyboard control mode**. In `'wasd'` nothing new
+A new pref `controlMode` (`'mouse'` default since Roy 09.11 | `'wasd'`) is a **movement scheme of the Mouse and keyboard control mode**. In `'wasd'` nothing new
 runs. In `'mouse'`: WASD/arrows stop walking her; a **right-click (single press) on the ground** is `MoveTo`. The click is picked on the
 **terrain height function**, validated (small snap only), planned (straight walk, else one bounded A*), then **followed by feeding the
 game's own walk** (`ctl.move`) every frame, so Movement V2's acceleration, turning, sprint (Left Shift), rolls (Space), wading, slope
@@ -30,7 +30,7 @@ No server, SQL, message, save-format, key-table or BUILD_ROUND change. The camer
 
 - **Player:** Settings > Controls > *Movement: WASD / Mouse (right-click to move)*; persisted in `so_prefs.controlMode`.
 - **One page (tests):** `?mouse=1` (on) / `?mouse=0` (off) override the pref. `?mousehold=1` turns on RMB-hold retargeting (<= 4 Hz; off by default).
-- **The default:** `js/prefs.js` `DEFAULT_CONTROL_MODE = 'wasd'`. Flip that one constant to `'mouse'` once Roy has tried it (a stored choice still wins).
+- **The default:** `js/prefs.js` `DEFAULT_CONTROL_MODE = 'mouse'` (flipped by the coordinator after Roy tried it). Set it back to `'wasd'` to roll back (a stored choice still wins).
 - **Roll back:** pick WASD (instant, no reload), or leave the constant. `?mouse=0` forces it.
 
 ## Click-to-move rules
@@ -53,7 +53,7 @@ The reference (`skillrefs/Golden_Amber_Destination_Marker.png`, untouched) is a 
 - the **chevron**: a hand-built pixel sprite (`CHEVRON_ART`, 11 x 10 cells, nearest-neighbour), two stacked V's in marks.js's gold palette (`#fff1a0 #ffd23e #f7a823 #d9711a #9c3f1c`, ink `#7a3418`), lit on the left arm, shaded on the right, with the quest arrow's ink rim; it points down into the spot and **is 0.6 m wide and hovers 0.3 m** above it with a tiny bob;
 - the **rings**: a 16 x 16 pixel texture (an outer ring of eight dashes with dim studs in the gaps, an inner ring, a faint amber floor, a four-point glint) on a **terrain-conforming patch**: 8 x 8 quads, every vertex at `world.ground + 4 cm`, so it is neither floating nor buried on a slope; polygon-offset against z-fighting;
 - **size**: ring 1.07 m across, chevron 0.8 m wide (bigger and brighter at Roy's request);
-- **timeline**: spawn pulse **130 ms** (grows a little past size and settles) -> linger **420 ms** at full strength -> the chevron eases out and a **dim ring stays** under the spot while she is still on her way -> **fade 180 ms** on arrival, cancel or a replacing click (the same instance restarts). Reduced motion (`prefers-reduced-motion`; the game has no pref of its own): no pulse, no bob, the same fades;
+- **timeline** (Roy 09.11: the marker must NOT stay after a click): spawn pulse **100 ms** (grows a little past size and settles) -> quick fade-away **200 ms** -> gone; about 300 ms in all. There is no linger and no dim "on the way" ring: it is never visible while she walks, and arrival or a cancel hides it at once. The same pooled instance restarts on a new click. Reduced motion (`prefers-reduced-motion`; the game has no pref of its own): no pulse, no bob, the same fade;
 - **one pooled instance** (a group of 2 children) + one pooled refusal cue; never more objects however many clicks. It is purely local: it makes no network traffic.
 
 ## Settings UI and notice
@@ -67,8 +67,13 @@ Settings > Controls (in the game, not on the home screen: its picture is laid ou
 3. In Mouse movement mode the right button on the canvas moves her; on another player (online) it still opens the player menu.
 4. Mounts and boats still steer with the keys in Mouse mode.
 
-With the default (`'wasd'`) nothing in the game behaves differently, apart from one added Settings row.
+With `'wasd'` selected nothing in the game behaves differently, apart from one added Settings row.
 
 ## Left out
 
 Click-to-move for mounts / boats / flight; click-to-attack or click-to-interact (LMB untouched); a persistent path preview line; a hotbar for Mouse4/5; storing the Guard binding as a separate profile in the key table (not needed: it is unchanged); a settings option for the arrival radius; touch / pad (unchanged); a navmesh; moving the default (Roy decides).
+
+
+## Clicks on a monster or a person (Roy 09.11)
+
+Only empty walkable ground gets the walk and the marker. In Mouse mode `ClickMove.targetUnder()` asks hover.js (the same answer the sword / speech-bubble cursor uses, `hover.state` foe / npc) and, when that has not looked yet (unarmed, a stale frame), checks for a foe within ~34 px of the click on the screen. If there is one, the hook returns false: no plan, no marker, and the right button goes on as in WASD mode (the game's own handling; the cursor over a monster is unchanged because hover.js is untouched). Online, RMB on another player still opens the player menu first (capture phase).
