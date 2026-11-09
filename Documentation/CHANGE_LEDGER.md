@@ -3,6 +3,14 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-09 — The bar takes everything by drag and drop (branch `hotbar51`, from master `babea91`)
+- **Roy (09.11):** skills, potions and everything usable must be DRAGGABLE, onto the keyboard view when it is open and onto the bar's own slots (to swap); reset potions must not go on the bar; the system keys (roll and the like) too.
+- **Audit:** `docs/hotbar/00_AUDIT.md` (the bar was skill places + two fixed potion keys; keys.js table; click-to-lift keyboard window; the satchel's own toss/equip drag; nothing else draggable).
+- **Changed:** new `js/dragdrop.js` (one pointer-events layer: sources/targets registry, ghost, lit targets, Escape, touch hold, shake + tip "Cannot be placed on the bar", he/en/es), new `js/quickbar.js` (quick slots `g.flags.quick`, actions `quickN` in keys.js, rules for what may go on the bar, drops onto slots and keys), `ui.js` (quick slots row + "+" slot while dragging, data-bz targets, skill-window/bar sources, the satchel's drag hands items to the same targets, Escape in it, "Put on a key" button in Use), `keyboard.js` (caps/chips/mini bar drag, "All actions" list, bar mirror), `main.js` (wiring, quick keys, pinned potion), `keys.js`, `style.css`.
+- **Persistence:** no schema change: quick slots ride `flags` in the world save (campaign slot, online character world), their keys the existing `keys` table; skills stay in `hero.slots`.
+- **Rule zero:** (1) the keys window grew two sections (the bar, all actions) and its keyboard shrinks a little on short screens; (2) HUD gets a hidden "+" slot (shown only while dragging); (3) a draught dropped on the HP/MP key's slot pins the tier that key drinks (default unchanged); (4) Escape now puts back a dragged satchel card. Touch layout untouched (no bar there).
+- **Verification:** `tests/hotbar_drag.mjs` campaign 60/60, online 60/60, persist 6/6, no page errors. Existing suites: potions, shop_sell, settings_v2, inv_use, mouse_move (132/132), gamepad (121/121) pass; skills_cd 25/26 (online `dash (buff) power undefined`, the rogue stride skill from the base, not touched here); r33_inv exceeds 280 s (also on master, no result). Previews `previews/hotbar-*.png`.
+
 ## 2026-11-09 — Weapon looks (MapleStory / MU style) and the new item card (branch `weap49`, from master `dcbac8b`)
 - **Roy (09.11, SUPER CRITICAL):** the rogue's extra weapon bought with the dagger was not understood; the weapon explanations are weak; all weapons look the SAME, even within a type, unlike MapleStory / MU Online.
 - **Cause (`docs/weapons/00_AUDIT.md`):** one hand-made model per base for its whole level window and all grades (21 one-handed-sword bases = 21 looks for 1794 items), and the card listed only stats.

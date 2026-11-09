@@ -7,7 +7,7 @@ import * as I18N from './i18n.js';
 import { input, consume, moveKey } from './input.js';
 import { isOnline } from './mode.js';
 import { QARROW_ART, QARROW_PAL } from './questarrow.js'; // Roy 06.11: the quest arrow on the maps
-import { keys as KEYS, actionKey } from './keys.js';
+import { keys as KEYS, actionKey, keyLabel } from './keys.js';
 import { audio } from './audio.js';
 import { CRIT_BASE, itemOf, itemLevel } from './weapons.js';
 import { GRADES, gradeIndex } from './progress.js';
@@ -18,6 +18,7 @@ import { SKILLS, ITEMS } from './weapons.js';
 import { TIERS as POTION_TIERS, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
+import { DND, DX } from './dragdrop.js'; // Roy 09.11: one drag-and-drop layer for the bar, the keys, the skills and the satchel
 import { VIEW_YAW } from './view.js'; // the maps are turned by the camera's yaw (docs/orientation.md)
 import { padContinue } from './padui.js'; // Roy 05.11: the dialogue's "A to continue" with the controller's own button
 import { weaponCard, GROUP as WC_GROUP, REACH as WC_REACH } from './weaponcard.js'; // Roy 09.11 (weapon looks): the item card's type line, style title, flavour and off-hand rule
@@ -1142,7 +1143,7 @@ export function createUI(root) {
   root.innerHTML = '';
 
   // ---------------- HUD ----------------
-  const skillSlot = (i, k) => `<button class="slot skill empty" data-i="${i}" tabindex="-1"><span class="ic"></span><span class="cd"></span><kbd class="key">${k}</kbd><span class="mana"></span></button>`;
+  const skillSlot = (i, k) => `<button class="slot skill empty" data-i="${i}" data-bz="S" data-bi="${i}" tabindex="-1"><span class="ic"></span><span class="cd"></span><kbd class="key">${k}</kbd><span class="mana"></span></button>`;
   const hud = h(`<div id="hud" class="hidden">
     <div class="hud-start">
       <div id="objective"></div>
@@ -1169,8 +1170,9 @@ export function createUI(root) {
           </div>
         </div>
         <div id="skillbar"><div class="skslots">${[[0, 'Q'], [1, 'E'], [2, 'R'], [4, 'X'], [5, 'Z'], [3, 'F']].map(([i, k]) => skillSlot(i, k)).join('')}</div><span class="sep" aria-hidden="true"></span>
-          <button class="slot potion php empty" data-p="0" tabindex="-1"><span class="ic"></span><kbd class="key">1</kbd><span class="cnt">0</span></button>
-          <button class="slot potion pmp empty" data-p="1" tabindex="-1"><span class="ic"></span><kbd class="key">2</kbd><span class="cnt">0</span></button>
+          <button class="slot potion php empty" data-p="0" data-bz="P" data-bi="0" tabindex="-1"><span class="ic"></span><kbd class="key">1</kbd><span class="cnt">0</span></button>
+          <button class="slot potion pmp empty" data-p="1" data-bz="P" data-bi="1" tabindex="-1"><span class="ic"></span><kbd class="key">2</kbd><span class="cnt">0</span></button>
+          <div class="qslots" role="group"><button type="button" class="slot quick qnew" data-bz="N" tabindex="-1" aria-hidden="true"><span class="ic"></span><kbd class="key">+</kbd></button></div>
         </div>
       </div>
     </div>
@@ -1742,6 +1744,66 @@ export function createUI(root) {
       if (i === 1) { const tb = root.querySelector('#touch .tb.p2'); if (tb) { tb.dataset.count = n; tb.classList.toggle('empty', n === 0); } }
     });
   };
+
+  // ---------------- the bar's quick slots + drag and drop (Roy 09.11, quickbar.js) ----------------
+  // quick slots: an item (a draught, the EXP potion, a scroll) or a default action (roll, sprint, guard ...) put on the bar. They sit after the
+  // two potion keys and exist only once something is put there; while something is dragged a "+" slot shows to add one.
+  const qRow = $('.qslots', hud), qNew = $('.qnew', qRow), qEls = [];
+  let qKey = '';
+  const qLabel = (q) => `${q.key ? q.key + ': ' : ''}${label(q.name)}${q.count != null ? ` ×${q.count}` : ''}`;
+  ui.setQuick = (list = []) => {
+    const k = JSON.stringify(list.map((q) => [q.i, q.k, q.id, q.key, q.count, typeof q.icon === "string" ? q.icon.length : q.icon ? 1 : 0, LANGV()]));
+    if (k === qKey) return; qKey = k;
+    const want = new Set(list.map((q) => q.i));
+    for (let i = 0; i < qEls.length; i++) if (qEls[i] && !want.has(i)) { qEls[i].remove(); qEls[i] = null; }
+    for (const q of list) {
+      let el = qEls[q.i];
+      if (!el) {
+        el = h(`<button type="button" class="slot quick" data-bz="Q" data-bi="${q.i}" tabindex="-1"><span class="ic"></span><kbd class="key"></kbd><span class="cnt"></span><span class="qa"></span></button>`);
+        el.addEventListener('click', () => ui.onQuick?.(q.i));
+        qEls[q.i] = el;
+      }
+      qRow.insertBefore(el, qNew); // (in place order)
+      el.dataset.k = q.k; el.dataset.id = q.id; el.classList.toggle('act', q.k === 'a');
+      setIconVar(el, q.k === 'i' ? q.icon : null, '--icon');
+      if (q.k === 'a') { el.style.setProperty('--icon', q.pi ? `var(--pi-${q.pi})` : 'none'); $('.qa', el).textContent = q.pi ? '' : t(q.short || ''); }
+      else $('.qa', el).textContent = '';
+      $('.key', el).textContent = q.key ? keyLabel(q.key, true) : '—'; el.classList.toggle('nokey', !q.key);
+      const cnt = $('.cnt', el); cnt.textContent = q.count ?? ''; cnt.hidden = q.count == null;
+      el.classList.toggle('empty', q.k === 'i' && !q.count);
+      el.setAttribute('aria-label', qLabel(q)); el.title = qLabel(q);
+    }
+    qRow.classList.toggle('has', list.length > 0);
+  };
+  // the bar's drop targets and sources: every element with data-bz (the HUD's slots, the skills window's loadout row, the keyboard window's
+  // mini bar) is a slot of the zone it names
+  const barApi = () => ui.barApi;
+  DND.target('[data-bz]', {
+    accept: (p, el) => barApi()?.accept(p, el.dataset.bz, +el.dataset.bi || 0) ?? false,
+    drop: (p, el) => { const r = barApi()?.drop(p, el.dataset.bz, +el.dataset.bi || 0); if (r && !r.ok && r.why) DND.refuse(el, r.why); else if (r?.ok && !r.noop) { sfx('equip'); ui.onBarDrop?.(r); } },
+  });
+  const slotPayload = (zone) => (el) => {
+    const i = +el.dataset.bi || 0;
+    if (zone === 'S') { if (el.classList.contains('empty') || !lastSlots[i]) return null; return { kind: 'slot', zone, i, id: lastSlots[i].id, label: label(lastSlots[i].name), color: lastSlots[i].color }; }
+    if (zone === 'P') { if (el.classList.contains('empty')) return null; return { kind: 'slot', zone, i }; }
+    if (zone === 'Q') return { kind: 'slot', zone, i, id: el.dataset.id, label: el.title };
+    return null;
+  };
+  DND.source('#skillbar .slot.skill[data-bz]', { payload: slotPayload('S'), off: (p) => barApi()?.off(p) && sfx('ui') });
+  DND.source('#skillbar .slot.potion[data-bz]', { payload: slotPayload('P'), off: (p) => barApi()?.off(p) && sfx('ui') });
+  DND.source('#skillbar .slot.quick[data-bz="Q"]', { payload: slotPayload('Q'), off: (p) => barApi()?.off(p) && sfx('ui') });
+  // the skills window: every learnt skill (the tree, the job tree, the list, the loadout row) drags; the loadout row's places are slots
+  DND.source('#skillwin .snode[data-id], #skillwin .ls[data-id]', {
+    payload: (el) => {
+      if (el.classList.contains('ls')) { return { kind: 'slot', zone: 'S', i: +el.dataset.bi, id: el.dataset.id, label: el.dataset.id }; }
+      return { kind: 'skill', id: el.dataset.id, label: el.dataset.id }; // (an unlearnt one drags too: the bar says "Learn the skill first")
+    },
+    off: (p) => { if (p.kind === 'slot') barApi()?.off(p); },
+  });
+  // the satchel's cards (ui.js dndDown, which keeps its own toss / equip drags) hand their items to the same targets
+  ui.dndPayload = (e) => (e.kind === 'item' ? { kind: 'item', id: e.id, label: label(e.name) } : { kind: 'equip', id: e.id || e.o?.id, label: label(e.name) });
+  // the keyboard / pad way: lift a thing, then press a slot (a click on a slot, a key of the keyboard window)
+  ui.liftForBar = (p) => DND.pick(p);
 
   // ---------------- float texts ----------------
   // o.up (round 31, Roy): a skill's damage in ticks rises straight up (no sideways drift), each next number a little higher (o.lift px)
@@ -2683,7 +2745,7 @@ export function createUI(root) {
     setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
-  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo, onBuyRow: o.onBuyRow });
+  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onBindItem: o.onBindItem, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo, onBuyRow: o.onBuyRow });
   ui.refreshInventory = (data, tab) => {
     if (data) { eqD = copyData(data); if (inv) inv.data = eqD; }
     if (!inv) return;
@@ -2950,9 +3012,15 @@ export function createUI(root) {
     const sec = inv.tab, eqs = sec === 'weapons' || sec === 'gear', bag = sec !== 'quests';
     const f = $('.invfoot', inv.el);
     f.innerHTML = `<span class="fh">${tx(eqs ? IX.hintDrag : sec === 'use' ? IX.tipUse : sec === 'items' ? IX.tipKeep : IX.hintQuests)}</span>
+      ${sec === 'use' ? `<button type="button" class="ibind" title="${tx(DX.bindTip)}">${tx(DX.bindBtn)}</button>` : ''}
       ${bag ? `<button type="button" class="itidy" title="${tx(IX.tidyTip)}" aria-pressed="${SORTBY[sec] === 'type'}">${tx(IX.tidy)}</button>` : ''}
       ${eqs && n > 1 ? `<button type="button" class="isort" title="${tx(IX.sortTip)}">${tx(IX.sortBy)}: <b>${tx(IX.sortName[SORTBY[sec]])}</b></button>` : ''}
       <span class="cap">${esc(fmt(t(sec === 'quests' ? IX.nQuests : IX.nItems), { n }))}</span>`;
+    const ib = $('.ibind', f); if (ib) ib.onclick = () => { // Roy 09.11: the keyboard / pad way onto the bar: the selected draught goes to the keys window to be put on a key or a slot
+      const e = inv.cur?.byK.get(inv.sel[sec]); if (!e || e.kind !== 'item') { sfx('ui'); ui.toast(esc(t(DX.pickFirst)), 2200); return; }
+      const p = ui.dndPayload(e), a = ui.barApi?.accept(p, 'N', 0); if (a && !a.ok) { DND.refuse(ib, a.why || DX.refuse); return; }
+      sfx('ui'); inv.cb.onBindItem?.(e.id);
+    };
     const s = $('.isort', f); if (s) s.onclick = () => { SORTBY[sec] = SORTS[(SORTS.indexOf(SORTBY[sec]) + 1) % SORTS.length]; sortSave(); sfx('ui'); renderInv(); $('.isort', inv.el)?.focus({ preventScroll: true }); };
     const td = $('.itidy', f); if (td) td.onclick = () => { SORTBY[sec] = 'type'; sortSave(); sfx('ui'); renderInv(); $('.itidy', inv.el)?.focus({ preventScroll: true }); };
     // (the keys: Up from the foot's buttons goes back to the bag, Left / Right walk them)
@@ -3401,13 +3469,15 @@ export function createUI(root) {
     if (ev.button !== 0 || !info.e || dnd) return;
     if (ev.pointerType === 'touch' && el.closest('.scrolly')) return; // a finger on a card scrolls the list (a double tap wears it)
     dnd = { ...info, el, pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, on: false, ghost: null, over: null };
-    addEventListener('pointermove', dndMove, true); addEventListener('pointerup', dndUp, true); addEventListener('pointercancel', dndCancel, true);
+    addEventListener('pointermove', dndMove, true); addEventListener('pointerup', dndUp, true); addEventListener('pointercancel', dndCancel, true); addEventListener('keydown', dndEsc, true);
   }
+  function dndEsc(e) { if (e.key === 'Escape' && dnd) { e.stopPropagation(); e.preventDefault(); dndEnd(); } } // (Roy 09.11: Escape puts a dragged card back)
   const dndTargets = () => [...(dnd.from === 'bag' ? dnd.e.kind === 'item' ? [] : $$(`#previewwin .pdslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invpane')), ...(ui.invHook?.zones?.() || [])];
   function dndTargetAt(x, y) {
     const el = document.elementFromPoint(x, y); if (!el) return null;
     const hk = ui.invHook?.target?.(el, dnd.e); if (hk) return { ...hk, hook: true }; // (trading: over the trade window)
     if (dnd.from === 'bag') {
+      const bt = DND.targetAt(x, y, ui.dndPayload(dnd.e)); if (bt) return { el: bt.el, ok: bt.ok, bar: bt, payload: ui.dndPayload(dnd.e) }; // Roy 09.11: onto the bar's slots / the keyboard's keys
       const s = dnd.e.kind !== 'item' && el.closest('#previewwin .pdslot'); if (s) return { el: s, ok: s.dataset.slot === slotOfEntry(dnd.e), slot: s.dataset.slot };
       const v = dnd.e.kind !== 'item' && el.closest('#previewwin'); if (v) return { el: $('.pvview', v), ok: true }; // (anywhere on her figure's panel: its own slot)
       // Roy 29.10: let go over the world (the satchel's own backdrop, or the view under it): thrown on the ground
@@ -3427,6 +3497,7 @@ export function createUI(root) {
       root.appendChild(dnd.ghost); raise(dnd.ghost);
       document.documentElement.classList.add('dnd-on'); dnd.el.classList.add('dndsrc');
       for (const t0 of dndTargets()) t0.classList.add('dropok');
+      if (dnd.from === 'bag') DND.mark(ui.dndPayload(dnd.e)); // (the bar's slots and the keyboard's keys light up too)
     }
     ev.preventDefault();
     dnd.ghost.style.left = ev.clientX + 'px'; dnd.ghost.style.top = ev.clientY + 'px';
@@ -3437,11 +3508,12 @@ export function createUI(root) {
     dnd.over = tg?.el || null;
   }
   function dndEnd() {
-    removeEventListener('pointermove', dndMove, true); removeEventListener('pointerup', dndUp, true); removeEventListener('pointercancel', dndCancel, true);
+    removeEventListener('pointermove', dndMove, true); removeEventListener('pointerup', dndUp, true); removeEventListener('pointercancel', dndCancel, true); removeEventListener('keydown', dndEsc, true);
     if (!dnd) return;
     if (dnd.on) {
       dnd.ghost?.remove(); document.documentElement.classList.remove('dnd-on'); dnd.el.classList.remove('dndsrc');
       for (const x of $$('.dropok, .dropover, .dropno')) x.classList.remove('dropok', 'dropover', 'dropno');
+      DND.unmark();
       // the click that ends a drag is not a click on what was dragged
       const eat = (e) => { e.stopPropagation(); e.preventDefault(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 0);
     }
@@ -3454,6 +3526,7 @@ export function createUI(root) {
     dndEnd();
     if (!D0.on || !tg) return;
     if (tg.hook) { ui.invHook?.drop?.(D0.e, tg, ev); return; }
+    if (tg.bar) { if (tg.ok) DND.dropOn(tg.bar, tg.payload, ev); else DND.refuse(tg.el, tg.bar.why || DX.refuse, { x: ev.clientX, y: ev.clientY }); return; }
     if (tg.ground) { tossAsk(D0.el, D0.e); return; }
     if (D0.from === 'bag') {
       if (!tg.ok) { ui.toast(esc(fmt(t(PD.wrongSlot), { s: t(PD_LAB[slotOfEntry(D0.e)]) })), 2600); return; }
@@ -3579,7 +3652,7 @@ export function createUI(root) {
     const bindMode = !!d.bindKeys && !input.touch;
     const byId = (id) => d.skills.find((s) => s.id === id);
     $('.skload', sk.el).innerHTML = `<div class="ls-row">${shown.map((i) => { const k = keysArr[i] || '—', s = byId(d.slots?.[i]);
-      return `<div class="ls${s ? '' : ' empty'}${i === 3 ? ' ultp' : ''}" style="--sk:${esc(s?.color || '#d29a3a')}" ${s ? `data-id="${esc(s.id)}"` : ''}><kbd${k === '—' ? ' class="none"' : ''}>${esc(k)}</kbd><span class="tic" ${s ? skIcon(s, cat) : ''}></span><span class="nm">${s ? tx(s.name) : '—'}</span></div>`; }).join('')}</div>
+      return `<div class="ls${s ? '' : ' empty'}${i === 3 ? ' ultp' : ''}" data-bz="S" data-bi="${i}" style="--sk:${esc(s?.color || '#d29a3a')}" ${s ? `data-id="${esc(s.id)}"` : ''}><kbd${k === '—' ? ' class="none"' : ''}>${esc(k)}</kbd><span class="tic" ${s ? skIcon(s, cat) : ''}></span><span class="nm">${s ? tx(s.name) : '—'}</span></div>`; }).join('')}</div>
       ${bindMode ? `<button type="button" class="allkeys" title="${tx(UI.allKeysTip)}">${ico('scroll', 1)}<span>${tx(UI.allKeys)}</span></button>` : ''}`;
     const ak = $('.allkeys', sk.el); if (ak) ak.onclick = () => sk.opts.onKeys?.();
     $$('.skload .ls[data-id]', sk.el).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.id, n = TV ? TV.node(id) : nodeOf(id); if (n) { SKB.branch = n.branch; if (n.seg) SKB.seg = n.seg; } SKB.sel = id; sfx('ui'); skRender(); }));
