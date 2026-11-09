@@ -53,6 +53,9 @@ const MASTER = { warrior: 'kallimachos', archer: 'atalanta', rogue: 'autolycus',
 // (dust, leaves, fireflies, embers); each place gets a touch of its own grade (post sat / contrast / exposure).
 const MAT = new Map(); // statues: one material per colour, so a statue's parts merge (rigbatch) like a cast rig's
 const sharedMat = (src, to, k) => { const c = src.color ? src.color.clone().lerp(to, k) : to.clone(), key = src.type + c.getHexString(); let m = MAT.get(key); if (!m) { m = src.clone(); if (m.color) m.color.copy(c); if (m.emissive) m.emissive.set(0); MAT.set(key, m); } return m; };
+// Perf (village_perf.mjs, docs/village-perf.md): small props below LEAN m (bounding radius) cast no shadow in any village; beyond FAR m from the hall the
+// glows, motes, banners and people are idle; people animate at 30 / 15 / 8 Hz by the ring they stand in (RIG_RING) and not at all beyond 46 m (animateRig is the dearest thing a village does each frame: 3-5 ms of CPU for its 14 people)
+const LEAN = .25, FAR = 62, RIG_RING = [[16, 2], [30, 4], [46, 8]]; // (people: within 16 m every 2nd frame, 30 m every 4th, 46 m every 8th, beyond not at all)
 let GLOW = null; // a soft round glow for the fires (one texture for all)
 const glowTex = () => GLOW || (GLOW = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,220,150,1)'); gr.addColorStop(.35, 'rgba(255,150,60,.55)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; return t; })());
 // the colours of the parts built here, and the kit texture each wears (props.js CTS kinds)
@@ -142,9 +145,9 @@ export function kit(g, h) {
       let r; try { r = typeof make === 'string' ? PEOPLE[make].make() : make(); } catch (e) { console.warn('mastervil fig', e); return null; }
       if (o.tint) recolor(r, o.tint);
       const q = K.grp(lx, lz, ry, { dyn: true, y: o.y, dy: o.dy }); q.add(r.root); r.root.scale.multiplyScalar(o.s || 1);
-      rigs.push({ r, st: { moving: false, ...st }, pose: o.pose }); return r;
+      r.root.userData.rbCull = r.root.userData.rbCull || 4.5; rigs.push({ r, st: { moving: false, ...st }, pose: o.pose, acc: 0, i: rigs.length }); return r;
     },
-    critter(make, lx, lz, ry = 0, o = {}) { const r = make(); if (o.tint) recolor(r, o.tint); try { batchRig(r); } catch { /* */ } const q = K.grp(lx, lz, ry, { dyn: true, dy: o.dy }); q.add(r.root); r.root.scale.multiplyScalar(o.s || 1); rigs.push({ r, critter: true }); return r; },
+    critter(make, lx, lz, ry = 0, o = {}) { const r = make(); if (o.tint) recolor(r, o.tint); try { batchRig(r); } catch { /* */ } const q = K.grp(lx, lz, ry, { dyn: true, dy: o.dy }); q.add(r.root); r.root.scale.multiplyScalar(o.s || 1); r.root.userData.rbCull = r.root.userData.rbCull || 3; rigs.push({ r, critter: true, acc: 0, i: rigs.length }); return r; },
     // a god's statue: a cast figure turned to painted marble (or bronze) on a moulded pedestal; materials shared per colour
     statue(make, lx, lz, ry = 0, o = {}) {
       const ph = o.ped ?? 1.3, M = o.ped0 || PAL.stone, k0 = (o.s || 1.6) / 1.6, base = K.grp(lx, lz, ry, { y: o.y });
@@ -232,19 +235,24 @@ export function kit(g, h) {
     done(o = {}) {
       try { PR.texturize({ root: stat }, TEX, { min: .45 }); } catch (e) { console.warn('mastervil texturize', e); }
       if (o.shade) { const cp = new Map(), sw = (m) => { let n = cp.get(m); if (!n) { n = m.clone(); if (n.color) o.shade(n.color); cp.set(m, n); } return n; }; const skip = new Set([...rigs.map((q) => q.r.root), ...fires.map((f) => f.f), ...motes.map((m) => m.pts)]); (function walk(o) { for (const m of o.children) { if (skip.has(m)) continue; if (m.isMesh && m.material) m.material = Array.isArray(m.material) ? m.material.map(sw) : sw(m.material); walk(m); } })(lay); } // (the people, the flames and the motes keep their colours)
+      // small props cast no shadow (decided BEFORE the bake, so they merge into the non-casting bucket and the casting one is lighter)
+      { const lean = o.lean ?? LEAN, skip = new Set([...fires.map((f) => f.f), ...motes.map((m) => m.pts)]);
+        if (lean) (function walk(n) { for (const m of n.children) { if (skip.has(m) || m.userData.dynamic || m.userData.outline) continue; if (m.isMesh && m.castShadow && !m.isSkinnedMesh && !m.isInstancedMesh && m.geometry) { const gg = m.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius * Math.max(m.scale.x, m.scale.y, m.scale.z) < lean) m.castShadow = false; } walk(m); } })(lay); }
       PR.bake(stat, { keepGeo: true });
       for (const q of rigs) if (q.frozen) { animateRig(q.r, 1 / 60, q.st); if (q.pose) q.pose(q.r, 0); }
       lay.updateMatrixWorld(true); const v = new THREE.Vector3();
       for (const f of fires) { f.f.getWorldPosition(v); lamps.push({ x: v.x, y: v.y + .4, z: v.z, color: f.lamp, r: 14, i: 2.6, flicker: true }); f.w = v.clone(); }
       // Perf (rogue village, Roy: ~20 FPS): small props (coins, dice, cloth fringes, jars) stop casting shadows (o.lean: rogue B only),
       // and the glow sprites and the mist / firefly points are hidden while the camera is far from the village (they cannot be seen there)
-      if (o.lean) lay.traverse((m) => { if (!m.isMesh || !m.castShadow || rigs.some((q) => q.r.root === m)) return; const gg = m.geometry; if (!gg.boundingSphere) gg.computeBoundingSphere(); if (gg.boundingSphere.radius * Math.max(m.scale.x, m.scale.y, m.scale.z) < o.lean) m.castShadow = false; });
-      let tt = 0, sm = 0, smI = 0, far = 0;
+      for (const q of rigs) q.f = q.r.root.getWorldPosition(v).clone(); // (where each person stands, for the animation rings)
+      let tt = 0, sm = 0, smI = 0, far = 0, frameN = 0;
       return {
         root, colliders: cols, lamps,
         update: (dt, t0) => {
-          tt += dt; for (const p of live) p.update(dt, t0);
-          if (o.lean) { const f0 = g.cam?.focus || g.player?.pos; far = f0 ? Math.hypot(f0.x - h.x, f0.z - h.z) > 62 : 0; for (const f of fires) f.gl.visible = !far; for (const m of motes) m.pts.visible = !far; if (far) return; }
+          tt += dt; frameN++;
+          const f0 = g.cam?.focus || g.player?.pos; far = f0 ? Math.hypot(f0.x - h.x, f0.z - h.z) > FAR : 0; // (every village: out of sight, nothing of it moves, glows or drifts)
+          for (const f of fires) f.gl.visible = !far; for (const m of motes) m.pts.visible = !far; if (far) return;
+          for (const p of live) p.update(dt, t0);
           for (const f of fires) { const k = Math.sin(tt * 13 + f.ph) * .12 + Math.sin(tt * 7.3 + f.ph * 2) * .08; f.a.scale.set(1 + k, 1 + k * 1.6, 1 + k); f.b.scale.set(1 - k, 1 + k, 1 - k); f.c.rotation.y = tt * 3; f.gl.material.opacity = .45 + k * .6; }
           if ((sm -= dt) <= 0 && fires.length) { sm = .22; const f = fires[smI++ % fires.length]; if (f.smoke) g.fx?.spawn?.(new THREE.Vector3(f.w.x, f.w.y + .7, f.w.z), 1, { colors: ['#9a948c', '#b8b2a8', '#7a746c'], speed: .35, life: 2.6, gravity: -.55, size: .32, spread: .15 }); if (f.ember) g.fx?.spawn?.(new THREE.Vector3(f.w.x, f.w.y + .4, f.w.z), 1, { colors: ['#ffb04a', '#ff7a2a'], speed: 1, life: .9, gravity: -1.4, size: .07, spread: .2 }); }
           for (const m of motes) { const P = m.pts.geometry.attributes.position, A = P.array;
@@ -253,7 +261,14 @@ export function kit(g, h) {
               else if (m.kind === 'ember') { A[j + 1] += dt * .9; A[j] += Math.sin(ph * 3) * dt * .2; if (A[j + 1] > m.y1) { A[j + 1] = m.y0; A[j] = sd[0]; A[j + 2] = sd[2]; } }
               else { const amp = m.kind === 'fly' ? .9 : m.kind === 'mist' ? 1.5 : .6; A[j] = sd[0] + Math.sin(ph * .37 + i) * amp; A[j + 1] = sd[1] + Math.sin(ph * .51) * amp * .4; A[j + 2] = sd[2] + Math.cos(ph * .29 + i) * amp; } }
             P.needsUpdate = true; if (m.kind === 'fly') m.pts.material.opacity = .55 + Math.sin(tt * 2.3) * .3; }
-          for (const q of rigs) { if (q.frozen) continue; if (q.critter) { animateCritter(q.r, dt, { moving: false }); continue; } animateRig(q.r, dt, q.st); if (q.pose) q.pose(q.r, tt); }
+          // the people and animals: held still between their turns (they keep the pose they were left in, the time they missed is added to the next turn)
+          for (const q of rigs) {
+            if (q.frozen) continue;
+            const dq = f0 && q.f ? Math.hypot(f0.x - q.f.x, f0.z - q.f.z) : 0, ring = RIG_RING.find((e) => dq <= e[0]); if (!ring) { q.acc = 0; continue; }
+            if ((frameN + q.i) % ring[1]) { q.acc += dt; continue; }
+            const dr = dt + q.acc; q.acc = 0;
+            if (q.critter) { animateCritter(q.r, dr, { moving: false }); continue; } animateRig(q.r, dr, q.st); if (q.pose) q.pose(q.r, tt);
+          }
         },
       };
     },
@@ -284,7 +299,7 @@ export const CONCEPTS = {
         for (let i = 0; i < 5; i++) K.fig(() => makeGuard(2 + i, i % 2 ? RED : '#2e5a9a'), -5 + i * 2.5, 1.5, PI, { block: true });
         for (let i = 0; i < 4; i++) K.fig(() => makeGuard(9 + i, RED), -3.75 + i * 2.5, 3.6, PI, { block: true });
         // the dummies down the side, the racks, the stone weights, the bath basin
-        for (let i = 0; i < 4; i++) K.put(makeDummy('war'), 8.5, -5 + i * 3, -PI / 2, 1, { dyn: true });
+        for (let i = 0; i < 4; i++) K.put(makeDummy('war'), 8.5, -5 + i * 3, -PI / 2, 1);
         K.rack(-8.5, -4, PI / 2); K.rack(-8.5, 1.5, PI / 2);
         for (let i = 0; i < 5; i++) { const q = K.grp(-7.5 + (i % 2) * .6, 6.5 + i * .7); ball(q, .28 + (i % 3) * .06, '#8a8478', 0, .22, 0, 0).scale.y = .7; }
         K.put(PR.makeFountain(2), 0, 13.5, 0, .8, { noCol: true });
