@@ -43,7 +43,7 @@ async function boot(mode, extra = '') {
   const errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
   const at = SPAWN ? `&x=${SPAWN.x}&z=${SPAWN.z}` : '&place=elaia';
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=5&story=ch2&lang=en&gfx=low&hour=11${at}&mode=${mode}${extra}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lvl=5&story=ch2&lang=en&gfx=low&hour=11${at}&mode=${mode}${extra}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 300000 });
   if (mode === 'online') await page.waitForFunction(() => !!__g.statue, null, { timeout: 60000 }).catch(() => {});
   await sleep(1500);

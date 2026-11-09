@@ -36,7 +36,7 @@ async function open(q) {
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
   const page = await ctx.newPage(), errors = []; page.setDefaultTimeout(180000);
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 400)); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&${q}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&${q}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && __g.sound, null, { timeout: 900000 });
   return { page, ctx, errors };
 }

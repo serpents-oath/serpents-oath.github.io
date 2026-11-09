@@ -21,7 +21,7 @@ async function open(q, { w = 960, h = 540, init } = {}) {
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage(), errors = []; page.setDefaultTimeout(180000);
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 400)); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&${q}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&${q}`, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 900000 });
   return { page, ctx, errors };
 }

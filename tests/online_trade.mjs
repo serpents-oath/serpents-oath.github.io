@@ -120,7 +120,7 @@ async function open(name, extra, lang) {
   const page = await ctx.newPage(); pages[name] = page; page.setDefaultTimeout(180000); // (software GL on a busy machine: a click can wait long)
   const errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', name, String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=${lang}&lvl=40&story=ch2&place=elaia&hour=11&mode=online${extra}`, { timeout: 300000 });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=${lang}&lvl=40&story=ch2&place=elaia&hour=11&mode=online${extra}`, { timeout: 300000 });
   return { name, page, ctx, errors };
 }
 const until = async (page, fn, arg, secs = 60) => { secs *= +(process.env.SLOW || 2); return until0(page, fn, arg, secs); };

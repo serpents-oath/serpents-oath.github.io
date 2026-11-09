@@ -49,7 +49,7 @@ const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
 await page.addInitScript(() => { try { for (const k of ['so_winpos_v1', 'so_winpos_v2']) localStorage.removeItem(k); } catch { /* */ } });
-await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&lvl=40&story=ch2&god=1&hour=12`);
+await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&lvl=40&story=ch2&god=1&hour=12`);
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 240000 });
 await sleep(1500);
 await page.evaluate(() => { __g.storyFight = true; });

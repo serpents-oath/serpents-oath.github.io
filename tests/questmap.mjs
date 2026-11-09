@@ -29,7 +29,7 @@ for (const mode of ['campaign', 'online']) {
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=1&story=ch2&lang=en&gfx=low&place=larisa&dx=60&dz=60&mode=${mode}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lvl=1&story=ch2&lang=en&gfx=low&place=larisa&dx=60&dz=60&mode=${mode}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 300000 });
   await page.evaluate(async () => { // every giver's town is known, the story is open
     const { QUESTS } = await import('/js/quests.js');

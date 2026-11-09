@@ -14,7 +14,7 @@ const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 400)); });
 page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) console.log('console.error', m.text().slice(0, 300)); });
-await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=20&god=1&story=ch4&rain=0&sealife=0`);
+await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lvl=20&god=1&story=ch4&rain=0&sealife=0`);
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 300000 });
 await page.evaluate(async () => { const CK = await import('./js/citykit.js'); const o = CK.Crowds.prototype.update; CK.Crowds.prototype.update = function (dt) { window.__crowds = this; return o.call(this, dt); }; });
 await page.waitForTimeout(2000);

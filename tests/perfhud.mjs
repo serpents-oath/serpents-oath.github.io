@@ -152,7 +152,7 @@ await section('launcher', async () => {
   });
   const page = await ctx.newPage(), errors = []; page.setDefaultTimeout(120000);
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR launcher', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&mode=campaign&lvl=12&story=ch2&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&mode=campaign&lvl=12&story=ch2&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   await quiet(page);
   await page.keyboard.press('F3'); await filled(page);

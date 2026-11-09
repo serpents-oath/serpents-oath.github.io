@@ -54,7 +54,7 @@ async function open(which, mode, q = '', vp = { width: 960, height: 540 }) {
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', which, String(e.stack || e).slice(0, 300)); });
   const port = which === 'master' ? PORT + 1 : PORT;
-  await page.goto(`http://localhost:${port}/index.html?play=1&nohow=1&nosave=1&lang=en&god=1&story=ch4&mode=${mode}&${q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`http://localhost:${port}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&god=1&story=ch4&mode=${mode}&${q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && __g.spawner, null, { timeout: 300000 });
   await page.waitForTimeout(1500);
   return { page, ctx, errors, close: () => ctx.close() };

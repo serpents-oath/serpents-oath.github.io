@@ -60,7 +60,7 @@ async function open(extra = '') {
   await ctx.addInitScript(STUB);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 300)));
-  await page.goto(`http://127.0.0.1:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&lvl=40&mode=online&story=ch2&place=elaia&hour=11&dx=40${extra}`, { timeout: 300000 });
+  await page.goto(`http://127.0.0.1:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&lvl=40&mode=online&story=ch2&place=elaia&hour=11&dx=40${extra}`, { timeout: 300000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene && window.__rt?.status === 'on' && __rt._debug().joined.some((t) => t.startsWith('zone:')), null, { timeout: 900000, polling: 500 });
   // (no drawing and no world updates from here (g.paused: the realtime layer still runs every frame): software GL takes the main thread for most of a second a frame, and the rates are about real time)
   await page.evaluate(() => { __g.godmode = true; for (const e of __g.enemies) e.dispose?.(); __g.R.render = () => {}; __g.paused = true; });

@@ -7,7 +7,7 @@ const PORT = +(process.env.PORT || 8979), OUT = process.argv[2] || '.', PRE = pr
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', (e) => console.log('PAGEERROR', String(e.stack || e).slice(0, 300)));
-await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=300&god=1&story=ch2&hour=11${GFX ? '&gfx=' + GFX : ''}`);
+await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lvl=300&god=1&story=ch2&hour=11${GFX ? '&gfx=' + GFX : ''}`);
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 300000, polling: 1000 });
 await page.evaluate(async () => { window.__C = await import('/js/catalog.js'); });
 const sets = (process.env.SETS || 'hunt,cyclops,argive,sparta,dawn,delphi,olympian,tide,artemis,helios,styx,titans,athena,zeus,nemesis,tartarus,chaos').split(',');

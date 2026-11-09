@@ -17,7 +17,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
 const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=100&god=1&newv=1`);
+await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lvl=100&god=1&newv=1`);
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && __g.items, null, { timeout: 180000 });
 await page.evaluate(() => { __g.paused = true; }); // the main loop stands still; the fights below step the world by hand
 

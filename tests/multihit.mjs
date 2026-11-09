@@ -295,7 +295,7 @@ async function online() {
     await ctx.addInitScript(STUB, { me: ID[name], name: NAME[name] });
     const page = await ctx.newPage(); pages[name] = page; const errors = []; errorsAll.push(errors);
     page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', name, String(e.stack || e).slice(0, 400)); });
-    await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&lvl=40&story=ch2&place=elaia&hour=11${extra}`, { timeout: 300000 });
+    await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&lvl=40&story=ch2&place=elaia&hour=11${extra}`, { timeout: 300000 });
     return { name, page, ctx };
   };
   const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000, polling: 'raf' }); return true; } catch { return false; } };

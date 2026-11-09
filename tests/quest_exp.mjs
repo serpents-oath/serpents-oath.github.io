@@ -129,7 +129,7 @@ if (want('game')) {
         ok('online: two of the richest quests handed in at once (x1.5 boost and gear counted) always fit CAP 5.25 x need(L + 20) (20261121120000: the online levels\' Void at 275 needs it)', over.length === 0, { over: over.map((q) => q[0]).slice(0, 5), worst });
         for (const lang of ['he', 'es']) {
           const p2 = await ctx.newPage();
-          await p2.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=${lang}&mode=online&lvl=4&story=ch2&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+          await p2.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=${lang}&mode=online&lvl=4&story=ch2&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
           await p2.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
           const t = await p2.evaluate(() => { const H = __g.hero; __g.ui.setStats({ level: H.level, exp: H.exp + 1, expNext: H.expNext }); return document.querySelector('#hud .bar.exp')?.getAttribute('title') || ''; });
           ok(`online ${lang}: the tooltip's note is in ${lang}`, lang === 'he' ? /\+20% EXP עד רמה 10/.test(t) : /\+20% de EXP hasta el nivel 10/.test(t), t);

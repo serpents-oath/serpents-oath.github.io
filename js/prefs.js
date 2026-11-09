@@ -30,7 +30,7 @@
 //   monsterKnockback  Maple-style monster knockback (js/knockback.js, docs/knockback/): only a hit over the monster's threshold slides it back; bosses never move.
 //               Off: every hit shoves a monster as before. ?kb=0 / ?kb=1 override it for one page, no settings button (the kill switch)
 const KEY = 'so_prefs';
-export const DEFAULT_CONTROL_MODE = 'wasd'; // <- flip to 'mouse' to make right-click-to-move the default for everyone without a stored choice
+export const DEFAULT_CONTROL_MODE = 'mouse'; // <- flip to 'mouse' to make right-click-to-move the default for everyone without a stored choice
 export const CONTROL_MODES = ['wasd', 'mouse'];
 export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std',

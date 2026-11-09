@@ -23,7 +23,7 @@ async function boot(q) {
   page.errors = [];
   page.on('pageerror', (e) => { page.errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
   page.on('console', (m) => { if (/\[chunks\]/.test(m.text())) console.log('  console:', m.text().slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&hour=11&gfx=high${q}`, { timeout: 300000 });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&hour=11&gfx=high${q}`, { timeout: 300000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   return page;
 }

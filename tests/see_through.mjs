@@ -15,7 +15,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } });
 await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (r) => r.abort());
 const page = await ctx.newPage(); page.on('pageerror', (e) => console.log('PAGEERROR', String(e.stack || e).slice(0, 300)));
-await page.goto(`http://127.0.0.1:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&gfx=high&god=1&lvl=5&story=ch1&place=elaia&hour=12&fullres`, { timeout: 300000 });
+await page.goto(`http://127.0.0.1:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&gfx=high&god=1&lvl=5&story=ch1&place=elaia&hour=12&fullres`, { timeout: 300000 });
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 600000 });
 await page.waitForTimeout(4000);
 const res = await page.evaluate(async () => {

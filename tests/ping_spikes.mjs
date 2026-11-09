@@ -42,7 +42,7 @@ await section('online alone', async () => {
   });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://127.0.0.1:${PORT}/index.html?play=1&nohow=1&lang=en&lvl=40&mode=online&story=ch2&place=elaia&hour=11`, { timeout: 300000 });
+  await page.goto(`http://127.0.0.1:${PORT}/index.html?mouse=0&play=1&nohow=1&lang=en&lvl=40&mode=online&story=ch2&place=elaia&hour=11`, { timeout: 300000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 900000, polling: 500 });
   await page.waitForFunction(() => window.__rt?.status === 'on', null, { timeout: 120000 });
   await page.evaluate(async () => {

@@ -59,7 +59,7 @@ export async function openGame(browser, port, { mode = 'online', lvl = 40, q = '
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', label, String(e.stack || e).slice(0, 400)); });
-  await page.goto(`http://localhost:${port}/index.html?play=1&nohow=1&nosave=1&lang=${lang}&mode=${mode}&lvl=${lvl}&story=ch2&place=elaia&hour=11${q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`http://localhost:${port}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=${lang}&mode=${mode}&lvl=${lvl}&story=ch2&place=elaia&hour=11${q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   await sleep(1200);
   return { page, ctx, errors };

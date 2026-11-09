@@ -88,7 +88,7 @@ async function home(lang) {
 
 async function game(lang) {
   const { ctx, page, errors } = await ctxOf(() => { localStorage.setItem('so_ctl', 'mouse'); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11&lang=${lang}`, { timeout: 300000 });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11&lang=${lang}`, { timeout: 300000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   await sleep(1500);
   await page.evaluate(() => { __g.godmode = true; });

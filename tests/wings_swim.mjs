@@ -26,7 +26,7 @@ async function run(online) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=80&god=1&story=ch2&place=elaia&hour=11&lang=en${online ? '&mode=online' : ''}`);
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lvl=80&god=1&story=ch2&place=elaia&hour=11&lang=en${online ? '&mode=online' : ''}`);
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 300000 });
   await page.waitForTimeout(2000);
   // ---- harness: a shore with open deep water past it, no rock in the way; V stepped by hand

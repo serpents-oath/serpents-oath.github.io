@@ -56,7 +56,7 @@ async function openPage(port, q, ctxInit) {
   if (ctxInit) await ctxInit(ctx);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { allErrors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 400)); });
-  await page.goto(`http://localhost:${port}/index.html?play=1&nohow=1&nosave=1&lang=en${q}`, { timeout: 300000 });
+  await page.goto(`http://localhost:${port}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en${q}`, { timeout: 300000 });
   return { page, ctx };
 }
 const ready = (p) => p.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 900000 });

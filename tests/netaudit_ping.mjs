@@ -30,7 +30,7 @@ async function open({ mode, q = '', online = true }) {
   await ctx.addInitScript(() => { try { localStorage.setItem('so_fps', '1'); } catch { /* */ } });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', mode, String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://127.0.0.1:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&lvl=40&mode=${mode}&story=ch2&place=elaia&hour=11${q}`, { timeout: 300000 });
+  await page.goto(`http://127.0.0.1:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&lvl=40&mode=${mode}&story=ch2&place=elaia&hour=11${q}`, { timeout: 300000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 900000, polling: 500 });
   await page.evaluate(() => { const g = __g; g.godmode = true; if (g.spawner) g.spawner.update = () => {}; g.R.render = () => {}; g.R.renderPortrait = () => {}; window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 16); });
   return { page, ctx, errors };

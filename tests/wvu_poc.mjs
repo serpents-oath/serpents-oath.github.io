@@ -99,7 +99,7 @@ if (want('manifest')) {
 }
 
 const TREE_STATE = {}, BLD_STATE = {}; // BLD_STATE: per built feature with houses, flag off: its lots' places and its colliders // per chunk, flag off: [instances, sum x, sum z, colliders] of the vegetation (the on pass must match)
-const GAME = 'index.html?play=1&nohow=1&nosave=1&lang=en&lvl=5&story=ch1&place=elaia&dx=-44.6&dz=-217.6&hour=15';
+const GAME = 'index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&lvl=5&story=ch1&place=elaia&dx=-44.6&dz=-217.6&hour=15';
 for (const mode of ['off', 'on']) {
   if (!want(mode)) continue;
   const page = await page0(`${GAME}&wvu=${mode === 'on' ? 1 : 0}`);

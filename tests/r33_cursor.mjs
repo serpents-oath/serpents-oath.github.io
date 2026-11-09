@@ -13,7 +13,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=40&god=1&story=ch2&hour=11`, { timeout: 300000 }); // (a loaded machine takes a while to serve the page)
+await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lvl=40&god=1&story=ch2&hour=11`, { timeout: 300000 }); // (a loaded machine takes a while to serve the page)
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 180000 });
 await sleep(1500);
 // the game draws a frame a second or less on a loaded machine: after a mouse move or a change, wait for the game's own frames

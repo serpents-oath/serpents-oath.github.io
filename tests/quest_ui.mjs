@@ -175,7 +175,7 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
     const page = await ctx.newPage(), errors = [];
     page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR touch', String(e.stack || e).slice(0, 300)); });
-    await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&mode=campaign&lvl=12&story=ch2&place=elaia&hour=11&touch=1`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&mode=campaign&lvl=12&story=ch2&place=elaia&hour=11&touch=1`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
     await sleep(1200); await quietWorld(page);
     await page.evaluate(async () => { const { QUESTS } = await import('/js/quests.js'); __g.quests.accept(QUESTS.find((q) => q.id === 'q_boars'), { name: 'Philon' }); __g.ui.setTracker(__g.quests.trackerRows()); });
@@ -299,7 +299,7 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR save', String(e.stack || e).slice(0, 300)); });
     await page.goto(`http://localhost:${PORT}/index.html?lang=en`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem('serpents-oath-slots', '1'); localStorage.setItem('serpents-oath-active', '1'); localStorage.setItem('serpents-oath-lang', 'en'); });
-    await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&lang=en&mode=campaign&lvl=12&story=ch2&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&lang=en&mode=campaign&lvl=12&story=ch2&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
     await sleep(1200); await quietWorld(page);
     await page.evaluate(async () => { const { QUESTS } = await import('/js/quests.js'); const Qs = __g.quests; Qs.accept(QUESTS.find((q) => q.id === 'q_boars'), { name: 'Philon' }); Qs.accept(QUESTS.find((q) => q.id === 'q_smith'), { name: 'Hephaistion' }); __g.ui.setTracker(Qs.trackerRows()); });

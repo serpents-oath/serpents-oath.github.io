@@ -20,7 +20,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', (e) => console.log('PAGEERROR', String(e.stack || e).slice(0, 400)));
 page.on('console', (m) => { const x = m.text(); if (m.type() === 'warning' && /skill/.test(x)) console.log('WARN', x.slice(0, 300)); });
-await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=300&story=ch2&god=1${process.env.DEV ? '&skilldev=1' : ''}`);
+await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lvl=300&story=ch2&god=1${process.env.DEV ? '&skilldev=1' : ''}`);
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 180000 });
 await sleep(2500);
 // an open field near the start: nothing blocked within 11 m, flat, dry, out of town

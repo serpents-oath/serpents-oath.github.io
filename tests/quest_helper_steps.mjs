@@ -18,7 +18,7 @@ const errors = [];
 for (const mode of ['online', 'campaign']) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&story=ch2&place=elaia&hour=11&gfx=low&lvl=20${mode === 'online' ? '&mode=online' : ''}`, { timeout: 300000 });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&story=ch2&place=elaia&hour=11&gfx=low&lvl=20${mode === 'online' ? '&mode=online' : ''}`, { timeout: 300000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene && __g.quests, null, { timeout: 900000 });
   const r = await page.evaluate(async () => {
     const g = __g, Qs = g.quests, { QUESTS } = await import('/js/quests.js'), out = {};

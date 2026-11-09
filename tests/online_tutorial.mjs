@@ -20,7 +20,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
 page.on('console', (m) => { if (/\[tutorial\]/.test(m.text())) { errors.push(m.text()); console.log('CONSOLE', m.text().slice(0, 300)); } });
-const URL0 = `http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&mode=online&story=ch2&place=elaia&hour=11&gfx=low`;
+const URL0 = `http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&mode=online&story=ch2&place=elaia&hour=11&gfx=low`;
 // a second character in the tutorial on its own page (its own client): only the one who finishes is let out
 const page2 = await ctx.newPage();
 const p2load = page2.goto(URL0, { timeout: 600000 }).then(() => page2.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 900000 })).then(() => true, () => false);
