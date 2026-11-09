@@ -14,9 +14,11 @@ import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad, CTL_TEXT } from './cont
 import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
-import { input, initInput, moveVector, consume, clearEdges, buildTouch, held } from './input.js';
-import { keys, actionKey, actionKeys, ACTION, skillSlotOf, regSkillActions, keyLabel } from './keys.js';
-import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
+import { input, initInput, moveVector, consume, clearEdges, buildTouch, held, pressEdge } from './input.js';
+import { keys, actionKey, actionKeys, ACTION, skillSlotOf, quickSlotOf, regSkillActions, keyLabel } from './keys.js';
+import { openKeyboard, keyboardOpen, redrawKeyboard, KX } from './keyboard.js';
+import { createBar } from './quickbar.js'; // Roy 09.11: the bar takes skills, draughts, items and default actions by drag and drop (dragdrop.js)
+import { DND } from './dragdrop.js';
 import { createUI, sleep } from './ui.js';
 import { installQuestItems } from './questitems.js';
 import { installQuestLog } from './questlog.js'; // Roy 30.10: the quest log (U), the tracker's folds, the "1/20 Harpy Feather" banner
@@ -1048,6 +1050,7 @@ function syncHud(force) {
   const H = g.hero, p = g.player; if (!H || !p) return;
   const k = [Math.ceil(H.hp), Math.floor(H.mp), H.exp, H.level].join(',');
   if (force || k !== hudKey) { hudKey = k; ui.setStats({ hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, level: H.level }); }
+  ui.setQuick?.(g.bar ? g.bar.view() : []); // Roy 09.11: the bar's quick slots (quickbar.js)
   { const hi = keyPotion('hp'), mi = keyPotion('mp'); ui.setPotions({ hp: hi ? H.count(hi) : 0, mp: mi ? H.count(mi) : 0, hpId: hi, mpId: mi }); } // the slot shows the draught its key will drink and how many of it
   // perf (Roy 2.11): the bar's data is made again only when that changes, and twice a second for the rest (key labels, icons)
   const now = performance.now(), sk = skillsKey(H);
@@ -1297,7 +1300,7 @@ function unstick(dt, ctl) {
 
 // the draught a HUD key (1 / 2) drinks: the highest tier she carries whose level band she has reached, else the lowest she
 // carries (potions.js bestPotion); null when she carries none. The slot's icon and count show this one.
-const keyPotion = (kind) => bestPotion(kind, g.hero.level, (id) => g.hero.count(id));
+const keyPotion = (kind) => { const pin = g.flags?.potPin?.[kind]; if (pin && g.hero.count(pin) > 0) return pin; return bestPotion(kind, g.hero.level, (id) => g.hero.count(id)); }; // (Roy 09.11: a draught dropped on the potion's slot is the one its key drinks while she carries it)
 // id: a particular draught (the satchel's Use tab); none: the key's choice
 function usePotion(kind, pid) {
   const H = g.hero, p = g.player, id = pid || keyPotion(kind) || (kind === 'hp' ? 'potion_hp' : 'potion_mp');
@@ -1406,6 +1409,7 @@ function loop() {
       for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
       if (consume('potion0')) usePotion('hp');
       if (consume('potion1')) usePotion('mp');
+      for (const e of [...input.edges]) { const i = quickSlotOf(e); if (i < 0) continue; input.edges.delete(e); g.bar.use(i); } // Roy 09.11: a quick slot's key
       if (consume('whistle')) g.vehicles.whistle();
       // interactions: nearest available
       let shown = hvIt, sd = Infinity;
@@ -1433,7 +1437,7 @@ function loop() {
     g.deathFx?.update(dt); // v31b: after her own update (it sinks her body into the grave)
   }
   for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
-  for (const e of input.edges) if (skillSlotOf(e) >= 0) input.edges.delete(e);
+  for (const e of input.edges) if (skillSlotOf(e) >= 0 || quickSlotOf(e) >= 0) input.edges.delete(e);
   g.onPlayerDodge = (dir) => { for (const e of g.enemies) e.onPlayerDodge(dir); };
   // far wild monsters think four times less often
   g.hitReact?.pre(g.enemies); // v31b: last frame's hit-reaction layer off before they animate (hitreact.js)
@@ -2278,6 +2282,7 @@ function invOpts(tab) {
     },
     onAssignSkill: (id, slot) => { if (slot === 3) { if (!SKILLS[id]?.ult || !H.skills.includes(id)) return false; H.setUlt(id); } else { if (SKILLS[id]?.ult) return false; H.assign(slot, id); } ui.refreshInventory(invData()); syncHud(true); autosave(); },
     onBindSkill: (id) => openKeys(id),
+    onBindItem: (id) => openKeys(null, id), // Roy 09.11: the satchel's "Put on a key" (the keyboard / pad way)
     onKeys: () => openKeys(),
     onTrack: (id) => { const ok = g.quests.track(id); if (ok) { ui.setTracker(g.quests.trackerRows()); autosave(); } return ok; },
   };
@@ -2293,13 +2298,18 @@ ui.onPotion = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) usePo
 // anything. The table is keys.js; which skill sits in which of the six places is the hero's (rpg.js slots).
 function describeAction(a) {
   const A = ACTION[a]; if (!A) return null;
+  if (A.group === 'quick') { // Roy 09.11: a quick slot: its item or its default action
+    const e = g.bar?.get(A.quick); if (!e) return { name: KX.emptySlot, short: '', pi: null, empty: true };
+    if (e.k === 'a') return describeAction(e.id);
+    const it = ITEMS[e.id]; return { name: it?.name || { en: e.id }, short: '', icon: itemIconUrl(e.id), pi: parsePotion(e.id) ? undefined : 'potion', color: it?.color };
+  }
   if (A.group !== 'skill') return A;
   const id = g.hero?.slots[A.slot], s = id && SKILLS[id];
   if (!s) return { name: KX.emptySlot, short: '', pi: null, empty: true };
   return { name: s.name, short: '', icon: skillIconFor(id, weaponCat(g.hero, itemInfo)) || skillIcons[id] || null, pi: 'bolt', color: s.color };
 }
 // actions the tray can hold: every fixed action, and the skill places that hold a skill (round 30: however many there are)
-const bindable = () => [...Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill'), ...(g.hero?.slots || []).map((id, i) => (id ? 'skill' + i : null)).filter(Boolean)];
+const bindable = () => [...Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill'), ...(g.hero?.slots || []).map((id, i) => (id ? 'skill' + i : null)).filter(Boolean), ...(g.bar?.list() || []).map((e, i) => (e && e.k === 'i' ? 'quick' + i : null)).filter(Boolean)]; // (a quick slot holding an action mirrors that action's own key: it has none of its own to wait for)
 // put a learnt skill on a key (round 30, Roy: unlimited places, any key). The key's own action, if it has one, goes to the tray
 // (keys.place hands it back when it is left with no key); a skill already on that key leaves the bar for this one, and its
 // cooldown stays with it (H.cds is by skill, not by place). An ultimate always goes to place 3, so only one is ever on a key.
@@ -2322,19 +2332,65 @@ function bindSkill(id, code) {
   return { ok: true, slot: n, displaced: displaced && skillSlotOf(displaced) >= 0 && !H.slots[skillSlotOf(displaced)] ? null : displaced, out: out && out !== id ? SKILLS[out]?.name : null };
 }
 g.bindSkill = bindSkill;
+// ---------------- the bar takes everything (Roy 09.11; quickbar.js, dragdrop.js) ----------------
+const itemIconCache = {};
+function itemIconUrl(id) { if (itemIconCache[id]) return itemIconCache[id]; iconFor(id).then((u) => { if (u) { itemIconCache[id] = u; syncHud(true); redrawKeyboard(); } }).catch(() => {}); return null; }
+// a draught, the EXP potion, a map or scroll: what the Use tab does with it
+function useBarItem(id) {
+  if (g.state !== 'play' || g.cutscene || g.paused) return false;
+  if (!g.hero.count(id)) { audio.sfxPlay('ui'); return false; }
+  if (id === 'treasure_map' || id === 'lore_scroll') { (id === 'treasure_map' ? readTreasureMap : readScroll)(); return true; }
+  const P = parsePotion(id); if (P) { usePotion(P.kind, id); return true; }
+  if (id === 'exp_potion') { const ok = g.expPotion.drink(); syncHud(true); return !!ok; }
+  if (g.onUseItem?.(id)) return true;
+  audio.sfxPlay('ui'); return false;
+}
+// a default action on a quick slot, clicked: once (a held one a moment; sprint toggles, as the controller's button does)
+function pulseAct(a) {
+  if (g.state !== 'play' || g.cutscene || g.paused || !ACTION[a]) return false;
+  switch (a) {
+    case 'up': case 'down': case 'left': case 'right': return false;
+    case 'sprint': input.sprintHeld = !input.sprintHeld; return true;
+    case 'block': input.blockHeld = true; setTimeout(() => { if (!held('block')) input.blockHeld = false; }, 650); return true;
+    case 'attack': pressEdge('attack'); return true;
+    default: pressEdge(a); return true;
+  }
+}
+function barView() {
+  const H = g.hero, out = [];
+  for (const i of barSlots()) {
+    const id = H.slots[i], s = id && SKILLS[id];
+    out.push({ zone: 'S', i, id: id || '', empty: !s, name: s?.name, icon: s ? skillIconFor(id, weaponCat(H, itemInfo)) || skillIcons[id] || null : null, key: keys.keyOf('skill' + i), color: s?.color });
+  }
+  for (const p of [0, 1]) out.push({ zone: 'P', i: p, id: 'potion' + p, empty: false, name: ACTION['potion' + p].name, pi: p ? 'potion-mp' : 'potion', key: keys.keyOf('potion' + p) });
+  for (const q of g.bar.view()) out.push({ zone: 'Q', i: q.i, id: q.id, empty: false, name: q.name, icon: q.icon, pi: q.pi, short: q.short, key: q.key, count: q.count });
+  return out;
+}
+g.barView = barView;
+g.bar = createBar(g, {
+  keys, ACTION, ITEMS, SKILLS, skillSlotOf, quickSlotOf, parsePotion, hero: () => g.hero, bindSkill,
+  useItem: useBarItem, pulse: pulseAct, sync: () => syncHud(true), save: () => autosave(), keysChanged: (q) => keysChanged(q),
+  toast: (m) => ui.toast?.(typeof m === 'string' ? m : t(m), 2200), iconOf: (k, id) => itemIconUrl(id),
+  freePlace: (i) => { const H = g.hero; if (H.slots[i]) return; for (const c of keys.keysOf('skill' + i)) keys.clear(c); },
+});
+ui.barApi = g.bar;
+ui.onQuick = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) g.bar.use(i); };
 function keysChanged(quiet) {
   if (!g.noSave) save({ keys: keys.toJSON() });
   if (!quiet) autosave(); // round 30: a binding can move a skill between places (the hero's slots), so they are kept with the keys
   syncHud(true);
   if (ui.invOpen) ui.refreshInventory(invData());
   if (ui.skillsOpen) ui.refreshSkills();
+  redrawKeyboard(); // (the keys window, when a drop on the bar changed what it shows)
 }
-function openKeys(skillId) {
+function openKeys(skillId, itemId) {
   const s = skillId && SKILLS[skillId];
   audio.sfxPlay('ui');
   return openKeyboard(document.getElementById('ui'), {
     describe: describeAction, tray: () => keys.unbound(bindable()), bindSkill,
     pickSkill: s ? { id: s.id, name: s.name, icon: skillIcons[s.id], color: s.color } : null,
+    pickItem: itemId && ITEMS[itemId] ? { id: itemId, name: ITEMS[itemId].name } : null,
+    bar: g.bar, barView,
     onChange: keysChanged,
     onClose: () => { clock.getDelta(); clearEdges(); const ph = document.querySelector('#pause .keyhelp'); if (ph) ph.innerHTML = t(deskHelp()).replace(/\n/g, '<br>'); },
   });

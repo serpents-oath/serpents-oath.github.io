@@ -53,16 +53,21 @@ if (ONLINE) ACTIONS.push(
 // 'skill12' -> 12; anything else -> -1
 export const skillSlotOf = (a) => { const m = typeof a === 'string' && /^skill(\d{1,3})$/.exec(a); return m ? +m[1] : -1; };
 export const MAX_SKILL_SLOTS = 400; // far more than there are skills: only a guard against a broken save
+// Roy 09.11 (the bar takes everything, quickbar.js): quick0, quick1, ... are the bar's extra slots (an item or a default action put there)
+export const quickSlotOf = (a) => { const m = typeof a === 'string' && /^quick(\d{1,2})$/.exec(a); return m ? +m[1] : -1; };
+export const MAX_QUICK_SLOTS = 16;
 const BASE = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 const DYN = {};
 // every fixed action, and a skill place for any skillN (made the first time it is asked for)
 export const ACTION = new Proxy(BASE, {
   get(o, k) {
     if (typeof k !== 'string' || k in o) return o[k];
-    const n = skillSlotOf(k); if (n < 0 || n >= MAX_SKILL_SLOTS) return undefined;
+    const n = skillSlotOf(k), qn = quickSlotOf(k);
+    if (qn >= 0 && qn < MAX_QUICK_SLOTS) return DYN[k] || (DYN[k] = { id: k, group: 'quick', quick: qn });
+    if (n < 0 || n >= MAX_SKILL_SLOTS) return undefined;
     return DYN[k] || (DYN[k] = { id: k, group: 'skill', slot: n });
   },
-  has(o, k) { return k in o || (skillSlotOf(k) >= 0 && skillSlotOf(k) < MAX_SKILL_SLOTS); },
+  has(o, k) { return k in o || (skillSlotOf(k) >= 0 && skillSlotOf(k) < MAX_SKILL_SLOTS) || (quickSlotOf(k) >= 0 && quickSlotOf(k) < MAX_QUICK_SLOTS); },
 });
 // the keys a newly learnt skill takes when the default places are full (round 30): near the left hand first
 // (online: not O, which is the stats window's, nor G and B, the guild's and the friends'; freeKey also never takes a key that holds anything)

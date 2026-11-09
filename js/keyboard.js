@@ -6,10 +6,11 @@
 // take any action as a key does (click the drawn button; with an action lifted, a press of the real right, middle or side
 // button anywhere in the window puts it there too; the real left button picks the drawn cap under it, as on any key).
 import { t } from './i18n.js';
-import { keys, keyLabel, ACTION, LOCKED, BROWSER, isMouseCode } from './keys.js';
+import { keys, keyLabel, ACTION, ACTIONS, LOCKED, BROWSER, isMouseCode } from './keys.js';
 import { audio } from './audio.js';
 import { input } from './input.js';
 import { makeDraggable } from './winmgr.js';
+import { DND, DX } from './dragdrop.js'; // Roy 09.11: every key cap, chip and bar slot here drags (skills, items, default actions)
 
 const sfx = (n) => { try { audio.sfxPlay(n); } catch { /* audio not started */ } };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -37,9 +38,14 @@ export const KX = {
   lockedBrowser: { he: 'של הדפדפן', en: "the browser's own" },
   barFull: { he: 'חמשת המקומות לכישורים תפוסים: שימי אותו על מקש שכבר יש עליו כישור כדי להחליף ביניהם.', en: 'All five skill places are taken: put it on a key that already holds a skill to swap them.' },
   empty: { he: 'מקש ריק', en: 'Empty key' },
+  barTitle: { he: 'סרגל הקיצורים (גררי לכאן)', en: 'The bar (drop things here)', es: 'La barra (suelta aquí)' },
+  palTitle: { he: 'כל הפעולות (גררי למקש או לסרגל)', en: 'All actions (drag to a key or the bar)', es: 'Todas las acciones (arrastra a una tecla o a la barra)' },
+  barSlot: { he: 'מקום בסרגל', en: 'Bar slot', es: 'Hueco de la barra' },
+  barNew: { he: 'מקום חדש', en: 'New slot', es: 'Hueco nuevo' },
+  onBar: { he: '<b>{a}</b> על הסרגל.', en: '<b>{a}</b> is on the bar.', es: '<b>{a}</b> está en la barra.' },
   emptySlot: { he: 'מקום ריק לכישור', en: 'Empty skill place' },
   emptySlotNote: { he: 'כישור חדש שתלמדי יישב כאן.', en: 'A newly learnt skill lands here.' },
-  groups: { move: { he: 'תנועה', en: 'Move' }, fight: { he: 'קרב', en: 'Combat' }, skill: { he: 'כישורים', en: 'Skills' }, item: { he: 'שיקויים', en: 'Potions' }, world: { he: 'עולם', en: 'World' }, menu: { he: 'תפריטים', en: 'Menus' } },
+  groups: { move: { he: 'תנועה', en: 'Move' }, fight: { he: 'קרב', en: 'Combat' }, skill: { he: 'כישורים', en: 'Skills' }, item: { he: 'שיקויים', en: 'Potions' }, quick: { he: 'מקומות מהירים', en: 'Quick slots', es: 'Huecos rápidos' }, world: { he: 'עולם', en: 'World' }, menu: { he: 'תפריטים', en: 'Menus' } },
 };
 
 // the layout, in key units: [code, x, y, w, h]. Main block 15 wide, the arrows' cluster and the number pad beside it.
@@ -91,17 +97,19 @@ export function openKeyboard(root, opts = {}) {
       <p class="kbhint" aria-live="polite"></p>
       <div class="kbwrap"><div class="kbd" dir="ltr" style="--kw:${KB_W};--kh:${KB_H}"></div></div>
       <div class="kbtray" role="group"><h4 class="sech"><span>${tx(KX.tray)}</span></h4><div class="chips"></div></div>
+      <div class="kbbar" role="group"><h4 class="sech"><span>${tx(KX.barTitle)}</span></h4><div class="bslots"></div></div>
+      <div class="kbpal" role="group"><h4 class="sech"><span>${tx(KX.palTitle)}</span></h4><div class="pchips"></div></div>
       <div class="kbfoot"><button class="slab ghost reset">${tx(KX.reset)}</button><button class="slab done">${tx(KX.done)}</button></div>
     </div>`;
   root.appendChild(el);
   const $ = (s) => el.querySelector(s);
   const kbWin = makeDraggable($('.kbbook'), { id: 'keys', handle: $('.invhead'), layer: el }); kbWin.restore(); // round 33: a window like the others (winmgr.js)
-  const board = $('.kbd'), hint = $('.kbhint'), chips = $('.chips'), tray = $('.kbtray');
+  const board = $('.kbd'), hint = $('.kbhint'), chips = $('.chips'), tray = $('.kbtray'), bslots = $('.bslots'), pchips = $('.pchips');
   // what is being moved: {action, from} (a key's action, or a tray chip's with from null) or {skill} from BIND
-  let pick = opts.pickSkill ? { skill: opts.pickSkill.id } : null;
+  let pick = opts.pickSkill ? { skill: opts.pickSkill.id } : opts.pickItem ? { item: opts.pickItem.id } : null;
   let msg = null;
   const D = (a) => (a ? opts.describe?.(a) || { name: ACTION[a]?.name || a } : null);
-  const pickName = () => (pick?.skill ? t(opts.pickSkill.name) : pick ? t(D(pick.action).name) : '');
+  const pickName = () => (pick?.skill ? t(opts.pickSkill.name) : pick?.item ? t(opts.pickItem.name) : pick ? t(D(pick.action).name) : '');
   const capHtml = (code, x, y, w, h) => {
     const lock = isLock(code), a = lock ? null : keys.actionOf(code), d = D(a);
     const lifted = pick && !pick.skill && pick.from === code;
@@ -123,6 +131,16 @@ export function openKeyboard(root, opts = {}) {
     const art = d.icon ? `<span class="art" style="background-image:url('${esc(d.icon)}')"></span>` : d.pi ? `<i class="pi" aria-hidden="true" style="background-image:var(--pi-${esc(d.pi)})"></i>` : `<span class="glyph">${tx(d.short)}</span>`;
     return `<button type="button" class="kchip g-${ACTION[a]?.group || ''}${on ? ' lifted' : ''}" data-a="${a}"${d.color ? ` style="--sk:${esc(d.color)}"` : ''} aria-pressed="${on}">${art}<span>${tx(d.name)}</span></button>`;
   };
+  // the bar, mirrored: every slot of the bottom bar as a drop target (data-bz / data-bi: ui.js, quickbar.js) and, empty or not, a source
+  const slotFace = (b) => {
+    const art = b.icon ? `<span class="ic" style="background-image:url('${esc(b.icon)}')"></span>` : b.pi ? `<span class="ic" style="background-image:var(--pi-${esc(b.pi)})"></span>` : `<span class="ic glyph">${tx(b.short || '')}</span>`;
+    return `${art}<kbd class="key">${esc(b.key ? keyLabel(b.key, true) : '—')}</kbd>${b.count != null ? `<span class="cnt">${esc(b.count)}</span>` : ''}`;
+  };
+  function drawBar() {
+    const list = opts.barView?.() || [];
+    bslots.innerHTML = list.map((b) => `<button type="button" class="slot mini${b.empty ? ' empty' : ''}" data-bz="${b.zone}" data-bi="${b.i}" data-id="${esc(b.id || '')}" ${b.color ? `style="--sk:${esc(b.color)}"` : ''} title="${esc(b.name ? t(b.name) : t(KX.barSlot))}" aria-label="${esc(b.name ? t(b.name) : t(KX.barSlot))}">${slotFace(b)}</button>`).join('')
+      + `<button type="button" class="slot mini qnew2" data-bz="N" data-bi="0" title="${tx(KX.barNew)}" aria-label="${tx(KX.barNew)}"><span class="ic glyph">+</span></button>`;
+  }
   function draw() {
     board.innerHTML = LAYOUT.map((k) => capHtml(...k)).join('');
     const list = opts.tray?.() || [];
@@ -130,6 +148,8 @@ export function openKeyboard(root, opts = {}) {
     const off = Object.entries(keys.table).filter(([c]) => !ON_BOARD.has(c));
     chips.innerHTML = list.map(chipHtml).join('') + off.map(([c, a]) => `<span class="kchip off"><kbd>${esc(keyLabel(c))}</kbd><span>${tx(D(a).name)}</span></span>`).join('')
       || `<span class="dim">${tx(KX.trayEmpty)}</span>`;
+    drawBar();
+    pchips.innerHTML = ACTIONS.filter((x) => x.group !== 'skill').map((x) => chipHtml(x.id)).join('');
     tray.classList.toggle('drop', !!(pick && !pick.skill && pick.from));
     tray.title = pick && pick.from ? t(KX.trayDrop) : '';
     hint.innerHTML = msg || (pick ? fmt(t(KX.holding), { a: esc(pickName()) }) : t(KX.idle));
@@ -150,6 +170,11 @@ export function openKeyboard(root, opts = {}) {
       const name = t(opts.pickSkill.name), r = opts.bindSkill?.(pick.skill, code);
       if (!r || !r.ok) { sfx('ui'); say(r?.msg ? t(r.msg) : ''); draw(); return; }
       pick = null; sfx('equip'); after(r, name, code); draw(); focusKey(code); return;
+    }
+    if (pick.item) { // an item from the satchel (Put on a key): its quick slot takes the key
+      const r = opts.bar.dropKey({ kind: 'item', id: pick.item }, code), nm = t(opts.pickItem.name);
+      if (!r.ok) { sfx('ui'); say(r.why ? t(r.why) : ''); draw(); return; }
+      pick = null; sfx('equip'); after(r, nm, code); draw(); focusKey(code); return;
     }
     if (pick.from === code) { pick = null; msg = null; sfx('ui'); draw(); focusKey(code); return; }
     const name = t(D(pick.action).name);
@@ -195,6 +220,23 @@ export function openKeyboard(root, opts = {}) {
     pick = { action: a, from: null }; msg = null; sfx('ui'); draw();
     $(`.kchip[data-a="${a}"]`)?.focus({ preventScroll: true });
   });
+  // a slot of the bar clicked with something lifted: it goes there (the keyboard / pad way onto the bar)
+  const pickPayload = () => pick?.skill ? { kind: 'skill', id: pick.skill } : pick?.item ? { kind: 'item', id: pick.item } : pick ? { kind: 'key', action: pick.action, code: null } : null;
+  bslots.addEventListener('click', (e) => {
+    const b = e.target.closest('.slot'); if (!b || !pick || !opts.bar) return;
+    const P = pickPayload(), z = b.dataset.bz, i = +b.dataset.bi || 0, a = opts.bar.accept(P, z, i);
+    if (!a.ok) { sfx('ui'); DND.refuse(b, a.why || DX.refuse); return; }
+    const r = opts.bar.drop(P, z, i); if (!r.ok) { sfx('ui'); DND.refuse(b, r.why || DX.refuse); return; }
+    const name = pick.skill ? t(opts.pickSkill.name) : pick.item ? t(opts.pickItem.name) : t(D(pick.action).name);
+    pick = null; sfx('equip'); say(fmt(t(KX.onBar), { a: esc(name) })); opts.onChange?.(); draw();
+  });
+  pchips.addEventListener('click', (e) => {
+    const b = e.target.closest('.kchip[data-a]'); if (!b) return; e.stopPropagation();
+    const a = b.dataset.a;
+    if (pick && !pick.skill && pick.action === a && !pick.from) { pick = null; msg = null; draw(); return; }
+    pick = { action: a, from: null }; msg = null; sfx('ui'); draw();
+    $(`.pchips .kchip[data-a="${a}"]`)?.focus({ preventScroll: true });
+  });
   tray.addEventListener('click', (e) => { if (!e.target.closest('.kchip') && pick && pick.from) clearKey(pick.from); });
   $('.reset').onclick = () => { keys.reset(); pick = null; say(t(KX.resetDone)); sfx('equip'); opts.onChange?.(); draw(); };
   $('.done').onclick = () => close();
@@ -206,6 +248,7 @@ export function openKeyboard(root, opts = {}) {
   const onKey = (e) => {
     if (!el.isConnected) return;
     e.stopPropagation();
+    if (DND.active) { e.preventDefault(); return; } // (a drag in progress: Escape puts it back, dragdrop.js; no key lifts anything meanwhile)
     if (e.repeat) { e.preventDefault(); return; }
     if (e.code === 'Escape') { e.preventDefault(); if (pick) { pick = null; msg = null; sfx('ui'); draw(); } else close(); return; }
     if (!pick && /^(Tab|Enter|NumpadEnter|Space|ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(e.code)) return; // keyboard use of the window itself
@@ -222,9 +265,36 @@ export function openKeyboard(root, opts = {}) {
     if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true });
     opts.onClose?.();
   }
-  open = { el, close, redraw: draw };
+  // drag and drop (module level targets below call these): a key cap takes what is dragged, the tray takes a key's action off it
+  const dropApi = {
+    accept(p, code) {
+      if (isLock(code)) return { ok: false, why: fmt(t(KX.locked), { k: keyLabel(code), a: lockWhy(code) }).replace(/<[^>]+>/g, '') };
+      if (p.kind === 'key' && p.code === code) return { ok: true };
+      return opts.bar ? opts.bar.acceptKey(p, code) : { ok: false };
+    },
+    drop(p, code) {
+      if (p.kind === 'key' && p.code === code) return;
+      const r = opts.bar.dropKey(p, code);
+      if (!r.ok) { sfx('ui'); if (r.why) DND.refuse(board.querySelector(`.kc[data-code="${code}"]`), r.why); return; }
+      pick = null; sfx('equip');
+      const nm = r.action ? t(D(r.action).name) : r.nameOf ? t(r.nameOf) : '';
+      after(r, nm, code); draw(); focusKey(code);
+    },
+    clear(p) { if (p.kind === 'key' && p.code) clearKey(p.code); },
+  };
+  open = { el, close, redraw: draw, dropApi, opts };
   draw();
   setTimeout(() => $('.kbd .kc.has')?.focus({ preventScroll: true }), 30);
   return open;
 }
 export const closeKeyboard = () => open?.close();
+export const redrawKeyboard = () => open?.redraw();
+// drag and drop (Roy 09.11): the caps are sources (a bound key's action) and targets; the chips (the tray, the palette of every action) are sources
+DND.target('#keybinds .kbd .kc', { accept: (p, el) => open?.dropApi.accept(p, el.dataset.code) ?? false, drop: (p, el) => open?.dropApi.drop(p, el.dataset.code) });
+DND.target('#keybinds .kbtray', { accept: () => true, drop: (p) => open?.dropApi.clear(p) });
+DND.source('#keybinds .kbd .kc.has:not(.locked)', { payload: (el) => ({ kind: 'key', code: el.dataset.code, action: keys.actionOf(el.dataset.code), label: el.getAttribute('aria-label') }) });
+DND.source('#keybinds .kchip[data-a]', { payload: (el) => ({ kind: 'key', code: null, action: el.dataset.a, label: el.textContent }) });
+DND.source('#keybinds .kbbar .slot[data-bz]:not(.qnew2):not(.empty)', {
+  payload: (el) => ({ kind: 'slot', zone: el.dataset.bz, i: +el.dataset.bi || 0, id: el.dataset.id, label: el.title }),
+  off: (p) => { open?.opts?.bar?.off(p); open?.redraw(); },
+});
