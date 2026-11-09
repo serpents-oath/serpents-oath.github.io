@@ -60,7 +60,7 @@ try {
     ok(`${tag}: bigger and easier: rows >= 64 px high, the window ${Math.round(r.w)} px wide in two columns at 1280x720`, r.h >= 64 && r.w >= 1000 && r.cols === 2, { h: r.h, w: r.w, cols: r.cols });
     ok(`${tag}: sorted by price first (the dearest line on top)`, r.keys.every((k, i) => i === 0 || r.each[r.keys[i - 1]] >= r.each[k]), r.keys.map((k) => [k, r.each[k]]));
     ok(`${tag}: the layout is the English one in every language (left to right, the icon left of the name)`, r.dir === 'ltr' && r.iconLeft, { dir: r.dir });
-    if (lang === 'en') ok(`${tag}: the line says how ("Each click on Sell sells one piece at once. Shift+click: the whole stack.")`, /Each click on Sell sells one piece at once/.test(r.intro || ''), r.intro);
+    if (lang === 'en') ok(`${tag}: the line says how ("Each click on Sell sells the chosen number at once (one, unless you change it). Shift+click: the whole stack. (Roy 08.11)")`, /Each click on Sell sells the chosen number at once/.test(r.intro || ''), r.intro);
     else ok(`${tag}: in Hebrew ("כל לחיצה על "למכור" ..."), the sorts too`, /כל לחיצה על/.test(r.intro || '') && r.sorts.join() === 'מחיר,שם,סוג', r);
     if (lang === 'en') await shot(page, `${mode}_sell_list_en.png`);
     const state = () => page.evaluate(([EP, HELM]) => { const H = __g.hero; return { d: H.count('drachma'), wool: H.count('wool'), pot: H.count('potion_hp'), helm: H.gearOwned.includes(HELM), ep: H.weapons.includes(EP), ask: !!document.querySelector('.sellov .shopask'), line: document.querySelector('.sellov .shead .qtext')?.textContent, rows: document.querySelectorAll('.sellov .sprow').length, gone: [...document.querySelectorAll('.sellov .sprow.gone')].map((x) => x.dataset.k) }; }, [EP, HELM]);

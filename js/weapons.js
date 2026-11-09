@@ -17,7 +17,7 @@ import { PXART, ramp, paOnce, paTex, stud } from './pxart.js';
 import { BOOK, BOOK_DRAW, gradeOf as skillTier, STORY_GIFTS } from './skillbook.js';
 import { GRADES, MAX_LEVEL, weaponDmgRef } from './progress.js';
 import { CATALOG as PATH_SKILLS, toSkill as catSkill } from './skillcat.js';
-import { ruleCd, ruleDmg, minLevelFor } from './skillrules.js';
+import { ruleCd, ruleDmg, ruleMana, minLevelFor } from './skillrules.js';
 import { TIERS as POTION_TIERS, amountText as potionAmount, levelText as potionLevelText, lighter as potionLight } from './potions.js';
 
 const PI = Math.PI, HP = PI / 2;
@@ -886,7 +886,7 @@ export const CD_MUL = .8;
 // move; a blessing, a heal, a summon and the like keep theirs (still 20% shorter). The damage getters go on the old skills
 // after the tier loop below (it scales the numbers as written) and on every skill put in the table later.
 const cdShort = (s) => ruleCd(s, CD_MUL);
-const skillTable = (t) => { for (const k of Object.keys(t)) cdShort(t[k]); return new Proxy(t, { set(o, k, v) { o[k] = ruleDmg(cdShort(v)); return true; } }); };
+const skillTable = (t) => { for (const k of Object.keys(t)) ruleMana(cdShort(t[k])); return new Proxy(t, { set(o, k, v) { o[k] = ruleDmg(ruleMana(cdShort(v))); return true; } }); }; // (ruleMana: Roy 08.11, skillrules.js MANA_MUL)
 export const SKILLS = skillTable(Object.fromEntries([
   K('dash', '#7fd8ff', '#1e3a5a', 12, 5, 'light', 'dash', .4, 3,
     { he: 'הצעד של הרמס', en: "Hermes' Stride" },

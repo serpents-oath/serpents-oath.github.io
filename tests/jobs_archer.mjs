@@ -130,7 +130,7 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
             case 'zaps': okFx = after.n >= 5; break;
             default: break;
           }
-          const manaOk = r.ult ? r.mana === 250 : r.mana >= A.cost;
+          const manaOk = r.ult ? r.mana === 125 : r.mana >= A.cost;
           const pass = r.cast && okDmg && okFx && manaOk && (r.keeps ? Math.abs((r.ult ? r.cd : r.cd / r.cdMul) - A.cd) < .01 : Math.abs(r.cd - r.gap) < .01); // (Roy 05.11: an attack's cooldown is 0, it waits its own animation)
           results[id] = { ok: pass, tier, ...r, ...after };
           ok(`cast T${tier} ${id}: casts${A.beu ? `, ${after.got} vs ${r.want} (x${after.ratio})` : ''}${FX[id] ? `, ${FX[id]}` : ''}, ${r.mpSpent} mana, cd ${r.cd}`, pass, pass ? '' : { r, after });

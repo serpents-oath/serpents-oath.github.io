@@ -22,6 +22,7 @@ import { MV, groundVel, turnStep, kOf } from './movement.js'; // Movement V2 (do
 import { markPass } from './mobmarks.js'; // Roy 3.11: the monsters a kill / hunt quest asks for are marked
 import { KB, configFor, decide as kbDecide, speedFor as kbSpeed, count as kbCount } from './knockback.js'; // Maple-style monster knockback (Roy 08.11): the threshold rules, one pure module
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
+import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by job; mana regen has a small share of the pool
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 let COL_T = 0; // Roy 07.11: each foe's own key for its columns of numbers (ui.js floatText col.t)
@@ -390,7 +391,7 @@ export class Player extends Actor {
     // mana flows back; out of a fight the body mends
     const H = this.hero;
     const B = H.stats;
-    H.mp = Math.min(H.maxMp, H.mp + dt * .5 * (1.1 + H.level * .05 + B.mpRegen)); // round 23 (Roy): mana comes back at half the old rate
+    H.mp = Math.min(H.maxMp, H.mp + dt * (.5 * (1.1 + H.level * .05 + B.mpRegen) + H.maxMp * MP_REGEN_PCT)); // round 23 (Roy): mana comes back at half the old rate; Roy 08.11: plus a small share of the pool, so a big pool (vitals.js) refills in minutes, not a quarter of an hour
     if (B.hpRegen && !this.dead) H.hp = Math.min(H.maxHp, H.hp + dt * B.hpRegen);
     if (this.calmT > 6 && !this.dead) H.hp = Math.min(H.maxHp, H.hp + dt * H.maxHp * .0054); // Roy: 70% slower than it was (.018)
     // remember presses made mid-swing (up to two: three quick clicks play the whole combo) for the rest of that swing

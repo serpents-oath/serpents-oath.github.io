@@ -4,6 +4,17 @@
 // quest reward, drop table and test that names potion_hp / potion_mp is unchanged), ui.js paints their icons, itemkit.js and
 // weapons.js their 3D flasks, shops.js sells them by town level, drops.js drops them by monster level, main.js drinks them.
 //
+// ROY 08.11 ("all kinds of mana and health potions sold in every city, mainly by AMOUNT, not percentages, but cheap"): the ten
+// tiers and their 20 ids are unchanged (so every save, quest reward, drop table, the server's item list and the HUD keys work as
+// ever); what moved is HOW MUCH and HOW DEAR and WHERE:
+//   * tiers 2-9 are now FLAT draughts: a flat amount of health / mana (the old floors for health; for mana 42% of what the four
+//     jobs' average hero has in the middle of the band, vitals.js), with only a small percentage (12% / 15%) behind it so the
+//     very top of a band, or a hero who outgrew it, still gets something. Tier 1 (the 40% / 50% draught) and tier 10 (60% / 70%)
+//     stay the percentage ones, which scale with any pool (a wizard's, a warrior's).
+//   * the price is cheap and by TIER, not by the town's level: 3 drachmas for the first health draught up to 13 for the tenth
+//     (nectar x1.25), about 6-12% of what one kill pays at the tier's own level from tier 5 (below that the 3-6 drachma floor decides; price() below)
+//   * every temple (campaign and online) sells ALL TEN tiers of both kinds; a tier whose band the hero has not reached yet shows
+//     greyed with "From level N" (shops.js), so a level-5 hero cannot stock up on tier-10 draughts
 // HOW MUCH A DRAUGHT RESTORES: max(pct x the hero's max, flat). A hero's base max HP is 82 + 18 L and base max MP 42 + 8 L
 // (pacing.js heroStats; online stat points and gear add on top, so a real hero has a little more), so a plain percentage keeps
 // up with her level by itself (tier 1: 40% health / 50% mana, the old numbers, no flat part). From tier 2 each draught also
@@ -30,13 +41,16 @@
 // she has reached, else the lowest she carries (bestPotion).
 export const TIER_FROM = [1, 10, 25, 45, 70, 100, 140, 185, 235, 280];       // the level each tier is meant for (the top of the last band is MAX_LEVEL)
 export const TIER_MAX_LEVEL = 300;
-export const HP_PCT = [.40, .42, .44, .46, .48, .50, .52, .54, .56, .60];
-export const MP_PCT = [.50, .52, .54, .56, .58, .60, .62, .64, .66, .70];
-export const PRICE_MUL = [1, 1.3, 1.6, 2, 2.4, 2.9, 3.5, 4.2, 5, 6];
-export const baseHp = (L) => 82 + 18 * L; // pacing.js heroStats (checked by tests/potions.mjs)
-export const baseMp = (L) => 42 + 8 * L;
+export const HP_PCT = [.40, .12, .12, .12, .12, .12, .12, .12, .12, .60]; // (Roy 08.11: the flat tiers keep a small share; tiers 1 and 10 are the percentage draughts)
+export const MP_PCT = [.50, .15, .15, .15, .15, .15, .15, .15, .15, .70];
+export const PRICE_MUL = [1, 1.3, 1.6, 2, 2.4, 2.9, 3.5, 4.2, 5, 6]; // (the old price ladder; kept for the drops' and tests' sake, price() no longer reads it)
+import { meanMp, neutralHp, neutralMp } from './vitals.js';
+export const baseHp = (L) => neutralHp(L); // = 82 + 18 L, pacing.js heroStats with no job (checked by tests/potions.mjs)
+export const baseMp = (L) => neutralMp(L); // = 42 + 8 L
 const mid = (k) => Math.floor((TIER_FROM[k] + (k < 9 ? TIER_FROM[k + 1] - 1 : TIER_MAX_LEVEL)) / 2); // the middle of tier k's band (k from 0)
 const flat5 = (v) => Math.round(v / 5) * 5;
+// a flat draught restores this share of the pool at the middle of its band (health: the neutral pool = exactly the old floors, so nobody in a band heals less health than before; mana: the four jobs' average pool)
+export const FLAT_HP = [0, .42, .44, .46, .48, .50, .52, .54, .56, .60], FLAT_MP = FLAT_HP.map((v) => +(v * .7).toFixed(3)); // (mana: 70% of the health shares, because the four jobs' average pool is bigger than the old one and the old shares would refill a warrior's whole bar; the result is about the old mana floors)
 
 // the liquid colours: red-to-gold for health, blue-to-silver for mana (every one different: the icon, the flask, the HUD slot)
 export const HP_COLORS = ['#d42a36', '#ec5a2a', '#f08a28', '#e8b82a', '#8cc43a', '#22b27a', '#e0489a', '#a54ae0', '#f4a0a0', '#ffd24a'];
@@ -108,7 +122,8 @@ export const forLevel = (kind, lv) => idOf(kind, tierForLevel(lv));
 
 // the table row of every tier: what weapons.js turns into an item
 export const TIERS = TIER_FROM.map((from, i) => {
-  const tier = i + 1, fh = tier > 1 ? flat5(HP_PCT[i] * baseHp(mid(i))) : 0, fm = tier > 1 ? flat5(MP_PCT[i] * baseMp(mid(i))) : 0;
+  // health: the neutral pool in the middle of the band (= the old floors); mana: the four jobs' average pool there
+  const tier = i + 1, fh = flat5(FLAT_HP[i] * baseHp(mid(i))), fm = flat5(FLAT_MP[i] * meanMp(mid(i)));
   return {
     tier, from, to: i < 9 ? TIER_FROM[i + 1] - 1 : TIER_MAX_LEVEL, mul: PRICE_MUL[i],
     hp: { id: idOf('hp', tier), color: HP_COLORS[i], name: HP_NAMES[i], flav: HP_FLAV[i], pct: HP_PCT[i], flat: fh },
@@ -116,9 +131,12 @@ export const TIERS = TIER_FROM.map((from, i) => {
   };
 });
 
-// the description's amount sentence (he / en / es)
+// the description's amount sentence (he / en / es): a flat draught says its amount first, a percentage one its percentage
 export function amountText(kind, pct, flat) {
   const p = Math.round(pct * 100);
+  if (flat && p < 30) return kind === 'hp'
+    ? { he: `משיב ${flat} חיים (או ${p}% מהחיים, אם זה יותר).`, en: `Restores ${flat} health (or ${p}% of your health, if that is more).`, es: `Restaura ${flat} de salud (o el ${p}% de tu salud, si es más).` }
+    : { he: `משיבה ${flat} מאנה (או ${p}% מהמאנה, אם זה יותר).`, en: `Restores ${flat} mana (or ${p}% of your mana, if that is more).`, es: `Restaura ${flat} de maná (o el ${p}% de tu maná, si es más).` };
   if (kind === 'hp') return { he: `משיב ${p}% מהחיים${flat ? ` (לפחות ${flat})` : ''}.`, en: `Restores ${p}% of your health${flat ? ` (at least ${flat})` : ''}.`, es: `Restaura el ${p}% de tu salud${flat ? ` (al menos ${flat})` : ''}.` };
   return { he: `משיבה ${p}% מהמאנה${flat ? ` (לפחות ${flat})` : ''}.`, en: `Restores ${p}% of your mana${flat ? ` (at least ${flat})` : ''}.`, es: `Restaura el ${p}% de tu maná${flat ? ` (al menos ${flat})` : ''}.` };
 }
@@ -130,14 +148,20 @@ export function heal(restore, maxHp, maxMp) {
   return { hp: R.hp ? Math.max(R.hp * maxHp, R.hpMin || 0) : 0, mp: R.mp ? Math.max(R.mp * maxMp, R.mpMin || 0) : 0 };
 }
 
-// the shop's price for a draught at a shop of level lv (tier 1: (12 + 2 lv) x 2 health, (15 + 2 lv) x 2 mana, as ever)
+// the shop's price for a draught (Roy 08.11, cheap): by TIER, the same in every town. Health: the larger of 2 + tier drachmas and
+// 3.6% of the coins one kill drops on average at the tier's mid level (60% of kills drop 2 + 1.2 L: rpg.js lootFor); nectar
+// x1.25. 3, 4, 5, 6, 7, 8, 9, 10, 11, 13 for health; 4, 5, 6, 8, 9, 10, 11, 13, 14, 16 for nectar. lv is accepted and ignored.
+export const KILL_COIN = (L) => .6 * (2 + 1.2 * L);
+export const PRICE_KILL_SHARE = .036;
 export function price(id, lv) {
   const P = parseId(id); if (!P) return 0;
-  const L = Math.max(1, Math.round(+lv || 1)), Lr = P.tier === 1 ? L : Math.max(L, TIER_FROM[P.tier - 1]);
-  return Math.round((P.kind === 'mp' ? (15 + Lr * 2) * 2 : (12 + Lr * 2) * 2) * PRICE_MUL[P.tier - 1]);
+  const hp = Math.max(2 + P.tier, Math.round(PRICE_KILL_SHARE * KILL_COIN(mid(P.tier - 1))));
+  return P.kind === 'mp' ? Math.round(hp * 1.25) : hp;
 }
-// what a town of this level sells: its tier and the one below it, lower first. [] ids of one kind
-export function stockFor(kind, townLv) { const t = tierForLevel(townLv); return t > 1 ? [idOf(kind, t - 1), idOf(kind, t)] : [idOf(kind, 1)]; }
+// what every town sells: the whole ladder of the kind (Roy 08.11), lower tiers first. townLv is accepted and ignored
+export function stockFor(kind, townLv) { return ids(kind); }
+// may a hero of this level buy the draught? A tier's band must be reached (tier 1: always)
+export const buyable = (id, heroLevel) => { const P = parseId(id); return !!P && heroLevel >= TIER_FROM[P.tier - 1]; };
 
 // the HUD key: which draught of this kind she drinks. have(id) -> how many she carries. The highest tier she carries whose
 // level band she has reached; if she has reached none of them, the lowest she carries. null when she carries none.

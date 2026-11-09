@@ -22,6 +22,7 @@
 //             queued learns are sent once the server has the calls (tree.js adopt: the server's word wins)
 // Layout is left to right in every language (Roy 31.10); only text runs RTL.
 import * as T from './tree.js';
+import { MANA_MUL } from '../skillrules.js'; // Roy 08.11: every skill costs half the mana it was written with
 import { skill, WIZ_CALLINGS, wizTitle } from './catalog.js';
 // the game's modules come in with installTree (browser only), so node can read this file's layout and texts (the tests)
 let t = (o) => (o == null ? '' : typeof o === 'string' ? o : o.en), JOB_NAME = {}, TIER_NAME = {}, iconFor = () => null, isStaff = () => false;
@@ -304,7 +305,7 @@ export async function installTree(g, { ui = g.ui } = {}) {
     const extra = all.map((n) => {
       const r = skill(n.real), k = T.kindOf(r), leg = r.legacy_ids[0];
       return { id: n.id, name: nameOf(n.id, n.group === 'support' ? 'support' : n.group === 'damage' ? 'damage' : major), icon: leg ? legacyIcon(leg) : glyphIcon(k), learned: castable(n.real), unlocked: false, soon: false, note: null, slot: -1, color: KIND_LOOK[k],
-        sv2: true, ult: r.slot === 'ult', ultTier: r.slot === 'ult' ? r.job_tier : 0, mana: r.resource_cost?.mana_at_unlock || null, cd: r.cooldown?.seconds || 0, desc: nodeDesc(r) };
+        sv2: true, ult: r.slot === 'ult', ultTier: r.slot === 'ult' ? r.job_tier : 0, mana: r.resource_cost?.mana_at_unlock ? Math.max(1, Math.round(r.resource_cost.mana_at_unlock * MANA_MUL)) : null, cd: r.cooldown?.seconds || 0, desc: nodeDesc(r) };
     });
     const stateOf = (id) => KSTATE[raw(id)] || 'level';
     const stateText = (id) => {

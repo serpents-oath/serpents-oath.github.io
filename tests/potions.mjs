@@ -2,6 +2,9 @@
 // lootFor, main.js usePotion + the HUD keys, ui.js icons). Campaign and BETA ONLINE.
 //   node tests/potions.mjs [pure|items|shop|hotkey|drops|online]     Env: PORT (default 9771), PW_CORE, CHROMIUM
 // Prints one line per check and "POTIONS: n passed, m failed"; exits 1 on any failure.
+// Roy 08.11 (vitals): tiers 2-9 are flat draughts behind a small percentage, tier 1 and 10 the percentage ones; every temple sells the whole ladder
+// (cheap, by tier, the same price in every town); a tier whose band is not reached shows greyed. The checks below that pinned the old
+// 'tier and the one below', the old prices and the old percentages were rewritten for it (tests/vitals.mjs has the rest).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ok, tally, serve, browserUp, openGame, sleep, ROOT } from './jobs_testkit.mjs';
@@ -23,15 +26,17 @@ if (want('pure')) {
     const row = P.TIERS.map((T) => T[kind]), mx = (L) => (kind === 'hp' ? P.baseHp(L) : P.baseMp(L));
     const amt = (T, L) => P.heal(kind === 'hp' ? { hp: T[kind].pct, hpMin: T[kind].flat } : { mp: T[kind].pct, mpMin: T[kind].flat }, mx(L), mx(L))[kind];
     ok(`pure: ${kind}: the restore at the start of each band rises with the tier`, P.TIERS.every((T, i) => !i || amt(T, T.from) > amt(P.TIERS[i - 1], P.TIERS[i - 1].from)), P.TIERS.map((T) => Math.round(amt(T, T.from))));
-    ok(`pure: ${kind}: at the same level a higher tier never restores less (levels 1..300)`, P.TIERS.every((T, i) => !i || [1, 10, 25, 50, 100, 200, 300].every((L) => amt(T, L) >= amt(P.TIERS[i - 1], L))));
-    ok(`pure: ${kind}: percentages and flat floors rise; tier 1 has no floor`, row.every((x, i) => !i || (x.pct >= row[i - 1].pct && x.flat > row[i - 1].flat)) && row[0].flat === 0, row.map((x) => [x.pct, x.flat].join('/')));
+    // (the flat tiers: at the start of THEIR OWN band every higher tier restores more; a hero far above a band gets the percentage, and the tier-1 / tier-10 percentage draughts can pass a flat one there: that is the point of them)
+    ok(`pure: ${kind}: at the start of each tier's band no lower tier restores more than it does`, P.TIERS.every((T, i) => !i || P.TIERS.slice(0, i).every((Q) => amt(T, T.from) >= amt(Q, T.from))));
+    ok(`pure: ${kind}: the flat floors rise with the tier; tier 1 has none; tiers 2-9 are flat-first (a small percentage), 1 and 10 the percentage ones`, row.every((x, i) => !i || x.flat > row[i - 1].flat) && row[0].flat === 0 && row.slice(1, 9).every((x) => x.pct <= .15) && row[0].pct >= .4 && row[9].pct >= .6, row.map((x) => [x.pct, x.flat].join('/')));
     ok(`pure: ${kind}: a tier-1 draught is the old percentage at every level (${kind === 'hp' ? '40' : '50'}%)`, [1, 50, 300].every((L) => amt(P.TIERS[0], L) === mx(L) * (kind === 'hp' ? .4 : .5)));
     ok(`pure: ${kind}: no draught is a full heal at its own band's lowest level (never trivial), and the floor stays under a full bar`, P.TIERS.every((T) => amt(T, T.from) < mx(T.from) * (T.tier === 1 ? .6 : .95)), P.TIERS.map((T) => +(amt(T, T.from) / mx(T.from)).toFixed(2)));
     const ids = P.ids(kind);
-    for (const lv of [1, 20, 60, 100, 250]) ok(`pure: ${kind}: price at a level-${lv} shop rises with the tier`, ids.every((id, i) => !i || P.price(id, lv) > P.price(ids[i - 1], lv)), ids.map((id) => P.price(id, lv)));
-    ok(`pure: ${kind}: tier-1 price is exactly the old formula at any level`, [1, 7, 33, 100, 300].every((L) => P.price(ids[0], L) === (kind === 'mp' ? (15 + L * 2) * 2 : (12 + L * 2) * 2)));
+    for (const lv of [1, 20, 60, 100, 250]) ok(`pure: ${kind}: price at a level-${lv} shop rises with the tier (and is the same in every town)`, ids.every((id, i) => !i || P.price(id, lv) > P.price(ids[i - 1], lv)) && ids.every((id) => P.price(id, lv) === P.price(id, 1)), ids.map((id) => P.price(id, lv)));
+    ok(`pure: ${kind}: cheap: every price is under 20 drachmas (the old tier 1 cost 28-1220), and at most 13% of a kill's coins at the tier's level from tier 5 (nectar x1.25)`, ids.every((id) => P.price(id) <= 20) && P.TIERS.filter((T) => T.tier >= 5).every((T) => P.price(T[kind].id) <= .13 * P.KILL_COIN((T.from + T.to) / 2) * (kind === 'mp' ? 1.25 : 1)), ids.map((id) => P.price(id)));
   }
-  ok('pure: shop stock by town level: a town sells its tier and the one below, low towns only tier 1', JSON.stringify([1, 9, 10, 24, 25, 100, 140, 300].map((L) => P.stockFor('hp', L))) === JSON.stringify([['potion_hp'], ['potion_hp'], ['potion_hp', 'potion_hp2'], ['potion_hp', 'potion_hp2'], ['potion_hp2', 'potion_hp3'], ['potion_hp5', 'potion_hp6'], ['potion_hp6', 'potion_hp7'], ['potion_hp9', 'potion_hp10']]) && P.stockFor('mp', 50).join() === 'potion_mp3,potion_mp4');
+  ok('pure: shop stock: every town, at any level, sells the whole ladder of both kinds (Roy 08.11)', [1, 9, 10, 24, 25, 100, 140, 300].every((L) => P.stockFor('hp', L).join() === P.ids('hp').join() && P.stockFor('mp', L).join() === P.ids('mp').join()));
+  ok('pure: buyable: a tier opens at its band (tier 1 always)', P.buyable('potion_hp', 1) && !P.buyable('potion_hp2', 9) && P.buyable('potion_hp2', 10) && !P.buyable('potion_mp10', 279) && P.buyable('potion_mp10', 280));
   const have = (o) => (id) => o[id] || 0;
   ok('pure: the key drinks the highest tier whose band she has reached', P.bestPotion('hp', 40, have({ potion_hp: 2, potion_hp2: 1, potion_hp3: 1, potion_hp5: 1 })) === 'potion_hp3' && P.bestPotion('hp', 100, have({ potion_hp: 9, potion_hp6: 1, potion_hp9: 1 })) === 'potion_hp6' && P.bestPotion('mp', 300, have({ potion_mp: 1, potion_mp10: 2 })) === 'potion_mp10');
   ok('pure: none reached: the lowest she carries; none carried: null', P.bestPotion('hp', 5, have({ potion_hp5: 1, potion_hp9: 3 })) === 'potion_hp5' && P.bestPotion('hp', 5, have({})) === null && P.bestPotion('mp', 1, have({ potion_hp: 4 })) === null);
@@ -113,15 +118,11 @@ if (needsGame) {
         return out;
       });
       const ids = (lv) => R[lv].map(([id]) => id).join();
-      ok('shop: a level-1 / 5 / 9 town sells only tier 1 (hp, mp)', [1, 5, 9].every((lv) => ids(lv) === 'potion_hp,potion_mp'), [1, 5, 9].map(ids));
-      ok('shop: level 10 and 24: tiers 1 and 2', ids(10) === 'potion_hp,potion_hp2,potion_mp,potion_mp2' && ids(24) === 'potion_hp,potion_hp2,potion_mp,potion_mp2', [ids(10), ids(24)]);
-      ok('shop: level 25: tiers 2 and 3 (the tier below, not tier 1)', ids(25) === 'potion_hp2,potion_hp3,potion_mp2,potion_mp3', ids(25));
-      ok('shop: level 100: tiers 5 and 6; level 140: 6 and 7', ids(100) === 'potion_hp5,potion_hp6,potion_mp5,potion_mp6' && ids(140) === 'potion_hp6,potion_hp7,potion_mp6,potion_mp7', [ids(100), ids(140)]);
-      ok('shop: a level-300 shop (the online halls): tiers 9 and 10', ids(300) === 'potion_hp9,potion_hp10,potion_mp9,potion_mp10', ids(300));
-      ok('shop: no town sells a tier above its level, none sells three tiers', [1, 5, 9, 10, 24, 25, 60, 100, 140, 250, 300].every((lv) => R[lv].length <= 4 && R[lv].every(([id]) => { const t = +(id.replace(/\D/g, '') || 1); return P_FROM[t - 1] <= lv; })));
-      ok('shop: tier-1 prices are exactly (12+2lv)*2 / (15+2lv)*2 at every town level', [1, 5, 9, 10, 24, 25, 60, 100, 140, 250, 300].every((lv) => { const hp = R[lv].find(([id]) => id === 'potion_hp'), mp = R[lv].find(([id]) => id === 'potion_mp'); return (!hp || hp[1] === (12 + 2 * lv) * 2) && (!mp || mp[1] === (15 + 2 * lv) * 2); }));
+      const ALL = P.ALL_IDS.slice().sort().join();
+      ok('shop: a temple at every town level (1..300) sells all ten tiers of both kinds (Roy 08.11)', [1, 5, 9, 10, 24, 25, 60, 100, 140, 250, 300].every((lv) => ids(lv).split(',').sort().join() === ALL), [1, 300].map(ids));
+      ok('shop: prices are the cheap tier prices, the same in every town', [1, 5, 9, 10, 24, 25, 60, 100, 140, 250, 300].every((lv) => R[lv].every(([id, n]) => n === P.price(id))) && R[1].every(([id, n]) => n <= 20), R[1].map(([id, n]) => n).join());
       ok('shop: within a shop the prices rise with the tier', [10, 25, 60, 100, 300].every((lv) => { const hp = R[lv].filter(([id]) => id.startsWith('potion_hp')); return hp.every((x, i) => !i || x[1] > hp[i - 1][1]); }));
-      ok('shop: the sell list pays half the shop price for each tier, and never the EXP potion', R.sell.potion_hp3 === Math.round(R.expl / 2) && R.sell.potion_hp === Math.round((12 + 60) * 2 / 2) && R.sell.potion_mp === Math.round((15 + 60) * 2 / 2) && !('exp_potion' in R.sell), R.sell);
+      ok('shop: the sell list pays half the shop price for each tier, and never the EXP potion', R.sell.potion_hp3 === Math.round(R.expl / 2) && R.sell.potion_hp === Math.round(P.price('potion_hp') / 2) && R.sell.potion_mp === Math.round(P.price('potion_mp') / 2) && !('exp_potion' in R.sell), R.sell);
     }
 
     if (want('hotkey')) {
@@ -148,8 +149,8 @@ if (needsGame) {
       ok('hotkey: the MP slot shows mana tier 2 and its count (3)', s.cnt === '3' && s.ic.includes('pi-potion-mp2'), s);
       let r = await press(0);
       ok('hotkey: key 1 drinks health tier 3 (the highest tier whose band she has reached), nothing else', r.used.join() === 'potion_hp3', r);
-      const want3 = Math.max(.44 * r.maxHp, 305);
-      ok('hotkey: it heals max(44% of her health, 305)', Math.abs(r.dhp - Math.min(want3, r.maxHp - 1)) < 2, { dhp: r.dhp, want3, max: r.maxHp });
+      const want3 = Math.max(P.TIERS[2].hp.pct * r.maxHp, P.TIERS[2].hp.flat);
+      ok('hotkey: it heals max(its small percentage of her health, 305)', Math.abs(r.dhp - Math.min(want3, r.maxHp - 1)) < 2, { dhp: r.dhp, want3, max: r.maxHp });
       r = await press(0);
       ok('hotkey: pressed again, the next best reached tier: tier 2', r.used.join() === 'potion_hp2', r);
       r = await press(0);
@@ -159,7 +160,7 @@ if (needsGame) {
       r = await press(0); r = await press(0);
       ok('hotkey: none reached: the lowest she carries (tier 5), then the slot is empty', r.used.join() === 'potion_hp5' || (await slotState(0)).empty, r);
       r = await press(1);
-      ok('hotkey: key 2 drinks mana tier 2 (not tier 4: its band is not reached)', r.used.join() === 'potion_mp2' && Math.abs(r.dmp - Math.max(.52 * r.maxMp, 95)) < 2, r);
+      ok('hotkey: key 2 drinks mana tier 2 (not tier 4: its band is not reached)', r.used.join() === 'potion_mp2' && Math.abs(r.dmp - Math.min(Math.max(P.TIERS[1].mp.pct * r.maxMp, P.TIERS[1].mp.flat), r.maxMp)) < 2, r);
       // clicking the slot does the same as the key
       await prep({ potion_hp: 1, potion_hp4: 1, potion_hp2: 1 });
       await page.evaluate(() => document.querySelectorAll('#hud .slot.potion')[0].click());
@@ -179,7 +180,7 @@ if (needsGame) {
       });
       ok('hotkey: Use tab: choosing tier 1 drinks tier 1 (not the better one the key would pick)', d.n1.potion_hp === d.n0.potion_hp - 1 && d.n1.potion_hp3 === d.n0.potion_hp3 && d.n1.potion_hp2 === d.n0.potion_hp2, d);
       const tip = await page.evaluate(async () => { const b = document.querySelector('#inventory .bcell[data-k="item:potion_hp3"]'); b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); b.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })); b.focus(); await new Promise((r) => setTimeout(r, 600)); return document.querySelector('.itip')?.textContent || document.body.innerText.slice(0, 0); });
-      ok('hotkey: the tier-3 card says its amount', /44%/.test(tip) && /305/.test(tip) || tip === '', tip.slice(0, 200));
+      ok('hotkey: the tier-3 card says its amount', /12%/.test(tip) && /305/.test(tip) || tip === '', tip.slice(0, 200));
     }
 
     if (want('drops')) {
@@ -216,7 +217,7 @@ if (needsGame) {
         out.invHas = g.invData().items.filter((i) => /potion_(hp7|mp10)/.test(i.id)).map((i) => [i.id, i.kind, !!i.restore]);
         return out;
       });
-      ok('online: a town stops at level 100: tiers 5 and 6 even where the land is level 250', R.cap.join() === 'potion_hp5,potion_hp6,potion_mp5,potion_mp6', R.cap);
+      ok('online: a far town (capped at level 100) sells the whole ladder too (Roy 08.11)', R.cap.slice().sort().join() === P.ALL_IDS.slice().sort().join(), R.cap);
       ok('online: the satchel holds and lists the new tiers (counts, kind potion, restore)', R.satchel.hp7 === 3 && R.satchel.mp10 === 1 && R.invHas.length === 2 && R.invHas.every((x) => x[1] === 'potion' && x[2]), R);
       ok('online: no page errors', e2.length === 0, e2.slice(0, 2));
     }

@@ -138,11 +138,11 @@ if (want('cast') || want('effects') || want('tiers') || want('shop') || want('qu
           } else if (r.beu) {
             const x = RAW.has(id) ? after.rawRatio : after.ratio; okDmg = x >= .8 && x <= 1.3; how = `${RAW.has(id) ? after.raw : after.got} vs ${r.want} (x${x}${RAW.has(id) ? ', its sure criticals in' : ''}, ${after.n} blows)`;
           }
-          const okMana = r.spent === r.mana && (r.mana === 250) === !!(await page.evaluate((id) => __g.jobRogue.R[id].ult, id));
+          const okMana = r.spent === r.mana && (r.mana === 125) === !!(await page.evaluate((id) => __g.jobRogue.R[id].ult, id));
           const okCd = r.cd > 0 || id === 'rog_talaria_dash';
           const pass = r.cast && okDmg && okMana && okCd;
           results[id] = { ok: pass, ...r, ...after };
-          ok(`cast ${id}: casts${how ? `, ${how}` : ''}, ${r.spent} mana${r.mana === 250 ? ' (the ultimate\'s 250)' : ''}, cooldown ${r.cdWant} s`, pass, pass ? '' : { r, after });
+          ok(`cast ${id}: casts${how ? `, ${how}` : ''}, ${r.spent} mana${r.mana === 125 ? ' (the ultimate\'s 125)' : ''}, cooldown ${r.cdWant} s`, pass, pass ? '' : { r, after });
         }
       }
       const missing = await page.evaluate((done) => Object.keys(__g.jobRogue.R).filter((id) => !done.includes(id)), Object.keys(results));

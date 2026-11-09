@@ -69,13 +69,13 @@ export function installJobShops(g) {
   // server (lessons.js g.skillEcon.learn -> learn_job_skill, which checks the quest and takes the fee from her purse), so its
   // buy answers later: a promise of the shop's new state (ui.js openShop waits for it); a job-1 skill is bought as before
   const buy0 = P.buy;
-  P.buy = function (npc, key) {
+  P.buy = function (npc, key, qty) {
     const g = this.g, econ = g.skillEcon;
     if (econ && (npc?.role === 'job_trainer' || npc?.role === 'priest') && String(key).startsWith('s:')) {
       const o = this.stock(npc).find((x) => x.key === key), src = o?.kind === 'skill' && SOURCE[o.id];
       if (src && src.sold && src.src !== 'hall') { if (!o.can) return false; return econ.learn(o.id).then((r) => { if (!r?.ok) return false; g.jobs?.fileSkill?.(o.id); return this.state(npc); }); }
     }
-    const r = buy0.call(this, npc, key);
+    const r = buy0.call(this, npc, key, qty);
     if (r && String(key).startsWith('s:')) g.jobs?.fileSkill?.(String(key).slice(2)); // Roy r37: another profession's skill goes where it works (jobs.js)
     return r;
   };

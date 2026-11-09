@@ -121,7 +121,7 @@ if (['cast', 'mastery', 'break', 'party', 'quests', 'shops'].some(want)) {
         for (const id of tierIds) { const R = results[id]; ok(`cast job ${tier} ${id}: casts${R.beu ? `, ${R.got} vs ${R.want} (x${R.ratio}, ${R.n} blows)` : `, cd ${R.cd}${R.guard ? ', guard +' + R.guard : ''}${R.power ? ', power +' + R.power : ''}`}, ${R.mpSpent} mana`, R.ok, R.ok ? '' : R); }
         // the ultimate: a flat 250 (7.2), and its picture (he + en)
         const ult = { 2: 'skill_085', 3: 'skill_088', 4: 'skill_091', 5: 'war_twelve_labours' }[tier];
-        ok(`cast 7.2: job ${tier}'s ultimate (${ult}) costs a flat 250 mana`, (await page.evaluate(async (id) => (await import('/js/weapons.js')).SKILLS[id].mana, ult)) === 250);
+        ok(`cast 7.2: job ${tier}'s ultimate (${ult}) costs a flat 125 mana (250 halved, Roy 08.11)`, (await page.evaluate(async (id) => (await import('/js/weapons.js')).SKILLS[id].mana, ult)) === 125);
         for (const lang of ['en', 'he']) {
           if (lang === 'he' && !process.env.SHOTS) break;
           await page.evaluate(async ([id, lang]) => { const g = __g, i18n = await import('/js/i18n.js'); i18n.setLang?.(lang); const B = window.__B; B.clear(); for (let i = 0; i < 5; i++) { const e = B.foe(['skeleton', 'satyr', 'wolf'][i % 3], 3 + i * .8); e.pos.x += (i - 2) * 1.6; } g.hero.cds = {}; g.hero.mp = g.hero.maxMp; g.player.skillT = -1; g.cam.zoom = 1.6; g.castSkillId(id); }, [ult, lang]);
@@ -183,7 +183,7 @@ if (['cast', 'mastery', 'break', 'party', 'quests', 'shops'].some(want)) {
       ok('mastery 8 (job 4): Grace of Ares: Leap -2 s', M[4].leap === M[1].leap - 2, [M[1].leap, M[4].leap]);
       ok('mastery 8 (job 5): Blood of Heracles: War Challenge -6 s, the job 1-2 skills +15%', M[5].chal === M[1].chal - 6 && Math.abs(M[5].bashBeu / M[4].bashBeu - 1.15 * TK[5] / TK[4]) < .02, { chal: [M[1].chal, M[5].chal], bash: [M[4].bashBeu, M[5].bashBeu] });
       ok(`mastery 13.4: every warrior skill x TIER_K of her tier (Wide Cleave: job 2 -> x${TK[2]}, job 3 -> x${TK[3]})`, Math.abs(M[2].cleaveBeu / M[3].cleaveBeu - TK[2] / TK[3]) < .005, [M[2].cleaveBeu, M[3].cleaveBeu]);
-      ok('mastery 7.2: the ultimate stays at 250 at every tier', [2, 3, 4, 5].every((k) => M[k].ult === 250));
+      ok('mastery 7.2: the ultimate stays at 125 (250 halved, Roy 08.11) at every tier', [2, 3, 4, 5].every((k) => M[k].ult === 125));
       // the free skills of each tier (7.3)
       const fr = await page.evaluate(async () => { const g = __g, { FREE_WAR } = await import('/js/online/jobs/warrior_data.js'), H = g.hero; H.skills = H.skills.filter((id) => !Object.values(FREE_WAR).flat().includes(id)); g.flags.warFree = {}; for (const k of [2, 3, 4, 5]) g.jobWarrior.giveTier(k); return Object.fromEntries(Object.entries(FREE_WAR).map(([k, v]) => [k, v.every((id) => H.skills.includes(id))])); });
       ok('mastery 7.3: each tier gives its two first skills (Wide Cleave + Crescent, Minotaur Charge + Harvest, ...)', Object.values(fr).every(Boolean), fr);

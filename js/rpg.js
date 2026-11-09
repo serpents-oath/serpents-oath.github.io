@@ -112,7 +112,7 @@ export class Hero {
   // round 33: the pipeline's steps 5-8 (catalog.js): the worn pieces summed, the set packages (power and defense as a share of
   // the whole, attack speed and crit added), the weapon family's own static, the skills' blessings, then the caps
   get stats() {
-    const s = statsFor(this.level), b = this.bonus, eq = this.equip, P = eq.pkg, X = (STAT_LAYER && STAT_LAYER(this)) || NO_STAT; // X: online stat points (step 4, before the caps)
+    const b = this.bonus, eq = this.equip, P = eq.pkg, X = (STAT_LAYER && STAT_LAYER(this)) || NO_STAT, s = statsFor(this.level, X.job); // X: online stat points (step 4, before the caps); X.job: the active job, whose health and mana growth is its own (vitals.js; none: the neutral blend)
     return {
       maxHp: (s.maxHp + b.hp) * (1 + X.hp), maxMp: (s.maxMp + b.mp) * (1 + X.mp), power: ((X.power ?? s.power) + b.power) * (1 + P.power), guard: Math.min(CAPS.guard, (s.guard + b.guard) * (1 + P.defense) + X.guard), // (X.power: online JOBS, StatPower in place of the level's, js/online/balance.js statPower)
       // round 30: gear's percentages grow with item level and the ladder now runs to 300, so a stack of them is capped

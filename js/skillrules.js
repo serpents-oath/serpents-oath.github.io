@@ -85,6 +85,22 @@ export function ruleCd(s, cdMul = 1) {
   }
   return s;
 }
+// Roy 08.11 ("skills can cost at least 2x less mana, i.e. we can cast at least twice as many per amount of mana"): ONE multiplier
+// on every skill's mana, old tables, the jobs' tiers, the v2 catalog and the ultimates (250 -> 125) alike. The numbers stay as
+// written (manaFor, ULT_MANA, a job's refresh set them as before); only reading applies the rule, as for the cooldown above.
+// The mage's BASIC spells (skillClass 'basic', they replace the basic blow and give mana back) and anything that costs nothing
+// are left as they are: a basic attack stays as free as it was.
+export const MANA_MUL = .5;
+export const manaCost = (written, s) => (written > 0 && skillClass(s) !== 'basic' ? Math.max(1, Math.round(written * MANA_MUL)) : written);
+export function ruleMana(s) {
+  if (!s || typeof s !== 'object') return s;
+  if (!Object.getOwnPropertyDescriptor(s, 'mana')?.get) {
+    let base = s.mana;
+    Object.defineProperty(s, 'mana', { get() { return typeof base === 'number' ? manaCost(base, this) : base; }, set(v) { base = v; }, enumerable: true, configurable: true });
+    Object.defineProperty(s, 'manaWritten', { get() { return base; }, enumerable: false, configurable: true });
+  }
+  return s;
+}
 export function ruleDmg(s) {
   if (!s || typeof s !== 'object' || RAW.has(s)) return s;
   const raw = {}; RAW.set(s, raw);

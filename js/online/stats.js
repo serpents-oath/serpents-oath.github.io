@@ -33,7 +33,7 @@ export function installOnlineStats(g, { client, ui } = {}) {
   const allocNow = () => override || st.alloc;
   const bonusNow = () => (override ? statBonus(override) : st.bonus);
   // the stat layer (rpg.js Hero.stats): the side effects, and StatPower in place of the level's power (spec 3.4)
-  setStatLayer(() => ({ ...bonusNow(), power: statPower(allocNow(), st.active) }));
+  setStatLayer(() => ({ ...bonusNow(), power: statPower(allocNow(), st.active), job: st.active || undefined })); // (job: vitals.js, the health and mana a level gives)
   // a hit's correction by job (jobs.js; 1 before it is installed)
   g.statDamage = (x) => (g.jobs?.hitMul ? g.jobs.hitMul(x) : 1);
 
@@ -42,6 +42,7 @@ export function installOnlineStats(g, { client, ui } = {}) {
     st.bonus = statBonus(st.alloc); st.err = null;
     if ('jobs' in row || 'active_job' in row) { st.hasJobs = true; st.jobs = cleanJobs(row.jobs); st.active = JOB_IDS.includes(row.active_job) ? row.active_job : null; st.lethe = Math.max(0, row.lethe | 0); }
     g.jobs?.onRow?.(S.view());
+    g.hero?.clamp?.(); // (a job with a smaller pool: current health and mana never exceed the new maximum, vitals.js)
   };
   async function selectRow(id) {
     const q = encodeURIComponent(id);
