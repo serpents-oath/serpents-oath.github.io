@@ -1,3 +1,4 @@
+// (lvl51, 09.11: this suite now pins the ?lvl51=0 path: the rings were replaced by the city profile, tests/city_levels.mjs.)
 // BETA ONLINE outer monster rings round the early towns (Roy 07.11, branch mobs41: "monsters only up to level 10-12 round the first
 // towns, and you already arrive at 16+"). js/online/bestiary.js RING + the bands attica_out (12-16) and attica_far (17-22).
 //   1. tables (node, no browser): the two ring bands and their species (types, levels inside the band, 4-8 day species, one elite,
@@ -24,6 +25,7 @@ if (want('tables')) {
   const R = ROOT + '/js/';
   const T = await import(R + 'terrain.js'), OL = await import(R + 'online/levels.js'), OB = await import(R + 'online/bestiary.js');
   T.initTerrain?.();
+  (await import(R + 'cityprofile.js')).forceLvl51(false); // lvl51 (09.11): the outer rings are the ?lvl51=0 path now; the city profile that replaces them is tests/city_levels.mjs
   OL.setStart({ x: 51, z: -476 }); // (the start hamlet's place, as the live page reports it: the default START)
   OB.install({}, { ETYPES: {}, META: {}, BESTIARY: {}, SPECIES: [], PLANS: {}, ABIL: {}, FEATS: {}, MD: { setCaveHook() {} }, levels: OL, terrain: T });
   const bad = OB.validate();
@@ -108,7 +110,7 @@ if (want('live')) {
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 400)); });
-  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&mode=online&lvl=300&story=ch2&place=elaia&hour=11`, { timeout: 300000 });
+  await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosave=1&lang=en&mode=online&lvl=300&story=ch2&place=elaia&hour=11&lvl51=0`, { timeout: 300000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 900000 });
   await page.evaluate(() => { __g.godmode = true; });
   const L = await page.evaluate(async () => {

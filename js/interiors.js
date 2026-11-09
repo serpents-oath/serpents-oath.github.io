@@ -30,6 +30,7 @@ import { toonRamp } from './render.js';
 import { ETYPES } from './entities.js'; // (round 33: the dungeon pools keep to kinds that exist)
 import { paintWorld } from './worldpal.js';
 import { isOnline } from './mode.js';
+import { CAVE as CAVE_LV } from './aggression.js'; // Roy 09.11 (lvl51): caves hold more monsters, a little more aggressive
 import { chestTaken, chestLooted, sweep as sweepCaves, restText, cycleLeft, killsOf, noteKills, lockCave, lockLeft, lockText } from './caverest.js'; // (online: the caves' shared 15-minute cycle)
 import { rng as seeded, leaderLevel } from './mlevels.js';
 
@@ -725,7 +726,7 @@ function buildCave(g, I, def) {
     if (EP != null && !def2.level && RUN) lv = Math.max(1, RUN.D.recommendedLevel | 0); // (online: the cave's own level, not hers, so the keeper is the same for all)
     // online, fuller (Roy 28.10: "caves should be fuller: noticeably more monsters per hall, +50-80%, scaled to the cave's level
     // band"): x1.5 in the lowest band up to x1.8 in the highest (monsterdb.js caveConfig tier; a boss cave by its level)
-    const tier = RUN?.D.tier || (lv < 10 ? 1 : lv < 25 ? 2 : lv < 50 ? 3 : lv < 100 ? 4 : 5), FULL = EP != null ? 1.5 + .075 * (tier - 1) : 1;
+    const tier = RUN?.D.tier || (lv < 10 ? 1 : lv < 25 ? 2 : lv < 50 ? 3 : lv < 100 ? 4 : 5), FULL0 = EP != null ? 1.5 + .075 * (tier - 1) : 1, CAVE_MORE = CAVE_LV.on() && !def2.bossCave ? CAVE_LV.more(tier) : 1, FULL = FULL0 * CAVE_MORE; // (Roy 09.11, lvl51: caves hold +30-50% more monsters: aggression.js CAVE)
     realm.full = FULL;
     let nth = 0; // (online: each monster built on its own seeded stream, so a page that has built that kind before, its caches warm, draws the rest the same)
     const pool = def2.pool?.length ? def2.pool.filter((k) => ETYPES[k]) : RUN ? RUN.D.pool.filter((k) => ETYPES[k]) : lv < 6 ? ['skeleton', 'scorpion', 'hound', 'skeleton'] : lv < 12 ? ['skeleton', 'scorpion', 'shade', 'stoneSoldier', 'hound'] : ['skeleton', 'shade', 'stoneSoldier', 'scorpion', 'serpent', 'hound'];
@@ -737,7 +738,7 @@ function buildCave(g, I, def) {
       for (let k = 0; k < 30 && !s; k++) { const a = Math.random() * TAU, d = Math.random() * nd.r * (FULL > 1 ? .62 : .55), x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.2 && Math.hypot(x - cp.x, z - cp.z) > 2) s = { x, z }; }
       if (!s) return null;
       const lv0 = ETYPES[type]?.fixedLv || o.level || (RUN ? RUN.level() : lv), level = o.leader && !ETYPES[type]?.fixedLv ? leaderLevel(lv0) : lv0, r0 = Math.random; if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP + ':m' + nth++); // (a leader: +4, Roy 29.10; BETA ONLINE bestiary: a species' own level, online/bestiary.js)
-      try { return g.spawnEnemy(type, s.x, s.z, { level, elite: !!o.elite, leader: !!o.leader }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } finally { Math.random = r0; } // (round 33: the night layer follows the clock in here too)
+      try { return g.spawnEnemy(type, s.x, s.z, { level, elite: !!o.elite, leader: !!o.leader, ...(CAVE_LV.on() && !def2.bossCave ? { cave: true } : {}) }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } finally { Math.random = r0; } // (round 33: the night layer follows the clock in here too)
     };
     halls.forEach((nd, hi) => { const t0 = pick(), n = Math.round((nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5)) * FULL), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
     // the deepest chamber's keeper: a cyclops or a tough one of the pack, unless another story lives here (giants.js: Damalis)

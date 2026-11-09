@@ -83,7 +83,7 @@ const DS = [1.2, 3, 6, 10, 14, 22];
 try {
   // ===================================================================== 1. aggro, online
   if (want('aggro')) {
-    const G = await open('branch', 'online', 'place=korinthos&dx=260&hour=12');
+    const G = await open('branch', 'online', 'place=korinthos&dx=260&hour=12&lvl51=0'); // (lvl51 09.11: this section pins the old level-30 sight rule = the ?lvl51=0 path; the new table is tests/city_levels.mjs)
     await bench(G.page);
     const r = await G.page.evaluate(async () => {
       const g = __g, p = g.player, M = await import('./js/online/mobs.js'), out = { rules: M.MOB_RULES };
@@ -187,7 +187,7 @@ try {
     // the campaign: every level as on master (the online map is not installed)
     const camp = {};
     for (const which of ['master', 'branch']) {
-      const G = await open(which, 'campaign', 'place=korinthos&dx=260&hour=12');
+      const G = await open(which, 'campaign', 'place=korinthos&dx=260&hour=12&lvl51=0'); // (lvl51 09.11: the campaign's lift of the early cities' land is the new rule; this pin is the ?lvl51=0 path)
       camp[which] = await G.page.evaluate(async (PLACES) => {
         const g = __g, T = await import('./js/terrain.js'), RP = await import('./js/rpg.js'), MD = await import('./js/monsterdb.js');
         return { online: !!g.onlineLevels, at: PLACES.map((id) => { const p = T.PLACES[id]; return [RP.regionLevel(p.x + 150, p.z), RP.monsterLevel(p.x + 150, p.z, g.stage), RP.monsterLevel(p.x + 150, p.z, 0), +MD.baseLevelAt(p.x + 150, p.z, 2).toFixed(2)]; }) };
@@ -199,7 +199,7 @@ try {
     ok('levels, campaign: region, monster and base levels at 16 places are the same as on master', JSON.stringify(camp.branch.at) === JSON.stringify(camp.master.at), { branch: camp.branch.at.map((a) => a[1]).join(' '), master: camp.master.at.map((a) => a[1]).join(' ') });
 
     // online: the map is in, and the monsters the world spawns carry it (and the 30+ rule shows: they see her)
-    const G = await open('branch', 'online', 'place=delphoi&dx=280&dz=120&hour=12', { width: 1280, height: 720 });
+    const G = await open('branch', 'online', 'place=delphoi&dx=280&dz=120&hour=12&lvl51=0', { width: 1280, height: 720 }); // (lvl51 09.11: pins the old start-hamlet 1-6 and the level-30 sight rule: the ?lvl51=0 path)
     await bench(G.page);
     const r = await G.page.evaluate(async (PLACES) => {
       const g = __g, T = await import('./js/terrain.js'), RP = await import('./js/rpg.js'), OL = await import('./js/online/levels.js'), S = g.spawner, p = g.player, out = {};

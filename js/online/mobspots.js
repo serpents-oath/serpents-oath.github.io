@@ -22,6 +22,7 @@ import { ETYPES } from '../entities.js';
 import { rng, hashStr, leaderLevel } from '../mlevels.js';
 import { spawnScale, WILD_CAP, DENSITY } from './mobs.js';
 import { worldSeconds } from './shared.js';
+import * as CP from '../cityprofile.js'; // Roy 09.11 (lvl51): the early cities' doorstep rule: nothing hostile inside the Temple of Athena either
 import { WorldLife } from './worldlifeplay.js'; // Roy 08.11: the world scenes (camps, dens, skirmishes, patrols) are spots too
 
 // Roy 27.10 ("we need to spread a bit more monsters from now on, but not make the packs bigger; they're a good size"): the
@@ -88,7 +89,7 @@ export function spotOk(x, z, minor = false) {
   for (const p of T.placeList) {
     if (p.x == null || p.kind === 'sea') continue;
     const d = Math.hypot(x - p.x, z - p.z);
-    if (minor) { if (SETTLE.has(p.kind) && d < p.r * TOWN_MUL) return false; continue; }
+    if (minor) { if (SETTLE.has(p.kind) && d < p.r * TOWN_MUL) return false; if (p.kind === 'landmark' && d < p.r + 20 && CP.lvl51On() && CP.EARLY.includes(p.id)) return false; continue; } // (lvl51: an early city's landmark, the Temple, is not a spawn ground either)
     if (SETTLE.has(p.kind) ? d < p.r * TOWN_MUL + TOWN_PAD : d < (p.r || 40) + MARK_PAD) return false;
   }
   if (minor) return T.roadAt(x, z) >= MINOR.road;

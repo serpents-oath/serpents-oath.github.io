@@ -27,6 +27,7 @@
 // Roy 08.11 (mouse-only movement brief, docs/input/): controlMode is the MOVEMENT scheme of Mouse and keyboard mode, Settings > Controls:
 //   controlMode 'wasd' (the legacy keys, as always) | 'mouse' (right-click to move, js/clickmove.js; WASD and the arrows no longer walk her;
 //               Guard stays on its keyboard key, L). DEFAULT_CONTROL_MODE is the one constant to flip once Roy has tried it; ?mouse=1 / ?mouse=0 override it for one page
+//   cityLevels  City-based monster levels, caves 12+, aggression by level, monsters +10% (js/cityprofile.js, docs/world-progression/): off = the old levels, sizes and sight rules. ?lvl51=0 / ?lvl51=1 override it for one page
 //   monsterKnockback  Maple-style monster knockback (js/knockback.js, docs/knockback/): only a hit over the monster's threshold slides it back; bosses never move.
 //               Off: every hit shoves a monster as before. ?kb=0 / ?kb=1 override it for one page, no settings button (the kill switch)
 const KEY = 'so_prefs';
@@ -34,7 +35,7 @@ export const DEFAULT_CONTROL_MODE = 'mouse'; // <- flip to 'mouse' to make right
 export const CONTROL_MODES = ['wasd', 'mouse'];
 export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std',
-  worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, controlMode: DEFAULT_CONTROL_MODE }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
+  worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, cityLevels: true, controlMode: DEFAULT_CONTROL_MODE }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
 export const PAD_LAYOUTS = ['standard', 'triggers'];
 export const AIM_ASSIST = ['off', 'low', 'std'];
 export const SENS_RANGE = [.5, 2];
