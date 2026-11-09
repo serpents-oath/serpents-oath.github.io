@@ -1,0 +1,66 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>weapon looks sheet</title>
+<style>body{margin:0;background:#e8dcbc;font:11px monospace}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="out"></canvas>
+<script type="module">
+// Weapon looks (Roy 09.11): a contact sheet of the procedural weapon models and/or their icons (tests/weapon_looks.mjs and the previews use it).
+//   ?cats=sword1,axe1&lv=1,30,60&grade=0&cols=14&tile=72x150&up=2&icons=0&per=99&ids=a,b
+import * as THREE from '../js/three.module.min.js';
+import * as W from '../js/weapons.js';
+import '../js/rpg.js';
+import * as C from '../js/catalog.js';
+import { addJobCatalog } from '../js/online/jobarms.js';
+import { lookForId } from '../js/weaponlooks.js';
+import { lookTitle } from '../js/weaponlooks_data.js';
+import { createRenderer } from '../js/render.js';
+addJobCatalog();
+const Q = new URLSearchParams(location.search), grade = +(Q.get('grade') || 0), icons = Q.get('icons') === '1';
+const [TW, TH] = (Q.get('tile') || '72x150').split('x').map(Number), UP = +(Q.get('up') || 2), cols = +(Q.get('cols') || 14), per = +(Q.get('per') || 99);
+const cats = (Q.get('cats') || 'sword1').split(',').filter(Boolean);
+const lvs = (Q.get('lv') || '1,30,60,100,200,300').split(',').map(Number);
+let ids = (Q.get('ids') || '').split(',').filter(Boolean);
+if (!ids.length) for (const c of cats) for (const lv of lvs) { let n = 0; for (const d of C.basesAt(lv)) if (d.cat === c && !d.signature && n++ < per) ids.push(C.makeId(d.id, lv, grade)); }
+ids = [...new Set(ids)];
+for (const id of ids) C.resolve(id);
+const lab = 22, tw = icons ? 48 : TW, th = icons ? 48 : TH, up = icons ? 2 : UP, cw = tw * up + 8, ch = th * up + lab;
+const out = document.getElementById('out'); out.width = cols * cw; out.height = Math.ceil(ids.length / cols) * ch;
+const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.fillStyle = '#e8dcbc'; o.fillRect(0, 0, out.width, out.height);
+const label = (i, s, s2) => { const x = (i % cols) * cw + cw / 2, y = Math.floor(i / cols) * ch + th * up + 2; o.fillStyle = '#2a1a10'; o.font = '10px monospace'; o.textAlign = 'center'; o.fillText(String(s).slice(0, 18), x, y + 9); if (s2) o.fillText(String(s2).slice(0, 18), x, y + 19); };
+let tri = 0; const sigs = new Set(); window.__ids = ids;
+const lk = (id) => lookForId(id); const nameOf = (id) => { const L = lk(id); return L ? lookTitle(L, 'en') : (W.WEAPONS[id]?.name?.en || id); };
+const lvOf = (id) => C.parseId(id)?.lvl;
+if (icons) {
+  for (let i = 0; i < ids.length; i++) {
+    const u = await W.iconFor(ids[i]); const im = new Image(); await new Promise((r) => { im.onload = r; im.onerror = r; im.src = u; });
+    const x = (i % cols) * cw + 4, y = Math.floor(i / cols) * ch;
+    o.fillStyle = '#5a3a24'; o.fillRect(x - 2, y, 48 * up + 4, 48 * up); o.drawImage(im, x, y, 48 * up, 48 * up);
+    label(i, nameOf(ids[i]), 'L' + lvOf(ids[i]));
+  }
+} else {
+  const cv = document.createElement('canvas');
+  const R = createRenderer(cv, { fixed: [tw, th], alpha: true, fov: 8, outlinePx: 1 }); R.post.uniforms.vig.value = 0;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight('#fff4e0', '#5a4a6a', 1.35));
+  const key = new THREE.DirectionalLight('#fff0d8', 2.0); key.position.set(-3, 8, 6); scene.add(key);
+  const rim = new THREE.DirectionalLight('#b8ccff', .8); rim.position.set(4, -1, -4); scene.add(rim);
+  const hold = new THREE.Group(); scene.add(hold);
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i], g = new THREE.Group();
+    try {
+      const w = W.makeWeapon(id); g.add(w.right); w.right.rotation.x = -Math.PI / 2;
+      if (w.left) { g.add(w.left); w.left.position.x = .25; if (w.left.userData.weapon) { w.left.rotation.x = -Math.PI / 2; w.right.position.x = -.25; } else w.left.rotation.set(0, Math.PI / 2, 0); }
+      g.rotation.y = .35;
+    } catch (e) { console.warn(id, e); label(i, 'ERR ' + id); continue; }
+    g.traverse((m) => { if (m.isMesh && !m.userData.outline) { const ix = m.geometry.index; tri += (ix ? ix.count : m.geometry.attributes.position.count) / 3; } });
+    hold.add(g); scene.updateMatrixWorld(true);
+    { const b0 = new THREE.Box3().setFromObject(g), s0 = b0.getSize(new THREE.Vector3()); g.scale.multiplyScalar(1.4 / Math.max(.05, s0.x, s0.y, s0.z)); scene.updateMatrixWorld(true); }
+    const bb = new THREE.Box3().setFromObject(g), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+    const cam = R.camera, fit = Math.max(sz.y, sz.x * th / tw) * .55 + .02;
+    cam.position.set(c.x, c.y + fit * .18, c.z + fit / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))); cam.lookAt(c);
+    R.render(scene); hold.remove(g);
+    o.drawImage(cv, 0, 0, tw, th, (i % cols) * cw + 4, Math.floor(i / cols) * ch, tw * up, th * up);
+    label(i, nameOf(id), 'L' + lvOf(id));
+  }
+}
+window.__tri = tri; window.__n = ids.length; window.__done = true;
+</script></body></html>

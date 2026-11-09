@@ -20,6 +20,7 @@ import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, we
 import { makeDraggable, frontmost, raise } from './winmgr.js';
 import { VIEW_YAW } from './view.js'; // the maps are turned by the camera's yaw (docs/orientation.md)
 import { padContinue } from './padui.js'; // Roy 05.11: the dialogue's "A to continue" with the controller's own button
+import { weaponCard, GROUP as WC_GROUP, REACH as WC_REACH } from './weaponcard.js'; // Roy 09.11 (weapon looks): the item card's type line, style title, flavour and off-hand rule
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
 import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: the quantity stepper of the shops (buy and sell)
@@ -3073,14 +3074,24 @@ export function createUI(root) {
     const o = e.o, lvl = heroLvl(), mount = e.cat === 'mount', r = mount ? 'common' : rarCls(e.rarity), wsec = e.src === 'weapon' || e.cat === 'shield';
     const cur = e.eq ? null : equippedLike(e, all), hand = handlingOf(e);
     const sub = `${mount ? tx(o.speciesName || IX.cat.mount) : `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span> · ${tx(IX.cat[e.info?.cape ? 'cape' : e.cat] || e.cat)}${e.info?.flight === true ? ` · <span class="tt-fly">${tx(I18N.WING_TEXT.flight)}</span>` : e.info?.flight === false ? ` · ${tx(I18N.WING_TEXT.small)}` : ''}`}${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${tx(IX.lv)} ${esc(e.req)}</span>` : ''}`;
-    const head = `<div class="tt-head r-${r}"><span class="tt-ic tic" ${iconAttr(o.icon, e.id, fbIcon(o))}></span><div class="tt-ti"><b class="tt-nm">${tx(e.name)}</b><span class="tt-sub">${sub}</span></div>${o.copies > 1 ? `<span class="tt-cnt" dir="ltr">×${esc(o.copies)}</span>` : ''}</div>`;
+    // Roy 09.11 (weapon looks): a weapon's card: the big picture, the name in its rarity's colour, the look's own title, the type line with the job,
+    // then the rarity and level; the same card in the satchel, the shops and the sale list
+    const WCD = !mount && (e.src === 'weapon' || e.info?.weaponType) && e.id ? weaponCard(e.id, e.cat, IX.cat[e.cat] || { he: e.cat, en: e.cat }, isOnline()) : null;
+    const sub2 = `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span>${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${tx(IX.lv)} ${esc(e.req)}</span>` : ''}`;
+    const head = WCD ? `<div class="tt-head big r-${r}"><span class="tt-ic tic" ${iconAttr(o.icon, e.id, fbIcon(o))}></span><div class="tt-ti"><b class="tt-nm">${tx(e.name)}</b>${WCD.styleTitle ? `<span class="tt-sty">${tx(WCD.styleTitle)}${WCD.tier ? ` <small>${tx(WCD.tier)}</small>` : ''}</span>` : ''}<span class="tt-sub">${tx(WCD.typeLine)}</span><span class="tt-sub">${sub2}</span></div>${o.copies > 1 ? `<span class="tt-cnt" dir="ltr">×${esc(o.copies)}</span>` : ''}</div>`
+      : `<div class="tt-head r-${r}"><span class="tt-ic tic" ${iconAttr(o.icon, e.id, fbIcon(o))}></span><div class="tt-ti"><b class="tt-nm">${tx(e.name)}</b><span class="tt-sub">${sub}</span></div>${o.copies > 1 ? `<span class="tt-cnt" dir="ltr">×${esc(o.copies)}</span>` : ''}</div>`;
     // the numbers: the catalog's final stats, against what is worn in the same place
     const S = e.info?.stats, C = cur?.info?.stats;
-    const rows = S ? STATS.filter((k) => S[k] != null || (C && C[k] != null)).map((k) => {
+    const GRP = { power: 'off', atkSpeed: 'off', crit: 'off', defense: 'def', hp: 'def', move: 'util' }, rowOf = (k) => {
       let d = '';
       if (C) { const x = (+S[k] || 0) - (+C[k] || 0); if (Math.abs(x) > 1e-6) d = `<span class="${x > 0 ? 'up' : 'down'}">${x > 0 ? '▲' : '▼'}${fmtStat(k, Math.abs(x)).replace(/^\+/, '')}</span>`; }
       return `<div class="tt-row"><span class="sl">${tx(IX.stat[k])}</span><b class="sv" dir="ltr">${fmtStat(k, S[k])}</b><i class="sd" dir="ltr">${d}</i></div>`;
-    }).join('') : '';
+    };
+    const keys = S ? STATS.filter((k) => S[k] != null || (C && C[k] != null)) : [], grp = {};
+    for (const k of keys) (grp[GRP[k]] ||= []).push(rowOf(k));
+    // the range, a weapon's own number, with its arrow against the worn one
+    if (WCD && grp.off && (e.info?.reach != null)) { const rv = +e.info.reach, rc = cur?.info?.reach, x = rc != null ? rv - +rc : 0; grp.off.push(`<div class="tt-row"><span class="sl">${tx(WC_REACH)}</span><b class="sv" dir="ltr">${rv.toFixed(1)} m</b><i class="sd" dir="ltr">${Math.abs(x) > 1e-6 ? `<span class="${x > 0 ? 'up' : 'down'}">${x > 0 ? '▲' : '▼'}${Math.abs(x).toFixed(1)}</span>` : ''}</i></div>`); }
+    const rows = ['off', 'def', 'util'].filter((g) => grp[g]).map((g) => `<div class="tt-grp">${tx(WC_GROUP[g])}</div>${grp[g].join('')}`).join('');
     const stats = rows ? `<div class="tt-stats">${C ? `<div class="tt-row hd"><span></span><b></b><i>${tx(IX.vsWorn)}</i></div>` : ''}${rows}</div>` : '';
     // the hands as a whole (a shield worn, or one being looked at): weapon, shield and grip compared
     const sh0 = all.find((x) => x.cat === 'shield' && x.eq);
@@ -3099,7 +3110,8 @@ export function createUI(root) {
       ${wsec ? handsBlock(e, all, true) : hand && !mount ? `<p class="tt-hand">${ico('shield', 1)}<span>${tx(hand)}</span></p>` : ''}
       ${o.element ? `<p class="tt-perk">${ico(ELEM_ICON[o.element] || 'star', 1)}<span>${tx(UI.elements[o.element] || o.element)}</span></p>` : ''}
       ${spec ? `<p class="tt-perk">${ico('star', 1)}<span><b>${tx(UI.special)}:</b> ${tx(spec)}</span></p>` : ''}
-      ${o.desc || e.info?.desc ? `<p class="tt-desc">${tx(e.info?.desc || o.desc)}</p>` : ''}${rq}${foot}`;
+      ${WCD?.off ? `<p class="tt-off">${ico('shield', 1)}<span>${tx(WCD.off)}</span></p>` : ''}
+      ${o.desc || e.info?.desc ? `<p class="tt-desc">${tx(e.info?.desc || o.desc)}</p>` : ''}${WCD?.flavor ? `<p class="tt-flav">${tx(WCD.flavor)}</p>` : ''}${rq}${foot}`;
   }
   // a set: its pieces worn, the bonus now, the passive, the next threshold (catalog.js setStatus, worked out by main.js)
   function setTip(e) {
