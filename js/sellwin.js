@@ -22,15 +22,19 @@
 // What can be sold and for how much is shops.js sellList (never what she wears or holds, a quest's or a key item, a story
 // keepsake, coins or relics; online every price is x1.5, as every coin she earns there). Each sale goes through
 // shops.js sellItems at once (online: saved at once with the purse, as every trade).
+// Roy 08.11: a stack's row also has a quantity stepper (-, a number, +, +10, Max; default 1): the row's Sell sells that many, at once, as
+// before ("Sell" with 1 is the old one-click sale; Shift+click or Max then Sell: the whole stack). Hovering a row (or keyboard focus, or
+// the controller's Y) shows the satchel's hover card with the item's stats (ui.js shopTip).
 // openSellWin(g, { who, title, list(), sell(picks), flush() }) resolves 'back' (back to the shop's wares) or undefined (closed).
 import { t, NAMES } from './i18n.js';
 import { ITEMS, iconFor } from './weapons.js';
+import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: the quantity stepper (-, number, +, +10, Max) on a stack's row
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 export const SX = {
   title: L('מכירה', 'Sell', 'Vender'),
-  intro: L('כל לחיצה על "למכור" מוכרת פריט אחד מיד. Shift ולחיצה: את כל הערימה.', 'Each click on Sell sells one piece at once. Shift+click: the whole stack.', 'Cada clic en Vender vende una pieza al instante. Mayús+clic: todo el montón.'),
+  intro: L('כל לחיצה על "למכור" מוכרת מיד את הכמות שנבחרה (ברירת מחדל: אחד). Shift ולחיצה: את כל הערימה.', 'Each click on Sell sells the chosen number at once (one, unless you change it). Shift+click: the whole stack.', 'Cada clic en Vender vende una pieza al instante. Mayús+clic: todo el montón.'),
   empty: L('אין בתיק שלך מה שאפשר למכור כאן.', 'Nothing in your satchel can be sold here.', 'Nada de tu morral se puede vender aquí.'),
   each: L('ליחידה', 'each', 'c/u'),
   sell: L('למכור', 'Sell', 'Vender'),
@@ -86,6 +90,16 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
     const coinTag = (n, cls = '') => `<span class="coin ${cls}"><i class="tic" ${iconAttr(iconFor('drachma'), 'drachma', 'diamond')}></i><b dir="ltr">${esc(n)}</b><span class="sr">${tx(ITEMS.drachma.name)}</span></span>`;
     const icon = (e) => `<span class="bigic r-${rar(e.rarity)}"><span class="tic" ${iconAttr(e.icon, e.id, fbIcon(e))}></span></span>`;
     const what = (e) => [t(SX.kind[e.kind] || SX.kind.item), e.kind !== 'item' && e.lvl ? fmt(t(SX.lv), { n: e.lvl }) : '', DEAR.has(e.rarity) ? t(SX.grade[e.rarity]) : ''].filter(Boolean).join(' · ');
+    // quantity: a stack's row has the stepper; the number is kept per row while the window is open
+    const qn = new Map(), qOf = (e) => clampQty(qn.get(e.key) || 1, e.n || 1);
+    const qHtml = (e) => (e.n > 1 && !e.gone ? qtyHtml({ esc, t }, { n: qOf(e), max: e.n }) : '');
+    const sellLabel = (e) => (e.gone ? t(SX.soldOut) : qOf(e) > 1 && e.n > 1 ? fmt(t(QTY.sellN), { n: qOf(e) }) : t(SX.sell));
+    const wireRow = (R, e) => {
+      const box = R?.querySelector('.qty'); if (!box) return;
+      const sb = R.querySelector('.spsell');
+      wireQty(box, { get: () => qOf(e), set: (n) => qn.set(e.key, n), max: () => e.n, onChange: () => { if (sb && !sb.classList.contains('arm')) sb.textContent = sellLabel(e); }, onEnter: () => sb?.click() });
+    };
+    const tipOf = (e) => ({ kind: e.kind, id: e.id, icon: e.icon, name: e.name, rarity: e.rarity });
     const resort = () => { rows = [...(list() || [])].sort(SORTS[sortBy] || SORTS.price); };
     // the inside of a row's pick button (name, what, price): redrawn in place after a sale, the Sell button beside it kept
     const pickHtml = (e) => e.gone
@@ -96,6 +110,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
     const setLine = (text, sold = false) => { const q = $('.sphead .qtext'); if (!q) return; q.textContent = text; q.classList.toggle('sold', sold); };
     const drawWallet = () => { const w = $('.spbar .wallet'); if (w) w.innerHTML = `${coinTag(coins())}<span class="wl">${tx(ITEMS.drachma.name)}</span>`; };
     const draw = (focusKey) => {
+      ui.shopTip.hide();
       if (sel && !rows.some((x) => x.key === sel && !x.gone)) sel = null;
       armed = null;
       $('.sphead').innerHTML = `
@@ -108,7 +123,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
       drawWallet();
       $('.splist').innerHTML = rows.length ? rows.map((e) => `<li class="offer sprow r-${rar(e.rarity)}${e.key === sel ? ' on' : ''}" data-k="${esc(e.key)}">
           <button type="button" class="sppick" data-k="${esc(e.key)}" aria-pressed="${e.key === sel}" aria-label="${esc(pickLabel(e))}">${pickHtml(e)}</button>
-          <button type="button" class="slab spsell" data-k="${esc(e.key)}">${tx(SX.sell)}</button></li>`).join('')
+          <span class="spact"><span class="spq">${qHtml(e)}</span><button type="button" class="slab spsell" data-k="${esc(e.key)}">${esc(sellLabel(e))}</button></span></li>`).join('')
         : `<li class="empty-note"><p>${tx(SX.empty)}</p></li>`;
       $('.sfoot').innerHTML = `<button type="button" class="slab ghost back">${tx(SX.back)}</button><button type="button" class="slab ghost close">${tx(SX.bye)}</button>`;
       wire();
@@ -120,7 +135,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
     const rowEl = (key) => el.querySelector(`.sprow[data-k="${CSS.escape(key)}"]`);
     const disarm = () => {
       if (!armed) return;
-      const b = rowEl(armed)?.querySelector('.spsell'); if (b) { b.classList.remove('arm'); b.textContent = t(SX.sell); }
+      const b = rowEl(armed)?.querySelector('.spsell'); if (b) { b.classList.remove('arm'); b.textContent = sellLabel(rows.find((x) => x.key === armed) || {}); }
       armed = null; clearTimeout(armT);
     };
     // "+N" floats up from the button (a small mark, gone in under a second; it takes no clicks)
@@ -134,7 +149,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
     // one sale, at once: one piece (all: the whole stack); an Epic or Legendary piece needs its button's second click
     const sellOne = (key, { all = false, btn = null } = {}) => {
       const e = rows.find((x) => x.key === key); if (!e || e.gone || !el.isConnected) return;
-      const n = all ? e.n : 1;
+      const n = all ? e.n : qOf(e);
       if (DEAR.has(e.rarity) && armed !== key) {
         disarm(); armed = key;
         const b = rowEl(key)?.querySelector('.spsell'); if (b) { b.classList.add('arm'); b.textContent = t(SX.sure); }
@@ -145,6 +160,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
       disarm();
       const paid = sell({ [key]: n });
       if (!paid) { sfx('ui'); return; }
+      ui.shopTip.fresh();
       // the row in place: what is left of it, or "Sold" (it keeps its place, so the next click under the pointer sells nothing new)
       const now = (list() || []).find((x) => x.key === key);
       if (now) Object.assign(e, now); else { e.n = 0; e.gone = true; }
@@ -153,6 +169,9 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
         const p = R.querySelector('.sppick'), b = R.querySelector('.spsell');
         p.innerHTML = pickHtml(e); p.setAttribute('aria-label', pickLabel(e));
         if (e.gone) { R.classList.add('gone'); R.classList.remove('on'); b.disabled = true; b.textContent = t(SX.soldOut); if (sel === key) sel = null; }
+        qn.set(key, clampQty(qn.get(key) || 1, e.n || 1));
+        const sq = R.querySelector('.spq'); if (sq) { sq.innerHTML = qHtml(e); wireRow(R, e); } // (what is left of the stack: the stepper's top follows it)
+        if (!e.gone) b.textContent = sellLabel(e);
       }
       setLine(t(SX.sold(e.name, n, paid)), true); drawWallet(); sfx('pickup');
       floatGain(btn || R?.querySelector('.spsell'), paid);
@@ -173,6 +192,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
       });
       // (no dblclick handler: each click of a double click is a click, and sells one more)
       el.querySelectorAll('.spsell').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); pick(b.dataset.k); sellOne(b.dataset.k, { all: e.shiftKey, btn: b }); }; b.ondblclick = (e) => { e.stopPropagation(); e.preventDefault(); }; });
+      rows.forEach((e) => wireRow(rowEl(e.key), e));
       el.querySelectorAll('.spsort').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); sortBy = b.dataset.s; sfx('ui'); resort(); draw(sel); }; });
       $('.back').onclick = (e) => { e.stopPropagation(); done('back'); };
       $('.close').onclick = (e) => { e.stopPropagation(); done(); };
@@ -181,6 +201,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
       if (!el.isConnected) return;
       clearTimeout(armT);
       el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
+      ui.shopTip.hide(); ui.shopTip.data(null);
       try { flush?.(); } catch (e) { console.warn('sell flush', e); } // (online: the sales' save goes now, sellwin's caller)
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
       resolve(v);
@@ -194,6 +215,14 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
     };
     window.addEventListener('keydown', keyClose, true);
     el.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); if (e.target?.tagName === 'INPUT' || !moveKey(e)) e.stopPropagation(); });
+    // Roy 08.11: the hover card (keyboard focus and the controller's Y too): the satchel's card with the item's stats
+    const rowOf = (n) => n?.closest?.('.sprow[data-k]'), entry = (r) => rows.find((x) => x.key === r?.dataset.k);
+    const lst = $('.splist');
+    lst.addEventListener('mouseover', (ev) => { const r = rowOf(ev.target); if (r && entry(r) && !entry(r).gone) ui.shopTip.later(r, tipOf(entry(r))); });
+    lst.addEventListener('mouseout', (ev) => { const r = rowOf(ev.target); if (r && !r.contains(ev.relatedTarget)) ui.shopTip.hide(); });
+    lst.addEventListener('focusin', (ev) => { const r = rowOf(ev.target); if (r && entry(r) && !entry(r).gone && ev.target.matches(':focus-visible')) ui.shopTip.show(r, tipOf(entry(r))); });
+    lst.addEventListener('focusout', (ev) => { if (!rowOf(ev.relatedTarget)) ui.shopTip.hide(); });
+    lst.addEventListener('scroll', () => ui.shopTip.calm(), { passive: true });
     resort(); draw();
   });
 }

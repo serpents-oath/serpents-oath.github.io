@@ -45,7 +45,7 @@ await section('off', async () => {
 // ------------------------------------------------------------------------------------------------ every record, cast
 const CAST_ALL = async () => {
   const g = __g, A = g.skillsV2, R = A.runtime, C = A.catalog, { castSkill, skillGate } = await import('/js/skills.js');
-  const { SKILLS } = await import('/js/weapons.js'), { tierK, manaFor } = await import('/js/skillsv2/catalog/common.js'), { castGap } = await import('/js/skillrules.js');
+  const { SKILLS } = await import('/js/weapons.js'), { tierK, manaFor } = await import('/js/skillsv2/catalog/common.js'), { castGap, manaCost } = await import('/js/skillrules.js'); // (Roy 08.11: every skill costs half: manaCost)
   const { phaseTimes } = await import('/js/skillsv2/poses.js');
   const p = g.player, H = g.hero, x0 = p.pos.x, y0 = p.pos.y, z0 = p.pos.z, lvl = H.level, dt = 1 / 60;
   g.paused = true; g.townPeace = false; g.godmode = true;
@@ -81,7 +81,7 @@ const CAST_ALL = async () => {
     const gives = !!rec.buff || rec.status_effects.some((x) => ['haste', 'regen', 'shield', 'guard', 'power', 'crit', 'stealth', 'evade', 'reflect', 'immune', 'tenacity', 'lifesteal', 'maxhp', 'momentum', 'wrath', 'mana'].includes(x.status)) || rec.category === 'Shield' || (rec.category === 'Heal' && !!(rec.damage_or_heal_scaling?.ticks || rec.damage_or_heal_scaling?.every || rec.damage_or_heal_scaling?.hot)) || e.variant === 'support'; // (an instant heal: a number, no tile)
     const times = phaseTimes(rec.animation_spec), hf = rec.animation_spec.hit_frame_s;
     const cdWant = rec.slot === 'mob' ? R.moveTime(id) : rec.cooldown.seconds;
-    out.push({ id, cls: rec.class, shape: rec.vfx_spec.shape, tgt: e.tgt, casted, again, spent, mana: s.mana, manaWant: rec.slot === 'ult' ? 250 : manaFor(rec.resource_cost.cost_units || 0, lvl, rec.job_tier),
+    out.push({ id, cls: rec.class, shape: rec.vfx_spec.shape, tgt: e.tgt, casted, again, spent, mana: s.mana, manaWant: manaCost(rec.slot === 'ult' ? 250 : manaFor(rec.resource_cost.cost_units || 0, lvl, rec.job_tier), s),
       cd, cdWant: cdWant > 0 ? cdWant * (rec.slot === 'ult' || rec.slot === 'mob' ? 1 : R.CD_RULE_MUL) : castGap(s), gcd, gate: rec.slot === 'mob' ? Math.min(gate, cd) : gate, dmg, budget: rec.damage_or_heal_scaling?.beu_per_target || 0, most, nStrikes: strikes.length + ticks.length, mulBad,
       hf, firstStrike, firstLaunch, firstSt, poseHit: times.hit * rec.cast_time, foeSt, gotSt: [...gotSt], syn, gives, tile, tiles, store });
     p.skillT = -1; p.skillId = null; p.lift = 0; g.skillCore.cancelAll('test');
@@ -94,7 +94,7 @@ const CAST_ALL = async () => {
 function judge(mode, rows, errors) {
   const DT = 1 / 60 + 1e-6, bad = (f) => rows.filter((r) => !f(r)).map((r) => r.id);
   ok(`${mode}: all 226 records cast through castSkill`, rows.length === 226 && rows.every((r) => r.casted), bad((r) => r.casted).slice(0, 8));
-  ok(`${mode}: mana = resource_cost (manaFor at her level and the skill's tier; ultimates 250), and that is what the cast took`, rows.every((r) => r.mana === r.manaWant && Math.abs(r.spent - r.mana) < 1e-9), bad((r) => r.mana === r.manaWant && Math.abs(r.spent - r.mana) < 1e-9).slice(0, 8));
+  ok(`${mode}: mana = resource_cost (manaFor at her level and the skill's tier; ultimates 250; HALVED, Roy 08.11), and that is what the cast took`, rows.every((r) => r.mana === r.manaWant && Math.abs(r.spent - r.mana) < 1e-9), bad((r) => r.mana === r.manaWant && Math.abs(r.spent - r.mana) < 1e-9).slice(0, 8));
   ok(`${mode}: the shared cast gate closes on every cast (one basic blow) and a second press is refused`, rows.every((r) => Math.abs(r.gcd - r.gate) < 1e-9 && r.gate > 0 && r.again === false), bad((r) => Math.abs(r.gcd - r.gate) < 1e-9 && r.again === false).slice(0, 8));
   ok(`${mode}: cooldown = cooldown.seconds (mobility: the move's own length), an attack's 0 = the pose's wait`, rows.every((r) => Math.abs(r.cd - r.cdWant) < 1e-9), rows.filter((r) => Math.abs(r.cd - r.cdWant) >= 1e-9).slice(0, 6).map((r) => [r.id, r.cd, r.cdWant]));
   const dm = rows.filter((r) => r.dmg);

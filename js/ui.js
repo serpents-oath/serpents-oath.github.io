@@ -22,6 +22,7 @@ import { VIEW_YAW } from './view.js'; // the maps are turned by the camera's yaw
 import { padContinue } from './padui.js'; // Roy 05.11: the dialogue's "A to continue" with the controller's own button
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
+import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: the quantity stepper of the shops (buy and sell)
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
 import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
@@ -119,6 +120,7 @@ const IX = {
   discardQ: L('להשליך את {x}?', 'Discard {x}?'), discard: L('להשליך', 'Discard'), keep: L('להשאיר', 'Keep'),
   restoresHp: L('משיב {p}% מהחיים', 'Restores {p}% health', 'Restaura el {p}% de salud'), restoresMp: L('משיב {p}% מהמאנה', 'Restores {p}% mana', 'Restaura el {p}% de maná'),
   restoresMin: L('(לפחות {n})', '(at least {n})', '(al menos {n})'),
+  restoresFlatHp: { he: 'משיב {n} חיים (או {p}%, אם זה יותר)', en: 'Restores {n} health (or {p}% if more)', es: 'Restaura {n} de salud (o el {p}% si es más)' }, restoresFlatMp: { he: 'משיבה {n} מאנה (או {p}%, אם זה יותר)', en: 'Restores {n} mana (or {p}% if more)', es: 'Restaura {n} de maná (o el {p}% si es más)' },
   slotEmpty: L('ריק: אפשר לגרור לכאן פריט מהתיק', 'Empty: drag an item here from the bag'),
   // Roy 29.10: dragged out of the satchel onto the world, it is thrown on the ground (main.js onToss, toss.js)
   toss: L('לזרוק', 'Drop'), tossHere: L('לזרוק על הקרקע', 'Drop on the ground'), tossQ: L('לזרוק את {x} על הקרקע?', 'Drop {x} on the ground?'),
@@ -2786,7 +2788,8 @@ export function createUI(root) {
   const bonusList = (g, cls = '', skip) => { const L = bonusLines(g, skip); return L.length ? `<ul class="bonus ${cls}">${L.map((l) => `<li class="${l.up ? '' : 'neg'}">${ico(BONUS_ICON[l.k] || 'diamond', 1)}<span>${l.html}</span></li>`).join('')}</ul>` : ''; };
 
   // ---- equipment entries: one per item a section shows, read through the catalog (catalog.js itemInfo) ----
-  const curD = () => inv?.data || eqD || copyData({}); // the satchel's data, or (satchel closed) the worn-slots window's own copy
+  let shopD = null, shopData = null; // Roy 08.11: while a shop is open its hover cards read the satchel's data (the worn pieces to compare with)
+  const curD = () => shopD || inv?.data || eqD || copyData({}); // the satchel's data, or (satchel closed) the worn-slots window's own copy
   const heroLvl = () => { const D = curD(); return D.level ?? D.hero?.level ?? D.stats?.level ?? st.level ?? 1; };
   const RAR3 = ['normal', 'epic', 'legendary'];
   const rarCls = (r3) => (r3 === 'legendary' ? 'legendary' : r3 === 'epic' ? 'epic' : 'common');
@@ -3126,7 +3129,9 @@ export function createUI(root) {
   function itemCardHtml(e) {
     const it = e.o, cnt = it.count ?? 1, R = it.restore, usable = (it.usable ?? it.kind === 'potion') && cnt > 0;
     const minTx = (n) => (n ? ' ' + fmt(t(IX.restoresMin), { n }) : '');
-    const eff = R ? [R.hp ? [fmt(t(IX.restoresHp), { p: Math.round(R.hp * 100) }) + minTx(R.hpMin), 'potion'] : null, R.mp ? [fmt(t(IX.restoresMp), { p: Math.round(R.mp * 100) }) + minTx(R.mpMin), 'potion-mp'] : null].filter(Boolean) : [];
+    // Roy 08.11: a flat draught (a small percentage behind a flat amount) says its amount first; the percentage ones as ever
+    const eff1 = (pct, flat, kind) => (flat && pct < .3 ? fmt(t(kind === 'hp' ? IX.restoresFlatHp : IX.restoresFlatMp), { n: flat, p: Math.round(pct * 100) }) : fmt(t(kind === 'hp' ? IX.restoresHp : IX.restoresMp), { p: Math.round(pct * 100) }) + minTx(flat));
+    const eff = R ? [R.hp ? [eff1(R.hp, R.hpMin, 'hp'), 'potion'] : null, R.mp ? [eff1(R.mp, R.mpMin, 'mp'), 'potion-mp'] : null].filter(Boolean) : [];
     return `<div class="tt-head r-${itemRar(it)}"><span class="tt-ic tic" ${iconAttr(it.icon, it.id, fbIcon(it))}></span><div class="tt-ti"><b class="tt-nm">${tx(it.name)}</b><span class="tt-sub">${it.kind ? tx(UI.kinds[it.kind] || it.kind) : ''}</span></div>${cnt !== 1 ? `<span class="tt-cnt" dir="ltr">×${esc(cnt)}</span>` : ''}</div>
       ${eff.length ? `<div class="tt-eff">${eff.map(([s, i]) => `<span>${ico(i, 1)}${esc(s)}</span>`).join('')}</div>` : ''}
       ${it.desc ? `<p class="tt-desc">${tx(it.desc)}</p>` : ''}
@@ -3161,6 +3166,43 @@ export function createUI(root) {
   // BETA ONLINE (Roy 29.10: another player's Info and the trade window, online/inspect.js, online/trade.js): the same hover card
   // for a piece someone else wears or offers (src 'weapon' | 'gear' | 'item'), without the foot that tells her own satchel's moves
   ui.itemTipFor = (el, o, src) => { itemTipShow(el, src === 'item' ? itemEntry(o) : mkEntry(o, src, !!o.equipped), []); if (tipFor === el) { itip.querySelector('.tt-foot')?.remove(); placeTip(itip, el.getBoundingClientRect()); } };
+  // Roy 08.11 ("hover over items in the shop and see their STATS"): the satchel's own hover card (itemTipHtml), for an offer in a
+  // shop's buy list or a row of the sale list: the full stats, against what is worn in the same place; a skill or a horse gets a
+  // small card of its own (cost, cooldown, level). f = { kind: 'weapon' | 'gear' | 'item' | 'skill' | 'horse', id, icon, name, desc, min, mana, cd }
+  function shopTipEntry(f) {
+    if (!shopD && shopData) { try { shopD = shopData() || null; } catch (e) { shopD = null; } }
+    const d = f.kind === 'weapon' || f.kind === 'gear' ? itemOf(f.id) : null;
+    if (d) {
+      const src = f.kind === 'weapon' ? 'weapon' : 'gear', e = mkEntry({ ...d, id: f.id, icon: f.icon || d.icon, copies: 1 }, src, false), D = curD();
+      let all = []; try { all = [...entriesOf('weapons', D), ...entriesOf('gear', D)]; } catch (x) { all = []; }
+      return { e, all };
+    }
+    if (f.kind === 'item' && ITEMS[f.id]) return { e: itemEntry({ ...ITEMS[f.id], id: f.id, icon: f.icon || ITEMS[f.id].icon, count: Math.max(1, curD().items?.find?.((x) => x.id === f.id)?.count ?? 1) }), all: [] }; // (the count shows when she carries more than one)
+    return null;
+  }
+  function shopTipShow(el, f) {
+    if (!el?.isConnected || !f) return;
+    const X = shopTipEntry(f);
+    if (X?.e) {
+      itemTipShow(el, X.e, X.all);
+      if (tipFor === el) { const ft = itip.querySelector('.tt-foot'); if (ft && !ft.classList.contains('warn')) ft.remove(); placeTip(itip, el.getBoundingClientRect()); } // (the satchel's "equip / use" foot is not for a shop)
+      return;
+    }
+    // a skill, a horse, anything else: its head, what it costs to use, what level it asks, its words
+    clearTimeout(tipTimer); tipFor = el; itip.dir = document.documentElement.dir || 'ltr'; itip.classList.remove('wide'); itip.style.width = '';
+    const rows = [f.mana != null ? [UI.mana, f.mana] : null, f.cd > 0 ? [UI.cooldown, +(+f.cd).toFixed(1) + 's'] : null, f.min > 1 ? [SHOPTIP.level, f.min] : null].filter(Boolean);
+    itip.innerHTML = `<div class="tt-head r-${rar(f.rarity)}"><span class="tt-ic tic" ${iconAttr(f.icon, f.id, fbIcon(f))}></span><div class="tt-ti"><b class="tt-nm">${tx(f.name)}</b><span class="tt-sub">${tx(f.kind === 'skill' ? SHOPTIP.skill : f.kind === 'horse' ? IX.cat.mount : { he: '', en: '' })}</span></div></div>
+      ${rows.length ? `<div class="tt-stats">${rows.map(([k, v]) => `<div class="tt-row"><span class="sl">${tx(k)}</span><b class="sv" dir="ltr">${esc(v)}</b><i class="sd"></i></div>`).join('')}</div>` : ''}
+      ${f.desc ? `<p class="tt-desc">${tx(f.desc)}</p>` : ''}`;
+    itip.classList.remove('small'); itip.classList.add('on'); itip.setAttribute('aria-hidden', 'false');
+    placeTip(itip, el.getBoundingClientRect());
+    for (const x of $$('.hov')) x.classList.remove('hov'); el.classList.add('hov');
+  }
+  const SHOPTIP = { skill: { he: 'כישור', en: 'Skill', es: 'Habilidad' }, level: { he: 'מרמה', en: 'From level', es: 'Desde el nivel' } };
+  // the shops (openShop, sellwin.js) use it: later(el, f) after a short rest of the pointer, show(el, f) at once (keyboard focus,
+  // the controller's Y), hide(); data(fn) tells it where to read the satchel; fresh() after a purchase (what is worn may differ)
+  const shown = (el) => tipFor === el && itip.classList.contains('on'); // (already showing this one: the pointer only moved between its parts)
+  ui.shopTip = { later: (el, f) => { if (shown(el)) return; clearTimeout(tipTimer); tipTimer = setTimeout(() => shopTipShow(el, f), 160); }, show: (el, f) => { if (!shown(el)) shopTipShow(el, f); }, hide: () => itemTipHide(), calm: () => { if (itip.classList.contains('on')) itemTipHide(); }, data: (fn) => { shopData = fn || null; shopD = null; }, fresh: () => { shopD = null; } };
   // the widest card that fits beside the open drawer, on its wider side (0: no drawer open)
   const TIP_ROOM_MAX = 440;
   function tipRoom() {
@@ -3809,10 +3851,12 @@ export function createUI(root) {
   //   price: [{ id, n, name, icon }], can, owned, note }], sell: { text, n } | null }. onBuy(key) / onSell() do the trade and
   // return the shop's new state (or false); the scroll redraws from it. Resolves when it closes.
   // onSellWin (Roy 27.10, #11): a "Sell" button that closes the shop with 'sell' (the caller opens the sale window, sellwin.js)
-  ui.openShop = (o, { onBuy, onSell, onSellWin } = {}) => new Promise((resolve) => {
+  ui.openShop = (o, { onBuy, onSell, onSellWin, data } = {}) => new Promise((resolve) => {
     ui.closeShop?.();
     sfx('ui');
+    ui.shopTip.data(data); // Roy 08.11: the hover cards read the satchel (the worn pieces) through this
     let S = o;
+    const qn = new Map(); // Roy 08.11: the quantity chosen for each offer, kept while the list is redrawn
     const info = NAMES[S.who], gname = info ? t(info.n) : '', gcol = info?.c || '#d29a3a';
     const el = h(`<div id="shop" class="overlay qov shopov" role="dialog" aria-modal="true" aria-labelledby="shopttl">
       <div class="qscroll"><div class="rod" aria-hidden="true"></div>
@@ -3833,6 +3877,11 @@ export function createUI(root) {
       if (!d && !f.min && !pf) return '';
       return `<span class="tags shoptags">${pf}${d ? `<span class="rar r-${r}">${tx(gradeTxt(r))}</span>` : ''}${minLvTag(mn, S.level)}${rq}</span>`;
     };
+    // Roy 08.11: quantity. An offer with qmax > 1 (a draught, any stack: shops.js maxBuy) shows -, a number, +, +10 and Max; the Buy
+    // button buys that many. The total under it is the price x the number.
+    const qOf = (f) => clampQty(qn.get(f.key) || 1, f.qmax || 1);
+    const qTotal = (f) => `<span class="qtl">${tx(QTY.total)}</span> ${price(f.price.map((c) => ({ ...c, n: c.n * qOf(f) })))}`;
+    const showTip = (li, now) => { const f = li && S.offers.find((x) => x.key === li.dataset.k); if (!f) return; const fd = { kind: f.kind, id: f.id, icon: f.icon, name: f.name, desc: f.desc, rarity: f.rarity, min: f.min, mana: f.mana, cd: f.cd }; if (now) ui.shopTip.show(li, fd); else ui.shopTip.later(li, fd); };
     const draw = (focusKey) => {
       const top = offersEl.scrollTop;
       shead.innerHTML = `
@@ -3841,10 +3890,12 @@ export function createUI(root) {
         ${S.intro ? `<p class="qtext">${tx(S.intro)}</p>` : ''}
         <div class="wallet">${S.wallet.map((w) => `<span class="coin"><i class="tic" ${iconAttr(w.icon, w.id, 'diamond')}></i><b>${esc(w.n)}</b><span>${tx(w.name)}</span></span>`).join('')}</div>
         <div class="mzr" aria-hidden="true"></div>`;
-      offersEl.innerHTML = `${S.offers.length ? S.offers.map((f) => `<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}">
+      ui.shopTip.hide();
+      offersEl.innerHTML = `${S.offers.length ? S.offers.map((f) => `<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}" data-k="${esc(f.key)}">
           <span class="bigic r-${rar(f.rarity)}"><span class="tic" ${iconAttr(f.icon, f.id, fbIcon(f))}></span></span>
           <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note">${tx(f.note)}</small>` : ''}${f.unfit ? `<small class="note unfit">${ico('warn', 1)}<span>${tx(f.unfit)}</span></small>` : ''}</span>
           <span class="obuy"><span class="price">${price(f.price)}</span>
+            ${f.qmax > 1 ? `${qtyHtml({ esc, t }, { n: qOf(f), max: f.qmax })}<span class="qtot" aria-live="polite">${qTotal(f)}</span>` : ''}
             <button type="button" class="slab buy" data-k="${esc(f.key)}" ${f.can ? '' : 'disabled'}>${f.owned ? (f.can ? tx({ he: 'לקנות עוד', en: 'Buy another' }) : tx({ he: 'כבר שלך', en: 'Owned' })) : tx({ he: 'לקנות', en: 'Buy' })}</button></span></li>`).join('')
           : `<li class="empty-note"><p>${tx({ he: 'אין כרגע מה להציע לך.', en: 'Nothing to offer you right now.' })}</p></li>`}`;
       offersEl.scrollTop = top;
@@ -3862,9 +3913,17 @@ export function createUI(root) {
           ui.shopAsk(el, { ...f.confirm, icon: f, focus: 'no' }).then((a) => { if (!a.ok || !b.isConnected) { if (b.isConnected) b.focus({ preventScroll: true }); return; } b.dataset.asked = '1'; b.click(); });
           return;
         }
-        armed = null; const k = b.dataset.k, r = onBuy?.(k);
+        armed = null; const k = b.dataset.k, n = f?.qmax > 1 ? qOf(f) : 1, r = n > 1 ? onBuy?.(k, n) : onBuy?.(k);
+        ui.shopTip.fresh();
         const fin = (x) => { if (!sheet.isConnected) return; if (x) { S = x; play('equip'); draw(k); } else { sfx('ui'); draw(k); } };
         if (r && typeof r.then === 'function') { b.disabled = true; r.then(fin, () => fin(null)); } else if (r) { S = r; play('equip'); draw(k); } else sfx('ui'); }; }); // (the skill economy: a skill paid on the server answers later, online/jobshops.js)
+      $$('.offer', offersEl).forEach((li) => {
+        const f = S.offers.find((x) => x.key === li.dataset.k), box = $('.qty', li); if (!f || !box) return;
+        const tot = $('.qtot', li), buy = $('.buy', li);
+        for (const c of box.querySelectorAll('button, input')) if (!f.can) c.disabled = true;
+        wireQty(box, { get: () => qOf(f), set: (n) => qn.set(f.key, n), max: () => f.qmax, onChange: (n) => { tot.innerHTML = qTotal(f); if (buy && !buy.classList.contains('arm') && !f.owned) buy.textContent = n > 1 ? fmt(t(QTY.buyN), { n }) : t({ he: 'לקנות', en: 'Buy' }); }, onEnter: () => buy?.click() });
+        if (qOf(f) > 1 && buy && !f.owned) buy.textContent = fmt(t(QTY.buyN), { n: qOf(f) });
+      });
       const sw = $('.sellwin', sheet); if (sw) sw.onclick = (e) => { e.stopPropagation(); done('sell'); };
       const sl = $('.sell', sheet); if (sl) sl.onclick = (e) => { e.stopPropagation(); const r = onSell?.(); if (r) { S = r; play('equip'); draw(); } };
       $('.close', sheet).onclick = (e) => { e.stopPropagation(); done(); };
@@ -3873,14 +3932,21 @@ export function createUI(root) {
     const done = (v) => {
       if (!el.isConnected) return;
       shopWin.destroy(); el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
+      ui.shopTip.hide(); ui.shopTip.data(null);
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
       resolve(typeof v === 'string' ? v : undefined);
     };
     ui.closeShop = () => done();
     // (round 30, Roy: no tip note at the foot of the screen with a shop)
     // X or Escape closes any shop, wherever the focus is (caught before the game's own keys)
-    const keyClose = (e) => { if (el.querySelector('.shopask')) return; if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } }; // (a question open: its own keys, ui.shopAsk)
+    const keyClose = (e) => { if (el.querySelector('.shopask')) return; if ((e.code === 'KeyX' && e.target?.tagName !== 'INPUT') || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } }; // (a question open: its own keys, ui.shopAsk)
     window.addEventListener('keydown', keyClose, true);
+    // Roy 08.11: the hover card (and on keyboard focus / the controller's Y): the satchel's own card with the item's stats
+    offersEl.addEventListener('mouseover', (ev) => { const li = ev.target.closest('.offer[data-k]'); if (li) showTip(li, false); });
+    offersEl.addEventListener('mouseout', (ev) => { const li = ev.target.closest('.offer[data-k]'); if (li && !li.contains(ev.relatedTarget)) ui.shopTip.hide(); });
+    offersEl.addEventListener('focusin', (ev) => { const li = ev.target.closest('.offer[data-k]'); if (li && ev.target.matches(':focus-visible')) showTip(li, true); });
+    offersEl.addEventListener('focusout', (ev) => { if (!ev.relatedTarget || !ev.relatedTarget.closest?.('.offer[data-k]')) ui.shopTip.hide(); });
+    offersEl.addEventListener('scroll', () => ui.shopTip.calm(), { passive: true }); // (a card that is showing goes; one about to show still comes)
     el.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); if (e.key === 'Escape' && !el.querySelector('.shopask')) { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); }); // (nopause: WASD still walk her; a held Enter does not buy again and again)
     draw();
     shopWin.restore();

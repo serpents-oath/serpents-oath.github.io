@@ -26,7 +26,9 @@ import { Animal } from './spawner.js';
 import { LeadRope, bitPoint, horseOffer, horsePrice } from './vehicles.js';
 import { coinIncome } from './shops.js'; // BETA ONLINE: coins earned x1.5 (Roy 27.10)
 import { audio } from './audio.js';
-import { forLevel as potionFor, mulForLevel as potionMul, ids as potionIds } from './potions.js'; // Roy 1.11: ten tiers of draughts; a traveller carries the one of the land's level
+import * as SAT from './satchel.js';
+import { maxBuy } from './shopqty.js';
+import { forLevel as potionFor, mulForLevel as potionMul, ids as potionIds, price as potionPrice } from './potions.js'; // Roy 1.11: ten tiers of draughts; a traveller carries the one of the land's level
 
 const TAU = Math.PI * 2;
 const QS = new URLSearchParams(location.search), DBG = QS.get('enc'), DBG_TR = !!QS.get('trader');
@@ -496,14 +498,15 @@ export class Encounters {
       }
       const gear = Object.values(GEAR).filter((x) => !x.gift && !x.set && x.slot !== 'shield' && (x.minLevel || 1) <= lv + 3 && (x.minLevel || 1) >= lv - 8); // never a story gift (her sun-and-moon shield, Poseidon's scallop) nor the dragon set
       if (gear.length) { const x = pickR(R, gear); out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot, cost: Math.round(drachmaPrice(x.minLevel || 1, { gear: true }) * 1.3 / 5) * 5, once: true, min: x.minLevel || 1 }); }
-      for (const [id, cost, once] of [[potionFor('hp', lv), Math.round((14 + lv * 2) * 2 * potionMul(lv))], [potionFor('mp', lv), Math.round((17 + lv * 2) * 2 * potionMul(lv))], ['treasure_map', (90 + lv * 10) * 3, true], ['lore_scroll', (40 + lv * 5) * 3, true]])
+      for (const [id, cost, once] of [[potionFor('hp', lv), potionPrice(potionFor('hp', lv))], [potionFor('mp', lv), potionPrice(potionFor('mp', lv))], ['treasure_map', (90 + lv * 10) * 3, true], ['lore_scroll', (40 + lv * 5) * 3, true]])
         out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: ITEMS[id].rarity || 'common', cost, once: !!once });
       if (tr.spare) out.unshift({ ...horseOffer(tr.spare, null), cost: horsePrice(lv), once: true });
       tr.stock = out;
     }
     return tr.stock.filter((o) => !(o.once && tr.sold.has(o.key))).map((o) => {
       const owned = o.kind === 'weapon' ? H.weapons.includes(o.id) : o.kind === 'gear' ? H.gearOwned.includes(o.id) : false;
-      return { ...o, price: [coin(o.cost)], owned, can: !owned && H.count('drachma') >= o.cost && (H.noLocks || !(o.kind === 'weapon' || o.kind === 'gear') || (o.min || 1) <= H.level), note: o.min > H.level ? L(`החל מרמה ${o.min}`, `From level ${o.min}`) : null };
+      const can0 = H.noLocks || !(o.kind === 'weapon' || o.kind === 'gear') || (o.min || 1) <= H.level, qmax = o.kind === 'item' && !o.once && ITEMS[o.id]?.stack && can0 ? maxBuy({ coins: H.count('drachma'), unit: o.cost, fits: (n) => SAT.fits(H, o.id, n) }) : 0; // (Roy 08.11: a number of draughts)
+      return { ...o, qmax: qmax > 1 ? qmax : undefined, price: [coin(o.cost)], owned, can: !owned && H.count('drachma') >= o.cost && (H.noLocks || !(o.kind === 'weapon' || o.kind === 'gear') || (o.min || 1) <= H.level), note: o.min > H.level ? L(`החל מרמה ${o.min}`, `From level ${o.min}`) : null };
     });
   }
   shopState(tr) {
@@ -524,9 +527,11 @@ export class Encounters {
     try {
       for (;;) { // Roy 27.10 (#11): his "Sell" opens the sale window (shops.js sellWin), and "Back to the wares" returns here
       const r = await g.ui.openShop(this.shopState(tr), { onSellWin: true,
-        onBuy: (key) => {
+        data: () => g.invData?.(),
+        onBuy: (key, qty = 1) => {
           const o = this.stock(tr).find((x) => x.key === key); if (!o || !o.can) return false;
-          g.hero.takeItem('drachma', o.cost); if (o.kind === 'horse') this.sellSpare(tr); else { g.give(o.id, 1); g.shops?.putOn?.(o); } if (o.once) tr.sold.add(o.key); g.shops?.saveNow?.(); // (shops.js: a piece for an empty place goes on; online, saved at once)
+          const n = o.qmax > 1 ? Math.max(1, Math.min(o.qmax, Math.floor(+qty) || 1)) : 1;
+          g.hero.takeItem('drachma', o.cost * n); if (o.kind === 'horse') this.sellSpare(tr); else { g.give(o.id, n); g.shops?.putOn?.(o); } if (o.once) tr.sold.add(o.key); g.shops?.saveNow?.(); // (shops.js: a piece for an empty place goes on; online, saved at once)
           return this.shopState(tr);
         },
         onSell: () => {

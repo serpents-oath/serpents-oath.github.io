@@ -8,10 +8,13 @@
 //   EXP : see expFor; a kill is worth (10 + 6 L).
 import { NIGHT_MUL, NIGHT_EXP } from './mlevels.js';
 import { monsterHpMul, MAX_LEVEL, LVL_KNEE } from './progress.js';
+import { maxHpFor, maxMpFor } from './vitals.js';
 // Round 30 (Roy): to level 300 (progress.js: the ladder grows 1.5% a level past 100), and every monster +10% (R30_MONSTER).
 
 const capL = (L) => Math.max(1, Math.min(MAX_LEVEL, L));
-export const heroStats = (L) => ({ maxHp: 100 + (L - 1) * 18, maxMp: 50 + (L - 1) * 8, power: 1 + (L - 1) * .06, guard: Math.min(.45, (L - 1) * .016) });
+// Roy 08.11 (vitals.js): maxHp / maxMp by job (MapleStory's feel). No job = the neutral blend = the old 100 + 18 (L-1) and 50 + 8 (L-1), which
+// is what monsterDmgLevel and every balance table read (they never pass a job)
+export const heroStats = (L, job) => ({ maxHp: maxHpFor(L, job), maxMp: maxMpFor(L, job), power: 1 + (L - 1) * .06, guard: Math.min(.45, (L - 1) * .016) });
 export const monsterHpLevel = (L) => monsterHpMul(capL(L));
 export const monsterDmgLevel = (L) => { const s = heroStats(capL(L)); return s.maxHp / 100 / (1 - s.guard); };
 export const UNDER = .06;

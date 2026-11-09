@@ -3954,3 +3954,19 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 .mapmarks .mk.next .lb.lbup { bottom: 46px; }
 .mapmarks .mk .lb.lbr { top: 50%; bottom: auto; left: calc(50% + var(--lbo, 22px)); right: auto; transform: translateY(-50%); }
 .mapmarks .mk .lb.lbl { top: 50%; bottom: auto; left: auto; right: calc(50% + var(--lbo, 22px)); transform: translateY(-50%); }
+/* Roy 08.11: the shops' quantity stepper (shopqty.js) on a buy row (ui.js openShop) and a sale row (sellwin.js), and their hover cards */
+.shopov .qty { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; }
+.shopov .qty .qb { min-width: 30px; min-height: 30px; padding: 2px 7px; font: 700 15px/1 var(--font-num); color: var(--ink, #2a1b12); background: rgba(255, 248, 228, .8); border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(120, 80, 30, .55); cursor: var(--cur-hand, pointer); }
+.shopov .qty .qb:hover:not(:disabled) { background: rgba(255, 236, 170, .95); }
+.shopov .qty .qb:focus-visible, .shopov .qty .qn:focus-visible { outline: 3px solid var(--gold, #f6d67a); outline-offset: 1px; }
+.shopov .qty .qb:disabled, .shopov .qty .qn:disabled { opacity: .45; cursor: default; }
+.shopov .qty .qn { width: 58px; min-height: 30px; padding: 0 4px; text-align: center; font: 700 16px/1 var(--font-num); color: var(--ink, #2a1b12); background: rgba(255, 255, 255, .85); border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(120, 80, 30, .55); -moz-appearance: textfield; appearance: textfield; }
+.shopov .qty .qn::-webkit-outer-spin-button, .shopov .qty .qn::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.shopov .qtot { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--gw-text-2, var(--parch-2, #d2c3a3)); }
+.shopov .qtot .qtl { opacity: .85; }
+.shopov .qtot .price { display: inline-flex; gap: 6px; }
+.sellov .sprow { grid-template-columns: minmax(0, 1fr) auto; }
+.sellov .spact { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; padding-block: 6px; } /* (the stepper above the Sell button, one grid row: the row grows with it) */
+.sellov .spq:empty { display: none; }
+.sellov .sprow:has(.qty) { min-height: 104px; } /* (room for the stepper over the Sell button) */
+.shopov .obuy .qty { max-width: 100%; }

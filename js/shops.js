@@ -17,7 +17,9 @@ import { regionLevel } from './rpg.js';
 import { isOnline } from './mode.js'; // BETA ONLINE: shops sell nothing past level 100 (townLevel)
 import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel, itemOf, heroicOnly, HEIRLOOM_IDS } from './weapons.js';
 import { gradeIndex } from './progress.js';
-import { price as potionCost, stockFor as potionStock } from './potions.js';
+import { price as potionCost, stockFor as potionStock, parseId as potionParse, TIER_FROM as POTION_FROM } from './potions.js';
+import * as SAT from './satchel.js'; // Roy 08.11: the room a quantity of potions needs in the satchel
+import { maxBuy } from './shopqty.js';
 import { drachmaPrice, relicPrice } from './drops.js';
 import { setOutfit } from './models.js';
 import { QUESTS } from './quests.js';
@@ -258,7 +260,10 @@ export class Shops {
       out.push(...pathOffers(H));
       // Roy 1.11: ten tiers of each draught (potions.js): a temple sells the tier of its town's level and the one below it (a
       // town under level 10: only the first), the lower one first; the first tier's prices are what they always were
-      for (const id of [...potionStock('hp', lv), ...potionStock('mp', lv)]) out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: 'common', price: [coin(potionPrice(id, lv))] });
+      // Roy 08.11: EVERY temple sells the whole ladder, ten tiers of each kind, cheap (potions.js price); a tier whose band she has
+      // not reached shows greyed with "From level N" (gate: a level-5 hero cannot stock up on the tenth tier)
+      for (const id of [...potionStock('hp', lv), ...potionStock('mp', lv)]) { const min = POTION_FROM[potionParse(id).tier - 1];
+        out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: 'common', price: [coin(potionPrice(id, lv))], gate: true, min, note: min > H.level ? lvLine(min) : null }); }
     } else if (role === 'weaponsmith') {
       // this week's rack: five weapons forged around the town's level, honed to fine; the same all day in a town
       const R = PR.rng((seed + this.day() * 7919) % 2147483647 || 1);
@@ -314,8 +319,9 @@ export class Shops {
     // Roy 27.10 (#4, "it took his money and didn't give him the hat"): a weapon or a piece of gear above her level was sold to her
     // (only skills waited for the level), and then sat locked in the satchel, never on her. Now it waits like a skill does
     // (the "From level N" note says when); noLocks: the MAX code (cheats.js)
-    const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (o.kind !== 'skill' && o.kind !== 'weapon' && o.kind !== 'gear');
+    const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (!o.gate && o.kind !== 'skill' && o.kind !== 'weapon' && o.kind !== 'gear');
     for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o) && !(o.needs || []).some((r) => !H.skills.includes(r));
+    this.qtyOffers(out);
     // the opening's shopping: what she came for heads the list, marked, and the rest waits (her purse is exactly enough)
     const T = tutOf(g, npc);
     if (T) {
@@ -323,10 +329,21 @@ export class Shops {
       const mine = T.want.filter((k) => TUT_ITEMS[k].role === role).map((k) => tutOffer(g, T, k));
       for (const o of mine) o.can = !o.owned && H.count('drachma') >= TUT_PRICE[o.tut];
       const rest = out.filter((o) => !mine.some((m) => m.id === o.id)); // (the temple's own Charge isn't listed twice)
-      for (const o of rest) { o.can = false; o.note = L('לא עכשיו: קודם מה שבאת לקנות', 'Not now: first, what you came for'); }
+      for (const o of rest) { o.can = false; delete o.qmax; o.note = L('לא עכשיו: קודם מה שבאת לקנות', 'Not now: first, what you came for'); }
       return [...mine, ...rest];
     }
     return out;
+  }
+  // Roy 08.11 (quantity): a stackable item bought for drachmas alone can be bought in a number. qmax: the most she can take now (her
+  // coins, the satchel's room for it, 999); 1 or absent: one at a time (a weapon, a piece, a skill, a horse, a tutorial offer)
+  qtyOffers(list) {
+    const H = this.g.hero;
+    for (const o of list) {
+      if (o.kind !== 'item' || o.tut || !o.can || o.price?.length !== 1 || o.price[0].id !== 'drachma' || !ITEMS[o.id]?.stack) continue;
+      const q = maxBuy({ coins: H.count('drachma'), unit: o.price[0].n, fits: (n) => SAT.fits(H, o.id, n) });
+      if (q > 1) o.qmax = q;
+    }
+    return list;
   }
   // trophies the smiths will take: everything the hunt brings, except what an open quest still asks for
   sellable() {
@@ -343,10 +360,11 @@ export class Shops {
     return { level: H.level, who: npc.key, title: SHOP_TITLE[role], intro: horse ? INTRO_HORSE : INTRO[role], wallet, offers: this.stock(npc), sell };
   }
   // ------------------------------------------------------------ trading
-  buy(npc, key) {
+  buy(npc, key, qty = 1) {
     const g = this.g, H = g.hero, o = this.stock(npc).find((x) => x.key === key);
     if (!o || !o.can) return false;
-    for (const c of o.price) H.takeItem(c.id, c.n);
+    const n = o.qmax > 1 ? Math.max(1, Math.min(o.qmax, Math.floor(+qty) || 1)) : 1; // Roy 08.11: a number of a stackable item (qtyOffers)
+    for (const c of o.price) H.takeItem(c.id, c.n * n);
     if (o.tut) { // the opening's list: each thing goes on her at the stall, once (round 23, Roy: no going home to dress)
       const T = g.flags.tutShop; T.got[o.tut] = 1;
       if (o.kind === 'skill' && !H.skills.includes(o.id)) { g.learnSkill(o.id); g.ui.tip?.('skills', L('כישור עולה מאנה (הפס הכחול) ונטען אחרי כל שימוש.', 'Skills cost mana (the blue bar) and recharge after use.')); }
@@ -355,7 +373,7 @@ export class Shops {
       g.syncHud?.(true); g.autosave?.();
       return this.state(npc);
     }
-    if (o.kind === 'skill') g.learnSkill(o.id); else if (o.kind === 'horse') g.vehicles.buySale(npc); else { g.give(o.id, 1); this.putOn(o); }
+    if (o.kind === 'skill') g.learnSkill(o.id); else if (o.kind === 'horse') g.vehicles.buySale(npc); else { g.give(o.id, n); this.putOn(o); }
     // Roy 05.11: a piece that is not for her (online: jobs.js fitNote, on the offer as `unfit`) is still sold, and says so as
     // she buys it, over the shop (the offer's own line said it before she clicked)
     if (o.unfit) { const ttl = BOUGHT_UNFIT(o.name); g.ui.toast?.(`<b>${escH(t(ttl))}</b> ${escH(t(o.unfit))}`, 6500, 'centre'); }
@@ -437,7 +455,7 @@ export class Shops {
     try {
       // Roy 27.10 (#11): "Sell" opens the sale window (the shop facing her satchel); "Back to the wares" returns here
       for (;;) {
-        const r = await g.ui.openShop(this.state(npc), { onBuy: (k) => this.buy(npc, k), onSell: () => this.sell(npc), onSellWin: true });
+        const r = await g.ui.openShop(this.state(npc), { onBuy: (k, n) => this.buy(npc, k, n), onSell: () => this.sell(npc), onSellWin: true, data: () => g.invData?.() });
         if (r !== 'sell') break;
         if ((await this.sellWin(npc)) !== 'back') break;
       }
