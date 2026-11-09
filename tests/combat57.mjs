@@ -177,7 +177,7 @@ if (want('text')) {
   });
   const exp = { dmg: 24, crit: 32, heal: 24, miss: 16, exp: 16, lvl: 32, hurt: 32, 'hurt crit': 40 };
   for (const [c, v] of Object.entries(R.sizes)) ok(`.ft ${c}: ${v}px = ${exp[c]} x 1.4 (${(exp[c] * K).toFixed(1)})`, Math.abs(v - exp[c] * K) < .6, v);
-  ok('name tag font x1.4 (15 -> 21 at 720p)', R.tag[0] === 21 && R.tag[1] === 24 + 5 || R.tag[0] === 21, R.tag);
+  ok('name tag font: names60 sizes (20 at 720p, 30 at 1080p; bigger than the old x1.4 21/24 at 1080)', R.tag[0] === 20 && R.tag[1] === 30, R.tag);
   ok('--ftk is set on #floats', R.lift === '1.4', R.lift);
   ok(`stacked lines overlap at most 10% (worst ${R.worst}, ${R.n} texts)`, R.worst <= .1, R);
   await page.evaluate(() => {
