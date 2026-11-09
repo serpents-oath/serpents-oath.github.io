@@ -366,7 +366,7 @@ if (MODE === 'sim' || MODE === 'all') {
   if (ratios.length) console.log(`   pair/mastered skill damage: ${Math.min(...ratios).toFixed(2)}..${Math.max(...ratios).toFixed(2)} (skill base ${both[0].pair.base} vs ${both[0].mast.base})`);
   ok(ratios.every((x) => x > .95 && x < 1.35), 'a pair\'s skills land within its damage edge, not doubled', ratios.map((x) => x.toFixed(2)));
   const multi = sk.filter((r) => r.pair?.tick2 > 0);
-  ok(multi.length > 0 && multi.every((r) => r.pair.hits === 2 * (r.pair.hits - r.pair.tick2)), 'multi-hit skills keep their tick split (each blow = 2 ticks, later ticks never proc)', multi.map((r) => [r.id, r.pair.hits, r.pair.tick2]));
+  ok(multi.length > 0 && multi.every((r) => r.pair.tick2 < r.pair.hits && (!r.mast?.hits || r.pair.hits - r.pair.tick2 === r.mast.hits - r.mast.tick2)), 'multi-hit skills keep their line split (Roy 07.11 lines: each blow = its first line + later tick2 lines that never proc; the same blows with a pair as with one weapon)', multi.map((r) => [r.id, r.pair.hits, r.pair.tick2]));
 
   console.log('== reach: the farthest a blow lands (m), dummy straight ahead');
   const reach = await page.evaluate(() => {

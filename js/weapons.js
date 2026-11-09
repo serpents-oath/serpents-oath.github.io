@@ -630,6 +630,20 @@ export function itemOf(id) {
   return forgedWeapon(id) || GEAR[id] || (/\^[el]$/.test(id) && GEAR[baseOf(id)] ? gearVariant(GEAR[baseOf(id)], gradeOf(id)) : null) || null;
 }
 
+// Integration (Roy 09.11, a shop row named "set_argive_sword1@37^e" while its hover card said "Argive Bronze Sword"): an offer's (or a sale
+// row's) display name must be the item's own, the one the card and the satchel show. A weapon or piece whose name is missing or looks like an
+// id (/[@^_]/ in the shown text) takes its name and rarity from the catalog; the row, the card and the satchel then read the same data.
+const idLike = (o) => { const s = typeof o === 'string' ? o : (o && (o.en ?? o.he)); return !s || /[@^_]/.test(String(s)); };
+export function fixOfferName(o) {
+  if (!o || (o.kind !== 'weapon' && o.kind !== 'gear') || typeof o.id !== 'string') return o;
+  const bad = idLike(o.name) || (o.name && typeof o.name === 'object' && idLike(o.name.he));
+  if (!bad && o.rarity) return o;
+  const d = itemOf(o.id); if (!d) return o;
+  if (bad && d.name) o.name = d.name;
+  if (!o.rarity && d.rarity) o.rarity = d.rarity;
+  return o;
+}
+
 // ---- hebrew grade words follow the noun and its gender (0 masc, 1 fem, 2 plural)
 const HE_GRADE = [null, ['אפי', 'אפית', 'אפיים'], ['אגדי', 'אגדית', 'אגדיים']]; // round 33: NORMAL / EPIC / LEGENDARY (were Masterwork / Heroic)
 const heGender = (he) => (/^(כנפי|סנדלי|מגפי|מגני|פגיונ|חרבות|גרזיני|להבי|ניבי|טפרי|תאומי|מספריים|זוג|עוקצי|מכאירות|נעלי|סהרוני)/.test(he) ? 2 : /^(קסדה|קסדת|חנית|אלת|הארפה|פלטה|חרב(\s|$)|חרבו|חרב־|חרבת|כובע?ת|שמלת|מכאירה|מכאירת|ספאת|רומפאי|עין)/.test(he) ? 1 : 0); // (round 30: \b never matched after a Hebrew letter)
