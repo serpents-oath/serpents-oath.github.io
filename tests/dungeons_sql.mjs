@@ -17,7 +17,7 @@
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
 import { DUNGEONS } from '../js/online/dungeons/data.js';
-import { DG, refDpsOf, minKillS } from '../js/online/dungeons/rules.js';
+import { DG, refDpsOf, minKillS, bossHpFor, hpFactor } from '../js/online/dungeons/rules.js';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`); };
@@ -84,7 +84,7 @@ ok('solo under the range: MEMBER_LOW with her name and level', !rl.ok && rl.code
 const hiU = mkU('dg_hi'), hi = mkC(hiU, 'Herakles', 31);
 ok('solo over the range: MEMBER_HIGH', open(hi, hiU).code === 'MEMBER_HIGH');
 const s1 = open(a, ua);
-ok('solo in range: an instance (open, her alone on the roster, the boss at full HP)', s1.ok && s1.state === 'open' && s1.members.length === 1 && s1.members[0].name === 'Atalanta' && s1.hp_left === D1.hp && s1.existing === false, s1);
+ok('solo in range: an instance (open, her alone on the roster, the boss at full HP)', s1.ok && s1.state === 'open' && s1.members.length === 1 && s1.members[0].name === 'Atalanta' && s1.boss_hp === bossHpFor(D1, 1) && s1.hp_left === bossHpFor(D1, 1) && s1.existing === false, s1);
 const s1b = open(a, ua);
 ok('a second open (two clicks, two windows): the same instance', s1b.instance === s1.instance && s1b.existing === true);
 ok('before entering: a beat is NOT_MEMBER (not in yet)', err('dungeon_beat', a, ua, s1.instance, 1, 'null') === 'NOT_MEMBER');
@@ -112,7 +112,7 @@ ok('...and flagged for the anticheat (dungeon_dps)', +pg.one(`select count(*) fr
 ok('...and its refused part kept on her row (telemetry)', mem(s1.instance, a).refused === 10000000 - h2.took);
 // a wipe: the boss's damage back to 0, a new attempt
 const w = call('dungeon_boss', a, ua, s1.instance, `'wipe'`);
-ok('wipe: boss -> run, the boss whole again, attempt 2, wipes 1', w.state === 'run' && w.hp_left === D1.hp && w.attempt === 2 && w.wipes === 1, w);
+ok('wipe: boss -> run, the boss whole again, attempt 2, wipes 1', w.state === 'run' && w.hp_left === bossHpFor(D1, 1) && w.attempt === 2 && w.wipes === 1, w);
 call('dungeon_boss', a, ua, s1.instance, `'start'`);
 // solo kill, honestly paced: the bucket fills at most to burst, so report it in chunks with the clock moved on each time
 let guard = 0, last;
@@ -258,5 +258,36 @@ ok('the last leaves: closed', inst(p1.instance).state === 'closed');
   ok('the tables are closed to the client roles', pg.one(`select has_table_privilege('authenticated', 'private.dungeon_rewards', 'select')`) === 'f');
   const sd = +pg.one(`select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public','private') and (p.proname like 'dungeon_%' or p.proname like 'dg_%' or p.proname = 'rt_in_dungeon') and not p.prosecdef`);
   ok('every function security definer', sd === 0, sd);
+}
+// ------------------------------------------------------------------ the boss's HP by the party's size (20261201120000_dungeon_party_hp.sql)
+{
+  const MIGHP = '20261201120000_dungeon_party_hp.sql';
+  ok('the HP migration is in the list and runs a second time', pg.files.includes(MIGHP) && (pg.migrate(MIGHP), true));
+  const cfg2 = JSON.parse(pg.one(`select value from private.online_config where key = 'dungeons'`));
+  ok('every dungeon\'s hp_solo is data.js\'s (and the rest of its row is untouched)', DUNGEONS.every((d) => cfg2.list[d.id].hp_solo === d.hpSolo) && cfg2.list[D1.id].hp === D1.hp && cfg2.list[D1.id].reward.exp === D1.reward.exp && cfg2.cap === DG.cap);
+  const mism = [];
+  for (const d of DUNGEONS) for (let n = 0; n <= 8; n++) { const f = +pg.one(`select private.dg_hp_factor('${d.id}', ${n})`); if (Math.abs(f - hpFactor(d, n)) > 1e-12) mism.push([d.id, n, f, hpFactor(d, n)]); }
+  ok('private.dg_hp_factor = rules.js hpFactor for every dungeon and n (0..8 clamped to 1..cap)', mism.length === 0, mism.slice(0, 3));
+  ok('factor: solo = hp_solo, a full party = 1, rising by size', DUNGEONS.every((d) => { const f = [1, 2, 3, 4, 5, 6].map((n) => hpFactor(d, n)); return Math.abs(f[0] - d.hpSolo) < 1e-12 && f[5] === 1 && f.every((x, i) => i === 0 || x > f[i - 1]); }));
+  ok('an unknown dungeon / one without hp_solo: the full boss (factor 1)', +pg.one(`select private.dg_hp_factor('nope', 1)`) === 1);
+  // the instances opened above: boss_hp = hp x factor(roster size at open)
+  const rows = pg.q(`select i.boss_hp, (select count(*) from private.dungeon_members m where m.instance_id = i.id) from private.dungeon_instances i where i.dungeon = '${D1.id}'`).map((r) => r.split('|').map(Number));
+  ok('every Rootbound instance opened in this run has boss_hp = round(hp x factor(its roster))', rows.length > 3 && rows.every(([hp, n]) => Math.abs(hp - bossHpFor(D1, n)) <= 1), rows);
+  ok('the roster sizes seen include 1 and 3', rows.some(([, n]) => n === 1) && rows.some(([, n]) => n === 3));
+  const log = pg.q(`select detail from private.dungeon_log where event = 'open' and detail ->> 'dungeon' = '${D1.id}' and (detail ->> 'n')::int = 3 limit 1`)[0];
+  ok('the open log keeps hp and hp_full', log && JSON.parse(log).hp_full === D1.hp && Math.abs(JSON.parse(log).hp - bossHpFor(D1, 3)) <= 1, log);
+  // the honest floor of a solo kill stays sane for every dungeon (min_s = hp x factor / (1 x full-boss rate x cap_mul)), far inside the 2 h life
+  const soloMin = DUNGEONS.filter((d) => d.built).map((d) => [d.id, Math.round(minKillS(d, 1))]);
+  ok('the solo min_s of every dungeon is under 10 minutes (the instance lives 2 h)', soloMin.every(([, s]) => s > 10 && s < 600 && s < DG.maxLifeS / 12), soloMin);
+  // an instance opened BEFORE the migration (boss_hp = the full hp): the plausibility rate is the same full-boss one (nothing changed for it)
+  const uo = mkU('dg_old'), co = mkC(uo, 'Oldwin', 24), io = open(co, uo).instance;
+  call('dungeon_enter', co, uo, io);
+  pg.q(`update private.dungeon_instances set boss_hp = ${D1.hp} where id = '${io}'`);
+  const rateFull = refDpsOf(D1) * DG.capMul;
+  call('dungeon_boss', co, uo, io, `'start'`);
+  age(io, DG.burstS + 5);
+  const old = call('dungeon_hit', co, uo, io, Math.floor(rateFull * DG.burstS * 2));
+  ok('an old full-HP instance: the report is cut to the same burst (the rate is the dungeon\'s, not the row\'s)', old.took > rateFull * DG.burstS * .9 && old.took <= rateFull * DG.burstS * 1.1 + rateFull, { took: old.took, burst: rateFull * DG.burstS });
+  ok('and its HP stays the full one (nothing rescaled)', old.boss_hp === D1.hp);
 }
 end();

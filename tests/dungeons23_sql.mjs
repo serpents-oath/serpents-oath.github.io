@@ -14,7 +14,7 @@
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
 import { DUNGEONS, byId } from '../js/online/dungeons/data.js';
-import { DG, refDpsOf, lootOdds } from '../js/online/dungeons/rules.js';
+import { DG, refDpsOf, lootOdds, bossHpFor } from '../js/online/dungeons/rules.js';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`); };
@@ -63,7 +63,7 @@ for (const d of [byId('kabeiroi'), byId('anemoi')]) {
   const u1 = mkU('dg23_lo_' + d.id), lo = mkC(u1, 'Lo' + d.n, d.lv.min - 1), u2 = mkU('dg23_hi_' + d.id), hi = mkC(u2, 'Hi' + d.n, d.lv.max + 1), u3 = mkU('dg23_in_' + d.id), mid = mkC(u3, 'Mid' + d.n, d.lv.min + 5);
   ok(`${d.id}: under its range MEMBER_LOW, over it MEMBER_HIGH`, open(lo, u1, null, d.id).code === 'MEMBER_LOW' && open(hi, u2, null, d.id).code === 'MEMBER_HIGH');
   const o = open(mid, u3, null, d.id);
-  ok(`${d.id}: solo in range opens it, the boss at its HP`, o.ok && o.hp_left === d.hp, o);
+  ok(`${d.id}: solo in range opens it, the boss at its solo HP (hp x hpSolo)`, o.ok && o.hp_left === bossHpFor(d, 1) && o.boss_hp === Math.round(d.hp * d.hpSolo), o);
   call('dungeon_leave', mid, u3, o.instance);
 }
 
@@ -76,7 +76,7 @@ ok('a party of 7 (the social party allows 8): PARTY_TOO_BIG at the dungeon', !bi
 pg.q(`update public.party_members set left_at = now(), left_how = 'left' where character_id = '${cs[6]}'`);
 const six = cs.slice(0, 6), su = us.slice(0, 6);
 const o = open(cs[0], us[0], six.slice(1), d.id), I = o.instance;
-ok('a party of 6: in', o.ok && o.members.length === 6, o.code);
+ok('a party of 6: in, the boss at its FULL hp (factor 1 for a full party)', o.ok && o.members.length === 6 && o.boss_hp === d.hp && o.boss_hp === bossHpFor(d, 6), o.code);
 six.forEach((c, i) => call('dungeon_enter', c, su[i], I));
 for (let st = 1; st <= 5; st++) call('dungeon_beat', cs[0], us[0], I, st, 'null');
 call('dungeon_boss', cs[0], us[0], I, `'start'`);

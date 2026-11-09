@@ -52,6 +52,7 @@ export const DUNGEONS = [
       { id: 'reward', kind: 'reward', len: 12, w: 12, goal: null },
     ],
     hp: 801500,       // tools/dungeon_calib.mjs 2026-11-05 (cap 6): 6 x 318.0 sustained DPS at level 30 x 420 s (DESIGN.md, Calibration)
+    hpSolo: .12,        // boss HP of a solo run = hp x hpSolo ^ (1 - (n - 1) / (cap - 1)) (rules.js; docs/dungeons/boss_hp_scaling.md; SQL hp_solo)
     miniHp: 85900, miniS: 45, // the Overseer: ~45 s for six at 30 (the same tool)
     reward: { exp: 5200, drachma: 900, potion: 'potion_hp3', potions: 3, relics: 2, gearLv: 30, epic: .30, legendary: .04 },
     // Roy 05.11: every clearer gets something (DESIGN.md "Loot"): the mine's own spoils, potions of the band, and a gear roll
@@ -98,6 +99,7 @@ export const DUNGEONS = [
       { id: 'kb_hoard', kind: 'reward', len: 12, w: 12, goal: null },
     ],
     hp: 13885500,     // tools/dungeon_calib.mjs 2026-11-05 (cap 6): 6 x 5510.1 sustained DPS at level 60 x 420 s (DESIGN.md 7)
+    hpSolo: .06,        // boss HP of a solo run = hp x hpSolo ^ (1 - (n - 1) / (cap - 1)) (rules.js; docs/dungeons/boss_hp_scaling.md; SQL hp_solo)
     miniHp: 1487700, miniS: 45, // the Forge Warden: ~45 s for six at 60 (the same tool)
     reward: { exp: 28200, drachma: 1450, potion: 'potion_hp4', potions: 3, relics: 3, gearLv: 60, epic: .30, legendary: .04 },
     // the forge's spoils (embers, bronze, obsidian, sulphur), potions of 45-69, gear 52-60 (a little better: Epic now and then)
@@ -155,6 +157,7 @@ export const DUNGEONS = [
       { id: 'an_aerie', kind: 'reward', len: 12, w: 12, goal: null },
     ],
     hp: 269531600,    // tools/dungeon_calib.mjs 2026-11-05 (cap 6): 6 x 106957.0 sustained DPS at level 100 x 420 s (DESIGN.md 7)
+    hpSolo: .065,        // boss HP of a solo run = hp x hpSolo ^ (1 - (n - 1) / (cap - 1)) (rules.js; docs/dungeons/boss_hp_scaling.md; SQL hp_solo)
     miniHp: 28878400, miniS: 45, // the Gale Herald: ~45 s for six at 100 (the same tool)
     reward: { exp: 189500, drachma: 2550, potion: 'potion_hp5', potions: 3, relics: 4, gearLv: 100, epic: .32, legendary: .05 },
     // the vault's spoils (plumes, ghost dew, crystal; a soul spark or a glowing eye rarely), potions of 70-99 (a 100+ one now
@@ -212,6 +215,7 @@ export const DUNGEONS = [
     ],
     bossOff: 0,      // (it is coiled round the altar pool in the temple's middle: realm.js arena centre)
     hp: 1334563500, miniHp: 158876600, miniS: 50, // (tools/dungeon_calib.mjs: 6 at 150 ~7:00, 6 at 120 ~14:15, alone at 150 ~43 min)
+    hpSolo: .16,        // boss HP of a solo run = hp x hpSolo ^ (1 - (n - 1) / (cap - 1)) (rules.js; docs/dungeons/boss_hp_scaling.md; SQL hp_solo)
     weakCapS: 900, // (Roy 05.11: a party of up to 6; HP = 6 x the reference DPS at the top x 420 s, at most 6 at the floor x 900 s)
     reward: { exp: 432000, drachma: 6000, potion: 'potion_hp7', potions: 4, relics: 4, gearLv: 150, epic: .03, legendary: .002 },
     // Roy 05.11 (the loot roller's shape): everyone who clears gets the sure rows (chance 1); gear of the band now and then, epic
@@ -265,6 +269,7 @@ export const DUNGEONS = [
     ],
     bossOff: .3,
     hp: 2284871700, miniHp: 272008500, miniS: 50, // (the weak party's ceiling: 6 at 150 ~15:00, 6 at 200 ~5:13; DESIGN.md 7)
+    hpSolo: .14,        // boss HP of a solo run = hp x hpSolo ^ (1 - (n - 1) / (cap - 1)) (rules.js; docs/dungeons/boss_hp_scaling.md; SQL hp_solo)
     weakCapS: 900,
     reward: { exp: 723000, drachma: 10000, potion: 'potion_hp8', potions: 5, relics: 6, gearLv: 200, epic: .035, legendary: .005 },
     // the endgame's: more of everything and the Titans' metal, still not a shortcut (a run is 7-15 min)
