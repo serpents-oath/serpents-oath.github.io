@@ -152,8 +152,10 @@ export class DungeonRun {
     if (R.props.antechamber) add({ pos: { x: R.props.antechamber.x, z: R.props.antechamber.z - 2 }, r: 3.2, h: 2.2, label: () => t(DX.ready), cond: () => this.roomActive('gate') && !this.ready.ready.has(this.me()), onUse: () => { this.ready.say(this.me(), this.now()); this.net.send('rd', {}); } });
     if (R.props.cache) {
       add({ pos: R.props.cache, r: 2.6, h: 1.8, label: () => t(this.dx('claim')), cond: () => this.won && !this.claimed, onUse: () => this.claim() });
-      add({ pos: { x: R.props.cache.x, z: R.props.cache.z + 4 }, r: 2, h: 2.2, kind: 'quiet', label: () => t(DX.leave), cond: () => this.won, onUse: () => this.leave() });
+      add({ pos: { x: R.props.cache.x, z: R.props.cache.z + 4 }, r: 2, h: 2.2, kind: 'quiet', label: () => t(DX.leave), cond: () => this.won, onUse: () => this.exit() });
     }
+    // Roy 09.11: the exit portal of the hoard room (realm.js props.exitPortal): marked on the ground, the way out
+    if (R.props.exitPortal) add({ pos: R.props.exitPortal, r: 2.6, h: 2.4, label: () => t(DX.leave), cond: () => this.won, onUse: () => this.exit() });
   }
   roomActive(kind) { const i = this.d.route.findIndex((r) => r.kind === kind); return i >= 0 && !this.done[i] && (i === 0 || this.done[i - 1]); }
   // ---------------------------------------------------------------- every frame
@@ -202,6 +204,9 @@ export class DungeonRun {
     const q = this.R.floorSpot(x, z, 1);
     let e; try { e = g.spawnEnemy(type, q.x, q.z, { level: o.level ?? this.d.lv.min + 2, elite: !!o.elite, night: false, spawnFx: o.fx !== false, ...o }); } catch (err) { console.warn('[dungeons] spawn', type, err); return null; }
     e.netId = name; e.dgRun = this.id; e.wild = false; e.noTown = false; e.aggro = Math.max(e.aggro || 13, o.aggro || 26); e.home.set(q.x, 0, q.z);
+    // (Roy 09.11, the hall that never cleared: a trapdoor spider is an AMBUSHER, it keeps still under its lid until she is within 4 m, and a wave
+    // is over only when every one of it is down, so one she never walked past hid the goal for ever. In here every monster comes when she is near.)
+    if (e.T?.ambush) { e.T = { ...e.T, ambush: false }; if (e.state === 'lurk') e.state = 'idle'; }
     this.spawned.set(name, e);
     return e;
   }
@@ -387,13 +392,14 @@ export class DungeonRun {
     const ai = this.d.route.findIndex((r) => r.kind === 'arena'); if (ai >= 0) this.done[ai] = true;
   }
   // ---------------------------------------------------------------- the reward: once
-  async claim() {
+  async claim({ quiet = false } = {}) {
     if (this.claiming || this.claimed) return; this.claiming = true;
     try {
       const r = await this.server.call('dungeon_claim', { p_inst: this.id });
       this.claimed = r;
       const out = applyReward(this.g, this.server, this.id, r.reward, { fresh: r.fresh, acked: r.acked });
-      this.hud.reward({ ...r.reward, gearId: (await out).gear }, { again: !r.fresh && r.acked, onLeave: () => this.leave() });
+      const gearId = (await out).gear;
+      if (!quiet) this.hud.reward({ ...r.reward, gearId }, { again: !r.fresh && r.acked, onLeave: () => this.leave() });
       this.tele('claim', { fresh: r.fresh });
     } catch (e) {
       if (e?.code === 'NOT_ELIGIBLE') { this.claimed = { none: true }; this.g.ui?.toast?.(t(DX.rewardNone), 5000); } else this.g.ui?.toast?.(t(DX.local), 3000);
@@ -425,9 +431,13 @@ export class DungeonRun {
     else if (res === 'held' && mine) this.g.ui?.toast?.(fill(t(this.mtx('held')), { n: this.winches.n - this.winches.turned }), 2000);
   }
   // ---------------------------------------------------------------- out
+  // the end's way out: the hoard not yet taken is taken first (its results window has the Leave button), else out at once
+  exit() { if (this.won && !this.claimed && !this.claiming) return this.claim(); return this.leave(); }
   async leave({ why = 'left' } = {}) {
     if (this.gone || this.leaving) return; this.leaving = true;
     const g = this.g;
+    // (a boss felled and the hoard never opened: it is rolled and put in her satchel now, not left behind with the instance)
+    if (this.won && !this.claimed && !this.claiming) { await this.claim({ quiet: true }); g.ui?.toast?.(t(DX.rewardKept), 4000); }
     this.tele('leave', { why, stage: this.stage });
     const ev = this.events.splice(0, 1)[0] || null;
     if (ev) this.server.call('dungeon_beat', { p_inst: this.id, p_event: ev }).catch(() => {});

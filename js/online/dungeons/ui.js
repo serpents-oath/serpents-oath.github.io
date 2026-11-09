@@ -16,8 +16,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const tf = (o, v) => fill(t(o), v);
 
 const CSS = `
-.sowin.dgwin { width: min(440px, calc(100vw - 16px)); direction: ltr; }
-.dgwin .sobody { padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; max-height: min(78vh, 640px); overflow-y: auto; }
+/* Roy 09.11: the dungeon's window (the warden's) is a landscape plate in the MIDDLE of the screen: the dungeon on the left, the party and the
+   way in on the right; each column scrolls inside it when the screen is small. The reward window is a narrower plate, centred the same way. */
+.sowin.dgwin { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(920px, 92vw); height: auto; max-height: min(520px, 80vh); direction: ltr; box-sizing: border-box; }
+.sowin.dgwin.dgrw { width: min(520px, 92vw); max-height: min(560px, 86vh); }
+.dgwin .sobody { padding: 8px 14px 12px; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 8px 18px; min-height: 0; overflow: hidden; }
+.dgwin .dg-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; padding-inline-end: 4px; scrollbar-width: thin; }
+.dgrw .sobody { display: flex; flex-direction: column; overflow-y: auto; }
+@media (max-width: 560px) { .sowin.dgwin { width: calc(100vw - 16px); max-height: calc(100vh - 16px); } .dgwin .sobody { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; } .dgwin .dg-col { flex: none; overflow: visible; padding-inline-end: 0; } }
 .dgwin p, .dgwin li, .dgwin .dg-row span { unicode-bidi: plaintext; }
 .dgwin .dg-blurb { margin: 0; font: 500 13px/1.4 var(--font-body); color: var(--parch-2); }
 .dgwin .dg-tags { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -83,18 +89,23 @@ export function infoWindow(g, view, act) {
   const others = DUNGEONS.filter((x) => x.id !== d.id).map((x) => `<div><span>${esc(t(x.name))}</span><em>${esc(tf(DX.levels, x.lv))}${x.built ? '' : ' · ' + esc(t(DX.sealed))}</em></div>`).join('');
   const lead = !party || view.leader, n = party ? party.length : 1;
   const label = view.live ? t(DX.join) : party ? tf(DX.enterParty, { n }) : t(DX.enterSolo);
+  // (two columns: the dungeon on the left, the party and the way in on the right)
   W.body.innerHTML = `
+    <div class="dg-col dg-left">
     <p class="dg-blurb">${esc(t(d.blurb))}</p>
     <div class="dg-tags"><span class="dg-tag lv">${esc(tf(DX.levels, d.lv))}</span><span class="dg-tag">${esc(tf(DX.recParty, { n: d.recParty }))}</span><span class="dg-tag">${esc(tf(DX.cap, { cap: DG.cap }))}</span><span class="dg-tag">${esc(t(DX.difficulty))} ${'◆'.repeat(d.difficulty)}${'◇'.repeat(5 - d.difficulty)}</span></div>
     <p class="dg-blurb">${esc(tf(DX.bossIs, { boss: t(d.boss) }))} — ${esc(t(d.title))}</p>
     ${d.warn?.length ? `<h3>${esc(t(DX.warnings))}</h3><ul>${d.warn.map((w) => `<li>${esc(t(w))}</li>`).join('')}</ul>` : ''}
+    <p class="dg-blurb">${esc(d.loot?.gear ? tf(DX.rewardsLoot, { a: d.loot.gear.lvl[0], b: d.loot.gear.lvl[1] }) : tf(DX.rewards, { lv: d.reward?.gearLv ?? '' }))}</p>
+    </div>
+    <div class="dg-col dg-right">
     <h3>${esc(party ? t(DX.partyH) : t(DX.solo))}</h3>
     <div class="dg-party">${(party || [view.me]).filter(Boolean).map(row).join('')}</div>
     <p class="dg-blurb">${esc(tf(DX.gatherHint, { npc }))}</p>
-    <p class="dg-blurb">${esc(d.loot?.gear ? tf(DX.rewardsLoot, { a: d.loot.gear.lvl[0], b: d.loot.gear.lvl[1] }) : tf(DX.rewards, { lv: d.reward?.gearLv ?? '' }))}</p>
     <div class="dg-act"><button type="button" class="sobtn" data-a="enter"${d.built && (lead || view.live) ? '' : ' disabled'}>${esc(d.built ? label : t(DX.sealed))}</button></div>
     <p class="dg-note" role="status" aria-live="polite">${!d.built ? esc(t(ENTRY_TEXT.DUNGEON_CLOSED)) : !lead && !view.live ? esc(t(ENTRY_TEXT.NOT_LEADER)) : view.local ? esc(t(DX.local)) : ''}</p>
-    <h3>${esc(t(DX.others))}</h3><div class="dg-others">${others}</div>`;
+    <h3>${esc(t(DX.others))}</h3><div class="dg-others">${others}</div>
+    </div>`;
   const note = W.body.querySelector('.dg-note'), btn = W.body.querySelector('[data-a=enter]');
   btn?.addEventListener('click', async () => {
     if (btn.disabled) return; btn.disabled = true; note.className = 'dg-note ok'; note.textContent = t(DX.opening);
@@ -148,7 +159,7 @@ export function dungeonHud(g) {
     banner(title, line) { g.ui?.discover?.(title, line); },
     // the reward screen: what came, the note that it is hers alone, Close / Leave
     reward(r, { again = false, onLeave = null } = {}) {
-      const W = gameWindow({ id: 'dg-reward', title: t(DX.rewardH), cls: 'dgwin' });
+      const W = gameWindow({ id: 'dg-reward', title: t(DX.rewardH), cls: 'dgwin dgrw' });
       const items = [];
       if (r.exp) items.push({ txt: tf(DX.exp, { n: r.exp }), icon: null });
       if (r.drachma) items.push({ txt: tf(DX.drachma, { n: r.drachma }), id: 'drachma' });

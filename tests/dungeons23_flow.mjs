@@ -179,7 +179,7 @@ async function dungeon(id, lvl, near) {
   // the hold, then the server's word
   const held = await page.evaluate(async () => { const B = __g.dungeons.run.boss; for (let i = 0; i < 40; i++) { B.transT = 0; if (B.aloftT > 0) B.crash(false); B.damage(B.maxHp * .05, __g.player.pos, {}); } await new Promise((s) => setTimeout(s, 1500)); return { hp: B.hp, dead: B.dead, dying: B.dyingT }; });
   ok(`${id}: held at 1 HP until the server says so`, held.hp >= 1 && !held.dead && held.dying < 0, held);
-  await page.evaluate(() => { const r = __g.dungeons.run, S = r.server.local, I = S.inst.get(r.id); I.bossAt -= 480; for (const m of S.mem.values()) if (m.i === r.id) { m.credit = 1e12; m.creditAt = Date.now() / 1000; } I.dmg = I.hp - 10; r.boss.mine = 50; });
+  await page.evaluate(() => { const r = __g.dungeons.run, S = r.server.local, I = S.inst.get(r.id); I.bossAt -= 700; for (const m of S.mem.values()) if (m.i === r.id) { m.credit = 1e12; m.creditAt = Date.now() / 1000; } I.dmg = I.hp - 10; r.boss.mine = 50; });
   ok(`${id}: Complete: the boss dies`, await until(page, () => __g.dungeons.run.won && __g.dungeons.run.life.state === 'done', null, 120));
   const dying = await page.evaluate(async () => { const B = __g.dungeons.run.boss, seen = []; for (let i = 0; i < 400 && B && !B.dead; i++) { seen.push(+(B.anim.dying || 0).toFixed(2)); await new Promise((s) => setTimeout(s, 300)); } return seen; });
   ok(`${id}: its death animation plays out`, dying.some((x) => x > 0 && x < 1) && await until(page, () => { const B = __g.dungeons.run.boss; return !B || B.dead; }, null, 120), dying.filter((x, i) => i % 10 === 0));
