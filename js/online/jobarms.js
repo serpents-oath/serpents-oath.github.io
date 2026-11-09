@@ -26,7 +26,7 @@ import * as THREE from '../three.module.min.js';
 import { t } from '../i18n.js';
 import { audio, addSfx } from '../audio.js';
 import { WEAPONS, GEAR, CATALOG } from '../weapons.js';
-import { TEMPO_FIT, CATS, BASES, BASE_IDS, STYLE_T, HANDLING, HERO_SLOT, UNLOCK, EQUIP_TEXT, makeId, parseId, catOf, resolve, styleRate, BLOW_SLOW } from '../catalog.js';
+import { TEMPO_FIT, CATS, BASES, BASE_IDS, STYLE_T, HANDLING, HERO_SLOT, UNLOCK, EQUIP_TEXT, makeId, parseId, catOf, resolve, styleRate, BLOW_SLOW, bowRatio, bowAloneDmg } from '../catalog.js';
 import { STYLE, Player } from '../entities.js';
 import { POSES } from '../models.js';
 import { Hero } from '../rpg.js';
@@ -352,7 +352,7 @@ export function installJobArms(g, { ui } = {}) {
     if (this._jWb === w && this._jWk === key) return this._jW;
     const x = specOf(this.weapon), A = (c === 'bow' || c === 'greatbow') && catOf(off) === 'arrows' ? ARROW_FX[baseOf(off)?.slice(3)] || {} : null;
     const o = { ...w, specials: [...(w.specials || [])], job: JOB_OF_CAT[c] || null };
-    if ((c === 'bow' || c === 'greatbow') && !A) { o.style = 'bowmelee'; o.reach = 2.2; o.cleave = 2; o.noArrows = true; o.dmg = Math.round(w.dmg * styleRate(C.style, w.speed || 1, BLOW_SLOW) / styleRate('blade', w.speed || 1, BLOW_SLOW) * 10) / 10; } // (6.2a: "the bow's usual damage": its damage a second, in a sword's cadence)
+    if ((c === 'bow' || c === 'greatbow') && !A) { o.style = 'bowmelee'; o.reach = 2.2; o.cleave = 2; o.noArrows = true; o.dmg = bowAloneDmg(w.dmg, bowRatio(C, w.speed)); } // (6.2a, Roy 09.11 "a bow alone must be really weak": its blow in a sword's cadence, times BOW_OWN (weaponstats.js: 15%); with arrows the blow is the whole w.dmg as ever)
     if (A) { o.ranged = true; if (A.range) o.reach = w.reach + A.range; if (A.critMul) o.specials.push({ type: 'crit', mult: 1.75 * A.critMul }); if (A.special) o.specials.push({ ...A.special }); o.shotSpeed = A.speed || 1; if (A.pierce) o.pierce = A.pierce; o.vsUndead = A.vsUndead || 0; }
     if (c === 'wand') o.ranged = true;
     if (x?.special && SPECIALS[x.special]) o.specials.push({ ...SPECIALS[x.special] });

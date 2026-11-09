@@ -24,6 +24,7 @@ process.env.OB_PORT_BASE ||= '54480';
 process.env.OB_TAG ||= 'st' + process.env.OB_PORT_BASE; // (the docker containers: st54480-db, -auth, -rest)
 const { startStack } = await import('../server/supabase/test/stack.mjs');
 const { createClient } = await import('../js/online/client.js');
+const { speedRating, critRating } = await import('../js/weaponstats.js'); // Roy 09.11: the window's Speed and Crit are plain numbers, not percentages (at her level, 100 here)
 const B = await import('../js/online/balance.js');
 
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -208,8 +209,8 @@ try {
     ok('its title is the active job\'s page: "Stats – Warrior, level 100"', w?.title === 'Stats – Warrior, level 100', w?.title);
     ok('it lists the eight stats in order (STR DEX INT LUK VIT HP MP SPD), each at 0, and the unspent points (792)', w && w.rows.map((r) => r[1]).join() === 'STR,DEX,INT,LUK,VIT,HP,MP,SPD' && w.rows.every((r) => r[4] === 0) && w.un === '792', JSON.stringify(w?.rows));
     ok('the warrior\'s primary stat (STR) is marked primary, its secondary (DEX) secondary, no other', w && w.rows.filter((r) => r[2]).map((r) => r.slice(0, 4).join(':')).join() === 'str:STR:prim:primary,dex:DEX:sec:secondary', JSON.stringify(w?.rows.filter((r) => r[2])));
-    const nowWant = [['maxHp', `Max HP ${fmt(s0.maxHp)}`], ['maxMp', `Max Mana ${fmt(s0.maxMp)}`], ['power', `Power ${fmt(s0.power * 100)}%`], ['evade', 'Evasion (same level) 0%'], ['atkSpeed', `Attack speed +${pc(s0.atkSpeed)}`], ['crit', `Critical chance ${pc(s0.crit)}`], ['guard', `Guard ${pc(s0.guard)}`]];
-    ok('nothing chosen: "Now" lists her numbers as they are (Max HP, Max Mana, Power, Evasion, Attack speed, Critical chance, Guard)', w?.now === 'Now' && JSON.stringify(w.lines) === JSON.stringify(nowWant), JSON.stringify(w?.lines));
+    const nowWant = [['maxHp', `Max HP ${fmt(s0.maxHp)}`], ['maxMp', `Max Mana ${fmt(s0.maxMp)}`], ['power', `Power ${fmt(s0.power * 100)}%`], ['evade', 'Evasion (same level) 0%'], ['atkSpeed', `Speed ${speedRating(s0.atkSpeed, 100)}`], ['crit', `Crit rating ${critRating(s0.crit, 100)}`], ['guard', `Guard ${pc(s0.guard)}`]];
+    ok('nothing chosen: "Now" lists her numbers as they are (Max HP, Max Mana, Power, Evasion, Speed, Crit rating, Guard)', w?.now === 'Now' && JSON.stringify(w.lines) === JSON.stringify(nowWant), JSON.stringify(w?.lines));
     ok('nothing chosen: Confirm is shut, Recommended is open (a job\'s page)', w?.conf === true && w.rec === true);
     await frames(page, 3);
     const t1 = await page.evaluate(() => __g.time);
@@ -248,7 +249,7 @@ try {
     const nx = { maxHp: s0.maxHp * (1 + B.statBonus(build).hp), power: powerOf(s0, build), evade: B.evadeChance(10, 100, 100), crit: Math.min(.85, s0.crit + B.statBonus(build).crit) };
     ok('the preview lists what changes, to the right numbers (Max HP, Power, Evasion, Critical chance, Move speed), not Max Mana or Attack speed',
       pv.lines.maxHp === `Max HP ${fmt(s0.maxHp)} → ${fmt(nx.maxHp)}` && pv.lines.power === `Power ${fmt(s0.power * 100)}% → ${fmt(nx.power * 100)}%` && pv.lines.evade === `Evasion (same level) 0% → ${pc(nx.evade)}`
-      && pv.lines.crit === `Critical chance ${pc(s0.crit)} → ${pc(nx.crit)}` && /^Move speed ×[\d.]+ → ×[\d.]+$/.test(pv.lines.speedRatio || '') && !pv.lines.maxMp && !pv.lines.atkSpeed, JSON.stringify(pv.lines));
+      && pv.lines.crit === `Crit rating ${critRating(s0.crit, 100)} → ${critRating(nx.crit, 100)}` && /^Move speed ×[\d.]+ → ×[\d.]+$/.test(pv.lines.speedRatio || '') && !pv.lines.maxMp && !pv.lines.atkSpeed, JSON.stringify(pv.lines));
     ok('and the fast-run note (over +30% speed)', pv.fast);
     ok('with nothing left, every + is disabled, and Recommended', await page.evaluate(() => [...document.querySelectorAll('#statswin .plus')].every((b) => b.disabled) && document.querySelector('#statswin [data-a=rec]').disabled));
     const want = await page.evaluate(() => { const o = {}; for (const r of document.querySelectorAll('#statswin .srow')) o[r.dataset.k] = +r.querySelector('.val').firstChild.textContent; return o; });

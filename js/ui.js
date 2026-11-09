@@ -20,6 +20,7 @@ import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, we
 import { makeDraggable, frontmost, raise } from './winmgr.js';
 import { VIEW_YAW } from './view.js'; // the maps are turned by the camera's yaw (docs/orientation.md)
 import { padContinue } from './padui.js'; // Roy 05.11: the dialogue's "A to continue" with the controller's own button
+import { WS, speedRating, critRating } from './weaponstats.js'; // Roy 09.11 (weapon stats): plain numbers on the card, never percentages
 import { weaponCard, GROUP as WC_GROUP, REACH as WC_REACH } from './weaponcard.js'; // Roy 09.11 (weapon looks): the item card's type line, style title, flavour and off-hand rule
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
@@ -92,7 +93,7 @@ const IX = {
   loadout: L('הידיים עכשיו ← עם הפריט הזה', 'Your hands now → with this item'),
   ldNow: L('עכשיו', 'Now'), ldNew: L('עם זה', 'With this'),
   ldPower: L('עוצמת מכה (אחרי האחיזה)', 'Hit power (after the grip)'), ldRate: L('קצב התקפה', 'Attack rate'), ldDps: L('נזק בסיס לשנייה', 'Base damage per second'), ldDpsS: L('נזק מתמשך לשנייה', 'Sustained damage per second'),
-  ldCrit: L('מכה קטלנית', 'Critical chance'), ldDef: L('הגנה מהמגן', 'Defense from the shield'), ldBlock: L('חסימה', 'Block'), ldHp: L('חיים מהמגן', 'Health from the shield'),
+  ldCrit: { he: 'דירוג קריטי', en: 'Crit rating', es: 'Índice crítico' }, ldDef: L('הגנה מהמגן', 'Defense from the shield'), ldBlock: L('חסימה', 'Block'), ldHp: L('חיים מהמגן', 'Health from the shield'),
   ldNote: L('משווה את כל מה שבידיים: נשק, מגן ואחיזה. נזק בסיס = עוצמה × קצב, לפני כישורים ומכות קטלניות.', 'Compares everything in your hands: weapon, shield and grip. Base damage = power × rate, before skills and critical hits.'),
   ldNoteS: L('משווה את כל מה שבידיים: נשק, מגן ואחיזה. נזק מתמשך = מה שהצירוף באמת מנחית בשנייה (קצב המכות, ההשהיות והמכות הקטלניות הצפויות), לפני כישורים ושאר הציוד.', 'Compares everything in your hands: weapon, shield and grip. Sustained damage = what the combo really lands each second (hit cadence, recovery and expected critical hits), before skills and the rest of your gear.'),
   cfgOne: L('{w} + {s}', '{w} + {s}'), cfgNoShield: L('{w}, בלי מגן', '{w}, no shield'), cfgMastery: L('{w} ביד אחת + {s} (שליטה)', '{w} one-handed + {s} (mastery)'), cfgBare: L('ידיים ריקות', 'Empty hands'),
@@ -2711,7 +2712,10 @@ export function createUI(root) {
       $('.purse', inv.el).title = `${n} ${nm}`; }
     const { m } = wornMap(), L0 = loadoutOf(m.main, m.shield && !m.shield.both ? m.shield : null, lvl);
     const sum = (k2) => Object.values(m).reduce((s, e) => s + (e && !e.both ? +e.info?.stats?.[k2] || 0 : 0), 0);
-    $('.invstats', inv.el).innerHTML = [[IX.stat.power, L0.power != null ? String(Math.round(L0.power)) : '—'], [IX.stat.defense, fmtStat('defense', sum('defense'), true)], [IX.critShort, fmtStat('crit', sum('crit'), true)], [IX.hpShort, S.maxHp != null ? String(Math.round(S.maxHp)) : '—']]
+    // Roy 09.11 (weapon stats): Attack, Speed and Crit as the plain numbers of the cards (a bow with no arrows worn: its weak own Attack)
+    const sumR = (k2) => Object.values(m).reduce((a, e) => a + (e && !e.both ? +e.info?.rated?.[k2] || 0 : 0), 0), mR = m.main?.info?.rated, arrOn = entriesOf('weapons').some((e) => e.cat === 'arrows' && e.eq);
+    const atk = mR?.bow ? (arrOn ? mR.combined : mR.alone) : L0.power != null ? Math.round(L0.power) : null;
+    $('.invstats', inv.el).innerHTML = [[WS.attack, atk != null ? String(atk) : '—'], [IX.stat.defense, fmtStat('defense', sum('defense'), true)], [WS.speed, String(sumR('speed'))], [WS.crit, String(sumR('crit'))], [IX.hpShort, S.maxHp != null ? String(Math.round(S.maxHp)) : '—']]
       .map(([l, v]) => `<span>${tx(l)}<b dir="ltr">${esc(v)}</b></span>`).join('');
     // each section's icon; the open one says its name, the others how many things are in them
     const cnt = { weapons: () => bagOf('weapons').length, gear: () => bagOf('gear').length, use: () => useBag().length, items: () => itemsBag().length, quests: () => D.quests.filter((q) => !q.done).length };
@@ -2900,7 +2904,7 @@ export function createUI(root) {
     const wn = main ? t(main.name) : '', sn = sh ? t(sh.name) : '';
     const cfg = !main ? t(IX.cfgBare) : !sh ? fmt(t(IX.cfgNoShield), { w: wn }) : isTwo(main.cat) ? fmt(t(IX.cfgMastery), { w: wn, s: sn }) : fmt(t(IX.cfgOne), { w: wn, s: sn });
     const LD = main?.info?.loadout, dpsC = LD ? (grip !== 1 ? LD.dpsMastery : LD.dps) ?? null : null; // the catalog's cadence-true figure
-    return { power, rate, dpsC, dps: power != null && rate != null ? power * rate : null, crit: (+ms.crit || 0) + (+ss.crit || 0), def: sh ? +ss.defense || 0 : 0, block: block || 0, hp: sh ? +ss.hp || 0 : 0, cfg, dropped: shield && !ok ? shield : null };
+    return { power, rate, dpsC, dps: power != null && rate != null ? power * rate : null, crit: (+main?.info?.rated?.crit || 0) + (+sh?.info?.rated?.crit || 0), def: sh ? +ss.defense || 0 : 0, block: block || 0, hp: sh ? +ss.hp || 0 : 0, cfg, dropped: shield && !ok ? shield : null };
   }
   function loadoutCmp(e, all, compact) {
     if (e.eq || !(e.src === 'weapon' || e.cat === 'shield')) return '';
@@ -2908,10 +2912,10 @@ export function createUI(root) {
     const A = loadoutOf(m0, s0, lvl), B = e.src === 'weapon' ? loadoutOf(e, s0, lvl) : loadoutOf(m0, e, lvl);
     const sus = A.dpsC != null && B.dpsC != null; if (sus) { A.dps = A.dpsC; B.dps = B.dpsC; } // both catalog weapons: compare what combat really deals
     const F = { power: (v) => (v == null ? '—' : (+v).toFixed(v < 100 ? 1 : 0)), rate: (v) => (v == null ? '—' : '×' + (+v).toFixed(2)), dps: (v) => (v == null ? '—' : (+v).toFixed(v < 100 ? 1 : 0)),
-      crit: (v) => fmtStat('crit', v), def: (v) => fmtStat('defense', v), block: (v) => fmtStat('crit', v), hp: (v) => (v ? '+' + Math.round(v) : '0') };
+      crit: (v) => String(Math.round(v || 0)), def: (v) => fmtStat('defense', v), block: (v) => fmtStat('crit', v), hp: (v) => (v ? '+' + Math.round(v) : '0') };
     const LAB = { power: IX.ldPower, rate: IX.ldRate, dps: sus ? IX.ldDpsS : IX.ldDps, crit: IX.ldCrit, def: IX.ldDef, block: IX.ldBlock, hp: IX.ldHp };
     const rows = Object.keys(F).filter((k) => !(k === 'def' || k === 'block' || k === 'hp') || A[k] || B[k]).map((k) => {
-      const a = A[k], b = B[k], d = a != null && b != null ? b - a : 0, eps = k === 'rate' ? .005 : k === 'crit' || k === 'def' || k === 'block' ? .0005 : .05;
+      const a = A[k], b = B[k], d = a != null && b != null ? b - a : 0, eps = k === 'rate' ? .005 : k === 'crit' ? .5 : k === 'def' || k === 'block' ? .0005 : .05;
       const delta = Math.abs(d) > eps ? `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}</em>` : '';
       return `<div class="strow"><span class="sl">${tx(LAB[k])}</span><span class="sc" dir="ltr">${F[k](a)}</span><span class="sa">→</span><span class="sv" dir="ltr">${F[k](b)}</span><span class="sd" dir="ltr">${delta}</span></div>`;
     }).join('');
@@ -3082,17 +3086,38 @@ export function createUI(root) {
       : `<div class="tt-head r-${r}"><span class="tt-ic tic" ${iconAttr(o.icon, e.id, fbIcon(o))}></span><div class="tt-ti"><b class="tt-nm">${tx(e.name)}</b><span class="tt-sub">${sub}</span></div>${o.copies > 1 ? `<span class="tt-cnt" dir="ltr">×${esc(o.copies)}</span>` : ''}</div>`;
     // the numbers: the catalog's final stats, against what is worn in the same place
     const S = e.info?.stats, C = cur?.info?.stats;
-    const GRP = { power: 'off', atkSpeed: 'off', crit: 'off', defense: 'def', hp: 'def', move: 'util' }, rowOf = (k) => {
+    // Roy 09.11 (weapon stats): Attack, Speed and Crit are plain numbers that climb with the item's level (weaponstats.js, catalog.js itemInfo
+    // .rated), compared as the same numbers; a bow shows its own weak Attack and the combined one with arrows, an arrow what it adds
+    const R = e.info?.rated || null, Rc = cur?.info?.rated || null, nf = (n) => (+n).toLocaleString('en-US');
+    const GRP = { power: 'off', atkSpeed: 'off', crit: 'off', defense: 'def', hp: 'def', move: 'util' }, rrow = (lab, v, cv, cls = '') => {
+      const x = cv != null ? v - cv : 0, d = x ? `<span class="${x > 0 ? 'up' : 'down'}">${x > 0 ? '▲' : '▼'}${nf(Math.abs(x))}</span>` : '';
+      return `<div class="tt-row${cls}"><span class="sl">${tx(lab)}</span><b class="sv" dir="ltr">${nf(v)}</b><i class="sd" dir="ltr">${d}</i></div>`;
+    };
+    const arrOn = all.some((x) => x.eq && x.cat === 'arrows'), wornBow = all.find((x) => x.eq && x.src === 'weapon' && x.info?.rated?.bow) || null;
+    const rowsOf = (k) => {
+      if (R && k === 'power' && R.bow) return [rrow(WS.attackAlone, R.alone, Rc?.bow ? Rc.alone : Rc?.attack), rrow(WS.attackWith, R.combined, Rc?.bow ? Rc.combined : Rc?.attack, ' comb')];
+      if (R && k === 'power' && R.arrow) { const wb = wornBow?.info?.rated; return [rrow(WS.arrowAttack, wb ? wb.arrowAdds : R.attack, !wb && Rc?.arrow ? Rc.attack : null)]; }
+      if (R && k === 'power' && R.attack != null) return [rrow(WS.attack, R.attack, Rc?.bow ? (arrOn ? Rc.combined : Rc.alone) : Rc?.attack)]; // (a worn bow counts as it hits now: with its arrows or without)
+      if (R && k === 'atkSpeed' && R.speed != null) return [rrow(WS.speed, R.speed, Rc?.speed)];
+      if (R && k === 'crit' && R.crit != null) return [rrow(WS.crit, R.crit, Rc?.crit)];
       let d = '';
       if (C) { const x = (+S[k] || 0) - (+C[k] || 0); if (Math.abs(x) > 1e-6) d = `<span class="${x > 0 ? 'up' : 'down'}">${x > 0 ? '▲' : '▼'}${fmtStat(k, Math.abs(x)).replace(/^\+/, '')}</span>`; }
-      return `<div class="tt-row"><span class="sl">${tx(IX.stat[k])}</span><b class="sv" dir="ltr">${fmtStat(k, S[k])}</b><i class="sd" dir="ltr">${d}</i></div>`;
+      return [`<div class="tt-row"><span class="sl">${tx(IX.stat[k])}</span><b class="sv" dir="ltr">${fmtStat(k, S[k])}</b><i class="sd" dir="ltr">${d}</i></div>`];
     };
-    const keys = S ? STATS.filter((k) => S[k] != null || (C && C[k] != null)) : [], grp = {};
-    for (const k of keys) (grp[GRP[k]] ||= []).push(rowOf(k));
+    const keys = S ? STATS.filter((k) => !(R?.arrow && k === 'defense' && !+S[k]) && (S[k] != null || (C && C[k] != null))) : [], grp = {}; // (an arrow has no defense: no row of "Defense 0%")
+    for (const k of keys) (grp[GRP[k]] ||= []).push(...rowsOf(k));
     // the range, a weapon's own number, with its arrow against the worn one
     if (WCD && grp.off && (e.info?.reach != null)) { const rv = +e.info.reach, rc = cur?.info?.reach, x = rc != null ? rv - +rc : 0; grp.off.push(`<div class="tt-row"><span class="sl">${tx(WC_REACH)}</span><b class="sv" dir="ltr">${rv.toFixed(1)} m</b><i class="sd" dir="ltr">${Math.abs(x) > 1e-6 ? `<span class="${x > 0 ? 'up' : 'down'}">${x > 0 ? '▲' : '▼'}${Math.abs(x).toFixed(1)}</span>` : ''}</i></div>`); }
     const rows = ['off', 'def', 'util'].filter((g) => grp[g]).map((g) => `<div class="tt-grp">${tx(WC_GROUP[g])}</div>${grp[g].join('')}`).join('');
     const stats = rows ? `<div class="tt-stats">${C ? `<div class="tt-row hd"><span></span><b></b><i>${tx(IX.vsWorn)}</i></div>` : ''}${rows}</div>` : '';
+    // the legend of the plain numbers, and for a bow which arrows the combined Attack counts (the worn ones, the best in the satchel, or any)
+    const legend = R && (R.attack != null || R.speed != null || R.crit != null) ? `<p class="tt-leg">${tx(WS.legend)}</p>` : '';
+    let bowNote = '';
+    if (R?.bow) {
+      const arr = all.filter((x) => x.cat === 'arrows' && x.src === 'gear'), wa = arr.find((x) => x.eq), best = [...arr].sort((a, b) => ((a.req > lvl) - (b.req > lvl)) || b.req - a.req)[0];
+      const who = wa ? fmt(t(WS.usingWorn), { n: t(wa.name) }) : best ? fmt(t(WS.usingBest), { n: t(best.name) }) : t(WS.usingNone);
+      bowNote = `<p class="tt-perk bownote">${ico('target', 1)}<span><b>${tx(WS.need)}</b> <small>${esc(who)}</small></span></p>`;
+    } else if (R?.arrow) bowNote = `<p class="tt-perk bownote">${ico('target', 1)}<span>${tx(WS.arrowNote)}</span></p>`;
     // the hands as a whole (a shield worn, or one being looked at): weapon, shield and grip compared
     const sh0 = all.find((x) => x.cat === 'shield' && x.eq);
     const ld = wsec && !e.eq && (sh0 || e.cat === 'shield') ? loadoutCmp(e, all, true) : '';
@@ -3104,7 +3129,7 @@ export function createUI(root) {
       : e.weak ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${esc(e.weak)} · 50%</span></p>` // (BETA ONLINE JOBS, spec 3.8: under the job's secondary-stat need)
       : `<p class="tt-foot">${e.eq ? `${ico('check', 1)}<span>${tx(UI.equipped)} · ${tx(slotOfEntry(e) === 'main' ? IX.tipMain : IX.tipOff)}</span>` : `<span>${tx(IX.tipEquip)}</span>`}
         ${o.forged && !e.eq ? `<small>${tx(IX.tipDiscard)}</small>` : ''}${cur ? `<small>${esc(fmt(t(IX.cmpWith), { x: t(cur.name) }))}</small>` : ''}</p>`;
-    return `${head}${stats}${ld}
+    return `${head}${stats}${legend}${bowNote}${ld}
       ${bonusList(o, 'mini2', mount ? null : CORE_BONUS)}
       ${e.info?.flight != null ? `<p class="tt-perk">${ico(e.info.flight ? 'chevrons' : 'diamond', 1)}<span>${tx(e.info.flight ? I18N.WING_TEXT.flightNote : I18N.WING_TEXT.smallNote)}</span></p>` : ''}${setTip(e)}${famTip(e)}${mountBlock(e, true)}
       ${wsec ? handsBlock(e, all, true) : hand && !mount ? `<p class="tt-hand">${ico('shield', 1)}<span>${tx(hand)}</span></p>` : ''}
@@ -3124,7 +3149,7 @@ export function createUI(root) {
     const P = S?.passive || M?.passive || null;
     const pips = Array.from({ length: max }, (_, i) => `<i class="${i < count ? 'on' : ''}"></i>`).join('');
     const stat = M?.statProfile || M?.stats || null;
-    const statTxt = stat && typeof stat === 'object' ? Object.entries(stat).filter(([, v]) => typeof v === 'number' && v).map(([k, v]) => `${tx(IX.stat[k] || { he: k, en: k })} ${fmtStat(k, v, true)}`).join(' · ') : '';
+    const statTxt = stat && typeof stat === 'object' ? Object.entries(stat).filter(([, v]) => typeof v === 'number' && v).map(([k, v]) => `${k === 'crit' ? tx(WS.crit) : k === 'atkSpeed' ? tx(WS.speed) : tx(IX.stat[k] || { he: k, en: k })} ${k === 'crit' ? '+' + critRating(v, e.req) : k === 'atkSpeed' ? '+' + speedRating(v, e.req) : fmtStat(k, v, true)}`).join(' · ') : '';
     return `<div class="tt-set">
       <div class="tt-seth"><b>${tx(e.setName || M?.name || e.setId)}</b><span class="pips" aria-hidden="true">${pips}</span><small dir="ltr">${count}/${max}</small></div>
       <p>${esc(fmt(t(IX.setNow), { p: pct }))}${stage ? ` · ${esc(fmt(t(IX.stage), { s: ROMAN[stage] || stage }))}` : ''}</p>

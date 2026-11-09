@@ -16,6 +16,7 @@ import { actionKey } from '../keys.js';
 import { makeDraggable, frontmost } from '../winmgr.js';
 import { STAT_KEYS, STATS, statEffect, FAST_RUN, JOB_STATS, evadeChance, recommendedAdd, normalSplitAdd } from './balance.js';
 import { errorText } from './messages.js';
+import { speedRating, critRating, WS } from '../weaponstats.js';
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const SX = {
@@ -67,13 +68,14 @@ const EFF = {
   guard: L('הגנה', 'guard'), atkSpeed: L('מהירות התקפה', 'attack speed'), crit: L('קריטי', 'crit'), speed: L('מהירות תנועה', 'move speed'),
 };
 // the preview's lines: what the hero's numbers become (stats.js preview)
+let RLV = 1; // her level, for the speed and crit ratings
 const LINES = [
   ['maxHp', L('חיים מרביים', 'Max HP'), (v) => num(v)],
   ['maxMp', L('מאנה מרבית', 'Max Mana'), (v) => num(v)],
   ['power', L('עוצמה', 'Power', 'Poder'), (v) => num(v * 100) + '%'],
   ['evade', L('התחמקות (באותה רמה)', 'Evasion (same level)', 'Esquiva (mismo nivel)'), (v) => pc(v)],
-  ['atkSpeed', L('מהירות התקפה', 'Attack speed'), (v) => '+' + pc(v)],
-  ['crit', L('סיכוי קריטי', 'Critical chance'), (v) => pc(v)],
+  ['atkSpeed', WS.speed, (v) => String(speedRating(v, RLV))], // (Roy 09.11: plain numbers, not percentages: weaponstats.js, at her level)
+  ['crit', WS.crit, (v) => String(critRating(v, RLV))],
   ['guard', L('הגנה', 'Guard'), (v) => pc(v)],
   ['speedRatio', L('מהירות תנועה', 'Move speed'), (v) => '×' + v.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')],
 ];
@@ -102,7 +104,7 @@ function effLine(k, n, level) {
   if (k === 'luk') return `<span>${esc(t(SX.evadeVs))}${esc(t(SX.gap.same))}: ${pc(evadeChance(n, level, level))}</span>`;
   return Object.entries(STATS[k]).map(([eff, e]) => {
     const v = statEffect(k, eff, n), capped = n * e.per >= e.cap - 1e-12;
-    const val = eff === 'guard' ? '+' + (Math.round(v * 1000) / 10) : '+' + pc(v);
+    const val = eff === 'guard' ? '+' + (Math.round(v * 1000) / 10) : eff === 'crit' ? '+' + critRating(v, level) : eff === 'atkSpeed' ? '+' + speedRating(v, level) : '+' + pc(v);
     return `<span class="${capped ? 'cap' : ''}">${val} ${esc(t(EFF[eff]))}${capped ? ` <em>(${esc(t(SX.max))})</em>` : ''}</span>`;
   }).join('<i>·</i>');
 }
@@ -254,10 +256,11 @@ export function openStatsWindow(g, S, { ui } = {}) {
   }
   function previewHtml() {
     if (!pendSum()) { // her numbers now (JOBS, spec 3.11: Power and Evasion among them), and the hint
-      const now = S.preview(S.alloc), lv = g.hero?.level ?? S.level;
+      const now = S.preview(S.alloc), lv = g.hero?.level ?? S.level; RLV = lv;
       const lines = now ? LINES.filter(([k]) => k !== 'speedRatio').map(([k, name, f]) => `<div class="pl" data-l="${k}"${k === 'evade' ? ` title="${esc(t(SX.evadeVs).trim() + ':\n' + evadeTable(S.alloc.luk, lv))}"` : ''}><span>${esc(t(k === 'power' && S.job === 'mage' ? SX.spellPower : name))}</span><b class="to">${esc(f(now[k]))}</b></div>`).join('') : '';
       return `<h4>${esc(t(SX.now))}</h4>${lines}<span class="hint">${esc(t(S.unspent > 0 ? SX.nothing : SX.none))}</span>`;
     }
+    RLV = g.hero?.level ?? S.level;
     const now = S.preview(S.alloc), next = S.preview(Object.fromEntries(STAT_KEYS.map((k) => [k, S.alloc[k] + pend[k]])));
     if (!now || !next) return '';
     const lines = LINES.filter(([k, , f]) => f(now[k]) !== f(next[k])).map(([k, name, f]) =>

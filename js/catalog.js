@@ -22,6 +22,7 @@
 import { WEAPONS, GEAR, CATALOG, GEAR_BAL, CRIT_BASE, tierOf } from './weapons.js';
 import { lvlGrowth, weaponDmgRef, MAX_LEVEL } from './progress.js';
 import { CAPE_TEXT } from './i18n.js';
+import { speedRating, critRating, attackNum, bowAloneDmg, bowAloneRating } from './weaponstats.js';
 
 const L = (he, en) => ({ he, en });
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -758,6 +759,26 @@ export function effectiveWeapon(w, eq, stats) {
   return { ...w, style, dmg: Math.round(w.dmg * eq.gripMul * 10) / 10, skill: w.cat && C?.tempo ? r4(w.dmg * eq.gripMul * styleRate(style, tempoIn(C, style), BLOW_SLOW) / RB * (C.skillK || 1)) : undefined, speed: r4(w.speed * (1 + as)), rate: r4((w.cat && C?.tempo ? w.speed / C.tempo : 1) * (1 + as)), stance: eq.stance, gripMul: eq.gripMul, baseStyle: w.style };
 }
 
+
+// ------------------------------------------------------------------ the numbers a card SHOWS (weaponstats.js: plain numbers, never percentages)
+// bowRatio: the bow's blow in a sword's cadence (jobarms.js Hero.W uses the same two functions for the real blow of a bow with no arrows)
+export const bowRatio = (C, speed) => (STYLE_T[C?.style] ? styleRate(C.style, speed || 1, BLOW_SLOW) / styleRate('blade', speed || 1, BLOW_SLOW) : 1);
+export { bowAloneDmg };
+const isBowCat = (cat) => !!CATS[cat]?.offs?.includes('arrows');
+// st: finalStats; lvl: the item's level. A bow: attack = the bow alone (its weak close blow), combined = with arrows on, arrowAdds = the difference.
+// An arrow: attack = what it adds to a bow of its own level (a worn bow's number replaces it on the card: ui.js). Everything else: attack = the blow.
+function ratedOf(cat, st, lvl, weapon) {
+  const r = { attack: weapon ? attackNum(st.power) : null, speed: speedRating(st.atkSpeed, lvl), crit: critRating(st.crit, lvl), bow: false, arrow: false };
+  if (weapon && isBowCat(cat)) {
+    const C = CATS[cat], ratio = bowRatio(C, r4(C.tempo * (1 + (st.atkSpeed || 0))));
+    r.bow = true; r.combined = attackNum(st.power); r.alone = bowAloneRating(st.power, ratio); r.attack = r.alone; r.arrowAdds = Math.max(0, r.combined - r.alone);
+  } else if (cat === 'arrows' && CATS.bow) {
+    const B = CATS.bow, p0 = Math.round(weaponDmgRef(lvl) * blowOf(B) * 10) / 10, sp = r4(B.tempo * (1 + B.as * LEVEL_SCALE.atkSpeed(lvl)));
+    r.arrow = true; r.attack = Math.max(0, attackNum(p0) - bowAloneRating(p0, bowRatio(B, sp)));
+  }
+  return r;
+}
+
 // ------------------------------------------------------------------ itemInfo (the UI contract)
 const HEIR_STYLE_CAT = { blade: 'sword1', spear: 'spear2', twohand: 'sword2', polearm: 'spear2', dual: 'dualSword' };
 export function itemInfo(id) {
@@ -767,7 +788,7 @@ export function itemInfo(id) {
     const wt = isWeaponType(def.cat) || def.cat === 'shield' || C.hands === 'off' ? def.cat : null;
     return { id, baseId: def.id, name: def.name, desc: def.desc, rarity, reqLevel: lvl, slot: C.armor ? def.cat : 'weapon', weaponType: wt, setId: def.setId || null, setName: s ? s.name : null,
       family: def.family || null, familyName: F ? F.name : null, familyPassive: F ? { name: F.passive.name, desc: F.passive.desc } : null,
-      stats: { power: st.power, atkSpeed: st.atkSpeed, crit: st.crit, defense: st.defense, hp: st.hp, move: st.move }, block: st.block, extra: st.extra,
+      stats: { power: st.power, atkSpeed: st.atkSpeed, crit: st.crit, defense: st.defense, hp: st.hp, move: st.move }, rated: ratedOf(def.cat, st, lvl, isWeaponType(def.cat)), block: st.block, extra: st.extra,
       powerKind: isWeaponType(def.cat) ? 'damage' : st.power != null ? 'percent' : null, tempo: C.tempo ?? null, reach: C.reach ?? null,
       handling: wt ? HANDLING[wt] : null, pair: C.hands === 'pair', hands: C.hands ?? null, shieldWith: C.hands === 1 ? 'yes' : C.hands === 2 ? 'mastery' : C.hands === 'pair' ? 'no' : null,
       // addendum 7: the complete loadout's numbers so a comparison can be loadout to loadout (expected damage a second at her power 1)
@@ -783,6 +804,7 @@ export function itemInfo(id) {
     setId: null, setName: null, family: heir?.family || null, familyName: F ? F.name : null, familyPassive: F ? { name: F.passive.name, desc: F.passive.desc } : null,
     stats: w ? { power: w.dmg, atkSpeed: r4(w.speed / (CATS[cat]?.tempo || 1) - 1), crit: r4(Math.max(0, (w.crit || 0) - CRIT_BASE)), defense: null, hp: null, move: null }
       : { power: b.power ?? null, atkSpeed: null, crit: b.crit ?? null, defense: b.guard ?? null, hp: b.hp ?? null, move: b.speed ?? null },
+    rated: ratedOf(cat, { power: w ? w.dmg : null, atkSpeed: w ? r4(w.speed / (CATS[cat]?.tempo || 1) - 1) : null, crit: w ? r4(Math.max(0, (w.crit || 0) - CRIT_BASE)) : b.crit ?? null }, it.ilvl || it.minLevel || 1, !!w),
     block: b.block ?? null, extra: {}, powerKind: w ? 'damage' : b.power != null ? 'percent' : null, tempo: CATS[cat]?.tempo ?? null, reach: w?.reach ?? null,
     handling: HANDLING[cat] || null, standalone: false, heirloom: true, levelWindow: null, icon: id };
 }
