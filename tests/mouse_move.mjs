@@ -123,7 +123,7 @@ const long = (p) => p.reduce((s, q, i) => s + Math.hypot(q.x - (i ? p[i - 1].x :
 }
 // 8. the pref
 {
-  ok('pref: controlMode defaults to mouse (the one constant is prefs.js DEFAULT_CONTROL_MODE)', PF.DEFAULT_CONTROL_MODE === 'mouse' && PF.PREF_DEFAULTS.controlMode === 'mouse');
+  ok('pref: controlMode defaults to wasd (Roy 09.11 reverted the mouse default; prefs.js DEFAULT_CONTROL_MODE)', PF.DEFAULT_CONTROL_MODE === 'wasd' && PF.PREF_DEFAULTS.controlMode === 'wasd');
   ok('pref: an unknown value falls back to the default, "mouse" is kept', PF.setPref('controlMode', 'banana') === 'mouse' && PF.setPref('controlMode', 'wasd') === 'wasd' && PF.pref('controlMode') === 'wasd' && PF.setPref('controlMode', 'mouse') === 'mouse');
 }
 if (process.env.UNIT) { const r = tally(); console.log(`\nunit only: ${r.pass} passed, ${r.fail} failed`); process.exit(r.fail ? 1 : 0); }
@@ -418,7 +418,7 @@ const liveSwitch = async (mode) => {
   const { page, ctx, errors } = await openGame(browser, PORT, { mode, lvl: 30, q: '&mouse=pref&god=1&hour=11&rain=0', w: 960, h: 540, label: mode + '-switch' });
   await quiet(page); await page.evaluate(HELP);
   const ev = (fn, a) => page.evaluate(fn, a);
-  ok(`${tag} no override: the default is Mouse (the constant)`, (await ev(() => __g.clickMove.on)) === true && (await ev(() => __PF.pref('controlMode'))) === 'mouse');
+  ok(`${tag} no override: the default is WASD (the constant)`, (await ev(() => __g.clickMove.on)) === false && (await ev(() => __PF.pref('controlMode'))) === 'wasd');
   await ev(() => __PF.setPref('controlMode', 'wasd')); await sleep(400);
   await page.mouse.move(480, 200); await page.mouse.down({ button: 'right' }); await sleep(300);
   ok(`${tag} WASD: RMB held raises the guard`, (await ev(() => __IN.input.blockHeld)) === true);
