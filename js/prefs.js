@@ -24,12 +24,17 @@
 // Roy 06.11 (world visual upgrade brief, SerpentsOath_Instructions.md section 1.9):
 //   movementV2  Movement V2 (js/movement.js, docs/movement/): her ground velocity and heading follow the stick through short accel / brake curves; ?mv2=0 / ?mv2=1 override it, no settings button (rollback)
 //   worldVisualUpgrade  the new world assets (js/wvu/); on by default (Roy 07.11: finished, not a preview), no settings button; ?wvu=0 / ?wvu=1 override it (rollback)
+// Roy 08.11 (mouse-only movement brief, docs/input/): controlMode is the MOVEMENT scheme of Mouse and keyboard mode, Settings > Controls:
+//   controlMode 'wasd' (the legacy keys, as always) | 'mouse' (right-click to move, js/clickmove.js; WASD and the arrows no longer walk her;
+//               Guard stays on its keyboard key, L). DEFAULT_CONTROL_MODE is the one constant to flip once Roy has tried it; ?mouse=1 / ?mouse=0 override it for one page
 //   monsterKnockback  Maple-style monster knockback (js/knockback.js, docs/knockback/): only a hit over the monster's threshold slides it back; bosses never move.
 //               Off: every hit shoves a monster as before. ?kb=0 / ?kb=1 override it for one page, no settings button (the kill switch)
 const KEY = 'so_prefs';
+export const DEFAULT_CONTROL_MODE = 'wasd'; // <- flip to 'mouse' to make right-click-to-move the default for everyone without a stored choice
+export const CONTROL_MODES = ['wasd', 'mouse'];
 export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std',
-  worldVisualUpgrade: true, movementV2: true, monsterKnockback: true }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
+  worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, controlMode: DEFAULT_CONTROL_MODE }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
 export const PAD_LAYOUTS = ['standard', 'triggers'];
 export const AIM_ASSIST = ['off', 'low', 'std'];
 export const SENS_RANGE = [.5, 2];
@@ -45,6 +50,7 @@ const fix = (k, v) => {
   if (k === 'fpsCustom') return fpsNum(v) ?? d;
   if (k === 'padSens') return Number.isFinite(+v) ? Math.min(2, Math.max(.5, Math.round(+v * 20) / 20)) : d;
   if (k === 'padLayout') return ['standard', 'triggers'].includes(v) ? v : d;
+  if (k === 'controlMode') return CONTROL_MODES.includes(v) ? v : d;
   if (k === 'aimAssist') return ['off', 'low', 'std'].includes(v) ? v : d;
   return d;
 };

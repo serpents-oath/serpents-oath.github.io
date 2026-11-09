@@ -20,6 +20,7 @@ import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
 import { installQuestItems } from './questitems.js';
 import { installQuestLog } from './questlog.js'; // Roy 30.10: the quest log (U), the tracker's folds, the "1/20 Harpy Feather" banner
+import { ClickMove, moveModeRow } from './clickmove.js'; // Roy 08.11: Mouse movement mode (right-click to move; docs/input/): off unless Settings > Controls > Movement says Mouse (or ?mouse=1)
 import { mouseAim, createAimMark } from './mouseaim.js'; // Roy 03.11: skills and blows aim at the cursor in Mouse and keyboard mode (castSkill, jobarms.js), and the aim mark
 import { assistAim, assistScheme } from './aimassist.js'; // Roy 05.11: the controller's and Keyboard only's aim assist
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
@@ -143,6 +144,7 @@ const g = {
 };
 installQuestLog(g, ui); ui.onQuestLog = () => g.questLog?.toggle(); // (g.questLog: the window; it reads g.quests live, every game)
 window.__g = g; g.R = R; g.audio = audio; installPerfHud(g);
+g.clickMove = new ClickMove(g, canvas, { ui }); // (clickmove.js: nothing runs in WASD mode)
 // Perf audit 07.11: the network diagnostics overlay (js/netdiag.js, F4) is loaded only when asked for (?netdiag, or
 // localStorage so_netdiag = 1); otherwise nothing of it runs
 try { if (/[?&]netdiag\b/.test(location.search) || localStorage.getItem('so_netdiag') === '1') import('./netdiag.js').then((m) => { g.netDiag = m.installNetDiag(g); }).catch((e) => console.warn('[netdiag]', e)); } catch { /* storage off */ }
@@ -1420,6 +1422,7 @@ function loop() {
         else if (vehPrompt) vehPrompt.use();
       }
     } else { ui.prompt(null); if (touchUI) touchUI.use.classList.add('hidden'); }
+    g.clickMove?.frame(dt, ctl); // Mouse movement mode: a followed destination steers ctl.move (clickmove.js); WASD mode: nothing
     ui.setCutscene(g.cutscene); // the bottom dock (stats + skills) clears the screen for scenes
     if (touchUI) { touchUI.el.classList.toggle('cut', !!g.cutscene); if (g.cutscene) input.stick.x = input.stick.y = 0; }
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
@@ -2403,7 +2406,7 @@ function togglePause(tab, mode) {
       <label class="volrow"><span class="vl">${t(PREF_TEXT.speed)}</span><input type="range" data-a="camspeed" min="${SPEED_RANGE[0] * 100}" max="${SPEED_RANGE[1] * 100}" step="5" value="${Math.round(pref('camSpeed') * 100)}" style="--v:${speedPct(pref('camSpeed'))}%" aria-label="${t(PREF_TEXT.speedFull)}"><output>${Math.round(pref('camSpeed') * 100)}%</output></label>
       <small class="sethelp">${t(PREF_TEXT.speedHelp)}</small>
       <button class="slab ghost" data-a="zoominv" aria-pressed="${pref('zoomInvert')}">${t(pref('zoomInvert') ? PREF_TEXT.invOn : PREF_TEXT.invOff)}</button></fieldset>`)}
-    ${pane('controls', `${input.touch || home ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div>${home ? '' : `<button class="slab ghost" data-a="pad">${t(padLabel())}</button>`}<div class="padhelp"${padOn() ? '' : ' hidden'}></div>${input.touch ? '' : padSetHtml()}${home ? `<p class="help ctlhelp"${padOn() ? ' hidden' : ''}>${t(CTL_TEXT[ctlMode() + 'D'])}</p>` : `<p class="help keyhelp"${padOn() ? ' hidden' : ''}>${help}</p>`}`)}
+    ${pane('controls', `${input.touch || home ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div>${input.touch || home ? '' : '<div class="mvslot"></div>'}${home ? '' : `<button class="slab ghost" data-a="pad">${t(padLabel())}</button>`}<div class="padhelp"${padOn() ? '' : ' hidden'}></div>${input.touch ? '' : padSetHtml()}${home ? `<p class="help ctlhelp"${padOn() ? ' hidden' : ''}>${t(CTL_TEXT[ctlMode() + 'D'])}</p>` : `<p class="help keyhelp"${padOn() ? ' hidden' : ''}>${help}</p>`}`)}
     </div>
     <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
   o.querySelector('.frame').classList.add('pauseframe');
@@ -2454,6 +2457,7 @@ function togglePause(tab, mode) {
     const ch = o.querySelector('.ctlhelp'); if (ch) { ch.textContent = t(CTL_TEXT[m + 'D']); ch.hidden = padOn(); }
   })); };
   drawCtl();
+  o.querySelector('.mvslot')?.replaceChildren(moveModeRow()); // Roy 08.11: Movement: WASD / Mouse (right-click to move), js/clickmove.js
   o.querySelector('.ctlslot')?.addEventListener('ctlmark', (e) => { drawPad(e.detail === 'pad'); const ch = o.querySelector('.ctlhelp'); if (ch) { ch.textContent = t(CTL_TEXT[e.detail + 'D']); ch.hidden = e.detail === 'pad'; } });
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
   if (isOnline()) translateSettingsRow(o.querySelector('#ppane-game'), { sfx: (n) => audio.sfxPlay?.(n) }); // Roy 30.10: spontaneous translation of other players' messages

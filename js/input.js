@@ -8,6 +8,7 @@ export const input = {
   padStick: { x: 0, y: 0 }, padAim: null, padUsed: false, // the controller (gamepad.js): its left stick, its right stick's aim, and whether it was the last thing used
   rotL: false, rotR: false, dragX: 0,
   enabled: true,
+  keyMove: true, rmbHook: null, // Roy 08.11 (clickmove.js): keyMove false = WASD / arrows do not walk her (Mouse movement mode); rmbHook(e) -> true = the right button was taken as MoveTo, not the Guard
 };
 const press = (e) => input.edges.add(e);
 export const consume = (e) => { if (input.edges.has(e)) { input.edges.delete(e); return true; } return false; };
@@ -17,10 +18,12 @@ export const clearEdges = () => input.edges.clear();
 export const held = (action) => { for (const c of keys.keysOf(action)) if (input.keys.has(c)) return true; return false; };
 export function moveVector() {
   let x = 0, y = 0;
-  if (held('up')) y -= 1;
-  if (held('down')) y += 1;
-  if (held('left')) x -= 1;
-  if (held('right')) x += 1;
+  if (input.keyMove) { // (Mouse movement mode, clickmove.js: the keys do not walk her; the stick and the pad still do)
+    if (held('up')) y -= 1;
+    if (held('down')) y += 1;
+    if (held('left')) x -= 1;
+    if (held('right')) x += 1;
+  }
   x += input.stick.x + input.padStick.x; y += input.stick.y + input.padStick.y;
   const l = Math.hypot(x, y);
   if (l > 1) { x /= l; y /= l; }
@@ -80,6 +83,7 @@ export function initInput(canvas) {
     const b = e.button; if (!(b >= 0 && b <= 4)) return;
     if (b !== 0) e.preventDefault(); // (the middle button's autoscroll, the side buttons' back / forward)
     if (b === 0) { press('advance'); press('lmb'); }
+    if (b === 2 && input.rmbHook?.(e)) return; // Mouse movement mode (clickmove.js): the right button is MoveTo, the Guard sits on its keyboard key
     const code = 'Mouse' + b; input.keys.add(code);
     const a = keys.actionOf(code); if (a) fire(a);
   });
