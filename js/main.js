@@ -62,6 +62,7 @@ import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
 import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
+import { installNightSky } from './nightsky.js';
 import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
 import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
@@ -147,7 +148,7 @@ const g = {
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
 installQuestLog(g, ui); ui.onQuestLog = () => g.questLog?.toggle(); // (g.questLog: the window; it reads g.quests live, every game)
-window.__g = g; g.R = R; g.audio = audio; installPerfHud(g);
+window.__g = g; g.R = R; g.audio = audio; installPerfHud(g); installNightSky(g); // (round 59: the stars and the moon over the game camera, nightsky.js)
 g.clickMove = new ClickMove(g, canvas, { ui }); // (clickmove.js: nothing runs in WASD mode)
 // Perf audit 07.11: the network diagnostics overlay (js/netdiag.js, F4) is loaded only when asked for (?netdiag, or
 // localStorage so_netdiag = 1); otherwise nothing of it runs

@@ -55,9 +55,10 @@ vec3 skyRefl(vec3 c, vec3 wp, float tone, vec2 tilt, float k){
   c = mix(c, sk, gz * .8 * (.4 + .6 * tone) * k * uReflK / .3);
   // round 58: on a starry night the sea carries the stars: a pixel glint here and there on the wave faces, twinkling
   if (uStarK > .01) {
-    vec2 sc = floor(wp.xz * 1.5); float hs = fract(sin(dot(sc, vec2(127.1, 311.7))) * 43758.5453);
-    float tw = .5 + .5 * sin(uSkyT * (1.5 + hs * 4.) + hs * 60.);
-    c += vec3(.55, .65, 1.) * step(.93, hs) * tw * uStarK * (.3 + .7 * tone) * .55 * k;
+    // (round 59: smaller and brighter, so they read from the high game camera: a 25 cm glint, a sharp flicker, near white)
+    vec2 sc = floor(wp.xz * 4.); float hs = fract(sin(dot(sc, vec2(127.1, 311.7))) * 43758.5453);
+    float tw = .5 + .5 * sin(uSkyT * (1.5 + hs * 4.) + hs * 60.); tw *= tw;
+    c = mix(c, vec3(.82, .9, 1.), step(.965, hs) * tw * uStarK * (.55 + .45 * tone) * min(1., k * 1.6));
   }
   return c;
 }
