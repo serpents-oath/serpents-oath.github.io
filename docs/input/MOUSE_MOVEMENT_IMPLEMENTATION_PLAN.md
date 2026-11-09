@@ -52,7 +52,7 @@ No server, SQL, message, save-format, key-table or BUILD_ROUND change. The camer
 The reference (`skillrefs/Golden_Amber_Destination_Marker.png`, untouched) is a glossy golden double chevron over broken concentric rings with a glow and square sparks. It is **redrawn** in the game's own look, as marks.js draws its gold marks:
 - the **chevron**: a hand-built pixel sprite (`CHEVRON_ART`, 11 x 10 cells, nearest-neighbour), two stacked V's in marks.js's gold palette (`#fff1a0 #ffd23e #f7a823 #d9711a #9c3f1c`, ink `#7a3418`), lit on the left arm, shaded on the right, with the quest arrow's ink rim; it points down into the spot and **is 0.6 m wide and hovers 0.3 m** above it with a tiny bob;
 - the **rings**: a 16 x 16 pixel texture (an outer ring of eight dashes with dim studs in the gaps, an inner ring, a faint amber floor, a four-point glint) on a **terrain-conforming patch**: 8 x 8 quads, every vertex at `world.ground + 4 cm`, so it is neither floating nor buried on a slope; polygon-offset against z-fighting;
-- **size**: ring 0.86 m across (smaller than her 0.9 m footprint), chevron 0.6 m wide;
+- **size**: ring 1.07 m across, chevron 0.8 m wide (bigger and brighter at Roy's request);
 - **timeline**: spawn pulse **130 ms** (grows a little past size and settles) -> linger **420 ms** at full strength -> the chevron eases out and a **dim ring stays** under the spot while she is still on her way -> **fade 180 ms** on arrival, cancel or a replacing click (the same instance restarts). Reduced motion (`prefers-reduced-motion`; the game has no pref of its own): no pulse, no bob, the same fades;
 - **one pooled instance** (a group of 2 children) + one pooled refusal cue; never more objects however many clicks. It is purely local: it makes no network traffic.
 
