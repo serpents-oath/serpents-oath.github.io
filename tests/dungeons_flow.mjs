@@ -143,8 +143,8 @@ ok('a phase change calls its adds', await page.evaluate(() => __g.enemies.some((
 // the server holds it at 1 until its tally is whole
 const held = await page.evaluate(async () => { const B = __g.dungeons.run.boss; for (let i = 0; i < 40; i++) { B.transT = 0; B.damage(B.maxHp * .05, __g.player.pos, {}); } await new Promise((s) => setTimeout(s, 400)); return { hp: B.hp, dead: B.dead, dying: B.dyingT }; });
 ok('the page cannot kill it: held at 1 HP until the server says so', held.hp >= 1 && !held.dead && held.dying < 0, held);
-// (the stand-in's clock: the fight as if 8 minutes long, its allowance full: the next report completes it)
-await page.evaluate(() => { const r = __g.dungeons.run, S = r.server.local, I = S.inst.get(r.id); I.bossAt -= 480; for (const m of S.mem.values()) if (m.i === r.id) { m.credit = 1e9; m.creditAt = Date.now() / 1000; } I.dmg = I.hp - 10; r.boss.mine += 50; });
+// (the stand-in's clock: the fight as if 12 minutes long: the solo floor is 630 s, its allowance full: the next report completes it)
+await page.evaluate(() => { const r = __g.dungeons.run, S = r.server.local, I = S.inst.get(r.id); I.bossAt -= 700; for (const m of S.mem.values()) if (m.i === r.id) { m.credit = 1e9; m.creditAt = Date.now() / 1000; } I.dmg = I.hp - 10; r.boss.mine += 50; });
 ok('the server\'s word: Complete, the boss dies (its death animation, then gone)', await until(page, () => __g.dungeons.run.won && __g.dungeons.run.life.state === 'done', null, 10));
 ok('its death plays out', await until(page, () => { const B = __g.dungeons.run.boss; return !B || B.dead; }, null, 45), await page.evaluate(() => { const B = __g.dungeons.run.boss; return B && { st: B.state, dy: B.dyingT, dead: B.dead, hp: B.hp }; }));
 ok('the boss bar goes', await until(page, () => { const b = document.querySelector('.bossbar'); return !b || b.hidden || b.classList.contains('gone'); }, null, 5), await page.evaluate(() => { const b = document.querySelector('.bossbar'); return b && { hidden: b.hidden, cls: b.className, disp: getComputedStyle(b).display }; }));

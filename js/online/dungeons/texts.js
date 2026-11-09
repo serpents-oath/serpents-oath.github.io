@@ -79,6 +79,7 @@ export const DX = {
   rewardNote: L('כל שחקן מקבל פרס משלו, פעם אחת.', 'Every player gets a reward of their own, once.', 'Cada jugador recibe su propia recompensa, una vez.'),
   rewardAgain: L('את הפרס הזה כבר לקחת.', 'You already took this reward.', 'Ya tomaste esta recompensa.'),
   rewardNone: L('לא היית בקרב בזמן הניצחון, אז אין פרס הפעם.', 'You were not in the fight at the victory, so no reward this time.', 'No estabas en la lucha en la victoria: esta vez no hay recompensa.'),
+  rewardKept: L('הפרס שלך הוכנס לתיק.', 'Your reward was put in your satchel.', 'Tu recompensa se guardó en la mochila.'),
   rewardPending: L('פרס ממבוך קודם חיכה לך: הוא בתיק.', 'A reward from an earlier run was waiting for you: it is in your satchel.', 'Te esperaba una recompensa de una incursión anterior: está en tu bolsa.'),
   exp: L('{n} ניסיון', '{n} EXP', '{n} EXP'),
   drachma: L('{n} דרכמות', '{n} drachmas', '{n} dracmas'),

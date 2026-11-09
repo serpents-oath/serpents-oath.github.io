@@ -183,6 +183,15 @@ export function buildDungeonRealm(g, d, instId, hooks = {}) {
       cols.push({ type: 'box', x: c.x, z: c.z, hw: 1, hd: .65, rot: 0 });
       lamps.push({ x: c.x, y: 2, z: c.z, color: '#e8f0ff', r: 9, i: 2.2, flicker: false });
       crystal(W.x0 + 1.4, W.z1 + 1.4, 1.4); crystal(W.x1 - 1.4, W.z1 + 1.4, 1.4);
+      // Roy 09.11 ("a way out at the end"): the exit, plain to see: a timber door-frame of pale light, a ring on the floor in front of it
+      // (instance.js: its use key leaves; the hoard first, when she has not taken it)
+      const ex = { x: W.x1 - 2.6, z: W.z0 - 5.5 }; props.exitPortal = ex;
+      for (const sx of [-1.4, 1.4]) box(stat, .4, 3.4, .4, '#6a4a2a', ex.x + sx, 1.7, ex.z); box(stat, 3.4, .4, .5, '#5a3c22', ex.x, 3.5, ex.z);
+      const pm = new THREE.MeshBasicMaterial({ color: '#bfe8ff', transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false }); own.push(pm);
+      const pgeo = new THREE.PlaneGeometry(2.4, 3.2); own.push(pgeo); const pl = new THREE.Mesh(pgeo, pm); pl.position.set(ex.x, 1.7, ex.z); pl.userData.fx = true; root.add(pl);
+      const prg = new THREE.RingGeometry(1.3, 1.55, 32); prg.rotateX(-Math.PI / 2); own.push(prg); const pr = new THREE.Mesh(prg, pm); pr.position.set(ex.x, .06, ex.z + 1.2); pr.userData.fx = true; root.add(pr);
+      lamps.push({ x: ex.x, y: 2.2, z: ex.z + 1, color: '#bfe8ff', r: 10, i: 2.4, flicker: false });
+      props.portalFx = { pm, pr };
     }
     const O = roomOf('miniboss'); if (O && !X?.dress?.()) { for (let i = 0; i < 5; i++) { const x = rand(O.x0 + 2, O.x1 - 2), z = rand(O.z1 + 2, O.z0 - 4); if (Math.abs(x) < 3) continue; box(stat, rand(1, 2), rand(.6, 1.2), rand(1, 2), ROCKS[i % 3], x, .4, z).rotation.y = rand(0, 3); } }
     const H = roomOf('combat'); if (H && !X?.dress) { for (const sx of [-1, 1]) { box(stat, .2, .12, H.len - 2, '#4a4a4e', sx * 1.1, .06, H.cz); } box(stat, 1.4, .9, 2, '#5a4a3a', -1.1, .55, H.cz + 3); box(stat, 1.2, .3, 1.6, '#8a8a90', -1.1, 1.05, H.cz + 3); }
@@ -243,6 +252,7 @@ export function buildDungeonRealm(g, d, instId, hooks = {}) {
         });
         if (props.water) props.water.position.z += ((W.open ? 1 : 0) * -6 + (LY.rooms.find((r) => r.kind === 'mechanic').z1 - CL / 2 - 1.2) - props.water.position.z) * Math.min(1, dt);
       }
+      if (props.portalFx) { props.portalFx.pm.opacity = .42 + .18 * Math.sin(tt * 3); props.portalFx.pr.scale.setScalar(1 + .06 * Math.sin(tt * 3)); }
       if (props.lid) { const want = hooks.cacheOpen?.() ? -1.9 : 0; props.lid.rotation.x += (want - props.lid.rotation.x) * Math.min(1, dt * 3); }
     },
     dispose() {
