@@ -3,14 +3,14 @@
 // and a few square sparks) is NOT used as a picture. It is redrawn here in the game's own pixel-art look: the chevron is a small
 // hand-built pixel sprite in marks.js's gold palette with the quest arrow's ink rim, and the rings are a 16 x 16 pixel texture on a
 // patch that follows the terrain (every vertex sits on world.ground + 4 cm: not floating, not buried). One pooled instance.
-//   timeline: spawn pulse 130 ms (grows past size and settles) -> linger 420 ms (full) -> then the chevron eases out and a dim "on the way" ring
-//   stays under the spot while she is still walking (TIMES.enRoute eases it; the ring dims to 45%) -> fade 180 ms the moment she arrives or it is cancelled
-//   size: the ring is 0.86 m across, smaller than her 0.9 m footprint; the chevron 0.5 m wide, hovering about 0.3 m over the spot
+//   timeline (Roy 09.11: "the marker does NOT stay after a click"): spawn pulse 100 ms (grows past size and settles) -> quick fade-away 200 ms -> gone.
+//   About 300 ms in all; it never stays under the spot while she walks, and arrival or a cancel hides it at once.
+//   size: the ring is 1.07 m across, the chevron 0.8 m wide, hovering about 0.4 m over the spot
 //   reduced motion (prefers-reduced-motion): no pulse and no bob, the same fades
 // A second tiny pooled mark (cue) is the restrained "no, not there" for a refused click: a muted ring that fades in 160 ms.
 import * as THREE from './three.module.min.js';
 
-export const TIMES = Object.freeze({ spawn: .13, linger: .42, fade: .18, cue: .16, enRoute: .38 });
+export const TIMES = Object.freeze({ spawn: .1, fade: .2, cue: .16 });
 export const SIZE = Object.freeze({ ring: 1.07, chevron: .8, hover: .42, lift: .04 });
 
 const GOLD = { k: '#ffae28', h: '#fffbe0', y: '#ffee90', o: '#ffe266', d: '#ffcc40', u: '#ffc040', w: '#ffffff' }; // bright gold, white-gold core, only a thin amber rim (reads gold on dark and light ground)
@@ -71,7 +71,7 @@ function conform(mesh, world, cx, cz, gy, lift = SIZE.lift) {
 }
 
 export class DestMarker {
-  constructor() { this.U = null; this.t = 99; this.phase = 'off'; this.cueT = 99; this.spawns = 0; this.fromRoute = false; this.endAfter = false; this.reduced = false; }
+  constructor() { this.U = null; this.t = 99; this.phase = 'off'; this.cueT = 99; this.spawns = 0; this.reduced = false; }
   build() {
     const root = new THREE.Group(); root.userData.mark = true; root.visible = false;
     const ringMat = new THREE.MeshBasicMaterial({ map: pixTex(ringCanvas()), transparent: true, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -90,34 +90,31 @@ export class DestMarker {
   show(scene, world, x, z) {
     const U = this.U || this.build(); if (U.root.parent !== scene) scene.add(U.root);
     const gy = world.ground(x, z); U.root.position.set(x, gy, z); conform(U.ring, world, x, z, gy);
-    U.root.visible = true; this.t = 0; this.phase = 'spawn'; this.fromRoute = false; this.endAfter = false; this.spawns++; this.at = { x, z, y: gy };
+    U.root.visible = true; this.t = 0; this.phase = 'spawn'; this.spawns++; this.at = { x, z, y: gy };
     this.apply();
   }
   // the walk ended (arrived or cancelled): fade out
-  end() { if (this.phase === 'off' || this.phase === 'fade') return; if (this.phase === 'spawn' || this.phase === 'linger') { this.endAfter = true; return; } this.fromRoute = true; this.phase = 'fade'; this.t = 0; }
+  end() { this.hide(); } // (the mark is gone long before she arrives; this only makes sure no walk leaves one behind)
   // a refused click
   refuse(scene, world, x, z) {
     const U = this.U || this.build(); if (U.cue.parent !== scene) scene.add(U.cue);
     const gy = world.ground(x, z); U.cue.position.set(x, gy, z); conform(U.cue, world, x, z, gy); U.cue.visible = true; this.cueT = 0; U.cueMat.opacity = .7;
   }
-  hide() { const U = this.U; if (!U) return; U.root.visible = false; U.cue.visible = false; this.phase = 'off'; this.endAfter = false; this.cueT = 99; }
+  hide() { const U = this.U; if (!U) return; U.root.visible = false; U.cue.visible = false; this.phase = 'off'; this.cueT = 99; }
   update(dt) {
     const U = this.U; if (!U) return;
     if (this.cueT < TIMES.cue) { this.cueT += dt; const k = Math.max(0, 1 - this.cueT / TIMES.cue); U.cueMat.opacity = .7 * k; if (k <= 0) U.cue.visible = false; }
     if (this.phase === 'off') return;
     this.t += dt;
-    if (this.phase === 'spawn' && this.t >= TIMES.spawn) { this.phase = 'linger'; this.t -= TIMES.spawn; }
-    if (this.phase === 'linger' && this.t >= TIMES.linger) { this.t -= TIMES.linger; if (this.endAfter) { this.phase = 'fade'; this.endAfter = false; } else this.phase = 'route'; }
+    if (this.phase === 'spawn' && this.t >= TIMES.spawn) { this.phase = 'fade'; this.t -= TIMES.spawn; }
     if (this.phase === 'fade' && this.t >= TIMES.fade) { this.phase = 'off'; U.root.visible = false; return; }
     this.apply();
   }
   // the look at this instant of the timeline
   apply() {
     const U = this.U, R = this.reduced; let sc = 1, ca = 1, ra = 1, bob = 0;
-    if (this.phase === 'spawn') { const u = Math.min(1, this.t / TIMES.spawn); sc = R ? 1 : .6 + .4 * u + .25 * Math.sin(u * Math.PI); ca = u; ra = u; } // grows a little past its size and settles (ends at 1)
-    else if (this.phase === 'linger') { bob = R ? 0 : Math.sin(this.t * 14) * .02; }
-    else if (this.phase === 'route') { const u = Math.min(1, this.t / TIMES.enRoute); ca = Math.max(0, 1 - u); ra = 1 - u * .55; }
-    else if (this.phase === 'fade') { const u = Math.min(1, this.t / TIMES.fade); ca = (this.fromRoute ? .45 : 1) * (1 - u); ra = (this.fromRoute ? .45 : 1) * (1 - u); sc = R ? 1 : 1 - .15 * u; }
+    if (this.phase === 'spawn') { const u = Math.min(1, this.t / TIMES.spawn); sc = R ? 1 : .6 + .4 * u + .25 * Math.sin(u * Math.PI); ca = u; ra = u; } // pulses in: grows a little past its size and settles (ends at 1)
+    else if (this.phase === 'fade') { const u = Math.min(1, this.t / TIMES.fade); ca = ra = 1 - u; sc = R ? 1 : 1 - .15 * u; bob = R ? 0 : u * .08; } // then a quick fade-away; it never stays
     U.root.scale.setScalar(sc);
     U.cm.opacity = ca; U.chev.visible = ca > .02; U.ringMat.opacity = ra;
     U.chev.position.y = SIZE.hover + bob + (this.phase === 'spawn' ? (1 - Math.min(1, this.t / TIMES.spawn)) * .12 : 0);

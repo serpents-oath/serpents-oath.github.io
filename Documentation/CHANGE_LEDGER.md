@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-09 — Click marker leaves at once; a click on a monster keeps its own cursor and click (branch `mouse50`, from master `83f2009`)
+- **Roy (09.11):** "It is important that the marker does NOT stay after a click. You click: there is a marker and it does a quick fade-away. And of course if you click on a monster you get the normal mouse cursor on a monster."
+- **Changed:** `js/clickmarker.js` (timeline is now a 100 ms pulse and a 200 ms fade, then gone; the linger and the dim "on the way" ring are removed; arrival or a cancel hides it at once), `js/clickmove.js` (`targetUnder()`: RMB on a foe or a talkable person, by hover.js's own state or a 34 px screen check, starts no walk and no marker and is left to the game, i.e. the Guard as in WASD mode; the hover cursor code is untouched), `tests/mouse_move.mjs` (new timing, 3 new checks, default-pref checks now expect `mouse`), `tests/jobs_testkit.mjs` (the `?mouse=0` pin is only added when the test passes its own `mouse=` value), `docs/input/*`.
+- **Rule zero:** the marker no longer shows while she walks; RMB on a monster in Mouse mode raises the Guard instead of walking (as before in WASD mode).
+- **Verification:** see the commit message and `docs/input/MOUSE_MOVEMENT_TEST_RESULTS.md`.
+
 ## 2026-11-09 — Rogue job 1: the winged-boot skill (Hermes' Stride) gives speed only (branch `rogue48`, from master `c723fb9`)
 - **Roy (09.11):** "The skill with the icon of the SHOE (boot) of the rogues, in the FIRST job, should only give speed. Not every skill needs to give DMG."
 - **Which:** `dash`, Hermes' Stride / הצעד של הרמס (rogue job 1, level 10, bought in the hall; its icon is `weapons.js` icon `dash`, a winged boot with speed lines). The other job-1 rogue skills (Fangs, Backstab, Quickstep Lunge, Flurry, Hydra's Venom, Cutpurse) have other icons and keep their damage; Dark Fog was already utility.
