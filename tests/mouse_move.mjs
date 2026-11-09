@@ -124,7 +124,7 @@ const long = (p) => p.reduce((s, q, i) => s + Math.hypot(q.x - (i ? p[i - 1].x :
 // 8. the pref
 {
   ok('pref: controlMode defaults to wasd (Roy 09.11 reverted the mouse default; prefs.js DEFAULT_CONTROL_MODE)', PF.DEFAULT_CONTROL_MODE === 'wasd' && PF.PREF_DEFAULTS.controlMode === 'wasd');
-  ok('pref: an unknown value falls back to the default, "mouse" is kept', PF.setPref('controlMode', 'banana') === 'mouse' && PF.setPref('controlMode', 'wasd') === 'wasd' && PF.pref('controlMode') === 'wasd' && PF.setPref('controlMode', 'mouse') === 'mouse');
+  ok('pref: an unknown value falls back to the default (wasd), "mouse" is kept', PF.setPref('controlMode', 'banana') === 'wasd' && PF.setPref('controlMode', 'wasd') === 'wasd' && PF.pref('controlMode') === 'wasd' && PF.setPref('controlMode', 'mouse') === 'mouse');
 }
 if (process.env.UNIT) { const r = tally(); console.log(`\nunit only: ${r.pass} passed, ${r.fail} failed`); process.exit(r.fail ? 1 : 0); }
 
