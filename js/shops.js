@@ -15,7 +15,7 @@ import { L } from './text.js';
 import { t } from './i18n.js';
 import { regionLevel } from './rpg.js';
 import { isOnline } from './mode.js'; // BETA ONLINE: shops sell nothing past level 100 (townLevel)
-import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel, itemOf, heroicOnly, HEIRLOOM_IDS } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel, itemOf, fixOfferName, heroicOnly, HEIRLOOM_IDS } from './weapons.js';
 import { gradeIndex } from './progress.js';
 import { price as potionCost, stockFor as potionStock, parseId as potionParse, TIER_FROM as POTION_FROM } from './potions.js';
 import * as SAT from './satchel.js'; // Roy 08.11: the room a quantity of potions needs in the satchel
@@ -321,6 +321,7 @@ export class Shops {
     // (the "From level N" note says when); noLocks: the MAX code (cheats.js)
     const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (!o.gate && o.kind !== 'skill' && o.kind !== 'weapon' && o.kind !== 'gear');
     for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o) && !(o.needs || []).some((r) => !H.skills.includes(r));
+    for (const o of out) fixOfferName(o);
     this.qtyOffers(out);
     // the opening's shopping: what she came for heads the list, marked, and the rest waits (her purse is exactly enough)
     const T = tutOf(g, npc);
@@ -408,7 +409,7 @@ export class Shops {
       const d = itemOf(id); if (!d || d.gift || d.outfit || HEIRLOOM_IDS.includes(id)) return; // (her story's keepsakes and her two dresses stay hers)
       const n = H.copies(id) - (worn(id) ? 1 : 0); if (n <= 0) return;
       const each = coinIncome(Math.max(1, Math.round(drachmaPrice(itemLevel(d), { gear: kind === 'gear', grade: gradeIndex(d.rarity) }) / 2)));
-      out.push({ key: (kind === 'weapon' ? 'w:' : 'g:') + id, id, kind, name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', slot: d.slot, style: d.style, lvl: itemLevel(d), n, each, stack: n > 1 });
+      out.push(fixOfferName({ key: (kind === 'weapon' ? 'w:' : 'g:') + id, id, kind, name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', slot: d.slot, style: d.style, lvl: itemLevel(d), n, each, stack: n > 1 }));
     };
     for (const id of H.weapons) piece(id, 'weapon');
     for (const id of H.gearOwned) piece(id, 'gear');

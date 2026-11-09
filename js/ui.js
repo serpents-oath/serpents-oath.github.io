@@ -9,7 +9,7 @@ import { isOnline } from './mode.js';
 import { QARROW_ART, QARROW_PAL } from './questarrow.js'; // Roy 06.11: the quest arrow on the maps
 import { keys as KEYS, actionKey } from './keys.js';
 import { audio } from './audio.js';
-import { CRIT_BASE, itemOf, itemLevel } from './weapons.js';
+import { CRIT_BASE, itemOf, itemLevel, fixOfferName } from './weapons.js';
 import { GRADES, gradeIndex } from './progress.js';
 import { LOW_BOOST_MAX } from './pacing.js';
 import { save, localLoad } from './save.js';
@@ -3895,6 +3895,7 @@ export function createUI(root) {
     const qTotal = (f) => `<span class="qtl">${tx(QTY.total)}</span> ${price(f.price.map((c) => ({ ...c, n: c.n * qOf(f) })))}`;
     const showTip = (li, now) => { const f = li && S.offers.find((x) => x.key === li.dataset.k); if (!f) return; const fd = { kind: f.kind, id: f.id, icon: f.icon, name: f.name, desc: f.desc, rarity: f.rarity, min: f.min, mana: f.mana, cd: f.cd }; if (now) ui.shopTip.show(li, fd); else ui.shopTip.later(li, fd); };
     const draw = (focusKey) => {
+      for (const f of S.offers || []) fixOfferName(f); // (a row's name is the item's own, as the hover card shows it: weapons.js)
       const top = offersEl.scrollTop;
       shead.innerHTML = `
         <div class="kicker">${ico('bag', 2)}<span>${tx(S.title)}</span>${ico('bag', 2)}</div>

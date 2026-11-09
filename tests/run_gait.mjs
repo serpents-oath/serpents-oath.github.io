@@ -27,7 +27,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 async function open(q) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`${GAME}?play=1&nohow=1&nosave=1&lvl=12&story=ch2&god=1&lang=en&hour=10&${q}`);
+  await page.goto(`${GAME}?mouse=0&play=1&nohow=1&nosave=1&lvl=12&story=ch2&god=1&lang=en&hour=10&${q}`);
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000, polling: 1000 });
   await sleep(1200);
   await page.evaluate(async () => {
