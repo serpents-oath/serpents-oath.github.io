@@ -1,3 +1,4 @@
+// combat57 (Roy 09.11): basic attacks a further 15% slower (catalog.js BASIC_SLOW 1.15): the factors below are 1.25 x 1.15 = 1.4375 against the v31 cadence.
 // Attack speed 20% slower (Roy 07.11, v38: "make the attacks 20% slower"): catalog.js ATK_RATE .8 rides in ATK_SLOW
 // (1.3 / .8), the one place every basic blow's cadence comes from. The catalog, entities' STYLE and skillrules read in the
 // real game (headless Chromium, campaign; the modules want a page):
@@ -42,14 +43,14 @@ try {
     return out;
   });
   const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
-  ok('ATK_RATE is .8, ATK_SLOW 1.3 / .8 (1.625), BLOW_SLOW 1.3', r.rate === .8 && near(r.slow, 1.3 / .8) && r.blowSlow === 1.3, { rate: r.rate, slow: r.slow, blowSlow: r.blowSlow });
-  for (const [style, by] of Object.entries(r.moves)) for (const rate of [1, 1.5]) ok(`${style} (attack speed x${rate}): each move is 1.25 x its old length`, by[rate].every((k) => near(k, 1.25, 1e-9)), by[rate].map((k) => k.toFixed(4)));
-  ok('the finisher pause is 1.25 x', near(r.pause, 1.25));
-  for (const [style, G] of Object.entries(r.gate)) ok(`${style}: the cast gate is 1.25 x (${G.g0.toFixed(3)} -> ${G.g1.toFixed(3)} s); +50% attack speed shortens it by the same share as before`, near(G.k, 1.25, 1e-9) && near(G.buffNow, G.buffOld, 1e-9), G);
-  for (const [style, X] of Object.entries(r.combo)) ok(`${style}: comboTime ${X.old.toFixed(3)} -> ${X.now.toFixed(3)} s: its moves and pause x1.25, the hit-stops as they were`, near(X.k, 1.25, 1e-6), X.k);
+  ok('ATK_RATE is .8 / 1.15 (combat57: basic attacks 15% slower on top of v38), ATK_SLOW 1.3 / ATK_RATE (1.869), BLOW_SLOW 1.3', near(r.rate, .8 / 1.15, 1e-12) && near(r.slow, 1.3 / (.8 / 1.15)) && r.blowSlow === 1.3, { rate: r.rate, slow: r.slow, blowSlow: r.blowSlow });
+  for (const [style, by] of Object.entries(r.moves)) for (const rate of [1, 1.5]) ok(`${style} (attack speed x${rate}): each move is 1.4375 x its old length`, by[rate].every((k) => near(k, 1.4375, 1e-9)), by[rate].map((k) => k.toFixed(4)));
+  ok('the finisher pause is 1.4375 x', near(r.pause, 1.4375));
+  for (const [style, G] of Object.entries(r.gate)) ok(`${style}: the cast gate is 1.4375 x (${G.g0.toFixed(3)} -> ${G.g1.toFixed(3)} s); +50% attack speed shortens it by the same share as before`, near(G.k, 1.4375, 1e-9) && near(G.buffNow, G.buffOld, 1e-9), G);
+  for (const [style, X] of Object.entries(r.combo)) ok(`${style}: comboTime ${X.old.toFixed(3)} -> ${X.now.toFixed(3)} s: its moves and pause x1.4375, the hit-stops as they were`, near(X.k, 1.4375, 1e-6), X.k);
   ok('every category\'s blow (blowOf) is exactly the model\'s at the old cadence: damage per hit unchanged', Object.values(r.blow).every((b) => near(b.now, b.want, 1e-9)), r.blow);
   ok('a level-40 sword\'s power is a number (itemStats still works)', r.swordPower > 0, r.swordPower);
-  ok(`the engine: her first move's atkDur is M.dur / (paceOf(W) / ATK_SLOW) = ${r.engine.want.toFixed(3)} s (was ${r.engine.old.toFixed(3)})`, near(r.engine.atkDur, r.engine.want, 1e-9) && near(r.engine.atkDur / r.engine.old, 1.25, 1e-9), r.engine);
+  ok(`the engine: her first move's atkDur is M.dur / (paceOf(W) / ATK_SLOW) = ${r.engine.want.toFixed(3)} s (was ${r.engine.old.toFixed(3)})`, near(r.engine.atkDur, r.engine.want, 1e-9) && near(r.engine.atkDur / r.engine.old, 1.4375, 1e-9), r.engine);
   ok('no page errors', errors.length === 0, errors.slice(0, 2));
 } finally { await browser.close(); srv.close(); }
 const { pass, fail } = tally(); console.log(`ATTACK RATE: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

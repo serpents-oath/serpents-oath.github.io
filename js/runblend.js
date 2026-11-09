@@ -7,4 +7,8 @@ export const FAST_RUN = 1.1, HYST = .02;
 export const fastRun = (up, was = false) => up + 1e-9 >= (was ? FAST_RUN - HYST : FAST_RUN);
 // the speed factor as a "+N%" number (what the player reads)
 export const speedPct = (up) => Math.round((up - 1) * 1000) / 10;
-export const BASE_SPEED = 5.4; // her base speed on foot, m/s (a sprint is 1.65 x this); entities.js re-exports it
+// Roy 09.11 (combat57): her walk is 10% faster, 5.4 -> 5.94 m/s, in the campaign and online alike. Online there is no sprint on foot at
+// all (SPRINT_K 1: Shift does nothing for her, so nothing in a move speed can ever read as a "run"; a mount's / boat's Shift boost
+// stays); the campaign keeps its sprint where it was, 8.9 m/s absolute (5.94 x 1.5, was 5.4 x 1.65).
+export const BASE_SPEED = 5.94; // her base speed on foot, m/s; entities.js re-exports it
+export const WALK_UP = 1.1, SPRINT_CAMPAIGN = 1.5;

@@ -23,7 +23,9 @@ export const ACTIONS = [
   { id: 'left', group: 'move', name: { he: 'תנועה שמאלה', en: 'Move left' }, short: { he: '◀', en: '◀' } },
   { id: 'down', group: 'move', name: { he: 'תנועה למטה', en: 'Move down' }, short: { he: '▼', en: '▼' } },
   { id: 'right', group: 'move', name: { he: 'תנועה ימינה', en: 'Move right' }, short: { he: '▶', en: '▶' } },
-  { id: 'sprint', group: 'move', name: { he: 'ריצה (בהחזקה)', en: 'Sprint (hold)' }, short: { he: 'ריצה', en: 'RUN' }, pi: 'chevrons' },
+  // combat57 (Roy 09.11): online she has no sprint on foot (Shift does nothing for her); the action stays (never unbound by a migration) for a mount's / boat's boost
+  ONLINE ? { id: 'sprint', group: 'move', name: { he: 'האצה ברכוב / בסירה (בהחזקה)', en: 'Mount / boat boost (hold)', es: 'Impulso de montura / barco (mantener)' }, short: { he: 'האצה', en: 'BOOST', es: 'IMPULSO' }, pi: 'chevrons' }
+    : { id: 'sprint', group: 'move', name: { he: 'ריצה (בהחזקה)', en: 'Sprint (hold)' }, short: { he: 'ריצה', en: 'RUN' }, pi: 'chevrons' },
   { id: 'dodge', group: 'fight', name: { he: 'גלגול', en: 'Roll' }, short: { he: 'גלגול', en: 'ROLL' }, pi: 'chevrons' },
   { id: 'attack', group: 'fight', name: { he: 'מכה (בהחזקה: מכה טעונה)', en: 'Strike (hold: charged blow)' }, short: { he: 'מכה', en: 'ATK' }, pi: 'sword' },
   { id: 'block', group: 'fight', name: { he: 'מגן (בהחזקה)', en: 'Shield (hold)' }, short: { he: 'מגן', en: 'BLOCK' }, pi: 'shield' },

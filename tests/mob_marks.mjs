@@ -110,7 +110,7 @@ async function run(tag, q, online) {
     return { sx: e.bar.scale.x, sy: e.bar.scale.y, tw: e.bar.material.map.image.width, th: e.bar.material.map.image.height, font: E.tagFont(720), font1080: E.tagFont(1080), weight: cs?.fontWeight, size: cs?.fontSize, op: tag?.style.opacity };
   });
   ok(`${tag}: the monsters' HP plate is 1.6 x .4 m, 72 x 18 texels`, look.sx === 1.6 && Math.abs(look.sy - .4) < 1e-9 && look.tw === 72 && look.th === 18, look);
-  ok(`${tag}: the name is bold, 15 px at 720 lines and 17 at 1080`, look.font === 15 && look.font1080 === 17 && (!look.weight || +look.weight >= 700) && (!look.size || look.size === '15px'), look);
+  ok(`${tag}: the name is bold, 15 px at 720 lines and 17 at 1080, x1.4 since Roy 09.11 (combattext.js): 21 and 24`, look.font === 21 && look.font1080 === 24 && (!look.weight || +look.weight >= 700) && (!look.size || look.size === "21px"), look);
   if (online) {
     const css = await page.evaluate(() => {
       const d = document.createElement('div'); d.innerHTML = '<div class="rt-tag party"><b class="rt-name">X</b></div>';

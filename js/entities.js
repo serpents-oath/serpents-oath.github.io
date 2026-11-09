@@ -2,7 +2,7 @@
 // All of them stand on the terrain (pos.y is the ground), respect deep water and cliffs, and bump into trees.
 import * as THREE from './three.module.min.js';
 import { SHOTS, shotReach } from './projectiles.js';
-import { FAST_RUN, BASE_SPEED, fastRun } from './runblend.js';
+import { FAST_RUN, BASE_SPEED, fastRun, SPRINT_CAMPAIGN } from './runblend.js';
 import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, setDress, makeStoneGuardA, animateStoneGuard } from './models.js';
 import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon } from './weapons.js';
@@ -11,6 +11,7 @@ import { underLevelMul } from './pacing.js';
 import { ATK_SLOW, paceOf, ATK_WALK_MELEE, ATK_WALK_RANGED } from './catalog.js'; // v31 T5: normal attacks 30% slower
 import { pxRig } from './render.js';
 import { batchRig } from './rigbatch.js';
+import { COMBAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4
 import { animLod } from './animlod.js';
 import { fxRamp, fxCount } from './pxfx.js';
 import { ParticleBatch, FXINST } from './fxbatch.js';
@@ -52,6 +53,8 @@ const FLASH_PEAK = .12, FLASH_DUR = .2;
 // speed stat too), a slow, deep water, and online the dev multiplier ?spd=1.4 (a test hook; the campaign ignores it).
 export { BASE_SPEED, FAST_RUN }; // (runblend.js: +10% since 09.11, was +30%)
 const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
+// Roy 09.11 (combat57): ONLINE there is no run on foot (no Shift sprint, no fast-run pose); her base walk is +10% (runblend.js BASE_SPEED). The campaign keeps its sprint (x1.5 of the new base = the old 8.9 m/s).
+export const SPRINT_K = ONLINE ? 1 : SPRINT_CAMPAIGN, CAN_SPRINT = !ONLINE;
 const DEV_SPD = (() => { if (!ONLINE) return 1; try { return Math.max(.1, Math.min(4, +new URLSearchParams(location.search).get('spd') || 1)); } catch { return 1; } })();
 const flashMats = new WeakMap();
 const flashMat = (m) => {
@@ -427,7 +430,7 @@ export class Player extends Actor {
       // swimming: no blows, no rolls, just strokes
       this.cancelAttack(); this.cancelCharge(); this.roll = -1; this.block = false; this.anim.attackT = -1;
       if (moving && ctl) {
-        const fast = ctl.sprint && !this.tired && this.st > 0;
+        const fast = CAN_SPRINT && ctl.sprint && !this.tired && this.st > 0;
         if (fast) { this.st -= dt * 14; this.stT = .6; this.sprinting = true; if (this.st <= 0) { this.st = 0; this.tired = true; } }
         const sp = this.speed * (fast ? .85 : .55);
         this.moveBy(mv.x * sp * dt, mv.y * sp * dt);
@@ -538,9 +541,9 @@ export class Player extends Actor {
         // Roy 06.11: a held press (before its charge begins) no longer roots her: she walks on at the blow's pace, no sprint
         walkAtk = this.atkWalkK(st); this.walkOn(dt, mv, walkAtk, depth, wadeK, true);
       } else if (moving) {
-        const run = ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
+        const run = CAN_SPRINT && ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
         if (run) { this.sprinting = true; if (g.inCombat?.() !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
-        const sp = this.speed * this.speedK * (this.block ? .45 : run ? 1.65 : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
+        const sp = this.speed * this.speedK * (this.block ? .45 : run ? SPRINT_K : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
         const prof = run ? 'sprint' : this.block || this.drag ? 'combat' : 'ground';
         this.iceStep(dt, mv.x * sp, mv.y * sp, prof); // (on ice her speed lags the stick, see iceStep)
         if (!(this.block && ctl.aim)) this.turnTo(Math.atan2(mv.x, mv.y), dt, prof);
@@ -819,7 +822,7 @@ let BEST = null; import('./bestiary.js').then((B) => { BEST = B.BESTIARY; }).cat
 const TAGS = { el: null, pool: [], scene: null }, tagV = new THREE.Vector3(), TAG_NEAR = 9, TAG_FAR = 20, TAG_MAX = 5;
 // Roy 3.11: the name's size from the screen's height (15 px up to 720 lines, 17 at 1080) and its rim: a hard one-pixel
 // outline all round, a second ring on the diagonals' outside and a drop below, so it holds on grass, sand and snow alike
-export const tagFont = (H) => 15 + Math.round(Math.max(0, Math.min(2, (H - 720) / 180)));
+export const tagFont = (H) => Math.round((15 + Math.round(Math.max(0, Math.min(2, (H - 720) / 180)))) * COMBAT_TEXT_K); // (combat57: x1.4)
 const TAG_INK = ['1px 0', '-1px 0', '0 1px', '0 -1px', '1px 1px', '-1px 1px', '1px -1px', '-1px -1px'].map((o) => o + ' 0 #140d08').join(',') + ',0 2px 0 #140d08,1px 2px 0 #140d08,-1px 2px 0 #140d08,0 3px 2px rgba(8,5,3,.55)';
 const tagName = (e) => { if (e.title) return t(e.title); const n = BEST?.[e.type]?.name || e.T.name || e.B?.name; return n ? t(n) : ''; }; // round 33: a leader's title
 function hookTags(g) {
@@ -904,7 +907,7 @@ function levelPass(g, cam) {
       TAGS.el.appendChild(s); LVC.pool.push(s);
     }
     n++;
-    const fs = Math.max(10, Math.min(21, Math.round(half * .3))), gold = e.elite || e.leader, key = e.level + (gold ? '*' : '') + ':' + fs; // (round 33: a group's leader wears the elite's gold too)
+    const fs = Math.round(Math.max(10, Math.min(21, Math.round(half * .3))) * COMBAT_TEXT_K), gold = e.elite || e.leader, key = e.level + (gold ? '*' : '') + ':' + fs; // (round 33: a group's leader wears the elite's gold too)
     if (s._k !== key) { s._k = key; s.textContent = String(e.level); s.style.fontSize = fs + 'px'; s.style.border = gold ? '2px solid #e8b840' : '1px solid #2a1d14'; }
     if (s.style.display === 'none') s.style.display = '';
     // the level box: 1..16 of the plate's 72 columns, rows 3..15 of 18 (plate())
@@ -1744,7 +1747,8 @@ export class Enemy extends Actor {
       try { const e = g.spawnEnemy(Sp.type, x, z, { level: this.level, story: this.story, spawnFx: false }); e.wild = this.wild; e.pack = this.pack; e.state = 'chase'; } catch (err) { console.warn('split', err); }
     }
     g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .9, this.pos.z), 22, { colors: [this.T.color, '#2a2440', '#9fe8ff'], speed: 5, life: .9, gravity: -2, spread: 1, size: .07 }); // (v31b, Roy: the death squares half their old size)
-    this.remove(); this.bar.removeFromParent(); this.clearTele();
+    if (!g.corpses?.start(this)) this.remove(); // combat57 (Roy 09.11): a proper death of its body plan (corpse.js); else, as before, gone at once
+    this.bar.removeFromParent(); this.clearTele();
     g.onEnemyKilled?.(this);
   }
   clearTele() { this.lane?.kill(); this.lane = null; this.tele?.kill(); this.tele = null; }

@@ -23,6 +23,7 @@ export function mat(color, opts = {}) {
 }
 const geoCache = new Map();
 const SHARED = new WeakSet(); // every cached (shared, never edited) geometry: refineRig only swaps these
+export const isSharedGeo = (geo) => SHARED.has(geo); // (corpse.js: only a rig's own geometry is freed when it is done with)
 const G = (key, make) => { if (!geoCache.has(key)) { const g = make(); geoCache.set(key, g); SHARED.add(g); } return geoCache.get(key); };
 const boxGeo = () => G('box', () => new THREE.BoxGeometry(1, 1, 1));
 const DET = LOOK.detail || 1; // the HD look rounds every character part: twice the sides, one more subdivision
@@ -3239,6 +3240,30 @@ function sampleKeys(keys, t) {
   for (let j = 1; j < PN; j++) { const x = a[j], y = b[j]; KS[j] = x !== x ? y : y !== y ? x : x + (y - x) * u; }
   return KS;
 }
+// combat57 (Roy 09.11: "the whole arm must really move: shoulder-driven big arcs, the torso twisting, the weight shifting, a wind-up and a
+// follow-through, for every weapon"): the keyed blow, played MORE. Every blow's pose is the key track the style wrote (KEYS / MOVE_KEYS, and
+// the jobs' own in online/jobarms.js); this lays one more factor on each of its body channels, measured from the pose the move ends on (its rest):
+// the shoulder line turns further (y), the chest leans and rolls into it (p, rz), the hips sink and drive (dr, hz), the feet set wider (f, b), the
+// hop is higher (j), and the hands (h, hl) and the weapon's line (d, dl) travel further from where they rest, so the arc is wider. The WIND-UP
+// (before the blow's last hit frame, F.hit) rocks the weight back (the chest back, the hips down) and the FOLLOW-THROUGH (just after it) pitches
+// her on over the blow and lets the hips run on, easing out. Only amplitudes change: every key keeps its time, so the blow (the move's hit
+// frames, entities.js STYLE) lands on the same frame as before and the damage window is untouched. A bow keeps its arms (bowDraw's line of the shot,
+// the arrow leaves at DRAW's fraction); only its body is played bigger.
+export const DRAMA = { on: true, y: 1.2, p: 1.3, rz: .12, dr: 1.5, hz: 1.4, fb: 1.3, j: 1.4, hand: 1.08, dir: 1.05, wind: .06, windDr: .04, through: .04, throughHz: .02 };
+const DRAMA_ARMS = new Set(['bow', 'greatbow']);
+function drama(K, E, t, hit, style) {
+  const D = DRAMA; if (!D.on) return K;
+  const up = (j, f) => { if (K[j] === K[j] && E[j] === E[j]) K[j] = E[j] + (K[j] - E[j]) * f; };
+  up(7, D.y); up(8, D.p); up(10, D.dr); up(11, D.fb); up(12, D.fb); up(14, D.hz); up(15, D.j);
+  if (!DRAMA_ARMS.has(style)) { for (let j = 1; j <= 3; j++) up(j, D.hand); for (let j = 4; j <= 6; j++) up(j, D.dir); for (let j = 18; j <= 20; j++) up(j, D.hand); for (let j = 21; j <= 23; j++) up(j, D.dir); }
+  K[7] = clamp(K[7], -1.9, 1.9); // (the polearm's sweep already turns 1.9: past ~2 the head flips a half turn in one frame, motion.mjs)
+  K[9] += (K[7] - E[7]) * D.rz; // the chest rolls into the turn
+  const h = Math.max(.15, hit || .4), w = t < h ? Math.sin(Math.PI * clamp(t / (h * 1.1), 0, 1)) ** 2 * (1 - clamp(t / h, 0, 1) * .15) : 0; // the wind-up: rocks back and down, most at ~half way to the blow
+  K[8] -= D.wind * w; K[10] += D.windDr * w;
+  const u = t - h, f = u > -.04 && u < .32 ? Math.sin(Math.PI * clamp((u + .04) / .36, 0, 1)) : 0; // the follow-through: over the blow and on
+  K[8] += D.through * f; K[14] += D.throughHz * f; K[10] += D.windDr * .5 * f;
+  return K;
+}
 // ---- the two-handed spear (village_spear and every polearm): rear hand by the right hip near the butt, front hand on
 // the mid-shaft, side-on with the left foot forward, point at a foe's face height ----
 // (the stances keep the hips high: a deeper knee pushes the front thigh out through the war skirt)
@@ -3696,7 +3721,7 @@ function animateExt(r, dt, st, style, k) {
     const walk = !!st.moving && !st.ride && !legsDone;
     const E = keys[keys.length - 1], fw = !walk && st.feet && !st.ride && st.move !== 'spin' ? (_fwc.F = st.feet, _fwc.E = E, _fwc.atk = atk, _fwc) : null; // the spin turns on its own feet
     r._blow = keys === D_FIN ? 2 : 1; // (a blow's arms: armIK leans an elbow out where its plane is undefined; a pair's only in the overhead finisher)
-    applyPose(r, chase(r, sampleKeys(keys, atk), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
+    applyPose(r, chase(r, drama(sampleKeys(keys, atk), E, atk, st.feet?.hit, style), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
     r._blow = 0;
     armsDone = spun = true; if (!walk) legsDone = true;
   } else if (st.block && !st.ride && !st.sit && (G = guardPose(r, style))) {

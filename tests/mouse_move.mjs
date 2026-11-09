@@ -294,7 +294,8 @@ const live = async (mode) => {
     const r1 = await ev(() => ({ p: [__g.player.pos.x, __g.player.pos.z], t: __g.time, sp: __g.player.sprinting, nav: __g.clickMove.nav.active }));
     const runV = Math.hypot(r1.p[0] - r0.p[0], r1.p[1] - r0.p[1]) / (r1.t - r0.t);
     console.log(`      ${tag} walk ${walkV.toFixed(2)} m/s (game time), with Shift ${runV.toFixed(2)} m/s, sprinting=${r1.sp}`);
-    ok(`${tag} Left Shift while navigating: she sprints (p.sprinting) and covers ground faster than the walk did`, (r1.sp === true || !r1.nav) && (runV > walkV * 1.2 || !r1.nav), { walkV, runV, sp: r1.sp, nav: r1.nav });
+    if (tag.includes('online')) ok(`${tag} Left Shift while navigating: nothing (combat57, Roy 09.11: no sprint online): no p.sprinting, no faster than the walk`, r1.sp !== true && runV < walkV * 1.2, { walkV, runV, sp: r1.sp, nav: r1.nav });
+    else ok(`${tag} Left Shift while navigating: she sprints (p.sprinting) and covers ground faster than the walk did`, (r1.sp === true || !r1.nav) && (runV > walkV * 1.2 || !r1.nav), { walkV, runV, sp: r1.sp, nav: r1.nav });
     await page.keyboard.up('ShiftLeft');
   } else ok(`${tag} found a far open spot`, false);
   await settle();

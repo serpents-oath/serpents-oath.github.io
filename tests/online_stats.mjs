@@ -250,7 +250,7 @@ try {
     ok('the preview lists what changes, to the right numbers (Max HP, Power, Evasion, Critical chance, Move speed), not Max Mana or Attack speed',
       pv.lines.maxHp === `Max HP ${fmt(s0.maxHp)} → ${fmt(nx.maxHp)}` && pv.lines.power === `Power ${fmt(s0.power * 100)}% → ${fmt(nx.power * 100)}%` && pv.lines.evade === `Evasion (same level) 0% → ${pc(nx.evade)}`
       && pv.lines.crit === `Crit rating ${critRating(s0.crit, 100)} → ${critRating(nx.crit, 100)}` && /^Move speed ×[\d.]+ → ×[\d.]+$/.test(pv.lines.speedRatio || '') && !pv.lines.maxMp && !pv.lines.atkSpeed, JSON.stringify(pv.lines));
-    ok('and the fast-run note (over +30% speed)', pv.fast);
+    ok('no fast-run note any more (combat57: no sprint online)', !pv.fast);
     ok('with nothing left, every + is disabled, and Recommended', await page.evaluate(() => [...document.querySelectorAll('#statswin .plus')].every((b) => b.disabled) && document.querySelector('#statswin [data-a=rec]').disabled));
     const want = await page.evaluate(() => { const o = {}; for (const r of document.querySelectorAll('#statswin .srow')) o[r.dataset.k] = +r.querySelector('.val').firstChild.textContent; return o; });
     ok('the rows show the build as chosen (the pending points beside each)', B.STAT_KEYS.every((k) => want[k] === (build[k] || 0)), JSON.stringify(want));

@@ -102,13 +102,13 @@ try {
   P = await runAt(page, 1.09);
   ok('local: sprint at +9%: still the plain run', !P.trail && P.tw < .01, `up ${P.up.toFixed(3)} tw ${P.tw.toFixed(2)}`);
   P = await runAt(page, 1.1);
-  ok('local: sprint at +10%: the run pose (weapon swept back)', P.trail && P.tw > .99, `up ${P.up.toFixed(3)} tw ${P.tw.toFixed(2)}`);
+  ok('local (online): Shift at +10%: no run on foot online any more (combat57), so no run pose', !P.trail && P.tw < .01, `up ${P.up.toFixed(3)} tw ${P.tw.toFixed(2)}`);
   P = await runAt(page, 1.2);
-  ok('local: sprint at +20%: the run pose', P.trail && P.tw > .99, `up ${P.up.toFixed(3)} tw ${P.tw.toFixed(2)}`);
+  ok('local (online): Shift at +20%: still no run pose', !P.trail && P.tw < .01, `up ${P.up.toFixed(3)} tw ${P.tw.toFixed(2)}`);
   P = await runAt(page, 1.5, { walk: true });
   ok('local: a walk (no sprint) at +50%: no run pose', !P.trail && P.tw < .01, `tw ${P.tw.toFixed(2)}`);
   const base = await page.evaluate(() => __g.player.speed);
-  ok('local: the real move speed is untouched (base 5.4)', Math.abs(base - 5.4) < 1e-9, String(base));
+  ok('local: the base move speed is 5.94 (combat57, Roy 09.11: +10%, was 5.4)', Math.abs(base - 5.94) < 1e-9, String(base));
 
   // ===== 3. live, a remote player's figure (online/avatars.js, a fed position track), same line, speed read from the real motion
   const R = await page.evaluate(async () => {
@@ -136,8 +136,8 @@ try {
   console.log('  ..', JSON.stringify(R));
   ok('remote: sprint at +4%: no run pose', R['+4%'].trail === false);
   ok('remote: sprint at +9%: no run pose', R['+9%'].trail === false);
-  ok('remote: sprint at +10%: the run pose', R['+10%'].trail === true);
-  ok('remote: sprint at +20%: the run pose', R['+20%'].trail === true);
+  ok('remote: an old client\'s run at +10%: no run pose online any more (combat57: no run online)', R['+10%'].trail === false);
+  ok('remote: an old client\'s run at +20%: no run pose online either', R['+20%'].trail === false);
   ok('remote: a walk at +50%: no run pose', R['+50% walking'].trail === false);
   ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 } catch (e) { console.log('FAIL  crashed', e.stack || e); fail++; }
