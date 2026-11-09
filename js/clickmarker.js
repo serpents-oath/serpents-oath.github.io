@@ -11,13 +11,13 @@
 import * as THREE from './three.module.min.js';
 
 export const TIMES = Object.freeze({ spawn: .13, linger: .42, fade: .18, cue: .16, enRoute: .38 });
-export const SIZE = Object.freeze({ ring: .86, chevron: .6, hover: .3, lift: .04 });
+export const SIZE = Object.freeze({ ring: 1.07, chevron: .8, hover: .42, lift: .04 });
 
-const GOLD = { k: '#7a3418', h: '#fff1a0', y: '#ffd23e', o: '#f7a823', d: '#d9711a', u: '#9c3f1c' };
+const GOLD = { k: '#ffae28', h: '#fffbe0', y: '#ffee90', o: '#ffe266', d: '#ffcc40', u: '#ffc040', w: '#ffffff' }; // bright gold, white-gold core, only a thin amber rim (reads gold on dark and light ground)
 // the double chevron, generated cell by cell (so the art stays one small readable rule): two stacked V's, the upper wide and the
 // lower narrow with its tip running down to the spot; lit on the left arm, shaded on the right, an ink rim round all of it
 function chevronRows() {
-  const W = 11, H = 13, M = 5, g = Array.from({ length: H }, () => Array(W).fill('.'));
+  const W = 17, H = 20, M = 8, g = Array.from({ length: H }, () => Array(W).fill('.'));
   // a V `half` cells from the middle to its outer edge on its first row, arms `arm` cells thick, top row y0; it closes to a point
   const V = (y0, half, arm) => {
     for (let r = 0; r <= half; r++) for (let dx = -half + r; dx <= half - r; dx++) {
@@ -26,11 +26,11 @@ function chevronRows() {
       g[y0 + r][M + dx] = top ? (lit ? 'h' : 'o') : lit ? 'y' : (dx === half - r ? 'd' : 'o');
     }
   };
-  V(1, 3, 2); V(6, 2, 1);
+  V(1, 7, 4); V(10, 5, 3);
   const rows = g.map((r) => r.slice());
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { // ink rim: an empty cell touching a filled one
     if (g[y][x] !== '.') continue;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const v = g[y + dy]?.[x + dx]; if (v && v !== '.') rows[y][x] = 'k'; }
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (dx && dy) continue; const v = g[y + dy]?.[x + dx]; if (v && v !== '.') rows[y][x] = 'k'; }
   }
   return rows.map((r) => r.join('')).filter((r) => /[^.]/.test(r)); // (the empty rows top and bottom cut: the sprite's foot is the tip's ink)
 }
@@ -42,11 +42,14 @@ export function ringCanvas(doc = globalThis.document) {
   const put = (i, j, col, a = 1) => { x.fillStyle = col; x.globalAlpha = a; x.fillRect(i, j, 1, 1); };
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const dx = i + .5 - h, dz = j + .5 - h, d = Math.hypot(dx, dz), an = (Math.atan2(dz, dx) + Math.PI * 2) % (Math.PI * 2), dash = ((an / (Math.PI / 4)) % 1) < .7;
-    if (d > 6.2 && d <= 7.7) put(i, j, dash ? GOLD.y : GOLD.u, dash ? 1 : .55);       // outer ring: eight dashes, dim studs between
+    if (d > 6.2 && d <= 7.7) put(i, j, dash ? GOLD.h : GOLD.u, dash ? 1 : .7);       // outer ring: eight dashes, dim studs between
     else if (d > 3.4 && d <= 4.6) put(i, j, GOLD.o);                                    // inner ring
-    else if (d <= 3.4) put(i, j, GOLD.y, .2);                                              // a warm amber floor
+    else if (d <= 3.4) put(i, j, GOLD.y, .35);
+    else if (d > 4.6 && d <= 6.2) put(i, j, GOLD.o, .12);                                  // a soft glow between the rings
+    else if (d > 7.7 && d <= 8.2) put(i, j, GOLD.y, .3);                                   // and a halo round the outer one                                              // a warm amber floor
   }
   for (const [i, j, col] of [[7, 7, GOLD.h], [8, 7, GOLD.h], [7, 8, GOLD.h], [8, 8, GOLD.h], [6, 7, GOLD.y], [9, 8, GOLD.y], [7, 6, GOLD.y], [8, 9, GOLD.y]]) put(i, j, col); // the glint
+  for (const [i, j] of [[2, 2], [13, 3], [12, 13], [3, 12], [8, 1], [7, 14]]) put(i, j, GOLD.w); // a few sparks
   x.globalAlpha = 1; return c;
 }
 export function chevronCanvas(doc = globalThis.document) {

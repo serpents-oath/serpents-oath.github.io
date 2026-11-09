@@ -117,7 +117,7 @@ const long = (p) => p.reduce((s, q, i) => s + Math.hypot(q.x - (i ? p[i - 1].x :
 {
   const T = MK.TIMES;
   ok('marker: spawn pulse 100-160 ms, linger 300-550 ms, fade 140-220 ms (the brief)', T.spawn >= .1 && T.spawn <= .16 && T.linger >= .3 && T.linger <= .55 && T.fade >= .14 && T.fade <= .22, T);
-  ok('marker: the ring is smaller than her 0.9 m footprint, the chevron is small', MK.SIZE.ring < .9 && MK.SIZE.chevron <= .6, MK.SIZE);
+  ok('marker: ring about 1 m, chevron about 0.8 m (Roy: bigger and golden; ring wider than her 0.9 m footprint on purpose)', MK.SIZE.ring <= 1.1 && MK.SIZE.ring >= .9 && MK.SIZE.chevron <= .8, MK.SIZE);
   const A = MK.CHEVRON_ART; ok('marker: the chevron art is a rectangle of pixels with an ink rim and no stray characters', A.every((r) => r.length === A[0].length && /^[.khyodu]+$/.test(r)) && A.some((r) => r.includes('k')) && A.some((r) => r.includes('h')), A.length + 'x' + A[0].length);
   console.log('      ' + A.join('\n      '));
 }
@@ -339,7 +339,7 @@ const live = async (mode) => {
   if (far3) { await rmb(far3.sx, far3.sy); await sleep(400); await ev(() => window.dispatchEvent(new Event('blur'))); await sleep(200); ok(`${tag} blur cancels the destination`, (await ev(() => __g.clickMove.nav.active)) === false && (await ev(() => __g.clickMove.stats.cancels.blur)) >= 1); }
   // death cancels, teleport cancels
   const far4 = await ev(() => { const o = __open(8, 14) || __open(6, 12) || __open(4, 9); return o && { sx: o.s.x, sy: o.s.y }; });
-  if (far4) { await rmb(far4.sx, far4.sy); await sleep(400); await ev(() => { __g.player.pos.x += 30; }); await sleep(500); ok(`${tag} a teleport (30 m jump) cancels the destination`, (await ev(() => __g.clickMove.nav.active)) === false && (await ev(() => __g.clickMove.stats.cancels.teleport)) >= 1); }
+  if (far4) { await rmb(far4.sx, far4.sy); await sleep(400); await ev(() => { __g.player.pos.x += 30; }); await page.waitForFunction(() => __g.clickMove.stats.cancels.teleport >= 1, null, { timeout: 20000 }).catch(() => {}); ok(`${tag} a teleport (30 m jump) cancels the destination`, (await ev(() => __g.clickMove.nav.active)) === false && (await ev(() => __g.clickMove.stats.cancels.teleport)) >= 1); }
   // the mouse-mode first-use notice
   const nt = await ev(() => __g.clickMove.noticeText || null);
   console.log(`      ${tag} notice text: ${nt}`);
