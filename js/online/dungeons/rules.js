@@ -69,6 +69,20 @@ export function lifecycle(onMove = null) {
   };
 }
 
+// ------------------------------------------------------------------ the boss's hit points by party size (docs/dungeons/boss_hp_scaling.md)
+// The boss an instance gets = the dungeon's hp x hpFactor(d, n), n = the party's size when the instance OPENS (1 .. DG.cap).
+// factor(n) = hpSolo ^ (1 - (n - 1) / (cap - 1)): geometric between the dungeon's own solo share (data.js hpSolo: the part of the full
+// boss a LONE player at the floor of the range kills in ~15 min of fighting) and 1.0 for a full party. Every member then adds
+// to the HP what the member adds to the damage (per-player time at the floor stays near the solo time for two to four; the full party
+// is the calibrated reference). Mirrored in SQL (private.dg_hp_factor, migration 20261201120000). The anti-cheat's plausibility rate stays
+// that of the FULL boss (refDpsOf(d) from the dungeon's own hp), so a lone player may report what a party member may; only the HP to
+// chew through is smaller. Rewards do not depend on n (a solo clear pays in full: it is harder in uptime).
+export const hpFactor = (d, n) => {
+  const s = d?.hpSolo > 0 && d.hpSolo < 1 ? d.hpSolo : 1, k = Math.max(1, Math.min(DG.cap, Math.floor(+n || 1)));
+  return Math.pow(s, 1 - (k - 1) / (DG.cap - 1));
+};
+export const bossHpFor = (d, n) => Math.max(1, Math.round((d?.hp || 0) * hpFactor(d, n)));
+
 // ------------------------------------------------------------------ the boss's hit points on the server
 // the most damage one report may carry: what capMul x refDps could deal since the last report (at most 60 s), plus the
 // bucket's burst. refDps: the dungeon's calibrated reference (hp / (REF_PARTY x TARGET_S) = hp / (6 x 420)).
@@ -77,7 +91,8 @@ export function dpsCap(d, secs, { capMul = DG.capMul, burstS = DG.burstS } = {})
   const r = refDpsOf(d); return Math.round(r * capMul * (Math.min(60, Math.max(0, secs)) + burstS));
 }
 // the shortest a kill can honestly take with n members reporting (the server refuses a completion faster than this)
-export const minKillS = (d, n, { capMul = DG.capMul } = {}) => (d?.hp > 0 ? d.hp / (Math.max(1, n) * refDpsOf(d) * capMul) : 0);
+// (the boss's HP is the party-size one: bossHpFor(d, size), size = the roster at open, by default the n reporting; the rate is the full boss's)
+export const minKillS = (d, n, { capMul = DG.capMul, size = n } = {}) => (d?.hp > 0 ? bossHpFor(d, size) / (Math.max(1, n) * refDpsOf(d) * capMul) : 0);
 
 // ------------------------------------------------------------------ who is rewarded
 // members: [{id, joined, left (s or null), lastBeat (s)}]; at: the completion's time (s). Personal loot (DESIGN.md): every

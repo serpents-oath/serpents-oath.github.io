@@ -43,6 +43,8 @@ export class DungeonRun {
     this.done = new Array(d.route.length).fill(false); this.stage = 0; this.dead = new Set(); this.spawned = new Map(); this.woke = new Set();
     this.its = []; this.offs = []; this.events = []; this.hz = []; this.patches = []; this.rings = []; this.drags = []; this.burnT = 0;
     this.waves = {}; this.boss = null; this.mini = null; this.serverState = view.state; this.hpLeft = view.hp_left ?? d.hp;
+    // the boss's HP of THIS instance (the server's row: dungeon hp x the party-size factor at open; an old server says the full hp)
+    this.bossHp = view.boss_hp > 0 ? view.boss_hp : d.hp; this.hpScale = this.bossHp / d.hp;
     this.beatT = 0; this.hitT = 0; this.evT = 0; this.rmT = 0; this.hzT = 3; this.wipeT = 0; this.gone = false; this.claimed = null; this.fightStart = null;
     this.local = server.mode === 'local';
     this.X = EXT[d.id] || null; // (dungeons 4 and 5: their own realm, mechanic, shapes and moments: deep.js)
@@ -239,14 +241,14 @@ export class DungeonRun {
     if (this.dead.has(name) || (this.mini && this.mini.dead && this.mini.hp <= 0)) { if (!this.done[i]) { this.goal(i); this.g.giveExp?.(Math.round(this.d.reward.exp * .12), this.mini?.pos); } return; }
     if (this.mini) return;
     const R = this.R.layout.rooms[i];
-    this.mini = this.spawn('dg_' + (r.mini || 'overseer'), R.cx, R.cz - 2, name, { level: this.d.lv.min, hp: this.d.miniHp, ctx: this.ctx, emerge: false, fx: false });
-    if (this.mini) { this.mini.maxHp = this.mini.hp = this.d.miniHp; this.mini.ctx = this.ctx; }
+    this.mini = this.spawn('dg_' + (r.mini || 'overseer'), R.cx, R.cz - 2, name, { level: this.d.lv.min, hp: Math.max(1, Math.round(this.d.miniHp * this.hpScale)), ctx: this.ctx, emerge: false, fx: false });
+    if (this.mini) { this.mini.maxHp = this.mini.hp = Math.max(1, Math.round(this.d.miniHp * this.hpScale)); this.mini.ctx = this.ctx; }
   }
   spawnBoss() {
     const A = this.R.props.arena; if (!A) return;
     const name = `${this.tag}:boss`, bz = A.z - A.r * (this.d.bossOff ?? .25);
-    this.boss = this.spawn('dg_' + (this.d.bossDef || 'rootmaw'), A.x, bz, name, { level: this.d.lv.min, hp: this.d.hp, ctx: this.ctx, facing: 0, fx: false });
-    if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.d.hp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, bz); }
+    this.boss = this.spawn('dg_' + (this.d.bossDef || 'rootmaw'), A.x, bz, name, { level: this.d.lv.min, hp: this.bossHp, ctx: this.ctx, facing: 0, fx: false });
+    if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.bossHp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, bz); }
   }
   // ---------------------------------------------------------------- the boss's side of it
   bossCtx() {

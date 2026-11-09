@@ -9,6 +9,7 @@
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
 import { DUNGEONS, byId } from '../js/online/dungeons/data.js';
+import { bossHpFor } from '../js/online/dungeons/rules.js';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`); };
@@ -19,7 +20,7 @@ const FILE = '20261127120000_dungeons_helike_starfall.sql', BASE = '202611241200
 const pg = await startPg({ db: 'dungeons45' });
 ok('every migration applies, this one among them', pg.files.includes(FILE), pg.files.slice(-3));
 const cfgOf = () => JSON.parse(pg.one(`select value from private.online_config where key = 'dungeons'`));
-const want = (d) => ({ n: d.n, lv_min: d.lv.min, lv_max: d.lv.max, built: true, hp: d.hp, stages: d.route.length,
+const want = (d) => ({ n: d.n, lv_min: d.lv.min, lv_max: d.lv.max, built: true, hp: d.hp, hp_solo: d.hpSolo, stages: d.route.length,
   reward: { exp: d.reward.exp, drachma: d.reward.drachma, potion: d.reward.potion, potions: d.reward.potions, relics: d.reward.relics, gear_lv: d.reward.gearLv, epic: d.reward.epic, legendary: d.reward.legendary },
   loot: d.loot });
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v); // (jsonb keeps its keys sorted)
@@ -62,7 +63,7 @@ const C = cfgOf();
 for (const id of ['helike', 'starfall']) {
   const d = byId(id), u = mkU('dg45_' + id), c = mkC(u, id === 'helike' ? 'Ariste' : 'Asteria', 150);
   const o = open(c, u, id);
-  ok(`${id}: a level-150 character opens it alone; the boss at its HP`, o.ok && o.state === 'open' && o.hp_left === d.hp, o);
+  ok(`${id}: a level-150 character opens it alone; the boss at its solo HP (hp x hpSolo)`, o.ok && o.state === 'open' && o.hp_left === bossHpFor(d, 1) && o.boss_hp === Math.round(d.hp * d.hpSolo), o);
   call('dungeon_enter', c, u, o.instance);
   for (let st = 1; st <= 5; st++) call('dungeon_beat', c, u, o.instance, st, 'null');
   ok(`${id}: the fight starts`, call('dungeon_boss', c, u, o.instance, `'start'`).state === 'boss');

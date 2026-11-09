@@ -107,7 +107,7 @@ async function runOne(id, lvl, near, look) {
   await toRoom(3);
   ok(`${id}: the mini-boss stands in its room`, await until(page, () => !!__g.dungeons.run.mini && !__g.dungeons.run.mini.dead, null, 120));
   const mini = await page.evaluate(() => { const m = __g.dungeons.run.mini; return { type: m.type || m.T?.dgBoss, key: m.T?.dgBoss, hp: m.maxHp, cls: m.constructor.name }; });
-  ok(`${id}: its mini-boss is its own (${id === 'helike' ? 'strategos' : 'shade'}), DeepBoss, its HP from data`, mini.key === (id === 'helike' ? 'strategos' : 'shade') && mini.cls === 'DeepBoss' && mini.hp === await page.evaluate(() => __g.dungeons.run.d.miniHp), mini);
+  ok(`${id}: its mini-boss is its own (${id === 'helike' ? 'strategos' : 'shade'}), DeepBoss, its HP from data x hpSolo`, mini.key === (id === 'helike' ? 'strategos' : 'shade') && mini.cls === 'DeepBoss' && mini.hp === await page.evaluate(async () => { const R = await import('/js/online/dungeons/rules.js'), d = __g.dungeons.run.d; return Math.round(d.miniHp * R.hpFactor(d, 1)); }), mini);
   await page.evaluate(async () => { const m = __g.dungeons.run.mini, p = __g.player.pos; await __g.teleport(m.pos.x, m.pos.z + 6); for (let i = 0; i < 30 && !m.dead; i++) m.damage(m.maxHp / 6, __g.player.pos, {}); });
   ok(`${id}: the mini-boss down, its gate opens`, await until(page, () => __g.dungeons.run.done[3], null, 120), await page.evaluate(() => { const m = __g.dungeons.run.mini; return m && { hp: m.hp, max: m.maxHp, dead: m.dead, st: m.state, dy: m.dyingT, tr: m.transT, ph: m.ph }; }));
   await killAll();
@@ -125,8 +125,8 @@ async function runOne(id, lvl, near, look) {
     window.__fx = []; const fx = r.fx.bind(r); r.fx = (k, e, x) => { window.__fx.push(k); return fx(k, e, x); };
   });
   ok(`${id}: the boss rises when she steps in, the server is told`, await until(page, () => { const B = __g.dungeons.run.boss; return B?.engaged && B.state !== 'spawn' && __g.dungeons.run.serverState === 'boss'; }, null, 120));
-  const kind = await page.evaluate(() => ({ key: __g.dungeons.run.boss.T.dgBoss, hp: __g.dungeons.run.boss.maxHp, dhp: __g.dungeons.run.d.hp, cls: __g.dungeons.run.boss.constructor.name }));
-  ok(`${id}: the boss is ${id === 'helike' ? 'Keteios' : 'Ouranos'} with the calibrated HP`, kind.key === (id === 'helike' ? 'keteios' : 'ouranos') && kind.hp === kind.dhp && kind.cls === 'DeepBoss', kind);
+  const kind = await page.evaluate(() => ({ key: __g.dungeons.run.boss.T.dgBoss, hp: __g.dungeons.run.boss.maxHp, dhp: __g.dungeons.run.d.hp, solo: __g.dungeons.run.d.hpSolo, cls: __g.dungeons.run.boss.constructor.name }));
+  ok(`${id}: the boss is ${id === 'helike' ? 'Keteios' : 'Ouranos'} with the calibrated HP x hpSolo (solo)`, kind.key === (id === 'helike' ? 'keteios' : 'ouranos') && kind.hp === Math.round(kind.dhp * (kind.solo ?? 1)) && kind.cls === 'DeepBoss', kind);
   ok(`${id}: the boss bar shows`, await until(page, () => !!document.querySelector('.bossbar'), null, 120));
   await page.evaluate(() => { const B = __g.dungeons.run.boss, land = B.land.bind(B); B.land = () => { const P = B.part; window.__tl.push({ k: 'land', key: P?.key, kind: P?.A?.kind, t: P?.t, wind: P?.wind }); return land(); }; });
   // she stays in the fight (moved about the arena so its parts vary)
@@ -191,6 +191,7 @@ async function runOne(id, lvl, near, look) {
   // the server holds it at 1, then its word: Complete
   const held = await page.evaluate(async () => { const B = __g.dungeons.run.boss; for (let i = 0; i < 40; i++) { B.transT = 0; B.damage(B.maxHp * .05, __g.player.pos, {}); } await new Promise((s) => setTimeout(s, 400)); return { hp: B.hp, dead: B.dead }; });
   ok(`${id}: the page cannot kill it: held at 1 HP`, held.hp >= 1 && !held.dead, held);
+  ok(`${id}: the boss's HP is hp x hpSolo (the stand-in's row and the page's boss)`, await page.evaluate(async () => { const R = await import('/js/online/dungeons/rules.js'), r = __g.dungeons.run, I = r.server.local.inst.get(r.id); return I.hp === R.bossHpFor(r.d, 1) && r.boss.maxHp === I.hp && I.hp === Math.round(r.d.hp * r.d.hpSolo); }));
   await page.evaluate(() => { const r = __g.dungeons.run, S = r.server.local, I = S.inst.get(r.id); I.bossAt -= 900; for (const m of S.mem.values()) if (m.i === r.id) { m.credit = 1e12; m.creditAt = Date.now() / 1000; } I.dmg = I.hp - 10; r.boss.mine = 50; });
   ok(`${id}: the server's word: Complete`, await until(page, () => __g.dungeons.run.won && __g.dungeons.run.life.state === 'done', null, 120));
   ok(`${id}: its death plays out`, await until(page, () => { const B = __g.dungeons.run.boss; return !B || B.dead; }, null, 240));

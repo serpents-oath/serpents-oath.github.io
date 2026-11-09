@@ -94,7 +94,7 @@ const dev = S.devDungeonServer({ now: clock, who: { me: () => me, char: (id) => 
 const as = (who, name, a = {}) => { me = who; return dev.call(name, { p_char: who, ...a }); };
 {
   const o = as('a', 'dungeon_open', { p_dungeon: 'rootbound' });
-  ok('dev server: solo open', o.ok && o.state === 'open' && o.boss_hp === d1.hp);
+  ok('dev server: solo open (the boss at the solo HP: hp x hpSolo)', o.ok && o.state === 'open' && o.boss_hp === R.bossHpFor(d1, 1) && o.boss_hp === Math.round(d1.hp * d1.hpSolo));
   const o2 = as('a', 'dungeon_open', { p_dungeon: 'rootbound' });
   ok('dev server: a second open finds the same run (existing)', o2.existing && o2.instance === o.instance);
   const I = o.instance;
@@ -147,7 +147,7 @@ const as = (who, name, a = {}) => { me = who; return dev.call(name, { p_char: wh
   // a wipe: the boss is whole again, the attempt counted
   as('a', 'dungeon_hit', { p_inst: I, p_dmg: 5000 }); t += 3; as('a', 'dungeon_hit', { p_inst: I, p_dmg: 5000 });
   const w = as('a', 'dungeon_boss', { p_inst: I, p_what: 'wipe' });
-  ok('a wipe: the boss is whole, the attempt counted, unlimited tries', w.state === 'run' && w.hp_left === d1.hp && w.wipes === 1);
+  ok('a wipe: the boss is whole, the attempt counted, unlimited tries', w.state === 'run' && w.hp_left === dev.inst.get(I).hp && w.hp_left === R.bossHpFor(d1, dev.inst.get(I).hp === R.bossHpFor(d1, 2) ? 2 : 1) && w.wipes === 1);
   as('a', 'dungeon_boss', { p_inst: I, p_what: 'start' });
   const rate = R.refDpsOf(d1) * 2; let dn = null, i = 0;
   for (; i < 20000 && !dn; i++) {
@@ -267,6 +267,50 @@ const as = (who, name, a = {}) => { me = who; return dev.call(name, { p_char: wh
   ok('adapter: a rule refusal from the server is an answer, not a fallback', await sv2.call('dungeon_beat', { p_inst: 'q' }).then(() => false, (e) => e.code === 'NOT_MEMBER'));
   const sv3 = S.dungeonServer(g, { status: 'off' }, { client: rpcErr });
   ok('adapter: offline -> the stand-in', (await sv3.call('dungeon_open', { p_dungeon: 'rootbound' })).ok && sv3.stats.failed === 0);
+}
+
+
+// ---------------------------------------------------------------- the boss's HP by the party's size (docs/dungeons/boss_hp_scaling.md)
+{
+  const SC = await import('../tools/dungeon_scale.mjs');
+  ok('hpFactor: solo = hpSolo, a full party (DG.cap) = 1, strictly rising, clamped outside 1..cap', D.DUNGEONS.every((d) => { const f = [1, 2, 3, 4, 5, 6].map((n) => R.hpFactor(d, n)); return Math.abs(f[0] - d.hpSolo) < 1e-12 && f[5] === 1 && f.every((x, i) => !i || x > f[i - 1]) && R.hpFactor(d, 0) === f[0] && R.hpFactor(d, 9) === 1; }));
+  ok('hpFactor: a dungeon with no hpSolo gets the full boss for every n', [1, 3, 6].every((n) => R.hpFactor({ hp: 5 }, n) === 1) && R.bossHpFor({ hp: 5 }, 1) === 5);
+  ok('the six dungeons\' hpSolo are small enough to be a solo fight (0.03 .. 0.2)', D.DUNGEONS.every((d) => d.hpSolo >= .03 && d.hpSolo <= .2));
+  // the stand-in server by n: roster of n at the dungeon's floor level, all online and near
+  const GOLD = {}; const goals = [];
+  for (const d of D.DUNGEONS.filter((x) => x.built)) {
+    for (let n = 1; n <= 6; n++) {
+      let tt = 5000; const ids = Array.from({ length: n }, (_, i) => 'p' + i), ppl = Object.fromEntries(ids.map((id) => [id, { id, name: id, level: d.lv.min, online: true }]));
+      let who = 'p0'; const dv = S.devDungeonServer({ now: () => tt, who: { me: () => who, char: (id) => ppl[id], party: () => (n > 1 ? { id: 'P', leader: 'p0', members: ids } : null) }, rnd: fixed });
+      const o = dv.call('dungeon_open', { p_char: 'p0', p_dungeon: d.id, p_near: ids.slice(1) });
+      goals.push([d.id, n, o.ok && o.boss_hp === R.bossHpFor(d, n) && o.hp_left === o.boss_hp && Math.abs(o.boss_hp - d.hp * R.hpFactor(d, n)) <= .5]);
+      if (n === 1 || n === 6) GOLD[d.id + n] = o.boss_hp;
+    }
+  }
+  ok('dev server: boss_hp = round(hp x factor(n)) for all 5 dungeons x n 1..6 (hp_left = boss_hp at open)', goals.every((x) => x[2]), goals.filter((x) => !x[2]));
+  ok('dev server: solo = hp x hpSolo; a full party = the full hp', D.DUNGEONS.every((d) => GOLD[d.id + 1] === Math.round(d.hp * d.hpSolo) && GOLD[d.id + 6] === d.hp));
+  // a solo run at the FLOOR level with the reference solo DPS (tools/dungeon_scale.mjs: the four jobs' mean, the boss's solo uptime):
+  // the stand-in finishes it in about 15 game-minutes (12-18), reports one every hitS, and the honest floor min_s is sane
+  const res = [];
+  for (const d of D.DUNGEONS.filter((x) => x.built)) {
+    let tt = 9000; const ppl = { s: { id: 's', name: 's', level: d.lv.min, online: true } }; let who = 's';
+    const dv = S.devDungeonServer({ now: () => tt, who: { me: () => who, char: (id) => ppl[id], party: () => null }, rnd: fixed });
+    const o = dv.call('dungeon_open', { p_char: 's', p_dungeon: d.id }), I = o.instance;
+    dv.call('dungeon_enter', { p_char: 's', p_inst: I }); for (let st = 1; st <= 5; st++) dv.call('dungeon_beat', { p_char: 's', p_inst: I, p_stage: st });
+    dv.call('dungeon_boss', { p_char: 's', p_inst: I, p_what: 'start' });
+    const dps = SC.soloDps(d, d.lv.min); let v = null, secs = 0;
+    for (let i = 0; i < 40000 && !v; i++) { tt += DG.hitS; secs += DG.hitS; if (i % 6 === 0) dv.call('dungeon_beat', { p_char: 's', p_inst: I }); const h = dv.call('dungeon_hit', { p_char: 's', p_inst: I, p_dmg: Math.round(dps * DG.hitS) }); if (h.state === 'done') v = h; }
+    res.push({ id: d.id, min: +(secs / 60).toFixed(1), dps: Math.round(dps), minS: Math.round(R.minKillS(d, 1)), done: !!v });
+  }
+  ok('a solo run at the floor level with the reference solo DPS: done in 12-18 game-minutes, in every dungeon', res.every((r) => r.done && r.min >= 12 && r.min <= 18), res);
+  ok('the honest floor min_s of a solo kill is under 2 minutes in every dungeon (the instance lives 2 h)', res.every((r) => r.minS > 10 && r.minS < 120 && r.minS < DG.maxLifeS / 60), res.map((r) => r.minS));
+  // gear sensitivity: 20% weaker gear still finishes well inside the 2 h life; a lone player is never refused for being 'too fast' at the floor
+  ok('with 20% weaker gear a solo run at the floor still ends under 25 minutes (the 2 h life has lots of margin)', D.DUNGEONS.filter((x) => x.built).every((d) => d.hp * R.hpFactor(d, 1) / (SC.soloDps(d, d.lv.min, .8) / 1) < 25 * 60), 'dps x .8');
+  // the plausibility rate is the FULL boss's: a lone player's allowance is the same as a party member's
+  { let tt = 1; const ppl = { s: { id: 's', name: 's', level: 25, online: true } }; const dv = S.devDungeonServer({ now: () => tt, who: { me: () => 's', char: (id) => ppl[id], party: () => null }, rnd: fixed });
+    const o = dv.call('dungeon_open', { p_char: 's', p_dungeon: 'rootbound' }); dv.call('dungeon_enter', { p_char: 's', p_inst: o.instance }); dv.call('dungeon_boss', { p_char: 's', p_inst: o.instance, p_what: 'start' });
+    tt += 10; const h = dv.call('dungeon_hit', { p_char: 's', p_inst: o.instance, p_dmg: 1e8 });
+    ok('dev server: a solo report is allowed what a party member is: refDps of the FULL boss x capMul x seconds (not of the scaled hp)', Math.abs(h.took - Math.min(Math.round(R.refDpsOf(d1) * DG.capMul * 10), h.took)) <= 1 && h.took >= R.refDpsOf(d1) * DG.capMul * 10 - 2 && h.took <= R.refDpsOf(d1) * DG.capMul * 10 + 2, h.took); }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

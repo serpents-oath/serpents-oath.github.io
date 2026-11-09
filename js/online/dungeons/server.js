@@ -6,7 +6,7 @@
 //                         Every call answers {ok, ...} or throws an Error with .code (the SQL's codes, rules.js CODES).
 // The server is the source of truth for the instance, the boss's hit points (the sum of the reports, each capped), the
 // completion and the reward. The stand-in keeps the same numbers (rules.js DG, data.js) so a dev run plays like the real one.
-import { DG, refDpsOf, entryCheck, rollReward } from './rules.js';
+import { DG, refDpsOf, entryCheck, rollReward, bossHpFor } from './rules.js';
 import { byId } from './data.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
@@ -62,10 +62,10 @@ export function devDungeonServer({ now = () => Date.now() / 1000, who, rnd = Mat
       for (const p of people) if (p.id !== c && p.online === false) return { ok: false, code: 'MEMBER_OFFLINE', who: p.name };
       for (const p of people) if (p.id !== c && !p.near) return { ok: false, code: 'MEMBER_AWAY', who: p.name };
       for (const p of people) if ([...mem.values()].some((m) => m.c === p.id && m.left == null && LIVE.has(inst.get(m.i)?.state))) return { ok: false, code: 'MEMBER_BUSY', who: p.name };
-      const I = { id: uuidish(), dungeon: id, party: P?.id || null, leader: c, state: 'open', stage: 0, hp: d.hp, dmg: 0, attempt: 1, wipes: 0, created: now(), touched: now(), bossAt: null, doneAt: null, why: null };
+      const I = { id: uuidish(), dungeon: id, party: P?.id || null, leader: c, state: 'open', stage: 0, hp: bossHpFor(d, people.length), full: d.hp, dmg: 0, attempt: 1, wipes: 0, created: now(), touched: now(), bossAt: null, doneAt: null, why: null };
       inst.set(I.id, I);
       for (const p of people) mem.set(key(I.id, p.id), { i: I.id, c: p.id, level: p.level, joined: null, left: null, beat: null, dmg: 0, total: 0, credit: 0, creditAt: null, refused: 0, eligible: false });
-      L(I.id, c, 'open', { dungeon: id, n: people.length, levels: people.map((p) => p.level) });
+      L(I.id, c, 'open', { dungeon: id, n: people.length, hp: I.hp, hp_full: d.hp, levels: people.map((p) => p.level) });
       return { ...view(I), existing: false };
     },
     dungeon_enter({ p_char: c, p_inst: i }) {
@@ -108,7 +108,7 @@ export function devDungeonServer({ now = () => Date.now() / 1000, who, rnd = Mat
       if (M.joined == null || M.left != null) throw err('NOT_MEMBER');
       if (!Number.isFinite(dmg) || dmg < 0 || dmg > DG.hitMax) throw err('HIT_INVALID');
       if (I.state !== 'boss') return { ...view(I), took: 0 };
-      const rate = refDpsOf({ hp: I.hp }) * DG.capMul, burst = rate * DG.burstS;
+      const rate = refDpsOf({ hp: I.full ?? I.hp }) * DG.capMul, burst = rate * DG.burstS;
       const cr = Math.min(burst, M.credit + rate * Math.min(60, Math.max(0, now() - (M.creditAt ?? I.bossAt ?? now()))));
       const took = Math.min(Math.round(dmg), Math.floor(cr));
       M.credit = cr - took; M.creditAt = now(); M.dmg += took; M.total += took; M.refused += Math.round(dmg) - took; M.beat = now();
