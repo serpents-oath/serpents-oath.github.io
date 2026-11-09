@@ -1,7 +1,7 @@
 // The fast-run pose (Roy 26.10: "more than 30% over the base speed, when she runs, her weapon goes back behind her, held
 // back in her hand"; not with wings; first online only, then both modes). Runs the real game in headless Chromium:
 //   1. online at her base speed a sprint is the plain run (no trail); her speed factor reads 1
-//   2. the line: 1.29 x base (the dev multiplier) is still the plain run, 1.31 trails; a walk at 1.5 does not; a blessing of
+//   2. the line: 1.09 x base (the dev multiplier; Roy 09.11: the line is +10%, was +30%) is still the plain run, 1.11 trails; a walk at 1.5 does not; a blessing of
 //      +35% move speed (skillbook bless, the same stats.speed any gear or a future speed stat feeds) trails too
 //   3. the pose, by weapon (sword, axe, great sword, spear, pair): the weapon arm nearly straight and back at about
 //      shoulder height, the weapon behind her hand and her body, its point clear of the ground; the spear held about its middle,
@@ -113,10 +113,10 @@ try {
   ok('online, base speed: a sprint is the plain run (no trail)', !P.trail && P.tw === 0, `trail ${P.trail} tw ${P.tw}`);
 
   // ============================================================== 2. the line
-  P = await runAt(page, 1.29);
-  ok('1.29 x base: still the plain run', !P.trail && P.tw < .01, `up ${P.up.toFixed(2)} tw ${P.tw.toFixed(2)}`);
-  P = await runAt(page, 1.31);
-  ok('1.31 x base: the weapon trails', P.trail && P.tw > .99, `up ${P.up.toFixed(2)} tw ${P.tw.toFixed(2)}`);
+  P = await runAt(page, 1.09);
+  ok('1.09 x base: still the plain run', !P.trail && P.tw < .01, `up ${P.up.toFixed(2)} tw ${P.tw.toFixed(2)}`);
+  P = await runAt(page, 1.11);
+  ok('1.11 x base: the weapon trails', P.trail && P.tw > .99, `up ${P.up.toFixed(2)} tw ${P.tw.toFixed(2)}`);
   P = await runAt(page, 1.5, { walk: true });
   ok('a walk (no sprint) at 1.5 x base: no trail', !P.trail && P.tw < .01, `tw ${P.tw.toFixed(2)}`);
   await page.evaluate(() => __SB.bless(__g, 'runpose_test', { speed: .35 }, 600, '#ffffff'));
@@ -220,9 +220,9 @@ try {
     let P = await runAt(page, 3); // (the dev multiplier set by hand: the campaign never reads it)
     ok('campaign, base speed (the dev multiplier ignored): the plain run', !P.trail && P.tw === 0 && Math.abs(P.up - 1) < 1e-6, `up ${P.up.toFixed(2)} tw ${P.tw}`);
     const bless = (v) => page.evaluate((v) => { __SB.clearBuffs(__g.skillFx); __SB.bless(__g, 'runpose_test', { speed: v }, 600, '#ffffff'); }, v);
-    await bless(.29); P = await runAt(page, 1);
-    ok('campaign, a +29% blessing: still the plain run', !P.trail && P.tw < .01, `up ${P.up.toFixed(2)} tw ${P.tw.toFixed(2)}`);
-    await bless(.31); P = await runAt(page, 1, { hold: true });
+    await bless(.09); P = await runAt(page, 1);
+    ok('campaign, a +9% blessing: still the plain run', !P.trail && P.tw < .01, `up ${P.up.toFixed(2)} tw ${P.tw.toFixed(2)}`);
+    await bless(.11); P = await runAt(page, 1, { hold: true });
     await keys(page, ['ShiftLeft', 'KeyD'], false); await sleep(200);
     ok('campaign, a +31% blessing: the sword trails, the arm nearly straight and back', P.trail && P.tw > .99 && P.elbow < .3 && P.hand[2] < P.sh[2] - .3 && P.tip[2] < P.hand[2] - .1 && P.over > .08, `up ${P.up.toFixed(2)} hand ${f2(P.hand)} tip ${f2(P.tip)}`);
     P = await runAt(page, 1, { walk: true });
