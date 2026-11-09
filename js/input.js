@@ -71,7 +71,7 @@ export function initInput(canvas) {
   // (pause, map, satchel, shop, key window, scrolls: the #ui overlays) is open. Over any window, panel, HUD box or tooltip it
   // only scrolls that element (the browser does it), so windows added later are covered too
   window.addEventListener('wheel', (e) => { if (e.target === canvas && !document.querySelector('#ui > .overlay:not(.hidden), #ui > .kbov:not(.hidden)')) input.wheel += Math.sign(e.deltaY); }, { passive: true });
-  window.addEventListener('mousemove', (e) => { input.mx = e.clientX; input.my = e.clientY; input.mouseMoved = true; input.padUsed = false; input.mouseIn = true; });
+  window.addEventListener('mousemove', (e) => { input.mx = e.clientX; input.my = e.clientY; input.mouseMoved = true; input.padUsed = false; input.mouseIn = true; input.overCanvas = e.target === canvas; }); // (overCanvas: not over the HUD or a window: the Hades camera leans to the cursor only then)
   // Roy 02.11: the free camera pans at the window's edges (main.js edgePan) only while the cursor is inside the window
   document.documentElement.addEventListener('mouseleave', () => { input.mouseIn = false; });
   window.addEventListener('blur', () => { input.mouseIn = false; });

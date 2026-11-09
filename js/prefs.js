@@ -7,6 +7,8 @@
 //               'camcentre') or the HUD's button brings it back onto her, held it keeps it there
 //   camSpeed    how fast the edge pan goes and how big a step of the mouse wheel zooms (x0.25 ... x2.5)
 //   zoomInvert  the mouse wheel zooms the other way round
+//   cameraStyle 'hades' (default: soft critically damped follow, look-ahead, edge clamp; js/camhades.js) | 'classic' (the old follow, exact)
+//   camLook     0..2 (1 default): how strongly the Hades camera leans toward the mouse cursor (0 off)
 //   shake       the camera's shakes and jolts on heavy blows (main.js, where they are applied)
 //   dmgNums     the numbers over the heads (damage dealt and taken, blocked); EXP, healing and level-ups still show
 //   fx2d        the hand-drawn 2D effects over the skills (fx2d.js, Roy 06.11; ?fx2d=0/1 overrides it for one page)
@@ -33,7 +35,7 @@
 const KEY = 'so_prefs';
 export const DEFAULT_CONTROL_MODE = 'wasd'; // <- flip to 'mouse' to make right-click-to-move the default for everyone without a stored choice
 export const CONTROL_MODES = ['wasd', 'mouse'];
-export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
+export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, cameraStyle: 'hades', camLook: 1, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std',
   worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, cityLevels: true, controlMode: DEFAULT_CONTROL_MODE }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
 export const PAD_LAYOUTS = ['standard', 'triggers'];
@@ -51,6 +53,8 @@ const fix = (k, v) => {
   if (k === 'fpsCustom') return fpsNum(v) ?? d;
   if (k === 'padSens') return Number.isFinite(+v) ? Math.min(2, Math.max(.5, Math.round(+v * 20) / 20)) : d;
   if (k === 'padLayout') return ['standard', 'triggers'].includes(v) ? v : d;
+  if (k === 'camLook') return Number.isFinite(+v) ? Math.min(2, Math.max(0, Math.round(+v * 20) / 20)) : d;
+  if (k === 'cameraStyle') return v === 'classic' || v === 'hades' ? v : d;
   if (k === 'controlMode') return CONTROL_MODES.includes(v) ? v : d;
   if (k === 'aimAssist') return ['off', 'low', 'std'].includes(v) ? v : d;
   return d;
@@ -86,6 +90,11 @@ export const PREF_TEXT = {
   lockOn: { he: 'נעילת מצלמה על הדמות: מופעלת', en: 'Camera locked on character: On', es: 'Cámara fija en el personaje: sí' },
   lockOff: { he: 'נעילת מצלמה על הדמות: כבויה', en: 'Camera locked on character: Off', es: 'Cámara fija en el personaje: no' },
   lockHelp: { he: 'כבויה: הזיזו את העכבר לקצה המסך כדי להזיז את המצלמה. {k} מחזיר אותה לדמות (בהחזקה: נשארת עליה). רק במצב עכבר ומקלדת.', en: 'Off: move the mouse to a screen edge to pan the camera. {k} brings it back to your character (hold to keep it there). Mouse and keyboard mode only.', es: 'Desactivada: lleva el ratón al borde de la pantalla para mover la cámara. {k} la devuelve a tu personaje (mantén para fijarla). Solo en modo ratón y teclado.' },
+  styleHades: { he: 'סגנון מצלמה: היידס (חלק, מביט קדימה)', en: 'Camera style: Hades (smooth, looks ahead)', es: 'Estilo de cámara: Hades (suave, mira adelante)' },
+  styleClassic: { he: 'סגנון מצלמה: קלאסי', en: 'Camera style: Classic', es: 'Estilo de cámara: clásico' },
+  styleHelp: { he: 'היידס: המצלמה נגררת אחרי הדמות בעדינות, מקדימה מעט לכיוון ההליכה ולא חושפת את קצה העולם. קלאסי: ההתנהגות הישנה.', en: 'Hades: the camera trails your character softly, leans a little the way you walk and never shows past the edge of the world. Classic: the old behaviour.', es: 'Hades: la cámara sigue suavemente al personaje, se adelanta un poco hacia donde caminas y no muestra más allá del borde del mundo. Clásico: el comportamiento anterior.' },
+  lookLbl: { he: 'הטיית מצלמה לעבר העכבר', en: 'Camera lean toward the cursor', es: 'Inclinación de cámara hacia el cursor' },
+  lookHelp: { he: 'כמה המצלמה זזה לכיוון העכבר (0 = כבוי). במצב עכבר ומקלדת, בסגנון היידס.', en: 'How far the camera drifts toward the mouse cursor (0 = off). Mouse and keyboard mode, Hades style.', es: 'Cuánto se desplaza la cámara hacia el cursor (0 = apagado). Modo ratón y teclado, estilo Hades.' },
   speed: { he: 'מהירות', en: 'Speed', es: 'Velocidad' },
   speedFull: { he: 'מהירות מצלמה ועכבר', en: 'Camera and mouse speed', es: 'Velocidad de cámara y ratón' },
   speedHelp: { he: 'כמה מהר המצלמה זזה בקצות המסך, וכמה כל סיבוב של גלגלת העכבר מקרב.', en: 'How fast the camera pans at the screen edges, and how far each turn of the mouse wheel zooms.', es: 'Lo rápido que se mueve la cámara en los bordes y cuánto acerca cada giro de la rueda.' },
