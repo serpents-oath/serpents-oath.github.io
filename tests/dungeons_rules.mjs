@@ -244,6 +244,13 @@ const as = (who, name, a = {}) => { me = who; return dev.call(name, { p_char: wh
   ok('layout: each room\'s spot is on its own floor', LY.rooms.every((r) => { const s = { x: r.cx, z: r.shape === 'c' ? r.z0 - 3 : r.z0 - 2.5 }; return RL.roomAt(LY, s.x, s.z) === r; }));
   const A = LY.rooms.find((r) => r.kind === 'arena');
   ok('layout: the arena is round and big enough for the charge', A.shape === 'c' && A.r >= 16, A.r);
+  // Roy 09.11 ("cannot get past the first corridor"): realm.blocked is onFloor(pad .35); a doorway must have NO strip a walker at 60 Hz (.09 m a
+  // frame) cannot cross. Every built dungeon, three lines of the spine (a body's width either side), a 1 cm grid from the arrival to the far end.
+  for (const dd of D.DUNGEONS.filter((x) => x.built)) {
+    const L2 = RL.layoutOf(dd), bad = []; const zEnd = L2.rooms[L2.rooms.length - 1].z1;
+    for (const x of [-1.8, 0, 1.8]) for (let z = -2.5; z > zEnd + .8; z -= .01) if (!RL.onFloor(L2, x, z, .35)) bad.push([x, +z.toFixed(2)]);
+    ok(`layout ${dd.id}: no invisible wall across a doorway (1 cm grid, pad .35, three lanes)`, bad.length === 0, bad.slice(0, 4));
+  }
   ok('layout: off the floor is nowhere', RL.onFloor(LY, 500, 500) === null && RL.onFloor(LY, A.cx + A.r + 2, A.cz) === null);
 }
 
