@@ -59,6 +59,7 @@ export const SX = {
   back: L('חזרה לסחורה', 'Back to the wares', 'Volver a la mercancía'),
   bye: L('להתראות', 'Goodbye', 'Adiós'),
   kept: L('מה שעלייך, חפצי משימה ומפתחות לא נמכרים.', 'What you wear or hold, quest items and keys are not for sale.', 'Lo que llevas puesto, los objetos de misión y las llaves no se venden.'),
+  keptHead: L('לא למכירה (לחצי כדי לדעת למה)', 'Not for sale (click to see why)', 'No se vende (haz clic para ver por qué)'),
 };
 const KIND_ORDER = { weapon: 0, gear: 1, item: 2 };
 const SORTS = {
@@ -70,7 +71,7 @@ let sortBy = 'price'; // (kept while the game runs)
 export const DEAR = new Set(['epic', 'legendary']); // the grades that need a second click before they are sold
 const ARM_MS = 4000; // how long an armed Epic / Legendary "Confirm?" waits for its second click
 
-export function openSellWin(g, { who, title, list, sell, flush } = {}) {
+export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
   const ui = g.ui, K = ui.kit, { h, esc, iconAttr, rar, sfx, ico, fbIcon, moveKey } = K, tx = (o) => esc(t(o));
   return new Promise((resolve) => {
     ui.closeShop?.();
@@ -85,7 +86,7 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
     ui.questOpen = true; ui._adv = null;
     const $ = (s) => el.querySelector(s), prevFocus = document.activeElement;
     // rows: what is on the list, in the order it is shown; a row sold out stays (gone) until the next sort
-    let rows = [], sel = null, armed = null, armT = 0;
+    let rows = [], sel = null, armed = null, armT = 0, keptRows = [];
     const coins = () => g.hero?.count?.('drachma') || 0;
     const coinTag = (n, cls = '') => `<span class="coin ${cls}"><i class="tic" ${iconAttr(iconFor('drachma'), 'drachma', 'diamond')}></i><b dir="ltr">${esc(n)}</b><span class="sr">${tx(ITEMS.drachma.name)}</span></span>`;
     const icon = (e) => `<span class="bigic r-${rar(e.rarity)}"><span class="tic" ${iconAttr(e.icon, e.id, fbIcon(e))}></span></span>`;
@@ -125,6 +126,10 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
           <button type="button" class="sppick" data-k="${esc(e.key)}" aria-pressed="${e.key === sel}" aria-label="${esc(pickLabel(e))}">${pickHtml(e)}</button>
           <span class="spact"><span class="spq">${qHtml(e)}</span><button type="button" class="slab spsell" data-k="${esc(e.key)}">${esc(sellLabel(e))}</button></span></li>`).join('')
         : `<li class="empty-note"><p>${tx(SX.empty)}</p></li>`;
+      // Roy 10.11: what she holds and the shop will not take, each with its reason (dispose.js); a click says it again as a toast
+      const KP = (kept?.() || []);
+      if (KP.length) $('.splist').insertAdjacentHTML('beforeend', `<li class="keptHead"><small>${tx(SX.keptHead)}</small></li>` + KP.map((e) => `<li class="offer sprow kept r-${rar(e.rarity)}" data-kk="${esc(e.key)}"><button type="button" class="sppick" data-kk="${esc(e.key)}" aria-label="${esc(t(e.name) + ': ' + t(e.why))}"><span class="bigic r-${rar(e.rarity)}"><span class="tic" ${iconAttr(e.icon, e.id, fbIcon(e))}></span></span><span class="otx"><b class="nm r-${rar(e.rarity)}">${tx(e.name)}${e.n > 1 ? ` <span class="cnt" dir="ltr">×${esc(e.n)}</span>` : ''}</b><small class="why">${tx(e.why)}</small></span></button></li>`).join(''));
+      keptRows = KP;
       $('.sfoot').innerHTML = `<button type="button" class="slab ghost back">${tx(SX.back)}</button><button type="button" class="slab ghost close">${tx(SX.bye)}</button>`;
       wire();
       setTimeout(() => {
@@ -179,13 +184,14 @@ export function openSellWin(g, { who, title, list, sell, flush } = {}) {
     };
     const pick = (key) => { sel = key; el.querySelectorAll('.sprow').forEach((r) => { const on = r.dataset.k === key; r.classList.toggle('on', on); r.querySelector('.sppick')?.setAttribute('aria-pressed', String(on)); }); };
     const wire = () => {
-      el.querySelectorAll('.sppick').forEach((b) => {
+      el.querySelectorAll('.sppick[data-kk]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = keptRows.find((x) => x.key === b.dataset.kk); if (k) { sfx('ui'); ui.toast?.(esc(t(k.why)), 4200); } }; });
+      el.querySelectorAll('.sppick:not([data-kk])').forEach((b) => {
         b.onclick = (e) => { e.stopPropagation(); if (rowEl(b.dataset.k)?.classList.contains('gone')) return; if (sel !== b.dataset.k) sfx('ui'); pick(b.dataset.k); };
         b.ondblclick = (e) => { e.stopPropagation(); e.preventDefault(); sellOne(b.dataset.k, { all: e.shiftKey }); };
         b.onkeydown = (e) => {
           if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); e.stopPropagation(); pick(b.dataset.k); sellOne(b.dataset.k, { all: e.shiftKey }); return; }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { // (up and down walk the list; a wide screen shows it in two columns)
-            const all = [...el.querySelectorAll('.sppick')], i = all.indexOf(b), cols = getComputedStyle($('.splist')).gridTemplateColumns.split(' ').length || 1;
+            const all = [...el.querySelectorAll('.sppick:not([data-kk])')], i = all.indexOf(b), cols = getComputedStyle($('.splist')).gridTemplateColumns.split(' ').length || 1;
             const j = i + (e.key === 'ArrowDown' ? cols : -cols); if (all[j]) { e.preventDefault(); e.stopPropagation(); all[j].focus(); pick(all[j].dataset.k); }
           }
         };

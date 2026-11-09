@@ -92,6 +92,7 @@ import { Interiors } from './interiors.js';
 import { GiantsQuest } from './giants.js';
 import { Vehicles } from './vehicles.js';
 import { MOUNTS, MOUNT_SKILL } from './mounts.js';
+import { disposeInfo } from './dispose.js';
 import { installToss } from './toss.js'; // Roy 29.10: throw an item on the ground by dragging it out of the satchel
 import { installExpPotion } from './exppotion.js'; // Roy 29.10: the EXP potion, double EXP for 30 minutes of play
 import { Portals } from './portals.js';
@@ -253,6 +254,7 @@ g.dropLoot = (id, n, x, z, special) => {
 };
 g.dropLoot.safe = true; // (interiors.js then leaves dropLoot alone)
 g.onLoot = (id, n) => give(id, n);
+ui.disposeWhy = (id) => { const i = disposeInfo(g.hero, id); return i.sell?.text || i.drop?.text || null; }; // Roy 10.11: why it cannot be sold or thrown, on the item's card (dispose.js)
 installToss(g, { autosave: () => autosave(), refresh: () => { if (ui.invOpen) ui.refreshInventory(invData()); syncHud(true); }, toast: (x, ms) => ui.toast(x, ms), t }); // (g.toss, g.tossLoot: toss.js)
 installExpPotion(g, { toast: (x, ms) => ui.toast(x, ms), sfx: (n) => audio.sfxPlay(n === 'potion' && audio.has?.('potion') === false ? 'pickup' : n), autosave: () => autosave(), syncHud: (f) => syncHud(f) }); // (g.expPotion, g.expMult)
 

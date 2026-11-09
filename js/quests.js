@@ -1122,6 +1122,7 @@ function findSpot(seed, cx, cz, r0, r1, o = {}) {
       const a = R() * TAU, r = r0 + (r1 - r0) * R();
       const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
       if (!T.inWorld(x, z) || !flatOK(x, z) || !clearOfPlaces(x, z, o.except)) continue;
+      if (o.claims && o.claims.some((c) => Math.hypot(c.x - x, c.z - z) < (c.r || 0) + 4)) continue; // Roy 10.11: not inside a building / scenery footprint another planner claimed
       if (o.coast && pass === 0) { const sd = T.coastDist(x, z); if (sd < 10 || sd > 55) continue; }
       if (pass === 0) { const h = T.heightAt(x, z), b = T.biomeAt(x, z, h); if (b === T.B.FOREST || b === T.B.PINE) continue; }
       return { x, z };
@@ -1137,6 +1138,8 @@ const EXTK = new Set(['ext', 'trial', 'sneak', 'job']);
 // the centre of a step's ground: a raw map point or a named place
 const centreOf = (s) => (s.uv ? fromUV(s.uv[0], s.uv[1]) : s.at && P(s.at) ? { x: P(s.at).x, z: P(s.at).z } : null);
 
+// Roy 10.11: a kill / collect goal is the ground round a place (its radius r), not one spot: the map draws it as a ring
+const areaOf = (s, turn) => !turn && s && (s.k === 'kill' || s.k === 'collect') && s.r > 0;
 export class Quests {
   constructor(g, saved) {
     this.g = g;
@@ -1250,6 +1253,14 @@ export class Quests {
     npc.questMark = m; npc.questSign = sign; npc.questLvl = 0;
   }
   refreshMarks() { for (const npc of this.g.villagers?.values?.() || []) if (npc.questHooked) this.markNpc(npc); this.g.ui?.setTracker?.(this.trackerRows()); }
+  // Roy 10.11: where `who` is for a map mark or the arrow: the live person when loaded, else the post he stands on (poi.js npcHome, deterministic), else the town
+  // (it was the live person or the town's middle: a mark that leapt a hundred metres whenever the town loaded or unloaded)
+  whereIs(who) {
+    const n = this.npcFor(who); if (n?.pos) return { x: n.pos.x, z: n.pos.z };
+    const S = this.g.poiTowns?.find((q) => q.id === who.place), h = S && this.g.npcHome?.(who.place, this.roleIn({ S }, who));
+    if (h) return h;
+    const pl = P(who.place); return pl ? { x: pl.x, z: pl.z } : null;
+  }
   npcFor(who) { for (const npc of this.g.villagers?.values?.() || []) if (this.isWho(npc, who)) return npc; return null; }
   // ------------------------------------------------------------ talking
   async talk(npc) {
@@ -1365,7 +1376,7 @@ export class Quests {
   spotKey(q, s) { const i = q.steps.indexOf(s); return i <= 0 ? q.id : q.id + ':' + i; }
   spotFor(q, s) {
     const key = this.spotKey(q, s);
-    if (this.spots[key]) return this.spots[key];
+    if (this.spots[key]) return this.keepClear(key, this.spots[key]);
     let at = null;
     if (s.from === 'prev') { const i = q.steps.indexOf(s); if (i > 0) at = this.spotFor(q, q.steps[i - 1]); }
     else at = centreOf(s);
@@ -1373,9 +1384,17 @@ export class Quests {
     const pl = s.at && !s.uv ? P(s.at) : null;
     const r0 = s.near && pl ? (pl.r || 40) * .5 + s.r0 : s.r0 ?? 0, r1 = s.near && pl ? (pl.r || 40) * .5 + s.r1 : s.r1 ?? 40;
     const seed = hashStr(key);
-    const sp = findSpot(seed + 7, at.x, at.z, r0, r1, { coast: s.coast, except: s.at }) || findSpot(seed + 99, at.x, at.z, r0, r1 * 1.6, { except: s.at });
+    const cl = this.g.claims; // (g.claims: the footprints the town / scenery planners hold; the same list on every build, so the spot is the same every time)
+    const sp = findSpot(seed + 7, at.x, at.z, r0, r1, { coast: s.coast, except: s.at, claims: cl }) || findSpot(seed + 99, at.x, at.z, r0, r1 * 1.6, { except: s.at, claims: cl });
     if (sp) this.spots[key] = { x: Math.round(sp.x * 10) / 10, z: Math.round(sp.z * 10) / 10 };
-    return this.spots[key] || null;
+    return this.spots[key] ? this.keepClear(key, this.spots[key]) : null;
+  }
+  // Roy 10.11 (the marked spot "is not there"): the wild trees keep off a quest's spot (a chest, a shrine, a lost thing), as they keep off
+  // every other planner's yard (chunks.reserve), once per spot; a chunk already built keeps what it has
+  keepClear(key, sp) {
+    const R = (this.cleared ||= new Set());
+    if (!R.has(key)) { R.add(key); try { this.g.world?.chunks?.reserve?.(sp.x, sp.z, 4.5); } catch { /* no world yet */ } }
+    return sp;
   }
   // where a visit step is reached: its spot when it has a ring, else the place itself
   visitAt(q, s) {
@@ -1614,13 +1633,13 @@ export class Quests {
     }
     if (s.k === 'chest' || s.k === 'use' || s.k === 'find') return this.spotFor(q, s);
     if (s.k === 'visit') return this.visitAt(q, s);
-    if (s.k === 'talk') { const n = this.npcFor(s.who); return n ? n.pos : pl(s.who.place); }
-    if (s.k === 'return') { const n = this.npcFor(q.giver); return n ? n.pos : pl(q.giver.place); }
+    if (s.k === 'talk') return this.whereIs(s.who);
+    if (s.k === 'return') return this.whereIs(q.giver);
     if (EXTK.has(s.k)) return this.ext[q.id]?.(s) || null;
     return null;
   }
   // where the one who sent V is waiting: the live villager if he is loaded, otherwise his town
-  giverAt(q) { const n = this.npcFor(q.giver); return n ? n.pos : P(q.giver.place) ? { x: P(q.giver.place).x, z: P(q.giver.place).z } : null; }
+  giverAt(q) { return this.whereIs(q.giver); }
   markTarget() {
     if (!this.follow || !this.tracked || !this.act[this.tracked]) return null;
     const q = BY[this.tracked];
@@ -1707,7 +1726,7 @@ export class Quests {
       // round 33: a quest under way shows on the map only as the followed goal, or once it leads to a person ('?')
       const turn = s?.k === 'return' || s?.k === 'talk';
       if (!on && !turn) continue;
-      out.push({ id: 'q_' + id, kind: turn ? 'qturn' : 'quest', x: tg.x, z: tg.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: on, qnext: on && this.guideOf(q) !== 'giver' });
+      out.push({ id: 'q_' + id, kind: turn ? 'qturn' : 'quest', x: tg.x, z: tg.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: on, qnext: on && this.guideOf(q) !== 'giver', ...(on && areaOf(q.steps[this.focusOf(q)], turn) ? { area: q.steps[this.focusOf(q)].r } : {}) });
     }
     if (this.follow && this.act[this.tracked] && this.guideOf(BY[this.tracked]) === 'giver') {
       const q = BY[this.tracked], at = this.giverAt(q);
@@ -1725,7 +1744,7 @@ export class Quests {
       const pl = P(q.giver.place); if (!pl || !g.discovered?.has(q.giver.place)) continue;
       const lock = false;
       const n = this.npcFor(q.giver), far = !me || Math.hypot(me.x - pl.x, me.z - pl.z) > 300;
-      const at = n && !n.hidden && n.pos ? n.pos : far ? pl : null, key = n && !n.hidden ? n.key || q.giver.place + ':' + q.id : q.giver.place;
+      const at = n && !n.hidden && n.pos ? n.pos : far ? this.whereIs(q.giver) || pl : null, key = n && !n.hidden ? n.key || q.giver.place + ':' + q.id : q.giver.place;
       if (!at || seen.has(key) || (!n && seen.has(q.giver.place))) continue;
       if (n && (n.questSign === '?' || n.questSign === 'wait')) continue; // her own open quest marks her already
       seen.add(key); seen.add(q.giver.place);

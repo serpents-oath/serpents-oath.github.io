@@ -16,6 +16,7 @@ import { save, localLoad } from './save.js';
 import * as CAT from './catalog.js';
 import { SKILLS, ITEMS } from './weapons.js';
 import { TIERS as POTION_TIERS, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
+import { surroundCanvas, SURR } from './mapsurround.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
 import { VIEW_YAW } from './view.js'; // the maps are turned by the camera's yaw (docs/orientation.md)
@@ -2112,7 +2113,7 @@ export function createUI(root) {
         </div>
         <div class="mapbody">
           <div class="mapview" tabindex="0" aria-label="${tx(UI.worldMap)}">
-            <div class="mapworld"><canvas class="mimg"></canvas><canvas class="mfog"></canvas></div>
+            <div class="mapworld"><canvas class="msurr" aria-hidden="true"></canvas><canvas class="mimg"></canvas><canvas class="mfog"></canvas></div>
             <div class="mapvig" aria-hidden="true"></div>
             <svg class="mapleads" aria-hidden="true"></svg>
             <div class="mapmarks"></div>
@@ -2129,7 +2130,7 @@ export function createUI(root) {
     root.appendChild(el);
     const M = map = {
       el, opts: { ...opts }, view: $('.mapview', el), world: $('.mapworld', el), img: $('.mimg', el), fog: $('.mfog', el),
-      marks: $('.mapmarks', el), pop: $('.mappop', el), iw: 1024, ih: 1024, s: 1, ox: 0, oy: 0, minS: 0.1, maxS: 8,
+      surr: $('.msurr', el), marks: $('.mapmarks', el), pop: $('.mappop', el), iw: 1024, ih: 1024, s: 1, ox: 0, oy: 0, minS: 0.1, maxS: 8,
       vw: 1, vh: 1, els: [], playerEl: null, nextEl: null, popFor: null, raf: 0, prevFocus, ready: false,
       ban: $('.nextban', el), ptr: $('.nextptr', el),
     };
@@ -2146,8 +2147,9 @@ export function createUI(root) {
       const r = view.getBoundingClientRect(); M.vw = r.width || 1; M.vh = r.height || 1;
       const prevMin = M.minS;
       M.minS = Math.min(M.vw / bbW(), M.vh / bbH()); M.maxS = Math.max(M.minS * 10, 4);
+      M.zmin = M.minS * (M.view.classList.contains('surr') ? SURR.zoomOut : 1); // Roy 10.11: the surround (mapsurround.js) can be seen below the fit; the map's own pan clamp stays
       if (!M.ready) return;
-      M.s = clamp(M.s * (M.minS / (prevMin || M.minS)), M.minS, M.maxS);
+      M.s = clamp(M.s * (M.minS / (prevMin || M.minS)), M.zmin, M.maxS);
     };
     const clampView = () => {
       const w = bbW() * M.s, hh = bbH() * M.s;
@@ -2158,6 +2160,7 @@ export function createUI(root) {
       M.raf = 0;
       M.world.style.transform = `translate(${M.ox + bbW() * M.s / 2}px,${M.oy + bbH() * M.s / 2}px) rotate(${VIEW_YAW}rad) scale(${M.s}) translate(${-M.iw / 2}px,${-M.ih / 2}px)`;
       M.world.style.width = M.iw + 'px'; M.world.style.height = M.ih + 'px';
+      for (const e of M.areas || []) { const d = e._r * M.iw * 2; e.style.cssText = `left:${e._u * M.iw}px;top:${e._v * M.ih}px;width:${d}px;height:${d}px;border-width:${Math.max(1.5, 3 / M.s).toFixed(2)}px`; }
       for (const e of M.els) { [e._x, e._y] = at(e._uv[0], e._uv[1]); e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`; }
       view.classList.toggle('far', M.s < M.minS * 1.6);
       view.classList.toggle('near', M.s > M.minS * 4);
@@ -2193,12 +2196,12 @@ export function createUI(root) {
     M.showXZ();
     M.apply = apply; M.schedule = schedule; M.layout = layout; M.clampView = clampView;
     const zoomAt = (px, py, f) => {
-      const ns = clamp(M.s * f, M.minS, M.maxS); if (ns === M.s) return;
+      const ns = clamp(M.s * f, M.zmin ?? M.minS, M.maxS); if (ns === M.s) return;
       M.ox = px - ((px - M.ox) * ns) / M.s; M.oy = py - ((py - M.oy) * ns) / M.s; M.s = ns; clampView(); schedule();
     };
     M.zoomAt = zoomAt;
     M.centerOn = (uv, s) => {
-      if (s) M.s = clamp(s, M.minS, M.maxS);
+      if (s) M.s = clamp(s, M.zmin ?? M.minS, M.maxS);
       const [sx, sy] = at(uv[0], uv[1]); M.ox += M.vw / 2 - sx; M.oy += M.vh / 2 - sy; clampView(); schedule();
     };
     el.__centerOn = (mk) => { if (mk?._uv) M.centerOn(mk._uv); }; // (the controller: a place chosen out of sight comes into the middle, gamepad.js)
@@ -2219,7 +2222,7 @@ export function createUI(root) {
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch && ptrs.size >= 2) {
         const [a, b] = [...ptrs.values()]; const r = view.getBoundingClientRect();
-        const ns = clamp((pinch.s * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d, M.minS, M.maxS);
+        const ns = clamp((pinch.s * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d, M.zmin ?? M.minS, M.maxS);
         const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
         const wx = (pinch.mx - pinch.ox) / pinch.s, wy = (pinch.my - pinch.oy) / pinch.s;
         M.s = ns; M.ox = mx - wx * ns; M.oy = my - wy * ns; clampView(); schedule(); return;
@@ -2314,7 +2317,21 @@ export function createUI(root) {
     const c = M.img;
     if (d) { const [w, hh] = dimsOf(d); M.iw = w || 1024; M.ih = hh || 1024; c.width = M.iw; c.height = M.ih; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(d, 0, 0, M.iw, M.ih); }
     else { c.width = M.iw; c.height = M.ih; const x = c.getContext('2d'); x.fillStyle = '#d8c9a3'; x.fillRect(0, 0, M.iw, M.ih); }
+    drawSurround(M, d);
     await drawFog(M);
+  }
+  // Roy 10.11 (bug C): the sea / land around the map, one cached canvas behind the picture (mapsurround.js); drawn from the map's own border
+  function drawSurround(M, d) {
+    const c = M.surr, view_ = M.view; if (!c) return;
+    const sk = (M.surrKey = (M.surrKey || 0) + 1);
+    if (!d) { c.width = 1; c.height = 1; c.style.display = 'none'; return; }
+    surroundCanvas(d, M.iw).then((cv) => {
+      if (map !== M || sk !== M.surrKey) return;
+      c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0);
+      const P = Math.round(SURR.pad * M.iw), full = M.iw + 2 * P;
+      view_.classList.add('surr'); c.style.cssText = `display:block;left:${-P}px;top:${-P}px;width:${full}px;height:${full}px`;
+      M.layout?.(); M.clampView?.(); M.schedule?.();
+    }).catch((e) => { c.width = 1; c.height = 1; c.style.display = 'none'; console.warn('map surround', e); });
   }
   async function drawFog(M) {
     const c = M.fog, d = await toDrawable(M.opts.fog);
@@ -2336,6 +2353,10 @@ export function createUI(root) {
   const MK_RANK = { city: 6, town: 5, home: 5, village: 4, landmark: 4, story: 4 };
   function renderMarkers(M) {
     M.marks.innerHTML = ''; M.els = []; M.nextEl = null;
+    // Roy 10.11 ("I get to the red mark and nothing is there"): a hunting / gathering goal is an AREA round the mark (quests.js `area`, metres): drawn as a ring
+    // in the map's own frame, so it turns and zooms with the picture
+    M.world.querySelectorAll('.marea').forEach((n) => n.remove()); M.areas = [];
+    { const b = M.opts.bounds; for (const m of M.opts.markers || []) if (m.area > 0 && b && m.x != null) { const e = h('<div class="marea" aria-hidden="true"></div>'); e._u = (m.x - b.x0) / (b.x1 - b.x0 || 1); e._v = (m.z - b.z0) / (b.z1 - b.z0 || 1); e._r = m.area / (b.x1 - b.x0 || 1); M.world.appendChild(e); M.areas.push(e); } }
     const add = (html, m, uv) => { const e = h(html); e._m = m; e._uv = uv; M.marks.appendChild(e); M.els.push(e); return e; };
     // later in the DOM = drawn on top: small pins first, then places, then the next destination
     const rank = (m) => (m.next ? 20 : m.active || m.tracked ? 10 : 0) + (MK_RANK[mkKind(m)] || 1);
@@ -3069,7 +3090,14 @@ export function createUI(root) {
   // detail pane used to hold, on one card that opens over the world beside the drawer, level with the item, never on the bag ----
   const itip = h('<div id="itemtip" class="tt4" role="tooltip" aria-hidden="true"></div>'); root.appendChild(itip);
   let tipFor = null, tipTimer = 0;
+  // Roy 10.11 (bug A): an item she can neither sell nor throw says WHY on its card (dispose.js, via main.js ui.disposeWhy)
   function itemTipHtml(e, all) {
+    const html = itemTipHtml0(e, all);
+    if (e.eq) return html;
+    let w = null; try { w = ui.disposeWhy?.(e.kind === 'item' ? e.o.id : e.id || e.o.id); } catch (x) { w = null; }
+    return w ? `${html}<p class="tt-foot warn tt-why">${ico('lock', 1)}<span>${tx(w)}</span></p>` : html;
+  }
+  function itemTipHtml0(e, all) {
     if (e.kind === 'item') return itemCardHtml(e);
     const o = e.o, lvl = heroLvl(), mount = e.cat === 'mount', r = mount ? 'common' : rarCls(e.rarity), wsec = e.src === 'weapon' || e.cat === 'shield';
     const cur = e.eq ? null : equippedLike(e, all), hand = handlingOf(e);
