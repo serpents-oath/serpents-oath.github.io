@@ -25,6 +25,10 @@ const TAU = Math.PI * 2, HP = Math.PI / 2;
 const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) % 99991; };
 const wrapA = (a) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 const faceTo = (fx, fz, tx, tz) => Math.atan2(tx - fx, tz - fz);
+// Roy (city53): "temples that sometimes come out at strange, unclear angles". A temple or any landmark building of a walled town is turned to
+// the nearest quarter turn of the town's grid (the agora's axis, the line of its main road), the way a planned Greek town sets its buildings;
+// where the town has no agora (a village) the angle is left as it was
+const squareTo = (S, ry) => { const a = S?.ago?.a; return a == null ? ry : Math.round((ry + a) / HP) * HP - a; };
 // a local (x, z) offset turned by a prop's rotation.y (props face +z)
 const turn = (x, z, a) => [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)];
 const SETTLE = new Set(['city', 'town', 'village', 'home']);
@@ -140,7 +144,8 @@ function put(ctx, S, type, args, rad, r0, r1, o = {}) {
     const d = r0 + (r1 - r0) * (o.inner ? R() : Math.sqrt(R()));
     const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (!fits(ctx, x, z, rad, o)) continue;
-    const ry = o.ry != null ? o.ry : o.away ? faceTo(cx, cz, x, z) : faceTo(x, z, cx, cz) + (R() - .5) * (o.jit ?? .3);
+    let ry = o.ry != null ? o.ry : o.away ? faceTo(cx, cz, x, z) : faceTo(x, z, cx, cz) + (R() - .5) * (o.jit ?? .3);
+    if (o.square) ry = squareTo(S, ry);
     return addLot(ctx, S, { type, args, x, z, ry, rad, ...(o.lot || {}) });
   }
   return null;
@@ -209,17 +214,17 @@ function wakeStone(g, ws, quiet = false) {
 // the agora, an avenue, a harbour with ships, a canal with bridges. Towns not listed get a plan drawn from their id.
 // big: 2 promotes a village to a walled port town (layout only: shops, folk and waystones stay as they were).
 const PLAN = {
-  athenai: { size: 1, shape: [.08, .05], streets: 'radial', acro: 'rock', theatre: true, agora: 24, stalls: 14, stoa: 2, avenue: true, trees: 1.3, crowd: 110, canal: true },
-  piraeus: { big: 2, size: .95, shape: [.04, .03], streets: 'grid', grid: 21, harbour: 3, sheds: true, agora: 14, stalls: 8, stoa: 1, crowd: 70 },
-  korinthos: { size: .95, shape: [.18, .06], streets: 'organic', acro: 'citadelRock', theatre: true, agora: 18, stalls: 10, stoa: 1, podium: true, crowd: 80 },
-  thebai: { size: .88, shape: [.25, .04], streets: 'radial', acro: 'citadelRock', agora: 15, stalls: 8, canal: true, crowd: 70 },
-  delphoi: { size: .9, shape: [.12, .1], streets: 'organic', theatre: true, podium: true, agora: 12, stalls: 6, trees: 1.6, crowd: 45 },
-  larisa: { size: .92, shape: [.06, .08], streets: 'grid', grid: 25, agora: 16, stalls: 9, canal: true, crowd: 60 },
-  sparta: { size: .8, shape: [.14, .1], streets: 'organic', sparse: true, agora: 17, stalls: 8, podium: true, trees: 2, crowd: 55 },
-  knossos: { size: .9, shape: [.1, .07], streets: 'organic', harbour: 2, agora: 14, stalls: 8, podium: true, crowd: 60 },
-  rhodos: { size: .95, shape: [.05, .04], streets: 'grid', grid: 20, harbour: 3, colossus: true, theatre: true, agora: 15, stalls: 9, stoa: 1, crowd: 75 },
-  pella: { size: .9, shape: [.12, .03], streets: 'grid', grid: 24, harbour: 2, avenue: true, agora: 17, stalls: 9, stoa: 1, crowd: 65 },
-  mytilene: { big: 2, size: .92, shape: [.2, .06], streets: 'organic', harbour: 2, agora: 12, stalls: 6, crowd: 45 },
+  athenai: { terraces: 1, size: 1, shape: [.08, .05], streets: 'radial', acro: 'rock', theatre: true, agora: 24, stalls: 14, stoa: 2, avenue: true, trees: 1.3, crowd: 110, canal: true },
+  piraeus: { terraces: 1, big: 2, size: .95, shape: [.04, .03], streets: 'grid', grid: 21, harbour: 3, sheds: true, agora: 14, stalls: 8, stoa: 1, crowd: 70 },
+  korinthos: { terraces: 1, size: .95, shape: [.18, .06], streets: 'organic', acro: 'citadelRock', theatre: true, agora: 18, stalls: 10, stoa: 1, podium: true, crowd: 80 },
+  thebai: { terraces: 1, size: .88, shape: [.25, .04], streets: 'radial', acro: 'citadelRock', agora: 15, stalls: 8, canal: true, crowd: 70 },
+  delphoi: { terraces: 2, size: .9, shape: [.12, .1], streets: 'organic', theatre: true, podium: true, agora: 12, stalls: 6, trees: 1.6, crowd: 45 },
+  larisa: { terraces: 1, size: .92, shape: [.06, .08], streets: 'grid', grid: 25, agora: 16, stalls: 9, canal: true, crowd: 60 },
+  sparta: { terraces: 1, size: .8, shape: [.14, .1], streets: 'organic', sparse: true, agora: 17, stalls: 8, podium: true, trees: 2, crowd: 55 },
+  knossos: { terraces: 2, size: .9, shape: [.1, .07], streets: 'organic', harbour: 2, agora: 14, stalls: 8, podium: true, crowd: 60 },
+  rhodos: { terraces: 2, size: .95, shape: [.05, .04], streets: 'grid', grid: 20, harbour: 3, colossus: true, theatre: true, agora: 15, stalls: 9, stoa: 1, crowd: 75 },
+  pella: { terraces: 1, size: .9, shape: [.12, .03], streets: 'grid', grid: 24, harbour: 2, avenue: true, agora: 17, stalls: 9, stoa: 1, crowd: 65 },
+  mytilene: { terraces: 1, big: 2, size: .92, shape: [.2, .06], streets: 'organic', harbour: 2, agora: 12, stalls: 6, crowd: 45 },
   elaia: { size: .9, shape: [0, 0], streets: 'radial', harbour: 2, stalls: 4, crowd: 45 },
 };
 function planOf(p) {
@@ -360,9 +365,9 @@ function planSettlement(ctx, p) {
   for (let i = 0; i < big + 2; i++) put(ctx, S, 'lampPost', [lampKind], .8, plazaR - 1.5, plazaR + .8, { ...P, gap: 2.5, lot: { lampR: 16 } });
   // every town keeps a priest: at a wayside shrine in a village, at the steps of a temple you can walk into in a walled town
   const shrine = walled ? null : put(ctx, S, 'shrine', [1 + Math.floor(R() * 3)], 2.0, plazaR + 1, plazaR + 12, { road: 3, step: 2 });
-  const temple = walled ? put(ctx, S, 'townTemple', [1 + hashStr(p.id) % 3, tintOf(S)], 9.5, plazaR + 11, plazaR + 24, { road: 4, step: 2.4, tries: 60 }) : null;
+  const temple = walled ? put(ctx, S, 'townTemple', [1 + hashStr(p.id) % 3, tintOf(S)], 9.5, plazaR + 11, plazaR + 24, { road: 4, step: 2.4, tries: 60, square: true }) : null;
   if (temple) { S.temple = temple; T.addPave({ x: temple.x + Math.sin(temple.ry) * 10, z: temple.z + Math.cos(temple.ry) * 10, r: 4.5 }); }
-  const forge = (big >= 2 || p.id === 'hephaistia' || p.id === 'dion') ? put(ctx, S, 'forge', [], 2.6, plazaR + 2, plazaR + 14, { road: 3, step: 2 }) : null;
+  const forge = (big >= 2 || p.id === 'hephaistia' || p.id === 'dion') ? put(ctx, S, 'forge', [], 2.6, plazaR + 2, plazaR + 14, { road: 3, step: 2, square: true }) : null;
   const fire = (big === 1) ? put(ctx, S, 'campfire', [], 2.0, plazaR + 2, plazaR + 9, { road: 3, step: 2 }) : null;
   // --- houses, from the square outwards
   const nHouse = walled ? 0 : 14;
@@ -477,6 +482,7 @@ function planCity(ctx, S) {
   const g = ctx.g, p = S.p, R = PR.rng(hashStr(p.id) + 77), cx = S.cx, cz = S.cz, tint = tintOf(S);
   const Rw = S.Rw = wallShape(S), seed = 1 + hashStr(p.id) % 3, rwA = S.rwA, rwAt = S.rwAt, Rmax = S.p.r * (S.plan.size ?? .92);
   const keep = []; // keep-out circles for walls and streets: acropolis, citadel, theatre
+  if (S.temple) keep.push({ x: S.temple.x, z: S.temple.z, r: 10.5 }); // (Roy, city53: Pella's and Delphi's citadel was built over the temple, its door inside the keep)
   const kept = (x, z, r) => keep.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r);
   S.keep = keep;
   g.world.chunks.reserve(cx, cz, Rmax + 3);
@@ -517,14 +523,14 @@ function planCity(ctx, S) {
     let best = null, bh = -Infinity;
     for (let k = 0; k < 70; k++) {
       const a = R() * TAU, d = Rw * .5 + R() * (Rw * .5 - 22), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-      if (gates.some((q) => Math.hypot(q.x - x, q.z - z) < 34) || T.roadAt(x, z) < 22 || ctx.claimed(x, z, 20) || !groundOK(x, z, 12, 6)) continue;
+      if (gates.some((q) => Math.hypot(q.x - x, q.z - z) < 34) || T.roadAt(x, z) < 22 || ctx.claimed(x, z, 20) || !groundOK(x, z, 12, 6) || kept(x, z, 17)) continue; // (kept: not on a terrace, the theatre or the podium temple)
       if (canal && canalDist(canal, x, z) < 26) continue;
       const h = T.heightAt(x, z) + R() * 2; if (h > bh) { bh = h; best = [x, z]; }
     }
     if (best) {
       const [x, z] = best, h = T.heightAt(x, z) + .3;
       T.addFlat(x, z, 16, 10, h);
-      S.citadel = addLot(ctx, S, { type: 'citadel', args: [seed, tint], x, z, ry: faceTo(x, z, cx, cz), rad: 18, noPad: true, cost: COST.citadel, lampR: 18 });
+      S.citadel = addLot(ctx, S, { type: 'citadel', args: [seed, tint], x, z, ry: squareTo(S, faceTo(x, z, cx, cz)), rad: 18, noPad: true, cost: COST.citadel, lampR: 18 });
       keep.push({ x, z, r: 21 });
       T.addPave({ x: x + Math.sin(S.citadel.ry) * 16, z: z + Math.cos(S.citadel.ry) * 16, r: 5 });
     }
@@ -777,16 +783,22 @@ function planHigh(ctx, S, gates, canal, keep, seed, tint) {
   const R = PR.rng(hashStr(S.id) + 91), cx = S.cx, cz = S.cz, big = mode === 'rock';
   const rr = big ? 23 : 17, h = big ? 12 : 8.5, stairL = h / .62, foot = rr * 1.2;
   let best = null, bh = -Infinity;
-  // on the town's edge (the wall runs up to the rock and on from it), its stair climbing along the slope, not at the square
+  // on the town's edge (the wall runs up to the rock and on from it), its stair climbing along the slope, not at the square. Roy (city53):
+  // the rock is climbed now, so its stair is turned to the quarter turn of the town's grid that looks most towards the game's camera (the
+  // south-east, yaw PI/4): she climbs away from it, the stair face-on, not up behind the rock
+  const camA = Math.PI / 4, quarter = squareTo(S, camA), facing = [0, 1, 2, 3].map((j) => quarter + j * HP).sort((p, q) => Math.cos(q - camA) - Math.cos(p - camA)); // (the others only where it does not fit)
   for (let k = 0; k < 220; k++) {
     const a = R() * TAU, rw = S.rwA(a), d = S.plazaR + foot + 6 + R() * Math.max(0, rw - foot * .45 - S.plazaR - foot - 6);
-    const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, ry = faceTo(x, z, cx, cz) + (R() < .5 ? 1 : -1) * (.75 + R() * .5);
+    const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     if (gates.some((q) => Math.hypot(q.x - x, q.z - z) < foot + 14) || (canal && canalDist(canal, x, z) < foot + 6)) continue;
-    if (!rectFits(ctx, x, z, ry, foot, foot, { road: 6, maxStep: 14, step: 5, pave: false, gap: .5 })) continue;
-    const [sx, sz] = turn(0, rr + stairL / 2 + 1, ry);
-    if (!rectFits(ctx, x + sx, z + sz, ry, 5.5, stairL / 2 + 1, { road: 3, maxStep: 8, pave: false, gap: .5 })) continue;
-    const [tx, tz] = turn(0, rr * 1.02 + stairL + 3, ry); if (Math.hypot(x + tx - cx, z + tz - cz) > S.rwA(Math.atan2(z + tz - cz, x + tx - cx)) - 8) continue; // the stair's foot inside the walls
-    const hh = T.heightAt(x, z) + R() * 3; if (hh > bh) { bh = hh; best = [x, z, ry]; }
+    for (const ry of facing) {
+      if (!rectFits(ctx, x, z, ry, foot, foot, { road: 6, maxStep: 14, step: 5, pave: false, gap: .5 })) continue;
+      const [sx, sz] = turn(0, rr + stairL / 2 + 1, ry);
+      if (!rectFits(ctx, x + sx, z + sz, ry, 5.5, stairL / 2 + 1, { road: 3, maxStep: 8, pave: false, gap: .5 })) continue;
+      const [tx, tz] = turn(0, rr * 1.02 + stairL + 3, ry); if (Math.hypot(x + tx - cx, z + tz - cz) > S.rwA(Math.atan2(z + tz - cz, x + tx - cx)) - 8) continue; // the stair's foot inside the walls
+      const hh = T.heightAt(x, z) + R() * 3 + 8 * Math.cos(ry - camA); if (hh > bh) { bh = hh; best = [x, z, ry]; } // (a stair facing the camera is worth 8 m of height)
+      break;
+    }
   }
   if (!best) return;
   const [x, z, ry] = best, base = Math.max(1.4, T.heightAt(x, z));
@@ -799,7 +811,9 @@ function planHigh(ctx, S, gates, canal, keep, seed, tint) {
   keep.push({ x, z, r: foot + 3 });
   const [sx, sz] = at(0, rr + stairL / 2 + 1); blockRect(ctx, sx, sz, ry, 5.6, stairL / 2 + 1); keep.push({ x: sx, z: sz, r: 6 });
   const [fx, fz] = at(0, rr * 1.02 + stairL + 4); T.addPave({ x: fx, z: fz, r: 6.5 });
-  const top = base + h, onTop = (type, args, lx, lz, dry = 0, s = 1, cost = 3) => { const [px, pz] = at(lx, lz); const l = { type, args, x: px, z: pz, y: top, ry: ry + dry, s, rad: 2, cost, noCol: true }; S.high.push(l); return l; };
+  const top = base + h;
+  rockDecks(x, z, ry, base, rr, h, seed);
+  const onTop = (type, args, lx, lz, dry = 0, s = 1, cost = 3) => { const [px, pz] = at(lx, lz); const l = { type, args, x: px, z: pz, y: top, ry: ry + dry, s, rad: 2, cost }; S.high.push(l); return l; };
   if (big) {
     // the Parthenon, a small Ionic temple either side and olive trees and cypresses on the rock
     S.acropolis = onTop('acropolis', [], -2, -4, 0, 1.1, COST.acropolis);
@@ -820,12 +834,39 @@ function stoaFloor(l) {
   l.y = base;
   T.addDeck({ x: l.x, z: l.z, hw: hl + .6, hd: 4.6, rot: -l.ry, step: true, y: (lz, lx) => base + (Math.abs(lx ?? 0) <= hl + .3 && Math.abs(lz) <= 4.3 ? .6 : .3) });
 }
+// Roy (city53): the rock's stair and crown are walked. The crown is a disc deck inside its wall, the landing and the stair's treads a step
+// deck (every tread .4 m or less, so she steps up it as up a road stair), all from citykit.js acroGeo (the numbers the mesh and its colliders use)
+function rockDecks(x, z, ry, base, rr, h, seed) {
+  const A = CK.acroGeo(rr, h, seed), top = base + h, zlo = rr * .7, zhi = A.z0 + A.L, zc = (zlo + zhi) / 2, [dx, dz] = turn(0, zc, ry);
+  T.addDeck({ x, z, hw: rr * 1.15, hd: rr * 1.15, rot: -ry, y: (lz, lx) => (Math.hypot(lx, lz) <= A.crown(Math.atan2(lz, lx)) && !(Math.abs(lx) < A.W / 2 && lz >= zlo) ? top : null) }); // (the stair's corridor is the step deck's: a plain deck's edge in it is a .4 m rise she may not step)
+  const Ls = A.L / A.n;
+  T.addDeck({ x: x + dx, z: z + dz, hw: A.W / 2 + .04, hd: (zhi - zlo) / 2, rot: -ry, step: true, y: (lz) => { const zz = zc + lz; return zz < A.z0 ? top : base + (Math.min(A.n - 1, Math.max(0, Math.floor((zhi - zz) / Ls))) + 1) * h / A.n; } });
+}
+// a podium's platform and stair (citykit.js podiumGeo): the platform a deck, the stair's treads a step deck
+function podiumDecks(x, z, ry, base, w, d, h) {
+  const G = CK.podiumGeo(w, d, h), top = base + G.top, [dx, dz] = turn(0, d / 2 + G.L / 2, ry);
+  T.addDeck({ x, z, hw: w / 2 + .2, hd: d / 2 + .2, rot: -ry, y: () => top });
+  T.addDeck({ x: x + dx, z: z + dz, hw: G.tw / 2, hd: G.L / 2, rot: -ry, step: true, y: (lz) => base + (Math.min(G.n - 1, Math.max(0, Math.floor((G.L / 2 - lz) / G.tread))) + 1) * G.top / G.n });
+}
+// a terrace's rings and flights (citykit.js terraceGeo): a ring a deck with the next level and the flight up to it cut out (a deck found
+// first wins, and the step decks are looked at last), every flight a step deck of its own
+function terraceDecks(x, z, ry, base, n, w, d) {
+  const G = CK.terraceGeo(n, w, d), { lv, run, SW, nS, SH, TR } = G;
+  for (let k = 0; k < n; k++) {
+    const L = lv[k], N = lv[k + 1];
+    T.addDeck({ x, z, hw: L.hw, hd: L.hd, rot: -ry, y: (lz, lx) => (N && ((Math.abs(lx) < N.hw && Math.abs(lz) < N.hd) || (Math.abs(lx) <= SW / 2 + .02 && lz >= N.hd - .02 && lz <= N.hd + run + .02)) ? null : base + L.y) });
+    // (the flight a hair wider and longer than the ring's cut-out round it, .04 m, so no sliver of bare ground is left between them: she would
+    // fall into it, 1.6 m below the ring, and not climb out)
+    const yb = k ? lv[k - 1].y : 0, [fx, fz] = turn(0, L.hd + run / 2 + .04, ry);
+    T.addDeck({ x: x + fx, z: z + fz, hw: SW / 2 + .04, hd: run / 2 + .04, rot: -ry, step: true, y: (lz) => base + yb + (Math.min(nS - 1, Math.max(0, Math.floor((run / 2 - .04 - lz) / TR))) + 1) * SH });
+  }
+}
 // stoas on the agora, a theatre (against the acropolis rock when there is one) and a great temple on a podium
 function planCivic(ctx, S, gates, canal, keep, tint) {
   const R = PR.rng(hashStr(S.id) + 93), cx = S.cx, cz = S.cz, P = S.plan;
   const away = (x, z, r) => gates.some((q) => Math.hypot(q.x - x, q.z - z) < r + 12) || (canal && canalDist(canal, x, z) < r + 5) || keep.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r);
   for (let i = S.ago ? 99 : 0; i < (P.stoa || 0); i++) for (let k = 0; k < 60; k++) {
-    const a = R() * TAU, len = 22 + Math.floor(R() * 3) * 4, d = S.plazaR + 7 + R() * 6, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, ry = faceTo(x, z, cx, cz);
+    const a = R() * TAU, len = 22 + Math.floor(R() * 3) * 4, d = S.plazaR + 7 + R() * 6, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, ry = squareTo(S, faceTo(x, z, cx, cz));
     if (away(x, z, 6) || !rectFits(ctx, x, z, ry, len / 2 + .8, 4.8, { road: 3.5, step: 3 })) continue;
     stoaFloor(addLot(ctx, S, { type: 'stoa', args: [len, 1 + i, tint], x, z, ry, rad: 4.6, pad: len / 2, fall: 4 }));
     blockRect(ctx, x, z, ry, len / 2 + .8, 4.8); T.addPave({ x: x + Math.sin(ry) * 5.5, z: z + Math.cos(ry) * 5.5, r: 4 });
@@ -834,16 +875,17 @@ function planCivic(ctx, S, gates, canal, keep, tint) {
   if (P.theatre) {
     // the theatre's box: the cavea reaches 21 m behind its centre, the stage 11 m in front; skene to the town or away from the rock
     const tryAt = (x, z, ry) => { const [ox, oz] = turn(0, -5, ry); return !away(x + ox, z + oz, 16) && rectFits(ctx, x + ox, z + oz, ry, 21.5, 16.5, { road: 4.5, maxStep: 4.5, step: 4 }); };
+    const sq = (x, z, ry) => squareTo(S, ry); // (square to the town's grid: tried at that angle)
     let spot = null;
     if (S.highAt) {
       const H = S.highAt;
       for (const da of [1.35, -1.35, 1.75, -1.75, 2.2, -2.2, .95, -.95]) {
-        const a = H.ry + da, d = H.foot + 23; const x = H.x + Math.sin(a) * d, z = H.z + Math.cos(a) * d, ry = faceTo(H.x, H.z, x, z);
+        const a = H.ry + da, d = H.foot + 23; const x = H.x + Math.sin(a) * d, z = H.z + Math.cos(a) * d, ry = sq(x, z, faceTo(H.x, H.z, x, z));
         if (tryAt(x, z, ry)) { spot = [x, z, ry]; break; }
       }
     }
     for (let k = 0; k < 90 && !spot; k++) {
-      const a = R() * TAU, rw = S.rwA ? S.rwA(a) : S.r, d = S.plazaR + 26 + R() * Math.max(1, rw - S.plazaR - 52), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, ry = faceTo(x, z, cx, cz);
+      const a = R() * TAU, rw = S.rwA ? S.rwA(a) : S.r, d = S.plazaR + 26 + R() * Math.max(1, rw - S.plazaR - 52), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, ry = sq(x, z, faceTo(x, z, cx, cz));
       if (tryAt(x, z, ry)) spot = [x, z, ry];
     }
     if (spot) {
@@ -853,19 +895,36 @@ function planCivic(ctx, S, gates, canal, keep, tint) {
       S.theatre = { x, z, ry };
     }
   }
-  if (P.podium) for (let k = 0; k < 90; k++) {
-    const a = R() * TAU, rw = S.rwA ? S.rwA(a) : S.r, d = S.plazaR + 22 + R() * Math.max(1, rw - S.plazaR - 46), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, ry = faceTo(x, z, cx, cz);
+  const RP = PR.rng(hashStr(S.id) + 95); // (its own stream: the theatre's tries do not move it)
+  if (P.podium) for (let k = 0; k < 220; k++) {
+    const a = RP() * TAU, rw = S.rwA ? S.rwA(a) : S.r, d = S.plazaR + 22 + RP() * Math.max(1, rw - S.plazaR - 46), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, ry = squareTo(S, faceTo(x, z, cx, cz));
     const [ox, oz] = turn(0, 2, ry);
-    if (away(x, z, 16) || !rectFits(ctx, x + ox, z + oz, ry, 9.5, 18.5, { road: 4, maxStep: 3, step: 3.5 })) continue;
+    if (away(x, z, 16) || !rectFits(ctx, x + ox, z + oz, ry, 9.5, 18.5, { road: 4, maxStep: k < 110 ? 3 : 5, step: 3.5 })) continue;
     const y = T.heightAt(x, z), seed2 = 1 + (hashStr(S.id) + 1) % 3;
     // level under the whole podium and its stair (round 19: one 12 m disc left the corners and the stair's foot on the slope)
     for (const v of [0, -9, 9, 16]) { const [u, w] = turn(0, v, ry); T.addFlat(x + u, z + w, v ? 11 : 12, 6, y); }
     addLot(ctx, S, { type: 'podium', args: [17, 30, 3, seed2], x, z, y, ry, rad: 5, noPad: true });
-    const tl = { type: 'townTemple', args: [seed2, tint], x, z, y: y + 3.1, ry, rad: 2, cost: 4, noCol: true }; S.lots.push(tl);
+    podiumDecks(x, z, ry, y, 17, 30, 3);
+    const tl = { type: 'townTemple', args: [seed2, tint], x, z, y: y + CK.podiumGeo(17, 30, 3).top, ry, rad: 2, cost: 4 }; S.lots.push(tl);
     blockRect(ctx, x + ox, z + oz, ry, 9.5, 18.5); keep.push({ x, z, r: 15 });
     for (const sx of [-1, 1]) { const [tx, tz] = turn(sx * 12.5, 15, ry); if (fits(ctx, tx, tz, 1, { road: 2, step: 3 })) { S.trees.push({ k: 'cypress', x: tx, z: tz, s: 1 }); ctx.addLot({ x: tx, z: tz, rad: 1, type: 'tree' }); } }
     const [ax, az] = turn(0, 24, ry); if (PR.PROPS.altar && fits(ctx, x + ax, z + az, 3.4, { road: 2, step: 3 })) addLot(ctx, S, { type: 'altar', args: [1], x: x + ax, z: z + az, ry, rad: 3.4, lampR: 12 });
     S.podium = { x, z, ry };
+    break;
+  }
+  // Roy (city53): stepped garden terraces of three levels with a flight of stairs up each, climbed tread by tread (terraceDecks)
+  for (let i = 0, RT = PR.rng(hashStr(S.id) + 191); i < (P.terraces || 0); i++) for (let k = 0; k < 260; k++) {
+    const a = RT() * TAU, rw = S.rwA ? S.rwA(a) : S.r, d = S.plazaR + 14 + RT() * Math.max(1, rw - S.plazaR - 28), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, ry = squareTo(S, faceTo(x, z, cx, cz));
+    const [NL, TW0, TD0] = k < 170 ? [3, 24, 18] : [2, 18, 13], // (a smaller two-level terrace where the walls are tight: Delphi)
+       G = CK.terraceGeo(NL, TW0, TD0), [ox, oz] = turn(0, G.run / 2, ry);
+    if (away(x, z, 16) || !rectFits(ctx, x + ox, z + oz, ry, TW0 / 2 + 2, TD0 / 2 + G.run / 2 + 2, { road: 4, maxStep: k < 130 ? 4.5 : 7, step: 3.5, gap: .5 })) continue; // (the steeper towns, Delphi, on the later tries)
+    const y = Math.max(1.4, T.heightAt(x, z));
+    for (const u of [-9, -3, 3, 9]) for (const v of [-6, 0, 6, 12]) { const [fx, fz] = turn(u, v, ry); T.addFlat(x + fx, z + fz, 6.5, 6, y); }
+    addLot(ctx, S, { type: 'terrace', args: [NL, TW0, TD0, 1 + (hashStr(S.id) + i) % 3], x, z, y, ry, rad: 15, noPad: true, lampR: 16 });
+    terraceDecks(x, z, ry, y, NL, TW0, TD0);
+    blockRect(ctx, x + ox, z + oz, ry, TW0 / 2 + 1.5, TD0 / 2 + G.run / 2 + 1.5); keep.push({ x, z, r: 16 });
+    T.addPave({ x: x + Math.sin(ry) * (TD0 / 2 + G.run + 3), z: z + Math.cos(ry) * (TD0 / 2 + G.run + 3), r: 4 });
+    (S.terraces ||= []).push({ x, z, ry, y, n: NL, w: TW0, d: TD0 });
     break;
   }
   // statues of gods and heroes round the agora (cities and the bigger towns)
@@ -2023,6 +2082,7 @@ function tradeSign(role) {
   const bk = bd.clone(); bk.position.z = -.03; bk.rotation.y = Math.PI; hb.add(bk); // painted on both faces
   return g;
 }
+const SHOP_CANOPY = new Set(['weaponsmith', 'trader', 'alchemist', 'crafter']); // (Roy, city53: the keepers who stand in the open get a striped canopy; a stall, a forge's smith and the temple have their own)
 const badgeMat = {}, _sv = new THREE.Vector3();
 function badgeSprite(role) {
   const tex = badgeMat[role] || (badgeMat[role] = (() => { const t = new THREE.CanvasTexture(tradeBadge(role)); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return new THREE.SpriteMaterial({ map: t, fog: false, depthWrite: false, depthTest: false, transparent: true }); })()); // seen through awnings and roofs
@@ -2227,6 +2287,9 @@ function planFolk(S) {
     const i = count[role] = (count[role] ?? -1) + 1;
     return { id: S.id + '_' + role + i, role, i, k, seed: base * 7 + k * 131 + 11, nightOut: SHOP_ROLES.has(role) || role === 'acolyte' || role === 'fisher' || (role === 'villager' && i < 2) || role === 'guard' };
   });
+  // Roy (city53): online only, the citizens who only stand about (the plain villagers: no trade, no errand, one line) are 60% fewer; the
+  // first one stays (the quests' hook, quests.js isWho) and every trade, keeper, guard and quest giver is untouched. The campaign keeps all.
+  if (isOnline()) { const m = S.folk.filter((f) => f.role === 'villager').length, keep = Math.max(1, Math.round(m * .4)); S.folk = S.folk.filter((f) => f.role !== 'villager' || f.i < keep); }
 }
 
 class Townsfolk {
@@ -2266,7 +2329,7 @@ class Townsfolk {
   dress(npc, at) {
     const S = npc.S, inside = npc.role === 'priest' && !!S.templeDoor, deco = npc.deco = new THREE.Group();
     const [sx, sz] = turn(inside ? 2.8 : -1.8, inside ? .4 : 1.5, at.ry || 0); // out front, by her left hand
-    const sg = npc.sign = tradeSign(npc.role); sg.position.set(at.x + sx, this.g.world.ground(at.x + sx, at.z + sz), at.z + sz); sg.rotation.y = at.ry || 0; deco.add(sg); sg.updateMatrixWorld(true);
+    const sg = npc.sign = CK.makeShopFront(signTexture(npc.role), ROLE_COLOR[npc.role] || '#b42a2a', !inside && SHOP_CANOPY.has(npc.role) ? 1 : 0); sg.position.set(at.x + sx, this.g.world.ground(at.x + sx, at.z + sz), at.z + sz); sg.rotation.y = at.ry || 0; deco.add(sg); sg.updateMatrixWorld(true);
     npc.badge = badgeSprite(npc.role);
     npc.badgeY = inside ? this.g.world.ground(at.x, at.z) + 4.2 : 2.75;
     if (inside) { npc.inside = true; this.hide(npc, true); npc.mode = 'inside'; npc.badge.position.set(at.x, npc.badgeY, at.z); npc.badge.scale.setScalar(1); deco.add(npc.badge); }
