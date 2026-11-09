@@ -12,6 +12,7 @@ import { padOn, setPad, pollPad, padArmed, onPadAuto, rumble } from './gamepad.j
 import { bindPadWindows, glyph as padGlyph } from './padui.js';
 import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad, CTL_TEXT } from './controls.js'; // Roy 31.10: mouse / keyboard only / controller
 import * as T from './terrain.js';
+import { HC, makeHadesCam, hadesStep } from './camhades.js'; // Roy 09.11: the Hades-style follow camera (docs/camera_hades.md); cameraStyle 'classic' skips it
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
 import { input, initInput, moveVector, consume, clearEdges, buildTouch, held, pressEdge } from './input.js';
@@ -646,11 +647,26 @@ function followTarget() {
   if (F) { g.cam.tLook.set(F.x, F.y, F.z); g.cam.tPos.copy(g.cam.tLook).add(followOffset(g.cam.yawCur)); return; }
   const p = followPos(), A = g.cam.anchor;
   if (A) g.cam.tLook.set(A.x, Math.max(g.player.pos.y, g.world.realm ? -1e9 : g.world.ground?.(A.x, A.z) ?? -1e9) + .8, A.z); // the free camera (camLock off): its own spot
+  else if (HADES.on) g.cam.tLook.set(HADES.s.outX, HADES.s.outY, HADES.s.outZ);
   else g.cam.tLook.set(p.x, (g.player.pos.y) + .8, p.z);
   g.cam.tPos.copy(g.cam.tLook).add(camOffset(g.cam.yawCur));
 }
+// Hades-style follow (camhades.js): HADES.s is the smoothed look point, stepped once a frame (hadesTick) while she exists, in any mode, so it is
+// already beside her when a scene ends. HADES.on: this frame's follow target comes from it (not in classic style, at a grave or with the free camera)
+HC.EDGE_HALF = T.HALF;
+const HADES = { s: makeHadesCam(), on: false, o: { snap: false, ahead: true, edge: true, cs: 0, cx: 0, cy: 0 } }; // (o: the options, reused each frame)
+function hadesTick(dt, snap) {
+  const p = g.player; if (!p) { HADES.on = false; return; }
+  const q = followPos(), realm = !!g.world.realm;
+  HADES.on = pref('cameraStyle') === 'hades' && !g.cam.focus && !g.cam.anchor;
+  const O = HADES.o, cs = pref('camLook'), look = cs > 0 && !reduceMotion && !snap && g.state === 'play' && !g.paused && !g.cutscene && !input.touch && ctlMode() === 'mouse' && input.mouseIn && input.overCanvas && !(ui.speaker && ui.speaker !== 'none') && !document.querySelector('#ui > .overlay:not(.hidden), #ui > .kbov:not(.hidden)');
+  O.snap = snap; O.ahead = !reduceMotion && !g.cutscene; O.edge = !realm; O.cs = look ? cs : 0;
+  if (look) { O.cx = (input.mx / innerWidth) * 2 - 1; O.cy = (input.my / innerHeight) * 2 - 1; } else { O.cx = O.cy = 0; }
+  hadesStep(HADES.s, q.x, p.pos.y + .8, q.z, g.cam.yawCur, dt, O);
+}
+g.hades = HADES; // (tests/camera_hades.mjs)
 const followPos = () => (g.player.mounted ? g.player.mounted.pos : g.player.boat ? g.player.boat.pos : g.player.pos);
-function snapCam() { g.cam.anchor = null; g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
+function snapCam() { g.cam.anchor = null; g.cam.yawCur = g.cam.yaw; if (g.player) hadesTick(0, true); followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
 g.snapCam = snapCam;
 g.seeThruCount = seeThruCount; g.seeThruGhosts = seeThruGhosts; g.seeThruSettle = seeThruSettle; g.seeThruTick = (force) => seeThruTick(force); // (tests/see_through.mjs)
 g.camDist = camDist; // (deathfx.js: how far the follow camera stands, to find a clear view of the grave)
@@ -1508,10 +1524,11 @@ function loop() {
   if (dc) { // (round 33: put at the shot; camEase glides the drawn camera there)
     g.cam.locked = false; g.cam.pos.copy(dc); g.cam.look.copy(dcL);
   } else if (g.cam.mode === 'follow' && p) {
-    followTarget();
+    hadesTick(dt); followTarget();
     if (g.time - DC.endT < .05 && !g.cam.locked) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; } // back from a talk shot: the follow camera's own place (camEase glides there)
     if (g.cam.locked) {
-      g.cam.look.lerp(g.cam.tLook, 1 - Math.exp(-9 * (g.cheatSpeed || 1) * dt)); // keeps up with the speed cheat
+      if (HADES.on) g.cam.look.copy(g.cam.tLook); // (Hades style: the spring in camhades.js is the follow; camEase below rounds it off)
+      else g.cam.look.lerp(g.cam.tLook, 1 - Math.exp(-9 * (g.cheatSpeed || 1) * dt)); // keeps up with the speed cheat
       g.cam.pos.copy(g.cam.look).add(followOffset(g.cam.yawCur));
     } else {
       g.cam.pos.lerp(g.cam.tPos, k); g.cam.look.lerp(g.cam.tLook, k);
@@ -2463,6 +2480,10 @@ function togglePause(tab, mode) {
       <small class="sethelp camhelp">${t(PREF_TEXT.lockHelp).replace('{k}', `<kbd class="gw-kbd">${actionKey('camcentre')}</kbd>`)}</small>
       <label class="volrow"><span class="vl">${t(PREF_TEXT.speed)}</span><input type="range" data-a="camspeed" min="${SPEED_RANGE[0] * 100}" max="${SPEED_RANGE[1] * 100}" step="5" value="${Math.round(pref('camSpeed') * 100)}" style="--v:${speedPct(pref('camSpeed'))}%" aria-label="${t(PREF_TEXT.speedFull)}"><output>${Math.round(pref('camSpeed') * 100)}%</output></label>
       <small class="sethelp">${t(PREF_TEXT.speedHelp)}</small>
+      <button class="slab ghost" data-a="camstyle" aria-pressed="${pref('cameraStyle') === 'hades'}">${t(pref('cameraStyle') === 'hades' ? PREF_TEXT.styleHades : PREF_TEXT.styleClassic)}</button>
+      <small class="sethelp">${t(PREF_TEXT.styleHelp)}</small>
+      <label class="volrow"><span class="vl">${t(PREF_TEXT.lookLbl)}</span><input type="range" data-a="camlook" min="0" max="200" step="5" value="${Math.round(pref('camLook') * 100)}" style="--v:${pref('camLook') * 50}%" aria-label="${t(PREF_TEXT.lookLbl)}"><output>${Math.round(pref('camLook') * 100)}%</output></label>
+      <small class="sethelp">${t(PREF_TEXT.lookHelp)}</small>
       <button class="slab ghost" data-a="zoominv" aria-pressed="${pref('zoomInvert')}">${t(pref('zoomInvert') ? PREF_TEXT.invOn : PREF_TEXT.invOff)}</button></fieldset>`)}
     ${pane('controls', `${input.touch || home ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div>${input.touch || home ? '' : '<div class="mvslot"></div>'}${home ? '' : `<button class="slab ghost" data-a="pad">${t(padLabel())}</button>`}<div class="padhelp"${padOn() ? '' : ' hidden'}></div>${input.touch ? '' : padSetHtml()}${home ? `<p class="help ctlhelp"${padOn() ? ' hidden' : ''}>${t(CTL_TEXT[ctlMode() + 'D'])}</p>` : `<p class="help keyhelp"${padOn() ? ' hidden' : ''}>${help}</p>`}`)}
     </div>
@@ -2474,6 +2495,8 @@ function togglePause(tab, mode) {
   // Roy 02.11, the general settings (prefs.js): each button flips its option and says it; the speed slider as the volumes
   const flip = (a, k, on, off, after) => { const b = o.querySelector(`[data-a=${a}]`); b.onclick = () => { const v = setPref(k, !pref(k)); b.textContent = t(v ? on : off); b.setAttribute('aria-pressed', String(v)); audio.sfxPlay('ui'); after?.(v); }; };
   flip('camlock', 'camLock', PREF_TEXT.lockOn, PREF_TEXT.lockOff, (v) => { if (v) g.cam.anchor = null; }); // locked again: back on her (followTarget glides there)
+  { const b = o.querySelector('[data-a=camstyle]'); b.onclick = () => { const v = setPref('cameraStyle', pref('cameraStyle') === 'hades' ? 'classic' : 'hades'); b.textContent = t(v === 'hades' ? PREF_TEXT.styleHades : PREF_TEXT.styleClassic); b.setAttribute('aria-pressed', String(v === 'hades')); audio.sfxPlay('ui'); }; }
+  { const r = o.querySelector('[data-a=camlook]'); r.oninput = () => { const v = setPref('camLook', +r.value / 100); r.style.setProperty('--v', v * 50 + '%'); r.nextElementSibling.textContent = Math.round(v * 100) + '%'; }; }
   flip('zoominv', 'zoomInvert', PREF_TEXT.invOn, PREF_TEXT.invOff);
   flip('shake', 'shake', PREF_TEXT.shakeOn, PREF_TEXT.shakeOff);
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
