@@ -11,6 +11,7 @@ import { toonRamp, outlineMat, pxTwin } from './render.js';
 import { PXART, NEU, ramp, paTex, paFolds, paHem, paHair } from './pxart.js';
 import { vegKit } from './chunks.js';
 import { FolkSet, folkIndex, folkLook, folkTick } from './folk.js'; // round 33 (CHARS): the crowd from the townsfolk's kit
+import { isOnline } from './mode.js';
 import { regionOf, REGIONS } from './npcs.js'; // round 33 (NPC): each land's own crowd
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
@@ -261,8 +262,17 @@ function makeShipShed(n = 3, seed = 1) {
 // ================================================================== the acropolis rock
 // A steep rock with an ashlar wall round its crown, a paved top at y = h and a monumental stair with a gateway up the
 // front (+z). It is scenery: she walks round its foot (one collider), the temples on top are lots of their own.
+// Roy (city53): "a gorgeous staircase that cannot be climbed". The rock's stair and crown are walked now: the numbers the mesh, the
+// colliders and poi.js's decks share. The stair is one flight of n treads (a tread a deck of its own, terrain.js addDeck step: true, so
+// she steps up it like the road stairs), a landing at y = h through the gateway and the crown (a disc deck inside the wall);
+// the wall, the stair's rails and the gateway's columns stop her, and the foot ring is open at the foot of the stair only.
+export function acroGeo(rr = 26, h = 12, seed = 1) {
+  const R = PR.rng(seed + 111), ph = R() * 9, L = h / .62, n = Math.ceil(h / .4), z0 = rr * 1.02, W = 9;
+  const jm = (a) => 1 + Math.sin(a * 3 + ph) * .06 + Math.sin(a * 7 + ph * 2) * .04;
+  return { rr, h, ph, L, n, z0, W, jm, wr: rr * .98, crown: (a) => rr * .98 * jm(a) + .55, gz: rr * .86 };
+}
 function makeAcroRock(rr = 26, h = 12, seed = 1, stairs = 1) {
-  const p = np('acrorock'), r = p.root, R = PR.rng(seed + 111);
+  const p = np('acrorock'), r = p.root, R = PR.rng(seed + 111), A = acroGeo(rr, h, seed);
   const geo = new THREE.CylinderGeometry(rr, rr * 1.2, h, 18, 4, false), pos = geo.attributes.position, cl = new Float32Array(pos.count * 3);
   const ph = R() * 9, c0 = new THREE.Color('#a39783'), c1 = new THREE.Color('#8a7e6c'), c2 = new THREE.Color('#b8ac92'), top = new THREE.Color('#d6ccb4'), tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
@@ -275,7 +285,7 @@ function makeAcroRock(rr = 26, h = 12, seed = 1, stairs = 1) {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cl, 3)); geo.deleteAttribute('uv'); geo.computeVertexNormals();
   const rock = new THREE.Mesh(geo, vcMat()); rock.castShadow = true; r.add(rock);
-  // the crown wall: ashlar courses and a parapet, broken by the gateway
+  // the crown wall: ashlar courses and a parapet, broken by the gateway (a collider each: the crown is walked now)
   const n = 22, wr = rr * .98;
   for (let i = 0; i < n; i++) {
     const a0 = i / n * TAU, a1 = (i + 1) / n * TAU, am = (a0 + a1) / 2;
@@ -285,21 +295,25 @@ function makeAcroRock(rr = 26, h = 12, seed = 1, stairs = 1) {
     for (const y of [-2.6, -1.4, -.2]) rbox(r, L + .02, .08, 1.12, '#a69a80', x, h + y, z, 0, -am + HP, 0, { noShadow: true });
     void w;
     if (i % 4 === 0) rbox(r, 3.2, 6.4, 3.2, '#c8bca0', x * 1.01, h - .6, z * 1.01, 0, -am + HP, 0);
+    if (stairs) { rect(p, x, z, L / 2, .62, am - HP); if (i % 4 === 0) rect(p, x * 1.01, z * 1.01, 1.7, 1.7, am - HP); }
   }
+  const SX = A.W / 2 + .5; // (the corridor of the stair: the rails, the foot ring's gap and the boulders keep to it)
   if (stairs) {
-    const L = h / .62, n2 = Math.ceil(h / .45), z0 = rr * 1.02, W = 9;
+    const { L, n: n2, z0, W } = A;
     for (let i = 0; i < n2; i++) { const y = (i + 1) * h / n2, z = z0 + L - (i + .5) * L / n2; box(r, W, y, L / n2 + .02, i % 2 ? '#d8cfb8' : '#cbc2aa', 0, y / 2, z); }
-    for (const s of [-1, 1]) beam(r, [s * (W / 2 + .4), .9, z0 + L], [s * (W / 2 + .4), h + .9, z0 - 1], .8, 1.8, '#c4b89c');
-    // the gateway at the head of the stair
-    const gz = rr * .86;
-    box(r, 15, .6, 7, P.marble2, 0, h + .3, gz);
-    for (let i = 0; i < 6; i++) column(r, -6.25 + i * 2.5, gz + 2.6, h + .6, 5.2, .45);
-    for (let i = 0; i < 6; i++) column(r, -6.25 + i * 2.5, gz - 2.6, h + .6, 5.2, .45);
+    for (const s of [-1, 1]) {
+      beam(r, [s * (W / 2 + .4), .9, z0 + L], [s * (W / 2 + .4), h + .9, z0 - 1], .8, 1.8, '#c4b89c');
+      rect(p, s * SX, z0 + L / 2 - .5, .55, L / 2 + .6); // the rails: she climbs between them
+    }
+    // the gateway at the head of the stair (its floor flush with the crown, so the way through is level)
+    const gz = A.gz;
+    box(r, 15, .4, 7, P.marble2, 0, h - .2, gz);
+    // (four columns a row, 3.4 m clear in the middle: the click-to-move planner's 1 m grid needs a gap wider than .6 m to find the way through)
+    for (const zz of [gz + 2.6, gz - 2.6]) for (const x of [-6.4, -2.2, 2.2, 6.4]) { column(r, x, zz, h, 5.8, .45); circ(p, x, zz, .5); }
     box(r, 15, .8, 7.2, P.marble2, 0, h + 6.2, gz); box(r, 15.4, .3, 7.6, '#2f4f7a', 0, h + 6.75, gz, { noShadow: true });
     pediment(r, 15, 7.4, h + 6.9, gz);
-    rect(p, 0, z0 + L / 2, W / 2 + .8, L / 2 + .2);
   }
-  for (let i = 0; i < 8; i++) { const a = R() * TAU, s = 1.2 + R() * 1.6; ball(r, s, R() < .5 ? '#8a7e6c' : '#9c907a', Math.cos(a) * rr * 1.2, .4, Math.sin(a) * rr * 1.2, 0).scale.y = .6; circ(p, Math.cos(a) * rr * 1.2, Math.sin(a) * rr * 1.2, s * .85); } // (round 19: solid)
+  for (let i = 0; i < 8; i++) { const a = R() * TAU, s = 1.2 + R() * 1.6, bx = Math.cos(a) * rr * 1.2, bz = Math.sin(a) * rr * 1.2; ball(r, s, R() < .5 ? '#8a7e6c' : '#9c907a', bx, .4, bz, 0).scale.y = .6; if (!(stairs && bz > 0 && Math.abs(bx) < SX + s + 1.5)) circ(p, bx, bz, s * .85); } // (round 19: solid; not on the stair's way)
   // Roy (round 19): one circle let her walk into the rock wherever its foot bulges out. The foot as she meets it (the
   // mesh's two lowest rings, the wider of each) is traced by a ring of boxes, one per face, with a disc inside them
   const ft = new Array(18).fill(0);
@@ -307,21 +321,111 @@ function makeAcroRock(rr = 26, h = 12, seed = 1, stairs = 1) {
   for (let k = 0; k < 18; k++) {
     const a0 = k / 18 * TAU, a1 = (k + 1) / 18 * TAU, x0 = Math.sin(a0) * ft[k], z0 = Math.cos(a0) * ft[k], x1 = Math.sin(a1) * ft[(k + 1) % 18], z1 = Math.cos(a1) * ft[(k + 1) % 18];
     const L = Math.hypot(x1 - x0, z1 - z0), ex = (x1 - x0) / L, ez = (z1 - z0) / L, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, s = -ez * mx + ex * mz > 0 ? -1 : 1; // s * (-ez, ex) points inward
+    if (stairs && mz > 0 && Math.abs(mx) < L / 2 + SX) continue; // (the foot of the stair: open)
     rect(p, mx - ez * s * 2, mz + ex * s * 2, L / 2 + .3, 2, Math.atan2(ez, ex));
   }
-  circ(p, 0, 0, Math.min(...ft) - 3);
+  if (stairs) for (const sx of [-1, 1]) rect(p, sx * (SX + 2.5), (ft[0] + ft[17]) / 2 * .93, 2.7, 1.9); // (shuts the foot ring's gap either side of the rails: no way into the rock)
+  else circ(p, 0, 0, Math.min(...ft) - 3); // (a rock with no stair is not climbed: its middle stays solid)
   return done(p);
 }
-// a raised temple platform (podium) with a stair at +z: the temple stands on it as a lot of its own
+// a raised temple platform (podium) with a stair at +z: the temple stands on it as a lot of its own. Roy (city53): the stair is climbed now,
+// the platform walked (the tread's rise .4 m, the top tread flush with the platform; the sides, back and front of the platform and the
+// stair's rails stop her; poi.js lays the decks from podiumGeo)
+export function podiumGeo(w = 16, d = 26, h = 3) { const top = h + .2, n = Math.ceil(top / .4), tw = w * .7; return { w, d, h, top, n, tread: .55, L: n * .55, tw }; }
 function makePodium(w = 16, d = 26, h = 3, seed = 1) {
-  const p = np('podium'), r = p.root, R = PR.rng(seed + 121);
+  const p = np('podium'), r = p.root, R = PR.rng(seed + 121), G = podiumGeo(w, d, h);
   box(r, w, h, d, '#c4b89c', 0, h / 2, 0);
   for (let y = .6; y < h; y += .6) box(r, w + .04, .07, d + .04, '#a69a80', 0, y, 0, { noShadow: true });
   box(r, w + .4, .3, d + .4, '#d8cfb8', 0, h + .05, 0);
-  const n = Math.ceil(h / .4), L = n * .55;
-  for (let i = 0; i < n; i++) box(r, w * .7, (i + 1) * h / n, .57, i % 2 ? '#d8cfb8' : '#cbc2aa', 0, (i + 1) * h / n / 2, d / 2 + L - (i + .5) * .55);
-  void R; rect(p, 0, L / 2, w / 2, d / 2 + L / 2);
+  const { n, L, top, tw } = G;
+  for (let i = 0; i < n; i++) box(r, tw, (i + 1) * top / n, .57, i % 2 ? '#d8cfb8' : '#cbc2aa', 0, (i + 1) * top / n / 2, d / 2 + L - (i + .5) * .55);
+  void R;
+  // the walked platform: its four edges (the front in two halves either side of the stair) and the stair's two rails
+  const e = .45, hw = w / 2 + .2, hd = d / 2 + .2, fw = (hw - tw / 2) / 2;
+  rect(p, -hw + e, 0, e, hd); rect(p, hw - e, 0, e, hd); rect(p, 0, -hd + e, hw, e);
+  for (const s of [-1, 1]) { rect(p, s * (tw / 2 + fw), d / 2 - .05, fw + .05, e); rect(p, s * (tw / 2 + .3), d / 2 + L / 2 - .1, .3, L / 2 + .1); }
   return done(p);
+}
+
+// ================================================================== terraces
+// Roy (city53): "multi-level terraces, stepped plateaus with working stairs". A stepped garden hill of n levels, each a walled plateau
+// narrower than the one below, a flight of stairs up each at the front (+z), a parapet round every edge and, on the crown, a small round
+// colonnade with a brazier. The same numbers (terraceGeo) lay the walkable decks in poi.js: every ring a deck, every tread a step deck
+// (terrain.js addDeck), so she and the click-to-move path climb it tread by tread. A tread rises .4 m (under the .45 m she may step up).
+export function terraceGeo(n = 3, w = 30, d = 24) {
+  const nS = 4, SH = .4, TR = .55, rise = nS * SH, run = nS * TR, SW = 4.4, inset = run + 1.5, lv = [];
+  for (let k = 0; k < n; k++) lv.push({ hw: w / 2 - k * inset, hd: d / 2 - k * inset, y: (k + 1) * rise });
+  return { n, w, d, nS, SH, TR, rise, run, SW, inset, lv, top: lv[n - 1].y, front: d / 2 + run };
+}
+function makeTerrace(n = 3, w = 30, d = 24, seed = 1) {
+  const p = np('terrace'), r = p.root, R = PR.rng(seed + 151), G = terraceGeo(n, w, d), { rise, run, SW, SH, TR, lv } = G, e = .3;
+  const STONE = ['#c9bfa6', '#d3c9b0', '#bfb59c'];
+  for (let k = 0; k < n; k++) {
+    const { hw, hd, y } = lv[k], y0 = k ? lv[k - 1].y : -.8, body = STONE[k % 3];
+    box(r, hw * 2, y - y0, hd * 2, body, 0, (y + y0) / 2, 0);
+    for (const yy of k ? [y0 + rise * .5] : [.5, 1.1]) box(r, hw * 2 + .05, .07, hd * 2 + .05, '#a69a80', 0, yy, 0, { noShadow: true }); // masonry courses
+    box(r, hw * 2 + .5, .28, hd * 2 + .5, P.marble2, 0, y - .14, 0); // the cornice
+    box(r, hw * 2 - .5, .06, hd * 2 - .5, '#e2d8c0', 0, y - .03, 0, { noShadow: true }); // the paved top
+    // the parapet round the plateau's edge, open at the stair's mouth in front, a post at every corner and now and then along it
+    const PH = .5;
+    box(r, e * 2, PH, hd * 2, P.marble3, -hw + e, y + PH / 2, 0); box(r, e * 2, PH, hd * 2, P.marble3, hw - e, y + PH / 2, 0); box(r, hw * 2, PH, e * 2, P.marble3, 0, y + PH / 2, -hd + e);
+    rect(p, -hw + e, 0, e, hd); rect(p, hw - e, 0, e, hd); rect(p, 0, -hd + e, hw, e);
+    const fw = (hw - SW / 2) / 2;
+    for (const sx of [-1, 1]) { box(r, fw * 2, PH, e * 2, P.marble3, sx * (SW / 2 + fw), y + PH / 2, hd - e); rect(p, sx * (SW / 2 + fw), hd - e, fw, e); }
+    for (const [px, pz] of [[-hw + e, -hd + e], [hw - e, -hd + e], [-hw + e, hd - e], [hw - e, hd - e], [0, -hd + e], [-hw + e, 0], [hw - e, 0]]) box(r, .55, PH + .35, .55, P.marble, px, y + (PH + .35) / 2, pz);
+    // the flight up to this level from the one below (or from the ground)
+    const yb = k ? lv[k - 1].y : 0;
+    for (let i = 0; i < G.nS; i++) { const top = yb + (i + 1) * SH; box(r, SW, top - (yb - (k ? 0 : .8)), TR + .02, i % 2 ? '#d8cfb8' : '#cbc2aa', 0, (top + yb - (k ? 0 : .8)) / 2, hd + run - (i + .5) * TR); }
+    for (const sx of [-1, 1]) {
+      const xs = sx * (SW / 2 + .22);
+      beam(r, [xs, yb + .45, hd + run], [xs, y + .45, hd - .1], .44, .8, P.marble3);
+      rect(p, xs, hd + run / 2 - .05, .3, run / 2 + .1);
+    }
+    // planters along the foot of the next level's wall, and the lamps at the stair's head
+    if (k < n - 1) {
+      const nx = lv[k + 1];
+      for (let i = 0; i < 5; i++) {
+        const x = -nx.hw + 1.5 + i * (nx.hw * 2 - 3) / 4; if (Math.abs(x) < SW / 2 + 1) continue;
+        const pz = nx.hd + 1.1; box(r, 1.5, .5, .9, '#a89270', x, y + .25, pz); ball(r, .55 + R() * .2, R() < .5 ? P.leaf : P.leaf2, x, y + .7, pz, 0);
+      }
+    }
+  }
+  // the crown: a pavilion along its back (four columns, a roof, the brazier between them) so the front of the crown is left to walk on
+  const T = lv[n - 1], cy = T.y, cz = -T.hd * .8;
+  box(r, T.hw * 2 - 1.6, .35, 1.3, P.marble2, 0, cy + .17, cz, { noShadow: true });
+  for (const x of [-3.3, -1.1, 1.1, 3.3]) { column(r, x, cz, cy + .35, 3.6, .3); circ(p, x, cz, .42); }
+  box(r, 8.6, .5, 1.5, P.marble2, 0, cy + 4.5, cz); box(r, 8.2, .5, 1.2, P.terra, 0, cy + 5.0, cz); box(r, 7.4, .4, .7, P.terra, 0, cy + 5.45, cz);
+  tcyl(r, .4, .55, .7, P.bronze2, 0, cy + .75, cz, 8); const fire = ball(r, .32, '#ffb02e', 0, cy + 1.3, cz, 0, { basic: true, noShadow: true }); fire.userData.light = true;
+  p.light = fire; p.lightColor = '#ffb35a'; p.flames = true; circ(p, 0, cz, .45);
+  for (const sx of [-1, 1]) { box(r, 1.6, .4, .5, '#a89270', sx * (T.hw - 2), cy + .2, T.hd - 2); box(r, 1.6, .5, .1, '#a89270', sx * (T.hw - 2), cy + .65, T.hd - 2.2); }
+  return done(p);
+}
+
+// ================================================================== shop fronts
+// Roy (city53): "all shops must be much more visible". A shop's own landmark, built round the keeper's post (local +z: the way the keeper
+// faces): a tall post with a big board hanging from an arm (the trade's own icon, both faces), a pennant in the trade's colour, a lantern
+// that glows, and, for a keeper who stands out in the open, a striped canopy on two posts over the post. poi.js builds one per keeper
+// (npc.sign) and turns the board toward the camera (the board's group is userData.board, as the old sign's was).
+export function makeShopFront(tex, color = '#b42a2a', canopy = 0) {
+  const g = new THREE.Group(), wood = '#5a3a22', dark = '#2a1a10';
+  box(g, .2, 5.4, .2, wood, 0, 2.7, 0); box(g, 1.9, .14, .14, wood, .95, 5.25, 0); box(g, .5, .4, .5, dark, 0, .2, 0);
+  // the pennant on top of the post, in the trade's colour, with a darker tail
+  const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1.5, -.28), new THREE.Vector2(0, -.7)]), pm = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: false }));
+  pm.position.set(.05, 5.6, 0); g.add(pm); box(g, .12, .55, .12, wood, 0, 5.6, 0);
+  const hb = new THREE.Group(); hb.position.set(1.15, 5.15, 0); hb.rotation.order = 'YXZ'; hb.rotation.x = -.45; g.add(hb); g.userData.board = hb;
+  for (const sx of [-.8, .8]) box(hb, .03, .3, .03, dark, sx, -.15, 0, { noShadow: true });
+  const bd = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false }));
+  bd.position.set(0, -1.4, .04); hb.add(bd); box(hb, 2.3, 2.3, .08, dark, 0, -1.4, 0); box(hb, 2.4, .12, .14, color, 0, -.2, 0, { noShadow: true });
+  const bk = bd.clone(); bk.position.z = -.04; bk.rotation.y = Math.PI; hb.add(bk);
+  // the lantern hanging below the arm, glowing
+  const ln = ball(g, .22, '#ffd27a', -.55, 4.6, 0, 0, { basic: true, noShadow: true }); box(g, .04, .5, .04, dark, -.55, 4.95, 0, { noShadow: true }); void ln;
+  if (canopy) { // the keeper stands at (1.8, -1.5) of this frame (poi.js dress): four posts and a striped roof tilted a little to the front over her
+    const cx = 1.8, cz = -1.5, hz = 1.5, hx = 2.0;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const ph = sz < 0 ? 3.3 : 2.9; box(g, .13, ph, .13, wood, cx + sx * hx, ph / 2, cz + sz * hz); }
+    for (let i = 0; i < 6; i++) { const m = box(g, hx * 2 / 6 + .02, .09, hz * 2 + .5, i % 2 ? '#efe4cc' : color, cx - hx + (i + .5) * hx * 2 / 6, 3.15, cz, { noShadow: true }); m.rotation.x = .13; }
+    box(g, hx * 2 + .2, .45, .06, color, cx, 2.8, cz + hz + .3, { noShadow: true });
+  }
+  return g;
 }
 
 // ================================================================== theatre and stoa (used while props.js has none)
@@ -492,11 +596,11 @@ export const KIT = {
   pier: makePier, mole: makeMole, trireme: makeTrireme, merchantShip: makeMerchantShip, fishingBoat: makeFishingBoat, warehouse: makeWarehouse,
   crane: makeCrane, nets: makeNets, goods: makeGoods, awning: makeAwning, shipShed: makeShipShed, acroRock: makeAcroRock, podium: makePodium,
   theatre: makeTheatre, stoa: makeStoa, threshing: makeThreshing, haystack: makeHaystack, fieldWall: makeFieldWall, herm: makeHerm,
-  insula: makeInsula, planter: makePlanter,
+  insula: makeInsula, planter: makePlanter, terrace: makeTerrace,
 };
 // first-build cost (ms, rough) for poi.js's feature budget
 export const KIT_COST = { insula: 1.2, planter: .3, helios: 4, pier: 1, mole: 1.5, trireme: 4, merchantShip: 3, fishingBoat: 1, warehouse: 1.5, crane: 1, nets: .8, goods: .8, awning: .8,
-  shipShed: 3, acroRock: 8, podium: 1, theatre: 8, stoa: 3, threshing: 1, haystack: .6, fieldWall: .6, herm: .5 };
+  shipShed: 3, acroRock: 8, podium: 1, terrace: 3, theatre: 8, stoa: 3, threshing: 1, haystack: .6, fieldWall: .6, herm: .5 };
 
 // ================================================================== instanced planting
 // trees: [{k: 'olive'|'cypress'|'oak'|'stonepine'|'fruit'|'bush'|'vine', x, z, y?, s?, ry?}] -> a feature build
@@ -521,7 +625,7 @@ export function buildTrees(g, list) {
       M.compose(V.set(t.x, y - .02, t.z), Q.setFromEuler(E.set(0, t.ry ?? R() * TAU, 0)), S.set(s, s * (k.startsWith('cypress') ? .95 + R() * .35 : 1), s));
       im.setMatrixAt(i, M); im.setColorAt(i, C.setRGB(1, 1, 1).multiplyScalar(.88 + R() * .22));
       const base = k.replace(/2$/, '');
-      if (solid[base] && t.y == null && !t.noCol) colliders.push({ type: 'circle', x: t.x, z: t.z, r: solid[base] * s, kind: base });
+      if (solid[base] && !t.noCol) colliders.push({ type: 'circle', x: t.x, z: t.z, r: solid[base] * s, kind: base });
     });
     im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); root.add(im);
   }
@@ -758,10 +862,14 @@ export function routeAround(C, x0, z0, x1, z1, r = .4, wet = null) {
   while (i < pts.length) { let j = pts.length - 1; while (j > i && !free(ax, az, pts[j][0], pts[j][1])) j--; out.push({ x: pts[j][0], z: pts[j][1] }); ax = pts[j][0]; az = pts[j][1]; i = j + 1; }
   return out;
 }
+// Roy (city53): BETA ONLINE only, the crowd's idlers (the ones who just stand about) are 60% fewer: two of every five stay, the walkers
+// and the campaign's crowd are untouched
+export const IDLE_KEEP = .4;
+export const thinIdle = (idle) => (isOnline() ? idle.filter((_, i) => i % 5 === 1 || i % 5 === 3) : idle);
 export class Crowds {
   constructor(g) { this.g = g; this.towns = []; this.live = new Set(); this.acc = 0; }
   // paths: [{pts: [[x, z]...], loop, w}] polylines to walk; n: how many citizens
-  add(id, cx, cz, r, paths, n, idle = []) { if (paths.length || idle.length) this.towns.push({ id, cx, cz, r, paths: paths.filter((q) => q.pts.length > 1), idle, n: paths.length ? n : 0, set: null }); }
+  add(id, cx, cz, r, paths, n, idle = []) { idle = thinIdle(idle); if (paths.length || idle.length) this.towns.push({ id, cx, cz, r, paths: paths.filter((q) => q.pts.length > 1), idle, n: paths.length ? n : 0, set: null }); }
   build(T) {
     const g = this.g, geo = crowdGeo(), R = PR.rng(T.cx * .37 + T.cz * .71), n = T.n + T.idle.length, M = [];
     for (const k of ['cloth', 'skin', 'carry', 'hull']) { const im = new THREE.InstancedMesh(geo[k], k === 'hull' ? hullMat() : crowdMat(k), n); im.castShadow = k === 'cloth'; im.receiveShadow = true; im.boundingSphere = new THREE.Sphere(new THREE.Vector3(T.cx, g.world.ground(T.cx, T.cz), T.cz), T.r + 30); im.name = 'crowd_' + k; g.scene.add(im); M.push(im); }
