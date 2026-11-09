@@ -171,7 +171,7 @@ export function installRogueQuests(g, { ui = null, RS } = {}) {
     const q = BY.q_job_rog_4, on = stepOf(q.id) === 'flee', den = on && spotOf(q.id, 1), goal = on && spotOf(q.id, 0); // (perf: a spot is only looked for on its step: one that is not found is searched for again every call, quests.js spotFor)
     if (!on || !den || !goal) { if (hound) { hound.rig.root.removeFromParent(); hound = null; } return; }
     if (!hound) { const rig = makeCerberus(); rig.root.scale.setScalar(1.6); g.scene.add(rig.root); hound = { rig, mode: 'wait', x: den.x + 4, z: den.z + 4, t: 0, f: 0 }; }
-    const P = g.player, run = (P.speed || 6) * (P.speedK || 1) * 1.65, sp = run * .92, pos = hound.rig.root.position;
+    const P = g.player, run = (P.speed || 6) * (P.speedK || 1), sp = run * .92, pos = hound.rig.root.position; // (combat57: online she no longer sprints, so the hound is a touch slower than her WALK, as it was slower than her run)
     if (hound.mode === 'wait') {
       if (Math.hypot(p.x - den.x, p.z - den.z) < 14) { hound.mode = 'run'; hound.t = 50; toast(L('קרברוס התעורר! רוצי לסירה של כרון!', "Cerberus wakes! Run to Charon's boat!"), 4500); sfx('boss_roar', { vol: .9 }); g.shake?.(.4); }
     } else {

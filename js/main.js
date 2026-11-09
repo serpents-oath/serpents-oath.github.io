@@ -27,6 +27,7 @@ import { mouseAim, createAimMark } from './mouseaim.js'; // Roy 03.11: skills an
 import { assistAim, assistScheme } from './aimassist.js'; // Roy 05.11: the controller's and Keyboard only's aim assist
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
+import { installCorpses } from './corpse.js'; // combat57: the monsters' death animations
 import { installHitReact } from './hitreact.js'; // v31b (Roy): the monsters' hit reactions and their own hurt sounds
 import { installSound } from './sound.js'; // round 33: the sound director (music states, the air, voices, monsters)
 import { display, initDisplay } from './display.js';
@@ -1446,6 +1447,7 @@ function loop() {
     else e.update(dt);
   }
   g.hitReact?.post(g.enemies, dt); // ...and this frame's on, after
+  g.corpses?.update(dt); // combat57: the dying monsters' bodies play out (corpse.js), they are no longer in g.enemies
   if (g.enemies.some((e) => e.dead)) g.enemies = g.enemies.filter((e) => !e.dead);
   g.proj.update(dt);
   g.mdb?.tick(g, dt); // round 33: monsters' lingering clouds, the level signs at the cave mouths
@@ -2871,6 +2873,7 @@ async function startGame(sv) {
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
   g.ferry = new Ferry(g);
+  try { installCorpses(g); } catch (e) { console.warn('corpse.js', e); } // combat57 (Roy 09.11): monster death animations
   try { installHitReact(g); } catch (e) { console.warn('hitreact.js', e); } // v31b (before the sound director: it defers the hurt voice to it)
   try { installSound(g); } catch (e) { console.warn('sound.js', e); } // round 33 (after g.footstep / g.playerHit / g.hitEnemy exist)
   g.giants = new GiantsQuest(g); // round 19: the giants at war on the road to the Acheron, and the barbecue that stops them
@@ -2910,7 +2913,7 @@ async function startGame(sv) {
   g.fadeV = 1; fade(0, 1.2);
   if (sv.online && g.flags?.ctl) initCtl(g.flags.ctl); // the character's own control mode (controls.js)
   if (!sv.online) g.story.run(); // (BETA ONLINE: online characters do not play the main story, Roy 26.10)
-  else import('./online/tutorial.js').then((m) => { g.tutorial = m.runTutorial(g, S, { input, running: () => (held('sprint') || input.sprintHeld) && Math.hypot(moveVector().x, moveVector().y) > .3 }); }).catch((e) => console.warn('[tutorial]', e)); // BETA ONLINE: Elder Kleon's first steps (Roy 26.10)
+  else import('./online/tutorial.js').then((m) => { g.tutorial = m.runTutorial(g, S, { input, running: () => Math.hypot(moveVector().x, moveVector().y) > .3 }); }).catch((e) => console.warn('[tutorial]', e)); // BETA ONLINE: Elder Kleon's first steps (Roy 26.10)
 }
 
 // dev helpers: ?play=1 &lang=he &touch=1 &god=1 &nohow=1 &x=..&z=.. &hour=.. &stage=.. &lvl=.. &gear=..

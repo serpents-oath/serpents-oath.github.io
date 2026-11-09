@@ -2,7 +2,7 @@
 // A new character wakes on the road by a small village near Elaia (play.js onlineSpawn). There Elder Kleon greets her and
 // hands out two teaching quests, followed in the quest panel as a checklist (ui.js tracker: done ticked, the current step
 // with its count):
-//   1  walk to him (the move keys pop up), talk (the use key), run (the sprint key), then the first quest: drive off the
+//   1  walk to him (the move keys pop up), talk (the use key), walk a little, then the first quest: drive off the
 //      wild boars close to the village (the gold arrow and the minimap's star point at them; the first time she nears them,
 //      how to strike, shield and roll), pick up the hide one of them leaves, and back to him
 //   2  he teaches Dash (the campaign's 'charge', her first skill) and sends her to defeat three more with a skill: a boar
@@ -42,7 +42,7 @@ const TX = {
   steps: [
     L('לכי אל הזקן בכפר', 'Walk to the elder in the village'),
     L('דברי איתו', 'Talk to him'),
-    L('רוצי קצת', 'Run for a moment'),
+    L('לכי קצת', 'Walk for a moment'),
     L('גרשי חזירי בר ליד הכפר', 'Drive off the wild boars by the village'),
     L('הרימי את העור שהשאירו', 'Pick up the hide they left'),
     L('חזרי אל הזקן', 'Go back to the elder'),
@@ -53,7 +53,7 @@ const TX = {
   hello: [
     L('ברוכה הבאה, נוסעת! טוב לראות פנים חדשות בכפר הקטן שלנו.', 'Welcome, traveller! Good to see a new face in our little village.'),
     L('לפני שתצאי לדרכים, תני לזקן ללמד אותך כמה דברים. הדרכים כאן לא סלחניות.', 'Before you take to the roads, let an old man teach you a thing or two. The roads here are not forgiving.'),
-    L('קודם, הרגליים. נסי לרוץ קצת, שאראה שאת זריזה.', "First, your legs. Run a little, let me see you're quick."),
+    L('קודם, הרגליים. לכי קצת, שאראה שאת זריזה.', "First, your legs. Walk a little, let me see you're quick."),
   ],
   boars: L('יופי! עכשיו, חזירי בר הורסים לנו את השדות ממש כאן, מחוץ לכפר. גרשי ארבעה. החץ יראה לך איפה.', 'Good! Now, wild boars are wrecking our fields just outside the village. Drive off four. The arrow will show you where.'),
   back1: [
@@ -77,8 +77,9 @@ const H = (o) => {
     move: pad ? L('<b>תנועה</b>: הסטיק השמאלי', '<b>Move</b>: the left stick') : touch ? L('<b>תנועה</b>: גררי באצבע בצד שמאל של המסך', '<b>Move</b>: drag a finger on the left of the screen')
       : L(`<b>תנועה</b>: ${actionKeys(['up', 'left', 'down', 'right'])}`, `<b>Move</b>: ${actionKeys(['up', 'left', 'down', 'right'])}`),
     talk: pad ? L('<b>לדבר</b>: X', '<b>Talk</b>: X') : touch ? L('<b>לדבר</b>: הכפתור שמופיע ליד', '<b>Talk</b>: the button that appears') : L(`<b>לדבר</b>: ${actionKey('interact')}`, `<b>Talk</b>: ${actionKey('interact')}`),
-    run: pad ? L('<b>ריצה</b>: לחצי על הסטיק השמאלי (L3)', '<b>Run</b>: click the left stick (L3)') : touch ? L('<b>ריצה</b>: כפתור הריצה', '<b>Run</b>: the run button')
-      : L(`<b>ריצה</b>: החזיקי ${actionKey('sprint')} תוך כדי הליכה`, `<b>Run</b>: hold ${actionKey('sprint')} while you walk`),
+    // (combat57, Roy 09.11: no sprint online: the step asks her to walk a little)
+    run: pad ? L('<b>תנועה</b>: הסטיק השמאלי, כמה צעדים', '<b>Move</b>: the left stick, a few steps') : touch ? L('<b>תנועה</b>: גררי באצבע בצד שמאל של המסך, כמה צעדים', '<b>Move</b>: drag a finger on the left of the screen, a few steps')
+      : L(`<b>תנועה</b>: ${actionKeys(['up', 'left', 'down', 'right'])}, כמה צעדים`, `<b>Move</b>: ${actionKeys(['up', 'left', 'down', 'right'])}, a few steps`),
     fight: pad ? L('<b>מכה</b>: A (החזיקי למכה טעונה) · <b>מגן</b>: LT · <b>גלגול</b>: B', '<b>Strike</b>: A (hold for a charged blow) · <b>Shield</b>: LT · <b>Roll</b>: B')
       : touch ? L('<b>מכה</b>, <b>מגן</b> ו<b>גלגול</b>: הכפתורים בצד ימין', '<b>Strike</b>, <b>Shield</b> and <b>Roll</b>: the buttons on the right')
       : kbd ? L(`<b>מכה</b>: ${actionKey('attack')} (לכיוון שאת פונה; החזיקי למכה טעונה) · <b>מגן</b>: ${actionKey('block')} · <b>גלגול</b>: ${actionKey('dodge')}`, `<b>Strike</b>: ${actionKey('attack')} (where you face; hold for a charged blow) · <b>Shield</b>: ${actionKey('block')} · <b>Roll</b>: ${actionKey('dodge')}`, `<b>Golpe</b>: ${actionKey('attack')} (hacia donde miras; mantén para cargar) · <b>Escudo</b>: ${actionKey('block')} · <b>Rodar</b>: ${actionKey('dodge')}`)
@@ -186,7 +187,7 @@ export function runTutorial(g, S, o = {}) {
     if (st.s === 2) {
       hint(hints.run, 8000);
       let ran = 0, last = performance.now();
-      await S.until(() => { const now = performance.now(), dt = Math.min(.25, (now - last) / 1000); last = now; if (g.player && o.running?.()) ran += dt; return ran > 1.2; }); // (1.2 s of running)
+      await S.until(() => { const now = performance.now(), dt = Math.min(.25, (now - last) / 1000); last = now; if (g.player && o.running?.()) ran += dt; return ran > 1.2; }); // (1.2 s of walking: combat57, there is no sprint online)
       step(3);
       await talk([TX.boars]);
     }

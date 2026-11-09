@@ -38,7 +38,7 @@ await page.evaluate(async () => {
   const sp = onlineSpawn(g, T); g.teleport(sp.x, sp.z);
   const { input, held, moveVector } = await import('/js/input.js');
   const m = await import('/js/online/tutorial.js');
-  g.tutorial = m.runTutorial(g, g.S, { input, running: () => (held('sprint') || input.sprintHeld) && Math.hypot(moveVector().x, moveVector().y) > .3 });
+  g.tutorial = m.runTutorial(g, g.S, { input, running: () => Math.hypot(moveVector().x, moveVector().y) > .3 });
 });
 // the village: the statue in its middle, Kleon in front of it, the fence round it with its way in toward the road
 const vil = await page.evaluate(async () => {

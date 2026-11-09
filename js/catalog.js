@@ -113,7 +113,11 @@ export const LEVEL_SCALE = {
 // (paceOf). The charged strike keeps its own length, as before. The blow's damage is unchanged: everything that SIZES a
 // blow (RB and blowOf, the skill-equal blow, the proc rate, the bow's close blow in online/jobarms.js) reads the cadence
 // model at BLOW_SLOW, the v31 cadence the blows were fitted at; only the displayed damage a second follows the real cadence.
-export const ATK_RATE = .8;
+// Roy 09.11 (combat57: "basic attacks ~15% slower"): one more factor, BASIC_SLOW 1.15, on the same knob: every normal blow, the pause after a
+// finisher and the skills' cast gate take 1.15 x as long as after v38 (1.25 x 1.15 = 1.4375 x the v31 cadence); skills are untouched (their
+// own durations), the charged strike keeps its length, damage per blow is unchanged (BLOW_SLOW, the fitted cadence, stays 1.3).
+export const BASIC_SLOW = 1.15;
+export const ATK_RATE = .8 / BASIC_SLOW;
 export const ATK_SLOW = 1.3 / ATK_RATE;
 export const BLOW_SLOW = 1.3;
 // Roy 06.11 ("basic attacks can be done while walking; it just slows you a little if you are an archer, or a wizard doing the

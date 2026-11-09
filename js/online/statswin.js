@@ -265,7 +265,6 @@ export function openStatsWindow(g, S, { ui } = {}) {
     if (!now || !next) return '';
     const lines = LINES.filter(([k, , f]) => f(now[k]) !== f(next[k])).map(([k, name, f]) =>
       `<div class="pl" data-l="${k}"><span>${esc(t(name))}</span><b>${esc(f(now[k]))}</b><span class="ar">→</span><b class="to">${esc(f(next[k]))}</b></div>`);
-    if (next.speedRatio > FAST_RUN && now.speedRatio <= FAST_RUN) lines.push(`<div class="pl fastnote">${esc(t(SX.fast))}</div>`);
     return `<h4>${esc(t(SX.preview))}</h4>${lines.join('')}`;
   }
   function step(k, d) {

@@ -4042,3 +4042,13 @@ html.dnd-on #skillbar .qnew, html.dnd-held #skillbar .qnew { display: block; }
 html.dnd-on #hud, html.dnd-held #hud { z-index: 99990; } /* (while something is dragged the bar sits above the satchel and the windows, so it can be dropped on) */
 html.dnd-on #skillwin, html.dnd-held #skillwin { opacity: .4; pointer-events: none; transition: opacity .12s; } /* (the skills window lets the keys window or the bar behind it be seen and hit while a skill is dragged out of it) */
 html.dnd-on #skillwin .ls[data-bz], html.dnd-held #skillwin .ls[data-bz] { pointer-events: auto; }
+
+/* combat57 (Roy 09.11): the combat text x1.4 (js/combattext.js COMBAT_TEXT_K, set as --ftk on #floats): every floating number and label, the
+   sizes the rules above end on (24 / 32 / 40 / 16 px) times --ftk, and the column's lift with it so stacked lines clear each other */
+#floats { --ftk: 1.4; }
+.ft { font-size: calc(24px * var(--ftk, 1)); }
+.ft.crit, .ft.lvl, .ft.hurt { font-size: calc(32px * var(--ftk, 1)); }
+.ft.hurt.crit { font-size: calc(40px * var(--ftk, 1)); }
+.ft.exp, .ft.miss { font-size: calc(16px * var(--ftk, 1)); }
+html[lang="he"] .ft.miss { font-size: calc(18px * var(--ftk, 1)); }
+@keyframes ftlift { 0% { transform: translateY(0); } 100% { transform: translateY(calc(-64px * var(--ftk, 1))); } }

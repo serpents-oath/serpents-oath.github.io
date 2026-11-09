@@ -27,6 +27,7 @@ import { weaponCard, GROUP as WC_GROUP, REACH as WC_REACH } from './weaponcard.j
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
 import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: the quantity stepper of the shops (buy and sell)
+import { COMBAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
 import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
@@ -1813,7 +1814,7 @@ export function createUI(root) {
   // column over the foe, each a step above the last (overlapping 6% of its height: Roy's "at most 10%"), crits styled as crits;
   // the column rises and fades as one, as a number does. Another blow on the same foe while one is still up starts its own
   // column a little beside it (COL_DX), so two never merge.
-  const cols = new Map(), COL_DX = [0, 76, -76, 152, -152]; let colFrame = 0; // (76 px: a five-digit number's width, so two columns never read as one; colFrame: frames drawn, ui.update)
+  const cols = new Map(), COL_DX = [0, 76, -76, 152, -152].map((d) => Math.round(d * COMBAT_TEXT_K)); let colFrame = 0; // (76 px: a five-digit number's width, so two columns never read as one; colFrame: frames drawn, ui.update)
   const column = (x, y, c) => {
     const n = Math.max(1, c.n | 0), gap = lineGap(n) * 1000, i = Math.max(0, c.i | 0);
     let C = cols.get(c.k);
@@ -1838,6 +1839,7 @@ export function createUI(root) {
     C.timer = setTimeout(drop, last ? 2600 : 4000);
     return C.st;
   };
+  floats.style.setProperty('--ftk', String(COMBAT_TEXT_K)); // (style.css: every combat number's size and the column's lift)
   ui.floatText = (x, y, text, kind = 'dmg', o) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     while (floats.childElementCount > 46) floats.firstChild.remove();

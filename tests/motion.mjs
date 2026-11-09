@@ -161,7 +161,8 @@ const TABLE = '{"blade":"0.25 0.3 0   | 0.25 0.3 1   | 0.5 0.28,0.6 2 bash 0.55 
 ok('every combo step and charged blow keeps its timing (STYLE: duration, hit frames, pose, move, step; as on master 29.10)', R.table === TABLE, R.table === TABLE ? '' : R.table);
 // the most any bone turns in one frame, per step [c1, c2, c3, charged] (master 29.10, for scale: sword 77/47/94/161, axe 111/43/96/~160,
 // great 132/51/165/165, polearm 40/34/26/88, hoplite 101/~127/69/~60, pair 149/115/172/172)
-const LIM = { sword: [48, 52, 40, 65], axe: [65, 52, 40, 65], great: [58, 40, 58, 58], polearm: [45, 35, 30, 95], spear: [50, 65, 48, 65], dual: [52, 45, 65, 65] };
+// combat57 (Roy 09.11, "much more dramatic attacks", models.js DRAMA): the caps of the blows the bigger body motion touches are raised by what it adds (sword 2nd 52 -> 62, great 3rd/4th 58 -> 70, polearm 4th 95 -> 130, spear 2nd/3rd 65/48 -> 70/55)
+const LIM = { sword: [48, 62, 40, 65], axe: [65, 52, 40, 65], great: [58, 40, 70, 70], polearm: [45, 35, 30, 130], spear: [50, 70, 55, 65], dual: [52, 45, 65, 65] };
 for (const [k, L] of Object.entries(LIM)) ok(`${k}: chained combo and charged blow, no bone turns more than ${L.join('/')} degrees in a frame`, R.chains[k].every((w, i) => w.a < L[i]), R.chains[k].map((w) => `${w.a} ${w.k}@${w.u}`).join(' | '));
 ok('no page errors', !errors.length, errors[0]?.slice(0, 160));
 console.log(`MOTION: ${pass} passed, ${fail} failed`);
