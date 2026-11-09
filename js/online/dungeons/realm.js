@@ -37,7 +37,11 @@ export function onFloor(LY, x, z, pad = 0) {
     if (R.shape === 'c') { if (Math.hypot(x - R.cx, z - R.cz) < R.r - pad) return R; }
     else if (x > R.x0 + pad && x < R.x1 - pad && z < R.z0 - pad && z > R.z1 + pad) return R;
   }
-  for (const C of LY.passages) if (Math.abs(x - C.x) < C.w / 2 - pad && z <= C.z0 + .01 && z >= C.z1 - .01) return { passage: C };
+  // (the passage runs `pad` + .6 metres INTO each room at both ends: a room's floor stops `pad` short of its own edge, so a passage that ended exactly on
+  // that edge left a pad-wide strip across every doorway that was neither room nor passage: an invisible wall. A frame of 1/20 s steps over it,
+  // a real 60 Hz walk never does: Roy 09.11, "cannot get past the first corridor")
+  const pp = Math.max(0, pad) + .6; // (+.6: the round arena's rim curves away from the doorway's corners too)
+  for (const C of LY.passages) if (Math.abs(x - C.x) < C.w / 2 - pad && z <= C.z0 + pp && z >= C.z1 - pp) return { passage: C };
   return null;
 }
 export const roomAt = (LY, x, z) => { const r = onFloor(LY, x, z, -.5); return r && !r.passage ? r : null; };
