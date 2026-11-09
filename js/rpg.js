@@ -157,7 +157,7 @@ export class Hero {
   loseCopies(id, n) {
     const sp = this.spare[id] | 0, take = Math.min(sp, n);
     if (take) { this.spare[id] = sp - take; if (this.spare[id] <= 0) delete this.spare[id]; }
-    if (n > take) { this.weapons = this.weapons.filter((x) => x !== id); this.gearOwned = this.gearOwned.filter((x) => x !== id); this.newWeapons.delete(id); this.newGear.delete(id); }
+    if (n > take) { this.weapons = this.weapons.filter((x) => x !== id); this.gearOwned = this.gearOwned.filter((x) => x !== id); this.newWeapons.delete(id); this.newGear.delete(id); if (this.stowedShield === id) this.stowedShield = null; }
   }
   canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= this.level); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
   addGear(id) { id = heroicOnly(id); if (!itemOf(id) || !GEAR[id]) return false; if (this.gearOwned.includes(id)) return this.addSpare(id); this.gearOwned.push(id); this.newGear.add(id); return true; }

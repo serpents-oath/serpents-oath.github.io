@@ -3982,3 +3982,14 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 .sellov .spq:empty { display: none; }
 .sellov .sprow:has(.qty) { min-height: 104px; } /* (room for the stepper over the Sell button) */
 .shopov .obuy .qty { max-width: 100%; }
+/* Roy 10.11 (bug A): the sale window's "not for sale" rows, each with its reason; the card's reason line */
+.sellov .keptHead { grid-column: 1 / -1; padding: 8px 4px 0; color: var(--gw-text-3, var(--ink-3)); font-size: 14px; font-weight: 700; list-style: none; }
+.sellov .sprow.kept { opacity: .85; }
+.sellov .sprow.kept .sppick { grid-column: 1 / -1; }
+.sellov .sprow.kept .why { display: block; font-size: 14px; color: var(--gw-text-2, var(--ink-2)); }
+#itemtip .tt-why { align-items: flex-start; }
+/* Roy 10.11 (bug C): the big map's surround (mapsurround.js) sits behind the picture in its own turned frame; the view behind it is the dark frame */
+.mapview.surr { background: #0d1a26; }
+.mapworld .msurr { image-rendering: pixelated; }
+/* Roy 10.11: a hunting / gathering goal is an area: a soft red ring in the map's own frame (ui.js renderMarkers) */
+.mapworld .marea { position: absolute; border-style: dashed; border-color: rgba(184, 50, 31, .9); border-radius: 50%; background: rgba(184, 50, 31, .08); transform: translate(-50%, -50%); pointer-events: none; box-sizing: border-box; }

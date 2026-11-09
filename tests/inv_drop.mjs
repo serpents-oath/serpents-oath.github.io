@@ -211,7 +211,7 @@ if (want('campaign')) {
   await openTab(C.page, 'items');
   const ref = {};
   for (const id of ['honey_jar', 'bronze_key', 'drachma']) { const gm = await drag(C.page, 'item:' + id); ref[id] = { ghost: gm?.no, toast: await lastToast(C.page), have: await has(C.page, id), ground: (await onGround(C.page, id)).length }; }
-  ok('campaign: a quest thing, a key and coins are refused (red ghost, a toast, kept)', Object.values(ref).every((r) => r.ghost && r.have > 0 && r.ground === 0) && /Quest items stay/.test(ref.honey_jar.toast) && /Coins/.test(ref.drachma.toast), ref);
+  ok('campaign: a quest thing, a key and coins are refused (red ghost, a toast, kept)', Object.values(ref).every((r) => r.ghost && r.have > 0 && r.ground === 0) && /Quest item/.test(ref.honey_jar.toast) && /Coins/.test(ref.drachma.toast), ref);
   const wornT = await C.page.evaluate((id) => { const w0 = __g.hero.weapon; __g.player.equip(id); const r = __g.toss.tossBlock(id); __g.player.equip(w0); return r; }, S.normal);
   ok('campaign: what she wears can\'t be thrown (tossBlock)', wornT === 'worn', wornT);
 

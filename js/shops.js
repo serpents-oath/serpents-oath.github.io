@@ -23,6 +23,7 @@ import { maxBuy } from './shopqty.js';
 import { drachmaPrice, relicPrice } from './drops.js';
 import { setOutfit } from './models.js';
 import { QUESTS } from './quests.js';
+import { disposeInfo, questText } from './dispose.js'; // Roy 10.11: what is kept, and why (the sale window lists it)
 import * as T from './terrain.js';
 import { gradeOf } from './skillbook.js';
 import { CATALOG, TEMPLE_PRICE } from './skillcat.js'; // v31: the Path of Ascent, taught by every temple priest
@@ -31,6 +32,7 @@ import { BASES, BASE_IDS, makeId, resolve as resolveItem, isWeaponType } from '.
 
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 // what the weaponsmith and the armourer pay for the hunt
+export const TROPHY_BASE = 10; // (Roy 10.11: a trophy missing from SELL, the Golden Apple, was silently unsellable)
 export const SELL = { wool: 3, goat_horn: 4, deer_hide: 7, raw_meat: 2, wolf_pelt: 6, boar_tusk: 6, harpy_feather: 9, serpent_scale: 12, minotaur_horn: 60 };
 const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
 // BETA ONLINE (Roy 27.10: "every coin earned should actually give 1.5x money"): every drachma she earns online (drops, chests,
@@ -403,9 +405,9 @@ export class Shops {
   sellList(lv = this.g.hero?.level || 1) {
     const g = this.g, H = g.hero, out = [], keep = new Set();
     for (const q of QUESTS) if (g.quests?.act?.[q.id]) for (const s of q.steps) if (s.k === 'collect') keep.add(s.item);
-    const worn = (id) => H.isWorn(id) || H.stowedShield === id;
+    const worn = (id) => H.isWorn(id); // (Roy 10.11: a shield put away by the hands rule is NOT worn: it is sold like any spare)
     const piece = (id, kind) => {
-      const d = itemOf(id); if (!d || d.gift || d.outfit || HEIRLOOM_IDS.includes(id)) return; // (her story's keepsakes and her two dresses stay hers)
+      const d = itemOf(id); if (!d || d.gift || d.outfit || HEIRLOOM_IDS.includes(id) || disposeInfo(H, id).sell?.key === 'heir') return; // (her story's keepsakes and her two dresses stay hers)
       const n = H.copies(id) - (worn(id) ? 1 : 0); if (n <= 0) return;
       const each = coinIncome(Math.max(1, Math.round(drachmaPrice(itemLevel(d), { gear: kind === 'gear', grade: gradeIndex(d.rarity) }) / 2)));
       out.push({ key: (kind === 'weapon' ? 'w:' : 'g:') + id, id, kind, name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', slot: d.slot, style: d.style, lvl: itemLevel(d), n, each, stack: n > 1 });
@@ -414,8 +416,22 @@ export class Shops {
     for (const id of H.gearOwned) piece(id, 'gear');
     for (const [id, n] of Object.entries(H.items)) {
       const d = ITEMS[id]; if (!d || n <= 0 || d.noSell || NO_SELL_KINDS.has(d.kind) || keep.has(id)) continue; // (noSell: the EXP potion, weapons.js)
-      const base = d.kind === 'potion' ? Math.round(potionPrice(id, lv) / 2) : SELL[id]; if (!base) continue;
+      const base = d.kind === 'potion' ? Math.round(potionPrice(id, lv) / 2) : SELL[id] ?? (d.kind === 'trophy' ? TROPHY_BASE : 0); if (!base) continue; // (a trophy with no table price still sells: Roy 10.11)
       out.push({ key: 'i:' + id, id, kind: 'item', name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', n, each: coinIncome(base), stack: true });
+    }
+    return out;
+  }
+  // Roy 10.11 (bug A): what she holds that the sale window will NOT take, each with the reason (dispose.js): [{ key, id, kind, name, icon, rarity, n, why }]
+  sellKept() {
+    const g = this.g, H = g.hero, out = [];
+    const row = (id, kind, d, n) => { /* (what she wears is plain to see: not listed) */ const w = disposeInfo(H, id).sell; if (!w || w.key === 'worn' || !d || n <= 0) return; out.push({ key: 'k:' + id, id, kind, name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', n, why: w.text, whyKey: w.key }); };
+    for (const id of H.weapons) row(id, 'weapon', itemOf(id), 1);
+    for (const id of H.gearOwned) { const d = itemOf(id); if (d && !(GEAR[id]?.slot === 'mount')) row(id, 'gear', d, 1); }
+    const keep = new Set(); for (const q of QUESTS) if (g.quests?.act?.[q.id]) for (const st of q.steps) if (st.k === 'collect') keep.add(st.item);
+    for (const [id, n] of Object.entries(H.items)) {
+      if (id === 'drachma') continue;
+      row(id, 'item', ITEMS[id], n);
+      if (keep.has(id) && ITEMS[id] && !disposeInfo(H, id).sell && n > 0) out.push({ key: 'k:' + id, id, kind: 'item', name: ITEMS[id].name, icon: iconFor(id), rarity: ITEMS[id].rarity || 'common', n, why: questText(id), whyKey: 'quest' }); // (an open quest still asks for it)
     }
     return out;
   }
@@ -439,7 +455,7 @@ export class Shops {
   // the sale window for npc (any shopkeeper: the smiths, the temple, the traders, the alchemist, the riding trader)
   async sellWin(npc, { who, title } = {}) {
     const g = this.g, lv = npc?.S ? this.townLevel(npc) : g.hero.level, { openSellWin } = await import('./sellwin.js');
-    return openSellWin(g, { who: who || npc?.key, title: title || (npc?.role && SHOP_TITLE[npc.role]), list: () => this.sellList(lv), sell: (picks) => this.sellItems(picks, lv, { soon: true }), flush: () => this.flushSales() });
+    return openSellWin(g, { who: who || npc?.key, title: title || (npc?.role && SHOP_TITLE[npc.role]), list: () => this.sellList(lv), kept: () => this.sellKept(), sell: (picks) => this.sellItems(picks, lv, { soon: true }), flush: () => this.flushSales() });
   }
   async open(npc) {
     const g = this.g;

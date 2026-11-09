@@ -2704,6 +2704,11 @@ export function registerPOIs(g) {
   const rivers = riverIndex();
   g.poiStats = { ms: Math.round(performance.now() - t0), towns: towns.length, features: FEATURES.length, sites: nSites, waystones: g.waystones.length, docks: g.docks.length, hamlets: hamlets.length, fields: nFields, msTowns: Math.round(tTowns), msFarm: Math.round(tFarm1 - tFarm0) };
   g.poiTowns = towns;
+  // Roy 10.11 (markers that jump): where a town's folk stand when nobody has moved them (the same post the person is spawned on), loaded or not;
+  // the quest marks use it instead of the town's middle while the person is not in the world (quests.js whereIs)
+  g.npcHome = (place, role, i = 0) => {
+    try { const S = towns.find((q) => q.id === place), f = S?.folk?.find((x) => x.role === role && x.i === i); const h = S && f && S.spots ? folk.homeSpot({ S, role, f }) : null; return h && h.x != null ? { x: h.x, z: h.z } : null; } catch { return null; }
+  };
   // is (x, z) inside a settlement? A walled town: inside its wall line (S.rwAt, plus the gatehouse's depth); a village:
   // within its houses (S.vR). Returns the town (S.id, S.cx, S.cz, S.p.name...) or null; always null in a realm. V's
   // weapons stay slung in town (main.js g.townPeace); the spawner can use it to keep monsters out. pad widens it (m).

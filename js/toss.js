@@ -10,6 +10,7 @@ import { WEAPONS, GEAR, ITEMS } from './weapons.js';
 import { HEIRLOOMS } from './catalog.js';
 import { MOUNTS } from './mounts.js';
 import { L } from './text.js';
+import { disposeInfo, WHY } from './dispose.js';
 
 export const TOSS = {
   life: 300,  // s: a thrown item lies this long in the campaign (a monster's drop: 120 s); online netloot's LOOT.life (150 s)
@@ -30,7 +31,7 @@ export const TOSS_TEXT = {
   failed: L('לא נשמר: הפריט נשאר אצלך.', 'Not saved: the item stays with you.'),
 };
 
-const heirloom = (id) => { const raw = String(id).replace(/\^[el]$/, ''); return !!(HEIRLOOMS[raw] || /^f~(keres_scythe|tide_trident)~/.test(id) || WEAPONS[id]?.gift || GEAR[id]?.gift); };
+export const heirloomOld = (id) => { const raw = String(id).replace(/\^[el]$/, ''); return !!(HEIRLOOMS[raw] || /^f~(keres_scythe|tide_trident)~/.test(id) || WEAPONS[id]?.gift || GEAR[id]?.gift); };
 const rarityOf = (id) => { const x = WEAPONS[id] || GEAR[id] || ITEMS[id]; if (!x) return null; return x.grade === 2 ? 'legendary' : x.grade === 1 ? 'epic' : x.rarity || null; };
 
 export function installToss(g, { autosave, refresh, toast, t }) {
@@ -38,18 +39,17 @@ export function installToss(g, { autosave, refresh, toast, t }) {
   const have = (id) => { const H = g.hero; if (!H) return 0; if (ITEMS[id]) return H.count(id); return H.copies(id); };
   function tossBlock(id) {
     const H = g.hero; if (!H) return 'busy';
-    if (MOUNTS[id] || GEAR[id]?.slot === 'mount') return 'mount';
-    const it = ITEMS[id];
-    if (it) { if (it.kind === 'quest' || it.kind === 'key') return 'quest'; if (it.kind === 'coin' || id === 'drachma') return 'coin'; }
-    else if (!WEAPONS[id] && !GEAR[id]) return 'none';
-    else { if (heirloom(id)) return 'heir'; if (H.isWorn(id)) return 'worn'; }
+    if (!ITEMS[id] && !WEAPONS[id] && !GEAR[id] && !MOUNTS[id]) return 'none';
+    const d = disposeInfo(H, id).drop; if (d) return d.key; // (dispose.js: the one list of what is kept, with its reason)
     return have(id) > 0 ? null : 'none';
   }
+  // the line that says why (he / en / es); a plain TOSS_TEXT line for busy / none / failed
+  const whyText = (key, id) => { const d = disposeInfo(g.hero, id).drop; return d && d.key === key ? d.text : TOSS_TEXT[key] || WHY[key]; };
   let busy = false;
   // throw n of id: false (refused, with a toast) or true. The satchel and the save give it up BEFORE the drop is made.
   async function toss(id, n = 1) {
     const why = busy ? 'busy' : tossBlock(id) || (g.state !== 'play' || g.cutscene || !g.player ? 'busy' : null);
-    if (why) { toast(t(TOSS_TEXT[why]), 2600); return false; }
+    if (why) { toast(t(whyText(why, id)), why === 'busy' ? 2600 : 4200); return false; }
     const H = g.hero, k = Math.max(1, Math.min(have(id), n | 0)), item = !!ITEMS[id];
     busy = true;
     try {
@@ -75,6 +75,6 @@ export function installToss(g, { autosave, refresh, toast, t }) {
     return Lt;
   };
   const valuable = (id) => TOSS.valuable.has(rarityOf(id));
-  g.toss = { toss, tossBlock, have, valuable, TOSS };
+  g.toss = { toss, tossBlock, have, valuable, TOSS, whyText };
   return g.toss;
 }
