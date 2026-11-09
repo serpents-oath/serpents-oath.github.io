@@ -160,7 +160,7 @@ if (want('live')) {
   const withN = meds.filter((m) => m.n >= 3 && m.b <= 2500); // (past 2500 m the bestiary's regions, not the distance, set the levels: another direction can be a gentler land)
   ok('2. the typical level of the scenes\' monsters never falls going outward from the first towns, out to 2500 m (median per distance band)', withN.length >= 3 && withN.every((m, i) => i === 0 || m.med >= withN[i - 1].med), meds);
   const gentle = monS.filter((s) => Math.hypot(s.x - D.places.elaia[0], s.z - D.places.elaia[1]) < 800 || Math.hypot(s.x - D.start.x, s.z - D.start.z) < 500);
-  ok('2. the first ground a new character walks stays gentle: scenes within 800 m of Elaia or 500 m of the starting hamlet hold levels 1-11 only, none in the 420 m round Elaia', gentle.every((s) => Math.max(...s.lvs) <= 11 && !s.safe) && gentle.length >= 2, gentle.map((s) => [s.id, s.tpl, s.lvs.join()]));
+  ok('2. the first ground a new character walks stays gentle: scenes within 800 m of Elaia or 500 m of the starting hamlet hold levels 1-15 only (lvl51 09.11: Roy\'s doorstep rule is 7-15, was 1-11), none in the 420 m round Elaia', gentle.every((s) => Math.max(...s.lvs) <= 15 && !s.safe) && gentle.length >= 2, gentle.map((s) => [s.id, s.tpl, s.lvs.join()]));
 
   // ---- coverage along the roads of the early lands
   const C = await ev(async () => {

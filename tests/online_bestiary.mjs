@@ -161,8 +161,8 @@ if (want('table') || want('spawn') || want('size') || want('skills')) {
     const CAVE = await page.evaluate(async () => {
       const g = __g, OB = g.obest, out = [];
       for (const c of (g.caves || []).slice(0, 40)) {
-        const D = g.mdb.caveConfig(c, g.stage), B = OB.bandAt(c.x, c.z).B, ids = new Set(B.rows.map((r) => r.id));
-        out.push({ id: c.id, band: B.id, ok: D.fixed && D.pool.length >= 3 && D.pool.every((t) => ids.has(t) && !OB.BY_ID[t].elite) && D.keeper === B.elite && D.min === Math.min(...D.pool.map((t) => OB.BY_ID[t].lv)), pool: D.pool, keeper: D.keeper, min: D.min, max: D.max });
+        const D = g.mdb.caveConfig(c, g.stage), B0 = OB.bandAt(c.x, c.z), B = (await import('./js/cityprofile.js')).lvl51On() ? OB.bandAt(c.x, c.z, Math.max(OB.CAVE.min, B0.L + OB.CAVE.bonus)).B : B0.B, ids = new Set(B.rows.map((r) => r.id)); // (lvl51 09.11: a cave's band is the land's level at its mouth + 2, never under 12)
+        out.push({ id: c.id, band: B.id, ok: D.fixed && D.pool.length >= 3 && D.pool.every((t) => ids.has(t) && !OB.BY_ID[t].elite) && (D.keeper === B.elite || (!D.keeper && OB.BY_ID[B.elite].lv < OB.CAVE.min)) && D.min === Math.min(...D.pool.map((t) => OB.BY_ID[t].lv)), pool: D.pool, keeper: D.keeper, min: D.min, max: D.max });
       }
       const boss = (g.bossCaves?.list || []).map((c) => { const B = OB.bandAt(c.x, c.z, c.boss.lv).B; return { id: c.id, lv: c.boss.lv, band: B.id, pool: c.pool, ok: c.pool.length >= 3 && c.pool.every((t) => OB.BY_ID[t]?.band === B.id), lvs: c.pool.map((t) => OB.BY_ID[t]?.lv) }; });
       return { out, boss };

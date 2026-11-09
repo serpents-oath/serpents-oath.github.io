@@ -15,6 +15,8 @@
 // did before when it is off.
 import { isOnline } from '../mode.js';
 import { playersInZone } from './zonecount.js';
+import { lvl51On } from '../cityprofile.js'; // Roy 09.11 (lvl51): the aggression table by level (aggression.js) replaces the old level-30 rule while the city profile is on
+import * as AGG from '../aggression.js';
 
 export const MOB_RULES = isOnline();
 
@@ -63,14 +65,14 @@ export const ANGRY = 20, LEASH_MIN = 40;
 export function provoke(e) { if (MOB_RULES && e?.g) e.angryT = (e.g.time || 0) + ANGRY; }
 export const angry = (e) => MOB_RULES && e.angryT > (e.g?.time || 0);
 // how far from home it follows (base: its own leash, species/ai.js or 45)
-export function leashOf(e, base) { return angry(e) ? Math.max(base, LEASH_MIN) : base; }
+export function leashOf(e, base) { if (lvl51On() && MOB_RULES && !exempt(e)) base *= AGG.leashK(e.level, e.cave); return angry(e) ? Math.max(base, LEASH_MIN) : base; }
 
 const SAME = Object.freeze({ k: 1, touch: 0 });
 // how a monster sees: k scales its sight radius (1: as it always did; 0: never by sight), touch: the body-contact radius
 export function sightOf(e, opts = {}) {
   if (!MOB_RULES || exempt(e, opts)) return SAME;
   const L = e.level || 1;
-  const k = L < PASSIVE_BELOW ? 0 : L >= RAMP_TO ? 1 : RAMP_K0 + (1 - RAMP_K0) * (L - PASSIVE_BELOW) / (RAMP_TO - PASSIVE_BELOW);
+  const k = lvl51On() ? AGG.sightK(L, !!(e.cave || opts.cave)) : L < PASSIVE_BELOW ? 0 : L >= RAMP_TO ? 1 : RAMP_K0 + (1 - RAMP_K0) * (L - PASSIVE_BELOW) / (RAMP_TO - PASSIVE_BELOW);
   return { k, touch: (e.radius || .5) + TOUCH_PAD };
 }
 export function exempt(e, opts = {}) {

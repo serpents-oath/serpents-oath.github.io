@@ -21,6 +21,7 @@ import { PLACES, ROAD_PLAN, B, HALF as WORLD_HALF, zoneAt } from './terrain.js';
 import { CaveSigns } from './species/signs.js';
 import { CHAPTER_LEVEL } from './progress.js';
 import { L } from './text.js';
+import * as CP from './cityprofile.js'; // Roy 09.11 (lvl51): the city-based monster levels (campaign: baseLevelAt, caves)
 
 export const VAL_ORIGIN = 'elaia'; // valOriginCityId: PLACES.elaia is kind 'home', "Harbour town of Val and Roye"
 
@@ -330,7 +331,13 @@ export const storyFloorAt = (stage) => CHAPTER_LEVEL[Math.max(0, Math.min(CHAPTE
 // BETA ONLINE (online/levels.js installOnlineLevels): the online world's own map in place of this one; null in the campaign
 let BASE_HOOK = null;
 export function setBaseLevel(fn) { BASE_HOOK = fn || null; }
-export function baseLevelAt(x, z, stage) { if (BASE_HOOK) return BASE_HOOK(x, z, stage); const R = regionLevelAt(x, z), F = storyFloorAt(stage); return Math.max(R, F + (R - 1) * .5); }
+// Roy 09.11 (lvl51, cityprofile.js): the campaign's land round the early cities (Athens, Piraeus; Val's home cluster at its own low numbers) is lifted to the
+// city profile's level (7-15 at the doorstep, rising outward); never lowered; off with ?lvl51=0. Online BASE_HOOK is the online map (its monsters take the profile in bestiary.js)
+export function baseLevelAt(x, z, stage) {
+  if (BASE_HOOK) return BASE_HOOK(x, z, stage);
+  const R = regionLevelAt(x, z), F = storyFloorAt(stage), b = Math.max(R, F + (R - 1) * .5);
+  return CP.lvl51On() ? CP.campaignLift(b, x, z) : b;
+}
 
 // ------------------------------------------------------------------ spawn tables
 // the new species of each biome, weighted so they come about as often as the kinds already there (spawner.js biomeList)
@@ -370,6 +377,7 @@ const POOLS = {
   plain: ['kobalos', 'caveOoze', 'troglodyte', 'bloodTick', 'trapdoorSpider', 'olm', 'skeleton', 'scorpion'],
 };
 export const DUNGEON_SPREAD = 3;
+export const CAVE_MIN = 12; // Roy 09.11 (lvl51): "there is no point in caves for level 3 ... caves should be level 12 and up" (cityprofile.js on)
 // BETA ONLINE bestiary (online/bestiary.js caveOf): a cave holds its region's own species at their own levels; null in the campaign
 let CAVE_HOOK = null;
 export function setCaveHook(fn) { CAVE_HOOK = fn || null; }
@@ -377,6 +385,7 @@ export function caveConfig(c, stage) {
   if (CAVE_HOOK) { const O = CAVE_HOOK(c); if (O?.pool?.length) return { id: c.id, name: c.name, region: O.band, recommendedLevel: O.rec, min: O.min, max: O.max, pool: O.pool, keeper: O.keeper, tier: O.rec < 10 ? 1 : O.rec < 25 ? 2 : O.rec < 50 ? 3 : O.rec < 100 ? 4 : 5, seed: c.seed, fixed: true }; }
   const base = Math.max(c.minLv || 0, c.den ? Math.max(c.minLv || 1, baseLevelAt(c.x, c.z, stage)) : baseLevelAt(c.x, c.z, stage) + 1);
   const band = dungeonBand(base, c.den ? 1 : DUNGEON_SPREAD);
+  if (!c.den && !c.minLv && CP.lvl51On()) { band.min = Math.max(CAVE_MIN, band.min); band.max = Math.max(band.min + 2, band.max); band.rec = Math.round((band.min + band.max) / 2); } // Roy 09.11: no cave under level 12 (the story's den keeps its own floor)
   const fire = c.fire ??= zoneAt(c.x, c.z)?.biome === 'volcanic'; // (a cave in Thera's or Lemnos' fire country keeps fire things)
   const pool = fire ? POOLS.fire : c.variant === 3 ? POOLS.dark : c.variant === 1 ? POOLS.wood : c.variant === 2 ? POOLS.rock : POOLS.plain;
   const tier = band.rec < 10 ? 1 : band.rec < 25 ? 2 : band.rec < 50 ? 3 : band.rec < 100 ? 4 : 5;

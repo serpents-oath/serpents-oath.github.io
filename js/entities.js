@@ -23,6 +23,8 @@ import { MV, groundVel, turnStep, kOf } from './movement.js'; // Movement V2 (do
 import { markPass } from './mobmarks.js'; // Roy 3.11: the monsters a kill / hunt quest asks for are marked
 import { KB, configFor, decide as kbDecide, speedFor as kbSpeed, count as kbCount } from './knockback.js'; // Maple-style monster knockback (Roy 08.11): the threshold rules, one pure module
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
+import { boostType } from './monstersize.js'; // Roy 09.11 (lvl51): monsters 10% bigger
+import { CAVE } from './aggression.js'; // Roy 09.11 (lvl51): caves a little more aggressive
 import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by job; mana regen has a small share of the pool
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -915,6 +917,7 @@ const MOB_LOD = { near: 26, far: 50 }; // (animlod.js: a monster in view is anim
 export class Enemy extends Actor {
   constructor(g, type, x, z, opts = {}) {
     const T = ETYPES[type] || ETYPES.hound;
+    const sizeK = new.target === Enemy ? boostType(T) : 1; // Roy 09.11 (lvl51): monsters 10% bigger (monstersize.js); a plain Enemy only, the managers' own classes build themselves
     if (opts.leader && (T.mimic || T.boss || T.bossScale)) opts = Object.assign({}, opts, { leader: false }); // (round 33: the Stone Knights and the bosses never lead a group)
     super(g, T.make(opts.leader ? { leader: true } : undefined), x, z);
     if (opts.leader) g.mdb?.leaderModel(this.rig, type, T); // round 33: a group's leader (monsterdb.js)
@@ -928,13 +931,13 @@ export class Enemy extends Actor {
     // round 33 (spec 8): the night is no longer baked in here: it is a layer on top (monsterdb.js nightTick, from finish), on and off with the clock
     const S = scaleMonster(T, this.level, false, this.elite, opts.story || opts.boss ? 0 : g.hero?.kills || 0, bossy);
     this.hp = this.maxHp = HP_MUL === 1 ? S.hp : Math.round(S.hp * HP_MUL); this._dmg = S.dmg; this.exp = S.exp; // (BETA ONLINE, Roy 27.10: x1.5; the campaign x1)
-    this.home = new THREE.Vector3(x, 0, z); this.aggro = (T.aggro || 13) + (opts.aggroBonus || 0);
+    this.home = new THREE.Vector3(x, 0, z); this.aggro = ((T.aggro || 13) + (opts.aggroBonus || 0)) * (opts.cave ? CAVE.aggroK : 1); this.cave = !!opts.cave; // (Roy 09.11 lvl51: a cave's monsters see a little wider, aggression.js)
     this.state = opts.spawnFx === false ? (this.story ? 'chase' : 'idle') : 'spawn'; this.t = .6 + Math.random() * .4; this.cd = 0; this.exposed = 0;
     this.strafe = Math.random() < .5 ? 1 : -1; this.wanderT = Math.random() * 3; this.wanderTo = null;
     this.slow = 0; this.slowT = 0; this.dots = []; this.stunT = 0; this.petT = 0;
     const pl = plate(this.level, this.elite || !!opts.leader); this.bar = pl.sp; this.drawBar = pl.draw; this.bar.visible = false; g.scene.add(this.bar);
     hookTags(g); // the small name over its head (round 23)
-    this.baseScale = (this.rig.s?.scale || 1) * (this.elite ? 1.25 : 1);
+    this.baseScale = (this.rig.s?.scale || 1) * (this.elite ? 1.25 : 1) * sizeK;
     if (this.state === 'spawn') this.rig.root.scale.setScalar(.01); else this.rig.root.scale.setScalar(this.baseScale);
     // Perf (Roy 03.11): a monster neither the camera nor the sun's shadow box can see is left out of the frame (rigbatch.js, viewcull.js) and not animated (finish); bosses and the big ones always are
     this.cullR = this.boss || this.giant ? 0 : Math.max(4, (T.height || 2) * this.baseScale * 1.3 + 2); if (this.cullR) this.rig.root.userData.rbCull = this.cullR;

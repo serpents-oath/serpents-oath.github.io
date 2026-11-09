@@ -22,6 +22,7 @@
 import * as THREE from '../three.module.min.js';
 import { L } from '../text.js';
 import { onIsle, ISLE, startIsleOn } from '../startisle.js'; // Roy 05.11: the starting island holds levels 1-6 only
+import * as CP from '../cityprofile.js'; // Roy 09.11 (lvl51): the city-based monster levels; off (?lvl51=0) every line below is the old ring logic
 
 // ------------------------------------------------------------------ rules
 export const SIZE = { at1: .85, at300: 1.65, pow: .8 }; // the body's scale over its base, by level
@@ -581,7 +582,7 @@ export function register({ ETYPES, META, BESTIARY, SPECIES, PLANS, ABIL, FEATS }
     const B = ETYPES[R.b], M0 = META[R.b]; if (!B || !M0 || ETYPES[R.id]) continue;
     const k = scaleOf(R), hum = M0.humanoidness || 0, hk = humK(hum, R.lv), reach = 1 + (k - 1) * .5;
     const T = Object.assign({}, B, {
-      name: R.name, make: makerOf(R, B, SPEC[R.b], PLANS), height: (B.height || 1.8) * k, kbH: B.height || 1.8, radius: +((B.radius || .5) * k).toFixed(3), range: +((B.range || 1.8) * reach).toFixed(2),
+      name: R.name, make: makerOf(R, B, SPEC[R.b], PLANS), height: (B.height || 1.8) * k, kbH: B.kbH ?? (B.height || 1.8), radius: +((B.radius || .5) * k).toFixed(3), range: +((B.range || 1.8) * reach).toFixed(2),
       speed: +((B.speed ?? 3.6) * (1 + HUM.speed * hum * hk)).toFixed(2), dmg: +((B.dmg ?? 10) * (1 + HUM.dmg * hum * hk)).toFixed(2),
       fixedLv: R.lv, obBand: R.band, species: R.id, obBody: R.b, // (obBody: what it is built on, for the quests that ask for that kind: quests.js isKind)
     });
@@ -645,12 +646,27 @@ export function ringAt(x, z, L, A = anchors()) {
   return { L: Math.max(L, Math.min(Math.round(L + (F - L) * k), Math.round(cap))), on: true };
 }
 export const ringLevel = (x, z, L, A) => ringAt(x, z, L, A).L;
+// the city profile's level at a spot: the cities' blended level where they reach (the snow peaks and the map's edge still rise from it as levels.js
+// has them; the old start hamlet's ceiling still holds when the starting island is off), the old area level L0 where no city reaches
+export function cityAt(x, z, L0) {
+  const F = CP.monsterField(x, z);
+  if (!(F.k > 0)) return { L: L0, on: false };
+  let L = F.L;
+  const h = T.heightAt(x, z), tp = Math.max(0, Math.min(1, (h - OL.PEAK_H0) / (OL.PEAK_H1 - OL.PEAK_H0))); if (tp > 0) L += (OL.HARD - L) * tp * tp;
+  const m = Math.max(Math.abs(x), Math.abs(z)) / T.HALF, te = Math.max(0, Math.min(1, (m - OL.EDGE0) / (OL.EDGE1 - OL.EDGE0))); if (te > 0) L += (OL.HARD - L) * te;
+  L = L0 * (1 - F.k) + L * F.k;
+  if (!startIsleOn()) { const sp = OL.startPoint?.(); if (sp) L = Math.min(L, OL.startCap(Math.hypot(x - sp.x, z - sp.z))); }
+  return { L: Math.max(1, Math.min(300, Math.round(L))), on: F.early && L <= CP.RING_CAP };
+}
 export function bandAt(x, z, lvl, raw = false) {
   const A = anchors(), L0 = lvl ?? (levelFn ? levelFn(x, z) : OL.onlineLevelAt(x, z));
   if (onIsle(x, z)) return { B: BAND_BY_ID.elaia, L: L0 }; // (the starting island: the Fields of Elaia's own species, startisle.js)
-  const R = lvl == null && !raw ? ringAt(x, z, L0, A) : { L: L0, on: false }, L = R.L; // (a level given by the caller, a boss's, is taken as it is)
+  // Roy 09.11 (lvl51): with the city profile on, the area level of a wild spot is the CITY level (cityprofile.js: the doorstep rule, the rings,
+  // the blend toward the next city); a level the caller gives (a boss's, a cave's) is taken as it is, the early bands still stand first inside an early city's land
+  const city = CP.lvl51On();
+  const R = city ? (lvl == null && !raw ? cityAt(x, z, L0) : { L: L0, on: !raw && CP.ringOn(x, z) }) : lvl == null && !raw ? ringAt(x, z, L0, A) : { L: L0, on: false }, L = R.L; // (a level given by the caller, a boss's, is taken as it is)
   const near = A.map((a) => [Math.hypot(x - a.x, z - a.z), a]).sort((p, q) => p[0] - q[0]).slice(0, 3);
-  const cand = []; if (R.on) cand.push(BAND_BY_ID.attica_out, BAND_BY_ID.attica_far); // (inside a ring: its bands first, they win a tie)
+  const cand = []; if (R.on) { if (city) cand.push(BAND_BY_ID.attica); cand.push(BAND_BY_ID.attica_out, BAND_BY_ID.attica_far); } // (inside a ring: its bands first, they win a tie; lvl51: Attica's own 7-11 too, so a spot by Elaia, whose three nearest anchors do not hold it, still draws the doorstep species)
   for (const [, a] of near) if (!cand.includes(a.B)) cand.push(a.B);
   const h = T.heightAt(x, z), m = Math.max(Math.abs(x), Math.abs(z)) / T.HALF;
   if (h > OL.PEAK_H0 || m > OL.EDGE0) cand.push(BAND_BY_ID.peaks);
@@ -702,12 +718,17 @@ export function seaPick(x, z, rand = Math.random, lvl) {
   return list[list.length - 1];
 }
 // a cave's own: the band at its mouth (its cave dwellers first), the levels the sign shows, the keeper (the band's elite)
+// Roy 09.11 (lvl51): "there is no point in caves for level 3 ... caves should be level 12 and up": with the city profile on, a cave's level is the land's
+// at its mouth + CAVE.bonus and never under CAVE.min; its dwellers are the band's species of that level, none under CAVE.min (the story den is the campaign's own)
+export const CAVE = { min: 12, bonus: 2 };
 export function caveOf(c) {
-  const { B, L } = bandAt(c.x, c.z);
+  const city = CP.lvl51On(), base = bandAt(c.x, c.z);
+  const { B, L } = city ? bandAt(c.x, c.z, Math.max(CAVE.min, base.L + CAVE.bonus)) : base;
   const cave = B.rows.filter((r) => r.hab === 'cave').map((r) => r.id), rest = listAt(c.x, c.z, null, true, { cave: false, level: L, band: B }).list.map((e) => e[0]);
-  const pool = [...cave, ...rest.filter((id) => !BY_ID[id].night || cave.length < 2)];
-  const lvs = pool.map((id) => BY_ID[id].lv);
-  return { band: B.id, pool, keeper: B.elite, min: Math.min(...lvs), max: Math.max(...lvs, B.elite ? BY_ID[B.elite].lv : 0), rec: Math.round(lvs.reduce((s, v) => s + v, 0) / lvs.length) };
+  let pool = [...cave, ...rest.filter((id) => !BY_ID[id].night || cave.length < 2)];
+  if (city) { const up = pool.filter((id) => BY_ID[id].lv >= CAVE.min); if (up.length) pool = up; }
+  const lvs = pool.map((id) => BY_ID[id].lv), kp = B.elite && (!city || BY_ID[B.elite].lv >= CAVE.min) ? B.elite : null;
+  return { band: B.id, pool, keeper: kp, min: Math.min(...lvs), max: Math.max(...lvs, kp ? BY_ID[kp].lv : 0), rec: Math.round(lvs.reduce((s, v) => s + v, 0) / lvs.length) };
 }
 // a boss cave's halls: the species of the band round it nearest the boss's level (its cave dwellers too)
 export function bossPool(x, z, lv) {
@@ -721,6 +742,6 @@ export function install(g, { ETYPES, META, BESTIARY, SPECIES, PLANS, ABIL, FEATS
   const bad = register({ ETYPES, META, BESTIARY, SPECIES, PLANS, ABIL, FEATS });
   if (bad.length) console.warn('[bestiary]', bad.length, 'problems:', bad.slice(0, 8).join('; '));
   MD.setCaveHook?.((c) => caveOf(c));
-  g.obest = { pick, eliteAt, bandAt, ringAt, ringLevel, RING, listAt, caveOf, bossPool, seaBandAt, seaPick, ROWS, BANDS, SEA_BANDS, BY_ID, HUM, SKILLS, SKILL_LV, problems: bad };
+  g.obest = { pick, eliteAt, bandAt, cityAt, CAVE, ringAt, ringLevel, RING, listAt, caveOf, bossPool, seaBandAt, seaPick, ROWS, BANDS, SEA_BANDS, BY_ID, HUM, SKILLS, SKILL_LV, problems: bad };
   return g.obest;
 }
