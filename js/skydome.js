@@ -28,6 +28,7 @@ export const withSky = (u) => Object.assign(u, SKY_U);
 
 // for the water shaders: the sky's colour in a direction (gradient and glow, no discs or clouds), and the light path
 export const SKY_PARS = `
+uniform float uStarK; uniform float uSkyT; // (round 58: also here, for the starlight on the water)
 uniform vec3 uSkyHor; uniform vec3 uSkyZen; uniform vec3 uSkyGlow; uniform float uGlowK;
 uniform vec3 uSunV; uniform vec3 uSunC; uniform float uSunK; uniform vec3 uMoonV; uniform vec3 uMoonC; uniform float uMoonK;
 uniform vec2 uPathA; uniform float uPathF; uniform float uPathS; uniform float uPathM; uniform vec3 uPathC; uniform float uReflK;
@@ -51,7 +52,14 @@ vec3 skyRefl(vec3 c, vec3 wp, float tone, vec2 tilt, float k){
   vec3 sk = skyGrad(normalize(rd)), lw = vec3(.3, .55, .15);
   c = mix(c, sk * (dot(c, lw) / max(dot(sk, lw), .03)), uReflK * (.3 + .7 * tone) * k);
   float gz = pow(1. - max(V.y, 0.), 3.);
-  return mix(c, sk, gz * .8 * (.4 + .6 * tone) * k * uReflK / .3);
+  c = mix(c, sk, gz * .8 * (.4 + .6 * tone) * k * uReflK / .3);
+  // round 58: on a starry night the sea carries the stars: a pixel glint here and there on the wave faces, twinkling
+  if (uStarK > .01) {
+    vec2 sc = floor(wp.xz * 1.5); float hs = fract(sin(dot(sc, vec2(127.1, 311.7))) * 43758.5453);
+    float tw = .5 + .5 * sin(uSkyT * (1.5 + hs * 4.) + hs * 60.);
+    c += vec3(.55, .65, 1.) * step(.93, hs) * tw * uStarK * (.3 + .7 * tone) * .55 * k;
+  }
+  return c;
 }
 // the glitter path: from the anchor (the camera's foot for a low camera, VAL for the high game camera) toward the light,
 // narrow and long for a low sun, broad and short for a high one; under the high camera (uPathF) also a broad fan of
@@ -76,8 +84,8 @@ void main(){
   // from the high game camera that is none, and the dome costs next to nothing)
 }`;
 const FS = `${SKY_PARS}
-uniform float uStarK; uniform float uCloudK; uniform vec3 uCloudL; uniform vec3 uCloudB; uniform vec3 uCloudS; uniform vec3 uCloudV;
-uniform vec2 uWind; uniform float uSkyT; uniform float uSkyQ; uniform float uPhase;
+uniform float uCloudK; uniform vec3 uCloudL; uniform vec3 uCloudB; uniform vec3 uCloudS; uniform vec3 uCloudV;
+uniform vec2 uWind; uniform float uSkyQ; uniform float uPhase;
 varying vec3 vD;
 float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -114,10 +122,10 @@ void main(){
   if (uStarK > .01 && e > 0.) {
     vec3 p = d * 140., cell = floor(p);
     float hs = h3(cell);
-    if (hs > .9) {
+    if (hs > .86) {
       vec3 sp = normalize(cell + .2 + .6 * vec3(h3(cell + 1.7), h3(cell + 4.3), h3(cell + 9.1))) * 140.;
       float px = length(fwidth(p)) * .75, dd = length(p - sp);
-      float big = step(.985, hs), tw = .65 + .35 * sin(uSkyT * (2. + hs * 5.) + hs * 80.);
+      float big = step(.975, hs), tw = .65 + .35 * sin(uSkyT * (2. + hs * 5.) + hs * 80.);
       float s = step(dd, px * (big > .5 ? 1.4 : .75)) * tw * (.55 + big * .45);
       c = mix(c, vec3(.92, .94, 1.), s * uStarK * smoothstep(.04, .22, e) * (1. - occ));
     }
@@ -125,9 +133,9 @@ void main(){
   // the moon: banded cool halo, the disc lit by its phase, seas and craters, the dark side in earthshine
   if (uMoonK > .01 && dot(d, uMoonV) > 0.) {
     vec3 mr = normalize(cross(uMoonV, vec3(0., 1., 0.))), mu = cross(mr, uMoonV);
-    float RM = .021;
+    float RM = .03; // (round 58: a bigger moon)
     vec2 uv = vec2(dot(d, mr), dot(d, mu)) / RM; float md = length(uv);
-    float halo = (step(md + (by - .5) * .3, 2.6) * .08 + step(md + (by - .5) * .2, 1.7) * .1) * uMoonK * up;
+    float halo = (step(md + (by - .5) * .4, 4.6) * .05 + step(md + (by - .5) * .3, 3.2) * .08 + step(md + (by - .5) * .2, 1.9) * .12) * uMoonK * up;
     c = mix(c, uMoonC, halo * (1. - occ * .7));
     if (md < 1. && e0 > 0.) {
       vec3 nrm = vec3(uv, sqrt(1. - md * md));

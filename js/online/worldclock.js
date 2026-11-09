@@ -1,14 +1,15 @@
 // BETA ONLINE: the shared world clock (Roy 26.10, audit F7). Online, every player sees the same in-game hour, and it runs
-// at the game's own speed (sky.js HOUR_SECONDS: one game hour every ~10.6 real seconds), counted from the server's clock
+// at the game's own speed (sky.js DAY_SEGS: a 5.45 minute cycle, slow day, quick night), counted from the server's clock
 // (rpc world_clock: seconds since the epoch), never the computer's. The campaign's home screen keeps the computer's clock.
 // Until the server has answered (or when it cannot be reached) the computer's clock stands in, so the hour is never
 // missing; a later sync moves it to the server's.
-import { HOUR_SECONDS } from '../sky.js';
+import { hourAtCycle } from '../sky.js';
 
 // the hour at the epoch: chosen so the count lands on whole days (any fixed number would do: everyone uses the same one)
 export const EPOCH_HOUR = 0;
 // the in-game hour (0..24) at server time `sec` (seconds since the epoch)
-export const hourAt = (sec) => (((sec / HOUR_SECONDS + EPOCH_HOUR) % 24) + 24) % 24;
+// (round 58: the day runs slower and the deep night faster, sky.js DAY_SEGS; the cycle is counted from the same epoch)
+export const hourAt = (sec) => hourAtCycle(sec) + EPOCH_HOUR;
 
 export function createWorldClock(client, { now = () => Date.now() } = {}) {
   let offset = 0, synced = false, pending = null;

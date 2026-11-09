@@ -8,27 +8,59 @@ import { LOOK, GFX, onGfx } from './render.js';
 import { makeSkyDome, SKY_U } from './skydome.js';
 
 export const HOUR_SECONDS = 9 / .85;
+// round 58 (Roy: "night half as long, day twice as long"): the clock's pace is not even any more. The hour on the dial, and
+// every light keyframe, schedule, spawn and quest that keys off it, are exactly as before; only how fast the hour runs
+// changes. Dusk and dawn (the night factor's own ramps, 18.8..20.2 and 4.8..6.2) keep the old pace so the light still
+// turns smoothly; the day between them runs at half the old pace (twice the real time); the deep night runs about three
+// times faster, so the whole night (dusk to the end of dawn, 11.4 game hours) takes half the real time it took.
+// One cycle: 5.45 real minutes (was 4.24): day 4.45 min (was 2.2), night 1.0 min (was 2.0).
+export const DAY_SEGS = (() => {
+  const day = 12.6, night = 11.4, ramps = 2.8, core = night - ramps;
+  const coreRate = core / (night / 2 - ramps); // game hours per real hour-unit in the deep night, so night's real time is halved
+  return [[0, 4.8, coreRate], [4.8, 6.2, 1], [6.2, 18.8, .5], [18.8, 20.2, 1], [20.2, 24, coreRate]].map(([a, b, r]) => ({ a, b, r, sec: (b - a) * HOUR_SECONDS / r }));
+})();
+export const CYCLE_SECONDS = DAY_SEGS.reduce((n, g) => n + g.sec, 0);
+// the in-game hour `sec` seconds into the cycle (any real number: wraps); no allocation
+export function hourAtCycle(sec) {
+  let s = ((sec % CYCLE_SECONDS) + CYCLE_SECONDS) % CYCLE_SECONDS;
+  for (let i = 0; i < DAY_SEGS.length; i++) { const g = DAY_SEGS[i]; if (s < g.sec) return g.a + s * g.r / HOUR_SECONDS; s -= g.sec; }
+  return 0;
+}
+// the hour after `sec` real seconds from hour h (the clock's pace, crossing segment edges exactly)
+export function advanceHour(h, sec) {
+  h = ((h % 24) + 24) % 24;
+  for (let n = 0; n < 12 && sec > 1e-9; n++) {
+    let g = DAY_SEGS[DAY_SEGS.length - 1];
+    for (let i = 0; i < DAY_SEGS.length; i++) if (h < DAY_SEGS[i].b) { g = DAY_SEGS[i]; break; }
+    const left = (g.b - h) * HOUR_SECONDS / g.r;
+    if (sec < left) return h + sec * g.r / HOUR_SECONDS;
+    sec -= left; h = g.b >= 24 ? 0 : g.b;
+  }
+  return h;
+}
 // (round 33: the day's bounce light from the ground leans a little violet, the world palette's shade, worldpal.js)
 const K = [ // hour, sun colour, sun intensity, sky, ground, hemi intensity, fog/background
-  [0, '#93a6ff', .6, '#5468b0', '#262638', 1.0, '#18213f'],
-  [4.6, '#9a90cc', .55, '#5a5ca6', '#28263a', .95, '#262a52'],
-  [5.8, '#d79aa8', .8, '#9a8ab8', '#3a2c38', .9, '#7a6a9a'],
+  // round 58 (Roy: the night should be lit): moonlight is cooler and stronger than before, the bounce from the ground bluer,
+  // so the night stays readable and pretty (a blue wash, not a black one); shadows keep their pale-blue moon direction
+  [0, '#9db6ff', 1.3, '#6a90ff', '#4a5a9a', 2.0, '#27386c'],
+  [4.6, '#b0aaea', 1.2, '#7480d6', '#46486f', 1.7, '#323f72'],
+  [5.8, '#d79aa8', .9, '#9a8ab8', '#42344a', 1.25, '#7a6a9a'],
   [6.8, '#ffc79a', 1.3, '#e2c4b8', '#4c4038', 1.05, '#e0c0a6'],
   [8.5, '#fff0d4', 1.6, '#cfe2fb', '#584a46', 1.18, '#acd2e8'],
   [12.5, '#fff7e4', 1.75, '#d8ecff', '#5c4e4a', 1.25, '#9ccae2'],
   [16.5, '#ffe4b8', 1.62, '#d4dcf0', '#5a4a48', 1.18, '#a6c6dc'],
   [18.6, '#ffa060', 1.3, '#e8b0a0', '#4c3440', 1.02, '#e6a07a'],
-  [19.7, '#c47aa8', .85, '#8a6ab0', '#2c2036', .9, '#6a4a86'],
-  [21, '#93a6ff', .6, '#5468b0', '#262638', 1.0, '#18213f'],
-  [24, '#93a6ff', .6, '#5468b0', '#262638', 1.0, '#18213f'],
+  [19.7, '#c47aa8', .9, '#8a6ab0', '#3a3358', 1.4, '#6a4a86'],
+  [21, '#9db6ff', 1.3, '#6a90ff', '#4a5a9a', 2.0, '#27386c'],
+  [24, '#9db6ff', 1.3, '#6a90ff', '#4a5a9a', 2.0, '#27386c'],
 ].map(([h, sc, si, sk, gr, hi, fg]) => ({ h, sc: new THREE.Color(sc), si, sk: new THREE.Color(sk), gr: new THREE.Color(gr), hi, fg: new THREE.Color(fg) }));
 
 // round 33 (SKY): the dome's zenith, and the glow banked on the sun's side at dawn and dusk (colour, strength); the
 // horizon is the haze above (the fog's colour), so the land and sea fading into it meet the sky without a seam
 const KD = [
-  [0, '#0b1232', '#34407a', .12], [4.6, '#111842', '#5a5ca6', .22], [5.8, '#36387a', '#ff9c8c', .78], [6.8, '#5a84c8', '#ffc884', .72],
+  [0, '#101c4a', '#34407a', .12], [4.6, '#172058', '#5a5ca6', .22], [5.8, '#36387a', '#ff9c8c', .78], [6.8, '#5a84c8', '#ffc884', .72],
   [8.5, '#5296d6', '#fff0cc', .26], [12.5, '#4a8fd8', '#fffaf0', .14], [16.5, '#5592d2', '#ffe6b4', .28], [18.6, '#5662b0', '#ff8a4a', .92],
-  [19.7, '#2a2864', '#d65a8c', .66], [21, '#0b1232', '#34407a', .12], [24, '#0b1232', '#34407a', .12],
+  [19.7, '#2a2864', '#d65a8c', .66], [21, '#101c4a', '#34407a', .12], [24, '#101c4a', '#34407a', .12],
 ].map(([h, z, gl, gk]) => ({ h, z: new THREE.Color(z), gl: new THREE.Color(gl), gk }));
 const SUN_HI = new THREE.Color('#fff4d8'), SUN_LO = new THREE.Color('#ffc060'), SUN_SET = new THREE.Color('#ff6a34'), MOON_C = new THREE.Color('#c4d2ff');
 const WHITE = new THREE.Color(1, 1, 1), GREY = new THREE.Color();
@@ -202,7 +234,7 @@ export class Sky {
     return true;
   }
   update(dt, focus, camera) {
-    if (!this.frozen && !this.override) { const h0 = this.hour; this.hour = (this.hour + dt * this.speed * (this.pace ?? 1)) % 24; if (this.hour < h0) this.day++; }
+    if (!this.frozen && !this.override) { const h0 = this.hour; this.hour = advanceHour(h0, dt * (this.pace ?? 1) * HOUR_SECONDS * this.speed); if (this.hour < h0) this.day++; }
     this._t += dt;
     // BETA ONLINE (online/shared.js): the sky's own clock is the shared world clock's, so the clouds stand where they stand for
     // everyone (kept to a whole number of the cycles below: 20000 pi s)
