@@ -608,7 +608,7 @@ export function installJobRogue(g, { ui } = {}) {
   const prev = {};
   function tickCds(dt) {
     const H = g.hero; if (!H?.cds) return;
-    const wantCh = { rog_talaria_dash: R.rog_talaria_dash.charges, dash: M(5) ? MASTERY[5].dashCharges : 0 };
+    const wantCh = { rog_talaria_dash: R.rog_talaria_dash.charges, dash: 0 }; // (Roy 09.11: Hermes' Stride is a speed blessing now; two casts of a blessing in a row are no charges: the mastery's second charge no longer applies)
     for (const id of Object.keys(wantCh)) if (!(SKILLS[id]?.cd > 0)) wantCh[id] = 0; // (Roy 05.11, skillrules.js: a move with no cooldown needs no charges)
     for (const [id, n] of Object.entries(wantCh)) { const C = RS.ch[id] ||= { n: n || 1, max: n || 1, t: 0 }; if (C.max !== (n || 1)) { C.max = n || 1; C.n = Math.min(C.n, C.max); } }
     for (const id of Object.keys(H.cds)) {

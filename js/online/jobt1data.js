@@ -30,7 +30,7 @@ export const T1 = {
   arc_ember_arrows: { job: 'archer', lvl: 32, cd: 20, beu: 0, cost: 30, needs: 'bow', cast: 0 },
   // ---- rogue (10): Thief
   fangs: { job: 'rogue', lvl: 10, cd: 6, beu: 1.56, cost: 17, needs: 'short', shape: 'cone', cast: .5 },
-  dash: { job: 'rogue', lvl: 10, cd: 5, beu: .80, cost: 15, shape: 'line', cast: .4 },
+  dash: { job: 'rogue', lvl: 10, cd: 5, beu: 0, cost: 15, cast: .4 }, // (Roy 09.11: Hermes' Stride, the boot, gives speed only: no blow, no budget; STRIDE below)
   rog_backstab: { job: 'rogue', lvl: 12, cd: 6, beu: 1.56, cost: 17, needs: 'short', shape: 'single', cast: .5 },
   skill_005: { job: 'rogue', lvl: 15, cd: 7, beu: 1.07, cost: 19, shape: 'line', cast: .5 },
   flurry: { job: 'rogue', lvl: 18, cd: 9, beu: 2.20, cost: 24, needs: 'short', shape: 'single', cast: .9 },
@@ -49,6 +49,9 @@ export const T1 = {
   mag_mana_ward: { job: 'mage', lvl: 32, cd: 24, beu: 0, cost: 44, cast: 0 },
 };
 export const T1_IDS = Object.keys(T1);
+// Roy 09.11 ("the skill with the icon of the shoe, in the first job, should only give speed"): Hermes' Stride (`dash`) is a self
+// blessing, no damage at all: this much faster for this long (skillbook.js bless 'speed', capped with the gear at CAPS.move)
+export const STRIDE = { speed: .30, time: 8 };
 export const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
 // 13.4 knob 1 (tools/jobsim_all.mjs --tune; balance-all.md): as the game plays it (casts, mana and damage by the skill's tier window), each job's
 // single target on 13.3's 1.89 at the representative level 25; the spec's K already sits in every BEU of the tables
@@ -83,7 +86,6 @@ export const OLD_HITS = {
   pierce: { per: 1, fields: ['power'] }, bluearc: { per: 1, fields: ['power'] }, leap: { per: 1, fields: ['power'] },
   quake: { per: 1, fields: ['power', 'wavePower'] }, riposte: { per: 1, fields: ['power'] }, zephyr: { per: 1, fields: ['power'] },
   fangs: { per: 2, fields: ['power'], dot: { field: 'poison', time: 'time', share: .25 } },
-  dash: { per: 1, fields: ['power'] },
   flurry: { per: (s) => (s.hits || 6) - 1 + 1.5, fields: ['power'] },
   venom: { per: 1, fields: ['power'], dot: { field: 'poison', time: (s) => (s.time || 5) + 1, share: .5 } },
   fireball: { per: 1.2, fields: ['power'], dot: { field: 'burn', time: 'time', share: .3 } },
