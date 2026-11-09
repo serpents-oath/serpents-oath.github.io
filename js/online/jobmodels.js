@@ -17,7 +17,7 @@ const haft = (g, z0, z1, r, c, r2 = r * .92) => px(rod(g, r, r2, z0, z1, c, 8), 
 // ------------------------------------------------------------------------------------------- bows
 // o: wood, wood2 (limb tips / horn), grip, string, len (half length), bend (how far the limbs sweep back), recurve, tips
 // (nock colour), ornament ('horn' | 'gold' | 'silver' | 'sun' | 'moon' | 'stars' | 'venom' | 'titan' | 'eros' | 'serpent'), glow
-function bow(g, o) {
+export function bow(g, o) {
   const L = o.len ?? .62, B = o.bend ?? .17, rc = o.recurve ?? 0, n = 7;
   const limb = (s) => { const pts = []; for (let i = 0; i <= n; i++) { const u = i / n, z = s * (.06 + u * (L - .06)); let x = -B * u * u; if (rc) x += rc * Math.max(0, u - .72) * 3.2 * Math.max(0, u - .72) * 4; pts.push([x, 0, z]); } return pts; };
   for (const s of [-1, 1]) {

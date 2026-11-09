@@ -27,6 +27,8 @@ const PI = Math.PI, HP = PI / 2;
 export const CATALOG = { resolve: null, migrateId: null, legacy: null, rollItem: null, catOf: null, shieldAllowed: null, offKind: null }; // (offKind: set online by js/online/jobarms.js)
 // what a builder is building right now (catalog models read the item's grade and identity from it: gearkit.js)
 export const BUILD_CTX = { item: null };
+// Roy 09.11 (weapon looks, js/weaponlooks.js): the procedural look system hooks in here; makeWeapon asks pick(w) first, iconFor keeps an item's level
+export const LOOKS = { pick: null, lookFor: null, eligible: null };
 
 // ---------------------------------------------------------------------------------------------
 // shared tables
@@ -3398,7 +3400,7 @@ function buildPart(w, fn, mirror) {
   root.updateMatrixWorld(true);
   _box.setFromObject(root);
   // tip/butt: weapon-local z extent; gripL: suggested z for the left hand on two-handed hafts
-  root.userData = { weapon: w.id, style: w.style, outlined: true, tip: +_box.max.z.toFixed(2), butt: +_box.min.z.toFixed(2), gripL: GRIP_L[w.style], grip2: GRIP_L[w.style], edge: sharpPart(root, _box.min.z, _box.max.z) };
+  root.userData = { weapon: w.id, look: LOOKS.lookFor?.(w.id)?.sil || null, style: w.style, outlined: true, tip: +_box.max.z.toFixed(2), butt: +_box.min.z.toFixed(2), gripL: GRIP_L[w.style], grip2: GRIP_L[w.style], edge: sharpPart(root, _box.min.z, _box.max.z) };
   return root;
 }
 // Round 23 (Roy: "the swing's effect must always be where the weapon's sharp part is"): where the cutting part of a weapon
@@ -3432,7 +3434,7 @@ function sharpPart(root, z0, z1) {
 export function makeWeapon(id) {
   const w = forgedWeapon(id) || WEAPONS.village_blade;
   BUILD_CTX.item = w;
-  const B = BUILD[w.base || w.id];
+  const B = LOOKS.pick?.(w) || BUILD[w.base || w.id];
   const fr = B.right || B;
   const right = buildPart(w, fr, false);
   const left = w.style === 'dual' ? buildPart(w, B.left || fr, !B.left) : w.shield ? makeShield(w.shield, w.rarity, null, w.grade) : null;
@@ -4161,7 +4163,7 @@ function pumpIcons(dl) {
   iconPump = iconQ.length ? idle(pumpIcons) : 0;
 }
 export function iconFor(id) {
-  if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
+  if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id) && !LOOKS.eligible?.(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
   if (iconCache.has(id)) return iconCache.get(id);
   if (id === 'drachma') { const pr = fitURL(EXTRA_ICONS.drachma()); iconCache.set(id, pr); return pr; } // (Roy 30.10: a drawn picture, ready at once, not queued behind the renders)
   const pr = new Promise((res) => { iconQ[SKILLS[id] || /^skill_\d{3}$/.test(id) ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = idle(pumpIcons); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue (v31: the Path of Ascent's not-yet-taught ones too)
