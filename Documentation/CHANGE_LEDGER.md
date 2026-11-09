@@ -3,6 +3,15 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-09 — Mouse movement mode: right-click to move, WASD kept as the legacy mode, OFF by default (branch `mouse48`, from master `c723fb9`)
+- **Roy (08.11):** "movement WITHOUT AWSD. Movement becomes mouse-only"; brief `skillrefs/SerpentsOath_Mouse_Movement_Only.md`; the destination marker "needs to change a little to fit our game".
+- **Audit (docs/input/):** G is NOT free (online: Guild window; campaign: the new-skill key pool), so no key was reassigned: Guard already has `L`. The game had no pathfinder; position is client-predicted and broadcast at 5 Hz by `realtime.js`, so no server work.
+- **Added:** pref `controlMode` `'wasd'` (default) | `'mouse'` (Settings > Controls > Movement; `?mouse=1/0` for one page; the one constant to flip the default is `prefs.js DEFAULT_CONTROL_MODE`). New `js/clickpath.js` (pure: terrain pick, snap <= 1.2 m, straight walk or one bounded A*, follower, throttle), `js/clickmarker.js` (the marker redrawn in pixel art: gold double chevron over terrain-conforming rings, one pooled instance, spawn 130 / linger 420 / fade 180 ms), `js/clickmove.js` (controller; feeds the game's own `ctl.move`, so Movement V2, sprint, roll, slopes, collision are unchanged). `input.js`: `keyMove`, `rmbHook`. `main.js`: wiring and a Settings row. First-use notice he/en/es.
+- **Mouse mode only (rule zero list):** WASD/arrows do not walk her; the right button moves instead of guarding (Guard stays on L); mounts and boats still use the keys; RMB on another player still opens the player menu. With the default nothing changes but one added Settings row.
+- **No server / SQL / message / save / key-table / BUILD_ROUND change; camera untouched; no push.**
+- **Verification:** `tests/mouse_move.mjs` (unit + live campaign and online dev start) and the movement/input suites: see `docs/input/MOUSE_MOVEMENT_TEST_RESULTS.md`.
+- **Left out:** click-driven mounts/boats, click-to-attack/interact, a path preview line, Mouse4/5 defaults.
+
 ## 2026-11-08 — Vitals: per-job HP/MP growth, half-cost skills, a cheap potion ladder in every temple, quantity on buy/sell, hover stats in shops (branch `vit47`, from master `25381ef`)
 - **Roy (08.11):** "MANA must grow with levels, and HP too, like MapleStory (wizard / warrior / rogue / archer); skills at least 2x cheaper in mana; every kind of mana and health potion sold in every city; mostly flat amounts, a bit of percentage, but cheap; a QUANTITY on buy AND sell; HOVER an item in the shop to see its STATS."
 - **Changed:** new `js/vitals.js` (the growth model, `docs/vitals/growth.md`): from level 10 (first job) HP/level warrior 23, rogue 19, archer 18, mage 13; MP/level 8, 11, 12, 24; the neutral blend (100+18(L-1) / 50+8(L-1)) stays for level 1-9, the campaign and `monsterDmgLevel` (pacing untouched).
