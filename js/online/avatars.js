@@ -18,6 +18,7 @@ import { WEAPON_ITEM as STARTER, OUTFIT_DRESS, safeAppearance } from './appearan
 import { ACTS } from './realtime.js';
 import { createAvLod, avBudget } from './avlod.js';
 import { createRemoteFx } from './remotefx.js';
+import { fastRun as fastRunAt, BASE_SPEED } from '../runblend.js';
 
 // Perf (Roy 31.10): `near` is still the furthest a figure is put in the world, but one past the fog's far edge (fully
 // fogged, not seen) is not; `builds` new figures are made per frame at most (a crowd coming into view: no long freeze),
@@ -240,6 +241,11 @@ export function createAvatars(g, rt) {
       a.rig.root.position.set(a.x, a.y, a.z); a.rig.root.rotation.y = a.ry;
       const A = a.anim, an = s.anim;
       A.moving = an === 'walk' || an === 'run' || (an === 'ride'); A.run = an === 'run' || an === 'ride'; A.speed = A.run ? 1.55 : 1;
+      // (the track's own samples, not the followed position: the same at any frame rate) the fast run, by the same line as hers (runblend.js): their speed over the base, read from how far the figure really moved
+      // (the sprint is 1.65 x base; a walk or a swing in progress reads 0), a little smoothed (~0.25 s)
+      { const dx = s.x - (a.px ?? s.x), dz = s.z - (a.pz ?? s.z); a.px = s.x; a.pz = s.z; const v = first || dt <= 0 ? 0 : Math.hypot(dx, dz) / dt;
+        a.vUp = first || a.vUp === undefined || v > BASE_SPEED * 1.65 * 3 ? 0 : a.vUp + (v / (BASE_SPEED * 1.65) - a.vUp) * (1 - Math.exp(-dt * 4)); // (a jump of the track, a teleport or a zone change: not a run)
+        A.trail = !!A.run && A.moving && !s.block && fastRunAt(a.vUp, A.trail); }
       A.feet.x = a.x; A.feet.z = a.z; A.feet.fa = a.ry;
       const swim = an === 'swim', stow = !!s.stow || swim;
       if (swim) { a.swimT += dt; A.skill = { id: 'swim', t: (a.swimT * .9) % 1, moving: true }; } else if (A.skill?.id === 'swim') A.skill = null;

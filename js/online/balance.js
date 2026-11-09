@@ -49,7 +49,7 @@ export const STATS = Object.freeze({
   mp: { mp: { per: .001, cap: NO_CAP } },
   spd: { speed: { per: .0005, cap: NO_CAP } },                                // (the game's own CAPS.move .6 still holds)
 });
-export const FAST_RUN = 1.3; // (for the window's note; entities.js on the run-pose branch holds the real threshold)
+export { FAST_RUN } from '../runblend.js'; // (runblend.js holds the real threshold, shared with entities.js and avatars.js)
 
 // the effects, zero: what the campaign (and a character with nothing spent) gets. (phys / magic / atkSpeed stay at 0: the
 // stats no longer give them, 3.5; the keys stay for the hero's stat layer, rpg.js)

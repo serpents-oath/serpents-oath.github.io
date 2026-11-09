@@ -2,6 +2,7 @@
 // All of them stand on the terrain (pos.y is the ground), respect deep water and cliffs, and bump into trees.
 import * as THREE from './three.module.min.js';
 import { SHOTS, shotReach } from './projectiles.js';
+import { FAST_RUN, BASE_SPEED, fastRun } from './runblend.js';
 import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, setDress, makeStoneGuardA, animateStoneGuard } from './models.js';
 import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon } from './weapons.js';
@@ -43,11 +44,11 @@ export const dmgTone = (r) => (r >= 1.15 ? 2 : r >= 1.03 ? 1 : 0);
 // round 33 (Roy): her body only glows a breath of white when she is hit (it used to blink full white, then red): each of her
 // materials gets a private copy with a faint white emissive, swapped in for a moment (Player.flashBody)
 const FLASH_PEAK = .12, FLASH_DUR = .2;
-// her base speed on foot (m/s; a sprint is 1.65 x this). Roy (26.10, campaign and online): once her speed is more than 30%
+// her base speed on foot (m/s; a sprint is 1.65 x this). Roy (26.10, campaign and online): once her speed is 10% (was 30%, Roy 09.11)
 // over it (FAST_RUN) her sprint runs with her weapon swept back behind her (models.js trailV); what counts is what moves her
 // faster or slower than the base (Player.speedUp): the gear's move bonus and a blessing's (hero.stats.speed, a future online
 // speed stat too), a slow, deep water, and online the dev multiplier ?spd=1.4 (a test hook; the campaign ignores it).
-export const BASE_SPEED = 5.4, FAST_RUN = 1.3;
+export { BASE_SPEED, FAST_RUN }; // (runblend.js: +10% since 09.11, was +30%)
 const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
 const DEV_SPD = (() => { if (!ONLINE) return 1; try { return Math.max(.1, Math.min(4, +new URLSearchParams(location.search).get('spd') || 1)); } catch { return 1; } })();
 const flashMats = new WeakMap();
@@ -554,7 +555,7 @@ export class Player extends Actor {
     // sprint itself is what is compared, its own 1.65 x is not counted); more than 30% over it and her sprint trails her weapon
     // behind her (models.js trailV; a little under 1.3 to drop it, so a speed right at the line never flickers)
     this.speedUp = (this.speed / BASE_SPEED) * this.speedK * this.snareK * wadeK;
-    this.anim.trail = !!this.anim.run && this.anim.moving && this.speedUp > (this.anim.trail ? FAST_RUN - .02 : FAST_RUN);
+    this.anim.trail = !!this.anim.run && this.anim.moving && fastRun(this.speedUp, this.anim.trail);
     this.anim.drag = !!this.drag && !swim;
     // round 33: out of a fight (models.js carryLow: a two-hander in one hand points down then, clear of the ground under it)
     this.anim.calm = g.inCombat?.() === false;

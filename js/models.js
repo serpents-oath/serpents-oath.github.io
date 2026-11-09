@@ -2848,7 +2848,7 @@ function axeRoll(r, dt, st, bare) {
   }
 }
 // ---------- Roy 26.10 (campaign and online): the fast run, weapon swept back ----------
-// Sprinting more than 30% over her base speed (entities.js sets st.trail) she runs
+// Sprinting 10% or more over her base speed (was 30%) (entities.js sets st.trail) she runs
 // as in Roy's references: the weapon arm about 95% straight, straight back from the shoulder at about chest height, the
 // weapon trailing behind her, the chest pitched hard into the run with the head up, a free fist pumping in front of her
 // chest, and a longer stride with the rear foot kicked higher (gaitPhase, gaitLegs). By weapon (TRAIL, her own frame:

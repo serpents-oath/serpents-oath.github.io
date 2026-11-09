@@ -1,0 +1,10 @@
+// The fast run's line (Roy 09.11: "the nice run should not wait for speed 20, make it come at 10"). Pure, no imports, shared by the
+// Player (entities.js), the other players' figures (online/avatars.js) and the stats window's note (online/balance.js).
+// Her move speed over her base, as the stats window shows it: +10% move speed (x1.1). From there a sprint trails the weapon behind
+// her (models.js trailV eases it in and out at 2.6/s, so the walk -> run look is a ~0.4 s blend, never a jump); a little under the
+// line (HYST) to drop it, so a speed right at the line never flickers. Was +30% (x1.3).
+export const FAST_RUN = 1.1, HYST = .02;
+export const fastRun = (up, was = false) => up + 1e-9 >= (was ? FAST_RUN - HYST : FAST_RUN);
+// the speed factor as a "+N%" number (what the player reads)
+export const speedPct = (up) => Math.round((up - 1) * 1000) / 10;
+export const BASE_SPEED = 5.4; // her base speed on foot, m/s (a sprint is 1.65 x this); entities.js re-exports it

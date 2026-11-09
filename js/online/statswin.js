@@ -49,7 +49,7 @@ export const SX = {
   gap: { up20: L('20+ רמות מעלייך', '20+ levels above you', '20+ niveles por encima'), up10: L('10 מעלייך', '10 above', '10 por encima'), same: L('באותה רמה', 'of your level', 'de tu nivel'), d10: L('10 מתחתייך', '10 below', '10 por debajo'), d25: L('25 מתחתייך', '25 below', '25 por debajo'), d40: L('40 מתחתייך', '40 below', '40 por debajo'), d70: L('70 מתחתייך', '70 below', '70 por debajo') },
   max: L('מקסימום', 'max'),
   add: L('להוסיף נקודה', 'Add a point'), sub: L('להוריד נקודה', 'Take a point back'),
-  fast: L('מעל 30% מהירות: ריצה עם הנשק מאחור', 'Over +30% speed: she runs with her weapon swept back'),
+  fast: L('מעל 10% מהירות: ריצה עם הנשק מאחור', 'Over +10% speed: she runs with her weapon swept back'),
 };
 // (JOBS, spec 3.5: what each stat does now; spec 3.11 for LUK's line)
 export const STAT_TEXT = {
