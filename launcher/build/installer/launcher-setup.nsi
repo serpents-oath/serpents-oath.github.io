@@ -5,6 +5,11 @@
 ;   ICON        the launcher icon (.ico)          WELCOMEBMP / HEADERBMP  optional Modern UI bitmaps
 ;
 ; What it does:
+;   - Roy 10.11: no wizard at all, a splash instead: the logotype floating on the desktop (see-through window, per-pixel
+;     alpha) with a gold loading bar and a small English status line ("Installing... NN%", then "Ready! Opening the
+;     launcher..."); no frame, no buttons. It is the SplashWin plugin (plugins/amd64-unicode/SplashWin.dll, source and
+;     build in splash/): shown from .onGUIInit, it hides the setup's own window (which still runs the install page and
+;     owns any question box) and follows that page's progress bar; it closes when the setup does;
 ;   - per-user install, no administrator rights: %LOCALAPPDATA%\Programs\The Serpent's Oath Launcher
 ;     (NOT the game's default folder "%LOCALAPPDATA%\Programs\The Serpent's Oath": the launcher installs the game
 ;     there itself, and a launcher sitting in that folder would push the game into a nested subfolder);
@@ -49,6 +54,9 @@ AutoCloseWindow true
 !include MUI2.nsh
 !include LogicLib.nsh
 !include FileFunc.nsh
+; the splash plugin (prebuilt and committed: a release build needs no compiler; rebuild with splash/build-plugin.sh)
+; (relative to this file: makensis works from the script's folder)
+!addplugindir /amd64-unicode "plugins/amd64-unicode"
 
 ; ---- look ----
 !define MUI_ICON "${ICON}"
@@ -76,6 +84,8 @@ AutoCloseWindow true
 !define MUI_WELCOMEPAGE_TEXT "$(WelcomeText)"
 ; Roy 1.11: no wizard. One window with the logo and a progress bar; when the files are in, it closes and the launcher opens.
 !define MUI_INSTFILESPAGE_PROGRESSBAR "smooth"
+; Roy 10.11: and that window is now the splash (SplashWin); the install page still runs, hidden, under it
+!define MUI_CUSTOMFUNCTION_GUIINIT SplashGUIInit
 !insertmacro MUI_PAGE_INSTFILES
 
 ; ---- uninstaller pages: confirm -> components (the optional "also delete game files and saves" box) -> uninstall ----
@@ -137,7 +147,8 @@ Function ${UN}WaitClosed
       SetErrorLevel 2
       Quit
     ${EndIf}
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(StillRunning)" /SD IDCANCEL IDRETRY retry
+    ; topmost: the setup's own window is hidden under the (topmost) splash, so the question must come up over it
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION|MB_TOPMOST|MB_SETFOREGROUND "$(StillRunning)" /SD IDCANCEL IDRETRY retry
     Quit
 FunctionEnd
 !macroend
@@ -157,9 +168,14 @@ Function .onInstSuccess
     ${IfNot} ${Errors}
       Exec `"$INSTDIR\${EXE}"`
     ${EndIf}
-  ${Else}
-    Exec `"$INSTDIR\${EXE}"` ; the one-click setup: straight into the launcher
   ${EndIf}
+  ; the one-click setup started the launcher already, at the end of the Install section, under the splash's last words
+FunctionEnd
+
+; Roy 10.11: the splash instead of the wizard window (never in a silent run: .onGUIInit is not called then). If the
+; plugin cannot show it, the setup's own one-window installer stays as it was.
+Function SplashGUIInit
+  SplashWin::Show "Installing${U+2026}"
 FunctionEnd
 
 Function .onInit
@@ -219,6 +235,14 @@ Section "Install"
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINSTKEY}" "EstimatedSize" "$0"
+
+  ; the one-click setup: straight into the launcher. The splash says so (bar full, no longer topmost so the launcher
+  ; comes up over it) and stays a moment while the launcher starts; then the setup closes and the splash fades out.
+  ${IfNot} ${Silent}
+    SplashWin::Done "Ready! Opening the launcher${U+2026}"
+    Exec `"$INSTDIR\${EXE}"`
+    Sleep 1500
+  ${EndIf}
 SectionEnd
 
 ; ---- uninstall ----
