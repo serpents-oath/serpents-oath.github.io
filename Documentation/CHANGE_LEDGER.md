@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+
+## nomouse67 (Roy 10.11): right-click-to-move retired, back to WASD + RMB Guard + LMB attack
+
+Roy updated to v42 and still had click-to-move: prefs.js saves the WHOLE prefs object on any setPref, so every player who changed any setting while v40/v41 had 'mouse' as the default stored controlMode 'mouse', and the v42 default flip did not reach them. Now: js/clickmove.js MOUSE_MOVE_RETIRED = true (mouseModeOn() is always false, ?mouse=1 included), prefs.js CONTROL_MODES = ['wasd'] (a stored 'mouse' reads as 'wasd'), and the Settings > Controls Movement row is gone. Keys are the pre-round-40 ones: WASD walk, Mouse2 = block (Guard), Mouse0 = attack. tests/nomouse67.mjs (10/10, campaign + online, with a stored 'mouse' and ?mouse=1); tests/mouse_move.mjs moved to tests/retired/ (it tests the retired mode).
+
 ## 2026-11-10 — Softer telegraphs, projectile reach capped to the shooter's range, 1.5 s hit immunity (branch `mobs64`, from master `9f1bf05`)
 - **Roy (v42 feedback):** (1) the monster telegraphs are too harsh on the eye: 80% of their opacity; (2) some monsters' projectiles fly way too far (the birds around level 25/26); (3) the player must never take 10 arrows at once: 1.5 s of hit immunity after a hit.
 - **Telegraphs (`projectiles.js TELE_ALPHA = .8`):** `TELE_K = .8 x TELE_ALPHA` (round 23's .8 times the new .8), so every shape that already used TELE_K (projectiles.js lane / circle / cone incl. their growing fill, boss.js, isle_foes.js, knights.js, online/jobs/masterboss.js, and everything that draws through `g.proj`: dungeon bosses, species moves, underfoes, giants, ferry, story) is at 80%; the warnings drawn outside it take TELE_ALPHA directly: `online/dungeons/deep.js` rings (base + all three per-frame pulses), `deeprealm.js` plate cracks, `kabeiroi.js` lava-channel warning, `bestiary.js` windup glint (opacity 1 -> .8). Colours and timings unchanged. Player-skill telegraphs (skillkit.js) untouched.
