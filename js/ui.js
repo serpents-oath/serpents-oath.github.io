@@ -2772,7 +2772,7 @@ export function createUI(root) {
     setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
-  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onBindItem: o.onBindItem, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo, onBuyRow: o.onBuyRow });
+  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onUnequip: o.onUnequip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onBindItem: o.onBindItem, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo, onBuyRow: o.onBuyRow });
   ui.refreshInventory = (data, tab) => {
     if (data) { eqD = copyData(data); if (inv) inv.data = eqD; }
     if (!inv) return;
@@ -3471,10 +3471,16 @@ export function createUI(root) {
     else { D.equippedGear = { ...(D.equippedGear || {}), [o.slot]: o.id }; D.gear.forEach((x) => { if (x.slot === o.slot) x.equipped = x.id === o.id; }); o.isNew = false; }
     pdAfter(); return true;
   }
-  // take off what a slot holds; the weapon hand is never left empty (the game always has a weapon in her hand)
+  // take off what a slot holds (body76, Roy 10.11: the weapon too, into the satchel: she is left bare-handed, main.js onUnequip)
   async function unequipSlot(slot, e) {
     if (!e) return false;
-    if (slot === 'main' || e.both) { ui.toast(tx(PD.keepWeapon), 3200); return false; }
+    const cb0 = inv?.cb || eqCb || {};
+    if (slot === 'main' || e.both) {
+      if (!cb0.onUnequip) { ui.toast(tx(PD.keepWeapon), 3200); return false; }
+      const r = await cb0.onUnequip(); if (r === false) return false;
+      sfx('ui'); const D = curD(); D.equipped = null; D.weapons.forEach((x) => { x.equipped = false; });
+      pdAfter(); return true;
+    }
     const cb = inv?.cb || eqCb || {};
     const res = await cb.onEquipGear?.(null, slot, e.o);
     if (res === false) return false;

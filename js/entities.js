@@ -5,7 +5,7 @@ import { SHOTS, shotReach, capReach } from './projectiles.js';
 import { FAST_RUN, BASE_SPEED, fastRun, SPRINT_CAMPAIGN } from './runblend.js';
 import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, setDress, makeStoneGuardA, animateStoneGuard } from './models.js';
 import { audio } from './audio.js';
-import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon } from './weapons.js';
+import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon, FISTS } from './weapons.js';
 import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
 import { ATK_SLOW, paceOf, ATK_WALK_MELEE, ATK_WALK_RANGED } from './catalog.js'; // v31 T5: normal attacks 30% slower
@@ -242,17 +242,19 @@ export class Player extends Actor {
   // round 33: through Hero.setWeapon, so the hands rule holds (a two-hander under level 100 or a pair puts the shield away, a
   // one-hander brings it back); the style is the held weapon's (rpg.js Hero.W: mastery holds a two-hander like a sword)
   equip(id) {
-    if (!WEAPONS[id] && !forgedWeapon(id)) return;
+    if (!WEAPONS[id] && !forgedWeapon(id) && id !== FISTS) return; // (body76: FISTS, her weapon taken off: an empty hand)
     this._equipping = true;
     const notes = this.hero.setWeapon ? this.hero.setWeapon(id) : ((this.hero.weapon = id), []);
     this.wearGear();
     const st = this.W.style;
-    try { const w = makeWeapon(id); equipWeapon(this.rig, w, st); } catch (e) { console.warn('equip', e); }
-    if (this.hero.bare && this.rig) { this.rig.unarmed = true; for (const k of ['weaponR', 'weaponL', 'sword']) if (this.rig[k]) this.rig[k].visible = false; } // Roy 05.11: a new V owns no weapon yet (rpg.js Hero.bare): nothing in her hands, no fighting
+    try { const w = id === FISTS ? {} : makeWeapon(id); equipWeapon(this.rig, w, st); } catch (e) { console.warn('equip', e); }
+    if (this.hero.bare && !this.hero.fists && this.rig) { this.rig.unarmed = true; for (const k of ['weaponR', 'weaponL', 'sword']) if (this.rig[k]) this.rig[k].visible = false; } // Roy 05.11: a new V owns no weapon yet (rpg.js Hero.bare): nothing in her hands, no fighting
     this._wstyle = st; this.anim.style = st; this.combo = 0; this.cancelAttack();
     this._equipping = false;
     if (notes?.length) this.g?.onEquipNotes?.(notes);
   }
+  // body76 (Roy 10.11): take the weapon in hand off (into the satchel): an empty hand that fights with its fists
+  unequip() { if (!this.hero.unarm?.()) return false; this.equip(FISTS); return true; }
   // drop a wind-up without striking (a scene, a menu, the window losing focus, mounting up, a new weapon)
   cancelCharge() {
     if (this.charge >= 0 && this.anim.skill?.id === 'chargeHold') this.anim.skill = null;
@@ -312,7 +314,7 @@ export class Player extends Actor {
       const look = slot === 'body' && GEAR[id]?.outfit; // (round 30: one of her two dresses, no armour model: models.js setDress)
       let m = null; if (id && !look) try { m = makeGearModel(id); } catch (e) { console.warn('gear', e); }
       equipGear(this.rig, slot, m); (this._gear ||= {})[slot] = id;
-      if (slot === 'body') setDress(this.rig, look || 'war');
+      if (slot === 'body') setDress(this.rig, look || (id ? 'war' : 'bare')); // (body76, Roy 10.11: nothing in the body slot is her bare body and a linen loincloth, not the black dress)
     }
     if (this._gear?.neck) { equipGear(this.rig, 'neck', null); this._gear.neck = null; }
     // round 33: a shield put on or taken off can change how a two-hander is held (mastery, level 100): hold it anew

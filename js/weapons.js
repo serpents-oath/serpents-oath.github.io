@@ -574,6 +574,15 @@ export function registerWeapon(raw) {
   return (WEAPONS[raw.id] = finalizeWeapon(raw));
 }
 WEAPONS.keres_scythe.gift = WEAPONS.tide_trident.gift = true;
+// body76 (Roy 10.11: "it must be possible to drop the starting weapon, and also put it in the INVENTORY, and then you're simply
+// left without one; that's fine"): her weapon taken off (rpg.js Hero.unarm) leaves hero.weapon = FISTS, an id no table holds
+// (never sold, dropped, shown in a list or saved as owned). Her blow is then a one-handed punch: the sword's cadence ('blade'
+// moves, an empty hand), a short reach and 60% of the village sword's damage
+export const FISTS = 'fists';
+export const STARTER_WEAPONS = new Set(['village_spear', 'village_blade', 'village_axe']); // (the campaign's and the online creator's starters: they may be thrown away, dispose.js)
+let FISTS_W = null;
+export const fistsWeapon = () => (FISTS_W ||= Object.freeze({ ...WEAPONS.village_blade, id: FISTS, fists: true, gift: false, dmg: Math.round(WEAPONS.village_blade.dmg * 6) / 10, reach: 1.8, specials: [], element: null, trail: ['#f4ead8', '#c8b090'],
+  name: { he: 'ידיים חשופות', en: 'Bare hands', es: 'Manos desnudas' }, desc: { he: 'בלי נשק ביד: אגרופים בלבד.', en: 'No weapon in hand: fists only.', es: 'Sin arma en la mano: solo los puños.' } }));
 // round 30: the winged sets' pieces are flagged `set` (never on a trader's table, never in an ordinary drop) and legendaryOnly
 // (withGrade always makes them Heroic; an old save's plain one is raised, migrateOwned)
 const wingedFlags = (T) => { for (const Sd of SET_DEFS) if (Sd.winged) for (const k of SET_SLOTS) for (const v of slotItems(Sd[k])) { const x = T[Array.isArray(v) ? v[0] : v]; if (x) { x.set = Sd.id; x.legendaryOnly = true; } } };

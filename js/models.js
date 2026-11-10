@@ -1576,6 +1576,7 @@ export function setOutfit(r, kind) {
   if (!r?.warParts) return;
   const home = kind === 'home'; r.unarmed = home;
   const show = (o, v) => { if (!o) return; o.visible = v; if (o.userData?.outlineMesh) o.userData.outlineMesh.visible = v; };
+  bareBody(r, false); // (body76: her own chest, legs and feet as built; setDress below dresses them bare again on the road)
   for (const o of r.warParts) show(o, !home);
   for (const o of r.homeParts) show(o, home);
   for (const k of ['weaponR', 'weaponL', 'shieldL', 'sword']) if (r[k]) r[k].visible = !home;
@@ -1587,14 +1588,66 @@ export function setOutfit(r, kind) {
 // round 30: which dress she wears on the road (her body-slot outfit, weapons.js OUTFITS): 'war', the black battle dress,
 // or 'home', her own cream chiton. Only the clothes change: weapons, shield and worn gear stay as they are. Under the
 // prologue's home clothes (setOutfit 'home', unarmed) the choice waits for the road
+// body76 (Roy 10.11): 'bare', nothing in the body slot: her own body with a linen loincloth (and a breast band on a woman), see bareBody
 export function setDress(r, kind) {
   if (!r?.warParts) return;
-  r.dressKind = kind === 'home' || DRESS_TONES[kind] ? kind : 'war';
+  r.dressKind = kind === 'home' || kind === 'bare' || DRESS_TONES[kind] ? kind : 'war';
   if (r.unarmed) return;
-  const home = r.dressKind !== 'war', show = (o, v) => { if (!o) return; o.visible = v; if (o.userData?.outlineMesh) o.userData.outlineMesh.visible = v; };
-  for (const o of r.warParts) if (!/^gearSock/.test(o.name || '')) show(o, !home); // (the gear sockets carry what she wears over it)
+  const bare = r.dressKind === 'bare', home = r.dressKind !== 'war' && !bare, show = (o, v) => { if (!o) return; o.visible = v; if (o.userData?.outlineMesh) o.userData.outlineMesh.visible = v; };
+  bareBody(r, false);
+  for (const o of r.warParts) if (!/^gearSock/.test(o.name || '')) show(o, !home && !bare); // (the gear sockets carry what she wears over it)
   for (const o of r.homeParts) show(o, home);
   toneDress(r, r.dressKind); // (the war dress and the white one: the white materials back)
+  if (bare) bareBody(r, true);
+}
+// body76 (Roy 10.11: "you take off the white dress and there's a black one underneath. What should be is simply that the
+// character is naked but with some kind of cloth over the private areas"): with no outfit and no armour in the body slot the
+// hero (Val, an online woman or man) shows bare skin: her own chest, shoulders, shins and feet in the skin's material (the
+// black bodice, the boots and the shoulder caps they wore were the battle dress), barefoot, with a plain linen loincloth (the
+// hip block in linen, a short panel before and behind that swings clear of the legs like her skirt's) and, on a woman, a
+// linen breast band (a strophion). The battle dress itself (an item, or under a cuirass) is unchanged. The linen parts are
+// made the first time she goes bare and kept (hidden otherwise); the swapped parts keep their own material in userData.bm0
+const LINEN = '#ddd0b2', LINEN_D = '#b9a47e';
+function bareKit(r) {
+  if (r.bareKit !== undefined) return r.bareKit;
+  const T = r.torso, mshOf = (p, f) => p?.children.find((o) => o.isMesh && !o.userData.outline && f(o.geometry.parameters || {}, o));
+  const legSkin = mshOf(r.legL, () => true)?.material, chest = mshOf(T, (q) => q.radiusTop === .25 && q.height === .5);
+  if (!legSkin || !chest || !r.kneeL) return (r.bareKit = null);
+  const swap = [], parts = [];
+  const add = (m, mt) => { if (m) swap.push([m, mt]); };
+  add(chest, legSkin);
+  add(T.children[0]?.isMesh ? T.children[0] : null, mat(LINEN)); // the hip block: the loincloth's wrap
+  for (const A of [r.armL, r.armR]) add(mshOf(A, (q) => q.radius === .085), legSkin); // the shoulder caps
+  for (const K of [r.kneeL, r.kneeR]) {
+    add(mshOf(K, (q) => q.radiusTop === .08 && q.height === .3), legSkin); // shin
+    add(mshOf(K, (q, o) => o.geometry.type === 'BoxGeometry' && o.position.y < -.28), legSkin); // foot
+    add(mshOf(K, (q, o) => o.geometry.type === 'SphereGeometry' && o.position.y < -.3), legSkin); // (her boots' round toe, ?art=px)
+  }
+  const keep = (o) => { addOutline(o, (m) => !m.castShadow || m.material.isMeshBasicMaterial); o.visible = false; parts.push(o); return o; };
+  // the loincloth's panels before and behind, hinged at the hip like her skirt (fitFlaps swings them clear of her legs)
+  for (const a of [0, Math.PI]) {
+    const f = flapOn(r, T, a, .19, -.07, .2, .1, .13);
+    mesh(f.pv, trapGeo(.85), LINEN, 0, 0, 0).scale.set(.135, .2, .018);
+    box(f.pv, .14, .018, .022, LINEN_D, 0, -.012, 0, { noShadow: true }); // its rolled top edge
+    keep(f.pv);
+  }
+  if (!r.male) { // the breast band: a linen strip round the chest over the bust, a shade at its edges
+    const y = .45, h = .11, rad = (yy) => (.18 + .07 * (yy - .09) / .5) * 1.035 + .004;
+    const band = keep(tcyl(T, rad(y + h / 2), rad(y - h / 2), h, LINEN, chest.position.x, y, chest.position.z, 14));
+    band.scale.set(chest.scale.x, 1, chest.scale.z);
+    for (const e of [-1, 1]) { const yy = y + e * (h / 2 - .008); const t = keep(tcyl(T, rad(yy) + .004, rad(yy) + .004, .016, LINEN_D, chest.position.x, yy, chest.position.z, 14, { noShadow: true })); t.scale.copy(band.scale); }
+  }
+  return (r.bareKit = { swap, parts });
+}
+function bareBody(r, on) {
+  if (!on && !r._bare) return;
+  const K = bareKit(r); if (!K) return;
+  r._bare = on;
+  for (const [m, mt] of K.swap) {
+    if (on) { m.userData.bm0 ??= m.material; m.material = mt; m.visible = true; }
+    else if (m.userData.bm0) { m.material = m.userData.bm0; delete m.userData.bm0; }
+  }
+  for (const o of K.parts) o.visible = on;
 }
 // BETA ONLINE (Roy 29.10: "no Dress / Battle dress; three outfits, all super simple: the white dress, a dress of light-brown
 // leather, a dress of dark cloth", the same for a man): 'leather' and 'dark' are the white one's own parts (r.homeParts: the
@@ -2740,7 +2793,7 @@ function carryV(r, dt, st, style, bare) {
   const low = style === 'blade' && !r.weaponL; // (a one-handed sword or axe: the low hold in a fight as well)
   const want = !!((st.calm || low) && armed && !busyV(r, st));
   r._cw = on(st.roll) ? 0 : clamp((r._cw || 0) + (want ? dt * 3.5 : -dt * 5), 0, 1); // (motion 29.10: a dodge drops the carry at once, xfApply blends it out: fading under the tuck, the hand flipped over, ~160 degrees in one frame)
-  const w = r._cw * r._cw * (3 - 2 * r._cw); if (w < .005) return;
+  const w = r._cw * r._cw * (3 - 2 * r._cw); if (w < .005 || !W) return; // (body76: a weapon taken off mid-carry leaves no weapon to carry)
   keepPose(r);
   const fly = r.wings?.length ? clamp(((r._hw || 0) - .2) / .6, 0, 1) : 0, dual = style === 'dual' && r.weaponL;
   const two = !dual && (style === 'twohand' || (style === 'polearm' && !(st.moving && st.run))); // both hands on it (the polearm sprint trails it in one)

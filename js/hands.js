@@ -491,6 +491,7 @@ export function handPose(r, side, st = {}) {
   const H = r['hand' + side], h = held(H);
   if (h) return gripRadius(H, h);
   if (side === 'L') { const g = onHaft(r); if (g) return g; }
+  if (st.attackT >= 0 && !r.weaponR && !r.weaponL && !r.unarmed && r.warParts) return 'fist'; // (body76: a hero with no weapon punches)
   if (st.skill && !st.skill.done) return 'open';
   if (side === 'L' && r.shield && r.shield.visible && r.shield.parent && r.shield.parent !== r.torso) return 'fist'; // (the shield's grip)
   if (st.moving && st.run) return 'fist';

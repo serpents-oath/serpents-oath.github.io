@@ -11,7 +11,7 @@ import * as THREE from '../three.module.min.js';
 import { humanoid, makeV, setDress, equipWeapon, equipGear, finish, pivot, box, ball, tcyl, animateRig, armIK, aimHand } from '../models.js';
 import { addOutline } from '../render.js';
 import * as C from '../cast.js';
-import { WEAPONS, GEAR, makeWeapon, makeGearModel, forgedWeapon, itemOf } from '../weapons.js';
+import { WEAPONS, GEAR, makeWeapon, makeGearModel, forgedWeapon, itemOf, FISTS } from '../weapons.js';
 import { PAL } from '../pxart.js';
 import { SKIN_HEX, HAIR_TONES, hairColorOf, WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_ITEM, LEGACY_OUTFIT_ITEM, EYE_HEX, eyesOf, eyeColorOf, safeAppearance } from './appearance.js';
 import { registerStarterAxe } from './axe.js';
@@ -198,7 +198,7 @@ export function wearGear(r, gear, worn = {}) {
     const look = slot === 'body' && G?.outfit;
     let m = null; if (id && !look) try { m = makeGearModel(id); } catch (e) { console.warn('gear', id, e); }
     equipGear(r, slot, m); out[slot] = id;
-    if (slot === 'body') setDress(r, look || 'war');
+    if (slot === 'body') setDress(r, look || (id ? 'war' : 'bare')); // (body76, Roy 10.11: an empty body slot is her bare body in a linen loincloth)
   }
   return out;
 }
@@ -206,13 +206,16 @@ export function dressHero(r, { gear, weapon } = {}) {
   registerStaffItems();
   const has = {}; for (const slot of GEAR_SLOTS) if (gearPiece(gear?.[slot], slot)) has[slot] = gear[slot];
   wearGear(r, has, {});
-  if (weapon && (WEAPONS[weapon] || forgedWeapon(weapon))) { try { equipWeapon(r, makeWeapon(weapon), (WEAPONS[weapon] || forgedWeapon(weapon))?.style || 'blade'); r.weaponId = weapon; } catch (e) { console.warn('weapon', weapon, e); } }
+  if (gear && typeof gear === 'object' && 'body' in gear && !has.body) setDress(r, 'bare'); // (body76: a save with its body slot emptied: the bare body, as in the world)
+  if (weapon === FISTS) { equipWeapon(r, {}, 'blade'); r.weaponId = null; } // (body76: she took her weapon off)
+  else if (weapon && (WEAPONS[weapon] || forgedWeapon(weapon))) { try { equipWeapon(r, makeWeapon(weapon), (WEAPONS[weapon] || forgedWeapon(weapon))?.style || 'blade'); r.weaponId = weapon; } catch (e) { console.warn('weapon', weapon, e); } }
   return r;
 }
 // a character's rig as it is now: its look, and the gear and weapon of its last save (row: appearance, gear, weapon)
 export function heroOf(row) {
   const r = makeHero(row?.appearance);
   if (row?.gear || row?.weapon) dressHero(r, { gear: row.gear, weapon: row.weapon });
+  if (row?.dress === 'bare') setDress(r, 'bare'); // (body76: what the world shows of her, online/inspect.js)
   return r;
 }
 // let the rig settle into its standing pose (cloth, hair and braids hang) before a still picture

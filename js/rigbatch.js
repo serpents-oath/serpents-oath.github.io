@@ -188,11 +188,15 @@ const attrSig = (g) => Object.keys(g.attributes).sort().map((k) => `${k}:${g.att
 const kids = (o) => { const ch = o.children; let n = 0; for (let i = 0; i < ch.length; i++) if (!ch[i].userData.rbProxy) n++; return n; }; // (an index loop: no iterator made, per node per frame)
 // the state of a node the batch relies on, as one array; changed() compares and refreshes it
 // (a snapshot is one array of a fixed length, filled in index order, so it stays one compact array kind)
-const newSnap = () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+// body76 (Roy 10.11: "I equipped another weapon and the one I had stayed floating in the air forever"): s[25] is the node's
+// parent. A weapon swapped for one held the same way takes one child off the hand and puts one on, so no child count
+// changed: the batch kept the old weapon (merged, or as a bone of its own, frozen where it was) and never watched the new
+// one. A part that changed parents (or left the rig) now counts as parts added or removed: the rig is merged anew
+const newSnap = () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, null];
 function snap(o, s = newSnap()) {
   const p = o.position, q = o.quaternion, k = o.scale;
   s[0] = p.x; s[1] = p.y; s[2] = p.z; s[3] = q.x; s[4] = q.y; s[5] = q.z; s[6] = q.w; s[7] = k.x; s[8] = k.y; s[9] = k.z;
-  s[10] = o.visible; s[11] = o.layers.mask; s[12] = kids(o); s[21] = o.matrixAutoUpdate;
+  s[10] = o.visible; s[11] = o.layers.mask; s[12] = kids(o); s[21] = o.matrixAutoUpdate; s[25] = o.parent;
   if (o.isMesh) { s[13] = o.material; s[14] = o.geometry; s[15] = o.geometry?.attributes.position?.version; s[16] = o.castShadow; s[17] = o.receiveShadow; s[18] = o.renderOrder; s[19] = o.frustumCulled; s[20] = o.customDepthMaterial; s[22] = colSig(o); s[23] = emSig(o); s[24] = texSig(o); }
   return s;
 }
@@ -201,7 +205,7 @@ function changed(o, s) {
   const p = o.position, q = o.quaternion, k = o.scale;
   let r = 0;
   if (s[0] !== p.x || s[1] !== p.y || s[2] !== p.z || s[3] !== q.x || s[4] !== q.y || s[5] !== q.z || s[6] !== q.w || s[7] !== k.x || s[8] !== k.y || s[9] !== k.z) r |= 1;
-  const kn = kids(o), k4 = s[12] !== kn ? 4 : 0;
+  const kn = kids(o), k4 = s[12] !== kn || s[25] !== o.parent ? 4 : 0;
   if (s[10] !== o.visible || s[11] !== o.layers.mask || k4 || s[21] !== o.matrixAutoUpdate) r |= 2;
   else if (o.isMesh && (s[13] !== o.material || s[14] !== o.geometry || s[15] !== o.geometry?.attributes.position?.version || s[16] !== o.castShadow || s[17] !== o.receiveShadow || s[18] !== o.renderOrder || s[19] !== o.frustumCulled || s[20] !== o.customDepthMaterial || s[22] !== colSig(o) || s[23] !== emSig(o) || s[24] !== texSig(o))) r |= 2;
   if (r) snap(o, s);
@@ -214,7 +218,7 @@ function changed(o, s) {
 // same; their snapshot's transform is simply not kept current (the batch never reads it for them; collect() renews all).
 // kidsOnly: the root and parts left to draw by themselves, where only a change in the children counts
 function changedNT(o, s, kidsOnly) {
-  const kn = kids(o), k4 = s[12] !== kn ? 4 : 0;
+  const kn = kids(o), k4 = s[12] !== kn || s[25] !== o.parent ? 4 : 0;
   let r = 0;
   if (kidsOnly) r = k4 ? 2 : 0;
   else if (s[10] !== o.visible || s[11] !== o.layers.mask || k4 || s[21] !== o.matrixAutoUpdate) r = 2;

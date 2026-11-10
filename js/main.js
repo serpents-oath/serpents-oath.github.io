@@ -2243,7 +2243,7 @@ function invData() {
   const H = g.hero;
   return {
     hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
-    weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.weaponWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })), // (weak: BETA ONLINE JOBS, spec 3.8)
+    weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon && !H.bare, locked: !H.canWield(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.weaponWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })), // (weak: BETA ONLINE JOBS, spec 3.8)
     equipped: H.bare ? null : H.weapon, weaponStyle: H.W.style, // (bare: no weapon yet, the hand slot is empty)
     gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.gearWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
     equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
@@ -2287,6 +2287,10 @@ function invOpts(tab) {
       if (!H.canWield(id)) { ui.toast(t(H.lockText?.(id) || TX.needLevel(WEAPONS[id].minLevel)), 2500); return; } // (lockText: online staff-only pieces, js/online/staff.js)
       g.player.equip(id); H.newWeapons.delete(id); audio.sfxPlay('equip');
       ui.refreshInventory(invData()); syncHud(true); autosave();
+    },
+    onUnequip: () => { // body76 (Roy 10.11): the weapon in hand back into the satchel; she is left bare-handed (rpg.js Hero.unarm)
+      if (H.bare || !g.player?.unequip?.()) return false;
+      audio.sfxPlay('equip'); ui.refreshInventory(invData()); syncHud(true); autosave();
     },
     onDiscard: (id) => { // found weapons can be thrown away so the satchel doesn't overflow
       if (!WEAPONS[id]?.forged || id === H.weapon) return false;
