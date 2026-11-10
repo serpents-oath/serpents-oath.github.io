@@ -212,10 +212,20 @@ function start() {
       //      the runtime initialised; ONLINE also tells the server (hercules_attest)
       check: (mode, progress) => herculesGate(mode, progress),
       // 7. the logo alone for 5 s, once the gate said ready
-      splash: async () => { const r = await splash.show({ near: launcherWin && !launcherWin.isDestroyed() ? launcherWin.getBounds() : null }); model.launch.splash = r; },
-      open: (mode, att) => openGameWindow(mode, att),
+      // Roy 10.11: once the gate is passed the launcher steps aside (minimized), so only the HERCULES splash and then the
+      // game are on screen; it comes back if the game cannot open, and when the game window closes (gw 'closed')
+      splash: async () => {
+        const near = launcherWin && !launcherWin.isDestroyed() ? launcherWin.getBounds() : null;
+        if (launcherWin && !launcherWin.isDestroyed() && !env('SO_LAUNCHER_KEEP_LAUNCHER')) launcherWin.minimize();
+        const r = await splash.show({ near }); model.launch.splash = r;
+      },
+      open: async (mode, att) => {
+        try { return await openGameWindow(mode, att); }
+        catch (e) { restoreLauncher(); throw e; }
+      },
     },
   });
+  function restoreLauncher() { if (launcherWin && !launcherWin.isDestroyed()) { if (launcherWin.isMinimized()) launcherWin.restore(); launcherWin.show(); } }
   coordinator.on('change', (v) => {
     model.launch = { ...v, splash: model.launch.splash || null, badge: launchRec ? launchRec.badge : null, handshake: launchRec ? launchRec.confirmed : null };
     model.game = { ...model.game, launching: v.busy };
@@ -355,6 +365,7 @@ function start() {
       if (!isMain) return;
       log('game failed to load', code, desc);
       set({ game: { running: false, launching: false, error: 'LAUNCH_FAILED' } });
+      restoreLauncher();
       if (!gw.isDestroyed()) gw.destroy();
     });
     gw.webContents.on('did-finish-load', () => {
