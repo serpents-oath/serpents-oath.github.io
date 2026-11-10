@@ -4,6 +4,9 @@ Durable record of intentional changes. One entry per piece of work (newest at th
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
 
+## Launcher: steps aside for the HERCULES splash (minimize71, Roy 10.11)
+After the launch gate passes, the launcher minimizes before the HERCULES splash, so only the splash and then the game show. It is restored if the game fails to open or load, and (as before) when the game window closes. launcher/app/main.js.
+
 ## nomouse67 (Roy 10.11): right-click-to-move retired, back to WASD + RMB Guard + LMB attack
 
 Roy updated to v42 and still had click-to-move: prefs.js saves the WHOLE prefs object on any setPref, so every player who changed any setting while v40/v41 had 'mouse' as the default stored controlMode 'mouse', and the v42 default flip did not reach them. Now: js/clickmove.js MOUSE_MOVE_RETIRED = true (mouseModeOn() is always false, ?mouse=1 included), prefs.js CONTROL_MODES = ['wasd'] (a stored 'mouse' reads as 'wasd'), and the Settings > Controls Movement row is gone. Keys are the pre-round-40 ones: WASD walk, Mouse2 = block (Guard), Mouse0 = attack. tests/nomouse67.mjs (10/10, campaign + online, with a stored 'mouse' and ?mouse=1); tests/mouse_move.mjs moved to tests/retired/ (it tests the retired mode).
