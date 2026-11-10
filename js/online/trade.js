@@ -341,6 +341,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
         drag.ghost.innerHTML = '<span class="tic"></span>'; drag.ghost.firstChild.style.backgroundImage = cell.querySelector('.tic')?.style.backgroundImage || '';
         (document.getElementById('ui') || document.body).appendChild(drag.ghost); drag.ghost.style.zIndex = '100000';
         cell.classList.add('dndsrc');
+        try { document.documentElement.setPointerCapture(pid); } catch { /* gone */ } // (dragglow68, Roy 10.11: nothing under the pointer takes its :hover glow while dragging)
       }
       e.preventDefault();
       drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
@@ -352,6 +353,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
       removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
       const D = drag; drag = null; if (!D?.on) return;
       D.ghost.remove(); D.cell.classList.remove('dndsrc');
+      try { if (document.documentElement.hasPointerCapture(pid)) document.documentElement.releasePointerCapture(pid); } catch { /* gone */ }
       const eat = (x) => { x.stopPropagation(); x.preventDefault(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 0);
       if (e.type === 'pointerup' && !document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.trd-side.mine')) change(D.cell.dataset.k, D.cell.dataset.id, -Infinity);
     };

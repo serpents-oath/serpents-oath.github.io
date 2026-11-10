@@ -52,9 +52,7 @@ html[lang="he"] .sowin.trinfo .whead .ribbon > span { font-size: 18px; }
 .trd-cols { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .trd-side { min-width: 0; padding: 8px 10px 8px; border-radius: 12px; background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .16); transition: box-shadow .15s, background .15s; }
 .trd-side.locked { background: rgba(52, 209, 191, .07); box-shadow: inset 0 0 0 2px rgba(52, 209, 191, .55); }
-.trd-side.mine.dropok { outline: 2px dashed var(--gold); outline-offset: -2px; }
-.trd-side.mine.dropover { background: rgba(226, 173, 72, .12); outline: 2px solid var(--gold); outline-offset: -2px; }
-.trd-side.mine.dropno { outline: 2px solid #c8553d; outline-offset: -2px; }
+/* dragglow68 (Roy 10.11): no drop-target outline / glow while dragging (the old .trd-side.mine.dropok / .dropover / .dropno rules) */
 .trd-side h3 { margin: 0 0 8px; font: 700 14px/1.2 var(--font-body); color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
 .trd-grid { display: grid; grid-template-columns: repeat(4, 52px); gap: 5px; min-height: 52px; justify-content: start; }
 .trd-cell { position: relative; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 10px; background: #33232a; box-shadow: inset 0 0 0 2px #5c4a3c, inset 0 0 0 3px #150c11; cursor: var(--cur-hand, pointer); touch-action: none; }

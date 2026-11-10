@@ -311,7 +311,7 @@ async function run(tag, query) {
   if (sk3) {
     const s0 = (await state(page)).slots.join();
     await drag(page, `#skillwin .snode[data-id="${sk3}"]`, '#skillbar .slot.skill[data-i="5"]', { release: false });
-    ok(`${tag}: while dragging, the ghost shows and the target is lit`, await ev(page, () => !!document.querySelector('.dndghost.bar-ghost') && !!document.querySelector('#skillbar .slot.dropover')));
+    ok(`${tag}: while dragging, the ghost shows and no target is lit (dragglow68)`, await ev(page, () => !!document.querySelector('.dndghost.bar-ghost') && !document.querySelector('.dropok, .dropover, .dropno, .dropno-soft')));
     await shot(page, `hotbar-${tag}-4-dragging.png`);
     await page.keyboard.press('Escape'); await page.mouse.up(); await sleep(250);
     ok(`${tag}: Escape cancels the drag (nothing placed, ghost gone, window still open)`, (await state(page)).slots.join() === s0 && await ev(page, () => !document.querySelector('.dndghost') && __g.ui.skillsOpen));
