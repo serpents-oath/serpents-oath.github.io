@@ -38,7 +38,7 @@ const tx = await page.evaluate(async () => {
   return { bad, all, he, lines: C.SAY.lykon.letter.length };
 });
 ok('every guide line has Hebrew, English and Spanish', tx.bad.length === 0, tx.bad);
-ok("the letter quest says: the boat, Skala's pier, the mainland, one way, Chiron on Elaia's square", /boat/i.test(tx.all) && /pier/i.test(tx.all) && /mainland/i.test(tx.all) && /one way|no way back/i.test(tx.all) && /Chiron/.test(tx.all) && /square/.test(tx.all) && tx.he && tx.lines >= 3, tx);
+ok("the letter quest says: the boat, the landing below the old tower (route79; was Skala's pier), the mainland, one way, Chiron on Elaia's square", /boat/i.test(tx.all) && /landing below the old tower/i.test(tx.all) && /mainland/i.test(tx.all) && /one way|no way back/i.test(tx.all) && /Chiron/.test(tx.all) && /square/.test(tx.all) && tx.he && tx.lines >= 3, tx);
 
 // a new character on the island, Kleon's lessons done
 await page.evaluate(async () => {
@@ -103,8 +103,8 @@ const bt = await page.evaluate(async () => {
   return { step: Qs.extStep('q_si_letter'), arrow: mt && Math.round(Math.hypot(mt.x - B.x, mt.z - B.z)), sign: g.startIsle.guide.signOf(B), text: row?.text?.en, rec: g.startIsle.guide.recommend()?.en };
 });
 bt.tip = await tipped('si_boat');
-ok("the boat step: the arrow on Nausithous at Skala's pier", bt.step === 'boat' && bt.arrow != null && bt.arrow < 2, bt);
-ok("the boat step: a gold '?' over Nausithous; the boat explained (one way, Chiron on Elaia's square)", bt.sign === '?' && bt.tip && /pier/.test(bt.text || '') && /pier/.test(bt.rec || ''), bt);
+ok("the boat step: the arrow on Nausithous at the landing (route79; was Skala's pier)", bt.step === 'boat' && bt.arrow != null && bt.arrow < 2, bt);
+ok("the boat step: a gold '?' over Nausithous; the boat explained (one way, Chiron on Elaia's square)", bt.sign === '?' && bt.tip && /landing/.test(bt.text || '') && /landing/.test(bt.rec || ''), bt);
 ok('no page errors', errors.length === 0, errors.slice(0, 3));
 await browser.close();
 console.log(`STARTING ISLAND GUIDE: ${pass} passed, ${fail} failed`);

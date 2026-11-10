@@ -53,7 +53,7 @@ const BLOBS = {
   karpathos: [.66, .60, .035, 2, 1.1, 27], thasos: [.30, -.86, .04, 1.1, 0, 28], skiathos: [.27, -.52, .022, 1.3, .4, 29],
   // BETA ONLINE starting island (Roy 05.11, starting-island-brief.md): Prote, the hidden green island new characters start on
   // (js/startisle.js has its numbers; the world map paints it as open sea). Far out in the north-east, ~900 m of sea all round
-  prote: [.80, -.825, .062, 1.35, .35, 31],
+  prote: [.80, -.825, .0496, 1.35, .35, 31],
 };
 function blobPoly([u, v, r, e, a, seed]) {
   const R = mulberry(seed * 977), out = [], n = 22, ph = R() * 10;

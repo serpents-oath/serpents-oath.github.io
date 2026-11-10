@@ -1,5 +1,6 @@
 // BETA ONLINE: the boat from Prote to Elaia (Roy 05.11, starting-island-brief.md: "a small automatic boat, a fade, and she is
-// in the main world near Elaia"). Nausithous rows her out from Skala's pier in his boat (props.js makeBoat, build.js
+// in the main world near Elaia"). Nausithous rows her out from the landing below the watch-post (Roy 10.11, route79: the island's far end; was Skala's
+// pier) in his boat (props.js makeBoat, build.js
 // buildBoat) with her own figure aboard (g.heroRig: her body), the camera following; the screen fades, and she wakes on
 // Elaia's quay (startisle.js arrivalOf), facing the town.
 // ONCE ONLY, and never twice at the same time: a guard (busy) for the window, the flag g.flags.si.left for the save. The
@@ -19,7 +20,7 @@ import { animateRig } from '../../models.js';
 import { makeFisherman } from '../../cast.js';
 import { online as client } from '../client.js';
 import { t } from '../../i18n.js';
-import { pierOf, arrivalOf } from '../../startisle.js';
+import { boatPier, arrivalOf } from '../../startisle.js';
 import { TX } from './content.js';
 
 export const VOYAGE = { sail: 7.5, speed: 6, minLevel: 8 };
@@ -53,7 +54,7 @@ export async function sail(g, B, { onArrive, early = false } = {}) {
   const F = (g.flags.si ||= {});
   if (F.left) return false;
   busy = true;
-  const S = g.S, p = g.player, P = pierOf(), AR = arrivalOf();
+  const S = g.S, p = g.player, P = boatPier(), AR = arrivalOf();
   try {
     if (!AR) return false;
     if (early && (g.hero?.count?.('drachma') || 0) < EARLY_FARE) { g.ui?.toast?.(t(TX.boatEarlyPoor(EARLY_FARE)), 5000); return false; }

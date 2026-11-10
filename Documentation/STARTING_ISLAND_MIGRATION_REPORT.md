@@ -28,6 +28,9 @@ is built on it, and no map shows it.
     nets, pier and fishing boats.
   - The **Circle of the Masters**.
   - The **Old Watch-Post** ruins with the watch-fire.
+- **Route79 (Roy 10.11):** the island is 20% smaller and laid out as one way west -> east, never back: village and spawn on
+  the west edge, the Circle, Skala, the meadows, the ridge, the boars' road, Lykon, the ruins, and Nausithous' boat at a
+  landing past the ruins (the exit). Land levels rise along that way. Details: `CHANGE_LEDGER.md` (route79), `js/startisle.js` SITES.
 - **Monster-free areas:** `mobspots.js` keeps its 180 m clear zone round the old start, and adds one round the island spawn.
 - **Mainland levels unchanged:** `levels.js` caps levels at 1–5 near the start and ramps up from there. That cap stays
   anchored at the old start spot by Elaia. `poi.js` still computes that spot but does not lay it out (`g.poiOldStart`).

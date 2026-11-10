@@ -22,7 +22,7 @@ export function startIsleOn() {
 
 // the island: its id (also its place id, T.PLACES.prote, registered at run time online), its zone id (realtime / analytics /
 // the server's config), its middle (the blob's own u, v: terrain.js BLOBS.prote), how far its waters reach
-export const ISLE = { id: 'prote', zone: 'start_isle', u: .80, v: -.825, R: 800, LV: [1, 6], LV_STEP: 105 };
+export const ISLE = { id: 'prote', zone: 'start_isle', u: .80, v: -.825, R: 800, LV: [1, 6], LV_STEP: 112 }; // (route79: LV_STEP along the way across, was 105 m out from the village in any direction)
 export const isleCentre = () => ({ x: ISLE.u * T.HALF, z: ISLE.v * T.HALF });
 // on the island or in its waters (nothing else lies within 1.2 km of its middle)
 export function onIsle(x, z) { const c = isleCentre(); return Math.hypot(x - c.x, z - c.z) < ISLE.R; }
@@ -30,18 +30,34 @@ export function onIsle(x, z) { const c = isleCentre(); return Math.hypot(x - c.x
 // where things stand: offsets (m) from the middle, searched outward for dry, gentle ground when the land is laid out
 // ([dx, dz, radius of flat ground, and for a harbour how far from the water it wants to be])
 export const SITES = {
-  village: [-190, -40, 15],  // the copied start hamlet (the spawn, Kleon, the statue): west, on the low hills
-  masters: [-20, 60, 11],    // the Circle of the Masters: between the village and the harbour
-  skala: [-60, 235, 10, 35], // Skala, the harbour hamlet (the quest hub): the south shore, ~35 m up from the water
-  east: [130, -60, 8],       // the eastern meadows (levels 3-4)
-  ridge: [-20, -200, 8],     // the northern ridge (levels 3-4)
-  ruins: [360, 20, 9],       // the old watch-post on the far eastern headland (level 6 land, the level-9 quest)
+  // Roy 10.11 (route79): one way across the island, west to east, never back: the village and the spawn on the west edge, the
+  // Circle of the Masters, Skala on the south shore, the eastern meadows, the ridge north of the road, Lykon on the road to the
+  // old tower, the boars' stretch of that road, the old watch-post on the eastern headland, and past it the landing where
+  // Nausithous' boat waits (the exit). The island itself is 20% smaller (terrain.js BLOBS.prote). Before: village [-190, -40],
+  // masters [-20, 60], skala [-60, 235], east [130, -60], ridge [-20, -200], ruins [360, 20]; Lykon by the Circle, the boat at
+  // Skala's pier (Documentation/CHANGE_LEDGER.md, route79)
+  village: [-262, 62, 15],   // the copied start hamlet (the spawn, Kleon, the statue): the west edge
+  masters: [-125, 15, 11],   // the Circle of the Masters: down the road from the village, past the hill's north side, before the harbour
+  skala: [-70, 195, 10, 35], // Skala, the harbour hamlet (Phaedra): the south shore, ~35 m up from the water
+  east: [25, 160, 8],        // the eastern meadows, past Skala (levels 2-3: the crows and the geese)
+  ridge: [110, 60, 8],       // the ridge north of the road (level 4: the slope billies)
+  road: [200, 40, 6],        // the road to the old tower (level 5: the olive-grove boars), up to Lykon
+  lykon: [255, 25, 3],       // Lykon, the old watchman, on the road a stone's throw before his old tower
+  ruins: [295, 15, 9],       // the old watch-post on the far eastern headland (level 6 land, the level-9 quest)
+  landing: [318, 40, 4, 12], // the landing below the watch-post: Nausithous' boat, the way off the island
 };
-// level of the land at (x, z) on the island: 1 round the village, one more every LV_STEP metres out of it, never over 6
-export function isleLevelAt(x, z, village) {
-  const v = village || siteOf('village');
-  const d = Math.hypot(x - v.x, z - v.z);
-  return Math.max(ISLE.LV[0], Math.min(ISLE.LV[1], Math.round(1 + Math.max(0, d - 60) / ISLE.LV_STEP)));
+// the way across (village -> ruins): the land's level rises along it (isleLevelAt), the quests follow it (route79)
+export const ROUTE = ['village', 'masters', 'skala', 'east', 'ridge', 'road', 'lykon', 'ruins', 'landing'];
+export function axisOf() {
+  const a = siteOf('village'), b = siteOf('ruins'), L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  return { x: a.x, z: a.z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, len: L };
+}
+// how far along the way across a point is (m from the village, along the village -> ruins line)
+export function progressAt(x, z) { const A = axisOf(); return (x - A.x) * A.ux + (z - A.z) * A.uz; }
+// level of the land at (x, z) on the island: 1 round the village, one more every LV_STEP metres further along the way across
+// (Roy 10.11, route79: by how far along, no longer by the distance from the village in any direction), never over 6
+export function isleLevelAt(x, z) {
+  return Math.max(ISLE.LV[0], Math.min(ISLE.LV[1], Math.round(1 + Math.max(0, progressAt(x, z) - 60) / ISLE.LV_STEP)));
 }
 
 // ------------------------------------------------------------------ resolving the sites (deterministic: the same land, the same spots)
@@ -68,11 +84,12 @@ export function siteOf(key) {
   cache.set(key, best);
   return best;
 }
-// the pier at Skala: from the shore nearest Skala's middle, straight out to sea; returns the walk-on end, the far end, the
-// boat's mooring, the heading out to sea
-export function pierOf() {
-  if (cache.has('pier')) return cache.get('pier');
-  const s = siteOf('skala');
+// the pier at Skala (or, key 'landing', the boat's landing below the watch-post: boatPier): from the shore nearest the site's
+// middle, straight out to sea; returns the walk-on end, the far end, the boat's mooring, the heading out to sea
+export function pierOf(key = 'skala') {
+  const ck = key === 'skala' ? 'pier' : 'pier:' + key;
+  if (cache.has(ck)) return cache.get(ck);
+  const s = siteOf(key);
   let best = null;
   for (let i = 0; i < 48; i++) {
     const a = i / 48 * Math.PI * 2, ux = Math.sin(a), uz = Math.cos(a);
@@ -83,9 +100,12 @@ export function pierOf() {
   }
   const a = best ? best.a : Math.PI, ux = Math.sin(a), uz = Math.cos(a), sx = best ? best.x - ux * 4 : s.x, sz = best ? best.z - uz * 4 : s.z;
   const P = { a, shore: { x: sx, z: sz }, end: { x: sx + ux * 16, z: sz + uz * 16 }, moor: { x: sx + ux * 17.5 - uz * 2.6, z: sz + uz * 17.5 + ux * 2.6 }, len: 16 };
-  cache.set('pier', P);
+  cache.set(ck, P);
   return P;
 }
+// Nausithous' boat and the voyage leave from the landing at the island's far end (Roy 10.11, route79: the exit at the end of
+// the way across; before, from Skala's pier, which stays Skala's with its fishing boats)
+export const boatPier = () => pierOf('landing');
 // where a new character first stands: a few steps out of the village gate toward the harbour road, facing the houses
 export function spawnOf() {
   const v = siteOf('village'), m = siteOf('masters'), a = Math.atan2(m.x - v.x, m.z - v.z);
@@ -112,18 +132,19 @@ export function arrivalOf() {
   return out;
 }
 // the island roads (terrain.js addRoad, before the land streams): the spawn by the village gate - the Circle of the Masters -
-// Skala, the Circle - the eastern meadows - the ruins, and a branch up to the ridge. A road stops at the Circle's edge (its
-// floor and altar stay whole: online/startisle/build.js CIRCLE). Kept as point lists here so tests can check them
+// Skala, then on along the way across: Skala - the eastern meadows - the ridge - the boars' road - Lykon - the ruins, and from
+// Lykon a branch past the ruins down to the landing (route79). A road stops at the Circle's edge (its floor and altar stay whole: online/startisle/build.js CIRCLE). Kept
+// as point lists here so tests can check them
 export const CIRCLE_EDGE = 27; // (Roy 09.11: the Sanctuary's paved court, r 26: build.js CIRCLE.r)
 export function roadsOf() {
   const S = (k) => { const p = siteOf(k); return [p.x, p.z]; }, sp = spawnOf(), M = siteOf('masters');
   const edge = (to) => { const d = Math.hypot(to[0] - M.x, to[1] - M.z) || 1; return [M.x + (to[0] - M.x) / d * CIRCLE_EDGE, M.z + (to[1] - M.z) / d * CIRCLE_EDGE]; };
-  const spawn = [sp.x, sp.z], sk = S('skala'), ea = S('east');
+  const spawn = [sp.x, sp.z], sk = S('skala'), B = boatPier();
   return [
     [spawn, edge(spawn)],
     [edge(sk), sk],
-    [edge(ea), ea, S('ruins')],
-    [ea, S('ridge')],
+    [sk, S('east'), S('ridge'), S('road'), S('lykon'), S('ruins')],
+    [S('lykon'), [B.shore.x - Math.sin(B.a) * 3, B.shore.z - Math.cos(B.a) * 3]], // (past the ruins' stones, to the landing)
   ];
 }
 export const _clearCache = () => cache.clear(); // (tests)

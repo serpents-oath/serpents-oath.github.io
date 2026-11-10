@@ -133,7 +133,7 @@ await kill('obBilly', 6, 'ridge');
 s = await state(); ok('the walls: the billies count, the step is Lykon', s.act.q_si_billy === 1, s);
 await talk('lykon'); s = await state(); levels.billy = s.lvl;
 ok('Lykon: the walls done, "The Road to the Tower" given', s.done.includes('q_si_billy') && s.act.q_si_boars === 0, s);
-await kill('obOliveBoar', 6, 'east'); await talk('lykon'); s = await state(); levels.boars = s.lvl;
+await kill('obOliveBoar', 6, 'road'); await talk('lykon'); s = await state(); levels.boars = s.lvl; // (route79: the boars' road before Lykon, was the eastern meadows)
 ok('the road done; "Old Tusk" given', s.done.includes('q_si_boars') && s.act.q_si_tusk === 0, s);
 await kill('obOldTusk', 1, 'ruins'); await kill('obOliveBoar', 3, 'ruins'); await talk('lykon'); s = await state(); levels.tusk = s.lvl;
 ok('Old Tusk done', s.done.includes('q_si_tusk'), s);
