@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-10 — See-through: the masters' sanctuary no longer fades whole; tall trees fade instead of a round window (branch `fade77`)
+- **Roy (10.11):** (1) "in the MASTERS' area everything suddenly turns transparent, for no reason"; (2) "in the big trees it makes a circle you see the character through, instead of making the tree transparent like the other things".
+- **Cause (1):** the Sanctuary of the Four Paths (`online/startisle/build.js`) is baked into one mesh per material, each ~26 m across, all under one prop node whose meshes' centres all sit in the middle, so `seethru.js` took it for one prop: any ray that clipped any column / step / altar faded the whole sanctuary, floors included (repro: 1170 faded meshes on a 76-spot walk, 1134 with no line of sight through them).
+- **Fix (`js/seethru.js`):** a prop node is "wide" by its meshes' bounds (not centres), so the sanctuary fades mesh by mesh (floors are never the thing in the way, so never fade); a mesh of a wide node over 6 m in radius fades only round the line of sight (twin define `ST_FRAG`: per-fragment weight by distance to the lines camera -> her, in front of her, not below her feet). Ordinary props (houses, temples) unchanged.
+- **Fix (2) (`js/chunks.js` TALL_SEE, `seethru.js okMat`):** the tall trees' round screen window is gone (only the clip of a crown within 11 m of the lens stays); tall trees are instanced see-through occluders like the other trees (the whole tree fades to ~30%).
+- **Tests:** NEW `tests/fade77.mjs` 10/10 (before: walk 5 fails; no unjustified / floor / huge fades, local fade leaves the picture far from her unchanged, a real box occluder still fades, a tall tree covers her with see-through off and fades whole with it on); `see_through` 24/24.
+
 
 ## 2026-11-10 — The big map's water meets the sea around it without a seam (branch `seam75`, from master `6ea1319`)
 - **Roy (10.11):** zoomed out on the big map, the water around it and the map's own water don't connect; you can see they are separate.
