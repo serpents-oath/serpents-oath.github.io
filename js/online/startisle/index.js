@@ -10,7 +10,8 @@
 //                same plan, the statue, Elder Kleon's tutorial), and Skala, the harbour hamlet (build.js planSkala)
 //   the people   the four masters (copies of the halls' masters: jobcast.js PEOPLE; Roy 07.11: one a profession, Circe for the
 //                mage), each with the path's trailer
-//                (js/jobtrailer.js, Roy 07.11); Phaedra (Skala), Lykon (by the Circle), Nausithous the boatman (the pier)
+//                (js/jobtrailer.js, Roy 07.11); Phaedra (Skala), Lykon (on the road to the old tower), Nausithous the boatman
+//                (the landing below the watch-post, the island's far end: Roy 10.11, route79, one way across, never back)
 //   the quests   content.js: three lines from level 1 to the level-9 letter for Chiron; their `ext` steps run here
 //   the monsters 1-6 only: online/levels.js (the island's own levels), online/bestiary.js (the Fields of Elaia's species, none
 //                above 6), and the guard on g.spawnEnemy below (whatever spawns here: a pack leader, a quest's quarry)
@@ -26,7 +27,7 @@ import { makeTrader, makeGuard, makeFisherman } from '../../cast.js';
 import { addQuests } from '../../quests.js';
 import { ETYPES } from '../../entities.js';
 import { audio } from '../../audio.js';
-import { ISLE, startIsleOn, onIsle, isleCentre, isleLevelAt, siteOf, pierOf, spawnOf, arrivalOf, roadsOf } from '../../startisle.js';
+import { ISLE, startIsleOn, onIsle, isleCentre, isleLevelAt, siteOf, pierOf, boatPier, spawnOf, arrivalOf, roadsOf } from '../../startisle.js';
 import { PEOPLE } from '../jobcast.js';
 import { NAMES_SI, FOLK, MASTERS, MASTER_TELL, TX, SAY, islandQuests, CHAIN, GIVER } from './content.js';
 import { CIRCLE, daisSpot, buildCircle, buildRuins, buildBoat, planSkala } from './build.js';
@@ -47,7 +48,7 @@ export function installStartIsle(g, { ui } = {}) {
   try { const q = new URLSearchParams(location.search); if (q.get('trailer') === '1') import('../../jobtrailer.js').then((M) => M.autoPlay(g, q.get('job'))).catch((e) => console.warn('[jobtrailer]', e)); } catch { /* no location */ }
   if (!on) return SI;
   const W = g.world, F = () => (g.flags.si ||= {}), Fr = () => g.flags.si || {}; // Fr: read without creating (an old save stays as it was)
-  const C = isleCentre(), V = siteOf('village'), M = siteOf('masters'), K = siteOf('skala'), RU = siteOf('ruins'), P = pierOf(), sp = spawnOf();
+  const C = isleCentre(), V = siteOf('village'), M = siteOf('masters'), K = siteOf('skala'), RU = siteOf('ruins'), P = pierOf(), BP = boatPier(), sp = spawnOf();
 
   // ---- the roads (before the land streams; poi.js planHamlets leaves roads marked isle alone)
   for (const pts of roadsOf()) { try { T.addRoad(pts, { isle: true }); } catch (e) { console.warn('[startisle] road', e); } }
@@ -65,10 +66,11 @@ export function installStartIsle(g, { ui } = {}) {
   const ruins = { x: RU.x, z: RU.z, y: Math.max(1.4, T.heightAt(RU.x, RU.z)) };
   T.addFlat(ruins.x, ruins.z, 8, 10, ruins.y); W.chunks.reserve(ruins.x, ruins.z, 12); g.claims.push({ x: ruins.x, z: ruins.z, r: 16 });
   g.claims.push({ x: P.shore.x, z: P.shore.z, r: 5 }); // (the pier's foot: no house on it)
+  g.claims.push({ x: BP.shore.x, z: BP.shore.z, r: 6 }); W.chunks.reserve(BP.shore.x, BP.shore.z, 6); // (the landing's: route79)
   W.addFeature({ id: 'si_circle', x: circle.x, z: circle.z, r: 260, build: () => buildCircle(g, circle) });
   W.addFeature({ id: 'si_ruins', x: ruins.x, z: ruins.z, r: 240, build: () => buildRuins(g, ruins, { lit: () => !!Fr().fire }) });
   let boatF = null;
-  W.addFeature({ id: 'si_boat', x: P.moor.x, z: P.moor.z, r: 220, build: () => (boatF = buildBoat(g)) });
+  W.addFeature({ id: 'si_boat', x: BP.moor.x, z: BP.moor.z, r: 220, build: () => (boatF = buildBoat(g)) });
   // ---- the hamlets: the starting village (the same plan as the old one beside Elaia) and Skala (its own)
   SI.hamletSpots = () => [{ x: V.x, z: V.z, start: true, isle: true }, { x: K.x, z: K.z, id: 'hamletSkala', isle: true, plan: planSkala }];
   UI.mk ||= {};
@@ -81,12 +83,13 @@ export function installStartIsle(g, { ui } = {}) {
   }
   const offset = (o, a, d, side = 0) => ({ x: o.x + Math.sin(a) * d + Math.cos(a) * side, z: o.z + Math.cos(a) * d - Math.sin(a) * side });
   const toPier = Math.atan2(P.shore.x - K.x, P.shore.z - K.z), dPier = Math.hypot(P.shore.x - K.x, P.shore.z - K.z);
-  const ph = offset(K, toPier, Math.min(12, dPier * .35), 2.5), bm = offset(P.shore, P.a + Math.PI, 2.2, 1.6);
-  const toEast = Math.atan2(siteOf('east').x - M.x, siteOf('east').z - M.z), ly = offset(M, toEast, CIRCLE.r + 6, 3);
+  const ph = offset(K, toPier, Math.min(12, dPier * .35), 2.5), bm = offset(BP.shore, BP.a + Math.PI, 2.2, 1.6);
+  // (route79: Lykon on the road to the old tower, facing the way she comes; was by the Circle, toward the eastern meadows)
+  const ly = siteOf('lykon'), RD = siteOf('road');
   folk.add('si_phaedra', { ...FOLK.si_phaedra, make: () => makeTrader(17, '#3a7ab0') }, ph.x, ph.z, toPier + Math.PI, { talk: () => talkPhaedra() });
-  folk.add('si_lykon', { ...FOLK.si_lykon, make: () => makeGuard(23, '#7a6a4a', 'attica') }, ly.x, ly.z, Math.atan2(M.x - ly.x, M.z - ly.z), { talk: () => talkLykon() });
+  folk.add('si_lykon', { ...FOLK.si_lykon, make: () => makeGuard(23, '#7a6a4a', 'attica') }, ly.x, ly.z, Math.atan2(RD.x - ly.x, RD.z - ly.z), { talk: () => talkLykon() });
   // (Roy 07.11: before the letter his label names the fare; with it, the free crossing as before)
-  folk.add('si_boatman', { ...FOLK.si_boatman, make: () => makeFisherman() }, bm.x, bm.z, P.a + Math.PI, { talk: () => talkBoatman(), label: () => (Q()?.extStep('q_si_letter') === 'boat' ? TX.boatLabel : !Fr().left && !act('q_si_letter') && !done('q_si_letter') ? TX.boatEarlyLabel(EARLY_FARE) : TX.talkTo(FOLK.si_boatman.n)) });
+  folk.add('si_boatman', { ...FOLK.si_boatman, make: () => makeFisherman() }, bm.x, bm.z, BP.a + Math.PI, { talk: () => talkBoatman(), label: () => (Q()?.extStep('q_si_letter') === 'boat' ? TX.boatLabel : !Fr().left && !act('q_si_letter') && !done('q_si_letter') ? TX.boatEarlyLabel(EARLY_FARE) : TX.talkTo(FOLK.si_boatman.n)) });
   // the watch-fire (q_si_letter's first step)
   g.addInteract({ pos: { x: ruins.x, z: ruins.z }, r: 3.2, h: 2.4, kind: 'quest', label: () => t(TX.fireLabel), cond: () => Q()?.extStep('q_si_letter') === 'fire' && !g.cutscene,
     onUse: () => {
@@ -251,6 +254,12 @@ export function installStartIsle(g, { ui } = {}) {
       const AR = arrivalOf();
       if (here() && AR) { g.teleport?.(AR.x, AR.z); g.player.facing = AR.facing; g.checkpoint = { x: AR.x, z: AR.z }; g.autosave?.(); }
       return;
+    }
+    // Roy 10.11 (route79: the island 20% smaller): one saved out where the land no longer reaches (open sea now, not by a pier)
+    // wakes at the nearest haven, the village gate or Skala, as after a fall
+    if (here()) {
+      const p = g.player.pos, nearPier = [P.shore, BP.shore].some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 26);
+      if (!nearPier && T.coastDist(p.x, p.z) < -6) { const hv = SI.haven(p); if (hv) { g.teleport?.(hv.x, hv.z); g.checkpoint = { x: hv.x, z: hv.z }; g.autosave?.(); } }
     }
     if (here() && g.flags.tutDone && !CHAIN.some((id) => act(id) || done(id))) begin('q_si_masters', 'si_kleon');
     if (here() && !f.woke) { F().woke = 1; setTimeout(() => g.ui?.toast?.(t(TX.wake), 7000), 2500); }

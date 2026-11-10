@@ -7,12 +7,14 @@
 //            watch-fire's brazier (dark until she lights it: q_si_letter)
 //   skala    the harbour hamlet's plan (poi.js planHamlets calls it with the hamlet's own helpers): white houses, a stall, a
 //            notice board, nets and goods, the pier out to sea (startisle.js pierOf), the fishing boats
+//   boat     Nausithous' boat at the landing below the watch-post, with its own pier (route79: the far end, the way off)
 // Each build returns what overworld.js addFeature expects: {root, colliders, lamps, update, dispose}.
 import * as THREE from '../../three.module.min.js';
 import * as T from '../../terrain.js';
 import * as PR from '../../props.js';
 import { mat, box, cyl, tcyl, ball, cone } from '../../models.js';
-import { pierOf } from '../../startisle.js';
+import { pierOf, boatPier } from '../../startisle.js';
+import { KIT } from '../../citykit.js';
 
 const TAU = Math.PI * 2;
 // Roy 09.11: the Sanctuary of the Four Paths (buildCircle): r the outer court, base the raised plaza (rise m over ramp m of
@@ -280,10 +282,13 @@ export function planSkala(ctx, H, api) {
   H.skala = true;
 }
 
-// ------------------------------------------------------------------------------------------- the boat at the pier
-// Nausithous' rowing boat (props.js makeBoat, the game's own), moored by the pier's end; the voyage (voyage.js) takes it out
+// ------------------------------------------------------------------------------------------- the boat at the landing
+// Nausithous' rowing boat (props.js makeBoat, the game's own), moored by the pier's end; the voyage (voyage.js) takes it out.
+// Roy 10.11 (route79): the boat waits at the island's far end, the landing below the watch-post (startisle.js boatPier), with
+// a pier of its own (Skala's, the same kind, as the hamlet lays it out: planSkala); before, at Skala's pier
 export function buildBoat(g) {
-  const P = pierOf(), K = kit(g, P.moor.x, P.moor.z, 'si_boat');
+  const P = boatPier(), K = kit(g, P.moor.x, P.moor.z, 'si_boat');
+  K.put(KIT.pier(P.len, 3.2, 7, 1), P.shore.x - P.moor.x, P.shore.z - P.moor.z, P.a, { y: 0, noCol: true });
   const b = PR.PROPS.boat(); const r = K.put(b, 0, 0, P.a, { y: .05, dyn: true, noCol: true });
   K.col(0, 0, 1.2);
   let tt = 0; const home = { x: P.moor.x, z: P.moor.z, a: P.a };

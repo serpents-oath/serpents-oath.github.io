@@ -27,8 +27,9 @@ export const AREAS = {
   east: L('האחו המזרחי', 'the eastern meadows', 'los prados del este'),
   ridge: L('הרכס הצפוני', 'the northern ridge', 'la cresta norte'),
   ruins: L('ההריסות על הכף המזרחי', 'the ruins on the eastern headland', 'las ruinas del cabo oriental'),
+  road: L('הדרך למגדל הישן', 'the road to the old tower', 'el camino a la vieja torre'), // (route79: the boars' road, before Lykon)
 };
-const AREA_OF = { q_si_nets: 'skala', q_si_crows: 'east', q_si_billy: 'ridge', q_si_boars: 'east', q_si_tusk: 'ruins' };
+const AREA_OF = { q_si_nets: 'skala', q_si_crows: 'east', q_si_billy: 'ridge', q_si_boars: 'road', q_si_tusk: 'ruins' };
 export const PACE = { lowHp: .4, lowMp: .2, again: 75, gap: 6 }; // health / mana share that brings the potion advice, s between repeats, s between any two pieces of advice
 
 export const GX = {
@@ -66,9 +67,9 @@ export const GX = {
   map: () => L(`ה${B('מפה')} (${B(key('map', 'R3', 'כפתור המפה'))}) מראה כאן את פרוטה בלבד: הכפר, סקאלה, מעגל המדריכים והסימנים של המשימות. ב${B('מפה הקטנה')} בפינה הסימן הזהוב הוא היעד שלך, ה-${B('!')} הם אנשים עם משימות. היבשה תופיע כשתפליגי.`,
     `The ${B('map')} (${B(key('map', 'R3', 'the map button'))}) shows Prote alone here: the village, Skala, the Circle of the Masters and the quest marks. On the ${B('minimap')} in the corner the gold mark is your goal, the ${B('!')} are people with quests. The mainland appears once you sail.`,
     `El ${B('mapa')} (${B(key('map', 'R3', 'el botón del mapa'))}) muestra aquí solo Prote: la aldea, Skala, el Círculo de los Maestros y las marcas de las misiones. En el ${B('minimapa')} de la esquina la marca dorada es tu destino, los ${B('!')} son personas con misiones. Tierra firme aparecerá cuando zarpes.`),
-  boat: () => L(`המכתב של ליקון הוא ל${B('כירון')}, שמחכה בכיכר של ${B('אליאה')}, ביבשה. כדי להגיע לשם צריך ${B('סירה')}: נאוסיתואוס מחכה בקצה המזח של סקאלה, והחץ מוביל אליו. ההפלגה היא בכיוון אחד: אי אפשר לחזור לפרוטה, אז סיימי קודם מה שאת רוצה כאן.`,
-    `Lykon's letter is for ${B('Chiron')}, who waits on ${B("Elaia's")} square, on the mainland. To get there you need the ${B('boat')}: Nausithous waits at the end of Skala's pier, and the arrow leads to him. The crossing is one way: you cannot come back to Prote, so finish what you want here first.`,
-    `La carta de Licón es para ${B('Quirón')}, que espera en la plaza de ${B('Elaia')}, en tierra firme. Para llegar necesitas la ${B('barca')}: Nausítoo espera al final del muelle de Skala, y la flecha lleva hasta él. El viaje es de ida: no se puede volver a Prote, así que termina antes lo que quieras aquí.`),
+  boat: () => L(`המכתב של ליקון הוא ל${B('כירון')}, שמחכה בכיכר של ${B('אליאה')}, ביבשה. כדי להגיע לשם צריך ${B('סירה')}: נאוסיתואוס מחכה במעגן שמתחת למגדל הישן, והחץ מוביל אליו. ההפלגה היא בכיוון אחד: אי אפשר לחזור לפרוטה, אז סיימי קודם מה שאת רוצה כאן.`,
+    `Lykon's letter is for ${B('Chiron')}, who waits on ${B("Elaia's")} square, on the mainland. To get there you need the ${B('boat')}: Nausithous waits at the landing below the old tower, and the arrow leads to him. The crossing is one way: you cannot come back to Prote, so finish what you want here first.`,
+    `La carta de Licón es para ${B('Quirón')}, que espera en la plaza de ${B('Elaia')}, en tierra firme. Para llegar necesitas la ${B('barca')}: Nausítoo espera en el embarcadero bajo la vieja torre, y la flecha lleva hasta él. El viaje es de ida: no se puede volver a Prote, así que termina antes lo que quieras aquí.`),
   arrive: () => L(`ברוכה הבאה ליבשה! ${B('כירון')} מחכה בכיכר של אליאה, והחץ מוביל אליו. המפה הגדולה עובדת עכשיו: ${B(key('map', 'R3', 'כפתור המפה'))}.`,
     `Welcome to the mainland! ${B('Chiron')} waits on Elaia's square, and the arrow leads to him. The big map works now: ${B(key('map', 'R3', 'the map button'))}.`,
     `¡Bienvenida a tierra firme! ${B('Quirón')} espera en la plaza de Elaia, y la flecha lleva hasta él. El mapa grande ya funciona: ${B(key('map', 'R3', 'el botón del mapa'))}.`),
@@ -76,7 +77,7 @@ export const GX = {
   recTake: (lv, who) => L(`את ברמה ${lv}: ל${who.he} יש משימה חדשה בשבילך (ה-${B('!')} במפה הקטנה).`, `You are level ${lv}: ${who.en} has a new quest for you (the ${B('!')} on the minimap).`, `Eres nivel ${lv}: ${who.es || who.en} tiene una misión nueva para ti (el ${B('!')} del minimapa).`),
   recArea: (lv, a, lo, hi) => L(`את ברמה ${lv}: ${a.he} (מפלצות ברמה ${lo}–${hi}) הם הצעד הבא הטוב בשבילך.`, `You are level ${lv}: ${a.en} (monsters of level ${lo}–${hi}) are a good next step for you.`, `Eres nivel ${lv}: ${a.es || a.en} (monstruos de nivel ${lo}–${hi}) son un buen siguiente paso para ti.`),
   recWait: (lv, n, a) => L(`את ברמה ${lv}. המשימה הבאה מחכה לרמה ${n}: בינתיים הילחמי ${inHe(a.he)}.`, `You are level ${lv}. The next quest waits for level ${n}: meanwhile, fight in ${a.en}.`, `Eres nivel ${lv}. La próxima misión espera al nivel ${n}: mientras, lucha en ${a.es || a.en}.`),
-  recBoat: (lv) => L(`את ברמה ${lv} ומוכנה ליבשה. הסירה מחכה בקצה המזח של סקאלה.`, `You are level ${lv} and ready for the mainland. The boat waits at the end of Skala's pier.`, `Eres nivel ${lv} y estás lista para tierra firme. La barca espera al final del muelle de Skala.`),
+  recBoat: (lv) => L(`את ברמה ${lv} ומוכנה ליבשה. הסירה מחכה במעגן שמתחת למגדל הישן.`, `You are level ${lv} and ready for the mainland. The boat waits at the landing below the old tower.`, `Eres nivel ${lv} y estás lista para tierra firme. La barca espera en el embarcadero bajo la vieja torre.`),
   hunt: (lv, lo, hi, a) => L(`במשימה הזאת המפלצות ברמה ${lo}–${hi}, ${inHe(a.he)}. את ברמה ${lv}.`, `In this quest the monsters are level ${lo}–${hi}, in ${a.en}. You are level ${lv}.`, `En esta misión los monstruos son de nivel ${lo}–${hi}, en ${a.es || a.en}. Eres nivel ${lv}.`),
   huntHard: L(' הן חזקות ממך: הילחמי באחת בכל פעם, ושמרי שיקויים מוכנים.', ' They are stronger than you: fight one at a time and keep potions ready.', ' Son más fuertes que tú: lucha contra uno cada vez y ten pociones a mano.'),
   huntOk: L(' זה בדיוק בשבילך.', ' Just right for you.', ' Justo para ti.'),
