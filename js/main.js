@@ -2551,7 +2551,7 @@ function togglePause(tab, mode) {
     const ch = o.querySelector('.ctlhelp'); if (ch) { ch.textContent = t(CTL_TEXT[m + 'D']); ch.hidden = padOn(); }
   })); };
   drawCtl();
-  o.querySelector('.mvslot')?.replaceChildren(moveModeRow()); // Roy 08.11: Movement: WASD / Mouse (right-click to move), js/clickmove.js
+  // Roy 10.11: the Movement: WASD / Mouse row is gone (mouse movement retired, clickmove.js MOUSE_MOVE_RETIRED)
   o.querySelector('.ctlslot')?.addEventListener('ctlmark', (e) => { drawPad(e.detail === 'pad'); const ch = o.querySelector('.ctlhelp'); if (ch) { ch.textContent = t(CTL_TEXT[e.detail + 'D']); ch.hidden = e.detail === 'pad'; } });
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
   if (isOnline()) translateSettingsRow(o.querySelector('#ppane-game'), { sfx: (n) => audio.sfxPlay?.(n) }); // Roy 30.10: spontaneous translation of other players' messages

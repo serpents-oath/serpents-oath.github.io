@@ -36,7 +36,7 @@
 //               Off: every hit shoves a monster as before. ?kb=0 / ?kb=1 override it for one page, no settings button (the kill switch)
 const KEY = 'so_prefs';
 export const DEFAULT_CONTROL_MODE = 'wasd'; // <- flip to 'mouse' to make right-click-to-move the default for everyone without a stored choice
-export const CONTROL_MODES = ['wasd', 'mouse'];
+export const CONTROL_MODES = ['wasd']; // Roy 10.11: mouse movement retired; a stored 'mouse' (saved with any pref since v40) reads as 'wasd'
 export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, cameraStyle: 'hades', camLook: 1, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std',
   worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, cityLevels: true, controlMode: DEFAULT_CONTROL_MODE, combatJuice: 'full' }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11

@@ -31,7 +31,10 @@ const CLICK_GAP = 90; // ms between planned clicks; the last click in a gap is k
 const FLAG_KEY = 'so_mm_notice';
 const DEPTH_OK = .35; // m of water a destination may have (ankle deep); deeper is "water"
 
-export const mouseModeOn = () => (qOn ?? pref('controlMode') === 'mouse') && ctlMode() === 'mouse' && !input.touch;
+// Roy 10.11: "really cancel it, as it was: WASD to walk, right button guards, left attacks". Right-click-to-move is RETIRED:
+// it never turns on, whatever an old stored pref (prefs.js used to save controlMode 'mouse' with any other setting) or ?mouse=1 says.
+export const MOUSE_MOVE_RETIRED = true;
+export const mouseModeOn = () => !MOUSE_MOVE_RETIRED && (qOn ?? pref('controlMode') === 'mouse') && ctlMode() === 'mouse' && !input.touch;
 
 export const MM_TEXT = {
   wasd: { he: 'תנועה: WASD', en: 'Movement: WASD', es: 'Movimiento: WASD' },
