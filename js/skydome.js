@@ -5,9 +5,10 @@
 //   glow banked up on the sun's side;
 // - the sun: a pixel disc with a lighter core and a warm rim in a banded halo, white-gold by day, orange and red as it
 //   sinks, cut by the horizon line as it sets;
-// - the moon: a cool disc with its seas and craters, lit by its phase (one phase step a night), a dim earthshine side
-//   and a blue banded halo;
-// - stars at night, one pixel each (a few brighter ones), twinkling, gone in the haze near the horizon;
+// - no moon disc (round 74, Roy: "you're not supposed to see it on the screen; I meant atmosphere and lighting"): the
+//   moon is only its light (sky.js), the clouds lit on its side and its glitter path on the sea;
+// - stars at night, one pixel each (a few brighter ones), twinkling, gone in the haze near the horizon; since round 74
+//   only aboard the big ship (ferry.js crossing: sky.js fades uStarK in there and keeps it 0 everywhere else);
 // - a layer of pixel clouds drifting on the wind, lit on the sun's (the moon's) side, rose and gold at dawn and dusk,
 //   heavier and grey in rain and in the Kraken's storm (not on the low quality tier).
 // The same uniforms (SKY_U) feed the water shaders (water.js, ferry.js) through SKY_PARS: the sky's colour reflected by
@@ -56,6 +57,7 @@ vec3 skyRefl(vec3 c, vec3 wp, float tone, vec2 tilt, float k){
   // round 58: on a starry night the sea carries the stars: a pixel glint here and there on the wave faces, twinkling
   if (uStarK > .01) {
     // (round 59: smaller and brighter, so they read from the high game camera: a 25 cm glint, a sharp flicker, near white)
+    // (round 74: uStarK is 0 off the big ship, so these glints show only on the ferry crossing's sea)
     vec2 sc = floor(wp.xz * 4.); float hs = fract(sin(dot(sc, vec2(127.1, 311.7))) * 43758.5453);
     float tw = .5 + .5 * sin(uSkyT * (1.5 + hs * 4.) + hs * 60.); tw *= tw;
     c = mix(c, vec3(.82, .9, 1.), step(.965, hs) * tw * uStarK * (.55 + .45 * tone) * min(1., k * 1.6));
@@ -105,7 +107,7 @@ void main(){
   vec3 c = mix(uSkyHor, uSkyZen, t);
   c = mix(c, uSkyGlow, bandq(clamp(skyGlowAt(d), 0., .85), 6., by));
   c = mix(uSkyHor, c, bandq(smoothstep(-.045, -.002, e0), 4., by));
-  float occ = 0.; // what the clouds hide of the stars, the moon and the sun
+  float occ = 0.; // what the clouds hide of the stars and the sun
   // clouds: a drifting layer seen from below, flat pixel tones (shade / body / the lit side), thinning into the haze
   float cl = 0.; vec3 cc = uCloudB;
   if (uSkyQ > .5 && e > .005 && uCloudK > .01) {
@@ -131,25 +133,8 @@ void main(){
       c = mix(c, vec3(.92, .94, 1.), s * uStarK * smoothstep(.04, .22, e) * (1. - occ));
     }
   }
-  // the moon: banded cool halo, the disc lit by its phase, seas and craters, the dark side in earthshine
-  if (uMoonK > .01 && dot(d, uMoonV) > 0.) {
-    vec3 mr = normalize(cross(uMoonV, vec3(0., 1., 0.))), mu = cross(mr, uMoonV);
-    float RM = .03; // (round 58: a bigger moon)
-    vec2 uv = vec2(dot(d, mr), dot(d, mu)) / RM; float md = length(uv);
-    float halo = (step(md + (by - .5) * .4, 4.6) * .05 + step(md + (by - .5) * .3, 3.2) * .08 + step(md + (by - .5) * .2, 1.9) * .12) * uMoonK * up;
-    c = mix(c, uMoonC, halo * (1. - occ * .7));
-    if (md < 1. && e0 > 0.) {
-      vec3 nrm = vec3(uv, sqrt(1. - md * md));
-      float ph = uPhase * 6.2832, lit = step(0., dot(nrm, vec3(sin(ph), 0., -cos(ph))));
-      float mare = max(step(length(uv - vec2(-.28, .22)), .36), max(step(length(uv - vec2(.24, -.12)), .26), step(length(uv - vec2(.06, .5)), .16)));
-      float crat = max(step(length(uv - vec2(-.42, -.42)), .12), max(step(length(uv - vec2(.5, .34)), .09), step(length(uv - vec2(.1, -.6)), .1)));
-      vec3 mc = mix(vec3(.93, .95, 1.), vec3(.66, .71, .84), mare);
-      mc = mix(mc, vec3(.58, .62, .76), crat * .8);
-      mc = mix(mc, mc * .82, step(.84, md)); // the limb a shade darker
-      vec3 dark = mix(uSkyZen, vec3(.2, .24, .4), .5);
-      c = mix(c, mix(dark, mc * mix(vec3(1.), uMoonC, .25), lit), uMoonK * (1. - occ * .85));
-    }
-  }
+  // (round 74, Roy: the moon is not drawn: no disc, no halo. Its light stays: sky.js's moonlight, the clouds lit on its
+  // side, its glitter path on the sea)
   // the sun: banded halo, the disc with a pale core and a hot rim, cut by the horizon as it sets
   if (uSunK > .01) {
     float sd = length(d - uSunV), R = .028, j = (by - .5) * R * .35;

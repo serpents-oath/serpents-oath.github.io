@@ -810,7 +810,7 @@ function buildFerryRealm(g) {
   // the sky she left, a cabin's lamplight, and the Kraken's storm (realm.sky is what the sky reads: sky.js override)
   const col = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new THREE.Color(v)]));
   const CABIN = col({ sun: '#c8a070', sky: '#7a5a40', ground: '#2a1a10', fog: '#160e08' }), STORM = col({ sun: '#a098c0', sky: '#6c6890', ground: '#2a2836', fog: '#34324a' });
-  const sky = { sun: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), fog: new THREE.Color(), sunI: 1, hemiI: 2, night: 0, lamps: false, dome: 1, storm: 0 }; // (dome, storm: the open sky over the deck, skydome.js)
+  const sky = { sun: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), fog: new THREE.Color(), sunI: 1, hemiI: 2, night: 0, lamps: false, dome: 1, storm: 0, stars: 1 }; // (dome, storm: the open sky over the deck, skydome.js; stars: round 74, the only place the night's stars show, sky.js starK)
   const realm = {
     id: 'ferry', kind: 'ferry', root, colliders, lamps, sky, music: 'sea', sea: 1, drone: 0, fogNear: 40, fogFar: 190, surface: 'wood',
     ship, cab, crew, cap, base: null, storm: 0, inCabin: 0, speed: 7, coastsK: 1, land, landK: 0,

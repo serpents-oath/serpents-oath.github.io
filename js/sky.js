@@ -3,6 +3,9 @@
 // While a conversation or a cutscene plays the clock drops back to the old pace (`pace`, set by flow.js), so the light
 // holds still behind the talk. Light, fog and water colours follow keyframes;
 // the moon takes over the shadow light at night and a small pool of point lights wakes the nearest lamps.
+// Round 74 (Roy): the moon is light and atmosphere only, never a disc on screen (skydome.js / nightsky.js draw none); the
+// stars show only aboard the big ship at night (starK, fed by the ferry realm's sky.stars). The night's lighting (round 58)
+// is unchanged.
 import * as THREE from './three.module.min.js';
 import { LOOK, GFX, onGfx } from './render.js';
 import { makeSkyDome, SKY_U } from './skydome.js';
@@ -112,6 +115,7 @@ export class Sky {
     this._t = 0; this.override = null; // {sun, sky, ground, fog, ..., dome (0..1: the open sky shows), storm (0..1)} for other realms
     this.rain = 0; // 0..1, set by the weather: grey, dim light and a low, heavy sky
     this.dome = makeSkyDome(); scene.add(this.dome); this.day = 3; // (the moon's phase steps once a night: day 3 is a waxing gibbous)
+    this.starK = 0; // round 74: 0..1, the stars show only aboard the big ship (o.stars), faded in and out
     this.zenith = new THREE.Color(); this.glow = new THREE.Color(); this.sunV = new THREE.Vector3(); this.moonV = new THREE.Vector3();
     this.apply();
   }
@@ -195,7 +199,9 @@ export class Sky {
     U.uSunK.value = sstep(-.06, .03, se) * (1 - r * .93) * vis;
     U.uMoonK.value = sstep(-.06, .03, me) * (.4 + .6 * night) * (1 - r * .88) * vis;
     U.uMoonC.value.copy(MOON_C); U.uPhase.value = .14 + (((this.day - (h < 12 ? 1 : 0)) % 8 + 8) % 8 / 7) * .72; // (one step each night, from midnight on the same; never the new moon: there's always a moon to see)
-    U.uStarK.value = night * night * (1 - r) * vis;
+    // round 74 (Roy: "the stars shouldn't be seen in the normal view, only on the big ship if you sail at night"): starK
+    // fades to 1 aboard the ferry's crossing (its realm sky says stars: 1) and to 0 everywhere else (update below)
+    U.uStarK.value = night * night * (1 - r) * vis * this.starK;
     // clouds: a fair-weather sky, heavier in rain and the storm; their light from the sun by day, the moon at night
     U.uCloudK.value = Math.min(.9, .34 + Math.sin(this._t * .004 + 1) * .08 + r * .5);
     U.uCloudV.value.copy(night > .5 ? this.moonV : this.sunV);
@@ -236,6 +242,7 @@ export class Sky {
   update(dt, focus, camera) {
     if (!this.frozen && !this.override) { const h0 = this.hour; this.hour = advanceHour(h0, dt * (this.pace ?? 1) * HOUR_SECONDS * this.speed); if (this.hour < h0) this.day++; }
     this._t += dt;
+    this.starK += ((this.override?.stars ? 1 : 0) - this.starK) * Math.min(1, dt * 1.5); if (Math.abs(this.starK - (this.override?.stars ? 1 : 0)) < .002) this.starK = this.override?.stars ? 1 : 0;
     // BETA ONLINE (online/shared.js): the sky's own clock is the shared world clock's, so the clouds stand where they stand for
     // everyone (kept to a whole number of the cycles below: 20000 pi s)
     if (this.sharedT) { const T = this.sharedT(); if (Number.isFinite(T)) this._t = T % 62831.853; }
