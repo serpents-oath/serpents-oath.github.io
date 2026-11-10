@@ -4,6 +4,12 @@ Durable record of intentional changes. One entry per piece of work (newest at th
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
 
+## 2026-11-10 — No moon on screen; stars only aboard the big ship at night (branch `sky74`, from master `0f31413`)
+- **Roy (10.11):** the visible moon (round 58/59) is wrong: he meant atmosphere and lighting, not a moon on the screen; the stars should not show in the normal view either, only on the big ship when sailing at night.
+- **Moon:** no disc and no halo anywhere (`skydome.js` dome shader, `nightsky.js` screen layer), campaign and online. Kept: all round-58 night lighting (moonlight colour / strength / direction, blue bounce, fog, day 2x / night 0.5x clock), the clouds lit on the moon's side, the moon's glitter path on the sea. `uMoonK` is still computed (nothing draws a disc from it).
+- **Stars:** `sky.js starK` (0..1, eased ~1.5/s) multiplies `uStarK`; it goes to 1 only while the sky's override says `stars: 1`, which only the ferry crossing's realm sky sets (`ferry.js`). So the star layer over the game camera, the dome's stars (bow look-out) and the sea's star glints show only on the crossing's deck at night (not in the cabin, the Kraken's storm, or by day), fading in on boarding and out on making port.
+- **Verification:** NEW `tests/sky74.mjs` (branch vs master: lights identical at 0/3/5.4/12/19.6 h, land night no stars / no disc, ship night stars / no disc, fades, shots). `night58_cycle.mjs` updated (stars 0 on land, full with starK=1). `stars59_nightsky.mjs` retired (it asserted the land star layer and the moving moon).
+
 ## Mana per level about +25% (mana72, Roy 10.11)
 js/vitals.js: MP per level neutral 8->10, warrior 8->10, rogue 11->14, archer 12->15, mage 24->30 (flat mana draughts grow with meanMp). Level 1 stays 50 MP (server start pools unchanged). tests/vitals.mjs baseline updated; vitals 83/0, potions 71/0.
 

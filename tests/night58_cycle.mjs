@@ -3,7 +3,8 @@
 // Checks: the clock's pace from the one shared function (sky.js DAY_SEGS / hourAtCycle / advanceHour): night and day shares of
 // the cycle before (the even 24-game-hour pace) and after; dusk/dawn keep their old real length; the online world clock
 // (worldclock.js hourAt) follows the same function, so every player and a late-syncing one agree; Sky.update steps the same
-// way; at midnight the stars and the moon are up and the dome renders, at noon they are not; lit night (moonlight stronger
+// way; at midnight the moon is up (its light only since round 74) and the dome renders, at noon not; the stars (round 74:
+// only aboard the big ship, sky.starK) at midnight / dusk / dawn; lit night (moonlight stronger
 // than before, never black); draw calls at midnight stay within a few of noon's; no page errors.
 import { serve, browserUp, openGame, shot, ok, tally, ROOT, sleep } from './jobs_testkit.mjs';
 const PORT = +(process.env.PORT || 9660);
@@ -32,7 +33,7 @@ const R = await page.evaluate(async () => {
   // the talk/cutscene pace still slows the clock (flow.js sets sky.pace)
   sky.hour = 12; sky.pace = .5; { const h = sky.hour; for (let i = 0; i < 20; i++) sky.update(.1, f, null); out.paced = (sky.hour - h) / 2 * HS; } sky.pace = 1;
   // night() / isNight follow the hour
-  sky.frozen = true; const at = (h) => { sky.hour = h; sky.apply(); return { night: sky.night, isNight: sky.isNight, star: D.SKY_U.uStarK.value, moon: D.SKY_U.uMoonK.value, dome: sky.dome.visible, sunI: sky.sun.intensity, hemiI: sky.hemi.intensity }; };
+  sky.frozen = true; const at = (h) => { sky.hour = h; sky.apply(); return { night: sky.night, isNight: sky.isNight, star: D.SKY_U.uStarK.value, shipStar: (() => { sky.starK = 1; sky.apply(); const v = D.SKY_U.uStarK.value; sky.starK = 0; sky.apply(); return v; })(), moon: D.SKY_U.uMoonK.value, dome: sky.dome.visible, sunI: sky.sun.intensity, hemiI: sky.hemi.intensity }; };
   out.noon = at(12); out.mid = at(0); out.dusk = at(19.6); out.dawn = at(5.4); out.late = at(3);
   // skyAt (the home screen's own copy of the day) still gives the same night factor
   out.skyAtNight = [S.skyAt(0).night, S.skyAt(12).night];
@@ -54,9 +55,9 @@ ok('online world clock = the shared cycle function', R.worldclock);
 ok('pace: noon 0.5 h/old-h, dusk and dawn 1, deep night ~3', Math.abs(R.rateNoon - .5) < .01 && Math.abs(R.rateDusk - 1) < .01 && Math.abs(R.rateDawn - 1) < .01 && R.rateNight > 2.8 && R.rateNight < 3.1, [R.rateNoon, R.rateDusk, R.rateDawn, R.rateNight]);
 ok('sky.pace (talks, cutscenes) still scales the clock', Math.abs(R.paced - .25) < .01, R.paced);
 ok('noon: no night, no stars, no moon to speak of', R.noon.night === 0 && !R.noon.isNight && R.noon.star === 0 && R.noon.moon < .05, R.noon);
-ok('midnight: night, stars full, moon up, dome drawn', R.mid.isNight && R.mid.star > .95 && R.mid.moon > .95 && R.mid.dome, R.mid);
-ok('dusk 19:36 / dawn 05:24: the stars are fading in / out (between 0 and 1)', R.dusk.star > 0 && R.dusk.star < 1 && R.dawn.star > 0 && R.dawn.star < 1, [R.dusk.star, R.dawn.star]);
-ok('3 am is still full night', R.late.night === 1 && R.late.star === 1);
+ok('midnight: night, moon up (its light; round 74: no disc drawn), dome drawn; stars 0 on land, full aboard the ship (round 74)', R.mid.isNight && R.mid.star === 0 && R.mid.shipStar > .95 && R.mid.moon > .95 && R.mid.dome, R.mid);
+ok('dusk 19:36 / dawn 05:24 aboard the ship: the stars are fading in / out (between 0 and 1)', R.dusk.shipStar > 0 && R.dusk.shipStar < 1 && R.dawn.shipStar > 0 && R.dawn.shipStar < 1, [R.dusk.shipStar, R.dawn.shipStar]);
+ok('3 am is still full night', R.late.night === 1 && R.late.shipStar === 1);
 ok('the night is lit: moon light at least as strong as before (sun .6*k, hemi 1.0*k) and bluer', R.mid.sunI > .6 * 1.34 * 1.5 && R.mid.hemiI > 1.0 * .96 * 1.5, [R.mid.sunI, R.mid.hemiI]);
 ok('skyAt night factor unchanged (home screen)', R.skyAtNight[0] === 1 && R.skyAtNight[1] === 0);
 ok('draw calls: midnight within 8% (+10) of noon, and under 1300 (master measures 975 in the same spot: this change adds no draw call)', Math.abs(R.callsMid - R.callsNoon) <= R.callsNoon * .08 + 10 && R.callsMid < 1300, [R.callsNoon, R.callsMid]);
