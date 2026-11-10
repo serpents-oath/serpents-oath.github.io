@@ -573,6 +573,7 @@ export class Player extends Actor {
         if (this.stepT > .32) { this.stepT = 0; if (!this.rig?.hovering) { g.footstep?.(this.pos, depth, { run, heavy: !!this.drag }); if (run) this.kick(depth); } } // round 22 (Roy): on the dragon wings she flies a hand over the ground, no steps
       } else if (this.anim.slip > .01 || (this.iceV && (this.iceV.x || this.iceV.z))) this.iceStep(dt, 0, 0, this._mv2?.prof); // let go on ice: she glides on and stops
       if (this.block && ctl.aim) this.faceTo(ctl.aim, 1 - Math.pow(.0001, dt));
+      else if (ctl.look && !moving && this.atk < 0 && this.charge < 0 && !this.drag && !this.walkTarget) this.faceTo(ctl.look, 1 - Math.pow(.0005, dt)); // aim78: standing, she turns to the cursor (main.js ctl.look), quick but not a snap
     } else { this.block = false; }
     if (depth > .2 && moving && Math.random() < .25) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: '#e8f8ff', speed: 1.4, life: .35, gravity: 5, size: .1 });
     if (this.cheerT >= 0) { this.cheerT += dt / 1.1; this.anim.cheer = this.cheerT; if (this.cheerT >= 1) { this.cheerT = -1; this.anim.cheer = -1; } }

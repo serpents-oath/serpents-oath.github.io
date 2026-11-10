@@ -24,7 +24,7 @@ import { createUI, sleep } from './ui.js';
 import { installQuestItems } from './questitems.js';
 import { installQuestLog } from './questlog.js'; // Roy 30.10: the quest log (U), the tracker's folds, the "1/20 Harpy Feather" banner
 import { ClickMove, moveModeRow } from './clickmove.js'; // Roy 08.11: Mouse movement mode (right-click to move; docs/input/): off unless Settings > Controls > Movement says Mouse (or ?mouse=1)
-import { mouseAim, createAimMark } from './mouseaim.js'; // Roy 03.11: skills and blows aim at the cursor in Mouse and keyboard mode (castSkill, jobarms.js), and the aim mark
+import { mouseAim, createAimMark, mouseScheme, overUI } from './mouseaim.js'; // Roy 03.11: skills and blows aim at the cursor in Mouse and keyboard mode (castSkill, jobarms.js), and the aim mark
 import { assistAim, assistScheme } from './aimassist.js'; // Roy 05.11: the controller's and Keyboard only's aim assist
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
@@ -1427,6 +1427,9 @@ function loop() {
     if (free) {
       ctl = { move: worldMove(), attack: consume('attack'), dodge: consume('dodge'), block: input.blockHeld, aim: aimPoint(),
         sprint: held('sprint') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
+      // aim78 (Roy 10.11: "wherever the mouse is, the character looks there"): Mouse and keyboard only, the cursor on the game
+      // (not over a window or the HUD): standing she turns to it (entities.js Player); the controller, Keyboard only and touch have none
+      ctl.look = ctl.aim && mouseScheme() && input.mouseIn !== false && !overUI(input.mx, input.my) ? ctl.aim : null;
       // Roy 04.11 ("you can't click them"): the person under the mouse (hover.js, the speech-bubble cursor) is the one a click
       // in town, or [E], talks to when she is within their reach, even with someone else a step nearer
       // (Roy 06.11: a left click talks whatever the left button is bound to: then what the button holds does not fire)

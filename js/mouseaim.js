@@ -11,7 +11,7 @@
 //   * the controller and Keyboard only (Roy 05.11): the same mark under the aim assist's soft target (aimassist.js), full
 //     when the bent aim meets it, faint when it only pulls.
 //   * the reticle (aimReticle): a small pixel-art mark on the ground at the aim point (clamped to the reach of what she holds)
-//     while a skill key is held, the attack is held or a bow / staff is in hand; Settings > Display "Aim mark" (prefs.js aimHint).
+//     while a skill key is held (aim78: held past MARK_HOLD, never on a tap), the attack is held or a bow / staff is in hand; Settings > Display "Aim mark" (prefs.js aimHint).
 // The server is untouched: what is sent is her facing and position (realtime.js), which is now the aimed way; every range the
 // server checks is measured from her, and the point is clamped to the skill's own range before it is used.
 import * as THREE from './three.module.min.js';
@@ -91,10 +91,16 @@ function markTexture() {
 }
 // the reach of what she holds: a held skill key's range, else a bow / staff's, else 0 (no mark)
 const skillRange = (id) => CAT[id]?.range || CAT[id]?.move || SKILLS[id]?.aim || 8;
-export function holdReach(g) {
+// aim78 (Roy 10.11: "when you spam Q it shows an unclear square on the floor, other skills too"): a skill casts on the key's
+// press, so the mark that popped up the moment a skill key went down only flashed on the ground after each tap, a blurry
+// square at the cursor with every press. A skill key now counts only once it has been held MARK_HOLD s (a deliberate hold,
+// never a tap or a spam); heldFor: code -> seconds held (createAimMark keeps it), none given = every held key counts
+export const MARK_HOLD = .3;
+export function holdReach(g, heldFor = null) {
   const H = g.hero; if (!H) return 0;
   let r = 0;
   for (const code of input.keys) {
+    if (heldFor && (heldFor.get(code) || 0) < MARK_HOLD) continue;
     const i = skillSlotOf(keys.actionOf(code)); if (i < 0) continue;
     const id = H.slots?.[i]; if (id) r = Math.max(r, skillRange(id));
   }
@@ -106,9 +112,12 @@ export function createAimMark(g, scene) {
   m.rotation.x = -Math.PI / 2; m.renderOrder = 999; m.visible = false; m.frustumCulled = false; m.name = 'aimMark';
   scene.add(m);
   let t = 0;
+  const heldFor = new Map(); // aim78: how long each held key has been down (holdReach)
   return {
     mesh: m,
     update(dt) {
+      for (const c of heldFor.keys()) if (!input.keys.has(c)) heldFor.delete(c);
+      for (const c of input.keys) heldFor.set(c, (heldFor.get(c) || 0) + dt);
       const p = g.player;
       if (!p || !pref('aimHint') || g.state !== 'play' || g.cutscene || g.paused || p.dead) { m.visible = false; return; }
       if (!mouseScheme()) { // Roy 05.11: the controller / Keyboard only: the mark stands under the aim assist's soft target (aimassist.js)
@@ -118,7 +127,7 @@ export function createAimMark(g, scene) {
         t += dt; m.position.set(f.pos.x, (g.world?.ground?.(f.pos.x, f.pos.z) ?? f.pos.y) + .08, f.pos.z); m.rotation.z = Math.round(t * 1.5) * Math.PI / 2;
         m.material.opacity = am.foe ? 1 : .55; m.visible = true; return;
       }
-      const reach = holdReach(g); if (!reach) { m.visible = false; return; }
+      const reach = holdReach(g, heldFor); if (!reach) { m.visible = false; return; }
       const am = mouseAim(g, reach); if (!am) { m.visible = false; return; }
       let { x, z } = am.pt; const d = am.dist;
       if (d > reach) { x = p.pos.x + (x - p.pos.x) / d * reach; z = p.pos.z + (z - p.pos.z) / d * reach; }

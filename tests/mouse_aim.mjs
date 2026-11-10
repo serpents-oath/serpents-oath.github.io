@@ -7,7 +7,7 @@
 //            range, a leap lands on the point
 //   fallback the cursor over a window: she keeps her facing and the nearest foe is the target as before
 //   schemes  Keyboard only and Controller: nothing aims at the cursor (mouseAim null), the cast is as it always was
-//   mark     the aim mark shows with a skill key held, hides with the setting off
+//   mark     the aim mark shows with a skill key held (aim78: past MARK_HOLD), hides with the setting off
 //   PORT=12000 node tests/mouse_aim.mjs   (a static server serving this folder on PORT)
 import fs from 'node:fs';
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -201,7 +201,7 @@ const raf = () => page.evaluate(() => new Promise((r) => requestAnimationFrame((
   await raf(); await mouseTo(out.x, out.y);
   const before = await page.evaluate(() => !!__g.mouseAim(10));
   await page.evaluate(([x, y]) => { const d = document.createElement('div'); d.id = 'testwin'; d.className = 'win'; d.style.cssText = `position:fixed;left:${x - 60}px;top:${y - 60}px;width:120px;height:120px;z-index:99999;background:#222`; document.body.appendChild(d); }, [out.x, out.y]);
-  const r = await page.evaluate(async () => { const am = __g.mouseAim(10); await T.cast('skill_002'); return { am: am === null, f: __g.player.facing }; });
+  const r = await page.evaluate(async () => { const am = __g.mouseAim(10); __g.player.facing = 1.0; await T.cast('skill_002'); return { am: am === null, f: __g.player.facing }; }); // (aim78: facing set again here: standing, she had turned to the cursor before the window came)
   ok('window: the cursor over a window gives no aim (mouseAim null) while over the canvas it did', before && r.am, { before, r });
   ok('window: the cast keeps her facing (no turn to the cursor)', Math.abs(r.f - 1.0) < .01, r.f);
   await page.evaluate(() => { document.getElementById('testwin').remove(); T.stop(); });
@@ -242,7 +242,7 @@ for (const mode of ['keyboard', 'pad']) {
   const held = await page.evaluate(async () => {
     const g = __g, H = g.hero; T.give('skill_002'); H.slots[0] = 'skill_002';
     const code = (await import('./js/keys.js')).keys.keyOf('skill0'); window.__code = code; (await import('./js/input.js')).input.keys.add(code);
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))); const m = g.scene.getObjectByName('aimMark'); const I = await import('./js/input.js'); return { vis: m?.visible, pos: m && [m.position.x, m.position.z], code, held: [...I.input.keys], slot0: H.slots[0], am: !!g.mouseAim(16), pref: T.P.pref('aimHint'), mode: T.C.ctlMode(), state: g.state };
+    const t0 = g.time; await new Promise((r) => { const f = () => (g.time - t0 > .45 ? requestAnimationFrame(() => requestAnimationFrame(r)) : requestAnimationFrame(f)); f(); }); /* (aim78: a key held past MARK_HOLD) */ const m = g.scene.getObjectByName('aimMark'); const I = await import('./js/input.js'); return { vis: m?.visible, pos: m && [m.position.x, m.position.z], code, held: [...I.input.keys], slot0: H.slots[0], am: !!g.mouseAim(16), pref: T.P.pref('aimHint'), mode: T.C.ctlMode(), state: g.state };
   });
   ok('mark: visible with a skill key held, at the aim point', held.vis === true, held);
   const hidden = await page.evaluate(async () => { T.P.setPref('aimHint', false); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))); return __g.scene.getObjectByName('aimMark')?.visible; });
