@@ -3996,6 +3996,8 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 /* Roy 10.11 (bug C): the big map's surround (mapsurround.js) sits behind the picture in its own turned frame; the view behind it is the dark frame */
 .mapview.surr { background: #0d1a26; }
 .mapworld .msurr { image-rendering: pixelated; }
+/* round 75: the map's pixel grain over the surround, so the seam at the map's edge does not show (ui.js drawSurround) */
+.mapworld .msgrain { position: absolute; display: none; background-size: 16px 16px; background-repeat: repeat; image-rendering: pixelated; pointer-events: none; }
 /* Roy 10.11: a hunting / gathering goal is an area: a soft red ring in the map's own frame (ui.js renderMarkers) */
 .mapworld .marea { position: absolute; border-style: dashed; border-color: rgba(184, 50, 31, .9); border-radius: 50%; background: rgba(184, 50, 31, .08); transform: translate(-50%, -50%); pointer-events: none; box-sizing: border-box; }
 

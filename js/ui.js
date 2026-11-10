@@ -16,7 +16,7 @@ import { save, localLoad } from './save.js';
 import * as CAT from './catalog.js';
 import { SKILLS, ITEMS } from './weapons.js';
 import { TIERS as POTION_TIERS, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
-import { surroundCanvas, SURR } from './mapsurround.js';
+import { surroundCanvas, SURR, grainTile } from './mapsurround.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
 import { DND, DX } from './dragdrop.js'; // Roy 09.11: one drag-and-drop layer for the bar, the keys, the skills and the satchel
@@ -2178,7 +2178,7 @@ export function createUI(root) {
         </div>
         <div class="mapbody">
           <div class="mapview" tabindex="0" aria-label="${tx(UI.worldMap)}">
-            <div class="mapworld"><canvas class="msurr" aria-hidden="true"></canvas><canvas class="mimg"></canvas><canvas class="mfog"></canvas></div>
+            <div class="mapworld"><canvas class="msurr" aria-hidden="true"></canvas><div class="msgrain" aria-hidden="true"></div><canvas class="mimg"></canvas><canvas class="mfog"></canvas></div>
             <div class="mapvig" aria-hidden="true"></div>
             <svg class="mapleads" aria-hidden="true"></svg>
             <div class="mapmarks"></div>
@@ -2195,7 +2195,7 @@ export function createUI(root) {
     root.appendChild(el);
     const M = map = {
       el, opts: { ...opts }, view: $('.mapview', el), world: $('.mapworld', el), img: $('.mimg', el), fog: $('.mfog', el),
-      surr: $('.msurr', el), marks: $('.mapmarks', el), pop: $('.mappop', el), iw: 1024, ih: 1024, s: 1, ox: 0, oy: 0, minS: 0.1, maxS: 8,
+      surr: $('.msurr', el), grain: $('.msgrain', el), marks: $('.mapmarks', el), pop: $('.mappop', el), iw: 1024, ih: 1024, s: 1, ox: 0, oy: 0, minS: 0.1, maxS: 8,
       vw: 1, vh: 1, els: [], playerEl: null, nextEl: null, popFor: null, raf: 0, prevFocus, ready: false,
       ban: $('.nextban', el), ptr: $('.nextptr', el),
     };
@@ -2389,14 +2389,17 @@ export function createUI(root) {
   function drawSurround(M, d) {
     const c = M.surr, view_ = M.view; if (!c) return;
     const sk = (M.surrKey = (M.surrKey || 0) + 1);
+    const gr = M.grain; if (gr) gr.style.display = 'none';
     if (!d) { c.width = 1; c.height = 1; c.style.display = 'none'; return; }
     surroundCanvas(d, M.iw).then((cv) => {
       if (map !== M || sk !== M.surrKey) return;
       c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0);
       const P = Math.round(SURR.pad * M.iw), full = M.iw + 2 * P;
       view_.classList.add('surr'); c.style.cssText = `display:block;left:${-P}px;top:${-P}px;width:${full}px;height:${full}px`;
+      // round 75: the map's own pixel grain over the surround, lined up with the map's pixels (mapsurround.js grainTile)
+      if (gr) gr.style.cssText = `display:block;left:${-P}px;top:${-P}px;width:${full}px;height:${full}px;background-image:url(${grainTile()});background-position:${P % 16}px ${P % 16}px`;
       M.layout?.(); M.clampView?.(); M.schedule?.();
-    }).catch((e) => { c.width = 1; c.height = 1; c.style.display = 'none'; console.warn('map surround', e); });
+    }).catch((e) => { c.width = 1; c.height = 1; c.style.display = 'none'; if (gr) gr.style.display = 'none'; console.warn('map surround', e); });
   }
   async function drawFog(M) {
     const c = M.fog, d = await toDrawable(M.opts.fog);

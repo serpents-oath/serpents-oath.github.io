@@ -4,6 +4,12 @@ Durable record of intentional changes. One entry per piece of work (newest at th
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
 
+## 2026-11-10 — The big map's water meets the sea around it without a seam (branch `seam75`, from master `6ea1319`)
+- **Roy (10.11):** zoomed out on the big map, the water around it and the map's own water don't connect; you can see they are separate.
+- **Cause:** the world map's surround (`mapsurround.js`, round 10.11 bug C) drew its wave lines, flecks and streaks at full strength right at the map's edge (the map's open sea is plain there), pushed a shallow border cell's colour straight out as a stripe cut square at the edge, and had none of the map's per-pixel grain: a visible diamond round the map. (The 3D game's far sea plane is not reachable at the camera's max zoom: fog ends ~100 m out, inside the streamed chunks; `water.js` is unchanged.)
+- **Fix:** the surround's sea edge colour is the border's sea colour averaged along the side (slowly widening, fading to the sea's average in ~64 map px); lines / flecks / streaks fade in over 0.3 map widths; the map's own 16 px grain tile (exact, aligned to the map's pixels) is laid over the surround (`ui.js` `.msgrain` div, `style.css`), the surround painted 4.5 % brighter to make up for it. The map picture itself, its pan / zoom limits and markers are unchanged.
+- **Verification:** NEW `tests/seam75.mjs` (screenshot along all four edges, branch vs master): colour step 5.5 -> 1.1 (fit) and 6.7 -> 2.4 (max out), grain step 2.6 -> 0.2 / 0.3, within plain map sea's own. Pictures `/mnt/project-files/serpents-oath/water-seam/before.png`, `after.png`. `map_surround.mjs` (10/10), `map_stable.mjs` (24/24), `map_coords.mjs` (7/7) pass.
+
 ## 2026-11-10 — No moon on screen; stars only aboard the big ship at night (branch `sky74`, from master `0f31413`)
 - **Roy (10.11):** the visible moon (round 58/59) is wrong: he meant atmosphere and lighting, not a moon on the screen; the stars should not show in the normal view either, only on the big ship when sailing at night.
 - **Moon:** no disc and no halo anywhere (`skydome.js` dome shader, `nightsky.js` screen layer), campaign and online. Kept: all round-58 night lighting (moonlight colour / strength / direction, blue bounce, fog, day 2x / night 0.5x clock), the clouds lit on the moon's side, the moon's glitter path on the sea. `uMoonK` is still computed (nothing draws a disc from it).
