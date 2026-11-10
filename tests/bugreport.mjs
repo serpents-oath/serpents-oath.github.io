@@ -97,7 +97,7 @@ try {
     await page.focus('#pause [data-a=bug]'); await page.keyboard.press('Enter'); await page.waitForSelector('#bugrep textarea'); await sleep(200);
     let d = await dlg(page);
     ok('campaign home: Enter on it opens the window over the settings, focus in the text box', d.open && d.pause && d.focus === 'bugrep-text' && d.title === 'Report a bug', JSON.stringify(d).slice(0, 160));
-    ok('the window says what goes along by itself (round, mode, system, language, place, FPS; no name or password)', /r44/.test(d.auto) && /frame rate/.test(d.auto) && /No name, no password/.test(d.auto) && !/account/.test(d.auto), d.auto);
+    ok('the window says what goes along by itself (round, mode, system, language, place, FPS; no name or password)', /r45/.test(d.auto) && /frame rate/.test(d.auto) && /No name, no password/.test(d.auto) && !/account/.test(d.auto), d.auto);
     const homeFocus = await page.evaluate(() => document.querySelector('#title .focus')?.dataset.a || '');
     await probe(page);
     await page.keyboard.type('wasd WASD 1234 m i k q e r');
@@ -136,7 +136,7 @@ try {
     const id = +/#(\d+)/.exec(d.doneText)[1];
     const [row] = rows(`id = ${id}`);
     ok('submit hits the RPC: one call to /rest/v1/rpc/submit_bug_report, anonymous (no player token)', rpcs.length === 1 && !/^Bearer ey/.test(rpcs[0].auth) && rpcs[0].body.p_fingerprint?.length >= 16, JSON.stringify(rpcs[0]?.body || {}).slice(0, 160));
-    ok('the stored report: text, kind, campaign, round, language, platform, no account', row && row.text.startsWith('The waystone in Corinth') && row.category === 'gameplay' && row.mode === 'campaign' && row.build === 'r44' && row.lang === 'en' && /Linux|Chrome/.test(row.platform) && row.user_id === null && row.status === 'new', JSON.stringify(row).slice(0, 220));
+    ok('the stored report: text, kind, campaign, round, language, platform, no account', row && row.text.startsWith('The waystone in Corinth') && row.category === 'gameplay' && row.mode === 'campaign' && row.build === 'r45' && row.lang === 'en' && /Linux|Chrome/.test(row.platform) && row.user_id === null && row.status === 'new', JSON.stringify(row).slice(0, 220));
     ok('the stored context: the home screen and the FPS', row?.context?.screen === 'title' && Number.isFinite(row?.context?.fps), JSON.stringify(row?.context));
     await page.keyboard.press('Enter'); await sleep(200);
     d = await dlg(page);
