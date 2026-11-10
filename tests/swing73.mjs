@@ -129,15 +129,18 @@ async function gameChecks(mode) {
   chk(`${mode}: a click early in the finisher's pause starts the next combo when the pause ends (not lost)`, inPause, inPause);
 
   // ---- knockback: one plain blow on a still humanoid foe; a boss does not move
-  const kn = await swingOf(page, 'village_blade', { frames: 70 });
-  chk(`${mode}: one plain blow slides the foe back (m)`, kn.foeMoved > .2, kn.foeMoved);
+  const kn = res.find((r) => r.wpn === 'village_blade');
+  chk(`${mode}: one plain blow (the sword's first cut) slides a level-matched foe back (m; master: 0)`, kn.foeMoved > .2, res.map((r) => [r.wpn, r.foeMoved]));
   // ---- death: kill a skeleton with a blow and watch the corpse
   const D = await page.evaluate(async () => {
     const g = __g, p = g.player; g.storyFight = true; p.cancelAttack(); p.facing = 0;
-    const e = g.spawnEnemy('skeleton', p.pos.x, p.pos.z + 2, { level: 40 }); e.T = { ...e.T, speed: 0, aggro: 0, dmg: 0, windup: 99 }; e.state = 'spawn'; for (let i = 0; i < 400 && e.state === 'spawn'; i++) e.update(1 / 30);
+    for (const o of g.enemies) { o.dead = true; o.rig?.root && (o.rig.root.visible = false); } g.enemies.length = 0;
+    // a direction with open ground 2 m out and 2.5 m past the foe (corpse.js cuts the flight at a collider: correct, but not what this checks)
+    const W = g.world; for (let a = 0; a < 6.28; a += .3) { let free = true; for (let d = 1.5; d <= 4.6 && free; d += .25) free = !W.collide.blocked(p.pos.x + Math.sin(a) * d, p.pos.z + Math.cos(a) * d, .35); if (free) { p.facing = a; break; } }
+    const e = g.spawnEnemy('skeleton', p.pos.x + Math.sin(p.facing) * 2, p.pos.z + Math.cos(p.facing) * 2, { level: 40 }); e.T = { ...e.T, speed: 0, aggro: 0, dmg: 0, windup: 99 }; e.state = 'spawn'; for (let i = 0; i < 400 && e.state === 'spawn'; i++) e.update(1 / 30);
     const CM = await import('/js/corpse.js'); CM.DEATH.maxMs = 1e9; // (the page's clock is held: its real-time safety cap would end it early)
     e.maxHp = 100; e.hp = 1; /* (a small pool: its regeneration is a share of it) */ window.__dead = e; window.__drec = []; window.__dseen = false; const r = e.rig.root, x0 = r.position.x, z0 = r.position.z, y0 = r.position.y;
-    g.updaters.push({ fn: () => { const C = g.corpses?.list.find((c) => c.root === r); if (C) window.__dseen = true; else if (window.__dseen) { if (window.__drec[window.__drec.length - 1]?.alive === false) return; } else return; window.__drec.push({ t: g.time, back: (r.position.z - z0), side: r.position.x - x0, up: r.position.y - y0, ph: C?.phase || null, landed: !!C?.landed, alive: !!C }); } });
+    g.updaters.push({ fn: () => { const C = g.corpses?.list.find((c) => c.root === r); if (C) window.__dseen = true; else if (window.__dseen) { if (window.__drec[window.__drec.length - 1]?.alive === false) return; } else return; window.__drec.push({ t: g.time, back: C ? (r.position.x - C.x0) * C.dx + (r.position.z - C.z0) * C.dz : 0, side: C ? (r.position.x - C.x0) * C.dz - (r.position.z - C.z0) * C.dx : 0, up: C ? r.position.y - C.y0 : 0, ph: C?.phase || null, landed: !!C?.landed, alive: !!C }); } });
     return { live: g.corpses?.live };
   });
   { const a = await aimAhead(page, 2); await page.mouse.move(a.x, a.y); await adv(page, 2); }
