@@ -26,6 +26,7 @@ import { KB, configFor, decide as kbDecide, speedFor as kbSpeed, count as kbCoun
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 import { boostType } from './monstersize.js'; // Roy 09.11 (lvl51): monsters 10% bigger
 import { CAVE } from './aggression.js'; // Roy 09.11 (lvl51): caves a little more aggressive
+import { lungeDist, softLock } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
 import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by job; mana regen has a small share of the pool
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -261,12 +262,14 @@ export class Player extends Actor {
     this.atk = 0; this.hitIx = 0; this.atkSp = paceOf(this.W) / (cm > 1 ? 1 : ATK_SLOW); this.atkDur = M.dur / this.atkSp; this.chainAt = M.h[M.h.length - 1][0] + .12; // (v31 T5: a normal move x1.3 long)
     this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1); this.atkBuf = this.atkQ > 0 ? this.atkDur + .35 : 0; // a second queued press waits out this move
     if (moving && !ctl.aim) this.facing = Math.atan2(mv.x, mv.y);
-    if (ctl.aim) this.faceTo(ctl.aim);
+    const melee = !st.ranged && !this.g.basicIsSpell?.(); // (feel62: a bow's shot and a basic spell keep their aim and stand)
+    if (ctl.aim) { this.faceTo(ctl.aim); if (melee && this.g.enemies) this.facing = softLock(this.pos, this.facing, this.g.enemies, this.W?.reach || 2.3); } // feel62: a click a little off a foe takes it (combatfeel.js SOFTLOCK)
     else { const near = this.g.nearestEnemy?.(this.pos, 4.5); if (near) this.faceTo(near.pos); }
-    // the step in: never into a foe straight ahead (she stops about a pace off its body)
+    // the step in: never into a foe straight ahead (she stops about a pace off its body); feel62 (combatfeel.js LUNGE): a foe ahead in
+    // a cone pulls it out to close the gap, up to LUNGE.max (Actor.moveBy below: walls, water and slopes still stop her)
     let D = moving ? 0 : M.step ?? st.step ?? .4; // (walking, her own steps carry her: no step in on top of them)
-    const foe = this.g.nearestEnemy?.(this.pos, D + 2.5);
-    if (foe) { const dx = foe.pos.x - this.pos.x, dz = foe.pos.z - this.pos.z, d = Math.hypot(dx, dz); if ((dx * Math.sin(this.facing) + dz * Math.cos(this.facing)) > d * .5) D = Math.max(0, Math.min(D, d - (foe.radius || .5) - .75)); }
+    const foe = this.g.nearestEnemy?.(this.pos, Math.max(D, 1.1) + 2.5);
+    if (foe) { const dx = foe.pos.x - this.pos.x, dz = foe.pos.z - this.pos.z; D = (melee ? lungeDist : (b, f) => (f.dx * Math.sin(this.facing) + f.dz * Math.cos(this.facing)) > f.d * .5 ? Math.max(0, Math.min(b, f.d - f.r - .75)) : b)(D, { dx, dz, d: Math.hypot(dx, dz), r: foe.radius || .5 }, Math.sin(this.facing), Math.cos(this.facing)); }
     this.stepD = D; this.stepDone = 0; this.stepEnd = M.h[M.h.length - 1][0] + .15;
     if (cm <= 1) sfx('wh_' + this.W.style, M.sfx, { step: M.ss ?? i, sp: this.atkSp, vol: LOUD }); // (the whoosh as long as the swing)
   }
