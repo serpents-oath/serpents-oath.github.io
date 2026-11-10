@@ -61,13 +61,23 @@ function finishShot(root) {
 
 // how far a straight shot can carry: a homing one only as far as it flies in its homing second (it is gone after it)
 export const shotReach = (kind) => { const S = SHOTS[kind]; if (!S || S.lob) return Infinity; return S.speed * (S.homing ? (S.homeFor ?? 1) : S.life) + (S.r || 0); };
+// round 43 (Roy: "some monsters' projectiles fly way too far", the bronze birds around level 25): a shot flies no further than
+// its shooter's attack range (the farthest it looses from) and a little over: min(how far the kind can carry, range x REACH_K
+// + REACH_PAD m). It shrinks away over the last REACH_FADE m of that (Projectiles.update), never just vanishes. The shooter
+// passes it as fire(..., { reach }); online it rides along with the shot to every page (authority.js)
+export const REACH_K = 1.15, REACH_PAD = 1, REACH_FADE = 2.5;
+export const capReach = (range, kind) => Math.min(shotReach(kind), range > 0 ? range * REACH_K + REACH_PAD : Infinity);
 
 // the red shapes are laid over the ground, never a flat sheet at the attacker's feet: a lane up a slope or a circle on a
 // hillside stays whole instead of vanishing into the hill halfway (Roy: "looks like a bug, cut off in the middle").
 // Owner: a little more see-through than before (round 15).
 // round 23 (Roy: "make the hit areas 20% more see-through"): every enemy telegraph's opacity, wherever it is drawn
-// (here, boss.js, isle_foes.js, knights.js), is multiplied by TELE_K
-export const TELE_K = .8;
+// (here, boss.js, isle_foes.js, knights.js, online/jobs/masterboss.js), is multiplied by TELE_K
+// round 43 (Roy: "the telegraphing is too harsh on the eye: 80% of its opacity"): TELE_ALPHA, once more on all of them (fill,
+// rim, the growing core, pulses and flashes), and on the warnings drawn outside TELE_K too (bestiary.js windup glint,
+// online/dungeons deep.js rings, deeprealm.js cracks, kabeiroi.js channel warning). Colours and timings unchanged
+export const TELE_ALPHA = .8;
+export const TELE_K = .8 * TELE_ALPHA;
 const TELE = (op = .2) => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: op * TELE_K, depthWrite: false, fog: false, vertexColors: true, side: THREE.DoubleSide });
 const LIFT = .1, STEP = 1; // height over the ground; how often a lane samples the ground along its length
 // a strip of n rows along +z, two vertices a row (left, right), each with an alpha (a shot's lane fades out at its far end)
@@ -192,6 +202,7 @@ export class Projectiles {
       P.to = new THREE.Vector3(to.x, ty, to.z); P.tele = this.circle(to.x, to.z, S.aoe); P.dur = S.flight * (o.flightMul || 1);
     } else {
       P.a = a + (o.spread || 0); P.vel = new THREE.Vector3(Math.sin(P.a) * S.speed, 0, Math.cos(P.a) * S.speed); root.rotation.y = P.a;
+      P.maxD = Math.min(shotReach(kind), o.reach > 0 ? o.reach : Infinity); P.dist = 0; // round 43: how far it may fly (capReach)
     }
     sfx(S.snd, 'swing', { vol: Math.max(.2, 1 - (g.player ? from.distanceTo(g.player.pos) : 0) / 32) });
     this.list.push(P);
@@ -226,7 +237,11 @@ export class Projectiles {
         let d = want - P.a; d = Math.atan2(Math.sin(d), Math.cos(d));
         P.a += Math.max(-S.homing * dt, Math.min(S.homing * dt, d)); P.vel.set(Math.sin(P.a) * S.speed, 0, Math.cos(P.a) * S.speed);
       }
-      P.root.position.addScaledVector(P.vel, dt);
+      P.root.position.addScaledVector(P.vel, dt); P.dist += S.speed * dt;
+      // round 43: at the end of its reach it shrinks away over REACH_FADE m and is gone in a wisp of dust (never a sudden vanish)
+      const left = P.maxD - P.dist, fade = Math.min(REACH_FADE, P.maxD * .25);
+      if (left < fade && !(hl && P.t > hl - .2)) P.root.scale.setScalar(Math.max(.05, left / fade));
+      if (left <= 0) { g.fx.spawn(P.root.position, 4, { colors: [S.glow || '#c8b890', '#ffffff'], speed: 1.4, life: .3, gravity: 0, size: .08 }); this.kill(i); continue; }
       P.root.rotation.y = P.a; if (S.spin) P.root.rotation.x += dt * S.spin;
       const pos = P.root.position, gy = g.world.ground(pos.x, pos.z);
       pos.y += (gy + 1.1 - pos.y) * Math.min(1, dt * (S.homing ? 3 : 2.5)); // shots from on high drop to chest height
@@ -234,6 +249,8 @@ export class Projectiles {
       if (p && !p.dead && Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) < S.r + p.radius && Math.abs(pos.y - (p.pos.y + 1)) < 1.5) {
         const r = p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true });
         if (r === false && p.inv > 0) continue; // rolled through it: the shot flies on
+        // round 43: inside her hit immunity (entities.js HIT_IFRAMES) it does nothing: a pale poof, no blood, no thud
+        if (r === false && p.immune?.()) { g.fx.spawn(pos, 5, { colors: ['#ffffff', '#cfd8e0'], speed: 1.8, life: .28, gravity: 0, size: .09 }); this.kill(i); continue; }
         if (r === true && S.snare) p.slowBy?.(...S.snare);
         sfx('proj_hit', 'hit', { vol: .6 }); g.fx.spawn(pos, 6, { colors: r === 'blocked' ? ['#ffffff', '#ffd04a'] : ['#c8323c', '#ffffff'], speed: 3, life: .3 });
         this.kill(i); continue;

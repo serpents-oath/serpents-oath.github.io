@@ -14,6 +14,7 @@
 // a few lamps per room (the sky's point-light pool lights the nearest), no per-frame allocation.
 import * as THREE from '../../three.module.min.js';
 import { box, tcyl, ball, cone } from '../../models.js';
+import { TELE_ALPHA } from '../../projectiles.js';
 import * as P from '../../props.js';
 import { layoutOf, onFloor } from './realm.js';
 import { PLATES, plateAt } from './deepcore.js';
@@ -329,7 +330,7 @@ export function buildDeepRealm(g, d, instId, hooks = {}) {
         PL.list.forEach((p, i) => {
           const down = !!(deep.pd & (1 << i)), cr = !!(deep.pc & (1 << i));
           p.y += ((down ? -16 : 0) - p.y) * Math.min(1, dt * (down ? 1.6 : 2.5)); p.gp.position.y = p.y; p.gp.visible = p.y > -15.5;
-          p.cm.opacity = cr ? (.25 + .45 * deep.pk) * (.75 + .25 * Math.sin(tt * 14)) : 0; p.crack.visible = cr;
+          p.cm.opacity = cr ? (.25 + .45 * deep.pk) * (.75 + .25 * Math.sin(tt * 14)) * TELE_ALPHA : 0; p.crack.visible = cr; // (round 43: the crack is a warning: at 80%)
           if (cr) p.gp.position.y = Math.sin(tt * 40 + i) * .05 * deep.pk;
         });
       }
