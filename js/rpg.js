@@ -2,7 +2,7 @@
 // and how strong the world's monsters are wherever you stand.
 import { killDrops, drachmaPrice } from './drops.js';
 import { forLevel as potionFor } from './potions.js';
-import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf, heroicOnly, migrateHeroic } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, FISTS, fistsWeapon, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf, heroicOnly, migrateHeroic } from './weapons.js';
 // round 33 (Roy's MASTER spec 4-13, 25-28): the equipment catalog (17 sets, 48 standalone identities, rarities, hands rules, set
 // packages) and its models; every stat below comes through catalog.js heroEquip / effectiveWeapon
 import { heroEquip, effectiveWeapon, shieldAllowed, catOf, CAPS, CATS } from './catalog.js';
@@ -47,9 +47,11 @@ export class Hero {
     // (main.js startGame passes bare: true for a fresh campaign start). She is `bare` until the first weapon is hers (the
     // morning's sword, shops.js tutApply); her hands keep the spear's numbers only as the code's fallback (W below), never as
     // an item: nothing in the hand slot, nothing in the satchel, and the rig holds nothing (entities.js equip)
-    this.weapon = d.weapon && forgedWeapon(d.weapon) ? d.weapon : 'village_spear';
-    this.weapons = (d.weapons || (d.bare ? [] : ['village_spear'])).filter((w) => forgedWeapon(w));
-    this.bare = !!d.bare && !this.weapons.length;
+    // body76 (Roy 10.11): a weapon she took off herself (unarm) leaves weapon = FISTS and bare, whatever she still owns
+    const fists = d.weapon === FISTS;
+    this.weapon = fists ? FISTS : d.weapon && forgedWeapon(d.weapon) ? d.weapon : 'village_spear';
+    this.weapons = (d.weapons || (d.bare || fists ? [] : ['village_spear'])).filter((w) => forgedWeapon(w));
+    this.bare = fists || (!!d.bare && !this.weapons.length);
     if (!this.bare && !this.weapons.includes(this.weapon)) this.weapons.unshift(this.weapon);
     this.items = Object.assign({ potion_hp: 3, potion_mp: 1 }, d.items || {});
     this.skills = (d.skills || []).filter((s) => SKILLS[s]);
@@ -96,6 +98,9 @@ export class Hero {
     return notes;
   }
   // take a weapon in hand (Player.equip): the hands rule follows. Returns the notes
+  // body76 (Roy 10.11): the weapon in hand taken off, into the satchel: nothing in her hand, she fights with her fists (W below)
+  unarm() { if (this.bare) return false; this.weapon = FISTS; this.bare = true; this.fitHands(); this.clamp?.(); return true; }
+  get fists() { return this.weapon === FISTS; }
   setWeapon(id) { if (id !== this.weapon) this.bare = false; this.weapon = id; /* (bare: the fallback taken in hand again stays no weapon: entities.js equip at the start) */ this.newWeapons?.delete(id); const n = this.fitHands(); this.clamp?.(); return n; }
   // everything the worn equipment gives (catalog.js heroEquip), cached on what is worn: re-read the moment a piece changes (spec 9.4)
   get equip() {
@@ -128,13 +133,13 @@ export class Hero {
   // the weapon as it is held (catalog.js effectiveWeapon): its style by the stance (mastery holds a two-hander like a sword or
   // spear), its damage by the grip (85% under mastery), its pace with every attack-speed contribution; cached
   get W() {
-    const w = WEAPONS[this.weapon] || forgedWeapon(this.weapon) || WEAPONS.village_spear, eq = this.equip, as = (eq.bonus.atkSpeed || 0) + eq.pkg.atkSpeed + ((this.temp || {}).atkSpeed || 0) + ((STAT_LAYER && STAT_LAYER(this)) || NO_STAT).atkSpeed; // (+ online DEX)
+    const w = this.weapon === FISTS ? fistsWeapon() : WEAPONS[this.weapon] || forgedWeapon(this.weapon) || WEAPONS.village_spear, eq = this.equip, as = (eq.bonus.atkSpeed || 0) + eq.pkg.atkSpeed + ((this.temp || {}).atkSpeed || 0) + ((STAT_LAYER && STAT_LAYER(this)) || NO_STAT).atkSpeed; // (+ online DEX)
     const k = this._eqK + '|' + as;
     if (this._wK !== k || this._wBase !== w) { this._wK = k; this._wBase = w; this._W = effectiveWeapon(w, eq, { atkSpeed: as }); }
     return this._W;
   }
   // the first weapon of a bare V (the fallback spear, when the opening ends with no weapon bought: story.js morning)
-  arm() { if (!this.bare) return; this.bare = false; if (!this.weapons.includes(this.weapon)) this.weapons.unshift(this.weapon); }
+  arm() { if (!this.bare || this.weapon === FISTS) return; /* (body76: one who took hers off stays bare) */ this.bare = false; if (!this.weapons.includes(this.weapon)) this.weapons.unshift(this.weapon); }
   toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, bare: this.bare || undefined, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare, stowedShield: this.stowedShield || null, bag: this.bag || {} }; }
   // returns the number of levels gained
   gainExp(n) {
@@ -148,7 +153,7 @@ export class Hero {
   count(id) { return this.items[id] || 0; }
   addItem(id, n = 1) { this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
   takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
-  addWeapon(id) { id = heroicOnly(id); if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (this.bare) { this.bare = false; this.weapon = id; } /* (her first weapon is in her hand) */ if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
+  addWeapon(id) { id = heroicOnly(id); if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (this.bare && this.weapon !== FISTS) { this.bare = false; this.weapon = id; } /* (her first weapon is in her hand; body76: not after she took hers off) */ if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
   // a second (third, ...) copy of an item already owned counts in spare[id]; returns 'spare' (truthy) so callers still announce it
   addSpare(id, n = 1) { this.spare[id] = (this.spare[id] | 0) + n; return 'spare'; }
   copies(id) { return this.weapons.includes(id) || this.gearOwned.includes(id) ? 1 + (this.spare[id] | 0) : 0; }

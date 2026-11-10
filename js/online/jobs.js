@@ -329,7 +329,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   J.equipBlocked = (id, hero = H) => !!hero && !hero.noLocks && !g.staffWardrobe?.() && !J.reqsMet(id);
   CUR_JOBS = J;
   patchHeroReqs();
-  J.offJob = () => { const j = job(); return !!j && !!H && !weaponFits(H.weapon, j) && !g.staffWardrobe?.(); }; // (STAFF: every weapon is a GM's / an admin's own, online/staff.js)
+  J.offJob = () => { const j = job(); return !!j && !!H && !H.bare && !weaponFits(H.weapon, j) && !g.staffWardrobe?.(); }; // (STAFF: every weapon is a GM's / an admin's own, online/staff.js)
   // the multiplier on a hit (main.js hitEnemy and skillcore.js's damage over time, through g.statDamage)
   J.hitMul = (x = {}) => {
     const j = job(); if (!H || !j) return 1; // (no job yet: StatPower from the highest stat, on everything)

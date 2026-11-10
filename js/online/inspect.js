@@ -16,7 +16,7 @@ import * as THREE from '../three.module.min.js';
 import { makeDraggable } from '../winmgr.js';
 import { createPreview } from '../preview.js';
 import { setDress } from '../models.js';
-import { WEAPONS, GEAR, forgedWeapon, itemOf, iconFor } from '../weapons.js';
+import { WEAPONS, GEAR, forgedWeapon, itemOf, iconFor, FISTS } from '../weapons.js';
 import { parseId as parsePotion, iconName as potionIcon } from '../potions.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
@@ -50,13 +50,14 @@ export function jobTitle(j, body = 'f') {
 }
 // the weapon in her hand (avatars.js: the one she says she holds, else her starter)
 export const weaponOf = (p) => {
+  if (p?.weapon === FISTS) return FISTS; // (body76: nothing in her hand)
   const id = p?.weapon && forgedWeapon(p.weapon) ? p.weapon : WEAPON_ITEM[p?.appearance?.weapon];
   return id && (WEAPONS[id] || forgedWeapon(id)) ? id : 'village_spear';
 };
 // what she wears, as satchel-style records: [{ slot, id, src, o }] (weapon first, then the gear slots)
 export function wornOf(p) {
   const out = [], w = weaponOf(p), G = gearOf(p);
-  out.push({ slot: 'main', id: w, src: 'weapon', o: { ...(WEAPONS[w] || forgedWeapon(w)), id: w, equipped: true } });
+  if (w !== FISTS) out.push({ slot: 'main', id: w, src: 'weapon', o: { ...(WEAPONS[w] || forgedWeapon(w)), id: w, equipped: true } });
   for (const s of GEAR_SLOTS) if (G[s]) { const d = GEAR[G[s]] || itemOf(G[s]); out.push({ slot: s, id: G[s], src: 'gear', o: { ...d, id: G[s], equipped: true } }); }
   return out;
 }
@@ -116,7 +117,7 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
       if (k !== rigK || !rig) {
         rig?.root.removeFromParent();
         try {
-          rig = heroOf({ appearance: p.appearance, gear: gearOf(p), weapon: weaponOf(p) });
+          rig = heroOf({ appearance: p.appearance, gear: gearOf(p), weapon: weaponOf(p), dress: p.dress });
           if (typeof p.dress === 'string') try { setDress(rig, p.dress); } catch { /* a rig without the two outfits */ }
           settle(rig);
         } catch (e) { console.warn('info figure', e); rig = null; return; }

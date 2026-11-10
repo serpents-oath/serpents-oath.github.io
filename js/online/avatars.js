@@ -12,7 +12,7 @@
 import * as THREE from '../three.module.min.js';
 import { makeV, animateRig, equipWeapon, stowWeapons, setDress } from '../models.js';
 import { releaseRig } from '../rigbatch.js';
-import { makeWeapon, forgedWeapon, WEAPONS } from '../weapons.js';
+import { makeWeapon, forgedWeapon, WEAPONS, FISTS } from '../weapons.js';
 import { makeHero, wearGear, gearPiece, GEAR_SLOTS } from './heroes.js';
 import { WEAPON_ITEM as STARTER, OUTFIT_DRESS, safeAppearance } from './appearance.js';
 import { ACTS } from './realtime.js';
@@ -35,6 +35,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const GEAR_GATE = { ok: null };
 const gateOk = (p, id) => !GEAR_GATE.ok || GEAR_GATE.ok(p, id);
 const weaponId = (p) => {
+  if (p.weapon === FISTS) return FISTS; // (body76: they took their weapon off: an empty hand)
   const id = p.weapon && forgedWeapon(p.weapon) && gateOk(p, p.weapon) ? p.weapon : STARTER[p.appearance?.weapon] || STARTER[p.weapon];
   return id && forgedWeapon(id) ? id : 'village_spear';
 };
@@ -125,7 +126,7 @@ export function createAvatars(g, rt) {
     const w = weaponId(p);
     if (a.weapon !== w) {
       a.weapon = w; const W = WEAPONS[w] || forgedWeapon(w);
-      try { stowWeapons(a.rig, false); equipWeapon(a.rig, makeWeapon(w), W?.style || 'blade'); a.rig.style = W?.style || 'blade'; a.anim.style = a.rig.style; } catch (e) { console.warn('avatar weapon', e); }
+      try { stowWeapons(a.rig, false); equipWeapon(a.rig, w === FISTS ? {} : makeWeapon(w), W?.style || 'blade'); a.rig.style = W?.style || 'blade'; a.anim.style = a.rig.style; } catch (e) { console.warn('avatar weapon', e); }
     }
   }
   function remove(id) {

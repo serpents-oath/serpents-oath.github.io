@@ -122,7 +122,9 @@ c = await card(ids.sword2, 'weapons');
 await dragTo(c, slot('main'));
 ok('drag a sword onto the main hand: in her hand', (await worn()).weapon === ids.sword2);
 await slot('main').dblclick(); await sleep(400);
-ok('double-click the main hand keeps a weapon (she always holds one)', (await worn()).weapon === ids.sword2);
+ok('double-click the main hand takes the weapon off: bare-handed (body76, Roy 10.11)', (await worn()).weapon === 'fists');
+c = await card(ids.sword2, 'weapons'); await dragTo(c, slot('main'));
+ok('and the sword dragged back onto it is in her hand again', (await worn()).weapon === ids.sword2);
 // shield onto the off-hand beside a one-hander: held; with a pair in her hands it is refused (the game's own hands rule)
 c = await card(ids.shield, 'weapons');
 await dragTo(c, slot('shield'));

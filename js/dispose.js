@@ -5,9 +5,9 @@
 //   disposeInfo(H, id, { name }) -> { drop: null | { key, text }, sell: null | { key, text } }   (null: it can be done)
 // RULE: an ordinary item (a shield too) can always be thrown and sold. Only these are kept, each with its reason:
 //   quest things (named quest) and keys, coins, relics, maps / scrolls, the EXP draught, mounts, the story's keepsakes (her two
-//   gift shields, the village weapons, her dresses) and what she wears (take it off first). A shield put away by the hands rule
+//   gift shields, the village weapons (body76: those are thrown once out of her hand, never sold), her dresses) and what she wears (take it off first). A shield put away by the hands rule
 //   (two-hander in hand: rpg.js stowedShield) is NOT worn: it is sold and thrown like any spare.
-import { WEAPONS, GEAR, ITEMS } from './weapons.js';
+import { WEAPONS, GEAR, ITEMS, STARTER_WEAPONS } from './weapons.js';
 import { HEIRLOOMS } from './catalog.js';
 import { MOUNTS } from './mounts.js';
 import { QUESTS } from './quests.js';
@@ -59,7 +59,10 @@ export function disposeInfo(H, id) {
     return none;
   }
   if (!WEAPONS[id] && !GEAR[id]) return none;
-  if (isHeirloom(id)) return { drop: mk('heir', WHY.heir), sell: mk('heir', WHY.heir) };
+  // body76 (Roy 10.11: "it must be possible to drop the starting weapon"): a starter weapon (the village spear, sword or axe) is
+  // thrown away like any spare once it is out of her hand; it still is not sold (as before)
+  if (isHeirloom(id) && !STARTER_WEAPONS.has(id)) return { drop: mk('heir', WHY.heir), sell: mk('heir', WHY.heir) };
+  if (isHeirloom(id)) return { drop: H?.isWorn?.(id) ? mk('worn', WHY.worn) : null, sell: mk('heir', WHY.heir) }; // (in her hand: the worn rule below)
   // worn: the one copy in use stays (spare copies of it are free); the shield stowed by the hands rule is not worn
   if (H?.isWorn?.(id)) return { drop: mk('worn', WHY.worn), sell: (H.copies?.(id) || 0) <= 1 ? mk('worn', WHY.worn) : null };
   return none;
