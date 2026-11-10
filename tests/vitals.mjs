@@ -21,14 +21,14 @@ import { heroStats, monsterDmgLevel } from '../js/pacing.js';
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9811), SHOTS = process.env.SHOTS || '';
 const LV = [1, 10, 30, 60, 100, 150, 200, 300];
-const OLD = { hp: (L) => 100 + (L - 1) * 18, mp: (L) => 50 + (L - 1) * 8 }; // what the game had (pacing.js, round 28)
+const OLD = { hp: (L) => 100 + (L - 1) * 18, mp: (L) => 50 + (L - 1) * 10 }; // the neutral blend (pacing.js, round 28; MP 8 -> 10 per level, Roy 10.11)
 
 // ------------------------------------------------------------------------------------------------ pure
 if (want('pure')) {
   const ALL = Array.from({ length: 300 }, (_, i) => i + 1);
   ok('growth: with no job the hero is the old blend at every level 1..300 (heroStats, potions.js baseHp/baseMp)', ALL.every((L) => heroStats(L).maxHp === OLD.hp(L) && heroStats(L).maxMp === OLD.mp(L) && P.baseHp(L) === OLD.hp(L) && P.baseMp(L) === OLD.mp(L)));
   ok('growth: level 1 is 100 HP / 50 MP for every job (the server creates characters with those pools)', V.JOB_LIST.every((j) => V.maxHpFor(1, j) === 100 && V.maxMpFor(1, j) === 50));
-  ok('growth: nothing moves before the first job (levels 1-10: within 1 of the blend), and no jump when a job takes hold at level 10', V.JOB_LIST.every((j) => ALL.slice(0, 9).every((L) => V.maxHpFor(L, j) === OLD.hp(L) && V.maxMpFor(L, j) === OLD.mp(L)) && Math.abs(V.maxHpFor(10, j) - OLD.hp(10)) <= 6 && Math.abs(V.maxMpFor(10, j) - OLD.mp(10)) <= 16));
+  ok('growth: nothing moves before the first job (levels 1-10: within 1 of the blend), and no jump when a job takes hold at level 10', V.JOB_LIST.every((j) => ALL.slice(0, 9).every((L) => V.maxHpFor(L, j) === OLD.hp(L) && V.maxMpFor(L, j) === OLD.mp(L)) && Math.abs(V.maxHpFor(10, j) - OLD.hp(10)) <= 6 && Math.abs(V.maxMpFor(10, j) - OLD.mp(10)) <= 20)); // (mage: +20 at level 10 since Roy 10.11)
   ok('growth: warrior, rogue and archer never have LESS health than the old blend at any level', ['warrior', 'rogue', 'archer'].every((j) => ALL.every((L) => V.maxHpFor(L, j) >= OLD.hp(L))));
   ok('growth: the wizard has less health from level 10 on (a stated change: -25% by level 100), never below 70% of the old', ALL.filter((L) => L >= 10).every((L) => V.maxHpFor(L, 'mage') <= OLD.hp(L)) && ALL.every((L) => V.maxHpFor(L, 'mage') >= .7 * OLD.hp(L)), LV.map((L) => V.maxHpFor(L, 'mage') / OLD.hp(L)).map((x) => +x.toFixed(2)));
   ok('growth: no job has LESS mana than the old blend at any level', V.JOB_LIST.every((j) => ALL.every((L) => V.maxMpFor(L, j) >= OLD.mp(L))));

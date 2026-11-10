@@ -4,6 +4,9 @@ Durable record of intentional changes. One entry per piece of work (newest at th
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
 
+## Mana per level about +25% (mana72, Roy 10.11)
+js/vitals.js: MP per level neutral 8->10, warrior 8->10, rogue 11->14, archer 12->15, mage 24->30 (flat mana draughts grow with meanMp). Level 1 stays 50 MP (server start pools unchanged). tests/vitals.mjs baseline updated; vitals 83/0, potions 71/0.
+
 ## 2026-11-10 — Nothing glows while dragging (branch `dragglow68`)
 - **Roy (10.11):** dragging anything onto the keyboard view / the skill bar lit everything up yellow; the same in the satchel. Nothing should ever glow while dragging.
 - **What glowed:** (1) every valid target got a gold dashed ring (`.dropok`: bar slots, keyboard keys, the keys tray, skill loadout slots, worn slots, her figure, the bag pane, the trade window's own side) and the others were dimmed (`.dropno-soft`); (2) the target under the pointer a solid gold ring + brightness (`.dropover`) or red ring (`.dropno`); (3) the ordinary `:hover` looks of whatever the pointer passed (bag cells' and worn slots' gold ring + glow, the bar icons' brightness, the keys' lighter face, the loadout slots' glow).
