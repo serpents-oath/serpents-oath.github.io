@@ -36,7 +36,10 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
    - The setup (NSIS, `launcher/build/installer/launcher-setup.nsi`) installs only the launcher, per user and without
      admin rights, into `%LOCALAPPDATA%\Programs\The Serpent's Oath Launcher` (not the game's default folder
      `...\Programs\The Serpent's Oath`, which the launcher fills itself), with Start-menu and desktop shortcuts, an
-     Apps & features entry and "Launch now". Running a newer setup upgrades the launcher in place. Uninstall removes the
+     Apps & features entry and "Launch now". No wizard (Roy 10.11): a frameless see-through splash, the logotype with a
+     gold loading bar and an English status line, then the launcher opens (the `SplashWin` NSIS plugin, prebuilt in
+     `installer/plugins/amd64-unicode/`, source and `build-plugin.sh` in `installer/splash/`; silent runs show nothing).
+     Running a newer setup upgrades the launcher in place. Uninstall removes the
      launcher's own files only; the game files and the saves go only if the player ticks the optional box (off by
      default).
    - The website offers only the launcher. The launcher installs the game inside its own window: you pick a folder,
