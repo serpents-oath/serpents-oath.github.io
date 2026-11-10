@@ -10,6 +10,9 @@ import { softTexture } from './softfx.js';
 const starTexture = sparkTexture;
 
 // the trail's band: (round 23) as deep as the old ring's, along the line of the blade from its edge back toward the hand
+// swing73 (Roy 10.11: the swing "a bit longer"): the trail starts with the last back s of the blade's path (was .1) and lives life s (was .2),
+// so it follows the blade's longer follow-through (models.js SWING_SHAPE) for longer (the first 45% of its life)
+export const TRAIL_LEN = { back: .14, life: .28 };
 const TRAIL_MAX = 64, TRAIL_SUB = 3, _tc = new THREE.Vector3(), _tu = new THREE.Vector3(), _tb = new THREE.Vector3(), _tp = new THREE.Vector3();
 const cr = (p0, p1, p2, p3, t, out) => { const t2 = t * t, t3 = t2 * t; return out.set(0, 0, 0).addScaledVector(p0, -.5 * t3 + t2 - .5 * t).addScaledVector(p1, 1.5 * t3 - 2.5 * t2 + 1).addScaledVector(p2, -1.5 * t3 + 2 * t2 + .5 * t).addScaledVector(p3, .5 * t3 - .5 * t2); };
 const _lc = new THREE.Color(), lighter = (hex) => '#' + _lc.set(hex).lerp(new THREE.Color('#ffffff'), .3).getHexString(); // (round 30) a finisher's arc, brighter
@@ -91,9 +94,9 @@ export class CombatFx {
     let sides = ['R'];
     if (two && (hand === 'L' || hand === 'B')) sides = hand === 'B' ? ['R', 'L'] : ['L'];
     else if (two && hand !== 'R' && H.length > 2) { const sp = (k) => { const a = H[H.length - 1][k], b = H[Math.max(0, H.length - 4)][k]; return a && b ? a.distanceToSquared(b) : 0; }; if (sp('BL') > sp('B')) sides = ['L']; } // the blade that is moving (round 30: a frame from before a second blade was drawn has none)
-    const sc = (combo === 2 ? 1.15 : 1) * (look?.scale || 1), life = .2 * (look?.life || 1);
+    const sc = (combo === 2 ? 1.15 : 1) * (look?.scale || 1), life = TRAIL_LEN.life * (look?.life || 1);
     for (const side of sides) {
-      const pts = H.filter((h, i) => (now - h.t <= .1 || i >= H.length - 2) && (side === 'R' || h.BL)).map((h) => side === 'R' ? { B: h.B.clone(), A: h.A.clone() } : { B: h.BL.clone(), A: h.AL.clone() });
+      const pts = H.filter((h, i) => (now - h.t <= TRAIL_LEN.back || i >= H.length - 2) && (side === 'R' || h.BL)).map((h) => side === 'R' ? { B: h.B.clone(), A: h.A.clone() } : { B: h.BL.clone(), A: h.AL.clone() });
       const one = (wc, ec, o) => {
         const add = !!look?.add, tp = (add ? this.trailPoolAdd : this.trailPool).pop() || this.makeTrail(add), [wide, edge, aura] = tp.parts;
         wide.material.color.set(wc); edge.material.color.set(ec); if (look?.aura) aura.material.color.set(look.aura);

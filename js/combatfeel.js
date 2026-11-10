@@ -23,6 +23,9 @@
 //      cadence, catalog.js counts the hit-stop): they stay whatever the switch says. 'Screen shake: off' still kills every
 //      shake and jolt as before.
 // The attack poses (models.js DRAMA / DRAMA_STYLE) and the idle breathing (models.js BREATH) keep their numbers in models.js.
+// swing73 (Roy 10.11: "the movement with the weapon isn't good enough; in MapleStory / MU Online it answers the mouse click better and it
+// is a bit longer; the monster needs a bit more KNOCKBACK"): SWING (the click buffer, below; models.js SWING_SHAPE shapes the pose),
+// RECOIL raised, and knockback.js NUDGE (a plain blow below the threshold now slides the monster a little, with a short stagger).
 import { pref, onPref } from './prefs.js';
 
 // ---------------------------------------------------------------- the hit-stop (main.js playerHit; catalog.js STYLE_T counts it)
@@ -69,9 +72,9 @@ export function softLock(from, a, foes, reach) {
 export const RECOIL = Object.freeze({
   dur: .2,        // s, the whole knock-and-return
   rise: .18,      // share of dur spent going back (the rest: easing home)
-  light: .09,     // m, a plain blow
-  heavy: .17,     // m, a heavy blow (the great weapons, the finisher's heavy hits)
-  fin: .24,       // m, the combo's finisher / the charged strike
+  light: .14,     // m, a plain blow (swing73: was .09)
+  heavy: .2,      // m, a heavy blow (the great weapons, the finisher's heavy hits) (swing73: was .17)
+  fin: .26,       // m, the combo's finisher / the charged strike (swing73: was .24)
   crit: .07,      // m, added on a crit
   tilt: .9,       // rad of tip per metre of push (so .1 m tips ~5 degrees)
   bossK: .35,     // a boss / giant moves this share
@@ -81,6 +84,13 @@ export function recoilDist(o = {}) {
   const base = o.fin ? RECOIL.fin : o.heavy ? RECOIL.heavy : RECOIL.light;
   return base + (o.crit ? RECOIL.crit : 0);
 }
+
+// ---------------------------------------------------------------- the click buffer (entities.js Player.update, swing73)
+// A click while a blow plays (or in the pause after the combo's finisher) is kept until the moment the next blow may start, plus buf seconds:
+// it used to be kept .35 s past the end of the move, shorter than the finisher's own pause (.47 s at the v38 + combat57 cadence), so a
+// click in the finisher's last frames or early in its pause was dropped and she stood still (MapleStory keeps it). The cadence is unchanged:
+// a buffered click still waits for chainAt / the pause (catalog.js comboTime counts exactly those).
+export const SWING = Object.freeze({ buf: .4 });
 
 // ---------------------------------------------------------------- the camera (main.js: g.impact jolt, g.shake)
 export const CAM = Object.freeze({

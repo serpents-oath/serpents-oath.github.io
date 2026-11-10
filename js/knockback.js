@@ -5,6 +5,7 @@
 // level gate, the leader's hide, the shell and the guard, and before HP is touched): resolved >= threshold qualifies (not a
 // share of its max HP, never a sum of hits). A qualifying hit may slide it back 0.4-1.2 m; everything else is told apart:
 //   hitLight   below the threshold: the white flash and the animators' flinch, no movement (and no hop)
+//   nudge      (swing73) below the threshold, a plain blow: a short slide (NUDGE) and a short stagger
 //   hitHeavy   qualified but it does not move: resisted, inside its immunity window, busy in a move, stationary or flying
 //   knockback  the short collision-safe slide (Enemy.moveBy: the world's own ground / blocked / realm checks), dust, a beat's recovery
 //   poise      a boss (or a giant): it keeps the flash and never moves
@@ -25,7 +26,8 @@ export const KB = { on: qOn ?? pref('monsterKnockback') !== false, stats: { chec
 try { onPref((k, v) => { if (k === 'monsterKnockback' && qOn == null) KB.on = v !== false; }); } catch { /* no prefs: the page's own value stays */ }
 
 // ---------------------------------------------------------------- the numbers (all PROPOSALS, to be play-tested)
-export const MIN_DIST = .4, MAX_DIST = 1.2, PUSH_MAX = 2; // m: a knockback slides this far (forced pushes up to PUSH_MAX)
+// swing73 (Roy 10.11: "the monster needs a bit more KNOCKBACK"): every slide x1.3 (MIN .4 -> .55, MAX 1.2 -> 1.6, the bodies' dist), and NUDGE below
+export const MIN_DIST = .55, MAX_DIST = 1.6, PUSH_MAX = 2; // m: a knockback slides this far (forced pushes up to PUSH_MAX)
 export const SLIDE_RATE = -Math.log(.003); // Enemy.update decays its knock by .003^dt: a start speed v slides v / SLIDE_RATE metres
 export const speedFor = (dist) => dist * SLIDE_RATE;
 // what a level-matched Normal weapon's plain blow does on a level-matched hero (progress.js, pacing.js): the unit of every threshold
@@ -33,9 +35,9 @@ export const refHit = (L) => { const l = Math.max(1, Math.min(MAX_LEVEL, Math.ro
 // body: f = threshold in refHits; dist (m); dur = the beat of recovery (s); gap = the immunity window after an accepted slide (s);
 // resist = the chance a qualifying hit does not move it; move: false = never translated (hit feedback only)
 export const BODIES = {
-  small:      { f: 1.10, dist: .60, dur: .20, gap: .60, resist: 0,   move: true },   // rats, crabs, chicks, imps: any crit or heavy blow
-  humanoid:   { f: 1.40, dist: .80, dur: .24, gap: .80, resist: .05, move: true },   // the middle: crits, finishers, strong skills
-  heavy:      { f: 1.95, dist: .40, dur: .28, gap: 1.10, resist: .20, move: true },  // golems, bulls, cyclopes: only the big ones, a short step
+  small:      { f: 1.10, dist: .80, dur: .20, gap: .60, resist: 0,   move: true },   // rats, crabs, chicks, imps: any crit or heavy blow
+  humanoid:   { f: 1.40, dist: 1.05, dur: .24, gap: .80, resist: .05, move: true },   // the middle: crits, finishers, strong skills
+  heavy:      { f: 1.95, dist: .55, dur: .28, gap: 1.10, resist: .20, move: true },  // golems, bulls, cyclopes: only the big ones, a short step
   flyer:      { f: 1.30, dist: 0,   dur: .22, gap: .70, resist: 0,   move: false },  // wings: an air recoil (hitreact.js), never a ground push
   stationary: { f: 1.30, dist: 0,   dur: .20, gap: .70, resist: 0,   move: false },  // turrets, blooms: feedback, no translation
   boss:       { f: 2.40, dist: 0,   dur: .20, gap: 1.00, resist: 1,   move: false, immune: true }, // bosses and giants: flash and poise, never displaced
@@ -46,6 +48,11 @@ export const RANKS = {
   miniboss: { fm: 1.75, resist: .55, gapK: 2.2, distK: .65 },  // a group's leader (mlevels.js rollLeader)
 };
 
+// swing73: the NUDGE. A plain (basic) blow below the threshold used to only flash it; now it slides it back a little (dist m by body, x the rank's
+// distK, x the blow's knock 0.6-1.4) with a short stagger (dur s), MapleStory-style. Not a skill's blow, a tick, a killing blow (corpse.js throws
+// the body), a boss / giant / flyer / turret (no translation), a copy online (its runner decides: authority.js), nor a body busy in a move.
+// It sets no immunity window, so the big knockback still comes on the next qualifying hit. Through the same collision-safe slide.
+export const NUDGE = { on: true, dist: { small: .5, humanoid: .38, heavy: .16 }, dur: .14 };
 // the body from the monster's own type fields (no table to keep in step: a new species gets its body here)
 export function bodyOf(s) {
   if (s.boss) return 'boss';
@@ -93,7 +100,10 @@ export function decide(cfg, st, h) {
   const forced = Number.isFinite(h.push) && h.push > 0;
   if (!forced) {
     if (h.noKnock) return R('light', 'no-knock');
-    if (!q) return R('light', 'below');
+    if (!q) {
+      const nd = NUDGE.on && h.basic && cfg.move && !cfg.immune && !h.busy ? (NUDGE.dist[cfg.body] || 0) * (RANKS[cfg.rank]?.distK ?? 1) : 0;
+      return nd > 0 ? R('nudge', 'basic', { dist: nd * Math.min(1.4, Math.max(.6, Number.isFinite(h.k) ? h.k : 1)), dur: NUDGE.dur }) : R('light', 'below');
+    }
   }
   if (cfg.immune) return R('poise', 'immune');
   if (!cfg.move) return R('heavy', 'no-translation');

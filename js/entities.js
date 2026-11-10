@@ -26,7 +26,7 @@ import { KB, configFor, decide as kbDecide, speedFor as kbSpeed, count as kbCoun
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 import { boostType } from './monstersize.js'; // Roy 09.11 (lvl51): monsters 10% bigger
 import { CAVE } from './aggression.js'; // Roy 09.11 (lvl51): caves a little more aggressive
-import { lungeDist, softLock } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
+import { lungeDist, softLock, SWING } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
 import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by job; mana regen has a small share of the pool
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -271,7 +271,7 @@ export class Player extends Actor {
     this.combo = i; this.charged = cm > 1; this.chargeMul = cm; this.block = false;
     this.atkWalk = this.atkWalkK(st); // Roy 06.11: her pace if she walks through this move (catalog.js ATK_WALK_*)
     this.atk = 0; this.hitIx = 0; this.atkSp = paceOf(this.W) / (cm > 1 ? 1 : ATK_SLOW); this.atkDur = M.dur / this.atkSp; this.chainAt = M.h[M.h.length - 1][0] + .12; // (v31 T5: a normal move x1.3 long)
-    this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1); this.atkBuf = this.atkQ > 0 ? this.atkDur + .35 : 0; // a second queued press waits out this move
+    this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1); this.atkBuf = this.atkQ > 0 ? this.atkDur + (i === st.combos - 1 ? .25 * ATK_SLOW : 0) + SWING.buf : 0; // a second queued press waits out this move (swing73: and the finisher's pause)
     if (moving && !ctl.aim) this.facing = Math.atan2(mv.x, mv.y);
     const melee = !st.ranged && !this.g.basicIsSpell?.(); // (feel62: a bow's shot and a basic spell keep their aim and stand)
     if (ctl.aim) { this.faceTo(ctl.aim); if (melee && this.g.enemies) this.facing = softLock(this.pos, this.facing, this.g.enemies, this.W?.reach || 2.3); } // feel62: a click a little off a foe takes it (combatfeel.js SOFTLOCK)
@@ -417,7 +417,10 @@ export class Player extends Actor {
     // remember presses made mid-swing (up to two: three quick clicks play the whole combo) for the rest of that swing
     if (ctl && ctl.attack) {
       this.atkQ = this.atk >= 0 || this.atkBuf > 0 ? Math.min(2, (this.atkQ || 0) + 1) : 1;
-      this.atkBuf = this.atk >= 0 ? Math.max(.3, (1 - this.atk) * (this.atkDur || .3) + .35) : Math.max(this.atkBuf, .3);
+      // swing73 (combatfeel.js SWING): kept until the next blow may start (this move's end, plus the finisher's pause when this is the
+      // finisher; or what is left of the pause) and SWING.buf more: a click in the finisher's end or its pause is no longer lost
+      const finP = this.atk >= 0 && (this.charged || this.combo === st.combos - 1) ? (this.charged ? .25 : .25 * ATK_SLOW) : 0;
+      this.atkBuf = this.atk >= 0 ? Math.max(.3, (1 - this.atk) * (this.atkDur || .3) + finP + SWING.buf) : Math.max(this.atkBuf, .3, this.atkCd + SWING.buf);
     }
     if (ctl && ctl.attackHeld && this.g.chargeGate && this.charge < 0 && !this.canCharge()) this.atkBuf = Math.max(this.atkBuf, .05); // charge65: online, a held press with no charged strike to wind up keeps striking (the combo, as fast as clicks)
     if (!ctl || ctl.attackCancel) this.cancelCharge(); // no wind-up survives a scene or a lost focus (a heavy blow breaks it in damage)
@@ -588,7 +591,7 @@ export class Player extends Actor {
     this.anim.block = this.block; this.anim.attackT = this.atk; this.anim.atkDur = this.atkDur; this.anim.combo = this.move?.pose ?? this.combo; this.anim.move = this.atk >= 0 && this.move?.move || null; this.anim.style = this.W.style;
     // footwork (models.js): where she stands and faces, the step still to come, and when the move's last blow lands
     const F = this.anim.feet ||= {}; F.x = this.pos.x; F.z = this.pos.z; F.fa = this.facing;
-    F.left = this.atk >= 0 ? Math.max(0, this.stepD - this.stepDone) : 0; F.hit = this.atk >= 0 && this.move ? this.move.h[this.move.h.length - 1][0] : 1;
+    F.left = this.atk >= 0 ? Math.max(0, this.stepD - this.stepDone) : 0; F.hit = this.atk >= 0 && this.move ? this.move.h[this.move.h.length - 1][0] : 1; F.n = this.atk >= 0 && this.move ? this.move.h.length : 0; // (swing73: models.js SWING_SHAPE shapes a one-hit move's timing)
     F.rem = this.atk >= 0 ? Math.max(0, (this.stepEnd - this.atk) * this.atkDur) : 0; // seconds until the step in is done
     this.anim.roll = this.roll; this.anim.stagger = this.hitT > 0 ? this.hitT : 0;
     // flinch: snap away from the blow, then find her feet again (deeper for heavy hits)
@@ -1715,6 +1718,7 @@ export class Enemy extends Actor {
     }
     if (!o.dot) g.hitReact?.hit(this, amount, from, o, (o.knock ?? 1) > 0 && (heavy || o.stagger || (o.knock ?? 1) > 1.2) && !this.T.heavy && !this.T.turret); // (5th: a blow that sends it flying back, Roy 06.11's 'knock' cry) v31b (Roy): over 10% of its life, its own flinch; its own hurt sound (hitreact.js)
     if (o.stun) { if (this.feat) this.endFeat(); this.stunT = Math.max(this.stunT, o.stun); this.state = 'chase'; }
+    if (this.hp <= 0) { this._kill = { x: from?.x, z: from?.z, heavy: !!(heavy || o.fin || o.crit) }; } // swing73: where the killing blow came from (corpse.js throws the body away from it)
     if (this.hp <= 0) this.die(); // (Roy 06.11: no generic kill sound: its own kill groan plays from its death, sound.js enemyDie)
     return true;
   }
@@ -1732,21 +1736,22 @@ export class Enemy extends Actor {
     const g = this.g, st = this._kb || (this._kb = { nextOk: -1, n: 0, last: null }), c0 = this.kbConfig();
     const cfg = this._n?.own === false ? { ...c0, move: false } : c0; // (online, a copy: its runner decides and moves it; here the blow only flashes and flinches it, the slide arrives with the monster sync)
     const r = kbDecide(cfg, st, { amount, dot: !!o.dot, dead: this.hp <= 0, now: g.time || 0, busy: this.kbBusy(), push: o.push, noKnock: o.knock === 0 && !o.tick2 && !o.mline, k: o.knock, // (a skill's later lines carry knock: 0 so the old shove came once; here every line is tested on its own, the immunity window keeps them from chaining)
+      basic: !o.skill && !o.dot && !o.tick2 && !o.mline && !o.push, // swing73 (knockback.js NUDGE): a plain blow (online, a runner reads it from the forwarded flags: no skill bit)
       seed: this.netId || this.type + ':' + this.level });
     r.cfg = cfg; st.last = { fx: r.fx, why: r.why, at: g.time || 0, amount, th: cfg.th }; kbCount(r);
     return r;
   }
   kbApply(K, a, heavy, o) {
-    const T = this.T, moves = K.fx === 'knockback' || K.fx === 'push';
+    const T = this.T, moves = K.fx === 'knockback' || K.fx === 'push' || K.fx === 'nudge';
     if (K.fx === 'none') return;
     if (moves) {
       const v = kbSpeed(K.dist); this.knock.set(Math.sin(a) * v, 0, Math.cos(a) * v);
       this.kbFx(a, K.dist);
       // the beat of recovery: the same short stagger a heavy blow gives (it keeps its target, aggro and cooldowns; a move under way, a noStagger body and a feat are left alone)
-      if (!T.noStagger && !this.feat && !this.mabS && KB_RECOVER.has(this.state)) { this.state = 'stagger'; this.t = K.cfg.dur; }
+      if (!T.noStagger && !this.feat && !this.mabS && (K.fx === 'nudge' ? this.state === 'chase' : KB_RECOVER.has(this.state))) { this.state = 'stagger'; this.t = K.dur ?? K.cfg.dur; } // (a nudge: its own shorter beat, and only a chase is broken: its wind-ups and strikes keep the old rules below)
     }
     if (K.fx === 'poise') this.flashT = Math.max(this.flashT, .14); // a boss: a longer white blink, nothing else
-    if (!T.heavy) { if (moves && !o.mline) this.vy = heavy ? 5 : 3.2; this.flinch = heavy || K.fx === 'heavy' || moves ? .32 : .22; }
+    if (!T.heavy) { if (moves && !o.mline && K.fx !== 'nudge') this.vy = heavy ? 5 : 3.2; this.flinch = heavy || K.fx === 'heavy' || moves ? .32 : .22; }
   }
   // the dust of the slide: a few puffs at the feet; fewer on the low tier, none for reduced motion, and at most KB_DUST a tenth of a second (a mass AoE)
   kbFx(a, dist) {
