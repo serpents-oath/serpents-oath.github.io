@@ -25,11 +25,18 @@
 //  * (GPU pass, 04.11: the far land (farland.js, one 80k-triangle mesh of the whole map, sunk under the ground and never drawn
 //    where a chunk stands) was a candidate: its bounds hold every line, so every ray tested all its triangles, ~90-130 ms of
 //    main thread every 45 ms in software GL. It and anything a kilometre wide are no occluders now.)
+//  * (fade77, Roy 10.11: "in the masters' area everything suddenly turns transparent, for no reason". The Sanctuary of the Four
+//    Paths is baked into one mesh per material, each spanning the whole sanctuary (~26 m), all under one prop node: a ray that
+//    clipped any column or step faded the whole sanctuary, floors and all. Now a prop node is wide by its meshes' bounds, not
+//    their centres (a wide node fades mesh by mesh, so a floor that is never the thing in the way never fades), and a plain
+//    mesh of a wide node more than LOCAL m in radius fades only round the line of sight: its twin (define ST_FRAG) weighs each fragment by its
+//    distance to the lines camera -> target, in front of the target and not below its feet, like the instanced trees.)
 import * as THREE from './three.module.min.js';
 
 const N = 4; // targets at once: the hero and three signs
 const NS = 6; // sample points the weight tests: three on the hero (feet, chest, head), one on each sign
 const GHOST = .3; // the opacity a faded thing settles at (the hero reads through it)
+const LOCAL = 6; // metres (bounding radius): a plain mesh this big in a wide prop (a baked sanctuary's material) fades locally
 const FADE_IN = .28, FADE_OUT = .42, HOLD = .35; // seconds: to ghost, back to solid, and how long a hit keeps counting (no flicker)
 const P = new Float32Array(NS * 4), W = new Float32Array(4);
 const U = { uSTp: { value: P }, uSTw: { value: W } }; // targets (world xyz, radius); x: how many, y: GHOST, z: margin before the target
@@ -38,6 +45,9 @@ const U = { uSTp: { value: P }, uSTw: { value: W } }; // targets (world xyz, rad
 // ellipsoid (ST_C, ST_E: the geometry's bounds) against the segment camera -> target, which stops a margin short of the target
 const VDECL = `#ifdef ST_INST
 uniform vec4 uSTp[${NS}]; uniform vec4 uSTw; varying float vSTf;
+#endif
+#ifdef ST_FRAG
+varying vec3 vSTv;
 #endif
 `;
 const VCALL = `#include <project_vertex>
@@ -57,13 +67,35 @@ const VCALL = `#include <project_vertex>
   }
   vSTf = mix( 1.0, uSTw.y, stW );
 }
+#endif
+#ifdef ST_FRAG
+vSTv = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
 #endif`;
+// the local twin's fragment weight (ST_FRAG): near a line camera -> target (a disc round it), in front of the target's stop
+// margin and not below the target's lowest point (no floor under her); `opacity` is the eased fade, reached on the line only
 const FDECL = `#ifdef ST_INST
 varying float vSTf;
+#endif
+#ifdef ST_FRAG
+uniform vec4 uSTp[${NS}]; uniform vec4 uSTw; varying vec3 vSTv;
 #endif
 `;
 const FCALL = `#ifdef ST_INST
 diffuseColor.a *= vSTf;
+#endif
+#ifdef ST_FRAG
+{
+  float stW = 0.0;
+  for ( int i = 0; i < ${NS}; i ++ ) {
+    if ( float( i ) >= uSTw.x ) break;
+    vec3 stD = uSTp[ i ].xyz - cameraPosition; float stL = length( stD ); stD /= max( stL, 0.1 );
+    vec3 stQ = vSTv - cameraPosition; float t = dot( stQ, stD ), tm = stL - uSTw.z;
+    if ( t <= 0.0 || t >= tm || vSTv.y < uSTp[ i ].y - uSTp[ i ].w ) continue;
+    float r0 = uSTp[ i ].w + 0.9;
+    stW = max( stW, ( 1.0 - smoothstep( r0, r0 + 1.4, length( stQ - stD * t ) ) ) * ( 1.0 - smoothstep( tm - 0.5, tm, t ) ) );
+  }
+  diffuseColor.a *= mix( 1.0, opacity, stW ) / max( opacity, 1e-3 );
+}
 #endif
 #include <alphatest_fragment>`;
 
@@ -81,11 +113,12 @@ export function installSeeThru() {
 // ------------------------------------------------------------------------------------------------ the twins
 const MATS = ['isMeshToonMaterial', 'isMeshBasicMaterial', 'isMeshLambertMaterial', 'isMeshPhongMaterial', 'isMeshStandardMaterial'];
 let twinIds = 2e6;
-function mkTwin(m, inst, geo) {
+function mkTwin(m, inst, geo, local) {
   const t = Object.create(m);
   Object.defineProperties(t, { id: { value: twinIds++ }, uuid: { value: THREE.MathUtils.generateUUID() }, stv: { value: true } });
   t._listeners = {}; t.transparent = true; t.depthWrite = true; t.forceSinglePass = true; t.opacity = 1;
   t.defines = Object.assign({}, m.defines);
+  if (local) t.defines.ST_FRAG = '';
   if (inst) {
     if (!geo.boundingBox) geo.computeBoundingBox();
     const b = geo.boundingBox, f = (v) => v.toFixed(3), c = b.getCenter(new THREE.Vector3()), e = b.getSize(new THREE.Vector3()).multiplyScalar(.5);
@@ -94,8 +127,11 @@ function mkTwin(m, inst, geo) {
   return t;
 }
 const okKind = (m) => { for (let i = 0; i < MATS.length; i++) if (m[MATS[i]]) return true; return false; }; // (no closure a call: rebuild runs it on every mesh in view)
-const okMat = (m) => !!m && !m.stv && !m.pxv && m.defines?.PXSHADE === undefined && !m.transparent && m.depthWrite !== false && m.colorWrite !== false && m.blending === THREE.NormalBlending
-  && !m.wireframe && !m.defines?.TALL && okKind(m);
+const okMat = (m) => !!m && !m.stv && (!m.pxv || m.defines?.TALL) && m.defines?.PXSHADE === undefined && !m.transparent && m.depthWrite !== false && m.colorWrite !== false && m.blending === THREE.NormalBlending
+  && !m.wireframe && okKind(m);
+// (fade77, Roy 10.11: "in the big trees it makes a circle you see her through, instead of making the tree transparent like the
+// other things": the tall trees (chunks.js tallMaterial, TALL; pxv only keeps the rig pass off them) are instanced occluders
+// like the others now, each tree faded as a whole; their round window is gone, only the lens clip inside a crown is left)
 // (a vertex shader that replaces project_vertex, like the meadow's, never carries the weight: those are never instanced occluders)
 const WEIGH = new WeakMap(); // onBeforeCompile -> weighable (it used to be turned into a string on every instanced mesh at every rebuild)
 const weighable = (m) => { const f = m.onBeforeCompile; let v = WEIGH.get(f); if (v === undefined) { v = !/<project_vertex>/.test(String(f)); WEIGH.set(f, v); } return v; };
@@ -126,7 +162,7 @@ function consider(o, owned, scene, hero, nodes) {
   else _s.copy(geo.boundingSphere);
   _s.applyMatrix4(o.matrixWorld);
   if (_s.center.distanceTo(hero) - _s.radius > 55 || _s.radius >= 1000) return; // (no prop is a kilometre wide: the far land, the far sea)
-  if (!rec) { rec = { o, inst, grp: null, c: new THREE.Vector3(), r: 0, orig: null, twin: null, twinOf: null, ready: false, queued: false, sig: '', on: false, seen: 0, stamp: -1e9, big: true }; RECS.set(o, rec); }
+  if (!rec) { rec = { o, inst, grp: null, c: new THREE.Vector3(), r: 0, orig: null, twin: null, twinOf: null, ready: false, queued: false, sig: '', on: false, seen: 0, stamp: -1e9, big: true, local: false }; RECS.set(o, rec); }
   rec.c.copy(_s.center); rec.r = _s.radius; rec.seen = seenId;
   if (inst) {
     // (bushes, tufts, pebbles: only a tree or a boulder, about a metre across or more, can hide anyone)
@@ -135,7 +171,7 @@ function consider(o, owned, scene, hero, nodes) {
     // (a floor, a step, a paving stone: flat and low, never the thing in the way; they still fade with their prop)
     _b.setFromObject(o); rec.big = _s.radius >= .45 && !(_b.max.y - _b.min.y < .45 && Math.max(_b.max.x - _b.min.x, _b.max.z - _b.min.z) > 2);
     const nd = groupNode(o, scene); let L = nodes.get(nd); if (!L) nodes.set(nd, L = { list: [], box: new THREE.Box3() });
-    L.list.push(rec); L.box.expandByPoint(_s.center);
+    L.list.push(rec); L.box.union(_s.getBoundingBox(_b)); // (by bounds: a sanctuary baked per material has all its centres in the middle)
   }
   cand.push(rec);
 }
@@ -164,11 +200,11 @@ function rebuild(scene, hero) {
   // With 120 monsters about her this rebuild was ~13% of the main thread's busy time.)
   walk(scene, false, scene, hero, nodes);
   // a prop is the group below the world feature (all of a house's materials); one too wide to be a thing (a whole town built
-  // as one root) fades mesh by mesh
+  // as one root, a baked sanctuary) fades mesh by mesh, and a mesh too big to fade as a whole fades alone (locally)
   for (const [nd, L] of nodes) {
     const wide = L.box.getSize(_v).length() > 60;
     for (const rec of L.list) {
-      const key = wide ? rec.o : nd; let G = GRPS.get(key); if (!G) GRPS.set(key, G = { k: 0, members: [], stamp: -1e9, seen: 0 });
+      rec.local = wide && rec.r > LOCAL; const key = wide ? rec.o : nd; let G = GRPS.get(key); if (!G) GRPS.set(key, G = { k: 0, members: [], stamp: -1e9, seen: 0 });
       if (G.seen !== seenId) { G.seen = seenId; G.members = []; }
       G.members.push(rec); rec.grp = G;
     }
@@ -182,12 +218,13 @@ function rebuild(scene, hero) {
 // what decides a twin's program (so what has to be compiled once): material kind and switches, the geometry kind of an instanced one
 const sigOf = (m, rec) => [m.type, m.vertexColors ? 1 : 0, m.map ? 1 : 0, m.alphaMap ? 1 : 0, m.normalMap ? 1 : 0, m.emissiveMap ? 1 : 0, m.gradientMap ? 1 : 0, m.side, m.flatShading ? 1 : 0, m.fog ? 1 : 0,
   m.defines ? JSON.stringify(m.defines) : '', m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? '' : String(m.onBeforeCompile).length, m.customProgramCacheKey?.() || '',
-  rec.inst ? rec.o.geometry.uuid + (rec.o.instanceColor ? 'c' : '') : (rec.o.geometry.attributes.color ? 'c' : '') + (rec.o.geometry.attributes.uv ? 'u' : ''), rec.o.receiveShadow ? 's' : ''].join('|');
+  rec.inst ? rec.o.geometry.uuid + (rec.o.instanceColor ? 'c' : '') : (rec.o.geometry.attributes.color ? 'c' : '') + (rec.o.geometry.attributes.uv ? 'u' : ''), rec.o.receiveShadow ? 's' : '', rec.local ? 'L' : ''].join('|');
 const sigs = (rec, orig) => Array.isArray(orig) ? orig.map((m) => sigOf(m, rec)).join('&') : sigOf(orig, rec);
 function twinsFor(rec) {
-  const o = rec.o, orig = rec.on ? rec.orig : o.material; if (rec.twin && rec.twinOf === orig) return rec.twin;
-  rec.twinOf = orig; rec.orig = orig;
-  rec.twin = Array.isArray(orig) ? orig.map((m) => mkTwin(m, rec.inst, o.geometry)) : mkTwin(orig, rec.inst, o.geometry);
+  const o = rec.o, orig = rec.on ? rec.orig : o.material; if (rec.twin && rec.twinOf === orig && rec.twinL === rec.local) return rec.twin;
+  if (rec.on && rec.twin && rec.twinL !== rec.local) restore(rec); // (its kind changed while faded: the old twin goes first)
+  rec.twinOf = orig; rec.orig = orig; rec.twinL = rec.local;
+  rec.twin = Array.isArray(orig) ? orig.map((m) => mkTwin(m, rec.inst, o.geometry, rec.local)) : mkTwin(orig, rec.inst, o.geometry, rec.local);
   const sg = sigs(rec, orig); if (sg !== rec.sig) { rec.sig = sg; rec.ready = false; rec.queued = false; }
   return rec.twin;
 }

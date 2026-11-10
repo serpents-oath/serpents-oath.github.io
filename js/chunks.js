@@ -941,8 +941,10 @@ function natMaterial() {
 // up high (a 25 m tree must not whip about like a sapling: the old curve, hh² x .006, would throw its top 3 m), and it
 // bends by each vertex's height on the standing tree (aY), so the Hamadryad's limbs (in their own frames: TALL_RIG, with
 // uTree the tree's frame) sway exactly as the same tree standing in the wood does.
-// A 15-25 m crown between the camera and V would hide her: where the line from the camera to her passes through a tall
-// tree, its parts are cut away in a round window on screen (uSee: her chest; w = 1 while the follow camera is on her).
+// A 15-25 m crown between the camera and V would hide her: (fade77, Roy 10.11, "a circle you see her through, instead of making
+// the tree transparent like the other things") the tree as a whole turns translucent (seethru.js, as every other occluder);
+// here only a crown within 11 m of the lens is clipped (the camera can be up inside a titan's crown; uSee: her chest, w = 1
+// while the follow camera is on her).
 export const tallU = { uSee: { value: new THREE.Vector4(0, -999, 0, 0) } };
 const TALL_VS = `#include <begin_vertex>
 #if defined(USE_INSTANCING) || defined(TALL_RIG)
@@ -968,9 +970,9 @@ const TALL_SEE = `
 #ifndef TALL_DEPTH
 if (uSee.w > .5) {
   vec3 Cc = cameraPosition, Dd = uSee.xyz - Cc, Ff = vWq - Cc; float Ld = length(Dd), Lf = length(Ff);
-  // a round window on screen (a cone round the line to her chest) through whatever is nearer than she is, and nothing at all
-  // of a giant's crown within 11 m of the lens (the camera can be up inside a titan's crown)
-  if (vWq.y > uSee.y - 1. && (Lf < 11. || (Lf < Ld - .8 && dot(Ff, Dd) > .9937 * Lf * Ld))) discard;
+  // nothing of a giant's crown within 11 m of the lens (the camera can be up inside a titan's crown); the tree in the way
+  // fades as a whole (seethru.js), no round window (fade77)
+  if (vWq.y > uSee.y - 1. && Lf < 11.) discard;
 }
 #endif`;
 const tallShader = (rig, depth) => (sh) => {
