@@ -2527,6 +2527,7 @@ function animateRig0(r, dt, st0) {
   if (r.snakes) wiggleSnakes(r, dt, st);
   if (r.isV) { carryV(r, dt, st, style, bare); strainV(r, dt, st, style, bare); trailV(r, dt, st, style, bare); axeRoll(r, dt, st, bare); } // round 33 (Roy): how she carries and holds her weapons
   if (r._bowS) bowDraw(r, dt, st, bare); // Roy 05.11: a bow drawn at the foe, the string to her cheek, the arrow on it
+  if (r._bowS && !bare) kneelShot(r, st); // charge65 (Roy 10.11): the archer's Kneeling Shot, down on one knee and up again
   xfApply(r, dt); bodyDyn(r, dt, st, idle); // motion 29.10: transitions crossfaded, the body answering its own motion
   if (r.wings?.length) hoverRig(r, dt, st0);
   if (r.tick) r.tick(r, dt, st);
@@ -3913,6 +3914,30 @@ function bowState(r, st) {
   const c = st.combo || 0, h = DRAW[st.style]?.[c] ?? .55, quick = h < .3; // (quick: the charged shot, already drawn)
   const w = quick ? (t < h + .3 ? 1 : 1 - smooth((t - h - .3) / .35)) : t < h + .2 ? smooth(t / .16) : 1 - smooth((t - h - .2) / (.92 - h - .2));
   return [w, t < h ? quick ? 1.3 : smooth((t - .06) / (h - .12)) : 0, t < h];
+}
+// charge65 (Roy 10.11: "only the archer keeps the strong attack, and he cannot move doing it: he kneels, draws, looses, and
+// stands up"): online only (the bows are online's, js/online/jobarms.js), from the pose state alone, so another player's
+// avatar kneels from the same synced state (online/avatars.js: the held charge is the act 'chargeHold', the shot the act 'a'
+// with the charged shot's pose 3 and its length). How far down she is, 0 standing .. 1 on one knee: the charge takes her
+// down within its first ~.25 s; through the charged shot she stays down and rises over its last ~.3 s.
+export const KNEEL = { hip: .53, down: .22, rise: .3 };
+export function kneelWeight(r, st) {
+  if (!r._bowS || r._stowed || st.ride || st.sit || on(st.roll)) return 0;
+  const sk = st.skill;
+  if (sk) return sk.id === 'chargeHold' && on(sk.t) ? smooth(sk.t / KNEEL.down) : 0;
+  if (!on(st.attackT) || st.move || (st.combo || 0) !== 3 || (st.style !== 'bow' && st.style !== 'greatbow')) return 0;
+  const t0 = Math.max(.3, 1 - KNEEL.rise / Math.max(.2, st.atkDur || .5));
+  return st.attackT < t0 ? 1 : 1 - smooth((st.attackT - t0) / (1 - t0));
+}
+// the kneel itself, over whatever posed her legs, by weight w: the hips come down to KNEEL.hip; the front (left) foot stays
+// flat ahead, the shin upright; the back (right) knee goes to the ground under the hip, the shin lying back along it
+function kneelShot(r, st) {
+  const w = kneelWeight(r, st); r._kneel = w;
+  if (w <= .001 || !r.kneeL || !r.kneeR) return;
+  const hy = r.hip.position.y + (KNEEL.hip - r.hip.position.y) * w; r.hip.position.y = hy;
+  const hz = r.hip.position.z, y = FOOT_Y - (hy - .02) - r.body.position.y;
+  legIK(r, 'L', y, .36 - hz, -.12, w); // (front: the foot flat on the floor ahead)
+  legIK(r, 'R', y - .02, -.33 - hz, .08, w); // (back: knee down, the foot behind it at the knee's height)
 }
 function bowDraw(r, dt, st, bare) {
   const B = r._bowS, S = bowState(r, st), w = S && !bare && !r._stowed && r.weaponR?.visible !== false ? S[0] : 0;

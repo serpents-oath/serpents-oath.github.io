@@ -189,7 +189,7 @@ export function createAvatars(g, rt) {
     const X = a.act; if (!X) return;
     const u = (now - X.t0) / 1000 / X.dur;
     if (u >= 1) { a.act = null; return; }
-    if (X.k === 'a') { A.attackT = u; A.combo = X.combo; A.move = X.move; } // (Roy 06.11: a blow on the move keeps their legs walking, models.js)
+    if (X.k === 'a') { A.attackT = u; A.combo = X.combo; A.move = X.move; A.atkDur = X.dur; } // (atkDur: charge65, the Kneeling Shot's rise at the end of its shot, models.js kneelWeight) // (Roy 06.11: a blow on the move keeps their legs walking, models.js)
     else if (X.k === 'r') { A.roll = u; A.moving = false; }
     else if (X.k === 's') { const [id, v] = String(X.id).split('~'); A.skill = { id, t: id === 'chargeHold' ? Math.min(1, u * X.dur / 1.1) : u, walk: moving, v: +v || 0 }; } // (a held charge: built up over 1.1 s as on their side, held until they let go: realtime.js) // ('cast~3': js/posevar.js)
     else if (X.k === 'd') A.drink = u;

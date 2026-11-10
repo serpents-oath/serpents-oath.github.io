@@ -312,7 +312,7 @@ class People {
       const c = await S.choose(key, L(`השבועה הראשונה קובעת את הדרך שלך. אפשר יהיה להחליף רק אצל כירון, תמורת מי לתה ודרכמות. להישבע בתור ${name}?`, `The first oath sets your path. Only Chiron can change it later, for Water of Lethe and drachmas. Swear as a ${name}?`), [L('להישבע', 'Swear'), L('לא עכשיו', 'Not now')]);
       if (c !== 0) return;
       const r = await J.chiron.firstOath(j);
-      if (r?.ok) { jq.firstDone(j); this.dust(g.player.pos.x, g.player.pos.z, 50); await say(OATH_SAID[j]); }
+      if (r?.ok) { jq.firstDone(j); this.dust(g.player.pos.x, g.player.pos.z, 50); await say(OATH_SAID[j]); await g.kneelShot?.afterOath?.(j, say, p); } // (charge65: Atalanta teaches the Kneeling Shot, kneelshot.js)
     });
     else if (!J.active && jq.act(fq)) add(L('על הניסיון שלי', 'About my trial'), async () => { await say(TRIAL1_HINT[j]); jq.track(fq); });
     else if (!J.active) add(L(`הניסיון של ה${name}`, `The ${name}'s trial`), async () => {
@@ -330,6 +330,7 @@ class People {
     const nt = J.active === j ? J.nextTier() : null;
     const pathOk = j !== 'mage' || !p.def.path || (J.tier === 1 ? true : J.path === p.def.path);
     const ownTier = g.jobMasterHooks?.[j]?.({ p, add, say, nt, pathOk, key }) === true; // BETA ONLINE JOBS phase 7: a job's own module adds its master's options (warrior/mage: jobMasterHooks; the warrior's: tier quests, ultimate trials, jobs/warrior_quests.js); true = it gives "Advance" itself
+    g.kneelShot?.masterOptions?.({ p, add, say, key }); // charge65: Atalanta's Kneeling Shot lesson, for an archer who has not learnt it (kneelshot.js)
     g.jobExt?.[j]?.masterOptions?.({ p, add, say, key, jq, nt }); // phase 7 hook (the rogue: js/online/jobs/rogue*.js), and its gate below
     if (nt && pathOk && !ownTier && g.jobExt?.[j]?.tierGate?.(nt.tier) !== false) add(L(`לעלות לעבודה ${nt.tier}`, `Advance to job ${nt.tier}`), async () => {
       if (!nt.ready) { await say(L(`עוד לא. צריך רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}.`, `Not yet. You need level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}.`)); return; }
