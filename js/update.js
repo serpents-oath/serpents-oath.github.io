@@ -4,7 +4,7 @@
 // Offline, a slow site or a bad file: no notice, and the game carries on as usual.
 import { LANG } from './i18n.js';
 
-export const BUILD_ROUND = 43;
+export const BUILD_ROUND = 44;
 const VERSION_URL = 'https://serpents-oath.github.io/version.json';
 const SITE_URL = 'https://serpents-oath.github.io/#run';
 
