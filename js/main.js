@@ -2765,14 +2765,20 @@ async function showSanctuary(n = {}) {
 }
 // the character's row and skills from the server, made into the save the game starts from (js/online/play.js)
 async function startOnline(id) {
+  // (Roy, v42: "after choosing a character the temple shows from the inside for a moment, before the loading screen") the
+  // select screen has just gone (sanctuary.js finish) and the server calls below take a moment; the loading screen goes up
+  // now, in the same task, so the title's 3D scene behind the select is never seen. startGame keeps it; an error takes the
+  // select back under it first, then lifts it
+  const ld = loadingScreen();
+  const back = async (n) => { try { await showSanctuary(n); } finally { ld.done(); } };
   const { P, M } = await onlineMods();
   ensureTouch();
   let data;
   // the Companion app may hold this character (a lease on the server): the realtime hello refuses it. Asked here with a key the
   // server never accepts: it checks the lease first, so CHARACTER_IN_COMPANION comes back, else KEY_INVALID (nothing is written)
-  try { await online.rpc('rt_hello', { p_character: id, p_key: 'x'.repeat(86) }); } catch (e) { if (e?.code === 'CHARACTER_IN_COMPANION') return showSanctuary({ msg: M.errorText(e, LANG), kind: 'err', select: id }); }
+  try { await online.rpc('rt_hello', { p_character: id, p_key: 'x'.repeat(86) }); } catch (e) { if (e?.code === 'CHARACTER_IN_COMPANION') return back({ msg: M.errorText(e, LANG), kind: 'err', select: id }); }
   try { data = await P.fetchCharacter(online, id); if (!worldClock.synced) await worldClock.sync(); }
-  catch (e) { return showSanctuary({ msg: M.errorText(e, LANG), kind: 'err', select: id }); }
+  catch (e) { return back({ msg: M.errorText(e, LANG), kind: 'err', select: id }); }
   const { row, skills } = data, pl = player();
   const sv = P.onlineSave(row, skills, { hour: homeHour() ?? worldClock.hour(), keys: pl.keys, howSeen: pl.howSeen, wh: T.HALF });
   // a new character (no place saved yet): the online spawn, a hamlet near Elaia (play.js onlineSpawn); a fall wakes it there
@@ -2798,10 +2804,13 @@ function ensureTouch() {
 
 // ---------------- loading the world ----------------
 function loadingScreen() {
+  // (online: startOnline put it up already, on leaving the character select; the same one goes on)
+  const was = document.getElementById('loading');
+  if (was?.__ld) return was.__ld;
   const el = document.createElement('div'); el.id = 'loading';
   el.innerHTML = `<div class="ld-box"><p class="ld-title">${t(TX.loadingWorld)}</p><div class="ld-bar"><div class="ld-fill"></div></div><p class="ld-sub"></p></div>`;
   document.getElementById('ui').appendChild(el);
-  return { set: (k, sub) => { el.querySelector('.ld-fill').style.width = Math.round(k * 100) + '%'; if (sub) el.querySelector('.ld-sub').textContent = t(sub); }, done: () => el.remove() };
+  return (el.__ld = { set: (k, sub) => { el.querySelector('.ld-fill').style.width = Math.round(k * 100) + '%'; if (sub) el.querySelector('.ld-sub').textContent = t(sub); }, done: () => el.remove() });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
