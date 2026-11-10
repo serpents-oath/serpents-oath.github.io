@@ -42,6 +42,7 @@
 import * as THREE from '../three.module.min.js';
 import { underLevelMul } from '../pacing.js';
 import { ETYPES } from '../entities.js';
+import { capReach } from '../projectiles.js';
 import { worldSeconds } from './shared.js';
 import { DENSITY } from './mobs.js';
 import { vetHit, newBuckets } from './hitguard.js';
@@ -462,12 +463,14 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   // a shot one of their monsters fired: it flies here too (and can hit only my hero, as theirs can only hit theirs)
   function recvEvent(v, from) {
     if (!Array.isArray(v) || v[0] !== 'f' || !g.proj || !g.player) return;
-    const [, id, kind, fx, fy, fz, tx, tz, base, spread, fm, heavy, lv] = v;
+    const [, id, kind, fx, fy, fz, tx, tz, base, spread, fm, heavy, lv, rch] = v;
     if (typeof kind !== 'string' || ![fx, fy, fz, tx, tz, base].every(Number.isFinite)) return;
     if (Math.hypot(fx - g.player.pos.x, fz - g.player.pos.z) > 90) return;
     const e = byNet.get(id); if (e?._n?.own && on()) return;
     const from3 = V3(fx, fy, fz);
-    try { g.proj.fire(kind, from3, { x: tx, z: tz }, Math.min(base, 1e7) * underLevelMul(+lv || e?.level || 1, myLvl()), { spread: +spread || 0, flightMul: +fm || 1, heavy: !!heavy, src: V3(fx, 0, fz) }); } catch { /* an unknown shot */ }
+    // round 43: how far it flies (projectiles.js capReach): as the shooter's page said; from an older page, its kind's own range
+    const Rg = e?.T?.ranged, reach = +rch > 0 ? Math.min(+rch, 200) : Rg?.kind === kind ? capReach(Rg.max, kind) : 0;
+    try { g.proj.fire(kind, from3, { x: tx, z: tz }, Math.min(base, 1e7) * underLevelMul(+lv || e?.level || 1, myLvl()), { spread: +spread || 0, flightMul: +fm || 1, heavy: !!heavy, src: V3(fx, 0, fz), reach }); } catch { /* an unknown shot */ }
     void from;
   }
   // the shots and red warnings of the monster I am running (g.proj, wrapped once)
@@ -481,7 +484,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
       firing++;
       try {
         const r = F(kind, from, to, dmg, o), e = cur;
-        if (e?._n && on() && from && to) out.ev.push(['f', e._n.id, kind, q(from.x), q(from.y), q(from.z), q(to.x), q(to.z), r2(dmg / underLevelMul(e.level || 1, myLvl())), r2(o.spread || 0), r2(o.flightMul || 1), o.heavy ? 1 : 0, e.level || 1]);
+        if (e?._n && on() && from && to) out.ev.push(['f', e._n.id, kind, q(from.x), q(from.y), q(from.z), q(to.x), q(to.z), r2(dmg / underLevelMul(e.level || 1, myLvl())), r2(o.spread || 0), r2(o.flightMul || 1), o.heavy ? 1 : 0, e.level || 1, o.reach > 0 && Number.isFinite(o.reach) ? r2(o.reach) : 0]);
         return r;
       } finally { firing--; }
     };
@@ -599,7 +602,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     },
     owns: (e) => !!e?._n && (!on() || e._n.own),
     ownerOf: (e) => (e?._n ? (e._n.own || !on() ? me() : e._n.owner) : null),
-    _test: { remotes, proxyOf, focusOf, setAway: (v) => { away = !!v; } },
+    _test: { remotes, proxyOf, focusOf, setAway: (v) => { away = !!v; }, recvEvent },
   };
   return api;
 }

@@ -1,7 +1,7 @@
 // Everything that walks the world: the heroine, her companions, monsters, harmless animals and pickups.
 // All of them stand on the terrain (pos.y is the ground), respect deep water and cliffs, and bump into trees.
 import * as THREE from './three.module.min.js';
-import { SHOTS, shotReach } from './projectiles.js';
+import { SHOTS, shotReach, capReach } from './projectiles.js';
 import { FAST_RUN, BASE_SPEED, fastRun, SPRINT_CAMPAIGN } from './runblend.js';
 import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, setDress, makeStoneGuardA, animateStoneGuard } from './models.js';
 import { audio } from './audio.js';
@@ -41,7 +41,13 @@ const KB_DUST = 6; // dust bursts a tenth of a second at most
 const KB_REDUCED = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' }); // a monster's hit flash
 // round 33 (Roy): after a blow lands V can't be hurt again for this long, so a crowd can't melt her in one moment (Player.damage)
-export const HURT_GRACE = 1;
+// round 43 (Roy: "the player must never take 10 arrows at once"): HIT_IFRAMES, 1.5 s (was 1 s), campaign and online alike. It
+// starts only on a blow that really takes her health (a hit, or a guarded one whose remainder still gets through), never on a
+// blow it swallowed, so it can't be chained into lasting safety; stings (o.tick: fire, poison, lava) neither wait for it nor
+// start it, and a scripted / meant-to-kill blow (o.pierce) goes through it. While it lasts she shimmers faintly
+// (Player.immuneFx) and a shot that reaches her goes up in a pale poof (projectiles.js)
+export const HIT_IFRAMES = 1.5;
+export const HURT_GRACE = HIT_IFRAMES;
 // round 33 (Roy): three yellows for a plain damage number, by how its blow compares with what it should be (1 = her hit as
 // expected): 0 the light one, 1 a touch above (the top of the roll), 2 well above (a bonus: marked, an execute, an open back...)
 export const dmgTone = (r) => (r >= 1.15 ? 2 : r >= 1.03 ? 1 : 0);
@@ -638,6 +644,14 @@ export class Player extends Actor {
     }
     this._flashT = 0; this._flashDur = FLASH_DUR * (heavy ? 1.3 : 1); this._flashPeak = FLASH_PEAK * (heavy ? 1.25 : 1);
   }
+  // round 43: inside HIT_IFRAMES after a blow (no monster blow lands); immuneFx: the faint shimmer that says so, at most every .12 s
+  immune() { const left = (this.hurtUntil ?? -1) - this.g.time; return !this.dead && left > 0 && left <= HURT_GRACE + 1e-3; }
+  immuneFx() {
+    const g = this.g, t = g.time || 0; if (this.dead || t - (this._immT ?? -9) < .12) return; this._immT = t;
+    g.immuneFx = (g.immuneFx || 0) + 1;
+    this.flashBody(false);
+    g.fx?.spawn?.(tmp.set(this.pos.x, this.pos.y + 1.1, this.pos.z), 6, { colors: ['#ffffff', '#dfe8f0'], speed: 1.6, life: .3, gravity: -1, size: .08 });
+  }
   damage(amount, from, o = {}) {
     // round 31 (Roy): Riposte's guard swallows the first blow whole and sends it back (skillbook.js riposte)
     if (this.riposte && !this.dead && from && this.skillId === 'riposte' && this.riposte(amount, from, o)) return 'blocked';
@@ -646,7 +660,7 @@ export class Player extends Actor {
     // round 33 (Roy): the grace after a blow (HURT_GRACE). o.pierce goes through it (a scripted or a meant-to-kill blow: story, sea,
     // the knights' lethal red); o.tick (the sting of standing in fire, poison or lava) neither waits for it nor starts it, so a
     // burning patch can't buy her a second of safety from a boss
-    { const left = (this.hurtUntil ?? -1) - g.time; if (!o.pierce && !o.tick && left > 0 && left <= HURT_GRACE) return false; } // (a clock that was reset can't strand her in it)
+    { const left = (this.hurtUntil ?? -1) - g.time; if (!o.pierce && !o.tick && left > 0 && left <= HURT_GRACE + 1e-3) { this.immuneFx(); return false; } } // (a clock that was reset can't strand her in it; round 43: + 1e-3, as g.time + 1.5 - g.time can come out a hair over 1.5 and let every other blow of the same frame through)
     // BETA ONLINE JOBS (spec 3.6): LUK's evasion by the level gap (js/online/jobs.js evade; g.jobs is never there in the campaign).
     // Never for a blow that must land (pierce), a sting (tick) or a marked attack on the ground (ground: run from it instead)
     if (g.jobs && !o.pierce && !o.tick && !o.ground) { const ev = g.jobs.evade(from, o); if (ev) { g.floatAt?.(this.pos, ev, 'miss', 2.4); return false; } } // (false: as a roll through it, nothing lands)
@@ -670,7 +684,7 @@ export class Player extends Actor {
         g.shake(.14 + w * .22); g.hitstop?.(.04 + w * .05);
         const kb = 3 + w * 4; this.knock.set(Math.sin(a + Math.PI) * kb, 0, Math.cos(a + Math.PI) * kb);
         amount *= 1 - (shd ? Math.min(.95, this.style.block + (this.hero.bonus.block || 0)) : NO_SHIELD); if (amount < 1) return 'blocked'; // a better shield stops more (GEAR bonus.block)
-        this.hp -= amount; g.floatAt?.(this.pos, Math.round(amount), 'miss', 2.3); g.onPlayerHurt?.(amount, true); return 'blocked';
+        this.hp -= amount; if (!o.tick) this.hurtUntil = g.time + HURT_GRACE; g.floatAt?.(this.pos, Math.round(amount), 'miss', 2.3); g.onPlayerHurt?.(amount, true); return 'blocked'; // (round 43: what gets through the guard starts HIT_IFRAMES too)
       }
     }
     this.hp -= amount; if (!o.tick) this.hurtUntil = g.time + HURT_GRACE; this.hitT = this.hitDur = .24 + w * .26; this.hitW = w;
@@ -1388,14 +1402,14 @@ export class Enemy extends Actor {
         this.facing = lerpAng(this.facing, this.aimA, 1 - Math.pow(.0005, dt));
         const lob = SHOTS[Rg.kind]?.lob;
         if (!lob) {
-          if (!this.lane) { const n = Rg.count || 1; this.lane = g.proj.lane(this.pos.x, this.pos.z, this.aimA, Math.min(Rg.max + 5, shotReach(Rg.kind)), 2 * (SHOTS[Rg.kind]?.r || .4), { end: 'fade', fan: n > 1 ? Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * (Rg.spread || 0)) : null }); } // one lane per shot of a volley, as wide as the shot
+          if (!this.lane) { const n = Rg.count || 1; this.lane = g.proj.lane(this.pos.x, this.pos.z, this.aimA, Math.min(Rg.max + 5, capReach(Rg.max, Rg.kind)), 2 * (SHOTS[Rg.kind]?.r || .4), { end: 'fade', fan: n > 1 ? Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * (Rg.spread || 0)) : null }); } // one lane per shot of a volley, as wide as the shot
           this.lane.move?.(this.pos.x, this.pos.z, this.aimA); this.lane.set(1 - Math.max(0, this.t) / Rg.windup);
         }
         if (this.t <= 0) {
           const h = this.flying ? .5 : (T.height || 1.8) * .7, fx = Math.sin(this.aimA), fz = Math.cos(this.aimA);
           const from = new THREE.Vector3(this.pos.x + fx * .6, this.pos.y + h, this.pos.z + fz * .6);
           const n = Rg.count || 1, to = lob ? this.aimP : { x: this.pos.x + fx * 20, z: this.pos.z + fz * 20 };
-          for (let i = 0; i < n; i++) g.proj.fire(Rg.kind, from, to, this.dmg * (Rg.mul || 1), { spread: (i - (n - 1) / 2) * (Rg.spread || 0), src: this.pos.clone() });
+          for (let i = 0; i < n; i++) g.proj.fire(Rg.kind, from, to, this.dmg * (Rg.mul || 1), { spread: (i - (n - 1) / 2) * (Rg.spread || 0), src: this.pos.clone(), reach: capReach(Rg.max, Rg.kind) }); // (round 43: no further than its range and a little over)
           this.state = 'loose'; this.t = .35; this.rcd = Rg.cd * (.8 + Math.random() * .5); this.cd = Math.max(this.cd, .5);
         }
         break;

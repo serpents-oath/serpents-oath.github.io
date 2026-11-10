@@ -165,7 +165,7 @@ export function strikeSet(c, h, i, shape, shared, carriesDot, o = {}) {
 // until the core carries them they are wired here, once per Player and SkillFx object, by wrapping Player.damage,
 // Player.slowBy and SkillFx.cheatDeath. Each check reads the live blessing record, so an expired or replaced blessing does
 // nothing.)
-const GRACE = 1; // entities.js HURT_GRACE: a blow inside it is swallowed before any of this matters
+const GRACE = 1.5; // entities.js HURT_GRACE (= HIT_IFRAMES, round 43: 1.5 s): a blow inside it is swallowed before any of this matters
 const liveBuff = (g, gid, id) => { const fx = g.skillFx, now = fx?.now?.() ?? 0; return (fx?.buffs || []).find((b) => b.id === gid && b.skill === id && b.until > now) || null; };
 export function endBuff(g, gid, id) { const b = liveBuff(g, gid, id); if (b) { b.until = g.skillFx.now(); tickBuffs(g.skillFx); } }
 // the foe that dealt a blow from `from` (a claw's reach, an arrow's shooter): the nearest living foe within 3.5 m of it
@@ -203,7 +203,7 @@ export function heroHooks(g) {
 }
 function preHurt(g, p, S, amount, from, o) {
   if (p.inv > 0 || p.dead || g.godmode || !(amount > 0)) return amount;
-  const left = (p.hurtUntil ?? -1) - g.time; if (!o.pierce && !o.tick && left > 0 && left <= GRACE) return amount;
+  const left = (p.hurtUntil ?? -1) - g.time; if (!o.pierce && !o.tick && left > 0 && left <= GRACE + 1e-3) return amount; // (round 43: + 1e-3, as entities.js)
   const src = from && !o.tick ? attackerAt(g, from) : null;
   // a weakened foe (Serpent's Crown) hits softer
   const wk = src?._skWeak; if (wk && wk.until > g.time) amount *= 1 - Math.min(.5, wk.amt);

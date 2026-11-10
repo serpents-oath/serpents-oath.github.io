@@ -14,6 +14,7 @@
 //   lobby(grp, L0) / npc()   the place outside and its keeper (lobby.js)
 import * as THREE from '../../three.module.min.js';
 import { ETYPES } from '../../entities.js';
+import { TELE_ALPHA } from '../../projectiles.js'; // round 43: warnings at 80%
 import { t } from '../../i18n.js';
 import { underLevelMul } from '../../pacing.js';
 import { box, tcyl, cone, ball } from '../../models.js';
@@ -79,7 +80,7 @@ const xsOf = (run) => (run.xs ||= { rings: [], pulls: [], beams: [], flood: null
 function ringMesh(run, x, z, r1, r2, color, o = .35) {
   const X = xsOf(run), g = run.g;
   const geo = new THREE.RingGeometry(Math.max(.05, r1), r2, 64); geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o * TELE_ALPHA, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
   const m = new THREE.Mesh(geo, mat); m.position.set(x, .12, z); m.userData.fx = true; m.renderOrder = 3; g.scene.add(m);
   X.own.push(geo, mat);
   return m;
@@ -189,9 +190,9 @@ function update(run, dt) {
   // the telegraph rings: grow in, pulse, go
   X.rings = X.rings.filter((Rg) => {
     Rg.t += dt; const k = Math.min(1, Rg.t / Rg.w);
-    if (Rg.grow) Rg.m.material.opacity = .08 + .42 * k;
-    if (Rg.pulse) Rg.m.material.opacity = .05 + .12 * k * (.6 + .4 * Math.sin(g.time * 12));
-    if (Rg.spin) { Rg.m.rotation.y += dt * 2; Rg.m.material.opacity = .14 + .08 * Math.sin(g.time * 6); }
+    if (Rg.grow) Rg.m.material.opacity = (.08 + .42 * k) * TELE_ALPHA; // (round 43: every warning at 80%, projectiles.js TELE_ALPHA)
+    if (Rg.pulse) Rg.m.material.opacity = (.05 + .12 * k * (.6 + .4 * Math.sin(g.time * 12))) * TELE_ALPHA;
+    if (Rg.spin) { Rg.m.rotation.y += dt * 2; Rg.m.material.opacity = (.14 + .08 * Math.sin(g.time * 6)) * TELE_ALPHA; }
     if (Rg.t > Rg.w) { killMesh(run, Rg.m); return false; }
     return true;
   });

@@ -11,6 +11,7 @@
 //     much bigger), both played by bossparts.js PartsBoss
 import * as THREE from '../../three.module.min.js';
 import { ETYPES } from '../../entities.js';
+import { TELE_ALPHA } from '../../projectiles.js';
 import { box, tcyl, cone } from '../../models.js';
 import { t } from '../../i18n.js';
 import { BOSSES } from './data.js';
@@ -152,7 +153,8 @@ THEMES.forge = (api) => {
   X.update = (dt, tt) => {
     if (fill && fill.i < chans.length && (ft -= dt) <= 0) { const C = chans[fill.i++]; C.st = 'warn'; C.t = FILL.warn; ft = FILL.every; g.ui?.toast?.(t(DX.lavaRise), 2200); }
     for (const C of chans) {
-      if (C.st === 'warn') { C.t -= dt; C.lm.opacity = .25 + .3 * Math.abs(Math.sin(tt * 8)); if (C.t <= 0) C.st = 'hot'; }
+      if (C.st === 'warn') { C.t -= dt; C.lm.opacity = (.25 + .3 * Math.abs(Math.sin(tt * 8))) * TELE_ALPHA; // (round 43: its warning at 80%)
+        if (C.t <= 0) C.st = 'hot'; }
       else if (C.st === 'hot') C.lm.opacity = .7 + .15 * Math.sin(tt * 3 + C.a);
     }
     lavaMat.opacity = .65 + .12 * Math.sin(tt * 2);

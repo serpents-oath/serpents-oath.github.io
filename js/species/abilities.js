@@ -9,6 +9,7 @@
 // A leader (the mini-boss of a group) always gets its species' leader move (meta.lab) on top of its kind's moves.
 import * as THREE from '../three.module.min.js';
 import { audio } from '../audio.js';
+import { capReach, SHOTS } from '../projectiles.js'; // round 43: a volley flies no further than its range and a little over
 const sfx = (n, alt, o) => { try { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); } catch (err) { /* a sound must never stop a move */ } };
 
 const tmp = new THREE.Vector3();
@@ -79,7 +80,7 @@ function start(e, m, tp) {
   const g = e.g, A = m.def, a = angTo(e.pos, tp), S = e.mabS = { m, A, t: 0, ph: 'wind', a, hit: false, x: tp.x, z: tp.z };
   const pr = g.proj;
   if (A.kind === 'pull' || A.kind === 'quake' || A.kind === 'trample') S.tele = pr.lane(e.pos.x, e.pos.z, a, A.len, A.w, { end: 'cap' });
-  else if (A.kind === 'volley') S.tele = pr.lane(e.pos.x, e.pos.z, a, 14, .8, { end: 'fade', fan: Array.from({ length: A.n }, (_, i) => (i - (A.n - 1) / 2) * A.spread) });
+  else if (A.kind === 'volley') S.tele = pr.lane(e.pos.x, e.pos.z, a, Math.min(14, capReach(A.max, e.T.ranged?.kind || A.shot)), .8, { end: 'fade', fan: Array.from({ length: A.n }, (_, i) => (i - (A.n - 1) / 2) * A.spread) });
   else if (A.kind === 'gust') S.tele = pr.cone(e.pos.x, e.pos.z, a, A.len, A.half);
   else if (A.kind === 'drop') S.tele = pr.circle(tp.x, tp.z, A.r);
   else if (A.kind === 'cloud') { if (A.self) { S.x = e.pos.x; S.z = e.pos.z; } S.tele = pr.circle(S.x, S.z, A.r); }
@@ -204,8 +205,8 @@ export function step(e, dt, tgt, tp) {
         e.facing = lerpAng(e.facing, S.a, 1 - Math.pow(.001, dt)); S.tele?.move(e.pos.x, e.pos.z, S.a);
         if (wind()) {
           go(); const kind = e.T.ranged?.kind || A.shot, h = e.flying ? .5 : (e.T.height || 1.8) * .6;
-          const from = new THREE.Vector3(e.pos.x + Math.sin(S.a) * .6, e.pos.y + h, e.pos.z + Math.cos(S.a) * .6), to = { x: e.pos.x + Math.sin(S.a) * 20, z: e.pos.z + Math.cos(S.a) * 20 };
-          for (let i = 0; i < A.n; i++) g.proj.fire(kind, from, to, e.dmg * A.mul, { spread: (i - (A.n - 1) / 2) * A.spread, src: e.pos.clone() });
+          const from = new THREE.Vector3(e.pos.x + Math.sin(S.a) * .6, e.pos.y + h, e.pos.z + Math.cos(S.a) * .6), dd = SHOTS[kind]?.lob ? Math.min(capReach(A.max, kind), Math.max(2, Math.hypot(tp.x - e.pos.x, tp.z - e.pos.z))) : 20, to = { x: e.pos.x + Math.sin(S.a) * dd, z: e.pos.z + Math.cos(S.a) * dd }; // (round 43: a lobbed volley lands at her distance, within its reach; was always 20 m out)
+          for (let i = 0; i < A.n; i++) g.proj.fire(kind, from, to, e.dmg * A.mul, { spread: (i - (A.n - 1) / 2) * A.spread, src: e.pos.clone(), reach: capReach(A.max, kind) }); // (round 43: its range and a little over)
         }
       } else { anim.attackT = .5 + Math.min(.5, S.t); if (S.t >= A.rec) end(e); }
       break;

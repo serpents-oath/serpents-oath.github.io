@@ -6,6 +6,7 @@ import * as THREE from './three.module.min.js';
 import { mat, box, tcyl, ball, cone, pivot, finish as finish0 } from './models.js';
 import { VFOES, vround, vskin, vEyeMat, tailRope, jiggle, tickRopes, hairLocks, autoTail } from './foestyle.js'; // round 33: the new V look for the foes
 import { pxRig } from './render.js';
+import { TELE_ALPHA } from './projectiles.js'; // round 43: telegraphs at 80% (the windup glint is one)
 import { HORDE } from './horde.js'; // round 22 (Roy): 65 more kinds, built from this file's kit (exported at the end)
 import { L } from './text.js';
 import { PXART, PAL, ramp, paTex, pxMat, paOnce, paTile, paScallops, paFur, paGrit, paStrands, paWood, paMetal, paLeather, rivet, stud, skin, tileMat, pxEye, NEU } from './pxart.js';
@@ -164,7 +165,7 @@ function tickNight(r, dt) {
 }
 function glint(r, parent, x, y, z, size = .75, color = '#fff3b0') {
   const tex = starTex();
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, opacity: TELE_ALPHA, depthTest: false, depthWrite: false, fog: false })); // (round 43: the windup warning at 80%)
   sp.position.set(x, y, z); sp.visible = false; sp.renderOrder = 20; sp.userData.size = size;
   parent.add(sp); (r.glints ||= []).push(sp); return sp;
 }
