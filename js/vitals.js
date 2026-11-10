@@ -21,13 +21,16 @@
 // level adds the job's own slope instead of the neutral one, so choosing a job never makes the pools jump:
 //     maxHp(L, job) = neutralHp(L) + (hpSlope(job) - 18) x max(0, L - 9)
 //     maxMp(L, job) = neutralMp(L) + (mpSlope(job) - 8)  x max(0, L - 9)
+// Roy 10.11 ("give a bit more mana each level, it's still a little tough and needs far too many potions"): every MP
+// slope above went up by about a quarter: neutral 8 -> 10, warrior 8 -> 10, rogue 11 -> 14, archer 12 -> 15, mage 24 -> 30
+// (the formulas below use the new values; the flat mana draughts, sized on meanMp in potions.js, grow with it).
 export const JOB_LEVEL = 10;
-export const NEUTRAL = Object.freeze({ hp0: 100, hpPer: 18, mp0: 50, mpPer: 8 });
+export const NEUTRAL = Object.freeze({ hp0: 100, hpPer: 18, mp0: 50, mpPer: 10 });
 export const JOBS = Object.freeze({
-  warrior: { hpPer: 23, mpPer: 8 },
-  rogue: { hpPer: 19, mpPer: 11 },
-  archer: { hpPer: 18, mpPer: 12 },
-  mage: { hpPer: 13, mpPer: 24 },
+  warrior: { hpPer: 23, mpPer: 10 },
+  rogue: { hpPer: 19, mpPer: 14 },
+  archer: { hpPer: 18, mpPer: 15 },
+  mage: { hpPer: 13, mpPer: 30 },
 });
 export const JOB_LIST = Object.freeze(['warrior', 'rogue', 'archer', 'mage']);
 export const neutralHp = (L) => NEUTRAL.hp0 + (L - 1) * NEUTRAL.hpPer;
