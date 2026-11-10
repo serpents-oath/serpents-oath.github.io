@@ -1,6 +1,7 @@
 // One drag-and-drop layer for everything that can go on the bar or on a key (Roy 09.11: "everything, everything, EVERYTHING must be
 // DRAGGABLE ... onto the keyboard when it is open, and physically onto the bar keys"). Pointer events (mouse, pen, touch), a ghost
-// icon that follows the pointer, a registry of drop targets that light up (gold: it takes it; red: it does not), Escape cancels.
+// icon that follows the pointer, a registry of drop targets, Escape cancels. dragglow68 (Roy 10.11): nothing lights up while something
+// is dragged or lifted: no target is marked (no outline, glow or dimming); only the ghost follows the pointer, a refused drop still shakes.
 //
 //   DND.source(selector, { payload(el, ev) -> payload | null, off(payload, ev), touch })   (delegated: works for markup drawn later)
 //   DND.target(selector, { accept(payload, el) -> true | false | { ok, why }, drop(payload, el, ev) })
@@ -74,6 +75,11 @@ function refuse(el, why, at) {
   try { window.dispatchEvent(new CustomEvent('dnd-refuse', { detail: { why: typeof why === 'string' ? why : t(why || DX.refuse) } })); } catch { /* old browser */ }
 }
 
+// dragglow68: while a drag is on, the pointer is captured by the page root, so no slot / key / cell under it takes its :hover look
+// (the gold hover rings and brightness of the bar, the keys and the satchel). Targets are still found by elementFromPoint.
+function hoverOff(pid) { try { document.documentElement.setPointerCapture(pid); } catch { /* the pointer is gone already */ } }
+function hoverOn(pid) { try { if (document.documentElement.hasPointerCapture(pid)) document.documentElement.releasePointerCapture(pid); } catch { /* gone */ } }
+
 function clearMarks() { for (const x of $$('.dropok, .dropover, .dropno, .dropno-soft')) x.classList.remove('dropok', 'dropover', 'dropno', 'dropno-soft'); }
 
 function begin(ev) {
@@ -82,8 +88,7 @@ function begin(ev) {
   (document.getElementById('ui') || document.body).appendChild(s.ghost);
   document.documentElement.classList.add('dnd-on');
   s.el.classList.add('dndsrc');
-  // light up every target that takes this: the keyboard's caps, the bar's slots
-  for (const T of targets) for (const e of $$(T.sel)) { const r = norm(T.accept ? T.accept(s.p, e) : true); e.classList.add(r.ok ? 'dropok' : 'dropno-soft'); }
+  hoverOff(s.pid);
   window.dispatchEvent(new CustomEvent('dnd-start', { detail: { payload: s.p } }));
 }
 
@@ -97,9 +102,7 @@ function move(ev) {
   }
   if (ev.cancelable) ev.preventDefault();
   s.ghost.style.left = ev.clientX + 'px'; s.ghost.style.top = ev.clientY + 'px';
-  const tg = targetAt(ev.clientX, ev.clientY, s.p);
-  if (s.over && s.over !== tg?.el) s.over.classList.remove('dropover', 'dropno');
-  if (tg) tg.el.classList.add(tg.ok ? 'dropover' : 'dropno');
+  const tg = targetAt(ev.clientX, ev.clientY, s.p); // (dragglow68: the slot under the pointer is not marked either)
   s.over = tg?.el || null; s.tg = tg;
 }
 
@@ -111,7 +114,7 @@ function end(drop, ev) {
   const tg = drop && s.on && ev ? targetAt(ev.clientX, ev.clientY, s.p) : null; // (found while the bar still sits above the windows)
   st = null;
   if (!s.on) return;
-  s.ghost?.remove(); document.documentElement.classList.remove('dnd-on'); s.el.classList.remove('dndsrc');
+  s.ghost?.remove(); document.documentElement.classList.remove('dnd-on'); s.el.classList.remove('dndsrc'); hoverOn(s.pid);
   clearMarks();
   // the click that ends a drag is not a click on what was dragged
   const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
@@ -155,7 +158,6 @@ function down(ev) {
 // ---- the keyboard / pad way: lift with no pointer, then press a target (or Esc) ----
 function lift(p, label) {
   cancel(); holdP = p; document.documentElement.classList.add('dnd-held');
-  for (const T of targets) for (const e of $$(T.sel)) { const r = norm(T.accept ? T.accept(p, e) : true); e.classList.add(r.ok ? 'dropok' : 'dropno-soft'); }
   tip(label || DX.held, innerWidth / 2, innerHeight - 140);
   window.addEventListener('keydown', heldKey, true);
   window.addEventListener('click', heldClick, true);
@@ -189,7 +191,8 @@ export const DND = {
   get holding() { return holdP; },
   pick: lift, place: (el) => { const hit = el; heldClick({ target: hit, stopPropagation() {}, preventDefault() {} }); },
   targetAt,
-  mark(p) { for (const T of targets) for (const e of $$(T.sel)) { const r = norm(T.accept ? T.accept(p, e) : true); e.classList.add(r.ok ? 'dropok' : 'dropno-soft'); } window.dispatchEvent(new CustomEvent('dnd-start', { detail: { payload: p } })); },
+  hoverOff, hoverOn, // (for the satchel's own drag engine, ui.js)
+  mark(p) { window.dispatchEvent(new CustomEvent('dnd-start', { detail: { payload: p } })); },
   unmark() { clearMarks(); document.documentElement.classList.remove('dnd-on'); window.dispatchEvent(new CustomEvent('dnd-end', { detail: {} })); },
   dropOn(tg, p, ev) { tg.T.drop?.(p, tg.el, ev); },
   // for tests: what is registered

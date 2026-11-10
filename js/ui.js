@@ -3527,7 +3527,6 @@ export function createUI(root) {
     addEventListener('pointermove', dndMove, true); addEventListener('pointerup', dndUp, true); addEventListener('pointercancel', dndCancel, true); addEventListener('keydown', dndEsc, true);
   }
   function dndEsc(e) { if (e.key === 'Escape' && dnd) { e.stopPropagation(); e.preventDefault(); dndEnd(); } } // (Roy 09.11: Escape puts a dragged card back)
-  const dndTargets = () => [...(dnd.from === 'bag' ? dnd.e.kind === 'item' ? [] : $$(`#previewwin .pdslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invpane')), ...(ui.invHook?.zones?.() || [])];
   function dndTargetAt(x, y) {
     const el = document.elementFromPoint(x, y); if (!el) return null;
     const hk = ui.invHook?.target?.(el, dnd.e); if (hk) return { ...hk, hook: true }; // (trading: over the trade window)
@@ -3550,15 +3549,14 @@ export function createUI(root) {
       dnd.ghost = h(`<div class="dndghost r-${rarCls(dnd.e.rarity)}" aria-hidden="true"><span class="tic"></span></div>`);
       if (ic) $('.tic', dnd.ghost).style.backgroundImage = getComputedStyle(ic).backgroundImage;
       root.appendChild(dnd.ghost); raise(dnd.ghost);
-      document.documentElement.classList.add('dnd-on'); dnd.el.classList.add('dndsrc');
-      for (const t0 of dndTargets()) t0.classList.add('dropok');
-      if (dnd.from === 'bag') DND.mark(ui.dndPayload(dnd.e)); // (the bar's slots and the keyboard's keys light up too)
+      document.documentElement.classList.add('dnd-on'); dnd.el.classList.add('dndsrc'); DND.hoverOff(dnd.pid); // (dragglow68: no :hover look under the pointer)
+      if (dnd.from === 'bag') DND.mark(ui.dndPayload(dnd.e)); // (dragglow68, Roy 10.11: no target lights up while dragging; this only tells the listeners)
     }
     ev.preventDefault();
     dnd.ghost.style.left = ev.clientX + 'px'; dnd.ghost.style.top = ev.clientY + 'px';
     const tg = dndTargetAt(ev.clientX, ev.clientY);
     if (dnd.over && dnd.over !== tg?.el) dnd.over.classList.remove('dropover', 'dropno');
-    if (tg) tg.el.classList.add(tg.ok ? 'dropover' : 'dropno');
+    if (tg?.ground) tg.el.classList.add(tg.ok ? 'dropover' : 'dropno'); // (only the ghost's own toss label; no slot or pane is marked, dragglow68)
     if (tg?.ground) dnd.ghost.dataset.l = tg.ok ? t(IX.tossHere) : t(IX.tossNo); // (its label under the ghost, style.css)
     dnd.over = tg?.el || null;
   }
@@ -3566,7 +3564,7 @@ export function createUI(root) {
     removeEventListener('pointermove', dndMove, true); removeEventListener('pointerup', dndUp, true); removeEventListener('pointercancel', dndCancel, true); removeEventListener('keydown', dndEsc, true);
     if (!dnd) return;
     if (dnd.on) {
-      dnd.ghost?.remove(); document.documentElement.classList.remove('dnd-on'); dnd.el.classList.remove('dndsrc');
+      dnd.ghost?.remove(); document.documentElement.classList.remove('dnd-on'); dnd.el.classList.remove('dndsrc'); DND.hoverOn(dnd.pid);
       for (const x of $$('.dropok, .dropover, .dropno')) x.classList.remove('dropok', 'dropover', 'dropno');
       DND.unmark();
       // the click that ends a drag is not a click on what was dragged
