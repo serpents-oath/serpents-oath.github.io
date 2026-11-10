@@ -449,6 +449,7 @@ function planSettlement(ctx, p) {
   planFolk(S);
   planTownGreen(ctx, S);
   planCrowd(ctx, S);
+  if (walled) planExits(ctx, S);
   return S;
 }
 // Roy 04.11 (people inside walls): the temple keeper stands on the left of the steps; where another lot crowds the temple (at
@@ -561,7 +562,9 @@ function planCity(ctx, S) {
     addLot(ctx, S, { type: 'cityWall', args: [Math.round(len * 2) / 2, seed, 4], x: mx, z: mz, y, ry: Math.atan2(ox / ol, oz / ol), rad: 2, noPad: true, noReserve: true, cost: COST.cityWall });
     for (let d = 2; d < len - 1; d += 4) ctx.addLot({ x: ax + (bx - ax) * d / len, z: az + (bz - az) * d / len, rad: 2.4, type: 'wall-block' });
     for (let d = 0; d < len; d += 6) g.world.chunks.reserve(ax + (bx - ax) * d / len, az + (bz - az) * d / len, 4);
+    return S.lots[S.lots.length - 1];
   };
+  S.ringRuns = []; // (gates80: the stretches of the ring, walled or open, for planExits)
   for (let i = 0; i < ring.length; i++) {
     const A = ring[i], B = ring[(i + 1) % ring.length];
     if (A[3] === 'gs' && B[3] === 'ge' && ring.length > 2 && i === ring.length - 1 && fixed.length === 1) continue;
@@ -578,9 +581,9 @@ function planCity(ctx, S) {
       towerAt.add(i); towerAt.add((i + 1) % ring.length);
       continue;
     }
-    if (!ok) continue;
-    if (S.plan.sparse && i % 3 === 1 && A[2] && B[2]) continue; // an old, open wall: a stretch fallen here and there
-    addWall(A[0], A[1], B[0], B[1]);
+    if (!ok) { S.ringRuns.push({ A, B, open: true }); continue; }
+    if (S.plan.sparse && i % 3 === 1 && A[2] && B[2]) { S.ringRuns.push({ A, B, open: true }); continue; } // an old, open wall: a stretch fallen here and there
+    S.ringRuns.push({ A, B, lot: addWall(A[0], A[1], B[0], B[1]) });
     towerAt.add(i); towerAt.add((i + 1) % ring.length);
   }
   ring.forEach((q, i) => {
@@ -778,6 +781,86 @@ function planCity(ctx, S) {
 // The acropolis rock (Athens) and the citadel rocks are scenery seen from the streets: the ground under them stays
 // at the town's level and the rock stops her like a building, so nothing about walking changes. Their temples and
 // keeps stand on the rock as lots of their own (y given), built with the rock as one feature seen from far off.
+// Roy 10.11 (gates80): "in all the cities you can exit from every direction; add more exits so it's convenient". After the
+// whole town is planned (so nothing in it moves), a side of the wall ring (N -z, E +x, S +z, W -x: a quarter round the
+// square each) with no way out gets a gatehouse cut into one of its curtain-wall stretches: the stretch's wall is replaced
+// by the same city gate as on the roads, with short walls from its ends to the stretch's towers. Athens (big 3) gets two on
+// every side, and any town a gate where two ways out stand over 110 degrees apart. Only where the way through is clear:
+// dry, gentle ground from the lane inside the wall to 26 m out, no house, tree, stall, canal, story site or harbour work in
+// it; a side that faces the sea or a cliff keeps its wall. The new gates are kept out of the planning grid, the guards'
+// list and the reservations of the rest of the world, so no later plan moves; only the wild scatter is kept off the way out.
+const EXIT_SIDES = [['N', -HP], ['E', 0], ['S', HP], ['W', Math.PI]];
+function planExits(ctx, S) {
+  const cx = S.cx, cz = S.cz, seed = 1 + hashStr(S.p.id) % 3, tint = tintOf(S), runs = S.ringRuns || [];
+  const angOf = (x, z) => Math.atan2(z - cz, x - cx);
+  const exits = S.gates.map((q) => q.ang);
+  for (const r of runs) if (r.open) { const mx = (r.A[0] + r.B[0]) / 2, mz = (r.A[1] + r.B[1]) / 2, a = angOf(mx, mz), d = S.rwA(a) + 10; if (dryAt(cx + Math.cos(a) * d, cz + Math.sin(a) * d) != null) exits.push(a); }
+  const free = (x, z, r, own) => { // no planned lot (but the wall's own planning blocks) and no tree within r
+    const i = Math.floor(x / 64), j = Math.floor(z / 64);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const l of ctx.grid.get((i + a) * 4096 + j + b) || []) if (l !== own && l.type !== 'wall-block' && Math.hypot(l.x - x, l.z - z) < l.rad + r) return false;
+    return !S.trees.some((t) => Math.hypot(t.x - x, t.z - z) < r + 1.2);
+  };
+  // the best stretch for a gate looking toward angle a (within +-tol): its place, or null
+  const find = (a0, tol) => {
+    let best = null;
+    for (const run of runs) {
+      if (!run.lot || run.cut) continue;
+      const [ax, az] = run.A, [bx, bz] = run.B, L = Math.hypot(bx - ax, bz - az); if (L < 18) continue;
+      const ux = (bx - ax) / L, uz = (bz - az) / L;
+      for (const off of [0, -2, 2, -4, 4]) {
+        if (Math.abs(off) > L / 2 - 9) continue;
+        const x = (ax + bx) / 2 + ux * off, z = (az + bz) / 2 + uz * off, a = angOf(x, z), da = Math.abs(wrapA(a - a0)); if (da > tol) continue;
+        let nx = -uz, nz = ux; if ((x - cx) * nx + (z - cz) * nz < 0) { nx = -nx; nz = -nz; }
+        if (exits.some((e) => Math.abs(wrapA(e - a)) * S.rwA(a) < 30)) continue;
+        const y = T.heightAt(x, z); let good = true, hp = null;
+        for (let d = -10; d <= 26 && good; d++) for (const lat of d <= 16 ? [-2.4, 0, 2.4] : [0]) {
+          const px = x + nx * d + ux * lat, pz = z + nz * d + uz * lat, h = dryAt(px, pz);
+          if (h == null || !T.inWorld(px, pz) || ctx.claimed(px, pz, .5) || (S.canal && canalDist(S.canal, px, pz) < S.canal.w / 2 + 2)) { good = false; break; }
+          if (Math.abs(d) > 3.4 && d <= 16 && !free(px, pz, .7, run.lot)) { good = false; break; }
+          if (Math.abs(d) <= 3 && lat === 0 && (h < y - .4 || h > y + .6)) { good = false; break; }
+          if (lat === 0) { if (hp != null && Math.abs(h - hp) > .8) { good = false; break; } hp = h; }
+        }
+        for (const d of [-3, 0, 3]) for (const lat of [-8, -4, 4, 8]) if (good) { const h = T.heightAt(x + nx * d + ux * lat, z + nz * d + uz * lat); if (h < y - 1.6 || h > y + 1.6) good = false; }
+        if (good && (!best || da < best.da)) best = { run, x, z, y, a, da, nx, nz, ux, uz, L, off };
+      }
+    }
+    return best;
+  };
+  const cut = (q) => {
+    const { run, x, z, y, nx, nz, ux, uz } = q;
+    run.cut = true; S.lots.splice(S.lots.indexOf(run.lot), 1);
+    S.lots.push({ type: 'cityGate', args: [seed, tint], x, z, y, ry: Math.atan2(nx, nz), rad: 3, noPad: true, noReserve: true, cost: COST.cityGate, lampR: 15, exit: true });
+    for (const [px, pz, qx, qz] of [[run.A[0], run.A[1], x - ux * 8, z - uz * 8], [x + ux * 8, z + uz * 8, run.B[0], run.B[1]]]) {
+      const len = Math.hypot(qx - px, qz - pz); if (len < 1) continue;
+      const mx = (px + qx) / 2, mz = (pz + qz) / 2, ox = mx - cx, oz = mz - cz, ol = Math.hypot(ox, oz) || 1;
+      let wy = Infinity; for (let k = 0; k <= 4; k++) wy = Math.min(wy, T.heightAt(px + (qx - px) * k / 4, pz + (qz - pz) * k / 4));
+      S.lots.push({ type: 'cityWall', args: [Math.ceil(len * 2) / 2, seed, 4], x: mx, z: mz, y: wy, ry: Math.atan2(ox / ol, oz / ol), rad: 2, noPad: true, noReserve: true, cost: COST.cityWall });
+    }
+    T.addPave({ ax: x - nx * 5, az: z - nz * 5, bx: x + nx * 4, bz: z + nz * 4, w: 4 }); // the passage's paving, joining the lane inside the wall
+    for (let d = 4; d <= 16; d += 4) ctx.g.world.chunks.reserve(x + nx * d, z + nz * d, 3.5); // no wild tree or rock in the way out
+    exits.push(q.a);
+    (S.exits ||= []).push({ x, z, ux: nx, uz: nz, ang: q.a });
+  };
+  const notes = S.exitNotes = [];
+  const need = S.big === 3 ? 2 : 1;
+  for (const [side, a0] of EXIT_SIDES) {
+    let n = exits.filter((e) => Math.abs(wrapA(e - a0)) <= Math.PI / 4).length;
+    while (n < need) {
+      // first near the side's own direction, then anywhere in its quarter
+      const q = find(a0, Math.PI / 8) || find(a0, Math.PI / 4);
+      if (!q) { notes.push(side + (n ? ': one way out only' : ': closed (sea, cliff or no clear way)')); break; }
+      cut(q); n++; notes.push(side + ': new gate');
+    }
+  }
+  // and where two ways out stand far apart, one between them
+  for (let k = 0; k < 4; k++) {
+    const s = exits.slice().sort((a, b) => a - b); let gap = 0, mid = 0;
+    for (let i = 0; i < s.length; i++) { const a = s[i], b = i + 1 < s.length ? s[i + 1] : s[0] + TAU; if (b - a > gap) { gap = b - a; mid = a + (b - a) / 2; } }
+    if (gap < 110 * Math.PI / 180) break;
+    const q = find(wrapA(mid), gap / 2 - 25 * Math.PI / 180); if (!q) break;
+    cut(q); notes.push('gap ' + Math.round(gap * 180 / Math.PI) + ': new gate');
+  }
+}
 function planHigh(ctx, S, gates, canal, keep, seed, tint) {
   const mode = S.plan.acro; if (!mode || S.home) return;
   const R = PR.rng(hashStr(S.id) + 91), cx = S.cx, cz = S.cz, big = mode === 'rock';
