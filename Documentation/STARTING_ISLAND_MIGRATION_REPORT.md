@@ -53,7 +53,7 @@ is built on it, and no map shows it.
 - The statue, Kleon and the tutorial.
 - All props: `props.js`, `citykit.js`.
 - The halls' masters (`jobcast.js PEOPLE`; the island uses copies under `si_*` keys).
-- The Temple of the Four Paths by Elaia (`jobtour.js`) and the four halls.
+- The Temple of the Four Paths by Elaia (`jobtour.js`) and the four halls. (Roy 09.11: the temple was later removed from the big map; `jobtour.js` keeps the skills reel.)
 - `remotefx.js`, `heroes.js makeHero`, `makeDummy`.
 - Nothing was deleted.
 

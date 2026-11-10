@@ -1,192 +1,32 @@
-// BETA ONLINE JOBS (Roy 3.11): "At level 1, with the village's people, all the job NPCs already stand together in a nice temple;
-// you walk to each, he tells you about the job and shows a small video of it with its skills. No choosing yet, only for the
-// SHOW. At level 10 you go and choose." ONLINE ONLY: jobplaces.js installs it (nothing of it exists in the campaign).
-//   the temple   the Temple of the Four Paths, an open round colonnade just outside Elaia (the flattest dry spot ~130 m from its
-//                square), its front toward the town: steps, 14 columns and an architrave, a flame of four colours on the altar
-//                (one a job), four banners with their emblems, the four masters on their daises (the same four as the halls:
-//                Hippolyta, Atalanta, Autolycus, Damnameneus (keys kallimachos .. circe), made again as tour_<job> so the halls' own people stay where they are)
-//   the talk     from level 1: the master tells of his job (3 short lines), then "see the skills": a small looping reel in a
-//                window (canvas 2D, no files): the job's first-tier skills one after the other, each with its own icon, name,
-//                words, level and a little act of its effect (a cut, a thrust, a shot, a bolt, a ring...) in the skill's colour
-//   no effect    no choosing, no stats, no quest: the visits are kept in g.flags.jp.tour, and once all four masters were
-//                seen a small line says the choice waits at level 10 (Chiron, the masters' halls: jobplaces.js)
-import * as THREE from '../three.module.min.js';
-import * as T from '../terrain.js';
+// BETA ONLINE JOBS (Roy 3.11): "At level 1 ... all the job NPCs already stand together in a nice temple; you walk to each, he
+// tells you about the job and shows a small video of it with its skills." Roy 09.11 removed that Temple of the Four Paths from
+// the big map by Elaia (the four masters stand together on the starting island only; on the big map each keeps her own village).
+// What stays here is the reel, used by the starting island's master demo (startisle/masterdemo.js reelOf) and the skill tree's
+// preview (skillsv2/treeview.js drawAct):
+//   the reel     a small looping reel in a window (canvas 2D, no files): the job's first-tier skills one after the other, each
+//                with its own icon, name, words, level and a little act of its effect (a cut, a thrust, a shot, a bolt, a ring...)
+//                in the skill's colour (showSkills)
 import { L } from '../text.js';
-import { t, UI } from '../i18n.js';
+import { t } from '../i18n.js';
 import { audio } from '../audio.js';
-import { box, cyl, tcyl, ball, cone } from '../models.js';
 import { SKILLS, iconFor } from '../weapons.js';
-import { PEOPLE } from './jobcast.js';
-import { addAnchor } from './levels.js';
 import { T1 } from './jobt1data.js';
 import { JOB_SKILLS } from './jobskills.js';
-import * as PR from '../props.js';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const sfx = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const TOUR_JOBS = ['warrior', 'archer', 'rogue', 'mage'];
-export const TOUR = { id: 'jobtour', pad: 16, r: 34, clear: 26, name: L('מקדש ארבע הדרכים', 'Temple of the Four Paths', 'Templo de los Cuatro Caminos'), sub: L('המדריכים של כל הדרכים, ביחד', 'The masters of every path, together', 'Los maestros de cada camino, juntos'), mk: 'jobtour' };
 const COLOR = { warrior: '#9e1b1b', archer: '#3f6b3a', rogue: '#6a4a8a', mage: '#7a4ad8' };
-const FIRE = { warrior: ['#ff3a1a', '#ff8a2e', '#fff2a8'], archer: ['#2fe060', '#a8ffb0', '#ffffff'], rogue: ['#a85cff', '#d8a8ff', '#ffffff'], mage: ['#3a98ff', '#a8e0ff', '#ffffff'] };
-const RING = 6.3, COLR = 9.4, FACE = [-54, -18, 18, 54].map((a) => (180 + a) * PI / 180); // the masters' circle, the columns', their angles from the front (+z local)
 
 // ------------------------------------------------------------------------------------------- the words
-const TELL = {
-  warrior: [
-    L('נפלתי בשדה מרתון, כשהבאתי את האמזונות שלי לאטיקה, ומעולם לא עזבתי אותו. לוחם עומד מקדימה, כדי שהאחרים יוכלו לעמוד מאחוריו.', "I fell on the plain of Marathon, when I brought my Amazons into Attica, and never left it. A warrior stands in front, so that the others can stand behind.", 'Caí en la llanura de Maratón, cuando traje a mis amazonas al Ática, y nunca me fui. El guerrero se planta delante, para que los demás puedan plantarse detrás.'),
-    L('חנית, חרב, גרזן ומגן. הכוח מכה, והאומץ מחזיק. כשהקו מתכופף, אני במקום שבו הוא מתכופף.', 'Spear, sword, axe and shield. Strength strikes, courage holds. When the line bends, I am where it bends.', 'Lanza, espada, hacha y escudo. La fuerza golpea, el valor aguanta. Cuando la línea se dobla, yo estoy donde se dobla.'),
-    L('הסתכלי. כך נראה הדף הראשון של ההופליט.', "Watch. This is the first page of the Hoplite.", 'Mira. Esta es la primera página del hoplita.'),
-  ],
-  archer: [
-    L('אף אחד לא עוקף אותי בריצה, ושום דבר לא בורח מהחץ שלי. קשתית מנצחת בקרב עוד לפני שהוא מתחיל.', 'Nobody outruns me, and nothing outruns my arrow. An archer wins the fight before it begins.', 'Nadie me alcanza corriendo, y nada escapa a mi flecha. Una arquera gana la pelea antes de que empiece.'),
-    L('זריזות ועין חדה: DEX מכוון ו־STR מותח. מסמנים את החשוב באמת, ומדללים את העדר מרחוק.', 'Quickness and a sharp eye: DEX aims, STR draws. Mark the one that matters, then thin the herd from afar.', 'Rapidez y buen ojo: la DES apunta, la FUE tensa. Marca al que importa y aclara la manada desde lejos.'),
-    L('הסתכלי על הצייד.', 'Watch the Hunter.', 'Mira a la cazadora.'),
-  ],
-  rogue: [
-    L('מצאת את המשפחה עוד לפני שנגנבת. זה מבטיח.', 'You found the family before you were even robbed. That is promising.', 'Has encontrado a la familia antes de que te roben. Prometedor.'),
-    L('מזל וידיים מהירות: LUK מכה ומתחמק, DEX מחזיק את הלהב. נוכלת אף פעם לא נמצאת איפה שהמכה נוחתת.', 'Luck and quick hands: LUK strikes and dodges, DEX holds the blade. A rogue is never where the blow lands.', 'Suerte y manos rápidas: la SUE golpea y esquiva, la DES empuña la hoja. Una pícara nunca está donde cae el golpe.'),
-    L('תסתכלי על הידיים שלי. או לא, ותשמרי על הארנק.', 'Keep your eyes on my hands. Or do not, and keep your purse.', 'Mira mis manos. O no, y cuida tu bolsa.'),
-  ],
-  mage: [
-    L('להקטה שלוש דרכים ושלושה פנים. אשפית לא מנפנפת על העולם: היא מבקשת ממנו להשתנות.', 'Hecate keeps three roads and three faces. A mage does not swing at the world: she asks it to change.', 'Hécate guarda tres caminos y tres rostros. Una maga no golpea al mundo: le pide que cambie.'),
-    L('תבונה ומזל: INT מעצב את הכישוף ו־LUK מעקם את הסיכויים. אש, קרח וברק, ובהמשך גם דרכו של אסקלפיוס המרפא.', 'Wisdom and luck: INT shapes the spell, LUK bends the odds. Fire, frost and lightning, and later the healer\'s way of Asclepius.', 'Sabiduría y suerte: la INT da forma al hechizo, la SUE tuerce las probabilidades. Fuego, escarcha y rayo, y más tarde el camino sanador de Asclepio.'),
-    L('הסתכלי על המילים הראשונות של האומנות.', 'Watch the first words of the craft.', 'Mira las primeras palabras del arte.'),
-  ],
-};
-const BYE = L('וזה רק הדף הראשון. ברמה 10 תבואי להיכל שלי ותבחרי מי שתהיי. עד אז, תסתכלי גם אצל האחרים.', 'And that is only the first page. At level 10 come to my hall and choose what you will become. Until then, look at the others too.', 'Y eso es solo la primera página. A nivel 10 ven a mi sala y elige en qué te convertirás. Hasta entonces, mira también a los demás.');
 const TX = {
-  ask: L('מה תרצי?', 'What would you like?', '¿Qué deseas?'),
-  see: L('לראות את הסקילים', 'See the skills', 'Ver las habilidades'),
-  bye: L('להתראות', 'Goodbye', 'Hasta luego'),
-  again: L('לראות שוב', 'See them again', 'Verlos otra vez'),
   sub: L('הצצה לדף הראשון. רק להצגה: אין צורך לבחור עכשיו.', 'A glimpse of the first page. Just a show: no need to choose now.', 'Un vistazo a la primera página. Solo una muestra: no hay que elegir ahora.'),
   foot: L('הבחירה, בהיכל של המדריך, ברמה 10.', "The choice is made at the master's hall, at level 10.", 'La elección se hace en la sala del maestro, a nivel 10.'),
   lvl: L('רמת מקצוע', 'Job level', 'Nivel de clase'),
   close: L('סגירה', 'Close', 'Cerrar'),
-  all: L('פגשת את ארבעת המדריכים. ברמה 10 תבחרי דרך, בהיכל של זה שתבחרי.', 'You have met all four masters. At level 10 you choose your path, at the hall of the one you pick.', 'Has conocido a los cuatro maestros. A nivel 10 eliges camino, en la sala del que elijas.'),
-  pad: L('מקדש ארבע הדרכים', 'Temple of the Four Paths', 'Templo de los Cuatro Caminos'),
 };
-// the masters of the temple: the halls' four, made again under their own keys (the halls' people stay in their halls)
-for (const [job, src] of [['warrior', 'kallimachos'], ['archer', 'atalanta'], ['rogue', 'autolycus'], ['mage', 'circe']]) PEOPLE['tour_' + job] = { ...PEOPLE[src], role: 'tour_master', job, shifts: false };
-
-// ------------------------------------------------------------------------------------------- the site
-const flat = (x, z, r) => { const c = T.heightAt(x, z); let lo = c, hi = c; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, h = T.heightAt(x + Math.cos(a) * r, z + Math.sin(a) * r); lo = Math.min(lo, h); hi = Math.max(hi, h); } return hi - lo; };
-// the flattest dry spot ~130 m from Elaia's square (siteSpot: jobplaces.js), before the land streams in
-export function installTourSite(g, siteSpot) {
-  const W = g.world, E = T.PLACES.elaia; if (!E) return null;
-  let best = null, bs = Infinity;
-  for (let k = 0; k < 16; k++) {
-    const a = k / 16 * TAU, s = siteSpot({ x: E.x + Math.cos(a) * 130, z: E.z + Math.sin(a) * 130, pad: TOUR.pad });
-    const d = Math.hypot(s.x - E.x, s.z - E.z); if (d < 105 || d > 190) continue;
-    const sc = flat(s.x, s.z, TOUR.pad * .8) + Math.abs(d - 130) * .02; if (sc < bs) { bs = sc; best = s; }
-  }
-  const s = best || siteSpot({ x: E.x + 130, z: E.z, pad: TOUR.pad });
-  TOUR.x = s.x; TOUR.z = s.z; TOUR.y = Math.max(1.6, T.heightAt(s.x, s.z));
-  TOUR.ry = Math.atan2(E.x - s.x, E.z - s.z); // the front looks at Elaia
-  T.addFlat(TOUR.x, TOUR.z, TOUR.pad, 16, TOUR.y);
-  W.chunks.reserve(TOUR.x, TOUR.z, TOUR.clear);
-  g.claims.push({ x: TOUR.x, z: TOUR.z, r: TOUR.clear + 6 });
-  TOUR.place = { id: TOUR.id, u: TOUR.x / T.HALF, v: TOUR.z / T.HALF, x: TOUR.x, z: TOUR.z, kind: 'landmark', r: TOUR.r, name: TOUR.name, sub: TOUR.sub, mk: TOUR.mk };
-  T.PLACES[TOUR.id] ||= TOUR.place;
-  addAnchor(TOUR.id, 4); // (Elaia's own level: the place does not change the area's levels)
-  UI.mk[TOUR.mk] ||= TOUR.name;
-  return TOUR;
-}
-const C0 = () => Math.cos(TOUR.ry), S0 = () => Math.sin(TOUR.ry);
-export const toWorld = (lx, lz) => ({ x: TOUR.x + lx * C0() + lz * S0(), z: TOUR.z - lx * S0() + lz * C0() });
-// where the four masters stand (the circle behind the altar), in order
-export const masterSpot = (job) => { const a = FACE[TOUR_JOBS.indexOf(job)]; return toWorld(Math.sin(a) * RING, Math.cos(a) * RING); };
-
-// ------------------------------------------------------------------------------------------- the temple
-export function buildTemple(g) {
-  const root = new THREE.Group(), stat = new THREE.Group(), dyn = new THREE.Group(); root.name = 'jobtour'; root.add(stat); root.add(dyn);
-  const tp = new THREE.Group(); tp.position.set(TOUR.x, TOUR.y, TOUR.z); tp.rotation.y = TOUR.ry; stat.add(tp);
-  const cols = [], lamps = [], fires = [], R = PR.rng(31);
-  const M1 = '#e8e2d2', M2 = '#ddd5c0', M3 = '#cfc6ae', GOLD = '#d9a83a', Y0 = .75;
-  // the steps and the floor: three marble rings, a gold ring, the daises
-  cyl(tp, 12.4, .25, M3, 0, .125, 0, 28); cyl(tp, 11.6, .25, M2, 0, .375, 0, 28); cyl(tp, 10.8, .25, M1, 0, .625, 0, 28);
-  cyl(tp, 7.6, .03, GOLD, 0, Y0 + .015, 0, 28); cyl(tp, 7.3, .04, '#efe9da', 0, Y0 + .02, 0, 28);
-  box(tp, 6, .25, 1.4, M2, 0, .125, 12.9); box(tp, 5, .25, 1.2, M1, 0, .375, 12.3); // the way in
-  // the columns: a ring of 14 with the entrance left open, and the architrave over them
-  for (let i = 0; i < 14; i++) {
-    const a = (i + .5) / 14 * TAU, x = Math.sin(a) * COLR, z = Math.cos(a) * COLR;
-    if (Math.abs(Math.atan2(x, z)) < .26) continue; // (the two beside the front are the gap)
-    box(tp, 1.1, .3, 1.1, M3, x, Y0 + .15, z); tcyl(tp, .34, .42, 4.4, M1, x, Y0 + 2.5, z, 10); box(tp, 1.15, .3, 1.15, M2, x, Y0 + 4.85, z);
-    const w = toWorld(x, z); cols.push({ type: 'circle', x: w.x, z: w.z, r: .55 });
-  }
-  const all = []; for (let i = 0; i < 14; i++) { const a = (i + .5) / 14 * TAU; all.push([Math.sin(a) * COLR, Math.cos(a) * COLR]); }
-  for (let i = 0; i < 14; i++) {
-    const [x0, z0] = all[i], [x1, z1] = all[(i + 1) % 14], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, len = Math.hypot(x1 - x0, z1 - z0) + .5, ang = Math.atan2(x1 - x0, z1 - z0);
-    const b = box(tp, .95, .5, len, M1, mx, Y0 + 5.25, mz); b.rotation.y = ang;
-    const c = box(tp, 1.1, .14, len + .1, M2, mx, Y0 + 5.6, mz); c.rotation.y = ang;
-    const gd = box(tp, .12, .1, len, GOLD, mx + Math.sin(ang + PI / 2) * .53, Y0 + 5.3, mz + Math.cos(ang + PI / 2) * .53); gd.rotation.y = ang;
-    if (i % 2 === 0) { const a = cone(tp, .26, .6, GOLD, mx * 1.04, Y0 + 5.95, mz * 1.04, 4); a.rotation.y = ang; } // (acroteria)
-  }
-  // the banners and emblems of the four paths, the daises, the masters' fires
-  TOUR_JOBS.forEach((job, i) => {
-    const a = FACE[i], sx = Math.sin(a), cz = Math.cos(a), col = COLOR[job];
-    const bn = new THREE.Group(); bn.position.set(sx * (COLR - .6), Y0 + 3.3, cz * (COLR - .6)); bn.rotation.y = a; tp.add(bn);
-    box(bn, 2.3, 3.0, .08, col, 0, 0, 0); box(bn, 2.4, .14, .12, GOLD, 0, 1.5, 0); box(bn, 2.4, .14, .12, GOLD, 0, -1.5, 0);
-    for (let k = 0; k < 6; k++) box(bn, .08, .35, .05, GOLD, -1.0 + k * .4, -1.75, 0);
-    emblem(bn, job);
-    cyl(tp, 1.4, .05, GOLD, sx * RING, Y0 + .03, cz * RING, 16); cyl(tp, 1.25, .08, col, sx * RING, Y0 + .06, cz * RING, 16);
-  });
-  // the altar: a drum of marble with a bowl of four flames, one a path's
-  const al = new THREE.Group(); al.position.set(0, Y0, 0); tp.add(al);
-  cyl(al, 1.5, .5, M3, 0, .25, 0, 16); cyl(al, 1.1, .6, M1, 0, .8, 0, 16); tcyl(al, 1.35, .8, .5, GOLD, 0, 1.35, 0, 16); cyl(al, 1.25, .04, '#2a1a10', 0, 1.62, 0, 16);
-  const wa = toWorld(0, 0); cols.push({ type: 'circle', x: wa.x, z: wa.z, r: 1.6 });
-  const fire = (par, x, y, z, s, C, lamp) => {
-    const f = new THREE.Group(); f.position.set(x, y, z); par.add(f);
-    const a = cone(f, .16 * s, .5 * s, C[0], 0, .25 * s, 0, 6, { basic: true, noShadow: true }), b = cone(f, .1 * s, .36 * s, C[1], .02 * s, .2 * s, 0, 5, { basic: true, noShadow: true }), c = cone(f, .05 * s, .22 * s, C[2], 0, .14 * s, 0, 4, { basic: true, noShadow: true });
-    fires.push({ a, b, c, ph: R() * 9 });
-    if (lamp) { const w = toWorld(x + (par.position?.x || 0), z + (par.position?.z || 0)); lamps.push({ x: w.x, y: TOUR.y + y + (par.position?.y || 0) + .5, z: w.z, color: lamp, r: 15, i: 2.4, flicker: true }); }
-  };
-  dyn.position.set(TOUR.x, TOUR.y, TOUR.z); dyn.rotation.y = TOUR.ry;
-  const da = new THREE.Group(); da.position.set(0, Y0, 0); dyn.add(da);
-  TOUR_JOBS.forEach((job, i) => { const a = i / 4 * TAU + .4; fire(da, Math.cos(a) * .55, 1.66, Math.sin(a) * .55, 1.2, FIRE[job], i === 0 ? '#ffc880' : null); });
-  // the two braziers of the way in, the cypresses outside, laurels
-  for (const sx of [-1, 1]) {
-    const bz = new THREE.Group(); bz.position.set(sx * 3.6, Y0 + .12, 11.2); dyn.add(bz);
-    for (let k = 0; k < 3; k++) { const a = k / 3 * TAU, l = tcyl(bz, .03, .03, 1.2, '#3a3640', Math.cos(a) * .2, .6, Math.sin(a) * .2, 4); l.rotation.z = Math.cos(a) * .15; l.rotation.x = Math.sin(a) * .15; }
-    cyl(bz, .3, .12, '#4a4650', 0, 1.2, 0, 10); fire(bz, 0, 1.26, 0, 1.1, ['#ff6a1a', '#ffb02e', '#fff2a8'], '#ff9a4a');
-  }
-  for (const [ang, d, h] of [[-.55, 15.5, 7], [.55, 15.5, 7.4], [2.3, 15.8, 6.4], [-2.3, 15.8, 6.8], [PI, 16.2, 7.6], [1.2, 16, 5.6], [-1.2, 16, 5.8]]) {
-    const x = Math.sin(ang) * d, z = Math.cos(ang) * d, gy = g.world.ground(toWorld(x, z).x, toWorld(x, z).z) - TOUR.y;
-    tcyl(tp, .1, .16, 1.2, '#4a3220', x, gy + .6, z, 5); cone(tp, 1.0, h, '#2f5a36', x, gy + 1.1 + h / 2, z, 7); cone(tp, .7, h * .6, '#3c6e42', x + .08, gy + 1.6 + h * .4, z, 7);
-  }
-  PR.bake(stat, { keepGeo: true });
-  let tt = 0;
-  return {
-    root, colliders: cols, lamps,
-    update: (dt) => { tt += dt; for (const f of fires) { const k = Math.sin(tt * 13 + f.ph) * .12 + Math.sin(tt * 7.3 + f.ph * 2) * .08; f.a.scale.set(1 + k, 1 + k * 1.6, 1 + k); f.b.scale.set(1 - k, 1 + k, 1 - k); f.c.rotation.y = tt * 3; } },
-    dispose: () => {},
-  };
-}
-// the emblem of each path on its banner: a shield (warrior), a bow (archer), crossed daggers (rogue), a crescent and a star (mage)
-function emblem(bn, job) {
-  const G = '#e8c25a', z = -.09;
-  if (job === 'warrior') { const s = cyl(bn, .75, .06, G, 0, .2, z, 16); s.rotation.x = PI / 2; const s2 = cyl(bn, .58, .08, COLOR.warrior, 0, .2, z - .02, 16); s2.rotation.x = PI / 2; const b = ball(bn, .16, G, 0, .2, z - .08, 1); b.scale.z = .5; }
-  else if (job === 'archer') { const m = new THREE.Mesh(new THREE.TorusGeometry(.8, .06, 5, 18, PI), new THREE.MeshToonMaterial({ color: G })); m.position.set(0, .2, z); m.rotation.z = -PI / 2; bn.add(m); box(bn, .03, 1.6, .03, '#efe6d6', .02, .2, z); box(bn, .04, 1.5, .04, '#c8a878', -.8, .2, z - .04).rotation.z = 0; }
-  else if (job === 'rogue') { for (const sx of [-1, 1]) { const d = new THREE.Group(); d.position.set(0, .2, z); d.rotation.z = sx * .7; bn.add(d); box(d, .1, 1.5, .04, '#d8dce4', 0, .1, 0); box(d, .4, .1, .06, G, 0, -.55, 0); } }
-  else { const m = new THREE.Mesh(new THREE.TorusGeometry(.7, .09, 6, 20, PI * 1.35), new THREE.MeshToonMaterial({ color: '#e0d8ff' })); m.position.set(-.1, .2, z); m.rotation.z = PI * .8; bn.add(m); ball(bn, .17, '#fff6c8', .35, .35, z - .04, 1); }
-}
-
-// ------------------------------------------------------------------------------------------- the talk
-export async function tourTalk(g, ui, p) {
-  const S = g.S, job = p.def.job, key = p.key, F = (g.flags.jp ||= {}), seen = (F.tour ||= {});
-  const first = !seen[job];
-  if (first) await S.talk(TELL[job].map((l) => [key, l]));
-  else await S.say(key, TELL[job][2]);
-  seen[job] = 1;
-  const c = await S.choose(key, TX.ask, [seen[job + '_shown'] ? TX.again : TX.see, TX.bye]);
-  if (c === 0) { await showSkills(g, ui, job); seen[job + '_shown'] = 1; await S.say(key, BYE); }
-  if (TOUR_JOBS.every((j) => seen[j]) && !seen.all) { seen.all = 1; ui?.toast?.(t(TX.all), 7000); }
-  g.autosave?.();
-}
-
 // ------------------------------------------------------------------------------------------- the reel
 let styled = false;
 function addStyle() {

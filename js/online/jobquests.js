@@ -1,7 +1,7 @@
 // BETA ONLINE JOBS, phase 3 (Roy's jobs spec, SerpentsOath_Jobs.md 14.1, 15.1, 15.6, 15.8): Chiron, the quests of the jobs and
 // the three new step kinds (15: "trial, sneak, job"). ONLINE ONLY: jobplaces.js installs it, only online (main.js).
 //   q_four_paths   (15.1, level 8, Chiron in Elaia) talk to Chiron · swear a first oath (job) -> Water of Lethe (Roy 3.11: the old
-//                  "visit a hall" step is gone: from level 1 the four masters stand together in Elaia's Temple of the Four Paths, jobtour.js)
+//                  "visit a hall" step is gone: from level 1 the four masters stood together in Elaia's Temple of the Four Paths, jobtour.js; removed from the big map 09.11)
 //                  (the server: claim_quest_lethe, once a character), 2 healing draughts, 2 nectars (the mana draught), drachmas
 //   q_second_oath  (15.1, level 30, Chiron in the first job's hall) talk to Chiron · pass another hall's trial -> the second job
 //   q_oath_<job>   (15.6) the trials: warrior a `trial` (three Spartoi rise by Thebes, in time), archer kill 15 Stymphalian

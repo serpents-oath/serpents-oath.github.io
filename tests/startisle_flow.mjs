@@ -85,7 +85,7 @@ ok('its roads are laid (and kept off the painted mainland map)', mp.roads >= 3, 
 
 // ---- 3. the masters and their trailers
 const ms = await page.evaluate(() => { const SI = __g.startIsle; return SI.folk.list.filter((p) => p.key.startsWith('si_') && p.def.role === 'isle_master').map((p) => ({ key: p.key, d: Math.hypot(p.x - SI.circle.x, p.z - SI.circle.z) })); });
-ok('the four masters stand on their daises in the Circle', ms.length === 4 && ms.every((m) => Math.abs(m.d - 7.2) < .3), ms);
+ok('the four masters stand on their daises in the Circle', ms.length === 4 && ms.every((m) => Math.abs(m.d - 8) < .3), ms);
 const MASTERS = ['kallimachos', 'atalanta', 'autolycus', 'circe'];
 for (const [i, key] of MASTERS.entries()) {
   await page.evaluate((key) => { const p = __g.startIsle.folk.list.find((q) => q.key === 'si_' + key); __g.teleport(p.x + (__g.startIsle.circle.x - p.x) * .3, p.z + (__g.startIsle.circle.z - p.z) * .3); }, key);

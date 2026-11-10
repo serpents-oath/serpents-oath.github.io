@@ -54,7 +54,7 @@ const ms = await page.evaluate(async () => {
   return { keys: list.map((p) => p.key).sort(), d: list.map((p) => Math.round(Math.hypot(p.x - SI.circle.x, p.z - SI.circle.z) * 10) / 10), dais: Object.keys(DAIS).sort(), gaps, mastersN: MASTERS.length, reel, title: q.title.en, offer: q.offer.en, step: q.steps[0].text.en, all: TX.mastersAll.en, metN: TX.metN(2).en, tip: GX.circle().en, sub: (await import('/js/online/startisle/content.js')).NAMES_SI.circleSub.en };
 });
 ok('four masters stand in the Circle: warrior, archer, rogue and one mage (Circe); no Iaso', ms.keys.join() === 'si_atalanta,si_autolycus,si_circe,si_kallimachos' && ms.mastersN === 4 && ms.dais.join() === 'atalanta,autolycus,circe,kallimachos', ms.keys);
-ok('on the ring, evenly spaced: 90 degrees apart', ms.d.every((d) => Math.abs(d - 7.2) < .3) && ms.gaps.every((x) => Math.abs(x - 90) < 2), { d: ms.d, gaps: ms.gaps });
+ok('on the ring, evenly spaced: 90 degrees apart', ms.d.every((d) => Math.abs(d - 8) < .3) && ms.gaps.every((x) => Math.abs(x - 90) < 2), { d: ms.d, gaps: ms.gaps });
 ok("Circe's reel is the mage's whole first page: a Hecate spell and the heal among it, the basic attack first", ms.reel[0] === '__basic' && ms.reel.includes('heal') && ms.reel.length >= 4, ms.reel);
 ok("the quest 'Four Paths' and every text of it count four (title, offer, step, the Circle's name, Kleon's words, the tip)", /^Four Paths$/.test(ms.title) && /Four masters/.test(ms.offer) && /four masters/.test(ms.step) && /all four/.test(ms.all) && /2 of 4/.test(ms.metN) && /Four/.test(ms.sub) && /Four .*masters.*warrior, archer, rogue and mage/.test(ms.tip.replace(/<[^>]+>/g, '')), ms);
 // meeting the four moves the quest on (the demonstration itself: tests/startisle_flow.mjs)
