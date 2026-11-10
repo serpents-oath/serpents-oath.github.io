@@ -23,10 +23,15 @@
 //    (the profile's sig is unique). A big hit plays the strong version. It replaces sound.js's family 'hurt' voice
 //    (SoundDirector.enemyHurt) while it is on; the weapon's impact (Enemy.hitSound) still plays under it as before.
 //
+// 3. feel62 (Roy 09.11, "combat more fun"): THE RECOIL. Every blow that lands (not only a big one) knocks the struck MODEL back a few cm
+//    along the blow and tips it, for RECOIL.dur (js/combatfeel.js: light / heavy / finisher / crit, a boss or a tall body less), laid on
+//    the same root layer (with the flinch when both run). Visual only: its position, AI and online sync are untouched. combatJuice
+//    'low' halves it, 'off' leaves it out.
 // THE SWITCH: HITREACT_IN says which games have it (the campaign, BETA ONLINE). It is the only mode check.
 import { audio, addSfx } from './audio.js';
 import * as AD from './audiodata.js';
 import { gameMode } from './mode.js';
+import { RECOIL, recoilDist, juiceK } from './combatfeel.js'; // feel62 (Roy 09.11): every blow that lands knocks the model back a little
 
 // ---------------------------------------------------------------- the switch (the one place the mode is decided)
 export const HITREACT_IN = { campaign: true, online: true };
@@ -268,6 +273,11 @@ export class HitReact {
         if (plan === 'construct') this.jolt(e);
       } else this.stats.held++;
     }
+    // feel62 (combatfeel.js RECOIL): every blow that lands, big or not, knocks its MODEL back a few cm and tips it for a fifth of a
+    // second (the root layer below; its position, AI and online sync are untouched); a boss or a giant barely, a tall body less
+    { const jk = juiceK(); if (jk > 0) { const ht = (e.T?.height || 2) * (e.elite ? 1.25 : 1), size = Math.min(1, RECOIL.sizeRef / Math.max(.4, ht));
+      const d = recoilDist(o) * jk * (isBoss(e) || e.T?.heavy || e.giant ? RECOIL.bossK : 1) * (ht > RECOIL.sizeRef ? size : 1);
+      H.rc = d; H.rcT = 0; H.rcA = from ? Math.atan2(e.pos.x - from.x, e.pos.z - from.z) : e.facing + Math.PI; } }
     this.sound(e, big || react || knockBlow, H, now, react || knockBlow);
     this.log.push({ type: e.type, frac: +frac.toFixed(4), big, react, n: H.n }); if (this.log.length > 40) this.log.shift();
     return react;
@@ -311,23 +321,26 @@ export class HitReact {
     if (!this.on) return;
     const t0 = performance.now(); let n = 0;
     for (const e of list) {
-      const H = e._hr; if (!H || !H.on) continue;
-      if (e.dead || !e.rig?.root) { H.on = false; H.s = null; continue; }
-      if (this.freeze == null) H.t += dt;
-      const u = this.freeze ?? H.t / H.dur;
-      if (u >= 1) { H.on = false; continue; }
-      this.apply(e, H, u); n++;
+      const H = e._hr; if (!H || !(H.on || H.rc > 0)) continue;
+      if (e.dead || !e.rig?.root) { H.on = false; H.rc = 0; H.s = null; continue; }
+      let u = -1;
+      if (H.on) { if (this.freeze == null) H.t += dt; u = this.freeze ?? H.t / H.dur; if (u >= 1) { H.on = false; u = -1; } }
+      let rc = 0; // feel62: the recoil, laid on with (or without) the big hit's reaction
+      if (H.rc > 0) { H.rcT += dt; const v = H.rcT / RECOIL.dur; if (v >= 1) H.rc = 0; else rc = H.rc * (v < RECOIL.rise ? Math.sin(Math.PI * .5 * v / RECOIL.rise) : .5 + .5 * Math.cos(Math.PI * (v - RECOIL.rise) / (1 - RECOIL.rise))); }
+      if (u < 0 && !(rc > 0)) continue;
+      this.apply(e, H, u, rc); n++;
     }
     this.stats.ms += performance.now() - t0; this.stats.frames++;
     return n;
   }
   windK(e) { return WIND.has(e.state) || e.feat?.ph === 'wind' || e.mabS?.ph === 'wind' || (e.act && e.act.ph === 'wind') ? .5 : 1; }
   // the layer: the plan's offsets, in its own frame, on the root (taken off by restore before the next update)
-  apply(e, H, u) {
-    const r = e.rig.root, Pl = PLANS[H.plan], o = (this._o ||= {});
+  apply(e, H, u, rc = 0) {
+    const r = e.rig.root, o = (this._o ||= {});
     o.pitch = o.roll = o.yaw = o.lift = o.back = 0; o.sx = o.sy = o.sz = 1; o.rear = 0;
-    const s = clamp((e.T.height || 2) * (e.elite ? 1.25 : 1), .4, 12) * .5;
-    Pl.fn(o, e, u, H.k * this.windK(e), s);
+    if (u >= 0) { const s = clamp((e.T.height || 2) * (e.elite ? 1.25 : 1), .4, 12) * .5; PLANS[H.plan].fn(o, e, u, H.k * this.windK(e), s); }
+    else H.ha = H.rcA; // (the recoil alone: pushed from its own blow's side)
+    if (rc > 0) { o.back += rc; o.pitch += rc * RECOIL.tilt; } // feel62: the recoil (H.rc m at its most)
     H.s = [r.position.x, r.position.y, r.position.z, r.rotation.x, r.rotation.y, r.rotation.z, r.scale.x, r.scale.y, r.scale.z, r.rotation.order];
     // the push in its own frame: px to its side, pz along its facing (-1: pushed straight back, a blow from in front)
     const rel = H.ha - r.rotation.y, px = Math.sin(rel), pz = Math.cos(rel);

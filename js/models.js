@@ -3088,27 +3088,58 @@ function xfApply(r, dt) {
 function spring(S, k, target, w, z, dt) {
   for (let n = Math.ceil(dt * 60), h = dt / n; n > 0; n--) { S[k + 'v'] += (w * w * (target - S[k]) - 2 * z * w * S[k + 'v']) * h; S[k] += S[k + 'v'] * h; }
 }
+// feel62 (Roy 09.11: "add a general breathing motion to the character: humans aren't just static"): at rest every humanoid (V, the other
+// players online, the townsfolk and every two-legged NPC that walks with the gait) breathes: the chest rises and falls, the shoulders
+// lift with it, the head nods a little against it, the weight shifts slowly from side to side, and now and then an idle fidget (a look
+// round, a roll of the shoulders, a bigger shift of the weight). Each figure has its own phase and pace (desynced); in a fight (V and the
+// heroes with a weapon out) the breath is quicker and deeper. It fades in and out over ~0.3 s (no pop): strong standing, BREATH.walk of
+// it walking, none while she strikes, blocks, rolls, casts, rides, sits, swims or hovers. A layer over the pose (r._undo, put back next
+// frame), so the animation under it runs as before; no new moving part (torso, head and arms move at rest already).
+export const BREATH = {
+  on: true, npc: true,
+  rate: 1.55,      // rad/s of the breath at rest (~4 s a breath), x RATE_FIGHT in a fight; each figure +-RATE_VAR of it
+  rateVar: .14, rateFight: 1.45, ampFight: 1.25,
+  chest: .045,     // rad, the chest's rise and fall (torso pitch)
+  shoulder: .014,  // m, the shoulders' lift (both arms' pivots)
+  head: .03,       // rad, the head's nod against the chest
+  sway: .035,      // rad, the slow side-to-side shift of the weight (chest roll), ~9 s a cycle
+  walk: .35,       // share of it while walking
+  fidget: [6, 14], // s between idle fidgets (at rest only)
+};
+let BSEQ = 0;
+const FIDGETS = [ // [seconds, head yaw, chest roll, shoulders' lift, chest yaw]
+  [1.8, .45, 0, 0, .08], [1.2, 0, .05, .03, 0], [2, -.3, -.06, 0, -.06],
+];
 function bodyDyn(r, dt, st, idle) {
   const G = r._gait, T = r.torso, Hd = r.head; if (!G || !r.kneeL || !T || !Hd || !(dt > 0)) return;
-  const D = r._bd ||= { v: 0, yaw: r.root.rotation.y, yr: 0, w: 0, wi: 0, t: Math.random() * 9, p: 0, pv: 0, b: 0, bv: 0, h: 0, hv: 0 };
+  const D = r._bd ||= (BSEQ++, { v: 0, yaw: r.root.rotation.y, yr: 0, w: 0, wi: 0, t: (BSEQ * 2.39996 + Math.random() * 1.2) / BREATH.rate, p: 0, pv: 0, b: 0, bv: 0, h: 0, hv: 0, rk: 1 + (((BSEQ * .618034 + Math.random() * .25) % 1) - .5) * 2 * BREATH.rateVar, ph: Math.random() * 6.283 + BSEQ * 1.7, fz: BREATH.fidget[0] + Math.random() * BREATH.fidget[1], fk: -1, fu: 0 }); // (each figure its own phase and pace: the breath's phase steps on by the golden angle (137.5 degrees) per figure, with a little jitter, so no two figures made one after the other breathe in step, whatever the random)
   const acc = clamp((G.v - D.v) / dt, -90, 90); D.v = G.v;
   const yaw = r.root.rotation.y, dy = wrap(yaw - D.yaw); D.yaw = yaw;
   D.yr += (clamp(dy / dt, -12, 12) - D.yr) * (1 - Math.exp(-dt * 12));
   const free = !st.ride && !st.sit && !st.kneel && !on(st.roll) && !st.skill && !st.dead && !st.drag && !r.hovering && !(st.slip > .05);
   const want = free && !on(st.attackT) && !st.block && !on(st.windup) && !on(st.drink) && !on(st.cheer) ? 1 : 0;
   D.w += (want - D.w) * (1 - Math.exp(-dt * 8));
-  D.wi += ((want && idle && r.isV ? 1 : 0) - D.wi) * (1 - Math.exp(-dt * 3));
+  const breathes = BREATH.on && (r.isV || BREATH.npc) && !st.swim;
+  D.wi += ((want && breathes ? idle ? 1 : st.moving ? BREATH.walk : 0 : 0) - D.wi) * (1 - Math.exp(-dt * 3.5));
   const sp = Math.abs(G.v);
   spring(D, 'p', clamp(acc * .005, -.1, .12) * (G.w > .01 || sp > .3 ? 1 : 0), 10, .45, dt); // lean into a start, back on a stop (and the rock forward after it)
   spring(D, 'b', clamp(-D.yr * Math.min(sp, 9) * .008, -.1, .1), 9, .7, dt); // banked into a turn, more the faster she goes
   spring(D, 'h', clamp(D.yr * .06, -.3, .3), 14, .8, dt); // the head leads a turn
   const w = D.w, wi = D.wi, gw = (G.w || 0) * (1 - (r.runK || 0)) * w;
   if (wi < .003 && (w < .003 || (gw < .003 && Math.abs(D.p) + Math.abs(D.b) + Math.abs(D.h) < .002))) return; // (standing still: nothing laid over, so whatever poses a figure after this frame keeps its say)
-  const U = r._undo ||= []; for (const o of [T, Hd]) if (!U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
+  const U = r._undo ||= []; for (const o of [T, Hd, r.armL, r.armR]) if (o && !U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
   const s = Math.sin(r.phase), c = Math.cos(r.phase); // the walk (the run turns hips and shoulders itself: runPose)
-  D.t += dt; const br = Math.sin(D.t * 1.55) * wi, sway = Math.sin(D.t * .73) * wi; // a breath every ~4 s, and a slow shift of her weight
-  T.rotation.x += D.p * w - br * .022; T.rotation.y += D.h * .3 * w - s * .12 * gw; T.rotation.z += D.b * w + c * .03 * gw + sway * .014;
-  Hd.rotation.x += -D.p * .55 * w + br * .012; Hd.rotation.y += D.h * .7 * w + s * .06 * gw; Hd.rotation.z += -D.b * .5 * w - sway * .01;
+  const fight = r.isV && !st.calm && !r.unarmed && !r._stowed, rk = D.rk * (fight ? BREATH.rateFight : 1), ak = fight ? BREATH.ampFight : 1;
+  D.t += dt * rk; const b0 = Math.sin(D.t * BREATH.rate), br = b0 * wi * ak, sway = Math.sin(D.t * .73 / rk + D.ph) * wi; // a breath every ~4 s, and a slow shift of the weight
+  const lift = (b0 * .5 + .5) * wi * ak; // (the shoulders only rise from where they hang)
+  // an idle fidget now and then (standing a while): a look round, a roll of the shoulders, a shift of the weight
+  let fy = 0, fr = 0, fs = 0, fty = 0;
+  if (D.fk >= 0) { const F = FIDGETS[D.fk]; D.fu += dt / F[0]; if (D.fu >= 1) { D.fk = -1; D.fz = BREATH.fidget[0] + Math.random() * BREATH.fidget[1]; } else { const e = Math.sin(Math.PI * D.fu) ** 2 * wi; fy = F[1] * e; fr = F[2] * e; fs = F[3] * e; fty = F[4] * e; } }
+  else if (wi > .9 && idle) { D.fz -= dt; if (D.fz <= 0) { D.fk = Math.floor(Math.random() * FIDGETS.length); D.fu = 0; } }
+  T.rotation.x += D.p * w - br * BREATH.chest; T.rotation.y += D.h * .3 * w - s * .12 * gw + fty; T.rotation.z += D.b * w + c * .03 * gw + sway * BREATH.sway + fr;
+  Hd.rotation.x += -D.p * .55 * w + br * BREATH.head; Hd.rotation.y += D.h * .7 * w + s * .06 * gw + fy; Hd.rotation.z += -D.b * .5 * w - sway * BREATH.sway * .6 - fr * .5;
+  const sh = lift * BREATH.shoulder + fs; if (sh > 0 && r.armL && r.armR) { r.armL.position.y += sh; r.armR.position.y += sh; }
+  D.amp = br * BREATH.chest; // (tests: the chest's breath this frame, rad)
 }
 function animateQuad(r, dt, st) {
   r.phase += dt * (st.moving ? 14 : 2);
@@ -3249,19 +3280,35 @@ function sampleKeys(keys, t) {
 // her on over the blow and lets the hips run on, easing out. Only amplitudes change: every key keeps its time, so the blow (the move's hit
 // frames, entities.js STYLE) lands on the same frame as before and the damage window is untouched. A bow keeps its arms (bowDraw's line of the shot,
 // the arrow leaves at DRAW's fraction); only its body is played bigger.
-export const DRAMA = { on: true, y: 1.2, p: 1.3, rz: .12, dr: 1.5, hz: 1.4, fb: 1.3, j: 1.4, hand: 1.08, dir: 1.05, wind: .06, windDr: .04, through: .04, throughHz: .02 };
+// feel62 (Roy 09.11, again: "the whole arm must really move"; combat57's factors read as SUBTLE from the game camera, which looks down on her
+// from high above, where a chest pitch or a hip drop barely shows and what reads is the figure TURNING and the weapon SWEEPING round her):
+// the factors are raised (shoulder turn x1.45, hands x1.22, the weapon's line x1.12, hips and feet further) and a WHOLE-BODY COIL is added: the
+// body (r.body: hips, legs and all) turns with the shoulder line, a share `coil` of how far the keys turn it from the rest, so the whole figure
+// winds up against the blow and unwinds through it, seen from above as a twist of the silhouette and a wider sweep of the blade. The wind-up
+// (the weight rocking back) and the follow-through (pitched on over the blow, the hips running on) are deeper. DRAMA_STYLE scales the extra
+// (everything over 1) per weapon family: great weapons the most, the polearm (whose keys already turn ~1.9) the least.
+export const DRAMA = { on: true, y: 1.45, p: 1.5, rz: .16, dr: 1.75, hz: 1.6, fb: 1.4, j: 1.5, hand: 1.22, dir: 1.12, wind: .1, windDr: .05, through: .09, throughHz: .04, coil: .3 };
+export const DRAMA_STYLE = { blade: 1, twohand: 1.2, dual: 1.1, spear: .9, polearm: .7, bow: .8, greatbow: .8 }; // (a job's style not listed: 1)
+// per move (st.move, else style + pose index: 'blade2' is the sword's charged chop), factors that replace DRAMA's where the bigger arcs walked
+// an arm through its IK seam (the elbow's plane flips: tests/motion.mjs caught one-frame turns of 70-80 degrees): those keep combat57's
+export const DRAMA_MOVE = { bash: { hand: 1.1, dir: 1.05, p: 1.3, wind: .06, through: .04 } }; // (the shield bash's stab: its sword arm turned over ~80 degrees in a frame at x1.22 / a deeper chest)
+const _dm = {};
 const DRAMA_ARMS = new Set(['bow', 'greatbow']);
-function drama(K, E, t, hit, style) {
-  const D = DRAMA; if (!D.on) return K;
-  const up = (j, f) => { if (K[j] === K[j] && E[j] === E[j]) K[j] = E[j] + (K[j] - E[j]) * f; };
+function drama(K, E, t, hit, style, mv) {
+  const D0 = DRAMA; if (!D0.on) return K;
+  const D = DRAMA_MOVE[mv] ? Object.assign(_dm, D0, DRAMA_MOVE[mv]) : D0; // (one scratch object: nothing allocated a frame)
+  const x = DRAMA_STYLE[style] ?? 1, F = (f) => 1 + (f - 1) * x; // (a family's share of the extra)
+  const up = (j, f) => { if (K[j] === K[j] && E[j] === E[j]) K[j] = E[j] + (K[j] - E[j]) * F(f); };
+  const y0 = K[7];
   up(7, D.y); up(8, D.p); up(10, D.dr); up(11, D.fb); up(12, D.fb); up(14, D.hz); up(15, D.j);
   if (!DRAMA_ARMS.has(style)) { for (let j = 1; j <= 3; j++) up(j, D.hand); for (let j = 4; j <= 6; j++) up(j, D.dir); for (let j = 18; j <= 20; j++) up(j, D.hand); for (let j = 21; j <= 23; j++) up(j, D.dir); }
   K[7] = clamp(K[7], -1.9, 1.9); // (the polearm's sweep already turns 1.9: past ~2 the head flips a half turn in one frame, motion.mjs)
   K[9] += (K[7] - E[7]) * D.rz; // the chest rolls into the turn
+  K[16] += (y0 - E[7]) * D.coil * x; // feel62: the whole body coils with the shoulder line (the keys' own turn, before the factor: no clamp to hit)
   const h = Math.max(.15, hit || .4), w = t < h ? Math.sin(Math.PI * clamp(t / (h * 1.1), 0, 1)) ** 2 * (1 - clamp(t / h, 0, 1) * .15) : 0; // the wind-up: rocks back and down, most at ~half way to the blow
-  K[8] -= D.wind * w; K[10] += D.windDr * w;
+  K[8] -= D.wind * x * w; K[10] += D.windDr * x * w;
   const u = t - h, f = u > -.04 && u < .32 ? Math.sin(Math.PI * clamp((u + .04) / .36, 0, 1)) : 0; // the follow-through: over the blow and on
-  K[8] += D.through * f; K[14] += D.throughHz * f; K[10] += D.windDr * .5 * f;
+  K[8] += D.through * x * f; K[14] += D.throughHz * x * f; K[10] += D.windDr * .5 * x * f;
   return K;
 }
 // ---- the two-handed spear (village_spear and every polearm): rear hand by the right hip near the butt, front hand on
@@ -3550,7 +3597,7 @@ function applyPose(r, P, style, legs, dt, ride, bob = 0, fw = null) {
     if (P[15] > 0) r.body.position.y = P[15];
     const hy = H.position.y += (.9 - P[10] - H.position.y) * lk; H.position.z = P[14];
     const y = FOOT_Y - (hy - .02), W = fw && footwork(r, P, fw.F, fw.E, fw.atk, dt, y);
-    if (W) { plantLeg(r, 'L', W.L[0], W.L[1], y + P[13] + W.L[2], H.rotation.y, P[14]); plantLeg(r, 'R', W.R[0], W.R[1], y + W.R[2], H.rotation.y, P[14]); }
+    if (W) { const yw = H.rotation.y + (ride ? 0 : P[16]); plantLeg(r, 'L', W.L[0], W.L[1], y + P[13] + W.L[2], yw, P[14]); plantLeg(r, 'R', W.R[0], W.R[1], y + W.R[2], yw, P[14]); } // (feel62: the body's coil, DRAMA, turns the hips over feet that stay planted)
     else { legIK(r, 'L', y + P[13], P[11] - P[14], -.07 - P[28], lk); legIK(r, 'R', y, -P[12] - P[14], .07 + P[28], lk); }
   }
   r.head.rotation.y = -.8 * P[7]; r.head.rotation.x = -.6 * P[8]; // eyes stay on the foe
@@ -3721,7 +3768,7 @@ function animateExt(r, dt, st, style, k) {
     const walk = !!st.moving && !st.ride && !legsDone;
     const E = keys[keys.length - 1], fw = !walk && st.feet && !st.ride && st.move !== 'spin' ? (_fwc.F = st.feet, _fwc.E = E, _fwc.atk = atk, _fwc) : null; // the spin turns on its own feet
     r._blow = keys === D_FIN ? 2 : 1; // (a blow's arms: armIK leans an elbow out where its plane is undefined; a pair's only in the overhead finisher)
-    applyPose(r, chase(r, drama(sampleKeys(keys, atk), E, atk, st.feet?.hit, style), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
+    applyPose(r, chase(r, drama(sampleKeys(keys, atk), E, atk, st.feet?.hit, style, st.ride ? '' : st.move || style + (combo % (KEYS[style]?.length || 1))), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
     r._blow = 0;
     armsDone = spun = true; if (!walk) legsDone = true;
   } else if (st.block && !st.ride && !st.sit && (G = guardPose(r, style))) {

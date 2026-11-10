@@ -115,6 +115,7 @@ import { EQUIP_TEXT } from './catalog.js';
 import * as SAT from './satchel.js'; // Roy 29.10: the satchel's slots per tab (48, rows bought up to 96)
 import { translateSettingsRow } from './online/translate.js'; // Roy 30.10: spontaneous translation (online only)
 import { installFx2d } from './fx2d.js'; // FX2D: the hand-drawn 2D effect layer over the skills (on by default, prefs fx2d)
+import { hitStopFor, CAM as FEEL_CAM, juiceK } from './combatfeel.js'; // feel62 (Roy 09.11): the numbers of how a basic blow feels, one place
 import { skillsV2On } from './skillsv2/flags.js'; // SKILLS V2: the switch (off by default; Documentation/skills-v2/MIGRATION.md)
 
 const canvas = document.getElementById('view');
@@ -273,7 +274,7 @@ g.playerHit = (p, combo, h) => {
   const fin = cm > 1 || (h && combo === st.combos - 1);
   const fwd = (k, y = .3) => new THREE.Vector3(p.pos.x + Math.sin(p.facing) * k, p.pos.y + y, p.pos.z + Math.cos(p.facing) * k);
   if (cm > 1) {
-    g.shake(.25 + cm * .06); audio.sfxPlay('charge_slam', { vol: 1.3 }); // her blows 30% louder (Roy; entities.js LOUD)
+    g.shake((.25 + cm * .06) * juiceK()); audio.sfxPlay('charge_slam', { vol: 1.3 }); // her blows 30% louder (Roy; entities.js LOUD)
     const c = fwd(1.6);
     g.impactFx(c, ['#fff6c0', '#ffd24a', '#ffffff'], true);
     g.fx.spawn(c, 26, { colors: ['#ffd24a', '#fff6c0', '#c8a060'], speed: 7, life: .5, gravity: 10, size: .14, spread: 1.2 });
@@ -281,7 +282,7 @@ g.playerHit = (p, combo, h) => {
   // a great weapon brought down on the ground: a shock ring and dust, and everything right around the blow is caught
   const slam = x.slam ? fwd(1.6, .05) : null;
   if (slam) {
-    g.shake(.3); if (audio.has?.('quake_slam') !== false) audio.sfxPlay('quake_slam', { vol: .55 * 1.3 });
+    g.shake(.3 * juiceK()); if (audio.has?.('quake_slam') !== false) audio.sfxPlay('quake_slam', { vol: .55 * 1.3 });
     g.skillFx?.ring(slam, { r0: .3, r1: x.slam + .5, color: '#f0e0b8', life: .45 });
     // on the dragon wings (round 26) the blow comes down out of the air: a gust off the wings' downstroke, not dust
     // thrown up and a split in the ground under a planted stance
@@ -291,7 +292,7 @@ g.playerHit = (p, combo, h) => {
       if (cm > 1) g.skillFx?.smash(slam, 1.1); // a charged great-weapon blow leaves a small split in the ground
     }
   }
-  let any = false;
+  let any = false; g.feelCrit = false;
   // an ordinary swing lands on the two nearest foes in its arc; only the great weapons sweep through more
   const struck = [];
   for (const e of g.enemies) {
@@ -321,7 +322,13 @@ g.playerHit = (p, combo, h) => {
       if (d < range + c.radius && (da < arc || d < 1)) { hurtAnimal(c, heavy || cm > 1 ? 2 : 1); any = true; }
     }
   }
-  if (any) { hitstop(fin ? .085 : heavy ? .075 : .05); if (fin) g.shake(.2); } // the finisher lands with a bigger stop
+  if (any) { // the finisher lands with a bigger stop (combatfeel.js HITSTOP: the blows' cadence, not juice: catalog.js counts it)
+    g.hitstop(hitStopFor(fin, heavy)); // (g.hitstop is the local hitstop: through g so a test can watch it)
+    // feel62: the camera answers the blow (juice: combatfeel.js CAM, scaled by the combatJuice switch; 'Screen shake: off' still stops all of it)
+    const jk = juiceK(), jolt = Math.max(fin ? FEEL_CAM.finJolt : 0, g.feelCrit ? FEEL_CAM.critJolt : 0) * jk;
+    if (fin && jk > 0) g.shake(FEEL_CAM.finShake * jk);
+    if (jolt > 0) g.impact?.(jolt, Math.sin(p.facing), Math.cos(p.facing));
+  }
   return any;
 };
 // what each animal takes to bring down (hits) and leaves behind; no EXP for a beast that never fights back (Roy)
@@ -348,6 +355,7 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   if (g.statDamage) mul *= g.statDamage(extra); // BETA ONLINE Phase E: STR on physical hits, INT on magic ones (js/online/stats.js); never set in the campaign
   // round 31 (Roy): a skill's blow rolls its crit like a swing does (her crit, her weapon's, a skill's own critAdd)
   const { dmg, crit } = swingDamage(H, mul, Math.random, (g.critBonus || 0) + (extra.critAdd || 0) + (extra.tick2 ? 0 : g.items?.critAdd(e) || 0), extra.skill ? skillBase(W) : undefined);
+  if (crit && !extra.skill) g.feelCrit = true; // feel62: playerHit's camera jolt on a crit (combatfeel.js CAM)
   let amount = dmg;
   // round 33: the worn sets' and the weapon family's effect on this blow (passives.js)
   const info = { heavy, crit, fin: !!extra.fin, skill: !!extra.skill };
@@ -2475,6 +2483,7 @@ function togglePause(tab, mode) {
       <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>
       ${fpsHtml()}${vsyncHtml()}
       <button class="slab ghost" data-a="shake" aria-pressed="${pref('shake')}">${t(pref('shake') ? PREF_TEXT.shakeOn : PREF_TEXT.shakeOff)}</button>
+      <button class="slab ghost" data-a="juice">${t(PREF_TEXT['juice_' + pref('combatJuice')] || PREF_TEXT.juice_full)}</button>
       <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>
       <button class="slab ghost" data-a="fx2d" aria-pressed="${pref('fx2d')}">${t(pref('fx2d') ? PREF_TEXT.fx2dOn : PREF_TEXT.fx2dOff)}</button>
       <button class="slab ghost" data-a="aimhint" aria-pressed="${pref('aimHint')}">${t(pref('aimHint') ? PREF_TEXT.aimOn : PREF_TEXT.aimOff)}</button>`)}
@@ -2502,6 +2511,7 @@ function togglePause(tab, mode) {
   { const r = o.querySelector('[data-a=camlook]'); r.oninput = () => { const v = setPref('camLook', +r.value / 100); r.style.setProperty('--v', v * 50 + '%'); r.nextElementSibling.textContent = Math.round(v * 100) + '%'; }; }
   flip('zoominv', 'zoomInvert', PREF_TEXT.invOn, PREF_TEXT.invOff);
   flip('shake', 'shake', PREF_TEXT.shakeOn, PREF_TEXT.shakeOff);
+  { const b = o.querySelector('[data-a=juice]'); b.onclick = () => { const L = ['full', 'low', 'off'], v = setPref('combatJuice', L[(L.indexOf(pref('combatJuice')) + 1) % L.length]); b.textContent = t(PREF_TEXT['juice_' + v]); audio.sfxPlay('ui'); }; } // feel62: Full / Reduced / Off (combatfeel.js)
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
   flip('fx2d', 'fx2d', PREF_TEXT.fx2dOn, PREF_TEXT.fx2dOff); // Roy 06.11: the 2D effects over the skills (fx2d.js)
   flip('aimhint', 'aimHint', PREF_TEXT.aimOn, PREF_TEXT.aimOff);

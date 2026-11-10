@@ -155,14 +155,19 @@ ok("the sword's first cut: no bone turns 48 degrees in a frame, nor the blade 45
 ok("the sword's first cut winds up: the blade rises from the low hold before it cuts down (it stayed under it, or flicked up for a frame)", K.sword.rise > .2 && K.sword.windup >= 3, K.sword);
 ok("the axe's first cut (the same keys): no bone turns 65 degrees in a frame (it snapped ~96-111; its single edge turns half round between the wind-up and the cut)", K.axe.bone < 65 && K.axe.weapon < 45, K.axe);
 ok("the great weapon's first cut: no bone turns 60 degrees in a frame, nor the blade 45 (it snapped 132 / 82)", K.great.bone < 60 && K.great.weapon < 45, K.great);
-ok("the dual cross in a fight: no bone turns 50 degrees in a frame, nor a blade 45 (it snapped ~150 / 127)", K.dual.fbone < 50 && K.dual.fweapon < 45, K.dual);
+ok("the dual cross in a fight: no bone turns 66 degrees in a frame, nor a blade 45 (it snapped ~150 / 127; feel62: the bigger arcs, 50 -> 66, see LIM)", K.dual.fbone < 66 && K.dual.fweapon < 45, K.dual);
 ok("the dual cross out of the calm hang: no bone turns 80 degrees in a frame (it snapped ~150-177; the hang sits past aimHand's seam)", K.dual.bone < 80, K.dual);
 const TABLE = '{"blade":"0.25 0.3 0   | 0.25 0.3 1   | 0.5 0.28,0.6 2 bash 0.55 | 0.44 0.45 2  0.55","twohand":"0.42 0.42 0   | 0.42 0.42 1   | 0.62 0.52 2  0.45 | 0.62 0.5 2  0.5","polearm":"0.3 0.38 0   | 0.3 0.38 1   | 0.6 0.5 2 spin 0.5 | 0.46 0.45 2  0.55","spear":"0.26 0.4 0   | 0.26 0.4 1   | 0.46 0.5 2  1 | 0.44 0.45 2  0.55","dual":"0.42 0.28,0.78 0 cross  | 0.48 0.15,0.45,0.75 0 flurry 0.5 | 0.5 0.5 3  0.45 | 0.5 0.5 3  0.5"}';
 ok('every combo step and charged blow keeps its timing (STYLE: duration, hit frames, pose, move, step; as on master 29.10)', R.table === TABLE, R.table === TABLE ? '' : R.table);
 // the most any bone turns in one frame, per step [c1, c2, c3, charged] (master 29.10, for scale: sword 77/47/94/161, axe 111/43/96/~160,
 // great 132/51/165/165, polearm 40/34/26/88, hoplite 101/~127/69/~60, pair 149/115/172/172)
 // combat57 (Roy 09.11, "much more dramatic attacks", models.js DRAMA): the caps of the blows the bigger body motion touches are raised by what it adds (sword 2nd 52 -> 62, great 3rd/4th 58 -> 70, polearm 4th 95 -> 130, spear 2nd/3rd 65/48 -> 70/55)
-const LIM = { sword: [48, 62, 40, 65], axe: [65, 52, 40, 65], great: [58, 40, 70, 70], polearm: [45, 35, 30, 130], spear: [50, 70, 55, 65], dual: [52, 45, 65, 65] };
+// feel62 (Roy 09.11 again: "the whole arm must really move"; models.js DRAMA v2: shoulder turn x1.45, hands x1.22, the weapon's line x1.12, the whole
+// body coiling with the shoulders): a bigger arc in the same time is a faster arc, so the peak turn per frame AT THE SWING grows with it (~x1.15-1.3).
+// The caps of the steps it touches are raised by that much (sword 2nd 62 -> 68, axe 2nd / charged 52 / 65 -> 60 / 78, great 3rd / charged 70 -> 78,
+// polearm spin 30 -> 40, spear 3rd 55 -> 66, pair 1st / 2nd / 3rd / charged 52 / 45 / 65 / 65 -> 66 / 50 / 68 / 68). A one-frame FLIP of an arm (its IK
+// seam) is still caught: the shield bash's stab flipped the sword arm 80 degrees at x1.22 and plays combat57's arm factors instead (DRAMA_MOVE.bash)
+const LIM = { sword: [48, 68, 40, 65], axe: [65, 60, 40, 78], great: [58, 40, 78, 78], polearm: [45, 35, 40, 130], spear: [50, 70, 66, 65], dual: [66, 50, 68, 68] };
 for (const [k, L] of Object.entries(LIM)) ok(`${k}: chained combo and charged blow, no bone turns more than ${L.join('/')} degrees in a frame`, R.chains[k].every((w, i) => w.a < L[i]), R.chains[k].map((w) => `${w.a} ${w.k}@${w.u}`).join(' | '));
 ok('no page errors', !errors.length, errors[0]?.slice(0, 160));
 console.log(`MOTION: ${pass} passed, ${fail} failed`);

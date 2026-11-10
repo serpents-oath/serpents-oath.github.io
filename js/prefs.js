@@ -10,6 +10,8 @@
 //   cameraStyle 'hades' (default: soft critically damped follow, look-ahead, edge clamp; js/camhades.js) | 'classic' (the old follow, exact)
 //   camLook     0..2 (1 default): how strongly the Hades camera leans toward the mouse cursor (0 off)
 //   shake       the camera's shakes and jolts on heavy blows (main.js, where they are applied)
+//   combatJuice 'full' (default) | 'low' | 'off': feel62 (Roy 09.11), the extra impact of her blows (the struck monster's recoil, the camera's
+//               jolt / shake on a finisher, a crit, a charged or slam blow; js/combatfeel.js). The hit-stop and the step in are mechanics and stay
 //   dmgNums     the numbers over the heads (damage dealt and taken, blocked); EXP, healing and level-ups still show
 //   fx2d        the hand-drawn 2D effects over the skills (fx2d.js, Roy 06.11; ?fx2d=0/1 overrides it for one page)
 //   aimHint     the small aim mark on the ground at the cursor while a skill key or a bow / staff is held (mouseaim.js)
@@ -37,9 +39,10 @@ export const DEFAULT_CONTROL_MODE = 'wasd'; // <- flip to 'mouse' to make right-
 export const CONTROL_MODES = ['wasd', 'mouse'];
 export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, cameraStyle: 'hades', camLook: 1, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std',
-  worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, cityLevels: true, controlMode: DEFAULT_CONTROL_MODE }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
+  worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, cityLevels: true, controlMode: DEFAULT_CONTROL_MODE, combatJuice: 'full' }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
 export const PAD_LAYOUTS = ['standard', 'triggers'];
 export const AIM_ASSIST = ['off', 'low', 'std'];
+export const JUICE_OPTS = ['full', 'low', 'off']; // feel62: combatJuice
 export const SENS_RANGE = [.5, 2];
 export const FPS_CAPS = [0, 30, 60, 120]; // (the old presets: still valid values)
 export const FPS_RANGE = [30, 360];
@@ -57,6 +60,7 @@ const fix = (k, v) => {
   if (k === 'cameraStyle') return v === 'classic' || v === 'hades' ? v : d;
   if (k === 'controlMode') return CONTROL_MODES.includes(v) ? v : d;
   if (k === 'aimAssist') return ['off', 'low', 'std'].includes(v) ? v : d;
+  if (k === 'combatJuice') return JUICE_OPTS.includes(v) ? v : d;
   return d;
 };
 const P = (() => {
@@ -102,6 +106,9 @@ export const PREF_TEXT = {
   invOff: { he: 'היפוך גלגלת הזום: כבוי', en: 'Invert zoom wheel: Off', es: 'Invertir rueda de zoom: no' },
   shakeOn: { he: 'רעידות מסך: מופעלות', en: 'Screen shake: On', es: 'Temblor de pantalla: sí' },
   shakeOff: { he: 'רעידות מסך: כבויות', en: 'Screen shake: Off', es: 'Temblor de pantalla: no' },
+  juice_full: { he: 'עוצמת מכות: מלאה', en: 'Hit impact: Full', es: 'Impacto de golpes: completo' },
+  juice_low: { he: 'עוצמת מכות: מופחתת', en: 'Hit impact: Reduced', es: 'Impacto de golpes: reducido' },
+  juice_off: { he: 'עוצמת מכות: כבויה', en: 'Hit impact: Off', es: 'Impacto de golpes: no' },
   dmgOn: { he: 'מספרי נזק: מוצגים', en: 'Damage numbers: On', es: 'Números de daño: sí' },
   dmgOff: { he: 'מספרי נזק: מוסתרים', en: 'Damage numbers: Off', es: 'Números de daño: no' },
   fx2dOn: { he: 'אפקטים מצוירים לכישורים: מופעלים', en: 'Hand-drawn skill effects: On', es: 'Efectos dibujados de habilidades: sí' },

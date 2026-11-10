@@ -372,10 +372,13 @@ html[lang="he"] #objective b, html[lang="he"] .tk-head, html[lang="he"] .ds-sub 
   75% { opacity: 1; }
   100% { transform: translate(-50%, -320%) scale(1); opacity: 0; }
 }
+/* feel62 (Roy 09.11, "combat more fun"): a crit SLAMS in (big, then squashed under its size, then settles) instead of growing out of a dot */
 @keyframes ftcrit {
-  0% { transform: translate(-50%, -40%) scale(.4); opacity: 0; }
-  10% { transform: translate(-50%, -90%) scale(1.5) rotate(-6deg); opacity: 1; }
-  22% { transform: translate(-50%, -100%) scale(1.1) rotate(3deg); }
+  0% { transform: translate(-50%, -60%) scale(2.6) rotate(-10deg); opacity: 0; }
+  6% { transform: translate(-50%, -80%) scale(1.75) rotate(-7deg); opacity: 1; }
+  12% { transform: translate(-50%, -90%) scale(.9) rotate(4deg); }
+  20% { transform: translate(-50%, -98%) scale(1.22) rotate(-2deg); }
+  28% { transform: translate(-50%, -100%) scale(1.1) rotate(2deg); }
   75% { opacity: 1; }
   100% { transform: translate(calc(-50% + var(--dx, 0px)), -260%) scale(1); opacity: 0; }
 }
