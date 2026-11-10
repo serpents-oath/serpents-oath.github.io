@@ -4,7 +4,8 @@
 //   the land     the island itself is in the one world (terrain.js BLOBS.prote, the 'isle' biome); js/startisle.js has its
 //                sites, pier, spawn and roads. Here: the roads (terrain.js addRoad), the places (T.PLACES, hidden from the
 //                mainland's world map; on the island the map shows the island alone, Roy 07.11: maps.js), the Circle of the
-//                Masters and the old watch-post (build.js), the moored boat
+//                Masters (Roy 09.11: the Sanctuary of the Four Paths, its plaza raised on the land itself: a second flat) and
+//                the old watch-post (build.js), the moored boat
 //   the village  the starting hamlet, laid out by poi.js planHamlets on the island instead of beside Elaia (hamletSpots: the
 //                same plan, the statue, Elder Kleon's tutorial), and Skala, the harbour hamlet (build.js planSkala)
 //   the people   the four masters (copies of the halls' masters: jobcast.js PEOPLE; Roy 07.11: one a profession, Circe for the
@@ -56,11 +57,11 @@ export function installStartIsle(g, { ui } = {}) {
   place(ISLE.id, C, 380, NAMES_SI.prote, NAMES_SI.proteSub);
   place('si_village', V, 30, NAMES_SI.village, NAMES_SI.villageSub, 'village');
   place('si_skala', K, 40, NAMES_SI.skala, NAMES_SI.skalaSub);
-  place('si_circle', M, 26, NAMES_SI.circle, NAMES_SI.circleSub);
+  place('si_circle', M, CIRCLE.r + 4, NAMES_SI.circle, NAMES_SI.circleSub);
   place('si_ruins', RU, 30, NAMES_SI.ruins, NAMES_SI.ruinsSub);
   // ---- the Circle of the Masters and the watch-post: flat ground, kept clear of the hamlets' lots and of trees
   const circle = { x: M.x, z: M.z, y: Math.max(1.6, T.heightAt(M.x, M.z)), ry: Math.atan2(sp.x - M.x, sp.z - M.z) };
-  T.addFlat(circle.x, circle.z, CIRCLE.pad, 16, circle.y); W.chunks.reserve(circle.x, circle.z, CIRCLE.clear); g.claims.push({ x: circle.x, z: circle.z, r: CIRCLE.clear + 6 });
+  T.addFlat(circle.x, circle.z, CIRCLE.pad, 16, circle.y); T.addFlat(circle.x, circle.z, CIRCLE.base, CIRCLE.ramp, circle.y + CIRCLE.rise); W.chunks.reserve(circle.x, circle.z, CIRCLE.clear); g.claims.push({ x: circle.x, z: circle.z, r: CIRCLE.clear + 6 });
   const ruins = { x: RU.x, z: RU.z, y: Math.max(1.4, T.heightAt(RU.x, RU.z)) };
   T.addFlat(ruins.x, ruins.z, 8, 10, ruins.y); W.chunks.reserve(ruins.x, ruins.z, 12); g.claims.push({ x: ruins.x, z: ruins.z, r: 16 });
   g.claims.push({ x: P.shore.x, z: P.shore.z, r: 5 }); // (the pier's foot: no house on it)

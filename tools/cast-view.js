@@ -4,6 +4,7 @@ import * as THREE from '../js/three.module.min.js';
 import { createRenderer } from '../js/render.js';
 import * as M from '../js/models.js';
 import * as C from '../js/cast.js';
+import * as MR from '../js/online/masterrigs.js'; // (the online job masters: set=masters)
 
 const P = new URLSearchParams(location.search);
 const mode = P.get('mode') || 'game', zoom = +(P.get('zoom') || 1), frames = +(P.get('t') || 90);
@@ -12,11 +13,13 @@ const SETS = {
   story: ['V', 'medusa', 'namelessKing', 'hades', 'cerberus', 'charon', 'poseidon', 'tiresias', 'minotaur'],
   gods: ['zeus', 'athena', 'hesperid0', 'hesperid1', 'hesperid2', 'lostSoul', 'guardStone', 'guardFire', 'guardWater'],
   town: ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'blacksmith', 'fisherman', 'shepherd', 'elder'],
+  masters: ['mWarrior', 'mArcher', 'mRogue', 'mMage'],
   old: ['V', 'rain', 'philon', 'priestess', 'rider', 'shade', 'mimic', 'hound', 'statue'],
 };
 const OLD = { V: M.makeV, rain: M.makeRain, philon: M.makePhilon, priestess: M.makePriestess, rider: M.makeRider, shade: M.makeShade, mimic: M.makeMimic, hound: M.makeHound, statue: () => M.makeStatue() };
 function make(name) {
   if (OLD[name]) return OLD[name]();
+  const MS = { mWarrior: MR.makeAmazon, mArcher: MR.makeHuntress, mRogue: MR.makeFatRogue, mMage: MR.makeDactyl }; if (MS[name]) return MS[name]();
   if (C.CAST[name]) return C.CAST[name]();
   if (/^v\d+$/.test(name)) return C.makeVillager(+name.slice(1));
   throw new Error('unknown ' + name);
@@ -157,7 +160,7 @@ if (mode === 'close') {
   const R = createRenderer(canvas, { fixed: [W, H] });
   canvas.style.width = W * S + 'px'; canvas.style.height = H * S + 'px';
   const hv = Math.max(15.5 * zoom, 9.5 * zoom / R.aspect), dist = hv / 2 / Math.tan(THREE.MathUtils.degToRad(15));
-  const look = new THREE.Vector3(+(P.get('lx') || 0), .8, +(P.get('lz') || 0));
+  const look = new THREE.Vector3(+(P.get('lx') || 0), +(P.get('ly') || .8), +(P.get('lz') || 0));
   R.camera.position.set(Math.sin(YAW) * Math.cos(PITCH) * dist, Math.sin(PITCH) * dist, Math.cos(YAW) * Math.cos(PITCH) * dist).add(look);
   if (P.get('side')) R.camera.position.set(look.x + Math.sin(YAW) * dist, look.y + 1, look.z + Math.cos(YAW) * dist);
   R.camera.lookAt(look);

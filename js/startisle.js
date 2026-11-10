@@ -114,7 +114,7 @@ export function arrivalOf() {
 // the island roads (terrain.js addRoad, before the land streams): the spawn by the village gate - the Circle of the Masters -
 // Skala, the Circle - the eastern meadows - the ruins, and a branch up to the ridge. A road stops at the Circle's edge (its
 // floor and altar stay whole: online/startisle/build.js CIRCLE). Kept as point lists here so tests can check them
-export const CIRCLE_EDGE = 14;
+export const CIRCLE_EDGE = 27; // (Roy 09.11: the Sanctuary's paved court, r 26: build.js CIRCLE.r)
 export function roadsOf() {
   const S = (k) => { const p = siteOf(k); return [p.x, p.z]; }, sp = spawnOf(), M = siteOf('masters');
   const edge = (to) => { const d = Math.hypot(to[0] - M.x, to[1] - M.z) || 1; return [M.x + (to[0] - M.x) / d * CIRCLE_EDGE, M.z + (to[1] - M.z) / d * CIRCLE_EDGE]; };
