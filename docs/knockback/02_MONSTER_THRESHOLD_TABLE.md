@@ -23,7 +23,7 @@ bestiary row's fixed level). A type row may override with `T.kb = {off, th, dist
 | elite | `e.elite` | 1.30 | .30 | 1.6 | .8 |
 | miniboss | `e.leader` (a group's leader, mlevels.js) | 1.75 | .55 | 2.2 | .65 |
 
-The slide is clamped to 0.4-1.2 m; an explicit skill push (`o.push`) to 2 m. Resistance is a deterministic roll (hash of the monster's name and its count of
+The slide is clamped to 0.55-1.6 m (swing73, Roy 10.11: x1.3, body distances small .8 / humanoid 1.05 / heavy .55; was 0.4-1.2); an explicit skill push (`o.push`) to 2 m. Resistance is a deterministic roll (hash of the monster's name and its count of
 qualifying hits), so tests and replays agree.
 
 ## Threshold by level (normal rank unless named)

@@ -1,7 +1,7 @@
 // Maple-style monster knockback (Roy 08.11, js/knockback.js, docs/knockback/).
 //   1. unit   the decision table of spec section 4 as pure calls: threshold (>=), 0, one hit not the sum, the middle hit of three,
 //             boss, DOT, death, resistance 0 / 1 (deterministic), the immunity window, busy, stationary / flyer, forced push as its
-//             own path, NaN / negative, config bounds (0.4-1.2 m), refHit and the calibration of a typical blow
+//             own path, NaN / negative, config bounds (MIN_DIST-MAX_DIST; swing73: .55-1.6 m; a plain blow under the line nudges: NUDGE), refHit and the calibration of a typical blow
 //   2. live   the real game (campaign, then BETA ONLINE dev start): a qualifying hit slides a monster away and it recovers and
 //             attacks again; a hit under the line, a DOT tick, a boss and a killing blow do not move it; a wall stops the slide;
 //             the switch (?kb=0 gives the old shove back); damage, EXP and drops are the same numbers; no page errors
@@ -47,7 +47,7 @@ if (want('unit')) {
   { const f = K.decide(c, fresh(), H(1, { push: 1.5 })), big = K.decide(c, fresh(), H(1, { push: 9 }));
     ok('forced push is its own path (no threshold), capped at PUSH_MAX', f.fx === 'push' && Math.abs(f.dist - 1.5) < 1e-9 && big.dist === K.PUSH_MAX);
     ok('ordinary knockback and push are told apart', K.decide(c, fresh(), H(2000)).fx !== f.fx); }
-  { const ds = []; for (const o of [{}, { elite: true }, { leader: true }, { heavy: true }, { height: 1 }]) for (const L of [1, 30, 300]) { const x = mk({ ...o, level: L }); ds.push(x.dist); ok(`config ${JSON.stringify(o)} L${L}: threshold finite > 0, distance 0.4-1.2`, Number.isFinite(x.th) && x.th > 0 && x.dist >= K.MIN_DIST && x.dist <= K.MAX_DIST && x.resist >= 0 && x.resist <= 1); } }
+  { const ds = []; for (const o of [{}, { elite: true }, { leader: true }, { heavy: true }, { height: 1 }]) for (const L of [1, 30, 300]) { const x = mk({ ...o, level: L }); ds.push(x.dist); ok(`config ${JSON.stringify(o)} L${L}: threshold finite > 0, distance MIN_DIST-MAX_DIST`, Number.isFinite(x.th) && x.th > 0 && x.dist >= K.MIN_DIST && x.dist <= K.MAX_DIST && x.resist >= 0 && x.resist <= 1); } }
   ok('knock scale on a skill is clamped (0.6..1.4)', K.decide(c, fresh(), H(2000, { k: 99 })).dist <= K.MAX_DIST && K.decide(c, fresh(), H(2000, { k: .01 })).dist >= K.MIN_DIST);
   ok('body rules: small < humanoid < heavy < elite humanoid < leader, all in refHits of the level', (() => { const t = (o) => mk({ level: 40, ...o }).th; return t({ height: 1 }) < t({}) && t({}) < t({ heavy: true }) && t({}) < t({ elite: true }) && t({ elite: true }) < t({ leader: true }); })());
   ok('threshold follows the damage curve: refHit grows with level, not with an HP argument', K.refHit(100) > K.refHit(50) && K.refHit(50) > K.refHit(10) && mk({ level: 50 }).th > mk({ level: 10 }).th);
@@ -96,7 +96,7 @@ if (want('live')) {
       const seedFix = () => { e._kb = { nextOk: -1, n: 0, last: null }; e._kbc = null; e.T = Object.assign({}, e.T, { kb: { resist: 0 } }); };
       seedFix(); const th = e.kbConfig().th; out.th = th;
       // a. under the line: no slide; at the line and over: slides away (+x), recovers
-      e.hp = e.maxHp; out.below = slide(e, th - 1); e.hp = e.maxHp; e.x0 = e.pos.x;
+      e.hp = e.maxHp; out.below = slide(e, th - 1, { skill: true }); e.hp = e.maxHp; out.nudge = slide(e, th - 1); e.hp = e.maxHp; e.x0 = e.pos.x; // (swing73: a skill's blow under the line still does not slide; a plain blow nudges it, knockback.js NUDGE)
       e._kb.nextOk = -1; out.at = slide(e, th); e.hp = e.maxHp; e._kb.nextOk = -1; out.over = slide(e, th * 3);
       // b. the immunity window: two qualifying hits in a row, the second does not slide
       e._kb.nextOk = -1; e.hp = e.maxHp; g.time += 5; const a1 = slide(e, th * 2, {}, 30); e.hp = e.maxHp; const a2 = slide(e, th * 2, {}, 30); out.win = [a1.fx, a2.fx, a2.why]; g.time += 5;
@@ -128,7 +128,7 @@ if (want('live')) {
         r.dispose?.(); }
       // i. damage, hit numbers and EXP are not touched by the switch: same hp loss on and off
       { const m = mkE(plain, open(5) || spot), n = mkE(plain, open(5) || spot); const was = KBm.KB.on; m.hp = n.hp = m.maxHp;
-        KBm.KB.on = true; m.damage(77, from(m), { noLevel: true }); KBm.KB.on = false; n.damage(77, from(n), { noLevel: true }); KBm.KB.on = was;
+        KBm.KB.on = true; m.damage(77, from(m), { noLevel: true, skill: true }); KBm.KB.on = false; n.damage(77, from(n), { noLevel: true }); KBm.KB.on = was;
         out.same = [m.maxHp - m.hp, n.maxHp - n.hp]; out.offKnock = n.knock.lengthSq() > 0; out.onKnock = m.knock.lengthSq() > 0; }
       // j. a copy (online, another page runs it): flash and flinch, no slide of its own
       { const c = mkE(plain, open(5) || spot); c.T = Object.assign({}, c.T, { kb: { resist: 0 } }); c._kbc = null; c._n = { own: false }; c.damage(c.kbConfig().th * 3, from(c), { noLevel: true }); out.copy = { fx: c._kb.last.fx, why: c._kb.last.why, knock: c.knock.lengthSq() }; delete c._n; }
@@ -136,16 +136,17 @@ if (want('live')) {
       { const bad = []; let bosses = 0, moving = 0, N = 0; const dist = {};
         for (const t of types) { const T = E[t]; const c = KBm.configFor({ boss: !!(T.boss || T.bossScale), turret: T.turret, flying: T.flying, heavy: T.heavy, mimic: T.mimic, stone: T.stone, height: T.kbH ?? T.height, level: 30, kb: T.kb }); N++;
           dist[c.body] = (dist[c.body] || 0) + 1;
-          if (!(c.th > 0) || !Number.isFinite(c.th) || c.dist < 0 || c.dist > 1.2) bad.push(t); if (c.immune) bosses++; if (c.move) moving++; if ((T.boss || T.bossScale) && c.move) bad.push(t + ':boss moves'); if ((T.turret || T.flying) && c.move) bad.push(t + ':turret/flyer moves'); }
+          if (!(c.th > 0) || !Number.isFinite(c.th) || c.dist < 0 || c.dist > KBm.MAX_DIST) bad.push(t); if (c.immune) bosses++; if (c.move) moving++; if ((T.boss || T.bossScale) && c.move) bad.push(t + ':boss moves'); if ((T.turret || T.flying) && c.move) bad.push(t + ':turret/flyer moves'); }
         out.types = { N, bad, bosses, moving, dist }; }
       out.kbOn = KBm.KB.on; out.stats = JSON.parse(JSON.stringify(KBm.KB.stats));
       return out;
     });
     if (res.noSpot) { ok(tag + 'open ground found', false); await ctx.close(); continue; }
     console.log('      ' + tag + 'type', res.plain, 'cfg', JSON.stringify(res.cfg));
-    ok(tag + 'a hit one under the threshold does not slide it', Math.abs(res.below.dx) < .05 && res.below.fx === 'light', res.below);
-    ok(tag + 'a hit exactly at the threshold slides it away from the blow (+x), 0.4-1.2 m', res.at.fx === 'knockback' && res.at.dx > .35 && res.at.dx < 1.3 && Math.abs(res.at.dz) < .15, res.at);
-    ok(tag + 'a hit well over also slides it, no further than 1.2 m', res.over.fx === 'knockback' && res.over.dx > .35 && res.over.dx < 1.3, res.over);
+    ok(tag + 'a skill\'s hit one under the threshold does not slide it', Math.abs(res.below.dx) < .05 && res.below.fx === 'light', res.below);
+    ok(tag + 'swing73: a plain blow one under the threshold nudges it back (+x, NUDGE: 0.15-0.6 m)', res.nudge.fx === 'nudge' && res.nudge.dx > .15 && res.nudge.dx < .6 && Math.abs(res.nudge.dz) < .1, res.nudge);
+    ok(tag + 'a hit exactly at the threshold slides it away from the blow (+x), MIN_DIST-MAX_DIST (swing73: .55-1.6 m)', res.at.fx === 'knockback' && res.at.dx > .35 && res.at.dx < K.MAX_DIST + .1 && Math.abs(res.at.dz) < .15, res.at);
+    ok(tag + 'a hit well over also slides it, no further than MAX_DIST', res.over.fx === 'knockback' && res.over.dx > .35 && res.over.dx < K.MAX_DIST + .1, res.over);
     ok(tag + 'the immunity window: the second hit right after does not slide', res.win[0] === 'knockback' && res.win[1] === 'heavy' && res.win[2] === 'window', res.win);
     ok(tag + 'a DOT tick never slides it', Math.abs(res.dot.dx) < .05 && res.dot.fx === 'none', res.dot);
     ok(tag + 'a killing blow skips the knockback', res.kill.dead && res.kill.fx === 'none' && res.kill.knock === 0, res.kill);
@@ -153,7 +154,7 @@ if (want('live')) {
     if (res.wall) ok(tag + 'a wall about half a metre behind stops the slide (shorter than in the open, never inside the wall)', res.wallRun.wall < res.wallRun.free - .1 && !res.wallRun.blocked, res.wallRun); else console.log('      ' + tag + '(no wall spot found near her: wall check skipped)');
     ok(tag + 'after the slide it is back to chase and attacks again; aggro and cooldown kept', res.resume.back && res.resume.atk && res.resume.aggro && res.resume.cdKept, res.resume);
     ok(tag + 'the same damage with the switch on and off; off gives the old shove', res.same[0] === res.same[1] && res.offKnock, res.same);
-    ok(tag + 'on: a 77 hit (under the threshold) has no shove', !res.onKnock);
+    ok(tag + 'on: a skill\'s 77 hit (under the threshold) has no shove', !res.onKnock);
     ok(tag + 'a copy (another page runs it) flashes and flinches but does not slide', res.copy.fx === 'heavy' && res.copy.why === 'no-translation' && res.copy.knock === 0, res.copy);
     ok(tag + 'every type in the game: sane config, bosses immune, turrets / flyers do not move', res.types.bad.length === 0, res.types);
     console.log('      ' + tag + 'bodies', JSON.stringify(res.types.dist), 'stats', JSON.stringify(res.stats));

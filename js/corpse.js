@@ -14,12 +14,22 @@
 // Cost: at most DEATH.cap corpses animate at once (the rest vanish as they always did); the fade materials come from a small pool; when one ends its
 // batch (rigbatch.js releaseRig), its own geometry and the pooled materials beyond DEATH.pool are disposed. prefers-reduced-motion (or
 // DEATH.reduced): no topple and no spin, just a short fade.
+// swing73 (Roy 10.11: "the monsters' death animation needs to be more dramatic"): LAUNCH. The killing blow throws the body: a flash and a
+// spray of sparks where it was struck, then it flies back along the blow (away from whoever struck it: Enemy.damage keeps the blow's origin in
+// e._kill) and up in an arc, turning as it goes, lands (dust and a few sparks, the old bounce), lies a longer beat (the whole death x durK)
+// and crumbles to dust as before. Scaled by size (sizeRef / height: a rat flies further than a cyclops; a boss / giant only shifts), a heavy
+// blow / finisher / crit throws harder, and the plans that do not fall over (stone, ooze, serpent, spirit) are pushed less. Root transform
+// only (no extra objects); the flash is the pooled impact sprite (fx.js impact). prefers-reduced-motion: none of it (the short fade).
 import * as THREE from './three.module.min.js';
 import { planOf } from './hitreact.js';
 import { releaseRig } from './rigbatch.js';
 import { isSharedGeo } from './models.js';
 
 export const DEATH = { on: true, cap: 8, pool: 48, reduced: null, bossK: 2, maxMs: 9000 };
+// back / up: metres for a body of sizeRef height (x size factor, clamped to [minK, maxK]); heavy: the factor for a heavy blow, a finisher
+// or a crit; spin: radians of turn over the flight; durK: every death this much longer (the beat on the ground); sparks: per flash
+export const LAUNCH = { on: true, back: 1.5, up: .6, heavy: 1.35, spin: 1.1, sizeRef: 1.9, minK: .3, maxK: 1.2, bigK: .3, durK: 1.2, sparks: 8,
+  plan: { construct: .35, blob: .5, serpent: .6, spirit: 0, giant: .5, plant: .6, tentacle: .5 } };
 const reducedMotion = () => { if (DEATH.reduced != null) return !!DEATH.reduced; try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -66,13 +76,21 @@ export function createCorpses(g) {
     const T = e.T || {}, plan = planOf(e.type, T), red = reducedMotion(), P = red ? REDUCED : PLANS[plan] || PLANS.humanoid;
     const big = !!(T.boss || T.bossScale || e.boss || e.giant || (T.height || 2) * (e.baseScale || 1) > 4.5), K = red ? 1 : big ? DEATH.bossK : 1;
     const H = Math.max(.4, (T.height || 2) * (e.baseScale || 1)), rad = Math.max(.25, e.radius || .5);
-    const pl = g.player, dx = pl ? e.pos.x - pl.pos.x : Math.sin(e.facing || 0), dz = pl ? e.pos.z - pl.pos.z : Math.cos(e.facing || 0), dl = Math.hypot(dx, dz) || 1;
+    const pl = g.player, kb = e._kill, by = Number.isFinite(kb?.x) ? kb : pl?.pos; // (swing73: from the killing blow's origin when it is known)
+    const dx = by ? e.pos.x - by.x : Math.sin(e.facing || 0), dz = by ? e.pos.z - by.z : Math.cos(e.facing || 0), dl = Math.hypot(dx, dz) || 1;
+    const lk = red || !LAUNCH.on ? 0 : Math.min(LAUNCH.maxK, Math.max(LAUNCH.minK, LAUNCH.sizeRef / H)) * (big ? LAUNCH.bigK : 1) * (kb?.heavy ? LAUNCH.heavy : 1) * (LAUNCH.plan[plan] ?? 1);
     const C = {
-      root, plan, P, big, K, t: 0, dur: P.d * K, H, rad, dx: dx / dl, dz: dz / dl, color: T.color || '#8a7a6a', y0: root.position.y, gy: g.world?.ground ? g.world.ground(e.pos.x, e.pos.z) : root.position.y,
+      root, plan, P, big, K, t: 0, dur: P.d * K * (red ? 1 : LAUNCH.durK), H, rad, lk, x0: root.position.x, z0: root.position.z, phase: 'stagger', dx: dx / dl, dz: dz / dl, color: T.color || '#8a7a6a', y0: root.position.y, gy: g.world?.ground ? g.world.ground(e.pos.x, e.pos.z) : root.position.y,
       q0: root.quaternion.clone(), s0: root.scale.clone(), realm: g.world?.realm, born: performance.now(), fade: null, outlines: [], meshes: [], landed: false, motes: 0, flip: (e.netId ? e.netId.length : (e.level || 1)) % 2 ? 1 : -1, red,
     };
     root.traverse((o) => { if (!o.isMesh) return; o.raycast = () => {}; if (o.userData.outline) C.outlines.push(o); else if (!o.userData.fx) C.meshes.push(o); }); // (never a click target, whatever the picking asks)
     root.userData.rbPause = true; // (rigbatch.js: the parts draw as they are while their materials are swapped)
+    C.gy0 = C.gy; C.lb = LAUNCH.back * lk;
+    if (lk > 0) { // never into a wall, a rock or a house: the flight is cut back to the last free quarter of its line (4 probes, once)
+      const W = g.world, r = Math.min(.6, rad * .6), stuck = !!W?.collide?.blocked?.(e.pos.x, e.pos.z, r), rr = stuck ? .08 : r; // (a body already touching a collider: its centre line only)
+      for (let k = 1; k <= 4; k++) { const d = C.lb * k / 4, x = e.pos.x + C.dx * d, z = e.pos.z + C.dz * d; if (W?.collide?.blocked?.(x, z, rr) || W?.realm?.blocked?.(x, z)) { C.lb = C.lb * (k - 1) / 4; break; } }
+      flash(C, kb?.heavy);
+    }
     list.push(C); S.started++; if (list.length > S.maxLive) S.maxLive = list.length;
     return true;
   }
@@ -106,7 +124,9 @@ export function createCorpses(g) {
     // a shudder (stone), a twitch on the ground (the wob), a turn in the fall
     const shake = P.shake ? Math.sin(u * 70) * .05 * Math.min(1, u / P.s1) * (u < P.s2 ? 1 : Math.exp(-14 * (u - P.s2))) : 0;
     const wob = P.wob ? Math.sin(u * 46) * P.wob * (u > P.s1 ? Math.exp(-5 * Math.max(0, u - P.s2)) * clamp01(1.2 - u) : 0) : 0;
-    const yaw = (P.spin ? P.spin * fe * C.flip : 0) + wob * C.flip;
+    // swing73: the launch. Out along the blow (fast, easing out) over the stagger and the fall, up in an arc that comes down as it lands
+    const lu = clamp01(u / Math.max(1e-4, P.s2)), lo = C.lk * (1 - (1 - lu) * (1 - lu));
+    const yaw = (P.spin ? P.spin * fe * C.flip : 0) + wob * C.flip + (P.spin ? 0 : LAUNCH.spin * C.lk * smooth(lu) * C.flip);
     _A.set(C.dz, 0, -C.dx); // the tip's axis: turns the up axis toward the fall direction (away from the killer)
     _q.setFromAxisAngle(_A, th + shake * .6);
     _qw.setFromAxisAngle(_Y, yaw);
@@ -124,14 +144,29 @@ export function createCorpses(g) {
     if (P.rise) y += P.rise * H * smooth((u - P.s1) / Math.max(1e-4, 1 - P.s1));
     if (P.sink) y -= P.sink * H * smooth(dsv);
     if (P.hop && u > P.s2) y += P.hop * H * .22 * Math.abs(Math.sin(18 * since)) * Math.exp(-9 * since); // (a small bounce when it lands)
+    if (C.lk > 0) {
+      const f = lo / C.lk, x = C.x0 + C.dx * C.lb * f, z = C.z0 + C.dz * C.lb * f;
+      root.position.x = x; root.position.z = z;
+      const gy = g.world?.ground ? g.world.ground(x, z) : C.gy0; if (Number.isFinite(gy)) { y += gy - C.gy0; C.gy = gy; } // (the ground under where it has flown to)
+      if (u < P.s2) y += LAUNCH.up * C.lk * 4 * lu * (1 - lu);
+    }
     root.position.y = y;
+    C.phase = u < P.s1 ? 'stagger' : u < P.s2 ? 'flight' : u < P.s3 ? 'ground' : 'crumble';
     return dsv;
+  }
+  // swing73: the killing blow's flash (the pooled impact sprite and ring) and a spray of sparks thrown along the blow
+  function flash(C, heavy) {
+    const p = C.root.position, n = Math.round(LAUNCH.sparks * (C.big ? 1.5 : 1) * (heavy ? 1.3 : 1));
+    _p.set(p.x, p.y + C.H * .55, p.z);
+    try { g.cfx?.impact?.(_p, ['#ffffff', '#fff2c0'], true); } catch { /* */ }
+    g.fx?.spawn?.(_p, n, { colors: ['#ffffff', '#fff2a8', '#ffc24a'], speed: 5.5, up: .6, life: .38, gravity: 9, size: .09, spread: .25 });
   }
   function burst(C, kind) {
     const fx = g.fx; if (!fx?.spawn) return; const p = C.root.position, ground = Math.max(C.gy, p.y - .2);
     if (kind === 'land') {
       const n = Math.round((6 + 8 * C.P.dust) * (C.big ? 1.6 : 1)); if (!C.P.dust) return;
       fx.spawn(_p.set(p.x, ground + .12, p.z), n, { colors: DUST, speed: 2.2 * Math.min(1.6, C.rad + .5), up: .5, life: .6, gravity: -.4, size: C.big ? .22 : .14, spread: Math.min(2, C.rad * 1.4) });
+      if (C.lk > 0) fx.spawn(_p.set(p.x, ground + .2, p.z), C.big ? 6 : 4, { colors: ['#fff2a8', '#ffc24a'], speed: 3.5, up: .8, life: .3, gravity: 9, size: .07, spread: Math.min(1.2, C.rad) }); // (swing73: a few sparks off the landing)
     } else {
       const n = C.big ? 14 : 7;
       fx.spawn(_p.set(p.x, ground + C.H * .35, p.z), n, { colors: [C.color, ...SOUL], speed: 1.3, up: 1, life: .9, gravity: -2, size: .1, spread: Math.min(2.2, C.rad * 1.2 + .3) });

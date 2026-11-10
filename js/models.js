@@ -3295,7 +3295,26 @@ export const DRAMA_STYLE = { blade: 1, twohand: 1.2, dual: 1.1, spear: .9, polea
 export const DRAMA_MOVE = { bash: { hand: 1.1, dir: 1.05, p: 1.3, wind: .06, through: .04 } }; // (the shield bash's stab: its sword arm turned over ~80 degrees in a frame at x1.22 / a deeper chest)
 const _dm = {};
 const DRAMA_ARMS = new Set(['bow', 'greatbow']);
-function drama(K, E, t, hit, style, mv) {
+// swing73 (Roy 10.11: "the movement with the weapon isn't good enough; in MapleStory / MU Online it answers the click better and it is a bit
+// longer"): SWING_SHAPE, laid on every keyed melee blow (not the bows' draw, whose arms bowDraw sets; not on horseback):
+//   hang   a time warp of a ONE-hit move's keys before its hit frame: t -> h (u + hang sin(2 pi u) / 2 pi), u = t / h. The blow leaves the
+//          ready pose faster (the first frames (1 + hang) x as fast: the click answers at once), hangs a moment at the top of the
+//          wind-up (the anticipation reads), and comes down into the hit faster (a snappier strike). w(h) = h: the hit lands on the very
+//          frame it always did (entities.js STYLE hit frames, the damage, catalog.js cadence: unchanged). A many-hit move is not warped.
+//   sweep  the follow-through: after the (last) hit the shoulder line runs on past the keys, the way the blow was going, by up to sweep rad
+//          (x the family's DRAMA_STYLE share), and the whole body (r.body) turns on with it (body share), over len of the move after the hit,
+//          then eases back with the recovery: a longer, fuller arc of the weapon, seen from the high game camera as the figure sweeping round.
+//          One-hit moves only (the pair's cross and flurry and the polearm's spin keep theirs: they walked past tests/motion.mjs's caps)
+export const SWING_SHAPE = { on: true, hang: .3, sweep: .38, body: .45, len: .5 };
+const _swDir = new Map(); // (keys -> h -> the direction of the shoulder line's turn through the hit, -1..1; a few dozen entries for good)
+function sweepDir(keys, h) {
+  let m = _swDir.get(keys); if (!m) _swDir.set(keys, m = new Map());
+  const k = Math.round(h * 100); let d = m.get(k);
+  if (d === undefined) { const a = sampleKeys(keys, Math.max(0, h - .08))[7], b = sampleKeys(keys, Math.min(1, h + .08))[7]; d = (a === a && b === b) ? clamp((b - a) / .25, -1, 1) : 0; m.set(k, d); }
+  return d;
+}
+const swingWarp = (t, h) => { if (!(h > .05) || t >= h) return t; const u = t / h; return h * (u + SWING_SHAPE.hang * Math.sin(2 * Math.PI * u) / (2 * Math.PI)); };
+function drama(K, E, t, hit, style, mv, sw = 0) {
   const D0 = DRAMA; if (!D0.on) return K;
   const D = DRAMA_MOVE[mv] ? Object.assign(_dm, D0, DRAMA_MOVE[mv]) : D0; // (one scratch object: nothing allocated a frame)
   const x = DRAMA_STYLE[style] ?? 1, F = (f) => 1 + (f - 1) * x; // (a family's share of the extra)
@@ -3310,6 +3329,10 @@ function drama(K, E, t, hit, style, mv) {
   K[8] -= D.wind * x * w; K[10] += D.windDr * x * w;
   const u = t - h, f = u > -.04 && u < .32 ? Math.sin(Math.PI * clamp((u + .04) / .36, 0, 1)) : 0; // the follow-through: over the blow and on
   K[8] += D.through * x * f; K[14] += D.throughHz * x * f; K[10] += D.windDr * .5 * x * f;
+  if (SWING_SHAPE.on && sw) { // swing73: the follow-through sweeps on (see SWING_SHAPE)
+    const L = Math.min(SWING_SHAPE.len, (1 - h) * .9), fw = u > 0 && u < L ? Math.sin(Math.PI * u / L) : 0, s = SWING_SHAPE.sweep * x * sw * fw * (L / SWING_SHAPE.len); // (a move whose hit comes late has a short tail: a smaller sweep, never cut off by the move's end)
+    K[7] = clamp(K[7] + s, -1.9, 1.9); K[16] += s * SWING_SHAPE.body;
+  }
   return K;
 }
 // ---- the two-handed spear (village_spear and every polearm): rear hand by the right hip near the butt, front hand on
@@ -3769,7 +3792,10 @@ function animateExt(r, dt, st, style, k) {
     const walk = !!st.moving && !st.ride && !legsDone;
     const E = keys[keys.length - 1], fw = !walk && st.feet && !st.ride && st.move !== 'spin' ? (_fwc.F = st.feet, _fwc.E = E, _fwc.atk = atk, _fwc) : null; // the spin turns on its own feet
     r._blow = keys === D_FIN ? 2 : 1; // (a blow's arms: armIK leans an elbow out where its plane is undefined; a pair's only in the overhead finisher)
-    applyPose(r, chase(r, drama(sampleKeys(keys, atk), E, atk, st.feet?.hit, style, st.ride ? '' : st.move || style + (combo % (KEYS[style]?.length || 1))), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
+    // swing73 (SWING_SHAPE): a one-hit melee move's keys are read through the warp (the hit frame stays), its follow-through sweeps on
+    const shp = SWING_SHAPE.on && !st.ride && !DRAMA_ARMS.has(style), hit = st.feet?.hit, ta = shp && st.feet?.n === 1 ? swingWarp(atk, hit) : atk;
+    const sw = shp && st.feet?.n === 1 && st.move !== 'spin' ? sweepDir(keys, Math.max(.15, hit || .4)) : 0; // (a many-hit move and the polearm's spin keep their own arcs: tests/motion.mjs caps)
+    applyPose(r, chase(r, drama(sampleKeys(keys, ta), E, ta, hit, style, st.ride ? '' : st.move || style + (combo % (KEYS[style]?.length || 1)), sw), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
     r._blow = 0;
     armsDone = spun = true; if (!walk) legsDone = true;
   } else if (st.block && !st.ride && !st.sit && (G = guardPose(r, style))) {

@@ -6,8 +6,9 @@ Implemented in `js/knockback.js` (pure `decide`) and `Enemy.kbHit / kbApply / kb
 | reaction | when | what happens |
 |---|---|---|
 | **hitLight** | resolved hit below the threshold (or a skill with `knock: 0`) | the existing white flash, animators' flinch (.22 / .32), sound and numbers. **No slide, no hop** |
+| **nudge** (swing73, Roy 10.11) | a plain (basic) blow below the threshold on a body free to move (not a skill, a tick, a killing blow, a boss / flyer / turret, a copy online, a busy body) | a short slide `NUDGE.dist` (small .5 / humanoid .38 / heavy .16 m, x the rank's distK, x the blow's knock .6-1.4), a .14 s stagger only out of a chase, the flinch; no hop, no immunity window |
 | **hitHeavy** | qualified, but it must not move: resisted, inside its immunity window, busy in a move / stun / spawn, stationary, flying, an online copy | flash + flinch .32; no translation (flyers keep their air recoil from hitreact.js) |
-| **knockback** | qualified and free to move | slide 0.4-1.2 m away from the blow through `Enemy.moveBy` (the world's own ground / blocked / realm checks; a wall shortens it), hop, dust puff at the feet, a short recovery (see below) |
+| **knockback** | qualified and free to move | slide 0.55-1.6 m (swing73; was 0.4-1.2) away from the blow through `Enemy.moveBy` (the world's own ground / blocked / realm checks; a wall shortens it), hop, dust puff at the feet, a short recovery (see below) |
 | **bossPoise** | any qualifying hit on a boss / giant | longer white blink (.14 s); never displaced, never interrupted |
 | **push** | `o.push` (metres), an explicit skill push | its own path: ignores the threshold, respects boss / stationary / flyer / busy / window, clamped to 2 m. No skill sets it today |
 | stun, stagger | unchanged | the existing CC / stagger code, `o.stun` / `o.stagger` / heavy blow, not touched |
@@ -17,7 +18,7 @@ Implemented in `js/knockback.js` (pure `decide`) and `Enemy.kbHit / kbApply / kb
 4. not forced: skill said `knock: 0` -> hitLight; below threshold -> hitLight (**`resolved >= threshold` qualifies; one hit only, hits are never summed**).
 5. boss -> poise.  6. archetype cannot move (stationary / flyer) -> hitHeavy.  7. busy (a feat, an ability, `stunT`, hidden, spawning, rush / leap / charge states) -> hitHeavy.
 8. inside the immunity window (`nextOk`) -> hitHeavy.  9. resistance roll (deterministic hash of name + hit count) -> hitHeavy.
-10. accept: window = now + gap, slide distance = body distance x rank x the skill's `knock` scale (clamped .6-1.4), result 0.4-1.2 m.
+10. accept: window = now + gap, slide distance = body distance x rank x the skill's `knock` scale (clamped .6-1.4), result 0.55-1.6 m (swing73; was 0.4-1.2).
 
 Multi-hit skills: every line / tick is its own `Enemy.damage` call and is tested on its own (350 / 1100 / 300 -> only the middle one). The window then stops a second slide at once.
 
