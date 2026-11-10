@@ -22,6 +22,7 @@ import { input, pressEdge } from './input.js';
 import { raise } from './winmgr.js';
 import { padKind, setKind, getKind, menuIsOpen, menuEl, openMenu, closeMenu, refreshMenu, padHints, padWindowList, swapKbd } from './padui.js';
 import { pref } from './prefs.js';
+import { isOnline } from './mode.js';
 import { openOsk, closeOsk, oskOpen, oskEl, oskBack, oskSpace, oskAlpha, oskDone, isTextField } from './padosk.js';
 
 // so_pad: '1' on, '0' switched off by the player, nothing: never chosen. Never chosen = armed: the first press on a connected
@@ -431,3 +432,5 @@ export const PAD_HELP = {
   en: 'Controller: left stick moves, right stick aims · A strike (hold: charged) · B roll · X use · Y / LB / RB skills 1-3 · RT ultimate · LT shield · LT + Y / LB / RB skills 6-8 · D-pad: health potion, mana potion, mount, skill 4 · L3 run · R3 map · View satchel · View + Y skills window · View + X quest log · View + right stick zoom · Menu side menu with every window. In windows: D-pad or stick to choose, A select / use, X secondary, Y info, B back, LB / RB tabs, LT / RT between windows, A on a text field: on-screen keyboard.',
   es: 'Mando: stick izquierdo mueve, stick derecho apunta · A golpe (mantener: cargado) · B rodar · X usar · Y / LB / RB habilidades 1-3 · RT definitiva · LT escudo · LT + Y / LB / RB habilidades 6-8 · cruceta: poción de vida, de maná, montura, habilidad 4 · L3 correr · R3 mapa · View morral · View + Y ventana de habilidades · View + X diario de misiones · View + stick derecho zoom · Menu menú lateral con todas las ventanas. En ventanas: cruceta o stick para elegir, A elegir / usar, X secundaria, Y info, B atrás, LB / RB pestañas, LT / RT entre ventanas, A en un campo de texto: teclado en pantalla.',
 };
+// charge65 (Roy 10.11): online the held, charged blow is the archer's only (the Kneeling Shot, js/online/kneelshot.js)
+if (isOnline()) { PAD_HELP.he = PAD_HELP.he.replace('A מכה (החזקה: טעונה)', 'A מכה (קשתים עם קשת, החזקה: הירייה המכריעה)'); PAD_HELP.en = PAD_HELP.en.replace('A strike (hold: charged)', 'A strike (archers with a bow, hold: Kneeling Shot)'); if (PAD_HELP.es) PAD_HELP.es = PAD_HELP.es.replace('A golpe (mantener: cargado)', 'A golpe (arqueros con arco, mantener: disparo de rodilla)'); }

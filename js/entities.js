@@ -252,6 +252,11 @@ export class Player extends Actor {
     if (this.charge >= 0 && this.anim.skill?.id === 'chargeHold') this.anim.skill = null;
     this.charge = -1; this.chargeFull = false; this.holdT = 0;
   }
+  // charge65 (Roy 10.11: "remove the strong attack online; only the archer keeps it, and he kneels for it"): may a held press
+  // wind up the charged strike? The campaign: always (no gate). Online (js/online/kneelshot.js g.chargeGate): only an archer
+  // with a bow who has learnt the Kneeling Shot from Atalanta (or is on that lesson's step); for anyone else a held press is
+  // just her normal blows, one after another
+  canCharge() { const f = this.g.chargeGate; return !f || !!f(this); }
   // break off whatever blow she's in: the swing, the combo, the wind-up (a heavy hit on her, see damage)
   cancelAttack() { this.atk = -1; this.charged = false; this.chargeMul = 1; this.move = null; this.atkBuf = 0; this.atkQ = 0; this.comboWin = 0; this.cancelCharge(); }
   // start combo move i of style st (cm > 1: the charged strike, which uses the style's heavy move)
@@ -408,6 +413,7 @@ export class Player extends Actor {
       this.atkQ = this.atk >= 0 || this.atkBuf > 0 ? Math.min(2, (this.atkQ || 0) + 1) : 1;
       this.atkBuf = this.atk >= 0 ? Math.max(.3, (1 - this.atk) * (this.atkDur || .3) + .35) : Math.max(this.atkBuf, .3);
     }
+    if (ctl && ctl.attackHeld && this.g.chargeGate && this.charge < 0 && !this.canCharge()) this.atkBuf = Math.max(this.atkBuf, .05); // charge65: online, a held press with no charged strike to wind up keeps striking (the combo, as fast as clicks)
     if (!ctl || ctl.attackCancel) this.cancelCharge(); // no wind-up survives a scene or a lost focus (a heavy blow breaks it in damage)
     if (!ctl && this.atk >= 0) this.cancelAttack(); // a scene or dialogue cuts a swing short: she goes back to standing, not frozen mid-blow
     const mv = ctl ? ctl.move : { x: 0, y: 0 };
@@ -486,8 +492,9 @@ export class Player extends Actor {
         this.cancelAttack(); this.atkCd = Math.max(this.atkCd, rest);
       }
       this.block = ctl.block && this.atk < 0 && this.charge < 0 && !this.drag;
-      if (ctl.dodge && this.rollCd <= 0 && this.charge < 0 && this.spend(22)) {
-        this.roll = 0; this.rollCd = .55; this.inv = .36; if (this.atk >= 0) this.cancelAttack(); // a roll breaks off the swing and its combo
+      // charge65: a bow's kneel (st.drawHold: online, the archer's Kneeling Shot) can be broken off by a roll, her one way out of it
+      if (ctl.dodge && this.rollCd <= 0 && (this.charge < 0 || st.drawHold) && this.spend(22)) {
+        this.roll = 0; this.rollCd = .55; this.inv = .36; if (this.atk >= 0) this.cancelAttack(); if (this.charge >= 0) this.cancelCharge(); // a roll breaks off the swing and its combo
         if (moving) this.rollDir.set(mv.x, 0, mv.y).normalize(); else this.rollDir.set(Math.sin(this.facing), 0, Math.cos(this.facing));
         this.facing = Math.atan2(this.rollDir.x, this.rollDir.z);
         audio.sfxPlay('dodge'); g.onPlayerDodge?.(this.rollDir);
@@ -507,7 +514,7 @@ export class Player extends Actor {
           this.startMove(st, st.combos - 1, ctl, mv, moving, 1.5 + lv * 1.8);
           sfx('wh_charge', 'heavy_swing', { vol: LOUD });
         }
-      } else if (this.holdT > .38 && this.atk < 0 && this.atkCd <= 0 && this.hitT <= 0) {
+      } else if (this.holdT > .38 && this.atk < 0 && this.atkCd <= 0 && this.hitT <= 0 && this.canCharge()) {
         this.charge = 0; this.chargeFull = false; this.chargePulse = 0; this.atkBuf = 0; this.block = false; sfx('charge_start', null, { vol: LOUD });
       } else if (this.atkBuf > 0 && this.atkCd <= 0 && (this.atk < 0 || (this.atk >= this.chainAt && !this.charged && this.combo < st.combos - 1))) {
         // the next move of the combo: from rest inside the combo window, or straight out of a blow that has landed
@@ -519,7 +526,7 @@ export class Player extends Actor {
         // Roy 05.11 (the bow: "charging a strong attack first shoots an arrow and only then charges"): a weapon that draws
         // (st.drawHold: the bows, js/online/jobarms.js) holds the string just short of the loose while the press is held, and a
         // press held as long as any wind-up takes goes straight into the charge from there: no arrow first
-        if (st.drawHold && !this.charged && this.hitIx === 0 && ctl.attackHeld && this.atk > M.h[0][0] - .03) {
+        if (st.drawHold && !this.charged && this.hitIx === 0 && ctl.attackHeld && this.atk > M.h[0][0] - .03 && this.canCharge()) {
           if (this.holdT > .38 && this.hitT <= 0) {
             this.atk = -1; this.move = null; this.atkBuf = 0; this.atkQ = 0; this.comboWin = 0; this.stepD = 0;
             this.charge = 0; this.chargeFull = false; this.chargePulse = 0; this.block = false; this.anim.skill = { id: 'chargeHold', t: 0 };
@@ -531,7 +538,8 @@ export class Player extends Actor {
         if (d > 1e-4) this.moveBy(Math.sin(this.facing) * d, Math.cos(this.facing) * d);
         this.stepDone = want;
         // Roy 06.11: she walks through her basic blows (no root); she keeps facing the blow, her legs walk under it (models.js)
-        if (moving && !this.drag && this.atk >= 0) { this.walkOn(dt, mv, this.atkWalk ?? 1, depth, wadeK, false); walkAtk = this.atkWalk ?? 1; }
+        // charge65: the Kneeling Shot (a bow's charged shot) is loosed on one knee and she rises before she walks: rooted till its end
+        if (moving && !this.drag && this.atk >= 0 && !(this.charged && st.drawHold)) { this.walkOn(dt, mv, this.atkWalk ?? 1, depth, wadeK, false); walkAtk = this.atkWalk ?? 1; }
         while (this.hitIx < M.h.length && this.atk >= M.h[this.hitIx][0]) {
           const i = this.hitIx++; g.slashFx?.(this, i); g.playerHit(this, this.combo, M.h[i]);
           if (this.hitIx < M.h.length) sfx('wh_' + this.W.style, M.sfx, { step: (M.ss ?? this.combo) + this.hitIx, sp: this.atkSp || 1, vol: LOUD }); // the next blade's whoosh
@@ -543,6 +551,8 @@ export class Player extends Actor {
       } else if (moving && ctl.attackHeld && this.charge < 0) {
         // Roy 06.11: a held press (before its charge begins) no longer roots her: she walks on at the blow's pace, no sprint
         walkAtk = this.atkWalkK(st); this.walkOn(dt, mv, walkAtk, depth, wadeK, true);
+      } else if (this.charge >= 0 && st.drawHold) {
+        // charge65: kneeling for the Kneeling Shot (a bow's charge: online, the archer's only): rooted, she only turns (above)
       } else if (moving) {
         const run = CAN_SPRINT && ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
         if (run) { this.sprinting = true; if (g.inCombat?.() !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
@@ -569,7 +579,7 @@ export class Player extends Actor {
     this.anim.calm = g.inCombat?.() === false;
     this.anim.ground ||= (x, z) => (this.g.world?.ground ? this.g.world.ground(x, z) : -1e9);
     this.guardHit = this.block ? Math.max(0, (this.guardHit || 0) - dt * 4.5) : 0; this.anim.guardHit = this.guardHit; // (the recoil of a blow on her guard, ~0.22 s)
-    this.anim.block = this.block; this.anim.attackT = this.atk; this.anim.combo = this.move?.pose ?? this.combo; this.anim.move = this.atk >= 0 && this.move?.move || null; this.anim.style = this.W.style;
+    this.anim.block = this.block; this.anim.attackT = this.atk; this.anim.atkDur = this.atkDur; this.anim.combo = this.move?.pose ?? this.combo; this.anim.move = this.atk >= 0 && this.move?.move || null; this.anim.style = this.W.style;
     // footwork (models.js): where she stands and faces, the step still to come, and when the move's last blow lands
     const F = this.anim.feet ||= {}; F.x = this.pos.x; F.z = this.pos.z; F.fa = this.facing;
     F.left = this.atk >= 0 ? Math.max(0, this.stepD - this.stepDone) : 0; F.hit = this.atk >= 0 && this.move ? this.move.h[this.move.h.length - 1][0] : 1;

@@ -479,7 +479,7 @@ export function installJobArms(g, { ui } = {}) {
     let pierce = orb ? 0 : Math.max(x.pierce ? x.pierce - 1 : 0, W.pierce ? W.pierce - 1 : 0);
     // the Bow of Pandarus: the first arrow after 3 s of quiet hits 30% harder
     const pand = W.jobSpecial === 'pandarus' && (g.time ?? 0) - lastShot > 3; lastShot = g.time ?? 0;
-    shots.push({ mesh, pos, dir, speed, tgt: e, left: range + 4, pierce, hit: new Set(), mul: mul * cm, heavy: !!x.heavy || cm > 1, orb, from: p.pos.clone(), pand, t: 0, gust: W.jobSpecial === 'gust' });
+    shots.push({ mesh, pos, dir, speed, tgt: e, left: range + 4, pierce, hit: new Set(), mul: mul * cm, heavy: !!x.heavy || cm > 1, ch: cm > 1, orb, from: p.pos.clone(), pand, t: 0, gust: W.jobSpecial === 'gust' });
     sfx(orb ? 'wand_cast' : 'bow_twang', { vol: 1.2 });
     if (orb && g.fx) g.fx.spawn(pos, 6, { colors: [W.orbColor || '#9ff0ff', '#ffffff'], speed: 1.5, life: .3, gravity: 0, size: .1 });
     if (!shotsOn) { shotsOn = true; g.updaters?.push({ fn: tick }); }
@@ -505,7 +505,7 @@ export function installJobArms(g, { ui } = {}) {
     if (!shots.length) { shotsOn = false; return false; }
   }
   function land(s, e) {
-    const extra = { fin: s.heavy, knock: s.gust ? 1.6 : s.orb ? .3 : .15, shot: !s.orb, orb: s.orb, pandarus: s.pand };
+    const extra = { fin: s.heavy, knock: s.gust ? 1.6 : s.orb ? .3 : .15, shot: !s.orb, orb: s.orb, pandarus: s.pand, ...(s.ch ? { charged: true } : {}) }; // (charged: charge65, the Kneeling Shot's lesson counts it: kneelshot.js)
     if (e.dummy) e.struck(s, extra); else g.basicHit?.(e, s.mul, s.heavy, s.from, extra);
     sfx(s.orb ? 'orb_hit' : 'arrow_hit', { vol: 1 });
     if (g.fx) g.fx.spawn(s.pos.clone(), s.orb ? 12 : 6, { colors: s.orb ? [H()?.W?.orbColor || '#9ff0ff', '#ffffff'] : ['#e8d8b8', '#ffffff'], speed: s.orb ? 3 : 2, life: .3, gravity: s.orb ? 0 : 6, size: .1 });

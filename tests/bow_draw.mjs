@@ -21,7 +21,8 @@ let errors = [];
 try {
   const o = await openGame(browser, PORT, { lvl: 40, w: 800, h: 450, label: 'bow' }); errors = o.errors;
   const page = o.page;
-  await quiet(page); await freshServer(page);
+  await quiet(page); await freshServer(page, { active: 'archer', jobs: { archer: { level: 40, exp: 0, tier: 1, path: null, alloc: {}, frac: 0 } } }); // (charge65: online the held charge is an archer's who has learnt the Kneeling Shot, js/online/kneelshot.js)
+  await page.evaluate(() => { (__g.flags.kneel ||= {}).ok = 1; __g.flags.kneel.mig = 1; });
   // ---------------------------------------------------------------------------------------------------------- rigs
   const rigs = await page.evaluate(async () => {
     const g = __g, M = await import('/js/models.js'), W = await import('/js/weapons.js'), C = await import('/js/catalog.js'), Hr = await import('/js/online/heroes.js');
