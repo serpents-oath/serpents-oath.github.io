@@ -57,7 +57,7 @@ const SAVE_SOON_MS = 1200; // the sale window's save, this long after the last s
 function catalogNear(lv, catOk, below = 12) {
   const out = [];
   for (const b of BASE_IDS) {
-    const d = BASES[b]; if (d.signature || !catOk(d.cat) || d.lvl > lv + 4 || d.max < lv - below) continue;
+    const d = BASES[b]; if (d.signature || d.retired || !catOk(d.cat) || d.lvl > lv + 4 || d.max < lv - below) continue;
     const id = makeId(d.id, Math.max(d.lvl, Math.min(d.max, lv))); resolveItem(id); out.push(id);
   }
   return out;

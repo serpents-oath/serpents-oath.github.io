@@ -340,10 +340,10 @@ export function installJobWarrior(g, { ui } = {}) {
   };
   // her basic blows put a little Break on a boss (12.3: "the warrior's heavy blows most of all")
   const ph0 = g.playerHit;
-  g.playerHit = (p, combo, h) => {
-    if (p !== g.player || applied <= 0) return ph0(p, combo, h);
+  g.playerHit = (p, combo, h, ev) => { // (ev: combat93's swept melee contact, main.js combatSweep: passed on)
+    if (p !== g.player || applied <= 0) return ph0(p, combo, h, ev);
     const bs = (g.enemies || []).filter((e) => (e.boss || e.T?.boss) && !e.dead && flat(e.pos, p.pos) < 8).map((e) => [e, e.hp]);
-    const r = ph0(p, combo, h);
+    const r = ph0(p, combo, h, ev);
     for (const [e, hp] of bs) if (e.hp < hp) g.breakMeter.add(e, BREAK.basic * (combo >= 2 ? 1.5 : 1));
     return r;
   };

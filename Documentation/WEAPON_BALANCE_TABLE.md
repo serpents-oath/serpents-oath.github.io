@@ -1,4 +1,7 @@
-# Weapon balance table (branch `combat81`)
+# Weapon balance table (branches `combat81`, `combat93`)
+
+> **combat93 update (Roy 11.11, "Do exactly what is written in the MD")**: see section 4 at the end. Sections 1-3 describe
+> `combat81` (no balance change); the cadence numbers of section 1 are still exact (the model did not change).
 
 **This branch changes no balance number.** No move length, hit frame, damage weight, reach, arc, knockback, hit-stop or
 attack-speed formula was touched (`tests/bodyswing81.mjs` "timing" compares the whole campaign `STYLE` table to master;
@@ -57,3 +60,22 @@ numbers for the spec's tank-vs-damage targets today.
 * Online styles' tempos are those `jobarms.js` assigns (`TEMPO_FIT.dagger = .442` etc.).
 * Measured with the same functions the game uses; not re-measured by a stopwatch in the running game in this branch
   (`tests/attack_speed.mjs` and `tests/items_test.mjs` do that and were not changed).
+
+## 4. combat93: what changed in numbers (measured with the game's own functions in the running page, `tests/combat93_bases.mjs`)
+
+| Item | Before | Now | Where |
+|---|---|---|---|
+| Hit-stop | world slowed to .16 for .05 / .075 / .085 s on a landed blow (whiffs: no stop) | the pose holds .05 / .075 / .085 s (clamped .025-.085), nothing slows; the same time is a fixed pad after the finisher, landing or not | `combatcore.js VSTOP`, `catalog.js comboPad`, `entities.js finPause` |
+| Whole combo (landing) | blade 3.040 s, twohand 3.065, polearm 3.076, spear 3.074, dual 3.004, dagger 3.053, staff 3.087 | **the same** | `comboTime` unchanged; `tests/attack_speed.mjs` 17/0 |
+| Whole combo (whiffing) | ~0.2-0.3 s shorter than landing | the same as landing | (spec 5.2: no hidden cadence difference) |
+| Damage a second, blow size | | **unchanged** (blowOf and the cadence model untouched) | |
+| Basic-blow knockback | body / threshold / nudge (swing73: .16-.5 m) | spec 8.2 by weapon family x mass: dagger .03-.10, claw .02-.08, sword1 .08-.20, sword2 .15-.40, spear .10-.30, shield .20-.55, arrow 0-.08, magic 0-.20 m (plain blow low in the range by its weight, finisher at the top); mass small 1, humanoid .75, heavy .35, flyer / turret / boss 0. Skills keep their own rules. | `js/impact.js` |
+| Hit-stun | (state rules) | family seconds (dagger .08 ... shield .30), each further stun within 2.5 s x .55, none after 3 | `impact.js STUNLOCK` |
+| Poise / stagger | knockback.js poise for bosses | a pool per foe = 2.2 x its knockback threshold (bosses x3), each blow takes amount x family poise (dagger .45 ... sword2 1.65), regen after 1.8 s; breaks into a .7 s stagger (.9 s boss) | `impact.js POISE` |
+| 2H + shield (mastery) | level 100, 85% damage | **level 70**, 85% damage, swept arcs x .85 | `catalog.js GRIP_LEVEL`, `combatcore.js MASTERY_ARC` |
+| Dual 1H (two items, level 70) | (did not exist) | the pair's moves; each blow = its own hand's item x K, K = 1.161 (two equal swords = 1.16 x one sword's sustained damage; spec 10.2: +12-20% over sword + shield; no shield) | `catalog.js DUAL_EDGE_1H`, `DUAL_GRIP.dual` |
+| Dual daggers (rogue, level 70) | (did not exist) | the pair's moves at the dagger's combo length (tempo 1.098: 3.053 s), K = 1.048 (1.12 x one dagger's sustained damage; the charm keeps its utility) | `online/jobarms.js dagger2`, `DUAL_GRIP.dagger2` |
+| Dagger archetypes | (one kind) | reach / arc: short blade 0 / x1, punch dagger -.10 m / thrusts, knuckle claw -.35 m / x1.15, wrist claw -.25 m / x1.2, hooked -.05 m / x1.1; claws react as the claw family | `catalog.js GEO` |
+
+Not measured in a stopwatch fight in this branch: the spec 10.2 encounter targets (tank vs damage) beyond the formulas above;
+`tests/items_test.mjs` fights ran (see the ledger) but no new encounter simulation was written.

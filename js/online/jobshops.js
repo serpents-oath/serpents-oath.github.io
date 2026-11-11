@@ -180,7 +180,7 @@ function outfitter(shops, npc) {
   // the named pieces (6.2-6.5) whose window meets [lv - 10, lv + 5], made at her level in it; the starters at their own
   for (const x of NAMED) {
     if (!inJob(x) || x.reward || x.cat === 'arrows') continue;
-    const d = BASES['sa_' + x.id]; if (!d) continue;
+    const d = BASES['sa_' + x.id]; if (!d || d.retired) continue; // (combat93: the paired blades are not sold any more)
     if (x.starter) add(namedId(x.id));
     if (d.lvl > lv + 5 || d.max < lv - 10) continue;
     add(makeId(d.id, Math.max(d.lvl, Math.min(d.max, lv)), d.grade | 0));

@@ -625,7 +625,7 @@ export function installJobT1(g, { ui } = {}) {
   }
   // her basic blow with a wand or a staff becomes the spark while she has it and the mana (jobarms.js fires a wand's orb here)
   const ph0 = g.playerHit;
-  g.playerHit = (p, combo, h) => { if (p === g.player && sparkOn()) { T1S.spark(g, p._shotTgt, false); return true; } return ph0(p, combo, h); };
+  g.playerHit = (p, combo, h, ev) => { if (p === g.player && !ev && sparkOn()) { T1S.spark(g, p._shotTgt, false); return true; } return ph0(p, combo, h, ev); }; // (ev: combat93's swept melee contact, main.js combatSweep: never a spell)
   // Roy 06.11: while her basic blow is the spark she walks through it slower (entities.js Player.atkWalkK, catalog.js ATK_WALK_RANGED)
   const bis0 = g.basicIsSpell; g.basicIsSpell = () => sparkOn() || !!bis0?.();
 

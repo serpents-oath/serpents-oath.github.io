@@ -163,6 +163,29 @@ function pairBlade(g, o) {
   if (R() >= 2) motes(g, 4, .07, .2, .14 + len, o.glow || o.gem || '#b07aff');
 }
 
+// ------------------------------------------------------------------------------------------- combat93: the dagger archetypes
+// (Roy's combat spec 11: "genuinely distinct dagger silhouettes", each with its geometryArchetype, catalog.js GEO). Weapon space as every
+// dagger: the grip at the origin inside her fist, +z where a dagger's tip points. Enlarged enough to read at the game's zoom; the
+// reach the blows actually have is catalog.js GEO's (a claw strikes shorter than a dagger), not the size of the art.
+// o: kind ('talon' | 'raptor' | 'twinfang' | 'crescent' | 'stinger' | 'serpent' | 'obsidian' | 'moonhook'), metal, dark, edge, glow
+function fistBlade(g, o) {
+  const m = o.metal || P.steelL, d = o.dark || P.steel, k = o.kind, gl = o.glow || '#b07aff';
+  grip(g, -.08, .05, .024, o.hilt || P.leatherD, P.leather, 2);
+  const knuckle = (c = d) => { px(box(g, .16, .05, .06, c, 0, 0, .07), 'plate'); for (const x of [-.055, 0, .055]) px(ball(g, .022, m, x, .02, .1, 1), 'band'); };
+  const talon = (x, len, bend, c = m, r = .014) => chain(g, [[x, 0, .09], [x + bend * .2, 0, .09 + len * .5], [x + bend * .6, 0, .09 + len * .85], [x + bend, 0, .09 + len]], r, .004, c, 5);
+  if (k === 'talon') { knuckle(); for (const x of [-.05, 0, .05]) talon(x, .16, -.05); }
+  else if (k === 'raptor') { px(box(g, .14, .07, .22, d, 0, -.01, -.02), 'plate'); for (const x of [-.045, 0, .045]) chain(g, [[x, .03, .02], [x, .035, .18], [x - .02, .03, .3], [x - .07, .01, .34]], .016, .004, m, 6); }
+  else if (k === 'twinfang') { for (const x of [-.06, .06]) px(box(g, .02, .03, .2, d, x, 0, .01), 'plate'); px(box(g, .14, .035, .03, d, 0, 0, .1), 'plate'); for (const x of [-.03, .03]) px(cone(g, .022, .22, m, x, 0, .22, 4), 'blade').rotation.x = HP; }
+  else if (k === 'crescent') { knuckle(); const c = noOL(M(g, torusGeo(.2, .018, PI * .9), m, .02, 0, -.06)); c.rotation.set(HP, 0, -PI * .45); px(box(g, .05, .04, .3, d, -.02, 0, -.12), 'plate'); }
+  else if (k === 'stinger') { px(box(g, .14, .035, .035, d, 0, 0, .065), 'plate'); blade(g, [[.05, .08], [.075, .2], [.02, .46], [-.03, .3], [-.09, .27], [-.05, .22], [-.05, .08]], m, d, { t: .026, inset: .012 }); }
+  else if (k === 'serpent') { px(box(g, .13, .035, .035, d, 0, 0, .065), 'plate'); const h = []; for (let i = 0; i <= 7; i++) h.push([.03 + (i % 2) * .028 - i * .002, .08 + i * .045]); blade(g, [...h, [-.005, .45], [-.035, .3], [-.03, .08]], m, d, { t: .022, inset: .011, edgeGlow: true }); glowBall(g, .016, '#8dff5a', 0, .02, .08); }
+  else if (k === 'obsidian') { px(box(g, .15, .06, .16, '#1a1622', 0, 0, .02), 'plate'); for (const [x, a] of [[-.05, -.25], [0, 0], [.05, .25]]) crystal(g, [x, 0, .08], [Math.sin(a) * .4, .1, 1], .2, .022, '#2a2236', false); glowBall(g, .014, gl, 0, .035, .02); }
+  else { px(box(g, .13, .035, .035, d, 0, 0, .065), 'plate'); blade(g, [[.045, .08], [.06, .25], [.1, .36], [.13, .42], [.06, .44], [-.01, .36], [-.04, .2], [-.04, .08]], m, d, { t: .022, inset: .011 }); } // moonhook: a broad inner edge to a hook
+  if (o.gem) gem(g, 0, .03, .04, .013, o.gem, null);
+  if (R() >= 1) gem(g, 0, -.03, .04, .011, gl, null);
+  if (R() >= 2) motes(g, 4, .07, .1, .4, gl);
+}
+
 // ------------------------------------------------------------------------------------------- off hands
 // arrows: a quiver slung on the back (torso space); charm: at the belt on the right hip (torso space); focus: in the left
 // hand (hand space). Each builder draws in that space; the shield pivots makeShield puts round it are cancelled.
@@ -242,6 +265,14 @@ export const LOOKS = {
   rog_erebus_fang: W(dagger, { blade: '#3a3446', core: '#14101c', hilt: '#0a080e', guard: '#2a2434', len: .36, shape: 'fang', gem: '#ff3a5a', glow: '#ff3a5a' }),
   rog_hermes_fang: W(dagger, { blade: '#f2f0e6', core: P.gold, hilt: '#5a3a22', guard: P.gold, len: .36, shape: 'wavy', gem: '#9fe8ff', glow: '#ffe490' }),
   rog_nyx_eclipse: W(dagger, { blade: '#2a1840', core: '#0a0612', hilt: '#0a0612', guard: '#d9a83a', len: .38, shape: 'eclipse', gem: '#ffd84a', glow: '#b07aff' }),
+  rog_talon_knuckles: W(fistBlade, { kind: 'talon', metal: '#d8d2c8', dark: '#4a3a2a' }),
+  rog_raptor_claws: W(fistBlade, { kind: 'raptor', metal: '#e0dcd0', dark: '#5a3a24' }),
+  rog_twinfang_punch: W(fistBlade, { kind: 'twinfang', metal: P.steelL, dark: P.bronze }),
+  rog_crescent_wrist: W(fistBlade, { kind: 'crescent', metal: '#e8eef6', dark: '#3a3446', glow: '#cfe4ff' }),
+  rog_scorpion_stinger: W(fistBlade, { kind: 'stinger', metal: '#d8b860', dark: '#5a3a1a', gem: '#ff7a2a', glow: '#ffb24a' }),
+  rog_serpent_fang: W(fistBlade, { kind: 'serpent', metal: '#b8e0a0', dark: '#2a4a2a', glow: '#8dff5a' }),
+  rog_obsidian_talons: W(fistBlade, { kind: 'obsidian', glow: '#b07aff' }),
+  rog_moon_hook: W(fistBlade, { kind: 'moonhook', metal: '#eef2ff', dark: '#3a3446', gem: '#cfe4ff', glow: '#cfe4ff' }),
   rog_twin_keres: W(pairBlade, { blade: '#c8c0b8', core: '#5a3a3a', hilt: '#2a1a12', guard: '#3a2a2a', len: .5, hook: true, gem: '#d84a3a' }),
   rog_hypnos_thanatos: W(pairBlade, { blade: '#e8e4f0', core: '#3a3446', hilt: '#14101c', guard: '#d9a83a', len: .55, gem: '#9fc8ff', glow: '#9fc8ff' }),
   rog_nemesis_pair: W(pairBlade, { blade: '#f2f0e6', core: '#8a7aa8', hilt: '#2b2a33', guard: P.gold, len: .55, gem: '#ff3a5a', glow: '#ffd84a' }),

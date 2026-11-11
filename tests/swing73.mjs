@@ -130,7 +130,9 @@ async function gameChecks(mode) {
 
   // ---- knockback: one plain blow on a still humanoid foe; a boss does not move
   const kn = res.find((r) => r.wpn === 'village_blade');
-  chk(`${mode}: one plain blow (the sword's first cut) slides a level-matched foe back (m; master: 0)`, kn.foeMoved > .2, res.map((r) => [r.wpn, r.foeMoved]));
+  // combat93 (Roy 11.11, "do exactly what is written in the MD": its 8.2 table): a basic blow's push is the weapon family's, a one-handed
+  // sword .08-.20 m on a light body x the body's mass (js/impact.js), no longer the swing73 nudge (> .2 m)
+  chk(`${mode}: one plain blow (the sword's first cut) slides a level-matched foe back within spec 8.2's one-handed sword range (m; master: 0)`, kn.foeMoved >= .05 && kn.foeMoved <= .2 + 1e-6, res.map((r) => [r.wpn, r.foeMoved]));
   // ---- death: kill a skeleton with a blow and watch the corpse
   const D = await page.evaluate(async () => {
     const g = __g, p = g.player; g.storyFight = true; p.cancelAttack(); p.facing = 0;

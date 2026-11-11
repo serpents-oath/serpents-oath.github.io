@@ -2772,7 +2772,7 @@ export function createUI(root) {
     setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
-  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onUnequip: o.onUnequip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onBindItem: o.onBindItem, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo, onBuyRow: o.onBuyRow });
+  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onUnequip: o.onUnequip, onEquipGear: o.onEquipGear, onEquipOff: o.onEquipOff, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onBindItem: o.onBindItem, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo, onBuyRow: o.onBuyRow });
   ui.refreshInventory = (data, tab) => {
     if (data) { eqD = copyData(data); if (inv) inv.data = eqD; }
     if (!inv) return;
@@ -3471,6 +3471,18 @@ export function createUI(root) {
     else { D.equippedGear = { ...(D.equippedGear || {}), [o.slot]: o.id }; D.gear.forEach((x) => { if (x.slot === o.slot) x.equipped = x.id === o.id; }); o.isNew = false; }
     pdAfter(); return true;
   }
+  // combat93 (Roy's combat spec 9): a weapon dragged onto the off-hand slot: the second weapon (main.js onEquipOff says why not)
+  const OFF_CATS = new Set(['sword1', 'axe1', 'dagger']);
+  const offable = (e) => !!e && e.src === 'weapon' && OFF_CATS.has(e.cat);
+  async function equipOffEntry(e) {
+    if (!e) return false;
+    if (e.unowned) { ui.toast(tx(IX.notOwned), 2200); return false; }
+    if (e.locked) { ui.toast(esc(e.req ? fmt(t(UI.needLevel), { n: e.req }) : t(UI.locked)), 2500); return false; }
+    const cb = inv?.cb || eqCb || {}; if (!cb.onEquipOff) return false;
+    const res = await cb.onEquipOff(e.o.id, e.o); if (res === false) return false;
+    play('equip'); const D = curD(); D.offWeapon = e.o.id; D.equippedGear = { ...(D.equippedGear || {}), shield: null }; D.gear.forEach((x) => { if (x.slot === 'shield') x.equipped = false; });
+    pdAfter(); return true;
+  }
   // take off what a slot holds (body76, Roy 10.11: the weapon too, into the satchel: she is left bare-handed, main.js onUnequip)
   async function unequipSlot(slot, e) {
     if (!e) return false;
@@ -3482,6 +3494,7 @@ export function createUI(root) {
       pdAfter(); return true;
     }
     const cb = inv?.cb || eqCb || {};
+    if (e.offW) { const r = await cb.onEquipOff?.(null); if (r === false) return false; sfx('ui'); curD().offWeapon = null; pdAfter(); return true; } // combat93: the second weapon back into the satchel
     const res = await cb.onEquipGear?.(null, slot, e.o);
     if (res === false) return false;
     sfx('ui');
@@ -3497,6 +3510,7 @@ export function createUI(root) {
     const main = W.find((e) => e.src === 'weapon' && e.eq) || null, sh = W.find((e) => e.cat === 'shield' && e.eq) || null;
     const m = { main, shield: sh, mount: Mo.find((e) => e.eq) || null };
     if (main && (isPair(main.cat) || (isTwo(main.cat) && !(sh && shieldOk(main, lvl))))) m.shield = { ...main, both: true };
+    { const ow = curD().offWeapon, oe = ow && W.find((e) => e.src === 'weapon' && e.o.id === ow); if (oe) m.shield = { ...oe, offW: true }; } // combat93: a second weapon in the off hand
     for (const s of GEAR_ORDER) m[s] = G.find((e) => e.eq && e.o.slot === s) || null;
     return { m, all: [...W, ...G, ...Mo] };
   }
@@ -3541,7 +3555,7 @@ export function createUI(root) {
     const hk = ui.invHook?.target?.(el, dnd.e); if (hk) return { ...hk, hook: true }; // (trading: over the trade window)
     if (dnd.from === 'bag') {
       const bt = DND.targetAt(x, y, ui.dndPayload(dnd.e)); if (bt) return { el: bt.el, ok: bt.ok, bar: bt, payload: ui.dndPayload(dnd.e) }; // Roy 09.11: onto the bar's slots / the keyboard's keys
-      const s = dnd.e.kind !== 'item' && el.closest('#previewwin .pdslot'); if (s) return { el: s, ok: s.dataset.slot === slotOfEntry(dnd.e), slot: s.dataset.slot };
+      const s = dnd.e.kind !== 'item' && el.closest('#previewwin .pdslot'); if (s) return { el: s, ok: s.dataset.slot === slotOfEntry(dnd.e) || (s.dataset.slot === 'shield' && offable(dnd.e)), slot: s.dataset.slot };
       const v = dnd.e.kind !== 'item' && el.closest('#previewwin'); if (v) return { el: $('.pvview', v), ok: true }; // (anywhere on her figure's panel: its own slot)
       // Roy 29.10: let go over the world (the satchel's own backdrop, or the view under it): thrown on the ground
       if (inv?.cb.onToss && dnd.ghost && (el.id === 'inventory' || el.tagName === 'CANVAS')) { const why = inv.cb.tossInfo?.(dnd.e.o.id)?.block; return { el: dnd.ghost, ok: !why, ground: true, why }; }
@@ -3592,6 +3606,7 @@ export function createUI(root) {
     if (tg.ground) { tossAsk(D0.el, D0.e); return; }
     if (D0.from === 'bag') {
       if (!tg.ok) { ui.toast(esc(fmt(t(PD.wrongSlot), { s: t(PD_LAB[slotOfEntry(D0.e)]) })), 2600); return; }
+      if (tg.slot === 'shield' && offable(D0.e)) { equipOffEntry(D0.e); return; } // combat93: a weapon onto the off hand
       equipEntry(D0.e);
     } else unequipSlot(D0.slot, D0.e);
   }

@@ -5,7 +5,7 @@ import { forLevel as potionFor } from './potions.js';
 import { WEAPONS, ITEMS, SKILLS, GEAR, FISTS, fistsWeapon, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf, heroicOnly, migrateHeroic } from './weapons.js';
 // round 33 (Roy's MASTER spec 4-13, 25-28): the equipment catalog (17 sets, 48 standalone identities, rarities, hands rules, set
 // packages) and its models; every stat below comes through catalog.js heroEquip / effectiveWeapon
-import { heroEquip, effectiveWeapon, shieldAllowed, catOf, CAPS, CATS } from './catalog.js';
+import { heroEquip, effectiveWeapon, shieldAllowed, catOf, CAPS, CATS, isOffWeapon, offWeaponRule, isPairId, halfOf, splitPairsSave } from './catalog.js';
 import './gearkit.js'; import './gear_armor.js'; import './gear_solo.js'; import './gear_capes.js'; import './itemkit.js'; import './weaponlooks.js';
 import { PLACES } from './terrain.js';
 import { keys, MAX_SKILL_SLOTS } from './keys.js';
@@ -39,6 +39,7 @@ export class Hero {
     { let refund = 0; for (const x of d.gearOwned || []) { const it = typeof x === 'string' && itemOf(x); if (it && it.slot === 'neck') refund += Math.round(drachmaPrice(itemLevel(it), { gear: true, grade: it.grade | 0 }) / 2) * (1 + ((d.spare || {})[x] | 0)); }
       if (refund) d = { ...d, items: { ...(d.items || {}), drachma: ((d.items || {}).drachma | 0) + refund }, amuletRefund: refund }; }
     d = migrateHeroic(d); // round 30: the winged sets' pieces are Heroic only (an older save's dragon set becomes Heroic)
+    d = splitPairsSave(d); this.pairsSplit = d.pairsSplit | 0; // combat93: every bundled pair she owns becomes two real one-handers (catalog.js)
     // round 31 (Roy): two skills were replaced; a save that knew the old one knows its successor, on the same key
     // (Ember Burst -> Prometheus' Arc, Winter Breath -> Arachne's Shuttle). Shield Charge and Apollo's Arrows are simply gone
     { const sub = (x) => SKILL_SUCCESSOR[x] || x; if ((d.skills || []).some((x) => SKILL_SUCCESSOR[x])) d = { ...d, skills: [...new Set(d.skills.map(sub))], slots: (d.slots || []).map(sub) }; }
@@ -75,6 +76,7 @@ export class Hero {
     // shield, Poseidon's scallop, the round aspis), owned, and wears the one her weapon in hand had
     if (d.gear && !('shield' in d.gear)) { const own = [...new Set([...(d.weapons || []), d.weapon].map(shieldItemOf).filter(Boolean))]; for (const id of own) if (!this.gearOwned.includes(id)) this.gearOwned.push(id); d = { ...d, gear: { ...d.gear, shield: shieldItemOf(d.weapon) || null } }; }
     for (const k of Object.keys(this.gear)) { const id = d.gear?.[k]; if (id && GEAR[id]?.slot === k && this.gearOwned.includes(id)) this.gear[k] = id; }
+    { const off = d.gear?.shield; if (off && isOffWeapon(off) && this.weapons.includes(off)) this.gear.shield = off; } // combat93: a second weapon in the off hand (fitHands checks the rule)
     this.newGear = new Set(d.newGear || []);
     // round 28: extra copies of the same item beyond the first (which lives in weapons / gearOwned), for the fusion NPC (fusion.js)
     this.spare = {};
@@ -91,13 +93,33 @@ export class Hero {
   // it is put away (stowedShield) and comes back by itself when a one-hander (or mastery) frees the left hand. Returns the
   // notes for the player (catalog.js EQUIP_TEXT keys)
   fitHands() {
-    const ok = shieldAllowed(this.weapon, this.level, this.gear.shield), notes = []; // (online jobs: the off hand's own kind, catalog.js)
+    const notes = [], off = this.offWeapon();
+    if (off && !this.offFits(off)) { this.gear.shield = null; notes.push('offStowed'); } // combat93: a second weapon the hands rule no longer allows goes back to the satchel
+    if (this.offWeapon()) return notes;
+    const ok = shieldAllowed(this.weapon, this.level, this.gear.shield); // (online jobs: the off hand's own kind, catalog.js)
     if (!ok && this.gear.shield) { this.stowedShield = this.gear.shield; this.gear.shield = null; notes.push('shieldStowed'); }
     else if (ok && !this.gear.shield && this.stowedShield) {
       if (this.gearOwned.includes(this.stowedShield) && this.canWear(this.stowedShield) && shieldAllowed(this.weapon, this.level, this.stowedShield)) { this.gear.shield = this.stowedShield; notes.push(CATS[catOf(this.weapon)]?.hands === 2 ? 'mastery' : 'shieldBack'); }
       this.stowedShield = null;
     }
     return notes;
+  }
+  // combat93 (Roy's combat spec 9: the level-70 grips): the off hand (gear.shield) may hold a real WEAPON item: a one-handed sword or
+  // axe beside one (warrior), a dagger beside a dagger (rogue), from character level 70 (catalog.js offWeaponRule). Two items: the
+  // same id in both hands needs two copies. offWeapon(): the weapon in the off hand, or null
+  offWeapon() { const id = this.gear?.shield; return id && isOffWeapon(id) ? id : null; }
+  offFits(id) { return !this.bare && this.weapon !== FISTS && this.weapons.includes(id) && offWeaponRule(this.weapon, id, this.level).ok && (id !== this.weapon || this.copies(id) >= 2) && this.canWield(id); }
+  // put a weapon in the off hand (null: take it out). Returns true, or null with the reason in lastRefusal (catalog.js EQUIP_TEXT)
+  equipOff(id) {
+    this.lastRefusal = null;
+    if (!id) { if (this.offWeapon()) { this.gear.shield = null; this.clamp(); } return true; }
+    if (!this.weapons.includes(id)) return null;
+    if (!this.canWield(id)) { this.lastRefusal = 'needLevel'; return null; }
+    if (this.bare || this.weapon === FISTS) { this.lastRefusal = isOffWeapon(id) && catOf(id) === 'dagger' ? 'offDaggerMain' : 'offSwordMain'; return null; }
+    const r = offWeaponRule(this.weapon, id, this.level); if (!r.ok) { this.lastRefusal = r.why; return null; }
+    if (id === this.weapon && this.copies(id) < 2) { this.lastRefusal = 'offCopy'; return null; }
+    if (this.gear.shield && !this.offWeapon()) this.stowedShield = null; // (the shield she wore goes back to the satchel)
+    this.gear.shield = id; this.newWeapons.delete(id); this.clamp(); return true;
   }
   // take a weapon in hand (Player.equip): the hands rule follows. Returns the notes
   // body76 (Roy 10.11): the weapon in hand taken off, into the satchel: nothing in her hand, she fights with her fists (W below)
@@ -155,7 +177,7 @@ export class Hero {
   count(id) { return this.items[id] || 0; }
   addItem(id, n = 1) { this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
   takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
-  addWeapon(id) { id = heroicOnly(id); if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (this.bare && this.weapon !== FISTS) { this.bare = false; this.weapon = id; } /* (her first weapon is in her hand; body76: not after she took hers off) */ if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
+  addWeapon(id) { id = heroicOnly(id); if (isPairId(id)) { const h = halfOf(id); if (h) { const a = this.addWeapon(h); this.addWeapon(h); return a; } } /* combat93: a pair comes as its two halves (catalog.js) */ if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (this.bare && this.weapon !== FISTS) { this.bare = false; this.weapon = id; } /* (her first weapon is in her hand; body76: not after she took hers off) */ if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
   // a second (third, ...) copy of an item already owned counts in spare[id]; returns 'spare' (truthy) so callers still announce it
   addSpare(id, n = 1) { this.spare[id] = (this.spare[id] | 0) + n; return 'spare'; }
   copies(id) { return this.weapons.includes(id) || this.gearOwned.includes(id) ? 1 + (this.spare[id] | 0) : 0; }
@@ -165,6 +187,7 @@ export class Hero {
     const sp = this.spare[id] | 0, take = Math.min(sp, n);
     if (take) { this.spare[id] = sp - take; if (this.spare[id] <= 0) delete this.spare[id]; }
     if (n > take) { this.weapons = this.weapons.filter((x) => x !== id); this.gearOwned = this.gearOwned.filter((x) => x !== id); this.newWeapons.delete(id); this.newGear.delete(id); if (this.stowedShield === id) this.stowedShield = null; }
+    if (this.offWeapon() === id && !this.offFits(id)) this.gear.shield = null; // combat93: the second copy in the off hand went with it
   }
   canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= this.level); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
   addGear(id) { id = heroicOnly(id); if (!itemOf(id) || !GEAR[id]) return false; if (this.gearOwned.includes(id)) return this.addSpare(id); this.gearOwned.push(id); this.newGear.add(id); return true; }

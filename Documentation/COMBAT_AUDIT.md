@@ -129,6 +129,19 @@ touched in this pass** (see section 6, blockers).
 4. **Visual-only hit-stop** (spec 5.2): today's hit-stop is part of the measured cadence; changing it is a balance change.
 5. **Dagger variants / art** (spec 11): new item art and archetypes; deferred.
 
+### 6.1 combat93 (Roy 11.11: "Do exactly what is written in the MD"): how each item above was settled
+1. Level 70 (character level): the off hand (`hero.gear.shield`, the spec's OFF_HAND) may hold a real WEAPON item (no new
+   save field: the server's worn / trade checks already read every `gear` value). 2H + shield moved from 100 to 70.
+   Server: `server/supabase/migrations/20261203120000_combat93_grips.sql` (a trigger enforces it on every save).
+2. Pairs: one pair copy -> two copies of the same set's one-hander (else that kind's base at its level), same level and grade;
+   in hand -> one in each hand at 70. Client on load / on receipt, server once for worlds and bank, open trades with a pair
+   cancelled. The GM-only Twin Blades of Light stay a pair.
+3. Swept contact: `js/combatcore.js` + `main.js g.combatSweep`; online the hit carries its event id and the runner dedups.
+4. Hit-stop: a pose freeze; its old time is a fixed pad after the finisher (`catalog.js comboPad`): cadence, DPS and blow
+   sizes unchanged, landing or whiffing.
+5. Dagger variants: eight items with a `geometryArchetype` (reach / arc / thrust / reaction); archetype attack clips not done.
+Status of every MD item: `COMBAT_IMPLEMENTATION_NOTES.md` section 3.
+
 ## 7. Staged plan (this branch)
 
 * Phase 1 (this file).

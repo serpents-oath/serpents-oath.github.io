@@ -34,7 +34,7 @@ import { installHitReact } from './hitreact.js'; // v31b (Roy): the monsters' hi
 import { installSound } from './sound.js'; // round 33: the sound director (music states, the air, voices, monsters)
 import { display, initDisplay } from './display.js';
 import { setLang, resolveLang, t, UI, LANG } from './i18n.js';
-import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
+import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons, sweepOf } from './models.js';
 import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storeLang } from './save.js'; // v31b: three save slots
 import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's pick 25.10: option 2, Night Harbour)
 import { isOnline } from './mode.js'; // v31b: the launcher's BETA ONLINE
@@ -114,11 +114,11 @@ import { WorldMap } from './maps.js';
 import { Waypoint } from './waypoint.js'; // round 33: V's own map mark
 import { CX, activeCheats, enterCode, cheatOn, cheatTick, mapTeleport, townSpot } from './cheats.js';
 import { initItems } from './passives.js'; // round 33: the equipment's passives and legendary impacts
-import { EQUIP_TEXT } from './catalog.js';
+import { EQUIP_TEXT, GEO } from './catalog.js';
 import * as SAT from './satchel.js'; // Roy 29.10: the satchel's slots per tab (48, rows bought up to 96)
 import { translateSettingsRow } from './online/translate.js'; // Roy 30.10: spontaneous translation (online only)
 import { installFx2d } from './fx2d.js'; // FX2D: the hand-drawn 2D effect layer over the skills (on by default, prefs fx2d)
-import { hitStopFor, CAM as FEEL_CAM, juiceK } from './combatfeel.js'; // feel62 (Roy 09.11): the numbers of how a basic blow feels, one place
+import { hitStopFor, CAM as FEEL_CAM, juiceK } from './combatfeel.js'; import { HitLedger, Grid, collisionOf, windowOf, contactIn, contactPoint, hitEventId, visualStopFor, MASTERY_ARC, REACH } from './combatcore.js'; import { familyOf } from './impact.js'; // feel62 (Roy 09.11): the numbers of how a basic blow feels, one place
 import { skillsV2On } from './skillsv2/flags.js'; // SKILLS V2: the switch (off by default; Documentation/skills-v2/MIGRATION.md)
 
 const canvas = document.getElementById('view');
@@ -269,12 +269,17 @@ installExpPotion(g, { toast: (x, ms) => ui.toast(x, ms), sfx: (n) => audio.sfxPl
 
 // the player's hit: one blow h = [at, mul, extras] of combo move `combo` (see STYLE in entities.js); the weapon
 // decides reach and how many foes it cuts through, the move its arc, weight and knockback; specials ride on top
-g.playerHit = (p, combo, h) => {
-  const H = g.hero, W = H.W, st = p.style, reach = W.reach || 2.3;
-  const [, mul, x] = h || st.steps[combo]?.h[0] || st.steps[0].h[0]; // horseback swings pass no blow: the first one
-  const cm = p.charged ? p.chargeMul || 1 : 1; // a charged strike reaches further and hits much harder
-  const range = reach + (x.reach || 0) + (cm > 1 ? 1.4 : 0), arc = Math.min(Math.PI, (x.arc ?? st.arc) * (cm > 1 ? 1.35 : 1)), heavy = !!x.heavy || cm > 1;
-  const fin = cm > 1 || (h && combo === st.combos - 1);
+// combat93 (Roy 11.11, his combat spec 7.1 / 7.4: "the damage event is triggered by actual contact, not by an animation timer"):
+// her basic MELEE blows are no longer a cone tested at the hit frame. g.combatSweep (below, called by entities.js Player.update
+// every simulation step) sweeps each damage event's weapon through its active window (combatcore.js) and calls
+// g.playerHit(p, combo, h, ev) with the targets it touched this step (ev.list), once per (move, event, target) (the ledger),
+// and once with ev.close and an empty list when the window shut on nothing (a whiff: 0 damage, the miss whoosh). The
+// presentation that belongs to the hit FRAME (the charged strike's burst, the great weapon's slam ring) is g.hitPulse.
+// Called without ev (horseback, vehicles.js, and every ranged / spell basic blow, which the job layers take before this),
+// it is the old instant cone, unchanged.
+g.hitPulse = (p, combo, h) => {
+  const st = p.style, [, , x = {}] = h || st.steps[combo]?.h[0] || st.steps[0].h[0];
+  const cm = p.charged ? p.chargeMul || 1 : 1;
   const fwd = (k, y = .3) => new THREE.Vector3(p.pos.x + Math.sin(p.facing) * k, p.pos.y + y, p.pos.z + Math.cos(p.facing) * k);
   if (cm > 1) {
     g.shake((.25 + cm * .06) * juiceK()); audio.sfxPlay('charge_slam', { vol: 1.3 }); // her blows 30% louder (Roy; entities.js LOUD)
@@ -295,7 +300,30 @@ g.playerHit = (p, combo, h) => {
       if (cm > 1) g.skillFx?.smash(slam, 1.1); // a charged great-weapon blow leaves a small split in the ground
     }
   }
+  return slam;
+};
+g.playerHit = (p, combo, h, ev) => {
+  const H = g.hero, W = H.W, st = p.style, reach = W.reach || 2.3;
+  const [, mul, x] = h || st.steps[combo]?.h[0] || st.steps[0].h[0]; // horseback swings pass no blow: the first one
+  const cm = p.charged ? p.chargeMul || 1 : 1; // a charged strike reaches further and hits much harder
+  const range = reach + (x.reach || 0) + (cm > 1 ? 1.4 : 0), arc = Math.min(Math.PI, (x.arc ?? st.arc) * (cm > 1 ? 1.35 : 1)), heavy = !!x.heavy || cm > 1;
+  const fin = cm > 1 || (h && combo === st.combos - 1);
   let any = false; g.feelCrit = false;
+  const extra = { knock: x.knock, stagger: x.stagger, snd: x.snd, fin, fam: ev?.fam || null, hand: ev?.hand || null, hitEv: ev?.id ?? null };
+  if (ev) { // combat93: the swept contacts of this step (combatSweep), already validated (reach, sight, elevation, once each)
+    for (const T of ev.list) {
+      if (T.kind === 'e') { hitEnemy(T.o, mul * cm * (ev.handK || 1), heavy, p.pos, extra); any = true; }
+      else if (T.kind === 'c') { hurtAnimal(T.o, heavy || cm > 1 ? 2 : 1); any = true; }
+    }
+    if (any && ev.first) {
+      g.visualStop(visualStopFor(fin, heavy), ev.list); // spec 5.2: a POSE hit-stop on her and the struck (combatcore.js VSTOP), not the world
+      const jk = juiceK(), jolt = Math.max(fin ? FEEL_CAM.finJolt : 0, g.feelCrit ? FEEL_CAM.critJolt : 0) * jk;
+      if (fin && jk > 0) g.shake(FEEL_CAM.finShake * jk);
+      if (jolt > 0) g.impact?.(jolt, Math.sin(p.facing), Math.cos(p.facing));
+    }
+    return any;
+  }
+  const slam = g.hitPulse(p, combo, h);
   // an ordinary swing lands on the two nearest foes in its arc; only the great weapons sweep through more
   const struck = [];
   for (const e of g.enemies) {
@@ -306,7 +334,6 @@ g.playerHit = (p, combo, h) => {
     if ((d < range + e.radius && (da < arc || d < 1)) || (slam && Math.hypot(e.pos.x - slam.x, e.pos.z - slam.z) < x.slam + e.radius)) struck.push([d + da * 1.5, e]);
   }
   struck.sort((a, b) => a[0] - b[0]);
-  const extra = { knock: x.knock, stagger: x.stagger, snd: x.snd, fin };
   for (const [, e] of struck.slice(0, W.cleave ?? cleaveFor(W))) { hitEnemy(e, mul * cm, heavy, p.pos, extra); any = true; }
   // the wild herds can be hunted too (never the town dogs and hens)
   for (const c of g.critters || []) {
@@ -325,8 +352,8 @@ g.playerHit = (p, combo, h) => {
       if (d < range + c.radius && (da < arc || d < 1)) { hurtAnimal(c, heavy || cm > 1 ? 2 : 1); any = true; }
     }
   }
-  if (any) { // the finisher lands with a bigger stop (combatfeel.js HITSTOP: the blows' cadence, not juice: catalog.js counts it)
-    g.hitstop(hitStopFor(fin, heavy)); // (g.hitstop is the local hitstop: through g so a test can watch it)
+  if (any) { // the finisher lands with a bigger stop (combat93: a pose stop, combatcore.js VSTOP; the world runs on)
+    g.visualStop(visualStopFor(fin, heavy), null);
     // feel62: the camera answers the blow (juice: combatfeel.js CAM, scaled by the combatJuice switch; 'Screen shake: off' still stops all of it)
     const jk = juiceK(), jolt = Math.max(fin ? FEEL_CAM.finJolt : 0, g.feelCrit ? FEEL_CAM.critJolt : 0) * jk;
     if (fin && jk > 0) g.shake(FEEL_CAM.finShake * jk);
@@ -334,6 +361,91 @@ g.playerHit = (p, combo, h) => {
   }
   return any;
 };
+// combat93: the visual hit-stop (spec 5.2: "selective local visual hit-stop rather than pausing the entire world"): her pose and the
+// struck bodies' poses hold for s seconds (entities.js visHold); time, damage, AI and the online world run on
+g.visualStop = (s, list) => {
+  const p = g.player; if (p) { if (!(p.visHold > 0)) p.visHoldT = p.atk; p.visHold = Math.max(p.visHold || 0, s); }
+  if (list) for (const T of list) if (T.o && T.kind === 'e') T.o.visHold = Math.max(T.o.visHold || 0, s);
+  g.stats_vstop = (g.stats_vstop || 0) + 1;
+};
+// ---- combat93: the swept melee contact (combatcore.js), one simulation step [t0, t1] (move fractions) of her move M
+const _ledger = new HitLedger(), _grid = new Grid(8), _cand = [], _hb = { x: 0, z: 0, y: 0, r: .5, h: 2, fly: false }, _P = { x: 0, z: 0, y: 0, facing: 0 };
+g.combatFamily = (p) => { const W = g.hero?.W; return W ? familyOf(W.style, null, W.geo) : null; }; // combat93: the weapon family of her basic blow (js/impact.js)
+g.combatLedger = _ledger; g.combatStats = { contacts: 0, whiffs: 0, blocked: 0, events: 0 };
+// line of sight from her to a contact point on the world's own collision (walls, buildings, a realm's rock) and the ground (a ridge)
+function sightClear(p, cx, cz, ey) {
+  const W = g.world, dx = cx - p.pos.x, dz = cz - p.pos.z, L = Math.hypot(dx, dz); if (L < .6) return true;
+  const top = Math.max(p.pos.y, ey) + 1.6, n = Math.ceil(L / .45);
+  for (let i = 1; i < n; i++) {
+    const k = i / n, x = p.pos.x + dx * k, z = p.pos.z + dz * k;
+    if (k * L < .35 || (1 - k) * L < .2) continue;
+    if (W.collide?.blocked?.(x, z, .05) || W.realm?.blocked?.(x, z)) return false;
+    if (W.ground && W.ground(x, z) > top) return false;
+  }
+  return true;
+}
+const hurtbox = (o, kind) => { _hb.x = o.pos.x; _hb.z = o.pos.z; _hb.y = o.pos.y; _hb.r = o.radius || .5; _hb.h = kind === 'e' ? (o.T?.height || 1.8) * (o.baseScale || 1) : 1.3; _hb.fly = !!o.flying; return _hb; };
+g.combatSweep = (p, M, t0, t1) => {
+  const st = p.style, W = g.hero.W, cm = p.charged ? p.chargeMul || 1 : 1;
+  let C = p._cw;
+  if (!C || C.inst !== p.atkInst) { // the move's damage events: windows, profiles (once per move)
+    _ledger.prune(p.atkInst - 4);
+    const pose = M.pose ?? p.combo;
+    C = p._cw = { inst: p.atkInst, wins: M.h.map((h, i) => {
+      const [a, b] = windowOf(M, i), dir = sweepOf(st.anim || W.style, cm > 1 ? null : M.move, pose, h[0]);
+      const prof = collisionOf(M, i, st, dir, { reach: (W.reach || 2.3) + ((h[2] || {}).reach || 0) + (cm > 1 ? 1.4 : 0), charged: cm > 1 });
+      if (W.stance === 'mastery' && prof.arc) prof.arc *= MASTERY_ARC; // (spec 9.2: 2H + shield, shorter arcs)
+      const GA = W.geo && GEO[W.geo]; // combat93 (spec 11): the dagger's archetype: a claw rakes wide, a punch dagger thrusts straight
+      if (GA && prof.shape === 'arc' && prof.arc < Math.PI - 1e-3) { if (GA.thrust) Object.assign(prof, { shape: 'thrust', w: REACH.thrustW, arc: .55 }); else prof.arc = Math.min(Math.PI - .01, prof.arc * GA.arc); }
+      return { a, b, prof, n: 0, closed: prof.shape === 'ranged', id: hitEventId(p.atkInst, i), hand: handOf(p, M, i) };
+    }) };
+  }
+  _P.x = p.pos.x; _P.z = p.pos.z; _P.y = p.pos.y; _P.facing = p.facing;
+  const maxT = W.cleave ?? cleaveFor(W), fam = g.combatFamily?.(p) || null;
+  for (let i = 0; i < C.wins.length; i++) {
+    const w = C.wins[i]; if (w.closed || t1 < w.a) continue;
+    const span = Math.max(1e-6, w.b - w.a), sa = Math.max(0, (Math.max(t0, w.a) - w.a) / span), sb = Math.min(1, (t1 - w.a) / span);
+    const hits = [];
+    const R = w.prof.r1 + 3;
+    const test = (o, kind) => {
+      if (_ledger.has(w.id, o)) return;
+      const s = contactIn(_P, hurtbox(o, kind), w.prof, sa, sb); if (s < 0) return;
+      const cp = contactPoint(_P, _hb, w.prof);
+      if (!sightClear(p, cp.x, cp.z, o.pos.y)) { g.combatStats.blocked++; return; }
+      hits.push({ s, o, kind });
+    };
+    _grid.build(g.enemies, g.frameNo ?? g.time).query(p.pos.x, p.pos.z, R, _cand);
+    for (const e of _cand) if (!(e.dead || e.state === 'spawn' || e.hidden)) test(e, 'e');
+    for (const c of g.critters || []) if (!(c.dead || !HUNT[c.kind] || c.A?.tame || c.air) && Math.abs(c.pos.x - p.pos.x) < R && Math.abs(c.pos.z - p.pos.z) < R) test(c, 'c');
+    for (const hs of g.farmHerds || []) if (Math.hypot(hs.x - p.pos.x, hs.z - p.pos.z) <= hs.r + R) for (const c of hs.list) if (!c.dead && HUNT[c.kind]) test(c, 'c');
+    for (const d of g.dummies || []) if (d.pos && !d.dead) test(d, 'd');
+    if (hits.length) {
+      hits.sort((u, v) => u.s - v.s);
+      const room = Math.max(0, maxT - w.n), list = [];
+      for (const H of hits) { if (list.length >= room) break; if (_ledger.mark(w.id, H.o)) list.push(H); }
+      if (list.length) {
+        const first = w.n === 0; w.n += list.length; g.combatStats.contacts += list.length; g.combatStats.events += first ? 1 : 0;
+        g.playerHit(p, p.combo, M.h[i], { i, id: w.id, list, first, fam, hand: w.hand, handK: g.handDamageK?.(p, w.hand) ?? 1, s: w.a + list[0].s * span });
+      }
+    }
+    if (t1 >= w.b) { w.closed = true; if (!w.n) { g.combatStats.whiffs++; g.playerHit(p, p.combo, M.h[i], { i, id: w.id, list: [], close: true, fam, hand: w.hand }); } }
+  }
+};
+// combat93 (spec 9.1, "calculate damage independently from the attacking hand"): her W.dmg is the main hand's item (x the dual grip's
+// K, catalog.js); a blow of the left blade deals the off item's share, a both-blades blow the mean of the two
+g.handDamageK = (p, hand) => {
+  const H = g.hero, off = H?.W?.offW; if (!off || hand === 'R' || !hand) return 1;
+  const m = forgedWeapon(H.weapon), o = forgedWeapon(off); if (!m || !o || !(m.dmg > 0) || !(o.dmg > 0)) return 1;
+  const r = o.dmg / m.dmg; return hand === 'L' ? r : (1 + r) / 2;
+};
+// which hand strikes event i of move M: 'R', 'L' or 'B' (both blades of a pair: one combined event). A pair's cross and flurry
+// alternate (models.js keys: right blade, then left); its finisher and charged strike bring both down
+function handOf(p, M, i) {
+  if (!p.rig?.weaponL && !g.hero?.offWeapon?.()) return 'R';
+  if (p.charged) return 'B';
+  if (M.move === 'cross' || M.move === 'flurry') return i % 2 ? 'L' : 'R';
+  return M.h.length > 1 ? (i % 2 ? 'L' : 'R') : 'B';
+}
 // what each animal takes to bring down (hits) and leaves behind; no EXP for a beast that never fights back (Roy)
 const HUNT = {
   sheep: { hits: 2, loot: [['wool', 1, .9], ['raw_meat', 1, .5]], fur: ['#f2eee4', '#d8d2c4'] },
@@ -2262,6 +2374,7 @@ function invData() {
     hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
     weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon && !H.bare, locked: !H.canWield(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.weaponWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })), // (weak: BETA ONLINE JOBS, spec 3.8)
     equipped: H.bare ? null : H.weapon, weaponStyle: H.W.style, // (bare: no weapon yet, the hand slot is empty)
+    offWeapon: H.offWeapon?.() || null, // combat93: a second weapon in the off hand (rpg.js Hero.equipOff, level 70)
     gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.gearWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
     equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
@@ -2304,6 +2417,10 @@ function invOpts(tab) {
       if (!H.canWield(id)) { ui.toast(t(H.lockText?.(id) || TX.needLevel(WEAPONS[id].minLevel)), 2500); return; } // (lockText: online staff-only pieces, js/online/staff.js)
       g.player.equip(id); H.newWeapons.delete(id); audio.sfxPlay('equip');
       ui.refreshInventory(invData()); syncHud(true); autosave();
+    },
+    onEquipOff: (id) => { // combat93 (Roy's combat spec 9): a weapon into the off hand (null: out of it); the rule's reason when it does not take
+      if (!H.equipOff(id)) { const r = H.lastRefusal, x = r === 'needLevel' ? TX.needLevel(forgedWeapon(id)?.minLevel || 1) : EQUIP_TEXT[r]; if (x?.he) ui.toast(t(x), 3200); return false; }
+      g.player.wearGear(); audio.sfxPlay('equip'); ui.refreshInventory(invData()); syncHud(true); autosave();
     },
     onUnequip: () => { // body76 (Roy 10.11): the weapon in hand back into the satchel; she is left bare-handed (rpg.js Hero.unarm)
       if (H.bare || !g.player?.unequip?.()) return false;

@@ -45,7 +45,10 @@ export const WEAPON_TYPES = ['shield', 'sword1', 'axe1', 'sword2', 'axe2', 'spea
 export const HERO_SLOT = { helmet: 'head', body: 'body', boots: 'feet', wings: 'back', shield: 'shield' }; // the hero's gear keys (rpg.js); weapons go in hero.weapon
 export const SLOT_OF_HERO = { head: 'helmet', body: 'body', feet: 'boots', back: 'wings', shield: 'shield' };
 export const UNLOCK = { shield: 1, sword1: 1, axe1: 5, sword2: 10, axe2: 20, spear2: 30, dualSword: 40, dualAxe: 50 };
-export const MASTERY_LEVEL = 100, MASTERY_DMG = .85; // spec 4.2: a two-hander in one hand with a shield, at 85% weapon damage
+// combat93 (Roy 11.11, his combat spec 9.2: "Warrior: normally two-handed sword + shield at level 70"): the mastery moved from level 100 to
+// GRIP_LEVEL (character level). Its 85% weapon damage is the spec's "reduced efficiency vs native 2H grip".
+export const GRIP_LEVEL = 70;
+export const MASTERY_LEVEL = GRIP_LEVEL, MASTERY_DMG = .85; // spec 4.2: a two-hander in one hand with a shield, at 85% weapon damage
 // tempo: swings a second relative to a sword; dps: damage per second relative to a sword (hit = ref x dps / tempo);
 // as / cr: the weapon's own attack-speed and crit contributions at item level 1; cleave: foes one swing can land on
 // Attack speed (Roy, small-fixes): the whole basic combo of every weapon takes about as long as three of the bow's shots (the
@@ -54,6 +57,17 @@ export const MASTERY_LEVEL = 100, MASTERY_DMG = .85; // spec 4.2: a two-hander i
 // blades, a dagger, a wand and a staff all swing at one cadence; a weapon's attack-speed stat still speeds it up from there.
 // The blow is sized from the cadence (blowOf), so damage a second is unchanged: a slower combo hits harder.
 export const TEMPO_FIT = { blade: .583, twohand: .851, polearm: .702, spear: .57, dual: 1.123 };
+// ------------------------------------------------------------------ combat93: the dagger archetypes (Roy's combat spec 11)
+// geometryArchetype -> how the blade strikes (main.js combatSweep): reach (m, added to the dagger's 2.0: a claw is short, the art may
+// be big), arc (x the move's swept half-angle: a claw rakes wide, a punch dagger is narrow) and thrust (its cuts are straight thrusts).
+// The family's reaction (js/impact.js familyOf): KNUCKLE_CLAW / WRIST_CLAW are the 'claw' family (spec 8.2), the rest 'dagger'.
+export const GEO = {
+  SHORT_BLADE: { reach: 0, arc: 1 },
+  PUNCH_DAGGER: { reach: -.1, arc: .6, thrust: true },
+  KNUCKLE_CLAW: { reach: -.35, arc: 1.15 },
+  WRIST_CLAW: { reach: -.25, arc: 1.2 },
+  HOOKED_DAGGER: { reach: -.05, arc: 1.1 },
+};
 export const CATS = {
   shield: { hands: 'off', style: null, name: L('מגן', 'Shield'), nameHe: 'מגן', def: .22, hp: .2, block: true },
   sword1: { hands: 1, style: 'blade', name: L('חרב ליד אחת', 'One-handed sword'), nameHe: 'חרב', tempo: TEMPO_FIT.blade, reach: 2.3, dps: 1.0, as: .08, cr: .05, cleave: 2 },
@@ -72,12 +86,12 @@ export const isWeaponType = (c) => c !== 'shield' && !!CATS[c]?.style;
 const CAT_EN = { helmet: 'Helmet', body: 'Full-Body Armor', boots: 'Boots', wings: 'Wings', shield: 'Shield', sword1: 'Sword', axe1: 'Axe', sword2: 'Greatsword', axe2: 'Great Axe', spear2: 'Spear', dualSword: 'Twin Swords', dualAxe: 'Twin Axes' };
 // how a weapon is held (tooltips, spec 17)
 export const HANDLING = {
-  shield: L('יד שמאל: מגן לצד חרב או גרזן ליד אחת (ומרמה 100 גם לצד נשק דו־ידני). החזיקי חסימה כדי לעצור מכות.', 'Off-hand: a shield beside a one-handed sword or axe (from level 100 also beside a two-handed weapon). Hold block to stop blows.'),
+  shield: L('יד שמאל: מגן לצד חרב או גרזן ליד אחת (ומרמה 70 גם לצד נשק דו־ידני). החזיקי חסימה כדי לעצור מכות.', 'Off-hand: a shield beside a one-handed sword or axe (from level 70 also beside a two-handed weapon). Hold block to stop blows.'),
   sword1: L('ליד אחת. אפשר לשאת מגן ביד השנייה.', 'One-handed. A shield can go in the other hand.'),
   axe1: L('ליד אחת: מכות כבדות ואיטיות יותר מחרב. אפשר לשאת מגן ביד השנייה.', 'One-handed: heavier, slower blows than a sword. A shield can go in the other hand.'),
-  sword2: L('דו־ידנית: תופסת את שתי הידיים. שליטה בנשק כבד (רמה 100): ביד אחת עם מגן, ב־85% מנזק הנשק.', 'Two-handed: takes both hands. Heavy-weapon mastery (level 100): one-handed with a shield, at 85% weapon damage.'),
-  axe2: L('דו־ידני: תופס את שתי הידיים, מכות עצומות שמטלטלות. שליטה בנשק כבד (רמה 100): ביד אחת עם מגן, ב־85% מנזק הנשק.', 'Two-handed: takes both hands, huge staggering blows. Heavy-weapon mastery (level 100): one-handed with a shield, at 85% weapon damage.'),
-  spear2: L('דו־ידנית: תופסת את שתי הידיים, טווח ארוך ודקירות. שליטה בנשק כבד (רמה 100): ביד אחת עם מגן, ב־85% מנזק הנשק.', 'Two-handed: takes both hands, long reach and thrusts. Heavy-weapon mastery (level 100): one-handed with a shield, at 85% weapon damage.'),
+  sword2: L('דו־ידנית: תופסת את שתי הידיים. שליטה בנשק כבד (רמה 70): ביד אחת עם מגן, ב־85% מנזק הנשק.', 'Two-handed: takes both hands. Heavy-weapon mastery (level 70): one-handed with a shield, at 85% weapon damage.'),
+  axe2: L('דו־ידני: תופס את שתי הידיים, מכות עצומות שמטלטלות. שליטה בנשק כבד (רמה 70): ביד אחת עם מגן, ב־85% מנזק הנשק.', 'Two-handed: takes both hands, huge staggering blows. Heavy-weapon mastery (level 70): one-handed with a shield, at 85% weapon damage.'),
+  spear2: L('דו־ידנית: תופסת את שתי הידיים, טווח ארוך ודקירות. שליטה בנשק כבד (רמה 70): ביד אחת עם מגן, ב־85% מנזק הנשק.', 'Two-handed: takes both hands, long reach and thrusts. Heavy-weapon mastery (level 70): one-handed with a shield, at 85% weapon damage.'),
   dualSword: L('זוג תואם: חרב בכל יד, פריט אחד שתופס את שתי הידיים. בלי מגן.', 'A matched pair: a sword in each hand, one item that takes both hands. No shield.'),
   dualAxe: L('זוג תואם: גרזן בכל יד, פריט אחד שתופס את שתי הידיים. בלי מגן.', 'A matched pair: an axe in each hand, one item that takes both hands. No shield.'),
 };
@@ -144,6 +158,12 @@ export const FINISH_PAUSE = .25 * ATK_SLOW, CHAIN_PAD = .12, STOP_KEEP = .16, FR
 const stopWall = (s) => (Math.floor(s / FRAME + 1e-6) + 1) * FRAME * (1 - STOP_KEEP);
 // wall-clock seconds one whole combo takes when she keeps attacking, at weapon speed sp
 // (slow: the stretch of the moves and the pause; ATK_SLOW, the real cadence, unless a blow is being sized: BLOW_SLOW)
+// combat93 (Roy 11.11, his combat spec 5.2: "hit-stop ... cannot change damage accounting or server timing"; 5.1 "start moves at the
+// intended cadence"): the basic blow's hit-stop is a POSE freeze now (combatcore.js VSTOP, entities.js visHold): the simulation runs on
+// through it, landing or not. The cadence keeps the time the stops used to take as a fixed part of the recovery after the finisher
+// (comboPad, entities.js: the same whether the blows land or whiff), so the whole combo, the damage a second and every blow's size are
+// exactly what they were (this comboTime is unchanged).
+export const comboPad = (style) => (STYLE_T[style] || STYLE_T.blade).reduce((u, x) => u + x[3].reduce((a, v) => a + stopWall(v), 0), 0);
 export const comboTime = (style, sp, slow = ATK_SLOW) => { const T = STYLE_T[style] || STYLE_T.blade; return T.reduce((t, [d, last, , stops], i) => t + (i < T.length - 1 ? d * (last + CHAIN_PAD) : d) * slow / sp + stops.reduce((u, x) => u + stopWall(x), 0), 0) + .25 * slow + FRAME; };
 // move weight landed per second (x Power = damage per second before crits and her power)
 export const styleRate = (style, sp, slow = ATK_SLOW) => (STYLE_T[style] || STYLE_T.blade).reduce((m, x) => m + x[2], 0) / comboTime(style, sp, slow);
@@ -584,8 +604,9 @@ function register(id) {
     source: def.kind === 'set' ? L(`חלק מהסט ${SET_BY[def.setId].name.he}`, `A piece of the ${SET_BY[def.setId].name.en} set`) : def.cape ? CAPE_TEXT.note : L('פריט עצמאי, לא חלק מאף סט', 'A standalone item, not part of any set'), stats: st };
   if (isWeaponType(cat)) {
     const F = FAMILIES[def.family];
-    const w = { ...common, style: C.style, tier: tierOf(lvl), dmg: st.power, speed: r4(C.tempo * (1 + st.atkSpeed)), reach: C.reach, crit: r4(CRIT_BASE + st.crit), element: elementOf(def),
+    const w = { ...common, style: C.style, tier: tierOf(lvl), dmg: st.power, speed: r4(C.tempo * (1 + st.atkSpeed)), reach: r4(C.reach + (GEO[def.geo]?.reach || 0)), crit: r4(CRIT_BASE + st.crit), element: elementOf(def),
       trail: swingOf(def), specials: [], special: F ? { type: 'family', he: `${F.passive.name.he}: ${F.passive.desc.he}`, en: `${F.passive.name.en}: ${F.passive.desc.en}` } : null,
+      geo: def.geo || null, // combat93: the dagger's geometryArchetype (GEO below)
       cleave: C.cleave + (lvl >= 100 ? 1 : 0) + (g === 2 ? 1 : 0), twoHanded: C.hands !== 1, shield: null, dps: r4(st.power * styleRate(C.style, C.tempo * (1 + st.atkSpeed))), suit: def.setId,
       skill: r4(st.power * styleRate(C.style, C.tempo, BLOW_SLOW) / RB * (C.skillK || 1)) }; // (skillK: online jobs' wand and staff, spec 6.1: a light basic blow, a full skill) // skill: the sword-equal blow skills ride (rpg.js skillBase), so a pair's quick light blows don't shrink its skills and a slow heavy one doesn't swell them
     Object.defineProperty(WEAPONS, id, { value: w, enumerable: !id.includes('@') && !g, configurable: true, writable: true });
@@ -676,6 +697,7 @@ export const familyOf = (id) => { const P = parseId(id); if (P) return P.def.fam
 // that lists it. offId (the piece asked about, or none: may the slot be used at all). The campaign has neither: unchanged.
 export function shieldAllowed(weaponId, level, offId = null) {
   const c = catOf(weaponId), oc = offId ? catOf(offId) : null;
+  if (oc && OFF_WEAPON_CATS.has(oc)) return offWeaponRule(weaponId, offId, level).ok; // combat93: a WEAPON in the off hand (spec 9: level 70)
   if (CATS[c]?.offs || (oc && oc !== 'shield' && CATS[oc]?.hands === 'off')) return !!CATS[c]?.offs && (!oc || CATS[c].offs.includes(oc));
   if (!c) return true;
   const C = CATS[c]; if (!C) return true;
@@ -687,13 +709,118 @@ export function shieldAllowed(weaponId, level, offId = null) {
 // hand with a shield, level 100+), 'pair' (a matched pair)
 export function stanceOf(weaponId, shieldId, level) {
   const c = catOf(weaponId), C = CATS[c];
+  if (shieldId && isOffWeapon(shieldId) && offWeaponRule(weaponId, shieldId, level).ok) return 'dual'; // combat93: two real weapons
   if (!C || C.hands === 1 || C.offs?.length) return 'one'; // (online jobs: a bow with its arrows, a wand with its focus: the off hand counts) // (BETA ONLINE JOBS phase 7: offs.length, so the staff's empty list is two hands, like every two-hander: setCounts)
   if (C.hands === 'pair') return 'pair';
   return shieldId && level >= MASTERY_LEVEL ? 'mastery' : 'two';
 }
+// ------------------------------------------------------------------ combat93: the level-70 grips (Roy's combat spec 4.2, 9, 10)
+// The off hand (hero.gear.shield, the spec's OFF_HAND) may hold a real WEAPON item at character level >= GRIP_LEVEL: a one-handed
+// sword or axe beside a one-handed sword or axe (the warrior's DUAL_ONE_HANDED), a dagger beside a dagger (the rogue's DUAL_DAGGER).
+// Two independently owned items: the same id in both hands needs two copies (rpg.js Hero.equipOff). The job is checked online
+// (setGripJob: the active job; the campaign's heroine is every job). Every item's own level / job lock still applies (canWield).
+export const OFF_WEAPON = { sword1: ['sword1', 'axe1'], axe1: ['sword1', 'axe1'], dagger: ['dagger'] }; // main kind -> off kinds
+export const OFF_WEAPON_CATS = new Set(['sword1', 'axe1', 'dagger']);
+export const GRIP_JOB = { sword1: 'warrior', axe1: 'warrior', dagger: 'rogue' };
+let GRIP_JOB_NOW = () => null;
+export function setGripJob(fn) { GRIP_JOB_NOW = typeof fn === 'function' ? fn : () => null; }
+export const isOffWeapon = (id) => !!id && OFF_WEAPON_CATS.has(catOf(id));
+// { ok, why } (why: an EQUIP_TEXT key)
+export function offWeaponRule(mainId, offId, level) {
+  const mc = catOf(mainId), oc = catOf(offId);
+  if (!OFF_WEAPON_CATS.has(oc)) return { ok: false, why: 'offKind' };
+  if (!OFF_WEAPON[mc]?.includes(oc)) return { ok: false, why: oc === 'dagger' ? 'offDaggerMain' : 'offSwordMain' };
+  if ((level | 0) < GRIP_LEVEL) return { ok: false, why: oc === 'dagger' ? 'offDaggerLevel' : 'offSwordLevel' };
+  const j = GRIP_JOB_NOW(); if (j != null && j !== GRIP_JOB[oc]) return { ok: false, why: oc === 'dagger' ? 'offDaggerJob' : 'offSwordJob' };
+  return { ok: true, why: null };
+}
+// the spec's gripMode, kept apart from the items (4.2)
+export function gripModeOf(mainId, offId, level) {
+  const c = catOf(mainId), C = CATS[c], st = C?.style;
+  if (offId && isOffWeapon(offId) && offWeaponRule(mainId, offId, level).ok) return catOf(offId) === 'dagger' ? 'DUAL_DAGGER' : 'DUAL_ONE_HANDED';
+  if (st === 'bow' || st === 'greatbow') return 'BOW_TWO_HAND_OPERATION';
+  if (st === 'wand') return 'WAND_CASTING';
+  if (c === 'dagger' && offId && catOf(offId) === 'charm') return 'ROGUE_SPECIAL_OFFHAND';
+  if (C?.hands === 2 && !C.offs?.length) return offId && level >= MASTERY_LEVEL && catOf(offId) === 'shield' ? 'HEAVY_ONE_HAND_PLUS_SHIELD' : 'TWO_HAND_GRIP';
+  if (C?.hands === 'pair') return 'LEGACY_PAIR';
+  if (offId && catOf(offId) === 'shield') return 'SWORD_AND_SHIELD';
+  return 'ONE_HAND_PRIMARY';
+}
+// the dual grips' damage (spec 9.1 "calculate independently from the attacking hand", 10.2 "dual-1H ~12-20% over sword + shield"):
+// a dual blow of the right hand deals the main item's blow x K, of the left hand the off item's blow x K (main.js handDamageK), a
+// both-blades blow the mean of the two. K makes two equal one-handers in the pair's moves deal DUAL_EDGE_1H x the sustained damage
+// of one of them with a shield (same cadence model, same attack-speed rate), so the edge is a number in this table, not a guess.
+// The rogue's dual daggers: DUAL_EDGE_DAGGER over one dagger with its charm (online/jobarms.js fills K once its styles exist).
+export const DUAL_EDGE_1H = 1.16, DUAL_EDGE_DAGGER = 1.12;
+export const DUAL_GRIP = { dual: 1, dagger2: 1 };
+// K = edge x (the one-hander's own move weight per second) / (the pair's moves' weight per second), at the same weapon speed. Filled
+// here for the warrior's pair (both styles are the campaign's); the rogue's once jobarms.js has put the dagger's styles in STYLE_T.
+export function fitDualGrip() {
+  const k = (base, dual, edge) => (STYLE_T[base] && STYLE_T[dual] && TEMPO_FIT[base] && TEMPO_FIT[dual] ? r4(edge * styleRate(base, TEMPO_FIT[base]) / styleRate(dual, TEMPO_FIT[dual])) : 1);
+  DUAL_GRIP.dual = k('blade', 'dual', DUAL_EDGE_1H); DUAL_GRIP.dagger2 = k('dagger', 'dagger2', DUAL_EDGE_DAGGER);
+  return DUAL_GRIP;
+}
+// ------------------------------------------------------------------ combat93: the bundled pairs retired (spec 9.1, 11.1, 23)
+// A pair item (the campaign's twin swords / twin axes, the rogue's paired blades) is no longer made: its bases are marked retired
+// (never rolled, sold or given) and every pair a hero still owns becomes TWO real one-handers of the same set (or the kind's base
+// at that level), same item level and grade: one item in, two halves out, no copy lost or made (rpg.js Hero.splitPairs; the
+// server's own copy: server/supabase/migrations/*_combat93_grips.sql). A pair held in hand becomes the half in the main hand and,
+// at the level-70 grip, the other half in the off hand.
+export const PAIR_HALF = { dualSword: 'sword1', dualAxe: 'axe1', rogPair: 'dagger' };
+export const isPairId = (id) => !!PAIR_HALF[catOf(id)] && !parseId(id)?.def.staffOnly; // (the staff-only Twin Blades of Light stay a pair: online/staffitems.js)
+// an older save's hero (rpg.js Hero, before anything reads it): every pair it owns becomes its two halves (one pair copy -> two
+// copies of the half: the first in weapons, the rest in spare, as every copy); the pair in hand -> the half in hand, and the other
+// half in the off hand (the hands rule, rpg.js fitHands, takes it back off where the level-70 grip does not hold). A pair with no
+// half to become (none of that kind exists here) is kept as it is. Pure: returns d itself when there is no pair.
+export function splitPairsSave(d) {
+  const ws = Array.isArray(d?.weapons) ? d.weapons : [];
+  if (!ws.some(isPairId) && !isPairId(d?.weapon)) return d;
+  const weapons = [], spare = { ...(d.spare || {}) }, nw = new Set(d.newWeapons || []), map = {};
+  const add = (id, n) => { if (!weapons.includes(id)) { weapons.push(id); n--; } if (n > 0) spare[id] = (spare[id] | 0) + n; };
+  let n = 0;
+  for (const w of ws) {
+    const h = isPairId(w) ? halfOf(w) : null;
+    if (!h) { add(w, 1); continue; }
+    const copies = 1 + Math.max(0, (d.spare || {})[w] | 0); delete spare[w];
+    add(h, 2 * copies); map[w] = h; n += copies;
+    if (nw.delete(w)) nw.add(h);
+  }
+  let weapon = d.weapon, gear = d.gear;
+  if (isPairId(weapon)) {
+    const h = map[weapon] || halfOf(weapon);
+    if (h) { if (!map[weapon]) { add(h, 2); n++; } weapon = h; if (!gear?.shield) gear = { ...(gear || {}), shield: h }; }
+  }
+  return { ...d, weapons, spare, weapon, gear, newWeapons: [...nw], pairsSplit: n };
+}
+export function retirePairs() { for (const b of BASE_IDS) { const d = BASES[b]; if (PAIR_HALF[d.cat] && !d.staffOnly) { d.retired = true; d.noRoll = true; } } }
+export function halfOf(id) {
+  const P = parseId(id); if (!P || P.def.staffOnly) return null;
+  const hc = PAIR_HALF[P.def.cat]; if (!hc) return null;
+  const sib = P.def.setId ? BASES[`set_${P.def.setId}_${hc}`] : null;
+  let base = sib && sib.lvl <= P.lvl && sib.max >= P.lvl ? sib.id : null;
+  if (!base) {
+    const fit = BASE_IDS.map((b) => BASES[b]).filter((d) => d.cat === hc && !d.retired && !d.signature && d.lvl <= P.lvl && d.max >= P.lvl);
+    base = (fit.find((d) => d.kind === 'set' && !d.job) || fit.find((d) => d.kind === 'set') || fit[0])?.id || null;
+  }
+  if (!base) { const any = BASE_IDS.map((b) => BASES[b]).filter((d) => d.cat === hc && !d.retired && !d.signature).sort((a, b) => Math.abs(a.lvl - P.lvl) - Math.abs(b.lvl - P.lvl))[0]; base = any?.id || null; }
+  if (!base) return null;
+  const out = makeId(base, P.lvl, P.g); resolve(out); return out;
+}
+export const DUAL_STYLE = { sword1: 'dual', axe1: 'dual', dagger: 'dagger2' };
 export const EQUIP_TEXT = {
+  // combat93 (spec 9.1, 9.3: "before 70 ... a clear UI tooltip explaining unlock")
+  offSwordLevel: L(`שתי חרבות (או גרזנים) ליד אחת, אחת בכל יד: נפתח ברמה ${GRIP_LEVEL} (לוחמת).`, `Two one-handed swords or axes, one in each hand: unlocks at level ${GRIP_LEVEL} (warrior).`),
+  offDaggerLevel: L(`שני פגיונות, אחד בכל יד: נפתח ברמה ${GRIP_LEVEL} (נוכלת). עד אז ביד השנייה: קמע.`, `Two daggers, one in each hand: unlocks at level ${GRIP_LEVEL} (rogue). Until then the off hand holds a charm.`),
+  offSwordMain: L('ביד השנייה אפשר להחזיק חרב או גרזן רק כשביד הראשית חרב או גרזן ליד אחת.', 'A sword or axe goes in the off hand only beside a one-handed sword or axe in the main hand.'),
+  offDaggerMain: L('פגיון שני ביד השנייה רק כשביד הראשית פגיון.', 'A second dagger goes in the off hand only beside a dagger in the main hand.'),
+  offSwordJob: L('נשק בכל יד: רק ללוחמת.', 'A blade in each hand: warriors only.'),
+  offDaggerJob: L('פגיון בכל יד: רק לנוכלת.', 'A dagger in each hand: rogues only.'),
+  offCopy: L('צריך שני עותקים של הנשק כדי להחזיק אחד בכל יד.', 'You need two copies of this weapon to hold one in each hand.'),
+  offKind: L('הנשק הזה לא נכנס ליד השנייה.', 'This weapon does not go in the off hand.'),
+  offStowed: L('הנשק שביד השנייה חזר לתיק.', 'The off-hand weapon is back in the satchel.'),
+  pairRetired: L('זוג הלהבים הפך לשני כלי נשק נפרדים, אחד לכל יד.', 'The paired blades became two separate weapons, one for each hand.'),
   needLevel: (n) => L(`נדרשת רמה ${n}`, `Requires level ${n}`),
-  noShieldTwo: L('נשק דו־ידני תופס את שתי הידיים: אין מקום למגן עד שליטה בנשק כבד ברמה 100.', 'A two-handed weapon takes both hands: no room for a shield until heavy-weapon mastery at level 100.'),
+  noShieldTwo: L('נשק דו־ידני תופס את שתי הידיים: אין מקום למגן עד שליטה בנשק כבד ברמה 70.', 'A two-handed weapon takes both hands: no room for a shield until heavy-weapon mastery at level 70.'),
   noShieldPair: L('זוג להבים תופס את שתי הידיים: אין מקום למגן.', 'A pair of blades takes both hands: no room for a shield.'),
   shieldStowed: L('המגן הוסר: הנשק הזה תופס את שתי הידיים.', 'The shield is put away: this weapon takes both hands.'),
   shieldBack: L('המגן חזר ליד השמאל.', 'The shield is back on your left arm.'),
@@ -708,7 +835,7 @@ export function setCounts(hero) {
   for (const k of ['head', 'body', 'feet', 'back']) add(parseId(G[k])?.def.setId);
   const main = parseId(hero.weapon), stance = stanceOf(hero.weapon, G.shield, hero.level || 1);
   if (main) add(main.def.setId, stance === 'two' || stance === 'pair' ? 2 : 1); // a two-hander (or a pair) holds both hands: two contributions
-  if (stance === 'one' || stance === 'mastery') add(parseId(G.shield)?.def.setId); // the off-hand: a shield of the same set
+  if (stance === 'one' || stance === 'mastery' || stance === 'dual') add(parseId(G.shield)?.def.setId); // the off-hand: a shield (combat93: or the second weapon, one contribution of its own) of the same set
   for (const sid of Object.keys(n)) n[sid] = Math.min(n[sid], setMax(SET_BY[sid]));
   return { counts: n, stance };
 }
@@ -735,7 +862,7 @@ export function heroEquip(hero) {
   const G = hero.gear || {}, lvl = hero.level || 1;
   const b = { guard: 0, hp: 0, mp: 0, power: 0, crit: 0, mpRegen: 0, hpRegen: 0, exp: 0, lifesteal: 0, speed: 0, block: 0, atkSpeed: 0 };
   const { counts, stance } = setCounts(hero);
-  const offOk = stance === 'one' || stance === 'mastery';
+  const offOk = stance === 'one' || stance === 'mastery'; // (combat93: a 'dual' off hand is a weapon: GEAR[id] is not, so it adds no gear bonus below)
   for (const [k, id] of Object.entries(G)) {
     if (!id || !GEAR[id]) continue;
     if (k === 'shield' && !offOk) continue; // a shield the hands cannot hold gives nothing (a two-hander under 100, a pair)
@@ -750,7 +877,8 @@ export function heroEquip(hero) {
   }
   const cat = catOf(hero.weapon), fam = familyOf(hero.weapon), F = FAMILIES[fam]?.passive;
   const famStatic = { crit: F?.kind === 'trueedge' ? F.crit : F?.kind === 'keen' ? F.crit : 0 };
-  return { bonus: b, pkg, passives, stance, gripMul: stance === 'mastery' ? MASTERY_DMG : 1, cat, family: fam, famStatic, counts };
+  const grip = gripModeOf(hero.weapon, G.shield, lvl), offW = stance === 'dual' ? G.shield : null; // combat93: the spec's gripMode, and the second weapon
+  return { bonus: b, pkg, passives, stance, grip, offW, gripMul: stance === 'mastery' ? MASTERY_DMG : 1, cat, family: fam, famStatic, counts };
 }
 // the weapon as it is held: style by the stance, damage by the grip (step 4), attack rate with every attack-speed contribution
 // skill: the sword-equal blow in the stance she holds it (rpg.js skillBase)
@@ -759,8 +887,10 @@ export function effectiveWeapon(w, eq, stats) {
   const C = CATS[eq.cat];
   let style = w.style;
   if (eq.stance === 'mastery' && C?.mastery) style = C.mastery;
+  const dualK = eq.stance === 'dual' && DUAL_STYLE[eq.cat] ? DUAL_GRIP[DUAL_STYLE[eq.cat]] || 1 : 1; // combat93: two weapons, the pair's moves (dual) or the rogue's (dagger2)
+  if (eq.stance === 'dual' && DUAL_STYLE[eq.cat]) style = DUAL_STYLE[eq.cat];
   const as = Math.min(CAPS.atkSpeed, stats.atkSpeed || 0); // armour, wings, boots and the set package (the weapon's own is in w.speed already)
-  return { ...w, style, dmg: Math.round(w.dmg * eq.gripMul * 10) / 10, skill: w.cat && C?.tempo ? r4(w.dmg * eq.gripMul * styleRate(style, tempoIn(C, style), BLOW_SLOW) / RB * (C.skillK || 1)) : undefined, speed: r4(w.speed * (1 + as)), rate: r4((w.cat && C?.tempo ? w.speed / C.tempo : 1) * (1 + as)), stance: eq.stance, gripMul: eq.gripMul, baseStyle: w.style };
+  return { ...w, style, grip: eq.grip, offW: eq.offW || null, dualK: dualK !== 1 ? dualK : undefined, dmg: Math.round(w.dmg * eq.gripMul * dualK * 10) / 10, skill: w.cat && C?.tempo ? r4(w.dmg * eq.gripMul * styleRate(style, tempoIn(C, style), BLOW_SLOW) / RB * (C.skillK || 1)) : undefined, speed: r4(w.speed * (1 + as)), rate: r4((w.cat && C?.tempo ? w.speed / C.tempo : 1) * (1 + as)), stance: eq.stance, gripMul: eq.gripMul, baseStyle: w.style };
 }
 
 
@@ -834,3 +964,6 @@ CATALOG.migrateId = (id) => migrateId(id, (x) => CATALOG.legacy(x));
 CATALOG.rollItem = rollItem;
 CATALOG.catOf = catOf;
 CATALOG.shieldAllowed = shieldAllowed;
+
+// combat93: the pairs retired and the dual grips fitted (online/jobarms.js calls both again once its kinds are in)
+retirePairs(); fitDualGrip();

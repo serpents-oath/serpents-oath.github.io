@@ -75,7 +75,7 @@ export const forgeById = (id) => D.FORGES.find((F) => F.id === id) || null;
 // every piece a recipe makes: [{ id, cat, base }] (resolved in the game's tables)
 export function recipePieces(R) {
   const S = SET_BY[R.set]; if (!S) return [];
-  const bases = [...setCats(S).map((c) => `set_${S.id}_${c}`), ...(R.extra || [])].filter((b) => BASES[b]);
+  const bases = [...setCats(S).map((c) => `set_${S.id}_${c}`), ...(R.extra || [])].filter((b) => BASES[b] && !BASES[b].retired); // (combat93: no pair is made any more)
   return bases.map((b) => { const id = makeId(b, R.lvl, R.g); resolve(id); return { id, cat: BASES[b].cat, base: b }; });
 }
 // the price of one piece: the common materials x CAT_COST for big pieces (rounded up), the cores as they are
