@@ -88,7 +88,7 @@ const CHECK = async (opt) => {
     // batched as the game draws it: Val with a sword (her hand bent ~1.5 rad at rest), a few frames to learn which bones move
     const scene = window.__scene, Rr = window.__R, Vs = rigs.V; M.equipWeapon(Vs, W.makeWeapon('village_blade'), 'blade'); scene.add(Vs.root);
     for (let i = 0; i < 20; i++) { await new Promise(requestAnimationFrame); M.animateRig(Vs, 1 / 60, {}); Rr.render(scene); }
-    const rb = Vs.root.userData.rb, rec = rb?.cache?.get(Vs.handR);
+    const rb = Vs.root.userData.rb, rec = rb && [...rb.cache.values()].find((x) => x.sources.has(Vs.hands.R.skin)); // (hands82: a gripping hand turns about its handle on the hand bone, so its part may be a bone of its own)
     out.batch = { ready: !!rb?.ready, bend: rec?.bend?.to === Vs.elbowR, twice: rb?.skeleton ? rb.skeleton.bones.filter((x) => x === Vs.elbowR).length : 0 };
     scene.remove(Vs.root);
   }
