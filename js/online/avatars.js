@@ -13,6 +13,7 @@ import * as THREE from '../three.module.min.js';
 import { makeV, animateRig, equipWeapon, stowWeapons, setDress } from '../models.js';
 import { releaseRig } from '../rigbatch.js';
 import { makeWeapon, forgedWeapon, WEAPONS, FISTS } from '../weapons.js';
+import { OFF_WEAPON, catOf } from '../catalog.js';
 import { makeHero, wearGear, gearPiece, GEAR_SLOTS } from './heroes.js';
 import { WEAPON_ITEM as STARTER, OUTFIT_DRESS, safeAppearance } from './appearance.js';
 import { ACTS } from './realtime.js';
@@ -41,6 +42,12 @@ const weaponId = (p) => {
 };
 
 // what a player says they wear, checked: only real pieces of each slot (heroes.js gearPiece)
+// combat93: the weapon another player holds in the off hand (gear.shield: a one-hander beside a one-hander, a dagger beside a dagger;
+// the level / job rule is the sender's own and the server's: only what it looks like here)
+function offWeaponOf(p, w) {
+  const id = p?.gear?.shield; if (typeof id !== 'string' || !w || w === FISTS) return null;
+  return OFF_WEAPON[catOf(w)]?.includes(catOf(id)) && forgedWeapon(id) ? id : null;
+}
 export function gearOf(p) {
   const G = p?.gear, out = {};
   if (!G || typeof G !== 'object' || Array.isArray(G)) return out;
@@ -123,10 +130,10 @@ export function createAvatars(g, rt) {
     }
     const d = OUTFIT_DRESS[safeAppearance(p.appearance).outfit] || 'war', want = typeof p.dress === 'string' ? p.dress : d; // (Roy 29.10: 'leather' / 'dark' too; an older look's battle dress: the dark cloth, as makeHero builds it)
     if (a.dress !== want) { a.dress = want; try { setDress(a.rig, want); } catch { /* a rig without the two outfits */ } }
-    const w = weaponId(p);
-    if (a.weapon !== w) {
-      a.weapon = w; const W = WEAPONS[w] || forgedWeapon(w);
-      try { stowWeapons(a.rig, false); equipWeapon(a.rig, w === FISTS ? {} : makeWeapon(w), W?.style || 'blade'); a.rig.style = W?.style || 'blade'; a.anim.style = a.rig.style; } catch (e) { console.warn('avatar weapon', e); }
+    const w = weaponId(p), off = offWeaponOf(p, w), wk = off ? w + '|' + off : w;
+    if (a.weapon !== wk) {
+      a.weapon = wk; const W = WEAPONS[w] || forgedWeapon(w), st = off ? 'dual' : W?.style || 'blade'; // combat93: a second weapon in the off hand: the pair's moves (the dual daggers' too)
+      try { stowWeapons(a.rig, false); equipWeapon(a.rig, w === FISTS ? {} : makeWeapon(w, off), st); a.rig.style = st; a.anim.style = a.rig.style; } catch (e) { console.warn('avatar weapon', e); }
     }
   }
   function remove(id) {

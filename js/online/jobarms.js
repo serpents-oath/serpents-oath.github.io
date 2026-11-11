@@ -26,7 +26,7 @@ import * as THREE from '../three.module.min.js';
 import { t } from '../i18n.js';
 import { audio, addSfx } from '../audio.js';
 import { WEAPONS, GEAR, CATALOG } from '../weapons.js';
-import { TEMPO_FIT, CATS, BASES, BASE_IDS, STYLE_T, HANDLING, HERO_SLOT, UNLOCK, EQUIP_TEXT, makeId, parseId, catOf, resolve, styleRate, BLOW_SLOW, bowRatio, bowAloneDmg } from '../catalog.js';
+import { TEMPO_FIT, CATS, BASES, BASE_IDS, STYLE_T, HANDLING, HERO_SLOT, UNLOCK, EQUIP_TEXT, makeId, parseId, catOf, resolve, styleRate, BLOW_SLOW, bowRatio, bowAloneDmg, comboTime, retirePairs, fitDualGrip, setGripJob } from '../catalog.js';
 import { STYLE, Player } from '../entities.js';
 import { POSES } from '../models.js';
 import { Hero } from '../rpg.js';
@@ -71,6 +71,9 @@ const JOB_STYLE_T = {
   greatbow: [[.7, .6, 1.2, []], [.7, .6, 1.2, []], [.9, .62, 1.9, []]],
   wand: [[.36, .45, 1, []], [.36, .45, 1, []], [.5, .5, 1.4, []]],
   staff: [[.36, .4, 1, [.05]], [.36, .4, 1.05, [.05]], [.62, .55, 1.5, [.05]]],
+  // combat93 (Roy's combat spec 9.3, "Rogue dual daggers: faster alternating attacks, lower per-hit damage, high hit frequency"): two
+  // real daggers at level 70 play the pair's moves (right cut, left cut; the flurry; both blades) at the dagger's tempo (fitted below)
+  dagger2: [[.42, .78, 1.2, [.05, .05]], [.48, .75, 1.35, [.05, .05, .05]], [.5, .5, 1.35, [.085]]],
 };
 const hit = (at, m, x = {}) => [at, m, x];
 // her moves (entities.js STYLE): h [at, weight, extras]; shot / orb: the blow flies (fire below), pierce: foes it passes through
@@ -103,6 +106,12 @@ const JOB_STYLE = {
     { dur: .36, h: [hit(.4, 1.05)], sfx: 'swing', pose: 1, fx: 0 },
     { dur: .62, h: [hit(.3, .5, { arc: 1.2 }), hit(.55, 1, { orb: 2, heavy: true })], sfx: 'swing3', pose: 2, step: .3 },
   ], heavy: { dur: .5, h: [hit(.45, 1, { arc: 1.4 })], sfx: 'swing3', pose: 2, step: .5 } },
+  // combat93: two daggers (the pair's moves, models.js plays them as 'dual': STYLE_ANIM), a little narrower than two swords
+  dagger2: { block: .45, step: .35, arc: 1.05, anim: 'dual', steps: [
+    { dur: .42, h: [hit(.28, .6), hit(.78, .6)], sfx: 'dual_swing', pose: 0, move: 'cross' },
+    { dur: .48, h: [hit(.15, .45, { arc: .8 }), hit(.45, .45, { arc: .8 }), hit(.75, .45, { arc: .8 })], sfx: 'dual_swing', pose: 0, move: 'flurry', step: .5, ss: 0 },
+    { dur: .5, h: [hit(.5, 1.35, { heavy: true, arc: 1.4, knock: 1.2, reach: .15 })], sfx: 'swing3', pose: 3, ss: 3, step: .45 },
+  ], heavy: { dur: .5, h: [hit(.5, 1, { arc: 1.4 })], sfx: 'swing3', pose: 3, ss: 3, step: .5 } },
   // a bow with no arrows (spec 6.2a): a close blow with the bow, like an ordinary weapon
   bowmelee: { block: .4, step: .35, arc: 1.15, steps: [
     { dur: .25, h: [hit(.3, 1)], sfx: 'swing', pose: 0 },
@@ -153,6 +162,16 @@ export const NAMED = [
   N('rog_erebus_fang', 'dagger', 170, 'legendary', 'הניב של ארבוס', 'Fang of Erebus'),
   N('rog_hermes_fang', 'dagger', 215, 'legendary', 'הניב של הרמס', 'Fang of Hermes', 'זינוקים: 20% פחות זמן המתנה.', 'Dashes: 20% shorter cooldown.', { stub: true }),
   N('rog_nyx_eclipse', 'dagger', 270, 'legendary', 'הליקוי של ניקס', 'Eclipse of Nyx', 'התגנבות באמצע קרב: +1 שנייה.', 'Stealth mid-fight: +1 s.', { stub: true }),
+  // combat93 (Roy's combat spec 11): eight dagger silhouettes, each with its geometryArchetype (catalog.js GEO: how it reaches and strikes)
+  // DAGGER-family weapons like any other (no new class, slot or skill); outside the named windows (solo), at the rogue's outfitter
+  N('rog_talon_knuckles', 'dagger', 20, 'rare', 'אגרופני הטפרים', 'Talon Knuckles', 'אגרופן עם שלושה טפרים קצרים: חבטות ושריטות מקרוב.', 'A knuckle guard with three short talons: close punches and rakes.', { solo: true, geo: 'KNUCKLE_CLAW' }),
+  N('rog_raptor_claws', 'dagger', 35, 'rare', 'טופרי הדורס', 'Raptor Claws', 'להבים מעוקלים מעל כף היד: גריפות תוקפניות.', 'Hooked blades over the hand: aggressive rakes.', { solo: true, geo: 'KNUCKLE_CLAW' }),
+  N('rog_twinfang_punch', 'dagger', 50, 'rare', 'פגיוני האגרוף כפולי הניב', 'Twin-Fang Punch Daggers', 'שני חודים קדימה מאחיזת אגרוף: דקירות.', 'Two forward spikes from a punch grip: thrusts.', { solo: true, geo: 'PUNCH_DAGGER' }),
+  N('rog_crescent_wrist', 'dagger', 70, 'epic', 'להב הסהר של פרק היד', 'Crescent Wrist Blade', 'להב מעוקל לאורך האמה: תנועות קרס מעגליות.', 'A curved blade along the forearm: circular hooking strikes.', { solo: true, geo: 'WRIST_CLAW' }),
+  N('rog_scorpion_stinger', 'dagger', 90, 'epic', 'עוקץ העקרב', 'Scorpion Stinger', 'פגיון זוויתי עם קרס בגב הלהב: סיום בדקירה.', 'An angular dagger with a hooked back edge: a stabbing finisher.', { solo: true, geo: 'SHORT_BLADE' }),
+  N('rog_serpent_fang', 'dagger', 120, 'epic', 'ניב הנחש', 'Serpent Fang', 'להב גלי ואסימטרי, טבול ארס.', 'A rippled, lopsided, poisoned blade.', { solo: true, geo: 'SHORT_BLADE' }),
+  N('rog_obsidian_talons', 'dagger', 160, 'legendary', 'טפרי האובסידיאן', 'Obsidian Hand Talons', 'טפרי גביש שחור משובצים בכפפה.', 'Jagged black crystal claws set in a glove.', { solo: true, geo: 'KNUCKLE_CLAW' }),
+  N('rog_moon_hook', 'dagger', 200, 'legendary', 'פגיון קרס הירח', 'Moon Hook Dagger', 'קרס בולט ולהב פנימי רחב: מכת קרס וחיתוך חוזר.', 'A pronounced hook and a broad inner edge: a hooking strike and a reverse cut.', { solo: true, geo: 'HOOKED_DAGGER' }),
   N('rog_twin_keres', 'rogPair', 100, 'epic', 'הקרס התאומות', 'Twin Keres'),
   N('rog_hypnos_thanatos', 'rogPair', 200, 'legendary', 'היפנוס ותנאטוס', 'Hypnos and Thanatos', 'אחד מרדים, אחד הורג.', 'One puts to sleep, one kills.', { stub: true }),
   N('rog_nemesis_pair', 'rogPair', 240, 'legendary', 'הזוג של נמסיס', "Nemesis' Pair"),
@@ -237,6 +256,11 @@ export function addJobCatalog() {
   CATS.rogPair = { ...CATS.dualSword, name: L('זוג להבים', 'Paired Blades'), nameHe: 'צמד להבים' };
   for (const [k, T] of Object.entries(JOB_STYLE_T)) STYLE_T[k] = T;
   STYLE_T.bowmelee = STYLE_T.blade;
+  { // combat93: the dual daggers' tempo: their whole combo as long as one dagger's (bisection on catalog.js comboTime)
+    const want = comboTime('dagger', TEMPO_FIT.dagger); let lo = .1, hi = 5;
+    for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (comboTime('dagger2', m) > want) lo = m; else hi = m; }
+    TEMPO_FIT.dagger2 = Math.round((lo + hi) / 2 * 1e3) / 1e3;
+  }
   for (const k of ['arrows', 'charm', 'focus']) HERO_SLOT[k] = 'shield';
   Object.assign(UNLOCK, { dagger: 10, bow: 10, greatbow: 35, wand: 10, staff: 10, rogPair: 1, arrows: 1, charm: 10, focus: 10 });
   Object.assign(HANDLING, JOB_HANDLING);
@@ -256,13 +280,14 @@ export function addJobCatalog() {
   for (const x of NAMED) if (x.solo) addBase(x, x.lvl, MAXL);
   registerJobModels((id) => (NAMED_BY[id] && JOB_CATS[NAMED_BY[id].cat]?.hands === 'off' ? NAMED_BY[id].cat : null));
   CATALOG.offKind = (id) => { const c = catOf(id); return !!c && c !== 'shield' && CATS[c]?.hands === 'off'; };
+  retirePairs(); fitDualGrip(); // combat93: the paired blades retired, the dual daggers' damage fitted (catalog.js)
 }
 function addBase(x, lvl, max) {
   const id = sid(x.id); if (BASES[id]) return;
   const tilt = { ...(x.tilt || {}) };
   BASES[id] = { id, kind: 'standalone', setId: null, cat: x.cat, lvl, max, family: null, name: x.name,
     desc: x.sp ? L(`${BLURB[x.cat]?.he || ''} ${x.sp.he}`, `${BLURB[x.cat]?.en || ''} ${x.sp.en}`) : BLURB[x.cat] || L('', ''),
-    perk: x.perk || null, quality: QUALITY[x.rar] || 1, tilt, noRoll: !!(x.reward || x.solo || x.cat === 'arrows'), job: JOB_OF_CAT[x.cat] || 'warrior', grade: GRADE_OF[x.rar] | 0, spec: x.id, color: x.arrow?.head || null };
+    perk: x.perk || null, geo: x.geo || null, quality: QUALITY[x.rar] || 1, tilt, noRoll: !!(x.reward || x.solo || x.cat === 'arrows'), job: JOB_OF_CAT[x.cat] || 'warrior', grade: GRADE_OF[x.rar] | 0, spec: x.id, color: x.arrow?.head || null };
   BASE_IDS.push(id);
   resolve(id);
 }
@@ -346,6 +371,7 @@ export function installJobArms(g, { ui } = {}) {
   addJobCatalog(); addStyles(); addSounds();
   const toast = (x, ms = 3200) => ui?.toast?.(typeof x === 'string' ? x : t(x), ms);
   const H = () => g.hero, J = () => g.jobs;
+  setGripJob(() => g.jobs?.active || ''); // ('' = no job yet: no second weapon) // combat93: the level-70 grips are the warrior's and the rogue's (catalog.js offWeaponRule)
   const offOf = (hero) => hero?.gear?.shield || null;
   const arrowsOn = (hero = H()) => { const c = catOf(hero?.weapon); return (c === 'bow' || c === 'greatbow') && catOf(offOf(hero)) === 'arrows'; };
   const arrowSpec = (hero = H()) => (arrowsOn(hero) ? specOf(offOf(hero)) : null);
@@ -448,11 +474,11 @@ export function installJobArms(g, { ui } = {}) {
     return r;
   };
   const playerHit0 = g.playerHit;
-  g.playerHit = (p, combo, h) => {
+  g.playerHit = (p, combo, h, ev) => {
     const x = h?.[2];
-    if (p === g.player && (x?.orb || (x?.shot && p.hero?.W?.ranged))) { fire(p, h[1], x); return true; }
-    const any = playerHit0(p, combo, h);
-    if (p === g.player && g.dummies?.length) meleeDummies(p, combo, h);
+    if (p === g.player && !ev && (x?.orb || (x?.shot && p.hero?.W?.ranged))) { fire(p, h[1], x); return true; }
+    const any = playerHit0(p, combo, h, ev);
+    if (p === g.player && g.dummies?.length) { if (!ev) meleeDummies(p, combo, h); else for (const T of ev.list) if (T.kind === 'd') meleeDummies(p, combo, h, T.o); } // (combat93: a swept blow strikes the dummies it touched, main.js combatSweep)
     return any;
   };
   const alive = (e) => e && !e.dead && e.state !== 'spawn' && !e.hidden;
@@ -467,7 +493,7 @@ export function installJobArms(g, { ui } = {}) {
     }
     return best;
   }
-  const shots = []; let shotsOn = false, lastShot = -9;
+  const shots = []; let shotsOn = false, lastShot = -9, shotSerial = 0;
   const meshCache = new Map();
   const meshFor = (kind, o) => { const k = kind + JSON.stringify(o); if (!meshCache.has(k)) meshCache.set(k, kind === 'orb' ? orbMesh(o.color, o.r) : arrowMesh(o)); return meshCache.get(k).clone(); };
   const tmpV = new THREE.Vector3(), FWD = new THREE.Vector3(0, 0, 1);
@@ -487,7 +513,7 @@ export function installJobArms(g, { ui } = {}) {
     let pierce = orb ? 0 : Math.max(x.pierce ? x.pierce - 1 : 0, W.pierce ? W.pierce - 1 : 0);
     // the Bow of Pandarus: the first arrow after 3 s of quiet hits 30% harder
     const pand = W.jobSpecial === 'pandarus' && (g.time ?? 0) - lastShot > 3; lastShot = g.time ?? 0;
-    shots.push({ mesh, pos, dir, speed, tgt: e, left: range + 4, pierce, hit: new Set(), mul: mul * cm, heavy: !!x.heavy || cm > 1, ch: cm > 1, orb, from: p.pos.clone(), pand, t: 0, gust: W.jobSpecial === 'gust' });
+    shots.push({ mesh, pos, dir, speed, tgt: e, left: range + 4, pierce, hit: new Set(), at0: g.time, id: ++shotSerial, mul: mul * cm, heavy: !!x.heavy || cm > 1, ch: cm > 1, orb, from: p.pos.clone(), pand, t: 0, gust: W.jobSpecial === 'gust' });
     sfx(orb ? 'wand_cast' : 'bow_twang', { vol: 1.2 });
     if (orb && g.fx) g.fx.spawn(pos, 6, { colors: [W.orbColor || '#9ff0ff', '#ffffff'], speed: 1.5, life: .3, gravity: 0, size: .1 });
     if (!shotsOn) { shotsOn = true; g.updaters?.push({ fn: tick }); }
@@ -496,7 +522,7 @@ export function installJobArms(g, { ui } = {}) {
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i]; s.t += dt;
       if (alive(s.tgt) && !s.hit.has(s.tgt)) { const want = tmpV.set(s.tgt.pos.x, s.tgt.pos.y + ((s.tgt.T?.height || 2) * .55), s.tgt.pos.z).sub(s.pos).normalize(); s.dir.lerp(want, Math.min(1, dt * (s.orb ? 9 : 6))).normalize(); }
-      const step = s.speed * dt; s.pos.addScaledVector(s.dir, step); s.left -= step;
+      const step = s.speed * dt, ox = s.pos.x, oy = s.pos.y, oz = s.pos.z; s.pos.addScaledVector(s.dir, step); s.left -= step; // (combat93: ox..oz, the step's start: the hit test sweeps the whole step, spec 7.2)
       s.mesh.position.copy(s.pos); s.mesh.quaternion.setFromUnitVectors(FWD, s.dir);
       if (s.orb) s.mesh.rotation.z += dt * 8;
       let done = s.left <= 0;
@@ -504,7 +530,11 @@ export function installJobArms(g, { ui } = {}) {
       if (!done) for (const e of [...(g.enemies || []), ...(g.dummies || [])]) {
         if (!alive(e) || s.hit.has(e)) continue;
         const r = (e.radius || .5) + (s.orb ? .45 : .3), hy = (e.T?.height || 2);
-        if (Math.hypot(e.pos.x - s.pos.x, e.pos.z - s.pos.z) > r || s.pos.y < e.pos.y - .3 || s.pos.y > e.pos.y + hy + .4) continue;
+        // combat93 (spec 7.2 "continuous hit tests: ray / sweep from old position to new"): the closest point of this step's segment, so a
+        // fast arrow at a low frame rate cannot pass through a small foe between two frames
+        const sx = s.pos.x - ox, sz = s.pos.z - oz, L2 = sx * sx + sz * sz, u = L2 > 1e-9 ? Math.max(0, Math.min(1, ((e.pos.x - ox) * sx + (e.pos.z - oz) * sz) / L2)) : 1;
+        const cx = ox + sx * u, cz = oz + sz * u, cy = oy + (s.pos.y - oy) * u;
+        if (Math.hypot(e.pos.x - cx, e.pos.z - cz) > r || cy < e.pos.y - .3 || cy > e.pos.y + hy + .4) continue;
         s.hit.add(e); land(s, e);
         if (s.pierce-- <= 0) { done = true; break; }
       }
@@ -513,7 +543,7 @@ export function installJobArms(g, { ui } = {}) {
     if (!shots.length) { shotsOn = false; return false; }
   }
   function land(s, e) {
-    const extra = { fin: s.heavy, knock: s.gust ? 1.6 : s.orb ? .3 : .15, shot: !s.orb, orb: s.orb, pandarus: s.pand, ...(s.ch ? { charged: true } : {}) }; // (charged: charge65, the Kneeling Shot's lesson counts it: kneelshot.js)
+    const extra = { fin: s.heavy, knock: s.gust ? 1.6 : s.orb ? .3 : .15, shot: !s.orb, orb: s.orb, fam: s.orb ? 'magic' : 'arrow', hitEv: 's' + s.id, impactAt: g.time, launchAt: s.at0 ?? null, pandarus: s.pand, ...(s.ch ? { charged: true } : {}) }; // (charged: charge65, the Kneeling Shot's lesson counts it: kneelshot.js)
     if (e.dummy) e.struck(s, extra); else g.basicHit?.(e, s.mul, s.heavy, s.from, extra);
     sfx(s.orb ? 'orb_hit' : 'arrow_hit', { vol: 1 });
     if (g.fx) g.fx.spawn(s.pos.clone(), s.orb ? 12 : 6, { colors: s.orb ? [H()?.W?.orbColor || '#9ff0ff', '#ffffff'] : ['#e8d8b8', '#ffffff'], speed: s.orb ? 3 : 2, life: .3, gravity: s.orb ? 0 : 6, size: .1 });
@@ -524,9 +554,10 @@ export function installJobArms(g, { ui } = {}) {
 
   // ---- the training dummies (jobplaces.js puts them up): a close blow lands on them like on a foe
   const angTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
-  function meleeDummies(p, combo, h) {
+  function meleeDummies(p, combo, h, only) {
     const st = p.style, W = p.hero.W, [, mul, x] = h || st.steps[combo]?.h[0] || st.steps[0].h[0];
     const cm = p.charged ? p.chargeMul || 1 : 1, range = (W.reach || 2.3) + (x.reach || 0) + (cm > 1 ? 1.4 : 0), arc = Math.min(Math.PI, (x.arc ?? st.arc) * (cm > 1 ? 1.35 : 1));
+    if (only) { only.struck({ mul: mul * cm, heavy: !!x.heavy || cm > 1, from: p.pos }, { fin: cm > 1 || combo === st.combos - 1 }); return; }
     for (const d of g.dummies) {
       const dd = Math.hypot(d.pos.x - p.pos.x, d.pos.z - p.pos.z); let da = Math.abs(angTo(p.pos, d.pos) - p.facing) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;
       if (dd < range + d.radius && (da < arc || dd < 1)) d.struck({ mul: mul * cm, heavy: !!x.heavy || cm > 1, from: p.pos }, { fin: cm > 1 || combo === st.combos - 1 });

@@ -6,8 +6,8 @@
 //   env PW = playwright-core's index.mjs, CHROMIUM = a chromium binary
 //
 // The fights: V at level 100 against a training dummy (a skeleton turned to stone, endless health) 1.7 m in front of her,
-// held in place. The clock is stepped by hand at 60 frames a second, and main.js' hit-stop (a landed blow slows the game
-// to .16 for .05-.085 s) is emulated from each landed swing, so the seconds below are wall-clock seconds a player lives.
+// held in place. The clock is stepped by hand at 60 frames a second (combat93: the hit-stop is a pose freeze now, it no longer
+// slows the game, so there is nothing to emulate), so the seconds below are wall-clock seconds a player lives.
 // She presses attack every other frame (the combo buffer is always full: the best a player can do).
 import fs from 'node:fs';
 const PW = process.env.PW || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -62,7 +62,7 @@ await page.evaluate(async () => {
     const log = []; let wall = 0, stop = 0;
     for (const e of foes) { const od = e.damage.bind(e); e.damage = (a, from, o = {}) => { const b = e.hp; const r = od(a, from, o); log.push({ d: b - e.hp, t: wall, e: foes.indexOf(e), proc: !!o.proc, skill: !!o.skill, tick2: !!o.tick2, fin: !!o.fin, heavy: !!o.heavy, crit: !!o.crit }); return r; }; }
     const oph = g.playerHit; let swings = 0, swingsLanded = 0;
-    g.playerHit = (pp, combo, h) => { swings++; const r = oph(pp, combo, h); if (r) { swingsLanded++; const x = (h && h[2]) || {}; const fin = pp.charged || (h && combo === pp.style.combos - 1); stop = Math.max(stop, fin ? .085 : x.heavy || pp.charged ? .075 : .05); } return r; };
+    g.playerHit = (pp, combo, h, ev) => { swings++; const r = oph(pp, combo, h, ev); if (r) swingsLanded++; return r; }; // (combat93: ev, the swept contact, passed on; the hit-stop is visual only now: no world slow to emulate; its time is a fixed pad after the finisher, catalog.js comboPad)
     const trace = []; const osm = p.startMove; if (c.trace) p.startMove = function (...a) { trace.push([+wall.toFixed(4), a[1], +g.time.toFixed(4), this.atkCd, this.atk]); return osm.apply(this, a); };
     const god = g.godmode; g.godmode = false; let taken = 0, blows = 0, blocked = 0, hp0 = p.hp;
     p.dead = false; p.hp = H.maxHp; // she can't fall in a test fight: each blow's loss is counted, then her health is put back
@@ -167,7 +167,7 @@ if (MODE === 'checks' || MODE === 'all') {
     const { wear } = __T, H = __g.hero, out = {};
     const at = (lv, f) => { const was = H.level; H.level = lv; H._eqKey = null; try { return f(); } finally { H.level = was; } };
     out.oneShield = at(100, () => wear({ weapon: 'set_olympian_sword1', shield: 'set_olympian_shield' }));
-    out.twoNoShield = at(99, () => wear({ weapon: 'set_olympian_sword2', shield: 'set_olympian_shield' }));
+    out.twoNoShield = at(69, () => wear({ weapon: 'set_argive_sword2', shield: 'set_argive_shield' })); // (combat93: pieces she may wear at 69: the refusal is the hands rule, not the item's level)
     out.mastery = at(100, () => wear({ weapon: 'set_olympian_sword2', shield: 'set_olympian_shield' }));
     out.masteryAxe = at(100, () => wear({ weapon: 'set_olympian_axe2', shield: 'set_olympian_shield' }));
     out.masterySpear = at(100, () => wear({ weapon: 'set_olympian_spear2', shield: 'set_olympian_shield' }));
@@ -183,7 +183,7 @@ if (MODE === 'checks' || MODE === 'all') {
     return out;
   });
   ok(rules.oneShield.stance === 'one' && rules.oneShield.hasShield, '1H + shield', rules.oneShield);
-  ok(rules.twoNoShield.refused.length === 1 && rules.twoNoShield.refused[0][1] === 'noShieldTwo', '2H refuses a shield below 100', rules.twoNoShield.refused);
+  ok(rules.twoNoShield.refused.length === 1 && rules.twoNoShield.refused[0][1] === 'noShieldTwo', '2H refuses a shield below the mastery level (combat93: 70, was 100)', rules.twoNoShield.refused);
   for (const k of ['mastery', 'masteryAxe', 'masterySpear']) ok(rules[k].stance === 'mastery' && rules[k].hasShield && !rules[k].refused.length, `level-100 mastery with a shield (${k})`, rules[k]);
   ok(Math.abs(rules.mastery.dmg / rules.two.dmg - .85) < .01, 'mastery at 85% weapon damage', [rules.mastery.dmg, rules.two.dmg]);
   ok(rules.pairSword.stance === 'pair' && rules.pairSword.refused[0]?.[1] === 'noShieldPair' && !rules.pairSword.hasShield, 'dual swords: matched pair, no shield', rules.pairSword);
@@ -228,7 +228,8 @@ if (MODE === 'checks' || MODE === 'all') {
   console.log('   ', JSON.stringify(mig).slice(0, 900));
   ok(/^set_|^sa_/.test(mig.weapon[0]) && mig.weapon[2] === 'epic' && /axe/.test(mig.weapon[1]), 'an old epic axe becomes a new epic axe', mig.weapon);
   ok(mig.weapons.some((w) => w[0] === 'village_spear') && mig.weapons.some((w) => w[0] === 'keres_scythe'), 'story heirlooms are kept', mig.weapons);
-  ok(mig.weapons.some((w) => w[1] === 'dualSword' || w[1] === 'dualAxe'), 'an old pair at or above the pair unlock level becomes a matched pair (below it: a one-handed sword of its level)', mig.weapons);
+  // combat93 (Roy's combat spec 9.4: the bundled pairs are retired): an old pair becomes its two halves, real one-handers (catalog.js splitPairsSave)
+  ok(!mig.weapons.some((w) => w[1] === 'dualSword' || w[1] === 'dualAxe') && mig.weapons.some((w) => w[1] === 'sword1' || w[1] === 'axe1'), 'an old pair becomes one-handed items of its kind (no pair item is left)', mig.weapons);
   ok(mig.owned.some((x) => x[2] === 'legendary' && x[1] === 'body'), 'an old legendary cuirass stays legendary body armour', mig.owned);
   ok(!mig.neck && mig.refund > 0 && mig.drachma === 100 + mig.refund, 'the amulet slot is gone and the amulet refunded', [mig.neck, mig.refund, mig.drachma]);
   ok(mig.gear.head && mig.gear.body && mig.gear.feet && (mig.gear.shield || mig.stowed), 'worn old pieces stay worn as their new items (a shield beside a two-hander below 100 is stowed)', [mig.gear, mig.stowed]);

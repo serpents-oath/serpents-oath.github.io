@@ -33,7 +33,7 @@ const RUN = async ({ secs, every, walk, foe }) => {
   let e = null;
   if (foe) { e = g.spawnEnemy('wolf', x0, z0 + 2.2, { level: 1 }); e.maxHp = e.hp = e.baseMaxHp = 1e9; e.noNight = true; e.featCd = e.lcd = 1e9; e.state = 'idle'; e.stunT = 0; }
   let stop = 0, f = 0, wall = 0, moved = 0, hits = 0; const hit0 = g.hitEnemyRaw;
-  const oph = g.playerHit; g.playerHit = (pp, combo, h) => { const r = oph(pp, combo, h); if (e && !e.dead) { hits++; const x = (h && h[2]) || {}; const fin = combo === pp.style.combos - 1; stop = Math.max(stop, fin ? .085 : x.heavy ? .075 : .05); } return r; };
+  const oph = g.playerHit; g.playerHit = (pp, combo, h, ev) => { const r = oph(pp, combo, h, ev); if (e && !e.dead) { hits++; const x = (h && h[2]) || {}; const fin = combo === pp.style.combos - 1; stop = Math.max(stop, fin ? .085 : x.heavy ? .075 : .05); } return r; };
   try {
     while (wall < secs) {
       let gdt = 1 / 60; if (stop > 0) { stop -= 1 / 60; gdt *= .16; }

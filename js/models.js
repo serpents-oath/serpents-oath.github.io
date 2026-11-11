@@ -3369,6 +3369,15 @@ function sweepDir(keys, h) {
   if (d === undefined) { const a = sampleKeys(keys, Math.max(0, h - .08), _KSD)[7], b = sampleKeys(keys, Math.min(1, h + .08), _KSD)[7]; d = (a === a && b === b) ? clamp((b - a) / .25, -1, 1) : 0; m.set(k, d); }
   return d;
 }
+// combat93 (spec 5 "attack animations must be visibly consistent with each hitbox"): which way the keys move the weapon through
+// a damage event at move fraction h (-1..1; 0: straight ahead). combatcore.js collisionOf turns this into the event's swept arc,
+// so the hit test follows the very motion the rig plays (R->L, L->R, a straight thrust, an overhead chop)
+export function sweepOf(style, move, pose, h) {
+  const L = KEYS[style]?.length || 1, keys = move ? MOVE_KEYS[move] : KEYS[style]?.[(pose | 0) % L];
+  if (!keys) return 0;
+  if (BODY_NOSWEEP.has(style + ':' + (move || 'p' + ((pose | 0) % L)))) return 0; // (an overhead chop, the flurry's stabs: straight)
+  return sweepDir(keys, Math.max(.05, h));
+}
 const swingWarp = (t, h) => { if (!(h > .05) || t >= h) return t; const u = t / h; return h * (u + SWING_SHAPE.hang * Math.sin(2 * Math.PI * u) / (2 * Math.PI)); };
 function drama(K, E, t, hit, style, mv, sw = 0) {
   const D0 = DRAMA; if (!D0.on) return K;

@@ -19,6 +19,7 @@
 // old lines exactly (every non-DOT hit shoves, bosses a little).
 import { lvlGrowth, MAX_LEVEL } from './progress.js';
 import { pref, onPref } from './prefs.js';
+import { FAMILY, familyKnock } from './impact.js'; // combat93: the basic blow's displacement by weapon family (spec 8.2)
 
 const qv = (() => { try { return new URLSearchParams(location.search).get('kb'); } catch { return null; } })();
 const qOn = qv === '1' ? true : qv === '0' ? false : null;
@@ -98,6 +99,16 @@ export function decide(cfg, st, h) {
   if (h.dot) return R('none', 'dot');
   if (h.dead) return R('none', 'dead');
   const forced = Number.isFinite(h.push) && h.push > 0;
+  // combat93 (Roy's combat spec 8.2, js/impact.js): a BASIC blow of a known weapon family moves the foe by that family's own distance
+  // (a dagger barely, a great sword clearly, a shield bash a shove), scaled by its body's mass; bosses, flyers and turrets never move
+  if (!forced && h.basic && h.fam && FAMILY[h.fam]) {
+    if (h.noKnock) return R('light', 'no-knock');
+    if (cfg.immune) return R('poise', 'immune');
+    if (!cfg.move) return R('light', 'no-translation');
+    if (h.busy) return R('light', 'busy');
+    const d = familyKnock(h.fam, cfg.body, RANKS[cfg.rank]?.distK ?? 1, h.k, q || !!h.fin);
+    return d > 0 ? R('impact', 'family', { dist: d, dur: FAMILY[h.fam].stun }) : R('light', 'family-none');
+  }
   if (!forced) {
     if (h.noKnock) return R('light', 'no-knock');
     if (!q) {

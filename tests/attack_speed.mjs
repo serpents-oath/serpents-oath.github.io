@@ -1,6 +1,6 @@
 // Attack speed (small-fixes): every weapon's whole basic combo takes about as long as three of the bow's shots (the bow's own
 // combo). The real engine in headless Chromium (online, so the job weapons exist): V holds each weapon, presses attack every
-// other frame at 60 fps with the hit-stop of a landed blow emulated (main.js hitstop, as tests/items_test.mjs), and the wall
+// other frame at 60 fps (combat93: the hit-stop is visual only, its time a fixed pad after the finisher: catalog.js comboPad), and the wall
 // time between two starts of the combo's first move is the combo's duration.
 //   PORT=9791 node tests/attack_speed.mjs          prints one line per weapon: duration in seconds and its ratio to the bow's
 //   TREE=/path/to/another/checkout                 (env) serves that tree instead (to print the "before" of master: no checks then)
@@ -23,7 +23,9 @@ try {
       p.cancelAttack(); p.atkCd = 0; p.inv = 0; p.hitT = 0; p.block = false; p.charge = -1; p.skillT = -1; p.facing = 0;
       const x0 = p.pos.x, y0 = p.pos.y, z0 = p.pos.z, oph = g.playerHit, osm = p.startMove, god = g.godmode; g.godmode = true;
       let wall = 0, stop = 0, f = 0; const starts = [];
-      g.playerHit = (pp, combo, h) => { const x = (h && h[2]) || {}; if (x.shot || x.orb) return oph(pp, combo, h); const fin = combo === pp.style.combos - 1; stop = Math.max(stop, fin ? .085 : x.heavy ? .075 : .05); return true; };
+      // combat93: the hit-stop is a pose freeze now (no world slow to emulate); its time is a fixed part of the recovery after the
+      // finisher in the engine itself (catalog.js comboPad), so a blow is only passed on (shots and orbs fly as before)
+      g.playerHit = (pp, combo, h, ev) => { const x = (h && h[2]) || {}; if (x.shot || x.orb) return oph(pp, combo, h, ev); return true; };
       p.startMove = function (st, i, ...a) { starts.push([wall, i]); return osm.call(this, st, i, ...a); };
       try {
         while (wall < secs) {

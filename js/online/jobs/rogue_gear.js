@@ -8,7 +8,7 @@
 //                   hood, job 3 a pair of blades (Heads of the Hydra needs one), job 4 a charm, job 5 a pair of its level
 import { L } from '../../text.js';
 import { t } from '../../i18n.js';
-import { SETS, SET_BY, SET_PASSIVES, BASES, BASE_IDS, CATS, makeId, resolve, setCounts, setStage } from '../../catalog.js';
+import { SETS, SET_BY, SET_PASSIVES, BASES, BASE_IDS, CATS, makeId, resolve, setCounts, setStage, retirePairs } from '../../catalog.js';
 import { KIT } from '../../weapons.js';
 import { OFF_MOUNTS } from '../../models.js';
 
@@ -40,6 +40,7 @@ export function installRogueGear(g, ui = null) {
       BASES[id] = { id, kind: 'set', setId: 'nightthief', cat, lvl: LVL, max: MAX, family: null, name, desc: DESC, quality: 1, tilt: S.tilt, job: 'rogue' };
       BASE_IDS.push(id); resolve(id);
     }
+    retirePairs(); // (combat93: the set's paired blades exist for old saves only: never sold, rolled or given)
     // the looks: the hunt's leather in the night's colours (its builders read SET_BY.hunt.pal when they build), the job's own
     // dagger, pair and charm models
     const { GEAR_BUILD, BUILD, SHIELD_BUILD, PXACC } = KIT, H = SET_BY.hunt;
@@ -58,13 +59,13 @@ export function installRogueGear(g, ui = null) {
   g.rogueGear = {
     PIECES, PAL,
     // the outfitter (Sinon, 16.3): the set's pieces at her level inside the set's window
-    stock: (lv) => (lv < LVL - 10 || lv > MAX + 5 ? [] : Object.keys(PIECES).map((cat) => makeId('set_nightthief_' + cat, Math.max(LVL, Math.min(MAX, lv)), 0))),
+    stock: (lv) => (lv < LVL - 10 || lv > MAX + 5 ? [] : Object.keys(PIECES).filter((cat) => !BASES['set_nightthief_' + cat]?.retired).map((cat) => makeId('set_nightthief_' + cat, Math.max(LVL, Math.min(MAX, lv)), 0))),
     tierStarter(tier) {
       const A = g.jobArms, lv = { 2: 40, 3: 80, 4: 150, 5: 200 }[tier]; if (!lv) return null;
       let id = null;
       if (tier === 2) id = makeId('set_nightthief_helmet', LVL, 0);
-      else { const cat = tier === 4 ? 'charm' : 'rogPair', b = A?.baseAtLevel?.(cat, lv); id = b ? makeId(b, lv, 0) : null; }
-      const got = give(id);
+      else { const cat = tier === 4 ? 'charm' : 'dagger', b = A?.baseAtLevel?.(cat, lv); id = b ? makeId(b, lv, 0) : null; } // (combat93: the paired blades are retired: two real daggers, one for each hand at level 70)
+      const got = give(id); if (got && tier !== 4) give(id);
       if (got) ui?.toast?.(t(L(`מתנת הדרגה: ${resolve(got)?.name?.he || got}`, `The advancement's piece: ${resolve(got)?.name?.en || got}`)), 5000);
       return got;
     },

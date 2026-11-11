@@ -3454,12 +3454,15 @@ function sharpPart(root, z0, z1) {
   });
   return { a: [0, 0, +Math.min(za, far[2] * .5).toFixed(3)], b: far.map((v) => +v.toFixed(3)) }; // (a no higher than half way: a<b is the line the trail is laid along)
 }
-export function makeWeapon(id) {
+export function makeWeapon(id, offId = null) {
   const w = forgedWeapon(id) || WEAPONS.village_blade;
   BUILD_CTX.item = w;
   const B = LOOKS.pick?.(w) || BUILD[w.base || w.id];
   const fr = B.right || B;
   const right = buildPart(w, fr, false);
+  // combat93: a second weapon item in the off hand (rpg.js Hero.offWeapon): its own model, mirrored into the left hand
+  const o = offId ? forgedWeapon(offId) : null;
+  if (o) { BUILD_CTX.item = o; const OB = LOOKS.pick?.(o) || BUILD[o.base || o.id]; const left = OB ? buildPart(o, OB.right || OB, true) : null; BUILD_CTX.item = w; return { right, left }; }
   const left = w.style === 'dual' ? buildPart(w, B.left || fr, !B.left) : w.shield ? makeShield(w.shield, w.rarity, null, w.grade) : null;
   return { right, left };
 }

@@ -480,7 +480,7 @@ export function installMage(g, { ui } = {}) {
   }
   // her basic blow with a wand or a staff is her tier's basic spell (the spark when she has none of hers)
   const ph0 = g.playerHit;
-  g.playerHit = (p, combo, h) => { if (p === g.player) { const id = basicNow(); if (id && canBasic(id)) { fireBasic(id, p._shotTgt, false); return true; } } return ph0(p, combo, h); };
+  g.playerHit = (p, combo, h, ev) => { if (p === g.player && !ev) { const id = basicNow(); if (id && canBasic(id)) { fireBasic(id, p._shotTgt, false); return true; } } return ph0(p, combo, h, ev); }; // (ev: combat93's swept melee contact, main.js combatSweep)
   // Roy 06.11: while her basic blow is a spell she walks through it slower (entities.js Player.atkWalkK, catalog.js ATK_WALK_RANGED)
   const bis0 = g.basicIsSpell; g.basicIsSpell = () => { const id = basicNow(); return !!(id && canBasic(id)) || !!bis0?.(); };
 
