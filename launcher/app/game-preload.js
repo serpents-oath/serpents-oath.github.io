@@ -10,21 +10,6 @@ try { lang = ipcRenderer.sendSync('game:lang'); } catch { /* the launcher's page
 // `mode` is which game the launcher started: 'online' from BETA ONLINE, else 'campaign' (the game reads it in js/mode.js).
 let mode = 'campaign';
 try { mode = ipcRenderer.sendSync('game:mode') === 'online' ? 'online' : 'campaign'; } catch { /* campaign */ }
-// `version` is the launcher's own version (the game's "Report a bug" sends it along; js/bugreport.js).
-// `session` (BETA ONLINE only): the account the player signed in with in the launcher (Roy 30.10), so the game skips its
-// own sign-in and goes straight to the character select (js/online/client.js reads it; storeSession sends renewed tokens
-// back, null when the game signs out). Null when the launcher has none: the game shows its own sign-in then.
-let session = null;
-if (mode === 'online') {
-  try {
-    const s = ipcRenderer.sendSync('game:session');
-    if (s && typeof s.access_token === 'string' && typeof s.refresh_token === 'string' && s.user && typeof s.user.id === 'string') {
-      session = { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Number(s.expires_at) || 0, user: { id: s.user.id, username: typeof s.user.username === 'string' ? s.user.username : null, isAdmin: !!s.user.isAdmin } };
-    }
-  } catch { /* an older launcher */ }
-}
-let version = null;
-try { const v = ipcRenderer.sendSync('game:version'); version = typeof v === 'string' ? v.slice(0, 40) : null; } catch { /* an older launcher */ }
 // `hercules`: this launch's HERCULES Anti-Cheat attestation (lib/hercules.js bootstrap), given by main.js only to the game
 // window a passed launch gate opened; null otherwise (then the runtime, hercules/hercules-runtime.js, is 'unprotected' and
 // shows no badge). The runtime confirms it back with herculesReady(token), once per page.
@@ -36,12 +21,30 @@ try {
       gameRound: Number(h.gameRound) || null, checks: Object.freeze((Array.isArray(h.checks) ? h.checks : []).map(String)), server: h.server ? String(h.server) : null });
   }
 } catch { /* an older launcher */ }
+// `session` (BETA ONLINE only): the account the player signed in with in the launcher (Roy 30.10), so the game skips its
+// own sign-in and goes straight to the character select (js/online/client.js reads it; storeSession sends renewed tokens
+// back, null when the game signs out). Null when the launcher has none: the game shows its own sign-in then.
+// (HERCULES 11.11) only with this launch's attestation: a page the launch gate did not open, or whose integrity chain broke
+// (main.js `trusted`), gets no session; main.js refuses it too.
+let session = null;
+if (mode === 'online' && hercules) {
+  try {
+    const s = ipcRenderer.sendSync('game:session');
+    if (s && typeof s.access_token === 'string' && typeof s.refresh_token === 'string' && s.user && typeof s.user.id === 'string') {
+      session = { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Number(s.expires_at) || 0, user: { id: s.user.id, username: typeof s.user.username === 'string' ? s.user.username : null, isAdmin: !!s.user.isAdmin } };
+    }
+  } catch { /* an older launcher */ }
+}
+// `version` is the launcher's own version (the game's "Report a bug" sends it along; js/bugreport.js).
+let version = null;
+try { const v = ipcRenderer.sendSync('game:version'); version = typeof v === 'string' ? v.slice(0, 40) : null; } catch { /* an older launcher */ }
 // V-Sync: this run's and the chosen one (the launcher's "Unlimited (no V-Sync)", js/vsync.js)
 let vsync = null;
 try { const v = ipcRenderer.sendSync('game:vsync'); if (v && typeof v.on === 'boolean') vsync = { on: v.on, want: v.want !== false }; } catch { /* an older launcher */ }
 contextBridge.exposeInMainWorld('soShell', {
   hercules,
-  herculesReady: (token) => ipcRenderer.invoke('game:hercules-ready', String(token)),
+  // no attestation (no gate, or the integrity chain failed): refused here without asking the launcher
+  herculesReady: (token) => (hercules ? ipcRenderer.invoke('game:hercules-ready', String(token)) : Promise.resolve({ ok: false, code: 'NO_LAUNCH' })),
   herculesBadge: (what) => ipcRenderer.send('game:hercules-badge', what === 'shown' ? 'shown' : 'done'),
   launcher: true,
   lang: lang === 'he' || lang === 'en' || lang === 'es' ? lang : null,
@@ -49,6 +52,7 @@ contextBridge.exposeInMainWorld('soShell', {
   version,
   session,
   storeSession: (s) => {
+    if (!hercules) return;
     if (s === null) { ipcRenderer.send('game:session-update', null); return; }
     if (!s || typeof s.access_token !== 'string' || typeof s.refresh_token !== 'string' || !s.user) return;
     ipcRenderer.send('game:session-update', { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Number(s.expires_at) || 0, user: { id: String(s.user.id || '') } });

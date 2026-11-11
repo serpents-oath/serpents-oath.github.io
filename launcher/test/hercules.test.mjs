@@ -41,7 +41,7 @@ test('fresh install: the game phase leaves HERCULES out, the HERCULES phase inst
   const ev = [];
   const r = await installBoth(s, ev);
   assert.equal(r.upToDate, false);
-  assert.deepEqual(r.downloaded.sort(), ['hercules/hercules-badge-2x.png', 'hercules/hercules-badge.png', 'hercules/hercules-runtime.js', 'hercules/hercules.json']);
+  assert.deepEqual(r.downloaded.sort(), ['hercules/hercules-badge-2x.png', 'hercules/hercules-badge.png', 'hercules/hercules-runtime.js', 'hercules/hercules-signatures.json', 'hercules/hercules.json']);
   const marker = await s.mgr.readMarker(s.root);
   assert.ok(marker.files.every((f) => !f.path.startsWith('hercules/')), 'the game marker does not list HERCULES files');
   const phases = ev.filter((e) => e.phase && e.total !== undefined && e.done === undefined).map((e) => e.phase);
@@ -50,7 +50,7 @@ test('fresh install: the game phase leaves HERCULES out, the HERCULES phase inst
   assert.ok(dl.length >= 4 && dl.at(-1).done === dl.at(-1).total && dl.every((e, i) => i === 0 || e.done >= dl[i - 1].done), 'download progress is real and monotonic');
   assert.ok(ev.filter((e) => e.done !== undefined).every((e) => e.total > 0 && e.done >= 0 && e.done <= e.total), 'done never above total, in every HERCULES phase');
   const h = await s.herc.inspect(s.root, { gameMarker: marker });
-  assert.equal(h.status, 'ready'); assert.equal(h.version, '1.0.0');
+  assert.equal(h.status, 'ready'); assert.equal(h.version, '1.1.0');
   assert.ok(fs.existsSync(path.join(s.root, SIGNED)) && fs.existsSync(path.join(s.root, SIGNED + '.sig')));
   // the install folder: only the markers, the kept release and the game (no staging leftovers)
   assert.deepEqual(fs.readdirSync(s.root).sort(), ['.hercules-install.json', '.serpents-oath-install.json', SIGNED, SIGNED + '.sig', 'game']);
@@ -67,7 +67,7 @@ test('second run: HERCULES already valid is verified, not downloaded again (idem
   const r = await s.herc.install(s.root, await s.mgr.fetchManifest(), { gameMarker: await s.mgr.readMarker(s.root) });
   assert.equal(r.upToDate, true); assert.equal(r.downloaded.length, 0);
   assert.equal(s.server.hits(/content-hercules/).length, before, 'nothing fetched');
-  assert.deepEqual(fs.readdirSync(path.join(s.root, 'game', 'hercules')).sort(), ['hercules-badge-2x.png', 'hercules-badge.png', 'hercules-runtime.js', 'hercules.json']);
+  assert.deepEqual(fs.readdirSync(path.join(s.root, 'game', 'hercules')).sort(), ['hercules-badge-2x.png', 'hercules-badge.png', 'hercules-runtime.js', 'hercules-signatures.json', 'hercules.json']);
 });
 
 test('missing, damaged and incompatible packages are told apart; repair downloads only what is wrong', async (t) => {
@@ -129,7 +129,7 @@ test('a download that fails its checksum is never installed (and the network err
   await assert.rejects(s.herc.install(s.root, manifest, { gameMarker: await s.mgr.readMarker(s.root) }), (e) => e.code === 'NETWORK');
   s.server.faults.delete(asset);
   const r = await s.herc.install(s.root, manifest, { gameMarker: await s.mgr.readMarker(s.root) });
-  assert.equal(r.version, '1.0.0');
+  assert.equal(r.version, '1.1.0');
 });
 
 test('bootstrap: initialises the verified runtime and mints a one-time token; a runtime that does not compile fails', async (t) => {
@@ -139,7 +139,7 @@ test('bootstrap: initialises the verified runtime and mints a one-time token; a 
   const h = await s.herc.inspect(s.root, { gameMarker: marker });
   const a = await s.herc.bootstrap(s.root, h, { mode: 'online' });
   const b = await s.herc.bootstrap(s.root, h, { mode: 'campaign' });
-  assert.equal(a.ok, true); assert.equal(a.mode, 'online'); assert.equal(a.version, '1.0.0'); assert.equal(a.gameRound, 33);
+  assert.equal(a.ok, true); assert.equal(a.mode, 'online'); assert.equal(a.version, '1.1.0'); assert.equal(a.gameRound, 33);
   assert.ok(a.token.length >= 32 && a.token !== b.token, 'a fresh token per launch');
   // a release whose runtime is broken (validly signed, so only initialisation can catch it)
   const bad = fs.readFileSync(path.join(HPKG, 'hercules-runtime.js'), 'utf8').replace("'use strict';", "'use strict'; if (;");
@@ -255,7 +255,7 @@ test('one job: a HERCULES failure still blocks: the launcher step never runs, no
   // the retry (the launcher's Try again): HERCULES again, and now the launcher step too
   server.faults.delete(asset);
   const r = await f.flow.run({ kind: 'hercules', root, manifest, launcherInfo: manifest.launcher });
-  assert.deepEqual(r.steps, ['hercules', 'launcher']); assert.equal(r.hercules.version, '1.0.0'); assert.equal(r.restarting, true); assert.equal(f.spawned.length, 1);
+  assert.deepEqual(r.steps, ['hercules', 'launcher']); assert.equal(r.hercules.version, '1.1.0'); assert.equal(r.restarting, true); assert.equal(f.spawned.length, 1);
   assert.equal((await f.herc.inspect(root, { gameMarker: marker })).status, 'ready');
 });
 
@@ -273,7 +273,7 @@ test('one job: a runtime that does not pass its check (the verification the old 
   let err;
   try { await f.flow.run({ kind: 'install', root, manifest, launcherInfo: manifest.launcher }); } catch (e) { err = e; }
   assert.equal(err.code, 'INIT_FAILED'); assert.equal(err.step, 'hercules'); assert.equal(err.bootstrap, true);
-  assert.equal(err.hercules.version, '1.0.0', 'the files themselves went in and verified');
+  assert.equal(err.hercules.version, '1.1.0', 'the files themselves went in and verified');
   assert.equal(f.spawned.length, 0); assert.equal(err.flow.restarting, false);
 });
 

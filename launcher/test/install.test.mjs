@@ -441,7 +441,7 @@ test('one job: the game files, then HERCULES, then the launcher itself; one even
   const r0 = await f.flow.run({ kind: 'install', root, manifest: await f.mgr.fetchManifest(), launcherInfo: (await f.mgr.fetchManifest()).launcher });
   assert.deepEqual(r0.steps, ['game', 'hercules']);
   assert.equal(r0.restarting, false); assert.equal(f.spawned.length, 0);
-  assert.equal(r0.hercules.version, '1.0.0'); assert.equal(r0.hercules.upToDate, false);
+  assert.equal(r0.hercules.version, '1.1.0'); assert.equal(r0.hercules.upToDate, false);
   assert.equal((await f.mgr.detect()).status, 'ready');
   assert.equal((await f.herc.inspect(root, { gameMarker: await f.mgr.readMarker(root) })).status, 'ready');
   // round 34: a changed game file, the same HERCULES, and launcher 1.5.0 with its setup in the release
@@ -512,7 +512,7 @@ test('the launcher step fails (a package that fails its SHA-256): the game and H
   try { await f.flow.run({ kind: 'update', root, manifest, launcherInfo: manifest.launcher }); } catch (e) { err = e; }
   assert.equal(err.code, 'HASH_MISMATCH'); assert.equal(err.step, 'launcher');
   assert.deepEqual(err.flow.steps, ['game', 'hercules', 'launcher']);
-  assert.equal(err.flow.hercules.version, '1.0.0', 'what finished before it is reported');
+  assert.equal(err.flow.hercules.version, '1.1.0', 'what finished before it is reported');
   assert.equal((await f.mgr.detect()).marker.round, 34);
   assert.equal((await f.herc.inspect(root, { gameMarker: await f.mgr.readMarker(root) })).status, 'ready');
   assert.equal(f.spawned.length, 0);

@@ -18,6 +18,7 @@ HERCULES has no kernel driver, no native module and no fake progress. EAC was as
 | --- | --- |
 | `hercules.json` | The package description: product, format, `version`, runtime `protocol`, `requires` (`gameRound`, `launcher`) and every shipped file with its size and SHA-256. |
 | `hercules-runtime.js` | The runtime that runs in the game page, as `window.HERCULES`. |
+| `hercules-signatures.json` | The third-party program list the launcher checks before and during ONLINE (`launcher/app/lib/scan.js`): ids, names, levels (`block` / `warn`), name / title / version-info / DLL / driver / hash patterns, the everyday programs whose titles are never matched, and the policy (interval, grace). Signed like every other file, so it cannot be edited on disk. Changing it is a new HERCULES version. |
 | `hercules-badge.png`, `hercules-badge-2x.png` | The in-game logo (96x64, 192x128 renditions; drawn at 67x45 since 31.10, 70% of its first size). |
 | `brand/hercules-logo-source.png` | The source artwork (1536x1024, alpha). It is not shipped. |
 | `tools/renditions.py` | Makes the badge renditions and the launcher's copies (`launcher/app/ui/assets/hercules/`). It uses premultiplied downscaling, so the edges stay clean. |
@@ -95,6 +96,45 @@ The game is never stopped.
   EnableEmbeddedAsarIntegrityValidation on.
 - The game window's developer tools exist only in a development run. The `--devtools` switch is gone.
 
+## Third-party programs (ONLINE only; since HERCULES 1.1.0, launcher 1.7.5)
+
+`launcher/app/lib/scan.js`, wired in `main.js` (`scanPrograms`, `watchPrograms`, `reportScan`). User mode only, in the
+launcher's main process. CAMPAIGN is never scanned.
+
+- **What is looked at.** Windows: one PowerShell helper for the session (below normal priority, hidden; started on the
+  first check, closed when the game closes or 2 minutes after the last check): `Win32_Process` names and paths, each
+  program file's version info (company / product / description, cached per path), visible top-level window titles and
+  class names, the DLLs loaded into the launcher's own processes, running kernel drivers, and
+  `CheckRemoteDebuggerPresent` on the launcher's own processes. macOS: `ps` names and a traced own process. Linux:
+  `/proc` names, the libraries mapped into our processes, `TracerPid`. Always: the launcher's Node inspector,
+  `--remote-debugging-port/pipe`, `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` (`--inspect`, `--require`...), open devtools.
+- **Matching** happens on the computer, against `hercules-signatures.json` (re-hashed against the verified package
+  right before use). Window titles are never matched for everyday programs (browsers, Discord, OBS, editors...), and
+  the launcher's own processes are never matched by name or title.
+- **When.** Before ONLINE starts (part of the launch gate): a `block` hit stops the launch with `CHEAT_TOOL` (or
+  `DEBUGGER`), naming the program in he / en / es; Retry checks again. While ONLINE runs: every `policy.intervalS`
+  (45 s). A `block` hit shows a warning over the game; if it still runs `policy.graceS` (60 s) later, the online game
+  window closes and the launcher says why (`CHEAT_TOOL_RUN`). `warn` hits (Fiddler, Charles, AutoHotkey, WeMod) are
+  only recorded. Debug signals block in a shipped launcher and only warn in a development run (`SO_HERCULES_STRICT=1`
+  makes a development run strict).
+- **Reported.** `public.hercules_scan_report` (`20261211120000_hercules_scan.sql`): signature id, level, how it matched,
+  when, list / launcher / HERCULES versions, platform. Never a process list, path or title. The server keeps it for the
+  GMs (`private.hercules_scan_board`) and adds a low `client_tool` flag for a `block` hit, which never bans. A server
+  without the function: `ac_client_report('other' | 'debugger')` for `block` hits. A check that could not run is reported as
+  `scan-unavailable` (warn) and does not block.
+- **The bridge.** The game page's `soShell` refuses the attestation, the handshake and the online session (`main.js`
+  `trusted`) when the integrity chain broke under the running game, when devtools opened in ONLINE (strict runs), or
+  when HERCULES closed the session.
+- **Cost.** Matching a busy PC (400 processes, 150 windows) takes ~9 ms of JavaScript. On Windows the helper's
+  first answer includes compiling its small C# part (an estimated 1-3 s, once per session); later checks are one WMI
+  query plus a window walk (estimated 100-300 ms of a background process every 45 s). Not measured on Windows.
+- **Bypasses (honestly).** A tool renamed with its title and version info changed (unless its DLL lands in our
+  processes or its driver runs); a tool started between checks and closed before the next (up to 45 s); a tool run as
+  another user or elevated (its path and version info are hidden; its name is not); a kernel-mode cheat; a
+  hypervisor or second machine; a modified launcher or blocked PowerShell (the check then reports `scan-unavailable`
+  and lets ONLINE start, so a missing PowerShell never locks out an honest player). The server's checks stay what
+  counts.
+
 ## The runtime in the game (`hercules-runtime.js`)
 
 The runtime is loaded before the game code. The game calls `HERCULES.gameUiReady({ round, mode, place })` once, when
@@ -146,6 +186,8 @@ Changed files are reported with `ac_client_report('integrity', …)`. A client r
 
 | Test | What it covers |
 | --- | --- |
+| `launcher/test/scan.test.mjs` | The third-party program check: the signed list, renamed Cheat Engine (title, version info, DLL, driver), every listed tool, false-positive guards (Chrome, Discord, OBS, editors with cheat-tool titles), debug signals, the PowerShell answer and helper, `/proc`, cost. |
+| `tests/hercules_scan_sql.mjs` | `hercules_scan_report` on a local Postgres. |
 | `launcher/test/hercules.test.mjs` | Unit tests: install, idempotence, repair, inspect (missing / damaged / mismatch / signature), bootstrap, the coordinator. |
 | `launcher/test/e2e-hercules.mjs` | The real launcher: install phases, notice, gate for both modes, splash, badge, missing / damaged / mismatch with repair, server calls, no duplicate launch. |
 | `tests/hercules_sql.mjs` | `hercules_attest` on a local Postgres. |

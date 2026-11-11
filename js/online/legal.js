@@ -38,6 +38,7 @@ export const LEGAL = {
           ]],
           ['3. Acceptable conduct and chat', [
             'You agree to play fairly and to treat other players with respect. You must not: harass, threaten, bully, stalk or discriminate against anyone; post hateful, sexual, violent, illegal or otherwise offensive content; share other people\'s personal information; impersonate others, including our staff; spam or advertise; cheat, exploit bugs, use bots, automation or modified clients; interfere with the Service, its servers or other players\' connections; or try to access accounts, data or systems that are not yours.',
+            'To keep online play fair, the launcher\'s HERCULES Anti-Cheat checks, before online play starts and from time to time while it runs, whether a known cheat or debugging tool is running on your computer (only the names of known cheat tools are checked). Online play does not start, and may be closed, while such a tool is running. If one is found, only the name of that tool is sent to us, with your account and the time. The offline campaign is not checked.',
             'Chat is for talking about the Game and with other players. Never share passwords or personal details (such as your address, phone number or school) in chat. Chat messages may be checked automatically and reviewed by us to keep the Game safe and to enforce these Terms. Please report bugs and abuse to us instead of using them.',
             'We may remove content, mute, suspend or close accounts that break these rules, at our discretion and, where the law allows, without notice.',
           ]],
@@ -86,6 +87,7 @@ export const LEGAL = {
           ]],
           ['3. התנהגות ראויה וצ\'אט', [
             'את/ה מתחייב/ת לשחק בהגינות ולכבד את השחקנים האחרים. אסור: להטריד, לאיים, להציק, לעקוב אחרי אדם או להפלות אותו; לפרסם תוכן שנאה, מיני, אלים, בלתי חוקי או פוגעני אחר; לשתף מידע אישי של אחרים; להתחזות לאחרים, כולל לצוות שלנו; לשלוח ספאם או פרסומות; לרמות, לנצל באגים, להשתמש בבוטים, באוטומציה או בתוכנות משחק משונות; להפריע לשירות, לשרתים או לחיבור של שחקנים אחרים; או לנסות לגשת לחשבונות, למידע או למערכות שאינם שלך.',
+            'כדי לשמור על משחק אונליין הוגן, HERCULES Anti-Cheat של המשגר בודק, לפני שמשחק האונליין מתחיל ומדי פעם בזמן שהוא פועל, אם פועל במחשב שלך כלי רמאות או דיבאג מוכר (נבדקים רק שמות של כלי רמאות מוכרים). משחק האונליין לא מתחיל, ועשוי להיסגר, כשכלי כזה פועל. אם נמצא כלי כזה, רק שם הכלי נשלח אלינו, יחד עם החשבון והשעה. הקמפיין הלא מקוון אינו נבדק.',
             'הצ\'אט נועד לשיחה על המשחק ועם שחקנים אחרים. לעולם אל תשתף/י בצ\'אט סיסמאות או פרטים אישיים (כמו כתובת, מספר טלפון או בית ספר). הודעות צ\'אט עשויות להיבדק אוטומטית ולהיבחן על ידינו כדי לשמור על בטיחות המשחק ולאכוף תנאים אלה. דווח/י לנו על באגים ועל התנהגות פוגענית במקום לנצל אותם.',
             'אנחנו רשאים להסיר תוכן, להשתיק, להשעות או לסגור חשבונות שמפרים כללים אלה, לפי שיקול דעתנו, ובמידה שהחוק מתיר, ללא הודעה מוקדמת.',
           ]],
@@ -134,6 +136,7 @@ export const LEGAL = {
           ]],
           ['3. Conducta aceptable y chat', [
             'Te comprometes a jugar limpio y a tratar con respeto a los demás jugadores. No debes: acosar, amenazar, intimidar, perseguir ni discriminar a nadie; publicar contenido de odio, sexual, violento, ilegal u ofensivo; compartir datos personales de otras personas; suplantar a otros, incluido nuestro equipo; enviar spam o publicidad; hacer trampas, aprovechar errores, usar bots, automatización o clientes modificados; interferir con el Servicio, sus servidores o la conexión de otros jugadores; ni intentar acceder a cuentas, datos o sistemas que no sean tuyos.',
+            'Para que el juego online sea justo, HERCULES Anti-Cheat, del lanzador, comprueba antes de que empiece el juego online y de vez en cuando mientras dura si en tu ordenador se está ejecutando una herramienta de trampas o de depuración conocida (solo se comprueban los nombres de herramientas de trampas conocidas). El juego online no empieza, y puede cerrarse, mientras una de ellas esté abierta. Si se encuentra una, solo se nos envía el nombre de esa herramienta, con tu cuenta y la hora. La campaña sin conexión no se comprueba.',
             'El chat sirve para hablar del Juego y con otros jugadores. Nunca compartas en el chat contraseñas ni datos personales (como tu dirección, teléfono o escuela). Los mensajes del chat pueden revisarse de forma automática y por nosotros para mantener el Juego seguro y hacer cumplir estos Términos. Infórmanos de errores y abusos en lugar de aprovecharlos.',
             'Podemos retirar contenido, silenciar, suspender o cerrar cuentas que incumplan estas normas, a nuestro criterio y, cuando la ley lo permita, sin previo aviso.',
           ]],
@@ -178,6 +181,7 @@ export const LEGAL = {
             'Gameplay data: your characters (names, appearance, level, experience, items, currency, skills, position and progress in the world), parties, guilds, friends, trades, play time and similar game records.',
             'Chat data: the messages you send in public, party, guild and private chat, with the time and the character that sent them.',
             'Technical data: the IP address and basic device and connection data that our servers and our hosting provider receive with every request, the launcher and game version, and the bug reports you choose to send (which include the text you write and basic details about the Game\'s state).',
+            'Anti-cheat data: if the launcher\'s HERCULES Anti-Cheat finds a known cheat or debugging tool running while you start or play online, the name of that tool from our list (not a list of your programs, your files or your windows), how it was recognised, the time, and the launcher and HERCULES versions. The check itself runs on your computer; nothing else about your computer is sent.',
             'On your computer: the launcher stores the game files, your settings and, if you choose "Remember me", a sign-in token protected by your operating system\'s secure storage. You can remove it at any time with "Log out".',
           ]],
           ['2. How we use your data', [
@@ -219,6 +223,7 @@ export const LEGAL = {
             'מידע משחק: הדמויות שלך (שמות, מראה, רמה, ניסיון, פריטים, מטבע, כישורים, מיקום והתקדמות בעולם), קבוצות, גילדות, חברים, החלפות, זמן משחק ורשומות משחק דומות.',
             'מידע צ\'אט: ההודעות שאת/ה שולח/ת בצ\'אט הכללי, הקבוצתי, של הגילדה ובהודעות פרטיות, עם השעה והדמות ששלחה אותן.',
             'מידע טכני: כתובת ה-IP ופרטי מכשיר וחיבור בסיסיים שהשרתים שלנו וספק האירוח שלנו מקבלים בכל בקשה, גרסת המשגר והמשחק, ודיווחי הבאגים שבחרת לשלוח (הכוללים את הטקסט שכתבת ופרטים בסיסיים על מצב המשחק).',
+            'מידע של מערכת נגד רמאות: אם HERCULES Anti-Cheat של המשגר מוצא כלי רמאות או דיבאג מוכר שפועל כשמתחילים או משחקים אונליין, שם הכלי מתוך הרשימה שלנו (לא רשימה של התוכנות, הקבצים או החלונות שלך), איך הוא זוהה, השעה, וגרסאות המשגר ו-HERCULES. הבדיקה עצמה רצה במחשב שלך; שום מידע אחר על המחשב לא נשלח.',
             'במחשב שלך: המשגר שומר את קבצי המשחק, את ההגדרות שלך, ואם בחרת "זכור אותי", אסימון כניסה המוגן באחסון המאובטח של מערכת ההפעלה. אפשר למחוק אותו בכל עת עם "התנתקות".',
           ]],
           ['2. איך אנחנו משתמשים במידע', [
@@ -260,6 +265,7 @@ export const LEGAL = {
             'Datos de juego: tus personajes (nombres, aspecto, nivel, experiencia, objetos, moneda, habilidades, posición y progreso en el mundo), grupos, gremios, amigos, intercambios, tiempo de juego y registros similares.',
             'Datos del chat: los mensajes que envías en el chat público, de grupo, de gremio y privado, con la hora y el personaje que los envió.',
             'Datos técnicos: la dirección IP y datos básicos del dispositivo y la conexión que nuestros servidores y nuestro proveedor de alojamiento reciben con cada solicitud, la versión del lanzador y del juego, y los informes de errores que decidas enviar (con el texto que escribas y datos básicos del estado del Juego).',
+            'Datos antitrampas: si HERCULES Anti-Cheat, del lanzador, encuentra una herramienta de trampas o de depuración conocida abierta cuando inicias o juegas online, el nombre de esa herramienta según nuestra lista (no una lista de tus programas, archivos o ventanas), cómo se reconoció, la hora y las versiones del lanzador y de HERCULES. La comprobación se hace en tu ordenador; no se envía nada más sobre tu ordenador.',
             'En tu ordenador: el lanzador guarda los archivos del juego, tus ajustes y, si eliges "Recordarme", un token de inicio de sesión protegido por el almacenamiento seguro de tu sistema operativo. Puedes borrarlo cuando quieras con "Cerrar sesión".',
           ]],
           ['2. Cómo usamos tus datos', [

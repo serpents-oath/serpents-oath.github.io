@@ -69,11 +69,13 @@ class LaunchCoordinator extends EventEmitter {
   }
   // the game window confirmed the launch token (GAME_STARTING -> GAME_READY)
   gameReady() { if (this.state === 'GAME_STARTING') this.to('GAME_READY'); return this.state === 'GAME_READY'; }
-  // the game window closed or failed to load: back to the menu
+  // the game window closed or failed to load: back to the menu. error: a code, or { code, details } (HERCULES closed an
+  // online game because a blocked program kept running: main.js watchPrograms)
   gameClosed(error) {
     const back = this.steps.signedIn && !this.steps.signedIn() ? 'IDLE' : 'AUTHENTICATED';
     this.attestation = null;
-    this.to(back, { error: error ? { code: error } : null, progress: null });
+    const err = !error ? null : typeof error === 'object' ? { code: String(error.code), mode: this.mode, details: error.details || [], detail: error.detail || null } : { code: error };
+    this.to(back, { error: err, progress: null });
   }
   fail(code, extra = {}) {
     const back = extra.signedOut || (this.steps.signedIn && !this.steps.signedIn()) ? 'IDLE' : 'AUTHENTICATED';

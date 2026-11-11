@@ -2,7 +2,7 @@
  "product": "hercules-anticheat",
  "name": "HERCULES Anti-Cheat",
  "format": 1,
- "version": "1.0.0",
+ "version": "1.1.0",
  "protocol": 1,
  "requires": {
   "gameRound": 33,
@@ -13,7 +13,7 @@
   {
    "path": "hercules-runtime.js",
    "size": 14783,
-   "sha256": "e694cf336397c0d42080e60b8e080002465fe8c604335fd9f7f1a7f17e7f51fb"
+   "sha256": "eb4808c692285b24fe5ce3ef8282ea8718485ef7de388b97e2d5b820fe348a84"
   },
   {
    "path": "hercules-badge.png",
@@ -24,6 +24,11 @@
    "path": "hercules-badge-2x.png",
    "size": 42511,
    "sha256": "50bca0195221447e7d6d56d6baf48e2b3d885d10b2503fa57b122a08a773bda7"
+  },
+  {
+   "path": "hercules-signatures.json",
+   "size": 6880,
+   "sha256": "d9577744c624280af591e68566434c005e9e3cef698540721074a8105e2cd77c"
   }
  ]
 }

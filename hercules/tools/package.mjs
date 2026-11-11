@@ -15,8 +15,9 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 export const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// the files that ship (the source artwork in brand/ and these tools do not)
-export const FILES = ['hercules-runtime.js', 'hercules-badge.png', 'hercules-badge-2x.png'];
+// the files that ship (the source artwork in brand/ and these tools do not); hercules-signatures.json is the launcher's
+// third-party program list (launcher/app/lib/scan.js), signed like every other file so it cannot be edited on disk
+export const FILES = ['hercules-runtime.js', 'hercules-badge.png', 'hercules-badge-2x.png', 'hercules-signatures.json'];
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 export function describe(dir = PKG) {

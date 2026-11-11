@@ -28,6 +28,7 @@ const { createVault } = require('./lib/vault');
 const { Account, cleanForm } = require('./lib/account');
 const { startLoopback } = require('./lib/loopback');
 const { Hercules } = require('./lib/hercules');
+const { HerculesScan, parseSignatures, EMPTY: emptyScanLists, warnText } = require('./lib/scan');
 const { LaunchCoordinator } = require('./lib/launch');
 const { createSplash } = require('./lib/splash');
 const { SelfUpdater } = require('./lib/selfupdate');
@@ -190,6 +191,9 @@ function start() {
   // A game window already open is brought forward as it is, whichever mode it was started in.
   let launchRec = null; // this launch's HERCULES attestation and handshake: { att, wcId, confirmed, badge: {...} }
   let herc = null, splash = null, watchTimer = null;
+  // HERCULES' third-party program check (lib/scan.js; Roy 11.11): ONLINE only, before it starts and every policy.intervalS
+  // while it runs. scanClose: why the launcher closed the online game window (shown when the launcher comes back).
+  let scanner = null, scanTimer = null, scanIdle = null, scanClose = null;
   const signedIn = () => ['signed-in', 'offline', 'skipped'].includes(account.status);
   const coordinator = new LaunchCoordinator({
     log: (...a) => log(...a),
@@ -265,6 +269,18 @@ function start() {
     // the runtime, initialised for this one launch (the attestation and the one-time token the game window confirms)
     let att;
     try { att = await herc.bootstrap(root, h, { mode }); } catch (e) { log('hercules bootstrap', e.code, e.message); return { ok: false, code: e.code === 'DAMAGED' ? 'DAMAGED' : 'INIT_FAILED', details: e.problems || [], detail: e.message }; }
+    // ONLINE: no known cheat tool or debugger may be running (lib/scan.js, the signed list from this package). CAMPAIGN is
+    // never scanned.
+    if (mode === 'online') {
+      const lists = await loadScanLists(root, h);
+      if (!lists) return { ok: false, code: 'DAMAGED', details: [{ path: 'hercules/hercules-signatures.json', problem: 'hash' }] };
+      scanner.setLists(lists);
+      const sc = await scanPrograms('pre-online');
+      if (sc.block.length) {
+        log('hercules scan: online refused', sc.block.map((x) => x.id).join(','));
+        return { ok: false, code: sc.block.every((x) => x.kind === 'debug') ? 'DEBUGGER' : 'CHEAT_TOOL', details: sc.block.map((x) => ({ path: x.name, problem: x.kind === 'debug' ? 'debug' : 'running' })) };
+      }
+    }
     // ONLINE: the server hears about it (best effort: a server without hercules_attest yet, or no session, is noted, not fatal;
     // a server that asks for a newer HERCULES is a version mismatch)
     att.server = 'not-asked';
@@ -298,6 +314,93 @@ function start() {
       return { state: 'error' };
     }
   }
+
+  // ---------- the third-party program check (lib/scan.js) ----------
+  // the signature list: game/hercules/hercules-signatures.json, read once more and checked against the SHA-256 that
+  // inspect() just verified against the signed release manifest (so an edited list is refused, not used). An older
+  // package without it: only the launcher's own debug checks run. null: the file changed since inspect().
+  async function loadScanLists(root, h) {
+    const want = h.pkg && h.pkg.files.find((f) => f.path === 'hercules-signatures.json');
+    if (!want) return emptyScanLists();
+    let bytes;
+    try { bytes = await fs.promises.readFile(path.join(root, 'game', 'hercules', want.path)); } catch { return null; }
+    if (bytes.length !== want.size || crypto.createHash('sha256').update(bytes).digest('hex') !== want.sha256) return null;
+    try { return parseSignatures(bytes); } catch (e) { log('hercules signatures', e.message); return emptyScanLists(); }
+  }
+  // the launcher's own debug state: debug signals block in a shipped launcher (or a strict development run)
+  function debugState() {
+    let inspectorUrl = null;
+    try { inspectorUrl = require('inspector').url() || null; } catch { /* none */ }
+    const wins = [launcherWin, gameWin].filter((w) => w && !w.isDestroyed());
+    return {
+      argv: process.argv, execArgv: process.execArgv, env: process.env, inspectorUrl,
+      switches: ['inspect', 'inspect-brk', 'remote-debugging-port', 'remote-debugging-pipe'].filter((k) => app.commandLine.hasSwitch(k)),
+      devtools: wins.some((w) => w.webContents.isDevToolsOpened()), strict: !DEV || env('SO_HERCULES_STRICT') === '1',
+    };
+  }
+  // the launcher's own processes (main, GPU, the launcher and game pages): their DLLs and debuggers are checked, their
+  // names and windows are never matched
+  const ownPids = () => { try { return [...new Set([process.pid, ...app.getAppMetrics().map((m) => m.pid)])]; } catch { return [process.pid]; } };
+  async function scanPrograms(when) {
+    clearTimeout(scanIdle);
+    const sc = await scanner.scan({ pids: ownPids(), debug: debugState() });
+    log('hercules scan', when, sc.ok ? 'ok' : sc.error, sc.ms + 'ms', sc.hits.map((x) => x.id + ':' + x.level).join(',') || '-');
+    for (const x of sc.hits) reportScan(x, when);
+    if (!sc.ok) reportScan({ id: 'scan-unavailable', level: 'warn', kind: 'scan', how: String(sc.error || 'error').toLowerCase().slice(0, 16) }, when);
+    // the Windows helper is kept only while it is used (an online session, or a retry soon after)
+    if (!scanTimer) scanIdle = setTimeout(() => scanner.stop(), 120000);
+    return sc;
+  }
+  // public.hercules_scan_report (server/supabase/migrations/20261211120000_hercules_scan.sql): only the matched signature's
+  // id, level, how it matched and when, with the launcher / HERCULES / list versions. Never a process list, a path or a
+  // window title. Once per signature and moment per 10 minutes. A server without it yet: ac_client_report (block hits only).
+  const scanSent = new Map();
+  async function reportScan(x, when) {
+    const key = when + ':' + x.id, last = scanSent.get(key);
+    if (last && Date.now() - last < 10 * 60 * 1000) return;
+    scanSent.set(key, Date.now());
+    const s = gameSession || account.gameSession();
+    if (!s) return;
+    const info = { sig: x.id, level: x.level, how: x.how, when, list: scanner.lists.list, launcher: LAUNCHER_VERSION, hercules: model.hercules.version || knownHercules, platform: PLATFORM };
+    try { await auth.rpc('hercules_scan_report', { p_info: info }, s.access_token); }
+    catch (e) {
+      // (only blocking hits go to the older ac_client_report: it flags the account, a 'warn' tool should not)
+      if (e.status === 404 || /PGRST202|Could not find the function/i.test(String(e.detail || ''))) { if (x.level === 'block') await reportClient(x.kind === 'debug' ? 'debugger' : 'other', { scan: info }); }
+      else log('hercules_scan_report', e.code, e.status);
+    }
+  }
+  // while ONLINE runs: the check again every policy.intervalS. A blocked program: a warning over the game at once; if it
+  // still runs policy.graceS later, the online game window closes (the launcher shows why). Never in CAMPAIGN.
+  function watchPrograms(gw) {
+    stopPrograms();
+    const pol = scanner.lists.policy;
+    const every = +(env('SO_LAUNCHER_TEST_SCAN_MS') || 0) || pol.intervalS * 1000;
+    let strike = null, busy = false;
+    const tick = async () => {
+      if (busy || gw.isDestroyed() || !launchRec) return;
+      busy = true;
+      try {
+        const sc = await scanPrograms('online');
+        if (gw.isDestroyed() || !launchRec) return;
+        if (!sc.block.length) { strike = null; return; }
+        const names = [...new Set(sc.block.map((x) => x.name))].join(', ');
+        if (!strike) {
+          strike = { at: Date.now() };
+          const t = warnText(model.lang, names, pol.graceS);
+          dialog.showMessageBox(gw, { type: 'warning', title: t.title, message: t.message, detail: t.detail, buttons: [t.ok], noLink: true }).catch(() => {});
+        }
+        if (pol.closeOnline && Date.now() - strike.at >= pol.graceS * 1000) {
+          log('hercules scan: closing the online game', sc.block.map((x) => x.id).join(','));
+          launchRec.locked = 'CHEAT_TOOL';
+          scanClose = { code: sc.block.every((x) => x.kind === 'debug') ? 'DEBUGGER' : 'CHEAT_TOOL_RUN', details: sc.block.map((x) => ({ path: x.name, problem: x.kind === 'debug' ? 'debug' : 'running' })) };
+          gw.destroy();
+        }
+      } catch (e) { log('hercules scan', e.message); } finally { busy = false; }
+    };
+    scanTimer = setInterval(tick, every);
+    scanTimer.tick = tick;
+  }
+  function stopPrograms() { clearInterval(scanTimer); scanTimer = null; clearTimeout(scanIdle); if (scanner) scanner.stop(); }
 
   let knownHercules = null; // the last version seen intact (a damaged package's own version is unknown)
   function setHercules(h) {
@@ -346,7 +449,12 @@ function start() {
       if (input.type !== 'keyDown') return;
       if (input.key === 'F11' || (input.key === 'Enter' && input.alt && !input.control && !input.shift)) { e.preventDefault(); gw.setFullScreen(!gw.isFullScreen()); }
     });
-    gw.webContents.on('devtools-opened', () => reportClient('devtools', { when: 'running', mode: gameMode })); // (development runs only)
+    gw.webContents.on('devtools-opened', () => {
+      reportClient('devtools', { when: 'running', mode: gameMode }); // (development runs only)
+      // ONLINE with developer tools open: the game's shell bridge goes quiet (strict runs) and the program check runs now
+      if (gameMode === 'online' && (!DEV || env('SO_HERCULES_STRICT') === '1') && launchRec) launchRec.locked = 'DEVTOOLS';
+      if (gameMode === 'online' && scanTimer) scanTimer.tick();
+    });
     const tellFs = () => !gw.isDestroyed() && gw.webContents.send('game:fullscreen', gw.isFullScreen());
     gw.on('enter-full-screen', tellFs); gw.on('leave-full-screen', tellFs);
     gw.webContents.setVisualZoomLevelLimits(1, 1);
@@ -381,14 +489,16 @@ function start() {
       gameWin = null; launchRec = null;
       accessKeys.restore('game-closed').catch((e) => log('accesskeys', e && e.message));
       clearInterval(watchTimer); watchTimer = null;
+      stopPrograms();
       set({ game: { running: false, launching: false, error: model.game.error === 'CRASHED' ? 'CRASHED' : null } });
-      coordinator.gameClosed(null);
+      coordinator.gameClosed(scanClose); scanClose = null;
       if (launcherWin && !launcherWin.isDestroyed()) { if (launcherWin.isMinimized()) launcherWin.restore(); launcherWin.show(); }
       if (applyRelease) { const r = applyRelease; applyRelease = null; r(); }
       // V-Sync changed in the game: the switches need a fresh process; restart the launcher now (nothing else running)
       else if (gpuPrefs.vsync !== VSYNC_ON && !jobAbort && !quitting) { log('vsync', gpuPrefs.vsync, '-> restarting the launcher'); quitting = true; app.relaunch(); app.exit(0); }
     });
     watchHercules(st.installDir, marker, gameMode);
+    if (gameMode === 'online') watchPrograms(gw);
     try { await gw.loadURL(GAME_URL); } catch (e) { log('loadURL', e.message); /* did-fail-load reports it */ }
   }
 
@@ -406,6 +516,8 @@ function start() {
         const h = await herc.inspect(root, { gameMarker: marker });
         if (g.status !== 'ready' || !h.ok) {
           reported = true;
+          // the integrity chain broke under the running game: its shell bridge stops answering (no session, no attestation)
+          if (launchRec) launchRec.locked = 'INTEGRITY';
           if (!h.ok) setHercules(h);
           if (g.status !== 'ready') set({ install: { ...model.install, status: g.status, problems: g.problems.length } });
           await reportClient('integrity', { when: 'running', mode, files: [...g.problems, ...h.problems].slice(0, 20) });
@@ -783,8 +895,9 @@ function start() {
   // the account's session for BETA ONLINE (Roy 30.10: "the moment you press BETA ONLINE and enter, it goes straight to the
   // characters area"): only to the game window, only in online mode; the game sends renewed tokens back (Supabase retires
   // the old refresh token each time) and null when it signs out (js/online/client.js)
-  ipcMain.on('game:session', (e) => { e.returnValue = fromGame(e) && gameMode === 'online' ? (account.gameSession() || gameSession) : null; });
-  ipcMain.on('game:session-update', (e, s) => { if (fromGame(e) && gameMode === 'online') account.fromGame(s); });
+  // (HERCULES 11.11: only to the game window a passed launch gate opened, and never once its integrity chain broke)
+  ipcMain.on('game:session', (e) => { e.returnValue = trusted(e) && gameMode === 'online' ? (account.gameSession() || gameSession) : null; });
+  ipcMain.on('game:session-update', (e, s) => { if (trusted(e) && gameMode === 'online') account.fromGame(s); });
   // v31b: which game this window is ('online' from BETA ONLINE, else 'campaign'; game-preload.js soShell.mode, js/mode.js)
   ipcMain.on('game:mode', (e) => { e.returnValue = fromGame(e) ? gameMode : null; });
   // the launcher's version, for the game's bug reports (game-preload.js soShell.version)
@@ -793,13 +906,17 @@ function start() {
   // only after the gate passed; the page's runtime confirms it with the one-time token (-> GAME_READY), and tells when the
   // badge was shown (so a reload of the same launch never shows it twice). A game page without an attestation is not protected.
   const ourGame = (e) => fromGame(e) && launchRec && launchRec.att && launchRec.wcId === e.sender.id;
+  // ...and its integrity chain still holds: launchRec.locked (a file changed while it runs, developer tools opened in
+  // ONLINE, a cheat tool closed the session) makes the bridge refuse the attestation, the handshake and the session
+  const trusted = (e) => ourGame(e) && !launchRec.locked;
   ipcMain.on('game:hercules', (e) => {
-    if (!ourGame(e)) { e.returnValue = null; return; }
+    if (!trusted(e)) { e.returnValue = null; return; }
     const a = launchRec.att;
     e.returnValue = { ok: true, protocol: a.protocol, version: a.version, mode: a.mode, token: a.token, gameRound: a.gameRound, checks: a.checks, server: a.server || null };
   });
   ipcMain.handle('game:hercules-ready', (e, token) => {
     if (!ourGame(e)) return { ok: false, code: 'NO_LAUNCH' };
+    if (launchRec.locked) return { ok: false, code: 'LOCKED' };
     if (typeof token !== 'string' || token !== launchRec.att.token) return { ok: false, code: 'BAD_TOKEN' };
     launchRec.confirmed = true;
     // one-time: the token is used up; a reload of this same game window (after a renderer crash) gets a fresh one
@@ -851,6 +968,7 @@ function start() {
       cfg, fetch: net.fetch.bind(net), publicKey: trust.manifestPublicKey || null, platform: PLATFORM, launcherVersion: LAUNCHER_VERSION,
       lock: (root) => mgr.lock(root, false),
     });
+    scanner = new HerculesScan({ platform: process.platform, log: (...a) => log(...a) });
     selfUpdater = new SelfUpdater({
       cfg, fetch: net.fetch.bind(net), stateDir: STATE_DIR, platform: PLATFORM, version: LAUNCHER_VERSION,
       execPath: process.execPath, isPackaged: app.isPackaged, log: (...a) => log(...a),
@@ -871,7 +989,7 @@ function start() {
       opaque: env('SO_SPLASH_OPAQUE') != null ? env('SO_SPLASH_OPAQUE') === '1' : null,
     });
     // the tests (a development run against the local mock release server only) look at the launch from the main process
-    if (DEV && env('SO_LAUNCHER_TEST_BASE')) globalThis.__soTest = { coordinator, splash, herc, launchRec: () => launchRec, model: () => model };
+    if (DEV && env('SO_LAUNCHER_TEST_BASE')) globalThis.__soTest = { coordinator, splash, herc, scanner: () => scanner, launchRec: () => launchRec, model: () => model };
     createLauncherWindow();
     // the account first (the sign-in page is up at once); the updater runs beside it
     account.start({ skip: !!env('SO_LAUNCHER_NO_ACCOUNT') }).catch((e) => log('account start', e));
@@ -881,6 +999,6 @@ function start() {
   app.on('window-all-closed', () => { quitting = true; app.quit(); });
   // the accessibility hotkeys back before the process goes (also after an uncaught error); a hard kill is undone at
   // the next start (accessKeys.recover)
-  app.on('will-quit', () => { if (accessKeys) accessKeys.restoreSync('quit'); });
+  app.on('will-quit', () => { if (accessKeys) accessKeys.restoreSync('quit'); if (scanner) scanner.stop(); });
   process.on('exit', () => { if (accessKeys) accessKeys.restoreSync('exit'); });
 }
