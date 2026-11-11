@@ -1,6 +1,8 @@
 // BETA ONLINE ONLY: the skills window's view of the jobs (Roy 31.10; the data and the rules are jobtree.js). jobsui.js installs
 // it; it sets ui.skillView(d), which ui.js reads only online: the campaign's window (four trees and the Path of Ascent) is
 // untouched. The view follows the ACTIVE job (g.jobs.active), so a Switch Main shows the switched-to job's tree.
+// panels83 (Roy 11.11: "don't show skills that don't belong to the current job; a job's skills appear after taking that job"):
+// a player's tree holds only the job tiers she has taken (and the mage's own path); the "Other professions" tab is not shown.
 // STAFF (Roy 2.11): a GM / an admin (staffrole.js isStaff) holds every skill of every job, so the window is no one job's
 // tree for them: it lists every skill by profession (the four main jobs), and inside each by job (its tiers: Job I Hoplite,
 // Job II Myrmidon...; the mage's paths each under their own label, then the spells of both paths), with the skills of no
@@ -17,6 +19,9 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 const L0 = { he: '', en: '', es: '' };
+// panels83 (Roy 11.11): another profession's skills are not this job's, so the window no longer lists them (they stay hers,
+// locked, as before: jobs.js skillLock 'job'; the switch brings that profession's tree back with them in it)
+const SHOW_OTHER_PROF = false;
 // a city's name for the priest line (the towns' own names live in the world modules; the id reads well enough capitalised)
 const cityName = (c) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : '');
 // each profession's colour and icon in the staff's list (the job's own first category's), the last group's
@@ -55,13 +60,16 @@ export function installJobTree(g, { ui, J = g.jobs } = {}) {
     }
     // ---- the active job's whole line, by categories (and a Common tab for shared skills she knows)
     const tier = J.tier || 1, path = J.path || null;
-    const cats = jobTree(job).map((b) => ({ ...b }));
+    // panels83 (Roy 11.11: "don't show skills that don't belong to the current job; a job's skills appear after taking that
+    // job"): only the tiers she has taken (and, for the mage, her own path); a category with none of them is left out
+    const taken = (n) => { const ov = JOB_SKILLS[n.id]; return !ov || (ov.tier <= tier && !(ov.path && ov.path !== path)); };
+    const cats = jobTree(job).map((b) => ({ ...b, nodes: b.nodes.filter(taken) })).filter((b) => b.nodes.length);
     const common = (H.skills || []).filter((id) => SKILLS[id] && !JOB_SKILLS[id] && !SKILLS[id].mount && !SKILLS[id].switchMain && J.skillLock?.(id) !== 'general'); // (Roy 05.11 A: only Charge, the start kit)
     if (common.length) cats.push({ id: 'common', name: TX.common, color: '#d29a3a', icon: 'star', blurb: TX.commonBlurb, group: null, cols: Math.min(6, common.length), nodes: common.map((id, i) => ({ id, branch: 'common', col: i % 6, row: Math.floor(i / 6), req: [], tier: 0 })) });
     // Roy r37: another profession's skills she bought (jobshops.js asks first): a tab of their own, locked until that profession
     // is her active job (jobs.js skillLock 'job'), each saying whose it is
     const foreign = (H.skills || []).filter((id) => SKILLS[id] && JOB_SKILLS[id] && JOB_SKILLS[id].job !== job), isForeign = (id) => foreign.includes(id);
-    if (foreign.length) cats.push({ id: 'otherprof', name: TX.otherProf, color: '#c0563a', icon: 'lock', blurb: TX.otherProfBlurb, group: null, cols: Math.min(6, foreign.length), nodes: foreign.map((id, i) => ({ id, branch: 'otherprof', col: i % 6, row: Math.floor(i / 6), req: [], tier: 0 })) });
+    if (foreign.length && SHOW_OTHER_PROF) cats.push({ id: 'otherprof', name: TX.otherProf, color: '#c0563a', icon: 'lock', blurb: TX.otherProfBlurb, group: null, cols: Math.min(6, foreign.length), nodes: foreign.map((id, i) => ({ id, branch: 'otherprof', col: i % 6, row: Math.floor(i / 6), req: [], tier: 0 })) });
     const all = cats.flatMap((b) => b.nodes), node = (id) => all.find((n) => n.id === id) || null;
     const extra = all.filter((n) => !SKILLS[n.id]).map((n) => {
       const ov = JOB_SKILLS[n.id]; if (!icons[n.id]) icons[n.id] = iconFor(n.id);
@@ -148,20 +156,20 @@ function addStyle() {
   if (styled || typeof document === 'undefined') return; styled = true;
   const s = document.createElement('style'); s.id = 'jobtree-css';
   s.textContent = `
-#skillwin.skwin { width: min(1220px, calc(100vw - 16px)); height: min(960px, calc(100vh - 16px)); }
-#skillwin .sktabs.jtabs { flex-direction: column; gap: 4px; padding-top: 8px; }
+#skillwin.skwin { width: min(740px, calc(100vw - 16px)); height: min(560px, calc(100vh - 16px)); } /* (panels83, Roy 11.11: was 1220 x 960) */
+#skillwin .sktabs.jtabs { flex-direction: column; gap: 3px; padding-top: 3px; }
 #skillwin .sktabs.jtabs .jtgrp { display: flex; align-items: stretch; gap: 6px; }
-#skillwin .sktabs.jtabs .sktab { flex: 1 1 0; min-width: 0; min-height: 36px; font-size: 14px; padding: 2px 6px; }
+#skillwin .sktabs.jtabs .sktab { flex: 1 1 0; min-width: 0; min-height: 28px; font-size: 11.5px; padding: 2px 6px; }
 #skillwin .sktabs.jtabs .sktab span { unicode-bidi: plaintext; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#skillwin .sktabs.jtabs .jtg { flex: 0 0 132px; display: flex; align-items: center; font: 700 12px/1.2 var(--font-body); color: var(--bc, var(--ink-3)); text-shadow: 0 1px 0 rgba(0, 0, 0, .35); unicode-bidi: plaintext; }
+#skillwin .sktabs.jtabs .jtg { flex: 0 0 96px; display: flex; align-items: center; font: 700 10.5px/1.2 var(--font-body); color: var(--bc, var(--ink-3)); text-shadow: 0 1px 0 rgba(0, 0, 0, .35); unicode-bidi: plaintext; }
 #skillwin .jtrow { position: absolute; left: 6px; right: 6px; border-top: 2px dashed rgba(168, 116, 44, .35); pointer-events: none; }
-#skillwin .jtrow span { position: absolute; top: 6px; left: 4px; width: 92px; font: 700 12px/1.25 var(--font-body); color: var(--ink-3); unicode-bidi: plaintext; text-align: left; }
+#skillwin .jtrow span { position: absolute; top: 4px; left: 2px; width: 58px; font: 700 10px/1.2 var(--font-body); color: var(--ink-3); unicode-bidi: plaintext; text-align: left; }
 #skillwin .jtrow.cur { background: linear-gradient(90deg, rgba(242, 207, 114, .22), rgba(242, 207, 114, .04)); border-top-color: rgba(201, 162, 74, .8); }
 #skillwin .jtrow.cur span { color: #f6d67a; }
 #skillwin .jtblurb { unicode-bidi: plaintext; }
-#skillwin .jtnone { position: absolute; top: 14px; left: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; text-align: center; border: 2px dashed rgba(168, 116, 44, .55); background: rgba(242, 207, 114, .14); }
-#skillwin .jtnone b { font: 700 18px/1.25 var(--font-body); color: #f6d67a; unicode-bidi: plaintext; }
-#skillwin .jtnone span { font: 500 15px/1.35 var(--font-body); color: #e2d4b8; unicode-bidi: plaintext; }
+#skillwin .jtnone { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; text-align: center; border: 2px dashed rgba(168, 116, 44, .55); background: rgba(242, 207, 114, .14); }
+#skillwin .jtnone b { font: 700 15px/1.25 var(--font-body); color: #f6d67a; unicode-bidi: plaintext; }
+#skillwin .jtnone span { font: 500 12.5px/1.35 var(--font-body); color: #e2d4b8; unicode-bidi: plaintext; }
 #skillwin .snode.st-tier .sic .tic { filter: grayscale(1) brightness(.5); }
 #skillwin .snode .snm, #skillwin .skdet .nm, #skillwin .skdet .desc, #skillwin .skdet .sstate span, #skillwin .skdet .note { unicode-bidi: plaintext; }
 #skillwin .skdet .jreq { flex-wrap: wrap; }
@@ -179,8 +187,12 @@ function addStyle() {
 #skillwin .strh span { unicode-bidi: plaintext; }
 #skillwin .strh small { margin-left: auto; font: 700 12px/1 var(--font-num); color: #e2d4b8; }
 #skillwin .strun .stnodes { display: flex; flex-wrap: wrap; gap: 12px 6px; padding: 10px 0 2px; }
-#skillwin .tgrid.stf .snode { position: relative; left: auto; top: auto; width: 104px; }
-#skillwin .tgrid.stf .snode .snm { max-width: 104px; unicode-bidi: plaintext; }
+#skillwin .tgrid.stf .snode { position: relative; left: auto; top: auto; width: 80px; }
+#skillwin .tgrid.stf .snode .snm { max-width: 80px; unicode-bidi: plaintext; }
+/* panels83: the job bar (jobsui.js) at the window's smaller size */
+#skillwin.skwin .jobbar { margin: 4px 12px 0; padding: 3px 8px; gap: 8px; font-size: 12px; }
+#skillwin.skwin .jobbar .jseal { width: 22px; height: 22px; }
+#skillwin.skwin .jobbar .jsw { height: 26px; padding: 0 10px; font-size: 12px; }
 #skillwin .skdet .jafter { margin: 2px 0 0; font-size: 13px; color: var(--ink-3); unicode-bidi: plaintext; }
 `;
   document.head.appendChild(s);

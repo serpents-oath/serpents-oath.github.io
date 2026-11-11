@@ -3636,6 +3636,10 @@ export function createUI(root) {
   let sk = null;
   ui.skillsOpen = false;
   const SKB = { branch: BRANCHES[0].id, sel: null, seg: null }; // the branch and the skill last looked at (this session)
+  // panels83 (Roy 11.11: "shrink it significantly, keeping the same principle"): the trees' grid, smaller. A node is 2 SKG.half wide,
+  // its tile starts SKG.top above its point; a path leaves SKG.below under a node (past its name) and ends SKG.above over the
+  // next one. The tile sizes themselves are style.css's (#skillwin compact block)
+  const SKG = { cw: 84, rh: 88, half: 38, top: 24, below: 40, above: 26, snake: 30 };
   const skOk = () => uiG && uiG.state === 'play' && !uiG.cutscene && !document.getElementById('pause');
   // opts: { data() -> {level, skills, slots, keys, bar, bindKeys, cds}, onAssignSkill, onBindSkill, onKeys, onCast(id) -> bool }
   ui.openSkills = (opts = {}) => {
@@ -3738,17 +3742,17 @@ export function createUI(root) {
     if (isPath && !SKB.seg) SKB.seg = SKB.sel && catEntry(SKB.sel) ? catEntry(SKB.sel).seg : pathSeg(d.level);
     const nodes = isPath ? branchNodes(B.id).filter((n) => n.seg === SKB.seg && byId(n.id)).map((n) => ({ ...n, row: n.row - 3 * (SKB.seg - 1) })) : branchNodes(B.id).filter((n) => byId(n.id));
     const lastRow = Math.max(0, ...nodes.filter((n) => !n.ult).map((n) => n.row)), rowOf = (n) => (n.ult ? lastRow + 1 : n.row);
-    const cols = Math.max(1, ...nodes.map((n) => n.col + 1)), rows = lastRow + 2, CW = 116, RH = 108, PX = 14, PY = isPath ? 104 : 50;
-    const pos = (n) => [PX + n.col * CW + CW / 2, PY + rowOf(n) * RH + 40];
+    const cols = Math.max(1, ...nodes.map((n) => n.col + 1)), rows = lastRow + 2, CW = SKG.cw, RH = SKG.rh, PX = 10, PY = isPath ? 92 : 44; // (panels83: the compact grid, SKG)
+    const pos = (n) => [PX + n.col * CW + CW / 2, PY + rowOf(n) * RH + 28];
     if (!SKB.sel || !nodes.some((n) => n.id === SKB.sel)) SKB.sel = (nodes.find((n) => n.start) || nodes[0])?.id || null;
     const W = PX * 2 + cols * CW, Ht = PY + rows * RH + 6;
     const lines = nodes.flatMap((n) => n.req.map((r) => { const m = nodes.find((x) => x.id === r); if (!m) return ''; const [x1, y1] = pos(m), [x2, y2] = pos(n), on = byId(r)?.learned && byId(n.id)?.learned, my = (y1 + y2) / 2;
-      if (y1 === y2) { const s1 = Math.sign(x2 - x1); return `<path class="${on ? 'on' : ''}" d="M${x1 + s1 * 47} ${y1 + 4} L${x2 - s1 * 47} ${y2 + 4}"/>`; } // (a snake's step along a row)
-      return `<path class="${on ? 'on' : ''}${n.ult ? ' u' : ''}" d="M${x1} ${y1 + 56} C${x1} ${my + 12}, ${x2} ${my + 12}, ${x2} ${y2 - 38}"/>`; })).join('');
+      if (y1 === y2) { const s1 = Math.sign(x2 - x1); return `<path class="${on ? 'on' : ''}" d="M${x1 + s1 * SKG.snake} ${y1 - 2} L${x2 - s1 * SKG.snake} ${y2 - 2}"/>`; } // (a snake's step along a row)
+      return `<path class="${on ? 'on' : ''}${n.ult ? ' u' : ''}" d="M${x1} ${y1 + SKG.below} C${x1} ${my + 10}, ${x2} ${my + 10}, ${x2} ${y2 - SKG.above}"/>`; })).join('');
     const nodeHtml = (n) => {
       const s = byId(n.id), state = nodeState(n.id, { level: d.level, skills: d.skills.filter((x) => x.learned).map((x) => x.id) }), key = s.learned ? skKeyOf(d, s.id) : null, [x, y] = pos(n);
       const ce = catEntry(n.id);
-      return `<button type="button" class="snode st-${state}${n.ult ? ' ult' : ''}${ce?.ult ? ' ut-' + ce.ult : ''}${ce?.slot === 'side' ? ' side' : ''}${n.start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - 46}px;top:${y - 36}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${tx(IX.state[state])}">
+      return `<button type="button" class="snode st-${state}${n.ult ? ' ult' : ''}${ce?.ult ? ' ut-' + ce.ult : ''}${ce?.slot === 'side' ? ' side' : ''}${n.start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - SKG.half}px;top:${y - SKG.top}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${tx(IX.state[state])}">
         <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${state === 'level' || state === 'path' || state === 'soon' ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
         ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="ltr">${tx(IX.lv)} ${esc(skillLevel(n.id))}</span><span class="snm">${tx(s.name)}</span></button>`;
     };
@@ -3763,23 +3767,23 @@ export function createUI(root) {
   // no job yet: the skills she holds in a row under the line that says to choose a job
   function skRenderJob(d, cat, TV, byId) {
     const start = TV.mode !== 'tree', B = start ? TV.branches[0] : TV.branches.find((b) => b.id === SKB.branch) || TV.branches[0];
-    const nodes = (B?.nodes || []).filter((n) => byId(n.id)), CW = 112, RH = 120, LB = start ? 0 : 100, PX = 10, PY = start ? 132 : 40;
+    const nodes = (B?.nodes || []).filter((n) => byId(n.id)), CW = SKG.cw, RH = SKG.rh + 4, LB = start ? 0 : 64, PX = 6, PY = start ? 112 : 30;
     const rows = Math.max(1, ...nodes.map((n) => n.row + 1)), cols = Math.max(start ? 4 : 3, B?.cols || 1, ...nodes.map((n) => n.col + 1));
     const inRow = (r) => nodes.filter((n) => n.row === r).length;
-    const pos = (n) => [LB + PX + (n.col + (cols - inRow(n.row)) / 2) * CW + CW / 2, PY + n.row * RH + 44];
+    const pos = (n) => [LB + PX + (n.col + (cols - inRow(n.row)) / 2) * CW + CW / 2, PY + n.row * RH + 30];
     if (!SKB.sel || !nodes.some((n) => n.id === SKB.sel)) SKB.sel = (nodes.find((n) => byId(n.id)?.learned) || nodes.find((n) => TV.state(n.id) === 'ready') || nodes[0])?.id || null;
     const W = LB + PX * 2 + cols * CW, Ht = PY + rows * RH + 8;
     const lines = nodes.flatMap((n) => (n.req || []).map((r) => { const m = nodes.find((x) => x.id === r); if (!m) return ''; const [x1, y1] = pos(m), [x2, y2] = pos(n), on = byId(r)?.learned && byId(n.id)?.learned, my = (y1 + y2) / 2;
-      return `<path class="${on ? 'on' : ''}${n.ult ? ' u' : ''}" d="M${x1} ${y1 + 56} C${x1} ${my + 12}, ${x2} ${my + 12}, ${x2} ${y2 - 38}"/>`; })).join('');
+      return `<path class="${on ? 'on' : ''}${n.ult ? ' u' : ''}" d="M${x1} ${y1 + SKG.below} C${x1} ${my + 10}, ${x2} ${my + 10}, ${x2} ${y2 - SKG.above}"/>`; })).join('');
     const bands = start || B?.id === 'common' ? '' : Array.from({ length: rows }, (_, r) => `<div class="jtrow${TV.curRow === r ? ' cur' : ''}" style="top:${PY + r * RH - 4}px;height:${RH - 4}px"><span>${esc(TV.rowLabel(r, B))}</span></div>`).join('');
     const nodeHtml = (n) => {
       const s = byId(n.id), state = TV.state(n.id), key = s.learned ? skKeyOf(d, s.id) : null, [x, y] = pos(n);
-      return `<button type="button" class="snode st-${TV.cls(state)}${n.ult ? ' ult' : ''}${n.start && !start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - 46}px;top:${y - 36}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${esc(TV.stateText(n.id))}">
+      return `<button type="button" class="snode st-${TV.cls(state)}${n.ult ? ' ult' : ''}${n.start && !start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - SKG.half}px;top:${y - SKG.top}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${esc(TV.stateText(n.id))}">
         <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${/^(level|tier|path|soon)$/.test(state) ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
         ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="ltr">${esc(TV.lvText(n.id))}</span><span class="snm">${tx(s.name)}</span></button>`;
     };
     const tg = $('.tgrid', sk.el); tg.className = 'tgrid';
-    tg.style.cssText = `width:${start ? Math.max(W, 420) : W}px;height:${Ht}px;--bc:${B?.color || '#d29a3a'}`;
+    tg.style.cssText = `width:${start ? Math.max(W, 340) : W}px;height:${Ht}px;--bc:${B?.color || '#d29a3a'}`;
     tg.innerHTML = `${start ? `<div class="jtnone">${TV.msg}</div>` : `<p class="tblurb jtblurb">${tx(B.blurb)}</p>`}${bands}
       <svg class="tlines" width="${W}" height="${Ht}" aria-hidden="true">${lines}</svg>${nodes.map(nodeHtml).join('')}`;
   }

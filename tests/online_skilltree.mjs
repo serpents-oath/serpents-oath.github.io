@@ -2,7 +2,8 @@
 // (online/jobs/archer_arrows.js), the mage's support tree in party play. Sections (node tests/online_skilltree.mjs [section...]):
 //   data     every job skill in one category of its own job; allJobSkills (the staff's /skill); the mage's attack schools (fire,
 //            ice) and its support tree (heals, blessings); the archer's categories
-//   window   no job: no tree, only Dash and the line to choose a job; an archer: the whole line by categories, tier rows, states;
+//   window   no job: no tree, only Dash and the line to choose a job; an archer: her line up to the job she has taken (panels83:
+//            no job not taken yet, no other path), by categories, tier rows, states;
 //            Switch Main to the second job: its tree; back: the main's; the campaign's window keeps its four trees
 //   arrows   every reworked archer skill puts arrow meshes (arrowMesh, userData.kind 'arrow') in the scene when cast
 //   party    the support mage's heals and blessings on herself and on a party member (the signed zone message), and the
@@ -142,11 +143,14 @@ if (needBrowser) {
       await page.evaluate(() => { const H = __g.hero; H.skills = [...new Set([...H.skills, 'arc_double_shot', 'arc_piercing_arrow', 'arc_power_shot', 'spearrain'])]; __g.jobs.refresh(); });
       const w1 = await win(page);
       const total = w1.tabs.filter((x) => x.id !== 'common').reduce((a, x) => a + x.n, 0);
-      ok('window: an archer: the whole line (45 skills, tiers 1-5) by its four categories, plus Common for Dash', w1.job === 'archer' && !w1.tabsHidden && total === 45 && ['arc_marks', 'arc_volley', 'arc_hunt', 'arc_wind', 'common'].every((id) => w1.tabs.some((x) => x.id === id)), { tabs: w1.tabs });
+      // panels83 (Roy 11.11: "a job's skills appear after taking that job"): only the tiers she has taken (job 3 here)
+      const { JOB_SKILLS: JS3 } = await import(pathToFileURL(path.join(ROOT, 'js/online/jobskills.js')).href);
+      const taken3 = Object.values(JS3).filter((o) => o.job === 'archer' && o.tier <= 3).length;
+      ok('window: an archer of job 3: her line up to job 3 only (no job 4-5 skill) by its categories, plus Common for Dash', w1.job === 'archer' && !w1.tabsHidden && total === taken3 && total < 45 && ['arc_marks', 'common'].every((id) => w1.tabs.some((x) => x.id === id)) && !w1.nodes.some((n) => JS3[n.id]?.tier > 3), { tabs: w1.tabs, taken3 });
       const marks = await tab(page, 'arc_marks'), w1b = await win(page);
-      ok('window: Marksman: tier rows with their titles (job 3 hers), learnt / ready / locked nodes', marks.includes('arc_double_shot') && w1b.rows.length === 5 && /Hunter/.test(w1b.rows[0]) && w1b.nodes.some((n) => /st-learned/.test(n.cls)) && w1b.nodes.some((n) => /st-level/.test(n.cls)) && w1b.nodes.some((n) => /tier/.test(n.cls)), { rows: w1b.rows, cls: w1b.nodes.map((n) => n.id + ':' + n.cls.split(' ')[1]) });
-      const det = await page.evaluate(async () => { document.querySelector('#skillwin .snode[data-id="skill_072"]')?.click(); await new Promise((r) => setTimeout(r, 200)); return document.querySelector('#skillwin .skdet')?.textContent.replace(/\s+/g, ' '); });
-      ok('window: a locked node says what it needs (its job tier and level) and where it is learnt', /Requires/.test(det) && /Job 5/.test(det) && /Level 290/.test(det) && /Where to learn/.test(det), det?.slice(0, 300));
+      ok('window: Marksman: tier rows with their titles, only the three jobs she has taken (job 3 hers), learnt nodes, none of a job not taken', marks.includes('arc_double_shot') && w1b.rows.length === 3 && /Hunter/.test(w1b.rows[0]) && w1b.nodes.some((n) => /st-learned/.test(n.cls)) && !w1b.nodes.some((n) => /tier/.test(n.cls)), { rows: w1b.rows, cls: w1b.nodes.map((n) => n.id + ':' + n.cls.split(' ')[1]) });
+      const hidden5 = await page.evaluate(() => !document.querySelector('#skillwin .snode[data-id="skill_072"]'));
+      ok('window: a job-5 skill (not taken yet) is not in the window at all', hidden5);
       // Switch Main: the second job's tree, then back
       await page.evaluate(() => { const H = __g.hero; H.level = 90; });
       await job(page, { level: 90, active: 'archer', jobs: { archer: { level: 90, exp: 0, tier: 3, path: null, alloc: {}, frac: 0 }, mage: { level: 45, exp: 0, tier: 2, path: 'asclepius', alloc: {}, frac: 0 } } });
@@ -154,7 +158,7 @@ if (needBrowser) {
       const w2 = await win(page);
       ok('window: after Switch Main to the mage: the mage\'s tree (Hecate\'s attack schools and Asclepius\' support tree), not the archer\'s', sw.active === 'mage' && w2.job === 'mage' && w2.tabs.some((x) => x.id === 'heal_bless') && w2.tabs.some((x) => x.id === 'mag_fire') && !w2.tabs.some((x) => x.id === 'arc_marks') && w2.groups.length === 2, { sw, tabs: w2.tabs.map((x) => x.id), groups: w2.groups });
       const hec = await tab(page, 'mag_fire'), w2b = await win(page);
-      ok('window: the mage on Asclepius\' path: Hecate\'s spells of tier 2+ read "the other path"', hec.includes('meteor') && w2b.nodes.some((n) => n.id === 'meteor' && /st-path/.test(n.cls)) && w2b.nodes.some((n) => n.id === 'fireball' && !/st-path/.test(n.cls)), w2b.nodes.map((n) => n.id + ':' + n.cls.split(' ')[1]));
+      ok('window: the mage on Asclepius\' path: Hecate\'s path spells are not shown (not her path), her own tier-1 fire is', !hec.includes('meteor') && hec.includes('fireball') && !w2b.nodes.some((n) => /st-path/.test(n.cls)), w2b.nodes.map((n) => n.id + ':' + n.cls.split(' ')[1]));
       await gwait(page, 11); // (SWITCH_CD)
       const back = await page.evaluate(async () => { const J = __g.jobs, r = await J.switchMain({ instant: true }); return { ok: r?.ok, code: r?.code, active: J.active, skills: __g.hero.skills.filter((s) => /arc_|spearrain/.test(s)).length }; });
       const w3 = await win(page);
@@ -377,7 +381,7 @@ if (needBrowser) {
       ok('prof (r37): Cancel: nothing bought, nothing paid, the shop stays open', ui.afterNo && !ui.afterNo.has && ui.afterNo.paid === 0 && !ui.afterNo.ask && ui.afterNo.open, ui.afterNo);
       ok('prof (r37): Escape closes the question only (the shop stays), nothing bought', ui.afterEsc && !ui.afterEsc.ask && ui.afterEsc.open && !ui.afterEsc.has, ui.afterEsc);
       ok('prof (r37): "Buy anyway": learnt and paid, the offer shows Owned', ui.afterYes?.has && ui.afterYes.paid === ui.afterYes.price && ui.afterYes.owned, ui.afterYes);
-      // the skills window: an "Other professions" tab lists them, locked, saying whose they are
+      // the skills window (r37: an "Other professions" tab listed them; panels83: no longer shown)
       const ow = await page.evaluate(async (ids) => {
         const g = __g; if (!g.ui.skillsOpen) g.ui.onOpenSkills(); else g.ui.refreshSkills();
         for (let i = 0; i < 40 && !document.querySelector('#skillwin .snode'); i++) await new Promise((r) => setTimeout(r, 150));
@@ -387,7 +391,9 @@ if (needBrowser) {
         g.ui.closeSkills?.();
         return { tab: tabEl?.textContent || null, nodes, mine: nodes.filter((n) => ids.includes(n.id)), n: nodes.length };
       }, [shop.pick, ui.id]);
-      ok('prof (r37): the skills window\'s "Other professions" tab lists the archer\'s skills she bought, locked ("works only while Archer is your active job")', /Other professions/.test(ow.tab || '') && ow.mine.length === 2 && ow.mine.every((n) => /st-level/.test(n.cls) && /works only while Archer is your active job/.test(n.label)) && ow.nodes.every((n) => /st-level/.test(n.cls) && /works only while/.test(n.label)), { tab: ow.tab, mine: ow.mine, n: ow.n });
+      // panels83 (Roy 11.11: "don't show skills that don't belong to the current job"): no "Other professions" tab any more;
+      // the bought skills stay hers (still locked, as before)
+      ok('prof: the skills window shows no "Other professions" tab (panels83), the bought skills stay hers', !ow.tab && ow.mine.length === 0 && await page.evaluate((ids) => ids.every((id) => __g.hero.skills.includes(id)), [shop.pick, ui.id]), { tab: ow.tab, mine: ow.mine, n: ow.n });
       // jobless: a profession's skill cannot be bought before a profession
       await job(page, { level: 40 });
       const nj = await page.evaluate(() => { const g = __g, n = g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop; return g.shops.stock(n).filter((o) => o.kind === 'skill').map((o) => ({ can: o.can, blocked: o.profBlocked })); });
