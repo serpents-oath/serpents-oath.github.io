@@ -10,6 +10,12 @@
 // online), it is dragged by its head (winmgr.js) and opens centred (or where the player last dragged it, within 10 minutes,
 // as every window does); Escape, O or the X close it.
 // Its look is the skills window's (the dark plate, the gold title), from its own style block below.
+// panels83 (Roy 11.11: "shrink it about 30%; show how strong the character is overall and its stats (speed, power...), and a
+// section that sums up all the stats and describes the character's state, like MapleStory"): 30% narrower and tighter rows;
+// on top the Combat Power box (one number, js/charsheet.js: her expected damage a second from the game's own maths) with her
+// blow's damage range, attack rate, move speed and crit; "Details" opens the sum-up: every stat's total and where it comes
+// from (level, gear, set, blessings, stat points), her health and mana now. Every control and key of before stays (each
+// stat's long line, "Power for the Warrior...", is now its name's hover, as it was cut short before).
 import { t, LANG } from '../i18n.js';
 import { audio } from '../audio.js';
 import { actionKey } from '../keys.js';
@@ -17,6 +23,7 @@ import { makeDraggable, frontmost } from '../winmgr.js';
 import { STAT_KEYS, STATS, statEffect, FAST_RUN, JOB_STATS, evadeChance, recommendedAdd, normalSplitAdd } from './balance.js';
 import { errorText } from './messages.js';
 import { speedRating, critRating, WS } from '../weaponstats.js';
+import { heroSheet } from '../charsheet.js';
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const SX = {
@@ -51,6 +58,30 @@ export const SX = {
   max: L('מקסימום', 'max'),
   add: L('להוסיף נקודה', 'Add a point'), sub: L('להוריד נקודה', 'Take a point back'),
   fast: L('מעל 10% מהירות: ריצה עם הנשק מאחור', 'Over +10% speed: she runs with her weapon swept back'),
+  // panels83: the Combat Power box and the details
+  cp: L('עוצמת קרב', 'Combat Power', 'Poder de combate'),
+  cpTip: L('כמה נזק היא עושה בשנייה, בממוצע: הנשק, העוצמה, מהירות ההתקפה והקריטי (הגבוה מבין מכות רגילות לכישורים). עולה עם כל תכונה, ציוד וברכה.',
+    'Her expected damage a second: weapon, Power, attack speed and crits (the higher of basic blows and skills). It rises with every stat, piece of gear and blessing.',
+    'Su daño esperado por segundo: arma, Poder, velocidad de ataque y críticos (lo mayor entre golpes básicos y habilidades). Sube con cada atributo, pieza y bendición.'),
+  dmg: L('נזק מכה', 'Blow damage', 'Daño por golpe'),
+  dmgSkill: L('נזק כישור', 'Skill damage', 'Daño de habilidad'),
+  rate: L('קצב התקפה', 'Attack rate', 'Ritmo de ataque'),
+  perSec: L('{n} מכות/ש׳', '{n} hits/s', '{n} golpes/s'),
+  move: L('מהירות תנועה', 'Move speed', 'Velocidad'),
+  critCh: L('סיכוי קריטי', 'Crit chance', 'Prob. crítica'),
+  details: L('פירוט', 'Details', 'Detalles'),
+  detailsTip: L('כל התכונות יחד, ומאיפה כל אחת באה', 'Every stat summed up, and where each comes from', 'Todos los atributos sumados, y de dónde viene cada uno'),
+  state: L('מצב', 'State', 'Estado'),
+  hpNow: L('חיים', 'Health', 'Vida'), mpNow: L('מאנה', 'Mana', 'Maná'),
+  capped: L('מקסימום', 'capped', 'máximo'),
+  src: { level: L('רמה', 'Level', 'Nivel'), weapon: L('נשק', 'Weapon', 'Arma'), gear: L('ציוד', 'Gear', 'Equipo'), set: L('סט', 'Set', 'Conjunto'), buff: L('ברכות', 'Blessings', 'Bendiciones'), points: L('נקודות', 'Points', 'Puntos') },
+  row: {
+    power: L('עוצמה', 'Power', 'Poder'), maxHp: L('חיים מרביים', 'Max HP', 'Vida máx.'), maxMp: L('מאנה מרבית', 'Max Mana', 'Maná máx.'),
+    guard: L('הגנה', 'Guard', 'Defensa'), crit: L('סיכוי קריטי', 'Crit chance', 'Prob. crítica'), critDmg: L('נזק קריטי', 'Crit damage', 'Daño crítico'),
+    atkSpeed: L('מהירות התקפה', 'Attack speed', 'Vel. de ataque'), move: L('מהירות תנועה', 'Move speed', 'Velocidad'), block: L('חסימה', 'Block', 'Bloqueo'),
+    lifesteal: L('גניבת חיים', 'Lifesteal', 'Robo de vida'), hpRegen: L('התחדשות חיים', 'HP regen', 'Regen. de vida'), mpRegen: L('התחדשות מאנה', 'Mana regen', 'Regen. de maná'),
+    exp: L('בונוס ניסיון', 'EXP bonus', 'Bono de EXP'), evade: L('התחמקות (באותה רמה)', 'Evasion (same level)', 'Esquiva (mismo nivel)'),
+  },
 };
 // (JOBS, spec 3.5: what each stat does now; spec 3.11 for LUK's line)
 export const STAT_TEXT = {
@@ -113,13 +144,45 @@ const allCapped = (k, n) => Object.values(STATS[k]).length > 0 && Object.values(
 const GAPS = [['up20', 20], ['up10', 10], ['same', 0], ['d10', -10], ['d25', -25], ['d40', -40], ['d70', -70]];
 const evadeTable = (luk, level) => GAPS.map(([k, d]) => `${t(SX.gap[k])}: ${pc(evadeChance(luk, level, level + d))}`).join('\n');
 
+// panels83: the Combat Power box and the details (js/charsheet.js reads every number from the game's own maths)
+let detOpen = false; // (the details stay open or shut for the session)
+const CORE = new Set(['power', 'maxHp', 'maxMp', 'guard', 'crit', 'critDmg', 'atkSpeed', 'move']);
+const PART_ORDER = ['level', 'weapon', 'points', 'gear', 'set', 'buff'];
+const fx = (unit, v, sign) => {
+  const sg = sign && v > 0 ? '+' : '';
+  if (unit === 'pct') { const x = Math.round(v * 1000) / 10; return sg + (Number.isInteger(x) ? x : x.toFixed(1)) + '%'; }
+  if (unit === 'mul') return '×' + (Math.round(v * 100) / 100);
+  if (unit === 'rate') return sg + (Math.round(v * 10) / 10) + '/s';
+  return sg + num(v);
+};
+function cpHtml(sh) {
+  if (!sh) return '';
+  const it = (label, val) => `<span class="cpi"><i>${esc(t(label))}</i><b dir="ltr">${esc(val)}</b></span>`;
+  const ms = sh.moveMs != null ? `${(Math.round(sh.moveMs * 10) / 10)} m/s · ×${Math.round(sh.moveMul * 100) / 100}` : `×${Math.round(sh.moveMul * 100) / 100}`;
+  return `<div class="cpl" title="${esc(t(SX.cpTip))}"><span>${esc(t(SX.cp))}</span><b class="cpn" dir="ltr">${num(sh.cp)}</b></div>
+    <div class="cpg">${it(SX.dmg, `${num(sh.blowMin)} ~ ${num(sh.blowMax)}`)}${it(SX.dmgSkill, `${num(sh.skillMin)} ~ ${num(sh.skillMax)}`)}${it(SX.rate, fmt(t(SX.perSec), { n: Math.round(sh.hits * 10) / 10 }))}${it(SX.move, ms)}${it(SX.critCh, `${pc(sh.critCh)} · ×${Math.round(sh.critX * 100) / 100}`)}
+      <button type="button" class="dbtn" data-a="detail" aria-expanded="${detOpen}" title="${esc(t(SX.detailsTip))}">${esc(t(SX.details))}<span aria-hidden="true">${detOpen ? '▴' : '▾'}</span></button></div>`;
+}
+function detHtml(sh, g) {
+  if (!sh || !detOpen) return '';
+  const H = g.hero, P = g.player, jobName = g.onlineStats?.job && g.jobs ? g.jobs.jobName(g.onlineStats.job) : '';
+  const hp = P?.hp ?? H.hp, mp = H.mp;
+  const rows = sh.rows.filter((r) => CORE.has(r.k) || r.k === 'evade' || Math.abs(r.total) > 1e-9).map((r) => {
+    const parts = PART_ORDER.filter((k) => r.parts[k] != null && Math.abs(r.parts[k]) > 1e-9).map((k, i) => `<span>${esc(t(SX.src[k]))} <b dir="ltr">${esc(fx(r.unit, r.parts[k], i > 0))}</b></span>`).join('<i>·</i>');
+    const cap = r.cap != null && r.total >= r.cap - 1e-9 ? ` <em>(${esc(t(SX.capped))})</em>` : '';
+    return `<div class="dr" data-d="${r.k}"><span class="dn">${esc(t(SX.row[r.k]))}</span><b class="dv" dir="ltr">${esc(fx(r.unit, r.total))}</b>${cap}<span class="dp">${parts}</span></div>`;
+  }).join('');
+  const state = `${esc(t(SX.state))}: ${esc(jobName ? jobName + ' · ' : '')}${esc(fmt(t({ he: 'רמה {n}', en: 'level {n}', es: 'nivel {n}' }), { n: sh.level }))} · ${esc(t(SX.hpNow))} <b dir="ltr">${num(hp)} / ${num(sh.maxHp)}</b> · ${esc(t(SX.mpNow))} <b dir="ltr">${num(mp)} / ${num(sh.maxMp)}</b>`;
+  return `<h4>${esc(t(SX.details))}</h4><p class="dst">${state}</p><div class="drs">${rows}</div>`;
+}
+
 let styled = false;
 function addStyle() {
   if (styled) return; styled = true;
   const s = document.createElement('style'); s.id = 'statswin-css';
   // the game's window plate: the shared uilang tokens at the end of style.css (--gw-plate, --gw-frame), as every window
   s.textContent = `
-#statswin { width: min(560px, calc(100vw - 16px)); max-height: calc(100vh - 16px); border: 0; border-radius: 16px; color: var(--parch); image-rendering: auto; cursor: var(--cur-arrow, default);
+#statswin { width: min(392px, calc(100vw - 16px)); max-height: calc(100vh - 16px); border: 0; border-radius: 16px; color: var(--parch); image-rendering: auto; cursor: var(--cur-arrow, default);
   background: var(--gw-plate);
   box-shadow: var(--gw-frame), 0 16px 40px rgba(0, 0, 0, .55); }
 #statswin.dragging { box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), 0 22px 48px rgba(0, 0, 0, .6) !important; }
@@ -179,6 +242,72 @@ html[lang="he"] #statswin .prev h4 { font-size: 12.5px; letter-spacing: 0; }
 #statswin .sbtn.clr { color: var(--parch-2); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
 #statswin .sbtn:disabled { opacity: .4; cursor: var(--cur-arrow, default); }
 @media (max-width: 520px) { #statswin .srow { grid-template-columns: 40px minmax(0, 1fr) auto; } #statswin .val { display: none; } #statswin .prev { grid-template-columns: 1fr; } }
+/* panels83 (Roy 11.11: "shrink it about 30%"): 560 -> 392 wide, tighter rows; the Combat Power box and the details */
+#statswin { border-radius: 12px; display: flex; flex-direction: column; }
+#statswin .whead { gap: 8px; padding: 10px 12px 0; }
+#statswin .whead .ribbon > span { font-size: 15px; }
+html[lang="he"] #statswin .whead .ribbon > span { font-size: 16px; }
+#statswin .kk kbd { min-width: 20px; padding: 2px 5px; font-size: 11px; }
+#statswin .whead .x { width: 26px; height: 26px; }
+#statswin .whead .x .pi { width: 18px !important; height: 18px !important; }
+#statswin .cpbox { flex: none; margin: 8px 12px 0; padding: 8px 10px; border-radius: 10px; background: radial-gradient(ellipse 70% 120% at 0% 0%, rgba(246, 214, 122, .18), transparent 70%), rgba(0, 0, 0, .25); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .45); }
+#statswin .cpl { display: flex; align-items: baseline; gap: 10px; cursor: help; }
+#statswin .cpl span { font: 700 11px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
+html[lang="he"] #statswin .cpl span { font-size: 12.5px; letter-spacing: 0; }
+#statswin .cpn { margin-inline-start: auto; font: 700 26px/1 var(--font-num); color: #fff1c4; text-shadow: 0 0 12px rgba(246, 214, 122, .45), 0 2px 0 #000; }
+#statswin .cpg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(226, 173, 72, .22); }
+#statswin .cpi { display: flex; justify-content: space-between; gap: 6px; min-width: 0; font: 500 11px/1.35 var(--font-body); color: var(--parch-3); }
+#statswin .cpi i { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#statswin .cpi b { font: 700 11px/1.35 var(--font-num); color: var(--parch-hi); white-space: nowrap; }
+#statswin .dbtn { justify-self: end; align-self: center; display: inline-flex; gap: 4px; align-items: center; height: 20px; padding: 0 8px; border: 0; border-radius: 999px; font: 600 11px/1 var(--font-body); color: var(--parch-2); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); cursor: var(--cur-pointer, pointer); }
+#statswin .dbtn:hover, #statswin .dbtn[aria-expanded="true"] { color: var(--parch-hi); background: rgba(246, 214, 122, .14); }
+#statswin .dbtn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+#statswin .pts { gap: 8px; margin: 6px 12px 2px; padding: 5px 10px; border-radius: 9px; }
+#statswin .pts b { font-size: 20px; }
+#statswin .pts span { font-size: 12px; }
+#statswin .pts small { font-size: 9.5px; line-height: 1.2; }
+#statswin .srows { gap: 3px; padding: 4px 12px 2px; }
+#statswin .srow { grid-template-columns: 34px minmax(0, 1fr) auto auto; gap: 0 7px; padding: 2px 7px; border-radius: 8px; }
+#statswin .ab { height: 26px; border-radius: 6px; font-size: 10.5px; }
+#statswin .nm { font-size: 12.5px; }
+#statswin .nm small { display: none; } /* (the line is the name's hover, as before) */
+#statswin .nm .role { font-size: 9px; padding: 0 4px; }
+#statswin .ef { font-size: 10.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#statswin .ef i { margin: 0 3px; }
+#statswin .val { min-width: 3.5ch; font-size: 14px; }
+#statswin .val small { font-size: 10px; margin-top: 1px; }
+#statswin .btns { gap: 4px; }
+#statswin .pm { width: 24px; height: 24px; border-radius: 6px; font-size: 16px; }
+#statswin .prev { gap: 0 12px; margin: 6px 12px 0; padding: 6px 10px; min-height: 0; border-radius: 9px; font-size: 11px; line-height: 1.4; }
+#statswin .prev h4 { font-size: 10px; margin-bottom: 2px; }
+#statswin .pl { gap: 6px; }
+#statswin .pl b { font-size: 11px; line-height: 1.4; }
+#statswin .sdet { flex: none; margin: 6px 12px 0; padding: 6px 10px 8px; overflow: auto; border-radius: 9px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; }
+#statswin .sdet[hidden] { display: none; }
+#statswin .sdet h4 { margin: 0 0 3px; font: 600 10px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
+html[lang="he"] #statswin .sdet h4 { font-size: 11.5px; letter-spacing: 0; }
+#statswin .dst { margin: 0 0 5px; font: 500 11px/1.35 var(--font-body); color: var(--parch-2); unicode-bidi: plaintext; }
+#statswin .dst b { font-family: var(--font-num); color: var(--parch-hi); }
+#statswin .drs { display: grid; gap: 2px; }
+#statswin .dr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 3px 0; border-top: 1px solid rgba(226, 173, 72, .12); font: 500 11.5px/1.3 var(--font-body); }
+#statswin .dn { color: var(--parch-hi); font-weight: 600; }
+#statswin .dv { text-align: right; font: 700 11.5px/1.3 var(--font-num); color: var(--ally-hi); }
+#statswin .dr em { grid-column: 2; text-align: right; font-style: normal; font-size: 10px; color: var(--gold); }
+#statswin .dp { grid-column: 1 / -1; font-size: 10px; color: var(--parch-3); }
+#statswin .dp b { font: 600 10px/1.3 var(--font-num); color: var(--parch-2); }
+#statswin .dp i { margin: 0 4px; font-style: normal; opacity: .6; }
+#statswin .sfoot { gap: 6px; padding: 8px 12px 10px; flex-wrap: wrap; }
+#statswin .msg { flex-basis: 100%; font-size: 11px; }
+#statswin .msg:empty { display: none; }
+#statswin .sbtn { height: 28px; padding: 0 8px; border-radius: 8px; font-size: 11.5px; }
+/* the details open beside the window, as MapleStory's detail panel: a second column, the stats column as it was */
+#statswin.det { width: min(672px, calc(100vw - 16px)); display: grid; grid-template-columns: minmax(0, 1fr) 270px; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; }
+#statswin.det > * { grid-column: 1; }
+#statswin.det > .sdet { grid-column: 2; grid-row: 1 / 7; margin: 10px 12px 10px 0; min-height: 0; }
+#statswin .srow { min-height: 0; grid-template-rows: auto auto; align-content: center; }
+#statswin .srow > .ab { grid-column: 1; grid-row: 1 / span 2; } #statswin .srow > .nm { grid-column: 2; grid-row: 1; } #statswin .srow > .ef { grid-column: 2; grid-row: 2; } #statswin .srow > .val { grid-column: 3; grid-row: 1 / span 2; } #statswin .srow > .btns { grid-column: 4; grid-row: 1 / span 2; }
+#statswin .nm, #statswin .ef { line-height: 1.2; }
+#statswin .sbtn.go { margin-inline-start: auto; }
 `;
   document.head.appendChild(s);
 }
@@ -190,6 +319,16 @@ export function openStatsWindow(g, S, { ui } = {}) {
   const pendSum = () => STAT_KEYS.reduce((s, k) => s + pend[k], 0);
   const left = () => S.unspent - pendSum();
   const canOpen = () => g.state === 'play' && !g.cutscene && !document.getElementById('pause');
+  // panels83: her sheet (js/charsheet.js), and a light refresh while the window is open (gear, a blessing, a level, her health)
+  let poll = 0, lastCp = '', lastDet = '';
+  const sheet = () => { try { return heroSheet(g); } catch (e) { console.warn('charsheet', e); return null; } };
+  const bindDetail = () => { const b = el?.querySelector('[data-a=detail]'); if (b) b.onclick = () => { detOpen = !detOpen; sfx('ui'); el.style.width = ''; el.style.height = ''; render(); }; }; // (winmgr fixes the size it opened at: the details column widens it)
+  const refreshSheet = () => {
+    if (!el) return;
+    const sh = sheet(), c = cpHtml(sh), d = detHtml(sh, g), cb = el.querySelector('.cpbox'), db = el.querySelector('.sdet');
+    if (cb && c !== lastCp) { lastCp = c; cb.innerHTML = c; bindDetail(); }
+    if (db && d !== lastDet) { lastDet = d; db.innerHTML = d; db.hidden = !detOpen; win?.clamp?.(); }
+  };
   const W = {
     get isOpen() { return !!el; },
     toggle() { if (el) W.close(); else if (canOpen()) W.open(); },
@@ -206,12 +345,13 @@ export function openStatsWindow(g, S, { ui } = {}) {
       // Escape closes it when it is the frontmost window (main.js's pause chain asks ui.closeFrontWin)
       onKey = (e) => { if (e.key === 'Escape' && el && frontmost()?.id === 'stats' && !document.getElementById('pause')) { e.preventDefault(); e.stopPropagation(); W.close(); } };
       window.addEventListener('keydown', onKey, true);
+      poll = setInterval(refreshSheet, 500);
       // fresh numbers from the server (the level the points come from, the allocation, the rev)
       if (S.bound) { msg = { text: t(SX.loading), kind: '' }; render(); S.load().then(() => { if (el) { msg = { text: '', kind: '' }; render(); } }).catch((e) => { if (el) { msg = { text: errText(e?.code || 'NETWORK'), kind: 'err' }; render(); } }); }
     },
     close() {
       if (!el) return;
-      sfx('inv_close'); window.removeEventListener('keydown', onKey, true);
+      sfx('inv_close'); window.removeEventListener('keydown', onKey, true); clearInterval(poll); poll = 0; lastCp = lastDet = '';
       win.destroy(); el.remove(); el = null; win = null; pend = null;
       document.activeElement?.blur?.();
     },
@@ -221,6 +361,7 @@ export function openStatsWindow(g, S, { ui } = {}) {
     if (!el) return;
     const focus = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.k + '|' + document.activeElement.dataset.a : null;
     const A = S.alloc, un = left(), key = actionKey('stats'), JS = JOB_STATS[S.job], lv = g.hero?.level ?? S.level;
+    const sh = sheet(); lastCp = cpHtml(sh); lastDet = detHtml(sh, g);
     const rows = STAT_KEYS.map((k) => {
       const T = STAT_TEXT[k], n = A[k] + pend[k], p = pend[k], role = JS?.primary === k ? 'prim' : JS?.secondary === k ? 'sec' : '';
       return `<div class="srow${p ? ' pend' : ''}${role ? ' ' + role : ''}" data-k="${k}"${k === 'luk' ? ` title="${esc(t(SX.evadeVs).trim() + ':\n' + evadeTable(n, lv))}"` : ''}>
@@ -239,16 +380,20 @@ export function openStatsWindow(g, S, { ui } = {}) {
     el.innerHTML = `<div class="whead"><h2 id="stttl" class="ribbon"><span>${esc(title)}</span></h2>
         <span class="kk">${key && key !== '—' ? `<kbd>${esc(key)}</kbd>` : ''}</span>
         <button type="button" class="mt x" aria-label="${esc(t(SX.close))}" title="${esc(t(SX.close))}"><i class="pi" aria-hidden="true" style="width:24px;height:24px;background-image:var(--pi-close)"></i></button></div>
+      <div class="cpbox">${lastCp}</div>
       <div class="pts${un ? '' : ' zero'}" aria-live="polite"><b class="un">${un}</b><span>${esc(t(SX.unspent))}</span><small>${esc(t(SX.perLevel))}<br>${esc(t(SX.noReset))}</small></div>
       <div class="srows">${rows}</div>
       <div class="prev" aria-live="polite">${previewHtml()}</div>
+      <div class="sdet"${detOpen ? '' : ' hidden'}>${lastDet}</div>
       <div class="sfoot"><span class="msg ${msg.kind}">${esc(msg.text || (S.bound ? '' : t(SX.noChar)))}</span>${letheBtn}${recBtn}
         <button type="button" class="sbtn clr" data-a="clear"${pendSum() && !busy ? '' : ' disabled'}>${esc(t(SX.clear))}</button>
         <button type="button" class="sbtn go" data-a="confirm"${pendSum() && !busy && S.bound ? '' : ' disabled'}>${esc(busy ? t(SX.saving) : t(SX.confirm))}</button></div>`;
+    el.classList.toggle('det', detOpen);
     el.querySelector('.x').onclick = () => W.close();
     for (const b of el.querySelectorAll('.pm')) b.onclick = (e) => step(b.dataset.k, b.dataset.a === 'add' ? (e.shiftKey ? 10 : 1) : (e.shiftKey ? -10 : -1));
     el.querySelector('[data-a=clear]').onclick = () => { pend = zero(); msg = { text: '', kind: '' }; sfx('ui'); render(); };
     el.querySelector('[data-a=confirm]').onclick = confirm;
+    bindDetail();
     const rb = el.querySelector('[data-a=rec]'); if (rb) rb.onclick = () => { const add = S.job ? recommendedAdd(S.level, S.alloc, S.job) : normalSplitAdd(S.level, S.alloc); if (add) { pend = { ...zero(), ...add }; msg = { text: '', kind: '' }; sfx('ui'); render(); } };
     const lb = el.querySelector('[data-a=lethe]'); if (lb) lb.onclick = () => { sfx('ui'); g.onUseItem?.('lethe_water'); };
     if (focus) { const [k, a] = focus.split('|'); const f = el.querySelector(`[data-k="${k}"][data-a="${a}"]`) || el.querySelector(`[data-a="${a}"]`); if (f && !f.disabled) f.focus({ preventScroll: true }); }

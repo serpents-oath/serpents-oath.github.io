@@ -30,6 +30,8 @@ export const STAT_CAP = { crit: .85, lifesteal: .55 }; // (the best level-100 le
 let STAT_LAYER = null;
 export function setStatLayer(fn) { STAT_LAYER = typeof fn === 'function' ? fn : null; }
 const NO_STAT = { hp: 0, mp: 0, guard: 0, crit: 0, atkSpeed: 0, speed: 0 };
+// panels83: the same layer as the stats getter reads it, for the stats window's breakdown (charsheet.js); NO_STAT in the campaign
+export const statLayerOf = (hero) => (STAT_LAYER && STAT_LAYER(hero)) || NO_STAT;
 export const SKILL_SUCCESSOR = { ember: 'bluearc', frost: 'shuttle' }; // round 31: deleted skill -> the new one in its place
 export class Hero {
   constructor(d = {}) {
