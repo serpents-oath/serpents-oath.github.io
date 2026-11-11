@@ -96,7 +96,10 @@ if (want('sql')) {
     const u5 = pg3.one(`insert into auth.users (email, raw_user_meta_data) values ('lete@x.invalid', '{"username":"lete"}') returning id`);
     const c5 = pg3.one(`select (public.create_character('Lete', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u5);
     pg3.q(`update public.characters set level = 40 where id = '${c5}'`);
-    ok('sql (Roy r36): auto_allocate_stats -> AUTO_ALLOC_OFF on the full database, nothing spent', pg3.err(`select public.auto_allocate_stats('${c5}', (select rev from public.characters where id = '${c5}'))`, u5) === 'AUTO_ALLOC_OFF' && B.spent(JSON.parse(pg3.one(`select alloc from public.characters where id = '${c5}'`))) === 0);
+    // (Roy 11.11, 20261202184000_jobs_no_stat_req.sql: a jobless character's points of levels 2-10 go to STR by themselves, 72
+    // at level 40; nothing else is spent for her, and auto_allocate_stats still refuses)
+    const a5 = () => JSON.parse(pg3.one(`select alloc from public.characters where id = '${c5}'`));
+    ok('sql (Roy r36): auto_allocate_stats -> AUTO_ALLOC_OFF on the full database, nothing spent (beyond the STR of levels 2-10, Roy 11.11)', pg3.err(`select public.auto_allocate_stats('${c5}', (select rev from public.characters where id = '${c5}'))`, u5) === 'AUTO_ALLOC_OFF' && B.spent(a5()) === 72 && a5().str === 72, a5());
   }
 }
 

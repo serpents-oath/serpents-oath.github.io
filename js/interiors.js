@@ -1101,6 +1101,9 @@ function buildTemple(g, I, def) {
   return realm;
 }
 
+// (online/masterhouse.js builds the masters' halls with the same flames, floor glows and braziers, Roy 11.11)
+export { FlameSet, glowPools, brazier };
+
 // ================================================================== the manager
 function disposeRealm(R) {
   R.root.traverse((o) => { if (o.userData?.baked) o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); });
