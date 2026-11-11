@@ -530,13 +530,18 @@ class RigBatch {
 // 'bend' (0..1 per vertex) gives each vertex's share of the pivot userData.bend (the forearm), the part's anchor's parent;
 // that share goes where the vertex would be if the anchor (the hand) had not turned. Only a part hung straight on its
 // anchor, the anchor on that pivot; drawn by itself (not merged) such a part is simply rigid.
+// hands82: the part may also be its own anchor, turning on its own pivot (hands.js: a gripping hand turned about its handle
+// to meet the forearm, on the hand bone, the hand bone on the forearm); the share then goes where the vertex would be with
+// neither turned, the part's origin where it is on the forearm (rest: that place, no turn)
 function bendOf(a, list) {
   for (const [o, M] of list) {
-    const to = o.userData.bend; if (!to || !o.geometry.attributes.bend || o.parent !== a || a.parent !== to || !M.equals(I4)) continue;
-    return { to, rest: new THREE.Matrix4().compose(a.position, _q0, a.scale) };
+    const to = o.userData.bend; if (!to || !o.geometry.attributes.bend || !(o.parent === a || o === a) || !M.equals(I4)) continue;
+    if (a.parent === to) return { to, rest: new THREE.Matrix4().compose(a.position, _q0, a.scale) };
+    if (o === a && a.parent?.parent === to) { const H = a.parent; _bp.copy(a.position).multiply(H.scale).applyQuaternion(H.quaternion).add(H.position); return { to, rest: new THREE.Matrix4().compose(_bp, _q0, H.scale) }; }
   }
   return null;
 }
+const _bp = new THREE.Vector3();
 const _q0 = new THREE.Quaternion();
 // one skinned geometry from per-bone merged geometries (the same attributes): each vertex on its bone, weight 1 (or shared
 // with the bone above, for a bending part)

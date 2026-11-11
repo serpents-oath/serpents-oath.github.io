@@ -16,6 +16,9 @@
 //   ?hands=b1|b2|b3  B's fingers with a wrist instead of a ball (Roy 29.10, second round: see OPT below)
 //   ?hands=final (default) B1 toward Roy's reference picture (see OPT.final)
 //   ?hands=old  the ball, as before
+// hands82 (Roy 11.11: "sometimes the hands are not visible", "fix the palm angle a bit"): a grip is sized to the handle's own
+// surface, wraps included (surfRadius); a gripping hand turns about its handle to meet the forearm instead of bending its
+// wrist up to 130 degrees into the forearm (roll); a relaxed hand's palm is turned a little back (REST_TURN)
 import * as THREE from './three.module.min.js';
 import { toonRamp } from './render.js';
 
@@ -324,6 +327,12 @@ const WRIST_R = .048; // the forearm's end (humanoid(): radius .048 at the bone'
 // the forearm's rim in the hand bone's space when the rig's own is not known: humanoid()'s, six sides
 const DEF_RIM = Array.from({ length: 6 }, (_, j) => { const a = j / 6 * Math.PI * 2; return V3(WRIST_R * Math.sin(a), .04, -.02 + WRIST_R * Math.cos(a)); });
 const cache = new Map();
+// hands82 (Roy 11.11: "fix the palm angle a bit, sometimes it looks funny"): a hand hanging at rest had its palm flat against
+// the thigh, square to the side, the thumb straight ahead: stiff, and seen from the game's camera (above, in front) only its
+// edge. A relaxed arm hangs with the forearm turned in a little, the palm toward the thigh and a little back, the back of the
+// hand showing forward and out. The relaxed hand is turned so, 22 degrees about the forearm's axis, before its wrist is laid
+// from the forearm to it (the wrist takes the turn, the forearm's end is unchanged)
+const REST_TURN = new THREE.Matrix4().makeTranslation(0, 0, -.02).multiply(new THREE.Matrix4().makeRotationY(-22 * Math.PI / 180)).multiply(new THREE.Matrix4().makeTranslation(0, 0, .02));
 export function handGeo(id, pose, side, k, fa = null) {
   const key = id + pose + side + k + (fa && OPT[id]?.wrist ? fa.key : '');
   let g = cache.get(key);
@@ -332,7 +341,8 @@ export function handGeo(id, pose, side, k, fa = null) {
     else if (pose.startsWith('gripy')) { // a pole along the bone's y (the townsfolk's staffs): the fist turned to close round it, wrist up behind
       const [, rr, cz] = pose.split(':'), M = new THREE.Matrix4().makeTranslation(0, -.004, +cz).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
       g = buildHand(id, 'grip:' + rr, k, M, fa);
-    } else g = buildHand(id, pose, k, null, fa);
+    } else if (pose === 'relaxed') g = buildHand(id, pose, k, REST_TURN, fa); // (hands82: the palm turned a little back, below)
+    else g = buildHand(id, pose, k, null, fa);
     cache.set(key, g);
   }
   return g;
@@ -472,9 +482,34 @@ function gripRadius(H, obj) {
     const cr = Math.max(s.x, s.y) / 2;
     if (cr > .006 && cr < best) { best = cr; r = cr; ay = null; }
   });
-  r = Math.round(Math.min(.045, Math.max(.016, r)) * 250) / 250; // (in 4 mm steps: a few cached shapes)
+  const sr = ay === null ? surfRadius(H, obj) : null; if (sr) r = sr; // (hands82: what the fingers close round, its wraps and bands included)
+  r = Math.round(Math.min(sr ? .052 : .045, Math.max(.016, r)) * 250) / 250; // (in 4 mm steps: a few cached shapes; a thick haft, measured, up to 5.2 cm)
   r = ay === null ? 'grip:' + r : 'gripy:' + r + ':' + Math.round(ay * 250) / 250;
   gripCache.set(obj, r); return r;
+}
+// hands82 (Roy 11.11: "sometimes the characters' hands are not visible"): the grip was sized to the thinnest part through the
+// hand's origin, the bare core of the handle, while most grips are wrapped (leather bands, rings, a thicker binding): the
+// fingers closed round the core inside the wraps, and only their tips showed (a sword's grip hid nearly the whole hand). A
+// slanted or curved haft (a box round it is much wider than the haft) gave the opposite, a fist far too wide, its palm
+// standing off the haft. Here the handle's own surface is found where the fingers close: rays from just outside a hand's
+// reach in toward the handle's axis, across the fingers' width, each stopping at the first face it meets (a part wider round
+// the handle than a hand closes, a guard, a bow's disc, a blade, is passed through: the hand lies against it); the grip is
+// sized to nearly all of what they meet
+const _rc = new THREE.Raycaster(), _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _rq = new THREE.Vector3(), _rb = new THREE.Box3(), _rm = new THREE.Matrix4();
+function surfRadius(H, obj) {
+  const R0 = .07, rs = [], wide = new Map(), inv = _rm.copy(H.matrixWorld).invert();
+  const isWide = (m) => { let w = wide.get(m); if (w === undefined) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); _rb.copy(m.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)); w = Math.max(-_rb.min.x, _rb.max.x, -_rb.min.y, _rb.max.y) > R0; wide.set(m, w); } return w; };
+  for (const z of [-.032, -.012, .008, .024]) for (let k = 0; k < 10; k++) {
+    const a = k / 10 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    _ro.set(c * R0, s * R0, z).applyMatrix4(H.matrixWorld); _rd.set(-c, -s, 0).transformDirection(H.matrixWorld);
+    _rc.set(_ro, _rd); _rc.far = 1;
+    const hit = _rc.intersectObject(obj, true).find((h) => !h.object.userData.outline && h.object.visible && !isWide(h.object));
+    if (!hit) continue;
+    H.worldToLocal(_rq.copy(hit.point)); const q = Math.hypot(_rq.x, _rq.y);
+    if (q > .004 && q < R0) rs.push(q);
+  }
+  if (rs.length < 12) return null;
+  rs.sort((a, b) => a - b); return Math.ceil(rs[Math.floor(rs.length * .9)] * 250 - .15) / 250; // (rounded up to the 4 mm steps below: never inside)
 }
 // is the left hand on the right hand's haft (a great weapon, a spear in both hands)?
 const _hp = new THREE.Vector3();
@@ -513,13 +548,36 @@ export function updateHands(r, st) {
   const A = r.hands; if (!A) return;
   for (const side of ['L', 'R']) {
     const h = A[side], p = handPose(r, side, st || {});
-    if (p === h.pose) continue;
-    h.pose = p; seat(r, side, p);
-    const g = handGeo(A.id, p, side, A.k, A.fa);
-    for (const [m, geo] of [[h.skin, g.skin], [h.nail, g.nail], [h.wrap, g.wrap], [h.line, g.line]]) {
-      if (!m || !geo) continue;
-      for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo;
-      m.geometry = geo;
+    if (p !== h.pose) {
+      h.pose = p; seat(r, side, p);
+      const g = handGeo(A.id, p, side, A.k, A.fa);
+      for (const [m, geo] of [[h.skin, g.skin], [h.nail, g.nail], [h.wrap, g.wrap], [h.line, g.line]]) {
+        if (!m || !geo) continue;
+        for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo;
+        m.geometry = geo;
+      }
     }
+    roll(r, side, h);
   }
+}
+// hands82 (Roy 11.11: "sometimes the hands are not visible", "fix the palm angle a bit, sometimes it looks funny"): the
+// poses aim a weapon by turning the hand bone, often a quarter turn or more about the handle itself (a sword at rest, the
+// pair of blades, a great axe carried: 85-115 degrees). The ball hand never showed it; the hand with fingers bent its wrist
+// that far sideways, the palm turned out flat to the side or back, and the hand folded in behind the forearm, its bracer and
+// the grip's wraps, often out of sight. A hand round a handle can sit anywhere round it and still hold it the same way, so
+// a gripping hand is turned about its handle (the hand bone's z: the weapon does not move) until its wrist meets the
+// forearm, as a real arm turns the forearm rather than the wrist; what the wrist still bends is only its own play
+// (rigbatch.js bendOf: the wrist's share goes to the forearm with neither turn). Every other pose hangs straight.
+const _rlq = new THREE.Quaternion(), _ru = new THREE.Vector3();
+function roll(r, side, h) {
+  const H = r['hand' + side];
+  let a = 0;
+  if (h.pose.startsWith('grip:') && h.skin.parent === H && H.parent === r['elbow' + side]) {
+    _ru.set(0, 1, 0).applyQuaternion(_rlq.copy(H.quaternion).invert()); // the forearm, toward the elbow, in the hand bone's space
+    const l = Math.hypot(_ru.x, _ru.y);
+    a = l > .25 ? Math.atan2(-_ru.x, _ru.y) : h.roll || 0; // (a handle along the forearm: no way round it is better, keep the last)
+  }
+  if (a === (h.roll || 0)) return;
+  h.roll = a;
+  for (const m of [h.skin, h.nail, h.wrap, h.line]) if (m) m.rotation.z = a;
 }
