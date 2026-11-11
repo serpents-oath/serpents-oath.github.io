@@ -39,7 +39,7 @@ end $d$;
 
 export const pgAvailable = () => existsSync(`${BIN}/postgres`) && existsSync(`${BIN}/initdb`) && process.getuid?.() === 0;
 
-export async function startPg({ db = 'jobs_test', upTo = null, completeProfiles = true, invites = false } = {}) {
+export async function startPg({ db = 'jobs_test', upTo = null, completeProfiles = true, invites = false, supabaseGrants = false } = {}) {
   const su = (cmd) => execFileSync('su', [USER, '-c', cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (spawnSync('id', [USER]).status !== 0) execFileSync('useradd', ['-m', USER]);
   if (!existsSync(`${DATA}/PG_VERSION`)) su(`${BIN}/initdb -D ${DATA} -U postgres -A trust >/dev/null`);
@@ -49,6 +49,9 @@ export async function startPg({ db = 'jobs_test', upTo = null, completeProfiles 
   psql(['-c', `drop database if exists ${db}`]); psql(['-c', `create database ${db}`]);
   const file = (f) => psql(['-d', db, '-f', f]);
   file(path.join(ROOT, 'tests/sql/supabase_stub.sql'));
+  // supabaseGrants: what a real Supabase project does to every new object in public (anon and authenticated may run every new
+  // function and touch every new table unless a migration revokes it), so a test can see the grants the live project has
+  if (supabaseGrants) psql(['-d', db, '-c', `alter default privileges in schema public grant all on tables to anon, authenticated, service_role; alter default privileges in schema public grant all on sequences to anon, authenticated, service_role; alter default privileges in schema public grant all on functions to anon, authenticated, service_role; grant usage on schema public to anon, authenticated, service_role`]);
   const dir = path.join(ROOT, 'server/supabase/migrations');
   const all = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
   for (const f of all) if (!upTo || f.slice(0, upTo.length) <= upTo) file(path.join(dir, f));
