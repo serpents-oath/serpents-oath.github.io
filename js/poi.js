@@ -536,6 +536,8 @@ function planCity(ctx, S) {
       T.addPave({ x: x + Math.sin(S.citadel.ry) * 16, z: z + Math.cos(S.citadel.ry) * 16, r: 5 });
     }
   }
+  // --- Roy 11.11: a grand terrace in every city (after the citadel, so nothing planned before it moves)
+  layTerraces(S, planGrandTerrace(ctx, S, gates, canal, keep));
   // --- the wall ring: towers between the gates, a straight curtain wall between towers
   const fixed = gates.map((q) => ({ ang: q.ang, gate: q })).sort((a, b) => a.ang - b.ang);
   const ring = []; // [x, z, tower?] corner points in order
@@ -944,6 +946,78 @@ function terraceDecks(x, z, ry, base, n, w, d) {
     T.addDeck({ x: x + fx, z: z + fz, hw: SW / 2 + .04, hd: run / 2 + .04, rot: -ry, step: true, y: (lz) => base + yb + (Math.min(nS - 1, Math.max(0, Math.floor((run / 2 - .04 - lz) / TR))) + 1) * SH });
   }
 }
+// a grand terrace's levels and flights (citykit.js grandGeo): a level a deck with the level above and the flight up to it cut out, every
+// flight a step deck (the flights a hair bigger than their cut-outs, as the garden terrace's: no sliver of bare ground between them)
+function grandDecks(x, z, ry, base, n, w, d) {
+  const G = CK.grandGeo(n, w, d), { lv, fl } = G, inR = (R, lx, lz, m) => lx >= R.x0 - m && lx <= R.x1 + m && lz >= R.z0 - m && lz <= R.z1 + m;
+  for (let k = 0; k < n; k++) {
+    const L = lv[k], N = lv[k + 1], F = fl[k + 1], mx = (L.x0 + L.x1) / 2, mz = (L.z0 + L.z1) / 2, [dx, dz] = turn(mx, mz, ry);
+    T.addDeck({ x: x + dx, z: z + dz, hw: (L.x1 - L.x0) / 2, hd: (L.z1 - L.z0) / 2, rot: -ry, y: (lz, lx) => (N && (inR(N, lx + mx, lz + mz, -.01) || inR(F, lx + mx, lz + mz, .02)) ? null : base + L.y) }); // (the level above's own deck a hair wider than its cut-out: no sliver between them)
+  }
+  for (const F of fl) {
+    const mx = (F.x0 + F.x1) / 2, mz = (F.z0 + F.z1) / 2, [dx, dz] = turn(mx, mz, ry);
+    T.addDeck({ x: x + dx, z: z + dz, hw: (F.x1 - F.x0) / 2 + .04, hd: (F.z1 - F.z0) / 2 + .04, rot: -ry, step: true, y: (lz, lx) => base + F.yb + (G.tread(F, Math.min(F.x1, Math.max(F.x0, lx + mx)), Math.min(F.z1, Math.max(F.z0, lz + mz))) + 1) * G.SH });
+  }
+}
+// Roy 11.11: "in all the cities (not the small ones) make levels (terraces); I don't mind them being higher, with beautiful stairs". Every
+// city and town (not the villages, not Piraeus or Mytilene, the villages drawn as walled ports) gets one grand terrace (citykit.js
+// makeGrandTerrace): a raised plaza of 3 levels 2.4 m apart (7.2 m; Athens tries 4 first), wide flights winding up it between balustrades, in the city's
+// own stone. Planned after the citadel, on its own random stream, so nothing planned before it moves (the streets and houses planned after
+// it go round it). Kept 16 m from the gates, 8 m from the canal and its bridges, 4 m from the roads, off the squares and every lot already
+// planned, 4 m inside the wall; smaller sizes are tried where the town is tight (Delphi)
+const GRAND_STYLE = { athenai: 'marble', korinthos: 'marble', delphoi: 'marble', rhodos: 'marble', pella: 'marble', elaia: 'marble', thebai: 'stone', larisa: 'stone', sparta: 'stone', knossos: 'minoan' };
+function planGrandTerrace(ctx, S, gates, canal, keep) {
+  const P = S.p; if (!(P.kind === 'city' || P.kind === 'town' || P.kind === 'home')) return;
+  const RG = PR.rng(hashStr(S.id) + 197), cx = S.cx, cz = S.cz;
+  // (the rectangle itself, walked round every ~2 m: inside the wall, clear of the gates and the canal, not in the heart of a keep-out circle)
+  const clear = (x, z, ry, hw, hd, gm = 16) => {
+    const nu = Math.ceil(hw / 2), nv = Math.ceil(hd / 2);
+    for (let i = -nu; i <= nu; i++) for (let j = -nv; j <= nv; j++) {
+      if (Math.abs(i) !== nu && Math.abs(j) !== nv && (i + j) % 2) continue;
+      const [dx, dz] = turn(i / nu * hw, j / nv * hd, ry), px = x + dx, pz = z + dz;
+      if ((S.rwAt ? S.rwAt(px, pz) : S.r) - (gm < 16 ? 3 : 4) < Math.hypot(px - cx, pz - cz)) return 'wall';
+      if (gates.some((q) => Math.hypot(q.x - px, q.z - pz) < gm) || (canal && canalDist(canal, px, pz) < canal.w / 2 + 8)) return 'gate';
+      if (keep.some((k) => Math.hypot(px - k.x, pz - k.z) < k.r - 6)) return 'keep'; // (the lots themselves are kept clear by rectFits: a keep-out circle is wider than what it keeps)
+    }
+    return null;
+  };
+  const SIZES = (S.big === 3 ? [[4, 34, 28], [4, 30, 26]] : []).concat([[3, 28, 22], [3, 24, 18], [3, 22, 17], [2, 20, 15], [2, 18, 14], [2, 16, 12, 11]]);
+  for (const [NL, TW0, TD0, GM] of SIZES) for (let k = 0; k < 300 && !(GM && S.terraceLots?.length); k++) { // (the smallest only where no garden terrace can be raised instead)
+    const G = CK.grandGeo(NL, TW0, TD0), front = G.run + 2, mg = GM ? .6 : 1, hd = (TD0 + front) / 2 + mg, hw = TW0 / 2 + mg + .5;
+    const a = RG() * TAU, rw = S.rwA ? S.rwA(a) : S.r, d = S.plazaR + 6 + RG() * Math.max(1, rw - S.plazaR - 10), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+    const ry = squareTo(S, faceTo(x, z, cx, cz)) + (k % 4 === 3 ? HP : k % 4 === 2 ? -HP : 0), [ox, oz] = turn(0, front / 2, ry); // (its first flight towards the square, or along the street on the later tries)
+    if (clear(x + ox, z + oz, ry, hw, hd, GM)) continue;
+    if (!rectFits(ctx, x + ox, z + oz, ry, hw, hd, { road: 4, maxStep: k < 150 ? 4.5 : 7, step: 3, gap: .5 })) continue;
+    const y = Math.max(1.4, T.heightAt(x, z));
+    for (let u = -TW0 / 2 + 2; u <= TW0 / 2 - 2 + 1e-6; u += (TW0 - 4) / Math.ceil((TW0 - 4) / 5)) for (let v = -TD0 / 2 + 2; v <= TD0 / 2 + front + 1e-6; v += 5) { const [fx, fz] = turn(u, v, ry); T.addFlat(x + fx, z + fz, 5.5, 6, y); }
+    const st = GRAND_STYLE[S.id] || (S.style === 'city' ? 'marble' : 'stone');
+    S.grandTerrace = addLot(ctx, S, { type: 'grandTerrace', args: [NL, TW0, TD0, 1 + hashStr(S.id) % 5, st], x, z, y, ry, rad: Math.min(TW0, TD0) / 2, noPad: true, lampR: 22 });
+    grandDecks(x, z, ry, y, NL, TW0, TD0);
+    blockRect(ctx, x + ox, z + oz, ry, hw, hd); keep.push({ x: x + ox, z: z + oz, r: Math.max(hw, hd) });
+    T.addPave({ x: x + Math.sin(ry) * (TD0 / 2 + front + 2), z: z + Math.cos(ry) * (TD0 / 2 + front + 2), r: 4 });
+    Object.assign(S.grandTerrace, { n: NL, w: TW0, d: TD0, style: st, top: y + G.top });
+    return true;
+  }
+  return false;
+}
+// the garden terraces' decks (planCivic). In a city or town with no room left for a grand terrace of its own (most towns: the theatre, the
+// podium, the citadel and the garden terrace fill the ring inside the wall) its first garden terrace is raised into the grand one on the same
+// site and within the room it kept: three levels to 7.2 m (two on the smaller Delphi-size site) where it had three to 4.8 m
+function layTerraces(S, grand) {
+  const P = S.p, town = P.kind === 'city' || P.kind === 'town' || P.kind === 'home';
+  for (const [i, l] of (S.terraceLots || []).entries()) {
+    const [NL, TW0, TD0] = l.args;
+    if (!grand && town && i === 0) {
+      const n = TW0 >= 24 ? 3 : 2, st = GRAND_STYLE[S.id] || (S.style === 'city' ? 'marble' : 'stone');
+      l.type = 'grandTerrace'; l.args = [n, TW0, TD0, 1 + hashStr(S.id) % 5, st, false]; l.cost = CK.KIT_COST.grandTerrace; l.lampR = 22;
+      grandDecks(l.x, l.z, l.ry, l.y, n, TW0, TD0);
+      S.grandTerrace = Object.assign(l, { n, w: TW0, d: TD0, style: st, top: l.y + CK.grandGeo(n, TW0, TD0).top, raised: true });
+      continue;
+    }
+    terraceDecks(l.x, l.z, l.ry, l.y, NL, TW0, TD0);
+    (S.terraces ||= []).push({ x: l.x, z: l.z, ry: l.ry, y: l.y, n: NL, w: TW0, d: TD0 });
+  }
+}
 // stoas on the agora, a theatre (against the acropolis rock when there is one) and a great temple on a podium
 function planCivic(ctx, S, gates, canal, keep, tint) {
   const R = PR.rng(hashStr(S.id) + 93), cx = S.cx, cz = S.cz, P = S.plan;
@@ -1003,11 +1077,10 @@ function planCivic(ctx, S, gates, canal, keep, tint) {
     if (away(x, z, 16) || !rectFits(ctx, x + ox, z + oz, ry, TW0 / 2 + 2, TD0 / 2 + G.run / 2 + 2, { road: 4, maxStep: k < 130 ? 4.5 : 7, step: 3.5, gap: .5 })) continue; // (the steeper towns, Delphi, on the later tries)
     const y = Math.max(1.4, T.heightAt(x, z));
     for (const u of [-9, -3, 3, 9]) for (const v of [-6, 0, 6, 12]) { const [fx, fz] = turn(u, v, ry); T.addFlat(x + fx, z + fz, 6.5, 6, y); }
-    addLot(ctx, S, { type: 'terrace', args: [NL, TW0, TD0, 1 + (hashStr(S.id) + i) % 3], x, z, y, ry, rad: 15, noPad: true, lampR: 16 });
-    terraceDecks(x, z, ry, y, NL, TW0, TD0);
+    const lot = addLot(ctx, S, { type: 'terrace', args: [NL, TW0, TD0, 1 + (hashStr(S.id) + i) % 3], x, z, y, ry, rad: 15, noPad: true, lampR: 16 });
+    (S.terraceLots ||= []).push(lot); // (its decks are laid by layTerraces, once the grand terrace is planned: Roy 11.11)
     blockRect(ctx, x + ox, z + oz, ry, TW0 / 2 + 1.5, TD0 / 2 + G.run / 2 + 1.5); keep.push({ x, z, r: 16 });
     T.addPave({ x: x + Math.sin(ry) * (TD0 / 2 + G.run + 3), z: z + Math.cos(ry) * (TD0 / 2 + G.run + 3), r: 4 });
-    (S.terraces ||= []).push({ x, z, ry, y, n: NL, w: TW0, d: TD0 });
     break;
   }
   // statues of gods and heroes round the agora (cities and the bigger towns)

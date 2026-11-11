@@ -5,7 +5,7 @@
 //   2. rocks     every acropolis / citadel rock is climbed from the foot of its stair to the crown, tread by tread (no step above .45 m, her
 //                height following the treads), the crown's whole wall keeps her on it (a long random walk never drops her), the click-to-move
 //                planner + follower take her up the stair
-//   3. terraces  at least 8 towns have a terrace; each is climbed ring by ring to its top (y = n x 1.6 m over its pad); the planner takes her up
+//   3. terraces  at least 8 towns have a terrace (or the grand one it was raised into, Roy 11.11); each garden terrace is climbed ring by ring to its top (y = n x 1.6 m over its pad); the planner takes her up
 //   4. podiums   a podium's stair is climbed to its platform (3.2 m), the planner takes her there
 //   5. shops     (campaign) every trade keeper that is built wears the big shop front: a post over 5 m, a board over 2 m, a pennant, a lantern,
 //                a canopy for the keepers out in the open; the map still carries a mark for every trade of a town
@@ -68,7 +68,7 @@ if (want('orient') || want('rocks') || want('terraces') || want('podiums') || wa
       for (const S of g.poiTowns) {
         if (!S.ago) continue; const a = S.ago.a;
         for (const l of [...S.lots, ...S.high]) {
-          if (!['townTemple', 'podium', 'citadel', 'theatre', 'stoa', 'forge', 'acroRock', 'acropolis', 'terrace'].includes(l.type)) continue;
+          if (!['townTemple', 'podium', 'citadel', 'theatre', 'stoa', 'forge', 'acroRock', 'acropolis', 'terrace', 'grandTerrace'].includes(l.type)) continue;
           seen[l.type] = (seen[l.type] || 0) + 1;
           let d = (((l.ry + a) % HP) + HP) % HP; if (d > HP / 2) d -= HP;
           if (Math.abs(d) > .026) bad.push(S.id + ':' + l.type + ':' + Math.round(d * 57.3));
@@ -141,7 +141,10 @@ if (want('orient') || want('rocks') || want('terraces') || want('podiums') || wa
       }
       return out;
     });
-    ok('terraces: at least 8 terraces in at least 8 towns', r.length >= 8 && new Set(r.map((x) => x.id)).size >= 8, r.map((x) => x.id));
+    // (Roy 11.11, terraces88: where a town had no room for a grand terrace of its own, its first garden terrace was raised into it on the same
+    // site: those are climbed by tests/city_grand_terraces.mjs)
+    const raised = await ev(page, () => __g.poiTowns.filter((S) => S.grandTerrace?.raised).map((S) => S.id));
+    ok('terraces: at least 8 towns have a terrace (a garden terrace, or the grand terrace one was raised into)', r.length + raised.length >= 8 && new Set([...r.map((x) => x.id), ...raised]).size >= 8, { garden: r.map((x) => x.id), raised });
     for (const [i, x] of r.entries()) {
       ok(`terraces: ${x.id} #${i}: climbed ring by ring (each ring at its height)`, x.ok && x.rings.every((d) => Math.abs(d) < .06), x);
       ok(`terraces: ${x.id} #${i}: no step above .5 m`, x.maxStep <= .5, x.maxStep);

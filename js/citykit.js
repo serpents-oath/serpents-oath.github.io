@@ -401,6 +401,113 @@ function makeTerrace(n = 3, w = 30, d = 24, seed = 1) {
   return done(p);
 }
 
+// ================================================================== grand terraces
+// Roy 11.11: "in all the cities (not the small ones) make levels (terraces); I don't mind them being higher, with beautiful stairs, so you can
+// climb where you need if you want, even if it's just for beauty". A raised plaza of n levels in the city's own stone (marble, limestone, or
+// limestone with red Minoan columns at Knossos), each level 2.4 m over the one below (six .4 m treads, under the .45 m she may step up). The
+// flights wind round it, so it climbs high on the room a town has: the first up the front, the next up the left side of the level above,
+// then the right side, then the back. Each flight is wide, its sides a stepped stringer under a balustrade, an urn on the newel at its foot
+// and head; a balustrade (plinth, balusters, rail) runs round every level's edge, open where its flight arrives; cypresses in the corners;
+// on the crown a colonnade with a roof along the back and a brazier. grandGeo is the one set of numbers: the mesh, its colliders and the
+// walkable decks (poi.js grandDecks) all read it. Local frame: +z the front (the flight from the ground), levels as rectangles x0..x1, z0..z1.
+const GT_FACES = ['front', 'left', 'right', 'back'];
+export function grandGeo(n = 3, w = 24, d = 18) {
+  const nS = 6, SH = .4, TR = .5, rise = nS * SH, run = nS * TR, SW = 5.2, land = 3, side = 2.6, inset = run + land, lv = [], fl = [];
+  for (let k = 0; k < n; k++) {
+    const f = GT_FACES[k % 4], q = k ? lv[k - 1] : { x0: -w / 2 - side, x1: w / 2 + side, z0: -d / 2 - side, z1: d / 2 + side };
+    const L = { x0: q.x0 + (f === 'left' && k ? inset : side), x1: q.x1 - (f === 'right' ? inset : side), z0: q.z0 + (f === 'back' ? inset : side), z1: q.z1 - (f === 'front' && k ? inset : side), y: (k + 1) * rise, face: f };
+    lv.push(L);
+    const yb = k ? lv[k - 1].y : 0, mx = (L.x0 + L.x1) / 2, mz = (L.z0 + L.z1) / 2;
+    // the flight up to level k: its rectangle, and dir the way it climbs (a unit step in x or z, towards the level)
+    fl.push(f === 'front' ? { x0: mx - SW / 2, x1: mx + SW / 2, z0: L.z1, z1: L.z1 + run, dx: 0, dz: -1, yb, y: L.y, face: f }
+      : f === 'left' ? { x0: L.x0 - run, x1: L.x0, z0: mz - SW / 2, z1: mz + SW / 2, dx: 1, dz: 0, yb, y: L.y, face: f }
+      : f === 'right' ? { x0: L.x1, x1: L.x1 + run, z0: mz - SW / 2, z1: mz + SW / 2, dx: -1, dz: 0, yb, y: L.y, face: f }
+      : { x0: mx - SW / 2, x1: mx + SW / 2, z0: L.z0 - run, z1: L.z0, dx: 0, dz: 1, yb, y: L.y, face: f });
+  }
+  // the tread a point of flight F stands on (0 the lowest .. nS-1), from how far it is from the level's face
+  const tread = (F, x, z) => { const out = F.dx > 0 ? F.x1 - x : F.dx < 0 ? x - F.x0 : F.dz > 0 ? F.z1 - z : z - F.z0; return Math.min(nS - 1, Math.max(0, nS - 1 - Math.floor(out / TR))); };
+  return { n, w, d, nS, SH, TR, rise, run, SW, land, side, inset, lv, fl, tread, top: lv[n - 1].y };
+}
+export const GRAND_STYLE = {
+  marble: { body: ['#e6dfcd', '#ddd5c1', '#e9e3d3', '#e1dac8'], course: '#c7bca5', cornice: '#f2ede1', pave: '#efe9da', bal: '#f4efe4', tread: ['#ece6d6', '#e0d8c5'], col: P.marble, roof: P.marble2, urn: P.terra },
+  stone: { body: ['#c4b597', '#b9aa8b', '#cbbd9f', '#bfb092'], course: '#988a6d', cornice: '#ddd2b8', pave: '#d8ccb1', bal: '#e2d8c0', tread: ['#d3c7ab', '#c7ba9c'], col: '#e0d6bd', roof: '#cbbfa4', urn: P.terra },
+  minoan: { body: ['#d4c3a0', '#c9b893', '#dacaa8', '#cfbe9a'], course: '#9a3a2c', cornice: '#e6dabd', pave: '#e2d5b6', bal: '#ebe0c6', tread: ['#ddd0b1', '#d1c3a2'], col: '#a8322a', roof: '#2c2a30', urn: '#a8322a' },
+};
+function makeGrandTerrace(n = 3, w = 24, d = 18, seed = 1, style = 'marble', tubs = true) {
+  const p = np('grandTerrace'), r = p.root, G = grandGeo(n, w, d), { lv, fl, nS, SH, TR, SW } = G, C = GRAND_STYLE[style] || GRAND_STYLE.marble, NS = { noShadow: true }, e = .3;
+  void seed;
+  // a balustrade from (x0, z0) at height y0 to (x1, z1) at y1: plinth, balusters every ~.75 m, a rail at 1 m
+  const balustrade = (x0, z0, y0, x1, z1, y1 = y0) => {
+    const L = Math.hypot(x1 - x0, z1 - z0); if (L < .4) return;
+    beam(r, [x0, y0 + .12, z0], [x1, y1 + .12, z1], .5, .24, C.cornice, NS);
+    beam(r, [x0, y0 + .98, z0], [x1, y1 + .98, z1], .44, .16, C.bal, NS);
+    const k = Math.max(1, Math.round(L / .75));
+    for (let i = 1; i < k; i++) { const t = i / k; box(r, .17, .66, .17, C.bal, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + .57, z0 + (z1 - z0) * t, NS); }
+  };
+  const post = (x, y, z, h = 1.3) => box(r, .62, h, .62, C.cornice, x, y + h / 2, z);
+  const newel = (x, y, z, urn) => { box(r, .7, 1.25, .7, C.cornice, x, y + .62, z); box(r, .86, .14, .86, C.course, x, y + 1.3, z, NS); if (urn) amph(r, x, y + 1.37, z, 1.15, C.urn); };
+  // an edge of a level, walked from a to b along x (axis 'x', at z = c) or along z: a balustrade and its collider, with a gap [g0, g1] where its flight arrives
+  const edge = (y, axis, c, a, b, gap) => {
+    const segs = gap ? [[a, gap[0]], [gap[1], b]] : [[a, b]];
+    for (const [s0, s1] of segs) {
+      if (s1 - s0 < .4) continue;
+      if (axis === 'x') { balustrade(s0, c, y, s1, c); rect(p, (s0 + s1) / 2, c, (s1 - s0) / 2, e); } else { balustrade(c, s0, y, c, s1); rect(p, c, (s0 + s1) / 2, e, (s1 - s0) / 2); }
+    }
+  };
+  for (let k = 0; k < n; k++) {
+    const L = lv[k], F = fl[k], y = L.y, y0 = k ? lv[k - 1].y : -.8, W = L.x1 - L.x0, D = L.z1 - L.z0, mx = (L.x0 + L.x1) / 2, mz = (L.z0 + L.z1) / 2;
+    box(r, W, y - y0, D, C.body[k % 4], mx, (y + y0) / 2, mz);
+    for (let yy = y0 + .9; yy < y - .3; yy += .8) box(r, W + .05, .07, D + .05, C.course, mx, yy, mz, NS); // masonry courses
+    // the cornice a lip 3 cm over the deck, the paving 1.5 cm over the deck inside it (no two faces share a plane: no z-fighting)
+    box(r, W + .5, .3, D + .5, C.cornice, mx, y - .12, mz); box(r, W - .6, .05, D - .6, C.pave, mx, y - .01, mz, NS);
+    // the balustrade round the edge, open where the flight to this level arrives (its width and its stringers)
+    const x0 = L.x0 + e, x1 = L.x1 - e, z0 = L.z0 + e, z1 = L.z1 - e, gx = [F.x0 - .7, F.x1 + .7], gz = [F.z0 - .7, F.z1 + .7];
+    edge(y, 'x', z1, x0, x1, F.face === 'front' ? gx : null); edge(y, 'x', z0, x0, x1, F.face === 'back' ? gx : null);
+    edge(y, 'z', x0, z0, z1, F.face === 'left' ? gz : null); edge(y, 'z', x1, z0, z1, F.face === 'right' ? gz : null);
+    for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) post(px, y, pz);
+    // the flight: treads in two shades, a stepped stringer each side under a sloped balustrade, a newel at its foot and its head
+    const foot = F.yb - (k ? 0 : .8), along = F.dx !== 0; // (along: it climbs along x)
+    for (let i = 0; i < nS; i++) {
+      const top = F.yb + (i + 1) * SH, o = G.run - (i + .5) * TR; // (o: the tread's middle, out from the face)
+      const tx = along ? (F.dx > 0 ? F.x1 - o : F.x0 + o) : (F.x0 + F.x1) / 2, tz = along ? (F.z0 + F.z1) / 2 : (F.dz > 0 ? F.z1 - o : F.z0 + o);
+      box(r, along ? TR + .02 : SW, top - foot, along ? SW : TR + .02, C.tread[i % 2], tx, (top + foot) / 2, tz);
+      for (const s of [-1, 1]) { const sx = along ? tx : (s < 0 ? F.x0 - .3 : F.x1 + .3), sz = along ? (s < 0 ? F.z0 - .3 : F.z1 + .3) : tz; box(r, along ? TR + .02 : .6, top + .3 - foot, along ? .6 : TR + .02, C.cornice, sx, (top + .3 + foot) / 2, sz); }
+    }
+    for (const s of [-1, 1]) {
+      // the stringer's line: from its outer end (the foot) to the face (the head)
+      const [ax, az, bx, bz] = along ? (() => { const zz = s < 0 ? F.z0 - .3 : F.z1 + .3, fx = F.dx > 0 ? F.x0 : F.x1, hx = F.dx > 0 ? F.x1 : F.x0; return [fx, zz, hx, zz]; })()
+        : (() => { const xx = s < 0 ? F.x0 - .3 : F.x1 + .3, fz = F.dz > 0 ? F.z0 : F.z1, hz = F.dz > 0 ? F.z1 : F.z0; return [xx, fz, xx, hz]; })();
+      const ux = Math.sign(bx - ax), uz = Math.sign(bz - az);
+      balustrade(ax + ux * .35, az + uz * .35, F.yb + SH + .3, bx - ux * .3, bz - uz * .3, y + .3);
+      newel(ax + ux * .25, F.yb, az + uz * .25, true); newel(bx + ux * .05, y, bz + uz * .05, k === n - 1); // (the foot's newel on the stringer, not past its end)
+      circ(p, bx + ux * .05, bz + uz * .05, .45);
+      rect(p, (ax + bx) / 2, (az + bz) / 2, along ? G.run / 2 + .1 : .32, along ? .32 : G.run / 2 + .1);
+    }
+    // cypresses in the corners of the level below, clear of its flights and walks (only where the strip is wide enough)
+    if (k > 0) {
+      const B = lv[k - 1];
+      for (const [cx, cz] of [[B.x0 + 1, B.z0 + 1], [B.x1 - 1, B.z0 + 1]]) {
+        if (cx > L.x0 - 3.5 && cx < L.x1 + 3.5 && cz > L.z0 - 3.5 && cz < L.z1 + 3.5) continue; // (both walks by the corner 3.5 m wide or more)
+        if (fl.some((Q) => cx > Q.x0 - 1.4 && cx < Q.x1 + 1.4 && cz > Q.z0 - 1.4 && cz < Q.z1 + 1.4)) continue;
+        box(r, .9, .5, .9, C.course, cx, B.y + .25, cz); cone(r, .5, 2.6, P.leaf2, cx, B.y + 1.8, cz, 6); circ(p, cx, cz, .55);
+      }
+    }
+  }
+  // two cypresses in tubs on the ground either side of the first flight
+  if (tubs) for (const sx of [-1, 1]) { const cx = sx * (SW / 2 + 2.4), cz = lv[0].z1 + 1.3; box(r, 1, .55, 1, C.course, cx, .27, cz); cone(r, .55, 3, P.leaf2, cx, 2, cz, 6); circ(p, cx, cz, .6); }
+  // the crown: a colonnade with a roof along the back, a brazier and two benches in front of it
+  const T = lv[n - 1], cy = T.y, W = T.x1 - T.x0, mx = (T.x0 + T.x1) / 2, cz = T.z0 + 1.5, nc = Math.max(3, Math.min(8, Math.floor((W - 3) / 2.4) + 1)), span = (nc - 1) * 2.4;
+  box(r, span + 1.4, .3, 2.2, C.cornice, mx, cy + .15, cz, NS);
+  for (let i = 0; i < nc; i++) { const x = mx - span / 2 + i * 2.4; column(r, x, cz, cy + .3, 4.2, .32, C.col); circ(p, x, cz, .42); }
+  box(r, span + 1.6, .55, 1.9, C.roof, mx, cy + 4.95, cz); box(r, span + 1.2, .45, 1.6, P.terra, mx, cy + 5.45, cz); box(r, span + .4, .4, .9, P.terra, mx, cy + 5.85, cz);
+  const fz = Math.min(cz + 3.4, (T.z0 + T.z1) / 2 + 1);
+  tcyl(r, .45, .6, .8, P.bronze2, mx, cy + .4, fz, 8); box(r, 1, .12, 1, P.bronze, mx, cy + .84, fz, NS);
+  const fire = ball(r, .36, '#ffb02e', mx, cy + 1.25, fz, 0, { basic: true, noShadow: true }); fire.userData.light = true;
+  p.light = fire; p.lightColor = '#ffb35a'; p.flames = true; circ(p, mx, fz, .55);
+  for (const sx of [-1, 1]) { const bxx = mx + sx * Math.min(W / 2 - 2, span / 2 - .6); box(r, 1.8, .45, .55, C.cornice, bxx, cy + .22, cz + 1.6); rect(p, bxx, cz + 1.6, .9, .3); }
+  return done(p);
+}
+
 // ================================================================== shop fronts
 // Roy (city53): "all shops must be much more visible". A shop's own landmark, built round the keeper's post (local +z: the way the keeper
 // faces): a tall post with a big board hanging from an arm (the trade's own icon, both faces), a pennant in the trade's colour, a lantern
@@ -596,11 +703,11 @@ export const KIT = {
   pier: makePier, mole: makeMole, trireme: makeTrireme, merchantShip: makeMerchantShip, fishingBoat: makeFishingBoat, warehouse: makeWarehouse,
   crane: makeCrane, nets: makeNets, goods: makeGoods, awning: makeAwning, shipShed: makeShipShed, acroRock: makeAcroRock, podium: makePodium,
   theatre: makeTheatre, stoa: makeStoa, threshing: makeThreshing, haystack: makeHaystack, fieldWall: makeFieldWall, herm: makeHerm,
-  insula: makeInsula, planter: makePlanter, terrace: makeTerrace,
+  insula: makeInsula, planter: makePlanter, terrace: makeTerrace, grandTerrace: makeGrandTerrace,
 };
 // first-build cost (ms, rough) for poi.js's feature budget
 export const KIT_COST = { insula: 1.2, planter: .3, helios: 4, pier: 1, mole: 1.5, trireme: 4, merchantShip: 3, fishingBoat: 1, warehouse: 1.5, crane: 1, nets: .8, goods: .8, awning: .8,
-  shipShed: 3, acroRock: 8, podium: 1, terrace: 3, theatre: 8, stoa: 3, threshing: 1, haystack: .6, fieldWall: .6, herm: .5 };
+  shipShed: 3, acroRock: 8, podium: 1, terrace: 3, grandTerrace: 10, theatre: 8, stoa: 3, threshing: 1, haystack: .6, fieldWall: .6, herm: .5 };
 
 // ================================================================== instanced planting
 // trees: [{k: 'olive'|'cypress'|'oak'|'stonepine'|'fruit'|'bush'|'vine', x, z, y?, s?, ry?}] -> a feature build
