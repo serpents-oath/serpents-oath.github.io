@@ -149,7 +149,7 @@ Before any call, the page itself refuses when the leader is outside the circle (
 ## 4. Rewards
 
 - **Personal loot, once per eligible player.** At `done`, eligible means: entered, not left before the kill (or left less than `grace_s` = 120 s before), and heard from within the grace. **Dead or alive** does not matter; a wipe-and-retry party is still one party. The roll is per member (its own row and seed).
-- **No daily cap**, as the brief asks. Re-running is allowed; each completed instance pays once per member.
+- ~~**No daily cap**, as the brief asks.~~ Roy 11.11 (security, `20261211140000_reward_budgets.sql`): at most 4 rewarded runs of one dungeon per character in any hour and 12 in any 24 hours (`online_config 'dungeons'.reward_cap`); past them `dungeon_claim` answers `REWARD_CAP`. Re-running is allowed; each completed instance pays once per member.
 - **The flow:**
   1. `dungeon_claim` rolls the reward on the first call. It is the same row ever after (`fresh: false`).
   2. The page applies it: EXP, drachmas (paid net of the online ×1.5, so the satchel gets exactly the roll), 3 × `potion_hp3`, 2 × `relic`, and one piece of gear made by `dropItem(30, grade, seeded(seed))`, so the same piece on every retry.

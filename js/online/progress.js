@@ -12,6 +12,9 @@
 //     every report, with one id for this page load; the server adds the difference to characters.drachma (its bucket may
 //     hold part of a gain back for later: drachma_held). The answer carries the server's purse, so what the server itself
 //     took or gave meanwhile (guild_create's 500) reaches the hero's purse here.
+//   * Roy 11.11 (20261211140000_reward_budgets.sql): the server also keeps an hour's and a day's budget of EXP and drachmas per
+//     character, far above any honest pace; past it the answer's level / EXP / purse are what it kept (exp_rejected,
+//     drachma_rejected say how much it refused) and the purse here follows it as above.
 // g.onlineProgress: { report(), levelUp(), flush(), sync(), last, refused, sent }.
 const EVERY = 60000;    // ms: a report while she plays, even with no save or level-up
 const MIN_GAP = 10000;  // ms: reports that come with saves at most this often (a level-up never waits)

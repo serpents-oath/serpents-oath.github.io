@@ -17,6 +17,12 @@ anon, leaked-password protection off). Nothing was run against the live database
 standalone file `/mnt/project-files/serpents-oath/upload-next-sql/logic92.sql`). No RPC signature changed; the game client
 needs no change. Test: `tests/security_sql.mjs`.
 
+**Second pass (Roy 11.11, branch `logic94`: "Do whatever is needed so we are protected"):** the findings left open (#1, #6,
+#7, #12, #14, #15), in `server/supabase/migrations/20261211140000_reward_budgets.sql` (also in `setup.sql` and as
+`/mnt/project-files/serpents-oath/upload-next-sql/logic94.sql`; run it after `logic92.sql`). No RPC signature changed; the
+page changed only where it must (the dungeon's REWARD_CAP message, the EXP potion tells the server before it saves, the
+GMs' `/confirm`). Test: `tests/reward_budget_sql.mjs`.
+
 ## What is solid (keep it)
 - **Tables.** Every table in `public` has RLS. Clients can only SELECT their own `profiles` / `characters` /
   `character_skills` rows and the forum categories, and UPDATE only `profiles.gender` (a column grant). Social, party, guild,
@@ -42,39 +48,72 @@ needs no change. Test: `tests/security_sql.mjs`.
 
 | # | Severity | Finding | Status |
 |---|---|---|---|
-| 1 | High | Inventory, EXP, drachma and quest state are client-authored | Not fixed (design); one loophole closed (#4) |
+| 1 | High | Inventory, EXP, drachma and quest state are client-authored | **Bounded** (logic94: hard per-character budgets; still client-authored inside them) |
 | 2 | Medium | Dungeon satchel grants (incl. drachmas) claimable by any character | **Fixed** |
 | 3 | Medium | 17 SECURITY DEFINER functions open to anon, incl. forum writers | **Fixed** (12 stay, by design) |
 | 4 | Medium | Save-check item/kit allowance renewed on every save | **Fixed** (bucket) |
 | 5 | Medium | `login_email`: one machine could lock the sign-in fallback for everybody | **Fixed** (per-address limit) |
-| 6 | Medium | Dungeon rewards can be farmed by a modified client | Not fixed (needs Roy's numbers) |
-| 7 | Medium | `job_refund` pays for skills named in the client's saved kit | Not fixed (needs Roy's decision) |
+| 6 | Medium | Dungeon rewards can be farmed by a modified client | **Fixed** (logic94: 4 an hour, 12 a day per dungeon) |
+| 7 | Medium | `job_refund` pays for skills named in the client's saved kit | **Fixed for new characters** (logic94: server records; older ones as before) |
 | 8 | Low | Anonymous bug reports could fill the hourly cap for everyone | **Fixed** |
 | 9 | Low | `cave_kills_add`: one account could empty every cave for a cycle | **Fixed** (rate limit) |
 | 10 | Low | `rt_nudge` flood to any player | **Fixed** (rate limit) |
 | 11 | Low | Client address taken from a forgeable header | **Fixed** (cf-connecting-ip first) |
-| 12 | Low | Witness-based automatic bans can be steered by 3 colluding accounts | Not fixed (policy) |
+| 12 | Low | Witness-based automatic bans can be steered by 3 colluding accounts | **Fixed** (logic94: alerts; a GM confirms) |
 | 13 | Low | Usernames (the sign-in name) are public: `username_status`, `forum_user`, forum posts | Not fixed (by design) |
-| 14 | Low | `exp_potion_boost` does not check a potion was drunk | Not fixed (part of #1) |
-| 15 | Low | `dungeon_ack` accepts a gear id without a level | Not fixed |
+| 14 | Low | `exp_potion_boost` does not check a potion was drunk | **Fixed** (logic94: a potion taken from the saved satchel) |
+| 15 | Low | `dungeon_ack` accepts a gear id without a level | **Fixed** (logic94) |
 | 16 | Low | `hercules_attest` writes a row per call, no rate limit | Not fixed (hercules91's area) |
 | 17 | Info | Live database has functions outside the repo (`companion_*`, schema `companion`) | Not reviewable here |
 
-### 1. High: the client is the authority for inventory, EXP, drachma and quest progress (not fixed)
+### 1. High: the client is the authority for inventory, EXP, drachma and quest progress (BOUNDED, logic94)
 `save_character_world` stores the client's world (items, gear, quests, flags, position) after removing the server-owned
 fields; `report_progress` accepts the level, EXP and purse the client reports, bounded by per-character token buckets
 (`private.progress_rate/cap`, `drachma_rate/cap`: e.g. level 1: 680 EXP/s and 171 drachma/s; level 100: 3,650 EXP/s and
 920 drachma/s). Shop sales are computed in the page (`js/shops.js`). The anticheat (`ac_check_save`, `ac_flag`, rules)
-detects and flags, it does not decide. Consequences for a modified client: fast levelling inside the buckets (level 60 in
-well under an hour), minted drachma inside the bucket, items added to the saved world up to the save-check allowance with
-at most an alert, quest completion (and with it `job_advance`'s quest gate) by editing `world.quests`. Minted coins and items
-then move by trade and bank.
-**Why not fixed here:** the real fix is server-owned grants (kills, loot, shop sales and quest steps validated by the server),
-which is a redesign of the online economy, and tightening the buckets changes how fast honest players progress (Roy's
-pacing); both need Roy's decision and real play telemetry. What this branch does: closes the "every save gets the whole
-allowance again" loophole (#4) and the grant theft (#2). Recommended next steps, in order: (a) measure honest EXP/drachma per
-minute per level from `private.ac_exp_log` / `character_progress` and cut the buckets to that x 2; (b) a server `shop_sell`;
-(c) server-side kill credit from the shared-monster owner.
+detects and flags, it does not decide. Consequences for a modified client (before logic94): level 60 in ~25 minutes, minted
+drachma inside the bucket, items added to the saved world up to the save-check allowance with at most an alert, quest
+completion (and with it `job_advance`'s quest gate) by editing `world.quests`. Minted coins and items then move by trade
+and bank.
+
+**What logic94 did: hard rolling budgets per character** (`20261211140000_reward_budgets.sql`), on top of the old buckets:
+- `private.reward_ledger` records every EXP and drachma gain the server accepted, and every reward the server paid out
+  itself (a dungeon's EXP x3 and coins, so they never use up a budget). A report may add only what is left of the **hour's
+  budget** and of the **day's** (10 x the hour's), at her current level. Past it the rest of that gain is refused (her
+  level / EXP go as far as the budget reaches; the purse grows by the budget, the excess is dropped, not held), the answer
+  carries `exp_rejected` / `drachma_rejected`, the page follows the server's numbers (as with every report), and the GMs
+  get an alert (`exp_budget` / `drachma_budget`, medium, never a ban). GMs / ADMINs are not budgeted.
+- **The numbers** (`online_config 'anticheat'`, tunable without SQL changes):
+
+  | budget an hour | formula (x = level + `rw_ahead` 5) | level 1 | level 30 | level 60 | level 100 |
+  |---|---|---|---|---|---|
+  | EXP | `rw_exp_kills_h` 4,800 x (10 + 6x) + `rw_exp_need_h` 12 x need(x) | 234 k | 1.59 M | 4.75 M | 13.2 M |
+  | drachmas | `rw_dr_kills_h` 6,000 x (2 + 1.2x) + `rw_dr_sales_h` 30 x drachmaPrice(x) | 61 k | 307 k | 586 k | 996 k |
+
+  **How they relate to the honest maximum** (the game's own tables: `js/pacing.js`, `js/rpg.js lootFor`, `js/drops.js`,
+  PROGRESSION.md): the game is built for ~300 kills an hour (level 100 in ~170 hours of hunting, `tests/pacing_sim.mjs`).
+  The test counts a "fastest honest hour" with everything stacked at once: 1,000 kills an hour of monsters 5 levels over her
+  (3x the design pace) x EXP_RATE .7 x potion 2 x night 1.3 x kill growth 1.4 x gear 1.2 x low-level 1.2, plus two of the
+  richest quests (effort 2, x1.5 online, potion, gear) in the same hour. That hour is at most **0.85** of the EXP budget at
+  any level (worst at level 1), and its drachmas (1,000 kills' coins x1.5 online x1.5 elites/luck + 30 sales of
+  level-(L+5) pieces) at most **0.43** of the drachma budget. The anticheat's existing `exp_rate` alert (4,800 on-level kills
+  + 6 bars an hour) sits under the EXP budget, so a GM hears of a fast character before anything is cut.
+  **What a forged client can still do:** take the whole budget every hour: level 60 in ~1.2 hours of real time (was ~25
+  minutes), level 100 in ~3 hours (was ~2), at most 10 such hours a day; it is flagged on the way.
+- **Items and kit:** the save's per-character buckets (items 3,000 + 10/s up to 12,000 units; weapons/gear 60 + 0.5/s up to
+  510 pieces, 20261211130000) now **cut**: what a save adds past them is taken back out of the stored world (a stack back to
+  what fits; extra pieces off, the last ids first, a removed piece in her hand / worn goes back to what the previous save had)
+  and `item_budget` / `kit_budget` (medium) alerts the GMs. The single-save checks and their severities are as before.
+- **What the server owns outright:** dungeon rewards (rolled, granted, capped: #6), job advancement (`job_advance` writes the
+  job, tier and level itself), the job refund (#7), the Water of Lethe, trades and the bank, the EXP potion window (#14).
+- **Not owned by the server (by architecture), and why:** quest completion rewards and shop sales/purchases. Quest
+  objectives and rewards live in the page (`js/quests.js`, ~1,800 lines of per-quest data; the BETA ONLINE quests in
+  `js/online/jobquests.js`), and the inventory a sale takes from is the page's world, so a server `quest_complete` or
+  `shop_sell` would still have to trust the page that the quest was done or the item owned; the budgets above bound both
+  (a quest's EXP and coins, a sale's coins). Next steps if Roy wants more: (a) measure honest EXP/drachma per hour from
+  `private.reward_ledger` and lower `rw_*` to ~2x the real top; (b) server-side kill credit from the shared-monster owner
+  (`authority.js`), which would let the EXP budget shrink to the kills the server saw; (c) a server quest table (generated
+  from `js/quests.js`, like `private.job_quest`) with a once-per-character `quest_complete` that pays the quest's EXP / coins.
 
 ### 2. Medium: a dungeon reward could be claimed by another character (FIXED)
 `dungeon_ack` records the reward as `private.admin_grants` rows (items, gear, drachmas) for the winner's character.
@@ -116,20 +155,25 @@ It does not leak an address to anyone without the password. Accounts made in the
 (`username@<domain>`), i.e. directly at Supabase Auth: their brute-force protection is Auth's own rate limits and password
 rules (see the settings list).
 
-### 6. Medium: dungeon rewards can be farmed (not fixed)
+### 6. Medium: dungeon rewards can be farmed (FIXED, logic94)
 `dungeon_beat` lets the stage step by one per call with no time between steps, `dungeon_boss('start')` works from any stage,
-and `dungeon_hit`'s plausibility bucket allows a solo kill in about `boss_hp / rate` seconds (a few minutes). The reward
-(EXP, drachmas paid through a grant, items, a gear piece) is then rolled by the server. A modified client can repeat a
-dungeon every few minutes. **Not fixed:** a minimum time per stage, a boss gate on the last stage, or a cap of rewards per
-character per hour all change how dungeons feel; Roy should pick the numbers (the server log `private.dungeon_log` has the
-real stage times to base them on).
+and `dungeon_hit`'s plausibility bucket allows a solo kill in about `boss_hp / rate` seconds. A modified client could repeat a
+dungeon every few minutes. **Fix:** `dungeon_claim` pays at most `reward_cap.hour` (**4**) rewarded runs of one dungeon per
+character in any hour and `reward_cap.day` (**12**) in any 24 hours (`online_config 'dungeons'`, tunable); past that it
+answers `REWARD_CAP` and rolls nothing (the page says "You have had the most rewards this dungeon gives for now"). Another
+dungeon still pays. Why 4 / 12: a run is ~10-15 minutes at the fastest (the stages plus a boss calibrated to ~7 minutes for a
+full party, `ref_party` / `target_s`), so 4 an hour is about the fastest an honest party goes; 12 a day is three full hours
+of one dungeon. GMs / ADMINs are not capped. The design's "no daily cap" (Documentation/dungeons/DESIGN.md) is replaced by
+this one at Roy's request. Each reward the server rolls is also written to the reward ledger (#1) as paid by the server.
 
-### 7. Medium: `job_refund` trusts the saved kit (not fixed)
-The one-time "priest pays back skills of other jobs" (spec 17.4, for characters made before jobs) pays for every priced skill
-found in the client-saved `world.hero.jobKit`. Skills whose source is `oath` / `hall` are always kept by `job_kit_clean`, so a
-modified client can name those of jobs it never took and be paid their campaign price once per character. Bounded (once a
-character, by her level), smaller than #1's drachma bucket. **Recommended:** once Roy confirms all pre-jobs beta characters
-were refunded, refuse it for characters created after the jobs launch (a one-line date check).
+### 7. Medium: `job_refund` trusts the saved kit (FIXED for new characters, logic94)
+The one-time "priest pays back skills of other jobs" (spec 17.4, for characters made before jobs) paid for every priced skill
+found in the client-saved `world.hero.jobKit`. **Fix:** the migration stores a cutoff (`online_config 'job_refund_cutoff'`,
+the moment it first ran). A character made after it is paid back only skills the server itself sold her
+(`private.job_skill_learnt`, source `learn`, a fee), and at most the fee she paid. Characters made before it are the
+pre-jobs beta characters the refund exists for; the server has no record of what they bought in the page then (those
+purchases were never sent to it), so they keep the old rule (once per character, bounded by the price table and their
+level). Residual: an old character that has not taken its refund yet can still name job skills it never bought, once.
 
 ### 8. Low: anonymous bug reports could block everyone's reports (FIXED)
 `submit_bug_report` (anon, for the campaign) limited a signed-out sender by its fingerprint, which the caller makes up, and
@@ -151,21 +195,28 @@ networks" check relied on it. **Fix:** `private.req_ip()` takes Cloudflare's `cf
 the old header; used by the witness check, `login_email` and bug reports. (If the live project does not forward
 `cf-connecting-ip`, the behaviour is as before: UNVERIFIED on live.)
 
-### 12. Low: witness bans (not fixed)
-`ac_witness('vacuum')` bans when 3 independent witnesses (accounts 48 h old, level 10+, other party, other address) agree and
-the target's own EXP rate is high. Three cooperating accounts can still frame a fast but honest player. Recommended: set the
-witness kinds to `alert` in the anticheat rules (`online_config` 'anticheat', `ban_on` rules) so a GM confirms; Roy's policy.
+### 12. Low: witness bans (FIXED, logic94)
+`ac_witness('vacuum')` banned when 3 independent witnesses agreed and the target's EXP rate was high; three cooperating
+accounts could frame a fast but honest player. **Fix:** `private.ac_action` never turns a witness flag into a ban (whatever
+the rules table says), the table's `vacuum` is `alert` and `witness_ban_kinds` is empty. The GMs get the alert; a GM confirms
+with `admin_anticheat_confirm(flag id)` (chat: `/flags` now shows each flag's `#id`, then `/confirm <id>`), which writes a
+`cheat` review and bans the account as the automatic ban did (until `/unban`, or `ban_minutes`).
 
 ### 13. Low: usernames are public (not fixed, by design)
 `username_status` (sign-up form) and `forum_user` / forum posts show account usernames, which are also the sign-in name.
 Combined with Auth's per-address limits this is the normal exposure of any sign-up form. Strong passwords and leaked-password
 protection (settings list) are the mitigation.
 
-### 14-17. Low / Info (not fixed)
-- `exp_potion_boost` grants the doubled-EXP window (up to 4 h a day) without seeing a potion used: the inventory is the
-  client's anyway (#1); the daily budget bounds it.
-- `dungeon_ack` accepts a gear id whose level cannot be read (named catalog pieces have none), so the anticheat counts any
-  such id as granted once. Low impact (one piece per reward, only affects flagging).
+### 14-17. Low / Info
+- `exp_potion_boost` (**FIXED**, logic94): new doubled time needs an EXP potion in the satchel the server keeps
+  (`characters.world`), and the server takes one out per 30 minutes granted (no rev change: the page took it from its own
+  satchel already, and now tells the server before it saves). Telling the server again about a window already running (a
+  reload, within 2 minutes of the server's clock) costs nothing. No potion: `refused: NO_POTION`, no doubled time. The 4-hour
+  daily budget stays.
+- `dungeon_ack` (**FIXED**, logic94): the gear id must have a level the server can read (`private.item_base_level`, every
+  catalog base and named piece with its first level, generated by `tools/item_base_levels.mjs` from `js/catalog.js` /
+  `js/weapons.js`; a catalog id at its base's own level has no `@L`), within the roll's level (-8 / +2), within the dungeon's
+  loot-table levels (+-2), and of the roll's grade.
 - `hercules_attest` inserts a row per call (pruned by age only). Belongs to the HERCULES stream; suggest a per-account rate.
 - The live project has functions and a `companion` schema not in this repo (`companion_*`). They are not anon-executable
   (advisor) and #3's loop covers them for anon. They could not be reviewed; their source should be added to the repo.
@@ -179,7 +230,8 @@ protection (settings list) are the mitigation.
    brute-force guard for accounts made in the game); consider **CAPTCHA** (Auth > Attack Protection: hCaptcha or Turnstile)
    for sign-up and sign-in.
 3. Authentication > Sessions: optionally a session time-box / inactivity timeout.
-4. Run `upload-next-sql/logic92.sql` (this branch's migration) in the SQL Editor after the earlier pending ones.
+4. Run `upload-next-sql/logic92.sql` in the SQL Editor after the earlier pending ones, then `upload-next-sql/logic94.sql`
+   (the reward budgets).
 5. API settings: keep the `service_role` / secret key out of every client (it is only in the Edge Function secrets);
    rotate it if it was ever pasted anywhere else.
 
@@ -194,3 +246,9 @@ protection (settings list) are the mitigation.
 writers signed-in only, migration re-runnable, `login_email` per-address limit (and the forged header ignored), anonymous bug
 report per-address limit, satchel grant ownership vs a GM's ground drop, the save bucket (5 quick saves of 2,500 units: alert,
 no ban, the save kept), `cave_kills_add` cap.
+`tests/reward_budget_sql.mjs` (logic94): the item level table is the game's; the fastest honest hour is under both hour
+budgets at every level; an hour of honest-sized reports is never cut; reports past the EXP budget are cut to it (alert, no
+ban), a server payout makes room, the budget comes back after an hour, an ADMIN is not budgeted; drachmas past the budget
+are dropped, owed dungeon coins never; a save past the item / kit bucket keeps what fits; the 5th rewarded run of a dungeon in
+an hour is REWARD_CAP; dungeon_ack's level / grade / loot-table checks; job_refund before and after the cutoff; a witness
+'ban' only alerts and a GM confirms; the EXP potion is taken from the saved satchel.

@@ -14,7 +14,7 @@
 //   notice js/online/acnotice.js in node: the he/en/es lines, a friendly name per server kind, the listeners.
 //   vac    js/online/vacwatch.js in node: the watching page's mob-vacuum rule (reports a runner pulling, never a bystander).
 //   rules  (in sql; 20261110180000_anticheat_rules.sql) /drop grants never ban, carried over-level never, worn over-level bans,
-//          the vacuum bans at 3 independent witnesses + the EXP bar and not below, GM settings refuse the API, the rules table.
+//          the vacuum alerts (since Roy 11.11 a GM confirms: no witness ban) at 3 independent witnesses + the EXP bar and not below, GM settings refuse the API, the rules table.
 //   node tests/anticheat.mjs [sql|notice|vac|lists]     Env: PORT (default 9766), PG_DB (default anticheat), PG_USER / PG_PORT (tests/sql/pg.mjs)
 // Prints one line per check and "ANTICHEAT: n passed, m failed"; exits 1 on any failure.
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
@@ -38,7 +38,7 @@ if (want('sql')) {
   else {
     const pg = await startPg({ db: process.env.PG_DB || 'anticheat' });
     const J = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
-    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES, FORUM, CHAT FILTER, ROLES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_forum\.sql$|_chat_filter\.sql$|_character_roles\.sql$|_staff\.sql$|_bank_lease\.sql$|_invite_codes\.sql$|_who_jobs\.sql$|_potions\.sql$|_bank_companion\.sql$|_quest_exp_low_boost\.sql$/.test(f)), pg.files.slice(-4));
+    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (the later migrations after them, in name order)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => f > RULES), pg.files.slice(-4));
     ok('sql policy: the config holds the defaults (ban_on rules, a rules table, no time limit, broadcast, email to the game\'s address)',
       pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'rules'
       && pg.one(`select value -> 'rules' ->> 'equip_level' from private.online_config where key = 'anticheat'`) === 'ban'
@@ -101,8 +101,10 @@ if (want('sql')) {
       && JSON.stringify(world(t).hero.items) === '{"potion_hp":2}', world(t).hero.items);
     ok('sql save: one critical flag -> not kicked yet', pg.one(`select private.ac_kicked_uid('${u3}')`) === 'f');
     ok('sql save: the same kind again inside the throttle window -> not written again', (save(t, u3, hero({ potion_hp: 2, wool: -1 })), flags(t, 'item_count').length === 1));
-    ok('sql save: 2,000,000 of one item -> cut to 959,904; +2M units at once -> item_rate critical -> the account is KICKED',
-      save(t, u3, hero({ potion_hp: 2, wolf_pelt: 2000000 })) === 'NO_ERROR' && world(t).hero.items.wolf_pelt === 959904
+    // (Roy 11.11, 20261211140000_reward_budgets.sql: what is past the save's item bucket is cut too, so the stack keeps at most
+    // the bucket's 12,000 units)
+    ok('sql save: 2,000,000 of one item -> cut (959,904 cap, then the item bucket: <= 12,000 kept); +2M units at once -> item_rate critical -> the account is KICKED',
+      save(t, u3, hero({ potion_hp: 2, wolf_pelt: 2000000 })) === 'NO_ERROR' && world(t).hero.items.wolf_pelt <= 12000
       && JSON.stringify(flags(t, 'item_rate')) === '["critical"]' && pg.one(`select private.ac_kicked_uid('${u3}')`) === 't', flags(t));
     ok('sql kick: rt_hello -> KICKED; out of the world; chat muted (MUTED); an auto_kick info row', pg.err(`select public.rt_hello('${t}', '${key(1)}')`, u3) === 'KICKED'
       && +pg.one(`select count(*) from private.rt_active where account_id = '${u3}'`) === 0
@@ -159,7 +161,8 @@ if (want('sql')) {
     const r1 = dr(3000, 0);
     ok('sql progress: an honest windfall (3,000 drachmas) -> taken, nothing held, no flag', r1.drachma === 3000 && r1.drachma_held === 0 && nflags(e) === 1);
     const r2 = dr(3000 + 100000000, r1.drachma);
-    ok('sql progress: a forged purse (+100,000,000) -> held back as before, drachma_held (high)', r2.drachma_held > 99000000 && JSON.stringify(flags(e, 'drachma_held')) === '["high"]', r2);
+    // (Roy 11.11, 20261211140000_reward_budgets.sql: past the character's hour budget a purse jump is dropped, not held: an alert)
+    ok('sql progress: a forged purse (+100,000,000) -> dropped past the drachma budget (drachma_rejected), drachma_budget (medium)', r2.drachma_rejected > 99000000 && r2.drachma_held < 1000000 && JSON.stringify(flags(e, 'drachma_budget')) === '["medium"]', r2);
 
     // ---- movement: what other players saw
     const u6 = user('argos_eye'), w1 = mk(u6, 'Panoptes'), u7 = user('lynkeus'), w2 = mk(u7, 'Lynkeus');
@@ -373,8 +376,9 @@ if (want('sql')) {
     pg.q(`insert into private.ac_exp_log (character_id, gain) values ('${th}', 38000)`);
     ok('sql rules vacuum: 3 witnesses and EXP just under the bar (38,000 of 39,000) -> no ban', vac(W[5], 12, 4, '7.7.7.7') === 'noted' && flags(th, 'vacuum').length === 0 && !banned(ut));
     pg.q(`insert into private.ac_exp_log (character_id, gain) values ('${th}', 4000)`);
-    ok('sql rules vacuum: 3+ independent witnesses AND EXP over the bar -> vacuum (high) -> BANNED, broadcast', vac(W[6], 12, 4, '8.8.8.8') === 'noted'
-      && JSON.stringify(flags(th, 'vacuum')) === '["high"]' && banned(ut) && sent('chat:global', 'ac_ban').some((m) => m.n === 'Thoas' && m.k === 'vacuum')
+    // (Roy 11.11, 20261211140000_reward_budgets.sql: witnesses never ban; the GMs are alerted and one confirms: admin_anticheat_confirm)
+    ok('sql rules vacuum: 3+ independent witnesses AND EXP over the bar -> vacuum (high) -> an alert to the GMs, NOT banned', vac(W[6], 12, 4, '8.8.8.8') === 'noted'
+      && JSON.stringify(flags(th, 'vacuum')) === '["high"]' && !banned(ut) && !sent('chat:global', 'ac_ban').some((m) => m.n === 'Thoas' && m.k === 'vacuum')
       && JSON.parse(pg.one(`select detail::text from private.anticheat_flags where character_id = '${th}' and kind = 'vacuum'`)).witnesses >= 3);
 
     // the EXP log and exp_rate (an alert only)
@@ -424,9 +428,9 @@ if (want('sql')) {
     ok('sql rules table: client_devtools set to "ban" -> still only an alert (a client report never bans)', (pg.q(`select public.ac_client_report('devtools')`, uc), !banned(uc) && nalerts(uc) === 1));
     save(kc, uc, hero({}));
     ok('sql rules table: item_unknown set to "ban" -> an unknown item bans', save(kc, uc, hero({ odd_new: 1 })) === 'NO_ERROR' && banned(uc));
-    ok('sql rules table: a witness kind set to "ban" (not in witness_ban_kinds) -> still an alert', (() => {
+    ok('sql rules table: a witness kind set to "ban" -> still an alert (the vacuum too, Roy 11.11)', (() => {
       pg.q(`update private.online_config set value = jsonb_set(value, '{rules,witness_speed}', '"ban"') where key = 'anticheat'`);
-      const r = pg.one(`select private.ac_action('witness_speed', 'low', 'witness')`) === 'alert' && pg.one(`select private.ac_action('vacuum', 'high', 'witness')`) === 'ban'
+      const r = pg.one(`select private.ac_action('witness_speed', 'low', 'witness')`) === 'alert' && pg.one(`select private.ac_action('vacuum', 'high', 'witness')`) === 'alert'
         && pg.one(`select private.ac_action('item_rate', 'critical', 'save')`) === 'ban' && pg.one(`select private.ac_action('item_rate', 'medium', 'save')`) === 'alert'
         && pg.one(`select private.ac_action('carry_level', 'info', 'save')`) === 'log' && pg.one(`select private.ac_action('pos_jump', 'low', 'save')`) === 'log'
         && pg.one(`select private.ac_action('something_new', 'medium', 'save')`) === 'alert';

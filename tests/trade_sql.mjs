@@ -42,7 +42,9 @@ function both(acc, fn, args) {
   let b; try { b = S.rpc(acc, fn, args); } catch (e) { b = { error: e.code || e.message }; }
   return [a, b];
 }
-const rowOf = (id) => { const r = pg.one(`select json_build_object('hero', world -> 'hero', 'drachma', drachma, 'rev', rev)::text from public.characters where id = '${id}'`); return JSON.parse(r); };
+// (a world save on the server, save_character_world's private.job_kit_clean, writes an empty hero.jobKit {} where the save had
+// none; the stand-in leaves it out. Not a trade difference: an empty jobKit is read as no jobKit, so it is left out here)
+const rowOf = (id) => { const r = JSON.parse(pg.one(`select json_build_object('hero', world -> 'hero', 'drachma', drachma, 'rev', rev)::text from public.characters where id = '${id}'`)); const k = r.hero?.jobKit; if (k && typeof k === 'object' && !Object.keys(k).length) delete r.hero.jobKit; return r; };
 const devRow = (id) => { const c = S.chars.get(id); return { hero: c.world?.hero ?? null, drachma: c.drachma, rev: c.rev }; };
 function step(name, acc, fn, args, want) {
   const [a, b] = both(acc, fn, args);
