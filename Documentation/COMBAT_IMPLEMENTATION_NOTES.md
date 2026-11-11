@@ -91,6 +91,10 @@ Status per MD section. Tests named are the ones that ran (results in `CHANGE_LED
    thrust / reaction data and the models exist.
 4. Phases 3 / 4 of the MD (class parameter module, turn limits, sockets / IK, running and strafe attack sets): not started in this
    branch (time); they change feel and balance across every class and need Roy's eye.
+5. **Open test failure, not explained**: `tests/items_test.mjs` "the spear keeps its reach over swords and pairs" fails: in that
+   test's arena the mastered spear + shield last lands at 3.4 m, the mastered 2H sword + shield at 3.6 m (its step carries it).
+   The thrust profile's reach is 3.6 m + the target's radius and a probe at the default spawn measured 4.4 m; the cause in the
+   test arena is not found. Also borderline: "LEGENDARY dual axes +10-15%" measured 16.3% in one run, 15.7% in the next.
 
 ## 5. Manual playback checklist
 * Sword (campaign `?god=1&lvl=40`): click three times slowly, then fast: the body coils right, sweeps left through the
