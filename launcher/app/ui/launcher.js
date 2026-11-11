@@ -62,7 +62,11 @@
   }
 
   // ---------- the model -> the page ----------
-  function versionOf(m) { return m.install.round || m.remote.round || ''; }
+  // what the player sees as the version (Roy 11.11: "v1.111126"): the release's version label (manifest game.version),
+  // the round for an older install or manifest without one; updates are still decided by serial (hasUpdate)
+  const instV = (m) => m.install.version || m.install.round || '';
+  const remV = (m) => m.remote.version || m.remote.round || '';
+  function versionOf(m) { return instV(m) || remV(m); }
   // a newer release than the installed game (main.js updateAvailable): UPDATE takes CAMPAIGN's place (Roy 28.10)
   const hasUpdate = (m) => m.install.status === 'ready' && m.remote.state === 'ok' && m.remote.serial > (m.install.serial || 0);
   // the release carries a newer launcher this one can become here (main.js launcherUpdateAvailable): UPDATE too, no question
@@ -79,7 +83,7 @@
     const busyJob = job && job.kind !== 'verify' ? job : null;
     // version line under the logo
     const ver = $('#ver'); ver.textContent = '';
-    if (inst.round) { ver.append(T.ver_installed + ' '); ver.append(el('b', '', String(inst.round))); }
+    if (inst.round) { ver.append(T.ver_installed + ' '); ver.append(el('b', '', String(instV(m)))); }
     else if (inst.status !== 'unknown') ver.append(T.ver_none);
     // primary button
     const P = $('#primary'), pt = $('#primary-t'), ps = $('#primary-s');
@@ -93,7 +97,7 @@
       kind = 'busy'; label = T.checking; sub = T.sub_wait; disabled = true;
     } else if (inst.status === 'ready' && (hasUpdate(m) || hasLauncherUpdate(m)) && !m.game.launching) {
       // the game's update (the launcher's own rides along), or the launcher alone (nothing new for the game, or too old for it)
-      kind = 'update'; label = T.update; sub = hasUpdate(m) ? fill(T.sub_update, { v: remote.round }) : fill(T.sub_update_launcher, { v: m.launcher.latest || '' });
+      kind = 'update'; label = T.update; sub = hasUpdate(m) ? fill(T.sub_update, { v: remV(m) }) : fill(T.sub_update_launcher, { v: m.launcher.latest || '' });
     } else if (inst.status !== 'ready' && hasLauncherUpdate(m) && remote.state !== 'ok') {
       // too old for the release and no game to play: the launcher first (DOWNLOAD / RESUME / REPAIR cannot run without the release)
       kind = 'update'; label = T.update; sub = fill(T.sub_update_launcher, { v: m.launcher.latest || '' });
@@ -108,7 +112,7 @@
       kind = 'resume'; label = T.resume; sub = T.sub_resume; disabled = remote.state !== 'ok';
     } else {
       kind = 'install'; label = T.download; // Roy 28.10: DOWNLOAD, not INSTALL (setting up the launcher is not installing the game)
-      if (remote.state === 'ok') sub = fill(T.sub_install, { v: remote.round, mb: fmtBytes(remote.dlSize) });
+      if (remote.state === 'ok') sub = fill(T.sub_install, { v: remV(m), mb: fmtBytes(remote.dlSize) });
       else { sub = T.sub_install_off; disabled = remote.state !== 'checking' ? true : true; }
     }
     P.dataset.kind = kind; pt.textContent = label; ps.textContent = sub; P.disabled = disabled;
@@ -217,7 +221,7 @@
       } else if (job.kind === 'verify') { msg = T.s_verify; if (job.total > 0) prog = [job.done, job.total]; else indet = true; }
       else if (ph === 'planning') { msg = T.s_plan; indet = true; }
       else if (ph === 'downloading') {
-        msg = job.kind === 'update' ? fill(T.s_dl_update, { v: remote.round }) : job.kind === 'repair' ? T.s_dl_repair : T.s_dl_install;
+        msg = job.kind === 'update' ? fill(T.s_dl_update, { v: remV(m) }) : job.kind === 'repair' ? T.s_dl_repair : T.s_dl_install;
         if (job.total > 0) {
           prog = [job.done, job.total];
           metaBit(fmtPct(job.done, job.total)); metaBit(ratio(T.m_bytes, fmtBytes(job.done), fmtBytes(job.total)));
@@ -262,10 +266,10 @@
       if (hasUpdate(m)) acts.append(act(T.update, 'primary'));
       else acts.append(act(hs === 'missing' ? T.a_h_install : hs === 'damaged' ? T.a_h_repair : T.a_h_update, hs === 'missing' ? 'hercules-install' : 'hercules-repair'));
     } else if (inst.status === 'ready') {
-      if (remote.state === 'ok' && remote.serial <= (inst.serial || 0) && hasLauncherUpdate(m)) { tone = 'warn'; msg = fill(T.s_launcher_update, { v: m.launcher.latest }); acts.append(act(fill(T.a_play_old, { v: inst.round }), 'campaign', null, 'chip ghost')); } // the launcher alone
+      if (remote.state === 'ok' && remote.serial <= (inst.serial || 0) && hasLauncherUpdate(m)) { tone = 'warn'; msg = fill(T.s_launcher_update, { v: m.launcher.latest }); acts.append(act(fill(T.a_play_old, { v: instV(m) }), 'campaign', null, 'chip ghost')); } // the launcher alone
       else if (remote.state === 'ok' && remote.serial <= (inst.serial || 0)) { tone = 'ok'; msg = fill(T.s_uptodate, { v }); }
-      else if (hasUpdate(m)) { tone = 'warn'; msg = fill(T.s_update, { v: remote.round, cur: inst.round }); acts.append(act(fill(T.a_play_old, { v: inst.round }), 'campaign', null, 'chip ghost')); }
-      else if (m.launcher.tooOld) { tone = 'warn'; msg = fill(T.s_too_old, { v }); if (hasLauncherUpdate(m)) acts.append(act(fill(T.a_play_old, { v: inst.round }), 'campaign', null, 'chip ghost')); } // (UPDATE is the launcher's; the installed version stays playable)
+      else if (hasUpdate(m)) { tone = 'warn'; msg = fill(T.s_update, { v: remV(m), cur: instV(m) }); acts.append(act(fill(T.a_play_old, { v: instV(m) }), 'campaign', null, 'chip ghost')); }
+      else if (m.launcher.tooOld) { tone = 'warn'; msg = fill(T.s_too_old, { v }); if (hasLauncherUpdate(m)) acts.append(act(fill(T.a_play_old, { v: instV(m) }), 'campaign', null, 'chip ghost')); } // (UPDATE is the launcher's; the installed version stays playable)
       else if (remote.state === 'offline') { tone = 'warn'; msg = fill(T.s_offline, { v }); acts.append(act(T.a_retry, 'retry')); }
       else if (remote.state === 'no-release') { tone = 'warn'; msg = fill(T.s_norelease, { v }); }
       else if (remote.state === 'error') { tone = 'error'; msg = remote.error === 'NO_KEY' ? T.e_NO_KEY : remote.error === 'WRONG_PLATFORM' ? T.e_WRONG_PLATFORM : fill(T.s_insecure, { v }); acts.append(act(T.a_retry, 'retry')); }
@@ -274,7 +278,7 @@
     else if (inst.status === 'partial') { tone = 'warn'; msg = T.s_partial; acts.append(act(T.a_discard, 'discard-partial', null, 'chip ghost')); if (remote.state !== 'ok') acts.append(act(T.a_retry, 'retry')); }
     else if (inst.status === 'missing') { tone = 'warn'; msg = T.s_missing; acts.append(act(T.a_locate, 'locate')); }
     else if (inst.status === 'not-installed') {
-      if (remote.state === 'ok') { tone = 'idle'; msg = fill(T.s_not_installed, { v: remote.round }); }
+      if (remote.state === 'ok') { tone = 'idle'; msg = fill(T.s_not_installed, { v: remV(m) }); }
       else if (remote.state === 'offline') { tone = 'warn'; msg = T.s_not_installed_off; acts.append(act(T.a_retry, 'retry')); }
       else if (remote.state === 'no-release') { tone = 'warn'; msg = T.s_not_installed_norel; acts.append(act(T.a_retry, 'retry')); }
       else if (m.launcher.tooOld) { tone = 'warn'; msg = T.e_LAUNCHER_TOO_OLD; }
@@ -295,7 +299,7 @@
     const p = m.installPanel, c = p.check || {}, remote = m.remote;
     const facts = $('#ip-facts'); facts.textContent = '';
     const fact = (k, val) => { if (!val) return; const d = el('div'); d.append(el('dt', '', T[k]), el('dd', '', val)); facts.append(d); };
-    if (remote.state === 'ok') { fact('f_version', String(remote.round)); fact('f_download', fmtBytes(remote.dlSize)); }
+    if (remote.state === 'ok') { fact('f_version', String(remV(m))); fact('f_download', fmtBytes(remote.dlSize)); }
     if (c.need) fact('f_disk', fmtBytes(c.need));
     if (c.free) fact('f_free', fmtBytes(c.free));
     $('#ip-path').textContent = c.root || p.dir || '';

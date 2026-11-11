@@ -78,8 +78,8 @@ function start() {
   // ---------- the model the launcher page renders (main is the only writer) ----------
   const model = {
     phase: 'initializing',
-    install: { status: 'unknown', dir: null, round: null, tag: null, problems: 0 },
-    remote: { state: 'unknown', round: null, tag: null, dlSize: null, size: null, error: null, checkedAt: null },
+    install: { status: 'unknown', dir: null, round: null, version: null, tag: null, problems: 0 },
+    remote: { state: 'unknown', round: null, version: null, tag: null, dlSize: null, size: null, error: null, checkedAt: null },
     job: null, // { kind, step, steps, phase, done, total, speed, file, retry, version (the launcher the job brings) }
     game: { running: false, launching: false, error: null, mode: null }, // mode: the open game window's ('campaign' | 'online')
     // HERCULES Anti-Cheat (lib/hercules.js): the installed package as last inspected, the launch state machine (lib/launch.js),
@@ -425,7 +425,7 @@ function start() {
       r = { status: 'missing', installDir: null, marker: null, problems: [] };
     }
     const m = r.marker || {};
-    set({ job: null, install: { status: r.status, dir: r.installDir, round: m.round || null, tag: m.tag || null, serial: m.serial || 0, problems: r.problems.length } });
+    set({ job: null, install: { status: r.status, dir: r.installDir, round: m.round || null, version: m.version || null, tag: m.tag || null, serial: m.serial || 0, problems: r.problems.length } });
     return r;
   }
 
@@ -436,7 +436,7 @@ function start() {
       launcherInfo = manifest.launcher;
       const latest = manifest.launcher.latest;
       set({
-        remote: { state: 'ok', round: manifest.game.round, tag: manifest.game.tag, serial: manifest.serial, dlSize: manifest.files.reduce((s, f) => s + f.dlSize, 0), size: manifest.totalSize, error: null, checkedAt: new Date().toISOString() },
+        remote: { state: 'ok', round: manifest.game.round, version: manifest.game.version, tag: manifest.game.tag, serial: manifest.serial, dlSize: manifest.files.reduce((s, f) => s + f.dlSize, 0), size: manifest.totalSize, error: null, checkedAt: new Date().toISOString() },
         launcher: { ...model.launcher, latest, updateAvailable: cmpSemver(LAUNCHER_VERSION, latest) < 0, tooOld: false },
       });
       await checkSelf();

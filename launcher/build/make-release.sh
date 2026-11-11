@@ -3,8 +3,10 @@
 #
 #   launcher/build/make-release.sh OUT_DIR
 #
-# TAG is the GitHub release tag the files are for: v<game round> by default (round 30 -> v30), the number the site
-# shows. Set TAG=... only to override it. GitHub marks the newest published release "latest", whatever its number.
+# TAG is the GitHub release tag the files are for: v<BUILD_VERSION> from js/update.js when it is set (1.111126 ->
+# v1.111126, the version players see; the manifest's game.version carries it to the launcher), else v<game round>
+# (round 30 -> v30). The round stays the internal number. Set TAG=... only to override it. GitHub marks the newest
+# published release "latest", whatever its number.
 # Writes OUT_DIR/release-<tag>/ with exactly the files to attach to the DRAFT GitHub release <tag>:
 #   SerpentsOath-Setup.exe               Windows x64 launcher setup (always): THE website's Windows download
 #   SerpentsOath-Launcher.zip            Windows x64 launcher, portable ZIP of the same files (always; kept for players
@@ -32,11 +34,12 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 echo "== game content from $GAME"
 node "$HERE/build-content.mjs" --game "$GAME" --out "$TMP/content" ${ESBUILD:+--esbuild "$ESBUILD"} ${FONTS:+--fonts "$FONTS"} | tee "$TMP/content.log"
 ROUND="$(sed -n 's/^ROUND=//p' "$TMP/content.log")"
-TAG="${TAG:-v$ROUND}"
+VERSION="$(sed -n "s/^export const BUILD_VERSION = '\([^']*\)'.*/\1/p" "$GAME/js/update.js")"
+TAG="${TAG:-v${VERSION:-$ROUND}}"
 REL="$OUT/release-$TAG"
 rm -rf "$REL"; mkdir -p "$REL"
 LVER="$(node -p "require('$LAUNCHER/app/package.json').version")"
-node "$LAUNCHER/tools/release.mjs" pack --content "$TMP/content" --out "$REL" --tag "$TAG" --round "$ROUND" \
+node "$LAUNCHER/tools/release.mjs" pack --content "$TMP/content" --out "$REL" --tag "$TAG" --round "$ROUND" ${VERSION:+--version "$VERSION"} \
   --platforms win32-x64,darwin-arm64,darwin-x64 --launcher-latest "$LVER" --launcher-min "${LAUNCHER_MIN:-1.0.0}"
 # HERCULES Anti-Cheat must be in the release: hercules.json and every file it lists, with the same SHA-256, in the manifest
 node - "$REL/game-manifest.json" "$TMP/content/hercules/hercules.json" <<'JS'
