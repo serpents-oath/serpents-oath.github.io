@@ -62,7 +62,7 @@ async function run(mode) {
       const ax = at?.x, az = at?.z;
       out.chest.push([id, ax != null ? Math.hypot(ax - m.x, az - m.z) : null]);
     }
-    // a hunting / gathering goal is an area: the mark says how wide (the map draws the ring)
+    // a hunting / gathering goal has no area any more (Roy 11.11: the map's red dashed ring is gone)
     { const q = QUESTS.find((x) => x.id === 'q_smith'); if (q && !Q.act.q_smith) { Q.accept(q, { name: null }); const m = Q.mapMarkers().find((x) => x.id === 'q_q_smith'); out.area1 = m ? m.area : null; } }
     // 3. the person's live place against the post (every town, every quest person)
     for (const q of QUESTS) for (const who of [q.giver, ...q.steps.filter((s) => s.k === 'talk').map((s) => s.who)]) {
@@ -102,7 +102,7 @@ async function run(mode) {
   ok(`${mode}: no quest spot inside a claimed footprint`, R.claim.length === 0, R.claim);
   ok(`${mode}: wild trees are kept off every quest spot (reserved)`, R.tree.length === 0, R.tree);
   ok(`${mode}: a quest's chest / shrine stands on its mark (within 3 m)`, R.chest.length > 0 && R.chest.every(([, d]) => d != null && d < 3), R.chest);
-  ok(`${mode}: a collect goal's mark carries its area (the map's ring)`, R.area1 === 750, R.area1);
+  ok(`${mode}: a collect goal's mark carries no area (Roy 11.11: no red dashed ring on the map)`, R.area1 == null, R.area1);
   ok(`${mode}: every quest person has a post near their town, and loaded ones stand near it`, R.npc.length === 0 && R.npcN > 20, R.npc.slice(0, 6));
   ok(`${mode}: a trade mark has the trader within 3 m (loaded: ${R.trade.length}, people ${R.live}, quest people checked ${R.leaps})`, R.live > 3 && R.trade.length > 0 && R.trade.every(([, d]) => d < 3), R.trade.filter(([, d]) => d >= 3));
   ok(`${mode}: no mark in the sea or outside the world; area goals centre on land`, R.land.length === 0, R.land.slice(0, 10));

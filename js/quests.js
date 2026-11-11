@@ -1138,8 +1138,8 @@ const EXTK = new Set(['ext', 'trial', 'sneak', 'job']);
 // the centre of a step's ground: a raw map point or a named place
 const centreOf = (s) => (s.uv ? fromUV(s.uv[0], s.uv[1]) : s.at && P(s.at) ? { x: P(s.at).x, z: P(s.at).z } : null);
 
-// Roy 10.11: a kill / collect goal is the ground round a place (its radius r), not one spot: the map draws it as a ring
-const areaOf = (s, turn) => !turn && s && (s.k === 'kill' || s.k === 'collect') && s.r > 0;
+// (Roy 10.11 drew a kill / collect goal's ground as a red dashed ring on the map; Roy 11.11 took the ring away: a goal's
+// monsters count anywhere, see onKill)
 export class Quests {
   constructor(g, saved) {
     this.g = g;
@@ -1191,6 +1191,15 @@ export class Quests {
     const fight = (s) => s && (s.k === 'kill' || s.k === 'collect');
     let e = st.s + 1; if (fight(q.steps[st.s])) while (fight(q.steps[e])) e++;
     const out = []; for (let i = st.s; i < e; i++) out.push(i); return out;
+  }
+  // Roy 11.11 ("no required order between objectives: any objective can progress at any time"): every kill / collect
+  // objective of a quest under way counts from the start, the open set and every one still ahead of it (a kill ahead keeps
+  // its count in st.x[index] and brings it along when the quest gets there; a goal already met is passed at once)
+  countSteps(q) {
+    const st = this.act[q.id]; if (!st) return [];
+    const out = this.openSteps(q);
+    for (let i = (out[out.length - 1] ?? st.s) + 1; i < q.steps.length; i++) if (q.steps[i].k === 'kill' || q.steps[i].k === 'collect') out.push(i);
+    return out;
   }
   countOf(q, i) { const st = this.act[q.id]; return !st ? 0 : i === st.s ? st.n : (st.x?.[i] | 0); }
   stepMet(q, i) {
@@ -1325,7 +1334,8 @@ export class Quests {
   advance(q) {
     const st = this.act[q.id]; if (!st) return;
     this.leaveStep(q);
-    st.s = this.openSteps(q).pop() + 1; st.n = 0; delete st.x;
+    st.s = this.openSteps(q).pop() + 1; st.n = st.x?.[st.s] | 0; // (a kill ahead already counted brings its count, Roy 11.11)
+    if (st.x) { for (const k of Object.keys(st.x)) if (+k <= st.s) delete st.x[k]; if (!Object.keys(st.x).length) delete st.x; }
     if (st.s >= q.steps.length) { this.complete(q); return; }
     this.enterStep(q);
     this.g.S.toast(TXQ.updated(this.stepText(q)), 4000); this.g.S.sfx('ui');
@@ -1466,14 +1476,13 @@ export class Quests {
     for (const q of Q) {
       const st = this.act[q.id]; if (!st) continue;
       let counted = false;
-      for (const i of this.openSteps(q)) { // every open objective counts the kill, in any order
+      for (const i of this.countSteps(q)) { // every objective of the quest counts the kill, in any order (Roy 11.11)
         const s = q.steps[i];
         if (s.k === 'kill') {
           if (this.countOf(q, i) >= s.n) continue; // (a goal already met takes no more)
           if (s.type ? !isKind(s.type, e) : e.animal) continue; // "any monster" never counts a sheep
           if (s.night && !g.world.sky.isNight) continue;
-          const c = centreOf(s);
-          if (c && s.r && Math.hypot(e.pos.x - c.x, e.pos.z - c.z) > s.r + 40) continue;
+          // (no ground: Roy 11.11, "killing a boar counts anywhere"; the step's place only guides the arrow and the hunts)
           if (i === st.s) st.n++; else (st.x ||= {})[i] = (st.x[i] | 0) + 1;
           counted = true;
         } else if (s.k === 'collect' && e.questHunt === q.id && (!s.hunt || isKind(s.hunt, e)) && Math.random() < .45) {
@@ -1486,15 +1495,15 @@ export class Quests {
   // Roy 3.11 ("if you need to kill a specific monster, up to level 20 at least, it should really mark the monster, not only
   // the area"): what the open kill and hunt steps of quests of level MARK_LVL and under (online: the re-levelled q.lvl) ask
   // for, for the marks over those monsters' heads (mobmarks.js). A kill step by onKill's own rule: its kinds (isKind), at
-  // night when it says so, inside its grounds + 40 m; a hunt (collect) step's quarry while she still needs what it drops.
+  // night when it says so, anywhere (Roy 11.11); a hunt (collect) step's quarry while she still needs what it drops.
   // A step for "any monster" (no kinds) marks nothing: every monster would wear one. Only while the step is unfinished.
   markGoals() {
     const out = [], H = this.g.hero;
     for (const id of Object.keys(this.act)) {
       const q = BY[id]; if (!this.step(q) || !(q.lvl <= MARK_LVL)) continue;
-      for (const i of this.openSteps(q)) {
+      for (const i of this.countSteps(q)) {
         const s = q.steps[i];
-        if (s.k === 'kill' && s.type?.length && this.countOf(q, i) < s.n) { const c = s.r ? centreOf(s) : null; out.push({ q: id, types: s.type, night: !!s.night, c, r: (s.r || 0) + 40 }); }
+        if (s.k === 'kill' && s.type?.length && this.countOf(q, i) < s.n) out.push({ q: id, types: s.type, night: !!s.night, c: null, r: 0 });
         else if (s.k === 'collect' && s.hunt?.length && (H?.count(s.item) ?? 0) < s.n) out.push({ q: id, types: s.hunt, night: false, c: null, r: 0 });
       }
     }
@@ -1680,12 +1689,16 @@ export class Quests {
     const back = () => TXQ.back(st.giver || L('נותן המשימה', 'the quest giver'), P(q.giver.place)?.name || L('', ''));
     const open = this.openSteps(q), fi = this.focusOf(q), many = open.length > 1;
     return q.steps.map((s, i) => {
-      const inSet = open.includes(i), met = many && inSet && this.stepMet(q, i);
-      const prog = s.k === 'kill' ? `${Math.min(s.n, this.countOf(q, i))}/${s.n}` : s.k === 'collect' ? `${Math.min(s.n, this.g.hero.count(s.item))}/${s.n}` : null;
+      const inSet = open.includes(i), fight = s.k === 'kill' || s.k === 'collect', ahead = fight && i > st.s && !inSet;
+      const met = ((many && inSet) || ahead) && this.stepMet(q, i); // (an objective ahead counts already, Roy 11.11)
+      const have = s.k === 'kill' ? Math.min(s.n, this.countOf(q, i)) : s.k === 'collect' ? Math.min(s.n, this.g.hero.count(s.item)) : 0;
+      const prog = fight ? `${have}/${s.n}` : null;
       return {
         text: i === fi ? this.stepText(q) : s.k === 'return' ? back() : s.text,
         done: i < st.s || met, cur: inSet && !met, night: !!s.night,
-        progress: inSet ? (many ? prog : this.progressOf(q)) : s.n > 1 && i > st.s ? `0/${s.n}` : null,
+        // Roy 11.11: an objective under way (some of its count done, not all) shows its circle yellow; one not started, empty
+        started: i >= st.s && !met && (fight ? have > 0 : EXTK.has(s.k) && i === st.s && s.n > 1 && st.n > 0),
+        progress: inSet ? (many ? prog : this.progressOf(q)) : ahead ? prog : s.n > 1 && i > st.s ? `0/${s.n}` : null,
       };
     });
   }
@@ -1726,7 +1739,7 @@ export class Quests {
       // round 33: a quest under way shows on the map only as the followed goal, or once it leads to a person ('?')
       const turn = s?.k === 'return' || s?.k === 'talk';
       if (!on && !turn) continue;
-      out.push({ id: 'q_' + id, kind: turn ? 'qturn' : 'quest', x: tg.x, z: tg.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: on, qnext: on && this.guideOf(q) !== 'giver', ...(on && areaOf(q.steps[this.focusOf(q)], turn) ? { area: q.steps[this.focusOf(q)].r } : {}) });
+      out.push({ id: 'q_' + id, kind: turn ? 'qturn' : 'quest', x: tg.x, z: tg.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: on, qnext: on && this.guideOf(q) !== 'giver' });
     }
     if (this.follow && this.act[this.tracked] && this.guideOf(BY[this.tracked]) === 'giver') {
       const q = BY[this.tracked], at = this.giverAt(q);
