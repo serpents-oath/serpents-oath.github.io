@@ -158,5 +158,5 @@ export class Grid {
 // ---------------------------------------------------------------- the visual hit-stop (spec 5.2: "visual only, not server timing")
 // The landed blow freezes the POSES of the striker and the struck for a beat; the simulation (move time, cadence, damage, AI, the
 // online world) runs on untouched. Spec 5.2 starting points: light 25-60 ms, heavy 45-85 ms.
-export const VSTOP = Object.freeze({ light: .05, heavy: .075, fin: .085, min: .025, max: .085, poseK: .12, catchK: 1 }); // poseK: the pose plays at this share of time while held; catchK: then it catches the move up at (1 + catchK) x speed (entities.js)
+export const VSTOP = Object.freeze({ light: .05, heavy: .075, fin: .085, min: .025, max: .085, poseK: .12, catchK: .4 }); // poseK: the pose plays at this share of time while held; catchK: then it catches the move up at (1 + catchK) x speed (entities.js)
 export const visualStopFor = (fin, heavy) => Math.max(VSTOP.min, Math.min(VSTOP.max, fin ? VSTOP.fin : heavy ? VSTOP.heavy : VSTOP.light));

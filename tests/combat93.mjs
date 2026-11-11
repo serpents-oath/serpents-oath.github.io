@@ -13,6 +13,8 @@
 //   reactions    spec 8.2's family push x the body's mass, a boss that flinches but never moves, the anti-stunlock
 //   grips        level 70 (spec 9): a second one-handed sword in the off hand (refused at 69), two copies for the same id, the pair's
 //                moves with a damage event per hand, 2H + shield; the pairs retired (an old save / a gift -> two halves, none rolled)
+//   online       the rogue's dual daggers at 70, a sword refused beside a dagger, the eight dagger archetypes (item, geo, model), no
+//                paired blades sold, the tier gift = two daggers
 import { ok, tally, serve, browserUp, openGame, quiet, ROOT } from './jobs_testkit.mjs';
 const PORT = +(process.env.PORT || 9800);
 const srv = await serve(ROOT, PORT), browser = await browserUp();
@@ -151,6 +153,27 @@ ok('grips: two-handed sword + shield refused at 69 (noShieldTwo), held at 70 (ma
 ok('pairs: an old save\'s 2 pair copies -> 4 copies of the set\'s sword, one in each hand at 70; no pair left', grips.split.cat === 'sword1' && grips.split.copies === 4 && grips.split.weapon === grips.split.half && grips.split.off === grips.split.half && !grips.split.pairLeft, grips.split);
 ok('pairs: under 70 the half is in hand, the other in the satchel', grips.young.weapon === grips.split.half && grips.young.off === null && grips.young.copies === 2, grips.young);
 ok('pairs: a pair received (a gift, a reward) arrives as two halves; none is rolled any more', grips.recv.got === 2 && !grips.recv.pair && grips.rolled === 0, { recv: grips.recv, rolled: grips.rolled });
+// --- online (BETA ONLINE dev start): the rogue's dual daggers at 70, the eight dagger archetypes, the paired blades retired
+{
+  const { page: op, errors: oerr } = await openGame(browser, PORT, { mode: 'online', lvl: 70, label: 'c93 online' });
+  const on = await op.evaluate(async () => {
+    const C = await import('/js/catalog.js'), W = await import('/js/weapons.js'); const g = __g, J = g.jobs, H = g.hero, p = g.player, out = {};
+    if (!J.active) out.adv = (await J.advance('rogue'))?.code || 'ok'; out.job = J.active;
+    const ids = ['talon_knuckles', 'raptor_claws', 'twinfang_punch', 'crescent_wrist', 'scorpion_stinger', 'serpent_fang', 'obsidian_talons', 'moon_hook'].map((k) => 'sa_rog_' + k);
+    out.items = ids.map((b) => { const d = C.BASES[b]; const id = d && C.makeId(b, d.lvl, d.grade | 0); const w = id && C.resolve(id); let meshes = 0, err = null; try { const m = W.makeWeapon(id); m.right.traverse((o) => { if (o.isMesh) meshes++; }); } catch (e) { err = String(e).slice(0, 120); } return { b, geo: w?.geo, reach: w?.reach, cat: C.catOf(id), meshes, err }; });
+    const dg = C.makeId('set_nightthief_dagger', 60, 0); C.resolve(dg); H.addWeapon(dg); H.addWeapon(dg); p.equip(dg);
+    H.level = 69; out.d69 = [H.equipOff(dg), H.lastRefusal]; H.level = 70; out.d70 = H.equipOff(dg); p.wearGear();
+    out.W = { style: H.W.style, grip: H.W.grip, anim: p.anim.style, L: !!p.rig.weaponL, K: C.DUAL_GRIP.dagger2 };
+    const sw = C.makeId('set_sparta_sword1', 70, 0); C.resolve(sw); H.addWeapon(sw); out.rogSword = [H.equipOff(sw), H.lastRefusal];
+    out.pairsSold = (g.rogueGear?.stock?.(80) || []).filter((id) => C.isPairId(id)).length;
+    out.tierGift = (() => { const n0 = H.weapons.length + Object.values(H.spare).reduce((a, b) => a + b, 0); const got = g.rogueGear?.tierStarter?.(3); const n1 = H.weapons.length + Object.values(H.spare).reduce((a, b) => a + b, 0); return { got, cat: got && C.catOf(got), added: n1 - n0 }; })();
+    return out; });
+  ok('online: the rogue at 70 holds a second dagger (refused at 69: offDaggerLevel): dagger2 on the pair\'s poses, both hands drawn', on.d69[0] === null && on.d69[1] === 'offDaggerLevel' && on.d70 === true && on.W.style === 'dagger2' && on.W.grip === 'DUAL_DAGGER' && on.W.anim === 'dual' && on.W.L && on.W.K > 1, on);
+  ok('online: a rogue cannot hold a sword in the off hand', on.rogSword[0] === null, on.rogSword);
+  ok('online: eight dagger archetypes, each a dagger with its geometryArchetype and a model of its own (claws strike shorter)', on.items.length === 8 && on.items.every((x) => x.cat === 'dagger' && x.geo && x.meshes > 3 && !x.err) && on.items[0].reach < 2 && new Set(on.items.map((x) => x.meshes)).size >= 5, on.items);
+  ok('online: the paired blades are not sold; the tier gift is two real daggers', on.pairsSold === 0 && on.tierGift.cat === 'dagger' && on.tierGift.added === 2, { sold: on.pairsSold, gift: on.tierGift });
+  ok('online: no page errors', oerr.length === 0, oerr.slice(0, 3));
+}
 const st = await R(() => __C.g.combatStats);
 console.log('stats', JSON.stringify(st));
 ok('no page errors', errors.length === 0, errors.slice(0, 3));

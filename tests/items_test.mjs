@@ -167,7 +167,7 @@ if (MODE === 'checks' || MODE === 'all') {
     const { wear } = __T, H = __g.hero, out = {};
     const at = (lv, f) => { const was = H.level; H.level = lv; H._eqKey = null; try { return f(); } finally { H.level = was; } };
     out.oneShield = at(100, () => wear({ weapon: 'set_olympian_sword1', shield: 'set_olympian_shield' }));
-    out.twoNoShield = at(69, () => wear({ weapon: 'set_olympian_sword2', shield: 'set_olympian_shield' }));
+    out.twoNoShield = at(69, () => wear({ weapon: 'set_argive_sword2', shield: 'set_argive_shield' })); // (combat93: pieces she may wear at 69: the refusal is the hands rule, not the item's level)
     out.mastery = at(100, () => wear({ weapon: 'set_olympian_sword2', shield: 'set_olympian_shield' }));
     out.masteryAxe = at(100, () => wear({ weapon: 'set_olympian_axe2', shield: 'set_olympian_shield' }));
     out.masterySpear = at(100, () => wear({ weapon: 'set_olympian_spear2', shield: 'set_olympian_shield' }));
