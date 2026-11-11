@@ -488,7 +488,7 @@ function planCity(ctx, S) {
   S.keep = keep;
   g.world.chunks.reserve(cx, cz, Rmax + 3);
   // --- gates: where the roads leave town
-  const gates = [];
+  const gates = [], toGate = [];
   for (const road of T.roads) {
     const P = road.pts;
     for (let i = 0; i < P.length - 1; i++) {
@@ -496,7 +496,9 @@ function planCity(ctx, S) {
       const f0 = d0 - rwAt(P[i][0], P[i][1]), f1 = d1 - rwAt(P[i + 1][0], P[i + 1][1]);
       if (f0 * f1 > 0) continue;
       const t = f0 / (f0 - f1), x = P[i][0] + (P[i + 1][0] - P[i][0]) * t, z = P[i][1] + (P[i + 1][1] - P[i][1]) * t;
-      if (gates.some((q) => Math.hypot(q.x - x, q.z - z) < 30) || ctx.claimed(x, z, 6) || dryAt(x, z) == null) continue;
+      const near = gates.find((q) => Math.hypot(q.x - x, q.z - z) < 30);
+      if (near) { if (Math.hypot(near.x - x, near.z - z) > 8) toGate.push({ road, x, z }); continue; } // (stuck96: shares that gate, endWays)
+      if (ctx.claimed(x, z, 6) || dryAt(x, z) == null) continue;
       let ux = P[i + 1][0] - P[i][0], uz = P[i + 1][1] - P[i][1]; if (d1 < d0) { ux = -ux; uz = -uz; }
       const L = Math.hypot(ux, uz) || 1; ux /= L; uz /= L;
       // the gate's local x runs across the road; walls join its ends 8 m either side
@@ -652,9 +654,9 @@ function planCity(ctx, S) {
     const P = road.pts; let run = null;
     for (let i = 0; i < P.length; i++) {
       const inside = Math.hypot(P[i][0] - cx, P[i][1] - cz) < rwAt(P[i][0], P[i][1]) + 6;
-      if (inside) { (run ||= []).push(P[i]); } else if (run) { if (run.length > 1) streets.push({ pts: run, w: 6.5, road: true }); run = null; }
+      if (inside) { (run ||= []).push(P[i]); } else if (run) { if (run.length > 1) streets.push({ pts: run, w: 6.5, road: true, src: road }); run = null; }
     }
-    if (run && run.length > 1) streets.push({ pts: run, w: 6.5, road: true });
+    if (run && run.length > 1) streets.push({ pts: run, w: 6.5, road: true, src: road });
   }
   const segOK = (x, z, w) => dryAt(x, z) != null && !ctx.claimed(x, z, 1) && !kept(x, z, w / 2) && !ctx.hitsLot(x, z, w / 2 - .5, 0);
   for (const st of streets) {
@@ -769,6 +771,7 @@ function planCity(ctx, S) {
   if (!S.fountain) put(ctx, S, 'fountain', [seed], 2.8, 4.5, S.plazaR - 3.5, { noPad: true, noGround: true, road: 2.6, gap: 1 });
   for (let i = 0; i < 4; i++) put(ctx, S, 'banner', [tint, seed], .5, S.plazaR + .3, S.plazaR + 1.6, { noPad: true, noGround: true, road: 2, gap: 2, away: true });
   S.streets = streets;
+  endWays(S, streets, toGate);
   // --- an avenue: the main road from its gate to the agora lined with cypresses and herms
   if (S.plan.avenue) {
     const RA = PR.rng(hashStr(p.id) + 61);
@@ -783,6 +786,42 @@ function planCity(ctx, S) {
         else { S.trees.push({ k: 'cypress', x, z, s: .9 + RA() * .3 }); ctx.addLot({ x, z, rad: .8, type: 'tree' }); }
       }
     });
+  }
+}
+// Roy 11.11 (stuck96: "every place in cities where she gets stuck"): two ways in town led into a wall. Korinthos' NW road
+// crosses the wall 25 m from the gate it shares (gates within 30 m are one), so it ran on into the curtain wall and a tower;
+// and the way down to the harbour (Knossos, Pella) started on the square and ran into the back wall of the agora's stoa.
+// Only the ways as walked change (S.streets: the crowd's paths, tests/stuck87.mjs), after the town is planned, so no house,
+// lot, tree or paving moves: a road that shares a gate ends on the lane along the wall (which leads to the gate), and the
+// harbour way starts behind the stoa (its first stretch was paving under the stoa's floor).
+function endWays(S, streets, toGate) {
+  const cx = S.cx, cz = S.cz, cut = (st, n, p) => { st.pts.splice(n); st.ok.splice(n - 1); st.pts.push(p); st.ok.push(true); };
+  for (const st of streets) {
+    const road = st.src; delete st.src;
+    if (!road || !toGate.some((o) => o.road === road)) continue;
+    for (const end of [1, 0]) {
+      if (!end) { st.pts.reverse(); st.ok.reverse(); }
+      const e = st.pts.at(-1), lane = (x, z) => Math.hypot(x - cx, z - cz) - (S.rwAt(x, z) - 6.5);
+      if (toGate.some((o) => o.road === road && Math.hypot(o.x - e[0], o.z - e[1]) < 16) && lane(e[0], e[1]) > 0) {
+        let n = st.pts.length; while (n > 1 && lane(...st.pts[n - 1]) > 0) n--;
+        if (n > 1 || lane(...st.pts[0]) <= 0) {
+          const [ax, az] = st.pts[n - 1], [bx, bz] = st.pts[n]; let t = 0; for (let k = 1; k <= 40; k++) if (lane(ax + (bx - ax) * k / 40, az + (bz - az) * k / 40) <= 0) t = k / 40;
+          cut(st, n, [ax + (bx - ax) * t, az + (bz - az) * t]);
+        }
+      }
+      if (!end) { st.pts.reverse(); st.ok.reverse(); }
+    }
+  }
+  const sea = streets.find((st) => st.sea), stoas = S.lots.filter((l) => l.type === 'stoa');
+  if (sea && stoas.length) {
+    const inStoa = (x, z) => stoas.some((l) => { const c = Math.cos(l.ry), sn = Math.sin(l.ry), dx = x - l.x, dz = z - l.z; return Math.abs(dx * c - dz * sn) < l.args[0] / 2 + .8 + sea.w / 2 && Math.abs(dx * sn + dz * c) < 4.8 + sea.w / 2; });
+    const P = sea.pts; if (P.length > 1 && inStoa(...P[0])) {
+      let i = 0; while (i < P.length - 1 && inStoa(...P[i + 1])) i++;
+      if (i < P.length - 1) {
+        const [ax, az] = P[i], [bx, bz] = P[i + 1]; let t = 1; for (let k = 40; k >= 0; k--) if (!inStoa(ax + (bx - ax) * k / 40, az + (bz - az) * k / 40)) t = k / 40;
+        P.splice(0, i + 1, [ax + (bx - ax) * t, az + (bz - az) * t]); sea.ok.splice(0, i);
+      }
+    }
   }
 }
 // ================================================================== the high ground, civic buildings, harbours
