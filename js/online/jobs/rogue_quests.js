@@ -285,7 +285,7 @@ export function installRogueQuests(g, { ui = null, RS } = {}) {
       if (q.ult) { await say(L(`טוב. אגמדה תמכור לך את ${SKILLS_NAME(ULT_OF[q.ult]).he} עכשיו.`, `Good. Agamede will sell you ${SKILLS_NAME(ULT_OF[q.ult]).en} now.`)); return; }
       const nt = j.nextTier();
       if (nt?.tier === q.tier && nt.ready) { const r = await j.chiron.advance(null); if (r?.ok) { g.jobPlaces?.people?.dust?.(g.player.pos.x, g.player.pos.z, 50); await say(L('עלית בדרגה. אבא שלי היה גאה. ואז גונב לך משהו.', 'You have risen. My father would be proud. Then steal something from you.')); } }
-      else if (nt?.tier === q.tier) await say(L(`עשית את זה. עכשיו רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}, ותעלי בדרגה.`, `You did it. Now level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}, and you rise.`));
+      else if (nt?.tier === q.tier) await say(nt.primary > 0 ? L(`עשית את זה. עכשיו רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}, ותעלי בדרגה.`, `You did it. Now level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}, and you rise.`) : L(`עשית את זה. עכשיו רמה ${nt.level}, ותעלי בדרגה.`, `You did it. Now level ${nt.level}, and you rise.`));
     }
     // the tier's quest
     const nt = j.nextTier(), tq = nt && TIER_QUEST[nt.tier];

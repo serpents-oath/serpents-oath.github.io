@@ -472,7 +472,7 @@ export function installArcherQuests(g) {
   // the tier's own advance, once its quest is done: what talkMaster's "Advance to job N" does
   async function advanceNow(say) {
     const nt = J().nextTier(); if (!nt) return;
-    if (!nt.ready) { await say(L(`עכשיו את מוכנה בלב. הגוף עוד לא: צריך רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}. חזרי אליי אז.`, `Now you are ready in your heart. Your body is not yet: you need level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}. Come back to me then.`)); return; }
+    if (!nt.ready) { await say(nt.primary > 0 ? L(`עכשיו את מוכנה בלב. הגוף עוד לא: צריך רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}. חזרי אליי אז.`, `Now you are ready in your heart. Your body is not yet: you need level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}. Come back to me then.`) : L(`עכשיו את מוכנה בלב. הגוף עוד לא: צריך רמה ${nt.level}. חזרי אליי אז.`, `Now you are ready in your heart. Your body is not yet: you need level ${nt.level}. Come back to me then.`)); return; }
     const r = await J().chiron.advance(null);
     if (r?.ok) { fxAt(g.player.pos); await say(L('עלית בדרגה. ארטמיס רואה אותך מרחוק עכשיו.', 'You have risen. Artemis sees you from afar now.')); }
   }

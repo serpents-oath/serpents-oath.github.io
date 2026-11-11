@@ -547,7 +547,7 @@ export function installMageQuests(g, { ui } = {}) {
     if (nt) {
       const q = roadFor(nt.tier, mp), id = q?.id;
       const advance = async () => {
-        if (!nt.ready) { await say(key, L(`עברת את הדרך. עכשיו צריך רמה ${nt.level} ו־${nt.primary} INT.`, `You have walked the road. Now you need level ${nt.level} and ${nt.primary} INT.`)); return; }
+        if (!nt.ready) { await say(key, (nt.primary > 0 ? L(`עברת את הדרך. עכשיו צריך רמה ${nt.level} ו־${nt.primary} INT.`, `You have walked the road. Now you need level ${nt.level} and ${nt.primary} INT.`) : L(`עברת את הדרך. עכשיו צריך רמה ${nt.level}.`, `You have walked the road. Now you need level ${nt.level}.`))); return; }
         const pick = v2 && nt.tier === 2 ? await choose() : null; if (v2 && nt.tier === 2 && !pick) return; // (skills v2: the calling first)
         const mp2 = pick?.path || mp;
         const r = await J.chiron.advance(nt.tier === 2 ? mp2 : null);

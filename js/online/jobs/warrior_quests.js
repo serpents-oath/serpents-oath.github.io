@@ -316,7 +316,7 @@ export function installWarriorQuests(g, { ui } = {}) {
     const J = g.jobs, H = g.hero, Jq = jq(); if (J?.active !== 'warrior' || !Jq) return false;
     const key = p.key, dust = () => g.jobPlaces?.people?.dust?.(g.player.pos.x, g.player.pos.z, 50);
     const advance = async (id) => {
-      if (!nt.ready) { await say(key, L(`עברת את הדרך. עכשיו צריך רמה ${nt.level} ו־${nt.primary} STR.`, `You have walked the road. Now you need level ${nt.level} and ${nt.primary} STR.`)); return; }
+      if (!nt.ready) { await say(key, (nt.primary > 0 ? L(`עברת את הדרך. עכשיו צריך רמה ${nt.level} ו־${nt.primary} STR.`, `You have walked the road. Now you need level ${nt.level} and ${nt.primary} STR.`) : L(`עברת את הדרך. עכשיו צריך רמה ${nt.level}.`, `You have walked the road. Now you need level ${nt.level}.`))); return; }
       const r = await J.chiron.advance(null);
       if (r?.ok) { if (id && stepOf(id) === 'back') Q().advanceExt(id, 'back'); dust(); await say(key, WQ_BY['q_job_war_' + nt.tier].won); }
     };

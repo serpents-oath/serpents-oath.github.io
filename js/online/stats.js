@@ -16,7 +16,7 @@
 // by switch_job). A server without the jobs migration still works: the row is read without those columns (no jobs, no LUK
 // saved: allocate_stats there refuses the key, and the window says so).
 import { setStatLayer } from '../rpg.js';
-import { STAT_KEYS, NO_BONUS, cleanAlloc, statBonus, pointsTotal, spent, allocProblem, statPower, evadeChance, JOB_IDS } from './balance.js';
+import { STAT_KEYS, NO_BONUS, cleanAlloc, statBonus, pointsTotal, spent, allocProblem, statPower, evadeChance, JOB_IDS, JOBLESS_STR_LEVEL } from './balance.js';
 import { openStatsWindow } from './statswin.js';
 
 const ROW_JOBS = 'id,level,exp,alloc,rev,jobs,active_job,lethe', ROW_OLD = 'id,level,alloc,rev';
@@ -95,7 +95,9 @@ export function installOnlineStats(g, { client, ui } = {}) {
     serverLevel(level, r) {
       if (r?.jobs) { st.jobs = cleanJobs(r.jobs); g.jobs?.onServerJobs?.(S.jobs); } // (JOBS: the second job's 30%, computed by the server)
       const L = level | 0; if (!st.id || L < 1 || L === st.level) return;
-      st.level = L; g.statsWin?.render?.();
+      const was = st.level; st.level = L; g.statsWin?.render?.();
+      // Roy 11.11: a jobless character's points up to level 10 go into STR on the server (private.jobless_str): read them back
+      if (st.hasJobs && !st.active && Math.min(was ?? 1, JOBLESS_STR_LEVEL) < JOBLESS_STR_LEVEL) S.load().catch((e) => console.warn('stats', e?.code || e));
     },
     get total() { return pointsTotal(S.level); },
     get unspent() { return S.total - spent(st.alloc); },
@@ -116,7 +118,7 @@ export function installOnlineStats(g, { client, ui } = {}) {
     useClient(c) { client = c; },
     get local() { return !!client?.isLocal; },
     // the stand-in only: the level she reached in play counts at once (on a real server, report_progress does it: serverLevel)
-    localLevel(level) { if (!client?.isLocal) return; client.syncHero?.(); st.level = level | 0; st.exp = g.hero?.exp ?? st.exp; g.statsWin?.render?.(); },
+    localLevel(level) { if (!client?.isLocal) return; client.syncHero?.(); st.level = level | 0; st.exp = g.hero?.exp ?? st.exp; if (client.row?.alloc) { st.alloc = cleanAlloc(client.row.alloc); st.bonus = statBonus(st.alloc); } g.statsWin?.render?.(); },
     localJob(id, o) { if (client?.isLocal) client.setJob?.(id, o); },
     // JOBS: the active build changed in the game (jobs.js: a switch, a first job), with the server's answer already taken
     setActive({ job, level, alloc, exp } = {}) {
