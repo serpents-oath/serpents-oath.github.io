@@ -10,6 +10,7 @@ import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
 import { ATK_SLOW, paceOf, ATK_WALK_MELEE, ATK_WALK_RANGED } from './catalog.js'; // v31 T5: normal attacks 30% slower
 import { pxRig } from './render.js';
+import { bindStyles } from './attackdefs.js'; // combat81: the attacks as data (read-only view of STYLE: models.js BODY_SWING, tests)
 import { batchRig } from './rigbatch.js';
 import { COMBAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4
 import { animLod } from './animlod.js';
@@ -217,6 +218,7 @@ export const STYLE = {
   ], heavy: { dur: .5, h: [hit(.5, 1, { arc: 1.6 })], sfx: 'swing3', pose: 3, ss: 3, step: .5 } },
 };
 for (const s of Object.values(STYLE)) { s.combos = s.steps.length; s.mul = s.steps.map((m) => m.h.reduce((a, b) => a + b[1], 0)); s.sfx = s.steps.map((m) => m.sfx); }
+bindStyles(STYLE); // (the online jobs' styles join this same object later: js/attackdefs.js reads them on first use)
 
 // ---------------- player ----------------
 export class Player extends Actor {

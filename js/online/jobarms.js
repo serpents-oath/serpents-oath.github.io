@@ -308,11 +308,19 @@ function addStyles() {
     [.75, { h: [.13, .42, .6] }], [1, W_REST])];
   CARRY.wand = { rest: W_REST, walk: pose(0, { h: [.3, .14, .2], d: [.12, -.25, .96], hl: [-.3, .18, .2], dl: [-.1, .3, .95], y: .05, p: .03 }) };
   CARRY.wand.run = CARRY.wand.walk; CARRY.wand.block = W_REST;
-  // a dagger: low and forward; a stab, a backhand cut, then two quick stabs
+  // a dagger: low and forward; a slash right to left, the reverse cut left to right, then two quick stabs
+  // combat81 (Roy 11.11: "a real motion right-to-left, then left-to-right (alternating) for characters with faster attacks"; spec 5:
+  // "single dagger: quick close slash -> reverse cut -> stab"): the first two moves were a stab and a backhand cut carried by the arm;
+  // now a compact forehand slash (drawn back by the right shoulder, across her front at the blow, through to the left) and its mirror,
+  // the whole body turning with them (models.js BODY_SWING). Hit frames (.35), lengths and the third move unchanged
   const K_REST = pose(0, { h: [.28, .18, .24], d: [.1, -.15, .98], hl: [-.28, .16, .16], dl: [0, -1, .2], y: .1, p: .08, dr: .08, f: .16, b: .16 });
   KEYS.dagger = [
-    seq(K_REST, [0, {}], [.15, { h: [.32, .26, -.06], d: [.05, .1, 1], y: .5 }], [.35, { h: [.1, .34, .62], d: [-.05, 0, 1], y: -.5, p: .16, f: .3, b: .2, hz: .08, e: 1 }], [.5, { h: [.11, .33, .6] }], [1, K_REST]),
-    seq(K_REST, [0, {}], [.15, { h: [-.12, .4, .32], d: [-.8, .2, .58], y: -.6 }], [.35, { h: [.36, .38, .45], d: [.85, 0, .5], y: .5, p: .12, e: 1 }], [.5, { h: [.38, .36, .4] }], [1, K_REST]),
+    seq(K_REST, [0, {}], [.15, { h: [.38, .5, .08], d: [.55, .55, .3], y: .55, p: -.02, dr: .06, f: .18, b: .2, eu: .3, e: 1 }],
+      [.35, { h: [.06, .36, .55], d: [-.45, -.1, .88], y: -.3, p: .16, dr: .1, f: .3, b: .2, hz: .08, eu: 0, e: 3 }],
+      [.52, { h: [-.16, .28, .4], d: [-.85, -.3, .42], y: -.6, p: .18, e: 1 }], [1, K_REST]),
+    seq(K_REST, [0, {}], [.15, { h: [-.16, .44, .3], d: [-.75, .35, .55], y: -.6, p: .06, dr: .07, f: .2, b: .18, e: 1 }],
+      [.35, { h: [.16, .4, .55], d: [.4, -.05, .92], y: .2, p: .14, dr: .1, f: .3, b: .2, hz: .07, e: 3 }],
+      [.52, { h: [.4, .34, .36], d: [.88, -.15, .45], y: .6, p: .1, e: 1 }], [1, K_REST]),
     seq(K_REST, [0, {}], [.15, { h: [.3, .3, -.02], y: .4 }], [.3, { h: [.08, .36, .62], d: [-.05, 0, 1], y: -.45, p: .16, f: .3, b: .2, e: 1 }], [.45, { h: [.3, .3, .02], y: .35 }],
       [.6, { h: [.06, .3, .66], d: [-.05, -.1, 1], y: -.55, p: .22, dr: .14, f: .38, b: .26, hz: .1, e: 1 }], [.8, { h: [.07, .3, .64] }], [1, K_REST]),
   ];
