@@ -21,7 +21,7 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 const L0 = { he: '', en: '', es: '' };
 // panels83 (Roy 11.11): another profession's skills are not this job's, so the window no longer lists them (they stay hers,
 // locked, as before: jobs.js skillLock 'job'; the switch brings that profession's tree back with them in it)
-const SHOW_OTHER_PROF = true;
+const SHOW_OTHER_PROF = false; // Roy 11.11: hidden for everyone but GM / ADMIN (they get staffView)
 // a city's name for the priest line (the towns' own names live in the world modules; the id reads well enough capitalised)
 const cityName = (c) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : '');
 // each profession's colour and icon in the staff's list (the job's own first category's), the last group's
