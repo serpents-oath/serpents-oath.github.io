@@ -6,7 +6,7 @@
 //                minotaur-kin · assassinate the matriarch before she calls for help (seen: 12 s, then the step starts over) · back
 //   q_job_rog_4  The Cap of Hades (150, at the Confluence of the Acheron): pay Charon an obol (100 drachmas) · the cap's chest
 //                and its strong guards · run from Cerberus back to Charon's boat in 50 s (caught: back to the cave) · back
-//   q_job_rog_5  The Hand of Hermes (200, Hephaistia): 30 bronze bulls by the forge · sneak into Hephaestus' hall of keys ·
+//   q_job_rog_5  The Hand of Hermes (200, Hephaistia): 60 bronze bulls by the forge (Roy 11.11: was 30) · sneak into Hephaestus' hall of keys ·
 //                Argus of the hundred eyes (new, a boss: every blow shuts eyes; all shut, he sleeps 8 s and she is hidden
 //                again; then they open one by one) · back
 //   q_ult_rog_N  15.7: Autolycus sends her to one elite of an area at the ultimate's level, then back; after it Agamede sells
@@ -35,10 +35,10 @@ export const QUESTS = [
     offer: L('"אבא שלי עשה את זה ביום שנולד. את בת כמה?" הרמס התינוק גנב את הבקר של אפולו והחביא אותו במערה ליד פילוס. מישהו שם עליו שומרים מאז.', '"My father did this the day he was born. How old are you?" The infant Hermes stole the cattle of Apollo and hid them in a cave near Pylos. Someone has set guards on them since.'),
     steps: [
       { k: 'visit', at: 'pylos', r0: 70, r1: 160, msg: L('פתח מערה, ומבפנים נשמעת געייה.', 'A cave mouth, and lowing from inside.'), text: L('מצאי את המערה ליד פילוס', 'Find the cave near Pylos') },
-      { k: 'kill', type: ['lycan'], n: 20, at: 'pylos', r: 600, night: true, text: L('הביסי 20 זאבי־אדם, השומרים, בלילה', 'Defeat 20 werewolves, the guards, at night') },
-      { k: 'use', at: 'pylos', r0: 70, r1: 170, pen: true, label: L('לפתוח את הדיר', 'Open the pen'), msg: L('הבריח זז. פרה לבנה עם קרני זהב מציצה החוצה.', 'The bolt slides. A white cow with golden horns peers out.'), text: L('פתחי את הדיר הראשון', 'Open the first pen') },
-      { k: 'use', at: 'pylos', r0: 70, r1: 170, pen: true, label: L('לפתוח את הדיר', 'Open the pen'), msg: L('עוד דיר. הבקר של אפולו הולך אחרייך כמו כלב.', "Another pen. Apollo's cattle follow you like dogs."), text: L('פתחי את הדיר השני', 'Open the second pen') },
-      { k: 'use', at: 'pylos', r0: 70, r1: 170, pen: true, label: L('לפתוח את הדיר', 'Open the pen'), msg: L('הדיר האחרון. אפולו עוד יחפש אותם הרבה זמן.', 'The last pen. Apollo will be looking for them a long while.'), text: L('פתחי את הדיר השלישי', 'Open the third pen') },
+      { k: 'kill', type: ['lycan'], n: 20, at: 'pylos', r: 600, night: true, text: L('הביסי 20 זאבי־אדם, השומרים, בלילה סביב פילוס', 'Defeat 20 werewolves, the guards, at night round Pylos') },
+      { k: 'use', at: 'pylos', r0: 70, r1: 170, pen: true, label: L('לפתוח את הדיר', 'Open the pen'), msg: L('הבריח זז. פרה לבנה עם קרני זהב מציצה החוצה.', 'The bolt slides. A white cow with golden horns peers out.'), text: L('פתחי את הדיר הראשון, ליד המערה שליד פילוס', 'Open the first pen, by the cave near Pylos') },
+      { k: 'use', at: 'pylos', r0: 70, r1: 170, pen: true, label: L('לפתוח את הדיר', 'Open the pen'), msg: L('עוד דיר. הבקר של אפולו הולך אחרייך כמו כלב.', "Another pen. Apollo's cattle follow you like dogs."), text: L('פתחי את הדיר השני, ליד המערה שליד פילוס', 'Open the second pen, by the cave near Pylos') },
+      { k: 'use', at: 'pylos', r0: 70, r1: 170, pen: true, label: L('לפתוח את הדיר', 'Open the pen'), msg: L('הדיר האחרון. אפולו עוד יחפש אותם הרבה זמן.', 'The last pen. Apollo will be looking for them a long while.'), text: L('פתחי את הדיר השלישי, ליד המערה שליד פילוס', 'Open the third pen, by the cave near Pylos') },
       back,
     ],
     reward: { items: [['potion_hp', 4], ['potion_mp', 3], ['drachma', 800]] } }),
@@ -64,7 +64,7 @@ export const QUESTS = [
   Q({ id: 'q_job_rog_5', lvl: 200, expMul: .8, tier: 5, title: L('היד של הרמס', 'The Hand of Hermes'),
     offer: L('"השוד הגדול: אצל האלים עצמם." בהפייסטיה, באי של הנפח, יש אולם מפתחות. ארגוס בעל מאה העיניים שומר עליו, וכל עין שלו ערה.', '"The great heist: from the gods themselves." At Hephaistia, on the smith\'s island, there is a hall of keys. Argus of the hundred eyes guards it, and every eye of his is awake.'),
     steps: [
-      { k: 'kill', type: ['khalkotauros'], n: 30, at: 'hephaistia', r: 600, text: L('הביסי 30 שוורי ארד ליד הכבשן', 'Defeat 30 bronze bulls by the forge') },
+      { k: 'kill', type: ['khalkotauros'], n: 60, at: 'hephaistia', r: 600, text: L('הביסי 60 שוורי ארד ליד הכבשן של הפייסטיה', 'Defeat 60 bronze bulls by the forge of Hephaistia') },
       { k: 'sneak', id: 'keys', at: 'hephaistia', r0: 90, r1: 150, toward: 'hephaistia', startD: 60, guards: 4, guardType: 'khalkotauros', guardName: L('שור ארד', 'Bronze Bull'), guardSeen: L('שור ארד שמע אותך! חזרי לנקודת ההתחלה.', 'A bronze bull heard you! Back to the starting point.'), guardDone: L('הגעת לאולם המפתחות בלי שאף שור שמע.', 'You reached the hall of keys without a bull hearing you.'), text: L('התגנבי אל אולם המפתחות של הפייסטוס', "Sneak into Hephaestus' hall of keys") },
       { k: 'ext', id: 'argus', text: L('הביסי את ארגוס בעל מאה העיניים באולם המפתחות בהפייסטיה: כל מכה עוצמת עיניים, וכשכולן עצומות הוא נרדם', 'Defeat Argus of the hundred eyes in the hall of keys at Hephaistia: every blow shuts eyes, and with all of them shut he sleeps') },
       back,
@@ -285,7 +285,7 @@ export function installRogueQuests(g, { ui = null, RS } = {}) {
       if (q.ult) { await say(L(`טוב. אגמדה תמכור לך את ${SKILLS_NAME(ULT_OF[q.ult]).he} עכשיו.`, `Good. Agamede will sell you ${SKILLS_NAME(ULT_OF[q.ult]).en} now.`)); return; }
       const nt = j.nextTier();
       if (nt?.tier === q.tier && nt.ready) { const r = await j.chiron.advance(null); if (r?.ok) { g.jobPlaces?.people?.dust?.(g.player.pos.x, g.player.pos.z, 50); await say(L('עלית בדרגה. אבא שלי היה גאה. ואז גונב לך משהו.', 'You have risen. My father would be proud. Then steal something from you.')); } }
-      else if (nt?.tier === q.tier) await say(L(`עשית את זה. עכשיו רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}, ותעלי בדרגה.`, `You did it. Now level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}, and you rise.`));
+      else if (nt?.tier === q.tier) await say(nt.primary > 0 ? L(`עשית את זה. עכשיו רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}, ותעלי בדרגה.`, `You did it. Now level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}, and you rise.`) : L(`עשית את זה. עכשיו רמה ${nt.level}, ותעלי בדרגה.`, `You did it. Now level ${nt.level}, and you rise.`));
     }
     // the tier's quest
     const nt = j.nextTier(), tq = nt && TIER_QUEST[nt.tier];

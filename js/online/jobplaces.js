@@ -333,7 +333,7 @@ class People {
     g.kneelShot?.masterOptions?.({ p, add, say, key }); // charge65: Atalanta's Kneeling Shot lesson, for an archer who has not learnt it (kneelshot.js)
     g.jobExt?.[j]?.masterOptions?.({ p, add, say, key, jq, nt }); // phase 7 hook (the rogue: js/online/jobs/rogue*.js), and its gate below
     if (nt && pathOk && !ownTier && g.jobExt?.[j]?.tierGate?.(nt.tier) !== false) add(L(`לעלות לעבודה ${nt.tier}`, `Advance to job ${nt.tier}`), async () => {
-      if (!nt.ready) { await say(L(`עוד לא. צריך רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}.`, `Not yet. You need level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}.`)); return; }
+      if (!nt.ready) { await say(nt.primary > 0 ? L(`עוד לא. צריך רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}.`, `Not yet. You need level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}.`) : L(`עוד לא. צריך רמה ${nt.level}.`, `Not yet. You need level ${nt.level}.`)); return; }
       const path = j === 'mage' && nt.tier === 2 ? p.def.path : null;
       const r = await J.chiron.advance(path);
       if (r?.ok) { this.dust(g.player.pos.x, g.player.pos.z, 50); await say(L('עלית בדרגה. אל תעצרי כאן.', 'You have risen. Do not stop here.')); }

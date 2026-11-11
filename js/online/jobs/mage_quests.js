@@ -5,9 +5,9 @@
 //                          (a boosted elite) · back: Damnameneus raises her to Witch of Hecate
 //   q_job_mag_2_asclepius  (40, Delphi / Naupaktos) Iaso's door of light: heal 5 wounded travellers on the roads · 6 sacred
 //                          snake skins by Naupaktos · the healers' caravan (3 healers must live through 3 waves) · back
-//   q_job_mag_3_hecate     (80) the three keys: Hecate's torches at Pella, Dion and Zakros · 25 snow creatures round Dion · a
+//   q_job_mag_3_hecate     (80) the three keys: Hecate's torches at Pella, Dion and Zakros · 40 snow creatures round Dion (Roy 11.11: was 25) · a
 //                          typhonling elite on Olympus · back
-//   q_job_mag_3_asclepius  (80) the plague in Pella: heal 10 sick villagers · 25 strixes · Nosos, spirit of sickness (new: a
+//   q_job_mag_3_asclepius  (80) the plague in Pella: heal 10 sick villagers · 40 strixes (Roy 11.11: was 25) · Nosos, spirit of sickness (new: a
 //                          sickly reskinned shade, an elite) · back
 //   q_job_mag_4_hecate     (150) the herald of Hecate: down to the Acheron · 3 Keys of Hecate from elites · Kampe, boosted · back
 //   q_job_mag_4_asclepius  (150) the Gorgon's blood: 6 vials from the creatures of the Island of No Return · Hades by the Acheron
@@ -79,8 +79,8 @@ export const MQ = [
     won: L('למיה ברחה לחושך שלה. קומי, מכשפה של הקטה.', 'Lamia has fled into her dark. Rise, Witch of Hecate.'),
     steps: [
       { k: 'find', item: 'lost_scroll', at: 'library', r0: 25, r1: 110, msg: L('מגילה ראשונה, חרוכה בקצוות. האותיות עוד זזות.', 'A first scroll, singed at the edges. The letters still move.'), text: L('מצאי את המגילה הראשונה סביב הספרייה הנשכחת', 'Find the first scroll round the Forgotten Library') },
-      { k: 'find', item: 'lost_scroll', at: 'library', r0: 60, r1: 160, msg: L('המגילה השנייה. היא חמה במגע.', 'The second scroll. It is warm to the touch.'), text: L('מצאי את המגילה השנייה', 'Find the second scroll') },
-      { k: 'find', item: 'lost_scroll', at: 'library', r0: 120, r1: 220, msg: L('המגילה השלישית. שלוש, כמו הפנים של הקטה.', 'The third scroll. Three, like the faces of Hecate.'), text: L('מצאי את המגילה השלישית, רחוק יותר', 'Find the third scroll, further out') },
+      { k: 'find', item: 'lost_scroll', at: 'library', r0: 60, r1: 160, msg: L('המגילה השנייה. היא חמה במגע.', 'The second scroll. It is warm to the touch.'), text: L('מצאי את המגילה השנייה סביב הספרייה הנשכחת', 'Find the second scroll round the Forgotten Library') },
+      { k: 'find', item: 'lost_scroll', at: 'library', r0: 120, r1: 220, msg: L('המגילה השלישית. שלוש, כמו הפנים של הקטה.', 'The third scroll. Three, like the faces of Hecate.'), text: L('מצאי את המגילה השלישית, רחוק יותר מהספרייה הנשכחת', 'Find the third scroll, further out from the Forgotten Library') },
       { k: 'kill', type: ['stoneborn'], n: 20, at: 'library', r: 520, feed: true, text: L('הביסי 20 בני־אבן סביב הספרייה', 'Defeat 20 stoneborn round the library') },
       { k: 'ext', id: 'lamia', at: 'library', r0: 70, r1: 150, fight: { foe: { type: 'lamia', hp: 7, dl: 3, tint: '#a66bff', name: L('למיה, מלכת הצללים', 'Lamia, Queen of Shadows') } },
         start: L('"ילדה קטנה עם לפיד. כמה מתוק."', '"A little girl with a torch. How sweet."'), text: L('הביסי את למיה (עילית מוגברת) ליד הספרייה', 'Beat Lamia (a boosted elite) by the library') },
@@ -109,14 +109,14 @@ export const MQ = [
     title: L('שלושת המפתחות', 'The Three Keys'),
     offer: L('"להקטה שלושה לפידים. הם כבו, ואת תדליקי אותם."', '"Hecate has three torches. They have gone out, and you will light them."'),
     said: [L('להקטה שלושה לפידים בשלוש פרשות דרכים רחוקות: בפלה, בדיון ובזקרוס שבכרתים. הם כבו. הדליקי אותם.', 'Hecate has three torches at three far crossroads: at Pella, at Dion and at Zakros on Crete. They have gone out. Light them.'),
-      L('סביב דיון השלג חי: עשרים וחמישה מיצוריו. ועל האולימפוס מחכה בן של טיפון. כשהוא נופל, את אשפית.', 'Round Dion the snow is alive: twenty-five of its creatures. And on Olympus waits a son of Typhon. When he falls, you are a Sorceress.')],
+      L('סביב דיון השלג חי: ארבעים מיצוריו. ועל האולימפוס מחכה בן של טיפון. כשהוא נופל, את אשפית.', 'Round Dion the snow is alive: forty of its creatures. And on Olympus waits a son of Typhon. When he falls, you are a Sorceress.')],
     hint: L('הלפידים בפלה, דיון וזקרוס; 25 יצורי שלג סביב דיון; בן טיפון על האולימפוס.', 'The torches at Pella, Dion and Zakros; 25 snow creatures round Dion; a son of Typhon on Olympus.'),
     won: L('שלושה לפידים בוערים, ובן טיפון שותק. קומי, אשפית.', 'Three torches burn, and the son of Typhon is silent. Rise, Sorceress.'),
     steps: [
       { k: 'use', at: 'pella', r0: 60, r1: 170, shrine: true, label: L('להדליק את הלפיד של הקטה', "Light Hecate's torch"), msg: L('להבה סגולה, גבוהה כמו אדם.', 'A violet flame, as tall as a man.'), text: L('הדליקי את הלפיד של הקטה בפרשת הדרכים ליד פלה', "Light Hecate's torch at the crossroads by Pella") },
       { k: 'use', at: 'dion', r0: 60, r1: 170, shrine: true, label: L('להדליק את הלפיד של הקטה', "Light Hecate's torch"), msg: L('הלפיד השני. השלג סביבו נמס.', 'The second torch. The snow round it melts.'), text: L('הדליקי את הלפיד השני ליד דיון', 'Light the second torch by Dion') },
       { k: 'use', at: 'zakros', r0: 50, r1: 150, shrine: true, label: L('להדליק את הלפיד של הקטה', "Light Hecate's torch"), msg: L('שלושה לפידים. בכל העולם מישהו מרים את הראש.', 'Three torches. Across the world someone raises her head.'), text: L('הדליקי את הלפיד השלישי ליד זקרוס שבכרתים', 'Light the third torch by Zakros on Crete') },
-      { k: 'kill', type: ['khione', 'boread'], n: 25, at: 'dion', r: 600, feed: true, text: L('הביסי 25 יצורי שלג סביב דיון', 'Defeat 25 snow creatures round Dion') },
+      { k: 'kill', type: ['khione', 'boread'], n: 40, at: 'dion', r: 600, feed: true, text: L('הביסי 40 יצורי שלג (כיונות ובוראדים) סביב דיון', 'Defeat 40 snow creatures (khiones and boreads) round Dion') },
       { k: 'ext', id: 'typhonling', at: 'olympus', r0: 80, r1: 200, fight: { foe: { type: 'typhonling', hp: 7, dl: 3, name: L('בן טיפון', 'Son of Typhon') } },
         start: L('הסלעים רועדים. משהו עם מאה ראשים מנסה להיזכר מי הוא.', 'The rocks shake. Something with a hundred heads tries to remember who it is.'), text: L('הביסי את בן טיפון (עילית) על האולימפוס', 'Beat the Son of Typhon (an elite) on Olympus') },
       back(H2),
@@ -126,12 +126,12 @@ export const MQ = [
     title: L('המגפה בפלה', 'The Plague in Pella'),
     offer: L('"בפלה אנשים לא מתים מחרב. הם מתים מנשימה."', '"In Pella people do not die by the sword. They die by a breath."'),
     said: [L('בפלה יש מגפה. עשרה כפריים שוכבים בבתים ולא קמים. רפאי אותם.', 'There is a plague in Pella. Ten villagers lie in their houses and do not rise. Heal them.'),
-      L('הסטריגות, ציפורי הלילה, מפיצות אותה. עשרים וחמש. ואז תפגשי את מי ששולח אותן: נוסוס, רוח המחלה.', 'The strixes, the night birds, spread it. Twenty-five. Then you will meet the one who sends them: Nosos, the spirit of sickness.')],
+      L('הסטריגות, ציפורי הלילה, מפיצות אותה. ארבעים. ואז תפגשי את מי ששולח אותן: נוסוס, רוח המחלה.', 'The strixes, the night birds, spread it. Forty. Then you will meet the one who sends them: Nosos, the spirit of sickness.')],
     hint: L('עשרה כפריים חולים בפלה, 25 סטריגות, ונוסוס.', 'Ten sick villagers in Pella, 25 strixes, and Nosos.'),
     won: L('פלה נושמת. מהיום את קדושה של אסקלפיוס.', 'Pella breathes. From today you are a Saint of Asclepius.'),
     steps: [
       { k: 'ext', id: 'villagers', at: 'pella', r0: 15, r1: 120, heal: { n: 10, who: 'villager', hp: .25, sick: true }, text: L('רפאי 10 כפריים חולים בפלה', 'Heal 10 sick villagers in Pella') },
-      { k: 'kill', type: ['strix'], n: 25, at: 'pella', r: 600, feed: true, text: L('הביסי 25 סטריגות סביב פלה', 'Defeat 25 strixes round Pella') },
+      { k: 'kill', type: ['strix'], n: 40, at: 'pella', r: 600, feed: true, text: L('הביסי 40 סטריגות סביב פלה', 'Defeat 40 strixes round Pella') },
       { k: 'ext', id: 'nosos', at: 'pella', r0: 130, r1: 260, fight: { foe: { type: 'shade', hp: 9, dl: 4, tint: '#8adf5a', name: L('נוסוס, רוח המחלה', 'Nosos, Spirit of Sickness'), sick: true } },
         start: L('אוויר ירוק ומתוק מדי. משהו נושם לך בעורף.', 'Green air, too sweet. Something breathes on the back of your neck.'), text: L('הביסי את נוסוס, רוח המחלה, ליד פלה', 'Beat Nosos, the Spirit of Sickness, by Pella') },
       back(A2),
@@ -178,7 +178,7 @@ export const MQ = [
       { k: 'ext', id: 'guardians', at: 'hephaistia', r0: 90, r1: 220, fight: { n: 3, foe: { type: 'typhonling', hp: 5, dl: 3, tint: '#6a2aa8', name: L('שומר הסדק', 'Rift Guardian') } },
         start: L('האוויר נקרע. שלוש צורות יוצאות מהסדק.', 'The air tears. Three shapes step out of the rift.'), text: L('הביסי 3 שומרי סדק (עילית) ליד הפייסטיה', 'Beat 3 rift guardians (elites) by Hephaistia') },
       { k: 'ext', id: 'typhon', at: 'hephaistia', r0: 90, r1: 220, fight: { boss: { id: 'mag_typhon_shadow', base: 'typhonling', theme: 'storm', tint: '#2a0a3a', hp: 1.6, name: L('הצל של טיפון', 'Shadow of Typhon'), title: L('מתוך הסדק', 'From the rift') } },
-        start: L('הצל של טיפון ממלא את השמיים. מאה ראשים, ואף אחד מהם לא מוצק.', 'The Shadow of Typhon fills the sky. A hundred heads, and not one of them solid.'), text: L('הביסי את הצל של טיפון', 'Beat the Shadow of Typhon') },
+        start: L('הצל של טיפון ממלא את השמיים. מאה ראשים, ואף אחד מהם לא מוצק.', 'The Shadow of Typhon fills the sky. A hundred heads, and not one of them solid.'), text: L('הביסי את הצל של טיפון ליד הפייסטיה', 'Beat the Shadow of Typhon by Hephaistia') },
       back(H2),
     ],
     reward: { items: [['potion_hp', 10], ['potion_mp', 10], ['drachma', 30000]] } },
@@ -547,7 +547,7 @@ export function installMageQuests(g, { ui } = {}) {
     if (nt) {
       const q = roadFor(nt.tier, mp), id = q?.id;
       const advance = async () => {
-        if (!nt.ready) { await say(key, L(`עברת את הדרך. עכשיו צריך רמה ${nt.level} ו־${nt.primary} INT.`, `You have walked the road. Now you need level ${nt.level} and ${nt.primary} INT.`)); return; }
+        if (!nt.ready) { await say(key, (nt.primary > 0 ? L(`עברת את הדרך. עכשיו צריך רמה ${nt.level} ו־${nt.primary} INT.`, `You have walked the road. Now you need level ${nt.level} and ${nt.primary} INT.`) : L(`עברת את הדרך. עכשיו צריך רמה ${nt.level}.`, `You have walked the road. Now you need level ${nt.level}.`))); return; }
         const pick = v2 && nt.tier === 2 ? await choose() : null; if (v2 && nt.tier === 2 && !pick) return; // (skills v2: the calling first)
         const mp2 = pick?.path || mp;
         const r = await J.chiron.advance(nt.tier === 2 ? mp2 : null);

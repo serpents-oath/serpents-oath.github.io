@@ -4,7 +4,7 @@
 //          job_advance asks for the quest in front of each advance (QUEST_NEEDED): the first oath (the master's trial), each
 //          tier (the job's tier quest; the mage's of her path: tier 2 the path asked for), the second oath (q_oath_<job>);
 //          a quest counts when it is done or she stands on its last step ('back'); its other checks still come first
-//          (LEVEL_LOW, STAT_LOW, PATH_INVALID); a broken quests record is not a pass; a GM is not held to it (and it is
+//          (LEVEL_LOW, PATH_INVALID; no STAT_LOW since Roy 11.11); a broken quests record is not a pass; a GM is not held to it (and it is
 //          logged). replace_job takes the price itself (500 + 20 x level, one Water of Lethe; NO_DRACHMA when short).
 //          (trade_confirm's TRADE_UNTRADEABLE: tests/trade_sql.mjs, against the stand-in js/online/tradedev.js.)
 //          setup.sql is up to date (make-setup.mjs --check).
@@ -68,7 +68,7 @@ if (want('sql')) {
     quests(c, { done: [], act: { q_job_war_1: { s: 3, n: 0, giver: 'Kallimachos' } } });
     const rev0 = row(c).rev;
     ok('sql: back from the trial (its last step) -> the first oath', adv(c, u, 'warrior') === 'NO_ERROR' && row(c).active_job === 'warrior' && row(c).jobs.warrior.tier === 1 && row(c).rev === rev0, row(c));
-    ok('sql: tier 2 with STR under 120 -> STAT_LOW (the stat is asked first)', adv(c, u, 'warrior') === 'STAT_LOW');
+    ok('sql (Roy 11.11): tier 2 with STR 0 is never STAT_LOW any more: the quest is what it asks', adv(c, u, 'warrior') === 'QUEST_NEEDED');
     pg.q(`select public.allocate_stats('${c}', '{"str":120}', ${row(c).rev}, 'warrior')`, u);
     quests(c, { done: ['q_job_war_1', 'q_job_war_3'], act: { q_job_war_2: { s: 2 } } });
     ok('sql: tier 2 without q_job_war_2 (on its step 2; tier 3\'s done) -> QUEST_NEEDED', adv(c, u, 'warrior') === 'QUEST_NEEDED' && row(c).jobs.warrior.tier === 1);

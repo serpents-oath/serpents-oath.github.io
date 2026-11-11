@@ -40,6 +40,7 @@ import { t, NAMES } from '../i18n.js';
 import { L } from '../text.js';
 import { installMasterAreas, talkHere, masterArena } from './masterarea.js';
 import { dummyOf } from './jobplaces.js';
+import { houseExterior } from './masterhouse.js';
 
 const TAU = Math.PI * 2, PI = Math.PI, VIEW = PI / 4; // the game camera's yaw: a concept is laid out in screen terms (+x right, +z toward the camera)
 const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
@@ -123,11 +124,11 @@ export function kit(g, h) {
     // a low dry-stone wall along layout points (gap: segments left open), its blocks each their own size and shade
     lowWall(pts, hgt = .9, o = {}) {
       for (let i = 0; i < pts.length - 1; i++) { if (o.gaps && o.gaps.includes(i)) continue; const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L0 = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az), n = Math.max(1, Math.round(L0 / .8));
-        for (let k = 0; k < n; k++) { const t = (k + .5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, q = K.grp(x, z, ry + (R() - .5) * .1), hh = hgt * (.75 + R() * .35); box(q, .62, hh * .55, L0 / n + .06, pick(o.c || [PAL.rub, PAL.rub2, PAL.rub3]), 0, hh * .27, 0); box(q, .5, hh * .5, L0 / n * (.6 + R() * .4), pick(o.c || [PAL.rub, PAL.rub2, PAL.rub3]), (R() - .5) * .08, hh * .75, (R() - .5) * .2); if (R() < .18) box(q, .66, .06, .3 + R() * .4, '#6f8a4a', 0, hh + .02, (R() - .5) * .3); } }
+        for (let k = 0; k < n; k++) { const t = (k + .5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, q = K.grp(x, z, ry + (R() - .5) * .1), hh = hgt * (.75 + R() * .35); box(q, .62, hh * .55, L0 / n + .06, pick(o.c || [PAL.rub, PAL.rub2, PAL.rub3]), 0, hh * .27, 0); box(q, .5, hh * .5, L0 / n * (.6 + R() * .4), pick(o.c || [PAL.rub, PAL.rub2, PAL.rub3]), (R() - .5) * .08, hh * .75, (R() - .5) * .2); if (R() < .18) box(q, .66, .06, .3 + R() * .4, '#6f8a4a', 0, hh + .02, (R() - .5) * .3); if (K.off?.(x, z)) q.removeFromParent(); } } // (none under the master's house, Roy 11.11)
     },
-    fenceLine(pts, o = {}) { for (let i = 0; i < pts.length - 1; i++) { if (o.gaps && o.gaps.includes(i)) continue; const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L0 = Math.hypot(bx - ax, bz - az); K.put(PR.makeFence(L0, i + 1), (ax + bx) / 2, (az + bz) / 2, Math.atan2(bx - ax, bz - az) + PI / 2, 1, { noCol: true }); } },
+    fenceLine(pts, o = {}) { for (let i = 0; i < pts.length - 1; i++) { if (o.gaps && o.gaps.includes(i)) continue; const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L0 = Math.hypot(bx - ax, bz - az); if (K.off && (K.off(ax, az) || K.off(bx, bz) || K.off((ax + bx) / 2, (az + bz) / 2))) continue; /* (Roy 11.11: open where the master's house stands) */ K.put(PR.makeFence(L0, i + 1), (ax + bx) / 2, (az + bz) / 2, Math.atan2(bx - ax, bz - az) + PI / 2, 1, { noCol: true }); } },
     treeRow(a, b, n, kind = 'cypress', sc = 1) { for (let i = 0; i < n; i++) { const t = n === 1 ? .5 : i / (n - 1); K.tree(a[0] + (b[0] - a[0]) * t + (R() - .5) * .6, a[1] + (b[1] - a[1]) * t + (R() - .5) * .6, sc * (.85 + R() * .3), kind); } },
-    bushes(lx, lz, r, n, cs) { const q = K.grp(lx, lz); for (let i = 0; i < n; i++) { const a = R() * TAU, rr = Math.sqrt(R()) * r; PR.DRESS.bush(q, Math.cos(a) * rr, 0, Math.sin(a) * rr, .6 + R() * .5, R, cs); } },
+    bushes(lx, lz, r, n, cs) { const q = K.grp(lx, lz); for (let i = 0; i < n; i++) { const a = R() * TAU, rr = Math.sqrt(R()) * r; PR.DRESS.bush(q, Math.cos(a) * rr, 0, Math.sin(a) * rr, .6 + R() * .5, R, cs); } if (K.off?.(lx, lz)) q.removeFromParent(); }, // (Roy 11.11: none under the master's house)
     // the clutter of a place: amphorae, crates, barrels, sacks, bales, a rope coil
     amphorae(lx, lz, n, ry = 0, color) { const q = K.grp(lx, lz, ry); for (let i = 0; i < n; i++) { const a = PR.DRESS.amphora(q, (i % 3) * .5 - .5 + (R() - .5) * .1, 0, Math.floor(i / 3) * .5 + (R() - .5) * .1, .8 + R() * .3, color || pick(['#b8653a', '#a8552e', '#c47a48']), R() * TAU); if (R() < .15) { a.rotation.z = 1.4; a.position.y = .22; } } return q; },
     crates(lx, lz, n, ry = 0) { const q = K.grp(lx, lz, ry); for (let i = 0; i < n; i++) { const s0 = .5 + R() * .25; PR.DRESS.crate(q, (i % 3) * .75 - .75, i >= 3 ? .62 : 0, (i >= 3 ? 0 : (R() - .5) * .3), s0, (R() - .5) * .4); } return q; },
@@ -185,6 +186,7 @@ export function kit(g, h) {
       if (kind === 'cypress') PR.DRESS.cypress(q, 0, 0, 1.5);
       else if (kind === 'olive') PR.DRESS.olive(q, 0, 0, 1.6, R);
       else { tcyl(q, .3, .45, 3, '#5a4028', 0, 1.5, 0, 7); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + R(); ball(q, 1.5 + R() * .6, i % 2 ? '#3f6b3a' : '#4f7a42', Math.cos(a) * 1.3, 3.6 + R(), Math.sin(a) * 1.3, 1); } ball(q, 1.8, '#3a6236', 0, 4.8, 0, 1); ball(q, .9, '#6a9a4a', .4, 5.9, .4, 1); PR.DRESS.bush(q, .8, 0, .6, .5, R); }
+      if (K.off?.(lx, lz)) q.removeFromParent(); // (Roy 11.11: the master's house stands there; built all the same, so the village's dice stay as they were)
       return q;
     },
     basalt(lx, lz, ry = 0, sc = 1) {
@@ -286,7 +288,7 @@ const STONE = '#d6cdb8', STONE2 = '#c4bba6', BRONZE = '#b07a3a', RED = '#9e1b1b'
 export const CONCEPTS = {
   warrior: {
     B: { he: 'הגימנסיון של אתנה', en: "Athena's Gymnasium", pad: 30, clear: 40,
-      gate: [-20, 6, PI / 2], // (round 4: the gate to the master's own map, masterarea.js)
+      house: [-15, 25, 0], // (Roy 11.11: the master's house, its door's threshold and front, masterhouse.js: at the court's south-west corner, in the ring wall's line, its door on the way in)
       people: { enyo: [-12.5, 8, PI / 2], lykos: [12.5, 9, -PI / 2] },
       build(K) {
         // the palaestra: a square court of beaten sand inside two stoas, the temple of Athena at its head
@@ -310,7 +312,7 @@ export const CONCEPTS = {
   },
   archer: {
     C: { he: 'אכסניית הציידים של אטלנטה', en: "Atalanta's Hunting Lodge", pad: 24, clear: 34,
-      gate: [-12, -5, PI / 2], // (round 4: the gate to the master's own map, masterarea.js)
+      house: [-15, -6, PI / 2], // (Roy 11.11: the master's house, its door's threshold and front, masterhouse.js: on the yard's west side in the fence's line, facing the fire)
       people: { iphigenia: [9.5, -8.5, -.4], teucer: [-9.5, 6, PI / 2] },
       build(K) {
         // the lodge of the hunters at the back, a stag's antlers over its door; the temple of Artemis Agrotera beside it
@@ -337,7 +339,7 @@ export const CONCEPTS = {
   },
   rogue: {
     B: { he: 'גגות הצללים ומקדש ניקס', en: 'The Shadow Roofs and Nyx', pad: 15, clear: 32,
-      gate: [8, 16, 0], // (round 4: the gate to the master's own map, masterarea.js)
+      house: [8, 27.5, -PI / 2], // (Roy 11.11: the master's house, its door's threshold and front, masterhouse.js: on the rim by the way in, outside the ring wall, its door on the road)
       people: { agamede: [-4.5, 5, PI * .75], sinon: [5, 6, -PI * .75] },
       build(K, h) {
         // a huddle of houses round the pit's rim, roof to roof, a rope line and planks from one to the next
@@ -509,7 +511,7 @@ function surround(K, C, D) {
 // now. The battle arena, for example, should be a map of its own." So no master stands in the village any more: each keeps a
 // map of their own (masterarea.js: the hall they stand in today, built again as its own map and made richer: Marathon's arena,
 // Artemis' grove and range, the den in its cliffs; the wizard keeps Hecate's temple, the game's temple interior), entered by
-// an entrance in the village (C.temple: the basalt temple's door; C.gate: a gate of the master's colours, layout x, z, ry).
+// an entrance in the village (C.temple: the basalt temple's door; C.gate: a gate of the master's colours, layout x, z, ry; Roy 11.11: C.house, the master's house, its door's threshold x, z and front ry, masterhouse.js, in place of the gate).
 // The master's hall NPC stays hidden outside and every "where is the master" (the quests' arrow and map goal: ctx.npcPos)
 // answers with the entrance. A few villagers (C.folk: x, z, ry, seed, or FOLK0) say so when asked (he/en/es; Hebrew by the
 // master's own gender), turn to the entrance and point at it, and V's goal arrow (questarrow.js through marks.js GoalMark, and
@@ -518,9 +520,10 @@ const FOLK_N = { f: [L('פידרה', 'Phaedra', 'Fedra'), L('תאליה', 'Thale
 const FOLK0 = [[2.5, 13, PI, 11], [-6, 6, 1.2, 23], [7, 2, -1.6, 37]];
 // where each master is, in the villagers' words: "in" (she is ... / she sees pupils only ...) and "go" (the way in)
 export const PLACE = {
-  warrior: { in: L('בזירה של מרתון', 'in the arena of Marathon', 'en la arena de Maratón'), go: L('עברי בשער, שם', 'go through the gate, there', 'cruza el portón, allí'), gate: L('השער', 'gate', 'El portón') },
-  archer: { in: L('במטווח שבחורשה', 'at the range in the grove', 'en el campo de tiro del bosque'), go: L('עברי בשער, שם', 'go through the gate, there', 'cruza el portón, allí'), gate: L('השער', 'gate', 'El portón') },
-  rogue: { in: L('למטה, במאורה', 'down in the den', 'abajo, en la guarida'), go: L('עברי בשער, שם', 'go through the gate, there', 'cruza el portón, allí'), gate: L('השער', 'gate', 'El portón') },
+  // (Roy 11.11: the warrior, the archer and the rogue each in their house in the village, masterhouse.js)
+  warrior: { in: L('בבית הגדול עם הגג האדום', 'in the great house with the red roof', 'en la casa grande del tejado rojo'), go: L('היכנסי בדלת שלו, שם', 'go in by its door, there', 'entra por su puerta, allí'), gate: L('הבית', 'house', 'La casa') },
+  archer: { in: L('בבית הגדול עם הגג הירוק', 'in the great house with the green roof', 'en la casa grande del tejado verde'), go: L('היכנסי בדלת שלו, שם', 'go in by its door, there', 'entra por su puerta, allí'), gate: L('הבית', 'house', 'La casa') },
+  rogue: { in: L('בבית הגדול עם הגג הכהה', 'in the great house with the dark roof', 'en la casa grande del tejado oscuro'), go: L('היכנסי בדלת שלו, שם', 'go in by its door, there', 'entra por su puerta, allí'), gate: L('הבית', 'house', 'La casa') },
   mage: { in: L('בפנים, במקדש השחור של הקטה', "inside, in Hecate's black temple", 'dentro, en el templo negro de Hécate'), go: L('היכנסי בדלת של המקדש, שם, בין העמודים', 'go in by the temple door, there, between the columns', 'entra por la puerta del templo, allí, entre las columnas'), gate: L('הדלת', 'door', 'La puerta') },
 };
 const FOLK_LINES = [
@@ -528,7 +531,6 @@ const FOLK_LINES = [
   (n, f, P) => L(`${n.he} כמעט לא ${f ? 'יוצאת' : 'יוצא'} משם. ${f ? 'היא מקבלת' : 'הוא מקבל'} תלמידים רק ${P.in.he}.`, `${n.en} hardly ever comes out. ${f ? 'She sees' : 'He sees'} pupils only ${P.in.en}.`, `${n.es} casi nunca sale de allí. Solo recibe a sus alumnos ${P.in.es}.`),
   (n, f, P) => L(`לא כאן בחוץ. ${n.he} מחכה לך ${P.in.he}: ${P.go.he}.`, `Not out here. ${n.en} waits for you ${P.in.en}: ${P.go.en}.`, `Aquí fuera no. ${n.es} te espera ${P.in.es}: ${P.go.es}.`),
 ];
-const GATE_C = { warrior: ['#9e1b1b', '#b07a3a', '#ff8a4a'], archer: ['#3f7a3a', '#d8dde3', '#c8e8ff'], rogue: ['#4a3a5a', '#b07a3a', '#c88aff'] };
 function masterGuide(g, C, h, job, key, P) {
   const c = Math.cos(VIEW), s = Math.sin(VIEW), W = (lx, lz) => ({ x: h.x + lx * c + lz * s, z: h.z - lx * s + lz * c });
   const PL = PLACE[job], master = P.list.find((q) => q.key === key && q.hall === h), name = () => { const n = PEOPLE[key].n, s1 = (x) => String(x).split(/[,،]/)[0]; return { he: s1(n.he), en: s1(n.en), es: s1(n.es || n.en) }; }; // (the short name: "Hippolyta", not her title)
@@ -549,10 +551,13 @@ function masterGuide(g, C, h, job, key, P) {
       sky: { sun: '#c8b8f0', sunI: .42, sky: '#a094c8', ground: '#2c2436', hemiI: .95, fog: '#09070d', night: .65, lamps: true } });
     label = L('להיכנס למקדש של הקטה', 'Enter the temple of Hecate', 'Entrar en el templo de Hécate');
   } else {
-    const [gx, gz, ry] = C.gate || [-20, -3, PI / 2]; dl = { x: gx + Math.sin(ry) * 1.6, z: gz + Math.cos(ry) * 1.6 }; face = ry + VIEW;
-    const at = W(dl.x, dl.z);
+    // Roy 11.11: the master's house (masterhouse.js; C.house: layout x, z of its door's threshold, ry its front): the "Enter"
+    // stands under its porch, before the door; she comes back out on its steps
+    const [gx, gz, ry] = C.house; dl = { x: gx - Math.sin(ry) * 2, z: gz - Math.cos(ry) * 2 }; face = ry + VIEW;
+    const at = W(gx + Math.sin(ry) * 1.6, gz + Math.cos(ry) * 1.6);
     enter = () => g.masterAreas?.enter(key, { x: at.x, z: at.z, face });
-    label = L('לעבור בשער', 'Go through the gate', 'Cruzar el portón');
+    const n = PEOPLE[key].n, s1 = (x) => String(x).split(/[,،]/)[0];
+    label = () => t(L(`להיכנס לבית של ${s1(n.he)}`, `Enter ${s1(n.en)}'s house`, `Entrar en la casa de ${s1(n.es || n.en)}`));
   }
   const door = W(dl.x, dl.z);
   // the quests' "where is the master": the entrance while the master keeps that place (People.posOf answers null for a hidden one)
@@ -579,14 +584,9 @@ function masterGuide(g, C, h, job, key, P) {
     build(K) {
       if (C.temple) { const [tx, tz, , sc] = C.temple, w = W(tx, tz); K.cols.push({ type: 'box', x: w.x, z: w.z, hw: 6.25 * sc, hd: 4.75 * sc, rot: -face }); }
       else {
-        // the gate: two posts and a lintel in the master's colours, a glowing way through, banners, a torch each side
-        const [gx, gz, ry] = C.gate || [-20, -3, PI / 2], [c0, c1, glow] = GATE_C[job] || GATE_C.warrior, q = K.grp(gx, gz, ry);
-        for (const sx of [-1.5, 1.5]) { box(q, .6, .3, .6, PAL.rub2, sx, .15, 0); box(q, .45, 3.4, .45, PAL.stone, sx, 1.85, 0); box(q, .7, .3, .55, c1, sx, 3.6, 0); box(q, .9, 1.6, .04, c0, sx, 2.2, .26); }
-        box(q, 3.9, .45, .6, PAL.stone, 0, 3.9, 0); box(q, 3.2, .18, .62, c1, 0, 3.6, 0);
-        const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 3.2), new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: .26, side: THREE.DoubleSide, depthWrite: false })); pl.position.set(0, 1.7, 0); const dq = K.grp(gx, gz, ry, { dyn: true }); dq.add(pl);
-        for (const sx of [-2.4, 2.4]) K.torch(gx + Math.cos(ry) * sx + Math.sin(ry) * .6, gz - Math.sin(ry) * sx + Math.cos(ry) * .6, undefined, 2);
-        K.flags(gx + Math.sin(ry) * 2.4, gz + Math.cos(ry) * 2.4, 3.2, 3, ry, { s: .9, miss: .05 });
-        for (const sx of [-1.5, 1.5]) { const w = W(gx + Math.cos(ry) * sx, gz - Math.sin(ry) * sx); K.cols.push({ type: 'circle', x: w.x, z: w.z, r: .45 }); }
+        // Roy 11.11: the master's house (masterhouse.js), in place of the round-4 gate; laid stones up to its steps
+        const [gx, gz, ry] = C.house; houseExterior(K, job, gx, gz, ry);
+        K.flags(gx + Math.sin(ry) * 2.6, gz + Math.cos(ry) * 2.6, 3.4, 2.6, ry, { s: .9, miss: .05 });
       }
       for (const F of folk) {
         const r = K.fig(() => makeVillager(F.seed), F.lx, F.lz, 0, {}, { pose: (rr) => {
@@ -638,10 +638,17 @@ function duelArena(g, job, path) {
     async leave() { if (here()) await g.interiors?.leave?.(); } };
 }
 // one master's village: the land, the build swapped in, the hall's people placed, the way to the master's own map
+// the house's ground (its door's threshold [x, z, ry]: 3 m in front of it back to its back wall, a metre round): no tree there
+function houseFoot([hx, hz, ry]) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  return (lx, lz) => { const dx = lx - hx, dz = lz - hz, u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) < 8.5 && v < 4 && v > -13.5; };
+}
 function village(g, JP, job) {
   const letter = PICKS[job], C = CONCEPTS[job][letter], h = JP.HALLS[HALL_OF[job]];
   // the land: flat a little wider than the hall's own pad (the den keeps its pit), the trees and the grass kept off
   if (!h.sunk) T.addFlat(h.x, h.z, C.pad, 14, h.y);
+  // Roy 11.11: the master's house stands on level ground of its own, at the village's height, past the pad's edge if it must
+  if (C.house) { const [hx, hz, ry] = C.house, lx = hx - Math.sin(ry) * 5.5, lz = hz - Math.cos(ry) * 5.5; const cv = Math.cos(VIEW), sv = Math.sin(VIEW), wx = h.x + lx * cv + lz * sv, wz = h.z - lx * sv + lz * cv; T.addFlat(wx, wz, 8, 3, h.y + (h.sunk || 0)); g.world.chunks.reserve(wx, wz, 14); g.claims.push({ x: wx, z: wz, r: 15 }); }
   g.world.chunks.reserve(h.x, h.z, C.clear); g.claims.push({ x: h.x, z: h.z, r: C.clear + 6 });
   // the hall's own build swapped for the concept's
   const f = g.world.features.find((q) => q.id === 'jobhall_' + h.id);
@@ -652,7 +659,7 @@ function village(g, JP, job) {
   const IN = masterGuide(g, C, h, job, MASTER[job], JP.people);
   const near = () => { const f0 = g.cam?.focus || g.player?.pos, d = f0 && !g.world.realm ? Math.hypot(f0.x - h.x, f0.z - h.z) : 1e9; return d < 70 ? 1 : d < 110 ? 1 - (d - 70) / 40 : 0; };
   const GD = { near, grade: D.grade, mood: D.mood, k: 0 };
-  const build = () => { const K = kit(g, h); C.build(K, h); D.dress?.(K, h); IN?.build(K); surround(K, C, D); const TD = trainDummy(g, K, h, job); return withDummy(g, K.done({ shade: D.shade, lean: D.lean }), TD); };
+  const build = () => { const K = kit(g, h); if (C.house) K.off = houseFoot(C.house); C.build(K, h); D.dress?.(K, h); IN?.build(K); surround(K, C, D); const TD = trainDummy(g, K, h, job); return withDummy(g, K.done({ shade: D.shade, lean: D.lean }), TD); };
   if (f) { if (f.built) g.world.unbuild(f); f.build = build; f.r = Math.max(f.r, 260); }
   grades(g).push(GD);
   // the hall's people: the master keeps their own map (hidden here); the others stand where the village says, the rest stay away

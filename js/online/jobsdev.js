@@ -3,7 +3,7 @@
 // server/supabase/migrations/20261101120000_jobs_core.sql (allocate_stats with p_job, reset_stats, job_advance, switch_job;
 // tests/jobs_core.mjs runs the SQL on a real Postgres and checks the two agree), on one row kept here. Nothing is saved: a
 // reload starts over (dev starts are ?nosave=1 anyway). The row's level and EXP are the hero's own (no report_progress here).
-import { STAT_KEYS, JOB_IDS, JOB_STATS, TIER_LEVEL, ADVANCE_PRIMARY, cleanAlloc, allocProblem } from './balance.js';
+import { STAT_KEYS, JOB_IDS, JOB_STATS, TIER_LEVEL, ADVANCE_PRIMARY, cleanAlloc, allocProblem, joblessStrAdd } from './balance.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 const empty = () => Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
@@ -14,12 +14,15 @@ export const DEV_RPC = [];
 
 export function devServer(g, { level = 1, exp = 0, alloc = null, lethe = 1, jobs = {}, active = null } = {}) {
   const row = { id: 'local', level, exp, alloc: cleanAlloc(alloc), rev: 0, jobs: clone(jobs), active_job: active, lethe, switchedAt: -1e9 };
+  if (!active) { const add = joblessStrAdd(level, row.alloc); if (add) row.alloc.str += add.str; } // (as the server's row: private.jobless_str)
   const view = () => ({ level: row.level, exp: row.exp, alloc: { ...row.alloc }, rev: row.rev, jobs: clone(row.jobs), active_job: row.active_job, lethe: row.lethe });
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
   const C = {
     isLocal: true, row,
     // the row's level is the hero's (in a dev start she levels in the page; nothing reports it)
-    syncHero() { if (g.hero) { row.level = g.hero.level; row.exp = g.hero.exp; } },
+    syncHero() { if (g.hero) { if (row.level !== g.hero.level) { row.level = g.hero.level; C.joblessStr(); } row.exp = g.hero.exp; } },
+    // Roy 11.11 (20261202184000_jobs_no_stat_req.sql private.jobless_str): a jobless character's points up to level 10 go into STR
+    joblessStr() { if (row.active_job) return; const add = joblessStrAdd(row.level, row.alloc); if (add) row.alloc.str += add.str; },
     setJob(id, o) { if (row.jobs[id]) Object.assign(row.jobs[id], o); },
     async select() { C.syncHero(); return [{ id: row.id, ...view() }]; },
     async rpc(name, a = {}) {

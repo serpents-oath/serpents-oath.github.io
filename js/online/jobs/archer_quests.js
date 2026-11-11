@@ -3,8 +3,8 @@
 // (main.js, online only), before the Quests are made, so the saved progress of these quests is kept.
 //   q_job_arc_2  (40, Atalanta) 20 Corax round Delphi · the forgotten Scythian gorytos by the Omphalos (guarded) · 10 Stoneborn by
 //                the Forgotten Library downed from over 10 m · back to Atalanta -> job 2
-//   q_job_arc_3  (80, Atalanta) 4 tracks between Pella and Dion · 25 creatures by night · the Calydonian Boar (a boss) · back
-//   q_job_arc_4  (150, Iphigenia) 3 sun stones on the rocks by Samos, struck from afar · 40 creatures round Ithaca · the Pythian
+//   q_job_arc_3  (80, Atalanta) 4 tracks between Pella and Dion · 40 creatures by night (Roy 11.11: was 25) · the Calydonian Boar (a boss) · back
+//   q_job_arc_4  (150, Iphigenia) 3 sun stones on the rocks by Samos, struck from afar · 60 creatures round Ithaca (Roy 11.11: was 40) · the Pythian
 //                cleft (a `trial`: Python and his brood, in time) · back to Iphigenia
 //   q_job_arc_5  (200, Atalanta) 7 star shards from the elites of Mytilene and Chios · the cliff on Thera by night · Gaia's
 //                Scorpion (a boss) · back
@@ -58,8 +58,8 @@ export const AQ = [
       { k: 'find', item: 'boar_track', at: 'pella', r0: 230, r1: 420, msg: L('עץ שבור בגובה הכתף. הוא גדול.', 'A tree snapped at shoulder height. It is big.'), text: L('עקבות נוספות, דרומה מפלה', 'More tracks, south of Pella') },
       { k: 'find', item: 'boar_track', at: 'dion', r0: 230, r1: 420, msg: L('בוץ טרי. הוא עבר כאן הלילה.', 'Fresh mud. It passed here tonight.'), text: L('עקבות בדרך לדיון', 'Tracks on the way to Dion') },
       { k: 'find', item: 'boar_track', at: 'dion', r0: 70, r1: 220, msg: L('הריח של החזיר עוד באוויר.', 'The smell of the boar still hangs in the air.'), text: L('העקבות האחרונות ליד דיון', 'The last tracks near Dion') },
-      { k: 'kill', type: null, n: 25, at: 'dion', r: 1100, night: true, text: L('הביסי 25 יצורים בלילה בין פלה לדיון', 'Defeat 25 creatures by night between Pella and Dion') },
-      { k: 'ext', id: 'boar', at: 'dion', r0: 120, r1: 260, text: L('צודי את החזיר מקלידון', 'Hunt the Calydonian Boar') },
+      { k: 'kill', type: null, n: 40, at: 'dion', r: 1100, night: true, text: L('הביסי 40 יצורים בלילה בין פלה לדיון', 'Defeat 40 creatures by night between Pella and Dion') },
+      { k: 'ext', id: 'boar', at: 'dion', r0: 120, r1: 260, text: L('צודי את החזיר מקלידון, ביער ליד דיון', 'Hunt the Calydonian Boar, in the woods near Dion') },
       back('atalanta'),
     ],
     reward: { items: [['potion_hp', 5], ['potion_mp', 5]] } },
@@ -68,7 +68,7 @@ export const AQ = [
     offer: L('אחיה של ארטמיס רואה הכול מהשמיים. אבני השמש שלו עומדות על הסלעים. פגעי בהן מרחוק.', "Artemis' brother sees all from the sky. His sun stones stand on the rocks. Strike them from afar."),
     steps: [
       { k: 'ext', id: 'stones', n: 3, at: 'samos', r0: 90, r1: 260, text: L('פגעי מרחוק בשלוש אבני השמש על הסלעים ליד סאמוס', 'Strike the three sun stones on the rocks by Samos from afar') },
-      { k: 'kill', type: null, n: 40, at: 'ithaca', r: 1000, text: L('הביסי 40 יצורים באיתקה', 'Defeat 40 creatures on Ithaca') },
+      { k: 'kill', type: null, n: 60, at: 'ithaca', r: 1000, text: L('הביסי 60 יצורים באיתקה', 'Defeat 60 creatures on Ithaca') },
       { k: 'trial', id: 'python', at: 'delphoi', r0: 140, r1: 260, secs: 240, text: L('הנקיק הפיתי, ליד דלפי: הביסי את פיתון ואת צאצאיו בזמן', 'The Pythian cleft, by Delphi: beat Python and his brood in time') },
       { ...back('iphigenia'), text: L('חזרי לאיפיגניה: אטלנטה מחכה לך לדו־קרב', 'Go back to Iphigenia: Atalanta waits to duel you', 'Vuelve con Ifigenia: Atalanta te espera para un duelo') }, // (the duel: masterboss.js)
     ],
@@ -472,7 +472,7 @@ export function installArcherQuests(g) {
   // the tier's own advance, once its quest is done: what talkMaster's "Advance to job N" does
   async function advanceNow(say) {
     const nt = J().nextTier(); if (!nt) return;
-    if (!nt.ready) { await say(L(`עכשיו את מוכנה בלב. הגוף עוד לא: צריך רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}. חזרי אליי אז.`, `Now you are ready in your heart. Your body is not yet: you need level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}. Come back to me then.`)); return; }
+    if (!nt.ready) { await say(nt.primary > 0 ? L(`עכשיו את מוכנה בלב. הגוף עוד לא: צריך רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}. חזרי אליי אז.`, `Now you are ready in your heart. Your body is not yet: you need level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}. Come back to me then.`) : L(`עכשיו את מוכנה בלב. הגוף עוד לא: צריך רמה ${nt.level}. חזרי אליי אז.`, `Now you are ready in your heart. Your body is not yet: you need level ${nt.level}. Come back to me then.`)); return; }
     const r = await J().chiron.advance(null);
     if (r?.ok) { fxAt(g.player.pos); await say(L('עלית בדרגה. ארטמיס רואה אותך מרחוק עכשיו.', 'You have risen. Artemis sees you from afar now.')); }
   }
@@ -522,7 +522,7 @@ export function installArcherQuests(g) {
     if (key === 'iphigenia') {
       const nt = J().nextTier(), q = AQ_BY.q_job_arc_4;
       if (stepIs(q.id, 'back')) { const run = async () => { finish(q.id); await say(L('גם אני ראיתי. העין שלך עכשיו של אפולו.', 'I saw too. Your eye is Apollo’s now.')); await advanceNow(say); }; add(L('אפולו ראה', 'Apollo has seen'), () => (g.masterBoss ? g.masterBoss.gate({ job: 'archer', sayKey: key }, run) : run())); } // (job 4: Atalanta's duel first, masterboss.js)
-      else if (act(q.id)) add(L('על העין של אפולו', 'About the Eye of Apollo'), async () => { await say(L('אבני השמש ליד סאמוס, ארבעים יצורים באיתקה, ואז הנקיק הפיתי ליד דלפי.', 'The sun stones by Samos, forty creatures on Ithaca, then the Pythian cleft by Delphi.')); Q().track(q.id); Q().refreshMarks(); });
+      else if (act(q.id)) add(L('על העין של אפולו', 'About the Eye of Apollo'), async () => { await say(L('אבני השמש ליד סאמוס, שישים יצורים באיתקה, ואז הנקיק הפיתי ליד דלפי.', 'The sun stones by Samos, sixty creatures on Ithaca, then the Pythian cleft by Delphi.')); Q().track(q.id); Q().refreshMarks(); });
       else if (nt?.tier === 4 && !done(q.id)) add(L('העין של אפולו', 'The Eye of Apollo'), async () => { if (H().level < q.lvl) { await say(L(`חזרי אליי ברמה ${q.lvl}.`, `Come back to me at level ${q.lvl}.`)); return; } await say(q.offer); begin(q.id, p.def.n); });
     } else if (key === 'teucer') {
       for (const id of ['q_arrows_gryphon', 'q_arrows_hydra']) {

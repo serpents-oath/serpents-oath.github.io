@@ -61,9 +61,11 @@ export const JOB_STATS = Object.freeze({
   warrior: { primary: 'str', secondary: 'dex' }, archer: { primary: 'dex', secondary: 'str' },
   rogue: { primary: 'luk', secondary: 'dex' }, mage: { primary: 'int', secondary: 'luk' },
 });
-// the tiers (spec 2): job 1 from level 10, 2 from 40, 3 from 80, 4 from 150, 5 from 200; the primary stat each advance asks (3.9)
+// the tiers (spec 2): job 1 from level 10, 2 from 40, 3 from 80, 4 from 150, 5 from 200. The primary stat each advance asked
+// (3.9: 120 / 250 / 450 / 600) is gone (Roy 11.11: "no stat requirements for job advancement any more"): only the level and the
+// quest; the server's twin is private.tier_primary (20261202184000_jobs_no_stat_req.sql), 0 for every tier
 export const TIER_LEVEL = Object.freeze([0, 10, 40, 80, 150, 200]);
-export const ADVANCE_PRIMARY = Object.freeze([0, 0, 120, 250, 450, 600]);
+export const ADVANCE_PRIMARY = Object.freeze([0, 0, 0, 0, 0, 0]);
 export const SECOND_OATH_LEVEL = 30; // spec 5.2: the second job, at level 30, starts at 30 in job 1
 // the weapon power of a level (pacing.js heroStats): what a mage's basic blow and a weapon of another job keep (3.4)
 export const levelPower = (level) => 1 + .06 * (Math.max(1, Math.min(MAX_LEVEL, Math.floor(+level) || 1)) - 1);
@@ -126,6 +128,17 @@ export function normalSplitAdd(level, alloc) {
   const give = (k, want) => { const n = Math.max(0, Math.min(left, want - A[k])); out[k] += n; left -= n; };
   give('str', Math.ceil(63 * (L - 1) / 10)); give('dex', Math.floor(tot * 15 / 100)); out.vit += left;
   return out;
+}
+
+// Roy 11.11: "stats auto-raise only STR until level 10": a jobless character's points of levels 2-10 go into STR by themselves
+// (the server does it, 20261202184000_jobs_no_stat_req.sql private.jobless_str, on every level change); taking a job resets
+// the page as before (job_advance: the job's page starts empty, the player spends it, the window's Recommended helps).
+// Only adds (spent points stay): what to add to STR, or null. The SQL twin: private.jobless_str
+export const JOBLESS_STR_LEVEL = 10;
+export function joblessStrAdd(level, alloc) {
+  const A = cleanAlloc(alloc), L = Math.max(1, Math.min(MAX_LEVEL, Math.floor(+level) || 1));
+  const left = pointsTotal(L) - spent(A), upTo = pointsTotal(Math.min(L, JOBLESS_STR_LEVEL)) - spent(A), n = Math.min(left, upTo);
+  return n > 0 ? { str: n } : null;
 }
 
 export const pointsTotal = (level) => POINTS_PER_LEVEL * (Math.max(1, Math.min(MAX_LEVEL, Math.floor(+level) || 1)) - 1);

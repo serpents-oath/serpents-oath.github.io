@@ -53,11 +53,10 @@ if (want('sql')) {
     ok('sql: first job (warrior) at 40', call('job_advance', { p_job: 'warrior' }, adv('warrior')) === 'NO_ERROR');
     let r = row(c);
     ok('sql: the first job takes her level and EXP, its page starts empty (17.4: the free reset)', r.active_job === 'warrior' && r.jobs.warrior.level === 40 && r.jobs.warrior.exp === 500 && r.jobs.warrior.tier === 1 && Object.values(r.alloc).every((v) => v === 0), r);
-    ok('sql: tier 2 without STR 120 -> STAT_LOW', call('job_advance', { p_job: 'warrior' }, adv('warrior')) === 'STAT_LOW');
     ok('sql: spending for another job -> JOB_NOT_ACTIVE', call('allocate_stats', { p_alloc: { str: 120 }, p_job: 'archer' }, `select public.allocate_stats('${c}', '{"str":120}', 0, 'archer')`) === 'JOB_NOT_ACTIVE');
     ok('sql: spending for the active job', call('allocate_stats', { p_alloc: { str: 120, dex: 30 }, p_job: 'warrior' }, `select public.allocate_stats('${c}', '{"str":120,"dex":30}', 0, 'warrior')`) === 'NO_ERROR');
     ok('sql: a path for a warrior -> PATH_INVALID', call('job_advance', { p_job: 'warrior', p_path: 'hecate' }, adv('warrior', 'hecate')) === 'PATH_INVALID');
-    ok('sql: tier 2 at 40 with STR 120', call('job_advance', { p_job: 'warrior' }, adv('warrior')) === 'NO_ERROR' && row(c).jobs.warrior.tier === 2);
+    ok('sql: tier 2 at 40 (Roy 11.11: no stat requirement any more; STR 120 spent anyway for the steps below)', call('job_advance', { p_job: 'warrior' }, adv('warrior')) === 'NO_ERROR' && row(c).jobs.warrior.tier === 2);
     ok('sql: tier 3 at 40 -> LEVEL_LOW', call('job_advance', { p_job: 'warrior' }, adv('warrior')) === 'LEVEL_LOW');
     ok('sql: the second job (archer) once a job reached 30', call('job_advance', { p_job: 'archer' }, adv('archer')) === 'NO_ERROR');
     r = row(c);

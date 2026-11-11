@@ -3,9 +3,9 @@
 // table before the Quests are made (quests.js addQuests); their own steps are run here, like jobquests.js runs its own.
 //   q_job_war_2  (40, Olympia, ~50 min)  20 wild centaurs round Olympia · 6 Arcadian bear hides · a duel with the Shade of Milo of
 //                Croton in the stadium (an elite) · back to Hippolyta, who raises her to Myrmidon
-//   q_job_war_3  (80, Dion / Pella, 1.5-2 h)  30 creatures round Dion by night · the spear Achilles lost, in a guarded chest at the
+//   q_job_war_3  (80, Dion / Pella, 1.5-2 h)  40 creatures round Dion by night (Roy 11.11: was 30) · the spear Achilles lost, in a guarded chest at the
 //                foot of Olympus · Gegenes by Pella (an elite) · "Line of Marathon": 5 waves on the plain in 6 minutes · back
-//   q_job_war_4  (150, Samos / Kastoria, ~3 h)  Enyo's words · 40 creatures on Samos · 5 Bronze of Ares from elites · the Arena
+//   q_job_war_4  (150, Samos / Kastoria, ~3 h)  Enyo's words · 60 creatures on Samos (Roy 11.11: was 40) · 5 Bronze of Ares from elites · the Arena
 //                of Ares: 5 waves, then Phobos and Deimos (a pair of bosses) · back
 //   q_job_war_5  (200, Mytilene -> Hephaistia, 4-6 h)  the forge at Hephaistia · the echo of the Nemean Lion (boss) · the echo
 //                of the Hydra (boss: a head cut regrows unless the next blow follows fast or burns) · Cerberus at 200 · back
@@ -54,7 +54,7 @@ export const WQ = [
     won: L('מילון שכב על הגב? אז את מירמידון. קומי, לוחמת של אכילס.', "Milo lay on his back? Then you are a Myrmidon. Rise, warrior of Achilles."),
     steps: [
       { k: 'kill', type: ['centaurBrute'], n: 20, at: 'olympia', r: 520, text: L('הביסי 20 קנטאורים פראיים סביב אולימפיה', 'Defeat 20 wild centaurs around Olympia') },
-      { k: 'collect', item: 'arcadian_hide', n: 6, hunt: ['arcadianBear'], at: 'olympia', r: 620, text: L('אספי 6 עורות של דובים ארקדיים', 'Collect 6 Arcadian bear hides') },
+      { k: 'collect', item: 'arcadian_hide', n: 6, hunt: ['arcadianBear'], at: 'olympia', r: 620, text: L('אספי 6 עורות מהדובים הארקדיים סביב אולימפיה', 'Collect 6 hides from the Arcadian bears round Olympia') },
       { k: 'ext', id: 'duel', at: 'olympia', r0: 40, r1: 110, foe: { type: 'heroWraith', hp: 5, dl: 2, tint: '#d8a860', name: L('הצל של מילון מקרוטון', 'Shade of Milo of Croton') },
         start: L('"אף אחד לא הפיל אותי. בואי, נסי."', '"No one ever threw me. Come, try."'), text: L('נצחי בדו־קרב את הצל של מילון מקרוטון באצטדיון', 'Win the duel against the Shade of Milo of Croton in the stadium') },
       back,
@@ -69,7 +69,7 @@ export const WQ = [
     hint: L('דיון בלילה, החנית למרגלות האולימפוס, גגנס ליד פלה, והשורה של מרתון.', 'Dion by night, the spear at the foot of Olympus, Gegenes by Pella, and the line of Marathon.'),
     won: L('השורה החזיקה. מהיום את מובילה אותה, פולמרך.', 'The line held. From today you lead it, Polemarch.'),
     steps: [
-      { k: 'kill', type: null, n: 30, at: 'dion', r: 520, night: true, text: L('הביסי 30 יצורים סביב דיון בלילה', 'Defeat 30 creatures around Dion at night') },
+      { k: 'kill', type: null, n: 40, at: 'dion', r: 520, night: true, text: L('הביסי 40 יצורים סביב דיון בלילה', 'Defeat 40 creatures around Dion at night') },
       { k: 'chest', at: 'olympus', r0: 140, r1: 320, rarity: 'rare', guards: [{ type: 'stoneSoldier', n: 2 }, { type: 'minotaurKin', n: 1, elite: true }], items: [['achilles_spear', 1]], text: L('מצאי את החנית שאכילס איבד, למרגלות האולימפוס', 'Find the spear Achilles lost, at the foot of Olympus') },
       { k: 'ext', id: 'gegenes', at: 'pella', r0: 160, r1: 300, foe: { type: 'gegenes', hp: 4, dl: 2, name: L('גגנס בן־האדמה', 'Gegenes the Earth-born') },
         start: L('האדמה נפתחת, וגגנס קם ממנה בששת זרועותיו.', 'The earth opens, and Gegenes rises from it on his six arms.'), text: L('הביסי את גגנס ליד פלה', 'Beat Gegenes near Pella') },
@@ -88,8 +88,8 @@ export const WQ = [
     won: L('פובוס ודימוס ברחו בחזרה לאביהם. ארס ראה אותך, אלופה.', 'Phobos and Deimos have fled back to their father. Ares saw you, Champion.'),
     steps: [
       { k: 'ext', id: 'enyo', text: L('דברי עם אניו, כוהנת ארס, בשדה מרתון', 'Talk to Enyo, priestess of Ares, on the Plain of Marathon'),
-        line: L('אניו: "ארבעים בסאמוס. חמישה ארדים מהחזקים שבהם. ואז הזירה שלו: שם מחכים לך הבנים שלו, הפחד והאימה."', 'Enyo: "Forty on Samos. Five bronzes from the strongest of them. Then his arena: there his sons wait for you, Fear and Terror."') },
-      { k: 'kill', type: null, n: 40, at: 'samos', r: 620, text: L('הביסי 40 יצורים בסאמוס', 'Defeat 40 creatures on Samos') },
+        line: L('אניו: "שישים בסאמוס. חמישה ארדים מהחזקים שבהם. ואז הזירה שלו: שם מחכים לך הבנים שלו, הפחד והאימה."', 'Enyo: "Sixty on Samos. Five bronzes from the strongest of them. Then his arena: there his sons wait for you, Fear and Terror."') },
+      { k: 'kill', type: null, n: 60, at: 'samos', r: 620, text: L('הביסי 60 יצורים בסאמוס', 'Defeat 60 creatures on Samos') },
       { k: 'collect', item: 'ares_bronze', n: 5, at: 'samos', r: 700, elites: ['minotaurKin', 'khalkotauros', 'laistrygon'], text: L('קחי 5 "ארד של ארס" מאויבי עילית בסאמוס', 'Take 5 "Bronze of Ares" from elite foes on Samos') },
       { k: 'trial', id: 'ares_arena', at: 'kastoria', r0: 70, r1: 150, secs: 420, arena: true, foe: L('לוחם ארס', 'Warrior of Ares'),
         waves: [['keres', 4, 0], ['stoneSoldier', 5, 0], ['minotaurKin', 3, 1], ['khalkotauros', 2, 1], ['laistrygon', 3, 2]],
@@ -316,7 +316,7 @@ export function installWarriorQuests(g, { ui } = {}) {
     const J = g.jobs, H = g.hero, Jq = jq(); if (J?.active !== 'warrior' || !Jq) return false;
     const key = p.key, dust = () => g.jobPlaces?.people?.dust?.(g.player.pos.x, g.player.pos.z, 50);
     const advance = async (id) => {
-      if (!nt.ready) { await say(key, L(`עברת את הדרך. עכשיו צריך רמה ${nt.level} ו־${nt.primary} STR.`, `You have walked the road. Now you need level ${nt.level} and ${nt.primary} STR.`)); return; }
+      if (!nt.ready) { await say(key, (nt.primary > 0 ? L(`עברת את הדרך. עכשיו צריך רמה ${nt.level} ו־${nt.primary} STR.`, `You have walked the road. Now you need level ${nt.level} and ${nt.primary} STR.`) : L(`עברת את הדרך. עכשיו צריך רמה ${nt.level}.`, `You have walked the road. Now you need level ${nt.level}.`))); return; }
       const r = await J.chiron.advance(null);
       if (r?.ok) { if (id && stepOf(id) === 'back') Q().advanceExt(id, 'back'); dust(); await say(key, WQ_BY['q_job_war_' + nt.tier].won); }
     };

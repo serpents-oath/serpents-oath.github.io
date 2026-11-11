@@ -27,6 +27,7 @@ import { resolve } from '../catalog.js';
 import { audio } from '../audio.js';
 import { GoalMark } from '../marks.js';
 import { PEOPLE } from './jobcast.js';
+import { Animal } from '../spawner.js';
 
 export const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
 export const MASTER_OF = { warrior: 'kallimachos', archer: 'atalanta', rogue: 'autolycus', mage: 'circe' };
@@ -59,7 +60,7 @@ export const JQ = [
     title: L('ציד בחורשה', 'A Hunt in the Grove'),
     offer: L('"נראה אם את יכולה לעמוד בקצב שלי."', '"Let us see if you can keep up with me."'),
     steps: [
-      { k: 'kill', type: ['deer'], n: 8, at: 'grove', r: 280, text: L('צודי 8 צבאים בחורשה', 'Hunt 8 deer in the grove') },
+      { k: 'kill', type: ['deer'], n: 8, at: 'grove', r: 280, herd: true, text: L('צודי 8 צבאים באחו שליד חורשת ארטמיס, הכפר של אטלנטה (העדר רועה ממש מחוץ לכפר)', "Hunt 8 deer in the meadow beside Artemis' Grove, Atalanta's village (the herd grazes just outside it)") }, // (Roy 11.11: tickHerd keeps the herd there, slower than her)
       { k: 'collect', item: 'boar_tusk', n: 6, hunt: ['boar'], at: 'elaia', r: 520, text: L('אספי 6 ניבי חזיר בר סביב אליאה', 'Collect 6 boar tusks around Elaia') },
       { k: 'ext', id: 'gourds', at: 'grove', r0: 16, r1: 30, n: 6, secs: 90, text: L('פגעי ב־6 הדלעות המתנדנדות בחורשת ארטמיס בתוך 90 שניות', "Hit the 6 swinging gourds in Artemis' Grove within 90 seconds") },
       back('archer'),
@@ -85,7 +86,7 @@ export const JQ = [
       { k: 'use', at: 'elaia', r0: 90, r1: 170, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('להבה סגולה עולה מהמבער.', 'A violet flame rises from the brazier.'), text: L('הדליקי את המבער הראשון בפרשת דרכים ליד אליאה', 'Light the first brazier at a crossroads by Elaia') },
       { k: 'use', at: 'elaia', r0: 180, r1: 260, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('הלהבה השנייה. משהו מקשיב.', 'The second flame. Something is listening.'), text: L('הדליקי את המבער השני בפרשת דרכים רחוקה יותר מאליאה', 'Light the second brazier, at a crossroads farther from Elaia') },
       { k: 'use', at: 'elaia', r0: 270, r1: 360, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('שלוש להבות, שלוש דרכים. הקטה רואה אותך.', 'Three flames, three roads. Hecate sees you.'), text: L('הדליקי את המבער השלישי בפרשת הדרכים הרחוקה ביותר מאליאה', 'Light the third brazier, at the farthest crossroads from Elaia') },
-      { k: 'kill', type: ['maenad'], n: 10, at: 'elaia', r: 700, night: true, text: L('הביסי 10 מאינדות בלילה', 'Defeat 10 maenads at night') },
+      { k: 'kill', type: ['maenad'], n: 10, at: 'elaia', r: 700, night: true, text: L('הביסי 10 מאינדות בלילה, בשדות סביב אליאה', 'Defeat 10 maenads at night, in the fields round Elaia') },
       back('mage'),
     ],
     reward: { items: [['potion_mp', 3], ['drachma', 200]] } },
@@ -308,6 +309,29 @@ export function installJobQuests(g, ctx) {
     sfx('hit', { vol: .7 }); g.floatAt?.(x.pos, `${n}/${gourds.list.length}`, 'exp', .2);
   }
   function endGourds() { if (!gourds) return; gourds.root.removeFromParent(); for (const x of gourds.list) { x.dead = true; } g.dummies = (g.dummies || []).filter((d) => !d.gourd); gourds = null; }
+  // ---- the archer's deer (Roy 11.11: "as an archer, killing DEERS was very hard: couldn't find them, some were faster than him"):
+  // while the step is open and she is within 260 m of the grove, a herd of 4 grazes in a meadow just outside Atalanta's village
+  // (the first open, dry spot 55-75 m from its centre, away from the village's houses), topped up as she hunts them; these deer
+  // run at 4.6 m/s (the wild ones 7.5; she runs 5.9) and only bolt when she is within 6 m (the wild ones 10)
+  const HERD = 4, HERD_A = { run: 4.6, shy: 6, roam: 9 };
+  let herd = [], herdAt = null;
+  function herdSpot() {
+    const h = g.jobPlaces?.HALLS?.grove || T.PLACES.grove; if (!h) return null;
+    for (let k = 0; k < 24; k++) { const a = 2.4 + k * .52, r = 62 + (k % 3) * 7, x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r, y = T.heightAt(x, z);
+      if (y > 1.5 && T.waterAt(x, z, y, T.coastDist(x, z)) == null && !g.world.collide?.blocked?.(x, z, 1.5) && !g.townAt?.(x, z, 8)) return { x, z }; }
+    return { x: h.x + 60, z: h.z + 20 };
+  }
+  function tickHerd(q, p) {
+    herd = herd.filter((c) => !c.dead && g.critters?.includes(c));
+    const h = g.jobPlaces?.HALLS?.grove || T.PLACES.grove; if (!h || Math.hypot(p.x - h.x, p.z - h.z) > 260) return;
+    herdAt ||= herdSpot(); if (!herdAt || herd.length >= HERD || !g.critters) return;
+    for (let i = herd.length; i < HERD; i++) {
+      const a = i * 2.1 + Math.random(), x = herdAt.x + Math.sin(a) * 3, z = herdAt.z + Math.cos(a) * 3;
+      try { const c = new Animal(g, 'deer', x, z, { roam: HERD_A.roam }); c.A = { ...c.A, ...HERD_A }; c.questHerd = q.id; g.critters.push(c); herd.push(c); } catch (e) { console.warn('herd', e); return; }
+    }
+  }
+  const dropHerd = () => { for (const c of herd) if (!c.dead) c.dispose?.(); if (g.critters) g.critters = g.critters.filter((c) => !c.dead); herd = []; };
+
   // ---- the herbs of Kirrha (q_oath_mage): five glinting on the rocks while she is near
   function herbSpots() {
     const c = T.PLACES.kirrha, out = []; if (!c) return out;
@@ -366,6 +390,7 @@ export function installJobQuests(g, ctx) {
     if (sk) tickSneak(sk, Qs.step(sk), p); else { sneak = null; if (dogs.length) dropDogs(); }
     // the first oath's own (phase 6): scattered finds, the gourds; a first oath sworn ends the other trials of the first oath
     for (const q of FIRSTS) { if (!act(q.id)) continue; const s = Qs.step(q); if (s?.k === 'collect' && s.scatter) tickScatter(q, s, p, step); }
+    { const q = JQ_BY.q_job_arc_1; if (act(q.id) && (Qs.openSteps?.(q) || [Qs.act[q.id].s]).includes(0) && !Qs.stepMet?.(q, 0)) tickHerd(q, p); else if (herd.length) dropHerd(); }
     if (Qs.extStep('q_job_arc_1') === 'gourds') tickGourds(JQ_BY.q_job_arc_1, Qs.step(JQ_BY.q_job_arc_1), p, step); else if (gourds) endGourds();
     if (g.jobs?.active) for (const q of FIRSTS) if (act(q.id) && Qs.extStep(q.id) !== 'back') api.drop(q.id);
     if (sphinx && (sphinx.dead || (!act('q_oath_rogue') && Math.hypot(p.x - sphinx.pos.x, p.z - sphinx.pos.z) > 150))) { if (!sphinx.dead) { sphinx.dispose?.(); g.enemies = g.enemies.filter((x) => x !== sphinx); } sphinx = null; }
