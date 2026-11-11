@@ -22,7 +22,7 @@
  */
 (function () {
   'use strict';
-  var HERCULES_RUNTIME_VERSION = '1.0.0';
+  var HERCULES_RUNTIME_VERSION = '1.1.0';
   var PROTOCOL = 1;
   var BADGE_TEXT = 'מוגן על ידי הרקולס ANTICHEAT'; // מוגן על ידי הרקולס ANTICHEAT
   var BADGE_ALT = 'HERCULES Anti-Cheat logo';

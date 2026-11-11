@@ -390,6 +390,10 @@ Object.assign(window.SO_TEXT.en, {
   he_NO_KEY: 'This launcher has no release key, so HERCULES cannot be verified.',
   he_GAME_NOT_READY: 'The game is not ready to start yet.', he_LAUNCH_FAILED: 'The game could not be started. Try again.',
   he_MODE_INVALID: 'That game mode does not exist.', he_ERROR: 'HERCULES could not be checked. Try again.',
+  // (11.11) the third-party program check before and during ONLINE (launcher/app/lib/scan.js)
+  he_CHEAT_TOOL: 'ONLINE cannot start while this program is running: {names}. Close it, then press Try again. HERCULES checks only for the names of known cheat tools, and sends nothing but the name of a tool it finds.',
+  he_CHEAT_TOOL_RUN: 'The online game was closed because this program kept running: {names}. Close it, then start ONLINE again.',
+  he_DEBUGGER: 'ONLINE cannot start while a debugger or developer tools are attached to the game: {names}. Start the launcher normally, without debugging options, and try again.',
   hn_title: 'Installation complete', hn_p: 'To play, HERCULES Anti-Cheat must be installed and verified. The protection component is part of starting the game.',
   hn_go: 'Continue to HERCULES verification', hn_repair: 'Repair installation', hn_verifying: 'Verifying HERCULES Anti-Cheat…',
   hn_verified_h: 'HERCULES verified', hn_verified: 'HERCULES Anti-Cheat {v} is installed and verified. You can play.', hn_ok: 'Continue',
@@ -403,7 +407,7 @@ Object.assign(window.SO_TEXT.en, {
   e_H_BUSY: 'Another copy of the launcher is working on this installation right now.', e_H_NO_KEY: 'This launcher has no release key, so HERCULES cannot be verified.',
   e_H_ERROR: 'HERCULES Anti-Cheat could not be installed. Try again.',
   b_herc_ok: 'HERCULES {v} · verified', b_herc_missing: 'HERCULES · not installed', b_herc_damaged: 'HERCULES · needs repair', b_herc_mismatch: 'HERCULES · needs update',
-  prob: { missing: 'missing', size: 'wrong size', hash: 'changed (SHA-256 does not match)', signature: 'signature check failed', list: 'not as the package lists it', invalid: 'not valid', unsafe: 'unsafe path' },
+  prob: { missing: 'missing', size: 'wrong size', hash: 'changed (SHA-256 does not match)', signature: 'signature check failed', list: 'not as the package lists it', invalid: 'not valid', unsafe: 'unsafe path', running: 'is running', debug: 'debugging' },
 });
 Object.assign(window.SO_TEXT.he, {
   ph_game: 'התקנת המשחק', ph_launcher: 'עדכון המשגר', sub_online: 'בטא אונליין: משחק עם אחרים',
@@ -424,6 +428,9 @@ Object.assign(window.SO_TEXT.he, {
   he_NO_KEY: 'למשגר הזה אין מפתח שחרור, ולכן אי אפשר לאמת את HERCULES.',
   he_GAME_NOT_READY: 'המשחק עוד לא מוכן להפעלה.', he_LAUNCH_FAILED: 'לא ניתן היה להפעיל את המשחק. נסה שוב.',
   he_MODE_INVALID: 'מצב המשחק הזה לא קיים.', he_ERROR: 'לא ניתן היה לבדוק את HERCULES. נסה שוב.',
+  he_CHEAT_TOOL: 'אי אפשר להפעיל את ONLINE כשהתוכנה הזאת פועלת: {names}. סגרו אותה ולחצו על "נסה שוב". HERCULES בודק רק שמות של כלי רמאות מוכרים, ולא שולח דבר מלבד שם הכלי שזוהה.',
+  he_CHEAT_TOOL_RUN: 'משחק האונליין נסגר כי התוכנה הזאת המשיכה לפעול: {names}. סגרו אותה והפעילו את ONLINE מחדש.',
+  he_DEBUGGER: 'אי אפשר להפעיל את ONLINE כשדיבאגר או כלי מפתחים מחוברים למשחק: {names}. הפעילו את המשגר כרגיל, בלי אפשרויות דיבאג, ונסו שוב.',
   hn_title: 'ההתקנה הושלמה', hn_p: 'כדי לשחק, יש להתקין ולאמת את HERCULES Anti-Cheat. רכיב ההגנה הוא חלק מתהליך הפעלת המשחק.',
   hn_go: 'המשך לאימות HERCULES', hn_repair: 'תיקון התקנה', hn_verifying: 'מאמתים את HERCULES Anti-Cheat…',
   hn_verified_h: 'HERCULES אומת', hn_verified: 'HERCULES Anti-Cheat {v} מותקן ומאומת. אפשר לשחק.', hn_ok: 'המשך',
@@ -437,7 +444,7 @@ Object.assign(window.SO_TEXT.he, {
   e_H_BUSY: 'עותק אחר של המשגר עובד על ההתקנה הזאת כרגע.', e_H_NO_KEY: 'למשגר הזה אין מפתח שחרור, ולכן אי אפשר לאמת את HERCULES.',
   e_H_ERROR: 'לא ניתן היה להתקין את HERCULES Anti-Cheat. נסה שוב.',
   b_herc_ok: 'HERCULES {v} · מאומת', b_herc_missing: 'HERCULES · לא מותקן', b_herc_damaged: 'HERCULES · דורש תיקון', b_herc_mismatch: 'HERCULES · דורש עדכון',
-  prob: { missing: 'חסר', size: 'גודל שגוי', hash: 'שונה (ה-SHA-256 לא תואם)', signature: 'בדיקת החתימה נכשלה', list: 'לא כפי שרשום בחבילה', invalid: 'לא תקין', unsafe: 'נתיב לא בטוח' },
+  prob: { missing: 'חסר', size: 'גודל שגוי', hash: 'שונה (ה-SHA-256 לא תואם)', signature: 'בדיקת החתימה נכשלה', list: 'לא כפי שרשום בחבילה', invalid: 'לא תקין', unsafe: 'נתיב לא בטוח', running: 'פועלת', debug: 'דיבאג' },
 });
 Object.assign(window.SO_TEXT.es, {
   ph_game: 'Instalación del juego', ph_launcher: 'Actualización del lanzador', sub_online: 'Beta en línea: juega con otros',
@@ -458,6 +465,9 @@ Object.assign(window.SO_TEXT.es, {
   he_NO_KEY: 'Este lanzador no tiene clave de publicación, así que HERCULES no se puede verificar.',
   he_GAME_NOT_READY: 'El juego aún no está listo para abrirse.', he_LAUNCH_FAILED: 'No se pudo abrir el juego. Inténtalo de nuevo.',
   he_MODE_INVALID: 'Ese modo de juego no existe.', he_ERROR: 'No se pudo comprobar HERCULES. Inténtalo de nuevo.',
+  he_CHEAT_TOOL: 'ONLINE no puede iniciarse mientras este programa esté abierto: {names}. Ciérralo y pulsa Reintentar. HERCULES solo busca los nombres de herramientas de trampas conocidas y no envía nada salvo el nombre de la herramienta que detecta.',
+  he_CHEAT_TOOL_RUN: 'El juego online se cerró porque este programa siguió abierto: {names}. Ciérralo y vuelve a iniciar ONLINE.',
+  he_DEBUGGER: 'ONLINE no puede iniciarse mientras haya un depurador o herramientas de desarrollo conectados al juego: {names}. Abre el lanzador normalmente, sin opciones de depuración, e inténtalo de nuevo.',
   hn_title: 'Instalación completada', hn_p: 'Para jugar hay que instalar y verificar HERCULES Anti-Cheat. El componente de protección forma parte del inicio del juego.',
   hn_go: 'Continuar con la verificación de HERCULES', hn_repair: 'Reparar la instalación', hn_verifying: 'Verificando HERCULES Anti-Cheat…',
   hn_verified_h: 'HERCULES verificado', hn_verified: 'HERCULES Anti-Cheat {v} está instalado y verificado. Ya puedes jugar.', hn_ok: 'Continuar',
@@ -471,7 +481,7 @@ Object.assign(window.SO_TEXT.es, {
   e_H_BUSY: 'Otra copia del lanzador está trabajando en esta instalación ahora mismo.', e_H_NO_KEY: 'Este lanzador no tiene clave de publicación, así que HERCULES no se puede verificar.',
   e_H_ERROR: 'No se pudo instalar HERCULES Anti-Cheat. Inténtalo de nuevo.',
   b_herc_ok: 'HERCULES {v} · verificado', b_herc_missing: 'HERCULES · no instalado', b_herc_damaged: 'HERCULES · necesita reparación', b_herc_mismatch: 'HERCULES · necesita actualización',
-  prob: { missing: 'falta', size: 'tamaño incorrecto', hash: 'modificado (el SHA-256 no coincide)', signature: 'falló la comprobación de la firma', list: 'no coincide con la lista del paquete', invalid: 'no válido', unsafe: 'ruta no segura' },
+  prob: { missing: 'falta', size: 'tamaño incorrecto', hash: 'modificado (el SHA-256 no coincide)', signature: 'falló la comprobación de la firma', list: 'no coincide con la lista del paquete', invalid: 'no válido', unsafe: 'ruta no segura', running: 'está abierto', debug: 'depuración' },
 });
 
 // ---------- the launcher's own update (launcher 1.4.0+; Roy 07.11: a step of the one update job, never a question; the
@@ -557,7 +567,7 @@ Object.assign(window.SO_TEXT.en, {
   ac_layers: [
     ['The server has the last word', 'Your computer only asks. The server decides. Every save, every item, every drachma and every point of experience is checked on the server against what the game can truly produce. A number the game could never have given you is a number you do not keep.'],
     ['Signed at the forge', 'Every release is signed with a key that never leaves our hands. Before anything is installed, the launcher checks that signature and the SHA-256 fingerprint of every single file. One changed byte, and the file is refused.'],
-    ['Checked before every launch', 'Before CAMPAIGN or ONLINE starts, HERCULES checks itself and the game\'s files again. Anything changed, removed or swapped, and the game does not start. A debugger or tampered files are noticed and reported.'],
+    ['Checked before every launch', 'Before CAMPAIGN or ONLINE starts, HERCULES checks itself and the game\'s files again. Anything changed, removed or swapped, and the game does not start. A debugger or tampered files are noticed and reported. Before and during ONLINE, known cheat tools are looked for by name; only the name of one found is sent.'],
     ['Messages no one can forge', 'In the online world every message between players is signed. Nobody can speak, move or fight in another player\'s name.'],
     ['It knows the rhythm of a real hero', 'HERCULES knows how fast a hero can really earn experience, drachmas and gear. It follows every character over time, not a single moment, and a pace no honest hero can reach stands out like a torch at night.'],
     ['A thousand eyes', 'Every other hero is a witness. When something impossible happens near them, like monsters dragged across the map, their games report it on their own. Witnesses must be independent and the evidence must match the cheater\'s own record, so a group can neither cover for a cheater nor frame an innocent player.'],
@@ -580,7 +590,7 @@ Object.assign(window.SO_TEXT.he, {
   ac_layers: [
     ['לשרת יש את המילה האחרונה', 'המחשב שלך רק מבקש. השרת מחליט. כל שמירה, כל חפץ, כל דרכמה וכל נקודת ניסיון נבדקים בשרת מול מה שהמשחק באמת יכול לתת. מספר שהמשחק לא יכול היה לתת לך הוא מספר שלא נשאר אצלך.'],
     ['חתום כבר בכור ההיתוך', 'כל גרסה נחתמת במפתח שלא יוצא מהידיים שלנו. לפני שמשהו מותקן, המשגר בודק את החתימה ואת טביעת האצבע (SHA-256) של כל קובץ וקובץ. בית אחד ששונה, והקובץ נדחה.'],
-    ['נבדק לפני כל הפעלה', 'לפני ש-CAMPAIGN או ONLINE עולים, HERCULES בודק שוב את עצמו ואת קובצי המשחק. משהו שונה, נמחק או הוחלף? המשחק לא עולה. דיבאגר או קבצים שנגעו בהם מתגלים ומדווחים.'],
+    ['נבדק לפני כל הפעלה', 'לפני ש-CAMPAIGN או ONLINE עולים, HERCULES בודק שוב את עצמו ואת קובצי המשחק. משהו שונה, נמחק או הוחלף? המשחק לא עולה. דיבאגר או קבצים שנגעו בהם מתגלים ומדווחים. לפני ובמהלך ONLINE מחפשים כלי רמאות מוכרים לפי שם; נשלח רק שם של כלי שנמצא.'],
     ['הודעות שאי אפשר לזייף', 'בעולם האונליין כל הודעה בין שחקנים חתומה. אף אחד לא יכול לדבר, לזוז או להילחם בשם שחקן אחר.'],
     ['הוא מכיר את הקצב של גיבור אמיתי', 'HERCULES יודע כמה מהר גיבור יכול באמת לצבור ניסיון, דרכמות וציוד. הוא עוקב אחרי כל דמות לאורך זמן, לא ברגע אחד, וקצב שאף גיבור הגון לא מגיע אליו בולט כמו לפיד בלילה.'],
     ['אלף עיניים', 'כל גיבור אחר הוא עד. כשקורה לידו משהו בלתי אפשרי, כמו מפלצות שנגררות לאורך המפה, המשחק שלו מדווח על כך בעצמו. העדים חייבים להיות בלתי תלויים והראיות חייבות להתאים לרישום של הרמאי עצמו, כך שקבוצה לא יכולה לחפות על רמאי ולא להפליל שחקן תמים.'],
@@ -603,7 +613,7 @@ Object.assign(window.SO_TEXT.es, {
   ac_layers: [
     ['El servidor tiene la última palabra', 'Tu ordenador solo pide. El servidor decide. Cada guardado, cada objeto, cada dracma y cada punto de experiencia se comprueba en el servidor frente a lo que el juego puede dar de verdad. Un número que el juego nunca pudo darte es un número que no conservas.'],
     ['Firmado en la forja', 'Cada versión se firma con una clave que nunca sale de nuestras manos. Antes de instalar nada, el lanzador comprueba esa firma y la huella SHA-256 de cada archivo. Un solo byte cambiado y el archivo se rechaza.'],
-    ['Comprobado antes de cada inicio', 'Antes de que arranque CAMPAIGN u ONLINE, HERCULES se comprueba a sí mismo y a los archivos del juego. Si algo se cambió, se borró o se sustituyó, el juego no arranca. Un depurador o archivos manipulados se detectan y se notifican.'],
+    ['Comprobado antes de cada inicio', 'Antes de que arranque CAMPAIGN u ONLINE, HERCULES se comprueba a sí mismo y a los archivos del juego. Si algo se cambió, se borró o se sustituyó, el juego no arranca. Un depurador o archivos manipulados se detectan y se notifican. Antes y durante ONLINE se buscan herramientas de trampas conocidas por su nombre; solo se envía el nombre de la que se encuentre.'],
     ['Mensajes que nadie puede falsificar', 'En el mundo online cada mensaje entre jugadores va firmado. Nadie puede hablar, moverse ni luchar en nombre de otro jugador.'],
     ['Conoce el ritmo de un héroe de verdad', 'HERCULES sabe a qué velocidad puede un héroe ganar experiencia, dracmas y equipo. Sigue a cada personaje a lo largo del tiempo, no en un solo instante, y un ritmo que ningún héroe honrado alcanza destaca como una antorcha en la noche.'],
     ['Mil ojos', 'Cada héroe es un testigo. Cuando ocurre algo imposible a su lado, como monstruos arrastrados por el mapa, su juego lo notifica por su cuenta. Los testigos deben ser independientes y las pruebas deben coincidir con el propio registro del tramposo: un grupo no puede encubrir a un tramposo ni incriminar a un inocente.'],

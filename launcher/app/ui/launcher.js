@@ -508,6 +508,8 @@
       $('#hm-h').textContent = T.hm_title;
       const canFix = m.remote.state === 'ok';
       let p = T['he_' + code] || T.he_ERROR;
+      // HERCULES' program check (lib/scan.js): the programs it found, by name
+      if (['CHEAT_TOOL', 'CHEAT_TOOL_RUN', 'DEBUGGER'].includes(code)) p = fill(p, { names: (err.details || []).map((d) => d.path).join(', ') || '?' });
       const fixable = ['MISSING', 'DAMAGED', 'VERSION_MISMATCH', 'INIT_FAILED', 'GAME_DAMAGED'].includes(code);
       if (fixable && !canFix) p += ' ' + T.he_NETWORK;
       $('#hm-p').textContent = p;

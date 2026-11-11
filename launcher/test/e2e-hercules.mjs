@@ -138,7 +138,7 @@ try {
   check('HERCULES phase: verify, download, install, check, in that order', JSON.stringify(phases) === JSON.stringify(['hercules-verify', 'hercules-download', 'hercules-install', 'hercules-check', 'hercules-done']) || JSON.stringify(phases.filter((p) => p !== 'hercules-done')) === JSON.stringify(['hercules-verify', 'hercules-download', 'hercules-install', 'hercules-check']), phases.join(','));
   check('HERCULES download progress is real: bytes of the package, rising, to the exact total', mono && dl.length >= 3 && dl.every((x) => x.total === dlTotal) && Math.max(...dl.map((x) => x.done)) === dlTotal, `${dl.length} updates, total ${dl[0] && dl[0].total} (package ${dlTotal} bytes gz)`);
   const listing = fs.readdirSync(HDIR).sort();
-  check('HERCULES is installed in the game folder: hercules.json, the runtime, the badge', JSON.stringify(listing) === JSON.stringify(['hercules-badge-2x.png', 'hercules-badge.png', 'hercules-runtime.js', 'hercules.json']), listing.join(','));
+  check('HERCULES is installed in the game folder: hercules.json, the runtime, the badge', JSON.stringify(listing) === JSON.stringify(['hercules-badge-2x.png', 'hercules-badge.png', 'hercules-runtime.js', 'hercules-signatures.json', 'hercules.json']), listing.join(','));
   // ---- no completion notice (Roy 07.11): HERCULES was installed, verified and its runtime checked inside the job
   const nt = await page.evaluate(() => ({ notice: !document.querySelector('#hnotice').hidden, modal: !document.querySelector('#hmodal').hidden, status: document.querySelector('#status-text').textContent, hn: !!window.__rec.find((x) => x.phase === 'hercules-check') }));
   check('after the install: no HERCULES notice and no dialog; the status line says downloaded and verified; the HERCULES check ran inside the job', !nt.notice && !nt.modal && /verified/i.test(nt.status) && nt.hn, JSON.stringify(nt));
@@ -150,7 +150,7 @@ try {
   await setLang(page, 'en');
   check('after verification: CAMPAIGN and ONLINE are ready; the footer shows HERCULES and its version', await page.evaluate(() => document.querySelector('#primary').dataset.kind === 'campaign' && !document.querySelector('#online').disabled && /HERCULES/.test(document.querySelector('#b-herc-t').textContent) && /1\.0\.0/.test(document.querySelector('#b-herc-t').textContent)));
   const marker0 = JSON.parse(fs.readFileSync(path.join(root, '.hercules-install.json'), 'utf8'));
-  check('HERCULES state kept beside the game (version, release serial)', marker0.version === '1.0.0' && marker0.serial === 7000, JSON.stringify(marker0).slice(0, 160));
+  check('HERCULES state kept beside the game (version, release serial)', marker0.version === '1.1.0' && marker0.serial === 7000, JSON.stringify(marker0).slice(0, 160));
 
   // ======================================================== 2. CAMPAIGN through the gate: splash 5 s, then the game, badge 10 s once
   step('2. campaign');
@@ -255,7 +255,7 @@ try {
   check('ONLINE: the same states in the same order', JSON.stringify(m.history.slice(h0)) === JSON.stringify(LAUNCH_ORDER), m.history.slice(h0).join('>'));
   check('ONLINE: the game gets mode "online" (soShell, attestation, runtime) and the session', gm2.mode === 'online' && gm2.att === 'online' && hs2.mode === 'online' && hs2.state === 'ready' && gm2.session, JSON.stringify(gm2));
   const at = fa.attests.slice(nAtt);
-  check('ONLINE: the server was told once (hercules_attest: version, protocol, mode, release)', at.length === 1 && at[0].info.mode === 'online' && at[0].info.version === '1.0.0' && at[0].info.protocol === 1 && at[0].info.serial === 7000 && at[0].info.game_round === 40, JSON.stringify(at.map((a) => a.info)).slice(0, 220));
+  check('ONLINE: the server was told once (hercules_attest: version, protocol, mode, release)', at.length === 1 && at[0].info.mode === 'online' && at[0].info.version === '1.1.0' && at[0].info.protocol === 1 && at[0].info.serial === 7000 && at[0].info.game_round === 40, JSON.stringify(at.map((a) => a.info)).slice(0, 220));
   check('ONLINE: the splash was transparent where asked (SO_SPLASH_OPAQUE=0) and lasted ~5 s', m.splash.last.transparent === true && m.splash.last.shownMs >= 4950 && m.splash.last.shownMs <= 6500, `${m.splash.last.shownMs} ms`);
   await waitFor(() => g2.evaluate(() => !!document.getElementById('hercules-badge')).catch(() => false), { what: 'online badge' });
   check('ONLINE: the badge shows too', true);

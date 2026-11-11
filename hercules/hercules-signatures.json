@@ -1,0 +1,337 @@
+{
+ "product": "hercules-signatures",
+ "format": 1,
+ "list": "2026.11.11",
+ "note": "Known cheat and debugging tools, by name only. Patterns are case-insensitive regular expressions. process: the executable file name (with .exe on Windows); title / class: a visible top-level window; product / company: the executable's version info (Windows); module: a DLL loaded into the launcher or game processes; driver: a running kernel driver (Windows); sha256: the executable file. level block = ONLINE cannot start (and an online session closes after policy.graceS), warn = recorded only. Titles are never matched for the benign processes (browsers, chat, streaming, editors).",
+ "policy": {
+  "intervalS": 45,
+  "graceS": 60,
+  "closeOnline": true
+ },
+ "benign": [
+  "^(chrome|msedge|msedgewebview2|firefox|brave|opera|opera_gx|vivaldi|iexplore|safari|google chrome|microsoft edge|arc|chromium|waterfox|librewolf|tor|yandex)(\\.exe)?$",
+  "^(discord|discordptb|discordcanary|slack|teams|ms-teams|telegram|whatsapp|signal|zoom|skype|element)(\\.exe)?$",
+  "^(obs|obs32|obs64|obs-browser-page|streamlabs obs|streamlabs desktop|xsplit\\.core|nvidia share|nvcontainer|medal|outplayed)(\\.exe)?$",
+  "^(code|code - insiders|cursor|notepad|notepad\\+\\+|sublime_text|atom|devenv|idea64|pycharm64|webstorm64|winword|excel|powerpnt|outlook|onenote|acrord32|acrobat|sumatrapdf|wordpad|vim|gvim|emacs|nano|gedit|kate|textedit)(\\.exe)?$",
+  "^(explorer|steam|steamwebhelper|epicgameslauncher|epicwebhelper|battle\\.net|galaxyclient|eadesktop|ubisoftconnect|spotify|vlc|wmplayer|mpc-hc64|applicationframehost|searchhost|searchapp|shellexperiencehost|startmenuexperiencehost|textinputhost|finder|dock|windowserver|terminal|iterm2|windowsterminal|wt|cmd|conhost|powershell|pwsh)(\\.exe)?$"
+ ],
+ "signatures": [
+  {
+   "id": "cheat-engine",
+   "name": "Cheat Engine",
+   "level": "block",
+   "kind": "memory-editor",
+   "process": [
+    "^cheat ?engine",
+    "^cheatengine-(x86_64|i386)"
+   ],
+   "title": [
+    "^cheat engine( \\d+(\\.\\d+)*)?$"
+   ],
+   "product": [
+    "^cheat ?engine"
+   ],
+   "company": [
+    "^cheat ?engine"
+   ],
+   "module": [
+    "^(speedhack|vehdebug|allochook|luaclient|winhook|ced3d9hook|ced3d10hook|ced3d11hook|cedotnetinterface)(-x86_64|-i386)?\\.dll$"
+   ],
+   "driver": [
+    "^dbk(32|64)$",
+    "^cedriver\\d*$"
+   ]
+  },
+  {
+   "id": "artmoney",
+   "name": "ArtMoney",
+   "level": "block",
+   "kind": "memory-editor",
+   "process": [
+    "^artmoney"
+   ],
+   "title": [
+    "^artmoney\\b"
+   ],
+   "product": [
+    "^artmoney"
+   ],
+   "company": [
+    "^system ?softlab"
+   ]
+  },
+  {
+   "id": "x64dbg",
+   "name": "x64dbg / x32dbg",
+   "level": "block",
+   "kind": "debugger",
+   "process": [
+    "^x(32|64|96)dbg(\\.exe)?$"
+   ],
+   "title": [
+    "^x(32|64)dbg\\b"
+   ],
+   "product": [
+    "^x(32|64)dbg"
+   ]
+  },
+  {
+   "id": "ollydbg",
+   "name": "OllyDbg",
+   "level": "block",
+   "kind": "debugger",
+   "process": [
+    "^ollydbg"
+   ],
+   "title": [
+    "^ollydbg\\b"
+   ],
+   "product": [
+    "^ollydbg"
+   ]
+  },
+  {
+   "id": "ida",
+   "name": "IDA",
+   "level": "block",
+   "kind": "debugger",
+   "process": [
+    "^ida(64|t|t64|q|q64|w|w64)?(\\.exe)?$"
+   ],
+   "title": [
+    "^ida( pro)? - ",
+    "^ida (pro|freeware|home) v?\\d"
+   ],
+   "company": [
+    "^hex-rays"
+   ]
+  },
+  {
+   "id": "process-hacker",
+   "name": "Process Hacker",
+   "level": "block",
+   "kind": "memory-editor",
+   "process": [
+    "^processhacker(\\.exe)?$"
+   ],
+   "title": [
+    "^process hacker\\b"
+   ],
+   "product": [
+    "^process hacker"
+   ],
+   "company": [
+    "^wj32$"
+   ],
+   "driver": [
+    "^kprocesshacker\\d*$"
+   ]
+  },
+  {
+   "id": "system-informer",
+   "name": "System Informer",
+   "level": "block",
+   "kind": "memory-editor",
+   "process": [
+    "^systeminformer(\\.exe)?$"
+   ],
+   "title": [
+    "^system informer\\b"
+   ],
+   "product": [
+    "^system informer"
+   ],
+   "company": [
+    "^winsider seminars"
+   ],
+   "driver": [
+    "^ksysteminformer$"
+   ]
+  },
+  {
+   "id": "speed-gear",
+   "name": "Speed Gear",
+   "level": "block",
+   "kind": "speed-hack",
+   "process": [
+    "^speed ?gear"
+   ],
+   "title": [
+    "^speed ?gear\\b"
+   ],
+   "product": [
+    "^speed ?gear"
+   ]
+  },
+  {
+   "id": "wpe-pro",
+   "name": "WPE PRO",
+   "level": "block",
+   "kind": "packet-editor",
+   "process": [
+    "^wpe ?pro",
+    "^wpe(\\.exe)?$"
+   ],
+   "title": [
+    "^wpe pro\\b",
+    "^winsock packet editor"
+   ],
+   "product": [
+    "^wpe ?pro"
+   ]
+  },
+  {
+   "id": "extreme-injector",
+   "name": "Extreme Injector",
+   "level": "block",
+   "kind": "injector",
+   "process": [
+    "^extreme ?injector"
+   ],
+   "title": [
+    "^extreme injector\\b"
+   ],
+   "product": [
+    "^extreme injector"
+   ]
+  },
+  {
+   "id": "xenos",
+   "name": "Xenos Injector",
+   "level": "block",
+   "kind": "injector",
+   "process": [
+    "^xenos(64)?(\\.exe)?$"
+   ],
+   "title": [
+    "^xenos\\b"
+   ],
+   "product": [
+    "^xenos"
+   ]
+  },
+  {
+   "id": "gh-injector",
+   "name": "GH Injector",
+   "level": "block",
+   "kind": "injector",
+   "process": [
+    "^gh ?injector"
+   ],
+   "title": [
+    "^gh injector\\b"
+   ],
+   "product": [
+    "^gh injector"
+   ]
+  },
+  {
+   "id": "reclass",
+   "name": "ReClass.NET",
+   "level": "block",
+   "kind": "memory-editor",
+   "process": [
+    "^reclass(\\.net)?(64)?(\\.exe)?$"
+   ],
+   "title": [
+    "^reclass\\.net\\b"
+   ],
+   "product": [
+    "^reclass"
+   ]
+  },
+  {
+   "id": "squalr",
+   "name": "Squalr",
+   "level": "block",
+   "kind": "memory-editor",
+   "process": [
+    "^squalr"
+   ],
+   "title": [
+    "^squalr\\b"
+   ],
+   "product": [
+    "^squalr"
+   ]
+  },
+  {
+   "id": "bit-slicer",
+   "name": "Bit Slicer",
+   "level": "block",
+   "kind": "memory-editor",
+   "os": [
+    "darwin"
+   ],
+   "process": [
+    "^bit slicer$"
+   ]
+  },
+  {
+   "id": "scanmem",
+   "name": "scanmem / GameConqueror / PINCE",
+   "level": "block",
+   "kind": "memory-editor",
+   "os": [
+    "linux"
+   ],
+   "process": [
+    "^(scanmem|gameconqueror|pince)$"
+   ]
+  },
+  {
+   "id": "charles",
+   "name": "Charles Proxy",
+   "level": "warn",
+   "kind": "proxy",
+   "process": [
+    "^charles(\\.exe)?$"
+   ],
+   "title": [
+    "^charles \\d+\\.\\d+"
+   ],
+   "company": [
+    "^xk72"
+   ]
+  },
+  {
+   "id": "fiddler",
+   "name": "Fiddler",
+   "level": "warn",
+   "kind": "proxy",
+   "process": [
+    "^fiddler( ?everywhere)?(\\.exe)?$"
+   ],
+   "title": [
+    "^(progress )?(telerik )?fiddler\\b"
+   ],
+   "product": [
+    "fiddler"
+   ]
+  },
+  {
+   "id": "autohotkey",
+   "name": "AutoHotkey",
+   "level": "warn",
+   "kind": "macro",
+   "process": [
+    "^autohotkey(u?(32|64))?(_uia)?(\\.exe)?$"
+   ],
+   "product": [
+    "^autohotkey"
+   ]
+  },
+  {
+   "id": "wemod",
+   "name": "WeMod",
+   "level": "warn",
+   "kind": "trainer",
+   "process": [
+    "^wemod(\\.exe)?$"
+   ],
+   "product": [
+    "^wemod"
+   ]
+  }
+ ]
+}
