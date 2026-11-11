@@ -63,7 +63,10 @@ export class World {
     // (a road stair's tread, chunks.js roadFlights, is stepped up onto, from below or from the side: Roy, round 19)
     // (round 33 physics: the far half of the step too, so a step that only half reaches a rock face can't creep up it)
     const cl = a.climb ?? 1.35, steep = h1 - h0 > .02 && ((h1 - h0) / dist > cl || (h1 - this.ground((ox + nx) / 2, (oz + nz) / 2)) / (dist / 2) > cl * 1.15);
-    if (steep && !(h1 - h0 < .45 && !this.realm && T.deckAt(nx, nz) != null && T.deckAt.step) && !this.hauls(ox, oz, h1)) return false;
+    // (stuck87, Roy 11.11 "near bridges ... stuck-like, you can't pass": the seam where a deck meets the ground, a bridge's end or side, a
+    // pier's foot, is stepped over up to a curb's height, .3 m, either way; it stopped her dead before at a rise of a few centimetres
+    // over the stride's length)
+    if (steep && !(h1 - h0 < .45 && !this.realm && T.deckAt(nx, nz) != null && T.deckAt.step) && !(h1 - h0 < .3 && !this.realm && (T.deckAt(nx, nz) != null || T.deckAt(ox, oz) != null)) && !this.hauls(ox, oz, h1)) return false;
     if (this.realm && this.realm.blocked && this.realm.blocked(nx, nz)) return false;
     return true;
   }
