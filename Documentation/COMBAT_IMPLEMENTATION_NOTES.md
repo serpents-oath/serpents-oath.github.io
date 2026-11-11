@@ -48,6 +48,10 @@ with the reason. **Unverified** = in code but not proven by a test or by eye.
   receive); nothing new is sent. **Campaign and online timing untouched** (test compares the STYLE table to master).
 * **Performance:** a few scalar operations per animated rig per frame, one small state object per rig created once,
   no allocation per frame.
+* Exceptions (`BODY_NOSWEEP`): the great weapon's overhead slam, the sword's charged chop and the pair's flurry get no
+  sideways sweep (only dip and drive): the overhead lift sits on the wrist's IK seam and the flurry's stabs are too close
+  together. The head's added turn is kept inside +-1.5 rad (past +-pi/2 its Euler angle read back as a half turn:
+  a 180-degree head flip in the polearm's sweep, caught by `tests/motion.mjs`).
 * `?bodyswing=0` turns the layer off for A/B.
 
 ## 2. Data-driven attack definitions (spec 5.1, 12) — Partial

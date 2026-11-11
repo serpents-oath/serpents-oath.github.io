@@ -3440,6 +3440,10 @@ function bsCurve(t, a, h, b, P) {
   if (t <= tf) return -P.wind + (P.wind + P.thru) * smooth((t - tp) / Math.max(1e-4, tf - tp)); // (the hit falls inside: full speed)
   return P.thru * (1 - smooth((t - tf) / Math.max(1e-4, b - tf)));
 }
+// no sideways sweep (the dip and the drive stay) for: overhead blows (the great weapon's slam and the sword's charged chop lift the hand
+// past aimHand's seam, where any extra turn flipped the wrist ~100 degrees in a frame, tests/motion.mjs) and the pair's flurry (three
+// stabs ~0.25 s apart: the keys already twist the chest behind each; a body sweep on top whipped the hips ~21 degrees a frame)
+export const BODY_NOSWEEP = new Set(['twohand:p2', 'blade:p2', 'dual:flurry']);
 const bell = (u, w) => (Math.abs(u) < w ? .5 + .5 * Math.cos(Math.PI * u / w) : 0); // (a smooth bump, 0 at +-w)
 function bodySwing(r, K, keys, t, style, def, st, walk) {
   const B = BODY_SWING; if (!B.on || !def) return K;
@@ -3457,7 +3461,7 @@ function bodySwing(r, K, keys, t, style, def, st, walk) {
     for (let i = 0; i < n; i++) { // one swing segment per damage event (a pair's cross: right blade R->L, left blade L->R)
       const h = H[i], a = i ? (H[i - 1] + h) / 2 : 0, b = i < n - 1 ? (h + H[i + 1]) / 2 : 1;
       if (t < a || t > b) continue;
-      const d = sweepDir(keys, Math.max(.05, h)), s = Math.abs(d) < .15 ? 0 : d; // (a straight thrust has no side: no sweep)
+      const d = BODY_NOSWEEP.has(def.id) ? 0 : sweepDir(keys, Math.max(.05, h)), s = Math.abs(d) < .45 ? 0 : d; // (a straight thrust has no side: no sweep)
       const dur = st.atkDur || B.ref, sk = clamp((b - a) * dur / B.seg, .4, 1); // (a short segment, a flurry's stab: a smaller turn, never a whip)
       const f = bsCurve(t, a, h, b, P) * sk;
       add = s * f; lead = s * P.lead * bell(t - h, Math.max(.08, (b - a) * .45));
@@ -3771,7 +3775,9 @@ function applyPose(r, P, style, legs, dt, ride, bob = 0, fw = null) {
     if (W) { const yw = H.rotation.y + (ride ? 0 : P[16]); plantLeg(r, 'L', W.L[0], W.L[1], y + P[13] + W.L[2], yw, P[14], P[29]); plantLeg(r, 'R', W.R[0], W.R[1], y + W.R[2], yw, P[14], P[29]); } // (feel62: the body's coil, DRAMA, turns the hips over feet that stay planted)
     else { const hs2 = Math.atan2(P[29], -y); legIK(r, 'L', y + P[13], P[11] - P[14], -.07 - P[28] - hs2, lk); legIK(r, 'R', y, -P[12] - P[14], .07 + P[28] - hs2, lk); }
   } else H.position.x *= 1 - Math.min(1, dt * 12); // (walking: the stride keeps her hips over her feet)
-  r.head.rotation.y = -.8 * P[7] + P[30]; r.head.rotation.x = -.6 * P[8]; // eyes stay on the foe (combat81: P[30], the head following the blow)
+  // eyes stay on the foe; combat81: P[30], the head following the blow, kept inside +-1.5 rad: past +-pi/2 the head's Euler turn reads
+  // back as a half turn on the other axes (tests/motion.mjs: a 180-degree head flip in the polearm's sweep); never tighter than the keys' own
+  const hy0 = -.8 * P[7]; r.head.rotation.y = P[30] ? clamp(hy0 + P[30], Math.min(hy0, -1.5), Math.max(hy0, 1.5)) : hy0; r.head.rotation.x = -.6 * P[8];
   // the haft slides in the hand: near the butt for two-handed work, at the balance when trailed in one hand
   const w = r.weaponR;
   if (w && r.gripZ && !r._stowed) w.position.z = r.gripZ * P[27];
