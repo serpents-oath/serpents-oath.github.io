@@ -12,7 +12,7 @@ import { PXART, NEU, ramp, paTex, paFolds, paHem, paHair } from './pxart.js';
 import { vegKit } from './chunks.js';
 import { FolkSet, folkIndex, folkLook, folkTick } from './folk.js'; // round 33 (CHARS): the crowd from the townsfolk's kit
 import { isOnline } from './mode.js';
-import { regionOf, REGIONS } from './npcs.js'; // round 33 (NPC): each land's own crowd
+import { regionOf, REGIONS, ARCHETYPES } from './npcs.js'; // round 33 (NPC): each land's own crowd
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const P = PR.PAL;
@@ -513,6 +513,24 @@ function makeGrandTerrace(n = 3, w = 24, d = 18, seed = 1, style = 'marble', tub
 // faces): a tall post with a big board hanging from an arm (the trade's own icon, both faces), a pennant in the trade's colour, a lantern
 // that glows, and, for a keeper who stands out in the open, a striped canopy on two posts over the post. poi.js builds one per keeper
 // (npc.sign) and turns the board toward the camera (the board's group is userData.board, as the old sign's was).
+// Roy (shops95): "shrink all shops by about 20%, it looks really dumb" (the whole front is built at SHOP_SCALE, poi.js moves it in to match)
+// and "the shop logos flicker": the icon was painted on a plane lying exactly on the board's own face (z-fighting, worst far off and in
+// the post pass's depth outline); now each face's icon stands SIGN_GAP clear of the board, pulled forward in depth as well, and the
+// canopy's stripes meet edge to edge instead of overlapping (their overlapping tops fought the same way).
+export const SHOP_SCALE = .8;
+export const SIGN_GAP = .04; // m between a sign's painted icon and the board behind it
+const iconMats = new Map();
+function iconMat(tex) { // the painted icon: one face only (the back face has its own plane), drawn in front of the board it hangs on
+  let m = iconMats.get(tex); if (!m) iconMats.set(tex, (m = new THREE.MeshBasicMaterial({ map: tex, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
+  return m;
+}
+// a square board of side w (frame fw round it, t thick) with the icon on both faces, SIGN_GAP clear of them
+function iconBoard(parent, tex, w, fw, t, frame) {
+  box(parent, w + fw * 2, w + fw * 2, t, frame, 0, 0, 0);
+  const geo = new THREE.PlaneGeometry(w, w), m = iconMat(tex);
+  const f = new THREE.Mesh(geo, m); f.position.z = t / 2 + SIGN_GAP; f.userData.icon = true; parent.add(f);
+  const b = new THREE.Mesh(geo, m); b.position.z = -t / 2 - SIGN_GAP; b.rotation.y = Math.PI; b.userData.icon = true; parent.add(b);
+}
 export function makeShopFront(tex, color = '#b42a2a', canopy = 0) {
   const g = new THREE.Group(), wood = '#5a3a22', dark = '#2a1a10';
   box(g, .2, 5.4, .2, wood, 0, 2.7, 0); box(g, 1.9, .14, .14, wood, .95, 5.25, 0); box(g, .5, .4, .5, dark, 0, .2, 0);
@@ -521,18 +539,114 @@ export function makeShopFront(tex, color = '#b42a2a', canopy = 0) {
   pm.position.set(.05, 5.6, 0); g.add(pm); box(g, .12, .55, .12, wood, 0, 5.6, 0);
   const hb = new THREE.Group(); hb.position.set(1.15, 5.15, 0); hb.rotation.order = 'YXZ'; hb.rotation.x = -.45; g.add(hb); g.userData.board = hb;
   for (const sx of [-.8, .8]) box(hb, .03, .3, .03, dark, sx, -.15, 0, { noShadow: true });
-  const bd = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, fog: false }));
-  bd.position.set(0, -1.4, .04); hb.add(bd); box(hb, 2.3, 2.3, .08, dark, 0, -1.4, 0); box(hb, 2.4, .12, .14, color, 0, -.2, 0, { noShadow: true });
-  const bk = bd.clone(); bk.position.z = -.04; bk.rotation.y = Math.PI; hb.add(bk);
+  const bp = pivot(hb, 0, -1.4, 0); iconBoard(bp, tex, 2.1, .1, .08, dark); box(hb, 2.4, .12, .14, color, 0, -.2, 0, { noShadow: true });
   // the lantern hanging below the arm, glowing
   const ln = ball(g, .22, '#ffd27a', -.55, 4.6, 0, 0, { basic: true, noShadow: true }); box(g, .04, .5, .04, dark, -.55, 4.95, 0, { noShadow: true }); void ln;
   if (canopy) { // the keeper stands at (1.8, -1.5) of this frame (poi.js dress): four posts and a striped roof tilted a little to the front over her
     const cx = 1.8, cz = -1.5, hz = 1.5, hx = 2.0;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const ph = sz < 0 ? 3.3 : 2.9; box(g, .13, ph, .13, wood, cx + sx * hx, ph / 2, cz + sz * hz); }
-    for (let i = 0; i < 6; i++) { const m = box(g, hx * 2 / 6 + .02, .09, hz * 2 + .5, i % 2 ? '#efe4cc' : color, cx - hx + (i + .5) * hx * 2 / 6, 3.15, cz, { noShadow: true }); m.rotation.x = .13; }
+    for (let i = 0; i < 6; i++) { const m = box(g, hx * 2 / 6, .09, hz * 2 + .5, i % 2 ? '#efe4cc' : color, cx - hx + (i + .5) * hx * 2 / 6, 3.15, cz, { noShadow: true }); m.rotation.x = .13; }
     box(g, hx * 2 + .2, .45, .06, color, cx, 2.8, cz + hz + .3, { noShadow: true });
   }
+  g.scale.setScalar(SHOP_SCALE);
   return g;
+}
+
+// ================================================================== shop booths (Roy, shops95)
+// "Shops should have defined places so you don't have to search for them, and it's clear where each one is; maybe change their look so
+// it's clearer which shop sells what." Every town's trades keep shop side by side in one row of booths on its square (poi.js planShopRow),
+// in the same order everywhere. A booth (local +z: its front, the way the keeper behind the counter faces): four posts, a sloping striped
+// awning in the trade's own colours, a counter, the trade's icon board over the front (both faces, fixed: it no longer swings) and a pennant
+// in its map colour on the back post, and the trade's own wares: the weaponsmith's rack of blades and spears, an anvil and a glowing
+// brazier; the armourer's shields and an armour stand; the trader's crates, sacks and strongbox; the alchemist's bottles, amphorae and a
+// bubbling cauldron; the artificer's tools, crystals, workbench and grindstone. All of it bakes into the town's few merged meshes.
+const BOOTH_LOOK = { // awning colour, its second stripe, the counter's front panel
+  weaponsmith: ['#9a2a22', '#2c2624', '#6a1e18'], armourer: ['#3f7a3a', '#e8dcb8', '#c8a040'], trader: ['#6a3a8a', '#e2ab38', '#4a2a62'],
+  alchemist: ['#1f8a80', '#efe4cc', '#5a2a7a'], crafter: ['#c8602a', '#3a2a20', '#8a3a1a'], priest: ['#2f6fb3', '#efe4cc', '#22558f'],
+};
+export const BOOTH = { W: 3.2, D: 2.2, rad: 2.4, step: 5.0, keeper: [0, -.05] }; // size, its planning radius, booth to booth along the row, the keeper's place
+let boothSignTex = null;
+export const setBoothSign = (f) => { boothSignTex = f; }; // poi.js: the trade's icon texture (the one the maps use)
+const steel = '#cfd6dc', iron = '#3a3a42';
+function makeShopBooth(role = 'trader') {
+  const p = np('shopBooth'), r = p.root, [aw, aw2, panel] = BOOTH_LOOK[role] || BOOTH_LOOK.trader, col = ARCHETYPES[role]?.color || aw;
+  const W = BOOTH.W, D = BOOTH.D, hw = W / 2, hd = D / 2, bz = -hd + .2;
+  for (const sx of [-1, 1]) { box(r, .14, 2.4, .14, P.wood2, sx * hw, 1.2, hd); box(r, .14, 2.8, .14, P.wood2, sx * hw, 1.4, -hd); circ(p, sx * hw, hd, .12); circ(p, sx * hw, -hd, .12); }
+  // the awning: stripes edge to edge (no overlap), sloping to the front, and a scalloped valance
+  const n = 6, sw = (W + .3) / n;
+  for (let i = 0; i < n; i++) { const x = -hw - .15 + (i + .5) * sw, c = i % 2 ? aw2 : aw; beam(r, [x, 2.9, -hd - .2], [x, 2.42, hd + .25], sw, .07, c); box(r, sw * .9, .28, .04, c, x, 2.22, hd + .27, { noShadow: true }); }
+  // the pennant in the trade's map colour on the back left post, raised
+  box(r, .1, 1.6, .1, P.wood2, -hw, 3.6, -hd);
+  const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1.1, -.2), new THREE.Vector2(0, -.5)]);
+  const pm = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, fog: false })); pm.position.set(-hw + .06, 4.35, -hd); r.add(pm);
+  // the counter, its front panel in the trade's colour, a lantern on the right front post
+  box(r, 2.1, .9, .6, P.wood3, 0, .45, .85); box(r, 2.24, .08, .72, P.wood, 0, .94, .85); box(r, 1.9, .46, .04, panel, 0, .5, 1.17, { noShadow: true });
+  rect(p, 0, .85, 1.12, .36);
+  ball(r, .13, '#ffd27a', hw, 2.05, hd + .12, 0, { basic: true, noShadow: true }); box(r, .03, .2, .03, P.woodD, hw, 2.22, hd + .12, { noShadow: true });
+  // the trade's icon over the front, tipped back a little toward the camera above
+  if (boothSignTex) { const b = pivot(r, 0, 3.12, hd + .12); b.rotation.x = -.28; iconBoard(b, boothSignTex(role), 1.25, .1, .1, P.woodD); }
+  const top = .98;
+  if (role === 'weaponsmith') {
+    for (const y of [1.0, 1.85]) box(r, W - .3, .08, .08, P.woodD, 0, y, bz - .08);
+    for (const x of [-1.05, -.65, -.25]) { box(r, .09, 1.0, .03, steel, x, 1.42, bz); box(r, .34, .06, .07, P.bronze, x, .9, bz); box(r, .06, .24, .06, '#3a2418', x, .75, bz); }
+    for (const x of [.25, .55]) { cyl(r, .03, 2.1, P.wood, x, 1.1, bz, 5); cone(r, .07, .3, steel, x, 2.3, bz, 5); }
+    cyl(r, .035, 1.1, P.wood, 1.0, 1.0, bz, 5); box(r, .32, .26, .04, steel, 1.12, 1.45, bz);
+    rect(p, 0, bz, hw - .2, .12);
+    for (const [x, a] of [[-.5, .25], [.45, -.2]]) rbox(r, .85, .04, .12, steel, x, top + .02, .85, 0, a, 0, { noShadow: true });
+    // the brazier (glowing coals) at the back right, an anvil on its block out front right, a barrel of spears out front left
+    tcyl(r, .28, .18, .5, P.bronze2, 1.1, .25, -.8, 7); ball(r, .2, '#ff7a1a', 1.1, .55, -.8, 0, { basic: true, noShadow: true }); circ(p, 1.1, -.8, .28);
+    box(r, .46, .42, .46, P.woodD, 1.98, .21, .7); box(r, .6, .2, .24, iron, 1.98, .52, .7); cone(r, .1, .26, iron, 2.36, .55, .7, 5).rotation.z = -HP; circ(p, 1.98, .7, .36);
+    tcyl(r, .3, .27, .72, P.wood3, -1.98, .36, .7, 8); for (const [dx, dz] of [[-.1, -.08], [.1, .05], [0, .12], [-.05, -.12]]) { cyl(r, .028, 2.0, P.wood, -1.98 + dx, 1.2, .7 + dz, 5); cone(r, .06, .26, steel, -1.98 + dx, 2.3, .7 + dz, 5); }
+    circ(p, -1.98, .7, .34);
+  } else if (role === 'armourer') {
+    box(r, W - .3, .08, .08, P.woodD, 0, 1.75, bz - .08);
+    for (const [x, c] of [[-.9, P.bronze], [0, '#b8382c'], [.9, P.bronze]]) { const s = cyl(r, .38, .06, c, x, 1.55, bz, 10); s.rotation.x = HP; const b = ball(r, .09, P.gold, x, 1.55, bz + .05, 0); b.scale.z = .6; }
+    rect(p, 0, bz, hw - .2, .12);
+    ball(r, .17, P.bronze, -.5, top + .17, .85, 1).scale.set(1, 1.15, 1); box(r, .05, .14, .36, '#b8382c', -.5, top + .38, .85, { noShadow: true });
+    for (const x of [.35, .6]) box(r, .14, .42, .14, P.bronze, x, top + .21, .85);
+    // an armour stand out front left (a cuirass, the kilt of strips, a crested helmet), a big round shield leaning out front right
+    box(r, .5, .08, .5, P.woodD, -1.98, .04, .7); cyl(r, .05, 1.3, P.wood2, -1.98, .7, .7, 5);
+    box(r, .56, .6, .32, P.bronze, -1.98, 1.25, .7); box(r, .62, .26, .36, '#8a5a2a', -1.98, .85, .7); box(r, .7, .12, .34, P.bronze2, -1.98, 1.55, .7);
+    ball(r, .2, P.bronze, -1.98, 1.78, .7, 1).scale.set(1, 1.15, 1); box(r, .06, .26, .46, '#b8382c', -1.98, 2.02, .7, { noShadow: true }); circ(p, -1.98, .7, .34);
+    const sd = cyl(r, .5, .08, P.bronze, 1.95, .56, .75, 12); sd.rotation.x = HP - .28; ball(r, .11, P.gold, 1.95, .58, .82, 0); circ(p, 1.95, .7, .36);
+    box(r, .45, .45, .45, P.wood3, 1.1, .225, -.8); ball(r, .16, P.bronze, 1.1, .6, -.8, 1); circ(p, 1.1, -.8, .28);
+  } else if (role === 'trader') {
+    box(r, W - .4, .07, .42, P.wood, 0, 1.45, bz + .1); rect(p, 0, bz + .1, hw - .2, .21);
+    for (const [x, c] of [[-1.0, P.gold], [-.55, '#7a3a9a'], [.55, P.gold], [1.0, '#2f6fb3']]) tcyl(r, .1, .14, .34, c, x, 1.66, bz + .1, 7);
+    ball(r, .12, '#c890ff', 0, 1.6, bz + .1, 0, { basic: true, noShadow: true });
+    box(r, 2.1, .03, .74, aw, 0, top + .015, .85, { noShadow: true }); box(r, .9, .32, .03, aw2, 0, .74, 1.235, { noShadow: true });
+    cyl(r, .03, .4, P.gold, .55, top + .2, .85, 5); box(r, .5, .03, .03, P.gold, .55, top + .4, .85); for (const sx of [-1, 1]) cyl(r, .1, .03, P.gold, .55 + sx * .24, top + .22, .85, 8);
+    // crates and sacks out front left, a strongbox banded in gold out front right, more crates at the back right
+    crate(r, -2.0, 0, .55, .7, .2); crate(r, -1.98, .7, .55, .5, -.3); sack(r, -1.95, 0, 1.2, .9); circ(p, -2.0, .65, .42);
+    box(r, .8, .44, .5, P.wood3, 1.98, .22, .7); box(r, .84, .16, .54, '#6a3a1a', 1.98, .52, .7); for (const dx of [-.28, .28]) box(r, .07, .64, .56, P.gold, 1.98 + dx, .32, .7, { noShadow: true });
+    ball(r, .13, P.gold2, 1.98, .68, .7, 0, { basic: true, noShadow: true }); circ(p, 1.98, .7, .44);
+    crate(r, 1.1, 0, -.8, .45, .4); circ(p, 1.1, -.8, .3);
+  } else if (role === 'alchemist') {
+    for (const y of [1.2, 1.75]) box(r, W - .4, .07, .36, P.wood, 0, y, bz + .08);
+    rect(p, 0, bz + .08, hw - .2, .18);
+    const BT = ['#3ad07a', '#3a7ae0', '#a04ad8', '#e04a5a', '#e0c03a'];
+    for (let i = 0; i < 9; i++) { const y = i < 5 ? 1.2 : 1.75, x = -1.1 + (i < 5 ? i : i - 5) * .55 + (i < 5 ? 0 : .25), c = BT[i % 5]; tcyl(r, .05, .1, .26, c, x, y + .17, bz + .08, 6); }
+    for (const [x, c] of [[-.6, '#3ad07a'], [-.25, '#a04ad8'], [.6, '#3a7ae0']]) { ball(r, .12, c, x, top + .12, .85, 0); cyl(r, .03, .12, '#efe4cc', x, top + .27, .85, 5); }
+    tcyl(r, .14, .1, .16, P.stone, .2, top + .08, .85, 7);
+    // tall amphorae out front left, a bubbling cauldron on legs out front right, a small one at the back right
+    amph(r, -2.0, 0, .45, 1.15, P.terra); amph(r, -1.9, 0, 1.05, .9, '#2a2a2a'); circ(p, -1.98, .7, .42);
+    for (const a of [0, 2.1, 4.2]) cyl(r, .04, .4, iron, 1.98 + Math.cos(a) * .32, .2, .7 + Math.sin(a) * .32, 4);
+    tcyl(r, .44, .3, .46, '#2a2a30', 1.98, .58, .7, 9); cyl(r, .37, .04, '#5aff9a', 1.98, .86, .7, 9, { basic: true, noShadow: true });
+    ball(r, .08, '#b8ffd0', 2.08, .92, .62, 0, { basic: true, noShadow: true }); circ(p, 1.98, .7, .44);
+    amph(r, 1.1, 0, -.8, .8, '#c8743a'); circ(p, 1.1, -.8, .28);
+  } else if (role === 'crafter') {
+    box(r, W - .3, .08, .08, P.woodD, 0, 1.6, bz - .08); rect(p, 0, bz, hw - .2, .12);
+    for (const [x, t] of [[-.9, 0], [-.45, 1], [0, 0], [.45, 1], [.9, 0]]) { cyl(r, .03, .55, P.wood, x, 1.3, bz, 5); if (t) box(r, .1, .16, .1, iron, x, 1.05, bz); else box(r, .22, .1, .06, iron, x, 1.04, bz); }
+    for (const [x, c] of [[-.55, '#7ff0e0'], [-.35, '#c890ff']]) cone(r, .08, .32, c, x, top + .16, .85, 5, { basic: true, noShadow: true });
+    for (const [x, c] of [[.3, P.gold], [.55, steel]]) box(r, .22, .07, .11, c, x, top + .04, .85);
+    // a workbench with a vise and a glowing crystal out front left, a grindstone on its frame out front right
+    box(r, 1.0, .08, .56, P.wood3, -1.98, .82, .7); for (const [dx, dz] of [[-.42, -.22], [.42, -.22], [-.42, .22], [.42, .22]]) box(r, .08, .78, .08, P.wood2, -1.98 + dx, .39, .7 + dz);
+    box(r, .16, .16, .2, iron, -1.62, .94, .7); cone(r, .11, .4, '#7ff0e0', -2.15, 1.06, .7, 5, { basic: true, noShadow: true }); circ(p, -1.98, .7, .5);
+    const gs = cyl(r, .38, .12, P.stone, 1.98, .62, .7, 12); gs.rotation.z = HP; for (const dz of [-.14, .14]) box(r, .08, .62, .08, P.wood2, 1.98, .31, .7 + dz);
+    box(r, .62, .16, .32, P.wood2, 1.98, .1, .7); circ(p, 1.98, .7, .4);
+    box(r, .5, .45, .45, P.wood3, 1.1, .225, -.8); box(r, .3, .09, .16, P.gold, 1.1, .5, -.8); circ(p, 1.1, -.8, .3);
+  }
+  return done(p);
 }
 
 // ================================================================== theatre and stoa (used while props.js has none)
@@ -703,11 +817,11 @@ export const KIT = {
   pier: makePier, mole: makeMole, trireme: makeTrireme, merchantShip: makeMerchantShip, fishingBoat: makeFishingBoat, warehouse: makeWarehouse,
   crane: makeCrane, nets: makeNets, goods: makeGoods, awning: makeAwning, shipShed: makeShipShed, acroRock: makeAcroRock, podium: makePodium,
   theatre: makeTheatre, stoa: makeStoa, threshing: makeThreshing, haystack: makeHaystack, fieldWall: makeFieldWall, herm: makeHerm,
-  insula: makeInsula, planter: makePlanter, terrace: makeTerrace, grandTerrace: makeGrandTerrace,
+  insula: makeInsula, planter: makePlanter, terrace: makeTerrace, shopBooth: makeShopBooth, grandTerrace: makeGrandTerrace,
 };
 // first-build cost (ms, rough) for poi.js's feature budget
 export const KIT_COST = { insula: 1.2, planter: .3, helios: 4, pier: 1, mole: 1.5, trireme: 4, merchantShip: 3, fishingBoat: 1, warehouse: 1.5, crane: 1, nets: .8, goods: .8, awning: .8,
-  shipShed: 3, acroRock: 8, podium: 1, terrace: 3, grandTerrace: 10, theatre: 8, stoa: 3, threshing: 1, haystack: .6, fieldWall: .6, herm: .5 };
+  shipShed: 3, acroRock: 8, podium: 1, terrace: 3, grandTerrace: 10, shopBooth: 1.2, theatre: 8, stoa: 3, threshing: 1, haystack: .6, fieldWall: .6, herm: .5 };
 
 // ================================================================== instanced planting
 // trees: [{k: 'olive'|'cypress'|'oak'|'stonepine'|'fruit'|'bush'|'vine', x, z, y?, s?, ry?}] -> a feature build

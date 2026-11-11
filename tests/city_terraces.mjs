@@ -7,8 +7,8 @@
 //                planner + follower take her up the stair
 //   3. terraces  at least 8 towns have a terrace (or the grand one it was raised into, Roy 11.11); each garden terrace is climbed ring by ring to its top (y = n x 1.6 m over its pad); the planner takes her up
 //   4. podiums   a podium's stair is climbed to its platform (3.2 m), the planner takes her there
-//   5. shops     (campaign) every trade keeper that is built wears the big shop front: a post over 5 m, a board over 2 m, a pennant, a lantern,
-//                a canopy for the keepers out in the open; the map still carries a mark for every trade of a town
+//   5. shops     (campaign) every shop front (Roy shops95: 20% smaller, only the priests' now; the square's trades keep booths, shops95.mjs) has
+//                a post over 4 m, a board over 1.6 m, a pennant, a lantern; the map still carries a mark for every trade of a town
 //   6. npcs      (campaign page, then online page) the campaign keeps every citizen (the same villager counts as master's, crowd idlers
 //                untouched: citykit thinIdle is the identity); online keeps 40% of the plain villagers (the first stays) and 40% of the crowd's
 //                idlers, every other role (trades, keepers, guards, quest givers, merchants) exactly as in the campaign
@@ -184,7 +184,7 @@ if (want('orient') || want('rocks') || want('terraces') || want('podiums') || wa
         for (let i = 0; i < 60; i++) await new Promise((r2) => setTimeout(r2, 100)); // (the townsfolk stream in)
         for (const n of g.villagers.values()) {
           if (n.place !== id || !n.sign) continue;
-          const bb = new THREE.Box3().setFromObject(n.sign), bd = n.sign.userData.board, plane = []; bd.traverse((o) => { if (o.geometry?.type === 'PlaneGeometry') plane.push(o.geometry.parameters.width); });
+          const bb = new THREE.Box3().setFromObject(n.sign), bd = n.sign.userData.board, plane = []; bd.traverse((o) => { if (o.geometry?.type === 'PlaneGeometry') plane.push(o.geometry.parameters.width * n.sign.scale.x); }); // (shops95: the front is built at SHOP_SCALE)
           let lantern = false, pennant = false; n.sign.traverse((o) => { if (o.geometry?.type === 'IcosahedronGeometry') lantern = true; if (o.geometry?.type === 'ShapeGeometry') pennant = true; });
           const wide = bb.max.x - bb.min.x;
           out.push({ town: id, role: n.role, h: +(bb.max.y - bb.min.y).toFixed(1), board: Math.max(0, ...plane), lantern, pennant, canopy: wide > 3.5 });
@@ -193,9 +193,11 @@ if (want('orient') || want('rocks') || want('terraces') || want('podiums') || wa
       for (const S of g.poiTowns.filter((s) => ['athenai', 'korinthos', 'dion'].includes(s.id))) maps.push({ id: S.id, marks: (g.tradeSpots?.(S) || []).length, folk: S.folk.filter((f) => ['priest', 'weaponsmith', 'armourer', 'trader'].includes(f.role)).length });
       return { out, maps };
     });
-    ok('shops: shop keepers were built to look at', r.out.length >= 6, r.out.length);
-    ok('shops: every shop front has a post over 5 m, a board over 2 m, a pennant and a lantern', r.out.every((x) => x.h > 5 && x.board > 2 && x.lantern && x.pennant), r.out.filter((x) => !(x.h > 5 && x.board > 2 && x.lantern && x.pennant)));
-    ok('shops: the keepers who stand in the open (weaponsmith, trader, alchemist) have a canopy', r.out.filter((x) => ['weaponsmith', 'trader', 'alchemist'].includes(x.role)).every((x) => x.canopy), r.out.filter((x) => ['weaponsmith', 'trader', 'alchemist'].includes(x.role) && !x.canopy));
+    // Roy (shops95): the fronts are 20% smaller (SHOP_SCALE .8) and the trades of the square keep shop in their booths (tests/shops95.mjs):
+    // the shop fronts left are the priests' (by the temple door or the shrine)
+    ok('shops: shop keepers were built to look at', r.out.length >= 3, r.out.length);
+    ok('shops: every shop front has a post over 4 m (5.4 m at 80%), a board over 1.6 m, a pennant and a lantern', r.out.every((x) => x.h > 4 && x.board > 1.6 && x.lantern && x.pennant), r.out.filter((x) => !(x.h > 4 && x.board > 1.6 && x.lantern && x.pennant)));
+    ok('shops: the trades of the square have no shop front of their own (their booth carries the board)', r.out.every((x) => x.role === 'priest'), r.out.filter((x) => x.role !== 'priest'));
     ok('shops: the map has a mark for every trade of a town', r.maps.every((m) => m.marks >= m.folk && m.marks > 0), r.maps);
   }
 

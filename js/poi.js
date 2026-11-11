@@ -434,6 +434,7 @@ function planSettlement(ctx, p) {
   // --- the dock, and round it a harbour: quays, piers, ships, warehouses and cranes (fishing gear in a village)
   if (p.dock) planDock(ctx, S);
   if (p.dock && plan.harbour) planHarbour(ctx, S);
+  planShopRow(ctx, S, wsLot, stalls); // Roy (shops95): the trades' booths, in one row on the square (last, so nothing else of the town moves)
   // --- spots for the townsfolk
   const sp = S.spots, at = (lot, lx, lz, dry = 0) => { const [dx, dz] = turn(lx, lz, lot.ry); return { x: lot.x + dx, z: lot.z + dz, ry: lot.ry + dry }; };
   if (well) sp.well = at(well, 0, 2.0, Math.PI);
@@ -466,6 +467,78 @@ function keeperSpot(ctx, temple, at) {
   const C = [at(temple, -4.4, 9.8, 0), at(temple, 4.4, 9.8, 0), at(temple, -4.4, 12.2, 0), at(temple, 4.4, 12.2, 0)];
   return C.find((q) => room(q) >= 0) || C.reduce((b, q) => (room(q) > room(b) ? q : b), C[0]);
 }
+// ================================================================== the shop row (Roy, shops95)
+// "Shops should have defined places so you don't have to search for them much, and it's clear where each shop is." Every town and
+// village keeps its trades side by side in one row of booths (citykit makeShopBooth) on its square, on the side across the square from
+// its waystone, fronts to the square, in the same order everywhere, left to right as you face them: weaponsmith, armourer, trader,
+// alchemist, artificer (online), each that the town has. A walled town's row stands on the agora's line of market stalls, along the
+// main road through it; a village's on the far edge of its square. Where that side is taken it tries the other side, then a step
+// along or out (the row turns round the village square). The priest keeps the temple (walled towns) or the wayside shrine.
+const ROW_ORDER = ['weaponsmith', 'armourer', 'trader', 'alchemist', 'crafter'];
+export const rowRoles = (S) => { const t = new Set([...tradesOf(S), 'alchemist', ...(isOnline() ? ['crafter'] : [])]); return ROW_ORDER.filter((r) => t.has(r)); };
+// It is planned after the rest of the town, so every building, street, temple, terrace and citadel stands where it always did; the
+// row takes the place of the square's loose market dressing it lands on (market stalls, awnings, heaps of goods, carts: ROW_MOVES),
+// a stall left for each of the merchants (planFolk). On a walled town's agora that is the line of stalls on its side of the road.
+const ROW_MOVES = new Set(['marketStall', 'awning', 'goods', 'cart']);
+function planShopRow(ctx, S, ws, stalls) {
+  const all = rowRoles(S), B = CK.BOOTH, gap = .15;
+  if (!all.length) return;
+  // the lots within reach of a booth at (x, z): null when one of them stays (a building, the well, a fountain, the waystone...)
+  const hits = (x, z) => {
+    const out = [], i = Math.floor(x / 64), j = Math.floor(z / 64);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const l of ctx.grid.get((i + a) * 4096 + j + b) || []) {
+      if (Math.hypot(l.x - x, l.z - z) >= l.rad + B.rad + gap) continue;
+      if (!ROW_MOVES.has(l.type) || !S.lots.includes(l)) return null; out.push(l);
+    }
+    return out;
+  };
+  const free = (x, z, moved) => {
+    if (ctx.claimed(x, z, B.rad + 1.5) || T.roadAt(x, z) < B.rad + 1.2 || !T.inWorld(x, z) || dryAt(x, z) == null) return false;
+    const h = hits(x, z); if (!h) return false; for (const l of h) moved.add(l); return true;
+  };
+  const wide = [], cands = []; // each: the row's middle (ox, oz), left to right as she faces it (rx, rz), the way the fronts face (fx, fz), how far along it may reach
+  if (S.ago) {
+    const A = S.ago, cu = Math.cos(A.a), su = Math.sin(A.a), rv = Math.max(6.2, A.hv * .45), [, wv] = A.loc(ws.x, ws.z), s0 = wv >= 0 ? -1 : 1;
+    for (const sv of [s0, -s0]) for (const v of [rv, rv + 1.6, rv - .8, Math.max(rv + 2.4, A.hv - 2.4)]) for (const du of [0, 2.5, -2.5, 5, -5]) {
+      const [ox, oz] = A.at(du, sv * v), fx = sv * su, fz = -sv * cu; // (the v axis is (-su, cu): the fronts look back across the aisle)
+      cands.push({ ox, oz, rx: fz, rz: -fx, fx, fz, ok: (o) => Math.abs(du - sv * o) <= A.hu - .5 }); // (left to right as she faces them: (fz, -fx), u = du - sv * o)
+      wide.push({ ox, oz, rx: fz, rz: -fx, fx, fz, ok: (o) => Math.abs(du - sv * o) <= A.hu + 7 }); // (last: a small agora cut by a street, Delphi online with five trades: on past its end)
+    }
+  } else {
+    let fx = S.cx - ws.x, fz = S.cz - ws.z; const L = Math.hypot(fx, fz) || 1; fx /= L; fz /= L; // (from the waystone across the square)
+    for (const d of [S.plazaR - 2.5, S.plazaR - 1, S.plazaR + 1.5]) for (const a of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+      const c = Math.cos(a), s = Math.sin(a), gx = fx * c - fz * s, gz = fx * s + fz * c; // the row's direction out from the middle
+      cands.push({ ox: S.cx + gx * d, oz: S.cz + gz * d, rx: -gz, rz: gx, fx: -gx, fz: -gz, ok: (o) => Math.abs(o) <= S.plazaR + 4 }); // (left to right seen from the middle: (-gz, gx))
+    }
+  }
+  // the whole row on its line, 5 m booth to booth; where a street crosses that line (Sparta, Larisa, Delphi), a gap of one to three
+  // booths' width is left for it and the row goes on beyond it, in the same order
+  // BETA ONLINE: where a cramped square has no room for the artificer's fifth booth too (Elaia, Delphi, Mytilene), she keeps her old place
+  // by the forge and the other four keep the row
+  let pick = null, roles = all, n = all.length; const keepSt = Math.min(stalls.length, S.big === 3 ? 2 : 1); // (as many stalls as the town has merchants: planFolk)
+  const tries = all.includes('crafter') ? [all, all.filter((r) => r !== 'crafter')] : [all];
+  for (const rs of tries) for (const list of [cands, wide]) for (const q of list) for (let m = rs.length; m <= rs.length + 3 && !pick; m++) { // (its own side first, gaps and all)
+    roles = rs; n = rs.length;
+    const pts = [], moved = new Set();
+    for (let j = 0; j < m && pts.length < n; j++) { const o = (j - (m - 1) / 2) * B.step, x = q.ox + q.rx * o, z = q.oz + q.rz * o; if (q.ok(o) && free(x, z, moved)) pts.push([x, z]); else if (m === n) break; }
+    const left = stalls.filter((l) => !moved.has(l)).length;
+    if (pts.length === n && left >= keepSt) { pick = { pts, fx: q.fx, fz: q.fz, moved }; break; }
+  }
+  if (!pick) return;
+  // the market dressing where the booths go makes way (planned only: nothing of it was built)
+  for (const l of pick.moved) {
+    S.lots.splice(S.lots.indexOf(l), 1); const k = ctx.cell(l.x, l.z), a = ctx.grid.get(k); a?.splice(a.indexOf(l), 1);
+    const si = stalls.indexOf(l); if (si >= 0) stalls.splice(si, 1);
+  }
+  const ry = Math.atan2(pick.fx, pick.fz);
+  S.shopRow = {};
+  roles.forEach((role, i) => {
+    const [x, z] = pick.pts[i], lot = addLot(ctx, S, { type: 'shopBooth', args: [role], x, z, ry, rad: B.rad, noPad: true });
+    const [dx, dz] = turn(B.keeper[0], B.keeper[1], ry);
+    S.shopRow[role] = { x: lot.x + dx, z: lot.z + dz, ry, row: true, i };
+  });
+}
+
 // ================================================================== walled towns
 // Cities, towns and V's home port get a curtain wall with towers and a gatehouse on every road, ring streets and
 // lanes paved in stone and lined with town houses, a citadel (Athens has its acropolis instead) and, in Athens and
@@ -2163,6 +2236,12 @@ const TRADE_WHERE = {
   temple: L('כישורים ושיקויים, בתוך המקדש.', 'Skills and draughts, inside the temple.'),
   crafter: L('יוצרת ציוד מחומרים של מפלצות חזקות, ליד הנפחייה.', 'Crafts gear from the materials of strong monsters, by the forge.'),
   crafterSquare: L('יוצרת ציוד מחומרים של מפלצות חזקות, בכיכר.', 'Crafts gear from the materials of strong monsters, on the square.'),
+  // Roy (shops95): the trades' booths stand in one row on the square
+  weaponsmithRow: L('כלי נשק, בשורת החנויות שבכיכר. קונה גם שלל.', 'Weapons, in the shop row on the square. Buys loot too.'),
+  armourerRow: L('שריון, קסדות, קמעות ומגפיים, בשורת החנויות שבכיכר.', 'Armour, helms, amulets and boots, in the shop row on the square.'),
+  traderRow: L('דברים נדירים תמורת שרידים, בשורת החנויות שבכיכר.', 'Rare things for relics, in the shop row on the square.'),
+  alchemistRow: L('מאחד שלושה פריטים זהים לאחד מעולה יותר, בשורת החנויות שבכיכר.', 'Fuses three of a kind into one finer, in the shop row on the square.'),
+  crafterRow: L('יוצרת ציוד מחומרים של מפלצות חזקות, בשורת החנויות שבכיכר.', 'Crafts gear from the materials of strong monsters, in the shop row on the square.'),
 };
 // where each trade keeps shop, the same on every visit (and on the maps): the weaponsmith by the forge, the armourer
 // behind the first free market stall, the trader at the far stall, the priest inside the temple of a walled town or
@@ -2176,6 +2255,7 @@ export const SPACE = 2; // m between two people who keep one spot
 const SPACE_REST = 1.4; // m between a townsman at rest and anyone else standing
 const TRADE_SEAT = ['priest', 'weaponsmith', 'armourer', 'trader', 'alchemist', 'crafter'];
 function tradeChoices(S, role) {
+  if (S.shopRow?.[role]) return [S.shopRow[role]]; // Roy (shops95): her booth in the town's shop row
   const sp = S.spots, st = sp.stalls, nM = S.folk.reduce((n, f) => n + (f.role === 'merchant'), 0), last = st.length - 1;
   const stall = (i) => (i >= nM && i < st.length ? st[i].back : null), hasTrader = S.big >= 2;
   const byForge = (lx, lz = .65) => { const a = sp.forge.ry - Math.PI, [dx, dz] = turn(lx, lz, a); return { x: sp.forge.x + dx, z: sp.forge.z + dz, ry: a, forge: true }; };
@@ -2227,6 +2307,7 @@ function signTexture(role) {
   const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
   return (signTex[role] = t);
 }
+CK.setBoothSign(signTexture); // (Roy, shops95: the booths' boards wear the same icon)
 function tradeSign(role) {
   const g = new THREE.Group();
   box(g, .12, 2.9, .12, '#5a3a22', 0, 1.45, 0); box(g, 1.15, .09, .09, '#5a3a22', .52, 2.84, 0);
@@ -2484,7 +2565,8 @@ class Townsfolk {
   // (interiors.js), so the badge floats over the temple door and the priest stays hidden out here
   dress(npc, at) {
     const S = npc.S, inside = npc.role === 'priest' && !!S.templeDoor, deco = npc.deco = new THREE.Group();
-    const [sx, sz] = turn(inside ? 2.8 : -1.8, inside ? .4 : 1.5, at.ry || 0); // out front, by her left hand
+    if (!inside && tradeSpot(S, npc.role)?.row) { npc.sign = null; npc.badge = badgeSprite(npc.role); npc.badgeY = 2.75; npc.badge.position.y = npc.badgeY; npc.rig.root.add(npc.badge); this.g.scene.add(deco); return; } // (Roy, shops95: her booth in the shop row carries the trade's board)
+    const k = inside ? 1 : CK.SHOP_SCALE, [sx, sz] = turn((inside ? 2.8 : -1.8) * k, (inside ? .4 : 1.5) * k, at.ry || 0); // out front, by her left hand (Roy, shops95: the front is 20% smaller, so it stands that much nearer, her canopy still over her)
     const sg = npc.sign = CK.makeShopFront(signTexture(npc.role), ROLE_COLOR[npc.role] || '#b42a2a', !inside && SHOP_CANOPY.has(npc.role) ? 1 : 0); sg.position.set(at.x + sx, this.g.world.ground(at.x + sx, at.z + sz), at.z + sz); sg.rotation.y = at.ry || 0; deco.add(sg); sg.updateMatrixWorld(true);
     npc.badge = badgeSprite(npc.role);
     npc.badgeY = inside ? this.g.world.ground(at.x, at.z) + 4.2 : 2.75;
@@ -2952,7 +3034,7 @@ export function registerPOIs(g) {
   const ORDER = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
   g.tradeSpots = (S) => S.tradeMarks ||= (S.folk || []).filter((f) => SHOP_ROLES.has(f.role)).sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role)).map((f) => {
     const q = tradeSpot(S, f.role);
-    return q && { role: f.role, x: q.x, z: q.z, name: TRADE_NAME[f.role], text: TRADE_WHERE[f.role === 'priest' && S.templeDoor ? 'temple' : (f.role === 'weaponsmith' || f.role === 'crafter') && !q.forge ? f.role + 'Square' : f.role] };
+    return q && { role: f.role, x: q.x, z: q.z, name: TRADE_NAME[f.role], text: TRADE_WHERE[q.row ? f.role + 'Row' : f.role === 'priest' && S.templeDoor ? 'temple' : (f.role === 'weaponsmith' || f.role === 'crafter') && !q.forge ? f.role + 'Square' : f.role] };
   }).filter(Boolean);
   // the first time V walks into a town, a note of who keeps shop there and where (never in the prologue or a cutscene)
   const tradeNote = (S) => {
@@ -2960,7 +3042,11 @@ export function registerPOIs(g) {
     (g.flags.tradesSeen ||= {})[S.id] = 1;
     const W = { weaponsmith: tradeSpot(S, 'weaponsmith')?.forge ? L('מוכר הנשק ליד הנפחייה', 'the weaponsmith by the forge') : L('מוכר הנשק בכיכר', 'the weaponsmith on the square'), armourer: L('השריונאי בשוק', 'the armourer at the market'),
       trader: L('הסוחר הנודד בקצה השוק', 'the trader at the end of the market'), priest: S.templeDoor ? L('הכוהן בתוך המקדש', 'the priest inside the temple') : L('הכוהן ליד המקדשון', 'the priest by the shrine'), alchemist: L('האלכימאי בכיכר', 'the alchemist on the square'), crafter: L('האומנית', 'the artificer') };
-    const list = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'].filter((r) => S.folk.some((f) => f.role === r)).map((r) => t(W[r]));
+    const has = (r) => S.folk.some((f) => f.role === r), inRow = (r) => !!tradeSpot(S, r)?.row;
+    const list = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'].filter((r) => has(r) && !inRow(r)).map((r) => t(W[r]));
+    // Roy (shops95): the shop row first, its booths named left to right as she faces them
+    const R0 = ['weaponsmith', 'armourer', 'trader', 'alchemist', 'crafter'].filter((r) => has(r) && inRow(r)).sort((a, b) => tradeSpot(S, a).i - tradeSpot(S, b).i).map((r) => t(TRADE_NAME[r]));
+    if (R0.length) list.unshift(t(L('שורת החנויות בכיכר', 'the shop row on the square')) + ': ' + R0.join(', '));
     g.ui?.toast?.(`<b>${t(S.p.name)}</b>: ${list.join(' · ')}`, 6500);
   };
 
