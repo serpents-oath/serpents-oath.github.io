@@ -149,7 +149,10 @@ async function sweepTown(page, id) {
         continue;
       }
       for (const lat of [0, -1.2, 1.2]) {
-        const a = [l.x - ox * 14 + lx * lat, l.z - oz * 14 + lz * lat], b = [l.x + ox * far + lx * lat, l.z + oz * far + lz * lat];
+        // (stuck96: a walk in that ends on a planter or a lamp post never arrives; it ends at the thing's near side instead.
+        // Elaia's E exit had a planter 14 m in on its axis, in the open, walked round 1.2 m to either side)
+        let din = 14; while (din > 8 && window.__SK.touching(l.x - ox * din + lx * lat, l.z - oz * din + lz * lat, g.player.radius, .3).length) din -= .5;
+        const a = [l.x - ox * din + lx * lat, l.z - oz * din + lz * lat], b = [l.x + ox * far + lx * lat, l.z + oz * far + lz * lat];
         add(kind, walk([a, b], { w: 3 }), { gate: [Math.round(l.x), Math.round(l.z)], lat, dir: 'out' });
         add(kind, walk([b, a], { w: 3 }), { gate: [Math.round(l.x), Math.round(l.z)], lat, dir: 'in' });
       }
