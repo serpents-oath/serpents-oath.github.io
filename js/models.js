@@ -6,6 +6,7 @@ import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
 import * as C from './cast.js'; // dress kit (cyclic import: only used inside makers, at call time)
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
 import { ROPE, makeRope, stepRope, hitSphere, hitSection, hitBox, bendChain } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
+import { attackDef } from './attackdefs.js'; // combat81: the attacks as data (BODY_SWING reads each move's damage events)
 import { wingFlex } from './wingflex.js'; // (Roy 2.11: the wings' own flight: tips trailing, feathers opening and closing)
 const RF = { willReadFrequently: true }; // painted canvases are read back for the flat mips: keep them in CPU memory
 
@@ -3304,10 +3305,11 @@ function stance(r, drop, fwd, back, k, splay = .06, lift = 0) {
 // pushed forward, j hop, s body spin, g where the off hand holds a haft (hand-local z; NaN = free), hl/dl the off hand and
 // its dir (dual), sh shield arm (-1 drawn in, 0 carried, 1 rammed out, 2 raised to block), eu elbow up (overhand),
 // gs the haft slid in the hand (1: rear hand near the butt, -1: held at the balance), w the feet set wider apart (radians of
-// splay added to each leg: the guard's braced stance), e easing into the key
+// splay added to each leg: the guard's braced stance), hx the hips shifted to her right (- left: the weight onto a foot, combat81),
+// hd the head turned on top of its counter-turn (combat81: it follows the blow), e easing into the key
 // (0 smooth, 1 strike: fast, settling into the pose, 2 accelerating, 3 even).
 // ======================================================================================
-const PIX = { h: 1, d: 4, y: 7, p: 8, rz: 9, dr: 10, f: 11, b: 12, l: 13, hz: 14, j: 15, s: 16, g: 17, hl: 18, dl: 21, sh: 24, eu: 25, e: 26, gs: 27, w: 28 }, PN = 29;
+const PIX = { h: 1, d: 4, y: 7, p: 8, rz: 9, dr: 10, f: 11, b: 12, l: 13, hz: 14, j: 15, s: 16, g: 17, hl: 18, dl: 21, sh: 24, eu: 25, e: 26, gs: 27, w: 28, hx: 29, hd: 30 }, PN = 31; // (combat81: hx the hips shifted sideways, + her right: the weight on one foot; hd the head's own turn on top of its counter-turn)
 function pose(t, o, base) { // a key: fields from o, the rest from base (the key before it); e is never inherited
   const k = base ? base.slice() : new Array(PN).fill(0);
   if (!base) { k[6] = 1; k[17] = NaN; k[18] = k[19] = k[20] = NaN; k[23] = 1; k[27] = 1; }
@@ -3318,12 +3320,12 @@ function pose(t, o, base) { // a key: fields from o, the rest from base (the key
 // a move: [t, fields] steps, each inheriting from the one before; a step may be a whole pose (a guard to return to)
 const seq = (base, ...ks) => { let prev = base; return ks.map(([t, o]) => (prev = Array.isArray(o) ? pose(t, { e: 0 }, o) : pose(t, o, prev))); };
 const KS = new Array(PN).fill(0);
-function sampleKeys(keys, t) {
+function sampleKeys(keys, t, out = KS) { // (out: combat81, a scratch of its own for sweepDir, which used to overwrite the frame's KS)
   let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
   const a = keys[i], b = keys[i + 1], v = clamp((t - a[0]) / Math.max(1e-4, b[0] - a[0]), 0, 1);
   const u = b[26] === 1 ? 1 - (1 - v) ** 3 : b[26] === 2 ? v * v * v : b[26] === 3 ? v : smooth(v); // (3: even, through a blow at full speed)
-  for (let j = 1; j < PN; j++) { const x = a[j], y = b[j]; KS[j] = x !== x ? y : y !== y ? x : x + (y - x) * u; }
-  return KS;
+  for (let j = 1; j < PN; j++) { const x = a[j], y = b[j]; out[j] = x !== x ? y : y !== y ? x : x + (y - x) * u; }
+  return out;
 }
 // combat57 (Roy 09.11: "the whole arm must really move: shoulder-driven big arcs, the torso twisting, the weight shifting, a wind-up and a
 // follow-through, for every weapon"): the keyed blow, played MORE. Every blow's pose is the key track the style wrote (KEYS / MOVE_KEYS, and
@@ -3359,11 +3361,12 @@ const DRAMA_ARMS = new Set(['bow', 'greatbow']);
 //          then eases back with the recovery: a longer, fuller arc of the weapon, seen from the high game camera as the figure sweeping round.
 //          One-hit moves only (the pair's cross and flurry and the polearm's spin keep theirs: they walked past tests/motion.mjs's caps)
 export const SWING_SHAPE = { on: true, hang: .3, sweep: .38, body: .45, len: .5 };
+const _KSD = new Array(PN).fill(0); // (sweepDir's own scratch: the frame's KS is not touched)
 const _swDir = new Map(); // (keys -> h -> the direction of the shoulder line's turn through the hit, -1..1; a few dozen entries for good)
 function sweepDir(keys, h) {
   let m = _swDir.get(keys); if (!m) _swDir.set(keys, m = new Map());
   const k = Math.round(h * 100); let d = m.get(k);
-  if (d === undefined) { const a = sampleKeys(keys, Math.max(0, h - .08))[7], b = sampleKeys(keys, Math.min(1, h + .08))[7]; d = (a === a && b === b) ? clamp((b - a) / .25, -1, 1) : 0; m.set(k, d); }
+  if (d === undefined) { const a = sampleKeys(keys, Math.max(0, h - .08), _KSD)[7], b = sampleKeys(keys, Math.min(1, h + .08), _KSD)[7]; d = (a === a && b === b) ? clamp((b - a) / .25, -1, 1) : 0; m.set(k, d); }
   return d;
 }
 const swingWarp = (t, h) => { if (!(h > .05) || t >= h) return t; const u = t / h; return h * (u + SWING_SHAPE.hang * Math.sin(2 * Math.PI * u) / (2 * Math.PI)); };
@@ -3386,6 +3389,100 @@ function drama(K, E, t, hit, style, mv, sw = 0) {
     const L = Math.min(SWING_SHAPE.len, (1 - h) * .9), fw = u > 0 && u < L ? Math.sin(Math.PI * u / L) : 0, s = SWING_SHAPE.sweep * x * sw * fw * (L / SWING_SHAPE.len); // (a move whose hit comes late has a short tail: a smaller sweep, never cut off by the move's end)
     K[7] = clamp(K[7] + s, -1.9, 1.9); K[16] += s * SWING_SHAPE.body;
   }
+  return K;
+}
+// combat81 (Roy 11.11: "in attacks the WHOLE body should do the movement, not just the arm. A real motion right-to-left, then
+// left-to-right (alternating) for characters with faster attacks. It should feel smooth."; his spec SerpentsOath_Weapon_Combat_
+// Animation_Overhaul.md 3, 6: "weight through hips, shoulders, arms, hand and weapon; no isolated arm-only swings"): BODY_SWING, a
+// whole-body layer on every keyed basic blow, laid after DRAMA / SWING_SHAPE and before chase() eases the live pose to it.
+// For each damage event of the move (js/attackdefs.js: the hit frames of entities.js STYLE, so other players' rigs, which get no
+// feet, play it too) it reads which way the keys turn the shoulder line through that hit (sweepDir: R->L or L->R) and drives,
+// in the move's own time (so a faster attack speed plays the same motion faster; frame-rate independent):
+//   body   the whole figure (r.body: hips, legs, chest, head) winds up AGAINST the blow (wind, rad, at `peak` of the way to the
+//          hit), unwinds through the hit at full speed and runs on past it (thru), then settles. One swing's follow-through
+//          is the next swing's wind-up: a chained R->L cut leaves her turned left, which is where the L->R cut winds up from,
+//          so alternating swings flow into each other (the move's first segment blends from where the last one left her)
+//   chest  the shoulders lead the hips a little (sep) and roll into the turn (roll)
+//   hips   the weight shifts onto the foot on the wind-up side, then across onto the other as the blow lands (hip, m sideways;
+//          applyPose keeps planted feet where they stand), sinks into the knees at the hit (dip) and drives forward (drive)
+//   head   follows the turn (head: the share of the body's turn it does NOT counter, so it reads from above) and leads a little
+//          into the blow (lead)
+// Amplitudes per weapon family = the class personality (spec 3): the warrior's sword / great weapons weighty (big coil, deep dip,
+// long settle), the rogue's dagger / pair compact and quick (small, early peak, more side-to-side footwork), the mage's wand /
+// staff graceful (smaller, smooth), the archer's bow a nock-draw-release body (no sweep: the weight rocks back on the draw and
+// recoils on the loose). Only the pose changes: no key time, hit frame, step or damage moves (entities.js keeps them).
+// Walking through a blow (Roy 06.11: the legs keep the walk) the body turns less (walkBody) and the hips stay over the stride.
+// Very fast moves (atkDur under REF) are played a little smaller so the alternation stays smooth, never jittery, and so are short
+// segments (a flurry's stabs, under SEG s); a chained move blends in from the last one over at least BLEND s.
+// ?bodyswing=0 turns it off (A/B). Nothing is allocated per frame (one scratch state per rig).
+const _qbs = (() => { try { return new URLSearchParams(location.search).get('bodyswing'); } catch { return null; } })();
+export const BODY_SWING = { on: _qbs !== '0', ref: .62, minK: .72, maxK: 1.1, walkBody: .6, seg: .3, blend: .16 };
+export const BODY_PROF = {
+  // wind / thru: rad of body turn; peak: where in the way to the hit the wind-up tops out; sep: extra shoulder-line lead x the body's;
+  // roll: chest roll x; hip: m of weight shift; dip: m the hips sink at the hit; drive: m forward; head: share of the turn the head
+  // keeps; lead: rad into the blow; settle: share of the time after the hit spent running on before settling
+  blade:    { wind: .34, thru: .44, peak: .66, sep: .06, roll: .1, hip: .055, dip: .045, drive: .05, head: .5, lead: .14, settle: .45 },
+  twohand:  { wind: .42, thru: .5, peak: .7, sep: .06, roll: .12, hip: .065, dip: .07, drive: .06, head: .45, lead: .12, settle: .5 },
+  polearm:  { wind: .2, thru: .26, peak: .66, sep: .06, roll: .06, hip: .04, dip: .04, drive: .07, head: .4, lead: .1, settle: .45 },
+  spear:    { wind: .16, thru: .2, peak: .66, sep: .06, roll: .05, hip: .035, dip: .04, drive: .08, head: .4, lead: .1, settle: .45 },
+  dual:     { wind: .26, thru: .32, peak: .55, sep: .06, roll: .1, hip: .05, dip: .035, drive: .035, head: .5, lead: .16, settle: .4 },
+  dagger:   { wind: .28, thru: .34, peak: .52, sep: .06, roll: .1, hip: .06, dip: .04, drive: .04, head: .5, lead: .16, settle: .4 },
+  staff:    { wind: .2, thru: .26, peak: .7, sep: .06, roll: .07, hip: .035, dip: .025, drive: .04, head: .45, lead: .1, settle: .5 },
+  wand:     { wind: .18, thru: .22, peak: .7, sep: .06, roll: .07, hip: .03, dip: .02, drive: .03, head: .45, lead: .1, settle: .5 },
+  bowmelee: { wind: .3, thru: .38, peak: .66, sep: .06, roll: .1, hip: .05, dip: .04, drive: .05, head: .5, lead: .14, settle: .45 },
+  bow:      { draw: true, dip: .03, drive: .05, recoil: .05, sep: 0, roll: 0, head: 1, lead: 0 },
+  greatbow: { draw: true, dip: .04, drive: .06, recoil: .07, sep: 0, roll: 0, head: 1, lead: 0 },
+};
+// the signed body turn of one swing segment at move time t: a..b the segment, h its hit (all fractions of the move)
+function bsCurve(t, a, h, b, P) {
+  const tp = a + (h - a) * P.peak, tf = h + (b - h) * P.settle;
+  if (t <= tp) return -P.wind * smooth((t - a) / Math.max(1e-4, tp - a));
+  if (t <= tf) return -P.wind + (P.wind + P.thru) * smooth((t - tp) / Math.max(1e-4, tf - tp)); // (the hit falls inside: full speed)
+  return P.thru * (1 - smooth((t - tf) / Math.max(1e-4, b - tf)));
+}
+// no sideways sweep (the dip and the drive stay) for: overhead blows (the great weapon's slam and the sword's charged chop lift the hand
+// past aimHand's seam, where any extra turn flipped the wrist ~100 degrees in a frame, tests/motion.mjs) and the pair's flurry (three
+// stabs ~0.25 s apart: the keys already twist the chest behind each; a body sweep on top whipped the hips ~21 degrees a frame)
+export const BODY_NOSWEEP = new Set(['twohand:p2', 'blade:p2', 'dual:flurry']);
+const bell = (u, w) => (Math.abs(u) < w ? .5 + .5 * Math.cos(Math.PI * u / w) : 0); // (a smooth bump, 0 at +-w)
+function bodySwing(r, K, keys, t, style, def, st, walk) {
+  const B = BODY_SWING; if (!B.on || !def) return K;
+  const P = BODY_PROF[style]; if (!P) return K;
+  const S = r._bs ||= { keys: null, t: 0, b0: 0, add: 0, hx: 0, fn: -9 };
+  if (S.keys !== keys || t < S.t - .02) { S.keys = keys; S.b0 = r._fn - S.fn <= 2 ? S.add : 0; } // a new move: it starts from where the last one left her (chained), else from rest
+  S.t = t; S.fn = r._fn;
+  const kA = clamp((st.atkDur || B.ref) / B.ref, B.minK, B.maxK); // (a very fast move: a little smaller; a slow one: a little fuller)
+  const H = def.hitTimes, n = H.length, h1 = H[n - 1];
+  let add = 0, dip = 0, drive = 0, lead = 0;
+  if (P.draw) { // the archer: the weight back onto the rear foot through the draw, a small recoil at the loose, then settle
+    const d = smooth(t / Math.max(.05, h1)) * (t <= h1 ? 1 : 1 - smooth((t - h1) / Math.max(.05, 1 - h1)));
+    drive = -P.drive * d - P.recoil * bell(t - h1 - .06, .12); dip = P.dip * d; S.hx = 0; add = 0;
+  } else {
+    for (let i = 0; i < n; i++) { // one swing segment per damage event (a pair's cross: right blade R->L, left blade L->R)
+      const h = H[i], a = i ? (H[i - 1] + h) / 2 : 0, b = i < n - 1 ? (h + H[i + 1]) / 2 : 1;
+      if (t < a || t > b) continue;
+      const d = BODY_NOSWEEP.has(def.id) ? 0 : sweepDir(keys, Math.max(.05, h)), s = Math.abs(d) < .45 ? 0 : d; // (a straight thrust has no side: no sweep)
+      const dur = st.atkDur || B.ref, sk = clamp((b - a) * dur / B.seg, .4, 1); // (a short segment, a flurry's stab: a smaller turn, never a whip)
+      const f = bsCurve(t, a, h, b, P) * sk;
+      add = s * f; lead = s * P.lead * bell(t - h, Math.max(.08, (b - a) * .45));
+      dip = P.dip * bell(t - h, Math.max(.1, (b - a) * .5)); drive = P.drive * bell(t - h - .03, Math.max(.1, (b - a) * .5));
+      if (i === 0 && t < h) { const w = smooth(t / Math.max(.05, a + (h - a) * P.peak, Math.min(h, B.blend / dur))); add = S.b0 + (add - S.b0) * w; } // (from where the last move left her, over at least `blend` s)
+      break;
+    }
+    const norm = Math.max(P.wind, P.thru, 1e-3);
+    S.hx = P.hip * add / norm; // (wind-up turned right (+), against a R->L blow: the weight on her right foot (+x), then across to the left)
+  }
+  S.add = add;
+  add *= kA; const hx = walk ? 0 : S.hx * kA;
+  // the turn goes on the BODY (r.body: the hands' frame turns with it, so the weapon's arc grows with the whole figure); the shoulder
+  // line (K[7]) gets only a small lead (sep): the keys place the hands in the body's frame, so a bigger shoulder turn would walk the
+  // arms through their IK seams (tests/motion.mjs: one-frame arm flips of 100+ degrees). Walking, the body takes walkBody of it.
+  const yb = walk ? add * B.walkBody : add;
+  K[16] += yb; K[7] = clamp(K[7] + add * P.sep, -1.9, 1.9);
+  K[9] += add * P.roll;
+  K[29] = hx; K[30] = lead * kA - yb * (1 - P.head); // (the head rides on the body: it keeps P.head of the body's turn and counters the rest;
+  // of the shoulders' turn applyPose counters .8, as before)
+  K[10] += (walk ? .5 : 1) * dip * kA; K[14] += (walk ? 0 : drive * kA);
   return K;
 }
 // ---- the two-handed spear (village_spear and every polearm): rear hand by the right hip near the butt, front hand on
@@ -3573,7 +3670,7 @@ const _iq = new THREE.Quaternion(), _pp = new THREE.Vector3(), _pd = new THREE.V
 function poseFromRig(r, P) {
   const T = r.torso, H = r.hip;
   P[7] = H.rotation.y + T.rotation.y; P[8] = T.rotation.x; P[9] = T.rotation.z; P[10] = clamp(.9 - H.position.y, -.05, .5);
-  P[14] = H.position.z; P[15] = 0; P[16] = r.body.rotation.y;
+  P[14] = H.position.z; P[15] = 0; P[16] = r.body.rotation.y; P[29] = H.position.x; P[30] = 0;
   _iq.copy(H.quaternion).multiply(T.quaternion);
   handToTorso(r, 'R', _po.set(0, 0, 0), _pp); handToTorso(r, 'R', _po.set(0, 0, 1), _pd).sub(_pp);
   _pp.applyQuaternion(_iq); _pd.applyQuaternion(_iq);
@@ -3651,8 +3748,8 @@ function footwork(r, P, F, E, atk, dt, y) {
   return _fwo;
 }
 // a leg reaching for a foot spot (lx, lz) in her own frame: into the turned hips, then the leg's plane and its splay
-function plantLeg(r, side, lx, lz, y, yaw, pz) {
-  const bx = -lx, bz = lz - pz, c = Math.cos(yaw), s = Math.sin(yaw);
+function plantLeg(r, side, lx, lz, y, yaw, pz, sx = 0) { // (sx: the hips shifted sideways, combat81: the planted foot stays where it is)
+  const bx = -lx - sx, bz = lz - pz, c = Math.cos(yaw), s = Math.sin(yaw);
   const hx = bx * c - bz * s, hzz = bx * s + bz * c, dx = hx - (side === 'L' ? -.11 : .11);
   legIK(r, side, -Math.hypot(y, dx), hzz, Math.atan2(dx, -y), 1);
 }
@@ -3674,10 +3771,13 @@ function applyPose(r, P, style, legs, dt, ride, bob = 0, fw = null) {
     if (P[15] > 0) r.body.position.y = P[15];
     const hy = H.position.y += (.9 - P[10] - H.position.y) * lk; H.position.z = P[14];
     const y = FOOT_Y - (hy - .02), W = fw && footwork(r, P, fw.F, fw.E, fw.atk, dt, y);
-    if (W) { const yw = H.rotation.y + (ride ? 0 : P[16]); plantLeg(r, 'L', W.L[0], W.L[1], y + P[13] + W.L[2], yw, P[14]); plantLeg(r, 'R', W.R[0], W.R[1], y + W.R[2], yw, P[14]); } // (feel62: the body's coil, DRAMA, turns the hips over feet that stay planted)
-    else { legIK(r, 'L', y + P[13], P[11] - P[14], -.07 - P[28], lk); legIK(r, 'R', y, -P[12] - P[14], .07 + P[28], lk); }
-  }
-  r.head.rotation.y = -.8 * P[7]; r.head.rotation.x = -.6 * P[8]; // eyes stay on the foe
+    H.position.x = P[29]; // combat81: the weight shifted onto one foot (BODY_SWING); the legs below keep the feet where they stand
+    if (W) { const yw = H.rotation.y + (ride ? 0 : P[16]); plantLeg(r, 'L', W.L[0], W.L[1], y + P[13] + W.L[2], yw, P[14], P[29]); plantLeg(r, 'R', W.R[0], W.R[1], y + W.R[2], yw, P[14], P[29]); } // (feel62: the body's coil, DRAMA, turns the hips over feet that stay planted)
+    else { const hs2 = Math.atan2(P[29], -y); legIK(r, 'L', y + P[13], P[11] - P[14], -.07 - P[28] - hs2, lk); legIK(r, 'R', y, -P[12] - P[14], .07 + P[28] - hs2, lk); }
+  } else H.position.x *= 1 - Math.min(1, dt * 12); // (walking: the stride keeps her hips over her feet)
+  // eyes stay on the foe; combat81: P[30], the head following the blow, kept inside +-1.5 rad: past +-pi/2 the head's Euler turn reads
+  // back as a half turn on the other axes (tests/motion.mjs: a 180-degree head flip in the polearm's sweep); never tighter than the keys' own
+  const hy0 = -.8 * P[7]; r.head.rotation.y = P[30] ? clamp(hy0 + P[30], Math.min(hy0, -1.5), Math.max(hy0, 1.5)) : hy0; r.head.rotation.x = -.6 * P[8];
   // the haft slides in the hand: near the butt for two-handed work, at the balance when trailed in one hand
   const w = r.weaponR;
   if (w && r.gripZ && !r._stowed) w.position.z = r.gripZ * P[27];
@@ -3796,6 +3896,7 @@ function animateExt(r, dt, st, style, k) {
     T.rotation.x += (-.04 - T.rotation.x) * k;
     legsDone = true;
   } else r.hip.position.z *= 1 - k;
+  r.hip.position.x *= 1 - k; // (combat81: BODY_SWING's weight shift; applyPose sets it again when it poses the legs)
   if (r.body.position.y > 0 && !(on(st.roll))) r.body.position.y *= 1 - k;
 
   // ---- actions (highest priority first) ----
@@ -3848,7 +3949,8 @@ function animateExt(r, dt, st, style, k) {
     // swing73 (SWING_SHAPE): a one-hit melee move's keys are read through the warp (the hit frame stays), its follow-through sweeps on
     const shp = SWING_SHAPE.on && !st.ride && !DRAMA_ARMS.has(style), hit = st.feet?.hit, ta = shp && st.feet?.n === 1 ? swingWarp(atk, hit) : atk;
     const sw = shp && st.feet?.n === 1 && st.move !== 'spin' ? sweepDir(keys, Math.max(.15, hit || .4)) : 0; // (a many-hit move and the polearm's spin keep their own arcs: tests/motion.mjs caps)
-    applyPose(r, chase(r, drama(sampleKeys(keys, ta), E, ta, hit, style, st.ride ? '' : st.move || style + (combo % (KEYS[style]?.length || 1)), sw), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
+    const bsDef = st.ride ? null : attackDef(style, st.move, combo % (KEYS[style]?.length || 1)); // combat81: the move's damage events (BODY_SWING)
+    applyPose(r, chase(r, bodySwing(r, drama(sampleKeys(keys, ta), E, ta, hit, style, st.ride ? '' : st.move || style + (combo % (KEYS[style]?.length || 1)), sw), keys, ta, style, bsDef, st, walk), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
     r._blow = 0;
     armsDone = spun = true; if (!walk) legsDone = true;
   } else if (st.block && !st.ride && !st.sit && (G = guardPose(r, style))) {
@@ -3923,9 +4025,9 @@ function relaxExt(r, k) {
   for (const J of [r.elbowL, r.elbowR, r.kneeL, r.kneeR, r.handL]) { J.rotation.x *= 1 - k; J.rotation.y *= 1 - k; J.rotation.z *= 1 - k; m = Math.max(m, Math.abs(J.rotation.x)); }
   r.armL.rotation.y *= 1 - k; r.armR.rotation.y *= 1 - k; r.legL.rotation.z *= 1 - k; r.legR.rotation.z *= 1 - k;
   r.handR.rotation.y *= 1 - k; r.handR.rotation.z *= 1 - k;
-  r.body.rotation.y = wrap(r.body.rotation.y) * (1 - k); r.hip.position.z *= 1 - k;
+  r.body.rotation.y = wrap(r.body.rotation.y) * (1 - k); r.hip.position.z *= 1 - k; r.hip.position.x *= 1 - k;
   if (r._drinkHid) { weaponVisible(r, true); r._drinkHid = false; if (r.flask) r.flask.visible = false; }
-  if (m < 1e-3 && Math.abs(r.body.rotation.y) < 1e-3) r._ext = false;
+  if (m < 1e-3 && Math.abs(r.body.rotation.y) < 1e-3 && Math.abs(r.hip.position.x) < 1e-3) r._ext = false;
 }
 
 // Roy 30.10 ("no attack should look like, or be in the style of, another"): skills of one job that share a pose (the mage's
