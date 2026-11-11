@@ -65,6 +65,10 @@ for (const name of pick) {
     const wrap = (o, k, label) => { if (!o || typeof o[k] !== 'function' || o[k].__b) return; const f = o[k]; const w = function (...a) { const t0 = performance.now(); try { return f.apply(this, a); } finally { const c = B.cur; if (c) c.sec[label] = (c.sec[label] || 0) + performance.now() - t0; } }; w.__b = true; o[k] = w; };
     wrap(g.R, 'render', 'render');
     wrap(E.Enemy.prototype, 'update', 'enemies'); wrap(E.Player.prototype, 'update', 'player'); wrap(E.Ally.prototype, 'update', 'allies');
+    wrap(E.Critter.prototype, 'update', 'critters'); wrap(g.roamers, 'update', 'roamers'); wrap(g.knights, 'update', 'knights'); wrap(g.encounters, 'update', 'encounters'); wrap(g.giants, 'update', 'giants');
+    wrap(g.world.sky, 'update', 'sky'); wrap(g.world.water, 'update', 'water'); wrap(g.world.farland, 'update', 'farland'); wrap(g.world.skyline, 'update', 'skyline'); wrap(g.world.freezer, 'tick', 'freezer');
+    // each built world feature's own per-frame update (towns, sites: overworld.js World.update), wrapped as it is built
+    g.updaters.push({ fn: () => { for (const f of g.world.live) if (f.built) wrap(f.built, 'update', 'featureUpd'); } });
     wrap(g.world, 'update', 'world'); wrap(g.world.chunks, 'update', 'chunks'); wrap(g.world, 'updateFeatures', 'features');
     wrap(g.fx, 'update', 'fx'); wrap(g.cfx, 'update', 'cfx'); wrap(g.hitFx, 'update', 'hitfx'); wrap(g.skillFx, 'update', 'skillfx'); wrap(g.fx2d, 'update', 'fx2d');
     wrap(g.proj, 'update', 'proj'); wrap(g.corpses, 'update', 'corpses'); wrap(g.hitReact, 'pre', 'hitreact'); wrap(g.hitReact, 'post', 'hitreact');
