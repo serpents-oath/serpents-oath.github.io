@@ -10,7 +10,8 @@
 //   4. wander    a long random walk from the crown (turned back when it strays 8 m off): she never sinks under a deck or the ground and is
 //                never held in one spot
 //   5. people    no townsfolk's spot (doors, square, seats, stalls, the well, the board, the shrine, the forge, the temple keeper) lies on the
-//                terrace's footprint; the townsfolk standing within 50 m of it are reached by the planner from the square
+//                terrace's footprint; the townsfolk standing within 50 m of it are reached by the planner from the square (a keeper of
+//                the shop row at the front of her booth, where she is talked to); so is every shop-row booth within 50 m
 //   6. online    (online page) the same towns have the same grand terraces (same sizes, places)
 //   7. errors    no page errors
 //   PORT=9702 node tests/city_grand_terraces.mjs [found|climb|pockets|wander|people|online]
@@ -153,20 +154,32 @@ if (want('people')) {
       W.preload(t.x, t.z); W.preload(S.cx, S.cz);
       const near = [...g.villagers.values()].filter((n) => n.place === S.id && Math.hypot(n.pos.x - t.x, n.pos.z - t.z) < 50);
       const miss = [];
-      for (const n of near.slice(0, 8)) {
+      // (rhodes98: a keeper of the shop row (shops95) stands behind her counter, in a strip no walk goes into; she is reached at the
+      // front of her booth, where she is talked to, as tests/shops95.mjs checks it: 2.3 m out from the booth, snapped up to 1.2 m)
+      const booth = (role) => S.shopRow?.[role] && S.lots.find((l) => l.type === 'shopBooth' && l.args[0] === role);
+      const front = (b) => [b.x + Math.sin(b.ry) * 2.3, b.z + Math.cos(b.ry) * 2.3];
+      const reach = (x, z, snap) => {
         P.pos.set(S.cx, 0, S.cz); P.snapGround();
-        const probe = CM.worldProbe(g, P), v = CP.validateDest(probe, n.pos.x, n.pos.z, 2.5);
+        const probe = CM.worldProbe(g, P), v = CP.validateDest(probe, x, z, snap);
         const pl = v && CP.planPath(probe, S.cx, S.cz, v.x, v.z, { MAX_MS: 200, MAX_EXPAND: 30000 });
-        if (!pl || !pl.ok) miss.push(n.role + ':' + (pl ? pl.why : 'dest'));
+        return pl && pl.ok ? null : pl ? pl.why : 'dest';
+      };
+      for (const n of near.slice(0, 8)) {
+        const b = booth(n.role), why = b && Math.hypot(n.pos.x - S.shopRow[n.role].x, n.pos.z - S.shopRow[n.role].z) < 1 ? reach(...front(b), 1.2) : reach(n.pos.x, n.pos.z, 2.5);
+        if (why) miss.push(n.role + ':' + why);
         if (inFoot(n.pos)) miss.push(n.role + ':on the terrace');
       }
-      out.push({ id: S.id, spots: all.length, bad, near: near.length, miss });
+      // every booth of the row within 50 m, whether or not its keeper has been spawned yet
+      const booths = S.lots.filter((l) => l.type === 'shopBooth' && Math.hypot(l.x - t.x, l.z - t.z) < 50), bmiss = [];
+      for (const b of booths) { const why = reach(...front(b), 1.2); if (why) bmiss.push(b.args[0] + ':' + why); }
+      out.push({ id: S.id, spots: all.length, bad, near: near.length, miss, booths: booths.length, bmiss });
     }
     return out;
   });
   for (const x of r) {
     ok(`people: ${x.id}: no townsfolk's spot on the terrace (${x.spots} spots)`, x.bad.length === 0, x.bad);
     ok(`people: ${x.id}: the ${x.near} townsfolk within 50 m are reached from the square`, x.miss.length === 0, x.miss);
+    ok(`people: ${x.id}: the ${x.booths} shop-row booths within 50 m are reached at their counters from the square`, x.bmiss.length === 0, x.bmiss);
   }
 }
 ok('errors: no page errors (campaign)', errors.length === 0, errors.slice(0, 3));
