@@ -3,12 +3,13 @@
 //  a. a monster's white hit blink draws its merged meshes in the blink's material (rigbatch.js flashOn), not part by part:
 //     draw calls during a blink of 8 monsters, and the frame's pixels the same as the old part-by-part blink (?norbflash path,
 //     FLASHB.on = false) up to the noise of two identical frames
+//  b. a monster's windup glint flickering re-merges nothing (rigbatch.js sync: a leaf that is not a mesh)
 //   PORT=9854 node tests/perf_combat.mjs
 import { ok, tally, ROOT, sleep, serve } from './jobs_testkit.mjs';
 
 const PORT = +(process.env.PORT || 9854);
 const { chromium } = await import(process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs');
-const srv = await serve(ROOT, PORT), browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const srv = await serve(process.env.TREE || ROOT, PORT), browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } });
 await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (r) => r.abort());
 const page = await ctx.newPage(); const errors = [];
@@ -66,6 +67,21 @@ ok('a. a blink of eight monsters costs far fewer draw calls than part by part', 
 ok('a. ...about what the merged rigs cost when still (+-10)', Math.abs(now.calls - still.calls) <= 10, { still: still.calls, now: now.calls });
 ok('a. the blink looks the same as before (pixels differing no more than between two identical frames + 0.1%)', d <= noise + 640 * 360 * .001, { noise, d });
 ok('a. after the blink: back to the merged draw', Math.abs(after.calls - still.calls) <= 2, { still: still.calls, after: after.calls });
+// b. a monster's windup glint (bestiary.js glint: a sprite shown and hidden many times a windup) no longer puts its whole rig
+//    together again at every flicker (rigbatch.js: a leaf that is not a mesh holds no merged part); the glint still draws
+const b = await page.evaluate(async () => {
+  const g = __g, RB = await import('/js/rigbatch.js'), info = g.R.renderer.info, out = [];
+  const e = __mobs.find((x) => x.rig.glints?.length); if (!e) return null;
+  const s = e.rig.glints[0], b0 = RB.ST.builds;
+  for (let i = 0; i < 6; i++) { s.visible = i % 2 === 0; await new Promise((r) => requestAnimationFrame(() => r())); info.autoReset = false; info.reset(); g.R.render(g.scene); out.push(info.render.calls); info.autoReset = true; }
+  s.visible = false; return { type: e.type, builds: RB.ST.builds - b0, calls: out };
+});
+console.log('glint', JSON.stringify(b));
+ok('b. a monster with a windup glint is in the fight', !!b, b);
+if (b) {
+  ok('b. six glint flickers: no rig merged again', b.builds === 0, b);
+  ok('b. the glint draws when shown (one more draw call than hidden)', b.calls[0] === b.calls[1] + 1 && b.calls[2] === b.calls[3] + 1, b.calls);
+}
 ok('no page errors', !errors.length, errors.slice(0, 2));
 const { pass, fail } = tally(); console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close(); srv.close(); process.exit(fail ? 1 : 0);

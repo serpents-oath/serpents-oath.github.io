@@ -502,6 +502,7 @@ class RigBatch {
       const o = this.sn[i], k = K && RBFAST.on ? K[i] : 0, c = k ? changedNT(o, this.ss[i], k === 2) : changed(o, this.ss[i]); if (!c) continue;
       if (c & 4) { full = true; why('parts added/removed'); break; }
       if (o === this.root || this.live.has(o)) continue;
+      if (!o.isMesh && !o.children.length) continue; // perf86: a leaf that is not a mesh (a monster's sprite over its head, shown and hidden and moved in a fight) holds no merged part: nothing merged changes with it (its blink put the whole rig together again, ~18 buffers each time)
       if (this.moving.has(o)) { // a bone: its pieces follow it as they are; shown or hidden, the rig's meshes are put together again
         if (!(c & 2)) continue;
         if (o.isMesh) { this.flip(o, c); if (K && this.live.has(o)) K[i] = 2; (touched ||= new Set()).add(o); } else { join = true; why('bone shown/hidden'); }
