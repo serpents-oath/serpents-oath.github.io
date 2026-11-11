@@ -12,6 +12,7 @@ import { padOn, setPad, pollPad, padArmed, onPadAuto, rumble } from './gamepad.j
 import { bindPadWindows, glyph as padGlyph } from './padui.js';
 import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad, CTL_TEXT } from './controls.js'; // Roy 31.10: mouse / keyboard only / controller
 import * as T from './terrain.js';
+import { makeCamTerrain, liftNeeded, liftOffset, camTerrainStep } from './camterrain.js'; // peek89 (Roy 11.11): the follow camera lifted clear of a mountain beside her
 import { HC, makeHadesCam, hadesStep } from './camhades.js'; // Roy 09.11: the Hades-style follow camera (docs/camera_hades.md); cameraStyle 'classic' skips it
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
@@ -644,8 +645,21 @@ function camDist() {
 }
 function camOffset(yaw) {
   const d = camDist(), p = g.cam.pitch;
+  if (CTR.st.s > 0) { liftOffset(CTR.o, yaw, p, d, CTR.st.s); return camOff.set(CTR.o[0], CTR.o[1], CTR.o[2]); } // (peek89: lifted clear of a slope)
   return camOff.set(Math.sin(yaw) * Math.cos(p) * d, Math.sin(p) * d, Math.cos(yaw) * Math.cos(p) * d);
 }
+// peek89 (Roy 11.11, "you stand right next to a mountain and then see the water through it ... zoom out when standing close"):
+// camterrain.js finds the smallest lift (the camera pulled up and out) that keeps it above the ground, the ground out of its
+// near plane and her in sight, and eases it in and back out. Overworld play camera only (not in the realms, a grave, a talk shot).
+const CTR = { st: makeCamTerrain(), o: [0, 0, 0], l: [0, 0, 0], h: [0, 0, 0], dt: 0, snap: false };
+function camTerrainTick() {
+  const p = g.player, S = CTR.st;
+  if (!p || CTR.off || g.world.realm || !g.world.ground || g.cam.focus) { camTerrainStep(S, 0, CTR.dt, true); return; }
+  const L = g.cam.tLook, q = followPos(); CTR.l[0] = L.x; CTR.l[1] = L.y; CTR.l[2] = L.z; CTR.h[0] = q.x; CTR.h[1] = p.pos.y + 1.1; CTR.h[2] = q.z;
+  const want = liftNeeded((x, z) => g.world.ground(x, z), CTR.l, CTR.h, g.cam.yawCur, g.cam.pitch, camDist(), R.camera.fov, R.aspect, S);
+  camTerrainStep(S, want, CTR.dt, CTR.snap);
+}
+g.camTerrain = CTR; // (tests/cam_terrain89.mjs; .off: the old camera, for its before/after pictures)
 // v31b: g.cam.focus {x, y, z, k, pitch} (deathfx.js: her grave and ghost) holds the follow camera on that point instead of
 // on her, k times as far, at that pitch; null: back on her. (Roy 26.10: no zoom on her death: deathfx keeps k at 1)
 const camOffF = new THREE.Vector3();
@@ -661,6 +675,7 @@ function followTarget() {
   if (A) g.cam.tLook.set(A.x, Math.max(g.player.pos.y, g.world.realm ? -1e9 : g.world.ground?.(A.x, A.z) ?? -1e9) + .8, A.z); // the free camera (camLock off): its own spot
   else if (HADES.on) g.cam.tLook.set(HADES.s.outX, HADES.s.outY, HADES.s.outZ);
   else g.cam.tLook.set(p.x, (g.player.pos.y) + .8, p.z);
+  camTerrainTick();
   g.cam.tPos.copy(g.cam.tLook).add(camOffset(g.cam.yawCur));
 }
 // Hades-style follow (camhades.js): HADES.s is the smoothed look point, stepped once a frame (hadesTick) while she exists, in any mode, so it is
@@ -678,7 +693,7 @@ function hadesTick(dt, snap) {
 }
 g.hades = HADES; // (tests/camera_hades.mjs)
 const followPos = () => (g.player.mounted ? g.player.mounted.pos : g.player.boat ? g.player.boat.pos : g.player.pos);
-function snapCam() { g.cam.anchor = null; g.cam.yawCur = g.cam.yaw; if (g.player) hadesTick(0, true); followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
+function snapCam() { g.cam.anchor = null; g.cam.yawCur = g.cam.yaw; if (g.player) hadesTick(0, true); CTR.snap = true; CTR.dt = 0; followTarget(); CTR.snap = false; g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
 g.snapCam = snapCam;
 g.seeThruCount = seeThruCount; g.seeThruGhosts = seeThruGhosts; g.seeThruSettle = seeThruSettle; g.seeThruTick = (force) => seeThruTick(force); // (tests/see_through.mjs)
 g.camDist = camDist; // (deathfx.js: how far the follow camera stands, to find a clear view of the grave)
@@ -1541,7 +1556,7 @@ function loop() {
   if (dc) { // (round 33: put at the shot; camEase glides the drawn camera there)
     g.cam.locked = false; g.cam.pos.copy(dc); g.cam.look.copy(dcL);
   } else if (g.cam.mode === 'follow' && p) {
-    hadesTick(dt); followTarget();
+    hadesTick(dt); CTR.dt = dt; followTarget();
     if (g.time - DC.endT < .05 && !g.cam.locked) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; } // back from a talk shot: the follow camera's own place (camEase glides there)
     if (g.cam.locked) {
       if (HADES.on) g.cam.look.copy(g.cam.tLook); // (Hades style: the spring in camhades.js is the follow; camEase below rounds it off)
