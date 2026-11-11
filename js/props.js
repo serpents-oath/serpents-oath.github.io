@@ -3147,7 +3147,7 @@ export function makeWallTower(seed = 1, kind = 0, color = '#b42a2a') {
 // join at x = ±8. Doors stand open toward -z, the portcullis is raised, banners in `color` hang on both faces.
 export function makeCityGate(seed = 1, color = '#b42a2a', water = 0) {
   if (CITY_STYLE < 5) return gGate(seed, color, water);
-  const p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), W = CC.wall;
+  const p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), W = CC.wall, bridged = water === 2; if (bridged) water = 0; // (2: a bridged water gate, gateLandings)
   const PW = 2.8, D = 3, HB = 8.2, YS = 3.0, TX = 6, TZ = 1.8, TR = 2.35;
   sbox(p, 'rub', 16, 4, D * 2 + .7, CC.rub, 0, -2, 0, { skip: 'ny py', k: .9 });
   for (const s of [-1, 1]) {
@@ -3202,6 +3202,7 @@ export function makeCityGate(seed = 1, color = '#b42a2a', water = 0) {
   p.light = anchor(r, 0, 3.4, D + .9); p.lightColor = '#ffb35a';
   p.passage = { hw: PW, hd: D };
   for (const s of [-1, 1]) { rect(p, s * (PW + 8) / 2, 0, (8 - PW) / 2, D); circ(p, s * TX, TZ, TR + .35); }
+  if (bridged) gateLandings(p, D, W, '#b3aa98', CC.cap);
   return cdone(p);
 }
 
@@ -3583,15 +3584,24 @@ export function makeTownhouse(variant = 0, seed = 1, color = '#b42a2a', o = {}) 
 }
 
 // Deck height of makeStoneBridge at local z (ends at hA / hB, arched up by `rise` in the middle).
-export function bridgeDeckY(len, hA, hB, rise, z) { const t = Math.max(-.5, Math.min(.5, z / len)); return hA + (hB - hA) * (t + .5) + rise * (1 - 4 * t * t); }
+// stuck87: the paved apron on from each end of a stone bridge (makeStoneBridge, poi.js addBridge): its length, its fall per
+// metre (well under the climb rule, World.walkable 1.35), and its top d metres out from an end of height y0
+export const BRIDGE_APRON = { len: 3, k: .5, side: 2 }; // (side: a canal bridge's shoulders past its parapets, makeStoneBridge pl)
+export function bridgeApronY(y0, d) { return y0 - BRIDGE_APRON.k * d; }
+// (pl: where the parapets end, stuck87: the arch rises between them only; poi.js deckY is the same curve)
+export function bridgeDeckY(len, hA, hB, rise, z, pl = len / 2) { const t = Math.max(-.5, Math.min(.5, z / len)), u = Math.max(-.5, Math.min(.5, z / (2 * pl))); return hA + (hB - hA) * (t + .5) + rise * (1 - 4 * u * u); }
 // Arched stone bridge along local z, centred on the origin: paved deck of walkable width w whose top is exactly
 // bridgeDeckY(len, hA, hB, rise, z), parapets outside it, one arch per ~8 m on piers with cutwaters, spandrels down to
 // min(hA, hB) - depth, flared ends with newel posts. p.deckY(z) gives the deck height (null off the deck).
-export function makeStoneBridge(len = 14, w = 5, hA = 0, hB = 0, rise = 1.2, depth = 5) {
+// stuck87: pl (a canal bridge's, poi.js addBridge) ends the parapets that far from the middle, over the canal's banks: the deck runs on
+// open-sided (its paving out to the parapets' outer faces) to its ends, so a street along the quay crosses the bridge's end and no
+// parapet stands across it
+export function makeStoneBridge(len = 14, w = 5, hA = 0, hB = 0, rise = 1.2, depth = 5, pl = len / 2) {
   const p = newProp('stone_bridge'), r = p.root, hl = len / 2, hw = w / 2, PT = .5, PH = 1.0, base = Math.min(hA, hB) - depth;
+  pl = Math.min(hl, pl); const open = (z) => Math.abs(z) > pl + 1e-4; // (past the parapets' ends)
   const G = CITY_STYLE < 5 ? gs() : null, BK = G ? (G.mk === 'wash' ? 'ash' : G.mk) : 'ash', PK = G ? G.mk : 'ash', CP = G ? G.cap : CC.cap, corbel = G?.id === 'myc';
-  const ST = G ? (G.id === 'cyc' ? '#cfc9bd' : G.W) : '#c9bfa8', PS = G ? G.W : '#c9bfa8', DK = G ? G.W2 : '#9a917e', dy = (z) => bridgeDeckY(len, hA, hB, rise, z);
-  const FLL = Math.min(1.8, len * .15), fl = (z) => .75 * smooth(hl - FLL, hl, Math.abs(z)), xi = (z) => hw + fl(z), xo = (z) => hw + PT + fl(z);
+  const ST = G ? (G.id === 'cyc' ? '#cfc9bd' : G.W) : '#c9bfa8', PS = G ? G.W : '#c9bfa8', DK = G ? G.W2 : '#9a917e', dy = (z) => bridgeDeckY(len, hA, hB, rise, z, Math.min(len / 2, pl));
+  const FLL = Math.min(1.8, len * .15), fl = (z) => .75 * smooth(pl - FLL, pl, Math.abs(z)), xi = (z) => hw + fl(z), xo = (z) => hw + PT + fl(z);
   // arches
   const nA = Math.max(1, Math.round(len / 8)), ab = Math.min(1.4, len * .1), pw = 1.6, span = (len - ab * 2 - (nA - 1) * pw) / nA, arches = [];
   for (let i = 0; i < nA; i++) {
@@ -3605,11 +3615,25 @@ export function makeStoneBridge(len = 14, w = 5, hA = 0, hB = 0, rise = 1.2, dep
   const N = Math.max(12, Math.min(22, Math.ceil(len / .8)));
   for (let i = 0; i <= N; i++) zs.add(+(-hl + i * len / N).toFixed(4));
   for (const a of arches) for (let i = 0; i <= 10; i++) zs.add(+(a.zc - a.c + i * a.c / 5).toFixed(4));
+  if (pl < hl) { zs.add(+(-pl).toFixed(4)); zs.add(+pl.toFixed(4)); }
   const Z = [...zs].sort((a, b) => a - b);
   const bot = (z, a) => (a ? a.y(z) : base);
   for (let i = 0; i + 1 < Z.length; i++) {
     const z0 = Z[i], z1 = Z[i + 1], a = archAt((z0 + z1) / 2), y0 = dy(z0), y1 = dy(z1);
     // deck (cobbles), inner parapet faces, coping
+    if (open((z0 + z1) / 2)) { // (past the parapets: the paving out to the outer faces, the faces up to it)
+      poly(p, 'cob', [[-xo(z0), y0, z0], [xo(z0), y0, z0], [xo(z1), y1, z1], [-xo(z1), y1, z1]], G ? G.cob : '#c4baa4', { n: [0, 1, 0] });
+      // and a sloping shoulder each side (BRIDGE_APRON.side m at the apron's fall): a street along the quay meets the deck's side on a
+      // ramp, not a ledge
+      const SD = BRIDGE_APRON.side, dk = SD * BRIDGE_APRON.k;
+      for (const sx of [-1, 1]) {
+        const X0 = sx * xo(z0), X1 = sx * xo(z1), O0 = sx * (xo(z0) + SD), O1 = sx * (xo(z1) + SD);
+        poly(p, BK, [[X0, bot(z0, a), z0], [X1, bot(z1, a), z1], [X1, y1, z1], [X0, y0, z0]], ST, { n: [sx, 0, 0], ao: [base, base + depth * .7, .66], jit: .12 });
+        poly(p, 'cob', [[X0, y0, z0], [X1, y1, z1], [O1, y1 - dk, z1], [O0, y0 - dk, z0]], G ? G.cob : '#c4baa4', { n: [0, 1, 0], k: .94 });
+        poly(p, BK, [[O0, y0 - dk - 1.4, z0], [O1, y1 - dk - 1.4, z1], [O1, y1 - dk, z1], [O0, y0 - dk, z0]], ST, { n: [sx, 0, 0], ao: [y0 - dk - 1.4, y0 - dk, .7], jit: .1 });
+      }
+      continue;
+    }
     poly(p, 'cob', [[-xi(z0), y0, z0], [xi(z0), y0, z0], [xi(z1), y1, z1], [-xi(z1), y1, z1]], G ? G.cob : '#c4baa4', { n: [0, 1, 0] });
     for (const sx of [-1, 1]) {
       const X0 = sx * xo(z0), X1 = sx * xo(z1), I0 = sx * xi(z0), I1 = sx * xi(z1), n = [sx, 0, 0];
@@ -3649,10 +3673,11 @@ export function makeStoneBridge(len = 14, w = 5, hA = 0, hB = 0, rise = 1.2, dep
   }
   // ends: abutment faces, newel posts with caps
   for (const e of [-1, 1]) {
-    const z = e * hl, X = xo(z), y = dy(z);
-    poly(p, BK, [[-X, base, z], [X, base, z], [X, y - .02, z], [-X, y - .02, z]], DK, { n: [0, 0, e], k: .9 });
+    const z = e * hl, X = xo(z), y0 = dy(z);
+    poly(p, BK, [[-X, base, z], [X, base, z], [X, y0 - .02, z], [-X, y0 - .02, z]], DK, { n: [0, 0, e], k: .9 });
+    const zp = e * pl, y = dy(zp); // (the newels end the parapets)
     for (const sx of [-1, 1]) {
-      const nx = sx * (xi(z) + PT / 2), nz = z - e * .4, ny = y + PH + .66;
+      const nx = sx * (xi(zp) + PT / 2), nz = zp - e * .4, ny = y + PH + .66;
       sbox(p, PK, PT + .3, PH + .5, .8, PS, nx, y + (PH + .5) / 2, nz, { top: CP });
       sbox(p, G ? G.ck : 'ash', PT + .45, .16, .95, CP, nx, y + PH + .58, nz);
       // newel tops in the style: owl-less pyramid caps, pots, horns, small bronze statues
@@ -3668,9 +3693,28 @@ export function makeStoneBridge(len = 14, w = 5, hA = 0, hB = 0, rise = 1.2, dep
     const sx = k % 2 ? 1 : -1, z = (R() - .5) * (len - 3), a = archAt(z), yb = a ? a.y(z) + .3 : base + depth * .5;
     frect(p, 'flat', sx * (xo(z) + .02), yb + .35, z, sx, 0, .6 + R() * .8, .5 + R() * .5, k % 3 ? CC.moss : CC.ivy);
   }
+  // stuck87 (Roy 11.11: "areas near bridges make the character get stuck ... you can't pass"): a paved apron runs on from each end,
+  // as wide as the flared end, sloping down BRIDGE_APRON.k per metre for BRIDGE_APRON.len m with masonry wing faces under it, so a
+  // bank that falls away beside the road (a canal crossed at a slant, a cut river bank) meets the deck on a ramp and not a ledge
+  // she cannot step up; where the ground is higher it sinks into it. poi.js addBridge walks the same shape (bridgeApronY)
+  for (const e of [-1, 1]) {
+    const z0 = e * hl, z1 = e * (hl + BRIDGE_APRON.len), y0 = dy(z0), y1 = bridgeApronY(y0, BRIDGE_APRON.len), X = pl < hl ? xo(z0) : xi(z0), yb = y1 - 1.4;
+    poly(p, 'cob', [[-X, y0, z0], [X, y0, z0], [X, y1, z1], [-X, y1, z1]], G ? G.cob : '#c4baa4', { n: [0, 1, 0] });
+    for (const sx of [-1, 1]) poly(p, BK, [[sx * X, yb, z0], [sx * X, yb, z1], [sx * X, y1, z1], [sx * X, y0, z0]], ST, { n: [sx, 0, 0], ao: [yb, y0, .7], jit: .1 });
+    poly(p, BK, [[-X, yb, z1], [X, yb, z1], [X, y1, z1], [-X, y1, z1]], DK, { n: [0, 0, e], k: .9 });
+  }
   p.deckY = (z) => (Math.abs(z) <= hl ? dy(z) : null);
   p.deck = { x: 0, z: 0, hw, hd: hl };
-  for (const sx of [-1, 1]) rect(p, sx * (hw + PT / 2), 0, PT / 2 + .05, hl);
+  // the parapets' colliders follow their flare at the ends (stuck87, Roy 11.11 "near bridges ... the character gets stuck": one
+  // straight box the whole length stood up to .75 m inside the flared parapet there, an unseen post at each corner of the mouth)
+  const F0 = pl - FLL, mid = (q) => hw + PT / 2 + fl(q);
+  for (const sx of [-1, 1]) {
+    if (F0 > 0) rect(p, sx * (hw + PT / 2), 0, PT / 2 + .05, F0);
+    for (const e of [-1, 1]) for (const [za, zb] of [[F0, (F0 + pl) / 2], [(F0 + pl) / 2, pl]]) {
+      const x0 = sx * mid(za), x1 = sx * mid(zb), z0 = e * za, z1 = e * zb, dx = x1 - x0, dz = z1 - z0;
+      rect(p, (x0 + x1) / 2, (z0 + z1) / 2, PT / 2 + .05, Math.hypot(dx, dz) / 2 + .05, Math.atan2(-dx, dz));
+    }
+  }
   return cdone(p);
 }
 
@@ -4222,6 +4266,20 @@ function crenelMerlon(p, S, x, y0, z, ry, w) {
   if (S.mcap === 'slab') sbox(p, S.ck, w + .14, .12, .62, S.cap, x, y0 + .96, z, { ry });
   else if (S.mcap === 'gable') sgable(p, S.ck, w + .1, .62, .32, S.cap, x, y0 + .9, z, { ry, ridge: false, edge: S.cap, th: .08 });
 }
+// stuck87 (Roy 11.11: "the openings (gates) that face a river ... integrate it properly, maybe with some bridge, but currently it's
+// blocked"): a water gate whose passage is paved over the canal (the canal runs on beneath it, through the foundations) is a way in
+// and out: a paved stone landing spans the canal before each face, GATE_LANDING.w wide and GATE_LANDING.len deep, level with the
+// passage, and meets the banks either side; a lighter coping marks its edge toward the open water. poi.js walks it (a deck, same box)
+export const GATE_LANDING = { w: 10, len: 3.2 };
+function gateLandings(p, D, wall, cob, cap) {
+  const { w, len } = GATE_LANDING;
+  for (const e of [-1, 1]) {
+    const z0 = e * (D + .4), z1 = e * (D + .4 + len), zc = (z0 + z1) / 2;
+    sbox(p, 'ash', w, 1.8, len, wall, 0, -.88, zc, { skip: 'py ny', jit: .12, ao: [-1.8, .04, .7] });
+    poly(p, 'cob', [[-w / 2, .04, z0], [w / 2, .04, z0], [w / 2, .04, z1], [-w / 2, .04, z1]], cob, { n: [0, 1, 0] });
+    sbox(p, 'flat', w, .08, .4, cap, 0, .06, z1 - e * .2);
+  }
+}
 // gate block between x = ±X (depth ±D, height HB) with the style's passage (half-width PW) through it along z, open doors,
 // the parapets and the outer-face (+z) decoration. Used by the city gate and the citadel's gatehouse.
 // a portcullis let down into a canal across a gate's passage (half width PW, the gate D deep), its top at y top: iron
@@ -4348,7 +4406,7 @@ export function gWallTower(seed = 1, kind = 0, color = '#b42a2a') {
   return cdone(p);
 }
 export function gGate(seed = 1, color = '#b42a2a', water = 0) {
-  const S = gs(), p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), em = seed % 4;
+  const S = gs(), p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), em = seed % 4, bridged = water === 2; if (bridged) water = 0; // (2: a bridged water gate, gateLandings)
   const PW = 2.8, D = 3, HB = 8.2, TX = 6, TZ = 1.8, TR = 2.35, [tsq, tcr] = S.gtow, kind = S.gate;
   gPortal(p, S, { PW, D, HB, X: 8, R, color, seed, water });
   for (const s of [-1, 1]) { const g = frame(p, s * TX, TZ, 0); gTower(p, g, S, { sq: tsq, r: TR, hw: 2.1, seg: 14, top: 9.6, R, door: false, ivy: s > 0, crown: tcr, color: tcr === 'roof' ? null : color, slits: [[2, 3.4], [4, 6.2], [5, 3.0], [0, 5.4]], merlons: 9 }); }
@@ -4368,6 +4426,7 @@ export function gGate(seed = 1, color = '#b42a2a', water = 0) {
   p.light = anchor(r, 0, ty + .4, D + .9); p.lightColor = '#ffb35a';
   p.passage = { hw: PW, hd: D };
   for (const s of [-1, 1]) { rect(p, s * (PW + 8) / 2, 0, (8 - PW) / 2, D); circ(p, s * TX, TZ, TR + .35); }
+  if (bridged) gateLandings(p, D, S.W, S.cob, S.cap);
   return cdone(p);
 }
 

@@ -577,7 +577,13 @@ function planCity(ctx, S) {
     if (cr) {
       const L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, X = [A[0] + (B[0] - A[0]) * cr, A[1] + (B[1] - A[1]) * cr];
       const y = Math.min(T.heightAt(X[0] - ux * 7, X[1] - uz * 7), T.heightAt(X[0] + ux * 7, X[1] + uz * 7));
-      addLot(ctx, S, { type: 'cityGate', args: [seed, tint, 1], x: X[0], z: X[1], y, ry: ryAlong(uz, -ux) + (((X[0] - cx) * uz - (X[1] - cz) * ux) < 0 ? Math.PI : 0), rad: 3, noPad: true, noReserve: true, cost: COST.cityGate, lampR: 14 });
+      // stuck87 (Roy 11.11: "the openings (gates) that face a river ... maybe with some bridge, but currently it's blocked"): the water
+      // gate is bridged, its passage paved over the canal and a stone landing across the canal before each face (props.js gateLandings),
+      // walked as one deck level with the passage; the canal runs on beneath
+      const wry = ryAlong(uz, -ux) + (((X[0] - cx) * uz - (X[1] - cz) * ux) < 0 ? Math.PI : 0);
+      addLot(ctx, S, { type: 'cityGate', args: [seed, tint, 2], x: X[0], z: X[1], y, ry: wry, rad: 3, noPad: true, noReserve: true, cost: COST.cityGate, lampR: 14 });
+      const wd = T.addDeck({ x: X[0], z: X[1], hw: PR.GATE_LANDING.w / 2, hd: 3.4 + PR.GATE_LANDING.len, rot: -wry, y: () => (wd.off ? null : y + .04) });
+      (S.waterGates ||= []).push({ lot: S.lots[S.lots.length - 1], deck: wd });
       if (L * cr > 10) addWall(A[0], A[1], X[0] - ux * 8, X[1] - uz * 8);
       if (L * (1 - cr) > 10) addWall(X[0] + ux * 8, X[1] + uz * 8, B[0], B[1]);
       towerAt.add(i); towerAt.add((i + 1) % ring.length);
@@ -842,6 +848,7 @@ function planExits(ctx, S) {
     for (let d = 4; d <= 16; d += 4) ctx.g.world.chunks.reserve(x + nx * d, z + nz * d, 3.5); // no wild tree or rock in the way out
     exits.push(q.a);
     (S.exits ||= []).push({ x, z, ux: nx, uz: nz, ang: q.a });
+    (ctx.exitWays ||= []).push({ x, z, ux: nx, uz: nz }); // (stuck87: the fields' walls keep off the way out, planFarmland)
   };
   const notes = S.exitNotes = [];
   const need = S.big === 3 ? 2 : 1;
@@ -1285,6 +1292,16 @@ const IDLE_R = 1.5; // m from a plaza spot to the crowd's idlers round it
 // Nothing in a field is solid: she can walk through the crops, and nothing stands where a quest might want the ground.
 const FIELD_KINDS = [['wheat', .26], ['barley', .1], ['green', .17], ['ploughed', .13], ['pasture', .1], ['vine', .1], ['orchard', .06], ['olive', .08]];
 function pickField(R, coast) { let u = R(); for (const [k, w] of FIELD_KINDS) { const ww = coast && (k === 'wheat' || k === 'barley') ? w * .7 : w; if (u < ww) return k; u -= ww; } return 'fallow'; }
+// stuck87: does a wall of half length hl along local x (turned by ry, as a prop) at (x, z) cross the first 44 m of a gates80 gate's
+// way out (poi.js planExits, ctx.exitWays), within 4 m of it?
+function acrossExit(ctx, x, z, ry, hl) {
+  const ax = Math.cos(ry) * hl, az = -Math.sin(ry) * hl, L2 = 4 * (ax * ax + az * az) || 1;
+  for (const q of ctx.exitWays || []) for (let d = 0; d <= 44; d += 2) {
+    const px = q.x + q.ux * d - (x - ax), pz = q.z + q.uz * d - (z - az), t = Math.max(0, Math.min(1, (px * 2 * ax + pz * 2 * az) / L2));
+    if (Math.hypot(px - 2 * ax * t, pz - 2 * az * t) < 4) return true;
+  }
+  return false;
+}
 function planFarmland(ctx, F) {
   // F: { id, cx, cz, rIn, rOut, coast, R } -> F.trees, F.herds, F.lots, F.paths, F.idle
   // square to the world grid and snapped to the ground's 2 m vertices, so the painted fields keep straight, crisp edges
@@ -1334,7 +1351,9 @@ function planFarmland(ctx, F) {
     else if (kind === 'ploughed' && R() < .35) F.herds.push({ x, z, hw: hw * .5, hd: hd * .6, rot: th, kind: 'ox', n: 2 });
     else if ((kind === 'wheat' || kind === 'barley') && R() < .35) { const [px, pz] = at((R() - .5) * hw, (R() - .5) * hd); F.lots.push({ type: 'haystack', args: [1 + Math.floor(R() * 5)], x: px, z: pz, ry: R() * TAU, rad: 1.8 }); }
     // a dry-stone wall along one long side now and then, and a worker or two
-    if (R() < .3) { const side = R() < .5 ? -1 : 1, [px, pz] = at(side * (hw + .9), 0); F.lots.push({ type: 'fieldWall', args: [Math.round(hd * 2 - 2), 1 + Math.floor(R() * 5)], x: px, z: pz, ry: -th + HP, rad: 1 }); }
+    // (stuck87, Roy 11.11 "the gates ... currently it's blocked": no wall across the way out of a gates80 gate, its first 44 m; the
+    // draws are made all the same, so nothing else in the fields moves)
+    if (R() < .3) { const side = R() < .5 ? -1 : 1, [px, pz] = at(side * (hw + .9), 0), wl = Math.round(hd * 2 - 2), wa = 1 + Math.floor(R() * 5); if (!acrossExit(ctx, px, pz, -th + HP, wl / 2)) F.lots.push({ type: 'fieldWall', args: [wl, wa], x: px, z: pz, ry: -th + HP, rad: 1 }); }
     if (R() < .22) { const [ax, az] = at(-hw + 1, (R() - .5) * hd), [bx, bz] = at(hw - 1, (R() - .5) * hd); F.paths.push({ pts: [[ax, az], [bx, bz]], w: 1 }); }
     else if (R() < .15) { const [px, pz] = at((R() - .5) * hw, (R() - .5) * hd); F.idle.push({ x: px, z: pz, ry: R() * TAU }); }
   }
@@ -1531,7 +1550,7 @@ function planCanalWorks(ctx, S, c, streets, R) {
     const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
     const cdx = c.pts[i + 1][0] - c.pts[i][0], cdz = c.pts[i + 1][1] - c.pts[i][1], cl = Math.hypot(cdx, cdz) || 1;
     const sin = Math.abs(ux * cdz / cl - uz * cdx / cl), len = Math.min(24, c.w / Math.max(.45, sin) + 7);
-    const b = { x: X[0], z: X[1], ux, uz, len, w: Math.min(w, 5.5), level }; bridges.push(b); return b;
+    const b = { x: X[0], z: X[1], ux, uz, len, w: Math.min(w, 5.5), level, sin: Math.max(.45, sin) }; bridges.push(b); return b;
   };
   for (const st of streets) {
     const n = st.ok.length, loop = !!(st.ring || st.wallLane), at = (j) => (loop ? st.ok[((j % n) + n) % n] : j >= 0 && j < n && st.ok[j]);
@@ -1556,8 +1575,19 @@ function planCanalWorks(ctx, S, c, streets, R) {
   }
   for (const b of bridges) {
     const hA = T.heightAt(b.x - b.ux * b.len / 2, b.z - b.uz * b.len / 2), hB = T.heightAt(b.x + b.ux * b.len / 2, b.z + b.uz * b.len / 2);
-    addBridge(ctx, S, b.x, b.z, b.ux, b.uz, b.len, b.w, hA, hB, Math.max(.5, b.level + 1.9 - (hA + hB) / 2), Math.min(hA, hB) - b.level + 2.2);
+    // (stuck87, Roy 11.11: the parapets end just past the water's edges, the deck's far corner included where it crosses at a slant,
+    // its shoulders included, so a street along the quay crosses the bridge's end on the level)
+    addBridge(ctx, S, b.x, b.z, b.ux, b.uz, b.len, b.w, hA, hB, Math.max(.5, b.level + 1.9 - (hA + hB) / 2), Math.min(hA, hB) - b.level + 2.2, (c.w / 2 + .4) / b.sin + (b.w / 2 + 1.25 + PR.BRIDGE_APRON.side) * Math.sqrt(1 - b.sin * b.sin) / b.sin);
   }
+  // (stuck87: a water gate whose landings would run into a street's bridge over the canal keeps its portcullis down, as before)
+  const overlaps = (b, d) => { // (any of the bridge's deck, aprons and shoulders inside the gate's deck, with half a metre to spare)
+    for (let t = -b.len / 2 - 3; t <= b.len / 2 + 3; t += .5) for (const o of [-1, 0, 1]) {
+      const x = b.x + b.ux * t - b.uz * o * (b.w / 2 + 1.25), z = b.z + b.uz * t + b.ux * o * (b.w / 2 + 1.25), dx = x - d.x, dz = z - d.z;
+      if (Math.abs(dx * d.c + dz * d.s) < d.hw + .5 && Math.abs(-dx * d.s + dz * d.c) < d.hd + .5) return true;
+    }
+    return false;
+  };
+  for (const q of S.waterGates || []) if (bridges.some((b) => overlaps(b, q.deck))) { q.lot.args[2] = 1; q.deck.off = true; }
   // quays: stone banks along both sides inside the walls, broken where a bridge lands
   for (let i = 0; i < c.pts.length - 1; i++) {
     const [ax, az] = c.pts[i], [bx, bz] = c.pts[i + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
@@ -1592,12 +1622,28 @@ function planRoadBridges(ctx) {
   return n;
 }
 // the deck's top along the bridge (the same curve makeStoneBridge builds)
-function deckY(len, hA, hB, rise, z) { const t = Math.max(-.5, Math.min(.5, z / len)); return hA + (hB - hA) * (t + .5) + rise * (1 - 4 * t * t); }
+// (pl: a canal bridge's parapet half length, stuck87: its arch rises between the parapets only, the deck past them runs straight from
+// the bank's height at one end to the other's, level with the streets along the quays)
+function deckY(len, hA, hB, rise, z, pl = len / 2) { const t = Math.max(-.5, Math.min(.5, z / len)), u = Math.max(-.5, Math.min(.5, z / (2 * pl))); return hA + (hB - hA) * (t + .5) + rise * (1 - 4 * u * u); }
 // a stone bridge whose deck the ground query walks on (terrain deck), from A = centre - u*len/2 to B
-function addBridge(ctx, S, x, z, ux, uz, len, w, hA, hB, rise, depth) {
+// (pl: where the parapets end, from the middle; props.js makeStoneBridge. Past them the deck is paved out to the parapets' outer faces
+// and walked that wide, stuck87)
+function addBridge(ctx, S, x, z, ux, uz, len, w, hA, hB, rise, depth, pl) {
   const ry = ryAlong(ux, uz), L = +len.toFixed(1), a = [L, +w.toFixed(1), +hA.toFixed(2), +hB.toFixed(2), +rise.toFixed(2), +Math.max(3, depth).toFixed(1)];
+  const P = pl != null && pl < L / 2 - .05 ? +pl.toFixed(2) : null; if (P != null) a.push(P);
   const lot = addLot(ctx, S, { type: 'stoneBridge', args: a, x, z, y: 0, ry, rad: 3, noPad: true, noReserve: true, cost: COST.stoneBridge });
-  T.addDeck({ x, z, hw: a[1] / 2 + .3, hd: L / 2, rot: -ry, y: (lz) => deckY(L, a[2], a[3], a[4], lz) });
+  if (P == null) T.addDeck({ x, z, hw: a[1] / 2 + .3, hd: L / 2, rot: -ry, y: (lz) => deckY(L, a[2], a[3], a[4], lz) });
+  else { // (past the parapets: paved out to their outer faces, w/2 + 1.25, then the sloping shoulders, PR.BRIDGE_APRON.side)
+    const Wo = a[1] / 2 + 1.25, SD = PR.BRIDGE_APRON.side;
+    T.addDeck({ x, z, hw: Wo + SD, hd: L / 2, rot: -ry, y: (lz, lx) => (Math.abs(lz) > P ? deckY(L, a[2], a[3], a[4], lz, P) - PR.BRIDGE_APRON.k * Math.max(0, Math.abs(lx) - Wo) : Math.abs(lx) <= a[1] / 2 + .3 ? deckY(L, a[2], a[3], a[4], lz, P) : null) });
+  }
+  // stuck87 (Roy 11.11): the paved apron on from each end (props.js makeStoneBridge, as wide as the flared end, w/2 + .75): where the
+  // bank beside the road falls away from the deck's end it is a ramp onto the deck, where the ground is higher the ground wins
+  const AL = PR.BRIDGE_APRON.len;
+  for (const e of [-1, 1]) {
+    const y0 = deckY(L, a[2], a[3], a[4], e * L / 2, P ?? L / 2);
+    T.addDeck({ x: x + ux * e * (L / 2 + AL / 2), z: z + uz * e * (L / 2 + AL / 2), hw: a[1] / 2 + (P == null ? .75 : 1.25), hd: AL / 2, rot: -ry, y: (lz) => PR.bridgeApronY(y0, Math.max(0, Math.min(AL, AL / 2 + e * lz))) });
+  }
   for (let d = -L / 2; d <= L / 2; d += 3) ctx.addLot({ x: x + ux * d, z: z + uz * d, rad: a[1] / 2 + .5, type: 'bridge-block' });
   return lot;
 }

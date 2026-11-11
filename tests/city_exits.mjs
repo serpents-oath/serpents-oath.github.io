@@ -4,7 +4,8 @@
 // water), the same map in the campaign and in BETA ONLINE:
 //   gates      from 12 m inside every road gate (and sea gate) out along the road for 35 m: never into water, off a drop
 //              or stuck against something; and back in from outside
-//   water gates  a gatehouse where the wall crosses a canal: never an open arch she swims out through under its floor
+//   water gates  a gatehouse where the wall crosses a canal: never an open arch she swims out through under its floor; a bridged one
+//              (stuck87: paved over the canal, a landing before each face) is walked through from landing to landing
 //   gaps       every opening in the wall ring (no wall, tower or gate there) walked out from the lane inside the wall:
 //              never into water or off a drop
 //   streets    no paved street that goes on across a canal (paved on both sides) lacks its bridge there
@@ -114,6 +115,12 @@ async function audit(page, id) {
     for (const l of gl) {
       if (S.gates.some((q) => Math.hypot(q.x - l.x, q.z - l.z) < 2)) continue;
       const ux = Math.sin(l.ry), uz = Math.cos(l.ry), sg = ((l.x - S.cx) * ux + (l.z - S.cz) * uz) > 0 ? 1 : -1; // the passage runs along the prop's z
+      if (l.args[2] === 2) { // stuck87: a bridged water gate, paved over the canal with a landing before each face: through it from landing to landing
+        const a = walk(l.x - ux * sg * 5, l.z - uz * sg * 5, ux * sg, uz * sg, 10, { side: 3 });
+        out.walks.push({ k: 'bridged water gate', ...a });
+        if (a.res !== 'ok') flag('bridged water gate: ' + a.res, a.at || [l.x, l.z]);
+        continue;
+      }
       const wet = W.depthAt(l.x, l.z) > .5;
       const a = walk(l.x - ux * sg * 10, l.z - uz * sg * 10, ux * sg, uz * sg, 22, { side: 6, swim: wet });
       const through = a.got > 13.5; // past the gate's outer face (3 m out from its centre)
