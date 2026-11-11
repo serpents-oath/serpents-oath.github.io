@@ -86,7 +86,8 @@ let open = null, draft = { text: '', category: '' };
 export const bugReportOpen = () => !!open?.el.isConnected;
 export const closeBugReport = () => open?.close();
 
-// opts: root (#ui), build ('r31'), launcher, lang, context() -> {area, level, pos, fps, ...}, signedIn (online with a
+// opts: root (#ui), build ('r31', what is stored), version ('1.111126', the label players see; shown with the round),
+// launcher, lang, context() -> {area, level, pos, fps, ...}, signedIn (online with a
 // session: the note says the account goes too), onClose()
 export function openBugReport(opts) {
   if (bugReportOpen()) return open;
@@ -106,7 +107,7 @@ export function openBugReport(opts) {
         <span class="bugcount" id="bugrep-count" aria-live="off"></span>
       </div>
       <fieldset class="volbox bugauto"><legend>${esc(tr(BUGX.autoTitle))}</legend>
-        <p>${esc(fmt(tr(BUGX.auto), { build: opts.build || '?' }))}${opts.signedIn ? ' ' + esc(tr(BUGX.autoAccount)) : ''}</p>
+        <p>${esc(fmt(tr(BUGX.auto), { build: (opts.version ? `v${opts.version} · ` : '') + (opts.build || '?') }))}${opts.signedIn ? ' ' + esc(tr(BUGX.autoAccount)) : ''}</p>
       </fieldset>
       <p class="bugmsg" role="status" aria-live="polite"></p>
       <p class="bugkeys" aria-hidden="true">${esc(tr(BUGX.keysHint))}</p>

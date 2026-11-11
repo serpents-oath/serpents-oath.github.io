@@ -61,7 +61,7 @@ import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, 
 import { bestPotion, parseId as parsePotion, heal as potionHeal } from './potions.js';
 import { bossKind, bossDrops, itemMul } from './drops.js';
 import { TX, L } from './text.js';
-import { checkForUpdate, BUILD_ROUND } from './update.js';
+import { checkForUpdate, BUILD_ROUND, BUILD_VERSION } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
 import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
 import { reachTick } from './reach.js'; // perf86 (Roy 11.11): 10 s of her travel
@@ -2647,7 +2647,7 @@ function gfxLabel() {
 function bugReport() {
   perfArm(); // (the F3 overlay measures, unseen, while the report is written: its snapshot goes in the context, perfhud.js)
   return openBugReport({
-    root: document.getElementById('ui'), build: 'r' + BUILD_ROUND, launcher: window.soShell?.version || null, lang: LANG,
+    root: document.getElementById('ui'), build: 'r' + BUILD_ROUND, version: BUILD_VERSION, launcher: window.soShell?.version || null, lang: LANG,
     signedIn: isOnline() && online.signedIn(), onClose: () => { clock.getDelta(); clearEdges(); },
     context: () => {
       const c = { screen: g.state, fps: currentFps(), gfx: GFX.tier, touch: !!input.touch || undefined };
