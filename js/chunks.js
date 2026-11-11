@@ -10,6 +10,7 @@ import * as T from './terrain.js';
 import { toonRamp, GFX, onGfx, LOOK } from './render.js';
 import { TONE_GLSL, LEAF_GLSL } from './worldpal.js';
 import { ChunkPool } from './chunkpool.js';
+import { REACH, reachR } from './reach.js'; // perf86: how long a chunk is kept (10 s of her travel)
 import { treeKitGeometry, TREE_KIT } from './treekit.js'; // Roy 06.11: more kinds and sizes of trees (treekit.js)
 
 export const CS = 64, RES = 32, STEP = CS / RES; // 2 units between vertices
@@ -1875,7 +1876,7 @@ const VEG_M = {};
 // The chunks standing right now, for the far land (farland.js), which must never draw over them: live.ver changes
 // whenever a chunk is built or dropped, so it re-reads the set only then (round 23, Roy: "the map on the path is green")
 export const live = { mgr: null, ver: 0 };
-const _push = new THREE.Vector3();
+const _push = new THREE.Vector3(), KEEP_HYST = 16; // (perf86: metres past the radius before a chunk goes: no build-and-drop for a step back and forth)
 export class ChunkManager {
   constructor(scene, collide) {
     this.scene = scene; this.collide = collide; this.chunks = new Map(); this.reservations = []; this.onBuilt = null; this.onDispose = null;
@@ -1898,7 +1899,10 @@ export class ChunkManager {
     const t0 = performance.now();
     vegU.uTime.value = t0 / 1000;
     // draw distance by the quality tier, pulled in a little by the load governor in auto (render.js GFX)
-    this.loadR = Math.round(112 * GFX.drawR * (.88 + .12 * GFX.load)); this.keepR = this.loadR + 58;
+    // perf86 (Roy 11.11, reach.js): a chunk stays while it is within the draw distance, what the camera can still see through the
+    // haze (seeR: fog.far + the camera's distance from her, overworld.js) or 10 s of her travel, plus a short margin (it was the
+    // draw distance + 58 m whatever she did: on foot ~12 chunks more, all past the fog); ?noreach keeps the old margin
+    this.loadR = Math.round(112 * GFX.drawR * (.88 + .12 * GFX.load)); this.keepR = REACH.on ? Math.max(this.loadR + KEEP_HYST, this.seeR || 0, reachR() + KEEP_HYST) : this.loadR + 58;
     const ci = Math.floor(px / CS), cj = Math.floor(pz / CS), rr = Math.ceil(this.loadR / CS) + 1;
     const want = [];
     for (let j = cj - rr; j <= cj + rr; j++) for (let i = ci - rr; i <= ci + rr; i++) {

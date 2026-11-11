@@ -23,6 +23,7 @@ import { viewBegin, viewSees } from './viewcull.js';
 const OFF = typeof location !== 'undefined' && /[?&]nobatch\b/.test(location.search);
 // first merges per frame (sync): at most this many ms of them a frame, the rest wait (?rbnobudget: no limit, to compare)
 export const FIRST = { on: !(typeof location !== 'undefined' && /[?&]rbnobudget\b/.test(location.search)), ms: 3, spent: 0, waited: 0 };
+export const FLASHB = { on: !(typeof location !== 'undefined' && /[?&]norbflash\b/.test(location.search)) }; // perf86: ?norbflash, a white blink drawn part by part as before (to compare)
 export const RBFAST = { on: !(typeof location !== 'undefined' && /[?&]norbfast\b/.test(location.search)) }; // (perf-online: ?norbfast, the old full check of every node every frame, to compare)
 const WATCH = 12; // frames a new rig is watched before it is batched
 const FLIP_MAX = 6, FLIP_WIN = 90; // a part that changes more than this often in this many frames draws by itself
@@ -358,7 +359,7 @@ class RigBatch {
         }
       }
       const rec = { groups: new Map(), hulls: new Map(), sources: new Set(), bend: bendOf(a, list) };
-      for (const [k, e] of groups) { rec.groups.set(k, { meta: e.meta, geo: mergePieces(e.list, e.meta.tint, false, e.meta.atl ? this : null) }); for (const s of e.src) rec.sources.add(s); }
+      for (const [k, e] of groups) { rec.groups.set(k, { meta: e.meta, geo: mergePieces(e.list, e.meta.tint, false, e.meta.atl ? this : null), src: e.src }); for (const s of e.src) rec.sources.add(s); }
       for (const [k, e] of hulls) rec.hulls.set(k, { meta: e.meta, geo: mergePieces(e.list, false, true) });
       if (rec.sources.size) this.cache.set(a, rec);
     }
@@ -377,7 +378,7 @@ class RigBatch {
       // a bending part (a wrist): the bone above once more, its vertices taken there as they lie with the anchor unturned
       const bj = rec.bend ? (inv.push(rec.bend.rest), bones.push(rec.bend.to) - 1) : -1;
       for (const s of rec.sources) this.sources.add(s);
-      for (const [k, e] of rec.groups) (by.get(k) || by.set(k, { meta: e.meta, parts: [] }).get(k)).parts.push([bi, e.geo, bj]);
+      for (const [k, e] of rec.groups) { const q = by.get(k) || by.set(k, { meta: e.meta, parts: [], src: [] }).get(k); q.parts.push([bi, e.geo, bj]); q.src.push(e.src); }
       for (const [k, e] of rec.hulls) (hb.get(k) || hb.set(k, { meta: e.meta, parts: [] }).get(k)).parts.push([bi, e.geo, bj]);
     }
     if (!bones.length) return true;
@@ -389,7 +390,7 @@ class RigBatch {
     // the bounds, in the root's space, from where each bone stands now (with room for the limbs to swing)
     root.updateWorldMatrix(true, false); _inv.copy(root.matrixWorld).invert();
     const sphere = (parts) => { const S = new THREE.Sphere(); S.makeEmpty(); for (const [bi, g] of parts) { bones[bi].updateWorldMatrix(true, false); _rel.multiplyMatrices(_inv, bones[bi].matrixWorld); _sph.copy(g.boundingSphere).applyMatrix4(_rel); S.union(_sph); } S.radius = S.radius * 1.15 + .5; return S; };
-    const make = (meta, parts, mat, hull) => {
+    const make = (meta, parts, mat, hull, src = null) => {
       const geo = joinParts(parts), m = new THREE.SkinnedMesh(geo, mat);
       if (meta.atl) this.atlasRects(geo);
       m.bind(this.skeleton, I4); m.boundingSphere = sphere(parts);
@@ -397,7 +398,7 @@ class RigBatch {
       if (!(mat.alphaTest > 0) && !mat.alphaToCoverage) m.customDepthMaterial = skinDepth(); // (perf: see skinDepth)
       m.renderOrder = meta.ro || 0; m.frustumCulled = meta.fc ?? true;
       m.layers.mask = meta.lm; m.visible = false; m.raycast = () => {};
-      m.userData.rbProxy = true; if (hull) m.userData.outline = true; m.name = hull ? 'rbhull' : 'rb';
+      m.userData.rbProxy = true; if (hull) m.userData.outline = true; else m.userData.rbSrc = src; m.name = hull ? 'rbhull' : 'rb';
       root.add(m); this.proxies.push(m);
     };
     // the shadow: in the shadow pass only depth counts, not the material, so everything of the rig that casts (the hulls,
@@ -411,7 +412,7 @@ class RigBatch {
     };
     for (const e of by.values()) { const mt = e.meta.material; if (e.meta.cast && !(mt.alphaTest > 0) && !mt.alphaToCoverage) toShadow(e, mt.shadowSide ?? SHADOW_SIDE[mt.side], e.meta.fc ?? true); }
     for (const e of hb.values()) if (e.meta.cast) toShadow(e, THREE.BackSide, true);
-    for (const e of by.values()) make(e.shadowed ? { ...e.meta, cast: false } : e.meta, e.parts, e.meta.tint ? e.meta.material : e.meta.atl ? this.atlasMat(e.meta.material) : skinTwin(e.meta.material), false);
+    for (const e of by.values()) make(e.shadowed ? { ...e.meta, cast: false } : e.meta, e.parts, e.meta.tint ? e.meta.material : e.meta.atl ? this.atlasMat(e.meta.material) : skinTwin(e.meta.material), false, e.src);
     for (const e of hb.values()) make(e.shadowed ? { ...e.meta, cast: false } : e.meta, e.parts, hullMat(), true);
     for (const e of sh.values()) {
       const geo = joinParts(e.parts, ['position']), m = new THREE.SkinnedMesh(geo, shadowMat(e.side));
@@ -501,6 +502,7 @@ class RigBatch {
       const o = this.sn[i], k = K && RBFAST.on ? K[i] : 0, c = k ? changedNT(o, this.ss[i], k === 2) : changed(o, this.ss[i]); if (!c) continue;
       if (c & 4) { full = true; why('parts added/removed'); break; }
       if (o === this.root || this.live.has(o)) continue;
+      if (!o.isMesh && !o.children.length) continue; // perf86: a leaf that is not a mesh (a monster's sprite over its head, shown and hidden and moved in a fight) holds no merged part: nothing merged changes with it (its blink put the whole rig together again, ~18 buffers each time)
       if (this.moving.has(o)) { // a bone: its pieces follow it as they are; shown or hidden, the rig's meshes are put together again
         if (!(c & 2)) continue;
         if (o.isMesh) { this.flip(o, c); if (K && this.live.has(o)) K[i] = 2; (touched ||= new Set()).add(o); } else { join = true; why('bone shown/hidden'); }
@@ -521,6 +523,24 @@ class RigBatch {
     if (f.length > FLIP_MAX) { this.live.add(o); why('part flips'); } else why('part changed');
   }
   attached() { let a = this.root; while (a.parent) a = a.parent; return a.isScene; }
+  // perf86 (Roy 11.11: "when there's COMBAT the FPS really drops"): a monster's white hit blink (entities.js: every one of its
+  // parts' materials set to one flash material, userData.rbPause) used to draw the rig part by part for its tenth of a second
+  // (a satyr: ~147 draws instead of ~3), and in a fight many monsters blink at once. Now, when every merged part of the rig wears
+  // the one same material (the blink), the merged meshes draw in that material instead (its skinned twin): the same picture,
+  // as every part is that one plain colour. Anything else (a part of another material, nothing merged yet) draws as before.
+  flashOn() {
+    if (!this.ready || !this.proxies.length || !FLASHB.on) return false;
+    let F = null;
+    for (const m of this.proxies) {
+      const L = m.userData.rbSrc; if (!L) continue;
+      for (const set of L) for (const s of set) { const mt = s.material; if (F === null) F = mt; else if (mt !== F) return false; }
+    }
+    if (!F || Array.isArray(F) || F.transparent) return false;
+    const tw = skinTwin(F);
+    for (const m of this.proxies) if (m.userData.rbSrc) { m.userData.rbMat = m.material; m.material = tw; }
+    this.flashed = true; return true;
+  }
+  flashOff() { if (!this.flashed) return; this.flashed = false; for (const m of this.proxies) if (m.userData.rbMat) { m.material = m.userData.rbMat; m.userData.rbMat = null; } }
   show(on) {
     for (const m of this.proxies) m.visible = on && !m.userData.rbShadow;
     for (const s of this.sources) s.visible = !on;
@@ -610,11 +630,11 @@ renderHooks.pre.push((R) => {
       if (b.culled) CULL.culled++; else if (was) root.matrixWorldNeedsUpdate = true; // (its subtree's matrices are old: all of them again)
     }
     if (b.culled && root.userData.rbCull) { if (!Object.prototype.hasOwnProperty.call(root, 'updateMatrixWorld')) root.updateMatrixWorld = rigMW; root.visible = false; root.userData.rbSkip = true; hid.push(root); continue; }
-    if (root.userData.rbPause) continue; // a passing look on the whole rig (entities.js: a monster's white hit blink): its parts draw as they are, unchecked, and the merge carries on unchanged after it
+    if (root.userData.rbPause) { if (b.flashOn()) { b.show(true); shown.push(b); } continue; } // a passing look on the whole rig (entities.js: a monster's white hit blink): unchecked, and the merge carries on unchanged after it; drawn merged in the blink's material when it covers every merged part (flashOn), else part by part as before
     try { if (check && !(root.userData.rbLazy && b.ready && (frameNo + b.born) & 15)) { const t0 = performance.now(); b.sync(); ST.syncMs += performance.now() - t0; } b.show(true); shown.push(b); } catch (e) { console.warn('[rigbatch]', e); b.show(false); b.release(); batches.delete(b); b.root.userData.rb = 'off'; }
   }
 });
-renderHooks.post.push(() => { for (const b of shown) b.show(false); shown = []; for (const r of hid) { r.visible = true; r.userData.rbSkip = false; } hid.length = 0; });
+renderHooks.post.push(() => { for (const b of shown) { b.show(false); b.flashOff(); } shown = []; for (const r of hid) { r.visible = true; r.userData.rbSkip = false; } hid.length = 0; });
 
 // a rig to batch (models.js animateRig: every character the game animates)
 export function batchRig(r) {

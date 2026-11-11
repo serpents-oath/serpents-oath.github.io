@@ -154,7 +154,7 @@ export class World {
   }
   // ---------------------------------------------------------------- per frame
   update(dt, focus, camera, t) {
-    if (!this.realm) this.chunks.update(focus.x, focus.z, 5);
+    if (!this.realm) { this.chunks.seeR = (this.scene.fog?.far || 0) + (camera ? camera.position.distanceTo(focus) : 0) + 8; this.chunks.update(focus.x, focus.z, 5); } // (seeR, perf86: the furthest the camera can see a chunk through the haze, from her: chunks.js keeps those)
     this.updateFeatures(focus.x, focus.z);
     for (const f of this.live) f.built.update?.(dt, t);
     this.freezer.tick();

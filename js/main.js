@@ -64,6 +64,7 @@ import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
 import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
+import { reachTick } from './reach.js'; // perf86 (Roy 11.11): 10 s of her travel
 import { installNightSky } from './nightsky.js';
 import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
 import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
@@ -1578,6 +1579,7 @@ function loop() {
   g.scene.fog.near = cd + (g.world.realm?.fogNear ?? 14 - wet * 6); g.scene.fog.far = cd + (g.world.realm?.fogFar ?? 75 - wet * 28);
   R.post.uniforms.fogN.value = g.scene.fog.near + (g.scene.fog.far - g.scene.fog.near) * .35; R.post.uniforms.fogF.value = g.scene.fog.far * .97;
   // the world streams around the focus point (the camera target)
+  if (p) reachTick(p.mounted?.pos || p.boat?.pos || p.pos, dt); // perf86: her reach, 10 s of her travel (reach.js: how long chunks are kept)
   g.world.update(dt, g.cam.look, R.camera, g.time);
   cheatTick(g);
   R.post.uniforms.sat.value = LOOK.sat - g.world.sky.night * .22;
