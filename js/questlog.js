@@ -267,7 +267,7 @@ export function installQuestLog(g, ui) {
         ${giver ? `<p class="qlgiver"><span>${tx(QX.giver)}:</span> <b>${tx(giver)}</b>${gp ? `, ${tx(gp)}` : ''}</p>` : ''}
         ${q.offer ? `<p class="qloffer">${tx(q.offer)}</p>` : ''}
         <h4>${tx(QX.steps)}</h4>
-        <ol class="qlsteps">${steps.map((s) => `<li class="${s.done ? 'ok' : s.cur ? 'cur' : 'next'}"><i aria-hidden="true"></i><span>${tx(s.text)}</span>${s.progress != null && !s.done ? `<em dir="ltr">${esc(s.progress)}</em>` : ''}</li>`).join('')}</ol>
+        <ol class="qlsteps">${steps.map((s) => `<li class="${s.done ? 'ok' : s.cur ? 'cur' : 'next'}${s.started && !s.done ? ' go' : ''}"><i aria-hidden="true"></i><span>${tx(s.text)}</span>${s.progress != null && !s.done ? `<em dir="ltr">${esc(s.progress)}</em>` : ''}</li>`).join('')}</ol>
         ${rew}
         <div class="qlbtns"><button type="button" class="qlbtn" data-a="track"${a.tracked ? ' disabled' : ''}>${K.ico('target', 2)}<span>${tx(a.tracked ? QX.tracked : QX.track)}</span></button>
           <button type="button" class="qlbtn" data-a="min" aria-pressed="${!!mn}">${K.ico(mn ? 'scroll' : 'chevrons', 2)}<span>${tx(mn ? QX.restore : QX.minimise)}</span></button></div>`;
@@ -335,13 +335,13 @@ function wrapQuests() {
   const Pr = Quests.prototype; if (Pr._qlWrapped) return; Pr._qlWrapped = true;
   const onItem = Pr.onItem, onKill = Pr.onKill, accept = Pr.accept, advance = Pr.advance;
   // a step entered with items already in hand: that count is where the banner starts from
-  const note = (Qs, q) => { const st = Qs.act[q.id]; if (!st) return; for (const i of Qs.openSteps(q)) { const s = q.steps[i]; if (s?.k === 'collect' && Qs.g.hero) seen.set(q.id + ':' + i, Math.min(s.n, Qs.g.hero.count(s.item))); } };
+  const note = (Qs, q) => { const st = Qs.act[q.id]; if (!st) return; for (const i of Qs.countSteps(q)) { const s = q.steps[i]; if (s?.k === 'collect' && Qs.g.hero) seen.set(q.id + ':' + i, Math.min(s.n, Qs.g.hero.count(s.item))); } };
   Pr.accept = function (q, npc) { const r = accept.call(this, q, npc); try { note(this, q); } catch { /* */ } return r; };
   Pr.advance = function (q) { const r = advance.call(this, q); try { note(this, q); } catch { /* */ } return r; };
   Pr.onItem = function (id) {
     const pre = [];
     try {
-      for (const qid of Object.keys(this.act)) { const q = byId(qid); for (const i of this.openSteps(q)) { const s = q.steps[i]; if (s?.k === 'collect' && s.item === id && s.n > 1) pre.push({ q, s, i, was: seen.get(q.id + ':' + i) }); } }
+      for (const qid of Object.keys(this.act)) { const q = byId(qid); for (const i of this.countSteps(q)) { const s = q.steps[i]; if (s?.k === 'collect' && s.item === id && s.n > 1) pre.push({ q, s, i, was: seen.get(q.id + ':' + i) }); } }
     } catch { /* */ }
     const r = onItem.call(this, id);
     try { for (const x of pre) report(this, x, 'item'); } catch (e) { console.warn('questlog banner', e); }
@@ -350,7 +350,7 @@ function wrapQuests() {
   Pr.onKill = function (e) {
     const pre = [];
     try {
-      for (const qid of Object.keys(this.act)) { const q = byId(qid); for (const i of this.openSteps(q)) { const s = q.steps[i]; if (s?.k === 'kill' && s.n > 1) pre.push({ q, s, i, n: this.countOf(q, i) }); } }
+      for (const qid of Object.keys(this.act)) { const q = byId(qid); for (const i of this.countSteps(q)) { const s = q.steps[i]; if (s?.k === 'kill' && s.n > 1) pre.push({ q, s, i, n: this.countOf(q, i) }); } }
     } catch { /* */ }
     const r = onKill.call(this, e);
     try { for (const x of pre) report(this, x, 'kill', e); } catch (err) { console.warn('questlog banner', err); }
@@ -359,7 +359,7 @@ function wrapQuests() {
 }
 function report(Qs, x, kind, e) {
   const B = banner; if (!B || B.g.quests !== Qs) return;
-  const { q, s, i } = x, st = Qs.act[q.id], moved = !st || !Qs.openSteps(q).includes(i);
+  const { q, s, i } = x, st = Qs.act[q.id], moved = !st || i < st.s; // (an objective ahead counts too, Roy 11.11: not moved past)
   const key = q.id + ':' + i;
   if (kind === 'item') {
     const have = moved ? s.n : Math.min(s.n, Qs.g.hero.count(s.item));

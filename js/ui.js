@@ -1367,10 +1367,10 @@ export function createUI(root) {
     const m = (g.flags.qmin ||= {}); if (on) m[id] = 1; else delete m[id];
     renderTracker(trackerList, true); g.autosave?.(); ui.onQuestMinChange?.(id, !!on); return true;
   };
-  const stepHtml = (st) => `<li class="${st.done ? 'ok' : st.cur ? 'cur' : 'next'}"><i aria-hidden="true"></i><span>${tx(st.text)}</span>${st.progress != null && !st.done ? `<em>${esc(st.progress)}</em>` : ''}</li>`;
+  const stepHtml = (st) => `<li class="${st.done ? 'ok' : st.cur ? 'cur' : 'next'}${st.started && !st.done ? ' go' : ''}"><i aria-hidden="true"></i><span>${tx(st.text)}</span>${st.progress != null && !st.done ? `<em>${esc(st.progress)}</em>` : ''}</li>`;
   function renderTracker(list, force) {
     if (list?.length) tkLoad();
-    const key = JSON.stringify([tkOpen, LANGV(), (list || []).map((q) => [label(q.title), label(q.text), q.progress, !!q.done, !!q.main, !!q.tracked, !!q.toGiver, qMin(q.id), (q.steps || []).map((x) => [label(x.text), x.done, x.cur, x.progress])])]);
+    const key = JSON.stringify([tkOpen, LANGV(), (list || []).map((q) => [label(q.title), label(q.text), q.progress, !!q.done, !!q.main, !!q.tracked, !!q.toGiver, qMin(q.id), (q.steps || []).map((x) => [label(x.text), x.done, x.cur, !!x.started, x.progress])])]);
     if (!force && key === trackerKey) return; trackerKey = key;
     tkCount = list?.length || 0;
     if (!list || !list.length || tkShut) { tracker.classList.add('hidden'); tracker.innerHTML = ''; return; }

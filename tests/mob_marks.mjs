@@ -3,8 +3,8 @@
 // make the name read a bit better" (js/entities.js plate / tagPass, style.css .rt-hp / .rt-name).
 // Runs the real game in headless Chromium, campaign and BETA ONLINE:
 //   rule    every monster of a kill quest is marked exactly when the quest's own kill count (Quests.onKill) would count it:
-//           the asked kinds (isKind: online the land's boars by T.obBody too), inside the quest's grounds, never another
-//           player's own quarry; others (a wolf, a boar far outside) are not; a hunt (collect) quest marks its quarry until
+//           the asked kinds (isKind: online the land's boars by T.obBody too), anywhere (Roy 11.11), never another
+//           player's own quarry; others (a wolf) are not; a hunt (collect) quest marks its quarry until
 //           she has what it asks; a quest over level 20 marks nothing; a finished step's marks go
 //   draw    all the arrows are one InstancedMesh: one draw call for any number of marks, none with none marked
 //   look    the monsters' HP plate stays 1.6 x .4 m (the +50% was for a party member's bar) drawn at 72 x 18 texels; the name tag is bold, 20 px at 720 lines
@@ -58,13 +58,13 @@ async function run(tag, q, online) {
   ok(`${tag}: every boar she may count is marked, and only those`, r.rows.every((x) => x.marked === x.counts) && r.n === 3, r.rows);
   ok(`${tag}: the wolf is not marked; another player's own boar is not`, r.rows.filter((x) => x.type === 'wolf' || x.priv).every((x) => !x.marked));
   ok(`${tag}: the marks are one InstancedMesh in the scene (${r.count} instances)`, r.inst && r.inScene === 1 && r.vis && r.count === 3, r);
-  // a boar far outside the grounds: the kill count ignores it, so does the mark
+  // a boar far from the quest's place: Roy 11.11, "killing a boar counts anywhere", so it is marked too
   const far = await page.evaluate(async () => {
-    const g = __g, M = await import('/js/mobmarks.js'), goals = g.quests.markGoals(), G = goals[0], e = window.__mm.boars[0], x0 = e.pos.x, z0 = e.pos.z;
-    e.pos.x = G.c.x + G.r + 30; e.pos.z = G.c.z; const hit = g.quests.markHit(goals, e); e.pos.x = x0; e.pos.z = z0;
-    return { hit, inside: g.quests.markHit(goals, e) };
+    const g = __g, goals = g.quests.markGoals(), e = window.__mm.boars[0], x0 = e.pos.x, z0 = e.pos.z;
+    e.pos.x += 3000; const hit = g.quests.markHit(goals, e); e.pos.x = x0; e.pos.z = z0;
+    return { hit, inside: g.quests.markHit(goals, e), c: goals[0]?.c ?? null };
   });
-  ok(`${tag}: a boar outside the quest's grounds is not marked, inside it is`, !far.hit && far.inside, far);
+  ok(`${tag}: a boar far from the quest's place is marked as well (no grounds, Roy 11.11)`, far.hit && far.inside && far.c === null, far);
   // the draw calls: the marks on, then off (the quest's level pushed over 20 for a moment)
   const dc = await page.evaluate(async () => {
     const g = __g, R = g.R, info = R.renderer.info, M = await import('/js/mobmarks.js'), Q = (await import('/js/quests.js')).QUESTS.find((q) => q.id === 'q_boars');
