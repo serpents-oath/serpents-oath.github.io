@@ -27,7 +27,7 @@ import { registerKabeiroi } from './kabeiroi.js';
 import { registerAnemoi } from './anemoi.js';
 import { dungeonNet } from './net.js';
 import { dungeonHud } from './ui.js';
-import { DX, MECH_TX, fill } from './texts.js';
+import { DX, MECH_TX, ENTRY_TEXT, fill } from './texts.js';
 import { EXT } from './ext.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -404,7 +404,9 @@ export class DungeonRun {
       if (!quiet) this.hud.reward({ ...r.reward, gearId }, { again: !r.fresh && r.acked, onLeave: () => this.leave() });
       this.tele('claim', { fresh: r.fresh });
     } catch (e) {
-      if (e?.code === 'NOT_ELIGIBLE') { this.claimed = { none: true }; this.g.ui?.toast?.(t(DX.rewardNone), 5000); } else this.g.ui?.toast?.(t(DX.local), 3000);
+      if (e?.code === 'NOT_ELIGIBLE') { this.claimed = { none: true }; this.g.ui?.toast?.(t(DX.rewardNone), 5000); }
+      else if (e?.code === 'REWARD_CAP') { this.claimed = { none: true }; this.g.ui?.toast?.(t(ENTRY_TEXT.REWARD_CAP), 6000); } // (the server's cap per dungeon: Roy 11.11)
+      else this.g.ui?.toast?.(t(DX.local), 3000);
     } finally { this.claiming = false; }
   }
   // ---------------------------------------------------------------- the heartbeat and telemetry

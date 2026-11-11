@@ -227,7 +227,7 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       let r; try { r = await rt.rpc('admin_anticheat_flags', { p_min: ['info', 'low', 'medium', 'high', 'critical'].includes(min) ? min : 'medium', p_limit: 10 }); }
       catch (e) { return say(e?.code === 'NOT_ADMIN' ? t(DROP_TEXT.admin) : t(DROP_TEXT.adminNet), true); }
       if (!Array.isArray(r) || !r.length) return say('anticheat: -');
-      say(r.map((f) => `${String(f.at || '').slice(5, 16).replace('T', ' ')} ${f.severity} ${f.kind} ${f.name || f.username || '?'}${f.kicked ? ' [kicked]' : ''} ${JSON.stringify(f.detail || {}).slice(0, 80)}`));
+      say(r.map((f) => `#${f.id} ${String(f.at || '').slice(5, 16).replace('T', ' ')} ${f.severity} ${f.kind} ${f.name || f.username || '?'}${f.kicked ? ' [kicked]' : ''} ${JSON.stringify(f.detail || {}).slice(0, 80)}`));
     }),
     // ANTICHEAT ban policy (20261110160000_anticheat_ban_policy.sql): "/unban name", "/bans" (GMs). Roy 31.10: marking GMs is a
     // database setting (SQL editor: select public.admin_gm_add('name');), so there is no /gm here (20261110180000_anticheat_rules.sql)
@@ -236,6 +236,14 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       if (!name) return say(t(DROP_TEXT.unbanUsage), true);
       let r; try { r = await rt.rpc('admin_anticheat_unban', { p_name: name }); } catch (e) { return say(acErr(e), true); }
       say(t(r?.lifted ? DROP_TEXT.unbanned(name) : DROP_TEXT.notBanned(name)));
+    }),
+    // Roy 11.11 (20261211140000_reward_budgets.sql): a witness never bans; a GM confirms a flag by its #id from /flags and the
+    // account is banned as the automatic ban did ("/confirm 1234"; /unban lifts it)
+    chat.registerCommand('confirm', async ({ args }) => {
+      const id = parseInt(String(args || '').trim().replace(/^#/, ''), 10);
+      if (!(id > 0)) return say('/confirm <flag #id>  (/flags shows the ids)', true);
+      let r; try { r = await rt.rpc('admin_anticheat_confirm', { p_flag: id }); } catch (e) { return say(e?.code === 'NOT_FOUND' ? `anticheat: no flag #${id}` : acErr(e), true); }
+      say(`anticheat: #${id} ${r?.kind || ''} ${r?.name || ''} ${r?.already ? '(already banned)' : 'banned'}`);
     }),
     chat.registerCommand('bans', async () => {
       let r; try { r = await rt.rpc('admin_anticheat_bans', {}); } catch (e) { return say(acErr(e), true); }

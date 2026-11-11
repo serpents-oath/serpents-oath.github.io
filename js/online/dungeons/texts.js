@@ -18,6 +18,8 @@ export const ENTRY_TEXT = {
   MEMBER_BUSY: L('{who} כבר בתוך מבוך אחר.', '{who} is already inside another dungeon.', '{who} ya está dentro de otra mazmorra.'),
   INSTANCE_GONE: L('המבוך הזה כבר נסגר.', 'That dungeon run has already closed.', 'Esa incursión ya se cerró.'),
   INSTANCE_OVER: L('המבוך הזה כבר נגמר.', 'That dungeon run is already over.', 'Esa incursión ya terminó.'),
+  // (Roy 11.11, 20261211140000_reward_budgets.sql: at most 4 rewarded runs of one dungeon an hour and 12 a day per character)
+  REWARD_CAP: L('כבר קיבלת את מספר הפרסים המרבי מהמבוך הזה לעכשיו. אפשר לנסות שוב מאוחר יותר.', 'You have had the most rewards this dungeon gives for now. Try again later.', 'Ya recibiste el máximo de recompensas de esta mazmorra por ahora. Vuelve a intentarlo más tarde.'),
   NOT_MEMBER: L('אינך ברשימה של המבוך הזה.', 'You are not on this run\'s roster.', 'No estás en la lista de esta incursión.'),
   NOT_IN_CIRCLE: L('צריך לעמוד במעגל ליד {npc} כדי להיכנס.', 'Stand in the circle by {npc} to go in.', 'Ponte en el círculo junto a {npc} para entrar.'),
   SERVICE: L('השרת לא ענה. אפשר לנסות שוב בעוד רגע.', 'The server did not answer. Try again in a moment.', 'El servidor no respondió. Inténtalo de nuevo en un momento.'),

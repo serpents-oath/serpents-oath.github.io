@@ -13,6 +13,8 @@
 //   * online the server bounds the EXP a report may carry (report_progress, a bucket per character); while a potion runs
 //     the game tells the server (rpc exp_potion_boost, server/supabase/migrations/20261105130000_exp_potion.sql), which
 //     doubles the bucket for that window, at most EXPP.serverDay seconds of it a day, so a forged client gains little
+//     (since 20261211140000_reward_budgets.sql: new doubled time needs an EXP potion in the satchel the server keeps, and the
+//     server takes it out; drink() tells it before the save. Telling it again the time already running costs no potion)
 import { ITEMS, iconFor } from './weapons.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
@@ -69,7 +71,9 @@ export function installExpPotion(g, { toast = () => {}, sfx = () => {}, autosave
     }, 700);
     toast(t(was > 0 ? EXPP_TEXT.more(left()) : EXPP_TEXT.on(left())), 4200);
     iconFor(EXPP.id).catch(() => {}); // (its tile's icon, asked for now)
-    syncHud(true); autosave(); tellServer();
+    // (online the server takes the potion out of the satchel it keeps: Roy 11.11, 20261211140000_reward_budgets.sql. So it hears
+    // of the drink BEFORE the save that no longer has the potion; the campaign saves at once as before)
+    syncHud(true); tellServer().finally(() => autosave());
     return true;
   }
 

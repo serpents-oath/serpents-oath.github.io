@@ -158,7 +158,7 @@ export function devDungeonServer({ now = () => Date.now() / 1000, who, rnd = Mat
 // ------------------------------------------------------------------ the page's side
 // the real server while connected; the stand-in otherwise, or for a while after the real one did not know a function
 // (the migration not pasted yet): its rule refusals (a known code) are answers, not a missing function
-const RULE = new Set(['NOT_SIGNED_IN', 'NOT_FOUND', 'DUNGEON_UNKNOWN', 'NOT_MEMBER', 'INSTANCE_GONE', 'INSTANCE_OVER', 'NOT_DONE', 'NOT_ELIGIBLE', 'HIT_INVALID', 'STAGE_INVALID', 'GEAR_INVALID']);
+const RULE = new Set(['NOT_SIGNED_IN', 'NOT_FOUND', 'DUNGEON_UNKNOWN', 'NOT_MEMBER', 'INSTANCE_GONE', 'INSTANCE_OVER', 'NOT_DONE', 'NOT_ELIGIBLE', 'HIT_INVALID', 'STAGE_INVALID', 'GEAR_INVALID', 'REWARD_CAP']);
 export const SERVER = { backoffS: 300 };
 export function dungeonServer(g, rt, { client = null, dev = null } = {}) {
   let local = dev, offT = 0, lastMode = null;

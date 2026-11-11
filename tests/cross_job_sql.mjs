@@ -1,4 +1,4 @@
-// Roy r37 on a plain local Postgres (tests/sql/pg.mjs: every migration in order, 20261122120000_cross_job_skills.sql the last):
+// Roy r37 on a plain local Postgres (tests/sql/pg.mjs: every migration in order, 20261122120000_cross_job_skills.sql among them):
 //   * "you can buy skills that aren't your profession's" (r36 made them unbuyable): a warrior's saved kit KEEPS an archer's
 //     skill now (and the bar place); learn_job_skill teaches another profession's skill by her standing in THAT profession
 //     (job 1 unless she holds it as her second job; then its tier and path), NO_JOB before any profession, TIER_LOW above
@@ -19,7 +19,7 @@ const end = () => { console.log(`CROSS JOB SQL: ${pass} passed, ${fail} failed`)
 if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or not root)', true); end(); }
 
 const pg = await startPg({ db: 'cross_job' });
-ok('every migration applies, 20261122120000_cross_job_skills.sql the last', pg.files[pg.files.length - 1] === '20261122120000_cross_job_skills.sql', pg.files.slice(-2));
+ok('every migration applies, 20261122120000_cross_job_skills.sql among them (later ones follow in name order)', pg.files.includes('20261122120000_cross_job_skills.sql'), pg.files.slice(-2));
 const MIG = new URL('../server/supabase/migrations/20261122120000_cross_job_skills.sql', import.meta.url);
 pg.migrate('20261122120000_cross_job_skills.sql');
 ok('the migration runs a second time (it can be pasted again)', true);
