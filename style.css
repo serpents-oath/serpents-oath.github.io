@@ -4112,7 +4112,7 @@ html.dnd-on #skillwin .ls[data-bz], html.dnd-held #skillwin .ls[data-bz] { point
 
 /* combat57 (Roy 09.11): the combat text x1.4 (js/combattext.js COMBAT_TEXT_K, set as --ftk on #floats): every floating number and label, the
    sizes the rules above end on (24 / 32 / 40 / 16 px) times --ftk, and the column's lift with it so stacked lines clear each other */
-#floats { --ftk: 1.4; }
+#floats { --ftk: 1.61; } /* dmg155 (Roy 13.11): x1.15 again (js/combattext.js FLOAT_TEXT_K) */
 .ft { font-size: calc(24px * var(--ftk, 1)); }
 .ft.crit, .ft.lvl, .ft.hurt { font-size: calc(32px * var(--ftk, 1)); }
 .ft.hurt.crit { font-size: calc(40px * var(--ftk, 1)); }
