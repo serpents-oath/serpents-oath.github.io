@@ -8,11 +8,11 @@ The numbers that matter are the ones from Roy's PC (4K widescreen). The developm
 1. Start the game from the launcher as usual (CAMPAIGN gives the most complete run; BETA ONLINE also works).
 2. Go to a place where the game is slow (a master village, Athens, or a fight) and stand still.
    Use the window/fullscreen mode and the screen you normally play on.
-3. Press **Ctrl + Shift + F3** (all three together).
+3. Press **Ctrl + Shift + F9** (all three together).
 4. A small box appears at the top: "Performance test — please don't touch anything". Do not move the mouse or press keys
    until it says "Done". (**Esc** stops it early; the game is put back the same way.)
 5. When it is done, the box shows the result text. Press **Copy** and paste it into WhatsApp / e-mail to the developer,
-   or press **Save file** (the launcher asks where to save `serpents-oath-perf-<date>.txt`; send that file).
+   or press **Save file** (a Windows "Save As" window asks where to save `serpents-oath-perf-<date>.txt`; send that file).
 6. Press **Close**. The game is exactly as it was before the test.
 
 Running it twice (once in a quiet spot, once in the slow spot) is the most useful.
@@ -43,4 +43,8 @@ Running it twice (once in a quiet spot, once in the slow spot) is the most usefu
 ## Notes
 
 - Nothing is sent anywhere by the test; only Copy/Save hand the text to Roy.
-- The keys do nothing unless pressed; F3 and Shift+F3 keep their old meaning (overlay / copy the overlay line).
+- The chord does nothing unless pressed; nothing in the game or the launcher used Ctrl+Shift+F9 before. F3, Shift+F3 and
+  Ctrl+Shift+F3 keep their old meaning (the F3 overlay / copy its line).
+- **Save file** is an ordinary download. The launcher's game window has no download handler of its own, so Electron
+  falls back to its default, which opens the Windows "Save As" dialog. This was not tried inside the launcher here
+  (Electron is not on the development machine). If no dialog appears, use **Copy**.

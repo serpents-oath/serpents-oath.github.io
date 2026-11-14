@@ -1,5 +1,5 @@
 // perfmd166 (Roy 14.11: "What about doing another optimisation for the whole game? Please take this MD and implement it";
-// the MD's 3.1 / 3.3 / section 4): the OWNER BENCHMARK. Ctrl+Shift+F3 in play, standing where the game is slow, runs it once:
+// the MD's 3.1 / 3.3 / section 4): the OWNER BENCHMARK. Ctrl+Shift+F9 in play, standing where the game is slow, runs it once:
 //   1. the environment: GPU (WEBGL_debug_renderer_info), WebGL2, antialias, the canvas's CSS size, the drawing buffer, the
 //      device pixel ratio, the renderer's pixel ratio, every target the main view draws into (view target + MSAA, post pass,
 //      the sun's shadow map), the refresh rate (the launcher's screen or measured), V-Sync, the frame cap, quality, place
@@ -75,8 +75,9 @@ function env(g) {
 function makeTests(g) {
   const R = g.R, ren = R.renderer, sm = ren.shadowMap, online = isOnline(), T = [];
   const resize = () => R.resize();
-  T.push({ id: 'H75', what: 'render scale 0.75 (view+post)', settle: 1500, on() { R.benchScale = .75; resize(); }, off() { delete R.benchScale; resize(); } });
-  T.push({ id: 'H50', what: 'render scale 0.50 (view+post)', settle: 1500, on() { R.benchScale = .5; resize(); }, off() { delete R.benchScale; resize(); } });
+  const scaled = (k) => { let s0; return { settle: 1500, on() { s0 = R.benchScale; R.benchScale = (s0 || 1) * k; resize(); }, off() { if (s0 === undefined) delete R.benchScale; else R.benchScale = s0; resize(); } }; };
+  T.push({ id: 'H75', what: 'render scale 0.75 (view+post)', ...scaled(.75) });
+  T.push({ id: 'H50', what: 'render scale 0.50 (view+post)', ...scaled(.5) });
   { let au; T.push({ id: 'E', what: 'sun shadow pass skipped (map kept)', on() { au = sm.autoUpdate; sm.autoUpdate = false; R.benchNoShadow = true; }, off() { delete R.benchNoShadow; sm.autoUpdate = au; sm.needsUpdate = true; } }); }
   { let L = []; T.push({ id: 'N', what: 'shadow maps half size', settle: 1200, on() { L = []; g.scene.traverse((o) => { if (o.isLight && o.castShadow && o.shadow) L.push([o, o.shadow.mapSize.x, o.shadow.mapSize.y]); }); for (const [o, x, y] of L) { o.shadow.mapSize.set(Math.max(64, x >> 1), Math.max(64, y >> 1)); o.shadow.map?.dispose(); o.shadow.map = null; } },
     off() { for (const [o, x, y] of L) { o.shadow.mapSize.set(x, y); o.shadow.map?.dispose(); o.shadow.map = null; } L = []; } }); }
@@ -199,8 +200,8 @@ function show(el, text, stopped) {
 // ---------------------------------------------------------------- the chord
 export function installPerfBench(g) {
   addEventListener('keydown', (e) => {
-    if (e.code !== 'F3' || !e.ctrlKey || !e.shiftKey || e.repeat) return;
-    e.preventDefault(); e.stopImmediatePropagation(); // (Shift+F3 alone still copies the F3 line; this chord is only the benchmark)
+    if (e.code !== 'F9' || !e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey || e.repeat) return; // (a chord nothing in the game or the launcher uses)
+    e.preventDefault(); e.stopImmediatePropagation();
     if (g.state !== 'play' || BENCH.running) return;
     runBench(g).catch((err) => console.warn('[perfbench]', err));
   }, true);

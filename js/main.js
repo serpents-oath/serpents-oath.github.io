@@ -67,7 +67,7 @@ import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND, BUILD_VERSION } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
 import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
-import { installPerfBench, BENCH } from './perfbench.js'; // perfmd166: the owner benchmark, Ctrl+Shift+F3 (does nothing until pressed)
+import { installPerfBench, BENCH } from './perfbench.js'; // perfmd166: the owner benchmark, Ctrl+Shift+F9 (does nothing until pressed)
 import { reachTick } from './reach.js'; // perf86 (Roy 11.11): 10 s of her travel
 import { installNightSky } from './nightsky.js';
 import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
@@ -1723,7 +1723,7 @@ function loop() {
   R.camera.lookAt(camLook);
   nearFit(p);
   seeThruTick();
-  const cd = R.camera.position.distanceTo(g.cam.look);
+  const cd = R.camera.position.distanceTo(g.cam.look); R.focusDist = cd; // (render.js V2B experiment, ?v2b=1: the distance its grid is snapped at)
   g.weather?.update(dt);
   const wet = g.world.realm ? 0 : g.world.sky.rain || 0; // rain pulls the haze in
   g.scene.fog.near = cd + (g.world.realm?.fogNear ?? 14 - wet * 6); g.scene.fog.far = cd + (g.world.realm?.fogFar ?? 75 - wet * 28);

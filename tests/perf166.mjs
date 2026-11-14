@@ -1,5 +1,5 @@
 // perfmd166 (Roy 14.11: "take this MD and implement it", reports/perf/): the owner benchmark and every kept saving, headless:
-//   1. the benchmark (js/perfbench.js) starts only on Ctrl+Shift+F3, runs every isolation test it lists, and writes one report
+//   1. the benchmark (js/perfbench.js) starts only on Ctrl+Shift+F9, runs every isolation test it lists, and writes one report
 //      with the environment (GPU, buffers, targets, refresh), the baseline distribution and one row per test, no errors
 //   2. it puts everything back: the same frame pixel for pixel before and after a whole run (the world held still), the same
 //      sizes, MSAA, shadow maps, materials, post material, quality, flags; Esc stops it early and also puts everything back
@@ -35,13 +35,17 @@ try {
     await page.evaluate(async () => { window.__PB = await import('/js/perfbench.js'); });
     const s0 = await page.evaluate(SNAP), s0b = await page.evaluate(SNAP);
     ok('0. the held-still world draws the same frame twice (the comparison means something)', s0.hsh === s0b.hsh, { a: s0.hsh, b: s0b.hsh });
-    await page.keyboard.press('F3'); await fr(page, 2); // (F3 alone: the overlay, not the benchmark)
-    ok('1. F3 alone does not start it', !(await page.evaluate(async () => (await import('/js/perfbench.js')).BENCH.running)));
+    await page.keyboard.press('F9'); await page.keyboard.press('Shift+F9'); await page.keyboard.press('Control+F9'); await page.keyboard.press('F3'); await fr(page, 2); // (F3 alone: the overlay)
+    ok('1. F9, Shift+F9, Ctrl+F9, F3 do not start it', !(await page.evaluate(() => __PB.BENCH.running)));
+    // Ctrl+Shift+F3 keeps its old job (copy the F3 line: Shift+F3 with the overlay on), not the benchmark
+    await page.evaluate(() => { window.__copied = null; try { navigator.clipboard.writeText = async (t) => { window.__copied = t; }; } catch { /* */ } });
+    await page.keyboard.press('Control+Shift+F3'); await fr(page, 3);
+    ok('1. Ctrl+Shift+F3 still copies the F3 line, starts nothing', !(await page.evaluate(() => __PB.BENCH.running)) && /^SO perf:/.test(await page.evaluate(() => window.__copied || '')), await page.evaluate(() => String(window.__copied).slice(0, 40)));
     await page.keyboard.press('F3'); // (overlay off again)
     const t0 = Date.now();
-    await page.keyboard.press('Control+Shift+F3');
+    await page.keyboard.press('Control+Shift+F9');
     await fr(page, 2);
-    ok('1. Ctrl+Shift+F3 starts it (the box shows)', await page.evaluate(async () => (await import('/js/perfbench.js')).BENCH.running && !!document.getElementById('perfbench')));
+    ok('1. Ctrl+Shift+F9 starts it (the box shows)', await page.evaluate(async () => (await import('/js/perfbench.js')).BENCH.running && !!document.getElementById('perfbench')));
     await page.waitForFunction(() => !__PB.BENCH.running && __PB.BENCH.last, null, { timeout: 900000, polling: 500 });
     const rep = await page.evaluate(async () => (await import('/js/perfbench.js')).BENCH.last);
     console.log(`      (run took ${((Date.now() - t0) / 1000).toFixed(0)} s)\n` + rep.split('\n').map((l) => '      | ' + l).join('\n'));
@@ -57,7 +61,7 @@ try {
     ok('2. the same frame pixel for pixel after the whole run', s0.hsh === s1.hsh, { before: s0.hsh, after: s1.hsh });
     // Esc mid-run
     await page.evaluate(() => document.querySelector('#perfbench [data-a=close]').click());
-    await page.keyboard.press('Control+Shift+F3');
+    await page.keyboard.press('Control+Shift+F9');
     await page.waitForFunction(() => __PB.BENCH.running && /H50|E |N /.test(document.querySelector('#perfbench .pb-n')?.textContent || ''), null, { timeout: 300000, polling: 200 });
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !__PB.BENCH.running, null, { timeout: 300000, polling: 300 });
@@ -73,7 +77,7 @@ try {
     const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 30, w: 480, h: 270, q: '&gfx=high&god=1&benchk=.15', label: 'online' });
     await page.evaluate(() => { document.querySelector('#mounthelp [data-a=go]')?.click(); });
     const p0 = await page.evaluate(async () => { window.__PB = await import('/js/perfbench.js'); return __g.paused; });
-    await page.keyboard.press('Control+Shift+F3');
+    await page.keyboard.press('Control+Shift+F9');
     await page.waitForFunction(() => !__PB.BENCH.running && __PB.BENCH.last, null, { timeout: 900000, polling: 500 });
     const rep = await page.evaluate(async () => (await import('/js/perfbench.js')).BENCH.last);
     ok('3. online: B and D not run (shared world), the rest ran', !/^B\s/m.test(rep) && !/^D\s/m.test(rep) && /^H50/m.test(rep) && /not run online/.test(rep) && /\| online \|/.test(rep));

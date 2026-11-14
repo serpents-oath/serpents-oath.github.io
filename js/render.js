@@ -219,7 +219,14 @@ export const HIRES = { on: !/[?&]hires=0\b/.test(location.search), cap: 8.4e6 };
 // perf145: the sun's shadow map is drawn every second frame (it was the biggest pixel cost and ~45% of the draw calls);
 // the frame between reads the last one (three keeps the shadow matrix of the map it drew, so the two always agree).
 // A light whose map is missing or was resized, or a new scene, is drawn at once. ?opt145=0 draws it every frame.
-export const SHADOW_EVERY = /[?&]opt145=0\b/.test(location.search) ? 1 : 2;
+// perfmd166 V1A experiment (off): ?shev=N draws it every Nth frame instead (3, 4: moving shadows lag N-1 frames)
+export const SHADOW_EVERY = /[?&]opt145=0\b/.test(location.search) ? 1 : Math.max(1, Math.min(8, +(/[?&]shev=(\d)\b/.exec(location.search) || [])[1] || 2));
+// perfmd166 experiments, all off unless asked for in the address (the MD's V2A / V2B; reports/perf/05):
+//   ?rscale=.75  V2A: the main view (and its post pass) drawn at that share of its size, scaled up by the browser
+//   ?v2b=1       V2B: the camera drawn from a spot snapped to the view's pixel grid (in the camera's own right/up plane, at
+//                the distance of the point it looks at), the canvas shifted by the rest (CSS, in screen px) so the picture
+//                still glides; what the mouse picks and every game position use the camera's true place (put back at once)
+export const EXP166 = { rscale: +(/[?&]rscale=([\d.]+)/.exec(location.search) || [])[1] || 0, v2b: /[?&]v2b=1\b/.test(location.search), rx: 0, ry: 0 };
 export function createRenderer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: !!opts.alpha, premultipliedAlpha: false });
   if (OPT164.on) { const rr = renderer.render; renderer.render = function (...a) { try { return rr.apply(this, a); } finally { if (SPLIT_PEND.length) splitDone(); } }; } // (perf164: two-sided again after every render)
@@ -248,6 +255,7 @@ export function createRenderer(canvas, opts = {}) {
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   const R = { renderer, rt, post, quad, camera, w: 4, h: 4, aspect: 1, q: 1, fixed: !!opts.fixed, scene: null };
+  if (!opts.fixed && EXP166.rscale > 0 && EXP166.rscale < 1) R.benchScale = EXP166.rscale;
   R.resize = () => {
     if (opts.fixed) {
       const [w, h] = opts.fixed; R.w = w; R.h = h; R.aspect = w / h;
@@ -346,13 +354,29 @@ export function createRenderer(canvas, opts = {}) {
     try {
       renderer.setRenderTarget(rt);
       if (opts.alpha) renderer.clear();
-      inR = true; try { renderer.render(scene, camera); } finally { inR = false; }
+      const snap = EXP166.v2b && !opts.fixed && v2bSnap(R, camera);
+      inR = true; try { renderer.render(scene, camera); } finally { inR = false; if (snap) { camera.position.copy(V2B_P); camera.updateMatrixWorld(); } }
     } finally { for (const f of renderHooks.post) f(R); }
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCam);
     R.lastSubmit = performance.now() - tr0;
   };
   return R;
+}
+
+// V2B (EXP166.v2b): snap, remember the true place in V2B_P, shift the canvas by the rest
+const V2B_P = new THREE.Vector3(), V2B_R = new THREE.Vector3(), V2B_U = new THREE.Vector3();
+function v2bSnap(R, camera) {
+  camera.updateMatrixWorld(); V2B_P.copy(camera.position);
+  const e = camera.matrixWorld.elements; V2B_R.set(e[0], e[1], e[2]).normalize(); V2B_U.set(e[4], e[5], e[6]).normalize();
+  const d = R.focusDist || 30, px = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / R.h;
+  const a = V2B_P.dot(V2B_R), b = V2B_P.dot(V2B_U), da = Math.round(a / px) * px - a, db = Math.round(b / px) * px - b;
+  camera.position.addScaledVector(V2B_R, da).addScaledVector(V2B_U, db); camera.updateMatrixWorld();
+  // the camera went right by da: the picture went left by da/px view px; the canvas goes right by as much (and up for db)
+  const cv = R.renderer.domElement, kx = (cv.clientWidth || R.w) / R.w, ky = (cv.clientHeight || R.h) / R.h;
+  EXP166.rx = da / px; EXP166.ry = db / px;
+  cv.style.transform = `translate(${(EXP166.rx * kx).toFixed(3)}px,${(-EXP166.ry * ky).toFixed(3)}px)`;
+  return true;
 }
 
 // shared toon ramp
