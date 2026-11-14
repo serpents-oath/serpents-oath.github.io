@@ -328,7 +328,7 @@ ART.kabeiroi = {
 // the sunken court: drowned marble under green water light, cold cyan glows, warm coral
 ART.anemoi = {
   path: 'court', skirt: '#0a1e24', farKind: 'columns', far: ['#4a6a6a', '#2a4a50'], vign: '#020c10', dapple: '#9ff0e8', rays: '#9ff0ff', rayLight: [-.25, .15],
-  leaves: { n: 170, colors: ['#bff8ff', '#7af0ff', '#ffffff'], size: .12, fall: -.6, sway: .25, y: 7, add: true },
+  leaves: null, // (pqlook's own motes rise here already: no second draw for bubbles, the room's budget)
   mood: {
     entry: { sun: '#c8f0e8', sunI: 1.42, sky: '#5a9aa0', ground: '#1a3a3a', hemiI: 1.26, fog: '#0a2830', near: 14, far: 56, lamps: true },
     quest: { sun: '#b8f0e0', sunI: 1.42, sky: '#5a9aa0', ground: '#1a3a3a', hemiI: 1.26, fog: '#0a2a34', near: 14, far: 56, lamps: true },
@@ -491,12 +491,15 @@ export function artRealm(c) {
     const FS = falls.filter((F) => !!F.lava === lava); if (!FS.length) continue;
     const c0 = lava ? '#ff5a10' : '#6ac0dc', c1 = lava ? '#ffd060' : '#bdf0ff', c2 = lava ? '#ff8a30' : '#8ad4ec';
     const tex = canvasTex(16, 64, (x) => { x.fillStyle = c0; x.fillRect(0, 0, 16, 64); for (let X = 0; X < 16; X++) { const ph = (X * 37) % 64, len = 10 + (X * 13) % 22; for (let k = 0; k < len; k++) { x.fillStyle = k < 3 ? '#ffffff' : k < len * .5 ? c1 : c2; x.fillRect(X, (ph + k) % 64, 1, 1); } } });
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: lava ? 1 : .85, side: THREE.DoubleSide, depthWrite: false, fog: true, blending: lava ? THREE.AdditiveBlending : THREE.NormalBlending }); own.push(mat, tex);
+    for (const F of FS) { // (one mesh per fall, culled on its own: a room with no fall in view pays no draw for it)
     const p = [], u = [];
     const Q = (a2, b2, c3, d2) => { for (const v of [a2, b2, c3, a2, c3, d2]) { p.push(v[0], v[1], v[2]); u.push(v[3], v[4]); } };
-    for (const F of FS) { Q([F.x - F.w / 2, F.h, F.z, 0, 0], [F.x + F.w / 2, F.h, F.z, 1, 0], [F.x + F.w / 2 + .3, .05, F.z + .6, 1, F.h / 3], [F.x - F.w / 2 - .3, .05, F.z + .6, 0, F.h / 3]); Q([F.x - F.w / 2 - .3, .07, F.z + .6, 0, F.h / 3], [F.x + F.w / 2 + .3, .07, F.z + .6, 1, F.h / 3], [F.x + F.w / 2 + .8, .07, F.zb + 2, 1, F.h / 3 + 1], [F.x - F.w / 2 - .8, .07, F.zb + 2, 0, F.h / 3 + 1]); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: lava ? 1 : .85, side: THREE.DoubleSide, depthWrite: false, fog: true, blending: lava ? THREE.AdditiveBlending : THREE.NormalBlending }); own.push(geo, mat, tex);
-    const m = new THREE.Mesh(geo, mat); m.renderOrder = 3; m.userData.fx = true; m.frustumCulled = false; grp.add(m); scrolls.push([tex, lava ? .5 : .9]);
+    Q([F.x - F.w / 2, F.h, F.z, 0, 0], [F.x + F.w / 2, F.h, F.z, 1, 0], [F.x + F.w / 2 + .3, .05, F.z + .6, 1, F.h / 3], [F.x - F.w / 2 - .3, .05, F.z + .6, 0, F.h / 3]); Q([F.x - F.w / 2 - .3, .07, F.z + .6, 0, F.h / 3], [F.x + F.w / 2 + .3, .07, F.z + .6, 1, F.h / 3], [F.x + F.w / 2 + .8, .07, F.zb + 2, 1, F.h / 3 + 1], [F.x - F.w / 2 - .8, .07, F.zb + 2, 0, F.h / 3 + 1]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); geo.computeBoundingSphere(); own.push(geo);
+    const m = new THREE.Mesh(geo, mat); m.renderOrder = 3; m.userData.fx = true; grp.add(m);
+    }
+    scrolls.push([tex, lava ? .5 : .9]);
   }
   // falling leaves (or the theme's drift): one Points, each its own fall and sway
   const LV = A.leaves; let pts = null, base = null, seed = null, pg = null;
@@ -511,7 +514,7 @@ export function artRealm(c) {
   // the boss's light: a lamp that rides on him, its colour and the arena's fog tint by phase
   const arena = rooms.find((r) => r.shape === 'c'), bossLamp = arena ? { x: arena.cx, y: 7, z: arena.cz, color: A.phases?.[0][0] || '#ffffff', r: 14, i: 0, flicker: false } : null;
   if (bossLamp) keys.push(bossLamp);
-  const PH = A.phases || [], phC = new THREE.Color(), heartC = new THREE.Color();
+  const PH = A.phases || [];
   let ph = 0, phK = 0, t = 0;
   return {
     group: grp,
@@ -523,7 +526,7 @@ export function artRealm(c) {
       t += dt;
       // a tall thing over the next room (the heart tree's crown over the shrine) steps aside once she walks under it
       if (heroPos) for (const H of hides) H.o.visible = heroPos.z > H.z;
-      for (const [tx, sp] of scrolls) tx.offset.y = (tx.offset.y - dt * sp) % 1;
+      for (let i = 0; i < scrolls.length; i++) { const tx = scrolls[i][0]; tx.offset.y = (tx.offset.y - dt * scrolls[i][1]) % 1; }
       if (rm) rm.material.opacity = .9 + .1 * Math.sin(t * .6) * Math.sin(t * .23 + 1);
       if (pts) {
         const a = pg.attributes.position.array, n = LV.n;
@@ -534,7 +537,7 @@ export function artRealm(c) {
         const B = g.dungeons?.run?.boss, on = B && !B.dead && B.pos && arena && Math.hypot(B.pos.x - arena.cx, B.pos.z - arena.cz) < arena.r + 2;
         phK += ((on ? 1 : 0) - phK) * Math.min(1, dt * 1.5);
         if (on) { bossLamp.x = B.pos.x; bossLamp.z = B.pos.z + 1.5; }
-        const P = PH[ph]; if (P) { phC.set(P[0]); bossLamp.color = '#' + phC.getHexString(); heartC.set(P[1]); }
+        const P = PH[ph]; if (P) bossLamp.color = P[0]; // (a hex string of the table: nothing new per frame)
         bossLamp.i = phK * (2.4 + .5 * Math.sin(t * (2 + ph * 1.5)));
       }
     },
@@ -592,7 +595,7 @@ export function artLobby(c) {
   { const V = THREE.Vector3, y0 = gy(0, gz); glow.quad(new V(-2.9, y0 + .2, gz + .4), new V(2.9, y0 + .2, gz + .4), new V(2.9, y0 + H - .2, gz + .4), new V(-2.9, y0 + H - .2, gz + .4), S.flame, [.5, .5, 0, 0]); }
   pool(glow, 0, gz + 3, 4.5, S.flame, .3, .3 + gy(0, gz + 3));
   const beamS = new Sheet(); { const V = THREE.Vector3, y0 = gy(0, gz) + H + 2; for (const a of [0, Math.PI / 2]) { const dx = Math.cos(a) * 1.4, dz = Math.sin(a) * 1.4; beamS.quad(new V(-dx, y0, gz - dz), new V(dx, y0, gz + dz), new V(dx * .4, y0 + 26, gz + dz * .4), new V(-dx * .4, y0 + 26, gz - dz * .4), S.flame, [.35, .35, 0, 0]); } }
-  const beam = beamS.mesh(own, true); if (beam) grp.add(beam);
+  const beam = beamS.mesh(own, true); if (beam) { beam.userData.pqArtGate = d.id; grp.add(beam); }
   // the god's statues either side of the steps, braziers before the piers
   for (const sx of [-1, 1]) {
     const x = sx * 8, z = gz + 2.6, y = gy(x, z);
@@ -630,6 +633,6 @@ export function artLobby(c) {
   let t = 0;
   return {
     tick(dt) { t += dt; if (beam) beam.material.opacity = .6 + .4 * Math.sin(t * 1.3); },
-    dispose() { if (sky?.removeLamp) for (const l of lamps) sky.removeLamp(l); },
+    lamps, dispose() { if (sky?.removeLamp) for (const l of lamps) sky.removeLamp(l); },
   };
 }

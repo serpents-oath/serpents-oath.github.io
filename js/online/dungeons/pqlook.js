@@ -261,9 +261,10 @@ export function dressRealm(g, d, R) {
 
   // the mood: per room, eased
   const sky = R.sky, start = sky ? { ...sky } : null, fog0 = { near: R.fogNear, far: R.fogFar };
+  let tintM = {};
   const moodOf = (Rm) => {
     if (!Rm || !start) return null;
-    const am = art?.mood(Rm); if (am) { const ft = art.fogTint(Rm); return ft && ft[3] ? { ...am, fog: mix(am.fog, ft[2], ft[3]), sun: mix(am.sun, ft[0], ft[3] * .6) } : am; }
+    const am = art?.mood(Rm); if (am) { const ft = art.fogTint(Rm); if (!(ft && ft[3])) return am; if (tintM.am !== am || tintM.ft !== ft) tintM = { am, ft, m: { ...am, fog: mix(am.fog, ft[2], ft[3]), sun: mix(am.sun, ft[0], ft[3] * .6) } }; return tintM.m; } // (made once per phase)
     if (L.mood) { const m = L.mood[Rm.id] || L.mood[Rm.kind] || L.mood.quest; return m; }
     // lift: a quest whose rooms read too dark on a screen (the forge) gets more sky and sun light everywhere
     const t = (L.tint || {})[Rm.kind], lf = L.lift || 1, base = { ...start, sunI: (start.sunI || 1) * lf, hemiI: (start.hemiI || 1) * lf, near: fog0.near, far: fog0.far };
