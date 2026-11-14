@@ -466,6 +466,8 @@ html[lang="he"] .ft.miss { font: 700 20px/1 "Rubik", sans-serif; }
   display: inline-block; min-width: 27px; padding: 3px 6px 2px; margin: 0 2px; text-align: center; font: 700 13px/1.2 var(--font-num);
   color: var(--parch-hi); background: var(--ink-2); border: 2px solid var(--night); box-shadow: inset 0 -3px 0 rgba(18, 6, 26, .35);
 }
+/* talk142 (Roy 13.11, "T to enter" at a door): the place's name, small, after a hair line beside the words */
+#prompt .pr-sub { margin-left: 4px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, currentColor 30%, transparent); font-weight: 500; font-size: .78em; opacity: .78; }
 #toast {
   position: absolute; left: 50%; top: 17%; transform: translateX(-50%); padding: 12px 18px; font-size: 20px; line-height: 1.5;
   max-width: min(560px, calc(100vw - 32px)); text-align: center; pointer-events: none; z-index: 26;
@@ -1489,6 +1491,7 @@ html[lang="he"] #title.home .modal .top { letter-spacing: 0; font: 700 18px/1 va
    confirm button, quiet dark buttons with a gold hairline, key caps as small gold-lined chips. Its plate and frame are the shared
    uilang tokens at the end of this file (--gw-plate, --gw-frame). The chosen hero has no frame: its plinth holds a ring of light (temple.js) */
 #title.sanct .heroes .hero { position: absolute; image-rendering: pixelated; filter: brightness(.8) saturate(.9); transition: filter .25s; }
+#title.sanct .heroes .hero.hd { image-rendering: auto; } /* (looks130, Roy 12.11: the select's heroes drawn at the screen's own pixels, sanctuary.js sharpen) */
 #title.sanct .heroes .hero.hov { filter: brightness(.92) saturate(.96); }
 #title.sanct .heroes .hero.sel, #title.sanct .heroes .hero.marked { filter: none; }
 #title.sanct .heroes .hero.dimmed { filter: brightness(.6) saturate(.7); }
@@ -2206,9 +2209,10 @@ html.dnd-on, html.dnd-on * { cursor: var(--cur-grabbing, grabbing) !important; u
 body:has(#inventory) #touch { visibility: hidden; }
 #inventory .invbook:focus { outline: none; }
 .overlay.invov { display: block; padding: 0; cursor: var(--cur-arrow, default); background: rgba(16, 8, 14, .22); }
-#inventory .invbook { --pvh: clamp(180px, calc(100vh - 456px), 264px); --ps: clamp(36px, calc((var(--pvh) - 36px) / 4 - 2px), 52px);
+/* inv101 (Roy 11.11): her figure and worn places left the drawer for a side panel (.invside, below), so the drawer is shorter */
+#inventory .invbook { --pvw: 340px; --ps: clamp(40px, calc((100vh - 220px) / 7), 52px);
   position: absolute; inset: calc(12px + var(--saT, 0px)) calc(12px + var(--sx, 0px)) calc(12px + var(--saB, 0px)); margin: auto;
-  width: min(444px, calc(100vw - 24px)); height: min(780px, calc(100% - 24px - var(--saT, 0px) - var(--saB, 0px))); max-width: none;
+  width: min(444px, calc(100vw - 24px)); height: min(600px, calc(100% - 24px - var(--saT, 0px) - var(--saB, 0px))); max-width: none;
   display: flex; flex-direction: column; box-sizing: border-box; padding: 14px 16px 12px; border-radius: 16px; color: var(--parch); cursor: var(--cur-arrow, default);
   background: linear-gradient(180deg, rgba(42, 27, 34, .97), rgba(27, 17, 23, .97));
   box-shadow: var(--gw-frame), 0 16px 40px rgba(0, 0, 0, .55); }
@@ -2221,21 +2225,45 @@ html[lang="he"] #inventory .invhead h2 { font-size: 21px; letter-spacing: 0; }
 #inventory .ikey[hidden] { display: none; }
 #inventory .invhead .x, #skillwin .whead .x { margin-inline-start: auto; flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); }
 #inventory .invhead .x:hover, #skillwin .whead .x:hover { background: rgba(255, 255, 255, .12); }
-/* her figure and the seven places around her */
-#inventory .pvdoll { position: relative; flex: none; height: calc(var(--pvh) + 2px); margin: 12px 0 8px; border-radius: 12px; --pvfoot: 91%;
-  background: radial-gradient(ellipse 30% 5% at 50% var(--pvfoot), rgba(0, 0, 0, .32) 0 60%, transparent 64%), radial-gradient(ellipse 45% 60% at 50% 46%, rgba(255, 206, 120, .16), rgba(255, 206, 120, 0) 72%), rgba(0, 0, 0, .18);
+/* inv101 (Roy 11.11: "a separate window inside the INVENTORY, opened by clicking an arrow to the side, at the bottom right"):
+   her figure and the seven places around her in a panel that slides out beside the drawer (ui.js pvSide / pvPlace). The
+   arrow tab sits on the outer edge, low on the right; out, the pair is centred on the screen. Sides are physical (left /
+   right), never mirrored by the language; on a screen too narrow it opens over the bag */
+#inventory .invbook { transition: translate .22s ease-out; }
+#inventory:not(.trading):not(.shopdock) .invbook.pvshift { translate: var(--pvshift, 0px) 0; }
+#inventory .invbook.pvinst, #inventory .invbook.pvinst .invside, #inventory .invbook.pvinst .pvtg, #inventory .invbook.pvinst .pvchev { transition: none !important; } /* (opened as left: no slide) */
+#inventory .invside { position: absolute; top: 0; bottom: 0; left: calc(100% + 8px); width: var(--pvw); box-sizing: border-box; z-index: 2;
+  display: flex; flex-direction: column; padding: 12px 12px 12px; border-radius: 16px; color: var(--parch);
+  background: linear-gradient(180deg, rgba(42, 27, 34, .97), rgba(27, 17, 23, .97)); box-shadow: var(--gw-frame), 0 16px 40px rgba(0, 0, 0, .55);
+  opacity: 0; visibility: hidden; transform: translateX(-18px); pointer-events: none; transition: opacity .16s ease-in, transform .2s ease-in, visibility 0s linear .2s; }
+#inventory .invbook.pvon .invside { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity .18s ease-out, transform .22s ease-out, visibility 0s; }
+#inventory .invbook.pvover .invside { left: 8px; right: 8px; top: 52px; bottom: 8px; width: auto; z-index: 4; }
+#inventory .invside h3 { margin: 2px 4px 0; font: 700 15px/1 var(--font-title); color: var(--gold); letter-spacing: .05em; text-shadow: 0 2px 0 #000; }
+html[lang="he"] #inventory .invside h3 { letter-spacing: 0; font-size: 17px; }
+#inventory .pvtg { position: absolute; right: -15px; bottom: 26px; z-index: 5; width: 30px; height: 70px; padding: 0; border: 0; border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--gold); cursor: var(--cur-hand, pointer);
+  background: linear-gradient(#4a3322, #2e1f17); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .6), 0 4px 12px rgba(0, 0, 0, .5); transition: right .22s ease-out, left .22s ease-out; }
+#inventory .pvtg .pi { width: 18px !important; height: 18px !important; background-size: contain; }
+#inventory .pvtg .pvchev { width: 9px; height: 14px; transition: transform .2s ease-out; }
+#inventory .pvtg:hover { filter: brightness(1.18); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .95), 0 0 12px rgba(246, 214, 122, .35); }
+#inventory .pvtg:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+#inventory .invbook.pvon .pvtg { right: calc(-15px - var(--pvw) - 8px); }
+#inventory .invbook.pvon .pvtg .pvchev { transform: scaleX(-1); }
+#inventory .invbook.pvover.pvon .pvtg { right: -15px; }
+#inventory .pvdoll { position: relative; flex: 1 1 auto; min-height: 0; margin: 10px 0 0; border-radius: 12px; --pvfoot: 91%;
+  background: radial-gradient(ellipse 26% 4% at 50% var(--pvfoot), rgba(0, 0, 0, .38) 0 60%, transparent 64%), radial-gradient(ellipse 50% 55% at 50% 44%, rgba(255, 206, 120, .18), rgba(255, 206, 120, 0) 72%), rgba(0, 0, 0, .2);
   box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .18); cursor: var(--cur-arrow, default); }
 #inventory .pvdoll.away { visibility: hidden; }
-#inventory .pvview { position: absolute; left: 50%; top: 1px; width: calc(var(--pvh) * .75); height: var(--pvh); transform: translateX(-50%); display: block; padding: 0; border: 0; border-radius: 10px; background: none; box-shadow: none; overflow: hidden; cursor: var(--cur-grab, grab); touch-action: none; }
+#inventory .pvdoll .pvview { position: absolute; inset: 1px; width: auto; height: auto; transform: none; display: block; padding: 0; border: 0; border-radius: 11px; background: none; box-shadow: none; overflow: hidden; cursor: var(--cur-grab, grab); touch-action: none; }
 #inventory .pvview.turning { cursor: var(--cur-grabbing, grabbing); }
-#inventory .pvview canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
-#inventory .pdcol { position: absolute; top: 17px; width: auto; padding: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: calc(var(--ps) * .155); z-index: 1; }
-#inventory .pdl { inset-inline-start: 14px; } #inventory .pdr { inset-inline-end: 14px; }
-#inventory .pdslot { position: relative; width: var(--ps); height: var(--ps); padding: 0; border: 0; border-radius: 10px; display: grid; place-items: center; touch-action: none; cursor: var(--cur-hand, pointer);
-  background: #2c1d24; box-shadow: inset 0 0 0 2px var(--rc, #6b5040), inset 0 0 0 3px #150c11; }
+#inventory .pvview canvas { display: block; width: 100%; height: 100%; image-rendering: auto; }
+#inventory .pdcol { position: absolute; top: 12px; width: auto; padding: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: calc(var(--ps) * .2); z-index: 1; }
+#inventory .pdl { left: 10px; } #inventory .pdr { right: 10px; }
+#inventory .pdslot { position: relative; width: var(--ps); height: var(--ps); padding: 0; border: 0; border-radius: 5px; display: grid; place-items: center; touch-action: none; cursor: var(--cur-hand, pointer);
+  background: #1c1217; box-shadow: inset 0 0 0 1px var(--rc, #6b5040), inset 0 0 0 2px #0e080b, inset 0 2px 4px rgba(0, 0, 0, .45); } /* (invgrid114) */
 #inventory .pdslot.r-common { --rc: #7b6450; }
 #inventory .pdslot.empty { background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); cursor: var(--cur-arrow, default); }
-#inventory .pdslot .tic { position: absolute; inset: 2px; width: auto; height: auto; display: grid; place-items: center; background: center / calc(100% - 0px) no-repeat; image-rendering: pixelated; pointer-events: none; }
+#inventory .pdslot .tic { position: absolute; inset: 2px; width: auto; height: auto; display: grid; place-items: center; background: center / 74% no-repeat; image-rendering: pixelated; pointer-events: none; }
 #inventory .pdslot.empty .pi.ghost { width: 20px; height: 20px; opacity: .32; filter: none; }
 #inventory .pdslot.both .tic { opacity: .45; filter: grayscale(.4); }
 #inventory .pdslot .pdboth { position: absolute; inset-inline-end: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 2px; background: var(--gold); box-shadow: 0 0 0 2px #150c11; }
@@ -2259,38 +2287,52 @@ html[lang="he"] #inventory .invhead h2 { font-size: 21px; letter-spacing: 0; }
 #inventory .tab:focus-visible { outline: 2px solid var(--teal); outline-offset: 0; }
 /* the bag: a tight grid of icons, no names (everything is on the hover card) */
 #inventory .invpane { flex: 1; min-height: 0; display: block; padding: 3px 2px; margin: -3px -2px 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: none; border: 0; box-shadow: none; image-rendering: auto; scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; }
-#inventory .igrid { position: relative; display: grid; grid-template-columns: repeat(8, 46px); gap: 5px; justify-content: center; align-content: start; } /* Roy 29.10: rows of 8 slots (satchel.js) */
+#inventory .igrid { position: relative; display: grid; grid-template-columns: repeat(8, 46px); gap: 4px; justify-content: center; align-content: start; } /* Roy 29.10: rows of 8 slots (satchel.js) */
 #inventory .ibagrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 2px 2px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .18); font: 500 12px/1.2 var(--font-body); color: var(--parch-3); }
 #inventory .ibagrow.full .islots { color: #ff9a7a; }
 #inventory .ibagrow .ibuy { flex: none; height: 26px; padding: 0 12px; border: 0; border-radius: 999px; font: 600 12px/1 var(--font-body); color: #1a0f17; background: var(--gold); cursor: var(--cur-hand, pointer); }
 #inventory .ibagrow .ibuy:hover { filter: brightness(1.1); }
 #inventory .ibagrow .imax { font-size: 11px; color: var(--parch-2); }
-#inventory .bcell { position: relative; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 10px; background: #33232a; box-shadow: inset 0 0 0 2px var(--rc, #6b5040), inset 0 0 0 3px #150c11; }
+/* Roy 11.11 (invgrid114, his two references: "each square stands on its own, slightly rounded, a very slight gap, the square darker than
+   the grid"): a darker well per cell with a small radius, and the icon kept clear of its edges (34 px in a 46 px cell) */
+#inventory .bcell { position: relative; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 5px; background: #1c1217; box-shadow: inset 0 0 0 1px var(--rc, #6b5040), inset 0 0 0 2px #0e080b, inset 0 2px 4px rgba(0, 0, 0, .45); }
 #inventory .bcell.r-common { --rc: #5c4a3c; }
 #inventory .bcell.r-quest, #itemtip .r-quest { --rc: #5fd0b0; --rci: #1d6a58; }
-#inventory .bcell.r-epic, #inventory .bcell.r-legendary, #inventory .bcell.r-quest { background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--rc) 32%, transparent), transparent 72%), #33232a; }
-#inventory .bcell .tic { position: absolute; inset: 2px; background: center / 42px 42px no-repeat; image-rendering: pixelated; pointer-events: none; }
+#inventory .bcell.r-epic, #inventory .bcell.r-legendary, #inventory .bcell.r-quest { background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--rc) 32%, transparent), transparent 72%), #1c1217; }
+#inventory .bcell .tic { position: absolute; inset: 2px; background: center / 34px 34px no-repeat; image-rendering: pixelated; pointer-events: none; }
 #inventory .bcell.locked .tic { filter: grayscale(1) brightness(.5); }
 #inventory .bcell.zero { opacity: .55; }
 #inventory .bcell .n { position: absolute; inset-inline-end: 3px; bottom: 2px; font: 400 10px/1 var(--font-num); color: #fff6dc; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
 #inventory .bcell .lk { position: absolute; inset-inline-start: 3px; bottom: 3px; display: flex; gap: 1px; align-items: center; font: 400 8px/1 var(--font-num); color: #ffb3a6; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
 #inventory .bcell .new { position: absolute; top: 4px; inset-inline-end: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px #150c11, 0 0 6px var(--gold); pointer-events: none; }
-#inventory .bcell.void { background: rgba(255, 255, 255, .02); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .1); cursor: var(--cur-arrow, default); }
+#inventory .bcell.void { background: rgba(14, 8, 11, .35); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .1); cursor: var(--cur-arrow, default); }
 /* Roy 30.10 (the satchel's items, "take an example from MapleStory", 3 options: ?icons=a|b|c, weapons.js ICON_STYLE). Every option
    shows the 48 px icon pixel for pixel (today it is squeezed to 42 px, which drops every eighth row and column, outline included)
    and lets it fill the cell. a: today's dark cells. b: light parchment cells (rarity still on the ring). c: a soft glow behind each item */
-html[data-icons] #inventory .bcell .tic { inset: -1px; background-size: 48px 48px; }
+html[data-icons] #inventory .bcell .tic { inset: 2px; background-size: 36px 36px; } /* (invgrid114: was inset -1px, 48 px: the icon ran into the cell's edge) */
 html[data-icons=b] #inventory .bcell[data-k], html[data-icons=b] #inventory .pdslot.filled { --cl: #efe5cf; background: radial-gradient(circle at 50% 38%, #fbf5e6, var(--cl) 55%, #d4c5a6); }
 html[data-icons=b] #inventory .bcell.r-epic, html[data-icons=b] #inventory .bcell.r-legendary, html[data-icons=b] #inventory .bcell.r-quest,
 html[data-icons=b] #inventory .pdslot.filled.r-epic, html[data-icons=b] #inventory .pdslot.filled.r-legendary { background: radial-gradient(circle at 50% 38%, #fbf5e6, color-mix(in srgb, var(--rc) 30%, #efe5cf) 60%, color-mix(in srgb, var(--rc) 45%, #c9b998)); }
 html[data-icons=b] #inventory .bcell.void { background: rgba(239, 229, 207, .07); }
 html[data-icons=b] #inventory .bcell[data-k]:hover, html[data-icons=b] #inventory .bcell.sel { filter: brightness(1.06); }
-html[data-icons=c] #inventory .bcell[data-k], html[data-icons=c] #inventory .pdslot.filled { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--rc, #6b5040) 55%, #fff4d8 20%) 0, color-mix(in srgb, var(--rc, #6b5040) 30%, transparent) 45%, transparent 75%), #2a1c22; }
+html[data-icons=c] #inventory .bcell[data-k], html[data-icons=c] #inventory .pdslot.filled { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--rc, #6b5040) 30%, transparent) 0, transparent 62%), #1c1217; } /* (invgrid114: a darker well, a softer glow) */
 html[data-icons=c] #inventory .bcell.r-common, html[data-icons=c] #inventory .pdslot.filled.r-common { --rc: #8a7058; }
 #inventory .emptybag { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; pointer-events: none; }
 #inventory .emptybag b { font: 600 15px/1.2 var(--font-body); color: var(--parch-2); }
 #inventory .emptybag small { font: 500 12.5px/1.2 var(--font-body); color: var(--parch-3); }
 /* the foot: what a hand does here, the order, how many */
+/* shopsell109 (Roy 11.11): the satchel docked beside a shop (js/shopdock.js places it): the shop stays clickable around it, a
+   bar on top says a double-click sells and holds "Sell all hunt loot" */
+#inventory.shopdock { background: transparent; pointer-events: none; }
+body.shopdocked .sellov .qscroll.sellscroll { width: min(1120px, calc(100vw - 486px)); min-width: min(480px, calc(100vw - 28px)); } /* (beside the satchel: 444 px + the gap) */
+#inventory.shopdock .invbook { pointer-events: auto; }
+#inventory .shopbar { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border-radius: 10px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#inventory .shopbar .sbline { flex: 1; min-width: 0; margin: 0; font: 500 11.5px/1.3 var(--font-body); color: var(--parch-2); }
+#inventory .shopbar .sbhunt { flex: none; min-height: 30px; padding: 0 10px; border: 0; border-radius: 9px; font: 600 12px/1.1 var(--font-body); color: var(--parch-hi); background: linear-gradient(#5a3d24, #43301f); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .6); cursor: var(--cur-hand, pointer); }
+#inventory .shopbar .sbhunt b { font: 400 10px/1 var(--font-num); color: var(--gold); margin-inline-start: 4px; }
+#inventory .shopbar .sbhunt:hover:not(:disabled) { filter: brightness(1.15); }
+#inventory .shopbar .sbhunt:disabled { opacity: .45; cursor: var(--cur-arrow, default); }
+#inventory .shopbar .sbhunt:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 #inventory .invfoot { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(226, 173, 72, .18); font: 500 11.5px/1.2 var(--font-body); color: var(--parch-3); }
 #inventory .invfoot .fh { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #inventory .invfoot .isort, #inventory .invfoot .itidy { flex: none; height: 22px; padding: 0 8px; border: 0; border-radius: 999px; font: 500 11.5px/1 var(--font-body); color: var(--parch-3); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .25); }
@@ -2342,7 +2384,7 @@ html[lang="he"] #inventory .qh { letter-spacing: 0; font-size: 12px; }
 @media (max-width: 480px) {
   #inventory .invbook { padding: 10px 10px 10px; }
   #inventory .igrid { grid-template-columns: repeat(auto-fill, 46px); gap: 5px; }
-  #inventory .bcell { width: 46px; height: 46px; } #inventory .bcell .tic { background-size: 42px 42px; }
+  #inventory .bcell { width: 46px; height: 46px; } #inventory .bcell .tic { background-size: 34px 34px; }
 }
 
 /* ---- the hover card (v31b): everything about the item, on one card ---- */
@@ -2971,6 +3013,7 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
 /* ---------- BETA ONLINE, Phase H (js/online/overhead.js, chat.js, playermenu.js): the other players' names, speech
    bubbles, the chat on the left, the right-click menu. Kept light: they sit over the world, not in front of it ---------- */
 #rt-over { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
+#npc-over { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; } /* Roy 12.11 (npc132): a bumped person's short line, in the chat bubble's look (js/npcbump.js) */
 .rt-tag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
 .rt-stack { position: absolute; left: 0; bottom: 0; width: max-content; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
 .rt-name {
@@ -3000,14 +3043,15 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
 .rt-tag.party .rt-name { color: #b9f0a8; }
 .rt-tag.dim .rt-stack { opacity: .3; } /* (a farther name under a nearer one in a crowd: overhead.js declutter; times its distance fade) */
 .rt-tag:not(.party) .rt-bub {
-  position: relative; width: max-content; max-width: 196px; margin-bottom: 7px; padding: 3px 8px 4px; border-radius: 6px;
-  font: 500 13px/1.3 var(--font-body); color: var(--ink); background: rgba(245, 236, 214, .93); border: 2px solid var(--night);
+  /* Roy 11.11 (bubble104: "bigger by about 80%, the bubble itself 80% opacity, a little whiter"): every size x1.8 */
+  position: relative; width: max-content; max-width: 353px; margin-bottom: 13px; padding: 5px 14px 7px; border-radius: 11px;
+  font: 500 23.4px/1.3 var(--font-body); color: var(--ink); background: rgba(252, 249, 240, .8); border: 2px solid var(--night);
   box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .55), 0 2px 0 rgba(20, 8, 30, .4); text-align: center; overflow-wrap: anywhere;
 }
 .rt-bub span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .rt-bub::after { /* the tail, toward the speaker's head */
-  content: ""; position: absolute; left: 50%; bottom: -6px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
-  background: rgba(245, 236, 214, .93); border-right: 2px solid var(--night); border-bottom: 2px solid var(--night);
+  content: ""; position: absolute; left: 50%; bottom: -10px; width: 14px; height: 14px; margin-left: -7px; transform: rotate(45deg);
+  background: rgba(252, 249, 240, .8); border-right: 2px solid var(--night); border-bottom: 2px solid var(--night);
 }
 .rt-bub.in { animation: rtbub .18s steps(4) both; }
 .rt-bub.out { opacity: 0; transition: opacity .5s linear; }
@@ -3509,7 +3553,7 @@ html[lang="he"] #title.home .modal .top { font: 700 20px/1 var(--font-title); }
 .rt-chan { color: var(--gold); }
 .rt-entry.wh .rt-chan { color: #d7a8ff; }
 #rt-chat.open .rt-log { background: linear-gradient(180deg, rgba(42, 27, 34, .34), rgba(27, 17, 23, .42)); box-shadow: var(--gw-frame); border-radius: var(--gw-rad); } /* rounded as the HUD's plate, and much more see-through: the lines carry their own outline (Roy 31.10) */
-.rt-bub { color: var(--gw-text-hi); background: rgba(34, 22, 28, .94); border: 0; border-radius: var(--gw-rad-sm); box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 1px var(--gw-gold-line), 0 2px 6px rgba(0, 0, 0, .3); }
+.rt-bub { color: var(--gw-text-hi); background: rgba(34, 22, 28, .8); border: 0; border-radius: var(--gw-rad-sm); box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 1px var(--gw-gold-line), 0 2px 6px rgba(0, 0, 0, .3); }
 .rt-bub::after { bottom: -5px; background: rgba(28, 18, 23, .98); border-right: 1px solid var(--gw-gold-line); border-bottom: 1px solid var(--gw-gold-line); box-shadow: 2px 2px 0 0 var(--gw-edge); }
 #rt-pmenu { color: var(--gw-text); background: var(--gw-plate-glass); border: 0; border-radius: var(--gw-rad-md); box-shadow: var(--gw-frame), var(--gw-drop-sm); image-rendering: auto; }
 .rt-pm-head { border-bottom: 1px solid var(--gw-gold-faint); }
@@ -3971,6 +4015,25 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 .mapmarks .mk.next .lb.lbup { bottom: 46px; }
 .mapmarks .mk .lb.lbr { top: 50%; bottom: auto; left: calc(50% + var(--lbo, 22px)); right: auto; transform: translateY(-50%); }
 .mapmarks .mk .lb.lbl { top: 50%; bottom: auto; left: auto; right: calc(50% + var(--lbo, 22px)); transform: translateY(-50%); }
+/* BETA ONLINE (Roy 11.11, chiron108: "mark really, really well on the map where each of the HALLS is"): a job hall Chiron has told
+   of is a beacon on the world map (ui.js renderMarkers .beacon; --hb the job's colour): pulsing rings, a disc ringed in its colour,
+   a pin over it, the icon at full size at every zoom, and its name ("Warrior Hall") on a plate of its colour, even zoomed out */
+.mk.beacon { width: 56px; height: 56px; margin: -28px 0 0 -28px; z-index: 2; } /* (over the pins round it: its name stays readable) */
+.mk.beacon .hdisc { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; box-sizing: border-box; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #3d2428 0 60%, #2c1a1e 62%); border: 4px solid var(--hb, var(--gold)); box-shadow: 0 0 0 2px var(--night), inset 0 0 0 2px var(--night), 0 3px 0 rgba(18, 6, 26, .45); }
+.mk.beacon .ring.hb { position: absolute; left: 50%; top: 50%; width: 78px; height: 78px; margin: -39px; box-sizing: border-box; border-radius: 50%; pointer-events: none;
+  border: 4px solid var(--hb, var(--gold)); box-shadow: 0 0 0 2px var(--night), inset 0 0 0 2px var(--night); animation: ring 2s steps(10) infinite; }
+.mk.beacon .ring.hb.r2 { animation-delay: -1s; }
+.mk.beacon .hpin { position: absolute; left: 50%; top: -20px; width: 18px; height: 18px; margin-left: -9px; box-sizing: border-box; pointer-events: none;
+  background: var(--hb, var(--gold)); border: 3px solid var(--night); border-radius: 50% 50% 50% 0; rotate: -45deg; box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .4); animation: bob 1.1s steps(2) infinite; }
+.mapmarks .mk.beacon > .pi { scale: 1; }
+.mapmarks .mk.beacon .lb, .mapview.far .mapmarks .mk.beacon:not(.place):not(.next) .lb {
+  display: block; top: 50px; padding: 3px 10px 2px; font-size: 19px; color: #fff8e6; text-shadow: 0 1px 0 rgba(0, 0, 0, .65);
+  background: var(--hb, var(--gold)); border: 2px solid var(--night); border-radius: var(--rad-chip); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .25), 0 2px 0 rgba(18, 6, 26, .4); }
+.mapview.far .mapmarks .mk.beacon:not(.place):not(.next) .lb { font-size: 17px; }
+.mapmarks .mk.beacon .lb.lbup { top: auto; bottom: 60px; }
+.legend li.lg-hall .pi { border-radius: 50%; background-color: #3d2428; box-shadow: 0 0 0 2px var(--hb, var(--gold)); }
+@media (prefers-reduced-motion: reduce) { .mk.beacon .ring.hb { animation: none; transform: scale(1.1); opacity: .9; } .mk.beacon .ring.hb.r2 { display: none; } .mk.beacon .hpin { animation: none; } }
 /* Roy 08.11: the shops' quantity stepper (shopqty.js) on a buy row (ui.js openShop) and a sale row (sellwin.js), and their hover cards */
 .shopov .qty { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; }
 .shopov .qty .qb { min-width: 30px; min-height: 30px; padding: 2px 7px; font: 700 15px/1 var(--font-num); color: var(--ink, #2a1b12); background: rgba(255, 248, 228, .8); border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(120, 80, 30, .55); cursor: var(--cur-hand, pointer); }
@@ -4061,6 +4124,9 @@ html[lang="he"] .ft.miss { font-size: calc(18px * var(--ftk, 1)); }
 #tracker .tk-steps li:not(.ok) > i, #questlog .qlsteps li:not(.ok) > i { border-radius: 50%; }
 #tracker .tk-steps li.cur > i, #questlog .qlsteps li.cur > i { border-color: var(--gw-text-2); background: rgba(0, 0, 0, .3); }
 #tracker .tk-steps li.go > i, #questlog .qlsteps li.go > i { border-color: var(--gold); background: var(--gold); }
+/* Roy 12.11 (the quest helper: "a yellow circle for what you have not started yet and for what is under way, a strike line over
+   what you did; no empty one at the start"): in the quest panel every step not done wears the yellow circle; done is struck through as before */
+#tracker .tk-steps li:not(.ok) > i { border-color: var(--gold); background: var(--gold); }
 /* Roy 11.11: the quest progress text (questlog.js banner, "1/5 Wild Boar") 1.8 times bigger */
 #qbanner .qb-n, #qbanner .qb-name, #qbanner .qb-pre, #qbanner.done .qb-n, #qbanner.done .qb-name { font-size: 39.6px; }
 @media (max-width: 600px), (max-height: 500px) { #qbanner .qb-n, #qbanner .qb-name, #qbanner .qb-pre { font-size: 32.4px; } }
