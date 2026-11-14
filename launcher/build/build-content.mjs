@@ -10,8 +10,13 @@
 // hercules/*: the release manifest signs every one of its files, the launcher installs them in their own phase
 // (lib/hercules.js), and the page loads hercules/hercules-runtime.js before game.js. The build stops if hercules.json
 // does not match its files (hercules/tools/package.mjs --check).
+// Plus the combat sound pack audio/combat/pack.js (js/combatsfx.js), copied as it is; audio/ is not in git, so the
+// game folder must have it (the build stops otherwise).
 //
 //   node build-content.mjs --game /path/to/game --out DIR [--esbuild PATH] [--fonts DIR]
+// --fonts DIR holds fonts.css as Google Fonts serves it (css2?family=Pixelify+Sans:wght@400..700&family=Rubik:wght@500;
+// 600;700&family=Silkscreen:wght@400;700&display=swap, Chrome user agent: /* subset */ comments, gstatic woff2 URLs) and
+// each latin/hebrew woff2 file under its URL's basename.
 // Prints the round (from js/update.js BUILD_ROUND) on the last line as ROUND=<n>.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,6 +72,13 @@ const hpkg = JSON.parse(fs.readFileSync(path.join(HPKG, 'hercules.json'), 'utf8'
 fs.mkdirSync(path.join(OUT, 'hercules'));
 for (const f of ['hercules.json', ...hpkg.files.map((x) => x.path)]) fs.copyFileSync(path.join(HPKG, f), path.join(OUT, 'hercules', f));
 
+// 3c. combat sound pack (js/combatsfx.js loads PACK_BASE + "pack.js" = audio/combat/pack.js): shipped as the file is.
+//     audio/ is not in git (.git/info/exclude), so the build stops when it is missing instead of shipping a silent game.
+const PACK = path.join(GAME, 'audio', 'combat', 'pack.js');
+if (!fs.existsSync(PACK)) die(`combat sound pack missing: ${PACK} (audio/ is not in git: copy audio/combat/ into the game folder)`);
+fs.mkdirSync(path.join(OUT, 'audio', 'combat'), { recursive: true });
+fs.copyFileSync(PACK, path.join(OUT, 'audio', 'combat', 'pack.js'));
+
 // 4. the page shell: the single-file build's <head>/<body>, with the three files linked instead of inlined
 fs.writeFileSync(path.join(OUT, 'index.html'), `<!doctype html>
 <html lang="en">
@@ -91,5 +103,6 @@ const round = Number((/BUILD_ROUND\s*=\s*(\d+)/.exec(fs.readFileSync(path.join(G
 if (!round) die('BUILD_ROUND not found in js/update.js');
 for (const f of fs.readdirSync(OUT)) if (fs.statSync(path.join(OUT, f)).isFile()) console.log(`${f.padEnd(12)} ${fs.statSync(path.join(OUT, f)).size} bytes`);
 for (const f of fs.readdirSync(path.join(OUT, 'hercules'))) console.log(`hercules/${f.padEnd(22)} ${fs.statSync(path.join(OUT, 'hercules', f)).size} bytes`);
+console.log(`audio/combat/pack.js ${fs.statSync(path.join(OUT, 'audio', 'combat', 'pack.js')).size} bytes`);
 console.log(`HERCULES=${hpkg.version}`);
 console.log(`ROUND=${round}`);

@@ -21,9 +21,12 @@
 #                                        left UNSIGNED for the optional "Publish game release" workflow (GitHub secret)
 # The launchers trust launcher/keys/release-public.pem. Without that file (no release key yet) the launchers are
 # built with the development test key instead, named *-TESTKEY.zip and put in OUT_DIR/test-builds/ (never upload those).
-# Needs makensis (NSIS 3) and 7z for the setup program.
+# Needs makensis (NSIS 3) and 7z for the setup program (7-Zip 23 with its 7z.so: the NSIS reader; 7za cannot open the
+# setup), and EXE_BUILD (default /mnt/project-files/medusa-game/exe-build: Electron zips in dl/, resedit, patch_exe.js).
 # The release must carry HERCULES Anti-Cheat (hercules/): the build stops when its files are not all in the manifest.
-# Env: GAME (game repo, default this checkout), ESBUILD, FONTS (as build-content.mjs), RCODESIGN, EXE_BUILD, DL.
+# NO_SIGN=1: never sign here, whatever SIGN_KEY is: the manifest stays UNSIGNED and is only checked with a throwaway key
+# (the branch below that the script takes when there is no key). The key file is then not even looked at.
+# Env: GAME (game repo, default this checkout), ESBUILD, FONTS (as build-content.mjs), RCODESIGN, EXE_BUILD, DL, NO_SIGN.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LAUNCHER="$(cd "$HERE/.." && pwd)"
@@ -69,7 +72,7 @@ fi
 
 SIGN_KEY="${SIGN_KEY:-/mnt/project-files/.keys/serpents-oath/private.pem}"
 PUB="${TRUST_PUBKEY:-$LAUNCHER/keys/release-public.pem}"
-if [ -z "$SUFFIX" ] && [ -f "$SIGN_KEY" ]; then
+if [ -z "$SUFFIX" ] && [ "${NO_SIGN:-}" != 1 ] && [ -f "$SIGN_KEY" ]; then
   # sign here with the release key (kept in the owner's private project storage, never in the repo or OUT_DIR):
   # the release folder is then complete, and the owner only attaches its files to release $TAG and publishes it
   echo "== signing game-manifest.json with $SIGN_KEY"
