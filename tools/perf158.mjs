@@ -39,7 +39,7 @@ const SCENES = {
   field155: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=11&dx=90&dz=60` }, // (the spikes' start alone: for EVAL looks)
   // logic167 (Roy 14.11, roy_1411_quiet.txt): the monster field outside the mage's master village, standing still at (714,-427);
   // with MINI=1 only a floor is drawn (the owner benchmark's test I): what is left is the non-render floor of a frame
-  field167: { q: `${BASE}&lvl=155&story=ch2&x=714&z=-427&hour=17` },
+  field167: { q: `${BASE}&lvl=155&story=ch2&x=714&z=-427&hour=17`, quiet: true }, // (quiet: Chiron's arrival talk for a dev hero with no job is clicked through, Roy's hero has a job)
 };
 let pick = process.argv.slice(2).length ? process.argv.slice(2) : ['vil_warrior', 'fight15'];
 // perf164: AB=<other checkout> measures each scene on this tree (A) and that one (B) in turn, REP times (A B, B A, A B ...),
@@ -108,6 +108,10 @@ for (const name of pick) {
   await page.goto(`http://localhost:${PT}/index.html?${S.q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   log(name, 'in play'); await sleep(1500);
+  if (S.quiet) for (let i = 0; i < 120; i++) { // logic167: no talk running (its camera shot would be measured, not the field)
+    if (await page.evaluate(() => { const g = __g; return !g.cutscene && !(g.ui.speaker && g.ui.speaker !== 'none') && !g.ui.talking && !!g.flags.jp?.chironMet; })) break;
+    await page.keyboard.press('Enter'); await sleep(500);
+  }
   // logic167: MINI=1 draws a floor and a light instead of the world (perfbench.js test I): the rest of the frame runs as ever
   if (process.env.MINI) await page.evaluate(async () => {
     const THREE = await import('/js/three.module.min.js'), g = __g, mini = new THREE.Scene(); mini.background = new THREE.Color('#9ccae2');

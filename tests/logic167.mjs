@@ -7,7 +7,9 @@
 //   3. the minimap's width is read only after the canvas changed size: the drawn canvas follows a new CSS width as before
 //   4. the [E] prompt (main.js: the distance looked at before the conditions) names the same thing with the switch on and off,
 //      at every step of a walk past the mage hall's people
-//   5. no page errors
+//   5. fx.js track: a weapon's edges taken after bringing only the chain up to the weapon up to date are the edges a whole
+//      rig's update gives (the trail history is the same), during a swing
+//   6. no page errors
 //   PORT=9867 node tests/logic167.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 
@@ -79,7 +81,24 @@ try {
   });
   const bad = pr.filter((r) => r[3] !== r[4]);
   ok('4. the [E] prompt names the same thing with the switch on and off', pr.length > 0 && bad.length === 0, bad.length ? bad : `${pr.length} spots, ${pr.filter((r) => r[3]).length} with a prompt`);
-  ok('5. no page errors', errors.length === 0, errors.slice(0, 3));
+  // 5. the weapon edges during a swing
+  await page.evaluate(() => { __g.player.pos.x = 714; __g.player.pos.z = -427; __g.player.snapGround?.(); });
+  await page.mouse.move(320, 150); await page.keyboard.down('KeyJ'); await fr(page, 12);
+  const ed = await page.evaluate(async () => {
+    const M = await import('/js/models.js'), T = await import('/js/three.module.min.js'), r = __g.player.rig, out = [];
+    for (let k = 0; k < 6; k++) {
+      await new Promise((res) => requestAnimationFrame(res));
+      const B1 = new T.Vector3(), A1 = new T.Vector3(), B2 = new T.Vector3(), A2 = new T.Vector3();
+      const px = r.root.position.x, ry = r.root.rotation.y; r.root.position.x += .37; r.root.rotation.y += .21; // (stale matrices: the update must do the work)
+      r.weaponR?.updateWorldMatrix(true, false); const ok1 = M.edgeAt(r, 'R', B1, A1);
+      r.root.updateMatrixWorld(true); const ok2 = M.edgeAt(r, 'R', B2, A2); r.root.position.x = px; r.root.rotation.y = ry; r.root.updateMatrixWorld(true);
+      out.push({ ok1, ok2, d: ok1 && ok2 ? B1.distanceTo(B2) + A1.distanceTo(A2) : -1 });
+    }
+    return out;
+  });
+  await page.keyboard.up('KeyJ');
+  ok('5. fx track: the edges from the weapon\'s chain equal those of a whole-rig update', ed.length && ed.every((x) => x.ok1 === x.ok2) && ed.some((x) => x.ok1) && ed.every((x) => x.d <= 1e-9), ed);
+  ok('6. no page errors', errors.length === 0, errors.slice(0, 3));
 } finally {
   await browser.close(); srv.close();
 }
