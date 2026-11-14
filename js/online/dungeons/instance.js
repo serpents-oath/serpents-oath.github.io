@@ -229,7 +229,8 @@ export class DungeonRun {
   spawn(type, x, z, name, o = {}) {
     const g = this.g; if (this.dead.has(name)) return null;
     const have = g.enemies.find((e) => e.netId === name && !e.dead); if (have) { this.spawned.set(name, have); return have; }
-    const q = this.R.floorSpot(x, z, 1);
+    let q = this.R.floorSpot(x, z, 1);
+    if (!o.ctx && !o.exact) { const s = this.settleSpot(q.x, q.z); if (s) q = s; } // (pqlook165)
     let e; try { e = g.spawnEnemy(type, q.x, q.z, { level: o.level ?? this.d.lv.min + 2, elite: !!o.elite, night: false, spawnFx: o.fx !== false, ...o }); } catch (err) { console.warn('[dungeons] spawn', type, err); return null; }
     e.netId = name; e.dgRun = this.id; e.wild = false; e.noTown = false; e.aggro = Math.max(e.aggro || 13, o.aggro || 26); e.home.set(q.x, 0, q.z);
     // (Roy 09.11, the hall that never cleared: a trapdoor spider is an AMBUSHER, it keeps still under its lid until she is within 4 m, and a wave
@@ -238,6 +239,34 @@ export class DungeonRun {
     this.pq?.roles?.attach(e, type);
     this.spawned.set(name, e);
     return e;
+  }
+  // (pqlook165, Roy 14.11: "fix the positions of the monsters"): where a monster of a room would stand is moved, the same way on
+  // every page (it reads only the layout and the task props, never who is where): off the task props it would stand in or on
+  // (2.5 m from their middle), out of the doorway the party comes in by and of the one it leaves by, and off the walls' foot
+  // (the rubble there): 1.6 m in from a straight wall. Counts, kinds, levels and every rule are untouched.
+  settleSpot(x, z) {
+    const R = this.R, LY = R.layout, Rm = LY.rooms.find((r) => r.shape === 'c' ? Math.hypot(x - r.cx, z - r.cz) < r.r + .5 : x > r.x0 - .5 && x < r.x1 + .5 && z > r.z1 - .5 && z < r.z0 + .5);
+    if (!Rm) return null;
+    const props = (this.pq?.props || []).map((P) => P.home || P.grp.position); // (a carried thing: where it lies, not who carries it)
+    const bad = (px, pz) => {
+      if (Rm.shape === 'c') return Math.hypot(px - Rm.cx, pz - Rm.cz) > Rm.r - 1.8;
+      if (px < Rm.x0 + 1.6 || px > Rm.x1 - 1.6 || pz < Rm.z1 + 1.6 || pz > Rm.z0 - 1.6) return true;
+      return Math.abs(px - Rm.cx) < 3.6 && (pz > Rm.z0 - 3.4 || pz < Rm.z1 + 2.6); // (the way in, the way on)
+    };
+    const fine = (px, pz) => !bad(px, pz) && !props.some((p) => Math.hypot(px - p.x, pz - p.z) < 2.5) && !R.blocked?.(px, pz);
+    if (fine(x, z)) return null;
+    // the nearest spot that is fine: the clamped one first, then rings round it (floorSpot's own rule on top: on the floor, off colliders)
+    let nx = x, nz = z;
+    if (Rm.shape !== 'c') {
+      nx = Math.max(Rm.x0 + 1.6, Math.min(Rm.x1 - 1.6, nx)); nz = Math.max(Rm.z1 + 1.6, Math.min(Rm.z0 - 1.6, nz));
+      if (Math.abs(nx - Rm.cx) < 3.6 && nz > Rm.z0 - 3.4) nz = Rm.z0 - 3.4;
+      if (Math.abs(nx - Rm.cx) < 3.6 && nz < Rm.z1 + 2.6) nz = Rm.z1 + 2.6;
+    } else { const d = Math.hypot(nx - Rm.cx, nz - Rm.cz), mx = Rm.r - 1.8; if (d > mx) { nx = Rm.cx + (nx - Rm.cx) / d * mx; nz = Rm.cz + (nz - Rm.cz) / d * mx; } }
+    for (let dd = 0; dd < 12; dd += .5) for (let i = 0, n = dd ? Math.round(dd * 6) : 1; i < n; i++) {
+      const a = i / n * Math.PI * 2, q = R.floorSpot(nx + Math.sin(a) * dd, nz + Math.cos(a) * dd, 1);
+      if (fine(q.x, q.z)) return Math.hypot(q.x - x, q.z - z) > .05 ? q : null;
+    }
+    return null;
   }
   alive(name) { const e = this.spawned.get(name); return !!e && !e.dead && this.g.enemies.includes(e) && !this.dead.has(name); }
   combat(r, i) {

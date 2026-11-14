@@ -50,28 +50,38 @@ export function paintFloor(TH, kind, R0) {
   const tone = (c, a, b) => C(c).multiplyScalar(a + r() * (b - a)).getStyle();
   const blob = (c, X, Y, rad) => { for (let i = 0; i < rad * rad * 2; i++) { const a = r() * TAU, d = Math.sqrt(r()) * rad; px(c, (X + Math.sin(a) * d + S) % S | 0, (Y + Math.cos(a) * d + S) % S | 0, 2, 2); } };
   const base = TH.floor;
+  // pqlook165: what this pass adds is drawn with its own generator (R1), so the realm's R0 is drawn exactly as many times as before
+  // (realm.js goes on drawing the rooms' walls and props from it after the floor)
+  const R1 = PR.rng(4242 + S), r1 = () => R1(), ri1 = (n) => (R1() * n) | 0, tone1 = (c, a, b) => C(c).multiplyScalar(a + r1() * (b - a)).getStyle();
+  const blob1 = (c, X, Y, rad) => { for (let i = 0; i < rad * rad * 2; i++) { const a = r1() * TAU, d = Math.sqrt(r1()) * rad; px(c, (X + Math.sin(a) * d + S) % S | 0, (Y + Math.cos(a) * d + S) % S | 0, 2, 2); } };
   px(base, 0, 0, S, S);
   if (kind === 'grove') { // (calm: a few soft shades, blades catching the light, a little litter; no loud blotches)
     const moss = TH.moss || '#5a8a3a';
-    for (let i = 0; i < 6; i++) blob(tone(base, .9, .95), ri(S), ri(S), 8 + ri(10));
-    for (let i = 0; i < 5; i++) blob(mix(base, '#86b04a', .22 + r() * .12), ri(S), ri(S), 7 + ri(9)); // (pq163: sunlit swathes, the floor not one flat dark green)
+    px(mix(base, '#7aa044', .3), 0, 0, S, S); // (pqlook165: a lighter green under it all)
+    for (let i = 0; i < 6; i++) blob(tone(mix(base, '#7aa044', .3), .9, .95), ri(S), ri(S), 8 + ri(10));
+    for (let i = 0; i < 5; i++) blob(mix(base, '#9ac050', .32 + r() * .14), ri(S), ri(S), 7 + ri(9)); // (pq163: sunlit swathes, the floor not one flat dark green)
+    for (let i = 0; i < 3; i++) blob1(mix(base, '#b0d060', .3), ri1(S), ri1(S), 6 + ri1(6));
     for (let i = 0; i < 5; i++) blob(mix(base, moss, .3 + r() * .2), ri(S), ri(S), 5 + ri(7));
-    for (let i = 0; i < 520; i++) px(tone(base, .9, 1.14), ri(S), ri(S), 1, 1 + ri(2)); // (blades)
+    for (let i = 0; i < 520; i++) px(tone(mix(base, '#7aa044', .3), .9, 1.14), ri(S), ri(S), 1, 1 + ri(2)); // (blades)
     for (let i = 0; i < 90; i++) px(mix(base, '#9ac058', .45), ri(S), ri(S), 1, 2); // (the light catching them)
     for (let i = 0; i < 16; i++) px(mix(base, ['#c89a40', '#a8702a', '#d8b860'][i % 3], .6), ri(S), ri(S), 1, 1); // (leaf litter)
     for (let i = 0; i < 8; i++) px(['#f0e070', '#ffffff', '#ff9ac0', '#d0a0ff'][i % 4], ri(S), ri(S));
   } else if (kind === 'forge') {
-    px(mix(base, '#4a4a54', .55), 0, 0, S, S); // (pq163: cooler basalt, so the fire's orange stands out against it)
-    for (let i = 0; i < 700; i++) px(tone(mix(base, '#4a4a54', .55), .7, 1.35), ri(S), ri(S), 1 + ri(2), 1 + ri(2));
+    const BS = '#5e5854'; // (pq163: cooler basalt, so the fire's orange stands out against it; pqlook165: lighter, it read black)
+    px(BS, 0, 0, S, S);
+    for (let i = 0; i < 700; i++) px(tone(BS, .72, 1.3), ri(S), ri(S), 1 + ri(2), 1 + ri(2));
+    for (let i = 0; i < 9; i++) blob1(tone1(BS, .86, 1.12), ri1(S), ri1(S), 8 + ri1(10)); // (plates of their own tone)
     // basalt plates: dark seams, some of them glowing
     x.fillStyle = 'rgba(0,0,0,.45)';
     for (let i = 0; i < 6; i++) { let X = ri(S), Y = ri(S); for (let k = 0; k < 40; k++) { px('rgba(0,0,0,.5)', X, Y); X = (X + (r() < .5 ? 1 : 0) + S) % S; Y = (Y + (r() < .6 ? 1 : -1 + ri(2)) + S) % S; } }
-    for (let i = 0; i < 4; i++) { let X = ri(S), Y = ri(S); for (let k = 0; k < 28; k++) { px(k % 5 ? '#c84010' : '#ff9a30', X, Y); X = (X + 1) % S; Y = (Y + (r() < .5 ? 1 : 0)) % S; } }
-    for (let i = 0; i < 30; i++) px('#5a3a2a', ri(S), ri(S), 2, 1);
-  } else if (kind === 'maze') {
-    for (let i = 0; i < 500; i++) px(tone(base, .75, 1.3), ri(S), ri(S), 1 + ri(2), 1 + ri(2));
-    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const X = i * 16 + (j % 2) * 8, Y = j * 16; px(tone(base, .85, 1.18), X + 1, Y + 1, 14, 14); for (let k = 0; k < 10; k++) px(tone(base, .7, 1.3), X + 1 + ri(14), Y + 1 + ri(14)); }
-    x.fillStyle = 'rgba(0,0,0,.4)'; for (let j = 0; j <= 8; j++) { x.fillRect(0, j * 16, S, 1); for (let i = 0; i <= 8; i++) x.fillRect(i * 16 + (j % 2) * 8, j * 16, 1, 16); }
+    for (let i = 0; i < 4; i++) { let X = ri(S), Y = ri(S); for (let k = 0; k < 28; k++) { px(k % 5 ? '#ff5a14' : '#ffc040', X, Y); X = (X + 1) % S; Y = (Y + (r() < .5 ? 1 : 0)) % S; } }
+    for (let i = 0; i < 30; i++) px('#7a4a2a', ri(S), ri(S), 2, 1);
+    for (let i = 0; i < 60; i++) px('#8a8490', ri1(S), ri1(S), 1, 1); // (ash catching the light)
+  } else if (kind === 'maze') { // (pqlook165: lighter ochre flags, each its own tone, a clear joint: the floor reads)
+    const MB = mix(base, '#9a7e64', .55); px(MB, 0, 0, S, S);
+    for (let i = 0; i < 500; i++) px(tone(MB, .8, 1.2), ri(S), ri(S), 1 + ri(2), 1 + ri(2));
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const X = i * 16 + (j % 2) * 8, Y = j * 16, T = tone(MB, .82, 1.16); px(T, X + 1, Y + 1, 14, 14); px(mix(T, '#ffffff', .12), X + 1, Y + 1, 14, 1); for (let k = 0; k < 10; k++) px(tone(MB, .72, 1.25), X + 1 + ri(14), Y + 1 + ri(14)); }
+    x.fillStyle = 'rgba(20,10,8,.55)'; for (let j = 0; j <= 8; j++) { x.fillRect(0, j * 16, S, 1); for (let i = 0; i <= 8; i++) x.fillRect(i * 16 + (j % 2) * 8, j * 16, 1, 16); }
     for (let i = 0; i < 12; i++) blob('rgba(40,20,16,.35)', ri(S), ri(S), 3 + ri(4));
     for (let i = 0; i < 16; i++) px('#8a2a20', ri(S), ri(S), 1, 1);
   } else if (kind === 'court') {
@@ -85,7 +95,7 @@ export function paintFloor(TH, kind, R0) {
     for (let i = 0; i < 700; i++) px(tone(base, .7, 1.3), ri(S), ri(S), 1 + ri(2), 1 + ri(2));
     for (let i = 0; i < 6; i++) blob(tone(TH.marble || '#6a5a8a', .7, 1), ri(S), ri(S), 4 + ri(6));
     // gold thread inlay
-    for (let i = 0; i < 3; i++) { const Y = ri(S); for (let X = 0; X < S; X++) px(X % 9 ? '#c8a050' : '#ffe8a0', X, (Y + Math.round(Math.sin(X / 9 + i) * 3) + S) % S); }
+    for (let i = 0; i < 3; i++) { const Y = ri(S); for (let X = 0; X < S; X++) { const y = (Y + Math.round(Math.sin(X / 9 + i) * 3) + S) % S; px(X % 9 ? '#ffc858' : '#fff6d0', X, y); px('#a8742c', X, (y + 1) % S); } } // (pqlook165: brighter, a shadowed edge)
     for (let i = 0; i < 40; i++) px(i % 3 ? '#e8d8ff' : '#fff2c0', ri(S), ri(S), 1, 1);
   } else {
     for (let i = 0; i < 600; i++) px(tone(base, .75, 1.3), ri(S), ri(S), 1 + ri(3), 1 + ri(2));
@@ -169,7 +179,7 @@ const GROVE = {
   fern(G, x, z, s, TH, R0) { const c = [TH.leaf2 || '#5e9a3a', '#6aaa40', TH.leaf || '#3e7a2e']; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + R0(); const f = cone(G, .14 * s, .9 * s, c[i % 3], x + Math.sin(a) * .25 * s, .4 * s, z + Math.cos(a) * .25 * s, 4); f.rotation.set(Math.cos(a) * .9, a, -Math.sin(a) * .9); } },
   bush(G, x, z, s, TH, R0) { const c = [TH.leaf || '#3e7a2e', '#4a8a34', TH.leaf2 || '#5e9a3a']; for (let i = 0; i < 3; i++) ball(G, (.55 + R0() * .3) * s, c[i], x + (R0() - .5) * s, (.4 + R0() * .3) * s, z + (R0() - .5) * s, 1); },
   boulder(G, x, z, s, TH, R0) { const b = ball(G, .8 * s, mix(TH.rock || '#8a8a6e', '#6a6a58', R0() * .5), x, .3 * s, z, 0); b.scale.set(1.3, .75, 1.05); b.rotation.y = R0() * 3; const m = ball(G, .62 * s, TH.moss || '#5a8a3a', x, .72 * s, z, 0); m.scale.set(1.25, .35, 1); },
-  mushroom(G, x, z, s, glow, col) { tcyl(G, .06 * s, .08 * s, .35 * s, '#e8e0c8', x, .17 * s, z, 5); cone(G, .2 * s, .16 * s, col, x, .4 * s, z, 6); glow.gem(x, .42 * s, z, .1 * s, col, .5); },
+  mushroom(G, x, z, s, glow, col) { tcyl(G, .06 * s, .08 * s, .35 * s, '#e8e0c8', x, .17 * s, z, 5); ball(G, .2 * s, col, x, .38 * s, z, 1).scale.y = .55; glow.gem(x, .42 * s, z, .1 * s, col, .5); }, // (pqlook165: a round cap, not a six-sided one)
 };
 
 // the other quests' pieces (rubble, chains, coral, bones, crystal)
@@ -196,7 +206,7 @@ export function dressRealm(g, d, R) {
       }
       // the floor: tufts and pebbles, a few mushrooms with a faint glow, fallen logs in the big rooms
       const area = isA ? Math.PI * Rm.r * Rm.r : Rm.w * Rm.len, n = Math.round(area / 9);
-      for (let i = 0; i < n; i++) { const p = inner(Rm, R0, 1.2); if (!free(p.x, p.z)) continue; if (R0() < .7) { for (let j = 0; j < 3; j++) cone(stat, .05, rnd(.25, .45), [TH.leaf2, '#7aa048', TH.moss][j], p.x + rnd(-.2, .2), .15, p.z + rnd(-.2, .2), 3).rotation.z = rnd(-.4, .4); } else box(stat, rnd(.15, .3), .1, rnd(.15, .3), mix(TH.rock, '#6a6a58', R0()), p.x, .05, p.z).rotation.y = R0() * 3; }
+      for (let i = 0; i < n; i++) { const p = inner(Rm, R0, 1.2); if (!free(p.x, p.z)) continue; if (R0() < .7) { for (let j = 0; j < 3; j++) cone(stat, .05, rnd(.25, .45), [TH.leaf2, '#7aa048', TH.moss][j], p.x + rnd(-.2, .2), .15, p.z + rnd(-.2, .2), 3).rotation.z = rnd(-.4, .4); } else { const w = rnd(.15, .3), l = rnd(.15, .3), b = ball(stat, (w + l) / 3, dark(mix(mix(TH.rock, '#6a6a58', R0()), TH.moss || '#5a8a3a', .45), .5), p.x, -.02, p.z, 1); b.scale.y = .3; b.rotation.y = R0() * 3; } } // (pqlook165: round pebbles, not little square tiles)
       for (let i = 0; i < (isA ? 10 : 4); i++) { const p = inner(Rm, R0, isA ? 3 : 1.4); if (free(p.x, p.z)) GROVE.mushroom(stat, p.x, p.z, rnd(.8, 1.4), glow, ['#c8f070', '#ffd060', '#a0e0ff'][i % 3]); }
       // light: a warm key light per room
       if (Rm.kind === 'gate') { // the mushroom ring at dusk: the ring glows violet, fireflies thicker
@@ -208,9 +218,9 @@ export function dressRealm(g, d, R) {
       if (Rm.kind === 'reward') { glow.ring(Rm.cx, .06, Rm.cz - 1.5, 1.6, 3.4, '#fff2a0', .3); keys.push({ x: Rm.cx, y: 3, z: Rm.cz, color: '#fff0c0', r: 14, i: 2.4, flicker: false }); }
       if (!isA && Rm.kind === 'quest') keys.push({ x: Rm.cx + rnd(-3, 3), y: 4, z: Rm.cz, color: '#fff0c8', r: 16, i: 1.4, flicker: false });
       if (isA) {
-        // the heart's set piece: a ring of flagstones half lost in moss round the arena, glowing root veins from the heart tree to
+        // the heart's set piece: a ring of worn stones half lost in moss round the arena, glowing root veins from the heart tree to
         // its middle, the heart's glow and fireflies thick in the air
-        const n2 = 36; for (let i = 0; i < n2; i++) { const a = i / n2 * TAU, rr = Rm.r * .82; if (!free(Rm.cx + Math.sin(a) * rr, Rm.cz + Math.cos(a) * rr, .6)) continue; const b = box(stat, 1.3, .06, .8, mix(TH.stone, TH.floor, i % 3 ? .55 : .7), Rm.cx + Math.sin(a) * rr, .03, Rm.cz + Math.cos(a) * rr); b.rotation.y = a; }
+        const n2 = 36; for (let i = 0; i < n2; i++) { const a = i / n2 * TAU, rr = Rm.r * .82; if (!free(Rm.cx + Math.sin(a) * rr, Rm.cz + Math.cos(a) * rr, .6)) continue; const b = ball(stat, .62, mix(TH.stone, TH.floor, i % 3 ? .55 : .7), Rm.cx + Math.sin(a) * rr, .02, Rm.cz + Math.cos(a) * rr, 0); b.scale.set(1.05, .06, .66); b.rotation.y = a; } // (pqlook165: worn round stones, not square flags)
         for (let i = 0; i < 7; i++) { const a = (i / 7 - .5) * 2.2 + Math.PI, x0 = Rm.cx + Math.sin(a) * (Rm.r - .5), z0 = Rm.cz + Math.cos(a) * (Rm.r - .5); let px = x0, pz = z0; for (let k = 1; k <= 5; k++) { const t = k / 5, nx = x0 + (Rm.cx - x0) * t * .75 + Math.sin(k * 1.7 + i) * 1.2, nz = z0 + (Rm.cz - z0) * t * .75 + Math.cos(k * 1.3 + i) * 1.2; glow.strip(px, pz, nx, nz, .32 - t * .18, .05, TH.rootGlow || '#c8f070', .55 - t * .35); tcyl(stat, .12 - t * .06, .16 - t * .06, Math.hypot(nx - px, nz - pz) + .2, TH.root, (px + nx) / 2, .06, (pz + nz) / 2, 5).rotation.set(Math.PI / 2, 0, -Math.atan2(nx - px, nz - pz)); px = nx; pz = nz; } }
         glow.ring(Rm.cx, 4.5, Rm.z1 - 5, 0, 3.2, TH.rootGlow || '#c8f070', .25); // (the heart's light in the trunk, seen through the bark)
         for (let i = 0; i < 4; i++) glow.gem(Rm.cx + rnd(-1, 1), 3.5 + i * .9, Rm.z1 - 3.2, .22, '#e8ffb0', .85);
@@ -237,7 +247,7 @@ export function dressRealm(g, d, R) {
         if (id === 'kabeiroi') for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .26, x = Rm.cx + Math.sin(a) * (Rm.r + 1.6), z = Rm.cz + Math.cos(a) * (Rm.r + 1.6); for (let j = 0; j < 7; j++) box(stat, .22, .32, .14, '#4e4850', x, 8 - j * .34, z).rotation.y = j % 2 ? 0 : Math.PI / 2; ball(stat, .45, '#3a3438', x, 5.4, z, 0); glow.gem(x, 5.4, z, .3, '#ff6a20', .7); }
         if (id === 'helike') for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, x = Rm.cx + Math.sin(a) * (Rm.r + 1.4), z = Rm.cz + Math.cos(a) * (Rm.r + 1.4); if (Math.abs(Math.sin(a)) < .25) continue; column(stat, x, z, 5.5, TH.marble, dark(TH.marble, .8)); cone(stat, .2, 1, '#e8d8b8', x - .4, 5.9, z, 4).rotation.z = .9; cone(stat, .2, 1, '#e8d8b8', x + .4, 5.9, z, 4).rotation.z = -.9; }
         if (id === 'anemoi') for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + .2, x = Rm.cx + Math.sin(a) * (Rm.r + 1.4), z = Rm.cz + Math.cos(a) * (Rm.r + 1.4); if (Math.abs(Math.sin(a)) < .25) continue; column(stat, x, z, i % 3 ? 5 : 2.4, TH.marble, dark(TH.marble, .82)); glow.gem(x, .5, z, .14, '#7af0ff', .6); }
-        if (id === 'starfall') for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, x = Rm.cx + Math.sin(a) * (Rm.r + 2), z = Rm.cz + Math.cos(a) * (Rm.r + 2); const c = cone(stat, .5, rnd(2, 4), mix(TH.crystal, TH.glow, .4), x, rnd(-.5, 1), z, 4); c.rotation.z = rnd(-.3, .3); glow.gem(x, 2, z, .25, '#ffe8b0', .6); glow.strip(x, z, Rm.cx + Math.sin(a) * Rm.r * .84, Rm.cz + Math.cos(a) * Rm.r * .84, .08, 1.5, TH.thread || '#ffd060', .45); }
+        if (id === 'starfall') for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, x = Rm.cx + Math.sin(a) * (Rm.r + 2), z = Rm.cz + Math.cos(a) * (Rm.r + 2); const c = cone(stat, .5, rnd(2, 4), mix(TH.crystal, TH.glow, .4), x, rnd(-.5, 1), z, 4); c.rotation.z = rnd(-.3, .3); glow.gem(x, 2, z, .25, '#ffe8b0', .6); glow.strip(x, z, Rm.cx + Math.sin(a) * Rm.r * .84, Rm.cz + Math.cos(a) * Rm.r * .84, .12, 1.5, TH.thread || '#ffd060', .75); } // (pqlook165: the threads brighter)
         keys.push({ x: Rm.cx, y: 6, z: Rm.cz, color: col, r: Rm.r * 1.3, i: 2.4, flicker: false });
       }
       void tint;
@@ -253,8 +263,11 @@ export function dressRealm(g, d, R) {
   const M = L.motes, pos = new Float32Array(M.n * 3), col = new Float32Array(M.n * 3), seed = new Float32Array(M.n);
   for (let i = 0; i < M.n; i++) { const Rm = rooms[i % rooms.length], p = inner(Rm, R0, .8); pos[i * 3] = p.x; pos[i * 3 + 1] = rnd(M.y[0], M.y[1]); pos[i * 3 + 2] = p.z; const c = C(M.colors[i % M.colors.length]); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; seed[i] = R0() * 100; }
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const pmat = new THREE.PointsMaterial({ size: M.size, vertexColors: true, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
-  own.push(pg, pmat); const pts = new THREE.Points(pg, pmat); pts.frustumCulled = false; pts.userData.fx = true; grp.add(pts);
+  // (pqlook165: each mote a soft round spark, not a square: Roy saw squares)
+  const mcv = document.createElement('canvas'); mcv.width = mcv.height = 16; { const x = mcv.getContext('2d'), gr = x.createRadialGradient(8, 8, 0, 8, 8, 8); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.4, 'rgba(255,255,255,.65)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 16, 16); }
+  const mtex = new THREE.CanvasTexture(mcv); mtex.colorSpace = THREE.SRGBColorSpace;
+  const pmat = new THREE.PointsMaterial({ size: M.size * 1.7, map: mtex, vertexColors: true, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+  own.push(pg, pmat, mtex); const pts = new THREE.Points(pg, pmat); pts.frustumCulled = false; pts.userData.fx = true; grp.add(pts);
   const base = pos.slice();
   R.root.add(grp);
   for (const l of keys) R.lamps.push(l);
