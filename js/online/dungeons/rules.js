@@ -15,7 +15,7 @@ export const DG = {
   lobbyR: 22,          // m: the gathering place round the NPC: everyone going in must stand within it
   graceS: 120,         // s: a member who dropped may come back into the instance this long after their last word
   idleFailS: 1800,     // s: an instance where nothing moved for this long fails (and is cleaned up)
-  maxLifeS: 7200,      // s: no instance lives longer than this
+  maxLifeS: 10800,      // s: no instance lives longer than this
   beatS: 10,           // s between a member's heartbeats (dungeon_beat)
   hitS: 1.5,           // s between a member's damage reports while the boss is fought
   hitMax: 1e8,         // the most damage one report may carry (the server refuses more: HIT_INVALID)
@@ -81,7 +81,7 @@ export const hpFactor = (d, n) => {
   const s = d?.hpSolo > 0 && d.hpSolo < 1 ? d.hpSolo : 1, k = Math.max(1, Math.min(DG.cap, Math.floor(+n || 1)));
   return Math.pow(s, 1 - (k - 1) / (DG.cap - 1));
 };
-export const bossHpFor = (d, n) => Math.max(1, Math.round((d?.hp || 0) * hpFactor(d, n)));
+export const bossHpFor = (d, n) => Math.max(1, Math.round((d?.hp || 0) * (d?.hpX > 0 ? d.hpX : 1) * hpFactor(d, n)));
 
 // ------------------------------------------------------------------ the boss's hit points on the server
 // the most damage one report may carry: what capMul x refDps could deal since the last report (at most 60 s), plus the
