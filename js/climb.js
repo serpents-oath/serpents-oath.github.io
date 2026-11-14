@@ -86,8 +86,8 @@ function ladderParts(P, x, z, dx, dz, y0, y1, o = {}) {
   const hw = o.hw ?? .25, sx = dz, sz = -dx, rope = o.rope || 0; // (sx, sz: across the ladder)
   const wood = o.wood || '#7a5532', rung = o.rung || '#8e6a40';
   if (rope === 2) { // one knotted rope
-    rod(P, [x, y0 + .15, z], [x, y1, z], .035, '#b39a6a', CYL4);
-    for (let y = y0 + .5; y < y1 - .3; y += .45) piece(P, new THREE.IcosahedronGeometry(.075, 0), '#9c8458', { x, y, z });
+    rod(P, [x, y0 + .15, z], [x, y1, z], .055, '#b39a6a', CYL4);
+    for (let y = y0 + .5; y < y1 - .3; y += .45) piece(P, new THREE.IcosahedronGeometry(.1, 0), '#9c8458', { x, y, z });
     return;
   }
   for (const s of [-1, 1]) rod(P, [x + sx * hw * s, y0 - .05, z + sz * hw * s], [x + sx * hw * s + dx * (rope ? 0 : .02), y1, z + sz * hw * s + dz * (rope ? 0 : .02)], rope ? .025 : .045, rope ? '#b39a6a' : wood, rope ? CYL4 : CYL);
@@ -331,7 +331,7 @@ function W_OK(g, x, z) {
 
 // one climb tree at q: the tree (the wild plane tree, larger), a ring perch round its trunk, the ladder (or rope) on the side
 // q.face looks away from, and the cloth
-const TREE = { kind: 'plane', s: 1.55, perchY: 4.6, r0: .75, r1: 1.75 };
+const TREE = { kind: 'plane', s: 2.1, perchY: 4.3, r0: .95, r1: 1.95 }; // (the crown's leaves start ~6.2 m up at this size: she stands under it)
 export function addClimbTree(g, q) {
   const C = g.climb, gy = T.heightAt(q.x, q.z), y1 = gy + TREE.perchY, rope = q.n % 3 === 2 ? 2 : 1; // (every third a knotted rope, the rest rope ladders)
   // the ladder hangs off the ring on the side toward the road: she faces the trunk (face) as she climbs
@@ -360,7 +360,7 @@ export function addClimbTree(g, q) {
     const geo = vegParts().merge(P), im = new THREE.InstancedMesh(geo, vegKit().natMat, 1);
     im.setMatrixAt(0, new THREE.Matrix4().makeTranslation(q.x, gy, q.z)); im.setColorAt(0, C.white); im.receiveShadow = true; im.castShadow = false; im.computeBoundingSphere();
     t.root.add(im);
-    return { root: t.root, colliders: [{ type: 'circle', x: q.x, z: q.z, r: .7, kind: 'climbtree' }], hl: im, dispose: () => geo.dispose() };
+    return { root: t.root, colliders: [{ type: 'circle', x: q.x, z: q.z, r: 1.1, kind: 'climbtree' }], hl: im, dispose: () => geo.dispose() };
   }, 170);
   return s;
 }

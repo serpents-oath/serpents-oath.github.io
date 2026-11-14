@@ -41,8 +41,23 @@ try {
   });
   await until(page, (id) => __g.climb.live.has(__g.climb.spots.find((s) => s.id === id)), sp.id, 60000);
   await sleep(1200);
+  await until(page, () => /Climb the/.test(document.getElementById('prompt')?.textContent || ''), null, 60000);
   let st = await state(page);
   ok('at the foot: the climb prompt', /Climb the (ladder|rope)/.test(st.prompt), st.prompt);
+  // cost (PERFORMANCE_RULES): draws in this view with the spot shown and hidden; the per-frame cost when nothing is climbed
+  const cost = await page.evaluate(async (id) => {
+    const g = __g, { TAP, perfArm } = await import('/js/perfhud.js'), f = g.world.features.find((q) => q.id === 'climb_' + id), root = f?.built?.root;
+    const frames = async (n) => { const a = []; const was = TAP.f; TAP.f = (ft, cpu, rnd, calls) => a.push(calls); perfArm(60000); const t = performance.now(); while (a.length < n && performance.now() - t < 60000) await new Promise((r) => setTimeout(r, 100)); TAP.f = was; return a.slice(1).reduce((x, y) => x + y, 0) / Math.max(1, a.length - 1); };
+    let meshes = 0; root.traverse((o) => { if (o.isMesh) meshes++; });
+    const A = [], B = []; for (let k = 0; k < 3; k++) { root.visible = true; A.push(await frames(4)); root.visible = false; B.push(await frames(4)); } root.visible = true;
+    const on = Math.min(...A), off = Math.min(...B);
+    const s0 = g.climb.spots.find((q) => q.id === id); s0.mesh.visible = false; const noExtras = await frames(4); s0.mesh.visible = true;
+    const sees = await import('/js/seethru.js').then((m) => m.seeThruCount?.()).catch(() => null);
+    const ctl = { move: { x: 0, y: 0 } }, p = g.player, n = 2000; let t = performance.now(); for (let i = 0; i < n; i++) g.climb.steer(1 / 60, ctl, p); const steer = (performance.now() - t) / n * 1000;
+    t = performance.now(); for (let i = 0; i < n; i++) g.world.resolve(p.pos, p.radius); const res = (performance.now() - t) / n * 1000;
+    return { meshes, A, B, noExtras, sees, drawsShown: on, drawsHidden: off, steerUs: +steer.toFixed(2), resolveUs: +res.toFixed(2) };
+  }, sp.id);
+  ok('cost: a climb tree adds at most 3 draws (view + shadow)', cost.drawsShown - cost.drawsHidden <= 3.01, cost);
   await press(page, ikey);
   await until(page, (y0) => !!__g.player.ladder && __g.player.pos.y > y0 + .5, sp.y0, 90000);
   st = await state(page);
