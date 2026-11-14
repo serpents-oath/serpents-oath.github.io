@@ -335,5 +335,7 @@ export class FolkSet {
   }
   visible(v) { for (const e of this.all) { e.im.visible = v && e.im.count > 0; if (e.hull) e.hull.visible = v && e.hull.count > 0; } }
   // (the per-town geometry shares the look's buffers with every other town: only the instances are let go)
-  dispose() { for (const e of this.all) { e.im.removeFromParent(); e.hull?.removeFromParent(); e.im.dispose(); } this.all = []; this.meshes.clear(); const A = ATS[this.pool]; if (A) A.users = Math.max(0, A.users - 1); }
+  // perf158: each figure mesh's own geometry (the baked figure's buffers, shared, and its own walk buffer) is let go too: the
+  // shared buffers taken off it first, so only what is its own (the walk buffer, three's binding of it) is freed
+  dispose() { for (const e of this.all) { e.im.removeFromParent(); e.hull?.removeFromParent(); e.im.dispose(); const geo = e.im.geometry; for (const a of Object.keys(geo.attributes)) if (a !== 'iWalk') geo.deleteAttribute(a); geo.setIndex(null); geo.dispose(); } this.all = []; this.meshes.clear(); const A = ATS[this.pool]; if (A) A.users = Math.max(0, A.users - 1); }
 }

@@ -170,6 +170,17 @@ void main(){
 
 // before and after each frame a renderer draws (rigbatch.js swaps the characters' merged parts in and out)
 export const renderHooks = { pre: [], post: [] };
+// perf145/perf158 (Roy 12.11: "sharp like the character select", 14.11: "the way the character looks in the inventory PREVIEW,
+// that is how the game should look"): HIRES. The game view is drawn at the screen's own device pixels, as the inventory
+// preview (preview.js hd) draws her, instead of a grid of 2 device px per game px scaled up: 4x MSAA on high, 2x on medium
+// (the low tier keeps the old grid: weak GPUs and phones), at most HIRES_CAP pixels (a 4K screen fits; a bigger one is
+// drawn a little under its pixels and scaled). The outlines keep the preview's widths (post line .9 css px, hull 1 px).
+// ?hires=0 turns it off (the old grid on every tier). R.cell = how many drawn px one old game pixel spans (night stars).
+export const HIRES = { on: !/[?&]hires=0\b/.test(location.search), cap: 8.4e6 };
+// perf145: the sun's shadow map is drawn every second frame (it was the biggest pixel cost and ~45% of the draw calls);
+// the frame between reads the last one (three keeps the shadow matrix of the map it drew, so the two always agree).
+// A light whose map is missing or was resized, or a new scene, is drawn at once. ?opt145=0 draws it every frame.
+export const SHADOW_EVERY = /[?&]opt145=0\b/.test(location.search) ? 1 : 2;
 export function createRenderer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: !!opts.alpha, premultipliedAlpha: false });
   renderer.setPixelRatio(1);
@@ -204,14 +215,19 @@ export function createRenderer(canvas, opts = {}) {
       camera.aspect = w / h; camera.updateProjectionMatrix(); return;
     }
     const W = window.innerWidth, H = window.innerHeight, S = Math.min(W, H), dpr = window.devicePixelRatio || 1;
-    let w, h;
+    let w, h, samples = 0; R.cell = 1;
     if (LOOK.px) {
       // round 33 (Roy: "LOOK.px is in css px, so on a sharp screen every pixel is 4x4"): the grid is counted in device px,
       // LOOK.px device px per game px, in whole steps (a step coarser only while the screen holds more game pixels than
       // the quality tier's budget, GFX.cap), so a phone or a retina laptop gets the same fine pixels as a plain monitor
       const dw = W * dpr, dh = H * dpr; let k = LOOK.px;
       while (k < 8 && (dw / k) * (dh / k) > GFX.cap) k++;
-      R.pxd = k; w = Math.max(160, Math.round(dw / k)); h = Math.max(160, Math.round(dh / k));
+      R.pxd = k; w = Math.max(160, Math.round(dw / k)); h = Math.max(160, Math.round(dh / k)); R.cell = 1; samples = 0;
+      if (HIRES.on && GFX.tier !== 'low') { // (HIRES, above: the screen's own pixels)
+        const s = Math.min(1, Math.sqrt(HIRES.cap / (dw * dh)));
+        w = Math.max(160, Math.floor(dw * s)); h = Math.max(160, Math.floor(dh * s)); R.pxd = 1 / s; R.cell = k * s; // (floored: never past the cap)
+        samples = GFX.tier === 'high' ? 4 : 2;
+      }
     } else {
       // the older looks (?look=base|a..e, previews only): their own grids, in css px
       const coarse = window.matchMedia?.('(pointer: coarse)').matches;
@@ -219,7 +235,11 @@ export function createRenderer(canvas, opts = {}) {
       w = Math.max(160, Math.round(W / scale)); h = Math.max(160, Math.round(H / scale));
       const cap = (LOOK.native ? 4.2e6 : 1.4e6) / (w * h); if (cap < 1) { w = Math.round(w * Math.sqrt(cap)); h = Math.round(h * Math.sqrt(cap)); }
     }
-    R.w = w; R.h = h; R.aspect = w / h;
+    R.w = w; R.h = h; R.aspect = w / h; R.screen = [Math.round(W * dpr), Math.round(H * dpr)]; R.dpr = dpr;
+    if (rt.samples !== samples) { rt.samples = samples; rt.dispose(); } // (MSAA on or off: three makes the target again)
+    R.samples = samples;
+    // the post outline at the preview's width (.9 css px) when drawn at the screen's pixels; the old grid keeps the look's own
+    post.uniforms.olw.value = R.cell === 1 ? LOOK.olw || 1 : Math.max(1, dpr * .9 * (w / (W * dpr)));
     renderer.setSize(w, h, false);
     rt.setSize(w, h);
     post.uniforms.res.value.set(w, h);
@@ -241,6 +261,25 @@ export function createRenderer(canvas, opts = {}) {
   // the draw distance for frames that were slow because the CPU was, which the thinner land hardly helps and costs looks.
   // Now it also reads how much of each frame the main thread was busy (R.cpuStart, set by the loop, to the end of the render
   // submit): only a frame mostly spent waiting, on the GPU, thins the land; a busy-CPU frame gives everything back at once)
+  // the shadow pass every SHADOW_EVERY frames (above): the main view only (the previews and portraits draw no shadows)
+  const sm = renderer.shadowMap, every = opts.fixed ? 1 : SHADOW_EVERY; let shN = 0, shScene = null, shLights = [], inR = false;
+  if (every > 1) sm.autoUpdate = false;
+  if (!opts.fixed) { // (innermost: the lights three would draw; what the F3 readout counts, perfhud.js)
+    const draw = sm.render;
+    sm.render = function (lights, ...a) {
+      if (!inR) return draw.call(this, lights, ...a); // (another renderer on the same WebGLRenderer: a portrait, the inventory preview)
+      shLights = lights;
+      if (sm.enabled && lights.length && (sm.autoUpdate || sm.needsUpdate)) { R.shadowDrawn++; let px = 0; for (const l of lights) if (l.castShadow && l.shadow) px += l.shadow.mapSize.x * l.shadow.mapSize.y * (l.isPointLight ? 6 : 1); R.shadowPx = px; }
+      return draw.call(this, lights, ...a);
+    };
+  }
+  const shadowDue = (scene) => {
+    if (scene !== shScene) { shScene = scene; return true; }
+    if (++shN >= every) return true;
+    for (const l of shLights) { const S = l.shadow; if (!S || !S.map || S.map.width !== S.mapSize.x || S.map.height !== S.mapSize.y) return true; }
+    return false;
+  };
+  R.shadowDrawn = 0; R.frames = 0; R.shadowPx = 0;
   let lastT = 0, winT = 0, winN = 0, winB = 0; const born = performance.now();
   const govern = !opts.fixed && !/[?&]fullres\b/.test(location.search);
   R.render = (scene) => {
@@ -256,12 +295,13 @@ export function createRenderer(canvas, opts = {}) {
       }
     }
     outlineMat.uniforms.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / R.h * (opts.outlinePx ?? LOOK.outlinePx);
-    R.scene = scene;
+    R.scene = scene; R.frames++;
+    if (every > 1 && sm.enabled) { const due = shadowDue(scene); if (due) shN = 0; sm.needsUpdate = due; }
     for (const f of renderHooks.pre) f(R);
     try {
       renderer.setRenderTarget(rt);
       if (opts.alpha) renderer.clear();
-      renderer.render(scene, camera);
+      inR = true; try { renderer.render(scene, camera); } finally { inR = false; }
     } finally { for (const f of renderHooks.post) f(R); }
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCam);

@@ -1,0 +1,263 @@
+// perf158 (Roy 14.11: "the FPS only gets worse from moment to moment ... 15-20 FPS in all kinds of places, especially in the MASTER
+// villages and in COMBAT"): the repeatable probe used before and after every change of the perf158 pass.
+// Headless Chromium draws with SwiftShader (software GL), so FPS here is never Roy's. What transfers is measured:
+//   loop      the game loop's own JS per frame (mean / p95 / max), split update vs render submit, and per system (wrapped updaters)
+//   draws     draw calls and triangles of the whole frame (view + sun shadow pass + post), the view / shadow split of one frame
+//   pixels    the drawn grid, MSAA samples, megapixels shaded per frame (view + post + shadow map on the frames it is drawn)
+//   scene     shadow casters (in the sun's box), point/spot lights live, skinned meshes, sprites/points, visible meshes,
+//             materials and programs, geometries / textures (renderer.info.memory)
+//   alloc     JS heap allocated per frame (the heap's rises), style / layout work per frame, DOM nodes and listeners (CDP)
+// Scenes (all BETA ONLINE, the in-page stand-in server, a fixed Math.random):
+//   vil_warrior vil_archer vil_rogue vil_mage   a master's village, standing at its hall (js/online/mastervil.js)
+//   city        Athens (online), standing in the agora at four o'clock
+//   fight15     an open field by Elaia, 15 monsters round her (x400 HP: they hold out), basic blows held and a skill every .45 s
+//   churn15     the same, plain HP: they fall and new ones spawn at once (every new rig built and batched)
+//   pq          the first party quest (rootbound), its hall awake
+//   soak        SOAK=<minutes>: zone changes, fights, the villages, the PQ in turn; every count at the start and the end
+//               (scene objects, geometries, textures, programs, DOM nodes, listeners, heap after GC, entity lists) = leaks
+//   PORT=9858 node tools/perf158.mjs [scene ...]        (default: vil_warrior fight15)
+//   TREE=<checkout>  measure that tree;  FRAMES=120 WARM=60;  W=640 H=360;  X='&hires=0' more query;  JSON=<file>;  PROF=1 top functions
+import { writeFile, readdir, readFile } from 'node:fs/promises';
+import { serve, ROOT, sleep } from '../tests/jobs_testkit.mjs';
+
+const PORT = +(process.env.PORT || 9858), FRAMES = +(process.env.FRAMES || 120), WARM = +(process.env.WARM || 60);
+const TREE = process.env.TREE || ROOT, PROF = !!process.env.PROF, X = process.env.X || '';
+const BASE = `play=1&nohow=1&nosave=1&gfx=high&fullres&god=1&lang=en&mouse=0&mode=online${X}`;
+const SCENES = {
+  vil_warrior: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=15`, vil: 'warrior' },
+  vil_archer: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=15`, vil: 'archer' },
+  vil_rogue: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=15`, vil: 'rogue' },
+  vil_mage: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=15`, vil: 'mage' },
+  city: { q: `${BASE}&lvl=20&story=ch2&place=athenai&hour=16` },
+  fight15: { q: `${BASE}&lvl=40&story=ch2&place=elaia&hour=11&dx=90&dz=60`, fight: 15 }, // (the 15 hold out: x400 HP, a long fight)
+  churn15: { q: `${BASE}&lvl=40&story=ch2&place=elaia&hour=11&dx=90&dz=60`, fight: 15, churn: true }, // (they fall and new ones come at once)
+  pq: { q: `${BASE}&lvl=25&story=ch2&place=elaia&hour=11`, pq: 'rootbound' },
+  soak: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=11`, soak: true },
+};
+const pick = process.argv.slice(2).length ? process.argv.slice(2) : ['vil_warrior', 'fight15'];
+const { chromium } = await import(process.env.PW_CORE || '/opt/node-tools/node_modules/playwright-core/index.mjs');
+const srv = await serve(TREE, PORT), browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium',
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'] });
+// the CPU time (not wall time: other work on the machine does not count) of every renderer main thread (CrRendererMain), ms
+const HZ = 100;
+async function rendererCpu() {
+  // (only this probe's own browser: renderers descended from this node process; their main thread is the one whose id is the pid)
+  const out = new Map(), ppid = new Map(), pids = (await readdir('/proc').catch(() => [])).filter((p) => /^\d+$/.test(p));
+  for (const pid of pids) { try { ppid.set(pid, (await readFile(`/proc/${pid}/stat`, 'utf8')).split(') ')[1].split(' ')[1]); } catch { /* gone */ } }
+  const mine = (pid) => { for (let p = pid, k = 0; p && p !== '0' && k < 12; p = ppid.get(p), k++) if (+p === process.pid) return true; return false; };
+  for (const pid of pids) {
+    if (!mine(pid)) continue;
+    let cmd = ''; try { cmd = await readFile(`/proc/${pid}/cmdline`, 'utf8'); } catch { continue; }
+    if (!cmd.includes('--type=renderer')) continue;
+    try { const f = (await readFile(`/proc/${pid}/task/${pid}/stat`, 'utf8')).split(') ')[1].split(' '); out.set(pid, (+f[11] + +f[12]) * 1000 / HZ); } catch { /* gone */ }
+  }
+  return out;
+}
+const cpuDelta = (a, b) => { let best = 0; for (const [k, v] of b) best = Math.max(best, v - (a.get(k) || 0)); return best; };
+const results = {}, T0 = Date.now(), log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...a);
+
+// the counts a leak shows in (run in the page)
+const COUNTS = async () => {
+  const g = __g, R = g.R, m = R.renderer.info.memory; let obj = 0, mesh = 0, lights = 0, sprites = 0;
+  g.scene.traverse((o) => { obj++; if (o.isMesh) mesh++; if (o.isLight) lights++; if (o.isSprite) sprites++; });
+  const len = (a) => (a ? (a.length ?? a.size ?? 0) : null);
+  return { obj, mesh, lights, sprites, geo: m.geometries, tex: m.textures, prog: R.renderer.info.programs?.length ?? 0, dom: document.getElementsByTagName('*').length,
+    enemies: len(g.enemies), updaters: len(g.updaters), waiters: len(g.waiters), interact: len(g.interactables), corpses: len(g.corpses?.list), floats: document.getElementById('floats')?.childElementCount ?? null,
+    heapMB: +((performance.memory?.usedJSHeapSize || 0) / 1048576).toFixed(1) };
+};
+
+for (const name of pick) {
+  const S = SCENES[name]; if (!S) { console.log('unknown scene', name); continue; }
+  const ctx = await browser.newContext({ viewport: { width: +(process.env.W || 640), height: +(process.env.H || 360) } });
+  await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (r) => r.abort());
+  await ctx.addInitScript(() => {
+    let s = 0x2545f491; Math.random = () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const raf = window.requestAnimationFrame.bind(window);
+    const B = window.__bench = { on: false, rows: [], cur: null, heap: 0 };
+    window.requestAnimationFrame = (cb) => cb.name !== 'loop' ? raf(cb) : raf((t) => {
+      const t0 = performance.now(); B.cur = { sec: {} };
+      const info = window.__g?.R?.renderer?.info; if (info) { info.autoReset = false; info.reset(); }
+      try { cb(t); } finally {
+        if (B.on) {
+          const h = performance.memory?.usedJSHeapSize || 0, alloc = B.heap && h > B.heap ? h - B.heap : 0; B.heap = h;
+          B.rows.push({ ms: performance.now() - t0, calls: info?.render.calls || 0, tris: info?.render.triangles || 0, alloc, sec: B.cur.sec });
+        } else B.heap = performance.memory?.usedJSHeapSize || 0;
+      }
+    });
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log('PAGEERROR', name, String(e.stack || e).slice(0, 300)));
+  const cdp = await ctx.newCDPSession(page);
+  await page.goto(`http://localhost:${PORT}/index.html?${S.q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
+  log(name, 'in play'); await sleep(1500);
+  await page.evaluate(() => { const g = __g; g.godmode = true; document.querySelector('#mounthelp [data-a=go]')?.click(); window.__fr = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); });
+  // sections of a frame: the game's own updaters wrapped (what they do is unchanged)
+  await page.evaluate(async () => {
+    const g = __g, B = __bench, E = await import('/js/entities.js');
+    const wrap = (o, k, label) => { if (!o || typeof o[k] !== 'function' || o[k].__b) return; const f = o[k]; const w = function (...a) { const t0 = performance.now(); try { return f.apply(this, a); } finally { const c = B.cur; if (c) c.sec[label] = (c.sec[label] || 0) + performance.now() - t0; } }; w.__b = true; o[k] = w; };
+    wrap(g.R, 'render', 'render');
+    wrap(E.Enemy.prototype, 'update', 'enemies'); wrap(E.Player.prototype, 'update', 'player'); if (E.Ally) wrap(E.Ally.prototype, 'update', 'allies');
+    wrap(g.roamers, 'update', 'roamers'); wrap(g.world.sky, 'update', 'sky'); wrap(g.world.water, 'update', 'water');
+    g.updaters.push({ fn: () => { for (const f of g.world.live) if (f.built) wrap(f.built, 'update', 'featureUpd'); } });
+    wrap(g.world, 'update', 'world'); wrap(g.world.chunks, 'update', 'chunks');
+    wrap(g.fx, 'update', 'fx'); wrap(g.cfx, 'update', 'cfx'); wrap(g.hitFx, 'update', 'hitfx'); wrap(g.skillFx, 'update', 'skillfx'); wrap(g.fx2d, 'update', 'fx2d');
+    wrap(g.proj, 'update', 'proj'); wrap(g.corpses, 'update', 'corpses'); wrap(g.map, 'drawMinimap', 'minimap'); wrap(g.poi, 'update', 'poi');
+    wrap(g, 'syncHud', 'hud'); wrap(g, 'rtFrame', 'online');
+    const { renderHooks } = await import('/js/render.js'); let t0 = 0;
+    renderHooks.pre.unshift(() => { t0 = performance.now(); }); renderHooks.pre.push(() => { const c = B.cur; if (c) c.sec.preHooks = (c.sec.preHooks || 0) + performance.now() - t0; t0 = performance.now(); });
+    renderHooks.post.unshift(() => { const c = B.cur; if (c) c.sec.draw = (c.sec.draw || 0) + performance.now() - t0; });
+  });
+  if (S.vil) {
+    const ok = await page.evaluate(async (job) => { const g = __g, v = g.masterVils?.[job]; if (!v) return false; await g.teleport(v.hall.x + 3, v.hall.z + 3); await __fr(150); return true; }, S.vil);
+    if (!ok) { console.log('no village', S.vil); await ctx.close(); continue; }
+  }
+  if (S.fight) {
+    await page.evaluate(([N, TOUGH]) => {
+      const g = __g, P = g.player, B = __bench; B.t = 0; B.k = 0;
+      if (g.spawner) g.spawner.update = () => {};
+      const kinds = ['wolf', 'boar', 'harpy', 'skeleton', 'satyr', 'cyclops', 'crab', 'scorpion', 'centaur', 'serpent'];
+      const o = { x: P.pos.x, z: P.pos.z }; let n = 0;
+      const one = () => { const i = n++, a = i * 2.39996, r = 3 + (i % 8) * 1.2; const e = g.spawnEnemy(kinds[i % kinds.length], o.x + Math.sin(a) * r, o.z + Math.cos(a) * r, { level: 34 }); e.wild = true; if (TOUGH) { e.maxHp *= 400; e.hp = e.maxHp; } return e; };
+      for (let i = 0; i < N; i++) one();
+      g.updaters.push({ fn: (dt) => {
+        const live = g.enemies.filter((e) => !e.dead).length; for (let i = live; i < N; i++) one();
+        if (g.hero) { g.hero.hp = g.hero.maxHp ?? g.hero.hp; g.hero.mp = g.hero.maxMp ?? g.hero.mp; for (const k in g.hero.cds) g.hero.cds[k] = 0; g.hero.gcd = 0; }
+        if ((B.t += dt) > .45) { B.t = 0; try { g.castFromSlot(B.k++ % 6); } catch { /* an empty slot */ } }
+      } });
+    }, [S.fight, !S.churn]);
+    await page.mouse.move(+(process.env.W || 640) / 2, +(process.env.H || 360) * .42); await page.keyboard.down('KeyJ');
+  }
+  if (S.pq) {
+    const st = await page.evaluate(async (id) => {
+      const g = __g; if (g.spawner) g.spawner.update = () => {};
+      const d = (await import('/js/online/dungeons/data.js')).DUNGEONS.find((x) => x.id === id), { PLACES } = await import('/js/terrain.js'), P = PLACES[d.near];
+      await g.teleport(P.x + 30, P.z + 30);
+      for (let i = 0; i < 600 && !g.dungeons.lobbies.list.find((L) => L.d.id === id)?.rig; i++) await __fr(1);
+      const L = g.dungeons.lobbies.list.find((x) => x.d.id === id), C = g.dungeons.lobbies.circleOf(L); await g.teleport(C.x, C.z); await __fr(30);
+      L.it.onUse(); return true;
+    }, S.pq);
+    await page.waitForSelector('#dg-info [data-a=enter]', { timeout: 60000 }); await page.click('#dg-info [data-a=enter]');
+    await page.waitForFunction(() => __g.world.realm?.kind === 'dungeon' && __g.dungeons.run && !__g.cutscene, null, { timeout: 300000 });
+    await page.evaluate(async () => { const r = __g.dungeons.run, s = r.spotOf(1); await __g.teleport(s.x, s.z - 2); });
+    await page.waitForFunction(() => __g.enemies.some((e) => e.dgRun === __g.dungeons.run.id && !e.dead), null, { timeout: 120000 }).catch(() => {});
+    await page.mouse.move(+(process.env.W || 640) / 2, +(process.env.H || 360) * .42); await page.keyboard.down('KeyJ');
+    void st;
+  }
+  if (S.soak) {
+    // the soak: SOAK minutes of zone changes and fights; every count before and after (a GC first, both times)
+    const mins = +(process.env.SOAK || 4);
+    await cdp.send('HeapProfiler.enable');
+    const counts = async () => { await cdp.send('HeapProfiler.collectGarbage'); await sleep(300); const c = await page.evaluate(COUNTS); const pm = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])); return { ...c, nodes: pm.Nodes, listeners: pm.JSEventListeners, docs: pm.Documents }; };
+    const legs = async () => page.evaluate(async () => {
+      const g = __g, { PLACES } = await import('/js/terrain.js');
+      const fight = async (n) => { const P = g.player.pos; for (let i = 0; i < n; i++) { const a = i * 2.4; const e = g.spawnEnemy(['wolf', 'boar', 'harpy', 'skeleton', 'satyr'][i % 5], P.x + Math.sin(a) * 4, P.z + Math.cos(a) * 4, { level: 30 }); e.wild = true; }
+        for (let k = 0; k < 8; k++) { try { g.castFromSlot(k % 6); } catch { /* */ } if (g.hero) { g.hero.mp = g.hero.maxMp ?? g.hero.mp; for (const c in g.hero.cds) g.hero.cds[c] = 0; g.hero.gcd = 0; } await __fr(8); }
+        for (const e of [...g.enemies]) if (!e.dead) e.damage?.(1e9, g.player.pos, {}); await __fr(40); };
+      for (const job of Object.keys(g.masterVils || {}).slice(0, +(window.__soakVils ?? 4))) { const v = g.masterVils[job]; await g.teleport(v.hall.x + 3, v.hall.z + 3); await __fr(40); await fight(8); }
+      for (const p of ['athenai', 'elaia', 'korinthos'].slice(0, +(window.__soakTowns ?? 3))) { const P = PLACES[p]; await g.teleport(P.x + 4, P.z + 4); await __fr(40); await fight(10); }
+    });
+    await page.evaluate(([v, t]) => { window.__soakVils = v; window.__soakTowns = t; }, [+(process.env.SOAKV || 4), +(process.env.SOAKT || 3)]);
+    if (process.env.PQSOAK !== '0') await page.evaluate(() => { if (__g.spawner) __g.spawner.update = () => {}; });
+    await legs(); // (one round first: what is built once and kept is not a leak)
+    if (process.env.LEAK) await page.evaluate(async () => { // LEAK=1: every geometry / texture the renderer takes up from here on, with where it was made
+      const THREE = await import('/js/three.module.min.js'), L = window.__leak = new Map(), stack = () => (new Error().stack || '').split('\n').slice(2).filter((l) => /\/js\//.test(l) && !/three\.|perf158/.test(l)).slice(0, 4).map((l) => l.replace(/.*\/js\//, '').replace(/\)$/, '')).join(' < ');
+      const sa = THREE.BufferGeometry.prototype.setAttribute; THREE.BufferGeometry.prototype.setAttribute = function (n, a) { if (!this.__st) this.__st = stack(); return sa.call(this, n, a); };
+      const ae = THREE.EventDispatcher.prototype.addEventListener;
+      THREE.EventDispatcher.prototype.addEventListener = function (type, fn) {
+        if (type === 'dispose' && (this.isBufferGeometry || this.isTexture) && !L.has(this)) { L.set(this, this.isTexture ? 'tex ' + (this.name || this.image?.constructor?.name || '?') + ' ' + (this.image?.width || '') + 'x' + (this.image?.height || '') + ' @ ' + stack() : 'geo ' + (this.__st || '? @ ' + stack())); ae.call(this, 'dispose', () => L.delete(this)); }
+        return ae.call(this, type, fn);
+      };
+    });
+    const c0 = await counts(), t0 = Date.now(); let rounds = 0;
+    const diff = (a, b) => Object.keys(b).filter((k) => a[k] !== b[k]).map((k) => `${k} ${a[k]}->${b[k]}`).join('  ');
+    let c1 = c0;
+    log('soak start', JSON.stringify(c0));
+    while (Date.now() - t0 < mins * 60000 && rounds < +(process.env.ROUNDS || 1e9)) { await legs(); rounds++; c1 = await counts(); log('soak round', rounds, diff(c0, c1)); }
+    results[name] = { rounds, start: c0, end: c1 };
+    if (process.env.LEAK) console.log('leak (taken up, not disposed, not in the scene):\n' + await page.evaluate(() => {
+      const live = new Set(); __g.scene.traverse((o) => { if (o.geometry) live.add(o.geometry); for (const m of [].concat(o.material || [])) for (const k in m) if (m[k]?.isTexture) live.add(m[k]); });
+      const by = new Map(); for (const [o, w] of window.__leak) if (!live.has(o)) by.set(w, (by.get(w) || 0) + 1);
+      return [...by].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([w, n]) => `  ${String(n).padStart(5)}  ${w}`).join('\n');
+    }));
+    console.log(`\n== soak  ${rounds} rounds in ${mins} min`);
+    for (const k of Object.keys(c1)) if (c0[k] !== c1[k]) console.log(`  ${k.padEnd(10)} ${String(c0[k]).padStart(8)} -> ${c1[k]}`);
+    await ctx.close(); continue;
+  }
+  const frames = (n) => page.waitForFunction((n) => __bench.rows.length >= n, n, { timeout: 900000, polling: 250 });
+  await page.evaluate(() => { __bench.on = true; __bench.rows = []; });
+  await frames(WARM); log(name, 'warm');
+  await page.evaluate(() => { __bench.rows = []; });
+  await cdp.send('Performance.enable');
+  const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+  const c0 = await rendererCpu(), n0 = await page.evaluate(() => __bench.rows.length);
+  await frames(FRAMES); const c1 = await rendererCpu(), n1 = await page.evaluate(() => __bench.rows.length); log(name, 'measured');
+  const cpuMs = +(cpuDelta(c0, c1) / Math.max(1, n1 - n0)).toFixed(1);
+  const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+  const rows = await page.evaluate((n) => __bench.rows.slice(0, n), FRAMES);
+  // one frame's census: view vs shadow draws, by owner; shadow casters, lights, skinned meshes, programs
+  const census = await page.evaluate(async () => {
+    const T = await import('/js/three.module.min.js'), g = __g, R = g.R, ren = R.renderer;
+    const all = []; g.scene.traverse((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) all.push(o); });
+    const rows = []; for (const o of all) { o.__ob = o.onBeforeRender; o.__os = o.onBeforeShadow; o.onBeforeRender = function (...x) { rows.push([0, this]); return this.__ob?.apply(this, x); }; o.onBeforeShadow = function (...x) { rows.push([1, this]); return this.__os?.apply(this, x); }; }
+    const sm = ren.shadowMap, au = sm.autoUpdate; sm.autoUpdate = true; // (one frame with the shadow pass in it)
+    try { R.render(g.scene); } finally { sm.autoUpdate = au; for (const o of all) { o.onBeforeRender = o.__ob; o.onBeforeShadow = o.__os; delete o.__ob; delete o.__os; } }
+    const enemyRoots = new Map(g.enemies.map((e) => [e.rig?.root, 'enemy'])); if (g.player?.rig) enemyRoots.set(g.player.rig.root, 'player');
+    const top = (o) => { for (let p = o; p; p = p.parent) { if (enemyRoots.has(p)) return enemyRoots.get(p); if (p.parent === g.scene || !p.parent) return (p.name || p.type).replace(/_\d+$/, '') + (p.userData?.kind ? ':' + p.userData.kind : ''); } return '?'; };
+    const by = {}; let view = 0, shadow = 0; const mats = new Set(), skinned = new Set(), shCasters = new Set();
+    for (const [sh, o] of rows) { if (sh) { shadow++; shCasters.add(o); } else { view++; const m = o.material; (Array.isArray(m) ? m : [m]).forEach((x) => x && mats.add(x)); if (o.isSkinnedMesh) skinned.add(o); } const k = (sh ? 'S ' : 'V ') + top(o); by[k] = (by[k] || 0) + 1; }
+    let pl = 0, plOn = 0, spot = 0; g.scene.traverseVisible((o) => { if (o.isPointLight) { pl++; if (o.intensity > 0) plOn++; } if (o.isSpotLight) spot++; });
+    const sun = g.world.sky?.sun;
+    return { view, shadow, mats: mats.size, skinned: skinned.size, shadowCasters: shCasters.size, pointLights: pl, pointLightsOn: plOn, spot, programs: ren.info.programs?.length ?? 0,
+      geo: ren.info.memory.geometries, tex: ren.info.memory.textures, grid: `${R.w}x${R.h}`, samples: R.samples || 0, shadowMap: sun ? sun.shadow.mapSize.x : 0,
+      every: (await import('/js/render.js')).SHADOW_EVERY ?? 1, drawnPx: R.w * R.h,
+      by: Object.entries(by).sort((x, y) => y[1] - x[1]).slice(0, 16) };
+  });
+  const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1), f = (v) => +v.toFixed(2);
+  const ms = rows.map((r) => r.ms), secs = {};
+  for (const r of rows) for (const k in r.sec) secs[k] = (secs[k] || 0) + r.sec[k];
+  for (const k in secs) secs[k] = f(secs[k] / rows.length);
+  const d = (k) => (m1[k] || 0) - (m0[k] || 0);
+  const shadedMP = (2 * census.drawnPx + (census.shadowMap ** 2) / census.every) / 1e6;
+  const out = {
+    frames: rows.length, cpuMs, loopMs: f(mean(ms)), p95: f(q(ms, .95)), max: f(Math.max(...ms)), update: f(mean(ms) - (secs.render || 0)), render: secs.render,
+    calls: Math.round(mean(rows.map((r) => r.calls))), tris: Math.round(mean(rows.map((r) => r.tris))), allocKB: f(mean(rows.map((r) => r.alloc)) / 1024),
+    styleMs: f(d('RecalcStyleDuration') * 1000 / rows.length), layoutMs: f(d('LayoutDuration') * 1000 / rows.length), layouts: f(d('LayoutCount') / rows.length),
+    nodes: m1.Nodes, listeners: m1.JSEventListeners, shadedMP: f(shadedMP), sections: secs, census,
+  };
+  results[name] = out;
+  console.log(`\n== ${name}  (${TREE === ROOT ? 'this tree' : TREE})`);
+  console.log(`main-thread CPU ${cpuMs} ms/frame (thread CPU time, not wall)`);
+  console.log(`loop ${out.loopMs} ms (p95 ${out.p95}, max ${out.max})  update ${out.update}  render ${out.render}  | calls ${out.calls} (one frame: view ${census.view} + shadow ${census.shadow})  tris ${out.tris}`);
+  console.log(`pixels grid ${census.grid} AA${census.samples}, shadow ${census.shadowMap}^2 every ${census.every}: ${out.shadedMP} MP/frame | casters ${census.shadowCasters} lights ${census.pointLights} (${census.pointLightsOn} on) spot ${census.spot} skinned ${census.skinned} mats ${census.mats} prog ${census.programs} geo ${census.geo} tex ${census.tex}`);
+  console.log(`alloc ${out.allocKB} KB/frame  style ${out.styleMs} ms  layout ${out.layoutMs} ms (${out.layouts}/f)  DOM ${out.nodes} nodes ${out.listeners} listeners`);
+  console.log('sections', JSON.stringify(secs));
+  console.log('draws by owner', census.by.map(([k, n]) => `${k}:${n}`).join('  '));
+  if (PROF) {
+    await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start');
+    await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+    await page.evaluate(() => { __bench.rows = []; }); await frames(+(process.env.PFRAMES || 60));
+    const { profile } = await cdp.send('Profiler.stop'); const heap = (await cdp.send('HeapProfiler.stopSampling')).profile, pf = await page.evaluate(() => __bench.rows.length);
+    { const al = new Map(); let at = 0; const wk = (n, path) => { const fr = n.callFrame, k = `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`, p2 = /\/js\//.test(fr.url) && !/three\./.test(fr.url) ? k : path; if (n.selfSize) { al.set(p2 + ' <- ' + k, (al.get(p2 + ' <- ' + k) || 0) + n.selfSize); at += n.selfSize; } for (const c of n.children || []) wk(c, p2); }; wk(heap.head, '?');
+      console.log(`alloc sampled ${(at / 1024 / pf).toFixed(1)} KB/frame, by (nearest game function <- allocating function):`); for (const [k, b] of [...al].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.ATOP || 25))) console.log(`  ${(b / 1024 / pf).toFixed(1).padStart(7)}  ${k}`); }
+    const self = new Map(), byId = new Map(profile.nodes.map((n) => [n.id, n])), dts = profile.timeDeltas; let tot = 0; const cnt = new Map();
+    for (let i = 0; i < profile.samples.length; i++) { cnt.set(profile.samples[i], (cnt.get(profile.samples[i]) || 0) + (dts[i] || 0)); tot += dts[i] || 0; }
+    for (const [id, us] of cnt) { const n = byId.get(id), fr = n.callFrame, key = `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`; self.set(key, (self.get(key) || 0) + us); }
+    const topF = [...self].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 25));
+    const idle = self.get('(idle) :0') || 0, gcT = self.get('(garbage collector) :0') || 0;
+    out.busyMs = +((tot - idle) / 1000 / pf).toFixed(2); out.gcMs = +(gcT / 1000 / pf).toFixed(2);
+    console.log(`busy (profile, not idle) ${out.busyMs} ms/frame, GC ${out.gcMs} ms/frame over ${pf} frames`);
+    console.log('profile (self %):'); for (const [k, us] of topF) console.log(`  ${(us / tot * 100).toFixed(1).padStart(5)}  ${k}`);
+    // inclusive time of the game's own functions (a function on the stack twice counts once)
+    const inc = new Map(), kids = new Map(profile.nodes.map((n) => [n.id, n.children || []]));
+    const keyOf = (n) => { const fr = n.callFrame; return `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`; };
+    const walk = (id, onStack) => { const n = byId.get(id), k = keyOf(n), own = !onStack.has(k) && /\/js\//.test(n.callFrame.url) && !/three\./.test(n.callFrame.url); let t = cnt.get(id) || 0; const st = own ? new Set(onStack).add(k) : onStack; for (const c of kids.get(id)) t += walk(c, st); if (own) inc.set(k, (inc.get(k) || 0) + t); return t; };
+    walk(profile.nodes[0].id, new Set());
+    console.log('inclusive (game code, %):'); for (const [k, us] of [...inc].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 25))) console.log(`  ${(us / tot * 100).toFixed(1).padStart(5)}  ${k}`);
+  }
+  if (process.env.EVAL) console.log('eval', JSON.stringify(await page.evaluate(`(async () => { ${process.env.EVAL} })()`)));
+  await ctx.close();
+}
+if (process.env.JSON) await writeFile(process.env.JSON, JSON.stringify(results, null, 1));
+await browser.close(); srv.close();
