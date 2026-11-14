@@ -105,3 +105,9 @@ More in `ENGINE.md`.
   online-backend-engineer, ui-ux-techart, qa-release-engineer. Use the fewest that help; the lead integrates and verifies.
 - Live dashboard: opens on session start (http://127.0.0.1, see `Documentation/STUDIO_DASHBOARD.md`). Set milestones
   with `node .claude/studio-dashboard/update-state.js milestone "<task>" <phase> [pct]`; percentages are estimates.
+
+## Performance (binding, Roy 14.11)
+Target 160 FPS on Roy's PC (6.2 ms per frame on the main thread; the game is CPU-bound, not GPU-bound). Before building
+anything that draws or runs every frame, read and follow `Documentation/PERFORMANCE_RULES.md` (budgets: <= 100 draw calls
+per view, no per-frame allocations, nothing static in the per-frame graph, measure before/after and write the numbers in
+the ledger).
