@@ -136,8 +136,10 @@ function makeMan(a) {
     const cu = C.turn(tcyl(r.torso, .266, .228, .52, LEA_D, 0, .32, 0, 10, C.kx('linen', LEA_D))); cu.scale.z = .76; // (down over the tunic's top: no gap at the waist)
     C.hem(r, GOLD, .565, .26, .76, .03);
     for (const [A, sx] of [[r.armL, -1], [r.armR, 1]]) { // leather shoulder guards with a gold rim, where hers are steel
-      const pd = ball(A, .118, LEA, sx * .01, .01, 0, 1, C.kx('strap', LEA)); pd.scale.set(1, .82, .95); pd.rotation.z = -sx * .5;
-      C.turn(tcyl(A, .1, .1, .025, GOLD, 0, -.06, 0, 10, C.kx('trim', GOLD, { noShadow: true })));
+      const pv = pivot(A, 0, 0, 0); // (look160: their own pivot, so they hide under body armour as hers do: the armour's pauldrons sit closer)
+      const pd = ball(pv, .118, LEA, sx * .01, .01, 0, 1, C.kx('strap', LEA)); pd.scale.set(1, .82, .95); pd.rotation.z = -sx * .5;
+      const rim = C.turn(tcyl(pv, .1, .1, .025, GOLD, 0, -.06, 0, 10, C.kx('trim', GOLD, { noShadow: true })));
+      (r.underArmour ||= []).push(pd, rim);
     }
     for (const sx of [-1, 1]) { box(r.torso, .07, .035, .3, LEA, sx * .16, .6, 0, C.kx('strap', LEA)); ball(r.torso, .024, STEEL, sx * .16, .6, .15, 0, C.kx('gem', STEEL, { noShadow: true })); }
     C.belt(r, LEA, .09, STEEL, .08, .235);

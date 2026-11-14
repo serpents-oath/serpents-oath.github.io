@@ -1,0 +1,89 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>look160 sheet</title>
+<style>body{margin:0;background:#e8dcbc;font:11px monospace}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="out"></canvas>
+<script type="module">
+// look160 (Roy 14.11: "make all the clothes a bit slimmer, less bombastic"): a contact sheet of a job's armour sets worn by
+// both bodies (tests/look160_slim.mjs drives it).
+//   ?job=warrior|archer|rogue|mage  &mode=views (front / side / back of each body) | poses (idle, run, attack, roll, sit, ride)
+//   &up=2 (pixel scale)
+import * as THREE from '../js/three.module.min.js';
+import * as W from '../js/weapons.js';
+import '../js/rpg.js';
+import * as C from '../js/catalog.js';
+import { createRenderer } from '../js/render.js';
+import { heroOf, settle } from '../js/online/heroes.js';
+import { animateRig } from '../js/models.js';
+import { registerStaffItems } from '../js/online/staffitems.js';
+import { installRogueGear } from '../js/online/jobs/rogue_gear.js';
+import { installMageItems } from '../js/online/jobs/mage_items.js';
+const Q = new URLSearchParams(location.search), job = Q.get('job') || 'warrior', mode = Q.get('mode') || 'views', UP = +(Q.get('up') || 2);
+registerStaffItems(); try { installRogueGear({}); } catch (e) { console.warn(e); } try { installMageItems({}); } catch (e) { console.warn(e); }
+// the archer's set (online/jobs/archer.js addScythian): the hunt's cut in its palette
+{
+  const pal = { m: '#8a3a2a', mL: '#c06a4a', mD: '#4e1e14', a: '#e0b040', aL: '#ffe08a', c: '#3a5a6a', l: '#2a1a12', g: '#ffd24a' };
+  if (!C.SET_BY.scythian) { const S = { ...C.SET_BY.hunt, id: 'scythian', lvl: 30, pal, job: 'archer' }; C.SETS.push(S); C.SET_BY.scythian = S; }
+  const A = W.KIT.ARM_KITS?.hunt;
+  for (const cat of ['helmet', 'body', 'boots']) {
+    const id = 'set_scythian_' + cat; if (C.BASES[id]) continue;
+    C.BASES[id] = { id, kind: 'set', setId: 'scythian', cat, lvl: 30, max: 79, family: null, name: { en: id, he: id }, desc: { en: '', he: '' }, quality: 1, tilt: {}, job: 'archer' };
+    C.BASE_IDS.push(id);
+    if (A) W.KIT.GEAR_BUILD[id] = cat === 'helmet' ? (h) => A(pal).helmet(h) : cat === 'body' ? (t, b) => A(pal).body(t, b) : (t, b) => A(pal).boots(t, b);
+    C.resolve(id);
+  }
+}
+const set = (s, lv) => ({ head: C.makeId(`set_${s}_helmet`, lv), body: C.makeId(`set_${s}_body`, lv), feet: C.makeId(`set_${s}_boots`, lv) });
+const sa = (h, b, f) => ({ head: C.makeId('sa_' + h), body: C.makeId('sa_' + b), feet: C.makeId('sa_' + f) });
+const ROWS = {
+  warrior: [['war dress (under armour)', { body: null, war: true }], ['hunt 1', set('hunt', 1)], ['cyclops 15', set('cyclops', 15)], ['sparta 45', set('sparta', 45)], ['olympian 90', set('olympian', 90)], ['titans 180', set('titans', 180)], ['chaos 300', set('chaos', 300)], ['boar cap / linothorax / sandals', sa('boar_cap', 'ford_linothorax', 'goatherd_sandals')]],
+  archer: [['leather outfit', { outfit: 'leather' }], ['scythian 30', set('scythian', 30)], ['argive 30', set('argive', 30)], ['artemis 130', set('artemis', 130)], ['helios 150', set('helios', 150)], ['zeus 210', set('zeus', 210)], ['myrmidon / ladon / courier', sa('myrmidon_crest', 'scales_ladon', 'courier_greaves')]],
+  rogue: [['dark outfit', { outfit: 'dark' }], ['nightthief 40', set('nightthief', 40)], ['delphi 70', set('delphi', 70)], ['dawn 60', set('dawn', 60)], ['styx 165', set('styx', 165)], ['nemesis 230', set('nemesis', 230)], ['hyperion / nyx / atalanta', sa('visage_hyperion', 'mantle_nyx', 'strides_atalanta')]],
+  mage: [['white outfit', { outfit: 'home' }], ['hecate 45', set('hecate_robes', 45)], ['asclepius 45', set('asclepius_vestments', 45)], ['tide 110', set('tide', 110)], ['athena 200', set('athena', 200)], ['tartarus 250', set('tartarus', 250)], ['seraph (staff)', { head: 'sa_staff_halo', body: 'sa_staff_robe', feet: 'sa_staff_sandals' }], ['erinyes / atlas / soulguide', sa('crown_erinyes', 'atlas_burden', 'soulguide_treads')]],
+  extra: [['boar cap / linothorax / sandals', sa('boar_cap', 'ford_linothorax', 'goatherd_sandals')], ['myrmidon / ladon / courier', sa('myrmidon_crest', 'scales_ladon', 'courier_greaves')], ['hyperion / nyx / atalanta', sa('visage_hyperion', 'mantle_nyx', 'strides_atalanta')], ['erinyes / atlas / soulguide', sa('crown_erinyes', 'atlas_burden', 'soulguide_treads')]],
+}[job];
+const OUTF = { home: { f: 'f_white_dress', m: 'm_white_chiton' }, leather: { f: 'f_leather_dress', m: 'm_leather_chiton' }, dark: { f: 'f_dark_dress', m: 'm_dark_chiton' } };
+const look = (body, outfit = 'dark') => ({ body, hair: body === 'f' ? 'f_braids' : 'm_crop', skin: 'skin_2', outfit: OUTF[outfit][body], eyes: 'round', eye_color: 'blue', weapon: 'sword' });
+const VIEWS = [['front', 0], ['side', Math.PI / 2], ['back', Math.PI]];
+const POSES = [['idle', { moving: false, calm: true }], ['run', { moving: true, run: true }, .27], ['attack', { attackT: .45 }], ['roll', { roll: .4 }], ['sit', { sit: true }], ['ride', { ride: true }]];
+const cols = mode === 'poses' ? POSES.length * 2 : VIEWS.length * 2, TW = 84, TH = 150, lab = 14, cw = TW * UP, ch = TH * UP + lab, LW = 120;
+const out = document.getElementById('out'); out.width = LW + cols * cw; out.height = ROWS.length * ch + 16;
+const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.fillStyle = '#e8dcbc'; o.fillRect(0, 0, out.width, out.height);
+const cv = document.createElement('canvas');
+const R = createRenderer(cv, { fixed: [TW, TH], alpha: true, fov: 8, outlinePx: 1 }); R.post.uniforms.vig.value = 0;
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight('#fff4e0', '#5a4a6a', 1.35));
+const key = new THREE.DirectionalLight('#fff0d8', 2.0); key.position.set(-3, 8, 6); scene.add(key);
+const rim = new THREE.DirectionalLight('#b8ccff', .8); rim.position.set(4, -1, -4); scene.add(rim);
+o.fillStyle = '#2a1a10'; o.font = '11px monospace'; o.textAlign = 'center';
+const heads = mode === 'poses' ? POSES.map((p) => p[0]) : VIEWS.map((v) => v[0]);
+for (let c = 0; c < cols; c++) o.fillText((c < cols / 2 ? 'F ' : 'M ') + heads[c % heads.length], LW + c * cw + cw / 2, 12);
+for (let i = 0; i < ROWS.length; i++) {
+  const [name, G] = ROWS[i];
+  o.textAlign = 'left'; o.fillText(name, 4, 16 + i * ch + ch / 2); o.textAlign = 'center';
+  for (const [bi, body] of ['f', 'm'].entries()) {
+    const n = mode === 'poses' ? POSES.length : VIEWS.length;
+    for (let k = 0; k < n; k++) {
+      let r;
+      try {
+        const gear = G.outfit ? {} : { head: G.head || null, body: G.body || null, feet: G.feet || null };
+        r = heroOf({ appearance: look(body, G.outfit || 'dark'), gear: G.outfit ? undefined : gear, weapon: W.FISTS });
+        if (G.war) { const { setDress } = await import('../js/models.js'); setDress(r, 'war'); }
+      } catch (e) { console.warn(name, e); continue; }
+      r.phase = 0; scene.add(r.root);
+      if (mode === 'poses') {
+        const [, st, ry] = POSES[k]; const s = { ...st };
+        for (let f = 0; f < 50; f++) { if (s.roll !== undefined) s.roll = Math.min(.4, f / 50 * .4); if (st.attackT !== undefined) s.attackT = Math.min(.45, f / 40 * .45); animateRig(r, 1 / 60, s); }
+        r.root.rotation.y = ry ?? .55;
+      } else { settle(r, 40); r.root.rotation.y = VIEWS[k][1]; }
+      scene.updateMatrixWorld(true);
+      const cam = R.camera, cy = .99, dist = 1.12 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+      cam.position.set(0, cy + .12, dist); cam.lookAt(0, cy, 0);
+      R.render(scene);
+      scene.remove(r.root);
+      const x = LW + (bi * n + k) * cw, y = 16 + i * ch;
+      o.drawImage(cv, 0, 0, TW, TH, x, y, cw, TH * UP);
+    }
+  }
+}
+window.__done = true;
+</script></body></html>
