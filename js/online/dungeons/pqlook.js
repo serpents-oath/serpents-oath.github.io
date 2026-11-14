@@ -179,7 +179,7 @@ const GROVE = {
   fern(G, x, z, s, TH, R0) { const c = [TH.leaf2 || '#5e9a3a', '#6aaa40', TH.leaf || '#3e7a2e']; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + R0(); const f = cone(G, .14 * s, .9 * s, c[i % 3], x + Math.sin(a) * .25 * s, .4 * s, z + Math.cos(a) * .25 * s, 4); f.rotation.set(Math.cos(a) * .9, a, -Math.sin(a) * .9); } },
   bush(G, x, z, s, TH, R0) { const c = [TH.leaf || '#3e7a2e', '#4a8a34', TH.leaf2 || '#5e9a3a']; for (let i = 0; i < 3; i++) ball(G, (.55 + R0() * .3) * s, c[i], x + (R0() - .5) * s, (.4 + R0() * .3) * s, z + (R0() - .5) * s, 1); },
   boulder(G, x, z, s, TH, R0) { const b = ball(G, .8 * s, mix(TH.rock || '#8a8a6e', '#6a6a58', R0() * .5), x, .3 * s, z, 0); b.scale.set(1.3, .75, 1.05); b.rotation.y = R0() * 3; const m = ball(G, .62 * s, TH.moss || '#5a8a3a', x, .72 * s, z, 0); m.scale.set(1.25, .35, 1); },
-  mushroom(G, x, z, s, glow, col) { tcyl(G, .06 * s, .08 * s, .35 * s, '#e8e0c8', x, .17 * s, z, 5); cone(G, .2 * s, .16 * s, col, x, .4 * s, z, 6); glow.gem(x, .42 * s, z, .1 * s, col, .5); },
+  mushroom(G, x, z, s, glow, col) { tcyl(G, .06 * s, .08 * s, .35 * s, '#e8e0c8', x, .17 * s, z, 5); ball(G, .2 * s, col, x, .38 * s, z, 1).scale.y = .55; glow.gem(x, .42 * s, z, .1 * s, col, .5); }, // (pqlook165: a round cap, not a six-sided one)
 };
 
 // the other quests' pieces (rubble, chains, coral, bones, crystal)
@@ -206,7 +206,7 @@ export function dressRealm(g, d, R) {
       }
       // the floor: tufts and pebbles, a few mushrooms with a faint glow, fallen logs in the big rooms
       const area = isA ? Math.PI * Rm.r * Rm.r : Rm.w * Rm.len, n = Math.round(area / 9);
-      for (let i = 0; i < n; i++) { const p = inner(Rm, R0, 1.2); if (!free(p.x, p.z)) continue; if (R0() < .7) { for (let j = 0; j < 3; j++) cone(stat, .05, rnd(.25, .45), [TH.leaf2, '#7aa048', TH.moss][j], p.x + rnd(-.2, .2), .15, p.z + rnd(-.2, .2), 3).rotation.z = rnd(-.4, .4); } else { const w = rnd(.15, .3), l = rnd(.15, .3), b = ball(stat, (w + l) / 3, mix(TH.rock, '#6a6a58', R0()), p.x, .04, p.z, 0); b.scale.y = .45; b.rotation.y = R0() * 3; } } // (pqlook165: round pebbles, not little square tiles)
+      for (let i = 0; i < n; i++) { const p = inner(Rm, R0, 1.2); if (!free(p.x, p.z)) continue; if (R0() < .7) { for (let j = 0; j < 3; j++) cone(stat, .05, rnd(.25, .45), [TH.leaf2, '#7aa048', TH.moss][j], p.x + rnd(-.2, .2), .15, p.z + rnd(-.2, .2), 3).rotation.z = rnd(-.4, .4); } else { const w = rnd(.15, .3), l = rnd(.15, .3), b = ball(stat, (w + l) / 3, dark(mix(mix(TH.rock, '#6a6a58', R0()), TH.moss || '#5a8a3a', .45), .5), p.x, -.02, p.z, 1); b.scale.y = .3; b.rotation.y = R0() * 3; } } // (pqlook165: round pebbles, not little square tiles)
       for (let i = 0; i < (isA ? 10 : 4); i++) { const p = inner(Rm, R0, isA ? 3 : 1.4); if (free(p.x, p.z)) GROVE.mushroom(stat, p.x, p.z, rnd(.8, 1.4), glow, ['#c8f070', '#ffd060', '#a0e0ff'][i % 3]); }
       // light: a warm key light per room
       if (Rm.kind === 'gate') { // the mushroom ring at dusk: the ring glows violet, fireflies thicker

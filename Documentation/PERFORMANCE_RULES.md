@@ -3,6 +3,12 @@
 Roy, 14.11: "Don't stop until we get above 160 FPS on my hardware... and write yourself an MD so you remember how to
 design things from now on WITH the optimisation, so we don't have to go through all this again."
 
+**Status: first version, written before the target was reached.** The target and the measured facts below come from
+Roy's own benchmark runs. The per-part budgets, the 100-draw ceiling and the ten rules are working assumptions (standard
+practice for this engine), not yet proven on this game. The file is final only when Roy measures 160 FPS on his PC;
+until then every rule that a measurement does not support is corrected or removed, and what actually worked is added
+with its numbers.
+
 This file is binding for every change to the game (art, world, monsters, UI, skills, online). Read it before building
 anything that runs or draws every frame. If a task cannot meet a budget, stop and say so before merging.
 
@@ -63,5 +69,19 @@ upload burst or synchronous readback during play).
 ## How to measure
 - Roy's PC: Ctrl+Shift+F9 at the spot, send the text. Standard spots: Athens, a master village, the monster field
   outside it standing still for 90 s, a fight there.
-- Here: `tools/perf158.mjs` scenes (fight15, city, vil_warrior, pq, spikes) with `PROF=cpu`, `AB=<other checkout>`,
+- Here: `tools/perf158.mjs` scenes (fight15, city, vil_warrior, pq, spikes; field = Roy's calm spot after 100 s, herd = it
+  with 12 animals in view; `GFX=high|medium|low`, default high) with `PROF=cpu`, `AB=<other checkout>` (`XB=&opt166=0`),
   soak with `LEAK=1`; `tools/perf164_tree.mjs` for call trees.
+
+## Rendering patterns of this codebase (perfmd166, learned the hard way)
+- **Every rig goes through the rig batch.** `batchRig(rig)` (rigbatch.js) merges a character's still parts per bone: a
+  monster drops from ~60-150 draws to ~3. `animateRig` calls it for people; anything animated another way must call it
+  itself (monsters with `T.animate`: entities.js; critters: mastervil.js, spawner.js Animal). A rig left out draws every
+  part plus its shadow: 12 field animals were 630 extra draws.
+- **Every rig that can leave the view sets `root.userData.rbCull`** (radius of what hangs on it, m). The batch hides it
+  for the draw when neither the camera nor the sun's shadow box sees it, and skips its matrices.
+- **Find who adds what:** wrap `g.scene.add` with a stack trace for a minute of play (perfmd166 trace); count nodes and
+  draws by owner (benchmark DRAWS / NODES lines, `tools/perf158.mjs` "draws by owner"). Growth over time while standing
+  still means something is being added and never merged or removed.
+- **The development machine understates draw costs:** SwiftShader does a draw's work in its GPU process. Roy's PC pays
+  ~35-45 µs of main-thread render submit per draw. Judge draw savings by the draw count, not by the CPU ms measured here.

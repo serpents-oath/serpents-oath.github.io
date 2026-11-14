@@ -10,6 +10,7 @@ import { L } from '../text.js';
 import { t, LANG, NAMES } from '../i18n.js';
 import { makeTrader } from '../cast.js';
 import { animateRig, box } from '../models.js';
+import { seenDt } from '../opt167.js';
 import { gameWindow, putIcon, onlineCss } from './inspect.js';
 import { tradeable, applyTrade } from './trade.js';
 import { tradeRoom, TAB_NAME } from '../satchel.js';
@@ -274,7 +275,7 @@ export function installBanker(g, bank, { sfx = () => {} } = {}) {
     if (!B.rig || d > 90) return;
     B.pos.y = g.world.ground(B.x, B.z); B.rig.root.position.copy(B.pos);
     const want2 = d < 7 ? Math.atan2(pl.x - B.x, pl.z - B.z) : B.ry; let da = want2 - B.rig.root.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); B.rig.root.rotation.y += da * Math.min(1, dt * 3);
-    B.st.talk = g.ui?.speaker === 'banker'; animateRig(B.rig, dt, B.st);
+    B.st.talk = g.ui?.speaker === 'banker'; const ad = seenDt(B.rig, dt, B.x, B.pos.y, B.z, 3, B.st.talk); if (ad) animateRig(B.rig, ad, B.st); // logic167: out of view and shadow, the pose is held (opt167.js)
   } });
   g.banker = B; (g.talkFolk ||= new Set()).add(B); // (hover.js)
   return B;

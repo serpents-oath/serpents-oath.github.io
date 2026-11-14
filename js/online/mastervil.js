@@ -31,6 +31,8 @@ import * as THREE from '../three.module.min.js';
 import * as T from '../terrain.js';
 import * as PR from '../props.js';
 import { animateRig, box, cyl, tcyl, ball, cone } from '../models.js';
+import { OPT167 } from '../opt167.js';
+import { viewSees } from '../viewcull.js';
 import { animateCritter, makeDog, makeGoat, makeSheep, makeChicken } from '../bestiary.js';
 import { makeGuard, makeVillager, makeAthena, makeArtemis, makeHecate } from '../cast.js';
 import { PEOPLE, makeDummy, recolor } from './jobcast.js';
@@ -42,6 +44,7 @@ import { L } from '../text.js';
 import { installMasterAreas, talkHere, masterArena } from './masterarea.js';
 import { dummyOf } from './jobplaces.js';
 import { houseExterior } from './masterhouse.js';
+import { OPT166 } from '../render.js';
 
 const TAU = Math.PI * 2, PI = Math.PI, VIEW = PI / 4; // the game camera's yaw: a concept is laid out in screen terms (+x right, +z toward the camera)
 const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
@@ -275,6 +278,7 @@ export function kit(g, h) {
           for (const q of rigs) {
             if (q.frozen) continue;
             const dq = f0 && q.f ? Math.hypot(f0.x - q.f.x, f0.z - q.f.z) : 0, ring = RIG_RING.find((e) => dq <= e[0]); if (!ring) { q.acc = 0; continue; }
+            if (OPT167.on && q.f && !q.st?.talk && !viewSees(q.f.x, q.f.y + 1.5, q.f.z, 3)) { q.acc = Math.min(q.acc + dt, .25); continue; } // logic167: out of view and shadow, the pose is held (opt167.js)
             if ((frameN + q.i) % ring[1]) { q.acc += dt; continue; }
             const dr = dt + q.acc; q.acc = 0;
             if (q.critter) { animateCritter(q.r, dr, { moving: false }); continue; } animateRig(q.r, dr, q.st); if (q.pose) q.pose(q.r, tt);
@@ -696,13 +700,18 @@ function trainDummy(g, K, h, job) {
   const [lx, lz, ry] = DUMMY[job] || [], kind = h.dummy?.[2] || DUMMY_KIND[job]; if (lx == null) return null;
   try {
     const dum = makeDummy(kind), dg = K.grp(lx, lz, ry, { dyn: true }); dg.add(dum.root);
-    const w = K.W(lx, lz), D = dummyOf(g, h, dum, dg); D.pos.set(w.x, K.gy(lx, lz), w.z); D.facing = ry + VIEW;
+    const w = K.W(lx, lz), D = dummyOf(g, h, dum, dg); DUMMY_GRP.set(D, dg); D.pos.set(w.x, K.gy(lx, lz), w.z); D.facing = ry + VIEW;
     K.cols.push({ type: 'circle', x: w.x, z: w.z, r: .35 }); return D;
   } catch (e) { console.warn('mastervil dummy', e); return null; }
 }
+// perfmd166 (soak, tools/perf158.mjs LEAK=1: "tex CanvasTexture 256x64 @ jobplaces.js dummyOf < mastervil.js trainDummy", one
+// per visit for good): the DPS sign's canvas texture and sprite material are made for this village alone (freeVillage
+// frees geometries only), so they are let go with it; ?opt166=0 keeps them as before
+const DUMMY_GRP = new WeakMap(); // (trainDummy: the dummy -> its group, which holds its DPS sign)
 function withDummy(g, b, D) {
   if (!D) return b; const up = b.update, dis = b.dispose;
-  return { ...b, update: (dt, t0) => { up?.(dt, t0); D.tick(dt); }, dispose: () => { dis?.(); const i = g.dummies?.indexOf(D); if (i >= 0) g.dummies.splice(i, 1); } };
+  return { ...b, update: (dt, t0) => { up?.(dt, t0); D.tick(dt); }, dispose: () => { dis?.(); const i = g.dummies?.indexOf(D); if (i >= 0) g.dummies.splice(i, 1);
+    const grp = DUMMY_GRP.get(D); if (OPT166.on && grp) grp.traverse((o) => { if (o.isSprite && o.material?.map?.isCanvasTexture) { o.material.map.dispose(); o.material.dispose(); } }); } };
 }
 // each village's touch of its own grade while the camera is on it (post: saturation, contrast, exposure), eased in and out;
 // the nearest one wins (all four can be built). mood (round 5, Roy: the wizard's village "a bit darker in general, including
