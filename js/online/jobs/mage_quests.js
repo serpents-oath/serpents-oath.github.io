@@ -39,7 +39,7 @@ import { animateRig } from '../../models.js';
 import { makeVillager } from '../../cast.js';
 // (bosscaves.js is loaded on install, online only: a static import here would load it in the campaign too)
 let BC = null;
-import { Shops } from '../../shops.js';
+import { Shops, markLevelReq } from '../../shops.js';
 import { catPrice } from '../../skillcat.js';
 import { resolve } from '../../catalog.js';
 import { drachmaPrice } from '../../drops.js';
@@ -596,9 +596,10 @@ export function installMageQuests(g, { ui } = {}) {
         for (const id of MI.stock(lv, path)) {
           const x = resolve(id); if (!x || seen.has(id)) continue; seen.add(id);
           const o = { key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity || 'common', slot: x.slot, price: [{ id: 'drachma', n: drachmaPrice(itemLevel(x), { gear: true, grade: gradeIndex(x.rarity) }), name: ITEMS.drachma.name, icon: iconFor('drachma') }], owned: H.gearOwned.includes(id) || H.weapons?.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? L(`החל מרמה ${x.minLevel}`, `From level ${x.minLevel}`) : null, set: x.setId || BASES_SET(id) };
-          o.can = o.price.every((c) => H.count(c.id) >= c.n) && (H.noLocks || o.min <= H.level);
+          o.can = o.price.every((c) => H.count(c.id) >= c.n); // (shop174, Roy 14.11: sold above her level too, marked)
           out.push(o);
         }
+        markLevelReq(H, out);
       }
       return out;
     };

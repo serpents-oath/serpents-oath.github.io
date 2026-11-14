@@ -32,7 +32,7 @@ import { runStd } from '../../skillstd.js';
 import { addCast } from '../../skills.js';
 import { skillBase } from '../../rpg.js';
 import { SETS, SET_BY, SET_PASSIVES, BASES, BASE_IDS, resolve, makeId, setCounts } from '../../catalog.js';
-import { Shops } from '../../shops.js';
+import { Shops, markLevelReq } from '../../shops.js';
 import { drachmaPrice } from '../../drops.js';
 import { gradeIndex } from '../../progress.js';
 import { losClear, tierOf } from '../../skillcore.js';
@@ -1079,8 +1079,9 @@ function wrapStock(stock0) {
         const weapon = b.endsWith('_bow');
         out.push({ key: (weapon ? 'w:' : 'g:') + id, id, kind: weapon ? 'weapon' : 'gear', name: d.name, desc: d.desc, icon: iconFor(id), rarity: d.rarity || 'common', style: d.style, slot: d.slot,
           price: [{ id: 'drachma', n: drachmaPrice(itemLevel(d), { gear: !weapon, grade: gradeIndex(d.rarity) }), name: ITEMS.drachma.name, icon: iconFor('drachma') }], owned: weapon ? H.weapons.includes(id) : H.gearOwned.includes(id), min: SCY.lvl,
-          note: SCY.lvl > H.level ? L(`החל מרמה ${SCY.lvl}`, `From level ${SCY.lvl}`) : L('סט עור סקיתי', 'Scythian Leather set'), can: (SCY.lvl <= H.level || H.noLocks) && H.count('drachma') >= drachmaPrice(itemLevel(d), { gear: !weapon, grade: gradeIndex(d.rarity) }) });
+          note: SCY.lvl > H.level ? L(`החל מרמה ${SCY.lvl}`, `From level ${SCY.lvl}`) : L('סט עור סקיתי', 'Scythian Leather set'), can: H.count('drachma') >= drachmaPrice(itemLevel(d), { gear: !weapon, grade: gradeIndex(d.rarity) }) });
       }
+      markLevelReq(H, out); // (shop174, Roy 14.11: sold above her level too, marked)
     }
     return out;
   };

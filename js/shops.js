@@ -50,6 +50,19 @@ const relic = (n) => ({ id: 'relic', n, name: ITEMS.relic.name, icon: iconFor('r
 // the two smiths both buy the hunt
 export const BUYS_HUNT = new Set(['weaponsmith', 'armourer']);
 const BOUGHT_UNFIT = (x) => ({ he: `קנית: ${x.he ?? x.en}. שימי לב, הוא לא מתאים לך:`, en: `Bought: ${x.en}. Note, it is not for you:`, es: `Comprado: ${x.es ?? x.en}. Ojo, no es para ti:` });
+// shop174 (Roy 14.11: "no reason people can't buy ITEMS not for their level ... everything can be bought"): a weapon or a piece
+// of gear above her level is sold; its row says "Requires level N" (wearing it still waits for the level: rpg.js canWield /
+// canWear), and so does a line as she buys it. markLevelReq also serves the halls' shops (online/jobshops.js)
+export const REQ_LINE = (n) => L(`דורש רמה ${n}`, `Requires level ${n}`, `Requiere nivel ${n}`);
+const BOUGHT_LOW = (x, n) => ({ he: `קנית: ${x.he ?? x.en}. אפשר ללבוש מרמה ${n}.`, en: `Bought: ${x.en}. It can be worn from level ${n}.`, es: `Comprado: ${x.es ?? x.en}. Se puede llevar desde el nivel ${n}.` });
+export function markLevelReq(H, out) {
+  for (const o of out) {
+    if ((o.kind !== 'weapon' && o.kind !== 'gear') || o.tut || !((o.min || 1) > H.level)) continue;
+    o.lowLv = o.min;
+    if (!o.note || o.note.en === `From level ${o.min}`) o.note = REQ_LINE(o.min);
+  }
+  return out;
+}
 const escH = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const HUNT_KEEP = new Set(['epic', 'legendary']); // a trophy of these rarities is never sold with the hunt (the shop dock's sell-all)
 const SAVE_SOON_MS = 1200; // the sale window's save, this long after the last sale (sellItems soon)
@@ -322,9 +335,11 @@ export class Shops {
     // Roy 27.10 (#4, "it took his money and didn't give him the hat"): a weapon or a piece of gear above her level was sold to her
     // (only skills waited for the level), and then sat locked in the satchel, never on her. Now it waits like a skill does
     // (the "From level N" note says when); noLocks: the MAX code (cheats.js)
-    const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (!o.gate && o.kind !== 'skill' && o.kind !== 'weapon' && o.kind !== 'gear');
+    // shop174 (Roy 14.11): weapons and gear are sold whatever her level (markLevelReq marks them); skills and the draughts' tiers keep their level
+    const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (!o.gate && o.kind !== 'skill');
     for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o) && !(o.needs || []).some((r) => !H.skills.includes(r));
     for (const o of out) fixOfferName(o);
+    markLevelReq(H, out);
     this.qtyOffers(out);
     // the opening's shopping: what she came for heads the list, marked, and the rest waits (her purse is exactly enough)
     const T = tutOf(g, npc);
@@ -334,9 +349,10 @@ export class Shops {
       for (const o of mine) o.can = !o.owned && H.count('drachma') >= TUT_PRICE[o.tut];
       const rest = out.filter((o) => !mine.some((m) => m.id === o.id)); // (the temple's own Charge isn't listed twice)
       for (const o of rest) { o.can = false; delete o.qmax; o.note = L('לא עכשיו: קודם מה שבאת לקנות', 'Not now: first, what you came for'); }
-      return [...mine, ...rest];
+      return [...mine, ...rest].filter((o) => !(o.kind === 'skill' && o.owned)); // (shop174: a skill bought is not listed)
     }
-    return out;
+    // shop174 (Roy 14.11: "after you buy a SKILL in a shop it disappears"): a skill she already knows is not listed
+    return out.filter((o) => !(o.kind === 'skill' && o.owned));
   }
   // Roy 08.11 (quantity): a stackable item bought for drachmas alone can be bought in a number. qmax: the most she can take now (her
   // coins, the satchel's room for it, 999); 1 or absent: one at a time (a weapon, a piece, a skill, a horse, a tutorial offer)
@@ -381,6 +397,7 @@ export class Shops {
     // Roy 05.11: a piece that is not for her (online: jobs.js fitNote, on the offer as `unfit`) is still sold, and says so as
     // she buys it, over the shop (the offer's own line said it before she clicked)
     if (o.unfit) { const ttl = BOUGHT_UNFIT(o.name); g.ui.toast?.(`<b>${escH(t(ttl))}</b> ${escH(t(o.unfit))}`, 6500, 'centre'); }
+    else if (o.lowLv) g.ui.toast?.(`<b>${escH(t(BOUGHT_LOW(o.name, o.lowLv)))}</b>`, 5000, 'centre'); // shop174: bought above her level
     this.saveNow();
     return this.state(npc);
   }

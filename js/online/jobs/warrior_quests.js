@@ -22,7 +22,7 @@ import { t } from '../../i18n.js';
 import { ITEMS, SKILLS, iconFor, itemLevel } from '../../weapons.js';
 import { addQuests } from '../../quests.js';
 import { Enemy } from '../../entities.js';
-import { Shops } from '../../shops.js';
+import { Shops, markLevelReq } from '../../shops.js';
 import { TEMPLE_PRICE } from '../../skillcat.js';
 import { BASES, BASE_IDS, makeId, resolve } from '../../catalog.js';
 import { drachmaPrice } from '../../drops.js';
@@ -360,9 +360,10 @@ export function installWarriorQuests(g, { ui } = {}) {
           const d = BASES[b]; if (!d.setId || !HEAVY_SETS.includes(d.setId) || !ARMOUR.has(d.cat) || d.lvl > lv + 5 || d.max < lv - 10) continue;
           const id = makeId(b, Math.max(d.lvl, Math.min(d.max, lv)), 0), x = resolve(id); if (!x || seen.has(id)) continue; seen.add(id);
           const o = { key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity || 'common', slot: x.slot, price: [{ id: 'drachma', n: drachmaPrice(itemLevel(x), { gear: true, grade: gradeIndex(x.rarity) }), name: ITEMS.drachma.name, icon: iconFor('drachma') }], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? L(`החל מרמה ${x.minLevel}`, `From level ${x.minLevel}`) : null, set: d.setId };
-          o.can = o.price.every((c) => H.count(c.id) >= c.n) && (H.noLocks || o.min <= H.level);
+          o.can = o.price.every((c) => H.count(c.id) >= c.n); // (shop174, Roy 14.11: sold above her level too, marked)
           out.push(o);
         }
+        markLevelReq(H, out);
       }
       return out;
     };

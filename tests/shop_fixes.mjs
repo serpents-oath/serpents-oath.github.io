@@ -39,7 +39,8 @@ async function run(online) {
 
   // ---- #4: nothing above her level is sold; what is bought for an empty place goes on; "Buy another" asks first
   let r = await page.evaluate(() => { const st = __g.shops.state(_arm); return st.offers.filter((o) => o.kind === 'gear').map((o) => ({ id: o.id, min: o.min, can: o.can })); });
-  ok(`#4 ${tag}: at level 1 the armourer's level-4+ pieces cannot be bought (from level N)`, r.length && r.filter((o) => o.min > 1).every((o) => !o.can), r);
+  // (shop174, Roy 14.11 "everything can be bought": they are sold now, marked "Requires level N"; wearing still waits: tests/shop174.mjs)
+  ok(`#4 ${tag}: at level 1 the armourer's level-4+ pieces can be bought (shop174), marked`, r.length && r.filter((o) => o.min > 1).every((o) => o.can), r);
   r = await page.evaluate(() => {
     const g = __g, H = g.hero; H.level = 6; H.exp = 0;
     const st = g.shops.state(_arm), cap = st.offers.find((o) => o.id === 'sa_boar_cap');

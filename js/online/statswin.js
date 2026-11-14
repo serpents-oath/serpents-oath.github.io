@@ -308,6 +308,13 @@ html[lang="he"] #statswin .sdet h4 { font-size: 11.5px; letter-spacing: 0; }
 #statswin .srow > .ab { grid-column: 1; grid-row: 1 / span 2; } #statswin .srow > .nm { grid-column: 2; grid-row: 1; } #statswin .srow > .ef { grid-column: 2; grid-row: 2; } #statswin .srow > .val { grid-column: 3; grid-row: 1 / span 2; } #statswin .srow > .btns { grid-column: 4; grid-row: 1 / span 2; }
 #statswin .nm, #statswin .ef { line-height: 1.2; }
 #statswin .sbtn.go { margin-inline-start: auto; }
+/* shop174 (Roy 14.11: "highlight POWER in the STATS in another colour, so it shows"): the Power line (now, the preview, the
+   details) in ember orange with a soft glow, on a faint band of its own; every other line as it was */
+#statswin .pl[data-l="power"] { margin: 1px -5px; padding: 0 5px; border-radius: 6px; color: #ffb36b; background: linear-gradient(90deg, rgba(255, 112, 48, .2), rgba(255, 112, 48, .05)); box-shadow: inset 0 0 0 1px rgba(255, 140, 70, .45); text-shadow: 0 0 8px rgba(255, 110, 40, .55); }
+#statswin .pl[data-l="power"] b, #statswin .pl[data-l="power"] b.to { color: #ffd08a; text-shadow: 0 0 8px rgba(255, 120, 40, .7), 0 1px 0 #000; }
+#statswin .dr[data-d="power"] { margin: 0 -5px; padding: 3px 5px; border-radius: 6px; border-top-color: transparent; background: linear-gradient(90deg, rgba(255, 112, 48, .2), rgba(255, 112, 48, .05)); box-shadow: inset 0 0 0 1px rgba(255, 140, 70, .45); }
+#statswin .dr[data-d="power"] .dn { color: #ffb36b; text-shadow: 0 0 8px rgba(255, 110, 40, .55); }
+#statswin .dr[data-d="power"] .dv { color: #ffd08a; text-shadow: 0 0 8px rgba(255, 120, 40, .7), 0 1px 0 #000; }
 `;
   document.head.appendChild(s);
 }
