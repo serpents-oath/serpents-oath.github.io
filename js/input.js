@@ -41,7 +41,9 @@ const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') 
 // keys (the shops and scrolls) still lets her walk away.
 const WIN_SEL = '.overlay, .win, .kbov, [role="dialog"], [role="alertdialog"]';
 const WIN_KEYS = /^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Space|Enter|NumpadEnter|Delete|Backspace)$/;
-export const windowKey = (e) => WIN_KEYS.test(e.code || '') && !!e.target?.closest?.(WIN_SEL);
+// an arrow key bound to walking, pressed on the world map: it walks her, the map does not swallow it
+const mapWalkKey = (e) => /^Arrow/.test(e.code || '') && /^(up|down|left|right)$/.test(keys.actionOf(e.code) || '') && !!e.target?.closest?.('#worldmap');
+export const windowKey = (e) => WIN_KEYS.test(e.code || '') && !!e.target?.closest?.(WIN_SEL) && !mapWalkKey(e);
 export const moveKey = (e) => !WIN_KEYS.test(e.code || '') && /^(up|down|left|right|sprint)$/.test(keys.actionOf(e.code) || '');
 
 export function initInput(canvas) {

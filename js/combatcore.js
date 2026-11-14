@@ -51,6 +51,22 @@ export class HitLedger {
   // forget events of instances older than keepFrom (called when a move ends; bounded memory)
   prune(keepFromInst) { for (const k of this.m.keys()) if (Math.floor(k / 16) < keepFromInst) this.m.delete(k); }
 }
+// a ground effect's ticks (skillcore.js strike, opts.tick): each (tick, target) lands once, and a target is not hit again by the
+// same cast (tick >> 8) sooner than `gap` seconds after its last hit
+export class AoeLedger {
+  constructor() { this.ev = new Map(); this.last = new Map(); }
+  hit(tick, target, now, gap = 0) {
+    let s = this.ev.get(tick);
+    if (!s) this.ev.set(tick, (s = new Set()));
+    if (s.has(target)) return false;
+    const cast = tick >> 8;
+    let m = this.last.get(cast);
+    if (!m) this.last.set(cast, (m = new Map()));
+    const t = m.get(target);
+    if (gap > 0 && t != null && now - t < gap - 1e-6) return false;
+    s.add(target); m.set(target, now); return true;
+  }
+}
 
 // ---------------------------------------------------------------- the profile of one damage event
 // M: the STYLE move; i: its event index; st: the style; dir: the keys' sweep direction through h (models.js sweepOf, -1..1);

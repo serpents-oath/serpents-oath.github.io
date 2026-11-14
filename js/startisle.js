@@ -117,14 +117,35 @@ export function spawnOf() {
 }
 // the arrival in the main world: Elaia's harbour, on the quay by its dock (terrain.js settlePlace: PLACES.elaia.dock), a few
 // metres inland from the water, facing the town
+// a quay spot on the beach: dry, not paved, off the decks and roads, outside the town's ground, out a little from the
+// town's edge (ARRIVE_EDGE) and within ARRIVE_SHORE of the sea
+const ARRIVE_EDGE = 12, ARRIVE_ROAD = 8, ARRIVE_SHORE = [2, 4];
 export function arrivalOf() {
   if (cache.has('arrive')) return cache.get('arrive');
   const E = T.PLACES.elaia; if (!E || E.x == null) return null;
   const D = E.dock || { x: E.x, z: E.z };
-  let at = null;
-  for (let k = 0; k < 60 && !at; k++) {
-    const f = k / 60, x = D.x + (E.x - D.x) * f, z = D.z + (E.z - D.z) * f;
-    if (T.coastDist(x, z) > 7 && dry(x, z) != null) at = { x, z };
+  const beach = (x, z) => { const h = T.heightAt(x, z), sd = T.coastDist(x, z); return h > .3 && T.waterAt(x, z, h, sd) == null && T.biomeAt(x, z, h, 0, sd) === T.B.BEACH ? { h, sd } : null; };
+  const offRoad = (d) => d == null || d >= ARRIVE_ROAD;
+  const clear = (x, z) => T.paveAt(x, z) < -ARRIVE_ROAD && T.deckAt(x, z) == null && offRoad(T.roadAt(x, z)) && T.townGroundAt(x, z) <= 0;
+  let at = null, best = Infinity;
+  for (let k = 0; k < 240; k++) {
+    const a = k / 240 * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a);
+    let edge = null;
+    for (let d = 20; d < 260; d += 1) if (T.townGroundAt(E.x + ux * d, E.z + uz * d) <= 0) { edge = d; break; }
+    if (edge != null) for (let d = edge + ARRIVE_EDGE; d < edge + 160; d += 1.5) {
+      const x = E.x + ux * d, z = E.z + uz * d, b = beach(x, z);
+      if (!b || b.sd > ARRIVE_SHORE[1]) continue;
+      if (b.sd < ARRIVE_SHORE[0]) break;
+      let ok = clear(x, z);
+      for (let i = 0; i < 8 && ok; i++) {
+        const r = i / 8 * Math.PI * 2, x2 = x + Math.cos(r) * 3, z2 = z + Math.sin(r) * 3, b2 = beach(x2, z2);
+        ok = !!b2 && Math.abs(b2.h - b.h) < .35 && clear(x2, z2);
+      }
+      if (!ok) continue;
+      const dd = Math.hypot(x - D.x, z - D.z);
+      if (dd < best) { best = dd; at = { x, z }; }
+      break;
+    }
   }
   at ||= { x: E.x, z: E.z };
   const out = { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10, facing: Math.atan2(E.x - at.x, E.z - at.z), dock: { x: D.x, z: D.z } };

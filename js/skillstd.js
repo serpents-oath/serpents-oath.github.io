@@ -32,7 +32,7 @@ export function runStd(c, H = {}) {
     for (const h of hits) {
       if ((e.tgt === 'dash' && h.phase === 'path') || (e.tgt === 'leap' && h.phase === 'land')) continue;
       const n = Math.max(1, h.n | 0), shared = h.once === 'cast' ? c.set('cast:' + hits.indexOf(h)) : null;
-      c.pulses(h.at, n, h.every || 0, n > 1 ? 'tick' : 'hit', (i) => resolveHit(c, h, i, shared, h === lastRegular && i === n - 1));
+      c.pulses(h.at, n, h.every || 0, n > 1 ? 'tick' : 'hit', (i) => resolveHit(c, h, i, shared, h === lastRegular && i === n - 1, null, n > 1 ? tickOf(c, h, i) : null));
       last = Math.max(last, h.at + (n - 1) * (h.every || 0));
     }
   }
@@ -72,8 +72,10 @@ const condHolds = (c, h) => {
   if (h.cond === 'full') return c.flags.full ?? (c.flags.full = c.hooks.full ? !!c.hooks.full(c) : true);
   return true;
 };
+// a multi-pulse hit's pulse i as a ground tick (skillcore.js strike: tick / gap / at, combatcore.js AoeLedger)
+export const tickOf = (c, h, i) => ({ tick: (c.e.hits || []).indexOf(h) * 256 + i, gap: (h.every || 0) * .5, at: (h.at || 0) + i * (h.every || 0) });
 // one hit spec's pulse i: find the foes, strike each once (per pulse or per cast), then statuses and control
-export function resolveHit(c, h, i, shared, carriesDot, forced) {
+export function resolveHit(c, h, i, shared, carriesDot, forced, tk = null) {
   const e = c.e, core = c.core;
   if (!condHolds(c, h)) return [];
   let foes;
@@ -85,7 +87,7 @@ export function resolveHit(c, h, i, shared, carriesDot, forced) {
   foes.forEach((f, idx) => {
     let beu = h.beu * (h.falloff ? (1 - h.falloff) ** idx : 1);
     if (h.bonusDebuffed && (core.statusOn(f).length || f.slowT > 0 || f.marked > c.g.time)) beu *= 1 + h.bonusDebuffed;
-    if (core.strike(c, f, beu, { set, phase: h.phase, from: ctr, heavy: !!h.heavy })) struck.push(f);
+    if (core.strike(c, f, beu, { set, phase: h.phase, from: ctr, heavy: !!h.heavy, tick: tk?.tick, gap: tk?.gap, at: tk?.at })) struck.push(f);
   });
   if (!c.primary && struck.length) c.primary = struck[0];
   if (e.heal?.leech && struck.length) { const p = c.p, mx = c.g.hero?.maxHp || 100, cap = mx * (e.heal.cap || .1); c.leech = c.leech || 0; const add = Math.min(cap - c.leech, struck.length * h.beu * c.k * 6 * e.heal.leech); if (add > 0) { c.leech += add; p.hp = Math.min(mx, p.hp + add); } }

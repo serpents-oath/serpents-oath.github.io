@@ -163,8 +163,8 @@ export function applyPose(r, st, pose, times, t, o = {}) {
   const U = r._undo ||= []; for (const n of BONES) { const b = r[n]; if (b && !U.some((e) => e[0] === b)) U.push([b, b.quaternion.clone(), b.position.clone()]); }
   const style = o.style || st?.style || 'blade', seated = !!(o.seated || st?.ride || st?.sit), walking = !!st?.skill?.walk; // (as skillPose: seated, or walking through it, the legs stay the game's)
   const bow = !!r._bowS && !r._stowed, two = style === 'twohand' || style === 'polearm' || style === 'greatbow', dual = style === 'dual';
-  const T = r.torso;
-  T.rotation.x += s.p; T.rotation.y += s.y; T.rotation.z += s.r;
+  const T = r.torso, mir = bow && r._bowL ? -1 : 1; // (a bow in the left hand: the torso's twist and lean mirrored)
+  T.rotation.x += s.p; T.rotation.y += s.y * mir; T.rotation.z += s.r * mir;
   if (r.head) r.head.rotation.x += s.hd;
   if (!seated) {
     if (r.body && !walking) { r.body.rotation.y += s.b; r.body.position.y += s.j; }

@@ -915,8 +915,8 @@ function goldThread(st, to) {
 // round 22: first-time hints go through the tip UI when it is there (once per key; Settings can turn tips off), else a toast
 const hint = (S, key, text, ms) => { const ui = window.__g?.ui; return ui?.tip ? ui.tip(key, text) : S.toast(text, ms); };
 function combatToast(S) {
-  if (S.isTouch()) hint(S, 'combat', L('<b>מכה</b> לתקיפה (3 ברצף = קומבו) · <b>מגן</b> חוסם · <b>גלגול</b> מתחמק', '<b>ATK</b> hits (3 = combo). <b>SHIELD</b> blocks. <b>ROLL</b> dodges.'), 7000);
-  else hint(S, 'combat', L(`קליק שמאלי מכה (3 ברצף = קומבו) · קליק ימני חוסם · ${kb('Space')} גלגול`, `Left click strikes (3 = combo). Right click blocks. ${kb('Space')} rolls.`), 7000);
+  if (S.isTouch()) hint(S, 'combat', L('<b>מכה</b> לתקיפה · <b>מגן</b> חוסם · <b>גלגול</b> מתחמק', '<b>ATK</b> hits. <b>SHIELD</b> blocks. <b>ROLL</b> dodges.'), 7000);
+  else hint(S, 'combat', L(`קליק שמאלי מכה · קליק ימני חוסם · ${kb('Space')} גלגול`, `Left click strikes. Right click blocks. ${kb('Space')} rolls.`), 7000);
 }
 
 // round 23 (Roy): the first look at V and Rain is the two of them busy in their yard. Rain mends a tear in his net on the
@@ -1680,7 +1680,7 @@ export class Story {
     S.setCutscene(false);
     S.objective(L('היכנסי הביתה', 'Go into the house'));
     const door = ST.refs.door || off(ST.house, ST.sea, 3.4);
-    await S.interact({ x: door.x, z: door.z }, L('להיכנס הביתה', 'Go inside'), 3.4, 1.6);
+    await S.interact({ x: door.x, z: door.z }, L('להיכנס הביתה', 'Go inside'), 3.4, 1.6, undefined, { door: true });
     S.objective(null);
     S.setCutscene(true);
     await S.fade(1, .8);

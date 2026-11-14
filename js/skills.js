@@ -167,7 +167,7 @@ export function castSkill(g, id) {
   p.skillAdapt = adapt; p.skillDual = adapt.dual ? s.dualPattern || null : null; // (addendum §6: how a pair shows this skill's hits; never extra hits)
   if (tgt) p.facing = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
   else if (am && Math.hypot(am.pt.x - p.pos.x, am.pt.z - p.pos.z) > .05) p.facing = Math.atan2(am.pt.x - p.pos.x, am.pt.z - p.pos.z);
-  p.atk = -1; p.block = false; p.calmT = 0;
+  p.atk = -1; p.atkQ = 0; p.block = false; p.calmT = 0;
   p.skillId = id; p.skillAnim = s.anim; p.skillPV = POSE_VAR[id] || 0; p.skillDur = s.dur; p.skillT = 0; p.skillMove = s.move || 0;
   p.skillNoRoll = !!s.ult; p.skillCarry = CARRIES.has(id) || !!s.carry; // round 31: a roll may cut into a skill (entities.js): never an ultimate; one that carries her just stops
   // the cast's token: the skill's delayed blows (SkillFx.after) made while it runs belong to it, and die with it if cut

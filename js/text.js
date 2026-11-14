@@ -27,6 +27,7 @@ export const TX = {
     home: L('בית', 'Home'), city: L('עיר', 'City'), town: L('עיירה', 'Town'), village: L('כפר', 'Village'),
     landmark: L('מקום אגדי', 'Landmark'), sea: L('בלב הים', 'At sea'),
   }[k] || L('מקום', 'Place')),
+  toEnter: L('כדי להיכנס', 'to enter', 'para entrar'), enterDoor: L('להיכנס', 'Enter', 'Entrar'),
   noMapHere: L('המקום הזה לא מופיע באף מפה.', "This place isn't on any map."),
   noTravelFight: L('אי אפשר לצאת למסע באמצע קרב.', "Can't travel mid-fight."),
   noTravelBoat: L('קודם רדי לחוף.', 'Get to shore first.'),

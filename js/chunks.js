@@ -1733,7 +1733,7 @@ vec3 root = vec3(0.);
   float w = sin(uTime * 1.7 + ph) * .6 + sin(uTime * 3.1 + ph * 1.9) * .4;
   mvPosition.xz += (vec2(w, w * .55) * clamp(uWind.z / .3, .45, 2.4) + uWind.xy * uWind.w * .9) * hh * hh * .55; // (the world's wind, wind.js)
   vec2 dp = root.xz - uPush.xz; float dl = length(dp);
-  if (dl < 1.3 && dl > .001) mvPosition.xz += dp / dl * (1.3 - dl) * hh * 1.1;
+  if (dl < 1.3 && dl > .001) mvPosition.xz += dp / dl * (1.3 - dl) * hh * .33; // (Roy 12.11: "the plants' movement as you pass through is exaggerated: 70% gentler"; was 1.1)
   float d = length(root.xz - uFocus.xz), k = smoothstep(uFocus.w, uFocus.w * .78, d);
   mvPosition.xyz = mix(root - vec3(0., .04, 0.), mvPosition.xyz, k); }
 mvPosition = modelViewMatrix * mvPosition;

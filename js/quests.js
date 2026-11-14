@@ -13,7 +13,7 @@ import { isOnline } from './mode.js';
 import { questExp } from './pacing.js';
 import { onlineQuestLevels, takeLevel } from './online/questlevels.js';
 import { ANCHORS as ONLINE_ANCHORS } from './online/levels.js';
-import { GoalMark, HeadMarks, markBoost } from './marks.js';
+import { GoalMark, HeadMarks, markBoost, markers } from './marks.js';
 import { tutSellers, tutSpot } from './maps.js';
 // Roy r36 #4 ("pigs spawn infinitely"): online every monster is its region's own species (online/bestiary.js: the Olive-Grove
 // Boar of the fields of Elaia is a 'boar' body, ETYPES[...].obBody), so a quest that asks for boars counts them, and its hunt (update)
@@ -1394,7 +1394,7 @@ export class Quests {
     const pl = s.at && !s.uv ? P(s.at) : null;
     const r0 = s.near && pl ? (pl.r || 40) * .5 + s.r0 : s.r0 ?? 0, r1 = s.near && pl ? (pl.r || 40) * .5 + s.r1 : s.r1 ?? 40;
     const seed = hashStr(key);
-    const cl = this.g.claims; // (g.claims: the footprints the town / scenery planners hold; the same list on every build, so the spot is the same every time)
+    const cl = s.yard ? (this.g.claims || []).filter((c) => Math.hypot(c.x - at.x, c.z - at.z) > (c.r || 0)) : this.g.claims; // (s.yard: a spot in the place's own yard, so the claim it stands in does not count) (g.claims: the footprints the town / scenery planners hold; the same list on every build, so the spot is the same every time)
     const sp = findSpot(seed + 7, at.x, at.z, r0, r1, { coast: s.coast, except: s.at, claims: cl }) || findSpot(seed + 99, at.x, at.z, r0, r1 * 1.6, { except: s.at, claims: cl });
     if (sp) this.spots[key] = { x: Math.round(sp.x * 10) / 10, z: Math.round(sp.z * 10) / 10 };
     return this.spots[key] ? this.keepClear(key, this.spots[key]) : null;
@@ -1500,7 +1500,7 @@ export class Quests {
   markGoals() {
     const out = [], H = this.g.hero;
     for (const id of Object.keys(this.act)) {
-      const q = BY[id]; if (!this.step(q) || !(q.lvl <= MARK_LVL)) continue;
+      const q = BY[id]; if (!this.step(q) || !(q.lvl <= MARK_LVL || q.jobs)) continue;
       for (const i of this.countSteps(q)) {
         const s = q.steps[i];
         if (s.k === 'kill' && s.type?.length && this.countOf(q, i) < s.n) out.push({ q: id, types: s.type, night: !!s.night, c: null, r: 0 });
@@ -1567,13 +1567,20 @@ export class Quests {
       let head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + (v.rig?.markH ?? 2.55 * (v.rig?.s?.scale || 1)) - .05; // (markH: a rig whose head is not where its scale says, the online masters: masterrigs.js)
       if (!v.inside && g.overRoof) head = g.overRoof(v, at.x, at.z, head); // v31 (Roy): over a stall's roof, not up through it
       if (kind === 'lock') continue; // (no mark for a quest above her level: Roy 06.11)
-      H.put(g.scene, kind, at.x, head + (v.badgeOn && kind === 'wait' ? .4 : 0), at.z, t0, yaw, 0, at.x * .7, at === v.pos && v.rig?.root ? v.rig.root.rotation.y : null, // turned the way she looks (Roy)
+      if (!markers.ask(v.pos, at.x, at.z, kind, 0, t0)) continue; // (one mark per spot: marks.js markers)
+      H.put(g.scene, kind, at.x, head, at.z, t0, yaw, 0, at.x * .7, at === v.pos && v.rig?.root ? v.rig.root.rotation.y : null, // turned the way she looks (Roy)
         { boost, gy: v.inside ? null : v.pos.y || g.world.ground(at.x, at.z) });
     }
     H.end();
     // the followed quest's next spot (a place, a thing, a monster's grounds): the quest arrow over the ground mark
     const goal = (this.goal ||= new GoalMark()), on = !!tg && !tgWho && dd > 2.4 && dd < 90;
-    goal.update(g.scene, on ? tg : null, on ? g.world.ground(tg.x, tg.z) : 0, t0, dt, yaw, boost);
+    let headH = null; // a villager standing on the spot: the arrow over his head, and his "?" claims the spot
+    if (on) for (const f of g.talkFolk || []) {
+      if (!f.rig?.root?.visible || !f.pos || Math.abs(f.pos.x - tg.x) + Math.abs(f.pos.z - tg.z) > 1.5) continue;
+      headH = (f.rig.markH ?? 2.55 * (f.rig.s?.scale || 1)) - .05; markers.ask(f.pos, f.pos.x, f.pos.z, '?', 0, t0);
+      break;
+    }
+    goal.update(g.scene, on ? tg : null, on ? g.world.ground(tg.x, tg.z) : 0, t0, dt, yaw, boost, headH);
   }
   update(dt) {
     const g = this.g, p = g.player?.pos;
@@ -1612,7 +1619,7 @@ export class Quests {
       const open = this.openSteps(q).filter((i) => !this.stepMet(q, i)), s = q.steps[open[Math.floor(Math.random() * open.length)] ?? this.act[id].s]; // (one of the unmet goals, by turns)
       const types = s.hunt || (s.k === 'kill' ? s.type : null);
       const c = centreOf(s);
-      if (!types || !c || !s.r) continue;
+      if (!types || !c || !s.r || s.herd) continue;
       const d = Math.hypot(p.x - c.x, p.z - c.z);
       if (d > s.r || (s.night && !g.world.sky.isNight)) continue;
       if (this.hunters.filter((e) => e.questHunt === q.id).length >= 3) continue;
@@ -1646,6 +1653,16 @@ export class Quests {
     if (s.k === 'return') return this.whereIs(q.giver);
     if (EXTK.has(s.k)) return this.ext[q.id]?.(s) || null;
     return null;
+  }
+  // true when an active quest's guided spot (its giver on the way back, else its target) lies within r of (x, z)
+  needsAt(x, z, r = 3) {
+    for (const id in this.act) {
+      const q = BY[id]; if (!q) continue;
+      let at = null;
+      try { at = this.atGiver(q) ? this.giverAt(q) : this.targetOf(q); } catch { at = null; }
+      if (at && Math.hypot(at.x - x, at.z - z) < r) return true;
+    }
+    return false;
   }
   // where the one who sent V is waiting: the live villager if he is loaded, otherwise his town
   giverAt(q) { return this.whereIs(q.giver); }

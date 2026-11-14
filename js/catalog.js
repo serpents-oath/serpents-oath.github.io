@@ -142,7 +142,7 @@ export const ATK_WALK_MELEE = 1, ATK_WALK_RANGED = .65;
 export const STYLE_T = {
   blade: [[.25, .3, 1, [.05]], [.25, .3, 1.05, [.05]], [.5, .6, .55 + 1.35, [.085, .085]]],
   twohand: [[.42, .42, 1.25, [.075]], [.42, .42, 1.25, [.075]], [.62, .52, 2.1, [.085]]],
-  polearm: [[.3, .38, 1, [.05]], [.3, .38, 1.05, [.05]], [.6, .5, 1.5, [.085]]],
+  polearm: [[.3, .38, 1, [.05]], [.3, .38, 1.05, [.05]], [.6, .25, 1.5, [.085]]],
   spear: [[.26, .4, 1, [.05]], [.26, .4, 1, [.05]], [.46, .5, 1.55, [.085]]],
   dual: [[.42, .78, 1.2, [.05, .05]], [.48, .75, 1.35, [.05, .05, .05]], [.5, .5, 1.35, [.085]]],
 };
@@ -167,7 +167,18 @@ export const comboPad = (style) => (STYLE_T[style] || STYLE_T.blade).reduce((u, 
 export const comboTime = (style, sp, slow = ATK_SLOW) => { const T = STYLE_T[style] || STYLE_T.blade; return T.reduce((t, [d, last, , stops], i) => t + (i < T.length - 1 ? d * (last + CHAIN_PAD) : d) * slow / sp + stops.reduce((u, x) => u + stopWall(x), 0), 0) + .25 * slow + FRAME; };
 // move weight landed per second (x Power = damage per second before crits and her power)
 export const styleRate = (style, sp, slow = ATK_SLOW) => (STYLE_T[style] || STYLE_T.blade).reduce((m, x) => m + x[2], 0) / comboTime(style, sp, slow);
-export const hitsPerSec = (style, sp, slow = ATK_SLOW) => (STYLE_T[style] || STYLE_T.blade).reduce((m, x) => m + x[3].length, 0) / comboTime(style, sp, slow);
+// the basic attack as a loop of LOOP_BLOWS even blows: each blow takes the same share of the combo's time (less the two end frames),
+// and weighs the combo's mean move weight (blowWeight)
+export const LOOP_BLOWS = 4;
+const movesOf = (style) => STYLE_T[style] || STYLE_T.blade;
+export const blowGap = (style, sp, slow = ATK_SLOW) => (comboTime(style, sp, slow) - 2 * FRAME) / movesOf(style).length;
+export const blowWeight = (style) => movesOf(style).reduce((m, x) => m + x[2], 0) / movesOf(style).length;
+// one loop blow of a style at its fitted tempo, for the engine: dur (s at speed 1), hit (the blow's hit point, a share of dur), mul (weight)
+export function loopTiming(style, hitAt) {
+  const sp = TEMPO_FIT[style] || 1, dur = Math.round(blowGap(style, sp) * sp / ATK_SLOW * 1000) / 1000;
+  return { dur, hit: Math.round(Math.min(.6, hitAt / dur) * 1000) / 1000, mul: blowWeight(style) };
+}
+export const hitsPerSec = (style, sp, slow = ATK_SLOW) => 1 / blowGap(style, sp, slow);
 const RB = styleRate('blade', 1, BLOW_SLOW); // a one-handed sword at speed 1: the yardstick (its blow is the reference damage; sized at BLOW_SLOW, Roy 07.11)
 // a category's blow: its dps factor is a true damage-per-second factor against that yardstick
 export const blowOf = (C) => C.dps * RB / styleRate(C.style, C.tempo, BLOW_SLOW);
@@ -322,7 +333,7 @@ export function setPassiveText(setId, stage) { const P = SET_PASSIVES[setId]; re
 // category (and stance) triggers its passives about as often each second as a one-handed sword does; a proc's damage is
 // then sized from the hit times the same factor's inverse (passives.js base), so proc damage per second follows the
 // weapon's damage per second and never the number of blades. Derived from the cadence, not set by hand.
-const HPS_REF = hitsPerSec('blade', CATS.sword1.tempo * (1 + CATS.sword1.as), BLOW_SLOW);
+const HPS_REF = STYLE_T.blade.reduce((n, x) => n + x[3].length, 0) / comboTime('blade', CATS.sword1.tempo * (1 + CATS.sword1.as), BLOW_SLOW);
 export function procMul(cat, stance) {
   const C = CATS[cat]; if (!C?.style) return 1;
   return r4(HPS_REF / hitsPerSec(stance === 'mastery' && C.mastery ? C.mastery : C.style, tempoIn(C, stance === 'mastery' && C.mastery ? C.mastery : C.style) * (1 + C.as), BLOW_SLOW));
@@ -332,9 +343,9 @@ export const PROC_MUL = Object.fromEntries(Object.keys(CATS).filter((c) => CATS[
 const BLOCK_SHIELD = .85, BLOCK_PARRY = .34; // entities.js: a guard behind a shield (blade STYLE.block) and one without (NO_SHIELD)
 const pct = (v) => `${Math.round(v * 100)}%`;
 for (const [d, { vs }] of Object.entries(DUAL_EDGE)) {
-  const edge = sustained(d) / sustained(vs, 100, 'mastery') - 1, sword = d === 'dualSword', T = STYLE_T.dual.reduce((n, x) => n + x[3].length, 0);
-  HANDLING[d] = L(`זוג תואם: ${sword ? 'חרב' : 'גרזן'} בכל יד, פריט אחד שתופס את שתי הידיים ונספר פעם אחת. העוצמה היא מכת שני הלהבים יחד, וכל אחת מ־${T} המכות של הצירוף לוקחת את חלקה. ${sword ? 'קצב מהיר וזורם של מכות מתחלפות' : 'מכות כבדות יותר מזוג חרבות, בקצב איטי יותר'}: כ־${pct(edge)} יותר נזק מתמשך משל ${sword ? 'חרב דו־ידנית' : 'גרזן דו־ידני'} בשליטה עם מגן. אין מגן: חסימה בלהבים עוצרת ${pct(BLOCK_PARRY)} מהמכה במקום ${pct(BLOCK_SHIELD)} ומעלה. סיכויי הכוחות לכל מכה מוכפלים ב־${PROC_MUL[d].toFixed(2)}, כך שהם פורצים בתדירות של חרב.`,
-    `A matched pair: ${sword ? 'a sword' : 'an axe'} in each hand, one item that takes both hands and counts once. Power is the blow of both blades together; each of the combo's ${T} hits takes its share. ${sword ? 'Quick, flowing alternating strikes' : 'Heavier blows than dual swords, at a slower pace'}: about ${pct(edge)} more sustained damage than a mastered two-handed ${sword ? 'sword' : 'axe'} with a shield. No shield: a guard on the blades stops ${pct(BLOCK_PARRY)} of a blow instead of ${pct(BLOCK_SHIELD)} or more. Passive chances per hit are x${PROC_MUL[d].toFixed(2)}, so they trigger as often a second as a sword's.`);
+  const edge = sustained(d) / sustained(vs, 100, 'mastery') - 1, sword = d === 'dualSword';
+  HANDLING[d] = L(`זוג תואם: ${sword ? 'חרב' : 'גרזן'} בכל יד, פריט אחד שתופס את שתי הידיים ונספר פעם אחת. העוצמה היא מכת שני הלהבים יחד, וכל מכה לוקחת את חלקה. ${sword ? 'קצב מהיר וזורם של מכות מתחלפות' : 'מכות כבדות יותר מזוג חרבות, בקצב איטי יותר'}: כ־${pct(edge)} יותר נזק מתמשך משל ${sword ? 'חרב דו־ידנית' : 'גרזן דו־ידני'} בשליטה עם מגן. אין מגן: חסימה בלהבים עוצרת ${pct(BLOCK_PARRY)} מהמכה במקום ${pct(BLOCK_SHIELD)} ומעלה. סיכויי הכוחות לכל מכה מוכפלים ב־${PROC_MUL[d].toFixed(2)}, כך שהם פורצים בתדירות של חרב.`,
+    `A matched pair: ${sword ? 'a sword' : 'an axe'} in each hand, one item that takes both hands and counts once. Power is the blow of both blades together; each blow takes its share. ${sword ? 'Quick, flowing alternating strikes' : 'Heavier blows than dual swords, at a slower pace'}: about ${pct(edge)} more sustained damage than a mastered two-handed ${sword ? 'sword' : 'axe'} with a shield. No shield: a guard on the blades stops ${pct(BLOCK_PARRY)} of a blow instead of ${pct(BLOCK_SHIELD)} or more. Passive chances per hit are x${PROC_MUL[d].toFixed(2)}, so they trigger as often a second as a sword's.`);
 }
 for (const c of ['sword2', 'axe2', 'spear2']) {
   const C = CATS[c], two = sustained(c), m = sustained(c, 100, 'mastery'), he = { sword2: 'חרב דו־ידנית', axe2: 'גרזן דו־ידני', spear2: 'חנית דו־ידנית' }[c];

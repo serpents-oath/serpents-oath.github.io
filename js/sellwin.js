@@ -110,7 +110,7 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
     const pickLabel = (e) => `${t(e.name)}${e.n > 1 ? ` ×${e.n}` : ''}${e.gone ? `, ${t(SX.soldOut)}` : `, ${e.each} ${t(ITEMS.drachma.name)} ${t(SX.each)}`}`;
     const setLine = (text, sold = false) => { const q = $('.sphead .qtext'); if (!q) return; q.textContent = text; q.classList.toggle('sold', sold); };
     const drawWallet = () => { const w = $('.spbar .wallet'); if (w) w.innerHTML = `${coinTag(coins())}<span class="wl">${tx(ITEMS.drachma.name)}</span>`; };
-    const draw = (focusKey) => {
+    const draw = (focusKey, keepFocus = false) => { // (keepFocus: a redraw from outside, focus stays where it is)
       ui.shopTip.hide();
       if (sel && !rows.some((x) => x.key === sel && !x.gone)) sel = null;
       armed = null;
@@ -122,9 +122,9 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
       $('.spbar').innerHTML = `<span class="spsl">${tx(SX.sort)}</span>${['price', 'name', 'kind'].map((k) => `<button type="button" class="slab ghost spsort${sortBy === k ? ' on' : ''}" data-s="${k}" aria-pressed="${sortBy === k}">${tx(SX['by' + k[0].toUpperCase() + k.slice(1)])}</button>`).join('')}
         <div class="wallet"></div>`;
       drawWallet();
-      $('.splist').innerHTML = rows.length ? rows.map((e) => `<li class="offer sprow r-${rar(e.rarity)}${e.key === sel ? ' on' : ''}" data-k="${esc(e.key)}">
+      $('.splist').innerHTML = rows.length ? rows.map((e) => `<li class="offer sprow r-${rar(e.rarity)}${e.key === sel ? ' on' : ''}${e.gone ? ' gone' : ''}" data-k="${esc(e.key)}">
           <button type="button" class="sppick" data-k="${esc(e.key)}" aria-pressed="${e.key === sel}" aria-label="${esc(pickLabel(e))}">${pickHtml(e)}</button>
-          <span class="spact"><span class="spq">${qHtml(e)}</span><button type="button" class="slab spsell" data-k="${esc(e.key)}">${esc(sellLabel(e))}</button></span></li>`).join('')
+          <span class="spact"><span class="spq">${qHtml(e)}</span><button type="button" class="slab spsell" data-k="${esc(e.key)}"${e.gone ? ' disabled' : ''}>${esc(sellLabel(e))}</button></span></li>`).join('')
         : `<li class="empty-note"><p>${tx(SX.empty)}</p></li>`;
       // Roy 10.11: what she holds and the shop will not take, each with its reason (dispose.js); a click says it again as a toast
       const KP = (kept?.() || []);
@@ -132,7 +132,7 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
       keptRows = KP;
       $('.sfoot').innerHTML = `<button type="button" class="slab ghost back">${tx(SX.back)}</button><button type="button" class="slab ghost close">${tx(SX.bye)}</button>`;
       wire();
-      setTimeout(() => {
+      if (!keepFocus) setTimeout(() => {
         const f = (focusKey && el.querySelector(`.sppick[data-k="${CSS.escape(focusKey)}"]`)) || el.querySelector('.sppick') || $('.close');
         f?.focus({ preventScroll: true });
       }, 20);
@@ -203,8 +203,17 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
       $('.back').onclick = (e) => { e.stopPropagation(); done('back'); };
       $('.close').onclick = (e) => { e.stopPropagation(); done(); };
     };
+    // a sale made elsewhere (the "shop:sold" event): the rows take the list's new counts, a row sold out stays as gone
+    const onSold = () => {
+      if (!el.isConnected) return;
+      const now = list() || [];
+      for (const r of rows) { const x = now.find((y) => y.key === r.key); if (x) Object.assign(r, x); else { r.n = 0; r.gone = true; } }
+      draw(null, true);
+    };
+    document.addEventListener('shop:sold', onSold);
     const done = (v) => {
       if (!el.isConnected) return;
+      document.removeEventListener('shop:sold', onSold);
       clearTimeout(armT);
       el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
       ui.shopTip.hide(); ui.shopTip.data(null);

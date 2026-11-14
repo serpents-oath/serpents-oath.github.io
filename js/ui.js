@@ -98,7 +98,7 @@ const IX = {
   ldPower: L('עוצמת מכה (אחרי האחיזה)', 'Hit power (after the grip)'), ldRate: L('קצב התקפה', 'Attack rate'), ldDps: L('נזק בסיס לשנייה', 'Base damage per second'), ldDpsS: L('נזק מתמשך לשנייה', 'Sustained damage per second'),
   ldCrit: { he: 'דירוג קריטי', en: 'Crit rating', es: 'Índice crítico' }, ldDef: L('הגנה מהמגן', 'Defense from the shield'), ldBlock: L('חסימה', 'Block'), ldHp: L('חיים מהמגן', 'Health from the shield'),
   ldNote: L('משווה את כל מה שבידיים: נשק, מגן ואחיזה. נזק בסיס = עוצמה × קצב, לפני כישורים ומכות קטלניות.', 'Compares everything in your hands: weapon, shield and grip. Base damage = power × rate, before skills and critical hits.'),
-  ldNoteS: L('משווה את כל מה שבידיים: נשק, מגן ואחיזה. נזק מתמשך = מה שהצירוף באמת מנחית בשנייה (קצב המכות, ההשהיות והמכות הקטלניות הצפויות), לפני כישורים ושאר הציוד.', 'Compares everything in your hands: weapon, shield and grip. Sustained damage = what the combo really lands each second (hit cadence, recovery and expected critical hits), before skills and the rest of your gear.'),
+  ldNoteS: L('משווה את כל מה שבידיים: נשק, מגן ואחיזה. נזק מתמשך = מה שהמכות באמת מנחיתות בשנייה (קצב המכות, ההשהיות והמכות הקטלניות הצפויות), לפני כישורים ושאר הציוד.', 'Compares everything in your hands: weapon, shield and grip. Sustained damage = what your blows really land each second (hit cadence, recovery and expected critical hits), before skills and the rest of your gear.'),
   cfgOne: L('{w} + {s}', '{w} + {s}'), cfgNoShield: L('{w}, בלי מגן', '{w}, no shield'), cfgMastery: L('{w} ביד אחת + {s} (שליטה)', '{w} one-handed + {s} (mastery)'), cfgBare: L('ידיים ריקות', 'Empty hands'),
   dropsShield: L('המגן יוסר: {x}', 'The shield comes off: {x}'),
   // skills with a pair (addendum §6): each skill says how a pair strikes it
@@ -1345,6 +1345,17 @@ export function createUI(root) {
     headed: (n) => ({ he: `החץ מוביל עכשיו אל <b>${n?.he ?? n ?? ''}</b>`, en: `The arrow now leads to <b>${n?.en ?? n ?? ''}</b>` }),
   };
   const tracker = $('#tracker', hud);
+  // the quest list can be dragged anywhere (winmgr.js, by its head); a drag is not a click on the head, and a click on the
+  // list's own frame beside the head folds it as the head does
+  let tkDragged = false, tkWin = null;
+  const tkMoved = () => { for (const k of ['width', 'height', 'maxWidth', 'maxHeight']) tracker.style[k] = ''; if (tracker.classList.contains('dragging')) tkDragged = true; };
+  let tkHeadDown = false;
+  tracker.addEventListener('pointerdown', (e) => { tkDragged = false; tkHeadDown = !!e.target.closest?.('.tk-head'); }, true);
+  tracker.addEventListener('click', (e) => { if (e.target === tracker && tkHeadDown && !tkDragged) tkToggle(); tkHeadDown = false; });
+  const tkToggle = () => {
+    tkOpen = !tkOpen; try { localStorage.setItem('so_tk', tkOpen ? '1' : '0'); } catch (e) { /* storage blocked */ }
+    save({ tkOpen }); sfx('ui'); renderTracker(trackerList, true);
+  };
   let trackerList = null, trackerKey = '';
   // every open side quest, newest-tracked first. Tapping a quest points the arrow at its next step; the small
   // button under it points the arrow back at the one who sent V, so she always knows where to collect the reward.
@@ -1376,7 +1387,8 @@ export function createUI(root) {
     if (!list || !list.length || tkShut) { tracker.classList.add('hidden'); tracker.innerHTML = ''; return; }
     const first = tracker.classList.contains('hidden');
     tracker.classList.remove('hidden'); tracker.classList.toggle('shut', !tkOpen);
-    tracker.innerHTML = `<button class="tk-head" aria-expanded="${tkOpen}" title="${tx(tkOpen ? UI.minimise : UI.expand)}">${ico('scroll', 1)}<span>${tx(UI.quests)}</span><em>${list.length}</em><i class="tk-fold" aria-hidden="true">${tkOpen ? '–' : '+'}</i></button><button type="button" class="tk-x" aria-label="${esc(tx(TK.close))}" title="${esc(tx(TK.close))}"><i aria-hidden="true">✕</i></button>
+    if (!tkWin) { tkWin = makeDraggable(tracker, { id: 'tracker', handle: tracker, passive: true, onMove: tkMoved }); tkWin.restore(); }
+    tracker.innerHTML = `<button class="tk-head" data-drag aria-expanded="${tkOpen}" title="${tx(tkOpen ? UI.minimise : UI.expand)}">${ico('scroll', 1)}<span>${tx(UI.quests)}</span><em>${list.length}</em><i class="tk-fold" aria-hidden="true">${tkOpen ? '–' : '+'}</i></button><button type="button" class="tk-x" aria-label="${esc(tx(TK.close))}" title="${esc(tx(TK.close))}"><i aria-hidden="true">✕</i></button>
       <div class="tk-list">` + list.map((q) => {
       // compact: the followed quest lists all its steps, the others only the step they are on
       const all = q.steps?.length ? q.steps : [{ text: q.text, cur: true, progress: q.progress }], steps = q.tracked || list.length === 1 ? all : all.filter((x) => x.cur);
@@ -1389,10 +1401,7 @@ export function createUI(root) {
         ${!mn && q.giver && q.back !== false && q.ready ? /* (Roy 05.11: the giver only once the quest is on its way back) */ `<button class="tk-giver${q.toGiver ? ' on' : ''}" data-id="${esc(q.id)}" aria-pressed="${!!q.toGiver}" title="${esc(tx(TK.goGiver))}">${ico(q.ready ? 'qmark' : 'qmark-dim', 1)}<span>${tx(TK.giver(q.giver, q.giverPlace))}</span></button>` : ''}
       </div>`;
     }).join('') + '</div>';
-    $('.tk-head', tracker).onclick = () => {
-      tkOpen = !tkOpen; try { localStorage.setItem('so_tk', tkOpen ? '1' : '0'); } catch (e) { /* storage blocked */ }
-      save({ tkOpen }); sfx('ui'); renderTracker(trackerList, true);
-    };
+    $('.tk-head', tracker).onclick = () => { if (tkDragged) { tkDragged = false; return; } tkToggle(); };
     const xb = $('.tk-x', tracker); xb.onmousedown = (e) => e.preventDefault();
     xb.onclick = (e) => { e.stopPropagation(); tkShut = true; save({ tkShut }); sfx('ui'); renderTracker(trackerList, true); ui.toast(t(TK.closed), 3200); };
     for (const b of tracker.querySelectorAll('.tk-min')) {
@@ -1499,7 +1508,7 @@ export function createUI(root) {
   mm.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') ui.minimapTipAt(e.clientX, e.clientY); });
   mm.addEventListener('pointerleave', () => tipPaintOff());
   mm.addEventListener('pointerdown', () => tipPaintOff());
-  ui.minimapPins = () => ({ pins: MMS.pins || [], gap: MMS.gap, w: ui.minimapCanvas?.width || 0 }); // the pins the minimap drew last, most important first (tests)
+  ui.minimapPins = () => ({ pins: MMS.pins || [], gap: MMS.gap, w: ui.minimapCanvas?.width || 0, beacons: MMS.beacons || [] }); // the pins the minimap drew last, most important first (tests)
   ui.updateMinimap = (o = {}) => {
     MMS.last = o; MMS.goal = null; MMS.hov = [];
     if (o.image !== MMS.imgSrc) {
@@ -1526,7 +1535,8 @@ export function createUI(root) {
     const cs = Math.cos(rot), sn = Math.sin(rot), rim = W / 2 - 9;
     const tm = (performance.now() - MMS.t0) / 1000;
     const blit = (name, sx, sy, k = 1) => { const im = ART.cnv['pi-' + name]; if (!im) return; const w = im.width * k, hh = im.height * k; x.drawImage(im, Math.round(sx - w / 2), Math.round(sy - hh / 2), w, hh); };
-    const list = [...(o.markers || [])].sort((m1, m2) => (m1.next ? 2 : m1.qnext ? 1 : 0) - (m2.next ? 2 : m2.qnext ? 1 : 0));
+    const list = [...(o.markers || [])].sort((m1, m2) => (m1.next ? 2 : m1.qnext ? 1 : m1.beacon ? .5 : 0) - (m2.next ? 2 : m2.qnext ? 1 : m2.beacon ? .5 : 0));
+    MMS.beacons = []; // (tests: the hall beacons drawn, and whether on the rim)
     // Roy 3.11 ("arrange the icons, many sit on top of each other in the town"): in a town the trades, its waystone, its
     // own sign and the quest marks fall within a few pixels of one another. The plain pins are gathered first; the more
     // important one keeps its spot (a quest to hand in, then one to take, then the waystone and the trades, the town's own
@@ -1558,7 +1568,7 @@ export function createUI(root) {
       x.globalAlpha = 1;
     };
     for (const m of list) {
-      if (!flushed && (m.next || m.qnext)) flush();
+      if (!flushed && (m.next || m.qnext || m.beacon)) flush();
       const kind = mkKind(m), known = mkKnown(m);
       if (!known && !PLACE_KINDS.includes(kind) && !m.next) continue;
       const [mx, mz] = wz(m), dx = (mx - px) * sc, dz = (mz - pz) * sc;
@@ -1578,6 +1588,28 @@ export function createUI(root) {
           x.globalAlpha = 1 - ph * 0.8; x.strokeStyle = '#f2cf72'; x.lineWidth = 2; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), rr, 0, Math.PI * 2); x.stroke();
           x.globalAlpha = 1; blit('gstar', sx, sy);
         }
+        continue;
+      }
+      if (m.beacon) {
+        // a hall beacon (online/jobplaces.js): its own ring in the hall's hue on its spot, or on the rim with a point aimed out at it
+        const hue = m.hue || '#f2cf72', rimB = W / 2 - 14, out = d > rimB, ux = d ? sx / d : 0, uy = d ? sy / d : -1;
+        if (out) { sx = ux * rimB; sy = uy * rimB; }
+        sx += W / 2; sy += W / 2;
+        if (out) {
+          const px = -uy, py = ux;
+          x.fillStyle = '#1c1018'; x.beginPath(); x.moveTo(sx + ux * 17, sy + uy * 17); x.lineTo(sx + ux * 8 + px * 6, sy + uy * 8 + py * 6); x.lineTo(sx + ux * 8 - px * 6, sy + uy * 8 - py * 6); x.closePath(); x.fill();
+          x.fillStyle = hue; x.beginPath(); x.moveTo(sx + ux * 14.5, sy + uy * 14.5); x.lineTo(sx + ux * 9 + px * 3.6, sy + uy * 9 + py * 3.6); x.lineTo(sx + ux * 9 - px * 3.6, sy + uy * 9 - py * 3.6); x.closePath(); x.fill();
+        } else {
+          const ph = (tm * .9) % 1, rr = 10 + Math.floor(ph * 4) * 2;
+          x.globalAlpha = 1 - ph * 0.85; x.strokeStyle = hue; x.lineWidth = 2; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), rr, 0, Math.PI * 2); x.stroke();
+          x.globalAlpha = 1;
+        }
+        x.fillStyle = '#1c1018'; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 10.5, 0, Math.PI * 2); x.fill();
+        x.fillStyle = '#3d2428'; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 8.5, 0, Math.PI * 2); x.fill();
+        x.strokeStyle = hue; x.lineWidth = 2.5; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 9, 0, Math.PI * 2); x.stroke();
+        blit(MK_ICON[kind] || 'landmark', sx, sy);
+        MMS.hov.push({ x: sx, y: sy, m, kind });
+        MMS.beacons.push({ kind, x: Math.round(sx), y: Math.round(sy), rim: out });
         continue;
       }
       if (m.qnext) {
@@ -2065,11 +2097,12 @@ export function createUI(root) {
   ui.tipSeen = (key) => tipState().seen.has(key);
   uiRef = ui;
   let promptTxt = null;
-  ui.prompt = (txt) => {
-    if (txt === promptTxt) return; promptTxt = txt;
+  ui.prompt = (txt, sub = '') => { // (sub: a second line under it, a door's place name)
+    const key = txt && sub ? `${txt}\n${sub}` : txt;
+    if (key === promptTxt) return; promptTxt = key;
     if (!txt) { prompt.classList.add('hidden'); return; }
     const m = /^\s*\[([^\]]{1,6})\]\s*(.*)$/.exec(txt);
-    prompt.innerHTML = m ? `<kbd>${esc(m[1])}</kbd><span>${esc(m[2])}</span>` : `${ico('diamond', 1)}<span>${esc(txt)}</span>`;
+    prompt.innerHTML = (m ? `<kbd>${esc(m[1])}</kbd><span>${esc(m[2])}</span>` : `${ico('diamond', 1)}<span>${esc(txt)}</span>`) + (sub ? `<span class="pr-sub">${esc(sub)}</span>` : '');
     prompt.classList.remove('hidden');
   };
 
@@ -2271,7 +2304,7 @@ export function createUI(root) {
     };
     el.__centerOn = (mk) => { if (mk?._uv) M.centerOn(mk._uv); }; // (the controller: a place chosen out of sight comes into the middle, gamepad.js)
     // pan / zoom
-    const ptrs = new Map(); let drag = null, pinch = null; M.moved = false;
+    const ptrs = new Map(); let drag = null, pinch = null; M.moved = false; M.held = () => ptrs.size > 0; // (held: a finger or the mouse is down on the map)
     view.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2335,11 +2368,12 @@ export function createUI(root) {
       zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-clamp(e.deltaY, -120, 120) * 0.0022));
     }, { passive: false });
     view.addEventListener('keydown', (e) => {
-      const k = e.key, step = 60, a = KEYS.actionOf(e.code); // the arrows, and whatever keys walk V (keys.js)
-      if (k === 'ArrowLeft' || a === 'left') M.ox += step;
-      else if (k === 'ArrowRight' || a === 'right') M.ox -= step;
-      else if (k === 'ArrowUp' || a === 'up') M.oy += step;
-      else if (k === 'ArrowDown' || a === 'down') M.oy -= step;
+      const k = e.key, step = 60;
+      if (/^(up|down|left|right)$/.test(KEYS.actionOf(e.code) || '')) return; // a key that walks V walks her with the map open (main.js); the bare arrows pan
+      if (k === 'ArrowLeft') M.ox += step;
+      else if (k === 'ArrowRight') M.ox -= step;
+      else if (k === 'ArrowUp') M.oy += step;
+      else if (k === 'ArrowDown') M.oy -= step;
       else if (k === '+' || k === '=') { zoomAt(M.vw / 2, M.vh / 2, 1.3); e.preventDefault(); return; }
       else if (k === '-' || k === '_') { zoomAt(M.vw / 2, M.vh / 2, 1 / 1.3); e.preventDefault(); return; }
       else if (k === 'c' || k === 'C' || k === '0') { centerPlayer(); return; }
@@ -2427,17 +2461,20 @@ export function createUI(root) {
     { const b = M.opts.bounds; for (const m of M.opts.markers || []) if (m.area > 0 && b && m.x != null) { const e = h('<div class="marea" aria-hidden="true"></div>'); e._u = (m.x - b.x0) / (b.x1 - b.x0 || 1); e._v = (m.z - b.z0) / (b.z1 - b.z0 || 1); e._r = m.area / (b.x1 - b.x0 || 1); M.world.appendChild(e); M.areas.push(e); } }
     const add = (html, m, uv) => { const e = h(html); e._m = m; e._uv = uv; M.marks.appendChild(e); M.els.push(e); return e; };
     // later in the DOM = drawn on top: small pins first, then places, then the next destination
-    const rank = (m) => (m.next ? 20 : m.active || m.tracked ? 10 : 0) + (MK_RANK[mkKind(m)] || 1);
+    const rank = (m) => (m.next ? 20 : m.active || m.tracked ? 10 : m.beacon ? 8 : 0) + (MK_RANK[mkKind(m)] || 1);
     const list = [...(M.opts.markers || [])].sort((a, b) => rank(a) - rank(b));
     for (const m of list) {
       const kind = mkKind(m), known = mkKnown(m), place = PLACE_KINDS.includes(kind);
       const name = mkName(m, kind), named = (m.label ?? m.name) != null;
-      const cls = ['mk', 't-' + kind, place ? 'place' : '', TRADE_KINDS.includes(kind) ? 'trade' : '', known ? '' : 'unknown', m.next ? 'next' : '', m.active ? 'active' : '', m.tracked ? 'tracked' : ''].filter(Boolean).join(' ');
+      const cls = ['mk', 't-' + kind, place ? 'place' : '', TRADE_KINDS.includes(kind) ? 'trade' : '', known ? '' : 'unknown', m.next ? 'next' : '', m.active ? 'active' : '', m.tracked ? 'tracked' : '', m.beacon ? 'beacon' : ''].filter(Boolean).join(' ');
       const aria = [name, t(UI.mk[kind] || ''), m.next ? (chapterOf(m) || t(UI.nextDest)) : '', known ? '' : t(UI.mk.unexplored)].filter(Boolean).join(', ');
+      // a hall beacon (online/jobplaces.js): rings in the hall's hue (--hb), a disc and a pin under its bigger icon
+      const hb = m.beacon ? '<span class="ring hb" aria-hidden="true"></span><span class="ring hb r2" aria-hidden="true"></span><span class="hdisc" aria-hidden="true"></span><span class="hpin" aria-hidden="true"></span>' : '';
       const e = add(`<button type="button" class="${cls}" aria-label="${esc(aria)}">
-        ${m.next ? '<span class="ring" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>' : ''}${ico(MK_ICON[kind], MK_SCALE[kind] || 2)}
+        ${m.next ? '<span class="ring" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>' : ''}${hb}${ico(MK_ICON[kind], m.beacon ? 3 : MK_SCALE[kind] || 2)}
         ${m.next ? `<span class="nstar" aria-hidden="true">${ico('gstar', 2)}</span>` : ''}${m.lvl ? `<span class="lvtag">${esc(m.lvl)}</span>` : ''}${named || m.next ? `<span class="lb">${esc(name)}</span>` : ''}</button>`, m, toUV(m.ax != null ? { x: m.ax, z: m.az } : m));
       if (m.ax != null) e.style.cssText = `--i:${m.i | 0};--n:${m.n || 1}`; // a town's trades in a row under its name
+      if (m.beacon && m.hue) e.style.setProperty('--hb', m.hue);
       e.addEventListener('click', (ev) => {
         ev.stopPropagation();
         // the "+N" on an icon that holds others (Roy 06.11): closer in, round it, until they part
@@ -2472,6 +2509,7 @@ export function createUI(root) {
     const rows = order.filter((k) => kinds.has(k)).map((k) => `<li>${ico(MK_ICON[k], 2)}<span>${tx(UI.mk[k])}</span></li>`);
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
+    for (const m of ms) if (m.beacon) rows.push(`<li class="lg-hall" style="--hb:${esc(m.hue || '')}">${ico(MK_ICON[mkKind(m)], 2)}<span>${esc(t(m.name))}</span></li>`);
     $('.legend ul', M.el).innerHTML = rows.join('');
   }
   // Roy 06.11 ("see how to arrange the icons better, it's very crowded on the map"; before him, 3.11's step-aside ring):
@@ -2502,6 +2540,7 @@ export function createUI(root) {
       const kind = mkKind(m);
       if (m.ax != null) { trades.push(e); if (near) { const row = rows.get(m.town) || rows.set(m.town, []).get(m.town); row.push({ e, x: e._x + ((m.i | 0) - ((m.n || 1) - 1) / 2) * 30, y: e._y + 72, sz: 28, fixed: true, trade: true, r: 95 }); } continue; }
       const place = PLACE_KINDS.includes(kind) && kind !== 'story', q = QUESTISH(kind, m);
+      if (m.beacon) { pins.push({ e, x: e._x, y: e._y, sz: size(e, Math.max(k, 1)), fixed: true, r: 150 }); continue; }
       pins.push({ e, x: e._x, y: e._y, sz: size(e, q ? Math.max(k, 0.875) : k), fixed: place, r: place ? 100 + (MK_RANK[kind] || 0) : (m.next ? 200 : m.tracked ? 100 : 0) + (TIER[kind] ?? 40) });
     }
     // a town's trade row stands under its sign; where the turned map would put it on another place's sign or on another town's row,
@@ -2512,11 +2551,26 @@ export function createUI(root) {
       if (row.some((q) => sits(q, taken))) { const up = row.map((q) => ({ ...q, y: 2 * q.e._y - q.y })); if (!up.some((q) => sits(q, taken))) row.splice(0, row.length, ...up); }
       taken.push(...row); pins.push(...row);
     }
+    const extra = [], halls = pins.filter((q) => q.e._m?.beacon);
+    if (halls.length > 1) {
+      let span = 0;
+      for (const a of halls) for (const b of halls) span = Math.max(span, Math.hypot(a.x - b.x, a.y - b.y));
+      if (span < 170) {
+        const cx = halls.reduce((n, q) => n + q.x, 0) / halls.length, cy = halls.reduce((n, q) => n + q.y, 0) / halls.length;
+        const byY = [...halls].sort((a, b) => a.y - b.y), nr = Math.ceil(halls.length / 2);
+        for (let r = 0; r < nr; r++) byY.slice(r * 2, r * 2 + 2).sort((a, b) => a.x - b.x).forEach((q, i, row) => {
+          const x = cx + (row.length === 1 ? 0 : i ? 78 : -78), y = cy + (r - (nr - 1) / 2) * 100;
+          extra.push([q.x, q.y, x, y]);
+          q.x = x; q.y = y; q.e._x = x; q.e._y = y;
+          q.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+        });
+      }
+    }
     // not zoomed in: a town's trades fold into its sign
     if (!near) for (const e of trades) { const h = byId.get(e._m.town); if (h && h._x != null) { e._fold = h; h._n++; (h._folds ||= []).push(e); } }
     pins.sort((a, b) => !!b.fixed - !!a.fixed || b.r - a.r); // (what never moves first: her arrow, the places, a town's trades in their row)
     const placed = [], hit = (x, y, sz) => placed.find((q) => Math.abs(q.x - x) < (q.sz + sz) / 2 - 1 && Math.abs(q.y - y) < (q.sz + sz) / 2 - 1);
-    const lines = []; let moved = 0, folded = 0;
+    const lines = [...extra]; let moved = 0, folded = 0;
     const ring = (p, h) => {
       for (const f of [1, 1.6, 2.3, 3.1, 4]) { // (the last two only matter where a turned map has crowded a town's trade row)
         const R = ((h.sz + p.sz) / 2 + 5) * f;
@@ -2558,6 +2612,7 @@ export function createUI(root) {
     const nm = (m.label ?? m.name) != null ? t(m.label ?? m.name) : '', kl = t(UI.mk[m.tip] || UI.mk[kind] || UI.mk.landmark);
     const sub = []; let head;
     if (m.next) { head = nm || kl; sub.push(chapterOf(m) || t(UI.nextDest)); }
+    else if (m.beacon) head = nm || kl;
     else if (TRADE_KINDS.includes(kind)) { head = kl; sub.push(nm); } // "Priest: skills" · Elaia
     else if (/^q/.test(kind) || kind === 'tutshop') { const pre = fmt(t(TIPW.quest), { n: '' }); head = nm && kind !== 'tutshop' && !nm.startsWith(pre) ? pre + nm : nm || kl; /* (a quest to take is named "Quest: ..." already) */ sub.push(kl); if (m.lvl) sub.push(fmt(t(TIPW.lvl), { n: m.lvl })); }
     else if (PLACE_KINDS.includes(kind)) { head = nm || kl; sub.push(kl); }
@@ -2605,7 +2660,7 @@ export function createUI(root) {
   // too: the banner on top names it).
   // A place's name only keeps off the quests and the other places; the goal's name (and a cave's) off every icon.
   // Boxes from the markers' own positions (apply, mapArrange) and each label's size; no icon moves for a name.
-  const MAP_RANK = (e) => (e.classList.contains('next') || e.classList.contains('tracked') ? 0 : e.classList.contains('t-city') ? 1 : e.classList.contains('t-town') ? 2 : e.classList.contains('place') ? 3 : 4);
+  const MAP_RANK = (e) => (e.classList.contains('next') || e.classList.contains('tracked') ? 0 : e.classList.contains('beacon') ? 0.5 : e.classList.contains('t-city') ? 1 : e.classList.contains('t-town') ? 2 : e.classList.contains('place') ? 3 : 4);
   function mapDeclutter(M) {
     const items = [], icons = M.icons || [];
     for (const e of M.els) {
@@ -2613,14 +2668,14 @@ export function createUI(root) {
       if (lb.classList.contains('lbup') || lb.classList.contains('lbr') || lb.classList.contains('lbl')) lb.classList.remove('lbup', 'lbr', 'lbl');
       const w = lb.offsetWidth, hh = lb.offsetHeight; if (!w) { lb.classList.remove('lbx'); continue; }
       if (e._x < -w || e._y < -60 || e._x > M.vw + w || e._y > M.vh + 60) continue;
-      const x0 = e._x - w / 2, y0 = e._y + lb.offsetTop - e.offsetHeight / 2, up = e._y - 18 - hh, sd = Math.round(16 * (M.mks || 1)) + 6, ym = e._y - hh / 2;
+      const x0 = e._x - w / 2, y0 = e._y + lb.offsetTop - e.offsetHeight / 2, up = e._y - (e.classList.contains('beacon') ? 32 : 18) - hh, sd = e.classList.contains('beacon') ? 34 : Math.round(16 * (M.mks || 1)) + 6, ym = e._y - hh / 2;
       if (lb._sd !== sd) { lb._sd = sd; lb.style.setProperty('--lbo', sd + 'px'); }
       items.push({ e, lb, r: MAP_RANK(e), bs: [[x0, y0, x0 + w, y0 + hh], [x0, up, x0 + w, up + hh], [e._x + sd, ym, e._x + sd + w, ym + hh], [e._x - sd - w, ym, e._x - sd, ym + hh]] });
     }
     items.sort((a, b) => a.r - b.r);
     const kept = [];
     const onLb = ([a0, b0, a1, b1]) => kept.some((k) => a0 < k[2] + 3 && a1 + 3 > k[0] && b0 < k[3] + 1 && b1 + 1 > k[1]);
-    const onIcon = ([a0, b0, a1, b1], e, all) => icons.some((q) => q.e !== e && (all || q.big) && a0 < q.b[2] && a1 > q.b[0] && b0 < q.b[3] && b1 > q.b[1]);
+    const onIcon = ([a0, b0, a1, b1], e, all) => icons.some((q) => q.e !== e && (all || q.big) && (!e._m?.beacon || q.e._m?.beacon) && a0 < q.b[2] && a1 > q.b[0] && b0 < q.b[3] && b1 > q.b[1]);
     for (const it of items) {
       const all = it.r === 0 || it.r === 4; // (a place's name may lie over a cave, a shop or V's arrow in her town; never over a quest or a place)
       let i = it.bs.findIndex((b) => !onLb(b) && !onIcon(b, it.e, all));
@@ -2670,10 +2725,18 @@ export function createUI(root) {
   // arrow moves: the pins, an open pop-up and the view stay as they are
   ui.mapPlayer = (p) => {
     const M = map, e = M?.playerEl; if (!e || !e.isConnected || !p) return;
-    M.opts.player = p; e._m = p; e._uv = toUV(p); M.showXZ?.();
+    const a = p.angle ?? p.facing ?? Math.PI, was = e._m;
+    M.opts.player = p; e._m = p; e._uv = toUV(p);
+    if (!was || Math.round(was.x) !== Math.round(p.x) || Math.round(was.z) !== Math.round(p.z)) M.showXZ?.();
     [e._x, e._y] = M.at(e._uv[0], e._uv[1]);
     e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`;
-    const pa = e.querySelector('.pa'); if (pa) pa.style.transform = `rotate(${(Math.PI - (p.angle ?? p.facing ?? Math.PI) + VIEW_YAW).toFixed(3)}rad)`;
+    if (e._a !== a) { e._a = a; const pa = e._pa ?? (e._pa = e.querySelector('.pa')); if (pa) pa.style.transform = `rotate(${(Math.PI - a + VIEW_YAW).toFixed(3)}rad)`; }
+  };
+  ui.mapLook = (x, y) => {
+    const M = map; if (!M || M.held?.()) return false;
+    let el = null;
+    try { el = document.elementFromPoint(x, y); } catch { return false; }
+    return !!el && M.view.contains(el);
   };
   ui.closeMap = () => {
     const M = map; if (!M) return;
@@ -2732,13 +2795,14 @@ export function createUI(root) {
           <h2 id="invttl">${tx(IX.satchel)}</h2><span class="who"></span><span class="purse" role="status"></span><kbd class="ikey" title="${tx(IX.keyTip)}"></kbd>
           <button type="button" class="x" aria-label="${tx(UI.close)}" title="${tx(UI.close)}">${ico('close', 2)}</button>
         </div>
-        <div class="pvslot"></div>
         <div class="invstats"></div>
         <div class="tabs" role="tablist" aria-label="${tx(IX.satchel)}">
           ${TABS.map((tb) => `<button type="button" role="tab" class="tab" id="tab-${tb.id}" data-tab="${tb.id}" aria-controls="invpane" aria-selected="false" tabindex="-1" title="${tx(tb.label)}">${ico(tb.icon, 2)}<span class="tl">${tx(tb.label)}</span><small class="tn" dir="ltr"></small></button>`).join('')}
         </div>
         <div class="invpane scrolly" id="invpane" role="tabpanel"></div>
         <div class="invfoot"></div>
+        <button type="button" class="pvtg" aria-controls="invside" aria-expanded="false">${ico('figure', 2)}<svg class="pvchev" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg></button>
+        <section class="invside" id="invside" aria-labelledby="invsidettl"><h3 id="invsidettl">${tx(IX.pvTitle)}</h3><div class="pvslot"></div></section>
       </aside></div>`);
     root.appendChild(el);
     inv = { el, book: $('.invbook', el), pane: $('.invpane', el), tab: TAB_ALIAS[opts.tab] || opts.tab || 'weapons', data: copyData(opts.data), cb: pickCbs(opts), sel: {}, prevFocus, cur: null };
@@ -2746,7 +2810,8 @@ export function createUI(root) {
     if (!TABS.some((x) => x.id === inv.tab)) inv.tab = 'weapons';
     ui.invOpen = true;
     $('.x', el).onclick = () => ui.closeInventory();
-    pvShow(true);
+    $('.pvtg', el).onclick = () => { sfx('ui'); setSide(!pv.side); };
+    inv.book.classList.add('pvinst'); pv.opening = true; setSide(sideSaved(), true); pv.opening = false;
     el.addEventListener('pointerdown', (e) => { if (e.target === el) ui.closeInventory(); }); // a click on the world beside it closes it
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     const tabs = $$('.tab', el);
@@ -2769,7 +2834,8 @@ export function createUI(root) {
     wireGrid();
     renderInv();
     ui.invHook?.dock?.(el, inv.book);
-    setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
+    requestAnimationFrame(() => { sidePlace(); requestAnimationFrame(() => inv?.book.classList.remove('pvinst')); });
+    if (!opts.noFocus) setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
   const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onUnequip: o.onUnequip, onEquipGear: o.onEquipGear, onEquipOff: o.onEquipOff, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onBindItem: o.onBindItem, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo, onBuyRow: o.onBuyRow });
@@ -2785,6 +2851,7 @@ export function createUI(root) {
     const pf = inv.prevFocus;
     itemTipHide(); cfmClose();
     pvShow(false); // (her figure goes with the drawer, kept for the next opening)
+    removeEventListener('resize', onSideResize);
     inv.el.remove(); inv = null; ui.invOpen = false;
     ui.invHook?.closed?.(); // (trading: the trade window's Satchel button shows)
     if (pf && pf.isConnected && pf !== document.body) pf.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
@@ -3343,8 +3410,15 @@ export function createUI(root) {
   ui.shopTip = { later: (el, f) => { if (shown(el)) return; clearTimeout(tipTimer); tipTimer = setTimeout(() => shopTipShow(el, f), 160); }, show: (el, f) => { if (!shown(el)) shopTipShow(el, f); }, hide: () => itemTipHide(), calm: () => { if (itip.classList.contains('on')) itemTipHide(); }, data: (fn) => { shopData = fn || null; shopD = null; }, fresh: () => { shopD = null; } };
   // the widest card that fits beside the open drawer, on its wider side (0: no drawer open)
   const TIP_ROOM_MAX = 440;
+  function bookRect() {
+    if (!inv?.book?.isConnected) return null;
+    const book = inv.book.getBoundingClientRect(), side = pv.side && !inv.book.classList.contains('pvover') && $('.invside', inv.el);
+    if (!side) return book;
+    const r = side.getBoundingClientRect();
+    return { left: Math.min(book.left, r.left), right: Math.max(book.right, r.right), top: Math.min(book.top, r.top), bottom: Math.max(book.bottom, r.bottom) };
+  }
   function tipRoom() {
-    const book = inv?.book?.isConnected ? inv.book.getBoundingClientRect() : null; if (!book) return 0;
+    const book = bookRect(); if (!book) return 0;
     const m = 12;
     return Math.max(0, Math.floor(Math.max(book.left - m - 4, innerWidth - 4 - book.right - m)));
   }
@@ -3352,7 +3426,7 @@ export function createUI(root) {
   // level with the item; on a screen too narrow for that, beside / below / above the item, whichever fits without covering it
   function placeTip(tip, a, free) {
     const vw = innerWidth, vh = innerHeight, m = 12, w = tip.offsetWidth, hh = tip.offsetHeight;
-    const book = !free && inv?.book?.isConnected ? inv.book.getBoundingClientRect() : null;
+    const book = free ? null : bookRect();
     const yAt = (y) => clamp(y, 4, Math.max(4, vh - hh - 4));
     if (book) { // its own side first, else the other side: never over the bag while there is room beside it
       for (const x of [book.left - w - m, book.right + m]) {
@@ -3372,8 +3446,8 @@ export function createUI(root) {
   // opening and kept: each drawer takes them in when it opens and lets them go when it closes (nothing is drawn meanwhile).
   // =====================================================================================
   let pvEl = null, pvR = null, pvT = 0;
-  const pv = { open: false };
-  const PV_CSS = [198, 264]; // her canvas in css px (the mock's figure), drawn at half that and shown 2x like the game's pixels
+  const pv = { open: false, side: false, opening: false };
+  const PV_CSS = [300, 420]; // her canvas in css px (the mock's figure), drawn at half that and shown 2x like the game's pixels
   function pvBuild() {
     if (pvEl) return;
     pvEl = h(`<div id="previewwin" class="pvdoll">
@@ -3388,9 +3462,9 @@ export function createUI(root) {
     view.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) pvR.state.yaw = drag.yaw + (e.clientX - drag.x) * .012; });
     const up = (e) => { if (drag && e.pointerId === drag.id) { drag = null; view.classList.remove('turning'); } };
     view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
-    view.addEventListener('dblclick', () => { if (pvR) { pvR.state.yaw = 0; pvR.state.zoom = 1; } });
+    view.addEventListener('dblclick', () => { if (pvR) { pvR.state.yaw = pvR.state.yaw0 || 0; pvR.state.zoom = 1; } });
     view.addEventListener('wheel', (e) => { if (!pvR) return; e.preventDefault(); e.stopPropagation(); pvR.state.zoom = clamp(pvR.state.zoom * (e.deltaY > 0 ? .92 : 1.08), .75, 2.2); }, { passive: false });
-    try { pvR = createPreview(cv, { size: PV_CSS }); } catch (e) { console.warn('preview', e); }
+    try { pvR = createPreview(cv, { size: PV_CSS, hd: true }); } catch (e) { console.warn('preview', e); }
     // the worn slots (round 33 INV): a click shows the piece's card (and its section in the bag), a double-click (or Delete)
     // takes it off, a drag carries it back into the bag; a bag item dropped on its slot (or on her) is worn
     pvEl.addEventListener('click', (ev) => {
@@ -3418,13 +3492,45 @@ export function createUI(root) {
   ui.previewFrame = () => pvR?.frameNdc() || null; // (tests: where her bounds fall in the preview canvas, NDC)
   // the drawer opening takes her in (in place of its .pvslot), closing lets her go
   function pvShow(on) {
-    pv.open = !!on && !!inv;
+    pv.open = !!on && !!inv && pv.side;
     if (pv.open) {
       pvBuild();
-      $('.pvslot', inv.el)?.replaceWith(pvEl);
+      const slot = $('.pvslot', inv.el);
+      if (slot) { slot.replaceWith(pvEl); if (!pv.opening) setTimeout(() => inv && ui.refreshInventory(), 0); }
       pvT = 0; pvEl.classList.remove('away');
-      pdRender(); pvR?.refit(); pvStill?.stillReset?.();
-    } else if (pvEl) pvEl.remove();
+      pdRender(); pvFit(); pvR?.refit(); pvStill?.stillReset?.();
+    } else if (pvEl && !inv) pvEl.remove();
+  }
+  // the figure's side panel beside the drawer: its toggle and whether it is open are remembered (campaign and online apart)
+  const sideKey = () => (isOnline() ? 'so_invside_on' : 'so_invside');
+  function sideSaved() { try { return localStorage.getItem(sideKey()) === '1'; } catch { return false; } }
+  function setSide(on, quiet = false) {
+    pv.side = !!on; if (!inv) return;
+    const b = $('.pvtg', inv.el), lbl = t(pv.side ? IX.pvHide : IX.pvShow);
+    inv.book.classList.toggle('pvon', pv.side);
+    if (b) { b.setAttribute('aria-expanded', String(pv.side)); b.title = lbl; b.setAttribute('aria-label', lbl); }
+    $('.invside', inv.el)?.toggleAttribute('inert', !pv.side);
+    if (!quiet) try { localStorage.setItem(sideKey(), pv.side ? '1' : '0'); } catch {}
+    if (!pv.side) { itemTipHide(); if (pvEl?.contains(document.activeElement)) b?.focus({ preventScroll: true }); }
+    pvShow(pv.side); sidePlace();
+    removeEventListener('resize', onSideResize); if (pv.side) addEventListener('resize', onSideResize);
+  }
+  ui.invSideOpen = () => !!inv && pv.side;
+  ui.setInvSide = (on) => setSide(on);
+  const onSideResize = () => { sidePlace(); pvFit(); };
+  function pvFit() {
+    if (!pv.open || !pvR || !pvEl) return;
+    const v = $('.pvview', pvEl), w = v?.clientWidth || 0, hh = v?.clientHeight || 0;
+    if (w > 40 && hh > 40 && pvR.setSize([w, hh])) pvStill?.stillReset?.();
+  }
+  function sidePlace() {
+    if (!inv) return;
+    const book = inv.book, el = inv.el, side = $('.invside', el); if (!side) return;
+    book.classList.remove('pvover', 'pvshift'); book.style.removeProperty('--pvshift');
+    if (!pv.side) return;
+    const r = book.getBoundingClientRect(), w = side.offsetWidth, gap = 8, vw = innerWidth;
+    if (el.classList.contains('trading') || el.classList.contains('shopdock')) { if (r.right + gap + w > vw - 4) book.classList.add('pvover'); return; }
+    if (r.width + gap + w <= vw - 8) { book.style.setProperty('--pvshift', -Math.round((gap + w) / 2) + 'px'); book.classList.add('pvshift'); } else book.classList.add('pvover');
   }
   // drawn from ui.update (the game's one loop) only while the drawer is open: closed, it costs nothing
   function pvFrame() {
@@ -3432,7 +3538,7 @@ export function createUI(root) {
     const g = uiG, cut = !g || g.state !== 'play' || (g.cutscene && !ui.invOpen);
     pvEl.classList.toggle('away', !!cut); // a cutscene hides her for a while (she comes back after)
     if (cut) return;
-    const now = performance.now(); if (now - pvT < 30) return; // ~30 frames a second is plenty for a turning figure
+    const now = performance.now(); if (now - pvT < (pvEl.querySelector('.pvview.turning') ? 30 : 45)) return; // ~30 frames a second is plenty for a turning figure
     const dt = Math.min(.1, (now - pvT) / 1000); pvT = now;
     // her gear changed (here, in a shop, in the story): measure her again
     const H = g.hero, gk = H ? `${H.weapon}|${H.gear?.head}|${H.gear?.body}|${H.gear?.feet}|${H.gear?.back}|${H.gear?.shield}|${g.vehicles?.equipped || ''}|${H.level}` : '';
@@ -3537,6 +3643,7 @@ export function createUI(root) {
     if (!pvEl) return;
     $('.pvview', pvEl).title = t(IX.pvDrag); $('canvas', pvEl).setAttribute('aria-label', t(IX.pvTitle));
     for (const c of $$('.pdcol', pvEl)) c.setAttribute('aria-label', t(PD.worn));
+    if (inv) { const ttl = $('#invsidettl', inv.el); if (ttl) ttl.textContent = t(IX.pvTitle); setSide(pv.side, true); }
     pdRender();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 
@@ -3990,7 +4097,7 @@ export function createUI(root) {
     const ic = o.icon ? `<span class="bigic r-${rar(o.icon.rarity)}"><span class="tic" ${iconAttr(o.icon.icon, o.icon.id, fbIcon(o.icon))}></span></span>` : '';
     const box = h(`<div class="shopask" role="alertdialog" aria-modal="true" aria-labelledby="saskT" aria-describedby="saskP"><div class="sabox">
       <div class="sahead">${ic}<h3 id="saskT">${tx(o.title)}</h3></div><p id="saskP" dir="auto">${tx(o.text)}</p>
-      ${q ? `<div class="saqty"><button type="button" class="slab ghost qm" aria-label="−1">−</button><input id="saskN" type="number" inputmode="numeric" min="1" max="${esc(q.max)}" value="${esc(q.n)}" aria-label="${esc(t(o.qtyLabel || { he: 'כמה', en: 'How many', es: 'Cuántos' }))}"><button type="button" class="slab ghost qp" aria-label="+1">+</button><button type="button" class="slab ghost qa">${tx({ he: 'הכול', en: 'All', es: 'Todo' })}</button><span class="saline" aria-live="polite"></span></div>` : ''}
+      ${q ? `<div class="saqty"><button type="button" class="slab ghost qm" aria-label="−1">−</button><input id="saskN" type="number" inputmode="numeric" min="1" max="${esc(q.max)}" value="${esc(q.n)}" aria-label="${esc(t(o.qtyLabel || { he: 'כמה', en: 'How many', es: 'Cuántos' }))}"><button type="button" class="slab ghost qp" aria-label="+1">+</button><button type="button" class="slab ghost qa">${tx(o.allLabel || { he: 'הכול', en: 'All', es: 'Todo' })}</button><span class="saline" aria-live="polite"></span></div>` : ''}
       <div class="sabtns qbtns"><button type="button" class="slab go yes">${tx(o.yes || { he: 'כן', en: 'Yes', es: 'Sí' })}</button><button type="button" class="slab ghost no">${tx(o.no || { he: 'ביטול', en: 'Cancel', es: 'Cancelar' })}</button></div></div></div>`);
     host.appendChild(box);
     const prev = document.activeElement, inp = $('#saskN', box), line = $('.saline', box), t0 = performance.now();
@@ -4017,7 +4124,7 @@ export function createUI(root) {
   //   price: [{ id, n, name, icon }], can, owned, note }], sell: { text, n } | null }. onBuy(key) / onSell() do the trade and
   // return the shop's new state (or false); the scroll redraws from it. Resolves when it closes.
   // onSellWin (Roy 27.10, #11): a "Sell" button that closes the shop with 'sell' (the caller opens the sale window, sellwin.js)
-  ui.openShop = (o, { onBuy, onSell, onSellWin, data } = {}) => new Promise((resolve) => {
+  ui.openShop = (o, { onBuy, onSell, onSellWin, data, refresh } = {}) => new Promise((resolve) => {
     ui.closeShop?.();
     sfx('ui');
     ui.shopTip.data(data); // Roy 08.11: the hover cards read the satchel (the worn pieces) through this
@@ -4048,7 +4155,7 @@ export function createUI(root) {
     const qOf = (f) => clampQty(qn.get(f.key) || 1, f.qmax || 1);
     const qTotal = (f) => `<span class="qtl">${tx(QTY.total)}</span> ${price(f.price.map((c) => ({ ...c, n: c.n * qOf(f) })))}`;
     const showTip = (li, now) => { const f = li && S.offers.find((x) => x.key === li.dataset.k); if (!f) return; const fd = { kind: f.kind, id: f.id, icon: f.icon, name: f.name, desc: f.desc, rarity: f.rarity, min: f.min, mana: f.mana, cd: f.cd }; if (now) ui.shopTip.show(li, fd); else ui.shopTip.later(li, fd); };
-    const draw = (focusKey) => {
+    const draw = (focusKey, keepFocus = false) => {
       for (const f of S.offers || []) fixOfferName(f); // (a row's name is the item's own, as the hover card shows it: weapons.js)
       const top = offersEl.scrollTop;
       shead.innerHTML = `
@@ -4092,12 +4199,16 @@ export function createUI(root) {
         if (qOf(f) > 1 && buy && !f.owned) buy.textContent = fmt(t(QTY.buyN), { n: qOf(f) });
       });
       const sw = $('.sellwin', sheet); if (sw) sw.onclick = (e) => { e.stopPropagation(); done('sell'); };
-      const sl = $('.sell', sheet); if (sl) sl.onclick = (e) => { e.stopPropagation(); const r = onSell?.(); if (r) { S = r; play('equip'); draw(); } };
+      const sl = $('.sell', sheet); if (sl) sl.onclick = (e) => { e.stopPropagation(); const r = onSell?.(), fin = (x) => { if (x && sheet.isConnected) { S = x; play('equip'); draw(); } }; if (r && typeof r.then === 'function') r.then(fin, () => {}); else fin(r); };
       $('.close', sheet).onclick = (e) => { e.stopPropagation(); done(); };
-      setTimeout(() => ($(`.buy[data-k="${focusKey}"]`, sheet) || $('.close', sheet))?.focus({ preventScroll: true }), 20);
+      if (!keepFocus) setTimeout(() => ($(`.buy[data-k="${focusKey}"]`, sheet) || $('.close', sheet))?.focus({ preventScroll: true }), 20);
     };
+    // a sale made in the sell window beside it (sellwin.js, 'shop:sold') redraws the list in place, the focus where it was
+    const onSold = () => { if (refresh && el.isConnected) { const x = refresh(); if (x) { S = x; draw(null, true); } } };
+    document.addEventListener('shop:sold', onSold);
     const done = (v) => {
       if (!el.isConnected) return;
+      document.removeEventListener('shop:sold', onSold);
       shopWin.destroy(); el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
       ui.shopTip.hide(); ui.shopTip.data(null);
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();

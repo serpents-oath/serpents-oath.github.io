@@ -33,6 +33,7 @@ import { CAT, ULT_BOSS_TAKEN, EL } from './skillcat.js';
 import { bless } from './skillbook.js';
 import { Kit } from './skillkit.js';
 import { dmgMulOf } from './skillrules.js';
+import { AoeLedger } from './combatcore.js';
 
 const L = (he, en) => ({ he, en });
 export const MAX_CASTS = 24;
@@ -207,10 +208,11 @@ export class SkillCore {
   }
 
   // ---------------------------------------------------------------- damage
-  // one blow of `beu` on e (o: phase, set (once-per-set), from, heavy, knock, snd, critAdd); false when it did not land
+  // one blow of `beu` on e (o: phase, set (once-per-set), tick / at / gap (AoeLedger), from, heavy, knock, snd, critAdd); false when it did not land
   strike(c, e, beu, o = {}) {
     if (!alive(e) || c.done) return false;
     if (o.set) { if (o.set.has(e)) return false; o.set.add(e); }
+    if (o.tick != null && !(c.aoe || (c.aoe = new AoeLedger())).hit(o.tick, e, o.at ?? c.t, o.gap || 0)) return false; // (o.tick: a ground effect's tick, combatcore.js AoeLedger)
     const g = this.g; let mul = beu * c.k * dmgMulOf(c.s || SKILLS[c.id]); // (Roy 05.11, skillrules.js: an attack skill that is not an ultimate deals 80%)
     if (c.s?.ult && tierOf(e) === 'boss') mul *= ULT_BOSS_TAKEN;
     const from = o.from ? new THREE.Vector3(o.from.x, o.from.y ?? e.pos.y, o.from.z) : g.player.pos.clone();

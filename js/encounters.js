@@ -528,6 +528,7 @@ export class Encounters {
       for (;;) { // Roy 27.10 (#11): his "Sell" opens the sale window (shops.js sellWin), and "Back to the wares" returns here
       const r = await g.ui.openShop(this.shopState(tr), { onSellWin: true,
         data: () => g.invData?.(),
+        refresh: () => this.shopState(tr),
         onBuy: (key, qty = 1) => {
           const o = this.stock(tr).find((x) => x.key === key); if (!o || !o.can) return false;
           const n = o.qmax > 1 ? Math.max(1, Math.min(o.qmax, Math.floor(+qty) || 1)) : 1;

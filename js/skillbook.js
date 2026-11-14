@@ -37,7 +37,7 @@ export const BOOK = [
   // ---- tier I (levels 1-5)
   // round 22 (Roy): the weak first skill V buys with her own money in the town before the journey (story/shops tutorial)
   K('charge', '#e8c890', '#3a2a18', 8, 6, null, 'charge', CHARGE_DUR, 1, // (Roy 31.10: twice as quick, .55 -> .275 s; the same 4 m)
-    { he: 'הסתערות', en: 'Charge' },
+    { he: 'נעיצה', en: 'Thrust' },
     { he: 'ריצה קצרה של 4 מטרים קדימה. עם מגן, את מסתערת מאחוריו ודוחפת לאחור את מי שבדרך. בלי מגן, הנשק שבידך מוביל, החוד קודם, ופוגע חזק יותר.', en: 'A short 4 m rush. With a shield you charge behind it and shove back whoever is in the way. Without one, the weapon in your hand leads, point first, and hits harder.' },
     { power: .7, range: 4, width: 1.2, knock: 1.6, stagger: .4, pointPower: 1, pointKnock: .3, pointStagger: .2 }), // round 23: knock/stagger behind a shield (a hard shove), point* when the weapon leads
   // round 31 (Roy): Ember Burst is gone; in its place a sweep of blue fire half again as long as the weapon's reach (id 'bluearc')

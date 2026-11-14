@@ -57,6 +57,7 @@ export class Fusion {
     const g = this.g, ui = g.ui;
     if (ui.modal || npc?.talking) return;
     if (npc) npc.talking = true;
+    g.shops?.saleAt?.(npc); // (the shop dock prices a sale at this town's level)
     try { // Roy 27.10 (#11): the alchemist buys too: her "Sell" opens the sale window (shops.js sellWin), "Back" returns here
       while ((await this.panel(npc)) === 'sell' && g.shops && (await g.shops.sellWin(npc)) === 'back');
     } finally { if (npc) { npc.talking = false; if (npc.anim) npc.anim.talk = false; } g.autosave?.(); }

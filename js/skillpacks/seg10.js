@@ -9,7 +9,7 @@
 // with a reflect, a death save, slows shortened by crowd-control resistance, and weakened foes hitting softer).
 import * as THREE from '../three.module.min.js';
 import { softDot } from '../softfx.js';
-import { runStd, shapeFor, centerOf, applyDot, applyCC } from '../skillstd.js';
+import { runStd, shapeFor, centerOf, applyDot, applyCC, tickOf } from '../skillstd.js';
 import { voxel, setOpacity, runeSprite, shadeHex, pixTex } from '../skillkit.js';
 import { pxGlow } from '../pxfx.js';
 import { tierOf, alive, losClear } from '../skillcore.js';
@@ -138,7 +138,7 @@ export function runSeq(c, H = {}, o = {}) {
   for (const h of hits) {
     if (o.skip?.(h)) continue;
     const n = Math.max(1, h.n | 0), shared = h.once === 'cast' ? c.set('cast:' + hits.indexOf(h)) : null;
-    c.pulses(h.at, n, h.every || 0, n > 1 ? 'tick' : 'hit', (i) => strikeSet(c, h, i, o.shape ? o.shape(h, i) : shapeFor(c, h), shared, h === lastReg && i === n - 1, o));
+    c.pulses(h.at, n, h.every || 0, n > 1 ? 'tick' : 'hit', (i) => strikeSet(c, h, i, o.shape ? o.shape(h, i) : shapeFor(c, h), shared, h === lastReg && i === n - 1, o, n > 1 ? tickOf(c, h, i) : null));
     last = Math.max(last, h.at + (n - 1) * (h.every || 0));
   }
   c.at(Math.max(last + .05, Math.min(c.end, last + .6)), 'impact', () => H.end?.(c));
@@ -146,12 +146,12 @@ export function runSeq(c, H = {}, o = {}) {
   return c;
 }
 // one pulse of a hit spec on the foes of `shape`: each struck once per set, dot / control / the impact hook
-export function strikeSet(c, h, i, shape, shared, carriesDot, o = {}) {
+export function strikeSet(c, h, i, shape, shared, carriesDot, o = {}, tk = null) {
   const core = c.core, g = c.g;
   let foes = Array.isArray(shape) ? shape.filter(alive) : core.targets(shape);
   if (h.cond === 'armored') foes = foes.filter((f) => tierOf(f) === 'normal' && (f.T?.guard || f.T?.mimic || f.shellUntil > g.time || f.wallUntil > g.time));
   const set = shared || new Set(), ctr = o.from?.(h, i) || centerOf(c, h), struck = [];
-  for (const f of foes) if (core.strike(c, f, h.beu, { set, phase: h.phase, from: ctr, heavy: !!h.heavy, el: o.el?.(f) })) struck.push(f);
+  for (const f of foes) if (core.strike(c, f, h.beu, { set, phase: h.phase, from: ctr, heavy: !!h.heavy, el: o.el?.(f), tick: tk?.tick, gap: tk?.gap, at: tk?.at })) struck.push(f);
   if (!c.primary && struck.length) c.primary = struck[0];
   if (c.e.dot && carriesDot) for (const f of struck) applyDot(c, f);
   if (o.cc) applyCC(c, struck, i, h);

@@ -25,6 +25,7 @@ import { makeArrow } from './fx.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const BONES = ['torso', 'head', 'body', 'hip', 'legL', 'legR', 'kneeL', 'kneeR', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR'];
+const _P = new THREE.Vector3(); // (the left-handed draw's elbow pole)
 const _q = new THREE.Quaternion(), _F = new THREE.Vector3(), _U = new THREE.Vector3(), _A = new THREE.Vector3(), _G = new THREE.Vector3(), _N = new THREE.Vector3(), _m = new THREE.Matrix4(), _tip = new THREE.Vector3();
 export const BOWSTATS = { driven: 0, released: 0, fans: 0 };
 
@@ -72,25 +73,26 @@ export function driveBow(r, plan, T, wMul = 1, wMin = 0) {
   const B = r?._bowS; if (!B || r._stowed || r.weaponR?.visible === false || !r.torso || !r.head || !r.hip) return null;
   const S = bowState(plan, T), w = Math.max(S.w, wMin) * wMul; if (w <= .002) return null;
   keepUndo(r);
-  const H = r.hip, To = r.torso;
+  const H = r.hip, To = r.torso, bh = r._bowL ? 'L' : 'R', sh = r._bowL ? 'R' : 'L', m = r._bowL ? -1 : 1; // (bh: the bow's hand, sh: the string's; m mirrors for a left-handed bow)
   // the side-on turn the bow's own base pose gives (the others get it here), the head sighting down the arrow
-  if (plan.turn) To.rotation.y += plan.turn * w;
-  r.head.rotation.y += .82 * w; r.head.rotation.x -= plan.elev * .55 * w;
+  if (plan.turn) To.rotation.y += plan.turn * w * m;
+  r.head.rotation.y += .82 * w * m; r.head.rotation.x -= plan.elev * .55 * w;
   if (plan.charge && S.i === 0 && S.p > 1.02) To.rotation.y += Math.sin(T * 47) * .012 * (S.p - 1) / .35; // (full and held: a faint tremble)
   // the shot's line in torso space: her forward raised by the elevation
-  _q.copy(H.quaternion).multiply(To.quaternion).invert();
+  _q.copy(r.body?.quaternion || _q.identity()).multiply(H.quaternion).multiply(To.quaternion).invert();
   const F = _F.set(0, Math.sin(plan.elev), Math.cos(plan.elev)).applyQuaternion(_q);
   const U = _U.set(0, Math.cos(plan.elev), -Math.sin(plan.elev)).applyQuaternion(_q);
-  U.addScaledVector(F, -U.dot(F)).normalize().applyAxisAngle(F, .24);
-  r.head.updateMatrix(); const A = _A.set(-.07, .05, .15).applyMatrix4(r.head.matrix);
-  const pull = clamp(S.p, 0, 1.4), D = .5 + .04 * Math.min(1, pull), G = _G.copy(A).addScaledVector(F, D).addScaledVector(U, -B.nz);
-  armIK(r, 'R', G, w); aimHand(r, 'R', U, w, _N.crossVectors(U, F));
+  U.addScaledVector(F, -U.dot(F)).normalize().applyAxisAngle(F, .24 * m);
+  r.head.updateMatrix(); const A = _A.set(-.07 * m, .05, .15).applyMatrix4(r.head.matrix);
+  const pull = clamp(S.p, 0, 1.4), D = .62 + .04 * Math.min(1, pull), G = _G.copy(A).addScaledVector(F, D).addScaledVector(U, -B.nz);
+  armIK(r, bh, G, w); aimHand(r, bh, U, w, _N.crossVectors(U, F));
   const full = -(D - .02), x = B.rest + (full - B.rest) * Math.min(1, pull) - Math.max(0, pull - 1) * .3;
   const hold = S.nocked || pull > 0;
   B.lay(hold ? x : B.rest, S.nocked && w > .4); r._bowN = true; // (flagged: bowDraw lays it straight once nothing draws it)
-  if (hold) handToTorso(r, 'R', _N.set(x - .03, 0, B.nz), _G);
-  else { _G.copy(A).addScaledVector(F, -.12 - .06 * Math.min(1, (T - plan.shots[Math.max(0, S.i - 1)]) / .2)).addScaledVector(U, -.02); _N.set(-.05, 0, 0).applyQuaternion(_q); _G.add(_N); }
-  armIK(r, 'L', _G, w); aimHand(r, 'L', F, w);
+  if (hold) handToTorso(r, bh, _N.set(x - .03, 0, B.nz), _G);
+  else { _G.copy(A).addScaledVector(F, -.12 - .06 * Math.min(1, (T - plan.shots[Math.max(0, S.i - 1)]) / .2)).addScaledVector(U, -.02); _N.set(-.05 * m, 0, 0).applyQuaternion(_q); _G.add(_N); }
+  armIK(r, sh, _G, w, r._bowL ? _P.copy(F).negate().addScaledVector(U, .35).add(_N.set(.25, 0, 0)) : undefined);
+  if (r._bowL) aimHand(r, sh, U, w, F); else aimHand(r, sh, F, w);
   // a fan: more arrows nocked beside the first (children of the nocked arrow: they show only while it does)
   if (plan.fan > 1) {
     let fan = r._arcFan;
