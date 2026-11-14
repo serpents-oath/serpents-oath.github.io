@@ -1,5 +1,5 @@
 import * as THREE from './three.module.min.js';
-import { toonRamp, faceRamp, addOutline, LOOK, pxRig, GFX } from './render.js';
+import { toonRamp, faceRamp, addOutline, LOOK, pxRig, GFX, OPT166 } from './render.js';
 import { slimGear, slimDress } from './slimgear.js'; // look160 (Roy 14.11): a hero's armour drawn closer to the body
 import { batchRig } from './rigbatch.js'; // the characters' still parts drawn as one per bone (draw calls)
 import { giveHands, updateHands } from './hands.js'; // Roy 29.10: hands with fingers (?hands=final, the default; a|b|c|b1|b2|b3|old)
@@ -1526,12 +1526,27 @@ export function clothFit(r, m, follow) {
   return m;
 }
 const _rbs = [];
+// perfmd166 (heap profile, Athens: fitRobes was the top allocator, ~135 KB a frame: the pose key's 36 number strings and their
+// joins, two arrays and an iterator per robed person per frame): the key is made again only when one of its 18 rotations
+// changed at all (the same numbers give the same string), and the legs are walked without arrays. Same key, same robes.
+export const FIT_CHECK = { on: false, n: 0, bad: 0 }; // (tests/perf166.mjs: every key also made the old way and compared)
+const FR_N = [], fitKey = (r) => {
+  const N = FR_N; N[0] = r.legL; N[1] = r.legR; N[2] = r.kneeL; N[3] = r.kneeR; N[4] = r.torso; N[5] = r.hip;
+  let raw = r._frRaw, same = !!raw;
+  if (!raw) raw = r._frRaw = new Float64Array(18);
+  for (let i = 0; i < 6; i++) { const q = N[i].rotation; if (raw[i * 3] !== q.x || raw[i * 3 + 1] !== q.z || raw[i * 3 + 2] !== q.y) { same = false; raw[i * 3] = q.x; raw[i * 3 + 1] = q.z; raw[i * 3 + 2] = q.y; } }
+  if (same && r._frKey !== undefined) return r._frKey;
+  let key = ''; for (let i = 0; i < 6; i++) { const o = N[i]; key += o.rotation.x.toFixed(3) + o.rotation.z.toFixed(3) + o.rotation.y.toFixed(2); }
+  return (r._frKey = key);
+};
 function fitRobes(r, dt) {
   if (!r.legL || !r.kneeL) return;
   let key = '';
-  for (const o of [r.legL, r.legR, r.kneeL, r.kneeR, r.torso, r.hip]) key += o.rotation.x.toFixed(3) + o.rotation.z.toFixed(3) + o.rotation.y.toFixed(2);
+  if (OPT166.on) { key = fitKey(r); if (FIT_CHECK.on) { let k0 = ''; for (const o of [r.legL, r.legR, r.kneeL, r.kneeR, r.torso, r.hip]) k0 += o.rotation.x.toFixed(3) + o.rotation.z.toFixed(3) + o.rotation.y.toFixed(2); FIT_CHECK.n++; if (k0 !== key) FIT_CHECK.bad++; } }
+  else for (const o of [r.legL, r.legR, r.kneeL, r.kneeR, r.torso, r.hip]) key += o.rotation.x.toFixed(3) + o.rotation.z.toFixed(3) + o.rotation.y.toFixed(2);
   let np = 0;
-  for (const [Lg, K] of [[r.legL, r.kneeL], [r.legR, r.kneeR]]) {
+  for (let side = 0; side < 2; side++) {
+    const Lg = side ? r.legR : r.legL, K = side ? r.kneeR : r.kneeL;
     Lg.updateMatrix(); K.updateMatrix(); _lm.multiplyMatrices(Lg.matrix, K.matrix);
     for (const q of LEGPTS) { _pv.set(q[0], q[1], q[2]).applyMatrix4(q[4] ? _lm : Lg.matrix); (_rbs[np++] ||= new THREE.Vector4()).set(_pv.x, _pv.y, _pv.z, q[3] + .03); }
   }

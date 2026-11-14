@@ -42,6 +42,8 @@ let pick = process.argv.slice(2).length ? process.argv.slice(2) : ['vil_warrior'
 // perf164: AB=<other checkout> measures each scene on this tree (A) and that one (B) in turn, REP times (A B, B A, A B ...),
 // so both meet the same load on a shared machine; the summary gives each side's median
 const AB = process.env.AB || '', REP = +(process.env.REP || 2);
+// perfmd166: XA / XB = more query on the A / B side only (AB=<this same tree> XB='&opt166=0': one tree, a flag on and off)
+const XA = process.env.XA || '', XB = process.env.XB || '';
 if (AB) { const x = []; for (let r = 0; r < REP; r++) for (const n of pick) x.push(...(r % 2 ? [n + '@B', n + '@A'] : [n + '@A', n + '@B'])); pick = x; }
 const { chromium } = await import(process.env.PW_CORE || '/opt/node-tools/node_modules/playwright-core/index.mjs');
 const srv = await serve(TREE, PORT), srvB = AB ? await serve(AB, PORT + 1) : null, browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium',
@@ -96,7 +98,7 @@ for (const name of pick) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', name, String(e.stack || e).slice(0, 300)));
   const cdp = await ctx.newCDPSession(page);
-  await page.goto(`http://localhost:${PT}/index.html?${S.q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`http://localhost:${PT}/index.html?${S.q}${name.endsWith('@B') ? XB : name.endsWith('@A') ? XA : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   log(name, 'in play'); await sleep(1500);
   await page.evaluate(() => { const g = __g; g.godmode = true; document.querySelector('#mounthelp [data-a=go]')?.click(); window.__fr = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); });

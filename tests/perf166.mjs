@@ -4,11 +4,12 @@
 //   2. it puts everything back: the same frame pixel for pixel before and after a whole run (the world held still), the same
 //      sizes, MSAA, shadow maps, materials, post material, quality, flags; Esc stops it early and also puts everything back
 //   3. online it skips the tests that would stop the shared world (B, D)
-//   4. opt166 savings (when present): the same frame with ?opt166 on and off (see below)
+//   4. opt166 fix 1: a master village's DPS sign texture and material are let go when the village is taken down (not with ?opt166=0)
+//   5. opt166 fix 2: fitRobes' pose key, made only when a rotation changed, is the same string as the old way for every rig, every frame
 //   PORT=9866 PW_CORE=/opt/node-tools/node_modules/playwright-core/index.mjs node tests/perf166.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT, sleep } from './jobs_testkit.mjs';
 
-const PORT = +(process.env.PORT || 9866);
+const PORT = +(process.env.PORT || 9866), PART = process.env.PART || 'all'; // (PART=fixes: only the opt166 fixes' checks)
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 const fr = (page, n) => page.evaluate((n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 // the frame and everything the benchmark touches, read with the world held still
@@ -25,7 +26,7 @@ const SNAP = `(async () => {
 })()`;
 try {
   // ---- campaign: the full run
-  {
+  if (PART !== 'fixes') {
     const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 30, w: 640, h: 360, q: '&gfx=high&god=1&benchk=.35', label: 'campaign' });
     await page.evaluate(() => { const g = __g; if (g.spawner) g.spawner.update = () => {}; document.querySelector('#mounthelp [data-a=go]')?.click();
       const P = g.player.pos; for (let i = 0; i < 4; i++) { const e = g.spawnEnemy(['wolf', 'boar', 'harpy', 'skeleton'][i], P.x + 6 + i * 2, P.z + 6, { level: 20 }); if (e) e.wild = true; } });
@@ -73,7 +74,7 @@ try {
     await ctx.close();
   }
   // ---- online: B and D are not run
-  {
+  if (PART !== 'fixes') {
     const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 30, w: 480, h: 270, q: '&gfx=high&god=1&benchk=.15', label: 'online' });
     await page.evaluate(() => { document.querySelector('#mounthelp [data-a=go]')?.click(); });
     const p0 = await page.evaluate(async () => { window.__PB = await import('/js/perfbench.js'); return __g.paused; });
@@ -83,6 +84,41 @@ try {
     ok('3. online: B and D not run (shared world), the rest ran', !/^B\s/m.test(rep) && !/^D\s/m.test(rep) && /^H50/m.test(rep) && /not run online/.test(rep) && /\| online \|/.test(rep));
     ok('3. online: the world was never held still', (await page.evaluate(() => __g.paused)) === p0);
     ok('3. online: no page errors', errors.length === 0, errors.slice(0, 3));
+    await ctx.close();
+  }
+  // ---- opt166 fix 1: the master village's DPS sign (canvas texture + sprite material) is let go with the village
+  for (const off of [false, true]) {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 155, w: 480, h: 270, q: `&gfx=high&hires=0&god=1${off ? '&opt166=0' : ''}`, label: 'village' + (off ? ' off' : '') });
+    const r = await page.evaluate(async () => {
+      const g = __g; if (g.spawner) g.spawner.update = () => {}; document.querySelector('#mounthelp [data-a=go]')?.click();
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const job = Object.keys(g.masterVils || {})[0], v = g.masterVils?.[job]; if (!v) return { err: 'no village' };
+      await g.teleport(v.hall.x + 3, v.hall.z + 3); await fr(90);
+      const signs = []; g.scene.traverse((o) => { if (o.isSprite && o.material?.map?.isCanvasTexture && o.material.map.image?.width === 256 && o.material.map.image?.height === 64) signs.push(o); });
+      const freed = { tex: 0, mat: 0 }; for (const o of signs) { o.material.map.addEventListener('dispose', () => freed.tex++); o.material.addEventListener('dispose', () => freed.mat++); }
+      const { PLACES } = await import('/js/terrain.js'); await g.teleport(PLACES.athenai.x + 4, PLACES.athenai.z + 4); await fr(120);
+      const still = signs.filter((o) => { let a = o; while (a.parent) a = a.parent; return a === g.scene; }).length;
+      return { signs: signs.length, still, ...freed };
+    });
+    if (!off) {
+      ok('fix 1: a master village holds its DPS sign', r.signs >= 1, r);
+      ok('fix 1: leaving the village lets go of the sign\'s texture and material (taken out of the scene first)', r.still === 0 && r.tex === r.signs && r.mat === r.signs, r);
+    } else ok('fix 1: ?opt166=0 keeps them as before (not freed)', r.signs >= 1 && r.tex === 0 && r.mat === 0, r);
+    ok(`fix 1${off ? ' (off)' : ''}: no page errors`, errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- opt166 fix 2: fitRobes' pose key made only when a rotation changed: the same key as the old way, every rig every frame
+  {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: '&gfx=high&hires=0&god=1&place=athenai&hour=15', label: 'robes' });
+    const r = await page.evaluate(async () => {
+      const M = await import('/js/models.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      M.FIT_CHECK.on = true; M.FIT_CHECK.n = 0; M.FIT_CHECK.bad = 0;
+      await new Promise((res) => { let k = 0; const f = () => (++k >= 120 ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      M.FIT_CHECK.on = false; return { n: M.FIT_CHECK.n, bad: M.FIT_CHECK.bad };
+    });
+    ok('fix 2: robed people in Athens checked (keys compared over 120 frames)', r.n > 100, r);
+    ok('fix 2: every key the same as the old way', r.bad === 0, r);
+    ok('fix 2: no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
 } finally {

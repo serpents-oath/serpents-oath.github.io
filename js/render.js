@@ -107,6 +107,9 @@ if (LOOK.pixelShade) {
 // back faces are drawn at once with the program it already has, and the side is set to front for three's own draw that
 // follows (one pass, as three's front pass); the material is two-sided again before the next draw and after the render.
 // The same two draws in the same order with the same pixels, no program lookups. ?opt164=0 turns it off (three's own way).
+// perfmd166 (Roy 14.11, the MD's phase 5: "fix the top measured costs one change at a time"): every kept saving of that pass
+// checks OPT166.on; ?opt166=0 turns them all off (the game as before the pass)
+export const OPT166 = { on: !/[?&]opt166=0\b/.test(location.search) };
 export const OPT164 = { on: !/[?&]opt164=0\b/.test(location.search), split: true, splits: 0 }; // (split: tests turn it off live to compare the same frame)
 const SPLIT_PEND = [], MAT_BOC = THREE.Material.prototype.onBeforeCompile;
 const splitDone = () => { for (const m of SPLIT_PEND) m.side = THREE.DoubleSide; SPLIT_PEND.length = 0; };
