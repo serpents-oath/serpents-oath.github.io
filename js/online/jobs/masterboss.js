@@ -43,6 +43,7 @@ import { Boss, BOSSES } from '../../boss.js';
 import { animateRig, box, ball } from '../../models.js';
 import { TELE_K } from '../../projectiles.js';
 import { PEOPLE } from '../jobcast.js';
+import { dotTicks } from '../../dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3(), V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -255,10 +256,10 @@ export class MasterBoss extends Boss {
     this.keepOut(); this.flashT > 0 && (this.flashT -= dt) <= 0 && this.restoreMats();
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     for (let i = this.dots.length - 1; i >= 0; i--) {
-      const d = this.dots[i]; d.t -= dt; d.acc += d.dps * dt;
-      if (d.acc >= 1) { const n = Math.floor(d.acc); d.acc -= n; this.hp -= n; g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); if (this.hp <= 0) { this.die(); return; } }
+      const d = this.dots[i]; d.t -= dt; // dmg155: the old stacks keep their time (who reads them); the damage comes in dotticks.js's 4 ticks
       if (d.t <= 0) this.dots.splice(i, 1);
     }
+    for (const d of dotTicks(this, dt)) { const n = d.n; this.hp -= n; g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); if (this.hp <= 0) { this.die(); return; } }
     this.vuln = Math.max(0, this.vuln - dt); this.trans = Math.max(0, this.trans - dt); this._immT = Math.max(0, (this._immT || 0) - dt); this.buffT = Math.max(0, this.buffT - dt);
     st.flinch = Math.max(0, st.flinch - dt * 1.2); this.ast.moving = false; this.ast.speed = 1 - this.slow;
     if (this.knock.lengthSq() > .001) { this.moveBy(this.knock.x * dt * .3, this.knock.z * dt * .3); this.knock.multiplyScalar(Math.pow(.003, dt)); }

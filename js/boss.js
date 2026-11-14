@@ -13,6 +13,7 @@ import { t } from './i18n.js';
 import { L } from './text.js';
 import { PXART, pxDress } from './pxfoes.js';
 import { VFOES, tailRope, tickRopes } from './foestyle.js'; // round 33: the new V look (her snakes swing with weight)
+import { dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3();
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -634,10 +635,10 @@ export class Boss extends Enemy {
     this.flashT > 0 && (this.flashT -= dt) <= 0 && this.restoreMats();
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     for (let i = this.dots.length - 1; i >= 0; i--) {
-      const d = this.dots[i]; d.t -= dt; d.acc += d.dps * dt;
-      if (d.acc >= 1) { const n = Math.floor(d.acc); d.acc -= n; this.hp -= n; g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', T.height); if (this.hp <= 0) { this.die(); return; } }
+      const d = this.dots[i]; d.t -= dt; // dmg155: the old stacks keep their time (who reads them); the damage comes in dotticks.js's 4 ticks
       if (d.t <= 0) this.dots.splice(i, 1);
     }
+    for (const d of dotTicks(this, dt)) { const n = d.n; this.hp -= n; g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', T.height); if (this.hp <= 0) { this.die(); return; } }
     this.vuln = Math.max(0, this.vuln - dt);
     st.flinch = Math.max(0, st.flinch - dt * 1.2); st.moving = false; st.speed = 1 - this.slow;
     if (this.knock.lengthSq() > .001) { this.moveBy(this.knock.x * dt * .3, this.knock.z * dt * .3); this.knock.multiplyScalar(Math.pow(.003, dt)); }

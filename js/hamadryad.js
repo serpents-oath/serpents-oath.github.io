@@ -18,6 +18,7 @@ import * as T from './terrain.js';
 import { audio } from './audio.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
+import { dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 const TAU = Math.PI * 2;
 const sfx = (n, o, alt) => { if (!audio.has || audio.has(n)) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -206,10 +207,10 @@ export class HamadryadOak extends Enemy {
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     for (let i = this.dots.length - 1; i >= 0; i--) {
-      const D = this.dots[i]; D.t -= dt; D.acc += D.dps * dt;
-      if (D.acc >= 1) { const n = Math.floor(D.acc); D.acc -= n; this.hp -= n; g.floatAt?.(this.pos, n, D.kind === 'burn' ? 'burn' : 'poison', 4); if (this.hp <= 0) { this.die(); return; } }
+      const D = this.dots[i]; D.t -= dt; // dmg155: the old stacks keep their time (who reads them); the damage comes in dotticks.js's 4 ticks
       if (D.t <= 0) this.dots.splice(i, 1);
     }
+    for (const D of dotTicks(this, dt)) { const n = D.n; this.hp -= n; g.floatAt?.(this.pos, n, D.kind === 'burn' ? 'burn' : 'poison', 4); if (this.hp <= 0) { this.die(); return; } }
     this.flinch = 0; this.stunT = 0; this.petT = 0; this.cd = Math.max(0, this.cd - dt); this.rootCd -= dt;
   }
   update(dt) {

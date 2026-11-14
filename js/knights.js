@@ -18,6 +18,7 @@ import { dropItem, itemRoll } from './drops.js';
 import { PXART, pxDress, eyeGlow } from './pxfoes.js';
 import { MOB_RULES } from './online/mobs.js';
 import { worldSeconds } from './online/shared.js'; // BETA ONLINE (Roy 28.10): their loops by the world clock, the same for everyone
+import { dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 const TAU = Math.PI * 2;
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -342,10 +343,10 @@ export class Knight extends Enemy {
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     for (let i = this.dots.length - 1; i >= 0; i--) {
-      const D = this.dots[i]; D.t -= dt; D.acc += D.dps * dt;
-      if (D.acc >= 1) { const n = Math.floor(D.acc); D.acc -= n; this.hp -= n; g.floatAt?.(this.pos, n, D.kind === 'burn' ? 'burn' : 'poison', this.T.height); this.drawHp(); if (this.hp <= 0) { this.die(); return; } }
+      const D = this.dots[i]; D.t -= dt; // dmg155: the old stacks keep their time (who reads them); the damage comes in dotticks.js's 4 ticks
       if (D.t <= 0) this.dots.splice(i, 1);
     }
+    for (const D of dotTicks(this, dt)) { const n = D.n; this.hp -= n; g.floatAt?.(this.pos, n, D.kind === 'burn' ? 'burn' : 'poison', this.T.height); this.drawHp(); if (this.hp <= 0) { this.die(); return; } }
     this.flinch = Math.max(0, this.flinch - dt * 1.4); this.knock.set(0, 0, 0); this.stunT = 0; this.petT = 0; this.hop = 0; this.vy = 0;
   }
   // a giant steps over trees and fences: only deep water, the world's edge and the towns stop it

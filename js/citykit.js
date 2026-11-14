@@ -1284,7 +1284,10 @@ export const thinIdle = (idle) => (isOnline() ? idle.filter((_, i) => i % 5 === 
 export class Crowds {
   constructor(g) { this.g = g; this.towns = []; this.live = new Set(); this.acc = 0; }
   // paths: [{pts: [[x, z]...], loop, w}] polylines to walk; n: how many citizens
-  add(id, cx, cz, r, paths, n, idle = []) { idle = thinIdle(idle); if (paths.length || idle.length) this.towns.push({ id, cx, cz, r, paths: paths.filter((q) => q.pts.length > 1), idle, n: paths.length ? n : 0, set: null }); }
+  // dmg155 (Roy 13.11: "cut the number of people in half (in the cities), it makes the game harder"): every second walker and
+  // every second idler is left out (campaign and online; online on top of thinIdle): half the plain crowd. The townsfolk with
+  // a role (poi.js planFolk) are not in this crowd. (odd: the idlers are counted across the towns, so a town with one doesn't keep it each time)
+  add(id, cx, cz, r, paths, n, idle = []) { idle = thinIdle(idle).filter(() => (this.odd = !this.odd)); n = Math.ceil(n / 2); if (paths.length || idle.length) this.towns.push({ id, cx, cz, r, paths: paths.filter((q) => q.pts.length > 1), idle, n: paths.length ? n : 0, set: null }); }
   build(T) {
     const g = this.g, geo = crowdGeo(), R = PR.rng(T.cx * .37 + T.cz * .71), n = T.n + T.idle.length, M = [];
     for (const k of ['cloth', 'skin', 'carry', 'hull']) { const im = new THREE.InstancedMesh(geo[k], k === 'hull' ? hullMat() : crowdMat(k), n); im.castShadow = k === 'cloth'; im.receiveShadow = true; im.boundingSphere = new THREE.Sphere(new THREE.Vector3(T.cx, g.world.ground(T.cx, T.cz), T.cz), T.r + 30); im.name = 'crowd_' + k; g.scene.add(im); M.push(im); }

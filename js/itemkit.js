@@ -4,7 +4,7 @@
 // finishes: corks and wax seals, cords and knots, rivets and bands, stitched seams, glints. The world pickups
 // (main.js) and the 48 px inventory icons (iconFor) both draw these. Upright, base at y = 0, 0.4-0.6 m tall
 // (exaggerated so they read from above). They register in weapons.js ITEM_MODELS, ahead of the older ITEM_BUILD.
-import { KIT } from './weapons.js';
+import { KIT, EXTRA_ICONS } from './weapons.js'; // (EXTRA_ICONS: dmg155, the drachma's picture on its coin)
 import { GFX } from './render.js';
 import { TIERS as POTION_TIERS, lighter, darker } from './potions.js';
 
@@ -334,11 +334,26 @@ I.canned_meat = (g) => {
 };
 
 // ------------------------------------------------------------------ coin, maps, scrolls, relics
-I.drachma = (g) => { // a little heap of silver owls
-  for (const [x, y, z, rx, ry] of [[0, .03, 0, 0, 0], [.07, .07, .03, .2, .5], [-.06, .06, -.02, -.25, 1.2], [.01, .11, -.01, .1, 2], [-.03, .15, .03, .5, .3]]) {
-    const c = pivot(g, x, y, z); c.rotation.set(PI / 2 + rx, 0, ry); px(cyl0(c, .1, .026, '#cfd2d8', 0, 0, 0, 'z'), 'coin').castShadow = true;
-  }
-  const up = pivot(g, .12, .12, .1); up.rotation.set(-.4, .3, 0); px(cyl0(up, .1, .026, '#d8dbe0', 0, 0, 0, 'z'), 'coin').castShadow = true; // one stood on edge, its owl to the eye
+// dmg155 (Roy 13.11: "DRACHMAS - the LOOT that drops does not look like our icon"): ONE coin with the icon's own picture
+// (weapons.js EXTRA_ICONS.drachma) on both faces and a dark-gold rim, stood on its edge and leaning back a little so its face
+// reads from above while the drop turns (entities.js Loot). Unlit (the icon's own colours, as in the satchel); one geometry and
+// one set of materials for every coin on the ground. (Was: a little heap of six flat silver coins.)
+const COIN_R = .2, COIN_T = .04, COIN_RIM = '#8a5a12';
+let COIN = null;
+function coinParts() {
+  if (COIN) return COIN;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  const x = cv.getContext('2d'); x.fillStyle = COIN_RIM; x.beginPath(); x.arc(32, 32, 32, 0, PI * 2); x.fill(); // (under the picture: no hole where the icon is clear)
+  const img = new Image(); img.onload = () => { x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, 64, 64); tex.needsUpdate = true; }; img.src = EXTRA_ICONS.drachma();
+  const face = new THREE.MeshBasicMaterial({ map: tex }), // (no colour space: render.js runs with colour management off, so the icon's pixels show as they are)
+    rim = new THREE.MeshBasicMaterial({ color: COIN_RIM });
+  return (COIN = { geo: new THREE.CylinderGeometry(COIN_R, COIN_R, COIN_T, 24), mats: [rim, face, face] }); // (the cylinder's groups: side, top, bottom)
+}
+I.drachma = (g) => {
+  const P = coinParts(), c = new THREE.Mesh(P.geo, P.mats);
+  c.position.y = COIN_R + .01; c.rotation.x = PI / 2 - .35; // (stood up, face to +z, its top leaning back 20 degrees)
+  c.castShadow = true; c.userData.shared = true; g.add(c);
 };
 I.treasure_map = (g) => {
   const r = pivot(g, 0, .07, 0); r.rotation.set(0, .5, PI / 2);
