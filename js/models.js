@@ -7,7 +7,7 @@ import * as C from './cast.js'; // dress kit (cyclic import: only used inside ma
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
 import { ROPE, makeRope, stepRope, hitSphere, hitSection, hitBox, bendChain } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
 import { attackDef } from './attackdefs.js'; // combat81: the attacks as data (BODY_SWING reads each move's damage events)
-import { WRIST, WRIST_DEBUG, wristAim, wristBendSet, wristBendGet, wristSwivel, wristUndo, wristDebugDraw } from './wristbend.js';
+import { WRIST, RIG_DBG, wristAim, wristBendSet, wristBendGet, wristSwivel, wristRestore, wristDebugDraw } from './wristbend.js';
 import { wingFlex } from './wingflex.js'; // (Roy 2.11: the wings' own flight: tips trailing, feathers opening and closing)
 import { roundBoxGeo } from './foestyle.js';
 const RF = { willReadFrequently: true }; // painted canvases are read back for the flat mips: keep them in CPU memory
@@ -2878,7 +2878,7 @@ export function makeHeart() {
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 // round 33: V's braids are simulated after every pose is done (her body as it will be drawn this frame)
-export function animateRig(r, dt, st0) { if (!r.root?.userData.rb) batchRig(r); const out = animateRig0(r, dt, st0); if (r.hands) updateHands(r, st0); if (WRIST_DEBUG && r.hands) wristDebugDraw(r); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
+export function animateRig(r, dt, st0) { if (!r.root?.userData.rb) batchRig(r); const out = animateRig0(r, dt, st0); if (r.hands) updateHands(r, st0); if (RIG_DBG && r.hands) wristDebugDraw(r); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
 function animateRig0(r7, dt2, st0) {
   pxRig(r7.root);
   let st6 = st0;
@@ -2888,7 +2888,7 @@ function animateRig0(r7, dt2, st0) {
     Object.assign(st6, st0, { moving: false, run: false });
   }
   if (r7.quad) return animateQuad(r7, dt2, st6);
-  if (r7._fn = (r7._fn || 0) + 1, r7._wbg = 0, r7._pkWas = r7._pk, r7._pk = r7._hipSet = false, r7._fwWas = r7._fwOn, r7._fwOn = false, r7._plWas = r7._plOn, r7._plOn = false, wristUndo(r7), ROLL.on && r7.isV && rollExit(r7, st6), xfMode(r7, st6), r7._hov && (r7.body.position.y -= r7._hov.y, r7.body.position.z -= r7._hov.z, r7.body.rotation.x -= r7._hov.rx, r7._hov = null), r7._af && (r7._af.L = Math.max(0, r7._af.L - dt2 * 7), r7._af.R = Math.max(0, r7._af.R - dt2 * 7)), r7._undo) {
+  if (r7._fn = (r7._fn || 0) + 1, r7._wbg = 0, r7._pkWas = r7._pk, r7._pk = r7._hipSet = false, r7._fwWas = r7._fwOn, r7._fwOn = false, r7._plWas = r7._plOn, r7._plOn = false, wristRestore(r7), ROLL.on && r7.isV && rollExit(r7, st6), xfMode(r7, st6), r7._hov && (r7.body.position.y -= r7._hov.y, r7.body.position.z -= r7._hov.z, r7.body.rotation.x -= r7._hov.rx, r7._hov = null), r7._af && (r7._af.L = Math.max(0, r7._af.L - dt2 * 7), r7._af.R = Math.max(0, r7._af.R - dt2 * 7)), r7._undo) {
     for (let [o2, q6, p2] of r7._undo) o2.quaternion.copy(q6), o2.position.copy(p2);
     r7._undo = null;
   }
