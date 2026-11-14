@@ -578,6 +578,7 @@ export class Portals {
       });
       pt.use = g.addInteract({
         pos: { x: a.x, z: a.z }, r: 3.2, h: 3.6, kind: 'quiet',
+        door: () => (pt.open() ? pt.name : null),
         label: () => (pt.open() ? TX.enterPortal : pt.name),
         onUse: () => {
           if (!pt.open() || !pt.to) { g.ui.toast(t(TX.sealed), 3200); audio.sfxPlay('ui'); return; }

@@ -28,6 +28,9 @@ import { installJobQuests, HALL_OF, MASTER_OF } from './jobquests.js';
 import { installJobShops } from './jobshops.js';
 import { masterWhy } from './masterwhy.js'; // (Roy 08.11: a master with nothing to offer says why)
 import { JOB_IDS } from './balance.js';
+import * as BESTIARY from './bestiary.js';
+import { installMastersArea } from './mastersarea.js';
+import { markHeight } from '../marks.js';
 
 const TAU = Math.PI * 2;
 const sfx = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };
@@ -49,6 +52,8 @@ export const HALLS = {
     theme: { key: 'C#', mode: 'hm', bpm: 66, prog: 'drone', feel: 'lyr', lead: 'pulse12', lv: .05, arp: 'bell', bass: 'drone', drum: 'shrine', rev: 1.8, pad: .06 }, // a dark choir, a held tone, bells
     people: { circe: [0, -2.6], sibyl: [-7.5, -1], telchis: [-6.5, 5.5], iaso: [17, 8], chiron: [3, 5] }, dummy: [-1.5, 9, 'mag'] }, // (Roy 04.11: the master stood 2 m into her temple's stepped base, sunk in it; now at the Door of Fire, between its braziers)
 };
+// each hall's beacon on the map (its name and colour), shown once the halls are marked (hallsMarked)
+const HALL_BEACON = { warrior: { name: L("היכל הלוחמים", "Warrior Hall", "Salón del Guerrero"), hue: "#c8322f" }, archer: { name: L("היכל הקשתים", "Archer Hall", "Salón del Arquero"), hue: "#3f8f3a" }, rogue: { name: L("היכל הנוכלים", "Rogue Hall", "Salón del Pícaro"), hue: "#7e3fae" }, mage: { name: L("היכל הקוסמים", "Mage Hall", "Salón del Mago"), hue: "#2f62d0" } };
 const HALL_BY_JOB = Object.fromEntries(Object.entries(HALLS).map(([id, h]) => [h.job, id]));
 const SHOP_TITLE = {
   marathon: [L('מחנה מרתון: הסקילים של הלוחמים', 'The Marathon camp: the warriors\' skills'), L('מחנה מרתון: ציוד של לוחמים', 'The Marathon camp: warriors\' gear')],
@@ -91,12 +96,13 @@ export async function installJobPlaces(g, { ui } = {}) {
     W.chunks.reserve(h.x, h.z, h.clear);
     g.claims.push({ x: h.x, z: h.z, r: h.clear + 6 });
     h.known = () => !h.hidden || !!F().denKnown;
-    h.place = { id, u: h.x / T.HALF, v: h.z / T.HALF, x: h.x, z: h.z, kind: 'landmark', r: h.r, name: h.name, sub: h.sub, mk: h.mk, jobHall: h.job };
+    h.place = { id, u: h.x / T.HALF, v: h.z / T.HALF, x: h.x, z: h.z, kind: 'landmark', r: h.r, name: h.name, sub: h.sub, mk: h.mk, jobHall: h.job, beacon: false, beaconName: HALL_BEACON[h.job].name, beaconHue: HALL_BEACON[h.job].hue };
     if (!T.PLACES[id]) T.PLACES[id] = h.place; // Roy 08.11: all four halls are on the map from the start (the den too); h.known() still gates the quests' targets
     addAnchor(id, 5); // 14: "a level anchor online (~5), so the place does not change the area's levels"
     try { const songs = addTheme('lm_' + id, h.theme); if (songs) addSongs(songs); } catch (e) { console.warn('jobplaces theme', e); }
     UI.mk[h.mk] ||= L(`${h.sub.he}`, `${h.sub.en}`);
   }
+  installMastersArea(g, HALLS, BESTIARY);
   // ---- phase 6 (Roy's brief 28.10: "roads from the main roads to the four halls, online only"): a spur from the nearest main
   // road to each hall's pad (terrain.js addRoad, before the land streams); Hecate's meets the paved arm before her steps; the
   // den's, a goat track, ends 55 m short (the den stays hidden: the sneak trial starts about there)
@@ -128,6 +134,24 @@ export async function installJobPlaces(g, { ui } = {}) {
   };
   const JQ = installJobQuests(g, ctx);
   P.jq = JQ;
+  // the four halls' beacons on the map: on once Chiron marked them (or a job is taken, or the Four Paths are past Chiron)
+  const hallsMarked = () => !!F().hallsMarked || !!g.jobs?.active || JQ.done('q_four_paths') || JQ.act('q_four_paths') && JQ.stepOf('q_four_paths') !== 'chiron';
+  const markHalls = () => { F().hallsMarked = 1; for (const h of Object.values(HALLS)) h.place.beacon = true; g.map?.refresh?.(); };
+  let beaconT = 1;
+  g.updaters.push({ fn: (dt) => {
+    if ((beaconT += dt) < .5) return; beaconT = 0;
+    const on = hallsMarked(); let changed = false;
+    for (const h of Object.values(HALLS)) if (h.place.beacon !== on) { h.place.beacon = on; changed = true; }
+    if (changed) g.map?.refresh?.();
+  } });
+  P.markHalls = markHalls;
+  // Chiron's "!" on the Four Paths, once she met him (quests.js extOffer)
+  let offerSet = false;
+  g.updaters.push({ fn: () => {
+    if (offerSet || !g.quests) return;
+    offerSet = true;
+    (g.quests.extOffer ||= {}).q_four_paths = () => { const e = P.elaia; return F().chironMet && e && P.chironSign() === '!' ? { x: e.x, z: e.z, sub: PEOPLE.chiron.n } : null; };
+  } });
   // ---- the safe yards (14: "no attacking monsters inside the place"): one that gets in is gone, in a puff of dust
   let safeT = 0;
   g.updaters.push({ fn: (dt) => {
@@ -149,7 +173,7 @@ export async function installJobPlaces(g, { ui } = {}) {
     if (JQ.act('q_job_rog_1') || Math.hypot(p.x - h.x, p.z - h.z) < h.r + 30) showDen();
   } });
   g.jobsHallsOnMap = () => { if (JQ.act('q_second_oath')) JQ.track('q_second_oath'); else if (JQ.act('q_four_paths')) JQ.track('q_four_paths'); };
-  g.jobPlaces = { HALLS, people: P, showDen, ctx };
+  g.jobPlaces = { HALLS, people: P, showDen, ctx, hallsMarked, markHalls };
   P.showDen = showDen;
   return g.jobPlaces;
 }
@@ -163,8 +187,9 @@ class People {
   add(key, x, z, hall, o = {}) {
     const g = this.g, def = PEOPLE[key], p = { key, def, hall, x, z, ry: o.ry ?? Math.atan2(hall ? hall.x - x : 0, hall ? hall.z - z : 1), rig: null, st: { moving: false, talk: false }, on: o.on || (() => true), pos: new THREE.Vector3(x, 0, z) };
     NAMES[key] ||= { n: def.n, c: def.c };
+    if (o.sign) p.sign = o.sign; // (a quest sign over the head: "?" / "!", see signs)
     p.it = g.addInteract({ pos: p.pos, r: def.centaur ? 3.4 : 2.6, get h() { return p.rig?.markH ?? 2.6; }, // (the talk mark over the head: a master's own height, masterrigs.js)
-      kind: 'social', label: () => t(L(`לדבר עם ${def.n.he}`, `Talk to ${def.n.en}`)), cond: () => !!p.rig && p.on() && !g.cutscene && !p.busy, onUse: () => this.talk(p) });
+      get kind() { return p.questSign ? 'quiet' : 'social'; }, label: () => t(L(`לדבר עם ${def.n.he}`, `Talk to ${def.n.en}`)), cond: () => !!p.rig && p.on() && !g.cutscene && !p.busy, onUse: () => this.talk(p) });
     if (def.role === 'job_trainer' || def.role === 'job_outfitter') {
       const tr = def.role === 'job_trainer', hid = hall.id;
       p.shop = { key, role: def.role, place: 'hall_' + hid, hall: hid, job: hall.job, name: def.n, pos: p.pos, shopTitle: SHOP_TITLE[hid][tr ? 0 : 1], intro: SHOP_INTRO[key], mats: key === 'teucer' ? ['m_feather', 'm_bronze'] : null, anim: p.st };
@@ -175,7 +200,7 @@ class People {
   // the rig appears within 170 m and leaves past 230 m; within 90 m it lives (turns to her, breathes, talks)
   tick(dt) {
     const g = this.g, pl = g.player?.pos; if (!pl || g.state !== 'play') return;
-    this.chiron(dt);
+    this.chiron(dt); this.signs();
     for (const p of this.list) {
       const d = Math.hypot(pl.x - p.x, pl.z - p.z), want = p.on() && d < 170 && !g.world.realm;
       if (want && !p.rig) this.spawn(p);
@@ -194,8 +219,40 @@ class People {
     try { rig = p.def.make(); } catch (e) { console.warn('jobplaces npc', p.key, e); p.on = () => false; return; }
     p.rig = rig; p.pos.y = g.world.ground(p.x, p.z); rig.root.position.copy(p.pos); rig.root.rotation.y = p.ry; g.scene.add(rig.root);
     g.speakers[p.key] = rig;
+    if (p.def.centaur && rig.markH == null) { rig.root.updateMatrixWorld(true); rig.markH = Math.min(4.5, Math.max(2.6, markHeight(new THREE.Box3().setFromObject(rig.hHead || rig.root).max.y - rig.root.position.y))); }
     if (p.key === 'atalanta' && !p.pet) { p.pet = makeDog(); recolor(p.pet, [['#c8955a', '#a8a8b0'], ['#5a3e26', '#6a6a72']]); } // Laelaps, the hound that never misses
     if (p.pet && !p.pet.root.parent) g.scene.add(p.pet.root);
+  }
+  // Chiron's sign over his head: "?" when the starting island's letter or the Four Paths lead to him, "!" when he has the
+  // Four Paths or the Second Oath to give
+  chironSign() {
+    const g = this.g, J = g.jobs, jq = this.jq;
+    if (!jq || !J) return null;
+    if (g.quests?.extStep?.('q_si_letter') === 'chiron' || jq.stepOf('q_four_paths') === 'chiron') return '?';
+    if (!jq.act('q_four_paths') && !jq.done('q_four_paths') && !J.active || (g.flags.secondOath | 0) >= 1 && J.active && !J.second && !jq.act('q_second_oath') && !jq.done('q_second_oath')) return '!';
+    return null;
+  }
+  // the folk with a quest sign join g.questFolk (the head marks), once
+  signs() {
+    const g = this.g;
+    for (const p of this.list) if (p.sign) p.questSign = p.rig && p.on() ? p.sign() : null;
+    const prev = g.questFolk;
+    if (prev?.jp) return;
+    const mine = [], all = [];
+    g.questFolk = Object.assign(() => {
+      all.length = 0;
+      for (const f of prev ? prev() : []) all.push(f);
+      mine.length = 0;
+      for (const p of this.list) {
+        if (!p.questSign || !p.rig) continue;
+        if (p.markY == null) { const b = new THREE.Box3().setFromObject(p.rig.root); p.markY = p.rig.markH ?? Math.min(4.5, Math.max(2.6, b.max.y - p.rig.root.position.y + .25)); }
+        p.fv ||= { pos: p.pos, rig: { root: null, markH: 0 }, questSign: null, key: p.key };
+        p.fv.rig.root = p.rig.root; p.fv.rig.markH = p.markY; p.fv.questSign = p.questSign;
+        mine.push(p.fv);
+      }
+      for (const f of mine) all.push(f);
+      return all;
+    }, { jp: true });
   }
   // ---- Chiron: in Elaia's square from level 8 (after his arrival), and at 30 in the first job's hall
   chiron(dt) {
@@ -207,8 +264,9 @@ class People {
         let best = null, bd = Infinity; for (const q of S0.spots?.plaza || []) { if (g.world.collide?.blocked?.(q.x, q.z, 1.2) || g.standClear && !g.standClear(S0, q.x, q.z, 2.6)) continue; const d = Math.abs(Math.hypot(q.x - pr.x, q.z - pr.z) - 6); if (d < bd) { bd = d; best = q; } } // (Roy 04.11: clear of the trades, the guild master, the banker: a centaur is long)
         best ||= { x: S0.cx + 5, z: S0.cz - 4 };
         g.reserveStand?.(S0, best);
-        this.elaia = this.add('chiron', best.x, best.z, null, { on: () => !!F.chironMet, ry: Math.atan2(S0.cx - best.x, S0.cz - best.z) });
-        const hc = {}; for (const h of Object.values(HALLS)) { const [dx, dz] = h.people.chiron; hc[h.job] = this.add('chiron', h.x + dx, h.z + dz, h, { on: () => !!F.chironMet && (g.flags.secondOath | 0) >= 1 && J.active === h.job && !J.second }); }
+        const sign = () => this.chironSign();
+        this.elaia = this.add('chiron', best.x, best.z, null, { on: () => !!F.chironMet, ry: Math.atan2(S0.cx - best.x, S0.cz - best.z), sign });
+        const hc = {}; for (const h of Object.values(HALLS)) { const [dx, dz] = h.people.chiron; hc[h.job] = this.add('chiron', h.x + dx, h.z + dz, h, { on: () => !!F.chironMet && (g.flags.secondOath | 0) >= 1 && J.active === h.job && !J.second, sign }); }
         this.hallChiron = hc;
       }
     }
@@ -263,8 +321,8 @@ class People {
     await g.startIsle?.chironHandoff?.(); // (Roy 05.11: Lykon's letter from the starting island first, then his words as ever)
     if (!jq.done('q_four_paths') && !jq.act('q_four_paths') || jq.stepOf('q_four_paths') === 'chiron') {
       if (!jq.act('q_four_paths')) jq.begin('q_four_paths', PEOPLE.chiron.n);
-      await S.talk(CHIRON_LINES.map((l) => ['chiron', l]));
-      this.showDen?.();
+      await S.talk([...CHIRON_LINES.slice(0, 7), ...LEVEL10_SAID(H.level), HALLS_MARKED_SAID, ...CHIRON_LINES.slice(7)].map((l) => ['chiron', l]));
+      this.showDen?.(); this.hallsShown();
       jq.advance('q_four_paths', 'chiron'); jq.track('q_four_paths');
       return;
     }
@@ -280,7 +338,7 @@ class People {
     const opts = [...(herald ? [herald.label] : []), L('על ארבע הדרכים', 'About the four paths'), L('להחליף מקצוע (מי לתה + דרכמות)', 'Replace a job (Water of Lethe + drachmas)'), L('להתראות', 'Goodbye')];
     let c = await S.choose('chiron', L('מה תרצי לדעת, גיבורה?', 'What would you know, heroine?'), opts);
     if (herald) { if (c === 0) { await herald.run(); return; } if (c >= 0) c--; }
-    if (c === 0) { await S.talk(CHIRON_LINES.slice(2, 6).map((l) => ['chiron', l])); this.showDen?.(); return; }
+    if (c === 0) { await S.talk([...CHIRON_LINES.slice(2, 6), ...(J.active ? [] : LEVEL10_SAID(H.level)), HALLS_MARKED_SAID].map((l) => ['chiron', l])); this.showDen?.(); this.hallsShown(); return; }
     if (c !== 1) return;
     if (!J.active) { await say(L('עוד לא נשבעת לשום דרך. קודם שבועה ראשונה, ברמה 10.', 'You have sworn to no path yet. First a first oath, at level 10.')); return; }
     const held = [J.active, J.second].filter(Boolean), free = JOB_IDS.filter((j) => !held.includes(j));
@@ -294,6 +352,12 @@ class People {
     if (ok !== 0) return;
     const r = await J.chiron.replace(old, nw);
     if (r?.ok) { this.dust(g.player.pos.x, g.player.pos.z, 40); await say(L('הדרך החדשה פתוחה. לכי בה בעיניים פקוחות.', 'The new path is open. Walk it with open eyes.')); }
+  }
+  // the halls marked on the map (Chiron's words): the first time, a sound and a toast
+  hallsShown() {
+    const was = !!this.g.flags.jp?.hallsMarked;
+    this.markHalls?.();
+    if (!was) { sfx('discover'); this.ui?.toast?.(t(HALLS_MARKED_HINT), 6000); }
   }
   async talkMaster(p) {
     const g = this.g, S = g.S, J = g.jobs, H = g.hero, jq = this.jq, j = p.def.job, key = p.key, say = (x) => S.say(key, x), name = J.jobName(j);
@@ -381,6 +445,10 @@ const CHIRON_LINES = [
   L('ועוד דבר: ברמה 30 האלים יאפשרו לך שבועה שנייה, לדרך נוספת. תוכלי לעבור בין שתי הדרכים מתי שתרצי, ומה שתלמדי באחת, השנייה תלמד ממנו קצת.', 'One more thing: at level 30 the gods will allow you a second oath, for another path. You can switch between the two whenever you like, and what you learn in one, the other learns a little of.'),
   L('כשתישבעי, אתן לך מים מהלתה. אם חילקת את הנקודות שלך לא נכון, הם ישכיחו מגופך את מה שלמד.', 'When you swear, I will give you water from the Lethe. If you spent your points wrong, it makes your body forget what it learned.'),
 ];
+// (Roy: no oath before level 10) Chiron's words on it, and on the halls he marks on her map
+const LEVEL10_SAID = (lv) => [L("שימי לב: אף מדריך לא יקבל אותך לפני רמה 10. עד רמה 10 אין שבועה ואין עלייה בדרגה, רק אימון.", "Mark this well: no master will take you before level 10. Until level 10 there is no oath and no advancement, only training.", "Tenlo bien presente: ningún maestro te aceptará antes del nivel 10. Hasta el nivel 10 no hay juramento ni ascenso, solo entrenamiento."), (lv | 0) < 10 ? L(`את ברמה ${lv | 0}. עוד ${10 - (lv | 0)} ${10 - (lv | 0) === 1 ? "רמה" : "רמות"}, ואז לכי לאחד ההיכלים.`, `You are level ${lv | 0} now: ${10 - (lv | 0)} more ${10 - (lv | 0) === 1 ? "level" : "levels"}, then go to one of the halls.`, `Ahora tienes nivel ${lv | 0}: ${10 - (lv | 0) === 1 ? "un nivel más" : `${10 - (lv | 0)} niveles más`}, y luego ve a uno de los salones.`) : L("ואת כבר ברמה 10 ומעלה: את מוכנה. לכי לאחד ההיכלים.", "And you are level 10 or more already: you are ready. Go to one of the halls.", "Y ya tienes nivel 10 o más: estás lista. Ve a uno de los salones.")];
+const HALLS_MARKED_SAID = L("סימנתי לך על המפה את ארבעת ההיכלים, כל אחד בצבע שלו. פתחי את המפה ותראי אותם.", "I have marked the four halls on your map, each in its own colour. Open your map and you will see them.", "He marcado los cuatro salones en tu mapa, cada uno con su color. Abre el mapa y los verás.");
+const HALLS_MARKED_HINT = L("ארבעת ההיכלים מסומנים עכשיו על המפה ועל המפה הקטנה.", "The four halls are now marked on your map and minimap.", "Los cuatro salones están ahora marcados en tu mapa y en el minimapa.");
 const MASTER_HELLO = {
   kallimachos: L('נפלתי בשדה הזה, כשהאמזונות שלי באו לאטיקה, ומעולם לא עזבתי אותו. כוח מחזיק את השורה, ואומץ שומר עליה.', 'I fell on this field when my Amazons came to Attica, and I never left it. Strength holds the line, and courage keeps it.'),
   atalanta: L('אף אחד לא עוקף אותי בריצה, ושום דבר לא בורח מהחץ שלי. נסי לעמוד בקצב.', 'Nobody outruns me, and nothing outruns my arrow. Try to keep up.'),

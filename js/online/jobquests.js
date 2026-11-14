@@ -28,6 +28,7 @@ import { audio } from '../audio.js';
 import { GoalMark } from '../marks.js';
 import { PEOPLE } from './jobcast.js';
 import { Animal } from '../spawner.js';
+import { QuestGlints } from './questglints.js';
 
 export const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
 export const MASTER_OF = { warrior: 'kallimachos', archer: 'atalanta', rogue: 'autolycus', mage: 'circe' };
