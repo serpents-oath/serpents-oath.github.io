@@ -220,14 +220,14 @@ export class GoalMark {
   constructor() { this.U = null; this.boost = false; }
   // pos: {x, z} or null; y: the ground there; yaw: the camera's yaw (unused: the arrow faces the eye); boost: the starting
   // island's stronger look (markBoost)
-  update(scene, pos, y, t, dt, yaw, boost = false) {
+  update(scene, pos, y, t, dt, yaw, boost = false, lift = null) {
     this.boost = !!boost && !!pos;
     if (!pos) { if (this.U) this.U.root.visible = false; return; }
     const U = (this.U ||= buildGoal()), B = boost ? MARKBOOST : null;
     if (U.root.parent !== scene) scene.add(U.root);
     U.root.visible = true; U.root.position.set(pos.x, y, pos.z);
     const sp = B ? B.speed : 1, k = B ? B.scale : 1;
-    U.lift.position.y = U.base + Math.sin(t * 2.1 * sp) * .09 * (B ? B.bob : 1);
+    U.lift.position.y = (lift ?? U.base) + Math.sin(t * 2.1 * sp) * .09 * (B ? B.bob : 1);
     U.lift.scale.setScalar(k * (1 + Math.max(0, Math.sin(t * 3.2 * sp)) * .06));
     U.sparks.update(dt);
     U.ring.rotation.y += dt * .25 * sp; U.halo.material.opacity = (.16 + Math.sin(t * 2.4 * sp) * .05) * (B ? B.glow : 1);
@@ -252,6 +252,25 @@ function buildHead(kind) {
   if (!dim) { const halo = new THREE.Sprite(addMat(bandGlow(24, '255,196,70', 4), .2)); halo.scale.set(.8, 1, 1); halo.position.y = .28; root.add(halo); U.halo = halo; }
   return U;
 }
+// the mark over a head: this far above the top of the head (markHeight: the head's top -> the mark's height)
+const MARK_ABOVE = .47;
+export const markHeight = (top) => top + MARK_ABOVE + .05;
+// one mark per spot: when several marks ask for the same spot in a frame, the higher rank wins (markers.ask)
+const MARK_RANK = { '?': 4, '!': 3, wait: 2, dot: 1 };
+const MARK_NEAR = { r: .5 };
+export const markers = { stamp: -1, cur: [], prev: [], pool: [], ask(pos, x, z, kind, src, stamp) {
+  if (stamp !== this.stamp) {
+    this.stamp = stamp;
+    for (let d of this.prev) this.pool.push(d);
+    let f = this.prev;
+    f.length = 0, this.prev = this.cur, this.cur = f;
+  }
+  let key = (MARK_RANK[kind] || 0) * 8 + (7 - src), ok = true, mine = null, same = (f) => pos && f.pos === pos || Math.abs(f.x - x) + Math.abs(f.z - z) < MARK_NEAR.r;
+  for (let f of this.cur) same(f) && (f.src === src ? mine = f : f.key > key && (ok = false));
+  for (let f of this.prev) f.src !== src && f.key > key && same(f) && (ok = false);
+  let h = mine || this.pool.pop() || {};
+  return h.pos = pos || null, h.x = x, h.z = z, h.key = key, h.src = src, mine || this.cur.push(h), ok;
+} };
 const TURN = 1.15; // how far a mark turns off the camera with her gaze (~65 deg): it never shows its mirrored back
 export class HeadMarks {
   constructor(max = 10) { this.max = max; this.slots = []; this.i = 0; }
