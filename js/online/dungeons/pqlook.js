@@ -61,7 +61,8 @@ export function paintFloor(TH, kind, R0) {
     for (let i = 0; i < 16; i++) px(mix(base, ['#c89a40', '#a8702a', '#d8b860'][i % 3], .6), ri(S), ri(S), 1, 1); // (leaf litter)
     for (let i = 0; i < 8; i++) px(['#f0e070', '#ffffff', '#ff9ac0', '#d0a0ff'][i % 4], ri(S), ri(S));
   } else if (kind === 'forge') {
-    for (let i = 0; i < 700; i++) px(tone(base, .7, 1.35), ri(S), ri(S), 1 + ri(2), 1 + ri(2));
+    px(mix(base, '#4a4a54', .55), 0, 0, S, S); // (pq163: cooler basalt, so the fire's orange stands out against it)
+    for (let i = 0; i < 700; i++) px(tone(mix(base, '#4a4a54', .55), .7, 1.35), ri(S), ri(S), 1 + ri(2), 1 + ri(2));
     // basalt plates: dark seams, some of them glowing
     x.fillStyle = 'rgba(0,0,0,.45)';
     for (let i = 0; i < 6; i++) { let X = ri(S), Y = ri(S); for (let k = 0; k < 40; k++) { px('rgba(0,0,0,.5)', X, Y); X = (X + (r() < .5 ? 1 : 0) + S) % S; Y = (Y + (r() < .6 ? 1 : -1 + ri(2)) + S) % S; } }

@@ -11,7 +11,7 @@
 // per material class), the glows into its one additive sheet; of its own this adds one path mesh, one dark sheet, one shaft
 // sheet, one points cloud and one ground skirt (+1 scrolling water where a room has a fall). No allocation per frame.
 import * as THREE from '../../three.module.min.js';
-import { box, tcyl, cone, ball } from '../../models.js';
+import { box, tcyl, cone, ball, mat } from '../../models.js';
 import { onFloor } from './realm.js';
 
 const TAU = Math.PI * 2;
@@ -54,7 +54,7 @@ function pathTex(kind, R0) {
 // the path's look per quest (base colour, its rim, stones laid in it)
 const PATHS = {
   grove: { base: '#86704a', edge: '#5a7a34', stone: '#cfc6a6', moss: '#6a9a3a', steps: true, w: 2.8 },
-  forge: { base: '#2a2020', edge: '#5a3a24', stone: '#5a4a44', flags: [12, 12], seam: '#ff6a20', w: 3.2 },
+  forge: { base: '#3a3434', edge: '#6a4a2a', stone: '#6a625e', flags: [12, 12], seam: '#ff6a20', w: 3.2 },
   court: { base: '#7a8a86', edge: '#3a6a5a', stone: '#c8d4d0', flags: [16, 12], w: 3.2 },
   maze: { base: '#5a4a40', edge: '#3a2a24', stone: '#a89480', flags: [10, 16], w: 3 },
   loom: { base: '#3a2e58', edge: '#6a5a8a', stone: '#5a4a7a', flags: [24, 16], inlay: '#d8b060', w: 3.2 },
@@ -163,12 +163,12 @@ function bigTree(G, x, z, s, bark, leaves, glow, R0) {
   for (let i = 0; i < n; i++) {
     const a = i * 2.4, d = Math.sqrt((i + 1) / n) * 4.6 * s, y = (9.5 + (1 - d / (4.6 * s)) * 2.4 + rnd(-.5, .5)) * s;
     const lite = y > 10.6 * s ? 2 : d > 3.2 * s ? 0 : 1; // (top: sunlit, rim: shade)
-    ball(G, rnd(1.4, 2.1) * s, leaves[lite], x + Math.sin(a) * d, y, z + Math.cos(a) * d * .85, 1).castShadow = false; // (no shadow: the rooms keep their light)
+    ball(G, rnd(1.4, 2.1) * s, leaves[lite], x + Math.sin(a) * d, y, z + Math.cos(a) * d * .85, 1);
   }
   if (glow) for (let i = 0; i < 6; i++) { const a = R0() * TAU, d = rnd(1.5, 4) * s; glow.gem(x + Math.sin(a) * d, rnd(8.5, 11) * s, z + Math.cos(a) * d, .12 * s, '#fff6c0', .7); }
 }
 // a far crown for the forest beyond the walls (few triangles)
-function farCrown(G, x, z, s, cols, R0) { const y = (6 + R0() * 3) * s; ball(G, 2.2 * s, cols[0], x, y, z, 0).castShadow = false; ball(G, 1.6 * s, cols[1], x + .6 * s, y + 1.1 * s, z - .3 * s, 0).castShadow = false; }
+function farCrown(G, x, z, s, cols, R0) { const y = (6 + R0() * 3) * s; ball(G, 2.2 * s, cols[0], x, y, z, 0); ball(G, 1.6 * s, cols[1], x + .6 * s, y + 1.1 * s, z - .3 * s, 0); }
 
 // ------------------------------------------------------------------ the rooms' paths (pure: the points a room's path runs through)
 export function pathOf(Rm, last, w = 2.8) {
@@ -267,6 +267,165 @@ ART.rootbound = {
   },
 };
 
+// the forge: basalt and bronze over rivers of fire; cool smoke in the fog against the lava's orange
+const pipeRun = (G, e, h, col, band) => { // a bronze pipe up the wall's back, banded, and a run along it
+  const x = e.x - e.nx * 1.3, z = e.z - e.nz * 1.3; tcyl(G, .28, .28, h, col, x, h / 2, z, 8); for (let y = .8; y < h; y += 1.6) tcyl(G, .34, .34, .16, band, x, y, z, 8);
+  const r = tcyl(G, .22, .22, 2.8, col, x, h - .6, z, 6); r.rotation.set(Math.PI / 2, 0, 0); r.rotation.z = Math.atan2(e.nz, e.nx);
+};
+ART.kabeiroi = {
+  path: 'forge', skirt: '#121216', farKind: 'basalt', far: ['#1c1c22', '#26262e'], vign: '#030306', dapple: null, rays: '#ff9a50', rayLight: [-.3, .2],
+  leaves: { n: 160, colors: ['#ff9a4a', '#ffd060', '#ff5a10', '#ffb070'], size: .14, fall: -1.1, sway: .5, y: 8, add: true },
+  mood: { // (a cold shaft of daylight down the vents against the fire's orange)
+    entry: { sun: '#d8e0f0', sunI: 1.56, sky: '#7a8aa8', ground: '#5a2410', hemiI: 1.9, fog: '#181c26', near: 14, far: 56, lamps: true },
+    quest: { sun: '#d0dcf0', sunI: 1.62, sky: '#7a88a8', ground: '#5a2410', hemiI: 1.9, fog: '#181c26', near: 14, far: 56, lamps: true },
+    gate: { sun: '#e0c8b0', sunI: 1.5, sky: '#6a6a88', ground: '#6a2410', hemiI: 1.9, fog: '#24161a', near: 12, far: 50, lamps: true },
+    arena: { sun: '#d8e0f0', sunI: 1.69, sky: '#7a88a8', ground: '#6a2a10', hemiI: 1.9, fog: '#181a24', near: 16, far: 60, lamps: true },
+    reward: { sun: '#fff0d8', sunI: 1.81, sky: '#8a90a8', ground: '#4a2a14', hemiI: 2.09, fog: '#1e2028', near: 16, far: 60, lamps: true },
+  },
+  phases: [['#ffb070', '#ff7a2a', '#1e1418', 0], ['#ff8a30', '#ffa040', '#3a1408', .35], ['#ff4a20', '#ff5a20', '#4a0a04', .5], ['#ffe0a0', '#ffffff', '#3a2a10', .45], ['#ff3010', '#ff3010', '#500804', .6]],
+  build(K) {
+    const { Rm, TH, G, glow, rnd, R0, isA } = K, BZ = TH.bronze || '#b07a3a', IR = TH.iron || '#3a3438', BS = ['#2e2420', '#3a2c26', '#241a16'];
+    for (const e of K.edges(isA ? 4.6 : 4)) {
+      const far = e.side === 'n' || e.side === 'w';
+      if (far && R0() < .55) pipeRun(G, e, rnd(4.5, 6.5), R0() < .5 ? BZ : dark(BZ, .75), IR);
+      if (R0() < .45) glow.strip(e.x + e.nx * .15 - e.nz * 1.2, e.z + e.nz * .15 + e.nx * 1.2, e.x + e.nx * .15 + e.nz * 1.2, e.z + e.nz * .15 - e.nx * 1.2, .14, .06 + GY(e.x, e.z), '#ff6a20', .55); // (a lava seam at the wall's foot)
+      if (far && R0() < .3) { const x = e.x - e.nx * 1.2, z = e.z - e.nz * 1.2; for (let j = 0; j < 6; j++) box(G, .18, .26, .12, IR, x, 6.4 - j * .3, z).rotation.y = j % 2 ? 0 : Math.PI / 2; box(G, .5, .4, .5, IR, x, 4.5, z); }
+    }
+    const nZ = Rm.z1, cx = Rm.cx;
+    if (Rm.id === 'fg_gate') { for (const sx of [-1, 1]) statue(G, sx * 4.2, nZ - 1.8, .6, 'smith', BS[1], BZ, null); pool(glow, 0, nZ + 1.5, 3.2, '#ff8a40', .25); K.key(0, 3, nZ + 1, '#ffa060', 12, 2); }
+    if (Rm.id === 'fg_pressure') { // a great boiler with gauges beyond the north wall, pipes into the room's wall
+      const bx = Rm.x1 - 5, bz = nZ - 3.5; tcyl(G, 2.4, 2.4, 6, BZ, bx, 3, bz, 12); tcyl(G, 2.6, 2.6, .3, IR, bx, 1, bz, 12); tcyl(G, 2.6, 2.6, .3, IR, bx, 5, bz, 12); ball(G, 2.4, dark(BZ, .85), bx, 6, bz, 1).scale.y = .5;
+      for (let j = 0; j < 3; j++) { tcyl(G, .45, .45, .12, '#e8dcc0', bx - 1.2 + j * 1.2, 3.6, bz + 2.4, 10).rotation.x = Math.PI / 2; glow.gem(bx - 1.2 + j * 1.2, 3.6, bz + 2.5, .08, '#ff4a20', .9); }
+      for (let j = 0; j < 3; j++) { const p = tcyl(G, .3, .3, 6, dark(BZ, .8), bx - 4 - j * 2, 4.4 - j * .5, bz + 1, 6); p.rotation.z = Math.PI / 2; }
+      pool(glow, bx, nZ + 2, 4, '#ff9a50', .22); K.key(bx, 4, nZ + 1, '#ffa060', 14, 2); K.rays(Rm.cx + 2, Rm.cz - 2, 3, 3);
+    }
+    if (Rm.id === 'fg_galleries') { // hanging cages and chains from a gantry over the far wall, a lava fall
+      for (let j = 0; j < 3; j++) { const x = Rm.x0 + 5 + j * 6, z = nZ - 1.6; box(G, .4, 8, .4, IR, x, 4, z); for (let k = 0; k < 8; k++) box(G, .14, .22, .1, IR, x + 1, 7.6 - k * .26, z + .6).rotation.y = k % 2 ? 0 : Math.PI / 2; box(G, .9, 1.2, .9, dark(BZ, .7), x + 1, 5.2, z + .6); }
+      box(G, Rm.w + 2, .5, .6, IR, Rm.cx, 8, nZ - 1.6);
+      K.lava(Rm.x1 - 4, nZ - 2.4, 2, 6.5, nZ + .2); pool(glow, Rm.x1 - 4, nZ + 1.5, 4, '#ff6a20', .3); K.key(Rm.x1 - 4, 3, nZ + 1, '#ff7a30', 14, 2.2);
+    }
+    if (Rm.id === 'fg_casting') { // a bronze colossus half-cast: its head and a hand lying in the moulds beyond the wall
+      const hx = Rm.x0 + 4, hz = nZ - 3.4; ball(G, 2.3, BZ, hx, 1.6, hz, 1); box(G, 1.4, .5, .3, dark(BZ, .6), hx, 1.9, hz + 2.2); for (const sx of [-1, 1]) glow.gem(hx + sx * .8, 2.1, hz + 2.25, .18, '#ffd060', .9);
+      for (let j = 0; j < 4; j++) { const f = tcyl(G, .35, .4, 2.6, BZ, Rm.x1 - 6 + j * .9, .5, nZ - 2.6, 6); f.rotation.x = Math.PI / 2; }
+      for (let j = 0; j < 3; j++) box(G, 3, .6, 2, BS[j], Rm.cx - 2 + j * 3, .3, nZ - 2.8);
+      pool(glow, hx, nZ + 2, 4, '#ffb060', .25); K.key(hx, 4, nZ + 1, '#ffb070', 14, 2);
+    }
+    if (Rm.kind === 'gate') { // the crucible hung over the way on, pouring
+      const x = Rm.cx + 3.6, z = nZ - 2.2; cone(G, 1.6, 2.2, IR, x, 6.4, z, 10).rotation.x = Math.PI; tcyl(G, 1.7, 1.7, .3, BZ, x, 7.5, z, 10); for (const sx of [-1, 1]) box(G, .12, 4, .12, IR, x + sx * 1.4, 9.5, z);
+      K.lava(x, z + .4, .5, 5.4, nZ + .2); pool(glow, x, nZ + 1, 2.6, '#ff6a20', .35); K.key(x, 3, nZ + 1, '#ff6a20', 12, 2.4);
+    }
+    if (isA) { // the great hall: furnace mouths round the rim, the unfinished colossus's frame behind, an anvil on the dais's north
+      for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + .31; if (Math.cos(a) > .5) continue; const x = Rm.cx + Math.sin(a) * (Rm.r + 2.2), z = Rm.cz + Math.cos(a) * (Rm.r + 2.2); box(G, 3, 4.4, 1.6, BS[i % 3], x, 2.2, z).rotation.y = a; box(G, 3.4, .5, 2, BZ, x, 4.6, z).rotation.y = a; const ix = x - Math.sin(a) * .85, iz = z - Math.cos(a) * .85; const V = THREE.Vector3, ca = Math.cos(a) * .9, sa = -Math.sin(a) * .9; glow.quad(new V(ix - ca, .2, iz - sa), new V(ix + ca, .2, iz + sa), new V(ix + ca, 2.4, iz + sa), new V(ix - ca, 2.4, iz - sa), '#ff7a2a', [.8, .8, .2, .2]); pool(glow, ix - Math.sin(a) * 1.5, iz - Math.cos(a) * 1.5, 2.6, '#ff6a20', .3); }
+      const fx = Rm.cx, fz = Rm.z1 - 6; for (const sx of [-1, 1]) { box(G, 1.2, 14, 1.2, IR, fx + sx * 4, 7, fz); box(G, 1, 1, 6, IR, fx + sx * 4, 12, fz); } box(G, 9.2, 1, 1.2, IR, fx, 14, fz); ball(G, 2.2, BZ, fx, 11, fz + .5, 1); box(G, 3.2, 3.6, 2, BZ, fx, 7.6, fz + .4);
+      K.ribbon.ring(Rm.cx, Rm.cz, 3.6, 5); K.ribbon.ring(Rm.cx, Rm.cz, Rm.r * .8, Rm.r * .8 + 1.2);
+      for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; glow.strip(Rm.cx + Math.sin(a) * 5.2, Rm.cz + Math.cos(a) * 5.2, Rm.cx + Math.sin(a) * (Rm.r * .8 - .1), Rm.cz + Math.cos(a) * (Rm.r * .8 - .1), .12, .05 + GY(Rm.cx, Rm.cz), '#ff6a20', .3); }
+      pool(glow, Rm.cx, Rm.cz, 6, '#ffb070', .2); K.rays(Rm.cx, Rm.cz - 4, 4, 5);
+    }
+    if (Rm.kind === 'reward') { statue(G, Rm.cx, nZ - 1.8, .9, 'smith', BS[1], BZ, null); for (let j = 0; j < 14; j++) box(G, .5, .18, .25, j % 3 ? BZ : '#e8c060', Rm.cx + 2.5 + (j % 4) * .55, .1 + Math.floor(j / 4) * .18, nZ + .2); pool(glow, Rm.cx, nZ + 1.4, 4, '#ffd090', .26); K.key(Rm.cx, 5, nZ, '#ffd090', 14, 2.2); }
+  },
+};
+
+// the sunken court: drowned marble under green water light, cold cyan glows, warm coral
+ART.anemoi = {
+  path: 'court', skirt: '#0a1e24', farKind: 'columns', far: ['#4a6a6a', '#2a4a50'], vign: '#020c10', dapple: '#9ff0e8', rays: '#9ff0ff', rayLight: [-.25, .15],
+  leaves: { n: 170, colors: ['#bff8ff', '#7af0ff', '#ffffff'], size: .12, fall: -.6, sway: .25, y: 7, add: true },
+  mood: {
+    entry: { sun: '#c8f0e8', sunI: 1.42, sky: '#5a9aa0', ground: '#1a3a3a', hemiI: 1.26, fog: '#0a2830', near: 14, far: 56, lamps: true },
+    quest: { sun: '#b8f0e0', sunI: 1.42, sky: '#5a9aa0', ground: '#1a3a3a', hemiI: 1.26, fog: '#0a2a34', near: 14, far: 56, lamps: true },
+    gate: { sun: '#a8e0ff', sunI: 1.26, sky: '#4a7aa0', ground: '#14303a', hemiI: 1.2, fog: '#08203a', near: 12, far: 50, lamps: true },
+    arena: { sun: '#c8f8f0', sunI: 1.47, sky: '#5a9aa0', ground: '#1a3a3a', hemiI: 1.26, fog: '#082630', near: 16, far: 60, lamps: true },
+    reward: { sun: '#fff0c8', sunI: 1.52, sky: '#6aa0a0', ground: '#2a3a30', hemiI: 1.32, fog: '#0e2c30', near: 16, far: 60, lamps: true },
+  },
+  phases: [['#c8f8f0', '#7af0ff', '#082630', 0], ['#7af0ff', '#5ad0e0', '#04303a', .35], ['#4a90ff', '#5a7aff', '#081840', .5], ['#e0fff8', '#ffffff', '#0a3a40', .45]],
+  build(K) {
+    const { Rm, TH, G, glow, rnd, R0, isA } = K, M = TH.marble || '#b8c4c0', M2 = dark(M, .8), MO = TH.moss || '#3a6a5a';
+    for (const e of K.edges(isA ? 4.6 : 4)) {
+      if (R0() < .5) for (let j = 0; j < 3; j++) { const k = cone(G, .1, rnd(1.2, 2.6), j % 2 ? MO : '#4a8a6a', e.x - e.nx * .2 + rnd(-.4, .4), .9, e.z - e.nz * .2 + rnd(-.4, .4), 4); k.rotation.z = rnd(-.25, .25); } // (kelp up the wall)
+      if (R0() < .2) { ball(G, .22, '#e88a7a', e.x + e.nx * .3, .15 + GY(e.x, e.z), e.z + e.nz * .3, 0); glow.gem(e.x + e.nx * .3, .4 + GY(e.x, e.z), e.z + e.nz * .3, .07, '#7af0ff', .6); }
+    }
+    const nZ = Rm.z1;
+    if (Rm.kind === 'entry') { for (const sx of [-1, 1]) statue(G, sx * 4.3, nZ - 1.8, .6, 'triton', M, M2, null); pool(glow, 0, nZ + 1.5, 3.2, '#9ff0e8', .25); K.key(0, 3, nZ + 1, '#a8f0e8', 12, 2); }
+    if (Rm.id === 'sc_atria') { // the fallen head of Poseidon beyond the north wall, half sunk, weed in his beard
+      const hx = Rm.x1 - 5, hz = nZ - 3.4; ball(G, 2.8, M, hx, 1.8, hz, 1); cone(G, 1.9, 2.6, M2, hx, .9, hz + 2.2, 7).rotation.x = Math.PI * .85; for (let j = 0; j < 5; j++) cone(G, .3, 1.4, M2, hx - 2 + j, 4.4, hz - .4, 4); // (his crown's spikes)
+      for (let j = 0; j < 5; j++) cone(G, .1, rnd(1, 2), MO, hx + rnd(-2, 2), 1.4, hz + rnd(1, 2.5), 4).rotation.z = rnd(-.4, .4);
+      pool(glow, hx, nZ + 2, 4, '#9ff0e8', .22); K.key(hx, 4, nZ + 1, '#a8f0e8', 14, 1.8); K.rays(Rm.cx, Rm.cz, 4, 4);
+    }
+    if (Rm.id === 'sc_mosaics') { K.ribbon.disc(Rm.cx, Rm.cz, 4.2); pool(glow, Rm.cx, Rm.cz, 5, '#7af0ff', .16); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; glow.gem(Rm.cx + Math.sin(a) * 4.4, .1 + GY(Rm.cx, Rm.cz), Rm.cz + Math.cos(a) * 4.4, .14, i % 2 ? '#7af0ff' : '#ffd890', .6); } K.rays(Rm.cx, Rm.cz, 3, 2.5); }
+    if (Rm.id === 'sc_channels') { const fx = Rm.x0 + 5, fz = nZ - 2.4; for (let j = 0; j < 3; j++) { box(G, 1.2, 7, 1.2, M, fx - 3 + j * 3, 3.5, fz - 1); } box(G, 9, 1, 1.6, M2, fx, 7.3, fz - 1); K.fall(fx, fz - .2, 1.8, 6.6, nZ + .2); pool(glow, fx, nZ + 1.5, 3.5, '#a8f0ff', .22); K.key(fx, 3, nZ + 1, '#c8f0ff', 12, 1.8); }
+    if (Rm.kind === 'gate') { const x = Rm.cx + 3.8, z = nZ - 1.8; tcyl(G, .12, .12, 7, M2, x, 3.5, z, 5); for (const dx of [-.5, 0, .5]) cone(G, .14, .9, M2, x + dx, 7.4, z, 4); box(G, 1.4, .16, .16, M2, x, 6.9, z); glow.gem(x, 7.6, z, .25, '#7af0ff', .8); K.key(x, 4, nZ + 1, '#7af0ff', 12, 2.2); pool(glow, x, nZ + 1, 2.6, '#7af0ff', .3); }
+    if (isA) { // the court: a trident colossus behind the throne, a mosaic ring, shafts of water light
+      const tx = Rm.cx, tz = Rm.z1 - 5; statue(G, tx, tz, 1.5, 'triton', M, M2, null);
+      K.ribbon.ring(Rm.cx, Rm.cz, 3.6, 5); K.ribbon.ring(Rm.cx, Rm.cz, Rm.r * .8, Rm.r * .8 + 1.2);
+      for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, rr = Rm.r * .8 + .6; glow.gem(Rm.cx + Math.sin(a) * rr, .12 + GY(Rm.cx + Math.sin(a) * rr, Rm.cz + Math.cos(a) * rr), Rm.cz + Math.cos(a) * rr, .15, '#7af0ff', .5); }
+      pool(glow, Rm.cx, Rm.cz, 6, '#c8fff0', .2); K.rays(Rm.cx - 3, Rm.cz - 3, 6, 5);
+    }
+    if (Rm.kind === 'reward') { statue(G, Rm.cx, nZ - 1.8, .9, 'triton', M, M2, null); for (let j = 0; j < 8; j++) ball(G, .25, j % 2 ? '#e8c060' : '#e88a7a', Rm.cx + 2.6 + rnd(-.6, .6), .2, nZ + .4 + rnd(-.4, .4), 0); pool(glow, Rm.cx, nZ + 1.4, 4, '#fff0c0', .24); K.key(Rm.cx, 5, nZ, '#fff0c8', 14, 2); K.rays(Rm.cx, nZ - 1, 2, 2.4); }
+  },
+};
+
+// the labyrinth: oxblood and ochre stone, bone and gold, torchlight against a cold violet dark
+ART.helike = {
+  path: 'maze', skirt: '#0c0808', farKind: 'blocks', far: ['#2a201e', '#3a2c28'], vign: '#040202', dapple: '#ff9a60', rays: '#ffb080', rayLight: [-.4, .3],
+  leaves: { n: 110, colors: ['#ffb070', '#ff7a4a', '#ffd0a0'], size: .1, fall: -.7, sway: .3, y: 6, add: true },
+  mood: {
+    entry: { sun: '#ffb890', sunI: 1.56, sky: '#6a6088', ground: '#3a1a14', hemiI: 1.84, fog: '#16121e', near: 14, far: 54, lamps: true },
+    quest: { sun: '#ffb080', sunI: 1.62, sky: '#6a6088', ground: '#3a1a14', hemiI: 1.84, fog: '#16121e', near: 14, far: 54, lamps: true },
+    gate: { sun: '#ff9070', sunI: 1.5, sky: '#5a4a78', ground: '#3a1410', hemiI: 1.75, fog: '#1a0e18', near: 12, far: 50, lamps: true },
+    arena: { sun: '#ffa070', sunI: 1.68, sky: '#6a5a88', ground: '#401a12', hemiI: 1.84, fog: '#160e1a', near: 16, far: 60, lamps: true },
+    reward: { sun: '#ffe0a0', sunI: 1.8, sky: '#7a6a88', ground: '#4a2a18', hemiI: 1.93, fog: '#1e1620', near: 16, far: 60, lamps: true },
+  },
+  phases: [['#ffb080', '#ff5a3a', '#160e1a', 0], ['#ff7a4a', '#ff4a2a', '#2a0a0a', .35], ['#ff3a2a', '#ff2a1a', '#3a0606', .5], ['#b080ff', '#a060ff', '#1a0a2a', .5]],
+  build(K) {
+    const { Rm, TH, G, glow, rnd, R0, isA } = K, M = TH.marble || '#c8b8a8', ST = '#5a4440', OX = '#6a1a1a';
+    for (const e of K.edges(isA ? 5 : 4.4)) {
+      const far = e.side === 'n' || e.side === 'w';
+      if (far && R0() < .4) { const x = e.x - e.nx * .2, z = e.z - e.nz * .2; tcyl(G, .06, .08, .9, '#4a3020', x, 2.6, z, 4); glow.gem(x, 3.2, z, .14, '#ff9a40', .9); glow.gem(x, 3.45, z, .08, '#fff0c0', .9); K.flick(x, 3.3, z); } // (a torch on the wall)
+      if (far && R0() < .5) for (let j = 0; j < 3; j++) box(G, .7, .16, .12, j % 2 ? OX : '#d8b060', e.x - e.nx * .35 + (e.nz ? (j - 1) * .8 : 0), 4.2 + (j % 2) * .2, e.z - e.nz * .35 + (e.nx ? (j - 1) * .8 : 0)).rotation.y = Math.atan2(e.nx, e.nz) + Math.PI / 2; // (the meander frieze)
+    }
+    const nZ = Rm.z1;
+    if (Rm.kind === 'entry') { for (const sx of [-1, 1]) { const x = sx * 4.6, z = nZ - 1.6; box(G, 1.4, 5, 1.4, ST, x, 2.5, z); const h = cone(G, .5, 3, '#e8d8b8', x - sx * .3, 6, z, 6); h.rotation.z = -sx * .7; } pool(glow, 0, nZ + 1.5, 3.2, '#ff9a60', .25); K.key(0, 3, nZ + 1, '#ffa070', 12, 2); }
+    if (Rm.id === 'lb_courts') { statue(G, Rm.x1 - 5, nZ - 2.2, .9, 'bull', ST, '#3a2c28', null); pool(glow, Rm.x1 - 5, nZ + 2, 4, '#ff9a60', .22); K.key(Rm.x1 - 5, 4, nZ + 1, '#ffa070', 14, 1.8); }
+    if (Rm.id === 'lb_mural') { // the bull-leaping fresco along the far wall: painted panels, a sun disc of gold
+      for (let j = 0; j < 4; j++) { const x = Rm.x0 + 3 + j * (Rm.w - 6) / 3, z = nZ - 1; box(G, 4.2, 3.2, .3, '#d8c0a0', x, 2.4, z); box(G, 4.4, .3, .4, OX, x, 4.1, z); box(G, 4.4, .3, .4, OX, x, .7, z); box(G, 1.6, .7, .1, '#2a1a14', x - .3, 2.2, z + .2); cone(G, .1, .6, '#e8d8b8', x - 1.1, 2.6, z + .2, 4).rotation.z = 1.2; box(G, .2, .8, .1, '#c86040', x + .4, 2.9, z + .2); }
+      pool(glow, Rm.cx, nZ + 2, 5, '#ffa070', .2); K.key(Rm.cx, 4, nZ + 1, '#ffa070', 14, 1.8);
+    }
+    if (Rm.id === 'lb_oaths') { for (let j = 0; j < 5; j++) { const x = Rm.x0 + 3 + j * (Rm.w - 6) / 4, z = nZ - 1.4, h = rnd(1.6, 3); box(G, 1, h, .5, M, x, h / 2, z).rotation.z = rnd(-.15, .15); glow.strip(x - .3, z + .3, x + .3, z + .3, .06, h * .6, '#ff5a3a', .7); } pool(glow, Rm.cx, nZ + 2, 4, '#ff7a4a', .2); K.key(Rm.cx, 3, nZ + 1, '#ff7a4a', 12, 1.8); }
+    if (Rm.kind === 'gate') { for (const sx of [-1, 1]) { const x = sx * 4.4, z = nZ - 1.6; tcyl(G, .14, .14, 5, '#3a2c28', x, 2.5, z, 5); for (const s2 of [-1, 1]) { const b = cone(G, .7, .5, '#d8b060', x + s2 * .45, 4.6, z, 3); b.rotation.z = s2 * Math.PI / 2; } glow.gem(x, 5.3, z, .15, '#ffd060', .8); } pool(glow, 0, nZ + 1, 3, '#ff7a4a', .3); K.key(0, 3, nZ + 1, '#ff7a4a', 12, 2.2); }
+    if (isA) { const tx = Rm.cx, tz = Rm.z1 - 5; statue(G, tx, tz, 1.5, 'bull', ST, '#3a2c28', null); K.ribbon.ring(Rm.cx, Rm.cz, 3.6, 5); K.ribbon.ring(Rm.cx, Rm.cz, Rm.r * .8, Rm.r * .8 + 1.2); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .26, x = Rm.cx + Math.sin(a) * (Rm.r + .8), z = Rm.cz + Math.cos(a) * (Rm.r + .8); tcyl(G, .3, .4, 1.4, '#3a2c28', x, .7, z, 6); tcyl(G, .6, .35, .4, '#8a6a3a', x, 1.5, z, 8); for (let j = 0; j < 3; j++) glow.gem(x + rnd(-.15, .15), 1.9 + j * .24, z + rnd(-.15, .15), .24 - j * .06, j ? '#ff7a3a' : '#fff0c0', .9); pool(glow, x, z, 3, '#ff7a3a', .22); K.flick(x, 2.2, z); } pool(glow, Rm.cx, Rm.cz, 6, '#ffb080', .18); }
+    if (Rm.kind === 'reward') { const x = Rm.cx, z = nZ - 1.6; box(G, 3, 1, 2, ST, x, .5, z); box(G, 2.4, 2.4, .5, '#3a2c28', x, 2, z - .7); for (const sx of [-1, 1]) cone(G, .25, 1.4, '#e8d8b8', x + sx * 1.1, 3.6, z - .7, 5).rotation.z = -sx * .6; for (let j = 0; j < 10; j++) box(G, .3, .3, .3, '#e8c060', x + 2.2 + rnd(-.6, .6), .15 + rnd(0, .3), z + 1.2 + rnd(-.4, .4)); pool(glow, x, nZ + 1.4, 4, '#ffd090', .26); K.key(x, 5, nZ, '#ffd090', 14, 2.2); }
+  },
+};
+
+// the loom of the Moirai: violet star-stone floating in the void, golden threads of fate
+ART.starfall = {
+  path: 'loom', skirt: null, farKind: null, vign: '#05030c', dapple: '#9a80ff', rays: '#ffe8b0', rayLight: [-.2, .15],
+  leaves: { n: 150, colors: ['#ffd060', '#fff2c0', '#f0e0ff'], size: .12, fall: -.35, sway: .7, y: 8, add: true },
+  mood: {
+    entry: { sun: '#e0c8ff', sunI: 1.43, sky: '#6a5aa0', ground: '#2a1e40', hemiI: 1.58, fog: '#0a0618', near: 16, far: 60, lamps: true },
+    quest: { sun: '#e8d0ff', sunI: 1.49, sky: '#6a5aa0', ground: '#2a1e40', hemiI: 1.58, fog: '#0a0618', near: 16, far: 60, lamps: true },
+    gate: { sun: '#d0b0ff', sunI: 1.38, sky: '#5a4a90', ground: '#24183a', hemiI: 1.5, fog: '#0c0620', near: 14, far: 54, lamps: true },
+    arena: { sun: '#ffe8c0', sunI: 1.54, sky: '#6a5aa0', ground: '#2a1e40', hemiI: 1.58, fog: '#0a0618', near: 18, far: 64, lamps: true },
+    reward: { sun: '#fff0c8', sunI: 1.59, sky: '#7a6aa8', ground: '#30244a', hemiI: 1.65, fog: '#0e0a20', near: 18, far: 64, lamps: true },
+  },
+  phases: [['#ffe8c0', '#ffd060', '#0a0618', 0], ['#ffd060', '#ffc040', '#1a1008', .3], ['#ff8a60', '#ff7a4a', '#200810', .45], ['#c0a0ff', '#e0d0ff', '#100828', .5], ['#ffffff', '#ffffff', '#181030', .5]],
+  build(K) {
+    const { Rm, TH, G, glow, rnd, R0, isA } = K, ST = TH.rock || '#4a3e66', M = TH.marble || '#6a5a8a', GD = '#d8b060';
+    for (const e of K.edges(isA ? 5 : 4.4)) if (R0() < .3) { const x = e.x - e.nx * 2.5, z = e.z - e.nz * 2.5, s = rnd(.5, 1.2); const r = ball(G, s, ST, x, rnd(-2, 1), z, 0); r.scale.y = 1.6; glow.gem(x, .2, z, .1, '#fff2c0', .6); } // (rocks adrift off the isle's edge)
+    const nZ = Rm.z1;
+    if (Rm.kind === 'entry') { for (const sx of [-1, 1]) statue(G, sx * 4.3, nZ - 1.8, .6, 'fate', M, ST, glow); pool(glow, 0, nZ + 1.5, 3.2, '#ffd890', .25); K.key(0, 3, nZ + 1, '#ffe0a0', 12, 2); }
+    if (Rm.id === 'lm_threads') { // a great loom frame beyond the north edge, its warp of golden threads running down into the room's edge
+      const lx = Rm.cx, lz = nZ - 3; for (const sx of [-1, 1]) box(G, .7, 9, .7, M, lx + sx * 7, 4.5, lz); box(G, 15, .7, .8, M, lx, 9, lz); box(G, 15, .5, .6, M, lx, 1.2, lz);
+      { const V = THREE.Vector3; for (let j = 0; j < 13; j++) { const x = lx - 6 + j; glow.quad(new V(x - .03, 8.7, lz + .1), new V(x + .03, 8.7, lz + .1), new V(x + .03, 1.5, lz + .1), new V(x - .03, 1.5, lz + .1), '#ffd060', [.9, .9, .9, .9]); } }
+      pool(glow, lx, nZ + 2, 5, '#ffd060', .2); K.key(lx, 4, nZ + 1, '#ffd890', 14, 2); K.rays(Rm.cx, Rm.cz, 3, 3);
+    }
+    if (Rm.id === 'lm_timeline') { const hx = Rm.x0 + 4, hz = nZ - 2.6; for (const sy of [1, -1]) cone(G, 1.4, 2.4, '#c8d8ff', hx, 3.6 + sy * 1.2, hz, 8).rotation.x = sy > 0 ? Math.PI : 0; for (const y of [1.1, 6.1]) tcyl(G, 1.7, 1.7, .4, GD, hx, y, hz, 10); glow.gem(hx, 3.6, hz, .3, '#fff2c0', .9); pool(glow, hx, nZ + 1.5, 3.5, '#ffe8b0', .22); K.key(hx, 4, nZ + 1, '#ffe8b0', 12, 1.8); }
+    if (Rm.id === 'lm_anchors') { for (let j = 0; j < 3; j++) { const x = Rm.x0 + 4 + j * (Rm.w - 8) / 2, z = nZ - 2; const o = cone(G, .9, 7, M, x, 3.5, z, 4); o.rotation.y = Math.PI / 4; tcyl(G, .45, .45, 1.2, GD, x, 7.4, z, 8); glow.gem(x, 8.3, z, .3, '#fff2c0', .85); } pool(glow, Rm.cx, nZ + 2, 4.5, '#ffd890', .2); K.key(Rm.cx, 4, nZ + 1, '#ffd890', 14, 1.8); }
+    if (Rm.kind === 'gate') { const x = Rm.cx + 3.8, z = nZ - 1.8; glow.ring(x, 3.4, z, 1.6, 2, '#c0a0ff', .6, 24); K.key(x, 3, nZ + 1, '#c0a0ff', 12, 2.2); pool(glow, x, nZ + 1, 2.6, '#c0a0ff', .3); }
+    if (isA) { const tx = Rm.cx, tz = Rm.z1 - 5; statue(G, tx, tz, 1.6, 'fate', M, ST, glow); K.ribbon.ring(Rm.cx, Rm.cz, 3.6, 5); K.ribbon.ring(Rm.cx, Rm.cz, Rm.r * .8, Rm.r * .8 + 1.2); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, rr = Rm.r * .8 + .6; glow.gem(Rm.cx + Math.sin(a) * rr, .12 + GY(Rm.cx + Math.sin(a) * rr, Rm.cz + Math.cos(a) * rr), Rm.cz + Math.cos(a) * rr, .15, '#ffd060', .55); } pool(glow, Rm.cx, Rm.cz, 6, '#ffe8c0', .2); K.rays(Rm.cx, Rm.cz - 3, 6, 6); }
+    if (Rm.kind === 'reward') { for (const dx of [-2.2, 0, 2.2]) statue(G, Rm.cx + dx, nZ - 1.8, .55, 'fate', M, ST, glow); pool(glow, Rm.cx, nZ + 1.4, 4, '#ffe8b0', .26); K.key(Rm.cx, 5, nZ, '#ffe8b0', 14, 2.2); }
+  },
+};
+
 // ------------------------------------------------------------------ build
 // ctx from pqlook.dressRealm: { g, d, R, stat (baked later), glow (its additive sheet), Sheet, own, keys, edgePoints, R0 }
 export function artRealm(c) {
@@ -275,9 +434,9 @@ export function artRealm(c) {
   GY = (x, z) => (onFloor(LY, x, z, -.2) ? R.ground?.(x, z) || 0 : 0);
   const rnd = (a, b) => a + R0() * (b - a);
   const grp = new THREE.Group(); grp.userData.pqArt = d.id;
-  const ribbon = new Ribbon(), shadeS = new Sheet(), rayS = new Sheet(), falls = [], hides = [];
+  const ribbon = new Ribbon(), shadeS = new Sheet(), rayS = shadeS, falls = [], hides = [];
   const P = PATHS[A.path];
-  const key = (x, y, z, color, r, i) => keys.push({ x, y, z, color, r, i, flicker: false });
+  const key = (x, y, z, color, r, i, fl = false) => keys.push({ x, y, z, color, r, i, flicker: fl });
   const [lx, lz] = A.rayLight || [-.5, .35];
   for (const Rm of rooms) {
     const isA = Rm.shape === 'c', last = Rm.i === lastI;
@@ -288,7 +447,7 @@ export function artRealm(c) {
     for (let k = 1; k < pts.length - 1; k += 3) for (const s of [-1, 1]) {
       const [x, z] = pts[k], [bx, bz] = pts[k + 1], l = Math.hypot(bx - x, bz - z) || 1, nx = (bz - z) / l, nz = -(bx - x) / l, ox = x + nx * s * (P.w / 2 + .15), oz = z + nz * s * (P.w / 2 + .15);
       if (!onFloor(LY, ox, oz, .3)) continue;
-      if (R0() < .35) continue; const b = box(stat, rnd(.25, .45), rnd(.06, .12), rnd(.3, .5), mix(dark(P.stone, .7), P.edge, .35 + R0() * .4), ox, .03 + GY(ox, oz), oz); b.rotation.y = rnd(0, 3); b.castShadow = false;
+      if (R0() < .35) continue; const b = box(stat, rnd(.25, .45), rnd(.06, .12), rnd(.3, .5), mix(dark(P.stone, .7), P.edge, .35 + R0() * .4), ox, .03 + GY(ox, oz), oz); b.rotation.y = rnd(0, 3);
     }
     for (let k = 3; k < pts.length - 1; k += 7) pool(glow, pts[k][0], pts[k][1], P.w * 1.3, A.rays || '#fff0c0', .12);
     // dappled light through the canopy (or the theme's glow on the floor): small soft pools scattered over the floor
@@ -303,36 +462,41 @@ export function artRealm(c) {
     if (A.far) for (const e of edgePoints(Rm, isA ? 4.5 : 4, 5, last)) for (let k = 0; k < 2; k++) {
       const dd = 6 + k * 4.5 + rnd(-1, 1), x = e.x - e.nx * dd + rnd(-1.5, 1.5), z = e.z - e.nz * dd + rnd(-1.5, 1.5);
       if (onFloor(LY, x, z, -2) || e.side === 's' || (isA && e.nz < -.3)) continue;
-      farCrown(stat, x, z, rnd(.9, 1.3) * (e.side === 's' ? .7 : 1), k ? [dark(A.far[0], .8), A.far[0]] : A.far, R0);
+      const fk = A.farKind || 'crowns', cc = k ? dark(A.far[0], .8) : A.far[1], s2 = rnd(.9, 1.3);
+      if (fk === 'crowns') farCrown(stat, x, z, s2, k ? [dark(A.far[0], .8), A.far[0]] : A.far, R0);
+      else if (fk === 'basalt') { const h = rnd(4, 9) * s2; box(stat, rnd(2, 3.2), h, rnd(2, 3.2), cc, x, h / 2 - .5, z); if (R0() < .25) glow.strip(x - 1, z + 1.7, x + 1, z + 1.7, .12, rnd(1, h - 1), '#ff6a20', .5); }
+      else if (fk === 'columns') { const h = R0() < .4 ? rnd(2, 4) : rnd(6, 9); tcyl(stat, .6, .7, h, cc, x, h / 2, z, 8); if (h > 5 && R0() < .5) box(stat, 3.2, .7, 1.4, cc, x + rnd(-1, 1), h + .3, z); }
+      else if (fk === 'blocks') { const h = rnd(5, 8); box(stat, 4, h, 4, cc, x, h / 2 - .2, z); box(stat, 4.2, .3, 4.2, A.far[0], x, h, z); }
     }
     A.build({ Rm, TH, G: stat, glow, rnd, R0, isA, last, ribbon, edges: (step) => edgePoints(Rm, step, 5, last), key,
       rays: (x, z, n, w) => { for (let i = 0; i < n; i++) ray(rayS, x + rnd(-w, w) * 1.4, z + rnd(-w, w), rnd(.8, 1.8), rnd(9, 12), lx, lz, A.rays, rnd(.07, .13)); },
-      fall: (x, z, w, h, zb) => falls.push({ x, z, w, h, zb }), hideNorth: (o, z) => hides.push({ o, z }) });
+      fall: (x, z, w, h, zb) => falls.push({ x, z, w, h, zb }), lava: (x, z, w, h, zb) => falls.push({ x, z, w, h, zb, lava: true }), flick: (x, y, z) => key(x, y, z, '#ffa050', 9, 1.6, true), hideNorth: (o, z) => hides.push({ o, z }) });
   }
   // the ground beyond the walls: one dark sheet under it all, cut round the rooms (their relief dips below it: the hollows)
-  {
+  if (A.skirt) {
     const p = [], CS = 2, z0 = 12, z1 = LY.zEnd - 14;
     for (let z = z1; z < z0; z += CS) for (let x = -50; x < 50; x += CS) {
       if (onFloor(LY, x + CS / 2, z + CS / 2, -1.6)) continue;
       p.push(x, -.08, z, x, -.08, z + CS, x + CS, -.08, z + CS, x, -.08, z, x + CS, -.08, z + CS, x + CS, -.08, z);
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.computeVertexNormals();
-    const mat = new THREE.MeshLambertMaterial({ color: A.skirt }); own.push(geo, mat);
-    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; grp.add(m);
+    const m = new THREE.Mesh(geo, mat(A.skirt)); stat.add(m); own.push(geo); // (baked with the rest: no draw of its own)
   }
   const pm = ribbon.mesh(own, pathTex(A.path, R0)); if (pm) grp.add(pm);
   const sm = shadeS.mesh(own, false); if (sm) { sm.renderOrder = 3; grp.add(sm); }
-  const rm = rayS.mesh(own, true); if (rm) grp.add(rm);
-  // waterfalls: one scrolling sheet (vertical fall + its foam strip on the floor)
-  let wtex = null;
-  if (falls.length) {
-    wtex = canvasTex(16, 64, (x) => { x.fillStyle = '#6ac0dc'; x.fillRect(0, 0, 16, 64); for (let X = 0; X < 16; X++) { const ph = (X * 37) % 64, len = 10 + (X * 13) % 22; for (let k = 0; k < len; k++) { x.fillStyle = k < 3 ? '#ffffff' : k < len * .5 ? '#bdf0ff' : '#8ad4ec'; x.fillRect(X, (ph + k) % 64, 1, 1); } } });
+  const rm = sm; // (the rays share the dark sheet: one normal-blended draw for both)
+  // waterfalls (and falls of molten bronze): one scrolling sheet each kind (the fall + its spill on the floor)
+  const scrolls = [];
+  for (const lava of [false, true]) {
+    const FS = falls.filter((F) => !!F.lava === lava); if (!FS.length) continue;
+    const c0 = lava ? '#ff5a10' : '#6ac0dc', c1 = lava ? '#ffd060' : '#bdf0ff', c2 = lava ? '#ff8a30' : '#8ad4ec';
+    const tex = canvasTex(16, 64, (x) => { x.fillStyle = c0; x.fillRect(0, 0, 16, 64); for (let X = 0; X < 16; X++) { const ph = (X * 37) % 64, len = 10 + (X * 13) % 22; for (let k = 0; k < len; k++) { x.fillStyle = k < 3 ? '#ffffff' : k < len * .5 ? c1 : c2; x.fillRect(X, (ph + k) % 64, 1, 1); } } });
     const p = [], u = [];
-    const Q = (a, b, c2, d2) => { for (const v of [a, b, c2, a, c2, d2]) { p.push(v[0], v[1], v[2]); u.push(v[3], v[4]); } };
-    for (const F of falls) { Q([F.x - F.w / 2, F.h, F.z, 0, 0], [F.x + F.w / 2, F.h, F.z, 1, 0], [F.x + F.w / 2 + .3, .05, F.z + .6, 1, F.h / 3], [F.x - F.w / 2 - .3, .05, F.z + .6, 0, F.h / 3]); Q([F.x - F.w / 2 - .3, .07, F.z + .6, 0, F.h / 3], [F.x + F.w / 2 + .3, .07, F.z + .6, 1, F.h / 3], [F.x + F.w / 2 + .8, .07, F.zb + 2, 1, F.h / 3 + 1], [F.x - F.w / 2 - .8, .07, F.zb + 2, 0, F.h / 3 + 1]); }
+    const Q = (a2, b2, c3, d2) => { for (const v of [a2, b2, c3, a2, c3, d2]) { p.push(v[0], v[1], v[2]); u.push(v[3], v[4]); } };
+    for (const F of FS) { Q([F.x - F.w / 2, F.h, F.z, 0, 0], [F.x + F.w / 2, F.h, F.z, 1, 0], [F.x + F.w / 2 + .3, .05, F.z + .6, 1, F.h / 3], [F.x - F.w / 2 - .3, .05, F.z + .6, 0, F.h / 3]); Q([F.x - F.w / 2 - .3, .07, F.z + .6, 0, F.h / 3], [F.x + F.w / 2 + .3, .07, F.z + .6, 1, F.h / 3], [F.x + F.w / 2 + .8, .07, F.zb + 2, 1, F.h / 3 + 1], [F.x - F.w / 2 - .8, .07, F.zb + 2, 0, F.h / 3 + 1]); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
-    const mat = new THREE.MeshBasicMaterial({ map: wtex, transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false, fog: true }); own.push(geo, mat, wtex);
-    const m = new THREE.Mesh(geo, mat); m.renderOrder = 3; m.userData.fx = true; m.frustumCulled = false; grp.add(m);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: lava ? 1 : .85, side: THREE.DoubleSide, depthWrite: false, fog: true, blending: lava ? THREE.AdditiveBlending : THREE.NormalBlending }); own.push(geo, mat, tex);
+    const m = new THREE.Mesh(geo, mat); m.renderOrder = 3; m.userData.fx = true; m.frustumCulled = false; grp.add(m); scrolls.push([tex, lava ? .5 : .9]);
   }
   // falling leaves (or the theme's drift): one Points, each its own fall and sway
   const LV = A.leaves; let pts = null, base = null, seed = null, pg = null;
@@ -359,11 +523,11 @@ export function artRealm(c) {
       t += dt;
       // a tall thing over the next room (the heart tree's crown over the shrine) steps aside once she walks under it
       if (heroPos) for (const H of hides) H.o.visible = heroPos.z > H.z;
-      if (wtex) wtex.offset.y = (wtex.offset.y - dt * .9) % 1;
-      if (rm) rm.material.opacity = .75 + .25 * Math.sin(t * .6) * Math.sin(t * .23 + 1);
+      for (const [tx, sp] of scrolls) tx.offset.y = (tx.offset.y - dt * sp) % 1;
+      if (rm) rm.material.opacity = .9 + .1 * Math.sin(t * .6) * Math.sin(t * .23 + 1);
       if (pts) {
         const a = pg.attributes.position.array, n = LV.n;
-        for (let i = 0; i < n; i++) { const s = seed[i], k = i * 3; let y = a[k + 1] - LV.fall * dt * (.6 + (s % 1) * .8); if (y < .05) y = LV.y; a[k + 1] = y; a[k] = base[i * 2] + Math.sin(t * .9 + s) * LV.sway; a[k + 2] = base[i * 2 + 1] + Math.sin(t * .6 + s * 1.7) * LV.sway * .6; }
+        for (let i = 0; i < n; i++) { const s = seed[i], k = i * 3; let y = a[k + 1] - LV.fall * dt * (.6 + (s % 1) * .8); if (y < .05) y = LV.y; else if (y > LV.y) y = .05; a[k + 1] = y; a[k] = base[i * 2] + Math.sin(t * .9 + s) * LV.sway; a[k + 2] = base[i * 2 + 1] + Math.sin(t * .6 + s * 1.7) * LV.sway * .6; }
         pg.attributes.position.needsUpdate = true;
       }
       if (bossLamp) {
