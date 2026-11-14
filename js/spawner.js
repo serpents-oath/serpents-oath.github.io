@@ -130,10 +130,10 @@ export class Animal extends Actor {
     if (this.kind === 'gull') this.gull(dt);
     else if (this.kind === 'fish') this.fish(dt);
     else this.walker(dt);
-    // logic167 (Roy 14.11, 160 FPS): a walker out of the view and the sun's shadow box keeps its pose (its walk, flight and
+    // logic167 (Roy 14.11, 160 FPS): a walker that can reach no pixel (the view, its shadow) keeps its pose (its walk, flight and
     // the hunt are unchanged); the missed time goes to its first step back in view (opt167.js). A gull's landing and a fish's
     // splash are read from the animation, so those two animate always. ?opt167=0: as before
-    const ad = this.kind === 'gull' || this.kind === 'fish' || !this.rig.root.userData.rb ? dt : seenDt(this.rig, dt, this.pos.x, this.pos.y, this.pos.z, this.rig.root.userData.rbCull || 3);
+    const ad = this.kind === 'gull' || this.kind === 'fish' || !this.rig.root.userData.rb ? dt : seenDt(this.rig, dt, this.pos.x, this.pos.y, this.pos.z, this.rig.root.userData.rbCull || 3, false, animateCritter, st);
     if (ad) animateCritter(this.rig, ad, st);
     if (this.kind === 'fish' && this.rig.event === 'splash') this.splash();
     this.sync();

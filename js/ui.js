@@ -30,8 +30,8 @@ import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: th
 import { FLOAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4; dmg155 (Roy 13.11): the floating numbers x1.15 again (1.61)
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
-import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js';
-import { OPT167 } from './opt167.js'; // Roy 29.10: the satchel's slots, its rows bought
+import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
+import { OPT167 } from './opt167.js'; // logic167: the minimap's width and the north arrow (?opt167=0: as before)
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
 const IX = {
