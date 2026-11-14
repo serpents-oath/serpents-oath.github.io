@@ -13,6 +13,7 @@ import { DG } from './rules.js';
 import { DX, fill } from './texts.js';
 import { EXT } from './ext.js';
 
+import { dressLobby } from './pqlook.js';
 const TAU = Math.PI * 2;
 // a dungeon's own lobby (data.js theme.kind): LOOKS[kind](grp, d) builds its door instead of the mine's mouth (local -z behind
 // the NPC, the circle at +z); kabeiroi.js and anemoi.js register theirs. Its NPC's body: data.js npcRig (NPC_RIGS).
@@ -70,15 +71,16 @@ export function installLobbies(g, list, { onTalk }) {
     for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = DG.lobbyR * .55; box(grp, .45, .3, .45, '#d8d0bc', Math.sin(a) * r, .1, 4 + Math.cos(a) * r).rotation.y = a; }
     // a signpost with the dungeon's colours
     tcyl(grp, .08, .1, 2.6, '#6a4a2a', 3.4, 1.3, -2.6, 6); box(grp, 1.4, .5, .1, '#8a6a42', 3.4, 2.3, -2.6); cone(grp, .15, .4, L0.d.theme.sign || L0.d.theme.rootGlow || '#e0a040', 3.4, 2.75, -2.6, 4);
+    let pql = null; try { pql = dressLobby(g, grp, L0); } catch (e) { console.warn('[dungeons] lobby look', e); } // (pq159: the entrance as a place: pqlook.js)
     g.scene.add(grp);
     const rig = X?.npc?.() || (NPC_RIGS[L0.d.npcRig] || makeBlacksmith)(); rig.root.position.set(L0.npcAt.x, W.ground(L0.npcAt.x, L0.npcAt.z), L0.npcAt.z); rig.root.rotation.y = at.face; g.scene.add(rig.root);
-    L0.props = { grp, ring, ringMat, rg, own: own || [] }; L0.rig = rig; L0.st = { moving: false, talk: false };
+    L0.props = { grp, ring, ringMat, rg, own: own || [], pql }; L0.rig = rig; L0.st = { moving: false, talk: false };
     g.speakers && (g.speakers[L0.key] = rig);
   };
   const unbuild = (L0) => {
     if (!L0.rig) return;
     L0.rig.root.removeFromParent(); L0.rig = null;
-    L0.props.grp.removeFromParent(); L0.props.ringMat.dispose(); L0.props.rg.dispose(); for (const o of L0.props.own) o.dispose?.(); L0.props = null;
+    L0.props.grp.removeFromParent(); L0.props.ringMat.dispose(); L0.props.rg.dispose(); for (const o of L0.props.own) o.dispose?.(); L0.props.pql?.dispose(); L0.props = null;
     if (g.speakers) delete g.speakers[L0.key];
   };
   let tick = 0;
@@ -102,7 +104,7 @@ export function installLobbies(g, list, { onTalk }) {
         let da = want - r.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); r.rotation.y += da * Math.min(1, dt * 3);
         L0.st.talk = !!g._dgWin; animateRig(L0.rig, dt, L0.st);
         L0.props.ringMat.opacity = .2 + .12 * Math.sin((g.time || 0) * 2);
-        EXT[L0.d.id]?.lobbyTick?.(L0, dt);
+        EXT[L0.d.id]?.lobbyTick?.(L0, dt); L0.props.pql?.tick(dt);
       }
     },
     // the lobby's gathering circle in world space (rules.js entryCheck `at`)

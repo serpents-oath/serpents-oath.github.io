@@ -32,7 +32,7 @@ export function registerPqBosses(t) {
 function groveLobby(t) {
   let e = [];
   tcyl(t, 0.6, 1, 5.5, "#6a5236", -3.6, 2.75, -7.2, 7);
-  for (let a = 0; a < 5; a++) box(t, 3.2, 1.6, 3.2, a % 2 ? "#7a8a4a" : "#6a7a3a", -3.6 + Math.sin(a) * 2, 6 + a % 2 * 1.2, -7.2 + Math.cos(a) * 1.6);
+  for (let a = 0; a < 7; a++) ball(t, a % 3 ? 1.5 : 1.9, ["#4e8a34", "#5e9a3a", "#3e7a2e"][a % 3], -3.6 + Math.sin(a) * 1.8, 6.2 + a % 2 * 1.1, -7.2 + Math.cos(a) * 1.4, 1); // (pq159: a round crown, not boxes)
   for (let a of [-1, 1]) {
     box(t, 0.9, 3.8, 0.9, "#d8d0b8", a * 1.9, 1.9, -6);
     for (let o = 0; o < 5; o++) tcyl(t, 0.07, 0.07, 1.1, "#4a8a34", a * 1.9 + 0.5, 0.5 + o * 0.7, -5.6, 4).rotation.z = 0.7 * a;
@@ -156,11 +156,11 @@ const TAU = Math.PI * 2;
 const L = (t, e) => ({ he: t, en: e, es: e });
 
 THEMES.grove = (t) => {
-  let { TH: e, root: a, stat: o, own: s, cols: n, lamps: r_, flames: i_, rand: l, CW: c, R0: h } = t, f = (v, M = 0.85) => {
+  let { TH: e, root: a, stat: o, own: s, cols: n, lamps: r_, flames: i_, rand: l, CW: c, R0: h } = t, h0 = h, f = (v, M = 0.85) => {
     let E = new THREE.MeshBasicMaterial({ color: v, transparent: true, opacity: M, depthWrite: false });
     return s.push(E), E;
   }, d_ = [e.leaf, e.leaf2, "#4a8a34"], u = ["#f0e070", "#ff9ac0", "#d0a0ff", "#ffffff", "#ff8050"], p = (v, M, E = 1, T = true) => {
-    tcyl(o, 0.22 * E, 0.38 * E, 3.4 * E, e.bark, v, 1.7 * E, M, 6), box(o, 2.6 * E, 1.5 * E, 2.6 * E, d_[v * 7 + M & 1 ? 0 : 1], v, 3.8 * E, M), box(o, 1.8 * E, 1.1 * E, 1.8 * E, d_[2], v + 0.3 * E, 4.8 * E, M - 0.2 * E), T && n.push({ type: "circle", x: v, z: M, r: 0.45 * E });
+    tcyl(o, 0.22 * E, 0.38 * E, 3.4 * E, e.bark, v, 1.7 * E, M, 6), ball(o, 1.35 * E, d_[v * 7 + M & 1 ? 0 : 1], v, 3.9 * E, M, 1), ball(o, 0.95 * E, d_[2], v + 0.7 * E, 4.5 * E, M - 0.3 * E, 1), ball(o, 0.85 * E, d_[v * 7 + M & 1 ? 1 : 0], v - 0.7 * E, 4.2 * E, M + 0.4 * E, 1), ball(o, 0.7 * E, d_[2], v + 0.1 * E, 5.2 * E, M + 0.1 * E, 1), T && n.push({ type: "circle", x: v, z: M, r: 0.45 * E }); // (pq159: round leaf clusters, not boxes)
   }, m = (v, M, E, T, z_) => {
     for (let _ = 0; _ < z_; _++) {
       let S = l(v, M), L_ = l(T, E);
@@ -179,7 +179,15 @@ THEMES.grove = (t) => {
     let S = new THREE.Mesh(_, f(e.water, 0.55));
     return S.position.set(v, 0.05, M), S.rotation.y = z_, S.userData.fx = true, a.add(S), S;
   }, x_ = [], k = { surface: "grass", music: "rl_isle", fogNear: 14, fogFar: 70, sky: { sun: "#fff2c8", sunI: 1.2, sky: "#a8d8f0", ground: "#4e6a34", hemiI: 1.35, fog: "#c8e0c0", night: 0, lamps: false } };
-  return k.room = (v) => {
+  return k.wall = (v, M, E, T, z_) => { // (pq159: the grove's walls: low banks of mossy rock under the forest edge, not tall pale blocks)
+    let _ = Math.hypot(E - v, T - M), S = Math.max(1, Math.round(_ / 2.2)), L_ = Math.atan2(E - v, T - M), R = ["#5e6a48", "#6a7450", "#525c3c"];
+    for (let D = 0; D < S; D++) {
+      let H = (D + 0.5) / S, X = v + (E - v) * H, Y = M + (T - M) * H, h = z_ ? l(2.2, 3.4) : l(0.7, 1.1);
+      box(o, l(1.8, 2.4), h, _ / S + 0.6, R[D % 3], X, h / 2 - 0.1, Y).rotation.y = L_ + l(-0.1, 0.1), box(o, l(1.7, 2.3), 0.3, _ / S + 0.5, D % 2 ? e.moss : e.leaf2, X, h + 0.05, Y).rotation.y = L_ + l(-0.1, 0.1);
+      z_ && h0() < 0.45 && ball(o, l(0.6, 0.9), e.leaf, X + l(-0.4, 0.4), h + 0.4, Y + l(-0.4, 0.4), 0);
+    }
+    return true;
+  }, k.room = (v) => {
     for (let M = v.z0 - 2.5; M > v.z1 + 2; M -= 6.5) p(v.x0 + 0.9, M, l(0.9, 1.2)), p(v.x1 - 0.9, M - 3, l(0.9, 1.2));
     m(v.x0 + 1.5, v.x1 - 1.5, v.z0 - 1, v.z1 + 1, Math.round(v.len * 1.1));
     for (let M = 0; M < 4; M++) b(l(v.x0 + 2, v.x1 - 2), l(v.z1 + 2, v.z0 - 2));
@@ -210,14 +218,15 @@ THEMES.grove = (t) => {
     v.pillarAt = [];
     for (let T = 0; T < 4; T++) {
       let z_ = (T + 0.5) / 4 * TAU, _ = v.cx + Math.sin(z_) * v.r * 0.58, S = v.cz + Math.cos(z_) * v.r * 0.58;
-      box(o, 2, 5.5, 1.6, e.stone, _, 2.75, S).rotation.y = z_, box(o, 2.1, 0.4, 1.7, e.moss, _, 5.5, S).rotation.y = z_, n.push({ type: "circle", x: _, z: S, r: 1.3 }), v.pillarAt.push({ x: _, z: S, r: 1.4 });
+      box(o, 2, 5.5, 1.6, "#8a8670", _, 2.75, S).rotation.y = z_, box(o, 2.2, 0.8, 1.8, "#6a6656", _, 0.4, S).rotation.y = z_, box(o, 1.6, 0.9, 1.3, "#9a967e", _, 5.9, S).rotation.y = z_ + 0.2, box(o, 2.1, 0.4, 1.7, e.moss, _, 6.4, S).rotation.y = z_, box(o, 2.06, 2.2, 0.4, e.moss, _, 1.1, S).rotation.y = z_ + 0.05, n.push({ type: "circle", x: _, z: S, r: 1.3 }), v.pillarAt.push({ x: _, z: S, r: 1.4 });
     }
     let M = v.cx, E = v.z1 - 5;
     tcyl(o, 2.2, 3.4, 12, e.bark, M, 6, E, 8);
-    for (let T = 0; T < 7; T++) {
-      let z_ = T / 7 * TAU;
-      box(o, 6, 3, 6, d_[T % 3], M + Math.sin(z_) * 4, 12 + T % 2 * 2, E + Math.cos(z_) * 3);
+    for (let T = 0; T < 11; T++) { // (pq159: the heart tree's crown as round leaf masses, not boxes)
+      let z_ = T / 11 * TAU, rr = T % 2 ? 4.6 : 2.8;
+      ball(o, T % 3 ? 2.6 : 3.2, d_[T % 3], M + Math.sin(z_) * rr, 12.5 + T % 3 * 1.1, E - 1.5 + Math.cos(z_) * rr * .7, 1);
     }
+    for (let T = 0; T < 5; T++) { let z_ = T / 5 * TAU + .4; tcyl(o, 0.35, 0.6, 5, e.bark, M + Math.sin(z_) * 2.2, 10, E + Math.cos(z_) * 1.6, 5).rotation.set(Math.cos(z_) * 0.7, 0, -Math.sin(z_) * 0.7); }
     for (let T = 0; T < 6; T++) {
       let z_ = T / 6 * TAU;
       tcyl(o, 0.4, 0.6, 6, e.bark, M + Math.sin(z_) * 3, 1, E + Math.cos(z_) * 3, 5).rotation.set(Math.cos(z_) * 0.8, 0, -Math.sin(z_) * 0.8);

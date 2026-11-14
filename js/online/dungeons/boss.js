@@ -16,6 +16,7 @@ import { Enemy, ETYPES } from '../../entities.js';
 import { BOSSES } from './data.js';
 import { phaseOf, softMul, pickPart, gapOf, windOf } from './bosscore.js';
 import { makeRootmaw, animateRootmaw } from './rootmaw.js';
+import { isMove, moveBegin, moveStep } from './pqmoves.js';
 
 const TAU = Math.PI * 2;
 const ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
@@ -82,7 +83,7 @@ export class DungeonBoss extends Enemy {
     if (this.dead || this.dyingT >= 0 || this.state === 'spawn' || this.anim.bur > .6) return false;
     if (this.transT > 0) { this.g.floatAt?.(this.pos, '—', 'miss', this.T.height); return false; } // (a phase change: it cannot be hurt)
     if (!this.engaged) this.engage();
-    const k = (this.exposedT > 0 ? (this.B.exposedMul || this.B.parts.charge?.exposed || 1.6) : 1) * (this.takenMul?.() ?? 1); // (takenMul: a later boss's own, e.g. Thyella aloft)
+    const k = (this.exposedT > 0 ? (this.B.exposedMul || this.B.parts.charge?.exposed || 1.6) : 1) * (this.takenMul?.() ?? 1) * (this.part?.A?.kind === 'rain' ? 1.25 : 1); // (pq159: calling the rain down, it is open) // (takenMul: a later boss's own, e.g. Thyella aloft)
     const before = this.hp;
     const r = super.damage(amount * k, from, { ...o, stun: o.stun ? o.stun * .25 : 0, stagger: 0 });
     if (!o.net && r === true) this.mine += Math.max(0, before - (this._want ?? this.hp)); // (what my blow took, before the hold: the server's report)
@@ -166,6 +167,7 @@ export class DungeonBoss extends Enemy {
     const A = this.B.parts[key], g = this.g, wind = windOf(this.B, A, this.ph);
     this.next[key] = this.fightT + A.cd;
     const P = this.part = { key, A, ph: 'wind', t: 0, wind, tele: [], spots: [], a: ang(this.pos, T), T };
+    if (isMove(A)) { moveBegin(this, P, T); this.ctx?.fx?.('wind', this, key); return; } // (pq159: the added moves, pqmoves.js)
     this.anim.act = A.kind === 'roots' ? 'roar' : A.kind; this.state = 'wind';
     if (A.kind === 'bite') P.tele.push(g.proj.cone(this.pos.x, this.pos.z, P.a, A.r + this.radius, A.half));
     else if (A.kind === 'ring') P.tele.push(g.proj.circle(this.pos.x, this.pos.z, A.r));
@@ -183,6 +185,7 @@ export class DungeonBoss extends Enemy {
     this.ctx?.fx?.('wind', this, key);
   }
   partStep(dt, T) {
+    if (isMove(this.part?.A)) return moveStep(this, this.part, dt, T);
     const P = this.part, A = P.A, g = this.g; P.t += dt;
     if (P.ph === 'wind') {
       const k = Math.min(1, P.t / P.wind); this.anim.k = k; this.anim.windup = Math.max(0, P.wind - P.t); // (windup: a species' own body leans into it)
@@ -264,7 +267,8 @@ export class DungeonBoss extends Enemy {
   finish(dt) { this.contain(); super.finish(dt); }
   // a spot for its body to land (the burrow's, the dive's): in the arena and on open floor, clear of the pillars
   bodySpot(x, z) {
-    const s = this.clampArena(x, z), RM = this.g.world.realm;
+    let s = this.clampArena(x, z); const RM = this.g.world.realm, Ar = this.inArena ? this.ctx?.arena : null;
+    if (Ar) { const dx = s.x - Ar.x, dz = s.z - Ar.z, d = Math.hypot(dx, dz), m = Ar.r - Math.max(.9, Math.min(this.radius * .9, Ar.r * .3)); if (d > m) s = { x: Ar.x + dx / d * m, z: Ar.z + dz / d * m }; }
     return RM?.floorSpot ? RM.floorSpot(s.x, s.z, Math.min(this.radius, 2)) : s;
   }
   clampArena(x, z) {

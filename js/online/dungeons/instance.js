@@ -33,6 +33,7 @@ import { PartyQuest } from './pq.js';
 import { registerPqBosses } from './dress.js';
 import { RELIEF } from './relief.js';
 import { buildRelief } from './reliefmesh.js';
+import { dressRealm } from './pqlook.js';
 import { registerPqSounds } from './pqsound.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -86,6 +87,7 @@ export class DungeonRun {
       onGate: (G, opening) => { if (opening) this.g.ui?.toast?.(t(this.d.route[G.from].kind === 'mechanic' ? this.mtx('open') : this.d.route[G.from].kind === 'gate' ? this.dx('sealOpen') : DX.roomClear), 2600); },
     });
     this.terrain = RELIEF[d.id] ? buildRelief(g, d, R) : null; // (the rooms' relief: relief.js)
+    try { this.look = dressRealm(g, d, R); } catch (e) { console.warn('[dungeons] look', e); this.look = null; } // (pq159: the rooms' dressing, light and mood: pqlook.js)
     const mech = d.route.find((r) => r.kind === 'mechanic');
     this.winches = mech && R.props.winchSpots ? (this.X?.mechanic?.(mech.mech, R.props.winchSpots, this) || makeMech(mech.mech, R.props.winchSpots)) : null; // (the mechanic room's state: winches, levers, pylons)
     this.ready = new ReadyCheck({ waitS: 20 });
@@ -185,6 +187,7 @@ export class DungeonRun {
     this.pq?.update(dt);
     this.terrain?.assist(dt, this);
     this.containFoes();
+    this.look?.update(dt, H.pos);
     this.objective();
     if ((this.beatT -= dt) <= 0) this.beat(false);
     if (this.host() && (this.rmT -= dt) <= 0) { this.rmT = 3; if (this.people().length > 1) this.sendRoomState(); }
@@ -283,7 +286,7 @@ export class DungeonRun {
       hold: (e) => e === self.boss && !self.won, // (the boss only: the server has not said it fell, so on every page its HP stays over 0)
       wall: (x, z, a) => self.R.wall(x, z, a),
       get arena() { return self.R.props.arena; },
-      adds: (kind, n, x, z) => { if (!self.g.netAuth?.owns?.(self.boss) && self.g.netAuth?.on?.()) return; self.addsN = (self.addsN || 0) + 1; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; self.spawn(kind, x + Math.sin(a) * 5, z + Math.cos(a) * 5, `${self.tag}:add:${self.addsN}:${k}`, { aggro: 60 }); } },
+      adds: (kind, n, x, z, rr = 5) => { if (!self.g.netAuth?.owns?.(self.boss) && self.g.netAuth?.on?.()) return; self.addsN = (self.addsN || 0) + 1; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; self.spawn(kind, x + Math.sin(a) * rr, z + Math.cos(a) * rr, `${self.tag}:add:${self.addsN}:${k}`, { aggro: 60 }); } },
       onEngage: (e) => { if (e !== self.boss) return; self.server.call('dungeon_boss', { p_inst: self.id, p_what: 'start' }).then((v) => self.apply(v)).catch(() => {}); self.fightStart ??= self.g.time; self.g.realmCheckpoint = self.R.props.antechamber; if (self.life.state === 'run') self.life.move('boss'); self.g.ui?.toast?.(t(DX.gateShut), 3000); },
       onPhase: (e, ph) => { if (e !== self.boss) return; const P = e.B.phases[ph]; self.R.onPhase?.(ph, P); self.hud.banner(self.d.boss, P.say); self.tele('phase', { ph, s: Math.round((self.g.time || 0) - (self.fightStart ?? self.g.time)) }); },
       fx: (kind, e, x) => self.fx(kind, e, x),
@@ -490,7 +493,7 @@ export class DungeonRun {
     g.enemies = g.enemies.filter((e) => !e.dead);
     for (const h of this.hz) h.tele?.kill(); this.hz = []; this.patches = []; this.rings = []; this.drags = [];
     this.X?.cleanup?.(this);
-    this.pq?.cleanup(); this.terrain?.dispose(); this.terrain = null;
+    this.pq?.cleanup(); this.terrain?.dispose(); this.terrain = null; this.look?.dispose(); this.look = null;
     for (const it of this.its) g.removeInteract(it); this.its = [];
     for (const o of this.offs) o?.(); this.offs = [];
     this.net?.dispose(); this.hud?.dispose();

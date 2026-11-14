@@ -5,26 +5,31 @@ import { makeRelief } from './relief.js';
 export function buildRelief(t, e, a) {
   let o = a.layout, s = a.blocked.bind(a), n = makeRelief(e, o, void 0, (m, g) => s(m, g)), r = [], i = [], l = [], c = e.theme, h = new THREE.Color(c.floor || "#555"), f = new THREE.Color(c.rock || "#666"), d = new THREE.Color(c.marble || c.stone || c.bronze || c.rock || "#888"), u = new THREE.MeshLambertMaterial({ vertexColors: true });
   r.push(u);
+  // pq159: the realm's painted floor texture (pqlook.js), when it has one: the relief wears it as well
+  let FT = null; for (let m of a.root.children) if (m.userData?.dgFloor && m.material?.map) { FT = m.material.map; break; }
+  let FM = !!(FT && FT.repeat.x < 1), u2 = FM ? new THREE.MeshLambertMaterial({ vertexColors: true, map: FT }) : null; u2 && r.push(u2);
   for (let m of n.rooms) {
     if (!m.has) continue;
     let g = m.R, y = m.neg;
     if (y) for (let S of a.root.children) S.userData?.dgFloor && Math.abs(S.position.x - g.cx) < 0.1 && Math.abs(S.position.z - g.cz) < 0.1 && (S.visible = false);
     let b = g.shape === "c" ? g.cx - g.r : g.x0, w = g.z1, x = Math.ceil((g.shape === "c" ? 2 * g.r : g.w) / CELL), k = Math.ceil((g.z0 - g.z1) / CELL), v = new Float32Array((x + 1) * (k + 1));
     for (let S = 0; S <= k; S++) for (let L = 0; L <= x; L++) v[S * (x + 1) + L] = n.heightIn(m, b + L * CELL, w + S * CELL, true);
-    let M = [], E = [], T = new THREE.Color();
+    let M = [], E = [], UV = [], T = new THREE.Color();
     for (let S = 0; S < k; S++) for (let L = 0; L < x; L++) {
       let R = b + L * CELL, I = w + S * CELL, F = R + CELL / 2, D = I + CELL / 2;
       if (g.shape === "c" && Math.hypot(F - g.cx, D - g.cz) > g.r + 0.2) continue;
       let H = v[S * (x + 1) + L], P = v[S * (x + 1) + L + 1], C = v[(S + 1) * (x + 1) + L], B = v[(S + 1) * (x + 1) + L + 1], q = Math.min(H, P, C, B), G = Math.max(H, P, C, B);
       if (!y && G < 0.02 && q > -0.02) continue;
       let W = y ? 0 : 0.02, j = G - q > 0.45, N = 0.86 + hash2(Math.floor(F), Math.floor(D)) * 0.2 + hash2(F * 3, D * 3) * 0.08;
-      j ? T.copy(f).multiplyScalar(0.7 * N) : G > 0.3 ? T.copy(d).lerp(h, 0.45).multiplyScalar(N) : T.copy(h).multiplyScalar(N * (q < -0.3 ? 0.72 : 1)), M.push(R, H + W, I, R, C + W, I + CELL, R + CELL, P + W, I, R + CELL, P + W, I, R, C + W, I + CELL, R + CELL, B + W, I + CELL);
+      j ? T.copy(f).multiplyScalar(0.7 * N) : G > 0.3 ? T.copy(d).lerp(h, 0.45).multiplyScalar(N) : T.copy(h).multiplyScalar(N * (q < -0.3 ? 0.72 : 1));
+      if (FM) { N = 0.95 + hash2(Math.floor(F / 2), Math.floor(D / 2)) * 0.08; T.setRGB(Math.min(2, T.r / Math.max(0.02, h.r)) * N, Math.min(2, T.g / Math.max(0.02, h.g)) * N, Math.min(2, T.b / Math.max(0.02, h.b)) * N); if (!j && G <= 0.3) T.setRGB(N, N, N); UV.push(R / 4, -I / 4, R / 4, -(I + CELL) / 4, (R + CELL) / 4, -I / 4, (R + CELL) / 4, -I / 4, R / 4, -(I + CELL) / 4, (R + CELL) / 4, -(I + CELL) / 4); } // (pq159: the floor's painted texture on the relief too, tinted by the old colours, no checkerboard)
+      M.push(R, H + W, I, R, C + W, I + CELL, R + CELL, P + W, I, R + CELL, P + W, I, R, C + W, I + CELL, R + CELL, B + W, I + CELL);
       for (let V = 0; V < 6; V++) E.push(T.r, T.g, T.b);
     }
     if (!M.length) continue;
     let z = new THREE.BufferGeometry();
-    z.setAttribute("position", new THREE.Float32BufferAttribute(M, 3)), z.setAttribute("color", new THREE.Float32BufferAttribute(E, 3)), z.computeVertexNormals(), r.push(z);
-    let _ = new THREE.Mesh(z, u);
+    z.setAttribute("position", new THREE.Float32BufferAttribute(M, 3)), z.setAttribute("color", new THREE.Float32BufferAttribute(E, 3)), FM && z.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)), z.computeVertexNormals(), r.push(z);
+    let _ = new THREE.Mesh(z, FM ? u2 : u);
     _.receiveShadow = true, _.userData.pqTerrain = g.id, a.root.add(_), i.push(_);
     for (let S of m.feats) {
       if (!S.dyn || S.t !== "r") continue;

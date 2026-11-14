@@ -16,6 +16,7 @@ import * as THREE from '../../three.module.min.js';
 import { box, tcyl, ball, cone } from '../../models.js';
 import { TELE_ALPHA } from '../../projectiles.js';
 import * as P from '../../props.js';
+import { paintFloor, floorKindOf } from './pqlook.js';
 import { layoutOf, onFloor } from './realm.js';
 import { PLATES, plateAt } from './deepcore.js';
 
@@ -30,7 +31,8 @@ export function buildDeepRealm(g, d, instId, hooks = {}) {
   const basic = (c, o = 1, add = false) => { const m = new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, depthWrite: o >= 1, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide }); own.push(m); return m; };
   const fxMesh = (geo, mat, parent = root) => { const m = new THREE.Mesh(geo, mat); m.userData.fx = true; own.push(geo); parent.add(m); return m; };
   // ---------------- the floor: marble flags with cracks and weed (drowned), violet stone with star specks (starfall)
-  const tex = (() => {
+  const FK = floorKindOf(d); // (pq159: the party quests' own painted floor, pqlook.js; its 128 px tile spans 8 m)
+  const tex = FK ? (() => { const t = paintFloor(TH, FK, R0); t.repeat.set(.5, .5); own.push(t); return t; })() : (() => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
     x.fillStyle = TH.floor; x.fillRect(0, 0, 64, 64);
     for (let i = 0; i < 220; i++) { const c = new THREE.Color(TH.floor).multiplyScalar(.78 + R0() * .5); x.fillStyle = c.getStyle(); x.fillRect((R0() * 64) | 0, (R0() * 64) | 0, 1 + ((R0() * 3) | 0), 1 + ((R0() * 3) | 0)); }

@@ -23,6 +23,7 @@ import { pickPart, gapOf, windOf } from './bosscore.js';
 const TAU = Math.PI * 2;
 const ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 const dAng = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+import { isMove, moveBegin, moveStep } from './pqmoves.js';
 const OLD = new Set(['bite', 'ring', 'burrow', 'roots', 'charge', 'roar']); // (boss.js plays these)
 export const NEW_KINDS = ['vent', 'shockwave', 'pull', 'pour', 'dive', 'push', 'cyclone', 'spread', 'storm', 'ascend'];
 
@@ -48,6 +49,7 @@ export class PartsBoss extends DungeonBoss {
     const A = B.parts[key], g = this.g, wind = windOf(this.B, A, this.ph);
     this.next[key] = this.fightT + A.cd;
     const P = this.part = { key, A, ph: 'wind', t: 0, wind, tele: [], spots: [], a: ang(this.pos, T), T };
+    if (isMove(A)) { moveBegin(this, P, T); this.ctx?.fx?.('wind', this, key); return; } // (pq159: the added moves, pqmoves.js)
     this.anim.act = A.kind === 'roots' ? 'roar' : A.kind; this.state = 'wind';
     const ppl = this.alive(), R = this.radius, wall = (x, z, a) => this.ctx?.wall?.(x, z, a) ?? 20;
     switch (A.kind) {
@@ -106,6 +108,7 @@ export class PartsBoss extends DungeonBoss {
   }
   partStep(dt, T) {
     const P = this.part; if (!P) return;
+    if (isMove(P.A)) return moveStep(this, P, dt, T);
     const A = P.A, g = this.g;
     if (OLD.has(A.kind)) return super.partStep(dt, T);
     P.t += dt;

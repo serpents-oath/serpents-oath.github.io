@@ -10,6 +10,7 @@
 import * as THREE from '../../three.module.min.js';
 import { box, tcyl, ball, cone } from '../../models.js';
 import * as P from '../../props.js';
+import { paintFloor, floorKindOf } from './pqlook.js';
 
 const TAU = Math.PI * 2, CW = 5, CL = 6; // the passages: width, length
 const FAR = { x: 1e6, z: 1e6 };
@@ -54,8 +55,9 @@ export function buildDungeonRealm(g, d, instId, hooks = {}) {
   const root = new THREE.Group(), stat = new THREE.Group(); root.add(stat);
   const own = [], cols = [], lamps = [], flames = [], anim = [];
   const rand = (a, b) => a + R0() * (b - a);
-  // the floor: one rock texture for every room
-  const tex = (() => {
+  // the floor: one rock texture for every room (pq159: the party quests' own painted floor, pqlook.js; its 128 px tile spans 8 m)
+  const FK = floorKindOf(d);
+  const tex = FK ? (() => { const t = paintFloor(TH, FK, R0); t.repeat.set(.5, .5); own.push(t); return t; })() : (() => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
     x.fillStyle = TH.floor; x.fillRect(0, 0, 64, 64);
     for (let i = 0; i < 260; i++) { const c = new THREE.Color(TH.floor).multiplyScalar(.75 + R0() * .55); x.fillStyle = c.getStyle(); x.fillRect((R0() * 64) | 0, (R0() * 64) | 0, 1 + ((R0() * 4) | 0), 1 + ((R0() * 3) | 0)); }
@@ -67,7 +69,9 @@ export function buildDungeonRealm(g, d, instId, hooks = {}) {
   const floorDisc = (cx, cz, r) => { const geo = new THREE.CircleGeometry(r, 40); geo.rotateX(-Math.PI / 2); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 2, uv.getY(i) * r / 2); own.push(geo); const m = new THREE.Mesh(geo, floorMat); m.position.set(cx, .01, cz); m.receiveShadow = true; m.userData.dgFloor = 1; root.add(m); };
   const ROCKS = [TH.rock, new THREE.Color(TH.rock).multiplyScalar(.82).getStyle(), new THREE.Color(TH.rock).multiplyScalar(1.15).getStyle()];
   // a rock wall from (x0, z0) to (x1, z1): blocks of stone, tall or low
+  let XW = null; // (pq159: a theme may lay its own walls: X.wall)
   const wall = (x0, z0, x1, z1, tall) => {
+    if (XW?.wall?.(x0, z0, x1, z1, tall)) return;
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 2.6)), a = Math.atan2(x1 - x0, z1 - z0);
     for (let i = 0; i < n; i++) {
       const k = (i + .5) / n, x = x0 + (x1 - x0) * k, z = z0 + (z1 - z0) * k, h = tall ? rand(4.6, 6.4) : rand(.8, 1.3);
@@ -84,6 +88,7 @@ export function buildDungeonRealm(g, d, instId, hooks = {}) {
   const roots = (x, z, s = 1, color = TH.root) => { for (let i = 0; i < 3; i++) { const r = tcyl(stat, .12 * s, .22 * s, rand(1.5, 3) * s, color, x + rand(-.6, .6), .6 * s, z + rand(-.6, .6), 5); r.rotation.set(rand(-.9, .9), rand(0, 3), rand(-.9, .9)); } };
   const crystal = (x, z, s = 1) => { const c = new THREE.MeshBasicMaterial({ color: TH.crystal || '#d0d8e0', transparent: true, opacity: .85 }); own.push(c); for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(.25 * s, 0), c); own.push(m.geometry); m.scale.y = 2.4; m.position.set(x + rand(-.4, .4), .4 * s, z + rand(-.4, .4)); m.rotation.set(rand(-.4, .4), rand(0, 3), rand(-.4, .4)); m.userData.fx = true; root.add(m); } lamps.push({ x, y: 1, z, color: TH.crystal || '#c0d0ff', r: 7, i: 1.2, flicker: false }); };
   const X = THEMES[TH.kind]?.({ g, d, TH, LY, root, stat, own, cols, lamps, flames, anim, rand, R0, wall, lantern, crystal, floorRect, floorDisc, ROCKS, hooks, CW, CL }) || null;
+  XW = X;
 
   // ---------------- rooms and passages
   for (const R of LY.rooms) {
