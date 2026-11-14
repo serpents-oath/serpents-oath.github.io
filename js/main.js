@@ -143,7 +143,7 @@ RP.camera.layers.set(1);
 
 // round 33 (Roy: "the game starts a bit zoomed in; only when you zoom out do you reach our default maximum zoom out"): the
 // default view is the farthest the wheel goes. Only the wheel changes it (no scene or talk does), and it is kept for the session
-const ZOOM_OUT = .87;
+const ZOOM_OUT = .87 / 1.15, ZOOM_IN = .6 / 1.15; // zoom170 (Roy 14.11: "the whole game 15% zoomed in, everything I see is a bit too far"): the whole wheel range 15% nearer
 // v31 (Roy): rowing a boat of her own the camera steps back 30% less than it does for the giants (giants.js camWide: up to
 // +80% close to them, so +56% here; it was +35%)
 const BOAT_ZOOM = 1 + .8 * .7;
@@ -823,7 +823,7 @@ function cameraInput(dt) {
   // the wheel, at the player's speed and way round (prefs.js camSpeed, zoomInvert); keyboard only: - and = zoom (controls.js)
   let w = input.wheel * (pref('zoomInvert') ? -1 : 1) * pref('camSpeed'); input.wheel = 0;
   { const z = ctlZoom(); if (z) w += z * Math.min(1, dt * 8); }
-  if (w) g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + w * .08), .6, ZOOM_OUT); // the wheel comes in to .6 and back out to the default, as far as it goes
+  if (w) g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + w * .08), ZOOM_IN, ZOOM_OUT); // the wheel comes in to ZOOM_IN (.6 before zoom170) and back out to the default, as far as it goes
   edgePan();
   const want = (g.player?.boat ? BOAT_ZOOM : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
   g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
