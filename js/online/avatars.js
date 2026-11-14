@@ -248,7 +248,7 @@ export function createAvatars(g, rt) {
       a.x += (s.x - a.x) * k; a.z += (s.z - a.z) * k; a.y += (y - a.y) * k; a.ry += wrap(s.ry - a.ry) * Math.min(1, k * 1.2);
       a.rig.root.position.set(a.x, a.y, a.z); a.rig.root.rotation.y = a.ry;
       const A = a.anim, an = s.anim;
-      A.moving = an === 'walk' || an === 'run' || (an === 'ride'); A.run = an === 'ride'; A.speed = A.run ? 1.55 : 1; // (combat57, Roy 09.11: no run on foot online: an older client's 'run' still reads as a walk)
+      A.moving = an === 'walk' || an === 'run' || (an === 'ride'); A.run = an === 'ride' || an === 'run'; A.speed = A.run ? 1.55 : 1; // (combat57, Roy 09.11: no run on foot online: an older client's 'run' still reads as a walk)
       // (the track's own samples, not the followed position: the same at any frame rate) the fast run, by the same line as hers (runblend.js): their speed over the base, read from how far the figure really moved
       // (the sprint is 1.65 x base; a walk or a swing in progress reads 0), a little smoothed (~0.25 s)
       { const dx = s.x - (a.px ?? s.x), dz = s.z - (a.pz ?? s.z); a.px = s.x; a.pz = s.z; const v = first || dt <= 0 ? 0 : Math.hypot(dx, dz) / dt;

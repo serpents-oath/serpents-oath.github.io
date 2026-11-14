@@ -27,7 +27,7 @@ import { t } from '../i18n.js';
 import { audio, addSfx } from '../audio.js';
 import { WEAPONS, GEAR, CATALOG } from '../weapons.js';
 import { TEMPO_FIT, CATS, BASES, BASE_IDS, STYLE_T, HANDLING, HERO_SLOT, UNLOCK, EQUIP_TEXT, makeId, parseId, catOf, resolve, styleRate, BLOW_SLOW, bowRatio, bowAloneDmg, comboTime, retirePairs, fitDualGrip, setGripJob } from '../catalog.js';
-import { STYLE, Player } from '../entities.js';
+import { STYLE, Player, buildStyle } from '../entities.js';
 import { POSES } from '../models.js';
 import { Hero } from '../rpg.js';
 import { UI_IX } from '../ui.js';
@@ -53,7 +53,7 @@ export const JOB_CATS = {
 };
 const JOB_HANDLING = {
   dagger: L('ליד אחת: דקירות מהירות. ביד השנייה: קמע.', 'One-handed: quick stabs. In the other hand: a charm.'),
-  bow: L('דו־ידנית: יורה חצים מרחוק (16–18 מ׳), החץ השלישי בכל רצף חודר. ביד השנייה: חצים. בלי חצים: מכה מקרוב ובלי סקילי קשת.', 'Two-handed: looses arrows from afar (16–18 m); the third of each combo pierces. Off hand: arrows. Without arrows: a close blow and no bow skills.'),
+  bow: L('דו־ידנית: יורה חצים מרחוק (16–18 מ׳), החץ השלישי מכל ארבעה חודר. ביד השנייה: חצים. בלי חצים: מכה מקרוב ובלי סקילי קשת.', 'Two-handed: looses arrows from afar (16–18 m); the third of every four pierces. Off hand: arrows. Without arrows: a close blow and no bow skills.'),
   greatbow: L('דו־ידנית: חצים כבדים ואיטיים מטווח 22 מ׳. ביד השנייה: חצים.', 'Two-handed: slow, heavy arrows from 22 m. Off hand: arrows.'),
   wand: L('ליד אחת: כדור קסם קטן מטווח 8 מ׳; הכישופים במלוא הכוח. ביד השנייה: מוקד.', 'One-handed: a small magic orb from 8 m; spells at full strength. Off hand: a focus.'),
   staff: L('דו־ידני: חבטה, ובמכה השלישית כדור קסם; הכישופים במלוא הכוח.', 'Two-handed: a strike, and on the third blow a magic orb; spells at full strength.'),
@@ -78,46 +78,26 @@ const JOB_STYLE_T = {
 const hit = (at, m, x = {}) => [at, m, x];
 // her moves (entities.js STYLE): h [at, weight, extras]; shot / orb: the blow flies (fire below), pierce: foes it passes through
 const JOB_STYLE = {
-  dagger: { block: .45, step: .3, arc: 1, steps: [
-    { dur: .2, h: [hit(.35, 1)], sfx: 'swing', pose: 0 },
-    { dur: .2, h: [hit(.35, 1)], sfx: 'swing', pose: 1 },
-    { dur: .36, h: [hit(.3, .75, { arc: .9 }), hit(.6, .9, { heavy: true, knock: 1 })], sfx: 'swing3', pose: 2, step: .5 },
-  ], heavy: { dur: .4, h: [hit(.45, 1, { arc: 1.2 })], sfx: 'swing3', pose: 2, step: .55 } },
+  // the loop (entities.js buildStyle): every move takes the weapon's own blow time, the hit at hit0 seconds into it; pose: the move
+  dagger: { block: .45, step: .3, arc: 1, hit0: .2 * .35, loop: [{ pose: 0 }, { pose: 1 }, { pose: 3 }, { pose: 4 }],
+    heavy: { dur: .4, h: [hit(.45, 1, { arc: 1.2 })], sfx: 'swing3', pose: 2, step: .55 } },
   // drawHold (Roy 05.11, "charging a strong shot first shoots an arrow and only then charges"): a held press keeps the string
   // drawn short of the loose and goes straight into the charge (entities.js); the charged shot (heavy, pose 3) is already drawn,
   // so it looses at once when she lets go
-  bow: { block: .3, step: 0, arc: .5, ranged: true, drawHold: true, steps: [
-    { dur: .5, h: [hit(.55, 1, { shot: 1 })], sfx: 'bow_draw', pose: 0, step: 0 },
-    { dur: .5, h: [hit(.55, 1, { shot: 1 })], sfx: 'bow_draw', pose: 1, step: 0 },
-    { dur: .62, h: [hit(.6, 1.4, { shot: 1, pierce: 3, heavy: true })], sfx: 'bow_draw', pose: 2, step: 0 },
-  ], heavy: { dur: .45, h: [hit(.1, 1, { shot: 1, pierce: 3, heavy: true })], sfx: 'bow_draw', pose: 3, step: 0 } },
-  greatbow: { block: .3, step: 0, arc: .5, ranged: true, drawHold: true, steps: [
-    { dur: .7, h: [hit(.6, 1.2, { shot: 1, heavy: true })], sfx: 'bow_draw', pose: 0, step: 0 },
-    { dur: .7, h: [hit(.6, 1.2, { shot: 1, heavy: true })], sfx: 'bow_draw', pose: 1, step: 0 },
-    { dur: .9, h: [hit(.62, 1.9, { shot: 1, pierce: 4, heavy: true })], sfx: 'bow_draw', pose: 2, step: 0 },
-  ], heavy: { dur: .55, h: [hit(.1, 1, { shot: 1, pierce: 4, heavy: true })], sfx: 'bow_draw', pose: 3, step: 0 } },
-  wand: { block: .3, step: 0, arc: .6, ranged: true, steps: [
-    { dur: .36, h: [hit(.45, 1, { orb: 1 })], sfx: 'wand_cast', pose: 0, step: 0 },
-    { dur: .36, h: [hit(.45, 1, { orb: 1 })], sfx: 'wand_cast', pose: 1, step: 0 },
-    { dur: .5, h: [hit(.5, 1.4, { orb: 1, heavy: true })], sfx: 'wand_cast', pose: 2, step: 0 },
-  ], heavy: { dur: .5, h: [hit(.5, 1, { orb: 1, heavy: true })], sfx: 'wand_cast', pose: 2, step: 0 } },
-  staff: { block: .5, step: .35, arc: .9, steps: [
-    { dur: .36, h: [hit(.4, 1)], sfx: 'swing', pose: 0 },
-    { dur: .36, h: [hit(.4, 1.05)], sfx: 'swing', pose: 1, fx: 0 },
-    { dur: .62, h: [hit(.3, .5, { arc: 1.2 }), hit(.55, 1, { orb: 2, heavy: true })], sfx: 'swing3', pose: 2, step: .3 },
-  ], heavy: { dur: .5, h: [hit(.45, 1, { arc: 1.4 })], sfx: 'swing3', pose: 2, step: .5 } },
+  bow: { block: .3, step: 0, arc: .5, ranged: true, drawHold: true, hit0: .5 * .55, x: { shot: 1 }, sfx0: 'bow_draw', loop: [{ pose: 0 }, { pose: 1 }, { pose: 2, x: { pierce: 3 } }, { pose: 4 }],
+    heavy: { dur: .45, h: [hit(.1, 1, { shot: 1, pierce: 3, heavy: true })], sfx: 'bow_draw', pose: 3, step: 0 } },
+  greatbow: { block: .3, step: 0, arc: .5, ranged: true, drawHold: true, hit0: .7 * .6, x: { shot: 1, heavy: true }, sfx0: 'bow_draw', loop: [{ pose: 0 }, { pose: 1 }, { pose: 2, x: { pierce: 4 } }, { pose: 4 }],
+    heavy: { dur: .55, h: [hit(.1, 1, { shot: 1, pierce: 4, heavy: true })], sfx: 'bow_draw', pose: 3, step: 0 } },
+  wand: { block: .3, step: 0, arc: .6, ranged: true, hit0: .36 * .45, x: { orb: 1 }, sfx0: 'wand_cast', loop: [{ pose: 0 }, { pose: 1 }, { pose: 3 }, { pose: 2 }],
+    heavy: { dur: .5, h: [hit(.5, 1, { orb: 1, heavy: true })], sfx: 'wand_cast', pose: 2, step: 0 } },
+  staff: { block: .5, step: .35, arc: .9, hit0: .36 * .4, loop: [{ pose: 0 }, { pose: 1, fx: 0 }, { pose: 7, x: { orb: 2 } }, { pose: 3 }],
+    heavy: { dur: .5, h: [hit(.45, 1, { arc: 1.4 })], sfx: 'swing3', pose: 2, step: .5 } },
   // combat93: two daggers (the pair's moves, models.js plays them as 'dual': STYLE_ANIM), a little narrower than two swords
-  dagger2: { block: .45, step: .35, arc: 1.05, anim: 'dual', steps: [
-    { dur: .42, h: [hit(.28, .6), hit(.78, .6)], sfx: 'dual_swing', pose: 0, move: 'cross' },
-    { dur: .48, h: [hit(.15, .45, { arc: .8 }), hit(.45, .45, { arc: .8 }), hit(.75, .45, { arc: .8 })], sfx: 'dual_swing', pose: 0, move: 'flurry', step: .5, ss: 0 },
-    { dur: .5, h: [hit(.5, 1.35, { heavy: true, arc: 1.4, knock: 1.2, reach: .15 })], sfx: 'swing3', pose: 3, ss: 3, step: .45 },
-  ], heavy: { dur: .5, h: [hit(.5, 1, { arc: 1.4 })], sfx: 'swing3', pose: 3, ss: 3, step: .5 } },
+  dagger2: { block: .45, step: .35, arc: 1.05, anim: 'dual', hit0: .42 * .28, sfx0: 'dual_swing', loop: [{ pose: 4, hand: 'R' }, { pose: 5, hand: 'L' }, { pose: 6, hand: 'R' }, { pose: 7, hand: 'L' }],
+    heavy: { dur: .5, h: [hit(.5, 1, { arc: 1.4 })], sfx: 'swing3', pose: 3, ss: 3, step: .5 } },
   // a bow with no arrows (spec 6.2a): a close blow with the bow, like an ordinary weapon
-  bowmelee: { block: .4, step: .35, arc: 1.15, steps: [
-    { dur: .25, h: [hit(.3, 1)], sfx: 'swing', pose: 0 },
-    { dur: .25, h: [hit(.3, 1.05)], sfx: 'swing', pose: 1 },
-    { dur: .5, h: [hit(.45, 1.9, { heavy: true, knock: 1.3 })], sfx: 'swing3', pose: 2, step: .5 },
-  ], heavy: { dur: .44, h: [hit(.45, 1, { arc: 1.3 })], sfx: 'swing3', pose: 2, step: .55 } },
+  bowmelee: { block: .4, step: .35, arc: 1.15, hit0: .25 * .3, loop: [{ pose: 0 }, { pose: 1 }, { pose: 4 }, { pose: 3 }],
+    heavy: { dur: .44, h: [hit(.45, 1, { arc: 1.3 })], sfx: 'swing3', pose: 2, step: .55 } },
 };
 
 // ------------------------------------------------------------------------------------------- the named items (spec 6.2-6.5)
@@ -298,29 +278,43 @@ export const namedId = (id, lvl) => { const x = NAMED_BY[id]; return x ? makeId(
 function addStyles() {
   for (const [k, s] of Object.entries(JOB_STYLE)) {
     if (STYLE[k]) continue;
-    s.combos = s.steps.length; s.mul = s.steps.map((m) => m.h.reduce((a, b) => a + b[1], 0)); s.sfx = s.steps.map((m) => m.sfx);
+    buildStyle(k, s);
     STYLE[k] = s;
   }
-  const { KEYS, CARRY, DRAW, pose, seq } = POSES;
-  // a bow: held out in the right hand, the left hand nocks at the grip and draws the string back to the chin, then lets go. The keys
+  const { KEYS, CARRY, DRAW, pose, seq, ARCH_KEYS, ARCH_CARRY, BASH_KEYS, keyHit, keyCut } = POSES;
+  // a bow: held in the LEFT hand, the right hand nocks at the grip and draws the string back to the chin, then lets go. The keys
   // turn her side-on and set her feet; models.js bowDraw puts the arms on the line of the shot, the string and the arrow (Roy 05.11),
-  // the loose at DRAW's fraction of each move (the move's hit: the arrow leaves then, fire below)
-  const A_REST = pose(0, { h: [.27, .14, .2], d: [.06, .93, .35], hl: [-.27, .1, .14], dl: [0, -1, .2], y: .1, p: .03, dr: .03, f: .14, b: .12 });
+  // the loose at DRAW's fraction of each move (the move's hit: the arrow leaves then, fire below). The keys are written for a bow in
+  // the right hand and mirrored (lefty: the hands swap, the turns flip)
+  const flip = (v) => [-v[0], v[1], v[2]];
+  const lefty = (k) => {
+    const o = { ...k };
+    delete o.h; delete o.d; delete o.hl; delete o.dl;
+    if (k.h) o.hl = flip(k.h); if (k.d) o.dl = flip(k.d); if (k.hl) o.h = flip(k.hl); if (k.dl) o.d = flip(k.dl);
+    for (const c of ['y', 'rz', 'hx', 'hd', 's']) if (c in k) o[c] = -k[c];
+    return o;
+  };
+  const M_REST = { h: [.27, .14, .2], d: [.06, .93, .35], hl: [-.27, .1, .14], dl: [0, -1, .2], y: .1, p: .03, dr: .03, f: .14, b: .12 }; // (the bow's close blow: the sword's hands)
+  const B_REST = { hl: [-.3, .18, .28], dl: [.03, .97, .22], h: [.27, .1, .14], d: [0, -1, .2], y: -.1, p: .03, dr: .03, f: .14, b: .12 };
+  const A_REST = pose(0, B_REST);
   const A_AIM = { h: [-.02, .62, .55], d: [-.1, .98, .1], y: -1.05, p: .04, dr: .06, f: .24, b: .24 };
   const draw = (h, k = 0) => seq(A_REST, [0, {}],
-    [.16, { ...A_AIM, hl: [-.02, .66, .4], dl: [0, 0, 1], e: 1 }], // up, the arrow laid on the string
-    [h - .06, { hl: [-.05, .68, .14], h: [-.02, .63, .56], dr: .06 + k }], // drawn to the cheek
-    [h + .04, { hl: [-.1, .66, .02], e: 1 }], // loosed: the string hand flies back past the cheek
-    [h + .25, { hl: [-.14, .58, .04] }], [1, A_REST]);
-  const loose = (h) => seq(A_REST, [0, { ...A_AIM, hl: [-.08, .66, .06], dl: [0, 0, 1], dr: .2, p: .1 }], // the charged shot: drawn and low, as the charge left her
-    [h + .04, { hl: [-.14, .66, -.02], dr: .14, e: 1 }], [h + .3, { hl: [-.16, .58, .02], dr: .08 }], [1, A_REST]);
-  const hitAt = (k) => [...JOB_STYLE[k].steps.map((m) => m.h[0][0]), JOB_STYLE[k].heavy.h[0][0]];
+    [.16, lefty({ ...A_AIM, hl: [-.02, .66, .4], dl: [0, 0, 1], e: 1 })], // up, the arrow laid on the string
+    [h - .06, lefty({ hl: [-.05, .68, .14], h: [-.02, .63, .56], dr: .06 + k })], // drawn to the cheek
+    [h + .04, lefty({ hl: [-.1, .66, .02], e: 1 })], // loosed: the string hand flies back past the cheek
+    [h + .25, lefty({ hl: [-.14, .58, .04] })], [1, A_REST]);
+  const loose = (h) => seq(A_REST, [0, lefty({ ...A_AIM, hl: [-.08, .66, .06], dl: [0, 0, 1], dr: .2, p: .1 })], // the charged shot: drawn and low, as the charge left her
+    [h + .04, lefty({ hl: [-.14, .66, -.02], dr: .14, e: 1 })], [h + .3, lefty({ hl: [-.16, .58, .02], dr: .08 })], [1, A_REST]);
+  const hitAt = (k) => { const h = JOB_STYLE[k].steps[0].h[0][0]; return [h, h, h, JOB_STYLE[k].heavy.h[0][0], h]; };
   DRAW.bow = hitAt('bow'); DRAW.greatbow = hitAt('greatbow');
-  KEYS.bow = [draw(DRAW.bow[0]), draw(DRAW.bow[1], .02), draw(DRAW.bow[2], .05), loose(DRAW.bow[3])];
-  KEYS.greatbow = [draw(DRAW.greatbow[0], .03), draw(DRAW.greatbow[1], .04), draw(DRAW.greatbow[2], .07), loose(DRAW.greatbow[3])];
-  CARRY.bow = { rest: A_REST, walk: pose(0, { h: [.27, .16, .16], d: [.1, .9, .4], hl: [-.27, .1, .1], dl: [0, -1, .2], y: .05, p: .03 }), run: pose(0, { h: [.3, .2, .02], d: [.12, .7, -.7], hl: [-.28, .12, .1], dl: [0, -1, .2], y: 0, p: 0 }) };
+  KEYS.bow = [draw(DRAW.bow[0]), draw(DRAW.bow[1], .02), draw(DRAW.bow[2], .05), loose(DRAW.bow[3]), draw(DRAW.bow[4], .035)];
+  KEYS.greatbow = [draw(DRAW.greatbow[0], .03), draw(DRAW.greatbow[1], .04), draw(DRAW.greatbow[2], .07), loose(DRAW.greatbow[3]), draw(DRAW.greatbow[4], .055)];
+  const M_WALK = { h: [.27, .16, .16], d: [.1, .9, .4], hl: [-.27, .1, .1], dl: [0, -1, .2], y: .05, p: .03 }, M_RUN = { h: [.3, .2, .02], d: [.12, .7, -.7], hl: [-.28, .12, .1], dl: [0, -1, .2], y: 0, p: 0 };
+  CARRY.bow = { rest: A_REST, walk: pose(0, { hl: [-.3, .19, .26], dl: [.04, .96, .26], h: [.27, .1, .1], d: [0, -1, .2], y: -.05, p: .03 }), run: pose(0, { hl: [-.31, .13, .1], dl: [-.08, .36, .93], h: [.28, .12, .1], d: [0, -1, .2], y: 0, p: 0 }) };
   CARRY.bow.block = CARRY.bow.rest;
-  CARRY.greatbow = { ...CARRY.bow, rest: pose(0, { h: [.27, .3, .14], d: [.05, .98, .15], hl: [-.27, .1, .14], dl: [0, -1, .2], y: .1, p: .03, dr: .03, f: .14, b: .12 }) };
+  CARRY.greatbow = { ...CARRY.bow, rest: pose(0, { ...B_REST, hl: [-.3, .3, .26], dl: [.03, .98, .18] }) };
+  CARRY.bowmelee = { rest: pose(0, M_REST), walk: pose(0, M_WALK), run: pose(0, M_RUN) };
+  CARRY.bowmelee.block = CARRY.bowmelee.rest;
   // a wand: flicked at the foe, the focus floating by the open left hand
   const W_REST = pose(0, { h: [.3, .14, .22], d: [.12, -.15, .98], hl: [-.3, .2, .24], dl: [-.1, .4, .9], y: .05, p: .03, dr: .03, f: .13, b: .12 });
   const flick = (s) => seq(W_REST, [0, {}],
@@ -330,14 +324,19 @@ function addStyles() {
   KEYS.wand = [flick(1), flick(-.6), seq(W_REST, [0, {}],
     [.3, { h: [.18, .95, .1], d: [0, 1, -.15], hl: [-.2, .7, .3], dl: [0, .9, .3], p: -.12, j: .04 }],
     [.5, { h: [.12, .44, .62], d: [0, -.1, 1], hl: [-.16, .44, .55], dl: [0, -.1, 1], p: .18, dr: .14, f: .3, b: .22, j: 0, e: 1 }],
-    [.75, { h: [.13, .42, .6] }], [1, W_REST])];
+    [.75, { h: [.13, .42, .6] }], [1, W_REST]), flick(.6)];
+  [.45, .45, .5, .45].forEach((h, i) => keyHit(KEYS.wand[i], h));
   CARRY.wand = { rest: W_REST, walk: pose(0, { h: [.3, .14, .2], d: [.12, -.25, .96], hl: [-.3, .18, .2], dl: [-.1, .3, .95], y: .05, p: .03 }) };
   CARRY.wand.run = CARRY.wand.walk; CARRY.wand.block = W_REST;
+  // the wand's bash: a short jab with the wand's head
+  const bash = (h) => seq(W_REST, [0, {}], [h * .55, { h: [.3, .42, .08], d: [.1, .1, .99], y: .45, p: .02, dr: .06, eu: .3, e: 1 }],
+    [h, { h: [.1, .44, .64], d: [-.04, .05, 1], y: -.35, p: .16, dr: .1, hz: .09, f: .26, b: .2, eu: 0, e: 1 }],
+    [h + .2, { h: [.12, .43, .58], y: -.25 }], [1, W_REST]);
+  BASH_KEYS.wand = [bash(JOB_STYLE.wand.steps[0].h[0][0])];
   // a dagger: low and forward; a slash right to left, the reverse cut left to right, then two quick stabs
   // combat81 (Roy 11.11: "a real motion right-to-left, then left-to-right (alternating) for characters with faster attacks"; spec 5:
-  // "single dagger: quick close slash -> reverse cut -> stab"): the first two moves were a stab and a backhand cut carried by the arm;
-  // now a compact forehand slash (drawn back by the right shoulder, across her front at the blow, through to the left) and its mirror,
-  // the whole body turning with them (models.js BODY_SWING). Hit frames (.35), lengths and the third move unchanged
+  // "single dagger: quick close slash -> reverse cut -> stab"): a compact forehand slash (drawn back by the right shoulder, across her
+  // front at the blow, through to the left) and its mirror, the whole body turning with them (models.js BODY_SWING)
   const K_REST = pose(0, { h: [.28, .18, .24], d: [.1, -.15, .98], hl: [-.28, .16, .16], dl: [0, -1, .2], y: .1, p: .08, dr: .08, f: .16, b: .16 });
   KEYS.dagger = [
     seq(K_REST, [0, {}], [.15, { h: [.38, .5, .08], d: [.55, .55, .3], y: .55, p: -.02, dr: .06, f: .18, b: .2, eu: .3, e: 1 }],
@@ -349,11 +348,49 @@ function addStyles() {
     seq(K_REST, [0, {}], [.15, { h: [.3, .3, -.02], y: .4 }], [.3, { h: [.08, .36, .62], d: [-.05, 0, 1], y: -.45, p: .16, f: .3, b: .2, e: 1 }], [.45, { h: [.3, .3, .02], y: .35 }],
       [.6, { h: [.06, .3, .66], d: [-.05, -.1, 1], y: -.55, p: .22, dr: .14, f: .38, b: .26, hz: .1, e: 1 }], [.8, { h: [.07, .3, .64] }], [1, K_REST]),
   ];
+  // the dagger's archetypes (ARCH_KEYS): a punch dagger and two claws held in the fist, knuckles forward; a hooked dagger
+  const F_REST = pose(0, { h: [.24, .32, .3], d: [0, .3, .95], hl: [-.2, .34, .3], dl: [0, .3, .95], y: .25, p: .08, dr: .08, f: .16, b: .16 });
+  ARCH_KEYS.PUNCH_DAGGER = { dagger: [
+    seq(F_REST, [0, {}], [.18, { h: [.27, .34, .1], y: .5, p: .02, dr: .1, e: 1 }], [.35, { h: [.1, .4, .72], d: [0, .05, 1], y: -.35, p: .18, hz: .1, f: .3, b: .2, e: 1 }], [.55, { h: [.13, .38, .62], y: -.25 }], [1, F_REST]),
+    seq(F_REST, [0, {}], [.18, { h: [.3, .26, .08], y: .45, dr: .14, p: .06, e: 1 }], [.35, { h: [.08, .22, .7], d: [0, -.1, 1], y: -.45, p: .26, dr: .2, hz: .12, f: .32, b: .22, e: 1 }], [.55, { h: [.12, .25, .6], y: -.3 }], [1, F_REST]),
+    seq(F_REST, [0, {}], [.15, { h: [.26, .34, .14], y: .4 }], [.3, { h: [.1, .4, .7], d: [0, 0, 1], y: -.35, p: .16, hz: .08, f: .28, b: .2, e: 1 }], [.45, { h: [.24, .28, .2], y: .35, p: .08, dr: .14 }],
+      [.6, { h: [.08, .56, .62], d: [0, .45, .9], y: -.4, p: .1, dr: .06, hz: .12, f: .34, b: .24, j: .03, e: 1 }], [.8, { h: [.1, .5, .55], j: 0 }], [1, F_REST]),
+  ] };
+  ARCH_KEYS.KNUCKLE_CLAW = { dagger: [
+    seq(F_REST, [0, {}], [.17, { h: [.45, .44, .22], d: [.6, .2, .78], y: .55, p: 0, dr: .08, e: 1 }], [.35, { h: [.04, .38, .58], d: [-.5, -.1, .86], y: -.3, p: .16, dr: .12, hz: .08, f: .28, b: .2, e: 3 }], [.52, { h: [-.2, .34, .42], d: [-.9, -.2, .38], y: -.6, p: .18, e: 1 }], [1, F_REST]),
+    seq(F_REST, [0, {}], [.17, { h: [-.18, .44, .32], d: [-.7, .2, .68], y: -.6, p: .05, dr: .08, e: 1 }], [.35, { h: [.18, .38, .56], d: [.45, -.1, .88], y: .2, p: .14, dr: .12, hz: .07, f: .28, b: .2, e: 3 }], [.52, { h: [.42, .36, .36], d: [.9, -.15, .4], y: .6, p: .1, e: 1 }], [1, F_REST]),
+    seq(F_REST, [0, {}], [.14, { h: [.32, .62, .3], d: [.3, .6, .74], y: .45, p: -.04, eu: .4 }], [.3, { h: [-.02, .26, .55], d: [-.4, -.5, .76], y: -.4, p: .22, dr: .16, hz: .08, f: .3, b: .22, eu: 0, e: 3 }], [.45, { h: [-.14, .24, .44], d: [-.6, -.3, .74], y: -.55, p: .2 }],
+      [.6, { h: [.22, .5, .52], d: [.5, .4, .76], y: .35, p: .1, dr: .1, hz: .1, f: .32, b: .22, e: 3 }], [.78, { h: [.36, .56, .36], d: [.7, .5, .5], y: .55, p: .06, e: 1 }], [1, F_REST]),
+  ] };
+  ARCH_KEYS.WRIST_CLAW = { dagger: [
+    seq(F_REST, [0, {}], [.17, { h: [.46, .5, .14], d: [.7, .1, .7], y: .6, p: -.02, dr: .08, eu: .6, e: 1 }], [.35, { h: [.06, .46, .6], d: [-.6, 0, .8], y: -.35, p: .14, dr: .12, hz: .07, f: .28, b: .2, eu: .45, s: -.18, e: 3 }], [.55, { h: [-.22, .42, .38], d: [-.95, 0, .3], y: -.7, p: .14, s: -.25, e: 1 }], [1, F_REST]),
+    seq(F_REST, [0, {}], [.17, { h: [-.2, .48, .3], d: [-.75, .1, .65], y: -.7, p: .04, dr: .08, eu: .3, s: -.15, e: 1 }], [.35, { h: [.2, .46, .56], d: [.55, 0, .83], y: .25, p: .12, dr: .12, hz: .06, f: .28, b: .2, s: .12, e: 3 }], [.55, { h: [.46, .44, .3], d: [.95, 0, .3], y: .65, p: .08, s: .18, e: 1 }], [1, F_REST]),
+    seq(F_REST, [0, {}], [.15, { h: [.42, .3, .18], d: [.7, -.1, .7], y: .5, dr: .16, eu: .3 }], [.3, { h: [.02, .24, .56], d: [-.6, -.2, .77], y: -.4, p: .22, dr: .2, hz: .08, f: .3, b: .22, e: 3 }], [.45, { h: [-.16, .3, .42], d: [-.8, 0, .6], y: -.6, p: .16, dr: .14 }],
+      [.6, { h: [.2, .54, .52], d: [.6, .4, .7], y: .3, p: .08, dr: .08, hz: .1, f: .32, b: .22, eu: .5, e: 3 }], [.8, { h: [.4, .58, .32], d: [.8, .5, .3], y: .6, e: 1 }], [1, F_REST]),
+  ] };
+  ARCH_KEYS.HOOKED_DAGGER = { dagger: [
+    seq(K_REST, [0, {}], [.18, { h: [.38, .44, .58], d: [.4, .1, .91], y: .45, p: .08, dr: .08, f: .24, b: .2, e: 1 }], [.35, { h: [.04, .38, .46], d: [-.55, -.05, .83], y: -.3, p: .16, dr: .12, hz: .02, f: .26, b: .2, e: 3 }], [.55, { h: [-.16, .32, .28], d: [-.85, -.1, .5], y: -.6, p: .12, hz: -.03, e: 1 }], [1, K_REST]),
+    seq(K_REST, [0, {}], [.17, { h: [-.16, .44, .32], d: [-.75, .3, .58], y: -.6, p: .06, dr: .08, e: 1 }], [.35, { h: [.16, .4, .56], d: [.45, -.05, .9], y: .2, p: .14, dr: .1, hz: .06, f: .3, b: .2, e: 3 }], [.52, { h: [.4, .36, .38], d: [.88, -.15, .45], y: .6, p: .1, e: 1 }], [1, K_REST]),
+    seq(K_REST, [0, {}], [.14, { h: [.36, .42, .5], d: [.4, .1, .9], y: .4 }], [.3, { h: [.02, .36, .44], d: [-.55, -.05, .83], y: -.35, p: .16, dr: .12, f: .26, b: .2, e: 3 }], [.45, { h: [.26, .32, .1], d: [0, 0, 1], y: .35, p: .08 }],
+      [.6, { h: [.07, .32, .66], d: [-.05, -.1, 1], y: -.5, p: .22, dr: .14, f: .38, b: .26, hz: .1, e: 1 }], [.8, { h: [.08, .32, .62] }], [1, K_REST]),
+  ] };
   CARRY.dagger = { rest: K_REST, walk: pose(0, { h: [.28, .16, .2], d: [.1, -.3, .95], hl: [-.28, .14, .14], dl: [0, -1, .2], y: .05, p: .05 }) };
   CARRY.dagger.run = CARRY.dagger.walk; CARRY.dagger.block = pose(0, { h: [.12, .45, .3], d: [-.7, .6, .3], hl: [-.24, .3, .2], dl: [0, -1, .2], y: .2, p: .05, dr: .06, f: .14, b: .18 });
-  // a staff: the polearm's moves and carries; a bow held with no arrows: the sword's cuts and the bow's carry
-  KEYS.staff = KEYS.polearm; CARRY.staff = CARRY.polearm;
-  KEYS.bowmelee = KEYS.blade; CARRY.bowmelee = CARRY.bow;
+  {
+    const walk = pose(0, { h: [.24, .3, .26], d: [0, .3, .95], hl: [-.2, .32, .26], dl: [0, .3, .95], y: .15, p: .06 }), fist = { rest: F_REST, walk, run: walk, block: CARRY.dagger.block };
+    for (const a of ['PUNCH_DAGGER', 'KNUCKLE_CLAW', 'WRIST_CLAW']) ARCH_CARRY[a] = { dagger: fist };
+  }
+  // the loop's four moves: the two slashes hit at .35, the stab pair split into its two thrusts (moves 3 and 4)
+  for (const K of [KEYS.dagger, ...['PUNCH_DAGGER', 'KNUCKLE_CLAW', 'WRIST_CLAW', 'HOOKED_DAGGER'].map((a) => ARCH_KEYS[a]?.dagger)]) if (K) {
+    keyHit(K[0], .35); keyHit(K[1], .35); K[3] = keyCut(K[2], 0, .45, .3); K[4] = keyCut(K[2], .45, 1, .6);
+  }
+  // a staff: the polearm's moves and carries, its grip kept between 45% and 90% of the haft (key 17) and flagged a staff (27);
+  // move 7: the third blow's orb (the polearm's move 2)
+  const GRIP = [.45, .9], staffKey = (k) => { const o = k.slice(); if (o[17] === o[17]) o[17] = Math.max(GRIP[0], Math.min(GRIP[1], o[17])); o[27] = 1; return o; };
+  KEYS.staff = KEYS.polearm.map((K) => keyHit(K.map(staffKey), K.kh)); KEYS.staff[7] = keyHit(KEYS.staff[2].map((k) => k.slice()), .45);
+  CARRY.staff = Object.fromEntries(Object.entries(CARRY.polearm).map(([n, k]) => [n, staffKey(k)]));
+  // a bow held with no arrows: the sword's cuts
+  KEYS.bowmelee = KEYS.blade;
 }
 
 // ------------------------------------------------------------------------------------------- sounds (audio.js addSfx)
@@ -468,7 +505,7 @@ export function installJobArms(g, { ui } = {}) {
       const am = ctl?.aim ? g.mouseAim?.((W.reach || 8) + 1) || g.assistAim?.((W.reach || 8) + 1) : null; // (Roy 05.11: the controller / Keyboard only: the aim assist's target, aimassist.js)
       // Roy 03.11: Mouse and keyboard: the foe under the cursor, else the shot flies at the cursor (mouseaim.js)
       const e = am ? am.foe : pickTarget(this, (W.reach || 8) + 1);
-      this._shotTgt = e; this._shotAimed = !!am; if (e && !ctl?.aim) this.faceTo(e.pos);
+      this._shotTgt = e; this._shotAimed = !!am; if (e && !ctl?.aim) this.atkFace = Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
       this.stepD = 0;
     }
     return r;
@@ -557,10 +594,10 @@ export function installJobArms(g, { ui } = {}) {
   function meleeDummies(p, combo, h, only) {
     const st = p.style, W = p.hero.W, [, mul, x] = h || st.steps[combo]?.h[0] || st.steps[0].h[0];
     const cm = p.charged ? p.chargeMul || 1 : 1, range = (W.reach || 2.3) + (x.reach || 0) + (cm > 1 ? 1.4 : 0), arc = Math.min(Math.PI, (x.arc ?? st.arc) * (cm > 1 ? 1.35 : 1));
-    if (only) { only.struck({ mul: mul * cm, heavy: !!x.heavy || cm > 1, from: p.pos }, { fin: cm > 1 || combo === st.combos - 1 }); return; }
+    if (only) { only.struck({ mul: mul * cm, heavy: !!x.heavy || cm > 1, from: p.pos }, { fin: cm > 1 }); return; }
     for (const d of g.dummies) {
       const dd = Math.hypot(d.pos.x - p.pos.x, d.pos.z - p.pos.z); let da = Math.abs(angTo(p.pos, d.pos) - p.facing) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;
-      if (dd < range + d.radius && (da < arc || dd < 1)) d.struck({ mul: mul * cm, heavy: !!x.heavy || cm > 1, from: p.pos }, { fin: cm > 1 || combo === st.combos - 1 });
+      if (dd < range + d.radius && (da < arc || dd < 1)) d.struck({ mul: mul * cm, heavy: !!x.heavy || cm > 1, from: p.pos }, { fin: cm > 1 });
     }
   }
 
