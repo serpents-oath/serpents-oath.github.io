@@ -8,6 +8,7 @@ export function buildRelief(t, e, a) {
   // pq159: the realm's painted floor texture (pqlook.js), when it has one: the relief wears it as well
   let FT = null; for (let m of a.root.children) if (m.userData?.dgFloor && m.material?.map) { FT = m.material.map; break; }
   let FM = !!(FT && FT.repeat.x < 1), u2 = FM ? new THREE.MeshLambertMaterial({ vertexColors: true, map: FT }) : null; u2 && r.push(u2);
+  const RT = (c) => [Math.min(2, c.r / Math.max(0.02, h.r)), Math.min(2, c.g / Math.max(0.02, h.g)), Math.min(2, c.b / Math.max(0.02, h.b))], RR = RT(d.clone().lerp(h, 0.45)), RS = RT(f.clone().multiplyScalar(0.7)); // (the raised and the rock tones over the painted floor)
   for (let m of n.rooms) {
     if (!m.has) continue;
     let g = m.R, y = m.neg;
@@ -22,9 +23,12 @@ export function buildRelief(t, e, a) {
       if (!y && G < 0.02 && q > -0.02) continue;
       let W = y ? 0 : 0.02, j = G - q > 0.45, N = 0.86 + hash2(Math.floor(F), Math.floor(D)) * 0.2 + hash2(F * 3, D * 3) * 0.08;
       j ? T.copy(f).multiplyScalar(0.7 * N) : G > 0.3 ? T.copy(d).lerp(h, 0.45).multiplyScalar(N) : T.copy(h).multiplyScalar(N * (q < -0.3 ? 0.72 : 1));
-      if (FM) { N = 0.95 + hash2(Math.floor(F / 2), Math.floor(D / 2)) * 0.08; T.setRGB(Math.min(2, T.r / Math.max(0.02, h.r)) * N, Math.min(2, T.g / Math.max(0.02, h.g)) * N, Math.min(2, T.b / Math.max(0.02, h.b)) * N); if (!j && G <= 0.3) T.setRGB(N, N, N); UV.push(R / 4, -I / 4, R / 4, -(I + CELL) / 4, (R + CELL) / 4, -I / 4, (R + CELL) / 4, -I / 4, R / 4, -(I + CELL) / 4, (R + CELL) / 4, -(I + CELL) / 4); } // (pq159: the floor's painted texture on the relief too, tinted by the old colours, no checkerboard)
+      if (FM) { UV.push(R / 4, -I / 4, R / 4, -(I + CELL) / 4, (R + CELL) / 4, -I / 4, (R + CELL) / 4, -I / 4, R / 4, -(I + CELL) / 4, (R + CELL) / 4, -(I + CELL) / 4); } // (pq159: the floor's painted texture on the relief too, tinted by the old colours, no checkerboard)
       M.push(R, H + W, I, R, C + W, I + CELL, R + CELL, P + W, I, R + CELL, P + W, I, R, C + W, I + CELL, R + CELL, B + W, I + CELL);
-      for (let V = 0; V < 6; V++) E.push(T.r, T.g, T.b);
+      // (pqlook165: the tint is worked out per corner, from its own height and a smooth noise: one tone per cell, and the raised
+      // tone switching on and off cell by cell, read as squares to Roy; a steep cell keeps the rock tone)
+      if (FM) for (const [vx, vh, vz] of [[R, H, I], [R, C, I + CELL], [R + CELL, P, I], [R + CELL, P, I], [R, C, I + CELL], [R + CELL, B, I + CELL]]) { const n = 0.95 + SN(vx, vz) * 0.08, e = j ? 1 : Math.min(1, Math.max(0, (vh - 0.15) / 0.45)), k2 = j ? RS : RR, m2 = e * e * (3 - 2 * e); E.push((1 + (k2[0] - 1) * m2) * n, (1 + (k2[1] - 1) * m2) * n, (1 + (k2[2] - 1) * m2) * n); }
+      else for (let V = 0; V < 6; V++) E.push(T.r, T.g, T.b);
     }
     if (!M.length) continue;
     let z = new THREE.BufferGeometry();
@@ -90,3 +94,5 @@ const hash2 = (t, e) => {
   let a = Math.sin(t * 127.1 + e * 311.7) * 43758.5453;
   return a - Math.floor(a);
 };
+// smooth value noise over a 3 m lattice, 0..1 (pqlook165)
+const SN = (x, z) => { const X = x / 3, Z = z / 3, i = Math.floor(X), k = Math.floor(Z), sm = (q) => q * q * (3 - 2 * q), u = sm(X - i), w = sm(Z - k), a = hash2(i, k), b = hash2(i + 1, k), c = hash2(i, k + 1), d = hash2(i + 1, k + 1); return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w; };

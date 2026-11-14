@@ -13,6 +13,7 @@
 import * as THREE from '../../three.module.min.js';
 import { box, tcyl, cone, ball, mat } from '../../models.js';
 import { onFloor } from './realm.js';
+import { VMesh, art3Room, art3Realm, hotPipe, groveFar, courtFar, pavePlaza, seatGate, plantTrees } from './pqart3.js';
 
 const TAU = Math.PI * 2;
 const C = (c) => new THREE.Color(c);
@@ -36,6 +37,10 @@ function pathTex(kind, R0) {
     // the body, its edge eaten away a little row by row
     for (let y = 0; y < H; y++) { const e0 = 2 + ri(4) + Math.round(Math.sin(y / 7) * 1.5), e1 = W - 2 - ri(4) + Math.round(Math.sin(y / 9 + 2) * 1.5); px(P.base, e0, y, e1 - e0, 1); px(P.edge, e0, y, 2, 1); px(P.edge, e1 - 2, y, 2, 1); }
     for (let i = 0; i < 380; i++) { const X = 6 + ri(W - 12), Y = ri(H); px(tone(P.base, .8, 1.18), X, Y, 1 + ri(2), 1); }
+    // (pqlook165, Roy: "what are all these squares?": no laid flags or stepping stones any more; the way is worn earth, soft
+    // patches of a lighter and a darker tone where feet wore it, a few pebbles)
+    for (let i = 0; i < 14; i++) { const cx = 8 + ri(W - 16), cy = ri(H), rr = 3 + ri(5), c = tone(i % 3 ? P.base : P.stone, i % 3 ? .78 : .55, i % 3 ? 1.2 : .75); for (let k = 0; k < rr * rr * 2; k++) { const a = r() * TAU, d = Math.sqrt(r()) * rr, X = Math.round(cx + Math.sin(a) * d), Y = Math.round(cy + Math.cos(a) * d * 1.4); if (X > 5 && X < W - 6) px(c, X, (Y + H) % H); } }
+    for (let i = 0; i < 26; i++) px(tone(P.stone, .7, 1.1), 7 + ri(W - 14), ri(H), 1, 1);
     if (P.flags) { // laid stones in rows (flags), each its own tone, dark joints
       const fw = P.flags[0], fh = P.flags[1];
       for (let j = 0; j < H / fh; j++) for (let X = 4 + (j % 2) * (fw >> 1) - fw; X < W - 4; X += fw) {
@@ -53,11 +58,11 @@ function pathTex(kind, R0) {
 }
 // the path's look per quest (base colour, its rim, stones laid in it)
 const PATHS = {
-  grove: { base: '#86704a', edge: '#5a7a34', stone: '#cfc6a6', moss: '#6a9a3a', steps: true, w: 2.8 },
-  forge: { base: '#3a3434', edge: '#6a4a2a', stone: '#6a625e', flags: [12, 12], seam: '#ff6a20', w: 3.2 },
-  court: { base: '#7a8a86', edge: '#3a6a5a', stone: '#c8d4d0', flags: [16, 12], w: 3.2 },
-  maze: { base: '#5a4a40', edge: '#3a2a24', stone: '#a89480', flags: [10, 16], w: 3 },
-  loom: { base: '#3a2e58', edge: '#6a5a8a', stone: '#5a4a7a', flags: [24, 16], inlay: '#d8b060', w: 3.2 },
+  grove: { base: '#86704a', edge: '#5a7a34', stone: '#cfc6a6', moss: '#6a9a3a', w: 2.8 },
+  forge: { base: '#55504e', edge: '#8a5a2a', stone: '#8e8680', seam: '#ff8a20', w: 3.2 }, // (pqlook165: lighter: it read as a black strip)
+  court: { base: '#7a8a86', edge: '#3a6a5a', stone: '#c8d4d0', w: 3.2 },
+  maze: { base: '#7a6252', edge: '#4a3228', stone: '#c8b098', w: 3 },
+  loom: { base: '#3a2e58', edge: '#6a5a8a', stone: '#5a4a7a', inlay: '#d8b060', w: 3.2 },
 };
 const TL = 6; // metres one path tile spans along
 
@@ -110,17 +115,14 @@ function pool(S, x, z, r, col, al, y = .06, n = 20) {
 function shade(S, x0, z0, x1, z1, w, col, al, y = .045) {
   const V = THREE.Vector3, a = Math.atan2(x1 - x0, z1 - z0), nx = Math.cos(a) * w, nz = -Math.sin(a) * w, P = (px, pz) => new V(px, y + GY(px, pz), pz);
   const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.5));
-  for (let i = 0; i < n; i++) { const ax = x0 + (x1 - x0) * i / n, az = z0 + (z1 - z0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, bz = z0 + (z1 - z0) * (i + 1) / n; S.quad(P(ax, az), P(bx, bz), P(bx + nx, bz + nz), P(ax + nx, az + nz), col, [al, al, 0, 0]); }
+  // (pqlook165: the band fades out toward its two ends, so no band ends in a hard dark edge: Roy saw squares)
+  const L = Math.hypot(x1 - x0, z1 - z0), fe = (k) => Math.max(0, Math.min(1, k * L / 3, (1 - k) * L / 3));
+  for (let i = 0; i < n; i++) { const ax = x0 + (x1 - x0) * i / n, az = z0 + (z1 - z0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, bz = z0 + (z1 - z0) * (i + 1) / n; S.quad(P(ax, az), P(bx, bz), P(bx + nx, bz + nz), P(ax + nx, az + nz), col, [al * fe(i / n), al * fe((i + 1) / n), 0, 0]); }
 }
 function shadeRing(S, cx, cz, r, w, col, al, y = .045, n = 48) {
   const V = THREE.Vector3;
   const P = (a, rr) => { const px = cx + Math.sin(a) * rr, pz = cz + Math.cos(a) * rr; return new V(px, y + GY(px, pz), pz); };
   for (let i = 0; i < n; i++) { const a0 = i / n * TAU, a1 = (i + 1) / n * TAU; S.quad(P(a0, r), P(a1, r), P(a1, r - w), P(a0, r - w), col, [al, al, 0, 0]); }
-}
-// a god ray: a long slanted quad from the canopy to the floor along the light, faint, brightest high up
-function ray(S, x, z, w, h, lx, lz, col, al) {
-  const V = THREE.Vector3, k = Math.hypot(lx, lz) || 1, nx = -lz / k * w / 2, nz = lx / k * w / 2;
-  S.quad(new V(x - nx + lx * h, h, z - nz + lz * h), new V(x + nx + lx * h, h, z + nz + lz * h), new V(x + nx * 1.5, 0, z + nz * 1.5), new V(x - nx * 1.5, 0, z - nz * 1.5), col, [al, al, 0, 0]);
 }
 
 // ------------------------------------------------------------------ shared figures
@@ -167,8 +169,6 @@ function bigTree(G, x, z, s, bark, leaves, glow, R0) {
   }
   if (glow) for (let i = 0; i < 6; i++) { const a = R0() * TAU, d = rnd(1.5, 4) * s; glow.gem(x + Math.sin(a) * d, rnd(8.5, 11) * s, z + Math.cos(a) * d, .12 * s, '#fff6c0', .7); }
 }
-// a far crown for the forest beyond the walls (few triangles)
-function farCrown(G, x, z, s, cols, R0) { const y = (6 + R0() * 3) * s; ball(G, 2.2 * s, cols[0], x, y, z, 0); ball(G, 1.6 * s, cols[1], x + .6 * s, y + 1.1 * s, z - .3 * s, 0); }
 
 // ------------------------------------------------------------------ the rooms' paths (pure: the points a room's path runs through)
 export function pathOf(Rm, last, w = 2.8) {
@@ -183,18 +183,19 @@ export function pathOf(Rm, last, w = 2.8) {
 const ART = {};
 
 ART.rootbound = {
-  path: 'grove', skirt: '#1e2e18', far: ['#1f3a1c', '#2a4a22'], vign: '#08140a',
+  path: 'grove', skirt: '#2a3e20', far: ['#1f3a1c', '#2a4a22'], vign: '#0e1e10', vignK: .55,
   leaves: { n: 150, colors: ['#9ac048', '#d8c050', '#c87a30', '#6a9a3a', '#e8e070'], size: .2, fall: .55, sway: .9, y: 9 },
   rays: '#fff0b0', rayLight: [-.5, .35], dapple: '#fff0a0',
   // golden light from the upper left, cool blue-green shade in the fog: warm play area, cold edges
   mood: {
-    entry: { sun: '#ffd890', sunI: 1.8, sky: '#a8d0c0', ground: '#2a3a20', hemiI: 1.1, fog: '#203c38', near: 20, far: 62, lamps: true },
-    quest: { sun: '#ffe0a0', sunI: 1.85, sky: '#a8d0c0', ground: '#2a3a20', hemiI: 1.1, fog: '#22403a', near: 20, far: 64, lamps: true },
-    gr_stream: { sun: '#fff0d0', sunI: 1.45, sky: '#9ad0e0', ground: '#24383a', hemiI: 1, fog: '#1c3a44', near: 18, far: 60, lamps: true },
-    gr_stones: { sun: '#ffd080', sunI: 1.6, sky: '#b8d0a8', ground: '#2e3a20', hemiI: .9, fog: '#2a3a30', near: 20, far: 64, lamps: true },
+    // (pqlook165: the glade lighter: more sun and sky, a green-gold haze in place of the dark teal fog)
+    entry: { sun: '#ffe0a0', sunI: 2.2, sky: '#c8e8c8', ground: '#4a6a30', hemiI: 1.5, fog: '#5a7a58', near: 22, far: 74, lamps: true },
+    quest: { sun: '#fff0b8', sunI: 2.3, sky: '#c8ecc8', ground: '#4e7030', hemiI: 1.55, fog: '#62845a', near: 22, far: 76, lamps: true },
+    gr_stream: { sun: '#fff8e0', sunI: 2.05, sky: '#b8e4ec', ground: '#3e6048', hemiI: 1.5, fog: '#4a7a78', near: 20, far: 72, lamps: true },
+    gr_stones: { sun: '#ffdc90', sunI: 2.15, sky: '#d0e0b8', ground: '#56683a', hemiI: 1.4, fog: '#6a7a52', near: 22, far: 76, lamps: true },
     gate: { sun: '#c8b0ff', sunI: .8, sky: '#7a78b8', ground: '#22243a', hemiI: .95, fog: '#1c1a3a', near: 12, far: 50, lamps: true },
-    arena: { sun: '#ffcf80', sunI: 1.7, sky: '#90b8a0', ground: '#2a3a24', hemiI: 1.05, fog: '#16302a', near: 18, far: 62, lamps: true },
-    reward: { sun: '#fff0b0', sunI: 1.6, sky: '#d0e8c0', ground: '#3a4a28', hemiI: 1.05, fog: '#2a4a38', near: 20, far: 66, lamps: true },
+    arena: { sun: '#ffd890', sunI: 2.05, sky: '#a8d0b0', ground: '#3e5a30', hemiI: 1.35, fog: '#2e5040', near: 20, far: 70, lamps: true },
+    reward: { sun: '#fff0b0', sunI: 2.1, sky: '#d8ecc8', ground: '#56683a', hemiI: 1.45, fog: '#5a7a58', near: 22, far: 76, lamps: true },
   },
   // the boss's light per phase: [colour of the light on him, of the heart, fog tint, its strength]
   phases: [['#ffe8a0', '#c8f070', '#16302a', 0], ['#ffb050', '#e0d050', '#3a2a10', .35], ['#ff6a40', '#ff7a3a', '#3a1010', .5], ['#d060ff', '#c060ff', '#24103a', .55]],
@@ -214,8 +215,8 @@ ART.rootbound = {
       pool(glow, 0, nZ + 1.5, 3.2, '#ffe080', .22); K.key(0, 3, nZ + 1, '#ffe0a0', 12, 1.8);
     }
     if (Rm.id === 'gr_glade') { // a great flowering oak over the north-west corner, a sun pool in the middle, meadow flowers
-      bigTree(G, Rm.x0 - 6, nZ - 2.5, 1.05, TH.bark, ['#2e5a26', '#4e8a34', '#8aba4a'], glow, R0);
-      for (let i = 0; i < 18; i++) { const a = R0() * TAU, d = rnd(2, 6); ball(G, .24, ['#ffffff', '#ffb0d0', '#f0e070'][i % 3], Rm.x0 - 6 + Math.sin(a) * d, rnd(9.5, 12), nZ - 2.5 + Math.cos(a) * d, 0); }
+      K.plant.push({ k: 'grandoak', x: Rm.x0 - 6, z: nZ - 2.5, s: 1.25, ry: .6, c: 1.05 }); // (pqlook165: the game's grand oak, not a ball crown)
+      // (pqlook165: the ball crown's blossoms went with it)
       pool(glow, Rm.cx + 2, Rm.cz - 2, 5.5, '#fff0b0', .16); K.key(Rm.cx + 2, 5, Rm.cz - 2, '#fff0c0', 16, 1.6);
       K.rays(Rm.cx + 2, Rm.cz - 2, 4, 3);
     }
@@ -235,7 +236,7 @@ ART.rootbound = {
       for (let i = 0; i < 6; i++) ball(G, rnd(.6, 1), TH.moss, fx + rnd(-3.5, 3.5), rnd(1.5, 6.8), fz - rnd(0, 1), 0);
       K.fall(fx, fz - .2, 1.8, 6.4, nZ + .2);
       pool(glow, fx, nZ + 1.5, 3.5, '#a8f0ff', .2); K.key(fx, 3, nZ + 1, '#c8f0ff', 12, 1.6);
-      bigTree(G, Rm.x1 + 4, nZ - 1, .8, TH.bark, ['#2a5226', '#467e34', '#7aaa44'], null, R0);
+      K.plant.push({ k: 'holmoak', x: Rm.x1 + 4, z: nZ - 1, s: 1.2, ry: 2.1, c: 1 });
     }
     if (Rm.id === 'gr_ring') { // the fairy ring at dusk: giant glowing mushrooms beyond the walls
       for (let i = 0; i < 7; i++) {
@@ -268,26 +269,26 @@ ART.rootbound = {
 };
 
 // the forge: basalt and bronze over rivers of fire; cool smoke in the fog against the lava's orange
-const pipeRun = (G, e, h, col, band) => { // a bronze pipe up the wall's back, banded, and a run along it
-  const x = e.x - e.nx * 1.3, z = e.z - e.nz * 1.3; tcyl(G, .28, .28, h, col, x, h / 2, z, 8); for (let y = .8; y < h; y += 1.6) tcyl(G, .34, .34, .16, band, x, y, z, 8);
+const pipeRun = (G, e, h, col, band, glow) => { // a bronze pipe up the wall's back, banded, and a run along it (pqlook165: hot bands glow)
+  const x = e.x - e.nx * 1.3, z = e.z - e.nz * 1.3; tcyl(G, .28, .28, h, col, x, h / 2, z, 8); for (let y = .8; y < h; y += 1.6) tcyl(G, .34, .34, .16, band, x, y, z, 8); if (glow) hotPipe(glow, x + e.nx * .3, z + e.nz * .3, h);
   const r = tcyl(G, .22, .22, 2.8, col, x, h - .6, z, 6); r.rotation.set(Math.PI / 2, 0, 0); r.rotation.z = Math.atan2(e.nz, e.nx);
 };
 ART.kabeiroi = {
-  path: 'forge', skirt: '#121216', farKind: 'basalt', far: ['#1c1c22', '#26262e'], vign: '#030306', dapple: null, rays: '#ff9a50', rayLight: [-.3, .2],
+  path: 'forge', skirt: '#1e1a1e', farKind: 'basalt', far: ['#2e2a30', '#3a343a'], vign: '#0a0608', vignK: .5, dapple: null, rays: '#a8c4ff', rayLight: [-.3, .2],
   leaves: { n: 160, colors: ['#ff9a4a', '#ffd060', '#ff5a10', '#ffb070'], size: .14, fall: -1.1, sway: .5, y: 8, add: true },
-  mood: { // (a cold shaft of daylight down the vents against the fire's orange)
-    entry: { sun: '#d8e0f0', sunI: 1.56, sky: '#7a8aa8', ground: '#5a2410', hemiI: 1.9, fog: '#181c26', near: 14, far: 56, lamps: true },
-    quest: { sun: '#d0dcf0', sunI: 1.62, sky: '#7a88a8', ground: '#5a2410', hemiI: 1.9, fog: '#181c26', near: 14, far: 56, lamps: true },
-    gate: { sun: '#e0c8b0', sunI: 1.5, sky: '#6a6a88', ground: '#6a2410', hemiI: 1.9, fog: '#24161a', near: 12, far: 50, lamps: true },
-    arena: { sun: '#d8e0f0', sunI: 1.69, sky: '#7a88a8', ground: '#6a2a10', hemiI: 1.9, fog: '#181a24', near: 16, far: 60, lamps: true },
-    reward: { sun: '#fff0d8', sunI: 1.81, sky: '#8a90a8', ground: '#4a2a14', hemiI: 2.09, fog: '#1e2028', near: 16, far: 60, lamps: true },
+  mood: { // (a cold shaft of daylight down the vents against the fire's orange; pqlook165: brighter, the haze smoky amber, not black)
+    entry: { sun: '#e0e6ff', sunI: 2.2, sky: '#7a7890', ground: '#b04a14', hemiI: 2, fog: '#3a2826', near: 20, far: 72, lamps: true },
+    quest: { sun: '#e0e6ff', sunI: 2.25, sky: '#7a7890', ground: '#b04a14', hemiI: 2, fog: '#3a2826', near: 20, far: 72, lamps: true },
+    gate: { sun: '#f0dcd0', sunI: 2.1, sky: '#7a7088', ground: '#c0501a', hemiI: 2, fog: '#44261e', near: 18, far: 66, lamps: true },
+    arena: { sun: '#e0e6ff', sunI: 2.2, sky: '#7a7890', ground: '#c0541a', hemiI: 2, fog: '#3a2420', near: 22, far: 76, lamps: true },
+    reward: { sun: '#fff0d8', sunI: 2.3, sky: '#8a8498', ground: '#a8561e', hemiI: 2.1, fog: '#3e2c26', near: 22, far: 76, lamps: true },
   },
-  phases: [['#ffb070', '#ff7a2a', '#1e1418', 0], ['#ff8a30', '#ffa040', '#3a1408', .35], ['#ff4a20', '#ff5a20', '#4a0a04', .5], ['#ffe0a0', '#ffffff', '#3a2a10', .45], ['#ff3010', '#ff3010', '#500804', .6]],
+  phases: [['#ffb070', '#ff7a2a', '#3a2420', 0], ['#ff8a30', '#ffa040', '#4a1c0c', .35], ['#ff4a20', '#ff5a20', '#561008', .5], ['#ffe0a0', '#ffffff', '#4a3418', .45], ['#ff3010', '#ff3010', '#5a0c06', .6]],
   build(K) {
-    const { Rm, TH, G, glow, rnd, R0, isA } = K, BZ = TH.bronze || '#b07a3a', IR = TH.iron || '#3a3438', BS = ['#2e2420', '#3a2c26', '#241a16'];
+    const { Rm, TH, G, glow, rnd, R0, isA } = K, BZ = '#d0904a', IR = TH.iron || '#3a3438', BS = ['#2e2420', '#3a2c26', '#241a16'];
     for (const e of K.edges(isA ? 4.6 : 4)) {
       const far = e.side === 'n' || e.side === 'w';
-      if (far && R0() < .55) pipeRun(G, e, rnd(4.5, 6.5), R0() < .5 ? BZ : dark(BZ, .75), IR);
+      if (far && R0() < .55) pipeRun(G, e, rnd(4.5, 6.5), R0() < .5 ? BZ : dark(BZ, .85), IR, glow);
       if (R0() < .45) glow.strip(e.x + e.nx * .15 - e.nz * 1.2, e.z + e.nz * .15 + e.nx * 1.2, e.x + e.nx * .15 + e.nz * 1.2, e.z + e.nz * .15 - e.nx * 1.2, .14, .06 + GY(e.x, e.z), '#ff6a20', .55); // (a lava seam at the wall's foot)
       if (far && R0() < .3) { const x = e.x - e.nx * 1.2, z = e.z - e.nz * 1.2; for (let j = 0; j < 6; j++) box(G, .18, .26, .12, IR, x, 6.4 - j * .3, z).rotation.y = j % 2 ? 0 : Math.PI / 2; box(G, .5, .4, .5, IR, x, 4.5, z); }
     }
@@ -365,16 +366,17 @@ ART.anemoi = {
 
 // the labyrinth: oxblood and ochre stone, bone and gold, torchlight against a cold violet dark
 ART.helike = {
-  path: 'maze', skirt: '#0c0808', farKind: 'blocks', far: ['#2a201e', '#3a2c28'], vign: '#040202', dapple: '#ff9a60', rays: '#ffb080', rayLight: [-.4, .3],
+  path: 'maze', skirt: '#141018', farKind: 'blocks', far: ['#3a2c30', '#4a3a3a'], vign: '#06040a', vignK: .6, dapple: '#ff9a60', rays: '#9ab0ff', rayLight: [-.4, .3],
   leaves: { n: 110, colors: ['#ffb070', '#ff7a4a', '#ffd0a0'], size: .1, fall: -.7, sway: .3, y: 6, add: true },
   mood: {
-    entry: { sun: '#ffb890', sunI: 1.56, sky: '#6a6088', ground: '#3a1a14', hemiI: 1.84, fog: '#16121e', near: 14, far: 54, lamps: true },
-    quest: { sun: '#ffb080', sunI: 1.62, sky: '#6a6088', ground: '#3a1a14', hemiI: 1.84, fog: '#16121e', near: 14, far: 54, lamps: true },
-    gate: { sun: '#ff9070', sunI: 1.5, sky: '#5a4a78', ground: '#3a1410', hemiI: 1.75, fog: '#1a0e18', near: 12, far: 50, lamps: true },
-    arena: { sun: '#ffa070', sunI: 1.68, sky: '#6a5a88', ground: '#401a12', hemiI: 1.84, fog: '#160e1a', near: 16, far: 60, lamps: true },
-    reward: { sun: '#ffe0a0', sunI: 1.8, sky: '#7a6a88', ground: '#4a2a18', hemiI: 1.93, fog: '#1e1620', near: 16, far: 60, lamps: true },
+    // (pqlook165: the split clear: a cold violet-blue moonlight from above and the haze, the torches' orange from the walls)
+    entry: { sun: '#b8c0ff', sunI: 2.1, sky: '#8088b0', ground: '#8a4a28', hemiI: 2.1, fog: '#2a2444', near: 20, far: 70, lamps: true },
+    quest: { sun: '#b8c4ff', sunI: 2.15, sky: '#8088b0', ground: '#8a4a28', hemiI: 2.1, fog: '#2a2444', near: 20, far: 70, lamps: true },
+    gate: { sun: '#c8b8ff', sunI: 2, sky: '#6a6ab8', ground: '#8a3a20', hemiI: 2, fog: '#2c1c40', near: 18, far: 64, lamps: true },
+    arena: { sun: '#b8c0ff', sunI: 2.15, sky: '#8088b0', ground: '#904a26', hemiI: 2.1, fog: '#261e3c', near: 22, far: 74, lamps: true },
+    reward: { sun: '#ffe8c0', sunI: 2.2, sky: '#8a84c0', ground: '#8a5a30', hemiI: 2.2, fog: '#2e2440', near: 22, far: 74, lamps: true },
   },
-  phases: [['#ffb080', '#ff5a3a', '#160e1a', 0], ['#ff7a4a', '#ff4a2a', '#2a0a0a', .35], ['#ff3a2a', '#ff2a1a', '#3a0606', .5], ['#b080ff', '#a060ff', '#1a0a2a', .5]],
+  phases: [['#ffb080', '#ff5a3a', '#261e40', 0], ['#ff7a4a', '#ff4a2a', '#3a1414', .35], ['#ff3a2a', '#ff2a1a', '#4a0c0c', .5], ['#b080ff', '#a060ff', '#2a1440', .5]],
   build(K) {
     const { Rm, TH, G, glow, rnd, R0, isA } = K, M = TH.marble || '#c8b8a8', ST = '#5a4440', OX = '#6a1a1a';
     for (const e of K.edges(isA ? 5 : 4.4)) {
@@ -401,8 +403,8 @@ ART.starfall = {
   path: 'loom', skirt: null, farKind: null, vign: '#05030c', dapple: '#9a80ff', rays: '#ffe8b0', rayLight: [-.2, .15],
   leaves: { n: 150, colors: ['#ffd060', '#fff2c0', '#f0e0ff'], size: .12, fall: -.35, sway: .7, y: 8, add: true },
   mood: {
-    entry: { sun: '#e0c8ff', sunI: 1.43, sky: '#6a5aa0', ground: '#2a1e40', hemiI: 1.58, fog: '#0a0618', near: 16, far: 60, lamps: true },
-    quest: { sun: '#e8d0ff', sunI: 1.49, sky: '#6a5aa0', ground: '#2a1e40', hemiI: 1.58, fog: '#0a0618', near: 16, far: 60, lamps: true },
+    entry: { sun: '#e8d4ff', sunI: 1.7, sky: '#7a6ab4', ground: '#3a2a50', hemiI: 1.78, fog: '#0a0618', near: 16, far: 60, lamps: true },
+    quest: { sun: '#f0dcff', sunI: 1.75, sky: '#7a6ab4', ground: '#3a2a50', hemiI: 1.8, fog: '#0a0618', near: 16, far: 60, lamps: true },
     gate: { sun: '#d0b0ff', sunI: 1.38, sky: '#5a4a90', ground: '#24183a', hemiI: 1.5, fog: '#0c0620', near: 14, far: 54, lamps: true },
     arena: { sun: '#ffe8c0', sunI: 1.54, sky: '#6a5aa0', ground: '#2a1e40', hemiI: 1.58, fog: '#0a0618', near: 18, far: 64, lamps: true },
     reward: { sun: '#fff0c8', sunI: 1.59, sky: '#7a6aa8', ground: '#30244a', hemiI: 1.65, fog: '#0e0a20', near: 18, far: 64, lamps: true },
@@ -415,7 +417,7 @@ ART.starfall = {
     if (Rm.kind === 'entry') { for (const sx of [-1, 1]) statue(G, sx * 4.3, nZ - 1.8, .6, 'fate', M, ST, glow); pool(glow, 0, nZ + 1.5, 3.2, '#ffd890', .25); K.key(0, 3, nZ + 1, '#ffe0a0', 12, 2); }
     if (Rm.id === 'lm_threads') { // a great loom frame beyond the north edge, its warp of golden threads running down into the room's edge
       const lx = Rm.cx, lz = nZ - 3; for (const sx of [-1, 1]) box(G, .7, 9, .7, M, lx + sx * 7, 4.5, lz); box(G, 15, .7, .8, M, lx, 9, lz); box(G, 15, .5, .6, M, lx, 1.2, lz);
-      { const V = THREE.Vector3; for (let j = 0; j < 13; j++) { const x = lx - 6 + j; glow.quad(new V(x - .03, 8.7, lz + .1), new V(x + .03, 8.7, lz + .1), new V(x + .03, 1.5, lz + .1), new V(x - .03, 1.5, lz + .1), '#ffd060', [.9, .9, .9, .9]); } }
+      { const V = THREE.Vector3; for (let j = 0; j < 13; j++) { const x = lx - 6 + j; glow.quad(new V(x - .08, 8.7, lz + .1), new V(x + .08, 8.7, lz + .1), new V(x + .08, 1.5, lz + .1), new V(x - .08, 1.5, lz + .1), '#ffd060', [1, 1, 1, 1]); glow.quad(new V(x - .025, 8.7, lz + .12), new V(x + .025, 8.7, lz + .12), new V(x + .025, 1.5, lz + .12), new V(x - .025, 1.5, lz + .12), '#ffffff', [.9, .9, .9, .9]); } } // (pqlook165: thicker, a white core)
       pool(glow, lx, nZ + 2, 5, '#ffd060', .2); K.key(lx, 4, nZ + 1, '#ffd890', 14, 2); K.rays(Rm.cx, Rm.cz, 3, 3);
     }
     if (Rm.id === 'lm_timeline') { const hx = Rm.x0 + 4, hz = nZ - 2.6; for (const sy of [1, -1]) cone(G, 1.4, 2.4, '#c8d8ff', hx, 3.6 + sy * 1.2, hz, 8).rotation.x = sy > 0 ? Math.PI : 0; for (const y of [1.1, 6.1]) tcyl(G, 1.7, 1.7, .4, GD, hx, y, hz, 10); glow.gem(hx, 3.6, hz, .3, '#fff2c0', .9); pool(glow, hx, nZ + 1.5, 3.5, '#ffe8b0', .22); K.key(hx, 4, nZ + 1, '#ffe8b0', 12, 1.8); }
@@ -434,10 +436,9 @@ export function artRealm(c) {
   GY = (x, z) => (onFloor(LY, x, z, -.2) ? R.ground?.(x, z) || 0 : 0);
   const rnd = (a, b) => a + R0() * (b - a);
   const grp = new THREE.Group(); grp.userData.pqArt = d.id;
-  const ribbon = new Ribbon(), shadeS = new Sheet(), rayS = shadeS, falls = [], hides = [];
+  const ribbon = new Ribbon(), shadeS = new Sheet(), falls = [], hides = [], VB = Object.assign(new VMesh(), { flow: [] }), gy = (x, z) => GY(x, z), stats = {}, plant = []; grp.userData.pq3 = stats;
   const P = PATHS[A.path];
   const key = (x, y, z, color, r, i, fl = false) => keys.push({ x, y, z, color, r, i, flicker: fl });
-  const [lx, lz] = A.rayLight || [-.5, .35];
   for (const Rm of rooms) {
     const isA = Rm.shape === 'c', last = Rm.i === lastI;
     // the path, its kerbs and its pools of light
@@ -447,30 +448,34 @@ export function artRealm(c) {
     for (let k = 1; k < pts.length - 1; k += 3) for (const s of [-1, 1]) {
       const [x, z] = pts[k], [bx, bz] = pts[k + 1], l = Math.hypot(bx - x, bz - z) || 1, nx = (bz - z) / l, nz = -(bx - x) / l, ox = x + nx * s * (P.w / 2 + .15), oz = z + nz * s * (P.w / 2 + .15);
       if (!onFloor(LY, ox, oz, .3)) continue;
-      if (R0() < .35) continue; const b = box(stat, rnd(.25, .45), rnd(.06, .12), rnd(.3, .5), mix(dark(P.stone, .7), P.edge, .35 + R0() * .4), ox, .03 + GY(ox, oz), oz); b.rotation.y = rnd(0, 3);
+      if (R0() < .35) continue; const b = ball(stat, rnd(.16, .28), mix(dark(P.stone, .7), P.edge, .35 + R0() * .4), ox, .03 + GY(ox, oz), oz, 0); b.scale.y *= .45; b.rotation.y = rnd(0, 3); // (pqlook165: round worn pebbles, not flat square kerb stones)
     }
     for (let k = 3; k < pts.length - 1; k += 7) pool(glow, pts[k][0], pts[k][1], P.w * 1.3, A.rays || '#fff0c0', .12);
     // dappled light through the canopy (or the theme's glow on the floor): small soft pools scattered over the floor
     if (A.dapple) { const area = isA ? Math.PI * Rm.r * Rm.r : Rm.w * Rm.len; for (let i = 0; i < area / 10; i++) { const p = isA ? (() => { const a = R0() * TAU, dd = Math.sqrt(R0()) * (Rm.r - 1); return [Rm.cx + Math.sin(a) * dd, Rm.cz + Math.cos(a) * dd]; })() : [rnd(Rm.x0 + .5, Rm.x1 - .5), rnd(Rm.z1 + .5, Rm.z0 - .5)]; pool(glow, p[0], p[1], rnd(.7, 2), A.dapple, rnd(.12, .22), .05, 10); } }
     // the darker edges: a soft band along the walls, a deeper one on the far sides
-    if (isA) shadeRing(shadeS, Rm.cx, Rm.cz, Rm.r + .2, 4.5, A.vign, .4);
+    const vk = A.vignK ?? 1; // (pqlook165: lighter edges where the rooms read too dark)
+    if (isA) shadeRing(shadeS, Rm.cx, Rm.cz, Rm.r + .2, 4.5, A.vign, .4 * vk);
     else {
-      shade(shadeS, Rm.x0, Rm.z1, Rm.x0, Rm.z0, 3, A.vign, .38); shade(shadeS, Rm.x1, Rm.z0, Rm.x1, Rm.z1, 2.5, A.vign, .25);
-      shade(shadeS, Rm.x1, Rm.z1, Rm.x0, Rm.z1, 3, A.vign, .35); shade(shadeS, Rm.x0, Rm.z0, Rm.x1, Rm.z0, 2, A.vign, .2);
+      shade(shadeS, Rm.x0, Rm.z1, Rm.x0, Rm.z0, 3, A.vign, .38 * vk); shade(shadeS, Rm.x1, Rm.z0, Rm.x1, Rm.z1, 2.5, A.vign, .25 * vk);
+      shade(shadeS, Rm.x1, Rm.z1, Rm.x0, Rm.z1, 3, A.vign, .35 * vk); shade(shadeS, Rm.x0, Rm.z0, Rm.x1, Rm.z0, 2, A.vign, .2 * vk);
     }
     // the far land: a band of crowns (or the theme's mass) beyond every wall, darker further out
     if (A.far) for (const e of edgePoints(Rm, isA ? 4.5 : 4, 5, last)) for (let k = 0; k < 2; k++) {
       const dd = 6 + k * 4.5 + rnd(-1, 1), x = e.x - e.nx * dd + rnd(-1.5, 1.5), z = e.z - e.nz * dd + rnd(-1.5, 1.5);
       if (onFloor(LY, x, z, -2) || e.side === 's' || (isA && e.nz < -.3)) continue;
       const fk = A.farKind || 'crowns', cc = k ? dark(A.far[0], .8) : A.far[1], s2 = rnd(.9, 1.3);
-      if (fk === 'crowns') farCrown(stat, x, z, s2, k ? [dark(A.far[0], .8), A.far[0]] : A.far, R0);
+      if (fk === 'crowns') groveFar({ G: stat, stats, plant }, x, z, R0); // (pqlook165: oaks and cypresses, not round blobs)
       else if (fk === 'basalt') { const h = rnd(4, 9) * s2; box(stat, rnd(2, 3.2), h, rnd(2, 3.2), cc, x, h / 2 - .5, z); if (R0() < .25) glow.strip(x - 1, z + 1.7, x + 1, z + 1.7, .12, rnd(1, h - 1), '#ff6a20', .5); }
-      else if (fk === 'columns') { const h = R0() < .4 ? rnd(2, 4) : rnd(6, 9); tcyl(stat, .6, .7, h, cc, x, h / 2, z, 8); if (h > 5 && R0() < .5) box(stat, 3.2, .7, 1.4, cc, x + rnd(-1, 1), h + .3, z); }
+      else if (fk === 'columns') courtFar({ G: stat, stats }, x, z, R0, !k); // (pqlook165: taller colonnades, broken statues)
       else if (fk === 'blocks') { const h = rnd(5, 8); box(stat, 4, h, 4, cc, x, h / 2 - .2, z); box(stat, 4.2, .3, 4.2, A.far[0], x, h, z); }
     }
-    A.build({ Rm, TH, G: stat, glow, rnd, R0, isA, last, ribbon, edges: (step) => edgePoints(Rm, step, 5, last), key,
-      rays: (x, z, n, w) => { for (let i = 0; i < n; i++) ray(rayS, x + rnd(-w, w) * 1.4, z + rnd(-w, w), rnd(.8, 1.8), rnd(9, 12), lx, lz, A.rays, rnd(.07, .13)); },
-      fall: (x, z, w, h, zb) => falls.push({ x, z, w, h, zb }), lava: (x, z, w, h, zb) => falls.push({ x, z, w, h, zb, lava: true }), flick: (x, y, z) => key(x, y, z, '#ffa050', 9, 1.6, true), hideNorth: (o, z) => hides.push({ o, z }) });
+    const K = { Rm, TH, G: stat, glow, rnd, R0, isA, last, ribbon, edges: (step) => edgePoints(Rm, step, 5, last), key,
+      // (pqlook165: the light's shafts as soft pools where they land: the slanted quads read as pale slabs from the game's high camera)
+      rays: (x, z, n, w) => { for (let i = 0; i < n; i++) { const px = x + rnd(-w, w) * 1.4, pz = z + rnd(-w, w); if (onFloor(LY, px, pz, .5)) pool(glow, px, pz, rnd(1.4, 2.6), A.rays, rnd(.12, .2)); } },
+      fall: (x, z, w, h, zb, rot = 0) => falls.push({ x, z, w, h, zb, rot }), lava: (x, z, w, h, zb, rot = 0) => falls.push({ x, z, w, h, zb, lava: true, rot }), flick: (x, y, z) => key(x, y, z, '#ffa050', 9, 1.6, true), hideNorth: (o, z) => hides.push({ o, z }),
+      VB, pool, GY: gy, LY, stats, plant };
+    A.build(K); art3Room(d.id, K); // (pqlook165: the third pass's furnaces, lava, reliefs, foam, threads)
   }
   // the ground beyond the walls: one dark sheet under it all, cut round the rooms (their relief dips below it: the hollows)
   if (A.skirt) {
@@ -482,20 +487,29 @@ export function artRealm(c) {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, mat(A.skirt)); stat.add(m); own.push(geo); // (baked with the rest: no draw of its own)
   }
+  { const vb = VB.mesh(own, true); if (vb) stat.add(vb); } // (unlit glowing parts: baked with the rest)
   const pm = ribbon.mesh(own, pathTex(A.path, R0)); if (pm) grp.add(pm);
   const sm = shadeS.mesh(own, false); if (sm) { sm.renderOrder = 3; grp.add(sm); }
-  const rm = sm; // (the rays share the dark sheet: one normal-blended draw for both)
   // waterfalls (and falls of molten bronze): one scrolling sheet each kind (the fall + its spill on the floor)
   const scrolls = [];
   for (const lava of [false, true]) {
     const FS = falls.filter((F) => !!F.lava === lava); if (!FS.length) continue;
-    const c0 = lava ? '#ff5a10' : '#6ac0dc', c1 = lava ? '#ffd060' : '#bdf0ff', c2 = lava ? '#ff8a30' : '#8ad4ec';
+    const c0 = lava ? '#ff6a14' : '#7ad0ea', c1 = lava ? '#ffe070' : '#e8fbff', c2 = lava ? '#ffa030' : '#a8e4f4'; // (pqlook165: brighter water and lava)
     const tex = canvasTex(16, 64, (x) => { x.fillStyle = c0; x.fillRect(0, 0, 16, 64); for (let X = 0; X < 16; X++) { const ph = (X * 37) % 64, len = 10 + (X * 13) % 22; for (let k = 0; k < len; k++) { x.fillStyle = k < 3 ? '#ffffff' : k < len * .5 ? c1 : c2; x.fillRect(X, (ph + k) % 64, 1, 1); } } });
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: lava ? 1 : .85, side: THREE.DoubleSide, depthWrite: false, fog: true, blending: lava ? THREE.AdditiveBlending : THREE.NormalBlending }); own.push(mat, tex);
-    for (const F of FS) { // (one mesh per fall, culled on its own: a room with no fall in view pays no draw for it)
+    // (one mesh per room's falls, culled on its own: a room with no fall in view pays no draw for it; pqlook165: a room's
+    // several falls share one mesh, not one each, and the forge's molten falls, in every room, are all one mesh)
+    const near = (F) => { let bi = 0, bd = 1e9; rooms.forEach((Rm, i) => { const dd = Rm.shape === 'c' ? Math.max(0, Math.hypot(F.x - Rm.cx, F.z - Rm.cz) - Rm.r) : Math.hypot(Math.max(Rm.x0 - F.x, 0, F.x - Rm.x1), Math.max(Rm.z1 - F.z, 0, F.z - Rm.z0)); if (dd < bd) { bd = dd; bi = i; } }); return bi; }; // (the room it hangs on: nearest to its walls)
+    const byRoom = new Map(); for (const F of FS) { const k = lava ? 0 : near(F); if (!byRoom.has(k)) byRoom.set(k, []); byRoom.get(k).push(F); }
+    for (const RF of byRoom.values()) {
     const p = [], u = [];
-    const Q = (a2, b2, c3, d2) => { for (const v of [a2, b2, c3, a2, c3, d2]) { p.push(v[0], v[1], v[2]); u.push(v[3], v[4]); } };
+    for (const F of RF) {
+    const rc = Math.cos(F.rot || 0), rs = Math.sin(F.rot || 0); // (pqlook165: a fall turned to its wall: rot 0 spills south (+z), pi/2 east)
+    const T = F.rot ? (v) => { const dx = v[0] - F.x, dz = v[2] - F.z; return [F.x + dx * rc + dz * rs, v[1], F.z - dx * rs + dz * rc, v[3], v[4]]; } : (v) => v;
+    const Q = (...q) => { const [a2, b2, c3, d2] = q.map(T); for (const v of [a2, b2, c3, a2, c3, d2]) { p.push(v[0], v[1], v[2]); u.push(v[3], v[4]); } };
     Q([F.x - F.w / 2, F.h, F.z, 0, 0], [F.x + F.w / 2, F.h, F.z, 1, 0], [F.x + F.w / 2 + .3, .05, F.z + .6, 1, F.h / 3], [F.x - F.w / 2 - .3, .05, F.z + .6, 0, F.h / 3]); Q([F.x - F.w / 2 - .3, .07, F.z + .6, 0, F.h / 3], [F.x + F.w / 2 + .3, .07, F.z + .6, 1, F.h / 3], [F.x + F.w / 2 + .8, .07, F.zb + 2, 1, F.h / 3 + 1], [F.x - F.w / 2 - .8, .07, F.zb + 2, 0, F.h / 3 + 1]);
+    }
+    if (lava) { const fl = VB.flow; for (let i = 0; i < fl.length; i += 4) { const x = fl[i], z = fl[i + 1], c = fl[i + 2], y = fl[i + 3] + .03, U = (px, pz) => { p.push(px, y, pz); u.push(px / 3, pz / 3); }; U(x, z); U(x + c, z); U(x + c, z + c); U(x, z); U(x + c, z + c); U(x, z + c); } fl.length = 0; } // (the fields' crust flows)
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); geo.computeBoundingSphere(); own.push(geo);
     const m = new THREE.Mesh(geo, mat); m.renderOrder = 3; m.userData.fx = true; grp.add(m);
     }
@@ -507,9 +521,14 @@ export function artRealm(c) {
     const n = LV.n, pos = new Float32Array(n * 3), col = new Float32Array(n * 3); seed = new Float32Array(n); base = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { const Rm = rooms[i % rooms.length], x = Rm.shape === 'c' ? Rm.cx + rnd(-Rm.r, Rm.r) : rnd(Rm.x0 - 2, Rm.x1 + 2), z = Rm.shape === 'c' ? Rm.cz + rnd(-Rm.r, Rm.r) : rnd(Rm.z1, Rm.z0); base[i * 2] = x; base[i * 2 + 1] = z; pos[i * 3] = x; pos[i * 3 + 1] = rnd(0, LV.y); pos[i * 3 + 2] = z; const cc = C(LV.colors[i % LV.colors.length]); col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b; seed[i] = R0() * 100; }
     pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({ size: LV.size, vertexColors: true, transparent: LV.add || false, depthWrite: !LV.add, blending: LV.add ? THREE.AdditiveBlending : THREE.NormalBlending, sizeAttenuation: true }); own.push(pg, mat);
+    // (pqlook165: each point drawn as a leaf (or, glowing, a soft round spark), not a square: Roy saw squares)
+    const sprite = canvasTex(16, 16, (x) => { x.clearRect(0, 0, 16, 16); if (LV.add) { const gr = x.createRadialGradient(8, 8, 0, 8, 8, 8); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.45, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 16, 16); } else { x.fillStyle = '#ffffff'; x.translate(8, 8); x.rotate(.7); x.beginPath(); x.ellipse(0, 0, 7, 3.2, 0, 0, TAU); x.fill(); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(-6, -.4, 12, .8); } });
+    sprite.magFilter = THREE.LinearFilter; sprite.minFilter = THREE.LinearFilter; sprite.generateMipmaps = false;
+    const mat = new THREE.PointsMaterial({ size: LV.size * 1.6, map: sprite, alphaTest: LV.add ? 0 : .5, vertexColors: true, transparent: LV.add || false, depthWrite: !LV.add, blending: LV.add ? THREE.AdditiveBlending : THREE.NormalBlending, sizeAttenuation: true }); own.push(pg, mat, sprite);
     pts = new THREE.Points(pg, mat); pts.frustumCulled = false; pts.userData.fx = true; grp.add(pts);
   }
+  stats.trees = plantTrees(plant, grp, own, gy); // (pqlook165: the grove's trees, instanced, one draw a kind)
+  const a3 = art3Realm(d.id, { LY, grp, own, Sheet, R0, GY: gy, stats }); // (the court's caustics, the loom's stars)
   R.root.add(grp);
   // the boss's light: a lamp that rides on him, its colour and the arena's fog tint by phase
   const arena = rooms.find((r) => r.shape === 'c'), bossLamp = arena ? { x: arena.cx, y: 7, z: arena.cz, color: A.phases?.[0][0] || '#ffffff', r: 14, i: 0, flicker: false } : null;
@@ -527,7 +546,7 @@ export function artRealm(c) {
       // a tall thing over the next room (the heart tree's crown over the shrine) steps aside once she walks under it
       if (heroPos) for (const H of hides) H.o.visible = heroPos.z > H.z;
       for (let i = 0; i < scrolls.length; i++) { const tx = scrolls[i][0]; tx.offset.y = (tx.offset.y - dt * scrolls[i][1]) % 1; }
-      if (rm) rm.material.opacity = .9 + .1 * Math.sin(t * .6) * Math.sin(t * .23 + 1);
+      if (a3) a3.tick(t);
       if (pts) {
         const a = pg.attributes.position.array, n = LV.n;
         for (let i = 0; i < n; i++) { const s = seed[i], k = i * 3; let y = a[k + 1] - LV.fall * dt * (.6 + (s % 1) * .8); if (y < .05) y = LV.y; else if (y > LV.y) y = .05; a[k + 1] = y; a[k] = base[i * 2] + Math.sin(t * .9 + s) * LV.sway; a[k + 2] = base[i * 2 + 1] + Math.sin(t * .6 + s * 1.7) * LV.sway * .6; }
@@ -553,7 +572,7 @@ export function artRealm(c) {
 // bronze braziers either side of the steps, and a paved plaza that frays into the land round it (no target of rings).
 const GATE = {
   rootbound: { stone: '#cfc6a6', stone2: '#a8a088', dark: '#3a4a2c', accent: '#d8f070', flame: '#c8f070', banner: '#3e7a2e', emblem: '#f0e070', statue: 'pan', flank: 'oaks', ground: ['#5a8a3a', '#6a9a40', '#4a7a2e'], pave: '#bdb496', moss: '#5a8a3a' },
-  kabeiroi: { stone: '#4a3a34', stone2: '#2e2420', dark: '#1a0e0a', accent: '#ff7a2a', flame: '#ff8a30', banner: '#8a2a14', emblem: '#ffb040', statue: 'smith', flank: 'chimneys', ground: ['#3a2a22', '#4a3a2a', '#2a1c16'], pave: '#4a3e38', moss: '#5a3a24', bronze: '#b07a3a' },
+  kabeiroi: { stone: '#4a3a34', stone2: '#2e2420', dark: '#1a0e0a', accent: '#ff7a2a', flame: '#ff8a30', banner: '#8a2a14', emblem: '#ffb040', statue: 'smith', flank: 'chimneys', ground: ['#3a2a22', '#4a3a2a', '#2a1c16'], pave: '#6a5c52', moss: '#5a3a24', bronze: '#b07a3a' },
   anemoi: { stone: '#c8d4d0', stone2: '#8a9a98', dark: '#0e2a32', accent: '#7af0ff', flame: '#7af0ff', banner: '#1a5a6a', emblem: '#7af0ff', statue: 'triton', flank: 'columns', ground: ['#c8b890', '#a8a080', '#3a6a5a'], pave: '#b8c4c0', moss: '#3a6a5a' },
   helike: { stone: '#9a8a7a', stone2: '#5a4a44', dark: '#1a0c0a', accent: '#ff5a3a', flame: '#ff6a3a', banner: '#6a1a1a', emblem: '#ffd060', statue: 'bull', flank: 'horns', ground: ['#6a5a48', '#5a4a3a', '#7a6a50'], pave: '#8a7a6a', moss: '#4a3a30' },
   starfall: { stone: '#7a6a9a', stone2: '#4a3e66', dark: '#0a0618', accent: '#ffd890', flame: '#ffd890', banner: '#3a2a6a', emblem: '#ffd890', statue: 'fate', flank: 'spindles', ground: ['#5a4a7a', '#6a5a8a', '#3a2e58'], pave: '#6a5a8a', moss: '#4a3e66' },
@@ -566,16 +585,19 @@ export function artLobby(c) {
   GY = () => 0; // (the lobby's flat pieces add gy() themselves)
   const rnd = (a, b) => a + R0() * (b - a);
   const gz = -6.6, PX = 4.3, H = 7.4; // the gate's line, its piers' x, the lintel's height
-  // the plaza: flags laid on a ragged round, thinning out at its rim into the land; the way to the village frays the same way
+  // the plaza: irregular stones laid on a ragged round, thinning out at its rim into the land; the way to the village frays the
+  // same way (pqlook165: Roy saw a grid of square tiles: a Voronoi of jittered sites now, one lit mesh, pqart3.js pavePlaza)
   const edge = (a) => 10.5 + Math.sin(a * 3 + 1) * 1.6 + Math.sin(a * 5) * 1.1;
-  for (let z = -14; z <= 22; z += 1.5) for (let x = -14; x <= 14; x += 1.5) {
-    const ox = x + ((Math.round(z / 1.5) & 1) ? .75 : 0), dz = z - 1, a = Math.atan2(ox, dz), r = Math.hypot(ox, dz), road = z > 8 && Math.abs(ox) < 2.4 + (z - 8) * .02;
-    const lim = road ? 30 : edge(a); if (r > lim + 1.5 || z < gz - 1.2) continue;
-    const k = road ? Math.max(0, (z - 14) / 9) : Math.max(0, (r - lim + 2.5) / 4);
-    if (R0() < k) { if (R0() < .5) BL(rnd(.15, .3), S.moss, ox + rnd(-.4, .4), .02, z + rnd(-.4, .4), 0).scale.y = .4; continue; }
-    const b = B(1.42 - rnd(0, .3), .14, 1.42 - rnd(0, .3), mix(S.pave, R0() < .5 ? S.stone2 : S.stone, rnd(0, .45)), ox + rnd(-.05, .05), .01 + rnd(0, .04), z + rnd(-.05, .05)); b.rotation.y = rnd(-.12, .12); b.castShadow = false;
-    if (R0() < .12) BL(rnd(.12, .2), S.moss, ox + .7, .05, z + .7, 0).scale.y = .35;
-  }
+  const keep = (x, z) => {
+    if (z < gz + 4.6 && Math.abs(x) < 5.4) return -1; // (under the steps and the gate)
+    const dz = z - 1, a = Math.atan2(x, dz), r = Math.hypot(x, dz), road = z > 8 && Math.abs(x) < 2.4 + (z - 8) * .02;
+    if (z < gz - 1.2) return -1;
+    const lim = road ? 30 : edge(a); if (r > lim + 1.5) return -1;
+    return 1 - (road ? Math.max(0, (z - 14) / 9) : Math.max(0, (r - lim + 2.5) / 4));
+  };
+  const plaza = pavePlaza({ R0, gy, own, BL }, -14, gz - 1, 14, 22, keep, [S.pave, mix(S.pave, S.stone, .35), mix(S.pave, '#fff4e0', .14), mix(S.pave, S.stone2, .25), mix(S.pave, S.moss, .18)], S.moss);
+  if (plaza) { plaza.userData.dynamic = true; grp.add(plaza); } // (its own Lambert: one draw, not baked into the toon paint)
+  seatGate({ B, BL, CO, R0 }, S, gz, PX, H);
   // three broad steps up to the gate, and its threshold
   for (let i = 0; i < 3; i++) B(10.4 - i * 1.2, .22 + i * .22, 1.3, i % 2 ? S.stone2 : S.stone, 0, (.22 + i * .22) / 2, gz + 3.9 - i * 1.1);
   B(8.6, .7, 2.4, S.stone2, 0, .35, gz + .2);
