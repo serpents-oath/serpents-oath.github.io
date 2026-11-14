@@ -114,7 +114,7 @@ try {
     const due = Date.now() + 2500; lis[0].dataset.at = String(due - F); chat.system('logic167 c'); // (a new line: the log changed, looked at again)
     const fr = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
     const rule = (t) => { const cut = t - F; return [...log.children].map((li) => li.classList.contains('old') === (+li.dataset.at < cut) || Math.abs(+li.dataset.at - cut) < 1500); };
-    await fr(3); const t1 = Date.now(), early = [lis[0].classList.contains('old') || t1 >= due, rule(t1).every(Boolean)]; // (frames here can be slow: frame-counted)
+    await fr(3); const t1 = Date.now(), early = [lis[0].classList.contains('old') && t1 < due, rule(t1).every(Boolean)]; // (true would be a line faded before its time) // (frames here can be slow: frame-counted)
     while (Date.now() < due + 50) await wait(100); await fr(3);
     const late = [lis[0].classList.contains('old'), lis[1].classList.contains('old'), rule(Date.now()).every(Boolean)];
     if (own) { own.on = false; chat.dispose?.(); }
