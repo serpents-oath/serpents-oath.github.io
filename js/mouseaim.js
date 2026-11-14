@@ -35,12 +35,15 @@ export const mouseScheme = () => ctlMode() === 'mouse' && !input.touch && !input
 // first, and the game asked it 2-4 times a frame (the aim, the aim mark, every blow and skill) between the HUD's own writes,
 // so the page's layout was worked out again each time. The answer is kept for the rest of the frame at the same point
 // (main.js loop calls overUIFrame() as a frame starts, and the cursor's point is asked right then, while the layout is still
-// the one on screen: cheap); any key, click or wheel turn and any new pointer point asks again. ?opt164=0: asked every
+// the one on screen: cheap); any key, click or wheel turn, any new pointer point and any box added, taken away, shown or
+// hidden asks again. ?opt164=0: asked every
 // time, as before
 const OVC = { on: !/[?&]opt164=0\b/.test(globalThis.location?.search || ''), tok: 0, at: -1, x: NaN, y: NaN, v: false, asked: 0, kept: 0 };
 export const overUIStats = OVC; // (tests)
 export function overUIFrame() { OVC.tok++; if (OVC.on && input.mouseMoved && input.mouseIn !== false) overUI(input.mx, input.my); }
 if (typeof addEventListener === 'function') for (const ev of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'wheel', 'resize']) addEventListener(ev, () => { OVC.at = -1; }, { capture: true, passive: true });
+// (a box added, taken away, shown or hidden anywhere on the page asks again too, once the script that did it has finished)
+if (typeof MutationObserver === 'function' && typeof document !== 'undefined') new MutationObserver(() => { OVC.at = -1; }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'id'] });
 export function overUI(x, y) {
   if (OVC.on && OVC.at === OVC.tok && x === OVC.x && y === OVC.y) { OVC.kept++; return OVC.v; }
   const v = overUI0(x, y); OVC.asked++;

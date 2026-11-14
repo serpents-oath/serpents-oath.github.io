@@ -195,7 +195,8 @@ for (const name of pick) {
     // the soak: SOAK minutes of zone changes and fights; every count before and after (a GC first, both times)
     const mins = +(process.env.SOAK || 4);
     await cdp.send('HeapProfiler.enable');
-    const counts = async () => { await cdp.send('HeapProfiler.collectGarbage'); await sleep(300); const c = await page.evaluate(COUNTS); const pm = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])); return { ...c, nodes: pm.Nodes, listeners: pm.JSEventListeners, docs: pm.Documents }; };
+    // (perf164: SETTLE=<frames> first: rigs taken out of the scene let go of their merged copies only after 600 frames)
+    const counts = async () => { if (+process.env.SETTLE) await page.evaluate((n) => __fr(n), +process.env.SETTLE); await cdp.send('HeapProfiler.collectGarbage'); await sleep(300); const c = await page.evaluate(COUNTS); const pm = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])); return { ...c, nodes: pm.Nodes, listeners: pm.JSEventListeners, docs: pm.Documents }; };
     const legs = async () => page.evaluate(async () => {
       const g = __g, { PLACES } = await import('/js/terrain.js');
       const fight = async (n) => { const P = g.player.pos; for (let i = 0; i < n; i++) { const a = i * 2.4; const e = g.spawnEnemy(['wolf', 'boar', 'harpy', 'skeleton', 'satyr'][i % 5], P.x + Math.sin(a) * 4, P.z + Math.cos(a) * 4, { level: 30 }); e.wild = true; }
@@ -209,10 +210,13 @@ for (const name of pick) {
     await legs(); // (one round first: what is built once and kept is not a leak)
     if (process.env.LEAK) await page.evaluate(async () => { // LEAK=1: every geometry / texture the renderer takes up from here on, with where it was made
       const THREE = await import('/js/three.module.min.js'), L = window.__leak = new Map(), stack = () => (new Error().stack || '').split('\n').slice(2).filter((l) => /\/js\//.test(l) && !/three\.|perf158/.test(l)).slice(0, 4).map((l) => l.replace(/.*\/js\//, '').replace(/\)$/, '')).join(' < ');
+      // (perf164: a texture's maker is caught where three's constructor sets its source; a bone texture names its rig)
+      const TP = THREE.Texture.prototype; Object.defineProperty(TP, 'source', { configurable: true, get() { return this.__src; }, set(v) { if (!this.__st) this.__st = stack(); this.__src = v; } });
+      const cbt = THREE.Skeleton.prototype.computeBoneTexture; THREE.Skeleton.prototype.computeBoneTexture = function () { const r = cbt.call(this); let a = this.bones[0]; while (a?.parent && !a.userData?.rb) a = a.parent; if (this.boneTexture) this.boneTexture.__st = 'bones of ' + (a?.name || a?.type || '?') + ' ' + (a?.parent ? 'attached' : 'detached'); return r; };
       const sa = THREE.BufferGeometry.prototype.setAttribute; THREE.BufferGeometry.prototype.setAttribute = function (n, a) { if (!this.__st) this.__st = stack(); return sa.call(this, n, a); };
       const ae = THREE.EventDispatcher.prototype.addEventListener;
       THREE.EventDispatcher.prototype.addEventListener = function (type, fn) {
-        if (type === 'dispose' && (this.isBufferGeometry || this.isTexture) && !L.has(this)) { L.set(this, this.isTexture ? 'tex ' + (this.name || this.image?.constructor?.name || '?') + ' ' + (this.image?.width || '') + 'x' + (this.image?.height || '') + ' @ ' + stack() : 'geo ' + (this.__st || '? @ ' + stack())); ae.call(this, 'dispose', () => L.delete(this)); }
+        if (type === 'dispose' && (this.isBufferGeometry || this.isTexture) && !L.has(this)) { L.set(this, this.isTexture ? 'tex ' + (this.name || this.image?.constructor?.name || '?') + ' ' + (this.image?.width || '') + 'x' + (this.image?.height || '') + ' @ ' + (this.__st || stack()) : 'geo ' + (this.__st || '? @ ' + stack())); ae.call(this, 'dispose', () => L.delete(this)); }
         return ae.call(this, type, fn);
       };
     });

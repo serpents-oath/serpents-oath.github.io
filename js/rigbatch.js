@@ -423,7 +423,7 @@ class RigBatch {
       const bi = bones.push(a) - 1; inv.push(new THREE.Matrix4());
       // a bending part (a wrist): the bone above once more, its vertices taken there as they lie with the anchor unturned
       const bj = rec.bend ? (inv.push(rec.bend.rest), bones.push(rec.bend.to) - 1) : -1;
-      for (const s of rec.sources) this.sources.add(s);
+      for (const s of rec.sources) this.sources.add(s); this.srcA = null;
       for (const [k, e] of rec.groups) { const q = by.get(k) || by.set(k, { meta: e.meta, parts: [], src: [] }).get(k); q.parts.push([bi, e.geo, bj]); q.src.push(e.src); }
       for (const [k, e] of rec.hulls) (hb.get(k) || hb.set(k, { meta: e.meta, parts: [] }).get(k)).parts.push([bi, e.geo, bj]);
     }
@@ -519,7 +519,7 @@ class RigBatch {
   }
   // the atlas and its materials let go (the rig leaves for good)
   freeAtlas() { if (this.atlas) { this.atlas.tex.dispose(); ST.atlases--; } this.atlas = null; for (const m of this.amats.values()) m.dispose(); this.amats.clear(); }
-  dropProxies() { for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
+  dropProxies() { for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.srcA = null; this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
   // perf164: the merged parts and their hulls get lazy world matrices (LazyMat), the rest three's own again
   syncLazy() {
     const L = this.lazy ||= new Set(), want = LAZY.on ? this.sources : null;
@@ -598,7 +598,9 @@ class RigBatch {
   flashOff() { if (!this.flashed) return; this.flashed = false; for (const m of this.proxies) if (m.userData.rbMat) { m.material = m.userData.rbMat; m.userData.rbMat = null; } }
   show(on) {
     for (const m of this.proxies) m.visible = on && !m.userData.rbShadow;
-    for (const s of this.sources) s.visible = !on;
+    // (perf164: the merged parts as an array, made again when they change: a Set walked twice a frame per rig left ~50 KB of
+    // iterator garbage a frame in a fight)
+    const A = this.srcA || (this.srcA = [...this.sources]); for (let i = 0; i < A.length; i++) A[i].visible = !on;
   }
 }
 // a part may bend (hands.js, Roy 29.10: "a ball isn't necessary to connect the hand and the wrist"): a geometry attribute
