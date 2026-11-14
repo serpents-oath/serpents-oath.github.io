@@ -1,6 +1,6 @@
 // inv156 (Roy 13.11 and 14.11): the satchel (INVENTORY) and its figure, in the real game (headless Chromium):
 //   grid     the squares 1.8x (46 -> 83 px), the item drawn at 72 px (3x its 24 px sprite) with nearest-neighbour pixels
-//            (crisp), on whole pixels; the 764 px drawer; no Quests tab (asking for it opens Weapons); the quest log (U) is
+//            (crisp), on whole pixels; the 494 px drawer (coins171: was 764); no Quests tab (asking for it opens Weapons); the quest log (U) is
 //            not touched
 //   tip      the hover card sits right next to the hovered square, its top level with it (on its right, on its left at the
 //            screen's right edge), never over the square
@@ -37,7 +37,7 @@ try {
       });
       ok('grid: the squares are 1.8x (83 px)', Math.round(G.w) === 83 && Math.round(G.h) === 83, G);
       ok('grid: the icon is 72 px (3x its 24 px sprite), nearest-neighbour, on whole pixels of its square', G.bg === '72px 72px' && G.ir === 'pixelated' && Math.round(G.iw) === 72 && Number.isInteger(G.ix) && Number.isInteger(G.iy), G);
-      ok('grid: the drawer is 764 px, 8 columns', Math.round(G.book) === 764 && G.cols === 8, G);
+      ok('grid: the drawer is 494 px, 5 columns (coins171, Roy 14.11: 3 squares narrower; was 764 px, 8)', Math.round(G.book) === 494 && G.cols === 5, G);
       ok('grid: no Quests tab (weapons, gear, use, items)', G.tabs.join() === 'weapons,gear,use,items', G.tabs);
       ok('grid: the quest log button (U) is still on the HUD', G.ql);
       const T = await page.evaluate(async () => { __g.closeInv(); __g.openInv('quests'); await new Promise((r) => setTimeout(r, 200)); const t = document.querySelector('#inventory')?.dataset.tab; __g.ui.refreshInventory(null, 'quests'); return [t, document.querySelector('#inventory')?.dataset.tab, !!document.querySelector('#inventory .qlist4')]; });
@@ -86,7 +86,7 @@ try {
     await page.waitForFunction(() => document.querySelector('#shop') && document.querySelector('#inventory.shopdock'), null, { timeout: 60000 });
     await sleep(1200);
     const L = await page.evaluate(() => { const s = document.querySelector('#shop .qscroll').getBoundingClientRect(), b = document.querySelector('#inventory .invbook').getBoundingClientRect(); return { s: [s.left, s.right], b: [b.left, b.right, b.width], vw: innerWidth, cols: getComputedStyle(document.querySelector('#inventory .igrid')).gridTemplateColumns.split(' ').length }; });
-    ok('shop: the docked satchel stands beside the shop, inside the screen, fewer columns', L.b[0] >= L.s[1] && L.b[1] <= L.vw && L.cols >= 4 && L.cols < 8, L);
+    ok('shop: the docked satchel stands beside the shop, inside the screen, fewer columns', L.b[0] >= L.s[1] && L.b[1] <= L.vw && L.cols >= 4 && L.cols <= 5, L);
     await shot(page, 'inv156_shop.jpg');
     // Sell: the shop swaps to its sale window, the satchel stays
     await page.evaluate(() => document.querySelector('#shop .sellwin').click());

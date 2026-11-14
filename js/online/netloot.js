@@ -8,7 +8,8 @@
 //                                                       (server time, then the lower id) wins on every page alike
 // Roy 29.10: an item she throws out of her satchel (toss.js, g.tossLoot) is one of these too: hers (and her party's: Roy 29.10,
 // "the dropper AND their party members can pick it up") at once, anyone's after LOOT.own s, gone after LOOT.life s; it left her satchel and the save before it was made, and
-// a pick-up of it is claimed like any other ('lg'). Quest things are never thrown (toss.js tossBlock).
+// a pick-up of it is claimed like any other ('lg'). Quest things are never thrown (toss.js tossBlock). coins171: an 'ld' entry
+// carries a 7th field, 1 for a thrown thing (Loot.tossed): thrown drachmas are picked up as thrown, never x1.5 (main.js onLoot).
 // Only the killer's page makes the drops (one reward per death, online/authority.js); the other pages show them. A boss
 // several players hurt (Roy 28.10: "ONE loot set drops ... owned by the killer / killer's party for the owner window, then
 // free for all"): the other pages that hurt it settle its death for their EXP and quests only (e._lootless, authority.js),
@@ -57,12 +58,12 @@ export function installNetLoot(g, rt) {
       Object.assign(w, f); w._nl = true; g.dropLoot = w; // (keeps dropLoot.safe: interiors.js)
     }
     if (g.onLoot && !g.onLoot._nl) {
-      const f = g.onLoot, w = (id, n) => {
-        const L = cur; if (!L?.net || !on()) return f(id, n);
+      const f = g.onLoot, w = (id, n, L0) => {
+        const L = cur; if (!L?.net || !on()) return f(id, n, L0);
         const N = L.net; live.delete(N.i);
         const tc = Math.round(now()); rt.sendZone('lg', { i: N.i, t: tc });
-        if (N.o === me() && now() - N.t0 < LOOT.own * 1000 && !N.pt) { stats.picked++; return f(id, n); } // (mine alone still: nobody else may take it)
-        const C = { t: tc, item: id, n }; C.timer = setTimeout(() => { claims.delete(N.i); stats.picked++; f(C.item, C.n); }, LOOT.hold * 1000); claims.set(N.i, C);
+        if (N.o === me() && now() - N.t0 < LOOT.own * 1000 && !N.pt) { stats.picked++; return f(id, n, L0); } // (mine alone still: nobody else may take it)
+        const C = { t: tc, item: id, n }; C.timer = setTimeout(() => { claims.delete(N.i); stats.picked++; f(C.item, C.n, L0); }, LOOT.hold * 1000); claims.set(N.i, C);
         return undefined;
       };
       Object.assign(w, f); w._nl = true; g.onLoot = w;
@@ -86,11 +87,12 @@ export function installNetLoot(g, rt) {
     if (now() - t0 > LOOT.life * 1000) return;
     for (const d of p.l.slice(0, LOOT.batch)) {
       if (!Array.isArray(d) || typeof d[0] !== 'string' || d[0].length > 40 || live.has(d[0]) || gone.has(d[0])) continue;
-      const [i, id, n, x, z, sp] = d; if (typeof id !== 'string' || id.length > 40) continue;
+      const [i, id, n, x, z, sp, tz] = d; if (typeof id !== 'string' || id.length > 40) continue;
       if (!Number.isFinite(x) || !Number.isFinite(z) || !g.player || Math.hypot(x - g.player.pos.x, z - g.player.pos.z) > 160) continue;
       const k0 = g.pickups.length, R = Math.random; Math.random = () => .5; // (exactly where it lies on their side)
       try { g.dropLoot.call(null, id, Math.max(1, Math.min(1e7, n | 0)), x, z, !!sp); } catch (e) { console.warn('[online] drop', id, e); } finally { Math.random = R; }
       const L = g.pickups.length > k0 ? g.pickups[g.pickups.length - 1] : null; if (!L) continue;
+      if (tz === 1) L.tossed = true; // (coins171: thrown from a satchel: a drachma comes back as thrown, never x1.5)
       L.net = { i, o: from, pt: typeof p.pt === 'string' ? p.pt : null, t0, item: id, n }; live.set(i, L); wrapLoot(L); stats.shown++;
     }
   }
@@ -104,7 +106,7 @@ export function installNetLoot(g, rt) {
   rt.onZone('ld', onDrop);
   rt.onZone('lg', onGone);
   hook();
-  const say = (list) => { for (let k = 0; k < list.length; k += LOOT.batch) { const part = list.slice(k, k + LOOT.batch); rt.sendZone('ld', { o: me(), pt: part[0].net.pt, t0: Math.round(part[0].net.t0), l: part.map((L) => [L.net.i, L.net.item, L.net.n, Math.round(L.pos.x * 100) / 100, Math.round(L.pos.z * 100) / 100, L.net.sp ? 1 : 0]) }); stats.sent++; } };
+  const say = (list) => { for (let k = 0; k < list.length; k += LOOT.batch) { const part = list.slice(k, k + LOOT.batch); rt.sendZone('ld', { o: me(), pt: part[0].net.pt, t0: Math.round(part[0].net.t0), l: part.map((L) => [L.net.i, L.net.item, L.net.n, Math.round(L.pos.x * 100) / 100, Math.round(L.pos.z * 100) / 100, L.net.sp ? 1 : 0, L.tossed ? 1 : 0]) }); stats.sent++; } };
   return {
     LOOT, stats, live,
     frame() {

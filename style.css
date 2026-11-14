@@ -2212,7 +2212,7 @@ body:has(#inventory) #touch { visibility: hidden; }
 /* inv101 (Roy 11.11): her figure and worn places left the drawer for a side panel (.invside, below), so the drawer is shorter */
 #inventory .invbook { --pvw: 340px; --ps: clamp(40px, calc((100vh - 220px) / 7), 52px);
   position: absolute; inset: calc(12px + var(--saT, 0px)) calc(12px + var(--sx, 0px)) calc(12px + var(--saB, 0px)); margin: auto;
-  width: min(var(--bookw, 764px), calc(100vw - 24px)); height: min(700px, calc(100% - 24px - var(--saT, 0px) - var(--saB, 0px))); max-width: none; /* inv156 (Roy 13.11, squares 1.8x): 444 -> 764 px, 600 -> 700 px */
+  width: min(var(--bookw, 494px), calc(100vw - 24px)); height: min(700px, calc(100% - 24px - var(--saT, 0px) - var(--saB, 0px))); max-width: none; /* inv156 (Roy 13.11, squares 1.8x): 444 -> 764 px, 600 -> 700 px; coins171 (Roy 14.11, "much narrower, at least 3 squares"): 764 -> 494 px, 8 -> 5 columns */
   display: flex; flex-direction: column; box-sizing: border-box; padding: 14px 16px 12px; border-radius: 16px; color: var(--parch); cursor: var(--cur-arrow, default);
   background: linear-gradient(180deg, rgba(42, 27, 34, .97), rgba(27, 17, 23, .97));
   box-shadow: var(--gw-frame), 0 16px 40px rgba(0, 0, 0, .55); }
@@ -2324,9 +2324,9 @@ html[data-icons=c] #inventory .bcell.r-common, html[data-icons=c] #inventory .pd
 /* shopsell109 (Roy 11.11): the satchel docked beside a shop (js/shopdock.js places it): the shop stays clickable around it, a
    bar on top says a double-click sells and holds "Sell all hunt loot" */
 #inventory.shopdock { background: transparent; pointer-events: none; }
-body.shopdocked .sellov .qscroll.sellscroll { width: min(1120px, calc(100vw - 806px)); min-width: min(480px, calc(100vw - 28px)); } /* (beside the satchel: 764 px + the gap; inv156) */
+body.shopdocked .sellov .qscroll.sellscroll { width: min(1120px, calc(100vw - 536px)); min-width: min(480px, calc(100vw - 28px)); } /* (beside the satchel: 494 px + the gap; inv156, coins171) */
 #inventory.shopdock .invbook { pointer-events: auto; }
-#inventory.trading .invbook { width: min(764px, max(444px, calc(100vw - 572px))); } /* inv156: the wider satchel beside the trade window (540 px + the gaps) while the screen has room; beside a shop shopdock.js sizes it */
+#inventory.trading .invbook { width: min(494px, max(444px, calc(100vw - 572px))); } /* inv156: the wider satchel beside the trade window (540 px + the gaps) while the screen has room; beside a shop shopdock.js sizes it */
 #inventory .shopbar { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border-radius: 10px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
 #inventory .shopbar .sbline { flex: 1; min-width: 0; margin: 0; font: 500 11.5px/1.3 var(--font-body); color: var(--parch-2); }
 #inventory .shopbar .sbhunt { flex: none; min-height: 30px; padding: 0 10px; border: 0; border-radius: 9px; font: 600 12px/1.1 var(--font-body); color: var(--parch-hi); background: linear-gradient(#5a3d24, #43301f); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .6); cursor: var(--cur-hand, pointer); }
@@ -3616,6 +3616,10 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 #inventory .invhead .purse { margin-inline-start: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 999px; font: 700 15px/1 var(--font-num); color: var(--gold); background: rgba(0, 0, 0, .3); box-shadow: inset 0 0 0 1px var(--gw-gold-line, rgba(226, 173, 72, .55)); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #inventory .invhead .purse .tic { width: 22px; height: 22px; background: center / 22px 22px no-repeat; image-rendering: pixelated; }
 #inventory .invhead .purse ~ .x { margin-inline-start: 6px; }
+/* coins171 (Roy 14.11): the coin by the number is a button (how many drachmas to throw out); it looks as before */
+#inventory .invhead .purse .pdrop { all: unset; display: inline-flex; border-radius: 50%; cursor: var(--cur-hand, pointer); }
+#inventory .invhead .purse .pdrop:hover .tic { filter: brightness(1.2); }
+#inventory .invhead .purse .pdrop:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 /* Roy 27.10 (#11), r37: the sale window (sellwin.js): one wide scroll, a big list of what she may sell (two columns when
    there is room), a double click sells at once; the question over it (a stack's number, an Epic piece) is ui.js shopAsk */
 .sellov .qscroll.sellscroll { width: min(1120px, calc(100% - 28px)); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px - var(--saT, 0px) - var(--saB, 0px)); }
@@ -3658,19 +3662,19 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
   .sellov .spprice { grid-column: 2; align-items: flex-start; }
 }
 /* the question inside a shop (ui.js shopAsk: another profession's skill, a stack's number, an Epic piece to sell) */
-.shopov .shopask { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(10, 6, 8, .55); }
-.shopov .shopask .sabox { width: min(460px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 16px; border-radius: 14px; color: var(--parch); background: linear-gradient(180deg, rgba(42, 27, 34, .98), rgba(27, 17, 23, .98)); box-shadow: var(--gw-frame, none), 0 18px 44px rgba(0, 0, 0, .6); }
-.shopov .shopask .sahead { display: flex; align-items: center; gap: 12px; }
-.shopov .shopask .bigic { width: 52px; height: 52px; flex: none; display: grid; place-items: center; border-radius: var(--rad-btn, 8px); background: rgba(255, 255, 255, .06); }
-.shopov .shopask .bigic .tic { width: 44px; height: 44px; background: center / 44px 44px no-repeat; image-rendering: pixelated; }
-.shopov .shopask h3 { margin: 0; font: 700 20px/1.2 var(--font-title); color: var(--gold); text-shadow: 0 2px 0 #000; }
-.shopov .shopask p { margin: 0; font-size: 17px; line-height: 1.45; color: var(--parch-hi); unicode-bidi: plaintext; }
-.shopov .shopask .saqty { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.shopov .shopask .saqty .slab { flex: none; width: auto; min-width: 44px; min-height: 38px; padding: 4px 12px; }
-.shopov .shopask .saqty input { flex: none; width: 76px; min-height: 38px; text-align: center; font: 700 18px/1 var(--font-num); color: var(--parch-hi); background: rgba(0, 0, 0, .35); border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .45); }
-.shopov .shopask .saline { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--gold); font-weight: 700; }
-.shopov .shopask .sabtns { display: flex; gap: 10px; }
-.shopov .shopask .sabtns .slab { flex: 1 1 0; min-height: 42px; }
+.shopov .shopask, #inventory .shopask { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(10, 6, 8, .55); }
+.shopov .shopask .sabox, #inventory .shopask .sabox { width: min(460px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 16px; border-radius: 14px; color: var(--parch); background: linear-gradient(180deg, rgba(42, 27, 34, .98), rgba(27, 17, 23, .98)); box-shadow: var(--gw-frame, none), 0 18px 44px rgba(0, 0, 0, .6); }
+.shopov .shopask .sahead, #inventory .shopask .sahead { display: flex; align-items: center; gap: 12px; }
+.shopov .shopask .bigic, #inventory .shopask .bigic { width: 52px; height: 52px; flex: none; display: grid; place-items: center; border-radius: var(--rad-btn, 8px); background: rgba(255, 255, 255, .06); }
+.shopov .shopask .bigic .tic, #inventory .shopask .bigic .tic { width: 44px; height: 44px; background: center / 44px 44px no-repeat; image-rendering: pixelated; }
+.shopov .shopask h3, #inventory .shopask h3 { margin: 0; font: 700 20px/1.2 var(--font-title); color: var(--gold); text-shadow: 0 2px 0 #000; }
+.shopov .shopask p, #inventory .shopask p { margin: 0; font-size: 17px; line-height: 1.45; color: var(--parch-hi); unicode-bidi: plaintext; }
+.shopov .shopask .saqty, #inventory .shopask .saqty { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.shopov .shopask .saqty .slab, #inventory .shopask .saqty .slab { flex: none; width: auto; min-width: 44px; min-height: 38px; padding: 4px 12px; }
+.shopov .shopask .saqty input, #inventory .shopask .saqty input { flex: none; width: 76px; min-height: 38px; text-align: center; font: 700 18px/1 var(--font-num); color: var(--parch-hi); background: rgba(0, 0, 0, .35); border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .45); }
+.shopov .shopask .saline, #inventory .shopask .saline { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--gold); font-weight: 700; }
+.shopov .shopask .sabtns, #inventory .shopask .sabtns { display: flex; gap: 10px; }
+.shopov .shopask .sabtns .slab, #inventory .shopask .sabtns .slab { flex: 1 1 0; min-height: 42px; }
 /* Roy 27.10: hovering (or tapping) the EXP bar shows how much EXP of how much the next level needs */
 #hud .bar.exp { pointer-events: auto; cursor: var(--cur-arrow, default); }
 #hud .bar.exp:hover .num, #hud .bar.exp.shownum .num { display: block; }

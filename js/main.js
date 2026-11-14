@@ -269,7 +269,7 @@ g.dropLoot = (id, n, x, z, special) => {
   g.pickups.push(new Loot(g, id, n, x + (Math.random() - .5), z + (Math.random() - .5), model, it?.rarity ? RARITY[it.rarity] : it?.color, special ?? lootSpecial(id)));
 };
 g.dropLoot.safe = true; // (interiors.js then leaves dropLoot alone)
-g.onLoot = (id, n) => give(id, n);
+g.onLoot = (id, n, Lt) => give(id, n, false, !!Lt?.tossed); // (coins171: thrown drachmas come back as they were thrown, never x1.5)
 ui.disposeWhy = (id) => { const i = disposeInfo(g.hero, id); return i.sell?.text || i.drop?.text || null; }; // Roy 10.11: why it cannot be sold or thrown, on the item's card (dispose.js)
 installToss(g, { autosave: () => autosave(), refresh: () => { if (ui.invOpen) ui.refreshInventory(invData()); syncHud(true); }, toast: (x, ms) => ui.toast(x, ms), t }); // (g.toss, g.tossLoot: toss.js)
 installExpPotion(g, { toast: (x, ms) => ui.toast(x, ms), sfx: (n) => audio.sfxPlay(n === 'potion' && audio.has?.('potion') === false ? 'pickup' : n), autosave: () => autosave(), syncHud: (f) => syncHud(f) }); // (g.expPotion, g.expMult)
@@ -696,7 +696,7 @@ function giveExp(n, pos) {
 }
 g.giveExp = giveExp;
 // items, weapons and skills reach the satchel through here
-function give(id, n = 1, quiet = false) {
+function give(id, n = 1, quiet = false, asThrown = false) {
   const H = g.hero;
   if (typeof id === 'string' && id.startsWith('f~')) forgedWeapon(id); // forged and gift weapons exist only once registered
   id = heroicOnly(id); // round 30: a winged set's piece comes Heroic only
@@ -713,7 +713,7 @@ function give(id, n = 1, quiet = false) {
     if (!quiet && got === 'spare') ui.toast(t(TX.spareCopy(GEAR[id].name, H.copies(id))), 3500);
     else if (!quiet) ui.toast(t(TX.gearHint), 4500);
   } else if (ITEMS[id]) {
-    if (id === 'drachma') n = coinIncome(n); // BETA ONLINE (Roy 27.10): every coin earned online counts x1.5 (drops, chests, quest rewards; campaign x1)
+    if (id === 'drachma' && !asThrown) n = coinIncome(n); // BETA ONLINE (Roy 27.10): every coin earned online counts x1.5 (drops, chests, quest rewards; campaign x1)
     H.addItem(id, n);
     if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: ITEMS[id].name, icon, rarity: 'common', count: n, id })).catch(() => ui.itemGet({ name: ITEMS[id].name, count: n, id }));
     g.quests?.onItem(id);

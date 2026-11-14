@@ -4,7 +4,7 @@
 // keeps, with the reason), the item cards (ui.js: a line on the card) and tests/item_dispose.mjs all read this.
 //   disposeInfo(H, id, { name }) -> { drop: null | { key, text }, sell: null | { key, text } }   (null: it can be done)
 // RULE: an ordinary item (a shield too) can always be thrown and sold. Only these are kept, each with its reason:
-//   quest things (named quest) and keys, coins, relics, maps / scrolls, the EXP draught, mounts, the story's keepsakes (her two
+//   quest things (named quest) and keys, coins (sold never; thrown only from the purse, coins171), relics, maps / scrolls, the EXP draught, mounts, the story's keepsakes (her two
 //   gift shields, the village weapons (body76: those are thrown once out of her hand, never sold), her dresses) and what she wears (take it off first). A shield put away by the hands rule
 //   (two-hander in hand: rpg.js stowedShield) is NOT worn: it is sold and thrown like any spare.
 import { WEAPONS, GEAR, ITEMS, STARTER_WEAPONS } from './weapons.js';
@@ -21,7 +21,7 @@ export const WHY = {
   heir: L('שמור: מתנה מהסיפור שלך, שלך לתמיד. אי אפשר למכור או לזרוק אותו.', 'Bound: a gift from your story, yours for good. It cannot be sold or thrown away.', 'Ligado: un regalo de tu historia, tuyo para siempre. No se puede vender ni tirar.'),
   worn: L('בשימוש: הסירי אותו קודם.', 'In use: take it off first.', 'En uso: quítatelo primero.'),
   mount: L('בהמת רכיבה: אוסף, לא נמכר ולא נזרק.', 'A mount: part of your collection, it is neither sold nor thrown away.', 'Una montura: parte de tu colección, no se vende ni se tira.'),
-  coin: L('מטבעות: הכסף שלך. לא נמכר ולא נזרק.', 'Coins: your purse. They are neither sold nor thrown away.', 'Monedas: tu bolsa. No se venden ni se tiran.'),
+  coin: L('מטבעות: הכסף שלך. לא נמכר.', 'Coins: your purse. They are not sold.', 'Monedas: tu bolsa. No se venden.'), // (coins171, Roy 14.11: they can be thrown out now, from the purse)
   relic: L('שריד: מטבע של הסוחר הרוכב. אפשר לזרוק, אבל לא למכור.', 'Relic: the riding trader\'s coin. It can be thrown away, but not sold.', 'Reliquia: la moneda del mercader a caballo. Se puede tirar, pero no vender.'),
   map: L('מפה: משתמשים בה, לא מוכרים אותה.', 'A map: you use it, you do not sell it.', 'Un mapa: se usa, no se vende.'),
   scroll: L('מגילה: קוראים אותה, לא מוכרים אותה.', 'A scroll: you read it, you do not sell it.', 'Un pergamino: se lee, no se vende.'),
@@ -48,7 +48,7 @@ export function disposeInfo(H, id) {
   if (MOUNTS[id] || GEAR[id]?.slot === 'mount') return { drop: mk('mount', WHY.mount), sell: mk('mount', WHY.mount) };
   const it = ITEMS[id];
   if (it) {
-    if (it.kind === 'coin' || id === 'drachma') return { drop: mk('coin', WHY.coin), sell: mk('coin', WHY.coin) };
+    if (it.kind === 'coin' || id === 'drachma') return { drop: null, sell: mk('coin', WHY.coin) }; // (coins171: thrown from the purse's coin, ui.js coinAsk)
     if (it.kind === 'quest') { const w = questWhy(id); return { drop: w, sell: w }; }
     if (it.kind === 'key') return { drop: mk('key', WHY.key), sell: mk('key', WHY.key) };
     if (it.kind === 'relic') return { drop: null, sell: mk('relic', WHY.relic) };

@@ -1697,7 +1697,7 @@ export class Ferry {
     const g = this.g, v = this.voy; if (!v || this.busy) return; this.busy = true; const wasCut = g.cutscene; g.cutscene = true;
     try {
       sfx('bell'); await g.fade(1, .8);
-      for (const h of [...(g.pickups || [])]) if (h.id != null && h.n != null && h.root) { g.onLoot?.(h.id, h.n); h.root.removeFromParent(); g.pickups = g.pickups.filter((x) => x !== h); } // what lay on the deck goes into her bag
+      for (const h of [...(g.pickups || [])]) if (h.id != null && h.n != null && h.root) { g.onLoot?.(h.id, h.n, h); h.root.removeFromParent(); g.pickups = g.pickups.filter((x) => x !== h); } // what lay on the deck goes into her bag
       v.kr?.dispose(); v.kr = null;
       for (const e of g.enemies) e.dispose(); g.enemies = [];
       this.look?.end(); this.dropUses(); this.hud(false);
