@@ -38,8 +38,11 @@ try {
     }; f();
   }), [s, loop]);
   const speedOver = (T, a, b) => { // horizontal m/s between game times a and b of track T (the steps she walked; not a put-back)
-    let d = 0, t = 0;
-    for (let i = 1; i < T.length; i++) { const q = T[i], o = T[i - 1]; if (o[0] < a || q[0] > b || q[7]) continue; t += q[0] - o[0]; d += Math.hypot(q[1] - o[1], q[2] - o[2]); } // (a put-back step: neither its way nor its time)
+    let d = 0, t = 0, back = -9;
+    for (let i = 1; i < T.length; i++) { // (a put-back step, and the .4 s after it while she gets going again: neither their way nor their time)
+      const q = T[i], o = T[i - 1]; if (q[7]) back = q[0];
+      if (o[0] < a || q[0] > b || q[0] - back < .4) continue; t += q[0] - o[0]; d += Math.hypot(q[1] - o[1], q[2] - o[2]);
+    }
     return t > 0 ? d / t : 0;
   };
   await page.mouse.move(640, 600); await page.locator('body').click({ position: { x: 5, y: 5 }, force: true }).catch(() => {});
