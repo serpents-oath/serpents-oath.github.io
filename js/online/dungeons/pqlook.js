@@ -15,6 +15,7 @@
 import * as THREE from '../../three.module.min.js';
 import { box, tcyl, cone, ball } from '../../models.js';
 import * as PR from '../../props.js';
+import { artRealm, artLobby, hasArtLobby } from './pqart.js';
 
 const TAU = Math.PI * 2;
 const C = (c) => new THREE.Color(c);
@@ -53,13 +54,15 @@ export function paintFloor(TH, kind, R0) {
   if (kind === 'grove') { // (calm: a few soft shades, blades catching the light, a little litter; no loud blotches)
     const moss = TH.moss || '#5a8a3a';
     for (let i = 0; i < 6; i++) blob(tone(base, .9, .95), ri(S), ri(S), 8 + ri(10));
+    for (let i = 0; i < 5; i++) blob(mix(base, '#86b04a', .22 + r() * .12), ri(S), ri(S), 7 + ri(9)); // (pq163: sunlit swathes, the floor not one flat dark green)
     for (let i = 0; i < 5; i++) blob(mix(base, moss, .3 + r() * .2), ri(S), ri(S), 5 + ri(7));
     for (let i = 0; i < 520; i++) px(tone(base, .9, 1.14), ri(S), ri(S), 1, 1 + ri(2)); // (blades)
     for (let i = 0; i < 90; i++) px(mix(base, '#9ac058', .45), ri(S), ri(S), 1, 2); // (the light catching them)
     for (let i = 0; i < 16; i++) px(mix(base, ['#c89a40', '#a8702a', '#d8b860'][i % 3], .6), ri(S), ri(S), 1, 1); // (leaf litter)
     for (let i = 0; i < 8; i++) px(['#f0e070', '#ffffff', '#ff9ac0', '#d0a0ff'][i % 4], ri(S), ri(S));
   } else if (kind === 'forge') {
-    for (let i = 0; i < 700; i++) px(tone(base, .7, 1.35), ri(S), ri(S), 1 + ri(2), 1 + ri(2));
+    px(mix(base, '#4a4a54', .55), 0, 0, S, S); // (pq163: cooler basalt, so the fire's orange stands out against it)
+    for (let i = 0; i < 700; i++) px(tone(mix(base, '#4a4a54', .55), .7, 1.35), ri(S), ri(S), 1 + ri(2), 1 + ri(2));
     // basalt plates: dark seams, some of them glowing
     x.fillStyle = 'rgba(0,0,0,.45)';
     for (let i = 0; i < 6; i++) { let X = ri(S), Y = ri(S); for (let k = 0; k < 40; k++) { px('rgba(0,0,0,.5)', X, Y); X = (X + (r() < .5 ? 1 : 0) + S) % S; Y = (Y + (r() < .6 ? 1 : -1 + ri(2)) + S) % S; } }
@@ -240,6 +243,9 @@ export function dressRealm(g, d, R) {
       void tint;
     }
   }
+  // pq163: the second pass (pqart.js): paths, landmarks, layered walls, the land beyond, motion, the boss's light
+  let art = null; try { art = artRealm({ g, d, R, stat, glow, Sheet, own, keys, edgePoints, R0 }); } catch (e) { console.warn('[dungeons] art', e); art = null; }
+  if (art) { const op = R.onPhase; R.onPhase = (ph, P) => { art.phase(ph || 0); return op?.(ph, P); }; }
   PR.bake(stat);
   const gm = glow.mesh(own, true); if (gm) grp.add(gm);
   const sm = shafts.mesh(own, true); if (sm) grp.add(sm);
@@ -255,8 +261,10 @@ export function dressRealm(g, d, R) {
 
   // the mood: per room, eased
   const sky = R.sky, start = sky ? { ...sky } : null, fog0 = { near: R.fogNear, far: R.fogFar };
+  let tintM = {};
   const moodOf = (Rm) => {
     if (!Rm || !start) return null;
+    const am = art?.mood(Rm); if (am) { const ft = art.fogTint(Rm); if (!(ft && ft[3])) return am; if (tintM.am !== am || tintM.ft !== ft) tintM = { am, ft, m: { ...am, fog: mix(am.fog, ft[2], ft[3]), sun: mix(am.sun, ft[0], ft[3] * .6) } }; return tintM.m; } // (made once per phase)
     if (L.mood) { const m = L.mood[Rm.id] || L.mood[Rm.kind] || L.mood.quest; return m; }
     // lift: a quest whose rooms read too dark on a screen (the forge) gets more sky and sun light everywhere
     const t = (L.tint || {})[Rm.kind], lf = L.lift || 1, base = { ...start, sunI: (start.sunI || 1) * lf, hemiI: (start.hemiI || 1) * lf, near: fog0.near, far: fog0.far };
@@ -278,6 +286,7 @@ export function dressRealm(g, d, R) {
       }
       P.needsUpdate = true; pmat.opacity = .75 + .2 * Math.sin(t * 2.3);
       if (gm) gm.material.opacity = .85 + .15 * Math.sin(t * 1.7);
+      art?.update(dt, heroPos);
       // the room's mood
       if (!sky || !heroPos) return;
       const Rm = roomOfLY(LY, heroPos.x, heroPos.z); if (!Rm) return;
@@ -288,7 +297,7 @@ export function dressRealm(g, d, R) {
       sky.sun = '#' + cur.sun.getHexString(); sky.sky = '#' + cur.sky.getHexString(); sky.ground = '#' + cur.ground.getHexString(); sky.fog = '#' + cur.fog.getHexString();
       sky.sunI = cur.sunI; sky.hemiI = cur.hemiI; if (m.lamps != null) sky.lamps = m.lamps; R.fogNear = cur.near; R.fogFar = cur.far;
     },
-    dispose() { grp.removeFromParent(); grp.traverse((o) => { if (o.userData?.baked) o.geometry?.dispose(); }); for (const x of own) x.dispose?.(); for (const l of keys) { const i = R.lamps.indexOf(l); if (i >= 0) R.lamps.splice(i, 1); } if (sky && start) Object.assign(sky, start); },
+    dispose() { art?.dispose(); grp.removeFromParent(); grp.traverse((o) => { if (o.userData?.baked) o.geometry?.dispose(); }); for (const x of own) x.dispose?.(); for (const l of keys) { const i = R.lamps.indexOf(l); if (i >= 0) R.lamps.splice(i, 1); } if (sky && start) Object.assign(sky, start); },
   };
   return api;
 }
@@ -323,6 +332,9 @@ export function dressLobby(g, grp, L0) {
   const CY = (r0, r1, h, c, x, y, z, seg = 7) => tcyl(st, r0, r1, h, c, x, y + gy(x, z), z, seg);
   const BL = (r, c, x, y, z, det = 1) => ball(st, r, c, x, y + gy(x, z), z, det);
   const CO = (r, h, c, x, y, z, seg = 6) => cone(st, r, h, c, x, y + gy(x, z), z, seg);
+  // pq163: the monumental gate and the plaza that frays into the land (pqart.js) in place of the rings and the small gate below
+  let art = null; if (hasArtLobby(d.id)) try { art = artLobby({ g, d, TH, st, glow, Sheet, own, B, CY, BL, CO, gy, R0, grp }); } catch (e) { console.warn('[dungeons] lobby art', e); art = null; }
+  if (!art) {
   // the plaza: rings of flagstones round the circle (local (0, 4)), worn, some missing, grass between
   for (let ring = 0; ring < 5; ring++) {
     const rr = 3 + ring * 2.2, n = Math.round(TAU * rr / 1.45);
@@ -381,9 +393,10 @@ export function dressLobby(g, grp, L0) {
     if (d.id === 'rootbound') { if (R0() < .5) GROVE.fern(st, x, z + 0, rnd(.8, 1.2), TH, R0); else { CY(.03, .03, .3, '#4a7a2a', x, .15, z, 3); BL(.12, S.ground[i % 3] === '#5a8a3a' ? '#f0e070' : '#ff9ac0', x, .35, z, 0); } }
     else if (R0() < .6) B(rnd(.3, .7), rnd(.2, .5), rnd(.3, .7), S.ground[i % 3], x, .1, z).rotation.y = R0() * 3;
   }
-  st.traverse((o) => { o.castShadow = o.isMesh; });
+  }
+  st.traverse((o) => { o.castShadow = o.isMesh && (!art || o.castShadow !== false); }); // (pq163: the art's flat plaza flags keep theirs off)
   grp.add(st); PR.bake(st);
   const gm = glow.mesh(own, true); if (gm) grp.add(gm);
   let t = 0;
-  return { own, tick(dt) { t += dt; if (gm) gm.material.opacity = .8 + .2 * Math.sin(t * 3.1) * Math.sin(t * 1.7); }, dispose() { st.traverse((o) => { if (o.userData?.baked) o.geometry?.dispose(); }); for (const x of own) x.dispose?.(); } };
+  return { own, tick(dt) { t += dt; art?.tick(dt); if (gm) gm.material.opacity = .8 + .2 * Math.sin(t * 3.1) * Math.sin(t * 1.7); }, dispose() { art?.dispose(); st.traverse((o) => { if (o.userData?.baked) o.geometry?.dispose(); }); for (const x of own) x.dispose?.(); } };
 }
