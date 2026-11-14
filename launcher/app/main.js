@@ -35,6 +35,7 @@ const { SelfUpdater } = require('./lib/selfupdate');
 const { UpdateFlow } = require('./lib/updateflow');
 const { createAccessKeys } = require('./lib/stickykeys');
 const Shape = require('./lib/winshape');
+const { createLogFile, displayLines, gpuLines } = require('./lib/logfile');
 
 const pkg = require('./package.json');
 const LAUNCHER_VERSION = pkg.version;
@@ -46,6 +47,12 @@ const PLATFORM = env('SO_LAUNCHER_PLATFORM') || `${process.platform}-${process.a
 const STATE_DIR = path.join(app.getPath('userData'), 'launcher');
 const ICON = path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 const log = (...a) => { if (DEV || process.argv.includes('--verbose')) console.log('[launcher]', ...a); };
+// (1.7.6, Roy 13.11: "after the launcher runs an UPDATE it just QUITs by itself") launcher.log in the state folder: the
+// start, the displays and the GPU, the self-update steps, and one "QUIT <where>: <why>" line for every way the launcher
+// exits (lib/logfile.js). Only facts about the launcher and the machine; never account data.
+const flog = createLogFile({ dir: STATE_DIR });
+const flogBoth = (...a) => { log(...a); flog.write(...a); };
+flog.write(`START launcher ${LAUNCHER_VERSION} pid ${process.pid} ${PLATFORM} electron ${process.versions.electron} chrome ${process.versions.chrome}${app.isPackaged ? '' : ' (development run)'} exe ${process.execPath}`);
 
 // GPU (02.11, a friend's RTX 5070 Ti at ~70 FPS): on a laptop with two GPUs (Optimus / hybrid), run the GPU process on the
 // discrete one, as a game should; the page's WebGL powerPreference 'high-performance' alone is not enough on Windows, where
@@ -62,8 +69,9 @@ const GPU_FILE = path.join(STATE_DIR, 'gpu.json');
 const gpuPrefs = (() => { try { return { vsync: JSON.parse(fs.readFileSync(GPU_FILE, 'utf8')).vsync !== false }; } catch { return { vsync: true }; } })();
 const VSYNC_ON = gpuPrefs.vsync; // this run's (the switches below), whatever is chosen later
 if (!VSYNC_ON) { app.commandLine.appendSwitch('disable-gpu-vsync'); app.commandLine.appendSwitch('disable-frame-rate-limit'); }
+flog.write(`GPU switches: ${app.commandLine.hasSwitch('force_high_performance_gpu') ? 'force_high_performance_gpu' : 'default adapter'}, vsync ${VSYNC_ON ? 'on' : 'off (disable-gpu-vsync, disable-frame-rate-limit)'}`);
 
-if (!app.requestSingleInstanceLock()) { app.quit(); } else { start(); }
+if (!app.requestSingleInstanceLock()) { flog.quit('single-instance', 'another launcher is already running (it is brought forward)'); app.quit(); } else { start(); }
 
 function start() {
   let launcherWin = null, gameWin = null, mgr = null;
@@ -435,6 +443,9 @@ function start() {
         // no --devtools switch in a shipped launcher (anticheat.md): the game's developer tools exist only in a development run
         preload: path.join(__dirname, 'game-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
         webSecurity: true, spellcheck: false, devTools: DEV, autoplayPolicy: 'no-user-gesture-required',
+        // (1.7.6, low FPS reports) the game is never slowed down by Chromium's background throttling (timers and frames of a
+        // window it thinks is hidden or covered, e.g. behind the minimized launcher or an overlay)
+        backgroundThrottling: false,
       },
     });
     const gw = gameWin;
@@ -445,6 +456,7 @@ function start() {
     gw.setMenuBarVisibility(false);
     let shown = false;
     gw.once('ready-to-show', () => { shown = true; if (!env('SO_LAUNCHER_GAME_NOMAX')) gw.maximize(); gw.show(); gw.focus(); });
+    gw.once('show', () => { try { const d = screen.getDisplayMatching(gw.getBounds()); flog.write(`game window (${gameMode}) on ${displayLines([d], screen.getPrimaryDisplay().id)[0]}`); } catch {} });
     gw.webContents.on('before-input-event', (e, input) => {
       if (input.type !== 'keyDown') return;
       if (input.key === 'F11' || (input.key === 'Enter' && input.alt && !input.control && !input.shift)) { e.preventDefault(); gw.setFullScreen(!gw.isFullScreen()); }
@@ -495,7 +507,7 @@ function start() {
       if (launcherWin && !launcherWin.isDestroyed()) { if (launcherWin.isMinimized()) launcherWin.restore(); launcherWin.show(); }
       if (applyRelease) { const r = applyRelease; applyRelease = null; r(); }
       // V-Sync changed in the game: the switches need a fresh process; restart the launcher now (nothing else running)
-      else if (gpuPrefs.vsync !== VSYNC_ON && !jobAbort && !quitting) { log('vsync', gpuPrefs.vsync, '-> restarting the launcher'); quitting = true; app.relaunch(); app.exit(0); }
+      else if (gpuPrefs.vsync !== VSYNC_ON && !jobAbort && !quitting) { log('vsync', gpuPrefs.vsync, '-> restarting the launcher'); flog.quit('vsync-restart', `V-Sync changed to ${gpuPrefs.vsync ? 'on' : 'off'}: restarting the launcher (app.relaunch)`); quitting = true; app.relaunch(); app.exit(0); }
     });
     watchHercules(st.installDir, marker, gameMode);
     if (gameMode === 'online') watchPrograms(gw);
@@ -585,6 +597,7 @@ function start() {
   const updateAvailable = () => !!(manifest && model.install.status === 'ready' && model.remote.state === 'ok' && manifest.serial > (model.install.serial || 0));
   // Does the release carry a newer launcher this one can become here? (the page shows UPDATE for that too; the launcher
   // step then runs inside the job, alone when the game itself has nothing new: launcher-only, or too old for the release)
+  const launcherFailed = () => !!(model.launcher.error || model.launcher.result === 'failed');
   const launcherUpdateAvailable = () => !!(launcherInfo && cmpSemver(LAUNCHER_VERSION, launcherInfo.latest) < 0 && model.launcher.self && model.launcher.self.ok);
 
   // decide what happens after a check. Nothing is downloaded here unless the player turned on "update automatically"
@@ -653,15 +666,17 @@ function start() {
       }
       if (r.restarting) {
         // the new launcher comes up by itself (the setup's /RELAUNCH, or the script); this one goes now, the job stays 'restarting'
+        // (1.7.6: only now that the hand-over has really started, lib/selfupdate.js handover; SU_SPAWN keeps it open below)
         restarting = true; jobAbort = null;
         log('self-update: quitting for the new launcher', r.launcher.to);
+        flog.quit('self-update', `handed over to the ${r.launcher.type === 'setup' ? 'setup' : 'update script'} (${r.launcher.kind}${r.launcher.pid ? ', pid ' + r.launcher.pid : ''}) to become launcher ${r.launcher.to}`);
         setTimeout(() => { quitting = true; app.quit(); }, env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN') ? 1500 : 300);
         return { ok: true, restarting: true };
       }
       set({ job: null });
     } catch (e) {
       const step = e.step || 'game';
-      log('job failed', kind, step, e.code, e.message);
+      flogBoth('job failed', kind, step, e.code || '', e.message);
       if (step === 'launcher') {
         // the game and HERCULES parts (if any) are in place; the launcher's own failure goes to the banner, as before
         await mgr.writeState({ selfUpdate: null }).catch(() => {});
@@ -704,6 +719,7 @@ function start() {
     if (rec && rec.to) {
       const res = await selfUpdater.lastResult();
       const fresh = Date.now() - Date.parse(rec.at || 0) < 24 * 3600 * 1000;
+      flog.write(`self-update before this start: ${rec.from} -> ${rec.to} (${rec.kind}), result file '${res || ''}', now ${LAUNCHER_VERSION}`);
       if (cmpSemver(LAUNCHER_VERSION, rec.to) >= 0) set({ launcher: { ...model.launcher, result: 'updated' } });
       else if (fresh) set({ launcher: { ...model.launcher, result: 'failed', error: 'SU_NOT_APPLIED', detail: res } });
       await mgr.writeState({ selfUpdate: null });
@@ -831,7 +847,9 @@ function start() {
       case 'primary': {
         const s = model.install.status;
         // UPDATE (the game, HERCULES and the launcher in one job), UPDATE for the launcher alone, else CAMPAIGN
-        if (s === 'ready') return updateAvailable() ? runJob('update') : launcherUpdateAvailable() ? runJob('launcher') : launchGame('campaign');
+        // (1.7.6) after a launcher update that failed (this run, or the one before this start) the button is CAMPAIGN again:
+        // the game still plays with this launcher; the banner's Try again runs the launcher update
+        if (s === 'ready') return updateAvailable() ? runJob('update') : launcherUpdateAvailable() && !launcherFailed() ? runJob('launcher') : launchGame('campaign');
         if (!manifest && launcherUpdateAvailable()) return runJob('launcher'); // too old for the release: the launcher first
         if (s === 'damaged') return runJob('repair');
         if (s === 'partial') return runJob('install');
@@ -952,12 +970,20 @@ function start() {
   app.on('activate', () => { if (!launcherWin && !gameWin) createLauncherWindow(); }); // macOS: click on the Dock icon
   app.on('web-contents-created', (_e, contents) => { contents.on('will-attach-webview', (e) => e.preventDefault()); });
 
+  // (1.7.6, the low-FPS reports) the displays with their refresh rate, and the GPU Chromium uses, into launcher.log
+  function logMachine() {
+    try { const prim = screen.getPrimaryDisplay().id; for (const l of displayLines(screen.getAllDisplays(), prim)) flog.write(l); } catch (e) { flog.write('displays:', e); }
+    try { flog.write('GPU features:', app.getGPUFeatureStatus()); } catch (e) { flog.write('GPU features:', e); }
+    app.getGPUInfo('basic').then((i) => { for (const l of gpuLines(i)) flog.write(l); }, (e) => flog.write('GPU info:', e));
+  }
+
   app.whenReady().then(async () => {
     // no menu bar on Windows; on macOS the standard app/edit/window menus (Cmd+Q, Cmd+H, copy/paste) stay available
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
     const allowed = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write']);
     session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(allowed.has(perm)));
     session.defaultSession.setPermissionCheckHandler((_wc, perm) => allowed.has(perm));
+    logMachine();
     model.defaultDir = env('SO_LAUNCHER_DEFAULT_DIR') || defaultInstallDir({ platform: process.platform, env: process.env, home: app.getPath('home') });
     mgr = new GameManager({
       cfg, fetch: net.fetch.bind(net), stateDir: STATE_DIR, publicKey: trust.manifestPublicKey || null,
@@ -971,12 +997,12 @@ function start() {
     scanner = new HerculesScan({ platform: process.platform, log: (...a) => log(...a) });
     selfUpdater = new SelfUpdater({
       cfg, fetch: net.fetch.bind(net), stateDir: STATE_DIR, platform: PLATFORM, version: LAUNCHER_VERSION,
-      execPath: process.execPath, isPackaged: app.isPackaged, log: (...a) => log(...a),
+      execPath: process.execPath, isPackaged: app.isPackaged, log: (...a) => flogBoth(...a),
       protect: () => [model.install.dir], // never move a folder that holds the installed game
       // test runs only (a development run against the mock release server): which kind of installation to act as, and
       // the hand-over recorded to a file instead of started (the launcher still quits)
       ...(env('SO_LAUNCHER_TEST_BASE') && env('SO_LAUNCHER_TEST_INSTALL') ? { install: JSON.parse(env('SO_LAUNCHER_TEST_INSTALL')) } : {}),
-      ...(env('SO_LAUNCHER_TEST_BASE') && env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN') ? { spawn: (file, args, options) => { fs.writeFileSync(env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN'), JSON.stringify({ file, args, options })); return null; } } : {}),
+      ...(env('SO_LAUNCHER_TEST_BASE') && env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN') ? { spawn: (file, args, options) => { const f = env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN'); fs.writeFileSync(/powershell/i.test(file) && args.includes('-SetupPid') ? f.replace(/(\.json)?$/, '-watch.json') : f, JSON.stringify({ file, args, options })); return null; } } : {}),
     });
     flow = new UpdateFlow({ mgr, herc, selfUpdater, launcherVersion: LAUNCHER_VERSION, log: (...a) => log(...a) });
     accessKeys = createAccessKeys({
@@ -996,9 +1022,11 @@ function start() {
     launcherWin.webContents.once('did-finish-load', () => { push(); startup().catch((e) => { log('startup', e); set({ phase: 'error', notice: { kind: 'error', code: 'ERROR' } }); }); });
   });
 
-  app.on('window-all-closed', () => { quitting = true; app.quit(); });
+  app.on('window-all-closed', () => { flog.quit('window-all-closed', 'every launcher window was closed (EXIT or the window\'s close)'); quitting = true; app.quit(); });
   // the accessibility hotkeys back before the process goes (also after an uncaught error); a hard kill is undone at
   // the next start (accessKeys.recover)
-  app.on('will-quit', () => { if (accessKeys) accessKeys.restoreSync('quit'); if (scanner) scanner.stop(); });
-  process.on('exit', () => { if (accessKeys) accessKeys.restoreSync('exit'); });
+  app.on('will-quit', () => { flog.quit('will-quit', 'no reason recorded (the system or another part asked the app to quit)'); if (accessKeys) accessKeys.restoreSync('quit'); if (scanner) scanner.stop(); });
+  process.on('exit', (code) => { flog.write(`EXIT code ${code}`); if (accessKeys) accessKeys.restoreSync('exit'); });
+  // a crashed GPU or helper process (the game's frame rate dies with the GPU process): one line each
+  app.on('child-process-gone', (_e, d) => flog.write(`child process gone: ${d.type}${d.name ? ' ' + d.name : ''} ${d.reason} (exit ${d.exitCode})`));
 }

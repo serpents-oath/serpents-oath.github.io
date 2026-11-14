@@ -6,7 +6,15 @@
      .onGUIInit      SplashWin::Show "Installing<ellipsis>"   hides the setup's own window and shows the splash
      end of Install  SplashWin::Done "Ready! ..."              bar to 100%, that text, no longer topmost
    The splash closes itself (a short fade) when the setup's window goes away (the plugin's GUI-unload callback).
-   Silent runs never reach .onGUIInit, so they never show it.
+   Silent runs never reach .onGUIInit, so they never show it there.
+
+   Launcher 1.7.6 (Roy 13.11: the launcher's self-update closed the launcher and nothing came back): the silent
+   self-update (/S /RELAUNCH) shows it too, "standalone": a silent setup has no window of its own (hwndParent NULL), so
+     install section  SplashWin::Show "Updating<ellipsis>"   the splash alone (nothing to hide, nothing to follow)
+                      SplashWin::Progress "NN"              the setup's own milestones (the bar also creeps on between them)
+                      SplashWin::Done "..."                 as above
+   and it closes when the setup ends (the plugin's unload callback). Closing it by hand is ignored there: the update
+   must not be cut off half way (it can be minimized).
 
    - per-pixel alpha: a WS_EX_LAYERED window filled with UpdateLayeredWindow from a premultiplied 32-bit DIB;
    - its own thread and message loop, so the splash keeps animating whatever the setup's threads are doing;
@@ -58,6 +66,7 @@ static HANDLE g_thread, g_ready;
 static CRITICAL_SECTION g_cs;
 static WCHAR g_status[256];
 static volatile LONG g_done, g_closing;
+static int g_standalone; /* a silent setup: no setup window to hide or follow (1.7.6) */
 
 static Layout L;
 static Canvas g_base, g_frame;
@@ -85,6 +94,7 @@ static void paint(void) {
 }
 
 static void poll_progress(void) {
+  if (g_standalone) return; /* (FindWindowEx with no parent would search the whole desktop) */
   if (!g_prog || !IsWindow(g_prog)) {
     HWND inner = FindWindowExW(g_parent, NULL, L"#32770", NULL);
     g_prog = inner ? GetDlgItem(inner, 1004) : NULL;
@@ -111,8 +121,8 @@ static void hide_parent(void) {
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
   switch (m) {
   case WM_TIMER: {
-    if (!g_closing && !IsWindow(g_parent)) g_closing = 1;
-    if (!g_closing && g_parent) hide_parent();
+    if (!g_standalone && !g_closing && !IsWindow(g_parent)) g_closing = 1;
+    if (!g_standalone && !g_closing && g_parent) hide_parent();
     if (g_closing) {
       g_alpha -= 40;
       if (g_alpha <= 0) { DestroyWindow(h); return 0; }
@@ -127,7 +137,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
          app.asar) is unpacked: once the install has started, the bar also creeps on by itself (towards 90%, ever
          slower), and the real progress takes over whenever it is ahead; never while the setup asks something (its
          window is disabled under the question box) */
-      if ((g_target > 0 || g_creep > 0) && IsWindowEnabled(g_parent)) {
+      if ((g_target > 0 || g_creep > 0) && (g_standalone || IsWindowEnabled(g_parent))) {
         g_creep += (0.9 - g_creep) * (16.0 / 6000.0);
         if (g_creep > g_target) g_target = g_creep;
       }
@@ -156,7 +166,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
   case WM_CLOSE: {
     /* Alt+F4 / taskbar close: the setup's own window decides, exactly as with the wizard */
     DWORD_PTR r;
-    if (g_closing) return 0;
+    if (g_closing || g_standalone) return 0;
     if (IsWindow(g_parent) && SendMessageTimeoutW(g_parent, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 3000, &r)) {
       PostMessageW(g_parent, WM_CLOSE, 0, 0);
       return 0;
@@ -212,7 +222,7 @@ static DWORD WINAPI splash_thread(LPVOID arg) {
   wc.hIconSm = (HICON)LoadImageW(exe, MAKEINTRESOURCEW(103), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
   wc.lpszClassName = L"SerpentsOathSetupSplash";
   RegisterClassExW(&wc);
-  WCHAR title[256] = L"Setup";
+  WCHAR title[256] = L"The Serpent's Oath";
   if (g_parent) GetWindowTextW(g_parent, title, 256);
   g_wnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_APPWINDOW, wc.lpszClassName, title,
                           WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, g_pos.x, g_pos.y, L.w, L.h, NULL, NULL, g_inst, NULL);
@@ -269,6 +279,7 @@ PLUGINFN(Show) {
   lstrcpynW(g_status, s, 256);
   LeaveCriticalSection(&g_cs);
   g_parent = hwndParent;
+  g_standalone = hwndParent == NULL || !IsWindow(hwndParent);
   g_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
   g_thread = CreateThread(NULL, 0, splash_thread, NULL, 0, NULL);
   if (!g_thread) return;
@@ -294,6 +305,20 @@ PLUGINFN(Done) {
   LeaveCriticalSection(&g_cs);
   InterlockedExchange(&g_done, 1);
   if (g_wnd) PostMessageW(g_wnd, WM_SPLASH_DONE, 0, 0);
+}
+
+/* SplashWin::Progress "NN": the bar at least at NN% (0-100); standalone (silent) runs report their milestones here */
+PLUGINFN(Progress) {
+  (void)hwndParent; (void)string_size; (void)variables;
+  WCHAR s[32];
+  popstr(stacktop, s, 32);
+  keep_loaded(extra);
+  int v = _wtoi(s);
+  if (v < 0) v = 0;
+  if (v > 100) v = 100;
+  double t = v / 100.0;
+  if (t > g_target) g_target = t;
+  if (t > 0 && g_creep < t) g_creep = t;
 }
 
 /* SplashWin::Close: fade out now (otherwise it goes when the setup's window does) */

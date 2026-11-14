@@ -21,7 +21,11 @@ const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -- ' + detail : ''}`); };
 const shot = async (page, name) => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, name + '.png') }); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const pkg = JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8'));
+// the checks below speak of launcher 1.4.0 updating to 1.5.0: this run's launcher says it is 1.4.0 (put back on exit)
+const PKG = path.join(APP, 'package.json'), pkgBefore = fs.readFileSync(PKG);
+fs.writeFileSync(PKG, JSON.stringify({ ...JSON.parse(pkgBefore), version: '1.4.0' }, null, 2) + '\n');
+process.on('exit', () => fs.writeFileSync(PKG, pkgBefore));
+const pkg = JSON.parse(fs.readFileSync(PKG, 'utf8'));
 
 const keys = await testKeys();
 const TRUST = path.join(APP, 'trust.json'), trustBefore = fs.existsSync(TRUST) ? fs.readFileSync(TRUST) : null;
@@ -114,9 +118,15 @@ await page.click('#primary');
 await waitFor(async () => (await banner(page)).state === 'error', { timeout: 60000, what: 'verification error' });
 b = await banner(page); u = await ui(page);
 check('a corrupted download fails its SHA-256 check: the banner says so and offers Try again + the website download', /security check/.test(b.text) && b.bad && b.buttons.some((x) => x.a === 'launcher-site') && b.buttons.some((x) => x.a === 'launcher-update'), JSON.stringify(b));
-check('nothing was handed over, the launcher keeps running, no restart record, the game still installed and UPDATE still offered', !fs.existsSync(spawnFile) && app.process().exitCode == null && !state().selfUpdate && marker()?.round === 34 && u.primary === 'UPDATE', `${u.primary}`);
+// (1.7.6, Roy 13.11) after a failed launcher update the game is still playable: CAMPAIGN is the main button again and
+// BETA ONLINE stays enabled; the banner's Try again runs the launcher update
+check('nothing was handed over, the launcher keeps running, no restart record, the game still installed; CAMPAIGN and BETA ONLINE stay enabled (1.7.6)', !fs.existsSync(spawnFile) && app.process().exitCode == null && !state().selfUpdate && marker()?.round === 34 && u.primary === 'CAMPAIGN' && !u.disabled && !(await page.evaluate(() => document.querySelector('#online').disabled)) && /keep playing/.test(b.text), `${u.primary} / ${b.text}`);
 await shot(page, 'su-3-verify-failed');
 server.faults.delete('/releases/download/v34b/SerpentsOath-Setup.exe');
+// a fresh start (the failure above belongs to that run): UPDATE again
+await app.close();
+({ app, page } = await launch({ server, userData: ud, defaultDir, env }));
+await waitFor(async () => (await ui(page)).kind === 'update', { what: 'UPDATE for the launcher again' });
 
 // ---------- 4. the real thing, with the game open: the download runs, the hand-over waits for the game to close, then the restart ----------
 await page.click('#st-acts [data-a=campaign]');
@@ -126,6 +136,9 @@ b = await banner(page);
 check('while the game is open the banner says to close the game (no button); UPDATE still there', /Close the game/.test(b.text) && b.buttons.length === 0 && (await ui(page)).primary === 'UPDATE', JSON.stringify(b));
 server.faults.set('/releases/download/v34b/SerpentsOath-Setup.exe', { slowChunk: 128 * 1024, slowMs: 120 });
 server.log.length = 0;
+// (a launch still in progress ignores the press: this test game has no HERCULES runtime, so the launch counts as
+// started only after its 20 s handshake wait)
+await waitFor(() => app.evaluate(() => !globalThis.__soTest.model().launch.busy), { timeout: 60000, what: 'the launch to finish' });
 await page.click('#primary');
 let midShot = false, closedAt = null;
 const w4 = await watchUntilQuit(app, page, {
@@ -148,6 +161,10 @@ check('the handed-over file is exactly the release\'s setup (SHA-256)', dlFile &
 check('the launcher quit by itself after the hand-over', w4.quit);
 const st = state();
 check('the update is recorded for the next start (from 1.4.0 to 1.5.0)', st.selfUpdate && st.selfUpdate.from === '1.4.0' && st.selfUpdate.to === '1.5.0' && st.selfUpdate.kind === 'win-setup', JSON.stringify(st.selfUpdate));
+const watchRec = (() => { try { return JSON.parse(fs.readFileSync(spawnFile.replace(/\.json$/, '-watch.json'), 'utf8')); } catch { return null; } })();
+check('(1.7.6) the setup\'s watch script was started beside it, hidden and detached, told the setup\'s pid', watchRec && /powershell\.exe$/i.test(watchRec.file) && watchRec.args.includes('-SetupPid') && /setup-watch\.ps1$/.test(watchRec.args[watchRec.args.indexOf('-File') + 1]) && watchRec.options.detached, JSON.stringify(watchRec));
+const flogText = (() => { try { return fs.readFileSync(path.join(ud, 'launcher', 'launcher.log'), 'utf8'); } catch { return ''; } })();
+check('(1.7.6) launcher.log: the start, the displays with their refresh rate, the GPU, and "QUIT self-update: ..." as the way it went', /START launcher 1\.4\.0/.test(flogText) && /DISPLAY \d+ \(primary\): \d+x\d+ @[\d.]+x [\d.?]+Hz/.test(flogText) && /GPU (0|info|:)/.test(flogText) && /QUIT self-update: handed over to the setup \(win-setup\) to become launcher 1\.5\.0/.test(flogText), flogText.split('\n').filter((l) => /QUIT|DISPLAY|GPU/.test(l)).join(' | '));
 server.faults.delete('/releases/download/v34b/SerpentsOath-Setup.exe');
 
 // ---------- 5. the next start: the update did not take (this is still 1.4.0): said so, Try again + website; it is not retried by itself ----------
@@ -156,6 +173,8 @@ await waitFor(async () => { const x = await banner(page); return x.state === 'er
 b = await banner(page);
 check('a start after an update that did not take says so (the launcher was kept) and offers Try again + website', /did not finish/.test(b.text) && b.buttons.some((x) => x.a === 'launcher-update') && b.buttons.some((x) => x.a === 'launcher-site'), JSON.stringify(b));
 check('the record is cleared', !state().selfUpdate);
+u = await ui(page);
+check('(1.7.6) the game is still playable: CAMPAIGN, BETA ONLINE enabled, the banner says so', u.primary === 'CAMPAIGN' && !u.disabled && !(await page.evaluate(() => document.querySelector('#online').disabled)) && /keep playing/.test(b.text), `${u.primary} / ${b.text}`);
 await shot(page, 'su-5-not-applied');
 await app.close();
 // a start after an update that worked (the record says "to 1.4.0", this launcher is 1.4.0): "updated", no update banner

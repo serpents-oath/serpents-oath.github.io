@@ -506,6 +506,7 @@ Object.assign(window.SO_TEXT.en, {
   e_SU_GAME_INSIDE: 'The game is installed inside the launcher\'s folder, so the launcher cannot replace itself. Get the new launcher from the website.',
   e_SU_BAD_PACKAGE: 'The downloaded launcher was not complete, so nothing was changed. Try again, or get it from the website.',
   e_SU_SPAWN: 'The update could not be started. Your current launcher still works; you can get the new one from the website.',
+  b_su_play_on: 'You can keep playing: CAMPAIGN and BETA ONLINE work with this launcher.', // (1.7.6) after a failed launcher update
 });
 Object.assign(window.SO_TEXT.he, {
   e_SU_HASH_MISMATCH: 'המשגר שהורד לא עבר את בדיקת האבטחה (SHA-256), ולכן לא הותקן. המשגר הנוכחי ממשיך לעבוד.',
@@ -527,6 +528,7 @@ Object.assign(window.SO_TEXT.he, {
   e_SU_GAME_INSIDE: 'המשחק מותקן בתוך התיקייה של המשגר, ולכן המשגר לא יכול להחליף את עצמו. אפשר להוריד את המשגר החדש מהאתר.',
   e_SU_BAD_PACKAGE: 'המשגר שהורד לא היה שלם, ולכן שום דבר לא שונה. נסו שוב, או הורידו אותו מהאתר.',
   e_SU_SPAWN: 'לא ניתן היה להתחיל את העדכון. המשגר הנוכחי ממשיך לעבוד; אפשר להוריד את החדש מהאתר.',
+  b_su_play_on: 'אפשר להמשיך לשחק: CAMPAIGN ו-BETA ONLINE עובדים גם עם המשגר הזה.', // (1.7.6) after a failed launcher update
 });
 Object.assign(window.SO_TEXT.es, {
   e_SU_HASH_MISMATCH: 'El lanzador descargado no superó la comprobación de seguridad (SHA-256), así que no se instaló. Tu lanzador actual sigue funcionando.',
@@ -548,6 +550,7 @@ Object.assign(window.SO_TEXT.es, {
   e_SU_GAME_INSIDE: 'El juego está instalado dentro de la carpeta del lanzador, así que el lanzador no puede reemplazarse. Descarga el nuevo lanzador de la web.',
   e_SU_BAD_PACKAGE: 'El lanzador descargado no estaba completo, así que no se cambió nada. Reinténtalo o descárgalo de la web.',
   e_SU_SPAWN: 'No se pudo iniciar la actualización. Tu lanzador actual sigue funcionando; puedes descargar el nuevo de la web.',
+  b_su_play_on: 'Puedes seguir jugando: CAMPAIGN y BETA ONLINE funcionan con este lanzador.', // (1.7.6) after a failed launcher update
 });
 
 // (Roy 2.11) the main screen's tiles: UPDATES on top; the forum, the wiki, pictures from the game and HERCULES under it.
