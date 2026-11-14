@@ -96,6 +96,7 @@ export function infoWindow(g, view, act) {
     <div class="dg-tags"><span class="dg-tag lv">${esc(tf(DX.levels, d.lv))}</span><span class="dg-tag">${esc(tf(DX.recParty, { n: d.recParty }))}</span><span class="dg-tag">${esc(tf(DX.cap, { cap: DG.cap }))}</span><span class="dg-tag">${esc(t(DX.difficulty))} ${'◆'.repeat(d.difficulty)}${'◇'.repeat(5 - d.difficulty)}</span></div>
     <p class="dg-blurb">${esc(tf(DX.bossIs, { boss: t(d.boss) }))} — ${esc(t(d.title))}</p>
     ${d.warn?.length ? `<h3>${esc(t(DX.warnings))}</h3><ul>${d.warn.map((w) => `<li>${esc(t(w))}</li>`).join('')}</ul>` : ''}
+    ${d.pqx?.invert ? `<label class="dg-blurb"><input type="checkbox" data-a="noinv"${noInvert() ? ' checked' : ''}> ${esc(t(NOINVERT_TX))}</label>` : ''}
     <p class="dg-blurb">${esc(d.loot?.gear ? tf(DX.rewardsLoot, { a: d.loot.gear.lvl[0], b: d.loot.gear.lvl[1] }) : tf(DX.rewards, { lv: d.reward?.gearLv ?? '' }))}</p>
     </div>
     <div class="dg-col dg-right">
@@ -107,6 +108,9 @@ export function infoWindow(g, view, act) {
     <h3>${esc(t(DX.others))}</h3><div class="dg-others">${others}</div>
     </div>`;
   const note = W.body.querySelector('.dg-note'), btn = W.body.querySelector('[data-a=enter]');
+  W.body.querySelector('[data-a=noinv]')?.addEventListener('change', (e) => {
+    try { e.target.checked ? localStorage.setItem(NOINVERT_KEY, '1') : localStorage.removeItem(NOINVERT_KEY); } catch {}
+  });
   btn?.addEventListener('click', async () => {
     if (btn.disabled) return; btn.disabled = true; note.className = 'dg-note ok'; note.textContent = t(DX.opening);
     let r; try { r = await act('enter'); } catch (e) { r = { ok: false, code: e?.code || 'SERVICE' }; }
@@ -185,3 +189,10 @@ export function nameOf(id) {
   const r = ITEMS[id] || WEAPONS[id] || GEAR[id] || (() => { try { return forgedWeapon(id) || itemOf(id); } catch { return null; } })();
   return r?.name ? t(r.name) : String(id);
 }
+
+// the accessibility switch of the dungeons whose steps can reverse (d.pqx.invert): a visual signal only
+export const NOINVERT_KEY = 'so.pq.noinvert';
+const NOINVERT_TX = { he: "נגישות: בלי היפוך צעדים (רק אות חזותי)", en: "Accessibility: no reversed steps (a visual signal only)", es: "Accesibilidad: sin pasos invertidos (solo una señal visual)" };
+export const noInvert = () => {
+  try { return localStorage.getItem(NOINVERT_KEY) === '1'; } catch { return false; }
+};

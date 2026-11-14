@@ -1,6 +1,8 @@
 // BETA ONLINE: PARTY DUNGEONS, every line the player reads (he, en, es). Pure (no DOM): tests/dungeons_rules.mjs checks that
 // every entry refusal has its line in all three languages and that a refusal names the member.
 // The Hebrew speaks without a gender (infinitives, plural), as the online UI does.
+import { CONTENT } from './content.js';
+
 const L = (he, en, es) => ({ he, en, es });
 export const fill = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v[k] ?? ''));
 
@@ -164,6 +166,7 @@ export const ROOM = {
   s_throne: L('הכס השבור', 'The Broken Throne', 'El Trono Roto'),
   s_hoard: L('אוצר הכוכבים', 'The Star Hoard', 'El Tesoro Estelar'),
 };
+for (let c of Object.values(CONTENT)) Object.assign(ROOM, c.rooms || {});
 export const say = (o, lang = 'en') => (o ? o[lang] ?? o.en ?? '' : '');
 // a refusal as she reads it: the code's line with the member's name and the dungeon's levels
 export function entryLine(code, r = {}, d = null, lang = 'en', npc = '') {
