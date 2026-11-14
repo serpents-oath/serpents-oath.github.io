@@ -2,14 +2,14 @@
 // All of them stand on the terrain (pos.y is the ground), respect deep water and cliffs, and bump into trees.
 import * as THREE from './three.module.min.js';
 import { SHOTS, shotReach, capReach } from './projectiles.js';
-import { FAST_RUN, BASE_SPEED, fastRun, SPRINT_CAMPAIGN } from './runblend.js';
+import { FAST_RUN, BASE_SPEED, fastRun, SPRINT_CAMPAIGN, AUTO_RUN, autoRunK } from './runblend.js';
 import { newAttackInstance, VSTOP } from './combatcore.js'; import { FAMILY, POISE, SKILL_POISE, poiseHit, stunFactor } from './impact.js'; // combat93: the attack instance (hit dedupe) and the visual hit-stop
 import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, setDress, makeStoneGuardA, animateStoneGuard } from './models.js';
 import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon, FISTS } from './weapons.js';
 import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
-import { ATK_SLOW, paceOf, ATK_WALK_MELEE, ATK_WALK_RANGED, comboPad } from './catalog.js'; // v31 T5: normal attacks 30% slower
+import { ATK_SLOW, paceOf, ATK_WALK_MELEE, ATK_WALK_RANGED, blowGap, loopTiming } from './catalog.js'; // v31 T5: normal attacks 30% slower
 import { pxRig } from './render.js';
 import { bindStyles } from './attackdefs.js'; // combat81: the attacks as data (read-only view of STYLE: models.js BODY_SWING, tests)
 import { batchRig } from './rigbatch.js';
@@ -27,8 +27,9 @@ import { markPass } from './mobmarks.js'; // Roy 3.11: the monsters a kill / hun
 import { KB, configFor, decide as kbDecide, speedFor as kbSpeed, count as kbCount } from './knockback.js'; // Maple-style monster knockback (Roy 08.11): the threshold rules, one pure module
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 import { boostType } from './monstersize.js'; // Roy 09.11 (lvl51): monsters 10% bigger
+import { phaseOf, FACE, MASTERY, rollCost, turnRate, jobOfStyle, motionOf, ATK_QUEUE, canCancel } from './attackfeel.js'; // the attack's feel: phases, turning, the press queue
 import { CAVE } from './aggression.js'; // Roy 09.11 (lvl51): caves a little more aggressive
-import { lungeDist, softLock, SWING } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
+import { lungeDist, softLock } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
 import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by job; mana regen has a small share of the pool
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -50,6 +51,7 @@ const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' }); // a monster's 
 // (Player.immuneFx) and a shot that reaches her goes up in a pale poof (projectiles.js)
 export const HIT_IFRAMES = 1.5;
 export const HURT_GRACE = HIT_IFRAMES;
+const DRINK_TIME = .575 / 1.5; // a potion is drunk 1.5x faster
 // round 33 (Roy): three yellows for a plain damage number, by how its blow compares with what it should be (1 = her hit as
 // expected): 0 the light one, 1 a touch above (the top of the roll), 2 well above (a bonus: marked, an execute, an open back...)
 export const dmgTone = (r) => (r >= 1.15 ? 2 : r >= 1.03 ? 1 : 0);
@@ -91,6 +93,7 @@ const angDiff = (a, b) => { let d = Math.abs(a - b) % (Math.PI * 2); return d > 
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
 const LOUD = 1.3; // her swings and the blows they land ring 30% louder (Roy, round 15; skills.js does the same for skills)
 const NO_SHIELD = .85 * .4; // a guard with no shield (a parry on the haft or the blades) stops 60% less than a shield's (Roy)
+const BASH_RANGE = 1.1; // the wand's close bash: a foe this near (past its radius)
 const SKILL_WALK = 1; // she walks through any skill (round 31, Roy: at her full pace; the cyclone sets its own, skill.move)
 // what a struck foe is made of (picks the impact layer); anything else is flesh, a statue is stone
 const MAT_OF = { skeleton: 'bone', stoneSoldier: 'stone', crab: 'shell', scorpion: 'shell', shade: 'spirit', lostsoul: 'spirit' };
@@ -187,38 +190,25 @@ export class Actor {
 // heavy: the charged strike (its damage is times chargeMul); arc: the style's usual half-angle; combos and mul (a move's total) are derived.
 const hit = (at, m, x = {}) => [at, m, x];
 export const STYLE = {
-  // sword and shield: slash, backhand, then a shield bash that opens the guard and a stab through it
-  blade: { block: .85, step: .35, arc: 1.15, steps: [
-    { dur: .25, h: [hit(.3, 1)], sfx: 'swing', pose: 0 },
-    { dur: .25, h: [hit(.3, 1.05)], sfx: 'swing', pose: 1 },
-    { dur: .5, h: [hit(.28, .55, { snd: 'bash', stagger: .5, knock: .7, arc: 1.3 }), hit(.6, 1.35, { heavy: true, knock: 1.5, reach: .3 })], sfx: 'swing3', pose: 2, move: 'bash', step: .55 },
-  ], heavy: { dur: .44, h: [hit(.45, 1, { arc: 1.3 })], sfx: 'swing3', pose: 2, step: .55 } },
-  // great weapons: a diagonal cut, the reverse sweep back, then an overhead slam that cracks the ground
-  twohand: { block: .55, step: .35, arc: 1.45, steps: [
-    { dur: .42, h: [hit(.42, 1.25, { heavy: true })], sfx: 'heavy_swing', pose: 0 },
-    { dur: .42, h: [hit(.42, 1.25, { heavy: true })], sfx: 'heavy_swing', pose: 1 },
-    { dur: .62, h: [hit(.52, 2.1, { heavy: true, arc: 1.75, knock: 1.6, reach: .3, slam: 1.8 })], sfx: 'heavy_swing', pose: 2, step: .45 },
-  ], heavy: { dur: .62, h: [hit(.5, 1, { arc: 1.7, slam: 2.2 })], sfx: 'heavy_swing', pose: 2, step: .5 } },
-  // two-handed spear: a thrust, a flat sweep right to left, then a full turn with the shaft out that sweeps all around her
-  polearm: { block: .55, step: .4, arc: .55, steps: [
-    { dur: .3, h: [hit(.38, 1)], sfx: 'spear_thrust', pose: 0 },
-    { dur: .3, h: [hit(.38, 1.05)], sfx: 'swing', pose: 1, fx: 0, ss: 2 }, // a sweep (models.js): the polearm's swing whoosh (ss), its trail runs right to left
-    { dur: .6, h: [hit(.5, 1.5, { heavy: true, arc: Math.PI, knock: 1.5, reach: .2 })], sfx: 'swing3', pose: 2, move: 'spin', step: .5 },
-  ], heavy: { dur: .46, h: [hit(.45, 1, { arc: 1.65 })], sfx: 'swing3', pose: 2, step: .55 } },
-  // hoplite spear and shield: overhand thrust, underhand thrust, then a long stepping lunge
-  spear: { block: .8, step: .4, arc: .6, steps: [
-    { dur: .26, h: [hit(.4, 1)], sfx: 'spear_thrust', pose: 0 },
-    { dur: .26, h: [hit(.4, 1)], sfx: 'spear_thrust', pose: 1 },
-    { dur: .46, h: [hit(.5, 1.55, { heavy: true, arc: .9, knock: 1.7, reach: .6 })], sfx: 'swing3', pose: 2, step: 1 },
-  ], heavy: { dur: .44, h: [hit(.45, 1, { arc: .9 })], sfx: 'swing3', pose: 2, step: .55 } },
-  // a pair of blades: crossing cuts (right, then left), a three-stab flurry, then both blades down together
-  dual: { block: .5, step: .35, arc: 1.25, steps: [
-    { dur: .42, h: [hit(.28, .6), hit(.78, .6)], sfx: 'dual_swing', pose: 0, move: 'cross' },
-    { dur: .48, h: [hit(.15, .45, { arc: .9 }), hit(.45, .45, { arc: .9 }), hit(.75, .45, { arc: .9 })], sfx: 'dual_swing', pose: 0, move: 'flurry', step: .5, ss: 0 },
-    { dur: .5, h: [hit(.5, 1.35, { heavy: true, arc: 1.6, knock: 1.5, reach: .2 })], sfx: 'swing3', pose: 3, ss: 3, step: .45 },
-  ], heavy: { dur: .5, h: [hit(.5, 1, { arc: 1.6 })], sfx: 'swing3', pose: 3, ss: 3, step: .5 } },
+  // sword and shield
+  blade: { block: .85, step: .35, arc: 1.15, hit0: .25 * .3, loop: [{ pose: 0 }, { pose: 1 }, { pose: 4 }, { pose: 3 }], heavy: { dur: .44, h: [hit(.45, 1, { arc: 1.3 })], sfx: 'swing3', pose: 2, step: .55 } },
+  // great weapons
+  twohand: { block: .55, step: .35, arc: 1.45, hit0: .42 * .42, x: { heavy: true }, sfx0: 'heavy_swing', loop: [{ pose: 0 }, { pose: 1 }, { pose: 4 }, { pose: 3 }], heavy: { dur: .62, h: [hit(.5, 1, { arc: 1.7, slam: 2.2 })], sfx: 'heavy_swing', pose: 2, step: .5 } },
+  // two-handed spear
+  polearm: { block: .55, step: .4, arc: .55, hit0: .3 * .38, sfx0: 'spear_thrust', loop: [{ pose: 3, ss: 0 }, { pose: 4, ss: 0 }, { pose: 6, ss: 0 }, { pose: 5, ss: 0 }], heavy: { dur: .46, h: [hit(.45, 1, { arc: 1.65 })], sfx: 'swing3', pose: 2, step: .55 } },
+  // hoplite spear and shield
+  spear: { block: .8, step: .4, arc: .6, hit0: .26 * .4, sfx0: 'spear_thrust', loop: [{ pose: 0 }, { pose: 1 }, { pose: 4 }, { pose: 3 }], heavy: { dur: .44, h: [hit(.45, 1, { arc: .9 })], sfx: 'swing3', pose: 2, step: .55 } },
+  // a pair of blades
+  dual: { block: .5, step: .35, arc: 1.25, hit0: .42 * .28, sfx0: 'dual_swing', loop: [{ pose: 4, hand: 'R' }, { pose: 5, hand: 'L' }, { pose: 6, hand: 'R' }, { pose: 7, hand: 'L' }], heavy: { dur: .5, h: [hit(.5, 1, { arc: 1.6 })], sfx: 'swing3', pose: 3, ss: 3, step: .5 } },
 };
-for (const s of Object.values(STYLE)) { s.combos = s.steps.length; s.mul = s.steps.map((m) => m.h.reduce((a, b) => a + b[1], 0)); s.sfx = s.steps.map((m) => m.sfx); }
+// a style's loop of blows (loop, hit0) expanded into its steps (catalog.js loopTiming); combos, mul and sfx derived as before
+export function buildStyle(kind, style) {
+  const T = loopTiming(kind, style.hit0);
+  style.steps = style.loop.map((o, i) => ({ dur: T.dur, h: [hit(T.hit, T.mul, { ...style.x || {}, ...o.x || {} })], sfx: o.sfx || style.sfx0 || 'swing', pose: o.pose, ss: o.ss ?? i % 2, ...o.hand ? { hand: o.hand } : {}, ...o.fx != null ? { fx: o.fx } : {}, ...style.step0 != null ? { step: style.step0 } : {} }));
+  style.combos = style.steps.length; style.mul = style.steps.map((m) => m.h.reduce((a, b) => a + b[1], 0)); style.sfx = style.steps.map((m) => m.sfx);
+  return style;
+}
+for (const [kind, style] of Object.entries(STYLE)) buildStyle(kind, style);
 bindStyles(STYLE); // (the online jobs' styles join this same object later: js/attackdefs.js reads them on first use)
 
 // ---------------- player ----------------
@@ -226,12 +216,13 @@ export class Player extends Actor {
   constructor(g, x, z, hero) {
     super(g, g.heroRig?.() || makeV(), x, z); // (BETA ONLINE: an online character's own body, js/online/play.js)
     this.hero = hero; this.speed = BASE_SPEED; this.devSpeedMul = DEV_SPD; // (online only: Player.speedK)
-    this.atk = -1; this.combo = 0; this.comboWin = 0; this.atkCd = 0; this.hitDone = false; this.atkBuf = 0;
+    this.atk = -1; this.combo = 0; this.comboWin = 0; this.atkCd = 0; this.hitDone = false; this.atkBuf = 0; this.atkQ = 0; this.atkGapT = 0;
     this.roll = -1; this.rollCd = 0; this.rollDir = new THREE.Vector3(); this.inv = 0;
     this.block = false; this.calmT = 99; this.skillT = -1; this.skillId = null; this.drinkT = -1; this.cheerT = -1;
     this.mounted = null; this.boat = null; this.inWater = 0;
     this.wade = 99; // round 30 (Roy): she swims anywhere, the open sea too (it used to stop her at 4.5 m, an invisible wall out at sea)
     this.st = 100; this.stMax = 100; this.stT = 0; this.tired = false; this.sprinting = false; this.swimming = false;
+    this.runT = 0; this.runIdle = 0; this.autoK = 1; this._arAt = -99; // auto-run (runblend.js AUTO_RUN)
     this.holdT = 0; this.charge = -1; this.chargeMul = 1; this.swimT = 0;
     this.snare = 0; this.snareT = 0; this.snareC = '#cfe8ff'; // round 22: webs, frost, a siren's song, roots and ink slow her for a moment
     this.equip(hero.weapon); this.wearGear();
@@ -242,9 +233,6 @@ export class Player extends Actor {
   set hp(v) { if (this.hero) this.hero.hp = Math.max(this.undead ? 1 : 0, Math.min(this.hero.maxHp, v)); } // undead: the UNDEAD code (cheats.js)
   get W() { return this.hero.W; }
   get style() { return STYLE[this.W.style] || STYLE.blade; }
-  // the pause after a combo's finisher: .25 x ATK_SLOW, plus (combat93) the time the hit-stops used to take, now a fixed part of the
-  // recovery, landing or not (catalog.js comboPad: the combo's length, its damage a second and its blows stay as they were)
-  finPause() { return .25 * ATK_SLOW + comboPad(this.W.style); }
   // round 33: through Hero.setWeapon, so the hands rule holds (a two-hander under level 100 or a pair puts the shield away, a
   // one-hander brings it back); the style is the held weapon's (rpg.js Hero.W: mastery holds a two-hander like a sword)
   equip(id) {
@@ -272,29 +260,45 @@ export class Player extends Actor {
   // just her normal blows, one after another
   canCharge() { const f = this.g.chargeGate; return !f || !!f(this); }
   // break off whatever blow she's in: the swing, the combo, the wind-up (a heavy hit on her, see damage)
-  cancelAttack() { this.atk = -1; this.charged = false; this.chargeMul = 1; this.move = null; this.atkBuf = 0; this.atkQ = 0; this.comboWin = 0; this.cancelCharge(); }
+  cancelAttack() {
+    this.atk = -1, this.atkFace = null, this.charged = false, this.chargeMul = 1, this.move = null, this.atkBuf = 0, this.atkQ = 0, this.comboWin = 0, this.cancelCharge();
+  }
   // start combo move i of style st (cm > 1: the charged strike, which uses the style's heavy move)
-  startMove(st, i, ctl, mv, moving, cm = 1) {
-    const M = this.move = cm > 1 ? st.heavy : st.steps[i];
-    this.combo = i; this.charged = cm > 1; this.chargeMul = cm; this.block = false;
-    this.atkWalk = this.atkWalkK(st); // Roy 06.11: her pace if she walks through this move (catalog.js ATK_WALK_*)
-    this.atk = 0; this.hitIx = 0; this.atkInst = newAttackInstance(); this.atkSp = paceOf(this.W) / (cm > 1 ? 1 : ATK_SLOW); this.atkDur = M.dur / this.atkSp; this.chainAt = M.h[M.h.length - 1][0] + .12; // (v31 T5: a normal move x1.3 long)
-    this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1); this.atkBuf = this.atkQ > 0 ? this.atkDur + (i === st.combos - 1 ? this.finPause() : 0) + SWING.buf : 0; // a second queued press waits out this move (swing73: and the finisher's pause)
-    if (moving && !ctl.aim) this.facing = Math.atan2(mv.x, mv.y);
-    const melee = !st.ranged && !this.g.basicIsSpell?.(); // (feel62: a bow's shot and a basic spell keep their aim and stand)
-    if (ctl.aim) { this.faceTo(ctl.aim); if (melee && this.g.enemies) this.facing = softLock(this.pos, this.facing, this.g.enemies, this.W?.reach || 2.3); } // feel62: a click a little off a foe takes it (combatfeel.js SOFTLOCK)
-    else { const near = this.g.nearestEnemy?.(this.pos, 4.5); if (near) this.faceTo(near.pos); }
-    // the step in: never into a foe straight ahead (she stops about a pace off its body); feel62 (combatfeel.js LUNGE): a foe ahead in
-    // a cone pulls it out to close the gap, up to LUNGE.max (Actor.moveBy below: walls, water and slopes still stop her)
-    let D = moving ? 0 : M.step ?? st.step ?? .4; // (walking, her own steps carry her: no step in on top of them)
-    const foe = this.g.nearestEnemy?.(this.pos, Math.max(D, 1.1) + 2.5);
-    if (foe) { const dx = foe.pos.x - this.pos.x, dz = foe.pos.z - this.pos.z; D = (melee ? lungeDist : (b, f) => (f.dx * Math.sin(this.facing) + f.dz * Math.cos(this.facing)) > f.d * .5 ? Math.max(0, Math.min(b, f.d - f.r - .75)) : b)(D, { dx, dz, d: Math.hypot(dx, dz), r: foe.radius || .5 }, Math.sin(this.facing), Math.cos(this.facing)); }
-    this.stepD = D; this.stepDone = 0; this.stepEnd = M.h[M.h.length - 1][0] + .15;
-    if (cm <= 1) sfx('wh_' + this.W.style, M.sfx, { step: M.ss ?? i, sp: this.atkSp, vol: LOUD }); // (the whoosh as long as the swing)
+  startMove(st6, i2, ctl, mv2, moving, cm = 1) {
+    let M13 = this.atk < 0, M13_2 = this.move = cm > 1 ? st6.heavy : st6.steps[i2];
+    this.combo = i2, this.charged = cm > 1, this.chargeMul = cm, this.block = false, this.atkWalk = this.atkWalkK(st6), this.atk = 0, this.hitIx = 0, this.atkInst = newAttackInstance(), this.atkSp = paceOf(this.W) / (cm > 1 ? 1 : ATK_SLOW), this.atkDur = M13_2.dur / this.atkSp, this.atkGapT = cm > 1 ? 0 : blowGap(this.W.style, paceOf(this.W)), this.chainAt = cm > 1 ? M13_2.h[M13_2.h.length - 1][0] + 0.12 : Math.min(1, Math.max(M13_2.h[M13_2.h.length - 1][0] + 0.02, this.atkGapT / this.atkDur)), this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1), this.atkBuf = 0;
+    let face0 = this.facing;
+    moving && !ctl.aim && (this.facing = Math.atan2(mv2.x, mv2.y));
+    let melee = !st6.ranged && !this.g.basicIsSpell?.();
+    if (ctl.aim) this.faceTo(ctl.aim), melee && this.g.enemies && (this.facing = softLock(this.pos, this.facing, this.g.enemies, this.W?.reach || 2.3));
+    else {
+      let near2 = this.g.nearestEnemy?.(this.pos, 4.5);
+      near2 && this.faceTo(near2.pos);
+    }
+    let D4 = moving ? 0 : M13_2.step ?? st6.step ?? 0.4, foe = this.g.nearestEnemy?.(this.pos, Math.max(D4, 1.1) + 2.5);
+    if (foe) {
+      let dx = foe.pos.x - this.pos.x, dz = foe.pos.z - this.pos.z;
+      D4 = (melee ? lungeDist : (b3, f3) => f3.dx * Math.sin(this.facing) + f3.dz * Math.cos(this.facing) > f3.d * 0.5 ? Math.max(0, Math.min(b3, f3.d - f3.r - 0.75)) : b3)(D4, { dx, dz, d: Math.hypot(dx, dz), r: foe.radius || 0.5 }, Math.sin(this.facing), Math.cos(this.facing));
+    }
+    if (this.stepD = D4, this.stepDone = 0, this.stepEnd = M13_2.h[M13_2.h.length - 1][0] + 0.15, this.atkFace = this.facing, this.atkVar = null, this.closeBash = false, st6.ranged && this.W?.style === "wand" && cm <= 1 && !this.mounted && !this.g.basicIsSpell?.() && foe) {
+      let n_u = foe.pos.x - this.pos.x, n_p = foe.pos.z - this.pos.z, n_m = Math.hypot(n_u, n_p), n_g = Math.abs(Math.atan2(Math.sin(Math.atan2(n_u, n_p) - this.facing), Math.cos(Math.atan2(n_u, n_p) - this.facing)));
+      n_m - (foe.radius || 0.5) <= BASH_RANGE && n_g < 1.2 && (this.closeBash = true, this.atkVar = "bash");
+    }
+    if (moving && M13 && i2 === 0 && cm <= 1 && melee && !this.mounted) {
+      let n_u_2 = Math.abs(Math.atan2(Math.sin(Math.atan2(mv2.x, mv2.y) - this.facing), Math.cos(Math.atan2(mv2.x, mv2.y) - this.facing)));
+      this.atkVar = n_u_2 < 0.7 ? "run" : n_u_2 < 2.3 ? "strafe" : null;
+    }
+    !this.mounted && cm <= 1 && Math.abs(Math.atan2(Math.sin(this.facing - face0), Math.cos(this.facing - face0))) > FACE.snapBelow && (this.facing = face0), cm <= 1 && sfx("wh_" + this.W.style, M13_2.sfx, { step: M13_2.ss ?? i2, sp: this.atkSp, vol: LOUD });
   }
   // Roy 06.11: how fast she walks while a basic blow of style st plays: full pace with a melee weapon, ATK_WALK_RANGED while
   // a bow draws or the mage's basic spell is cast (a ranged style, or g.basicIsSpell: online, a basic spell replaces the blow)
-  atkWalkK(st) { return st.ranged || this.g.basicIsSpell?.() ? ATK_WALK_RANGED : ATK_WALK_MELEE; }
+  atkWalkK(st6) {
+    return st6.ranged || this.g.basicIsSpell?.() ? ATK_WALK_RANGED : ATK_WALK_MELEE * (this.W?.stance === "mastery" ? MASTERY.walk : 1);
+  }
+  autoRun(dt, state) {
+    let g = this.g, now = g.time || 0;
+    return (now - this._arAt > 0.5 || this.dead || g.inCombat?.() === true) && (state = "cut"), this._arAt = now, state === "go" ? (this.runT += dt, this.runIdle = 0) : state === "idle" ? (this.runIdle += dt) > AUTO_RUN.idle && (this.runT = 0) : state !== "hold" && (this.runT = 0, this.runIdle = 0), this.autoK = Math.max(autoRunK(this.runT), this.autoK - dt * (AUTO_RUN.max - 1) / AUTO_RUN.out);
+  }
   // a frame of walking at k x her pace (the walk below, and through a basic blow): ice, footsteps; turn: face the way she goes
   walkOn(dt, mv, k, depth, wadeK, turn) {
     const sp = this.speed * this.speedK * k * wadeK * this.snareK;
@@ -363,29 +367,36 @@ export class Player extends Actor {
   }
   // Movement V2 (js/movement.js): one frame of her ground velocity toward (vx, vz), the velocity the stick asks for (the same one
   // the old line set outright). Exact for any dt (the mean velocity over the frame moves her), the walls take her speed with them.
-  v2Step(dt, vx, vz, prof, v) {
-    const P = this.pos, o = this._mv2 ||= { vx: 0, vz: 0, mx: 0, mz: 0, k: 0, ax: 0, az: 0, st: false, lx: 0, lz: 0, prof: 'ground', animSp: 1, sprint: false };
-    if (v.px !== undefined && Math.hypot(P.x - v.px, P.z - v.pz) > 2.5) { v.x = 0; v.z = 0; } // set down somewhere else (a teleport, a respawn): she starts from rest
-    groundVel(v.x, v.z, vx, vz, dt, prof, o);
-    let nx = o.vx, nz = o.vz;
-    const rx = o.mx * dt, rz = o.mz * dt;
+  v2Step(dt2, vx, vz, prof2, v5) {
+    let P18 = this.pos, o2 = this._mv2 ||= { vx: 0, vz: 0, mx: 0, mz: 0, k: 0, ax: 0, az: 0, st: false, lx: 0, lz: 0, prof: "ground", animSp: 1, sprint: false };
+    v5.px !== void 0 && Math.hypot(P18.x - v5.px, P18.z - v5.pz) > 2.5 && (v5.x = 0, v5.z = 0), groundVel(v5.x, v5.z, vx, vz, dt2, prof2, o2, this.motionK());
+    let nx = o2.vx, nz2 = o2.vz, rx = o2.mx * dt2, rz = o2.mz * dt2;
     if (rx || rz) {
-      const px = P.x, pz = P.z; this.moveBy(rx, rz);
-      const req = Math.hypot(rx, rz), got = Math.hypot(P.x - px, P.z - pz);
-      if (got < req * .25) { const r = got / req; nx *= r; nz *= r; } // pressed flat against a wall (or a cliff): no momentum builds against it (a slide along it keeps its speed)
+      let px12 = P18.x, pz = P18.z;
+      this.moveBy(rx, rz);
+      let req = Math.hypot(rx, rz), got = Math.hypot(P18.x - px12, P18.z - pz);
+      if (got < req * 0.25) {
+        let r7 = got / req;
+        nx *= r7, nz2 *= r7;
+      }
     }
-    o.ax = dt > 0 ? (nx - v.x) / dt : 0; o.az = dt > 0 ? (nz - v.z) / dt : 0; o.st = true; o.prof = prof;
-    v.x = nx; v.z = nz;
-    if (!vx && !vz && Math.abs(v.x) + Math.abs(v.z) < .05) { v.x = 0; v.z = 0; }
-    v.px = P.x; v.pz = P.z;
-    this.anim.slip = (this.anim.slip || 0) * (1 - Math.min(1, dt * 6));
-    const T = MV.tele; T.mode = prof; T.speed = Math.hypot(v.x, v.z); T.target = Math.hypot(vx, vz); T.ix = vx; T.iz = vz; T.vx = v.x; T.vz = v.z; T.ax = o.ax; T.az = o.az; T.steps++;
+    o2.ax = dt2 > 0 ? (nx - v5.x) / dt2 : 0, o2.az = dt2 > 0 ? (nz2 - v5.z) / dt2 : 0, o2.st = true, o2.prof = prof2, v5.x = nx, v5.z = nz2, !vx && !vz && Math.abs(v5.x) + Math.abs(v5.z) < 0.05 && (v5.x = 0, v5.z = 0), v5.px = P18.x, v5.pz = P18.z, this.anim.slip = (this.anim.slip || 0) * (1 - Math.min(1, dt2 * 6));
+    let T7 = MV.tele;
+    T7.mode = prof2, T7.speed = Math.hypot(v5.x, v5.z), T7.target = Math.hypot(vx, vz), T7.ix = vx, T7.iz = vz, T7.vx = v5.x, T7.vz = v5.z, T7.ax = o2.ax, T7.az = o2.az, T7.steps++;
   }
   // her heading toward ang (the way the stick points): the old fixed 250 ms catch-up, or V2's turn-rate-capped one
-  turnTo(ang, dt, prof) {
-    if (!MV.on) { this.facing = lerpAng(this.facing, ang, 1 - Math.pow(.0001, dt)); return; }
-    const P = MV.cfg[prof] || MV.cfg.ground; MV.tele.turn = ang;
-    this.facing = turnStep(this.facing, ang, dt, kOf(P.face90), P.maxTurn);
+  turnTo(ang4, dt2, prof2) {
+    if (!MV.on) {
+      this.facing = lerpAng(this.facing, ang4, 1 - Math.pow(1e-4, dt2));
+      return;
+    }
+    let P18 = MV.cfg[prof2] || MV.cfg.ground;
+    MV.tele.turn = ang4;
+    let P18_2 = this.motionK();
+    this.facing = turnStep(this.facing, ang4, dt2, kOf(P18.face90) * P18_2.turn, P18.maxTurn * P18_2.turn);
+  }
+  motionK() {
+    return motionOf(this.g.jobs?.active || jobOfStyle(this.W?.style));
   }
   // Movement V2, once a frame after the walk: (1) a stride that goes on while she brakes (anim.moving stays up until the
   // glide is done, so the feet keep stepping at the speed she really has: models.js gaitPhase reads it) and (2) a cosmetic lean
@@ -408,220 +419,121 @@ export class Player extends Actor {
     if (!free && this.iceV && (this.roll >= 0 || (this.skillT >= 0 && !this.skillWalk))) { this.iceV.x = 0; this.iceV.z = 0; } // a roll or a skill that carries her starts from rest and ends at rest: no walking speed rides into or out of a dash
     o.st = false; T.facing = this.facing;
   }
-  update(dt, ctl) {
-    const g = this.g, st = this.style;
-    if (this.fxLock) { ctl = null; this.inv = Math.max(this.inv, .2); } // Switch Main's jump and spin (jobsui.js): she answers no key and nothing can hit her
-    this.inv = Math.max(0, this.inv - dt); this.rollCd = Math.max(0, this.rollCd - dt);
-    { const cd = this.atkCd - dt; this._cdOver = this.atkCd > 0 && cd < 0 ? -cd : 0; this.atkCd = Math.max(0, cd); } this.comboWin = Math.max(0, this.comboWin - dt); // (combat93: _cdOver, the part of this frame after the pause ended: the next move starts there, spec 5.2 frame independence)
-    this.hitT = Math.max(0, this.hitT - dt); this.atkBuf = Math.max(0, this.atkBuf - dt); this.calmT += dt;
-    if (this.snareT > 0) { this.snareT -= dt; if (Math.random() < dt * 9) g.fx.spawn(tmp.set(this.pos.x + (Math.random() - .5) * .7, this.pos.y + .15, this.pos.z + (Math.random() - .5) * .7), 1, { color: this.snareC, speed: .5, life: .5, gravity: -1, size: .09 }); }
-    if (this.drag && ctl && (ctl.attack || ctl.dodge || ctl.attackHeld)) { this.drag.letGo?.(); ctl.attack = ctl.dodge = ctl.attackHeld = false; } // a blow or a roll: first she lets go of the rope (giants.js)
-    // mana flows back; out of a fight the body mends
-    const H = this.hero;
-    const B = H.stats;
-    H.mp = Math.min(H.maxMp, H.mp + dt * (.5 * (1.1 + H.level * .05 + B.mpRegen) + H.maxMp * MP_REGEN_PCT)); // round 23 (Roy): mana comes back at half the old rate; Roy 08.11: plus a small share of the pool, so a big pool (vitals.js) refills in minutes, not a quarter of an hour
-    if (B.hpRegen && !this.dead) H.hp = Math.min(H.maxHp, H.hp + dt * B.hpRegen);
-    if (this.calmT > 6 && !this.dead) H.hp = Math.min(H.maxHp, H.hp + dt * H.maxHp * .0054); // Roy: 70% slower than it was (.018)
-    // remember presses made mid-swing (up to two: three quick clicks play the whole combo) for the rest of that swing
-    if (ctl && ctl.attack) {
-      this.atkQ = this.atk >= 0 || this.atkBuf > 0 ? Math.min(2, (this.atkQ || 0) + 1) : 1;
-      // swing73 (combatfeel.js SWING): kept until the next blow may start (this move's end, plus the finisher's pause when this is the
-      // finisher; or what is left of the pause) and SWING.buf more: a click in the finisher's end or its pause is no longer lost
-      const finP = this.atk >= 0 && (this.charged || this.combo === st.combos - 1) ? (this.charged ? .25 : this.finPause()) : 0;
-      this.atkBuf = this.atk >= 0 ? Math.max(.3, (1 - this.atk) * (this.atkDur || .3) + finP + SWING.buf) : Math.max(this.atkBuf, .3, this.atkCd + SWING.buf);
+  update(dt2, ctl) {
+    let g6 = this.g, st6 = this.style;
+    this.fxLock && (ctl = null, this.inv = Math.max(this.inv, 0.2)), this.inv = Math.max(0, this.inv - dt2), this.rollCd = Math.max(0, this.rollCd - dt2);
+    {
+      let cd2 = this.atkCd - dt2;
+      this._cdOver = this.atkCd > 0 && cd2 < 0 ? -cd2 : 0, this.atkCd = Math.max(0, cd2);
     }
-    if (ctl && ctl.attackHeld && this.g.chargeGate && this.charge < 0 && !this.canCharge()) this.atkBuf = Math.max(this.atkBuf, .05); // charge65: online, a held press with no charged strike to wind up keeps striking (the combo, as fast as clicks)
-    if (!ctl || ctl.attackCancel) this.cancelCharge(); // no wind-up survives a scene or a lost focus (a heavy blow breaks it in damage)
-    if (!ctl && this.atk >= 0) this.cancelAttack(); // a scene or dialogue cuts a swing short: she goes back to standing, not frozen mid-blow
-    const mv = ctl ? ctl.move : { x: 0, y: 0 };
-    const moving = Math.hypot(mv.x, mv.y) > .1;
-    if (this.knock.lengthSq() > .001) { this.moveBy(this.knock.x * dt, this.knock.z * dt); this.knock.multiplyScalar(Math.pow(.002, dt)); }
-    // wading
-    const depth = g.world.depthAt(this.pos.x, this.pos.z);
+    this.comboWin = Math.max(0, this.comboWin - dt2), this.hitT = Math.max(0, this.hitT - dt2), this.atkBuf = Math.max(0, this.atkBuf - dt2), this.calmT += dt2;
+    {
+      let n_b = (this.atkGapT || 0) - dt2;
+      this._gapOver = this.atkGapT > 0 && n_b < 0 ? -n_b : 0, this.atkGapT = Math.max(0, n_b);
+    }
+    this.snareT > 0 && (this.snareT -= dt2, Math.random() < dt2 * 9 && g6.fx.spawn(tmp.set(this.pos.x + (Math.random() - 0.5) * 0.7, this.pos.y + 0.15, this.pos.z + (Math.random() - 0.5) * 0.7), 1, { color: this.snareC, speed: 0.5, life: 0.5, gravity: -1, size: 0.09 })), this.drag && ctl && (ctl.attack || ctl.dodge || ctl.attackHeld) && (this.drag.letGo?.(), ctl.attack = ctl.dodge = ctl.attackHeld = false);
+    let H7 = this.hero, B11 = H7.stats;
+    if (H7.mp = Math.min(H7.maxMp, H7.mp + dt2 * (0.5 * (1.1 + H7.level * 0.05 + B11.mpRegen) + H7.maxMp * MP_REGEN_PCT)), B11.hpRegen && !this.dead && (H7.hp = Math.min(H7.maxHp, H7.hp + dt2 * B11.hpRegen)), this.calmT > 6 && !this.dead && (H7.hp = Math.min(H7.maxHp, H7.hp + dt2 * H7.maxHp * 54e-4)), ctl && ctl.attack) {
+      let finP = this.atk >= 0 || this.atkGapT > 0 || this.atkCd > 0;
+      this.atkQ = Math.min(ATK_QUEUE.max, (finP && this.atkQ || 0) + 1), this.atkBuf = ATK_QUEUE.window;
+    }
+    this.atkQ > 0 && this.atk < 0 && this.atkGapT <= 0 && this.atkCd <= 0 && this.atkBuf <= 0 && (this.atkQ = 0), (this.atk >= 0 || this.atkGapT > 0 || this.atkCd > 0) && (this.atkBuf = Math.max(this.atkBuf, this.atkQ > 0 ? ATK_QUEUE.window : 0)), this.dead && (this.atkQ = 0);
+    let st6_2 = !!(ctl && ctl.attackHeld && this.g.chargeGate && this.charge < 0 && !this.canCharge());
+    (!ctl || ctl.attackCancel) && this.cancelCharge(), ctl || (this.atkQ = 0), !ctl && this.atk >= 0 && this.cancelAttack();
+    let mv2 = ctl ? ctl.move : { x: 0, y: 0 }, moving = Math.hypot(mv2.x, mv2.y) > 0.1;
+    this.knock.lengthSq() > 1e-3 && (this.moveBy(this.knock.x * dt2, this.knock.z * dt2), this.knock.multiplyScalar(Math.pow(2e-3, dt2)));
+    let depth = g6.world.depthAt(this.pos.x, this.pos.z);
     this.inWater = depth;
-    const wadeK = depth > .15 ? Math.max(.55, 1 - depth * .5) : 1;
-    const swim = this.swimming = depth > (this.swimming ? .95 : 1.05) && !this.walkTarget; // (a little apart in and out: no flicker at the edge)
-    if (this.stT > 0) this.stT -= dt; else this.st = Math.min(this.stMax, this.st + dt * (this.tired ? 22 : 34));
-    if (this.tired && this.st > 30) this.tired = false;
-    this.sprinting = false;
-    // a held attack winds up a charged strike
-    this.holdT = ctl && ctl.attackHeld ? this.holdT + dt : 0;
-
-    // Roy 29.10: "When you go into the sea with wings, you just get stuck... the wings should fold nicely, and you can still swim".
-    // A skill still running as she came into deep water (any cast on the wing, struck on the move, or a dash out over the
-    // water) was never played on (the swim takes that branch) nor cut, so it ran forever: no strokes, no way out, and on
-    // the wings no swim pose either, she hung there hovering. The water ends it, cleanly (skills.js interruptSkill).
-    if (swim && this.skillT >= 0) { g.interruptSkill?.('swim'); if (this.skillT >= 0) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillId = null; this.skillWalk = false; this.lift = 0; } }
-    if (swim && this.skillT < 0) {
-      // swimming: no blows, no rolls, just strokes
-      this.cancelAttack(); this.cancelCharge(); this.roll = -1; this.block = false; this.anim.attackT = -1;
-      if (moving && ctl) {
-        const fast = CAN_SPRINT && ctl.sprint && !this.tired && this.st > 0;
-        if (fast) { this.st -= dt * 14; this.stT = .6; this.sprinting = true; if (this.st <= 0) { this.st = 0; this.tired = true; } }
-        const sp = this.speed * (fast ? .85 : .55);
-        this.moveBy(mv.x * sp * dt, mv.y * sp * dt);
-        this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.002, dt));
-        this.swimT += dt * (fast ? 1.5 : 1);
-        if (Math.random() < .3) g.fx.spawn(tmp.set(this.pos.x - Math.sin(this.facing) * .8, this.pos.y + depth, this.pos.z - Math.cos(this.facing) * .8), 1, { color: '#ffffff', speed: 1.2, life: .45, gravity: 3, size: .12 });
-        this.stepT = (this.stepT || 0) + dt; if (this.stepT > .6) { this.stepT = 0; audio.sfxPlay('splash', { vol: .45 }); }
-      } else this.swimT += dt * .35;
-      this.anim.skill = { id: 'swim', t: (this.swimT * .9) % 1, moving };
-    } else if (this.swimWas) { this.anim.skill = null; }
-    this.swimWas = swim;
-    // round 31 (Roy): a roll is allowed in the middle of a skill. A skill that carries her (a dash, a charge, a leap) stops where it
-    // is; any other plays out its effects behind the roll (its tick goes on in g.updaters), only her pose gives way. Not an ultimate
-    if (!swim && this.skillT >= 0 && ctl && ctl.dodge && !this.skillNoRoll && this.rollCd <= 0 && this.charge < 0 && this.spend(22)) {
-      const tick = this.skillTick, dur = this.skillDur || .5; let t = this.skillT;
-      if (tick && !this.skillCarry) g.updaters.push({ fn: (d) => { if (this.dead) return false; t += d / dur; try { tick(d, Math.min(1, t)); } catch (e) { console.warn('skill', e); return false; } return t < 1; } });
-      this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillId = null; this.skillWalk = false;
-      if (this.lift) { this.lift = 0; if (g.cam) g.cam.kick = 1; }
-      this.roll = 0; this.rollCd = .55; this.inv = Math.max(this.inv, .36);
-      if (moving) this.rollDir.set(mv.x, 0, mv.y).normalize(); else this.rollDir.set(Math.sin(this.facing), 0, Math.cos(this.facing));
-      this.facing = Math.atan2(this.rollDir.x, this.rollDir.z);
-      audio.sfxPlay('dodge'); g.onPlayerDodge?.(this.rollDir);
-    }
-    let walkAtk = 0; // (Roy 06.11: > 0 while she walks through a basic blow: her pace then)
-    if (swim) { /* handled above */ } else if (this.skillT >= 0) {
-      this.skillT += dt / (this.skillDur || .5);
-      this.anim.skill = { id: this.skillAnim, t: Math.min(1, this.skillT), v: this.skillPV || 0 }; // (v: the skill's way of playing the pose, js/posevar.js)
-      const sx = this.pos.x, sz = this.pos.z;
-      this.skillTick?.(dt, this.skillT);
-      // she keeps walking through any skill, slower (Roy); one that carries her itself this frame (a dash, a charge, a lunge) keeps its line
-      this.skillWalk = false;
-      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * this.speedK * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; if (MV.on && this.skillWalk && dt > 0) { const v = this.iceV ||= { x: 0, z: 0, t: 0 }; v.x = mv.x * k / dt; v.z = mv.y * k / dt; v.t = g.time; } } // (V2: the walk under a skill is the velocity she leaves it with, no dip after)
-      if (this.anim.skill) this.anim.skill.walk = this.skillWalk; // her legs keep walking under the skill's pose (models.js)
-      if (this.skillT >= 1) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillWalk = false; }
-    } else if (this.drinkT >= 0) {
-      this.drinkT += dt / .575; this.anim.drink = this.drinkT; // twice as fast (Roy 05.11): reach to the belt, uncork, drink head-back, flourish
-      if (moving && ctl) this.moveBy(mv.x * this.speed * .4 * dt, mv.y * this.speed * .4 * dt);
-      if (this.drinkT >= 1) { this.drinkT = -1; this.anim.drink = -1; }
-    } else if (this.roll >= 0) {
-      this.roll += dt / .38;
-      this.moveBy(this.rollDir.x * 13.2 * dt * (1 - this.roll * .5) * wadeK, this.rollDir.z * 13.2 * dt * (1 - this.roll * .5) * wadeK); // a dive roll, 10% further than the old 12 (Roy)
-      if (Math.random() < .5) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .1, this.pos.z), 1, { color: depth > .1 ? '#cfefff' : '#8a7b62', speed: 1.5, life: .4, gravity: 1 });
-      if (this.roll >= 1) { this.roll = -1; }
-    } else if (ctl) {
-      // v31 T5: with the normal blows 30% longer, raising the guard once the blow has landed ends its follow-through (never
-      // before the hit, never a charged strike); the next swing still waits out what was left of it (atkCd), so a guard
-      // between blows is no faster way to attack, only a quicker way to defend
-      if (ctl.block && !ctl.attack && this.atk >= 0 && this.move && !this.charged && this.hitIx >= this.move.h.length && this.charge < 0) {
-        const fin = this.combo === st.combos - 1, rest = Math.max(0, 1 - this.atk) * this.atkDur + (fin ? this.finPause() : 0);
-        this.cancelAttack(); this.atkCd = Math.max(this.atkCd, rest);
-      }
-      this.block = ctl.block && this.atk < 0 && this.charge < 0 && !this.drag;
-      // charge65: a bow's kneel (st.drawHold: online, the archer's Kneeling Shot) can be broken off by a roll, her one way out of it
-      if (ctl.dodge && this.rollCd <= 0 && (this.charge < 0 || st.drawHold) && this.spend(22)) {
-        this.roll = 0; this.rollCd = .55; this.inv = .36; if (this.atk >= 0) this.cancelAttack(); if (this.charge >= 0) this.cancelCharge(); // a roll breaks off the swing and its combo
-        if (moving) this.rollDir.set(mv.x, 0, mv.y).normalize(); else this.rollDir.set(Math.sin(this.facing), 0, Math.cos(this.facing));
-        this.facing = Math.atan2(this.rollDir.x, this.rollDir.z);
-        audio.sfxPlay('dodge'); g.onPlayerDodge?.(this.rollDir);
-      } else if (this.charge >= 0) {
-        // winding up: feet planted (she only turns to aim), a glow that gathers, release to strike
-        this.charge += dt; this.atkBuf = 0;
-        const lv = Math.min(1, this.charge / 1.1);
-        if (ctl.aim) this.faceTo(ctl.aim, 1 - Math.pow(.001, dt)); else if (moving) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.01, dt));
-        // (Roy 05.11) a few soft motes drawing in as it builds, not a cloud of cubes; its rings fainter
-        if (Math.random() < .1 + lv * .25) { const a = Math.random() * 6.283, r = 1.2 - lv * .6; g.fx.spawn(tmp.set(this.pos.x + Math.sin(a) * r, this.pos.y + .2 + Math.random() * 1.4, this.pos.z + Math.cos(a) * r), 1, { colors: lv >= 1 ? ['#fff6c0', '#ffd24a'] : ['#9ff0ff', '#ffffff'], speed: .6, life: .35, gravity: -2, size: .1 + lv * .06 }); }
-        // rings drawing in to her feet, quicker as it builds; gold once it's full
-        if ((this.chargePulse = (this.chargePulse || 0) - dt) <= 0) { this.chargePulse = lv >= 1 ? .3 : .42 - lv * .14; g.skillFx?.ring(this.pos, { r0: 2.1 - lv * .4, r1: .35, color: lv >= 1 ? '#ffd24a' : '#9ff0ff', life: .38, opacity: .3 + lv * .25 }); }
-        if (lv >= 1 && !this.chargeFull) { this.chargeFull = true; sfx('charge_full', 'magic', { vol: .8 * LOUD }); g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.1, this.pos.z), 18, { colors: ['#fff6c0', '#ffd24a', '#ffffff'], speed: 4, life: .4, gravity: 0, size: .12 }); g.skillFx?.ring(this.pos, { r0: .4, r1: 2.6, color: '#fff2b0', life: .35, opacity: .6 }); }
-        this.anim.skill = { id: 'chargeHold', t: lv };
-        if (!ctl.attackHeld) { // let go: the heavy blow, stronger the longer she held
-          this.anim.skill = null; this.charge = -1; this.chargeFull = false;
-          this.startMove(st, st.combos - 1, ctl, mv, moving, 1.5 + lv * 1.8);
-          sfx('wh_charge', 'heavy_swing', { vol: LOUD });
+    let wadeK = depth > 0.15 ? Math.max(0.55, 1 - depth * 0.5) : 1, swim = this.swimming = depth > (this.swimming ? 0.95 : 1.05) && !this.walkTarget;
+    this.stT > 0 ? this.stT -= dt2 : this.st = Math.min(this.stMax, this.st + dt2 * (this.tired ? 22 : 34)), this.tired && this.st > 30 && (this.tired = false), this.sprinting = false;
+    let sp = false, n_p = this.roll >= 0;
+    if (this.holdT = ctl && ctl.attackHeld ? this.holdT + dt2 : 0, swim && this.skillT >= 0 && (g6.interruptSkill?.("swim"), this.skillT >= 0 && (this.skillT = -1, this.anim.skill = null, this.skillTick = null, this.skillMove = 0, this.skillId = null, this.skillWalk = false, this.lift = 0)), swim && this.skillT < 0) {
+      if (this.cancelAttack(), this.cancelCharge(), this.roll = -1, this.block = false, this.anim.attackT = -1, moving && ctl) {
+        let fast = CAN_SPRINT && ctl.sprint && !this.tired && this.st > 0;
+        fast && (this.st -= dt2 * 14, this.stT = 0.6, this.sprinting = true, this.st <= 0 && (this.st = 0, this.tired = true));
+        let sp_2 = this.speed * (fast ? 0.85 : 0.55);
+        this.moveBy(mv2.x * sp_2 * dt2, mv2.y * sp_2 * dt2), this.facing = lerpAng(this.facing, Math.atan2(mv2.x, mv2.y), 1 - Math.pow(2e-3, dt2)), this.swimT += dt2 * (fast ? 1.5 : 1), Math.random() < 0.3 && g6.fx.spawn(tmp.set(this.pos.x - Math.sin(this.facing) * 0.8, this.pos.y + depth, this.pos.z - Math.cos(this.facing) * 0.8), 1, { color: "#ffffff", speed: 1.2, life: 0.45, gravity: 3, size: 0.12 }), this.stepT = (this.stepT || 0) + dt2, this.stepT > 0.6 && (this.stepT = 0, audio.sfxPlay("splash", { vol: 0.45 }));
+      } else this.swimT += dt2 * 0.35;
+      this.anim.skill = { id: "swim", t: this.swimT * 0.9 % 1, moving: moving };
+    } else this.swimWas && (this.anim.skill = null);
+    if (this.swimWas = swim, !swim && this.skillT >= 0 && ctl && ctl.dodge && !this.skillNoRoll && this.rollCd <= 0 && this.charge < 0 && this.spend(rollCost(this.W?.stance))) {
+      let tick6 = this.skillTick, dur = this.skillDur || 0.5, t6 = this.skillT;
+      tick6 && !this.skillCarry && g6.updaters.push({ fn: (d2) => {
+        if (this.dead) return false;
+        t6 += d2 / dur;
+        try {
+          tick6(d2, Math.min(1, t6));
+        } catch (e2) {
+          return console.warn("skill", e2), false;
         }
-      } else if (this.holdT > .38 && this.atk < 0 && this.atkCd <= 0 && this.hitT <= 0 && this.canCharge()) {
-        this.charge = 0; this.chargeFull = false; this.chargePulse = 0; this.atkBuf = 0; this.block = false; sfx('charge_start', null, { vol: LOUD });
-      } else if (this.atkBuf > 0 && this.atkCd <= 0 && (this.atk < 0 || (this.atk >= this.chainAt && !this.charged && this.combo < st.combos - 1))) {
-        // the next move of the combo: from rest inside the combo window, or straight out of a blow that has landed
-        const carry = this.atk >= 0 ? (this.atk - this.chainAt) * this.atkDur : this._cdOver || 0; // combat93 (spec 5.2: "attack start intervals equal at 30 / 60 / 144 FPS"): the time already past the moment it could start
-        this.startMove(st, this.atk >= 0 || this.comboWin > 0 ? (this.combo + 1) % st.combos : 0, ctl, mv, moving);
-        if (carry > 0 && this.atk === 0) this.atk = Math.min(carry, .1) / this.atkDur;
+        return t6 < 1;
+      } }), this.skillT = -1, this.anim.skill = null, this.skillTick = null, this.skillMove = 0, this.skillId = null, this.skillWalk = false, this.lift && (this.lift = 0, g6.cam && (g6.cam.kick = 1)), this.roll = 0, this.rollCd = 0.55, this.inv = Math.max(this.inv, 0.36), moving ? this.rollDir.set(mv2.x, 0, mv2.y).normalize() : this.rollDir.set(Math.sin(this.facing), 0, Math.cos(this.facing)), this.facing = Math.atan2(this.rollDir.x, this.rollDir.z), audio.sfxPlay("dodge"), g6.onPlayerDodge?.(this.rollDir);
+    }
+    let walkAtk = 0;
+    if (!swim) if (this.skillT >= 0) {
+      this.skillT += dt2 / (this.skillDur || 0.5), this.anim.skill = { id: this.skillAnim, t: Math.min(1, this.skillT), v: this.skillPV || 0 };
+      let sx = this.pos.x, sz2 = this.pos.z;
+      if (this.skillTick?.(dt2, this.skillT), this.skillWalk = false, moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz2) < 1e-4) {
+        let k3 = this.speed * this.speedK * (this.skillMove || SKILL_WALK) * wadeK * dt2;
+        if (this.moveBy(mv2.x * k3, mv2.y * k3), this.skillWalk = !this.lift, MV.on && this.skillWalk && dt2 > 0) {
+          let v5 = this.iceV ||= { x: 0, z: 0, t: 0 };
+          v5.x = mv2.x * k3 / dt2, v5.z = mv2.y * k3 / dt2, v5.t = g6.time;
+        }
+      }
+      this.anim.skill && (this.anim.skill.walk = this.skillWalk), this.skillT >= 1 && (this.skillT = -1, this.anim.skill = null, this.skillTick = null, this.skillMove = 0, this.skillWalk = false);
+    } else if (this.drinkT >= 0) this.drinkT += dt2 / DRINK_TIME, this.anim.drink = this.drinkT, moving && ctl && this.moveBy(mv2.x * this.speed * 0.4 * dt2, mv2.y * this.speed * 0.4 * dt2), this.drinkT >= 1 && (this.drinkT = -1, this.anim.drink = -1);
+    else if (this.roll >= 0) this.roll += dt2 / 0.38, this.moveBy(this.rollDir.x * 13.2 * dt2 * (1 - this.roll * 0.5) * wadeK, this.rollDir.z * 13.2 * dt2 * (1 - this.roll * 0.5) * wadeK), Math.random() < 0.5 && g6.fx.spawn(tmp.set(this.pos.x, this.pos.y + 0.1, this.pos.z), 1, { color: depth > 0.1 ? "#cfefff" : "#8a7b62", speed: 1.5, life: 0.4, gravity: 1 }), this.roll >= 1 && (this.roll = -1);
+    else if (ctl) {
+      if (ctl.block && !ctl.attack && this.atk >= 0 && this.move && !this.charged && this.hitIx >= this.move.h.length && canCancel("guard", phaseOf(this.move, this.atk, this.chainAt), this.charged) && this.charge < 0 && this.cancelAttack(), this.block = ctl.block && this.atk < 0 && this.charge < 0 && !this.drag, ctl.dodge && this.rollCd <= 0 && (this.charge < 0 || st6.drawHold) && this.spend(rollCost(this.W?.stance))) this.roll = 0, this.rollCd = 0.55, this.inv = 0.36, this.atkQ = 0, this.atkBuf = 0, this.atk >= 0 && this.cancelAttack(), this.charge >= 0 && this.cancelCharge(), moving ? this.rollDir.set(mv2.x, 0, mv2.y).normalize() : this.rollDir.set(Math.sin(this.facing), 0, Math.cos(this.facing)), this.facing = Math.atan2(this.rollDir.x, this.rollDir.z), audio.sfxPlay("dodge"), g6.onPlayerDodge?.(this.rollDir);
+      else if (this.charge >= 0) {
+        this.charge += dt2, this.atkBuf = 0, this.atkQ = 0;
+        let lv2 = Math.min(1, this.charge / 1.1);
+        if (ctl.aim ? this.faceTo(ctl.aim, 1 - Math.pow(1e-3, dt2)) : moving && (this.facing = lerpAng(this.facing, Math.atan2(mv2.x, mv2.y), 1 - Math.pow(0.01, dt2))), Math.random() < 0.1 + lv2 * 0.25) {
+          let a3 = Math.random() * 6.283, r7 = 1.2 - lv2 * 0.6;
+          g6.fx.spawn(tmp.set(this.pos.x + Math.sin(a3) * r7, this.pos.y + 0.2 + Math.random() * 1.4, this.pos.z + Math.cos(a3) * r7), 1, { colors: lv2 >= 1 ? ["#fff6c0", "#ffd24a"] : ["#9ff0ff", "#ffffff"], speed: 0.6, life: 0.35, gravity: -2, size: 0.1 + lv2 * 0.06 });
+        }
+        (this.chargePulse = (this.chargePulse || 0) - dt2) <= 0 && (this.chargePulse = lv2 >= 1 ? 0.3 : 0.42 - lv2 * 0.14, g6.skillFx?.ring(this.pos, { r0: 2.1 - lv2 * 0.4, r1: 0.35, color: lv2 >= 1 ? "#ffd24a" : "#9ff0ff", life: 0.38, opacity: 0.3 + lv2 * 0.25 })), lv2 >= 1 && !this.chargeFull && (this.chargeFull = true, sfx("charge_full", "magic", { vol: 0.8 * LOUD }), g6.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.1, this.pos.z), 18, { colors: ["#fff6c0", "#ffd24a", "#ffffff"], speed: 4, life: 0.4, gravity: 0, size: 0.12 }), g6.skillFx?.ring(this.pos, { r0: 0.4, r1: 2.6, color: "#fff2b0", life: 0.35, opacity: 0.6 })), this.anim.skill = { id: "chargeHold", t: lv2 }, ctl.attackHeld || (this.anim.skill = null, this.charge = -1, this.chargeFull = false, this.startMove(st6, st6.combos - 1, ctl, mv2, moving, 1.5 + lv2 * 1.8), sfx("wh_charge", "heavy_swing", { vol: LOUD }));
+      } else if (this.holdT > 0.38 && this.atk < 0 && this.atkCd <= 0 && this.hitT <= 0 && this.canCharge()) this.charge = 0, this.chargeFull = false, this.chargePulse = 0, this.atkBuf = 0, this.atkQ = 0, this.block = false, sfx("charge_start", null, { vol: LOUD });
+      else if ((this.atkQ > 0 || st6_2) && this.atkCd <= 0 && this.atkGapT <= 0 && (this.atk < 0 || !this.charged && this.move && this.hitIx >= this.move.h.length)) {
+        let carry = Math.min(0.1, this._gapOver || this.atk < 0 && this._cdOver || 0);
+        this.startMove(st6, this.atk >= 0 || this.comboWin > 0 ? (this.combo + 1) % st6.combos : 0, ctl, mv2, moving), carry > 0 && this.atk === 0 && (this.atk = carry / this.atkDur, this.atkGapT = Math.max(0, this.atkGapT - carry));
       }
       if (this.atk >= 0) {
-        const M = this.move, atk0 = this.atk;
-        this.atk += dt / this.atkDur;
-        // Roy 05.11 (the bow: "charging a strong attack first shoots an arrow and only then charges"): a weapon that draws
-        // (st.drawHold: the bows, js/online/jobarms.js) holds the string just short of the loose while the press is held, and a
-        // press held as long as any wind-up takes goes straight into the charge from there: no arrow first
-        if (st.drawHold && !this.charged && this.hitIx === 0 && ctl.attackHeld && this.atk > M.h[0][0] - .03 && this.canCharge()) {
-          if (this.holdT > .38 && this.hitT <= 0) {
-            this.atk = -1; this.move = null; this.atkBuf = 0; this.atkQ = 0; this.comboWin = 0; this.stepD = 0;
-            this.charge = 0; this.chargeFull = false; this.chargePulse = 0; this.block = false; this.anim.skill = { id: 'chargeHold', t: 0 };
-            sfx('charge_start', null, { vol: LOUD });
-          } else this.atk = M.h[0][0] - .03;
-        }
-        // the step in eases on and off, and is done just after the last blow lands (her feet: models.js footwork)
-        const u = Math.min(1, Math.max(0, (this.atk - .02) / (this.stepEnd - .02))), want = this.stepD * u * u * (3 - 2 * u), d = want - this.stepDone;
-        if (d > 1e-4) this.moveBy(Math.sin(this.facing) * d, Math.cos(this.facing) * d);
-        this.stepDone = want;
-        // Roy 06.11: she walks through her basic blows (no root); she keeps facing the blow, her legs walk under it (models.js)
-        // charge65: the Kneeling Shot (a bow's charged shot) is loosed on one knee and she rises before she walks: rooted till its end
-        if (moving && !this.drag && this.atk >= 0 && !(this.charged && st.drawHold)) { this.walkOn(dt, mv, this.atkWalk ?? 1, depth, wadeK, false); walkAtk = this.atkWalk ?? 1; }
-        // combat93 (Roy's combat spec 7.1): a melee blow lands where its swept weapon actually touches a foe, inside each damage
-        // event's active window (main.js combatSweep, js/combatcore.js); the hit frame keeps the trail, the whoosh and the slam's burst.
-        // A ranged shot, an orb, a basic spell (the job layers' g.playerHit) and the horseback swing keep the hit-frame call
-        const sweep = this.atk >= 0 && !!g.combatSweep && !this.mounted && !st.ranged && !g.basicIsSpell?.();
-        if (sweep) g.combatSweep(this, M, atk0, this.atk);
-        while (this.hitIx < M.h.length && this.atk >= M.h[this.hitIx][0]) {
-          const i = this.hitIx++, x = M.h[i][2] || {}; g.slashFx?.(this, i);
-          if (sweep && !x.shot && !x.orb) g.hitPulse?.(this, this.combo, M.h[i]); else g.playerHit(this, this.combo, M.h[i]);
-          if (this.hitIx < M.h.length) sfx('wh_' + this.W.style, M.sfx, { step: (M.ss ?? this.combo) + this.hitIx, sp: this.atkSp || 1, vol: LOUD }); // the next blade's whoosh
+        let M13 = this.move, atk0 = this.atk;
+        this.atk += dt2 / this.atkDur, this.atkFace != null && M13 && (this.facing = turnStep(this.facing, this.atkFace, dt2, FACE.k, turnRate(this.W.style, phaseOf(M13, atk0, this.chainAt), this.W.stance))), st6.drawHold && !this.charged && this.hitIx === 0 && ctl.attackHeld && this.atk > M13.h[0][0] - 0.03 && this.canCharge() && (this.holdT > 0.38 && this.hitT <= 0 ? (this.atk = -1, this.move = null, this.atkBuf = 0, this.atkQ = 0, this.comboWin = 0, this.stepD = 0, this.charge = 0, this.chargeFull = false, this.chargePulse = 0, this.block = false, this.anim.skill = { id: "chargeHold", t: 0 }, sfx("charge_start", null, { vol: LOUD })) : this.atk = M13.h[0][0] - 0.03);
+        let u2 = Math.min(1, Math.max(0, (this.atk - 0.02) / (this.stepEnd - 0.02))), want2 = this.stepD * u2 * u2 * (3 - 2 * u2), d2_2 = want2 - this.stepDone;
+        d2_2 > 1e-4 && this.moveBy(Math.sin(this.facing) * d2_2, Math.cos(this.facing) * d2_2), this.stepDone = want2, moving && !this.drag && this.atk >= 0 && !(this.charged && st6.drawHold) && (this.walkOn(dt2, mv2, this.atkWalk ?? 1, depth, wadeK, false), walkAtk = this.atkWalk ?? 1);
+        let sweep3 = this.atk >= 0 && !!g6.combatSweep && !this.mounted && (!st6.ranged || this.closeBash) && !g6.basicIsSpell?.();
+        for (sweep3 && g6.combatSweep(this, M13, atk0, this.atk); this.hitIx < M13.h.length && this.atk >= M13.h[this.hitIx][0]; ) {
+          let i2 = this.hitIx++, x2 = M13.h[i2][2] || {};
+          g6.slashFx?.(this, i2), sweep3 && (!x2.shot && !x2.orb || this.closeBash) ? g6.hitPulse?.(this, this.combo, M13.h[i2]) : g6.playerHit(this, this.combo, M13.h[i2]), this.hitIx < M13.h.length && sfx("wh_" + this.W.style, M13.sfx, { step: (M13.ss ?? this.combo) + this.hitIx, sp: this.atkSp || 1, vol: LOUD });
         }
         if (this.atk >= 1) {
-          const fin = this.charged || this.combo === st.combos - 1;
-          const over = (this.atk - 1) * this.atkDur; // (combat93: how far into this frame the move had already ended)
-          this.atk = -1; this.comboWin = fin ? 0 : .55; this.atkCd = fin ? Math.max(1e-6, (this.charged ? .25 : this.finPause()) - over) : 0; this.charged = false; this.chargeMul = 1; this.move = null; // a pause, or the finisher, starts a fresh combo
+          let fin2 = this.charged, over8 = (this.atk - 1) * this.atkDur;
+          this.atk = -1, this.atkFace = null, this.comboWin = fin2 ? 0 : 0.55, this.atkCd = fin2 ? Math.max(1e-6, 0.25 - over8) : 0, this.charged = false, this.chargeMul = 1, this.move = null;
         }
-      } else if (moving && ctl.attackHeld && this.charge < 0) {
-        // Roy 06.11: a held press (before its charge begins) no longer roots her: she walks on at the blow's pace, no sprint
-        walkAtk = this.atkWalkK(st); this.walkOn(dt, mv, walkAtk, depth, wadeK, true);
-      } else if (this.charge >= 0 && st.drawHold) {
-        // charge65: kneeling for the Kneeling Shot (a bow's charge: online, the archer's only): rooted, she only turns (above)
-      } else if (moving) {
-        const run = CAN_SPRINT && ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
-        if (run) { this.sprinting = true; if (g.inCombat?.() !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
-        const sp = this.speed * this.speedK * (this.block ? .45 : run ? SPRINT_K : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
-        const prof = run ? 'sprint' : this.block || this.drag ? 'combat' : 'ground';
-        this.iceStep(dt, mv.x * sp, mv.y * sp, prof); // (on ice her speed lags the stick, see iceStep)
-        if (!(this.block && ctl.aim)) this.turnTo(Math.atan2(mv.x, mv.y), dt, prof);
-        this.stepT = (this.stepT || 0) + dt * wadeK * (run ? 1.5 : 1);
-        if (this.stepT > .32) { this.stepT = 0; if (!this.rig?.hovering) { g.footstep?.(this.pos, depth, { run, heavy: !!this.drag }); if (run) this.kick(depth); } } // round 22 (Roy): on the dragon wings she flies a hand over the ground, no steps
-      } else if (this.anim.slip > .01 || (this.iceV && (this.iceV.x || this.iceV.z))) this.iceStep(dt, 0, 0, this._mv2?.prof); // let go on ice: she glides on and stops
-      if (this.block && ctl.aim) this.faceTo(ctl.aim, 1 - Math.pow(.0001, dt));
-      else if (ctl.look && !moving && this.atk < 0 && this.charge < 0 && !this.drag && !this.walkTarget) this.faceTo(ctl.look, 1 - Math.pow(.0005, dt)); // aim78: standing, she turns to the cursor (main.js ctl.look), quick but not a snap
-    } else { this.block = false; }
-    if (depth > .2 && moving && Math.random() < .25) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: '#e8f8ff', speed: 1.4, life: .35, gravity: 5, size: .1 });
-    if (this.cheerT >= 0) { this.cheerT += dt / 1.1; this.anim.cheer = this.cheerT; if (this.cheerT >= 1) { this.cheerT = -1; this.anim.cheer = -1; } }
-    if (!this.walkTarget) { this.anim.moving = moving && ctl && ((!ctl.attackHeld && this.atk < 0) || walkAtk > 0) && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim; this.anim.speed = (walkAtk > 0 ? walkAtk : this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
-    this.mvPost(dt, moving && !!ctl, swim);
-    // Roy 26.10 (campaign and online): her running speed over its base (everything that makes her faster or slower; the
-    // sprint itself is what is compared, its own 1.65 x is not counted); more than 30% over it and her sprint trails her weapon
-    // behind her (models.js trailV; a little under 1.3 to drop it, so a speed right at the line never flickers)
-    this.speedUp = (this.speed / BASE_SPEED) * this.speedK * this.snareK * wadeK;
-    this.anim.trail = !!this.anim.run && this.anim.moving && fastRun(this.speedUp, this.anim.trail);
-    this.anim.drag = !!this.drag && !swim;
-    // round 33: out of a fight (models.js carryLow: a two-hander in one hand points down then, clear of the ground under it)
-    this.anim.calm = g.inCombat?.() === false;
-    this.anim.ground ||= (x, z) => (this.g.world?.ground ? this.g.world.ground(x, z) : -1e9);
-    this.guardHit = this.block ? Math.max(0, (this.guardHit || 0) - dt * 4.5) : 0; this.anim.guardHit = this.guardHit; // (the recoil of a blow on her guard, ~0.22 s)
-    this.anim.block = this.block; this.anim.attackT = this.atk; { /* combat93: the visual hit-stop holds the pose (visHoldT), then the pose catches the move up at (1 + VSTOP.catchK) x speed: no one-frame jump */ const lagOk = this.atk >= 0 && this.atkInst === this._lagInst; if (!lagOk) { this._animLag = 0; this._lagInst = this.atkInst; } if (this.visHold > 0) { this.visHold -= dt; if (this.atk >= 0 && this.visHoldT >= 0) this._animLag = Math.max(this._animLag || 0, this.atk - this.visHoldT); } else if (this._animLag > 0) this._animLag = Math.max(0, this._animLag - dt * VSTOP.catchK / Math.max(.05, this.atkDur)); if (this.atk >= 0 && this._animLag > 0) this.anim.attackT = Math.max(0, this.atk - this._animLag); } this.anim.atkDur = this.atkDur; this.anim.combo = this.move?.pose ?? this.combo; this.anim.move = this.atk >= 0 && this.move?.move || null; this.anim.style = this.W.style;
-    // footwork (models.js): where she stands and faces, the step still to come, and when the move's last blow lands
-    const F = this.anim.feet ||= {}; F.x = this.pos.x; F.z = this.pos.z; F.fa = this.facing;
-    F.left = this.atk >= 0 ? Math.max(0, this.stepD - this.stepDone) : 0; F.hit = this.atk >= 0 && this.move ? this.move.h[this.move.h.length - 1][0] : 1; F.n = this.atk >= 0 && this.move ? this.move.h.length : 0; // (swing73: models.js SWING_SHAPE shapes a one-hit move's timing)
-    F.rem = this.atk >= 0 ? Math.max(0, (this.stepEnd - this.atk) * this.atkDur) : 0; // seconds until the step in is done
-    this.anim.roll = this.roll; this.anim.stagger = this.hitT > 0 ? this.hitT : 0;
-    // flinch: snap away from the blow, then find her feet again (deeper for heavy hits)
-    { const u = this.hitT > 0 ? 1 - this.hitT / (this.hitDur || .25) : 1; this.anim.flinch = u < 1 && !swim && this.roll < 0 ? (u < .18 ? u / .18 : (1 - u) / .82) * (.09 + (this.hitW || 0) * .16) * (this.hitBack || 1) : 0; }
-    // sink into deep-ish water a little
-    if (!swim && this.skillT < 0 && this.lift) { this.lift = 0; if (this.g.cam) this.g.cam.kick = 1; }
-    this.hop = this.vertical(dt, swim, depth) + (swim ? 0 : this.lift || 0) + (this.fxLift || 0); // (fxLift / fxSpin: the Switch Main jump and spin, jobsui.js)
-    animateRig(this.rig, this.visHold > 0 ? dt * VSTOP.poseK : dt, this.anim); // (combat93: the visual hit-stop, combatcore.js VSTOP)
-    // lying in the water: the body tips forward around the hips
-    this._tilt = (this._tilt || 0) + ((swim ? 1.3 : 0) - (this._tilt || 0)) * Math.min(1, dt * 7);
-    if (this._tilt > .01) { const b = this.rig.body; b.rotation.x = this._tilt; b.position.z = -Math.sin(this._tilt) * .9; b.position.y = .9 - Math.cos(this._tilt) * .9 - .25 * this._tilt; }
-    else if (this._tilt > 0) { this._tilt = 0; this.rig.body.position.set(0, 0, 0); this.rig.body.rotation.x = 0; }
+      } else if (moving && ctl.attackHeld && this.charge < 0) walkAtk = this.atkWalkK(st6), this.walkOn(dt2, mv2, walkAtk, depth, wadeK, true);
+      else if (!(this.charge >= 0 && st6.drawHold)) if (moving) {
+        let run = CAN_SPRINT && ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
+        run && (this.sprinting = true, g6.inCombat?.() !== false && (this.st -= dt2 * 15, this.stT = 0.6, this.st <= 0 && (this.st = 0, this.tired = true))), sp = !this.block && !this.drag;
+        let n_w = sp ? this.autoRun(dt2, "go") : 1, run_2 = n_w > 1.001, sp_3 = this.speed * this.speedK * (this.block ? 0.45 : this.drag ? 0.55 : Math.max(run ? SPRINT_K : 1, n_w)) * wadeK * this.snareK, prof2 = run || run_2 ? "sprint" : this.block || this.drag ? "combat" : "ground";
+        this.iceStep(dt2, mv2.x * sp_3, mv2.y * sp_3, prof2), this.block && ctl.aim || this.turnTo(Math.atan2(mv2.x, mv2.y), dt2, prof2), this.stepT = (this.stepT || 0) + dt2 * wadeK * Math.max(run ? 1.5 : 1, n_w), this.stepT > 0.32 && (this.stepT = 0, this.rig?.hovering || (g6.footstep?.(this.pos, depth, { run: run || run_2, heavy: !!this.drag }), (run || run_2) && this.kick(depth)));
+      } else (this.anim.slip > 0.01 || this.iceV && (this.iceV.x || this.iceV.z)) && this.iceStep(dt2, 0, 0, this._mv2?.prof);
+      this.block && ctl.aim ? this.faceTo(ctl.aim, 1 - Math.pow(1e-4, dt2)) : ctl.look && !moving && this.atk < 0 && this.charge < 0 && !this.drag && !this.walkTarget && this.faceTo(ctl.look, 1 - Math.pow(5e-4, dt2));
+    } else this.block = false;
+    sp || this.autoRun(dt2, n_p || this.roll >= 0 ? "hold" : (!moving || !ctl) && this.atk < 0 && this.charge < 0 && this.skillT < 0 && this.drinkT < 0 && !swim ? "idle" : "cut");
+    let n_g = sp && this.autoK > 1.001;
+    depth > 0.2 && moving && Math.random() < 0.25 && g6.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: "#e8f8ff", speed: 1.4, life: 0.35, gravity: 5, size: 0.1 }), this.cheerT >= 0 && (this.cheerT += dt2 / 1.1, this.anim.cheer = this.cheerT, this.cheerT >= 1 && (this.cheerT = -1, this.anim.cheer = -1)), this.walkTarget || (this.anim.moving = moving && ctl && (!ctl.attackHeld && this.atk < 0 || walkAtk > 0) && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim, this.anim.speed = (walkAtk > 0 ? walkAtk : this.block ? 0.5 : this.sprinting ? 1.55 : this.drag ? 0.62 : 1) * wadeK, this.anim.run = this.sprinting && !swim, n_g && this.anim.moving && (this.anim.run = true, this.anim.speed = Math.max(this.anim.speed, Math.min(1.55, 1 + 0.55 * (this.autoK - 1) / (SPRINT_CAMPAIGN - 1)) * wadeK))), this.mvPost(dt2, moving && !!ctl, swim), this.speedUp = this.speed / BASE_SPEED * this.speedK * this.snareK * wadeK, this.anim.trail = !!this.anim.run && this.anim.moving && fastRun(this.speedUp * (n_g ? Math.max(this.sprinting ? 1 : 0, this.autoK / AUTO_RUN.trailRef) : 1), this.anim.trail), this.anim.drag = !!this.drag && !swim, this.anim.calm = g6.inCombat?.() === false, this.anim.ground ||= (x2_2, z2) => this.g.world?.ground ? this.g.world.ground(x2_2, z2) : -1e9, this.guardHit = this.block ? Math.max(0, (this.guardHit || 0) - dt2 * 4.5) : 0, this.anim.guardHit = this.guardHit, this.anim.block = this.block, this.anim.attackT = this.atk, this.atk >= 0 && this.atkInst === this._lagInst || (this._animLag = 0, this._lagInst = this.atkInst), this.visHold > 0 ? (this.visHold -= dt2, this.atk >= 0 && this.visHoldT >= 0 && (this._animLag = Math.max(this._animLag || 0, this.atk - this.visHoldT))) : this._animLag > 0 && (this._animLag = Math.max(0, this._animLag - dt2 * VSTOP.catchK / Math.max(0.05, this.atkDur))), this.atk >= 0 && this._animLag > 0 && (this.anim.attackT = Math.max(0, this.atk - this._animLag)), this.anim.atkDur = this.atkDur, this.anim.combo = this.move?.pose ?? this.combo, this.anim.move = this.atk >= 0 && this.move?.move || null, this.anim.atkVar = this.atk >= 0 && this.atkVar || null, this.anim.style = this.W.style;
+    let F3 = this.anim.feet ||= {};
+    F3.x = this.pos.x, F3.z = this.pos.z, F3.fa = this.facing, F3.left = this.atk >= 0 ? Math.max(0, this.stepD - this.stepDone) : 0, F3.hit = this.atk >= 0 && this.move ? this.move.h[this.move.h.length - 1][0] : 1, F3.n = this.atk >= 0 && this.move ? this.move.h.length : 0, F3.rem = this.atk >= 0 ? Math.max(0, (this.stepEnd - this.atk) * this.atkDur) : 0, this.anim.roll = this.roll, this.anim.stagger = this.hitT > 0 ? this.hitT : 0;
+    {
+      let u2_2 = this.hitT > 0 ? 1 - this.hitT / (this.hitDur || 0.25) : 1;
+      this.anim.flinch = u2_2 < 1 && !swim && this.roll < 0 ? (u2_2 < 0.18 ? u2_2 / 0.18 : (1 - u2_2) / 0.82) * (0.09 + (this.hitW || 0) * 0.16) * (this.hitBack || 1) : 0;
+    }
+    if (!swim && this.skillT < 0 && this.lift && (this.lift = 0, this.g.cam && (this.g.cam.kick = 1)), this.hop = this.vertical(dt2, swim, depth) + (swim ? 0 : this.lift || 0) + (this.fxLift || 0), animateRig(this.rig, this.visHold > 0 ? dt2 * VSTOP.poseK : dt2, this.anim), this._tilt = (this._tilt || 0) + ((swim ? 1.3 : 0) - (this._tilt || 0)) * Math.min(1, dt2 * 7), this._tilt > 0.01) {
+      let b3 = this.rig.body;
+      b3.rotation.x = this._tilt, b3.position.z = -Math.sin(this._tilt) * 0.9, b3.position.y = 0.9 - Math.cos(this._tilt) * 0.9 - 0.25 * this._tilt;
+    } else this._tilt > 0 && (this._tilt = 0, this.rig.body.position.set(0, 0, 0), this.rig.body.rotation.x = 0);
     this.sync();
   }
   // round 33 (physics): how high her body rides over pos.y, the ground under her (pos.y itself is always the ground: the
@@ -903,6 +815,7 @@ function tagPass(g, cam) {
     for (const e of g.enemies) {
       if (e.dead || e.hidden || e.noTag || e.state === 'lurk' || e.state === 'spawn' || !e.rig?.root?.visible || (e.T.mimic && e.state === 'idle')) continue;
       if (e.ui && !e.ui.hidden && !e.ui.classList?.contains('gone')) continue; // its name is on the boss bar
+      if (e.hp >= e.maxHp && (e.state === 'idle' || e.state === 'return')) continue; // an untouched monster at rest wears no name
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z); if (d < TAG_FAR) cand.push([d - (e.elite ? 4 : 0), e, d]);
     }
     cand.sort((a, b) => a[0] - b[0]);
