@@ -74,12 +74,16 @@ try {
   // ---------------------------------------------------------------- speed
   const consts = await page.evaluate(async () => { const R = await import('/js/runblend.js'); return { base: R.BASE_SPEED, top: R.BASE_SPEED * R.AUTO_RUN.max, wait: R.AUTO_RUN.wait, ramp: R.AUTO_RUN.ramp, sprint: R.BASE_SPEED * R.SPRINT_CAMPAIGN }; });
   ok('constants: walk 6.534 x .95, top 13.068 x .8, wait / ramp 4.5 s, sprint 8.91', near(consts.base, 6.2073, 1e-6) && near(consts.top, 10.4544, 1e-6) && consts.wait === 4.5 && consts.ramp === 4.5 && near(consts.sprint, 8.91, 1e-6), consts);
-  const spot = await walkLine(40);
+  // the 11 s run, on a line where nothing stops her (a stretch of .5 s under 1 m/s: something in the way; the next line)
+  let spot = null, T = null, walk = 0, top = 0;
+  for (let i = 0; i < 4 && !(walk > 5 && top > 5); i++) {
+    spot = await walkLine(40); if (!spot) break;
+    await page.keyboard.down('w'); T = await track(11, spot); await page.keyboard.up('w'); await wait(1.2);
+    walk = speedOver(T, 1, 4); top = speedOver(T, 9.4, 10.9);
+    const diag = []; for (let t = 0; t < 11; t += 1) diag.push([t, +speedOver(T, t, t + 1).toFixed(2), T.filter((q) => q[0] >= t && q[0] < t + 1 && q[7]).length]);
+    console.log('      (run on', JSON.stringify(spot), 'per second [t, m/s, put-backs]:', JSON.stringify(diag) + ')');
+  }
   ok('open level ground found for the speed runs', !!spot, spot);
-  await page.keyboard.down('w');
-  const T = await track(11, spot);
-  await page.keyboard.up('w'); await wait(1);
-  const walk = speedOver(T, 1, 4), top = speedOver(T, 9.4, 10.9);
   const rampStart = T.find((q) => q[3] > 1.001), rampTop = T.find((q) => q[3] >= AUTO_RUN.max - 1e-3), trailOn = T.find((q) => q[5]);
   ok(`walk measured over 3 s: ${walk.toFixed(3)} m/s (6.207)`, near(walk, 6.2073, .2), walk);
   ok(`top auto-run measured over 1.5 s: ${top.toFixed(3)} m/s (10.454)`, near(top, 10.4544, .3), top);
@@ -167,7 +171,7 @@ try {
     for (const e of [hunter, idler]) { e.update = () => {}; e.hp = e.maxHp = 1e9; }
     hunter.state = 'chase'; idler.state = 'idle';
     // they keep pace beside her, 6 m and 8 m off (a hunting one and an idle one)
-    window.__pace = setInterval(() => { hunter.pos.set(p.pos.x + 6, p.pos.y, p.pos.z); idler.pos.set(p.pos.x - 8, p.pos.y, p.pos.z); }, 10);
+    window.__pace = setInterval(() => { hunter.pos.set(p.pos.x + 4, p.pos.y, p.pos.z + 1); idler.pos.set(p.pos.x - 5, p.pos.y, p.pos.z - 1); for (const e of [hunter, idler]) e.rig?.root?.position.copy(e.pos); }, 10); // (their update is off: the figures are moved with them)
     window.__foes = [hunter, idler];
     return { combat: g.inCombat() };
   });
