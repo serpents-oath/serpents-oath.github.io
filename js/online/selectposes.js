@@ -46,6 +46,11 @@ export function restPose(r, k = 1) {
 // the right hand holding its weapon low (restPose; the select's leaning hero): k blends, the spear's slide in the hand with it
 function lowR(r, k = 1, br = 0) {
   const W = r.weaponR; if (!W) return;
+  if (bowInL(r)) { // a bow in the left hand: it hangs at the left side, the right hand empty at the right
+    armIK(r, 'R', _h.set(.31 + br * .004, -.05, .06), k); aimHand(r, 'R', _d.set(.12, -1, .12).normalize(), k);
+    armIK(r, 'L', _l.set(-.28 - br * .004, .1, .24), k); aimHand(r, 'L', _d.set(.03, .97, .22).normalize(), k, _u.crossVectors(_d, FWD));
+    return;
+  }
   const g0 = r.gripZ ?? W.position.z; W.position.z = g0; // (where the hand holds it, as equipWeapon set it; the spear below slides it)
   if (long(r)) { // a long weapon is far too long to hold point-down: it stands on its butt beside the right foot, the hand round it at
     // the hip, the shaft leaning a little out and back, as one leans on a spear standing at ease
@@ -98,6 +103,8 @@ const ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 const mix = (o, key, v, k) => { o[key] += (v - o[key]) * k; };
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const param = (k) => { try { return new URLSearchParams(location.search).get(k); } catch { return null; } };
+// a bow held in the left hand (the right hand's weapon moved there)
+const bowInL = (r) => !!(r._bowL && r.weaponR?.parent === r.handL);
 // the poses of the n places for one visit to the select (Roy 27.10: something else every time the screen opens, whoever the
 // hero is): each drawn at random, never the same as the place beside it; ?selpose=... forces them by place
 export function visitKinds(n, rnd = Math.random) {
@@ -120,7 +127,7 @@ export function initSelectPose(r, { id = '', slot = 0, kind } = {}) {
 // ---- the weapons a pose takes out of the hands: [{ side, W, H }]
 function inHands(r) {
   const out = [];
-  if (r.weaponR && r.weaponR.visible !== false) out.push({ side: 'R', W: r.weaponR, H: r.handR });
+  if (r.weaponR && r.weaponR.visible !== false) out.push(bowInL(r) ? { side: 'L', W: r.weaponR, H: r.handL } : { side: 'R', W: r.weaponR, H: r.handR });
   if (r.style === 'dual' && r.weaponL && r.weaponL.visible !== false) out.push({ side: 'L', W: r.weaponL, H: r.handL });
   return out;
 }
@@ -197,7 +204,8 @@ const POSES = {
     mix(r.torso.rotation, 'z', -.07, k); mix(r.head.rotation, 'z', -.1, k); mix(r.head.rotation, 'y', -.18 + Math.sin(t * .23) * .12, k);
     standLegs(r, k, [0, -.04], [.1, -.2]); // the right leg crossed over in front of the left
     armIK(r, 'L', _l.set(-.17, -.01 + br * .004, .16), k); aimHand(r, 'L', _d.set(.45, -.75, .35).normalize(), k); // a thumb in the belt
-    if (r.weaponR && !r._stowed) lowR(r, k, br); else { armIK(r, 'R', _h.set(.31, -.05, .06), k); aimHand(r, 'R', _d.set(.12, -1, .12).normalize(), k); }
+    if (r.weaponR && !r._stowed && bowInL(r)) { lowR(r, k, br); armIK(r, 'R', _h.set(.17, -.01 + br * .004, .16), k); aimHand(r, 'R', _d.set(-.45, -.75, .35).normalize(), k); }
+    else if (r.weaponR && !r._stowed) lowR(r, k, br); else { armIK(r, 'R', _h.set(.31, -.05, .06), k); aimHand(r, 'R', _d.set(.12, -1, .12).normalize(), k); }
     if (r.style === 'dual' && r.weaponL) { armIK(r, 'L', _l.set(-.3, -.02, .12), k); aimHand(r, 'L', _d.set(-.16, -1, .22).normalize(), k); }
   },
   cross(r, k, t, br) { // the arms crossed, feet apart
@@ -223,6 +231,7 @@ const POSES = {
     const ws = inHands(r);
     if (!ws.length) return POSES.cross(r, k, t, br);
     const style = r.style, W = r.weaponR;
+    if (bowInL(r)) { lowR(r, k, br); armIK(r, 'R', _h.set(.2, .02, .14), k); aimHand(r, 'R', _d.set(-.4, -.7, .4).normalize(), k); return; }
     if (style === 'blade' && !isAxe(r, W) || style === 'dual') return twirl(r, k, t, br, style === 'dual');
     return toss(r, k, t, br, longW(r, W));
   },

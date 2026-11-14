@@ -39,6 +39,7 @@ let HULL = null;
 const HULL_VS = `#include <common>
 #include <skinning_pars_vertex>
 uniform float px;
+attribute float lift;
 void main(){
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
@@ -48,6 +49,7 @@ void main(){
   vec4 mv = modelViewMatrix * vec4(transformed, 1.);
   vec3 n = normalize(normalMatrix * objectNormal);
   mv.xyz += n * px * -mv.z;
+  mv.xyz -= normalize(mv.xyz) * lift;
   gl_Position = projectionMatrix * mv;
 }`;
 // the shadow pass's depth material for the merged (skinned) meshes: three's own is one material for every caster, built
@@ -244,6 +246,7 @@ function mergePieces(list, tint, bare, atl) {
   const cl = (tint || atl) && !bare ? new Float32Array(n * 3) : null;
   const ax = atl ? new Float32Array(n) : null, am = atl ? new Float32Array(n * 2) : null;
   const bw = list.some((p) => p.g.attributes.bend) ? new Float32Array(n) : null; // (a wrist's share of the bone above: see joinParts)
+  const lf = bare && list.some((p) => p.g.attributes.lift) ? new Float32Array(n) : null; // (a hull's per-vertex push out: HULL_VS)
   let w = 0;
   for (const p of list) {
     const idx = p.g.index, nm = _n.getNormalMatrix(p.M), flip = p.det < 0;
@@ -267,6 +270,7 @@ function mergePieces(list, tint, bare, atl) {
       }
       if (cl) { const c = p.material.color; cl[w * 3] = c.r; cl[w * 3 + 1] = c.g; cl[w * 3 + 2] = c.b; }
       if (bw && p.g.attributes.bend) bw[w] = p.g.attributes.bend.getX(v);
+      if (lf && p.g.attributes.lift) lf[w] = p.g.attributes.lift.getX(v);
       if (ax) { ax[w] = ti; am[w * 2] = tl; am[w * 2 + 1] = tw; }
       w++;
     }
@@ -274,6 +278,7 @@ function mergePieces(list, tint, bare, atl) {
   const geo = new THREE.BufferGeometry();
   for (const k of names) geo.setAttribute(k, new THREE.BufferAttribute(out[k], g0.attributes[k].itemSize));
   if (cl) geo.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+  if (lf) geo.setAttribute('lift', new THREE.BufferAttribute(lf, 1));
   if (ax) { geo.setAttribute('atex', new THREE.BufferAttribute(ax, 1)); geo.setAttribute('atlasMip', new THREE.BufferAttribute(am, 2)); }
   geo.computeBoundingSphere(); geo.computeBoundingBox();
   geo.userData.rb = true; if (bw) geo.userData.bend = bw;
@@ -570,9 +575,15 @@ function joinParts(parts, names = Object.keys(parts[0][1].attributes)) {
   for (const [, g] of parts) n += g.attributes.position.count;
   const geo = new THREE.BufferGeometry();
   for (const k of names) {
+    if (k === 'lift') continue;
     const a0 = g0.attributes[k], out = new Float32Array(n * a0.itemSize); let w = 0;
     for (const [, g] of parts) { const arr = g.attributes[k].array; out.set(arr, w); w += arr.length; }
     geo.setAttribute(k, new THREE.BufferAttribute(out, a0.itemSize));
+  }
+  if (names.includes('normal') && parts.some(([, g]) => g.attributes.lift)) { // (hull parts: a missing lift is 0)
+    const lift = new Float32Array(n); let o = 0;
+    for (const [, g] of parts) { const a = g.attributes.lift; if (a) lift.set(a.array, o); o += g.attributes.position.count; }
+    geo.setAttribute('lift', new THREE.BufferAttribute(lift, 1));
   }
   const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4); let w = 0;
   for (const [bi, g, bj] of parts) {
