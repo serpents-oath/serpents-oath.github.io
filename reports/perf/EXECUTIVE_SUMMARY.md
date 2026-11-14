@@ -1,49 +1,68 @@
-# Executive summary — performance pass perfmd166 (PERF_MASTER.md)
+# Executive summary — performance pass perfmd166
 
-**What was measured, where.** Headless Chromium with SwiftShader (software GL, no graphics card) on 4 shared CPU cores,
-at 640x360. What transfers to Roy's PC: main-thread CPU per frame, draw calls, objects, allocations and leaks.
-**GPU time, the 4K / MSAA / post-pass cost and shader-compile stalls are NOT MEASURED.** They are the most likely cause
-of his 15-20 FPS at 4K, and only his own run of the new benchmark can confirm it.
+**Where the numbers come from.** Roy ran the new benchmark (Ctrl+Shift+F9) on his PC on 14.11, at four spots, on MEDIUM
+quality. The machine: RTX 4070 Laptop, 24 threads, 2560x1494 drawing buffer, V-Sync at 60 Hz, online. These runs are
+the target-hardware evidence. The development machine has no GPU (SwiftShader). It is used for proportions, counts and
+interleaved A/B tests.
 
-**For Roy: one action.** In the game, press **Ctrl+Shift+F9** (in a master village, then in a fight), wait about 2
-minutes, press Copy and send the text. See `OWNER_BENCHMARK.md`. It changes nothing: everything is put back
-afterwards, and a test checks this pixel for pixel.
+| Spot (his PC) | Frame | Main-thread CPU | of which render submit | GPU | Draws |
+|---|---|---|---|---|---|
+| Athens | 16.7 ms (60 Hz cap) | 15.2 | 9.2 | 5.2 | 133 |
+| Master village | 16.7 (cap) | 12.4 | 6.4 | 4.9 | 109 |
+| Calm monster field | 21.1, rising to 26-28 | 20.0 → 25-26 | 11.7 → 15 | 5.4 | 273 |
+| Fight there | 24.8 | 23.0 | 13.6 | 6.3 | 341 |
 
-## Ranked top five
+**Verdict: CPU-bound everywhere; the GPU is not the limit.** Half resolution, MSAA off, post pass off and smaller
+shadow maps do not move his frame (they are kept as off-by-default flags only). The target (Roy 14.11) is 160 FPS =
+6.2 ms per frame on HIGH. That needs the CPU frame cut about 3-4x, so the remaining work is structural (08).
 
-| # | Suspect | Evidence | Confidence |
+## Ranked top five (his numbers)
+
+| # | Cost | Evidence | Stream |
 |---|---|---|---|
-| 1 | **4K pixel load of the HIRES path**: 8.29 MP x MSAA 4 + resolve + full-res post with 6 reads per pixel, ~330 MB of view targets | arithmetic (00/01/04); here H50 −19 % and MSAA off −18 % of the frame, but on software GL | high that it is large; **size NOT MEASURED** |
-| 2 | **three.js scene walk, draw submission and matrix updates** (5,299 nodes walked every render in Athens; 245-249 view draws) | CPU profiles: ~12 ms submission + 6.5-8 ms matrices per fight frame here. In a fight, effects and particles make about half the draws (394 → 197 when hidden) | measured (CPU) |
-| 3 | **Rig batching and animation in fights** | rigbatch pre-hooks 7.8, monsters 5.3, player + animateRig 6 ms/frame here | measured (CPU) |
-| 4 | **See-through rebuild every 500 ms** walks the whole scene | 40-60 ms on the frame it runs here: a hitch twice a second | measured (CPU) |
-| 5 | **Audio sequencer and allocation/GC** | 6.5 ms/frame (inclusive) audio tick in a fight; 0.8-1.8 MB/frame allocated, GC 2.2 ms | measured (CPU) |
+| 1 | **Render submit, 9-15 ms**: three.js walking ~5,000-8,000 scene nodes twice (view + shadow), matrix updates for all of them, and 270-340 draws | his BASE rows; SwiftShader profile: walk 29 %, matrices 24 %, rig hooks 20 %, draws 15 %, shadow 9 % | rendering (this) |
+| 2 | **Field animals drawn part by part**: the only rigs never merged, ~36 extra draws each, and their number grows as the spawner fills the field; this explains his CPU rising while he stood still | traced here (`Spawner.tickAnimals`); 8 animals: 391 → 103 draws merged | **fixed** (opt166) |
+| 3 | **Non-render floor 8.5-9 ms** (game update with an empty scene drawn: test I) | his I rows | logic167 |
+| 4 | **Animation 4-6 ms** (test C, poses held) | his C rows | anim168 |
+| 5 | **HUD + shadow pass** 0.6-1.5 and 0.7-2.5 ms | his L and E rows | logic167 / rendering |
 
-Estimate, not measurement: the main thread here costs 28-42 ms per frame in Athens or a 15-monster fight. On a desktop
-CPU that is roughly 8-20 ms, close to the 16.7 ms budget for 60 FPS. Both the CPU (2-5) and the GPU (1) can limit him.
-The benchmark's verdict line and its H50 row tell which one does.
+## Fixes kept (all behind `?opt166=0`)
 
-## Fixes (kept, behind `?opt166=0`, pixel- and behaviour-identical)
+1. **Master-village DPS sign leak**: one canvas texture and material per visit, never freed. Now freed with the village.
+2. **fitRobes allocation**: −128 KB/frame in Athens (−6.6 %). CPU did not change measurably.
+3. **Field animals merged and culled**: 8 animals in view went from 391 to 103 draws (test). The field A/B here (animals
+   off-screen, interleaved, REP 3) gave 17.5 vs 19.2 ms CPU. The herd A/B (animals in view) is in 06. The picture
+   matches the rig batch's standard for every other rig: a handful of edge pixels round differently, fewer than the
+   hero's own merge.
 
-1. **A leak in the master villages**: the training dummy's DPS sign (canvas texture + material) stayed alive after each
-   visit. It is now freed with the village. Before the fix the soak showed +1 per visit. After it, the test shows the sign freed on unload; the soak was not re-run.
-2. **fitRobes allocation**: the robe pose key is rebuilt only when a rotation changed. Athens allocation went from 1936
-   to 1808 KB/frame (−6.6 %). There was **no measurable CPU or FPS change**.
+## The benchmark (for his next run)
 
-No change was made that alters the picture or the gameplay. The larger CPU items (2-5) need structural work. That work
-is listed in 08 with its risks.
+Ctrl+Shift+F9 now also prints:
+- QUALITY on the first line.
+- SPLIT: main-loop phases, and render split into rig hooks / three matrices / shadow pass / walk + draws + post.
+- DRAWS by owner, view and shadow.
+- NODES walked.
+- A "CPU vs A" column.
+- The screen refresh rate.
+
+The next run should be on HIGH (`OWNER_BENCHMARK.md`).
+
+## Why he sees 60, not 120+
+
+V-Sync is on (the launcher's default) and his game window ran at 60 Hz. Above 60 FPS needs the panel at its real
+refresh rate (Windows display settings) or "Unlimited (no V-Sync)" in the game's settings. See 08.
 
 ## Video ideas
 
-| Idea | Transfers? |
-|---|---|
-| V1A shadow-update rate | Partly. The shadow is already drawn every 2nd frame. `?shev=N` lets Roy try 3 or 4, but the shadows of moving actors visibly trail. |
-| V1B shadow invalidation cache | No. There is no per-pixel light cache, and something moves in the shadow box every frame. |
-| V1C duplicate work | Yes, one case: rig matrices are computed twice. The saving is small (≤1 ms), and it was not done because of the risk. |
-| V1D texture/atlas memory | Measured: 22 MB of textures, 13.5 MB of it empty. At 4K the view targets (~330 MB) dwarf this. Memory only. |
-| V2A lower render scale | Promising for 4K. `?rscale` exists; Roy's H50 row decides. It changes the look, so it is Roy's call. |
-| V2B pixel-grid camera snap | Works where a view pixel is bigger than a device pixel: shimmer dropped from 47 % to 4 % of pixels. On the default HIRES path it does nothing. Off by default. |
-| V2C rotation | Not applicable. The camera does not rotate in play. |
+Most do not transfer to a CPU-bound game:
+- **V1A shadow-update rate**: the shadow is already drawn every 2nd frame; drawing it less often would make moving
+  shadows lag.
+- **V1B shadow invalidation cache**: not applicable (no per-pixel light cache here).
+- **V1C duplicate work**: one real case, rig matrices; plan item 4.
+- **V1D atlas memory**: memory only, no frame-time effect.
+- **V2A render scale**: of no value on his GPU.
+- **V2B pixel snap**: only applies on the low tier.
+- **V2C rotation**: not applicable.
 
-Details: 00 inventory · 01 environment/baseline · 02 isolation CSV · 03 profiles · 04 lighting · 05 pixel/camera · 06
-fixes · 07 regressions · 08 next actions and open questions.
+Details: 00 inventory (and what each quality tier changes) · 01 environment · 02 isolation CSV (his four runs and
+the ones here) · 03 frame budget · 04 lighting · 05 pixel/camera · 06 fixes · 08 plan.

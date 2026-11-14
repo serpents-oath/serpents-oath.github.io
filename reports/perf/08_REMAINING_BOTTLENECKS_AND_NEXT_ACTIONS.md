@@ -1,24 +1,54 @@
-# 08 — Remaining bottlenecks and next actions
+# 08 — Remaining bottlenecks and the plan (rendering stream)
 
-Ordered by expected gain on Roy's machine (RTX 5070, 4K, 15-20 FPS in fights and master villages). "Here" = the
-SwiftShader machine of 01; nothing below about the GPU is measured.
+Target (Roy 14.11, `Documentation/PERFORMANCE_RULES.md`): 160 FPS on his PC = **6.2 ms main thread per frame**, on
+HIGH quality, in the field and in a fight. The rendering budget is **2.5 ms**, with ≤ 100 draws per view (main pass
+and shadow pass together) and ≤ 2,000 nodes walked per frame.
 
-| # | Bottleneck | Evidence | Next action | Needs Roy? |
+Measured on his PC (MEDIUM, 14.11): render submit **11.7-15 ms in the calm field (273 draws), 13.6 ms in a fight
+(341 draws), 9.2 ms in Athens (133 draws), 6.4 ms in a master village (109 draws)**. The render budget therefore needs
+a cut of about 5x. Micro-savings cannot do that. The items below are structural. Ms figures are estimates for his PC,
+scaled from SwiftShader profile shares (03), except where marked measured.
+
+## What caps the frame rate today
+
+- The launcher starts the game with **V-Sync on** (`launcher/app/main.js` l.60-72: no `disable-gpu-vsync` /
+  `disable-frame-rate-limit` unless "Unlimited (no V-Sync)" is chosen in Settings, `js/vsync.js`. The choice is kept in
+  `launcher/gpu.json` and restarts the launcher). The game adds no cap of its own unless the player sets one
+  (`prefs.js` frameDue, Settings > Display).
+- With V-Sync on, Chromium draws at most one frame per display refresh. All of his calm runs sit at exactly 16.7 ms, so
+  **his game window was on a 60 Hz refresh**. At 60 Hz no optimisation can show above 60 FPS. To see 120-160 FPS he
+  needs either the panel at its full rate (RTX 4070 laptops usually ship 144-240 Hz panels: Windows Settings >
+  Display > Advanced display > refresh rate), or the game's "Unlimited (no V-Sync)" option.
+- The benchmark said "refresh unknown" because it asked the launcher for the refresh only while the F3 overlay was
+  on. **Fixed**: it now asks and measures during its own run and prints it on the DISPLAY line.
+- The launcher log (`%APPDATA%\SerpentsOath\launcher\launcher.log`, line "displays") already records each screen's
+  refresh rate at start.
+
+## Ranked plan (rendering stream), largest first
+
+| # | Change | Why (evidence) | Expected on his PC | Status |
 |---|---|---|---|---|
-| 1 | **4K pixel load**: HIRES = 8.29 MP view x MSAA 4 + resolve + full-res post (6 reads/px) + 330 MB of view targets | 00/01/04 arithmetic; H50 −19 %, F2 −18 % here (software GL) | Roy runs the benchmark (Ctrl+Shift+F9). If H50 / F2 cut his frame time by > 20 %: offer a render-scale setting (`?rscale` exists) or cap HIRES at ~4 MP, MSAA 2 at 4K | **yes, first** |
-| 2 | **three.js scene walk + draw submission + matrices**: ~12 + 6.5-8 ms/frame in a fight here; 5,299 nodes walked every render in Athens | 03 profiles, census | (a) skip fully frozen subtrees in the matrix walk (≤18 %, needs guard); (b) merge more static town meshes (245 view draws in Athens; `V Group` 133 draws from unnamed groups); (c) fewer, larger rig batches | no (CPU, measurable here) |
-| 3 | **rig batching + animation** in fights: rigbatch pre-hooks 7.8 ms, monsters 5.3, player/animateRig 2.7/3.4 | 03 | profile `rigbatch.js changed` (4.3 ms self) — likely a per-frame compare that can be dirty-flagged | no |
-| 4 | **see-through rebuild spike** every 500 ms walks the whole scene: 40-60 ms on that frame here (≈ a dropped frame twice a second on a slower CPU) | 03 | make it incremental (only near the camera ray) or spread over frames | no |
-| 5 | **audio sequencer + allocation/GC**: 6.5 ms/frame (incl.) for the 25 ms music/SFX tick in a fight; 0.8-1.8 MB/frame allocation, GC 2.2 ms | 03 heap/cpu profiles | pool SFX nodes in `combatsfx.js`/`sound.js`; next allocators `heightAt`, citykit l.1331, maps.js l.214 | no |
-| — | **Fight effects are half the draws**: hiding see-through effects/particles (test G) took a fight's draws from 394 to 197. About 100 view draws come from unnamed groups of transparent `MeshBasicMaterial` meshes | 03 isolation + EVAL breakdown | name the groups (owner unknown: skill fx / telegraphs), then batch same-material effect meshes (`fxbatch.js` exists) | no |
-| — | Townsfolk update (Athens 5.1 ms) | 03 | cheaper update for far folk (LOD by distance) | no |
-| — | Sun shadow pass (65 draws/frame avg in Athens, 2.2 ms submit) | 04 V1A | split static/dynamic shadow only if Roy's E/N rows say so | yes |
-| — | Shader compile / first-sight hitches (100-1000+ ms here) | perf164 spikes | warm programs for known monster kinds during loading | yes (driver) |
-| — | 2048² toon map 72 % empty (≈16 MB VRAM) | 04 V1D | the asset owner crops it; memory only | no |
+| 1 | **Field animals through the rig batch + culled** (`spawner.js` Animal: `batchRig`, `rbCull`) | the only rigs never merged: ~36 extra draws per visible animal (8 animals: 326-391 → 103 draws, measured); up to ~38 animals fill the field over the first ~2 min (traced: `Spawner.tickAnimals`), which matches his CPU rising while he stood still | field: −2 to −6 ms with animals in view (herd A/B below); −1.7 ms here with them off-screen | **done, opt166, test** |
+| 2 | **Draw census on his PC** (benchmark DRAWS / NODES lines) | his 273 / 341 draws cannot be reproduced exactly here (other players, his spot, his camera); the owners of the draws decide items 3-6 | — | **done** (next run) |
+| 3 | **Hierarchical culling before three walks the scene**: hide whole static groups (chunks, scenery features, town kits) outside both the view and the sun's shadow frustum for the draw, as `rbCull` does for rigs | `projectObject` (the walk) is ~29 % of render, the shadow pass walks again; 8,000 scene nodes in the field, 5,300 in Athens | −1.5 to −3 ms | next |
+| 4 | **No matrix walk for still subtrees**: frozen/static roots keep `matrixWorld` and are skipped by `scene.updateMatrixWorld` unless marked dirty (a guard on `position/quaternion/scale` writes via freeze.js's existing snapshot) | the scene matrix walk is ~24 % of render; three r180 always recurses | −1.5 to −2.5 ms | next |
+| 5 | **Fight effects batched**: telegraph lanes/circles/cones (`projectiles.js`, 4-5 strip meshes each, own material per strip) as one mesh each with per-vertex opacity; same for skill-effect groups | test G: hiding effects took a fight from 394 to 197 draws here; ~90 view draws are transparent basic meshes in unnamed groups (telegraph strips by their shape: not yet confirmed) | fight: −2 to −3 ms | plan (touches combat files: coordinate with logic167) |
+| 6 | **Rig draws per monster**: outline hull merged into the proxy draw where materials allow; shadow proxies shared per rig kind | ~2.7 view + 1.3 shadow draws per monster after batching | fight: −1 ms | plan (draw side of rigbatch = this stream) |
+| 7 | **rigbatch per-frame check** (`changed()` 4.3 ms of 39.8 here) replaced by dirty flags from animation | ~11 % of render | −1 to −1.5 ms | input side owned by anim168 |
+| 8 | Shadow pass: casters culled by item 3; static casters merged per chunk (`shadowmerge.js` does it for frozen features only) | his E test: −0.7 (Athens) / −1.5 (fight) / −2.5 (field) ms | −1 ms | after 3 |
+| 9 | See-through rebuild spread over frames (every 500 ms it walks the whole scene) | 40-60 ms frame here, ~2 ms spike on his PC | removes a periodic spike | plan |
+
+Items 1 + 3 + 4 + 5 + 6 + 8 together are the realistic path from ~12-14 ms to ~3-4 ms of render on his PC. Reaching
+the 2.5 ms budget also needs the scene itself to hold fewer nodes: merged scenery per chunk instead of
+one node per prop, which is a world-building change and the logic of rule 2 in PERFORMANCE_RULES.
+
+## Not mine (other streams), for the record
+
+The non-render floor (8.5-9 ms in the field even with an empty scene drawn) belongs to logic167. Animation (4-6 ms
+by test C) belongs to anim168.
 
 ## Open questions for Roy
 
-1. Run the benchmark (Ctrl+Shift+F9) once in a master village and once in a fight, and send the text (Copy).
-2. What does Windows scaling say (100 % / 150 %)? The benchmark records it as dpr, but confirm.
-3. Is the game window full-screen 3840x2160, or windowed?
-4. Would a "render scale" option (sharp vs fast) in the graphics settings be acceptable, if his numbers show the 4K pixels are the cost?
+1. What refresh rate is his laptop panel set to in Windows (60, 144, 165, 240 Hz)?
+2. Next benchmark runs on **HIGH** quality, at the four standard spots (Athens, master village, the field after
+   ~1.5 min standing, a fight). The new DRAWS / NODES / SPLIT lines answer what to merge next.

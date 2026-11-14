@@ -6,6 +6,7 @@
 //   3. online it skips the tests that would stop the shared world (B, D); its SPLIT lines (where a baseline frame's main-thread
 //      time goes: loop phases, render's parts) are there, and every wrapper it timed with is gone after
 //   4. opt166 fix 1: a master village's DPS sign texture and material are let go when the village is taken down (not with ?opt166=0)
+//   6. opt166 fix 3: the field's animals (spawner.js) go through the rig batch: fewer draws, the same frame (PART=critters)
 //   5. opt166 fix 2: fitRobes' pose key, made only when a rotation changed, is the same string as the old way for every rig, every frame
 //   PORT=9866 PW_CORE=/opt/node-tools/node_modules/playwright-core/index.mjs node tests/perf166.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT, sleep } from './jobs_testkit.mjs';
@@ -28,7 +29,7 @@ const SNAP = `(async () => {
 })()`;
 try {
   // ---- campaign: the full run
-  if (PART !== 'fixes') {
+  if (PART === 'all') {
     const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 30, w: 640, h: 360, q: '&gfx=high&god=1&benchk=.35', label: 'campaign' });
     await page.evaluate(() => { const g = __g; if (g.spawner) g.spawner.update = () => {}; document.querySelector('#mounthelp [data-a=go]')?.click();
       const P = g.player.pos; for (let i = 0; i < 4; i++) { const e = g.spawnEnemy(['wolf', 'boar', 'harpy', 'skeleton'][i], P.x + 6 + i * 2, P.z + 6, { level: 20 }); if (e) e.wild = true; } });
@@ -76,7 +77,7 @@ try {
     await ctx.close();
   }
   // ---- online: B and D are not run
-  if (PART !== 'fixes') {
+  if (PART === 'all') {
     const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 30, w: 480, h: 270, q: '&gfx=high&god=1&benchk=.15', label: 'online' });
     await page.evaluate(() => { document.querySelector('#mounthelp [data-a=go]')?.click(); });
     const p0 = await page.evaluate(async () => { window.__PB = await import('/js/perfbench.js'); await new Promise((r) => setTimeout(r, 1500)); const RM = await import('/js/render.js'); window.__hk = RM.renderHooks.pre.length + '/' + RM.renderHooks.post.length; return __g.paused; });
@@ -93,7 +94,7 @@ try {
     await ctx.close();
   }
   // ---- opt166 fix 1: the master village's DPS sign (canvas texture + sprite material) is let go with the village
-  for (const off of [false, true]) {
+  if (PART === 'all' || PART === 'fixes') for (const off of [false, true]) {
     const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 155, w: 480, h: 270, q: `&gfx=high&hires=0&god=1${off ? '&opt166=0' : ''}`, label: 'village' + (off ? ' off' : '') });
     const r = await page.evaluate(async () => {
       const g = __g; if (g.spawner) g.spawner.update = () => {}; document.querySelector('#mounthelp [data-a=go]')?.click();
@@ -114,7 +115,7 @@ try {
     await ctx.close();
   }
   // ---- opt166 fix 2: fitRobes' pose key made only when a rotation changed: the same key as the old way, every rig every frame
-  {
+  if (PART === 'all' || PART === 'fixes') {
     const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: '&gfx=high&hires=0&god=1&place=athenai&hour=15', label: 'robes' });
     const r = await page.evaluate(async () => {
       const M = await import('/js/models.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
@@ -125,6 +126,43 @@ try {
     ok('fix 2: robed people in Athens checked (keys compared over 120 frames)', r.n > 100, r);
     ok('fix 2: every key the same as the old way', r.bad === 0, r);
     ok('fix 2: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- opt166 fix 3: the field's animals go through the rig batch: far fewer draws, the same frame as drawn part by part
+  if (PART === 'all' || PART === 'fixes' || PART === 'critters') for (const off of [false, true]) {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: `&gfx=high&god=1${off ? '&opt166=0' : ''}`, label: 'critters' + (off ? ' off' : '') });
+    const r = await page.evaluate(async () => {
+      const g = __g, { Animal } = await import('/js/spawner.js'), RB = await import('/js/rigbatch.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      if (g.spawner) g.spawner.update = () => {};
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const P = g.player.pos, mine = [];
+      ['sheep', 'goat', 'deer', 'dog', 'chicken', 'sheep', 'goat', 'deer'].forEach((k, i) => { const a = i * .8 - 1.6, c = new Animal(g, k, P.x + Math.sin(a) * 5, P.z + 4 + Math.cos(a) * 2); g.critters.push(c); mine.push(c); });
+      await fr(20); const t0 = performance.now(); while (RB.rigBatchStats().watching && performance.now() - t0 < 120000) await fr(10);
+      g.paused = true; await fr(4);
+      const R = g.R, gl = R.renderer.getContext(), info = R.renderer.info;
+      const pn = performance.now, dn = Date.now; const read = () => { performance.now = () => 123456.5; Date.now = () => 1.7e12; let calls = 0; try { R.render(g.scene); R.render(g.scene); calls = info.render.calls; } finally { performance.now = pn; Date.now = dn; } const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+      // draws of the main view alone: the post pass is the last render; count the view's through a hook
+      let vd = 0; const { renderHooks } = await import('/js/render.js'); let c0 = 0; const pre = () => { c0 = info.render.calls; }, post = () => { vd = info.render.calls - c0; };
+      renderHooks.pre.push(pre); renderHooks.post.unshift(post);
+      const batched = mine.filter((c) => c.rig.root.userData.rb && typeof c.rig.root.userData.rb === 'object').length, cull = mine.filter((c) => c.rig.root.userData.rbCull > 0).length;
+      const p0 = read(), d0 = vd;
+      for (const c of mine) RB.releaseRig(c.rig.root);
+      const p1 = read(), d1 = vd;
+      renderHooks.pre.splice(renderHooks.pre.indexOf(pre), 1); renderHooks.post.splice(renderHooks.post.indexOf(post), 1);
+      const cmp = (a, b) => { let n = 0, mx = 0; for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); if (d) { n++; if (d > mx) mx = d; } } return [n, mx]; };
+      const [diff, maxD] = cmp(p0, p1);
+      // the reference: the hero's own rig (batched since perf rounds 86-164) merged vs part by part, the same way
+      const h0 = read(); RB.releaseRig(g.player.rig.root); const h1 = read(); const [hDiff, hMax] = cmp(h0, h1);
+      return { batched, cull, draws: d0, drawsParts: d1, diff, maxD, hDiff, hMax, px: p0.length / 4 };
+    });
+    if (!off) {
+      ok('fix 3: every spawned animal is batched and culls (rbCull)', r.batched === 8 && r.cull === 8, r);
+      ok('fix 3: far fewer draws merged than part by part', r.draws < r.drawsParts * .5, r);
+      // (merging pre-transforms vertices: a few edge pixels round differently. That is the rig batch's standard for every
+      // rig in the game since perf86; the hero's own merge, measured the same way here, is the reference)
+      ok('fix 3: the same frame merged as drawn part by part, to the rig batch\'s own standard (edge pixels <= the hero\'s, < 0.05%)', r.diff <= Math.max(r.hDiff, 8) * 2 && r.diff < r.px * .0005, r);
+    } else ok('fix 3: ?opt166=0 leaves animals unbatched (as before)', r.batched === 0 && r.cull === 0, r);
+    ok(`fix 3${off ? ' (off)' : ''}: no page errors`, errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
 } finally {

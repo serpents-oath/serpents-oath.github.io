@@ -29,7 +29,7 @@ import { BUILD_ROUND, BUILD_VERSION } from './update.js';
 
 // main.js reads noUi (test L): the HUD's and the minimap's writes are skipped while it is set
 // sec (the split, BASE only): main.js calls begin() at a frame's start and mark(label) after each phase; null = nothing timed
-export const BENCH = { noUi: false, running: false, last: '', sec: null, t: 0, n: 0,
+export const BENCH = { noUi: false, running: false, last: '', sec: null, t: 0, n: 0, census: null,
   begin(t) { this.t = t; this.n++; }, mark(l) { const t = performance.now(), S = this.sec; S[l] = (S[l] || 0) + t - this.t; this.t = t; } };
 // the render internals and the audio timer, timed by wrapping them on their own objects while the split runs; put back after
 export function splitOn(g) { // (exported: tools and tests time the same way)
@@ -90,6 +90,26 @@ function env(g) {
   };
 }
 
+// ---------------------------------------------------------------- one frame's draws by owner, and the scene graph three walks
+// (the coordinator 14.11: Roy's field drew 273 a frame; which things they are decides what to merge). One extra frame is drawn
+// with the sun's pass in it; every hook is put back after.
+const DRAWN = (o) => o.isMesh || o.isSprite || o.isPoints || o.isLine;
+export function census(g) {
+  const R = g.R, sm = R.renderer.shadowMap, scene = g.scene, all = [], rows = [];
+  let nodes = 0, walked = 0; const vis = (o, h) => { nodes++; const hh = h || !o.visible; if (!hh) walked++; for (const c of o.children) vis(c, hh); }; vis(scene, false);
+  scene.traverse((o) => { if (DRAWN(o)) all.push(o); });
+  const own = (o) => Object.prototype.hasOwnProperty.call(o, 'onBeforeRender') ? o.onBeforeRender : undefined, ownS = (o) => Object.prototype.hasOwnProperty.call(o, 'onBeforeShadow') ? o.onBeforeShadow : undefined;
+  const saved = all.map((o) => [o, own(o), ownS(o), o.onBeforeRender, o.onBeforeShadow]);
+  for (const [o, , , br, bs] of saved) { o.onBeforeRender = function (...a) { rows.push([0, this]); return br.apply(this, a); }; o.onBeforeShadow = function (...a) { rows.push([1, this]); return bs.apply(this, a); }; }
+  const au = sm.autoUpdate, nu = sm.needsUpdate; sm.autoUpdate = true;
+  try { R.render(scene); } finally { sm.autoUpdate = au; sm.needsUpdate = nu; for (const [o, a, b] of saved) { if (a === undefined) delete o.onBeforeRender; else o.onBeforeRender = a; if (b === undefined) delete o.onBeforeShadow; else o.onBeforeShadow = b; } }
+  const roots = new Map(); for (const e of g.enemies || []) if (e.rig?.root) roots.set(e.rig.root, 'monsters'); if (g.player?.rig?.root) roots.set(g.player.rig.root, 'hero');
+  const key = (o) => { if (o.userData?.fx) return 'effects'; for (let p = o; p; p = p.parent) { if (roots.has(p)) return roots.get(p); if (p.userData?.rb && p.parent === scene) return 'other rigs (people)'; if (p.parent === scene || !p.parent) return (p.name || (p.isGroup ? 'group' : p.type)).replace(/_\d+$/, '').slice(0, 24); } return '?'; };
+  const by = new Map(); let v = 0, sh = 0;
+  for (const [s, o] of rows) { if (s) sh++; else v++; const k = key(o), r = by.get(k) || by.set(k, [0, 0]).get(k); r[s]++; }
+  return { view: v, shadow: sh, nodes, walked, drawables: all.length, by: [...by].sort((a, b) => b[1][0] + b[1][1] - a[1][0] - a[1][1]) };
+}
+
 // ---------------------------------------------------------------- the tests (each: on() then off(), off() puts back exactly what on() changed)
 function makeTests(g) {
   const R = g.R, ren = R.renderer, sm = ren.shadowMap, online = isOnline(), T = [];
@@ -131,7 +151,7 @@ const wait = (ms, done) => new Promise((res) => { const t0 = performance.now(); 
 export async function runBench(g, o = {}) {
   if (BENCH.running || !g?.R) return null;
   const K = o.k ?? (+(/[?&]benchk=([\d.]+)/.exec(location.search) || [])[1] || 1); // (tests: shorter segments)
-  BENCH.running = true; let stopped = false; const stop = () => stopped;
+  BENCH.running = true; BENCH.census = null; let stopped = false; const stop = () => stopped;
   const box = panel(); const onKey = (e) => { if (e.code === 'Escape' && BENCH.running) { stopped = true; e.preventDefault(); e.stopPropagation(); } };
   addEventListener('keydown', onKey, true);
   const R = g.R, hold0 = R.benchHold; R.benchHold = true; const load0 = GFX.load;
@@ -142,6 +162,7 @@ export async function runBench(g, o = {}) {
   try {
     status(box, `A 0/${tests.length}`);
     { BENCH.sec = {}; BENCH.n = 0; const off = splitOn(g); try { A0 = await measure(6000, 1500); } finally { off(); BENCH.sec = null; } }
+    try { BENCH.census = census(g); } catch (e) { BENCH.census = { err: String(e?.message || e).slice(0, 60) }; }
     info = env(g); // (after the baseline: the refresh rate asked of the launcher / measured meanwhile; nothing is changed yet)
     let prevA = A0;
     for (let i = 0; i < tests.length && !stopped; i++) {
@@ -165,11 +186,16 @@ const f1 = (x) => (x == null || !Number.isFinite(x) ? '-' : x.toFixed(1));
 const pad = (s, n) => String(s).padEnd(n), lp = (s, n) => String(s).padStart(n);
 export function report(g, E, A, rows, stopped) {
   const p = g.player?.pos, L = [];
-  L.push(`SO PERF BENCH 1 | ${new Date().toISOString().slice(0, 19)}Z | build ${BUILD_ROUND} v${BUILD_VERSION}${E.launcher ? ' | launcher ' + E.launcher : ''} | ${E.mode} | at ${p ? `${Math.round(p.x)},${Math.round(p.z)}` : '?'} hour ${f1(g.world?.sky?.hour)}${stopped ? ' | STOPPED EARLY' : ''}`);
+  L.push(`SO PERF BENCH 1 | ${new Date().toISOString().slice(0, 19)}Z | build ${BUILD_ROUND} v${BUILD_VERSION}${E.launcher ? ' | launcher ' + E.launcher : ''} | QUALITY ${String(E.gfx).toUpperCase()} | ${E.mode} | at ${p ? `${Math.round(p.x)},${Math.round(p.z)}` : '?'} hour ${f1(g.world?.sky?.hour)}${stopped ? ' | STOPPED EARLY' : ''}`);
   L.push(`GPU ${E.gpu} | webgl2 ${E.webgl2 ? 'yes' : 'NO'} | ctx antialias ${E.antialias ? 'yes' : 'no'} | ${E.browser} | ${E.os} | cores ${E.cores} mem ${E.mem}GB`);
   L.push(`DISPLAY screen ${E.scr} window ${E.win} ${E.full} | dpr ${E.dpr} | css canvas ${E.cssW}x${E.cssH} | canvas ${E.canvasW}x${E.canvasH} | drawing buffer ${E.dbW}x${E.dbH} | renderer pixelRatio ${E.rpr} | refresh ${E.hz ? Math.round(E.hz) + ' Hz (' + (E.hzSrc === 'screen' ? 'launcher screen' : 'measured') + ')' : 'unknown'}${E.measHz ? ' meas ' + Math.round(E.measHz) : ''} | vsync ${E.vsync ? 'on' : 'OFF'} | cap ${E.cap || 'off'}`);
   L.push(`TARGETS view ${E.viewW}x${E.viewH} MSAA ${E.samples || 'none'} +depth tex | post ${E.viewW}x${E.viewH} -> canvas | shadow ${E.shadows} (${E.shadowType}, drawn every ${E.shadowEvery === 1 ? '' : E.shadowEvery + 'nd '}frame) | gfx ${E.gfx} | hires ${E.hires ? 'on' : 'off'} | progs ${E.programs} geo ${E.geo} tex ${E.tex}`);
   const gpuS = (s) => (s.gpu == null ? (E.gpuTimer ? `n/a (${s.gn} samples)` : 'NOT MEASURED (no timer ext)') : `${f1(s.gpu)} ms (n ${s.gn}${s.disj ? ', ' + s.disj + ' disjoint dropped' : ''})`);
+  const C = BENCH.census;
+  if (C && !C.err) {
+    L.push(`DRAWS one frame: view ${C.view} + sun shadow ${C.shadow} (on a shadow frame) | by owner (view/shadow): ${C.by.slice(0, 12).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(', ')}`);
+    L.push(`NODES scene ${C.nodes}, walked by three (visible chain) ${C.walked}, drawables ${C.drawables}`);
+  } else if (C?.err) L.push(`DRAWS census failed: ${C.err}`);
   if (A) L.push(`BASE ${A.n} frames: frame ms median ${f1(A.med)} p95 ${f1(A.p95)} p99 ${f1(A.p99)} | fps avg ${f1(A.fps)} 1%low ${f1(A.low1)} | >33ms ${A.o33} >50ms ${A.o50} | CPU main ${f1(A.cpu)} (render submit ${f1(A.rnd)}) | GPU ${gpuS(A)} | draws ${A.calls} tris ${A.tris}`);
   if (A) {
     const ft = A.med, cpu = A.cpu, gpu = A.gpu, per = [60, 75, 90, 100, 120, 144, 165, 240].find((h) => Math.abs(ft - 1000 / h) < .35), hz = E.vsync ? E.hz || per : null; // (refresh unknown: a median on a common refresh period, with V-Sync on, is that refresh)

@@ -90,3 +90,25 @@ geometry), ~125 "Group" draws in a fight. These are re-measured in 03 and 06.
 - `js/perfbench.js` — the owner benchmark (environment + distribution + isolation A..N), also callable headless
   (`runBench(__g)`), used for `02_ISOLATION_RESULTS.csv`.
 - `tests/perf166.mjs` — the benchmark puts everything back (same frame pixel for pixel), plus each opt166 saving.
+
+## 5. What each graphics-quality tier changes (Roy 14.11: the target must hold on HIGH)
+
+`render.js` TIERS + every reader of `GFX.tier` (grep `GFX.tier`, `GFX.castSmall`, `folkBudget`, `avlod`). Setting:
+Settings > Graphics quality (auto | high | medium | low; auto picks a tier and slides `GFX.load` .5-1 by frame time).
+
+| What | HIGH | MEDIUM | LOW | Where |
+|---|---|---|---|---|
+| View target (HIRES) | device pixels, **MSAA 4** | device pixels, **MSAA 2** | old 2-device-px grid, no MSAA | render.js R.resize |
+| Sun shadow map | 2048², every 2nd frame | 2048², every 2nd frame | 1024² | TIERS.shadow |
+| Small things cast shadows (grass, bushes, small rocks) | yes | yes | no | chunks.js casts() |
+| Dense grass/flowers radius, density | 30 m, 1.0 | 22 m, .72 | 15 m, .45 | chunks.js l.1845 |
+| Land draw radius | 112 m x 1.0 | x .9 | x .76 | chunks.js loadR |
+| Town crowd (full figures within r / count; middle LOD) | 20 m / 14; 46 m / 46; **outline hulls + shadows** | 14 m / 8; 32 / 26; no hull, no shadow | 9 m / 3; 22 / 12 | folk.js folkBudget |
+| Other online players at full detail | 10 (mid to 30 m), **shadows**, hulls | 7 (24 m), no shadow, hulls | 4 (18 m), no hull | online/avlod.js |
+| Particle counts | x1 | x.8 | x.5 | pxfx.js fxCount |
+| Vegetation shader, sky, night sky, monster ball subdivision, hair | full | full | cheaper (WP_LOW defines, coarser spheres) | chunks.js, worldpal.js, sky.js, foestyle.js, itemkit.js |
+| Post pass | same | same | same | — |
+
+So HIGH over MEDIUM: more grass round her, 10 % more land, more and more detailed townsfolk and players **with outline
+hulls and sun shadows** (extra draws: each hull and shadow is its own draw), 25 % more particles, MSAA 4 instead of 2
+(GPU only). These are CPU costs (draws, nodes) wherever people stand. Their per-tier cost on the field scene is in 03.
