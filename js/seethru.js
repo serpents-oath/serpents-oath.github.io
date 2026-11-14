@@ -32,6 +32,7 @@
 //    mesh of a wide node more than LOCAL m in radius fades only round the line of sight: its twin (define ST_FRAG) weighs each fragment by its
 //    distance to the lines camera -> target, in front of the target and not below its feet, like the instanced trees.)
 import * as THREE from './three.module.min.js';
+import { rayHitsMesh } from './rayfast.js';
 
 const N = 4; // targets at once: the hero and three signs
 const NS = 6; // sample points the weight tests: three on the hero (feet, chest, head), one on each sign
@@ -331,9 +332,8 @@ function hits(rec, T, i, cam) {
     _v.set(T.x, T.y + (j === 1 ? ry * .45 : j === 2 ? -ry * .3 : j === 5 ? -ry * .5 : 0), T.z);
     if (j === 3 || j === 4) _v.addScaledVector(_rt, j === 3 ? lat : -lat);
     _dir.subVectors(_v, cam); const L = _dir.length(); if (L < 1) continue; _dir.divideScalar(L);
-    rc.set(cam, _dir); rc.near = 0; rc.far = L - .12; _hit.length = 0;
-    rc.intersectObject(o, false, _hit);
-    if (_hit.length) { _hit.length = 0; return true; }
+    rc.set(cam, _dir); rc.near = 0; rc.far = L - .12;
+    if (rayHitsMesh(rc, o)) return true; // (perf158: three's answer through a grid of the mesh's triangles, rayfast.js)
   }
   return false;
 }

@@ -70,6 +70,9 @@ let on = false, armedTill = 0, el = null, g = null, nextUi = 0, nextSlow = 0, pr
 const measuring = (now) => on || now < armedTill;
 // the last second's frames: when it ended, frame time (start to start of drawn frames), CPU (start to perfFrame), render
 const N = 1024, fT = new Float64Array(N), fFt = new Float32Array(N), fCpu = new Float32Array(N), fRnd = new Float32Array(N);
+// perf145/perf158: the pixels each frame shades (the view target and the post pass at the drawn size, the sun's shadow map on the
+// frames it is drawn: render.js HIRES / SHADOW_EVERY) and its passes
+const fView = new Float32Array(N), fSh = new Float32Array(N), fPass = new Uint8Array(N); let cView = 0, cSh = 0, cPass = 0, lastShN = 0;
 let fi = 0, fn = 0;
 // this frame's R.render calls (start, duration): those that began before the frame's start were the title's / loading's
 const rS = new Float64Array(8), rD = new Float32Array(8); let rN = 0;
@@ -144,7 +147,11 @@ export function installPerfHud(game) {
     toggle();
   });
   // the main view's draw calls (the shadow pass included): read right after its render, before the post pass resets them
-  renderHooks.post.push((R) => { if (R === g.R && measuring(performance.now())) { const i = R.renderer.info.render; calls = i.calls; tris = i.triangles; } });
+  renderHooks.post.push((R) => {
+    if (R !== g.R || !measuring(performance.now())) return;
+    const i = R.renderer.info.render; calls = i.calls; tris = i.triangles;
+    cView += 2 * R.w * R.h; cPass += 2; if (R.shadowDrawn !== lastShN) { lastShN = R.shadowDrawn; cSh += R.shadowPx || 0; cPass++; }
+  });
   // the render submit (CPU) and the GPU time of the main view, around R.render: one flag test while off
   const R = g.R, render = R.render;
   R.render = (scene) => {
@@ -191,7 +198,8 @@ export function perfFrame(start) {
   let rnd = 0; for (let i = 0; i < rN; i++) if (rS[i] >= start) rnd += rD[i];
   rN = 0;
   const ft = prevStart ? start - prevStart : 0; prevStart = start;
-  if (ft > 0 && ft < 10000) { fT[fi] = now; fFt[fi] = ft; fCpu[fi] = now - start; fRnd[fi] = rnd; fi = (fi + 1) % N; if (fn < N) fn++; }
+  if (ft > 0 && ft < 10000) { fT[fi] = now; fFt[fi] = ft; fCpu[fi] = now - start; fRnd[fi] = rnd; fView[fi] = cView; fSh[fi] = cSh; fPass[fi] = cPass; fi = (fi + 1) % N; if (fn < N) fn++; }
+  cView = cSh = cPass = 0;
   gpuPoll(now);
   if (now >= nextSlow) { nextSlow = now + 1000; slowCounts(); askScreenHz(now); }
   if (now >= nextUi) { nextUi = now + 250; lastSnap = snapshot(now); if (g.state === 'play' && !g.paused) lastPlay = lastSnap; if (on) draw(lastSnap); }
@@ -209,7 +217,7 @@ function slowCounts() {
   slow = {
     meshes, mobs: (g.enemies || []).filter((e) => !e.dead).length,
     players: shown ? `${shown.length}${shown.some((a) => a.lod > 0) ? ' (' + shown.filter((a) => a.lod > 0).length + ' far)' : ''}/${globalThis.__rt.players?.().size ?? '?'}` : '',
-    grid: R ? `${R.w}x${R.h}` : '', quality: GFX.setting === 'auto' ? `auto/${GFX.tier} ${Math.round((GFX.load ?? 1) * 100)}%` : GFX.setting,
+    grid: R ? `${R.w}x${R.h}` : '', screen: R?.screen ? `${R.screen[0]}x${R.screen[1]} dpr ${+(R.dpr || 1).toFixed(2)} hires ${R.cell !== 1 || R.samples ? 'on' : 'off'}${R.samples ? ' AA' + R.samples : ''}` : '', quality: GFX.setting === 'auto' ? `auto/${GFX.tier} ${Math.round((GFX.load ?? 1) * 100)}%` : GFX.setting,
   };
 }
 
@@ -219,11 +227,12 @@ function snapshot(now) {
   let n = 0; while (n < fn && (fT[(fi - 1 - n + N) % N] > now - 1000 || (n < 3 && fT[(fi - 1 - n + N) % N] > now - 15000))) n++; // (the last second; at least 3 frames on a very slow machine)
   const from = (fi - n + N) % N, ft = mean(fFt, from, n), cpu = mean(fCpu, from, n), rnd = mean(fRnd, from, n);
   const fts = []; for (let k = 0; k < n; k++) fts.push(fFt[(from + k) % N]); fts.sort((a, b) => a - b);
-  const low = n ? fts[Math.min(n - 1, Math.floor(n * .99))] : 0;
+  const low = n ? fts[Math.min(n - 1, Math.floor(n * .99))] : 0, worst = n ? fts[n - 1] : 0;
+  const scr = g.R?.screen ? g.R.screen[0] * g.R.screen[1] : 0, view = mean(fView, from, n), sh = mean(fSh, from, n), pass = mean(fPass, from, n);
   let m = 0, gs = 0; while (m < gn && (gT[(gi - 1 - m + 256) % 256] > now - 1500 || (m < 3 && gT[(gi - 1 - m + 256) % 256] > now - 15000))) { gs += gMs[(gi - 1 - m + 256) % 256]; m++; }
   const gpu = tq && m ? gs / m : null, { hz, src } = hzNow(), cap = pref('fpsCap') || 0, info = g.R?.renderer.info;
   const s = {
-    fps: n > 1 ? 1000 / ft : 0, ft, low, cpu, rnd, upd: Math.max(0, cpu - rnd), gpu, gpuOk: !!tq, hz, hzSrc: src, measHz: vsyncOn() ? measHz : null, screenHz, cap, vsync: vsyncOn(),
+    fps: n > 1 ? 1000 / ft : 0, ft, low, worst, cpu, shadedMP: (view + sh) / 1e6, viewX: scr ? view / scr : 0, shadowMP: sh / 1e6, pass, rnd, upd: Math.max(0, cpu - rnd), gpu, gpuOk: !!tq, hz, hzSrc: src, measHz: vsyncOn() ? measHz : null, screenHz, cap, vsync: vsyncOn(),
     calls, tris, geo: info?.memory.geometries ?? 0, tex: info?.memory.textures ?? 0, prog: info?.programs?.length ?? 0, ...slow,
     gpuName: gpuName || gpuInfo(''), paused: !!g.paused, state: g.state, t: now,
     ping: PING.ms, pingP95: PING.p95, // (null in the campaign and while offline: nothing shown)
@@ -239,13 +248,15 @@ const kfmt = (x) => (x >= 1e6 ? (x / 1e6).toFixed(2) + 'M' : x >= 1e3 ? (x / 1e3
 const hzText = (s) => (s.hz ? `${Math.round(s.hz)} Hz ${s.hzSrc === 'screen' ? 'screen' : 'meas.'}${s.hzSrc === 'screen' && s.measHz && Math.abs(s.measHz - s.hz) / s.hz > .08 ? ` (meas. ${Math.round(s.measHz)})` : ''}` : '? Hz');
 const gpuText = (G) => `${G.name}${G.api ? ` · ${G.angle ? 'ANGLE ' : ''}${G.api}` : ''}${G.igpu ? ' (integrated?)' : ''}${G.soft ? ' (software!)' : ''}`;
 // Roy 07.11: the ping, in the line and the panel, only when there is one (online play, connected)
+// perf145: what the GPU shades a frame (megapixels), the view's passes against the screen's pixels, the shadow map's share
+const shadeText = (s) => `shaded ${s.shadedMP.toFixed(2)} MP, view ${s.viewX.toFixed(2)}x, shadow ${s.shadowMP.toFixed(2)} MP, pass ${s.pass.toFixed(1)}`;
 const pingLine = (s) => (s.ping == null ? '' : `ping ${s.ping} ms (p95 ${s.pingP95}) | `);
 // one line for a bug report (Copy, Shift+F3), English whatever the language (the reader is the developer)
 export function perfLine(s = lastSnap || (g && snapshot(performance.now()))) {
   if (!s) return '';
-  return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)} | ${hzText(s)} | vsync ${s.vsync ? 'on' : 'OFF'} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
+  return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)}, worst ${f1(s.worst)} | ${hzText(s)} | vsync ${s.vsync ? 'on' : 'OFF'} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
     ` | draws ${s.calls}, tris ${kfmt(s.tris)}, meshes ${s.meshes}, geo ${s.geo}, tex ${s.tex}, prog ${s.prog} | mobs ${s.mobs}${s.players ? ', players ' + s.players : ''}` +
-    ` | grid ${s.grid}, ${s.quality}${s.paused ? ' | paused' : ''} | ${gpuText(s.gpuName)} | ${navigator.userAgent.match(/(Electron|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
+    ` | grid ${s.grid}, ${s.quality} | screen ${s.screen} | ${shadeText(s)}${s.paused ? ' | paused' : ''} | ${gpuText(s.gpuName)} | ${navigator.userAgent.match(/(Electron|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
 }
 // what "Report a bug" sends along (main.js bugReport context): a short line (the server keeps 120 characters a value)
 // and the GPU; the frames of play when there are recent ones (the campaign's report opens over the paused game)
@@ -266,7 +277,7 @@ async function copyLine() {
 }
 
 // ---------------------------------------------------------------- the panel
-const CSS = `#perfhud{position:fixed;z-index:9998;left:calc(8px + var(--saL,0px));top:max(110px,min(calc(50% - 40px),calc(100% - 340px)));min-width:236px;max-width:340px;padding:6px 9px 7px;
+const CSS = `#perfhud{position:fixed;z-index:9998;left:calc(8px + var(--saL,0px));top:max(110px,min(calc(50% - 40px),calc(100% - 340px)));min-width:236px;max-width:380px;padding:6px 9px 7px;
 border-radius:7px;background:rgba(20,13,20,.84);box-shadow:0 0 0 1px rgba(0,0,0,.7),inset 0 0 0 1px rgba(201,162,106,.4),0 3px 0 rgba(20,8,30,.5);
 color:#e9dcc0;font:11px/1.38 ui-monospace,Consolas,Menlo,monospace;direction:ltr;text-align:left;unicode-bidi:isolate;pointer-events:none;
 text-shadow:0 1px 0 #000;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -283,7 +294,7 @@ border:0;border-radius:4px;padding:4px 6px;box-shadow:inset 0 0 0 1px rgba(226,1
 #perfhud .ph-v[data-v=gpu],#perfhud .ph-v[data-v=cpu]{color:#ff9d6b}#perfhud .ph-v[data-v=display],#perfhud .ph-v[data-v=cap]{color:#8fe39a}
 #perfhud i{font-style:normal;opacity:.6}#perfhud .ph-gpu{opacity:.75;overflow:hidden;text-overflow:ellipsis}
 #perfhud hr{border:0;border-top:1px solid rgba(201,162,106,.25);margin:3px 0}`;
-const ROWS = ['ft', 'hz', 'cpu', 'gpu', '-', 'dc', 'mem', 'ents', 'grid', 'gpun'];
+const ROWS = ['ft', 'hz', 'cpu', 'gpu', '-', 'dc', 'mem', 'ents', 'grid', 'scr', 'shade', 'gpun'];
 function build() {
   if (!document.getElementById('perfhud-css')) { const st = document.createElement('style'); st.id = 'perfhud-css'; st.textContent = CSS; document.head.appendChild(st); }
   el = document.createElement('div'); el.id = 'perfhud'; el.setAttribute('dir', 'ltr'); el.setAttribute('translate', 'no');
@@ -299,7 +310,7 @@ function draw(s) {
   const V = $('v'); V.textContent = tr(TXT.v[s.v]); V.dataset.v = s.v.replace('?', '');
   const P = $('ping'), pt = s.ping == null ? '' : `ping ${s.ping} ms`; // (Roy 07.11: next to the FPS, online only)
   if (P.textContent !== pt) { P.textContent = pt; P.hidden = !pt; P.dataset.lvl = !pt ? '' : s.ping < 90 ? 'ok' : s.ping < 180 ? 'mid' : 'low'; }
-  $('ft').innerHTML = `<i>frame</i> ${f1(s.ft)} ms <i>1% low</i> ${f1(s.low)}`;
+  $('ft').innerHTML = `<i>frame</i> ${f1(s.ft)} ms <i>1% low</i> ${f1(s.low)} <i>worst</i> ${f1(s.worst)}`;
   $('hz').innerHTML = `<i>refresh</i> ${hzText(s)} <i>vsync</i> ${s.vsync ? 'on' : 'OFF'} <i>cap</i> ${s.cap || 'off'}`;
   $('cpu').innerHTML = `<i>CPU</i> ${f1(s.cpu)} <i>update</i> ${f1(s.upd)} <i>render</i> ${f1(s.rnd)}`;
   $('gpu').innerHTML = `<i>GPU</i> ${s.gpuOk ? (s.gpu == null ? '…' : f1(s.gpu) + ' ms') : 'n/a'}`;
@@ -307,6 +318,8 @@ function draw(s) {
   $('mem').innerHTML = `<i>geo</i> ${s.geo} <i>tex</i> ${s.tex} <i>prog</i> ${s.prog}`;
   $('ents').innerHTML = `<i>mobs</i> ${s.mobs}${s.players ? ` <i>players</i> ${s.players}` : ''}`;
   $('grid').innerHTML = `<i>grid</i> ${s.grid} <i>gfx</i> ${s.quality}`;
+  $('scr').innerHTML = `<i>screen</i> ${s.screen}`;
+  $('shade').innerHTML = `<i>shaded</i> ${s.shadedMP.toFixed(2)} MP <i>view</i> ${s.viewX.toFixed(2)}x <i>shadow</i> ${s.shadowMP.toFixed(2)} MP <i>pass</i> ${s.pass.toFixed(1)}`;
   const G = $('gpun'); G.textContent = gpuText(s.gpuName); G.title = s.gpuName.raw;
 }
 export const perfState = () => ({ on, armed: armedTill > performance.now(), snap: lastSnap, frames: fn }); // (tests)

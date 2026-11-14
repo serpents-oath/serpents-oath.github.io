@@ -17,11 +17,11 @@ import { SKY_U } from './skydome.js';
 
 const VS = `void main(){ gl_Position = vec4(position.xy, 0., 1.); }`;
 const FS = `
-uniform vec2 uRes; uniform vec2 uOff; uniform float uK; uniform float uT; uniform float uTw; uniform float uDens;
+uniform vec2 uRes; uniform float uCell; uniform vec2 uOff; uniform float uK; uniform float uT; uniform float uTw; uniform float uDens;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float bay(vec2 a){ a = floor(mod(a, 2.)); return a.x * .5 + a.y * .25 + (a.x == a.y ? 0. : .5) ; }
 void main(){
-  vec2 p = floor(gl_FragCoord.xy), uv = p / uRes;
+  vec2 p = floor(gl_FragCoord.xy / uCell), uv = p / uRes; // (uCell: drawn px per game pixel, render.js HIRES)
   vec3 col = vec3(0.); float a = 0.;
   // where the sky may show: the top of the screen, away from the middle (her)
   vec2 cq = (uv - vec2(.5, .44)) * vec2(uRes.x / uRes.y, 1.);
@@ -49,7 +49,7 @@ void main(){
 export const NIGHT = { k: 0, on: false, calls: 0, off: false }; // (tests read it: the layer's strength now, whether it drew; off: a switch)
 export function installNightSky(g) {
   const U = {
-    uRes: { value: new THREE.Vector2(4, 4) }, uOff: { value: new THREE.Vector2() }, uK: { value: 0 }, uT: { value: 0 }, uTw: { value: 1 }, uDens: { value: .8 },
+    uRes: { value: new THREE.Vector2(4, 4) }, uCell: { value: 1 }, uOff: { value: new THREE.Vector2() }, uK: { value: 0 }, uT: { value: 0 }, uTw: { value: 1 }, uDens: { value: .8 },
   };
   const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: U, depthTest: false, depthWrite: false, transparent: true, fog: false,
     blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); // (the target's alpha is left as the scene left it)
@@ -71,7 +71,7 @@ export function installNightSky(g) {
     const k = fade * SKY_U.uStarK.value; // (rain, realms and round 74's "only aboard the big ship" are in the sky's own value)
     NIGHT.k = k;
     if (k < .01) return;
-    U.uK.value = k; U.uRes.value.set(R.w, R.h);
+    U.uK.value = k; U.uCell.value = R.cell || 1; U.uRes.value.set(R.w / U.uCell.value, R.h / U.uCell.value);
     U.uT.value = (U.uT.value + dt) % 628.32; U.uTw.value = still ? 0 : 1; U.uDens.value = GFX.tier === 'low' ? .88 : .8;
     // parallax: the camera's place along its own right and up axes, a quarter of a game pixel per metre (wrapped on whole cells)
     const px = c.position.x, py = c.position.y, pz = c.position.z;
