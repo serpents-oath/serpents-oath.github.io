@@ -3,6 +3,7 @@
 import * as THREE from '../../three.module.min.js';
 import { ETYPES } from '../../entities.js';
 import { box, tcyl, cone, ball } from '../../models.js';
+import { bake as bakeProps } from '../../props.js';
 import { makeTemplePriest, makeBlacksmith } from '../../cast.js';
 import { BOSSES } from './data.js';
 import { THEMES } from './realm.js';
@@ -221,6 +222,9 @@ THEMES.grove = (t) => {
       box(o, 2, 5.5, 1.6, "#8a8670", _, 2.75, S).rotation.y = z_, box(o, 2.2, 0.8, 1.8, "#6a6656", _, 0.4, S).rotation.y = z_, box(o, 1.6, 0.9, 1.3, "#9a967e", _, 5.9, S).rotation.y = z_ + 0.2, box(o, 2.1, 0.4, 1.7, e.moss, _, 6.4, S).rotation.y = z_, box(o, 2.06, 2.2, 0.4, e.moss, _, 1.1, S).rotation.y = z_ + 0.05, n.push({ type: "circle", x: _, z: S, r: 1.3 }), v.pillarAt.push({ x: _, z: S, r: 1.4 });
     }
     let M = v.cx, E = v.z1 - 5;
+    // (pq163: the tree stands over the way to the shrine: its trunk and crown in a group of their own, baked apart, that
+    // pqart.js puts aside while she is north of the arena, so it never hides the shrine and its hoard)
+    const ht = new THREE.Group(); ht.userData.dynamic = true; o.add(ht); v.heartCrown = ht; const o0 = o; o = ht;
     tcyl(o, 2.2, 3.4, 12, e.bark, M, 6, E, 8);
     for (let T = 0; T < 11; T++) { // (pq159: the heart tree's crown as round leaf masses, not boxes)
       let z_ = T / 11 * TAU, rr = T % 2 ? 4.6 : 2.8;
@@ -231,6 +235,7 @@ THEMES.grove = (t) => {
       let z_ = T / 6 * TAU;
       tcyl(o, 0.4, 0.6, 6, e.bark, M + Math.sin(z_) * 3, 1, E + Math.cos(z_) * 3, 5).rotation.set(Math.cos(z_) * 0.8, 0, -Math.sin(z_) * 0.8);
     }
+    o = o0; bakeProps(ht);
     m(v.cx - v.r * 0.7, v.cx + v.r * 0.7, v.cz + v.r * 0.7, v.cz - v.r * 0.7, 50);
     for (let T = 0; T < 8; T++) {
       let z_ = T / 8 * TAU + 0.2;
