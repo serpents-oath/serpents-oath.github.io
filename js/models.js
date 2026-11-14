@@ -7,7 +7,9 @@ import * as C from './cast.js'; // dress kit (cyclic import: only used inside ma
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
 import { ROPE, makeRope, stepRope, hitSphere, hitSection, hitBox, bendChain } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
 import { attackDef } from './attackdefs.js'; // combat81: the attacks as data (BODY_SWING reads each move's damage events)
+import { WRIST, WRIST_DEBUG, wristAim, wristBendSet, wristBendGet, wristSwivel, wristUndo, wristDebugDraw } from './wristbend.js';
 import { wingFlex } from './wingflex.js'; // (Roy 2.11: the wings' own flight: tips trailing, feathers opening and closing)
+import { roundBoxGeo } from './foestyle.js';
 const RF = { willReadFrequently: true }; // painted canvases are read back for the flat mips: keep them in CPU memory
 
 // ---------- materials & geometry caches ----------
@@ -567,6 +569,11 @@ const footGeo = () => G('rfoot', () => { // a unit box (groups and uvs kept, so 
   }
   g.computeVertexNormals(); return g;
 });
+const ROUND_ON = !/[?&]round=0\b/.test(location.search);
+const ROUND_LIP = { top: [0.05, 0.06, 3], waist: [0.025, 0.025, 2], hip: [0.035, 0.04, 2] };
+const RBOX_R = 0.2;
+const rboxGeo = () => G("rbox110", () => roundBoxGeo(RBOX_R));
+const _rbV = new THREE.Vector3(), _rbM = new THREE.Matrix4();
 export function refineRig(r) {
   if (!r?.root || r._rfd || r.isV || !r.armL || !r.kneeL || LOD.cap) return r;
   r._rfd = true;
@@ -592,10 +599,81 @@ export function refineRig(r) {
     if (!o.isMesh || o.geometry !== boxGeo() || o.position.y > -.28 || Math.abs(o.position.x) > .03 || o.scale.z < .16 || o.scale.y > .12) continue;
     o.geometry = footGeo(); o.scale.x *= .92; // (outlines come later and share it)
   }
+  roundBody(r);
   giveHands(r); // Roy 29.10 ("real fingers"): ?hands= puts a hand with fingers on the hand bone (js/hands.js)
   return r;
 }
 
+// round 110 (?round=0 off): the torso's cylinders get rounded rims, the chest boxes rounded edges
+function roundCylGeo(t, e, a) {
+  let { radiusTop: o, radiusBottom: s, height: n, radialSegments: r } = t;
+  return G(`rr${o},${s},${n},${r},${e},${a}`, () => {
+    let i = [];
+    if (e) for (let b = 0; b <= e[2]; b++) {
+      let w = b / e[2] * Math.PI / 2;
+      i.push([n / 2 - e[1] * (1 - Math.cos(w)), e[0] * (1 - Math.sin(w)), Math.cos(w)]);
+    }
+    else i.push([n / 2, 0, 0]);
+    if (a) for (let b = a[2]; b >= 0; b--) {
+      let w = b / a[2] * Math.PI / 2;
+      i.push([-n / 2 + a[1] * (1 - Math.cos(w)), a[0] * (1 - Math.sin(w)), -Math.cos(w)]);
+    }
+    else i.push([-n / 2, 0, 0]);
+    let l = i.length - 1, c = new THREE.CylinderGeometry(o, s, n, r, l, false), h = c.attributes.position, f = c.attributes.normal, d = c.attributes.uv, u = (b) => s + (o - s) * (b + n / 2) / n, p = (r + 1) * (l + 1), m = new THREE.Vector3();
+    for (let b = 0; b <= l; b++) {
+      let [w, x, k] = i[b], v = (u(w) - x) / u(n / 2 - b * n / l);
+      for (let M = 0; M <= r; M++) {
+        let E = b * (r + 1) + M;
+        h.setXYZ(E, h.getX(E) * v, w, h.getZ(E) * v), d.setY(E, (w + n / 2) / n), m.fromBufferAttribute(f, E).multiplyScalar(1 - Math.abs(k)), m.y += k, m.normalize(), f.setXYZ(E, m.x, m.y, m.z);
+      }
+    }
+    let g = (o - (e ? e[0] : 0)) / o, y = (s - (a ? a[0] : 0)) / s;
+    for (let b = p; b < h.count; b++) {
+      let w = h.getY(b) > 0 ? g : y;
+      h.setX(b, h.getX(b) * w), h.setZ(b, h.getZ(b) * w);
+    }
+    return c.computeBoundingSphere(), c;
+  });
+}
+function roundBody(t) {
+  if (!ROUND_ON || !t?.torso || t._rb110 || LOD.cap) return t;
+  t._rb110 = true;
+  let e = t.torso, a = new Set([t.armL, t.armR, t.head].filter(Boolean)), o = new Set((t.robes || []).flatMap((r) => [r.m, ...(r.fol || []).map((i) => i.m)])), s = (r) => r.isMesh && !a.has(r) && !o.has(r) && !r.userData.cloth && !r.userData.fx && !r.userData.outline && !r.userData.hd, n = [];
+  for (let r of [...e.children]) {
+    if (!s(r) || !SHARED.has(r.geometry)) continue;
+    let i = r.geometry, l = i.parameters || {};
+    if (i.type === "BoxGeometry" && i === boxGeo()) {
+      r.position.y > 0.4 && Math.min(Math.abs(r.scale.x), Math.abs(r.scale.y), Math.abs(r.scale.z)) >= 0.04 && (r.geometry = rboxGeo());
+      continue;
+    }
+    if (i.type !== "CylinderGeometry" || l.openEnded || l.heightSegments !== 1 || !(l.thetaLength > 6.28) || Math.abs(r.position.x) > 0.03 || Math.abs(r.position.z) > 0.05 || Math.abs(r.rotation.x) > 0.05 || Math.abs(r.rotation.z) > 0.05) continue;
+    let c = Math.abs(r.scale.y), h = Math.max(l.radiusTop, l.radiusBottom), f = l.height * c, d = r.position.y + f / 2, u = r.position.y - f / 2;
+    if (h < 0.17 || f < 0.14) continue;
+    let p = (y, b) => y && [+Math.min(y[0], b * 0.22).toFixed(4), +Math.min(y[1] / c, l.height * 0.3).toFixed(4), y[2]], m = p(d >= 0.45 && d <= 0.72 ? ROUND_LIP.top : d >= 0.05 && d <= 0.2 && f <= 0.3 ? ROUND_LIP.waist : null, l.radiusTop), g = p(u >= -0.25 && u <= 0 && f <= 0.3 ? ROUND_LIP.hip : null, l.radiusBottom);
+    !m && !g || (r.geometry = roundCylGeo(l, m, g), m && d >= 0.45 && n.push([r, d, m[1] * c, m[0], (y) => l.radiusBottom + (l.radiusTop - l.radiusBottom) * (y / c + l.height / 2) / l.height]));
+  }
+  if (!n.length) return t;
+  for (let r of [...e.children]) {
+    if (!s(r) || n.some((f) => f[0] === r) || !r.geometry.attributes.position) continue;
+    r.updateMatrix();
+    let i = r.matrix, l = _rbM.copy(i).invert(), c = r.geometry.attributes.position, h = null;
+    for (let f = 0; f < c.count; f++) {
+      _rbV.fromBufferAttribute(c, f).applyMatrix4(i);
+      for (let [d, u, p, m, g] of n) {
+        if (_rbV.y < u - p || _rbV.y > u + 0.015) continue;
+        let y = Math.abs(d.scale.x), b = Math.abs(d.scale.z), w = (_rbV.x - d.position.x) / y, x = (_rbV.z - d.position.z) / b, k = Math.hypot(w, x), v = Math.min(u, _rbV.y) - d.position.y, M = g(v), E = Math.min(1, (u - d.position.y - v) / p), T = Math.min(1, Math.max(0, (k / M - 0.8) / 0.12));
+        if (!T) continue;
+        let z = m * (1 - Math.sqrt(Math.max(0, 1 - (1 - E) ** 2))), _ = 1 - T * z / M;
+        if (!(_ > 0.9999)) {
+          h || (h = r.geometry.clone()), _rbV.x = d.position.x + w * _ * y, _rbV.z = d.position.z + x * _ * b, _rbV.applyMatrix4(l), h.attributes.position.setXYZ(f, _rbV.x, _rbV.y, _rbV.z);
+          break;
+        }
+      }
+    }
+    h && (h.computeBoundingSphere(), r.geometry = h);
+  }
+  return t;
+}
 // ---------- characters ----------
 // (o.skin, o.hair [main, dark, light], o.brow: BETA ONLINE's skin tones and hair colours, js/online/heroes.js; without
 // them, exactly Val)
@@ -683,7 +761,7 @@ export function makeV(o = {}) {
   // gear sockets: helmSocket = skull centre (see GEAR_DIMS), neckSocket = pendant spot on the upper chest (+z outward)
   r.helmSocket = pivot(head, 0, .19, 0); r.neckSocket = pivot(torso, 0, .5, .175);
   r.isV = true; // her own bearing at rest and while she talks (poiseV)
-  refineV(r); // round 33 (Roy, approved): slimmer, rounder body with finishes and physical braids
+  refineV(r); roundBody(r); sculptLimbs(r); // round 33 (Roy, approved): slimmer, rounder body with finishes and physical braids
   giveHands(r, { fem: true, fighter: true }); // Roy 29.10: ?hands= (js/hands.js)
   finish(r);
   return r;
@@ -1608,47 +1686,386 @@ export function setDress(r, kind) {
 // hip block in linen, a short panel before and behind that swings clear of the legs like her skirt's) and, on a woman, a
 // linen breast band (a strophion). The battle dress itself (an item, or under a cuirass) is unchanged. The linen parts are
 // made the first time she goes bare and kept (hidden otherwise); the swapped parts keep their own material in userData.bm0
-const LINEN = '#ddd0b2', LINEN_D = '#b9a47e';
-function bareKit(r) {
-  if (r.bareKit !== undefined) return r.bareKit;
-  const T = r.torso, mshOf = (p, f) => p?.children.find((o) => o.isMesh && !o.userData.outline && f(o.geometry.parameters || {}, o));
-  const legSkin = mshOf(r.legL, () => true)?.material, chest = mshOf(T, (q) => q.radiusTop === .25 && q.height === .5);
-  if (!legSkin || !chest || !r.kneeL) return (r.bareKit = null);
-  const swap = [], parts = [];
-  const add = (m, mt) => { if (m) swap.push([m, mt]); };
-  add(chest, legSkin);
-  add(T.children[0]?.isMesh ? T.children[0] : null, mat(LINEN)); // the hip block: the loincloth's wrap
-  for (const A of [r.armL, r.armR]) add(mshOf(A, (q) => q.radius === .085), legSkin); // the shoulder caps
-  for (const K of [r.kneeL, r.kneeR]) {
-    add(mshOf(K, (q) => q.radiusTop === .08 && q.height === .3), legSkin); // shin
-    add(mshOf(K, (q, o) => o.geometry.type === 'BoxGeometry' && o.position.y < -.28), legSkin); // foot
-    add(mshOf(K, (q, o) => o.geometry.type === 'SphereGeometry' && o.position.y < -.3), legSkin); // (her boots' round toe, ?art=px)
+const LINEN = "#6e1420";
+const LINEN_D = "#4a0c16";
+const LOOKS_ON = !/[?&]looks=0\b/.test(location.search);
+const LINEN_RAMP = ["#2c0810", LINEN_D, LINEN, "#852230", "#9c3540"];
+const GOLD_RAMP = ["#4e3414", "#8a6226", "#b8893c", "#dcc07c"];
+const linenMat = (t, e, a, o) => paOnce("ml130" + t, () => {
+  let s = new THREE.MeshToonMaterial({ map: paTex("l130" + t, e, a, o), gradientMap: toonRamp() });
+  return s.userData.cloth = LINEN, s;
+});
+const meander = (t, e, a, o, s, n) => {
+  let r = ["#####.", "#...#.", "#.###.", "#....."];
+  for (let i = 0; i < 4; i++) for (let l = 0; l < o; l++) t.P(e + l, a + i, r[i][l % 6] === "#" ? s : n);
+};
+const wrapMat = () => linenMat("wrap", 132, 20, (t) => {
+  let { R: e, P: a, W: o, H: s, rnd: n } = t, r = LINEN_RAMP, i = GOLD_RAMP;
+  e(0, 0, o, s, r[2]), e(0, 0, o, 3, r[1]), e(0, 3, o, 1, r[0]);
+  for (let l = 5; l < o - 4; ) {
+    let c = 4 + Math.floor(n() * 3), h = 6 + Math.floor(n() * 6);
+    e(l, c, 1, h, r[1]), e(l + 1, c + 1, 1, h - 2, r[3]), n() < 0.4 && a(l + 1, c + 2, r[4]), l += 7 + Math.floor(n() * 6);
   }
-  const keep = (o) => { addOutline(o, (m) => !m.castShadow || m.material.isMeshBasicMaterial); o.visible = false; parts.push(o); return o; };
-  // the loincloth's panels before and behind, hinged at the hip like her skirt (fitFlaps swings them clear of her legs)
-  for (const a of [0, Math.PI]) {
-    const f = flapOn(r, T, a, .19, -.07, .2, .1, .13);
-    mesh(f.pv, trapGeo(.85), LINEN, 0, 0, 0).scale.set(.135, .2, .018);
-    box(f.pv, .14, .018, .022, LINEN_D, 0, -.012, 0, { noShadow: true }); // its rolled top edge
-    keep(f.pv);
+  for (let l = 4; l < 17; l++) {
+    let c = Math.round(-17 + (l - 4) * 0.7);
+    a(c, l, r[0]), a(c + 1, l, r[3]), a(c + 2, l, r[3]), l % 3 === 0 && a(c + 3, l, r[4]);
   }
-  if (!r.male) { // the breast band: a linen strip round the chest over the bust, a shade at its edges
-    const y = .45, h = .11, rad = (yy) => (.18 + .07 * (yy - .09) / .5) * 1.035 + .004;
-    const band = keep(tcyl(T, rad(y + h / 2), rad(y - h / 2), h, LINEN, chest.position.x, y, chest.position.z, 14));
-    band.scale.set(chest.scale.x, 1, chest.scale.z);
-    for (const e of [-1, 1]) { const yy = y + e * (h / 2 - .008); const t = keep(tcyl(T, rad(yy) + .004, rad(yy) + .004, .016, LINEN_D, chest.position.x, yy, chest.position.z, 14, { noShadow: true })); t.scale.copy(band.scale); }
+  e(0, 16, o, 1, r[0]), e(0, 17, o, 2, i[1]);
+  for (let l = 0; l < o; l += 4) e(l, 17, 2, 1, i[2]), e(l + 2, 18, 2, 1, i[2]);
+  e(0, 19, o, 1, i[0]);
+});
+const panelMat = () => linenMat("panel", 24, 30, (t) => {
+  let { R: e, P: a, W: o, H: s } = t, n = LINEN_RAMP, r = GOLD_RAMP;
+  e(0, 0, o, s, n[2]), e(0, 0, 1, s, n[0]), e(o - 1, 0, 1, s, n[0]), e(1, 0, 1, s, n[1]), e(o - 2, 0, 1, s, n[1]);
+  for (let i = 1; i < s - 9; i += 2) a(2, i, r[2]), a(o - 3, i, r[2]);
+  for (let [i, l, c] of [[6, 2, 19], [12, 0, 21], [18, 3, 18]]) e(i, l, 1, c - l, n[1]), e(i + 1, l + 2, 1, c - l - 4, n[3]), a(i + 1, l + 5, n[4]), a(i + 1, l + 6, n[4]);
+  e(0, 21, o, 1, n[0]), e(0, 22, o, 1, r[1]), meander(t, 0, 23, o, r[2], n[1]), e(0, 27, o, 1, r[1]), e(0, 28, o, 1, r[3]), e(0, 29, o, 1, r[0]);
+});
+const bandMat = () => linenMat("band", 112, 14, (t) => {
+  let { R: e, P: a, S: o, W: s, H: n } = t, r = LINEN_RAMP, i = GOLD_RAMP, l = (c, h, f) => {
+    a(c, h, f), a(-1 - c, h, f);
+  };
+  e(0, 0, s, n, r[2]), e(0, 0, s, 1, i[2]), e(0, 1, s, 1, r[3]), e(0, n - 2, s, 1, r[1]), e(0, n - 1, s, 1, i[1]);
+  for (let c = 20; c < 50; c++) c % 9 > 1 && l(c, 6, r[1]), c % 9 > 2 && l(c, 7, r[3]);
+  for (let c = 1; c < 20; c++) l(c, Math.round(6.5 - c * 0.2), r[1]), l(c, Math.round(6.5 + c * 0.2), r[1]), c > 3 && l(c, Math.round(7.5 - c * 0.2), r[3]), c > 2 && c < 15 && l(c, 6, c % 2 ? r[1] : r[2]);
+  for (let c = 4; c < 13; c++) {
+    let h = 1 - ((c - 8.5) / 5) ** 2;
+    h > 0.3 && l(c, 3, r[3]), h > 0.7 && (l(c, 2, r[4]), l(c, 3, r[4])), h > 0.2 && l(c, 11, r[1]), h > 0.6 && l(c, 10, r[1]);
   }
-  return (r.bareKit = { swap, parts });
+  for (let c = 2; c < n - 2; c++) a(0, c, r[0]), a(-1, c, r[0]), a(s >> 1, c, r[0]);
+});
+const cordMat = () => linenMat("cord", 48, 4, (t) => {
+  let { P: e, W: a, H: o } = t, s = GOLD_RAMP;
+  for (let n = 0; n < o; n++) for (let r = 0; r < a; r++) {
+    let i = (r + n) % 4;
+    e(r, n, i === 0 ? s[0] : n === 0 && i === 2 ? s[3] : n < 2 ? s[2] : s[1]);
+  }
+});
+const cordGeo = () => G("l130cord", () => {
+  let a = [[0.1885, -0.013]];
+  for (let o = 0; o <= 6; o++) {
+    let s = -Math.PI / 2 + o / 6 * Math.PI;
+    a.push([0.1945 + Math.cos(s) * 0.011, Math.sin(s) * 0.011 * 1.15]);
+  }
+  return a.push([0.1945 - 6e-3, 0.013]), new THREE.LatheGeometry(a.map(([o, s]) => new THREE.Vector2(o, s)), 20);
+});
+const wrapGeo = () => G("l130wrap", () => {
+  let e = [0, 0.45, 0.8, 1], a = [], o = [], s = [[], [], []];
+  for (let r of e) for (let i = 0; i <= 28; i++) {
+    let l = i / 28 * Math.PI * 2, c = Math.cos(7 * l + 0.6), h = (l + 0.6 + Math.PI) % (Math.PI * 2) - Math.PI, f = Math.exp(-((h / 0.5) ** 2)), d = 0.19 + 0.03 * r + r * r * (4e-3 + 6e-3 * c), u = 0.1 - r * (0.206 + 6e-3 * c + 0.02 * f);
+    a.push(Math.sin(l) * d, u, Math.cos(l) * d), o.push(i / 28, 1 - r);
+  }
+  for (let r = 0; r < e.length - 1; r++) for (let i = 0; i < 28; i++) {
+    let l = r * 29 + i, c = l + 1;
+    s[0].push(l, l + 28 + 1, c, c, l + 28 + 1, c + 28 + 1);
+  }
+  for (let [r, i, l] of [[1, 0, 0.1], [2, e.length - 1, -0.12]]) {
+    let c = a.length / 3, h = i * 29;
+    for (let f = 0; f <= 28; f++) a.push(a[(h + f) * 3], a[(h + f) * 3 + 1], a[(h + f) * 3 + 2]), o.push(0.5, 0.5);
+    a.push(0, l, 0), o.push(0.5, 0.5);
+    for (let f = 0; f < 28; f++) r === 1 ? s[1].push(c + 28 + 1, c + f, c + f + 1) : s[2].push(c + 28 + 1, c + f + 1, c + f);
+  }
+  let n = new THREE.BufferGeometry();
+  return n.setAttribute("position", new THREE.Float32BufferAttribute(a, 3)), n.setAttribute("uv", new THREE.Float32BufferAttribute(o, 2)), n.setIndex([...s[0], ...s[1], ...s[2]]), n.addGroup(0, s[0].length, 0), n.addGroup(s[0].length, s[1].length, 1), n.addGroup(s[0].length + s[1].length, s[2].length, 2), n.computeVertexNormals(), n;
+});
+const panelGeo = () => G("l130panel", () => {
+  let a = [], o = [], s = [], r = (h, f, d) => {
+    let u = 2 * h - 1, p = 0.066 + 0.013 * f, m = 0.198 + 0.022 * (1 - u * u);
+    return [u * p, -f * m, 9e-3 * f * Math.cos(h * Math.PI * 6) * (1 - 0.5 * u * u) - 0.016 * u * u - (d ? 0.012 : 0)];
+  };
+  for (let h of [0, 1]) {
+    let f = a.length / 3;
+    for (let d = 0; d <= 6; d++) for (let u = 0; u <= 12; u++) a.push(...r(u / 12, d / 6, h)), o.push(u / 12, 1 - d / 6);
+    for (let d = 0; d < 6; d++) for (let u = 0; u < 12; u++) {
+      let p = f + d * 13 + u, m = p + 1, g = p + 12 + 1, y = g + 1;
+      h ? s.push(p, m, g, m, y, g) : s.push(p, g, m, m, g, y);
+    }
+  }
+  let i = [];
+  for (let h = 0; h <= 12; h++) i.push([h / 12, 0]);
+  for (let h = 1; h <= 6; h++) i.push([1, h / 6]);
+  for (let h = 11; h >= 0; h--) i.push([h / 12, 1]);
+  for (let h = 5; h > 0; h--) i.push([0, h / 6]);
+  let l = a.length / 3;
+  for (let [h, f] of i) a.push(...r(h, f, 0), ...r(h, f, 1)), o.push(h, 1 - f, h, 1 - f);
+  for (let h = 0; h < i.length; h++) {
+    let f = l + h * 2, d = l + (h + 1) % i.length * 2;
+    s.push(f, d, f + 1, d, d + 1, f + 1);
+  }
+  let c = new THREE.BufferGeometry();
+  return c.setAttribute("position", new THREE.Float32BufferAttribute(a, 3)), c.setAttribute("uv", new THREE.Float32BufferAttribute(o, 2)), c.setIndex(s), c.computeVertexNormals(), c;
+});
+const bareFootGeo = (t) => G("bfoot" + t, () => {
+  let e = [], a = [], o = (r, i) => {
+    let l = e.length / 3, c = [], h = r.length - 1;
+    r.forEach(([u, p, m, g, y = 0.8, b = 0, w = 0]) => {
+      let x = (p + m) / 2, k = (m - p) / 2, v = -0.5 + w, M = v + (g - v) * 0.42;
+      for (let E = 0; E < i; E++) {
+        let T = (E + 0.5) / i * Math.PI * 2, z = Math.cos(Math.PI / i), _ = Math.max(-1, Math.min(1, Math.cos(T) / z)), S = Math.max(-1, Math.min(1, Math.sin(T) / z)), L = x + k * Math.sign(_) * Math.abs(_) ** (S < 0 ? 0.5 : 0.7), R = M + (S < 0 ? (M - v) * -(Math.abs(S) ** 0.4) : (g - M) * S ** y);
+        e.push(L, R, u + b * L);
+      }
+    });
+    for (let u = 0; u < h; u++) for (let p = 0; p < i; p++) {
+      let m = l + u * i + p, g = l + u * i + (p + 1) % i;
+      c.push(m, g, g + i, m, g + i, m + i);
+    }
+    for (let u of [0, h]) {
+      let p = e.length / 3, m = l + u * i, g = 0, y = 0, b = 0;
+      for (let w = 0; w < i; w++) g += e[(m + w) * 3], y += e[(m + w) * 3 + 1], b += e[(m + w) * 3 + 2];
+      e.push(g / i, y / i, b / i);
+      for (let w = 0; w < i; w++) c.push(p, m + (u ? w : (w + 1) % i), m + (u ? (w + 1) % i : w));
+    }
+    let f = 0, d = (u) => [e[u * 3], e[u * 3 + 1], e[u * 3 + 2]];
+    for (let u = 0; u < c.length; u += 3) {
+      let [p, m, g] = d(c[u]), [y, b, w] = d(c[u + 1]), [x, k, v] = d(c[u + 2]);
+      f += p * (b * v - w * k) - m * (y * v - w * x) + g * (y * k - b * x);
+    }
+    for (let u = 0; u < c.length; u += 3) a.push(c[u], c[f < 0 ? u + 2 : u + 1], c[f < 0 ? u + 1 : u + 2]);
+  };
+  o([[-0.5, -0.3, 0.3, 0.34, 0.6, 0, 0.05], [-0.455, -0.47, 0.47, 0.56, 0.5], [-0.3, -0.53, 0.53, 0.58, 0.45], [-0.02, -0.53, 0.5, 0.56, 0.45], [0.09, -0.51, 0.49, 0.36, 0.7], [0.18, -0.5, 0.5, 0.08], [0.25, -0.5, 0.5, -0.13, 0.8, 0.1]], 12);
+  let s = (r, i, l, c, h) => o([[l, r - i, r + i, -0.5 + h], [l + (c - l) * 0.62, r - i, r + i, -0.5 + h * 0.94], [c - 0.035, r - i * 0.9, r + i * 0.9, -0.5 + h * 0.84, 0.8, 0, h * 0.04], [c, r - i * 0.55, r + i * 0.55, -0.5 + h * 0.62, 0.8, 0, h * 0.14]], 8);
+  if (s(0.35, 0.15, 0.2, 0.5, 0.36), s(0.1, 0.08, 0.18, 0.485, 0.29), s(-0.08, 0.08, 0.16, 0.45, 0.27), s(-0.255, 0.075, 0.14, 0.405, 0.25), s(-0.42, 0.07, 0.12, 0.35, 0.23), t < 0) {
+    for (let r = 0; r < e.length; r += 3) e[r] = -e[r];
+    for (let r = 0; r < a.length; r += 3) {
+      let i = a[r + 1];
+      a[r + 1] = a[r + 2], a[r + 2] = i;
+    }
+  }
+  let n = new THREE.BufferGeometry();
+  return n.setAttribute("position", new THREE.Float32BufferAttribute(e, 3)), n.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(e.length / 3 * 2).fill(0.5), 2)), n.setIndex(a), n.computeVertexNormals(), n;
+});
+const BODY_ON = !/[?&]body=0\b/.test(location.search);
+const bump = (t, e, a) => {
+  let o = (t - e) / a;
+  return o * o < 1 ? (1 - o * o) ** 2 : 0;
+};
+const sstep = (t, e, a) => {
+  let o = Math.min(1, Math.max(0, (a - t) / (e - t)));
+  return o * o * (3 - 2 * o);
+};
+const LIMB_SCULPT = { arm: ["arm", 0.068, 0.058, 0.3, (t, e) => 1 + 0.08 * bump(t, 0.32, 0.34) * (0.55 + 0.45 * Math.max(0, e)) - 0.02 * sstep(0.7, 1, t)], leg: ["leg", 0.095, 0.075, 0.44, (t, e) => 1 + 0.05 * bump(t, 0.3, 0.32) * (e > 0 ? 1 : 0.5) - 0.025 * sstep(0.7, 1, t)], knee: ["knee", 0.08, 0.07, 0.3, (t, e) => 1 + 0.09 * bump(t, 0.3, 0.27) * Math.max(0, -e) - 0.1 * sstep(0.55, 1, t)] };
+const limbSculpt = (t, e) => {
+  let [, a, o, s, n] = LIMB_SCULPT[e], r = t?.children.find((i) => i.isMesh && !i.userData.outline && i.geometry.type === "CylinderGeometry" && i.geometry.parameters.radiusTop === a && i.geometry.parameters.radiusBottom === o && i.geometry.parameters.height === s && i.geometry.parameters.heightSegments === 1);
+  return r ? [r, sculptCylGeo(r.geometry.parameters, e, n, Math.abs(Math.abs(r.rotation.y) - Math.PI) < 0.3)] : null;
+};
+const setGeo = (t, e) => {
+  for (let a of t.children) a.userData.outline && a.geometry === t.geometry && (a.geometry = e);
+  t.geometry = e;
+};
+const TORSO_PROF = { f: [[0.06, 0.15, 0.124, 0.12], [0.14, 0.146, 0.124, 0.112], [0.21, 0.144, 0.126, 0.111], [0.29, 0.156, 0.134, 0.12], [0.37, 0.172, 0.143, 0.132], [0.44, 0.186, 0.15, 0.143], [0.5, 0.2, 0.15, 0.148], [0.535, 0.226, 0.134, 0.14], [0.556, 0.24, 0.12, 0.128], [0.58, 0.196, 0.1, 0.112], [0.61, 0.105, 0.076, 0.086], [0.632, 0.068, 0.06, 0.066]], m: [[0.06, 0.182, 0.128, 0.124], [0.14, 0.18, 0.128, 0.118], [0.21, 0.181, 0.13, 0.117], [0.29, 0.188, 0.137, 0.125], [0.37, 0.203, 0.146, 0.136], [0.44, 0.218, 0.153, 0.147], [0.49, 0.235, 0.153, 0.151], [0.522, 0.254, 0.137, 0.142], [0.542, 0.265, 0.122, 0.13], [0.566, 0.216, 0.102, 0.114], [0.598, 0.115, 0.078, 0.088], [0.632, 0.07, 0.06, 0.066]] };
+const profAt = (t, e) => {
+  let a = 0;
+  for (; a < t.length - 2 && e > t[a + 1][0]; ) a++;
+  let o = t[Math.max(0, a - 1)], s = t[a], n = t[a + 1], r = t[Math.min(t.length - 1, a + 2)], i = Math.min(1, Math.max(0, (e - s[0]) / (n[0] - s[0])));
+  return [1, 2, 3].map((l) => {
+    let c = (n[l] - o[l]) / (n[0] - o[0]) * (n[0] - s[0]), h = (r[l] - s[l]) / (r[0] - s[0]) * (n[0] - s[0]), f = i * i, d = f * i;
+    return (2 * d - 3 * f + 1) * s[l] + (d - 2 * f + i) * c + (-2 * d + 3 * f) * n[l] + (d - f) * h;
+  });
+};
+const TORSO_SEG = 28;
+const torsoRings = (t) => {
+  let e = t ? -0.014 : 0;
+  return [0.06, 0.1, 0.14, 0.18, 0.22, 0.26, 0.3, 0.335, 0.365, 0.39, 0.41, 0.43, 0.45, 0.47, 0.49, 0.51 + e / 2, 0.53 + e, 0.545 + e, 0.556 + e, 0.568 + e, 0.58 + e, 0.595 + e, 0.612 + e, 0.632];
+};
+const torsoBandGeo = (t, e, a, o) => G(`b122band${t ? "m" : "f"},${e},${a},${o}`, () => {
+  let s = TORSO_SEG, n = Math.max(1, Math.round((a - e) / 0.022)), r = [], i = [];
+  for (let c = 0; c <= n; c++) for (let h = 0; h < s; h++) r.push(...torsoPoint(t, e + (a - e) * c / n, h / s * Math.PI * 2, o));
+  for (let c = 0; c < n; c++) for (let h = 0; h < s; h++) {
+    let f_ = c * s + h, d = c * s + (h + 1) % s;
+    i.push(f_, d, d + s, f_, d + s, f_ + s);
+  }
+  for (let c of [0, n]) {
+    let h = r.length / 3, f_ = c * s;
+    r.push(0, c ? a : e, 0);
+    for (let d = 0; d < s; d++) c ? i.push(h, f_ + d, f_ + (d + 1) % s) : i.push(h, f_ + (d + 1) % s, f_ + d);
+  }
+  let l = new THREE.BufferGeometry();
+  return l.setAttribute("position", new THREE.Float32BufferAttribute(r, 3)), l.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(r.length / 3 * 2).fill(0.5), 2)), l.setIndex(i), l.computeVertexNormals(), l;
+});
+const bandGeo = (t, e) => G(`l130band${t},${e}`, () => {
+  let a = TORSO_SEG, o = [], s = [], n = [], r = [[0, -4e-3], [0, 0.0115], [0.13, 0.0115], [0.2, 7e-3], [0.4, 7e-3], [0.6, 7e-3], [0.8, 7e-3], [0.87, 0.0115], [1, 0.0115], [1, -4e-3]];
+  for (let [l, c] of r) for (let h = 0; h <= a; h++) {
+    let f = h / a * Math.PI * 2, d = Math.min(f, Math.PI * 2 - f), u = e - 0.014 * Math.exp(-((d / 0.3) ** 2));
+    o.push(...torsoPoint(false, t + (u - t) * l, f, c)), s.push(h / a, l);
+  }
+  for (let l = 0; l < r.length - 1; l++) for (let c = 0; c < a; c++) {
+    let h = l * (a + 1) + c, f = h + 1;
+    n.push(h, f, f + a + 1, h, f + a + 1, h + a + 1);
+  }
+  let i = new THREE.BufferGeometry();
+  return i.setAttribute("position", new THREE.Float32BufferAttribute(o, 3)), i.setAttribute("uv", new THREE.Float32BufferAttribute(s, 2)), i.setIndex(n), i.computeVertexNormals(), i;
+});
+const _liftCache = new WeakMap();
+const _shadeC = new THREE.Color();
+const skinShade = (t, e) => mat("#" + _shadeC.copy(t.color).lerp(new THREE.Color("#6e3e34"), e).getHexString());
+const _capQ = new THREE.Quaternion();
+const _capQ0 = new THREE.Quaternion();
+// body122 (?body=0 off): sculpted limbs, chest and shoulders; looks130 (?looks=0 off): the loincloth in red linen with gold
+function sculptCylGeo(t, e, a, o) {
+  return G(`b122${e},${t.radiusTop},${t.radiusBottom},${t.height},${o}`, () => {
+    let s = new THREE.CylinderGeometry(t.radiusTop, t.radiusBottom, t.height, 14, 6, !!t.openEnded), n = s.attributes.position;
+    for (let r = 0; r < n.count; r++) {
+      let i = n.getX(r), l = n.getY(r), c = n.getZ(r), h = Math.hypot(i, c);
+      if (h < 1e-5) continue;
+      let f = a((t.height / 2 - l) / t.height, (o ? -c : c) / h);
+      n.setX(r, i * f), n.setZ(r, c * f);
+    }
+    return s.computeVertexNormals(), s;
+  });
 }
-function bareBody(r, on) {
-  if (!on && !r._bare) return;
-  const K = bareKit(r); if (!K) return;
-  r._bare = on;
-  for (const [m, mt] of K.swap) {
-    if (on) { m.userData.bm0 ??= m.material; m.material = mt; m.visible = true; }
-    else if (m.userData.bm0) { m.material = m.userData.bm0; delete m.userData.bm0; }
+function sculptLimbs(t) {
+  if (!BODY_ON || t._b122 || LOD.cap) return t;
+  t._b122 = true;
+  for (let [e, a] of [[t.armL, "arm"], [t.armR, "arm"], [t.legL, "leg"], [t.legR, "leg"]]) {
+    let o = limbSculpt(e, a);
+    o && setGeo(o[0], o[1]);
   }
-  for (const o of K.parts) o.visible = on;
+  return t;
+}
+function torsoPoint(t, e, a, o = 0) {
+  let [s, n, r] = profAt(TORSO_PROF[t ? "m" : "f"], e), i = Math.sin(a), l = Math.cos(a), c = 2 / (2.2 + 0.7 * sstep(0.48, 0.56, e)), h = (s + o) * Math.sign(i) * Math.abs(i) ** c, f_ = ((l >= 0 ? n : r) + o) * Math.sign(l) * Math.abs(l) ** c;
+  if (l > 0) {
+    if (t) f_ += l * 0.013 * Math.exp(-(((Math.abs(h) - 0.1) / 0.085) ** 2) - ((e - 0.47) / 0.06) ** 2);
+    else {
+      let d = e - 0.44;
+      f_ += l * 0.034 * Math.exp(-(((Math.abs(h) - 0.082) / 0.06) ** 2) - (d / (d > 0 ? 0.07 : 0.04)) ** 2);
+    }
+    f_ -= l * 4e-3 * Math.exp(-((h / 0.03) ** 2)) * sstep(0.12, 0.2, e) * (1 - sstep(0.3, 0.4, e));
+  } else f_ += l * 0.011 * Math.exp(-(((Math.abs(h) - (t ? 0.115 : 0.098)) / 0.06) ** 2) - ((e - 0.47) / 0.075) ** 2), f_ -= l * 0.012 * Math.exp(-((h / 0.032) ** 2)) * sstep(0.1, 0.2, e) * (1 - sstep(0.5, 0.58, e));
+  return [h, e, f_];
+}
+function torsoGeo(t, e) {
+  return e.updateMatrix(), G(`b122torso${t ? "m" : "f"},${e.matrix.elements.map((a) => +a.toFixed(4))}`, () => {
+    let a = e.matrix.clone().invert(), o = torsoRings(t), s = TORSO_SEG, n = [], r = [[], []], i = new THREE.Vector3();
+    for (let f_ of o) for (let d = 0; d < s; d++) n.push(...torsoPoint(t, f_, d / s * Math.PI * 2));
+    let l = e.matrix.determinant() < 0, c = (f_, d, u, p) => l ? r[f_].push(d, p, u) : r[f_].push(d, u, p);
+    for (let f_ = 0; f_ < o.length - 1; f_++) for (let d = 0; d < s; d++) {
+      let u = f_ * s + d, p = f_ * s + (d + 1) % s, m_ = (d + 0.5) / s * Math.PI * 2, g = (o[f_] + o[f_ + 1]) / 2, y = Math.abs((n[u * 3] + n[p * 3]) / 2), b = Math.cos(m_), x = Math.abs(Math.sin(m_)) > 0.8 && g > 0.13 && g < 0.5 || b > 0 && (t ? g > 0.385 && g < 0.425 && y > 0.02 && y < 0.19 : g > 0.365 && g < 0.41 && y > 0.02 && y < 0.15) || b < 0 && y < 0.03 && g > 0.14 && g < 0.53;
+      c(x ? 1 : 0, u, p, p + s), c(x ? 1 : 0, u, p + s, u + s);
+    }
+    for (let f_ of [0, o.length - 1]) {
+      let d = n.length / 3, u = f_ * s;
+      n.push(0, o[f_], 0);
+      for (let p = 0; p < s; p++) f_ ? c(0, d, u + p, u + (p + 1) % s) : c(0, d, u + (p + 1) % s, u + p);
+    }
+    for (let f_ = 0; f_ < n.length; f_ += 3) i.set(n[f_], n[f_ + 1], n[f_ + 2]).applyMatrix4(a), n[f_] = i.x, n[f_ + 1] = i.y, n[f_ + 2] = i.z;
+    let h = new THREE.BufferGeometry();
+    return h.setAttribute("position", new THREE.Float32BufferAttribute(n, 3)), h.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(n.length / 3 * 2).fill(0.5), 2)), h.setIndex([...r[0], ...r[1]]), h.addGroup(0, r[0].length, 0), h.addGroup(r[0].length, r[1].length, 1), h.computeVertexNormals(), h;
+  });
+}
+function deltGeo(t) {
+  return t.updateMatrix(), G(`b122delt${t.matrix.elements.map((e) => +e.toFixed(4))}`, () => {
+    let e = [[0, 0.02], [0.03, 0.018], [0.054, 8e-3], [0.07, -0.012], [0.078, -0.04], [0.078, -0.066], [0.075, -0.092], [0.069, -0.115], [0.062, -0.13]].reverse().map(([o, s]) => new THREE.Vector2(o, s)), a = new THREE.LatheGeometry(e, 14);
+    return a.scale(1, 1, 0.94), a.applyMatrix4(t.matrix.clone().invert()), a.computeVertexNormals(), a;
+  });
+}
+function liftGeo(t, e, a = false) {
+  let o = _liftCache.get(t);
+  if (!o) {
+    o = t.clone(), o.computeBoundingBox();
+    let s = o.attributes.position, n = o.boundingBox, r = (n.max.y + n.min.y) / 2, i = (n.max.y - n.min.y) / 2 || 1, l = new Float32Array(s.count);
+    for (let c = 0; c < s.count; c++) {
+      let h = (s.getY(c) - r) / i;
+      l[c] = e * (1 - sstep(0.35, 0.8, Math.abs(h))) * (a ? 1 - sstep(-0.2, 0.3, h) : 1);
+    }
+    o.setAttribute("lift", new THREE.Float32BufferAttribute(l, 1)), SHARED.add(o), _liftCache.set(t, o);
+  }
+  return o;
+}
+function bareKit(r) {
+  if (r.bareKit !== void 0) return r.bareKit;
+  let T = r.torso, mshOf = (p, f) => p?.children.find((o) => o.isMesh && !o.userData.outline && f(o.geometry.parameters || {}, o)), legSkin = mshOf(r.legL, () => true)?.material, chest = mshOf(T, (q) => q.radiusTop === 0.25 && q.height === 0.5);
+  if (!legSkin || !chest || !r.kneeL) return r.bareKit = null;
+  let swap2 = [], parts2 = [], add = [], l = (m2, mt, y) => (m2 && swap2.push([m2, mt, y]), m2), c = BODY_ON && !LOD.cap, h = c ? skinShade(legSkin, 0.07) : legSkin;
+  l(chest, c ? [h, skinShade(legSkin, 0.17)] : legSkin, c ? torsoGeo(!!r.male, chest) : null);
+  let hip = T.children[0]?.isMesh ? T.children[0] : null, d = LOOKS_ON && c && hip?.geometry.type === "CylinderGeometry" && hip.geometry.groups.length === 3;
+  l(hip, d ? [wrapMat(), mat(LINEN_D), mat(LINEN_D)] : mat(LINEN), d ? wrapGeo() : null);
+  let u = [];
+  for (let A9 of [r.armL, r.armR]) {
+    let g = mshOf(A9, (q) => q.radius === 0.085);
+    l(g, legSkin, c && g ? deltGeo(g) : null), c && g && u.push({ m: g, A: A9, sy: g.scale.y, w: 0 });
+  }
+  for (let K of [r.kneeL, r.kneeR]) {
+    let g = c && !r._sculpt ? limbSculpt(K, "knee") : null, y = mshOf(K, (q) => q.radiusTop === 0.08 && q.height === 0.3);
+    l(g ? g[0] : y, legSkin, g ? liftGeo(g[1], 0.022) : c && y ? liftGeo(y.geometry, 0.022) : null);
+    let b = l(mshOf(K, (q, o) => o.geometry.type === "BoxGeometry" && o.position.y < -0.28), legSkin), w_ = l(mshOf(K, (q, o) => o.geometry.type === "SphereGeometry" && o.position.y < -0.3), legSkin);
+    if (b) {
+      let x = mesh(K, bareFootGeo(K.parent.position.x < 0 ? 1 : -1), null, b.position.x, b.position.y, b.position.z, { material: legSkin });
+      x.scale.copy(b.scale), x.rotation.copy(b.rotation), x.visible = false, addOutline(x), add.push({ box: [b, w_].filter(Boolean), bare: x });
+    }
+  }
+  if (c) for (let [m_, g, y, b, w_] of [[r.armL, 0.068, 0.3, 0.03, true], [r.armR, 0.068, 0.3, 0.03, true], [r.elbowL, 0.058, 0.28, 0.03], [r.elbowR, 0.058, 0.28, 0.03], [r.legL, 0.095, 0.44, 0.022, true], [r.legR, 0.095, 0.44, 0.022, true]]) {
+    let x = mshOf(m_, (k, v) => v.geometry.type === "CylinderGeometry" && k.radiusTop === g && k.height === y);
+    x && l(x, x.material, liftGeo(x.geometry, b, w_));
+  }
+  let keep = (o) => (addOutline(o, (m2) => !m2.castShadow || m2.material.isMeshBasicMaterial), o.visible = false, parts2.push(o), o);
+  for (let a of [0, Math.PI]) {
+    let f = flapOn(r, T, a, 0.19, -0.07, 0.2, 0.1, 0.13);
+    d ? mesh(f.pv, panelGeo(), null, 0, 0, 0, { material: panelMat() }) : (mesh(f.pv, trapGeo(0.85), LINEN, 0, 0, 0).scale.set(0.135, 0.2, 0.018), box(f.pv, 0.14, 0.018, 0.022, LINEN_D, 0, -0.012, 0, { noShadow: true })), keep(f.pv);
+  }
+  if (d) {
+    keep(mesh(T, cordGeo(), null, hip.position.x, hip.position.y + 0.08, hip.position.z, { material: cordMat() })).scale.copy(hip.scale);
+    let g = -0.62, y = keep(pivot(T, Math.sin(g) * 0.207 * hip.scale.x, hip.position.y + 0.078, Math.cos(g) * 0.207 * hip.scale.z));
+    y.rotation.y = g, ball(y, 0.018, GOLD_RAMP[2], 0, 0, 0, 1).scale.set(1, 0.85, 0.7);
+    for (let b of [-1, 1]) {
+      let w_ = mesh(y, trapGeo(0.55), GOLD_RAMP[b < 0 ? 1 : 2], b * 5e-3, -8e-3, 4e-3);
+      w_.scale.set(0.019, b < 0 ? 0.085 : 0.066, 0.011), w_.rotation.set(-0.22, 0, b * 0.24);
+    }
+  }
+  if (!r.male) {
+    let rad = (yy) => (0.18 + 0.07 * (yy - 0.09) / 0.5) * 1.035 + 4e-3;
+    if (d) {
+      keep(mesh(T, bandGeo(0.45 - 0.11 / 2, 0.45 + 0.11 / 2), null, 0, 0, 0, { material: bandMat() }));
+      let b = torsoPoint(false, 0.45 - 4e-3, 0, 0.012), w_ = torsoPoint(false, 0.45, Math.PI, 0.012);
+      keep(ball(T, 0.017, LINEN_RAMP[3], b[0], b[1], b[2], 1)).scale.set(0.95, 1.5, 0.6);
+      let x = keep(pivot(T, w_[0], w_[1], w_[2]));
+      ball(x, 0.016, LINEN_RAMP[3], 0, 0, 0, 1).scale.set(1.1, 1, 0.6);
+      for (let k of [-1, 1]) {
+        let v = mesh(x, trapGeo(0.6), LINEN_RAMP[k < 0 ? 2 : 3], k * 5e-3, -6e-3, -4e-3);
+        v.scale.set(0.022, k < 0 ? 0.085 : 0.07, 0.01), v.rotation.set(0.12, 0, k * 0.32);
+      }
+    } else if (c) {
+      keep(mesh(T, torsoBandGeo(false, 0.45 - 0.11 / 2, 0.45 + 0.11 / 2, 7e-3), LINEN, 0, 0, 0));
+      for (let b of [-1, 1]) {
+        let w_ = 0.45 + b * 0.047;
+        keep(mesh(T, torsoBandGeo(false, w_ - 8e-3, w_ + 8e-3, 0.011), LINEN_D, 0, 0, 0, { noShadow: true }));
+      }
+    } else {
+      let band = keep(tcyl(T, rad(0.505), rad(0.395), 0.11, LINEN, chest.position.x, 0.45, chest.position.z, 14));
+      band.scale.set(chest.scale.x, 1, chest.scale.z);
+      for (let e of [-1, 1]) {
+        let yy = 0.45 + e * 0.047;
+        keep(tcyl(T, rad(yy) + 4e-3, rad(yy) + 4e-3, 0.016, LINEN_D, chest.position.x, yy, chest.position.z, 14, { noShadow: true })).scale.copy(band.scale);
+      }
+    }
+  }
+  return r.bareKit = { swap: swap2, parts: parts2, feet: add, caps: u };
+}
+function bareCaps(t) {
+  let e = t.bareKit?.caps;
+  if (e) for (let a of e) {
+    let o = a.A.quaternion, s = 2 * Math.acos(Math.min(1, Math.abs(o.w))), n = t._bare && ARM_FWD.on ? smooth((s - 0.45) / 0.6) : 0;
+    !n && !a.w || (a.w = n, a.m.quaternion.slerpQuaternions(_capQ0.identity(), _capQ.copy(o).invert(), 0.5 * n), a.m.scale.y = a.sy * (1 - 0.22 * n));
+  }
+}
+function bareFeet(r) {
+  let m = r.bareKit;
+  if (!m?.feet) return;
+  let a = !!r._bare && !r.gear?.feet;
+  for (let o of m.feet) {
+    o.bare.visible = a;
+    for (let o2 of o.box) o2.visible = !a;
+  }
+}
+function bareBody(t, e) {
+  if (!e && !t._bare) return;
+  let a = bareKit(t);
+  if (a) {
+    t._bare = e;
+    for (let [o, s, n] of a.swap) e ? (o.userData.bm0 ??= o.material, o.material = s, o.visible = true, n && (o.userData.bg0 ??= o.geometry, setGeo(o, n))) : o.userData.bm0 && (o.material = o.userData.bm0, delete o.userData.bm0, o.userData.bg0 && (setGeo(o, o.userData.bg0), delete o.userData.bg0));
+    for (let o of a.parts) o.visible = e;
+    bareFeet(t);
+  }
 }
 // BETA ONLINE (Roy 29.10: "no Dress / Battle dress; three outfits, all super simple: the white dress, a dress of light-brown
 // leather, a dress of dark cloth", the same for a man): 'leather' and 'dark' are the white one's own parts (r.homeParts: the
@@ -2461,135 +2878,70 @@ export function makeHeart() {
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 // round 33: V's braids are simulated after every pose is done (her body as it will be drawn this frame)
-export function animateRig(r, dt, st0) { if (!r.root?.userData.rb) batchRig(r); const out = animateRig0(r, dt, st0); if (r.hands) updateHands(r, st0); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
-function animateRig0(r, dt, st0) {
-  pxRig(r.root);
-  // round 29 (Roy): in the air on her wings she does not walk or run: arms, hands and weapon stay still and ride with
-  // her body (hoverRig lifts, bobs and leans it); the limbs see a still V, the wings and hover still see her real motion
-  let st = st0;
-  if (r.wings?.length && r._hw > .05 && st0.moving) { st = r._stAir ||= {}; for (const k in st) delete st[k]; Object.assign(st, st0, { moving: false, run: false }); } // characters wear the pixel shading (render.js)
-  if (r.quad) return animateQuad(r, dt, st);
-  r._fn = (r._fn || 0) + 1; r._pkWas = r._pk; r._pk = r._hipSet = false; // applyPose marks the frames it posed (models' fighting poses)
-  r._fwWas = r._fwOn; r._fwOn = false; // and footwork the frames it planted her feet
-  r._plWas = r._plOn; r._plOn = false; // and the frames it planted the legs (the stance blends in from elsewhere: motion 29.10)
-  xfMode(r, st); // (motion 29.10: before last frame's overlays come off)
-  // Roy 3.11 (wings: "all kinds of attacks make you go into the floor"): last frame's hover (hoverRig) comes off BEFORE the undo list is
-  // put back. A pose overlay (poseVar, carryV, ...) snapshots r.body on the list before the hover is added, so putting it back already
-  // gives the un-hovered body; taking the hover off after that took it off twice, and the body's decay toward 0 (below) made every
-  // frame's lift one more hover lower: the skill variants sank her ~1.7 m at 30 fps, ~3 m at 60.
-  if (r._hov) { r.body.position.y -= r._hov.y; r.body.position.z -= r._hov.z; r.body.rotation.x -= r._hov.rx; r._hov = null; }
-  if (r._undo) { for (const [o, q, p] of r._undo) { o.quaternion.copy(q); o.position.copy(p); } r._undo = null; } // last frame's carry, strain and edge roll (carryV, strainV, axeRoll) off first: they lie over the poses, which ease from their own values
-  const moving = st.moving;
-  const spd = st.speed || 1;
-  const gw = gaitPhase(r, dt, st, moving, spd); // (round 33 physics: the stride follows her real ground speed)
-  const sw = moving ? Math.sin(r.phase) * .7 : 0;
-  const k = 1 - Math.pow(.0005, dt);
-  const lerp = (o, p, v) => { o[p] += (v - o[p]) * k; };
-  const idle = !moving && !(st.attackT >= 0) && !(st.roll >= 0);
-  const breath = Math.sin(r.phase * .6);
-  const ds = r.dress?.visible ? .6 : 1; // in the long dress she takes shorter steps
-  lerp(r.legL.rotation, 'x', sw * ds); lerp(r.legR.rotation, 'x', -sw * ds);
-  r.hip.position.y = .9 + (moving ? Math.abs(Math.cos(r.phase)) * .045 : breath * .006);
-  r.hip.rotation.z = idle ? Math.sin(r.phase * .27) * .025 : 0;
-  if (gw > 0) gaitLegs(r, gw, ds); // planted feet: the legs and hips by IK, over the swing above as it blends in
-  // arms: swing when walking, hang slightly open and breathe when idle
-  let aL = -sw * .6, aR = sw * .6, aRz = idle ? .09 : 0, aLz = idle ? -.09 : 0, tY = 0, tX = moving ? .08 : breath * .015;
-  if (idle) { aL += breath * .04; aR -= breath * .04; }
-  if (st.block) { aL = -1.35; aLz = .55; }
-  // on ice (entities.js iceStep): arms out for balance and a sway in the chest
-  const slip = st.slip > .01 && !st.block ? st.slip : 0;
-  if (slip) { aLz -= slip * .85; aRz += slip * .85; aL -= slip * .25; aR -= slip * .25; }
-  r.torso.rotation.z += ((slip ? Math.sin(r.phase * .7 + 1) * .08 * slip : 0) - r.torso.rotation.z) * k;
-  // talking: mouth flaps, small nods, the free hand gestures
-  r.talkT = st.talk ? r.talkT + dt : 0;
-  if (st.talk && idle && !st.block && !r.isV) { aR = -.35 + Math.sin(r.talkT * 2.3) * .22; aRz = .2; }
-  const bare = !!(r.unarmed || r._stowed); // nothing in her hands: home clothes, or the weapons slung on her back
-  if (r.mouth) { r.mouthH ??= r.mouth.scale.y; r.mouth.scale.y = r.mouthH * (st.talk && Math.sin(r.talkT * 19) > -.2 ? 2.6 : 1); }
-  if (r.hdLips) for (const l of r.hdLips) l.scale.y = r.mouthH / r.mouth.scale.y; // HD lips part without stretching
-  // blink
-  r.blink -= dt;
-  if (r.eyes && r.eyes.length) { const shut = r.blink < .11; for (const e of r.eyes) e.scale.y = shut ? .15 : 1; if (r.blink < 0) r.blink = 2.2 + Math.random() * 3; }
-  if (r.hd && r.hd.px) { // pixel faces swap sprites instead of squashing them: shut eyes, an open mouth
-    const P = r.hd.px, op = r.mouth.scale.y > r.mouthH * 1.3;
-    for (const [o, c, e] of P.lids) { const sh = e.scale.y < .5; o.visible = !sh; c.visible = sh; c.scale.y = 1 / e.scale.y; }
-    P.mouth[0].visible = !op; P.mouth[1].visible = op; for (const m of P.mouth) m.scale.y = r.mouthH / r.mouth.scale.y;
+export function animateRig(r, dt, st0) { if (!r.root?.userData.rb) batchRig(r); const out = animateRig0(r, dt, st0); if (r.hands) updateHands(r, st0); if (WRIST_DEBUG && r.hands) wristDebugDraw(r); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
+function animateRig0(r7, dt2, st0) {
+  pxRig(r7.root);
+  let st6 = st0;
+  if (r7.wings?.length && r7._hw > 0.05 && st0.moving) {
+    st6 = r7._stAir ||= {};
+    for (let k4 in st6) delete st6[k4];
+    Object.assign(st6, st0, { moving: false, run: false });
   }
-  // head: look toward a point of interest
-  let hy = 0, hx = (st.talk ? Math.sin(r.talkT * 5.2) * .07 : breath * .02) - (r.poiseW || 0) * .05; // V keeps her chin up
-  if (st.look && r.root.parent && r.root.parent.isScene) {
-    const p = r.root.position, d = wrap(Math.atan2(st.look.x - p.x, st.look.z - p.z) - r.root.rotation.y);
-    if (Math.abs(d) < 1.9) hy = Math.max(-.9, Math.min(.9, d)) * (r.flip ? -1 : 1); // a mirrored rig turns its head the other way
+  if (r7.quad) return animateQuad(r7, dt2, st6);
+  if (r7._fn = (r7._fn || 0) + 1, r7._wbg = 0, r7._pkWas = r7._pk, r7._pk = r7._hipSet = false, r7._fwWas = r7._fwOn, r7._fwOn = false, r7._plWas = r7._plOn, r7._plOn = false, wristUndo(r7), ROLL.on && r7.isV && rollExit(r7, st6), xfMode(r7, st6), r7._hov && (r7.body.position.y -= r7._hov.y, r7.body.position.z -= r7._hov.z, r7.body.rotation.x -= r7._hov.rx, r7._hov = null), r7._af && (r7._af.L = Math.max(0, r7._af.L - dt2 * 7), r7._af.R = Math.max(0, r7._af.R - dt2 * 7)), r7._undo) {
+    for (let [o2, q6, p2] of r7._undo) o2.quaternion.copy(q6), o2.position.copy(p2);
+    r7._undo = null;
   }
-  r.head.rotation.y += (hy - r.head.rotation.y) * (1 - Math.pow(.02, dt));
-  r.head.rotation.x += (hx - r.head.rotation.x) * (1 - Math.pow(.02, dt));
-  if (st.windup !== undefined && st.windup >= 0) { aR = -2.8; aL = -1.2; }
-  if (st.reach) { aL = -1.5; aR = -1.5; }
-  if (st.kneel) { r.hip.position.y = .55; r.legL.rotation.x = -1.5; r.legR.rotation.x = .2; }
-  lerp(r.armL.rotation, 'x', aL); lerp(r.armL.rotation, 'z', aLz);
-  if (st.attackT !== undefined && st.attackT >= 0) {
-    // snappy, unsmoothed swing: wind up, cut through, follow through
-    const t = st.attackT, combo = st.combo || 0;
-    if (combo === 2) {
-      const c = ease((t - .18) / .3);
-      r.armR.rotation.x = -2.9 + c * 2.5; r.armR.rotation.z = .1;
-      r.torso.rotation.y = 0; r.torso.rotation.x = .05 + c * .35;
-      r.hip.position.y = .9 - c * .14;
-    } else {
-      const dir = combo === 1 ? -1 : 1, c = ease((t - .12) / .32);
-      r.armR.rotation.x = -1.35 - Math.sin(c * Math.PI) * .25;
-      r.armR.rotation.z = dir * (1.0 - c * 1.65);
-      r.torso.rotation.y = dir * (.85 - c * 1.75);
-      r.torso.rotation.x = .1;
+  let moving = st6.moving, spd = st6.speed || 1, gw = gaitPhase(r7, dt2, st6, moving, spd), sw = moving ? Math.sin(r7.phase) * 0.7 : 0, k3 = 1 - Math.pow(5e-4, dt2), lerp18 = (o2, p2, v5) => {
+    o2[p2] += (v5 - o2[p2]) * k3;
+  }, idle2 = !moving && !(st6.attackT >= 0) && !(st6.roll >= 0), breath2 = Math.sin(r7.phase * 0.6), ds2 = r7.dress?.visible ? 0.6 : 1;
+  lerp18(r7.legL.rotation, "x", sw * ds2), lerp18(r7.legR.rotation, "x", -sw * ds2), r7.hip.position.y = 0.9 + (moving ? Math.abs(Math.cos(r7.phase)) * 0.045 : breath2 * 6e-3), r7.hip.rotation.z = idle2 ? Math.sin(r7.phase * 0.27) * 0.025 : 0, gw > 0 && gaitLegs(r7, gw, ds2, st6, dt2);
+  let aL = -sw * 0.6, aR = sw * 0.6, aRz = idle2 ? 0.09 : 0, aLz = idle2 ? -0.09 : 0, tY = 0, tX = moving ? 0.08 : breath2 * 0.015;
+  idle2 && (aL += breath2 * 0.04, aR -= breath2 * 0.04), st6.block && (aL = -1.35, aLz = 0.55);
+  let slip = st6.slip > 0.01 && !st6.block ? st6.slip : 0;
+  slip && (aLz -= slip * 0.85, aRz += slip * 0.85, aL -= slip * 0.25, aR -= slip * 0.25), r7.torso.rotation.z += ((slip ? Math.sin(r7.phase * 0.7 + 1) * 0.08 * slip : 0) - r7.torso.rotation.z) * k3, r7.talkT = st6.talk ? r7.talkT + dt2 : 0, st6.talk && idle2 && !st6.block && !r7.isV && (aR = -0.35 + Math.sin(r7.talkT * 2.3) * 0.22, aRz = 0.2);
+  let bare2 = !!(r7.unarmed || r7._stowed);
+  if (r7.mouth && (r7.mouthH ??= r7.mouth.scale.y, r7.mouth.scale.y = r7.mouthH * (st6.talk && Math.sin(r7.talkT * 19) > -0.2 ? 2.6 : 1)), r7.hdLips) for (let l2 of r7.hdLips) l2.scale.y = r7.mouthH / r7.mouth.scale.y;
+  if (r7.blink -= dt2, r7.eyes && r7.eyes.length) {
+    let shut = r7.blink < 0.11;
+    for (let e2 of r7.eyes) e2.scale.y = shut ? 0.15 : 1;
+    r7.blink < 0 && (r7.blink = 2.2 + Math.random() * 3);
+  }
+  if (r7.hd && r7.hd.px) {
+    let P18 = r7.hd.px, op = r7.mouth.scale.y > r7.mouthH * 1.3;
+    for (let [o2, c4, e2] of P18.lids) {
+      let sh2 = e2.scale.y < 0.5;
+      o2.visible = !sh2, c4.visible = sh2, c4.scale.y = 1 / e2.scale.y;
     }
-    r.armL.rotation.x = -.6;
-    r.handR.rotation.x = 1.25;
-  } else {
-    // round 24 (Roy: the first sword pointed at the floor): a held sword stands up in the fist, the blade near upright and
-    // leaning a little forward (forearm raised, wrist cocked back), the arm swinging only a little as she walks. Other rigs'
-    // swords (the old sword(): enemies, props) keep the blade-down rest.
-    const held = !!(r.weaponR && r.weaponR === r.sword && !bare && (st.style || r.style || 'blade') === 'blade');
-    if (held) { aR = aR * .3 - .32; if (!st.block) lerp(r.elbowR.rotation, 'x', -.72 - (moving ? Math.max(0, sw) * .15 : 0)); r.armR.rotation.z += (.08 - r.armR.rotation.z) * k; aRz = .08; }
-    r.handR.rotation.x += ((held ? -.32 : r.sword && !bare ? 1.05 : 0) - r.handR.rotation.x) * k; // rest the blade pointing down
-    lerp(r.armR.rotation, 'x', aR); lerp(r.armR.rotation, 'z', aRz);
-    lerp(r.torso.rotation, 'y', tY);
-    r.torso.rotation.x += (tX - r.torso.rotation.x) * k;
+    P18.mouth[0].visible = !op, P18.mouth[1].visible = op;
+    for (let m2 of P18.mouth) m2.scale.y = r7.mouthH / r7.mouth.scale.y;
   }
-  if (st.roll !== undefined && st.roll >= 0) {
-    // a dive roll (Roy, round 20: a light leap forward that is already the roll, and never into the ground): she springs
-    // off both feet with her knees coming up, turns over round her hips while still moving forward, curled tight (chin,
-    // knees and arms in), rolls over her shoulders and back and opens out onto her feet. rollFloor (after every limb is
-    // placed) lifts her body just clear of the ground at each instant, so the ground is where the roll touches.
-    const t = st.roll, u = clamp((t - .05) / .85, 0, 1), th = Math.PI * 2 * u * u * (3 - 2 * u), tk = win(t, .03, .2, .76, .96);
-    r.body.rotation.x = th; r.body.scale.setScalar(1);
-    r.body.position.set(0, .9 - .9 * Math.cos(th), -.9 * Math.sin(th)); // turning round her hips
-    r.hip.position.y = .9; r.hip.position.z = 0; // the tuck itself: rollTuck, once everything else has posed her
-  } else {
-    r.body.rotation.x = wrap(r.body.rotation.x) * (1 - k); r.body.position.multiplyScalar(1 - k); // 2π is upright: never unwind backwards
-    r.body.scale.setScalar(r.body.scale.x + (1 - r.body.scale.x) * k);
+  let hy = 0, hx = (st6.talk ? Math.sin(r7.talkT * 5.2) * 0.07 : breath2 * 0.02) - (r7.poiseW || 0) * 0.05;
+  if (st6.look && r7.root.parent && r7.root.parent.isScene) {
+    let p2 = r7.root.position, d2 = wrap(Math.atan2(st6.look.x - p2.x, st6.look.z - p2.z) - r7.root.rotation.y);
+    Math.abs(d2) < 1.9 && (hy = Math.max(-0.9, Math.min(0.9, d2)) * (r7.flip ? -1 : 1));
   }
-  r.body.rotation.z = st.stagger ? Math.sin(st.stagger * 30) * .15 : 0;
-  // flinch: lean back from a hit
-  if (st.flinch) r.body.rotation.x = -st.flinch * 1.6;
-  else if (st.lean && (st.lean.x || st.lean.z) && !(st.roll >= 0)) { r.body.rotation.x = st.lean.x; r.body.rotation.z += st.lean.z; } // Movement V2 (entities.js mvPost): a small cosmetic lean into a push or a stop
-  // ---- extensions (weapon styles, skills, riding, sitting, drinking, cheering, held props) ----
-  const style = bare ? 'blade' : st.style || r.style || 'blade'; // empty hands hold no guard (it read as a raised hand)
-  if ((style !== 'blade' && r.elbowR) || ((st.move || (st.style && on(st.attackT))) && r.elbowR) || (st.block && r.isV && r.elbowR) || st.skill || st.ride || st.sit || on(st.drink) || on(st.cheer) || r.holds || st.drag) animateExt(r, dt, st, style, k);
-  else if (r._ext) relaxExt(r, k);
-  runPose(r, dt, st, style, moving);
-  if (r.isV) poiseV(r, dt, st, k, idle && !slip && !st.block && !st.kneel && !st.reach && !st.sit && !st.ride && !st.skill && !on(st.drink) && !on(st.cheer) && !on(st.windup) && !r.holds && (bare || style === 'blade'), bare);
-  if (on(st.roll) && !st.ride) rollTuck(r, st.roll, style, bare); // arms and weapon in, then clear of the ground
-  if (r.snakes) wiggleSnakes(r, dt, st);
-  if (r.isV) { carryV(r, dt, st, style, bare); strainV(r, dt, st, style, bare); trailV(r, dt, st, style, bare); axeRoll(r, dt, st, bare); } // round 33 (Roy): how she carries and holds her weapons
-  if (r._bowS) bowDraw(r, dt, st, bare); // Roy 05.11: a bow drawn at the foe, the string to her cheek, the arrow on it
-  if (r._bowS && !bare) kneelShot(r, st); // charge65 (Roy 10.11): the archer's Kneeling Shot, down on one knee and up again
-  xfApply(r, dt); bodyDyn(r, dt, st, idle); // motion 29.10: transitions crossfaded, the body answering its own motion
-  if (r.wings?.length) hoverRig(r, dt, st0);
-  if (r.tick) r.tick(r, dt, st);
-  if (r.dress?.visible) { fitDress(r, dt, st); if (on(st.roll) && !st.ride) groundDress(r, st.roll); } // after every pose, story ticks included
-  if (r.flaps || r.gearFlaps || r.backFlaps) fitFlaps(r, dt); // and every other skirt (round 18), and a cape (v31b)
-  if (r.robes) { if (!st.sit && !st.ride && !r._pk) robeStride(r, r.longRobe ? .5 : .75); fitRobes(r, dt); } // and every robe (round 23)
-  if (r.isV) { r._liveT = performance.now(); _vLive.add(r); } // (fx.js lays her swing's trail along her weapon's sharp part)
-  if (on(st.roll) && !st.ride && (r.flaps || r.gearFlaps || r.backFlaps)) groundFlaps(r); // and in a roll, never through the ground
+  if (r7.head.rotation.y += (hy - r7.head.rotation.y) * (1 - Math.pow(0.02, dt2)), r7.head.rotation.x += (hx - r7.head.rotation.x) * (1 - Math.pow(0.02, dt2)), st6.windup !== void 0 && st6.windup >= 0 && (aR = -2.8, aL = -1.2), st6.reach && (aL = -1.5, aR = -1.5), st6.kneel && (r7.hip.position.y = 0.55, r7.legL.rotation.x = -1.5, r7.legR.rotation.x = 0.2), lerp18(r7.armL.rotation, "x", aL), lerp18(r7.armL.rotation, "z", aLz), st6.attackT !== void 0 && st6.attackT >= 0) {
+    let t6 = st6.attackT, combo = st6.combo || 0;
+    if (combo === 2) {
+      let c4 = ease((t6 - 0.18) / 0.3);
+      r7.armR.rotation.x = -2.9 + c4 * 2.5, r7.armR.rotation.z = 0.1, r7.torso.rotation.y = 0, r7.torso.rotation.x = 0.05 + c4 * 0.35, r7.hip.position.y = 0.9 - c4 * 0.14;
+    } else {
+      let dir = combo === 1 ? -1 : 1, c4 = ease((t6 - 0.12) / 0.32);
+      r7.armR.rotation.x = -1.35 - Math.sin(c4 * Math.PI) * 0.25, r7.armR.rotation.z = dir * (1 - c4 * 1.65), r7.torso.rotation.y = dir * (0.85 - c4 * 1.75), r7.torso.rotation.x = 0.1;
+    }
+    r7.armL.rotation.x = -0.6, r7.handR.rotation.x = 1.25;
+  } else {
+    let held3 = !!(r7.weaponR && r7.weaponR === r7.sword && !bare2 && (st6.style || r7.style || "blade") === "blade");
+    held3 && (aR = aR * 0.3 - 0.32, st6.block || lerp18(r7.elbowR.rotation, "x", -0.72 - (moving ? Math.max(0, sw) * 0.15 : 0)), r7.armR.rotation.z += (0.08 - r7.armR.rotation.z) * k3, aRz = 0.08), r7.handR.rotation.x += ((held3 ? -0.32 : r7.sword && !bare2 ? 1.05 : 0) - r7.handR.rotation.x) * k3, lerp18(r7.armR.rotation, "x", aR), lerp18(r7.armR.rotation, "z", aRz), lerp18(r7.torso.rotation, "y", tY), r7.torso.rotation.x += (tX - r7.torso.rotation.x) * k3;
+  }
+  if (st6.roll !== void 0 && st6.roll >= 0) {
+    let t6 = st6.roll, u2 = clamp((t6 - 0.05) / 0.85, 0, 1), th2 = ROLL.on && r7.isV ? rollAngle(t6) : Math.PI * 2 * u2 * u2 * (3 - 2 * u2), tk = win(t6, 0.03, 0.2, 0.76, 0.96);
+    r7.body.rotation.x = th2, r7.body.scale.setScalar(1), r7.body.position.set(0, 0.9 - 0.9 * Math.cos(th2), -0.9 * Math.sin(th2)), r7.hip.position.y = 0.9, r7.hip.position.z = 0;
+  } else r7.body.rotation.x = wrap(r7.body.rotation.x) * (1 - k3), r7.body.position.multiplyScalar(1 - k3), r7.body.scale.setScalar(r7.body.scale.x + (1 - r7.body.scale.x) * k3);
+  r7.body.rotation.z = st6.stagger ? Math.sin(st6.stagger * 30) * 0.15 : 0, st6.flinch ? r7.body.rotation.x = -st6.flinch * 1.6 : st6.lean && (st6.lean.x || st6.lean.z) && !(st6.roll >= 0) && (r7.body.rotation.x = st6.lean.x, r7.body.rotation.z += st6.lean.z);
+  let style = bare2 ? "blade" : st6.style || r7.style || "blade";
+  style !== "blade" && r7.elbowR || (st6.move || st6.style && on(st6.attackT)) && r7.elbowR || st6.block && r7.isV && r7.elbowR || st6.skill || st6.ride || st6.sit || on(st6.drink) || on(st6.cheer) || r7.holds || st6.drag ? animateExt(r7, dt2, st6, style, k3) : r7._ext && relaxExt(r7, k3), runPose(r7, dt2, st6, style, moving), r7.isV && poiseV(r7, dt2, st6, k3, idle2 && !slip && !st6.block && !st6.kneel && !st6.reach && !st6.sit && !st6.ride && !st6.skill && !on(st6.drink) && !on(st6.cheer) && !on(st6.windup) && !r7.holds && (bare2 || style === "blade"), bare2), on(st6.roll) && !st6.ride && (ROLL.on && r7.isV ? rollPoseV : rollTuck)(r7, st6.roll, style, bare2), r7.snakes && wiggleSnakes(r7, dt2, st6), r7.isV && (carryV(r7, dt2, st6, style, bare2), strainV(r7, dt2, st6, style, bare2), trailV(r7, dt2, st6, style, bare2), axeRoll(r7, dt2, st6, bare2)), r7._bowS && bowDraw(r7, dt2, st6, bare2), r7._bowS && !bare2 && kneelShot(r7, st6), xfApply(r7, dt2), bodyDyn(r7, dt2, st6, idle2), r7.hands && wristAim(r7, dt2, st6), bareCaps(r7), ROLL.on && r7.isV && rollRise(r7, dt2, st6), r7.wings?.length && hoverRig(r7, dt2, st0), r7.tick && r7.tick(r7, dt2, st6), r7.dress?.visible && (fitDress(r7, dt2, st6), on(st6.roll) && !st6.ride && groundDress(r7, st6.roll)), (r7.flaps || r7.gearFlaps || r7.backFlaps) && fitFlaps(r7, dt2), r7.robes && (!st6.sit && !st6.ride && !r7._pk && robeStride(r7, r7.longRobe ? 0.5 : 0.75), fitRobes(r7, dt2)), r7.isV && (r7._liveT = performance.now(), _vLive.add(r7)), on(st6.roll) && !st6.ride && (r7.flaps || r7.gearFlaps || r7.backFlaps) && groundFlaps(r7);
 }
 // Round 22 (Roy): with the dragon wings on, V hovers a little above the ground and that is her walk and run. She floats
 // ~.36 m up (round 26; .3 before) with a slow bob in time with the wing beats, her legs in a flier's pose (one long, one
@@ -2718,7 +3070,96 @@ function rollFloor(r, t) {
   // her lowest point just touching the ground, plus the spring off it at the start (her feet leave it for the first half)
   r.body.position.y += .04 - lo + .3 * Math.sin(Math.PI * clamp(t / .5, 0, 1));
 }
+// roll129 (?roll=0 off): V's dive roll: a tilted axis, keyed legs, arms and neck, and rising out of it from the floor
+function rollSpline(t, e, a) {
+  let o = ROLL_T, s = o.length - 1, n = (u) => a === void 0 ? t[u] : t[u][a];
+  if (e <= 0) return n(0);
+  if (e >= 1) return n(s);
+  let r = 0;
+  for (; e > o[r + 1]; ) r++;
+  let i = o[r + 1] - o[r], l = (e - o[r]) / i, c = r ? (n(r + 1) - n(r - 1)) / (o[r + 1] - o[r - 1]) : 0, h = r + 1 < s ? (n(r + 2) - n(r)) / (o[r + 2] - o[r]) : (n(s) - n(s - 1)) / i, f = l * l, d = f * l;
+  return (2 * d - 3 * f + 1) * n(r) + (d - 2 * f + l) * i * c + (3 * f - 2 * d) * n(r + 1) + (d - f) * i * h;
+}
+function rollAngle(t) {
+  let e = clamp((t - ROLL.t0) / (ROLL.t1 - ROLL.t0), 0, 1);
+  return Math.PI * 2 * e * e * (3 - 2 * e);
+}
+function rollPoseV(t, e, a, o) {
+  let s = ROLL_KEYS, n = rollSpline(s.s, e), r = t.body, i = !!t.shield && t.shield.visible !== false && t.shield !== t.shieldBack, l = i ? -1 : 1, c = l > 0 ? "L" : "R", h = l > 0 ? "R" : "L", f = _rlAx.set(ROLL_AXIS.x, ROLL_AXIS.y * l, ROLL_AXIS.z * l);
+  if (r.quaternion.setFromAxisAngle(f, rollAngle(e)), _rlp.set(0, 0.9, 0).applyQuaternion(r.quaternion), r.position.set(-_rlp.x, 0.9 - _rlp.y, -_rlp.z), t.hip.position.y = 0.9, t.hip.position.z = 0, t.hip.rotation.y = 0, t.hip.rotation.z = 0, t["leg" + c].rotation.set(-clamp(rollSpline(s.fL, e), -0.35, 1.3), 0, -0.06 * l), t["leg" + h].rotation.set(-clamp(rollSpline(s.fR, e), -0.35, 1.3), 0, 0.06 * l), t.kneeL && (t["knee" + c].rotation.set(clamp(rollSpline(s.kL, e), 0.05, 1.55), 0, 0), t["knee" + h].rotation.set(clamp(rollSpline(s.kR, e), 0.05, 1.55), 0, 0)), t.torso.rotation.set(n, 0, 0), t.head.rotation.set(clamp(rollSpline(s.n, e), 0, 0.65), rollSpline(s.ny, e) * l, rollSpline(s.nz, e) * l), !t.elbowR) return;
+  let d = (m, g, y = 1) => g.set(rollSpline(m, e, 0) * y, rollSpline(m, e, 1), rollSpline(m, e, 2)), u = 1 - smooth((e - 0.6) / 0.38), p = u * smooth(e / 0.4);
+  i ? armIK(t, "L", _hL.set(-0.1, 0.3, 0.24), u) : armIK(t, "L", d(s.lead, _hL), u, _rlPole.set(-1, -0.35, -0.2), true), a === "dual" && !o ? aimHand(t, "L", _dL.set(1, 0.3, 0.1), u) : i || t.handL.quaternion.slerp(_rlQ.identity(), p), o ? (armIK(t, "R", _hR.set(0.2, 0.3, 0.28), u), t.handR.quaternion.slerp(_rlQ.identity(), p)) : (armIK(t, "R", d(s.arm, _hR), u), aimHand(t, "R", _dR.copy(f).multiplyScalar(l).applyAxisAngle(_rlX, -n), u));
+}
+function rollLowest(t, e = 0) {
+  t.root.updateMatrixWorld(true);
+  let a = t.root.matrixWorld.elements[13], o = 9;
+  ROLL_HULL.forEach(([s, n], r) => {
+    let i = t[s];
+    if (!i) return;
+    _rlp.set(n[0], n[1], n[2]), i.localToWorld(_rlp);
+    let l = _rlp.y - a - ROLL_PAD[r];
+    l < o && (o = l, t._rlo = s);
+  });
+  for (let s of [t.shield, t.shieldBack]) if (!(!s?.visible || !s.parent)) for (let n of hullPts(s)) {
+    _rlp.copy(n).applyMatrix4(s.matrixWorld);
+    let r = _rlp.y - a - 0.04;
+    r < o && (o = r, t._rlo = "shield");
+  }
+  for (let s of e > 0 ? [t.weaponR, t.weaponL] : []) if (!(!s?.visible || !s.parent || t._stowed || t.unarmed)) for (let n of hullPts(s)) {
+    _rlp.copy(n).applyMatrix4(s.matrixWorld);
+    let r = _rlp.y - a + (1 - e) * 0.8;
+    r < o && (o = r, t._rlo = "held");
+  }
+  return -o;
+}
+function rollExit(t_, e) {
+  let a = on(e.roll) && !e.ride, o = t_._rw;
+  if (t_._rw = a, o && !a && t_.body.rotation.set(wrap(t_.body.rotation.x), 0, 0), a || e.dead || e.ride || e.sit) {
+    t_._ro = null;
+    return;
+  }
+  if (!o) return;
+  let s = t_._ro = t_._roS ||= { q: ROLL_BONES.map(() => new THREE.Quaternion()), p: new THREE.Vector3(), t: 0 };
+  ROLL_BONES.forEach((n, r) => {
+    t_[n] && s.q[r].copy(t_[n].quaternion);
+  }), s.p.copy(t_.hip.position), s.t = 0;
+}
+function rollRise(t, e, a) {
+  if (on(a.roll) && !a.ride) {
+    let c = a.roll, h = c < ROLL.land ? 0.92 - ROLL.dive * smooth((c - 0.08) / (ROLL.land - 0.08)) - 0.9 : -9;
+    t.body.position.y += Math.max(rollLowest(t, 1 - smooth((c - 0.6) / 0.25)), h);
+    return;
+  }
+  let o = t._ro;
+  if (!o) return;
+  let s = !o.t;
+  o.t += e;
+  let n = o.t / ROLL.rise, r = n >= 1 ? 0 : (1 - n) * (1 - n);
+  if (r <= 0) {
+    t._ro = null;
+    return;
+  }
+  let i = t._undo ||= [];
+  ROLL_BONES.forEach((c, h) => {
+    let f = t[c];
+    f && (i.some((d) => d[0] === f) || i.push([f, f.quaternion.clone(), f.position.clone()]), _rlQ.copy(f.quaternion), f.quaternion.copy(o.q[h]).slerp(_rlQ, 1 - r));
+  }), _rlHip.copy(t.hip.position), t.hip.position.copy(o.p).lerp(_rlHip, 1 - r);
+  let l = t.body.position.y + rollLowest(t);
+  s && (o.y = l), t.body.position.y = Math.max(l, o.y * r - 0.02) * Math.min(1, r * 3);
+}
 // (right hand; the left mirrors x), b = how much the hand beats with the words.
+const ROLL = { on: !/[?&]roll=0\b/.test(typeof location < "u" ? location.search : ""), t0: 0.02, t1: 0.96, rise: 0.3, tilt: 0.5, yaw: 0.45, dive: 0.4, land: 0.46 };
+const ROLL_AXIS = new THREE.Vector3(Math.cos(ROLL.tilt) * Math.cos(ROLL.yaw), Math.sin(ROLL.tilt), Math.cos(ROLL.tilt) * Math.sin(ROLL.yaw)).normalize();
+const ROLL_T = [0, 0.14, 0.3, 0.5, 0.68, 0.84, 1];
+const ROLL_KEYS = { fL: [0.55, 0.05, -0.15, 0.4, 0.6, 1.1, 1.2], kL: [0.95, 0.2, 0.25, 0.8, 0.9, 1.4, 1.45], fR: [0.45, -0.1, -0.25, 0.2, 0.8, 1.15, 0.8], kR: [0.85, 0.15, 0.35, 0.7, 1.3, 1.5, 1.25], s: [0.25, 0.3, 0.15, 0.45, 0.5, 0.55, 0.45], n: [0.1, 0.2, 0.45, 0.6, 0.5, 0.25, 0.05], ny: [0, 0.1, 0.4, 0.5, 0.4, 0.15, 0], nz: [0, -0.1, -0.4, -0.45, -0.35, -0.12, 0], lead: [[-0.22, 0.3, 0.34], [-0.2, 0.5, 0.44], [-0.04, 0.86, 0.36], [0.12, 0.5, 0.3], [0.1, 0.32, 0.3], [-0.1, 0.25, 0.32], [-0.2, 0.22, 0.3]], arm: [[0.3, 0.25, 0.25], [0.34, 0.3, 0.2], [0.36, 0.34, 0.16], [0.34, 0.3, 0.2], [0.33, 0.28, 0.22], [0.3, 0.25, 0.25], [0.3, 0.25, 0.25]] };
+const _rlX = new THREE.Vector3(1, 0, 0);
+const _rlPole = new THREE.Vector3();
+const _rlAx = new THREE.Vector3();
+const ROLL_HULL = [...ROLL_PTS, ["torso", [-0.24, 0.5, -0.16]], ["torso", [0.24, 0.5, -0.16]], ["torso", [-0.26, 0.5, 0.08]], ["torso", [0.26, 0.5, 0.08]], ["torso", [-0.2, 0.15, -0.18]], ["torso", [0.2, 0.15, -0.18]], ["hip", [-0.2, -0.05, -0.1]], ["hip", [0.2, -0.05, -0.1]], ["head", [-0.2, 0.24, 0]], ["head", [0.2, 0.24, 0]], ["head", [-0.14, 0.4, 0]], ["head", [0.14, 0.4, 0]]];
+const ROLL_PAD = ROLL_HULL.map(([t]) => t === "head" || t === "torso" || t === "hip" ? 0.04 : 0.06);
+const ROLL_BONES = ["hip", "torso", "head", "legL", "legR", "kneeL", "kneeR"];
+const _rlQ = new THREE.Quaternion();
+const _rlHip = new THREE.Vector3();
 const POISE_G = [
   { R: [.2, .13, .3], b: .035 }, // an open hand forward
   { R: [.23, .15, .27], L: [-.23, .15, .27], b: .03 }, // both hands, opening out
@@ -2749,6 +3190,24 @@ function poiseV(r, dt, st, k, on, bare) {
     armIK(r, side, rest, w);
   }
 }
+function armPole(t, e, a) {
+  let o = ARM_FWD.on && t._af?.[e] || 0;
+  return o <= 0 ? a : (a ? _apV.copy(a) : _apV.set(e === "L" ? -0.6 : 0.6, -0.5, -1)).normalize().lerp(e === "L" ? ARM_FWD.pole : ARM_FWD.poleR, o * o * (3 - 2 * o));
+}
+function bowHalf(t) {
+  if (t.userData._half) return t.userData._half;
+  let e = t.getObjectByName("bowString"), a = 0.3;
+  return t.traverse((o) => {
+    if (!o.isMesh || o.userData.outline) return;
+    for (let r = o; r && r !== t; r = r.parent) if (r === e) return;
+    o.geometry.boundingBox || o.geometry.computeBoundingBox();
+    let s = o.geometry.boundingBox;
+    o.updateMatrix();
+    let n = o.matrix.clone();
+    for (let r = o.parent; r && r !== t; r = r.parent) r.updateMatrix(), n = r.matrix.clone().multiply(n);
+    for (let r of [s.min.z, s.max.z]) for (let i of [s.min.y, s.max.y]) for (let l of [s.min.x, s.max.x]) a = Math.max(a, Math.abs(_Z1.clone().set(l, i, r).applyMatrix4(n).z));
+  }), t.userData._half = a;
+}
 // ---------- round 33 (Roy): how V carries her weapons, out of a fight and in one ----------
 // Out of a fight (st.calm, from entities.js; in town she slings them on her back instead):
 //  - on foot, a weapon in one hand (a sword, axe or spear with a shield, a two-hander held in one hand by mastery, each of a
@@ -2761,7 +3220,13 @@ function poiseV(r, dt, st, k, on, bare) {
 // In a fight (strainV): the fighting poses (weapon up), with the weapon tilted a little to the side and swaying slowly, as
 // if it weighed on her. Axes and swords (axeRoll) turn about their haft so the edge faces down when carried low, forward
 // when raised, and into the swing while she strikes.
+const ARM_FWD = { on: !/[?&]armfwd=0\b/.test(location.search), pole: new THREE.Vector3(-1, -0.45, 0.33), poleR: new THREE.Vector3(1, -0.45, 0.33), c2: new THREE.Vector3(-0.08, 0.16, 0.06), c1: new THREE.Vector3(0, 0, 0.02) };
+const GS_GRIP = { on: !/[?&]gsgrip=0\b/.test(location.search), under: 0.1, end: 0.1 };
+const _apV = new THREE.Vector3();
 const CARRY_HANG = 1.45, CARRY_UP = -1.32, CARRY_FLY = { spear: .63, polearm: .63 };
+const _Z1 = new THREE.Vector3(0, 0, 1);
+const _bdQ = new THREE.Quaternion();
+const _bdE = new THREE.Euler();
 const _kcq = new THREE.Vector3(), _kcd = new THREE.Vector3(), _kcw3 = new THREE.Vector3(), _kcm = new THREE.Matrix4(), _kcg = new THREE.Vector3();
 const busyV = (r, st) => on(st.attackT) || !!st.skill || !!st.block || !!st.ride || !!st.sit || !!st.kneel || !!st.reach || !!st.drag || !!r.holds
   || on(st.drink) || on(st.cheer) || on(st.roll) || on(st.windup) || !!st.dead;
@@ -2789,66 +3254,65 @@ function keepPose(r) {
 // the front of the body, forward and up at about 33 degrees (CARRY_LOW), standing and walking, in a fight too (between
 // blows; a blow, a block or a skill still takes the fighting poses); the edge turned down and forward (axeRoll)
 const CARRY_LOW = -.66, CARRY_IN = -.5;
-function carryV(r, dt, st, style, bare) {
-  const W = r.weaponR, armed = !!W && !bare && W.visible !== false;
-  const low = style === 'blade' && !r.weaponL; // (a one-handed sword or axe: the low hold in a fight as well)
-  const want = !!((st.calm || low) && armed && !busyV(r, st));
-  r._cw = on(st.roll) ? 0 : clamp((r._cw || 0) + (want ? dt * 3.5 : -dt * 5), 0, 1); // (motion 29.10: a dodge drops the carry at once, xfApply blends it out: fading under the tuck, the hand flipped over, ~160 degrees in one frame)
-  const w = r._cw * r._cw * (3 - 2 * r._cw); if (w < .005 || !W) return; // (body76: a weapon taken off mid-carry leaves no weapon to carry)
-  keepPose(r);
-  const fly = r.wings?.length ? clamp(((r._hw || 0) - .2) / .6, 0, 1) : 0, dual = style === 'dual' && r.weaponL;
-  const two = !dual && (style === 'twohand' || (style === 'polearm' && !(st.moving && st.run))); // both hands on it (the polearm sprint trails it in one)
-  const mv = st.moving ? 1 : 0, ph = r.phase || 0, spearish = style === 'spear' || style === 'polearm';
-  const flyA = CARRY_FLY[style] ?? .785, a0 = (two ? CARRY_UP : CARRY_HANG) + ((flyA - (two ? CARRY_UP : CARRY_HANG)) * fly);
-  r.torso.updateWorldMatrix(true, false); _kcm.copy(r.torso.matrixWorld).invert();
-  if (two) { // upright in front of her, the right hand at her chest and the left on the grip; low and forward in flight
-    const h = _hR.set(.1 + .1 * fly, .2 - .1 * fly + mv * Math.abs(Math.cos(ph)) * .012, .24 - .04 * fly);
-    const d = clearDir(r, st, h, a0, Math.max(.3, W.userData.tip || 1), .05 + .06 * fly, _kcd);
-    armIK(r, 'R', h, w); aimHand(r, 'R', d, w);
-    const g = style === 'twohand' ? (r.grip2 ?? -.2) : (spearish && fly < .5 ? .42 : .38);
-    handToTorso(r, 'R', _gp.set(0, 0, g), _hL); armIK(r, 'L', _hL, w); aimHand(r, 'L', d, w);
+function carryV(r7, dt2, st6, style, bare2) {
+  let W14 = r7.weaponR, armed2 = !!W14 && !bare2 && W14.visible !== false, low3 = style === "blade" && !r7.weaponL, want2 = !!((st6.calm || low3) && armed2 && !busyV(r7, st6));
+  r7._cw = on(st6.roll) ? 0 : clamp((r7._cw || 0) + (want2 ? dt2 * 3.5 : -dt2 * 5), 0, 1);
+  let w2 = r7._cw * r7._cw * (3 - 2 * r7._cw);
+  if (w2 < 5e-3 || !W14) return;
+  keepPose(r7);
+  let fly = r7.wings?.length ? clamp(((r7._hw || 0) - 0.2) / 0.6, 0, 1) : 0, dual = style === "dual" && r7.weaponL, two = !dual && (style === "twohand" || style === "polearm" && !(st6.moving && st6.run)), mv2 = st6.moving ? 1 : 0, ph2 = r7.phase || 0, spearish = style === "spear" || style === "polearm", flyA = CARRY_FLY[style] ?? 0.785, a0 = (two ? CARRY_UP : CARRY_HANG) + (flyA - (two ? CARRY_UP : CARRY_HANG)) * fly;
+  if (r7.torso.updateWorldMatrix(true, false), _kcm.copy(r7.torso.matrixWorld).invert(), two) {
+    let h3 = _hR.set(0.1 + 0.1 * fly, 0.2 - 0.1 * fly + mv2 * Math.abs(Math.cos(ph2)) * 0.012, 0.24 - 0.04 * fly);
+    if (ARM_FWD.on && h3.addScaledVector(style === "twohand" ? ARM_FWD.c2 : ARM_FWD.c1, 1 - fly), ARM_FWD.on && style === "twohand") {
+      let k = r7._af ||= { L: 0, R: 0 };
+      k.L = Math.max(k.L, w2), k.R = Math.max(k.R, w2);
+    }
+    let d2 = clearDir(r7, st6, h3, a0, Math.max(0.3, W14.userData.tip || 1), 0.05 + 0.06 * fly, _kcd);
+    armIK(r7, "R", h3, w2, ARM_FWD.on && style === "twohand" ? ARM_FWD.poleR : void 0), aimHand(r7, "R", d2, w2);
+    let g6 = style === "twohand" ? r7.grip2 ?? -0.2 : spearish && fly < 0.5 ? 0.42 : 0.38;
+    handToTorso(r7, "R", _gp.set(0, 0, g6), _hL), armIK(r7, "L", _hL, w2, ARM_FWD.on ? ARM_FWD.pole : void 0), aimHand(r7, "L", d2, w2);
     return;
   }
-  if (low) { // in front of her hip, across the body, forward and up (in flight: forward and down, as before)
-    const sw = mv * Math.sin(ph) * .025;
-    const h = _hR.set(.25 - .04 * fly, .1 + mv * Math.abs(Math.cos(ph)) * .012, .2 + sw);
-    const d = clearDir(r, st, h, CARRY_LOW + (flyA - CARRY_LOW) * fly, Math.max(.3, W.userData.tip || 1), CARRY_IN + (.14 - CARRY_IN) * fly, _kcd);
-    armIK(r, 'R', h, w); aimHand(r, 'R', d, w);
+  if (low3) {
+    let sw = mv2 * Math.sin(ph2) * 0.025, h3 = _hR.set(0.25 - 0.04 * fly, 0.1 + mv2 * Math.abs(Math.cos(ph2)) * 0.012, 0.2 + sw), d2 = clearDir(r7, st6, h3, CARRY_LOW + (flyA - CARRY_LOW) * fly, Math.max(0.3, W14.userData.tip || 1), CARRY_IN + (0.14 - CARRY_IN) * fly, _kcd);
+    armIK(r7, "R", h3, w2), aimHand(r7, "R", d2, w2);
     return;
   }
-  // in one hand (or one in each): at her side, a little forward of the hip, swinging a little as she walks
-  for (const [side, sx, Wp] of dual ? [['R', 1, W], ['L', -1, r.weaponL]] : [['R', 1, W]]) {
-    const sw = mv * Math.sin(ph + (sx < 0 ? Math.PI : 0)) * .05;
-    const h = (sx > 0 ? _hR : _hL).set(sx * .29, .07 + mv * Math.abs(Math.cos(ph)) * .015, .15 + sw);
-    const d = clearDir(r, st, h, a0, Math.max(.3, Wp.userData.tip || 1), sx * .14, sx > 0 ? _kcd : _kcg);
-    armIK(r, side, h, w); aimHand(r, side, d, w);
+  if (style === "staff" && !dual) {
+    let b = mv2 * Math.sin(ph2) * 0.03, w = _hR.set(0.27 - 0.02 * fly, 0.14 + mv2 * Math.abs(Math.cos(ph2)) * 0.012, 0.27 + b), x = clearDir(r7, st6, w, CARRY_UP + 0.12 + (flyA - CARRY_UP - 0.12) * fly, Math.max(0.3, W14.userData.tip || 1), 0.04, _kcd);
+    armIK(r7, "R", w, w2), aimHand(r7, "R", x, w2), ARM_FWD.on && (r7.armL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-mv2 * Math.sin(ph2) * 0.3, 0, -0.09)), w2), r7.elbowL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-0.12, 0, 0)), w2), r7.handL.quaternion.slerp(_bdQ.identity(), w2));
+    return;
+  }
+  if (r7._bowL && W14.parent === r7.handL) {
+    let b = r7._bwRun = (r7._bwRun || 0) + ((st6.moving && st6.run ? 1 : 0) - (r7._bwRun || 0)) * Math.min(1, dt2 * 6), w = bowHalf(W14), x = mv2 * Math.sin(ph2 + Math.PI) * 0.03 * (1 - b), k = _hL.set(-0.28 + 0.02 * fly - 0.03 * b, 0.12 + Math.max(0, w - 0.75) * 0.4 * (1 - b) + mv2 * Math.abs(Math.cos(ph2)) * 0.012 - 0.03 * b, 0.25 + x - 0.17 * b), v = _kcq.copy(k).applyMatrix4(r7.torso.matrixWorld), M = r7.root.scale.y || 1, E = st6.ground ? st6.ground(v.x, v.z) : r7.root.getWorldPosition(_kcw3).y, T = CARRY_UP - 0.13 + (-0.35 - CARRY_UP + 0.13) * b + (flyA - CARRY_UP + 0.13) * fly * (1 - b);
+    for (let z = 0; z < 14 && (_kcd.set(0, -Math.sin(T), Math.cos(T)).transformDirection(r7.root.matrixWorld).transformDirection(_kcm), _kcd.x += 0.03, _kcd.normalize(), !(v.y - _kcw3.copy(_kcd).transformDirection(r7.torso.matrixWorld).y * w * M >= E + 0.1 * M || T > 1.2)); z++, T += 0.07) ;
+    armIK(r7, "L", k, w2), aimHand(r7, "L", _kcd, w2, _kcg.crossVectors(_kcd, _Z1));
+    return;
+  }
+  for (let [side, sx, Wp] of dual ? [["R", 1, W14], ["L", -1, r7.weaponL]] : [["R", 1, W14]]) {
+    let sw = mv2 * Math.sin(ph2 + (sx < 0 ? Math.PI : 0)) * 0.05, h3 = (sx > 0 ? _hR : _hL).set(sx * 0.29, 0.07 + mv2 * Math.abs(Math.cos(ph2)) * 0.015, 0.15 + sw), d2 = clearDir(r7, st6, h3, a0, Math.max(0.3, Wp.userData.tip || 1), sx * 0.14, sx > 0 ? _kcd : _kcg);
+    armIK(r7, side, h3, w2), aimHand(r7, side, d2, w2);
   }
 }
 // in a fight, standing ready (not striking): the weapon a little off upright, toward her weapon side, with a slow sway
 const _ksq = new THREE.Quaternion(), _ksq2 = new THREE.Quaternion(), _ksz = new THREE.Vector3(0, 0, 1), _ksp = new THREE.Vector3(), _ksl = new THREE.Vector3();
-function strainV(r, dt, st, style, bare) {
-  const W = r.weaponR, want = !!(!st.calm && W && !bare && W.visible !== false && !busyV(r, st) && !(style === 'blade' && !r.weaponL)); // (a one-handed sword or axe: held low instead, carryV)
-  r._sw = clamp((r._sw || 0) + (want ? dt * 3 : -dt * 6), 0, 1);
-  const w = r._sw * r._sw * (3 - 2 * r._sw); if (w < .005) return;
-  const t = (r._st = (r._st || 0) + dt), tilt = (.13 + Math.sin(t * 1.6) * .035 + Math.sin(t * 5.3 + 1) * .01) * w;
-  const two = style === 'twohand' || style === 'polearm', dual = style === 'dual' && r.weaponL;
-  keepPose(r);
-  const tiltHand = (side, ang) => {
-    const A = side === 'L' ? r.armL : r.armR, E = side === 'L' ? r.elbowL : r.elbowR, H = side === 'L' ? r.handL : r.handR;
-    _ksq2.copy(A.quaternion).multiply(E.quaternion); // the hand's parent, in torso space
-    _ksq.setFromAxisAngle(_ksz, ang);
-    H.quaternion.premultiply(_ksq2).premultiply(_ksq).premultiply(_ksq2.invert());
+function strainV(r7, dt2, st6, style, bare2) {
+  let W14 = r7.weaponR, want2 = !!(!st6.calm && W14 && !bare2 && W14.visible !== false && !busyV(r7, st6) && !(style === "blade" && !r7.weaponL));
+  r7._sw = clamp((r7._sw || 0) + (want2 ? dt2 * 3 : -dt2 * 6), 0, 1);
+  let w2 = r7._sw * r7._sw * (3 - 2 * r7._sw);
+  if (w2 < 5e-3) return;
+  let t6 = r7._st = (r7._st || 0) + dt2, tilt = (0.13 + Math.sin(t6 * 1.6) * 0.035 + Math.sin(t6 * 5.3 + 1) * 0.01) * w2, two = style === "twohand" || style === "polearm", dual = style === "dual" && r7.weaponL;
+  keepPose(r7);
+  let tiltHand = (side, ang4) => {
+    let A9 = side === "L" ? r7.armL : r7.armR, E2 = side === "L" ? r7.elbowL : r7.elbowR, H7 = side === "L" ? r7.handL : r7.handR;
+    _ksq2.copy(A9.quaternion).multiply(E2.quaternion), _ksq.setFromAxisAngle(_ksz, ang4), H7.quaternion.premultiply(_ksq2).premultiply(_ksq).premultiply(_ksq2.invert());
   };
-  if (two) { // turn the weapon in her right hand, then slide the left hand along the haft to its new line
-    const pL = handToTorso(r, 'L', _ksl.set(0, 0, 0), _ksl.clone());
-    tiltHand('R', -tilt);
-    const pR = handToTorso(r, 'R', _ksp.set(0, 0, 0), new THREE.Vector3()), dir = handToTorso(r, 'R', _ksp.set(0, 0, 1), _ksp).sub(pR);
-    const tt = pL.clone().sub(pR).dot(dir);
-    armIK(r, 'L', pR.addScaledVector(dir, tt), w); aimHand(r, 'L', dir, w); // (motion 29.10: by w, not at once: the elbow swung to another plane in one frame as the stance came in, ~110 degrees)
-  } else {
-    tiltHand('R', -tilt);
-    if (dual) tiltHand('L', tilt);
-  }
+  if (two) {
+    let pL = handToTorso(r7, "L", _ksl.set(0, 0, 0), _ksl.clone());
+    tiltHand("R", -tilt);
+    let pR = handToTorso(r7, "R", _ksp.set(0, 0, 0), new THREE.Vector3()), dir = handToTorso(r7, "R", _ksp.set(0, 0, 1), _ksp).sub(pR), tt2 = pL.clone().sub(pR).dot(dir);
+    armIK(r7, "L", pR.addScaledVector(dir, tt2), w2, ARM_FWD.on && style === "twohand" ? ARM_FWD.pole : void 0), aimHand(r7, "L", dir, w2);
+  } else r7._bowL && W14.parent === r7.handL ? tiltHand("L", -tilt) : (tiltHand("R", -tilt), dual && tiltHand("L", tilt));
 }
 // axes and swords (Roy: "the sharp part toward the floor, not to the sides"): the edge turned about the haft, to face down
 // (carried low), forward (raised) or, while she strikes fast enough, along the swing. An axe's edge is the sharp point off
@@ -2994,36 +3458,15 @@ function trailV(r, dt, st, style, bare) {
 }
 // sprinting: a real run laid over the walk, not the walk played faster. Long strides with the trailing shin kicked
 // up, the leading knee lifting, elbows bent and pumping against the legs, the chest pitched into the wind.
-function runPose(r, dt, st, style, moving) {
-  const on = moving && st.run && !(st.attackT >= 0) && !st.skill && !st.ride && !st.block && !(st.roll >= 0) && !st.sit;
-  const d = 1 - Math.pow(.004, dt);
-  r.runK = (r.runK || 0) + ((on ? 1 : 0) - (r.runK || 0)) * d;
-  const gait = (r._gait?.w || 0) > .01; // (round 33: the stride's IK has placed legs, knees and hips: walk and run alike)
-  if (!on && r.kneeL) { // settle what only the run bends (the walk leaves knees and hip twist alone)
-    if (!r._ext && !gait) { r.kneeL.rotation.x *= 1 - d; r.kneeR.rotation.x *= 1 - d; if (r.elbowL) { r.elbowL.rotation.x *= 1 - d; r.elbowR.rotation.x *= 1 - d; } }
-    if (!r._hipSet) r.hip.rotation.y *= 1 - d; // a fighting pose sets the hips' turn itself
-  }
-  // kneeling on one knee: the front shin straight down, the back shin flat on the ground behind
-  if (st.kneel && r.kneeL && !on) { r.legL.rotation.x = -1.45; r.kneeL.rotation.x = 1.5; r.legR.rotation.x = .25; r.kneeR.rotation.x = 1.65; r.hip.position.y = .5; }
-  if (r.runK < .01 || !r.kneeL) return;
-  const q = r.runK, s = Math.sin(r.phase), c = Math.cos(r.phase), mix = (a, b, w) => a + (b - a) * w;
-  const sa = r.dress?.visible ? .62 : 1, ka = r.dress?.visible ? .45 : 1; // the long dress: shorter strides, the heels kept down
-  if (!gait && on) { // (motion 29.10: not while she stops: once the stride had faded out this threw the legs back into a run, ~40 degrees in one frame)
-    r.legL.rotation.x = mix(r.legL.rotation.x, s * 1.05 * sa - .12, q); r.legR.rotation.x = mix(r.legR.rotation.x, -s * 1.05 * sa - .12, q);
-    r.kneeL.rotation.x = mix(r.kneeL.rotation.x, .3 + Math.max(0, s) * 1.45 * ka + Math.max(0, -c) * .25, q);
-    r.kneeR.rotation.x = mix(r.kneeR.rotation.x, .3 + Math.max(0, -s) * 1.45 * ka + Math.max(0, c) * .25, q);
-    r.hip.position.y = mix(r.hip.position.y, .86 + Math.abs(c) * .1, q);
-  }
-  r.hip.rotation.y = mix(r.hip.rotation.y, s * .14, q);
-  r.torso.rotation.x = mix(r.torso.rotation.x, .32, q); r.torso.rotation.y = mix(r.torso.rotation.y, -s * .16, q);
-  if (r.head) r.head.rotation.x = mix(r.head.rotation.x, -.22, q); // keep the eyes on the road while leaning in
-  // long hafts stay steady (a great weapon keeps both hands on; the spear is trailed in the right hand, the left pumps)
-  // (Roy 29.10: not over a blow's arms: as she stopped to strike, the fading pump swung the sword arm back down through the
-  // cut's wind-up, the wrist turning ~70 degrees a frame; the blow's keys take the arms from where the run left them, chase)
-  const blow = st.attackT >= 0 && r._pk, aq = blow ? 0 : q * (style === 'twohand' || style === 'polearm' ? 0 : style === 'spear' ? .3 : 1), aqL = blow ? 0 : style === 'polearm' ? q : aq;
-  r.armL.rotation.x = mix(r.armL.rotation.x, -s * .95 - .15, aqL); r.armR.rotation.x = mix(r.armR.rotation.x, s * .95 - .15, aq);
-  r.armL.rotation.z = mix(r.armL.rotation.z, -.12, aqL); r.armR.rotation.z = mix(r.armR.rotation.z, .12, aq);
-  if (r.elbowL) { r.elbowL.rotation.x = mix(r.elbowL.rotation.x, -1.35 - Math.max(0, -s) * .3, aqL); r.elbowR.rotation.x = mix(r.elbowR.rotation.x, -1.35 - Math.max(0, s) * .3, aq); }
+function runPose(r7, dt2, st6, style, moving) {
+  let on9 = moving && st6.run && !(st6.attackT >= 0) && !st6.skill && !st6.ride && !st6.block && !(st6.roll >= 0) && !st6.sit, d2 = 1 - Math.pow(4e-3, dt2);
+  r7.runK = (r7.runK || 0) + ((on9 ? 1 : 0) - (r7.runK || 0)) * d2;
+  let gait2 = (r7._gait?.w || 0) > 0.01;
+  if (!on9 && r7.kneeL && (!r7._ext && !gait2 && (r7.kneeL.rotation.x *= 1 - d2, r7.kneeR.rotation.x *= 1 - d2, r7.elbowL && (r7.elbowL.rotation.x *= 1 - d2, r7.elbowR.rotation.x *= 1 - d2)), r7._hipSet || (r7.hip.rotation.y *= 1 - d2)), st6.kneel && r7.kneeL && !on9 && (r7.legL.rotation.x = -1.45, r7.kneeL.rotation.x = 1.5, r7.legR.rotation.x = 0.25, r7.kneeR.rotation.x = 1.65, r7.hip.position.y = 0.5), r7.runK < 0.01 || !r7.kneeL) return;
+  let q6 = r7.runK, s2 = Math.sin(r7.phase), c4 = Math.cos(r7.phase), mix11 = (a3, b3, w2) => a3 + (b3 - a3) * w2, sa3 = r7.dress?.visible ? 0.62 : 1, ka2 = r7.dress?.visible ? 0.45 : 1;
+  !gait2 && on9 && (r7.legL.rotation.x = mix11(r7.legL.rotation.x, s2 * 1.05 * sa3 - 0.12, q6), r7.legR.rotation.x = mix11(r7.legR.rotation.x, -s2 * 1.05 * sa3 - 0.12, q6), r7.kneeL.rotation.x = mix11(r7.kneeL.rotation.x, 0.3 + Math.max(0, s2) * 1.45 * ka2 + Math.max(0, -c4) * 0.25, q6), r7.kneeR.rotation.x = mix11(r7.kneeR.rotation.x, 0.3 + Math.max(0, -s2) * 1.45 * ka2 + Math.max(0, c4) * 0.25, q6), r7.hip.position.y = mix11(r7.hip.position.y, 0.86 + Math.abs(c4) * 0.1, q6)), r7.hip.rotation.y = mix11(r7.hip.rotation.y, s2 * 0.14, q6), r7.torso.rotation.x = mix11(r7.torso.rotation.x, 0.32, q6), r7.torso.rotation.y = mix11(r7.torso.rotation.y, -s2 * 0.16, q6), r7.head && (r7.head.rotation.x = mix11(r7.head.rotation.x, -0.22, q6));
+  let blow = st6.attackT >= 0 && r7._pk, aq = blow ? 0 : q6 * (style === "twohand" || style === "polearm" ? 0 : style === "spear" ? 0.3 : 1), aqL = blow ? 0 : style === "polearm" ? q6 : r7._bowL ? 0 : aq;
+  r7.armL.rotation.x = mix11(r7.armL.rotation.x, -s2 * 0.95 - 0.15, aqL), r7.armR.rotation.x = mix11(r7.armR.rotation.x, s2 * 0.95 - 0.15, aq), r7.armL.rotation.z = mix11(r7.armL.rotation.z, -0.12, aqL), r7.armR.rotation.z = mix11(r7.armR.rotation.z, 0.12, aq), r7.elbowL && (r7.elbowL.rotation.x = mix11(r7.elbowL.rotation.x, -1.35 - Math.max(0, -s2) * 0.3, aqL), r7.elbowR.rotation.x = mix11(r7.elbowR.rotation.x, -1.35 - Math.max(0, s2) * 0.3, aq));
 }
 // ---------- round 33 (physics): a stride that matches the ground speed ----------
 // The walk and the run used to swing the legs at a fixed cadence (10 rad/s x speed) through a low-pass that took ~40% of
@@ -3059,26 +3502,26 @@ function gaitPhase(r, dt, st, moving, spd) {
   else r.phase += dt * (moving ? 10 * spd : 2);
   return G.w;
 }
+function soleGround(t, e, a, o, s, n) {
+  let r = a === "L" ? t.legL : t.legR, i = t.root.position, l = t.root.scale.y || 1, c = t.root.rotation.y;
+  _soleV.setFromMatrixPosition(r.matrixWorld);
+  let h = o * l, f_ = _soleV.x + Math.sin(c) * h, d = _soleV.z + Math.cos(c) * h, u = s.ground(f_, d), p = "g" + a, m = "f" + a;
+  if (!(u > -1e8)) return e[m] = 0;
+  let g_ = e[p] === void 0 ? 1e9 : u - e[p];
+  return e[p] = Math.abs(g_) > 2 || Math.abs(g_) < SOLE.jump ? u : e[p] + g_ * Math.min(1, n * SOLE.rate), e[m] = clamp((e[p] - i.y) / l, -SOLE.max, SOLE.max);
+}
 const _ga = new THREE.Vector3();
 // the legs at this phase: each foot's target in the hip's frame (ahead +z), down or in its swing, by legIK (the fast run,
 // r._tw from trailV: the rear foot kicked higher; gaitPhase lengthens its stride)
-function gaitLegs(r, w, ds = 1) {
-  const G = r._gait, D = G.D, tw = r._tw || 0, X = G.X * (ds < 1 ? .8 : 1), H = G.H * (ds < 1 ? .6 : 1) + .1 * tw, PD = Math.PI * D, E = LEG1 + LEG2 - .006;
-  const foot = (u) => { // u: this leg's phase, 0 = under the hip in mid-contact
-    u = Math.atan2(Math.sin(u), Math.cos(u));
-    if (Math.abs(u) <= PD) return [-X * u / PD, 0, true];
-    const s = ((u < 0 ? u + Math.PI * 2 : u) - PD) / (Math.PI * 2 - 2 * PD);
-    return [-X * Math.cos(Math.PI * s), H * Math.sin(Math.PI * s), false];
-  };
-  const L = foot(r.phase), R = foot(r.phase + Math.PI);
-  // the hips: as high as the leg down allows (the ends of a stride bring them lower), half the way (the rest is the heel and
-  // the toe leaving the ground); in a flight between steps they keep the low of the stride's end
-  const sl = clamp(G.sl, -.8, .8), zs = L[2] ? Math.abs(L[0]) : R[2] ? Math.abs(R[0]) : X, need = FOOT_Y + .02 + Math.sqrt(Math.max(0, E * E - zs * zs));
-  const hy = .9 - Math.max(0, .9 - need) * .5 - .04 * G.run - Math.abs(sl) * X * .6; // (on a slope the downhill foot is further down)
-  r.hip.position.y += (hy - r.hip.position.y) * w;
-  const base = FOOT_Y - (r.hip.position.y - .02) - r.body.position.y;
-  legIK(r, 'L', base + L[1] + sl * L[0], L[0] - r.hip.position.z, -.04, w);
-  legIK(r, 'R', base + R[1] + sl * R[0], R[0] - r.hip.position.z, .04, w);
+function gaitLegs(r7, w2, ds2 = 1, o = null, s = 1 / 60) {
+  let G11 = r7._gait, D4 = G11.D, tw = r7._tw || 0, X10 = G11.X * (ds2 < 1 ? 0.8 : 1), H7 = G11.H * (ds2 < 1 ? 0.6 : 1) + 0.1 * tw, PD2 = Math.PI * D4, E2 = LEG1 + LEG2 - 6e-3, foot = (u2) => {
+    if (u2 = Math.atan2(Math.sin(u2), Math.cos(u2)), Math.abs(u2) <= PD2) return [-X10 * u2 / PD2, 0, true];
+    let s2 = ((u2 < 0 ? u2 + Math.PI * 2 : u2) - PD2) / (Math.PI * 2 - 2 * PD2);
+    return [-X10 * Math.cos(Math.PI * s2), H7 * Math.sin(Math.PI * s2), false];
+  }, L66 = foot(r7.phase), R10 = foot(r7.phase + Math.PI), sl2 = clamp(G11.sl, -0.8, 0.8), zs2 = L66[2] ? Math.abs(L66[0]) : R10[2] ? Math.abs(R10[0]) : X10, need3 = FOOT_Y + 0.02 + Math.sqrt(Math.max(0, E2 * E2 - zs2 * zs2)), hy = SOLE.on && r7.isV && o?.ground && r7.root.parent?.isScene, w = hy ? soleGround(r7, G11, "L", L66[0], o, s) : sl2 * L66[0], x = hy ? soleGround(r7, G11, "R", R10[0], o, s) : sl2 * R10[0], k = 0.9 - Math.max(0, 0.9 - need3) * 0.5 - 0.04 * G11.run - Math.max(Math.abs(sl2) * X10 * 0.6, hy ? -Math.min(0, w, x) * 0.5 : 0);
+  r7.hip.position.y += (k - r7.hip.position.y) * w2;
+  let base3 = FOOT_Y - (r7.hip.position.y - 0.02) - r7.body.position.y;
+  legIK(r7, "L", base3 + L66[1] + w, L66[0] - r7.hip.position.z, -0.04, w2), legIK(r7, "R", base3 + R10[1] + x, R10[0] - r7.hip.position.z, 0.04, w2);
 }
 // ---------- motion 29.10 (Roy: "see how you make the character's movements smoother and more human") ----------
 // 1. A change of what she is doing (setting off or stopping, a run, a guard, a skill, a drink, a cheer, sitting, riding, the
@@ -3091,42 +3534,42 @@ function gaitLegs(r, w, ds = 1) {
 //    (the run had it already), and at rest she breathes (V and the online heroes). Read from the root's real motion, so it
 //    works the same for the Player, the online figures and every humanoid that walks; off while she strikes, blocks, rolls,
 //    casts, rides, sits, swims or hovers. Gameplay (positions, facing, hit timing) is untouched.
+const SOLE = { on: true, max: 0.32, rate: 22, jump: 0.06 };
+const _soleV = new THREE.Vector3();
 const XF_B = ['torso', 'head', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'hip', 'legL', 'legR', 'kneeL', 'kneeR'];
 const XF_ALL = XF_B.map((_, i) => i), XF_UP = XF_ALL.slice(0, 8), XF_OFF = [2, 4, 6], XF_ARMS = [2, 3, 4, 5, 6, 7]; // (the upper body; the off arm; both arms)
 const _xq = new THREE.Quaternion(), _xv = new THREE.Vector3();
-function xfMode(r, st) { // before last frame's overlays come off: the bones still hold the pose that was shown
-  const sk = st.skill && on(st.skill.t) ? st.skill.id : '', A = on(st.attackT), R = on(st.roll);
-  const m = (st.moving ? 1 : 0) | (st.run ? 2 : 0) | (st.block ? 4 : 0) | (A ? 8 : 0) | (R ? 16 : 0) | (on(st.drink) ? 32 : 0) | (on(st.cheer) ? 64 : 0) | (st.sit ? 128 : 0) | (st.ride ? 256 : 0) | (st.kneel ? 512 : 0);
-  const pm = r._xm, ps = r._xs; r._xm = m; r._xs = sk;
-  if (pm === undefined || (pm === m && ps === sk)) return;
-  const X = r._xf ||= { q: [], p: [], t: 0, d: 0 };
-  if (A && !(pm & 8)) { // a blow starts now: its keys take over the weapon arm from the pose shown (chase); only the off arm of a sword or
-    // hoplite spear (the others' off hand is on the haft), which the guard sets outright (shieldArm: ~60 degrees in one frame), is blended in
-    // over 0.1 s; and a pair's or a great weapon's arms over 0.06 s out of their guard (not one of the keyed poses: the chase began from the arms as
-    // the frame's first lines had already moved them, ~120 degrees in one frame)
-    const sh = (st.style === 'blade' || st.style === 'spear') && !st.ride, du = (st.style === 'dual' || st.style === 'twohand') && !r._pkWas && !st.ride;
-    if (!sh && !du) { X.t = X.d; return; }
-    // (a sword or axe held low (carryV): the blow's keys take over from the hold as shown, which drops at once: faded out
-    // under the keys it pulled the cut back down through its wind-up, ~60 degrees a frame at the wrist)
-    if (sh && ((r._cw || 0) > .005 || (r._sw || 0) > .005)) { poseFromRig(r, r._Ps ||= new Array(PN).fill(0)); r._Pon = true; r._cw = r._sw = 0; } // (the hoplite's raised guard, strainV, as well)
-    // (a great weapon held upright (calm) or in its swaying guard (strainV): the same, its off hand follows the haft; crossfaded, the blade wove about the
-    // vertical, ~60 degrees a frame, the hands up to ~150)
-    if (st.style === 'twohand' && !st.ride && ((r._cw || 0) > .005 || (r._sw || 0) > .005)) { poseFromRig(r, r._Ps ||= new Array(PN).fill(0)); r._Pon = true; r._cw = r._sw = 0; X.t = X.d; return; }
-    let held = false; if (du && (r._cw || 0) > .005) { r._cw = 0; held = true; } // (a pair or a great weapon out of its calm hold: dropped at once, the arms' crossfade below takes them from it as shown, a little longer)
-    X.ix = du ? XF_ARMS : XF_OFF; for (const i of X.ix) { const o = r[XF_B[i]]; if (!o) continue; (X.q[i] ||= new THREE.Quaternion()).copy(o.quaternion); (X.p[i] ||= new THREE.Vector3()).copy(o.position); }
-    X.t = 0; X.d = du ? held ? .1 : .06 : .1; return;
+function xfMode(r7, st6) {
+  let sk = st6.skill && on(st6.skill.t) ? st6.skill.id : "", A9 = on(st6.attackT), R10 = on(st6.roll), m2 = (st6.moving ? 1 : 0) | (st6.run ? 2 : 0) | (st6.block ? 4 : 0) | (A9 ? 8 : 0) | (R10 ? 16 : 0) | (on(st6.drink) ? 32 : 0) | (on(st6.cheer) ? 64 : 0) | (st6.sit ? 128 : 0) | (st6.ride ? 256 : 0) | (st6.kneel ? 512 : 0), pm2 = r7._xm, ps2 = r7._xs;
+  if (r7._xm = m2, r7._xs = sk, pm2 === void 0 || pm2 === m2 && ps2 === sk) return;
+  let X10 = r7._xf ||= { q: [], p: [], t: 0, d: 0 };
+  if (A9 && !(pm2 & 8)) {
+    let sh2 = (st6.style === "blade" || st6.style === "spear") && !st6.ride, du2 = (st6.style === "dual" || st6.style === "twohand") && !r7._pkWas && !st6.ride;
+    if (!sh2 && !du2) {
+      X10.t = X10.d;
+      return;
+    }
+    if (sh2 && ((r7._cw || 0) > 5e-3 || (r7._sw || 0) > 5e-3) && (poseFromRig(r7, r7._Ps ||= new Array(PN).fill(0)), r7._Pon = true, r7._cw = r7._sw = 0), st6.style === "twohand" && !st6.ride && ((r7._cw || 0) > 5e-3 || (r7._sw || 0) > 5e-3)) {
+      poseFromRig(r7, r7._Ps ||= new Array(PN).fill(0)), r7._Pon = true, r7._cw = r7._sw = 0, X10.t = X10.d;
+      return;
+    }
+    let held3 = false;
+    du2 && (r7._cw || 0) > 5e-3 && (r7._cw = 0, held3 = true), X10.ix = du2 ? XF_ARMS : XF_OFF;
+    for (let i2 of X10.ix) {
+      let o2 = r7[XF_B[i2]];
+      o2 && ((X10.q[i2] ||= new THREE.Quaternion()).copy(o2.quaternion), (X10.p[i2] ||= new THREE.Vector3()).copy(o2.position));
+    }
+    X10.t = 0, X10.d = du2 ? held3 ? 0.1 : 0.06 : 0.1;
+    return;
   }
-  // Roy 31.10: the guard raised out of a weapon held low or swaying (carryV, strainV, both overlays): it eases from the hold as
-  // shown, which drops at once (left to fade out under the guard, the keys began from the pose beneath it: the point swung
-  // the wrong way first and the guard took ~0.25 s to arrive)
-  if ((m & 4) && !(pm & 4) && ((r._cw || 0) > .005 || (r._sw || 0) > .005)) { poseFromRig(r, r._Ps ||= new Array(PN).fill(0)); r._Pon = true; r._cw = r._sw = 0; }
-  const ch = m ^ pm, R0 = R && !(pm & 16);
-  const d = R0 ? .1 : sk !== ps ? (sk ? .14 : .2) : ch & (32 | 64 | 128 | 256 | 512) ? .2 : ch & 4 ? .1 : .15;
-  // the legs only where their own blends do not reach (a skill, a drink, a cheer, sitting, riding, kneeling): setting off and
-  // stopping hand the feet to the stride (gaitPhase) and the stance (applyPose), which keep them planted
-  X.ix = R0 || sk !== ps || ch & (32 | 64 | 128 | 256 | 512) ? XF_ALL : XF_UP; // (a roll's tuck sets the legs outright)
-  for (const i of X.ix) { const o = r[XF_B[i]]; if (!o) continue; (X.q[i] ||= new THREE.Quaternion()).copy(o.quaternion); (X.p[i] ||= new THREE.Vector3()).copy(o.position); }
-  X.t = 0; X.d = d;
+  m2 & 4 && !(pm2 & 4) && ((r7._cw || 0) > 5e-3 || (r7._sw || 0) > 5e-3) && (poseFromRig(r7, r7._Ps ||= new Array(PN).fill(0)), r7._Pon = true, r7._cw = r7._sw = 0);
+  let ch2 = m2 ^ pm2, R0 = R10 && !(pm2 & 16), d2 = R0 ? 0.1 : sk !== ps2 ? sk ? 0.14 : 0.2 : ch2 & 992 ? 0.2 : ch2 & 4 ? 0.1 : 0.15;
+  X10.ix = R0 || sk !== ps2 || ch2 & 992 ? XF_ALL : XF_UP, r7._ro && (X10.ix === XF_UP ? X10.ix = XF_ARMS : r7._ro = null);
+  for (let i2 of X10.ix) {
+    let o2 = r7[XF_B[i2]];
+    o2 && ((X10.q[i2] ||= new THREE.Quaternion()).copy(o2.quaternion), (X10.p[i2] ||= new THREE.Vector3()).copy(o2.position));
+  }
+  X10.t = 0, X10.d = d2;
 }
 function xfApply(r, dt) {
   const X = r._xf; if (!X || X.t >= X.d) return;
@@ -3165,36 +3608,51 @@ let BSEQ = 0;
 const FIDGETS = [ // [seconds, head yaw, chest roll, shoulders' lift, chest yaw]
   [1.8, .45, 0, 0, .08], [1.2, 0, .05, .03, 0], [2, -.3, -.06, 0, -.06],
 ];
-function bodyDyn(r, dt, st, idle) {
-  const G = r._gait, T = r.torso, Hd = r.head; if (!G || !r.kneeL || !T || !Hd || !(dt > 0)) return;
-  const D = r._bd ||= (BSEQ++, { v: 0, yaw: r.root.rotation.y, yr: 0, w: 0, wi: 0, t: (BSEQ * 2.39996 + Math.random() * 1.2) / BREATH.rate, p: 0, pv: 0, b: 0, bv: 0, h: 0, hv: 0, rk: 1 + (((BSEQ * .618034 + Math.random() * .25) % 1) - .5) * 2 * BREATH.rateVar, ph: Math.random() * 6.283 + BSEQ * 1.7, fz: BREATH.fidget[0] + Math.random() * BREATH.fidget[1], fk: -1, fu: 0 }); // (each figure its own phase and pace: the breath's phase steps on by the golden angle (137.5 degrees) per figure, with a little jitter, so no two figures made one after the other breathe in step, whatever the random)
-  const acc = clamp((G.v - D.v) / dt, -90, 90); D.v = G.v;
-  const yaw = r.root.rotation.y, dy = wrap(yaw - D.yaw); D.yaw = yaw;
-  D.yr += (clamp(dy / dt, -12, 12) - D.yr) * (1 - Math.exp(-dt * 12));
-  const free = !st.ride && !st.sit && !st.kneel && !on(st.roll) && !st.skill && !st.dead && !st.drag && !r.hovering && !(st.slip > .05);
-  const want = free && !on(st.attackT) && !st.block && !on(st.windup) && !on(st.drink) && !on(st.cheer) ? 1 : 0;
-  D.w += (want - D.w) * (1 - Math.exp(-dt * 8));
-  const breathes = BREATH.on && (r.isV || BREATH.npc) && !st.swim;
-  D.wi += ((want && breathes ? idle ? 1 : st.moving ? BREATH.walk : 0 : 0) - D.wi) * (1 - Math.exp(-dt * 3.5));
-  const sp = Math.abs(G.v);
-  spring(D, 'p', clamp(acc * .005, -.1, .12) * (G.w > .01 || sp > .3 ? 1 : 0), 10, .45, dt); // lean into a start, back on a stop (and the rock forward after it)
-  spring(D, 'b', clamp(-D.yr * Math.min(sp, 9) * .008, -.1, .1), 9, .7, dt); // banked into a turn, more the faster she goes
-  spring(D, 'h', clamp(D.yr * .06, -.3, .3), 14, .8, dt); // the head leads a turn
-  const w = D.w, wi = D.wi, gw = (G.w || 0) * (1 - (r.runK || 0)) * w;
-  if (wi < .003 && (w < .003 || (gw < .003 && Math.abs(D.p) + Math.abs(D.b) + Math.abs(D.h) < .002))) return; // (standing still: nothing laid over, so whatever poses a figure after this frame keeps its say)
-  const U = r._undo ||= []; for (const o of [T, Hd, r.armL, r.armR]) if (o && !U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
-  const s = Math.sin(r.phase), c = Math.cos(r.phase); // the walk (the run turns hips and shoulders itself: runPose)
-  const fight = r.isV && !st.calm && !r.unarmed && !r._stowed, rk = D.rk * (fight ? BREATH.rateFight : 1), ak = fight ? BREATH.ampFight : 1;
-  D.t += dt * rk; const b0 = Math.sin(D.t * BREATH.rate), br = b0 * wi * ak, sway = Math.sin(D.t * .73 / rk + D.ph) * wi; // a breath every ~4 s, and a slow shift of the weight
-  const lift = (b0 * .5 + .5) * wi * ak; // (the shoulders only rise from where they hang)
-  // an idle fidget now and then (standing a while): a look round, a roll of the shoulders, a shift of the weight
-  let fy = 0, fr = 0, fs = 0, fty = 0;
-  if (D.fk >= 0) { const F = FIDGETS[D.fk]; D.fu += dt / F[0]; if (D.fu >= 1) { D.fk = -1; D.fz = BREATH.fidget[0] + Math.random() * BREATH.fidget[1]; } else { const e = Math.sin(Math.PI * D.fu) ** 2 * wi; fy = F[1] * e; fr = F[2] * e; fs = F[3] * e; fty = F[4] * e; } }
-  else if (wi > .9 && idle) { D.fz -= dt; if (D.fz <= 0) { D.fk = Math.floor(Math.random() * FIDGETS.length); D.fu = 0; } }
-  T.rotation.x += D.p * w - br * BREATH.chest; T.rotation.y += D.h * .3 * w - s * .12 * gw + fty; T.rotation.z += D.b * w + c * .03 * gw + sway * BREATH.sway + fr;
-  Hd.rotation.x += -D.p * .55 * w + br * BREATH.head; Hd.rotation.y += D.h * .7 * w + s * .06 * gw + fy; Hd.rotation.z += -D.b * .5 * w - sway * BREATH.sway * .6 - fr * .5;
-  const sh = lift * BREATH.shoulder + fs; if (sh > 0 && r.armL && r.armR) { r.armL.position.y += sh; r.armR.position.y += sh; }
-  D.amp = br * BREATH.chest; // (tests: the chest's breath this frame, rad)
+function bodyDyn(r7, dt2, st6, idle2) {
+  let G11 = r7._gait, T7 = r7.torso, Hd = r7.head;
+  if (!G11 || !r7.kneeL || !T7 || !Hd || !(dt2 > 0)) return;
+  let D4 = r7._bd ||= (BSEQ++, { v: 0, yaw: r7.root.rotation.y, yr: 0, w: 0, wi: 0, t: (BSEQ * 2.39996 + Math.random() * 1.2) / BREATH.rate, p: 0, pv: 0, b: 0, bv: 0, h: 0, hv: 0, rk: 1 + ((BSEQ * 0.618034 + Math.random() * 0.25) % 1 - 0.5) * 2 * BREATH.rateVar, ph: Math.random() * 6.283 + BSEQ * 1.7, fz: BREATH.fidget[0] + Math.random() * BREATH.fidget[1], fk: -1, fu: 0 }), acc = clamp((G11.v - D4.v) / dt2, -90, 90);
+  D4.v = G11.v;
+  let yaw = r7.root.rotation.y, dy = wrap(yaw - D4.yaw);
+  D4.yaw = yaw, D4.yr += (clamp(dy / dt2, -12, 12) - D4.yr) * (1 - Math.exp(-dt2 * 12));
+  let want2 = !st6.ride && !st6.sit && !st6.kneel && !on(st6.roll) && !st6.skill && !st6.dead && !st6.drag && !r7.hovering && !(st6.slip > 0.05) && !on(st6.attackT) && !st6.block && !on(st6.windup) && !on(st6.drink) && !on(st6.cheer) ? 1 : 0;
+  D4.w += (want2 - D4.w) * (1 - Math.exp(-dt2 * 8));
+  let breathes = BREATH.on && (r7.isV || BREATH.npc) && !st6.swim;
+  D4.wi += ((want2 && breathes ? idle2 ? 1 : st6.moving ? BREATH.walk : 0 : 0) - D4.wi) * (1 - Math.exp(-dt2 * 3.5));
+  let sp = Math.abs(G11.v);
+  spring(D4, "p", clamp(acc * 5e-3, -0.1, 0.12) * (G11.w > 0.01 || sp > 0.3 ? 1 : 0), 10, 0.45, dt2), spring(D4, "b", clamp(-D4.yr * Math.min(sp, 9) * 8e-3, -0.1, 0.1), 9, 0.7, dt2), spring(D4, "h", clamp(D4.yr * 0.06, -0.3, 0.3), 14, 0.8, dt2);
+  let w2 = D4.w, wi3 = D4.wi, gw = (G11.w || 0) * (1 - (r7.runK || 0)) * w2;
+  if (wi3 < 3e-3 && (w2 < 3e-3 || gw < 3e-3 && Math.abs(D4.p) + Math.abs(D4.b) + Math.abs(D4.h) < 2e-3)) return;
+  let U4 = r7._undo ||= [];
+  for (let o2 of [T7, Hd, r7.armL, r7.armR]) o2 && !U4.some((e2) => e2[0] === o2) && U4.push([o2, o2.quaternion.clone(), o2.position.clone()]);
+  let s2 = Math.sin(r7.phase), c4 = Math.cos(r7.phase), fight = r7.isV && !st6.calm && !r7.unarmed && !r7._stowed, rk = D4.rk * (fight ? BREATH.rateFight : 1), ak = fight ? BREATH.ampFight : 1;
+  D4.t += dt2 * rk;
+  let b0 = Math.sin(D4.t * BREATH.rate), br3 = b0 * wi3 * ak, sway = Math.sin(D4.t * 0.73 / rk + D4.ph) * wi3, lift5 = (b0 * 0.5 + 0.5) * wi3 * ak, fy = 0, fr3 = 0, fs3 = 0, fty = 0;
+  if (D4.fk >= 0) {
+    let F3 = FIDGETS[D4.fk];
+    if (D4.fu += dt2 / F3[0], D4.fu >= 1) D4.fk = -1, D4.fz = BREATH.fidget[0] + Math.random() * BREATH.fidget[1];
+    else {
+      let e2 = Math.sin(Math.PI * D4.fu) ** 2 * wi3;
+      fy = F3[1] * e2, fr3 = F3[2] * e2, fs3 = F3[3] * e2, fty = F3[4] * e2;
+    }
+  } else wi3 > 0.9 && idle2 && (D4.fz -= dt2, D4.fz <= 0 && (D4.fk = Math.floor(Math.random() * FIDGETS.length), D4.fu = 0));
+  T7.rotation.x += D4.p * w2 - br3 * BREATH.chest, T7.rotation.y += D4.h * 0.3 * w2 - s2 * 0.12 * gw + fty, T7.rotation.z += D4.b * w2 + c4 * 0.03 * gw + sway * BREATH.sway + fr3, Hd.rotation.x += -D4.p * 0.55 * w2 + br3 * BREATH.head, Hd.rotation.y += D4.h * 0.7 * w2 + s2 * 0.06 * gw + fy, Hd.rotation.z += -D4.b * 0.5 * w2 - sway * BREATH.sway * 0.6 - fr3 * 0.5;
+  let sh2 = lift5 * BREATH.shoulder + fs3;
+  sh2 > 0 && r7.armL && r7.armR && (r7.armL.position.y += sh2, r7.armR.position.y += sh2);
+  let D = r7.isV && w2 > 3e-3 ? POISE_CLASS[poiseClass(r7)] : null;
+  if (D) {
+    let H = D.yaw * (r7._bowL ? -1 : 1);
+    if (T7.rotation.x += D.p * w2, T7.rotation.y += H * w2, Hd.rotation.x += D.hd * w2, Hd.rotation.y -= H * 0.85 * w2, r7.armL && r7.armR) {
+      let P = D.sh * w2, C = D.fz * w2;
+      r7.armL.position.y += P, r7.armR.position.y += P, r7.armL.position.z += C, r7.armR.position.z += C;
+    }
+  }
+  D4.amp = br3 * BREATH.chest;
+}
+function poiseClass(t) {
+  if (t.unarmed || t._stowed || !t.weaponR) return null;
+  let e = t.style;
+  return e === "dagger" ? "rogue" : e === "dual" ? (t.weaponR.userData?.tip ?? 1) < 0.5 ? "rogue" : "warrior" : e === "bow" || e === "greatbow" || e === "bowmelee" ? "archer" : e === "wand" || e === "staff" ? "wizard" : e === "blade" || e === "twohand" || e === "polearm" || e === "spear" ? "warrior" : null;
 }
 function animateQuad(r, dt, st) {
   r.phase += dt * (st.moving ? 14 : 2);
@@ -3211,6 +3669,7 @@ function animateQuad(r, dt, st) {
 // Everything here only runs when one of the new state fields (or rig.style / rig.holds) is set,
 // so rigs animated with the original fields behave exactly as before.
 // ======================================================================================
+const POISE_CLASS = { warrior: { p: -0.035, yaw: 0, hd: 0.025, sh: -6e-3, fz: -0.01 }, rogue: { p: 0.075, yaw: 0, hd: -0.055, sh: 8e-3, fz: 0.012 }, archer: { p: 0.015, yaw: -0.13, hd: -0.01, sh: 0, fz: 0 }, wizard: { p: -0.045, yaw: 0, hd: 0.03, sh: -0.01, fz: -4e-3 } };
 const on = (v) => typeof v === 'number' && v >= 0;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -3372,11 +3831,14 @@ function sweepDir(keys, h) {
 // combat93 (spec 5 "attack animations must be visibly consistent with each hitbox"): which way the keys move the weapon through
 // a damage event at move fraction h (-1..1; 0: straight ahead). combatcore.js collisionOf turns this into the event's swept arc,
 // so the hit test follows the very motion the rig plays (R->L, L->R, a straight thrust, an overhead chop)
-export function sweepOf(style, move, pose, h) {
-  const L = KEYS[style]?.length || 1, keys = move ? MOVE_KEYS[move] : KEYS[style]?.[(pose | 0) % L];
-  if (!keys) return 0;
-  if (BODY_NOSWEEP.has(style + ':' + (move || 'p' + ((pose | 0) % L)))) return 0; // (an overhead chop, the flurry's stabs: straight)
-  return sweepDir(keys, Math.max(.05, h));
+export function sweepOf(style, move3, pose3, h3, s = null, keys3 = null) {
+  let L66 = KEYS[style]?.length || 1, i = move3 ? MOVE_KEYS[move3] : (s && ARCH_KEYS[s]?.[style] || KEYS[style])?.[(pose3 | 0) % L66];
+  if (keys3 === "bash" && BASH_KEYS[style] && (i = BASH_KEYS[style][(pose3 | 0) % BASH_KEYS[style].length]), !i) return 0;
+  if (i = keyToHit(i, style, move3, (pose3 | 0) % L66), keys3 && ATK_VARS[keys3]) {
+    let l = attackDef(style, move3, (pose3 | 0) % L66);
+    l && (i = keyVariant(i, keys3, l.hitTimes[0]));
+  }
+  return BODY_NOSWEEP.has(style + ":" + (move3 || "p" + (pose3 | 0) % L66)) || style === "polearm" && !move3 && (pose3 | 0) % L66 >= 3 ? 0 : sweepDir(i, Math.max(0.05, h3));
 }
 const swingWarp = (t, h) => { if (!(h > .05) || t >= h) return t; const u = t / h; return h * (u + SWING_SHAPE.hang * Math.sin(2 * Math.PI * u) / (2 * Math.PI)); };
 function drama(K, E, t, hit, style, mv, sw = 0) {
@@ -3452,7 +3914,7 @@ function bsCurve(t, a, h, b, P) {
 // no sideways sweep (the dip and the drive stay) for: overhead blows (the great weapon's slam and the sword's charged chop lift the hand
 // past aimHand's seam, where any extra turn flipped the wrist ~100 degrees in a frame, tests/motion.mjs) and the pair's flurry (three
 // stabs ~0.25 s apart: the keys already twist the chest behind each; a body sweep on top whipped the hips ~21 degrees a frame)
-export const BODY_NOSWEEP = new Set(['twohand:p2', 'blade:p2', 'dual:flurry']);
+export const BODY_NOSWEEP = new Set(['twohand:p2', 'blade:p2', 'dual:flurry', 'dual:p6', 'dual:p7', 'dagger2:p6', 'dagger2:p7']);
 const bell = (u, w) => (Math.abs(u) < w ? .5 + .5 * Math.cos(Math.PI * u / w) : 0); // (a smooth bump, 0 at +-w)
 function bodySwing(r, K, keys, t, style, def, st, walk) {
   const B = BODY_SWING; if (!B.on || !def) return K;
@@ -3493,6 +3955,84 @@ function bodySwing(r, K, keys, t, style, def, st, walk) {
   // of the shoulders' turn applyPose counters .8, as before)
   K[10] += (walk ? .5 : 1) * dip * kA; K[14] += (walk ? 0 : drive * kA);
   return K;
+}
+function keyHit(t, e, a) {
+  return t.kh = e, a && Object.assign(t, a), t;
+}
+function keyCut(t, e, a, o, s = 0.7) {
+  let n = a >= 1 ? 1 : s, r = (h) => (h - e) / (a - e) * n, i = sampleKeys(t, e, new Array(PN).fill(0)).slice();
+  i[0] = 0, i[26] = 0;
+  let l = [i];
+  for (let h of t) if (h[0] > e + 1e-6 && h[0] < a - 1e-6) {
+    let f = h.slice();
+    f[0] = r(h[0]), l.push(f);
+  }
+  if (a < 1) {
+    let h = sampleKeys(t, a, new Array(PN).fill(0)).slice();
+    h[0] = n, h[26] = 0, l.push(h);
+  }
+  let c = t[t.length - 1].slice();
+  return c[0] = 1, c[26] = 0, l.push(c), keyHit(l, r(o));
+}
+function keyVary(t, e) {
+  let a = t.map((o, s) => {
+    let n = o.slice();
+    if (s > 0 && s < t.length - 1) {
+      n[2] += e.hy || 0, n[1] += e.hx || 0, n[4] += e.dx || 0, n[5] += e.dy || 0;
+      let r = Math.hypot(n[4], n[5], n[6]) || 1;
+      n[4] /= r, n[5] /= r, n[6] /= r, e.y && (n[7] *= e.y);
+    }
+    return n;
+  });
+  return keyHit(a, t.kh);
+}
+function keyToHit(t, e, a, o) {
+  let s = t?.kh;
+  if (s == null) return t;
+  let n = attackDef(e, a, o);
+  if (!n || n.n !== 1) return t;
+  let r = n.hitTimes[0];
+  if (Math.abs(r - s) < 4e-3) return t;
+  let i = _hitKeys.get(t);
+  i || _hitKeys.set(t, i = new Map());
+  let l = Math.round(r * 1e3), c = i.get(l);
+  return c || (c = t.map((h) => {
+    let f = h.slice(), d = h[0];
+    return f[0] = d <= s ? d * r / s : r + (d - s) * (1 - r) / (1 - s), f;
+  }), c.kh = r, c.both = t.both, c.carry = t.carry, i.set(l, c)), c;
+}
+function keyVariant(t, e, a) {
+  let o = e + ":" + a.toFixed(3), s = _varKeys.get(t);
+  s || _varKeys.set(t, s = new Map());
+  let n = s.get(o);
+  if (n) return n;
+  let r = ATK_VARS[e], i = sampleKeys(t, Math.max(0, a - 0.08), _KSD)[7], l = sampleKeys(t, Math.min(1, a + 0.08), _KSD)[7], c = l < i ? -1 : 1;
+  return n = t.map((h) => {
+    let f = h.slice(), d = f[0], u = hump(d - a, r.w);
+    return e === "run" ? (f[3] += r.reach * u, f[14] += r.hz * u, f[8] += r.p * u, f[10] += r.dr * u, f[7] *= 1 - (1 - r.turn) * u) : (f[7] = clamp(f[7] * (1 + (r.turn - 1) * u), -1.9, 1.9), f[16] += r.spin * c * (smooth01((d - a + r.w) / (2 * r.w)) * 2 - 1) * Math.sin(Math.PI * d), f[28] += r.wide * u, f[11] += r.fb * u, f[12] += r.fb * u), f;
+  }), n.kh = t.kh, n.both = t.both, n.carry = t.carry, s.set(o, n), n;
+}
+function attackKeys(t, e, a, o) {
+  if (e.ride) return a === "blade" ? null : KEYS[a]?.[o % KEYS[a].length];
+  let s = keyToHit(e.move ? MOVE_KEYS[e.move] : (t.geo && ARCH_KEYS[t.geo]?.[a] || KEYS[a])?.[o % (KEYS[a]?.length || 1)], a, e.move, o % (KEYS[a]?.length || 1));
+  if (e.atkVar === "bash" && BASH_KEYS[a]) return keyToHit(BASH_KEYS[a][o % BASH_KEYS[a].length], a, e.move, o % (KEYS[a]?.length || 1));
+  if (!s || !e.atkVar || !ATK_VARS[e.atkVar]) return s;
+  let n = attackDef(a, e.move, o % (KEYS[a]?.length || 1));
+  return n ? keyVariant(s, e.atkVar, n.hitTimes[0]) : s;
+}
+function gripSeat(t) {
+  let e = GEO_SEAT[t?.userData?.geo], a = t?.userData?.look, o = a ? LOOK_SEAT[a.split("|", 2).join("|")] : null;
+  return o ? e ? { pos: e.pos.map((s, n) => s + o.pos[n]), rot: e.rot.map((s, n) => s + o.rot[n]), fist: e.fist } : o : e || null;
+}
+function seatGrip(t, e, a) {
+  let o = e && gripSeat(e);
+  if (a === "R" ? t.fistR = o?.fist || 0 : t.fistL = o?.fist || 0, !o) return;
+  let s = e.userData._seat;
+  s && (e.position.x -= s.pos[0], e.position.y -= s.pos[1], e.rotation.x -= s.rot[0], e.rotation.y -= s.rot[1], e.rotation.z -= s.rot[2], a !== "R" && (e.position.z -= s.pos[2])), e.position.x += o.pos[0], e.position.y += o.pos[1], e.position.z += o.pos[2], e.rotation.x += o.rot[0], e.rotation.y += o.rot[1], e.rotation.z += o.rot[2], e.userData._seat = o;
+}
+function elbowToward(t, e, a, o) {
+  let s = e === "L" ? t.armL : t.armR, n = e === "L" ? t.elbowL : t.elbowR;
+  return s.updateMatrix(), _etV.copy(n.position).applyMatrix4(s.matrix), handToTorso(t, e, _etO.set(0, 0, 0), _etD).sub(_etV), _etD.lengthSq() < 1e-8 ? a : a.lerp(_etD.normalize(), o).normalize();
 }
 // ---- the two-handed spear (village_spear and every polearm): rear hand by the right hip near the butt, front hand on
 // the mid-shaft, side-on with the left foot forward, point at a foe's face height ----
@@ -3535,137 +4075,45 @@ const D_FIN = seq(D_REST, [0, {}], // both blades raised high, then driven down 
   [.5, { h: [.12, .3, .5], d: [-.1, -.6, .8], hl: [-.12, .3, .5], dl: [.1, -.6, .8], p: .42, dr: .3, f: .42, b: .3, hz: .12, j: 0, e: 3 }],
   [.7, { p: .44 }], [1, D_REST]);
 // Steps, by the pose index the Player names (STYLE in entities.js; the hit frames there are where each strike lands)
-const KEYS = {
-  polearm: [
-    // a straight thrust: the shaft drawn back through the front hand and the weight onto the back foot, then the hips and
-    // shoulders whip square, the front foot steps and the rear hand drives the shaft out to meet the front one
-    seq(P_GUARD, [0, {}],
-      [.2, { h: [.26, .2, -.3], d: [-.12, .26, .96], y: 1.6, p: 0, dr: .12, f: .22, b: .28, g: .98, hz: -.06, l: .05 }],
-      [.38, { h: [.18, .33, .42], d: [-.08, .09, 1], y: .8, p: .22, dr: .16, f: .46, b: .32, g: .34, hz: .15, l: 0, gs: 1.6, e: 1 }],
-      [.52, { h: [.17, .33, .46], y: .75, p: .24 }], [1, P_GUARD]),
-    // a sweep: the chest coils away to the right and takes the point with it, then the whole body unwinds and the
-    // head cuts flat across her front and out to the left
-    seq(P_GUARD, [0, {}],
-      [.18, { h: [.105, .2, -.18], d: [.56, .12, .81], y: 1.9, p: .05, dr: .13, f: .26, b: .28, g: .72, hz: 0, l: .04 }],
-      [.38, { h: [.2, .24, 0], d: [-.13, .1, .98], y: 1.15, p: .14, dr: .17, f: .44, b: .3, g: .66, hz: .12, l: 0, e: 2 }],
-      [.52, { h: [.25, .24, .17], d: [-.77, .1, .63], y: .4, p: .14, dr: .16, g: .62, e: 1 }], [1, P_GUARD]),
-    // the charged blow: drawn back over the shoulder, swung up over her head and smashed down in front
-    seq(P_GUARD, [0, { h: [.22, .62, -.14], d: [.05, .75, .66], y: .7, p: -.15, dr: .2, f: .32, b: .25, g: .42 }],
-      [.24, { h: [.22, .66, -.16], d: [.04, .8, .6], p: -.2, dr: .12, g: .33, j: .06 }],
-      [.45, { h: [.22, .4, .26], d: [-.14, -.28, .95], y: .75, p: .34, dr: .3, f: .45, b: .35, g: .3, hz: .15, j: 0, e: 1 }],
-      [.62, { p: .36 }], [1, P_GUARD]),
-  ],
-  // hoplite: an overhand thrust over the shield rim, an underhand thrust from the hip, then a leaping overhand lunge
-  spear: [
-    seq(S_HIGH, [0, {}],
-      // (Roy 29.10: raised out by her side, not up through her shoulder (the arm's line undefined there: it turned over in a
-      // frame, ~100 degrees), the elbow kept low and out)
-      [.11, { h: [.45, .68, .06], d: [.02, .12, .99], y: .4, p: 0, dr: .07, f: .19, b: .21, sh: .3, eu: .2 }],
-      [.2, { h: [.38, .82, -.18], d: [0, -.12, 1], y: .45, p: -.02, dr: .08, f: .2, b: .22, sh: .3, eu: .2, l: .04 }],
-      [.4, { h: [.22, .64, .78], d: [-.08, -.2, .98], y: -.5, p: .2, dr: .14, f: .4, b: .28, hz: .12, sh: .1, eu: .2, l: 0, e: 3 }],
-      [.55, { h: [.22, .63, .8] }], [1, S_HIGH]),
-    seq(S_HIGH, [0, {}],
-      [.1, { h: [.5, .46, .1], d: [0, .05, 1], y: .42, p: .04, dr: .11, f: .2, b: .22, sh: .35, eu: .55 }], // (Roy 29.10: down by her side from the overhand hold, not through her shoulder: the arm turned over, ~160 degrees)
-      [.2, { h: [.34, .12, -.2], d: [0, .18, .98], y: .5, p: .05, dr: .14, f: .22, b: .24, sh: .4, eu: .15, l: .04 }],
-      [.4, { h: [.22, .3, .72], d: [-.08, .14, .99], y: -.5, p: .24, dr: .2, f: .44, b: .3, hz: .14, sh: .2, l: 0, e: 1 }],
-      [.55, { h: [.22, .3, .75] }], [1, S_HIGH]),
-    seq(S_HIGH, [0, {}],
-      [.12, { h: [.46, .7, .06], d: [.02, .1, .99], y: .45, p: -.03, dr: .05, f: .17, b: .23, sh: .45, eu: .5 }], // (out by her side, as the thrust)
-      [.28, { h: [.38, .88, -.28], d: [0, -.08, 1], y: .65, p: -.08, dr: .04, f: .16, b: .26, sh: .6, eu: 1, l: .08, j: .07 }],
-      [.5, { h: [.2, .58, .86], d: [-.08, -.22, .97], y: -.8, p: .32, dr: .26, f: .55, b: .38, hz: .2, sh: -.2, eu: .6, l: 0, j: 0, e: 1 }],
-      [.7, { h: [.2, .57, .88] }], [1, S_HIGH]),
-  ],
-  // sword and shield: a forehand cut from high right to low left, a rising backhand, the charged overhead chop
-  blade: [
-    seq(B_REST, [0, { h: [.25, .12, .2], d: [-.44, .53, .72], y: .1, p: .04, dr: .04, f: .12, b: .12 }],
-      // Roy 29.10 ("smooth the sword's first cut"): from the low hold (carryV, the first key) the blade swings up and out by
-      // her right shoulder over the first 15% (it was flicked up in one frame and gone again in two, the hand turning ~75-95
-      // degrees a frame), then cuts at an even speed through her front, crossing it at the blow (30%, entities.js STYLE:
-      // unchanged), and slows on through to her left; the axe (style blade) shares these keys
-      [.15, { h: [.4, .56, 0], d: [.62, .5, .05], y: .6, p: -.05, dr: .06, f: .14, b: .15, sh: -.3, eu: .2, e: 1 }],
-      [.3, { h: [.1, .43, .47], d: [-.25, -.1, .96], y: -.25, p: .16, dr: .11, f: .29, b: .2, hz: .07, sh: .15, eu: 0, e: 3 }],
-      [.5, { h: [-.12, .26, .36], d: [-.8, -.45, .4], y: -.6, p: .2, dr: .13, hz: .1, e: 1 }], [1, B_REST]),
-    seq(B_REST, [0, {}],
-      [.14, { h: [-.14, .34, .32], d: [-.75, .05, .66], y: -.7, p: .1, dr: .1, f: .2, b: .18, sh: -.2 }],
-      [.3, { h: [.15, .5, .5], d: [.3, .15, .94], y: .25, p: .12, dr: .1, f: .26, b: .2, hz: .06, sh: .2, e: 1 }],
-      [.42, { h: [.38, .62, .25], d: [.85, .35, .35], y: .65, p: .05, e: 1 }], [1, B_REST]),
-    // (Roy 29.10: raised out by her right side first (straight up from the low hold the hand went through her shoulder,
-    // the arm turning over, ~90 degrees a frame), and the chop at an even speed onto the blow (45%, unchanged) with the
-    // elbow kept out (~110 degrees in a frame, front-loaded))
-    seq(B_REST, [0, { h: [.42, .62, .18], d: [.3, .8, -.1], y: .5, p: -.15, dr: .15, f: .28, b: .22, eu: .4 }],
-      [.16, { h: [.22, .9, -.1], d: [0, .55, -.85], y: .55, p: -.2, dr: .2, f: .32, b: .25, eu: .4 }],
-      [.3, { h: [.12, 1, .15], d: [0, .9, .4], y: .3, p: -.15, eu: .3 }],
-      [.45, { h: [.05, .38, .55], d: [0, -.4, .92], y: -.2, p: .3, dr: .28, f: .44, b: .32, hz: .15, eu: .15, e: 3 }],
-      [.62, { p: .32 }], [1, B_REST]),
-  ],
-  // great weapons: a diagonal cut from over the right shoulder, the reverse sweep back, then the overhead slam
-  twohand: [
-    seq(T_REST, [0, {}],
-      // (Roy 29.10: the cut speeds up over the right shoulder (not straight over the top, where the hand's turn about the
-      // blade is undefined) and passes the blow (42%, unchanged) at full speed, instead of covering ~150 degrees in 5 frames,
-      // accelerating, ~80 degrees in its last one)
-      [.14, { h: [.3, .62, .2], d: [.6, .75, .2], y: .6, p: -.06, dr: .05, f: .18, b: .18, eu: .3 }], // (lifted out by her right shoulder on the way)
-      [.27, { h: [.3, .8, -.05], d: [.3, .7, -.65], y: .9, p: -.12, dr: .08, f: .2, b: .2, eu: .5 }],
-      [.37, { h: [.3, .62, .25], d: [.55, .62, .56], y: .3, p: .1, dr: .14, f: .3, b: .25, hz: .05, eu: .25, e: 2 }],
-      [.42, { h: [.05, .32, .55], d: [-.4, -.25, .88], y: -.25, p: .3, dr: .2, f: .4, b: .3, hz: .1, eu: 0, e: 3 }],
-      [.6, { h: [-.02, .28, .5], d: [-.75, -.3, .58], y: -.55, p: .3, dr: .22, e: 1 }], [1, T_REST]),
-    seq(T_REST, [0, {}],
-      [.28, { h: [-.12, .4, .4], d: [-.8, .25, .55], y: -.6, p: .1, dr: .12, f: .26, b: .22 }],
-      [.42, { h: [.15, .42, .64], d: [.28, .05, .96], y: 0, p: .15, dr: .16, f: .38, b: .28, hz: .08, e: 2 }],
-      [.6, { h: [.4, .48, .42], d: [.9, .12, .4], y: .7, p: .1, e: 1 }],
-      [.8, { h: [.3, .45, .45], d: [.35, .7, .6], y: .5, p: .08 }], [1, T_REST]), // lifted back up to the guard
-    // the slam: lifted by the right shoulder, raised overhead with the head hanging down her back, a hop as it comes over
-    seq(T_REST, [0, {}],
-      [.16, { h: [.26, .72, .12], d: [.2, .9, -.2], y: .5, p: -.1, dr: .06, f: .2, b: .2 }],
-      [.32, { h: [.12, 1.06, 0], d: [.08, .55, -.83], y: .25, p: -.22, dr: .05 }],
-      [.42, { h: [.1, 1, .18], d: [.04, .92, .38], j: .08 }],
-      [.52, { h: [.1, .3, .69], d: [0, -.52, .85], y: 0, p: .32, dr: .32, f: .45, b: .35, hz: .15, j: 0, e: 1 }],
-      [.75, { p: .34 }], [1, T_REST]),
-  ],
-  dual: [null, null, D_FIN, D_FIN],
-};
+const KEYS = { polearm: [seq(P_GUARD, [0, {}], [0.2, { h: [0.26, 0.2, -0.3], d: [-0.12, 0.26, 0.96], y: 1.6, p: 0, dr: 0.12, f: 0.22, b: 0.28, g: 0.98, hz: -0.06, l: 0.05 }], [0.38, { h: [0.18, 0.33, 0.42], d: [-0.08, 0.09, 1], y: 0.8, p: 0.22, dr: 0.16, f: 0.46, b: 0.32, g: 0.34, hz: 0.15, l: 0, gs: 1.6, e: 1 }], [0.52, { h: [0.17, 0.33, 0.46], y: 0.75, p: 0.24 }], [1, P_GUARD]), seq(P_GUARD, [0, {}], [0.18, { h: [0.105, 0.2, -0.18], d: [0.56, 0.12, 0.81], y: 1.9, p: 0.05, dr: 0.13, f: 0.26, b: 0.28, g: 0.72, hz: 0, l: 0.04 }], [0.38, { h: [0.2, 0.24, 0], d: [-0.13, 0.1, 0.98], y: 1.15, p: 0.14, dr: 0.17, f: 0.44, b: 0.3, g: 0.66, hz: 0.12, l: 0, e: 2 }], [0.52, { h: [0.25, 0.24, 0.17], d: [-0.77, 0.1, 0.63], y: 0.4, p: 0.14, dr: 0.16, g: 0.62, e: 1 }], [1, P_GUARD]), seq(P_GUARD, [0, { h: [0.22, 0.62, -0.14], d: [0.05, 0.75, 0.66], y: 0.7, p: -0.15, dr: 0.2, f: 0.32, b: 0.25, g: 0.42 }], [0.24, { h: [0.22, 0.66, -0.16], d: [0.04, 0.8, 0.6], p: -0.2, dr: 0.12, g: 0.33, j: 0.06 }], [0.45, { h: [0.22, 0.4, 0.26], d: [-0.14, -0.28, 0.95], y: 0.75, p: 0.34, dr: 0.3, f: 0.45, b: 0.35, g: 0.3, hz: 0.15, j: 0, e: 1 }], [0.62, { p: 0.36 }], [1, P_GUARD]), seq(P_GUARD, [0, {}], [0.2, { h: [0.26, 0.2, -0.3], d: [-0.12, 0.26, 0.96], y: 1.6, p: 0, dr: 0.12, f: 0.22, b: 0.28, g: 0.98, hz: -0.06, l: 0.05 }], [0.38, { h: [0.22, 0.1, 0.16], d: [0.06, -0.08, 1], y: 0.8, p: 0.22, dr: 0.16, f: 0.46, b: 0.32, g: 0.56, hz: 0.15, l: 0, gs: 1.6, e: 1 }], [0.52, { h: [0.21, 0.1, 0.2], y: 0.75, p: 0.24 }], [1, P_GUARD]), seq(P_GUARD, [0, { h: [0.3, 0.42, -0.2], d: [-0.1, 0.04, 0.99], y: 1.55, p: -0.02, dr: 0.08, f: 0.22, b: 0.28, g: 0.9, hz: -0.04, l: 0.04 }], [0.2, { h: [0.3, 0.44, -0.26], y: 1.65, p: -0.03, g: 0.96, hz: -0.06, l: 0.05 }], [0.38, { h: [0.24, 0.38, 0.22], d: [0, -0.17, 0.985], y: 0.5, p: 0.2, dr: 0.12, f: 0.44, b: 0.32, g: 0.5, hz: 0.14, l: 0, gs: 1.6, e: 3 }], [0.52, { h: [0.23, 0.41, 0.26], y: 0.44, p: 0.22 }], [1, P_GUARD]), seq(P_GUARD, [0, { h: [0.27, 0.26, -0.1], d: [-0.08, 0.08, 0.99], y: 1.4, p: 0.04, dr: 0.12, f: 0.2, b: 0.3, g: 0.8, hz: -0.04, l: 0.04 }], [0.12, { h: [0.27, 0.12, -0.32], d: [-0.1, 0.3, 0.95], y: 1.65, dr: 0.16, g: 0.98, hz: -0.08, l: 0.06 }], [0.25, { h: [0.21, 0.04, 0.24], d: [0, 0.3, 0.95], y: 0.35, p: 0.3, dr: 0.28, f: 0.56, b: 0.38, g: 0.56, hz: 0.2, l: 0, gs: 1.6, e: 1 }], [0.36, { h: [0.2, 0.05, 0.28], y: 0.3, p: 0.33 }], [1, P_GUARD]), seq(P_GUARD, [0, { h: [0.28, 0.3, -0.2], d: [-0.02, 0.12, 0.99], y: 1.5, p: 0, dr: 0.1, f: 0.22, b: 0.28, g: 0.9, hz: -0.04, l: 0.04 }], [0.2, { h: [0.28, 0.3, -0.28], y: 1.6, g: 0.96, hz: -0.06, l: 0.05 }], [0.38, { h: [0.24, 0.26, 0.18], d: [0.2, -0.1, 0.97], y: 0.6, p: 0.2, dr: 0.14, f: 0.46, b: 0.32, g: 0.54, hz: 0.15, l: 0, gs: 1.6, e: 1 }], [0.52, { h: [0.23, 0.26, 0.22], y: 0.54, p: 0.22 }], [1, P_GUARD])], spear: [seq(S_HIGH, [0, {}], [0.11, { h: [0.45, 0.68, 0.06], d: [0.02, 0.12, 0.99], y: 0.4, p: 0, dr: 0.07, f: 0.19, b: 0.21, sh: 0.3, eu: 0.2 }], [0.2, { h: [0.38, 0.82, -0.18], d: [0, -0.12, 1], y: 0.45, p: -0.02, dr: 0.08, f: 0.2, b: 0.22, sh: 0.3, eu: 0.2, l: 0.04 }], [0.4, { h: [0.22, 0.64, 0.78], d: [-0.08, -0.2, 0.98], y: -0.5, p: 0.2, dr: 0.14, f: 0.4, b: 0.28, hz: 0.12, sh: 0.1, eu: 0.2, l: 0, e: 3 }], [0.55, { h: [0.22, 0.63, 0.8] }], [1, S_HIGH]), seq(S_HIGH, [0, {}], [0.1, { h: [0.5, 0.46, 0.1], d: [0, 0.05, 1], y: 0.42, p: 0.04, dr: 0.11, f: 0.2, b: 0.22, sh: 0.35, eu: 0.55 }], [0.2, { h: [0.34, 0.12, -0.2], d: [0, 0.18, 0.98], y: 0.5, p: 0.05, dr: 0.14, f: 0.22, b: 0.24, sh: 0.4, eu: 0.15, l: 0.04 }], [0.4, { h: [0.22, 0.3, 0.72], d: [-0.08, 0.14, 0.99], y: -0.5, p: 0.24, dr: 0.2, f: 0.44, b: 0.3, hz: 0.14, sh: 0.2, l: 0, e: 1 }], [0.55, { h: [0.22, 0.3, 0.75] }], [1, S_HIGH]), seq(S_HIGH, [0, {}], [0.12, { h: [0.46, 0.7, 0.06], d: [0.02, 0.1, 0.99], y: 0.45, p: -0.03, dr: 0.05, f: 0.17, b: 0.23, sh: 0.45, eu: 0.5 }], [0.28, { h: [0.38, 0.88, -0.28], d: [0, -0.08, 1], y: 0.65, p: -0.08, dr: 0.04, f: 0.16, b: 0.26, sh: 0.6, eu: 1, l: 0.08, j: 0.07 }], [0.5, { h: [0.2, 0.58, 0.86], d: [-0.08, -0.22, 0.97], y: -0.8, p: 0.32, dr: 0.26, f: 0.55, b: 0.38, hz: 0.2, sh: -0.2, eu: 0.6, l: 0, j: 0, e: 1 }], [0.7, { h: [0.2, 0.57, 0.88] }], [1, S_HIGH])], blade: [seq(B_REST, [0, { h: [0.25, 0.12, 0.2], d: [-0.44, 0.53, 0.72], y: 0.1, p: 0.04, dr: 0.04, f: 0.12, b: 0.12 }], [0.15, { h: [0.4, 0.56, 0], d: [0.62, 0.5, 0.05], y: 0.6, p: -0.05, dr: 0.06, f: 0.14, b: 0.15, sh: -0.3, eu: 0.2, e: 1 }], [0.3, { h: [0.1, 0.43, 0.47], d: [-0.25, -0.1, 0.96], y: -0.25, p: 0.16, dr: 0.11, f: 0.29, b: 0.2, hz: 0.07, sh: 0.15, eu: 0, e: 3 }], [0.5, { h: [-0.12, 0.26, 0.36], d: [-0.8, -0.45, 0.4], y: -0.6, p: 0.2, dr: 0.13, hz: 0.1, e: 1 }], [1, B_REST]), seq(B_REST, [0, {}], [0.14, { h: [-0.14, 0.34, 0.32], d: [-0.75, 0.05, 0.66], y: -0.7, p: 0.1, dr: 0.1, f: 0.2, b: 0.18, sh: -0.2 }], [0.3, { h: [0.15, 0.5, 0.5], d: [0.3, 0.15, 0.94], y: 0.25, p: 0.12, dr: 0.1, f: 0.26, b: 0.2, hz: 0.06, sh: 0.2, e: 1 }], [0.42, { h: [0.38, 0.62, 0.25], d: [0.85, 0.35, 0.35], y: 0.65, p: 0.05, e: 1 }], [1, B_REST]), seq(B_REST, [0, { h: [0.42, 0.62, 0.18], d: [0.3, 0.8, -0.1], y: 0.5, p: -0.15, dr: 0.15, f: 0.28, b: 0.22, eu: 0.4 }], [0.16, { h: [0.22, 0.9, -0.1], d: [0, 0.55, -0.85], y: 0.55, p: -0.2, dr: 0.2, f: 0.32, b: 0.25, eu: 0.4 }], [0.3, { h: [0.12, 1, 0.15], d: [0, 0.9, 0.4], y: 0.3, p: -0.15, eu: 0.3 }], [0.45, { h: [0.05, 0.38, 0.55], d: [0, -0.4, 0.92], y: -0.2, p: 0.3, dr: 0.28, f: 0.44, b: 0.32, hz: 0.15, eu: 0.15, e: 3 }], [0.62, { p: 0.32 }], [1, B_REST])], twohand: [seq(T_REST, [0, {}], [0.14, { h: [0.3, 0.62, 0.2], d: [0.6, 0.75, 0.2], y: 0.6, p: -0.06, dr: 0.05, f: 0.18, b: 0.18, eu: 0.3 }], [0.27, { h: [0.3, 0.8, -0.05], d: [0.3, 0.7, -0.65], y: 0.9, p: -0.12, dr: 0.08, f: 0.2, b: 0.2, eu: 0.5 }], [0.37, { h: [0.3, 0.62, 0.25], d: [0.55, 0.62, 0.56], y: 0.3, p: 0.1, dr: 0.14, f: 0.3, b: 0.25, hz: 0.05, eu: 0.25, e: 2 }], [0.42, { h: [0.05, 0.32, 0.55], d: [-0.4, -0.25, 0.88], y: -0.25, p: 0.3, dr: 0.2, f: 0.4, b: 0.3, hz: 0.1, eu: 0, e: 3 }], [0.6, { h: [-0.02, 0.28, 0.5], d: [-0.75, -0.3, 0.58], y: -0.55, p: 0.3, dr: 0.22, e: 1 }], [1, T_REST]), seq(T_REST, [0, {}], [0.28, { h: [-0.12, 0.4, 0.4], d: [-0.8, 0.25, 0.55], y: -0.6, p: 0.1, dr: 0.12, f: 0.26, b: 0.22 }], [0.42, { h: [0.15, 0.42, 0.64], d: [0.28, 0.05, 0.96], y: 0, p: 0.15, dr: 0.16, f: 0.38, b: 0.28, hz: 0.08, e: 2 }], [0.6, { h: [0.4, 0.48, 0.42], d: [0.9, 0.12, 0.4], y: 0.7, p: 0.1, e: 1 }], [0.8, { h: [0.3, 0.45, 0.45], d: [0.35, 0.7, 0.6], y: 0.5, p: 0.08 }], [1, T_REST]), seq(T_REST, [0, {}], [0.16, { h: [0.26, 0.72, 0.12], d: [0.2, 0.9, -0.2], y: 0.5, p: -0.1, dr: 0.06, f: 0.2, b: 0.2 }], [0.32, { h: [0.12, 1.06, 0], d: [0.08, 0.55, -0.83], y: 0.25, p: -0.22, dr: 0.05 }], [0.42, { h: [0.1, 1, 0.18], d: [0.04, 0.92, 0.38], j: 0.08 }], [0.52, { h: [0.1, 0.3, 0.69], d: [0, -0.52, 0.85], y: 0, p: 0.32, dr: 0.32, f: 0.45, b: 0.35, hz: 0.15, j: 0, e: 1 }], [0.75, { p: 0.34 }], [1, T_REST])], dual: [null, null, D_FIN, D_FIN] };
 // V's named combo moves (the Player gives them in st.move)
-const MOVE_KEYS = {
-  // sword 'bash': the shield drawn in and rammed out, then a stab through the gap it opened
-  bash: seq(B_REST, [0, {}],
-    [.12, { h: [.32, .34, .2], d: [0, .1, 1], y: -.5, p: .02, dr: .1, f: .18, b: .2, sh: -1 }], // (Roy 29.10: the sword hand kept off her shoulder, where the arm turned over)
-    [.28, { y: .55, p: .15, f: .36, b: .24, hz: .12, dr: .14, sh: 1, e: 1 }],
-    [.4, { sh: .8 }],
-    [.48, { h: [.32, .4, .02], d: [0, .05, 1], y: .5, sh: 0 }],
-    [.6, { h: [.12, .45, .62], d: [-.05, .02, 1], y: -.6, p: .2, f: .44, b: .3, hz: .16, dr: .16, sh: -.3, e: 3 }],
-    [.75, { h: [.11, .45, .64] }], [1, B_REST]),
-  // polearm 'spin': coiled low with the shaft across her front, then a full turn with it held out to her left, a hop
-  // through the middle of the turn, and down into a low lunge with the point forward
-  spin: seq(P_GUARD, [0, {}],
-    [.16, { h: [.18, .36, .22], d: [-.85, .1, .5], y: .9, p: .1, dr: .22, f: .3, b: .3, g: .58, s: .6, hz: 0 }],
-    [.3, { h: [.12, .34, .26], d: [-1, .06, .12], y: -.2, dr: .18, s: -.6, j: .1 }],
-    [.5, { y: -.35, s: -3.3, j: .14 }],
-    [.66, { s: -5.6, j: .04 }],
-    [.78, { h: [.17, .3, .36], d: [-.07, .05, 1], y: .9, p: .22, dr: .3, f: .46, b: .36, hz: .12, g: .36, s: -6.283, j: 0, gs: 1.6, e: 1 }],
-    [1, pose(1, { s: -6.283 }, P_GUARD)]),
-  // dual 'cross': the right blade cuts from high right across, then the left from high left across
-  cross: seq(D_REST, [0, {}],
-    // (Roy 29.10: each blade raised out to its side and up, not back over the shoulder, then cut at full speed through its
-    // blow (28% and 78%, unchanged): the old ones turned a blade ~130-150 degrees in one frame)
-    [.13, { h: [.4, .52, .12], d: [.6, .6, .5], hl: [-.24, .35, .3], dl: [-.2, .1, .97], y: .45, p: 0, dr: .06, f: .2, b: .16 }],
-    [.28, { h: [.02, .42, .45], d: [-.35, -.15, .92], hl: [-.3, .32, .14], dl: [-.35, .25, .9], y: -.25, p: .14, dr: .1, f: .26, b: .2, hz: .06, e: 3 }],
-    [.4, { h: [-.06, .36, .4], d: [-.7, -.25, .67], hl: [-.36, .4, .1], dl: [-.6, .5, .5], y: -.45, p: .15, e: 1 }],
-    [.6, { h: [.06, .32, .32], d: [-.4, -.3, .85], hl: [-.4, .52, .12], dl: [-.6, .6, .5], y: -.45 }],
-    [.78, { hl: [-.02, .42, .45], dl: [.35, -.15, .92], h: [.3, .32, .14], d: [.35, .25, .9], y: .25, p: .14, e: 3 }],
-    [.9, { hl: [.06, .36, .4], dl: [.7, -.25, .67], h: [.36, .32, .28], d: [.4, .3, .86], y: .4, p: .15, e: 1 }],
-    [1, D_REST]),
-  // dual 'flurry': three stabs, right, left, right, the chest turning behind each
-  flurry: seq(D_REST, [0, {}],
-    // (Roy 29.10: each hand drawn back only to in front of its shoulder (deep down by it, the arm unfolded ~90 degrees in a
-    // frame on every stab) and driven out at an even speed onto each blow (15/45/75%, unchanged))
-    [.07, { h: [.27, .42, .3], d: [0, 0, 1], hl: [-.2, .42, .32], dl: [0, 0, 1], y: .3, p: .1, dr: .08, f: .24, b: .2 }],
-    [.15, { h: [.08, .42, .74], hl: [-.28, .42, .3], y: -.45, p: .25, dr: .12, f: .3, b: .22, hz: .08, e: 3 }],
-    [.3, { h: [.27, .42, .3], hl: [-.24, .42, .32], y: .1 }],
-    [.45, { h: [.28, .42, .3], hl: [-.08, .42, .74], y: .45, e: 3 }],
-    [.6, { h: [.24, .42, .32], hl: [-.27, .42, .3], y: -.1 }],
-    [.75, { h: [.08, .42, .74], hl: [-.28, .42, .3], y: -.45, e: 3 }], [1, D_REST]),
-};
+const MOVE_KEYS = { bash: seq(B_REST, [0, {}], [0.12, { h: [0.32, 0.34, 0.2], d: [0, 0.1, 1], y: -0.5, p: 0.02, dr: 0.1, f: 0.18, b: 0.2, sh: -1 }], [0.28, { y: 0.55, p: 0.15, f: 0.36, b: 0.24, hz: 0.12, dr: 0.14, sh: 1, e: 1 }], [0.4, { sh: 0.8 }], [0.48, { h: [0.32, 0.4, 0.02], d: [0, 0.05, 1], y: 0.5, sh: 0 }], [0.6, { h: [0.12, 0.45, 0.62], d: [-0.05, 0.02, 1], y: -0.6, p: 0.2, f: 0.44, b: 0.3, hz: 0.16, dr: 0.16, sh: -0.3, e: 3 }], [0.75, { h: [0.11, 0.45, 0.64] }], [1, B_REST]), cross: seq(D_REST, [0, {}], [0.13, { h: [0.4, 0.52, 0.12], d: [0.6, 0.6, 0.5], hl: [-0.24, 0.35, 0.3], dl: [-0.2, 0.1, 0.97], y: 0.45, p: 0, dr: 0.06, f: 0.2, b: 0.16 }], [0.28, { h: [0.02, 0.42, 0.45], d: [-0.35, -0.15, 0.92], hl: [-0.3, 0.32, 0.14], dl: [-0.35, 0.25, 0.9], y: -0.25, p: 0.14, dr: 0.1, f: 0.26, b: 0.2, hz: 0.06, e: 3 }], [0.4, { h: [-0.06, 0.36, 0.4], d: [-0.7, -0.25, 0.67], hl: [-0.36, 0.4, 0.1], dl: [-0.6, 0.5, 0.5], y: -0.45, p: 0.15, e: 1 }], [0.6, { h: [0.06, 0.32, 0.32], d: [-0.4, -0.3, 0.85], hl: [-0.4, 0.52, 0.12], dl: [-0.6, 0.6, 0.5], y: -0.45 }], [0.78, { hl: [-0.02, 0.42, 0.45], dl: [0.35, -0.15, 0.92], h: [0.3, 0.32, 0.14], d: [0.35, 0.25, 0.9], y: 0.25, p: 0.14, e: 3 }], [0.9, { hl: [0.06, 0.36, 0.4], dl: [0.7, -0.25, 0.67], h: [0.36, 0.32, 0.28], d: [0.4, 0.3, 0.86], y: 0.4, p: 0.15, e: 1 }], [1, D_REST]), flurry: seq(D_REST, [0, {}], [0.07, { h: [0.27, 0.42, 0.3], d: [0, 0, 1], hl: [-0.2, 0.42, 0.32], dl: [0, 0, 1], y: 0.3, p: 0.1, dr: 0.08, f: 0.24, b: 0.2 }], [0.15, { h: [0.08, 0.42, 0.74], hl: [-0.28, 0.42, 0.3], y: -0.45, p: 0.25, dr: 0.12, f: 0.3, b: 0.22, hz: 0.08, e: 3 }], [0.3, { h: [0.27, 0.42, 0.3], hl: [-0.24, 0.42, 0.32], y: 0.1 }], [0.45, { h: [0.28, 0.42, 0.3], hl: [-0.08, 0.42, 0.74], y: 0.45, e: 3 }], [0.6, { h: [0.24, 0.42, 0.32], hl: [-0.27, 0.42, 0.3], y: -0.1 }], [0.75, { h: [0.08, 0.42, 0.74], hl: [-0.28, 0.42, 0.3], y: -0.45, e: 3 }], [1, D_REST]) };
 KEYS.dual[0] = MOVE_KEYS.cross; KEYS.dual[1] = MOVE_KEYS.flurry; // on horseback the moves fall back to these
+const _hitKeys = new Map();
+keyHit(KEYS.blade[0], 0.3);
+keyHit(KEYS.blade[1], 0.3);
+KEYS.blade[3] = keyCut(MOVE_KEYS.bash, 0.44, 1, 0.6);
+KEYS.blade[4] = keyVary(KEYS.blade[0], { hy: 0.1, dy: -0.16 });
+keyHit(KEYS.twohand[0], 0.42);
+keyHit(KEYS.twohand[1], 0.42);
+KEYS.twohand[3] = keyVary(KEYS.twohand[1], { hy: 0.08, dy: 0.12 });
+KEYS.twohand[4] = keyVary(KEYS.twohand[0], { hy: -0.08, dy: -0.14 });
+for (let t of [3, 4, 6]) keyHit(KEYS.polearm[t], 0.38);
+keyHit(KEYS.polearm[5], 0.25);
+for (let t of [3, 4, 5, 6]) KEYS.polearm[t].carry = true;
+keyHit(KEYS.polearm[0], 0.38);
+keyHit(KEYS.polearm[1], 0.38);
+keyHit(KEYS.spear[0], 0.4);
+keyHit(KEYS.spear[1], 0.4);
+KEYS.spear[3] = keyVary(KEYS.spear[0], { hy: -0.14, dy: 0.1 });
+KEYS.spear[4] = keyVary(KEYS.spear[1], { hy: 0.12, dy: -0.1 });
+D_FIN.both = true;
+KEYS.dual[4] = keyCut(MOVE_KEYS.cross, 0, 0.5, 0.28);
+KEYS.dual[5] = keyCut(MOVE_KEYS.cross, 0.5, 1, 0.78);
+KEYS.dual[6] = keyCut(MOVE_KEYS.flurry, 0, 0.3, 0.15);
+KEYS.dual[7] = keyCut(MOVE_KEYS.flurry, 0.3, 0.6, 0.45);
+const ARCH_KEYS = {};
+const ARCH_CARRY = {};
+const BASH_KEYS = {};
+const _varKeys = new Map();
+const hump = (t, e) => Math.abs(t) < e ? 0.5 + 0.5 * Math.cos(Math.PI * t / e) : 0;
+const smooth01 = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const ATK_VARS = { run: { reach: 0.14, hz: 0.1, p: 0.12, dr: 0.05, turn: 0.8, w: 0.32 }, strafe: { turn: 1.18, spin: 0.32, wide: 0.08, fb: 0.05, w: 0.36 } };
+const GEO_SEAT = { SHORT_BLADE: { pos: [0, 0, 0], rot: [0, 0, 0], fist: 0 }, HOOKED_DAGGER: { pos: [0, 0, 0.01], rot: [0, 0, 0.3], fist: 0 }, PUNCH_DAGGER: { pos: [0, 0, 0.04], rot: [0, 0, 0], fist: 0.92 }, KNUCKLE_CLAW: { pos: [0, 0.01, 0.05], rot: [0, 0, 0], fist: 1 }, WRIST_CLAW: { pos: [0, 0, -0.06], rot: [0, 0, 0], fist: 1 } };
+const LOOK_SEAT = { "sword|rapier": { pos: [0, 0, -0.03], rot: [-0.12, 0, 0] }, "dagger|karambit": { pos: [0, 0.012, -0.01], rot: [0.95, 0, 0] } };
+const _etV = new THREE.Vector3();
+const _etD = new THREE.Vector3();
+const _etO = new THREE.Vector3();
 const HIPY = .38; // share of the shoulder turn the hips take (the waist twists the rest)
 // the shield arm by the sh channel: [sh, upper arm x, upper arm z, elbow x] (0 = the hoplite carry, across the body)
 const SH = [[-1, -1, .5, -1.2], [0, -.95, .38, -.55], [1, -1.55, .15, -.1], [2, -1.4, .62, -.45]];
@@ -3764,49 +4212,43 @@ function plantLeg(r, side, lx, lz, y, yaw, pz, sx = 0) { // (sx: the hips shifte
 }
 // put the rig in pose P. legs: plant the feet (else the walk keeps them); bob: hands' walking bob; o.ride: reins in the left
 // fw: footwork for this frame ({F, fEnd, bEnd, atk}, V's combo steps), else the feet go where the pose puts them
-function applyPose(r, P, style, legs, dt, ride, bob = 0, fw = null) {
-  const T = r.torso, H = r.hip;
-  // motion 29.10 (Roy: "smoother and more human"): the hips' share of the shoulder turn and the planted stance ease in
-  // (~0.2 s) instead of jumping: a side-on guard put her hips square in one frame as she set off (~25 degrees) and threw her
-  // legs from mid-stride into the stance as she stopped (~45 degrees); the turn as a whole is still P's
-  r._hs ??= legs ? HIPY : 0; r._hs += ((legs ? HIPY : 0) - r._hs) * Math.min(1, dt * 12);
-  const hs = r._hs;
-  r._pk = true; r._hipSet = hs > .01;
-  if (!ride) r.body.rotation.y = P[16];
-  H.rotation.y = P[7] * hs; T.rotation.set(P[8], P[7] * (1 - hs), P[9]);
-  if (legs) {
-    r._plw = r._plWas ? Math.min(1, (r._plw || 0) + dt * 5) : Math.min(1, dt * 5); r._plOn = true; // (legs posed here last frame: carry on blending)
-    const lk = fw ? 1 : smooth(r._plw); // (footwork plants the feet where they already are: nothing to blend)
-    if (P[15] > 0) r.body.position.y = P[15];
-    const hy = H.position.y += (.9 - P[10] - H.position.y) * lk; H.position.z = P[14];
-    const y = FOOT_Y - (hy - .02), W = fw && footwork(r, P, fw.F, fw.E, fw.atk, dt, y);
-    H.position.x = P[29]; // combat81: the weight shifted onto one foot (BODY_SWING); the legs below keep the feet where they stand
-    if (W) { const yw = H.rotation.y + (ride ? 0 : P[16]); plantLeg(r, 'L', W.L[0], W.L[1], y + P[13] + W.L[2], yw, P[14], P[29]); plantLeg(r, 'R', W.R[0], W.R[1], y + W.R[2], yw, P[14], P[29]); } // (feel62: the body's coil, DRAMA, turns the hips over feet that stay planted)
-    else { const hs2 = Math.atan2(P[29], -y); legIK(r, 'L', y + P[13], P[11] - P[14], -.07 - P[28] - hs2, lk); legIK(r, 'R', y, -P[12] - P[14], .07 + P[28] - hs2, lk); }
-  } else H.position.x *= 1 - Math.min(1, dt * 12); // (walking: the stride keeps her hips over her feet)
-  // eyes stay on the foe; combat81: P[30], the head following the blow, kept inside +-1.5 rad: past +-pi/2 the head's Euler turn reads
-  // back as a half turn on the other axes (tests/motion.mjs: a 180-degree head flip in the polearm's sweep); never tighter than the keys' own
-  const hy0 = -.8 * P[7]; r.head.rotation.y = P[30] ? clamp(hy0 + P[30], Math.min(hy0, -1.5), Math.max(hy0, 1.5)) : hy0; r.head.rotation.x = -.6 * P[8];
-  // the haft slides in the hand: near the butt for two-handed work, at the balance when trailed in one hand
-  const w = r.weaponR;
-  if (w && r.gripZ && !r._stowed) w.position.z = r.gripZ * P[27];
-  _iq.copy(H.quaternion).multiply(T.quaternion).invert();
-  _hR.set(P[1], P[2] + bob, P[3]).applyQuaternion(_iq); _dR.set(P[4], P[5], P[6]).normalize().applyQuaternion(_iq);
-  // on a haft held in both hands each elbow bends toward the point that would put its forearm in line with the shaft
-  const haft = P[17] === P[17];
-  armIK(r, 'R', _hR, 1, haft ? inline(r.armR, _hR, _dR) : _pl.copy(POLE_DN).lerp(POLE_UP, P[25]), haft || !r._blow ? 0 : P[18] === P[18] ? r._blow === 2 ? 2 : 0 : 1); aimHand(r, 'R', _dR, 1, null, true);
-  r._gw = haft ? Math.min(1, (r._gw || 0) + dt * 7) : 0;
-  if (haft) { // the off hand closes on the haft
-    const g = style === 'twohand' ? r.grip2 ?? P[17] : P[17];
-    handToTorso(r, 'R', _gp.set(0, 0, g), _hL);
-    armIK(r, 'L', _hL, r._gw, inline(r.armL, _hL, _dR)); aimHand(r, 'L', _dR, r._gw, null, true);
-  } else if (P[18] === P[18]) {
-    _hL.set(P[18], P[19] + bob, P[20]).applyQuaternion(_iq); _dL.set(P[21], P[22], P[23]).normalize().applyQuaternion(_iq);
-    armIK(r, 'L', _hL, 1, undefined, r._blow === 2 ? 2 : 0); aimHand(r, 'L', _dL, 1, null, true);
-  } else if (ride) armIK(r, 'L', _hL.set(-.1, .28, .36), 1);
-  else if (style === 'spear' || style === 'blade') shieldArm(r, P[24]);
+function applyPose(r7, P18, style, legs, dt2, ride, bob = 0, fw = null) {
+  let T7 = r7.torso, H7 = r7.hip;
+  r7._hs ??= legs ? HIPY : 0, r7._hs += ((legs ? HIPY : 0) - r7._hs) * Math.min(1, dt2 * 12);
+  let hs2 = r7._hs;
+  if (r7._pk = true, r7._hipSet = hs2 > 0.01, ride || (r7.body.rotation.y = P18[16]), H7.rotation.y = P18[7] * hs2, T7.rotation.set(P18[8], P18[7] * (1 - hs2), P18[9]), legs) {
+    r7._plw = r7._plWas ? Math.min(1, (r7._plw || 0) + dt2 * 5) : Math.min(1, dt2 * 5), r7._plOn = true;
+    let lk = fw ? 1 : smooth(r7._plw);
+    P18[15] > 0 && (r7.body.position.y = P18[15]);
+    let hy = H7.position.y += (0.9 - P18[10] - H7.position.y) * lk;
+    H7.position.z = P18[14];
+    let y2 = FOOT_Y - (hy - 0.02), W14 = fw && footwork(r7, P18, fw.F, fw.E, fw.atk, dt2, y2);
+    if (H7.position.x = P18[29], W14) {
+      let yw = H7.rotation.y + (ride ? 0 : P18[16]);
+      plantLeg(r7, "L", W14.L[0], W14.L[1], y2 + P18[13] + W14.L[2], yw, P18[14], P18[29]), plantLeg(r7, "R", W14.R[0], W14.R[1], y2 + W14.R[2], yw, P18[14], P18[29]);
+    } else {
+      let hs22 = Math.atan2(P18[29], -y2);
+      legIK(r7, "L", y2 + P18[13], P18[11] - P18[14], -0.07 - P18[28] - hs22, lk), legIK(r7, "R", y2, -P18[12] - P18[14], 0.07 + P18[28] - hs22, lk);
+    }
+  } else H7.position.x *= 1 - Math.min(1, dt2 * 12);
+  let hy0 = -0.8 * P18[7];
+  r7.head.rotation.y = P18[30] ? clamp(hy0 + P18[30], Math.min(hy0, -1.5), Math.max(hy0, 1.5)) : hy0, r7.head.rotation.x = -0.6 * P18[8];
+  let w2 = r7.weaponR;
+  w2 && r7.gripZ && !r7._stowed && (w2.position.z = r7.gripZ * P18[27]), _iq.copy(H7.quaternion).multiply(T7.quaternion).invert(), _hR.set(P18[1], P18[2] + bob, P18[3]).applyQuaternion(_iq), _dR.set(P18[4], P18[5], P18[6]).normalize().applyQuaternion(_iq);
+  let haft4 = P18[17] === P18[17];
+  if (armIK(r7, "R", _hR, 1, armPole(r7, "R", haft4 ? inline(r7.armR, _hR, _dR) : _pl.copy(POLE_DN).lerp(POLE_UP, P18[25])), haft4 || !r7._blow ? 0 : P18[18] === P18[18] ? r7._blow === 2 ? 2 : 0 : 1), haft4 && (wristSwivel(r7, "R", _hR, _dR, w2?.visible ? r7._wbw : 0, dt2), w2?.visible && (r7._wbw || r7._wbT?.R?.t) && (wristBendSet(r7, "R", _dR, r7._wbw, dt2), wristBendGet(r7, "R", _dR))), r7.fistR > 0 && !haft4 && elbowToward(r7, "R", _dR, r7.fistR), aimHand(r7, "R", _dR, 1, null, true), r7._gw = haft4 ? Math.min(1, (r7._gw || 0) + dt2 * 7) : 0, haft4 && ARM_FWD.on && r7._af?.L > 0 && (r7._gw = Math.max(r7._gw, r7._af.L)), haft4) {
+    let g6 = style === "twohand" ? r7.grip2 ?? P18[17] : P18[17];
+    handToTorso(r7, "R", _gp.set(0, 0, g6), _hL), armIK(r7, "L", _hL, r7._gw, armPole(r7, "L", inline(r7.armL, _hL, _dR))), wristSwivel(r7, "L", _hL, _dR, r7._wbw * r7._gw, dt2), aimHand(r7, "L", _dR, r7._gw, null, true);
+  } else P18[18] === P18[18] ? (_hL.set(P18[18], P18[19] + bob, P18[20]).applyQuaternion(_iq), _dL.set(P18[21], P18[22], P18[23]).normalize().applyQuaternion(_iq), armIK(r7, "L", _hL, 1, void 0, r7._blow === 2 ? 2 : 0), r7.fistL > 0 && elbowToward(r7, "L", _dL, r7.fistL), aimHand(r7, "L", _dL, 1, r7._bowL ? perpAxis(_dL) : null, true)) : ride ? armIK(r7, "L", _hL.set(-0.1, 0.28, 0.36), 1) : (style === "spear" || style === "blade") && shieldArm(r7, P18[24]);
+}
+function perpAxis(t) {
+  if (_ppV.crossVectors(t, _ppZ), _ppV.lengthSq() > 0.04 * t.lengthSq()) return _ppV;
+  let e = t.y / (t.length() || 1);
+  return Math.abs(e) > 0.92 ? _ppV.set(0, 0, 1) : _ppV.set(0, -1, 0);
 }
 const _hR = new THREE.Vector3(), _dR = new THREE.Vector3(), _hL = new THREE.Vector3(), _dL = new THREE.Vector3(), _gp = new THREE.Vector3(), _fwc = {};
+const _ppV = new THREE.Vector3();
+const _ppZ = new THREE.Vector3(0, 0, 1);
 const GUARD = { // idle hand pose (torso space) of the styles without a CARRY: right hand, blade dir, left hand / dir, grip
   twohand: { h: [.06, .3, .32], d: [-.2, .75, .62], g: -.16 },
   dual: { h: [.32, .14, .14], d: [.12, .42, .9], hl: [-.32, .14, .14], dl: [-.12, .42, .9] }, // round 24: blades up and forward, not into the floor
@@ -3830,21 +4272,8 @@ const GUARD = { // idle hand pose (torso space) of the styles without a CARRY: r
 // ~0.25 s (the carries' own rates, and xfMode's crossfade on the block flag).
 const GUARD_IN = 22, G_LOW = { dr: .14, f: .18, b: .16, w: .22 }; // (the crouch: hips down 14 cm, the feet wide, the right one back)
 const GP = (style, o) => ({ style, k: pose(0, { ...G_LOW, ...o }) });
-const GUARD_POSE = {
-  bladeShield: GP('blade', { h: [.36, .8, .02], d: [-.22, .68, .7], y: .45, p: .08, sh: 2, eu: .9 }),
-  bladeFree: GP('blade', { h: [.3, .66, .3], d: [-.66, .66, .35], y: .3, p: .08, g: .38 }),
-  twohand: GP('twohand', { h: [-.04, .76, .28], d: [.9, .28, .33], y: -.2, p: .06, g: -.16 }),
-  polearm: GP('polearm', { h: [.32, .44, .22], d: [-.86, .36, .36], y: .35, p: .08, g: .72 }),
-  scythe: GP('polearm', { h: [.32, .44, .22], d: [-.8, .52, .3], y: .35, p: .08, g: .62 }),
-  spear: GP('spear', { h: [.31, .82, -.04], d: [0, -.14, 1], y: .45, p: .06, sh: 2, eu: 1 }),
-  dual: GP('dual', { h: [.1, .58, .38], d: [-.55, .8, .2], hl: [-.1, .58, .38], dl: [.55, .8, .2], y: 0, p: .1 }),
-  bare: GP('blade', { h: [.07, .76, .28], d: [-.3, .94, .15], hl: [-.07, .72, .3], dl: [.3, .94, .15], y: .15, p: .1 }),
-  dagger: GP('dagger', { h: [.26, .8, .26], d: [-.28, .6, .75], hl: [-.04, .52, .4], dl: [.92, .3, .25], y: .3, p: .1, eu: .8 }),
-  bow: GP('bow', { h: [.08, .7, .36], d: [-.74, .62, .25], hl: [-.2, .9, .4], dl: [-.3, .92, .25], y: .2, p: .08 }),
-  wand: GP('wand', { h: [.26, .9, .18], d: [-.12, .75, .65], hl: [-.18, .62, .5], dl: [0, .55, .83], y: .15, p: .08, eu: .8 }),
-  staff: GP('staff', { h: [.46, .64, .26], d: [-1, .14, .08], y: .2, p: .08, g: .9 }),
-};
-GUARD_POSE.greatbow = GUARD_POSE.bowmelee = GUARD_POSE.bow;
+const GUARD_POSE = { bladeShield: GP("blade", { h: [0.36, 0.8, 0.02], d: [-0.22, 0.68, 0.7], y: 0.45, p: 0.08, sh: 2, eu: 0.9 }), bladeFree: GP("blade", { h: [0.3, 0.66, 0.3], d: [-0.66, 0.66, 0.35], y: 0.3, p: 0.08, g: 0.38 }), twohand: GP("twohand", { h: [-0.04, 0.76, 0.28], d: [0.9, 0.28, 0.33], y: -0.2, p: 0.06, g: -0.16 }), polearm: GP("polearm", { h: [0.32, 0.44, 0.22], d: [-0.86, 0.36, 0.36], y: 0.35, p: 0.08, g: 0.72 }), scythe: GP("polearm", { h: [0.32, 0.44, 0.22], d: [-0.8, 0.52, 0.3], y: 0.35, p: 0.08, g: 0.62 }), spear: GP("spear", { h: [0.31, 0.82, -0.04], d: [0, -0.14, 1], y: 0.45, p: 0.06, sh: 2, eu: 1 }), dual: GP("dual", { h: [0.1, 0.58, 0.38], d: [-0.55, 0.8, 0.2], hl: [-0.1, 0.58, 0.38], dl: [0.55, 0.8, 0.2], y: 0, p: 0.1 }), bare: GP("blade", { h: [0.07, 0.76, 0.28], d: [-0.3, 0.94, 0.15], hl: [-0.07, 0.72, 0.3], dl: [0.3, 0.94, 0.15], y: 0.15, p: 0.1 }), dagger: GP("dagger", { h: [0.26, 0.8, 0.26], d: [-0.28, 0.6, 0.75], hl: [-0.04, 0.52, 0.4], dl: [0.92, 0.3, 0.25], y: 0.3, p: 0.1, eu: 0.8 }), bow: GP("bow", { hl: [-0.08, 0.7, 0.36], dl: [0.74, 0.62, 0.25], h: [0.2, 0.9, 0.4], d: [0.3, 0.92, 0.25], y: -0.2, p: 0.08 }), bowmelee: GP("bow", { h: [0.08, 0.7, 0.36], d: [-0.74, 0.62, 0.25], hl: [-0.2, 0.9, 0.4], dl: [-0.3, 0.92, 0.25], y: 0.2, p: 0.08 }), wand: GP("wand", { h: [0.26, 0.9, 0.18], d: [-0.12, 0.75, 0.65], hl: [-0.18, 0.62, 0.5], dl: [0, 0.55, 0.83], y: 0.15, p: 0.08, eu: 0.8 }), staff: GP("staff", { h: [0.46, 0.64, 0.26], d: [-1, 0.14, 0.08], y: 0.2, p: 0.08, g: 0.9 }) };
+GUARD_POSE.greatbow = GUARD_POSE.bow;
 // the guard this rig takes now (null: none, the older paths go on): by weapon style, a shield on the arm or not
 function guardPose(r, style) {
   if (r.unarmed || r._stowed || (!r.weaponR && !r.sword)) return GUARD_POSE.bare;
@@ -3865,16 +4294,13 @@ function guardTarget(G, st) {
 // BETA ONLINE JOBS (js/online/jobarms.js): the new styles' keyframes are added to these at run time, online only
 // DRAW: a bow style's loose, the fraction of each combo pose's move at which the arrow leaves the string (bowDraw)
 const DRAW = {};
-export const POSES = { KEYS, GUARD, GUARD_POSE, CARRY, DRAW, pose, seq };
+export const POSES = { KEYS, GUARD, GUARD_POSE, CARRY, DRAW, pose, seq, ARCH_KEYS, ARCH_CARRY, BASH_KEYS, MOVE_KEYS, keyHit, keyCut, keyVary };
 export const OFF_MOUNTS = {}; // off hands that are no shield, by model id: { bone, pos, rot } (placeShield)
 // right hand at h (torso space) with the weapon along d; the left hand takes the grip `g` units along the weapon
-function twoHands(r, h, d, g, k) {
-  armIK(r, 'R', h, k); aimHand(r, 'R', d, k);
-  if (g === null || g === undefined) return;
-  // (motion 29.10: along the haft where the right hand holds it now, by the same weight k: aimed at the final line at once,
-  // the off hand turned up to ~170 degrees in one frame as a roll or a blend began)
-  const g0 = r.grip2 ?? g; handToTorso(r, 'R', _gp.set(0, 0, g0), _hL); handToTorso(r, 'R', _gp.set(0, 0, g0 + 1), _dH).sub(_hL);
-  armIK(r, 'L', _hL, k); aimHand(r, 'L', _dH, k);
+function twoHands(r7, h3, d2, g6, k3, n) {
+  if (armIK(r7, "R", h3, k3, armPole(r7, "R")), aimHand(r7, "R", d2, k3), g6 == null) return;
+  let g0 = r7.grip2 ?? g6;
+  handToTorso(r7, "R", _gp.set(0, 0, g0), _hL), handToTorso(r7, "R", _gp.set(0, 0, g0 + 1), _dH).sub(_hL), armIK(r7, "L", _hL, k3, n || armPole(r7, "L")), aimHand(r7, "L", _dH, k3);
 }
 const _dH = new THREE.Vector3();
 function shieldFwd(r, k, lift = 0) { // hoplite carry: shield arm forward across the body
@@ -3883,150 +4309,68 @@ function shieldFwd(r, k, lift = 0) { // hoplite carry: shield arm forward across
 }
 function weaponVisible(r, v) { for (const w of [r.weaponR || r.sword]) if (w) w.visible = v; }
 
-function animateExt(r, dt, st, style, k) {
-  r._ext = true;
-  const atk = on(st.attackT) ? st.attackT : -1, combo = st.combo || 0;
-  const sk = st.skill && on(st.skill.t) ? st.skill : null;
-  const two = style === 'twohand' || style === 'polearm', dual = style === 'dual', spear = style === 'spear';
-  const T = r.torso, kk = k;
-  const hideW = on(st.drink) || (sk && (sk.id === 'prophecy' || sk.id === 'swim'));
-  let armsDone = false, legsDone = false, gripG = null, spun = false, keys = null, G = null;
-  // ---- lower body: riding / sitting ----
-  if (st.ride) {
-    const b = st.rideBob || 0;
-    r.hip.position.y = .9 + Math.sin(b * Math.PI * 4) * .012; r.hip.position.z *= 1 - k; r.hip.rotation.z = 0;
-    legIK(r, 'L', -.56, .14, -.5, k); legIK(r, 'R', -.56, .14, .5, k);
-    T.rotation.x += (.1 + Math.sin(b * Math.PI * 2) * .05 - T.rotation.x) * k;
-    legsDone = true;
-  } else if (st.sit) {
-    r.hip.position.y = .47; r.hip.position.z += (-.12 - r.hip.position.z) * k; r.hip.rotation.z = 0;
-    const y = FOOT_Y - (.47 - .02);
-    legIK(r, 'L', y, .44, -.08, k); legIK(r, 'R', y, .4, .1, k);
-    T.rotation.x += (-.04 - T.rotation.x) * k;
-    legsDone = true;
-  } else r.hip.position.z *= 1 - k;
-  r.hip.position.x *= 1 - k; // (combat81: BODY_SWING's weight shift; applyPose sets it again when it poses the legs)
-  if (r.body.position.y > 0 && !(on(st.roll))) r.body.position.y *= 1 - k;
-
-  // ---- actions (highest priority first) ----
-  if (sk) {
-    skillPose(r, sk.id, sk.t, style, legsDone || !!sk.walk, sk.v || 0); // round 31: walking through a skill, her legs keep the walk (sk.walk, entities.js)
-    armsDone = true; legsDone = true;
-  } else if (st.drag) { // hauling something heavy on a rope over her right shoulder (giants.js): both fists at the shoulder, leaning into it
-    const s = Math.sin(r.phase * 2) * .035 * (st.moving ? 1 : .3);
-    T.rotation.x += ((st.moving ? .4 : .18) + s - T.rotation.x) * k; T.rotation.y += (-.16 - T.rotation.y) * k;
-    r.head.rotation.x += (-.28 - r.head.rotation.x) * k;
-    armIK(r, 'R', _hR.set(.17, .66 + s, .12), 1); armIK(r, 'L', _hL.set(.03, .5 + s, .2), 1);
-    armsDone = true;
-  } else if (on(st.drink)) {
-    const t = st.drink, w = win(t, 0, .22, .82, 1);
-    if (!r.flask) r.flask = makeFlask(r.handR);
-    r.flask.visible = t < .97; weaponVisible(r, false); r._drinkHid = true;
-    if (st.drinkColor && r.flask.userData.liquid) r.flask.userData.liquid.material = mat(st.drinkColor);
-    const tilt = win(t, .3, .45, .78, .9), flo = win(t, .8, .88, .96, 1);
-    r.flask.scale.setScalar(1.5); // big enough to read from the game camera
-    if (r.flask.userData.cork) r.flask.userData.cork.visible = t < .34; // uncorked just before the first gulp
-    r.head.rotation.x = -.62 * tilt;
-    r.torso.rotation.x += (-.28 * tilt + .12 * flo - r.torso.rotation.x) * Math.min(1, k * 3); // lean back to drain it, then straighten with a flourish
-    if (!st.ride && !st.sit) r.hip.position.y -= .05 * tilt;
-    armIK(r, 'R', _hR.set(.24 - .2 * w, .28 + .5 * w + .05 * tilt, .2 + .1 * w), 1);
-    aimHand(r, 'R', _dR.set(-.35 * w, .3 + .55 * tilt, 1 - 1.6 * w * tilt).normalize(), 1);
-    if (!dual && !legsDone && !st.ride) { r.armL.rotation.x += (-.15 - r.armL.rotation.x) * k; r.elbowL.rotation.x += (-.3 - r.elbowL.rotation.x) * k; }
-    if (st.ride) armIK(r, 'L', _hL.set(-.1, .28, .36), k);
-    armsDone = true;
-  } else if (on(st.cheer)) {
-    const t = st.cheer, w = win(t, 0, .16, .82, 1), hop = st.ride || st.sit ? 0 : Math.sin(Math.PI * clamp(t / .32, 0, 1));
-    if (!legsDone) { r.body.position.y = hop * .22; stance(r, -.02 * w, .08, .08, 1, .1, hop * .12); legsDone = true; }
-    const pump = Math.sin(t * Math.PI * 6) * .05 * w;
-    if (two) twoHands(r, _hR.set(.08, .55 + .55 * w + pump, .1 + .05 * (1 - w)), _dR.set(0, 1, .15), style === 'polearm' ? .3 : -.16, 1);
-    else {
-      armIK(r, 'R', _hR.set(.32 + .02 * (1 - w), .22 + .9 * w + pump, .05 + .12 * (1 - w)), 1, _a.set(1, -.2, -.3)); aimHand(r, 'R', _dR.set(.12, 1, .1), 1);
-      if (dual) { armIK(r, 'L', _hL.set(-.32, .22 + .9 * w - pump, .05), 1, _a.set(-1, -.2, -.3)); aimHand(r, 'L', _dL.set(-.12, 1, .1), 1); }
-      else armIK(r, 'L', _hL.set(-.38, .3 + .45 * w + pump * 2, .12), 1);
-    }
-    r.head.rotation.x = -.25 * w;
-    armsDone = true;
-  } else if (atk >= 0 && (keys = st.ride ? style === 'blade' ? null : KEYS[style]?.[combo % KEYS[style].length] : st.move ? MOVE_KEYS[st.move] : KEYS[style]?.[combo % KEYS[style].length])) {
-    // every style's steps (blade on horseback keeps the old cut): the live pose takes over from wherever the last move
-    // left her by the first 20% of the move, then follows the keys exactly (Roy 29.10: per second, not per frame, and gentler
-    // in its first frames: 35% of the way in the first frame moved a hoplite's hand ~120 degrees)
-    // Roy 06.11: walking through a blow (entities.js), only the upper body strikes: the legs keep the walk (no planted stance, no
-    // footwork), as the guard and a skill on the move do
-    const walk = !!st.moving && !st.ride && !legsDone;
-    const E = keys[keys.length - 1], fw = !walk && st.feet && !st.ride && st.move !== 'spin' ? (_fwc.F = st.feet, _fwc.E = E, _fwc.atk = atk, _fwc) : null; // the spin turns on its own feet
-    r._blow = keys === D_FIN ? 2 : 1; // (a blow's arms: armIK leans an elbow out where its plane is undefined; a pair's only in the overhead finisher)
-    // swing73 (SWING_SHAPE): a one-hit melee move's keys are read through the warp (the hit frame stays), its follow-through sweeps on
-    const shp = SWING_SHAPE.on && !st.ride && !DRAMA_ARMS.has(style), hit = st.feet?.hit, ta = shp && st.feet?.n === 1 ? swingWarp(atk, hit) : atk;
-    const sw = shp && st.feet?.n === 1 && st.move !== 'spin' ? sweepDir(keys, Math.max(.15, hit || .4)) : 0; // (a many-hit move and the polearm's spin keep their own arcs: tests/motion.mjs caps)
-    const bsDef = st.ride ? null : attackDef(style, st.move, combo % (KEYS[style]?.length || 1)); // combat81: the move's damage events (BODY_SWING)
-    applyPose(r, chase(r, bodySwing(r, drama(sampleKeys(keys, ta), E, ta, hit, style, st.ride ? '' : st.move || style + (combo % (KEYS[style]?.length || 1)), sw), keys, ta, style, bsDef, st, walk), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone && !walk, dt, st.ride, 0, fw);
-    r._blow = 0;
-    armsDone = spun = true; if (!walk) legsDone = true;
-  } else if (st.block && !st.ride && !st.sit && (G = guardPose(r, style))) {
-    // Roy 31.10: the guard, a keyed pose of its own for every weapon (GUARD_POSE): eased in over ~0.12 s, a recoil laid over
-    // it when a blow is taken on it (st.guardHit); walking, the legs keep the stride and only the upper body guards
-    const legs = !legsDone && !st.moving && !on(st.roll);
-    applyPose(r, chase(r, guardTarget(G, st), 1 - Math.exp(-dt * GUARD_IN)), G.style, legs, dt, false, 0);
-    if (legs) legsDone = true;
-    armsDone = true;
-  } else if (atk >= 0) {
-    // blade style keeps the original cut; riding keeps the left hand on the reins
-    if (st.ride) armIK(r, 'L', _hL.set(-.1, .28, .36), k);
-    armsDone = true;
-  }
-  if (r._drinkHid && !hideW) { weaponVisible(r, true); r._drinkHid = false; if (r.flask) r.flask.visible = false; }
-
-  // ---- idle arms ----
-  if (!armsDone) {
-    if (st.ride) {
-      if (two && style === 'polearm') twoHands(r, _hR.set(.2, .28, .2), _dR.set(-.05, .45, .9), null, k);
-      else if (two) twoHands(r, _hR.set(.22, .3, .3), _dR.set(.1, .9, .3), null, k);
-      else if (!dual && !two && !(r.weaponR || r.sword)) armIK(r, 'R', _hR.set(.1, .28, .36), k);
-      else if (dual) { armIK(r, 'R', _hR.set(.16, .26, .34), k); aimHand(r, 'R', _dR.set(.3, -.3, .9), k); }
-      else { armIK(r, 'R', _hR.set(.12, .28, .36), k); r.handR.rotation.x += (.9 - r.handR.rotation.x) * k; }
-      if (!dual) armIK(r, 'L', _hL.set(-.1, .28, .36), k);
-      else { armIK(r, 'L', _hL.set(-.16, .26, .34), k); aimHand(r, 'L', _dL.set(-.3, -.3, .9), k); }
-      armsDone = true;
-    } else if (st.sit && !st.talk) {
-      armIK(r, 'L', _hL.set(-.18, .05, .28), k); armIK(r, 'R', _hR.set(.18, .05, .28), k);
-      armsDone = true;
-    } else if (CARRY[style]) { // the spears: guard, march, run and block carries, eased into one another
-      const C = r.reap ? CARRY.scythe : CARRY[style], mv = st.moving, legs = !legsDone && !mv && !on(st.roll);
-      const bob = mv ? Math.sin(r.phase * 2) * .02 : Math.sin(r.phase * .6) * .008;
-      applyPose(r, chase(r, st.block ? C.block : mv && st.run ? C.run : mv ? C.walk : C.rest, Math.min(1, k * (st.block ? 2 : 1))), style, legs, dt, false, bob);
-      if (legs) legsDone = true;
-      armsDone = true;
+function animateExt(r7, dt2, st6, style, k3) {
+  r7._ext = true;
+  let atk2 = on(st6.attackT) ? st6.attackT : -1, combo = st6.combo || 0, sk = st6.skill && on(st6.skill.t) ? st6.skill : null, two = style === "twohand" || style === "polearm", dual = style === "dual", spear2 = style === "spear", T7 = r7.torso, kk = k3, hideW = on(st6.drink) || sk && (sk.id === "prophecy" || sk.id === "swim"), armsDone = false, legsDone = false, gripG = null, spun = false, keys3 = null, G11 = null;
+  if (st6.ride) {
+    let b3 = st6.rideBob || 0;
+    r7.hip.position.y = 0.9 + Math.sin(b3 * Math.PI * 4) * 0.012, r7.hip.position.z *= 1 - k3, r7.hip.rotation.z = 0, legIK(r7, "L", -0.56, 0.14, -0.5, k3), legIK(r7, "R", -0.56, 0.14, 0.5, k3), T7.rotation.x += (0.1 + Math.sin(b3 * Math.PI * 2) * 0.05 - T7.rotation.x) * k3, legsDone = true;
+  } else if (st6.sit) {
+    r7.hip.position.y = 0.47, r7.hip.position.z += (-0.12 - r7.hip.position.z) * k3, r7.hip.rotation.z = 0;
+    let y2 = FOOT_Y - (0.47 - 0.02);
+    legIK(r7, "L", y2, 0.44, -0.08, k3), legIK(r7, "R", y2, 0.4, 0.1, k3), T7.rotation.x += (-0.04 - T7.rotation.x) * k3, legsDone = true;
+  } else r7.hip.position.z *= 1 - k3;
+  if (r7.hip.position.x *= 1 - k3, r7.body.position.y > 0 && !on(st6.roll) && (r7.body.position.y *= 1 - k3), sk) skillPose(r7, sk.id, sk.t, style, legsDone || !!sk.walk, sk.v || 0), armsDone = true, legsDone = true;
+  else if (st6.drag) {
+    let s2 = Math.sin(r7.phase * 2) * 0.035 * (st6.moving ? 1 : 0.3);
+    T7.rotation.x += ((st6.moving ? 0.4 : 0.18) + s2 - T7.rotation.x) * k3, T7.rotation.y += (-0.16 - T7.rotation.y) * k3, r7.head.rotation.x += (-0.28 - r7.head.rotation.x) * k3, armIK(r7, "R", _hR.set(0.17, 0.66 + s2, 0.12), 1), armIK(r7, "L", _hL.set(0.03, 0.5 + s2, 0.2), 1), armsDone = true;
+  } else if (on(st6.drink)) {
+    let t6 = st6.drink, w2 = win(t6, 0, 0.22, 0.82, 1);
+    r7.flask || (r7.flask = makeFlask(r7.handR)), r7.flask.visible = t6 < 0.97, weaponVisible(r7, false), r7._drinkHid = true, st6.drinkColor && r7.flask.userData.liquid && (r7.flask.userData.liquid.material = mat(st6.drinkColor));
+    let tilt = win(t6, 0.3, 0.45, 0.78, 0.9), flo = win(t6, 0.8, 0.88, 0.96, 1);
+    r7.flask.scale.setScalar(1.5), r7.flask.userData.cork && (r7.flask.userData.cork.visible = t6 < 0.34), r7.head.rotation.x = -0.62 * tilt, r7.torso.rotation.x += (-0.28 * tilt + 0.12 * flo - r7.torso.rotation.x) * Math.min(1, k3 * 3), !st6.ride && !st6.sit && (r7.hip.position.y -= 0.05 * tilt), armIK(r7, "R", _hR.set(0.24 - 0.2 * w2, 0.28 + 0.5 * w2 + 0.05 * tilt, 0.2 + 0.1 * w2), 1), aimHand(r7, "R", _dR.set(-0.35 * w2, 0.3 + 0.55 * tilt, 1 - 1.6 * w2 * tilt).normalize(), 1), !dual && !legsDone && !st6.ride && (r7.armL.rotation.x += (-0.15 - r7.armL.rotation.x) * k3, r7.elbowL.rotation.x += (-0.3 - r7.elbowL.rotation.x) * k3), st6.ride && armIK(r7, "L", _hL.set(-0.1, 0.28, 0.36), k3), armsDone = true;
+  } else if (on(st6.cheer)) {
+    let t6 = st6.cheer, w2 = win(t6, 0, 0.16, 0.82, 1), hop2 = st6.ride || st6.sit ? 0 : Math.sin(Math.PI * clamp(t6 / 0.32, 0, 1));
+    legsDone || (r7.body.position.y = hop2 * 0.22, stance(r7, -0.02 * w2, 0.08, 0.08, 1, 0.1, hop2 * 0.12), legsDone = true);
+    let pump = Math.sin(t6 * Math.PI * 6) * 0.05 * w2;
+    two ? twoHands(r7, _hR.set(0.08, 0.55 + 0.55 * w2 + pump, 0.1 + 0.05 * (1 - w2)), _dR.set(0, 1, 0.15), style === "polearm" ? 0.3 : -0.16, 1) : (armIK(r7, "R", _hR.set(0.32 + 0.02 * (1 - w2), 0.22 + 0.9 * w2 + pump, 0.05 + 0.12 * (1 - w2)), 1, _a.set(1, -0.2, -0.3)), aimHand(r7, "R", _dR.set(0.12, 1, 0.1), 1), dual ? (armIK(r7, "L", _hL.set(-0.32, 0.22 + 0.9 * w2 - pump, 0.05), 1, _a.set(-1, -0.2, -0.3)), aimHand(r7, "L", _dL.set(-0.12, 1, 0.1), 1)) : armIK(r7, "L", _hL.set(-0.38, 0.3 + 0.45 * w2 + pump * 2, 0.12), 1)), r7.head.rotation.x = -0.25 * w2, armsDone = true;
+  } else if (atk2 >= 0 && (keys3 = attackKeys(r7, st6, style, combo))) {
+    let walk2 = !!st6.moving && !st6.ride && !legsDone, E2 = keys3[keys3.length - 1], fw = !walk2 && st6.feet && !st6.ride ? (_fwc.F = st6.feet, _fwc.E = E2, _fwc.atk = atk2, _fwc) : null;
+    r7._blow = keys3.both ? 2 : 1;
+    let shp = SWING_SHAPE.on && !st6.ride && !DRAMA_ARMS.has(style), hit5 = st6.feet?.hit, ta3 = shp && st6.feet?.n === 1 ? swingWarp(atk2, hit5) : atk2, sw = shp && st6.feet?.n === 1 ? sweepDir(keys3, Math.max(0.15, hit5 || 0.4)) : 0, bsDef = st6.ride ? null : attackDef(style, st6.move, combo % (KEYS[style]?.length || 1)), S = r7._wbc ||= { keys: null, t: 0, fn: -9, w0: 0, w: 0 };
+    (S.keys !== keys3 || atk2 < S.t - 0.02) && (S.keys = keys3, S.w0 = style === "polearm" && !st6.ride && r7._fn - S.fn <= 2 && keys3.carry ? S.w : 0), S.t = atk2, S.fn = r7._fn, r7._wbw = S.w = st6.ride || DRAMA_ARMS.has(style) ? 0 : Math.max(S.w0, smooth(atk2 / WRIST.fadeIn)) * smooth((1 - atk2) / WRIST.fade), applyPose(r7, chase(r7, bodySwing(r7, drama(sampleKeys(keys3, ta3), E2, ta3, hit5, style, st6.ride ? "" : st6.move || style + combo % (KEYS[style]?.length || 1), sw), keys3, ta3, style, bsDef, st6, walk2), Math.max(1 - Math.exp(-dt2 * (10 + 300 * atk2)), smooth(atk2 / 0.2))), style, !legsDone && !walk2, dt2, st6.ride, 0, fw), r7._blow = 0, r7._wbg = r7._wbw, r7._wbw = 0, armsDone = spun = true, walk2 || (legsDone = true);
+  } else if (st6.block && !st6.ride && !st6.sit && (G11 = guardPose(r7, style))) {
+    let legs = !legsDone && !st6.moving && !on(st6.roll);
+    applyPose(r7, chase(r7, guardTarget(G11, st6), 1 - Math.exp(-dt2 * GUARD_IN)), G11.style, legs, dt2, false, 0), legs && (legsDone = true), armsDone = true;
+  } else atk2 >= 0 && (st6.ride && armIK(r7, "L", _hL.set(-0.1, 0.28, 0.36), k3), armsDone = true);
+  if (r7._drinkHid && !hideW && (weaponVisible(r7, true), r7._drinkHid = false, r7.flask && (r7.flask.visible = false)), !armsDone) {
+    if (st6.ride) two && style === "polearm" ? twoHands(r7, _hR.set(0.2, 0.28, 0.2), _dR.set(-0.05, 0.45, 0.9), null, k3) : two ? twoHands(r7, _hR.set(0.22, 0.3, 0.3), _dR.set(0.1, 0.9, 0.3), null, k3) : !dual && !two && !(r7.weaponR || r7.sword) ? armIK(r7, "R", _hR.set(0.1, 0.28, 0.36), k3) : dual ? (armIK(r7, "R", _hR.set(0.16, 0.26, 0.34), k3), aimHand(r7, "R", _dR.set(0.3, -0.3, 0.9), k3)) : (armIK(r7, "R", _hR.set(0.12, 0.28, 0.36), k3), r7.handR.rotation.x += (0.9 - r7.handR.rotation.x) * k3), dual ? (armIK(r7, "L", _hL.set(-0.16, 0.26, 0.34), k3), aimHand(r7, "L", _dL.set(-0.3, -0.3, 0.9), k3)) : armIK(r7, "L", _hL.set(-0.1, 0.28, 0.36), k3), armsDone = true;
+    else if (st6.sit && !st6.talk) armIK(r7, "L", _hL.set(-0.18, 0.05, 0.28), k3), armIK(r7, "R", _hR.set(0.18, 0.05, 0.28), k3), armsDone = true;
+    else if (CARRY[style]) {
+      let C10 = r7.reap ? CARRY.scythe : r7.geo && ARCH_CARRY[r7.geo]?.[style] || CARRY[style], mv2 = st6.moving, legs = !legsDone && !mv2 && !on(st6.roll), bob = mv2 ? Math.sin(r7.phase * 2) * 0.02 : Math.sin(r7.phase * 0.6) * 8e-3;
+      applyPose(r7, chase(r7, st6.block ? C10.block : mv2 && st6.run ? C10.run : mv2 ? C10.walk : C10.rest, Math.min(1, k3 * (st6.block ? 2 : 1))), style, legs, dt2, false, bob), legs && (legsDone = true), armsDone = true;
     } else if (two || dual) {
-      const G = GUARD[style], bob = st.moving ? Math.sin(r.phase * 2) * .02 : Math.sin(r.phase * .6) * .01;
-      const mv = st.moving && G.hm; _hR.fromArray(mv ? G.hm : G.h); _hR.y += bob; _dR.fromArray(mv ? G.dm : G.d);
-      if (dual) { armIK(r, 'R', _hR, k); aimHand(r, 'R', _dR, k); armIK(r, 'L', _hL.fromArray(G.hl).setY(G.hl[1] + bob), k); aimHand(r, 'L', _dL.fromArray(G.dl), k); }
-      else twoHands(r, _hR, _dR, mv ? G.gm : G.g, k);
-      if (!st.moving) { T.rotation.y += (.15 - T.rotation.y) * k; if (!legsDone) { stance(r, .03, .12, .12, k); legsDone = true; } }
-      armsDone = true;
+      let G12 = GUARD[style], bob = st6.moving ? Math.sin(r7.phase * 2) * 0.02 : Math.sin(r7.phase * 0.6) * 0.01, mv2 = st6.moving && G12.hm;
+      _hR.fromArray(mv2 ? G12.hm : G12.h), _hR.y += bob, _dR.fromArray(mv2 ? G12.dm : G12.d), dual ? (armIK(r7, "R", _hR, k3), aimHand(r7, "R", _dR, k3), armIK(r7, "L", _hL.fromArray(G12.hl).setY(G12.hl[1] + bob), k3), aimHand(r7, "L", _dL.fromArray(G12.dl), k3)) : (ARM_FWD.on && ((r7._af ||= { L: 0, R: 0 }).L = 1), twoHands(r7, _hR, _dR, mv2 ? G12.gm : G12.g, k3, ARM_FWD.on ? ARM_FWD.pole : void 0)), st6.moving || (T7.rotation.y += (0.15 - T7.rotation.y) * k3, legsDone || (stance(r7, 0.03, 0.12, 0.12, k3), legsDone = true)), armsDone = true;
     }
   }
-  // ---- props held with both hands (map, tablet, apple...) ----
-  if (r.holds && !armsDone && !st.block) {
-    r.root.updateMatrixWorld(true);
-    for (const h of r.holds) {
-      if (!h.obj || !h.obj.visible || (h.obj.parent && !h.obj.parent.visible)) continue;
-      const p = T.worldToLocal(h.obj.getWorldPosition(_w));
-      armIK(r, h.side, p, 1, h.pole);
-      if (h.dir) aimHand(r, h.side, _a.fromArray(h.dir), 1);
+  if (r7.holds && !armsDone && !st6.block) {
+    r7.root.updateMatrixWorld(true);
+    for (let h3 of r7.holds) {
+      if (!h3.obj || !h3.obj.visible || h3.obj.parent && !h3.obj.parent.visible) continue;
+      let p2 = T7.worldToLocal(h3.obj.getWorldPosition(_w));
+      armIK(r7, h3.side, p2, 1, h3.pole), h3.dir && aimHand(r7, h3.side, _a.fromArray(h3.dir), 1);
     }
   }
   if (!legsDone) {
-    // relax the knees the stance poses may have bent (walk cycle keeps them straight, as before)
-    for (const K of [r.kneeL, r.kneeR]) K.rotation.x *= 1 - k;
-    r.legL.rotation.z *= 1 - k; r.legR.rotation.z *= 1 - k;
+    for (let K10 of [r7.kneeL, r7.kneeR]) K10.rotation.x *= 1 - k3;
+    r7.legL.rotation.z *= 1 - k3, r7.legR.rotation.z *= 1 - k3;
   }
-  if (!armsDone && !r.holds) {
-    for (const E of [r.elbowL, r.elbowR]) { E.rotation.x *= 1 - k; E.rotation.y *= 1 - k; E.rotation.z *= 1 - k; }
-    r.armL.rotation.y *= 1 - k; r.armR.rotation.y *= 1 - k;
-    r.handL.rotation.x *= 1 - k; r.handL.rotation.y *= 1 - k; r.handL.rotation.z *= 1 - k;
-    r.handR.rotation.y *= 1 - k; r.handR.rotation.z *= 1 - k;
+  if (!armsDone && !r7.holds) {
+    for (let E2 of [r7.elbowL, r7.elbowR]) E2.rotation.x *= 1 - k3, E2.rotation.y *= 1 - k3, E2.rotation.z *= 1 - k3;
+    r7.armL.rotation.y *= 1 - k3, r7.armR.rotation.y *= 1 - k3, r7.handL.rotation.x *= 1 - k3, r7.handL.rotation.y *= 1 - k3, r7.handL.rotation.z *= 1 - k3, r7.handR.rotation.y *= 1 - k3, r7.handR.rotation.z *= 1 - k3;
   }
-  if (!sk && !spun) r.body.rotation.y = wrap(r.body.rotation.y) * (1 - kk);
+  !sk && !spun && (r7.body.rotation.y = wrap(r7.body.rotation.y) * (1 - kk));
 }
 
 function relaxExt(r, k) {
@@ -4111,6 +4455,7 @@ function bowState(r, st) {
 // with the charged shot's pose 3 and its length). How far down she is, 0 standing .. 1 on one knee: the charge takes her
 // down within its first ~.25 s; through the charged shot she stays down and rises over its last ~.3 s.
 export const KNEEL = { hip: .53, down: .22, rise: .3 };
+const _knV = new THREE.Vector3();
 export function kneelWeight(r, st) {
   if (!r._bowS || r._stowed || st.ride || st.sit || on(st.roll)) return 0;
   const sk = st.skill;
@@ -4129,334 +4474,184 @@ function kneelShot(r, st) {
   legIK(r, 'L', y, .36 - hz, -.12, w); // (front: the foot flat on the floor ahead)
   legIK(r, 'R', y - .02, -.33 - hz, .08, w); // (back: knee down, the foot behind it at the knee's height)
 }
-function bowDraw(r, dt, st, bare) {
-  const B = r._bowS, S = bowState(r, st), w = S && !bare && !r._stowed && r.weaponR?.visible !== false ? S[0] : 0;
-  if (w <= .001) { if (r._bowP || r._bowN) { B.lay(); r._bowP = 0; r._bowN = false; } return; }
-  const [, pt, nocked] = S, H = r.hip, T = r.torso;
-  // pull: eased toward where it is going (a charge picks up from the basic draw it came out of), let go at once
-  r._bowP = pt <= 0 ? 0 : (r._bowP || 0) + (pt - (r._bowP || 0)) * Math.min(1, dt * 14);
-  _bwq.copy(H.quaternion).multiply(T.quaternion).invert(); // body frame -> torso space
-  const F = _bwf.set(0, 0, 1).applyQuaternion(_bwq), U = _bwu.set(0, 1, 0).applyQuaternion(_bwq);
-  U.addScaledVector(F, -U.dot(F)).normalize().applyAxisAngle(F, .24); // upright, canted: the top limb toward her draw side
-  // the anchor: her left cheek by the corner of the mouth (head space), in torso space
-  r.head.updateMatrix(); const A = _bwc.set(-.07, .05, .15).applyMatrix4(r.head.matrix);
-  // the bow hand out along the line of the shot, the arrow's line through the anchor (the nock sits nz up the bow from the grip)
-  const D = .5 + .04 * Math.min(1, r._bowP), G = _bwg.copy(A).addScaledVector(F, D).addScaledVector(U, -B.nz);
-  armIK(r, 'R', G, w); aimHand(r, 'R', U, w, _bwn.crossVectors(U, F));
-  const full = -(D - .02), x = B.rest + (full - B.rest) * Math.min(1, r._bowP) - Math.max(0, r._bowP - 1) * .3;
-  const hold = nocked || r._bowP > 0;
-  B.lay(hold ? x : B.rest, nocked && w > .4);
-  r._bowN = nocked;
-  // the draw hand on the string's nocking point; once loosed it flies on back past her cheek and drops away (w)
-  if (hold) handToTorso(r, 'R', _bwn.set(x - .03, 0, B.nz), _bwg);
-  else _bwg.copy(A).addScaledVector(F, -.12).addScaledVector(U, -.02).add(_bwn.set(-.05, 0, 0).applyQuaternion(_bwq));
-  armIK(r, 'L', _bwg, w); aimHand(r, 'L', F, w);
+function bowDraw(r7, dt2, st6, bare2) {
+  let B11 = r7._bowS, S18 = bowState(r7, st6), w2 = S18 && !bare2 && !r7._stowed && r7.weaponR?.visible !== false ? S18[0] : 0;
+  if (w2 <= 1e-3) {
+    (r7._bowP || r7._bowN) && (B11.lay(), r7._bowP = 0, r7._bowN = false);
+    return;
+  }
+  let [, pt3, nocked] = S18, H7 = r7.hip, T7 = r7.torso, f = r7._bowL ? "L" : "R", d = r7._bowL ? "R" : "L", u = r7._bowL ? -1 : 1;
+  r7._bowP = pt3 <= 0 ? 0 : (r7._bowP || 0) + (pt3 - (r7._bowP || 0)) * Math.min(1, dt2 * 14), _bwq.copy(r7.body.quaternion).multiply(H7.quaternion).multiply(T7.quaternion).invert();
+  let F3 = _bwf.set(0, 0, 1).applyQuaternion(_bwq), U4 = _bwu.set(0, 1, 0).applyQuaternion(_bwq);
+  U4.addScaledVector(F3, -U4.dot(F3)).normalize().applyAxisAngle(F3, 0.24 * u), r7.head.updateMatrix();
+  let A9 = _bwc.set(-0.07 * u, 0.05, 0.15).applyMatrix4(r7.head.matrix), D4 = 0.62 + 0.04 * Math.min(1, r7._bowP), G11 = _bwg.copy(A9).addScaledVector(F3, D4).addScaledVector(U4, -B11.nz);
+  armIK(r7, f, G11, w2), aimHand(r7, f, U4, w2, _bwn.crossVectors(U4, F3));
+  let full4 = -(D4 - 0.02), x2 = B11.rest + (full4 - B11.rest) * Math.min(1, r7._bowP) - Math.max(0, r7._bowP - 1) * 0.3, hold3 = nocked || r7._bowP > 0;
+  B11.lay(hold3 ? x2 : B11.rest, nocked && w2 > 0.4), r7._bowN = nocked, hold3 ? handToTorso(r7, f, _bwn.set(x2 - 0.03, 0, B11.nz), _bwg) : _bwg.copy(A9).addScaledVector(F3, -0.12).addScaledVector(U4, -0.02).add(_bwn.set(-0.05 * u, 0, 0).applyQuaternion(_bwq)), armIK(r7, d, _bwg, w2, r7._bowL ? _knV.copy(F3).negate().addScaledVector(U4, 0.35).add(_bwn.set(0.25, 0, 0)) : void 0), r7._bowL ? aimHand(r7, d, U4, w2, F3) : aimHand(r7, d, F3, w2);
 }
-function skillPose(r, id, t, style, seated, v = 0) {
-  const T = r.torso, two = style === 'twohand' || style === 'polearm', dual = style === 'dual';
-  const legs = !seated;
-  switch (id) {
-    case 'swim': { // front crawl: arms windmill, legs flutter, head up out of the water
-      const a = t * Math.PI * 2, s1 = Math.sin(a);
-      r.head.rotation.x = -1.05; T.rotation.x = 0; T.rotation.y = s1 * .18;
-      r.armR.rotation.set(-1.55 + s1 * 1.5, 0, .35); r.elbowR.rotation.set(-.35 - Math.max(0, s1) * .5, 0, 0);
-      r.armL.rotation.set(-1.55 - s1 * 1.5, 0, -.35); r.elbowL.rotation.set(-.35 - Math.max(0, -s1) * .5, 0, 0);
-      if (legs) { r.hip.position.y = .9; r.legL.rotation.set(Math.sin(a * 3) * .3, 0, 0); r.legR.rotation.set(-Math.sin(a * 3) * .3, 0, 0); if (r.kneeL) { r.kneeL.rotation.set(.25, 0, 0); r.kneeR.rotation.set(.25, 0, 0); } }
+function skillPose(r7, id2, t6, style, seated, v5 = 0) {
+  let T7 = r7.torso, two = style === "twohand" || style === "polearm", dual = style === "dual", legs = !seated;
+  switch (id2) {
+    case "swim": {
+      let a3 = t6 * Math.PI * 2, s1 = Math.sin(a3);
+      r7.head.rotation.x = -1.05, T7.rotation.x = 0, T7.rotation.y = s1 * 0.18, r7.armR.rotation.set(-1.55 + s1 * 1.5, 0, 0.35), r7.elbowR.rotation.set(-0.35 - Math.max(0, s1) * 0.5, 0, 0), r7.armL.rotation.set(-1.55 - s1 * 1.5, 0, -0.35), r7.elbowL.rotation.set(-0.35 - Math.max(0, -s1) * 0.5, 0, 0), legs && (r7.hip.position.y = 0.9, r7.legL.rotation.set(Math.sin(a3 * 3) * 0.3, 0, 0), r7.legR.rotation.set(-Math.sin(a3 * 3) * 0.3, 0, 0), r7.kneeL && (r7.kneeL.rotation.set(0.25, 0, 0), r7.kneeR.rotation.set(0.25, 0, 0)));
       break;
     }
-    case 'chargeHold': { // weapon drawn back over the shoulder, weight low, shaking with power when full
-      if (r._bowS && !r._stowed) { // a bow (Roy 05.11): side-on at the foe, sinking into her knees as the draw builds (bowDraw: the arms and string)
-        const j = t >= 1 ? Math.sin(performance.now() * .05) * .012 : 0;
-        r.hip.rotation.y = -1.05 * HIPY; T.rotation.set(.06 + .08 * t, -1.05 * (1 - HIPY) + j, 0);
-        r.head.rotation.y = .84; r.head.rotation.x = -.05 - .06 * t;
-        if (legs) stance(r, .1 + .16 * t, .3, .28, 1, .12 + .06 * t);
+    case "chargeHold": {
+      if (r7._bowS && !r7._stowed) {
+        let j3 = t6 >= 1 ? Math.sin(performance.now() * 0.05) * 0.012 : 0, u = r7._bowL ? -1 : 1;
+        r7.hip.rotation.y = -1.05 * HIPY * u, T7.rotation.set(0.06 + 0.08 * t6, -1.05 * (1 - HIPY) * u + j3, 0), r7.head.rotation.y = 0.84 * u, r7.head.rotation.x = -0.05 - 0.06 * t6, legs && stance(r7, 0.1 + 0.16 * t6, 0.3, 0.28, 1, 0.12 + 0.06 * t6);
         break;
       }
-      const w = Math.min(1, .35 + t * 2), j = t >= 1 ? Math.sin(performance.now() * .06) * .03 : 0;
-      T.rotation.x = -.22 * w; T.rotation.y = .55 * w + j;
-      if (legs) stance(r, .2 * w, .32 * w, .25 * w, 1, .12);
-      _dR.set(0, .55, -.85).normalize();
-      if (two) twoHands(r, _hR.set(.08, .9 + j, -.02), _dR, style === 'polearm' ? .3 : -.16, 1);
-      else {
-        armIK(r, 'R', _hR.set(.24, .92 + j, -.06), 1); aimHand(r, 'R', _dR, 1);
-        if (dual) { armIK(r, 'L', _hL.set(-.24, .92 - j, -.06), 1); aimHand(r, 'L', _dL.set(0, .55, -.85).normalize(), 1); }
-        else { r.armL.rotation.set(-.9 * w, 0, -.45 * w); r.elbowL.rotation.set(-.7 * w, 0, 0); }
+      let w2 = Math.min(1, 0.35 + t6 * 2), j2 = t6 >= 1 ? Math.sin(performance.now() * 0.06) * 0.03 : 0;
+      T7.rotation.x = -0.22 * w2, T7.rotation.y = 0.55 * w2 + j2, legs && stance(r7, 0.2 * w2, 0.32 * w2, 0.25 * w2, 1, 0.12), _dR.set(0, 0.55, -0.85).normalize(), two ? twoHands(r7, _hR.set(0.08, 0.9 + j2, -0.02), _dR, style === "polearm" ? 0.3 : -0.16, 1) : (armIK(r7, "R", _hR.set(0.24, 0.92 + j2, -0.06), 1), aimHand(r7, "R", _dR, 1), dual ? (armIK(r7, "L", _hL.set(-0.24, 0.92 - j2, -0.06), 1), aimHand(r7, "L", _dL.set(0, 0.55, -0.85).normalize(), 1)) : (r7.armL.rotation.set(-0.9 * w2, 0, -0.45 * w2), r7.elbowL.rotation.set(-0.7 * w2, 0, 0)));
+      break;
+    }
+    case "bowshot": {
+      let up3 = win(t6, 0, 0.14, 0.82, 1), drawn2 = smooth(clamp((t6 - 0.12) / 0.26, 0, 1)), loose = smooth(clamp((t6 - 0.46) / 0.1, 0, 1)), u = r7._bowL ? -1 : 1, p = r7._bowL ? "L" : "R", m = r7._bowL ? "R" : "L";
+      T7.rotation.y = -1 * up3 * u, T7.rotation.x = 0.03 * up3, legs && stance(r7, 0.06 * up3, 0.22 * up3, 0.2 * up3, 1, 0.1), armIK(r7, p, _hR.set(u * (0.06 * up3 + 0.27 * (1 - up3)), 0.5 * up3 + 0.14 * (1 - up3), 0.52 * up3 + 0.2 * (1 - up3)), 1), aimHand(r7, p, _dR.set(0.12 * u, 0.98, 0.12), 1, r7._bowL ? perpAxis(_dR) : null), armIK(r7, m, _hL.set(u * (0.04 - 0.16 * drawn2 - 0.12 * loose), 0.5 + 0.03 * drawn2 + 0.03 * loose, 0.46 - 0.44 * drawn2 - 0.14 * loose), up3), aimHand(r7, m, _dL.set(0, 0, 1), up3);
+      break;
+    }
+    case "aegis": {
+      let wind3 = win(t6, 0, 0.2, 0.25, 0.4), hit5 = win(t6, 0.22, 0.36, 0.7, 1);
+      T7.rotation.y = -0.45 * wind3 + 0.55 * hit5, T7.rotation.x = 0.2 * hit5, legs && (r7.hip.position.z = 0.14 * hit5, stance(r7, 0.1 * hit5 + 0.05 * wind3, 0.3 * hit5, 0.3 * hit5, 1)), r7.shield && r7.shield.visible ? (r7.armL.rotation.set(-0.6 - 0.95 * hit5 - 0.4 * wind3, 0, 0.5 * wind3 + 0.15 * hit5), r7.elbowL.rotation.set(-1.2 * wind3 - 0.1 * hit5, 0, 0), r7.armR.rotation.set(0.5 * hit5, 0, 0.25), r7.elbowR.rotation.set(-0.4, 0, 0), r7.handR.rotation.set(1.05, 0, 0)) : dual ? (armIK(r7, "R", _hR.set(0.06, 0.45, 0.3 + 0.25 * hit5), 1), aimHand(r7, "R", _dR.set(-0.55, 0.8, 0.2), 1), armIK(r7, "L", _hL.set(-0.06, 0.45, 0.3 + 0.25 * hit5), 1), aimHand(r7, "L", _dL.set(0.55, 0.8, 0.2), 1)) : twoHands(r7, _hR.set(0.25, 0.55, 0.15 + 0.3 * hit5), _dR.set(-0.96, 0.22, 0.12), 0.45, 1);
+      break;
+    }
+    case "whirl": {
+      let coil4 = win(t6, 0, 0.1, 0.13, 0.2), w2 = win(t6, 0.1, 0.18, 0.86, 1), spin2 = smooth((t6 - 0.13) / 0.75), turns = 3;
+      r7.body.rotation.y = 0.8 * coil4 - spin2 * Math.PI * 2 * turns, r7.body.position.y += Math.abs(Math.sin(spin2 * Math.PI * turns)) * 0.14 * w2, T7.rotation.y = -0.7 * coil4 + 0.2 * w2, T7.rotation.x = 0.2 * w2 + 0.08 * coil4, r7.head.rotation.x = 0.1 * w2, legs && stance(r7, 0.22 * w2 + 0.28 * coil4, 0.3 * w2 + 0.1 * coil4, 0.3 * w2 + 0.1 * coil4, 1, 0.24 * w2), two ? twoHands(r7, _hR.set(0.62 * w2 + 0.1, 0.5 - 0.08 * coil4, 0.18 - 0.3 * coil4), _dR.set(1, 0.02, -0.15 - 0.5 * coil4).normalize(), style === "polearm" ? 0.3 : -0.16, 1) : (armIK(r7, "R", _hR.set(0.2 + 0.48 * w2, 0.62 - 0.1 * coil4, 0.1 - 0.3 * coil4), 1), aimHand(r7, "R", _dR.set(1, 0.05, -0.2 - 0.6 * coil4).normalize(), 1), dual ? (armIK(r7, "L", _hL.set(-0.2 - 0.48 * w2, 0.62 - 0.1 * coil4, 0.1 - 0.3 * coil4), 1), aimHand(r7, "L", _dL.set(-1, 0.05, -0.2 - 0.6 * coil4).normalize(), 1)) : (r7.armL.rotation.set(-0.25 * w2, 0, -0.2 - 1.15 * w2), r7.elbowL.rotation.set(-0.35 * w2, 0, 0)));
+      break;
+    }
+    case "dash": {
+      let w2 = win(t6, 0, 0.14, 0.72, 1);
+      T7.rotation.x = 0.5 * w2, T7.rotation.y = -0.25 * w2, legs && (r7.hip.position.z = 0.16 * w2, stance(r7, 0.3 * w2, -0.55 * w2, -0.6 * w2, 1, 0.08), legIK(r7, "L", FOOT_Y - (0.9 - 0.3 * w2 - 0.02), -0.6 * w2 - r7.hip.position.z, -0.08, 1), legIK(r7, "R", FOOT_Y - (0.9 - 0.3 * w2 - 0.02), 0.55 * w2 - r7.hip.position.z, 0.08, 1)), two ? twoHands(r7, _hR.set(0.12, 0.3 + 0.12 * w2, 0.25 + 0.3 * w2), _dR.set(-0.05, 0.05 - 0.1 * w2, 1), style === "polearm" ? 0.1 : -0.16, 1) : (armIK(r7, "R", _hR.set(0.2, 0.32 + 0.1 * w2, 0.15 + 0.45 * w2), 1), aimHand(r7, "R", _dR.set(0, -0.08, 1), 1), dual ? (armIK(r7, "L", _hL.set(-0.25, 0.3, -0.1 * w2), 1), aimHand(r7, "L", _dL.set(-0.2, -0.5, -0.8), 1)) : (r7.armL.rotation.set(0.7 * w2, 0, -0.3 * w2), r7.elbowL.rotation.set(-0.4 * w2, 0, 0)));
+      break;
+    }
+    case "ult": {
+      let tt2 = t6 < 0.7 ? 0.44 * Math.min(1, t6 / 0.5) : 0.44 + (t6 - 0.7) / 0.3 * 0.56;
+      skillPose(r7, "smash", tt2, style, seated), t6 < 0.12 && legs && stance(r7, 0.35 * Math.sin(t6 / 0.12 * Math.PI), 0.2, 0.2, 1, 0.12), t6 > 0.12 && t6 < 0.7 && (T7.rotation.x -= 0.25, legs && (r7.legL.rotation.x = -0.7, r7.legR.rotation.x = 0.35, r7.kneeL && (r7.kneeL.rotation.x = 1.1, r7.kneeR.rotation.x = 0.6)));
+      break;
+    }
+    case "summon": {
+      let w2 = win(t6, 0, 0.1, 0.9, 1), low3 = win(t6, 0, 0.08, 0.16, 0.3), up3 = smooth(clamp((t6 - 0.16) / 0.32, 0, 1)) * w2, j2 = up3 > 0.98 ? Math.sin(t6 * 95) * 0.012 : 0;
+      r7.head.rotation.x = -0.55 * up3 + 0.3 * low3, T7.rotation.x = 0.28 * low3 - 0.2 * up3, T7.rotation.y = -0.1 * low3, legs && stance(r7, 0.22 * low3 + 0.05 * up3, 0.18 * w2, 0.14 * w2, 1, 0.15);
+      let lerp32 = (v6, a3, b3, k3) => v6.set(a3[0] + (b3[0] - a3[0]) * k3, a3[1] + (b3[1] - a3[1]) * k3, a3[2] + (b3[2] - a3[2]) * k3);
+      lerp32(_hR, [0.24, 0.22, 0.34], [0.1, 1.2 + j2, 0.1], up3), lerp32(_dR, [0.02, -0.85, 0.5], [0.02, 1, 0.06], up3).normalize(), two ? twoHands(r7, _hR, _dR, style === "polearm" ? 0.3 : -0.16, 1) : (armIK(r7, "R", _hR, 1), aimHand(r7, "R", _dR, 1), dual ? (lerp32(_hL, [-0.24, 0.22, 0.34], [-0.12, 1.15 - j2, 0.1], up3), armIK(r7, "L", _hL, 1), aimHand(r7, "L", _dL.set(-_dR.x, _dR.y, _dR.z), 1)) : (armIK(r7, "L", lerp32(_hL, [-0.36, 0.2, 0.22], [-0.5, 0.78, 0.26], up3), 1), aimHand(r7, "L", _dL.set(-0.3, 1, 0.25), 1)));
+      break;
+    }
+    case "rise": {
+      let w2 = win(t6, 0, 0.45, 0.85, 1), k3 = smooth(Math.min(1, t6 / 0.45));
+      r7.head.rotation.x = -0.45 * w2, T7.rotation.x = -0.18 * w2, legs && stance(r7, 0.12 * (1 - k3) * w2, 0.1, 0.1, 1, 0.14), armIK(r7, "R", _hR.set(0.45 + 0.1 * k3, 0.05 + 1 * k3, 0.25 - 0.1 * k3), 1), aimHand(r7, "R", _dR.set(0.3, 1, 0.1), 1), armIK(r7, "L", _hL.set(-0.45 - 0.1 * k3, 0.05 + 1 * k3, 0.25 - 0.1 * k3), 1), aimHand(r7, "L", _dL.set(-0.3, 1, 0.1), 1);
+      break;
+    }
+    case "fate": {
+      let wind3 = win(t6, 0, 0.2, 0.3, 0.42), fling = win(t6, 0.3, 0.45, 0.6, 0.75), pull = win(t6, 0.6, 0.78, 0.95, 1);
+      T7.rotation.y = -0.9 * wind3 + 0.7 * fling, T7.rotation.x = 0.1 * fling - 0.15 * pull, r7.head.rotation.x = -0.15 * fling, legs && stance(r7, 0.12 * wind3 + 0.05 * pull, 0.16 * fling + 0.05, 0.1 + 0.12 * pull, 1, 0.12), armIK(r7, "R", _hR.set(0.3 + 0.45 * fling - 0.1 * wind3, 0.35 + 0.35 * fling + 0.1 * pull, 0.1 - 0.25 * wind3 + 0.1 * fling + 0.25 * pull), 1), aimHand(r7, "R", _dR.set(0.8 * fling + 0.1, 0.3, 0.6), 1), armIK(r7, "L", _hL.set(-0.3 - 0.45 * fling - 0.15 * wind3, 0.35 + 0.35 * fling + 0.1 * pull, 0.1 + 0.2 * wind3 + 0.1 * fling + 0.25 * pull), 1), aimHand(r7, "L", _dL.set(-0.8 * fling - 0.1, 0.3, 0.6), 1);
+      break;
+    }
+    case "cast":
+    case "heal":
+    case "thunder": {
+      let w2 = win(t6, 0, 0.22, 0.8, 1);
+      r7.head.rotation.x = -0.3 * w2, T7.rotation.x = -0.08 * w2, legs && stance(r7, -0.03 * w2, 0.05, 0.05, 1, 0.08), armIK(r7, "R", _hR.set(0.3, 0.3 + 0.82 * w2, 0.12 + 0.05 * w2), 1, _a.set(1, -0.3, -0.4)), aimHand(r7, "R", _dR.set(0.05, 1, 0.05), 1), armIK(r7, "L", _hL.set(-0.42 - 0.1 * w2, 0.15 + 0.25 * w2, 0.2 + 0.15 * w2), 1);
+      break;
+    }
+    case "slam":
+    case "quake": {
+      let up3 = t6 < 0.42 ? Math.sin(Math.PI * t6 / 0.42) : 0, hitW = win(t6, 0.36, 0.48, 0.78, 1), raise3 = win(t6, 0, 0.12, 0.36, 0.48);
+      r7.body.position.y = up3 * 0.6, legs && stance(r7, 0.3 * hitW, 0.25 * hitW, 0.25 * hitW, 1, 0.12 + 0.1 * up3, up3 * 0.32), T7.rotation.x = -0.2 * raise3 + 0.55 * hitW;
+      let hx = 0.05, hy = 0.3 + 0.65 * raise3 - 0.1 * hitW, hz = 0.08 + 0.44 * hitW;
+      _dR.set(0, 0.6 * raise3 + 0.1 * hitW, -0.8 * raise3 + 1 * hitW + 0.01).normalize(), two ? twoHands(r7, _hR.set(hx, hy, hz), _dR, style === "polearm" ? 0.3 : -0.16, 1) : (armIK(r7, "R", _hR.set(0.15, hy, hz), 1), aimHand(r7, "R", _dR, 1), dual ? (armIK(r7, "L", _hL.set(-0.15, hy, hz), 1), aimHand(r7, "L", _dL.set(-_dR.x, _dR.y, _dR.z), 1)) : (r7.armL.rotation.set(-0.4 * hitW - 0.8 * raise3, 0, -0.7 * hitW - 0.3 * raise3), r7.elbowL.rotation.set(-0.3, 0, 0)));
+      break;
+    }
+    case "gaze": {
+      let w2 = win(t6, 0, 0.18, 0.82, 1);
+      T7.rotation.y = 0.4 * w2, T7.rotation.x = 0.08 * w2, r7.head.rotation.x = 0.05 * w2, legs && stance(r7, 0.06 * w2, 0.2 * w2, 0.16 * w2, 1), armIK(r7, "L", _hL.set(-0.18, 0.58, 0.62), 1, _a.set(-1, -0.4, -0.2)), aimHand(r7, "L", _dL.set(0, 1, 0.15), 1), two ? (armIK(r7, "R", _hR.set(0.3, 0.2, 0.15), 1), aimHand(r7, "R", _dR.set(0.1, 0.9, 0.4), 1)) : (r7.armR.rotation.set(0.35 * w2, 0, 0.25), r7.elbowR.rotation.set(-0.3, 0, 0), r7.handR.rotation.set(1.05, 0, 0));
+      break;
+    }
+    case "charge": {
+      let w2 = win(t6, 0, 0.1, 0.85, 1), run = t6 * PI2 * 3.5, sn2 = Math.sin(run);
+      T7.rotation.x = 0.42 * w2, T7.rotation.y = 0.55 * w2, legs && (r7.hip.position.y = 0.9 - 0.1 * w2 + Math.abs(sn2) * 0.05 * w2, r7.hip.position.z = 0.08 * w2, r7.legL.rotation.set(sn2 * 0.9 * w2, 0, 0), r7.legR.rotation.set(-sn2 * 0.9 * w2, 0, 0), r7.kneeL.rotation.x = Math.max(0, -Math.cos(run)) * 1.2 * w2 + 0.2 * w2, r7.kneeR.rotation.x = Math.max(0, Math.cos(run)) * 1.2 * w2 + 0.2 * w2), two ? twoHands(r7, _hR.set(0.25, 0.5, 0.2 + 0.15 * w2), _dR.set(-0.96, 0.22, 0.12), 0.45, 1) : dual ? (armIK(r7, "R", _hR.set(0.07, 0.46, 0.45), 1), aimHand(r7, "R", _dR.set(-0.55, 0.8, 0.2), 1), armIK(r7, "L", _hL.set(-0.07, 0.46, 0.45), 1), aimHand(r7, "L", _dL.set(0.55, 0.8, 0.2), 1)) : (r7.armL.rotation.set(-1.45 * w2, 0, 0.15 * w2), r7.elbowL.rotation.set(-0.2 * w2, 0, 0), r7.armR.rotation.set(0.5 * w2, 0, 0.3), r7.elbowR.rotation.set(-0.5, 0, 0), r7.handR.rotation.set(1.05, 0, 0));
+      break;
+    }
+    case "smash": {
+      let raise3 = win(t6, 0, 0.35, 0.44, 0.55), hitW = win(t6, 0.45, 0.55, 0.8, 1), rest2 = Math.max(0, 1 - raise3 - hitW);
+      T7.rotation.x = -0.25 * raise3 + 0.55 * hitW, T7.rotation.y = 0, legs && stance(r7, 0.05 * raise3 + 0.3 * hitW, 0.06 + 0.22 * hitW, 0.06 + 0.2 * hitW, 1, 0.12);
+      let hy = 0.3 + 0.68 * raise3 - 0.08 * hitW, hz = 0.1 - 0.08 * raise3 + 0.42 * hitW;
+      _dR.set(0, 0.55 * raise3 + 0.1 * hitW + 0.2 * rest2, -0.85 * raise3 + hitW + 0.9 * rest2).normalize(), dual ? (armIK(r7, "R", _hR.set(0.15, hy, hz), 1), aimHand(r7, "R", _dR, 1), armIK(r7, "L", _hL.set(-0.15, hy, hz), 1), aimHand(r7, "L", _dL.copy(_dR), 1)) : twoHands(r7, _hR.set(0.05, hy, hz), _dR, style === "polearm" ? 0.3 : -0.16, 1);
+      break;
+    }
+    case "fireball": {
+      let wind3 = win(t6, 0, 0.28, 0.34, 0.45), thr = win(t6, 0.36, 0.46, 0.8, 1), rest2 = Math.max(0, 1 - wind3 - thr);
+      T7.rotation.y = -0.55 * wind3 + 0.5 * thr, T7.rotation.x = 0.05 + 0.12 * thr, legs && (r7.hip.position.z = 0.08 * thr, stance(r7, 0.06 + 0.06 * thr, 0.1 + 0.22 * thr, 0.12 + 0.1 * thr, 1)), armIK(r7, "L", _hL.set(-0.36 * rest2 - 0.42 * wind3 - 0.12 * thr, 0.3 * rest2 + 0.38 * wind3 + 0.56 * thr, 0.2 * rest2 - 0.28 * wind3 + 0.64 * thr), 1, _a.set(-1, -0.4, -0.3)), aimHand(r7, "L", _dL.set(0, 1, 0.2), 1), two ? (armIK(r7, "R", _hR.set(0.34, 0.16, 0.1), 1), aimHand(r7, "R", _dR.set(0.2, -0.4, 0.9), 1)) : (armIK(r7, "R", _hR.set(0.36, 0.16 + 0.1 * wind3, -0.05 - 0.08 * thr), 1), aimHand(r7, "R", _dR.set(0.25, -0.5, 0.8), 1));
+      break;
+    }
+    case "flurry": {
+      let w2 = win(t6, 0, 0.06, 0.9, 1), ph2 = clamp(t6 / 0.9, 0, 0.999) * 6, n3 = Math.floor(ph2), e2 = Math.sin(PI * (ph2 - n3)) * w2, sx = n3 % 2 ? -1 : 1, main = sx > 0 ? "R" : "L", off10 = sx > 0 ? "L" : "R";
+      T7.rotation.x = 0.3 * w2, T7.rotation.y = -sx * 0.3 * e2, legs && (r7.hip.position.z = 0.06 * w2, stance(r7, 0.12 * w2, 0.22 * w2, 0.2 * w2, 1)), two ? twoHands(r7, _hR.set(0.12, 0.38, 0.12 + 0.4 * e2), _dR.set(0, 0, 1), style === "polearm" ? 0.1 : -0.16, 1) : (armIK(r7, main, _hR.set(sx * 0.13, 0.42, 0.15 + 0.45 * e2), 1), aimHand(r7, main, _dR.set(-sx * 0.05, -0.05, 1), 1), armIK(r7, off10, _hL.set(-sx * 0.27, 0.34, 0.1), 1), aimHand(r7, off10, _dL.set(-sx * 0.2, -0.3, 0.93), 1));
+      break;
+    }
+    case "fog": {
+      let cr4 = win(t6, 0, 0.2, 0.26, 0.4), sw = win(t6, 0.28, 0.5, 0.8, 1), rest2 = Math.max(0, 1 - cr4 - sw);
+      T7.rotation.x = 0.1 * cr4 + 0.2 * sw, T7.rotation.y = 0.25 * cr4 - 0.1 * sw, legs && stance(r7, 0.08 * cr4 + 0.28 * sw, 0.28 * sw, 0.28 * sw, 1, 0.1 + 0.25 * sw);
+      for (let sx of [1, -1]) {
+        let side = sx > 0 ? "R" : "L";
+        armIK(r7, side, _hR.set(sx * (0.32 * rest2 - 0.12 * cr4 + 0.62 * sw), 0.15 * rest2 + 0.48 * cr4 + 0.36 * sw, 0.1 * rest2 + 0.34 * cr4 + 0.2 * sw), 1, _a.set(sx, -0.6, -0.6)), aimHand(r7, side, _dR.set(sx * (0.3 * rest2 + 0.8 * sw), 0.2 - 0.3 * rest2, 0.9 - 0.4 * sw), 1);
       }
       break;
     }
-    case 'bowshot': { // BETA ONLINE JOBS (js/online/jobt1.js, the archer's bow skills): side-on, the bow out in the right hand, the left draws to the chin and lets go
-      const up = win(t, 0, .14, .82, 1), drawn = smooth(clamp((t - .12) / .26, 0, 1)), loose = smooth(clamp((t - .46) / .1, 0, 1));
-      T.rotation.y = -1.0 * up; T.rotation.x = .03 * up;
-      if (legs) stance(r, .06 * up, .22 * up, .2 * up, 1, .1);
-      armIK(r, 'R', _hR.set(.06 * up + .27 * (1 - up), .5 * up + .14 * (1 - up), .52 * up + .2 * (1 - up)), 1); aimHand(r, 'R', _dR.set(.12, .98, .12), 1);
-      armIK(r, 'L', _hL.set(.04 - .16 * drawn - .12 * loose, .5 + .03 * drawn + .03 * loose, .46 - .44 * drawn - .14 * loose), up); aimHand(r, 'L', _dL.set(0, 0, 1), up);
-      break;
-    }
-    case 'aegis': { // shield (or weapon guard) rammed forward
-      const wind = win(t, 0, .2, .25, .4), hit = win(t, .22, .36, .7, 1);
-      T.rotation.y = -.45 * wind + .55 * hit; T.rotation.x = .2 * hit;
-      if (legs) { r.hip.position.z = .14 * hit; stance(r, .1 * hit + .05 * wind, .3 * hit, .3 * hit, 1); }
-      if (r.shield && r.shield.visible) {
-        r.armL.rotation.set(-.6 - .95 * hit - .4 * wind, 0, .5 * wind + .15 * hit); r.elbowL.rotation.set(-1.2 * wind - .1 * hit, 0, 0);
-        r.armR.rotation.set(.5 * hit, 0, .25); r.elbowR.rotation.set(-.4, 0, 0); r.handR.rotation.set(1.05, 0, 0);
-      } else if (dual) {
-        armIK(r, 'R', _hR.set(.06, .45, .3 + .25 * hit), 1); aimHand(r, 'R', _dR.set(-.55, .8, .2), 1);
-        armIK(r, 'L', _hL.set(-.06, .45, .3 + .25 * hit), 1); aimHand(r, 'L', _dL.set(.55, .8, .2), 1);
-      } else twoHands(r, _hR.set(.25, .55, .15 + .3 * hit), _dR.set(-.96, .22, .12), .45, 1);
-      break;
-    }
-    case 'whirl': { // coil back, then three fast turns with the blade straight out, a little hop on each turn
-      const coil = win(t, 0, .1, .13, .2), w = win(t, .1, .18, .86, 1), spin = smooth((t - .13) / .75), turns = 3;
-      r.body.rotation.y = .8 * coil - spin * Math.PI * 2 * turns;
-      r.body.position.y += Math.abs(Math.sin(spin * Math.PI * turns)) * .14 * w;
-      T.rotation.y = -.7 * coil + .2 * w; T.rotation.x = .2 * w + .08 * coil; r.head.rotation.x = .1 * w;
-      if (legs) stance(r, .22 * w + .28 * coil, .3 * w + .1 * coil, .3 * w + .1 * coil, 1, .24 * w);
-      if (two) twoHands(r, _hR.set(.62 * w + .1, .5 - .08 * coil, .18 - .3 * coil), _dR.set(1, .02, -.15 - .5 * coil).normalize(), style === 'polearm' ? .3 : -.16, 1);
-      else {
-        armIK(r, 'R', _hR.set(.2 + .48 * w, .62 - .1 * coil, .1 - .3 * coil), 1); aimHand(r, 'R', _dR.set(1, .05, -.2 - .6 * coil).normalize(), 1);
-        if (dual) { armIK(r, 'L', _hL.set(-.2 - .48 * w, .62 - .1 * coil, .1 - .3 * coil), 1); aimHand(r, 'L', _dL.set(-1, .05, -.2 - .6 * coil).normalize(), 1); }
-        else { r.armL.rotation.set(-.25 * w, 0, -.2 - 1.15 * w); r.elbowL.rotation.set(-.35 * w, 0, 0); }
+    case "wave": {
+      let lo2 = win(t6, 0, 0.25, 0.3, 0.42), up3 = win(t6, 0.32, 0.55, 0.82, 1), rest2 = Math.max(0, 1 - lo2 - up3);
+      T7.rotation.x = 0.25 * lo2 - 0.15 * up3, r7.head.rotation.x = -0.25 * up3, legs && stance(r7, 0.2 * lo2 - 0.03 * up3, 0.2, 0.15, 1, 0.1);
+      for (let sx of [1, -1]) {
+        let side = sx > 0 ? "R" : "L";
+        armIK(r7, side, _hR.set(sx * (0.32 * rest2 + 0.3 * lo2 + 0.22 * up3), 0.12 * rest2 + 0.05 * lo2 + 1 * up3, 0.1 * rest2 - 0.18 * lo2 + 0.42 * up3), 1, _a.set(sx, -0.5, -0.5)), aimHand(r7, side, _dR.set(sx * 0.1, -0.4 * rest2 - 0.3 * lo2 + 0.8 * up3, 0.9 - 0.3 * up3), 1);
       }
       break;
     }
-    case 'dash': { // low lunge, weapon driven forward
-      const w = win(t, 0, .14, .72, 1);
-      T.rotation.x = .5 * w; T.rotation.y = -.25 * w;
-      if (legs) { r.hip.position.z = .16 * w; stance(r, .3 * w, -.55 * w, -.6 * w, 1, .08); legIK(r, 'L', FOOT_Y - (.9 - .3 * w - .02), -.6 * w - r.hip.position.z, -.08, 1); legIK(r, 'R', FOOT_Y - (.9 - .3 * w - .02), .55 * w - r.hip.position.z, .08, 1); }
-      if (two) twoHands(r, _hR.set(.12, .3 + .12 * w, .25 + .3 * w), _dR.set(-.05, .05 - .1 * w, 1), style === 'polearm' ? .1 : -.16, 1);
-      else {
-        armIK(r, 'R', _hR.set(.2, .32 + .1 * w, .15 + .45 * w), 1); aimHand(r, 'R', _dR.set(0, -.08, 1), 1);
-        if (dual) { armIK(r, 'L', _hL.set(-.25, .3, -.1 * w), 1); aimHand(r, 'L', _dL.set(-.2, -.5, -.8), 1); }
-        else { r.armL.rotation.set(.7 * w, 0, -.3 * w); r.elbowL.rotation.set(-.4 * w, 0, 0); }
+    case "prophecy": {
+      let w2 = win(t6, 0, 0.25, 0.82, 1);
+      r7.head.rotation.x = -0.38 * w2, T7.rotation.x = -0.06 * w2, legs && stance(r7, 0, 0.06, 0.06, 1), weaponVisible(r7, false), r7._drinkHid = true, armIK(r7, "R", _hR.set(0.32 - 0.26 * w2, 0.12 + 0.78 * w2, 0.1 + 0.16 * w2), 1, _a.set(1, -0.2, -0.6)), aimHand(r7, "R", _dR.set(-0.3, 0.9, 0.2), 1), armIK(r7, "L", _hL.set(-0.34 - 0.12 * w2, 0.12 + 0.26 * w2, 0.1 + 0.24 * w2), 1), aimHand(r7, "L", _dL.set(-0.3, 0.4, 0.9), 1);
+      break;
+    }
+    case "sweep": {
+      let k1 = smooth(clamp(t6 / 0.3, 0, 1)), k22 = smooth(clamp((t6 - 0.32) / 0.22, 0, 1)), ret = smooth(clamp((t6 - 0.78) / 0.22, 0, 1)), w2 = 1 - ret, a3 = (0.4 + 1.5 * k1 - 2.9 * k22) * w2 + 0.4 * ret, R10 = 0.52;
+      T7.rotation.y = (0.55 * k1 * (1 - k22) - 0.5 * k22) * w2, T7.rotation.x = (0.06 + 0.14 * k22) * w2, legs && stance(r7, (0.1 + 0.14 * k22) * w2, 0.26 * w2, 0.26 * w2, 1, 0.18 * w2), _hR.set(Math.sin(a3) * R10, 0.5 - 0.06 * k22 * w2, Math.max(-0.22, Math.cos(a3) * R10)), _dR.set(Math.sin(a3), -0.06, Math.cos(a3)).normalize(), two ? twoHands(r7, _hR, _dR, style === "polearm" ? 0.3 : -0.16, 1) : (armIK(r7, "R", _hR, 1), aimHand(r7, "R", _dR, 1), dual ? (armIK(r7, "L", _hL.set(-0.3, 0.42, 0.22 + 0.1 * k22 * w2), 1), aimHand(r7, "L", _dL.set(-0.4, 0.1, 0.9).normalize(), 1)) : (r7.armL.rotation.set(-0.35 * w2, 0, -0.55 * w2), r7.elbowL.rotation.set(-0.4 * w2, 0, 0)));
+      break;
+    }
+    case "throw": {
+      let wind3 = win(t6, 0, 0.3, 0.36, 0.48), thr = win(t6, 0.38, 0.5, 0.72, 1), rest2 = Math.max(0, 1 - wind3 - thr);
+      T7.rotation.y = 0.6 * wind3 - 0.4 * thr, T7.rotation.x = -0.12 * wind3 + 0.3 * thr, legs && (r7.hip.position.z = 0.1 * thr, stance(r7, 0.08 * wind3 + 0.14 * thr, 0.3 * (wind3 + thr), 0.3 * (wind3 + thr), 1, 0.14)), armIK(r7, "R", _hR.set(0.3 * rest2 + 0.32 * wind3 + 0.12 * thr, 0.3 * rest2 + 0.92 * wind3 + 0.62 * thr, 0.1 * rest2 - 0.36 * wind3 + 0.55 * thr), 1, _a.set(1, -0.3, -0.4)), aimHand(r7, "R", _dR.set(0, 0.25 * wind3 - 0.2 * thr + 0.3 * rest2, 1).normalize(), 1), armIK(r7, "L", _hL.set(-0.3 * rest2 - 0.22 * wind3 - 0.32 * thr, 0.3 * rest2 + 0.62 * wind3 + 0.3 * thr, 0.15 * rest2 + 0.5 * wind3 + 0.05 * thr), 1), aimHand(r7, "L", _dL.set(-0.1, 0.2, 1).normalize(), 1);
+      break;
+    }
+    case "mob_towerrush": {
+      let w2 = win(t6, 0, 0.08, 0.82, 1), stop2 = win(t6, 0.7, 0.8, 0.9, 1), run = t6 * PI2 * 4.5, sn2 = Math.sin(run) * (1 - stop2);
+      T7.rotation.x = 0.55 * w2 - 0.25 * stop2, T7.rotation.y = 0.3 * w2, r7.head.rotation.x = -0.4 * w2, legs && (r7.hip.position.y = 0.9 - 0.2 * w2, r7.hip.position.z = 0.1 * w2, r7.legL.rotation.set(sn2 * 0.7 * w2 - 0.45 * stop2, 0, -0.06), r7.legR.rotation.set(-sn2 * 0.7 * w2 + 0.55 * stop2, 0, 0.06), r7.kneeL && (r7.kneeL.rotation.x = (0.45 + Math.max(0, -Math.cos(run)) * 0.8 * (1 - stop2)) * w2, r7.kneeR.rotation.x = (0.45 + Math.max(0, Math.cos(run)) * 0.8 * (1 - stop2)) * w2)), armIK(r7, "L", _hL.set(-0.04, 0.52, 0.12 + 0.34 * w2), 1), aimHand(r7, "L", _dL.set(0.25, 0.9, 0.3).normalize(), 1), armIK(r7, "R", _hR.set(0.12, 0.46, 0.1 + 0.26 * w2), 1), aimHand(r7, "R", _dR.set(-0.45, 0.6, 0.45).normalize(), 1);
+      break;
+    }
+    case "mob_tether": {
+      let aim2 = win(t6, 0, 0.12, 0.3, 0.4), fly = win(t6, 0.3, 0.4, 0.8, 0.9), land2 = win(t6, 0.82, 0.9, 0.96, 1);
+      T7.rotation.y = -0.8 * aim2, T7.rotation.x = -0.15 * fly + 0.25 * land2, r7.head.rotation.x = -0.2 * aim2 + 0.15 * fly, legs && (fly > 0.01 ? (r7.hip.position.y = 0.9, r7.legL.rotation.set(-1.1 * fly, 0, -0.1), r7.legR.rotation.set(-0.55 * fly, 0, 0.1), r7.kneeL && (r7.kneeL.rotation.x = 1.6 * fly, r7.kneeR.rotation.x = 1.2 * fly)) : stance(r7, 0.25 * land2 + 0.05 * aim2, 0.25 * (aim2 + land2), 0.25 * (aim2 + land2), 1, 0.12));
+      {
+        let u = r7._bowL ? -1 : 1, p = r7._bowL ? "L" : "R", m = r7._bowL ? "R" : "L";
+        r7._bowL && (T7.rotation.y = 0.8 * aim2), armIK(r7, p, _hR.set(u * (0.1 + 0.08 * fly), 0.55 + 0.42 * fly, 0.5), 1), aimHand(r7, p, _dR.set(0.1 * u, 0.95, 0.2).normalize(), 1, r7._bowL ? perpAxis(_dR) : null), armIK(r7, m, _hL.set(u * (-0.05 - 0.22 * fly), 0.5 + 0.38 * fly - 0.2 * land2, 0.45), 1), aimHand(r7, m, _dL.set(0, 0.3, 1).normalize(), 1);
       }
       break;
     }
-    case 'ult': { // crouch, raise the weapon overhead for the whole flight, then a huge slam on landing
-      const tt = t < .7 ? .44 * Math.min(1, t / .5) : .44 + (t - .7) / .3 * .56;
-      skillPose(r, 'smash', tt, style, seated);
-      if (t < .12 && legs) stance(r, .35 * Math.sin(t / .12 * Math.PI), .2, .2, 1, .12);
-      if (t > .12 && t < .7) { T.rotation.x -= .25; if (legs) { r.legL.rotation.x = -.7; r.legR.rotation.x = .35; if (r.kneeL) { r.kneeL.rotation.x = 1.1; r.kneeR.rotation.x = .6; } } }
+    case "mob_slide": {
+      let w2 = win(t6, 0, 0.12, 0.8, 1), wv = Math.sin(t6 * PI2 * 2) * w2;
+      T7.rotation.x = 1 * w2, T7.rotation.y = wv * 0.35, r7.head.rotation.x = -0.9 * w2, r7.head.rotation.y = -wv * 0.3, legs && (r7.hip.position.y = 0.9 - 0.46 * w2, r7.hip.position.z = -0.1 * w2, r7.legL.rotation.set(1 * w2, 0, -0.15 - wv * 0.2), r7.legR.rotation.set(0.85 * w2, 0, 0.15 - wv * 0.2), r7.kneeL && (r7.kneeL.rotation.x = 0.3 * w2, r7.kneeR.rotation.x = 0.5 * w2)), armIK(r7, "R", _hR.set(0.32, 0.05 - 0.1 * w2, -0.25 * w2), 1), aimHand(r7, "R", _dR.set(0.2, -0.3, -1).normalize(), 1), armIK(r7, "L", _hL.set(-0.32, 0.05 - 0.1 * w2, -0.25 * w2), 1), aimHand(r7, "L", _dL.set(-0.2, -0.3, -1).normalize(), 1);
       break;
     }
-    case 'summon': { // RISE (round 31, Roy): the weapon pointed down at the earth, then raised slowly high over her head, point to the sky, to call the dead up
-      const w = win(t, 0, .1, .9, 1), low = win(t, 0, .08, .16, .3), up = smooth(clamp((t - .16) / .32, 0, 1)) * w, j = up > .98 ? Math.sin(t * 95) * .012 : 0;
-      r.head.rotation.x = -.55 * up + .3 * low; T.rotation.x = .28 * low - .2 * up; T.rotation.y = -.1 * low;
-      if (legs) stance(r, .22 * low + .05 * up, .18 * w, .14 * w, 1, .15);
-      const lerp3 = (v, a, b, k) => v.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k);
-      lerp3(_hR, [.24, .22, .34], [.1, 1.2 + j, .1], up); lerp3(_dR, [.02, -.85, .5], [.02, 1, .06], up).normalize();
-      if (two) twoHands(r, _hR, _dR, style === 'polearm' ? .3 : -.16, 1);
-      else {
-        armIK(r, 'R', _hR, 1); aimHand(r, 'R', _dR, 1);
-        if (dual) { lerp3(_hL, [-.24, .22, .34], [-.12, 1.15 - j, .1], up); armIK(r, 'L', _hL, 1); aimHand(r, 'L', _dL.set(-_dR.x, _dR.y, _dR.z), 1); }
-        else { armIK(r, 'L', lerp3(_hL, [-.36, .2, .22], [-.5, .78, .26], up), 1); aimHand(r, 'L', _dL.set(-.3, 1, .25), 1); } // the free hand lifts too, palm up
-      }
+    case "mob_rainbow": {
+      let up3 = win(t6, 0, 0.2, 0.75, 0.9), land2 = win(t6, 0.78, 0.9, 0.95, 1);
+      T7.rotation.x = -0.3 * up3 + 0.2 * land2, r7.head.rotation.x = -0.4 * up3, legs && (up3 > 0.05 ? (r7.hip.position.y = 0.9, r7.legL.rotation.set(0.35 * up3, 0, 0.02), r7.legR.rotation.set(0.45 * up3, 0, -0.02), r7.kneeL && (r7.kneeL.rotation.x = 0.5 * up3, r7.kneeR.rotation.x = 0.3 * up3)) : stance(r7, 0.2 * land2, 0.15, 0.15, 1, 0.12)), armIK(r7, "R", _hR.set(0.5 + 0.25 * up3, 0.25 + 0.75 * up3, 0.1), 1), aimHand(r7, "R", _dR.set(0.7, 0.7, 0.1).normalize(), 1), armIK(r7, "L", _hL.set(-0.5 - 0.25 * up3, 0.25 + 0.75 * up3, 0.1), 1), aimHand(r7, "L", _dL.set(-0.7, 0.7, 0.1).normalize(), 1);
       break;
     }
-    case 'rise': { // both arms lift slowly from the ground to the sky, palms up, head thrown back
-      const w = win(t, 0, .45, .85, 1), k = smooth(Math.min(1, t / .45));
-      r.head.rotation.x = -.45 * w; T.rotation.x = -.18 * w;
-      if (legs) stance(r, .12 * (1 - k) * w, .1, .1, 1, .14);
-      armIK(r, 'R', _hR.set(.45 + .1 * k, .05 + 1.0 * k, .25 - .1 * k), 1); aimHand(r, 'R', _dR.set(.3, 1, .1), 1);
-      armIK(r, 'L', _hL.set(-.45 - .1 * k, .05 + 1.0 * k, .25 - .1 * k), 1); aimHand(r, 'L', _dL.set(-.3, 1, .1), 1);
+    default:
       break;
-    }
-    case 'fate': { // wind back, fling both arms wide to cast the threads, then pull them tight
-      const wind = win(t, 0, .2, .3, .42), fling = win(t, .3, .45, .6, .75), pull = win(t, .6, .78, .95, 1);
-      T.rotation.y = -.9 * wind + .7 * fling; T.rotation.x = .1 * fling - .15 * pull; r.head.rotation.x = -.15 * fling;
-      if (legs) stance(r, .12 * wind + .05 * pull, .16 * fling + .05, .1 + .12 * pull, 1, .12);
-      armIK(r, 'R', _hR.set(.3 + .45 * fling - .1 * wind, .35 + .35 * fling + .1 * pull, .1 - .25 * wind + .1 * fling + .25 * pull), 1); aimHand(r, 'R', _dR.set(.8 * fling + .1, .3, .6), 1);
-      armIK(r, 'L', _hL.set(-.3 - .45 * fling - .15 * wind, .35 + .35 * fling + .1 * pull, .1 + .2 * wind + .1 * fling + .25 * pull), 1); aimHand(r, 'L', _dL.set(-.8 * fling - .1, .3, .6), 1);
-      break;
-    }
-    case 'cast': case 'heal': case 'thunder': { // weapon hand raised to the sky
-      const w = win(t, 0, .22, .8, 1);
-      r.head.rotation.x = -.3 * w; T.rotation.x = -.08 * w;
-      if (legs) stance(r, -.03 * w, .05, .05, 1, .08);
-      armIK(r, 'R', _hR.set(.3, .3 + .82 * w, .12 + .05 * w), 1, _a.set(1, -.3, -.4)); aimHand(r, 'R', _dR.set(.05, 1, .05), 1);
-      armIK(r, 'L', _hL.set(-.42 - .1 * w, .15 + .25 * w, .2 + .15 * w), 1);
-      break;
-    }
-    case 'slam': case 'quake': { // jump, then smash the ground
-      const up = t < .42 ? Math.sin(Math.PI * t / .42) : 0, hitW = win(t, .36, .48, .78, 1), raise = win(t, 0, .12, .36, .48);
-      r.body.position.y = up * .6;
-      if (legs) stance(r, .3 * hitW, .25 * hitW, .25 * hitW, 1, .12 + .1 * up, up * .32);
-      T.rotation.x = -.2 * raise + .55 * hitW;
-      const hx = .05, hy = .3 + .65 * raise - .1 * hitW, hz = .08 + .44 * hitW;
-      _dR.set(0, .6 * raise + .1 * hitW, -.8 * raise + 1 * hitW + .01).normalize();
-      if (two) twoHands(r, _hR.set(hx, hy, hz), _dR, style === 'polearm' ? .3 : -.16, 1);
-      else {
-        armIK(r, 'R', _hR.set(.15, hy, hz), 1); aimHand(r, 'R', _dR, 1);
-        if (dual) { armIK(r, 'L', _hL.set(-.15, hy, hz), 1); aimHand(r, 'L', _dL.set(-_dR.x, _dR.y, _dR.z), 1); }
-        else { r.armL.rotation.set(-.4 * hitW - .8 * raise, 0, -.7 * hitW - .3 * raise); r.elbowL.rotation.set(-.3, 0, 0); }
-      }
-      break;
-    }
-    case 'gaze': { // free palm thrust out at the foe
-      const w = win(t, 0, .18, .82, 1);
-      T.rotation.y = .4 * w; T.rotation.x = .08 * w; r.head.rotation.x = .05 * w;
-      if (legs) stance(r, .06 * w, .2 * w, .16 * w, 1);
-      armIK(r, 'L', _hL.set(-.18, .58, .62), 1, _a.set(-1, -.4, -.2));
-      aimHand(r, 'L', _dL.set(0, 1, .15), 1);
-      if (two) { armIK(r, 'R', _hR.set(.3, .2, .15), 1); aimHand(r, 'R', _dR.set(.1, .9, .4), 1); }
-      else { r.armR.rotation.set(.35 * w, 0, .25); r.elbowR.rotation.set(-.3, 0, 0); r.handR.rotation.set(1.05, 0, 0); }
-      break;
-    }
-    case 'charge': { // shield-first rush: shoulder down, shield arm forward, legs pumping
-      const w = win(t, 0, .1, .85, 1), run = t * PI2 * 3.5, sn = Math.sin(run);
-      T.rotation.x = .42 * w; T.rotation.y = .55 * w;
-      if (legs) {
-        r.hip.position.y = .9 - .1 * w + Math.abs(sn) * .05 * w; r.hip.position.z = .08 * w;
-        r.legL.rotation.set(sn * .9 * w, 0, 0); r.legR.rotation.set(-sn * .9 * w, 0, 0);
-        r.kneeL.rotation.x = Math.max(0, -Math.cos(run)) * 1.2 * w + .2 * w; r.kneeR.rotation.x = Math.max(0, Math.cos(run)) * 1.2 * w + .2 * w;
-      }
-      if (two) twoHands(r, _hR.set(.25, .5, .2 + .15 * w), _dR.set(-.96, .22, .12), .45, 1);
-      else if (dual) { armIK(r, 'R', _hR.set(.07, .46, .45), 1); aimHand(r, 'R', _dR.set(-.55, .8, .2), 1); armIK(r, 'L', _hL.set(-.07, .46, .45), 1); aimHand(r, 'L', _dL.set(.55, .8, .2), 1); }
-      else {
-        r.armL.rotation.set(-1.45 * w, 0, .15 * w); r.elbowL.rotation.set(-.2 * w, 0, 0);
-        r.armR.rotation.set(.5 * w, 0, .3); r.elbowR.rotation.set(-.5, 0, 0); r.handR.rotation.set(1.05, 0, 0);
-      }
-      break;
-    }
-    case 'smash': { // two-handed overhead raise, slam at ~.55 with a crouch
-      const raise = win(t, 0, .35, .44, .55), hitW = win(t, .45, .55, .8, 1), rest = Math.max(0, 1 - raise - hitW);
-      T.rotation.x = -.25 * raise + .55 * hitW; T.rotation.y = 0;
-      if (legs) stance(r, .05 * raise + .3 * hitW, .06 + .22 * hitW, .06 + .2 * hitW, 1, .12);
-      const hy = .3 + .68 * raise - .08 * hitW, hz = .1 - .08 * raise + .42 * hitW;
-      _dR.set(0, .55 * raise + .1 * hitW + .2 * rest, -.85 * raise + hitW + .9 * rest).normalize();
-      if (dual) { armIK(r, 'R', _hR.set(.15, hy, hz), 1); aimHand(r, 'R', _dR, 1); armIK(r, 'L', _hL.set(-.15, hy, hz), 1); aimHand(r, 'L', _dL.copy(_dR), 1); }
-      else twoHands(r, _hR.set(.05, hy, hz), _dR, style === 'polearm' ? .3 : -.16, 1);
-      break;
-    }
-    case 'fireball': { // off hand drawn back, then a palm-forward throw at ~.45
-      const wind = win(t, 0, .28, .34, .45), thr = win(t, .36, .46, .8, 1), rest = Math.max(0, 1 - wind - thr);
-      T.rotation.y = -.55 * wind + .5 * thr; T.rotation.x = .05 + .12 * thr;
-      if (legs) { r.hip.position.z = .08 * thr; stance(r, .06 + .06 * thr, .1 + .22 * thr, .12 + .1 * thr, 1); }
-      armIK(r, 'L', _hL.set(-.36 * rest - .42 * wind - .12 * thr, .3 * rest + .38 * wind + .56 * thr, .2 * rest - .28 * wind + .64 * thr), 1, _a.set(-1, -.4, -.3));
-      aimHand(r, 'L', _dL.set(0, 1, .2), 1);
-      if (two) { armIK(r, 'R', _hR.set(.34, .16, .1), 1); aimHand(r, 'R', _dR.set(.2, -.4, .9), 1); }
-      else { armIK(r, 'R', _hR.set(.36, .16 + .1 * wind, -.05 - .08 * thr), 1); aimHand(r, 'R', _dR.set(.25, -.5, .8), 1); }
-      break;
-    }
-    case 'flurry': { // six rapid alternating thrusts, torso leaning in
-      const w = win(t, 0, .06, .9, 1), ph = clamp(t / .9, 0, .999) * 6, n = Math.floor(ph), e = Math.sin(PI * (ph - n)) * w;
-      const sx = n % 2 ? -1 : 1, main = sx > 0 ? 'R' : 'L', off = sx > 0 ? 'L' : 'R';
-      T.rotation.x = .3 * w; T.rotation.y = -sx * .3 * e;
-      if (legs) { r.hip.position.z = .06 * w; stance(r, .12 * w, .22 * w, .2 * w, 1); }
-      if (two) twoHands(r, _hR.set(.12, .38, .12 + .4 * e), _dR.set(0, 0, 1), style === 'polearm' ? .1 : -.16, 1);
-      else {
-        armIK(r, main, _hR.set(sx * .13, .42, .15 + .45 * e), 1); aimHand(r, main, _dR.set(-sx * .05, -.05, 1), 1);
-        armIK(r, off, _hL.set(-sx * .27, .34, .1), 1); aimHand(r, off, _dL.set(-sx * .2, -.3, .93), 1);
-      }
-      break;
-    }
-    case 'fog': { // arms cross, then sweep the cloak wide; low stance
-      const cr = win(t, 0, .2, .26, .4), sw = win(t, .28, .5, .8, 1), rest = Math.max(0, 1 - cr - sw);
-      T.rotation.x = .1 * cr + .2 * sw; T.rotation.y = .25 * cr - .1 * sw;
-      if (legs) stance(r, .08 * cr + .28 * sw, .28 * sw, .28 * sw, 1, .1 + .25 * sw);
-      for (const sx of [1, -1]) {
-        const side = sx > 0 ? 'R' : 'L';
-        armIK(r, side, _hR.set(sx * (.32 * rest - .12 * cr + .62 * sw), .15 * rest + .48 * cr + .36 * sw, .1 * rest + .34 * cr + .2 * sw), 1, _a.set(sx, -.6, -.6));
-        aimHand(r, side, _dR.set(sx * (.3 * rest + .8 * sw), .2 - .3 * rest, .9 - .4 * sw), 1);
-      }
-      break;
-    }
-    case 'wave': { // both arms sweep up and forward, summoning a wave
-      const lo = win(t, 0, .25, .3, .42), up = win(t, .32, .55, .82, 1), rest = Math.max(0, 1 - lo - up);
-      T.rotation.x = .25 * lo - .15 * up; r.head.rotation.x = -.25 * up;
-      if (legs) stance(r, .2 * lo - .03 * up, .2, .15, 1, .1);
-      for (const sx of [1, -1]) {
-        const side = sx > 0 ? 'R' : 'L';
-        armIK(r, side, _hR.set(sx * (.32 * rest + .3 * lo + .22 * up), .12 * rest + .05 * lo + 1 * up, .1 * rest - .18 * lo + .42 * up), 1, _a.set(sx, -.5, -.5));
-        aimHand(r, side, _dR.set(sx * .1, -.4 * rest - .3 * lo + .8 * up, .9 - .3 * up), 1);
-      }
-      break;
-    }
-    case 'prophecy': { // fingers to the brow, head up, the other hand open
-      const w = win(t, 0, .25, .82, 1);
-      r.head.rotation.x = -.38 * w; T.rotation.x = -.06 * w;
-      if (legs) stance(r, 0, .06, .06, 1);
-      weaponVisible(r, false); r._drinkHid = true;
-      armIK(r, 'R', _hR.set(.32 - .26 * w, .12 + .78 * w, .1 + .16 * w), 1, _a.set(1, -.2, -.6));
-      aimHand(r, 'R', _dR.set(-.3, .9, .2), 1);
-      armIK(r, 'L', _hL.set(-.34 - .12 * w, .12 + .26 * w, .1 + .24 * w), 1);
-      aimHand(r, 'L', _dL.set(-.3, .4, .9), 1);
-      break;
-    }
-    case 'sweep': { // the weapon drawn back past the right hip, then one wide level arc round to the left (skill book)
-      const k1 = smooth(clamp(t / .3, 0, 1)), k2 = smooth(clamp((t - .32) / .22, 0, 1)), ret = smooth(clamp((t - .78) / .22, 0, 1));
-      const w = 1 - ret, a = (.4 + 1.5 * k1 - 2.9 * k2) * w + .4 * ret, R = .52;
-      T.rotation.y = (.55 * k1 * (1 - k2) - .5 * k2) * w; T.rotation.x = (.06 + .14 * k2) * w;
-      if (legs) stance(r, (.1 + .14 * k2) * w, .26 * w, .26 * w, 1, .18 * w);
-      _hR.set(Math.sin(a) * R, .5 - .06 * k2 * w, Math.max(-.22, Math.cos(a) * R)); _dR.set(Math.sin(a), -.06, Math.cos(a)).normalize();
-      if (two) twoHands(r, _hR, _dR, style === 'polearm' ? .3 : -.16, 1);
-      else {
-        armIK(r, 'R', _hR, 1); aimHand(r, 'R', _dR, 1);
-        if (dual) { armIK(r, 'L', _hL.set(-.3, .42, .22 + .1 * k2 * w), 1); aimHand(r, 'L', _dL.set(-.4, .1, .9).normalize(), 1); }
-        else { r.armL.rotation.set(-.35 * w, 0, -.55 * w); r.elbowL.rotation.set(-.4 * w, 0, 0); }
-      }
-      break;
-    }
-    case 'throw': { // javelin throw: weapon hand drawn high and back, the other arm aims, then a hard overhand release
-      const wind = win(t, 0, .3, .36, .48), thr = win(t, .38, .5, .72, 1), rest = Math.max(0, 1 - wind - thr);
-      T.rotation.y = .6 * wind - .4 * thr; T.rotation.x = -.12 * wind + .3 * thr;
-      if (legs) { r.hip.position.z = .1 * thr; stance(r, .08 * wind + .14 * thr, .3 * (wind + thr), .3 * (wind + thr), 1, .14); }
-      armIK(r, 'R', _hR.set(.3 * rest + .32 * wind + .12 * thr, .3 * rest + .92 * wind + .62 * thr, .1 * rest - .36 * wind + .55 * thr), 1, _a.set(1, -.3, -.4));
-      aimHand(r, 'R', _dR.set(0, .25 * wind - .2 * thr + .3 * rest, 1).normalize(), 1);
-      armIK(r, 'L', _hL.set(-.3 * rest - .22 * wind - .32 * thr, .3 * rest + .62 * wind + .3 * thr, .15 * rest + .5 * wind + .05 * thr), 1);
-      aimHand(r, 'L', _dL.set(-.1, .2, 1).normalize(), 1);
-      break;
-    }
-    // BETA ONLINE JOBS, each job's tier-2 move (js/online/jobs/mobility.js; Roy 30.10: "every job its own MOBILITY skill", none in
-    // another's style): four poses of their own; the other players' figures play them too (avatars.js, by the skill's anim)
-    case 'mob_towerrush': { // Ajax's Tower Rush: crouched behind the shield, both arms bracing it in front, short hard strides; planted at the end
-      const w = win(t, 0, .08, .82, 1), stop = win(t, .7, .8, .9, 1), run = t * PI2 * 4.5, sn = Math.sin(run) * (1 - stop);
-      T.rotation.x = .55 * w - .25 * stop; T.rotation.y = .3 * w; r.head.rotation.x = -.4 * w;
-      if (legs) {
-        r.hip.position.y = .9 - .2 * w; r.hip.position.z = .1 * w;
-        r.legL.rotation.set(sn * .7 * w - .45 * stop, 0, -.06); r.legR.rotation.set(-sn * .7 * w + .55 * stop, 0, .06);
-        if (r.kneeL) { r.kneeL.rotation.x = (.45 + Math.max(0, -Math.cos(run)) * .8 * (1 - stop)) * w; r.kneeR.rotation.x = (.45 + Math.max(0, Math.cos(run)) * .8 * (1 - stop)) * w; }
-      }
-      armIK(r, 'L', _hL.set(-.04, .52, .12 + .34 * w), 1); aimHand(r, 'L', _dL.set(.25, .9, .3).normalize(), 1);
-      armIK(r, 'R', _hR.set(.12, .46, .1 + .26 * w), 1); aimHand(r, 'R', _dR.set(-.45, .6, .45).normalize(), 1);
-      break;
-    }
-    case 'mob_tether': { // the Golden Hind's Tether: the bow flung up and forward to loose, then yanked off her feet along the cord, legs tucked; a light crouched landing
-      const aim = win(t, 0, .12, .3, .4), fly = win(t, .3, .4, .8, .9), land = win(t, .82, .9, .96, 1);
-      T.rotation.y = -.8 * aim; T.rotation.x = -.15 * fly + .25 * land; r.head.rotation.x = -.2 * aim + .15 * fly;
-      if (legs) {
-        if (fly > .01) { r.hip.position.y = .9; r.legL.rotation.set(-1.1 * fly, 0, -.1); r.legR.rotation.set(-.55 * fly, 0, .1); if (r.kneeL) { r.kneeL.rotation.x = 1.6 * fly; r.kneeR.rotation.x = 1.2 * fly; } }
-        else stance(r, .25 * land + .05 * aim, .25 * (aim + land), .25 * (aim + land), 1, .12);
-      }
-      armIK(r, 'R', _hR.set(.1 + .08 * fly, .55 + .42 * fly, .5), 1); aimHand(r, 'R', _dR.set(.1, .95, .2).normalize(), 1);
-      armIK(r, 'L', _hL.set(-.05 - .22 * fly, .5 + .38 * fly - .2 * land, .45), 1); aimHand(r, 'L', _dL.set(0, .3, 1).normalize(), 1);
-      break;
-    }
-    case 'mob_slide': { // Echidna's Slide: dropped low as a serpent, chest over the ground, arms swept back along her sides, legs trailing, the body weaving
-      const w = win(t, 0, .12, .8, 1), wv = Math.sin(t * PI2 * 2) * w;
-      T.rotation.x = 1.0 * w; T.rotation.y = wv * .35; r.head.rotation.x = -.9 * w; r.head.rotation.y = -wv * .3;
-      if (legs) {
-        r.hip.position.y = .9 - .46 * w; r.hip.position.z = -.1 * w;
-        r.legL.rotation.set(1.0 * w, 0, -.15 - wv * .2); r.legR.rotation.set(.85 * w, 0, .15 - wv * .2);
-        if (r.kneeL) { r.kneeL.rotation.x = .3 * w; r.kneeR.rotation.x = .5 * w; }
-      }
-      armIK(r, 'R', _hR.set(.32, .05 - .1 * w, -.25 * w), 1); aimHand(r, 'R', _dR.set(.2, -.3, -1).normalize(), 1);
-      armIK(r, 'L', _hL.set(-.32, .05 - .1 * w, -.25 * w), 1); aimHand(r, 'L', _dL.set(-.2, -.3, -1).normalize(), 1);
-      break;
-    }
-    case 'mob_rainbow': { // Iris' Rainbow Bridge: arms flung up and wide like wings as she rises along the bow, body arched, legs together and trailing; a light landing
-      const up = win(t, 0, .2, .75, .9), land = win(t, .78, .9, .95, 1);
-      T.rotation.x = -.3 * up + .2 * land; r.head.rotation.x = -.4 * up;
-      if (legs) {
-        if (up > .05) { r.hip.position.y = .9; r.legL.rotation.set(.35 * up, 0, .02); r.legR.rotation.set(.45 * up, 0, -.02); if (r.kneeL) { r.kneeL.rotation.x = .5 * up; r.kneeR.rotation.x = .3 * up; } }
-        else stance(r, .2 * land, .15, .15, 1, .12);
-      }
-      armIK(r, 'R', _hR.set(.5 + .25 * up, .25 + .75 * up, .1), 1); aimHand(r, 'R', _dR.set(.7, .7, .1).normalize(), 1);
-      armIK(r, 'L', _hL.set(-.5 - .25 * up, .25 + .75 * up, .1), 1); aimHand(r, 'L', _dL.set(-.7, .7, .1).normalize(), 1);
-      break;
-    }
-    default: break;
   }
-  if (v) poseVar(r, id, v, t, style, legs); // (Roy 30.10: this skill's own way of playing the pose, js/posevar.js)
+  v5 && poseVar(r7, id2, v5, t6, style, legs);
 }
 const PI2 = Math.PI * 2, PI = Math.PI;
 
@@ -4495,54 +4690,30 @@ function wiggleSnakes(r, dt, st) {
 // with the same transform (shield space: centre at the origin, disc axis along x, emblem face toward -x).
 // Without `left`, the built-in shield shows for blade/spear. For dual, `left` is the second blade in handL.
 // rig.sword then points at the new right-hand weapon (keeps the old rest pose code working).
-export function equipWeapon(rig, w = {}, style = 'blade') {
-  w = w || {};
-  if (rig._stowed) stowWeapons(rig, false);
-  for (const key of ['weaponR', 'weaponL', 'shieldL']) if (rig[key]) { rig[key].parent?.remove(rig[key]); rig[key] = null; }
-  if (rig.sword && rig.sword.parent) rig.sword.parent.remove(rig.sword);
-  rig.sword = null;
-  shieldHome(rig);
-  const base = rig.shieldBase, shieldy = style === 'blade' || style === 'spear', arm = rig._shieldArm;
-  // her own shield back on the left arm first (it may hang on her back), so a weapon's shield takes its exact place
-  if (base && arm && base.parent !== arm.parent) { arm.parent.add(base); base.position.copy(arm.pos); base.quaternion.copy(arm.q); }
-  const prep = (g) => {
-    let has = !!g.userData.outlined; g.traverse((o) => { if (o.userData.outline) has = true; });
-    if (!has) addOutline(g, (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.material.transparent);
-    return g;
-  };
-  if (w.right) { rig.handR.add(prep(w.right)); rig.weaponR = w.right; rig.sword = w.right; }
-  rig._bowS = w.right?.getObjectByName('bowString')?.userData.bow || null; rig._bowP = 0; // a bow's string and nocked arrow (bowDraw)
-  if (w.left && shieldy) {
-    const g = prep(w.left);
-    if (base && base.parent) { base.parent.add(g); g.position.copy(base.position); g.quaternion.copy(base.quaternion); }
-    else if (rig.elbowL) { rig.elbowL.add(g); g.position.set(-.1, -.12, .04); }
-    rig.shieldL = g;
-  } else if (w.left) { rig.handL.add(prep(w.left)); rig.weaponL = w.left; }
-  if (base) base.visible = shieldy && !rig.shieldL;
-  rig.shield = rig.shieldL || base;
-  // V always carries a shield: a two-hander, polearm or pair of blades leaves it slung on her back, where the
-  // stowed-weapon code puts it (only worn there, it never blocks); rig.shield stays the one in her hand (none)
-  rig.shieldBack = null;
-  if (base && arm && !shieldy && rig.torso) {
-    rig.torso.add(base); seatShield(rig, base); // flat against her back (round 22, Roy: it stood off her)
-    base.visible = !rig.wings?.length; rig.shield = null; rig.shieldBack = base; // (with the dragon wings on, the wings take her back)
+export function equipWeapon(rig, w2 = {}, style = "blade") {
+  w2 = w2 || {}, rig._stowed && stowWeapons(rig, false);
+  for (let key6 of ["weaponR", "weaponL", "shieldL"]) rig[key6] && (rig[key6].parent?.remove(rig[key6]), rig[key6] = null);
+  rig.sword && rig.sword.parent && rig.sword.parent.remove(rig.sword), rig.sword = null, shieldHome(rig);
+  let base3 = rig.shieldBase, shieldy = style === "blade" || style === "spear", arm = rig._shieldArm;
+  base3 && arm && base3.parent !== arm.parent && (arm.parent.add(base3), base3.position.copy(arm.pos), base3.quaternion.copy(arm.q));
+  let prep2 = (g6) => {
+    let has6 = !!g6.userData.outlined;
+    return g6.traverse((o2) => {
+      o2.userData.outline && (has6 = true);
+    }), has6 || addOutline(g6, (m2) => !m2.castShadow || m2.material.isMeshBasicMaterial || m2.material.transparent), g6;
+  }, i = w2.right?.getObjectByName("bowString")?.userData.bow || null, l = !!i && (style === "bow" || style === "greatbow");
+  if (w2.right && ((l ? rig.handL : rig.handR).add(prep2(w2.right)), rig.weaponR = w2.right, rig.sword = w2.right), rig._bowS = i, rig._bowP = 0, rig._bowL = l, i && (i.ay = l ? -1 : 1, i.lay()), w2.left && shieldy) {
+    let g6 = prep2(w2.left);
+    base3 && base3.parent ? (base3.parent.add(g6), g6.position.copy(base3.position), g6.quaternion.copy(base3.quaternion)) : rig.elbowL && (rig.elbowL.add(g6), g6.position.set(-0.1, -0.12, 0.04)), rig.shieldL = g6;
+  } else w2.left && (rig.handL.add(prep2(w2.left)), rig.weaponL = w2.left);
+  if (base3 && (base3.visible = shieldy && !rig.shieldL), rig.shield = rig.shieldL || base3, rig.shieldBack = null, base3 && arm && !shieldy && rig.torso && (rig.torso.add(base3), seatShield(rig, base3), base3.visible = !rig.wings?.length, rig.shield = null, rig.shieldBack = base3), rig.style = style || "blade", rig.gearShieldOn && placeShield(rig), rig.unarmed) for (let k3 of ["weaponR", "weaponL", "shieldL"]) rig[k3] && (rig[k3].visible = false);
+  rig.unarmed && base3 && (base3.visible = false);
+  let ud2 = w2.right?.userData || {};
+  if (rig.grip2 = style === "twohand" ? ud2.grip2 ?? ud2.gripL ?? null : null, rig.gripZ = w2.right ? style === "polearm" ? clamp(-(ud2.butt ?? -0.5) - 0.46, 0, 0.32) : style === "twohand" ? clamp(-(ud2.butt ?? -0.3) + (rig.grip2 ?? -0.2) - 0.06, 0, 0.3) : 0 : 0, GS_GRIP.on && style === "twohand" && w2.right && ud2.hilt && rig.grip2 != null) {
+    let [h, f] = ud2.hilt, d = Math.max(Math.min((h + f - rig.grip2) / 2, f - GS_GRIP.under), h + GS_GRIP.end - rig.grip2);
+    d <= f - 0.05 && -d < rig.gripZ && (rig.gripZ = -d);
   }
-  rig.style = style || 'blade';
-  if (rig.gearShieldOn) placeShield(rig); // round 23: the worn shield, not the weapon's own
-  if (rig.unarmed) for (const k of ['weaponR', 'weaponL', 'shieldL']) if (rig[k]) rig[k].visible = false;
-  if (rig.unarmed && base) base.visible = false;
-  // where the left hand holds a two-handed haft (weapon-local z); spears use the per-move slide of the keyframes
-  const ud = w.right?.userData || {};
-  rig.grip2 = style === 'twohand' ? (ud.grip2 ?? ud.gripL ?? null) : null;
-  // a two-handed spear sits with the rear hand near the butt, the front hand on the mid-shaft (applyPose slides it to the
-  // balance to trail it in one hand at a run); a great weapon is held low on its handle, the lower hand just above the
-  // pommel, so the pommel clears her belly on the swings
-  rig.gripZ = !w.right ? 0 : style === 'polearm' ? clamp(-(ud.butt ?? -.5) - .46, 0, .32)
-    : style === 'twohand' ? clamp(-(ud.butt ?? -.3) + (rig.grip2 ?? -.2) - .06, 0, .3) : 0;
-  if (w.right) w.right.position.z = rig.gripZ;
-  rig.reap = style === 'polearm' && /scythe/.test(ud.weapon || ''); // a blade across the head: carried low (CARRY.scythe)
-  if (rig._drinkHid) { rig._drinkHid = false; if (rig.flask) rig.flask.visible = false; }
-  return rig;
+  return w2.right && (w2.right.position.z = rig.gripZ), rig.geo = w2.right?.userData?.geo || null, seatGrip(rig, w2.right, "R"), seatGrip(rig, rig.weaponL, "L"), rig.reap = style === "polearm" && /scythe/.test(ud2.weapon || ""), rig._drinkHid && (rig._drinkHid = false, rig.flask && (rig.flask.visible = false)), rig;
 }
 
 // her own shield (V's built-in one) and where it sits on her arm, remembered the first time anything is equipped
@@ -4707,40 +4878,38 @@ export const GEAR_DIMS = { skull: [.2, .216, .196], faceZ: .19, eyeY: .015, chin
 // the foot is a box .13 x .09 x .24 at (0, -.34, .04) and the ground is at y -.44.
 export const GEAR_BONE_REST = { armL: [-.29, .56, 0], armR: [.29, .56, 0], kneeL: [-.11, -.46, 0], kneeR: [.11, -.46, 0] };
 function equipLimbGear(rig, slot, model) {
-  const socks = (rig.gearSocks ||= {});
-  const sock = (bone) => {
-    const k = slot + ':' + bone; let s = socks[k];
-    if (!s && rig[bone]) {
-      s = socks[k] = pivot(rig[bone], 0, 0, 0); s.name = 'gearSock:' + k;
-      if (rig.warParts) { rig.warParts.push(s); s.visible = !rig.unarmed; } // V's home clothes (prologue) hide it
-    }
-    return s;
+  let socks = rig.gearSocks ||= {}, sock = (bone2) => {
+    let k3 = slot + ":" + bone2, s2 = socks[k3];
+    return !s2 && rig[bone2] && (s2 = socks[k3] = pivot(rig[bone2], 0, 0, 0), s2.name = "gearSock:" + k3, rig.warParts && (rig.warParts.push(s2), s2.visible = !rig.unarmed)), s2;
   };
-  for (const [k, s] of Object.entries(socks)) if (k.startsWith(slot + ':')) for (const c of [...s.children]) s.remove(c);
+  for (let [k3, s2] of Object.entries(socks)) if (k3.startsWith(slot + ":")) for (let c4 of [...s2.children]) s2.remove(c4);
   if (model) {
-    let has = !!model.userData.outlined; model.traverse((o) => { if (o.userData.outline) has = true; });
-    if (!has) addOutline(model, (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.material.transparent);
-    for (const part of [...model.children]) {
-      const b = part.userData.bone; if (!b) continue;
-      const s = sock(b); if (!s) { model.remove(part); continue; }
-      part.position.set(0, 0, 0); s.add(part);
+    let has6 = !!model.userData.outlined;
+    model.traverse((o2) => {
+      o2.userData.outline && (has6 = true);
+    }), has6 || addOutline(model, (m2) => !m2.castShadow || m2.material.isMeshBasicMaterial || m2.material.transparent);
+    for (let part3 of [...model.children]) {
+      let b3 = part3.userData.bone;
+      if (!b3) continue;
+      let s2 = sock(b3);
+      if (!s2) {
+        model.remove(part3);
+        continue;
+      }
+      part3.position.set(0, 0, 0), s2.add(part3);
     }
-    sock('torso')?.add(model);
+    sock("torso")?.add(model);
   }
-  // V's braids rest on her chest: lift them clear of a cuirass
-  if (slot === 'body' && rig.braids) for (const b of rig.braids) {
-    const z0 = b.userData.z0 ??= b.position.z, y = b.position.y;
-    b.position.z = z0 + (model ? .045 * Math.max(0, Math.min(1, (.72 - y) / .14)) : 0);
+  if (slot === "body" && rig.braids) for (let b3 of rig.braids) {
+    let z0 = b3.userData.z0 ??= b3.position.z, y2 = b3.position.y;
+    b3.position.z = z0 + (model ? 0.045 * Math.max(0, Math.min(1, (0.72 - y2) / 0.14)) : 0);
   }
-  if (slot === 'body' && rig.underArmour) for (const o of rig.underArmour) o.visible = !model; // her own pauldrons (?art=px) go under a cuirass's
-  if (slot === 'feet' && rig.underBoots) for (const o of rig.underBoots) o.visible = !model; // and her knee cops under greaves or sandals
-  if (slot === 'body') { // a cuirass's pteruges swing clear of her legs like her own skirt does (fitFlaps, round 18)
-    rig.gearFlaps = [];
-    model?.traverse((o) => { const f = o.userData.flap; if (f) rig.gearFlaps.push({ pv: o, ...f, th: f.tilt }); });
-  }
-  (rig.gear ||= {})[slot] = model || null;
-  if (slot === 'body') seatBack(rig); // a cuirass or a pelt changes what the wings, shield and weapons lie on
-  return rig;
+  if (slot === "body" && rig.underArmour) for (let o2 of rig.underArmour) o2.visible = !model;
+  if (slot === "feet" && rig.underBoots) for (let o2 of rig.underBoots) o2.visible = !model;
+  return slot === "body" && (rig.gearFlaps = [], model?.traverse((o2) => {
+    let f3 = o2.userData.flap;
+    f3 && rig.gearFlaps.push({ pv: o2, ...f3, th: f3.tilt });
+  })), (rig.gear ||= {})[slot] = model || null, slot === "feet" && bareFeet(rig), slot === "body" && seatBack(rig), rig;
 }
 // wings (slot 'back', round 22): the model is authored in torso space; its mount (userData.wingMount) is set against her
 // back by seatWings, its two wing pivots (userData.wing = side) are beaten by wingBeat and she hovers (hoverRig)
