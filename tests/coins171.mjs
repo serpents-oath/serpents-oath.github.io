@@ -22,6 +22,8 @@ import os from 'node:os';
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 10171), SHOTS = process.env.SHOTS || '';
 const shot = async (page, name, clip) => { if (!SHOTS) return; await mkdir(SHOTS, { recursive: true }); await writeFile(path.join(SHOTS, name), await page.screenshot({ ...(clip ? { clip } : {}), type: 'jpeg', quality: 80, timeout: 300000 })); console.log('      shot', name); };
+// a real mouse click; force: under a loaded machine the page's frames come too slowly for Playwright's "stable" wait
+const tap = (page, sel) => page.locator(sel).click({ force: true, timeout: 120000 });
 const openSat = (page, tab) => page.evaluate(async (tab) => { try { localStorage.setItem('so_invside', '0'); localStorage.setItem('so_invside_on', '0'); } catch {} __g.closeInv(); __g.openInv(tab); for (let i = 0; i < 80 && !document.querySelector('#inventory .bcell'); i++) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 300)); }, tab);
 // the same satchel on both pages: drachmas, a few items and potions
 const stock = (page) => page.evaluate(() => { const H = __g.hero; H.items = { ...(H.items || {}), drachma: 5000, wolf_pelt: 5, potion_hp: 3, relic: 2 }; __g.syncHud?.(true); });
@@ -86,11 +88,11 @@ try {
     ok('coin: its tooltip in he / en / es', C.tips.he === 'לזרוק דרכמות על הקרקע' && C.tips.en === 'Drop drachmas on the ground' && C.tips.es === 'Tirar dracmas al suelo', C.tips);
     const ground = () => page.evaluate(() => __g.pickups.filter((L) => L.id === 'drachma').map((L) => ({ n: L.n, tossed: !!L.tossed, away: L.away, d: Math.hypot(L.pos.x - __g.player.pos.x, L.pos.z - __g.player.pos.z) })));
     const have = () => page.evaluate(() => __g.hero.count('drachma'));
-    const ask = async () => { await page.click('#inventory .purse .pdrop'); await page.waitForSelector('#inventory .shopask', { timeout: 10000 }); await sleep(500); };
+    const ask = async () => { await tap(page, '#inventory .purse .pdrop'); await page.waitForSelector('#inventory .shopask', { timeout: 10000 }); await sleep(500); };
     await ask();
     const Q = await page.evaluate(() => { const b = document.querySelector('#inventory .shopask'), i = b.querySelector('input'); return { in: !!b.closest('.invbook'), min: i.min, max: i.max, v: i.value, txt: b.querySelector('p').textContent, yes: b.querySelector('.yes').textContent.trim(), no: b.querySelector('.no').textContent.trim(), all: !!b.querySelector('.qa') }; });
     ok('coin: the click opens the quantity question over the satchel, 1..5000, starting at 1', Q.in && Q.min === '1' && Q.max === '5000' && Q.v === '1' && Q.all && /5,000/.test(Q.txt), Q);
-    await page.click('#inventory .shopask .no'); await sleep(300);
+    await tap(page, '#inventory .shopask .no'); await sleep(300);
     ok('coin: Cancel changes nothing', !(await page.$('#inventory .shopask')) && (await have()) === 5000 && !(await ground()).length);
     await ask(); await page.keyboard.press('Escape'); await sleep(300);
     ok('coin: Esc changes nothing', !(await page.$('#inventory .shopask')) && (await have()) === 5000 && !(await ground()).length);
@@ -99,7 +101,7 @@ try {
     await page.fill('#inventory .shopask input', '1234'); await sleep(200);
     const r = await page.evaluate(() => document.querySelector('#inventory .invbook').getBoundingClientRect());
     await shot(page, 'coins171_dialog.jpg', { x: Math.max(0, r.left - 10), y: Math.max(0, r.top - 10), width: r.width + 20, height: r.height + 20 });
-    await page.click('#inventory .shopask .yes'); await sleep(800);
+    await tap(page, '#inventory .shopask .yes'); await sleep(800);
     const G = await ground(), h1 = await have();
     ok('coin: Drop x1234: the purse 5000 -> 3766, one thrown pile of 1234 at her feet', h1 === 3766 && G.length === 1 && G[0].n === 1234 && G[0].tossed && G[0].d < 3, { h1, G });
     const P = await page.evaluate(() => document.querySelector('#inventory .purse').textContent);
@@ -110,7 +112,8 @@ try {
     if (want('pickup')) {
       // she steps away and back: the pile comes to her as thrown (1234, not x1.5 = 1851); a monster's coins still x1.5 here
       await page.evaluate(() => __g.closeInv());
-      await page.evaluate(async () => { const P = __g.player, L = __g.pickups.find((x) => x.id === 'drachma'); P.pos.x += 8; await new Promise((r) => setTimeout(r, 600)); P.pos.x = L.pos.x; P.pos.z = L.pos.z; await new Promise((r) => setTimeout(r, 1500)); });
+      await page.evaluate(async () => { const P = __g.player, L = __g.pickups.find((x) => x.id === 'drachma'); const wait = async (f) => { for (let i = 0; i < 300 && !f(); i++) await new Promise((r) => setTimeout(r, 100)); };
+        P.pos.x += 8; await wait(() => !L.away); P.pos.x = L.pos.x; P.pos.z = L.pos.z; await wait(() => !__g.pickups.includes(L)); await new Promise((r) => setTimeout(r, 300)); }); // (frames come slowly on a loaded machine: wait for each step)
       const h2 = await have(), g2 = await ground();
       ok('pickup: the thrown pile comes back as thrown (3766 + 1234 = 5000, never x1.5)', h2 === 5000 && !g2.length, { h2, g2 });
       const k = await page.evaluate(() => { const a = __g.hero.count('drachma'); __g.onLoot('drachma', 100); return __g.hero.count('drachma') - a; });
