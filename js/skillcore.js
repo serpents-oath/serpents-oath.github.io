@@ -262,11 +262,11 @@ export class SkillCore {
         while (q.next <= 0 && q.q > 0 && !e.dead) {
           q.next += DOT_EVERY;
           let amt = 0; const paid = [];
-          for (const st of list) if (st.kind === kind && st.owe > 0) { const u = q.q === 1 ? st.owe : st.owe / q.q, a = u * this.dotAmount(st, e); st.owe = q.q === 1 ? 0 : st.owe - u; amt += a; paid.push([st, a]); }
+          for (const st of list) if (st.kind === kind && st.owe > 0) { const u = q.q === 1 ? st.owe : st.owe / q.q, a = u * this.dotAmount(st, e); st.owe = q.q === 1 ? 0 : st.owe - u; amt += a; paid.push([st, a, u]); }
           q.q--;
           if (!(amt > 0)) continue;
           e.damage(amt, e.pos, { skill: true, knock: 0, dot: kind, el: kind }); // (straight to the foe: no crit, no item procs; entities.js keeps it quiet)
-          for (const [st, a] of paid) { this.stats.ticks++; this.emit('dotTick', { id: st.id, e, beu: st.beu, mul: st.beu * st.k * dmgMulOf(SKILLS[st.id]), kind: st.kind, amount: a }); }
+          for (const [st, a, u] of paid) { this.stats.ticks++; this.emit('dotTick', { id: st.id, e, beu: st.beu * u, mul: st.beu * u * st.k * dmgMulOf(SKILLS[st.id]), kind: st.kind, amount: a, units: u }); } // (beu, mul: this share's, u of its old ticks, so they still sum to n x beu)
           this.kit.dotPuff(e, paid[0][0]);
         }
         if (q.q <= 0) delete Q[kind];
