@@ -31,6 +31,8 @@ import * as THREE from '../three.module.min.js';
 import * as T from '../terrain.js';
 import * as PR from '../props.js';
 import { animateRig, box, cyl, tcyl, ball, cone } from '../models.js';
+import { OPT167 } from '../opt167.js';
+import { viewSees } from '../viewcull.js';
 import { animateCritter, makeDog, makeGoat, makeSheep, makeChicken } from '../bestiary.js';
 import { makeGuard, makeVillager, makeAthena, makeArtemis, makeHecate } from '../cast.js';
 import { PEOPLE, makeDummy, recolor } from './jobcast.js';
@@ -276,6 +278,7 @@ export function kit(g, h) {
           for (const q of rigs) {
             if (q.frozen) continue;
             const dq = f0 && q.f ? Math.hypot(f0.x - q.f.x, f0.z - q.f.z) : 0, ring = RIG_RING.find((e) => dq <= e[0]); if (!ring) { q.acc = 0; continue; }
+            if (OPT167.on && q.f && !q.st?.talk && !viewSees(q.f.x, q.f.y + 1.5, q.f.z, 3)) { q.acc = Math.min(q.acc + dt, .25); continue; } // logic167: out of view and shadow, the pose is held (opt167.js)
             if ((frameN + q.i) % ring[1]) { q.acc += dt; continue; }
             const dr = dt + q.acc; q.acc = 0;
             if (q.critter) { animateCritter(q.r, dr, { moving: false }); continue; } animateRig(q.r, dr, q.st); if (q.pose) q.pose(q.r, tt);

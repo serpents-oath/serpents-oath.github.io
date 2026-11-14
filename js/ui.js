@@ -30,7 +30,8 @@ import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: th
 import { FLOAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4; dmg155 (Roy 13.11): the floating numbers x1.15 again (1.61)
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
-import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
+import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js';
+import { OPT167 } from './opt167.js'; // Roy 29.10: the satchel's slots, its rows bought
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
 const IX = {
@@ -1435,6 +1436,8 @@ export function createUI(root) {
   // ---------------- minimap + clock ----------------
   const mm = $('#minimap', hud);
   ui.minimapCanvas = $('canvas', mm);
+  let mmW = 0, mmRO = null; // logic167: the minimap canvas's CSS width, kept until a ResizeObserver says it changed (?opt167=0: read every draw)
+  if (OPT167.on && typeof ResizeObserver !== 'undefined') { mmRO = ui.minimapCanvas; new ResizeObserver(() => { mmW = 0; }).observe(mmRO); }
   ui.minimap = mm;
   ui.showMinimap = (on) => { mm.classList.toggle('hidden', !on); };
   mm.addEventListener('click', () => mapBtn.click());
@@ -1533,7 +1536,8 @@ export function createUI(root) {
     }
     if (o.fog) mmFog(o.fog, o.fogVersion); else { MMS.fogSrc = undefined; MMS.fogC = null; }
     if (mm.classList.contains('hidden') || hud.classList.contains('hidden')) return;
-    const c = ui.minimapCanvas, W = Math.max(48, Math.round(c.clientWidth) || 160);
+    const c = ui.minimapCanvas; let W = mmW; // logic167: its width is read (a forced style and layout pass) only after the canvas changed size
+    if (!W) { W = Math.max(48, Math.round(c.clientWidth) || 160); if (mmRO === c) mmW = W; }
     if (c.width !== W) { c.width = W; c.height = W; }
     const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
     const b = o.bounds || { x0: 0, z0: 0, x1: 1, z1: 1 };
