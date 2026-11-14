@@ -8,6 +8,8 @@
 //   3. pxRig (render.js): a toon part added to a rig after its list was made still gets its pixel-shaded twin the next frame
 //   4. see-through (seethru.js): a rebuild that keeps the bounds of what did not move finds the same candidates as a full one
 //   5. HUD: an empty skill slot, the waypoint tag and the objective arrow write nothing while nothing changes
+//   6. the cursor (mouseaim.js overUI): what is under it is asked at most once a frame, and a box that comes or goes under
+//      it is seen the next frame
 //   PORT=9864 node tests/perf164.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 
@@ -112,6 +114,18 @@ try {
   });
   ok('4. see-through: the same candidates (and big ones) with the kept bounds and without', st.a.join() === st.b.join() && st.b.join() === st.c.join() && st.a[0] > 0, st);
   await page.keyboard.up('KeyJ');
+
+  // 6. what is under the cursor (mouseaim.js overUI): asked once a frame, and a window that comes or goes is seen the next frame
+  const ov = await page.evaluate(async () => {
+    const M = await import('/js/mouseaim.js'), S = M.overUIStats, nf = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+    const a0 = S.asked, k0 = S.kept; await nf(20); const asked = S.asked - a0, kept = S.kept - k0;
+    // (a canvas laid over the point reads as the game's own view: no UI; taken away, what was there before is back)
+    const p = [320, 180], d = document.createElement('canvas'); d.width = d.height = 40; d.style.cssText = 'position:fixed;left:300px;top:160px;width:40px;height:40px;z-index:99999';
+    const before = M.overUI(...p); document.body.appendChild(d); await nf(1); const on = M.overUI(...p); d.remove(); await nf(1); const off = M.overUI(...p);
+    return { asked, kept, before, on, off };
+  });
+  ok('6. cursor: what is under it asked at most once a frame (it was asked again for every aim)', ov.asked <= 22, ov);
+  ok('6. cursor: a box that comes or goes under it is seen the next frame', ov.on === !ov.before && ov.off === ov.before, ov);
 
   // 5. HUD writes
   const mu = await page.evaluate(async () => {

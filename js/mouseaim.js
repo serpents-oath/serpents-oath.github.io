@@ -31,7 +31,22 @@ const FOE_PAD = 1.1; // m: a monster this close to the point (beyond its own bod
 export const mouseScheme = () => ctlMode() === 'mouse' && !input.touch && !input.padUsed && !padOn();
 
 // a window, a HUD box or a tooltip is under the cursor (not the game's own canvas)
+// perf164 (Roy 14.11: "15-20 FPS ... in COMBAT"): elementFromPoint makes the browser bring its style and layout up to date
+// first, and the game asked it 2-4 times a frame (the aim, the aim mark, every blow and skill) between the HUD's own writes,
+// so the page's layout was worked out again each time. The answer is kept for the rest of the frame at the same point
+// (main.js loop calls overUIFrame() as a frame starts, and the cursor's point is asked right then, while the layout is still
+// the one on screen: cheap); any key, click or wheel turn and any new pointer point asks again. ?opt164=0: asked every
+// time, as before
+const OVC = { on: !/[?&]opt164=0\b/.test(globalThis.location?.search || ''), tok: 0, at: -1, x: NaN, y: NaN, v: false, asked: 0, kept: 0 };
+export const overUIStats = OVC; // (tests)
+export function overUIFrame() { OVC.tok++; if (OVC.on && input.mouseMoved && input.mouseIn !== false) overUI(input.mx, input.my); }
+if (typeof addEventListener === 'function') for (const ev of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'wheel', 'resize']) addEventListener(ev, () => { OVC.at = -1; }, { capture: true, passive: true });
 export function overUI(x, y) {
+  if (OVC.on && OVC.at === OVC.tok && x === OVC.x && y === OVC.y) { OVC.kept++; return OVC.v; }
+  const v = overUI0(x, y); OVC.asked++;
+  OVC.at = OVC.tok; OVC.x = x; OVC.y = y; OVC.v = v; return v;
+}
+function overUI0(x, y) {
   let el = null;
   try { el = document.elementFromPoint(x, y); } catch { return false; }
   if (!el || el === document.body || el === document.documentElement) return false;
