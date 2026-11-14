@@ -8,6 +8,8 @@ import { CRITTERS, animateCritter } from './bestiary.js';
 import { audio } from './audio.js';
 import { MOB_RULES, spawnScale, WILD_CAP, RING_ONLINE } from './online/mobs.js'; // BETA ONLINE: density x players, the cap (off: as before)
 import { MobSpots } from './online/mobspots.js'; // BETA ONLINE: the fixed monster spots
+import { batchRig } from './rigbatch.js'; // perfmd166: the field's animals drawn merged like every other rig
+import { OPT166 } from './render.js';
 import { leaderLevel } from './mlevels.js'; // (a mini-boss leader's +4, Roy 29.10)
 
 const B = T.B, TAU = Math.PI * 2;
@@ -106,6 +108,13 @@ export class Animal extends Actor {
       this.rig.flyH = rnd(3.5, 6.5); this.rig.fw = 1; this.airT = rnd(10, 25);
     }
     if (kind === 'fish') { this.rig.jumpT = -rnd(.5, 4); this.ang = Math.random() * TAU; }
+    // perfmd166 (Roy 14.11, his calm-field benchmark: 273 draws, CPU rising while he stood still): the wild animals (up to
+    // ~38 round her, ~80 nodes and ~60 meshes each) were the only rigs never merged: every part was its own draw and its own
+    // shadow draw, each one checked and matrix-updated every frame, seen or not, and their number grows as the spawner fills
+    // the field. Now they go through the rig batch as every other rig (mastervil.js critters already did): the same
+    // picture with a few draws each, and left out of the frame when neither the view nor the sun's shadow box can see them
+    // (rbCull: the height, plus a gull's flight). ?opt166=0: as before
+    if (OPT166.on) { batchRig(this.rig); this.rig.root.userData.rbCull = Math.max(3, (CRITTERS[kind].height || 1) * 1.3 + 2) + (kind === 'gull' ? 7 : 0); }
     this.sync();
   }
   dispose() { this.dead = true; this.remove(); }

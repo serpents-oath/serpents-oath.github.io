@@ -255,8 +255,10 @@ ART.rootbound = {
     if (isA) { // the heart's arena: root arches from the heart tree over the rim, a ring of carved stones, the dais
       const tx = Rm.cx, tz = Rm.z1 - 5;
       for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
-        const a0 = Math.PI + sx * (.35 + k * .5); let px = tx + sx * 1.5, py = 3.5, pz = tz + .5;
-        for (let j = 1; j <= 8; j++) { const t = j / 8, a = a0 + sx * t * .9, rr = 3 + t * (Rm.r + 2 - 3), nx = Rm.cx + Math.sin(a) * rr, nz = Rm.cz + Math.cos(a) * rr, ny = 3.5 + Math.sin(t * Math.PI) * (4 - k) - t * 3.5; const L = Math.hypot(nx - px, ny - py, nz - pz); const seg = tcyl(G, .5 - t * .3, .6 - t * .3, L + .3, TH.bark, (px + nx) / 2, (py + ny) / 2, (pz + nz) / 2, 6); seg.lookAt(nx, ny, nz); seg.rotateX(Math.PI / 2); if (j % 3 === 0) glow.gem(nx, ny + .4, nz, .14, '#c8f070', .7); px = nx; py = ny; pz = nz; }
+        // (pqlook165 follow-up: the roots hug the rim from outside, low; they crossed over the arena and hid the floor, the boss
+        // and the telegraphs from the game camera)
+        const a0 = Math.PI + sx * (.12 + k * .1); let px = tx + sx * 1.5, py = 2.4, pz = tz + .5;
+        for (let j = 1; j <= 8; j++) { const t = j / 8, a = a0 + sx * t * (.75 + k * .3), rr = Rm.r + 1.5 + k * .8 + Math.sin(t * Math.PI) * .3, nx = Rm.cx + Math.sin(a) * rr, nz = Rm.cz + Math.cos(a) * rr, ny = 2.4 + Math.sin(t * Math.PI) * (1.4 - k * .3) - t * 2.4; const L = Math.hypot(nx - px, ny - py, nz - pz); const seg = tcyl(G, .5 - t * .3, .6 - t * .3, L + .3, TH.bark, (px + nx) / 2, (py + ny) / 2, (pz + nz) / 2, 6); seg.lookAt(nx, ny, nz); seg.rotateX(Math.PI / 2); if (j % 3 === 0) glow.gem(nx, ny + .4, nz, .14, '#c8f070', .7); px = nx; py = ny; pz = nz; }
       }
       for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; if (Math.abs(Math.sin(a)) < .2) continue; const x = Rm.cx + Math.sin(a) * (Rm.r + 1.6), z = Rm.cz + Math.cos(a) * (Rm.r + 1.6), h = Math.cos(a) < 0 ? rnd(2.6, 3.8) : rnd(.9, 1.4); box(G, 1.2, h, .9, i % 2 ? stone : stone2, x, h / 2, z).rotation.y = a; box(G, 1.3, .25, 1, TH.moss, x, h + .1, z).rotation.y = a; if (Math.cos(a) < 0) glow.gem(x - Math.sin(a) * .5, h * .6, z - Math.cos(a) * .5, .1, '#c8f070', .7); }
       K.ribbon.ring(Rm.cx, Rm.cz, 3.6, 5.2); K.ribbon.ring(Rm.cx, Rm.cz, Rm.r * .8, Rm.r * .8 + 1.4);
@@ -448,7 +450,7 @@ export function artRealm(c) {
     for (let k = 1; k < pts.length - 1; k += 3) for (const s of [-1, 1]) {
       const [x, z] = pts[k], [bx, bz] = pts[k + 1], l = Math.hypot(bx - x, bz - z) || 1, nx = (bz - z) / l, nz = -(bx - x) / l, ox = x + nx * s * (P.w / 2 + .15), oz = z + nz * s * (P.w / 2 + .15);
       if (!onFloor(LY, ox, oz, .3)) continue;
-      if (R0() < .35) continue; const b = ball(stat, rnd(.16, .28), mix(dark(P.stone, .7), P.edge, .35 + R0() * .4), ox, .03 + GY(ox, oz), oz, 0); b.scale.y *= .45; b.rotation.y = rnd(0, 3); // (pqlook165: round worn pebbles, not flat square kerb stones)
+      if (R0() < .35) continue; const b = ball(stat, rnd(.16, .28) * .8, dark(mix(dark(P.stone, .7), P.edge, .35 + R0() * .4), .62), ox, GY(ox, oz), oz, 1); b.scale.y *= .4; b.rotation.y = rnd(0, 3); // (pqlook165: round worn pebbles, low and dark, not flat square kerb stones)
     }
     for (let k = 3; k < pts.length - 1; k += 7) pool(glow, pts[k][0], pts[k][1], P.w * 1.3, A.rays || '#fff0c0', .12);
     // dappled light through the canopy (or the theme's glow on the floor): small soft pools scattered over the floor

@@ -177,7 +177,9 @@ const MAZE = (K) => {
   if (isA) { for (const sx of [-1, 1]) { const x = Rm.cx + sx * 13.5, z = Rm.z1 - 3.4; bullRelief(K, x, z, 1.15, 4); } return; } // (either side of the bull king's statue)
   if (Rm.kind === 'quest') {
     const s = Rm.w >= 24 ? .85 : .72, x = offPass(K, Rm.id === 'lb_courts' ? Rm.x0 + 7 : Rm.id === 'lb_mural' ? Rm.x0 + 6 : Rm.x1 - 6, 6.2 * s);
-    bullRelief(K, x, nZ - 2.8, s, 5);
+    // (pqlook165 follow-up: set in the north wall's face, from the floor up, where the game camera sees it; raised on the rim
+    // behind the wall it stood above the frame. The mural hall keeps its place: its fresco has that wall)
+    if (Rm.id === 'lb_mural') bullRelief(K, x, nZ - 2.8, s, 5); else bullRelief(K, x, nZ - .4, s, .3);
     pool(glow, x, nZ + 1.5, 5, '#ffa060', .2);
   }
   // the warm / cool split: torchlight pools at the far walls' foot, cold moonlight pools in the middle of the floor
