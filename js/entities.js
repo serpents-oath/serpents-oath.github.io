@@ -1438,7 +1438,7 @@ export class Enemy extends Actor {
     if (night !== this.night) { this.night = night; this.rig.setNight?.(night); }
     if (this.g.mdb) this.g.mdb.nightTick(this); // round 33 (spec 8): x1.3 at night on every applicable number, applied once, off at dawn
     let vd = dt; if (this.visHold > 0) { this.visHold -= dt; vd = dt * VSTOP.poseK; } // (combat93: the struck body's pose holds for the visual hit-stop; its AI and position run on)
-    const ad = this.cullR && !this.story ? animLod.step(this.rig, vd, this.pos, false, MOB_LOD, this.cullR) : vd; // (perf: out of view and past 26 m, or far, a monster is animated less often or not at all: animlod.js; it catches up with the dt it saved)
+    const ad = this.cullR && !this.story ? animLod.step(this.rig, vd, this.pos, false, MOB_LOD, this.cullR, this.T.animate || animateRig, this.anim) : vd; // (perf: out of view and past 26 m, or far, a monster is animated less often or not at all: animlod.js; it catches up with the dt it saved)
     if (this.T.animate) { if (!this.rig.root.userData.rb) batchRig(this.rig); if (ad) { pxRig(this.rig.root); this.T.animate(this.rig, ad, this.anim); } } else if (ad) animateRig(this.rig, ad, this.anim); // (perf: a monster's still parts drawn merged, one draw per bone and material, as animateRig does for people: rigbatch.js)
     this.markSafe();
     this.sync();
