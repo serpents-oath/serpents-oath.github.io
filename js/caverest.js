@@ -51,7 +51,7 @@ export function lockEntrance(g, c) {
   const it = (g.interactables || []).find((q) => Math.hypot(q.pos.x - c.x, q.pos.z - c.z) < 14 && /^Enter the/.test(q.label?.en || ''));
   if (!it) return; c._lockLbl = true;
   const L0 = it.label;
-  Object.defineProperty(it, 'label', { configurable: true, get: () => { const ms = lockLeft(g, c.id); if (!(ms > 0)) return L0; const r = restText(ms, L); return L(`נעולה בשבילך (נפלת בה) · עוד ${r.he}`, `Locked for you (you fell in here) · ${r.en}`); } });
+  Object.defineProperty(it, 'label', { configurable: true, get: () => { const ms = lockLeft(g, c.id); if (!(ms > 0)) return L0; const r = restText(ms, L); return Object.assign(L(`נעולה בשבילך (נפלת בה) · עוד ${r.he}`, `Locked for you (you fell in here) · ${r.en}`), { locked: true }); } });
 }
 export const lockText = (ms, L) => L(`נפלת במערה הזאת. אפשר להיכנס שוב במחזור הבא, בעוד ${restText(ms, L).he}.`, `You fell in this cave. You can enter again when the next cycle begins, in ${restText(ms, L).en}.`);
 

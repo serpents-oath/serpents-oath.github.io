@@ -20,7 +20,7 @@ export const HOUR_SECONDS = 9 / .85;
 export const DAY_SEGS = (() => {
   const day = 12.6, night = 11.4, ramps = 2.8, core = night - ramps;
   const coreRate = core / (night / 2 - ramps); // game hours per real hour-unit in the deep night, so night's real time is halved
-  return [[0, 4.8, coreRate], [4.8, 6.2, 1], [6.2, 18.8, .5], [18.8, 20.2, 1], [20.2, 24, coreRate]].map(([a, b, r]) => ({ a, b, r, sec: (b - a) * HOUR_SECONDS / r }));
+  return [[0, 4.8, coreRate], [4.8, 6.2, 1], [6.2, 18.8, .25], [18.8, 20.2, 1], [20.2, 24, coreRate]].map(([a, b, r]) => ({ a, b, r, sec: (b - a) * HOUR_SECONDS / r }));
 })();
 export const CYCLE_SECONDS = DAY_SEGS.reduce((n, g) => n + g.sec, 0);
 // the in-game hour `sec` seconds into the cycle (any real number: wraps); no allocation

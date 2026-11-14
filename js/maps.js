@@ -201,6 +201,7 @@ export class WorldMap {
     const g = this.g, out = [];
     for (const [id, p] of Object.entries(T.PLACES)) {
       if (p.x == null) continue;
+      if (p.beacon) { out.push({ id, kind: p.mk || PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.beaconName || p.name), sub: t(p.name), known: true, beacon: true, hue: p.beaconHue }); continue; }
       out.push({ id, kind: p.mk || PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.name), sub: p.sub ? t(p.sub) : '', known: true });
     }
     for (const w of g.waystones || []) out.push({ id: w.id, kind: 'waystone', x: w.x, z: w.z, name: t(w.name), known: !!w.active, active: !!w.active });
@@ -295,7 +296,7 @@ export class WorldMap {
     this.composeLocal(pos.x, pos.z);
     // the minimap is turned by the camera's yaw (view.js, fixed) so "up" on it is "up" on screen: the way W walks
     // (the followed quest's mark rides the rim from any distance, like the story's star: round 22)
-    let near = this.markers().filter((m) => m.next || m.qnext || Math.abs(m.x - pos.x) < 400 && Math.abs(m.z - pos.z) < 400);
+    let near = this.markers().filter((m) => m.next || m.qnext || Math.abs(m.x - pos.x) < 400 && Math.abs(m.z - pos.z) < 400 || m.beacon && Math.hypot(m.x - pos.x, m.z - pos.z) < 1200);
     if (gm) near = near.filter((m) => !m.next).concat(gm);
     ui.updateMinimap({ image: this.local, imageVersion: this.localVer, bounds: this.localB, player: { x: pos.x, z: pos.z, facing, angle: facing }, radius: 80, markers: near, rotate: 0 });
     g.partyMap?.drawMini(ui.minimapCanvas, pos, VIEW_YAW, 80, null, facing); // online only (js/online/social/partymap.js): my party's members, on their spot or on the rim
