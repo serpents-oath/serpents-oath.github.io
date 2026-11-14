@@ -16,11 +16,8 @@ import { Enemy, ETYPES } from '../../entities.js';
 import { BOSSES } from './data.js';
 import { phaseOf, softMul, pickPart, gapOf, windOf } from './bosscore.js';
 import { makeRootmaw, animateRootmaw } from './rootmaw.js';
-<<<<<<< HEAD
 import { dotTicks } from '../../dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
-=======
 import { isMove, moveBegin, moveStep } from './pqmoves.js';
->>>>>>> pq159
 
 const TAU = Math.PI * 2;
 const ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
