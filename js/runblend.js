@@ -10,10 +10,16 @@ export const speedPct = (up) => Math.round((up - 1) * 1000) / 10;
 // Roy 09.11 (combat57): her walk is 10% faster, 5.4 -> 5.94 m/s, in the campaign and online alike. Online there is no sprint on foot at
 // all (SPRINT_K 1: Shift does nothing for her, so nothing in a move speed can ever read as a "run"; a mount's / boat's Shift boost
 // stays); the campaign keeps its sprint where it was, 8.9 m/s absolute (5.94 x 1.5, was 5.4 x 1.65).
-export const BASE_SPEED = 6.534; // her base speed on foot, m/s; entities.js re-exports it
-export const WALK_UP = 1.1, SPRINT_CAMPAIGN = 1.3636363636363638;
+// Roy 13.11: "the top run 20% slower, the normal walk 5% slower, the time from walk to run 10% shorter": the walk 6.534 -> 6.2073 m/s;
+// the top auto-run 13.068 -> 10.4544 m/s (x0.8: AR_MAX 1.6 / .95 of the new walk, was 2 x the old); wait 5 -> 4.5 s, ramp 5 -> 4.5 s.
+// The campaign's Shift sprint stays 8.91 m/s (SPRINT_CAMPAIGN is over the new base), as he did not ask to change it.
+export const BASE_SPEED = 6.534 * .95; // her base speed on foot, m/s; entities.js re-exports it
+const AR_MAX = 1.6 / .95;
+export const WALK_UP = 1.1, SPRINT_CAMPAIGN = 8.91 / BASE_SPEED;
 // the auto-run ramp (entities.js Player: runT / autoK): after `wait` s of running the speed eases up over `ramp` s to `max` x
-export const AUTO_RUN = Object.freeze({ wait: 5, ramp: 5, max: 2, out: .15, idle: .3, trailRef: 1.65 });
+// trailRef: the factor her auto-run is read against for the trailing-weapon line (fastRun), the same point of the ramp as before
+// (81.5% of the way up, was 1.65 of 2); online/avatars.js reads the other players' run against the same reference
+export const AUTO_RUN = Object.freeze({ wait: 4.5, ramp: 4.5, max: AR_MAX, out: .15, idle: .3, trailRef: (1 + (AR_MAX - 1) * .815) / FAST_RUN });
 export const autoRunK = (t) => {
   const e = Math.min(1, Math.max(0, (t - AUTO_RUN.wait) / AUTO_RUN.ramp));
   return 1 + (AUTO_RUN.max - 1) * e * e * (3 - 2 * e);
