@@ -38,6 +38,11 @@ function hitScore(cam, root, s, mx, my, W, H) {
   const u = L2 > 0 ? Math.max(0, Math.min(1, ((mx - ax) * dx + (my - ay) * dy) / L2)) : 0;
   return Math.hypot(mx - (ax + dx * u), my - (ay + dy * u)) / rad;
 }
+// perf158: could o's capsule be under the mouse at all? The widest capsule any shape gives (feet .5 m under its root to 6 m
+// over it, 1.6 m half width, half as wide again for the projection's slant) holds every real one, so a "no" here is a "no"
+// from hitScore too; only a "maybe" measures its shape (shapeOf: a skinned rig's bounds, bone by bone, was the costly part)
+const SUPER = { lo: -.5 - 1.2, hi: 6 + .96, r: 1.6 * 1.5 }; // (its segment: .5 m under the root to 6 m over it, as hitScore lays it)
+const mayHit = (cam, root, mx, my, W, H) => { const k = hitScore(cam, root, SUPER, mx, my, W, H); return k <= 1 || k === Infinity; }; // (off screen: shapeOf decides, as before)
 // an interactable that is live now (shown, its condition met)
 const live = (it) => !it.hidden && (!it.cond || it.cond());
 const TALK_KINDS = new Set(['story', 'quest', 'trader']);
@@ -73,6 +78,7 @@ export function createHover(g, canvas, input) {
     if (armed) for (const e of g.enemies) {
       if (e.dead || e.state === 'spawn' || e.noAim || e.hidden || e.rig?.root?.visible === false) continue;
       if (Math.abs(e.pos.x - p.x) > FOE_R || Math.abs(e.pos.z - p.z) > FOE_R) continue;
+      if (!mayHit(cam, e.rig.root, mx, my, W, Hh)) continue;
       const s = shapeOf(e, e.rig, Math.max(.35, (e.radius || .5) * .8)); if (!s) continue;
       const k = hitScore(cam, e.rig.root, s, mx, my, W, Hh);
       if (k <= bs) { bs = k; best = e; kind = 'foe'; }
@@ -85,6 +91,7 @@ export function createHover(g, canvas, input) {
       for (const n of g.talkFolk || []) folk.push(n); // online: the halls' people, Chiron, the guild master, the banker (Roy 04.11)
       for (const n of folk) {
         if (!n?.pos || !n.rig || Math.abs(n.pos.x - p.x) > NPC_R || Math.abs(n.pos.z - p.z) > NPC_R) continue;
+        if (!mayHit(cam, n.rig.root, mx, my, W, Hh)) continue;
         const s = shapeOf(n, n.rig, .32); if (!s) continue;
         const k = hitScore(cam, n.rig.root, s, mx, my, W, Hh);
         if (k <= bs && talkable(g, n)) { bs = k; best = n; kind = 'npc'; }

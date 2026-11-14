@@ -17,7 +17,7 @@
 // ?noshadowmerge turns it off (to compare).
 import * as THREE from './three.module.min.js';
 import { isFrozen } from './freeze.js';
-import { renderHooks } from './render.js';
+import { renderHooks, SHADOW_EVERY } from './render.js';
 
 export const SHADOWMERGE = { on: !(typeof location !== 'undefined' && /[?&]noshadowmerge\b/.test(location.search)), sets: 0, merged: 0, proxies: 0, rebuilt: 0 };
 const CELL = 48, WAIT = 90, GIVEUP = 4; // cell size (m); frames a changed feature must hold still before it is merged again; changes before it is left alone
@@ -108,7 +108,7 @@ let on = [];
 function before() {
   on.length = 0;
   if (!SHADOWMERGE.on || !freezer) return;
-  frame++;
+  frame += SHADOW_EVERY; // (perf158: counted in the view's frames, so WAIT is the same time when the shadow map is drawn every 2nd frame)
   let builds = 0;
   for (const r of freezer.recs) {
     if (!r.frozen) continue;

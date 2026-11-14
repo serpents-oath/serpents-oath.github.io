@@ -10,13 +10,14 @@
 // Scenes (all BETA ONLINE, the in-page stand-in server, a fixed Math.random):
 //   vil_warrior vil_archer vil_rogue vil_mage   a master's village, standing at its hall (js/online/mastervil.js)
 //   city        Athens (online), standing in the agora at four o'clock
-//   fight15     an open field by Elaia, 15 monsters kept alive round her, basic blows held and a skill every .45 s
+//   fight15     an open field by Elaia, 15 monsters round her (x400 HP: they hold out), basic blows held and a skill every .45 s
+//   churn15     the same, plain HP: they fall and new ones spawn at once (every new rig built and batched)
 //   pq          the first party quest (rootbound), its hall awake
 //   soak        SOAK=<minutes>: zone changes, fights, the villages, the PQ in turn; every count at the start and the end
 //               (scene objects, geometries, textures, programs, DOM nodes, listeners, heap after GC, entity lists) = leaks
 //   PORT=9858 node tools/perf158.mjs [scene ...]        (default: vil_warrior fight15)
 //   TREE=<checkout>  measure that tree;  FRAMES=120 WARM=60;  W=640 H=360;  X='&hires=0' more query;  JSON=<file>;  PROF=1 top functions
-import { writeFile } from 'node:fs/promises';
+import { writeFile, readdir, readFile } from 'node:fs/promises';
 import { serve, ROOT, sleep } from '../tests/jobs_testkit.mjs';
 
 const PORT = +(process.env.PORT || 9858), FRAMES = +(process.env.FRAMES || 120), WARM = +(process.env.WARM || 60);
@@ -28,7 +29,8 @@ const SCENES = {
   vil_rogue: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=15`, vil: 'rogue' },
   vil_mage: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=15`, vil: 'mage' },
   city: { q: `${BASE}&lvl=20&story=ch2&place=athenai&hour=16` },
-  fight15: { q: `${BASE}&lvl=40&story=ch2&place=elaia&hour=11&dx=90&dz=60`, fight: 15 },
+  fight15: { q: `${BASE}&lvl=40&story=ch2&place=elaia&hour=11&dx=90&dz=60`, fight: 15 }, // (the 15 hold out: x400 HP, a long fight)
+  churn15: { q: `${BASE}&lvl=40&story=ch2&place=elaia&hour=11&dx=90&dz=60`, fight: 15, churn: true }, // (they fall and new ones come at once)
   pq: { q: `${BASE}&lvl=25&story=ch2&place=elaia&hour=11`, pq: 'rootbound' },
   soak: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=11`, soak: true },
 };
@@ -36,6 +38,21 @@ const pick = process.argv.slice(2).length ? process.argv.slice(2) : ['vil_warrio
 const { chromium } = await import(process.env.PW_CORE || '/opt/node-tools/node_modules/playwright-core/index.mjs');
 const srv = await serve(TREE, PORT), browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium',
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'] });
+// the CPU time (not wall time: other work on the machine does not count) of every renderer main thread (CrRendererMain), ms
+const HZ = 100;
+async function rendererCpu() {
+  const out = new Map();
+  for (const pid of await readdir('/proc').catch(() => [])) {
+    if (!/^\d+$/.test(pid)) continue;
+    let cmd = ''; try { cmd = await readFile(`/proc/${pid}/cmdline`, 'utf8'); } catch { continue; }
+    if (!cmd.includes('--type=renderer')) continue;
+    for (const tid of await readdir(`/proc/${pid}/task`).catch(() => [])) {
+      try { if ((await readFile(`/proc/${pid}/task/${tid}/comm`, 'utf8')).trim() !== 'CrRendererMain') continue; const f = (await readFile(`/proc/${pid}/task/${tid}/stat`, 'utf8')).split(') ')[1].split(' '); out.set(pid + '/' + tid, (+f[11] + +f[12]) * 1000 / HZ); } catch { /* gone */ }
+    }
+  }
+  return out;
+}
+const cpuDelta = (a, b) => { let best = 0; for (const [k, v] of b) best = Math.max(best, v - (a.get(k) || 0)); return best; };
 const results = {}, T0 = Date.now(), log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0)}s]`, ...a);
 
 // the counts a leak shows in (run in the page)
@@ -95,19 +112,19 @@ for (const name of pick) {
     if (!ok) { console.log('no village', S.vil); await ctx.close(); continue; }
   }
   if (S.fight) {
-    await page.evaluate((N) => {
+    await page.evaluate(([N, TOUGH]) => {
       const g = __g, P = g.player, B = __bench; B.t = 0; B.k = 0;
       if (g.spawner) g.spawner.update = () => {};
       const kinds = ['wolf', 'boar', 'harpy', 'skeleton', 'satyr', 'cyclops', 'crab', 'scorpion', 'centaur', 'serpent'];
       const o = { x: P.pos.x, z: P.pos.z }; let n = 0;
-      const one = () => { const i = n++, a = i * 2.39996, r = 3 + (i % 8) * 1.2; const e = g.spawnEnemy(kinds[i % kinds.length], o.x + Math.sin(a) * r, o.z + Math.cos(a) * r, { level: 34 }); e.wild = true; return e; };
+      const one = () => { const i = n++, a = i * 2.39996, r = 3 + (i % 8) * 1.2; const e = g.spawnEnemy(kinds[i % kinds.length], o.x + Math.sin(a) * r, o.z + Math.cos(a) * r, { level: 34 }); e.wild = true; if (TOUGH) { e.maxHp *= 400; e.hp = e.maxHp; } return e; };
       for (let i = 0; i < N; i++) one();
       g.updaters.push({ fn: (dt) => {
         const live = g.enemies.filter((e) => !e.dead).length; for (let i = live; i < N; i++) one();
         if (g.hero) { g.hero.hp = g.hero.maxHp ?? g.hero.hp; g.hero.mp = g.hero.maxMp ?? g.hero.mp; for (const k in g.hero.cds) g.hero.cds[k] = 0; g.hero.gcd = 0; }
         if ((B.t += dt) > .45) { B.t = 0; try { g.castFromSlot(B.k++ % 6); } catch { /* an empty slot */ } }
       } });
-    }, S.fight);
+    }, [S.fight, !S.churn]);
     await page.mouse.move(+(process.env.W || 640) / 2, +(process.env.H || 360) * .42); await page.keyboard.down('KeyJ');
   }
   if (S.pq) {
@@ -155,7 +172,9 @@ for (const name of pick) {
   await page.evaluate(() => { __bench.rows = []; });
   await cdp.send('Performance.enable');
   const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
-  await frames(FRAMES); log(name, 'measured');
+  const c0 = await rendererCpu(), n0 = await page.evaluate(() => __bench.rows.length);
+  await frames(FRAMES); const c1 = await rendererCpu(), n1 = await page.evaluate(() => __bench.rows.length); log(name, 'measured');
+  const cpuMs = +(cpuDelta(c0, c1) / Math.max(1, n1 - n0)).toFixed(1);
   const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const rows = await page.evaluate((n) => __bench.rows.slice(0, n), FRAMES);
   // one frame's census: view vs shadow draws, by owner; shadow casters, lights, skinned meshes, programs
@@ -184,13 +203,14 @@ for (const name of pick) {
   const d = (k) => (m1[k] || 0) - (m0[k] || 0);
   const shadedMP = (2 * census.drawnPx + (census.shadowMap ** 2) / census.every) / 1e6;
   const out = {
-    frames: rows.length, loopMs: f(mean(ms)), p95: f(q(ms, .95)), max: f(Math.max(...ms)), update: f(mean(ms) - (secs.render || 0)), render: secs.render,
+    frames: rows.length, cpuMs, loopMs: f(mean(ms)), p95: f(q(ms, .95)), max: f(Math.max(...ms)), update: f(mean(ms) - (secs.render || 0)), render: secs.render,
     calls: Math.round(mean(rows.map((r) => r.calls))), tris: Math.round(mean(rows.map((r) => r.tris))), allocKB: f(mean(rows.map((r) => r.alloc)) / 1024),
     styleMs: f(d('RecalcStyleDuration') * 1000 / rows.length), layoutMs: f(d('LayoutDuration') * 1000 / rows.length), layouts: f(d('LayoutCount') / rows.length),
     nodes: m1.Nodes, listeners: m1.JSEventListeners, shadedMP: f(shadedMP), sections: secs, census,
   };
   results[name] = out;
   console.log(`\n== ${name}  (${TREE === ROOT ? 'this tree' : TREE})`);
+  console.log(`main-thread CPU ${cpuMs} ms/frame (thread CPU time, not wall)`);
   console.log(`loop ${out.loopMs} ms (p95 ${out.p95}, max ${out.max})  update ${out.update}  render ${out.render}  | calls ${out.calls} (one frame: view ${census.view} + shadow ${census.shadow})  tris ${out.tris}`);
   console.log(`pixels grid ${census.grid} AA${census.samples}, shadow ${census.shadowMap}^2 every ${census.every}: ${out.shadedMP} MP/frame | casters ${census.shadowCasters} lights ${census.pointLights} (${census.pointLightsOn} on) spot ${census.spot} skinned ${census.skinned} mats ${census.mats} prog ${census.programs} geo ${census.geo} tex ${census.tex}`);
   console.log(`alloc ${out.allocKB} KB/frame  style ${out.styleMs} ms  layout ${out.layoutMs} ms (${out.layouts}/f)  DOM ${out.nodes} nodes ${out.listeners} listeners`);
@@ -198,12 +218,18 @@ for (const name of pick) {
   console.log('draws by owner', census.by.map(([k, n]) => `${k}:${n}`).join('  '));
   if (PROF) {
     await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start');
+    await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
     await page.evaluate(() => { __bench.rows = []; }); await frames(+(process.env.PFRAMES || 60));
-    const { profile } = await cdp.send('Profiler.stop');
+    const { profile } = await cdp.send('Profiler.stop'); const heap = (await cdp.send('HeapProfiler.stopSampling')).profile, pf = await page.evaluate(() => __bench.rows.length);
+    { const al = new Map(); let at = 0; const wk = (n, path) => { const fr = n.callFrame, k = `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`, p2 = /\/js\//.test(fr.url) && !/three\./.test(fr.url) ? k : path; if (n.selfSize) { al.set(p2 + ' <- ' + k, (al.get(p2 + ' <- ' + k) || 0) + n.selfSize); at += n.selfSize; } for (const c of n.children || []) wk(c, p2); }; wk(heap.head, '?');
+      console.log(`alloc sampled ${(at / 1024 / pf).toFixed(1)} KB/frame, by (nearest game function <- allocating function):`); for (const [k, b] of [...al].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`  ${(b / 1024 / pf).toFixed(1).padStart(7)}  ${k}`); }
     const self = new Map(), byId = new Map(profile.nodes.map((n) => [n.id, n])), dts = profile.timeDeltas; let tot = 0; const cnt = new Map();
     for (let i = 0; i < profile.samples.length; i++) { cnt.set(profile.samples[i], (cnt.get(profile.samples[i]) || 0) + (dts[i] || 0)); tot += dts[i] || 0; }
     for (const [id, us] of cnt) { const n = byId.get(id), fr = n.callFrame, key = `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`; self.set(key, (self.get(key) || 0) + us); }
     const topF = [...self].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 25));
+    const idle = self.get('(idle) :0') || 0, gcT = self.get('(garbage collector) :0') || 0;
+    out.busyMs = +((tot - idle) / 1000 / pf).toFixed(2); out.gcMs = +(gcT / 1000 / pf).toFixed(2);
+    console.log(`busy (profile, not idle) ${out.busyMs} ms/frame, GC ${out.gcMs} ms/frame over ${pf} frames`);
     console.log('profile (self %):'); for (const [k, us] of topF) console.log(`  ${(us / tot * 100).toFixed(1).padStart(5)}  ${k}`);
     // inclusive time of the game's own functions (a function on the stack twice counts once)
     const inc = new Map(), kids = new Map(profile.nodes.map((n) => [n.id, n.children || []]));
