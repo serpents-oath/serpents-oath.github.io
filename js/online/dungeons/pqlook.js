@@ -394,7 +394,7 @@ export function dressLobby(g, grp, L0) {
     else if (R0() < .6) B(rnd(.3, .7), rnd(.2, .5), rnd(.3, .7), S.ground[i % 3], x, .1, z).rotation.y = R0() * 3;
   }
   }
-  st.traverse((o) => { if (o.isMesh && o.castShadow !== false) o.castShadow = true; });
+  st.traverse((o) => { o.castShadow = o.isMesh && (!art || o.castShadow !== false); }); // (pq163: the art's flat plaza flags keep theirs off)
   grp.add(st); PR.bake(st);
   const gm = glow.mesh(own, true); if (gm) grp.add(gm);
   let t = 0;
