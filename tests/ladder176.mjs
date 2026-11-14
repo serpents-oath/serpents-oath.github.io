@@ -6,6 +6,7 @@
 // edge), rests (sit, health comes back), stands up, climbs down to the grass; a blow while climbing does not knock her off;
 // a click on a hovered ladder from a few metres off walks her there and climbs; the Athens wall ladder takes her up to the
 // wall walk; online, the position she sends carries her height and the pose 'climb'.
+// ONLY=cost stops after the cost probe (draws with the tree shown / hidden, the idle per-frame cost).
 // SHOTS=dir writes ladder176_tree.jpg, ladder176_tree_rest.jpg, ladder176_city_tower.jpg there (default: the scratchpad).
 import { serve, browserUp, openGame, ok, tally, sleep } from './jobs_testkit.mjs';
 import { ROOT } from './jobs_testkit.mjs';
@@ -58,6 +59,7 @@ try {
     return { meshes, A, B, noExtras, sees, drawsShown: on, drawsHidden: off, steerUs: +steer.toFixed(2), resolveUs: +res.toFixed(2) };
   }, sp.id);
   ok('cost: a climb tree adds at most 3 draws (view + shadow)', cost.drawsShown - cost.drawsHidden <= 3.01, cost);
+  if (process.env.ONLY === 'cost') throw new Error('ONLY=cost: stopped after the cost probe');
   await press(page, ikey);
   await until(page, (y0) => !!__g.player.ladder && __g.player.pos.y > y0 + .5, sp.y0, 90000);
   st = await state(page);
@@ -130,6 +132,6 @@ try {
     return { y: p.pos.y, ground: g.world.ground(p.pos.x, p.pos.z), anim: p.ladder?.anim, me };
   });
   ok('online: climbing sends her height and the pose', on && on.y > on.ground + .5 && on.anim === 'climb', on);
-} catch (e) { ok('no exception', false, String(e.stack || e).slice(0, 600)); }
+} catch (e) { if (!/^ONLY=cost/.test(e.message)) ok('no exception', false, String(e.stack || e).slice(0, 600)); }
 await br.close(); srv.close();
 const { pass, fail } = tally(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
