@@ -9,6 +9,7 @@ import { audio } from './audio.js';
 import { MOB_RULES, spawnScale, WILD_CAP, RING_ONLINE } from './online/mobs.js'; // BETA ONLINE: density x players, the cap (off: as before)
 import { MobSpots } from './online/mobspots.js'; // BETA ONLINE: the fixed monster spots
 import { batchRig } from './rigbatch.js'; // perfmd166: the field's animals drawn merged like every other rig
+import { seenDt } from './opt167.js'; // logic167: an unseen animal's pose held
 import { OPT166 } from './render.js';
 import { leaderLevel } from './mlevels.js'; // (a mini-boss leader's +4, Roy 29.10)
 
@@ -129,7 +130,11 @@ export class Animal extends Actor {
     if (this.kind === 'gull') this.gull(dt);
     else if (this.kind === 'fish') this.fish(dt);
     else this.walker(dt);
-    animateCritter(this.rig, dt, st);
+    // logic167 (Roy 14.11, 160 FPS): a walker that can reach no pixel (the view, its shadow) keeps its pose (its walk, flight and
+    // the hunt are unchanged); the missed time goes to its first step back in view (opt167.js). A gull's landing and a fish's
+    // splash are read from the animation, so those two animate always. ?opt167=0: as before
+    const ad = this.kind === 'gull' || this.kind === 'fish' || !this.rig.root.userData.rb ? dt : seenDt(this.rig, dt, this.pos.x, this.pos.y, this.pos.z, this.rig.root.userData.rbCull || 3, false, animateCritter, st);
+    if (ad) animateCritter(this.rig, ad, st);
     if (this.kind === 'fish' && this.rig.event === 'splash') this.splash();
     this.sync();
   }

@@ -30,8 +30,8 @@ import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: th
 import { FLOAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4; dmg155 (Roy 13.11): the floating numbers x1.15 again (1.61)
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
-import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js';
-import { OPT167 } from './opt167.js'; // Roy 29.10: the satchel's slots, its rows bought
+import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
+import { OPT167 } from './opt167.js'; // logic167: the minimap's width and the north arrow (?opt167=0: as before)
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
 const IX = {
@@ -1462,7 +1462,8 @@ export function createUI(root) {
     if (fastEl.dataset.st === (st || '')) return;
     fastEl.dataset.st = st || ''; fastEl.hidden = !st; fastEl.classList.toggle('held', st === 'held'); fastEl.title = st ? t(st === 'held' ? UI.fastHeld : UI.fastOn).replace('{k}', actionKey('fast')) : '';
   };
-  ui.setNorth = (rad) => { const n = $('.north', mm); n.style.transform = `rotate(${rad || 0}rad)`; n.style.setProperty('--nr', `${rad || 0}rad`); }; // (the letter is counter-turned in css so it stays upright)
+  let northEl = null, northR = null; // logic167: written only when the angle changes (the minimap set the same 0 at every draw)
+  ui.setNorth = (rad) => { const n = northEl?.isConnected ? northEl : (northEl = $('.north', mm)); const r = rad || 0; if (OPT167.on && r === northR && n === northEl && n.style.transform) return; northR = r; n.style.transform = `rotate(${r}rad)`; n.style.setProperty('--nr', `${r}rad`); }; // (the letter is counter-turned in css so it stays upright)
   // the first objective is behind her: the guide shows itself beside V aimed at the goal, then arcs into the minimap and
   // settles where the gold star now leads (sx, sy: screen start; ang: the way to the goal, screen radians)
   ui.guideFly = (sx, sy, ang) => new Promise((res) => {

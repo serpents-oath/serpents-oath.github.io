@@ -3,6 +3,7 @@ import { liveV, edgeAt } from './models.js';
 import { toonRamp } from './render.js';
 import { pxify, pxTag, PX, sparkTexture, fxCount, fxLow } from './pxfx.js';
 import { softTexture } from './softfx.js';
+import { OPT167 } from './opt167.js';
 
 // Sword trails and hit splashes. Short-lived meshes, pooled by kind.
 // round 33 (stage 9): the hit spark is a painted pixel burst (pxfx.js sparkTexture: white-hot core, gold, ember, a violet
@@ -163,7 +164,7 @@ export class CombatFx {
       const H = (r._edgeH ||= []);
       const spare = (r._edgeSpare ||= []);
       while (H.length > 3 && t - H[0].t > .15) spare.push(H.shift()); // the last .15 s, and never fewer than three frames (a slow machine still gets a curve)
-      r.root.updateMatrixWorld(true);
+      if (OPT167.on) { r.weaponR?.updateWorldMatrix(true, false); r.weaponL?.updateWorldMatrix(true, false); } else r.root.updateMatrixWorld(true); // logic167: only the chain up to each weapon (the edges read nothing else); the render brings the rest up to date as before
       const h = spare.pop() || { t, B: new THREE.Vector3(), A: new THREE.Vector3(), BL: null, AL: null }; h.t = t; // (records are recycled: no garbage per frame)
       if (!edgeAt(r, 'R', h.B, h.A)) { for (const x of H) spare.push(x); H.length = 0; spare.push(h); continue; }
       if (r.weaponL) { h.BL ||= new THREE.Vector3(); h.AL ||= new THREE.Vector3(); if (!edgeAt(r, 'L', h.BL, h.AL)) { h.BL = h.AL = null; } } else { h.BL = h.AL = null; }

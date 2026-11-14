@@ -12,6 +12,7 @@ import { t, LANG } from '../i18n.js';
 import { input } from '../input.js';
 import { keyboardOpen } from '../keyboard.js';
 import { maskText } from './profanity.js'; // Roy 31.10: curse words come out as asterisks (sent masked, and masked again when shown)
+import { OPT167 } from '../opt167.js';
 
 export const CHAT = { max: 200, keep: 60, fadeAfter: 30000, history: 20 };
 const S = {
@@ -43,14 +44,14 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     <form class="rt-entry parch" hidden autocomplete="off"><span class="rt-chan"></span><input type="text" name="msg" maxlength="${CHAT.max + 40}" spellcheck="false" autocomplete="off" enterkeyhint="send"></form>`;
   root.appendChild(el);
   const logEl = el.querySelector('.rt-log'), form = el.querySelector('.rt-entry'), field = form.querySelector('input'), chan = form.querySelector('.rt-chan');
-  let open = false, lastFrom = null, histI = -1;
+  let open = false, lastFrom = null, histI = -1, oldNext = 0; // (oldNext, logic167: when the next line fades)
   const sent = [], seen = new Set(), commands = new Map(), catchAll = [];
 
   // ---------- the log ----------
   function line(kind, parts) {
     const li = document.createElement('li'); li.className = 'rt-l ' + kind; li.dataset.at = String(Date.now());
     for (const [cls, text] of parts) { const s = document.createElement('span'); s.className = cls; s.textContent = text; if (cls === 'rt-n' || cls === 'rt-x') s.dir = 'auto'; li.appendChild(s); }
-    logEl.appendChild(li); touch();
+    logEl.appendChild(li); touch(); oldNext = 0;
     while (logEl.children.length > CHAT.keep) logEl.firstElementChild.remove();
     if (open) logEl.scrollTop = logEl.scrollHeight;
     return li;
@@ -140,7 +141,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (!open) return;
     open = false; el.classList.remove('open'); form.hidden = true; field.blur();
     input.keys.clear();
-    for (const li of logEl.children) li.dataset.at = String(Math.max(+li.dataset.at, Date.now() - CHAT.fadeAfter + 6000)); // what was just read stays a moment
+    for (const li of logEl.children) li.dataset.at = String(Math.max(+li.dataset.at, Date.now() - CHAT.fadeAfter + 6000)); oldNext = 0; // what was just read stays a moment
   }
   // every key, while the field is open, stops here; Enter (closed) opens it when nothing else wants the key
   function onKeyDown(e) {
@@ -204,10 +205,13 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   // the log fades out line by line when the field is closed
   function update() {
     place();
-    if (open && !field.value && Date.now() - lastAct > CHAT.fadeAfter) { closeChat(); for (const li of logEl.children) { li.dataset.at = '0'; li.classList.add('old'); } }
+    if (open && !field.value && Date.now() - lastAct > CHAT.fadeAfter) { closeChat(); for (const li of logEl.children) { li.dataset.at = '0'; li.classList.add('old'); } oldNext = 0; }
     if (open) return;
-    const cut = Date.now() - CHAT.fadeAfter;
-    for (const li of logEl.children) li.classList.toggle('old', +li.dataset.at < cut);
+    // logic167: the lines are looked at again only when one of them is due to fade (or the log changed), not every frame
+    const nowD = Date.now(); if (OPT167.on && nowD <= oldNext) return;
+    const cut = nowD - CHAT.fadeAfter; let nx = Infinity;
+    for (const li of logEl.children) { const at = +li.dataset.at; li.classList.toggle('old', at < cut); if (at >= cut && at + CHAT.fadeAfter < nx) nx = at + CHAT.fadeAfter; }
+    oldNext = nx;
   }
 
   const offs = [rt.on('chat:global', (m, meta) => { if (meta.event === 'msg' && !meta.signed) said(m); }),
