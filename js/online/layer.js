@@ -22,6 +22,7 @@ import { installBank, installBanker } from './bank.js'; // Roy 1.11: the Banker 
 import { installTranslate } from './translate.js'; // Roy 30.10: spontaneous translation of what players write
 import { installAdminChat } from '../admindrop.js'; // Roy 29.10: /? /admin /drop in the chat (admin checked on the server)
 import { installAcNotice } from './acnotice.js'; // Roy 31.10: the anticheat's ban line to everyone, GM alerts, my own ban
+import { installGmCommands } from './gmcmd/index.js'; // Roy 13.11 (gm144, rebuilt in gm157): /cmd and the GM / admin commands (the server decides: gm_exec)
 import { installVacWatch } from './vacwatch.js'; // Roy 31.10: a player who pulls all the monsters to them, as the other pages see it (anticheat)
 import { errorText } from './messages.js';
 import { online as client } from './client.js';
@@ -81,6 +82,7 @@ export function startOnlineLayer(g, { audio } = {}) {
     menu ||= createPlayerMenu(g, rt, avatars, { sfx });
     rt.chat = chat;
     if (!chat._admin) chat._admin = installAdminChat(chat, g, rt, { client });
+    if (!chat._gm) chat._gm = installGmCommands(g, chat, rt, { sfx });
     if (!chat._ac) chat._ac = installAcNotice(chat, rt, { sfx, onBanned: (text) => { kickedSaid = true; g.ui?.toast?.(text, 10000); rt.disconnect(); retryT = setTimeout(up, 5 * 60000); } });
     kickedSaid = false;
     if (tries) chat.system(t(S.back)); else chat.system(t(CHAT_TEXT.joined));
@@ -89,7 +91,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   // another character (Back to title, then another hero entered): everything bound to the old one goes, and the layer
   // connects again as the new one
   async function restart() {
-    chat?._ac?.dispose(); chat?.dispose(); chat = null; translate?.dispose(); translate = null; menu?.dispose(); menu = null; rt.chat = null; tries = 0;
+    chat?._ac?.dispose(); chat?._gm?.dispose(); chat?.dispose(); chat = null; translate?.dispose(); translate = null; menu?.dispose(); menu = null; rt.chat = null; tries = 0;
     await rt.disconnect();
     return up();
   }

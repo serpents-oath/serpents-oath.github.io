@@ -58,6 +58,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   const system = (text, bad) => line(bad ? 'sys bad' : 'sys', [['rt-x', text]]);
   function said(m) {
     if (!m || typeof m.text !== 'string') return;
+    if (api.ignored?.has?.(m.c)) return; // (gm144/gm157: a player on my ignore list, js/online/gmcmd/index.js)
     const key = m.c + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
     if (seen.size > 400) seen.delete(seen.values().next().value);
     const text = maskText(m.text); // (an old page or a raw send: masked here too)
@@ -68,6 +69,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   function whisperIn(m) {
     if (!m || typeof m.text !== 'string') return;
     if (typeof m.tag === 'string' && m.tag.startsWith('trade:') && g.trade?.hear?.(m)) return; // (a line of the trade window's chat: shown there, trade.js)
+    if (api.ignored?.has?.(m.c)) return; // (gm144/gm157: a player on my ignore list, js/online/gmcmd/index.js)
     const key = 'w|' + m.c + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
     lastFrom = m.n;
     const text = maskText(m.text);

@@ -449,6 +449,21 @@ const SPR = {
     'kmokkkkkkkmk',
     'kkkkkkkkkkkk',
   ],
+  party: [ // map148 (Roy 13.11: "the PQs marked differently from all the other CAVES, an icon of their own"): three companions (lobby.js 'pq' pins)
+    '.......TTT.......',
+    '......TkkkT......',
+    '..TTTTkwwwkTTTT..',
+    '.TkkkTkwwwkTkkkT.',
+    'TkwwwkTkkkTkwwwkT',
+    'TkwwwkkrrrkkwwwkT',
+    '.TkkkTkrRrkTkkkT.',
+    'TkuuukkrrrkkyyykT',
+    'TkudukkrrrkkygykT',
+    'TkuuukkkkkkkyyykT',
+    'TkuuukTTTTTkyyykT',
+    'TkkkkkT...TkkkkkT',
+    '.TTTTT.....TTTTT.',
+  ],
   hut: [
     '....kk....',
     '...knNk...',
@@ -972,7 +987,7 @@ function installArt() {
   set('clock-dome', domeSprite());
   const icons = ['compass', 'bag', 'pause', 'close', 'quest', 'waystone', 'village', 'landmark', 'portal', 'dock', 'ferry', 'horse', 'cave',
     'horseshoe', 'player', 'sun', 'potion', 'lock', 'check', 'sword', 'bolt', 'scroll', 'star', 'moon', 'chevrons', 'fire', 'frost',
-    'poison', 'shadow', 'target', 'drop', 'diamond', 'helm', 'amulet', 'armor', 'boots', 'axe', 'dual', 'search', 'figure'];
+    'poison', 'shadow', 'target', 'drop', 'diamond', 'helm', 'amulet', 'armor', 'boots', 'axe', 'dual', 'search', 'figure', 'party'];
   for (const n of icons) set('pi-' + n, sprite(SPR[n]));
   set('pi-city', sprite(SPR.city)); set('pi-hut', sprite(SPR.hut)); set('pi-book', sprite(SPR.book));
   set('pi-home', sprite(SPR.village, { r: '#2fc0ac', R: '#0f5249', b: '#c8322f' }));
@@ -1061,6 +1076,7 @@ const MK_ICON = {
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
   hall_warrior: 'axe', hall_archer: 'target', hall_rogue: 'shadow', hall_mage: 'moon', chiron: 'horseshoe', // BETA ONLINE JOBS: the four halls and Chiron (js/online/jobplaces.js)
+  pq: 'party', // map148 (Roy 13.11): a party quest's entrance, an icon of its own (online/dungeons/lobby.js)
   tutshop: 'qmark', // a tutorial seller V still has to buy from (npc.tutSign, story.js): the errand ends with her, so the gold '?' (Roy 06.11)
 };
 const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
@@ -1476,7 +1492,7 @@ export function createUI(root) {
     };
   });
   // the minimap's pins by importance (Roy 3.11): where two would sit on one another, the higher keeps its spot
-  const MM_RANK = { qturn: 9, qoffer: 8, tutshop: 8, quest: 7, story: 7, qwait: 6, qlock: 5, giant: 5, merchant: 5, waystone: 4, portal: 4, chiron: 3, dock: 3, ferry: 3, horse: 3, cave: 2, city: 2, town: 1, home: 1, village: 1, landmark: 1 };
+  const MM_RANK = { qturn: 9, qoffer: 8, tutshop: 8, quest: 7, story: 7, qwait: 6, qlock: 5, giant: 5, merchant: 5, waystone: 4, portal: 4, pq: 4, chiron: 3, dock: 3, ferry: 3, horse: 3, cave: 2, city: 2, town: 1, home: 1, village: 1, landmark: 1 };
   const MM_A = [-135, -45, 135, 45, 180, 0, -90, 90].map((d) => (d * Math.PI) / 180);
   const mmRank = (m, kind) => (MM_RANK[kind] ?? 3) + (m.tracked ? 10 : 0);
   // Draws the minimap from the same data as the world map. Cheap enough to call every frame or a few times a second.
@@ -2505,7 +2521,7 @@ export function createUI(root) {
     const ms = M.opts.markers || [];
     const kinds = new Set(ms.map(mkKind));
     if (M.opts.player) kinds.add('player');
-    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'qturn', 'qwait', 'quest', 'qlock', 'waystone', 'portal', 'dock', 'ferry', 'horse', ...TRADE_KINDS, 'merchant'];
+    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'qturn', 'qwait', 'quest', 'qlock', 'waystone', 'portal', 'pq', 'dock', 'ferry', 'horse', ...TRADE_KINDS, 'merchant'];
     const rows = order.filter((k) => kinds.has(k)).map((k) => `<li>${ico(MK_ICON[k], 2)}<span>${tx(UI.mk[k])}</span></li>`);
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
@@ -2523,7 +2539,7 @@ export function createUI(root) {
   // A town's trades stand in a row under its name once zoomed in (style.css .mk.trade); until then they fold into the town's
   // own sign. Only screen positions change: nothing in the world moves.
   const SPREAD_A = [-135, -45, 180, 0, -90, 135, 45, 90, -112, -68, 158, 22, -158, -22, 112, 68].map((d) => (d * Math.PI) / 180);
-  const TIER = { qturn: 80, tutshop: 78, qoffer: 76, quest: 74, qwait: 70, qlock: 66, merchant: 56, giant: 55, horse: 54, waystone: 52, portal: 51, hall_warrior: 50, hall_archer: 50, hall_rogue: 50, hall_mage: 50, chiron: 49, ferry: 36, dock: 35, cave: 30 };
+  const TIER = { qturn: 80, tutshop: 78, qoffer: 76, quest: 74, qwait: 70, qlock: 66, merchant: 56, giant: 55, horse: 54, waystone: 52, portal: 51, pq: 51, hall_warrior: 50, hall_archer: 50, hall_rogue: 50, hall_mage: 50, chiron: 49, ferry: 36, dock: 35, cave: 30 };
   const STEPS = 46; // from this tier up a pin steps aside; below it folds in
   const QUESTISH = (kind, m) => m.next || m.tracked || TIER[kind] >= 66;
   function mapArrange(M) {

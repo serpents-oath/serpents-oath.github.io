@@ -202,7 +202,7 @@ export class WorldMap {
     for (const [id, p] of Object.entries(T.PLACES)) {
       if (p.x == null) continue;
       if (p.beacon) { out.push({ id, kind: p.mk || PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.beaconName || p.name), sub: t(p.name), known: true, beacon: true, hue: p.beaconHue }); continue; }
-      out.push({ id, kind: p.mk || PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.name), sub: p.sub ? t(p.sub) : '', known: true });
+      out.push({ id, kind: p.mkPlain || p.mk || PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.name), sub: p.sub ? t(p.sub) : '', known: true }); // (map148: a hall without its beacon is a plain village)
     }
     for (const w of g.waystones || []) out.push({ id: w.id, kind: 'waystone', x: w.x, z: w.z, name: t(w.name), known: !!w.active, active: !!w.active });
     for (const d of g.docks || []) if (!d.ferry) out.push({ id: 'dock_' + d.place, kind: 'dock', x: d.x, z: d.z, name: t(d.name || ''), known: true });

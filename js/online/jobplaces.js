@@ -96,7 +96,7 @@ export async function installJobPlaces(g, { ui } = {}) {
     W.chunks.reserve(h.x, h.z, h.clear);
     g.claims.push({ x: h.x, z: h.z, r: h.clear + 6 });
     h.known = () => !h.hidden || !!F().denKnown;
-    h.place = { id, u: h.x / T.HALF, v: h.z / T.HALF, x: h.x, z: h.z, kind: 'landmark', r: h.r, name: h.name, sub: h.sub, mk: h.mk, jobHall: h.job, beacon: false, beaconName: HALL_BEACON[h.job].name, beaconHue: HALL_BEACON[h.job].hue };
+    h.place = { id, u: h.x / T.HALF, v: h.z / T.HALF, x: h.x, z: h.z, kind: 'landmark', r: h.r, name: h.name, sub: h.sub, mk: h.mk, mkPlain: 'village', jobHall: h.job, beacon: false, beaconName: HALL_BEACON[h.job].name, beaconHue: HALL_BEACON[h.job].hue };
     if (!T.PLACES[id]) T.PLACES[id] = h.place; // Roy 08.11: all four halls are on the map from the start (the den too); h.known() still gates the quests' targets
     addAnchor(id, 5); // 14: "a level anchor online (~5), so the place does not change the area's levels"
     try { const songs = addTheme('lm_' + id, h.theme); if (songs) addSongs(songs); } catch (e) { console.warn('jobplaces theme', e); }
@@ -136,11 +136,17 @@ export async function installJobPlaces(g, { ui } = {}) {
   P.jq = JQ;
   // the four halls' beacons on the map: on once Chiron marked them (or a job is taken, or the Four Paths are past Chiron)
   const hallsMarked = () => !!F().hallsMarked || !!g.jobs?.active || JQ.done('q_four_paths') || JQ.act('q_four_paths') && JQ.stepOf('q_four_paths') !== 'chiron';
-  const markHalls = () => { F().hallsMarked = 1; for (const h of Object.values(HALLS)) h.place.beacon = true; g.map?.refresh?.(); };
+  // map148 (Roy 13.11: "it should be like this only after talking to CHIRON the first time, and again when taking a second
+  // profession ... it should show on the map exactly like other towns"): the beacons from Chiron's first talk until the first
+  // oath, and again while the second oath is open (flags.secondOath >= 1) without a second job; otherwise each hall is drawn
+  // as a plain village under its own name (place.mkPlain, maps.js)
+  const talked = () => !!F().hallsMarked || JQ.done('q_four_paths') || JQ.act('q_four_paths') && JQ.stepOf('q_four_paths') !== 'chiron';
+  const beaconOn = () => { const J = g.jobs; return (talked() && !J?.active) || ((g.flags.secondOath | 0) >= 1 && !!J?.active && !J?.second); };
+  const markHalls = () => { F().hallsMarked = 1; const on = beaconOn(); for (const h of Object.values(HALLS)) h.place.beacon = on; g.map?.refresh?.(); };
   let beaconT = 1;
   g.updaters.push({ fn: (dt) => {
     if ((beaconT += dt) < .5) return; beaconT = 0;
-    const on = hallsMarked(); let changed = false;
+    const on = beaconOn(); let changed = false;
     for (const h of Object.values(HALLS)) if (h.place.beacon !== on) { h.place.beacon = on; changed = true; }
     if (changed) g.map?.refresh?.();
   } });
@@ -173,7 +179,7 @@ export async function installJobPlaces(g, { ui } = {}) {
     if (JQ.act('q_job_rog_1') || Math.hypot(p.x - h.x, p.z - h.z) < h.r + 30) showDen();
   } });
   g.jobsHallsOnMap = () => { if (JQ.act('q_second_oath')) JQ.track('q_second_oath'); else if (JQ.act('q_four_paths')) JQ.track('q_four_paths'); };
-  g.jobPlaces = { HALLS, people: P, showDen, ctx, hallsMarked, markHalls };
+  g.jobPlaces = { HALLS, people: P, showDen, ctx, hallsMarked, markHalls, beaconOn };
   P.showDen = showDen;
   return g.jobPlaces;
 }
