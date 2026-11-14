@@ -34,7 +34,8 @@ import { animateRig, box, cyl, tcyl, ball, cone } from '../models.js';
 import { animateCritter, makeDog, makeGoat, makeSheep, makeChicken } from '../bestiary.js';
 import { makeGuard, makeVillager, makeAthena, makeArtemis, makeHecate } from '../cast.js';
 import { PEOPLE, makeDummy, recolor } from './jobcast.js';
-import { batchRig } from '../rigbatch.js';
+import { batchRig, releaseRig } from '../rigbatch.js';
+import { freeUnused } from '../gpufree.js';
 import { jobBiomeHook } from './jobbiome.js';
 import { t, NAMES } from '../i18n.js';
 import { L } from '../text.js';
@@ -256,6 +257,7 @@ export function kit(g, h) {
       let tt = 0, sm = 0, smI = 0, far = 0, frameN = 0;
       return {
         root, colliders: cols, lamps,
+        dispose: () => freeVillage(g, root, rigs),
         update: (dt, t0) => {
           tt += dt; frameN++;
           const f0 = g.cam?.focus || g.player?.pos; far = f0 ? Math.hypot(f0.x - h.x, f0.z - h.z) > FAR : 0; // (every village: out of sight, nothing of it moves, glows or drifts)
@@ -282,6 +284,15 @@ export function kit(g, h) {
     },
   };
   return K;
+}
+// perf158 (Roy 14.11: "The FPS only gets worse from moment to moment"): a master village is built anew each time she comes
+// near and was dropped without letting go of its GPU buffers (its people's own geometries, the baked buildings, the motes):
+// ~800 geometries and ~100 textures more on the card at each visit, for good. Now, when the village is taken down
+// (overworld.js unbuild), every geometry, material and texture of it that nothing left in the scene still uses is
+// disposed (gpufree.js), and its people's merged copies (rigbatch.js) are let go at once. Built again, it is the same village.
+function freeVillage(g, root, rigs) {
+  for (const q of rigs) releaseRig(q.r?.root);
+  root.removeFromParent(); freeUnused(root, g.scene, true);
 }
 // an arm raised (a spear up, a hand to the brow, a bow drawn): lies over animateRig's pose for that frame
 const raise = (side, x = -2.6, z = 0) => (r) => { const a = r['arm' + side]; if (a) { a.rotation.x = x; a.rotation.z = z; } };

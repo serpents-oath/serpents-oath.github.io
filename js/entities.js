@@ -1743,7 +1743,7 @@ export class Enemy extends Actor {
     }
     g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .9, this.pos.z), 22, { colors: [this.T.color, '#2a2440', '#9fe8ff'], speed: 5, life: .9, gravity: -2, spread: 1, size: .07 }); // (v31b, Roy: the death squares half their old size)
     if (!g.corpses?.start(this)) this.remove(); // combat57 (Roy 09.11): a proper death of its body plan (corpse.js); else, as before, gone at once
-    this.bar.removeFromParent(); this.clearTele();
+    this.bar.removeFromParent(); this.bar.material.map.dispose(); this.bar.material.dispose(); this.clearTele(); // (perf158: its HP plate's texture let go, as dispose() does: one more on the card at every kill before)
     g.onEnemyKilled?.(this);
   }
   clearTele() { this.lane?.kill(); this.lane = null; this.tele?.kill(); this.tele = null; }

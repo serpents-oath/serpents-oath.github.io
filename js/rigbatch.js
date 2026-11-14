@@ -17,6 +17,7 @@
 // ?nobatch turns it off (to compare).
 import * as THREE from './three.module.min.js';
 import { outlineMat, renderHooks } from './render.js';
+import { freeUnused } from './gpufree.js';
 import { thawTree } from './freeze.js';
 import { viewBegin, viewSees } from './viewcull.js';
 
@@ -626,7 +627,7 @@ function rigMW(force) {
   if (this.matrixAutoUpdate) this.updateMatrix();
   if (this.matrixWorldNeedsUpdate || force) { if (this.matrixWorldAutoUpdate === true) { if (this.parent === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix); } this.matrixWorldNeedsUpdate = false; }
 }
-let hid = []; const _wp = new THREE.Vector3();
+let hid = []; const _wp = new THREE.Vector3(), gone = []; // (gone: rigs let go after 600 frames out of the scene, freed on the next main view)
 export const CULL = { culled: 0, rigs: 0 }; // (tools/perf.mjs)
 renderHooks.pre.push((R) => {
   shadowWrap(R?.renderer);
@@ -634,9 +635,10 @@ renderHooks.pre.push((R) => {
   const check = synced !== rafN; synced = rafN; if (check) { frameNo++; FIRST.spent = 0; }
   const cull = check && !R.fixed && R.scene; // (the main view decides once a frame; the portraits and previews draw with what it decided)
   if (cull) viewBegin(R.camera, R.scene);
+  if (cull && gone.length) { freeUnused(gone, R.scene); gone.length = 0; } // perf158: a rig gone for good lets go of its geometries (gpufree.js)
   shown = []; hid.length = 0; if (cull) { CULL.culled = 0; CULL.rigs = 0; }
   for (const b of batches) {
-    if (!b.attached()) { if (frameNo - b.seen > 600) { b.release(); batches.delete(b); b.root.userData.rb = null; } continue; }
+    if (!b.attached()) { if (frameNo - b.seen > 600) { b.release(); batches.delete(b); b.root.userData.rb = null; gone.push(b.root); } continue; }
     b.seen = frameNo;
     if (!b.root.visible) continue;
     const root = b.root;

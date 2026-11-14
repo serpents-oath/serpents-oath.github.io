@@ -41,14 +41,15 @@ const srv = await serve(TREE, PORT), browser = await chromium.launch({ executabl
 // the CPU time (not wall time: other work on the machine does not count) of every renderer main thread (CrRendererMain), ms
 const HZ = 100;
 async function rendererCpu() {
-  const out = new Map();
-  for (const pid of await readdir('/proc').catch(() => [])) {
-    if (!/^\d+$/.test(pid)) continue;
+  // (only this probe's own browser: renderers descended from this node process; their main thread is the one whose id is the pid)
+  const out = new Map(), ppid = new Map(), pids = (await readdir('/proc').catch(() => [])).filter((p) => /^\d+$/.test(p));
+  for (const pid of pids) { try { ppid.set(pid, (await readFile(`/proc/${pid}/stat`, 'utf8')).split(') ')[1].split(' ')[1]); } catch { /* gone */ } }
+  const mine = (pid) => { for (let p = pid, k = 0; p && p !== '0' && k < 12; p = ppid.get(p), k++) if (+p === process.pid) return true; return false; };
+  for (const pid of pids) {
+    if (!mine(pid)) continue;
     let cmd = ''; try { cmd = await readFile(`/proc/${pid}/cmdline`, 'utf8'); } catch { continue; }
     if (!cmd.includes('--type=renderer')) continue;
-    for (const tid of await readdir(`/proc/${pid}/task`).catch(() => [])) {
-      try { if ((await readFile(`/proc/${pid}/task/${tid}/comm`, 'utf8')).trim() !== 'CrRendererMain') continue; const f = (await readFile(`/proc/${pid}/task/${tid}/stat`, 'utf8')).split(') ')[1].split(' '); out.set(pid + '/' + tid, (+f[11] + +f[12]) * 1000 / HZ); } catch { /* gone */ }
-    }
+    try { const f = (await readFile(`/proc/${pid}/task/${pid}/stat`, 'utf8')).split(') ')[1].split(' '); out.set(pid, (+f[11] + +f[12]) * 1000 / HZ); } catch { /* gone */ }
   }
   return out;
 }
@@ -151,17 +152,34 @@ for (const name of pick) {
     const legs = async () => page.evaluate(async () => {
       const g = __g, { PLACES } = await import('/js/terrain.js');
       const fight = async (n) => { const P = g.player.pos; for (let i = 0; i < n; i++) { const a = i * 2.4; const e = g.spawnEnemy(['wolf', 'boar', 'harpy', 'skeleton', 'satyr'][i % 5], P.x + Math.sin(a) * 4, P.z + Math.cos(a) * 4, { level: 30 }); e.wild = true; }
-        for (let k = 0; k < 24; k++) { try { g.castFromSlot(k % 6); } catch { /* */ } if (g.hero) { g.hero.mp = g.hero.maxMp ?? g.hero.mp; for (const c in g.hero.cds) g.hero.cds[c] = 0; g.hero.gcd = 0; } await __fr(8); }
-        for (const e of [...g.enemies]) if (!e.dead) e.damage?.(1e9, g.player.pos, {}); await __fr(90); };
-      for (const job of Object.keys(g.masterVils || {})) { const v = g.masterVils[job]; await g.teleport(v.hall.x + 3, v.hall.z + 3); await __fr(120); await fight(8); }
-      for (const p of ['athenai', 'elaia', 'korinthos']) { const P = PLACES[p]; await g.teleport(P.x + 4, P.z + 4); await __fr(120); await fight(10); }
+        for (let k = 0; k < 8; k++) { try { g.castFromSlot(k % 6); } catch { /* */ } if (g.hero) { g.hero.mp = g.hero.maxMp ?? g.hero.mp; for (const c in g.hero.cds) g.hero.cds[c] = 0; g.hero.gcd = 0; } await __fr(8); }
+        for (const e of [...g.enemies]) if (!e.dead) e.damage?.(1e9, g.player.pos, {}); await __fr(40); };
+      for (const job of Object.keys(g.masterVils || {}).slice(0, +(window.__soakVils ?? 4))) { const v = g.masterVils[job]; await g.teleport(v.hall.x + 3, v.hall.z + 3); await __fr(40); await fight(8); }
+      for (const p of ['athenai', 'elaia', 'korinthos'].slice(0, +(window.__soakTowns ?? 3))) { const P = PLACES[p]; await g.teleport(P.x + 4, P.z + 4); await __fr(40); await fight(10); }
     });
+    await page.evaluate(([v, t]) => { window.__soakVils = v; window.__soakTowns = t; }, [+(process.env.SOAKV || 4), +(process.env.SOAKT || 3)]);
     if (process.env.PQSOAK !== '0') await page.evaluate(() => { if (__g.spawner) __g.spawner.update = () => {}; });
     await legs(); // (one round first: what is built once and kept is not a leak)
+    if (process.env.LEAK) await page.evaluate(async () => { // LEAK=1: every geometry / texture the renderer takes up from here on, with where it was made
+      const THREE = await import('/js/three.module.min.js'), L = window.__leak = new Map(), stack = () => (new Error().stack || '').split('\n').slice(2).filter((l) => /\/js\//.test(l) && !/three\.|perf158/.test(l)).slice(0, 4).map((l) => l.replace(/.*\/js\//, '').replace(/\)$/, '')).join(' < ');
+      const sa = THREE.BufferGeometry.prototype.setAttribute; THREE.BufferGeometry.prototype.setAttribute = function (n, a) { if (!this.__st) this.__st = stack(); return sa.call(this, n, a); };
+      const ae = THREE.EventDispatcher.prototype.addEventListener;
+      THREE.EventDispatcher.prototype.addEventListener = function (type, fn) {
+        if (type === 'dispose' && (this.isBufferGeometry || this.isTexture) && !L.has(this)) { L.set(this, this.isTexture ? 'tex ' + (this.name || this.image?.constructor?.name || '?') + ' ' + (this.image?.width || '') + 'x' + (this.image?.height || '') + ' @ ' + stack() : 'geo ' + (this.__st || '? @ ' + stack())); ae.call(this, 'dispose', () => L.delete(this)); }
+        return ae.call(this, type, fn);
+      };
+    });
     const c0 = await counts(), t0 = Date.now(); let rounds = 0;
-    while (Date.now() - t0 < mins * 60000) { await legs(); rounds++; log('soak round', rounds); }
-    const c1 = await counts();
+    const diff = (a, b) => Object.keys(b).filter((k) => a[k] !== b[k]).map((k) => `${k} ${a[k]}->${b[k]}`).join('  ');
+    let c1 = c0;
+    log('soak start', JSON.stringify(c0));
+    while (Date.now() - t0 < mins * 60000 && rounds < +(process.env.ROUNDS || 1e9)) { await legs(); rounds++; c1 = await counts(); log('soak round', rounds, diff(c0, c1)); }
     results[name] = { rounds, start: c0, end: c1 };
+    if (process.env.LEAK) console.log('leak (taken up, not disposed, not in the scene):\n' + await page.evaluate(() => {
+      const live = new Set(); __g.scene.traverse((o) => { if (o.geometry) live.add(o.geometry); for (const m of [].concat(o.material || [])) for (const k in m) if (m[k]?.isTexture) live.add(m[k]); });
+      const by = new Map(); for (const [o, w] of window.__leak) if (!live.has(o)) by.set(w, (by.get(w) || 0) + 1);
+      return [...by].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([w, n]) => `  ${String(n).padStart(5)}  ${w}`).join('\n');
+    }));
     console.log(`\n== soak  ${rounds} rounds in ${mins} min`);
     for (const k of Object.keys(c1)) if (c0[k] !== c1[k]) console.log(`  ${k.padEnd(10)} ${String(c0[k]).padStart(8)} -> ${c1[k]}`);
     await ctx.close(); continue;
@@ -222,7 +240,7 @@ for (const name of pick) {
     await page.evaluate(() => { __bench.rows = []; }); await frames(+(process.env.PFRAMES || 60));
     const { profile } = await cdp.send('Profiler.stop'); const heap = (await cdp.send('HeapProfiler.stopSampling')).profile, pf = await page.evaluate(() => __bench.rows.length);
     { const al = new Map(); let at = 0; const wk = (n, path) => { const fr = n.callFrame, k = `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`, p2 = /\/js\//.test(fr.url) && !/three\./.test(fr.url) ? k : path; if (n.selfSize) { al.set(p2 + ' <- ' + k, (al.get(p2 + ' <- ' + k) || 0) + n.selfSize); at += n.selfSize; } for (const c of n.children || []) wk(c, p2); }; wk(heap.head, '?');
-      console.log(`alloc sampled ${(at / 1024 / pf).toFixed(1)} KB/frame, by (nearest game function <- allocating function):`); for (const [k, b] of [...al].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`  ${(b / 1024 / pf).toFixed(1).padStart(7)}  ${k}`); }
+      console.log(`alloc sampled ${(at / 1024 / pf).toFixed(1)} KB/frame, by (nearest game function <- allocating function):`); for (const [k, b] of [...al].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.ATOP || 25))) console.log(`  ${(b / 1024 / pf).toFixed(1).padStart(7)}  ${k}`); }
     const self = new Map(), byId = new Map(profile.nodes.map((n) => [n.id, n])), dts = profile.timeDeltas; let tot = 0; const cnt = new Map();
     for (let i = 0; i < profile.samples.length; i++) { cnt.set(profile.samples[i], (cnt.get(profile.samples[i]) || 0) + (dts[i] || 0)); tot += dts[i] || 0; }
     for (const [id, us] of cnt) { const n = byId.get(id), fr = n.callFrame, key = `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`; self.set(key, (self.get(key) || 0) + us); }

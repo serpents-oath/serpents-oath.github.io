@@ -277,7 +277,7 @@ async function copyLine() {
 }
 
 // ---------------------------------------------------------------- the panel
-const CSS = `#perfhud{position:fixed;z-index:9998;left:calc(8px + var(--saL,0px));top:max(110px,min(calc(50% - 40px),calc(100% - 340px)));min-width:236px;max-width:380px;padding:6px 9px 7px;
+const CSS = `#perfhud{position:fixed;z-index:9998;left:calc(8px + var(--saL,0px));top:max(110px,min(calc(50% - 40px),calc(100% - 340px)));min-width:236px;max-width:340px;padding:6px 9px 7px;
 border-radius:7px;background:rgba(20,13,20,.84);box-shadow:0 0 0 1px rgba(0,0,0,.7),inset 0 0 0 1px rgba(201,162,106,.4),0 3px 0 rgba(20,8,30,.5);
 color:#e9dcc0;font:11px/1.38 ui-monospace,Consolas,Menlo,monospace;direction:ltr;text-align:left;unicode-bidi:isolate;pointer-events:none;
 text-shadow:0 1px 0 #000;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -294,7 +294,7 @@ border:0;border-radius:4px;padding:4px 6px;box-shadow:inset 0 0 0 1px rgba(226,1
 #perfhud .ph-v[data-v=gpu],#perfhud .ph-v[data-v=cpu]{color:#ff9d6b}#perfhud .ph-v[data-v=display],#perfhud .ph-v[data-v=cap]{color:#8fe39a}
 #perfhud i{font-style:normal;opacity:.6}#perfhud .ph-gpu{opacity:.75;overflow:hidden;text-overflow:ellipsis}
 #perfhud hr{border:0;border-top:1px solid rgba(201,162,106,.25);margin:3px 0}`;
-const ROWS = ['ft', 'hz', 'cpu', 'gpu', '-', 'dc', 'mem', 'ents', 'grid', 'scr', 'shade', 'gpun'];
+const ROWS = ['ft', 'hz', 'cpu', 'gpu', '-', 'dc', 'mem', 'ents', 'grid', 'shade', 'gpun'];
 function build() {
   if (!document.getElementById('perfhud-css')) { const st = document.createElement('style'); st.id = 'perfhud-css'; st.textContent = CSS; document.head.appendChild(st); }
   el = document.createElement('div'); el.id = 'perfhud'; el.setAttribute('dir', 'ltr'); el.setAttribute('translate', 'no');
@@ -313,12 +313,11 @@ function draw(s) {
   $('ft').innerHTML = `<i>frame</i> ${f1(s.ft)} ms <i>1% low</i> ${f1(s.low)} <i>worst</i> ${f1(s.worst)}`;
   $('hz').innerHTML = `<i>refresh</i> ${hzText(s)} <i>vsync</i> ${s.vsync ? 'on' : 'OFF'} <i>cap</i> ${s.cap || 'off'}`;
   $('cpu').innerHTML = `<i>CPU</i> ${f1(s.cpu)} <i>update</i> ${f1(s.upd)} <i>render</i> ${f1(s.rnd)}`;
-  $('gpu').innerHTML = `<i>GPU</i> ${s.gpuOk ? (s.gpu == null ? '…' : f1(s.gpu) + ' ms') : 'n/a'}`;
+  $('gpu').innerHTML = `<i>GPU</i> ${s.gpuOk ? (s.gpu == null ? '…' : f1(s.gpu) + ' ms') : 'n/a'}${s.screen ? ` <i>screen</i> ${s.screen}` : ''}`;
   $('dc').innerHTML = `<i>draws</i> ${s.calls} <i>tris</i> ${kfmt(s.tris)} <i>meshes</i> ${s.meshes}`;
   $('mem').innerHTML = `<i>geo</i> ${s.geo} <i>tex</i> ${s.tex} <i>prog</i> ${s.prog}`;
   $('ents').innerHTML = `<i>mobs</i> ${s.mobs}${s.players ? ` <i>players</i> ${s.players}` : ''}`;
   $('grid').innerHTML = `<i>grid</i> ${s.grid} <i>gfx</i> ${s.quality}`;
-  $('scr').innerHTML = `<i>screen</i> ${s.screen}`;
   $('shade').innerHTML = `<i>shaded</i> ${s.shadedMP.toFixed(2)} MP <i>view</i> ${s.viewX.toFixed(2)}x <i>shadow</i> ${s.shadowMP.toFixed(2)} MP <i>pass</i> ${s.pass.toFixed(1)}`;
   const G = $('gpun'); G.textContent = gpuText(s.gpuName); G.title = s.gpuName.raw;
 }

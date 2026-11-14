@@ -225,7 +225,7 @@ export function createRenderer(canvas, opts = {}) {
       R.pxd = k; w = Math.max(160, Math.round(dw / k)); h = Math.max(160, Math.round(dh / k)); R.cell = 1; samples = 0;
       if (HIRES.on && GFX.tier !== 'low') { // (HIRES, above: the screen's own pixels)
         const s = Math.min(1, Math.sqrt(HIRES.cap / (dw * dh)));
-        w = Math.max(160, Math.round(dw * s)); h = Math.max(160, Math.round(dh * s)); R.pxd = 1 / s; R.cell = k * s;
+        w = Math.max(160, Math.floor(dw * s)); h = Math.max(160, Math.floor(dh * s)); // (floored: never past the cap) R.pxd = 1 / s; R.cell = k * s;
         samples = GFX.tier === 'high' ? 4 : 2;
       }
     } else {
@@ -262,11 +262,12 @@ export function createRenderer(canvas, opts = {}) {
   // Now it also reads how much of each frame the main thread was busy (R.cpuStart, set by the loop, to the end of the render
   // submit): only a frame mostly spent waiting, on the GPU, thins the land; a busy-CPU frame gives everything back at once)
   // the shadow pass every SHADOW_EVERY frames (above): the main view only (the previews and portraits draw no shadows)
-  const sm = renderer.shadowMap, every = opts.fixed ? 1 : SHADOW_EVERY; let shN = 0, shScene = null, shLights = [];
+  const sm = renderer.shadowMap, every = opts.fixed ? 1 : SHADOW_EVERY; let shN = 0, shScene = null, shLights = [], inR = false;
   if (every > 1) sm.autoUpdate = false;
   if (!opts.fixed) { // (innermost: the lights three would draw; what the F3 readout counts, perfhud.js)
     const draw = sm.render;
     sm.render = function (lights, ...a) {
+      if (!inR) return draw.call(this, lights, ...a); // (another renderer on the same WebGLRenderer: a portrait, the inventory preview)
       shLights = lights;
       if (sm.enabled && lights.length && (sm.autoUpdate || sm.needsUpdate)) { R.shadowDrawn++; let px = 0; for (const l of lights) if (l.castShadow && l.shadow) px += l.shadow.mapSize.x * l.shadow.mapSize.y * (l.isPointLight ? 6 : 1); R.shadowPx = px; }
       return draw.call(this, lights, ...a);
@@ -300,7 +301,7 @@ export function createRenderer(canvas, opts = {}) {
     try {
       renderer.setRenderTarget(rt);
       if (opts.alpha) renderer.clear();
-      renderer.render(scene, camera);
+      inR = true; try { renderer.render(scene, camera); } finally { inR = false; }
     } finally { for (const f of renderHooks.post) f(R); }
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCam);

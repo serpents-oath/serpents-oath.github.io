@@ -78,7 +78,17 @@ export const capReach = (range, kind) => Math.min(shotReach(kind), range > 0 ? r
 // online/dungeons deep.js rings, deeprealm.js cracks, kabeiroi.js channel warning). Colours and timings unchanged
 export const TELE_ALPHA = .8;
 export const TELE_K = .8 * TELE_ALPHA;
-const TELE = (op = .2) => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: op * TELE_K, depthWrite: false, fog: false, vertexColors: true, side: THREE.DoubleSide });
+// perf158 (Roy 14.11: "15-20 FPS ... in COMBAT"): every telegraph made new materials and disposed them when it ended; in a
+// fight that is several a frame, each a new material for three to set up (and, when the last one went, its shader program
+// dropped and compiled again). A finished telegraph's materials now go back to a pool and the next telegraph takes them,
+// its opacity set afresh: the same materials, the same look. (vc: the lane's per-vertex alpha; the circle and cone have none)
+const TPOOL = { true: [], false: [] };
+const TELE = (op = .2, vc = true) => {
+  const m = TPOOL[vc].pop(); if (m) { m.userData.teleFree = false; m.opacity = op * TELE_K; return m; }
+  return new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: op * TELE_K, depthWrite: false, fog: false, vertexColors: vc, side: THREE.DoubleSide });
+};
+const TDEAD = new THREE.MeshBasicMaterial(); // (a finished telegraph's meshes wear this: a late set() on it touches no pooled material)
+const teleFree = (m) => { if (m === TDEAD || m.userData.teleFree) return; const P = TPOOL[!!m.vertexColors]; if (P.length < 96) { m.userData.teleFree = true; P.push(m); } else m.dispose(); };
 const LIFT = .1, STEP = 1; // height over the ground; how often a lane samples the ground along its length
 // a strip of n rows along +z, two vertices a row (left, right), each with an alpha (a shot's lane fades out at its far end)
 function strip(n) {
@@ -135,7 +145,7 @@ export class Projectiles {
     const T = {
       set: (kk) => { k = Math.max(0, Math.min(1, kk)); layGrow(); for (const L of legs) L.fill.material.opacity = (.06 + k * .08) * TELE_K; },
       move: (x2, z2, a2) => place(x2, z2, a2),
-      kill: () => { grp.removeFromParent(); grp.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); this.teles.delete(T); },
+      kill: () => { grp.removeFromParent(); grp.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); teleFree(m.material); m.material = TDEAD; } }); this.teles.delete(T); },
     };
     this.teles.add(T); return T;
   }
@@ -146,10 +156,10 @@ export class Projectiles {
     const e = G.ground(x + r, z), wv = G.ground(x - r, z), s = G.ground(x, z + r), nn = G.ground(x, z - r);
     const up = Math.max(0, (e + wv) / 2 - y0, (s + nn) / 2 - y0);
     grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-(e - wv) / (2 * r), 1, -(s - nn) / (2 * r)).normalize());
-    const mk = (geo, op) => { const m = new THREE.Mesh(geo, TELE(op)); m.material.vertexColors = false; m.rotation.x = -Math.PI / 2; m.renderOrder = 5; grp.add(m); return m; };
+    const mk = (geo, op) => { const m = new THREE.Mesh(geo, TELE(op, false)); m.rotation.x = -Math.PI / 2; m.renderOrder = 5; grp.add(m); return m; };
     const edge = mk(new THREE.RingGeometry(r * .92, r, 32), .5), fill = mk(new THREE.CircleGeometry(r, 32), .08), grow = mk(new THREE.CircleGeometry(r, 32), .22);
     grp.position.set(x, y0 + up + LIFT, z); g.scene.add(grp);
-    const T = { set: (k) => { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = (.06 + k * .08) * TELE_K; }, kill: () => { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } this.teles.delete(T); } };
+    const T = { set: (k) => { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = (.06 + k * .08) * TELE_K; }, kill: () => { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); teleFree(m.material); m.material = TDEAD; } this.teles.delete(T); } };
     this.teles.add(T); return T;
   }
   // a red cone on the ground from (x, z) along angle a, len long, half-angle half (a breath, a gaze): a rim and a fill that
@@ -165,7 +175,7 @@ export class Projectiles {
       for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) { const p = j * (seg + 1) + i, q = p + seg + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); }
       geo.setIndex(idx); geo.userData.rs = [rings, seg]; return geo;
     };
-    const mk = (geo, op) => { const m = new THREE.Mesh(geo, TELE(op)); m.material.vertexColors = false; m.renderOrder = 5; m.frustumCulled = false; grp.add(m); return m; };
+    const mk = (geo, op) => { const m = new THREE.Mesh(geo, TELE(op, false)); m.renderOrder = 5; m.frustumCulled = false; grp.add(m); return m; };
     const fill = mk(fan(n, SEG), .08), grow = mk(fan(n, SEG), .22), edge = mk(fan(1, SEG), .5), sides = [mk(fan(n, 1), .45), mk(fan(n, 1), .45)];
     let px = NaN, pz = NaN, pa = NaN, y0 = 0, k = 0;
     // (r, t) in the cone's own frame (t: angle off its axis) -> local x, height over the ground there, local z
@@ -187,7 +197,7 @@ export class Projectiles {
         sides.forEach((m, si) => lay(m, (v) => v * len, (u, r) => (si ? 1 : -1) * (half - u * Math.min(half, .12 / Math.max(.3, r)))));
       },
       set: (kk) => { k = kk; layGrow(); fill.material.opacity = (.06 + k * .08) * TELE_K; },
-      kill: () => { grp.removeFromParent(); grp.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); this.teles.delete(T); },
+      kill: () => { grp.removeFromParent(); grp.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); teleFree(m.material); m.material = TDEAD; } }); this.teles.delete(T); },
     };
     g.scene.add(grp); T.move(x, z, a); this.teles.add(T); return T;
   }

@@ -11,12 +11,26 @@ const shape = new WeakMap(); // entity -> { lo, hi, r }: its height above and be
 const FOE_R = 45, NPC_R = 40; // how far from V a monster or a person is looked at (m)
 const STEP = 60; // ms between looks
 
+// perf158: three's Box3.setFromObject, less rigbatch.js's merged copies (userData.rbProxy): each is made of the rig's own parts,
+// which stay in the tree and are measured here anyway, so the box is theirs; a merged copy is a skinned mesh, and three
+// measured each new one vertex by vertex (a fight makes new ones often: ~0.3 MB of garbage a frame with the mouse over it)
+const _bb = new THREE.Box3();
+function expand(o) {
+  if (o.userData.rbProxy) return;
+  o.updateWorldMatrix(false, false);
+  const g = o.geometry;
+  if (g !== undefined) {
+    if (o.boundingBox !== undefined) { if (o.boundingBox === null) o.computeBoundingBox(); _bb.copy(o.boundingBox); } else { if (g.boundingBox === null) g.computeBoundingBox(); _bb.copy(g.boundingBox); }
+    _bb.applyMatrix4(o.matrixWorld); box.union(_bb);
+  }
+  const ch = o.children; for (let i = 0; i < ch.length; i++) expand(ch[i]);
+}
 function shapeOf(o, rig, r0) {
   let s = shape.get(o);
   if (s && performance.now() - s.t < 3000) return s;
   const root = rig?.root;
   if (!root) return null;
-  box.setFromObject(root);
+  box.makeEmpty(); expand(root); // (was box.setFromObject(root))
   if (box.isEmpty()) return null;
   const y = root.matrixWorld.elements[13], w = Math.min(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
   s = { lo: Math.max(-.5, box.min.y - y), hi: Math.min(6, Math.max(.6, box.max.y - y)), r: Math.max(r0, Math.min(1.6, w)), t: performance.now() };
