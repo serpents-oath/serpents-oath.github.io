@@ -30,6 +30,7 @@ import { NAMES, t } from './i18n.js';
 import { L } from './text.js';
 import { bossDrops, dropItem, itemRoll } from './drops.js';
 import { openKnucklebones, closeKnucklebones, isOpen as knucklesOpen } from './astragaloi.js';
+import { dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 // ---------------------------------------------------------------- tuning
 export const KRAKEN_CHANCE = .95; // Roy's call (round 30): the Kraken rises on 95% of crossings
@@ -1144,10 +1145,10 @@ export class KrakenArm extends Enemy {
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     for (let i = this.dots.length - 1; i >= 0; i--) {
-      const d = this.dots[i]; d.t -= dt; d.acc += d.dps * dt;
-      if (d.acc >= 1) { const n = Math.floor(d.acc); d.acc -= n; this.hp -= n; g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', 3); this.K.drawBar(); if (this.hp <= 0) { this.die(); return; } }
+      const d = this.dots[i]; d.t -= dt; // dmg155: the old stacks keep their time (who reads them); the damage comes in dotticks.js's 4 ticks
       if (d.t <= 0) this.dots.splice(i, 1);
     }
+    for (const d of dotTicks(this, dt)) { const n = d.n; this.hp -= n; g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', 3); this.K.drawBar(); if (this.hp <= 0) { this.die(); return; } }
     this.knock.set(0, 0, 0); this.vy = 0; this.hop = 0; this.stunT = 0; this.petT = 0;
     this.ph += dt; this.mt += dt; const tt = this.ph, sl = 1 - (this.slow || 0) * .5, A = this.act, p = g.player;
     let pose = 'idle', rate = 3, liftT = 0, tiltT = .14, yawK = 0;

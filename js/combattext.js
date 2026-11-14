@@ -2,3 +2,6 @@
 // labels (ui.js floatText: damage, crit, heal, miss / block labels, EXP and level popups, status callouts), the monsters' level boxes and name
 // tags (entities.js tagPass) read it; style.css reads it as --ftk (set on #floats by ui.js). 1 = as before.
 export const COMBAT_TEXT_K = 1.4;
+// dmg155 (Roy 13.11: "enlarge the DMG numbers by 15% again"): the floating combat numbers and labels (ui.js floatText, the
+// columns' spacing, style.css --ftk) are another 15% bigger: 1.4 x 1.15. The monsters' level boxes and name tags keep COMBAT_TEXT_K.
+export const FLOAT_TEXT_K = 1.61;

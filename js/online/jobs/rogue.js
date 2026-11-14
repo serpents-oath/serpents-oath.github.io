@@ -37,6 +37,7 @@ import { R, ROG_MUL, FREE_T, ULT_OF, ULT_PRICE_MUL, ULT_MANA, MASTERY, STEALTH, 
 import { installRogueGear, nightthiefStage, NIGHTTHIEF } from './rogue_gear.js';
 import { addRogueQuests, installRogueQuests, ULT_QUEST } from './rogue_quests.js';
 import { priceOf } from '../skillecon.js';
+import { dotPending, clearDots } from '../../dotticks.js'; // dmg155: Coup de Grace bursts what the poison's 4 ticks still owe
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -301,9 +302,9 @@ const RUN = {
         for (const f of foes) {
           slashArc(c, topOf(f, .6), p.facing, '#1a2a10', { tilt: 1.3, r: 1.3, life: .3 }); slashArc(c, topOf(f, .6), p.facing, VENOM, { tilt: 1.3, r: 1.1, life: .25 });
           if (f === tg && layers.length) { // the layers burst now: whatever they had left, all at once
-            let rest = 0; for (const s of layers) rest += s.left != null ? s.left * core.dotAmount(s, f) : (s.dps || 0) * Math.max(0, s.t || 0);
+            let rest = dotPending(f, 'poison'); for (const s of layers) if (s.left != null) rest += (s.owe ?? s.left) * core.dotAmount(s, f); // (dmg155: what the 4-tick queues still owe)
             const list = f._sk || []; for (let i = list.length - 1; i >= 0; i--) if (list[i].kind === 'poison') list.splice(i, 1);
-            if (f.dots) f.dots = f.dots.filter((d) => d.kind !== 'poison');
+            if (f.dots) f.dots = f.dots.filter((d) => d.kind !== 'poison'); clearDots(f, 'poison'); if (f._skq) delete f._skq.poison;
             if (rest > 0 && !f.dead) f.damage(rest, f.pos, { skill: true, knock: 0, dot: 'poison', el: 'poison' });
             c.kit.impact(f.pos, { color: VENOM, r: 2.2, ringR: 3, chips: 10, h: 1.1 }); g.fx?.spawn?.(V3(f.pos.x, f.pos.y + 1, f.pos.z), 30, { colors: [VENOM, '#c8ff8a', '#1a3a10'], speed: 5, life: .8, gravity: 2, size: .14 });
             g.floatAt?.(f.pos, L(`×${layers.length} רעל`, `x${layers.length} poison`), 'crit', 3.1); play('proc_poison', 1); g.hitstop?.(.07);

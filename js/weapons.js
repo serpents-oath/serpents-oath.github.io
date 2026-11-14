@@ -69,13 +69,14 @@ export const CRIT_BASE = .1; // round 19 (Roy): every blow has at least a 1-in-1
 export const SPECIAL_TYPES = ['burn', 'chill', 'chain', 'poison', 'lifesteal', 'stagger', 'crit', 'execute', 'mana'];
 
 const pc = (v) => Math.round(v * 100) + '%';
+const dotSum = (sp) => Math.round(sp.dps * sp.dur * 10) / 10; // dmg155: a burn / poison's whole damage (dps x its time), now dealt in 4 ticks
 export function specialText(sp) {
   if (!sp) return null;
   switch (sp.type) {
-    case 'burn': return { he: `הצתה: ${pc(sp.chance)} סיכוי, ${sp.dps} נזק לשנייה למשך ${sp.dur} ש׳`, en: `Burn: ${pc(sp.chance)} chance, ${sp.dps} dmg/s for ${sp.dur}s` };
+    case 'burn': return { he: `הצתה: ${pc(sp.chance)} סיכוי, ${dotSum(sp)} נזק ב־4 טיקים לאורך 2 ש׳`, en: `Burn: ${pc(sp.chance)} chance, ${dotSum(sp)} dmg in 4 ticks over 2s`, es: `Quemadura: ${pc(sp.chance)} de probabilidad, ${dotSum(sp)} de daño en 4 tics durante 2 s` }; // dmg155 (Roy 13.11): its whole damage, in 4 ticks (dotticks.js)
     case 'chill': return { he: `צינה: ${pc(sp.chance)} סיכוי להאט ב־${pc(sp.slow)} למשך ${sp.dur} ש׳`, en: `Chill: ${pc(sp.chance)} chance to slow by ${pc(sp.slow)} for ${sp.dur}s` };
     case 'chain': return { he: `ברק שרשרת: ${pc(sp.chance)} סיכוי לקפוץ אל ${sp.jumps} אויבים (${pc(sp.mult)} נזק)`, en: `Chain lightning: ${pc(sp.chance)} chance to arc to ${sp.jumps} foes (${pc(sp.mult)} dmg)` };
-    case 'poison': return { he: `רעל: ${pc(sp.chance)} סיכוי, ${sp.dps} נזק לשנייה למשך ${sp.dur} ש׳, עד ${sp.stacks} שכבות`, en: `Poison: ${pc(sp.chance)} chance, ${sp.dps} dmg/s for ${sp.dur}s, stacks ${sp.stacks}x` };
+    case 'poison': return { he: `רעל: ${pc(sp.chance)} סיכוי, ${dotSum(sp)} נזק ב־4 טיקים לאורך 2 ש׳, עד ${sp.stacks} שכבות`, en: `Poison: ${pc(sp.chance)} chance, ${dotSum(sp)} dmg in 4 ticks over 2s, stacks ${sp.stacks}x`, es: `Veneno: ${pc(sp.chance)} de probabilidad, ${dotSum(sp)} de daño en 4 tics durante 2 s, se acumula ${sp.stacks} veces` };
     case 'lifesteal': return { he: `שאיבת חיים: ${pc(sp.pct)} מהנזק`, en: `Lifesteal: ${pc(sp.pct)} of damage dealt` };
     case 'stagger': return { he: `הלם: ${pc(sp.chance)} סיכוי לקטוע את מכת האויב`, en: `Stagger: ${pc(sp.chance)} chance to break the foe's attack` };
     case 'crit': return { he: `מכה קטלנית: נזק פי ${sp.mult}`, en: `Critical hits deal x${sp.mult}` };

@@ -24,7 +24,7 @@ import { lvlGrowth, weaponDmgRef, MAX_LEVEL } from './progress.js';
 import { CAPE_TEXT } from './i18n.js';
 import { speedRating, critRating, attackNum, bowAloneDmg, bowAloneRating } from './weaponstats.js';
 
-const L = (he, en) => ({ he, en });
+const L = (he, en, es) => (es ? { he, en, es } : { he, en }); // (es: dmg155's DoT lines; the rest fall back to en)
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
 const clampL = (n) => Math.max(1, Math.min(MAX_LEVEL, Math.round(n)));
 const maxHpAt = (lv) => 100 + (lv - 1) * 18; // (pacing.js heroStats)
@@ -300,7 +300,7 @@ export const SET_PASSIVES = {
   dawn: { name: L('האור הראשון', 'First Light'), kind: 'flare', v: { chance: [.12, .15, .18, .22], dmg: [.25, .35, .45, .6] }, icd: 2.5,
     text: (s, v) => L(`${pc(v.chance[s])} סיכוי (פעם ב־2.5 ש׳) להבקיע הבזק שחר: ${pc(v.dmg[s])} מנזק המכה לאויב ולסובבים אותו (עד 4).`, `${pc(v.chance[s])} chance (once every 2.5s) to burst a dawn flare: ${pc(v.dmg[s])} of the hit to the foe and those around it (up to 4).`) },
   delphi: { name: L('ארס הפיתיה', 'Pythian Venom'), kind: 'venom', v: { dps: [.06, .08, .1, .12], stacks: [2, 3, 4, 5] }, icd: .5,
-    text: (s, v) => L(`מכות מטפטפות ארס: ${pc(v.dps[s])} מנזק המכה בשנייה למשך 4 ש׳, עד ${v.stacks[s]} שכבות.`, `Hits drip venom: ${pc(v.dps[s])} of the hit per second for 4s, stacking ${v.stacks[s]} times.`) },
+    text: (s, v) => L(`מכות מטפטפות ארס: ${pc(v.dps[s] * 4)} מנזק המכה ב־4 טיקים לאורך 2 ש׳, עד ${v.stacks[s]} שכבות.`, `Hits drip venom: ${pc(v.dps[s] * 4)} of the hit in 4 ticks over 2s, stacking ${v.stacks[s]} times.`, `Los golpes gotean veneno: ${pc(v.dps[s] * 4)} del golpe en 4 tics durante 2 s, se acumula ${v.stacks[s]} veces.`) }, // dmg155 (Roy 13.11): its whole damage (4 s of it), in 4 ticks
   olympian: { name: L('מגן אלוהי', 'Divine Ward'), kind: 'ward', v: { absorb: [.3, .45, .6, .75], cd: [20, 18, 16, 14] }, icd: 0,
     text: (s, v) => L(`המכה הבאה שתספגי נבלעת ב־${pc(v.absorb[s])}. מתחדש כל ${v.cd[s]} ש׳.`, `The next blow you take is ${pc(v.absorb[s])} absorbed. Renews every ${v.cd[s]}s.`) },
   tide: { name: L('סחף', 'Undertow'), kind: 'wave', v: { chance: [.15, .2, .25, .3], slow: [.2, .25, .3, .35], dmg: [.2, .3, .4, .5] }, icd: 3,
@@ -308,7 +308,7 @@ export const SET_PASSIVES = {
   artemis: { name: L('סימן הציידת', "Huntress' Mark"), kind: 'mark', v: { crit: [.04, .06, .08, .1], cdmg: [.1, .15, .2, .25] }, icd: 0,
     text: (s, v) => L(`המכה הראשונה מסמנת את הטרף ל־6 ש׳: נגדו ${pc(v.crit[s])} יותר סיכוי לקטלנית, וקטלניות חזקות ב־${pc(v.cdmg[s])}.`, `Your first hit marks the prey for 6s: +${pc(v.crit[s])} crit chance against it, and crits deal ${pc(v.cdmg[s])} more.`) },
   helios: { name: L('כתר השמש', 'Solar Crown'), kind: 'solar', v: { burn: [.08, .1, .12, .14, .16], every: [0, 0, 8, 6, 5], burst: [0, 0, .6, .8, 1] }, icd: 4,
-    text: (s, v) => L(`מכות מציתות: ${pc(v.burn[s])} מנזק המכה בשנייה ל־3 ש׳.${v.every[s] ? ` כל מכה ${v.every[s]}: התפרצות שמש (${pc(v.burst[s])} מהמכה, רדיוס 2.5 מ׳, עד 5).` : ''}`, `Hits ignite: ${pc(v.burn[s])} of the hit per second for 3s.${v.every[s] ? ` Every ${v.every[s]}th hit: a solar burst (${pc(v.burst[s])} of the hit, 2.5 m, up to 5).` : ''}`) },
+    text: (s, v) => L(`מכות מציתות: ${pc(v.burn[s] * 3)} מנזק המכה ב־4 טיקים לאורך 2 ש׳.${v.every[s] ? ` כל מכה ${v.every[s]}: התפרצות שמש (${pc(v.burst[s])} מהמכה, רדיוס 2.5 מ׳, עד 5).` : ''}`, `Hits ignite: ${pc(v.burn[s] * 3)} of the hit in 4 ticks over 2s.${v.every[s] ? ` Every ${v.every[s]}th hit: a solar burst (${pc(v.burst[s])} of the hit, 2.5 m, up to 5).` : ''}`, `Los golpes prenden fuego: ${pc(v.burn[s] * 3)} del golpe en 4 tics durante 2 s.${v.every[s] ? ` Cada ${v.every[s]}.º golpe: un estallido solar (${pc(v.burst[s])} del golpe, 2,5 m, hasta 5).` : ''}`) }, // dmg155 (Roy 13.11): its whole damage (3 s of it), in 4 ticks
   styx: { name: L('המחיר של כארון', "Charon's Toll"), kind: 'toll', v: { leech: [.015, .02, .025, .03, .04], kill: [.02, .03, .04, .05, .06] }, icd: 3,
     text: (s, v) => L(`מרפאת ${pc(v.leech[s])} מהנזק שאת גורמת (עד 3% חיים בשנייה), והריגה משיבה ${pc(v.kill[s])} מהחיים (פעם ב־3 ש׳).`, `Heals ${pc(v.leech[s])} of damage dealt (at most 3% health a second); a kill restores ${pc(v.kill[s])} health (once every 3s).`) },
   titans: { name: L('כבלי הטיטאנים', "Titans' Shackles"), kind: 'shackle', v: { per: [.02, .02, .02, .02, .02], max: [3, 4, 5, 6, 7], stagger: [0, 0, 0, 1, 1] }, icd: 6,
@@ -371,7 +371,7 @@ export const FAMILIES = {
   dawn: { name: L('שחר / שמש', 'Dawn / Solar'), el: 'holy', colors: ['#fff6c8', '#ffb22e'], passive: { name: L('זוהר', 'Radiance'), kind: 'smite', chance: .1, dmg: .5, icd: 3,
     desc: L('10% סיכוי (פעם ב־3 ש׳) לקרן אור: 50% מנזק המכה.', '10% chance (once every 3s) of a ray of light: 50% of the hit.') } },
   serpent: { name: L('נחש דלפי', 'Delphic Serpent'), el: 'poison', colors: ['#d0ffb8', '#3ac06a'], passive: { name: L('ארס', 'Venom'), kind: 'poison', chance: .25, dps: .15, dur: 4, stacks: 3, icd: .8,
-    desc: L('25% סיכוי להרעיל: 15% מנזק המכה בשנייה ל־4 ש׳, עד 3 שכבות.', '25% chance to poison: 15% of the hit per second for 4s, stacking 3 times.') } },
+    desc: L('25% סיכוי להרעיל: 60% מנזק המכה ב־4 טיקים לאורך 2 ש׳, עד 3 שכבות.', '25% chance to poison: 60% of the hit in 4 ticks over 2s, stacking 3 times.', '25% de probabilidad de envenenar: 60% del golpe en 4 tics durante 2 s, se acumula 3 veces.') } }, // dmg155 (Roy 13.11): 15%/s x 4 s, in 4 ticks
   olympian: { name: L('אולימפי', 'Olympian'), el: 'holy', colors: ['#ffffff', '#e8b840'], passive: { name: L('ברכת האגיס', 'Aegis Blessing'), kind: 'blessing', charges: 5, dr: .25, icd: 0,
     desc: L('כל מכה צוברת ברכה (עד 5). בחמש: המכה הבאה שתספגי מוקטנת ב־25%.', 'Each hit gathers a blessing (up to 5). At five, the next blow you take is 25% weaker.') } },
   sea: { name: L('פוסידון / ים', 'Poseidon / Sea'), el: 'frost', colors: ['#c8faff', '#2fb8d8'], passive: { name: L('לחץ המים', 'Water Pressure'), kind: 'surge', chance: .2, slow: .3, dmg: .2, icd: 2.5,
@@ -379,7 +379,7 @@ export const FAMILIES = {
   artemis: { name: L('ארטמיס / ציד', 'Artemis / Hunt'), el: null, colors: ['#f4f8ff', '#9ab8e8'], passive: { name: L('עין חדה', 'Keen Eye'), kind: 'keen', crit: .05, cdmg: .15, icd: 0,
     desc: L('5% סיכוי למכה קטלנית, ומכות קטלניות חזקות ב־15%.', '5% crit chance, and crits deal 15% more.') } },
   helios: { name: L('הליוס / שמש', 'Helios / Sun'), el: 'fire', colors: ['#fff4c0', '#ff8a1a'], passive: { name: L('אש השמש', 'Sunfire'), kind: 'burn', chance: .2, dps: .12, dur: 3, icd: 1.5,
-    desc: L('20% סיכוי להצית: 12% מנזק המכה בשנייה ל־3 ש׳.', '20% chance to ignite: 12% of the hit per second for 3s.') } },
+    desc: L('20% סיכוי להצית: 36% מנזק המכה ב־4 טיקים לאורך 2 ש׳.', '20% chance to ignite: 36% of the hit in 4 ticks over 2s.', '20% de probabilidad de prender fuego: 36% del golpe en 4 tics durante 2 s.') } }, // dmg155 (Roy 13.11): 12%/s x 3 s, in 4 ticks
   styx: { name: L('סטיקס / שאול', 'Styx / Underworld'), el: 'shadow', colors: ['#c8fff4', '#4a4a7a'], passive: { name: L('שאיבת נשמה', 'Soul Siphon'), kind: 'siphon', leech: .03, kill: .02, icd: 0,
     desc: L('מרפאת 3% מהנזק (עד 2% חיים בשנייה), והריגה משיבה 2% חיים.', 'Heals 3% of damage dealt (at most 2% health a second); a kill restores 2% health.') } },
   titan: { name: L('טיטאן', 'Titan'), el: null, colors: ['#ffc060', '#5a3a2a'], passive: { name: L('שבירת שריון', 'Sunder'), kind: 'sunder', per: .03, max: 3, dur: 6, icd: 0,

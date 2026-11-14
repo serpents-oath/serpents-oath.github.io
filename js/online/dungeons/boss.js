@@ -16,6 +16,7 @@ import { Enemy, ETYPES } from '../../entities.js';
 import { BOSSES } from './data.js';
 import { phaseOf, softMul, pickPart, gapOf, windOf } from './bosscore.js';
 import { makeRootmaw, animateRootmaw } from './rootmaw.js';
+import { dotTicks } from '../../dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 const TAU = Math.PI * 2;
 const ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
@@ -100,7 +101,7 @@ export class DungeonBoss extends Enemy {
     if (this.dead) return;
     const g = this.g, A = this.anim;
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
-    for (let i = this.dots.length - 1; i >= 0; i--) { const d = this.dots[i]; d.t -= dt; d.acc += d.dps * dt; if (d.acc >= 1) { const n = Math.floor(d.acc); d.acc -= n; const b = this.hp; this.hp -= n; this.mine += Math.max(0, b - (this._want ?? this.hp)); g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); } if (d.t <= 0) this.dots.splice(i, 1); }
+    for (let i = this.dots.length - 1; i >= 0; i--) { const d = this.dots[i]; d.t -= dt; if (d.t <= 0) this.dots.splice(i, 1); } for (const d of dotTicks(this, dt)) { const n = d.n; const b = this.hp; this.hp -= n; this.mine += Math.max(0, b - (this._want ?? this.hp)); g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); } // dmg155: the old stacks keep their time (who reads them); the damage comes in dotticks.js's 4 ticks
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     this.flinch = Math.max(0, this.flinch - dt * 1.4);
     A.moving = false; A.windup = -1; A.attackT = -1; A.flinch = this.flinch;
@@ -250,7 +251,7 @@ export class DungeonBoss extends Enemy {
   // back to where it waits, whole again (a wipe: everyone fell; instance.js on every page)
   reset() {
     this.cancelPart(); for (const l of this.links) l.tele?.kill(); this.links = [];
-    this._hold = false; this._hp = this.maxHp; this._want = this.maxHp; this.dots = []; this.exposedT = 0; this.transT = 0; this.stunT = 0;
+    this._hold = false; this._hp = this.maxHp; this._want = this.maxHp; this.dots = []; this._dq = null; this.exposedT = 0; this.transT = 0; this.stunT = 0;
     this.ph = 0; this.anim.ph = 0; this.fightT = 0; this.next = {}; this.mine = 0; this.engaged = false;
     this.pos.set(this.home.x, this.g.world.ground(this.home.x, this.home.z), this.home.z);
     this.state = 'spawn'; this.emergeT = 0; this._roared = false; this.anim.emerge = 0; this.anim.act = 'idle'; this.rig.root.visible = false;

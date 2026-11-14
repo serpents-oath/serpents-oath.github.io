@@ -270,7 +270,7 @@ export function installMage(g, { ui } = {}) {
     core.on((ev) => {
       if (!mageOn()) return;
       const c = ev.cast; if (!c) return;
-      if (ev.type === 'status' && ev.st?.kind === 'burn') { elOn(ev.e, 'fire'); if (S.M.statusDur && !ev.st._mg) { ev.st._mg = 1; ev.st.left += S.M.statusDur; } }
+      if (ev.type === 'status' && ev.st?.kind === 'burn') { elOn(ev.e, 'fire'); if (S.M.statusDur && !ev.st._mg) { ev.st._mg = 1; ev.st.left += S.M.statusDur; ev.st.owe = (ev.st.owe || 0) + S.M.statusDur; } } // (dmg155: the debt grows with it, skillcore.js)
       if (ev.type === 'strike' && ev.r === true && c.id === 'skill_008' && S.M.chillX > 1) { const s = c.set('chillX'); if (!s.has(ev.e)) { s.add(ev.e); for (let i = 1; i < S.M.chillX; i++) T1S.chill(g, ev.e, core); } }
       if (ev.type !== 'windup') return;
       const el = EL_OF[c.e?.el]; if (el) S.lastEl = el;

@@ -8,7 +8,7 @@
 import { CAT, CATALOG, ULT_LEVELS, ULT_TIER_NAME, catPrice, ULT_BOSS_TAKEN } from './skillcat.js';
 import { skillBase } from './rpg.js';
 
-const L = (he, en) => ({ he, en });
+const L = (he, en, es) => (es ? { he, en, es } : { he, en }); // (es: dmg155's DoT line; the rest fall back to en)
 export const PX_TXT = {
   soon: L('בקרוב: עוד לא נלמדת בשום מקום', 'Coming soon: not taught anywhere yet'),
   seg: L('קטע', 'Stretch'), side: L('צד', 'Side'), optional: L('אופציונלי', 'Optional'),
@@ -18,6 +18,7 @@ export const PX_TXT = {
   range: L('טווח {n} מ׳', 'Range {n} m'), radius: L('רדיוס {n} מ׳', 'Radius {n} m'), width: L('רוחב {n} מ׳', 'Width {n} m'), move: L('תנועה {n} מ׳', 'Moves {n} m'),
   cap: L('עד {n} אויבים', 'Up to {n} foes'), los: L('צריך קו ראייה', 'Needs line of sight'),
   every: L('כל {s} שנ׳', 'every {s}s'), at: L('אחרי {s} שנ׳', 'at {s}s'),
+  dotTicks: L('ב־4 טיקים לאורך 2 שנ׳', 'in 4 ticks over 2s', 'en 4 tics durante 2 s'), // dmg155 (Roy 13.11): every damage-over-time
   once: { pulse: L('כל אויב פעם אחת בכל פעימה', 'each foe once per pulse'), cast: L('כל אויב פעם אחת בהטלה', 'each foe once per cast') },
   dot: { burn: L('בעירה', 'Burn'), poison: L('רעל', 'Poison'), chaos: L('כאוס', 'Chaos'), time: L('זמן', 'Time') },
   rule: { refresh: L('הטלה חוזרת מרעננת, לא נערמת', 'reapplying refreshes, never stacks'), stack: L('נערם עד {m}', 'stacks up to {m}') },
@@ -55,7 +56,7 @@ export function catDetail(id, hero, t, fmt, esc, placeholder) {
     const n = Math.max(1, h.n | 0), name = T(PX_TXT.phase[h.phase] || PX_TXT.phase[n > 1 ? 'tick' : 'hit']), cond = h.cond === 'others' ? T(L(' (לאויבים שמסביב)', ' (to the foes around)')) : h.cond === 'alt' ? T(L(' (אחרת)', ' (otherwise)')) : h.cond === 'full' ? T(L(' (כשהכול פגע)', ' (on a full connect)')) : h.cond === 'counter' ? T(L(' (בחסימה מוצלחת)', ' (on a successful block)')) : h.cond === 'armored' ? T(L(' (רק נגד מגן או שריון)', ' (shielded or armoured only)')) : '';
     lines.push(`<li><b>${esc(name)}</b>${esc(cond)} · ${n > 1 ? `${n} × ` : ''}${f2(h.beu)} BEU${n > 1 ? ` · ${esc(F(PX_TXT.every, { s: f2(h.every) }))}` : ''} · ${esc(F(PX_TXT.at, { s: f2(h.at) }))}${per ? ` · <span class="est">${esc(F(PX_TXT.estHit, { n: Math.round(h.beu * per) }))}</span>` : ''}${h.once ? ` · <small>${esc(T(PX_TXT.once[h.once]))}</small>` : ''}${h.falloff ? ` · <small>-${Math.round(h.falloff * 100)}%/${esc(T(L('אויב', 'foe')))}</small>` : ''}</li>`);
   }
-  if (e.dot) { const d = e.dot; lines.push(`<li><b>${esc(T(PX_TXT.dot[d.kind] || PX_TXT.dot.burn))}</b> · ${d.n} × ${f2(d.beu)} BEU · ${esc(F(PX_TXT.every, { s: f2(d.every) }))} · <small>${esc(F(PX_TXT.rule[d.rule] || PX_TXT.rule.refresh, { m: d.max }))}</small>${per ? ` · <span class="est">${esc(F(PX_TXT.estHit, { n: Math.round(d.beu * per) }))}</span>` : ''}</li>`); }
+  if (e.dot) { const d = e.dot, sum = d.n * d.beu; lines.push(`<li><b>${esc(T(PX_TXT.dot[d.kind] || PX_TXT.dot.burn))}</b> · ${f2(sum)} BEU · ${esc(T(PX_TXT.dotTicks))} · <small>${esc(F(PX_TXT.rule[d.rule] || PX_TXT.rule.refresh, { m: d.max }))}</small>${per ? ` · <span class="est">${esc(F(PX_TXT.estHit, { n: Math.round(sum / 4 * per) }))}</span>` : ''}</li>`); } // dmg155 (Roy 13.11): its whole damage, in 4 ticks over 2 s (dotticks.js)
   if (lines.length) {
     out.push(`<div class="cpat"><h4>${esc(T(PX_TXT.pattern))} <small dir="ltr">${f2(e.budget)} BEU${e.budgetMax && e.budgetMax !== e.budget ? ` (max ${f2(e.budgetMax)})` : ''}</small></h4><ul>${lines.join('')}</ul>`
       + (per ? `<p class="est">${esc(F(PX_TXT.est, { n: Math.round(e.budget * per) }))}</p>` : '') + '</div>');
