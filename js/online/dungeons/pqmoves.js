@@ -81,7 +81,7 @@ export function moveStep(B, P, dt, T) {
     case 'leap': {
       if (P.ph === 'wind') {
         const k = Math.min(1, P.t / P.wind); B.anim.k = k; B.anim.windup = Math.max(0, P.wind - P.t);
-        if (k < (A.track ?? .5) && T) { const s = B.bodySpot(T.x, T.z); if (Math.hypot(s.x - P.spot.x, s.z - P.spot.z) > .3) { P.spot = s; P.tele[0]?.kill?.(); P.tele[0] = circ(B, s, A.r); } }
+        if (k < (A.track ?? .5) && P.t < P.wind + (A.air || .45) - MIN_WIND && T) { const s = B.bodySpot(T.x, T.z); if (Math.hypot(s.x - P.spot.x, s.z - P.spot.z) > .3) { P.spot = s; P.tele[0]?.kill?.(); P.tele[0] = circ(B, s, A.r); } }
         B.facing = ang(B.pos, P.spot); for (const tl of P.tele) tl?.set?.(k);
         if (P.t >= P.wind) { P.ph = 'air'; P.t2 = 0; P.from = { x: B.pos.x, z: B.pos.z }; B.state = 'act'; B.ctx?.fx?.('charge', B); }
         return;
@@ -121,7 +121,7 @@ export function moveStep(B, P, dt, T) {
     case 'fan': {
       const k = Math.min(1, P.t / P.wind); B.anim.k = k; B.anim.windup = Math.max(0, P.wind - P.t);
       if (!P.stage) {
-        if (k < .5 && T) { const a = ang(B.pos, T); P.lanes = fanLanes(A, a); P.tele.forEach((tl, i) => tl?.move?.(B.pos.x, B.pos.z, P.lanes[i])); B.facing = a; }
+        if (P.t < P.wind - MIN_WIND && T) { const a = ang(B.pos, T); P.lanes = fanLanes(A, a); P.tele.forEach((tl, i) => tl?.move?.(B.pos.x, B.pos.z, P.lanes[i])); B.facing = a; }
         for (const tl of P.tele) tl?.set?.(k);
         if (P.t >= P.wind) {
           killAll(P); for (const a of P.lanes) hitOf(B, { s: 'l', x: B.pos.x, z: B.pos.z, a, len: A.len, w: A.width, m: base(), hv: 1 });
@@ -142,7 +142,8 @@ export function moveStep(B, P, dt, T) {
     case 'rush': {
       if (P.ph === 'wind') {
         const k = Math.min(1, P.t / P.wind); B.anim.k = k; B.anim.windup = Math.max(0, P.wind - P.t);
-        if (k < .45 && P.q) { const q = people(B).find((p) => p.id === P.q.id) || P.q; P.a = ang(B.pos, q); P.len = Math.max(6, Math.min(30, (B.ctx?.wall?.(B.pos.x, B.pos.z, P.a) ?? 20) - B.radius * .6)); P.tele[0]?.kill?.(); P.tele[0] = g.proj.lane(B.pos.x, B.pos.z, P.a, P.len, A.width || 4, { end: 'cap' }); }
+        if (P.t < P.wind - MIN_WIND && P.q) { // (it aims while more than the shortest warning is left: the last lane stands >= MIN_WIND
+          const q = people(B).find((p) => p.id === P.q.id) || P.q; P.a = ang(B.pos, q); P.len = Math.max(6, Math.min(30, (B.ctx?.wall?.(B.pos.x, B.pos.z, P.a) ?? 20) - B.radius * .6)); P.tele[0]?.kill?.(); P.tele[0] = g.proj.lane(B.pos.x, B.pos.z, P.a, P.len, A.width || 4, { end: 'cap' }); }
         B.facing = P.a; for (const tl of P.tele) { tl?.move?.(B.pos.x, B.pos.z, P.a); tl?.set?.(k); } // (a shove moved it: the lane goes with it)
         if (P.t >= P.wind) { killAll(P); hitOf(B, { s: 'l', x: B.pos.x, z: B.pos.z, a: P.a, len: P.len, w: A.width || 4, m: base(), hv: 1, kb: A.kb || 0, ka: P.a }); P.ph = 'dash'; P.run = 0; B.anim.act = 'charge'; B.state = 'act'; B.ctx?.fx?.('charge', B); }
         return;

@@ -9,11 +9,12 @@
 //   * the summons bring adds and never more than their cap; the leaps put the body on open floor;
 //   * it prints the numbers that make it a party's fight: a blow of each part as a share of a level-min hero's life.
 // The fight is stepped by hand (g.paused, 1/30 s frames) so the numbers are the game's own time, not the machine's.
-//   PORT=9791 node tests/pq159_bosses.mjs        ONLY=rootbound,helike (env) runs only those
+//   PORT=9791 node tests/pq159_bosses.mjs        ONLY=rootbound,helike (env) runs only those; PARTS=fray,leap only those parts; PER=7 s each
 import { ok, tally, serve, browserUp, openGame, ROOT, sleep } from './jobs_testkit.mjs';
 const PORT = +(process.env.PORT || 9791);
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const PER = +(process.env.PER || 7); // game seconds per forced part
+const PARTS = process.env.PARTS ? process.env.PARTS.split(',') : null; // (only these parts)
 const LIST = ['rootbound', 'kabeiroi', 'anemoi', 'helike', 'starfall'].filter((d) => !ONLY || ONLY.includes(d));
 const srv = await serve(ROOT, PORT);
 const browser = await browserUp();
@@ -34,13 +35,18 @@ try {
       ok(`${did}: in the party quest`, await until(page, () => __g.world.realm?.kind === 'dungeon' && !__g.cutscene, null, 90));
       await page.evaluate(async () => { const run = __g.dungeons.run, ai = run.d.route.findIndex((r) => r.kind === 'arena'); for (let k = 0; k < ai; k++) run.done[k] = true; const A = run.R.props.arena; await __g.teleport(A.x, A.z + A.r * .55); });
       ok(`${did}: the boss rises and fights`, await until(page, () => { const B = __g.dungeons.run.boss; return B?.engaged && B.state !== 'spawn' && B.state !== 'trans'; }, null, 90));
-      const R = await page.evaluate(async ([PER]) => {
+      const R = await page.evaluate(async ([PER, PARTS]) => {
         const g = __g, run = g.dungeons.run, B = run.boss, Ar = run.R.props.arena, RM = g.world.realm, { MIN_WIND } = await import('/js/online/dungeons/data.js'), { isMove } = await import('/js/online/dungeons/pqmoves.js');
         g.paused = true; g.godmode = true;
         const out = { parts: {}, bad: [], mobBad: 0, unfair: [], maxAdds: 0, moves: [] };
         // the telegraphs and the blows, in game time
         const teles = [];
-        for (const k of ['circle', 'cone', 'lane']) { const f = g.proj[k].bind(g.proj); g.proj[k] = (...a) => { teles.push({ k, x: a[0], z: a[1], a: k === 'circle' ? 0 : a[2], t: g.time }); return f(...a); }; }
+        for (const k of ['circle', 'cone', 'lane']) { const f = g.proj[k].bind(g.proj); g.proj[k] = (...a) => {
+          const T = { k, x: a[0], z: a[1], a: k === 'circle' ? 0 : a[2], t: g.time }; teles.push(T); const tl = f(...a);
+          // a shape that rides on the boss (the rush's lane after a shove) is where it was last moved to
+          if (tl?.move) { const m = tl.move.bind(tl); tl.move = (x, z, an) => { T.x = x; T.z = z; if (an != null && Math.abs(an - T.a) > .02) { T.a = an; T.t = g.time; } return m(x, z, an); }; } // (turned: a new warning from now)
+          return tl;
+        }; }
         const hits = []; const h0 = run.ctx.hit; run.ctx.hit = (S) => { hits.push({ ...S, t: g.time, key: B.part?.key }); return h0(S); };
         const step = async (n, dt = 1 / 30, each) => {
           for (let i = 0; i < n; i++) {
@@ -49,7 +55,7 @@ try {
             const dx = B.pos.x - Ar.x, dz = B.pos.z - Ar.z, d = Math.hypot(dx, dz) || 1; B.pos.x += dx / d * .35; B.pos.z += dz / d * .35;
             for (const e of [...g.enemies]) if (!e.dead) e.update(dt);
             const p = B.pos, dd = Math.hypot(p.x - Ar.x, p.z - Ar.z);
-            if (!B.dead && B.dyingT < 0 && (RM.blocked(p.x, p.z) || dd + Math.min(B.radius * .9, Ar.r * .3) > Ar.r + .25)) out.bad.push({ k: B.part?.key || B.state, d: +dd.toFixed(2), r: B.radius });
+            if (!B.dead && B.dyingT < 0 && (RM.blocked(p.x, p.z) || dd + Math.min(B.radius * .9, Ar.r * .3) > Ar.r + .25)) out.bad.push({ k: B.part?.key || B.state, d: +dd.toFixed(2), r: B.radius, ar: Ar.r, pd: !!RM.plateDown?.(p.x, p.z), bl: RM.blocked(p.x, p.z) });
             run.update(dt);
             for (const e of g.enemies) if (!e.dead && e !== B && e.dgRun === run.id && RM.blocked(e.pos.x, e.pos.z)) out.mobBad++;
             out.maxAdds = Math.max(out.maxAdds, g.enemies.filter((e) => !e.dead && String(e.netId || '').includes(':add:')).length);
@@ -58,7 +64,7 @@ try {
             if (i % 6 === 5) await new Promise((r) => setTimeout(r, 0));
           }
         };
-        const B0 = B.B, keys = Object.keys(B0.parts).filter((k) => k !== 'roar');
+        const B0 = B.B, keys = Object.keys(B0.parts).filter((k) => k !== 'roar' && (!PARTS || PARTS.includes(k)));
         for (const key of keys) {
           for (const e of g.enemies) if (!e.dead && String(e.netId || '').includes(':add:')) e.damage(1e9, e.pos, {});
           B.B = { ...B0, phases: B0.phases.map((P) => ({ ...P, parts: [key] })) }; B.cancelPart?.(); B.exposedT = 0; B.gap = .2;
@@ -82,7 +88,7 @@ try {
         out.share = Object.fromEntries(keys.filter((k) => B0.parts[k].mul > 0).map((k) => [k, Math.round(B.raw() * B0.parts[k].mul / hp * 100)]));
         g.paused = false;
         return out;
-      }, [PER]);
+      }, [PER, PARTS]);
       const moves = Object.entries(R.parts).filter(([, v]) => v.move);
       console.log(`      ${did}: hero hp ${R.hp}, boss blow ${R.raw}; % of her life per blow:`, JSON.stringify(R.share));
       console.log(`      parts:`, JSON.stringify(R.parts));

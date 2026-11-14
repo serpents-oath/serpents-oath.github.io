@@ -35,9 +35,9 @@ const LOOK = {
       reward: { sun: '#fff0b0', sunI: 1.35, sky: '#d0e8c0', ground: '#5a6a34', hemiI: 1.35, fog: '#d0e4b4', near: 18, far: 76, lamps: true },
     },
   },
-  kabeiroi: { floor: 'forge', motes: { n: 200, colors: ['#ff9a4a', '#ffd060', '#ff5a10'], rise: .9, sway: .3, size: .12, y: [0, 6] }, shaft: '#ff8a40', tint: { arena: ['#ff6a20', .12], gate: ['#ff9a4a', .08] } },
+  kabeiroi: { floor: 'forge', motes: { n: 200, colors: ['#ff9a4a', '#ffd060', '#ff5a10'], rise: .9, sway: .3, size: .12, y: [0, 6] }, shaft: '#ff8a40', lift: 1.4, tint: { arena: ['#ff6a20', .12], gate: ['#ff9a4a', .08] } },
   anemoi: { floor: 'court', motes: { n: 180, colors: ['#bff8ff', '#7af0ff', '#ffffff'], rise: .45, sway: .35, size: .12, y: [0, 5] }, shaft: '#9ff0ff', tint: { arena: ['#5ad0e0', .12] } },
-  helike: { floor: 'maze', motes: { n: 150, colors: ['#ffd0a0', '#c8b8a8', '#ff7a4a'], rise: .05, sway: .25, size: .1, y: [.3, 4] }, shaft: '#ffb080', tint: { arena: ['#ff5a3a', .12], gate: ['#ff7a4a', .06] } },
+  helike: { floor: 'maze', motes: { n: 150, colors: ['#ffd0a0', '#c8b8a8', '#ff7a4a'], rise: .05, sway: .25, size: .1, y: [.3, 4] }, shaft: '#ffb080', lift: 1.3, tint: { arena: ['#ff5a3a', .12], gate: ['#ff7a4a', .06] } },
   starfall: { floor: 'loom', motes: { n: 220, colors: ['#fff2c0', '#ffd890', '#f0e0ff', '#ffffff'], rise: .2, sway: .4, size: .14, y: [0, 7] }, shaft: '#ffd890', tint: { arena: ['#ffd060', .1] } },
 };
 
@@ -258,8 +258,10 @@ export function dressRealm(g, d, R) {
   const moodOf = (Rm) => {
     if (!Rm || !start) return null;
     if (L.mood) { const m = L.mood[Rm.id] || L.mood[Rm.kind] || L.mood.quest; return m; }
-    const t = (L.tint || {})[Rm.kind]; if (!t) return { ...start, near: fog0.near, far: fog0.far };
-    return { ...start, fog: mix(start.fog, t[0], t[1]), sun: mix(start.sun, t[0], t[1] * 1.5), sunI: (start.sunI || 1) * 1.1, near: fog0.near, far: fog0.far };
+    // lift: a quest whose rooms read too dark on a screen (the forge) gets more sky and sun light everywhere
+    const t = (L.tint || {})[Rm.kind], lf = L.lift || 1, base = { ...start, sunI: (start.sunI || 1) * lf, hemiI: (start.hemiI || 1) * lf, near: fog0.near, far: fog0.far };
+    if (!t) return base;
+    return { ...base, fog: mix(start.fog, t[0], t[1]), sun: mix(start.sun, t[0], t[1] * 1.5), sunI: base.sunI * 1.1 };
   };
   const cur = start && { sun: C(start.sun), sky: C(start.sky), ground: C(start.ground), fog: C(start.fog), sunI: start.sunI, hemiI: start.hemiI, near: fog0.near, far: fog0.far };
   let first = true, t = 0;
@@ -323,8 +325,8 @@ export function dressLobby(g, grp, L0) {
   const CO = (r, h, c, x, y, z, seg = 6) => cone(st, r, h, c, x, y + gy(x, z), z, seg);
   // the plaza: rings of flagstones round the circle (local (0, 4)), worn, some missing, grass between
   for (let ring = 0; ring < 5; ring++) {
-    const rr = 3 + ring * 2.3, n = Math.round(TAU * rr / 1.5);
-    for (let i = 0; i < n; i++) { if (R0() < .1 + ring * .05) continue; const a = i / n * TAU + ring * .3, x = Math.sin(a) * rr, z = 4 + Math.cos(a) * rr; B(1.35, .14, 1, R0() < .5 ? S.stone : S.stone2, x, .02, z).rotation.y = a + rnd(-.08, .08); }
+    const rr = 3 + ring * 2.2, n = Math.round(TAU * rr / 1.45);
+    for (let i = 0; i < n; i++) { if (R0() < .03 + ring * .03) continue; const a = i / n * TAU + ring * .3, x = Math.sin(a) * rr, z = 4 + Math.cos(a) * rr; B(TAU * rr / n - .12, .14, 2.05, R0() < .5 ? S.stone : S.stone2, x, .02, z).rotation.y = a + rnd(-.04, .04); }
   }
   B(2.4, .18, 2.4, S.stone2, 0, .04, 4).rotation.y = Math.PI / 4; glow.ring(0, .16 + gy(0, 4), 4, .5, 1.4, S.flame, .35); // (the centre stone and its rune)
   // the road toward the village (+z), slabs in pairs

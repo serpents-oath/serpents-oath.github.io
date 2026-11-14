@@ -253,14 +253,18 @@ export class DungeonBoss extends Enemy {
   contain() {
     const w = this.g.world, RM = w.realm; if (!RM?.blocked || this.dead || this.dyingT >= 0) return;
     const p = this.pos, A = this.inArena ? this.ctx?.arena : null; let moved = false;
-    if (A && A.r > 4) {
-      const dx = p.x - A.x, dz = p.z - A.z, d = Math.hypot(dx, dz), m = A.r - Math.max(.9, Math.min(this.radius * .9, A.r * .3));
+    const m = A && A.r > 4 ? A.r - Math.max(.9, Math.min(this.radius * .9, A.r * .3)) : Infinity, inside = (q) => !A || Math.hypot(q.x - A.x, q.z - A.z) <= m + .01;
+    if (m < Infinity) {
+      const dx = p.x - A.x, dz = p.z - A.z, d = Math.hypot(dx, dz);
       if (d > m) { p.x = A.x + dx / d * m; p.z = A.z + dz / d * m; moved = true; }
     }
     if (RM.blocked(p.x, p.z)) {
-      const s = this._safe, ok = s && s.realm === RM && !RM.blocked(s.x, s.z) && (!A || Math.hypot(s.x - A.x, s.z - A.z) <= A.r);
-      const q = ok ? s : RM.floorSpot ? RM.floorSpot(p.x, p.z, Math.min(this.radius, 2)) : null;
-      if (q) { p.x = q.x; p.z = q.z; moved = true; }
+      const s = this._safe, ok = s && s.realm === RM && !RM.blocked(s.x, s.z) && inside(s), cl = Math.min(this.radius, 2);
+      let q = ok ? s : RM.floorSpot ? RM.floorSpot(p.x, p.z, cl) : null;
+      // (the nearest open floor can lie past the rim, a doorway's passage when the ring of plates under it has fallen: then
+      // the open floor nearest on the way to the arena's middle)
+      for (let k = 1; q && !inside(q) && k <= 8; k++) { const f = 1 - k / 8; q = RM.floorSpot(A.x + (p.x - A.x) * f, A.z + (p.z - A.z) * f, cl); }
+      if (q && inside(q)) { p.x = q.x; p.z = q.z; moved = true; }
     }
     if (moved && !this.flying) p.y = w.ground(p.x, p.z);
   }
