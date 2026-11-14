@@ -58,7 +58,7 @@ try {
         const { dressRealm } = await import('/js/online/dungeons/pqlook.js');
         R.onPhase = () => {}; const L2 = dressRealm(g, run.d, R); // (the realm's own phase hook is left out of this second dressing)
         out.sameFloor = grid() === g0; out.sameCols = cols() === c0; out.cells = g0.length; out.open = g0.split('').filter((c) => c === '0').length;
-        let art2 = null; L2.group.traverse((o) => { if (o.userData?.pqArt === did) art2 = o; });
+        const art2 = R.root.children.filter((o) => o.userData?.pqArt === did).find((o) => o !== art) || null;
         out.lampsAdded = R.lamps.length - l0;
         // the boss's light follows the phase
         const lampsOf = () => R.lamps.slice(l0).map((l) => l.color).join(',');

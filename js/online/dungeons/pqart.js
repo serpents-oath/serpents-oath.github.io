@@ -541,7 +541,7 @@ export function artRealm(c) {
         bossLamp.i = phK * (2.4 + .5 * Math.sin(t * (2 + ph * 1.5)));
       }
     },
-    dispose() { grp.removeFromParent(); const i = keys.indexOf(bossLamp); if (i >= 0) keys.splice(i, 1); },
+    dispose() { grp.removeFromParent(); }, // (the boss's lamp is one of pqlook's keys: its dispose takes it out of the realm's lamps)
   };
 }
 
