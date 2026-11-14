@@ -124,6 +124,7 @@ import { translateSettingsRow } from './online/translate.js'; // Roy 30.10: spon
 import { installFx2d } from './fx2d.js'; // FX2D: the hand-drawn 2D effect layer over the skills (on by default, prefs fx2d)
 import { hitStopFor, CAM as FEEL_CAM, juiceK } from './combatfeel.js'; import { HitLedger, Grid, collisionOf, windowOf, contactIn, contactPoint, hitEventId, visualStopFor, MASTERY_ARC, REACH } from './combatcore.js'; import { familyOf } from './impact.js'; // feel62 (Roy 09.11): the numbers of how a basic blow feels, one place
 import { skillsV2On } from './skillsv2/flags.js'; // SKILLS V2: the switch (off by default; Documentation/skills-v2/MIGRATION.md)
+import { hitR, hitH } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const canvas = document.getElementById('view');
 const R = createRenderer(canvas);
@@ -335,7 +336,7 @@ g.playerHit = (p, combo, h, ev) => {
     const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
     if (Math.abs(e.pos.y - p.pos.y) > 3.5 && !e.flying) continue;
     let da = Math.abs(angTo(p.pos, e.pos) - p.facing) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;
-    if ((d < range + e.radius && (da < arc || d < 1)) || (slam && Math.hypot(e.pos.x - slam.x, e.pos.z - slam.z) < x.slam + e.radius)) struck.push([d + da * 1.5, e]);
+    if ((d < range + hitR(e) && (da < arc || d < 1)) || (slam && Math.hypot(e.pos.x - slam.x, e.pos.z - slam.z) < x.slam + hitR(e))) struck.push([d + da * 1.5, e]);
   }
   struck.sort((a, b) => a[0] - b[0]);
   for (const [, e] of struck.slice(0, W.cleave ?? cleaveFor(W))) { hitEnemy(e, mul * cm, heavy, p.pos, extra); any = true; }
@@ -388,7 +389,8 @@ function sightClear(p, cx, cz, ey) {
   }
   return true;
 }
-const hurtbox = (o, kind) => { _hb.x = o.pos.x; _hb.z = o.pos.z; _hb.y = o.pos.y; _hb.r = o.radius || .5; _hb.h = kind === 'e' ? (o.T?.height || 1.8) * (o.baseScale || 1) : 1.3; _hb.fly = !!o.flying; return _hb; };
+// (a monster ('e'): its hitbox, Roy 13.11 hitbox.js: x1.3 its body radius and height)
+const hurtbox = (o, kind) => { _hb.x = o.pos.x; _hb.z = o.pos.z; _hb.y = o.pos.y; _hb.r = kind === 'e' ? hitR(o) : o.radius || .5; _hb.h = kind === 'e' ? hitH(o) : 1.3; _hb.fly = !!o.flying; return _hb; };
 g.combatSweep = (p, M, t0, t1) => {
   const st = p.style, W = g.hero.W, cm = p.charged ? p.chargeMul || 1 : 1;
   let C = p._cw;
@@ -1313,6 +1315,11 @@ const COMBAT_R = 18, COMBAT_HOLD = 4, FAST_K = 1.5, CALM_STATES = new Set(['idle
 // (a mount may still be called while she has only been chased, never once she has struck; one she sits on stays)
 let combatNow = false;
 g.inCombat = () => combatNow; g.hasAttacked = false; g.townPeace = false; g.timeK = 1;
+// Roy 14.11: "from walking to running, it should not stop near monsters, only if it really entered combat: as long as it was not
+// hit, or the player decided to attack, it can run". g.engaged(): she took a blow or struck one (g.fightAt) and the fight that
+// followed is still on (combatNow); a monster merely hunting her nearby is not enough. Only her auto-run reads it (entities.js).
+let engagedNow = false;
+g.engaged = () => engagedNow;
 function combatTick(rdt) {
   const p = g.player; if (!p || g.state !== 'play') return;
   let hunted = false;
@@ -1321,6 +1328,7 @@ function combatTick(rdt) {
     if (Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < (e.boss ? 45 : COMBAT_R)) { hunted = true; break; }
   }
   combatNow = !p.dead && (hunted || !!g.storyFight || g.time - (g.fightAt ?? -99) < COMBAT_HOLD);
+  engagedNow = combatNow && (engagedNow || g.time - (g.fightAt ?? -99) < COMBAT_HOLD);
   if (!combatNow) g.hasAttacked = false;
   const W = g.world, inTown = W.realm ? W.realm.kind === 'temple' : !!g.townAt?.(p.pos.x, p.pos.z);
   g.townPeace = inTown && !hunted && !g.storyFight;

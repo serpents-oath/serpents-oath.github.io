@@ -16,6 +16,7 @@
 import * as THREE from './three.module.min.js';
 import { FAMILIES, SET_PASSIVES, SET_BY, procMul, CATS, parseId, impactFor } from './catalog.js';
 import { audio } from './audio.js';
+import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const isBoss = (e) => !!(e?.boss || e?.T?.boss || e?.T?.bossScale || e?.story);
@@ -175,7 +176,7 @@ export class ItemRuntime {
 
   // ---------------------------------------------------------------- helpers
   procHit(e, amount, el) { if (!alive(e) || !(amount > 0)) return; e.damage(Math.max(1, Math.round(amount)), this.g.player?.pos, { skill: true, magic: true, proc: true, el, knock: 0 }); }
-  near(e, r, max) { const out = [e]; for (const f of this.g.enemies || []) { if (out.length >= max) break; if (f !== e && alive(f) && !f.noAim && Math.hypot(f.pos.x - e.pos.x, f.pos.z - e.pos.z) < r + (f.radius || .5)) out.push(f); } return out; }
+  near(e, r, max) { const out = [e]; for (const f of this.g.enemies || []) { if (out.length >= max) break; if (f !== e && alive(f) && !f.noAim && Math.hypot(f.pos.x - e.pos.x, f.pos.z - e.pos.z) < r + hitR(f)) out.push(f); } return out; }
   // heal a share of what she dealt, at most cap x max health a second
   heal(v, cap, once) {
     const H = this.H, n = this.now(); if (!(v > 0)) return;

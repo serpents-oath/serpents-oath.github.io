@@ -14,6 +14,7 @@ import { input } from './input.js';
 import { ctlMode } from './controls.js';
 import { padOn } from './gamepad.js';
 import { pref } from './prefs.js';
+import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const DEG = Math.PI / 180;
 export const ASSIST = Object.freeze({ off: { cone: 0, k: 0 }, low: { cone: 12 * DEG, k: .5 }, std: { cone: 20 * DEG, k: .7 } });
@@ -26,7 +27,7 @@ export function bendAim(from, a0, foes, reach, level = 'std') {
   let best = null, bs = Infinity, ba = 0, bd = 0;
   if (L.cone > 0) for (const e of foes) {
     if (!live(e)) continue;
-    const dx = e.pos.x - from.x, dz = e.pos.z - from.z, d = Math.hypot(dx, dz), r = e.radius || .5;
+    const dx = e.pos.x - from.x, dz = e.pos.z - from.z, d = Math.hypot(dx, dz), r = hitR(e);
     if (d < .05 || d > reach + r) continue;
     const da = wrap(Math.atan2(dx, dz) - a0);
     if (Math.abs(da) > L.cone) continue; // the cone only: never to the side, never behind
@@ -35,7 +36,7 @@ export function bendAim(from, a0, foes, reach, level = 'std') {
   }
   if (!best) return { a: a0, foe: null, dist: 0, bend: 0 };
   const bend = ba * L.k, a = wrap(a0 + bend), left = Math.abs(ba - bend);
-  const meets = left <= Math.atan2(best.radius || .5, bd); // the bent aim reaches its body: it is the target
+  const meets = left <= Math.atan2(hitR(best), bd); // the bent aim reaches its body: it is the target
   return { a, foe: meets ? best : null, soft: best, dist: bd, bend };
 }
 

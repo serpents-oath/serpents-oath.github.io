@@ -64,6 +64,7 @@ const FLASH_PEAK = .12, FLASH_DUR = .2;
 // faster or slower than the base (Player.speedUp): the gear's move bonus and a blessing's (hero.stats.speed, a future online
 // speed stat too), a slow, deep water, and online the dev multiplier ?spd=1.4 (a test hook; the campaign ignores it).
 export { BASE_SPEED, FAST_RUN }; // (runblend.js: +10% since 09.11, was +30%)
+export const AIM_LINGER = .6; // s: after a blow begun on the move she keeps facing the cursor this long (the chain's gap, comboWin .55)
 const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
 // Roy 09.11 (combat57): ONLINE there is no run on foot (no Shift sprint, no fast-run pose); her base walk is +10% (runblend.js BASE_SPEED). The campaign keeps its sprint (x1.5 of the new base = the old 8.9 m/s).
 export const SPRINT_K = ONLINE ? 1 : SPRINT_CAMPAIGN, CAN_SPRINT = !ONLINE;
@@ -262,7 +263,19 @@ export class Player extends Actor {
   canCharge() { const f = this.g.chargeGate; return !f || !!f(this); }
   // break off whatever blow she's in: the swing, the combo, the wind-up (a heavy hit on her, see damage)
   cancelAttack() {
-    this.atk = -1, this.atkFace = null, this.charged = false, this.chargeMul = 1, this.move = null, this.atkBuf = 0, this.atkQ = 0, this.comboWin = 0, this.cancelCharge();
+    this.atk = -1, this.atkFace = null, this.atkAim = null, this.aimLinger = 0, this.charged = false, this.chargeMul = 1, this.move = null, this.atkBuf = 0, this.atkQ = 0, this.comboWin = 0, this.cancelCharge();
+  }
+  // Roy 13.11: "while walking / running, in attacks the character always (no matter what WASD does) looks toward the mouse".
+  // A blow begun on the move (atkAim: the cursor's bearing then) turns with the cursor for the whole blow (atkFace follows the
+  // cursor's turn, so the soft lock at its start is kept), and for AIM_LINGER s after it (the gap before the next blow of the
+  // chain) and while the attack is held she keeps facing the cursor; her steps still go where WASD points.
+  aimFollow(look) {
+    const a = angTo(this.pos, look), d = a - this.atkAim;
+    this.atkFace = Math.atan2(Math.sin(this.atkFace + d), Math.cos(this.atkFace + d)), this.atkAim = a;
+  }
+  aimHold(ctl, dt) {
+    if (!ctl?.look || this.mounted || !(this.aimLinger > 0 || ctl.attackHeld)) return false;
+    return this.faceTo(ctl.look, 1 - Math.pow(1e-3, dt)), true;
   }
   // start combo move i of style st (cm > 1: the charged strike, which uses the style's heavy move)
   startMove(st6, i2, ctl, mv2, moving, cm = 1) {
@@ -281,7 +294,7 @@ export class Player extends Actor {
       let dx = foe.pos.x - this.pos.x, dz = foe.pos.z - this.pos.z;
       D4 = (melee ? lungeDist : (b3, f3) => f3.dx * Math.sin(this.facing) + f3.dz * Math.cos(this.facing) > f3.d * 0.5 ? Math.max(0, Math.min(b3, f3.d - f3.r - 0.75)) : b3)(D4, { dx, dz, d: Math.hypot(dx, dz), r: foe.radius || 0.5 }, Math.sin(this.facing), Math.cos(this.facing));
     }
-    if (this.stepD = D4, this.stepDone = 0, this.stepEnd = M13_2.h[M13_2.h.length - 1][0] + 0.15, this.atkFace = this.facing, this.atkVar = null, this.closeBash = false, st6.ranged && this.W?.style === "wand" && cm <= 1 && !this.mounted && !this.g.basicIsSpell?.() && foe) {
+    if (this.stepD = D4, this.stepDone = 0, this.stepEnd = M13_2.h[M13_2.h.length - 1][0] + 0.15, this.atkFace = this.facing, this.atkAim = moving && ctl.look && !this.mounted ? angTo(this.pos, ctl.look) : null, this.atkVar = null, this.closeBash = false, st6.ranged && this.W?.style === "wand" && cm <= 1 && !this.mounted && !this.g.basicIsSpell?.() && foe) {
       let n_u = foe.pos.x - this.pos.x, n_p = foe.pos.z - this.pos.z, n_m = Math.hypot(n_u, n_p), n_g = Math.abs(Math.atan2(Math.sin(Math.atan2(n_u, n_p) - this.facing), Math.cos(Math.atan2(n_u, n_p) - this.facing)));
       n_m - (foe.radius || 0.5) <= BASH_RANGE && n_g < 1.2 && (this.closeBash = true, this.atkVar = "bash");
     }
@@ -296,9 +309,10 @@ export class Player extends Actor {
   atkWalkK(st6) {
     return st6.ranged || this.g.basicIsSpell?.() ? ATK_WALK_RANGED : ATK_WALK_MELEE * (this.W?.stance === "mastery" ? MASTERY.walk : 1);
   }
+  // Roy 14.11: the run is cut only once she is really in the fight (main.js g.engaged: hit, or she struck), not by a monster nearby
   autoRun(dt, state) {
     let g = this.g, now = g.time || 0;
-    return (now - this._arAt > 0.5 || this.dead || g.inCombat?.() === true) && (state = "cut"), this._arAt = now, state === "go" ? (this.runT += dt, this.runIdle = 0) : state === "idle" ? (this.runIdle += dt) > AUTO_RUN.idle && (this.runT = 0) : state !== "hold" && (this.runT = 0, this.runIdle = 0), this.autoK = Math.max(autoRunK(this.runT), this.autoK - dt * (AUTO_RUN.max - 1) / AUTO_RUN.out);
+    return (now - this._arAt > 0.5 || this.dead || (g.engaged ? g.engaged() : g.inCombat?.() === true)) && (state = "cut"), this._arAt = now, state === "go" ? (this.runT += dt, this.runIdle = 0) : state === "idle" ? (this.runIdle += dt) > AUTO_RUN.idle && (this.runT = 0) : state !== "hold" && (this.runT = 0, this.runIdle = 0), this.autoK = Math.max(autoRunK(this.runT), this.autoK - dt * (AUTO_RUN.max - 1) / AUTO_RUN.out);
   }
   // a frame of walking at k x her pace (the walk below, and through a basic blow): ice, footsteps; turn: face the way she goes
   walkOn(dt, mv, k, depth, wadeK, turn) {
@@ -501,7 +515,7 @@ export class Player extends Actor {
       }
       if (this.atk >= 0) {
         let M13 = this.move, atk0 = this.atk;
-        this.atk += dt2 / this.atkDur, this.atkFace != null && M13 && (this.facing = turnStep(this.facing, this.atkFace, dt2, FACE.k, turnRate(this.W.style, phaseOf(M13, atk0, this.chainAt), this.W.stance))), st6.drawHold && !this.charged && this.hitIx === 0 && ctl.attackHeld && this.atk > M13.h[0][0] - 0.03 && this.canCharge() && (this.holdT > 0.38 && this.hitT <= 0 ? (this.atk = -1, this.move = null, this.atkBuf = 0, this.atkQ = 0, this.comboWin = 0, this.stepD = 0, this.charge = 0, this.chargeFull = false, this.chargePulse = 0, this.block = false, this.anim.skill = { id: "chargeHold", t: 0 }, sfx("charge_start", null, { vol: LOUD })) : this.atk = M13.h[0][0] - 0.03);
+        this.atk += dt2 / this.atkDur, this.atkAim != null && this.atkFace != null && ctl.look && this.aimFollow(ctl.look), this.atkFace != null && M13 && (this.facing = turnStep(this.facing, this.atkFace, dt2, FACE.k, turnRate(this.W.style, phaseOf(M13, atk0, this.chainAt), this.W.stance))), st6.drawHold && !this.charged && this.hitIx === 0 && ctl.attackHeld && this.atk > M13.h[0][0] - 0.03 && this.canCharge() && (this.holdT > 0.38 && this.hitT <= 0 ? (this.atk = -1, this.move = null, this.atkBuf = 0, this.atkQ = 0, this.comboWin = 0, this.stepD = 0, this.charge = 0, this.chargeFull = false, this.chargePulse = 0, this.block = false, this.anim.skill = { id: "chargeHold", t: 0 }, sfx("charge_start", null, { vol: LOUD })) : this.atk = M13.h[0][0] - 0.03);
         let u2 = Math.min(1, Math.max(0, (this.atk - 0.02) / (this.stepEnd - 0.02))), want2 = this.stepD * u2 * u2 * (3 - 2 * u2), d2_2 = want2 - this.stepDone;
         d2_2 > 1e-4 && this.moveBy(Math.sin(this.facing) * d2_2, Math.cos(this.facing) * d2_2), this.stepDone = want2, moving && !this.drag && this.atk >= 0 && !(this.charged && st6.drawHold) && (this.walkOn(dt2, mv2, this.atkWalk ?? 1, depth, wadeK, false), walkAtk = this.atkWalk ?? 1);
         let sweep3 = this.atk >= 0 && !!g6.combatSweep && !this.mounted && (!st6.ranged || this.closeBash) && !g6.basicIsSpell?.();
@@ -511,17 +525,18 @@ export class Player extends Actor {
         }
         if (this.atk >= 1) {
           let fin2 = this.charged, over8 = (this.atk - 1) * this.atkDur;
-          this.atk = -1, this.atkFace = null, this.comboWin = fin2 ? 0 : 0.55, this.atkCd = fin2 ? Math.max(1e-6, 0.25 - over8) : 0, this.charged = false, this.chargeMul = 1, this.move = null;
+          this.atk = -1, this.atkFace = null, this.aimLinger = this.atkAim != null ? AIM_LINGER : 0, this.atkAim = null, this.comboWin = fin2 ? 0 : 0.55, this.atkCd = fin2 ? Math.max(1e-6, 0.25 - over8) : 0, this.charged = false, this.chargeMul = 1, this.move = null;
         }
-      } else if (moving && ctl.attackHeld && this.charge < 0) walkAtk = this.atkWalkK(st6), this.walkOn(dt2, mv2, walkAtk, depth, wadeK, true);
+      } else if (moving && ctl.attackHeld && this.charge < 0) walkAtk = this.atkWalkK(st6), this.walkOn(dt2, mv2, walkAtk, depth, wadeK, !this.aimHold(ctl, dt2));
       else if (!(this.charge >= 0 && st6.drawHold)) if (moving) {
         let run = CAN_SPRINT && ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
         run && (this.sprinting = true, g6.inCombat?.() !== false && (this.st -= dt2 * 15, this.stT = 0.6, this.st <= 0 && (this.st = 0, this.tired = true))), sp = !this.block && !this.drag;
         let n_w = sp ? this.autoRun(dt2, "go") : 1, run_2 = n_w > 1.001, sp_3 = this.speed * this.speedK * (this.block ? 0.45 : this.drag ? 0.55 : Math.max(run ? SPRINT_K : 1, n_w)) * wadeK * this.snareK, prof2 = run || run_2 ? "sprint" : this.block || this.drag ? "combat" : "ground";
-        this.iceStep(dt2, mv2.x * sp_3, mv2.y * sp_3, prof2), this.block && ctl.aim || this.turnTo(Math.atan2(mv2.x, mv2.y), dt2, prof2), this.stepT = (this.stepT || 0) + dt2 * wadeK * Math.max(run ? 1.5 : 1, n_w), this.stepT > 0.32 && (this.stepT = 0, this.rig?.hovering || (g6.footstep?.(this.pos, depth, { run: run || run_2, heavy: !!this.drag }), (run || run_2) && this.kick(depth)));
+        this.iceStep(dt2, mv2.x * sp_3, mv2.y * sp_3, prof2), this.block && ctl.aim || this.aimHold(ctl, dt2) || this.turnTo(Math.atan2(mv2.x, mv2.y), dt2, prof2), this.stepT = (this.stepT || 0) + dt2 * wadeK * Math.max(run ? 1.5 : 1, n_w), this.stepT > 0.32 && (this.stepT = 0, this.rig?.hovering || (g6.footstep?.(this.pos, depth, { run: run || run_2, heavy: !!this.drag }), (run || run_2) && this.kick(depth)));
       } else (this.anim.slip > 0.01 || this.iceV && (this.iceV.x || this.iceV.z)) && this.iceStep(dt2, 0, 0, this._mv2?.prof);
       this.block && ctl.aim ? this.faceTo(ctl.aim, 1 - Math.pow(1e-4, dt2)) : ctl.look && !moving && this.atk < 0 && this.charge < 0 && !this.drag && !this.walkTarget && this.faceTo(ctl.look, 1 - Math.pow(5e-4, dt2));
     } else this.block = false;
+    this.aimLinger > 0 && this.atk < 0 && (this.aimLinger -= dt2);
     sp || this.autoRun(dt2, n_p || this.roll >= 0 ? "hold" : (!moving || !ctl) && this.atk < 0 && this.charge < 0 && this.skillT < 0 && this.drinkT < 0 && !swim ? "idle" : "cut");
     let n_g = sp && this.autoK > 1.001;
     depth > 0.2 && moving && Math.random() < 0.25 && g6.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: "#e8f8ff", speed: 1.4, life: 0.35, gravity: 5, size: 0.1 }), this.cheerT >= 0 && (this.cheerT += dt2 / 1.1, this.anim.cheer = this.cheerT, this.cheerT >= 1 && (this.cheerT = -1, this.anim.cheer = -1)), this.walkTarget || (this.anim.moving = moving && ctl && (!ctl.attackHeld && this.atk < 0 || walkAtk > 0) && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim, this.anim.speed = (walkAtk > 0 ? walkAtk : this.block ? 0.5 : this.sprinting ? 1.55 : this.drag ? 0.62 : 1) * wadeK, this.anim.run = this.sprinting && !swim, n_g && this.anim.moving && (this.anim.run = true, this.anim.speed = Math.max(this.anim.speed, Math.min(1.55, 1 + 0.55 * (this.autoK - 1) / (SPRINT_CAMPAIGN - 1)) * wadeK))), this.mvPost(dt2, moving && !!ctl, swim), this.speedUp = this.speed / BASE_SPEED * this.speedK * this.snareK * wadeK, this.anim.trail = !!this.anim.run && this.anim.moving && fastRun(this.speedUp * (n_g ? Math.max(this.sprinting ? 1 : 0, this.autoK / AUTO_RUN.trailRef) : 1), this.anim.trail), this.anim.drag = !!this.drag && !swim, this.anim.calm = g6.inCombat?.() === false, this.anim.ground ||= (x2_2, z2) => this.g.world?.ground ? this.g.world.ground(x2_2, z2) : -1e9, this.guardHit = this.block ? Math.max(0, (this.guardHit || 0) - dt2 * 4.5) : 0, this.anim.guardHit = this.guardHit, this.anim.block = this.block, this.anim.attackT = this.atk, this.atk >= 0 && this.atkInst === this._lagInst || (this._animLag = 0, this._lagInst = this.atkInst), this.visHold > 0 ? (this.visHold -= dt2, this.atk >= 0 && this.visHoldT >= 0 && (this._animLag = Math.max(this._animLag || 0, this.atk - this.visHoldT))) : this._animLag > 0 && (this._animLag = Math.max(0, this._animLag - dt2 * VSTOP.catchK / Math.max(0.05, this.atkDur))), this.atk >= 0 && this._animLag > 0 && (this.anim.attackT = Math.max(0, this.atk - this._animLag)), this.anim.atkDur = this.atkDur, this.anim.combo = this.move?.pose ?? this.combo, this.anim.move = this.atk >= 0 && this.move?.move || null, this.anim.atkVar = this.atk >= 0 && this.atkVar || null, this.anim.style = this.W.style;

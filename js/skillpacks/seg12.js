@@ -8,6 +8,7 @@ import { runStd, shapeFor } from '../skillstd.js';
 import { voxel, setOpacity, runeSprite, shadeHex } from '../skillkit.js';
 import { alive, losClear, tierOf } from '../skillcore.js';
 import { held } from '../input.js';
+import { hitR } from '../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 import {
   PI, TAU, V3, play, at, off, gy, ease, clamp01, BOX, mat, glow, paint, flat, card, bill, flatVox, opacity, bolt, beam, sparks, cube,
   runSeq, strikeSet, heroHooks, TEX10,
@@ -19,7 +20,7 @@ const L = (he, en) => ({ he, en });
 // ahead), and her facing turned to it
 function lockOn(c) {
   const e = c.e, p = c.p, o = c.origin, R = e.range || 10, t = c.tgt;
-  const T0 = alive(t) && Math.hypot(t.pos.x - o.x, t.pos.z - o.z) <= R + (t.radius || .5) && losClear(c.g, o, t.pos) ? t
+  const T0 = alive(t) && Math.hypot(t.pos.x - o.x, t.pos.z - o.z) <= R + hitR(t) && losClear(c.g, o, t.pos) ? t
     : c.core.targets({ kind: 'cone', x: o.x, z: o.z, f: o.f, r: R, arc: 1.6, cap: 1 })[0] || null;
   if (T0) { o.f = Math.atan2(T0.pos.x - p.pos.x, T0.pos.z - p.pos.z); p.facing = o.f; }
   return T0;

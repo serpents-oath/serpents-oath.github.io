@@ -37,6 +37,7 @@ import { breakable, poiseOf, BREAK_DEF } from './jobs/breakmeter.js';
 import { pixTex } from '../skillkit.js';
 import { STATUS } from './jobt1data.js';
 import { audio } from '../audio.js';
+import { hitR } from '../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 export const SYN = {
   poise: 100, brokenDur: 6, brokenAdd: .20, brokenStun: 1, brokenFreeze: 1.5, // 12.3
@@ -297,7 +298,7 @@ export function installSynergy(g, { ui } = {}) {
     g.floatAt?.(e.pos, t(L('ניפוץ!', 'Shatter!')), 'crit', (e.T?.height || 2) + .7);
     const core = g.skillCore;
     if (core) { core.kit.impact(e.pos, { color: '#bff0ff', r: 1.6, ringR: SYN.shatter.r, chips: 12, h: 1 }); core.kit.debris?.({ x: e.pos.x, y: e.pos.y + 1, z: e.pos.z }, { n: 12, colors: ['#ffffff', '#bff0ff', '#7fd0ff'], size: .14, speed: 5, up: 3, life: .7 }); }
-    for (const f of g.enemies || []) { if (f === e || !alive(f) || f.peaceful || flat(f.pos, e.pos) > SYN.shatter.r + (f.radius || .5)) continue; g.hitRaw?.(f, amount * SYN.shatter.shard, e.pos.clone ? e.pos.clone() : e.pos, { magic: true, el: 'ice', shard: true }); }
+    for (const f of g.enemies || []) { if (f === e || !alive(f) || f.peaceful || flat(f.pos, e.pos) > SYN.shatter.r + hitR(f)) continue; g.hitRaw?.(f, amount * SYN.shatter.shard, e.pos.clone ? e.pos.clone() : e.pos, { magic: true, el: 'ice', shard: true }); }
     // the ice ends, on every page
     clearStatus(e, 'frozen'); clearStatus(e, 'stun'); if (e.netId && on()) out.c.push([e.netId, 'frozen'], [e.netId, 'stun']);
   }
@@ -308,7 +309,7 @@ export function installSynergy(g, { ui } = {}) {
     // both damages over time to the foes round it: what burns and poisons it now (the runner's), else a share of its life
     const d = (kind) => Math.max(...(e.dots || []).filter((x) => x.kind === kind).map((x) => x.dps), Math.max(1, (e.level || 1) * .8));
     for (const f of g.enemies || []) {
-      if (f === e || !alive(f) || f.peaceful || flat(f.pos, e.pos) > SYN.smoke.r + (f.radius || .5)) continue;
+      if (f === e || !alive(f) || f.peaceful || flat(f.pos, e.pos) > SYN.smoke.r + hitR(f)) continue;
       syn(f).smokeT = now(); // (a foe the cloud reached makes no cloud of its own: no chain across a crowd)
       f.addDot?.('poison', d('poison'), SYN.smoke.n, 1); f.addDot?.('burn', d('burn'), SYN.smoke.n, 1);
     }
@@ -324,7 +325,7 @@ export function installSynergy(g, { ui } = {}) {
     const core = g.skillCore; if (!core) return;
     core.kit.shock(e.pos, { color: '#ff8a3a', r0: .5, r1: SYN.storm.r, life: .5 });
     const c = { id: 'syn_firestorm', k: core.casts?.[0]?.k || 1, s: null, e: { el: 'fire' }, color: '#ff6a1a', g, p: g.player, done: false, hitsOn: new Map() };
-    for (const f of [e, ...(g.enemies || [])]) { if (!alive(f) || f.peaceful || flat(f.pos, e.pos) > SYN.storm.r + (f.radius || .5)) continue; core.dot(c, f, { kind: 'burn', n: 3, every: 1, beu: .05, rule: 'refresh', max: 1 }); }
+    for (const f of [e, ...(g.enemies || [])]) { if (!alive(f) || f.peaceful || flat(f.pos, e.pos) > SYN.storm.r + hitR(f)) continue; core.dot(c, f, { kind: 'burn', n: 3, every: 1, beu: .05, rule: 'refresh', max: 1 }); }
   }
 
   // ----------------------------------------------------------------------------------------- the core: cc, Break, current skill

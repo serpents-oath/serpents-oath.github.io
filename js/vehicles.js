@@ -23,6 +23,7 @@ import { MOUNTS, MOUNT_IDS, MOUNT_SKILL, RARE_MOUNTS, STARTER_HORSE, SPECIES, mi
 import { iconFor } from './weapons.js';
 import { keys, actionKey } from './keys.js';
 import { isOnline } from './mode.js';
+import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const L = (he, en) => ({ he, en });
 const TXV = {
@@ -812,7 +813,7 @@ export class Vehicles {
       for (const e of g.enemies || []) {
         if (e.dead || e.hidden || e.state === 'spawn' || e.noAim) continue;
         const dx = e.pos.x - hs.pos.x, dz = e.pos.z - hs.pos.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-        if (along > -2.5 * rk && along < 6.5 * rk && side < 2.6 * rk + (e.radius || .5) && Math.abs((e.pos.y || 0) - hs.pos.y) < 6) hit.push(e);
+        if (along > -2.5 * rk && along < 6.5 * rk && side < 2.6 * rk + hitR(e) && Math.abs((e.pos.y || 0) - hs.pos.y) < 6) hit.push(e);
       }
       if (hit.length) { this.ram(hs, hit); return true; }
     }

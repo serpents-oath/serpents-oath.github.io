@@ -27,6 +27,7 @@
 // is a bit longer; the monster needs a bit more KNOCKBACK"): SWING (the click buffer, below; models.js SWING_SHAPE shapes the pose),
 // RECOIL raised, and knockback.js NUDGE (a plain blow below the threshold now slides the monster a little, with a short stagger).
 import { pref, onPref } from './prefs.js';
+import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 // ---------------------------------------------------------------- the hit-stop (main.js playerHit; catalog.js STYLE_T counts it)
 export const HITSTOP = Object.freeze({ light: .05, heavy: .075, fin: .085, max: .09 }); // s of a slow beat (dt x .16) when a blow lands
@@ -60,8 +61,8 @@ export function softLock(from, a, foes, reach) {
   for (const e of foes) {
     if (!e || e.dead || e.state === 'spawn' || e.hidden || e.noAim || e.peaceful) continue;
     const dx = e.pos.x - from.x, dz = e.pos.z - from.z, d = Math.hypot(dx, dz);
-    if (d < .05 || d > reach + SOFTLOCK.reach + (e.radius || .5)) continue;
-    const da = Math.abs(wrap(Math.atan2(dx, dz) - a)), cone = SOFTLOCK.cone + Math.atan2(e.radius || .5, Math.max(d, .5)) * .5;
+    if (d < .05 || d > reach + SOFTLOCK.reach + hitR(e)) continue;
+    const da = Math.abs(wrap(Math.atan2(dx, dz) - a)), cone = SOFTLOCK.cone + Math.atan2(hitR(e), Math.max(d, .5)) * .5;
     if (da > cone) continue;
     const s = da * 2 + d * .15; if (s < bs) { bs = s; best = Math.atan2(dx, dz); }
   }

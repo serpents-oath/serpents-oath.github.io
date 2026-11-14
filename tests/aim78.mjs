@@ -146,6 +146,8 @@ if (want('facing')) {
     const a = await page.evaluate(async ([x, y]) => { for (let i = 0; i < 1; i++) await new Promise((q) => requestAnimationFrame(q)); return { f: __g.player.facing, atk: __g.player.atk, cur: __T.angTo(x, y) }; }, [cx, cy]);
     ok('[facing] a click while walking: the blow goes toward the cursor', a.atk >= 0 && dAng(a.f, a.cur) < .3, a);
     await page.evaluate(() => new Promise((r) => { const f = () => (__g.player.atk < 0 ? r() : requestAnimationFrame(f)); f(); })); await frames(page, 20);
+    // move154 (Roy 13.11): a blow begun on the move keeps her facing the cursor for AIM_LINGER s after it (the chain's gap): wait that out
+    await page.evaluate(async () => { const { AIM_LINGER } = await import('/js/entities.js'), g = __g, t0 = g.time; await new Promise((r) => { const f = () => (g.time - t0 > AIM_LINGER + .4 ? r() : requestAnimationFrame(f)); f(); }); });
     const w = await page.evaluate(() => ({ f: __g.player.facing, atk: __g.player.atk }));
     ok('[facing] after the blow, still walking: she faces the walk again', w.atk < 0 && dAng(w.f, walk) < .35, { ...w, walk });
     await page.keyboard.up('KeyW');

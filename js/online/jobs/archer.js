@@ -47,6 +47,7 @@ import { ARC_ULT_QUEST, installArcherQuests } from './archer_quests.js';
 import { priceOf } from '../skillecon.js';
 import { ARC, ULTS, FREE_BY_TIER, MASTERY, ARC_STATUS, TIER_MUL, SCYTHIAN_EVERY } from './archer_data.js';
 import { installArcherArrows, flyArrow as zapArrow } from './archer_arrows.js'; // Roy 31.10: every archer skill an arrow
+import { hitR, hitH } from '../../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -227,7 +228,7 @@ function homing(c, foe, o = {}) {
     if (!lost && alive(foe)) {
       const sx = pos.x - px, sz = pos.z - pz, L2 = sx * sx + sz * sz || 1e-9, u = Math.max(0, Math.min(1, ((foe.pos.x - px) * sx + (foe.pos.z - pz) * sz) / L2));
       const cx = px + sx * u, cy = py + (pos.y - py) * u, cz = pz + sz * u;
-      if (Math.hypot(foe.pos.x - cx, foe.pos.z - cz) < (foe.radius || .5) + .45 && cy > foe.pos.y - .4 && cy < foe.pos.y + (foe.T?.height || 2) + .5) { pos.set(cx, cy, cz); o.onHit?.(foe, pos.clone()); return false; }
+      if (Math.hypot(foe.pos.x - cx, foe.pos.z - cz) < hitR(foe) + .45 && cy > foe.pos.y - .4 && cy < foe.pos.y + Math.max(foe.T?.height || 2, hitH(foe)) + .5) { pos.set(cx, cy, cz); o.onHit?.(foe, pos.clone()); return false; }
     }
     if (went > R || k >= 1) { if (!lost && alive(foe) && flat(pos, foe.pos) < 3) o.onHit?.(foe, pos.clone()); return false; } // (a homing arrow circling close at the end of its flight lands)
   });
@@ -307,7 +308,7 @@ const gyAt = (c, x, z, y0) => c.kit.raw.ground(x, z, y0);
 const strike = (c, f, beu, o = {}) => c.core.strike(c, f, beu, { from: o.from || c.p.pos, heavy: !!o.heavy, set: o.set, phase: o.phase });
 // the foes a multi-arrow skill spreads over: up to n distinct in reach (her target first), repeated in turn when fewer
 function spread(c, n, R) {
-  const p = c.p, out = [], t0 = alive(c.tgt) && flat(c.tgt.pos, p.pos) <= R + (c.tgt.radius || .5) ? c.tgt : null;
+  const p = c.p, out = [], t0 = alive(c.tgt) && flat(c.tgt.pos, p.pos) <= R + hitR(c.tgt) ? c.tgt : null;
   if (t0) out.push(t0);
   for (const f of c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: R, cap: 12 })) { if (out.length >= n) break; if (!out.includes(f)) out.push(f); }
   return out;

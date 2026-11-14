@@ -33,6 +33,7 @@ import { Hero } from '../rpg.js';
 import { UI_IX } from '../ui.js';
 import { registerJobModels, arrowMesh, orbMesh } from './jobmodels.js';
 import { TIER_LEVEL } from './balance.js';
+import { hitR, hitH } from '../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const L = (he, en) => ({ he, en });
 const MAXL = 300;
@@ -566,7 +567,7 @@ export function installJobArms(g, { ui } = {}) {
       const gy = g.world?.ground?.(s.pos.x, s.pos.z); if (gy != null && s.pos.y < gy + .05) done = true;
       if (!done) for (const e of [...(g.enemies || []), ...(g.dummies || [])]) {
         if (!alive(e) || s.hit.has(e)) continue;
-        const r = (e.radius || .5) + (s.orb ? .45 : .3), hy = (e.T?.height || 2);
+        const r = hitR(e) + (s.orb ? .45 : .3), hy = Math.max(e.T?.height || 2, hitH(e)); // (its hitbox, Roy 13.11 hitbox.js)
         // combat93 (spec 7.2 "continuous hit tests: ray / sweep from old position to new"): the closest point of this step's segment, so a
         // fast arrow at a low frame rate cannot pass through a small foe between two frames
         const sx = s.pos.x - ox, sz = s.pos.z - oz, L2 = sx * sx + sz * sz, u = L2 > 1e-9 ? Math.max(0, Math.min(1, ((e.pos.x - ox) * sx + (e.pos.z - oz) * sz) / L2)) : 1;

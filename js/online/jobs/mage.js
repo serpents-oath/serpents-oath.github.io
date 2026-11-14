@@ -38,6 +38,7 @@ import { MT, ULT_MANA, basicMana, TIER_MUL, masteryOf, healMult, HEAL, PARTY, EL
 import { NEW, NEW_BY, RUN, ICON, MG, BASIC_IDS, segDist, ray } from './mage_skills.js';
 import { installAllies } from './allies.js';
 import { installMageQuests } from './mage_quests.js';
+import { hitR } from '../../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -347,7 +348,7 @@ export function installMage(g, { ui } = {}) {
     return (dt, k) => {
       if (done || k < .5) return; done = true;
       const fx = g.skillFx, until = now() + s.time, R = s.radius;
-      const seen = (g.enemies || []).filter((e) => alive(e) && !e.peaceful && flat(e.pos, p.pos) < R + (e.radius || .5));
+      const seen = (g.enemies || []).filter((e) => alive(e) && !e.peaceful && flat(e.pos, p.pos) < R + hitR(e));
       for (const e of seen) { (e._t1 ||= {}).mark = until; e.revealUntil = until; e._mgProph = until; T1S.markFx(g, e); }
       if (seen.length) play('prophecy_mark', { n: seen.length });
       fx?.glyphs?.(p, 1.8); fx?.ring?.(p.pos, { r0: 1, r1: R, color: '#ffd88a', life: 1 }); g.revealHidden?.(R); g.flash?.(.12, '#ffe8b0');
@@ -394,7 +395,7 @@ export function installMage(g, { ui } = {}) {
       if (!flyLook(g, b, dt)) { b.m.position.copy(b.pos); b.m.rotation.z += dt * 9; if (Math.random() < .8) g.fx?.spawn?.(b.pos.clone(), 1, { colors: [b.col, b.col2], speed: .3, life: .25, gravity: 0, size: .07 }); } // (the path b.pos and the hit test below are the same for every look)
       let done = b.left <= 0;
       if (!done) for (const e of [...(g.enemies || []), ...(g.dummies || [])]) {
-        if (!alive(e) || e.peaceful) continue; const r = (e.radius || .5) + .45;
+        if (!alive(e) || e.peaceful) continue; const r = (g.dummies?.includes(e) ? e.radius || .5 : hitR(e)) + .45;
         if (Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) > r || b.pos.y < e.pos.y - .3 || b.pos.y > e.pos.y + (e.T?.height || 2) + .4) continue;
         try { b.land(e, b.pos.clone()); } catch (err) { console.warn('mage bolt', err); }
         const L = LOOKS[b.shape]; if (L) { L.land(g, b, b.pos.clone()); play(L.hit[0], L.hit[1]); } else { g.fx?.spawn?.(b.pos.clone(), 12, { colors: [b.col, b.col2, '#ffffff'], speed: 3, life: .35, gravity: 0, size: .1 }); play('orb_hit', .9); }
