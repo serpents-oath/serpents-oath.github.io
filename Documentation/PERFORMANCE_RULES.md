@@ -3,6 +3,12 @@
 Roy, 14.11: "Don't stop until we get above 160 FPS on my hardware... and write yourself an MD so you remember how to
 design things from now on WITH the optimisation, so we don't have to go through all this again."
 
+**Status: first version, written before the target was reached.** The target and the measured facts below come from
+Roy's own benchmark runs. The per-part budgets, the 100-draw ceiling and the ten rules are working assumptions (standard
+practice for this engine), not yet proven on this game. The file is final only when Roy measures 160 FPS on his PC;
+until then every rule that a measurement does not support is corrected or removed, and what actually worked is added
+with its numbers.
+
 This file is binding for every change to the game (art, world, monsters, UI, skills, online). Read it before building
 anything that runs or draws every frame. If a task cannot meet a budget, stop and say so before merging.
 
