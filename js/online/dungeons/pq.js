@@ -13,6 +13,7 @@ import { inShape } from './boss.js';
 import { fill } from './texts.js';
 import { dungeonCss } from './ui.js';
 import { taskBeacon, TASK_LOOKS, TASK_KINDS } from './pqtasks.js';
+import { dressProp } from './pqprops.js';
 import { MobRoles } from './pqroles.js';
 import { ArenaHazards } from './pqhazards.js';
 import { bossVoice } from './pqsound.js';
@@ -217,11 +218,12 @@ export const PartyQuest = class {
   prop(e, a, o, s, n = {}) {
     let r = new THREE.Group();
     r.position.set(a, this.run.R.ground?.(a, o) || 0, o), this.run.R.root.add(r), (LOOKS[e] || LOOKS.plaque)(r, s);
+    let dz = null; try { dz = dressProp(r, e, s, this.own); } catch (x) { console.warn('[dungeons] prop look', x); } // (pqlook165: its look richer, the cue to use it; pqprops.js)
     let i = new THREE.MeshBasicMaterial({ color: s.ring || s.rootGlow || "#ffd060", transparent: true, opacity: 0.4, depthWrite: false });
     this.own.push(i);
     let l = new THREE.Mesh(this.ringGeo, i);
     l.position.y = 0.06, l.userData.fx = true, r.add(l);
-    let c = { grp: r, ring: l, rm: i, look: e, glyph: null, k: Math.random() * 6 };
+    let c = { grp: r, ring: l, rm: i, look: e, glyph: null, k: Math.random() * 6, dz };
     return n.glyph && (c.glyph = this.label(r, n.glyph, n.gy ?? 3.1)), n.beacon && (c.beacon = taskBeacon(r, this.own, s.ring || s.rootGlow || "#ffd060")), this.props.push(c), c;
   }
   label(e, a, o) {
@@ -832,6 +834,7 @@ export const PartyQuest = class {
       } else o.ward ? s = o.done ? "done" : o.cur ? "on" : "off" : o.lore && (s = "lore");
       let n = o.fl > 0 ? (o.fl -= e, 1) : 0;
       o.ring.visible = s !== "done" && s !== "off", o.beacon && (o.beacon.visible = s === "on"), o.task && TASK_KINDS[o.task[2] && this.kindOf(o)]?.frame && TASK_KINDS[this.kindOf(o)].frame(this, o, this.d.route.find((i) => i.id === o.task[0]), this.taskOf(o), this.ts(o.task[0], o.task[1])), o.rm.color.set(n ? "#ffffff" : s === "busy" ? "#ffd060" : s === "lore" ? "#a8c8ff" : this.d.theme.ring || "#ffd060"), o.rm.opacity = n ? 0.9 : s === "lore" ? 0.25 : 0.3 + 0.25 * Math.sin(o.k * 3), o.glyph && (o.glyph.sp.visible = s !== "off" || !!o.ward);
+      o.dz && o.dz.tick(a, o.ring.visible && o.grp.visible);
       let r = o.grp.userData.spin;
       r && (r.rotation[o.look === "wheel" ? "x" : "y"] += e * (s === "done" ? 1.5 : s === "busy" ? 4 : 0.2)), o.glyph && n ? o.glyph.sp.scale.setScalar(1.6) : o.glyph && o.glyph.sp.scale.setScalar(1.1);
     }

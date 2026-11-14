@@ -73,7 +73,7 @@ function forgeLobby(t) {
 
 function courtLobby(t, e, a) {
   for (let n = 0; n < 8; n++) fxMesh(t, e, new THREE.OctahedronGeometry(0.12, 0), glowMat(e, n % 2 ? "#7af0ff" : "#4ab0ff"), Math.sin(n * 1.7) * 3, 0.4 + n % 3 * 0.5, -5 + Math.cos(n * 1.7) * 1.4, { flick: 1, bob: 0.15 });
-  let o = new THREE.PlaneGeometry(2.2, 2.2);
+  let o = new THREE.CircleGeometry(1.3, 20); // (pqlook165: a round pool of light, not a square tile)
   o.rotateX(-Math.PI / 2);
   let s = fxMesh(t, e, o, glowMat(e, "#2a7a8a", 0.6), 0, 0.07, -2.6);
   s.rotation.z = Math.PI / 4;
@@ -165,7 +165,7 @@ THEMES.grove = (t) => {
   }, m = (v, M, E, T, z_) => {
     for (let _ = 0; _ < z_; _++) {
       let S = l(v, M), L_ = l(T, E);
-      box(o, 0.14, 0.3, 0.14, "#4a7a2a", S, 0.15, L_), box(o, 0.22, 0.12, 0.22, u[_ % u.length], S, 0.34, L_);
+      box(o, 0.08, 0.3, 0.08, "#4a7a2a", S, 0.15, L_), ball(o, 0.12, u[_ % u.length], S, 0.34, L_, 0), ball(o, 0.07, "#fff6c0", S, 0.4, L_, 0); // (pqlook165: round blooms, not square ones)
     }
   }, g = (v, M, E = 1) => {
     tcyl(o, 0.08 * E, 0.1 * E, 0.4 * E, "#e8e0c8", v, 0.2 * E, M, 5), cone(o, 0.3 * E, 0.22 * E, "#c83a2a", v, 0.5 * E, M, 6);
@@ -202,12 +202,9 @@ THEMES.grove = (t) => {
       box(o, 2.2, 0.45 + M * 0.45, 1, e.stone, Math.sin(T) * z_, (0.45 + M * 0.45) / 2, v.z1 + 1.2 + (1 - Math.cos(T)) * 2 - M * 0.2).rotation.y = T;
     }
     if (v.id === "gr_stream") {
-      let M = new THREE.PlaneGeometry(3, 6);
-      s.push(M);
-      let E = new THREE.Mesh(M, f("#bfe8ff", 0.6));
-      E.position.set(v.x0 + 0.4, 3, v.cz - 1), E.rotation.y = Math.PI / 2, E.userData.fx = true, a.add(E), x_.push(E), x_.push(w(0, v.cz - 1, v.w - 1, 3));
+      // (pqlook165: the pale flat sheets of the spring and the stream gave way to pqart3.js's flowing water and fall)
       for (let T = 0; T < 5; T++) box(o, 1.2, 0.25, 3.4, e.bark, -2.4 + T * 1.2, 0.14, v.cz - 1);
-      for (let T = 0; T < 4; T++) box(o, l(0.6, 1.2), l(0.4, 0.8), l(0.6, 1.2), e.stone, v.x0 + 1 + T * 0.8, 0.3, v.cz - 2.6 + T % 2 * 3.2);
+      for (let T = 0; T < 4; T++) { let r1 = l(0.6, 1.2), r2 = l(0.4, 0.8), r3 = l(0.6, 1.2), z_ = ball(o, (r1 + r3) / 4, T % 2 ? e.stone : "#8a8a72", v.x0 + 1 + T * 0.8, 0.2, v.cz - 2.6 + T % 2 * 3.2, 0); z_.scale.y *= r2 / (r1 + r3) * 2.2; } // (the same draws of the rand as the blocks were) // (pqlook165: worn boulders, not square blocks)
     }
     if (v.id === "gr_ring") for (let M = 0; M < 12; M++) {
       let E = M / 12 * TAU;
@@ -281,7 +278,7 @@ THEMES.maze = (t) => {
     let M = new THREE.Group();
     M.position.set(w, 0, x_), M.rotation.y = k, s.add(M), box(M, 0.9 * v, 0.9 * v, 1 * v, "#4a3a36", 0, 2.6 * v, 0), cone(M, 0.14 * v, 0.8 * v, "#e8d8b8", -0.55 * v, 3.2 * v, 0, 5).rotation.z = 0.9, cone(M, 0.14 * v, 0.8 * v, "#e8d8b8", 0.55 * v, 3.2 * v, 0, 5).rotation.z = -0.9;
   }, y_ = (w, x_, k) => {
-    let v = new THREE.PlaneGeometry(0.7, 0.7);
+    let v = new THREE.CircleGeometry(0.42, 14); // (pqlook165: a round glow, not a square tile: Roy saw squares)
     v.rotateX(-Math.PI / 2), n.push(v);
     let M = new THREE.Mesh(v, d_(k, 0.6));
     M.position.set(w, 0.04, x_), M.rotation.y = Math.PI / 4, M.userData.fx = true, o.add(M);
