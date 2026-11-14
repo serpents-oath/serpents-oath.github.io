@@ -1516,6 +1516,8 @@ function pushPairs(actors, fn) {
 
 // actors push each other apart (the loop's shove, see there)
 const PP_ACT = []; let ppP = null;
+const EDGE_KEYS = ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel'];
+function dodgeAll(dir) { for (const e of g.enemies) e.onPlayerDodge(dir); }
 function ppShove(a, b) {
   const p = ppP;
   if (!a || !b || a.mounted || a.boat || a.ghostly || b.ghostly) return; // round 22: RISE's risen push nobody
@@ -1591,10 +1593,10 @@ function loop() {
       if (click) { ctl.attack = false; ctl.attackHeld = false; input.attackHeld = false; const a0 = lmb && keys.actionOf('Mouse0'); if (a0 && a0 !== 'attack') input.edges.delete(a0); }
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
-      for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
+      if (input.edges.size) for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
       if (consume('potion0')) usePotion('hp');
       if (consume('potion1')) usePotion('mp');
-      for (const e of [...input.edges]) { const i = quickSlotOf(e); if (i < 0) continue; input.edges.delete(e); g.bar.use(i); } // Roy 09.11: a quick slot's key
+      if (input.edges.size) for (const e of [...input.edges]) { const i = quickSlotOf(e); if (i < 0) continue; input.edges.delete(e); g.bar.use(i); } // Roy 09.11: a quick slot's key
       if (consume('whistle')) g.vehicles.whistle();
       // interactions: nearest available
       let shown = hvIt, sd = Infinity;
@@ -1631,9 +1633,9 @@ function loop() {
     if (ui.mapOpen) ui.mapPlayer?.({ x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing }); // her arrow follows her on the open map, every frame
     g.deathFx?.update(dt); // v31b: after her own update (it sinks her body into the grave)
   }
-  for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
+  for (const k of EDGE_KEYS) consume(k); // (logic167: the list kept, not made each frame)
   for (const e of input.edges) if (skillSlotOf(e) >= 0 || quickSlotOf(e) >= 0) input.edges.delete(e);
-  g.onPlayerDodge = (dir) => { for (const e of g.enemies) e.onPlayerDodge(dir); };
+  g.onPlayerDodge = dodgeAll; // (logic167: the one function, not a new one each frame)
   // far wild monsters think four times less often
   g.hitReact?.pre(g.enemies); // v31b: last frame's hit-reaction layer off before they animate (hitreact.js)
   for (const e of g.enemies) {
@@ -1670,7 +1672,7 @@ function loop() {
   for (const a of g.allies) a.update(dt);
   for (const c of g.critters) c.update(dt);
   animLod.begin(g); // Perf (Roy 31.10): the people far off, hidden or off screen are animated less often or not at all (animlod.js)
-  for (const n of Object.values(g.npcs)) if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); const ad = animLod.step(n.rig, dt, n.pos, ui.speaker === n.name || !!n.anim?.talk); if (ad) animateRig(n.rig, ad, n.anim); } else if (n.rig?.root) pxRig(n.rig.root);
+  for (const nk in g.npcs) { const n = g.npcs[nk]; if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); const ad = animLod.step(n.rig, dt, n.pos, ui.speaker === n.name || !!n.anim?.talk); if (ad) animateRig(n.rig, ad, n.anim); } else if (n.rig?.root) pxRig(n.rig.root); } // (logic167: no array made each frame)
   for (const x of g.extraRigs) if (x.rig.armL) animateRig(x.rig, dt, x.anim);
   g.pickups = g.pickups.filter((h) => h.update(dt));
   g.fx.update(dt);

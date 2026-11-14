@@ -1462,7 +1462,8 @@ export function createUI(root) {
     if (fastEl.dataset.st === (st || '')) return;
     fastEl.dataset.st = st || ''; fastEl.hidden = !st; fastEl.classList.toggle('held', st === 'held'); fastEl.title = st ? t(st === 'held' ? UI.fastHeld : UI.fastOn).replace('{k}', actionKey('fast')) : '';
   };
-  ui.setNorth = (rad) => { const n = $('.north', mm); n.style.transform = `rotate(${rad || 0}rad)`; n.style.setProperty('--nr', `${rad || 0}rad`); }; // (the letter is counter-turned in css so it stays upright)
+  let northEl = null, northR = null; // logic167: written only when the angle changes (the minimap set the same 0 at every draw)
+  ui.setNorth = (rad) => { const n = northEl?.isConnected ? northEl : (northEl = $('.north', mm)); const r = rad || 0; if (OPT167.on && r === northR && n === northEl && n.style.transform) return; northR = r; n.style.transform = `rotate(${r}rad)`; n.style.setProperty('--nr', `${r}rad`); }; // (the letter is counter-turned in css so it stays upright)
   // the first objective is behind her: the guide shows itself beside V aimed at the goal, then arcs into the minimap and
   // settles where the gold star now leads (sx, sy: screen start; ang: the way to the goal, screen radians)
   ui.guideFly = (sx, sy, ang) => new Promise((res) => {
