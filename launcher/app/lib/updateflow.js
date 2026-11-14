@@ -10,6 +10,8 @@
 //   launcher   when the release's signed launcher block names a newer launcher than this one and it can update itself
 //              here (lib/selfupdate.js): the package is downloaded and verified against the signed manifest, the job
 //              waits for an open game window to close, the hand-over is started and the launcher restarts by itself.
+//              (1.7.6) Only a hand-over that really started counts: one that could not start fails the step (SU_SPAWN)
+//              and the launcher stays open.
 //              Nothing asks the player.
 // kind 'launcher' is the launcher step alone (a release that only carries a newer launcher, or a launcher below
 // launcher.minimum: then there is no manifest for the game, only the signed launcher block that came with the refusal).
@@ -105,8 +107,9 @@ class UpdateFlow extends EventEmitter {
         if (signal && signal.aborted) throw new FlowError('cancelled', 'ABORTED');
         this.emit('phase', { phase: 'restarting', total: 0, step });
         if (beforeHandover) await beforeHandover(h);
-        this.selfUpdater.handover(h);
-        result.launcher = { to: launcher.to, kind: h.install.kind, type: h.type };
+        // (1.7.6) resolves only once the setup / script has really started; SU_SPAWN otherwise, and the launcher stays
+        const started = await this.selfUpdater.handover(h);
+        result.launcher = { to: launcher.to, kind: h.install.kind, type: h.type, ...(started && started.pid ? { pid: started.pid } : {}) };
         result.restarting = true;
         this.log('self-update: handed over to', h.type, h.spawn && h.spawn.file);
       }

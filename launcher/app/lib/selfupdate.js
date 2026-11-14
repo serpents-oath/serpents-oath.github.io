@@ -33,10 +33,11 @@ class SelfUpdateError extends Error {
 }
 
 const UPDATE_DIR = 'update';          // under the launcher's state folder (userData/launcher/update)
-const RESULT = 'self-update-result.txt'; // what the hand-over script did: ok | rolled-back | busy
+const RESULT = 'self-update-result.txt'; // what the hand-over did: ok | rolled-back | busy (scripts); ok | busy | failed (setup, its watch)
 const NEW_DIR = '.so-update-new';     // win-portable: the new launcher, unpacked inside the launcher folder
 const OLD_DIR = '.so-update-old';     // win-portable: the old launcher's items while they are being replaced
 const MAC_STAGE = '.so-launcher-update'; // mac-app: next to the .app bundle (same volume, so the swap is a rename)
+const SETUP_LOG = 'setup-update.log';   // win-setup: what the silent setup did (written by launcher-setup.nsi)
 
 // Which kind of launcher installation is running? Pure (fs is passed in) so the tests can ask for every platform.
 // Returns { kind: 'win-setup' | 'win-portable' | 'mac-app' | 'unsupported', assetKind, appDir, bundle, reason }.
@@ -144,6 +145,31 @@ function powershellSwapScript(spec) {
   return L.join('\r\n');
 }
 
+// win-setup (launcher 1.7.6): the watch script that supervises the silent setup. Run hidden, detached, with
+// -SetupPid <pid>. It waits for the setup to end (15 minutes at most), records 'failed' when the setup left no result
+// (killed, crashed, never got going), and then makes sure a launcher comes up: the setup starts one itself (the new one,
+// or the old one when it failed), so it waits 20 s for a process running the launcher's exe and starts it only if none.
+// spec: { exe, log, result, setupLog, waitSeconds? }
+function setupWatchScript(spec) {
+  const L = [];
+  L.push('param([int]$SetupPid = 0)');
+  L.push("# The Serpent's Oath: watch over the launcher's silent setup (written by the launcher, lib/selfupdate.js)");
+  L.push(`$Log = ${psq(spec.log)}`, `$Result = ${psq(spec.result)}`, `$Exe = ${psq(spec.exe)}`);
+  L.push("function Log([string]$m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date).ToString('o') + ' watch: ' + $m) -Encoding UTF8 } catch {} }");
+  L.push("function LauncherRunning { try { return [bool](Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($_.Path -eq $Exe) }) } catch { return $false } }");
+  L.push('Log "watching the setup (pid $SetupPid)"');
+  L.push('$code = $null');
+  L.push('$p = $null; if ($SetupPid -gt 0) { $p = Get-Process -Id $SetupPid -ErrorAction SilentlyContinue }');
+  L.push(`if ($p) { if (-not $p.WaitForExit(${(spec.waitSeconds || 900) * 1000})) { Log 'the setup is still running after the wait; leaving it to finish'; exit 0 }; try { $code = $p.ExitCode } catch {} }`);
+  L.push("$r = ''; try { $r = ([string](Get-Content -LiteralPath $Result -Raw -ErrorAction Stop)).Trim() } catch {}");
+  L.push('Log "the setup ended (exit code $code, result \'$r\')"');
+  L.push("if (-not $r) { try { Set-Content -LiteralPath $Result -Value 'failed' } catch {}; Log 'the setup left no result: counted as failed' }");
+  L.push('for ($n = 0; $n -lt 40; $n++) { if (LauncherRunning) { Log \'a launcher is running\'; exit 0 }; Start-Sleep -Milliseconds 500 }');
+  L.push("if (Test-Path -LiteralPath $Exe) { try { Start-Process -FilePath $Exe -WorkingDirectory (Split-Path -LiteralPath $Exe); Log 'no launcher came up: started it' } catch { Log ('could not start the launcher: ' + $_.Exception.Message) } } else { Log 'no launcher exe in the install folder' }");
+  L.push('exit 0', '');
+  return L.join('\r\n');
+}
+
 // The silent setup's command line. NSIS reads /D= raw: it must be last and unquoted, even with spaces, so the line is
 // passed verbatim with the setup's own path quoted as argv[0].
 function setupSpawnSpec(setupPath, appDir) {
@@ -213,7 +239,7 @@ class SelfUpdater extends EventEmitter {
     await renameRetry(part, file);
     this.o.log && this.o.log('self-update: downloaded and verified', asset.name, asset.sha256);
     // 2. get it ready
-    if (install.kind === 'win-setup') return { type: 'setup', install, asset, file, spawn: setupSpawnSpec(file, install.appDir) };
+    if (install.kind === 'win-setup') return this.setupHandover(install, asset, file);
     this.emit('phase', { phase: 'preparing', total: asset.size });
     if (install.kind === 'win-portable') return this.preparePortable(install, asset, file, signal);
     return this.prepareMac(install, asset, file, signal);
@@ -269,6 +295,20 @@ class SelfUpdater extends EventEmitter {
     }
   }
 
+  // win-setup: the setup's command line, a fresh result file (the setup writes it) and the watch script beside it
+  async setupHandover(install, asset, file) {
+    const spec = { exe: install.exe, log: path.join(this.dir, 'self-update.log'), result: path.join(this.dir, RESULT), setupLog: path.join(this.dir, SETUP_LOG) };
+    await fsp.mkdir(this.dir, { recursive: true });
+    await fsp.rm(spec.result, { force: true });
+    const script = path.join(this.dir, 'setup-watch.ps1');
+    await fsp.writeFile(script, '\ufeff' + setupWatchScript(spec), 'utf8');
+    const ps = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    return {
+      type: 'setup', install, asset, file, spawn: setupSpawnSpec(file, install.appDir),
+      watch: { script, spec, spawn: { file: ps, args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script], options: { detached: true, stdio: 'ignore', windowsHide: true } } },
+    };
+  }
+
   async scriptHandover(os, install, asset, spec) {
     const full = { pid: this.o.pid || process.pid, log: path.join(this.dir, 'self-update.log'), result: path.join(this.dir, RESULT), ...spec };
     await fsp.rm(full.result, { force: true });
@@ -290,15 +330,39 @@ class SelfUpdater extends EventEmitter {
     });
   }
 
-  // Start the hand-over, detached (it outlives the launcher). The caller quits the launcher right after.
-  handover(h) {
-    const spawn = this.o.spawn || require('child_process').spawn;
+  // Start the hand-over, detached (it outlives the launcher). Launcher 1.7.6 (Roy 13.11: after an update the launcher
+  // "just quits by itself"): it no longer fires and forgets. It resolves only once the process has really started (the
+  // child's 'spawn' event) and rejects with SU_SPAWN when it could not (no such file, blocked by the system, ...): the
+  // caller then keeps the launcher open and says so. Only after it resolves may the caller quit.
+  // win-setup: the setup is started first (it shows the "Updating... NN%" splash and always starts a launcher at the
+  // end); then a hidden PowerShell watch script (setupWatchScript) supervises it: when the setup is gone it makes sure
+  // the result is recorded and that a launcher is running (starts the one in the install folder if none is). A watch
+  // that cannot start is logged and does not stop the update (the setup relaunches by itself).
+  async handover(h) {
     const s = h.spawn;
-    try {
-      const child = spawn(s.file, s.args, s.options);
-      if (child && typeof child.on === 'function') child.on('error', (e) => this.o.log && this.o.log('self-update spawn', e.message));
-      if (child && typeof child.unref === 'function') child.unref();
-    } catch (e) { throw new SelfUpdateError('could not start the update', 'SU_SPAWN', { cause: e }); }
+    const child = await this.spawnChecked(s);
+    this.o.log && this.o.log('self-update: started', path.basename(s.file), child && child.pid ? `pid ${child.pid}` : '');
+    if (h.type === 'setup' && h.watch) {
+      const w = h.watch;
+      try { await this.spawnChecked({ ...w.spawn, args: [...w.spawn.args, '-SetupPid', String((child && child.pid) || 0)] }); this.o.log && this.o.log('self-update: watch started'); }
+      catch (e) { this.o.log && this.o.log('self-update: the watch script did not start (the setup runs on alone)', e.message); }
+    }
+    return { pid: (child && child.pid) || null };
+  }
+
+  // spawn and wait for 'spawn' / 'error' (a test stub that returns no event emitter counts as started)
+  spawnChecked(s, timeoutMs = 15000) {
+    const spawn = this.o.spawn || require('child_process').spawn;
+    return new Promise((resolve, reject) => {
+      let child;
+      const fail = (e) => reject(new SelfUpdateError('could not start the update: ' + ((e && e.message) || e), 'SU_SPAWN', { cause: e }));
+      try { child = spawn(s.file, s.args, s.options); } catch (e) { fail(e); return; }
+      if (!child || typeof child.once !== 'function') { resolve(child || null); return; }
+      let done = false;
+      const t = setTimeout(() => { if (done) return; done = true; if (child.pid) { try { child.unref(); } catch {} resolve(child); } else fail(new Error('no answer from the new process')); }, timeoutMs);
+      child.once('spawn', () => { if (done) return; done = true; clearTimeout(t); try { child.unref(); } catch {} resolve(child); });
+      child.once('error', (e) => { this.o.log && this.o.log('self-update spawn', e.message); if (done) return; done = true; clearTimeout(t); fail(e); });
+    });
   }
 
   // ---------- after a restart ----------
@@ -310,7 +374,7 @@ class SelfUpdater extends EventEmitter {
   // Remove what an update left behind (the downloaded package, an unpacked copy). Never while one is being handed over.
   async cleanup(install = this.install()) {
     for (const n of await fsp.readdir(this.dir).catch(() => [])) {
-      if (n === 'self-update.log' || n === RESULT) continue;
+      if (n === 'self-update.log' || n === RESULT || n === SETUP_LOG) continue;
       await rmrf(path.join(this.dir, n)).catch(() => {});
     }
     if (install.kind === 'win-portable') { await rmrf(path.join(install.appDir, NEW_DIR)).catch(() => {}); await rmrf(path.join(install.appDir, OLD_DIR)).catch(() => {}); }
@@ -319,6 +383,6 @@ class SelfUpdater extends EventEmitter {
 }
 
 module.exports = {
-  SelfUpdater, SelfUpdateError, detectInstall, selectAsset, posixSwapScript, powershellSwapScript, setupSpawnSpec,
-  UPDATE_DIR, RESULT, NEW_DIR, OLD_DIR, MAC_STAGE,
+  SelfUpdater, SelfUpdateError, detectInstall, selectAsset, posixSwapScript, powershellSwapScript, setupSpawnSpec, setupWatchScript,
+  UPDATE_DIR, RESULT, NEW_DIR, OLD_DIR, MAC_STAGE, SETUP_LOG,
 };

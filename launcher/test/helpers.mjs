@@ -162,13 +162,14 @@ export async function newFlow(server, root, { launcherVersion = '1.3.0', stateDi
   const mgr = await newManager(server, root, { launcherVersion, ...(stateDir ? { stateDir } : {}) });
   const cfg = makeConfig({ testBase: server.base });
   const herc = new Hercules({ cfg, fetch: globalThis.fetch, publicKey: k.pubPem, platform: `${process.platform}-${process.arch}`, launcherVersion, lock: (r) => mgr.lock(r, false) });
-  const spawned = [];
+  const spawned = [], watched = [];
   const appDir = 'C:\\Users\\Ana\\AppData\\Local\\Programs\\The Serpent\'s Oath Launcher';
   const selfUpdater = new SelfUpdater({
     cfg, fetch: globalThis.fetch, stateDir: mgr.o.stateDir, platform, version: launcherVersion, pid: 999999,
     install: install || { kind: 'win-setup', assetKind: 'setup', appDir, exe: appDir + '\\The Serpent\'s Oath.exe' },
-    spawn: (file, args, options) => { spawned.push({ file, args, options }); return { unref() {}, on() {} }; },
+    // (1.7.6) the setup's watch script (started right after the setup, -SetupPid) is recorded apart: spawned stays the hand-over
+    spawn: (file, args, options) => { (args.includes('-SetupPid') ? watched : spawned).push({ file, args, options }); return { unref() {}, on() {} }; },
   });
   const flow = new UpdateFlow({ mgr, herc, selfUpdater, launcherVersion });
-  return { mgr, herc, selfUpdater, flow, spawned, appDir };
+  return { mgr, herc, selfUpdater, flow, spawned, watched, appDir };
 }

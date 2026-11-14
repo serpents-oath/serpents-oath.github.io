@@ -72,6 +72,9 @@
   // the release carries a newer launcher this one can become here (main.js launcherUpdateAvailable): UPDATE too, no question
   // asked (Roy 07.11); the job's launcher step installs it and the launcher restarts by itself
   const hasLauncherUpdate = (m) => !!(m.launcher && (m.launcher.updateAvailable || m.launcher.tooOld) && m.launcher.self && m.launcher.self.ok);
+  // (1.7.6) a launcher update that failed (this run, or the one before this start): the game still plays with this
+  // launcher, so CAMPAIGN and BETA ONLINE stay; the banner says so and offers Try again (main.js launcherFailed)
+  const launcherFailed = (m) => !!(m.launcher && (m.launcher.error || m.launcher.result === 'failed'));
   function render(m) {
     model = m;
     // the account (Roy 30.10): the sign-in page comes first and covers the launcher until the player is signed in
@@ -95,7 +98,7 @@
       if (busyJob.phase === 'waiting-for-game' && m.game.running) { kind = 'campaign'; label = T.campaign; disabled = false; }
     } else if (inst.status === 'unknown' || (job && job.kind === 'verify') || (m.phase === 'checking' && inst.status !== 'ready')) {
       kind = 'busy'; label = T.checking; sub = T.sub_wait; disabled = true;
-    } else if (inst.status === 'ready' && (hasUpdate(m) || hasLauncherUpdate(m)) && !m.game.launching) {
+    } else if (inst.status === 'ready' && (hasUpdate(m) || (hasLauncherUpdate(m) && !launcherFailed(m))) && !m.game.launching) {
       // the game's update (the launcher's own rides along), or the launcher alone (nothing new for the game, or too old for it)
       kind = 'update'; label = T.update; sub = hasUpdate(m) ? fill(T.sub_update, { v: remV(m) }) : fill(T.sub_update_launcher, { v: m.launcher.latest || '' });
     } else if (inst.status !== 'ready' && hasLauncherUpdate(m) && remote.state !== 'ok') {
@@ -152,7 +155,9 @@
     if (mine) { b.append(el('span', '', fill(T.b_su_busy, { v: v || '' }))); return; } // (the progress is in the status line below)
     if (L8.error) {
       // a failed try: why, the website's download, and (when worth it) try again
-      b.append(el('span', '', T['e_' + (/^SU_/.test(L8.error) ? L8.error : 'SU_' + L8.error)] || T['e_' + L8.error] || T.e_SU_ERROR));
+      const why = T['e_' + (/^SU_/.test(L8.error) ? L8.error : 'SU_' + L8.error)] || T['e_' + L8.error] || T.e_SU_ERROR;
+      // (1.7.6) and that the game still plays with this launcher (CAMPAIGN / BETA ONLINE stay), when it is installed
+      b.append(el('span', '', m.install.status === 'ready' ? `${why} ${T.b_su_play_on}` : why));
       if (need && self && self.ok && !['SU_GAME_INSIDE', 'SU_READONLY', 'SU_NO_PACKAGE', 'SU_UNSUPPORTED'].includes(L8.error)) {
         const r = el('button', 'chip', T.a_su_retry); r.type = 'button'; r.dataset.a = 'launcher-update'; r.disabled = !!busyJob || m.game.running; r.onclick = () => api.action('launcher-update'); b.append(r);
       }
@@ -266,7 +271,7 @@
       if (hasUpdate(m)) acts.append(act(T.update, 'primary'));
       else acts.append(act(hs === 'missing' ? T.a_h_install : hs === 'damaged' ? T.a_h_repair : T.a_h_update, hs === 'missing' ? 'hercules-install' : 'hercules-repair'));
     } else if (inst.status === 'ready') {
-      if (remote.state === 'ok' && remote.serial <= (inst.serial || 0) && hasLauncherUpdate(m)) { tone = 'warn'; msg = fill(T.s_launcher_update, { v: m.launcher.latest }); acts.append(act(fill(T.a_play_old, { v: instV(m) }), 'campaign', null, 'chip ghost')); } // the launcher alone
+      if (remote.state === 'ok' && remote.serial <= (inst.serial || 0) && hasLauncherUpdate(m) && !launcherFailed(m)) { tone = 'warn'; msg = fill(T.s_launcher_update, { v: m.launcher.latest }); acts.append(act(fill(T.a_play_old, { v: instV(m) }), 'campaign', null, 'chip ghost')); } // the launcher alone (1.7.6: not after it failed: CAMPAIGN is the button then, the banner says why)
       else if (remote.state === 'ok' && remote.serial <= (inst.serial || 0)) { tone = 'ok'; msg = fill(T.s_uptodate, { v }); }
       else if (hasUpdate(m)) { tone = 'warn'; msg = fill(T.s_update, { v: remV(m), cur: instV(m) }); acts.append(act(fill(T.a_play_old, { v: instV(m) }), 'campaign', null, 'chip ghost')); }
       else if (m.launcher.tooOld) { tone = 'warn'; msg = fill(T.s_too_old, { v }); if (hasLauncherUpdate(m)) acts.append(act(fill(T.a_play_old, { v: instV(m) }), 'campaign', null, 'chip ghost')); } // (UPDATE is the launcher's; the installed version stays playable)

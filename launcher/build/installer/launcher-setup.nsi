@@ -21,6 +21,15 @@
 ;     no pages and no questions; it waits (up to 2 minutes) for the launcher that started it to quit and free its exe,
 ;     upgrades in place, refreshes only the shortcuts the player still has (none are added back), and with /RELAUNCH
 ;     starts the new launcher when it is done. Still per-user (RequestExecutionLevel user, HKCU): no UAC prompt;
+;     launcher 1.7.6 (Roy 13.11: the self-update closed the launcher and nothing came back): with /RELAUNCH it
+;       - shows the splash on its own ("Updating... NN%", SplashWin standalone), from the first moment (also while it
+;         waits for the old launcher to quit), so the player sees the update;
+;       - ALWAYS starts a launcher at the end: the new one when the update worked, the old one when it did not (the
+;         launcher did not quit, or files could not be written);
+;       - writes what happened to %APPDATA%\SerpentsOath\launcher\update\setup-update.log and its result (ok | busy |
+;         failed) to update\self-update-result.txt, which the next launcher reads (main.js selfUpdateOutcome);
+;       - the launcher also runs a watch script beside it (lib/selfupdate.js setupWatchScript) that starts the launcher
+;         if this setup dies without doing so;
 ;   - uninstall removes exactly the launcher files this setup put there. Game files and saves are removed only if the
 ;     player ticks the extra box on the uninstaller's components page (off by default, and off in a silent uninstall).
 
@@ -124,6 +133,21 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" ""
 ; replaced or removed. A running .exe cannot be opened for writing on Windows, so that is the test.
 Var WaitTries
 Var Upgrade
+; /S /RELAUNCH: the launcher's own self-update (1 = yes), and its log file handle
+Var SelfUpd
+Var SuLog
+Var SuRes
+
+; the self-update's folder in the launcher's state folder (launcher/app/lib/selfupdate.js UPDATE_DIR, SETUP_LOG, RESULT)
+!define SUDIR "${USERDATA}\launcher\update"
+; one line "<local time> <text>" in setup-update.log (UTF-16LE, the setup's own encoding: any folder name survives)
+!macro SULOG TEXT
+  ${If} $SelfUpd == 1
+    Push `${TEXT}`
+    Call SuLogLine
+  ${EndIf}
+!macroend
+!define SULOG "!insertmacro SULOG"
 !macro WAIT_CLOSED UN
 Function ${UN}WaitClosed
   retry:
@@ -138,12 +162,24 @@ Function ${UN}WaitClosed
     ${EndIf}
     ; silent (the launcher's self-update): the launcher quits right after starting this setup, and its helper
     ; processes a moment later. Wait for that (0.5 s steps, 2 minutes) instead of asking; then give up unchanged.
+    ; (1.7.6) giving up still leaves a launcher: the old one, untouched, is started (it is most likely still open, and
+    ; then simply comes forward), and the result says 'busy'
     ${If} ${Silent}
       IntOp $WaitTries $WaitTries + 1
       ${If} $WaitTries < 240
         Sleep 500
         Goto retry
       ${EndIf}
+      !if "${UN}" == ""
+        ${If} $SelfUpd == 1
+          ${SULOG} "the launcher did not quit within 2 minutes: nothing changed, starting the old launcher"
+          Push "busy"
+          Call SuResult
+          SplashWin::Done "Update postponed. Opening the launcher${U+2026}"
+          Exec `"$INSTDIR\${EXE}"`
+          Sleep 1500
+        ${EndIf}
+      !endif
       SetErrorLevel 2
       Quit
     ${EndIf}
@@ -159,17 +195,89 @@ Function LaunchLauncher
   Exec `"$INSTDIR\${EXE}"`
 FunctionEnd
 
-; /RELAUNCH (with /S, from the launcher's self-update): start the new launcher once the files are in place
-Function .onInstSuccess
-  ${If} ${Silent}
-    ${GetParameters} $R0
+; (1.7.6) the self-update's log line and result file (best effort: a folder that cannot be written changes nothing else)
+Function SuLogLine
+  Exch $R9
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+  Push $R6
+  ${If} $SuLog == ""
+    CreateDirectory "${SUDIR}"
     ClearErrors
-    ${GetOptions} $R0 "/RELAUNCH" $R1
-    ${IfNot} ${Errors}
-      Exec `"$INSTDIR\${EXE}"`
+    FileOpen $SuLog "${SUDIR}\setup-update.log" a
+    ${If} ${Errors}
+      StrCpy $SuLog ""
+    ${Else}
+      FileSeek $SuLog 0 END $R0
+      ${If} $R0 == 0
+        FileWriteWord $SuLog 0xFEFF
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ${If} $SuLog != ""
+    ${GetTime} "" "L" $R0 $R1 $R2 $R3 $R4 $R5 $R6
+    FileWriteUTF16LE $SuLog "$R2-$R1-$R0 $R4:$R5:$R6 $R9$\r$\n"
+  ${EndIf}
+  Pop $R6
+  Pop $R5
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+  Pop $R9
+FunctionEnd
+
+; the result the next launcher start reads: ok | busy | failed (plain ASCII, one word)
+Function SuResult
+  Exch $R9
+  Push $R0
+  CreateDirectory "${SUDIR}"
+  ClearErrors
+  FileOpen $R0 "${SUDIR}\self-update-result.txt" w
+  ${IfNot} ${Errors}
+    FileWrite $R0 "$R9$\r$\n"
+    FileClose $R0
+  ${EndIf}
+  Pop $R0
+  Pop $R9
+FunctionEnd
+
+; /RELAUNCH (with /S, from the launcher's self-update): start the new launcher once the files are in place
+; (1.7.6: also when some files could not be written, see the Install section: then 'failed' is recorded and whatever
+; launcher the folder holds is started, so the player is never left with nothing)
+Function .onInstSuccess
+  ${If} $SelfUpd == 1
+    ${If} $SuRes == "ok"
+      SplashWin::Done "Ready! Opening the launcher${U+2026}"
+    ${Else}
+      SplashWin::Done "Update did not finish. Opening the launcher${U+2026}"
+    ${EndIf}
+    ${SULOG} "starting the launcher: $INSTDIR\${EXE}"
+    Exec `"$INSTDIR\${EXE}"`
+    Sleep 1500
+    ${SULOG} "setup done"
+    ${If} $SuLog != ""
+      FileClose $SuLog
     ${EndIf}
   ${EndIf}
   ; the one-click setup started the launcher already, at the end of the Install section, under the splash's last words
+FunctionEnd
+
+; (1.7.6) an install that aborted: the old launcher (or what is left of it) is started all the same
+Function .onInstFailed
+  ${If} $SelfUpd == 1
+    ${SULOG} "the setup failed: starting the launcher that is there"
+    Push "failed"
+    Call SuResult
+    SplashWin::Done "Update failed. Opening the launcher${U+2026}"
+    Exec `"$INSTDIR\${EXE}"`
+    Sleep 1500
+  ${EndIf}
 FunctionEnd
 
 ; Roy 10.11: the splash instead of the wizard window (never in a silent run: .onGUIInit is not called then). If the
@@ -186,6 +294,18 @@ Function .onInit
   ${If} $0 == 13
     StrCpy $LANGUAGE ${LANG_HEBREW}
   ${EndIf}
+  ; (1.7.6) /S /RELAUNCH: the launcher's own self-update
+  StrCpy $SelfUpd 0
+  StrCpy $SuLog ""
+  StrCpy $SuRes ""
+  ${If} ${Silent}
+    ${GetParameters} $R0
+    ClearErrors
+    ${GetOptions} $R0 "/RELAUNCH" $R1
+    ${IfNot} ${Errors}
+      StrCpy $SelfUpd 1
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
@@ -199,13 +319,35 @@ Section "Install"
   ${If} ${FileExists} "$INSTDIR\${EXE}"
     StrCpy $Upgrade 1
   ${EndIf}
+  ; (1.7.6) the self-update shows itself from the first moment: the splash alone (a silent setup has no window)
+  ${If} $SelfUpd == 1
+    ; (the bar starts moving once the files go in: it does not run ahead while the old launcher is still closing)
+    SplashWin::Show "Updating${U+2026}"
+    ${SULOG} "self-update to launcher ${VERSION} in $INSTDIR: waiting for the launcher to quit"
+  ${EndIf}
   Call WaitClosed
+  ${If} $SelfUpd == 1
+    SplashWin::Progress "10"
+    ${SULOG} "the launcher has quit: installing"
+  ${EndIf}
   SetOutPath "$INSTDIR"
   ; an upgrade replaces the launcher's own app folder and runtime language packs (nothing of the game or the saves
   ; lives under $INSTDIR: the game is in its own folder and the saves in %APPDATA%\SerpentsOath)
   RMDir /r "$INSTDIR\resources\app"
   RMDir /r "$INSTDIR\locales"
+  ClearErrors
   File /r "${STAGE}/*"
+  ; (1.7.6) a silent setup skips a file it cannot write (and sets the error flag): say so in the result; the launcher
+  ; is still started at the end (.onInstSuccess) and the next one reports the update as not finished
+  ${If} ${Errors}
+    StrCpy $SuRes "failed"
+    ${SULOG} "some launcher files could not be written"
+  ${Else}
+    StrCpy $SuRes "ok"
+  ${EndIf}
+  ${If} $SelfUpd == 1
+    SplashWin::Progress "85"
+  ${EndIf}
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   ; shortcuts: always on a normal install; a silent upgrade (the self-update) only refreshes the ones still there
@@ -235,6 +377,12 @@ Section "Install"
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINSTKEY}" "EstimatedSize" "$0"
+  ${If} $SelfUpd == 1
+    SplashWin::Progress "95"
+    ${SULOG} "files and registry done: result $SuRes"
+    Push $SuRes
+    Call SuResult
+  ${EndIf}
 
   ; the one-click setup: straight into the launcher. The splash says so (bar full, no longer topmost so the launcher
   ; comes up over it) and stays a moment while the launcher starts; then the setup closes and the splash fades out.
