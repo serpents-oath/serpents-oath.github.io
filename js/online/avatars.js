@@ -11,6 +11,7 @@
 // over the time the move takes on their side; the block is held while their messages say so.
 import * as THREE from '../three.module.min.js';
 import { makeV, animateRig, equipWeapon, stowWeapons, setDress } from '../models.js';
+import { climbPose } from '../climb.js'; // ladder176: a player on a ladder
 import { releaseRig } from '../rigbatch.js';
 import { ANIMVIS, visNeed, visHeld } from '../animvis.js';
 import { makeWeapon, forgedWeapon, WEAPONS, FISTS } from '../weapons.js';
@@ -250,7 +251,7 @@ export function createAvatars(g, rt) {
       a.x += (s.x - a.x) * k; a.z += (s.z - a.z) * k; a.y += (y - a.y) * k; a.ry += wrap(s.ry - a.ry) * Math.min(1, k * 1.2);
       a.rig.root.position.set(a.x, a.y, a.z); a.rig.root.rotation.y = a.ry;
       const A = a.anim, an = s.anim;
-      A.moving = an === 'walk' || an === 'run' || (an === 'ride'); A.run = an === 'ride' || an === 'run'; A.speed = A.run ? 1.55 : 1; // (combat57, Roy 09.11: no run on foot online: an older client's 'run' still reads as a walk)
+      A.moving = an === 'walk' || an === 'run' || (an === 'ride'); A.run = an === 'ride' || an === 'run'; A.speed = A.run ? 1.55 : 1; A.sit = an === 'sit'; // (combat57, Roy 09.11: no run on foot online: an older client's 'run' still reads as a walk)
       // (the track's own samples, not the followed position: the same at any frame rate) the fast run, by the same line as hers (runblend.js): their speed over the base, read from how far the figure really moved
       // (read against runblend.js AUTO_RUN.trailRef x base, as hers is; a walk or a swing in progress reads 0), a little smoothed (~0.25 s)
       { const dx = s.x - (a.px ?? s.x), dz = s.z - (a.pz ?? s.z); a.px = s.x; a.pz = s.z; const v = first || dt <= 0 ? 0 : Math.hypot(dx, dz) / dt;
@@ -267,7 +268,7 @@ export function createAvatars(g, rt) {
       A.calm = now - (a.fightAt || -1e9) > 4000; // (in a fight: the weapon held ready, as hers is)
       // full rig or baked figure: beyond the budget, standing or walking (a blow, roll, skill, swim or ride is the full rig's)
       let lv = 0;
-      if (AV.lod && i >= (AV.full ?? budget.full) && !a.act && !swim && an !== 'ride' && !A.block && a.tilt < .01) {
+      if (AV.lod && i >= (AV.full ?? budget.full) && !a.act && !swim && an !== 'ride' && an !== 'climb' && an !== 'sit' && !A.block && a.tilt < .01) {
         const sig = `${a.gearK}|${a.dress}|${a.weapon}|${stow}`;
         if (a.lookSig !== sig || a.appRef !== p.appearance) { a.lookSig = sig; a.appRef = p.appearance; a.lookK = lookKey(a, p, stow); a.maker = lookMaker(p, stow); }
         const want = d < budget.mid ? 2 : 1;
@@ -301,6 +302,7 @@ export function createAvatars(g, rt) {
       const step = first || a.act || a.fresh ? 1 : held || !view && d > 24 ? 0 : d > AV.step3 ? 3 : d > AV.step2 ? 2 : 1;
       if (step && ((a.animN = (a.animN || 0) + 1) % step === 0 || a.animAcc > .2)) { animateRig(a.rig, Math.min(.2, a.animAcc), A); a.animAcc = 0; a.fresh = false; }
       else if (!step) { a.animAcc = Math.min(a.animAcc, .2); if (held) visHeld(a.rig, a.late ||= (rig) => { animateRig(rig, Math.min(.2, a.animAcc), a.anim); a.animAcc = 0; }, null); }
+      if (an === 'climb') climbPose(a.rig, a.y / .32, 1); // ladder176 (climb.js): hands and feet on the rungs, with the height
       a.tilt += ((swim ? 1.3 : 0) - a.tilt) * Math.min(1, dt * 7);
       if (a.tilt > .01) { const bd = a.rig.body; bd.rotation.x = a.tilt; bd.position.z = -Math.sin(a.tilt) * .9; bd.position.y = .9 - Math.cos(a.tilt) * .9 - .25 * a.tilt; }
     }
