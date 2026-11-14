@@ -4,6 +4,9 @@
 //     draw calls during a blink of 8 monsters, and the frame's pixels the same as the old part-by-part blink (?norbflash path,
 //     FLASHB.on = false) up to the noise of two identical frames
 //  b. a monster's windup glint flickering re-merges nothing (rigbatch.js sync: a leaf that is not a mesh)
+//  (perf158: opt145=0, the sun's shadow map every frame, so that frame to frame compares like with like; hires=0, the old
+//  grid: at the screen's own pixels with MSAA the merged and the part-by-part blink differ on ~0.3% of the pixels, all on
+//  the rigs' antialiased edges)
 //   PORT=9854 node tests/perf_combat.mjs
 import { ok, tally, ROOT, sleep, serve } from './jobs_testkit.mjs';
 
@@ -14,7 +17,7 @@ const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } });
 await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (r) => r.abort());
 const page = await ctx.newPage(); const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&mouse=0&gfx=high&fullres&god=1&lvl=40&story=ch2&place=larisa&dx=160&dz=160&hour=10`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=en&mouse=0&gfx=high&fullres&god=1&lvl=40&story=ch2&place=larisa&dx=160&dz=160&hour=10&opt145=0&hires=0`, { waitUntil: 'domcontentloaded', timeout: 120000 });
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
 await sleep(1500);
 

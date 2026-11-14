@@ -254,7 +254,7 @@ const pingLine = (s) => (s.ping == null ? '' : `ping ${s.ping} ms (p95 ${s.pingP
 // one line for a bug report (Copy, Shift+F3), English whatever the language (the reader is the developer)
 export function perfLine(s = lastSnap || (g && snapshot(performance.now()))) {
   if (!s) return '';
-  return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)}, worst ${f1(s.worst)} | ${hzText(s)} | vsync ${s.vsync ? 'on' : 'OFF'} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
+  return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)} | worst ${f1(s.worst)} | ${hzText(s)} | vsync ${s.vsync ? 'on' : 'OFF'} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
     ` | draws ${s.calls}, tris ${kfmt(s.tris)}, meshes ${s.meshes}, geo ${s.geo}, tex ${s.tex}, prog ${s.prog} | mobs ${s.mobs}${s.players ? ', players ' + s.players : ''}` +
     ` | grid ${s.grid}, ${s.quality} | screen ${s.screen} | ${shadeText(s)}${s.paused ? ' | paused' : ''} | ${gpuText(s.gpuName)} | ${navigator.userAgent.match(/(Electron|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
 }

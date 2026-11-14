@@ -22,7 +22,7 @@ try {
   {
     const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 12, w: 480, h: 270, q: '&gfx=high', label: 'high' });
     const G = await grid(page);
-    ok('1. high: drawn at the screen\'s device pixels (480x270), 4x MSAA', G.w === 480 && G.h === 270 && G.samples === 4 && G.rt === 4, G);
+    ok('1. high: drawn at the screen\'s device pixels (480x270), 4x MSAA', G.w === 480 && G.h === 270 && G.samples === 4 && G.rt === 4 && G.cell === 2, G); // (cell: drawn px per old game pixel)
     ok('1. the outline lines keep the preview\'s width (.9 css px, at least 1 px)', G.olw === 1, G);
     const med = await page.evaluate(async () => { const { setGfx } = await import('/js/render.js'); setGfx('medium'); const R = __g.R; const o = { w: R.w, h: R.h, s: R.samples }; setGfx('low'); const l = { w: R.w, h: R.h, s: R.samples }; setGfx('high'); return { o, l }; });
     ok('1. medium: screen pixels, 2x MSAA', med.o.w === 480 && med.o.h === 270 && med.o.s === 2, med.o);
@@ -44,7 +44,7 @@ try {
     const m = /shaded ([\d.]+) MP view ([\d.]+)x shadow ([\d.]+) MP pass ([\d.]+)/.exec(P.shade) || [];
     ok('3. the numbers add up: view 2x (the scene and the post pass at screen size), the 2048² map every 2nd frame (~2.1 MP; 1.4-2.8 over the few frames a second has here), 2.3-2.7 passes', Math.abs(+m[2] - 2) < .05 && +m[3] >= 1.39 && +m[3] <= 2.81 && Math.abs(+m[1] - (+m[2] * .1296 + +m[3])) < .1 && +m[4] >= 2.3 && +m[4] <= 2.75, m.slice(1));
     ok('3. frame time with the worst frame', /frame \d+\.\d ms 1% low \d+\.\d worst \d+\.\d/.test(P.ft), P.ft);
-    ok('3. the Copy line carries the screen and the shading', /screen 480x270 dpr 1 hires on AA4 \| shaded [\d.]+ MP, view [\d.]+x, shadow [\d.]+ MP, pass [\d.]+/.test(P.line) && /1% [\d.]+, worst [\d.]+/.test(P.line), P.line.slice(0, 400));
+    ok('3. the Copy line carries the screen and the shading', /screen 480x270 dpr 1 hires on AA4 \| shaded [\d.]+ MP, view [\d.]+x, shadow [\d.]+ MP, pass [\d.]+/.test(P.line) && /1% [\d.]+ \| worst [\d.]+/.test(P.line), P.line.slice(0, 400));
     if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await writeFile(path.join(SHOTS, 'perf158_readout.png'), await page.screenshot({ clip: { x: 0, y: 60, width: 480, height: 210 } })); }
     ok('1-3. no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();

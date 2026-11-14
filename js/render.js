@@ -225,7 +225,7 @@ export function createRenderer(canvas, opts = {}) {
       R.pxd = k; w = Math.max(160, Math.round(dw / k)); h = Math.max(160, Math.round(dh / k)); R.cell = 1; samples = 0;
       if (HIRES.on && GFX.tier !== 'low') { // (HIRES, above: the screen's own pixels)
         const s = Math.min(1, Math.sqrt(HIRES.cap / (dw * dh)));
-        w = Math.max(160, Math.floor(dw * s)); h = Math.max(160, Math.floor(dh * s)); // (floored: never past the cap) R.pxd = 1 / s; R.cell = k * s;
+        w = Math.max(160, Math.floor(dw * s)); h = Math.max(160, Math.floor(dh * s)); R.pxd = 1 / s; R.cell = k * s; // (floored: never past the cap)
         samples = GFX.tier === 'high' ? 4 : 2;
       }
     } else {

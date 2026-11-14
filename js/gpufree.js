@@ -2,7 +2,8 @@
 // Things built anew each time they come near (a master village, a hall's people, a town's folk) were taken out of the
 // scene without letting go of their geometries, so the card's memory grew at every visit. freeUnused(root, scene) disposes
 // what root's subtree uses and nothing in the scene still does: its geometries (never one that shares a buffer with a
-// geometry still drawn: three would keep binding the freed buffer there), and with mats also its materials and textures.
+// geometry still drawn: three would keep binding the freed buffer there), and with mats also its materials and textures
+// (only for a subtree whose materials no build in progress can share: three's compileAsync waits on them unattached).
 // Safe even when the subtree comes back later: three uploads a disposed geometry or texture again on its next draw.
 export function freeUnused(root, scene, mats = false) { // (root: one subtree or a list of them)
   const roots = [].concat(root || []).filter(Boolean); if (!roots.length) return;
