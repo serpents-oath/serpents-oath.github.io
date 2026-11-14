@@ -293,11 +293,12 @@ export function faceRamp() {
 export const outlineMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   uniforms: { px: { value: .002 }, color: { value: new THREE.Color('#0d0b14') } },
-  vertexShader: `uniform float px;
+  vertexShader: `uniform float px; attribute float lift;
     void main(){
       vec4 mv = modelViewMatrix * vec4(position, 1.);
       vec3 n = normalize(normalMatrix * normal);
       mv.xyz += n * px * -mv.z;
+      mv.xyz -= normalize(mv.xyz) * lift;
       gl_Position = projectionMatrix * mv;
     }`,
   fragmentShader: 'uniform vec3 color; void main(){ gl_FragColor = vec4(color, 1.); }',

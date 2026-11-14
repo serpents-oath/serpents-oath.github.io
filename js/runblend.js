@@ -10,5 +10,11 @@ export const speedPct = (up) => Math.round((up - 1) * 1000) / 10;
 // Roy 09.11 (combat57): her walk is 10% faster, 5.4 -> 5.94 m/s, in the campaign and online alike. Online there is no sprint on foot at
 // all (SPRINT_K 1: Shift does nothing for her, so nothing in a move speed can ever read as a "run"; a mount's / boat's Shift boost
 // stays); the campaign keeps its sprint where it was, 8.9 m/s absolute (5.94 x 1.5, was 5.4 x 1.65).
-export const BASE_SPEED = 5.94; // her base speed on foot, m/s; entities.js re-exports it
-export const WALK_UP = 1.1, SPRINT_CAMPAIGN = 1.5;
+export const BASE_SPEED = 6.534; // her base speed on foot, m/s; entities.js re-exports it
+export const WALK_UP = 1.1, SPRINT_CAMPAIGN = 1.3636363636363638;
+// the auto-run ramp (entities.js Player: runT / autoK): after `wait` s of running the speed eases up over `ramp` s to `max` x
+export const AUTO_RUN = Object.freeze({ wait: 5, ramp: 5, max: 2, out: .15, idle: .3, trailRef: 1.65 });
+export const autoRunK = (t) => {
+  const e = Math.min(1, Math.max(0, (t - AUTO_RUN.wait) / AUTO_RUN.ramp));
+  return 1 + (AUTO_RUN.max - 1) * e * e * (3 - 2 * e);
+};
