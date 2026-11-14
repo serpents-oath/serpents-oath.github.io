@@ -82,6 +82,7 @@ import { skillIconFor, weaponCat } from './skilltree.js';
 import { Projectiles } from './projectiles.js';
 import { DeathFx } from './deathfx.js'; // v31b: her grave and her ghost while the death card is up
 import { Weather } from './weather.js';
+import { createShopDock } from './shopdock.js';
 import { Shops, coinIncome } from './shops.js';
 import { SHOP_ROLES } from './poi.js';
 import { GoalMark, HeadMarks, TalkDots, MARKCAM, markBoost } from './marks.js';
@@ -3051,6 +3052,7 @@ async function startGame(sv) {
   g.quests = new Quests(g, sv.quests);
   g.shops = new Shops(g);
   g.fusion = new Fusion(g);
+  g.shopDock = createShopDock(g);
   g.spawner = new Spawner(g);
   g.roamers = new Roamers(g);
   g.knights = new Knights(g); // round 15: the Knight Who Found Peace (knights.js)
