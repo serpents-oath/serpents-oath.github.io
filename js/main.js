@@ -84,8 +84,8 @@ import { skillIconFor, weaponCat } from './skilltree.js';
 import { Projectiles } from './projectiles.js';
 import { DeathFx } from './deathfx.js'; // v31b: her grave and her ghost while the death card is up
 import { Weather } from './weather.js';
-import { createShopDock } from './shopdock.js';
 import { Shops, coinIncome } from './shops.js';
+import { createShopDock } from './shopdock.js';
 import { SHOP_ROLES } from './poi.js';
 import { GoalMark, HeadMarks, TalkDots, MARKCAM, markBoost, markers as oneMark } from './marks.js'; // (oneMark: one mark per spot, marks.js markers)
 import { npcBump } from './npcbump.js'; // Roy 12.11 (npc132): no walking through villagers and quest folk

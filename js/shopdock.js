@@ -1,6 +1,5 @@
 // The shop dock: while a shop is open the inventory docks beside it, so an item is sold with a double-click, Enter,
 // a right-click or a drag onto the shop, plus the "Sell all hunt loot" bar (g.shopDock, made in main.js).
-import './shops.js';
 import { t } from './i18n.js';
 import { ITEMS } from './weapons.js';
 import { disposeInfo, questText } from './dispose.js';

@@ -21,6 +21,7 @@ import { addTheme } from '../songs33.js';
 import { animateRig, box, cyl, tcyl, ball, cone } from '../models.js';
 import { animateCentaur, animateCritter, makeDeer, makeDog } from '../bestiary.js';
 import { batchRig } from '../rigbatch.js';
+import { markHeight } from '../marks.js';
 import { addAnchor } from './levels.js';
 import { jobBiomeHook } from './jobbiome.js';
 import { PEOPLE, makeChiron, makeDummy, makeHoplite, recolor, shiftHue } from './jobcast.js';
@@ -30,7 +31,6 @@ import { masterWhy } from './masterwhy.js'; // (Roy 08.11: a master with nothing
 import { JOB_IDS } from './balance.js';
 import * as BESTIARY from './bestiary.js';
 import { installMastersArea } from './mastersarea.js';
-import { markHeight } from '../marks.js';
 
 const TAU = Math.PI * 2;
 const sfx = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };

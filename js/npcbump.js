@@ -2,8 +2,8 @@
 // home; one who sits, works or keeps a stall stands firm and she slides around. A bump earns a short bark in a bubble over
 // the one bumped (BARKS). main.js runs it each frame: (g.npcBump ||= npcBump(g)).update(dt).
 import * as THREE from './three.module.min.js';
-import { L } from './text.js';
 import { t } from './i18n.js';
+import { L } from './text.js';
 import { SHOP_ROLES } from './poi.js';
 export const BUMP = { r: 0.34, rBig: 0.62, hero: 0.38, max: 0.6, speed: 1.5, back: 1.1, wait: 0.45, squeeze: 0.3, pass: 1.4, cd: [6, 8], gap: 1.2, show: 2.6, near: 3.2, head: 2.3 };
 export const BARKS = [L("סליחה!", "Excuse me!", "¡Disculpa!"), L("זהירות!", "Watch out!", "¡Cuidado!"), L("בעדינות, בבקשה.", "Careful there.", "Con cuidado, por favor."), L("לאט לאט!", "Easy, traveler.", "¡Con calma!"), L("עיניים על הדרך!", "Mind your step!", "¡Ojo por dónde pisas!"), L("אופס, סליחה.", "Oh! Pardon me.", "¡Uy! Perdón.")];

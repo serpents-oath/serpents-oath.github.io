@@ -27,8 +27,8 @@ import { markPass } from './mobmarks.js'; // Roy 3.11: the monsters a kill / hun
 import { KB, configFor, decide as kbDecide, speedFor as kbSpeed, count as kbCount } from './knockback.js'; // Maple-style monster knockback (Roy 08.11): the threshold rules, one pure module
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 import { boostType } from './monstersize.js'; // Roy 09.11 (lvl51): monsters 10% bigger
-import { phaseOf, FACE, MASTERY, rollCost, turnRate, jobOfStyle, motionOf, ATK_QUEUE, canCancel } from './attackfeel.js'; // the attack's feel: phases, turning, the press queue
 import { CAVE } from './aggression.js'; // Roy 09.11 (lvl51): caves a little more aggressive
+import { phaseOf, FACE, MASTERY, rollCost, turnRate, jobOfStyle, motionOf, ATK_QUEUE, canCancel } from './attackfeel.js'; // the attack's feel: phases, turning, the press queue
 import { lungeDist, softLock } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
 import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by job; mana regen has a small share of the pool
 
