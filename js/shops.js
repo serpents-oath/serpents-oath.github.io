@@ -51,6 +51,7 @@ const relic = (n) => ({ id: 'relic', n, name: ITEMS.relic.name, icon: iconFor('r
 export const BUYS_HUNT = new Set(['weaponsmith', 'armourer']);
 const BOUGHT_UNFIT = (x) => ({ he: `קנית: ${x.he ?? x.en}. שימי לב, הוא לא מתאים לך:`, en: `Bought: ${x.en}. Note, it is not for you:`, es: `Comprado: ${x.es ?? x.en}. Ojo, no es para ti:` });
 const escH = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const HUNT_KEEP = new Set(['epic', 'legendary']); // a trophy of these rarities is never sold with the hunt (the shop dock's sell-all)
 const SAVE_SOON_MS = 1200; // the sale window's save, this long after the last sale (sellItems soon)
 // round 33: the catalog's pieces (17 sets and the standalone identities) whose level window reaches the town's level (a little
 // above it too), each made at the town's level inside its own window: NORMAL here; the trader grades them
@@ -128,7 +129,7 @@ export const TUT_SWORD = 'set_hunt_sword1'; // round 33: the Hide of the Hunt's 
 const TUT_SAY = {
   weaponsmith: L('בשביל הדרך שלך: חרב ומגן. החרב ביד ימין, המגן בשמאל. קני את שניהם.', 'For your road: a sword and a shield. Sword in the right hand, shield on the left. Buy both.'),
   armourer: L('שמלת הקרב השחורה. עור ומגיני ארד, נוחה לדרך ארוכה. היא שלך.', 'The black battle dress. Leather and bronze guards, easy on a long road. It\'s yours.'),
-  priest: L('הכישור הראשון שלך: הסתערות. את רצה קדימה ומפילה את מי שבדרך.', 'Your first skill: Charge. You rush ahead and knock down whoever is in the way.'),
+  priest: L('הכישור הראשון שלך: נעיצה. את רצה קדימה ומפילה את מי שבדרך.', 'Your first skill: Thrust. You rush ahead and knock down whoever is in the way.'),
 };
 const TUT_MARK = L('★ את זה קונים', '★ Buy this');
 export function tutStart(g, skill, roles) {
@@ -359,7 +360,7 @@ export class Shops {
     const horse = role === 'trader' && !!this.g.vehicles?.forSale(npc), coins = { id: 'drachma', n: H.count('drachma'), name: ITEMS.drachma.name, icon: iconFor('drachma') };
     const wallet = role === 'trader' ? [{ id: 'relic', n: H.count('relic'), name: ITEMS.relic.name, icon: iconFor('relic') }, ...(horse ? [coins] : [])] : [coins];
     let sell = null;
-    if (BUYS_HUNT.has(role)) { const L0 = this.sellable(), n = L0.reduce((a, [, k, v]) => a + k * v, 0); sell = { n, text: L(`למכור את השלל (${n} דרכמות)`, `Sell the hunt (${n} drachmas)`) }; }
+    if (BUYS_HUNT.has(role)) { const n = this.huntList(this.townLevel(npc)).reduce((a, e) => a + e.n * e.each, 0); sell = { n, text: L(`למכור את השלל (${n} דרכמות)`, `Sell the hunt (${n} drachmas)`, `Vender el botín (${n} dracmas)`) }; }
     return { level: H.level, who: npc.key, title: SHOP_TITLE[role], intro: horse ? INTRO_HORSE : INTRO[role], wallet, offers: this.stock(npc), sell };
   }
   // ------------------------------------------------------------ trading
@@ -453,9 +454,16 @@ export class Shops {
     return paid;
   }
   flushSales() { clearTimeout(this._saleT); if (!this._salePending) return; this._salePending = false; this.g.autosave?.(); this.saveNow(); }
+  // the hunt's loot: a trophy with a SELL price (shopdock.js sells these all at once)
+  isHuntLoot(id) { const it = ITEMS[id]; return !!it && it.kind === 'trophy' && SELL[id] != null; }
+  huntList(lv) { return this.sellList(lv).filter((e) => e.kind === 'item' && this.isHuntLoot(e.id) && !HUNT_KEEP.has(e.rarity)); }
+  // the level the open shop prices a sale at (a town's shop: the town's; otherwise hers)
+  saleAt(npc) { this._saleLv = npc?.S ? this.townLevel(npc) : null; }
+  saleLv() { return this._saleLv ?? this.g.hero?.level ?? 1; }
   // the sale window for npc (any shopkeeper: the smiths, the temple, the traders, the alchemist, the riding trader)
   async sellWin(npc, { who, title } = {}) {
     const g = this.g, lv = npc?.S ? this.townLevel(npc) : g.hero.level, { openSellWin } = await import('./sellwin.js');
+    this._saleLv = lv;
     return openSellWin(g, { who: who || npc?.key, title: title || (npc?.role && SHOP_TITLE[npc.role]), list: () => this.sellList(lv), kept: () => this.sellKept(), sell: (picks) => this.sellItems(picks, lv, { soon: true }), flush: () => this.flushSales() });
   }
   async open(npc) {
@@ -472,7 +480,8 @@ export class Shops {
     try {
       // Roy 27.10 (#11): "Sell" opens the sale window (the shop facing her satchel); "Back to the wares" returns here
       for (;;) {
-        const r = await g.ui.openShop(this.state(npc), { onBuy: (k, n) => this.buy(npc, k, n), onSell: () => this.sell(npc), onSellWin: true, data: () => g.invData?.() });
+        this.saleAt(npc);
+        const r = await g.ui.openShop(this.state(npc), { onBuy: (k, n) => this.buy(npc, k, n), onSell: () => (g.shopDock ? g.shopDock.sellHunt().then((ok) => (ok ? this.state(npc) : false)) : this.sell(npc)), onSellWin: true, data: () => g.invData?.(), refresh: () => this.state(npc) });
         if (r !== 'sell') break;
         if ((await this.sellWin(npc)) !== 'back') break;
       }

@@ -86,6 +86,7 @@ import { createShopDock } from './shopdock.js';
 import { Shops, coinIncome } from './shops.js';
 import { SHOP_ROLES } from './poi.js';
 import { GoalMark, HeadMarks, TalkDots, MARKCAM, markBoost } from './marks.js';
+import { npcBump } from './npcbump.js'; // Roy 12.11 (npc132): no walking through villagers and quest folk
 import { Fusion } from './fusion.js';
 import { registerSites, Story } from './story.js';
 import { registerPOIs } from './poi.js';
@@ -1635,6 +1636,7 @@ function loop() {
     const dx = p.pos.x - px0, dz = p.pos.z - pz0; p.pos.x = px0; p.pos.z = pz0;
     if (!p.moveBy(dx, dz)) { g.world.resolve(p.pos, p.radius); p.snapGround(); }
   }
+  (g.npcBump ||= npcBump(g)).update(dt); // Roy 12.11 (npc132): villagers and quest folk are solid (npcbump.js)
   for (const a of g.allies) a.update(dt);
   for (const c of g.critters) c.update(dt);
   animLod.begin(g); // Perf (Roy 31.10): the people far off, hidden or off screen are animated less often or not at all (animlod.js)
