@@ -12,19 +12,38 @@
 //      scene through the same renderer and loop (I); in the campaign only: the world held still while it is drawn (B = J)
 //      and monsters' thinking off (D); last, the far land and grass at the auto governor's floor (K)
 //   4. everything put back exactly as it was, and one compact text: shown in a box to select, Copy and Save (a .txt file)
+//   5. SPLIT (coordinator 14.11, after Roy's first run: CPU-bound at 60 Hz, 9 ms of it render submit): during the baseline
+//      only, where a frame's main-thread time goes: the main loop's phases (main.js marks them while BENCH.sec is set) and,
+//      inside render, the rig batching hooks, three's scene matrix walk, the sun's shadow pass and the rest (three's scene
+//      walk, culling, sorting, draw calls, the post pass); the audio sequencer's timer apart (it runs outside the frame)
 // Visual-only: online it never stops the shared world (B and D are skipped there); nothing it does is sent anywhere.
 // Does nothing until the chord is pressed (one key listener). Esc stops it early (everything is put back the same way).
 import * as THREE from './three.module.min.js';
-import { GFX, HIRES, SHADOW_EVERY, LOOK } from './render.js';
+import { GFX, HIRES, SHADOW_EVERY, LOOK, renderHooks } from './render.js';
 import { ANIM_HOLD } from './models.js';
-import { TAP, perfArm, perfEnv } from './perfhud.js';
+import { TAP, perfArm, perfEnv, perfHz } from './perfhud.js';
 import { LANG } from './i18n.js';
 import { pref } from './prefs.js';
 import { isOnline } from './mode.js';
 import { BUILD_ROUND, BUILD_VERSION } from './update.js';
 
 // main.js reads noUi (test L): the HUD's and the minimap's writes are skipped while it is set
-export const BENCH = { noUi: false, running: false, last: '' };
+// sec (the split, BASE only): main.js calls begin() at a frame's start and mark(label) after each phase; null = nothing timed
+export const BENCH = { noUi: false, running: false, last: '', sec: null, t: 0, n: 0,
+  begin(t) { this.t = t; this.n++; }, mark(l) { const t = performance.now(), S = this.sec; S[l] = (S[l] || 0) + t - this.t; this.t = t; } };
+// the render internals and the audio timer, timed by wrapping them on their own objects while the split runs; put back after
+export function splitOn(g) { // (exported: tools and tests time the same way)
+  const R = g.R, ren = R.renderer, sm = ren.shadowMap, scene = g.scene, S = BENCH.sec, undo = [];
+  const add = (l, ms) => { S[l] = (S[l] || 0) + ms; };
+  const wrap = (o, k, l) => { if (!o || typeof o[k] !== 'function') return; const own = Object.prototype.hasOwnProperty.call(o, k), f = o[k];
+    o[k] = function (...a) { const t0 = performance.now(); try { return f.apply(this, a); } finally { add(l, performance.now() - t0); } };
+    undo.push(() => { if (own) o[k] = f; else delete o[k]; }); };
+  wrap(scene, 'updateMatrixWorld', '~three matrices'); wrap(sm, 'render', '~shadow pass'); wrap(g.audio, 'tick', '(audio timer)');
+  let t0 = 0; const a = () => { t0 = performance.now(); }, b = () => add('~rig/fx pre-hooks', performance.now() - t0), c = () => { t0 = performance.now(); }, d = () => add('~post hooks', performance.now() - t0);
+  renderHooks.pre.unshift(a); renderHooks.pre.push(b); renderHooks.post.unshift(c); renderHooks.post.push(d);
+  undo.push(() => { for (const [L, f] of [[renderHooks.pre, a], [renderHooks.pre, b], [renderHooks.post, c], [renderHooks.post, d]]) { const i = L.indexOf(f); if (i >= 0) L.splice(i, 1); } });
+  return () => { for (const u of undo.reverse()) u(); };
+}
 
 const X = (he, en, es) => ({ he, en, es });
 const tr = (o) => o[LANG] ?? o.en;
@@ -118,12 +137,12 @@ export async function runBench(g, o = {}) {
   const R = g.R, hold0 = R.benchHold; R.benchHold = true; const load0 = GFX.load;
   const tests = makeTests(g), rows = []; let A0 = null, info = null;
   // (at least 12 frames a segment on a very slow machine, up to four times the time)
-  const measure = async (ms, settle = 700) => { await wait(settle * K, (t) => t || stop()); const S = seg(); cur = S; perfArm(Math.max(15000, ms * K * 4 + 10000)); const t0 = performance.now(); await wait(ms * K, (t) => stop() || (t && S.ft.length >= 12) || performance.now() - t0 >= ms * K * 4); cur = null; return stats(S); };
-  tapOn(); perfArm(20000);
+  const measure = async (ms, settle = 700) => { await wait(settle * K, (t) => t || stop()); const S = seg(); cur = S; if (BENCH.sec) { for (const k in BENCH.sec) delete BENCH.sec[k]; BENCH.n = 0; } perfArm(Math.max(15000, ms * K * 4 + 10000)); const t0 = performance.now(); await wait(ms * K, (t) => stop() || (t && S.ft.length >= 12) || performance.now() - t0 >= ms * K * 4); cur = null; const st = stats(S); if (BENCH.sec) { st.split = { ...BENCH.sec }; st.splitN = BENCH.n; } return st; };
+  tapOn(); perfArm(20000); perfHz(true);
   try {
-    info = env(g);
     status(box, `A 0/${tests.length}`);
-    A0 = await measure(6000, 1500);
+    { BENCH.sec = {}; BENCH.n = 0; const off = splitOn(g); try { A0 = await measure(6000, 1500); } finally { off(); BENCH.sec = null; } }
+    info = env(g); // (after the baseline: the refresh rate asked of the launcher / measured meanwhile; nothing is changed yet)
     let prevA = A0;
     for (let i = 0; i < tests.length && !stopped; i++) {
       const t = tests[i]; status(box, `${t.id} ${i + 1}/${tests.length}`);
@@ -133,10 +152,10 @@ export async function runBench(g, o = {}) {
       rows.push({ t, s, a, prevA }); prevA = a;
     }
   } finally {
-    tapOff(); R.benchHold = hold0; GFX.load = load0; BENCH.noUi = false; ANIM_HOLD.on = false;
+    tapOff(); perfHz(false); BENCH.sec = null; R.benchHold = hold0; GFX.load = load0; BENCH.noUi = false; ANIM_HOLD.on = false;
     removeEventListener('keydown', onKey, true); BENCH.running = false;
   }
-  const text = report(g, info, A0, rows, stopped);
+  const text = report(g, info || env(g), A0, rows, stopped);
   BENCH.last = text; show(box, text, stopped);
   return text;
 }
@@ -153,16 +172,24 @@ export function report(g, E, A, rows, stopped) {
   const gpuS = (s) => (s.gpu == null ? (E.gpuTimer ? `n/a (${s.gn} samples)` : 'NOT MEASURED (no timer ext)') : `${f1(s.gpu)} ms (n ${s.gn}${s.disj ? ', ' + s.disj + ' disjoint dropped' : ''})`);
   if (A) L.push(`BASE ${A.n} frames: frame ms median ${f1(A.med)} p95 ${f1(A.p95)} p99 ${f1(A.p99)} | fps avg ${f1(A.fps)} 1%low ${f1(A.low1)} | >33ms ${A.o33} >50ms ${A.o50} | CPU main ${f1(A.cpu)} (render submit ${f1(A.rnd)}) | GPU ${gpuS(A)} | draws ${A.calls} tris ${A.tris}`);
   if (A) {
-    const ft = A.med, cpu = A.cpu, gpu = A.gpu, hz = E.vsync ? E.hz : null;
+    const ft = A.med, cpu = A.cpu, gpu = A.gpu, per = [60, 75, 90, 100, 120, 144, 165, 240].find((h) => Math.abs(ft - 1000 / h) < .35), hz = E.vsync ? E.hz || per : null; // (refresh unknown: a median on a common refresh period, with V-Sync on, is that refresh)
     const cls = hz && A.fps >= hz * .93 ? 'display-capped' : E.cap && A.fps >= E.cap * .93 ? 'cap-limited' : gpu != null && gpu >= ft * .8 ? 'GPU-limited' : cpu >= ft * .8 ? 'CPU-limited' : gpu != null && gpu < ft * .6 && cpu < ft * .6 ? 'neither near the frame (waits: driver/compositor?)' : gpu == null ? 'undetermined (no GPU timer; see H rows)' : 'CPU+GPU';
-    L.push(`VERDICT ${cls} (median frame ${f1(ft)} ms, CPU ${f1(cpu)}, GPU ${gpu == null ? '-' : f1(gpu)})`);
+    L.push(`VERDICT ${cls} (median frame ${f1(ft)} ms, CPU ${f1(cpu)}, GPU ${gpu == null ? '-' : f1(gpu)})${cls === 'display-capped' ? ` | at the ${Math.round(hz)} Hz cap the frame-time column cannot move: read CPU / rndr / GPU and "CPU vs A"; headroom CPU ${f1(1000 / hz - cpu)} ms, GPU ${gpu == null ? '-' : f1(1000 / hz - gpu)} ms` : ''}`);
+    if (A.split && A.splitN) { // the split: ms per frame, biggest first; ~ = inside render
+      const n = A.splitN, sp = A.split, r = sp.render || 0, inner = ['~rig/fx pre-hooks', '~three matrices', '~shadow pass', '~post hooks'].reduce((x, k) => x + (sp[k] || 0), 0);
+      const rows = Object.entries(sp).filter(([k]) => k[0] !== '~' && k !== '(audio timer)').sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${f1(v / n)}`);
+      const rin = ['~rig/fx pre-hooks', '~three matrices', '~shadow pass', '~post hooks'].filter((k) => sp[k]).map((k) => `${k.slice(1)} ${f1(sp[k] / n)}`).concat(`walk+cull+sort+draws+post ${f1((r - inner) / n)}`);
+      L.push(`SPLIT ms/frame over ${n} frames (main loop, wall) | ${rows.join(' | ')}`);
+      L.push(`SPLIT render ${f1(r / n)} = ${rin.join(' + ')} | audio timer ${f1((sp['(audio timer)'] || 0) / n)} (outside the frame)`);
+    }
   }
-  L.push(`${pad('TEST (each against the A before and after it)', 48)}${lp('frame', 7)}${lp('p95', 7)}${lp('fps', 6)}${lp('CPU', 7)}${lp('rndr', 7)}${lp('GPU', 7)}${lp('draws', 6)}${lp('vs A', 6)}  (ms, medians)`);
+  L.push(`${pad('TEST (each against the A before and after it)', 48)}${lp('frame', 7)}${lp('p95', 7)}${lp('fps', 6)}${lp('CPU', 7)}${lp('rndr', 7)}${lp('GPU', 7)}${lp('draws', 6)}${lp('vs A', 6)}${lp('CPU vs A', 9)}  (ms, medians)`);
   for (const { t, s, a, prevA } of rows) {
     if (!s || s.err) { L.push(`${pad(t.id, 4)}${pad(t.what, 44)} ERROR ${s?.err || ''}`); continue; }
     const bs = [prevA.med, a.med].filter(Number.isFinite), base = bs.length ? bs.reduce((x, y) => x + y, 0) / bs.length : NaN, d = ((s.med - base) / base) * 100;
     const row = (x) => `${lp(f1(x.med), 7)}${lp(f1(x.p95), 7)}${lp(f1(x.fps), 6)}${lp(f1(x.cpu), 7)}${lp(f1(x.rnd), 7)}${lp(x.gpu == null ? '-' : f1(x.gpu), 7)}${lp(Number.isFinite(x.calls) ? x.calls : '-', 6)}`;
-    L.push(`${pad(t.id, 4)}${pad(t.what, 44)}${row(s)}${lp(Number.isFinite(d) ? (d >= 0 ? '+' : '') + d.toFixed(0) + '%' : '-', 6)}`);
+    const cb = [prevA.cpu, a.cpu].filter(Number.isFinite), cd = cb.length ? s.cpu - cb.reduce((x, y) => x + y, 0) / cb.length : NaN;
+    L.push(`${pad(t.id, 4)}${pad(t.what, 44)}${row(s)}${lp(Number.isFinite(d) ? (d >= 0 ? '+' : '') + d.toFixed(0) + '%' : '-', 6)}${lp(Number.isFinite(cd) ? (cd >= 0 ? '+' : '') + cd.toFixed(1) : '-', 9)}`);
     L.push(`${pad('  A', 48)}${row(a)}`);
   }
   if (E.mode === 'online') L.push('B/D (world still, monsters off) not run online: the world is shared');

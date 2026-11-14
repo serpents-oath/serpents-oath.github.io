@@ -325,5 +325,7 @@ function draw(s) {
 // perfmd166: the owner benchmark (perfbench.js) reads every measured frame (f: frame time, CPU, render submit, draw calls,
 // triangles) and every GPU timer result (g; d: a result thrown away as disjoint) while it runs; null otherwise
 export const TAP = { f: null, g: null, d: null };
+// (the benchmark: the screen's refresh asked for and measured while it runs, as the F3 overlay does; stopped after unless F3 is on)
+export const perfHz = (run) => { if (run) { hzStart(); askScreenHz(performance.now()); } else if (!on) hzStop(); };
 export const perfEnv = () => { if (!gl) glSetup(); return { gpuOk: !!tq, gpuName, ...hzNow(), measHz, vsync: vsyncOn() }; };
 export const perfState = () => ({ on, armed: armedTill > performance.now(), snap: lastSnap, frames: fn }); // (tests)

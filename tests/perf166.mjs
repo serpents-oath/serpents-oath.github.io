@@ -3,7 +3,8 @@
 //      with the environment (GPU, buffers, targets, refresh), the baseline distribution and one row per test, no errors
 //   2. it puts everything back: the same frame pixel for pixel before and after a whole run (the world held still), the same
 //      sizes, MSAA, shadow maps, materials, post material, quality, flags; Esc stops it early and also puts everything back
-//   3. online it skips the tests that would stop the shared world (B, D)
+//   3. online it skips the tests that would stop the shared world (B, D); its SPLIT lines (where a baseline frame's main-thread
+//      time goes: loop phases, render's parts) are there, and every wrapper it timed with is gone after
 //   4. opt166 fix 1: a master village's DPS sign texture and material are let go when the village is taken down (not with ?opt166=0)
 //   5. opt166 fix 2: fitRobes' pose key, made only when a rotation changed, is the same string as the old way for every rig, every frame
 //   PORT=9866 PW_CORE=/opt/node-tools/node_modules/playwright-core/index.mjs node tests/perf166.mjs
@@ -22,7 +23,8 @@ const SNAP = `(async () => {
   const sh = []; let vis = 0, nm = 0; const seen = new Set(); g.scene.traverse((o) => { if (o.isLight && o.shadow) sh.push(o.shadow.mapSize.x + 'x' + o.shadow.mapSize.y); for (const m of [].concat(o.material || [])) if (m && !seen.has(m)) { seen.add(m); nm++; if (m.visible) vis++; } });
   return { hsh, w, h, rw: R.w, rh: R.h, samples: R.samples, rtW: R.rt.width, rtSamples: R.rt.samples, sh: sh.join(','), auto: R.renderer.shadowMap.autoUpdate, quad: R.quad.material === R.post,
     load: RM.GFX.load, hold: !!R.benchHold, scale: R.benchScale ?? null, bs: R.benchSamples ?? null, noSh: !!R.benchNoShadow, anim: M.ANIM_HOLD.on, noUi: PB.BENCH.noUi, paused: g.paused,
-    mats: vis + '/' + nm, render: R.render === window.__r0, enemiesOwnUpdate: (g.enemies || []).filter((e) => Object.prototype.hasOwnProperty.call(e, 'update')).length };
+    mats: vis + '/' + nm, render: R.render === window.__r0, smr: R.renderer.shadowMap.render === window.__smr, sec: PB.BENCH.sec === null,
+    own: ['updateMatrixWorld'].filter((k) => Object.prototype.hasOwnProperty.call(g.scene, k)).concat(Object.prototype.hasOwnProperty.call(g.audio || {}, 'tick') ? ['tick'] : []).join(','), hooks: RM.renderHooks.pre.length + '/' + RM.renderHooks.post.length, enemiesOwnUpdate: (g.enemies || []).filter((e) => Object.prototype.hasOwnProperty.call(e, 'update')).length };
 })()`;
 try {
   // ---- campaign: the full run
@@ -31,7 +33,7 @@ try {
     await page.evaluate(() => { const g = __g; if (g.spawner) g.spawner.update = () => {}; document.querySelector('#mounthelp [data-a=go]')?.click();
       const P = g.player.pos; for (let i = 0; i < 4; i++) { const e = g.spawnEnemy(['wolf', 'boar', 'harpy', 'skeleton'][i], P.x + 6 + i * 2, P.z + 6, { level: 20 }); if (e) e.wild = true; } });
     await fr(page, 40);
-    await page.evaluate(() => { __g.paused = true; window.__r0 = __g.R.render; });
+    await page.evaluate(() => { __g.paused = true; window.__r0 = __g.R.render; window.__smr = __g.R.renderer.shadowMap.render; });
     await fr(page, 10);
     await page.evaluate(async () => { window.__PB = await import('/js/perfbench.js'); });
     const s0 = await page.evaluate(SNAP), s0b = await page.evaluate(SNAP);
@@ -77,12 +79,16 @@ try {
   if (PART !== 'fixes') {
     const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 30, w: 480, h: 270, q: '&gfx=high&god=1&benchk=.15', label: 'online' });
     await page.evaluate(() => { document.querySelector('#mounthelp [data-a=go]')?.click(); });
-    const p0 = await page.evaluate(async () => { window.__PB = await import('/js/perfbench.js'); return __g.paused; });
+    const p0 = await page.evaluate(async () => { window.__PB = await import('/js/perfbench.js'); await new Promise((r) => setTimeout(r, 1500)); const RM = await import('/js/render.js'); window.__hk = RM.renderHooks.pre.length + '/' + RM.renderHooks.post.length; return __g.paused; });
     await page.keyboard.press('Control+Shift+F9');
     await page.waitForFunction(() => !__PB.BENCH.running && __PB.BENCH.last, null, { timeout: 900000, polling: 500 });
     const rep = await page.evaluate(async () => (await import('/js/perfbench.js')).BENCH.last);
     ok('3. online: B and D not run (shared world), the rest ran', !/^B\s/m.test(rep) && !/^D\s/m.test(rep) && /^H50/m.test(rep) && /not run online/.test(rep) && /\| online \|/.test(rep));
     ok('3. online: the world was never held still', (await page.evaluate(() => __g.paused)) === p0);
+    const sp = (rep.match(/^SPLIT .*/gm) || []).join('\n');
+    ok('3. SPLIT: the loop phases and render\'s parts are reported', /^SPLIT ms\/frame over \d+ frames/m.test(rep) && /\brender [\d.]+\b/.test(sp) && /townsfolk|monsters|player/.test(sp) && /three matrices [\d.]+/.test(sp) && /walk\+cull\+sort\+draws\+post -?[\d.]+/.test(sp), sp);
+    const w = await page.evaluate(async () => { const g = __g, RM = await import('/js/render.js'); return { sec: __PB.BENCH.sec, own: Object.prototype.hasOwnProperty.call(g.scene, 'updateMatrixWorld'), aud: Object.prototype.hasOwnProperty.call(g.audio || {}, 'tick'), hooks: RM.renderHooks.pre.length + '/' + RM.renderHooks.post.length, hk0: window.__hk }; });
+    ok('3. SPLIT: its timers are all taken off after the run', w.sec === null && !w.own && !w.aud && w.hooks === w.hk0, w);
     ok('3. online: no page errors', errors.length === 0, errors.slice(0, 3));
     await ctx.close();
   }

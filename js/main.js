@@ -1519,19 +1519,21 @@ function loop() {
   requestAnimationFrame(loop);
   const lt0 = performance.now(); // (the F3 overlay: the frame's own work, perfhud.js)
   if (!frameDue(capSt, lt0, pref('fpsCap'))) return; // Roy 02.11: the frame rate limit (prefs.js): a refresh before the next frame is due draws nothing
+  if (BENCH.sec) BENCH.begin(lt0); // (perfmd166: the owner benchmark's split of a frame, BASE only; BENCH.sec is null otherwise)
   R.cpuStart = lt0; // (render.js's quality governor: how much of a frame the main thread is busy)
   overUIFrame(); // perf164: what is under the cursor is asked once a frame (mouseaim.js overUI)
   markFrame(lt0); // (the FPS counter counts the frames drawn: fpsmeter.js)
   let dt = Math.min(clock.getDelta(), 1 / 20);
   pollPad(g.state); // the controller, when it is on in Settings (gamepad.js)
   if (howOpen && consume('advance')) howOpen();
-  ui.update();
+  ui.update(); BENCH.sec && BENCH.mark('input+ui');
   if (g.state !== 'play') hover.tick(null); // (no sword or bubble left on the title)
   if (g.state === 'title') { if (!document.getElementById('title')) { titleUpdate(dt); R.render(g.scene); } return; } // (v31b: the home screen covers the whole view; nothing to draw under it)
   if (g.state === 'loading') { R.render(g.scene); return; }
   // BETA ONLINE Phase H: the other players, their names, the chat (js/online/layer.js), loaded only in online play, so the
   // campaign never opens a socket; every frame, menus included, so the others keep moving while a window is open
   if (g.state === 'play') { if (!g.rtStarted) { g.rtStarted = true; if (isOnline()) import('./online/layer.js').then((m) => m.startOnlineLayer(g, { audio })).catch((e) => console.warn('[online]', e)); } g.rtFrame?.(dt); }
+  BENCH.sec && BENCH.mark('online');
   if (consume('pause') && g.state === 'play' && !keyboardOpen() && !bugReportOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (howOpen) howOpen(); else if (document.getElementById('mounthelp')) document.querySelector('#mounthelp [data-a=go]')?.click(); /* nopause: Esc puts the how-to and mount cards away too (the game runs under them; they only come up with nothing else open, so a map or satchel over them is newer and goes first) */ else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
@@ -1544,7 +1546,7 @@ function loop() {
   // nopause (Roy 26.10: "nothing pauses, in the campaign only the settings do; online not even the settings"): the map, the
   // satchel, the skills, the shops and scrolls, the key window and every other window leave the game running under them.
   // Only g.paused stops the world: the campaign's settings window (Esc / P, main.js togglePause) and the tests' hand-stepping.
-  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); perfFrame(lt0); return; } // (the settings drop a wind-up)
+  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); BENCH.sec && BENCH.mark('render'); renderPortrait(); perfFrame(lt0); return; } // (the settings drop a wind-up)
   if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
   { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)
   if (slowT > 0) { slowT -= dt; dt *= .22; } // the level-up beat (see giveExp)
@@ -1558,6 +1560,7 @@ function loop() {
     if (w.fn ? w.fn() : (w.t -= dt) <= 0) { g.waiters.splice(i, 1); w.res(); }
   }
   for (let i = g.updaters.length - 1; i >= 0; i--) if (g.updaters[i].fn(dt) === false) g.updaters.splice(i, 1);
+  BENCH.sec && BENCH.mark('updaters');
 
   cameraInput(dt);
   const p = g.player, H = g.hero;
@@ -1617,6 +1620,7 @@ function loop() {
     if (ui.mapOpen) ui.mapPlayer?.({ x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing }); // her arrow follows her on the open map, every frame
     g.deathFx?.update(dt); // v31b: after her own update (it sinks her body into the grave)
   }
+  BENCH.sec && BENCH.mark('player');
   for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
   for (const e of input.edges) if (skillSlotOf(e) >= 0 || quickSlotOf(e) >= 0) input.edges.delete(e);
   g.onPlayerDodge = (dir) => { for (const e of g.enemies) e.onPlayerDodge(dir); };
@@ -1631,6 +1635,7 @@ function loop() {
   if (g.enemies.some((e) => e.dead)) g.enemies = g.enemies.filter((e) => !e.dead);
   g.proj.update(dt);
   g.mdb?.tick(g, dt); // round 33: monsters' lingering clouds, the level signs at the cave mouths
+  BENCH.sec && BENCH.mark('monsters');
   // weapons go on her back while she swims, and while she talks (or a scene plays) with no monster about
   {
     const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
@@ -1662,6 +1667,7 @@ function loop() {
   animLod.begin(g); // Perf (Roy 31.10): the people far off, hidden or off screen are animated less often or not at all (animlod.js)
   for (const n of Object.values(g.npcs)) if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); const ad = animLod.step(n.rig, dt, n.pos, ui.speaker === n.name || !!n.anim?.talk); if (ad) animateRig(n.rig, ad, n.anim); } else if (n.rig?.root) pxRig(n.rig.root);
   for (const x of g.extraRigs) if (x.rig.armL) animateRig(x.rig, dt, x.anim);
+  BENCH.sec && BENCH.mark('shoves+npcs+allies');
   g.pickups = g.pickups.filter((h) => h.update(dt));
   g.fx.update(dt);
   g.cfx.update(dt, R.camera);
@@ -1669,7 +1675,9 @@ function loop() {
   g.skillFx.update(dt, R.camera);
   g.fx2d?.update(dt, R.camera); // FX2D: the hand-drawn 2D effect layer (fx2d.js)
   g.vehicles.update(dt);
+  BENCH.sec && BENCH.mark('effects+mounts');
   g.poi?.update?.(dt);
+  BENCH.sec && BENCH.mark('townsfolk');
   faceTalk(dt);
   g.portals.update(dt);
   g.quests.update(dt);
@@ -1684,6 +1692,7 @@ function loop() {
   g.giants?.update(dt);
   g.dungeons?.update(dt); // BETA ONLINE: party dungeons, the lobbies and the run inside (online/dungeons/index.js; ?nodungeons turns them off)
   g.bossCaves?.update(dt); // BETA ONLINE: the boss caves' signs, map marks and fights; after the knights and giants, as it widens the camera too (online/bosscaves.js)
+  BENCH.sec && BENCH.mark('quests+spawns+places');
 
   // camera
   const kd = g.time - (g.cam.kT ?? -9), kr = kd < 0 ? 1 : Math.min(1, kd / .7), k = 1 - Math.exp(-g.cam.k * kr * kr * (3 - 2 * kr) * dt); // (the pull builds up: S.camTo)
@@ -1721,8 +1730,8 @@ function loop() {
   if (g.cam.imp) { const I = g.cam.imp; I.t += dt; const e = I.s * Math.exp(-6 * I.t), w = Math.sin(I.t * 26) * e; // (camera and its aim together: a jolt, not a tilt)
     if (e < .004) g.cam.imp = null; else { R.camera.position.y -= w * .55; camLook.y -= w * .55; R.camera.position.x += w * I.dx * .25; camLook.x += w * I.dx * .25; R.camera.position.z += w * I.dz * .25; camLook.z += w * I.dz * .25; } }
   R.camera.lookAt(camLook);
-  nearFit(p);
-  seeThruTick();
+  nearFit(p); BENCH.sec && BENCH.mark('camera');
+  seeThruTick(); BENCH.sec && BENCH.mark('see-through');
   const cd = R.camera.position.distanceTo(g.cam.look); R.focusDist = cd; // (render.js V2B experiment, ?v2b=1: the distance its grid is snapped at)
   g.weather?.update(dt);
   const wet = g.world.realm ? 0 : g.world.sky.rain || 0; // rain pulls the haze in
@@ -1736,6 +1745,7 @@ function loop() {
   updateMarkers(dt);
   g.waypoint?.update(dt);
   ambience(dt);
+  BENCH.sec && BENCH.mark('world+sky+markers');
 
   // periodic: discovery, HUD, minimap, autosave
   g.tick = (g.tick || 0) + 1;
@@ -1746,14 +1756,15 @@ function loop() {
   ownDresses(); // (every frame: a dress just bought is hers at once; past the first check this is two lookups)
   if (g.tick % 30 === 0) { ui.setClock(g.world.realm ? null : g.world.sky.hour); if (!g.world.realm) g.map.reveal(p.pos.x, p.pos.z); ui.setTracker(g.quests?.trackerRows?.() || []); }
   saveT += dt; if (saveT > 20) { saveT = 0; autosave(); }
+  BENCH.sec && BENCH.mark('hud+minimap');
 
   g.flashV = Math.max(0, g.flashV - dt * 2.5); g.hurtV = Math.max(0, g.hurtV - dt * 1.7);
   R.post.uniforms.hurt.value = g.hurtV;
   if (g.fadeV < g.fadeTarget) g.fadeV = Math.min(g.fadeTarget, g.fadeV + dt * g.fadeSpeed); else g.fadeV = Math.max(g.fadeTarget, g.fadeV - dt * g.fadeSpeed);
   R.post.uniforms.flash.value = g.flashV; R.post.uniforms.fade.value = g.fadeV;
-  R.render(g.scene);
+  R.render(g.scene); BENCH.sec && BENCH.mark('render');
   if (g.wantThumb) takeThumb(); // v31b: the save slot's picture
-  renderPortrait();
+  renderPortrait(); BENCH.sec && BENCH.mark('portrait');
   perfFrame(lt0);
 }
 
