@@ -112,3 +112,17 @@ Settings > Graphics quality (auto | high | medium | low; auto picks a tier and s
 So HIGH over MEDIUM: more grass round her, 10 % more land, more and more detailed townsfolk and players **with outline
 hulls and sun shadows** (extra draws: each hull and shadow is its own draw), 25 % more particles, MSAA 4 instead of 2
 (GPU only). These are CPU costs (draws, nodes) wherever people stand. Their per-tier cost on the field scene is in 03.
+
+Measured per tier, field scene with 12 animals in view (`GFX=<tier> perf158 herd`, hires=0, one run each, opt166 on;
+noise ±2-4 ms here):
+
+| Tier | main-thread CPU ms/frame | draws (view + shadow) | triangles |
+|---|---|---|---|
+| HIGH | 20.3 | 110 (69 + 41) | 1.14 M |
+| MEDIUM | 21.2 | 114 (73 + 41) | 0.88 M |
+| LOW | 16.8 | 116 (77 + 39) | 0.77 M |
+
+In the open field, HIGH and MEDIUM cost the same CPU within noise. The tier mostly changes grass triangles (a GPU
+cost), and there are no townsfolk or players there for the HIGH-only hulls and shadows. In towns and with other
+players about, HIGH adds draws (folk and avatar hulls and shadows): measure there before assuming the field number holds.
+All later A/B runs in this pass use HIGH (the probe's default).
