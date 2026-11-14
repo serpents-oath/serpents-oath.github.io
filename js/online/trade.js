@@ -374,7 +374,8 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
     if (rt.status !== 'on') { chatLine('sys bad', null, t(CHAT_TEXT.offline)); return; }
     try {
       const m = await rt.rpc('whisper', { p_to_name: T.name, p_text: text, p_tag: 'trade:' + T.id });
-      chatLine('me', maskText(m?.n || g.onlineChar?.name || ''), maskText(m?.text ?? text));
+      const el = chatLine('me', maskText(m?.n || g.onlineChar?.name || ''), maskText(m?.text ?? text));
+      if (el && m?.id) rt.chat?.translate?.track?.(m.id, el, maskText(m.text ?? text));
       rt.chat?.translate?.sent?.(m);
     } catch (e) {
       const code = e?.code || 'UNEXPECTED'; chatLine('sys bad', null, CHAT_TEXT.err[code] ? t(CHAT_TEXT.err[code]) : t(CHAT_TEXT.err.other).replace('{code}', code));

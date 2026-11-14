@@ -46,6 +46,8 @@ import { installMage } from './online/jobs/mage.js'; // BETA ONLINE JOBS phase 7
 import { installJobRogue } from './online/jobs/rogue.js'; // BETA ONLINE JOBS phase 7: the rogue's tiers 2-5, her quests and her set (installed below, online only)
 import { installJobWarrior } from './online/jobs/warrior.js'; import { installWarriorQuests } from './online/jobs/warrior_quests.js'; // BETA ONLINE JOBS phase 7: the warrior's tiers 2-5, its quests and shops (installed below, online only)
 import { installJobArms } from './online/jobarms.js'; // BETA ONLINE JOBS phase 4: the archer's, rogue's and mage's weapons and off hands (installed below, online only)
+import { packOn, installCombatSfx } from './combatsfx.js'; // Roy 11.11: the combat sound pack, only with ?sfx=pack or ?sfxlab=1 (off: nothing changes)
+import { LAB_ON, labQuery, installSfxLab } from './sfxlab.js'; // Roy 11.11: the SFX lab, index.html?sfxlab=1 only
 import { installKneelShot } from './online/kneelshot.js'; // charge65 (Roy 10.11): online, the charged strike is the archer's Kneeling Shot only (installed below, online only)
 import { installJobArcher } from './online/jobs/archer.js'; // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (installed below, online only)
 import { installJobMobility } from './online/jobs/mobility.js'; import { installMobilityQuest } from './online/jobs/mobility_quest.js'; import { installQuestSkills } from './online/questskills.js'; // BETA ONLINE JOBS (Roy 30.10): each job's own move at its tier 2 (installed below, online only)
@@ -1185,6 +1187,7 @@ ui.attachGame(g); // round 33: the preview window draws her rig, the skills wind
 if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Phase E: g.onlineStats, g.statsWin, g.statDamage (never in the campaign)
 if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Phase E: g.onlineProgress, rpc/report_progress (never in the campaign)
 if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); installJobArms(g, { ui }); installJobT1(g, { ui }); installMage(g, { ui }); installJobRogue(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js), the jobs' weapons (jobarms.js); never in the campaign
+if (!isOnline() && LAB_ON) installJobArms(g, { ui }); // Roy 11.11: the SFX lab (?sfxlab=1) shows the bow, dagger and staff in the campaign; never otherwise
 if (isOnline()) installJobArcher(g, { ui }); // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (js/online/jobs/archer.js; after jobt1.js); never in the campaign
 if (isOnline()) installKneelShot(g, { ui }); // charge65: g.chargeGate (only the archer's Kneeling Shot charges online), Atalanta's lesson q_kneel_shot (js/online/kneelshot.js; after the archer's basicHit hooks)
 if (isOnline()) { installJobWarrior(g, { ui }); installWarriorQuests(g, { ui }); } if (isOnline()) import('./online/jobs/masterboss.js').then((m) => m.installMasterBoss(g, { ui })).catch((e) => console.warn('masterboss', e)); // Roy 06.11: the duel with the master at the end of the road to job 4 (online only) // BETA ONLINE JOBS phase 7 (warrior): its skills of tiers 2-5 (jobs/warrior.js), quests, trials and shops (jobs/warrior_quests.js); never in the campaign
@@ -3062,6 +3065,8 @@ async function startGame(sv) {
   try { installCorpses(g); } catch (e) { console.warn('corpse.js', e); } // combat57 (Roy 09.11): monster death animations
   try { installHitReact(g); } catch (e) { console.warn('hitreact.js', e); } // v31b (before the sound director: it defers the hurt voice to it)
   try { installSound(g); } catch (e) { console.warn('sound.js', e); } // round 33 (after g.footstep / g.playerHit / g.hitEnemy exist)
+  if (packOn()) { try { installCombatSfx(g); } catch (e) { console.warn('combatsfx.js', e); } } // Roy 11.11: ?sfx=pack (after the sound director: its hooks are the outer ones)
+  if (LAB_ON) { try { installSfxLab(g, { ui }); } catch (e) { console.warn('sfxlab.js', e); } } // Roy 11.11: ?sfxlab=1
   g.giants = new GiantsQuest(g); // round 19: the giants at war on the road to the Acheron, and the barbecue that stops them
   g.calm = new Calm(g);
   registerFences(g); // after every place, cave and story site is laid out, so the fences keep clear of them
@@ -3103,6 +3108,7 @@ async function startGame(sv) {
 }
 
 // dev helpers: ?play=1 &lang=he &touch=1 &god=1 &nohow=1 &x=..&z=.. &hour=.. &stage=.. &lvl=.. &gear=..
+labQuery(); // Roy 11.11: ?sfxlab=1 fills in its dev start (js/sfxlab.js); without it nothing changes
 const qs = new URLSearchParams(location.search);
 // v31b: the language is the launcher's (i18n.js resolveLang: ?lang=, soShell.lang, 'serpents-oath-lang', ...); it is also kept
 // in 'serpents-oath-lang' and in the old save's lang field (save.js storeLang), where older launchers read it.

@@ -132,16 +132,29 @@ export function installRogueQuests(g, { ui = null, RS } = {}) {
     const cows = [];
     for (let i = 0; i < 2; i++) { const cow = new THREE.Group(); const body = new THREE.Mesh(new THREE.BoxGeometry(.7, .6, 1.3), hide); body.position.y = .75; cow.add(body); const head = new THREE.Mesh(new THREE.BoxGeometry(.4, .4, .45), hide); head.position.set(0, 1, .8); cow.add(head); for (const sx of [-1, 1]) { const h = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, .06), gold); h.position.set(sx * .18, 1.3, .8); h.rotation.z = -sx * .4; cow.add(h); } for (const [x, z] of [[-.22, -.45], [.22, -.45], [-.22, .45], [.22, .45]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(.14, .45, .14), hide); l.position.set(x, .22, z); cow.add(l); } cow.position.set(i ? 1 : -1, 0, i ? -.6 : .5); cow.rotation.y = i * 2.4 + .3; root.add(cow); cows.push(cow); }
     g.scene.add(root);
-    return { root, gate, cows, open: 0 };
+    // the fence blocks walking: one box per rail section, the gate's own until it opens
+    const col = g.world.collide, wall = (a0, a1) => {
+      const x0 = at.x + Math.sin(a0) * 3.2, z0 = at.z + Math.cos(a0) * 3.2, x1 = at.x + Math.sin(a1) * 3.2, z1 = at.z + Math.cos(a1) * 3.2;
+      return col?.add({ type: 'box', x: (x0 + x1) / 2, z: (z0 + z1) / 2, hw: Math.hypot(x1 - x0, z1 - z0) / 2 + .07, hd: .08, rot: Math.atan2(z1 - z0, x1 - x0), fence: true });
+    }, step = Math.PI * 2 / 14, cols = [];
+    for (let i = 1; i < 14; i++) { const c = wall(i * step, (i + 1) * step); if (c) cols.push(c); }
+    const gateCol = wall(0, step);
+    return { root, gate, cows, open: 0, cols, gateCol };
   }
+  const dropPen = (P) => {
+    P.root.removeFromParent();
+    const col = g.world.collide;
+    if (col) { for (const c of P.cols || []) col.remove(c); if (P.gateCol) col.remove(P.gateCol); P.cols = []; P.gateCol = null; }
+  };
   function tickPens(p, dt) {
     const q = BY.q_job_rog_2, st = Qs().act[q.id];
-    if (!st) { for (const P of pens.values()) P.root.removeFromParent(); pens.clear(); return; }
+    if (!st) { for (const P of pens.values()) dropPen(P); pens.clear(); return; }
     q.steps.forEach((s, i) => {
       if (!s.pen) return; const at = Qs().spotFor(q, s); if (!at) return;
       const near = Math.hypot(p.x - at.x, p.z - at.z) < 220;
       let P = pens.get(i); if (!P && near) { P = makePen(at); pens.set(i, P); }
       if (!P) return;
+      if (st.s > i && P.gateCol) { g.world.collide?.remove(P.gateCol); P.gateCol = null; }
       if (st.s > i && P.open < 1) { P.open = Math.min(1, P.open + dt * .8); P.gate.rotation.y = -P.open * 1.6; P.cows.forEach((c, k) => { c.position.z += dt * 1.4 * (k ? -1 : 1) * .3; c.position.x += dt * .8; }); }
     });
   }
