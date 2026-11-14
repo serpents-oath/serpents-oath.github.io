@@ -26,6 +26,7 @@ import { WS, speedRating, critRating } from './weaponstats.js'; // Roy 09.11 (we
 import { weaponCard, GROUP as WC_GROUP, REACH as WC_REACH } from './weaponcard.js'; // Roy 09.11 (weapon looks): the item card's type line, style title, flavour and off-hand rule
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
+import { PVSTILL, campaignStill, campaignStillReset } from './pvstill.js';
 import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: the quantity stepper of the shops (buy and sell)
 import { FLOAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4; dmg155 (Roy 13.11): the floating numbers x1.15 again (1.61)
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
@@ -3522,6 +3523,7 @@ export function createUI(root) {
   }
   ui.previewOpen = () => pv.open;
   ui.previewFrame = () => pvR?.frameNdc() || null; // (tests: where her bounds fall in the preview canvas, NDC)
+  ui.previewState = () => pvR?.state || null; // (pose170 tests: the view's turn and zoom)
   // the drawer opening takes her in (in place of its .pvslot), closing lets her go
   function pvShow(on) {
     pv.open = !!on && !!inv && pv.side;
@@ -3530,7 +3532,7 @@ export function createUI(root) {
       const slot = $('.pvslot', inv.el);
       if (slot) { slot.replaceWith(pvEl); if (!pv.opening) setTimeout(() => inv && ui.refreshInventory(), 0); }
       pvT = 0; pvEl.classList.remove('away');
-      pdRender(); pvFit(); pvR?.refit(); pvStill?.stillReset?.();
+      pdRender(); pvFit(); pvR?.refit(); pvStill?.stillReset?.(); campaignStillReset();
     } else if (pvEl && !inv) pvEl.remove();
   }
   // the figure's side panel beside the drawer: its toggle and whether it is open are remembered (campaign and online apart)
@@ -3553,7 +3555,7 @@ export function createUI(root) {
   function pvFit() {
     if (!pv.open || !pvR || !pvEl) return;
     const v = $('.pvview', pvEl), w = v?.clientWidth || 0, hh = v?.clientHeight || 0;
-    if (w > 40 && hh > 40 && pvR.setSize([w, hh])) pvStill?.stillReset?.();
+    if (w > 40 && hh > 40 && pvR.setSize([w, hh])) { pvStill?.stillReset?.(); campaignStillReset(); }
   }
   function sidePlace() {
     if (!inv) return;
@@ -3581,6 +3583,8 @@ export function createUI(root) {
       if (!pvStill) { pvStill = import('./online/stillpic.js').then((m) => { pvStill = m; }).catch((e) => console.warn('still', e)); return; }
       if (pvStill.then) return;
       const t0 = performance.now(); if (!pvStill.stillFrame(pvR, g, gk)) return; perfAdd('pv', t0);
+    } else if (PVSTILL.on) { // pose170 (Roy 14.11: "in the INVENTORY PREVIEW she also stands very strangely"): a figure of her own, standing at ease (pvstill.js)
+      const t0 = performance.now(); if (!campaignStill(pvR, g, gk)) return; perfAdd('pv', t0);
     } else {
       if (gk !== pvGearK) { pvGearK = gk; pvR.refit(); }
       const t0 = performance.now(); pvR.render(g.scene, g.player?.rig, dt); perfAdd('pv', t0);
