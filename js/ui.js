@@ -4203,7 +4203,7 @@ export function createUI(root) {
       ui.shopTip.hide();
       offersEl.innerHTML = `${S.offers.length ? S.offers.map((f) => `<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}" data-k="${esc(f.key)}">
           <span class="bigic r-${rar(f.rarity)}"><span class="tic" ${iconAttr(f.icon, f.id, fbIcon(f))}></span></span>
-          <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note">${tx(f.note)}</small>` : ''}${f.unfit ? `<small class="note unfit">${ico('warn', 1)}<span>${tx(f.unfit)}</span></small>` : ''}</span>
+          <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note${f.lowLv ? ' lowlv' : ''}">${tx(f.note)}</small>` : ''}${f.unfit ? `<small class="note unfit">${ico('warn', 1)}<span>${tx(f.unfit)}</span></small>` : ''}</span>
           <span class="obuy"><span class="price">${price(f.price)}</span>
             ${f.qmax > 1 ? `${qtyHtml({ esc, t }, { n: qOf(f), max: f.qmax })}<span class="qtot" aria-live="polite">${qTotal(f)}</span>` : ''}
             <button type="button" class="slab buy" data-k="${esc(f.key)}" ${f.can ? '' : 'disabled'}>${f.owned ? (f.can ? tx({ he: 'לקנות עוד', en: 'Buy another' }) : tx({ he: 'כבר שלך', en: 'Owned' })) : tx({ he: 'לקנות', en: 'Buy' })}</button></span></li>`).join('')

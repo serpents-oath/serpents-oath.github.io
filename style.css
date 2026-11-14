@@ -3424,6 +3424,15 @@ html:not([lang="he"]) .qov h2 { font-weight: 700; }
 .tags .rar { color: #fff8e6; background: var(--rci); box-shadow: none; }
 .tags span.minlv { color: var(--ally-hi); background: rgba(86, 192, 81, .12); box-shadow: inset 0 0 0 1px rgba(147, 227, 131, .4); }
 .tags span.minlv.low { color: #fff2e8; background: #a8302a; box-shadow: none; }
+/* shop174 (Roy 14.11: "the LEVEL of ITEMS a little more emphasised"): the item's level, a touch bolder and brighter wherever it
+   shows (shop rows, the hover card, the sale list); red when hers is lower, as before */
+.tags span.minlv { font-weight: 700; box-shadow: inset 0 0 0 1px rgba(147, 227, 131, .7), 0 0 6px rgba(120, 220, 100, .25); }
+.tags span.minlv.low { font-weight: 700; box-shadow: 0 0 6px rgba(255, 90, 70, .35); }
+#itemtip .tt-lv { padding: 0 5px; border-radius: 4px; font-weight: 700; color: #c9f0a8; background: rgba(86, 192, 81, .14); box-shadow: inset 0 0 0 1px rgba(147, 227, 131, .5); }
+#itemtip .tt-lv.low { font-weight: 700; color: #fff2e8; background: #a8302a; box-shadow: none; }
+/* shop174 (Roy 14.11: everything is sold): a piece above her level, its "Requires level N" line, bold on a red ring */
+.offer .otx small.note.lowlv { font-weight: 700; color: var(--gw-red-hi, #ff9c88); background: rgba(168, 48, 42, .22); box-shadow: inset 0 0 0 1px rgba(232, 96, 79, .7); }
+.sprow .otx small b.ilv { font-weight: 700; color: var(--gw-text-hi, #fff1c4); }
 
 /* ---- the world map (ui.openMap): the plate round it, the gold title, the legend a box inside; the map itself unchanged ---- */
 .mapframe.parch { color: var(--gw-text); background: var(--gw-plate); border: 0; border-radius: var(--gw-rad); box-shadow: var(--gw-win); image-rendering: auto; }

@@ -15,7 +15,7 @@
 //   weaponsmiths  keep the warrior's weapons, and now and then one job weapon on the rack (one at most a day)
 //   townLevel     the halls' shops follow her level to 300 (the towns' stop at 100, as before)
 import { L } from '../text.js';
-import { Shops } from '../shops.js';
+import { Shops, markLevelReq } from '../shops.js';
 import { SKILLS, ITEMS, GEAR, WEAPONS, iconFor, itemLevel } from '../weapons.js';
 import { drachmaPrice } from '../drops.js';
 import { gradeIndex } from '../progress.js';
@@ -52,15 +52,17 @@ export function installJobShops(g) {
     const H = this.g.hero;
     if (npc?.role === 'job_trainer' || npc?.role === 'job_outfitter') {
       const out = npc.role === 'job_trainer' ? trainer(this.g, npc) : outfitter(this, npc);
-      const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level;
+      // shop174 (Roy 14.11: "everything can be bought"): a weapon or an off hand above her level is sold too, marked (shops.js
+      // markLevelReq); a skill still waits for its level; a skill she knows is not listed
+      const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (o.kind !== 'skill');
       for (const o of out) if (o.can !== false) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o);
-      return decorate(this.g, out);
+      return decorate(this.g, markLevelReq(H, out).filter((o) => !(o.kind === 'skill' && o.owned)));
     }
     let out = stock0.call(this, npc);
     // Roy 05.11 (A): online has no shared skill path: a town's priest and the travelling trader teach no skill that belongs to no
     // job (the Path of Ascent, the campaign's temple book, Pegasus' Bound); the priest's job skills (the economy's 8) stay
     out = out.filter((o) => !(o.kind === 'skill' && !JOB_SKILLS[o.id]));
-    if (npc?.role === 'priest') { out = out.filter((o) => !(o.kind === 'skill' && JOB_SKILLS[o.id])); out.unshift(...priestOffers(this.g, npc)); } // 16.4: the jobs' skills are the halls' (but the economy's 8: priestOffers)
+    if (npc?.role === 'priest') { out = out.filter((o) => !(o.kind === 'skill' && JOB_SKILLS[o.id])); out.unshift(...priestOffers(this.g, npc).filter((o) => !o.owned)); } // (shop174: a skill she knows is not listed) // 16.4: the jobs' skills are the halls' (but the economy's 8: priestOffers)
     else if (npc?.role === 'armourer') out = out.filter((o) => !(o.kind === 'gear' && JOB_OF_CAT[catOf(o.id)]));
     else if (npc?.role === 'weaponsmith') { let n = 0; out = out.filter((o) => { const w = o.kind === 'weapon' && WEAPONS[o.id]; if (!w || !STYLE_JOB[w.style]) return true; return n++ < 1; }); }
     return decorate(this.g, out);
