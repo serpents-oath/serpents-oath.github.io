@@ -85,7 +85,7 @@ import { Weather } from './weather.js';
 import { createShopDock } from './shopdock.js';
 import { Shops, coinIncome } from './shops.js';
 import { SHOP_ROLES } from './poi.js';
-import { GoalMark, HeadMarks, TalkDots, MARKCAM, markBoost } from './marks.js';
+import { GoalMark, HeadMarks, TalkDots, MARKCAM, markBoost, markers as oneMark } from './marks.js'; // (oneMark: one mark per spot, marks.js markers)
 import { npcBump } from './npcbump.js'; // Roy 12.11 (npc132): no walking through villagers and quest folk
 import { Fusion } from './fusion.js';
 import { registerSites, Story } from './story.js';
@@ -224,9 +224,9 @@ g.slashFx = (p, i = 0) => {
   const look = swingLook(p.W); // round 30: the weapon's own swing (a legendary's glows and throws motes)
   // round 33 (stage 9): a pair's blow names the blade that strikes (models.js 'cross' and 'flurry' alternate right, left;
   // the finisher and the charged strike bring both down), so the trail rides that blade (fx.js trail)
-  const hand = !p.rig?.weaponL || !M ? null : p.charged ? 'B' : M.move === 'cross' || M.move === 'flurry' ? (i % 2 ? 'L' : 'R') : 'B';
+  const hand = !p.rig?.weaponL || !M ? null : p.charged ? 'B' : M.hand || (M.move === 'cross' || M.move === 'flurry' ? (i % 2 ? 'L' : 'R') : 'B'); // (M.hand: a loop blow names its blade)
   if ((x.arc || 0) >= Math.PI) { for (let k = 0; k < 3; k++) g.cfx?.slash(at, p.facing + k * 2.09, 1, span, look, hand); return; }
-  g.cfx?.slash(at, p.facing, p.charged || (M && p.combo === st.combos - 1) ? 2 : M?.fx ?? (M && M.h.length > 1 ? i : M ? p.combo : i) % 2, span, look, hand); // fx: the sweep's side when a move sets it (models.js KEYS)
+  g.cfx?.slash(at, p.facing, p.charged ? 2 : M?.fx ?? (M && M.h.length > 1 ? i : M ? p.combo : i) % 2, span, look, hand); // fx: the sweep's side when a move sets it (models.js KEYS)
   if (p.charged) g.cfx?.slash(new THREE.Vector3(p.pos.x, p.pos.y + .25, p.pos.z), p.facing + .3, 2, span, look, hand);
 };
 g.impactFx = (pos, colors, heavy) => {
@@ -309,7 +309,7 @@ g.playerHit = (p, combo, h, ev) => {
   const [, mul, x] = h || st.steps[combo]?.h[0] || st.steps[0].h[0]; // horseback swings pass no blow: the first one
   const cm = p.charged ? p.chargeMul || 1 : 1; // a charged strike reaches further and hits much harder
   const range = reach + (x.reach || 0) + (cm > 1 ? 1.4 : 0), arc = Math.min(Math.PI, (x.arc ?? st.arc) * (cm > 1 ? 1.35 : 1)), heavy = !!x.heavy || cm > 1;
-  const fin = cm > 1 || (h && combo === st.combos - 1);
+  const fin = cm > 1;
   let any = false; g.feelCrit = false;
   const extra = { knock: x.knock, stagger: x.stagger, snd: x.snd, fin, fam: ev?.fam || null, hand: ev?.hand || null, hitEv: ev?.id ?? null };
   if (ev) { // combat93: the swept contacts of this step (combatSweep), already validated (reach, sight, elevation, once each)
@@ -394,8 +394,9 @@ g.combatSweep = (p, M, t0, t1) => {
     _ledger.prune(p.atkInst - 4);
     const pose = M.pose ?? p.combo;
     C = p._cw = { inst: p.atkInst, wins: M.h.map((h, i) => {
-      const [a, b] = windowOf(M, i), dir = sweepOf(st.anim || W.style, cm > 1 ? null : M.move, pose, h[0]);
+      const [a, b] = windowOf(M, i), dir = sweepOf(st.anim || W.style, cm > 1 ? null : M.move, pose, h[0], p.rig?.geo || null, cm > 1 ? null : p.atkVar || null);
       const prof = collisionOf(M, i, st, dir, { reach: (W.reach || 2.3) + ((h[2] || {}).reach || 0) + (cm > 1 ? 1.4 : 0), charged: cm > 1 });
+      if (p.closeBash && prof.shape === 'ranged') Object.assign(prof, { shape: 'bash', r1: REACH.bash, w: REACH.bashW, arc: 1 }); // (a ranged weapon's blow at close quarters: a bash)
       if (W.stance === 'mastery' && prof.arc) prof.arc *= MASTERY_ARC; // (spec 9.2: 2H + shield, shorter arcs)
       const GA = W.geo && GEO[W.geo]; // combat93 (spec 11): the dagger's archetype: a claw rakes wide, a punch dagger thrusts straight
       if (GA && prof.shape === 'arc' && prof.arc < Math.PI - 1e-3) { if (GA.thrust) Object.assign(prof, { shape: 'thrust', w: REACH.thrustW, arc: .55 }); else prof.arc = Math.min(Math.PI - .01, prof.arc * GA.arc); }
@@ -445,6 +446,7 @@ g.handDamageK = (p, hand) => {
 function handOf(p, M, i) {
   if (!p.rig?.weaponL && !g.hero?.offWeapon?.()) return 'R';
   if (p.charged) return 'B';
+  if (M.hand) return M.hand;
   if (M.move === 'cross' || M.move === 'flurry') return i % 2 ? 'L' : 'R';
   return M.h.length > 1 ? (i % 2 ? 'L' : 'R') : 'B';
 }
@@ -970,7 +972,7 @@ function updateMarkers(dt) {
   const boost = show && markBoost(g); // the starting island up to level 3 (Roy 06.11, marks.js)
   markers.goal.update(g.scene, goalOn ? tgt : null, goalOn ? g.world.ground(tgt.x, tgt.z) : 0, T0, dt, yaw, boost);
   markers.heads.begin(); markers.dots.begin(); markers.trades.begin();
-  if (who) { who.getWorldPosition(whoV); const e = who.matrixWorld.elements; if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90) markers.heads.put(g.scene, '?', whoV.x, overRoof(who, whoV.x, whoV.z, whoV.y + 2.35), whoV.z, T0, yaw, 0, 0, Math.atan2(e[8], e[10]), { boost, gy: g.world.ground(whoV.x, whoV.z) }); }
+  if (who) { who.getWorldPosition(whoV); const e = who.matrixWorld.elements; if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90 && oneMark.ask(null, whoV.x, whoV.z, '?', 1, T0)) markers.heads.put(g.scene, '?', whoV.x, overRoof(who, whoV.x, whoV.z, whoV.y + 2.35), whoV.z, T0, yaw, 0, 0, Math.atan2(e[8], e[10]), { boost, gy: g.world.ground(whoV.x, whoV.z) }); }
   const story = (it) => it.kind === 'story' || it.kind === 'quest';
   const close = show ? g.interactables.filter((it) => !it.hidden && (!it.cond || it.cond()) && it.kind !== 'quiet' && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < (story(it) ? 60 : 26)) : [];
   for (const it of close) {
@@ -982,9 +984,9 @@ function updateMarkers(dt) {
       let face = null, person = !!it.person;
       for (const n of Object.values(g.npcs)) if (n.rig && (n.pos === it.pos || Math.hypot(n.pos.x - it.pos.x, n.pos.z - it.pos.z) < 1.2)) { face = n.pos === it.pos ? n.rig.root.rotation.y : null; person = true; break; }
       const kind = it.sign || (person ? '?' : 'arrow');
-      if (kind !== 'lock') markers.heads.put(g.scene, kind, it.pos.x, y - .05, it.pos.z, T0, yaw, 0, it.pos.x, face, { boost, gy: kind === 'arrow' ? null : g.world.ground(it.pos.x, it.pos.z) });
+      if (kind !== 'lock' && (kind === 'arrow' || oneMark.ask(it.pos, it.pos.x, it.pos.z, kind, 2, T0))) markers.heads.put(g.scene, kind, it.pos.x, y - .05, it.pos.z, T0, yaw, 0, it.pos.x, face, { boost, gy: kind === 'arrow' ? null : g.world.ground(it.pos.x, it.pos.z) });
     }
-    else markers.dots.put(g.scene, it.pos.x, y, it.pos.z);
+    else if (oneMark.ask(it.pos, it.pos.x, it.pos.z, 'dot', 4, T0)) markers.dots.put(g.scene, it.pos.x, y, it.pos.z);
   }
   // everyone else she can talk to wears the still gold diamond; the town trades too (round 33, Roy), in the place of their
   // old floating badge (poi.js sets badgeOn; the stall sign keeps the trade's icon), drawn over awnings and roofs as the
@@ -992,11 +994,11 @@ function updateMarkers(dt) {
   if (show) {
     const folk = [];
     for (const v of g.villagers.values()) {
-      if (v.tutSign || v.questSign && !(v.badge && v.questSign === 'wait')) continue; // quests.js draws the "!" / "?" sign over this one (a trade's grey '?' floats above her diamond)
+      if (v.tutSign || v.questSign) continue; // quests.js draws the "!" / "?" sign over this one (one mark per spot)
       if (v.badge) {
         if (!v.badgeOn) continue;
-        if (v.inside) markers.trades.put(g.scene, v.badge.position.x, v.badge.position.y, v.badge.position.z);
-        else if (!v.hidden && v.rig.root.visible) markers.trades.put(g.scene, v.pos.x, overRoof(v, v.pos.x, v.pos.z, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1)), v.pos.z);
+        if (v.inside) { if (oneMark.ask(v.pos, v.badge.position.x, v.badge.position.z, 'dot', 3, T0)) markers.trades.put(g.scene, v.badge.position.x, v.badge.position.y, v.badge.position.z); }
+        else if (!v.hidden && v.rig.root.visible && oneMark.ask(v.pos, v.pos.x, v.pos.z, 'dot', 3, T0)) markers.trades.put(g.scene, v.pos.x, overRoof(v, v.pos.x, v.pos.z, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1)), v.pos.z);
         continue;
       }
       if (v.hidden || !v.rig.root.visible) continue;
@@ -1004,7 +1006,7 @@ function updateMarkers(dt) {
       if (d < (SHOP_ROLES.has(v.role) ? 30 : 16)) folk.push([SHOP_ROLES.has(v.role) ? 0 : 1, d, v]);
     }
     folk.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    for (const [, , v] of folk) markers.dots.put(g.scene, v.pos.x, overRoof(v, v.pos.x, v.pos.z, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1)), v.pos.z, .8);
+    for (const [, , v] of folk) if (oneMark.ask(v.pos, v.pos.x, v.pos.z, 'dot', 5, T0)) markers.dots.put(g.scene, v.pos.x, overRoof(v, v.pos.x, v.pos.z, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1)), v.pos.z, .8);
   }
   markers.heads.end(); markers.dots.end(); markers.trades.end();
   // the on-screen guide leads only the very first objective (g.flags.guide unset). Once that is reached (guide 1) it shows
@@ -1277,7 +1279,7 @@ g.onPlayerDeath = async () => {
     if (!g.storyFight) {
       for (const e of g.enemies) if (!e.story && !g.world.realm?.keepFoes) e.dispose(); // (a party dungeon keeps its monsters: the others still fight them, online/dungeons/realm.js)
       g.enemies = g.enemies.filter((e) => !e.dead);
-      const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : g.confine?.haven?.() || g.startIsle?.haven?.(p.pos) || nearestHaven(p.pos); // (a fall in the tutorial wakes her inside its bounds)
+      const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : g.confine?.haven?.() || g.startIsle?.haven?.(p.pos) || g.masterHaven?.(p.pos) || nearestHaven(p.pos); // (a fall in the tutorial wakes her inside its bounds)
       await teleport(c.x, c.z);
       if (!g.world.realm) { g.world.resolve?.(p.pos, p.radius || .4); p.snapGround(); snapCam(); autosave(); } // (out of any house wall at the town's heart)
     }
@@ -1499,7 +1501,6 @@ function pushPairs(actors, fn) {
   }
 }
 
-let mapT = 0; // nopause: the open map's arrow is moved five times a second
 const capSt = { last: 0 };
 function loop() {
   requestAnimationFrame(loop);
@@ -1531,7 +1532,6 @@ function loop() {
   // Only g.paused stops the world: the campaign's settings window (Esc / P, main.js togglePause) and the tests' hand-stepping.
   if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); perfFrame(lt0); return; } // (the settings drop a wind-up)
   if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
-  if (ui.mapOpen && g.player && (mapT += dt) > .2) { mapT = 0; const P = g.player; ui.mapPlayer?.({ x: P.pos.x, z: P.pos.z, facing: P.facing, angle: P.facing }); } // her arrow follows her on the open map
   { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)
   if (slowT > 0) { slowT -= dt; dt *= .22; } // the level-up beat (see giveExp)
   if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)
@@ -1559,7 +1559,7 @@ function loop() {
         sprint: held('sprint') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
       // aim78 (Roy 10.11: "wherever the mouse is, the character looks there"): Mouse and keyboard only, the cursor on the game
       // (not over a window or the HUD): standing she turns to it (entities.js Player); the controller, Keyboard only and touch have none
-      ctl.look = ctl.aim && mouseScheme() && input.mouseIn !== false && !overUI(input.mx, input.my) ? ctl.aim : null;
+      ctl.look = ctl.aim && mouseScheme() && input.mouseIn !== false && (ui.mapOpen ? ui.mapLook?.(input.mx, input.my) : !overUI(input.mx, input.my)) ? ctl.aim : null; // (the open map: she looks at the cursor where the map lets her, ui.mapLook)
       // Roy 04.11 ("you can't click them"): the person under the mouse (hover.js, the speech-bubble cursor) is the one a click
       // in town, or [E], talks to when she is within their reach, even with someone else a step nearer
       // (Roy 06.11: a left click talks whatever the left button is bound to: then what the button holds does not fire)
@@ -1581,8 +1581,12 @@ function loop() {
       }
       if (click) { ui.prompt(null); shown.onUse?.(shown); }
       const vehPrompt = !shown ? g.vehicles.prompt() : null;
-      const label = shown ? shown.label : vehPrompt?.label;
-      ui.prompt(label ? (input.touch || !keys.keyOf('interact') ? '' : `[${actionKey('interact')}] `) + t(typeof label === 'function' ? label() : label) : null);
+      let label = shown ? shown.label : vehPrompt?.label;
+      if (typeof label === 'function') label = label();
+      // a door (it.door: true, or the place's name, or a function giving it): "[T] to enter" and the name beside it
+      const door = shown?.door && label && !label.locked ? (typeof shown.door === 'function' ? shown.door() : shown.door) : null;
+      const key = input.touch || !keys.keyOf('interact') ? '' : `[${actionKey('interact')}] `;
+      ui.prompt(label ? key + t(door ? (key ? TX.toEnter : TX.enterDoor) : label) : null, door && door !== true ? t(door) : '');
       if (touchUI) touchUI.use.classList.toggle('hidden', !label);
       if (consume('interact')) {
         if (shown) { ui.prompt(null); shown.onUse?.(shown); }
@@ -1590,11 +1594,13 @@ function loop() {
       }
     } else { ui.prompt(null); if (touchUI) touchUI.use.classList.add('hidden'); }
     g.clickMove?.frame(dt, ctl); // Mouse movement mode: a followed destination steers ctl.move (clickmove.js); WASD mode: nothing
+    if (g.pqInvert && ctl?.move) { ctl.move.x = -ctl.move.x; ctl.move.y = -ctl.move.y; } // a party quest's reversed controls (online/dungeons)
     ui.setCutscene(g.cutscene); // the bottom dock (stats + skills) clears the screen for scenes
     if (touchUI) { touchUI.el.classList.toggle('cut', !!g.cutscene); if (g.cutscene) input.stick.x = input.stick.y = 0; }
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
     else { p.update(dt, ctl); unstick(dt, ctl); g.confine?.(p); } // g.confine: the tutorial's bounds (online/tutorial.js)
     (aimMark ||= createAimMark(g, g.scene)).update(dt); // the aim mark on the ground (mouseaim.js)
+    if (ui.mapOpen) ui.mapPlayer?.({ x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing }); // her arrow follows her on the open map, every frame
     g.deathFx?.update(dt); // v31b: after her own update (it sinks her body into the grave)
   }
   for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
@@ -2315,35 +2321,68 @@ function faceTalk(dt) {
 }
 
 // ---------------- speaker portrait ----------------
-let portraitRig = null;
-function setPortraitRig(rig) {
-  if (portraitRig === rig) return;
-  if (portraitRig) portraitRig.root.traverse((o) => o.layers.disable(1));
-  portraitRig = rig;
-  if (rig) rig.root.traverse((o) => o.layers.enable(1));
-}
+// The portrait is shot again only when the speaker changes or every PORTRAIT_EVERY s; a shot that came out empty (the rig not
+// drawn yet: portraitBlank reads a few pixels back) is taken again, up to 20 frames.
+const PORTRAIT_EVERY = 1.5;
 const pv = new THREE.Vector3(), pq = new THREE.Quaternion(), pdir = new THREE.Vector3(), pscale = new THREE.Vector3();
 let portraitKey = null;
-function renderPortrait() {
-  const open = !ui.dialog.classList.contains('hidden') && ui.speaker;
-  const rig = open ? speakerRig(ui.speaker) : null;
-  setPortraitRig(rig);
-  ui.showPortrait(!!rig, ui.speakerColor);
-  if (!rig || !g.scene) return;
+let shotRig = null, shotWho = null, shotT = -9, shotRetry = 0;
+const shotPx = new Uint8Array(4);
+ui.portraitShots = 0;
+g.portraitCam = RP.camera;
+function portraitBlank() {
+  try {
+    const gl = RP.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    for (const [x, y] of [[.5, .5], [.5, .35], [.4, .6], [.6, .6], [.5, .75], [.35, .45], [.65, .45]]) {
+      gl.readPixels(Math.floor(w * x), Math.floor(h * y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, shotPx);
+      if (shotPx[3] > 0) return false;
+    }
+    return true;
+  } catch { return false; }
+}
+// one shot of rig: on the portrait layer, eyes open and mouth at rest (put back after), the camera before the face
+function shootPortrait(rig) {
   if (!portraitKey) { portraitKey = new THREE.DirectionalLight('#fff1dc', 1.3); portraitKey.layers.set(1); g.scene.add(portraitKey, portraitKey.target); }
-  const anchor = rig.head || rig.root;
+  const root = rig.root, head = rig.hHead || rig.head, undo = [];
+  const set = (o, k, v) => { const was = o[k]; if (was !== v) { o[k] = v; undo.push(() => { o[k] = was; }); } };
+  root.traverse((o) => { if (!o.layers.isEnabled(1)) { o.layers.enable(1); undo.push(() => o.layers.disable(1)); } });
+  if (rig.eyes) for (const e of rig.eyes) set(e.scale, 'y', 1);
+  if (rig.mouth && rig.mouthH != null) set(rig.mouth.scale, 'y', rig.mouthH);
+  if (rig.hdLips) for (const l of rig.hdLips) set(l.scale, 'y', 1);
+  const px = rig.hd?.px;
+  if (px) {
+    for (const [open, shut] of px.lids) { set(open, 'visible', true); set(shut, 'visible', false); }
+    set(px.mouth[0], 'visible', true); set(px.mouth[1], 'visible', false);
+    for (const m of px.mouth) set(m.scale, 'y', 1);
+  }
+  if (rig.head && rig.mouth && rig.armL) { set(rig.head.rotation, 'x', 0); set(rig.head.rotation, 'y', 0); }
+  const rb = root.userData.rb; set(root.userData, 'rbPause', true); if (rb) set(rb, 'culled', false);
+  root.updateMatrixWorld(true);
+  const anchor = head || root;
   anchor.getWorldPosition(pv); anchor.getWorldScale(pscale);
-  const sc = rig.head ? pscale.y : .75;
-  pv.y += (rig.head ? .2 : .4) * sc;
-  rig.root.getWorldQuaternion(pq);
+  const sc = head ? pscale.y : .75;
+  pv.y += (head ? .2 : .4) * sc;
+  root.getWorldQuaternion(pq);
   pdir.set(-.45, .1, 1).normalize().applyQuaternion(pq);
   RP.camera.position.copy(pv).addScaledVector(pdir, 7 * sc);
   RP.camera.lookAt(pv.x, pv.y - .06 * sc, pv.z);
   portraitKey.position.copy(RP.camera.position).add(pdir.set(-2, 3, 0).applyQuaternion(pq)); portraitKey.target.position.copy(pv);
   const bg = g.scene.background; g.scene.background = null;
   const fog = g.scene.fog; g.scene.fog = null;
-  RP.render(g.scene);
-  g.scene.background = bg; g.scene.fog = fog;
+  try { RP.render(g.scene); }
+  finally { g.scene.background = bg; g.scene.fog = fog; for (let i = undo.length - 1; i >= 0; i--) undo[i](); root.updateMatrixWorld(true); }
+  ui.portraitShots++;
+}
+function renderPortrait() {
+  const rig = !ui.dialog.classList.contains('hidden') && ui.speaker ? speakerRig(ui.speaker) : null;
+  ui.showPortrait(!!rig, ui.speakerColor);
+  if (!rig || !g.scene) return;
+  const now = g.time || 0, same = shotRig === rig && shotWho === ui.speaker && now - shotT < PORTRAIT_EVERY;
+  shotT = now;
+  if (same && !shotRetry) return;
+  if (!same) { shotRig = rig; shotWho = ui.speaker; shotRetry = 20; }
+  shootPortrait(rig);
+  shotRetry = portraitBlank() ? shotRetry - 1 : 0;
 }
 
 // ---------------- map and satchel ----------------
@@ -2370,7 +2409,7 @@ async function fastTravel(wp) {
 }
 g.fastTravel = fastTravel;
 g.invData = () => invData(); // (BETA ONLINE JOBS: jobs.js refreshes the open satchel)
-g.openInv = (tab) => openInv(tab); g.closeInv = () => closeInv(); // (BETA ONLINE trade: the satchel opens beside the trade window, trade.js)
+g.openInv = (tab, o) => openInv(tab, o); g.closeInv = () => closeInv(); // (BETA ONLINE trade: the satchel opens beside the trade window, trade.js)
 function invData() {
   const H = g.hero;
   return {
@@ -2411,7 +2450,7 @@ function openSkillsWin() {
   });
 }
 ui.onOpenSkills = openSkillsWin;
-function openInv(tab) { ui.openInventory(invOpts(tab)); }
+function openInv(tab, o) { ui.openInventory({ ...invOpts(tab), ...o }); } // (o: the caller's own options, the shop dock's)
 function invOpts(tab) {
   const H = g.hero;
   return {
