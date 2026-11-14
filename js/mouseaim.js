@@ -22,6 +22,7 @@ import { pref } from './prefs.js';
 import { keys, skillSlotOf } from './keys.js';
 import { SKILLS } from './weapons.js';
 import { CAT } from './skillcat.js';
+import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
 const FOE_PAD = 1.1; // m: a monster this close to the point (beyond its own body) counts as under the cursor
@@ -50,13 +51,13 @@ const liveFoe = (e) => e && !e.dead && e.state !== 'spawn' && !e.noAim && !e.hid
 
 // the monster under the cursor: hover.js's pick when it holds one, else the nearest to the point
 export function foeAt(g, pt, reach) {
-  const p = g.player.pos, inReach = (e) => Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= reach + (e.radius || .5);
+  const p = g.player.pos, inReach = (e) => Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= reach + hitR(e);
   const hv = g.hover;
   if (hv?.state === 'foe' && liveFoe(hv.who) && inReach(hv.who)) return hv.who;
   let best = null, bd = Infinity;
   for (const e of [...(g.enemies || []), ...(g.dummies || [])]) { // (the training dummies too, jobplaces.js)
     if (!liveFoe(e) || e.peaceful || !inReach(e)) continue;
-    const d = Math.hypot(e.pos.x - pt.x, e.pos.z - pt.z) - (e.radius || .5);
+    const d = Math.hypot(e.pos.x - pt.x, e.pos.z - pt.z) - hitR(e);
     if (d < FOE_PAD && d < bd) { bd = d; best = e; }
   }
   return best;

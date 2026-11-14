@@ -34,6 +34,7 @@ import { bless } from './skillbook.js';
 import { Kit } from './skillkit.js';
 import { dmgMulOf } from './skillrules.js';
 import { AoeLedger } from './combatcore.js';
+import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const L = (he, en) => ({ he, en });
 export const MAX_CASTS = 24;
@@ -107,7 +108,7 @@ export class Cast {
   // where a ground-targeted skill lands: the foe she aimed at when it is in range and in sight, else straight ahead
   aimPoint(range = this.e.range || 8) {
     const t = this.tgt, o = this.origin;
-    if (alive(t) && flat(o, t.pos) <= range + (t.radius || .5) && losClear(this.g, o, t.pos)) return { x: t.pos.x, y: t.pos.y, z: t.pos.z };
+    if (alive(t) && flat(o, t.pos) <= range + hitR(t) && losClear(this.g, o, t.pos)) return { x: t.pos.x, y: t.pos.y, z: t.pos.z };
     let d = Math.min(range, 6), dx = Math.sin(o.f), dz = Math.cos(o.f);
     const A = this.aim; // aimed with the mouse: toward the cursor's point, as far as it is (never past the range)
     if (A) { const ax = A.x - o.x, az = A.z - o.z, ad = Math.hypot(ax, az); if (ad > .05) { dx = ax / ad; dz = az / ad; d = Math.min(range, ad); } else d = 0; }
@@ -194,7 +195,7 @@ export class SkillCore {
     const g = this.g, out = [];
     for (const e of g.enemies || []) {
       if (!alive(e) || e.peaceful || sh.not?.has(e)) continue;
-      const er = e.radius || .5, dx = e.pos.x - sh.x, dz = e.pos.z - sh.z, d = Math.hypot(dx, dz);
+      const er = hitR(e), dx = e.pos.x - sh.x, dz = e.pos.z - sh.z, d = Math.hypot(dx, dz);
       let inside = false, key = d;
       if (sh.kind === 'circle') inside = d < (sh.r || 1) + er;
       else if (sh.kind === 'cone') inside = d < (sh.r || 3) + er && (d < 1 || angDiff(Math.atan2(dx, dz), sh.f) < (sh.arc || 1.2) / 2);

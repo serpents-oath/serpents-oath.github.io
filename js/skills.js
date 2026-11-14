@@ -26,6 +26,7 @@ import { POSE_VAR } from './posevar.js'; // (Roy 30.10: each skill its own way o
 import { skillClass, castGap, levelLocked, lockLvlText, attackInterval, gcdExempt } from './skillrules.js'; // (Roy 05.11)
 import { STYLE } from './entities.js';
 import { paceOf, ATK_SLOW } from './catalog.js';
+import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 // round 33 (Roy's spec §18): every skill works with every weapon. The one adaptation layer (skilltree.js WEAPON_ADAPT) runs here,
 // once: a skill's old weapon requirement becomes an affinity, and the weapon in hand decides pose, reach, trail and icon.
 adaptAllSkills();
@@ -89,14 +90,14 @@ const flatDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const fwd = (p) => [Math.sin(p.facing), Math.cos(p.facing)];
 function foes(g, x, z, r) {
   const out = [];
-  for (const e of g.enemies || []) if (alive(e) && Math.hypot(e.pos.x - x, e.pos.z - z) < r + (e.radius || .5)) out.push(e);
+  for (const e of g.enemies || []) if (alive(e) && Math.hypot(e.pos.x - x, e.pos.z - z) < r + hitR(e)) out.push(e);
   return out;
 }
 function angleOff(p, e) {
   let d = Math.abs(Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z) - p.facing) % (PI * 2);
   return d > PI ? PI * 2 - d : d;
 }
-const inCone = (p, e, range, half) => flatDist(p.pos, e.pos) < range + (e.radius || .5) && (angleOff(p, e) < half || flatDist(p.pos, e.pos) < 1);
+const inCone = (p, e, range, half) => flatDist(p.pos, e.pos) < range + hitR(e) && (angleOff(p, e) < half || flatDist(p.pos, e.pos) < 1);
 const topOf = (e) => V3(e.pos.x, e.pos.y + (e.T?.height || 1.8) * .6, e.pos.z);
 const lvlMul = (g) => 1 + ((g.hero?.level || 1) - 1) * .06;
 
@@ -701,7 +702,7 @@ class Shade extends Ally {
       const T = this.target;
       if (!this.hitDone && this.atk > .45 && T && !T.dead) {
         this.hitDone = true;
-        if (flatDist(T.pos, this.pos) < 2 + (T.radius || .5)) T.damage(T.T.mimic ? this.power * 1.5 : this.power * (1 + (g.hero?.level || 1) * .12), this.pos, { magic: T.T.mimic, shade: true, knock: T.T.boss ? 0 : .25 });
+        if (flatDist(T.pos, this.pos) < 2 + hitR(T)) T.damage(T.T.mimic ? this.power * 1.5 : this.power * (1 + (g.hero?.level || 1) * .12), this.pos, { magic: T.T.mimic, shade: true, knock: T.T.boss ? 0 : .25 });
       }
       if (this.atk >= 1) this.atk = -1;
     } else if (target && !g.cutscene) {
@@ -1059,7 +1060,7 @@ export class SkillFx {
       g.fx?.spawn(grp.position, 2, { colors: ['#ff8a2a', '#ffd04a', '#5a3a2a'], speed: .8, gravity: -1.5, life: .45, size: .16, spread: .3 });
       for (const f of g.enemies || []) {
         if (!alive(f)) continue;
-        if (Math.hypot(f.pos.x - grp.position.x, f.pos.z - grp.position.z) < (f.radius || .5) + .45 && Math.abs(f.pos.y + (f.T?.height || 1.8) * .5 - grp.position.y) < 2.4) { boom(f); return false; }
+        if (Math.hypot(f.pos.x - grp.position.x, f.pos.z - grp.position.z) < hitR(f) + .45 && Math.abs(f.pos.y + (f.T?.height || 1.8) * .5 - grp.position.y) < 2.4) { boom(f); return false; }
       }
       if (dist >= s.range) { boom(null); return false; }
     });

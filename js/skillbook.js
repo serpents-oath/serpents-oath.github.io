@@ -15,6 +15,7 @@ import * as AUD from './audio.js';
 import { pxGlow, pxTag, pxify, PX, fxCount, fxLow } from './pxfx.js';
 import { kitMat, paGrit } from './pxart.js';
 import { addOutline } from './render.js';
+import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const GRADES = [1, 6, 12, 18, 24];
@@ -239,14 +240,14 @@ const flatDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const fwd = (p) => [Math.sin(p.facing), Math.cos(p.facing)];
 function foes(g, x, z, r) {
   const out = [];
-  for (const e of g.enemies || []) if (alive(e) && Math.hypot(e.pos.x - x, e.pos.z - z) < r + (e.radius || .5)) out.push(e);
+  for (const e of g.enemies || []) if (alive(e) && Math.hypot(e.pos.x - x, e.pos.z - z) < r + hitR(e)) out.push(e);
   return out;
 }
 function angleOff(p, e, facing = p.facing) {
   let d = Math.abs(Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z) - facing) % (PI * 2);
   return d > PI ? PI * 2 - d : d;
 }
-const inCone = (p, e, range, half, facing) => flatDist(p.pos, e.pos) < range + (e.radius || .5) && (angleOff(p, e, facing) < half || flatDist(p.pos, e.pos) < 1);
+const inCone = (p, e, range, half, facing) => flatDist(p.pos, e.pos) < range + hitR(e) && (angleOff(p, e, facing) < half || flatDist(p.pos, e.pos) < 1);
 const topOf = (e) => V3(e.pos.x, e.pos.y + (e.T?.height || 1.8) * .6, e.pos.z);
 const lvlMul = (g) => 1 + ((g.hero?.level || 1) - 1) * .06;
 const once = (at, fn) => { let done = false; return (dt, t) => { if (!done && t >= at) { done = true; fn(); } }; };
@@ -399,7 +400,7 @@ function missile(fx, start, dir, o, onHit, onEnd) {
     o.trail?.(obj.position);
     if (!o.lob) for (const f of g.enemies || []) {
       if (!alive(f) || hit.has(f)) continue;
-      if (Math.hypot(f.pos.x - obj.position.x, f.pos.z - obj.position.z) < (f.radius || .5) + (o.width || .45)) {
+      if (Math.hypot(f.pos.x - obj.position.x, f.pos.z - obj.position.z) < hitR(f) + (o.width || .45)) {
         hit.add(f); onHit?.(f, obj.position.clone());
         if (!o.pierce) { onEnd?.(obj.position.clone(), f); return false; }
       }
@@ -1129,7 +1130,7 @@ export const BOOK_CAST = {
         const a = V3(p.pos.x + x * .6, p.pos.y + 1.05, p.pos.z + z * .6), b = V3(p.pos.x + x * s.range, p.pos.y + 1.05, p.pos.z + z * s.range);
         streak(g.skillFx, a, b, '#e8d8a8', .09, .25); g.skillFx.ring(b, { r0: .2, r1: 1.2, color: '#fff2c0', life: .3, flat: false });
         let any = false;
-        for (const e of foes(g, p.pos.x, p.pos.z, s.range + 1)) { const [u, w] = along(e, p.pos.x, p.pos.z, x, z); if (u > -.3 && u < s.range + .4 && w < s.width + (e.radius || .5) * .5) { any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, snd: 'spear', ticks: 2 }); } }
+        for (const e of foes(g, p.pos.x, p.pos.z, s.range + 1)) { const [u, w] = along(e, p.pos.x, p.pos.z, x, z); if (u > -.3 && u < s.range + .4 && w < s.width + hitR(e) * .5) { any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, snd: 'spear', ticks: 2 }); } }
         if (any) { g.shake(.15); g.hitstop(.04); }
       }
     };
@@ -1316,7 +1317,7 @@ export const BOOK_CAST = {
         acc += dt; if (acc < .2) return; acc = 0;
         const P = strip.pts; if (!P.length) return e.t < s.time ? undefined : false;
         for (const f of g.enemies || []) {
-          if (!alive(f)) continue; const r = s.radius + (f.radius || .5) * .5;
+          if (!alive(f)) continue; const r = s.radius + hitR(f) * .5;
           if (!P.some((q) => Math.abs(q.x - f.pos.x) < r && Math.abs(q.z - f.pos.z) < r && Math.hypot(q.x - f.pos.x, q.z - f.pos.z) < r)) continue;
           if (!f.dots?.some((d) => d.kind === 'poison')) g.fx.spawn(topOf(f), 5, { colors: ['#8fe05a', '#3f7a3a'], speed: 1.5, life: .45 });
           f.addDot('poison', dps, s.tick, 1);
@@ -1709,7 +1710,7 @@ export const BOOK_CAST = {
           for (const e of foes(g, pos.x, pos.z, s.core * 1.6)) {
             const dx = pos.x - e.pos.x, dz = pos.z - e.pos.z, dd = Math.hypot(dx, dz) || 1;
             if (!e.T?.boss && !e.T?.heavy && dd > .5) e.moveBy?.(dx / dd * s.pull * dt, dz / dd * s.pull * dt);
-            if (dd < s.core + (e.radius || .5) && g.time >= (hitAt.get(e) ?? 0)) { hitAt.set(e, g.time + s.tick); g.hitEnemy(e, s.power, false, pos, { magic: true, knock: .15, snd: 'magic' }); if (++snd % 3 === 1) sfxo('whirl_spin', { vol: .55 }); }
+            if (dd < s.core + hitR(e) && g.time >= (hitAt.get(e) ?? 0)) { hitAt.set(e, g.time + s.tick); g.hitEnemy(e, s.power, false, pos, { magic: true, knock: .15, snd: 'magic' }); if (++snd % 3 === 1) sfxo('whirl_spin', { vol: .55 }); }
           }
         });
       }

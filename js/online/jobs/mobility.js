@@ -26,6 +26,7 @@ import { tierOf, alive, blockedAt } from '../../skillcore.js';
 import { audio, addSfx, SFX_NAMES } from '../../audio.js';
 import { T1, tierK, manaFor } from '../jobt1data.js';
 import { MOB } from './mobility_data.js';
+import { hitR } from '../../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -139,7 +140,7 @@ const RUN = {
         p.inv = Math.max(p.inv || 0, .12); p.knock?.set?.(0, 0, 0); // (her own guard: she is the plough, not the furrow)
         for (const e of g.enemies || []) {
           if (!alive(e) || e.peaceful) continue;
-          const rx = e.pos.x - p.pos.x, rz = e.pos.z - p.pos.z, along = rx * dx + rz * dz, side = Math.abs(rx * dz - rz * dx), R = e.radius || .5;
+          const rx = e.pos.x - p.pos.x, rz = e.pos.z - p.pos.z, along = rx * dx + rz * dz, side = Math.abs(rx * dz - rz * dx), R = hitR(e);
           if (along < -.2 || along > 1.3 + R || side > .9 + R) continue;
           if (tierOf(e) === 'boss') { boss = e; continue; }
           if (!carried.has(e)) { carried.add(e); c.kit.flash({ x: e.pos.x, y: e.pos.y + (e.T?.height || 1.8) * .55, z: e.pos.z }, { color: '#ffd08a', r: 1, life: .18 }); play('mob_ajax_clang', .6); }
@@ -230,7 +231,7 @@ const RUN = {
           if (Math.random() < .5) g.fx?.spawn?.(V3(p.pos.x, p.pos.y + .2, p.pos.z), 1, { colors: ['#6ad86a', '#1e4a24'], speed: .6, life: .5, gravity: -.5, size: .08 });
         }
         for (const e of g.enemies || []) { // every foe she slides past: tripped
-          if (tripped.has(e) || !alive(e) || e.peaceful || flat(e.pos, p.pos) > 1.2 + (e.radius || .5)) continue;
+          if (tripped.has(e) || !alive(e) || e.peaceful || flat(e.pos, p.pos) > 1.2 + hitR(e)) continue;
           tripped.add(e);
           c.core.cc(c, e, { k: 'slow', amt: .4, dur: 2, elite: .75, boss: .5 }, p.pos);
           if (tierOf(e) === 'normal') c.core.cc(c, e, { k: 'stagger', dur: .5, elite: 0, boss: 0 }, p.pos);

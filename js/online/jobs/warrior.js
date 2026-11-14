@@ -33,6 +33,7 @@ import { T1S } from '../jobt1.js';
 import { WAR, OLD_WAR, MASTERY, FREE_WAR, ULT_MANA, BREAK, PARTY_BUFF, TIER_K } from './warrior_data.js';
 import { installBreakMeter } from './breakmeter.js';
 import { installPartyBuffs } from './partybuff.js';
+import { hitR } from '../../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -125,7 +126,7 @@ const RUN = {
       for (const s of ghosts) { const x = p.pos.x + rx * s.side * 1.0 - Math.sin(f) * 1.3, z = p.pos.z + rz * s.side - Math.cos(f) * 1.3; s.gh.position.set(x, g.world.ground(x, z) + Math.sin(tt * 2 + s.side) * .05, z); s.gh.rotation.y = f; s.gh.traverse((o) => { if (o.material) o.material.opacity = (o.material.userData.op ??= o.material.opacity) * op; }); }
       if ((pulse -= dt) <= 0 && tt < until) { // the spirits' spears touch the foes near them (12.1 sunder)
         pulse = .5;
-        for (const e of g.enemies || []) { if (!alive(e) || e.peaceful) continue; if (ghosts.some((s) => flat(s.gh.position, e.pos) < 2.4 + (e.radius || .5))) { if (!sundered(e)) c.kit.raw.flash(topOf(e), { color: '#cfe8ff', r: .9, life: .2 }); T1S.sunder(g, e); } }
+        for (const e of g.enemies || []) { if (!alive(e) || e.peaceful) continue; if (ghosts.some((s) => flat(s.gh.position, e.pos) < 2.4 + hitR(e))) { if (!sundered(e)) c.kit.raw.flash(topOf(e), { color: '#cfe8ff', r: .9, life: .2 }); T1S.sunder(g, e); } }
       }
       if (tt >= until || p.dead) { for (const s of ghosts) s.gh.removeFromParent(); return false; }
     });
@@ -146,7 +147,7 @@ const RUN = {
         const tt = g.time || 0; wave(tt);
         if ((tick -= dt) <= 0) {
           tick = .5;
-          for (const e of g.enemies || []) if (alive(e) && !e.peaceful && flat(e.pos, at) < B.r + (e.radius || .5)) T1S.sunder(g, e);
+          for (const e of g.enemies || []) if (alive(e) && !e.peaceful && flat(e.pos, at) < B.r + hitR(e)) T1S.sunder(g, e);
           if (!p.dead && flat(p.pos, at) < B.r) { const base = g.hero.stats.power - (g.hero.temp?.power || 0); bless(g, 'war_banner', { power: B.power * base, guard: B.guard }, .7, '#ff6a3a', null); }
           if ((said -= .5) <= 0) { said = 1.5; g.partyBuff?.send('war_ares_banner', { power: B.power, guard: B.guard, r: B.r, dur: 2, color: '#ff6a3a', x: +at.x.toFixed(2), z: +at.z.toFixed(2) }); }
           if (Math.random() < .8) g.fx?.spawn?.(V3(at.x + (Math.random() - .5) * B.r * 1.4, gy + .3, at.z + (Math.random() - .5) * B.r * 1.4), 1, { colors: ['#ff8a3a', '#ffd04a'], speed: .6, gravity: -1.5, life: .9, size: .1 });
@@ -228,7 +229,7 @@ const RUN = {
     c.kit.raw.follow(cape, () => ({ x: p.pos.x, y: p.pos.y + 1.15, z: p.pos.z }), 6, (en, k) => { if (p.dead || (g.time || 0) > W.hideUntil) return false; cape.rotation.y = -p.facing; cape.material.opacity = .32 + .1 * Math.sin((g.time || 0) * 6); if (Math.random() < .5) g.fx?.spawn?.(V3(p.pos.x + (Math.random() - .5) * .9, p.pos.y + 1.6, p.pos.z + (Math.random() - .5) * .9), 1, { colors: ['#ffd24a', '#e8b040'], speed: .5, gravity: -1, life: .5, size: .08 }); });
     c.kit.wall(p.pos, { color: '#ffd24a', r0: R, r1: 1, h: 1.2, life: .6, layers: 3 }); c.kit.shock(p.pos, { color: '#ffd24a', r0: R, r1: .5, life: .5 });
     let n = 0;
-    for (const e of g.enemies || []) { if (!alive(e) || e.peaceful || flat(e.pos, p.pos) > R + (e.radius || .5)) continue; c.core.cc(c, e, { k: 'pull', amt: Math.max(0, flat(e.pos, p.pos) - 1.6), elite: .6, boss: 0 }, p.pos); T1S.taunt(g, e); n++; }
+    for (const e of g.enemies || []) { if (!alive(e) || e.peaceful || flat(e.pos, p.pos) > R + hitR(e)) continue; c.core.cc(c, e, { k: 'pull', amt: Math.max(0, flat(e.pos, p.pos) - 1.6), elite: .6, boss: 0 }, p.pos); T1S.taunt(g, e); n++; }
     runStd(c, { buff() { g.floatAt?.(p.pos, n ? L(`עור האריה! (${n})`, `Nemean Hide! (${n})`) : L('עור האריה!', 'Nemean Hide!'), 'exp', 2.8); } });
   },
   war_heroes_rally(c) {

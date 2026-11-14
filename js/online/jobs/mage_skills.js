@@ -10,6 +10,7 @@ import { audio } from '../../audio.js';
 import { orbMesh } from '../jobmodels.js';
 import { runStd } from '../../skillstd.js';
 import { HEAL, PARTY } from './magedata.js';
+import { hitR } from '../../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -212,7 +213,7 @@ export const RUN = {
     c.kit.runes(p.pos, { n: 8, r: 2.2, color: '#b08aff', life: 1, rise: 1.2, out: 1.4 });
     c.at(.18, 'impact', () => {
       let n = 0;
-      for (const e of g.enemies || []) { if (!alive(e) || flat(e.pos, p.pos) > R + (e.radius || .5)) continue; if (MG.strip(e)) { n++; c.kit.flash(topOf(e, 1.05), { color: '#ff5ad8', r: 1.2, life: .3 }); c.kit.shock(e.pos, { color: '#ff5ad8', r0: .3, r1: 1.6, life: .35 }); } }
+      for (const e of g.enemies || []) { if (!alive(e) || flat(e.pos, p.pos) > R + hitR(e)) continue; if (MG.strip(e)) { n++; c.kit.flash(topOf(e, 1.05), { color: '#ff5ad8', r: 1.2, life: .3 }); c.kit.shock(e.pos, { color: '#ff5ad8', r0: .3, r1: 1.6, life: .35 }); } }
       const allies = MG.A.list({ r: R }); MG.A.many(allies, { k: 'cleanse', n: 1 });
       if (n) { g.floatAt?.(p.pos, L(`בוטל (${n})`, `Dispelled (${n})`), 'exp', 2.8); play('proc_execute', .5); }
     });

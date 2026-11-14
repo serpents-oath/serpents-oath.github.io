@@ -29,6 +29,7 @@ import { arrowMesh, orbMesh } from './jobmodels.js';
 import { JX } from './jobs.js';
 import { T1, JOB_MUL, OLD_HITS, FREE, STATUS, STRIDE, tierK, manaFor, beuOf } from './jobt1data.js';
 import { bless } from '../skillbook.js';
+import { hitR } from '../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -144,7 +145,7 @@ const RUN = {
     c.kit.runes(p.pos, { n: 6, r: 1.3, color: '#ff8a4a', life: 1.2, rise: 1.2 });
     runStd(c, { buff(c) {
       let n = 0; const until = (g.time || 0);
-      for (const e of g.enemies || []) { if (!alive(e) || e.peaceful || flat(e.pos, p.pos) > STATUS.taunt.r + (e.radius || .5)) continue; T1S.taunt(g, e, until); n++; c.kit.flash({ x: e.pos.x, y: e.pos.y + (e.T?.height || 1.8) + .3, z: e.pos.z }, { color: '#ff6a3a', r: .9, life: .5 }); }
+      for (const e of g.enemies || []) { if (!alive(e) || e.peaceful || flat(e.pos, p.pos) > STATUS.taunt.r + hitR(e)) continue; T1S.taunt(g, e, until); n++; c.kit.flash({ x: e.pos.x, y: e.pos.y + (e.T?.height || 1.8) + .3, z: e.pos.z }, { color: '#ff6a3a', r: .9, life: .5 }); }
       g.floatAt?.(p.pos, n ? L(`תיגר! (${n})`, `Challenge! (${n})`) : L('תיגר!', 'Challenge!'), 'exp', 2.8); g.shake?.(.15);
     } });
   },
@@ -598,7 +599,7 @@ export function installJobT1(g, { ui } = {}) {
       if (Math.random() < .7) g.fx?.spawn?.(s.pos.clone(), 1, { colors: [s.col, s.col2], speed: .3, life: .25, gravity: 0, size: .07 });
       let done = s.left <= 0;
       if (!done) for (const e of [...(g.enemies || []), ...(g.dummies || [])]) {
-        if (!alive(e)) continue; const r = (e.radius || .5) + .45;
+        if (!alive(e)) continue; const r = (g.dummies?.includes(e) ? e.radius || .5 : hitR(e)) + .45;
         if (Math.hypot(e.pos.x - s.pos.x, e.pos.z - s.pos.z) > r || s.pos.y < e.pos.y - .3 || s.pos.y > e.pos.y + (e.T?.height || 2) + .4) continue;
         landSpark(s, e); done = true; break;
       }

@@ -9,6 +9,7 @@
 // the runner) | impact(c, h, center, foes, i) | land(c, pos) | dashStart(c) | dashStep(c, pos) | dashEnd(c, pos) |
 // buff(c) | end(c) | counter(c) -> true when a counter's condition held | full(c) -> true when a combo connected in full
 import { blockedAt, losClear, alive, tierOf } from './skillcore.js';
+import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const regular = (h) => !h.cond || h.cond === 'full' || h.cond === 'counter';
@@ -48,7 +49,7 @@ export function runStd(c, H = {}) {
 // the foe a single-target skill locks onto: the one she faced if it is in range and in sight, else the nearest ahead
 function pickTarget(c) {
   const e = c.e, t = c.tgt, o = c.origin, R = e.range || 10;
-  if (alive(t) && flat(o, t.pos) <= R + (t.radius || .5) && losClear(c.g, o, t.pos)) return t;
+  if (alive(t) && flat(o, t.pos) <= R + hitR(t) && losClear(c.g, o, t.pos)) return t;
   return c.core.targets({ kind: 'cone', x: o.x, z: o.z, f: o.f, r: R, arc: c.aim ? .5 : 1.6, cap: 1 })[0] || null; // (aimed with the mouse: only a foe in a narrow cone about the cursor's way)
 }
 export function centerOf(c, h) {

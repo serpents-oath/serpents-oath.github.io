@@ -17,6 +17,7 @@ import { interruptSkill } from '../../../skills.js';
 import * as F from './fx.js';
 import { cueName } from './sfx.js';
 import { poseKey } from './poses.js';
+import { hitR } from '../../../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const { COL, TAU } = F;
 const sin = Math.sin, cos = Math.cos;
@@ -43,7 +44,7 @@ export function createRogueSkills(g, api, S) {
   // the foe a single-target skill locks onto: the one she faced, else the nearest ahead
   const pickFoe = (c, R) => {
     const t = c.tgt, o = c.origin;
-    if (alive(t) && flat(o, t.pos) <= R + (t.radius || .5) + .2) return t;
+    if (alive(t) && flat(o, t.pos) <= R + hitR(t) + .2) return t;
     return c.core.targets({ kind: 'cone', x: o.x, z: o.z, f: o.f, r: R, arc: 1.6, cap: 1 })[0] || null;
   };
   const meleeFoe = (c) => pickFoe(c, (c.e.range || 2.6) + .3);
