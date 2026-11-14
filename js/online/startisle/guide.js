@@ -29,7 +29,7 @@ export const AREAS = {
   ruins: L('ההריסות על הכף המזרחי', 'the ruins on the eastern headland', 'las ruinas del cabo oriental'),
   road: L('הדרך למגדל הישן', 'the road to the old tower', 'el camino a la vieja torre'), // (route79: the boars' road, before Lykon)
 };
-const AREA_OF = { q_si_nets: 'skala', q_si_crows: 'east', q_si_billy: 'ridge', q_si_boars: 'road', q_si_tusk: 'ruins' };
+const AREA_OF = { q_si_nets: 'skala', q_si_crows: 'east', q_si_billy: ['east', 'ridge'], q_si_boars: 'road', q_si_tusk: 'ruins' };
 export const PACE = { lowHp: .4, lowMp: .2, again: 75, gap: 6 }; // health / mana share that brings the potion advice, s between repeats, s between any two pieces of advice
 
 export const GX = {
@@ -97,7 +97,7 @@ export function installGuide(g, ui, ctx) {
   const advise = (html, ms = 6500) => { if (now() - lastAdvice < PACE.gap) return false; lastAdvice = now(); g.ui?.toast?.(t(html), ms); (flags().said ||= []).push(Date.now()); flags().said.splice(0, flags().said.length - 8); return true; };
   // a quest's hunting ground: its first open kill step's site, and the levels there
   const huntOf = (id) => {
-    const area = AREA_OF[id]; if (!area) return null; const s = siteOf(area); if (!s) return null;
+    const a0 = AREA_OF[id], area = Array.isArray(a0) ? a0[Math.min(a0.length - 1, g.quests?.focusOf?.(QS[id]) ?? 0)] : a0; if (!area) return null; const s = siteOf(area); if (!s) return null; // (a list: one area per hunt of the quest, by the hunt in focus)
     const lv = [0, 6, 12, 18].map((d) => isleLevelAt(s.x + d, s.z + d)); return { area, lo: Math.min(...lv), hi: Math.max(...lv) };
   };
   // where she should go now, at her level
@@ -107,7 +107,7 @@ export function installGuide(g, ui, ctx) {
     for (const who of ['si_phaedra', 'si_lykon']) { const n = nextOf(who); if (typeof n === 'string') return GX.recTake(lv, FOLK[who].n); }
     const cur = CHAIN.find((id) => act(id) && AREA_OF[id]);
     if (cur) { const h = huntOf(cur); if (h) return GX.recArea(lv, AREAS[h.area], h.lo, h.hi); }
-    for (const who of ['si_phaedra', 'si_lykon']) { const n = nextOf(who); if (typeof n === 'number') { const prev = CHAIN.filter((id) => done(id) && AREA_OF[id]).pop(); if (prev) return GX.recWait(lv, n, AREAS[AREA_OF[prev]]); } }
+    for (const who of ['si_phaedra', 'si_lykon']) { const n = nextOf(who); if (typeof n === 'number') { const prev = CHAIN.filter((id) => done(id) && AREA_OF[id]).pop(); if (prev) return GX.recWait(lv, n, AREAS[[AREA_OF[prev]].flat().pop()]); } }
     return null;
   }
   // a hunt begins: how its monsters compare with her
@@ -123,6 +123,7 @@ export function installGuide(g, ui, ctx) {
     // Roy 06.11: one mark a person, '?' (a quest's step ends with her: the reward / the next step) > '!' (a new quest at her
     // level: nextOf) > a grey '?' (hers is under way). The masters and the boatman end a step of a quest under way: '?'
     if (k === 'si_boatman') return step('q_si_letter') === 'boat' && !left() ? '?' : null;
+    if (k === 'si_riddler') return done('q_si_quiz') ? null : act('q_si_quiz') ? '?' : '!';
     if (k.startsWith('si_') && MASTERS.some((m) => 'si_' + m.key === k)) return step('q_si_masters') === 'masters' && !met()[k.slice(3)] ? '?' : null;
     if (k === 'si_phaedra') {
       if (step('q_si_masters') === 'phaedra' || ['q_si_nets', 'q_si_crows'].some((id) => step(id) === 'phaedra')) return '?';
@@ -142,6 +143,7 @@ export function installGuide(g, ui, ctx) {
   const offers = () => {
     const Q = g.quests; if (!Q) return false; const E = (Q.extOffer ||= {});
     for (const id of CHAIN) if (GIVER[id]) E[id] = () => { if (!here() || nextOf(GIVER[id]) !== id) return null; const at = folk.posOf(GIVER[id]); return at && { x: at.x, z: at.z, sub: FOLK[GIVER[id]].n }; };
+    E.q_si_quiz = () => { if (!here() || act('q_si_quiz') || done('q_si_quiz')) return null; const at = folk.posOf('si_riddler'); return at && { x: at.x, z: at.z, sub: FOLK.si_riddler.n }; };
     return true;
   };
   // the watch: what has just changed, and what it calls for
