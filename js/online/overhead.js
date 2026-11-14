@@ -61,13 +61,13 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
   try { document.fonts?.ready?.then(() => { for (const T of tags.values()) T.bm = false; }); } catch { /* */ } // (measured before the font came: again)
   const hide = (T) => { if (T.off !== true) { T.off = true; T.el.hidden = true; } };
   let fsH = -1, fs = 0;
-  const shownT = [], boxes = []; // boxes: [left, top, right, bottom, metres from me] of the names shown in full
+  const shownT = [], boxes = [], seenT = new Set(); // boxes: [left, top, right, bottom, metres from me] of the names shown in full
   function update() {
     const cam = g.R?.camera, W = innerWidth, H = innerHeight, list = rt.players(), now = performance.now(), me = g.player;
     if (!cam || !me) { if (!layer.hidden) layer.hidden = true; return; }
     const lh = !!(g.cutscene || document.getElementById('pause')); if (layer.hidden !== lh) layer.hidden = lh; // (perf164: written only when it changes)
     if (fsH !== H) { fsH = H; fs = playerFont(H); layer.style.setProperty('--nm-fs', fs + 'px'); } // (a resize only)
-    const seen = new Set(); shownT.length = 0;
+    const seen = seenT; seen.clear(); shownT.length = 0; // (logic167: one set kept, not one made each frame)
     const place = (id, obj, info) => {
       const T = tag(id); seen.add(id);
       // (Perf, Roy 31.10: the root's own place only; updateMatrixWorld() walked the whole rig, ~460 parts, again each frame)

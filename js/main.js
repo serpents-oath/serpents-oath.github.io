@@ -68,6 +68,7 @@ import { checkForUpdate, BUILD_ROUND, BUILD_VERSION } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
 import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
 import { reachTick } from './reach.js'; // perf86 (Roy 11.11): 10 s of her travel
+import { OPT167 } from './opt167.js'; // logic167: the frame's work outside rendering (?opt167=0: as before)
 import { installNightSky } from './nightsky.js';
 import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
 import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
@@ -1498,12 +1499,12 @@ function usePotion(kind, pid) {
 // then for every actor (in order) the later ones in its own and the eight cells about it, ascending. Nothing is kept between
 // frames but the arrays (no garbage per frame).
 const PP_CELL = 6, ppMap = new Map(), ppPool = [], ppNear = [];
+const ppKey = (a) => (Math.floor(a.pos.x / PP_CELL) + 32768) * 65536 + (Math.floor(a.pos.z / PP_CELL) + 32768);
 function pushPairs(actors, fn) {
   const n = actors.length;
   if (n < 24) { for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) fn(actors[i], actors[j]); return; } // (a handful: the plain loop is cheaper than the filing)
   for (const l of ppMap.values()) { l.length = 0; ppPool.push(l); } ppMap.clear();
-  const keyOf = (a) => (Math.floor(a.pos.x / PP_CELL) + 32768) * 65536 + (Math.floor(a.pos.z / PP_CELL) + 32768);
-  for (let i = 0; i < n; i++) { const a = actors[i]; if (!a) continue; const k = keyOf(a); let l = ppMap.get(k); if (!l) { l = ppPool.pop() || []; ppMap.set(k, l); } l.push(i); }
+  for (let i = 0; i < n; i++) { const a = actors[i]; if (!a) continue; const k = ppKey(a); let l = ppMap.get(k); if (!l) { l = ppPool.pop() || []; ppMap.set(k, l); } l.push(i); }
   for (let i = 0; i < n; i++) {
     const a = actors[i]; if (!a) continue;
     const cx = Math.floor(a.pos.x / PP_CELL) + 32768, cz = Math.floor(a.pos.z / PP_CELL) + 32768; ppNear.length = 0;
@@ -1513,6 +1514,16 @@ function pushPairs(actors, fn) {
   }
 }
 
+// actors push each other apart (the loop's shove, see there)
+const PP_ACT = []; let ppP = null;
+function ppShove(a, b) {
+  const p = ppP;
+  if (!a || !b || a.mounted || a.boat || a.ghostly || b.ghostly) return; // round 22: RISE's risen push nobody
+  const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+  if (Math.abs(dx) > 3 || Math.abs(dz) > 3) return;
+  const d = Math.hypot(dx, dz), m = a.radius + b.radius;
+  if (d > 0 && d < m) { const push = (m - d) / 2; if (a !== p || a.roll < 0) { a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; if (a !== p) g.world.resolve?.(a.pos, a.radius); } b.pos.x += dx / d * push; b.pos.z += dz / d * push; g.world.resolve?.(b.pos, b.radius); } // a shove never ends inside a wall
+}
 const capSt = { last: 0 };
 function loop() {
   requestAnimationFrame(loop);
@@ -1587,7 +1598,11 @@ function loop() {
       if (consume('whistle')) g.vehicles.whistle();
       // interactions: nearest available
       let shown = hvIt, sd = Infinity;
-      if (!shown) for (const it of g.interactables) {
+      if (!shown && OPT167.on) for (const it of g.interactables) { // logic167: the distance first, the conditions only of those in reach (the same one found)
+        const d = Math.hypot(p.pos.x - it.pos.x, p.pos.z - it.pos.z);
+        if (!(d < it.r && d < sd) || it.hidden || (it.cond && !it.cond())) continue;
+        shown = it; sd = d;
+      } else if (!shown) for (const it of g.interactables) {
         if (it.hidden || (it.cond && !it.cond())) continue;
         const d = Math.hypot(p.pos.x - it.pos.x, p.pos.z - it.pos.z);
         if (d < it.r && d < sd) { shown = it; sd = d; }
@@ -1642,14 +1657,10 @@ function loop() {
   // neighbouring cells are looked at: the same pairs in the same order (i before j, j ascending) as the plain double loop,
   // so the shoves come out the same; a pair never nearer than 3 m is the only kind left out, and that one was skipped anyway
   // (a shove moves an actor under 1.5 m, so the cells are judged by where everyone stood as the loop began).
-  const actors = [p, ...g.allies, ...g.enemies], px0 = p?.pos.x, pz0 = p?.pos.z;
-  pushPairs(actors, (a, b) => {
-    if (!a || !b || a.mounted || a.boat || a.ghostly || b.ghostly) return; // round 22: RISE's risen push nobody
-    const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
-    if (Math.abs(dx) > 3 || Math.abs(dz) > 3) return;
-    const d = Math.hypot(dx, dz), m = a.radius + b.radius;
-    if (d > 0 && d < m) { const push = (m - d) / 2; if (a !== p || a.roll < 0) { a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; if (a !== p) g.world.resolve?.(a.pos, a.radius); } b.pos.x += dx / d * push; b.pos.z += dz / d * push; g.world.resolve?.(b.pos, b.radius); } // a shove never ends inside a wall
-  });
+  // (logic167: the list and the shove are kept between frames, nothing is made for them each frame; the same pairs, the same shoves)
+  const actors = PP_ACT, px0 = p?.pos.x, pz0 = p?.pos.z;
+  actors.length = 0; actors.push(p); for (const a of g.allies) actors.push(a); for (const e of g.enemies) actors.push(e);
+  ppP = p; pushPairs(actors, ppShove); ppP = null; actors.length = 0;
   // round 33 (physics): a shove moves her under the same rules as a step (never into a wall, up a cliff or off the ground)
   if (p && !p.mounted && !p.boat && (p.pos.x !== px0 || p.pos.z !== pz0)) {
     const dx = p.pos.x - px0, dz = p.pos.z - pz0; p.pos.x = px0; p.pos.z = pz0;

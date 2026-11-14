@@ -37,6 +37,9 @@ const SCENES = {
   // village entered; each event's frames, its worst and the functions of its slow frames (CPU profile per event)
   spikes: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=11&dx=90&dz=60`, spikes: true },
   field155: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=11&dx=90&dz=60` }, // (the spikes' start alone: for EVAL looks)
+  // logic167 (Roy 14.11, roy_1411_quiet.txt): the monster field outside the mage's master village, standing still at (714,-427);
+  // with MINI=1 only a floor is drawn (the owner benchmark's test I): what is left is the non-render floor of a frame
+  field167: { q: `${BASE}&lvl=155&story=ch2&x=714&z=-427&hour=17` },
 };
 let pick = process.argv.slice(2).length ? process.argv.slice(2) : ['vil_warrior', 'fight15'];
 // perf164: AB=<other checkout> measures each scene on this tree (A) and that one (B) in turn, REP times (A B, B A, A B ...),
@@ -81,6 +84,12 @@ for (const name of pick) {
   await ctx.addInitScript(() => {
     let s = 0x2545f491; Math.random = () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     const raf = window.requestAnimationFrame.bind(window);
+    { // logic167: live intervals and pending timeouts (TIMELINE counts them)
+      const T = window.__tm = { iv: new Set(), to: new Set(), toFired: 0 }, si = window.setInterval, ci = window.clearInterval, st = window.setTimeout, ct = window.clearTimeout;
+      window.setInterval = function (...a) { const id = si.apply(this, a); T.iv.add(id); return id; }; window.clearInterval = function (id) { T.iv.delete(id); return ci.call(this, id); };
+      window.setTimeout = function (f, ...a) { let id = 0; const w = typeof f === 'function' ? function (...x) { T.to.delete(id); T.toFired++; return f.apply(this, x); } : f; id = st.call(this, w, ...a); T.to.add(id); return id; };
+      window.clearTimeout = function (id) { T.to.delete(id); return ct.call(this, id); };
+    }
     const B = window.__bench = { on: false, rows: [], cur: null, heap: 0 };
     window.requestAnimationFrame = (cb) => cb.name !== 'loop' ? raf(cb) : raf((t) => {
       const t0 = performance.now(); B.cur = { sec: {} };
@@ -99,6 +108,12 @@ for (const name of pick) {
   await page.goto(`http://localhost:${PT}/index.html?${S.q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   log(name, 'in play'); await sleep(1500);
+  // logic167: MINI=1 draws a floor and a light instead of the world (perfbench.js test I): the rest of the frame runs as ever
+  if (process.env.MINI) await page.evaluate(async () => {
+    const THREE = await import('/js/three.module.min.js'), g = __g, mini = new THREE.Scene(); mini.background = new THREE.Color('#9ccae2');
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: '#7a8a55' })); floor.rotation.x = -Math.PI / 2; floor.position.set(g.player.pos.x, g.player.pos.y || 0, g.player.pos.z);
+    mini.add(floor, new THREE.HemisphereLight('#ffffff', '#555555', 2)); const r0 = g.R.render; g.R.render = (s) => r0(s === g.scene ? mini : s);
+  });
   await page.evaluate(() => { const g = __g; g.godmode = true; document.querySelector('#mounthelp [data-a=go]')?.click(); window.__fr = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); });
   // sections of a frame: the game's own updaters wrapped (what they do is unchanged)
   await page.evaluate(async () => {
@@ -236,9 +251,38 @@ for (const name of pick) {
     await ctx.close(); continue;
   }
   const frames = (n) => page.waitForFunction((n) => __bench.rows.length >= n, n, { timeout: 900000, polling: 250 });
+  if (+process.env.TIMELINE) {
+    // logic167: TIMELINE=<seconds> standing there: every STEP (10) s the main-thread CPU per frame, the loop's sections and the
+    // counts (scene nodes, monsters, updaters, waiters, intervals, timeouts, DOM nodes, listeners, heap): what grows with time
+    const STEP = +(process.env.STEP || 10); await cdp.send('Performance.enable');
+    await page.evaluate(() => { __bench.on = true; __bench.rows = []; });
+    const tl = []; let c0 = await rendererCpu(), n0 = 0;
+    for (let t = STEP; t <= +process.env.TIMELINE; t += STEP) {
+      await sleep(STEP * 1000);
+      const c1 = await rendererCpu(), pm = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+      const r = await page.evaluate(() => { const B = __bench, rows = B.rows; B.rows = []; const sec = {}; let ms = 0, al = 0;
+        for (const x of rows) { ms += x.ms; al += x.alloc; for (const k in x.sec) sec[k] = (sec[k] || 0) + x.sec[k]; }
+        for (const k in sec) sec[k] = +(sec[k] / rows.length).toFixed(2);
+        const g = __g; let obj = 0, vis = 0; g.scene.traverse((o) => { obj++; }); g.scene.traverseVisible(() => vis++);
+        return { n: rows.length, loop: +(ms / rows.length).toFixed(2), allocKB: +(al / rows.length / 1024).toFixed(1), sec, obj, vis, enemies: g.enemies.length, live: g.enemies.filter((e) => !e.dead).length,
+          updaters: g.updaters.length, waiters: g.waiters.length, iv: __tm.iv.size, to: __tm.to.size, toFired: __tm.toFired, floats: document.getElementById('floats')?.childElementCount ?? null,
+          pos: [+g.player.pos.x.toFixed(1), +g.player.pos.z.toFixed(1)], heapMB: +((performance.memory?.usedJSHeapSize || 0) / 1048576).toFixed(1) }; });
+      const n1 = r.n; void n0; const cpu = +(cpuDelta(c0, c1) / Math.max(1, n1)).toFixed(2); c0 = c1;
+      tl.push({ t, cpu, ...r, dom: pm.Nodes, listeners: pm.JSEventListeners });
+      if (process.env.GC) { // GC=1: after each step a full GC, then the DOM nodes and heap that are really kept
+        await cdp.send('HeapProfiler.collectGarbage'); const q = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+        log(`   after GC: dom ${q.Nodes} heap ${(q.JSHeapUsedSize / 1048576).toFixed(1)} MB docs ${q.Documents} frames ${q.Frames}`); c0 = await rendererCpu(); await page.evaluate(() => { __bench.rows = []; });
+      }
+      log(`t=${t}s cpu ${cpu} ms/f loop ${r.loop} (${r.n} f) alloc ${r.allocKB} KB/f | obj ${r.obj} vis ${r.vis} mon ${r.live}/${r.enemies} upd ${r.updaters} wait ${r.waiters} iv ${r.iv} to ${r.to} (fired ${r.toFired}) dom ${pm.Nodes} lst ${pm.JSEventListeners} heap ${r.heapMB} pos ${r.pos}`);
+      log('   sections', JSON.stringify(r.sec));
+    }
+    results[name] = { timeline: tl };
+    if (process.env.EVAL) console.log('eval', JSON.stringify(await page.evaluate(`(async () => { ${process.env.EVAL} })()`)));
+    await ctx.close(); continue;
+  }
   await page.evaluate(() => { __bench.on = true; __bench.rows = []; });
   await frames(WARM); log(name, 'warm');
-  await page.evaluate(() => { __bench.rows = []; });
+  await page.evaluate(() => { __bench.rows = []; if (window.__ph) { __ph.sum = {}; __ph.n = 0; } });
   await cdp.send('Performance.enable');
   const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const c0 = await rendererCpu(), n0 = await page.evaluate(() => __bench.rows.length);
@@ -284,6 +328,9 @@ for (const name of pick) {
   console.log(`pixels grid ${census.grid} AA${census.samples}, shadow ${census.shadowMap}^2 every ${census.every}: ${out.shadedMP} MP/frame | casters ${census.shadowCasters} lights ${census.pointLights} (${census.pointLightsOn} on) spot ${census.spot} skinned ${census.skinned} mats ${census.mats} prog ${census.programs} geo ${census.geo} tex ${census.tex}`);
   console.log(`alloc ${out.allocKB} KB/frame  style ${out.styleMs} ms  layout ${out.layoutMs} ms (${out.layouts}/f)  DOM ${out.nodes} nodes ${out.listeners} listeners`);
   console.log('sections', JSON.stringify(secs));
+  // logic167: a tree whose main.js marks the loop's phases (window.__ph, see the logic167 ledger entry): ms per frame (wall)
+  const ph = await page.evaluate(() => (window.__ph ? Object.fromEntries(Object.entries(__ph.sum).map(([k, v]) => [k, +(v / Math.max(1, __ph.n)).toFixed(3)])) : null));
+  if (ph) { out.phases = ph; console.log('phases', JSON.stringify(ph), 'sum', Object.values(ph).reduce((a, b) => a + b, 0).toFixed(2)); }
   console.log('draws by owner', census.by.map(([k, n]) => `${k}:${n}`).join('  '));
   if (PROF) {
     // perf164: PROF=cpu (CPU profile only), PROF=heap (allocation sampling only), PROF=1 both (the heap sampler slows the frame

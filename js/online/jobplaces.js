@@ -19,6 +19,7 @@ import { t, NAMES, UI } from '../i18n.js';
 import { audio, addSongs } from '../audio.js';
 import { addTheme } from '../songs33.js';
 import { animateRig, box, cyl, tcyl, ball, cone } from '../models.js';
+import { seenDt } from '../opt167.js';
 import { animateCentaur, animateCritter, makeDeer, makeDog } from '../bestiary.js';
 import { batchRig } from '../rigbatch.js';
 import { markHeight } from '../marks.js';
@@ -215,9 +216,11 @@ class People {
       p.pos.y = g.world.ground(p.x, p.z); p.rig.root.position.copy(p.pos);
       const want2 = d < 7 ? Math.atan2(pl.x - p.x, pl.z - p.z) : p.ry; let da = want2 - p.rig.root.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); p.rig.root.rotation.y += da * Math.min(1, dt * 3);
       p.st.talk = this.ui?.speaker === p.key;
-      if (p.def.centaur) { if (!p.rig.root.userData.rb) batchRig(p.rig); animateCentaur(p.rig, dt, p.st); } else animateRig(p.rig, dt, p.st); // (perf: Chiron's still parts merged like everyone else's, rigbatch.js: ~170 draws a frame down to a few dozen)
+      const ad = seenDt(p.rig, dt, p.x, p.pos.y, p.z, p.def.centaur ? 4 : 3, p.st.talk); // logic167: out of view and shadow, the pose is held (opt167.js)
+      if (!ad) { if (p.pet) p.pet.root.position.set(p.x + .9, g.world.ground(p.x + .9, p.z + .6), p.z + .6); continue; }
+      if (p.def.centaur) { if (!p.rig.root.userData.rb) batchRig(p.rig); animateCentaur(p.rig, ad, p.st); } else animateRig(p.rig, ad, p.st); // (perf: Chiron's still parts merged like everyone else's, rigbatch.js: ~170 draws a frame down to a few dozen)
       if (p.rig.glows) for (const m of p.rig.glows) m.material.opacity = .3 + Math.sin((g.time || 0) * 2 + p.x) * .12;
-      if (p.pet) { p.pet.root.position.set(p.x + .9, g.world.ground(p.x + .9, p.z + .6), p.z + .6); animateCritter(p.pet, dt, { moving: false }); }
+      if (p.pet) { p.pet.root.position.set(p.x + .9, g.world.ground(p.x + .9, p.z + .6), p.z + .6); animateCritter(p.pet, ad, { moving: false }); }
     }
   }
   spawn(p) {
