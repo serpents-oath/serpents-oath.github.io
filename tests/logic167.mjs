@@ -9,7 +9,9 @@
 //      at every step of a walk past the mage hall's people
 //   5. fx.js track: a weapon's edges taken after bringing only the chain up to the weapon up to date are the edges a whole
 //      rig's update gives (the trail history is the same), during a swing
-//   6. no page errors
+//   6. the chat log (online/chat.js): its lines are looked at only when one is due to fade; each line is faded ('old') exactly
+//      when it is more than CHAT.fadeAfter old, as before (a line about to fade, one fresh, one read again)
+//   7. no page errors
 //   PORT=9867 node tests/logic167.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 
@@ -98,7 +100,19 @@ try {
   });
   await page.keyboard.up('KeyJ');
   ok('5. fx track: the edges from the weapon\'s chain equal those of a whole-rig update', ed.length && ed.every((x) => x.ok1 === x.ok2) && ed.some((x) => x.ok1) && ed.every((x) => x.d <= 1e-9), ed);
-  ok('6. no page errors', errors.length === 0, errors.slice(0, 3));
+  // 6. the chat's fading lines
+  const ch = await page.evaluate(async () => {
+    const chat = globalThis.__rt?.layer?.chat; if (!chat) return { none: true };
+    const { CHAT } = await import('/js/online/chat.js'), F = CHAT.fadeAfter, log = chat.el.querySelector('.rt-log'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    chat.system('logic167 a'); chat.system('logic167 b'); const lis = [...log.children].slice(-2);
+    lis[0].dataset.at = String(Date.now() - F + 400); chat.system('logic167 c'); // (a new line: the log changed, looked at again)
+    const rule = () => { const cut = Date.now() - F; return [...log.children].map((li) => li.classList.contains('old') === (+li.dataset.at < cut) || Math.abs(+li.dataset.at - cut) < 120); };
+    await wait(150); const early = [lis[0].classList.contains('old'), rule().every(Boolean)];
+    await wait(700); const late = [lis[0].classList.contains('old'), lis[1].classList.contains('old'), rule().every(Boolean)];
+    return { early, late };
+  });
+  ok('6. chat: a line fades once it is past fadeAfter, not before; every line follows the rule', ch.none || (ch.early[0] === false && ch.early[1] && ch.late[0] === true && ch.late[1] === false && ch.late[2]), ch);
+  ok('7. no page errors', errors.length === 0, errors.slice(0, 3));
 } finally {
   await browser.close(); srv.close();
 }
