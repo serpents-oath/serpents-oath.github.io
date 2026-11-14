@@ -22,7 +22,7 @@ import { serve, ROOT, sleep } from '../tests/jobs_testkit.mjs';
 
 const PORT = +(process.env.PORT || 9858), FRAMES = +(process.env.FRAMES || 120), WARM = +(process.env.WARM || 60);
 const TREE = process.env.TREE || ROOT, PROF = !!process.env.PROF, X = process.env.X || '';
-const BASE = `play=1&nohow=1&nosave=1&gfx=high&fullres&god=1&lang=en&mouse=0&mode=online${X}`;
+const BASE = `play=1&nohow=1&nosave=1&gfx=${process.env.GFX || 'high'}&fullres&god=1&lang=en&mouse=0&mode=online${X}`;
 const SCENES = {
   vil_warrior: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=15`, vil: 'warrior' },
   vil_archer: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=15`, vil: 'archer' },
@@ -36,12 +36,17 @@ const SCENES = {
   // perf164: the hitches (frames over 50 ms): new monster kinds, every skill's first cast, the windows, a town and a master
   // village entered; each event's frames, its worst and the functions of its slow frames (CPU profile per event)
   spikes: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=11&dx=90&dz=60`, spikes: true },
+  // perfmd166: Roy's calm spot (his benchmark 14.11: the monster field by a master village, online, standing still)
+  field: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=17`, at: [714, -427], wait: +(process.env.FIELDWAIT || 100) }, // (wait: the spawner fills the field, as in his 90 s)
+  herd: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=17`, at: [714, -427], herd: 12 }, // (the field with 12 animals in view: what his camera can hold)
   field155: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=11&dx=90&dz=60` }, // (the spikes' start alone: for EVAL looks)
 };
 let pick = process.argv.slice(2).length ? process.argv.slice(2) : ['vil_warrior', 'fight15'];
 // perf164: AB=<other checkout> measures each scene on this tree (A) and that one (B) in turn, REP times (A B, B A, A B ...),
 // so both meet the same load on a shared machine; the summary gives each side's median
 const AB = process.env.AB || '', REP = +(process.env.REP || 2);
+// perfmd166: XA / XB = more query on the A / B side only (AB=<this same tree> XB='&opt166=0': one tree, a flag on and off)
+const XA = process.env.XA || '', XB = process.env.XB || '';
 if (AB) { const x = []; for (let r = 0; r < REP; r++) for (const n of pick) x.push(...(r % 2 ? [n + '@B', n + '@A'] : [n + '@A', n + '@B'])); pick = x; }
 const { chromium } = await import(process.env.PW_CORE || '/opt/node-tools/node_modules/playwright-core/index.mjs');
 const srv = await serve(TREE, PORT), srvB = AB ? await serve(AB, PORT + 1) : null, browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium',
@@ -96,7 +101,7 @@ for (const name of pick) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', name, String(e.stack || e).slice(0, 300)));
   const cdp = await ctx.newCDPSession(page);
-  await page.goto(`http://localhost:${PT}/index.html?${S.q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`http://localhost:${PT}/index.html?${S.q}${name.endsWith('@B') ? XB : name.endsWith('@A') ? XA : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   log(name, 'in play'); await sleep(1500);
   await page.evaluate(() => { const g = __g; g.godmode = true; document.querySelector('#mounthelp [data-a=go]')?.click(); window.__fr = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }); });
@@ -116,6 +121,9 @@ for (const name of pick) {
     renderHooks.pre.unshift(() => { t0 = performance.now(); }); renderHooks.pre.push(() => { const c = B.cur; if (c) c.sec.preHooks = (c.sec.preHooks || 0) + performance.now() - t0; t0 = performance.now(); });
     renderHooks.post.unshift(() => { const c = B.cur; if (c) c.sec.draw = (c.sec.draw || 0) + performance.now() - t0; });
   });
+  if (S.at) { await page.evaluate(async ([x, z]) => { await __g.teleport(x, z); await __fr(60); }, S.at); if (S.wait) { await sleep(S.wait * 1000); log(name, `waited ${S.wait} s`); } }
+  if (S.herd) await page.evaluate(async (N) => { const g = __g, { Animal } = await import('/js/spawner.js'), P = g.player.pos, K = ['sheep', 'goat', 'sheep', 'chicken', 'goat', 'sheep'];
+    for (let i = 0; i < N; i++) { const a = (i / N - .5) * 2.2, r = 5.5 + (i % 3) * 2; g.critters.push(new Animal(g, K[i % K.length], P.x + Math.sin(a) * r, P.z + 3 + Math.cos(a) * r * .6)); } await __fr(90); }, S.herd);
   if (S.vil) {
     const ok = await page.evaluate(async (job) => { const g = __g, v = g.masterVils?.[job]; if (!v) return false; await g.teleport(v.hall.x + 3, v.hall.z + 3); await __fr(150); return true; }, S.vil);
     if (!ok) { console.log('no village', S.vil); await ctx.close(); continue; }
