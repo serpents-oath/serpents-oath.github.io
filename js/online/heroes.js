@@ -15,7 +15,8 @@ import { WEAPONS, GEAR, makeWeapon, makeGearModel, forgedWeapon, itemOf, FISTS }
 import { PAL } from '../pxart.js';
 import { SKIN_HEX, HAIR_TONES, hairColorOf, WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_ITEM, LEGACY_OUTFIT_ITEM, EYE_HEX, eyesOf, eyeColorOf, safeAppearance } from './appearance.js';
 import { registerStarterAxe } from './axe.js';
-import { registerStaffItems } from './staffitems.js'; // (STAFF, Roy 31.10: a staff hero's Seraph set is drawn in her pictures too)
+import { registerStaffItems } from './staffitems.js';
+import { buildHair } from './hairstyles.js'; // the rebuilt hair (hair141) // (STAFF, Roy 31.10: a staff hero's Seraph set is drawn in her pictures too)
 
 const PI = Math.PI;
 // the parts a builder adds: every new object whose parent was already there
@@ -75,7 +76,20 @@ function recolorHair(r, id) {
 function makeWoman(a) {
   const hc = hairColorOf(a);
   const r = makeV({ skin: SKIN_HEX[a.skin] });
-  if (a.hair !== 'f_braids') {
+  if (a) { // the rebuilt hair (hairstyles.js): her own braids and hair go, the style is built anew
+    if (a.hair !== 'f_braids') {
+      for (const b of r.vbr || []) for (const m of [...b.lobes, ...b.bands.map((x) => x[1]), b.tie, b.tuft]) m.removeFromParent();
+      r.vbr = null; r.vbody = null;
+    }
+    for (const o of r.hair) o.removeFromParent();
+    r.hair = [];
+    const parts = track(r, () => {
+      buildHair(r, a.hair, HAIR_TONES[hc].shades);
+      if (a.hair === 'f_bun') C.turn(tcyl(r.head, .095, .1, .05, '#d8a040', 0, .33, -.17, 10, C.kx('trim', '#d8a040', { noShadow: true }))).rotation.x = -1.1;
+    });
+    for (const o of parts) outline(o);
+    r.hair.push(...parts.filter((o) => o.parent === r.head));
+  } else if (a.hair !== 'f_braids') {
     for (const b of r.vbr || []) for (const m of [...b.lobes, ...b.bands.map((x) => x[1]), b.tie, b.tuft]) m.removeFromParent(); // her two braids go
     r.vbr = null; r.vbody = null;
     const T = HAIR_TONES[hc].base, parts = track(r, () => {
@@ -102,7 +116,8 @@ function makeMan(a) {
   for (const A of [r.armL, r.armR]) A.position.x *= 1.04;
   // hair (hidden under a helmet: r.hair)
   const hair = track(r, () => {
-    if (a.hair === 'm_crop') C.hairCap(r, HAIR, { h: .72 });
+    if (a) buildHair(r, a.hair, TONE.shades); // the rebuilt hair (hairstyles.js)
+    else if (a.hair === 'm_crop') C.hairCap(r, HAIR, { h: .72 });
     else if (a.hair === 'm_curls') C.curls(r, HAIR, { n: 9, s: .06, h: .8 });
     else { C.hairCap(r, HAIR, { h: .8, locks: 'part' }); C.locks(r, HAIR, .44, 2, false); }
   });

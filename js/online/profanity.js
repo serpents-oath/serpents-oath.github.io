@@ -50,13 +50,38 @@ export const WORDS = [
   ['להזדיין', 'w'], ['כוסית', 'w'], ['כוסיות', 'w'], ['כוסאם', 's'], ['כוסעם', 's'], ['כוסומו', 'w'], ['כוסאומו', 'w'],
   ['חרא', 'w'], ['פאק', 'w'], ['פאקינג', 'w'], ['ביץ', 'w'], ['קוקסינל', 'w'], ['ערבוש', 'w'], ['ערבושים', 'w'], ['כושי', 'w'],
   ['כוס אמא', 'p'], ['כוס אמק', 'p'], ['כוס אמאשך', 'p'], ['כוס עמק', 'p'], ['כוס אמך', 'p'], ['כוס אחותך', 'p'], ['כוס אוחתק', 'p'],
+  // more (v1.121126)
+  ['fuker', 'w'], ['fukers', 'w'], ['fukkin', 'w'], ['fucc', 'w'], ['wtf', 'w'], ['gtfo', 'w'], ['mofo', 'w'],
+  ['shite', 'w'], ['shitting', 'w'], ['shitter', 'w'], ['shitface', 'w'], ['shitbag', 'w'], ['shitload', 'w'],
+  ['shitstorm', 'w'], ['shitshow', 'w'], ['dipshit', 'w'], ['batshit', 'w'], ['apeshit', 'w'], ['bitching', 'w'],
+  ['bitched', 'w'], ['sonofabitch', 'w'], ['asses', 'w'], ['asswipe', 'w'], ['asshat', 'w'], ['assface', 'w'],
+  ['assclown', 'w'], ['fatass', 'w'], ['smartass', 'w'], ['cunty', 'w'], ['dickface', 'w'], ['dickwad', 'w'],
+  ['dickweed', 'w'], ['dickheads', 'w'], ['cocksuckers', 'w'], ['prick', 'w'], ['pricks', 'w'], ['bollocks', 'w'],
+  ['bellend', 'w'], ['tosser', 'w'], ['tossers', 'w'], ['wank', 'w'], ['wanking', 'w'], ['jizz', 'w'], ['tits', 'w'],
+  ['titties', 'w'], ['skank', 'w'], ['skanks', 'w'], ['slutty', 'w'], ['twats', 'w'], ['whoring', 'w'],
+  ['dildos', 'w'], ['douche', 'w'], ['douchebags', 'w'], ['cumshot', 'w'], ['cumslut', 'w'], ['spic', 'w'],
+  ['spics', 'w'], ['kike', 'w'], ['kikes', 'w'], ['wetback', 'w'], ['wetbacks', 'w'], ['tranny', 'w'],
+  ['trannies', 'w'], ['retards', 'w'], ['fagot', 'w'], ['fagots', 'w'], ['faggy', 'w'], ['niggaz', 'w'],
+  ['niggah', 'w'], ['nigguh', 'w'], ['kys', 'w'], ['putita', 'w'], ['putitas', 'w'], ['putazo', 'w'],
+  ['putisima', 'w'], ['putamadre', 'w'], ['hijaputa', 'w'], ['hdp', 'w'], ['pinche', 'w'], ['carajo', 'w'],
+  ['culo', 'w'], ['culos', 'w'], ['mamahuevo', 'w'], ['mamaguevo', 'w'], ['mamaguevos', 'w'], ['malnacido', 'w'],
+  ['malnacida', 'w'], ['joto', 'w'], ['jotos', 'w'], ['sudaca', 'w'], ['sudacas', 'w'], ['maricona', 'w'],
+  ['mariconazo', 'w'], ['chingados', 'w'], ['chingadas', 'w'], ['chingate', 'w'], ['chingas', 'w'], ['jodidos', 'w'],
+  ['jodidas', 'w'], ['follando', 'w'], ['cabronazo', 'w'], ['cabronas', 'w'], ['pendejas', 'w'], ['pendejada', 'w'],
+  ['pelotudo', 'w'], ['pelotuda', 'w'], ['pelotudos', 'w'], ['culiaos', 'w'], ['ctm', 'w'], ['csm', 'w'],
+  ['conchesumadre', 'w'], ['conchesumare', 'w'], ['בנזונות', 'w'], ['זנזונת', 'w'], ['מזדיינות', 'w'], ['לזיין', 'w'],
+  ['מזיין', 'w'], ['זיינתי', 'w'], ['זיינת', 'w'], ['תזיין', 'w'], ['מניאקיות', 'w'], ['מנייק', 'w'], ['כוסמק', 'w'],
+  ['כוסומק', 'w'], ['כוסעומו', 'w'], ['פאקר', 'w'], ['מאדרפאקר', 'w'], ['קוקסינלים', 'w'], ['קוקסינלית', 'w'],
+  ['כושים', 'w'], ['כושית', 'w'], ['מפגר', 'w'], ['מפגרת', 'w'], ['מפגרים', 'w'], ['מפגרות', 'w'], ['שמוק', 'w'],
+  ['שמוקים', 'w'], ['כוס של אמא', 'p'], ['כוס אחתך', 'p'], ['תאכל זין', 'p'], ['אכול זין', 'p'], ['על הזין', 'p'],
+  ['יא זין', 'p'], ['תמצוץ לי', 'p'],
 ];
 
 // ---------------------------------------------------------------- one character
 // (the server's private.chat_norm_char does exactly this: keep the two in step)
 const DROP_RE = /[̀-֑ͯ-ׇ­​-‍⁠﻿'’‘`"׳״]/g;
-const FROM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZАЕОРСУХКІЅаеорсухкіѕךםןףץ@$';
-const TO = 'abcdefghijklmnopqrstuvwxyzaeopcyxkisaeopcyxkisכמנפצas';
+const FROM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZАЕОРСУХКІЅаеорсухкіѕךםןףץ@$ВКМНТԁјһΑΒΕΖΗΙΚΜΝΟΡΤΥΧαβεικνορτυχƒøıł€¢';
+const TO = 'abcdefghijklmnopqrstuvwxyzaeopcyxkisaeopcyxkisכמנפצasbkmhtdjhabezhikmnoptyxabeikvoptuxfoilec';
 const MAP = new Map([...FROM].map((c, i) => [c, [...TO][i]]));
 export function normChar(c) {
   if (c === 'ñ' || c === 'Ñ') return 'ñ';
@@ -68,14 +93,16 @@ export function normChar(c) {
 // a whole text normalized (a word as the list keeps it)
 export const normText = (s) => [...String(s ?? '')].map(normChar).join('').replace(/ +/g, ' ').trim();
 const WORD_RE = /^[a-z0-9ñא-ת]+$/, LATIN_RE = /^[a-z]+$/;
-const leet = (w) => (/[a-z]/.test(w) ? w.replace(/[013457]/g, (d) => 'oieast'['013457'.indexOf(d)]) : w);
+const leet = (w) => (/[a-z]/.test(w) ? w.replace(/[0-9]/g, (d) => 'oi2easgtbg'[d]) : w);
+// the readings of a word: a 1 in a Latin word may also be an l
+const leets = (w) => (/[a-z]/.test(w) && w.includes('1') ? [leet(w), leet(w.replace(/1/g, 'l'))] : [leet(w)]);
 // a listed word's pattern: each run of one letter becomes "that letter, at least that many times"
 export function wordRe(w) {
   let out = '', i = 0; const a = [...w];
   while (i < a.length) { let n = 1; while (i + n < a.length && a[i + n] === a[i]) n++; out += a[i] + '{' + n + ',}'; i += n; }
   return out;
 }
-const HEB = /^[א-ת]/, PRE = '[והבלשכ]{0,2}';
+const HEB = /^[א-ת]/, PRE = '[והבלשכ]{0,2}(?:מה)?';
 
 let compiled = null;
 function compile() {
@@ -90,11 +117,14 @@ function compile() {
   return {
     lat: lat.length ? new RegExp('^(?:' + alt(lat) + ')$') : null,
     heb: heb.length ? new RegExp('^' + PRE + '(?:' + alt(heb) + ')$') : null,
+    heb0: heb.length ? new RegExp('^(?:' + alt(heb) + ')$') : null,
     stem: stem.length ? new RegExp('(?:' + alt(stem) + ')') : null,
     phrases,
   };
 }
-const bad = (s) => { const C = (compiled ||= compile()), w = leet(s); return !!((C.lat && C.lat.test(w)) || (C.heb && C.heb.test(w)) || (C.stem && C.stem.test(w))); };
+const bad = (s) => { const C = (compiled ||= compile()); return leets(s).some((w) => !!((C.lat && C.lat.test(w)) || (C.heb && C.heb.test(w)) || (C.stem && C.stem.test(w)))); };
+// (for runs of short words joined: Hebrew words without prefixes, Latin stems only)
+const badLoose = (s) => { const C = (compiled ||= compile()); return leets(s).some((w) => !!((C.lat && C.lat.test(w)) || (C.heb0 && C.heb0.test(w)) || (C.stem && !/[א-ת]/.test(w) && C.stem.test(w)))); };
 
 // ---------------------------------------------------------------- the masker
 const MAX_SPAN = 12; // words joined at most (a chunk "f.u.c.k" is 4)
@@ -104,7 +134,7 @@ export function maskText(input) {
   const ch = [...s], n = ch.length, nx = ch.map(normChar);
   // classes: W a letter or digit, T dropped (inside a word it keeps the word whole), S a space, P anything else
   const cl = nx.map((x) => (x === '' ? 'T' : /^ +$/.test(x) ? 'S' : WORD_RE.test(x) ? 'W' : 'P'));
-  for (let i = 0; i < n; i++) if (nx[i] === '!' && i > 0 && i < n - 1 && LATIN_RE.test(nx[i - 1]) && LATIN_RE.test(nx[i + 1])) { nx[i] = 'i'; cl[i] = 'W'; }
+  for (let i = 0; i < n; i++) if ((nx[i] === '!' || nx[i] === '¡') && i > 0 && i < n - 1 && LATIN_RE.test(nx[i - 1]) && LATIN_RE.test(nx[i + 1])) { nx[i] = 'i'; cl[i] = 'W'; }
   // the words: [start, end] (first and last letter), text, chunk (the run between spaces it is in)
   const toks = []; let chunk = 0;
   for (let i = 0; i < n;) {
@@ -124,10 +154,12 @@ export function maskText(input) {
     if (bad(toks[a].text)) hit(a, a);
     for (let b = a + 1; b < toks.length && b - a < MAX_SPAN && toks[b].chunk === toks[a].chunk; b++) if (bad(join(a, b))) hit(a, b);
     if ([...toks[a].text].length === 1) for (let b = a + 1; b < toks.length && b - a < MAX_SPAN && [...toks[b].text].length === 1; b++) if (bad(join(a, b))) hit(a, b);
+    const short = (u) => [...toks[u].text].length <= 2 && !/^[0-9]+$/.test(toks[u].text);
+    if (short(a)) for (let b = a + 1; b < toks.length && b - a < 6 && short(b); b++) { const w = join(a, b); if ([...w].length >= 4 && badLoose(w)) hit(a, b); }
   }
   // phrases: whole words in a row
   for (const P of (compiled ||= compile()).phrases) {
-    for (let a = 0; a + P.length <= toks.length; a++) if (P.every((re, k) => re.test(leet(toks[a + k].text)))) hit(a, a + P.length - 1);
+    for (let a = 0; a + P.length <= toks.length; a++) if (P.every((re, k) => leets(toks[a + k].text).some((w) => re.test(w)))) hit(a, a + P.length - 1);
   }
   if (!mark.some(Boolean)) return s;
   return ch.map((c, i) => (mark[i] ? '*' : c)).join('');

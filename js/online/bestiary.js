@@ -646,6 +646,9 @@ export function ringAt(x, z, L, A = anchors()) {
   return { L: Math.max(L, Math.min(Math.round(L + (F - L) * k), Math.round(cap))), on: true };
 }
 export const ringLevel = (x, z, L, A) => ringAt(x, z, L, A).L;
+// an area-level cap set from outside (a function (x, z) -> level, or null)
+let areaCap = null;
+export const setAreaCap = (f) => { areaCap = f || null; };
 // the city profile's level at a spot: the cities' blended level where they reach (the snow peaks and the map's edge still rise from it as levels.js
 // has them; the old start hamlet's ceiling still holds when the starting island is off), the old area level L0 where no city reaches
 export function cityAt(x, z, L0) {
@@ -664,7 +667,12 @@ export function bandAt(x, z, lvl, raw = false) {
   // Roy 09.11 (lvl51): with the city profile on, the area level of a wild spot is the CITY level (cityprofile.js: the doorstep rule, the rings,
   // the blend toward the next city); a level the caller gives (a boss's, a cave's) is taken as it is, the early bands still stand first inside an early city's land
   const city = CP.lvl51On();
-  const R = city ? (lvl == null && !raw ? cityAt(x, z, L0) : { L: L0, on: !raw && CP.ringOn(x, z) }) : lvl == null && !raw ? ringAt(x, z, L0, A) : { L: L0, on: false }, L = R.L; // (a level given by the caller, a boss's, is taken as it is)
+  const R = city ? (lvl == null && !raw ? cityAt(x, z, L0) : { L: L0, on: !raw && CP.ringOn(x, z) }) : lvl == null && !raw ? ringAt(x, z, L0, A) : { L: L0, on: false };
+  let L = R.L; // (a level given by the caller, a boss's, is taken as it is)
+  if (areaCap && lvl == null && !raw) {
+    const c = areaCap(x, z);
+    if (c < L) { L = Math.max(1, Math.round(c)); if (L <= BAND_BY_ID.attica.lv[1] && L >= BAND_BY_ID.attica.lv[0]) return { B: BAND_BY_ID.attica, L }; }
+  }
   const near = A.map((a) => [Math.hypot(x - a.x, z - a.z), a]).sort((p, q) => p[0] - q[0]).slice(0, 3);
   const cand = []; if (R.on) { if (city) cand.push(BAND_BY_ID.attica); cand.push(BAND_BY_ID.attica_out, BAND_BY_ID.attica_far); } // (inside a ring: its bands first, they win a tie; lvl51: Attica's own 7-11 too, so a spot by Elaia, whose three nearest anchors do not hold it, still draws the doorstep species)
   for (const [, a] of near) if (!cand.includes(a.B)) cand.push(a.B);

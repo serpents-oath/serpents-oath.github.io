@@ -131,6 +131,7 @@ export function initSocial(g, { client = online } = {}) {
       return r.kind === 'party' ? t(S.joinedParty) : r.kind === 'guild' ? fmt(S.joinedGuild, { guild: inv?.guild_name || st?.guild?.name || '' }) : fmt(S.nowFriends, { name: inv?.from_name || '' });
     },
     cancel: async (id) => { await api.cancel(id); await refresh(); return ''; },
+    partyCreate: async () => { await api.partyCreate(); await refresh(); return t(S.partyMade); },
     partyLeave: async () => { bump(); await api.partyLeave(); await refresh(); return ''; },
     partyDisband: async () => { bump(); await api.partyDisband(); await refresh(); return ''; },
     partyKick: async (name) => { await api.partyKick(name); await after(); nudge(name); return ''; },
@@ -173,7 +174,7 @@ export function initSocial(g, { client = online } = {}) {
     const list = st?.invites_in || [], ids = new Set(list.map((i) => i.id));
     for (const [id, el] of shown) if (!ids.has(id)) { el.remove(); shown.delete(id); }
     for (const i of list) {
-      if (shown.has(i.id) || dismissed.has(i.id)) continue;
+      if (shown.has(i.id) || dismissed.has(i.id) || (i.kind === 'party' && st?.party)) continue;
       const el = document.createElement('div'); el.className = 'soinvcard'; el.dataset.id = i.id; el.dataset.kind = i.kind;
       const line = fmt(i.kind === 'party' ? S.invParty : i.kind === 'guild' ? S.invGuild : S.invFriend, { name: i.from_name, guild: i.guild_name || '' });
       el.innerHTML = `<i class="ic ${esc(i.kind)}"></i><span>${esc(line)}</span><button type="button" class="sobtn go" data-a="yes">${esc(t(S.accept))}</button><button type="button" class="sobtn" data-a="no">${esc(t(S.decline))}</button>`;

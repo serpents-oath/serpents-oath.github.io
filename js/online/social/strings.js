@@ -16,6 +16,8 @@ export const S = {
   online: L('מחובר', 'Online'), offline: L('לא מחובר', 'Offline'), elsewhere: L('באזור אחר', 'Elsewhere'), you: L('את/ה', 'You'),
   lv: L('רמה', 'Lv'), members: L('{n} חברים', '{n} members'), sure: L('בטוח?', 'Sure?'),
   noParty: L('אין פארטי עדיין. אפשר להזמין מישהו לפי שם, או בקליק ימני על שחקן.', 'No party yet. Invite someone by name, or right-click a player.'),
+  createParty: L('לפתוח פארטי', 'Create party'),
+  partyMade: L('נפתח פארטי. עכשיו אפשר להזמין אליו.', 'Party created. Now invite people to it.'),
   partyBonus: L('EXP משותף: כל הריגה מתחלקת בין {n} שכאן, עם בונוס של ‎+{p}%.', 'Shared EXP: each kill is split between the {n} here, with a +{p}% bonus.'),
   partyAlone: L('EXP משותף: בונוס של 4% על כל חבר נוסף באותו אזור.', 'Shared EXP: a 4% bonus for every other member in the same zone.'),
   noGuild: L('עוד אין גילד. מנהל הגילדות באלאיה מקים גילד תמורת {fee} דרכמות.', 'Not in a guild yet. The Guild Master in Elaia founds one for {fee} drachmas.'),

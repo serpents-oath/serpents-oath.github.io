@@ -41,8 +41,9 @@ const STAT = { dmg: L('נזק', 'Damage'), guard: L('הגנה', 'Guard'), hp: L(
 const fmt = (k, v) => (k === 'dmg' || k === 'hp' ? Math.round(v) : Math.round(v * 1000) / 10 + '%');
 
 export function openCraft(g, { npc, forge, where = 'town' } = {}) {
-  const ui = g.ui, K = ui?.kit; if (!K || ui.modal || npc?.talking) return Promise.resolve();
+  const ui = g.ui, K = ui?.kit; if (!K || (ui.modal && !g.shopDock?.holding()) || npc?.talking) return Promise.resolve();
   if (npc) npc.talking = true;
+  g.shops?.saleAt?.(npc);
   const { h, esc, tx, iconAttr, rar } = K, H = g.hero;
   return new Promise((resolve) => {
     ui.closeShop?.();
