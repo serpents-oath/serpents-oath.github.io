@@ -29,17 +29,17 @@ try {
   // game-clock waits (a slow machine draws few frames a second)
   const wait = (s) => page.evaluate((s) => new Promise((r) => { const g = __g, t0 = g.time; const f = () => (g.time - t0 >= s ? r() : setTimeout(f, 20)); f(); }), s);
   // record her track while `s` game seconds pass: [t, x, z, autoK, runT, trail, facing, jumped]. With `loop` (the open line's start,
-  // openLine) she is put back at its start whenever she is 25 m down it (the run's clock and ramp go on: a long run on a short line)
+  // openLine) she is put back at its start whenever she is 12 m down it (walkLine has seen her walk that far freely) (the run's clock and ramp go on: a long run on a short line)
   const track = (s, loop = null) => page.evaluate(([s, loop]) => new Promise((r) => {
     const g = __g, p = g.player, t0 = g.time, out = [];
     const f = () => {
-      let j = false; if (loop && Math.hypot(p.pos.x - loop.x, p.pos.z - loop.z) > 25) { p.pos.set(loop.x, g.world.ground(loop.x, loop.z), loop.z); j = true; }
+      let j = false; if (loop && Math.hypot(p.pos.x - loop.x, p.pos.z - loop.z) > 12) { p.pos.set(loop.x, g.world.ground(loop.x, loop.z), loop.z); j = true; }
       out.push([g.time - t0, p.pos.x, p.pos.z, p.autoK, p.runT, !!p.anim.trail, p.facing, j]); if (g.time - t0 >= s) r(out); else setTimeout(f, 15);
     }; f();
   }), [s, loop]);
   const speedOver = (T, a, b) => { // horizontal m/s between game times a and b of track T (the steps she walked; not a put-back)
     let d = 0, t = 0;
-    for (let i = 1; i < T.length; i++) { const q = T[i], o = T[i - 1]; if (o[0] < a || q[0] > b) continue; t += q[0] - o[0]; if (!q[7]) d += Math.hypot(q[1] - o[1], q[2] - o[2]); }
+    for (let i = 1; i < T.length; i++) { const q = T[i], o = T[i - 1]; if (o[0] < a || q[0] > b || q[7]) continue; t += q[0] - o[0]; d += Math.hypot(q[1] - o[1], q[2] - o[2]); } // (a put-back step: neither its way nor its time)
     return t > 0 ? d / t : 0;
   };
   await page.mouse.move(640, 600); await page.locator('body').click({ position: { x: 5, y: 5 }, force: true }).catch(() => {});
@@ -58,14 +58,14 @@ try {
     }
     return null;
   }, [len, skip]);
-  // an open line she really walks down: W held 2.5 s from its start must take her 10 m (else the next one); then back at its start
+  // an open line she really walks down: W held 2.5 s from its start must take her 13 m (else the next one); then back at its start
   const walkLine = async (len) => {
     const skip = [];
     for (let i = 0; i < 6; i++) {
       const q = await openLine(len, skip); if (!q) return null;
-      await wait(1); await page.keyboard.down('w'); const P = await track(2.5, q); await page.keyboard.up('w'); await wait(1.2);
+      await wait(1); await page.keyboard.down('w'); const P = await track(2.5); await page.keyboard.up('w'); await wait(1.2);
       const far = Math.max(...P.map((s) => Math.hypot(s[1] - q.x, s[2] - q.z)));
-      if (far > 10) { await page.evaluate((q) => { const p = __g.player; p.pos.set(q.x, __g.world.ground(q.x, q.z), q.z); }, q); await wait(.6); return { ...q, tries: i + 1 }; }
+      if (far > 13) { await page.evaluate((q) => { const p = __g.player; p.pos.set(q.x, __g.world.ground(q.x, q.z), q.z); }, q); await wait(.6); return { ...q, tries: i + 1 }; }
       skip.push(q);
     }
     return null;
