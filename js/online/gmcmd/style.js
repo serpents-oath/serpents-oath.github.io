@@ -5,7 +5,7 @@
 const CSS = `
 .gmwin { width: min(780px, calc(100vw - 16px)); height: min(600px, calc(100vh - 24px)); max-height: none; display: flex; flex-direction: column; }
 .gmwin .whead .kk code { font: 400 10px/1 var(--font-num); color: var(--parch-2); padding: 3px 5px; border-radius: 5px; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(226,173,72,.35); }
-.gmwin .gmbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 196px 1fr; }
+.gmwin .gmbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 196px minmax(0, 1fr); }
 .gmwin .gmside { display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; border-inline-end: 1px solid rgba(226,173,72,.14); min-height: 0; }
 .gmwin .gmq { width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; border: 0; border-radius: 9px; font: 400 14px/1 var(--font-body); color: var(--parch-hi);
   background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px rgba(226,173,72,.35); margin-bottom: 8px; }
@@ -19,7 +19,7 @@ const CSS = `
 .gmwin .gmcat.on small { color: #4a2a0a; }
 .gmwin .gmoff { display: flex; align-items: center; gap: 8px; padding: 8px 4px 0; font: 400 12.5px/1.2 var(--font-body); color: var(--parch-2); cursor: var(--cur-hand, pointer); }
 .gmwin .gmoff input { accent-color: #e2ad48; width: 16px; height: 16px; }
-.gmwin .gmmain { display: flex; flex-direction: column; min-height: 0; padding: 12px 12px 8px; }
+.gmwin .gmmain { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 12px 12px 8px; }
 .gmwin .gmlist { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
 .gmwin .gmrow { display: block; width: 100%; text-align: start; padding: 7px 10px 8px; border: 0; border-radius: 9px; color: var(--parch); background: rgba(0,0,0,.2);
   box-shadow: inset 0 0 0 1px rgba(226,173,72,.16); cursor: var(--cur-hand, pointer); }
@@ -70,7 +70,7 @@ const CSS = `
   font: 700 18px/1 var(--font-num); color: var(--gold); background: rgba(20,10,16,.78); box-shadow: inset 0 0 0 1px rgba(226,173,72,.5); text-shadow: 0 2px 0 #000; }
 #gmtimer small { display: block; margin-top: 3px; font: 400 11px/1.1 var(--font-body); color: var(--parch); text-align: center; }
 #rt-chat .rt-l.gmnotice .rt-x, #rt-chat .rt-l.gmnotice .rt-k { color: #ffd76a; font-weight: 700; }
-@media (max-width: 620px) { .gmwin .gmbody { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .gmwin .gmside { border: 0; padding-bottom: 0; } .gmwin .gmcats { flex-direction: row; overflow-x: auto; } .gmwin .gmcat { flex: none; } }
+@media (max-width: 620px) { .gmwin .gmbody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; } .gmwin .gmside { border: 0; padding-bottom: 0; } .gmwin .gmcats { flex-direction: row; overflow-x: auto; } .gmwin .gmcat { flex: none; } }
 `;
 export function installGmStyle() {
   if (typeof document === 'undefined' || document.getElementById('gm-cmd-css')) return;

@@ -99,7 +99,7 @@ export const GX = {
   muted: L('{n} מושתק/ת ל-{m} דקות.', '{n} is muted for {m} minutes.', '{n} silenciado/a durante {m} minutos.'), unmuted: L('ההשתקה של {n} הסתיימה.', '{n} is no longer muted.', '{n} ya no está silenciado/a.'),
   getacc: L('{n} · רמה {l} · {role} · {on} · אזור {zone} · הרחקה: {ban} · השתקה: {mute}', '{n} · level {l} · {role} · {on} · zone {zone} · ban: {ban} · mute: {mute}', '{n} · nivel {l} · {role} · {on} · zona {zone} · baneo: {ban} · silencio: {mute}'),
   online: L('מחובר/ת', 'online', 'en línea'), offline: L('לא מחובר/ת', 'offline', 'desconectado/a'), no: L('אין', 'none', 'no'),
-  status: L('סביבה {env} · {on} פועלות, {off} כבויות, {na} לא רלוונטיות, {al} שמות נוספים · מגבלה {b} רצופות, {r} לשנייה · יממה: {day} · שרשרת היומן: {chain}',
+  cmdStatus: L('סביבה {env} · {on} פועלות, {off} כבויות, {na} לא רלוונטיות, {al} שמות נוספים · מגבלה {b} רצופות, {r} לשנייה · יממה: {day} · שרשרת היומן: {chain}',
     'env {env} · {on} run, {off} off, {na} n/a, {al} aliases · limit {b} in a row, {r}/s · last day: {day} · audit chain: {chain}',
     'entorno {env} · {on} activos, {off} apagados, {na} n/a, {al} alias · límite {b} seguidos, {r}/s · último día: {day} · cadena: {chain}'),
   chainOk: L('שלמה', 'whole', 'íntegra'), chainBad: L('{n} שורות לא מתאימות!', '{n} rows do not match!', '¡{n} filas no coinciden!'),

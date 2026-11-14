@@ -20,7 +20,10 @@ try {
   await quiet(page);
   const HALLS = ['marathon', 'grove', 'hecate', 'den'];
   const read = () => page.evaluate(async (H) => {
-    await new Promise((r) => setTimeout(r, 700)); // (the beacons follow the state every half second)
+    // (the beacons follow the state every half second of game time; under the software renderer a frame can take seconds, so
+    // wait until the game's own updater has caught up with the rule: every hall's beacon equal to jobPlaces.beaconOn())
+    const JP = __g.jobPlaces, want = () => JP.beaconOn();
+    for (let i = 0; i < 360 && Object.values(JP.HALLS).some((h) => h.place.beacon !== want()); i++) await new Promise((r) => setTimeout(r, 250));
     const mk = __g.map.markers();
     return H.map((id) => { const m = mk.find((x) => x.id === id); return m ? `${id}:${m.kind}${m.beacon ? '*' : ''}:${m.name}` : id + ':-'; });
   }, HALLS);

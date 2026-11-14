@@ -135,7 +135,7 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
     mute: (d) => say(fmt(t(GX.muted), { n: d.name, m: d.minutes })),
     unmute: (d) => say(fmt(t(GX.unmuted), { n: d.name })),
     getacc: (d) => say(fmt(t(GX.getacc), { n: d.name, l: d.level, role: d.role, on: t(d.online ? GX.online : GX.offline), zone: d.zone || '-', ban: d.banned ? String(d.banned_until || '').slice(0, 16).replace('T', ' ') : t(GX.no), mute: d.muted_until ? String(d.muted_until).slice(0, 16).replace('T', ' ') : t(GX.no) })),
-    commandstatus: (d) => say(fmt(t(GX.status), { env: d.env, on: d.on, off: d.off, na: d.na, al: d.aliases, b: d.burst, r: d.per_s, day: Object.entries(d.day || {}).map(([k, v]) => `${k} ${v}`).join(', ') || '-', chain: d.chain_broken ? fmt(t(GX.chainBad), { n: d.chain_broken }) : t(GX.chainOk) })),
+    commandstatus: (d) => say(fmt(t(GX.cmdStatus), { env: d.env, on: d.on, off: d.off, na: d.na, al: d.aliases, b: d.burst, r: d.per_s, day: Object.entries(d.day || {}).map(([k, v]) => `${k} ${v}`).join(', ') || '-', chain: d.chain_broken ? fmt(t(GX.chainBad), { n: d.chain_broken }) : t(GX.chainOk) })),
     auditcommand: (d) => { const rows = d.rows || []; say(fmt(t(GX.audit), { n: rows.length })); for (const x of rows) say(`#${x.id} ${String(x.at || '').slice(5, 19).replace('T', ' ')} ${x.actor || '?'} (${x.role}) /${x.command} ${x.result}${x.error ? ' ' + x.error : ''}${x.target ? ' → ' + x.target : ''}`); },
     showsessions: (d) => say(fmt(t(GX.sessions), { on: d.online, day: d.entered_today, list: (d.zones || []).map((z) => `${z.zone} ${z.n}`).join(' · ') || '-' })),
   };

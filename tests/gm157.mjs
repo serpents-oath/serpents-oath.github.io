@@ -71,6 +71,10 @@ if (want('game')) {
       window.__T = { D, rt, chat, G, last: (n = 1) => chat.lines().slice(-n).map((l) => l.text) };
     });
     const T = (fn, arg) => page.evaluate(fn, arg);
+    // (clicks and typing go through the page itself: under the software renderer a real mouse click can wait on a frame for long)
+    const click = (sel) => T((q) => document.querySelector(q).click(), sel);
+    const fill = (sel, v) => T(([q, v]) => { const e = document.querySelector(q); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, [sel, v]);
+    const shot = async (f) => { const b = await page.locator('#gmcmd').boundingBox(); if (b) await page.screenshot({ path: SHOTS + f, clip: b, timeout: 60000 }); };
     const send = (line) => T(async (l) => { await __T.chat.send(l); await new Promise((r) => setTimeout(r, 120)); return __T.chat.lines().slice(-4).map((x) => x.text); }, line);
 
     // ---- the server part missing
@@ -88,7 +92,7 @@ if (want('game')) {
     await send('/cmd'); await sleep(300);
     const pl = await T(() => ({ rows: [...document.querySelectorAll('#gmcmd .gmrow .gmname')].map((e) => e.textContent), sub: document.querySelector('#gmcmd .whead .sub').textContent, sw: !document.querySelector('#gmcmd .gmoff').hidden, cats: [...document.querySelectorAll('#gmcmd .gmcat')].map((e) => e.textContent) }));
     ok('game: a player sees the 7 player commands, no unavailable switch', pl.rows.length === 7 && pl.rows[0] === '/cmd' && /7 available · Your role: Player/.test(pl.sub) && !pl.sw, pl);
-    if (SHOTS) await page.locator('#gmcmd').screenshot({ path: SHOTS + 'gm157_player.png' });
+    if (SHOTS) await shot('gm157_player.png');
     const fb = await send('/spawn obFieldRat');
     ok('game: a player asking for /spawn: the private refusal, nothing spawned', /unavailable or insufficient permissions/.test(fb.at(-1)), fb);
     await T(() => __T.G.panel.close());
@@ -98,36 +102,36 @@ if (want('game')) {
     await send('/cmd'); await sleep(300);
     const ad = await T(() => ({ n: document.querySelectorAll('#gmcmd .gmrow').length, sub: document.querySelector('#gmcmd .whead .sub').textContent, sw: !document.querySelector('#gmcmd .gmoff').hidden, pager: document.querySelector('#gmcmd .gmpager span').textContent }));
     ok('game: an admin: 52 available, 8 a page, the unavailable switch', ad.n === 8 && /52 available · Your role: Admin/.test(ad.sub) && ad.sw && /Page 1 of 7 · 52/.test(ad.pager), ad);
-    await page.click('#gmcmd .gmoff input'); await sleep(150);
+    await click('#gmcmd .gmoff input'); await sleep(150);
     const all = await T(() => ({ all: document.querySelector('#gmcmd .gmcat small').textContent, cats: [...document.querySelectorAll('#gmcmd .gmcat')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()) }));
     ok('game: with the switch: all 156 in 9 categories', all.all === '156' && all.cats.length === 10 && all.cats.includes('Moderation18'), all);
-    await page.click('#gmcmd .gmcat[data-v="moderation"]'); await sleep(150);
+    await click('#gmcmd .gmcat[data-v="moderation"]'); await sleep(150);
     const mod = await T(() => [...document.querySelectorAll('#gmcmd .gmrow')].map((e) => e.querySelector('.gmname').textContent + (e.querySelector('.gmbang') ? '!' : '') + '|' + [...e.querySelectorAll('.gmtag')].map((x) => x.textContent).join(',')));
     ok('game: Moderation: /ban first with its "!", /jail marked "Not in this game"', mod[0] === '/ban!|GM' && mod.some((x) => x === '/jail|Not in this game,GM'), mod);
-    if (SHOTS) await page.locator('#gmcmd').screenshot({ path: SHOTS + 'gm157_cmd.png' });
-    await page.fill('#gmcmd .gmq', 'boss'); await sleep(150);
+    if (SHOTS) await shot('gm157_cmd.png');
+    await fill('#gmcmd .gmq', 'boss'); await sleep(150);
     const se = await T(() => [...document.querySelectorAll('#gmcmd .gmrow .gmname')].map((e) => e.textContent));
     ok('game: search "boss" finds the boss commands (names and descriptions)', se.includes('/zakum') && se.includes('/bossphase'), se);
-    await page.fill('#gmcmd .gmq', ''); await page.click('#gmcmd .gmcat[data-v="moderation"]'); await page.click('#gmcmd .gmrow[data-v="ban"]'); await sleep(150);
+    await fill('#gmcmd .gmq', ''); await click('#gmcmd .gmcat[data-v="moderation"]'); await click('#gmcmd .gmrow[data-v="ban"]'); await sleep(150);
     const det = await T(() => ({ warn: document.querySelector('#gmcmd .gmwarn')?.textContent, usage: document.querySelector('#gmcmd .gmcode code')?.textContent, ex: document.querySelectorAll('#gmcmd .gmcode').length, facts: document.querySelector('#gmcmd .gmfacts')?.textContent }));
     ok('game: the /ban page: the warning, the usage, 2 examples, the role it needs, confirmation', /Careful/.test(det.warn) && det.usage === '/ban <name> <minutes|perm> <reason>' && det.ex === 3 && /GM \(2: Moderator\)/.test(det.facts) && /Allowed for you/.test(det.facts) && /confirmation/.test(det.facts), det);
-    if (SHOTS) await page.locator('#gmcmd').screenshot({ path: SHOTS + 'gm157_detail.png' });
+    if (SHOTS) await shot('gm157_detail.png');
     const c0 = await T(() => __T.D.calls.filter((c) => c[0] === 'gm_exec').length);
-    await page.click('#gmcmd .gmdet > .gmbtn.go'); await sleep(200);
+    await click('#gmcmd .gmdet > .gmbtn.go'); await sleep(200);
     const pre = await T(() => ({ v: document.querySelector('#rt-chat input').value, open: __T.chat.isOpen, calls: __T.D.calls.filter((c) => c[0] === 'gm_exec').length }));
     ok('game: "To chat" puts "/ban " in the chat line and sends nothing', pre.v === '/ban ' && pre.open && pre.calls === c0, pre);
     await T(() => { __T.chat.close(); __T.G.panel.close(); });
 
     // ---- confirmation
-    const p1 = T(() => __T.chat.send('/ban Dolon 60 spamming the chat'));
-    await page.waitForSelector('.gmconfirm', { timeout: 5000 });
+    const p1 = T(() => __T.chat.send('/ban Dolon 60 spamming the chat')); p1.catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('.gmconfirm'), null, { polling: 100, timeout: 15000 }).catch(async (e) => { console.log('NO DIALOG', await T(() => __T.last(4))); throw e; });
     const dlg = await T(() => ({ text: document.querySelector('.gmconfirm').textContent, focus: document.activeElement?.dataset?.a }));
     ok('game: /ban: a dialog with the server\'s preview, Cancel is the default', /Dolon/.test(dlg.text) && /spamming the chat/.test(dlg.text) && dlg.focus === 'no', dlg);
-    await page.click('.gmconfirm [data-a="no"]'); await p1;
+    await click('.gmconfirm [data-a="no"]'); await p1;
     const can = await T(() => ({ bans: __T.D.bans.length, line: __T.last()[0] }));
     ok('game: Cancel: nothing banned', can.bans === 0 && /Cancelled/.test(can.line), can);
     const p2 = T(() => __T.chat.send('/ban Dolon 60 spamming the chat'));
-    await page.waitForSelector('.gmconfirm'); await page.click('.gmconfirm [data-a="yes"]'); await p2; await sleep(100);
+    await page.waitForFunction(() => !!document.querySelector('.gmconfirm'), null, { polling: 100, timeout: 15000 }); await click('.gmconfirm [data-a="yes"]'); await p2; await sleep(100);
     const yes = await T(() => ({ bans: __T.D.bans, line: __T.last()[0], nonce: __T.D.calls.filter((c) => c[0] === 'gm_exec').at(-1)[1].p_nonce }));
     ok('game: Run it: the same line with the server\'s nonce, banned', yes.bans.length === 1 && /Dolon is banned: 60 minutes/.test(yes.line) && !!yes.nonce, yes);
 

@@ -3,6 +3,7 @@
 //   1. every marker kind of the map (MK_ICON in js/ui.js) is listed with its glyph; the four halls and Chiron each have a glyph
 //      (and so a picture) that no other marker kind uses, and that differs from every other kind's picture
 //   2. the Den's hall marker is on the world map and in the minimap's marker list from the start (a fresh character)
+//      (a plain village until Chiron's first talk, Roy 13.11; the four halls as halls after it)
 //   PORT=9710 node tests/map_icons.mjs
 //   MAPSHEET=<file.png> saves a sheet of every marker glyph (the halls and Chiron outlined)
 import fs from 'node:fs';
@@ -40,8 +41,11 @@ for (const k of OWN) {
   ok(`1.2: ${k} (${MK[k]}) shares no glyph name with any other marker kind`, !others.some((o) => MK[o] === MK[k]) && OWN.filter((o) => o !== k).every((o) => MK[o] !== MK[k]), others.filter((o) => MK[o] === MK[k]));
   ok(`1.3: ${k} picture differs from every other kind's`, Object.keys(MK).every((o) => o === k || R.px[MK[o]] !== R.px[MK[k]]));
 }
-ok('2.1: the Den is a marker of the world map for a fresh character, as the Rogues\' hall', R.den && R.den.kind === 'hall_rogue', R.den);
-ok('2.2: the four halls and Chiron\'s pin are all among the map\'s markers', ['marathon', 'grove', 'hecate', 'den'].every((i) => R.ids.some((x) => x.startsWith(i + ':hall_'))) , R.ids);
+// (Roy 13.11, gm157: the halls show as halls only from Chiron's first talk until the first oath (and again for the second);
+// before that they are plain villages under their own names, so a fresh character's Den is a village marker)
+ok('2.1: the Den is a marker of the world map for a fresh character (a plain village until Chiron\'s first talk, Roy 13.11)', R.den && R.den.kind === 'village', R.den);
+const R2 = await page.evaluate(async () => { (__g.flags.jp ||= {}).hallsMarked = 1; const JP = __g.jobPlaces; for (let i = 0; i < 360 && Object.values(JP.HALLS).some((h) => !h.place.beacon); i++) await new Promise((r) => setTimeout(r, 250)); const mk = __g.map.markers(); const r = mk.filter((m) => /^(marathon|grove|hecate|den|chiron)/.test(m.id)).map((m) => m.id + ':' + m.kind); delete __g.flags.jp.hallsMarked; return r; });
+ok('2.2: after Chiron\'s first talk the four halls are among the map\'s markers as halls', ['marathon', 'grove', 'hecate', 'den'].every((i) => R2.some((x) => x.startsWith(i + ':hall_'))), R2);
 if (SHEET) {
   await page.evaluate(async ({ MK, OWN }) => {
     const cs = getComputedStyle(document.documentElement);
