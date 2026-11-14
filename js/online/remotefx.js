@@ -194,12 +194,12 @@ export function createRemoteFx(g, rt, avatars) {
   // in the weapon's own trail colours, on the move's hit frame (entities.js STYLE), a white one over it on a finisher.
   function basic(cid, a, combo, dur) {
     const w = a?.weapon, W = w ? (WEAPONS[w] || forgedWeapon(w)) : null, style = W?.style;
-    const arrow = style === 'bow' || style === 'greatbow', orbW = style === 'wand' || (style === 'staff' && combo === 2);
+    const arrow = style === 'bow' || style === 'greatbow', orbW = style === 'wand' || (style === 'staff' && combo === 7);
     if (!arrow && !orbW) {
       if (!W || !style) return false;
       const d = gate(cid, a); if (d == null) return false;
       build();
-      const S = STYLE[style], M = S?.steps?.[Math.min(combo, (S?.combos || 1) - 1)], hitAt = M ? M.h[M.h.length - 1][0] : .4, fin = !!S && combo >= S.combos - 1;
+      const S = STYLE[style], M = S?.steps?.[Math.min(combo, (S?.combos || 1) - 1)], hitAt = M ? M.h[M.h.length - 1][0] : .4, fin = false;
       const at = Math.min(.9, Math.max(.02, dur * hitAt)), tr = Array.isArray(W.trail) ? W.trail : ['#ffffff', '#7ff0e2'];
       const r = Math.max(1.6, Math.min((W.reach || 2.3) + .3, 4));
       arc(/^#[0-9a-f]{3,8}$/i.test(tr[1] || '') ? tr[1] : '#7ff0e2', a.x, a.y, a.z, a.ry, r, .22, at);
@@ -211,7 +211,7 @@ export function createRemoteFx(g, rt, avatars) {
     const f = a.ry, fx = Math.sin(f), fz = Math.cos(f), x = a.x + fx * .55, y = a.y + (arrow ? 1.4 : 1.25), z = a.z + fz * .55;
     const at = Math.min(.9, Math.max(.02, dur * (POSES.DRAW[style]?.[combo] ?? .55))) /* (a bow's loose on their side when it is on theirs: models.js DRAW) */, reach = Math.min(22, (W.reach || (arrow ? 17 : 8)) + 1);
     if (arrow) bar('#e8d8b8', x, y, z, f, .9, .06, reach / 40, at, 40, 3);
-    else { const o = orb(W.orbColor || (W.element === 'fire' ? '#ff8a3a' : '#9ff0ff'), x, y, z, fx, fz, 20, reach / 20, combo === 2 ? .4 : .28, at, 6); if (o) o.vy = 0; }
+    else { const o = orb(W.orbColor || (W.element === 'fire' ? '#ff8a3a' : '#9ff0ff'), x, y, z, fx, fz, 20, reach / 20, .28, at, 6); if (o) o.vy = 0; }
     if (!arrow) sound('proj', d);
     return true;
   }

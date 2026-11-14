@@ -19,6 +19,7 @@ import { box, cyl, tcyl, ball, cone, pivot } from './models.js';
 import { bakeDeep, makeShrine, makeBench, collidersToWorld, rng, PAL } from './props.js';
 import { buildTrees } from './citykit.js';
 import { GFX } from './render.js';
+import { LOOK } from './render.js'; // (a second import of render.js, as in v1.121126: its binding is unused)
 
 const TAU = Math.PI * 2, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

@@ -95,7 +95,7 @@ const SW = { sword1: { len: .82, w: .05, grip: [-.1, .13, .03], gw: .1 }, sword2
 function buildSword(g, look, C, acc) {
   const K = SW[look.cat], st = look.style, S = lookStyle(look), L = K.len * look.lenK * S.lm, w = K.w * look.wK * S.wm, [g0, g1, gr] = K.grip, gz = g1 + .022, gw = K.gw * (look.guard === 'wing' || look.guard === 'horns' ? 1.2 : 1);
   grip(g, g0, g1, gr, C.grip, C.wrap, K.two ? 5 : 3);
-  if (K.two) grip(g, -.14, g0 + .06, gr * .95, C.grip, C.wrap, 2);
+  if (K.two) { grip(g, -.14, g0 + .06, gr * .95, C.grip, C.wrap, 2); g.userData.hilt = [g0, g1]; }
   const pr = gr * 1.5; pommelAt(g, look.pommel, pr, g0 - pr * .7, C, acc);
   guardAt(g, look.guard, gw, gz, C, g0);
   const z0 = gz + .03, bo = BLADE_O[st] || {};

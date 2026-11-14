@@ -512,19 +512,22 @@ function surfRadius(H, obj) {
   rs.sort((a, b) => a - b); return Math.ceil(rs[Math.floor(rs.length * .9)] * 250 - .15) / 250; // (rounded up to the 4 mm steps below: never inside)
 }
 // is the left hand on the right hand's haft (a great weapon, a spear in both hands)?
-const _hp = new THREE.Vector3();
+const _hp = new THREE.Vector3(), HAFT_STYLES = new Set(['twohand', 'polearm', 'staff']);
 function onHaft(r) {
   const W = r.weaponR; if (!W || !W.visible || W.parent !== r.handR) return 0;
   r.handL.getWorldPosition(_hp); W.worldToLocal(_hp);
-  const on = r.hands?.L.haft, d = Math.hypot(_hp.x, _hp.y); // (in at 7 cm, out past 10: no flicker at the edge)
+  const on = r.hands?.L.haft; let d = Math.hypot(_hp.x, _hp.y); // (in at 7 cm, out past 10: no flicker at the edge)
+  const tip = W.userData?.edge?.a?.[2]; // (only a two-handed haft style, and not on the blade itself)
+  if (!HAFT_STYLES.has(r.style) || (tip != null && _hp.z > tip + .02)) d = 1;
   if (d > (on ? .1 : .07)) { if (r.hands) r.hands.L.haft = false; return 0; }
   if (r.hands) r.hands.L.haft = true;
   const g = gripRadius(r.handR, W); return g.startsWith('gripy') ? 0 : g;
 }
 export function handPose(r, side, st = {}) {
   const f = r.handPose?.[side]; if (f) return f;
+  if (side === 'R' && r._bowL && (r._bowN || r._bowP > 0) && !r._stowed) return 'grip:0.016';
   const H = r['hand' + side], h = held(H);
-  if (h) return gripRadius(H, h);
+  if (h) { if (side === 'L' && r.hands?.L.haft) r.hands.L.haft = false; return gripRadius(H, h); }
   if (side === 'L') { const g = onHaft(r); if (g) return g; }
   if (st.attackT >= 0 && !r.weaponR && !r.weaponL && !r.unarmed && r.warParts) return 'fist'; // (body76: a hero with no weapon punches)
   if (st.skill && !st.skill.done) return 'open';

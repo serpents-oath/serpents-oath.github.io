@@ -2505,7 +2505,7 @@ function sword(g, o) {
   const C = { edge: P.steelL, core: P.steel, fuller: P.steelD, guard: P.bronze, guardL: P.bronzeL, grip: P.leather, wrap: P.leatherD, ...o.c };
   C.pom ||= C.guard;
   const [g0, g1, gr] = o.grip || [-.1, .13, .03], gz = g1 + .022, gw = o.gw ?? .1;
-  grip(g, g0, g1, gr, C.grip, C.wrap, o.wraps || 3);
+  grip(g, g0, g1, gr, C.grip, C.wrap, o.wraps || 3); g.userData.hilt = [g0, g1];
   const pr = o.pr ?? gr * 1.5, pz = g0 - pr * .7;
   if (o.pommel === 'disc') cyl0(g, pr * 1.15, pr * .75, C.pom, 0, 0, pz, 'y');
   else if (o.pommel === 'ring') { const t = M(g, torusGeo(pr * .8, pr * .28), C.pom, 0, 0, pz - pr * .4); t.rotation.x = HP; t.castShadow = true; }
@@ -3423,7 +3423,8 @@ function buildPart(w, fn, mirror) {
   root.updateMatrixWorld(true);
   _box.setFromObject(root);
   // tip/butt: weapon-local z extent; gripL: suggested z for the left hand on two-handed hafts
-  root.userData = { weapon: w.id, look: LOOKS.lookFor?.(w.id)?.sil || null, style: w.style, outlined: true, tip: +_box.max.z.toFixed(2), butt: +_box.min.z.toFixed(2), gripL: GRIP_L[w.style], grip2: GRIP_L[w.style], edge: sharpPart(root, _box.min.z, _box.max.z) };
+  const hilt = w.style === 'twohand' && root.userData.hilt || null; // (the two-handed hilt's z span, from the builder)
+  root.userData = { weapon: w.id, look: LOOKS.lookFor?.(w.id)?.sil || null, style: w.style, outlined: true, tip: +_box.max.z.toFixed(2), butt: +_box.min.z.toFixed(2), gripL: GRIP_L[w.style], grip2: GRIP_L[w.style], hilt, edge: sharpPart(root, _box.min.z, _box.max.z), geo: w.geo || null };
   return root;
 }
 // Round 23 (Roy: "the swing's effect must always be where the weapon's sharp part is"): where the cutting part of a weapon

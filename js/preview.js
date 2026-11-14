@@ -9,14 +9,29 @@ import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK } from './render.js';
 
 const LAYER = 2;
+const HD_PX = 13e5; // hd: the most pixels the canvas is drawn at
 // v31b (Roy's satchel, option 4 "Side Satchel"): the preview is a small figure inside the satchel drawer now; `size` is the
-// canvas's drawn size in css px (3:4), rendered at half that (shown 2x: hard pixels like the game), or at it with LOOK.native
-export function createPreview(canvas, { size: css = [198, 264] } = {}) {
-  const size = LOOK.native ? css.map(Math.round) : css.map((v) => Math.round(v / 2));
-  const R = createRenderer(canvas, { fixed: size, alpha: true, shadows: false, fov: 20, outlinePx: LOOK.native ? 1.6 : 1 });
+// canvas's drawn size in css px (3:4), rendered at half that (shown 2x: hard pixels like the game), or at it with LOOK.native.
+// hd: drawn at the screen's own pixels (up to 2x them, within HD_PX), smooth, with a lit-from-the-side look
+export function createPreview(canvas, { size: css = [198, 264], hd = false } = {}) {
+  let scale = 1;
+  const size = (css) => {
+    if (!hd) return LOOK.native ? css.map(Math.round) : css.map((v) => Math.round(v / 2));
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1)), px = Math.max(1, css[0] * css[1]);
+    scale = px * (dpr * 2) ** 2 <= HD_PX ? dpr * 2 : px * dpr * dpr <= HD_PX ? dpr : Math.sqrt(HD_PX / px);
+    return css.map((v) => Math.max(8, Math.round(v * scale)));
+  };
+  const opts = { fixed: size(css), alpha: true, shadows: false, fov: 20 }, R = createRenderer(canvas, opts);
   R.camera.layers.set(LAYER); R.camera.near = 1; R.camera.far = 60; R.camera.updateProjectionMatrix(); R.post.uniforms.cNear.value = 1; R.post.uniforms.cFar.value = 60;
-  let key = null, fill = null, hemi = null, scene = null, rig = null;
-  const P = { yaw: 0, auto: false, zoom: 1, foot: -.84 };
+  const hdLook = () => {
+    const U = R.post.uniforms;
+    U.levels.value = 255; U.dither.value = 0; U.vig.value = .35; U.olw.value = Math.max(1, scale * .9); U.sat.value = 1.16;
+    const samples = scale < 1.5 * Math.min(2, Math.max(1, window.devicePixelRatio || 1)) ? 4 : 0;
+    if (R.rt.samples !== samples) { R.rt.samples = samples; R.rt.dispose(); }
+  };
+  if (hd) hdLook();
+  let key = null, fill = null, hemi = null, rim = null, rim2 = null, scene = null, rig = null;
+  const P = { yaw: hd ? -.55 : 0, yaw0: hd ? -.55 : 0, auto: false, zoom: 1, foot: -.84 };
   const tgt = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), off = new THREE.Vector3(), sc = new THREE.Vector3();
   // round 33 INV (Roy: "she's too tall, her head is cut off"): the camera is fitted to her actual shape, read in her own frame
   // (so it turns with her) every few tenths of a second and kept for a couple of seconds (wings beat, braids swing: the frame
@@ -99,10 +114,11 @@ export function createPreview(canvas, { size: css = [198, 264] } = {}) {
   }
   function lights(s) {
     if (scene === s) return;
-    for (const l of [key, fill, hemi]) l?.parent?.remove(l);
+    for (const l of [key, fill, hemi, rim, rim2]) l?.parent?.remove(l);
     key = new THREE.DirectionalLight('#fff1dc', 1.5); fill = new THREE.DirectionalLight('#b8c4ff', .55); hemi = new THREE.HemisphereLight('#fff4e0', '#4a3a5a', 1.1); // warm key, cool violet fill (the r33 look)
-    for (const l of [key, fill, hemi]) { l.layers.set(LAYER); s.add(l); }
-    s.add(key.target, fill.target);
+    if (hd) { key.intensity = 1.2; fill.intensity = .35; hemi.intensity = .62; rim = new THREE.DirectionalLight('#ffd9a8', 1.25); rim2 = new THREE.DirectionalLight('#a9c6ff', .9); } // (hd: two rims from behind)
+    else rim = rim2 = null;
+    for (const l of [key, fill, hemi, rim, rim2]) if (l) { l.layers.set(LAYER); s.add(l); if (l.target) s.add(l.target); }
     scene = s;
   }
   function tag(r) { // every object of her rig on layer 2 too (new gear and weapons are added to the rig as she changes them)
@@ -129,13 +145,28 @@ export function createPreview(canvas, { size: css = [198, 264] } = {}) {
         tgt.y += h * .5; off.set(Math.sin(a) * d, d * .2, Math.cos(a) * d);
         R.camera.position.copy(tgt).add(off); R.camera.lookAt(tgt.x, tgt.y - h * .02, tgt.z);
       }
-      key.position.copy(R.camera.position).add(off.set(-2.5, 4, 1.5)); key.target.position.copy(tgt);
-      fill.position.copy(tgt).add(off.set(Math.sin(a + 2.4) * 4, 1, Math.cos(a + 2.4) * 4)); fill.target.position.copy(tgt);
+      if (hd && F) { // (hd: the lights turn with the camera's frame)
+        const put = (l, x, y, z) => { l.position.copy(tgt).addScaledVector(F.right, x).addScaledVector(F.up, y).addScaledVector(F.dir, z); l.target.position.copy(tgt); };
+        put(key, -3, 4, 4); put(fill, 4, 1, 2); put(rim, 3.2, 2.2, -4); put(rim2, -3.4, 1.2, -4);
+      } else {
+        key.position.copy(R.camera.position).add(off.set(-2.5, 4, 1.5)); key.target.position.copy(tgt);
+        fill.position.copy(tgt).add(off.set(Math.sin(a + 2.4) * 4, 1, Math.cos(a + 2.4) * 4)); fill.target.position.copy(tgt);
+        if (rim) { rim.position.copy(tgt).add(off.set(-Math.sin(a) * 4, 2, -Math.cos(a) * 4)); rim.target.position.copy(tgt); rim2.position.copy(rim.position); rim2.target.position.copy(tgt); }
+      }
       R.camera.updateMatrixWorld(); P.foot = V3.set(0, 0, 0).applyMatrix4(r.root.matrixWorld).project(R.camera).y; // (where her feet stand: the window's ground shadow goes there)
       const bg = s.background, fog = s.fog; s.background = null; s.fog = null;
       try { R.render(s); } finally { s.background = bg; s.fog = fog; }
       return true;
     },
+    // the canvas's drawn size changed (css px): false when its pixels stay the same
+    setSize(css) {
+      const px = size(css);
+      if (px[0] === opts.fixed[0] && px[1] === opts.fixed[1]) return false;
+      opts.fixed = px; R.resize(); if (hd) hdLook(); this.refit();
+      return true;
+    },
+    size: () => [...opts.fixed],
+    scale: () => scale,
     // her gear changed: measure her again now and snap the frame to it
     refit() { FIT.samples.length = 0; FIT.box = null; FIT.pts = []; FIT.body = []; FIT.t = 0; FIT.snap = true; },
     // where her bounds fall in the canvas now, in NDC (-1..1), for the tests: {x0, x1, y0, y1} or null
