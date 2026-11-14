@@ -6,10 +6,12 @@
 //     browser profile; in the launcher, its own profile), and the main loop reads fpsCap every frame (main.js frameDue)
 //   * a note on what really holds the frame rate: with V-Sync on (always in a browser; the launcher's default) the game never
 //     draws more frames than the screen refreshes, so "Unlimited" or a limit above the screen's rate means that rate; only the
-//     launcher's "Unlimited (no V-Sync)" lifts it
+//     V-Sync button below, "Unlimited (no V-Sync)", lifts it (vsync169: launcher 1.7.7+ at once, it is the game's own cap
+//     there; an older launcher after a restart; a browser never)
 // The layout is the same in every language (only the text runs right to left in Hebrew).
 import { t } from './i18n.js';
 import { pref, setPref, FPS_RANGE } from './prefs.js';
+import { vsyncCan, screenHeld, vsyncMode, screenRateKnown } from './vsync.js';
 
 const X = (he, en, es) => ({ he, en, es });
 export const FPS_TEXT = {
@@ -28,15 +30,15 @@ export const FPS_TEXT = {
   vsOff: X('V-Sync כבוי: ההגבלה כאן היא הגבול היחיד.', 'V-Sync is off: this limit is the only cap.', 'V-Sync está desactivado: este límite es el único tope.'),
 };
 const shell = () => globalThis.soShell;
-const inLauncher = () => !!shell()?.vsync; // (an older launcher without V-Sync control is treated as a browser: V-Sync on)
-const vsyncOn = () => shell()?.vsync?.on !== false;
+const inLauncher = vsyncCan; // (an older launcher without V-Sync control is treated as a browser: V-Sync on)
+const vsyncOn = screenHeld; // (vsync169: Chromium's V-Sync, or in launcher 1.7.7+ the game's own)
 let screenHz = null; // the launcher's screen rate (game-preload.js soShell.displayHz), asked when the pane is drawn
 function askHz(after) {
   const f = shell()?.displayHz; if (typeof f !== 'function') return;
   try { Promise.resolve(f()).then((v) => { if (v > 0) { screenHz = Math.round(+v); after?.(); } }, () => {}); } catch { /* an older launcher */ }
 }
 // the note under the controls: what V-Sync does to the chosen limit ('' when nothing holds it back)
-export function fpsNote(cap = pref('fpsCap'), hz = screenHz) {
+export function fpsNote(cap = pref('fpsCap'), hz = screenHz || (vsyncMode() === 'game' && screenRateKnown() ? Math.round(screenRateKnown()) : null)) {
   const hzTxt = hz ? ` (${hz} Hz)` : '';
   if (!vsyncOn()) return t(FPS_TEXT.vsOff);
   if (cap && hz && cap < hz) return ''; // (a limit under the screen's rate: the limit is what she gets)
@@ -67,6 +69,7 @@ export function wireFps(o, sfx) {
   num.addEventListener('change', () => { setN(num.value); num.value = String(pref('fpsCustom')); });
   num.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') num.blur(); }); // (typing a number moves no character and opens no window)
   sl.addEventListener('keydown', (e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) e.stopPropagation(); });
+  o.addEventListener('so-vsync', draw); // (vsync169: the V-Sync button of launcher 1.7.7+ applies at once: the note follows it)
   askHz(draw);
   draw();
 }

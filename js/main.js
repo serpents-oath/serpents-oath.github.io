@@ -72,7 +72,7 @@ import { reachTick } from './reach.js'; // perf86 (Roy 11.11): 10 s of her trave
 import { OPT167 } from './opt167.js'; // logic167: the frame's work outside rendering (?opt167=0: as before)
 import { installNightSky } from './nightsky.js';
 import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
-import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
+import { vsyncHtml, wireVsync, frameCap, nextFrame } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
@@ -1529,9 +1529,10 @@ function ppShove(a, b) {
 }
 const capSt = { last: 0 };
 function loop() {
-  requestAnimationFrame(loop);
   const lt0 = performance.now(); // (the F3 overlay: the frame's own work, perfhud.js)
-  if (!frameDue(capSt, lt0, pref('fpsCap'))) return; // Roy 02.11: the frame rate limit (prefs.js): a refresh before the next frame is due draws nothing
+  const cap = frameCap(pref('fpsCap'), lt0), due = frameDue(capSt, lt0, cap); // Roy 02.11: the frame rate limit (prefs.js): a refresh before the next frame is due draws nothing; vsync169: with the game's own V-Sync (launcher 1.7.7+), at most the screen's rate
+  nextFrame(loop, capSt, cap, lt0); // (vsync169: requestAnimationFrame as always; without Chromium's V-Sync and with a limit, a timer to when the next frame is due: vsync.js)
+  if (!due) return;
   if (BENCH.sec) BENCH.begin(lt0); // (perfmd166: the owner benchmark's split of a frame, BASE only; BENCH.sec is null otherwise)
   R.cpuStart = lt0; // (render.js's quality governor: how much of a frame the main thread is busy)
   overUIFrame(); // perf164: what is under the cursor is asked once a frame (mouseaim.js overUI)

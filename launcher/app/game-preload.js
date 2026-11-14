@@ -41,6 +41,12 @@ try { const v = ipcRenderer.sendSync('game:version'); version = typeof v === 'st
 // V-Sync: this run's and the chosen one (the launcher's "Unlimited (no V-Sync)", js/vsync.js)
 let vsync = null;
 try { const v = ipcRenderer.sendSync('game:vsync'); if (v && typeof v.on === 'boolean') vsync = { on: v.on, want: v.want !== false }; } catch { /* an older launcher */ }
+// `fpsCtl` (1.7.7, vsync169): Chromium runs without its V-Sync and frame rate limit, and the game decides its frame rate
+// itself (js/vsync.js: V-Sync is the game's own cap at the screen's rate). vsyncWas: the V-Sync choice the launcher kept
+// before 1.7.7 (gpu.json), the game's default until the player chooses there. Null: an older launcher (then `vsync` says
+// how Chromium runs, and a choice applies after a restart).
+let fpsCtl = null;
+try { const f = ipcRenderer.sendSync('game:fpsctl'); if (f && f.v >= 1) fpsCtl = Object.freeze({ v: Number(f.v) || 1, vsyncWas: f.vsyncWas !== false }); } catch { /* an older launcher */ }
 contextBridge.exposeInMainWorld('soShell', {
   hercules,
   // no attestation (no gate, or the integrity chain failed): refused here without asking the launcher
@@ -60,8 +66,9 @@ contextBridge.exposeInMainWorld('soShell', {
   setFullScreen: (on) => ipcRenderer.invoke('game:setFullScreen', !!on),
   isFullScreen: () => ipcRenderer.invoke('game:isFullScreen'),
   displayHz: () => ipcRenderer.invoke('game:displayHz'), // the screen's refresh rate (js/perfhud.js, F3)
-  vsync, // { on: this run's V-Sync, want: the choice for the next start } (js/vsync.js; null: an older launcher)
-  setVsync: (on) => ipcRenderer.invoke('game:setVsync', !!on), // -> { on, want }
+  vsync, // { on: this run's V-Sync, want: the choice for the next start } (js/vsync.js; null: an older launcher; 1.7.7: always off, for a game build from before it)
+  setVsync: (on) => ipcRenderer.invoke('game:setVsync', !!on), // -> { on, want } (1.7.7: nothing is kept; the game has fpsCtl)
+  fpsCtl, // 1.7.7: { v, vsyncWas } (above)
   onFullScreen: (fn) => ipcRenderer.on('game:fullscreen', (_e, v) => fn(!!v)),
 });
 

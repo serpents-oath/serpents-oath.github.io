@@ -18,6 +18,8 @@
 //   fpsCap      at most this many frames a second (0: Unlimited); the main loop skips frames over it. Roy 05.11: any whole
 //               number from FPS_RANGE (30-360) the player sets (Settings > Display, fpsopts.js), not only the old 30/60/120
 //   fpsCustom   the player's own limit, kept while the limit is switched to Unlimited (so switching back restores it)
+//   vsync       vsync169 (Roy 14.11): the game's own V-Sync in launcher 1.7.7+ (vsync.js: at most the screen's refresh rate).
+//               null until the player chooses: then the old launcher's choice (its gpu.json) stands; true / false once chosen
 // Roy 05.11 (the controller pass, "it didn't work and wasn't realistic to use"), Settings > Controls > Controller:
 //   padSens     the sticks' sensitivity (x0.5 ... x2): how quickly the walk and the aim reach full, the zoom speed (gamepad.js)
 //   padInvY     the right stick's up and down the other way round (the aim's and the zoom's)
@@ -39,7 +41,7 @@ export const DEFAULT_CONTROL_MODE = 'wasd'; // <- flip to 'mouse' to make right-
 export const CONTROL_MODES = ['wasd']; // Roy 10.11: mouse movement retired; a stored 'mouse' (saved with any pref since v40) reads as 'wasd'
 export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, cameraStyle: 'hades', camLook: 1, dmgNums: true, fx2d: true, fpsCap: 0, fpsCustom: 60, aimHint: true,
   padSens: 1, padInvY: false, padRumble: true, padLayout: 'standard', aimAssist: 'std',
-  worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, cityLevels: true, controlMode: DEFAULT_CONTROL_MODE, combatJuice: 'full' }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
+  worldVisualUpgrade: true, movementV2: true, monsterKnockback: true, cityLevels: true, controlMode: DEFAULT_CONTROL_MODE, combatJuice: 'full', vsync: null }); // Roy 06.11 world upgrade brief: the feature flag (js/wvu/flag.js; ?wvu=0 overrides), on by default since Roy 07.11
 export const PAD_LAYOUTS = ['standard', 'triggers'];
 export const AIM_ASSIST = ['off', 'low', 'std'];
 export const JUICE_OPTS = ['full', 'low', 'off']; // feel62: combatJuice
@@ -61,6 +63,7 @@ const fix = (k, v) => {
   if (k === 'controlMode') return CONTROL_MODES.includes(v) ? v : d;
   if (k === 'aimAssist') return ['off', 'low', 'std'].includes(v) ? v : d;
   if (k === 'combatJuice') return JUICE_OPTS.includes(v) ? v : d;
+  if (k === 'vsync') return typeof v === 'boolean' ? v : null; // (vsync169: null = not chosen in the game yet)
   return d;
 };
 const P = (() => {

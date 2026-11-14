@@ -15,6 +15,7 @@ import * as THREE from './three.module.min.js';
 import { renderHooks, GFX } from './render.js';
 import { LANG } from './i18n.js';
 import { pref } from './prefs.js';
+import { chromiumVsync, screenHeld, vsyncWord } from './vsync.js'; // vsync169: Chromium's V-Sync, or the game's own (launcher 1.7.7+)
 import { PING } from './netping.js'; // Roy 07.11: the PING next to the FPS (online play; measured by js/online/realtime.js)
 
 const KEY = 'so_perfhud';
@@ -128,12 +129,14 @@ function askScreenHz(now) {
   try { Promise.resolve(f()).then((v) => { screenHz = v > 0 ? +v : null; }, () => {}); } catch { /* an older launcher */ }
 }
 // the rate the verdict uses: the launcher's screen, else the measured one rounded to a common rate when close
-// V-Sync (the launcher's "Unlimited (no V-Sync)", js/vsync.js): off only in a launcher run started with it off
-const vsyncOn = () => globalThis.soShell?.vsync?.on !== false;
+// V-Sync (the launcher's "Unlimited (no V-Sync)", js/vsync.js): off only in a launcher run started with it off; vsync169:
+// in launcher 1.7.7+ Chromium never syncs (a worker's frames then say nothing about the screen: no measured rate) and V-Sync
+// is the game's own cap at the screen's rate (vsyncOn: something holds the frames to the screen)
+const vsyncOn = screenHeld;
 const COMMON = [60, 75, 90, 100, 120, 144, 165, 170, 175, 180, 200, 240, 280, 300, 360];
 function hzNow() {
   if (screenHz) return { hz: screenHz, src: 'screen' };
-  if (measHz && vsyncOn()) { const c = COMMON.find((h) => Math.abs(h - measHz) / h < .03); return { hz: c || Math.round(measHz), src: 'meas' }; }
+  if (measHz && chromiumVsync()) { const c = COMMON.find((h) => Math.abs(h - measHz) / h < .03); return { hz: c || Math.round(measHz), src: 'meas' }; }
   return { hz: null, src: '' };
 }
 
@@ -233,7 +236,7 @@ function snapshot(now) {
   let m = 0, gs = 0; while (m < gn && (gT[(gi - 1 - m + 256) % 256] > now - 1500 || (m < 3 && gT[(gi - 1 - m + 256) % 256] > now - 15000))) { gs += gMs[(gi - 1 - m + 256) % 256]; m++; }
   const gpu = tq && m ? gs / m : null, { hz, src } = hzNow(), cap = pref('fpsCap') || 0, info = g.R?.renderer.info;
   const s = {
-    fps: n > 1 ? 1000 / ft : 0, ft, low, worst, cpu, shadedMP: (view + sh) / 1e6, viewX: scr ? view / scr : 0, shadowMP: sh / 1e6, pass, rnd, upd: Math.max(0, cpu - rnd), gpu, gpuOk: !!tq, hz, hzSrc: src, measHz: vsyncOn() ? measHz : null, screenHz, cap, vsync: vsyncOn(),
+    fps: n > 1 ? 1000 / ft : 0, ft, low, worst, cpu, shadedMP: (view + sh) / 1e6, viewX: scr ? view / scr : 0, shadowMP: sh / 1e6, pass, rnd, upd: Math.max(0, cpu - rnd), gpu, gpuOk: !!tq, hz, hzSrc: src, measHz: chromiumVsync() ? measHz : null, screenHz, cap, vsync: vsyncOn(), vsyncW: vsyncWord(),
     calls, tris, geo: info?.memory.geometries ?? 0, tex: info?.memory.textures ?? 0, prog: info?.programs?.length ?? 0, ...slow,
     gpuName: gpuName || gpuInfo(''), paused: !!g.paused, state: g.state, t: now,
     ping: PING.ms, pingP95: PING.p95, // (null in the campaign and while offline: nothing shown)
@@ -255,7 +258,7 @@ const pingLine = (s) => (s.ping == null ? '' : `ping ${s.ping} ms (p95 ${s.pingP
 // one line for a bug report (Copy, Shift+F3), English whatever the language (the reader is the developer)
 export function perfLine(s = lastSnap || (g && snapshot(performance.now()))) {
   if (!s) return '';
-  return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)} | worst ${f1(s.worst)} | ${hzText(s)} | vsync ${s.vsync ? 'on' : 'OFF'} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
+  return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)} | worst ${f1(s.worst)} | ${hzText(s)} | vsync ${s.vsyncW || (s.vsync ? 'on' : 'OFF')} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
     ` | draws ${s.calls}, tris ${kfmt(s.tris)}, meshes ${s.meshes}, geo ${s.geo}, tex ${s.tex}, prog ${s.prog} | mobs ${s.mobs}${s.players ? ', players ' + s.players : ''}` +
     ` | grid ${s.grid}, ${s.quality} | screen ${s.screen} | ${shadeText(s)}${s.paused ? ' | paused' : ''} | ${gpuText(s.gpuName)} | ${navigator.userAgent.match(/(Electron|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
 }
@@ -266,7 +269,7 @@ export function perfContext() {
   if (!gl) glSetup();
   const now = performance.now(), s = lastPlay && lastPlay.v !== 'wait' && now - lastPlay.t < 60000 ? lastPlay : lastSnap || snapshot(now);
   if (!s) return {};
-  const perf = `${fpsT(s.fps)}fps ft${f1(s.ft)}/${f1(s.low)} cpu${f1(s.cpu)}(u${f1(s.upd)} r${f1(s.rnd)}) gpu${s.gpuOk ? f1(s.gpu) : '-'} ${s.hz ? Math.round(s.hz) + 'Hz' + (s.hzSrc === 'screen' ? 's' : 'm') : '?Hz'}${s.vsync ? '' : ' novsync'} cap${s.cap} dc${s.calls} tri${kfmt(s.tris)} ${VWORD[s.v]}${s.paused ? ' paused' : ''}`;
+  const perf = `${fpsT(s.fps)}fps ft${f1(s.ft)}/${f1(s.low)} cpu${f1(s.cpu)}(u${f1(s.upd)} r${f1(s.rnd)}) gpu${s.gpuOk ? f1(s.gpu) : '-'} ${s.hz ? Math.round(s.hz) + 'Hz' + (s.hzSrc === 'screen' ? 's' : 'm') : '?Hz'}${s.vsync ? (s.vsyncW && s.vsyncW !== 'on' ? ' gvsync' : '') : ' novsync'} cap${s.cap} dc${s.calls} tri${kfmt(s.tris)} ${VWORD[s.v]}${s.paused ? ' paused' : ''}`;
   const G = s.gpuName; return { perf: perf.slice(0, 120), gpuName: `${G.name}${G.api ? ', ' + (G.angle ? 'ANGLE ' : '') + G.api : ''}`.slice(0, 120) };
 }
 async function copyLine() {
@@ -312,7 +315,7 @@ function draw(s) {
   const P = $('ping'), pt = s.ping == null ? '' : `ping ${s.ping} ms`; // (Roy 07.11: next to the FPS, online only)
   if (P.textContent !== pt) { P.textContent = pt; P.hidden = !pt; P.dataset.lvl = !pt ? '' : s.ping < 90 ? 'ok' : s.ping < 180 ? 'mid' : 'low'; }
   $('ft').innerHTML = `<i>frame</i> ${f1(s.ft)} ms <i>1% low</i> ${f1(s.low)} <i>worst</i> ${f1(s.worst)}`;
-  $('hz').innerHTML = `<i>refresh</i> ${hzText(s)} <i>vsync</i> ${s.vsync ? 'on' : 'OFF'} <i>cap</i> ${s.cap || 'off'}`;
+  $('hz').innerHTML = `<i>refresh</i> ${hzText(s)} <i>vsync</i> ${s.vsyncW || (s.vsync ? 'on' : 'OFF')} <i>cap</i> ${s.cap || 'off'}`;
   $('cpu').innerHTML = `<i>CPU</i> ${f1(s.cpu)} <i>update</i> ${f1(s.upd)} <i>render</i> ${f1(s.rnd)}`;
   $('gpu').innerHTML = `<i>GPU</i> ${s.gpuOk ? (s.gpu == null ? '…' : f1(s.gpu) + ' ms') : 'n/a'}${s.screen ? ` <i>screen</i> ${s.screen}` : ''}`;
   $('dc').innerHTML = `<i>draws</i> ${s.calls} <i>tris</i> ${kfmt(s.tris)} <i>meshes</i> ${s.meshes}`;
@@ -327,5 +330,5 @@ function draw(s) {
 export const TAP = { f: null, g: null, d: null };
 // (the benchmark: the screen's refresh asked for and measured while it runs, as the F3 overlay does; stopped after unless F3 is on)
 export const perfHz = (run) => { if (run) { hzStart(); askScreenHz(performance.now()); } else if (!on) hzStop(); };
-export const perfEnv = () => { if (!gl) glSetup(); return { gpuOk: !!tq, gpuName, ...hzNow(), measHz, vsync: vsyncOn() }; };
+export const perfEnv = () => { if (!gl) glSetup(); return { gpuOk: !!tq, gpuName, ...hzNow(), measHz: chromiumVsync() ? measHz : null, vsync: vsyncOn(), vsyncW: vsyncWord() }; };
 export const perfState = () => ({ on, armed: armedTill > performance.now(), snap: lastSnap, frames: fn }); // (tests)
