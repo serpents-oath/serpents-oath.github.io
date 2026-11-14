@@ -72,6 +72,7 @@ html, body, label, output { cursor: var(--cur-arrow, default); } /* label: the b
 #view.hot-foe:active { cursor: var(--cur-foe-hot, default); }
 #view.hot-npc { cursor: var(--cur-talk, default); }
 #view.hot-npc:active { cursor: var(--cur-talk-hot, default); }
+#view.hot-climb { cursor: var(--cur-hand, pointer); } /* ladder176: a ladder or a rope under the mouse (climb.js) */
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 .hidden { display: none !important; }

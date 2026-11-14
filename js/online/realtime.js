@@ -327,11 +327,12 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   }
   function emit(type, ids) { for (const fn of playerFns) { try { fn(list, { type, ids }); } catch (e) { console.error(e); } } }
 
+  const p_ladder = () => !!g?.player?.ladder; // ladder176: on a ladder she moves up and down only (climb.js)
   // what the game shows of me now
   function readMe() {
     const p = g?.player, H = g?.hero; if (!p?.pos) return null;
     const a = p.anim || {};
-    const anim = p.dead ? 'dead' : p.swimming ? 'swim' : (p.mounted || p.boat) ? 'ride' : a.moving ? (a.run ? 'run' : 'walk') : 'idle';
+    const anim = p.dead ? 'dead' : p.ladder ? p.ladder.anim : p.swimming ? 'swim' : (p.mounted || p.boat) ? 'ride' : a.moving ? (a.run ? 'run' : 'walk') : 'idle';
     return { x: round(p.pos.x), y: round(p.pos.y), z: round(p.pos.z), ry: round(p.facing || 0, 1000), anim, hp: Math.round(H?.hp ?? p.hp ?? 0), maxHp: Math.round(H?.maxHp ?? p.maxHp ?? 0), stow: !!p.rig?._stowed, block: !!(a.block && !p.dead) };
   }
   function zoneSubs() {
@@ -413,7 +414,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     watchActs();
     const me = readMe(); if (!me) return;
     const z = zoneOf(g), c = chans.get('zone:' + z);
-    const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp || me.block !== myFast.block;
+    const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || (p_ladder() && Math.abs(me.y - myFast.y) > .05) || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp || me.block !== myFast.block;
     const near = someoneNear(z);
     const due = actQs.length ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? (othersFar(me, z) ? RT.farEvery : 1000 / hzNow(z, t)) : RT.beat);
     if (!due || sending || !c?.joined) return;

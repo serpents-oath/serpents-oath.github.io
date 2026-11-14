@@ -101,6 +101,7 @@ import { Roamers } from './roamers.js';
 import { Knights } from './knights.js';
 import { Hamadryads, registerHamadryad } from './hamadryad.js';
 import { Vistas } from './vistas.js';
+import { installClimb, treeSpots, addClimbTree, cityLadders } from './climb.js'; // ladder176 (Roy 14.11): ladders and ropes, the climb trees, the city wall
 import { Encounters } from './encounters.js';
 import { Interiors } from './interiors.js';
 import { GiantsQuest } from './giants.js';
@@ -1250,6 +1251,7 @@ function castFromSlot(i) { castSkillId(g.hero?.slots[i]); }
 function castSkillId(id) {
   const H = g.hero, p = g.player, s = id && SKILLS[id];
   if (!s || !p || !H.skills.includes(id)) return false;
+  if (p.ladder) return false; // ladder176: nothing is cast on a ladder or while resting (climb.js)
   if (g.jobs?.skillLock?.(id)) { ui.toast(g.jobs.lockText(id), 2600); audio.sfxPlay('ui'); return false; } // BETA ONLINE JOBS (spec 7.3): another job's skill, a higher tier, the other path, another job's weapon
   if (s.switchMain) { g.jobs?.switchMain?.(); return true; } // BETA ONLINE JOBS: the Switch Main skill (online/jobswitch.js): a jump, a spin and the other job; its own refusals toast
   if (id === MOUNT_SKILL || s.mount) { g.vehicles.callMount(); return true; } // Call mount (mounts.js): riding, swimming and in town too (vehicles.js)
@@ -1594,7 +1596,7 @@ function loop() {
       // Roy 04.11 ("you can't click them"): the person under the mouse (hover.js, the speech-bubble cursor) is the one a click
       // in town, or [E], talks to when she is within their reach, even with someone else a step nearer
       // (Roy 06.11: a left click talks whatever the left button is bound to: then what the button holds does not fire)
-      const lmb = consume('lmb'), hvIt = hoverTalk(p), click = (ctl.attack || lmb) && !!hvIt && (g.townPeace || p.rig.unarmed);
+      const lmb = consume('lmb'), hvIt = hoverTalk(p) || g.climb?.hoverIt(p), click = (ctl.attack || lmb) && !!hvIt && (g.townPeace || p.rig.unarmed || !!hvIt.climb); // (ladder176: a click on a ladder climbs it, climb.js)
       if (click) { ctl.attack = false; ctl.attackHeld = false; input.attackHeld = false; const a0 = lmb && keys.actionOf('Mouse0'); if (a0 && a0 !== 'attack') input.edges.delete(a0); }
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
@@ -1628,11 +1630,13 @@ function loop() {
         else if (vehPrompt) vehPrompt.use();
       }
     } else { ui.prompt(null); if (touchUI) touchUI.use.classList.add('hidden'); }
+    if (ctl) g.climb?.steer(dt, ctl, p); // ladder176: the ladder under the mouse, the walk to a clicked one (climb.js)
     g.clickMove?.frame(dt, ctl); // Mouse movement mode: a followed destination steers ctl.move (clickmove.js); WASD mode: nothing
     if (g.pqInvert && ctl?.move) { ctl.move.x = -ctl.move.x; ctl.move.y = -ctl.move.y; } // a party quest's reversed controls (online/dungeons)
     ui.setCutscene(g.cutscene); // the bottom dock (stats + skills) clears the screen for scenes
     if (touchUI) { touchUI.el.classList.toggle('cut', !!g.cutscene); if (g.cutscene) input.stick.x = input.stick.y = 0; }
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
+    else if (p.ladder) g.climb.update(dt, ctl); // ladder176: on a ladder or resting on a perch, climb.js moves and poses her
     else { p.update(dt, ctl); unstick(dt, ctl); g.confine?.(p); } // g.confine: the tutorial's bounds (online/tutorial.js)
     (aimMark ||= createAimMark(g, g.scene)).update(dt); // the aim mark on the ground (mouseaim.js)
     if (ui.mapOpen) ui.mapPlayer?.({ x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing }); // her arrow follows her on the open map, every frame
@@ -1658,7 +1662,7 @@ function loop() {
   {
     const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
     const danger = g.storyFight || g.enemies.some((e) => !e.dead && e.state !== 'idle' && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 30);
-    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || (talk && !danger) || (p.dead && !!g.deathFx?.active)); // (fallen: nothing in her hands to drive into the ground as she goes down, deathfx.js)
+    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || !!p.ladder || (talk && !danger) || (p.dead && !!g.deathFx?.active)); // (fallen: nothing in her hands to drive into the ground as she goes down, deathfx.js)
   }
   // actors push each other apart
   // Perf (perf3 07.11: CPU-bound with 300-450 monsters): the pairs were every actor against every other (100k pairs a frame
@@ -3138,6 +3142,7 @@ async function startGame(sv) {
   g.knights = new Knights(g); // round 15: the Knight Who Found Peace (knights.js)
   g.hamadryads = new Hamadryads(g); // v31: the Hamadryad Oaks, some of the grand oaks of the old forests (hamadryad.js)
   g.vistas_ = new Vistas(g);
+  try { installClimb(g); for (const q of treeSpots(g)) addClimbTree(g, q); cityLadders(g); } catch (e) { console.warn('climb.js', e); } // ladder176 (before the land is streamed: the trees' yards are reserved)
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
   g.ferry = new Ferry(g);
