@@ -631,11 +631,13 @@ export const CULL = { culled: 0, rigs: 0 }; // (tools/perf.mjs)
 renderHooks.pre.push((R) => {
   shadowWrap(R?.renderer);
   if (!enabled) { shown = []; return; }
-  const check = synced !== rafN; synced = rafN; if (check) { frameNo++; FIRST.spent = 0; }
+  const only = R?.only; // inv156: a preview drawing one lent rig (preview.js) swaps only that one in, and leaves the frame's check to the main view
+  const check = !only && synced !== rafN; if (!only) synced = rafN; if (check) { frameNo++; FIRST.spent = 0; }
   const cull = check && !R.fixed && R.scene; // (the main view decides once a frame; the portraits and previews draw with what it decided)
   if (cull) viewBegin(R.camera, R.scene);
   shown = []; hid.length = 0; if (cull) { CULL.culled = 0; CULL.rigs = 0; }
   for (const b of batches) {
+    if (only && b.root !== only) continue;
     if (!b.attached()) { if (frameNo - b.seen > 600) { b.release(); batches.delete(b); b.root.userData.rb = null; } continue; }
     b.seen = frameNo;
     if (!b.root.visible) continue;

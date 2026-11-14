@@ -137,6 +137,7 @@ export class Fusion {
       };
       const done = (v) => {
         if (!el.isConnected) return;
+        if (typeof v === 'string') el.dataset.swap = '1'; // (inv156: on to the sale window: shopdock.js keeps the satchel)
         el.remove(); ui.questOpen = false; ui.closeShop = null; K.sfx('ui'); window.removeEventListener('keydown', keyClose, true);
         if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
         resolve(typeof v === 'string' ? v : undefined);

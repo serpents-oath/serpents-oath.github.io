@@ -215,6 +215,7 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
       if (!el.isConnected) return;
       document.removeEventListener('shop:sold', onSold);
       clearTimeout(armT);
+      if (typeof v === 'string') el.dataset.swap = '1'; // (inv156: back to the wares: shopdock.js keeps the satchel)
       el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
       ui.shopTip.hide(); ui.shopTip.data(null);
       try { flush?.(); } catch (e) { console.warn('sell flush', e); } // (online: the sales' save goes now, sellwin's caller)

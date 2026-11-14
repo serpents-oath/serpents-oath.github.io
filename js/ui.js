@@ -2766,7 +2766,7 @@ export function createUI(root) {
     { id: 'gear', icon: 'helm', label: IX.armor },
     { id: 'use', icon: 'potion', label: IX.use }, // Roy 28.10: the Mounts section became Use: the mounts, the potions and everything else she can use
     { id: 'items', icon: 'amphora', label: UI.tabItems },
-    { id: 'quests', icon: 'scroll', label: UI.tabQuests },
+    // inv156 (Roy 13.11: "the QUEST section can go from the INVENTORY, there is no need for it"): no Quests tab; the quest log (U) stays
   ];
   const TAB_ALIAS = { equipment: 'weapons', weapon: 'weapons', shield: 'weapons', shields: 'weapons', item: 'items', quest: 'quests', armor: 'gear', armour: 'gear', head: 'gear', neck: 'gear', amulets: 'gear', helmets: 'gear', body: 'gear', feet: 'gear', boots: 'gear', back: 'gear', wings: 'gear', mount: 'use', mounts: 'use', horse: 'use', horses: 'use', potion: 'use', potions: 'use', consumable: 'use', consumables: 'use', usable: 'use', scroll: 'use', scrolls: 'use' };
   const copyData = (D = {}) => ({
@@ -2784,6 +2784,9 @@ export function createUI(root) {
   ui.openInventory = (opts = {}) => {
     if (/^skills?$/.test(opts.tab || '')) { ui.onOpenSkills?.(); return; } // the skills have their own window now (K)
     if (inv) { ui.refreshInventory(opts.data, opts.tab); Object.assign(inv.cb, pickCbs(opts)); return; }
+    const to0 = performance.now(); try { openInv0(opts); } finally { perfAdd('open', to0); }
+  };
+  const openInv0 = (opts) => {
     play('inv_open');
     const prevFocus = document.activeElement;
     // v31b (Roy's choice, option 4 "Side Satchel"): a slim drawer; nopause (Roy 26.10): fixed in the middle of the screen, the
@@ -2843,6 +2846,7 @@ export function createUI(root) {
     if (data) { eqD = copyData(data); if (inv) inv.data = eqD; }
     if (!inv) return;
     if (tab) inv.tab = TAB_ALIAS[tab] || tab;
+    if (!TABS.some((x) => x.id === inv.tab)) inv.tab = 'weapons'; // (inv156: a tab that is no more, such as quests)
     renderInv(true);
   };
   ui.closeInventory = () => {
@@ -2878,6 +2882,9 @@ export function createUI(root) {
   }
   function renderInv(keepScroll) {
     if (!inv) return;
+    const tr0 = performance.now(); try { renderInv0(keepScroll); } finally { perfAdd('inv', tr0); }
+  }
+  function renderInv0(keepScroll) {
     itemTipHide(); cfmClose();
     const sc = keepScroll ? inv.pane.scrollTop : 0;
     $$('.tab', inv.el).forEach((b) => { const on = b.dataset.tab === inv.tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
@@ -3352,6 +3359,9 @@ export function createUI(root) {
   function itemTipLater(el, e, all) { clearTimeout(tipTimer); tipTimer = setTimeout(() => itemTipShow(el, e, all), 160); }
   function itemTipShow(el, e, all) {
     if (!e || !el.isConnected) return;
+    const tp0 = performance.now(); try { itemTipShow0(el, e, all); } finally { perfAdd('tip', tp0); }
+  }
+  function itemTipShow0(el, e, all) {
     clearTimeout(tipTimer);
     tipFor = el; itip.innerHTML = itemTipHtml(e, all || []); itip.dir = document.documentElement.dir || 'ltr';
     itip.classList.remove('small'); itip.classList.add('on'); itip.setAttribute('aria-hidden', 'false');
@@ -3359,7 +3369,7 @@ export function createUI(root) {
     if (itip.scrollHeight > innerHeight - 12 && innerWidth >= 680) { // taller than the screen: nothing may be cut off
       // beside the satchel first: one column as wide as the room beside the drawer (the centred drawer leaves too little
       // room for the two-column card, which then had to lie over the bag); two columns only when that is still too tall
-      const room = Math.min(TIP_ROOM_MAX, tipRoom());
+      const room = Math.min(TIP_ROOM_MAX, tipRoom(el.getBoundingClientRect()));
       if (room > itip.offsetWidth) itip.style.width = room + 'px';
       if (itip.scrollHeight > innerHeight - 12) { itip.style.width = ''; itip.classList.add('wide'); }
     }
@@ -3367,7 +3377,7 @@ export function createUI(root) {
     for (const x of $$('.hov')) x.classList.remove('hov'); el.classList.add('hov');
   }
   function itemTipHide() { clearTimeout(tipTimer); tipFor = null; itip.classList.remove('on'); itip.setAttribute('aria-hidden', 'true'); for (const x of $$('.hov')) x.classList.remove('hov'); }
-  ui.itemTipHide = itemTipHide; ui.placeItemTip = (a, free) => placeTip(itip, a, free); // (tests/readability.mjs: beside an item at each screen edge)
+  ui.itemTipHide = itemTipHide; ui.placeItemTip = (a) => placeTip(itip, a); // (tests/readability.mjs: beside an item at each screen edge)
   // BETA ONLINE (Roy 29.10: another player's Info and the trade window, online/inspect.js, online/trade.js): the same hover card
   // for a piece someone else wears or offers (src 'weapon' | 'gear' | 'item'), without the foot that tells her own satchel's moves
   ui.itemTipFor = (el, o, src) => { itemTipShow(el, src === 'item' ? itemEntry(o) : mkEntry(o, src, !!o.equipped), []); if (tipFor === el) { itip.querySelector('.tt-foot')?.remove(); placeTip(itip, el.getBoundingClientRect()); } };
@@ -3417,26 +3427,23 @@ export function createUI(root) {
     const r = side.getBoundingClientRect();
     return { left: Math.min(book.left, r.left), right: Math.max(book.right, r.right), top: Math.min(book.top, r.top), bottom: Math.max(book.bottom, r.bottom) };
   }
-  function tipRoom() {
-    const book = bookRect(); if (!book) return 0;
+  // inv156: the room beside the item itself (the card sits next to it now), on its wider side
+  function tipRoom(a) {
     const m = 12;
-    return Math.max(0, Math.floor(Math.max(book.left - m - 4, innerWidth - 4 - book.right - m)));
+    if (!a) { const book = bookRect(); if (!book) return 0; a = book; }
+    return Math.max(0, Math.floor(Math.max(a.left - m - 4, innerWidth - 4 - a.right - m)));
   }
-  // over the world beside the drawer (left of it; right of it in Hebrew; the other side when that one has no room), its top
-  // level with the item; on a screen too narrow for that, beside / below / above the item, whichever fits without covering it
-  function placeTip(tip, a, free) {
+  // inv156 (Roy 13.11: "the ITEMS' info attached to the ITEM you are on, see how it is in MapleStory"): the card sits right
+  // next to the hovered square, its top level with the square's top: on its right, or on its left when the right has no room
+  // (the same sides in every language: the layout is never mirrored), pushed up only as far as the screen's bottom needs;
+  // when neither side has room, under or over the square, and as the last resort wherever it covers the square least
+  function placeTip(tip, a) {
     const vw = innerWidth, vh = innerHeight, m = 12, w = tip.offsetWidth, hh = tip.offsetHeight;
-    const book = free ? null : bookRect();
-    const yAt = (y) => clamp(y, 4, Math.max(4, vh - hh - 4));
-    if (book) { // its own side first, else the other side: never over the bag while there is room beside it
-      for (const x of [book.left - w - m, book.right + m]) {
-        if (x >= 4 && x + w <= vw - 4) { tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(yAt(a.top - 8)) + 'px'; return; }
-      }
-    }
-    const cands = [[a.right + m, a.top], [a.left - w - m, a.top], [a.left, a.bottom + m], [a.left, a.top - hh - m]];
-    const fits = ([x, y]) => x >= 4 && y >= 4 && x + w <= vw - 4 && y + hh <= vh - 4;
-    const fix = ([x, y]) => [clamp(x, 4, Math.max(4, vw - w - 4)), yAt(y)];
-    const p = cands.find(fits) || cands.map(fix).find((c) => !(c[0] < a.right && c[0] + w > a.left && c[1] < a.bottom && c[1] + hh > a.top)) || fix(cands[0]);
+    const yAt = (y) => clamp(y, 4, Math.max(4, vh - hh - 4)), xAt = (x) => clamp(x, 4, Math.max(4, vw - w - 4));
+    let p = null;
+    for (const x of [a.right + m, a.left - w - m]) if (x >= 4 && x + w <= vw - 4) { p = [x, yAt(a.top)]; break; }
+    if (!p) for (const y of [a.bottom + m, a.top - hh - m]) if (y >= 4 && y + hh <= vh - 4) { p = [xAt(a.left), y]; break; }
+    if (!p) p = (a.left - 4 > vw - 4 - a.right) ? [xAt(a.left - w - m), yAt(a.top)] : [xAt(a.right + m), yAt(a.top)];
     tip.style.left = Math.round(p[0]) + 'px'; tip.style.top = Math.round(p[1]) + 'px';
   }
 
@@ -3445,7 +3452,11 @@ export function createUI(root) {
   // seven worn places around her; no window of its own any more. The figure, its canvas and renderer are made on the first
   // opening and kept: each drawer takes them in when it opens and lets them go when it closes (nothing is drawn meanwhile).
   // =====================================================================================
-  let pvEl = null, pvR = null, pvT = 0;
+  let pvEl = null, pvR = null, pvT = 0, pvN = 0, pvTurning = false;
+  // inv156: what the satchel's work costs, in ms of the main thread (tests/inv156_inventory.mjs reads it): pv the figure's
+  // draws, tip the hover cards, inv the satchel's redraws, open its openings
+  const invPerf = ui.invPerf = { pv: { n: 0, ms: 0, max: 0 }, tip: { n: 0, ms: 0, max: 0 }, inv: { n: 0, ms: 0, max: 0 }, open: { n: 0, ms: 0, max: 0 } };
+  function perfAdd(k, t0) { const d = performance.now() - t0, P = invPerf[k]; P.n++; P.ms += d; if (d > P.max) P.max = d; }
   const pv = { open: false, side: false, opening: false };
   const PV_CSS = [300, 420]; // her canvas in css px (the mock's figure), drawn at half that and shown 2x like the game's pixels
   function pvBuild() {
@@ -3458,9 +3469,9 @@ export function createUI(root) {
     const view = $('.pvview', pvEl), cv = $('canvas', pvEl);
     // drag on her: she turns (the camera goes round her); a double-click faces her front again; the wheel zooms
     let drag = null;
-    view.addEventListener('pointerdown', (e) => { if (e.button !== 0 || !pvR) return; drag = { x: e.clientX, yaw: pvR.state.yaw, id: e.pointerId }; view.setPointerCapture(e.pointerId); view.classList.add('turning'); e.preventDefault(); });
+    view.addEventListener('pointerdown', (e) => { if (e.button !== 0 || !pvR) return; drag = { x: e.clientX, yaw: pvR.state.yaw, id: e.pointerId }; view.setPointerCapture(e.pointerId); view.classList.add('turning'); pvTurning = true; e.preventDefault(); });
     view.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) pvR.state.yaw = drag.yaw + (e.clientX - drag.x) * .012; });
-    const up = (e) => { if (drag && e.pointerId === drag.id) { drag = null; view.classList.remove('turning'); } };
+    const up = (e) => { if (drag && e.pointerId === drag.id) { drag = null; view.classList.remove('turning'); pvTurning = false; } };
     view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
     view.addEventListener('dblclick', () => { if (pvR) { pvR.state.yaw = pvR.state.yaw0 || 0; pvR.state.zoom = 1; } });
     view.addEventListener('wheel', (e) => { if (!pvR) return; e.preventDefault(); e.stopPropagation(); pvR.state.zoom = clamp(pvR.state.zoom * (e.deltaY > 0 ? .92 : 1.08), .75, 2.2); }, { passive: false });
@@ -3538,16 +3549,20 @@ export function createUI(root) {
     const g = uiG, cut = !g || g.state !== 'play' || (g.cutscene && !ui.invOpen);
     pvEl.classList.toggle('away', !!cut); // a cutscene hides her for a while (she comes back after)
     if (cut) return;
-    const now = performance.now(); if (now - pvT < (pvEl.querySelector('.pvview.turning') ? 30 : 45)) return; // ~30 frames a second is plenty for a turning figure
-    const dt = Math.min(.1, (now - pvT) / 1000); pvT = now;
+    // inv156 (Roy 14.11, "the window stutters"): drawn on every second frame of the game (every frame while she is turned by
+    // hand), an even beat, where a 45 ms clock drew on the 2nd or the 3rd frame by turns and the extra draw jolted the frame
+    // it fell on at an uneven rhythm
+    if (++pvN % 2 && !pvTurning) return;
+    const now = performance.now(), dt = Math.min(.1, (now - (pvT || now - 33)) / 1000); pvT = now;
     // her gear changed (here, in a shop, in the story): measure her again
     const H = g.hero, gk = H ? `${H.weapon}|${H.gear?.head}|${H.gear?.body}|${H.gear?.feet}|${H.gear?.back}|${H.gear?.shield}|${g.vehicles?.equipped || ''}|${H.level}` : '';
     if (isOnline()) { // BETA ONLINE (Roy 27.10: "don't show me my character LIVE; a picture is enough"): a still, drawn on a change only (online/stillpic.js)
       if (!pvStill) { pvStill = import('./online/stillpic.js').then((m) => { pvStill = m; }).catch((e) => console.warn('still', e)); return; }
-      if (pvStill.then || !pvStill.stillFrame(pvR, g, gk)) return;
+      if (pvStill.then) return;
+      const t0 = performance.now(); if (!pvStill.stillFrame(pvR, g, gk)) return; perfAdd('pv', t0);
     } else {
       if (gk !== pvGearK) { pvGearK = gk; pvR.refit(); }
-      pvR.render(g.scene, g.player?.rig, dt);
+      const t0 = performance.now(); pvR.render(g.scene, g.player?.rig, dt); perfAdd('pv', t0);
     }
     const fy = Math.round((1 - pvR.state.foot) * 50); if (fy !== pvFootY && Number.isFinite(fy)) { pvFootY = fy; pvEl.style.setProperty('--pvfoot', clamp(fy, 50, 99) + '%'); }
   }
@@ -3683,7 +3698,7 @@ export function createUI(root) {
       if (dnd.from === 'bag') DND.mark(ui.dndPayload(dnd.e)); // (dragglow68, Roy 10.11: no target lights up while dragging; this only tells the listeners)
     }
     ev.preventDefault();
-    dnd.ghost.style.left = ev.clientX + 'px'; dnd.ghost.style.top = ev.clientY + 'px';
+    dnd.ghost.style.translate = `${ev.clientX}px ${ev.clientY}px`; // (inv156: moved by translate, not left / top: the hit test just below no longer lays the page out again on every move)
     const tg = dndTargetAt(ev.clientX, ev.clientY);
     if (dnd.over && dnd.over !== tg?.el) dnd.over.classList.remove('dropover', 'dropno');
     if (tg?.ground) tg.el.classList.add(tg.ok ? 'dropover' : 'dropno'); // (only the ghost's own toss label; no slot or pane is marked, dragglow68)
@@ -4209,6 +4224,7 @@ export function createUI(root) {
     const done = (v) => {
       if (!el.isConnected) return;
       document.removeEventListener('shop:sold', onSold);
+      if (typeof v === 'string') el.dataset.swap = '1'; // (inv156: on to the sale window: shopdock.js keeps the satchel)
       shopWin.destroy(); el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
       ui.shopTip.hide(); ui.shopTip.data(null);
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
