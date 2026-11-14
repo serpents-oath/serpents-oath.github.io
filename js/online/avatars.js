@@ -12,6 +12,7 @@
 import * as THREE from '../three.module.min.js';
 import { makeV, animateRig, equipWeapon, stowWeapons, setDress } from '../models.js';
 import { releaseRig } from '../rigbatch.js';
+import { ANIMVIS, visNeed, visHeld } from '../animvis.js';
 import { makeWeapon, forgedWeapon, WEAPONS, FISTS } from '../weapons.js';
 import { OFF_WEAPON, catOf } from '../catalog.js';
 import { makeHero, wearGear, gearPiece, GEAR_SLOTS } from './heroes.js';
@@ -294,9 +295,12 @@ export function createAvatars(g, rt) {
       // animated every frame near; further off every 2nd or 3rd frame (the time in between given to the next one);
       // off screen and not near enough to cast a shadow into view: not at all, until it comes back
       a.animAcc = (a.animAcc || 0) + dt;
-      const step = first || a.act || a.fresh ? 1 : !view && d > 24 ? 0 : d > AV.step3 ? 3 : d > AV.step2 ? 2 : 1;
+      // (anim168: nearer than that too, when neither the figure nor the shadow it throws can reach the view: animvis.js; found
+      // in view after all at the draw, it is posed then)
+      const cr = a.rig.root.userData.rbCull || 2.25, held = !(first || a.act || a.fresh) && !view && ANIMVIS.on && !visNeed(a.x, a.y + cr * .5, a.z, cr);
+      const step = first || a.act || a.fresh ? 1 : held || !view && d > 24 ? 0 : d > AV.step3 ? 3 : d > AV.step2 ? 2 : 1;
       if (step && ((a.animN = (a.animN || 0) + 1) % step === 0 || a.animAcc > .2)) { animateRig(a.rig, Math.min(.2, a.animAcc), A); a.animAcc = 0; a.fresh = false; }
-      else if (!step) a.animAcc = Math.min(a.animAcc, .2);
+      else if (!step) { a.animAcc = Math.min(a.animAcc, .2); if (held) visHeld(a.rig, a.late ||= (rig) => { animateRig(rig, Math.min(.2, a.animAcc), a.anim); a.animAcc = 0; }, null); }
       a.tilt += ((swim ? 1.3 : 0) - a.tilt) * Math.min(1, dt * 7);
       if (a.tilt > .01) { const bd = a.rig.body; bd.rotation.x = a.tilt; bd.position.z = -Math.sin(a.tilt) * .9; bd.position.y = .9 - Math.cos(a.tilt) * .9 - .25 * a.tilt; }
     }

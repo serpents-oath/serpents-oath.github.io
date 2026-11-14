@@ -19,7 +19,8 @@ import * as THREE from './three.module.min.js';
 import { outlineMat, renderHooks } from './render.js';
 import { freeUnused } from './gpufree.js';
 import { thawTree } from './freeze.js';
-import { viewBegin, viewSees } from './viewcull.js';
+import { viewBegin } from './viewcull.js';
+import { visBegin, visSees, visStale } from './animvis.js';
 
 const OFF = typeof location !== 'undefined' && /[?&]nobatch\b/.test(location.search);
 // first merges per frame (sync): at most this many ms of them a frame, the rest wait (?rbnobudget: no limit, to compare)
@@ -115,6 +116,8 @@ function lazyOn(o) {
   if (!m.lazyOn) { m.lazyOn = true; LAZY.parts++; } m.stale = true; return true;
 }
 function lazyOff(o) { const m = o.matrixWorld; if (!(m instanceof LazyMat) || !m.lazyOn) return; if (m.stale) m.fresh(); m.lazyOn = false; LAZY.parts--; }
+const ALL168 = { on: !(typeof location !== 'undefined' && /[?&]opt168=0\b/.test(location.search)) }; // (anim168: syncLazy, every node of a merged rig)
+export const setLazyAll = (on) => { ALL168.on = !!on; for (const b of batches) b.syncLazy(); }; // (tests: the same frame both ways)
 export const lazyStats = () => ({ on: LAZY.on, parts: LAZY.parts }); // (tests)
 export const setLazyWorld = (on) => { LAZY.on = !!on; for (const b of batches) b.syncLazy(); }; // (tests: the same frame both ways)
 
@@ -150,8 +153,13 @@ function tintMat(m) {
 }
 // (Perf, Roy 03.11: these run for every mesh of every rig every frame: numbers from the colour's channels, no hex strings, no arrays made)
 const cnum = (c) => (c ? c.r * 7.1 + c.g * 131.3 + c.b * 1031.7 : 0);
-const colSig = (o) => { const m = o.material; if (!Array.isArray(m)) return cnum(m?.color); let h = 0; for (let i = 0; i < m.length; i++) h = h * 31 + cnum(m[i]?.color); return h; };
-const emSig = (o) => { const m = o.material; if (!Array.isArray(m)) return cnum(m?.emissive); let h = 0; for (let i = 0; i < m.length; i++) h = h * 31 + cnum(m[i]?.emissive); return h; };
+// anim168: a material's three numbers (colour, emissive, maps) worked out once a frame for all the parts that wear it (a
+// rig's few hundred parts share a few dozen materials), not once per part: the same numbers, so the same answers
+const SIG1 = { on: !(typeof location !== 'undefined' && /[?&]opt168=0\b/.test(location.search)) };
+function msig(m) { if (m.__rbF !== frameNo) { m.__rbF = frameNo; m.__rbC = cnum(m.color); m.__rbE = cnum(m.emissive); m.__rbT = t1(m); } return m; }
+const mC = (m) => (m ? (SIG1.on ? msig(m).__rbC : cnum(m.color)) : 0), mE = (m) => (m ? (SIG1.on ? msig(m).__rbE : cnum(m.emissive)) : 0);
+const colSig = (o) => { const m = o.material; if (!Array.isArray(m)) return mC(m); let h = 0; for (let i = 0; i < m.length; i++) h = h * 31 + mC(m[i]); return h; };
+const emSig = (o) => { const m = o.material; if (!Array.isArray(m)) return mE(m); let h = 0; for (let i = 0; i < m.length; i++) h = h * 31 + mE(m[i]); return h; };
 
 // The atlas (Roy 2.11, "60-100 FPS on a strong PC"). Merged, a rig still drew once per pixel-art texture: ~40 calls a
 // monster, ~63 for Val, ~8 a villager. So a textured toon material is merged like a plain colour: the parts whose
@@ -190,7 +198,8 @@ const white = () => { if (!WHITE) { const c = document.createElement('canvas'); 
 const texKey = (t) => t.source.uuid + '|' + lastMip(t);
 // a part's maps as one number (the snapshot): a map swapped, repainted, moved or wrapped otherwise re-merges its bone
 const t1 = (m) => { const t = m?.map; if (!t) return 0; return t.id * 1009 + (t.version + t.source.version) * 7919 + t.offset.x * 31.7 + t.offset.y * 37.3 + t.repeat.x * 41.1 + t.repeat.y * 43.9 + t.rotation * 47.3 + t.wrapS * 3 + t.wrapT * 5 + t.minFilter * 11; };
-function texSig(o) { const ms = o.material; if (!Array.isArray(ms)) return t1(ms); let h = 0; for (let i = 0; i < ms.length; i++) h = h * 31 + t1(ms[i]); return h; }
+const mT = (m) => (m && SIG1.on ? msig(m).__rbT : t1(m));
+function texSig(o) { const ms = o.material; if (!Array.isArray(ms)) return mT(ms); let h = 0; for (let i = 0; i < ms.length; i++) h = h * 31 + mT(ms[i]); return h; }
 const ATLAS_VS = ['#include <common>', `#include <common>
 attribute vec4 atlasRect;
 attribute vec2 atlasMip;
@@ -521,8 +530,19 @@ class RigBatch {
   freeAtlas() { if (this.atlas) { this.atlas.tex.dispose(); ST.atlases--; } this.atlas = null; for (const m of this.amats.values()) m.dispose(); this.amats.clear(); }
   dropProxies() { for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.srcA = null; this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
   // perf164: the merged parts and their hulls get lazy world matrices (LazyMat), the rest three's own again
+  // anim168 (Roy 14.11: 160 FPS; perf164's fight profile: ~6,200 rig nodes' matrices a frame, a hero's 574 worked out 2-3
+  // times a frame by the poses' own updates): once the rig is merged, EVERY node under its root gets a lazy world matrix
+  // (bones, still pivots, parts drawn by themselves), not only the merged parts. A matrix is worked out when it is read
+  // (three: a bone for the skeleton, a part for its draw; the poses: getWorldPosition, a held weapon's place...), each at most
+  // once a frame however many times the rig is updated; the update itself only marks them out of date. ?opt168=0: perf164's.
+  lazySet() {
+    const S = this._lzAll ||= new Set(); S.clear();
+    if (!ALL168.on || !this.proxies.length) return this.sources;
+    for (let i = 0; i < this.sn.length; i++) if (this.sn[i] !== this.root) S.add(this.sn[i]);
+    return S;
+  }
   syncLazy() {
-    const L = this.lazy ||= new Set(), want = LAZY.on ? this.sources : null;
+    const L = this.lazy ||= new Set(), want = LAZY.on ? this.lazySet() : null;
     for (const o of L) if (!want || !want.has(o) && !(o.userData.outline && want.has(o.parent))) { lazyOff(o); L.delete(o); }
     if (want) for (const o of want) {
       if (!L.has(o) && lazyOn(o)) L.add(o);
@@ -686,7 +706,7 @@ renderHooks.pre.push((R) => {
   const only = R?.only; // inv156: a preview drawing one lent rig (preview.js) swaps only that one in, and leaves the frame's check to the main view
   const check = !only && synced !== rafN; if (!only) synced = rafN; if (check) { frameNo++; FIRST.spent = 0; }
   const cull = check && !R.fixed && R.scene; // (the main view decides once a frame; the portraits and previews draw with what it decided)
-  if (cull) viewBegin(R.camera, R.scene);
+  if (cull) { viewBegin(R.camera, R.scene); visBegin(R.camera, R.scene); } // (anim168: animvis.js, the view or a shadow that falls into it)
   if (cull && gone.length) { freeUnused(gone, R.scene); gone.length = 0; } // perf158: a rig gone for good lets go of its geometries (gpufree.js)
   shown = []; hid.length = 0; if (cull) { CULL.culled = 0; CULL.rigs = 0; }
   for (const b of batches) {
@@ -697,8 +717,8 @@ renderHooks.pre.push((R) => {
     const root = b.root;
     if (cull && root.userData.rbCull) {
       const r = root.userData.rbCull, p = root.parent?.isScene ? root.position : root.getWorldPosition(_wp);
-      const was = b.culled; b.culled = !viewSees(p.x, p.y + r * .5, p.z, r); CULL.rigs++;
-      if (b.culled) CULL.culled++; else if (was) root.matrixWorldNeedsUpdate = true; // (its subtree's matrices are old: all of them again)
+      const was = b.culled; b.culled = !visSees(p.x, p.y + r * .5, p.z, r); CULL.rigs++;
+      if (b.culled) CULL.culled++; else { visStale(root); if (was) root.matrixWorldNeedsUpdate = true; } // (its subtree's matrices are old: all of them again)
     }
     if (b.culled && root.userData.rbCull) { if (!Object.prototype.hasOwnProperty.call(root, 'updateMatrixWorld')) root.updateMatrixWorld = rigMW; root.visible = false; root.userData.rbSkip = true; hid.push(root); continue; }
     if (root.userData.rbPause) { if (b.flashOn()) { b.show(true); shown.push(b); } continue; } // a passing look on the whole rig (entities.js: a monster's white hit blink): unchecked, and the merge carries on unchanged after it; drawn merged in the blink's material when it covers every merged part (flashOn), else part by part as before
