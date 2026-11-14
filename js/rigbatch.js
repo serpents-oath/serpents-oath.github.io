@@ -78,6 +78,46 @@ const hullMat = () => HULL || (HULL = Object.assign(new THREE.ShaderMaterial({ s
 const _m = new THREE.Matrix4(), _n = new THREE.Matrix3(), _v = new THREE.Vector3();
 const MAT_ORB = THREE.Material.prototype.onBeforeRender, OBJ_ORB = THREE.Object3D.prototype.onBeforeRender;
 
+// perf164 (Roy 14.11: "15-20 FPS ... in COMBAT"): lazy world matrices for the merged parts. A merged part (in sources) is
+// never drawn by itself: the GPU puts its piece where its bone is. Yet three worked out its matrix and world matrix every
+// frame (with ~40 monsters about, some 6,000 such parts and outline hulls a frame). Now a merged part's world matrix is a
+// LazyMat: the scene's update only marks it out of date, and it is worked out (three's own sum: its parent's world
+// matrix times its own matrix, the matrix from its position, rotation and scale) the moment anything reads it: a raycast,
+// a hover test, getWorldPosition, a held weapon's or an effect's place, three itself when the rig is drawn part by part.
+// So every read sees what three would have given; only reads that never come cost nothing. ?opt164=0: three's own way.
+const LAZY = { on: !(typeof location !== 'undefined' && /[?&]opt164=0\b/.test(location.search)), parts: 0 };
+const MUL = THREE.Matrix4.prototype.multiplyMatrices, CPY = THREE.Matrix4.prototype.copy;
+class LazyMat extends THREE.Matrix4 {
+  constructor(node) { super(); this.stale = false; this.lazyOn = false; this.node = node; }
+  get elements() { if (this.stale) this.fresh(); return this._e; }
+  set elements(v) { this._e = v; }
+  fresh() {
+    this.stale = false; const o = this.node, p = o.parent;
+    if (o.matrixAutoUpdate) o.updateMatrix();
+    if (p) MUL.call(this, p.matrixWorld, o.matrix); else CPY.call(this, o.matrix);
+    o.matrixWorldNeedsUpdate = false;
+    const ch = o.children; for (let i = 0; i < ch.length; i++) { const m = ch[i].matrixWorld; if (m.lazyOn) m.stale = true; } // (its hulls follow it)
+  }
+}
+// a lazy part's updateMatrixWorld: out of date, worked out when read (a part no longer lazy: three's own)
+function lazyUMW(force) {
+  const mw = this.matrixWorld;
+  if (!mw.lazyOn || this.matrixWorldAutoUpdate !== true) return OBJ_UMW0.call(this, force);
+  mw.stale = true;
+  const ch = this.children; for (let i = 0; i < ch.length; i++) ch[i].updateMatrixWorld(true);
+}
+const OBJ_UMW0 = THREE.Object3D.prototype.updateMatrixWorld;
+function lazyOn(o) {
+  if (o.matrixWorldAutoUpdate !== true) return false;
+  let m = o.matrixWorld;
+  if (!(m instanceof LazyMat)) { const L = new LazyMat(o); L.elements = m.elements; o.matrixWorld = L; m = L; } // (the same numbers, the same array)
+  if (o.updateMatrixWorld !== lazyUMW) o.updateMatrixWorld = lazyUMW;
+  if (!m.lazyOn) { m.lazyOn = true; LAZY.parts++; } m.stale = true; return true;
+}
+function lazyOff(o) { const m = o.matrixWorld; if (!(m instanceof LazyMat) || !m.lazyOn) return; if (m.stale) m.fresh(); m.lazyOn = false; LAZY.parts--; }
+export const lazyStats = () => ({ on: LAZY.on, parts: LAZY.parts }); // (tests)
+export const setLazyWorld = (on) => { LAZY.on = !!on; for (const b of batches) b.syncLazy(); }; // (tests: the same frame both ways)
+
 // a part that can be merged at all (its kind, not its state)
 function mergeable(o) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.outline || o.userData.rbProxy) return false;
@@ -330,10 +370,10 @@ class RigBatch {
   }
   // assemble, or when the rig's textures don't fit one atlas, everything merged again the old way (one draw per texture)
   put() {
-    if (this.assemble()) return;
+    if (this.assemble()) { this.syncLazy(); return; }
     this.noAtlas = true; why('atlas too big'); this.freeAtlas();
     for (const a of [...this.cache.keys()]) this.dropAnchor(a);
-    this.build0(); this.assemble();
+    this.build0(); this.assemble(); this.syncLazy();
   }
   build0(only) {
     const want = new Map(); // anchor -> [source, M][]
@@ -479,7 +519,16 @@ class RigBatch {
   }
   // the atlas and its materials let go (the rig leaves for good)
   freeAtlas() { if (this.atlas) { this.atlas.tex.dispose(); ST.atlases--; } this.atlas = null; for (const m of this.amats.values()) m.dispose(); this.amats.clear(); }
-  dropProxies() { for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.skeleton?.dispose(); this.skeleton = null; }
+  dropProxies() { for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
+  // perf164: the merged parts and their hulls get lazy world matrices (LazyMat), the rest three's own again
+  syncLazy() {
+    const L = this.lazy ||= new Set(), want = LAZY.on ? this.sources : null;
+    for (const o of L) if (!want || !want.has(o) && !(o.userData.outline && want.has(o.parent))) { lazyOff(o); L.delete(o); }
+    if (want) for (const o of want) {
+      if (!L.has(o) && lazyOn(o)) L.add(o);
+      for (const c of o.children) if (c.userData.outline && !L.has(c) && lazyOn(c)) L.add(c);
+    }
+  }
   dispose() { this.dropProxies(); for (const a of [...this.cache.keys()]) this.dropAnchor(a); }
   release() { this.dispose(); this.freeAtlas(); }
   // the anchor whose merged parts a change under node o touches

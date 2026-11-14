@@ -242,6 +242,14 @@ function segDist(px, pz, ax, az, bx, bz) {
   const qx = ax + dx * t - px, qz = az + dz * t - pz;
   return [Math.sqrt(qx * qx + qz * qz), t];
 }
+// perf164: the same sum for the per-frame height queries, without a new array each call (SEG_T: the t of the last one)
+let SEG_T = 0;
+function segD(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+  let t = L ? ((px - ax) * dx + (pz - az) * dz) / L : 0; t = Math.max(0, Math.min(1, t));
+  const qx = ax + dx * t - px, qz = az + dz * t - pz; SEG_T = t;
+  return Math.sqrt(qx * qx + qz * qz);
+}
 function densify(pts, step) {
   // Catmull-Rom through the waypoints, then resample every `step` units
   const P2 = pts.map(([x, z]) => [x, z]), out = [];
@@ -389,7 +397,7 @@ function baseHeight(x, z) {
   for (const r of cellOf(idxRanges, x, z)) {
     let d = Infinity;
     if (r.seg.length === 1) d = Math.hypot(x - r.seg[0][0], z - r.seg[0][1]);
-    else for (let i = 0; i < r.seg.length - 1; i++) d = Math.min(d, segDist(x, z, r.seg[i][0], r.seg[i][1], r.seg[i + 1][0], r.seg[i + 1][1])[0]);
+    else for (let i = 0; i < r.seg.length - 1; i++) d = Math.min(d, segD(x, z, r.seg[i][0], r.seg[i][1], r.seg[i + 1][0], r.seg[i + 1][1]));
     if (d > r.w * 1.6) continue;
     d += (perlin(x / 520 + r.h, z / 520) * .42 + perlin(x / 170, z / 170 + r.h) * .14) * r.w; // ragged, organic massifs
     const k = smooth(r.w, r.w * .15, d);
@@ -432,7 +440,7 @@ function riverHeight(x, z) {
     for (let i = 0; i < r.pts.length - 1; i++) {
       const a = r.pts[i], b = r.pts[i + 1];
       if (Math.abs(x - a[0]) > r.w * 3 + 40 && Math.abs(x - b[0]) > r.w * 3 + 40) continue;
-      const [d, t] = segDist(x, z, a[0], a[1], b[0], b[1]);
+      const d = segD(x, z, a[0], a[1], b[0], b[1]), t = SEG_T;
       if (d < best) { best = d; lvl = lerp(r.level[i], r.level[i + 1], t); }
     }
     const hw = r.w * .5;
@@ -442,14 +450,15 @@ function riverHeight(x, z) {
   }
   return Math.min(h, bed);
 }
+const RI = { d: 0, h: 0, road: null }; // (perf164: one answer object, filled anew each call; its callers read it at once)
 function roadInfo(x, z) {
   let best = Infinity, rh = 0, road = null;
   for (const s of cellOf(idxRoads, x, z)) {
     if (Math.abs(x - s.ax) > 30 && Math.abs(x - s.bx) > 30 && (x - s.ax) * (x - s.bx) > 0) continue;
-    const [d, t] = segDist(x, z, s.ax, s.az, s.bx, s.bz);
+    const d = segD(x, z, s.ax, s.az, s.bx, s.bz), t = SEG_T;
     if (d < best) { best = d; rh = lerp(s.ha, s.hb, t); road = s; }
   }
-  return { d: best, h: rh, road };
+  RI.d = best; RI.h = rh; RI.road = road; return RI;
 }
 // ------------------------------------------------------------------ rugged country: rocky hills, crags and cliff bands
 // The fog lets her see ~90 m, so mountains far off the roads never show while she travels. Rocky ridges rise in broad
@@ -530,7 +539,7 @@ function cragAt(x, z, sd) {
   if (km > 0) for (const r of cellOf(idxMassif, x, z)) {
     let d = Infinity;
     if (r.seg.length === 1) d = Math.hypot(x - r.seg[0][0], z - r.seg[0][1]);
-    else for (let i = 0; i < r.seg.length - 1; i++) d = Math.min(d, segDist(x, z, r.seg[i][0], r.seg[i][1], r.seg[i + 1][0], r.seg[i + 1][1])[0]);
+    else for (let i = 0; i < r.seg.length - 1; i++) d = Math.min(d, segD(x, z, r.seg[i][0], r.seg[i][1], r.seg[i + 1][0], r.seg[i + 1][1]));
     if (d > r.w * 1.6) continue;
     d += (perlin(x / 420 + r.h, z / 420) * .42 + perlin(x / 140, z / 140 + r.h) * .16) * r.w;
     const kk = smooth(r.w, r.w * .15, d); if (kk > 0) h += r.h * kk * (.4 + .6 * ridged(x / 520 + r.h, z / 520)) * km;
@@ -632,7 +641,7 @@ export function waterLevelAt(x, z) {
   for (const L of cellOf(idxLakes, x, z)) { const d = Math.hypot(x - L.x, z - L.z); if (d < L.r * 1.35) { const h = heightAt(x, z); if (h < L.level) return L.level; } }
   for (const r of cellOf(idxRivers, x, z)) {
     for (let i = 0; i < r.pts.length - 1; i++) {
-      const a = r.pts[i], b = r.pts[i + 1]; const [d, t] = segDist(x, z, a[0], a[1], b[0], b[1]);
+      const a = r.pts[i], b = r.pts[i + 1]; const d = segD(x, z, a[0], a[1], b[0], b[1]), t = SEG_T;
       if (d < r.w * .5 + 2) return lerp(r.level[i], r.level[i + 1], t);
     }
   }
@@ -794,7 +803,7 @@ export function waterAt(x, z, h, sd) {
     for (let i = 0; i < r.pts.length - 1; i++) {
       const a = r.pts[i], b = r.pts[i + 1];
       if (Math.abs(x - a[0]) > r.w + 50 && Math.abs(x - b[0]) > r.w + 50) continue;
-      const [d, t] = segDist(x, z, a[0], a[1], b[0], b[1]); if (d < best) { best = d; lvl = lerp(r.level[i], r.level[i + 1], t); }
+      const d = segD(x, z, a[0], a[1], b[0], b[1]), t = SEG_T; if (d < best) { best = d; lvl = lerp(r.level[i], r.level[i + 1], t); }
     }
     if (best < r.w * .5 + 4 && h < lvl) return lvl;
   }
@@ -827,7 +836,7 @@ export function paveAt(x, z) {
     let e;
     if (p.r != null) e = p.r - Math.hypot(x - p.x, z - p.z);
     else if (p.hw != null) { const dx = x - p.x, dz = z - p.z; e = Math.min(p.hw - Math.abs(dx * p.c + dz * p.s), p.hd - Math.abs(-dx * p.s + dz * p.c)); }
-    else e = p.w * .5 - segDist(x, z, p.ax, p.az, p.bx, p.bz)[0];
+    else e = p.w * .5 - segD(x, z, p.ax, p.az, p.bx, p.bz);
     if (e > best) best = e;
   }
   return best;

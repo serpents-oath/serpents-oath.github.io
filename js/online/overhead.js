@@ -64,8 +64,8 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
   const shownT = [], boxes = []; // boxes: [left, top, right, bottom, metres from me] of the names shown in full
   function update() {
     const cam = g.R?.camera, W = innerWidth, H = innerHeight, list = rt.players(), now = performance.now(), me = g.player;
-    if (!cam || !me) { layer.hidden = true; return; }
-    layer.hidden = !!(g.cutscene || document.getElementById('pause'));
+    if (!cam || !me) { if (!layer.hidden) layer.hidden = true; return; }
+    const lh = !!(g.cutscene || document.getElementById('pause')); if (layer.hidden !== lh) layer.hidden = lh; // (perf164: written only when it changes)
     if (fsH !== H) { fsH = H; fs = playerFont(H); layer.style.setProperty('--nm-fs', fs + 'px'); } // (a resize only)
     const seen = new Set(); shownT.length = 0;
     const place = (id, obj, info) => {

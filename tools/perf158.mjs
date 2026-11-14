@@ -16,7 +16,7 @@
 //   soak        SOAK=<minutes>: zone changes, fights, the villages, the PQ in turn; every count at the start and the end
 //               (scene objects, geometries, textures, programs, DOM nodes, listeners, heap after GC, entity lists) = leaks
 //   PORT=9858 node tools/perf158.mjs [scene ...]        (default: vil_warrior fight15)
-//   TREE=<checkout>  measure that tree;  FRAMES=120 WARM=60;  W=640 H=360;  X='&hires=0' more query;  JSON=<file>;  PROF=1 top functions
+//   TREE=<checkout>  measure that tree;  FRAMES=120 WARM=60;  W=640 H=360;  X='&hires=0' more query;  JSON=<file>;  PROF=1|cpu|heap top functions
 import { writeFile, readdir, readFile } from 'node:fs/promises';
 import { serve, ROOT, sleep } from '../tests/jobs_testkit.mjs';
 
@@ -235,26 +235,63 @@ for (const name of pick) {
   console.log('sections', JSON.stringify(secs));
   console.log('draws by owner', census.by.map(([k, n]) => `${k}:${n}`).join('  '));
   if (PROF) {
-    await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start');
-    await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+    // perf164: PROF=cpu (CPU profile only), PROF=heap (allocation sampling only), PROF=1 both (the heap sampler slows the frame
+    // a lot, so the CPU numbers of PROF=1 are inflated). Self time in ms per frame of busy (not idle) time; three.js time also
+    // charged to the nearest game function that called it ("via")
+    const doCpu = PROF !== 'heap' && process.env.PROF !== 'heap', doHeap = process.env.PROF !== 'cpu';
+    if (doCpu) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: +(process.env.PINT || 200) }); await cdp.send('Profiler.start'); }
+    if (doHeap) { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }); }
     await page.evaluate(() => { __bench.rows = []; }); await frames(+(process.env.PFRAMES || 60));
-    const { profile } = await cdp.send('Profiler.stop'); const heap = (await cdp.send('HeapProfiler.stopSampling')).profile, pf = await page.evaluate(() => __bench.rows.length);
-    { const al = new Map(); let at = 0; const wk = (n, path) => { const fr = n.callFrame, k = `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`, p2 = /\/js\//.test(fr.url) && !/three\./.test(fr.url) ? k : path; if (n.selfSize) { al.set(p2 + ' <- ' + k, (al.get(p2 + ' <- ' + k) || 0) + n.selfSize); at += n.selfSize; } for (const c of n.children || []) wk(c, p2); }; wk(heap.head, '?');
+    const profile = doCpu ? (await cdp.send('Profiler.stop')).profile : null, heap = doHeap ? (await cdp.send('HeapProfiler.stopSampling')).profile : null, pf = await page.evaluate(() => __bench.rows.length);
+    if (heap) { const al = new Map(); let at = 0; const wk = (n, path) => { const fr = n.callFrame, k = `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`, p2 = /\/js\//.test(fr.url) && !/three\./.test(fr.url) ? k : path; if (n.selfSize) { al.set(p2 + ' <- ' + k, (al.get(p2 + ' <- ' + k) || 0) + n.selfSize); at += n.selfSize; } for (const c of n.children || []) wk(c, p2); }; wk(heap.head, '?');
+      out.allocSampledKB = +(at / 1024 / pf).toFixed(1);
       console.log(`alloc sampled ${(at / 1024 / pf).toFixed(1)} KB/frame, by (nearest game function <- allocating function):`); for (const [k, b] of [...al].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.ATOP || 25))) console.log(`  ${(b / 1024 / pf).toFixed(1).padStart(7)}  ${k}`); }
-    const self = new Map(), byId = new Map(profile.nodes.map((n) => [n.id, n])), dts = profile.timeDeltas; let tot = 0; const cnt = new Map();
-    for (let i = 0; i < profile.samples.length; i++) { cnt.set(profile.samples[i], (cnt.get(profile.samples[i]) || 0) + (dts[i] || 0)); tot += dts[i] || 0; }
-    for (const [id, us] of cnt) { const n = byId.get(id), fr = n.callFrame, key = `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`; self.set(key, (self.get(key) || 0) + us); }
-    const topF = [...self].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 25));
-    const idle = self.get('(idle) :0') || 0, gcT = self.get('(garbage collector) :0') || 0;
-    out.busyMs = +((tot - idle) / 1000 / pf).toFixed(2); out.gcMs = +(gcT / 1000 / pf).toFixed(2);
-    console.log(`busy (profile, not idle) ${out.busyMs} ms/frame, GC ${out.gcMs} ms/frame over ${pf} frames`);
-    console.log('profile (self %):'); for (const [k, us] of topF) console.log(`  ${(us / tot * 100).toFixed(1).padStart(5)}  ${k}`);
-    // inclusive time of the game's own functions (a function on the stack twice counts once)
-    const inc = new Map(), kids = new Map(profile.nodes.map((n) => [n.id, n.children || []]));
-    const keyOf = (n) => { const fr = n.callFrame; return `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`; };
-    const walk = (id, onStack) => { const n = byId.get(id), k = keyOf(n), own = !onStack.has(k) && /\/js\//.test(n.callFrame.url) && !/three\./.test(n.callFrame.url); let t = cnt.get(id) || 0; const st = own ? new Set(onStack).add(k) : onStack; for (const c of kids.get(id)) t += walk(c, st); if (own) inc.set(k, (inc.get(k) || 0) + t); return t; };
-    walk(profile.nodes[0].id, new Set());
-    console.log('inclusive (game code, %):'); for (const [k, us] of [...inc].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 25))) console.log(`  ${(us / tot * 100).toFixed(1).padStart(5)}  ${k}`);
+    if (profile && process.env.PSAVE) await writeFile(`${process.env.PSAVE}.${name}.cpuprofile`, JSON.stringify({ ...profile, frames: pf })); // (PSAVE=<path>: the raw profile, for tools/perf164_tree.mjs or DevTools)
+    if (profile) {
+      const self = new Map(), byId = new Map(profile.nodes.map((n) => [n.id, n])), dts = profile.timeDeltas; let tot = 0; const cnt = new Map();
+      for (let i = 0; i < profile.samples.length; i++) { cnt.set(profile.samples[i], (cnt.get(profile.samples[i]) || 0) + (dts[i] || 0)); tot += dts[i] || 0; }
+      const keyOf = (n) => { const fr = n.callFrame; return `${fr.functionName || '(anon)'} ${fr.url.split('/').pop()}:${fr.lineNumber + 1}`; };
+      for (const [id, us] of cnt) { const k = keyOf(byId.get(id)); self.set(k, (self.get(k) || 0) + us); }
+      const idle = self.get('(idle) :0') || 0, gcT = self.get('(garbage collector) :0') || 0, perF = (us) => (us / 1000 / pf).toFixed(2).padStart(6);
+      out.busyMs = +((tot - idle) / 1000 / pf).toFixed(2); out.gcMs = +(gcT / 1000 / pf).toFixed(2);
+      console.log(`busy (profile, not idle) ${out.busyMs} ms/frame, GC ${out.gcMs} ms/frame over ${pf} frames`);
+      const topF = [...self].filter(([k]) => k !== '(idle) :0').sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 25));
+      out.top = topF.map(([k, us]) => [k, +(us / 1000 / pf).toFixed(2)]);
+      console.log('profile (self ms/frame):'); for (const [k, us] of topF) console.log(`  ${perF(us)}  ${k}`);
+      // self time of three.js / native code charged to the nearest game function above it
+      const via = new Map(), kids = new Map(profile.nodes.map((n) => [n.id, n.children || []]));
+      const game = (n) => /\/js\//.test(n.callFrame.url) && !/three\./.test(n.callFrame.url);
+      const walkV = (id, owner) => { const n = byId.get(id), own = game(n) ? keyOf(n) : owner; const t = cnt.get(id) || 0; if (t && !game(n) && own) { const k = own + '  >  ' + keyOf(n); via.set(k, (via.get(k) || 0) + t); } for (const c of kids.get(id)) walkV(c, own); };
+      walkV(profile.nodes[0].id, null);
+      console.log('three/native self time by nearest game caller (ms/frame):'); for (const [k, us] of [...via].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 25))) console.log(`  ${perF(us)}  ${k}`);
+      // inclusive time of the game's own functions (a function on the stack twice counts once)
+      const inc = new Map();
+      const walk = (id, onStack) => { const n = byId.get(id), k = keyOf(n), own = !onStack.has(k) && game(n); let t = cnt.get(id) || 0; const st = own ? new Set(onStack).add(k) : onStack; for (const c of kids.get(id)) t += walk(c, st); if (own) inc.set(k, (inc.get(k) || 0) + t); return t; };
+      walk(profile.nodes[0].id, new Set());
+      console.log('inclusive (game code, ms/frame):'); for (const [k, us] of [...inc].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 25))) console.log(`  ${perF(us)}  ${k}`);
+    }
+  }
+  if (process.env.TRACE) {
+    // perf164: TRACE=1 a Chrome trace of PFRAMES frames (no sampling overhead): the renderer main thread's time by event
+    // (self time: a child's time taken off its parent), ms per frame. Shows what the CPU profile calls "(program)" (style,
+    // layout, paint, GPU command flushes, the compositor's commit)
+    const evs = []; cdp.on('Tracing.dataCollected', (d) => { for (const e of d.value) evs.push(e); });
+    const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'v8', 'blink', 'gpu', 'cc', 'toplevel'], excludedCategories: ['*'] } });
+    await page.evaluate(() => { __bench.rows = []; }); await frames(+(process.env.PFRAMES || 60)); const tf = await page.evaluate(() => __bench.rows.length);
+    await cdp.send('Tracing.end'); await done;
+    const main = evs.find((e) => e.name === 'thread_name' && e.args?.name === 'CrRendererMain' && evs.some((x) => x.pid === e.pid && x.name === 'FunctionCall'));
+    const mine = evs.filter((e) => main && e.pid === main.pid && e.tid === main.tid && (e.ph === 'X' || e.ph === 'B' || e.ph === 'E'));
+    // complete events into intervals (B/E paired per thread)
+    const iv = [], st = []; for (const e of mine.sort((a, b) => a.ts - b.ts)) { if (e.ph === 'X') iv.push({ n: e.name, s: e.ts, e: e.ts + (e.dur || 0) }); else if (e.ph === 'B') st.push(e); else { const b = st.pop(); if (b) iv.push({ n: b.name, s: b.ts, e: e.ts }); } }
+    iv.sort((a, b) => a.s - b.s || b.e - a.e); const selfT = new Map(), stack = [];
+    for (const x of iv) { while (stack.length && stack[stack.length - 1].e <= x.s) stack.pop(); const p = stack[stack.length - 1]; if (p) p.kid = (p.kid || 0) + Math.min(x.e, p.e) - x.s; stack.push(x); }
+    let all = 0; for (const x of iv) { const v = Math.max(0, x.e - x.s - (x.kid || 0)); selfT.set(x.n, (selfT.get(x.n) || 0) + v); }
+    for (const x of iv) if (!iv.some) all += 0;
+    const top = [...selfT].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 25)); let sum = 0; for (const [, v] of selfT) sum += v;
+    console.log(`trace: main thread self time by event over ${tf} frames (sum ${(sum / 1000 / tf).toFixed(2)} ms/frame):`);
+    for (const [k, v] of top) console.log(`  ${(v / 1000 / tf).toFixed(2).padStart(6)}  ${k}`);
+    out.trace = Object.fromEntries(top.map(([k, v]) => [k, +(v / 1000 / tf).toFixed(2)]));
   }
   if (process.env.EVAL) console.log('eval', JSON.stringify(await page.evaluate(`(async () => { ${process.env.EVAL} })()`)));
   await ctx.close();
