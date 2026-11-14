@@ -1,7 +1,7 @@
 // Roy 29.10: "Need to add an option to throw things on the floor by dragging out of the inventory." (js/toss.js, ui.js tossAsk,
 // online/netloot.js). Campaign and BETA ONLINE (two pages on the stand-in Realtime server of tests/online_authority.mjs):
 //   campaign: a single card dragged out over the world lies at her feet at once; a stack asks how many; an Epic asks first;
-//     quest things, keys, coins are refused; it waits for her to step away, then comes back to her like any find; it lies
+//     quest things, keys are refused (coins: no card, coins171); it waits for her to step away, then comes back to her like any find; it lies
 //     TOSS.life s (a monster's drop: 120); a drag inside the satchel (onto her figure, a worn piece back) works as before;
 //     two throws at once never make more than she had
 //   online: A throws; B sees it at the same place; B can't take it in the owner window, A can at once; after it B picks it up
@@ -207,11 +207,12 @@ if (want('campaign')) {
   await C.page.evaluate(() => document.querySelector('#inventory .itoss .drop').click()); await sleep(400);
   ok('campaign: Drop: the Epic lies on the ground', (await has(C.page, S.epic)) === 0 && (await onGround(C.page, S.epic)).length === 1);
 
-  // refused: quest things, keys, coins (and the ghost says so)
+  // refused: quest things, keys (and the ghost says so). coins171 (Roy 14.11): the drachmas are no square any more (thrown from
+  // the purse's coin: tests/coins171.mjs), so there is no coin card to drag
   await openTab(C.page, 'items');
   const ref = {};
-  for (const id of ['honey_jar', 'bronze_key', 'drachma']) { const gm = await drag(C.page, 'item:' + id); ref[id] = { ghost: gm?.no, toast: await lastToast(C.page), have: await has(C.page, id), ground: (await onGround(C.page, id)).length }; }
-  ok('campaign: a quest thing, a key and coins are refused (red ghost, a toast, kept)', Object.values(ref).every((r) => r.ghost && r.have > 0 && r.ground === 0) && /Quest item/.test(ref.honey_jar.toast) && /Coins/.test(ref.drachma.toast), ref);
+  for (const id of ['honey_jar', 'bronze_key']) { const gm = await drag(C.page, 'item:' + id); ref[id] = { ghost: gm?.no, toast: await lastToast(C.page), have: await has(C.page, id), ground: (await onGround(C.page, id)).length }; }
+  ok('campaign: a quest thing and a key are refused (red ghost, a toast, kept)', Object.values(ref).every((r) => r.ghost && r.have > 0 && r.ground === 0) && /Quest item/.test(ref.honey_jar.toast), ref);
   const wornT = await C.page.evaluate((id) => { const w0 = __g.hero.weapon; __g.player.equip(id); const r = __g.toss.tossBlock(id); __g.player.equip(w0); return r; }, S.normal);
   ok('campaign: what she wears can\'t be thrown (tossBlock)', wornT === 'worn', wornT);
 

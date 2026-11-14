@@ -1146,7 +1146,7 @@ export class Interiors {
   async autoLeave(o = {}) {
     const g = this.g, c = this.cur; if (!c || this.busy) return false;
     if (!o.quiet) g.ui?.toast?.(t(L('המערה שקטה. הגיע הזמן לצאת.', 'The cave is quiet. Time to head out.')), 2600);
-    for (const h of [...(g.pickups || [])]) if (h.id != null && h.n != null && h.root && h.t > .3) { g.onLoot?.(h.id, h.n); h.root.removeFromParent(); g.pickups = g.pickups.filter((x) => x !== h); }
+    for (const h of [...(g.pickups || [])]) if (h.id != null && h.n != null && h.root && h.t > .3) { g.onLoot?.(h.id, h.n, h); h.root.removeFromParent(); g.pickups = g.pickups.filter((x) => x !== h); }
     if (!o.quiet) await new Promise((r) => setTimeout(r, 1100));
     if (this.cur !== c || g.world.realm !== c.R || g.player?.dead) return false;
     const id = c.R.id, ok = await this.leave();

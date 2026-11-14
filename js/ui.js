@@ -132,6 +132,11 @@ const IX = {
   toss: L('לזרוק', 'Drop'), tossHere: L('לזרוק על הקרקע', 'Drop on the ground'), tossQ: L('לזרוק את {x} על הקרקע?', 'Drop {x} on the ground?'),
   tossHow: L('כמה לזרוק? {x}', 'Drop how many? {x}'), tossAll: L('הכול', 'All'), tossDear: L('פריט {r}! הוא יישאר על הקרקע רק זמן מה.', '{r} item! It lies on the ground only for a while.'),
   tossNo: L('אי אפשר לזרוק', "Can't drop"),
+  // coins171 (Roy 14.11): the coins are no square of the bag; the coin by the purse's number asks how many to throw out
+  coinTip: { he: 'לזרוק דרכמות על הקרקע', en: 'Drop drachmas on the ground', es: 'Tirar dracmas al suelo' },
+  coinT: { he: 'לזרוק דרכמות?', en: 'Drop drachmas?', es: '¿Tirar dracmas?' },
+  coinQ: { he: 'יש לך {n} דרכמות. כמה לזרוק על הקרקע?', en: 'You have {n} drachmas. How many to drop on the ground?', es: 'Tienes {n} dracmas. ¿Cuántas tirar al suelo?' },
+  coinYes: { he: 'לזרוק', en: 'Drop', es: 'Tirar' }, coinNone: { he: 'אין דרכמות לזרוק.', en: 'No drachmas to drop.', es: 'No hay dracmas que tirar.' },
 };
 
 // round 33 INV (Roy: "in the satchel it says V and not VAL"): the hero's name as the character screens show it, in both
@@ -2855,6 +2860,7 @@ export function createUI(root) {
       e.preventDefault();
       if (e.key === 'ArrowDown') $('.bcell[data-k], .qrow', inv.pane)?.focus(); else $(`.tab[data-tab="${inv.tab}"]`, el)?.focus();
     });
+    $('.purse', el).addEventListener('click', (e) => { if (e.target.closest('.pdrop')) coinAsk(); }); // coins171: the coin by the number
     wireGrid();
     renderInv();
     ui.invHook?.dock?.(el, inv.book);
@@ -2888,7 +2894,7 @@ export function createUI(root) {
     const k = actionKey('inventory', true), kb = $('.ikey', inv.el); kb.textContent = k || ''; kb.hidden = !k || input.touch;
     // Roy 27.10 (#10): "the INVENTORY needs to show how much money you have": her drachmas, with the coin, in the satchel's head
     { const c = (D.items || []).find((x) => x.id === 'drachma'), n = c?.count || 0, nm = t(L('דרכמות', 'drachmas'));
-      $('.purse', inv.el).innerHTML = `<i class="tic" ${iconAttr(c?.icon, 'drachma', 'diamond')} aria-hidden="true"></i><b dir="ltr">${esc(n.toLocaleString('en-US'))}</b><span class="sr">${esc(nm)}</span>`;
+      $('.purse', inv.el).innerHTML = `${inv.cb.onToss ? `<button type="button" class="pdrop" title="${tx(IX.coinTip)}" aria-label="${tx(IX.coinTip)}">` : ''}<i class="tic" ${iconAttr(c?.icon, 'drachma', 'diamond')} aria-hidden="true"></i>${inv.cb.onToss ? '</button>' : ''}<b dir="ltr">${esc(n.toLocaleString('en-US'))}</b><span class="sr">${esc(nm)}</span>`;
       $('.purse', inv.el).title = `${n} ${nm}`; }
     const { m } = wornMap(), L0 = loadoutOf(m.main, m.shield && !m.shield.both ? m.shield : null, lvl);
     const sum = (k2) => Object.values(m).reduce((s, e) => s + (e && !e.both ? +e.info?.stats?.[k2] || 0 : 0), 0);
@@ -3240,6 +3246,23 @@ export function createUI(root) {
     $('.drop', box).onclick = () => go(val());
     box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); back(); } else if (ev.key === 'Enter' && ev.target === r) { ev.preventDefault(); go(val()); } });
     (r || $('.keep', box)).focus();
+  }
+  // coins171 (Roy 14.11): "clicking the icon next to the number lets you decide how many to throw out": the shops' quantity
+  // question (ui.shopAsk) over the satchel, 1..her drachmas; yes throws them through the same toss as a dragged card (toss.js)
+  let coinBusy = false;
+  async function coinAsk() {
+    if (!inv?.cb.onToss || coinBusy || inv.book.querySelector('.shopask')) return;
+    cfmClose(); itemTipHide();
+    const have = Math.max(0, (inv.cb.tossInfo?.('drachma')?.have ?? (curItems().find((x) => x.id === 'drachma')?.count || 0)) | 0);
+    if (have < 1) { sfx('ui'); ui.toast(esc(t(IX.coinNone)), 2600); return; }
+    const c = curItems().find((x) => x.id === 'drachma'), num = (x) => Number(x).toLocaleString('en-US');
+    coinBusy = true;
+    try {
+      const a = await ui.shopAsk(inv.book, { title: IX.coinT, text: fmt(t(IX.coinQ), { n: num(have) }), yes: IX.coinYes, focus: 'yes',
+        icon: { id: 'drachma', icon: c?.icon, rarity: 'common' }, qty: { max: have, value: 1 } });
+      if (!a?.ok || !inv) return;
+      const ok = await inv.cb.onToss('drachma', Math.max(1, Math.min(have, a.n | 0))); if (ok) sfx('ui');
+    } finally { coinBusy = false; }
   }
   const GEAR_ORDER = ['head', 'body', 'feet', 'back'];
   const CORE_BONUS = new Set(['power', 'crit', 'guard', 'hp', 'speed']); // shown in the stat table already
@@ -3766,9 +3789,11 @@ export function createUI(root) {
   const kindI = (o) => { const i = KIND_ORDER.indexOf(o.kind); return i < 0 ? KIND_ORDER.length : i; };
   const itemCmp = (a, b) => (kindI(a.o) - kindI(b.o)) || ((RANK[b.o.rarity] ?? 0) - (RANK[a.o.rarity] ?? 0)) || ((b.o.tier ?? b.o.level ?? 0) - (a.o.tier ?? a.o.level ?? 0)) || String(t(a.name)).localeCompare(String(t(b.name)));
   const sortItems = (L0, sec) => (SORTBY[sec] === 'type' ? [...L0].sort(itemCmp) : L0);
-  const itemsBag = () => sortItems(curItems().filter((it) => !canUse(it)).map(itemEntry), 'items');
+  // coins171 (Roy 14.11: "remove seeing how many coins you have as an ITEM"): the drachmas are only the purse in the head
+  const bagItems = () => curItems().filter((it) => it.id !== 'drachma');
+  const itemsBag = () => sortItems(bagItems().filter((it) => !canUse(it)).map(itemEntry), 'items');
   // the Use bag: the usable things, then the mounts (by kind: horses, chickens, dragons; the ones she has first)
-  const useBag = () => [...sortItems(curItems().filter(canUse).map(itemEntry), 'use'), ...sortBag(bagOf('mounts'), 'mounts')];
+  const useBag = () => [...sortItems(bagItems().filter(canUse).map(itemEntry), 'use'), ...sortBag(bagOf('mounts'), 'mounts')];
   function renderBag(L0, all) {
     inv.cur = { all, byK: new Map(L0.map((e) => [e.k, e])) };
     inv.pane.innerHTML = `<div class="igrid">${L0.map((e) => cellHtml(e)).join('')}${voids(L0.length)}${L0.length ? '' : emptyBag()}</div>${bagRow()}`;
