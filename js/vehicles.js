@@ -709,7 +709,7 @@ export class Vehicles {
   tickPlayer(dt) {
     const p = this.g.player, H = this.g.hero, B = H.stats || {};
     p.inv = Math.max(0, p.inv - dt); p.hitT = Math.max(0, p.hitT - dt); p.calmT += dt;
-    for (const k of ['rollCd', 'atkCd', 'comboWin', 'atkBuf']) if (typeof p[k] === 'number') p[k] = Math.max(0, p[k] - dt);
+    for (const k of ['rollCd', 'atkCd', 'atkGapT', 'comboWin', 'atkBuf']) if (typeof p[k] === 'number') p[k] = Math.max(0, p[k] - dt);
     H.mp = Math.min(H.maxMp, H.mp + dt * .5 * (1.1 + H.level * .05 + (B.mpRegen || 0))); // round 23 (Roy): half the old rate
     if (B.hpRegen && !p.dead) H.hp = Math.min(H.maxHp, H.hp + dt * B.hpRegen);
     if (p.calmT > 6 && !p.dead) H.hp = Math.min(H.maxHp, H.hp + dt * H.maxHp * .0054); // as on foot (entities.js): 70% slower than the old .018
@@ -719,7 +719,7 @@ export class Vehicles {
       p.skillTick?.(dt, p.skillT);
       if (p.skillT >= 1) { p.skillT = -1; p.anim.skill = null; p.skillTick = null; }
     } else if (p.drinkT >= 0) {
-      p.drinkT += dt / .7; p.anim.drink = p.drinkT;
+      p.drinkT += dt / (.7 / 1.5); p.anim.drink = p.drinkT;
       if (p.drinkT >= 1) { p.drinkT = -1; p.anim.drink = -1; }
     }
     if (p.cheerT >= 0) { p.cheerT += dt / 1.1; p.anim.cheer = p.cheerT; if (p.cheerT >= 1) { p.cheerT = -1; p.anim.cheer = -1; } }
