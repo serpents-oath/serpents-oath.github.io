@@ -98,10 +98,10 @@ export function createWindows(ctx) {
       }).join('')}</ul>
       <p class="sonote">${here > 1 ? fmt(S.partyBonus, { n: here, p: Math.round((partyTotal(1, here) - 1) * 100) }) : tx(S.partyAlone)}</p>`;
     }
-    body += invitesIn(['party']) + invitesOut('party');
+    body += (P ? '' : invitesIn(['party'])) + invitesOut('party');
     const canInvite = !P || lead;
     const foot = `${canInvite ? addRow(S.namePh, S.invite, 'pinvite') : ''}
-      ${P ? `<div class="sorowbtns">${btn('pleave', S.leaveParty, { cls: 'warn', confirm: true })}${lead ? btn('pdisband', S.disbandParty, { cls: 'warn', confirm: true }) : ''}</div>` : ''}`;
+      ${P ? `<div class="sorowbtns">${btn('pleave', S.leaveParty, { cls: 'warn', confirm: true })}${lead ? btn('pdisband', S.disbandParty, { cls: 'warn', confirm: true }) : ''}</div>` : `<div class="sorowbtns">${btn('pcreate', S.createParty, { cls: 'go' })}</div>`}`;
     return { sub, body, foot, sig: JSON.stringify([P, st?.invites_in, st?.invites_out, myZone]) };
   }
   // ---------------------------------------------------------------- guild
@@ -182,7 +182,7 @@ export function createWindows(ctx) {
     const run = {
       pinvite: () => ctx.act.partyInvite(typed), ginvite: () => ctx.act.guildInvite(typed), fadd: () => ctx.act.friendAdd(typed),
       accept: () => ctx.act.answer(id, true), decline: () => ctx.act.answer(id, false), cancelinv: () => ctx.act.cancel(id),
-      pleave: () => ctx.act.partyLeave(), pdisband: () => ctx.act.partyDisband(), kick: () => ctx.act.partyKick(name), promote: () => ctx.act.partyPromote(name),
+      pcreate: () => ctx.act.partyCreate(), pleave: () => ctx.act.partyLeave(), pdisband: () => ctx.act.partyDisband(), kick: () => ctx.act.partyKick(name), promote: () => ctx.act.partyPromote(name),
       gleave: () => ctx.act.guildLeave(), gdisband: () => ctx.act.guildDisband(), gkick: () => ctx.act.guildKick(name), gleader: () => ctx.act.guildLeader(name),
       officer: () => ctx.act.guildRank(name, 'officer'), demote: () => ctx.act.guildRank(name, 'member'), fremove: () => ctx.act.friendRemove(name),
       emblem: () => ctx.openEmblem(),

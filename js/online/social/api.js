@@ -6,6 +6,7 @@ export function socialApi(client, charId) {
     state: (zone) => rpc('social_state', { p_zone: zone ?? null }),
     answer: (invite, accept) => rpc('invite_answer', { p_invite: invite, p_accept: !!accept }),
     cancel: (invite) => rpc('invite_cancel', { p_invite: invite }),
+    partyCreate: () => rpc('party_create'),
     partyInvite: (name) => rpc('party_invite', { p_name: name }),
     partyLeave: () => rpc('party_leave'),
     partyKick: (name) => rpc('party_kick', { p_name: name }),

@@ -63,7 +63,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     const text = maskText(m.text); // (an old page or a raw send: masked here too)
     const li = line(m.c === rt.meId() ? 'say mine' : 'say', [['rt-n', maskText(m.n)], ['rt-sep', ': '], ['rt-x', text]]);
     overhead?.say(m.c, text);
-    if (m.c !== rt.meId()) translate?.track(m.id, li.querySelector('.rt-x'), text, m.c); // spontaneous translation (translate.js)
+    translate?.track(m.id, li.querySelector('.rt-x'), text, m.c); // spontaneous translation (translate.js)
   }
   function whisperIn(m) {
     if (!m || typeof m.text !== 'string') return;
@@ -75,7 +75,10 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     translate?.track(m.id, li.querySelector('.rt-x'), text);
     sfx('ui');
   }
-  const whisperOut = (m) => line('wh out', [['rt-k', t(S.to) + ' '], ['rt-n', maskText(m.to_n)], ['rt-sep', ': '], ['rt-x', maskText(m.text)]]);
+  function whisperOut(m) {
+    const text = maskText(m.text), li = line('wh out', [['rt-k', t(S.to) + ' '], ['rt-n', maskText(m.to_n)], ['rt-sep', ': '], ['rt-x', text]]);
+    translate?.track(m.id, li.querySelector('.rt-x'), text);
+  }
   const errText = (e) => { const code = e?.code || 'UNEXPECTED'; return S.err[code] ? t(S.err[code]) : t(S.err.other).replace('{code}', code); };
 
   // ---------- sending ----------
