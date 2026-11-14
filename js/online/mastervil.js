@@ -77,7 +77,7 @@ export function kit(g, h) {
     put(p, lx, lz, ry = 0, sc = 1, o = {}) {
       if (!p) return null; const r = p.root || p; r.position.set(lx, (o.y ?? gy(lx, lz)) + (o.dy || 0), lz); r.rotation.y = ry; r.scale.multiplyScalar(sc);
       ((p.update || o.dyn) ? lay : stat).add(r); r.updateMatrix();
-      if (p.colliders && !o.noCol) { lay.updateMatrixWorld(true); cols.push(...PR.collidersToWorld(p, r)); }
+      if (p.colliders && !o.noCol) { const w = W(lx, lz); cols.push(...PR.collidersToWorld(p, { position: w, rotation: { y: ry + VIEW }, scale: r.scale })); } // (in world terms: the layout turned by VIEW)
       if (p.update) live.push(p); return r;
     },
     grp(lx, lz, ry = 0, o = {}) { const q = new THREE.Group(); q.position.set(lx, (o.y ?? gy(lx, lz)) + (o.dy || 0), lz); q.rotation.y = ry; (o.dyn ? lay : stat).add(q); return q; },
@@ -124,9 +124,15 @@ export function kit(g, h) {
     // a low dry-stone wall along layout points (gap: segments left open), its blocks each their own size and shade
     lowWall(pts, hgt = .9, o = {}) {
       for (let i = 0; i < pts.length - 1; i++) { if (o.gaps && o.gaps.includes(i)) continue; const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L0 = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az), n = Math.max(1, Math.round(L0 / .8));
-        for (let k = 0; k < n; k++) { const t = (k + .5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, q = K.grp(x, z, ry + (R() - .5) * .1), hh = hgt * (.75 + R() * .35); box(q, .62, hh * .55, L0 / n + .06, pick(o.c || [PAL.rub, PAL.rub2, PAL.rub3]), 0, hh * .27, 0); box(q, .5, hh * .5, L0 / n * (.6 + R() * .4), pick(o.c || [PAL.rub, PAL.rub2, PAL.rub3]), (R() - .5) * .08, hh * .75, (R() - .5) * .2); if (R() < .18) box(q, .66, .06, .3 + R() * .4, '#6f8a4a', 0, hh + .02, (R() - .5) * .3); if (K.off?.(x, z)) q.removeFromParent(); } } // (none under the master's house, Roy 11.11)
+        for (let k = 0; k < n; k++) { const t = (k + .5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, q = K.grp(x, z, ry + (R() - .5) * .1), hh = hgt * (.75 + R() * .35); box(q, .62, hh * .55, L0 / n + .06, pick(o.c || [PAL.rub, PAL.rub2, PAL.rub3]), 0, hh * .27, 0); box(q, .5, hh * .5, L0 / n * (.6 + R() * .4), pick(o.c || [PAL.rub, PAL.rub2, PAL.rub3]), (R() - .5) * .08, hh * .75, (R() - .5) * .2); if (R() < .18) box(q, .66, .06, .3 + R() * .4, '#6f8a4a', 0, hh + .02, (R() - .5) * .3); if (K.off?.(x, z)) q.removeFromParent(); else K.segCol(ax + (bx - ax) * (k / n), az + (bz - az) * (k / n), ax + (bx - ax) * ((k + 1) / n), az + (bz - az) * ((k + 1) / n), .31, .03); } } // (none under the master's house, Roy 11.11)
     },
-    fenceLine(pts, o = {}) { for (let i = 0; i < pts.length - 1; i++) { if (o.gaps && o.gaps.includes(i)) continue; const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L0 = Math.hypot(bx - ax, bz - az); if (K.off && (K.off(ax, az) || K.off(bx, bz) || K.off((ax + bx) / 2, (az + bz) / 2))) continue; /* (Roy 11.11: open where the master's house stands) */ K.put(PR.makeFence(L0, i + 1), (ax + bx) / 2, (az + bz) / 2, Math.atan2(bx - ax, bz - az) + PI / 2, 1, { noCol: true }); } },
+    fenceLine(pts, o = {}) { for (let i = 0; i < pts.length - 1; i++) { if (o.gaps && o.gaps.includes(i)) continue; const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L0 = Math.hypot(bx - ax, bz - az); if (K.off && (K.off(ax, az) || K.off(bx, bz) || K.off((ax + bx) / 2, (az + bz) / 2))) continue; /* (Roy 11.11: open where the master's house stands) */ K.put(PR.makeFence(L0, i + 1), (ax + bx) / 2, (az + bz) / 2, Math.atan2(bx - ax, bz - az) + PI / 2, 1, { noCol: true }); K.segCol(ax, az, bx, bz, .12, .08); } },
+    // a wall or fence segment's collider: a thin box from (ax, az) to (bx, bz) in the layout's terms
+    segCol(ax, az, bx, bz, hd, pad = 0) {
+      const a = W(ax, az), b = W(bx, bz), len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < .05) return;
+      cols.push({ type: 'box', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, hw: len / 2 + pad, hd, rot: Math.atan2(b.z - a.z, b.x - a.x), fence: true });
+    },
     treeRow(a, b, n, kind = 'cypress', sc = 1) { for (let i = 0; i < n; i++) { const t = n === 1 ? .5 : i / (n - 1); K.tree(a[0] + (b[0] - a[0]) * t + (R() - .5) * .6, a[1] + (b[1] - a[1]) * t + (R() - .5) * .6, sc * (.85 + R() * .3), kind); } },
     bushes(lx, lz, r, n, cs) { const q = K.grp(lx, lz); for (let i = 0; i < n; i++) { const a = R() * TAU, rr = Math.sqrt(R()) * r; PR.DRESS.bush(q, Math.cos(a) * rr, 0, Math.sin(a) * rr, .6 + R() * .5, R, cs); } if (K.off?.(lx, lz)) q.removeFromParent(); }, // (Roy 11.11: none under the master's house)
     // the clutter of a place: amphorae, crates, barrels, sacks, bales, a rope coil
@@ -536,7 +542,7 @@ function masterGuide(g, C, h, job, key, P) {
   const PL = PLACE[job], master = P.list.find((q) => q.key === key && q.hall === h), name = () => { const n = PEOPLE[key].n, s1 = (x) => String(x).split(/[,،]/)[0]; return { he: s1(n.he), en: s1(n.en), es: s1(n.es || n.en) }; }; // (the short name: "Hippolyta", not her title)
   let fem = null; const female = () => { if (fem == null) { try { const r = PEOPLE[key].make(); fem = !!(r.s?.female || r.info?.female); } catch { fem = true; } } return fem; }; // (Hippolyta she; Damnameneus he)
   // the entrance: the basalt temple's door (mage), or the gate (layout x, z, ry: its front faces ry)
-  let dl, face, enter, label;
+  let dl, face, enter, label, doorName;
   if (C.temple) {
     const [tx, tz, ry, sc] = C.temple; dl = { x: tx + Math.sin(ry) * 5.75 * sc, z: tz + Math.cos(ry) * 5.75 * sc }; face = ry + VIEW;
     const door = W(dl.x, dl.z);
@@ -549,7 +555,7 @@ function masterGuide(g, C, h, job, key, P) {
       // and walls dimmed, a cooler, dimmer light, moonlight in the high windows; the fires and lamps as warm as before
       marble: ['#5a5666', '#4a4756', '#3c3a47'], dim: { floor: '#8c84a0', wall: '#77708a', base: '#2c2a34' }, shaft: '#c8bcff',
       sky: { sun: '#c8b8f0', sunI: .42, sky: '#a094c8', ground: '#2c2436', hemiI: .95, fog: '#09070d', night: .65, lamps: true } });
-    label = L('להיכנס למקדש של הקטה', 'Enter the temple of Hecate', 'Entrar en el templo de Hécate');
+    label = L('להיכנס למקדש של הקטה', 'Enter the temple of Hecate', 'Entrar en el templo de Hécate'); doorName = L('המקדש של הקטה', 'The temple of Hecate', 'El templo de Hécate');
   } else {
     // Roy 11.11: the master's house (masterhouse.js; C.house: layout x, z of its door's threshold, ry its front): the "Enter"
     // stands under its porch, before the door; she comes back out on its steps
@@ -557,15 +563,15 @@ function masterGuide(g, C, h, job, key, P) {
     const at = W(gx + Math.sin(ry) * 1.6, gz + Math.cos(ry) * 1.6);
     enter = () => g.masterAreas?.enter(key, { x: at.x, z: at.z, face });
     const n = PEOPLE[key].n, s1 = (x) => String(x).split(/[,،]/)[0];
-    label = () => t(L(`להיכנס לבית של ${s1(n.he)}`, `Enter ${s1(n.en)}'s house`, `Entrar en la casa de ${s1(n.es || n.en)}`));
+    label = () => t(L(`להיכנס לבית של ${s1(n.he)}`, `Enter ${s1(n.en)}'s house`, `Entrar en la casa de ${s1(n.es || n.en)}`)); doorName = L(`הבית של ${s1(n.he)}`, `${s1(n.en)}'s house`, `La casa de ${s1(n.es || n.en)}`);
   }
   const door = W(dl.x, dl.z);
   // the quests' "where is the master": the entrance while the master keeps that place (People.posOf answers null for a hidden one)
   const pos0 = P.posOf.bind(P); P.posOf = (k) => (k === key ? { x: door.x, z: door.z } : pos0(k));
-  g.addInteract({ pos: { x: door.x, z: door.z }, r: 2.6, h: 3.4, kind: 'quiet', label, cond: () => !g.world.realm && !g.cutscene, onUse: () => enter() });
+  g.addInteract({ pos: { x: door.x, z: door.z }, r: 2.6, h: 3.4, kind: 'quiet', door: doorName, label, cond: () => !g.world.realm && !g.cutscene, onUse: () => enter() });
   // V's goal arrow on the entrance once a villager has sent her there, gone when she reaches it (or goes in)
-  const goal = { x: door.x, z: door.z }; let goalOn = false;
-  g.updaters?.push({ fn: () => { if (!goalOn) return; const p = g.player?.pos; if (g.markTarget !== goal) { goalOn = false; return; } if (g.world.realm || p && Math.hypot(p.x - goal.x, p.z - goal.z) < 3) { g.markTarget = null; goalOn = false; } } });
+  const goal = { x: door.x, z: door.z }; let goalOn = false; const needed = () => !!g.quests?.needsAt?.(door.x, door.z); // (the star only while a quest wants this door)
+  g.updaters?.push({ fn: () => { if (!goalOn) return; const p = g.player?.pos; if (g.markTarget !== goal) { goalOn = false; return; } if (g.world.realm || p && Math.hypot(p.x - goal.x, p.z - goal.z) < 3 || !needed()) { g.markTarget = null; goalOn = false; } } });
   // the folk: built with the village (rigs in the kit), asked through the game's talk (interact + S.say), pointing while they say it
   const folk = (C.folk || FOLK0).map(([lx, lz, ry0, seed], i) => ({ i, lx, lz, ry0, seed, rig: null, key: 'mv_folk_' + job + '_' + i, wp: W(lx, lz), point: 0 }));
   const nm = (F) => t(NAMES[F.key]?.n || L('', ''));
@@ -573,7 +579,7 @@ function masterGuide(g, C, h, job, key, P) {
     F.it = g.addInteract({ pos: { x: F.wp.x, z: F.wp.z }, r: 2.4, h: 2.4, kind: 'social', label: () => t(L(`לדבר עם ${nm(F)}`, `Talk to ${nm(F)}`, `Hablar con ${nm(F)}`)), cond: () => !!F.rig && !g.world.realm && !g.cutscene && !F.busy,
       onUse: async () => {
         F.busy = true; F.point = 1;
-        try { g.speakers[F.key] = F.rig; await g.S.say(F.key, FOLK_LINES[F.i % FOLK_LINES.length](name(), female(), PL)); if (!g.markTarget || g.markTarget === goal) { g.markTarget = goal; goalOn = true; } }
+        try { g.speakers[F.key] = F.rig; await g.S.say(F.key, FOLK_LINES[F.i % FOLK_LINES.length](name(), female(), PL)); if ((!g.markTarget || g.markTarget === goal) && needed()) { g.markTarget = goal; goalOn = true; } }
         finally { F.busy = false; F.point = 0; }
       } });
   }

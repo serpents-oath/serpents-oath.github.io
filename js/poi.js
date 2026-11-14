@@ -19,6 +19,7 @@ import { forLevel as potionFor } from './potions.js'; // Roy 1.11: ten tiers of 
 import { findSite } from './giants.js';
 import { ferryBerth } from './ferry.js';
 import { isOnline } from './mode.js';
+import { BY_CITY } from './cityprofile.js'; // the cities' tiers (the marble rows)
 import { registerScenery } from './scenery.js'; // Roy 08.11: waterfalls and places to look at in the early areas
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
@@ -272,186 +273,171 @@ function houseFor(S, R) {
   if (S.style === 'city') return r < .45 ? farm() : r < .92 ? cyc(Math.floor(R() * 3)) : hut();
   return r < .42 ? farm() : r < .8 ? hut() : cyc(Math.floor(R() * 2));
 }
-function planSettlement(ctx, p) {
-  const g = ctx.g, R = PR.rng(hashStr(p.id) + 3), plan = planOf(p);
-  const home = p.kind === 'home', big = plan.big;
-  // cities, towns and V's home port are walled, with streets of town houses; villages stay open and rural
-  const walled = big >= 2;
-  const S = { p, id: p.id, big, home, walled, plan, style: STYLE_OF(p), R, lots: [], high: [], trees: [], crowd: { paths: [], idle: [] }, spots: { doors: [], plaza: [], seats: [], stalls: [], out: [] }, folk: [], npcs: [] };
-  const plazaR = plan.agora || (big === 3 ? 17 : big === 2 ? 13 : 10);
-  // the square sits at the place's centre unless the story owns it or the ground is bad there
-  let cx = p.x, cz = p.z;
-  if (ctx.claimed(cx, cz, plazaR + 3) || !groundOK(cx, cz, plazaR * .6, 6)) {
+function planSettlement(ctx, p2) {
+  let g6 = ctx.g, R10 = PR.rng(hashStr(p2.id) + 3), plan2 = planOf(p2), home = p2.kind === "home", big = plan2.big, walled = big >= 2, S18 = { p: p2, id: p2.id, big, home, walled, plan: plan2, style: STYLE_OF(p2), R: R10, lots: [], high: [], trees: [], crowd: { paths: [], idle: [] }, spots: { doors: [], plaza: [], seats: [], stalls: [], out: [] }, folk: [], npcs: [] }, plazaR = plan2.agora || (big === 3 ? 17 : big === 2 ? 13 : 10), cx = p2.x, cz = p2.z;
+  if (ctx.claimed(cx, cz, plazaR + 3) || !groundOK(cx, cz, plazaR * 0.6, 6)) {
     let best = null;
-    for (let d = plazaR + 6; d < p.r * 1.3 && !best; d += 5) for (let i = 0; i < 18; i++) {
-      const a = i / 18 * TAU + d * .1, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
-      if (!ctx.claimed(x, z, plazaR + 3) && groundOK(x, z, plazaR * .6, 5)) { best = [x, z]; break; }
-    }
-    if (best) [cx, cz] = best;
-  }
-  S.cx = cx; S.cz = cz; S.plazaR = plazaR; S.r = p.r;
-  // a walled town's agora: a long paved rectangle on the line of the main road through it (stoas line it, planCivic)
-  if (walled) {
-    const ag = roadAxis(cx, cz) ?? (plan.ph || 0), cu = Math.cos(ag), su = Math.sin(ag);
-    S.ago = { a: ag, hu: Math.round(plazaR * (big === 3 ? 1.3 : 1.15)), hv: Math.round(plazaR * (big === 3 ? .85 : .75)), at: (u, v) => [cx + cu * u - su * v, cz + su * u + cu * v], loc: (x, z) => [(x - cx) * cu + (z - cz) * su, -(x - cx) * su + (z - cz) * cu] };
-  }
-  const sqR = S.ago ? Math.hypot(S.ago.hu, S.ago.hv) : plazaR;
-  T.addFlat(cx, cz, sqR, 10, Math.max(1.4, T.heightAt(cx, cz)));
-  g.world.chunks.reserve(cx, cz, sqR + 2);
-  g.world.addSurface(cx, cz, sqR, 'stone');
-  ctx.addLot({ x: cx, z: cz, rad: 2.2, type: 'plaza-centre' }); // keep the very centre open
-  const P = { noPad: true, noGround: true, road: 2.6, gap: 1 };
-  const lampKind = big === 3 ? 1 : 0;
-  // --- the square: waystone, well, quest board, benches, market, lamps
-  const wsLot = regWaystone(ctx, p.id, p.id, 0, 0, p.name, home);
-  // the town's stone stands on the square's main axis, facing the centre (the north edge of the square, or the
-  // nearest free spot to it), so every town keeps it in the same place
-  const wsPos = (fits(ctx, cx, cz + plazaR * .55, 3.6, P) ? [cx, cz + plazaR * .55] : null) || spotNear(ctx, cx, cz + plazaR * .55, 3.6, { ...P, d0: 1, d1: plazaR + 10 }) || [cx + 5, cz + 4];
-  Object.assign(wsLot, { x: wsPos[0], z: wsPos[1], ry: faceTo(wsPos[0], wsPos[1], cx, cz), noPad: true });
-  const ws = WS.get(p.id); ws.x = wsLot.x; ws.z = wsLot.z; ws.interact.pos.x = ws.x; ws.interact.pos.z = ws.z;
-  addLot(ctx, S, wsLot);
-  const nStall = plan.stalls;
-  const stalls = [];
-  // the agora's market in tidy rows: two lines of stalls facing each other across the middle (where the main road runs
-  // through), a fountain at one end, awnings in lines along the long sides in front of the stoas
-  if (S.ago) {
-    const A = S.ago, rv = Math.max(6.2, A.hv * .45), fu = A.hu * .62, RM = PR.rng(hashStr(p.id) + 41), PS = { ...P, road: 2, gap: .4 };
-    for (const [u, v] of [[fu, 0], [fu, rv], [fu, -rv], [-fu, rv], [-fu, -rv]]) {
-      const [fx, fz] = A.at(u, v); if (!fits(ctx, fx, fz, 2.8, PS)) continue;
-      S.fountain = addLot(ctx, S, { type: 'fountain', args: [1 + hashStr(p.id) % 3], x: fx, z: fz, ry: A.a + HP, rad: 2.8, noPad: true }); break;
-    }
-    const us = []; for (let u = 3.2; u <= A.hu - 3.2; u += 6.4) us.push(u, -u);
-    for (const u of us) for (const sv of [1, -1]) {
-      if (stalls.length >= nStall) continue;
-      const [x, z] = A.at(u, sv * rv), [ax, az] = A.at(u, 0); if (!fits(ctx, x, z, 3.0, PS)) continue;
-      let kind = Math.floor(R() * 4); if (kind === 2 && !p.coast) kind = 1; if (home) kind = 2;
-      stalls.push(addLot(ctx, S, { type: 'marketStall', args: [kind], x, z, ry: faceTo(x, z, ax, az), rad: 3.0, noPad: true }));
-    }
-    const nAw = big === 3 ? 12 : 6, av = Math.max(rv + 4.6, A.hv - 3.2);
-    if (av < A.hv - 1) for (let u = -A.hu + 3, n = 0; u <= A.hu - 3 && n < nAw; u += 4.8) for (const sv of [1, -1]) {
-      const [x, z] = A.at(u + (sv > 0 ? 0 : 2.4), sv * av), [ax, az] = A.at(u, 0);
-      if (n < nAw && fits(ctx, x, z, 1.9, { ...PS, gap: .8 })) { addLot(ctx, S, { type: 'awning', args: [Math.floor(RM() * 12)], x, z, ry: faceTo(x, z, ax, az), rad: 1.9, noPad: true }); n++; }
-    }
-  }
-  // stoas line the agora's long sides (one, two in Athens), their colonnades on its edge, facing in; then the short ends
-  if (S.ago) {
-    const A = S.ago, want = Math.max(1, plan.stoa || 0), tint = tintOf(S);
-    for (const [u, v, half, ln] of [[0, 1, A.hv, A.hu], [0, -1, A.hv, A.hu], [1, 0, A.hu, A.hv], [-1, 0, A.hu, A.hv]]) {
-      if (S.stoas >= want) break;
-      for (let len = Math.min(46, Math.floor((ln * 2 - 4) / 4) * 4); len >= 12; len -= 4) {
-        const [x, z] = A.at(u * (half + 1.2 + 4.8), v * (half + 1.2 + 4.8)), ry = faceTo(x, z, cx, cz);
-        if (!rectFits(ctx, x, z, ry, len / 2 + .8, 4.8, { road: 2.5, maxStep: 4.5, pave: false })) continue;
-        stoaFloor(addLot(ctx, S, { type: 'stoa', args: [len, 1 + (S.stoas || 0), tint], x, z, ry, rad: 4.6, pad: len / 2, fall: 4 }));
-        blockRect(ctx, x, z, ry, len / 2 + .8, 4.8); S.stoas = (S.stoas || 0) + 1;
+    for (let d2 = plazaR + 6; d2 < p2.r * 1.3 && !best; d2 += 5) for (let i2 = 0; i2 < 18; i2++) {
+      let a3 = i2 / 18 * TAU + d2 * 0.1, x2 = p2.x + Math.cos(a3) * d2, z2 = p2.z + Math.sin(a3) * d2;
+      if (!ctx.claimed(x2, z2, plazaR + 3) && groundOK(x2, z2, plazaR * 0.6, 5)) {
+        best = [x2, z2];
         break;
       }
     }
+    best && ([cx, cz] = best);
   }
-  const well = put(ctx, S, 'well', [], 1.7, 2.5, plazaR - 3, P);
-  const board = put(ctx, S, 'questBoard', [1 + Math.floor(R() * 3)], 1.5, 4, plazaR - 1, P);
-  const benches = [];
-  for (let i = 0; i < big + 1; i++) { const b = put(ctx, S, 'bench', [1 + i], 1.1, plazaR - 3.5, plazaR + .5, P); if (b) benches.push(b); }
-  for (let i = S.ago ? nStall : 0; i < nStall; i++) {
-    let kind = Math.floor(R() * 4); if (kind === 2 && !p.coast) kind = 1; if (home || (big === 1 && p.coast && i === 0)) kind = 2;
-    const s = put(ctx, S, 'marketStall', [kind], 3.0, plazaR - 3, plazaR + 4, P); if (s) stalls.push(s);
+  if (S18.cx = cx, S18.cz = cz, S18.plazaR = plazaR, S18.r = p2.r, walled) {
+    let ag = roadAxis(cx, cz) ?? (plan2.ph || 0), cu2 = Math.cos(ag), su2 = Math.sin(ag);
+    S18.ago = { a: ag, hu: Math.round(plazaR * (big === 3 ? 1.3 : 1.15)), hv: Math.round(plazaR * (big === 3 ? 0.85 : 0.75)), at: (u2, v5) => [cx + cu2 * u2 - su2 * v5, cz + su2 * u2 + cu2 * v5], loc: (x2_2, z2_2) => [(x2_2 - cx) * cu2 + (z2_2 - cz) * su2, -(x2_2 - cx) * su2 + (z2_2 - cz) * cu2] };
   }
-  // the shops need three stalls in every town: on a crowded or steep square look wider and harder
-  for (let k = 0; k < 6 && stalls.length < Math.min(3, nStall); k++) { const s = put(ctx, S, 'marketStall', [k % 2 ? 0 : 3], 3.0, plazaR - 5, plazaR + 10, { ...P, gap: .6, tries: 80 }); if (s) stalls.push(s); }
-  for (let i = 0; i < big; i++) put(ctx, S, 'cart', [Math.floor(R() * 2)], 2.6, plazaR - 1, plazaR + 7, { ...P, jit: 2 });
-  // the market fills the square: awnings over rugs of wares and stacks of goods between the stalls (Roy: "add markets")
-  const nAw = S.ago ? 4 : big === 3 ? 12 : big === 2 ? 6 : 1, RM = PR.rng(hashStr(p.id) + 41);
-  for (let i = 0; i < (S.ago ? 0 : nAw); i++) put(ctx, S, 'awning', [Math.floor(RM() * 12)], 1.9, 5, plazaR - 2.2, { ...P, R: RM, gap: 1.3, jit: .5 });
-  for (let i = 0; i < Math.ceil(nAw / 2); i++) put(ctx, S, 'goods', [Math.floor(RM() * 2)], 1.7, plazaR - 4, plazaR + 2, { ...P, R: RM, gap: 1.1 });
-  for (let i = 0; i < big + 2; i++) put(ctx, S, 'lampPost', [lampKind], .8, plazaR - 1.5, plazaR + .8, { ...P, gap: 2.5, lot: { lampR: 16 } });
-  // every town keeps a priest: at a wayside shrine in a village, at the steps of a temple you can walk into in a walled town
-  const shrine = walled ? null : put(ctx, S, 'shrine', [1 + Math.floor(R() * 3)], 2.0, plazaR + 1, plazaR + 12, { road: 3, step: 2 });
-  const temple = walled ? put(ctx, S, 'townTemple', [1 + hashStr(p.id) % 3, tintOf(S)], 9.5, plazaR + 11, plazaR + 24, { road: 4, step: 2.4, tries: 60, square: true }) : null;
-  if (temple) { S.temple = temple; T.addPave({ x: temple.x + Math.sin(temple.ry) * 10, z: temple.z + Math.cos(temple.ry) * 10, r: 4.5 }); }
-  const forge = (big >= 2 || p.id === 'hephaistia' || p.id === 'dion') ? put(ctx, S, 'forge', [], 2.6, plazaR + 2, plazaR + 14, { road: 3, step: 2, square: true }) : null;
-  const fire = (big === 1) ? put(ctx, S, 'campfire', [], 2.0, plazaR + 2, plazaR + 9, { road: 3, step: 2 }) : null;
-  // --- houses, from the square outwards
-  const nHouse = walled ? 0 : 14;
-  if (walled) planCity(ctx, S);
-  // a village is a tight knot of small houses packed in rings round its earth square, doors to it, gaps left where the
-  // roads come in and a lane behind each ring; the farmhouses (three at most) stand at its edge, by the fields
-  if (!walled) {
+  let sqR = S18.ago ? Math.hypot(S18.ago.hu, S18.ago.hv) : plazaR;
+  T.addFlat(cx, cz, sqR, 10, Math.max(1.4, T.heightAt(cx, cz))), g6.world.chunks.reserve(cx, cz, sqR + 2), g6.world.addSurface(cx, cz, sqR, "stone"), ctx.addLot({ x: cx, z: cz, rad: 2.2, type: "plaza-centre" });
+  let P18 = { noPad: true, noGround: true, road: 2.6, gap: 1 }, lampKind = big === 3 ? 1 : 0, wsLot = regWaystone(ctx, p2.id, p2.id, 0, 0, p2.name, home), wsPos = (fits(ctx, cx, cz + plazaR * 0.55, 3.6, P18) ? [cx, cz + plazaR * 0.55] : null) || spotNear(ctx, cx, cz + plazaR * 0.55, 3.6, { ...P18, d0: 1, d1: plazaR + 10 }) || [cx + 5, cz + 4];
+  Object.assign(wsLot, { x: wsPos[0], z: wsPos[1], ry: faceTo(wsPos[0], wsPos[1], cx, cz), noPad: true });
+  let ws2 = WS.get(p2.id);
+  ws2.x = wsLot.x, ws2.z = wsLot.z, ws2.interact.pos.x = ws2.x, ws2.interact.pos.z = ws2.z, addLot(ctx, S18, wsLot);
+  let nStall = plan2.stalls, stalls = [];
+  if (S18.ago) {
+    let A9 = S18.ago, rv = Math.max(6.2, A9.hv * 0.45), fu2 = A9.hu * 0.62, RM2 = PR.rng(hashStr(p2.id) + 41), PS = { ...P18, road: 2, gap: 0.4 };
+    for (let [u2_2, v5_2] of [[fu2, 0], [fu2, rv], [fu2, -rv], [-fu2, rv], [-fu2, -rv]]) {
+      let [fx4, fz] = A9.at(u2_2, v5_2);
+      if (fits(ctx, fx4, fz, 2.8, PS)) {
+        S18.fountain = addLot(ctx, S18, { type: "fountain", args: [1 + hashStr(p2.id) % 3], x: fx4, z: fz, ry: A9.a + HP, rad: 2.8, noPad: true });
+        break;
+      }
+    }
+    let us2 = [];
+    for (let u2_3 = 3.2; u2_3 <= A9.hu - 3.2; u2_3 += 6.4) us2.push(u2_3, -u2_3);
+    for (let u2_4 of us2) for (let sv of [1, -1]) {
+      if (stalls.length >= nStall) continue;
+      let [x2_3, z2_3] = A9.at(u2_4, sv * rv), [ax, az] = A9.at(u2_4, 0);
+      if (!fits(ctx, x2_3, z2_3, 3, PS)) continue;
+      let kind2 = Math.floor(R10() * 4);
+      kind2 === 2 && !p2.coast && (kind2 = 1), home && (kind2 = 2), stalls.push(addLot(ctx, S18, { type: "marketStall", args: [kind2], x: x2_3, z: z2_3, ry: faceTo(x2_3, z2_3, ax, az), rad: 3, noPad: true }));
+    }
+    let nAw2 = big === 3 ? 12 : 6, av = Math.max(rv + 4.6, A9.hv - 3.2);
+    if (av < A9.hv - 1) for (let u2_5 = -A9.hu + 3, n3 = 0; u2_5 <= A9.hu - 3 && n3 < nAw2; u2_5 += 4.8) for (let sv_2 of [1, -1]) {
+      let [x2_4, z2_4] = A9.at(u2_5 + (sv_2 > 0 ? 0 : 2.4), sv_2 * av), [ax_2, az_2] = A9.at(u2_5, 0);
+      n3 < nAw2 && fits(ctx, x2_4, z2_4, 1.9, { ...PS, gap: 0.8 }) && (addLot(ctx, S18, { type: "awning", args: [Math.floor(RM2() * 12)], x: x2_4, z: z2_4, ry: faceTo(x2_4, z2_4, ax_2, az_2), rad: 1.9, noPad: true }), n3++);
+    }
+  }
+  if (S18.ago) {
+    let A9_2 = S18.ago, want2 = Math.max(1, plan2.stoa || 0), tint = tintOf(S18);
+    for (let [u2_6, v5_3, half, ln3] of [[0, 1, A9_2.hv, A9_2.hu], [0, -1, A9_2.hv, A9_2.hu], [1, 0, A9_2.hu, A9_2.hv], [-1, 0, A9_2.hu, A9_2.hv]]) {
+      if (S18.stoas >= want2) break;
+      for (let len2 = Math.min(46, Math.floor((ln3 * 2 - 4) / 4) * 4); len2 >= 12; len2 -= 4) {
+        let [x2_5, z2_5] = A9_2.at(u2_6 * (half + 1.2 + 4.8), v5_3 * (half + 1.2 + 4.8)), ry = faceTo(x2_5, z2_5, cx, cz);
+        if (rectFits(ctx, x2_5, z2_5, ry, len2 / 2 + 0.8, 4.8, { road: 2.5, maxStep: 4.5, pave: false })) {
+          stoaFloor(addLot(ctx, S18, { type: "stoa", args: [len2, 1 + (S18.stoas || 0), tint], x: x2_5, z: z2_5, ry, rad: 4.6, pad: len2 / 2, fall: 4 })), blockRect(ctx, x2_5, z2_5, ry, len2 / 2 + 0.8, 4.8), S18.stoas = (S18.stoas || 0) + 1;
+          break;
+        }
+      }
+    }
+  }
+  let well = put(ctx, S18, "well", [], 1.7, 2.5, plazaR - 3, P18), board = put(ctx, S18, "questBoard", [1 + Math.floor(R10() * 3)], 1.5, 4, plazaR - 1, P18), benches = [];
+  for (let i2_2 = 0; i2_2 < big + 1; i2_2++) {
+    let b3 = put(ctx, S18, "bench", [1 + i2_2], 1.1, plazaR - 3.5, plazaR + 0.5, P18);
+    b3 && benches.push(b3);
+  }
+  for (let i2_3 = S18.ago ? nStall : 0; i2_3 < nStall; i2_3++) {
+    let kind2_2 = Math.floor(R10() * 4);
+    kind2_2 === 2 && !p2.coast && (kind2_2 = 1), (home || big === 1 && p2.coast && i2_3 === 0) && (kind2_2 = 2);
+    let s2 = put(ctx, S18, "marketStall", [kind2_2], 3, plazaR - 3, plazaR + 4, P18);
+    s2 && stalls.push(s2);
+  }
+  for (let k3 = 0; k3 < 6 && stalls.length < Math.min(3, nStall); k3++) {
+    let s2_2 = put(ctx, S18, "marketStall", [k3 % 2 ? 0 : 3], 3, plazaR - 5, plazaR + 10, { ...P18, gap: 0.6, tries: 80 });
+    s2_2 && stalls.push(s2_2);
+  }
+  for (let i2_4 = 0; i2_4 < big; i2_4++) put(ctx, S18, "cart", [Math.floor(R10() * 2)], 2.6, plazaR - 1, plazaR + 7, { ...P18, jit: 2 });
+  let nAw = S18.ago ? 4 : big === 3 ? 12 : big === 2 ? 6 : 1, RM = PR.rng(hashStr(p2.id) + 41);
+  for (let i2_5 = 0; i2_5 < (S18.ago ? 0 : nAw); i2_5++) put(ctx, S18, "awning", [Math.floor(RM() * 12)], 1.9, 5, plazaR - 2.2, { ...P18, R: RM, gap: 1.3, jit: 0.5 });
+  for (let i2_6 = 0; i2_6 < Math.ceil(nAw / 2); i2_6++) put(ctx, S18, "goods", [Math.floor(RM() * 2)], 1.7, plazaR - 4, plazaR + 2, { ...P18, R: RM, gap: 1.1 });
+  for (let i2_7 = 0; i2_7 < big + 2; i2_7++) put(ctx, S18, "lampPost", [lampKind], 0.8, plazaR - 1.5, plazaR + 0.8, { ...P18, gap: 2.5, lot: { lampR: 16 } });
+  let shrine = walled ? null : put(ctx, S18, "shrine", [1 + Math.floor(R10() * 3)], 2, plazaR + 1, plazaR + 12, { road: 3, step: 2 }), temple = walled ? put(ctx, S18, "townTemple", [1 + hashStr(p2.id) % 3, tintOf(S18)], 9.5, plazaR + 11, plazaR + 24, { road: 4, step: 2.4, tries: 60, square: true }) : null;
+  temple && (S18.temple = temple, T.addPave({ x: temple.x + Math.sin(temple.ry) * 10, z: temple.z + Math.cos(temple.ry) * 10, r: 4.5 }));
+  let forge = big >= 2 || p2.id === "hephaistia" || p2.id === "dion" ? put(ctx, S18, "forge", [], 2.6, plazaR + 2, plazaR + 14, { road: 3, step: 2, square: true }) : null, fire2 = big === 1 ? put(ctx, S18, "campfire", [], 2, plazaR + 2, plazaR + 9, { road: 3, step: 2 }) : null, nHouse = walled ? 0 : 14;
+  if (walled && planCity(ctx, S18), !walled) {
     T.addTownGround({ x: cx, z: cz, R: plazaR + 9, soft: 5 });
-    const hs = []; for (let i = 0; i < nHouse; i++) hs.push(houseFor(S, R));
-    const small = hs.filter((h) => h.type !== 'farmhouse'), farms = hs.filter((h) => h.type === 'farmhouse').slice(0, 3);
-    const door = (lot, h) => { const [fx, fz] = turn(0, h.rad * .72 + .8, lot.ry); S.spots.doors.push({ x: lot.x + fx, z: lot.z + fz, ry: lot.ry + Math.PI }); };
-    const a0 = R() * TAU; let rEdge = plazaR + 8;
-    for (let ring = 0, rr = plazaR + 5; ring < 3 && small.length; ring++, rr += 7.6) {
-      for (let t = ring * 3.5 / rr; small.length;) {
-        const h = small[0], pr = h.type === 'hut' ? 2.9 : 3.5, tt = t + pr / rr; if (tt + pr / rr > TAU) break;
-        const a = a0 + tt, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
-        if (!fits(ctx, x, z, pr, { gap: .25, road: 2, step: 2.6 })) { t += 1.2 / rr; continue; }
-        door(addLot(ctx, S, { type: h.type, args: h.args, x, z, ry: faceTo(x, z, cx, cz) + (R() - .5) * .12, rad: pr }), h);
-        small.shift(); t = tt + (pr + .3) / rr; rEdge = Math.max(rEdge, rr + pr);
+    let hs2 = [];
+    for (let i2_8 = 0; i2_8 < nHouse; i2_8++) hs2.push(houseFor(S18, R10));
+    let small = hs2.filter((h3) => h3.type !== "farmhouse"), farms = hs2.filter((h3_2) => h3_2.type === "farmhouse").slice(0, 3), door3 = (lot, h3_3) => {
+      let [fx4_2, fz_2] = turn(0, h3_3.rad * 0.72 + 0.8, lot.ry);
+      S18.spots.doors.push({ x: lot.x + fx4_2, z: lot.z + fz_2, ry: lot.ry + Math.PI });
+    }, a0 = R10() * TAU, rEdge = plazaR + 8;
+    for (let ring14 = 0, rr3 = plazaR + 5; ring14 < 3 && small.length; ring14++, rr3 += 7.6) for (let t6 = ring14 * 3.5 / rr3; small.length; ) {
+      let h3_4 = small[0], pr3 = h3_4.type === "hut" ? 2.9 : 3.5, tt2 = t6 + pr3 / rr3;
+      if (tt2 + pr3 / rr3 > TAU) break;
+      let a3_2 = a0 + tt2, x2_6 = cx + Math.cos(a3_2) * rr3, z2_6 = cz + Math.sin(a3_2) * rr3;
+      if (!fits(ctx, x2_6, z2_6, pr3, { gap: 0.25, road: 2, step: 2.6 })) {
+        t6 += 1.2 / rr3;
+        continue;
+      }
+      door3(addLot(ctx, S18, { type: h3_4.type, args: h3_4.args, x: x2_6, z: z2_6, ry: faceTo(x2_6, z2_6, cx, cz) + (R10() - 0.5) * 0.12, rad: pr3 }), h3_4), small.shift(), t6 = tt2 + (pr3 + 0.3) / rr3, rEdge = Math.max(rEdge, rr3 + pr3);
+    }
+    for (let h3_5 of farms) {
+      let lot_2 = put(ctx, S18, h3_5.type, h3_5.args, h3_5.rad, rEdge + h3_5.rad, rEdge + h3_5.rad + 9, { tries: 40, step: 2.6 });
+      lot_2 && door3(lot_2, h3_5);
+    }
+    S18.vR = rEdge + 3;
+  }
+  if (!walled) for (let i2_9 = 0, RV = PR.rng(hashStr(p2.id) + 59); i2_9 < 12 && S18.spots.doors.length < 5; i2_9++) {
+    let h3_6 = S18.style !== "cyc" ? { type: "hut", args: [1 + Math.floor(RV() * 3)], rad: 4.3 } : PR.CITY_STYLE === 1 ? { type: "cycladicHouse", args: [Math.floor(RV() * 2), 1 + Math.floor(RV() * 3)], rad: 4 } : { type: "townhouse", args: [[0, 2][Math.floor(RV() * 2)], 1 + Math.floor(RV() * 9), tintOf(S18)], rad: 4 }, lot_3 = put(ctx, S18, h3_6.type, h3_6.args, h3_6.rad, plazaR + 2 + h3_6.rad, plazaR + 26, { tries: 40, step: 3.4, R: RV, gap: 0.6 });
+    if (lot_3) {
+      let [fx4_3, fz_3] = turn(0, h3_6.rad * 0.72 + 0.8, lot_3.ry);
+      S18.spots.doors.push({ x: lot_3.x + fx4_3, z: lot_3.z + fz_3, ry: lot_3.ry + Math.PI });
+    }
+  }
+  let nMill = p2.id === "mykonos" ? 3 : big <= 2 && R10() < 0.5 ? 1 : 0;
+  for (let i2_10 = 0; i2_10 < nMill; i2_10++) {
+    let best_2 = null, bh2 = -1e9;
+    for (let k3_2 = 0; k3_2 < 10; k3_2++) {
+      let a3_3 = R10() * TAU, d2_2 = Math.max(S18.Rw ? S18.Rw + 14 : 0, p2.r * (0.7 + R10() * 0.4)), x2_7 = S18.cx + Math.cos(a3_3) * d2_2, z2_7 = S18.cz + Math.sin(a3_3) * d2_2;
+      if (!fits(ctx, x2_7, z2_7, 4.6, { step: 3 })) continue;
+      let hh2 = T.heightAt(x2_7, z2_7);
+      hh2 > bh2 && (bh2 = hh2, best_2 = [x2_7, z2_7]);
+    }
+    best_2 && addLot(ctx, S18, { type: "windmill", args: [], x: best_2[0], z: best_2[1], ry: faceTo(best_2[0], best_2[1], S18.cx, S18.cz), rad: 4.6 });
+  }
+  if (S18.style !== "cyc") {
+    let nPen = p2.id === "larisa" ? 3 : big === 3 ? 1 : 2;
+    for (let i2_11 = 0; i2_11 < nPen; i2_11++) {
+      let c4 = put(ctx, S18, "pen", null, 3.3, S18.Rw ? S18.Rw + 10 : p2.r * 0.55, S18.Rw ? S18.Rw + 40 : p2.r * 1.05, { lot: { noBuild: true } });
+      if (c4) {
+        for (let [lx2, lz2, a3_4] of [[0, -2.1, 0], [-2.1, 0, HP], [2.1, 0, HP]]) {
+          let [dx, dz] = turn(lx2, lz2, c4.ry);
+          S18.lots.push({ type: "fence", args: [4.2, 1 + i2_11], x: c4.x + dx, z: c4.z + dz, ry: c4.ry + a3_4, rad: 2.1, cost: 0.3 });
+        }
+        S18.spots.out.push({ x: c4.x, z: c4.z, ry: c4.ry });
       }
     }
-    for (const h of farms) { const lot = put(ctx, S, h.type, h.args, h.rad, rEdge + h.rad, rEdge + h.rad + 9, { tries: 40, step: 2.6 }); if (lot) door(lot, h); }
-    S.vR = rEdge + 3; // the fields start here (planFarmland)
+    let nStable = p2.id === "larisa" ? 3 : big >= 2 && R10() < 0.6 ? 1 : 0;
+    for (let i2_12 = 0; i2_12 < nStable; i2_12++) put(ctx, S18, "stable", [], 5.8, S18.Rw ? S18.Rw + 12 : p2.r * 0.5, S18.Rw ? S18.Rw + 40 : p2.r * 1, { step: 2.6 });
   }
-  // a hill village still gets a handful of small houses: huts and cottages on steeper, wider ground (own stream)
-  if (!walled) for (let i = 0, RV = PR.rng(hashStr(p.id) + 59); i < 12 && S.spots.doors.length < 5; i++) {
-    const h = S.style !== 'cyc' ? { type: 'hut', args: [1 + Math.floor(RV() * 3)], rad: 4.3 } : PR.CITY_STYLE === 1 ? { type: 'cycladicHouse', args: [Math.floor(RV() * 2), 1 + Math.floor(RV() * 3)], rad: 4.0 } : { type: 'townhouse', args: [[0, 2][Math.floor(RV() * 2)], 1 + Math.floor(RV() * 9), tintOf(S)], rad: 4.0 };
-    const lot = put(ctx, S, h.type, h.args, h.rad, plazaR + 2 + h.rad, plazaR + 26, { tries: 40, step: 3.4, R: RV, gap: .6 });
-    if (lot) { const [fx, fz] = turn(0, h.rad * .72 + .8, lot.ry); S.spots.doors.push({ x: lot.x + fx, z: lot.z + fz, ry: lot.ry + Math.PI }); }
+  let nTower = walled ? 0 : big === 3 ? 2 : big === 2 && R10() < 0.6 ? 1 : 0;
+  for (let i2_13 = 0; i2_13 < nTower; i2_13++) put(ctx, S18, "watchtower", [], 3.4, p2.r * 0.85, p2.r * 1.1, { step: 3 });
+  if (big === 1 && !home && R10() < 0.3) {
+    let c4_2 = put(ctx, S18, "tent", [1 + Math.floor(R10() * 3)], 3.3, p2.r * 0.7, p2.r * 1.1, {});
+    c4_2 && put(ctx, S18, "tent", [2], 3.3, 4, 9, { cx: c4_2.x, cz: c4_2.z, away: true });
   }
-  // --- outskirts: windmills, pens, stables, watchtowers, tents
-  const nMill = p.id === 'mykonos' ? 3 : (big <= 2 && R() < .5) ? 1 : 0;
-  for (let i = 0; i < nMill; i++) {
-    let best = null, bh = -1e9;
-    for (let k = 0; k < 10; k++) {
-      const a = R() * TAU, d = Math.max(S.Rw ? S.Rw + 14 : 0, p.r * (.7 + R() * .4)), x = S.cx + Math.cos(a) * d, z = S.cz + Math.sin(a) * d;
-      if (!fits(ctx, x, z, 4.6, { step: 3 })) continue;
-      const hh = T.heightAt(x, z); if (hh > bh) { bh = hh; best = [x, z]; }
-    }
-    if (best) addLot(ctx, S, { type: 'windmill', args: [], x: best[0], z: best[1], ry: faceTo(best[0], best[1], S.cx, S.cz), rad: 4.6 });
+  planRoadside(ctx, S18), p2.dock && planDock(ctx, S18), p2.dock && plan2.harbour && planHarbour(ctx, S18), planShopRow(ctx, S18, wsLot, stalls, benches);
+  let sp = S18.spots, at12 = (lot_4, lx2_2, lz2_2, dry5 = 0) => {
+    let [dx_2, dz_2] = turn(lx2_2, lz2_2, lot_4.ry);
+    return { x: lot_4.x + dx_2, z: lot_4.z + dz_2, ry: lot_4.ry + dry5 };
+  };
+  well && (sp.well = at12(well, 0, 2, Math.PI)), board && (sp.board = at12(board, 0, 1.4, Math.PI));
+  for (let b3_2 of benches) for (let sx of [-0.38, 0.38]) sp.seats.push({ ...at12(b3_2, sx, -0.02), sit: true });
+  for (let s2_3 of stalls) sp.stalls.push({ back: at12(s2_3, 0, 0.35), front: at12(s2_3, (R10() - 0.5) * 1.4, 2.7, Math.PI) });
+  if (shrine && (sp.shrine = at12(shrine, 0, 1.7, Math.PI)), temple && (sp.shrine = at12(temple, 4.4, 9.8, 0), S18.templeDoor = at12(temple, 0, 8.4, 0), S18.templeKeeper = keeperSpot(ctx, temple, at12)), forge && (sp.forge = at12(forge, 0.75, 0.95, Math.PI)), fire2) for (let a3_5 of [0, 2.1, 4.2]) sp.out.push({ x: fire2.x + Math.sin(a3_5) * 2.2, z: fire2.z + Math.cos(a3_5) * 2.2, ry: a3_5 + Math.PI });
+  for (let k3_3 = 0; k3_3 < 40 && sp.plaza.length < 8; k3_3++) {
+    let a3_6 = R10() * TAU, d2_3 = 2.5 + R10() * (plazaR - 3.5), [x2_8, z2_8] = S18.ago ? S18.ago.at((R10() - 0.5) * 2 * (S18.ago.hu - 2), (R10() - 0.5) * 2 * (S18.ago.hv - 2)) : [cx + Math.cos(a3_6) * d2_3, cz + Math.sin(a3_6) * d2_3];
+    !ctx.hitsLot(x2_8, z2_8, 0.4, 0.6) && !ctx.claimed(x2_8, z2_8, 1) && sp.plaza.push({ x: x2_8, z: z2_8, ry: R10() * TAU });
   }
-  if (S.style !== 'cyc') {
-    const nPen = p.id === 'larisa' ? 3 : big === 3 ? 1 : 2;
-    for (let i = 0; i < nPen; i++) {
-      const c = put(ctx, S, 'pen', null, 3.3, S.Rw ? S.Rw + 10 : p.r * .55, S.Rw ? S.Rw + 40 : p.r * 1.05, { lot: { noBuild: true } });
-      if (!c) continue;
-      for (const [lx, lz, a] of [[0, -2.1, 0], [-2.1, 0, HP], [2.1, 0, HP]]) {
-        const [dx, dz] = turn(lx, lz, c.ry);
-        S.lots.push({ type: 'fence', args: [4.2, 1 + i], x: c.x + dx, z: c.z + dz, ry: c.ry + a, rad: 2.1, cost: .3 });
-      }
-      S.spots.out.push({ x: c.x, z: c.z, ry: c.ry });
-    }
-    const nStable = p.id === 'larisa' ? 3 : (big >= 2 && R() < .6) ? 1 : 0;
-    for (let i = 0; i < nStable; i++) put(ctx, S, 'stable', [], 5.8, S.Rw ? S.Rw + 12 : p.r * .5, S.Rw ? S.Rw + 40 : p.r * 1.0, { step: 2.6 });
+  for (let k3_4 = 0; k3_4 < 10 && sp.out.length < 7; k3_4++) {
+    let a3_7 = R10() * TAU, d2_4 = plazaR + 8 + R10() * (p2.r - plazaR - 6), x2_9 = cx + Math.cos(a3_7) * d2_4, z2_9 = cz + Math.sin(a3_7) * d2_4;
+    !ctx.hitsLot(x2_9, z2_9, 0.5, 0.8) && !ctx.claimed(x2_9, z2_9, 1) && dryAt(x2_9, z2_9) != null && T.roadAt(x2_9, z2_9) > 2 && sp.out.push({ x: x2_9, z: z2_9, ry: R10() * TAU });
   }
-  const nTower = walled ? 0 : big === 3 ? 2 : big === 2 && R() < .6 ? 1 : 0;
-  for (let i = 0; i < nTower; i++) put(ctx, S, 'watchtower', [], 3.4, p.r * .85, p.r * 1.1, { step: 3 });
-  if (big === 1 && !home && R() < .3) {
-    const c = put(ctx, S, 'tent', [1 + Math.floor(R() * 3)], 3.3, p.r * .7, p.r * 1.1, {});
-    if (c) put(ctx, S, 'tent', [2], 3.3, 4, 9, { cx: c.x, cz: c.z, away: true });
-  }
-  // --- roads: signposts where they leave town, and a few lamps along them in towns
-  planRoadside(ctx, S);
-  // --- the dock, and round it a harbour: quays, piers, ships, warehouses and cranes (fishing gear in a village)
-  if (p.dock) planDock(ctx, S);
-  if (p.dock && plan.harbour) planHarbour(ctx, S);
-  planShopRow(ctx, S, wsLot, stalls); // Roy (shops95): the trades' booths, in one row on the square (last, so nothing else of the town moves)
-  // --- spots for the townsfolk
-  const sp = S.spots, at = (lot, lx, lz, dry = 0) => { const [dx, dz] = turn(lx, lz, lot.ry); return { x: lot.x + dx, z: lot.z + dz, ry: lot.ry + dry }; };
-  if (well) sp.well = at(well, 0, 2.0, Math.PI);
-  if (board) sp.board = at(board, 0, 1.4, Math.PI);
-  for (const b of benches) for (const sx of [-.38, .38]) sp.seats.push({ ...at(b, sx, -.02), sit: true });
-  for (const s of stalls) sp.stalls.push({ back: at(s, 0, .35), front: at(s, (R() - .5) * 1.4, 2.7, Math.PI) });
-  if (shrine) sp.shrine = at(shrine, 0, 1.7, Math.PI);
-  if (temple) { sp.shrine = at(temple, 4.4, 9.8, 0); S.templeDoor = at(temple, 0, 8.4, 0); S.templeKeeper = keeperSpot(ctx, temple, at); }
-  if (forge) sp.forge = at(forge, .75, .95, Math.PI);
-  if (fire) for (const a of [0, 2.1, 4.2]) sp.out.push({ x: fire.x + Math.sin(a) * 2.2, z: fire.z + Math.cos(a) * 2.2, ry: a + Math.PI });
-  for (let k = 0; k < 40 && sp.plaza.length < 8; k++) { const a = R() * TAU, d = 2.5 + R() * (plazaR - 3.5), [x, z] = S.ago ? S.ago.at((R() - .5) * 2 * (S.ago.hu - 2), (R() - .5) * 2 * (S.ago.hv - 2)) : [cx + Math.cos(a) * d, cz + Math.sin(a) * d]; if (!ctx.hitsLot(x, z, .4, .6) && !ctx.claimed(x, z, 1)) sp.plaza.push({ x, z, ry: R() * TAU }); }
-  for (let k = 0; k < 10 && sp.out.length < 7; k++) { const a = R() * TAU, d = plazaR + 8 + R() * (p.r - plazaR - 6), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!ctx.hitsLot(x, z, .5, .8) && !ctx.claimed(x, z, 1) && dryAt(x, z) != null && T.roadAt(x, z) > 2) sp.out.push({ x, z, ry: R() * TAU }); }
-  planFolk(S);
-  planTownGreen(ctx, S);
-  planCrowd(ctx, S);
-  if (walled) planExits(ctx, S);
-  return S;
+  return planFolk(S18), planTownGreen(ctx, S18), planCrowd(ctx, S18), walled && planExits(ctx, S18), S18;
 }
 // Roy 04.11 (people inside walls): the temple keeper stands on the left of the steps; where another lot crowds the temple (at
 // Delphi the citadel's corner reaches its steps) that put her inside its walls. She takes the first of her places round the
@@ -479,64 +465,137 @@ export const rowRoles = (S) => { const t = new Set([...tradesOf(S), 'alchemist',
 // It is planned after the rest of the town, so every building, street, temple, terrace and citadel stands where it always did; the
 // row takes the place of the square's loose market dressing it lands on (market stalls, awnings, heaps of goods, carts: ROW_MOVES),
 // a stall left for each of the merchants (planFolk). On a walled town's agora that is the line of stalls on its side of the road.
+// the great walled cities set their shops in a marble row (citykit BOOTH_TIER); the row also clears the street furniture it lands on
+const marbleRow = (S) => !!S.walled && (BY_CITY[S.id]?.tier || 0) >= CK.BOOTH_TIER;
+const STREET_FURN = new Set(['bench', 'lampPost', 'banner', 'planter']);
+const ROW_CLEARS = new Set(['marketStall', 'awning', 'goods', 'cart', ...STREET_FURN]);
 const ROW_MOVES = new Set(['marketStall', 'awning', 'goods', 'cart']);
-function planShopRow(ctx, S, ws, stalls) {
-  const all = rowRoles(S), B = CK.BOOTH, gap = .15;
-  if (!all.length) return;
-  // the lots within reach of a booth at (x, z): null when one of them stays (a building, the well, a fountain, the waystone...)
-  const hits = (x, z) => {
-    const out = [], i = Math.floor(x / 64), j = Math.floor(z / 64);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const l of ctx.grid.get((i + a) * 4096 + j + b) || []) {
-      if (Math.hypot(l.x - x, l.z - z) >= l.rad + B.rad + gap) continue;
-      if (!ROW_MOVES.has(l.type) || !S.lots.includes(l)) return null; out.push(l);
-    }
-    return out;
-  };
-  const free = (x, z, moved) => {
-    if (ctx.claimed(x, z, B.rad + 1.5) || T.roadAt(x, z) < B.rad + 1.2 || !T.inWorld(x, z) || dryAt(x, z) == null) return false;
-    const h = hits(x, z); if (!h) return false; for (const l of h) moved.add(l); return true;
-  };
-  const wide = [], cands = []; // each: the row's middle (ox, oz), left to right as she faces it (rx, rz), the way the fronts face (fx, fz), how far along it may reach
-  if (S.ago) {
-    const A = S.ago, cu = Math.cos(A.a), su = Math.sin(A.a), rv = Math.max(6.2, A.hv * .45), [, wv] = A.loc(ws.x, ws.z), s0 = wv >= 0 ? -1 : 1;
-    for (const sv of [s0, -s0]) for (const v of [rv, rv + 1.6, rv - .8, Math.max(rv + 2.4, A.hv - 2.4)]) for (const du of [0, 2.5, -2.5, 5, -5]) {
-      const [ox, oz] = A.at(du, sv * v), fx = sv * su, fz = -sv * cu; // (the v axis is (-su, cu): the fronts look back across the aisle)
-      cands.push({ ox, oz, rx: fz, rz: -fx, fx, fz, ok: (o) => Math.abs(du - sv * o) <= A.hu - .5 }); // (left to right as she faces them: (fz, -fx), u = du - sv * o)
-      wide.push({ ox, oz, rx: fz, rz: -fx, fx, fz, ok: (o) => Math.abs(du - sv * o) <= A.hu + 7 }); // (last: a small agora cut by a street, Delphi online with five trades: on past its end)
-    }
-  } else {
-    let fx = S.cx - ws.x, fz = S.cz - ws.z; const L = Math.hypot(fx, fz) || 1; fx /= L; fz /= L; // (from the waystone across the square)
-    for (const d of [S.plazaR - 2.5, S.plazaR - 1, S.plazaR + 1.5]) for (const a of [0, .5, -.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
-      const c = Math.cos(a), s = Math.sin(a), gx = fx * c - fz * s, gz = fx * s + fz * c; // the row's direction out from the middle
-      cands.push({ ox: S.cx + gx * d, oz: S.cz + gz * d, rx: -gz, rz: gx, fx: -gx, fz: -gz, ok: (o) => Math.abs(o) <= S.plazaR + 4 }); // (left to right seen from the middle: (-gz, gx))
+const ROW_DEPTHS = [9.5, 8.5, 7.5];
+function planShopRow(ctx, S18, ws2, stalls, n_s) {
+  let all2 = rowRoles(S18), B11 = CK.BOOTH, gap2 = 0.25;
+  if (!all2.length) return;
+  let [n_l, n_c, n_h] = B11.foot, i2 = (n_h + n_c) / 2 + 0.1, n_d = (n_h - n_c) / 2, hits3 = (x2, z2, i2_2) => {
+    let out2 = Math.cos(i2_2), x2_2 = Math.sin(i2_2), z2_2 = [];
+    for (let [a3_2, a3_3] of [[-n_l, -n_c], [0, -n_c], [n_l, -n_c], [n_l, n_d], [n_l, n_h], [0, n_h], [-n_l, n_h], [-n_l, n_d]]) z2_2.push([x2 + a3_2 * out2 + a3_3 * x2_2, z2 - a3_2 * x2_2 + a3_3 * out2]);
+    return z2_2;
+  }, S18_2 = new Set(S18.lots), wv = 3, n_g = /* @__PURE__ */ new Map(), hits3_2 = (n_Z, n_J) => (n_Z + 32768) * 65536 + n_J + 32768, j2 = (S18.ago ? Math.hypot(S18.ago.hu, S18.ago.hv) : S18.plazaR) + 12;
+  for (let a3_4 = Math.floor((S18.cx - j2) / 64) - 1; a3_4 <= Math.floor((S18.cx + j2) / 64) + 1; a3_4++) for (let b3 = Math.floor((S18.cz - j2) / 64) - 1; b3 <= Math.floor((S18.cz + j2) / 64) + 1; b3++) for (let l2_2 of ctx.grid.get(a3_4 * 4096 + b3) || []) {
+    let b3_2 = l2_2.rad + i2 + gap2;
+    if (!(Math.hypot(l2_2.x - S18.cx, l2_2.z - S18.cz) > j2 + b3_2)) for (let n_re = Math.floor((l2_2.x - b3_2) / wv); n_re <= Math.floor((l2_2.x + b3_2) / wv); n_re++) for (let n_we = Math.floor((l2_2.z - b3_2) / wv); n_we <= Math.floor((l2_2.z + b3_2) / wv); n_we++) {
+      let n_me = hits3_2(n_re, n_we), n_Ee = n_g.get(n_me);
+      n_Ee || n_g.set(n_me, n_Ee = []), n_Ee.push(l2_2);
     }
   }
-  // the whole row on its line, 5 m booth to booth; where a street crosses that line (Sparta, Larisa, Delphi), a gap of one to three
-  // booths' width is left for it and the row goes on beyond it, in the same order
-  // BETA ONLINE: where a cramped square has no room for the artificer's fifth booth too (Elaia, Delphi, Mytilene), she keeps her old place
-  // by the forge and the other four keep the row
-  let pick = null, roles = all, n = all.length; const keepSt = Math.min(stalls.length, S.big === 3 ? 2 : 1); // (as many stalls as the town has merchants: planFolk)
-  const tries = all.includes('crafter') ? [all, all.filter((r) => r !== 'crafter')] : [all];
-  for (const rs of tries) for (const list of [cands, wide]) for (const q of list) for (let m = rs.length; m <= rs.length + 3 && !pick; m++) { // (its own side first, gaps and all)
-    roles = rs; n = rs.length;
-    const pts = [], moved = new Set();
-    for (let j = 0; j < m && pts.length < n; j++) { const o = (j - (m - 1) / 2) * B.step, x = q.ox + q.rx * o, z = q.oz + q.rz * o; if (q.ok(o) && free(x, z, moved)) pts.push([x, z]); else if (m === n) break; }
-    const left = stalls.filter((l) => !moved.has(l)).length;
-    if (pts.length === n && left >= keepSt) { pick = { pts, fx: q.fx, fz: q.fz, moved }; break; }
+  let n_w = (n_Z_2, n_J_2) => n_g.get(hits3_2(Math.floor(n_Z_2 / wv), Math.floor(n_J_2 / wv))) || [], n_x = (n_Z_3, n_J_3, n_oe) => {
+    let out2_2 = [], n_re_2 = Math.cos(n_oe), n_we_2 = Math.sin(n_oe);
+    for (let n_me_2 of [-1, 1]) {
+      let x2_3 = n_Z_3 + n_me_2 * (n_l - i2 + 0.1) * n_re_2 + n_d * n_we_2, z2_3 = n_J_3 - n_me_2 * (n_l - i2 + 0.1) * n_we_2 + n_d * n_re_2;
+      for (let l2_3 of n_g.get(hits3_2(Math.floor(x2_3 / wv), Math.floor(z2_3 / wv))) || []) if (!(Math.hypot(l2_3.x - x2_3, l2_3.z - z2_3) >= l2_3.rad + i2 + gap2)) {
+        if (!ROW_CLEARS.has(l2_3.type) || !S18_2.has(l2_3)) return null;
+        out2_2.push(l2_3);
+      }
+    }
+    return out2_2;
+  }, free3 = /* @__PURE__ */ new Map(), cands = (x2_4, z2_4) => {
+    let n_oe_2 = (Math.round(x2_4 * 2) + 32768) * 65536 + Math.round(z2_4 * 2) + 32768, moved = free3.get(n_oe_2);
+    return moved === void 0 && free3.set(n_oe_2, moved = dryAt(x2_4, z2_4)), moved;
+  }, B11_2 = (S18.ago ? Math.hypot(S18.ago.hu, S18.ago.hv) : S18.plazaR) + 16, inWorld = ([n_Z_4, B11_3, roadAt, n_ce]) => {
+    let n_re_3 = roadAt - n_Z_4, n_we_3 = n_ce - B11_3, n_me_3 = n_re_3 * n_re_3 + n_we_3 * n_we_3 || 1, x2_5 = Math.max(0, Math.min(1, ((S18.cx - n_Z_4) * n_re_3 + (S18.cz - B11_3) * n_we_3) / n_me_3));
+    return Math.hypot(S18.cx - n_Z_4 - n_re_3 * x2_5, S18.cz - B11_3 - n_we_3 * x2_5) < B11_2;
+  }, l2 = /* @__PURE__ */ new Map();
+  for (let n_Z_5 of S18.streets || []) for (let x2_6 of n_Z_5.segs) {
+    if (!inWorld(x2_6)) continue;
+    let [n_oe_3, z2_5, dryAt_2, n_we_4] = x2_6, z2_6 = n_Z_5.w / 2 + 0.3, n_Ee_2 = [n_oe_3, z2_5, dryAt_2, n_we_4, z2_6];
+    for (let x2_7 = Math.floor((Math.min(n_oe_3, dryAt_2) - z2_6) / wv); x2_7 <= Math.floor((Math.max(n_oe_3, dryAt_2) + z2_6) / wv); x2_7++) for (let z2_7 = Math.floor((Math.min(z2_5, n_we_4) - z2_6) / wv); z2_7 <= Math.floor((Math.max(z2_5, n_we_4) + z2_6) / wv); z2_7++) {
+      let h3 = hits3_2(x2_7, z2_7), h3_2 = l2.get(h3);
+      h3_2 || l2.set(h3, h3_2 = []), h3_2.push(n_Ee_2);
+    }
   }
-  if (!pick) return;
-  // the market dressing where the booths go makes way (planned only: nothing of it was built)
-  for (const l of pick.moved) {
-    S.lots.splice(S.lots.indexOf(l), 1); const k = ctx.cell(l.x, l.z), a = ctx.grid.get(k); a?.splice(a.indexOf(l), 1);
-    const si = stalls.indexOf(l); if (si >= 0) stalls.splice(si, 1);
+  let A9 = (S18_3) => S18_3.some(([A9_2, su2]) => (l2.get(hits3_2(Math.floor(A9_2 / wv), Math.floor(su2 / wv))) || []).some(([ws2_2, v5, wv_2, s0, du2]) => {
+    let s0_2 = wv_2 - ws2_2, s0_3 = s0 - v5, n_je = s0_2 * s0_2 + s0_3 * s0_3 || 1, rv = Math.max(0, Math.min(1, ((A9_2 - ws2_2) * s0_2 + (su2 - v5) * s0_3) / n_je));
+    return Math.hypot(A9_2 - ws2_2 - s0_2 * rv, su2 - v5 - s0_3 * rv) < du2;
+  })), n__ = (ox, oz) => {
+    let { x: A9_3, z: sv, ry: v5_2 } = ox;
+    if (!T.inWorld(A9_3, sv) || ctx.claimed(A9_3, sv, B11.rad + 1.5)) return false;
+    let n_we_5 = n_x(A9_3, sv, v5_2);
+    if (!n_we_5) return false;
+    let n_me_4 = hits3(A9_3, sv, v5_2);
+    if (A9(n_me_4) || n_me_4.some(([n_tt, n_it]) => T.roadAt(n_tt, n_it) < 2.6) || [0, 2, 4, 6].some((n_tt_2) => cands(n_me_4[n_tt_2][0], n_me_4[n_tt_2][1]) == null)) return false;
+    let n_Ee_3 = Math.sin(v5_2), sv_2 = Math.cos(v5_2), fx4_2 = A9_3 + n_Ee_3 * (n_h + 0.9), n_je_2 = sv + sv_2 * (n_h + 0.9), n_Ie = [];
+    for (let n_tt_3 of n_w(fx4_2, n_je_2)) if (Math.hypot(n_tt_3.x - fx4_2, n_tt_3.z - n_je_2) < n_tt_3.rad + 0.9) {
+      if (!ROW_CLEARS.has(n_tt_3.type) || !S18_2.has(n_tt_3)) return false;
+      n_Ie.push(n_tt_3);
+    }
+    for (let su2_2 = 1.5; su2_2 <= 6; su2_2 += 1.5) {
+      let ox_3 = fx4_2 + n_Ee_3 * su2_2, fz_2 = n_je_2 + sv_2 * su2_2;
+      if (cands(ox_3, fz_2) == null) return false;
+      if (su2_2 <= 1.5) {
+        for (let fx4_3 of n_w(ox_3, fz_2)) if (!ROW_CLEARS.has(fx4_3.type) && fx4_3.type !== "plaza-centre" && Math.hypot(fx4_3.x - ox_3, fx4_3.z - fz_2) < fx4_3.rad + 0.4) return false;
+      }
+    }
+    for (let n_tt_4 of [...n_we_5, ...n_Ie]) oz.add(n_tt_4);
+    let ox_2 = A9_3 + n_Ee_3 * 4.6, fz = sv + sv_2 * 4.6, n_Be = Math.floor(ox_2 / 64), n_Xe = Math.floor(fz / 64);
+    for (let n_tt_5 = -1; n_tt_5 <= 1; n_tt_5++) for (let n_it_2 = -1; n_it_2 <= 1; n_it_2++) for (let oz_2 of ctx.grid.get((n_Be + n_tt_5) * 4096 + n_Xe + n_it_2) || []) ROW_MOVES.has(oz_2.type) && Math.hypot(oz_2.x - ox_2, oz_2.z - fz) < oz_2.rad + 2.6 && S18_2.has(oz_2) && oz.add(oz_2);
+    return true;
+  }, n_S = [];
+  if (S18.ago) {
+    let o2 = S18.ago, n_J_4 = Math.max(6.2, o2.hv * 0.45);
+    for (let [fx4_4, fz_3] of [[o2.hu - 3, o2.hv - 3], [o2.hu - 1.5, o2.hv - 1.5], [o2.hu * 0.75, n_J_4 + 0.8], [o2.hu + 1, o2.hv + 1]]) n_S.push((ws2_3) => {
+      let fx4_5 = fx4_4 * Math.cos(ws2_3), fz_4 = fz_3 * Math.sin(ws2_3), [n_Ee_4, n_Te] = o2.at(fx4_5, fz_4), [n_He, L66] = o2.at(Math.cos(ws2_3) / fx4_4, Math.sin(ws2_3) / fz_3), n_Ie_2 = Math.hypot(n_He - S18.cx, L66 - S18.cz) || 1, L66_2 = Math.hypot(fx4_5, fz_4) || 1, fx4_6 = -(n_He - S18.cx) / n_Ie_2 - (n_Ee_4 - S18.cx) / L66_2, fz_5 = -(L66 - S18.cz) / n_Ie_2 - (n_Te - S18.cz) / L66_2;
+      return { x: n_Ee_4, z: n_Te, ry: Math.atan2(fx4_6, fz_5) };
+    });
   }
-  const ry = Math.atan2(pick.fx, pick.fz);
-  S.shopRow = {};
-  roles.forEach((role, i) => {
-    const [x, z] = pick.pts[i], lot = addLot(ctx, S, { type: 'shopBooth', args: [role], x, z, ry, rad: B.rad, noPad: true });
-    const [dx, dz] = turn(B.keeper[0], B.keeper[1], ry);
-    S.shopRow[role] = { x: lot.x + dx, z: lot.z + dz, ry, row: true, i };
+  let a3 = S18.ago ? Math.hypot(S18.ago.hu, S18.ago.hv) : S18.plazaR, fx4 = S18.ago ? [] : [S18.plazaR - 2.5, S18.plazaR - 1, S18.plazaR - 4, S18.plazaR + 1];
+  for (let c4 = Math.max(6, a3 * 0.45); c4 <= a3 + 5; c4 += 2) fx4.some((c4_2) => Math.abs(c4_2 - c4) < 1) || fx4.push(c4);
+  for (let s2 of fx4) s2 > 4 && n_S.push((s2_2) => {
+    let c4_3 = S18.cx + Math.cos(s2_2) * s2, gz_3 = S18.cz + Math.sin(s2_2) * s2;
+    return { x: c4_3, z: gz_3, ry: Math.atan2(S18.cx - c4_3, S18.cz - gz_3) };
   });
+  let gz = Math.atan2(S18.cz - ws2.z, S18.cx - ws2.x), gz_2 = (o2_2, o2_3) => Math.abs(((o2_2 - o2_3) % TAU + TAU * 1.5) % TAU - Math.PI), m2 = 180, tries = 2.45, n_P = (n_Z_6) => Math.atan2(n_Z_6.z - S18.cz, n_Z_6.x - S18.cx), roles = (all2_2) => ((n_P(all2_2[all2_2.length - 1]) - n_P(all2_2[0])) % TAU + TAU) % TAU, pick7 = null, roles_2 = all2, keepSt = Math.min(stalls.length, S18.big === 3 ? 2 : 1), tries_2 = [], rs2 = (n_Z_7) => tries_2[n_Z_7] ||= Array.from({ length: m2 }, (n_J_5, n_oe_4) => {
+    let n_ce_2 = n_S[n_Z_7](n_oe_4 / m2 * TAU), n_re_4 = /* @__PURE__ */ new Set();
+    return n__(n_ce_2, n_re_4) ? { ...n_ce_2, moved: n_re_4 } : null;
+  }), free3_2 = (n_Z_8, n_J_6) => !n_Z_8.some((n_oe_5, n_ce_3) => n_Z_8.some((n_re_5, n_we_6) => n_we_6 < n_ce_3 && Math.hypot(n_oe_5.x - n_re_5.x, n_oe_5.z - n_re_5.z) < n_J_6 - 0.01)) && stalls.filter((n_oe_6) => !n_Z_8.some((n_ce_4) => n_ce_4.moved.has(n_oe_6))).length >= keepSt, q6 = all2.includes("crafter") ? [all2, all2.filter((r7) => r7 !== "crafter")] : [all2], rs2_2 = [[tries, 19.5], [3.6, 19.5]].flatMap((list) => q6.slice(0, 1).map((wide) => [...list, wide])).concat(q6.slice(1).flatMap((list_2) => [[tries, 19.5, list_2], [3.6, 19.5, list_2]]), q6.map((pick7_2) => [5.5, 60, pick7_2]));
+  for (let [n_Z_9, n_J_7, rs2_3] of rs2_2) {
+    if (pick7) break;
+    let q6_2 = null, roles_3 = rs2_3.length;
+    for (let pts = 0; pts < n_S.length && !(q6_2 && q6_2.score < 0.3); pts++) ROW_DEPTHS.forEach((z2_8, n3) => {
+      let j2_2 = rs2(pts), moved_2 = n_J_7 > 20 ? n_J_7 : Math.min(z2_8 * 2.2, n_J_7);
+      for (let j2_3 = 0; j2_3 < m2; j2_3++) {
+        if (!j2_2[j2_3]) continue;
+        let q6_3 = [j2_2[j2_3]], z2_9 = j2_3;
+        for (let j2_4 = j2_3 + 1; j2_4 < j2_3 + m2 && q6_3.length < roles_3; j2_4++) {
+          let o2_4 = j2_2[j2_4 % m2], x2_8 = q6_3[q6_3.length - 1];
+          if (!o2_4) continue;
+          let n__e = Math.hypot(o2_4.x - x2_8.x, o2_4.z - x2_8.z);
+          if (n__e > moved_2) break;
+          n__e < z2_8 || (q6_3.push(o2_4), z2_9 = j2_4);
+        }
+        if (q6_3.length < roles_3 || (z2_9 - j2_3) / m2 * TAU > n_Z_9 + 0.8 || roles(q6_3) > n_Z_9 || !free3_2(q6_3, z2_8)) continue;
+        let l2_4 = q6_3.reduce((pts_2, moved_3) => pts_2 + moved_3.x, 0) / q6_3.length, l2_5 = q6_3.reduce((x2_9, z2_10) => x2_9 + z2_10.z, 0) / q6_3.length, left2 = gz_2(Math.atan2(l2_5 - S18.cz, l2_4 - S18.cx), gz) + pts * 0.04 + n3 * 0.2;
+        (!q6_2 || left2 < q6_2.score - 1e-9) && (q6_2 = { score: left2, pts: q6_3 });
+      }
+    });
+    q6_2 && (pick7 = q6_2, roles_2 = rs2_3);
+  }
+  if (pick7 && (pick7.moved = new Set(pick7.pts.flatMap((n_Z_10) => [...n_Z_10.moved]))), !pick7) return;
+  for (let l2_6 of pick7.moved) {
+    S18.lots.splice(S18.lots.indexOf(l2_6), 1);
+    let k3 = ctx.cell(l2_6.x, l2_6.z), a3_5 = ctx.grid.get(k3);
+    a3_5?.splice(a3_5.indexOf(l2_6), 1);
+    let si3 = stalls.indexOf(l2_6);
+    si3 >= 0 && stalls.splice(si3, 1);
+  }
+  let ry = marbleRow(S18) ? 1 : 0;
+  S18.shopRow = {}, roles_2.forEach((role2, i2_3) => {
+    let { x: x2_10, z: z2_11, ry: ry_2 } = pick7.pts[i2_3], lot = addLot(ctx, S18, { type: "shopBooth", args: [role2, ry], x: x2_10, z: z2_11, ry: ry_2, rad: B11.rad, noPad: true }), [dx, dz] = turn(B11.keeper[0], B11.keeper[1], ry_2);
+    S18.shopRow[role2] = { x: lot.x + dx, z: lot.z + dz, ry: ry_2, row: true, i: i2_3 };
+  });
+  let n_X = PR.rng(hashStr(S18.id) + 199);
+  for (let n_Z_11 of pick7.moved) {
+    if (!STREET_FURN.has(n_Z_11.type)) continue;
+    let { x: n_J_8, z: n_oe_7, ry: n_ce_5, type: n_re_6, args: n_we_7, rad: n_me_5, ...n_Ee_5 } = n_Z_11, n_Te_2 = (n_ce_5 ?? 0) - faceTo(n_J_8, n_oe_7, S18.cx, S18.cz), n_He_2 = put(ctx, S18, n_re_6, n_we_7, n_me_5, 1.5, 8, { cx: n_J_8, cz: n_oe_7, R: n_X, tries: 40, noPad: true, noGround: true, road: 2, gap: 0.6, inner: true, lot: { ...n_Ee_5, noPad: true } }), n_je_3 = n_s.indexOf(n_Z_11);
+    n_je_3 >= 0 && (n_He_2 ? n_s[n_je_3] = n_He_2 : n_s.splice(n_je_3, 1)), n_He_2 && (n_He_2.ry = faceTo(n_He_2.x, n_He_2.z, S18.cx, S18.cz) + n_Te_2);
+  }
 }
 
 // ================================================================== walled towns
@@ -552,314 +611,299 @@ const segX = (ax, az, bx, bz, cx, cz, dx, dz) => {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [t, u] : null;
 };
 const ryAlong = (ux, uz) => Math.atan2(ux, uz); // a prop's local +z along (ux, uz)
-function planCity(ctx, S) {
-  const g = ctx.g, p = S.p, R = PR.rng(hashStr(p.id) + 77), cx = S.cx, cz = S.cz, tint = tintOf(S);
-  const Rw = S.Rw = wallShape(S), seed = 1 + hashStr(p.id) % 3, rwA = S.rwA, rwAt = S.rwAt, Rmax = S.p.r * (S.plan.size ?? .92);
-  const keep = []; // keep-out circles for walls and streets: acropolis, citadel, theatre
-  if (S.temple) keep.push({ x: S.temple.x, z: S.temple.z, r: 10.5 }); // (Roy, city53: Pella's and Delphi's citadel was built over the temple, its door inside the keep)
-  const kept = (x, z, r) => keep.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r);
-  S.keep = keep;
-  g.world.chunks.reserve(cx, cz, Rmax + 3);
-  // --- gates: where the roads leave town
-  const gates = [], toGate = [];
-  for (const road of T.roads) {
-    const P = road.pts;
-    for (let i = 0; i < P.length - 1; i++) {
-      const d0 = Math.hypot(P[i][0] - cx, P[i][1] - cz), d1 = Math.hypot(P[i + 1][0] - cx, P[i + 1][1] - cz);
-      const f0 = d0 - rwAt(P[i][0], P[i][1]), f1 = d1 - rwAt(P[i + 1][0], P[i + 1][1]);
-      if (f0 * f1 > 0) continue;
-      const t = f0 / (f0 - f1), x = P[i][0] + (P[i + 1][0] - P[i][0]) * t, z = P[i][1] + (P[i + 1][1] - P[i][1]) * t;
-      const near = gates.find((q) => Math.hypot(q.x - x, q.z - z) < 30);
-      if (near) { if (Math.hypot(near.x - x, near.z - z) > 8) toGate.push({ road, x, z }); continue; } // (stuck96: shares that gate, endWays)
-      if (ctx.claimed(x, z, 6) || dryAt(x, z) == null) continue;
-      let ux = P[i + 1][0] - P[i][0], uz = P[i + 1][1] - P[i][1]; if (d1 < d0) { ux = -ux; uz = -uz; }
-      const L = Math.hypot(ux, uz) || 1; ux /= L; uz /= L;
-      // the gate's local x runs across the road; walls join its ends 8 m either side
-      gates.push({ x, z, ux, uz, ang: Math.atan2(z - cz, x - cx), ends: [[x - uz * 8, z + ux * 8], [x + uz * 8, z - ux * 8]] });
+// the wall's ring of points, from gate to gate (gs/ge: a gate's start and end)
+function wallRing(n_t, n_e) {
+  let n_a = n_t.cx, n_o = n_t.cz, n_s = n_t.Rw, n_n = n_t.rwA, n_r = n_e.map((n_c) => ({ ang: n_c.ang, gate: n_c })).sort((n_c_2, n_h) => n_c_2.ang - n_h.ang), n_i = [], n_l = (n_c_3) => [n_a + Math.cos(n_c_3) * n_n(n_c_3), n_o + Math.sin(n_c_3) * n_n(n_c_3)];
+  if (!n_r.length) {
+    let n_c_4 = Math.max(8, Math.round(TAU * n_s / 24));
+    for (let n_h_2 = 0; n_h_2 < n_c_4; n_h_2++) n_i.push([...n_l(n_h_2 / n_c_4 * TAU), true]);
+  }
+  for (let n_c_5 = 0; n_c_5 < n_r.length; n_c_5++) {
+    let n_h_3 = n_r[n_c_5], n_f = n_r[(n_c_5 + 1) % n_r.length], n_d = (n_b, n_w) => {
+      let [n_x, n_k] = n_b.gate.ends, n_v = Math.atan2(n_x[1] - n_o, n_x[0] - n_a), n_M = Math.atan2(n_k[1] - n_o, n_k[0] - n_a);
+      return wrapA(n_M - n_v) > 0 === n_w ? n_k : n_x;
+    }, n_u = n_d(n_h_3, true), n_p = n_d(n_f, false), n_m = Math.atan2(n_u[1] - n_o, n_u[0] - n_a), n_g = Math.atan2(n_p[1] - n_o, n_p[0] - n_a);
+    for (; n_g <= n_m; ) n_g += TAU;
+    n_r.length === 1 && (n_g = n_m + TAU - 16 / n_s);
+    let n_y = Math.max(1, Math.round((n_g - n_m) * n_s / 24));
+    n_i.push([n_u[0], n_u[1], false, "gs"]);
+    for (let n_b_2 = 1; n_b_2 < n_y; n_b_2++) n_i.push([...n_l(n_t.ringShift?.get(n_i.length) ?? n_m + (n_g - n_m) * n_b_2 / n_y), true]);
+    n_i.push([n_p[0], n_p[1], false, "ge"]);
+  }
+  return { ring: n_i, fixed: n_r };
+}
+function planCity(ctx, S18) {
+  let g6 = ctx.g, p2 = S18.p, R10 = PR.rng(hashStr(p2.id) + 77), cx = S18.cx, cz = S18.cz, tint = tintOf(S18), Rw = S18.Rw = wallShape(S18), seed = 1 + hashStr(p2.id) % 3, rwA = S18.rwA, rwAt = S18.rwAt, Rmax = S18.p.r * (S18.plan.size ?? 0.92), keep = [];
+  S18.temple && keep.push({ x: S18.temple.x, z: S18.temple.z, r: 10.5 });
+  let kept = (x2, z2, r7) => keep.some((k3) => Math.hypot(x2 - k3.x, z2 - k3.z) < k3.r + r7);
+  S18.keep = keep, g6.world.chunks.reserve(cx, cz, Rmax + 3);
+  let gates = [], toGate = [];
+  for (let road of T.roads) {
+    let P18 = road.pts;
+    for (let i2 = 0; i2 < P18.length - 1; i2++) {
+      let d0 = Math.hypot(P18[i2][0] - cx, P18[i2][1] - cz), d1 = Math.hypot(P18[i2 + 1][0] - cx, P18[i2 + 1][1] - cz), f02 = d0 - rwAt(P18[i2][0], P18[i2][1]), f13 = d1 - rwAt(P18[i2 + 1][0], P18[i2 + 1][1]);
+      if (f02 * f13 > 0) continue;
+      let t6 = f02 / (f02 - f13), x2_2 = P18[i2][0] + (P18[i2 + 1][0] - P18[i2][0]) * t6, z2_2 = P18[i2][1] + (P18[i2 + 1][1] - P18[i2][1]) * t6, near2 = gates.find((q6) => Math.hypot(q6.x - x2_2, q6.z - z2_2) < 30);
+      if (near2) {
+        Math.hypot(near2.x - x2_2, near2.z - z2_2) > 8 && toGate.push({ road, x: x2_2, z: z2_2 });
+        continue;
+      }
+      if (ctx.claimed(x2_2, z2_2, 6) || dryAt(x2_2, z2_2) == null) continue;
+      let ux = P18[i2 + 1][0] - P18[i2][0], uz = P18[i2 + 1][1] - P18[i2][1];
+      d1 < d0 && (ux = -ux, uz = -uz);
+      let L66 = Math.hypot(ux, uz) || 1;
+      ux /= L66, uz /= L66, gates.push({ x: x2_2, z: z2_2, ux, uz, ang: Math.atan2(z2_2 - cz, x2_2 - cx), ends: [[x2_2 - uz * 8, z2_2 + ux * 8], [x2_2 + uz * 8, z2_2 - ux * 8]] });
     }
   }
-  S.gates = gates; // round 33 (NPC): the watch keeps them (npcs.js guard)
-  // --- a sea gate towards the harbour, where no road gate already looks to the sea. Elaia too (Roy 28.10: its only way
-  // towards the harbour looked to be the canal's water gate, and that went into the canal; both its gates face inland)
-  if (S.plan.harbour >= 2 && p.seaDir != null) {
-    const sx = Math.sin(p.seaDir), sz = Math.cos(p.seaDir), a = Math.atan2(sz, sx), r = rwA(a), x = cx + sx * r, z = cz + sz * r;
-    if (!gates.some((q) => Math.hypot(q.x - x, q.z - z) < 40) && dryAt(x, z) != null && !ctx.claimed(x, z, 8)) {
-      gates.push({ x, z, ux: sx, uz: sz, ang: a, sea: true, ends: [[x - sz * 8, z + sx * 8], [x + sz * 8, z - sx * 8]] });
-      S.seaGate = gates[gates.length - 1];
-    }
+  if (S18.gates = gates, S18.plan.harbour >= 2 && p2.seaDir != null) {
+    let sx = Math.sin(p2.seaDir), sz2 = Math.cos(p2.seaDir), a3 = Math.atan2(sz2, sx), r7_2 = rwA(a3), x2_3 = cx + sx * r7_2, z2_3 = cz + sz2 * r7_2;
+    !gates.some((q6_2) => Math.hypot(q6_2.x - x2_3, q6_2.z - z2_3) < 40) && dryAt(x2_3, z2_3) != null && !ctx.claimed(x2_3, z2_3, 8) && (gates.push({ x: x2_3, z: z2_3, ux: sx, uz: sz2, ang: a3, sea: true, ends: [[x2_3 - sz2 * 8, z2_3 + sx * 8], [x2_3 + sz2 * 8, z2_3 - sx * 8]] }), S18.seaGate = gates[gates.length - 1]);
   }
-  // --- the canal (Athens, Elaia and the towns whose plan has one): planned before the walls, which arch over it with a water gate
   let canal = null;
-  if (S.plan.canal || S.home) canal = planCanal(ctx, S, R, kept);
-  // --- the high ground (an acropolis rock, a citadel on a rock), then the theatre, stoas and a temple on a podium
-  planHigh(ctx, S, gates, canal, keep, seed, tint);
-  planCivic(ctx, S, gates, canal, keep, tint);
-  // --- the citadel: on the highest free ground between the streets and the wall (towns; Athens has its acropolis)
-  if (!S.home && !S.citadel && !S.acropolis) {
-    let best = null, bh = -Infinity;
-    for (let k = 0; k < 70; k++) {
-      const a = R() * TAU, d = Rw * .5 + R() * (Rw * .5 - 22), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-      if (gates.some((q) => Math.hypot(q.x - x, q.z - z) < 34) || T.roadAt(x, z) < 22 || ctx.claimed(x, z, 20) || !groundOK(x, z, 12, 6) || kept(x, z, 17)) continue; // (kept: not on a terrace, the theatre or the podium temple)
-      if (canal && canalDist(canal, x, z) < 26) continue;
-      const h = T.heightAt(x, z) + R() * 2; if (h > bh) { bh = h; best = [x, z]; }
+  if ((S18.plan.canal || S18.home) && (canal = planCanal(ctx, S18, R10, kept)), planHigh(ctx, S18, gates, canal, keep, seed, tint), planCivic(ctx, S18, gates, canal, keep, tint), !S18.home && !S18.citadel && !S18.acropolis) {
+    let best = null, bh2 = -1 / 0;
+    for (let k3_2 = 0; k3_2 < 70; k3_2++) {
+      let a3_2 = R10() * TAU, d2 = Rw * 0.5 + R10() * (Rw * 0.5 - 22), x2_4 = cx + Math.cos(a3_2) * d2, z2_4 = cz + Math.sin(a3_2) * d2;
+      if (gates.some((q6_3) => Math.hypot(q6_3.x - x2_4, q6_3.z - z2_4) < 34) || T.roadAt(x2_4, z2_4) < 22 || ctx.claimed(x2_4, z2_4, 20) || !groundOK(x2_4, z2_4, 12, 6) || kept(x2_4, z2_4, 17) || canal && canalDist(canal, x2_4, z2_4) < 26) continue;
+      let h3 = T.heightAt(x2_4, z2_4) + R10() * 2;
+      h3 > bh2 && (bh2 = h3, best = [x2_4, z2_4]);
     }
     if (best) {
-      const [x, z] = best, h = T.heightAt(x, z) + .3;
-      T.addFlat(x, z, 16, 10, h);
-      S.citadel = addLot(ctx, S, { type: 'citadel', args: [seed, tint], x, z, ry: squareTo(S, faceTo(x, z, cx, cz)), rad: 18, noPad: true, cost: COST.citadel, lampR: 18 });
-      keep.push({ x, z, r: 21 });
-      T.addPave({ x: x + Math.sin(S.citadel.ry) * 16, z: z + Math.cos(S.citadel.ry) * 16, r: 5 });
+      let [x2_5, z2_5] = best, h3_2 = T.heightAt(x2_5, z2_5) + 0.3;
+      T.addFlat(x2_5, z2_5, 16, 10, h3_2), S18.citadel = addLot(ctx, S18, { type: "citadel", args: [seed, tint], x: x2_5, z: z2_5, ry: squareTo(S18, faceTo(x2_5, z2_5, cx, cz)), rad: 18, noPad: true, cost: COST.citadel, lampR: 18 }), keep.push({ x: x2_5, z: z2_5, r: 21 }), T.addPave({ x: x2_5 + Math.sin(S18.citadel.ry) * 16, z: z2_5 + Math.cos(S18.citadel.ry) * 16, r: 5 });
     }
   }
-  // --- Roy 11.11: a grand terrace in every city (after the citadel, so nothing planned before it moves)
-  layTerraces(S, planGrandTerrace(ctx, S, gates, canal, keep));
-  // --- the wall ring: towers between the gates, a straight curtain wall between towers
-  const fixed = gates.map((q) => ({ ang: q.ang, gate: q })).sort((a, b) => a.ang - b.ang);
-  const ring = []; // [x, z, tower?] corner points in order
-  const onRing = (a) => [cx + Math.cos(a) * rwA(a), cz + Math.sin(a) * rwA(a)];
-  if (!fixed.length) { const n = Math.max(8, Math.round(TAU * Rw / 24)); for (let i = 0; i < n; i++) ring.push([...onRing(i / n * TAU), true]); }
-  for (let i = 0; i < fixed.length; i++) {
-    const A = fixed[i], B = fixed[(i + 1) % fixed.length];
-    // gate ends: which end of A faces B (the one at the larger angle)
-    const endOf = (q, after) => { const [e0, e1] = q.gate.ends, a0 = Math.atan2(e0[1] - cz, e0[0] - cx), a1 = Math.atan2(e1[1] - cz, e1[0] - cx); return wrapA(a1 - a0) > 0 === after ? e1 : e0; };
-    const s0 = endOf(A, true), s1 = endOf(B, false);
-    const a0 = Math.atan2(s0[1] - cz, s0[0] - cx); let a1 = Math.atan2(s1[1] - cz, s1[0] - cx);
-    while (a1 <= a0) a1 += TAU; if (fixed.length === 1) a1 = a0 + TAU - 16 / Rw;
-    const n = Math.max(1, Math.round((a1 - a0) * Rw / 24));
-    ring.push([s0[0], s0[1], false, 'gs']);
-    for (let k = 1; k < n; k++) ring.push([...onRing(a0 + (a1 - a0) * k / n), true]);
-    ring.push([s1[0], s1[1], false, 'ge']);
-  }
-  const wallOK = (x, z) => { const h = dryAt(x, z); return h != null && h > 1.2 && !ctx.claimed(x, z, 3) && !kept(x, z, 3) && (!canal || canalDist(canal, x, z) > canal.w / 2 + 2); };
-  const towerAt = new Set();
-  const addWall = (ax, az, bx, bz) => {
-    const len = Math.hypot(bx - ax, bz - az); if (len < 2.5) return;
-    const mx = (ax + bx) / 2, mz = (az + bz) / 2, ox = mx - cx, oz = mz - cz, ol = Math.hypot(ox, oz) || 1;
-    let y = Infinity; for (let k = 0; k <= 6; k++) y = Math.min(y, T.heightAt(ax + (bx - ax) * k / 6, az + (bz - az) * k / 6));
-    addLot(ctx, S, { type: 'cityWall', args: [Math.round(len * 2) / 2, seed, 4], x: mx, z: mz, y, ry: Math.atan2(ox / ol, oz / ol), rad: 2, noPad: true, noReserve: true, cost: COST.cityWall });
-    for (let d = 2; d < len - 1; d += 4) ctx.addLot({ x: ax + (bx - ax) * d / len, z: az + (bz - az) * d / len, rad: 2.4, type: 'wall-block' });
-    for (let d = 0; d < len; d += 6) g.world.chunks.reserve(ax + (bx - ax) * d / len, az + (bz - az) * d / len, 4);
-    return S.lots[S.lots.length - 1];
+  layTerraces(S18, planGrandTerrace(ctx, S18, gates, canal, keep));
+  let { ring: ring14, fixed: s1 } = wallRing(S18, gates), wallOK = (x2_6, z2_6) => {
+    let h3_3 = dryAt(x2_6, z2_6);
+    return h3_3 != null && h3_3 > 1.2 && !ctx.claimed(x2_6, z2_6, 3) && !kept(x2_6, z2_6, 3) && (!canal || canalDist(canal, x2_6, z2_6) > canal.w / 2 + 2);
+  }, towerAt = /* @__PURE__ */ new Set(), addWall = (ax, az, bx2, bz) => {
+    let len2 = Math.hypot(bx2 - ax, bz - az);
+    if (len2 < 2.5) return;
+    let mx = (ax + bx2) / 2, mz = (az + bz) / 2, ox = mx - cx, oz = mz - cz, ol2 = Math.hypot(ox, oz) || 1, y2 = 1 / 0;
+    for (let k3_3 = 0; k3_3 <= 6; k3_3++) y2 = Math.min(y2, T.heightAt(ax + (bx2 - ax) * k3_3 / 6, az + (bz - az) * k3_3 / 6));
+    addLot(ctx, S18, { type: "cityWall", args: [Math.round(len2 * 2) / 2, seed, 4], x: mx, z: mz, y: y2, ry: Math.atan2(ox / ol2, oz / ol2), rad: 2, noPad: true, noReserve: true, cost: COST.cityWall });
+    for (let d2_2 = 2; d2_2 < len2 - 1; d2_2 += 4) ctx.addLot({ x: ax + (bx2 - ax) * d2_2 / len2, z: az + (bz - az) * d2_2 / len2, rad: 2.4, type: "wall-block" });
+    for (let d2_3 = 0; d2_3 < len2; d2_3 += 6) g6.world.chunks.reserve(ax + (bx2 - ax) * d2_3 / len2, az + (bz - az) * d2_3 / len2, 4);
+    return S18.lots[S18.lots.length - 1];
   };
-  S.ringRuns = []; // (gates80: the stretches of the ring, walled or open, for planExits)
-  for (let i = 0; i < ring.length; i++) {
-    const A = ring[i], B = ring[(i + 1) % ring.length];
-    if (A[3] === 'gs' && B[3] === 'ge' && ring.length > 2 && i === ring.length - 1 && fixed.length === 1) continue;
-    if (A[3] === 'ge' && B[3] === 'gs') continue; // across a gatehouse
-    let ok = true; for (let k = 0; k <= 5 && ok; k++) ok = wallOK(A[0] + (B[0] - A[0]) * k / 5, A[1] + (B[1] - A[1]) * k / 5);
-    // a canal under this stretch: a water gate over it, wall either side
-    const cr = canal && canalCross(canal, A[0], A[1], B[0], B[1]);
-    if (cr) {
-      const L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, X = [A[0] + (B[0] - A[0]) * cr, A[1] + (B[1] - A[1]) * cr];
-      const y = Math.min(T.heightAt(X[0] - ux * 7, X[1] - uz * 7), T.heightAt(X[0] + ux * 7, X[1] + uz * 7));
-      // stuck87 (Roy 11.11: "the openings (gates) that face a river ... maybe with some bridge, but currently it's blocked"): the water
-      // gate is bridged, its passage paved over the canal and a stone landing across the canal before each face (props.js gateLandings),
-      // walked as one deck level with the passage; the canal runs on beneath
-      const wry = ryAlong(uz, -ux) + (((X[0] - cx) * uz - (X[1] - cz) * ux) < 0 ? Math.PI : 0);
-      addLot(ctx, S, { type: 'cityGate', args: [seed, tint, 2], x: X[0], z: X[1], y, ry: wry, rad: 3, noPad: true, noReserve: true, cost: COST.cityGate, lampR: 14 });
-      const wd = T.addDeck({ x: X[0], z: X[1], hw: PR.GATE_LANDING.w / 2, hd: 3.4 + PR.GATE_LANDING.len, rot: -wry, y: () => (wd.off ? null : y + .04) });
-      (S.waterGates ||= []).push({ lot: S.lots[S.lots.length - 1], deck: wd });
-      if (L * cr > 10) addWall(A[0], A[1], X[0] - ux * 8, X[1] - uz * 8);
-      if (L * (1 - cr) > 10) addWall(X[0] + ux * 8, X[1] + uz * 8, B[0], B[1]);
-      towerAt.add(i); towerAt.add((i + 1) % ring.length);
+  S18.ringRuns = [];
+  for (let i2_2 = 0; i2_2 < ring14.length; i2_2++) {
+    let A9 = ring14[i2_2], B11 = ring14[(i2_2 + 1) % ring14.length];
+    if (A9[3] === "gs" && B11[3] === "ge" && ring14.length > 2 && i2_2 === ring14.length - 1 && s1.length === 1 || A9[3] === "ge" && B11[3] === "gs") continue;
+    let ok = true;
+    for (let k3_4 = 0; k3_4 <= 5 && ok; k3_4++) ok = wallOK(A9[0] + (B11[0] - A9[0]) * k3_4 / 5, A9[1] + (B11[1] - A9[1]) * k3_4 / 5);
+    let cr4 = canal && canalCross(canal, A9[0], A9[1], B11[0], B11[1]);
+    if (cr4) {
+      let L66_2 = Math.hypot(B11[0] - A9[0], B11[1] - A9[1]), ux_2 = (B11[0] - A9[0]) / L66_2, uz_2 = (B11[1] - A9[1]) / L66_2, X10 = [A9[0] + (B11[0] - A9[0]) * cr4, A9[1] + (B11[1] - A9[1]) * cr4], y2_2 = PR.WATER_GATE, wry = ryAlong(uz_2, -ux_2) + ((X10[0] - cx) * uz_2 - (X10[1] - cz) * ux_2 < 0 ? Math.PI : 0), ux_3 = Math.sin(wry), uz_3 = Math.cos(wry), uz_4 = uz_3, S18_2 = -ux_3, S18_3 = 1 / 0, n_Ie = -1 / 0;
+      for (let n_Re = 0; n_Re < canal.pts.length; n_Re++) Math.hypot(canal.pts[n_Re][0] - X10[0], canal.pts[n_Re][1] - X10[1]) < y2_2.run + 7 && (S18_3 = Math.min(S18_3, canal.level[n_Re]), n_Ie = Math.max(n_Ie, canal.level[n_Re]));
+      let n_ge = 0, n_ze = 0;
+      for (let n_Re_2 of [-6, 0, 6]) for (let n_Me of [-1, 1]) n_ge += T.heightAt(X10[0] + ux_3 * n_Re_2 + uz_4 * n_Me * (y2_2.pin + y2_2.pout) / 2, X10[1] + uz_3 * n_Re_2 + S18_2 * n_Me * (y2_2.pin + y2_2.pout) / 2), n_ze++;
+      let y2_3 = Math.max(n_ge / n_ze, n_Ie + 0.85), n_Xe = +(y2_3 - S18_3).toFixed(2), wd2 = y2_2.D, wry_2 = (ryAlong_2) => {
+        let n_Me_2 = 1 / 0;
+        for (let cx_2 = -3.5; cx_2 >= -7; cx_2 -= 0.5) n_Me_2 = Math.min(n_Me_2, canalDist(canal, X10[0] + ux_3 * cx_2 + uz_4 * ryAlong_2 * (y2_2.pin + y2_2.pout) / 2, X10[1] + uz_3 * cx_2 + S18_2 * ryAlong_2 * (y2_2.pin + y2_2.pout) / 2));
+        return n_Me_2;
+      }, n_xe = [wry_2(-1), wry_2(1)], n__e = (n_xe[0] > canal.w / 2 + 2.5 ? 1 : 0) | (n_xe[1] > canal.w / 2 + 2.5 ? 2 : 0) || (n_xe[0] > n_xe[1] ? 1 : 2);
+      T.addFlat(X10[0] + ux_3 * 5, X10[1] + uz_3 * 5, 8, 3, y2_3), addLot(ctx, S18, { type: "cityGate", args: [seed, tint, 3, n_Xe, wd2, n__e], x: X10[0], z: X10[1], y: y2_3, ry: wry, rad: 3, noPad: true, noReserve: true, cost: COST.cityGate, lampR: 14 }), (S18.waterGates ||= []).push({ lot: S18.lots[S18.lots.length - 1], x: X10[0], z: X10[1], ox: ux_3, oz: uz_3, lx: uz_4, lz: S18_2, y: y2_3, lv: S18_3, bin: wd2 }), L66_2 * cr4 > y2_2.hw + 2 && addWall(A9[0], A9[1], X10[0] - ux_2 * y2_2.hw, X10[1] - uz_2 * y2_2.hw), L66_2 * (1 - cr4) > y2_2.hw + 2 && addWall(X10[0] + ux_2 * y2_2.hw, X10[1] + uz_2 * y2_2.hw, B11[0], B11[1]), towerAt.add(i2_2), towerAt.add((i2_2 + 1) % ring14.length);
       continue;
     }
-    if (!ok) { S.ringRuns.push({ A, B, open: true }); continue; }
-    if (S.plan.sparse && i % 3 === 1 && A[2] && B[2]) { S.ringRuns.push({ A, B, open: true }); continue; } // an old, open wall: a stretch fallen here and there
-    S.ringRuns.push({ A, B, lot: addWall(A[0], A[1], B[0], B[1]) });
-    towerAt.add(i); towerAt.add((i + 1) % ring.length);
+    if (!ok) {
+      S18.ringRuns.push({ A: A9, B: B11, open: true });
+      continue;
+    }
+    if (S18.plan.sparse && i2_2 % 3 === 1 && A9[2] && B11[2]) {
+      S18.ringRuns.push({ A: A9, B: B11, open: true });
+      continue;
+    }
+    S18.ringRuns.push({ A: A9, B: B11, lot: addWall(A9[0], A9[1], B11[0], B11[1]) }), towerAt.add(i2_2), towerAt.add((i2_2 + 1) % ring14.length);
   }
-  ring.forEach((q, i) => {
-    if (!q[2] || !towerAt.has(i) || !wallOK(q[0], q[1])) return;
-    addLot(ctx, S, { type: 'wallTower', args: [seed, i % 3 === 0 ? 1 : 0, tint], x: q[0], z: q[1], y: T.heightAt(q[0], q[1]), ry: faceTo(cx, cz, q[0], q[1]), rad: 3.4, noPad: true, noReserve: true, cost: COST.wallTower });
+  ring14.forEach((q6_4, i2_3) => {
+    !q6_4[2] || !towerAt.has(i2_3) || !wallOK(q6_4[0], q6_4[1]) || addLot(ctx, S18, { type: "wallTower", args: [seed, i2_3 % 3 === 0 ? 1 : 0, tint], x: q6_4[0], z: q6_4[1], y: T.heightAt(q6_4[0], q6_4[1]), ry: faceTo(cx, cz, q6_4[0], q6_4[1]), rad: 3.4, noPad: true, noReserve: true, cost: COST.wallTower });
   });
-  for (const q of gates) {
-    const y = T.heightAt(q.x, q.z);
-    addLot(ctx, S, { type: 'cityGate', args: [seed, tint], x: q.x, z: q.z, y, ry: ryAlong(q.ux, q.uz), rad: 3, noPad: true, noReserve: true, cost: COST.cityGate, lampR: 15 });
-    for (const sx of [-1, 1]) ctx.addLot({ x: q.x - q.uz * 6 * sx, z: q.z + q.ux * 6 * sx, rad: 3.4, type: 'wall-block' });
-    // banners just inside the gate, either side of the road
-    for (const sx of [-1, 1]) { const bx = q.x - q.ux * 9 - q.uz * 4.6 * sx, bz = q.z - q.uz * 9 + q.ux * 4.6 * sx; if (fits(ctx, bx, bz, .5, { road: 1.6, noGround: true, gap: .5 })) addLot(ctx, S, { type: 'banner', args: [tint, seed], x: bx, z: bz, ry: ryAlong(-q.ux, -q.uz), rad: .5, noPad: true }); }
+  for (let q6_5 of gates) {
+    let y2_4 = T.heightAt(q6_5.x, q6_5.z);
+    addLot(ctx, S18, { type: "cityGate", args: [seed, tint], x: q6_5.x, z: q6_5.z, y: y2_4, ry: ryAlong(q6_5.ux, q6_5.uz), rad: 3, noPad: true, noReserve: true, cost: COST.cityGate, lampR: 15 });
+    for (let sx_2 of [-1, 1]) ctx.addLot({ x: q6_5.x - q6_5.uz * 6 * sx_2, z: q6_5.z + q6_5.ux * 6 * sx_2, rad: 3.4, type: "wall-block" });
+    for (let sx_3 of [-1, 1]) {
+      let bx2_2 = q6_5.x - q6_5.ux * 9 - q6_5.uz * 4.6 * sx_3, bz_2 = q6_5.z - q6_5.uz * 9 + q6_5.ux * 4.6 * sx_3;
+      fits(ctx, bx2_2, bz_2, 0.5, { road: 1.6, noGround: true, gap: 0.5 }) && addLot(ctx, S18, { type: "banner", args: [tint, seed], x: bx2_2, z: bz_2, ry: ryAlong(-q6_5.ux, -q6_5.uz), rad: 0.5, noPad: true });
+    }
   }
-  // --- streets: rings round the square and lanes out to the wall, all paved; the square too
-  if (S.ago) T.addPave({ x: cx, z: cz, hw: S.ago.hu + 1, hd: S.ago.hv + 1, rot: S.ago.a }); else T.addPave({ x: cx, z: cz, r: S.plazaR + 1.5 });
-  // no lawn inside the walls: trodden earth and courtyard flags everywhere the paving and the houses leave (chunks.js)
-  T.addTownGround({ x: cx, z: cz, R: Rmax + 4, r: (a) => rwA(a) - 2, wall: { ...S.rwK, inset: 2 }, soft: 3 });
-  const inAgo = (x, z, m = 0) => { if (!S.ago) return Math.hypot(x - cx, z - cz) < S.plazaR + m; const [u, v] = S.ago.loc(x, z); return Math.abs(u) < S.ago.hu + m && Math.abs(v) < S.ago.hv + m; };
-  const streets = [];
-  const roadAngs = gates.map((q) => Math.atan2(q.z - cz, q.x - cx)).sort((a, b) => a - b);
-  const kA = (a) => rwA(a) / Rw, kind = S.plan.streets, wob = kind === 'organic' ? (a, r) => 1 + .07 * Math.sin(3 * a + r * .05 + (S.plan.ph || 0)) + .04 * Math.sin(5 * a - r * .03) : () => 1;
-  if (kind === 'grid') {
-    // a Hippodamian grid on the line of the main road, every third street a wide one, cut round the agora
-    const q0 = gates[0], th = S.ago ? S.ago.a : q0 ? Math.atan2(q0.uz, q0.ux) : (S.plan.ph || 0), ux = Math.cos(th), uz = Math.sin(th), sp = Math.max(21, Math.min(S.plan.grid || 21, 22)), K = Math.ceil(Rmax / sp); // two rows of houses back to back per block
-    for (const [ax, az] of [[ux, uz], [-uz, ux]]) for (let k = -K; k <= K; k++) {
-      const ox = cx - az * k * sp, oz = cz + ax * k * sp; let run = [];
-      const flush = () => { if (run.length > 1) streets.push({ pts: run, w: k % 3 === 0 ? 6 : 4.4, grid: Math.abs(k) }); run = []; };
-      for (let d = -Rmax; d <= Rmax; d += 8) {
-        const x = ox + ax * d, z = oz + az * d, rr = Math.hypot(x - cx, z - cz);
-        if (rr < rwAt(x, z) - 7 && !inAgo(x, z, 1)) run.push([x, z]); else flush();
+  S18.ago ? T.addPave({ x: cx, z: cz, hw: S18.ago.hu + 1, hd: S18.ago.hv + 1, rot: S18.ago.a }) : T.addPave({ x: cx, z: cz, r: S18.plazaR + 1.5 }), T.addTownGround({ x: cx, z: cz, R: Rmax + 4, r: (a3_3) => rwA(a3_3) - 2, wall: { ...S18.rwK, inset: 2 }, soft: 3 });
+  let inAgo = (x2_7, z2_7, m2 = 0) => {
+    if (!S18.ago) return Math.hypot(x2_7 - cx, z2_7 - cz) < S18.plazaR + m2;
+    let [u2, v5] = S18.ago.loc(x2_7, z2_7);
+    return Math.abs(u2) < S18.ago.hu + m2 && Math.abs(v5) < S18.ago.hv + m2;
+  }, streets = [], roadAngs = gates.map((q6_6) => Math.atan2(q6_6.z - cz, q6_6.x - cx)).sort((a3_4, b3) => a3_4 - b3), kA = (a3_5) => rwA(a3_5) / Rw, kind2 = S18.plan.streets, wob = kind2 === "organic" ? (a3_6, r7_3) => 1 + 0.07 * Math.sin(3 * a3_6 + r7_3 * 0.05 + (S18.plan.ph || 0)) + 0.04 * Math.sin(5 * a3_6 - r7_3 * 0.03) : () => 1;
+  if (kind2 === "grid") {
+    let q0 = gates[0], th2 = S18.ago ? S18.ago.a : q0 ? Math.atan2(q0.uz, q0.ux) : S18.plan.ph || 0, ux_4 = Math.cos(th2), uz_5 = Math.sin(th2), sp = Math.max(21, Math.min(S18.plan.grid || 21, 22)), K10 = Math.ceil(Rmax / sp);
+    for (let [ax_2, az_2] of [[ux_4, uz_5], [-uz_5, ux_4]]) for (let k3_5 = -K10; k3_5 <= K10; k3_5++) {
+      let ox_2 = cx - az_2 * k3_5 * sp, oz_2 = cz + ax_2 * k3_5 * sp, run = [], flush2 = () => {
+        run.length > 1 && streets.push({ pts: run, w: k3_5 % 3 === 0 ? 6 : 4.4, grid: Math.abs(k3_5) }), run = [];
+      };
+      for (let d2_4 = -Rmax; d2_4 <= Rmax; d2_4 += 8) {
+        let x2_8 = ox_2 + ax_2 * d2_4, z2_8 = oz_2 + az_2 * d2_4;
+        Math.hypot(x2_8 - cx, z2_8 - cz) < rwAt(x2_8, z2_8) - 7 && !inAgo(x2_8, z2_8, 1) ? run.push([x2_8, z2_8]) : flush2();
       }
-      flush();
+      flush2();
     }
   } else {
-    const rings = []; for (let r = S.plazaR + 15; r <= Rw - 11; r += kind === 'organic' ? 21 : 24) rings.push(r);
-    for (const r of rings) {
-      const n = Math.max(12, Math.round(TAU * r / 8)), pts = [];
-      for (let i = 0; i <= n; i++) { const a = i / n * TAU, rr = r * kA(a) * wob(a, r); pts.push([cx + Math.cos(a) * rr, cz + Math.sin(a) * rr]); }
-      streets.push({ pts, w: 5, ring: r });
+    let rings = [];
+    for (let r7_4 = S18.plazaR + 15; r7_4 <= Rw - 11; r7_4 += kind2 === "organic" ? 21 : 24) rings.push(r7_4);
+    for (let r7_5 of rings) {
+      let n3 = Math.max(12, Math.round(TAU * r7_5 / 8)), pts = [];
+      for (let i2_4 = 0; i2_4 <= n3; i2_4++) {
+        let a3_7 = i2_4 / n3 * TAU, rr3 = r7_5 * kA(a3_7) * wob(a3_7, r7_5);
+        pts.push([cx + Math.cos(a3_7) * rr3, cz + Math.sin(a3_7) * rr3]);
+      }
+      streets.push({ pts, w: 5, ring: r7_5 });
     }
-    const lanes = [];
-    if (roadAngs.length) for (let i = 0; i < roadAngs.length; i++) {
-      const a0 = roadAngs[i]; let a1 = roadAngs[(i + 1) % roadAngs.length]; while (a1 <= a0) a1 += TAU;
-      const k = Math.floor((a1 - a0) / 1.0); for (let j = 1; j <= k; j++) lanes.push(a0 + (a1 - a0) * j / (k + 1));
-    } else for (let j = 0; j < 5; j++) lanes.push(j / 5 * TAU + .3);
-    for (const a of lanes) {
-      const pts = []; for (let d = S.plazaR + 1; d <= rwA(a) - 5; d += 8) { const b = kind === 'organic' ? a + .22 * Math.sin(d / 17 + a * 3) : a; pts.push([cx + Math.cos(b) * d, cz + Math.sin(b) * d]); }
-      streets.push({ pts, w: 4.4, lane: true });
+    let lanes = [];
+    if (roadAngs.length) for (let i2_5 = 0; i2_5 < roadAngs.length; i2_5++) {
+      let a0 = roadAngs[i2_5], a1 = roadAngs[(i2_5 + 1) % roadAngs.length];
+      for (; a1 <= a0; ) a1 += TAU;
+      let k3_6 = Math.floor((a1 - a0) / 1);
+      for (let j2 = 1; j2 <= k3_6; j2++) lanes.push(a0 + (a1 - a0) * j2 / (k3_6 + 1));
     }
-  }
-  // the lane along the inside of the wall
-  { const n = Math.round(TAU * (Rw - 6.5) / 8), pts = []; for (let i = 0; i <= n; i++) { const a = i / n * TAU, r = rwA(a) - 6.5; pts.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } streets.push({ pts, w: 4, wallLane: true }); }
-  // the way down to the harbour through the sea gate
-  // (Elaia: only from the ring street inside the wall, so it keeps clear of V's house and its lane, story.js layout)
-  if (S.seaGate) { const q = S.seaGate, pts = []; for (let d = S.home ? rwA(q.ang) - 26 : S.plazaR; d <= Math.hypot(q.x - cx, q.z - cz) + 14; d += 8) pts.push([cx + q.ux * d, cz + q.uz * d]); streets.push({ pts, w: 5.5, road: true, sea: true }); }
-  // the main roads through town
-  for (const road of T.roads) {
-    const P = road.pts; let run = null;
-    for (let i = 0; i < P.length; i++) {
-      const inside = Math.hypot(P[i][0] - cx, P[i][1] - cz) < rwAt(P[i][0], P[i][1]) + 6;
-      if (inside) { (run ||= []).push(P[i]); } else if (run) { if (run.length > 1) streets.push({ pts: run, w: 6.5, road: true, src: road }); run = null; }
-    }
-    if (run && run.length > 1) streets.push({ pts: run, w: 6.5, road: true, src: road });
-  }
-  const segOK = (x, z, w) => dryAt(x, z) != null && !ctx.claimed(x, z, 1) && !kept(x, z, w / 2) && !ctx.hitsLot(x, z, w / 2 - .5, 0);
-  for (const st of streets) {
-    st.segs = []; st.ok = [];
-    for (let i = 0; i < st.pts.length - 1; i++) {
-      const [ax, az] = st.pts[i], [bx, bz] = st.pts[i + 1];
-      const ok = st.road || (segOK(ax, az, st.w) && segOK(bx, bz, st.w) && segOK((ax + bx) / 2, (az + bz) / 2, st.w));
-      st.ok.push(ok);
-      if (!ok) continue;
-      T.addPave({ ax, az, bx, bz, w: st.w });
-      st.segs.push([ax, az, bx, bz]);
+    else for (let j2_2 = 0; j2_2 < 5; j2_2++) lanes.push(j2_2 / 5 * TAU + 0.3);
+    for (let a3_8 of lanes) {
+      let pts_2 = [];
+      for (let d2_5 = S18.plazaR + 1; d2_5 <= rwA(a3_8) - 5; d2_5 += 8) {
+        let b3_2 = kind2 === "organic" ? a3_8 + 0.22 * Math.sin(d2_5 / 17 + a3_8 * 3) : a3_8;
+        pts_2.push([cx + Math.cos(b3_2) * d2_5, cz + Math.sin(b3_2) * d2_5]);
+      }
+      streets.push({ pts: pts_2, w: 4.4, lane: true });
     }
   }
-  if (canal) canal.paveSegs.forEach((q) => T.addPave(q));
-  // the canal's bridges before the houses (Roy 28.10: streets ran to the canal's edge and stopped, a house could stand
-  // where the street went on), so the rows keep off the bridges and the paving that leads onto them
-  if (canal) planCanalWorks(ctx, S, canal, streets, R);
-  // --- houses: rows of attached town houses (insulae, citykit.js) with their fronts on the paving, the inner rings first,
-  // then the roads, the grid and the lanes; then the blocks between the streets packed with more rows, back to back.
-  // A detailed town house (props.js) takes a single plot now and then. The rows are cheap, so the cap is by area.
-  const cap = S.home ? 170 : Math.round(Math.max(90, Math.min(420, Rw * Rw * .042)));
-  let nh = 0;
-  const IW = CK.INSULA_W, ID = 7.0, sqR = S.ago ? Math.hypot(S.ago.hu, S.ago.hv) : S.plazaR;
-  const kinds = (d) => { const r = R(); return d < S.plazaR + 26 && r < .35 ? 3 : r < .3 ? 0 : r < .52 ? 1 : r < .7 ? 2 : r < .85 ? 4 : 0; };
-  const order = [...streets.filter((q) => q.ring).sort((a, b) => a.ring - b.ring), ...streets.filter((q) => q.road), ...streets.filter((q) => q.grid != null).sort((a, b) => a.grid - b.grid), ...streets.filter((q) => q.lane), ...streets.filter((q) => q.wallLane)];
-  // a few small squares among the houses: a fountain, a wayside shrine or a plane tree, with planters round it
-  for (let k = 0, t = 0, sqs = []; sqs.length < (S.big === 3 ? 5 : Rw > 80 ? 3 : 1) && t < 80; t++) {
-    const st = order[Math.floor(R() * order.length)]; if (!st || !st.segs.length) continue;
-    const [ax, az, bx, bz] = st.segs[Math.floor(R() * st.segs.length)], x = (ax + bx) / 2, z = (az + bz) / 2, rr = Math.hypot(x - cx, z - cz);
-    if (rr < sqR + 16 || rr > rwAt(x, z) - 16 || sqs.some((q) => Math.hypot(q[0] - x, q[1] - z) < 42) || kept(x, z, 8) || ctx.claimed(x, z, 8) || ctx.hitsLot(x, z, 6.5, 0) || T.roadAt(x, z) < 9 || !groundOK(x, z, 6, 1.8)) continue;
-    sqs.push([x, z]); T.addPave({ x, z, r: 7 });
-    const kind = k++ % 3;
-    if (kind === 0) addLot(ctx, S, { type: 'fountain', args: [seed], x, z, ry: R() * TAU, rad: 2.8, noPad: true });
-    else if (kind === 1) addLot(ctx, S, { type: 'shrine', args: [1 + Math.floor(R() * 3)], x, z, ry: R() * TAU, rad: 2, noPad: true });
-    else { S.trees.push({ k: 'oak', x, z, s: 1.25 }); ctx.addLot({ x, z, rad: 1.6, type: 'tree' }); }
-    for (let i = 0; i < 3; i++) { const a = R() * TAU, px = x + Math.cos(a) * 5.2, pz = z + Math.sin(a) * 5.2; if (fits(ctx, px, pz, .8, { noGround: true, road: 2, gap: .4 })) addLot(ctx, S, { type: 'planter', args: [1 + Math.floor(R() * 6)], x: px, z: pz, ry: R() * TAU, rad: .8, noPad: true }); }
-    S.crowd.idle.push({ x: x + 3.4, z, ry: -HP }, { x: x - 3, z: z + 1, ry: HP });
-  }
-  // one house plot: centre (x, z), the row along (ux, uz), the front toward (fx, fz); off the paving, inside the walls,
-  // clear of everything placed and on gentle ground
-  const SMP = [[0, 0], [-2.2, -3.3], [2.2, -3.3], [-2.2, 3.3], [2.2, 3.3], [0, 3.4], [0, -3.4]];
-  const plotOK = (x, z, ux, uz, fx, fz) => {
-    for (const [a, b] of SMP) {
-      const px = x + ux * a + fx * b, pz = z + uz * a + fz * b;
-      if (Math.hypot(px - cx, pz - cz) > rwAt(px, pz) - 6.8 || T.paveAt(px, pz) > -.15 || kept(px, pz, .5) || ctx.claimed(px, pz, 1) || ctx.hitsLot(px, pz, .6, .05) || T.roadAt(px, pz) < 3.4) return false;
+  {
+    let n3_2 = Math.round(TAU * (Rw - 6.5) / 8), pts_3 = [];
+    for (let i2_6 = 0; i2_6 <= n3_2; i2_6++) {
+      let a3_9 = i2_6 / n3_2 * TAU, r7_6 = rwA(a3_9) - 6.5;
+      pts_3.push([cx + Math.cos(a3_9) * r7_6, cz + Math.sin(a3_9) * r7_6]);
     }
-    return groundOK(x, z, 3.4, 1.6);
+    streets.push({ pts: pts_3, w: 4, wallLane: true });
+  }
+  if (S18.seaGate) {
+    let q6_7 = S18.seaGate, pts_4 = [];
+    for (let d2_6 = S18.home ? rwA(q6_7.ang) - 26 : S18.plazaR; d2_6 <= Math.hypot(q6_7.x - cx, q6_7.z - cz) + 14; d2_6 += 8) pts_4.push([cx + q6_7.ux * d2_6, cz + q6_7.uz * d2_6]);
+    streets.push({ pts: pts_4, w: 5.5, road: true, sea: true });
+  }
+  for (let road_2 of T.roads) {
+    let P18_2 = road_2.pts, run_2 = null;
+    for (let i2_7 = 0; i2_7 < P18_2.length; i2_7++) Math.hypot(P18_2[i2_7][0] - cx, P18_2[i2_7][1] - cz) < rwAt(P18_2[i2_7][0], P18_2[i2_7][1]) + 6 ? (run_2 ||= []).push(P18_2[i2_7]) : run_2 && (run_2.length > 1 && streets.push({ pts: run_2, w: 6.5, road: true, src: road_2 }), run_2 = null);
+    run_2 && run_2.length > 1 && streets.push({ pts: run_2, w: 6.5, road: true, src: road_2 });
+  }
+  let segOK = (x2_9, z2_9, w2) => dryAt(x2_9, z2_9) != null && !ctx.claimed(x2_9, z2_9, 1) && !kept(x2_9, z2_9, w2 / 2) && !ctx.hitsLot(x2_9, z2_9, w2 / 2 - 0.5, 0);
+  for (let st6 of streets) {
+    st6.segs = [], st6.ok = [];
+    for (let i2_8 = 0; i2_8 < st6.pts.length - 1; i2_8++) {
+      let [ax_3, az_3] = st6.pts[i2_8], [bx2_3, bz_3] = st6.pts[i2_8 + 1], ok_2 = st6.road || segOK(ax_3, az_3, st6.w) && segOK(bx2_3, bz_3, st6.w) && segOK((ax_3 + bx2_3) / 2, (az_3 + bz_3) / 2, st6.w);
+      st6.ok.push(ok_2), ok_2 && (T.addPave({ ax: ax_3, az: az_3, bx: bx2_3, bz: bz_3, w: st6.w }), st6.segs.push([ax_3, az_3, bx2_3, bz_3]));
+    }
+  }
+  canal && canal.paveSegs.forEach((q6_8) => T.addPave(q6_8)), canal && planCanalWorks(ctx, S18, canal, streets, R10);
+  let cap6 = S18.home ? 170 : Math.round(Math.max(90, Math.min(420, Rw * Rw * 0.042))), nh2 = 0, IW = CK.INSULA_W, ID = 7, sqR = S18.ago ? Math.hypot(S18.ago.hu, S18.ago.hv) : S18.plazaR, kinds = (d2_7) => {
+    let r7_7 = R10();
+    return d2_7 < S18.plazaR + 26 && r7_7 < 0.35 ? 3 : r7_7 < 0.3 ? 0 : r7_7 < 0.52 ? 1 : r7_7 < 0.7 ? 2 : r7_7 < 0.85 ? 4 : 0;
+  }, order = [...streets.filter((q6_9) => q6_9.ring).sort((a3_10, b3_3) => a3_10.ring - b3_3.ring), ...streets.filter((q6_10) => q6_10.road), ...streets.filter((q6_11) => q6_11.grid != null).sort((a3_11, b3_4) => a3_11.grid - b3_4.grid), ...streets.filter((q6_12) => q6_12.lane), ...streets.filter((q6_13) => q6_13.wallLane)];
+  for (let k3_7 = 0, t6_2 = 0, sqs = []; sqs.length < (S18.big === 3 ? 5 : Rw > 80 ? 3 : 1) && t6_2 < 80; t6_2++) {
+    let st6_2 = order[Math.floor(R10() * order.length)];
+    if (!st6_2 || !st6_2.segs.length) continue;
+    let [ax_4, az_4, bx2_4, bz_4] = st6_2.segs[Math.floor(R10() * st6_2.segs.length)], x2_10 = (ax_4 + bx2_4) / 2, z2_10 = (az_4 + bz_4) / 2, rr3_2 = Math.hypot(x2_10 - cx, z2_10 - cz);
+    if (rr3_2 < sqR + 16 || rr3_2 > rwAt(x2_10, z2_10) - 16 || sqs.some((q6_14) => Math.hypot(q6_14[0] - x2_10, q6_14[1] - z2_10) < 42) || kept(x2_10, z2_10, 8) || ctx.claimed(x2_10, z2_10, 8) || ctx.hitsLot(x2_10, z2_10, 6.5, 0) || T.roadAt(x2_10, z2_10) < 9 || !groundOK(x2_10, z2_10, 6, 1.8)) continue;
+    sqs.push([x2_10, z2_10]), T.addPave({ x: x2_10, z: z2_10, r: 7 });
+    let kind3 = k3_7++ % 3;
+    kind3 === 0 ? addLot(ctx, S18, { type: "fountain", args: [seed], x: x2_10, z: z2_10, ry: R10() * TAU, rad: 2.8, noPad: true }) : kind3 === 1 ? addLot(ctx, S18, { type: "shrine", args: [1 + Math.floor(R10() * 3)], x: x2_10, z: z2_10, ry: R10() * TAU, rad: 2, noPad: true }) : (S18.trees.push({ k: "oak", x: x2_10, z: z2_10, s: 1.25 }), ctx.addLot({ x: x2_10, z: z2_10, rad: 1.6, type: "tree" }));
+    for (let i2_9 = 0; i2_9 < 3; i2_9++) {
+      let a3_12 = R10() * TAU, px12 = x2_10 + Math.cos(a3_12) * 5.2, pz = z2_10 + Math.sin(a3_12) * 5.2;
+      fits(ctx, px12, pz, 0.8, { noGround: true, road: 2, gap: 0.4 }) && addLot(ctx, S18, { type: "planter", args: [1 + Math.floor(R10() * 6)], x: px12, z: pz, ry: R10() * TAU, rad: 0.8, noPad: true });
+    }
+    S18.crowd.idle.push({ x: x2_10 + 3.4, z: z2_10, ry: -HP }, { x: x2_10 - 3, z: z2_10 + 1, ry: HP });
+  }
+  let SMP = [[0, 0], [-2.2, -3.3], [2.2, -3.3], [-2.2, 3.3], [2.2, 3.3], [0, 3.4], [0, -3.4]], plotOK = (x2_11, z2_11, ux_5, uz_6, fx4, fz) => {
+    for (let [a3_13, b3_5] of SMP) {
+      let px12_2 = x2_11 + ux_5 * a3_13 + fx4 * b3_5, pz_2 = z2_11 + uz_6 * a3_13 + fz * b3_5;
+      if (Math.hypot(px12_2 - cx, pz_2 - cz) > rwAt(px12_2, pz_2) - 6.8 || T.paveAt(px12_2, pz_2) > -0.15 || kept(px12_2, pz_2, 0.5) || ctx.claimed(px12_2, pz_2, 1) || ctx.hitsLot(px12_2, pz_2, 0.6, 0.05) || T.roadAt(px12_2, pz_2) < 3.4) return false;
+    }
+    return groundOK(x2_11, z2_11, 3.4, 1.6);
+  }, placeRow = (x0, z0, ux_6, uz_7, fx4_2, fz_2, kmax) => {
+    let k3_8 = 0;
+    for (; k3_8 < kmax && nh2 + k3_8 < cap6 && plotOK(x0 + ux_6 * IW * k3_8, z0 + uz_7 * IW * k3_8, ux_6, uz_7, fx4_2, fz_2); ) k3_8++;
+    if (!k3_8) return 0;
+    let mx_2 = x0 + ux_6 * IW * (k3_8 - 1) / 2, mz_2 = z0 + uz_7 * IW * (k3_8 - 1) / 2, ry = Math.atan2(fx4_2, fz_2), y2_5 = T.heightAt(mx_2, mz_2), rr3_3 = Math.hypot(mx_2 - cx, mz_2 - cz);
+    for (let j2_3 = 0; j2_3 < k3_8; j2_3++) {
+      let hx = x0 + ux_6 * IW * j2_3, hz = z0 + uz_7 * IW * j2_3;
+      T.addFlat(hx, hz, 3.4, 3, y2_5);
+      for (let sb of [1, -1]) ctx.addLot({ x: hx + fx4_2 * 1.5 * sb, z: hz + fz_2 * 1.5 * sb, rad: 2.5, type: "insula-block" });
+      S18.spots.doors.push({ x: hx + fx4_2 * (ID / 2 + 1.1), z: hz + fz_2 * (ID / 2 + 1.1), ry: ry + Math.PI });
+    }
+    return k3_8 === 1 && R10() < 0.4 ? S18.lots.push({ type: "townhouse", args: [kinds(rr3_3), 1 + Math.floor(R10() * 9), tint], x: mx_2, z: mz_2, y: y2_5, ry, rad: 3.6, cost: COST.townhouse }) : S18.lots.push({ type: "insula", args: [k3_8, 1 + Math.floor(R10() * 6), ID], x: mx_2, z: mz_2, y: y2_5, ry, rad: ID / 2, cost: CK.KIT_COST.insula * (0.5 + k3_8 * 0.25) }), ctx.g.world.chunks.reserve(mx_2, mz_2, k3_8 * IW / 2 + 1), nh2 += k3_8, k3_8;
   };
-  // a row of up to kmax plots from the first plot's centre on along (ux, uz): returns how many houses it holds
-  const placeRow = (x0, z0, ux, uz, fx, fz, kmax) => {
-    let k = 0; while (k < kmax && nh + k < cap && plotOK(x0 + ux * IW * k, z0 + uz * IW * k, ux, uz, fx, fz)) k++;
-    if (!k) return 0;
-    const mx = x0 + ux * IW * (k - 1) / 2, mz = z0 + uz * IW * (k - 1) / 2, ry = Math.atan2(fx, fz), y = T.heightAt(mx, mz), rr = Math.hypot(mx - cx, mz - cz);
-    for (let j = 0; j < k; j++) {
-      const hx = x0 + ux * IW * j, hz = z0 + uz * IW * j;
-      T.addFlat(hx, hz, 3.4, 3, y);
-      for (const sb of [1, -1]) ctx.addLot({ x: hx + fx * 1.5 * sb, z: hz + fz * 1.5 * sb, rad: 2.5, type: 'insula-block' });
-      S.spots.doors.push({ x: hx + fx * (ID / 2 + 1.1), z: hz + fz * (ID / 2 + 1.1), ry: ry + Math.PI });
-    }
-    if (k === 1 && R() < .4) S.lots.push({ type: 'townhouse', args: [kinds(rr), 1 + Math.floor(R() * 9), tint], x: mx, z: mz, y, ry, rad: 3.6, cost: COST.townhouse });
-    else S.lots.push({ type: 'insula', args: [k, 1 + Math.floor(R() * 6), ID], x: mx, z: mz, y, ry, rad: ID / 2, cost: CK.KIT_COST.insula * (.5 + k * .25) });
-    ctx.g.world.chunks.reserve(mx, mz, k * IW / 2 + 1);
-    nh += k; return k;
-  };
-  // the street fronts, both sides of every street, a lane between rows now and then
-  for (const st of order) for (const side of [1, -1]) {
-    if (nh >= cap) break;
-    const P = st.pts, off = st.w / 2 + .2 + ID / 2;
-    for (let i = 0, acc = 0, next = .5 + R() * 2; i < P.length - 1;) {
-      const [ax, az] = P[i], [bx, bz] = P[i + 1], L = Math.hypot(bx - ax, bz - az) || 1;
-      if (next >= acc + L) { acc += L; i++; continue; }
-      if (!st.ok[i]) { next = acc + L + .5; continue; }
-      const ux = (bx - ax) / L, uz = (bz - az) / L, d = next - acc, nx = -uz * side, nz = ux * side;
-      const x0 = ax + ux * (d + IW / 2) + nx * off, z0 = az + uz * (d + IW / 2) + nz * off;
-      const k = placeRow(x0, z0, ux, uz, -nx, -nz, 2 + Math.floor(R() * 3));
-      next += k ? k * IW + (R() < .2 ? 1.8 : .15) : 2.4;
+  for (let st6_3 of order) for (let side of [1, -1]) {
+    if (nh2 >= cap6) break;
+    let P18_3 = st6_3.pts, off10 = st6_3.w / 2 + 0.2 + ID / 2;
+    for (let i2_10 = 0, acc = 0, next = 0.5 + R10() * 2; i2_10 < P18_3.length - 1; ) {
+      let [ax_5, az_5] = P18_3[i2_10], [bx2_5, bz_5] = P18_3[i2_10 + 1], L66_3 = Math.hypot(bx2_5 - ax_5, bz_5 - az_5) || 1;
+      if (next >= acc + L66_3) {
+        acc += L66_3, i2_10++;
+        continue;
+      }
+      if (!st6_3.ok[i2_10]) {
+        next = acc + L66_3 + 0.5;
+        continue;
+      }
+      let ux_7 = (bx2_5 - ax_5) / L66_3, uz_8 = (bz_5 - az_5) / L66_3, d2_8 = next - acc, nx = -uz_8 * side, nz2 = ux_7 * side, x0_2 = ax_5 + ux_7 * (d2_8 + IW / 2) + nx * off10, z0_2 = az_5 + uz_8 * (d2_8 + IW / 2) + nz2 * off10, k3_9 = placeRow(x0_2, z0_2, ux_7, uz_8, -nx, -nz2, 2 + Math.floor(R10() * 3));
+      next += k3_9 ? k3_9 * IW + (R10() < 0.2 ? 1.8 : 0.15) : 2.4;
     }
   }
-  // the blocks between the streets: rows back to back, nearest the paving first, each facing its nearest street
-  const H0 = nh, cand = [];
+  let H0 = nh2, cand2 = [];
   for (let gx = cx - Rmax; gx < cx + Rmax; gx += 2.8) for (let gz = cz - Rmax; gz < cz + Rmax; gz += 2.8) {
-    const rr = Math.hypot(gx - cx, gz - cz); if (rr > rwAt(gx, gz) - 9 || inAgo(gx, gz, 3)) continue; // houses front the agora too
-    const pd = T.paveAt(gx, gz); if (pd > -3.6) continue; // (-99: no paving anywhere near; those go last)
-    cand.push([gx, gz, pd]);
+    if (Math.hypot(gx - cx, gz - cz) > rwAt(gx, gz) - 9 || inAgo(gx, gz, 3)) continue;
+    let pd3 = T.paveAt(gx, gz);
+    pd3 > -3.6 || cand2.push([gx, gz, pd3]);
   }
-  cand.sort((a, b) => b[2] - a[2]);
-  for (const [x, z] of cand) {
-    if (nh >= cap) break;
-    if (ctx.hitsLot(x, z, 2.4, 0)) continue;
-    const e = 2.5, gxp = T.paveAt(x + e, z) - T.paveAt(x - e, z), gzp = T.paveAt(x, z + e) - T.paveAt(x, z - e), gl = Math.hypot(gxp, gzp);
-    let fx, fz; if (gl > .05) { fx = gxp / gl; fz = gzp / gl; } else { const d = Math.hypot(cx - x, cz - z) || 1; fx = (cx - x) / d; fz = (cz - z) / d; }
-    placeRow(x, z, -fz, fx, fx, fz, 3) || placeRow(x, z, fz, -fx, fx, fz, 2) || placeRow(x, z, fz, -fx, -fx, -fz, 2); // back to back, facing the courtyard
+  cand2.sort((a3_14, b3_6) => b3_6[2] - a3_14[2]);
+  for (let [x2_12, z2_12] of cand2) {
+    if (nh2 >= cap6) break;
+    if (ctx.hitsLot(x2_12, z2_12, 2.4, 0)) continue;
+    let e2 = 2.5, gxp = T.paveAt(x2_12 + e2, z2_12) - T.paveAt(x2_12 - e2, z2_12), gzp = T.paveAt(x2_12, z2_12 + e2) - T.paveAt(x2_12, z2_12 - e2), gl3 = Math.hypot(gxp, gzp), fx4_3, fz_3;
+    if (gl3 > 0.05) fx4_3 = gxp / gl3, fz_3 = gzp / gl3;
+    else {
+      let d2_9 = Math.hypot(cx - x2_12, cz - z2_12) || 1;
+      fx4_3 = (cx - x2_12) / d2_9, fz_3 = (cz - z2_12) / d2_9;
+    }
+    placeRow(x2_12, z2_12, -fz_3, fx4_3, fx4_3, fz_3, 3) || placeRow(x2_12, z2_12, fz_3, -fx4_3, fx4_3, fz_3, 2) || placeRow(x2_12, z2_12, fz_3, -fx4_3, -fx4_3, -fz_3, 2);
   }
-  S.houseFill = nh - H0;
-  // --- what is left between the houses: yards of trodden earth with a tree, a planter or a kitchen garden in them
-  for (let gx = cx - Rmax, nG = 0; gx < cx + Rmax; gx += 5) for (let gz = cz - Rmax; gz < cz + Rmax; gz += 5) {
-    const x = Math.round((gx + (R() - .5) * 2) / 2) * 2, z = Math.round((gz + (R() - .5) * 2) / 2) * 2, rr = Math.hypot(x - cx, z - cz);
-    if (rr > rwAt(x, z) - 8 || inAgo(x, z, 3) || T.paveAt(x, z) > -1.4 || kept(x, z, 2) || ctx.claimed(x, z, 2) || ctx.hitsLot(x, z, 1.3, .3) || T.roadAt(x, z) < 4 || dryAt(x, z) == null) continue;
-    const r = R();
-    if (r < .3 && nG < (S.big === 3 ? 12 : 6) && !ctx.hitsLot(x, z, 4.6, .1) && T.paveAt(x, z) < -4.5 && groundOK(x, z, 4, 1.2)) {
-      T.addField({ x, z, hw: 3, hd: 4, rot: 0, kind: 'garden', row: 2 }); ctx.addLot({ x, z, rad: 4.2, type: 'garden' }); nG++;
-      for (const [u, v] of [[-3.6, -4.4], [3.6, 4.4]]) S.trees.push({ k: R() < .5 ? 'fruit' : 'bush', x: x + u, z: z + v, s: .7, noCol: true });
-    } else if (r < .62) { S.trees.push({ k: R() < .45 ? 'olive' : R() < .6 ? 'cypress' : 'fruit', x, z, s: .8 + R() * .3 }); ctx.addLot({ x, z, rad: 1.4, type: 'tree' }); }
-    else if (r < .8) addLot(ctx, S, { type: 'planter', args: [1 + Math.floor(R() * 6)], x, z, ry: R() * TAU, rad: .8, noPad: true });
+  S18.houseFill = nh2 - H0;
+  for (let gx_2 = cx - Rmax, nG = 0; gx_2 < cx + Rmax; gx_2 += 5) for (let gz_2 = cz - Rmax; gz_2 < cz + Rmax; gz_2 += 5) {
+    let x2_13 = Math.round((gx_2 + (R10() - 0.5) * 2) / 2) * 2, z2_13 = Math.round((gz_2 + (R10() - 0.5) * 2) / 2) * 2;
+    if (Math.hypot(x2_13 - cx, z2_13 - cz) > rwAt(x2_13, z2_13) - 8 || inAgo(x2_13, z2_13, 3) || T.paveAt(x2_13, z2_13) > -1.4 || kept(x2_13, z2_13, 2) || ctx.claimed(x2_13, z2_13, 2) || ctx.hitsLot(x2_13, z2_13, 1.3, 0.3) || T.roadAt(x2_13, z2_13) < 4 || dryAt(x2_13, z2_13) == null) continue;
+    let r7_8 = R10();
+    if (r7_8 < 0.3 && nG < (S18.big === 3 ? 12 : 6) && !ctx.hitsLot(x2_13, z2_13, 4.6, 0.1) && T.paveAt(x2_13, z2_13) < -4.5 && groundOK(x2_13, z2_13, 4, 1.2)) {
+      T.addField({ x: x2_13, z: z2_13, hw: 3, hd: 4, rot: 0, kind: "garden", row: 2 }), ctx.addLot({ x: x2_13, z: z2_13, rad: 4.2, type: "garden" }), nG++;
+      for (let [u2_2, v5_2] of [[-3.6, -4.4], [3.6, 4.4]]) S18.trees.push({ k: R10() < 0.5 ? "fruit" : "bush", x: x2_13 + u2_2, z: z2_13 + v5_2, s: 0.7, noCol: true });
+    } else r7_8 < 0.62 ? (S18.trees.push({ k: R10() < 0.45 ? "olive" : R10() < 0.6 ? "cypress" : "fruit", x: x2_13, z: z2_13, s: 0.8 + R10() * 0.3 }), ctx.addLot({ x: x2_13, z: z2_13, rad: 1.4, type: "tree" })) : r7_8 < 0.8 && addLot(ctx, S18, { type: "planter", args: [1 + Math.floor(R10() * 6)], x: x2_13, z: z2_13, ry: R10() * TAU, rad: 0.8, noPad: true });
   }
-  // --- lamps on the rings, a fountain on the square, banners round it
-  for (const st of streets) if (st.ring || st.wallLane || st.grid != null) st.segs.forEach((q, i) => {
-    if (i % (st.wallLane ? 6 : st.grid != null ? 5 : 4)) return;
-    const [ax, az, bx, bz] = q, L = Math.hypot(bx - ax, bz - az), x = ax - (bz - az) / L * (st.w / 2 - .8), z = az + (bx - ax) / L * (st.w / 2 - .8); // on the kerb, the house fronts follow it
-    if (fits(ctx, x, z, .3, { road: 1.5, noGround: true, gap: .1 })) addLot(ctx, S, { type: 'lampPost', args: [S.big === 3 ? 1 : 0], x, z, ry: R() * TAU, rad: .7, noPad: true, lampR: 14 });
+  for (let st6_4 of streets) (st6_4.ring || st6_4.wallLane || st6_4.grid != null) && st6_4.segs.forEach((q6_15, i2_11) => {
+    if (i2_11 % (st6_4.wallLane ? 6 : st6_4.grid != null ? 5 : 4)) return;
+    let [ax_6, az_6, bx2_6, bz_6] = q6_15, L66_4 = Math.hypot(bx2_6 - ax_6, bz_6 - az_6), x2_14 = ax_6 - (bz_6 - az_6) / L66_4 * (st6_4.w / 2 - 0.8), z2_14 = az_6 + (bx2_6 - ax_6) / L66_4 * (st6_4.w / 2 - 0.8);
+    fits(ctx, x2_14, z2_14, 0.3, { road: 1.5, noGround: true, gap: 0.1 }) && addLot(ctx, S18, { type: "lampPost", args: [S18.big === 3 ? 1 : 0], x: x2_14, z: z2_14, ry: R10() * TAU, rad: 0.7, noPad: true, lampR: 14 });
   });
-  if (!S.fountain) put(ctx, S, 'fountain', [seed], 2.8, 4.5, S.plazaR - 3.5, { noPad: true, noGround: true, road: 2.6, gap: 1 });
-  for (let i = 0; i < 4; i++) put(ctx, S, 'banner', [tint, seed], .5, S.plazaR + .3, S.plazaR + 1.6, { noPad: true, noGround: true, road: 2, gap: 2, away: true });
-  S.streets = streets;
-  endWays(S, streets, toGate);
-  // --- an avenue: the main road from its gate to the agora lined with cypresses and herms
-  if (S.plan.avenue) {
-    const RA = PR.rng(hashStr(p.id) + 61);
-    for (const st of streets) if (st.road && !st.sea) st.segs.forEach((q, i) => {
-      const [ax, az, bx, bz] = q, L = Math.hypot(bx - ax, bz - az); if (L < 2) return;
-      for (const side of [1, -1]) for (let d = 1; d < L; d += 7) {
-        const x = ax + (bx - ax) * d / L - (bz - az) / L * (st.w / 2 + 1.6) * side, z = az + (bz - az) * d / L + (bx - ax) / L * (st.w / 2 + 1.6) * side;
-        if (Math.hypot(x - cx, z - cz) < S.plazaR + 3 || !fits(ctx, x, z, .9, { road: 1.2, noGround: true, gap: .3 })) continue;
-        const ry = Math.atan2((bz - az) * side, -(bx - ax) * side), k = (i + Math.round(d / 7)) % 6;
-        if (k === 0 && PR.PROPS.statueBase && fits(ctx, x, z, 1.3, { road: 1.2, noGround: true, gap: .3 })) addLot(ctx, S, { type: 'statueBase', args: [Math.floor(RA() * 4), 1 + Math.floor(RA() * 9)], x, z, ry, rad: 1.2, noPad: true });
-        else if (k === 3) addLot(ctx, S, { type: 'herm', args: [1 + Math.floor(RA() * 9)], x, z, ry, rad: .7, noPad: true });
-        else { S.trees.push({ k: 'cypress', x, z, s: .9 + RA() * .3 }); ctx.addLot({ x, z, rad: .8, type: 'tree' }); }
+  S18.fountain || put(ctx, S18, "fountain", [seed], 2.8, 4.5, S18.plazaR - 3.5, { noPad: true, noGround: true, road: 2.6, gap: 1 });
+  for (let i2_12 = 0; i2_12 < 4; i2_12++) put(ctx, S18, "banner", [tint, seed], 0.5, S18.plazaR + 0.3, S18.plazaR + 1.6, { noPad: true, noGround: true, road: 2, gap: 2, away: true });
+  if (S18.streets = streets, endWays(S18, streets, toGate), S18.plan.avenue) {
+    let RA = PR.rng(hashStr(p2.id) + 61);
+    for (let st6_5 of streets) st6_5.road && !st6_5.sea && st6_5.segs.forEach((q6_16, i2_13) => {
+      let [ax_7, az_7, bx2_7, bz_7] = q6_16, L66_5 = Math.hypot(bx2_7 - ax_7, bz_7 - az_7);
+      if (!(L66_5 < 2)) for (let side_2 of [1, -1]) for (let d2_10 = 1; d2_10 < L66_5; d2_10 += 7) {
+        let x2_15 = ax_7 + (bx2_7 - ax_7) * d2_10 / L66_5 - (bz_7 - az_7) / L66_5 * (st6_5.w / 2 + 1.6) * side_2, z2_15 = az_7 + (bz_7 - az_7) * d2_10 / L66_5 + (bx2_7 - ax_7) / L66_5 * (st6_5.w / 2 + 1.6) * side_2;
+        if (Math.hypot(x2_15 - cx, z2_15 - cz) < S18.plazaR + 3 || !fits(ctx, x2_15, z2_15, 0.9, { road: 1.2, noGround: true, gap: 0.3 })) continue;
+        let ry_2 = Math.atan2((bz_7 - az_7) * side_2, -(bx2_7 - ax_7) * side_2), k3_10 = (i2_13 + Math.round(d2_10 / 7)) % 6;
+        k3_10 === 0 && PR.PROPS.statueBase && fits(ctx, x2_15, z2_15, 1.3, { road: 1.2, noGround: true, gap: 0.3 }) ? addLot(ctx, S18, { type: "statueBase", args: [Math.floor(RA() * 4), 1 + Math.floor(RA() * 9)], x: x2_15, z: z2_15, ry: ry_2, rad: 1.2, noPad: true }) : k3_10 === 3 ? addLot(ctx, S18, { type: "herm", args: [1 + Math.floor(RA() * 9)], x: x2_15, z: z2_15, ry: ry_2, rad: 0.7, noPad: true }) : (S18.trees.push({ k: "cypress", x: x2_15, z: z2_15, s: 0.9 + RA() * 0.3 }), ctx.addLot({ x: x2_15, z: z2_15, rad: 0.8, type: "tree" }));
       }
     });
   }
+  for (let n_N of S18.waterGates || []) for (let n_V of [-1, 1]) for (let n_$ = -PR.WATER_GATE.D; n_$ <= PR.WATER_GATE.D; n_$ += 2) ctx.addLot({ x: n_N.x + n_N.ox * n_$ + n_N.lx * n_V * (PR.WATER_GATE.hw - 0.4), z: n_N.z + n_N.oz * n_$ + n_N.lz * n_V * (PR.WATER_GATE.hw - 0.4), rad: 1.4, type: "wall-block" });
 }
 // Roy 11.11 (stuck96: "every place in cities where she gets stuck"): two ways in town led into a wall. Korinthos' NW road
 // crosses the wall 25 m from the gate it shares (gates within 30 m are one), so it ran on into the curtain wall and a tower;
@@ -1598,120 +1642,180 @@ function canalCross(c, ax, az, bx, bz) {
   for (let i = 0; i < c.pts.length - 1; i++) { const r = segX(ax, az, bx, bz, c.pts[i][0], c.pts[i][1], c.pts[i + 1][0], c.pts[i + 1][1]); if (r) return r[0]; }
   return null;
 }
-function planCanal(ctx, S, R, kept) {
-  const p = S.p, cx = S.cx, cz = S.cz, Rw = S.Rw, w = 6;
-  let best = null;
-  // Roy 28.10: a canal that left town through a gatehouse's side (Larisa, Thebai) put the road out of the gate into the
-  // water, and opened the wall beside it. A line passing within 17 m of a gate (its 8 m half width, the canal's, a bank)
-  // is the last choice, though one is still taken when every line does
-  const nearGate = (x, z) => (S.gates || []).some((q) => Math.hypot(x - q.x, z - q.z) < 17);
-  const tryLine = (pts) => {
-    let bad = 0, gate = 0, lo = Infinity, hi = -Infinity;
-    for (const [x, z] of pts) {
-      if (!T.inWorld(x, z)) return;
-      if (ctx.claimed(x, z, w / 2 + 2) || kept(x, z, w / 2 + 3) || Math.hypot(x - cx, z - cz) < S.plazaR + 6) bad++;
-      if (nearGate(x, z)) gate++;
-      const h = T.heightAt(x, z); if (Math.hypot(x - cx, z - cz) < Rw) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
+// the canal's course bent to run through the water gates of the wall
+function canalThroughGates(b3, S18, c4, streets) {
+  let S18_2 = PR.WATER_GATE, d2 = S18_2.run, cz = S18_2.hw + 3.6, bridgeAt = (ax, az) => {
+    let n_g = Math.hypot(ax, az) || 1;
+    return [ax / n_g, az / n_g];
+  }, overlaps = (az_2, w2, level, i2) => {
+    let r7 = Math.hypot(level[0] - az_2[0], level[1] - az_2[1]), bx2 = r7 / 3, ax_2 = [az_2[0] + w2[0] * bx2, az_2[1] + w2[1] * bx2], bz = [level[0] - i2[0] * bx2, level[1] - i2[1] * bx2], i2_2 = Math.max(1, Math.ceil(r7 / 6)), i2_3 = [];
+    for (let c4_2 = 1; c4_2 < i2_2; c4_2++) {
+      let az_3 = c4_2 / i2_2, r7_2 = (1 - az_3) ** 3, bz_2 = 3 * (1 - az_3) ** 2 * az_3, ax_3 = 3 * (1 - az_3) * az_3 * az_3, b4 = az_3 ** 3;
+      i2_3.push([r7_2 * az_2[0] + bz_2 * ax_2[0] + ax_3 * bz[0] + b4 * level[0], r7_2 * az_2[1] + bz_2 * ax_2[1] + ax_3 * bz[1] + b4 * level[1]]);
     }
-    const score = bad * 100 + gate * 60 + (hi - lo) * 4;
-    if (!best || score < best.score) best = { score, bad, steep: hi - lo >= 25, pts };
-  };
-  if (S.home) {
-    // Elaia: from a basin near the square straight out to the harbour, beside V's house rather than through it
-    const sea = Math.atan2(p.dock ? p.dock.x - cx : 1, p.dock ? p.dock.z - cz : 0);
-    const ux = Math.sin(sea), uz = Math.cos(sea);
-    for (const lat of [30, -30, 36, -36, 24, -24, 42, -42]) {
-      const pts = []; let x = cx - uz * lat - ux * 4, z = cz + ux * lat - uz * 4;
-      for (let k = 0; k < 40; k++) { pts.push([x, z]); if (T.coastDist(x, z) < -10) break; x += ux * 7; z += uz * 7; }
-      if (T.coastDist(x, z) < -10) tryLine(pts);
-    }
-  } else {
-    for (let k = 0; k < 16; k++) {
-      const a = k / 16 * Math.PI, ux = Math.cos(a), uz = Math.sin(a);
-      for (const lat of [-.42, .42, -.3, .3]) {
-        const ox = cx - uz * lat * Rw, oz = cz + ux * lat * Rw, pts = [];
-        for (let d = -Rw * 1.12; d <= Rw * 1.12; d += 7) { const bend = Math.sin(d / Rw * 2.2 + k) * 6; pts.push([ox + ux * d - uz * bend, oz + uz * d + ux * bend]); }
-        tryLine(pts);
+    return i2_3;
+  }, b3_2 = (L66, uz, st6) => {
+    let az_4 = [];
+    for (let L66_2 = 0; L66_2 < L66.length; L66_2++) {
+      let c4_3 = L66[L66_2], c4_4 = L66[(L66_2 + 1) % L66.length];
+      if (c4_3[3] === "ge" && c4_4[3] === "gs" || c4_3[3] === "gs" && c4_4[3] === "ge" && L66.length > 2 && L66_2 === L66.length - 1 && uz.length === 1) continue;
+      let st6_2 = -1, cdz = null;
+      for (let i2_6 = 0; i2_6 < st6.length - 1 && !cdz; i2_6++) cdz = segX(c4_3[0], c4_3[1], c4_4[0], c4_4[1], st6[i2_6][0], st6[i2_6][1], st6[i2_6 + 1][0], st6[i2_6 + 1][1]), cdz && (st6_2 = i2_6);
+      if (!cdz) continue;
+      let cdz_2 = Math.hypot(c4_4[0] - c4_3[0], c4_4[1] - c4_3[1]), cdx = (c4_4[0] - c4_3[0]) / cdz_2, cdz_3 = (c4_4[1] - c4_3[1]) / cdz_2, k3 = [c4_3[0] + cdx * cdz_2 * cdz[0], c4_3[1] + cdz_3 * cdz_2 * cdz[0]], st6_3 = cdz_3, uz_2 = -cdx;
+      st6_3 * (k3[0] - b3.cx) + uz_2 * (k3[1] - b3.cz) < 0 && (st6_3 = -st6_3, uz_2 = -uz_2);
+      let n3_2 = st6_3 * (st6[st6_2 + 1][0] - st6[st6_2][0]) + uz_2 * (st6[st6_2 + 1][1] - st6[st6_2][1]) < 0, st6_4 = n3_2 ? st6.length - 2 - st6_2 : st6_2, c4_5 = n3_2 ? st6.slice().reverse() : st6, n3_3 = (st6_5) => (st6_5[0] - k3[0]) * st6_3 + (st6_5[1] - k3[1]) * uz_2, hi3 = st6_4;
+      for (; hi3 >= 0 && n3_3(c4_5[hi3]) > -S18_2.D; ) hi3--;
+      if (hi3 < 0) {
+        az_4.push({ i: L66_2, A: c4_3, B: c4_4, L: cdz_2, ux: cdx, uz: cdz_3, nx: st6_3, nz: uz_2, rev: n3_2, jo: st6_4, k: hi3 });
+        continue;
       }
+      let d2_2 = n3_3(c4_5[hi3]), hi3_2 = n3_3(c4_5[hi3 + 1]), i2_4 = (-S18_2.D - d2_2) / (hi3_2 - d2_2), segX_2 = [c4_5[hi3][0] + (c4_5[hi3 + 1][0] - c4_5[hi3][0]) * i2_4, c4_5[hi3][1] + (c4_5[hi3 + 1][1] - c4_5[hi3][1]) * i2_4], i2_5 = [segX_2[0] + st6_3 * S18_2.D, segX_2[1] + uz_2 * S18_2.D], k3_2 = ((i2_5[0] - c4_3[0]) * cdx + (i2_5[1] - c4_3[1]) * cdz_3) / cdz_2;
+      az_4.push({ i: L66_2, A: c4_3, B: c4_4, L: cdz_2, ux: cdx, uz: cdz_3, nx: st6_3, nz: uz_2, rev: n3_2, jo: st6_4, k: hi3, Q0: segX_2, X: i2_5, t: k3_2, proj: n3_3, O: c4_5 });
+    }
+    return az_4;
+  };
+  b3.ringShift = null;
+  let { ring: b3_3, fixed: n3 } = wallRing(b3, b3.gates || []), m2 = (m2_2) => Math.atan2(m2_2[1] - b3.cz, m2_2[0] - b3.cx), pz = 12;
+  for (let b3_4 of b3_2(b3_3, n3, S18)) {
+    if (!b3_4.X) continue;
+    let b3_5 = m2(b3_4.X), qx = b3_3.length, st6_6 = new Map(b3.ringShift || []), b3_6 = (cz + 0.8) / b3.rwA(b3_5), k3_3 = (ax_4, az_5, b3_8) => {
+      for (let k3_4 = 0; k3_4 < qx; k3_4++, ax_4 = (ax_4 + b3_8 + qx) % qx) {
+        let bx2_2 = b3_3[ax_4];
+        if (!bx2_2[2]) return false;
+        let S18_3 = st6_6.get(ax_4) ?? m2(bx2_2);
+        if (wrapA(az_5 - S18_3) * b3_8 <= 0) return true;
+        st6_6.set(ax_4, az_5);
+        let c4_6 = b3_3[(ax_4 + b3_8 + qx) % qx], hA = st6_6.get((ax_4 + b3_8 + qx) % qx) ?? m2(c4_6);
+        if (wrapA(hA - az_5) * b3_8 * b3.rwA(az_5) >= pz) return true;
+        az_5 += b3_8 * pz / b3.rwA(az_5);
+      }
+      return false;
+    }, b3_7 = true;
+    b3_4.t * b3_4.L < cz && (b3_7 = k3_3(b3_4.i, b3_5 - b3_6, -1)), b3_7 && (1 - b3_4.t) * b3_4.L < cz && (b3_7 = k3_3((b3_4.i + 1) % qx, b3_5 + b3_6, 1)), b3_7 && st6_6.size > (b3.ringShift?.size || 0) && (b3.ringShift = st6_6);
+  }
+  b3.ringShift && ({ ring: b3_3, fixed: n3 } = wallRing(b3, b3.gates || []));
+  for (let c4_7 of b3_2(b3_3, n3, S18)) {
+    let b3_9 = b3_2(b3_3, n3, S18).find((t6_2) => t6_2.i === c4_7.i);
+    if (!b3_9 || !b3_9.X) continue;
+    let o2 = Math.min(0.5, cz / b3_9.L);
+    if (b3_9.t < o2 - 0.01 || b3_9.t > 1 - o2 + 0.01) continue;
+    let { O: i2_7, proj: L66_3, nx: b3_10, nz: b3_11, X: t6, Q0: b3_12, k: uz_3, jo: b3_13 } = b3_9, q6 = [b3_10, b3_11], dx = b3_9.rev ? c4.slice().reverse() : c4, b3_14 = null;
+    for (let n_S of [8, 6, 12, 18, 26]) {
+      let d2_3 = b3_13 + 1;
+      for (; d2_3 < i2_7.length && L66_3(i2_7[d2_3]) < S18_2.D + d2 + n_S; ) d2_3++;
+      let b3_15 = [t6[0] + b3_10 * d2, t6[1] + b3_11 * d2], d2_4 = i2_7[i2_7.length - 1], bridges = d2_3 < i2_7.length ? overlaps(b3_15, q6, i2_7[d2_3], d2_3 + 1 < i2_7.length ? bridgeAt(i2_7[d2_3 + 1][0] - i2_7[d2_3][0], i2_7[d2_3 + 1][1] - i2_7[d2_3][1]) : q6) : L66_3(d2_4) > S18_2.D + d2 + 3 ? [...overlaps(b3_15, q6, d2_4, q6), d2_4] : L66_3(d2_4) > S18_2.D + d2 ? [[t6[0] + b3_10 * (L66_3(d2_4) - S18_2.D), t6[1] + b3_11 * (L66_3(d2_4) - S18_2.D)]] : [], S18_4 = [t6, b3_15, ...bridges];
+      if (S18_4.some(([side_2, n_q]) => streets(side_2, n_q))) continue;
+      let side = dx[uz_3 + 1], c4_8 = dx[Math.min(i2_7.length - 1, d2_3)], z2 = S18_4.map((ux, c4_9) => side + (c4_8 - side) * (c4_9 + 1) / (S18_4.length + 1));
+      b3_14 = [[...i2_7.slice(0, uz_3 + 1), b3_12, ...S18_4, ...d2_3 < i2_7.length ? i2_7.slice(d2_3) : []], [...dx.slice(0, uz_3 + 1), side, ...z2, ...d2_3 < i2_7.length ? dx.slice(d2_3) : []]];
+      break;
+    }
+    b3_14 && (b3_9.rev && (b3_14[0].reverse(), b3_14[1].reverse()), [S18, c4] = b3_14);
+  }
+  return { pts: S18, level: c4 };
+}
+function planCanal(ctx, S18, R10, kept) {
+  let p2 = S18.p, cx = S18.cx, cz = S18.cz, Rw = S18.Rw, w2 = 6, best = null, nearGate = (x2, z2) => (S18.gates || []).some((q6) => Math.hypot(x2 - q6.x, z2 - q6.z) < 17), tryLine = (pts2) => {
+    let bad2 = 0, gate = 0, lo2 = 1 / 0, hi3 = -1 / 0;
+    for (let [x2_2, z2_2] of pts2) {
+      if (!T.inWorld(x2_2, z2_2)) return;
+      (ctx.claimed(x2_2, z2_2, w2 / 2 + 2) || kept(x2_2, z2_2, w2 / 2 + 3) || Math.hypot(x2_2 - cx, z2_2 - cz) < S18.plazaR + 6) && bad2++, nearGate(x2_2, z2_2) && gate++;
+      let h3 = T.heightAt(x2_2, z2_2);
+      Math.hypot(x2_2 - cx, z2_2 - cz) < Rw && (lo2 = Math.min(lo2, h3), hi3 = Math.max(hi3, h3));
+    }
+    let score2 = bad2 * 100 + gate * 60 + (hi3 - lo2) * 4;
+    (!best || score2 < best.score) && (best = { score: score2, bad: bad2, steep: hi3 - lo2 >= 25, pts: pts2 });
+  };
+  if (S18.home) {
+    let sea = Math.atan2(p2.dock ? p2.dock.x - cx : 1, p2.dock ? p2.dock.z - cz : 0), ux = Math.sin(sea), uz = Math.cos(sea);
+    for (let lat of [30, -30, 36, -36, 24, -24, 42, -42]) {
+      let pts2_2 = [], x2_3 = cx - uz * lat - ux * 4, z2_3 = cz + ux * lat - uz * 4;
+      for (let k3 = 0; k3 < 40 && (pts2_2.push([x2_3, z2_3]), !(T.coastDist(x2_3, z2_3) < -10)); k3++) x2_3 += ux * 7, z2_3 += uz * 7;
+      T.coastDist(x2_3, z2_3) < -10 && tryLine(pts2_2);
+    }
+  } else for (let k3_2 = 0; k3_2 < 16; k3_2++) {
+    let a3 = k3_2 / 16 * Math.PI, ux_2 = Math.cos(a3), uz_2 = Math.sin(a3);
+    for (let lat_2 of [-0.42, 0.42, -0.3, 0.3]) {
+      let ox = cx - uz_2 * lat_2 * Rw, oz = cz + ux_2 * lat_2 * Rw, pts2_3 = [];
+      for (let d2 = -Rw * 1.12; d2 <= Rw * 1.12; d2 += 7) {
+        let bend = Math.sin(d2 / Rw * 2.2 + k3_2) * 6;
+        pts2_3.push([ox + ux_2 * d2 - uz_2 * bend, oz + uz_2 * d2 + ux_2 * bend]);
+      }
+      tryLine(pts2_3);
     }
   }
   if (!best || best.bad || best.steep) return null;
-  let pts = best.pts;
-  // flow downhill: the higher end first; the surface sits a metre and a bit under the lowest bank downstream
-  const hs = pts.map(([x, z]) => T.heightAt(x, z));
-  if (!S.home && hs[0] < hs[hs.length - 1]) { pts = pts.slice().reverse(); hs.reverse(); }
-  const level = new Array(pts.length); let run = Infinity;
-  for (let i = 0; i < pts.length; i++) { let m = hs[i]; for (let k = -2; k <= 2; k++) { const j = i + k; if (j >= 0 && j < pts.length) m = Math.min(m, hs[j]); } run = Math.min(run, m - 1.15); level[i] = S.home ? 0 : Math.max(.2, run); }
-  T.addCanal('canal_' + p.id, pts, w, level);
-  const c = { pts, w, level, paveSegs: [] };
-  for (let i = 0; i < pts.length - 1; i++) if (Math.hypot(pts[i][0] - cx, pts[i][1] - cz) < Rw - 2) c.paveSegs.push({ ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], w: w + 5 });
-  c.pave = c.paveSegs[0] || { x: cx, z: cz, r: 0 };
-  S.canal = c;
-  return c;
+  let pts = best.pts, hs2 = pts.map(([x2_4, z2_4]) => T.heightAt(x2_4, z2_4));
+  !S18.home && hs2[0] < hs2[hs2.length - 1] && (pts = pts.slice().reverse(), hs2.reverse());
+  let level = new Array(pts.length), run = 1 / 0;
+  for (let i2 = 0; i2 < pts.length; i2++) {
+    let m2 = hs2[i2];
+    for (let k3_3 = -2; k3_3 <= 2; k3_3++) {
+      let j2 = i2 + k3_3;
+      j2 >= 0 && j2 < pts.length && (m2 = Math.min(m2, hs2[j2]));
+    }
+    run = Math.min(run, m2 - 1.15), level[i2] = S18.home ? 0 : Math.max(0.2, run);
+  }
+  let pts_2 = pts;
+  ({ pts, level } = canalThroughGates(S18, pts, level, (n_b, n_w) => ctx.claimed(n_b, n_w, w2 / 2 + 2) || kept(n_b, n_w, w2 / 2 + 3))), T.addCanal("canal_" + p2.id, pts, w2, level);
+  let c4 = { pts, w: w2, level, paveSegs: [] };
+  for (let i2_2 = 0; i2_2 < pts_2.length - 1; i2_2++) Math.hypot(pts_2[i2_2][0] - cx, pts_2[i2_2][1] - cz) < Rw - 2 && c4.paveSegs.push({ ax: pts_2[i2_2][0], az: pts_2[i2_2][1], bx: pts_2[i2_2 + 1][0], bz: pts_2[i2_2 + 1][1], w: w2 + 5 });
+  return c4.pave = c4.paveSegs[0] || { x: cx, z: cz, r: 0 }, S18.canal = c4, c4;
 }
-function planCanalWorks(ctx, S, c, streets, R) {
-  const g = ctx.g, cx = S.cx, cz = S.cz, bridges = [];
-  // a bridge wherever a paved street crosses. Roy 28.10 ("roads that end at water"): the street's paving stops short of the
-  // water where the bank is low or wet (segOK), and that used to cost the bridge, so the street ran to the canal and
-  // ended there. Now a street paved within two stretches on BOTH sides gets its bridge, and the stretches between are
-  // paved onto it (a ring street or the wall lane wraps round)
-  const bridgeAt = (ax, az, bx, bz, w, level, i) => {
-    const r = segX(ax, az, bx, bz, c.pts[i][0], c.pts[i][1], c.pts[i + 1][0], c.pts[i + 1][1]); if (!r) return null;
-    const X = [ax + (bx - ax) * r[0], az + (bz - az) * r[0]];
-    if (bridges.some((b) => Math.hypot(b.x - X[0], b.z - X[1]) < 14)) return null;
-    const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
-    const cdx = c.pts[i + 1][0] - c.pts[i][0], cdz = c.pts[i + 1][1] - c.pts[i][1], cl = Math.hypot(cdx, cdz) || 1;
-    const sin = Math.abs(ux * cdz / cl - uz * cdx / cl), len = Math.min(24, c.w / Math.max(.45, sin) + 7);
-    const b = { x: X[0], z: X[1], ux, uz, len, w: Math.min(w, 5.5), level, sin: Math.max(.45, sin) }; bridges.push(b); return b;
+function planCanalWorks(n_t, n_e, n_a, n_o, n_s) {
+  let n_n = n_t.g, n_r = n_e.cx, n_i = n_e.cz, n_l = [], n_c = (n_f, n_d, n_u, n_p, n_m, n_g, n_y) => {
+    let n_b = segX(n_f, n_d, n_u, n_p, n_a.pts[n_y][0], n_a.pts[n_y][1], n_a.pts[n_y + 1][0], n_a.pts[n_y + 1][1]);
+    if (!n_b) return null;
+    let n_w = [n_f + (n_u - n_f) * n_b[0], n_d + (n_p - n_d) * n_b[0]];
+    if (n_l.some((n_L) => Math.hypot(n_L.x - n_w[0], n_L.z - n_w[1]) < 14)) return null;
+    let n_x = Math.hypot(n_u - n_f, n_p - n_d), n_k = (n_u - n_f) / n_x, n_v = (n_p - n_d) / n_x, n_M = n_a.pts[n_y + 1][0] - n_a.pts[n_y][0], n_E = n_a.pts[n_y + 1][1] - n_a.pts[n_y][1], n_T = Math.hypot(n_M, n_E) || 1, n_z = Math.abs(n_k * n_E / n_T - n_v * n_M / n_T), n__ = Math.min(24, n_a.w / Math.max(0.45, n_z) + 7), n_S = { x: n_w[0], z: n_w[1], ux: n_k, uz: n_v, len: n__, w: Math.min(n_m, 5.5), level: n_g, sin: Math.max(0.45, n_z) };
+    return n_l.push(n_S), n_S;
   };
-  for (const st of streets) {
-    const n = st.ok.length, loop = !!(st.ring || st.wallLane), at = (j) => (loop ? st.ok[((j % n) + n) % n] : j >= 0 && j < n && st.ok[j]);
-    for (let k = 0; k < st.pts.length - 1; k++) {
-      const [ax, az] = st.pts[k], [bx, bz] = st.pts[k + 1];
-      let lo = 0, hi = 0; for (let d = 0; d <= 2 && !lo; d++) if (at(k - d)) lo = d || .5; for (let d = 0; d <= 2 && !hi; d++) if (at(k + d)) hi = d || .5;
-      if (!lo || !hi) continue;
-      for (let i = 0; i < c.pts.length - 1; i++) {
-        const X = segX(ax, az, bx, bz, c.pts[i][0], c.pts[i][1], c.pts[i + 1][0], c.pts[i + 1][1]);
-        if (!X || Math.hypot(ax + (bx - ax) * X[0] - cx, az + (bz - az) * X[0] - cz) > S.Rw - 3) continue;
-        if (!bridgeAt(ax, az, bx, bz, st.w, c.level[i], i)) continue;
-        for (let j = k - Math.floor(lo); j <= k + Math.floor(hi); j++) { const m = loop ? ((j % n) + n) % n : j; if (m < 0 || m >= n || st.ok[m]) continue; const [px, pz] = st.pts[m], [qx, qz] = st.pts[m + 1]; T.addPave({ ax: px, az: pz, bx: qx, bz: qz, w: st.w }); }
+  for (let n_f_2 of n_o) {
+    let n_d_2 = n_f_2.ok.length, n_u_2 = !!(n_f_2.ring || n_f_2.wallLane), n_p_2 = (n_m_2) => n_u_2 ? n_f_2.ok[(n_m_2 % n_d_2 + n_d_2) % n_d_2] : n_m_2 >= 0 && n_m_2 < n_d_2 && n_f_2.ok[n_m_2];
+    for (let n_m_3 = 0; n_m_3 < n_f_2.pts.length - 1; n_m_3++) {
+      let [n_g_2, n_y_2] = n_f_2.pts[n_m_3], [n_b_2, n_w_2] = n_f_2.pts[n_m_3 + 1], n_x_2 = 0, n_k_2 = 0;
+      for (let n_v_2 = 0; n_v_2 <= 2 && !n_x_2; n_v_2++) n_p_2(n_m_3 - n_v_2) && (n_x_2 = n_v_2 || 0.5);
+      for (let n_v_3 = 0; n_v_3 <= 2 && !n_k_2; n_v_3++) n_p_2(n_m_3 + n_v_3) && (n_k_2 = n_v_3 || 0.5);
+      if (!(!n_x_2 || !n_k_2)) for (let n_v_4 = 0; n_v_4 < n_a.pts.length - 1; n_v_4++) {
+        let n_M_2 = segX(n_g_2, n_y_2, n_b_2, n_w_2, n_a.pts[n_v_4][0], n_a.pts[n_v_4][1], n_a.pts[n_v_4 + 1][0], n_a.pts[n_v_4 + 1][1]);
+        if (!(!n_M_2 || Math.hypot(n_g_2 + (n_b_2 - n_g_2) * n_M_2[0] - n_r, n_y_2 + (n_w_2 - n_y_2) * n_M_2[0] - n_i) > n_e.Rw - 3) && n_c(n_g_2, n_y_2, n_b_2, n_w_2, n_f_2.w, n_a.level[n_v_4], n_v_4)) for (let n_E_2 = n_m_3 - Math.floor(n_x_2); n_E_2 <= n_m_3 + Math.floor(n_k_2); n_E_2++) {
+          let n_T_2 = n_u_2 ? (n_E_2 % n_d_2 + n_d_2) % n_d_2 : n_E_2;
+          if (n_T_2 < 0 || n_T_2 >= n_d_2 || n_f_2.ok[n_T_2]) continue;
+          let [n_z_2, n___2] = n_f_2.pts[n_T_2], [n_S_2, n_L_2] = n_f_2.pts[n_T_2 + 1];
+          T.addPave({ ax: n_z_2, az: n___2, bx: n_S_2, bz: n_L_2, w: n_f_2.w });
+        }
       }
     }
   }
-  // and where a main road crosses it outside the walls (the canal runs on a little past them; the road bridges of
-  // planRoadBridges are only over the rivers terrain.js knows of, not the towns' canals)
-  for (const road of T.roads) for (let k = 0; k < road.pts.length - 1; k++) {
-    const [ax, az] = road.pts[k], [bx, bz] = road.pts[k + 1];
-    if (Math.min(Math.hypot(ax - cx, az - cz), Math.hypot(bx - cx, bz - cz)) > S.Rw * 1.4) continue;
-    for (let i = 0; i < c.pts.length - 1; i++) bridgeAt(ax, az, bx, bz, 6.5, c.level[i], i);
+  for (let n_f_3 of T.roads) for (let n_d_3 = 0; n_d_3 < n_f_3.pts.length - 1; n_d_3++) {
+    let [n_u_3, n_p_3] = n_f_3.pts[n_d_3], [n_m_4, n_g_3] = n_f_3.pts[n_d_3 + 1];
+    if (!(Math.min(Math.hypot(n_u_3 - n_r, n_p_3 - n_i), Math.hypot(n_m_4 - n_r, n_g_3 - n_i)) > n_e.Rw * 1.4)) for (let n_y_3 = 0; n_y_3 < n_a.pts.length - 1; n_y_3++) n_c(n_u_3, n_p_3, n_m_4, n_g_3, 6.5, n_a.level[n_y_3], n_y_3);
   }
-  for (const b of bridges) {
-    const hA = T.heightAt(b.x - b.ux * b.len / 2, b.z - b.uz * b.len / 2), hB = T.heightAt(b.x + b.ux * b.len / 2, b.z + b.uz * b.len / 2);
-    // (stuck87, Roy 11.11: the parapets end just past the water's edges, the deck's far corner included where it crosses at a slant,
-    // its shoulders included, so a street along the quay crosses the bridge's end on the level)
-    addBridge(ctx, S, b.x, b.z, b.ux, b.uz, b.len, b.w, hA, hB, Math.max(.5, b.level + 1.9 - (hA + hB) / 2), Math.min(hA, hB) - b.level + 2.2, (c.w / 2 + .4) / b.sin + (b.w / 2 + 1.25 + PR.BRIDGE_APRON.side) * Math.sqrt(1 - b.sin * b.sin) / b.sin);
+  for (let n_f_4 of n_l) {
+    let n_d_4 = T.heightAt(n_f_4.x - n_f_4.ux * n_f_4.len / 2, n_f_4.z - n_f_4.uz * n_f_4.len / 2), n_u_4 = T.heightAt(n_f_4.x + n_f_4.ux * n_f_4.len / 2, n_f_4.z + n_f_4.uz * n_f_4.len / 2);
+    addBridge(n_t, n_e, n_f_4.x, n_f_4.z, n_f_4.ux, n_f_4.uz, n_f_4.len, n_f_4.w, n_d_4, n_u_4, Math.max(0.5, n_f_4.level + 1.9 - (n_d_4 + n_u_4) / 2), Math.min(n_d_4, n_u_4) - n_f_4.level + 2.2, (n_a.w / 2 + 0.4) / n_f_4.sin + (n_f_4.w / 2 + 1.25 + PR.BRIDGE_APRON.side) * Math.sqrt(1 - n_f_4.sin * n_f_4.sin) / n_f_4.sin);
   }
-  // (stuck87: a water gate whose landings would run into a street's bridge over the canal keeps its portcullis down, as before)
-  const overlaps = (b, d) => { // (any of the bridge's deck, aprons and shoulders inside the gate's deck, with half a metre to spare)
-    for (let t = -b.len / 2 - 3; t <= b.len / 2 + 3; t += .5) for (const o of [-1, 0, 1]) {
-      const x = b.x + b.ux * t - b.uz * o * (b.w / 2 + 1.25), z = b.z + b.uz * t + b.ux * o * (b.w / 2 + 1.25), dx = x - d.x, dz = z - d.z;
-      if (Math.abs(dx * d.c + dz * d.s) < d.hw + .5 && Math.abs(-dx * d.s + dz * d.c) < d.hd + .5) return true;
-    }
-    return false;
-  };
-  for (const q of S.waterGates || []) if (bridges.some((b) => overlaps(b, q.deck))) { q.lot.args[2] = 1; q.deck.off = true; }
-  // quays: stone banks along both sides inside the walls, broken where a bridge lands
-  for (let i = 0; i < c.pts.length - 1; i++) {
-    const [ax, az] = c.pts[i], [bx, bz] = c.pts[i + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
-    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
-    if (Math.hypot(mx - cx, mz - cz) > S.Rw - 4) continue;
-    for (const side of [1, -1]) {
-      const x = mx - uz * (c.w / 2 + .15) * side, z = mz + ux * (c.w / 2 + .15) * side;
-      if (bridges.some((b) => Math.hypot(b.x - x, b.z - z) < b.len / 2 + 1)) continue;
-      addLot(ctx, S, { type: 'quay', args: [Math.round(L + 1), 3], x, z, ry: ryAlong(uz * side, -ux * side), rad: 1, noPad: true, noReserve: true, noCol: true, cost: COST.quay });
+  let n_h = PR.WATER_GATE;
+  for (let n_f_5 of n_e.waterGates || []) {
+    let n_d_5 = (n_g_4, n_y_4) => [n_f_5.x + n_f_5.ox * n_g_4 + n_f_5.lx * n_y_4, n_f_5.z + n_f_5.oz * n_g_4 + n_f_5.lz * n_y_4], n_u_5 = Math.atan2(n_f_5.ox, n_f_5.oz), [n_p_4, n_m_5] = n_d_5(n_h.bridge, 0);
+    addBridge(n_t, n_e, n_p_4, n_m_5, n_f_5.lx, n_f_5.lz, (n_h.wa + n_h.quay) * 2 - 0.8, n_h.bridgeW, n_f_5.y, n_f_5.y, n_h.rise, n_f_5.y - n_f_5.lv + 2.2, null, 1.5), n_f_5.bridge = n_e.lots[n_e.lots.length - 1];
+    for (let n_g_5 of [-1, 1]) {
+      let n_y_5 = (n_h.wa + n_h.pout + 0.5) / 2, [n_b_3, n_w_3] = n_d_5(-n_f_5.bin, n_g_5 * n_y_5), [n_x_3, n_k_3] = n_d_5(n_h.bank, n_g_5 * n_y_5);
+      T.addPave({ ax: n_b_3, az: n_w_3, bx: n_x_3, bz: n_k_3, w: n_h.pout + 0.5 - n_h.wa });
+      let n_v_5 = n_h.wa - 0.15 + (n_h.quay + 0.15) / 2, [n_M_3, n_E_3] = n_d_5((n_h.bank - n_f_5.bin) / 2, n_g_5 * n_v_5);
+      T.addDeck({ x: n_M_3, z: n_E_3, hw: (n_h.quay + 0.15) / 2, hd: (n_h.bank + n_f_5.bin) / 2, rot: -n_u_5, y: () => n_f_5.y + n_h.curb });
+      let [n_T_3, n_z_3] = n_d_5(n_h.D, n_g_5 * (n_h.pin + n_h.pout) / 2);
+      (n_t.exitWays ||= []).push({ x: n_T_3, z: n_z_3, ux: n_f_5.ox, uz: n_f_5.oz });
     }
   }
-  void g; void R;
+  for (let n_f_6 = 0; n_f_6 < n_a.pts.length - 1; n_f_6++) {
+    let [n_d_6, n_u_6] = n_a.pts[n_f_6], [n_p_5, n_m_6] = n_a.pts[n_f_6 + 1], n_g_6 = Math.hypot(n_p_5 - n_d_6, n_m_6 - n_u_6), n_y_6 = (n_p_5 - n_d_6) / n_g_6, n_b_4 = (n_m_6 - n_u_6) / n_g_6, n_w_4 = (n_d_6 + n_p_5) / 2, n_x_4 = (n_u_6 + n_m_6) / 2;
+    if (!(Math.hypot(n_w_4 - n_r, n_x_4 - n_i) > n_e.Rw - 4)) for (let n_k_4 of [1, -1]) {
+      let n_v_6 = n_w_4 - n_b_4 * (n_a.w / 2 + 0.15) * n_k_4, n_M_4 = n_x_4 + n_y_6 * (n_a.w / 2 + 0.15) * n_k_4;
+      n_l.some((n_E_4) => Math.hypot(n_E_4.x - n_v_6, n_E_4.z - n_M_4) < n_E_4.len / 2 + 1) || (n_e.waterGates || []).some((n_E_5) => Math.abs((n_v_6 - n_E_5.x) * n_E_5.ox + (n_M_4 - n_E_5.z) * n_E_5.oz) < ((n_v_6 - n_E_5.x) * n_E_5.ox + (n_M_4 - n_E_5.z) * n_E_5.oz < 0 ? n_E_5.bin : n_h.bank) && Math.abs((n_v_6 - n_E_5.x) * n_E_5.lx + (n_M_4 - n_E_5.z) * n_E_5.lz) < n_h.hw) || addLot(n_t, n_e, { type: "quay", args: [Math.round(n_g_6 + 1), 3], x: n_v_6, z: n_M_4, ry: ryAlong(n_b_4 * n_k_4, -n_y_6 * n_k_4), rad: 1, noPad: true, noReserve: true, noCol: true, cost: COST.quay });
+    }
+  }
 }
 // Stone bridges over the rivers, one per road crossing (terrain.js leaves the river bed under the crossing open)
 function planRoadBridges(ctx) {
@@ -1740,23 +1844,21 @@ function deckY(len, hA, hB, rise, z, pl = len / 2) { const t = Math.max(-.5, Mat
 // a stone bridge whose deck the ground query walks on (terrain deck), from A = centre - u*len/2 to B
 // (pl: where the parapets end, from the middle; props.js makeStoneBridge. Past them the deck is paved out to the parapets' outer faces
 // and walked that wide, stuck87)
-function addBridge(ctx, S, x, z, ux, uz, len, w, hA, hB, rise, depth, pl) {
-  const ry = ryAlong(ux, uz), L = +len.toFixed(1), a = [L, +w.toFixed(1), +hA.toFixed(2), +hB.toFixed(2), +rise.toFixed(2), +Math.max(3, depth).toFixed(1)];
-  const P = pl != null && pl < L / 2 - .05 ? +pl.toFixed(2) : null; if (P != null) a.push(P);
-  const lot = addLot(ctx, S, { type: 'stoneBridge', args: a, x, z, y: 0, ry, rad: 3, noPad: true, noReserve: true, cost: COST.stoneBridge });
-  if (P == null) T.addDeck({ x, z, hw: a[1] / 2 + .3, hd: L / 2, rot: -ry, y: (lz) => deckY(L, a[2], a[3], a[4], lz) });
-  else { // (past the parapets: paved out to their outer faces, w/2 + 1.25, then the sloping shoulders, PR.BRIDGE_APRON.side)
-    const Wo = a[1] / 2 + 1.25, SD = PR.BRIDGE_APRON.side;
-    T.addDeck({ x, z, hw: Wo + SD, hd: L / 2, rot: -ry, y: (lz, lx) => (Math.abs(lz) > P ? deckY(L, a[2], a[3], a[4], lz, P) - PR.BRIDGE_APRON.k * Math.max(0, Math.abs(lx) - Wo) : Math.abs(lx) <= a[1] / 2 + .3 ? deckY(L, a[2], a[3], a[4], lz, P) : null) });
+function addBridge(ctx, S18, x2, z2, ux, uz, len2, w2, hA, hB, rise, depth, pl2, apron) {
+  let ry = ryAlong(ux, uz), L66 = +len2.toFixed(1), a3 = [L66, +w2.toFixed(1), +hA.toFixed(2), +hB.toFixed(2), +rise.toFixed(2), +Math.max(3, depth).toFixed(1)], P18 = pl2 != null && pl2 < L66 / 2 - 0.05 ? +pl2.toFixed(2) : null;
+  P18 != null && a3.push(P18), apron != null && (P18 == null && a3.push(L66 / 2), a3.push(apron));
+  let lot = addLot(ctx, S18, { type: "stoneBridge", args: a3, x: x2, z: z2, y: 0, ry, rad: 3, noPad: true, noReserve: true, cost: COST.stoneBridge });
+  if (P18 == null) T.addDeck({ x: x2, z: z2, hw: a3[1] / 2 + 0.3, hd: L66 / 2, rot: -ry, y: (lz2) => deckY(L66, a3[2], a3[3], a3[4], lz2) });
+  else {
+    let Wo2 = a3[1] / 2 + 1.25, SD = PR.BRIDGE_APRON.side;
+    T.addDeck({ x: x2, z: z2, hw: Wo2 + SD, hd: L66 / 2, rot: -ry, y: (lz2_2, lx2) => Math.abs(lz2_2) > P18 ? deckY(L66, a3[2], a3[3], a3[4], lz2_2, P18) - PR.BRIDGE_APRON.k * Math.max(0, Math.abs(lx2) - Wo2) : Math.abs(lx2) <= a3[1] / 2 + 0.3 ? deckY(L66, a3[2], a3[3], a3[4], lz2_2, P18) : null });
   }
-  // stuck87 (Roy 11.11): the paved apron on from each end (props.js makeStoneBridge, as wide as the flared end, w/2 + .75): where the
-  // bank beside the road falls away from the deck's end it is a ramp onto the deck, where the ground is higher the ground wins
-  const AL = PR.BRIDGE_APRON.len;
-  for (const e of [-1, 1]) {
-    const y0 = deckY(L, a[2], a[3], a[4], e * L / 2, P ?? L / 2);
-    T.addDeck({ x: x + ux * e * (L / 2 + AL / 2), z: z + uz * e * (L / 2 + AL / 2), hw: a[1] / 2 + (P == null ? .75 : 1.25), hd: AL / 2, rot: -ry, y: (lz) => PR.bridgeApronY(y0, Math.max(0, Math.min(AL, AL / 2 + e * lz))) });
+  let AL = apron ?? PR.BRIDGE_APRON.len;
+  for (let e2 of AL > 0 ? [-1, 1] : []) {
+    let y0 = deckY(L66, a3[2], a3[3], a3[4], e2 * L66 / 2, P18 ?? L66 / 2);
+    T.addDeck({ x: x2 + ux * e2 * (L66 / 2 + AL / 2), z: z2 + uz * e2 * (L66 / 2 + AL / 2), hw: a3[1] / 2 + (P18 == null ? 0.75 : 1.25), hd: AL / 2, rot: -ry, y: (lz2_3) => PR.bridgeApronY(y0, Math.max(0, Math.min(AL, AL / 2 + e2 * lz2_3))) });
   }
-  for (let d = -L / 2; d <= L / 2; d += 3) ctx.addLot({ x: x + ux * d, z: z + uz * d, rad: a[1] / 2 + .5, type: 'bridge-block' });
+  for (let d2 = -L66 / 2; d2 <= L66 / 2; d2 += 3) ctx.addLot({ x: x2 + ux * d2, z: z2 + uz * d2, rad: a3[1] / 2 + 0.5, type: "bridge-block" });
   return lot;
 }
 function planRoadside(ctx, S) {
@@ -1947,95 +2049,90 @@ function planDen(ctx, free, make) {
 }
 const CAVE_BIOMES = new Set([T.B.ROCK, T.B.SCRUB, T.B.PINE, T.B.FOREST, T.B.MEADOW, T.B.OLIVE, T.B.DARK, T.B.VOLCANIC, T.B.HEROES]);
 function planCaves(ctx) {
-  const g = ctx.g, R = PR.rng(5151), H = T.HALF, B = T.B;
-  g.caves = [];
-  const free = (x, z, road, gap) => {
-    if (!T.inWorld(x, z) || T.coastDist(x, z) < 45 || T.roadAt(x, z) < road) return null;
-    if (T.placeList.some((p) => p.kind !== 'sea' && Math.hypot(p.x - x, p.z - z) < p.r + 90)) return null;
-    if (ctx.claimed(x, z, 20) || ctx.hitsLot(x, z, 12, 10) || g.caves.some((c) => Math.hypot(c.x - x, c.z - z) < gap)) return null;
-    const h = T.heightAt(x, z); if (h < 2.5) return null;
-    const b = T.biomeAt(x, z, h, 0, T.coastDist(x, z));
-    return CAVE_BIOMES.has(b) && groundOK(x, z, 4.5, 3.5) ? b : null;
-  };
-  // Roy (round 19): caves stood alone on flat ground; each now opens at the foot of a hill (terrain.js addCaveHill) that
-  // rises behind it, higher where the land does not already climb there. The hill's ground must be clear of water,
-  // roads, towns, bridges and other lots; a smaller hill is tried before the spot is given up
-  const hillFor = (x, z, ry, reach = 16) => {
-    const base = T.heightAt(x, z);
-    // and the mouth looks out over open ground, not into a bank a few steps away
-    for (const u of [-2.5, 0, 2.5]) for (const w of [4.5, 7, 10]) { const [dx, dz] = turn(u, w, ry); if (T.heightAt(x + dx, z + dz) - base > 1.2) return null; }
-    // nor over a drop: she walks up to it from the road (or from 16 m out) without a cliff in the way
-    let hp = base; for (let w = 4.4; w <= reach; w++) { const [dx, dz] = turn(0, w, ry), h = T.heightAt(x + dx, z + dz); if (hp - h > .7 || base - h > (w - 3.4) * .45 + .5) return null; hp = h; }
-    for (const k of [1, .75]) {
-      const Rh = (14 + T.hash2(x, z) * 5) * k, back = Rh * .5, [bx, bz] = turn(0, -back, ry), rise = Math.max(0, T.heightAt(x + bx, z + bz) - base);
-      let ok = true;
-      for (let u = -Rh * 1.3; u <= Rh * 1.3 && ok; u += 3.5) for (let w = -back - Rh; w <= 3 && ok; w += 3.5) {
-        if (Math.hypot(u / (Rh * 1.3), (w + back) / Rh) > 1.05) continue;
-        const [dx, dz] = turn(u, w, ry), px = x + dx, pz = z + dz;
-        if (!T.inWorld(px, pz) || T.waterLevelAt(px, pz) > .01 || T.coastDist(px, pz) < 14 || T.roadAt(px, pz) < 6 || T.deckAt(px, pz, true) != null) ok = false;
-        else if (T.placeList.some((p) => p.kind !== 'sea' && Math.hypot(p.x - px, p.z - pz) < p.r + 25) || ctx.claimed(px, pz, 2) || ctx.hitsLot(px, pz, 1, 1)) ok = false;
+  let g6 = ctx.g, R10 = PR.rng(5151), H7 = T.HALF, B11 = T.B;
+  g6.caves = [];
+  let free3 = (x2, z2, road, gap2) => {
+    if (!T.inWorld(x2, z2) || T.coastDist(x2, z2) < 45 || T.roadAt(x2, z2) < road || T.placeList.some((p2) => p2.kind !== "sea" && Math.hypot(p2.x - x2, p2.z - z2) < p2.r + 90) || ctx.claimed(x2, z2, 20) || ctx.hitsLot(x2, z2, 12, 10) || g6.caves.some((c4) => Math.hypot(c4.x - x2, c4.z - z2) < gap2)) return null;
+    let h3 = T.heightAt(x2, z2);
+    if (h3 < 2.5) return null;
+    let b3 = T.biomeAt(x2, z2, h3, 0, T.coastDist(x2, z2));
+    return CAVE_BIOMES.has(b3) && groundOK(x2, z2, 4.5, 3.5) ? b3 : null;
+  }, hillFor = (x2_2, z2_2, ry, reach2 = 16) => {
+    let base3 = T.heightAt(x2_2, z2_2);
+    for (let u2 of [-2.5, 0, 2.5]) for (let w2 of [4.5, 7, 10]) {
+      let [dx, dz] = turn(u2, w2, ry);
+      if (T.heightAt(x2_2 + dx, z2_2 + dz) - base3 > 1.2) return null;
+    }
+    let hp = base3;
+    for (let w2_2 = 4.4; w2_2 <= reach2; w2_2++) {
+      let [dx_2, dz_2] = turn(0, w2_2, ry), h3_2 = T.heightAt(x2_2 + dx_2, z2_2 + dz_2);
+      if (hp - h3_2 > 0.7 || base3 - h3_2 > (w2_2 - 3.4) * 0.45 + 0.5) return null;
+      hp = h3_2;
+    }
+    for (let k3 of [1, 0.75]) {
+      let Rh2 = (14 + T.hash2(x2_2, z2_2) * 5) * k3, back6 = Rh2 * 0.5, [bx2, bz] = turn(0, -back6, ry), rise = Math.max(0, T.heightAt(x2_2 + bx2, z2_2 + bz) - base3), ok = true;
+      for (let u2_2 = -Rh2 * 1.3; u2_2 <= Rh2 * 1.3 && ok; u2_2 += 3.5) for (let w2_3 = -back6 - Rh2; w2_3 <= 3 && ok; w2_3 += 3.5) {
+        if (Math.hypot(u2_2 / (Rh2 * 1.3), (w2_3 + back6) / Rh2) > 1.05) continue;
+        let [dx_3, dz_3] = turn(u2_2, w2_3, ry), px12 = x2_2 + dx_3, pz = z2_2 + dz_3;
+        (!T.inWorld(px12, pz) || T.waterLevelAt(px12, pz) > 0.01 || T.coastDist(px12, pz) < 14 || T.roadAt(px12, pz) < 6 || T.deckAt(px12, pz, true) != null || T.placeList.some((p2_2) => p2_2.kind !== "sea" && Math.hypot(p2_2.x - px12, p2_2.z - pz) < p2_2.r + 25) || ctx.claimed(px12, pz, 2) || ctx.hitsLot(px12, pz, 1, 1)) && (ok = false);
       }
-      if (ok) return { base, H: Math.max(3.5, Math.min(11, (8.5 + T.hash2(z, x) * 3) * k - rise * .7)), Rh };
+      if (ok) return { base: base3, H: Math.max(3.5, Math.min(11, (8.5 + T.hash2(z2_2, x2_2) * 3) * k3 - rise * 0.7)), Rh: Rh2 };
     }
     return null;
+  }, make = (x2_3, z2_3, ry_2, variant, lots, road_2, hill, o2 = {}) => {
+    let n3 = g6.caves.length, S18 = o2.S || 1, seed = o2.seed ?? 100 + n3 * 7, id2 = o2.id || "cave" + n3, [fx4, fz] = turn(0, 3.3 * S18, ry_2);
+    {
+      let [bx2_2, bz_2] = turn(0, -2 * (S18 - 1), ry_2);
+      T.addCaveHill(x2_3 + bx2_2, z2_3 + bz_2, ry_2, hill.H, hill.Rh);
+    }
+    T.addFlat(x2_3 + fx4, z2_3 + fz, 2.8 * S18, 6 * S18, hill.base);
+    {
+      let [hx, hz] = turn(0, -hill.Rh * 0.5, ry_2);
+      ctx.addLot({ x: x2_3 + hx, z: z2_3 + hz, rad: hill.Rh * 0.9, type: "hill" });
+    }
+    lots.unshift(addLot(ctx, null, { type: "cave", args: [variant, seed], x: x2_3, z: z2_3, y: hill.base, ry: ry_2, rad: 5.5 * S18, s: S18, lampR: 10 * S18, lampI: S18 > 1 ? 4 : void 0, noPad: true, cost: COST.cave * S18 })), addFeature(g6, id2, lots, { r: 115 + 40 * (S18 - 1) });
+    let [mx, mz] = turn(0, S18 > 1 ? 1.5 * S18 + 4 : 3.4, ry_2), [ix, iz] = turn(0, S18 > 1 ? 1.5 * S18 + 1.2 : 3.4, ry_2), c4_2 = { id: id2, x: x2_3 + mx, z: z2_3 + mz, face: ry_2, seed, variant, level: 0, kind: "tunnel", name: o2.name || L("מערה", "Cave"), road: road_2, den: !!o2.den, S: S18, minLv: o2.minLv || 0 };
+    return g6.caves.push(c4_2), g6.addInteract({ pos: { x: x2_3 + ix, z: z2_3 + iz }, r: S18 > 1 ? 4.6 : 2.6, h: 2.4 * S18, kind: "quiet", door: o2.door || c4_2.name, label: o2.label || (o2.den ? L("להיכנס למאורה", "Enter the den") : L("להיכנס למערה", "Enter the cave")), cond: () => !g6.world.realm && !!g6.interiors, onUse: o2.enter ? () => o2.enter(c4_2) : () => {
+      c4_2.level = g6.mdb && !c4_2.den ? g6.mdb.caveConfig(c4_2, g6.stage).recommendedLevel : Math.max(1, o2.minLv || 0, Math.round(monsterLevelAt(c4_2.x, c4_2.z))), g6.interiors.enterCave(c4_2);
+    } }), c4_2;
   };
-  // o.S scales the mouth (Damalis' den: 3); o.id, o.name, o.minLv, o.den for a cave of the story's own
-  const make = (x, z, ry, variant, lots, road, hill, o = {}) => {
-    const n = g.caves.length, S = o.S || 1, seed = o.seed ?? 100 + n * 7, id = o.id || 'cave' + n, [fx, fz] = turn(0, 3.3 * S, ry);
-    // a big mouth keeps the hill's own notch (terrain.js, sized for a normal one) buried in its mound, a little behind it
-    { const [bx, bz] = turn(0, -2 * (S - 1), ry); T.addCaveHill(x + bx, z + bz, ry, hill.H, hill.Rh); }
-    T.addFlat(x + fx, z + fz, 2.8 * S, 6 * S, hill.base); // the hill, a level doorstep
-    { const [hx, hz] = turn(0, -hill.Rh * .5, ry); ctx.addLot({ x: x + hx, z: z + hz, rad: hill.Rh * .9, type: 'hill' }); } // later lots keep off it
-    lots.unshift(addLot(ctx, null, { type: 'cave', args: [variant, seed], x, z, y: hill.base, ry, rad: 5.5 * S, s: S, lampR: 10 * S, lampI: S > 1 ? 4 : undefined, noPad: true, cost: COST.cave * S }));
-    addFeature(g, id, lots, { r: 115 + 40 * (S - 1) });
-    const [mx, mz] = turn(0, S > 1 ? 1.5 * S + 4 : 3.4, ry), [ix, iz] = turn(0, S > 1 ? 1.5 * S + 1.2 : 3.4, ry);
-    const c = { id, x: x + mx, z: z + mz, face: ry, seed, variant, level: 0, kind: 'tunnel', name: o.name || L('מערה', 'Cave'), road, den: !!o.den, S, minLv: o.minLv || 0 };
-    g.caves.push(c);
-    g.addInteract({ pos: { x: x + ix, z: z + iz }, r: S > 1 ? 4.6 : 2.6, h: 2.4 * S, kind: 'quiet', label: o.label || (o.den ? L('להיכנס למאורה', 'Enter the den') : L('להיכנס למערה', 'Enter the cave')), cond: () => !g.world.realm && !!g.interiors,
-      onUse: o.enter ? () => o.enter(c) : () => { c.level = g.mdb && !c.den ? g.mdb.caveConfig(c, g.stage).recommendedLevel : Math.max(1, o.minLv || 0, Math.round(monsterLevelAt(c.x, c.z))); g.interiors.enterCave(c); } }); // (round 33: the chest and the halls read the band its sign shows)
-    return c;
-  };
-  planDen(ctx, free, make);
-  // by the roads
-  for (const road of T.roads) {
-    const P = road.pts; let run = 0, next = 220 + R() * 300;
-    for (let i = 1; i < P.length - 1; i++) {
-      run += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-      if (run < next) continue;
-      const ux = P[i + 1][0] - P[i - 1][0], uz = P[i + 1][1] - P[i - 1][1], ul = Math.hypot(ux, uz) || 1, nx = -uz / ul, nz = ux / ul;
-      let c = null;
-      for (const d of [14, 18, 23, 28]) {
-        for (const side of R() < .5 ? [1, -1] : [-1, 1]) {
-          const x = P[i][0] + nx * d * side, z = P[i][1] + nz * d * side, b = free(x, z, 11, 360); if (b == null) continue;
-          const ry = faceTo(x, z, P[i][0], P[i][1]), hill = hillFor(x, z, ry, d - 2.5); if (!hill) continue;
-          const vx = P[i][0] + nx * 6.5 * side, vz = P[i][1] + nz * 6.5 * side, lots = [];
-          if (fits(ctx, vx, vz, .8, { road: 2.2, step: 3 })) lots.push(addLot(ctx, null, { type: 'caveMarker', args: [i % 5], x: vx, z: vz, ry: faceTo(vx, vz, P[i][0], P[i][1]), rad: .9, lampR: 9, lampI: 1.8, noPad: true }));
-          c = make(x, z, ry, b === B.DARK || b === B.VOLCANIC || b === B.HEROES ? 3 : R() < .35 ? 2 : 0, lots, true, hill);
+  planDen(ctx, free3, make);
+  for (let road_3 of T.roads) {
+    let P18 = road_3.pts, run = 0, next = 220 + R10() * 300;
+    for (let i2 = 1; i2 < P18.length - 1; i2++) {
+      if (run += Math.hypot(P18[i2][0] - P18[i2 - 1][0], P18[i2][1] - P18[i2 - 1][1]), run < next) continue;
+      let ux = P18[i2 + 1][0] - P18[i2 - 1][0], uz = P18[i2 + 1][1] - P18[i2 - 1][1], ul2 = Math.hypot(ux, uz) || 1, nx = -uz / ul2, nz2 = ux / ul2, c4_3 = null;
+      for (let d2 of [14, 18, 23, 28]) {
+        for (let side of R10() < 0.5 ? [1, -1] : [-1, 1]) {
+          let x2_4 = P18[i2][0] + nx * d2 * side, z2_4 = P18[i2][1] + nz2 * d2 * side, b3_2 = free3(x2_4, z2_4, 11, 360);
+          if (b3_2 == null) continue;
+          let ry_3 = faceTo(x2_4, z2_4, P18[i2][0], P18[i2][1]), hill_2 = hillFor(x2_4, z2_4, ry_3, d2 - 2.5);
+          if (!hill_2) continue;
+          let vx = P18[i2][0] + nx * 6.5 * side, vz = P18[i2][1] + nz2 * 6.5 * side, lots_2 = [];
+          fits(ctx, vx, vz, 0.8, { road: 2.2, step: 3 }) && lots_2.push(addLot(ctx, null, { type: "caveMarker", args: [i2 % 5], x: vx, z: vz, ry: faceTo(vx, vz, P18[i2][0], P18[i2][1]), rad: 0.9, lampR: 9, lampI: 1.8, noPad: true })), c4_3 = make(x2_4, z2_4, ry_3, b3_2 === B11.DARK || b3_2 === B11.VOLCANIC || b3_2 === B11.HEROES ? 3 : R10() < 0.35 ? 2 : 0, lots_2, true, hill_2);
           break;
         }
-        if (c) break;
+        if (c4_3) break;
       }
-      if (c) { run = 0; next = 470 + R() * 260; } else next = run + 60; // nothing fits here: look again a little further on
+      c4_3 ? (run = 0, next = 470 + R10() * 260) : next = run + 60;
     }
   }
-  // out in the wild: the rugged country first, then any hill or wood
-  const CELL = 760;
-  for (let gx = -H + CELL / 2; gx < H; gx += CELL) for (let gz = -H + CELL / 2; gz < H; gz += CELL) {
+  let CELL9 = 760;
+  for (let gx = -H7 + CELL9 / 2; gx < H7; gx += CELL9) for (let gz = -H7 + CELL9 / 2; gz < H7; gz += CELL9) {
     let best = null;
     for (let tries = 0; tries < 10; tries++) {
-      const x = gx + (R() - .5) * CELL * .85, z = gz + (R() - .5) * CELL * .85, b = free(x, z, 30, 300); if (b == null) continue;
-      // the mouth looks downhill, out from the foot of the slope (round 19: where its hill fits)
-      const e = 6, gx2 = T.heightAt(x + e, z) - T.heightAt(x - e, z), gz2 = T.heightAt(x, z + e) - T.heightAt(x, z - e);
-      const ry = Math.hypot(gx2, gz2) > .2 ? Math.atan2(-gx2, -gz2) : R() * TAU, hill = hillFor(x, z, ry); if (!hill) continue;
-      const rug = T.ruggedAt(x, z); if (!best || rug > best.rug) best = { x, z, b, rug, ry, hill };
-      if (rug > .35) break;
+      let x3 = gx + (R10() - 0.5) * CELL9 * 0.85, z3 = gz + (R10() - 0.5) * CELL9 * 0.85, b4 = free3(x3, z3, 30, 300);
+      if (b4 == null) continue;
+      let e2 = 6, gx2 = T.heightAt(x3 + e2, z3) - T.heightAt(x3 - e2, z3), gz2 = T.heightAt(x3, z3 + e2) - T.heightAt(x3, z3 - e2), ry2 = Math.hypot(gx2, gz2) > 0.2 ? Math.atan2(-gx2, -gz2) : R10() * TAU, hill2 = hillFor(x3, z3, ry2);
+      if (!hill2) continue;
+      let rug = T.ruggedAt(x3, z3);
+      if ((!best || rug > best.rug) && (best = { x: x3, z: z3, b: b4, rug, ry: ry2, hill: hill2 }), rug > 0.35) break;
     }
     if (!best) continue;
-    const { x, z, b, ry, hill } = best;
-    make(x, z, ry, b === B.DARK || b === B.VOLCANIC || b === B.HEROES ? 3 : b === B.PINE || b === B.FOREST ? (R() < .6 ? 1 : 0) : R() < .3 ? 2 : 0, [], false, hill);
+    let { x: x2_5, z: z2_5, b: b3_3, ry: ry_4, hill: hill_3 } = best;
+    make(x2_5, z2_5, ry_4, b3_3 === B11.DARK || b3_3 === B11.VOLCANIC || b3_3 === B11.HEROES ? 3 : b3_3 === B11.PINE || b3_3 === B11.FOREST ? R10() < 0.6 ? 1 : 0 : R10() < 0.3 ? 2 : 0, [], false, hill_3);
   }
-  g.planBossCaves?.({ ctx, free, make, addLot, turn, groundOK }); // BETA ONLINE (Roy 27.10): the boss caves, after every other cave (online/bosscaves.js; never set in the campaign)
-  return g.caves.length;
+  return g6.planBossCaves?.({ ctx, free: free3, make, addLot: addLot, turn: turn, groundOK: groundOK }), g6.caves.length;
 }
 // Hidden corners of the map: ruins, roadside shrines, standing stones, watch posts and camps.
 const SITE_KINDS = {
@@ -2110,53 +2207,47 @@ function vistaKind(b, i) {
   return k[i % 4];
 }
 function planVistas(ctx) {
-  const g = ctx.g, R = PR.rng(7373), CELL = 2000, H = T.HALF, B = T.B;
-  g.vistas = [];
-  // the first one is staged off the road north of the temple, so the long walk to the valley of heroes has something
-  // in it: story.js (beat c2_vista) shows it from afar and V leaves it for later
-  const R0 = T.roads[0], idx = (p) => { let bi = 0, bd = Infinity; R0.pts.forEach((q, i) => { const d = Math.hypot(q[0] - p.x, q[1] - p.z); if (d < bd) { bd = d; bi = i; } }); return bi; };
-  const ti = idx(T.PLACES.temple), hi = idx(T.PLACES.heroes);
-  story: for (const f of [.5, .42, .58, .34, .66]) {
-    const m = Math.round(ti + (hi - ti) * f), a = R0.pts[Math.min(R0.pts.length - 1, m + 2)], b = R0.pts[Math.max(0, m - 2)], ux = a[0] - b[0], uz = a[1] - b[1], ul = Math.hypot(ux, uz) || 1;
-    for (const side of [1, -1]) for (const dd of [115, 130, 100, 145]) {
-      const x = R0.pts[m][0] - uz / ul * dd * side, z = R0.pts[m][1] + ux / ul * dd * side;
-      if (!T.inWorld(x, z) || T.coastDist(x, z) < 40 || T.roadAt(x, z) < 60 || T.heightAt(x, z) < 2.5) continue;
-      if (ctx.claimed(x, z, 30) || ctx.hitsLot(x, z, 18, 14) || !groundOK(x, z, 9, 3)) continue;
-      const ry = Math.atan2(R0.pts[m][0] - x, R0.pts[m][1] - z), id = 'vista_road', lots = [];
-      for (const [type, rad, d2, da] of VISTA_PARTS.caravan) {
-        const px = x + Math.sin(ry + da) * d2, pz = z + Math.cos(ry + da) * d2;
-        if (d2 && !fits(ctx, px, pz, rad, { step: 3, road: 4 })) continue;
-        lots.push(addLot(ctx, null, { type, args: type === 'campfire' ? [] : [1], x: px, z: pz, ry: ry + Math.PI + da, rad, lampR: 12 }));
+  let g6 = ctx.g, R10 = PR.rng(7373), CELL9 = 2e3, H7 = T.HALF, B11 = T.B;
+  g6.vistas = [];
+  let R0 = T.roads[0], idx = (p2) => {
+    let bi3 = 0, bd2 = 1 / 0;
+    return R0.pts.forEach((q6, i2) => {
+      let d2 = Math.hypot(q6[0] - p2.x, q6[1] - p2.z);
+      d2 < bd2 && (bd2 = d2, bi3 = i2);
+    }), bi3;
+  }, ti3 = idx(T.PLACES.temple), hi3 = idx(T.PLACES.heroes);
+  e: for (let f3 of [0.5, 0.42, 0.58, 0.34, 0.66]) {
+    let m2 = Math.round(ti3 + (hi3 - ti3) * f3), a3 = R0.pts[Math.min(R0.pts.length - 1, m2 + 2)], b3 = R0.pts[Math.max(0, m2 - 2)], ux = a3[0] - b3[0], uz = a3[1] - b3[1], ul2 = Math.hypot(ux, uz) || 1;
+    for (let side of [1, -1]) for (let dd2 of [115, 130, 100, 145]) {
+      let x2 = R0.pts[m2][0] - uz / ul2 * dd2 * side, z2 = R0.pts[m2][1] + ux / ul2 * dd2 * side;
+      if (!T.inWorld(x2, z2) || T.coastDist(x2, z2) < 40 || T.roadAt(x2, z2) < 60 || T.heightAt(x2, z2) < 2.5 || ctx.claimed(x2, z2, 30) || ctx.hitsLot(x2, z2, 18, 14) || !groundOK(x2, z2, 9, 3)) continue;
+      let ry = Math.atan2(R0.pts[m2][0] - x2, R0.pts[m2][1] - z2), id2 = "vista_road", lots = [];
+      for (let [type, rad2, d2_2, da2] of VISTA_PARTS.caravan) {
+        let px12 = x2 + Math.sin(ry + da2) * d2_2, pz = z2 + Math.cos(ry + da2) * d2_2;
+        d2_2 && !fits(ctx, px12, pz, rad2, { step: 3, road: 4 }) || lots.push(addLot(ctx, null, { type, args: type === "campfire" ? [] : [1], x: px12, z: pz, ry: ry + Math.PI + da2, rad: rad2, lampR: 12 }));
       }
-      addFeature(g, id, lots, { r: 120 });
-      g.vistas.push({ id, kind: 'caravan', x, z, ry, n: 99, story: true, roadIdx: m });
-      break story;
+      addFeature(g6, id2, lots, { r: 120 }), g6.vistas.push({ id: id2, kind: "caravan", x: x2, z: z2, ry, n: 99, story: true, roadIdx: m2 });
+      break e;
     }
   }
-  for (let gx = -H + CELL / 2; gx < H; gx += CELL) for (let gz = -H + CELL / 2; gz < H; gz += CELL) {
-    for (let tries = 0; tries < 8; tries++) {
-      const x = gx + (R() - .5) * CELL * .75, z = gz + (R() - .5) * CELL * .75;
-      if (!T.inWorld(x, z) || T.coastDist(x, z) < 50 || T.roadAt(x, z) < 60) continue;
-      if (T.placeList.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 160)) continue;
-      if (ctx.claimed(x, z, 30) || ctx.hitsLot(x, z, 18, 14)) continue;
-      if ((g.caves || []).some((c) => Math.hypot(c.x - x, c.z - z) < 120)) continue;
-      const h = T.heightAt(x, z); if (h < 2.5) continue;
-      const b = T.biomeAt(x, z, h, 0, T.coastDist(x, z));
-      if (b === B.GARDEN || b === B.BEACH || b === B.SNOW && R() < .5) continue;
-      if (!groundOK(x, z, 9, 3)) continue;
-      const n = g.vistas.length, kind = vistaKind(b, n), ry = R() * TAU, id = 'vista' + n, lots = [];
-      for (const [type, rad, dd, da] of VISTA_PARTS[kind]) {
-        const px = x + Math.sin(ry + da) * dd, pz = z + Math.cos(ry + da) * dd;
-        if (dd && !fits(ctx, px, pz, rad, { step: 3, road: 4 })) continue;
-        const args = type === 'fence' ? [4, n] : type === 'campfire' ? [] : [n % 3];
-        lots.push(addLot(ctx, null, { type, args, x: px, z: pz, ry: type === 'fence' ? ry + da + Math.PI / 2 : ry + Math.PI + da + (R() - .5) * .5, rad, lampR: 12 }));
-      }
-      addFeature(g, id, lots, { r: 120 });
-      g.vistas.push({ id, kind, x, z, ry, n });
-      break;
+  for (let gx = -H7 + CELL9 / 2; gx < H7; gx += CELL9) for (let gz = -H7 + CELL9 / 2; gz < H7; gz += CELL9) for (let tries = 0; tries < 8; tries++) {
+    let x2_2 = gx + (R10() - 0.5) * CELL9 * 0.75, z2_2 = gz + (R10() - 0.5) * CELL9 * 0.75;
+    if (!T.inWorld(x2_2, z2_2) || T.coastDist(x2_2, z2_2) < 50 || T.roadAt(x2_2, z2_2) < 60 || T.placeList.some((p2_2) => Math.hypot(p2_2.x - x2_2, p2_2.z - z2_2) < p2_2.r + 160) || ctx.claimed(x2_2, z2_2, 30) || ctx.hitsLot(x2_2, z2_2, 18, 14) || (g6.caves || []).some((c4) => Math.hypot(c4.x - x2_2, c4.z - z2_2) < 120)) continue;
+    let h3 = T.heightAt(x2_2, z2_2);
+    if (h3 < 2.5) continue;
+    let b3_2 = T.biomeAt(x2_2, z2_2, h3, 0, T.coastDist(x2_2, z2_2));
+    if (b3_2 === B11.GARDEN || b3_2 === B11.BEACH || b3_2 === B11.SNOW && R10() < 0.5 || !groundOK(x2_2, z2_2, 9, 3)) continue;
+    let n3 = g6.vistas.length, kind2 = vistaKind(b3_2, n3), ry_2 = R10() * TAU, id2_2 = "vista" + n3, lots_2 = [];
+    for (let [type_2, rad2_2, dd2_2, da2_2] of VISTA_PARTS[kind2]) {
+      let px12_2 = x2_2 + Math.sin(ry_2 + da2_2) * dd2_2, pz_2 = z2_2 + Math.cos(ry_2 + da2_2) * dd2_2;
+      if (dd2_2 && !fits(ctx, px12_2, pz_2, rad2_2, { step: 3, road: 4 })) continue;
+      let args = type_2 === "fence" ? [4, n3] : type_2 === "campfire" ? [] : [n3 % 3];
+      lots_2.push(addLot(ctx, null, { type: type_2, args, x: px12_2, z: pz_2, ry: type_2 === "fence" ? ry_2 + da2_2 + Math.PI / 2 : ry_2 + Math.PI + da2_2 + (R10() - 0.5) * 0.5, rad: rad2_2, lampR: 12 }));
     }
+    addFeature(g6, id2_2, lots_2, { r: 120 }), g6.vistas.push({ id: id2_2, kind: kind2, x: x2_2, z: z2_2, ry: ry_2, n: n3 });
+    break;
   }
-  return g.vistas.length;
+  return g6.vistas.length;
 }
 
 // ================================================================== features
@@ -2311,23 +2402,7 @@ const tradesOf = (S) => (S.big >= 2 ? ['priest', 'armourer', 'trader', 'weaponsm
 const TRADE_NAME = {
   weaponsmith: L('מוכר הנשק', 'Weaponsmith'), armourer: L('השריונאי', 'Armourer'), trader: L('הסוחר הנודד', 'Trader'), priest: L('הכוהן', 'Priest'), alchemist: L('האלכימאי', 'Alchemist'), crafter: L('האומנית', 'Artificer'),
 };
-const TRADE_WHERE = {
-  weaponsmith: L('כלי נשק, ליד הנפחייה. קונה גם שלל.', 'Weapons, by the forge. Buys loot too.'),
-  weaponsmithSquare: L('כלי נשק, בכיכר. קונה גם שלל.', 'Weapons, on the square. Buys loot too.'),
-  armourer: L('שריון, קסדות, קמעות ומגפיים, בשוק.', 'Armour, helms, amulets and boots, at the market.'),
-  trader: L('דברים נדירים תמורת שרידים, בקצה השוק.', 'Rare things for relics, at the end of the market.'),
-  priest: L('כישורים ושיקויים, ליד המקדשון.', 'Skills and draughts, by the shrine.'),
-  alchemist: L('מאחד שלושה פריטים זהים לאחד מעולה יותר, בכיכר.', 'Fuses three of a kind into one finer, on the square.'),
-  temple: L('כישורים ושיקויים, בתוך המקדש.', 'Skills and draughts, inside the temple.'),
-  crafter: L('יוצרת ציוד מחומרים של מפלצות חזקות, ליד הנפחייה.', 'Crafts gear from the materials of strong monsters, by the forge.'),
-  crafterSquare: L('יוצרת ציוד מחומרים של מפלצות חזקות, בכיכר.', 'Crafts gear from the materials of strong monsters, on the square.'),
-  // Roy (shops95): the trades' booths stand in one row on the square
-  weaponsmithRow: L('כלי נשק, בשורת החנויות שבכיכר. קונה גם שלל.', 'Weapons, in the shop row on the square. Buys loot too.'),
-  armourerRow: L('שריון, קסדות, קמעות ומגפיים, בשורת החנויות שבכיכר.', 'Armour, helms, amulets and boots, in the shop row on the square.'),
-  traderRow: L('דברים נדירים תמורת שרידים, בשורת החנויות שבכיכר.', 'Rare things for relics, in the shop row on the square.'),
-  alchemistRow: L('מאחד שלושה פריטים זהים לאחד מעולה יותר, בשורת החנויות שבכיכר.', 'Fuses three of a kind into one finer, in the shop row on the square.'),
-  crafterRow: L('יוצרת ציוד מחומרים של מפלצות חזקות, בשורת החנויות שבכיכר.', 'Crafts gear from the materials of strong monsters, in the shop row on the square.'),
-};
+const TRADE_WHERE = { weaponsmith: L("כלי נשק, ליד הנפחייה. קונה גם שלל.", "Weapons, by the forge. Buys loot too."), weaponsmithSquare: L("כלי נשק, בכיכר. קונה גם שלל.", "Weapons, on the square. Buys loot too."), armourer: L("שריון, קסדות, קמעות ומגפיים, בשוק.", "Armour, helms, amulets and boots, at the market."), trader: L("דברים נדירים תמורת שרידים, בקצה השוק.", "Rare things for relics, at the end of the market."), priest: L("כישורים ושיקויים, ליד המקדשון.", "Skills and draughts, by the shrine."), alchemist: L("מאחד שלושה פריטים זהים לאחד מעולה יותר, בכיכר.", "Fuses three of a kind into one finer, on the square."), temple: L("כישורים ושיקויים, בתוך המקדש.", "Skills and draughts, inside the temple."), crafter: L("יוצרת ציוד מחומרים של מפלצות חזקות, ליד הנפחייה.", "Crafts gear from the materials of strong monsters, by the forge."), crafterSquare: L("יוצרת ציוד מחומרים של מפלצות חזקות, בכיכר.", "Crafts gear from the materials of strong monsters, on the square."), weaponsmithRow: L("כלי נשק, בכיכר השוק. קונה גם שלל.", "Weapons, in the market square. Buys loot too."), armourerRow: L("שריון, קסדות, קמעות ומגפיים, בכיכר השוק.", "Armour, helms, amulets and boots, in the market square."), traderRow: L("דברים נדירים תמורת שרידים, בכיכר השוק.", "Rare things for relics, in the market square."), alchemistRow: L("מאחד שלושה פריטים זהים לאחד מעולה יותר, בכיכר השוק.", "Fuses three of a kind into one finer, in the market square."), crafterRow: L("יוצרת ציוד מחומרים של מפלצות חזקות, בכיכר השוק.", "Crafts gear from the materials of strong monsters, in the market square.") };
 // where each trade keeps shop, the same on every visit (and on the maps): the weaponsmith by the forge, the armourer
 // behind the first free market stall, the trader at the far stall, the priest inside the temple of a walled town or
 // by the wayside shrine of a village. Without a forge or a free stall they keep a fixed corner of the square.
@@ -3014,149 +3089,114 @@ function nearRiver(idx, x, z, m = 25) {
 }
 
 // ================================================================== entry point
-export function registerPOIs(g) {
-  validateArchetypes(LINES); // round 33 (NPC): every role's model, title, lines and work loop present (warns in the console)
-  const t0 = performance.now();
-  g.waystones = g.waystones || []; g.docks = g.docks || []; g.villagers = g.villagers || new Map();
-  g.hiddenMarks = g.hiddenMarks || []; g.landmarks = g.landmarks || {}; g.claims = g.claims || [];
-  g.flags = g.flags || {};
-  registerScenery(g); // Roy 08.11: waterfalls and places to look at in the early areas (scenery.js): their footprints are claimed first, so nothing else is planned on them
-  WS.clear(); FEATURES.length = 0;
-  const ctx = new Ctx(g);
-  const chestTick = chestApi(g);
-  g.wakeWaystone = (id, quiet = false) => { const ws = WS.get(id); if (ws) wakeStone(g, ws, quiet); return ws || null; };
-
-  // settlements, biggest first so they get the best ground
-  const towns = T.placeList.filter((p) => SETTLE.has(p.kind)).sort((a, b) => b.r - a.r).map((p) => planSettlement(ctx, p)), tTowns = performance.now() - t0;
-  const LM = ['library', 'omphalos', 'labyrinth', 'olympus', 'hesperides', 'gorgon', 'noreturn', 'whirlpool', 'temple', 'heroes', 'acheron'];
-  for (const S of towns) {
-    clusterFeatures(g, 'town_' + S.id, S.lots.filter((l) => l !== S.dockLot), 8);
-    if (S.dockLot) addFeature(g, 'dock_' + S.id, [S.dockLot], { r: 110 });
-    if (S.high.length) addFeature(g, S.id === 'athenai' ? 'acropolis' : 'high_' + S.id, S.high, { r: 260 });
-    let best = null, bd = 2800;
-    for (const id of LM) { const q = T.PLACES[id]; if (!q) continue; const d = Math.hypot(q.x - S.cx, q.z - S.cz); if (d < bd) { bd = d; best = id; } }
-    S.landmark = best;
-  }
-  // landmark dressing (the story owns the temple, the heroes' road and the Acheron)
-  for (const id of Object.keys(LANDMARKS)) planLandmark(ctx, id);
-  planGorgon(ctx);
-  planNoReturn(ctx);
-  const wp = T.PLACES.whirlpool;
-  if (wp) {
-    const lot = addLot(ctx, null, { type: 'whirlpool', args: [], x: wp.x, z: wp.z, ry: 0, y: 0, rad: 8, noPad: true, noReserve: true, noCol: true });
-    g.landmarks.whirlpool = { id: 'whirlpool', x: wp.x, z: wp.z, type: 'whirlpool', prop: null, lot };
-    lot.onBuild = (p) => { g.landmarks.whirlpool.prop = p; }; lot.onDispose = () => { g.landmarks.whirlpool.prop = null; };
-    addFeature(g, 'lm_whirlpool', [lot], { r: 140 });
-  }
-  // stone bridges where the roads cross rivers
-  planRoadBridges(ctx);
-  // temple doors: inside is a map of its own, with the town's priest (interiors.js)
-  for (const S of towns) if (S.templeDoor) {
-    // the town's priest lives in there (the villager out here stays hidden); the inside one wears the same face (pseed)
-    const pf = S.folk.find((f) => f.role === 'priest');
-    const d = S.templeDoor, priest = () => [...(g.villagers?.values?.() || [])].find((n) => n.place === S.id && n.role === 'priest') || (S.priestStub ||= { key: pf ? 'tf_' + pf.id : S.id + '_priest', role: 'priest', place: S.id, S, f: pf, talking: false, anim: { moving: false } });
-    g.addInteract({ pos: { x: d.x, z: d.z }, r: 2.4, h: 3.4, kind: 'quiet', label: L('להיכנס למקדש (כישורים)', 'Enter the temple (skills)'), cond: () => !g.world.realm && !!g.interiors,
-      onUse: () => g.interiors.enterTemple({ id: 'temple_' + S.id, name: S.p.name, x: d.x, z: d.z, face: d.ry, seed: 1 + hashStr(S.id) % 97, pseed: pf?.seed, tint: tintOf(S), priest: priest() }) });
-  }
-  // caves in the hills: each opens into a tunnel map of its own
-  planCaves(ctx);
-  // waystones live only in towns now (one on each square); the landmarks are reached on foot, by road or by boat
-  planRelics(ctx);
-  // the wild
-  const nSites = planSites(ctx);
-  // far scenes with smoke over them (vistas.js)
-  planVistas(ctx);
-  // hamlets along the roads, then farmland round everything (last, so the fields keep clear of all of the above)
-  const tFarm0 = performance.now(), crowds = new CK.Crowds(g), hamlets = planHamlets(ctx, towns);
-  g.poiHamlets = hamlets; // (where they stand: BETA ONLINE starts its new characters in one, online/play.js onlineSpawn)
-  g.poiCrowds = crowds; // (the walking crowds: tests/start_fixes.mjs checks none of them wades)
-  for (const H of hamlets) clusterFeatures(g, H.id, H.lots, 8);
-  let nFields = 0;
-  for (const S of [...towns, ...hamlets]) {
-    const town = !!S.p, rIn = S.Rw ? S.p.r + 6 : town ? (S.vR ?? S.r * .85) : 19, rOut = rIn + (S.big === 3 ? 140 : S.big === 2 ? 105 : town ? 80 : 60);
-    const F = { id: S.id, cx: S.cx, cz: S.cz, rIn, rOut, coast: !!S.p?.coast, R: PR.rng(hashStr(S.id) + 211), farms: S.big === 3 ? 4 : town ? 2 : 1, near: !S.Rw }; // a village's fields come up to its houses
-    planFarmland(ctx, F); nFields += F.fields.length;
-    for (const l of F.lots) l.cost ??= CK.KIT_COST[l.type] ?? COST[l.type] ?? .45;
-    clusterFeatures(g, 'farm_' + S.id, F.lots, 8, 140);
-    treeFeatures(g, 'crops_' + S.id, F.trees, 140);
-    const herds = [...F.herds, ...(S.herd ? [S.herd] : [])];
-    if (herds.length) { const f = { id: 'herds_' + S.id, x: S.cx, z: S.cz, r: rOut + 60, build: () => CK.buildHerds(g, herds) }; g.world.addFeature(f); FEATURES.push(f); }
-    treeFeatures(g, 'green_' + S.id, S.trees, 150);
-    crowds.add(S.id, S.cx, S.cz, S.Rw || S.r, S.crowd.paths, town ? S.plan.crowd : 4, S.crowd.idle);
-    if (F.paths.length || F.idle.length) crowds.add('farm_' + S.id, S.cx, S.cz, rOut, F.paths, Math.min(8, F.paths.length * 2), F.idle);
-  }
-  const tFarm1 = performance.now();
-  const folk = new Townsfolk(g, towns.concat(templeHouses(g)));
-  const rivers = riverIndex();
-  g.poiStats = { ms: Math.round(performance.now() - t0), towns: towns.length, features: FEATURES.length, sites: nSites, waystones: g.waystones.length, docks: g.docks.length, hamlets: hamlets.length, fields: nFields, msTowns: Math.round(tTowns), msFarm: Math.round(tFarm1 - tFarm0) };
-  g.poiTowns = towns;
-  // Roy 10.11 (markers that jump): where a town's folk stand when nobody has moved them (the same post the person is spawned on), loaded or not;
-  // the quest marks use it instead of the town's middle while the person is not in the world (quests.js whereIs)
-  g.npcHome = (place, role, i = 0) => {
-    try { const S = towns.find((q) => q.id === place), f = S?.folk?.find((x) => x.role === role && x.i === i); const h = S && f && S.spots ? folk.homeSpot({ S, role, f }) : null; return h && h.x != null ? { x: h.x, z: h.z } : null; } catch { return null; }
+export function registerPOIs(g6) {
+  validateArchetypes(LINES);
+  let t02 = performance.now();
+  g6.waystones = g6.waystones || [], g6.docks = g6.docks || [], g6.villagers = g6.villagers || /* @__PURE__ */ new Map(), g6.hiddenMarks = g6.hiddenMarks || [], g6.landmarks = g6.landmarks || {}, g6.claims = g6.claims || [], g6.flags = g6.flags || {}, registerScenery(g6), WS.clear(), FEATURES.length = 0;
+  let ctx = new Ctx(g6), chestTick = chestApi(g6);
+  g6.wakeWaystone = (id2, quiet = false) => {
+    let ws2 = WS.get(id2);
+    return ws2 && wakeStone(g6, ws2, quiet), ws2 || null;
   };
-  // is (x, z) inside a settlement? A walled town: inside its wall line (S.rwAt, plus the gatehouse's depth); a village:
-  // within its houses (S.vR). Returns the town (S.id, S.cx, S.cz, S.p.name...) or null; always null in a realm. V's
-  // weapons stay slung in town (main.js g.townPeace); the spawner can use it to keep monsters out. pad widens it (m).
-  g.townAt = (x, z, pad = 0) => {
-    if (g.world?.realm) return null;
-    for (const S of towns) { // (perf3 07.11: asked twice a step by every monster, overworld.js walkable; a town plainly too far is passed over without the square root. Same answer.)
-      const dx = x - S.cx, dz = z - S.cz, lim = S.r + 30 + pad; if (Math.abs(dx) > lim || Math.abs(dz) > lim) continue;
-      const d = Math.hypot(dx, dz); if (d > lim) continue;
-      if (d < (S.rwAt ? S.rwAt(x, z) + 2 : S.vR ?? S.r * .85) + pad) return S;
+  let towns = T.placeList.filter((p2) => SETTLE.has(p2.kind)).sort((a3, b3) => b3.r - a3.r).map((p2_2) => planSettlement(ctx, p2_2)), tTowns = performance.now() - t02, LM = ["library", "omphalos", "labyrinth", "olympus", "hesperides", "gorgon", "noreturn", "whirlpool", "temple", "heroes", "acheron"];
+  for (let S18 of towns) {
+    clusterFeatures(g6, "town_" + S18.id, S18.lots.filter((l2) => l2 !== S18.dockLot), 8), S18.dockLot && addFeature(g6, "dock_" + S18.id, [S18.dockLot], { r: 110 }), S18.high.length && addFeature(g6, S18.id === "athenai" ? "acropolis" : "high_" + S18.id, S18.high, { r: 260 });
+    let best = null, bd2 = 2800;
+    for (let id2_2 of LM) {
+      let q6 = T.PLACES[id2_2];
+      if (!q6) continue;
+      let d2 = Math.hypot(q6.x - S18.cx, q6.z - S18.cz);
+      d2 < bd2 && (bd2 = d2, best = id2_2);
+    }
+    S18.landmark = best;
+  }
+  for (let id2_3 of Object.keys(LANDMARKS)) planLandmark(ctx, id2_3);
+  planGorgon(ctx), planNoReturn(ctx);
+  let wp = T.PLACES.whirlpool;
+  if (wp) {
+    let lot = addLot(ctx, null, { type: "whirlpool", args: [], x: wp.x, z: wp.z, ry: 0, y: 0, rad: 8, noPad: true, noReserve: true, noCol: true });
+    g6.landmarks.whirlpool = { id: "whirlpool", x: wp.x, z: wp.z, type: "whirlpool", prop: null, lot }, lot.onBuild = (p2_3) => {
+      g6.landmarks.whirlpool.prop = p2_3;
+    }, lot.onDispose = () => {
+      g6.landmarks.whirlpool.prop = null;
+    }, addFeature(g6, "lm_whirlpool", [lot], { r: 140 });
+  }
+  planRoadBridges(ctx);
+  for (let S18_2 of towns) if (S18_2.templeDoor) {
+    let pf = S18_2.folk.find((f3) => f3.role === "priest"), d2_2 = S18_2.templeDoor, priest = () => [...g6.villagers?.values?.() || []].find((n3) => n3.place === S18_2.id && n3.role === "priest") || (S18_2.priestStub ||= { key: pf ? "tf_" + pf.id : S18_2.id + "_priest", role: "priest", place: S18_2.id, S: S18_2, f: pf, talking: false, anim: { moving: false } });
+    g6.addInteract({ pos: { x: d2_2.x, z: d2_2.z }, r: 2.4, h: 3.4, kind: "quiet", door: L("המקדש (כישורים)", "The temple (skills)", "El templo (habilidades)"), label: L("להיכנס למקדש (כישורים)", "Enter the temple (skills)"), cond: () => !g6.world.realm && !!g6.interiors, onUse: () => g6.interiors.enterTemple({ id: "temple_" + S18_2.id, name: S18_2.p.name, x: d2_2.x, z: d2_2.z, face: d2_2.ry, seed: 1 + hashStr(S18_2.id) % 97, pseed: pf?.seed, tint: tintOf(S18_2), priest: priest() }) });
+  }
+  planCaves(ctx), planRelics(ctx);
+  let nSites = planSites(ctx);
+  planVistas(ctx);
+  let tFarm0 = performance.now(), crowds = new CK.Crowds(g6), hamlets = planHamlets(ctx, towns);
+  g6.poiHamlets = hamlets, g6.poiCrowds = crowds;
+  for (let H7 of hamlets) clusterFeatures(g6, H7.id, H7.lots, 8);
+  let nFields = 0;
+  for (let S18_3 of [...towns, ...hamlets]) {
+    let town = !!S18_3.p, rIn = S18_3.Rw ? S18_3.p.r + 6 : town ? S18_3.vR ?? S18_3.r * 0.85 : 19, rOut = rIn + (S18_3.big === 3 ? 140 : S18_3.big === 2 ? 105 : town ? 80 : 60), F3 = { id: S18_3.id, cx: S18_3.cx, cz: S18_3.cz, rIn, rOut, coast: !!S18_3.p?.coast, R: PR.rng(hashStr(S18_3.id) + 211), farms: S18_3.big === 3 ? 4 : town ? 2 : 1, near: !S18_3.Rw };
+    planFarmland(ctx, F3), nFields += F3.fields.length;
+    for (let l2_2 of F3.lots) l2_2.cost ??= CK.KIT_COST[l2_2.type] ?? COST[l2_2.type] ?? 0.45;
+    clusterFeatures(g6, "farm_" + S18_3.id, F3.lots, 8, 140), treeFeatures(g6, "crops_" + S18_3.id, F3.trees, 140);
+    let herds = [...F3.herds, ...S18_3.herd ? [S18_3.herd] : []];
+    if (herds.length) {
+      let f3_2 = { id: "herds_" + S18_3.id, x: S18_3.cx, z: S18_3.cz, r: rOut + 60, build: () => CK.buildHerds(g6, herds) };
+      g6.world.addFeature(f3_2), FEATURES.push(f3_2);
+    }
+    treeFeatures(g6, "green_" + S18_3.id, S18_3.trees, 150), crowds.add(S18_3.id, S18_3.cx, S18_3.cz, S18_3.Rw || S18_3.r, S18_3.crowd.paths, town ? S18_3.plan.crowd : 4, S18_3.crowd.idle), (F3.paths.length || F3.idle.length) && crowds.add("farm_" + S18_3.id, S18_3.cx, S18_3.cz, rOut, F3.paths, Math.min(8, F3.paths.length * 2), F3.idle);
+  }
+  let tFarm1 = performance.now(), folk = new Townsfolk(g6, towns.concat(templeHouses(g6))), rivers2 = riverIndex();
+  g6.poiStats = { ms: Math.round(performance.now() - t02), towns: towns.length, features: FEATURES.length, sites: nSites, waystones: g6.waystones.length, docks: g6.docks.length, hamlets: hamlets.length, fields: nFields, msTowns: Math.round(tTowns), msFarm: Math.round(tFarm1 - tFarm0) }, g6.poiTowns = towns, g6.npcHome = (place2, role2, i2 = 0) => {
+    try {
+      let S18_4 = towns.find((q6_2) => q6_2.id === place2), f3_3 = S18_4?.folk?.find((x2) => x2.role === role2 && x2.i === i2), h3 = S18_4 && f3_3 && S18_4.spots ? folk.homeSpot({ S: S18_4, role: role2, f: f3_3 }) : null;
+      return h3 && h3.x != null ? { x: h3.x, z: h3.z } : null;
+    } catch {
+      return null;
+    }
+  }, g6.townAt = (x2_2, z2, pad = 0) => {
+    if (g6.world?.realm) return null;
+    for (let S18_5 of towns) {
+      let dx = x2_2 - S18_5.cx, dz = z2 - S18_5.cz, lim = S18_5.r + 30 + pad;
+      if (Math.abs(dx) > lim || Math.abs(dz) > lim) continue;
+      let d2_3 = Math.hypot(dx, dz);
+      if (!(d2_3 > lim) && d2_3 < (S18_5.rwAt ? S18_5.rwAt(x2_2, z2) + 2 : S18_5.vR ?? S18_5.r * 0.85) + pad) return S18_5;
     }
     return null;
-  };
-  // Roy 04.11 (people standing in one another): where someone who is not a townsman may stand for good in a town (online: the
-  // guild master, Chiron, the banker): SPACE clear of the kept spots (the trades, the smith, the stalls' keepers, the temple
-  // keeper) and of those placed so before; reserveStand records the place (the townsfolk keep off it too: Townsfolk.others)
-  g.standClear = (S, x, z, gap = SPACE) => !keptSpots(S).some((q) => Math.hypot(q.x - x, q.z - z) < gap) && !(S.reserved || []).some((q) => Math.hypot(q.x - x, q.z - z) < gap);
-  g.reserveStand = (S, q, r = 2.2) => {
-    (S.reserved ||= []).push({ x: q.x, z: q.z }); S.othersT = undefined;
-    for (const u of S.crowd?.idle || []) { const dx = u.x - q.x, dz = u.z - q.z, d = Math.hypot(dx, dz); if (d < r) { const k = d > .01 ? r / d : 0; u.x = q.x + (k ? dx * k : r); u.z = q.z + (k ? dz * k : 0); } } // (the crowd's idlers there step back: citykit Crowds keeps these objects)
-  };
-  // the trades of a town for the maps (maps.js): where each keeps shop, what it sells
-  const ORDER = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
-  g.tradeSpots = (S) => S.tradeMarks ||= (S.folk || []).filter((f) => SHOP_ROLES.has(f.role)).sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role)).map((f) => {
-    const q = tradeSpot(S, f.role);
-    return q && { role: f.role, x: q.x, z: q.z, name: TRADE_NAME[f.role], text: TRADE_WHERE[q.row ? f.role + 'Row' : f.role === 'priest' && S.templeDoor ? 'temple' : (f.role === 'weaponsmith' || f.role === 'crafter') && !q.forge ? f.role + 'Square' : f.role] };
-  }).filter(Boolean);
-  // the first time V walks into a town, a note of who keeps shop there and where (never in the prologue or a cutscene)
-  const tradeNote = (S) => {
-    if (g.flags.tradesSeen?.[S.id] || g.cutscene || g.state !== 'play' || !g.story || g.story.ch === 'prologue' || g.ui?.modal) return;
-    (g.flags.tradesSeen ||= {})[S.id] = 1;
-    const W = { weaponsmith: tradeSpot(S, 'weaponsmith')?.forge ? L('מוכר הנשק ליד הנפחייה', 'the weaponsmith by the forge') : L('מוכר הנשק בכיכר', 'the weaponsmith on the square'), armourer: L('השריונאי בשוק', 'the armourer at the market'),
-      trader: L('הסוחר הנודד בקצה השוק', 'the trader at the end of the market'), priest: S.templeDoor ? L('הכוהן בתוך המקדש', 'the priest inside the temple') : L('הכוהן ליד המקדשון', 'the priest by the shrine'), alchemist: L('האלכימאי בכיכר', 'the alchemist on the square'), crafter: L('האומנית', 'the artificer') };
-    const has = (r) => S.folk.some((f) => f.role === r), inRow = (r) => !!tradeSpot(S, r)?.row;
-    const list = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'].filter((r) => has(r) && !inRow(r)).map((r) => t(W[r]));
-    // Roy (shops95): the shop row first, its booths named left to right as she faces them
-    const R0 = ['weaponsmith', 'armourer', 'trader', 'alchemist', 'crafter'].filter((r) => has(r) && inRow(r)).sort((a, b) => tradeSpot(S, a).i - tradeSpot(S, b).i).map((r) => t(TRADE_NAME[r]));
-    if (R0.length) list.unshift(t(L('שורת החנויות בכיכר', 'the shop row on the square')) + ': ' + R0.join(', '));
-    g.ui?.toast?.(`<b>${t(S.p.name)}</b>: ${list.join(' · ')}`, 6500);
-  };
-
-  let acc = 0;
-  return {
-    towns, sites: ctx.sites, folk,
-    update(dt) {
-      if (!g.player || !g.world) return;
-      chestTick(dt);
-      folk.update(dt);
-      crowds.update(dt);
-      acc += dt; if (acc < .5) return; acc = 0;
-      const p = g.player.pos;
-      if (g.world.realm) { g.inTown = null; g.nearRiver = false; return; }
-      let town = null;
-      for (const S of towns) if (Math.hypot(p.x - S.cx, p.z - S.cz) < S.r) { town = S.id; break; }
-      g.inTown = town;
-      if (town) tradeNote(towns.find((S) => S.id === town));
-      g.nearRiver = nearRiver(rivers, p.x, p.z);
-      // a cave she passes goes on the world map, with a word the first time
-      for (const c of g.caves || []) {
-        if (g.flags['caveSeen_' + c.id] || Math.abs(c.x - p.x) > 55 || Math.abs(c.z - p.z) > 55 || Math.hypot(c.x - p.x, c.z - p.z) > 55) continue;
-        g.flags['caveSeen_' + c.id] = 1;
-        if (!g.cutscene && g.state === 'play' && g.story?.ch !== 'prologue') g.ui?.toast?.(t(L('מערה! היא מסומנת במפה.', 'A cave! It is on your map.')), 3000);
+  }, g6.standClear = (S18_6, x2_3, z2_2, gap2 = SPACE) => !keptSpots(S18_6).some((q6_3) => Math.hypot(q6_3.x - x2_3, q6_3.z - z2_2) < gap2) && !(S18_6.reserved || []).some((q6_4) => Math.hypot(q6_4.x - x2_3, q6_4.z - z2_2) < gap2), g6.reserveStand = (S18_7, q6_5, r7 = 2.2) => {
+    (S18_7.reserved ||= []).push({ x: q6_5.x, z: q6_5.z }), S18_7.othersT = void 0;
+    for (let u2 of S18_7.crowd?.idle || []) {
+      let dx_2 = u2.x - q6_5.x, dz_2 = u2.z - q6_5.z, d2_4 = Math.hypot(dx_2, dz_2);
+      if (d2_4 < r7) {
+        let k3 = d2_4 > 0.01 ? r7 / d2_4 : 0;
+        u2.x = q6_5.x + (k3 ? dx_2 * k3 : r7), u2.z = q6_5.z + (k3 ? dz_2 * k3 : 0);
       }
-    },
+    }
   };
+  let ORDER2 = ["weaponsmith", "armourer", "trader", "priest", "alchemist", "crafter"];
+  g6.tradeSpots = (S18_8) => S18_8.tradeMarks ||= (S18_8.folk || []).filter((f3_4) => SHOP_ROLES.has(f3_4.role)).sort((a3_2, b3_2) => ORDER2.indexOf(a3_2.role) - ORDER2.indexOf(b3_2.role)).map((f3_5) => {
+    let q6_6 = tradeSpot(S18_8, f3_5.role);
+    return q6_6 && { role: f3_5.role, x: q6_6.x, z: q6_6.z, name: TRADE_NAME[f3_5.role], text: TRADE_WHERE[q6_6.row ? f3_5.role + "Row" : f3_5.role === "priest" && S18_8.templeDoor ? "temple" : (f3_5.role === "weaponsmith" || f3_5.role === "crafter") && !q6_6.forge ? f3_5.role + "Square" : f3_5.role] };
+  }).filter(Boolean);
+  let tradeNote = (S18_9) => {
+    if (g6.flags.tradesSeen?.[S18_9.id] || g6.cutscene || g6.state !== "play" || !g6.story || g6.story.ch === "prologue" || g6.ui?.modal) return;
+    (g6.flags.tradesSeen ||= {})[S18_9.id] = 1;
+    let W14 = { weaponsmith: tradeSpot(S18_9, "weaponsmith")?.forge ? L("מוכר הנשק ליד הנפחייה", "the weaponsmith by the forge") : L("מוכר הנשק בכיכר", "the weaponsmith on the square"), armourer: L("השריונאי בשוק", "the armourer at the market"), trader: L("הסוחר הנודד בקצה השוק", "the trader at the end of the market"), priest: S18_9.templeDoor ? L("הכוהן בתוך המקדש", "the priest inside the temple") : L("הכוהן ליד המקדשון", "the priest by the shrine"), alchemist: L("האלכימאי בכיכר", "the alchemist on the square"), crafter: L("האומנית", "the artificer") }, has6 = (r7_2) => S18_9.folk.some((f3_6) => f3_6.role === r7_2), inRow = (r7_3) => !!tradeSpot(S18_9, r7_3)?.row, list = ["weaponsmith", "armourer", "trader", "priest", "alchemist", "crafter"].filter((r7_4) => has6(r7_4) && !inRow(r7_4)).map((r7_5) => t(W14[r7_5])), R0 = ["weaponsmith", "armourer", "trader", "alchemist", "crafter"].filter((r7_6) => has6(r7_6) && inRow(r7_6)).sort((a3_3, b3_3) => tradeSpot(S18_9, a3_3).i - tradeSpot(S18_9, b3_3).i).map((r7_7) => t(TRADE_NAME[r7_7]));
+    R0.length && list.unshift(t(L("בכיכר השוק", "in the market square")) + ": " + R0.join(", ")), g6.ui?.toast?.(`<b>${t(S18_9.p.name)}</b>: ${list.join(" · ")}`, 6500);
+  }, acc = 0;
+  return { towns, sites: ctx.sites, folk, update(dt2) {
+    if (!g6.player || !g6.world || (chestTick(dt2), folk.update(dt2), crowds.update(dt2), acc += dt2, acc < 0.5)) return;
+    acc = 0;
+    let p2_4 = g6.player.pos;
+    if (g6.world.realm) {
+      g6.inTown = null, g6.nearRiver = false;
+      return;
+    }
+    let town_2 = null;
+    for (let S18_10 of towns) if (Math.hypot(p2_4.x - S18_10.cx, p2_4.z - S18_10.cz) < S18_10.r) {
+      town_2 = S18_10.id;
+      break;
+    }
+    g6.inTown = town_2, town_2 && tradeNote(towns.find((S18_11) => S18_11.id === town_2)), g6.nearRiver = nearRiver(rivers2, p2_4.x, p2_4.z);
+    for (let c4 of g6.caves || []) g6.flags["caveSeen_" + c4.id] || Math.abs(c4.x - p2_4.x) > 55 || Math.abs(c4.z - p2_4.z) > 55 || Math.hypot(c4.x - p2_4.x, c4.z - p2_4.z) > 55 || (g6.flags["caveSeen_" + c4.id] = 1, !g6.cutscene && g6.state === "play" && g6.story?.ch !== "prologue" && g6.ui?.toast?.(t(L("מערה! היא מסומנת במפה.", "A cave! It is on your map.")), 3e3));
+  } };
 }

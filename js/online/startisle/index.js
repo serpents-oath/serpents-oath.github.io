@@ -23,13 +23,14 @@ import * as THREE from '../../three.module.min.js';
 import * as T from '../../terrain.js';
 import { t, NAMES, UI } from '../../i18n.js';
 import { animateRig } from '../../models.js';
-import { makeTrader, makeGuard, makeFisherman } from '../../cast.js';
+import { makeTrader, makeGuard, makeFisherman, makeScholar } from '../../cast.js';
 import { addQuests } from '../../quests.js';
 import { ETYPES } from '../../entities.js';
 import { audio } from '../../audio.js';
 import { ISLE, startIsleOn, onIsle, isleCentre, isleLevelAt, siteOf, pierOf, boatPier, spawnOf, arrivalOf, roadsOf } from '../../startisle.js';
 import { PEOPLE } from '../jobcast.js';
 import { NAMES_SI, FOLK, MASTERS, MASTER_TELL, TX, SAY, islandQuests, CHAIN, GIVER } from './content.js';
+import { talkRiddler, QUIZ_ID } from './riddler.js';
 import { CIRCLE, daisSpot, buildCircle, buildRuins, buildBoat, planSkala } from './build.js';
 import { sail, voyageBusy, VOYAGE, EARLY_FARE } from './voyage.js';
 import { installGuide } from './guide.js';
@@ -90,6 +91,9 @@ export function installStartIsle(g, { ui } = {}) {
   folk.add('si_lykon', { ...FOLK.si_lykon, make: () => makeGuard(23, '#7a6a4a', 'attica') }, ly.x, ly.z, Math.atan2(RD.x - ly.x, RD.z - ly.z), { talk: () => talkLykon() });
   // (Roy 07.11: before the letter his label names the fare; with it, the free crossing as before)
   folk.add('si_boatman', { ...FOLK.si_boatman, make: () => makeFisherman() }, bm.x, bm.z, BP.a + Math.PI, { talk: () => talkBoatman(), label: () => (Q()?.extStep('q_si_letter') === 'boat' ? TX.boatLabel : !Fr().left && !act('q_si_letter') && !done('q_si_letter') ? TX.boatEarlyLabel(EARLY_FARE) : TX.talkTo(FOLK.si_boatman.n)) });
+  // Kleoboulina the riddler, on the quay by Phaedra (q_si_quiz: riddler.js)
+  const rd = offset(K, toPier, 9, -7);
+  folk.add('si_riddler', { ...FOLK.si_riddler, make: () => makeScholar(33) }, rd.x, rd.z, toPier + Math.PI, { talk: () => talkRiddler({ g, S: S(), Q: Q(), F, begin }) });
   // the watch-fire (q_si_letter's first step)
   g.addInteract({ pos: { x: ruins.x, z: ruins.z }, r: 3.2, h: 2.4, kind: 'quest', label: () => t(TX.fireLabel), cond: () => Q()?.extStep('q_si_letter') === 'fire' && !g.cutscene,
     onUse: () => {
@@ -110,6 +114,7 @@ export function installStartIsle(g, { ui } = {}) {
     q_si_billy: () => posOf('si_lykon'), q_si_boars: () => posOf('si_lykon'), q_si_tusk: () => posOf('si_lykon'),
     q_si_letter: (s) => (s.id === 'fire' ? { x: ruins.x, z: ruins.z } : s.id === 'lykon' ? posOf('si_lykon') : s.id === 'boat' ? posOf('si_boatman')
       : g.jobPlaces?.people?.posOf?.('chiron') || (T.PLACES.elaia ? { x: T.PLACES.elaia.x, z: T.PLACES.elaia.z } : null)),
+    [QUIZ_ID]: () => posOf('si_riddler'),
   };
   let wired = false;
   const wire = () => { if (wired || !Q()) return; wired = true; for (const [id, fn] of Object.entries(EXT)) Q().ext[id] = fn; };
@@ -134,7 +139,7 @@ export function installStartIsle(g, { ui } = {}) {
       await D.playJobTrailer(g, m.job);
       met()[m.key + '_shown'] = 1;
       await S().say(key, TX.masterBye);
-    } else met()[m.key] ||= 0;
+    } else met()[m.key] = 1;
     const n = MASTERS.filter((x) => met()[x.key]).length;
     if (step('q_si_masters') === 'masters') {
       g.ui?.toast?.(t(TX.metN(n)), 3000);
@@ -192,11 +197,17 @@ export function installStartIsle(g, { ui } = {}) {
   // across: the quest moves on, Chiron is on the square already (he came to meet the boat: no gallop up to her, jobplaces.js)
   function arrived() {
     if (step('q_si_letter') === 'boat') Q().advanceExt('q_si_letter', 'boat');
+    dropQuiz();
     const jp = (g.flags.jp ||= {}); jp.chironMet = 1;
     Q()?.track?.('q_si_letter');
     guide.arrive();
   }
   SI.arrived = arrived;
+  // the riddler's quest stays on the island: dropped (not done) when she leaves it
+  function dropQuiz() {
+    const q = Q();
+    if (q?.act?.[QUIZ_ID]) { delete q.act[QUIZ_ID]; if (q.tracked === QUIZ_ID) q.tracked = Object.keys(q.act)[0] || null; q.refreshMarks?.(); }
+  }
   // ---- the guide (guide.js): the tips, the advice, the gold marks over the people
   const guide = SI.guide = installGuide(g, ui, { here, step, act, done, nextOf, folk, circle, met: () => Fr().met || {}, left: () => !!Fr().left });
   // the letter in Chiron's hands (jobplaces.js talkChiron asks this first): then his own words on the four paths go on
@@ -249,8 +260,9 @@ export function installStartIsle(g, { ui } = {}) {
   // the quay; and the boat step done if the save missed it. One that finished the tutorial here without the masters' quest: given
   function settleOnLoad() {
     const f = Fr();
+    migrate();
     if (f.left) {
-      if (step('q_si_letter') === 'boat') arrived();
+      if (step('q_si_letter') === 'boat') arrived(); else dropQuiz();
       const AR = arrivalOf();
       if (here() && AR) { g.teleport?.(AR.x, AR.z); g.player.facing = AR.facing; g.checkpoint = { x: AR.x, z: AR.z }; g.autosave?.(); }
       return;
@@ -264,9 +276,20 @@ export function installStartIsle(g, { ui } = {}) {
     if (here() && g.flags.tutDone && !CHAIN.some((id) => act(id) || done(id))) begin('q_si_masters', 'si_kleon');
     if (here() && !f.woke) { F().woke = 1; setTimeout(() => g.ui?.toast?.(t(TX.wake), 7000), 2500); }
   }
-  SI.settleOnLoad = settleOnLoad; SI.offerLvl = offerLvl;
+  // saves from before v2 of the island's quests (the crows and the boars folded into the billies and Old Tusk): the quests under
+  // way moved onto their new steps
+  function migrate() {
+    const q = Q(), f = Fr();
+    if (!q || f.v >= 2 || !CHAIN.some((id) => act(id) || done(id)) && !here()) return;
+    const b = q.act.q_si_billy;
+    if (b) { if (b.s === 0) { b.x = { 1: Math.min(3, b.n | 0) }; b.n = 3; } else if (b.s === 1) b.s = 2; }
+    F().v = 2;
+    for (const id of ['q_si_nets', 'q_si_billy', 'q_si_tusk']) if (q.act[id]) { try { q.checkGroup(QS.find((x) => x.id === id)); } catch (e) { console.warn('[startisle] migrate', id, e); } }
+    q.refreshMarks?.(); g.autosave?.();
+  }
+  SI.migrate134 = migrate; SI.settleOnLoad = settleOnLoad; SI.offerLvl = offerLvl;
   SI.folk = folk; SI.circle = circle; SI.ruins = ruins; SI.boat = () => boatF; SI.Q = Q; SI.VOYAGE = VOYAGE;
-  SI.talk = { master: (key) => { const p = folk.list.find((q) => q.key === 'si_' + key); return p && folk.use(p); }, phaedra: () => folk.use(folk.list.find((q) => q.key === 'si_phaedra')), lykon: () => folk.use(folk.list.find((q) => q.key === 'si_lykon')), boatman: () => folk.use(folk.list.find((q) => q.key === 'si_boatman')) };
+  SI.talk = { master: (key) => { const p = folk.list.find((q) => q.key === 'si_' + key); return p && folk.use(p); }, phaedra: () => folk.use(folk.list.find((q) => q.key === 'si_phaedra')), lykon: () => folk.use(folk.list.find((q) => q.key === 'si_lykon')), riddler: () => folk.use(folk.list.find((q) => q.key === 'si_riddler')), boatman: () => folk.use(folk.list.find((q) => q.key === 'si_boatman')) };
   return SI;
 }
 

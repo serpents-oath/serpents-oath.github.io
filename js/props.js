@@ -3145,9 +3145,10 @@ export function makeWallTower(seed = 1, kind = 0, color = '#b42a2a') {
 
 // City gatehouse: the road runs along local z through a round-arched passage (|x| < 2.8); towers at x = ±6, wall runs
 // join at x = ±8. Doors stand open toward -z, the portcullis is raised, banners in `color` hang on both faces.
-export function makeCityGate(seed = 1, color = '#b42a2a', water = 0) {
+export function makeCityGate(seed = 1, color = '#b42a2a', water = 0, drop = 1, back, shut) {
+  if (water === 3) return gWaterGate(seed, color, drop, back, shut); // (3: a water gate the canal runs through, gWaterGate)
   if (CITY_STYLE < 5) return gGate(seed, color, water);
-  const p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), W = CC.wall, bridged = water === 2; if (bridged) water = 0; // (2: a bridged water gate, gateLandings)
+  const p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), W = CC.wall;
   const PW = 2.8, D = 3, HB = 8.2, YS = 3.0, TX = 6, TZ = 1.8, TR = 2.35;
   sbox(p, 'rub', 16, 4, D * 2 + .7, CC.rub, 0, -2, 0, { skip: 'ny py', k: .9 });
   for (const s of [-1, 1]) {
@@ -3202,7 +3203,6 @@ export function makeCityGate(seed = 1, color = '#b42a2a', water = 0) {
   p.light = anchor(r, 0, 3.4, D + .9); p.lightColor = '#ffb35a';
   p.passage = { hw: PW, hd: D };
   for (const s of [-1, 1]) { rect(p, s * (PW + 8) / 2, 0, (8 - PW) / 2, D); circ(p, s * TX, TZ, TR + .35); }
-  if (bridged) gateLandings(p, D, W, '#b3aa98', CC.cap);
   return cdone(p);
 }
 
@@ -3596,7 +3596,7 @@ export function bridgeDeckY(len, hA, hB, rise, z, pl = len / 2) { const t = Math
 // stuck87: pl (a canal bridge's, poi.js addBridge) ends the parapets that far from the middle, over the canal's banks: the deck runs on
 // open-sided (its paving out to the parapets' outer faces) to its ends, so a street along the quay crosses the bridge's end and no
 // parapet stands across it
-export function makeStoneBridge(len = 14, w = 5, hA = 0, hB = 0, rise = 1.2, depth = 5, pl = len / 2) {
+export function makeStoneBridge(len = 14, w = 5, hA = 0, hB = 0, rise = 1.2, depth = 5, pl = len / 2, apron = BRIDGE_APRON.len) {
   const p = newProp('stone_bridge'), r = p.root, hl = len / 2, hw = w / 2, PT = .5, PH = 1.0, base = Math.min(hA, hB) - depth;
   pl = Math.min(hl, pl); const open = (z) => Math.abs(z) > pl + 1e-4; // (past the parapets' ends)
   const G = CITY_STYLE < 5 ? gs() : null, BK = G ? (G.mk === 'wash' ? 'ash' : G.mk) : 'ash', PK = G ? G.mk : 'ash', CP = G ? G.cap : CC.cap, corbel = G?.id === 'myc';
@@ -3697,8 +3697,8 @@ export function makeStoneBridge(len = 14, w = 5, hA = 0, hB = 0, rise = 1.2, dep
   // as wide as the flared end, sloping down BRIDGE_APRON.k per metre for BRIDGE_APRON.len m with masonry wing faces under it, so a
   // bank that falls away beside the road (a canal crossed at a slant, a cut river bank) meets the deck on a ramp and not a ledge
   // she cannot step up; where the ground is higher it sinks into it. poi.js addBridge walks the same shape (bridgeApronY)
-  for (const e of [-1, 1]) {
-    const z0 = e * hl, z1 = e * (hl + BRIDGE_APRON.len), y0 = dy(z0), y1 = bridgeApronY(y0, BRIDGE_APRON.len), X = pl < hl ? xo(z0) : xi(z0), yb = y1 - 1.4;
+  for (const e of apron > 0 ? [-1, 1] : []) {
+    const z0 = e * hl, z1 = e * (hl + apron), y0 = dy(z0), y1 = bridgeApronY(y0, apron), X = pl < hl ? xo(z0) : xi(z0), yb = y1 - 1.4;
     poly(p, 'cob', [[-X, y0, z0], [X, y0, z0], [X, y1, z1], [-X, y1, z1]], G ? G.cob : '#c4baa4', { n: [0, 1, 0] });
     for (const sx of [-1, 1]) poly(p, BK, [[sx * X, yb, z0], [sx * X, yb, z1], [sx * X, y1, z1], [sx * X, y0, z0]], ST, { n: [sx, 0, 0], ao: [yb, y0, .7], jit: .1 });
     poly(p, BK, [[-X, yb, z1], [X, yb, z1], [X, y1, z1], [-X, y1, z1]], DK, { n: [0, 0, e], k: .9 });
@@ -4266,20 +4266,8 @@ function crenelMerlon(p, S, x, y0, z, ry, w) {
   if (S.mcap === 'slab') sbox(p, S.ck, w + .14, .12, .62, S.cap, x, y0 + .96, z, { ry });
   else if (S.mcap === 'gable') sgable(p, S.ck, w + .1, .62, .32, S.cap, x, y0 + .9, z, { ry, ridge: false, edge: S.cap, th: .08 });
 }
-// stuck87 (Roy 11.11: "the openings (gates) that face a river ... integrate it properly, maybe with some bridge, but currently it's
-// blocked"): a water gate whose passage is paved over the canal (the canal runs on beneath it, through the foundations) is a way in
-// and out: a paved stone landing spans the canal before each face, GATE_LANDING.w wide and GATE_LANDING.len deep, level with the
-// passage, and meets the banks either side; a lighter coping marks its edge toward the open water. poi.js walks it (a deck, same box)
-export const GATE_LANDING = { w: 10, len: 3.2 };
-function gateLandings(p, D, wall, cob, cap) {
-  const { w, len } = GATE_LANDING;
-  for (const e of [-1, 1]) {
-    const z0 = e * (D + .4), z1 = e * (D + .4 + len), zc = (z0 + z1) / 2;
-    sbox(p, 'ash', w, 1.8, len, wall, 0, -.88, zc, { skip: 'py ny', jit: .12, ao: [-1.8, .04, .7] });
-    poly(p, 'cob', [[-w / 2, .04, z0], [w / 2, .04, z0], [w / 2, .04, z1], [-w / 2, .04, z1]], cob, { n: [0, 1, 0] });
-    sbox(p, 'flat', w, .08, .4, cap, 0, .06, z1 - e * .2);
-  }
-}
+// the water gate's measures (gWaterGate; poi.js lays the canal, the quays and the bridge by the same numbers)
+export const WATER_GATE = { hw: 7.6, D: 3, wa: 3, pin: 4.4, pout: 6.9, quay: 2, run: 13, bank: 12.5, bridge: 8.5, bridgeW: 3.6, rise: 1.3, curb: .08 };
 // gate block between x = ±X (depth ±D, height HB) with the style's passage (half-width PW) through it along z, open doors,
 // the parapets and the outer-face (+z) decoration. Used by the city gate and the citadel's gatehouse.
 // a portcullis let down into a canal across a gate's passage (half width PW, the gate D deep), its top at y top: iron
@@ -4406,7 +4394,7 @@ export function gWallTower(seed = 1, kind = 0, color = '#b42a2a') {
   return cdone(p);
 }
 export function gGate(seed = 1, color = '#b42a2a', water = 0) {
-  const S = gs(), p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), em = seed % 4, bridged = water === 2; if (bridged) water = 0; // (2: a bridged water gate, gateLandings)
+  const S = gs(), p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), em = seed % 4;
   const PW = 2.8, D = 3, HB = 8.2, TX = 6, TZ = 1.8, TR = 2.35, [tsq, tcr] = S.gtow, kind = S.gate;
   gPortal(p, S, { PW, D, HB, X: 8, R, color, seed, water });
   for (const s of [-1, 1]) { const g = frame(p, s * TX, TZ, 0); gTower(p, g, S, { sq: tsq, r: TR, hw: 2.1, seg: 14, top: 9.6, R, door: false, ivy: s > 0, crown: tcr, color: tcr === 'roof' ? null : color, slits: [[2, 3.4], [4, 6.2], [5, 3.0], [0, 5.4]], merlons: 9 }); }
@@ -4426,7 +4414,81 @@ export function gGate(seed = 1, color = '#b42a2a', water = 0) {
   p.light = anchor(r, 0, ty + .4, D + .9); p.lightColor = '#ffb35a';
   p.passage = { hw: PW, hd: D };
   for (const s of [-1, 1]) { rect(p, s * (PW + 8) / 2, 0, (8 - PW) / 2, D); circ(p, s * TX, TZ, TR + .35); }
-  if (bridged) gateLandings(p, D, S.W, S.cob, S.cap);
+  return cdone(p);
+}
+// a water gate: the canal runs through the middle arch (half width wa, the water `drop` below the passage's sill); the people
+// go through two side arches over quays either side, steps down to the water, mooring rings; `shut` (bits 1, 2) closes a side
+// arch with a wooden door; `back` is how far the quays run on behind (WATER_GATE.bank in front)
+export function gWaterGate(seed = 1, color = "#b42a2a", drop = 1, back = WATER_GATE.bank, shut = 3) {
+  let S = gs(), p = newProp("city_gate"), r = p.root, R = rng(seed * 7 + 3), em = seed % 4, { hw: hw, D: D, wa: wa, pin: pin, pout: pout, bank: bank, curb: curb } = WATER_GATE, W = S.W, K = S.mk, HB = 8.2, YS = Math.max(0.9, 1.7 - drop * 0.3), YS2 = 2.15, SX = (pin + pout) / 2, SR = (pout - pin) / 2, PX = (wa + pin) / 2, YB = -drop - 1.9, BK = S.mk === "wash" ? "ash" : K, ST = S.id === "cyc" ? "#cfc9bd" : W, CP = S.cap;
+  for (let s of [-1, 1]) sbox(p, "rub", hw - pout + 0.3, 3, D * 2 + 0.6, S.rub, s * (hw + pout) / 2, -1.5, 0, { skip: "ny py", k: 0.9 });
+  for (let s of [1, -1]) {
+    archFace(p, K, -pin, pin, YB, HB, s * D, 0, wa, YS, W, s, { jit: 0.12 });
+    for (let q of [-1, 1]) archFace(p, K, q < 0 ? -hw : pin, q < 0 ? -pin : hw, -0.6, HB, s * D, q * SX, SR, YS2, W, s, { jit: 0.12 });
+  }
+  archVault(p, K, 0, wa, YS, YB, D, -D, W, { k: 0.62 });
+  for (let s of [-1, 1]) archVault(p, K, s * SX, SR, YS2, -0.2, D, -D, W, { k: 0.66 }), poly(p, "cob", [[s * pin, 0.05, D + 0.3], [s * pout, 0.05, D + 0.3], [s * pout, 0.05, -D - 0.3], [s * pin, 0.05, -D - 0.3]], S.cob, { n: [0, 1, 0] });
+  for (let s of [-1, 1]) poly(p, K, [[s * hw, -0.6, D], [s * hw, -0.6, -D], [s * hw, HB, -D], [s * hw, HB, D]], W, { n: [s, 0, 0], k: 0.82 });
+  poly(p, S.wk || K, [[-hw, HB, D], [hw, HB, D], [hw, HB, -D], [-hw, HB, -D]], S.walk, { n: [0, 1, 0] }), crenel(p, S, hw * 2, 0, HB, D - 0.25, 0, R), crenel(p, S, hw * 2, 0, HB, -D + 0.25, 0, R);
+  let VC = S.id === "cyc" ? [S.dome, "#3a7ac8"] : S.id === "myc" ? [S.cap, S.W2] : [S.cap, S.W2, S.cap];
+  for (let s of [1, -1]) {
+    voussoirs(p, 0, wa, YS, s * D, s, 0.62, VC, 11);
+    for (let c of [-1, 1]) voussoirs(p, c * SX, SR, YS2, s * D, s, 0.4, VC, 7);
+    let q = YS + wa + 1.05;
+    sbox(p, S.ck, hw * 2 + 0.1, 0.3, 0.36, CP, 0, q, s * (D + 0.1), { k: 1.02 }), (s > 0 || S.band === "blue" || S.id === "ath") && gband(p, S, { x: 0, z: s * (D + 0.28), nx: 0, nz: s }, -wa - 0.5, wa + 0.5, q + 0.52, 0.45);
+    for (let c of [-1, 1]) sbox(p, S.ck, pin - wa + 0.1, 0.22, 0.3, CP, c * PX, -0.11, s * (D + 0.1), { skip: "ny" });
+  }
+  let PZ = D - 0.5, PY = YS + Math.sqrt(wa * wa - 2.3 * 2.3) - 0.05;
+  for (let s = 0; s <= 10; s++) {
+    let q = -2.3 + s * 0.46;
+    sbox(p, "flat", 0.1, 1.5, 0.1, CC.iron, q, PY + 0.75, PZ), cone(r, 0.06, 0.26, CC.iron, q, PY - 0.1, PZ, 4).rotation.x = Math.PI;
+  }
+  for (let s of [PY + 0.25, PY + 0.9]) sbox(p, "flat", 4.7, 0.09, 0.09, CC.iron, 0, s, PZ);
+  shield(p, 0, YS + wa + 0.25, D + 0.32, 0, 1, 0.7, color, em);
+  for (let s of [-1, 1]) gcloth(p, S, s * SX, HB - 0.45, D + 0.06, 0, 1, 1.2, 3.2, color, em), gcloth(p, S, s * SX, HB - 0.45, -D - 0.06, 0, -1, 1.2, 3.2, color, em, true);
+  let flames = [];
+  for (let s of [-1, 1]) {
+    let q = s * PX, c = D + 0.02, b = 2.6;
+    sbox(p, "flat", 0.14, 0.5, 0.1, CC.bronze, q, b - 0.05, c + 0.05), sbox(p, "flat", 0.1, 0.1, 0.45, CC.bronze, q, b + 0.05, c + 0.22), tcyl(r, 0.07, 0.05, 0.7, CC.woodD, q, b + 0.35, c + 0.42, 5), tcyl(r, 0.13, 0.08, 0.16, CC.bronze, q, b + 0.68, c + 0.42, 6), flames.push(flame(r, q, b + 0.72, c + 0.42, 0.55));
+  }
+  for (let s of [-1, 1]) for (let q of [-1, 1]) {
+    if (s < 0 && back < D + 0.5) continue;
+    let c = s * D, b = s * (s < 0 ? back : bank), u = (c + b) / 2, v = Math.abs(b - c);
+    poly(p, BK, [[q * wa, YB, c], [q * wa, YB, b], [q * wa, -0.25, b], [q * wa, -0.25, c]], ST, { n: [-q, 0, 0], tints: ["#7f8a70", "#7f8a70", ST, ST], ao: [YB, YB + 1.6, 0.7], jit: 0.1 }), sbox(p, S.ck, WATER_GATE.quay + 0.15, 0.34, v, CP, q * (wa - 0.15 + (WATER_GATE.quay + 0.15) / 2), curb - 0.17, u, { skip: "ny" });
+    for (let w of [0.3, 0.75]) {
+      let j = s * (D + ((s < 0 ? back : bank) - D) * w);
+      sbox(p, "flat", 0.12, 0.14, 0.14, CC.iron, q * (wa - 0.04), -0.55, j);
+      let ring = mk(r, torusGeo(0.17, 0.035, 3, 8), CC.iron, q * (wa - 0.08), -0.75, j);
+      ring.rotation.y = HP, ring.castShadow = false;
+    }
+  }
+  for (let s of [-1, 1]) {
+    let q = bank - 0.6, c = Math.max(3, Math.round(drop / 0.3));
+    for (let b = 0; b < c; b++) {
+      let u = -(b + 1) * drop / c, v = q - b * 0.42;
+      sbox(p, S.ck, 0.9, 0.16, 0.44, CP, s * (wa - 0.45), u + 0.08, v, { k: 0.95 - b * 0.02 }), sbox(p, BK, 0.9, Math.max(0.05, u - YB), 0.44, ST, s * (wa - 0.45), (u + YB) / 2, v, { skip: "py ny", k: 0.85 });
+    }
+  }
+  let open = [-1, 1].filter((s) => !(shut & (s < 0 ? 1 : 2)));
+  for (let s of open) {
+    let q = -D + 0.35, c = s * SX, b = [];
+    for (let u = 0; u <= 8; u++) {
+      let v = Math.PI * u / 8;
+      b.push([c + Math.cos(v) * SR, YS2 + Math.sin(v) * SR, q]);
+    }
+    for (let u of [1, -1]) {
+      let v = q + u * 0.07, w = b.map(([j, ring]) => [j, ring, v]);
+      poly(p, "flat", [[c - SR, 0.05, v], [c + SR, 0.05, v], [c + SR, YS2, v], [c - SR, YS2, v]], CC.woodD, { n: [0, 0, u] });
+      for (let j = 0; j < 8; j++) poly(p, "flat", [[c, YS2, v], w[j], w[j + 1]], CC.woodD, { n: [0, 0, u] });
+    }
+    for (let u of [0.6, 1.6]) sbox(p, "flat", SR * 2 - 0.1, 0.1, 0.2, CC.iron, c, u, q);
+    sbox(p, "flat", SR * 2 + 0.3, 0.14, 0.16, CC.woodD, c, 1.1, q - 0.2);
+  }
+  ivy(p, -hw + 0.6, 0.4, -D - 0.01, 0, -1, 3.2, R, 0.9), p.flames = flames, p.flicker = 1, p.update = (s, q) => {
+    p.flicker = flick(flames[0], q), flick(flames[1], q + 1.3);
+  }, p.light = anchor(r, 0, 3, D + 0.9), p.lightColor = "#ffb35a", p.passage = { hw: SR, hd: D, x: [-SX, SX].filter((s) => !open.includes(Math.sign(s))) };
+  for (let s of [-1, 1]) rect(p, s * PX, 0, (pin - wa) / 2, D), rect(p, s * (pout + hw) / 2, 0, (hw - pout) / 2, D);
+  for (let s of open) rect(p, s * SX, -D + 0.35, SR, 0.2);
   return cdone(p);
 }
 

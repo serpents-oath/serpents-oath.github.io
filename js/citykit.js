@@ -560,93 +560,255 @@ export function makeShopFront(tex, color = '#b42a2a', canopy = 0) {
 // in its map colour on the back post, and the trade's own wares: the weaponsmith's rack of blades and spears, an anvil and a glowing
 // brazier; the armourer's shields and an armour stand; the trader's crates, sacks and strongbox; the alchemist's bottles, amphorae and a
 // bubbling cauldron; the artificer's tools, crystals, workbench and grindstone. All of it bakes into the town's few merged meshes.
-const BOOTH_LOOK = { // awning colour, its second stripe, the counter's front panel
-  weaponsmith: ['#9a2a22', '#2c2624', '#6a1e18'], armourer: ['#3f7a3a', '#e8dcb8', '#c8a040'], trader: ['#6a3a8a', '#e2ab38', '#4a2a62'],
-  alchemist: ['#1f8a80', '#efe4cc', '#5a2a7a'], crafter: ['#c8602a', '#3a2a20', '#8a3a1a'], priest: ['#2f6fb3', '#efe4cc', '#22558f'],
-};
-export const BOOTH = { W: 3.2, D: 2.2, rad: 2.4, step: 5.0, keeper: [0, -.05] }; // size, its planning radius, booth to booth along the row, the keeper's place
+const BOOTH_LOOK = { weaponsmith: ["#9a2a22", "#efe4cc", "#2f3f7a"], armourer: ["#3f7a3a", "#efe4cc", "#2f4f9a"], trader: ["#6a3a8a", "#e2ab38", "#7a1e22"], alchemist: ["#1f8a80", "#efe4cc", "#2f4f9a"], crafter: ["#c8602a", "#efe4cc", "#5a3a22"], priest: ["#2f6fb3", "#efe4cc", "#22558f"] };
+export const BOOTH = { W: 3, D: 2.3, rad: 3, foot: [2.5, 1.35, 1.5], keeper: [0, -.05] }; // size, its planning radius, its footprint (half-length, back, front), the keeper's place
+export const BOOTH_TIER = 4; // a walled city of this tier or more has the marble booths (poi.js)
 let boothSignTex = null;
 export const setBoothSign = (f) => { boothSignTex = f; }; // poi.js: the trade's icon texture (the one the maps use)
 const steel = '#cfd6dc', iron = '#3a3a42';
-function makeShopBooth(role = 'trader') {
-  const p = np('shopBooth'), r = p.root, [aw, aw2, panel] = BOOTH_LOOK[role] || BOOTH_LOOK.trader, col = ARCHETYPES[role]?.color || aw;
-  const W = BOOTH.W, D = BOOTH.D, hw = W / 2, hd = D / 2, bz = -hd + .2;
-  for (const sx of [-1, 1]) { box(r, .14, 2.4, .14, P.wood2, sx * hw, 1.2, hd); box(r, .14, 2.8, .14, P.wood2, sx * hw, 1.4, -hd); circ(p, sx * hw, hd, .12); circ(p, sx * hw, -hd, .12); }
-  // the awning: stripes edge to edge (no overlap), sloping to the front, and a scalloped valance
-  const n = 6, sw = (W + .3) / n;
-  for (let i = 0; i < n; i++) { const x = -hw - .15 + (i + .5) * sw, c = i % 2 ? aw2 : aw; beam(r, [x, 2.9, -hd - .2], [x, 2.42, hd + .25], sw, .07, c); box(r, sw * .9, .28, .04, c, x, 2.22, hd + .27, { noShadow: true }); }
-  // the pennant in the trade's map colour on the back left post, raised
-  box(r, .1, 1.6, .1, P.wood2, -hw, 3.6, -hd);
-  const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1.1, -.2), new THREE.Vector2(0, -.5)]);
-  const pm = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, fog: false })); pm.position.set(-hw + .06, 4.35, -hd); r.add(pm);
-  // the counter, its front panel in the trade's colour, a lantern on the right front post
-  box(r, 2.1, .9, .6, P.wood3, 0, .45, .85); box(r, 2.24, .08, .72, P.wood, 0, .94, .85); box(r, 1.9, .46, .04, panel, 0, .5, 1.17, { noShadow: true });
-  rect(p, 0, .85, 1.12, .36);
-  ball(r, .13, '#ffd27a', hw, 2.05, hd + .12, 0, { basic: true, noShadow: true }); box(r, .03, .2, .03, P.woodD, hw, 2.22, hd + .12, { noShadow: true });
-  // the trade's icon over the front, tipped back a little toward the camera above
-  if (boothSignTex) { const b = pivot(r, 0, 3.12, hd + .12); b.rotation.x = -.28; iconBoard(b, boothSignTex(role), 1.25, .1, .1, P.woodD); }
-  const top = .98;
-  if (role === 'weaponsmith') {
-    for (const y of [1.0, 1.85]) box(r, W - .3, .08, .08, P.woodD, 0, y, bz - .08);
-    for (const x of [-1.05, -.65, -.25]) { box(r, .09, 1.0, .03, steel, x, 1.42, bz); box(r, .34, .06, .07, P.bronze, x, .9, bz); box(r, .06, .24, .06, '#3a2418', x, .75, bz); }
-    for (const x of [.25, .55]) { cyl(r, .03, 2.1, P.wood, x, 1.1, bz, 5); cone(r, .07, .3, steel, x, 2.3, bz, 5); }
-    cyl(r, .035, 1.1, P.wood, 1.0, 1.0, bz, 5); box(r, .32, .26, .04, steel, 1.12, 1.45, bz);
-    rect(p, 0, bz, hw - .2, .12);
-    for (const [x, a] of [[-.5, .25], [.45, -.2]]) rbox(r, .85, .04, .12, steel, x, top + .02, .85, 0, a, 0, { noShadow: true });
-    // the brazier (glowing coals) at the back right, an anvil on its block out front right, a barrel of spears out front left
-    tcyl(r, .28, .18, .5, P.bronze2, 1.1, .25, -.8, 7); ball(r, .2, '#ff7a1a', 1.1, .55, -.8, 0, { basic: true, noShadow: true }); circ(p, 1.1, -.8, .28);
-    box(r, .46, .42, .46, P.woodD, 1.98, .21, .7); box(r, .6, .2, .24, iron, 1.98, .52, .7); cone(r, .1, .26, iron, 2.36, .55, .7, 5).rotation.z = -HP; circ(p, 1.98, .7, .36);
-    tcyl(r, .3, .27, .72, P.wood3, -1.98, .36, .7, 8); for (const [dx, dz] of [[-.1, -.08], [.1, .05], [0, .12], [-.05, -.12]]) { cyl(r, .028, 2.0, P.wood, -1.98 + dx, 1.2, .7 + dz, 5); cone(r, .06, .26, steel, -1.98 + dx, 2.3, .7 + dz, 5); }
-    circ(p, -1.98, .7, .34);
-  } else if (role === 'armourer') {
-    box(r, W - .3, .08, .08, P.woodD, 0, 1.75, bz - .08);
-    for (const [x, c] of [[-.9, P.bronze], [0, '#b8382c'], [.9, P.bronze]]) { const s = cyl(r, .38, .06, c, x, 1.55, bz, 10); s.rotation.x = HP; const b = ball(r, .09, P.gold, x, 1.55, bz + .05, 0); b.scale.z = .6; }
-    rect(p, 0, bz, hw - .2, .12);
-    ball(r, .17, P.bronze, -.5, top + .17, .85, 1).scale.set(1, 1.15, 1); box(r, .05, .14, .36, '#b8382c', -.5, top + .38, .85, { noShadow: true });
-    for (const x of [.35, .6]) box(r, .14, .42, .14, P.bronze, x, top + .21, .85);
-    // an armour stand out front left (a cuirass, the kilt of strips, a crested helmet), a big round shield leaning out front right
-    box(r, .5, .08, .5, P.woodD, -1.98, .04, .7); cyl(r, .05, 1.3, P.wood2, -1.98, .7, .7, 5);
-    box(r, .56, .6, .32, P.bronze, -1.98, 1.25, .7); box(r, .62, .26, .36, '#8a5a2a', -1.98, .85, .7); box(r, .7, .12, .34, P.bronze2, -1.98, 1.55, .7);
-    ball(r, .2, P.bronze, -1.98, 1.78, .7, 1).scale.set(1, 1.15, 1); box(r, .06, .26, .46, '#b8382c', -1.98, 2.02, .7, { noShadow: true }); circ(p, -1.98, .7, .34);
-    const sd = cyl(r, .5, .08, P.bronze, 1.95, .56, .75, 12); sd.rotation.x = HP - .28; ball(r, .11, P.gold, 1.95, .58, .82, 0); circ(p, 1.95, .7, .36);
-    box(r, .45, .45, .45, P.wood3, 1.1, .225, -.8); ball(r, .16, P.bronze, 1.1, .6, -.8, 1); circ(p, 1.1, -.8, .28);
-  } else if (role === 'trader') {
-    box(r, W - .4, .07, .42, P.wood, 0, 1.45, bz + .1); rect(p, 0, bz + .1, hw - .2, .21);
-    for (const [x, c] of [[-1.0, P.gold], [-.55, '#7a3a9a'], [.55, P.gold], [1.0, '#2f6fb3']]) tcyl(r, .1, .14, .34, c, x, 1.66, bz + .1, 7);
-    ball(r, .12, '#c890ff', 0, 1.6, bz + .1, 0, { basic: true, noShadow: true });
-    box(r, 2.1, .03, .74, aw, 0, top + .015, .85, { noShadow: true }); box(r, .9, .32, .03, aw2, 0, .74, 1.235, { noShadow: true });
-    cyl(r, .03, .4, P.gold, .55, top + .2, .85, 5); box(r, .5, .03, .03, P.gold, .55, top + .4, .85); for (const sx of [-1, 1]) cyl(r, .1, .03, P.gold, .55 + sx * .24, top + .22, .85, 8);
-    // crates and sacks out front left, a strongbox banded in gold out front right, more crates at the back right
-    crate(r, -2.0, 0, .55, .7, .2); crate(r, -1.98, .7, .55, .5, -.3); sack(r, -1.95, 0, 1.2, .9); circ(p, -2.0, .65, .42);
-    box(r, .8, .44, .5, P.wood3, 1.98, .22, .7); box(r, .84, .16, .54, '#6a3a1a', 1.98, .52, .7); for (const dx of [-.28, .28]) box(r, .07, .64, .56, P.gold, 1.98 + dx, .32, .7, { noShadow: true });
-    ball(r, .13, P.gold2, 1.98, .68, .7, 0, { basic: true, noShadow: true }); circ(p, 1.98, .7, .44);
-    crate(r, 1.1, 0, -.8, .45, .4); circ(p, 1.1, -.8, .3);
-  } else if (role === 'alchemist') {
-    for (const y of [1.2, 1.75]) box(r, W - .4, .07, .36, P.wood, 0, y, bz + .08);
-    rect(p, 0, bz + .08, hw - .2, .18);
-    const BT = ['#3ad07a', '#3a7ae0', '#a04ad8', '#e04a5a', '#e0c03a'];
-    for (let i = 0; i < 9; i++) { const y = i < 5 ? 1.2 : 1.75, x = -1.1 + (i < 5 ? i : i - 5) * .55 + (i < 5 ? 0 : .25), c = BT[i % 5]; tcyl(r, .05, .1, .26, c, x, y + .17, bz + .08, 6); }
-    for (const [x, c] of [[-.6, '#3ad07a'], [-.25, '#a04ad8'], [.6, '#3a7ae0']]) { ball(r, .12, c, x, top + .12, .85, 0); cyl(r, .03, .12, '#efe4cc', x, top + .27, .85, 5); }
-    tcyl(r, .14, .1, .16, P.stone, .2, top + .08, .85, 7);
-    // tall amphorae out front left, a bubbling cauldron on legs out front right, a small one at the back right
-    amph(r, -2.0, 0, .45, 1.15, P.terra); amph(r, -1.9, 0, 1.05, .9, '#2a2a2a'); circ(p, -1.98, .7, .42);
-    for (const a of [0, 2.1, 4.2]) cyl(r, .04, .4, iron, 1.98 + Math.cos(a) * .32, .2, .7 + Math.sin(a) * .32, 4);
-    tcyl(r, .44, .3, .46, '#2a2a30', 1.98, .58, .7, 9); cyl(r, .37, .04, '#5aff9a', 1.98, .86, .7, 9, { basic: true, noShadow: true });
-    ball(r, .08, '#b8ffd0', 2.08, .92, .62, 0, { basic: true, noShadow: true }); circ(p, 1.98, .7, .44);
-    amph(r, 1.1, 0, -.8, .8, '#c8743a'); circ(p, 1.1, -.8, .28);
-  } else if (role === 'crafter') {
-    box(r, W - .3, .08, .08, P.woodD, 0, 1.6, bz - .08); rect(p, 0, bz, hw - .2, .12);
-    for (const [x, t] of [[-.9, 0], [-.45, 1], [0, 0], [.45, 1], [.9, 0]]) { cyl(r, .03, .55, P.wood, x, 1.3, bz, 5); if (t) box(r, .1, .16, .1, iron, x, 1.05, bz); else box(r, .22, .1, .06, iron, x, 1.04, bz); }
-    for (const [x, c] of [[-.55, '#7ff0e0'], [-.35, '#c890ff']]) cone(r, .08, .32, c, x, top + .16, .85, 5, { basic: true, noShadow: true });
-    for (const [x, c] of [[.3, P.gold], [.55, steel]]) box(r, .22, .07, .11, c, x, top + .04, .85);
-    // a workbench with a vise and a glowing crystal out front left, a grindstone on its frame out front right
-    box(r, 1.0, .08, .56, P.wood3, -1.98, .82, .7); for (const [dx, dz] of [[-.42, -.22], [.42, -.22], [-.42, .22], [.42, .22]]) box(r, .08, .78, .08, P.wood2, -1.98 + dx, .39, .7 + dz);
-    box(r, .16, .16, .2, iron, -1.62, .94, .7); cone(r, .11, .4, '#7ff0e0', -2.15, 1.06, .7, 5, { basic: true, noShadow: true }); circ(p, -1.98, .7, .5);
-    const gs = cyl(r, .38, .12, P.stone, 1.98, .62, .7, 12); gs.rotation.z = HP; for (const dz of [-.14, .14]) box(r, .08, .62, .08, P.wood2, 1.98, .31, .7 + dz);
-    box(r, .62, .16, .32, P.wood2, 1.98, .1, .7); circ(p, 1.98, .7, .4);
-    box(r, .5, .45, .45, P.wood3, 1.1, .225, -.8); box(r, .3, .09, .16, P.gold, 1.1, .5, -.8); circ(p, 1.1, -.8, .3);
+const CREAM = '#efe4cc', GLOW = { basic: true, noShadow: true }, NOSH = { noShadow: true };
+// the booth's trimmings (a laurel sign, a meander band, a hanging lamp, a flower pot, crested helmets, swords, a flask, a gold hoop)
+function laurelSign(n_t, n_e, n_a, n_o, n_s, n_n = P.gold) {
+  for (let n_r of [-1, 1]) for (let n_i = 0; n_i < 5; n_i++) {
+    let n_l = -1.35 + n_i * 0.62, n_c = n_e + n_r * n_s * Math.cos(n_l), n_h = n_a + n_s * Math.sin(n_l);
+    rbox(n_t, n_s * 0.32, n_s * 0.55, 0.02, n_n, n_c, n_h, n_o, 0, 0, n_r * (n_l + HP) * 0.6, NOSH);
   }
-  return done(p);
+  box(n_t, n_s * 0.3, n_s * 0.14, 0.02, n_n, n_e, n_a - n_s * 1.05, n_o, NOSH);
+}
+function meander(n_t, n_e, n_a, n_o, n_s, n_n, n_r) {
+  box(n_t, n_a - n_e, n_n * 0.18, 0.02, n_r, (n_e + n_a) / 2, n_o + n_n * 0.41, n_s, NOSH), box(n_t, n_a - n_e, n_n * 0.18, 0.02, n_r, (n_e + n_a) / 2, n_o - n_n * 0.41, n_s, NOSH);
+  for (let n_i = n_e + n_n * 0.5, n_l = 0; n_i < n_a - n_n * 0.3; n_i += n_n, n_l++) box(n_t, n_n * 0.18, n_n * 0.62, 0.02, n_r, n_i, n_o + (n_l % 2 ? 0.1 : -0.1) * n_n, n_s, NOSH), box(n_t, n_n * 0.45, n_n * 0.16, 0.02, n_r, n_i + n_n * 0.22, n_o + (n_l % 2 ? -0.12 : 0.12) * n_n, n_s, NOSH);
+}
+function hangLamp(n_t, n_e, n_a, n_o) {
+  box(n_t, 0.03, 0.22, 0.03, P.woodD, n_e, n_a + 0.2, n_o, NOSH), box(n_t, 0.22, 0.06, 0.22, P.woodD, n_e, n_a + 0.07, n_o, NOSH), box(n_t, 0.15, 0.2, 0.15, "#ffd27a", n_e, -0.07 + n_a, n_o, GLOW), box(n_t, 0.19, 0.05, 0.19, P.woodD, n_e, n_a - 0.2, n_o, NOSH);
+}
+function flowerPot(n_t, n_e, n_a, n_o, n_s = 1, n_n = true) {
+  tcyl(n_e, 0.26 * n_s, 0.19 * n_s, 0.42 * n_s, P.terra, n_a, 0.21 * n_s, n_o, 8), box(n_e, 0.5 * n_s, 0.05 * n_s, 0.5 * n_s, P.terra2, n_a, 0.44 * n_s, n_o);
+  for (let [n_r, n_i, n_l, n_c] of [[0, 0.72, 0, 0.26], [0.15, 0.62, 0.1, 0.18], [-0.14, 0.66, -0.08, 0.2], [0.05, 0.9, -0.05, 0.16]]) ball(n_e, n_c * n_s, n_i > 0.8 ? P.leaf3 : P.leaf, n_a + n_r * n_s, n_i * n_s, n_o + n_l * n_s, 0);
+  if (n_n) for (let [n_r_2, n_i_2, n_l_2] of [[0.18, 0.8, 0.12], [-0.2, 0.74, 0.08], [0.02, 0.98, 0.14], [-0.08, 0.86, -0.2]]) box(n_e, 0.09 * n_s, 0.09 * n_s, 0.09 * n_s, "#e0509a", n_a + n_r_2 * n_s, n_i_2 * n_s, n_o + n_l_2 * n_s, NOSH);
+  circ(n_t, n_a, n_o, 0.32 * n_s);
+}
+function crestHelm(n_t, n_e, n_a, n_o, n_s = P.red, n_n = 0) {
+  let n_r = pivot(n_t, n_e, n_a, n_o);
+  n_r.rotation.y = n_n, ball(n_r, 0.15, P.bronze, 0, 0.15, 0, 1).scale.set(1, 1.15, 1.05), box(n_r, 0.2, 0.05, 0.04, P.dark, 0, 0.16, 0.14, NOSH), box(n_r, 0.05, 0.14, 0.04, P.dark, 0, 0.08, 0.14, NOSH), box(n_r, 0.06, 0.05, 0.3, P.gold, 0, 0.32, 0), box(n_r, 0.05, 0.16, 0.38, n_s, 0, 0.42, -0.02);
+}
+function sword(n_t, n_e, n_a, n_o) {
+  box(n_t, 0.07, 0.82, 0.025, steel, n_e, n_a + 0.6, n_o), box(n_t, 0.26, 0.05, 0.07, P.gold, n_e, n_a + 0.17, n_o), box(n_t, 0.05, 0.15, 0.05, "#3a2418", n_e, n_a + 0.07, n_o), box(n_t, 0.07, 0.06, 0.07, P.gold, n_e, n_a - 0.02, n_o);
+}
+function flask(n_t, n_e, n_a, n_o, n_s, n_n = 1) {
+  tcyl(n_t, 0.06 * n_n, 0.09 * n_n, 0.2 * n_n, n_s, n_e, n_a + 0.1 * n_n, n_o, 6), cyl(n_t, 0.03 * n_n, 0.1 * n_n, n_s, n_e, n_a + 0.25 * n_n, n_o, 5), box(n_t, 0.05 * n_n, 0.05 * n_n, 0.05 * n_n, P.wood3, n_e, n_a + 0.32 * n_n, n_o);
+}
+function hoop(n_t, n_e, n_a, n_o, n_s, n_n, n_r, n_i = P.gold) {
+  let n_l = pivot(n_t, n_e, n_a, n_o);
+  n_l.rotation.set(n_n, 0, n_r);
+  for (let n_c = 0; n_c < 10; n_c++) {
+    let n_h = n_c / 10 * TAU;
+    rbox(n_l, n_s * 0.66, 0.025, 0.025, n_i, Math.cos(n_h) * n_s, Math.sin(n_h) * n_s, 0, 0, 0, n_h + HP);
+  }
+}
+function makeShopBooth(role2 = "trader", x2 = 0) {
+  let r7 = np("shopBooth"), r7_2 = r7.root, [aw, aw2, panel] = BOOTH_LOOK[role2] || BOOTH_LOOK.trader, col7 = ARCHETYPES[role2]?.color || aw, W14 = BOOTH.W, D4 = BOOTH.D, P14 = W14 / 2, hd2 = D4 / 2, top = 1.01, hd2_2, n_p;
+  if (x2) {
+    for (let n_L of [-1, 1]) for (let n_R of [-1, 1]) {
+      let sx_2 = n_L * P14, n_F = n_R * hd2;
+      box(r7_2, 0.5, 0.25, 0.5, P.marble2, sx_2, 0.125, n_F), tcyl(r7_2, 0.17, 0.2, 2.6, P.marble, sx_2, 1.55, n_F, 8), box(r7_2, 0.44, 0.14, 0.44, P.marble2, sx_2, 2.92, n_F), box(r7_2, 0.58, 0.1, 0.22, P.marble, sx_2, 2.82, n_F);
+      for (let sx_3 of [-1, 1]) cyl(r7_2, 0.07, 0.24, P.marble2, sx_2 + sx_3 * 0.29, 2.8, n_F, 6).rotation.x = HP;
+      circ(r7, sx_2, n_F, 0.26);
+    }
+    box(r7_2, W14 + 0.6, 0.32, 0.4, P.marble, 0, 3.15, hd2), box(r7_2, W14 + 0.6, 0.32, 0.4, P.marble, 0, 3.15, -hd2);
+    for (let sx_4 of [-1, 1]) box(r7_2, 0.4, 0.32, D4 - 0.4, P.marble, sx_4 * P14, 3.15, 0);
+    box(r7_2, W14 + 0.5, 0.18, 0.03, aw, 0, 3.15, hd2 + 0.215, NOSH), meander(r7_2, -P14 - 0.15, P14 + 0.15, 3.15, hd2 + 0.24, 0.16, CREAM), box(r7_2, W14 + 0.9, 0.12, D4 + 0.9, P.marble2, 0, 3.37, 0);
+    let hd2_3 = 3.43, hd2_4 = (W14 + 0.9) / 2, hw = 0.8, n_T = Math.atan2(hw, hd2_4), sx = Math.hypot(hd2_4, hw) + 0.12;
+    for (let n_L_2 of [-1, 1]) {
+      rbox(r7_2, sx, 0.14, D4 + 0.9, n_L_2 < 0 ? P.terra2 : P.terra, n_L_2 * hd2_4 / 2, hd2_3 + hw / 2 + 0.05, 0, 0, 0, -n_L_2 * n_T);
+      let n_R_2 = n_L_2 * Math.sin(n_T) * 0.1, n_I = Math.cos(n_T) * 0.1;
+      for (let n_F_2 = 0; n_F_2 < 6; n_F_2++) rbox(r7_2, sx, 0.08, 0.12, P.terra2, n_L_2 * hd2_4 / 2 + n_R_2, hd2_3 + hw / 2 + 0.05 + n_I, -(D4 + 0.9) / 2 + (n_F_2 + 0.5) * (D4 + 0.9) / 6, 0, 0, -n_L_2 * n_T);
+    }
+    box(r7_2, 0.28, 0.14, D4 + 1, P.terra2, 0, hd2_3 + hw + 0.1, 0);
+    for (let n_L_3 of [-1, 1]) for (let n_R_3 = 0; n_R_3 < 4; n_R_3++) box(r7_2, (W14 + 0.4) * (1 - n_R_3 / 4), hw / 4, 0.14, P.marble, 0, hd2_3 + hw / 8 + n_R_3 * hw / 4, n_L_3 * (hd2 + 0.32));
+    for (let n_L_4 = 0; n_L_4 < 3; n_L_4++) box(r7_2, (W14 - 0.4) * (1 - n_L_4 / 3), hw / 4 - 0.04, 0.02, aw, 0, hd2_3 + hw / 8 + n_L_4 * hw / 4, hd2 + 0.4, NOSH);
+    laurelSign(r7_2, 0, hd2_3 + 0.3, hd2 + 0.42, 0.17), box(r7_2, 0.1, 0.14, 0.02, P.gold, 0, hd2_3 + 0.3, hd2 + 0.42, NOSH);
+    let n3 = 8, sw = (W14 + 0.2) / n3;
+    for (let i2 = 0; i2 < n3; i2++) {
+      let x2_2 = -P14 - 0.1 + (i2 + 0.5) * sw, c4 = i2 % 2 ? aw2 : aw;
+      beam(r7_2, [x2_2, 2.95, hd2 + 0.2], [x2_2, 2.55, hd2 + 1], sw, 0.06, c4), box(r7_2, sw, 0.18, 0.04, c4, x2_2, 2.47, hd2 + 1.02, NOSH), box(r7_2, sw * 0.5, 0.1, 0.04, c4, x2_2, 2.33, hd2 + 1.02, NOSH);
+    }
+    box(r7_2, W14, 2.9, 0.2, P.marble2, 0, 1.45, -hd2 - 0.02), meander(r7_2, -P14 + 0.2, P14 - 0.2, 2.62, -hd2 + 0.1, 0.16, aw), rect(r7, 0, -hd2, P14 + 0.1, 0.14);
+    for (let n_L_5 of [-1, 1]) box(r7_2, 0.16, 0.9, D4 - 0.4, P.marble2, n_L_5 * P14, 0.45, 0), box(r7_2, 0.22, 0.08, D4 - 0.4, P.marble, n_L_5 * P14, 0.94, 0), rect(r7, n_L_5 * P14, 0, 0.1, hd2);
+    for (let [n_L_6, n_R_4, n_I_2, n_F_3] of [[-P14 - 0.1, 3.35, hd2 + 0.25, 0.28], [-P14 + 0.35, 3.42, hd2 + 0.28, 0.22], [-P14 - 0.2, 2.95, hd2 + 0.3, 0.2], [-P14 + 0.8, 3.38, hd2 + 0.26, 0.16], [-P14 - 0.25, 2.55, hd2 + 0.2, 0.16]]) ball(r7_2, n_F_3, P.leaf, n_L_6, n_R_4, n_I_2, 0);
+    for (let [n_L_7, n_R_5, n_I_3] of [[-P14 - 0.05, 3.5, hd2 + 0.45], [-P14 + 0.4, 3.55, hd2 + 0.44], [-P14 - 0.3, 3.05, hd2 + 0.44], [-P14 + 0.75, 3.48, hd2 + 0.38], [-P14 + 0.1, 3.2, hd2 + 0.48], [-P14 - 0.3, 2.62, hd2 + 0.34]]) box(r7_2, 0.1, 0.1, 0.1, "#e0509a", n_L_7, n_R_5, n_I_3, NOSH);
+    hd2_2 = 2.68, n_p = 2.72;
+  } else {
+    for (let n_E of [-1, 1]) for (let n_T_2 of [-1, 1]) {
+      let P14_3 = n_E * P14, hd2_5 = n_T_2 * hd2, n_S = n_T_2 > 0 ? 2.7 : 3.1;
+      box(r7_2, 0.3, 0.22, 0.3, P.stone3, P14_3, 0.11, hd2_5), box(r7_2, 0.16, n_S, 0.16, P.wood2, P14_3, n_S / 2, hd2_5), circ(r7, P14_3, hd2_5, 0.17);
+    }
+    box(r7_2, W14 + 0.2, 0.12, 0.12, P.wood2, 0, 2.64, hd2), box(r7_2, W14 + 0.2, 0.12, 0.12, P.wood2, 0, 3.04, -hd2);
+    for (let n_E_2 of [-1, 1]) beam(r7_2, [n_E_2 * P14, 3.04, -hd2], [n_E_2 * P14, 2.64, hd2], 0.1, 0.1, P.wood2);
+    let n_v = 8, P14_2 = (W14 + 0.4) / n_v;
+    for (let n_E_3 = 0; n_E_3 < n_v; n_E_3++) {
+      let hw_2 = -P14 - 0.2 + (n_E_3 + 0.5) * P14_2, hw_3 = n_E_3 % 2 ? aw2 : aw;
+      beam(r7_2, [hw_2, 3.16, -hd2 - 0.25], [hw_2, 2.72, hd2 + 0.4], P14_2, 0.06, hw_3), box(r7_2, P14_2, 0.2, 0.04, hw_3, hw_2, 2.6, hd2 + 0.42, NOSH), box(r7_2, P14_2 * 0.5, 0.11, 0.04, hw_3, hw_2, 2.445, hd2 + 0.42, NOSH);
+    }
+    box(r7_2, W14 - 0.1, 2.3, 0.05, aw2, 0, 1.38, -hd2 + 0.05), box(r7_2, W14 - 0.1, 0.14, 0.03, aw, 0, 0.35, -hd2 + 0.1, NOSH), rect(r7, 0, -hd2 + 0.05, P14, 0.12);
+    for (let n_E_4 of [-1, 1]) box(r7_2, 0.06, 0.85, D4 - 0.2, P.wood3, n_E_4 * P14, 0.425, 0), box(r7_2, 0.1, 0.16, D4 - 0.2, aw, n_E_4 * P14, 0.9, 0), rect(r7, n_E_4 * P14, 0, 0.08, hd2);
+    hd2_2 = 2.5, n_p = 2.32;
+  }
+  let b3 = role2 === "weaponsmith" ? 0.68 : 0, y2 = role2 === "weaponsmith" ? 1.3 : 1.8;
+  box(r7_2, W14 - 0.2, 0.92, 0.6, P.wood3, 0, 0.46, 0.8), box(r7_2, W14 - 0.1, 0.07, 0.7, P.wood, 0, 0.955, 0.8), rect(r7, 0, 0.8, P14 - 0.1, 0.32), box(r7_2, y2, 0.66, 0.03, panel, b3, 0.62, 1.125), box(r7_2, y2, 0.03, 0.74, panel, b3, 0.995, 0.8, NOSH), meander(r7_2, b3 - y2 / 2 + 0.04, b3 + y2 / 2 - 0.04, 0.38, 1.15, 0.13, P.gold), laurelSign(r7_2, b3, 0.72, 1.15, 0.13);
+  for (let n_v_2 = 0; n_v_2 < Math.round(y2 / 0.2); n_v_2++) box(r7_2, 0.05, 0.07, 0.03, P.gold, b3 - y2 / 2 + 0.1 + n_v_2 * 0.2, 0.26, 1.13, NOSH);
+  for (let x2_3 of [-1, 1]) hangLamp(r7_2, x2_3 * (P14 - 0.32), n_p, hd2 + 0.02);
+  box(r7_2, 1.12, 0.08, 0.08, x2 ? iron : P.wood2, P14 + 0.56, hd2_2, hd2), box(r7_2, 0.1, 0.1, 0.1, P.gold, P14 + 1.12, hd2_2, hd2), box(r7_2, 0.3, 0.06, 0.06, x2 ? iron : P.wood2, P14 + 0.2, hd2_2 - 0.12, hd2);
+  for (let x2_4 of [-0.34, 0.34]) box(r7_2, 0.03, 0.12, 0.03, P.woodD, P14 + 0.62 + x2_4, hd2_2 - 0.1, hd2, NOSH);
+  if (boothSignTex) {
+    let steel_2 = pivot(r7_2, P14 + 0.62, hd2_2 - 0.66, hd2);
+    steel_2.rotation.x = -0.22, iconBoard(steel_2, boothSignTex(role2), 0.8, 0.08, 0.08, P.woodD), box(steel_2, 0.96, 0.08, 0.1, aw, 0, 0.5, 0, NOSH);
+  }
+  flowerPot(r7, r7_2, P14 + 0.62, hd2 + 0.05, 0.9);
+  let bz = -P14 - (x2 ? 0.6 : 0.38), bz_2 = -0.2, a3 = bz - 0.44;
+  cyl(r7_2, 0.05, 4, x2 ? P.bronze2 : P.wood2, bz, 2, bz_2, 6), ball(r7_2, 0.09, P.gold, bz, 4.06, bz_2, 0), box(r7_2, 0.95, 0.06, 0.06, P.gold, bz - 0.42, 3.86, bz_2), circ(r7, bz, bz_2, 0.13), box(r7_2, 0.72, 1.1, 0.04, col7, a3, 3.25, bz_2);
+  for (let n_v_3 of [-1, 1]) box(r7_2, 0.3, 0.2, 0.04, col7, a3 + n_v_3 * 0.21, 2.6, bz_2);
+  box(r7_2, 0.74, 0.06, 0.07, P.gold, a3, 3.12, bz_2, NOSH), laurelSign(r7_2, a3, 3.4, bz_2 + 0.04, 0.13);
+  for (let n_v_4 of [-1, 1]) box(r7_2, 0.06, 0.14, 0.06, P.gold, a3 + n_v_4 * 0.32, 2.45, bz_2, NOSH);
+  amph(r7_2, -P14 - 0.45, 0, -0.98, 0.95, P.terra), amph(r7_2, -P14 - 0.5, 0, -0.45, 0.65, P.bronze), box(r7_2, 0.42, 0.05, 0.42, "#2a1a12", -P14 - 0.45, 0.04, -0.98, NOSH), circ(r7, -P14 - 0.45, -0.98, 0.32), circ(r7, -P14 - 0.5, -0.45, 0.22);
+  let dz = -hd2 + 0.27, n_k = (HP13, circ2, n_E_5) => {
+    box(r7_2, circ2 - HP13, 0.06, 0.3, P.wood, (HP13 + circ2) / 2, n_E_5, dz);
+  };
+  if (role2 === "weaponsmith") {
+    for (let dx of [1.02, 1.95]) box(r7_2, 1.2, 0.07, 0.06, P.woodD, 0.72, dx, dz - 0.06);
+    for (let P14_5 of [0.27, 0.57, 0.87, 1.17]) sword(r7_2, P14_5, 0.98, dz);
+    for (let dz_2 of [-1.33, -0.17]) box(r7_2, 0.06, 1.6, 0.3, P.wood2, dz_2, 1.1, dz);
+    n_k(-1.35, -0.15, 1.25), n_k(-1.35, -0.15, 1.9), crestHelm(r7_2, -1, 1.28, dz, P.red), crestHelm(r7_2, -0.48, 1.28, dz, "#2f5fa8"), crestHelm(r7_2, -0.72, 1.93, dz, P.red), crate(r7_2, -1.12, 1.93, dz, 0.22);
+    let P14_4 = pivot(r7_2, P14 + 0.08, 1.45, -0.4);
+    box(P14_4, 0.05, 1.1, 0.05, P.wood, 0, 0, 0);
+    for (let n_T_3 of [-1, 1]) box(P14_4, 0.04, 0.34, 0.2, steel, 0, 0.35, n_T_3 * 0.16), box(P14_4, 0.04, 0.46, 0.07, steel, 0, 0.35, n_T_3 * 0.28);
+    let s2 = pivot(r7_2, -P14 - 0.5, 0, 0.55);
+    box(s2, 0.82, 0.32, 0.5, P.wood3, 0, 0.16, 0), box(s2, 0.72, 0.22, 0.02, aw2, 0, 0.17, 0.26, NOSH), meander(s2, -0.33, 0.33, 0.17, 0.28, 0.14, aw);
+    for (let n_T_4 of [-1, 1]) box(s2, 0.07, 1.35, 0.07, P.wood2, n_T_4 * 0.37, 0.8, 0);
+    box(s2, 0.84, 0.07, 0.07, P.wood2, 0, 1.3, 0);
+    for (let bz_3 = 0; bz_3 < 5; bz_3++) {
+      let x2_5 = -0.28 + bz_3 * 0.14;
+      cyl(s2, 0.025, 2, P.wood, x2_5, 1.15, bz_3 % 2 ? 0.06 : -0.06, 5), cone(s2, 0.06, 0.28, steel, x2_5, 2.29, bz_3 % 2 ? 0.06 : -0.06, 5);
+    }
+    circ(r7, -P14 - 0.5, 0.55, 0.45);
+    let b3_2 = (n_T_5, n_z, n__) => {
+      let b3_3 = pivot(r7_2, n_T_5, 0.47, 1.3);
+      if (b3_3.rotation.x = -0.22, cyl(b3_3, 0.43, 0.06, P.gold, 0, 0, 0, 14).rotation.x = HP, cyl(b3_3, 0.37, 0.04, n_z, 0, 0, 0.04, 14).rotation.x = HP, n__) {
+        ball(b3_3, 0.1, P.gold, 0, 0, 0.07, 0).scale.z = 0.4;
+        for (let n_L_8 = 0; n_L_8 < 8; n_L_8++) {
+          let n_R_6 = n_L_8 / 8 * TAU;
+          rbox(b3_3, 0.035, 0.1, 0.02, P.gold, Math.cos(n_R_6) * 0.19, Math.sin(n_R_6) * 0.19, 0.07, 0, 0, n_R_6 - HP);
+        }
+      } else {
+        for (let n_L_9 = 0; n_L_9 < 9; n_L_9++) {
+          let n_R_7 = -0.85 + n_L_9 * (Math.PI + 1.7) / 8;
+          box(b3_3, 0.05, 0.05, 0.02, P.gold, Math.cos(n_R_7) * 0.14, 0.03 + Math.sin(n_R_7) * 0.14, 0.07, NOSH);
+        }
+        for (let x2_6 of [-1, 1]) box(b3_3, 0.1, 0.04, 0.02, P.gold, x2_6 * 0.13, -0.13, 0.07, NOSH);
+      }
+    };
+    b3_2(-0.9, "#2f4f9a", 0), b3_2(-0.08, P.bronze, 1), rect(r7, -0.5, 1.18, 0.9, 0.08), rbox(r7_2, 0.9, 0.03, 0.07, steel, 0.55, top + 0.02, 0.78, 0, 0.3, 0), rbox(r7_2, 0.08, 0.04, 0.26, P.gold, 0.14, top + 0.03, 0.65, 0, 0.3, 0), rbox(r7_2, 0.45, 0.03, 0.06, steel, -0.6, top + 0.02, 0.85, 0, -0.4, 0), tcyl(r7_2, 0.3, 0.26, 0.7, P.wood3, P14 + 0.5, 0.35, -0.55, 8), box(r7_2, 0.62, 0.05, 0.62, P.woodD, P14 + 0.5, 0.55, -0.55);
+    for (let [bz_4, hw_4] of [[-0.1, -0.06], [0.08, 0.08], [0.1, -0.1]]) sword(r7_2, P14 + 0.5 + bz_4, 0.55, -0.55 + hw_4);
+    circ(r7, P14 + 0.5, -0.55, 0.34);
+  } else if (role2 === "armourer") {
+    let n_v_5 = [CREAM, "#2f4f9a", "#9a2a22", "#6a3a8a"];
+    for (let n_z_2 of [-1.33, -0.17]) box(r7_2, 0.06, 1.9, 0.3, P.wood2, n_z_2, 1.1, dz);
+    for (let [x2_7, top_2] of [1, 1.55, 2.08].entries()) {
+      n_k(-1.35, -0.15, top_2);
+      for (let n_S_2 = 0; n_S_2 < 3; n_S_2++) for (let n_L_10 = 0; n_L_10 < 3 - (n_S_2 + x2_7) % 2; n_L_10++) box(r7_2, 0.3, 0.07, 0.24, n_v_5[(n_S_2 + n_L_10 + x2_7) % 4], -1.13 + n_S_2 * 0.37, top_2 + 0.065 + n_L_10 * 0.075, dz);
+    }
+    for (let n_z_3 of [0.12, 1.32]) box(r7_2, 0.05, 2.2, 0.05, P.wood2, n_z_3, 1.1, dz);
+    box(r7_2, 1.25, 0.05, 0.05, P.wood2, 0.72, 2.18, dz);
+    for (let [n_z_4, n___2] of [CREAM, "#2f4f9a", "#9a2a22", "#6a3a8a"].entries()) {
+      let n_S_3 = 0.32 + n_z_4 * 0.27;
+      box(r7_2, 0.02, 0.08, 0.02, P.gold, n_S_3, 2.12, dz, NOSH), box(r7_2, 0.34, 0.12, 0.06, n___2, n_S_3, 1.99, dz), box(r7_2, 0.24, 0.78, 0.06, n___2, n_S_3, 1.55, dz), box(r7_2, 0.25, 0.06, 0.07, P.gold, n_S_3, 1.18, dz, NOSH);
+    }
+    let r7_3 = pivot(r7_2, -P14 - 0.5, 0, 0.55);
+    box(r7_3, 0.5, 0.08, 0.5, P.woodD, 0, 0.04, 0), cyl(r7_3, 0.05, 1.3, P.wood2, 0, 0.7, 0, 5), box(r7_3, 0.54, 0.58, 0.3, P.bronze, 0, 1.28, 0), box(r7_3, 0.64, 0.1, 0.32, P.bronze2, 0, 1.58, 0);
+    for (let P14_6 = 0; P14_6 < 5; P14_6++) box(r7_3, 0.1, 0.32, 0.32, P14_6 % 2 ? "#8a5a2a" : CREAM, -0.22 + P14_6 * 0.11, 0.86, 0);
+    crestHelm(r7_3, 0, 1.64, 0, P.red);
+    let n_E_6 = cyl(r7_3, 0.26, 0.05, P.bronze, 0.25, 0.3, 0.25, 12);
+    n_E_6.rotation.x = HP - 0.3, ball(r7_3, 0.06, P.gold, 0.25, 0.31, 0.3, 0), circ(r7, -P14 - 0.5, 0.55, 0.4);
+    let r7_4 = pivot(r7_2, P14 + 0.5, 0, -0.5);
+    cyl(r7_4, 0.22, 0.05, P.woodD, 0, 0.025, 0, 8), cyl(r7_4, 0.04, 0.5, P.wood2, 0, 0.3, 0, 5), tcyl(r7_4, 0.2, 0.3, 0.78, CREAM, 0, 0.82, 0, 8), box(r7_4, 0.42, 0.5, 0.24, CREAM, 0, 1.45, 0), box(r7_4, 0.44, 0.06, 0.26, P.gold, 0, 1.22, 0), ball(r7_4, 0.1, P.bone, 0, 1.82, 0, 0), rbox(r7_4, 0.16, 0.78, 0.28, "#2f4f9a", -0.08, 1.28, 0, 0, 0, -0.35), box(r7_4, 0.5, 0.1, 0.26, "#2f4f9a", 0, 1.66, 0), circ(r7, P14 + 0.5, -0.5, 0.34);
+    for (let [P14_7, bz_5, n_S_4] of [[-1.15, "#2f4f9a", 3], [-0.75, "#6a3a8a", 2], [0.75, CREAM, 3]]) for (let bz_6 = 0; bz_6 < n_S_4; bz_6++) box(r7_2, 0.34, 0.07, 0.26, bz_6 % 2 ? CREAM : bz_5, P14_7, top + 0.035 + bz_6 * 0.07, 0.78);
+    for (let c4_2 of [1.15, 1.32]) {
+      box(r7_2, 0.12, 0.03, 0.28, "#6a3a1a", c4_2, top + 0.015, 0.8);
+      for (let bz_7 of [0.72, 0.86]) box(r7_2, 0.13, 0.04, 0.03, "#3a2418", c4_2, top + 0.04, bz_7, NOSH);
+    }
+    box(r7_2, 0.4, 0.03, 0.08, "#6a3a1a", -0.25, top + 0.015, 0.72), box(r7_2, 0.08, 0.05, 0.1, P.gold, -0.05, top + 0.025, 0.72, NOSH), box(r7_2, 2.2, 0.02, 1.05, "#2f4f9a", 0, 0.01, hd2 + 0.8, NOSH), box(r7_2, 1.9, 0.03, 0.78, "#3a5fb0", 0, 0.015, hd2 + 0.8, NOSH);
+    for (let n_z_5 of [-1, 1]) box(r7_2, 2.05, 0.035, 0.06, CREAM, 0, 0.018, hd2 + 0.8 + n_z_5 * 0.45, NOSH);
+    for (let n_z_6 of [-1, 1]) box(r7_2, 0.06, 0.035, 0.95, CREAM, n_z_6 * 1.02, 0.018, hd2 + 0.8, NOSH);
+    for (let n_z_7 of [-1, 1]) for (let n___3 = 0; n___3 < 4; n___3++) {
+      let n_S_5 = -1.2 + n___3 * 0.62;
+      box(r7_2, 0.07, 0.04, 0.1, P.gold, n_z_7 * 0.2 * Math.cos(n_S_5), 0.02, hd2 + 0.8 - 0.2 * Math.sin(n_S_5), NOSH);
+    }
+  } else if (role2 === "trader") {
+    for (let n_M of [-1.33, 1.33]) box(r7_2, 0.06, 1.5, 0.3, P.wood2, n_M, 0.95, dz);
+    n_k(-1.35, 1.35, 1.15), n_k(-1.35, 1.35, 1.7);
+    for (let [n_M_2, n_E_7] of [[-1.1, P.gold], [-0.82, "#7a3a9a"], [0.85, P.terra], [1.12, "#2f6fb3"]]) tcyl(r7_2, 0.1, 0.13, 0.3, n_E_7, n_M_2, 1.33, dz, 7);
+    for (let [n_M_3, n_E_8] of ["#9a2a22", "#2f6fb3", "#e2ab38", "#3f7a3a"].entries()) cyl(r7_2, 0.09, 0.55, n_E_8, -0.4 + n_M_3 * 0.27, 1.27, dz, 7).rotation.x = HP;
+    for (let n_M_4 of [-1.05, -0.45, 0.2, 0.85]) tcyl(r7_2, 0.17, 0.13, 0.2, P.straw, n_M_4, 1.83, dz, 8), ball(r7_2, 0.1, n_M_4 < 0 ? "#e04a2a" : "#7aa83a", n_M_4, 1.92, dz, 0);
+    cyl(r7_2, 0.03, 0.45, P.gold, 0.55, top + 0.22, 0.8, 5), box(r7_2, 0.55, 0.03, 0.03, P.gold, 0.55, top + 0.45, 0.8);
+    for (let sx_5 of [-1, 1]) box(r7_2, 0.01, 0.14, 0.01, P.gold, 0.55 + sx_5 * 0.26, top + 0.37, 0.8, NOSH), cyl(r7_2, 0.1, 0.03, P.gold, 0.55 + sx_5 * 0.26, top + 0.3, 0.8, 8);
+    for (let [n_M_5, n_E_9, n_T_6] of [[-0.15, 0.75, 3], [0.05, 0.88, 2], [-0.05, 0.66, 4]]) for (let n_z_8 = 0; n_z_8 < n_T_6; n_z_8++) cyl(r7_2, 0.06, 0.02, P.gold2, n_M_5, top + 0.01 + n_z_8 * 0.022, n_E_9, 8);
+    box(r7_2, 0.42, 0.26, 0.28, "#6a3a1a", -0.8, top + 0.13, 0.8);
+    for (let n_M_6 of [-0.12, 0.12]) box(r7_2, 0.05, 0.28, 0.3, P.gold, -0.8 + n_M_6, top + 0.14, 0.8, NOSH);
+    box(r7_2, 0.8, 0.02, 0.3, aw, 0.9, top + 0.01, 0.8, NOSH);
+    let r7_5 = pivot(r7_2, -P14 - 0.5, 0, 0.55);
+    crate(r7_5, 0, 0, -0.1, 0.62, 0.2), crate(r7_5, 0.05, 0.62, -0.1, 0.42, -0.3), sack(r7_5, -0.05, 0, 0.42, 0.85), sack(r7_5, 0.3, 0, 0.3, 0.7, "#c8b080"), circ(r7, -P14 - 0.5, 0.5, 0.45), box(r7_2, 0.5, 0.42, 0.7, P.wood3, P14 + 0.45, 0.21, -0.5), box(r7_2, 0.54, 0.14, 0.74, "#6a3a1a", P14 + 0.45, 0.49, -0.5);
+    for (let n_M_7 of [-0.22, 0.22]) box(r7_2, 0.56, 0.58, 0.05, P.gold, P14 + 0.45, 0.29, -0.5 + n_M_7, NOSH);
+    ball(r7_2, 0.11, P.gold2, P14 + 0.45, 0.64, -0.5, 0, GLOW), amph(r7_2, P14 + 0.45, 0, 0.2, 0.8, "#c8743a"), circ(r7, P14 + 0.45, -0.5, 0.42), circ(r7, P14 + 0.45, 0.2, 0.25), box(r7_2, 2.2, 0.02, 1.1, "#7a1e22", 0, 0.01, hd2 + 0.8, NOSH), box(r7_2, 1.95, 0.03, 0.85, "#a8322a", 0, 0.015, hd2 + 0.8, NOSH);
+    for (let i2_2 of [-1, 1]) box(r7_2, 2.1, 0.035, 0.07, P.gold, 0, 0.018, hd2 + 0.8 + i2_2 * 0.48, NOSH);
+    for (let n_M_8 = 0; n_M_8 < 4; n_M_8++) box(r7_2, 0.22, 0.035, 0.22, n_M_8 % 2 ? P.gold : "#2f2a6a", -0.66 + n_M_8 * 0.44, 0.02, hd2 + 0.8, NOSH).rotation.y = Math.PI / 4;
+  } else if (role2 === "alchemist") {
+    for (let n_E_10 of [-1.33, 1.33]) box(r7_2, 0.06, 2.1, 0.3, P.wood2, n_E_10, 1.15, dz);
+    let y2_2 = ["#3ad07a", "#3a7ae0", "#a04ad8", "#e04a5a", "#e0c03a"];
+    for (let [c4_3, x2_8] of [1.05, 1.6, 2.15].entries()) {
+      n_k(-1.35, 1.35, x2_8);
+      for (let bz_8 = 0; bz_8 < 7; bz_8++) c4_3 === 2 && bz_8 < 2 || c4_3 === 1 && (bz_8 === 5 || bz_8 === 6) || flask(r7_2, -1.17 + bz_8 * 0.39, x2_8 + 0.03, dz, y2_2[(bz_8 * 3 + c4_3) % 5], 0.9 + (bz_8 + c4_3) % 2 * 0.25);
+    }
+    for (let [x2_9, c4_4, x2_10] of [[-1.1, 0.42, "#9a5ae0"], [-0.93, 0.3, "#b88af0"], [-1.24, 0.28, "#7a3ac0"], [-1.02, 0.22, "#c8a0ff"]]) cone(r7_2, 0.07, c4_4, x2_10, x2_9, 2.18 + c4_4 / 2, dz, 5);
+    for (let n_E_11 = 0; n_E_11 < 4; n_E_11++) box(r7_2, 0.07, 0.3 - n_E_11 % 2 * 0.05, 0.22, ["#7a1e22", "#2f4f9a", "#3f5a2a", "#6a3a1a"][n_E_11], 0.55 + n_E_11 * 0.09, 1.78 - n_E_11 % 2 * 0.025, dz);
+    tcyl(r7_2, 0.05, 0.1, 0.2, P.gold, -0.65, top + 0.1, 0.8, 6);
+    for (let [x2_11, top_3] of [[HP, 0], [0, 0], [HP, 0.5]]) hoop(r7_2, -0.65, top + 0.42, 0.8, 0.19, x2_11, top_3);
+    ball(r7_2, 0.05, P.gold2, -0.65, top + 0.42, 0.8, 0), tcyl(r7_2, 0.08, 0.12, 0.1, P.gold, 0.05, top + 0.05, 0.8, 6), ball(r7_2, 0.14, "#d8c8ff", 0.05, top + 0.24, 0.8, 1, GLOW);
+    for (let [a3_2, n_T_7] of [0.7, 0.84, 0.77].entries()) cyl(r7_2, 0.05, 0.42, P.parchment, 0.62, top + 0.05 + (a3_2 === 2 ? 0.085 : 0), n_T_7, 6).rotation.z = HP;
+    box(r7_2, 0.42, 0.04, 0.3, "#5a2a1a", 1.18, top + 0.02, 0.8);
+    for (let n_E_12 of [-1, 1]) rbox(r7_2, 0.2, 0.02, 0.28, P.parchment, 1.18 + n_E_12 * 0.1, top + 0.05, 0.8, 0, 0, -n_E_12 * 0.12);
+    let p2 = pivot(r7_2, -P14 - 0.5, 0, 0.55);
+    p2.rotation.y = 0.25;
+    for (let n_E_13 of [-1, 1]) beam(p2, [n_E_13 * 0.32, 0, 0.12], [n_E_13 * 0.2, 1.55, 0], 0.07, 0.07, P.wood2);
+    beam(p2, [0, 0, -0.35], [0, 1.4, -0.02], 0.06, 0.06, P.wood2), box(p2, 0.8, 0.06, 0.12, P.wood2, 0, 0.6, 0.07), rbox(p2, 0.72, 0.58, 0.04, P.parchment, 0, 0.98, 0.08, -0.08, 0, 0);
+    for (let [n_E_14, W14_2, P14_8] of [[-0.15, 1.02, "#7aa83a"], [0.12, 0.92, "#3a7ae0"], [0.05, 1.12, "#7aa83a"], [-0.2, 0.85, "#c8a060"]]) rbox(p2, 0.18, 0.12, 0.02, P14_8, n_E_14, W14_2, 0.11, -0.08, 0, 0, NOSH);
+    cyl(p2, 0.05, 0.78, P.parchment, 0, 1.3, 0.1, 6).rotation.z = HP, circ(r7, -P14 - 0.5, 0.55, 0.42);
+    for (let n_E_15 of [0, 2.1, 4.2]) cyl(r7_2, 0.04, 0.4, iron, P14 + 0.5 + Math.cos(n_E_15) * 0.28, 0.2, -0.55 + Math.sin(n_E_15) * 0.28, 4);
+    tcyl(r7_2, 0.4, 0.28, 0.44, "#2a2a30", P14 + 0.5, 0.58, -0.55, 9), cyl(r7_2, 0.33, 0.04, "#5aff9a", P14 + 0.5, 0.82, -0.55, 9, GLOW), ball(r7_2, 0.08, "#b8ffd0", P14 + 0.58, 0.88, -0.6, 0, GLOW), circ(r7, P14 + 0.5, -0.55, 0.4), amph(r7_2, P14 + 0.42, 0, 0.25, 0.7, "#e8e4dc"), box(r7_2, 0.32, 0.1, 0.32, "#2f4f9a", P14 + 0.42, 0.33, 0.25, NOSH), circ(r7, P14 + 0.42, 0.25, 0.24);
+  } else if (role2 === "crafter") {
+    box(r7_2, 2.6, 1.3, 0.04, P.wood3, 0, 1.6, dz - 0.1);
+    for (let [x2_12, c4_5] of [-1.1, -0.8, -0.5].entries()) box(r7_2, 0.04, 0.45, 0.04, P.wood, c4_5, 1.55, dz - 0.06), box(r7_2, 0.2, 0.1, 0.08, iron, c4_5, 1.8 - x2_12 * 0.02, dz - 0.06);
+    for (let n_E_16 of [-0.1, 0.15]) beam(r7_2, [n_E_16, 1.25, dz - 0.06], [n_E_16 + (n_E_16 < 0 ? 0.08 : -0.08), 1.8, dz - 0.06], 0.04, 0.04, iron);
+    box(r7_2, 0.5, 0.14, 0.02, steel, 0.65, 1.85, dz - 0.06), box(r7_2, 0.12, 0.2, 0.04, P.wood, 0.35, 1.85, dz - 0.06);
+    for (let [c4_6, x2_13, top_4] of [[0.7, 1.38, 0.17], [1.05, 1.62, 0.12]]) {
+      cyl(r7_2, top_4, 0.04, P.gold, c4_6, x2_13, dz - 0.05, 10).rotation.x = HP;
+      for (let n___4 = 0; n___4 < 8; n___4++) {
+        let n_S_6 = n___4 / 8 * TAU;
+        box(r7_2, 0.05, 0.05, 0.04, P.gold, c4_6 + Math.cos(n_S_6) * (top_4 + 0.02), x2_13 + Math.sin(n_S_6) * (top_4 + 0.02), dz - 0.05);
+      }
+    }
+    for (let [c4_7, x2_14, top_5] of [[-0.85, "#7ff0e0", 0.32], [-0.7, "#c890ff", 0.24], [-0.98, "#7ff0e0", 0.2]]) cone(r7_2, 0.07, top_5, x2_14, c4_7, top + top_5 / 2, 0.8, 5, GLOW);
+    for (let [dx_2, dz_3] of [[0.1, 0.74], [0.32, 0.74], [0.21, 0.86]]) box(r7_2, 0.2, 0.07, 0.1, P.gold, dx_2, top + 0.035 + (dz_3 > 0.8 ? 0.07 : 0), dz_3 > 0.8 ? 0.74 : dz_3);
+    box(r7_2, 0.3, 0.12, 0.14, iron, 0.9, top + 0.2, 0.8), box(r7_2, 0.14, 0.14, 0.1, iron, 0.9, top + 0.07, 0.8), cone(r7_2, 0.06, 0.18, iron, 1.12, top + 0.21, 0.8, 5).rotation.z = -HP;
+    let gs3 = pivot(r7_2, -P14 - 0.5, 0, 0.55);
+    gs3.rotation.y = HP, box(gs3, 0.9, 0.08, 0.56, P.wood3, 0, 0.82, 0);
+    for (let [n_E_17, dz_4] of [[-0.38, -0.22], [0.38, -0.22], [-0.38, 0.22], [0.38, 0.22]]) box(gs3, 0.08, 0.78, 0.08, P.wood2, n_E_17, 0.39, dz_4);
+    box(gs3, 0.16, 0.16, 0.2, iron, 0.3, 0.94, 0), cone(gs3, 0.1, 0.38, "#7ff0e0", -0.2, 1.05, 0, 5, GLOW), rect(r7, -P14 - 0.5, 0.55, 0.32, 0.48);
+    let n_M_9 = cyl(r7_2, 0.36, 0.12, P.stone, P14 + 0.45, 0.6, -0.5, 12);
+    n_M_9.rotation.x = HP;
+    for (let n_E_18 of [-0.12, 0.12]) box(r7_2, 0.08, 0.62, 0.08, P.wood2, P14 + 0.45, 0.31, -0.5 + n_E_18);
+    box(r7_2, 0.6, 0.14, 0.3, P.wood2, P14 + 0.45, 0.07, -0.5), circ(r7, P14 + 0.45, -0.5, 0.4);
+  }
+  return done(r7);
 }
 
 // ================================================================== theatre and stoa (used while props.js has none)
@@ -820,8 +982,7 @@ export const KIT = {
   insula: makeInsula, planter: makePlanter, terrace: makeTerrace, shopBooth: makeShopBooth, grandTerrace: makeGrandTerrace,
 };
 // first-build cost (ms, rough) for poi.js's feature budget
-export const KIT_COST = { insula: 1.2, planter: .3, helios: 4, pier: 1, mole: 1.5, trireme: 4, merchantShip: 3, fishingBoat: 1, warehouse: 1.5, crane: 1, nets: .8, goods: .8, awning: .8,
-  shipShed: 3, acroRock: 8, podium: 1, terrace: 3, grandTerrace: 10, shopBooth: 1.2, theatre: 8, stoa: 3, threshing: 1, haystack: .6, fieldWall: .6, herm: .5 };
+export const KIT_COST = { insula: 1.2, planter: 0.3, helios: 4, pier: 1, mole: 1.5, trireme: 4, merchantShip: 3, fishingBoat: 1, warehouse: 1.5, crane: 1, nets: 0.8, goods: 0.8, awning: 0.8, shipShed: 3, acroRock: 8, podium: 1, terrace: 3, grandTerrace: 10, shopBooth: 2, theatre: 8, stoa: 3, threshing: 1, haystack: 0.6, fieldWall: 0.6, herm: 0.5 };
 
 // ================================================================== instanced planting
 // trees: [{k: 'olive'|'cypress'|'oak'|'stonepine'|'fruit'|'bush'|'vine', x, z, y?, s?, ry?}] -> a feature build
@@ -858,61 +1019,94 @@ export function buildTrees(g, list) {
 // They can be hunted like the wild ones (Roy): each built herd sits in g.farmHerds as {x, z, r, list}; an animal has
 // kind, pos, radius, hits, flee (main.js playerHit/hurtAnimal set them) and dispose() (it's gone until the herd rebuilds).
 let ANI = null;
+const OX_ANCHOR = { head: [0, 1.3, .58], tail: [0, 1.5, -.97], headScale: 1.1 }; // where the ox's head and tail sit on its body
+const HERD_PARTS = { ox: [['oxHead', OX_ANCHOR.head, OX_ANCHOR.headScale], ['oxTail', OX_ANCHOR.tail, 1]] };
 function animalGeo() {
   if (ANI) return ANI;
-  const leg = (c, x, z, h) => [BOX, c, x, h / 2, z, .12, h, .12];
-  ANI = {
-    sheep: mergeParts([[ICO, '#eee6d6', 0, .72, 0, .42, .36, .58], [BOX, '#2a2422', 0, .8, .58, .2, .24, .3], leg('#2a2422', .2, .3, .5), leg('#2a2422', -.2, .3, .5), leg('#2a2422', .2, -.3, .5), leg('#2a2422', -.2, -.3, .5)]),
-    goat: mergeParts([[BOX, '#8a6a4a', 0, .75, 0, .4, .38, .9], [BOX, '#6a4a32', 0, .98, .52, .2, .26, .32], [CONE(4), '#3a2a1c', .07, 1.22, .45, .04, .22, .04], [CONE(4), '#3a2a1c', -.07, 1.22, .45, .04, .22, .04],
-      leg('#5a3e28', .15, .3, .56), leg('#5a3e28', -.15, .3, .56), leg('#5a3e28', .15, -.3, .56), leg('#5a3e28', -.15, -.3, .56)]),
-    ox: mergeParts([[BOX, '#8a5a3a', 0, 1.2, 0, .9, .8, 1.9], [BOX, '#6e462c', 0, 1.3, 1.15, .5, .5, .6], [BOX, '#e8dcc0', 0, 1.6, 1.15, 1.0, .08, .08],
-      leg('#5a3a24', .32, .6, .9), leg('#5a3a24', -.32, .6, .9), leg('#5a3a24', .32, -.6, .9), leg('#5a3a24', -.32, -.6, .9)]),
-  };
-  return ANI;
+  let leg2 = (c4, x2, z2, h3) => [BOX, c4, x2, h3 / 2, z2, 0.12, h3, 0.12];
+  return ANI = { sheep: mergeParts([[ICO, "#eee6d6", 0, 0.72, 0, 0.42, 0.36, 0.58], [BOX, "#2a2422", 0, 0.8, 0.58, 0.2, 0.24, 0.3], leg2("#2a2422", 0.2, 0.3, 0.5), leg2("#2a2422", -0.2, 0.3, 0.5), leg2("#2a2422", 0.2, -0.3, 0.5), leg2("#2a2422", -0.2, -0.3, 0.5)]), goat: mergeParts([[BOX, "#8a6a4a", 0, 0.75, 0, 0.4, 0.38, 0.9], [BOX, "#6a4a32", 0, 0.98, 0.52, 0.2, 0.26, 0.32], [CONE(4), "#3a2a1c", 0.07, 1.22, 0.45, 0.04, 0.22, 0.04], [CONE(4), "#3a2a1c", -0.07, 1.22, 0.45, 0.04, 0.22, 0.04], leg2("#5a3e28", 0.15, 0.3, 0.56), leg2("#5a3e28", -0.15, 0.3, 0.56), leg2("#5a3e28", 0.15, -0.3, 0.56), leg2("#5a3e28", -0.15, -0.3, 0.56)]), ...oxGeo() }, ANI;
 }
-export function buildHerds(g, herds) {
-  const geos = animalGeo(), root = new THREE.Group(), R = PR.rng(herds.length * 13 + 5), by = {};
-  root.name = 'herds';
-  for (const h of herds) for (let i = 0; i < h.n; i++) {
-    const a = { h, lx: (R() - .5) * h.hw * 1.6, lz: (R() - .5) * h.hd * 1.6, tx: 0, tz: 0, ry: R() * TAU, t: R() * 4, graze: 0, s: .85 + R() * .3,
-      kind: h.kind, pos: new THREE.Vector3(), radius: h.kind === 'ox' ? .9 : .45, hits: 0, flee: 0, dead: false, dispose() { this.dead = true; this.hide?.(); } };
-    a.tx = a.lx; a.tz = a.lz; (by[h.kind] ||= []).push(a);
+// the ox: body, head and tail apart (the head and tail move on their own)
+function oxGeo() {
+  let n_t = "#8a5a3a", n_e = "#6e462c", n_a = "#5a3a24", n_o = "#e8dcc0", n_s = "#2a2018", n_n = "#e6c8b0", n_r = "#e2a898", n_i = "#1a1210", n_l = [[ICO1, n_t, 0, 1.2, -0.08, 0.47, 0.43, 0.94], [ICO, n_o, 0, 1, -0.1, 0.36, 0.26, 0.74], [BOX, n_t, 0, 1.16, 0.6, 0.64, 0.7, 0.46], [BOX, n_t, 0, 0.86, 0.72, 0.16, 0.3, 0.34], [BOX, n_t, 0, 1.2, -0.8, 0.7, 0.6, 0.4], [BOX, n_e, 0, 1.6, -0.1, 0.14, 0.07, 1.5], [ICO, n_e, 0, 1.55, 0.46, 0.26, 0.15, 0.3], [ICO, n_e, 0.25, 1.5, -0.72, 0.13, 0.1, 0.2], [ICO, n_e, -0.25, 1.5, -0.72, 0.13, 0.1, 0.2], [ICO, n_o, 0.43, 1.28, -0.2, 0.1, 0.3, 0.42], [ICO, n_o, -0.42, 1.32, 0.12, 0.1, 0.26, 0.34], [ICO, n_a, -0.43, 1.2, -0.52, 0.08, 0.24, 0.28], [ICO, n_a, 0.4, 1.34, 0.38, 0.1, 0.2, 0.22], [ICO, n_r, 0, 0.74, -0.52, 0.2, 0.15, 0.24], [BOX, n_r, 0.08, 0.6, -0.48, 0.04, 0.08, 0.04], [BOX, n_r, -0.08, 0.6, -0.48, 0.04, 0.08, 0.04]];
+  for (let n_f of [1, -1]) n_l.push([BOX, n_t, n_f * 0.28, 0.78, 0.64, 0.19, 0.5, 0.22], [BOX, n_a, n_f * 0.28, 0.5, 0.66, 0.15, 0.12, 0.17], [BOX, n_a, n_f * 0.28, 0.28, 0.66, 0.11, 0.36, 0.12], [BOX, n_s, n_f * 0.28, 0.06, 0.68, 0.15, 0.12, 0.19]), n_l.push([BOX, n_t, n_f * 0.3, 0.86, -0.72, 0.2, 0.52, 0.34, 0.16], [BOX, n_a, n_f * 0.3, 0.52, -0.84, 0.14, 0.14, 0.18], [BOX, n_a, n_f * 0.3, 0.29, -0.8, 0.11, 0.4, 0.12, -0.16], [BOX, n_s, n_f * 0.3, 0.06, -0.75, 0.15, 0.12, 0.19]);
+  let n_c = [[BOX, n_t, 0, 0.04, 0.13, 0.34, 0.44, 0.46, -0.3], [BOX, n_e, 0, 0.2, 0.42, 0.46, 0.4, 0.42], [BOX, n_o, 0, 0.33, 0.58, 0.14, 0.14, 0.12], [BOX, n_t, 0, 0.1, 0.72, 0.4, 0.3, 0.3], [BOX, n_n, 0, 0.07, 0.89, 0.38, 0.24, 0.08], [BOX, n_i, 0.09, 0.1, 0.925, 0.05, 0.05, 0.02], [BOX, n_i, -0.09, 0.1, 0.925, 0.05, 0.05, 0.02], [BOX, n_t, 0, 0.43, 0.3, 0.3, 0.1, 0.2]];
+  for (let n_f_2 of [1, -1]) n_c.push([BOX, n_i, n_f_2 * 0.235, 0.28, 0.5, 0.02, 0.08, 0.09]), n_c.push([BOX, n_t, n_f_2 * 0.36, 0.27, 0.3, 0.28, 0.1, 0.16, 0, 0, n_f_2 * -0.25], [BOX, n_r, n_f_2 * 0.37, 0.27, 0.335, 0.18, 0.05, 0.1, 0, 0, n_f_2 * -0.25]), n_c.push([CONE(5), n_o, n_f_2 * 0.27, 0.47, 0.3, 0.075, 0.26, 0.075, 0, 0, n_f_2 * -0.8]);
+  let n_h = [[BOX, n_e, 0, -0.05, -0.03, 0.09, 0.14, 0.1], [BOX, n_e, 0, -0.42, -0.05, 0.055, 0.66, 0.055], [ICO, "#3a2416", 0, -0.84, -0.05, 0.085, 0.15, 0.085]];
+  return { ox: mergeParts(n_l), oxHead: mergeParts(n_c), oxTail: mergeParts(n_h) };
+}
+export function buildHerds(g6, herds) {
+  let geos2 = animalGeo(), root = new THREE.Group(), R10 = PR.rng(herds.length * 13 + 5), by = {};
+  root.name = "herds";
+  for (let h3 of herds) for (let i2 = 0; i2 < h3.n; i2++) {
+    let a3 = { h: h3, lx: (R10() - 0.5) * h3.hw * 1.6, lz: (R10() - 0.5) * h3.hd * 1.6, tx: 0, tz: 0, ry: R10() * TAU, t: R10() * 4, graze: 0, s: 0.85 + R10() * 0.3, kind: h3.kind, pos: new THREE.Vector3(), radius: h3.kind === "ox" ? 0.9 : 0.45, hits: 0, flee: 0, dead: false, dispose() {
+      this.dead = true, this.hide?.();
+    } };
+    a3.tx = a3.lx, a3.tz = a3.lz, (by[h3.kind] ||= []).push(a3);
   }
-  const meshes = [];
-  let hx = 0, hz = 0; for (const h of herds) { hx += h.x / herds.length; hz += h.z / herds.length; }
-  let hr = 0; for (const h of herds) hr = Math.max(hr, Math.hypot(h.x - hx, h.z - hz) + Math.hypot(h.hw, h.hd) + 3);
-  const sphere = new THREE.Sphere(new THREE.Vector3(hx, g.world.ground(hx, hz), hz), hr + 10);
-  for (const [k, arr] of Object.entries(by)) { const im = new THREE.InstancedMesh(geos[k], vcMat(), arr.length); im.castShadow = true; im.boundingSphere = sphere; root.add(im); meshes.push([im, arr]); }
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler();
-  const Z = new THREE.Matrix4().makeScale(0, 0, 0);
-  const place = (im, arr, dt) => {
-    arr.forEach((a, i) => {
-      const h = a.h;
-      if (a.dead) { im.setMatrixAt(i, Z); return; }
-      if (dt) {
-        a.t -= dt;
-        if (a.t < 0) { a.t = 3 + Math.random() * 6; a.tx = (Math.random() - .5) * h.hw * 1.6; a.tz = (Math.random() - .5) * h.hd * 1.6; }
-        // struck: it bolts away from her (inside its pen) for a few seconds
-        if (a.flee > 0 && g.player) {
-          a.flee -= dt; const Pp = g.player.pos, wx = a.pos.x - Pp.x, wz = a.pos.z - Pp.z, wd = Math.hypot(wx, wz) || 1;
-          a.tx = Math.max(-h.hw * .8, Math.min(h.hw * .8, a.lx + (wx * h.c + wz * h.s) / wd * 5)); a.tz = Math.max(-h.hd * .8, Math.min(h.hd * .8, a.lz + (wz * h.c - wx * h.s) / wd * 5)); a.t = .5;
-        }
-        const run = a.flee > 0 ? 7 : 1, dx = a.tx - a.lx, dz = a.tz - a.lz, d = Math.hypot(dx, dz);
-        if (d > .2) { const sp = (h.kind === 'ox' ? .35 : .5) * run * dt; a.lx += dx / d * Math.min(d, sp); a.lz += dz / d * Math.min(d, sp); const want = Math.atan2(dx * h.c - dz * h.s, dx * h.s + dz * h.c); a.ry += Math.atan2(Math.sin(want - a.ry), Math.cos(want - a.ry)) * Math.min(1, dt * 3 * run); a.graze = 0; } else a.graze = Math.min(1, a.graze + dt);
+  let meshes = [], hx = 0, hz = 0;
+  for (let h3_2 of herds) hx += h3_2.x / herds.length, hz += h3_2.z / herds.length;
+  let hr3 = 0;
+  for (let h3_3 of herds) hr3 = Math.max(hr3, Math.hypot(h3_3.x - hx, h3_3.z - hz) + Math.hypot(h3_3.hw, h3_3.hd) + 3);
+  let sphere2 = new THREE.Sphere(new THREE.Vector3(hx, g6.world.ground(hx, hz), hz), hr3 + 10);
+  for (let [k3, arr] of Object.entries(by)) {
+    let im = (geos2_2) => {
+      let im_3 = new THREE.InstancedMesh(geos2_2, vcMat(), arr.length);
+      return im_3.castShadow = true, im_3.boundingSphere = sphere2, root.add(im_3), im_3;
+    }, im_2 = im(geos2[k3]);
+    im_2.userData.parts = (HERD_PARTS[k3] || []).map(([n_z, n__, n_S]) => [im(geos2[n_z]), n__, n_S]), meshes.push([im_2, arr]);
+  }
+  let M13 = new THREE.Matrix4(), Q9 = new THREE.Quaternion(), V10 = new THREE.Vector3(), S18 = new THREE.Vector3(), E2 = new THREE.Euler(), Z4 = new THREE.Matrix4(), Z4_2 = new THREE.Matrix4().makeScale(0, 0, 0), place2 = (im_4, arr_2, dt2) => {
+    arr_2.forEach((a3_2, i2_2) => {
+      let h3_4 = a3_2.h, a3_3 = im_4.userData.parts;
+      if (a3_2.dead) {
+        im_4.setMatrixAt(i2_2, Z4_2);
+        for (let [n_I] of a3_3) n_I.setMatrixAt(i2_2, Z4_2);
+        return;
       }
-      const x = h.x + a.lx * h.c - a.lz * h.s, z = h.z + a.lx * h.s + a.lz * h.c;
-      a.pos.set(x, g.world.ground(x, z), z);
-      M.compose(V.copy(a.pos), Q.setFromEuler(E.set(a.graze * .18, a.ry, 0)), S.setScalar(a.s));
-      im.setMatrixAt(i, M);
-    });
-    im.instanceMatrix.needsUpdate = true;
+      if (dt2) {
+        if (a3_2.t -= dt2, a3_2.t < 0 && (a3_2.t = 3 + Math.random() * 6, a3_2.tx = (Math.random() - 0.5) * h3_4.hw * 1.6, a3_2.tz = (Math.random() - 0.5) * h3_4.hd * 1.6), a3_2.flee > 0 && g6.player) {
+          a3_2.flee -= dt2;
+          let Pp = g6.player.pos, wx = a3_2.pos.x - Pp.x, wz = a3_2.pos.z - Pp.z, wd2 = Math.hypot(wx, wz) || 1;
+          a3_2.tx = Math.max(-h3_4.hw * 0.8, Math.min(h3_4.hw * 0.8, a3_2.lx + (wx * h3_4.c + wz * h3_4.s) / wd2 * 5)), a3_2.tz = Math.max(-h3_4.hd * 0.8, Math.min(h3_4.hd * 0.8, a3_2.lz + (wz * h3_4.c - wx * h3_4.s) / wd2 * 5)), a3_2.t = 0.5;
+        }
+        let run = a3_2.flee > 0 ? 7 : 1, dx = a3_2.tx - a3_2.lx, dz = a3_2.tz - a3_2.lz, d2 = Math.hypot(dx, dz);
+        if (d2 > 0.2) {
+          let sp = (h3_4.kind === "ox" ? 0.35 : 0.5) * run * dt2;
+          a3_2.lx += dx / d2 * Math.min(d2, sp), a3_2.lz += dz / d2 * Math.min(d2, sp);
+          let want2 = Math.atan2(dx * h3_4.c - dz * h3_4.s, dx * h3_4.s + dz * h3_4.c);
+          a3_2.ry += Math.atan2(Math.sin(want2 - a3_2.ry), Math.cos(want2 - a3_2.ry)) * Math.min(1, dt2 * 3 * run), a3_2.graze = 0;
+        } else a3_2.graze = Math.min(1, a3_2.graze + dt2);
+      }
+      let x2 = h3_4.x + a3_2.lx * h3_4.c - a3_2.lz * h3_4.s, z2 = h3_4.z + a3_2.lx * h3_4.s + a3_2.lz * h3_4.c;
+      if (a3_2.pos.set(x2, g6.world.ground(x2, z2), z2), M13.compose(V10.copy(a3_2.pos), Q9.setFromEuler(E2.set(a3_3.length ? 0 : a3_2.graze * 0.18, a3_2.ry, 0)), S18.setScalar(a3_2.s)), im_4.setMatrixAt(i2_2, M13), a3_3.length) {
+        a3_2.ph ??= Math.random() * 6, a3_2.clk = (a3_2.clk || 0) + (dt2 || 0);
+        let n_I_2 = a3_2.graze * a3_2.graze * (3 - 2 * a3_2.graze), n_F = a3_2.clk + a3_2.ph, n_D = Math.max(0, Math.sin(n_F * 0.9)) ** 6;
+        n_w(a3_3[0], i2_2, n_I_2 * 1.22 + (a3_2.graze ? Math.sin(n_F * 2.3) * 0.05 * n_I_2 : Math.sin(n_F * 3) * 0.05), 0), n_w(a3_3[1], i2_2, 0.12 + n_D * 0.25, Math.sin(n_F * 1.7) * 0.16 + n_D * Math.sin(n_F * 9) * 0.7);
+      }
+    }), im_4.instanceMatrix.needsUpdate = true;
+    for (let [n_T] of im_4.userData.parts) n_T.instanceMatrix.needsUpdate = true;
+  }, n_w = ([n_v, n_M, n_E], n_T_2, n_z_2, n___2) => {
+    Z4.compose(V10.set(n_M[0], n_M[1], n_M[2]), Q9.setFromEuler(E2.set(n_z_2, 0, n___2)), S18.setScalar(n_E)), n_v.setMatrixAt(n_T_2, Z4.premultiply(M13));
   };
-  for (const h of herds) { h.c = Math.cos(h.rot || 0); h.s = Math.sin(h.rot || 0); }
-  for (const [im, arr] of meshes) { place(im, arr, 0); arr.forEach((a, i) => { a.hide = () => { im.setMatrixAt(i, Z); im.instanceMatrix.needsUpdate = true; }; }); }
-  const set = { x: hx, z: hz, r: hr, list: meshes.flatMap(([, arr]) => arr) }; (g.farmHerds ||= new Set()).add(set);
+  for (let h3_5 of herds) h3_5.c = Math.cos(h3_5.rot || 0), h3_5.s = Math.sin(h3_5.rot || 0);
+  for (let [im_5, arr_3] of meshes) place2(im_5, arr_3, 0), arr_3.forEach((a3_4, i2_3) => {
+    a3_4.hide = () => {
+      im_5.setMatrixAt(i2_3, Z4_2), im_5.instanceMatrix.needsUpdate = true;
+      for (let [n_z_3] of im_5.userData.parts) n_z_3.setMatrixAt(i2_3, Z4_2), n_z_3.instanceMatrix.needsUpdate = true;
+    };
+  });
+  let set2 = { x: hx, z: hz, r: hr3, list: meshes.flatMap(([, arr_4]) => arr_4) };
+  (g6.farmHerds ||= /* @__PURE__ */ new Set()).add(set2);
   let acc = 0;
-  // a struck animal is ticked every frame for a quick getaway; the calm ones a few times a second
-  return { root, colliders: [], update: (dt) => { acc += dt; if (acc < (set.list.some((a) => a.flee > 0) ? 0 : .1)) return; const d = acc; acc = 0; for (const [im, arr] of meshes) place(im, arr, d); }, dispose: () => { g.farmHerds?.delete(set); } };
+  return { root, colliders: [], update: (dt2_2) => {
+    if (acc += dt2_2, acc < (set2.list.some((a3_5) => a3_5.flee > 0) ? 0 : 0.1)) return;
+    let d2_2 = acc;
+    acc = 0;
+    for (let [im_6, arr_5] of meshes) place2(im_6, arr_5, d2_2);
+  }, dispose: () => {
+    g6.farmHerds?.delete(set2);
+  } };
 }
 
 // ================================================================== ambient crowds
