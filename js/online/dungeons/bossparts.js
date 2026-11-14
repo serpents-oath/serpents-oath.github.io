@@ -23,6 +23,7 @@ import { pickPart, gapOf, windOf } from './bosscore.js';
 const TAU = Math.PI * 2;
 const ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 const dAng = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+import { isMove, moveBegin, moveStep } from './pqmoves.js';
 const OLD = new Set(['bite', 'ring', 'burrow', 'roots', 'charge', 'roar']); // (boss.js plays these)
 export const NEW_KINDS = ['vent', 'shockwave', 'pull', 'pour', 'dive', 'push', 'cyclone', 'spread', 'storm', 'ascend'];
 
@@ -48,6 +49,7 @@ export class PartsBoss extends DungeonBoss {
     const A = B.parts[key], g = this.g, wind = windOf(this.B, A, this.ph);
     this.next[key] = this.fightT + A.cd;
     const P = this.part = { key, A, ph: 'wind', t: 0, wind, tele: [], spots: [], a: ang(this.pos, T), T };
+    if (isMove(A)) { moveBegin(this, P, T); this.ctx?.fx?.('wind', this, key); return; } // (pq159: the added moves, pqmoves.js)
     this.anim.act = A.kind === 'roots' ? 'roar' : A.kind; this.state = 'wind';
     const ppl = this.alive(), R = this.radius, wall = (x, z, a) => this.ctx?.wall?.(x, z, a) ?? 20;
     switch (A.kind) {
@@ -106,6 +108,7 @@ export class PartsBoss extends DungeonBoss {
   }
   partStep(dt, T) {
     const P = this.part; if (!P) return;
+    if (isMove(P.A)) return moveStep(this, P, dt, T);
     const A = P.A, g = this.g;
     if (OLD.has(A.kind)) return super.partStep(dt, T);
     P.t += dt;
@@ -151,7 +154,7 @@ export class PartsBoss extends DungeonBoss {
       case 'shockwave': kill(); hit({ s: 'w', x, z, r: A.r, n: A.n || 3, gap: A.gap || .7, b: A.band || 2, sp: A.speed || 9, m: base }); g.shake?.(.6); this.ctx?.fx?.('shockwave', this); break;
       case 'pull': kill(); hit({ s: 'l', x, z, a: P.a, len: P.len, w: A.width, m: base, hv: 1, pl: A.to || 3, px: x, pz: z, rt: A.root || 0 }); this.ctx?.fx?.('pull', this, P); break;
       case 'pour': kill(); for (const L of P.lanes) { hit({ s: 'l', x, z, a: L.a, len: L.len, w: A.width, m: base, hv: 0, ln: A.linger, dt: A.dot, fx: ['#ff5a10', '#ffb040', '#3a1a10'] }); this.links.push({ t: A.linger, tele: g.proj.lane(x, z, L.a, L.len, A.width * .85, { end: 'cap' }) }); this.links[this.links.length - 1].tele.set(.3); } this.ctx?.fx?.('pour', this, P.lanes); break;
-      case 'dive': { kill(); const s = P.spot || { x, z }; this.pos.x = s.x; this.pos.z = s.z; this.pos.y = g.world.ground(s.x, s.z); hit({ s: 'c', x: s.x, z: s.z, r: A.r, m: base, hv: 1, kb: 2.5 }); g.shake?.(.5); this.ctx?.fx?.('dive', this); break; }
+      case 'dive': { kill(); const s = this.bodySpot((P.spot || { x, z }).x, (P.spot || { x, z }).z); this.pos.x = s.x; this.pos.z = s.z; this.pos.y = g.world.ground(s.x, s.z); hit({ s: 'c', x: s.x, z: s.z, r: A.r, m: base, hv: 1, kb: 2.5 }); g.shake?.(.5); this.ctx?.fx?.('dive', this); break; }
       case 'push': kill(); hit({ s: 'l', x, z, a: P.a, len: P.len, w: A.width, m: base, hv: 0, kb: A.kb || 6, ka: P.a }); this.ctx?.fx?.('gale', this, P); break;
       case 'cyclone': {
         kill(); const Pa = P.path, sp = A.speed || 6, vx = Math.sin(Pa.a) * sp, vz = Math.cos(Pa.a) * sp, dur = Math.min(A.dur || 5, Pa.len / sp);

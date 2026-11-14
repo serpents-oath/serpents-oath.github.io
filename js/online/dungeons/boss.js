@@ -16,7 +16,11 @@ import { Enemy, ETYPES } from '../../entities.js';
 import { BOSSES } from './data.js';
 import { phaseOf, softMul, pickPart, gapOf, windOf } from './bosscore.js';
 import { makeRootmaw, animateRootmaw } from './rootmaw.js';
+<<<<<<< HEAD
 import { dotTicks } from '../../dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
+=======
+import { isMove, moveBegin, moveStep } from './pqmoves.js';
+>>>>>>> pq159
 
 const TAU = Math.PI * 2;
 const ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
@@ -83,7 +87,7 @@ export class DungeonBoss extends Enemy {
     if (this.dead || this.dyingT >= 0 || this.state === 'spawn' || this.anim.bur > .6) return false;
     if (this.transT > 0) { this.g.floatAt?.(this.pos, '—', 'miss', this.T.height); return false; } // (a phase change: it cannot be hurt)
     if (!this.engaged) this.engage();
-    const k = (this.exposedT > 0 ? (this.B.exposedMul || this.B.parts.charge?.exposed || 1.6) : 1) * (this.takenMul?.() ?? 1); // (takenMul: a later boss's own, e.g. Thyella aloft)
+    const k = (this.exposedT > 0 ? (this.B.exposedMul || this.B.parts.charge?.exposed || 1.6) : 1) * (this.takenMul?.() ?? 1) * (this.part?.A?.kind === 'rain' ? 1.25 : 1); // (pq159: calling the rain down, it is open) // (takenMul: a later boss's own, e.g. Thyella aloft)
     const before = this.hp;
     const r = super.damage(amount * k, from, { ...o, stun: o.stun ? o.stun * .25 : 0, stagger: 0 });
     if (!o.net && r === true) this.mine += Math.max(0, before - (this._want ?? this.hp)); // (what my blow took, before the hold: the server's report)
@@ -99,6 +103,7 @@ export class DungeonBoss extends Enemy {
   // ---------------------------------------------------------------- one frame of its mind (on the runner's page)
   update(dt) {
     if (this.dead) return;
+    this.keepOut(); // (Roy 14.11, pq159: "the boss broke through the map's borders again": the bodies' shove (main.js) and any push from outside since its last frame get the same wall rules as a step, as every other monster's do)
     const g = this.g, A = this.anim;
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
     for (let i = this.dots.length - 1; i >= 0; i--) { const d = this.dots[i]; d.t -= dt; if (d.t <= 0) this.dots.splice(i, 1); } for (const d of dotTicks(this, dt)) { const n = d.n; const b = this.hp; this.hp -= n; this.mine += Math.max(0, b - (this._want ?? this.hp)); g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); } // dmg155: the old stacks keep their time (who reads them); the damage comes in dotticks.js's 4 ticks
@@ -166,6 +171,7 @@ export class DungeonBoss extends Enemy {
     const A = this.B.parts[key], g = this.g, wind = windOf(this.B, A, this.ph);
     this.next[key] = this.fightT + A.cd;
     const P = this.part = { key, A, ph: 'wind', t: 0, wind, tele: [], spots: [], a: ang(this.pos, T), T };
+    if (isMove(A)) { moveBegin(this, P, T); this.ctx?.fx?.('wind', this, key); return; } // (pq159: the added moves, pqmoves.js)
     this.anim.act = A.kind === 'roots' ? 'roar' : A.kind; this.state = 'wind';
     if (A.kind === 'bite') P.tele.push(g.proj.cone(this.pos.x, this.pos.z, P.a, A.r + this.radius, A.half));
     else if (A.kind === 'ring') P.tele.push(g.proj.circle(this.pos.x, this.pos.z, A.r));
@@ -183,6 +189,7 @@ export class DungeonBoss extends Enemy {
     this.ctx?.fx?.('wind', this, key);
   }
   partStep(dt, T) {
+    if (isMove(this.part?.A)) return moveStep(this, this.part, dt, T);
     const P = this.part, A = P.A, g = this.g; P.t += dt;
     if (P.ph === 'wind') {
       const k = Math.min(1, P.t / P.wind); this.anim.k = k; this.anim.windup = Math.max(0, P.wind - P.t); // (windup: a species' own body leans into it)
@@ -220,7 +227,7 @@ export class DungeonBoss extends Enemy {
     if (A.kind === 'bite') { kill(); this.ctx?.hit?.({ s: 'o', x: this.pos.x, z: this.pos.z, a: P.a, len: A.r + this.radius, half: A.half, m: base, hv: 1 }); this.ctx?.fx?.('bite', this); }
     else if (A.kind === 'ring') { kill(); this.ctx?.hit?.({ s: 'c', x: this.pos.x, z: this.pos.z, r: A.r, m: base, hv: 1 }); this.ctx?.fx?.('ring', this); }
     else if (A.kind === 'burrow') {
-      kill(); const s = P.spot || { x: this.pos.x, z: this.pos.z };
+      kill(); const s = this.bodySpot((P.spot || this.pos).x, (P.spot || this.pos).z);
       this.pos.x = s.x; this.pos.z = s.z; this.pos.y = g.world.ground(s.x, s.z); // (it bursts up there)
       this.ctx?.hit?.({ s: 'c', x: s.x, z: s.z, r: A.r, m: base, hv: 1 }); this.ctx?.fx?.('erupt', this);
     } else if (A.kind === 'roots') {
@@ -242,6 +249,35 @@ export class DungeonBoss extends Enemy {
     const P = this.part; if (!P) return;
     for (const tl of P.tele) tl?.kill?.();
     this.part = null; this.gap = 1; this.anim.k = 0; this.anim.hit = 0; this.anim.bur = 0; this.hidden = false; this.state = 'chase';
+  }
+  // Roy 14.11 (pq159): wherever it stands at the end of a frame, its whole body is inside: within the arena's round rim by
+  // its full radius (a big body's centre no longer stands at the wall with half of it through), never on a wall, a pillar
+  // or the void (realm.blocked). Called from finish(), so every path through update() (a step, the charge, a leap, a shove
+  // not undone) ends inside.
+  contain() {
+    const w = this.g.world, RM = w.realm; if (!RM?.blocked || this.dead || this.dyingT >= 0) return;
+    const p = this.pos, A = this.inArena ? this.ctx?.arena : null; let moved = false;
+    const m = A && A.r > 4 ? A.r - Math.max(.9, Math.min(this.radius * .9, A.r * .3)) : Infinity, inside = (q) => !A || Math.hypot(q.x - A.x, q.z - A.z) <= m + .01;
+    if (m < Infinity) {
+      const dx = p.x - A.x, dz = p.z - A.z, d = Math.hypot(dx, dz);
+      if (d > m) { p.x = A.x + dx / d * m; p.z = A.z + dz / d * m; moved = true; }
+    }
+    if (RM.blocked(p.x, p.z)) {
+      const s = this._safe, ok = s && s.realm === RM && !RM.blocked(s.x, s.z) && inside(s), cl = Math.min(this.radius, 2);
+      let q = ok ? s : RM.floorSpot ? RM.floorSpot(p.x, p.z, cl) : null;
+      // (the nearest open floor can lie past the rim, a doorway's passage when the ring of plates under it has fallen: then
+      // the open floor nearest on the way to the arena's middle)
+      for (let k = 1; q && !inside(q) && k <= 8; k++) { const f = 1 - k / 8; q = RM.floorSpot(A.x + (p.x - A.x) * f, A.z + (p.z - A.z) * f, cl); }
+      if (q && inside(q)) { p.x = q.x; p.z = q.z; moved = true; }
+    }
+    if (moved && !this.flying) p.y = w.ground(p.x, p.z);
+  }
+  finish(dt) { this.contain(); super.finish(dt); }
+  // a spot for its body to land (the burrow's, the dive's): in the arena and on open floor, clear of the pillars
+  bodySpot(x, z) {
+    let s = this.clampArena(x, z); const RM = this.g.world.realm, Ar = this.inArena ? this.ctx?.arena : null;
+    if (Ar) { const dx = s.x - Ar.x, dz = s.z - Ar.z, d = Math.hypot(dx, dz), m = Ar.r - Math.max(.9, Math.min(this.radius * .9, Ar.r * .3)); if (d > m) s = { x: Ar.x + dx / d * m, z: Ar.z + dz / d * m }; }
+    return RM?.floorSpot ? RM.floorSpot(s.x, s.z, Math.min(this.radius, 2)) : s;
   }
   clampArena(x, z) {
     const R = this.ctx?.arena; if (!R) return { x, z };

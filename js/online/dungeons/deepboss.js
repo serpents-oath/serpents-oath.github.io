@@ -16,6 +16,7 @@
 //     (anim.pc cracking, anim.pk how far, anim.pd fallen, anim.po the ring's turn), the hands (anim.h0* / h1*).
 //   * the enraged last phase chains parts (data.js chain: the chance the next part follows at once).
 import { DungeonBoss } from './boss.js';
+import { isMove, moveBegin, moveStep } from './pqmoves.js';
 import { pickPart, gapOf, windOf } from './bosscore.js';
 import { MIN_WIND } from './data.js';
 import { dAng, angTo, waveLanes, plateAt, plateMid, PLATES } from './deepcore.js';
@@ -130,6 +131,7 @@ export class DeepBoss extends DungeonBoss {
     const A = this.B.parts[key], g = this.g, wind = windOf(this.B, A, this.ph);
     this.next[key] = this.fightT + A.cd;
     const P = this.part = { key, A, ph: 'wind', t: 0, wind, tele: [], spots: [], a: ang(this.pos, T), T };
+    if (isMove(A)) { moveBegin(this, P, T); this.ctx?.fx?.('wind', this, key); return; } // (pq159: the added moves, pqmoves.js)
     this.anim.act = ACT[A.kind] || A.kind; this.anim.k = 0; this.state = 'wind';
     const people = (this.ctx?.people?.() || []).filter((p) => !p.dead), Ar = this.ctx?.arena;
     const C = Ar ? { x: Ar.x, z: Ar.z } : { x: this.pos.x, z: this.pos.z }, R = Ar ? Ar.r : 14;
@@ -190,6 +192,7 @@ export class DeepBoss extends DungeonBoss {
   }
   // ---------------------------------------------------------------- a part's frames
   partStep(dt, T) {
+    if (isMove(this.part?.A)) return moveStep(this, this.part, dt, T);
     const P = this.part, A = P.A, g = this.g; P.t += dt;
     const people = () => (this.ctx?.people?.() || []).filter((p) => !p.dead);
     if (A.kind === 'meteor') { // (its waves come one after another, each with its own full warning)
