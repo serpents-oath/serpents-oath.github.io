@@ -12,6 +12,8 @@
 //   6. the chat log (online/chat.js): its lines are looked at only when one is due to fade; each line is faded ('old') exactly
 //      when it is more than CHAT.fadeAfter old, as before (a line about to fade, one fresh, one read again)
 //   7. no page errors
+//   8. the field's animals (spawner.js): out of view and shadow the pose is held (the walk, the clock and the hunt go on); in
+//      view animated every frame; gulls and fish (their landing and splash come from the animation) always; switch off: as before
 //   PORT=9867 node tests/logic167.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 
@@ -102,16 +104,44 @@ try {
   ok('5. fx track: the edges from the weapon\'s chain equal those of a whole-rig update', ed.length && ed.every((x) => x.ok1 === x.ok2) && ed.some((x) => x.ok1) && ed.every((x) => x.d <= 1e-9), ed);
   // 6. the chat's fading lines
   const ch = await page.evaluate(async () => {
-    const chat = globalThis.__rt?.layer?.chat; if (!chat) return { none: true };
-    const { CHAT } = await import('/js/online/chat.js'), F = CHAT.fadeAfter, log = chat.el.querySelector('.rt-log'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const C = await import('/js/online/chat.js'); let chat = globalThis.__rt?.layer?.chat, own = null;
+    if (!chat) { // (the dev start has no server: a chat of its own, updated every frame as layer.js does)
+      const rt = { status: 'off', rpc: async () => ({}), meId: () => 'me', me: () => ({ zone: 'elaia' }), on: () => () => {} };
+      chat = C.createChat(__g, rt, null, {}); own = { on: true }; const f = () => { if (!own.on) return; chat.update(); requestAnimationFrame(f); }; requestAnimationFrame(f);
+    }
+    const { CHAT } = C, F = CHAT.fadeAfter, log = chat.el.querySelector('.rt-log'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
     chat.system('logic167 a'); chat.system('logic167 b'); const lis = [...log.children].slice(-2);
-    lis[0].dataset.at = String(Date.now() - F + 400); chat.system('logic167 c'); // (a new line: the log changed, looked at again)
-    const rule = () => { const cut = Date.now() - F; return [...log.children].map((li) => li.classList.contains('old') === (+li.dataset.at < cut) || Math.abs(+li.dataset.at - cut) < 120); };
-    await wait(150); const early = [lis[0].classList.contains('old'), rule().every(Boolean)];
-    await wait(700); const late = [lis[0].classList.contains('old'), lis[1].classList.contains('old'), rule().every(Boolean)];
-    return { early, late };
+    const due = Date.now() + 2500; lis[0].dataset.at = String(due - F); chat.system('logic167 c'); // (a new line: the log changed, looked at again)
+    const fr = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+    const rule = (t) => { const cut = t - F; return [...log.children].map((li) => li.classList.contains('old') === (+li.dataset.at < cut) || Math.abs(+li.dataset.at - cut) < 1500); };
+    await fr(3); const t1 = Date.now(), early = [lis[0].classList.contains('old') || t1 >= due, rule(t1).every(Boolean)]; // (frames here can be slow: frame-counted)
+    while (Date.now() < due + 50) await wait(100); await fr(3);
+    const late = [lis[0].classList.contains('old'), lis[1].classList.contains('old'), rule(Date.now()).every(Boolean)];
+    if (own) { own.on = false; chat.dispose?.(); }
+    return { early, late, own: !!own };
   });
-  ok('6. chat: a line fades once it is past fadeAfter, not before; every line follows the rule', ch.none || (ch.early[0] === false && ch.early[1] && ch.late[0] === true && ch.late[1] === false && ch.late[2]), ch);
+  ok('6. chat: a line fades once it is past fadeAfter, not before; every line follows the rule', (ch.early[0] === false && ch.early[1] && ch.late[0] === true && ch.late[1] === false && ch.late[2]), ch);
+  // 8. the field's animals (spawner.js): one out of view and shadow holds its pose (its walk goes on); with the switch off
+  //    it is animated; one in view is animated every frame
+  const an = await page.evaluate(async () => {
+    const { viewSees } = await import('/js/viewcull.js'), O = await import('/js/opt167.js'), g = __g;
+    const fr = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+    const walkers = () => (g.critters || []).filter((c) => !c.dead && c.kind !== 'gull' && c.kind !== 'fish' && c.rig.root.userData.rb);
+    for (let i = 0; i < 60 && walkers().length < 3; i++) await fr(10);
+    const seen = (c) => { const r = c.rig.root.userData.rbCull || 3; return viewSees(c.pos.x, c.pos.y + r * .5, c.pos.z, r); };
+    const pose = (c) => { const b = []; for (const o of c.rig.root.children) o.traverse((q) => b.push(q.quaternion.toArray().map((x) => x.toFixed(5)).join(',') + q.position.toArray().map((x) => x.toFixed(4)).join(','))); return b.join(';'); };
+    const un = walkers().find((c) => !seen(c)), vis = walkers().find((c) => seen(c)), out = { n: walkers().length, kinds: walkers().map((c) => c.kind) };
+    if (un) {
+      un.skip = 0; const p0 = pose(un), x0 = [un.pos.x, un.pos.z, un.t]; await fr(20); out.unHeld = pose(un) === p0 && !seen(un);
+      out.unLogic = x0.join() !== [un.pos.x, un.pos.z, un.t].join(); // (its own clock and walk go on)
+      O.OPT167.on = false; const q0 = pose(un); await fr(20); out.unOff = pose(un) !== q0; O.OPT167.on = true;
+    }
+    if (vis) { await fr(2); out.visAcc = []; for (let k = 0; k < 10; k++) { await fr(1); out.visAcc.push(vis.rig._s167 || 0); } out.visSeen = seen(vis); }
+    return out;
+  });
+  ok('8. animals: one out of view and shadow holds its pose while its walk/clock goes on', an.unHeld === true && an.unLogic === true, an);
+  ok('8. animals: ?opt167=0 animates it out of view', an.unOff === true, an);
+  ok('8. animals: one in view is animated every frame (no time held)', !an.visSeen || an.visAcc.every((x) => x === 0), an);
   ok('7. no page errors', errors.length === 0, errors.slice(0, 3));
 } finally {
   await browser.close(); srv.close();

@@ -276,7 +276,7 @@ for (const name of pick) {
         for (const x of rows) { ms += x.ms; al += x.alloc; for (const k in x.sec) sec[k] = (sec[k] || 0) + x.sec[k]; }
         for (const k in sec) sec[k] = +(sec[k] / rows.length).toFixed(2);
         const g = __g; let obj = 0, vis = 0; g.scene.traverse((o) => { obj++; }); g.scene.traverseVisible(() => vis++);
-        return { n: rows.length, loop: +(ms / rows.length).toFixed(2), allocKB: +(al / rows.length / 1024).toFixed(1), sec, obj, vis, enemies: g.enemies.length, live: g.enemies.filter((e) => !e.dead).length,
+        return { n: rows.length, loop: +(ms / rows.length).toFixed(2), allocKB: +(al / rows.length / 1024).toFixed(1), sec, obj, vis, enemies: g.enemies.length, live: g.enemies.filter((e) => !e.dead).length, critters: (g.critters || []).length,
           updaters: g.updaters.length, waiters: g.waiters.length, iv: __tm.iv.size, to: __tm.to.size, toFired: __tm.toFired, floats: document.getElementById('floats')?.childElementCount ?? null,
           pos: [+g.player.pos.x.toFixed(1), +g.player.pos.z.toFixed(1)], heapMB: +((performance.memory?.usedJSHeapSize || 0) / 1048576).toFixed(1) }; });
       const n1 = r.n; void n0; const cpu = +(cpuDelta(c0, c1) / Math.max(1, n1)).toFixed(2); c0 = c1;
@@ -294,6 +294,21 @@ for (const name of pick) {
   }
   await page.evaluate(() => { __bench.on = true; __bench.rows = []; });
   await frames(WARM); log(name, 'warm');
+  if (+process.env.TOGGLE) {
+    // logic167: TOGGLE=<n> one page, the opt167 savings on and off in turn n times (STEP s each, default 4): both sides meet the
+    // same scene and the same load, which a shared machine's A/B between two pages cannot promise; medians of each side
+    const STEP = +(process.env.STEP || 4), on = [], off = [];
+    for (let i = 0; i < 2 * +process.env.TOGGLE; i++) {
+      const want = i % 2 === 0; await page.evaluate(async (w) => { (await import('/js/opt167.js')).OPT167.on = w; }, want);
+      await sleep(600); const c0 = await rendererCpu(), n0 = await page.evaluate(() => __bench.rows.length);
+      await sleep(STEP * 1000); const c1 = await rendererCpu(), n1 = await page.evaluate(() => __bench.rows.length);
+      (want ? on : off).push(+(cpuDelta(c0, c1) / Math.max(1, n1 - n0)).toFixed(2));
+    }
+    await page.evaluate(async () => { (await import('/js/opt167.js')).OPT167.on = true; });
+    const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+    console.log(`\n== ${name} toggle opt167: on ${med(on)} vs off ${med(off)} ms/frame CPU (on ${on.join('/')} | off ${off.join('/')})`);
+    results[name] = { on, off }; await ctx.close(); continue;
+  }
   await page.evaluate(() => { __bench.rows = []; if (window.__ph) { __ph.sum = {}; __ph.n = 0; } });
   await cdp.send('Performance.enable');
   const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
