@@ -151,7 +151,7 @@ export class PartsBoss extends DungeonBoss {
       case 'shockwave': kill(); hit({ s: 'w', x, z, r: A.r, n: A.n || 3, gap: A.gap || .7, b: A.band || 2, sp: A.speed || 9, m: base }); g.shake?.(.6); this.ctx?.fx?.('shockwave', this); break;
       case 'pull': kill(); hit({ s: 'l', x, z, a: P.a, len: P.len, w: A.width, m: base, hv: 1, pl: A.to || 3, px: x, pz: z, rt: A.root || 0 }); this.ctx?.fx?.('pull', this, P); break;
       case 'pour': kill(); for (const L of P.lanes) { hit({ s: 'l', x, z, a: L.a, len: L.len, w: A.width, m: base, hv: 0, ln: A.linger, dt: A.dot, fx: ['#ff5a10', '#ffb040', '#3a1a10'] }); this.links.push({ t: A.linger, tele: g.proj.lane(x, z, L.a, L.len, A.width * .85, { end: 'cap' }) }); this.links[this.links.length - 1].tele.set(.3); } this.ctx?.fx?.('pour', this, P.lanes); break;
-      case 'dive': { kill(); const s = P.spot || { x, z }; this.pos.x = s.x; this.pos.z = s.z; this.pos.y = g.world.ground(s.x, s.z); hit({ s: 'c', x: s.x, z: s.z, r: A.r, m: base, hv: 1, kb: 2.5 }); g.shake?.(.5); this.ctx?.fx?.('dive', this); break; }
+      case 'dive': { kill(); const s = this.bodySpot((P.spot || { x, z }).x, (P.spot || { x, z }).z); this.pos.x = s.x; this.pos.z = s.z; this.pos.y = g.world.ground(s.x, s.z); hit({ s: 'c', x: s.x, z: s.z, r: A.r, m: base, hv: 1, kb: 2.5 }); g.shake?.(.5); this.ctx?.fx?.('dive', this); break; }
       case 'push': kill(); hit({ s: 'l', x, z, a: P.a, len: P.len, w: A.width, m: base, hv: 0, kb: A.kb || 6, ka: P.a }); this.ctx?.fx?.('gale', this, P); break;
       case 'cyclone': {
         kill(); const Pa = P.path, sp = A.speed || 6, vx = Math.sin(Pa.a) * sp, vz = Math.cos(Pa.a) * sp, dur = Math.min(A.dur || 5, Pa.len / sp);

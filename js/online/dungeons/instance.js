@@ -184,9 +184,21 @@ export class DungeonRun {
     this.X?.update?.(this, dt);
     this.pq?.update(dt);
     this.terrain?.assist(dt, this);
+    this.containFoes();
     this.objective();
     if ((this.beatT -= dt) <= 0) this.beat(false);
     if (this.host() && (this.rmT -= dt) <= 0) { this.rmT = 3; if (this.people().length > 1) this.sendRoomState(); }
+  }
+  // Roy 14.11 (pq159, "the boss broke through the map's borders"): every monster of this run that its page runs ends the frame on
+  // the floor: one a shove, a leap or a blink left in a wall, a pillar or outside the rooms goes back to where it last stood
+  // clear (else the nearest open floor). The bosses hold themselves in (boss.js contain()); this is the net under the rest.
+  containFoes() {
+    const g = this.g, R = this.R, A = g.netAuth, on = !!A?.on?.(); if (!R?.blocked) return;
+    for (const e of g.enemies) {
+      if (e.dead || e.dgRun !== this.id || e.hidden || (on && !A.owns(e)) || !R.blocked(e.pos.x, e.pos.z)) continue;
+      const s = e._safe, q = s && s.realm === R && !R.blocked(s.x, s.z) ? s : R.floorSpot(e.pos.x, e.pos.z, Math.min(e.radius || .5, 2));
+      e.pos.x = q.x; e.pos.z = q.z; e.pos.y = e.flying ? e.groundY?.() ?? e.pos.y : g.world.ground(q.x, q.z); e.knock?.set?.(0, 0, 0);
+    }
   }
   // the rooms' goals, as this page sees them
   rooms() {

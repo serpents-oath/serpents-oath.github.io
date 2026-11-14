@@ -98,6 +98,7 @@ export class DungeonBoss extends Enemy {
   // ---------------------------------------------------------------- one frame of its mind (on the runner's page)
   update(dt) {
     if (this.dead) return;
+    this.keepOut(); // (Roy 14.11, pq159: "the boss broke through the map's borders again": the bodies' shove (main.js) and any push from outside since its last frame get the same wall rules as a step, as every other monster's do)
     const g = this.g, A = this.anim;
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
     for (let i = this.dots.length - 1; i >= 0; i--) { const d = this.dots[i]; d.t -= dt; d.acc += d.dps * dt; if (d.acc >= 1) { const n = Math.floor(d.acc); d.acc -= n; const b = this.hp; this.hp -= n; this.mine += Math.max(0, b - (this._want ?? this.hp)); g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); } if (d.t <= 0) this.dots.splice(i, 1); }
@@ -219,7 +220,7 @@ export class DungeonBoss extends Enemy {
     if (A.kind === 'bite') { kill(); this.ctx?.hit?.({ s: 'o', x: this.pos.x, z: this.pos.z, a: P.a, len: A.r + this.radius, half: A.half, m: base, hv: 1 }); this.ctx?.fx?.('bite', this); }
     else if (A.kind === 'ring') { kill(); this.ctx?.hit?.({ s: 'c', x: this.pos.x, z: this.pos.z, r: A.r, m: base, hv: 1 }); this.ctx?.fx?.('ring', this); }
     else if (A.kind === 'burrow') {
-      kill(); const s = P.spot || { x: this.pos.x, z: this.pos.z };
+      kill(); const s = this.bodySpot((P.spot || this.pos).x, (P.spot || this.pos).z);
       this.pos.x = s.x; this.pos.z = s.z; this.pos.y = g.world.ground(s.x, s.z); // (it bursts up there)
       this.ctx?.hit?.({ s: 'c', x: s.x, z: s.z, r: A.r, m: base, hv: 1 }); this.ctx?.fx?.('erupt', this);
     } else if (A.kind === 'roots') {
@@ -241,6 +242,30 @@ export class DungeonBoss extends Enemy {
     const P = this.part; if (!P) return;
     for (const tl of P.tele) tl?.kill?.();
     this.part = null; this.gap = 1; this.anim.k = 0; this.anim.hit = 0; this.anim.bur = 0; this.hidden = false; this.state = 'chase';
+  }
+  // Roy 14.11 (pq159): wherever it stands at the end of a frame, its whole body is inside: within the arena's round rim by
+  // its full radius (a big body's centre no longer stands at the wall with half of it through), never on a wall, a pillar
+  // or the void (realm.blocked). Called from finish(), so every path through update() (a step, the charge, a leap, a shove
+  // not undone) ends inside.
+  contain() {
+    const w = this.g.world, RM = w.realm; if (!RM?.blocked || this.dead || this.dyingT >= 0) return;
+    const p = this.pos, A = this.inArena ? this.ctx?.arena : null; let moved = false;
+    if (A && A.r > 4) {
+      const dx = p.x - A.x, dz = p.z - A.z, d = Math.hypot(dx, dz), m = A.r - Math.max(.9, Math.min(this.radius * .9, A.r * .3));
+      if (d > m) { p.x = A.x + dx / d * m; p.z = A.z + dz / d * m; moved = true; }
+    }
+    if (RM.blocked(p.x, p.z)) {
+      const s = this._safe, ok = s && s.realm === RM && !RM.blocked(s.x, s.z) && (!A || Math.hypot(s.x - A.x, s.z - A.z) <= A.r);
+      const q = ok ? s : RM.floorSpot ? RM.floorSpot(p.x, p.z, Math.min(this.radius, 2)) : null;
+      if (q) { p.x = q.x; p.z = q.z; moved = true; }
+    }
+    if (moved && !this.flying) p.y = w.ground(p.x, p.z);
+  }
+  finish(dt) { this.contain(); super.finish(dt); }
+  // a spot for its body to land (the burrow's, the dive's): in the arena and on open floor, clear of the pillars
+  bodySpot(x, z) {
+    const s = this.clampArena(x, z), RM = this.g.world.realm;
+    return RM?.floorSpot ? RM.floorSpot(s.x, s.z, Math.min(this.radius, 2)) : s;
   }
   clampArena(x, z) {
     const R = this.ctx?.arena; if (!R) return { x, z };
