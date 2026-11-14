@@ -203,7 +203,8 @@ function planAll(g, bag, api) {
     }
     { const [dx, dz] = turn(0, 1.5 * S + 7, s.ry); g.world.chunks.reserve(s.x + dx, s.z + dz, 10 + S); } // no trees in the yard before the mouth
     const c = make(s.x, s.z, s.ry, MOUTH[B.theme] ?? 3, lots, false, s.hill, { S, id: 'boss_' + B.id, seed: 3001 + (hashStr(B.id) % 9000), den: true, minLv: B.lv, name: B.name,
-      label: L(`להיכנס למערת הבוס (רמה ${B.lv})`, `Enter the boss cave (level ${B.lv})`), enter: (cv) => api.enter(cv.id) });
+      label: L(`להיכנס למערת הבוס (רמה ${B.lv})`, `Enter the boss cave (level ${B.lv})`),
+      door: L(`מערת הבוס (רמה ${B.lv})`, `The boss cave (level ${B.lv})`, `La cueva del jefe (nivel ${B.lv})`), enter: (cv) => api.enter(cv.id) });
     if (g.caves[g.caves.length - 1] === c) g.caves.pop(); // (made like any cave, kept apart from them)
     Object.assign(c, cave(g, B, api), { siteLevel: s.lv });
     { const P = g.obest?.bossPool(s.x, s.z, B.lv); if (P?.length) c.pool = P; } // the halls: the region's own species nearest the boss's level (online/bestiary.js, Roy 28.10)

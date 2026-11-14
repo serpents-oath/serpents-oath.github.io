@@ -45,7 +45,7 @@ export function buildDeepRealm(g, d, instId, hooks = {}) {
   })();
   const floorMat = new THREE.MeshLambertMaterial({ map: tex }); own.push(floorMat);
   const uvs = (geo, s) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * s[0], uv.getY(i) * s[1]); };
-  const floorRect = (cx, cz, w, l, y = 0) => { const geo = new THREE.PlaneGeometry(w, l); geo.rotateX(-Math.PI / 2); uvs(geo, [w / 4, l / 4]); own.push(geo); const m = new THREE.Mesh(geo, floorMat); m.position.set(cx, y, cz); m.receiveShadow = true; root.add(m); return m; };
+  const floorRect = (cx, cz, w, l, y = 0) => { const geo = new THREE.PlaneGeometry(w, l); geo.rotateX(-Math.PI / 2); uvs(geo, [w / 4, l / 4]); own.push(geo); const m = new THREE.Mesh(geo, floorMat); m.position.set(cx, y, cz); m.receiveShadow = true; m.userData.dgFloor = 1; root.add(m); return m; };
   const STONE = [TH.rock, new THREE.Color(TH.rock).multiplyScalar(.82).getStyle(), new THREE.Color(TH.rock).multiplyScalar(1.18).getStyle()];
   const MARB = [TH.marble, new THREE.Color(TH.marble).multiplyScalar(.85).getStyle()];
   // ---------------- walls: a broken colonnade (drowned) or the edge of an isle over the void (starfall)

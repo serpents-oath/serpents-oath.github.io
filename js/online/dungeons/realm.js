@@ -63,8 +63,8 @@ export function buildDungeonRealm(g, d, instId, hooks = {}) {
     const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; own.push(t); return t;
   })();
   const floorMat = new THREE.MeshLambertMaterial({ map: tex }); own.push(floorMat);
-  const floorRect = (cx, cz, w, l) => { const geo = new THREE.PlaneGeometry(w, l); geo.rotateX(-Math.PI / 2); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 4, uv.getY(i) * l / 4); own.push(geo); const m = new THREE.Mesh(geo, floorMat); m.position.set(cx, 0, cz); m.receiveShadow = true; root.add(m); };
-  const floorDisc = (cx, cz, r) => { const geo = new THREE.CircleGeometry(r, 40); geo.rotateX(-Math.PI / 2); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 2, uv.getY(i) * r / 2); own.push(geo); const m = new THREE.Mesh(geo, floorMat); m.position.set(cx, .01, cz); m.receiveShadow = true; root.add(m); };
+  const floorRect = (cx, cz, w, l) => { const geo = new THREE.PlaneGeometry(w, l); geo.rotateX(-Math.PI / 2); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 4, uv.getY(i) * l / 4); own.push(geo); const m = new THREE.Mesh(geo, floorMat); m.position.set(cx, 0, cz); m.receiveShadow = true; m.userData.dgFloor = 1; root.add(m); };
+  const floorDisc = (cx, cz, r) => { const geo = new THREE.CircleGeometry(r, 40); geo.rotateX(-Math.PI / 2); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r / 2, uv.getY(i) * r / 2); own.push(geo); const m = new THREE.Mesh(geo, floorMat); m.position.set(cx, .01, cz); m.receiveShadow = true; m.userData.dgFloor = 1; root.add(m); };
   const ROCKS = [TH.rock, new THREE.Color(TH.rock).multiplyScalar(.82).getStyle(), new THREE.Color(TH.rock).multiplyScalar(1.15).getStyle()];
   // a rock wall from (x0, z0) to (x1, z1): blocks of stone, tall or low
   const wall = (x0, z0, x1, z1, tall) => {
