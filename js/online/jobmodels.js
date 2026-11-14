@@ -61,10 +61,11 @@ function bowString(g, a, b, color) {
   // x: where the nocking point is (weapon x; rest: the straight string); nocked: the arrow on the string
   const lay = (x = rest, nocked = false) => {
     x = Math.min(rest, x); span(bot, [a[0] + .004, 0, a[2]], [x, 0, nz]); span(top, [x, 0, nz], [b[0] + .004, 0, b[2]]);
-    arrow.visible = nocked; if (nocked) arrow.position.set(x + .59, .03, nz); // (the arrow's nock end, 0.59 behind its origin, on the string)
+    arrow.visible = nocked; if (nocked) arrow.position.set(x + .59, .03 * bow.ay, nz); // (the arrow's nock end, 0.59 behind its origin, on the string)
   };
+  const bow = { lay, rest, nz, arrow, ay: 1 };
   lay();
-  S.userData.bow = { lay, rest, nz, arrow };
+  S.userData.bow = bow;
 }
 // ------------------------------------------------------------------------------------------- daggers
 // o: blade, core, hilt, guard, len, w, shape ('leaf' | 'straight' | 'curved' | 'fang' | 'wavy' | 'eclipse'), gem, glow

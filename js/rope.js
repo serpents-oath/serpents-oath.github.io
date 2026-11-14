@@ -93,7 +93,7 @@ export function stepRope(R, dt, st = {}) {
     // never thrown further than its own reach from where it hangs (no wild pops after a snag)
     if (k > R.k * .5) for (let i = 1; i < N; i++) { const lim = R.reach(i); _V.subVectors(R.p[i], R1[i]); const d = _V.length(); if (d > lim) { R.p[i].copy(R1[i]).addScaledVector(_V, lim / d); R.v[i].multiplyScalar(.5); } }
     // at rest it is at rest: the last millimetres of drift are let go
-    let still = true; for (let i = 1; i < N; i++) if (_A.subVectors(R.v[i], va).lengthSq() > R.still * R.still) { still = false; break; }
+    let still = true; for (let i = 1; i < N; i++) if (_A.subVectors(R.v[i], va).lengthSq() > (R.stillAt ?? R.still) ** 2) { still = false; break; }
     if (still && calm) for (let i = 1; i < N; i++) R.v[i].copy(va);
     R.still = still && calm; // (moving only with the body: a caller may let it sleep)
   }

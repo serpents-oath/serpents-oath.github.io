@@ -29,7 +29,7 @@ export function bindStyles(S) { STYLES = S; _cache.clear(); }
 const hitOf = (h) => { const x = h[2] || {}; return { at: h[0], mul: h[1], heavy: !!x.heavy, arc: x.arc ?? null, reach: x.reach || 0, knock: x.knock ?? null, stagger: x.stagger ?? null, ranged: !!(x.shot || x.orb) }; };
 function defOf(style, st, M, stepIx, key) {
   const hits = M.h.map(hitOf), first = hits[0].at, last = hits[hits.length - 1].at, chainAt = Math.min(1, last + CHAIN_PAD);
-  const fin = stepIx < 0 || stepIx === st.steps.length - 1, ranged = hits.some((h) => h.ranged);
+  const fin = stepIx < 0, ranged = hits.some((h) => h.ranged);
   return Object.freeze({
     id: style + ':' + key, style, key, stepIx, baseDur: M.dur, hits: Object.freeze(hits), n: hits.length,
     hitTimes: Object.freeze(hits.map((h) => h.at)), // (the animation layer reads this every frame: no allocation there)
