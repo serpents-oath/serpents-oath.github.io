@@ -170,7 +170,7 @@ THEMES.grove = (t) => {
   }, g = (v, M, E = 1) => {
     tcyl(o, 0.08 * E, 0.1 * E, 0.4 * E, "#e8e0c8", v, 0.2 * E, M, 5), cone(o, 0.3 * E, 0.22 * E, "#c83a2a", v, 0.5 * E, M, 6);
   }, y_ = (v, M, E = 2.4) => {
-    box(o, 0.9, E, 0.7, e.stone, v, E / 2, M).rotation.y = l(-0.3, 0.3), box(o, 0.95, 0.2, 0.75, e.moss, v, E, M), n.push({ type: "circle", x: v, z: M, r: 0.55 });
+    tcyl(o, 0.34, 0.5, E, e.stone, v, E / 2, M, 6).rotation.y = l(-0.3, 0.3), ball(o, 0.42, e.moss, v, E, M, 0).scale.y = 0.4, n.push({ type: "circle", x: v, z: M, r: 0.55 }); // (pqlook165: a rough standing stone, not a block)
   }, b = (v, M) => {
     let E = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), f("#f0ffa0", 0.9));
     s.push(E.geometry), E.position.set(v, l(0.8, 2.2), M), E.userData.fx = true, a.add(E), i_.push(E);
