@@ -195,16 +195,28 @@ export function openSanctuary(root, opts) {
     c.style.width = HS.size[0] * 2 + 'px'; c.style.height = HS.size[1] * 2 + 'px';
     heroesEl.appendChild(c); return c;
   });
+  // the heroes drawn at the screen's own resolution (the stage is scaled to fit; 2x of the 1x art, up to the device's pixels),
+  // capped by pixels a canvas (HD_PIX) and a factor (HD_MAX); ?looks=0 keeps the plain 2x
+  const HD = !/[?&]looks=0\b/.test(location.search), HD_MAX = 2, HD_PIX = 42e4;
+  let HSW = null, hdK = 1, hdKey = '';
+  function sharpen() {
+    if (!HD) return false;
+    const k = stage.getBoundingClientRect().width / STAGE_W || 1, dev = Math.min(2, window.devicePixelRatio || 1), want = Math.max(1, 2 * k * dev), key = want.toFixed(3) + (HSW ? 'w' : '');
+    if (key === hdKey) return false;
+    hdKey = key; hdK = want;
+    for (const S of [HS, HSW]) if (S) { const ss = Math.max(1, Math.min(HD_MAX, Math.sqrt(HD_PIX / (S.size[0] * want * S.size[1] * want)))); S.setScale(want * ss, Math.max(1, Math.max(1.2, want * .62) * ss)); }
+    return true;
+  }
+  const pxW = (S) => Math.round(S.size[0] * hdK), pxH = (S) => Math.round(S.size[1] * hdK);
   // (tests and pictures: each hero's pose, its rig, and the hero drawn at a point s of the change to its stance)
   Object.defineProperty(heroesEl, '__sp', { value: { pose: (i) => poseOf(st.rigs[i]?.r), rig: (i) => st.rigs[i]?.r || null,
     at: (i, s, steps = 1) => { const r = st.rigs[i]?.r; if (!r) return null; poseAt(r, s, steps); r.root.rotation.y = FACING; drawOn(i, r); return poseOf(r); } } });
   // STAFF thread (Roy 31.10): a winged hero flies on the select (selectposes.js flyLegs over the game's hover); its canvas is
   // a taller, wider one at the same scale, so the lift and the wings are not cut off (made at the first winged hero)
-  let HSW = null;
-  const stageOf = (r) => { if (!r?.wings?.length || r.wingFlight === false) return HS; return (HSW ||= heroStage({ size: [Math.round(72 * LAYOUT.hk * WINGED.w), Math.round(128 * LAYOUT.hk * WINGED.h)], frame: 2.46 * WINGED.h })); };
+  const stageOf = (r) => { if (!r?.wings?.length || r.wingFlight === false) return HS; if (!HSW) { HSW = heroStage({ size: [Math.round(72 * LAYOUT.hk * WINGED.w), Math.round(128 * LAYOUT.hk * WINGED.h)], frame: 2.46 * WINGED.h }); sharpen(); } return HSW; };
   function fitHero(i, S) {
     const c = cv[i]; c.dataset.stage = S === HS ? '' : 'winged';
-    if (c.width !== S.size[0] || c.height !== S.size[1]) { c.width = S.size[0]; c.height = S.size[1]; c.style.width = S.size[0] * 2 + 'px'; c.style.height = S.size[1] * 2 + 'px'; }
+    if (c.width !== pxW(S) || c.height !== pxH(S)) { c.width = pxW(S); c.height = pxH(S); c.style.width = S.size[0] * 2 + 'px'; c.style.height = S.size[1] * 2 + 'px'; c.classList.toggle('hd', hdK > 1); }
     c.style.left = (at.x(i) - S.size[0]) + 'px'; c.style.top = (at.feet - S.foot * 2) + 'px';
   }
   const drawOn = (i, r) => { const S = stageOf(r); fitHero(i, S); S.draw(r, cv[i]); };
@@ -550,7 +562,7 @@ export function openSanctuary(root, opts) {
   }
 
   // ---- the frame: the harbour's loop, the temple's fire and plinth lights, the chosen hero breathing; the hour every half a minute
-  let lastStill = null, last = performance.now(), lastSea = 0, lastHero = 0, lastHour = performance.now();
+  let lastStill = null, last = performance.now(), lastSea = 0, lastHero = 0, lastHour = performance.now(), lastSharp = 0;
   const t0 = performance.now();
   function setHour(h) { hour = h; sea.setHour(h); temple.setHour(h); relight(); if (st.screen === 'select' && st.loaded) drawHeroes(); st.creator?.relight(); const c = scene.querySelector('.wclock .num'); if (c) c.textContent = fmtHour(h); }
   function frame(now) {
@@ -570,6 +582,7 @@ export function openSanctuary(root, opts) {
       sea.draw(t); temple.draw(t, { sel: selNow, hover: hov, marks, occ: st.screen === 'select' && st.loaded ? st.chars.map((c, i) => (c ? i : -1)).filter((i) => i >= 0) : st.screen === 'create' && st.creator ? [st.creator.bay] : [] });
     }
     if (st.screen === 'create') { st.creator?.frame(dt, now); return; }
+    if (now - lastSharp >= 250) { lastSharp = now; if (sharpen()) { place(); if (st.loaded) drawHeroes(); } } // (a zoom or a resize: drawn sharp again)
     if (!still && st.loaded && now - lastHero >= 66) { // every hero lives in its pose; the chosen one goes into its stance (selectposes.js)
       const d = Math.min(.2, (now - lastHero) / 1000);
       for (let i = 0; i < SLOTS; i++) {
@@ -579,7 +592,7 @@ export function openSanctuary(root, opts) {
       lastHero = now;
     }
   }
-  sea.draw(7); temple.draw(7, { sel: -1 }); place(); requestAnimationFrame(frame);
+  sea.draw(7); temple.draw(7, { sel: -1 }); sharpen(); place(); requestAnimationFrame(frame);
   opts.music?.('temple');
   // the world clock: asked of the server once; the harbour is redrawn if that moves the hour
   if (forced == null && opts.clock && !opts.clock.synced) opts.clock.sync().then(() => { if (el.isConnected) { lastHour = 0; } });
