@@ -29,6 +29,11 @@ import { dungeonNet } from './net.js';
 import { dungeonHud } from './ui.js';
 import { DX, MECH_TX, ENTRY_TEXT, fill } from './texts.js';
 import { EXT } from './ext.js';
+import { PartyQuest } from './pq.js';
+import { registerPqBosses } from './dress.js';
+import { RELIEF } from './relief.js';
+import { buildRelief } from './reliefmesh.js';
+import { registerPqSounds } from './pqsound.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const short = (id) => String(id || '').replace(/-/g, '').slice(0, 10);
@@ -44,7 +49,7 @@ export class DungeonRun {
     this.its = []; this.offs = []; this.events = []; this.hz = []; this.patches = []; this.rings = []; this.drags = []; this.burnT = 0;
     this.waves = {}; this.boss = null; this.mini = null; this.serverState = view.state; this.hpLeft = view.hp_left ?? d.hp;
     // the boss's HP of THIS instance (the server's row: dungeon hp x the party-size factor at open; an old server says the full hp)
-    this.bossHp = view.boss_hp > 0 ? view.boss_hp : d.hp; this.hpScale = this.bossHp / d.hp;
+    this.bossHp = view.boss_hp > 0 ? view.boss_hp : d.hp; this.hpScale = this.bossHp / (d.hp * (d.hpX || 1));
     this.beatT = 0; this.hitT = 0; this.evT = 0; this.rmT = 0; this.hzT = 3; this.wipeT = 0; this.gone = false; this.claimed = null; this.fightStart = null;
     this.local = server.mode === 'local';
     this.X = EXT[d.id] || null; // (dungeons 4 and 5: their own realm, mechanic, shapes and moments: deep.js)
@@ -70,7 +75,7 @@ export class DungeonRun {
   // ---------------------------------------------------------------- in
   async enter() {
     const g = this.g, d = this.d;
-    registerDungeonBosses(g); registerKabeiroi(g); registerAnemoi(g); this.X?.register?.(g);
+    registerDungeonBosses(g); registerKabeiroi(g); registerAnemoi(g); registerPqBosses(g); registerPqSounds(); this.X?.register?.(g);
     this.net = dungeonNet(this.rt, this.id);
     this.hud = dungeonHud(g);
     const R = this.R = (this.X?.buildRealm || buildDungeonRealm)(g, d, this.id, {
@@ -80,10 +85,12 @@ export class DungeonRun {
       cacheOpen: () => !!this.claimed,
       onGate: (G, opening) => { if (opening) this.g.ui?.toast?.(t(this.d.route[G.from].kind === 'mechanic' ? this.mtx('open') : this.d.route[G.from].kind === 'gate' ? this.dx('sealOpen') : DX.roomClear), 2600); },
     });
+    this.terrain = RELIEF[d.id] ? buildRelief(g, d, R) : null; // (the rooms' relief: relief.js)
     const mech = d.route.find((r) => r.kind === 'mechanic');
     this.winches = mech && R.props.winchSpots ? (this.X?.mechanic?.(mech.mech, R.props.winchSpots, this) || makeMech(mech.mech, R.props.winchSpots)) : null; // (the mechanic room's state: winches, levers, pylons)
     this.ready = new ReadyCheck({ waitS: 20 });
     this.ctx = this.bossCtx();
+    this.pq = new PartyQuest(this); // (the party quest: pq.js)
     // the server: in (or back in)
     let v;
     try { v = await this.server.call('dungeon_enter', { p_inst: this.id }); } catch (e) { this.cleanup(); throw e; }
@@ -102,6 +109,7 @@ export class DungeonRun {
       this.life.move('run');
       this.addInteracts();
       this.listen();
+      this.pq.build();
       this.net.send('hello', {});
       g.ui?.discover?.(d.name, v.wipes || v.stage ? DX.back : d.title);
       if (this.local) setTimeout(() => this.g.ui?.toast?.(t(DX.local), 5000), 2500);
@@ -128,7 +136,7 @@ export class DungeonRun {
     on('h', (p) => this.landed(p));
     on('hz', (p) => this.hazard(p));
     on('dn', () => this.checkServer());
-    on('wp', () => { if (this.boss && !this.boss.dead) { this.fightStart = null; this.boss.reset(); this.R.onPhase?.(0); this.hud.bossGone(); this.g.ui?.toast?.(t(this.dx('wipe')), 5000); } });
+    on('wp', () => { if (this.boss && !this.boss.dead) { this.pq?.onWipe(); this.fightStart = null; this.boss.reset(); this.R.onPhase?.(0); this.hud.bossGone(); this.g.ui?.toast?.(t(this.dx('wipe')), 5000); } });
     on('hello', () => { if (this.host()) this.sendRoomState(); });
     on('rm', (p) => {
       if (Array.isArray(p.dead)) for (const id of p.dead.slice(0, 200)) if (typeof id === 'string' && id.startsWith(this.tag)) this.dead.add(id);
@@ -174,6 +182,8 @@ export class DungeonRun {
     this.hazards(dt);
     this.lingering(dt);
     this.X?.update?.(this, dt);
+    this.pq?.update(dt);
+    this.terrain?.assist(dt, this);
     this.objective();
     if ((this.beatT -= dt) <= 0) this.beat(false);
     if (this.host() && (this.rmT -= dt) <= 0) { this.rmT = 3; if (this.people().length > 1) this.sendRoomState(); }
@@ -193,6 +203,7 @@ export class DungeonRun {
       else if (r.kind === 'miniboss') this.miniboss(r, i);
       else if (r.kind === 'gate') { const ids = this.people().map((p) => p.id); if (this.ready.check(ids, this.now())) this.goal(i); }
       else if (r.kind === 'arena') { if (this.won) this.goal(i); }
+      else if (r.kind === 'quest') this.pq?.room(r, i);
     });
     // the boss waits in the arena from the moment its seal opens
     const ai = d.route.findIndex((r) => r.kind === 'arena');
@@ -209,6 +220,7 @@ export class DungeonRun {
     // (Roy 09.11, the hall that never cleared: a trapdoor spider is an AMBUSHER, it keeps still under its lid until she is within 4 m, and a wave
     // is over only when every one of it is down, so one she never walked past hid the goal for ever. In here every monster comes when she is near.)
     if (e.T?.ambush) { e.T = { ...e.T, ambush: false }; if (e.state === 'lurk') e.state = 'idle'; }
+    this.pq?.roles?.attach(e, type);
     this.spawned.set(name, e);
     return e;
   }
@@ -248,7 +260,7 @@ export class DungeonRun {
     const A = this.R.props.arena; if (!A) return;
     const name = `${this.tag}:boss`, bz = A.z - A.r * (this.d.bossOff ?? .25);
     this.boss = this.spawn('dg_' + (this.d.bossDef || 'rootmaw'), A.x, bz, name, { level: this.d.lv.min, hp: this.bossHp, ctx: this.ctx, facing: 0, fx: false });
-    if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.bossHp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, bz); }
+    if (this.boss) { this.boss.ctx = this.ctx; this.boss.inArena = true; this.boss.maxHp = this.bossHp; this.boss._hp = Math.max(1, this.hpLeft); this.boss.home.set(A.x, 0, bz); this.pq?.wrapBoss(this.boss); }
   }
   // ---------------------------------------------------------------- the boss's side of it
   bossCtx() {
@@ -332,8 +344,9 @@ export class DungeonRun {
   }
   // the sluice's falling rocks (the host drops them near someone in the room; every page draws them and judges its hero)
   hazards(dt) {
-    const r = this.d.route.find((x) => x.kind === 'mechanic'); if (!r || !this.roomActive('mechanic') || this.stage < this.d.route.indexOf(r)) { this.hz.forEach((h) => h.tele?.kill()); this.hz = []; return; }
-    if (this.host() && (this.hzT -= dt) <= 0) {
+    const r = this.d.route.find((x) => x.kind === 'mechanic'), on = !!r && this.roomActive('mechanic') && this.stage >= this.d.route.indexOf(r);
+    if (!on && !this.pq?.on) { this.hz.forEach((h) => h.tele?.kill()); this.hz = []; return; }
+    if (on && this.host() && (this.hzT -= dt) <= 0) {
       this.hzT = r.mech.hazardEvery || 4.2;
       const R = this.R.layout.rooms[this.d.route.indexOf(r)], ppl = this.people().filter((p) => !p.dead && roomAt(this.R.layout, p.x, p.z) === R);
       if (ppl.length) {
@@ -375,7 +388,7 @@ export class DungeonRun {
       const P = this.people();
       this.wipeT = P.length && P.every((p) => p.dead) ? this.wipeT + dt : 0;
       if (this.wipeT > 2.5) {
-        const fs = Math.round((g.time || 0) - (this.fightStart ?? g.time)); this.wipeT = 0; this.fightStart = null; B.reset(); this.R.onPhase?.(0); this.hud.bossGone(); this.net.send('wp', {}); g.ui?.toast?.(t(this.dx('wipe')), 5000);
+        const fs = Math.round((g.time || 0) - (this.fightStart ?? g.time)); this.pq?.onWipe(); this.wipeT = 0; this.fightStart = null; B.reset(); this.R.onPhase?.(0); this.hud.bossGone(); this.net.send('wp', {}); g.ui?.toast?.(t(this.dx('wipe')), 5000);
         this.server.call('dungeon_boss', { p_inst: this.id, p_what: 'wipe' }).then((v) => this.apply(v)).catch(() => {});
         if (this.life.state === 'boss') this.life.move('run');
         this.tele('wipe', { s: fs });
@@ -392,6 +405,7 @@ export class DungeonRun {
     g.ui?.discover?.(DX.victory, this.d.boss);
     this.tele('victory', { s: Math.round((g.time || 0) - (this.fightStart ?? g.time)) });
     const ai = this.d.route.findIndex((r) => r.kind === 'arena'); if (ai >= 0) this.done[ai] = true;
+    this.pq?.onVictory();
   }
   // ---------------------------------------------------------------- the reward: once
   async claim({ quiet = false } = {}) {
@@ -423,6 +437,7 @@ export class DungeonRun {
     if (r.kind === 'combat') { const w = this.waves[r.id] || 0; extra = fill(t(DX.wave), { n: Math.min(r.waves.length, w + 1), m: r.waves.length }); }
     else if (r.kind === 'mechanic' && this.winches) { const n = this.winches.turned; extra = this.X?.objective?.(this, r) ?? (n ? fill(t(this.mtx('held')), { n: this.winches.n - n }) : `${n}/${this.winches.n}`); }
     else if (r.kind === 'gate') { const ids = this.people().map((p) => p.id), n = ids.filter((id) => this.ready.ready.has(id)).length, s = this.ready.countdown(this.now()); extra = s == null ? `${n}/${ids.length}` : fill(t(DX.readyWait), { n, m: ids.length, s }); }
+    else if (r.kind === 'quest') extra = this.pq?.objective(r) || '';
     const goal = this.won ? 'reward' : r.goal;
     this.hud.objective(this.won ? (d.route.find((x) => x.kind === 'reward')?.id || 'reward') : r.id, this.d.obj?.[goal] || goal, extra); // (a goal of this dungeon's own words: data.js obj)
   }
@@ -463,6 +478,7 @@ export class DungeonRun {
     g.enemies = g.enemies.filter((e) => !e.dead);
     for (const h of this.hz) h.tele?.kill(); this.hz = []; this.patches = []; this.rings = []; this.drags = [];
     this.X?.cleanup?.(this);
+    this.pq?.cleanup(); this.terrain?.dispose(); this.terrain = null;
     for (const it of this.its) g.removeInteract(it); this.its = [];
     for (const o of this.offs) o?.(); this.offs = [];
     this.net?.dispose(); this.hud?.dispose();
