@@ -376,7 +376,7 @@ export class Fx2D {
   if ( fx2dB > vPal.y ) discard;
   diffuseColor.rgb = texture2D( palMap, vec2( ( floor( fx2dT.r * 7.99 ) + 0.5 ) / 8.0, ( vPal.x + 0.5 ) / ${ROWS}.0 ) ).rgb;`);
     };
-    mat.customProgramCacheKey = () => 'fx2d2';
+    mat.customProgramCacheKey = () => 'fx2d2'; mat.onBeforeCompile.sideFree = true; // (perf164, render.js split: no normal read, the same on either face)
     const m = this.mesh = new THREE.InstancedMesh(geo, mat, MAX); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.count = 0; m.frustumCulled = false; m.renderOrder = 20; m.name = 'fx2d';
     this.g.scene.add(m);

@@ -147,6 +147,19 @@ let warmR = null, warmScene = null;
 const _s = new THREE.Sphere(), _b = new THREE.Box3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4();
 const NOCUT = /[?&]noseethru\b/.test(location.search); // (debug and the perf comparison: nothing fades)
 
+export const OPT_ST = { on: !/[?&]opt164=0\b/.test(location.search) }; // (perf164 off: every bound measured again at every rebuild; tests turn it off live)
+const sameM = (a, b) => { if (!a) return false; for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; return true; };
+const putB = (a, g) => { const S = g.boundingSphere, B = g.boundingBox; a[0] = S.center.x; a[1] = S.center.y; a[2] = S.center.z; a[3] = S.radius; a[4] = B.min.x; a[5] = B.min.y; a[6] = B.min.z; a[7] = B.max.x; a[8] = B.max.y; a[9] = B.max.z; };
+const sameB = (a, g) => { const S = g.boundingSphere, B = g.boundingBox; return !!B && a[0] === S.center.x && a[1] === S.center.y && a[2] === S.center.z && a[3] === S.radius && a[4] === B.min.x && a[5] === B.min.y && a[6] === B.min.z && a[7] === B.max.x && a[8] === B.max.y && a[9] === B.max.z; };
+// (perf164 FAR: mesh -> { g (geometry), s (its sphere), mw (world matrix), c, r (world sphere of its own geometry; its children are
+// walked on their own) } as taken at the last rebuild that measured it)
+const FAR = new WeakMap();
+const sameS = (a, S) => a[0] === S.center.x && a[1] === S.center.y && a[2] === S.center.z && a[3] === S.radius;
+function keepFar(o, geo) {
+  let F = FAR.get(o); if (!F) FAR.set(o, F = { g: null, s: new Float64Array(4), mw: new Float64Array(16), c: new THREE.Vector3(), r: 0 });
+  const S = geo.boundingSphere; F.g = geo; F.s[0] = S.center.x; F.s[1] = S.center.y; F.s[2] = S.center.z; F.s[3] = S.radius;
+  F.mw.set(o.matrixWorld.elements); F.c.copy(_s.center); F.r = _s.radius;
+}
 function groupNode(o, scene) { let a = o; while (a.parent && a.parent.parent && a.parent.parent !== scene) a = a.parent; return a; }
 // (a cave sign is a target, not an occluder; a rig that rigbatch.js merges is a character, whose parts must keep their own
 // materials: walk() carries that down as "owned")
@@ -155,24 +168,43 @@ function groupNode(o, scene) { let a = o; while (a.parent && a.parent.parent && 
 function consider(o, owned, scene, hero, nodes) {
   if (!o.isMesh || o.isSkinnedMesh || o.userData.outline || o.userData.fx || o.userData.terrain || o.userData.farland) return;
   if (owned && !o.isInstancedMesh) return;
+  // perf164: a still plain mesh last seen too far (its world matrix and its geometry's sphere as they were) is too far again,
+  // without its materials looked at or its bounds taken again (the far ones are most of a rebuild's meshes)
+  const F = OPT_ST.on && !o.isInstancedMesh ? FAR.get(o) : null, g0 = o.geometry;
+  if (F && F.g === g0 && g0.boundingSphere && sameS(F.s, g0.boundingSphere) && sameM(F.mw, o.matrixWorld.elements) && F.c.distanceTo(hero) - F.r > 55) return;
   let rec = RECS.get(o); const mt = rec?.on ? rec.orig : o.material, arr = Array.isArray(mt); // (a faded mesh is judged by its own material)
   if (arr ? !mt.length || !mt.every(okMat) : !okMat(mt)) return;
   const inst = !!o.isInstancedMesh, geo = o.geometry; if (!geo?.attributes?.position) return;
   if (!geo.boundingSphere) geo.computeBoundingSphere();
-  if (inst) { if (!o.count || (arr ? !mt.every(weighable) : !weighable(mt))) return; if (!o.boundingSphere) o.computeBoundingSphere(); _s.copy(o.boundingSphere); }
-  else _s.copy(geo.boundingSphere);
-  _s.applyMatrix4(o.matrixWorld);
+  // perf164: a plain mesh that has not moved and kept its geometry (a town's houses, walls, trees: nearly every candidate)
+  // keeps the bounds and the size test of the last rebuild; three's own sums only when its world matrix or its bounds change
+  const fresh = !inst && rec && rec.mg === geo && OPT_ST.on && !o.children.length && sameM(rec.mw, o.matrixWorld.elements) && sameB(rec.gb, geo);
+  if (fresh) { _s.center.copy(rec.c); _s.radius = rec.r; }
+  else {
+    if (inst) { if (!o.count || (arr ? !mt.every(weighable) : !weighable(mt))) return; if (!o.boundingSphere) o.computeBoundingSphere(); _s.copy(o.boundingSphere); }
+    else _s.copy(geo.boundingSphere);
+    _s.applyMatrix4(o.matrixWorld);
+  }
+  if (!inst && OPT_ST.on && !fresh) keepFar(o, geo);
   if (_s.center.distanceTo(hero) - _s.radius > 55 || _s.radius >= 1000) return; // (no prop is a kilometre wide: the far land, the far sea)
-  if (!rec) { rec = { o, inst, grp: null, c: new THREE.Vector3(), r: 0, orig: null, twin: null, twinOf: null, ready: false, queued: false, sig: '', on: false, seen: 0, stamp: -1e9, big: true, local: false }; RECS.set(o, rec); }
+  if (!rec) { rec = { o, inst, grp: null, c: new THREE.Vector3(), r: 0, orig: null, twin: null, twinOf: null, ready: false, queued: false, sig: '', on: false, seen: 0, stamp: -1e9, big: true, local: false, mw: null, mg: null, gb: null, bb: null }; RECS.set(o, rec); }
   rec.c.copy(_s.center); rec.r = _s.radius; rec.seen = seenId;
   if (inst) {
     // (bushes, tufts, pebbles: only a tree or a boulder, about a metre across or more, can hide anyone)
     _m.fromArray(o.instanceMatrix.array, 0); rec.big = _m.getMaxScaleOnAxis() * geo.boundingSphere.radius >= .9;
   } else {
     // (a floor, a step, a paving stone: flat and low, never the thing in the way; they still fade with their prop)
-    _b.setFromObject(o); rec.big = _s.radius >= .45 && !(_b.max.y - _b.min.y < .45 && Math.max(_b.max.x - _b.min.x, _b.max.z - _b.min.z) > 2);
+    if (!fresh) {
+      if (!rec.mw) { rec.mw = new Float64Array(16); rec.gb = new Float64Array(10); }
+      rec.mw.set(o.matrixWorld.elements); // (the matrix the sphere above was taken with)
+      _b.setFromObject(o); rec.big = _s.radius >= .45 && !(_b.max.y - _b.min.y < .45 && Math.max(_b.max.x - _b.min.x, _b.max.z - _b.min.z) > 2);
+      (rec.bb ||= new THREE.Box3()); _s.getBoundingBox(rec.bb);
+      // kept only for a mesh with no children (setFromObject measures them too) whose world matrix setFromObject did not
+      // bring up to date (then the sphere and the box were taken with the same matrix), with its geometry's bounds as they are
+      rec.mg = !o.children.length && sameM(rec.mw, o.matrixWorld.elements) && geo.boundingBox ? geo : null; if (rec.mg) putB(rec.gb, geo);
+    }
     const nd = groupNode(o, scene); let L = nodes.get(nd); if (!L) nodes.set(nd, L = { list: [], box: new THREE.Box3() });
-    L.list.push(rec); L.box.union(_s.getBoundingBox(_b)); // (by bounds: a sanctuary baked per material has all its centres in the middle)
+    L.list.push(rec); L.box.union(rec.bb); // (by bounds: a sanctuary baked per material has all its centres in the middle)
   }
   cand.push(rec);
 }

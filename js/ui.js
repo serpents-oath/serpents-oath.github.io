@@ -1765,7 +1765,7 @@ export function createUI(root) {
     if (tipI >= 0) tipRender();
     for (let i = 0; i < skillEls.length; i++) {
       const s = slots[i] || null;
-      if (skillEls[i]) { applySkill(skillEls[i], skHud[i], s, false); if (!s) { skHud[i].key = null; $('.key', skillEls[i]).textContent = actionKey('skill' + i, true) || '—'; skillEls[i].classList.remove('nokey'); } }
+      if (skillEls[i]) { applySkill(skillEls[i], skHud[i], s, false); if (!s) { skHud[i].key = null; const kb = $('.key', skillEls[i]), kt = actionKey('skill' + i, true) || '—'; if (kb.textContent !== kt) kb.textContent = kt; if (skillEls[i].classList.contains('nokey')) skillEls[i].classList.remove('nokey'); } } // (perf164: written only when it changes)
     }
     for (let i = 0; i < 4; i++) { // the touch arc: places 0 1 2 and the ultimate
       const tb = root.querySelector(`#touch .tb.s${i + 1}`);

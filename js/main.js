@@ -25,7 +25,7 @@ import { createUI, sleep } from './ui.js';
 import { installQuestItems } from './questitems.js';
 import { installQuestLog } from './questlog.js'; // Roy 30.10: the quest log (U), the tracker's folds, the "1/20 Harpy Feather" banner
 import { ClickMove, moveModeRow } from './clickmove.js'; // Roy 08.11: Mouse movement mode (right-click to move; docs/input/): off unless Settings > Controls > Movement says Mouse (or ?mouse=1)
-import { mouseAim, createAimMark, mouseScheme, overUI } from './mouseaim.js'; // Roy 03.11: skills and blows aim at the cursor in Mouse and keyboard mode (castSkill, jobarms.js), and the aim mark
+import { mouseAim, createAimMark, mouseScheme, overUI, overUIFrame } from './mouseaim.js'; // Roy 03.11: skills and blows aim at the cursor in Mouse and keyboard mode (castSkill, jobarms.js), and the aim mark
 import { assistAim, assistScheme } from './aimassist.js'; // Roy 05.11: the controller's and Keyboard only's aim assist
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
@@ -1017,7 +1017,7 @@ function updateMarkers(dt) {
   // by V one last time and flies into the minimap (guide 2), whose gold star leads from then on
   if (near && tgt && !g.flags.guide) g.flags.guide = 1;
   const a = ui.objArrow, gd = g.flags.guide || 0;
-  if (!tgt || near || gd >= 2 || guideFlying) { a.classList.add('hidden'); return; }
+  if (!tgt || near || gd >= 2 || guideFlying) { hideA(a); return; }
   R.camera.updateMatrixWorld();
   projV.set(tgt.x, (p.pos.y) + 1.2, tgt.z);
   // behind = behind the camera itself. (projV.z > 1 also flags goals past the far plane, which flipped the pointer of a far
@@ -1028,24 +1028,25 @@ function updateMarkers(dt) {
   if (behind) { x = -x; y = -y; }
   const W = innerWidth, H = innerHeight;
   if (gd === 1) {
-    if (ui.mapOpen) { a.classList.add('hidden'); return; }
+    if (ui.mapOpen) { hideA(a); return; }
     const v = projT.set(p.pos.x, p.pos.y + 1.2, p.pos.z).project(R.camera), vx = (v.x * .5 + .5) * W, vy = (-v.y * .5 + .5) * H;
     const k = behind ? 1e3 : 1, ang = Math.atan2((-y * k * .5 + .5) * H - vy, (x * k * .5 + .5) * W - vx);
     const sx = THREE.MathUtils.clamp(vx + Math.cos(ang) * 110, 70, W - 70), sy = THREE.MathUtils.clamp(vy + Math.sin(ang) * 110, 90, H - 130);
-    g.flags.guide = 2; guideFlying = true; a.classList.add('hidden');
+    g.flags.guide = 2; guideFlying = true; hideA(a);
     ui.guideFly(sx, sy, ang).then(() => { guideFlying = false; ui.toast(t(GUIDE_TOAST), 6500); });
     return;
   }
-  if (!behind && Math.abs(x) < .9 && (y > 0 ? y < .86 : y > -.62)) { a.classList.add('hidden'); return; }
+  if (!behind && Math.abs(x) < .9 && (y > 0 ? y < .86 : y > -.62)) { hideA(a); return; }
   // pinned to the screen edge, and kept above the skill bar
   const m = Math.max(Math.abs(x) / .86, Math.abs(y) / (y > 0 ? .68 : .58)); x /= m; y /= m;
   a.style.left = (x * .5 + .5) * W + 'px'; a.style.top = (-y * .5 + .5) * H + 'px';
   a.style.setProperty('--a', Math.atan2(-y * H, x * W).toFixed(3) + 'rad');
   const dl = dist > 30 ? t(L(`${Math.round(dist)} מ'`, `${Math.round(dist)}m`)) : '';
   if (a.lastChild.textContent !== dl) a.lastChild.textContent = dl;
-  a.classList.remove('hidden');
+  if (a.classList.contains('hidden')) a.classList.remove('hidden');
 }
 let guideFlying = false;
+const hideA = (a) => { if (!a.classList.contains('hidden')) a.classList.add('hidden'); }; // perf164: written only when it changes (every write restyled the page)
 const projT = new THREE.Vector3();
 const GUIDE_TOAST = L('מעכשיו <b>כוכב הזהב במפה הקטנה</b> מראה את הדרך. כשהיעד רחוק, הכוכב מחכה על שפת המפה ומצביע אליו.',
   'From now on <b>the gold star on the minimap</b> shows the way. When the goal is far off, it waits on the rim, pointing toward it.');
@@ -1518,6 +1519,7 @@ function loop() {
   const lt0 = performance.now(); // (the F3 overlay: the frame's own work, perfhud.js)
   if (!frameDue(capSt, lt0, pref('fpsCap'))) return; // Roy 02.11: the frame rate limit (prefs.js): a refresh before the next frame is due draws nothing
   R.cpuStart = lt0; // (render.js's quality governor: how much of a frame the main thread is busy)
+  overUIFrame(); // perf164: what is under the cursor is asked once a frame (mouseaim.js overUI)
   markFrame(lt0); // (the FPS counter counts the frames drawn: fpsmeter.js)
   let dt = Math.min(clock.getDelta(), 1 / 20);
   pollPad(g.state); // the controller, when it is on in Settings (gamepad.js)

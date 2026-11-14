@@ -97,6 +97,37 @@ if (LOOK.pixelShade) {
 }
 // a toon material's pixel-shaded twin: it inherits everything from the original through the prototype (colour, maps,
 // opacity, later changes to them), so code that tweaks the original still drives the twin; only the define is its own
+// perf164 (Roy 14.11: "15-20 FPS ... especially in COMBAT"): three draws a two-sided see-through material in two passes, its
+// back faces then its front faces, and turns the material's side over with needsUpdate before each: two full program
+// lookups (three's getParameters, a fresh cache key and the uniforms re-listed) per such mesh per view, ~130 a frame in a
+// fight (telegraphs, skill effects, glows). For a plain MeshBasicMaterial (no environment map, no shader edits of its own)
+// the side changes nothing in its shader (an unlit colour reads no normal), only which faces the GPU culls (pxfx.js's and
+// fx2d.js's shader edits, marked sideFree, read no side either). So here, from
+// the material's onBeforeRender (three calls it after the object's matrices are set for this camera, before it draws), the
+// back faces are drawn at once with the program it already has, and the side is set to front for three's own draw that
+// follows (one pass, as three's front pass); the material is two-sided again before the next draw and after the render.
+// The same two draws in the same order with the same pixels, no program lookups. ?opt164=0 turns it off (three's own way).
+export const OPT164 = { on: !/[?&]opt164=0\b/.test(location.search), split: true, splits: 0 }; // (split: tests turn it off live to compare the same frame)
+const SPLIT_PEND = [], MAT_BOC = THREE.Material.prototype.onBeforeCompile;
+const splitDone = () => { for (const m of SPLIT_PEND) m.side = THREE.DoubleSide; SPLIT_PEND.length = 0; };
+if (OPT164.on) {
+  THREE.Material.prototype.onBeforeRender = function (ren, scene, cam, geo, obj, grp) {
+    if (SPLIT_PEND.length) splitDone();
+    if (!OPT164.split || this.side !== THREE.DoubleSide || this.transparent !== true || this.forceSinglePass || !this.isMeshBasicMaterial || this.envMap || (this.onBeforeCompile !== MAT_BOC && this.onBeforeCompile.sideFree !== true) || !Object.prototype.hasOwnProperty.call(this, 'side')) return; // (a twin made with Object.create reads its side from its original: left to three)
+    this.side = THREE.BackSide; SPLIT_PEND.push(this); OPT164.splits++;
+    try { ren.renderBufferDirect(cam, scene, geo, this, obj, grp); } finally { this.side = THREE.FrontSide; }
+  };
+}
+// perf164: a count of the changes in each node's subtree (a child added or taken off it or anywhere below it), kept by
+// three's own add and remove (attach, clear and removeFromParent go through them). Read with subVersion(node): the same
+// number means the same nodes under it (what is under a node can only change through these, preview.js's lend aside, which
+// puts it back as it was)
+const SV = new WeakMap();
+export const subVersion = (o) => SV.get(o) || 0;
+const bumpSV = (o) => { for (let p = o; p; p = p.parent) SV.set(p, (SV.get(p) || 0) + 1); };
+{ const OP = THREE.Object3D.prototype, add0 = OP.add, rem0 = OP.remove;
+  OP.add = function (...a) { const r = add0.apply(this, a); bumpSV(this); return r; };
+  OP.remove = function (...a) { const r = rem0.apply(this, a); bumpSV(this); return r; }; }
 const pxTwins = new WeakMap();
 let pxIds = 1e6;
 export function pxTwin(m) {
@@ -112,15 +143,23 @@ export function pxTwin(m) {
 }
 // gives every toon material under a character's root its twin; cheap enough to run every frame, so materials swapped in
 // later (gear, faces, hit flashes put back) are caught on the next frame
+// perf164: the meshes under a root are listed once and walked as a list while nothing was added or taken off anywhere under
+// it (subVersion: three's add and remove count every change on the node and its ancestors); every mesh's material is still
+// looked at every frame, so a swap is caught as before
 export function pxRig(root) {
   if (!LOOK.pixelShade || !root) return;
-  root.traverse((o) => {
-    if (!o.isMesh || o.userData.outline && !o.userData.hd) return;
+  let L = null;
+  if (OPT164.on) { const v = SV.get(root) || 0, c = PXL.get(root); if (c && c.v === v) L = c.list; else { L = []; root.traverse((o) => { if (o.isMesh) L.push(o); }); PXL.set(root, { v, list: L }); } }
+  else { L = []; root.traverse((o) => { if (o.isMesh) L.push(o); }); }
+  for (let i = 0; i < L.length; i++) {
+    const o = L[i];
+    if (o.userData.outline && !o.userData.hd) continue;
     const m = o.material;
     if (Array.isArray(m)) { if (m.some((x) => x && !x.pxv && x.isMeshToonMaterial)) o.material = m.map(pxTwin); }
     else if (m && !m.pxv && m.isMeshToonMaterial) o.material = pxTwin(m);
-  });
+  }
 }
+const PXL = new WeakMap();
 
 // Post pass: depth-based silhouette outlines, colour banding with ordered dither, vignette, fades.
 const POST_VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
@@ -183,6 +222,7 @@ export const HIRES = { on: !/[?&]hires=0\b/.test(location.search), cap: 8.4e6 };
 export const SHADOW_EVERY = /[?&]opt145=0\b/.test(location.search) ? 1 : 2;
 export function createRenderer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: !!opts.alpha, premultipliedAlpha: false });
+  if (OPT164.on) { const rr = renderer.render; renderer.render = function (...a) { try { return rr.apply(this, a); } finally { if (SPLIT_PEND.length) splitDone(); } }; } // (perf164: two-sided again after every render)
   renderer.setPixelRatio(1);
   // (Roy 27.10, stutters: three asks the driver for every new shader's compile log, which makes the browser wait for the
   // compile right there; the game's shaders are known good, so only ?glcheck asks)

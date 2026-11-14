@@ -13,6 +13,7 @@ import { t, LANG } from './i18n.js';
 import { L } from './text.js';
 import { audio } from './audio.js';
 import { input } from './input.js';
+const cls = (el, c) => { if (el.className !== c) el.className = c; }; // perf164: a class written only when it changes (a write restyles the page)
 
 const TX = {
   name: L('הסימון שלך', 'Your mark'),
@@ -360,7 +361,7 @@ export class Waypoint {
     // she arrives: it goes away with a chime and a scatter of leaves
     if (w && ok && !p.dead && Math.hypot(w.x - p.pos.x, w.z - p.pos.z) < ARRIVE && (!this.planted || performance.now() - this.planted > 400)) this.clear('arrive');
     const at = w || (this.fade > 0 ? this.fadeAt : null);
-    if (!at || !ok) { if (this.grp) this.grp.visible = false; this.tag.className = 'hidden'; return; }
+    if (!at || !ok) { if (this.grp) this.grp.visible = false; cls(this.tag, 'hidden'); return; }
     const d = Math.hypot(at.x - p.pos.x, at.z - p.pos.z), cam = g.R?.camera;
     let gy = p.pos.y, s = 1.5;
     if (d > SHOW && !this.fade) { if (this.grp) this.grp.visible = false; }
@@ -372,7 +373,7 @@ export class Waypoint {
       const cd = cam ? cam.position.distanceTo(this.grp.position) : 40;
       // fading out after she arrived: the wreath swells and goes, the light sinks
       let f = 1;
-      if (this.fade > 0) { this.fade = Math.max(0, this.fade - dt * 1.8); f = this.fade; if (!this.fade) { this.grp.visible = false; this.tag.className = 'hidden'; return; } }
+      if (this.fade > 0) { this.fade = Math.max(0, this.fade - dt * 1.8); f = this.fade; if (!this.fade) { this.grp.visible = false; cls(this.tag, 'hidden'); return; } }
       const near = Math.min(1, Math.max(0, (d - 3) / 10)); // the light thins as she walks into it
       this.pil.material.opacity = (.34 + .08 * Math.sin(tm * 3.1)) * f * (.35 + .65 * near);
       this.core.material.opacity = (.42 + .1 * Math.sin(tm * 4.3)) * f * (.35 + .65 * near);
@@ -392,7 +393,7 @@ export class Waypoint {
     // the distance tag: under the floating wreath while it is on screen; off screen, a parchment chip with the little
     // wreath waits at the screen's edge on the way to it, a teal notch pointing out
     const hudOff = document.getElementById('hud')?.classList.contains('hidden');
-    if (!cam || this.fade > 0 || g.ui.mapOpen || g.ui.modal || hudOff || d < ARRIVE) { this.tag.className = 'hidden'; return; }
+    if (!cam || this.fade > 0 || g.ui.mapOpen || g.ui.modal || hudOff || d < ARRIVE) { cls(this.tag, 'hidden'); return; }
     cam.updateMatrixWorld();
     const v = this.prj.set(at.x, gy + (this.emb?.position.y ?? 3.3) - .2 * s, at.z);
     const behind = this.prj2.copy(v).applyMatrix4(cam.matrixWorldInverse).z > 0;
@@ -407,11 +408,11 @@ export class Waypoint {
       this.tag._txt = document.createElement('span'); this.tag.appendChild(this.tag._txt);
     }
     const txt = fmtDist(d); if (this.tag._t !== txt) { this.tag._t = txt; this.tag._txt.textContent = txt; }
-    if (onScreen) { this.tag.className = 'on'; this.tag.style.transform = `translate(calc(${sx.toFixed(0)}px - 50%), ${(sy + 6).toFixed(0)}px)`; return; }
+    if (onScreen) { cls(this.tag, 'on'); this.tag.style.transform = `translate(calc(${sx.toFixed(0)}px - 50%), ${(sy + 6).toFixed(0)}px)`; return; }
     if (behind) { sx = W - sx; sy = H - sy; }
     const cx = W / 2, cy = H / 2, ang = Math.atan2(sy - cy, sx - cx), ca = Math.cos(ang), sa = Math.sin(ang);
     const kx = ca > 0 ? (x1 - cx) / ca : ca < 0 ? (x0 - cx) / ca : Infinity, ky = sa > 0 ? (y1 - cy) / sa : sa < 0 ? (y0 - cy) / sa : Infinity, kk = Math.min(kx, ky);
-    this.tag.className = 'edge';
+    cls(this.tag, 'edge');
     this.tag.style.transform = `translate(calc(${(cx + ca * kk).toFixed(0)}px - 50%), calc(${(cy + sa * kk).toFixed(0)}px - 50%))`;
     this.tag.style.setProperty('--a', ang.toFixed(3) + 'rad');
   }

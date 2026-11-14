@@ -58,6 +58,7 @@ export function pxify(m, mode = PX.solid, inner = 0, lift = 0) {
   if (!m || m.userData.pxU) return m;
   const u = m.userData.pxU = { mode: { value: mode }, inner: { value: inner }, lift: { value: lift } };
   m.onBeforeCompile = (sh) => patch(sh, u); m.customProgramCacheKey = cacheKey; // (u held here: a caller may replace userData)
+  m.onBeforeCompile.sideFree = true; // (perf164, render.js split: its shading reads the normal attribute itself, with abs(): the same on either face)
   return m;
 }
 // set the steps' layout from the geometry the material is first worn on (a ring or a disc steps across, the rest by facing)
