@@ -47,7 +47,7 @@ export function turnStep(cur, target, dt, k, maxRate) {
 // target is slower than she is). With one rate for the frame the exponential is exact, so the velocity at the frame's end is
 // t + (v - t) e^(-k dt) and the ground covered is the integral: (t + (v - t)(1 - e^(-k dt)) / (k dt)) dt. The result goes to out:
 // vx, vz (end of frame), mx, mz (mean velocity over the frame: what moves her), k.
-export function groundVel(vx, vz, tx, tz, dt, prof, out) {
+export function groundVel(vx, vz, tx, tz, dt, prof, out, mul = null) { // mul: { accel, brake } rate factors
   const P = MV.cfg[prof] || MV.cfg.ground, ts = Math.hypot(tx, tz), cs = Math.hypot(vx, vz);
   let k;
   if (ts < 1e-6) k = kOf(P.brake10);
@@ -57,6 +57,7 @@ export function groundVel(vx, vz, tx, tz, dt, prof, out) {
     k = a >= 0 ? kt + (ka - kt) * a : kt + (kr - kt) * -a;
     if (a > .5 && cs > ts * 1.05) k = Math.max(k, kOf(P.brake10)); // slowing to a lower speed in the same line (sprint -> walk, a guard raised)
   }
+  if (mul) k *= ts < 1e-6 ? mul.brake : mul.accel;
   const e = Math.exp(-k * dt), m = dt > 0 ? (1 - e) / (k * dt) : 1;
   out.vx = tx + (vx - tx) * e; out.vz = tz + (vz - tz) * e;
   out.mx = tx + (vx - tx) * m; out.mz = tz + (vz - tz) * m; out.k = k;
