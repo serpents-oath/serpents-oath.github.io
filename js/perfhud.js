@@ -105,7 +105,7 @@ function gpuPoll(now) {
     const disjoint = gl.getParameter(tq.GPU_DISJOINT_EXT); // (a clock jump: the results so far mean nothing)
     while (qPend.length && gl.getQueryParameter(qPend[0], gl.QUERY_RESULT_AVAILABLE)) {
       const q = qPend.shift();
-      if (!disjoint) { gT[gi] = now; gMs[gi] = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gi = (gi + 1) % 256; if (gn < 256) gn++; }
+      if (!disjoint) { gT[gi] = now; gMs[gi] = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; if (TAP.g) TAP.g(gMs[gi]); gi = (gi + 1) % 256; if (gn < 256) gn++; } else if (TAP.d) TAP.d();
       qFree.push(q);
     }
   } catch { tq = null; }
@@ -198,6 +198,7 @@ export function perfFrame(start) {
   let rnd = 0; for (let i = 0; i < rN; i++) if (rS[i] >= start) rnd += rD[i];
   rN = 0;
   const ft = prevStart ? start - prevStart : 0; prevStart = start;
+  if (ft > 0 && ft < 10000 && TAP.f) TAP.f(ft, now - start, rnd, calls, tris);
   if (ft > 0 && ft < 10000) { fT[fi] = now; fFt[fi] = ft; fCpu[fi] = now - start; fRnd[fi] = rnd; fView[fi] = cView; fSh[fi] = cSh; fPass[fi] = cPass; fi = (fi + 1) % N; if (fn < N) fn++; }
   cView = cSh = cPass = 0;
   gpuPoll(now);
@@ -321,4 +322,8 @@ function draw(s) {
   $('shade').innerHTML = `<i>shaded</i> ${s.shadedMP.toFixed(2)} MP <i>view</i> ${s.viewX.toFixed(2)}x <i>shadow</i> ${s.shadowMP.toFixed(2)} MP <i>pass</i> ${s.pass.toFixed(1)}`;
   const G = $('gpun'); G.textContent = gpuText(s.gpuName); G.title = s.gpuName.raw;
 }
+// perfmd166: the owner benchmark (perfbench.js) reads every measured frame (f: frame time, CPU, render submit, draw calls,
+// triangles) and every GPU timer result (g; d: a result thrown away as disjoint) while it runs; null otherwise
+export const TAP = { f: null, g: null, d: null };
+export const perfEnv = () => { if (!gl) glSetup(); return { gpuOk: !!tq, gpuName, ...hzNow(), measHz, vsync: vsyncOn() }; };
 export const perfState = () => ({ on, armed: armedTill > performance.now(), snap: lastSnap, frames: fn }); // (tests)

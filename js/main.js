@@ -67,6 +67,7 @@ import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND, BUILD_VERSION } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
 import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
+import { installPerfBench, BENCH } from './perfbench.js'; // perfmd166: the owner benchmark, Ctrl+Shift+F3 (does nothing until pressed)
 import { reachTick } from './reach.js'; // perf86 (Roy 11.11): 10 s of her travel
 import { installNightSky } from './nightsky.js';
 import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
@@ -158,7 +159,7 @@ const g = {
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
 installQuestLog(g, ui); ui.onQuestLog = () => g.questLog?.toggle(); // (g.questLog: the window; it reads g.quests live, every game)
-window.__g = g; g.R = R; g.audio = audio; installPerfHud(g); installNightSky(g); // (round 59: the stars and the moon over the game camera, nightsky.js)
+window.__g = g; g.R = R; g.audio = audio; installPerfHud(g); installPerfBench(g); installNightSky(g); // (round 59: the stars and the moon over the game camera, nightsky.js)
 g.clickMove = new ClickMove(g, canvas, { ui }); // (clickmove.js: nothing runs in WASD mode)
 // Perf audit 07.11: the network diagnostics overlay (js/netdiag.js, F4) is loaded only when asked for (?netdiag, or
 // localStorage so_netdiag = 1); otherwise nothing of it runs
@@ -1739,8 +1740,8 @@ function loop() {
   // periodic: discovery, HUD, minimap, autosave
   g.tick = (g.tick || 0) + 1;
   if (g.tick % 10 === 0 && p && !g.world.realm) checkDiscovery();
-  syncHud();
-  if (lt0 - mmAt >= 40 || lt0 < mmAt) { mmAt = lt0; g.map.drawMinimap(p.pos, p.facing, g.world.realm); } // 25 a second whatever the frame rate (it was every 4th frame: 30 a second at 120 FPS)
+  if (!BENCH.noUi) syncHud(); // (BENCH.noUi: the owner benchmark's test L, a few seconds; perfbench.js)
+  if (!BENCH.noUi && (lt0 - mmAt >= 40 || lt0 < mmAt)) { mmAt = lt0; g.map.drawMinimap(p.pos, p.facing, g.world.realm); } // 25 a second whatever the frame rate (it was every 4th frame: 30 a second at 120 FPS)
   if (g.tick % 90 === 0 && g.flags.tmap && g.flags['cave_' + g.flags.tmap]) markTreasure();
   ownDresses(); // (every frame: a dress just bought is hers at once; past the first check this is two lookups)
   if (g.tick % 30 === 0) { ui.setClock(g.world.realm ? null : g.world.sky.hour); if (!g.world.realm) g.map.reveal(p.pos.x, p.pos.z); ui.setTracker(g.quests?.trackerRows?.() || []); }

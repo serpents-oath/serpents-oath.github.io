@@ -2880,7 +2880,8 @@ export function makeHeart() {
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 // round 33: V's braids are simulated after every pose is done (her body as it will be drawn this frame)
-export function animateRig(r, dt, st0) { if (!r.root?.userData.rb) batchRig(r); const out = animateRig0(r, dt, st0); if (r.hands) updateHands(r, st0); if (RIG_DBG && r.hands) wristDebugDraw(r); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
+export const ANIM_HOLD = { on: false }; // perfmd166: the owner benchmark (perfbench.js test C) holds every pose still for a few seconds
+export function animateRig(r, dt, st0) { if (ANIM_HOLD.on) return; if (!r.root?.userData.rb) batchRig(r); const out = animateRig0(r, dt, st0); if (r.hands) updateHands(r, st0); if (RIG_DBG && r.hands) wristDebugDraw(r); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
 function animateRig0(r7, dt2, st0) {
   pxRig(r7.root);
   let st6 = st0;

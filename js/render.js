@@ -247,7 +247,7 @@ export function createRenderer(canvas, opts = {}) {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); quad.frustumCulled = false; postScene.add(quad);
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-  const R = { renderer, rt, post, camera, w: 4, h: 4, aspect: 1, q: 1, fixed: !!opts.fixed, scene: null };
+  const R = { renderer, rt, post, quad, camera, w: 4, h: 4, aspect: 1, q: 1, fixed: !!opts.fixed, scene: null };
   R.resize = () => {
     if (opts.fixed) {
       const [w, h] = opts.fixed; R.w = w; R.h = h; R.aspect = w / h;
@@ -275,6 +275,10 @@ export function createRenderer(canvas, opts = {}) {
       w = Math.max(160, Math.round(W / scale)); h = Math.max(160, Math.round(H / scale));
       const cap = (LOOK.native ? 4.2e6 : 1.4e6) / (w * h); if (cap < 1) { w = Math.round(w * Math.sqrt(cap)); h = Math.round(h * Math.sqrt(cap)); }
     }
+    // perfmd166: the owner benchmark (perfbench.js) draws the view at a share of these sizes / without MSAA for a few seconds
+    // and puts them back; unset (every normal frame) nothing here changes
+    if (R.benchScale) { w = Math.max(16, Math.round(w * R.benchScale)); h = Math.max(16, Math.round(h * R.benchScale)); }
+    if (R.benchSamples != null) samples = R.benchSamples;
     R.w = w; R.h = h; R.aspect = w / h; R.screen = [Math.round(W * dpr), Math.round(H * dpr)]; R.dpr = dpr;
     if (rt.samples !== samples) { rt.samples = samples; rt.dispose(); } // (MSAA on or off: three makes the target again)
     R.samples = samples;
@@ -324,7 +328,7 @@ export function createRenderer(canvas, opts = {}) {
   const govern = !opts.fixed && !/[?&]fullres\b/.test(location.search);
   R.render = (scene) => {
     const tr0 = performance.now();
-    if (govern && GFX.setting === 'auto') {
+    if (govern && GFX.setting === 'auto' && !R.benchHold) { // (benchHold: perfbench.js holds the quality still while it measures)
       const now = tr0, dt = now - lastT; lastT = now;
       if (now - born > 6000 && dt < 400) { winT += dt; winN++; winB += Math.max(0, now - (R.cpuStart || now) + (R.lastSubmit || 0)); } // (start-up hitches don't count; busy: the update before this render plus the last render's submit)
       if (winT > 1500) {
@@ -337,6 +341,7 @@ export function createRenderer(canvas, opts = {}) {
     outlineMat.uniforms.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / R.h * (opts.outlinePx ?? LOOK.outlinePx);
     R.scene = scene; R.frames++;
     if (every > 1 && sm.enabled) { const due = shadowDue(scene); if (due) shN = 0; sm.needsUpdate = due; }
+    if (R.benchNoShadow) sm.needsUpdate = false; // (perfbench.js test E: the sun's map is kept as it is, its pass not drawn)
     for (const f of renderHooks.pre) f(R);
     try {
       renderer.setRenderTarget(rt);
