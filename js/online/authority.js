@@ -46,6 +46,7 @@ import { capReach } from '../projectiles.js';
 import { worldSeconds } from './shared.js';
 import { DENSITY } from './mobs.js';
 import { vetHit, newBuckets } from './hitguard.js';
+import { applyDot } from '../dotticks.js'; // dmg155: a runner's copy of a burn / poison from the net, in 4 ticks
 
 export const AUTH = {
   near: 150,      // m: another player within this of a monster I run may have it too: it is sent
@@ -379,9 +380,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   function addDotNet(e, kind, dps, dur, stacks) {
     if (!(dps > 0) || !(dur > 0) || (kind !== 'burn' && kind !== 'poison')) return;
     if (e.touchR && (e.state === 'idle' || e.state === 'return' || e.state === 'lurk')) { e.state = 'chase'; if (e.ai) g.mdb?.ai?.alerted?.(e); }
-    const same = e.dots.filter((x) => x.kind === kind);
-    if (same.length >= stacks) { same[0].t = dur; return; }
-    e.dots.push({ kind, dps, t: dur, acc: 0 });
+    applyDot(e, kind, dps, dur, stacks); // dmg155 (Roy 13.11): as Enemy.addDot, in 4 ticks (dotticks.js)
   }
 
   // ---------------------------------------------------------------- deaths

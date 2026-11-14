@@ -672,7 +672,7 @@ export const PartyQuest = class {
       }
     }
     let c = this.wardOn() && n;
-    if (c && l && a.dots?.length && (a.dots.length = 0), !this.shell) {
+    if (c && l && a.dots?.length && (a.dots.length = 0, a._dq = null), !this.shell) {
       let d = new THREE.MeshBasicMaterial({ color: this.d.theme.ring || "#ffd060", transparent: true, opacity: 0.22, depthWrite: false }), u = new THREE.SphereGeometry(1, 16, 10);
       this.own.push(d, u), this.shell = new THREE.Mesh(u, d), this.shell.userData.fx = true, this.run.R.root.add(this.shell);
     }

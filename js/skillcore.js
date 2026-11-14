@@ -17,7 +17,8 @@
 //    skill base, level power, crit, set procs, the level gate), so a catalog skill's blow is weighed exactly like an old one's.
 //    Roy 07.11: the blow lands in the skill's lines (skilllines.js, main.js hitLines), each with its own crit roll; same total.
 //  * statuses: core.dot(c, e, spec) a damage-over-time in discrete ticks (refresh: the same skill's burn re-applied resets
-//    its remaining ticks, never a second timer; stack: up to `max` independent stacks, the oldest refreshed past that). A tick
+//    its remaining ticks, never a second timer; stack: up to `max` independent stacks, the oldest refreshed past that). dmg155
+//    (Roy 13.11, dotticks.js): what that owes is paid in 4 ticks half a second apart, one number for a kind on a foe. A tick
 //    never crits, knocks back or interrupts (Enemy.damage o.dot). core.cc(c, e, spec): slow / root / stun / freeze / stagger /
 //    interrupt / push / pull / launch / mark / weaken, scaled by tier (spec.elite, spec.boss; normal 1). A boss is never hard
 //    locked: a hard control becomes a short slow it shrugs off (BOSS_SOFT); repeated hard control on one foe halves each time
@@ -34,6 +35,7 @@ import { bless } from './skillbook.js';
 import { Kit } from './skillkit.js';
 import { dmgMulOf } from './skillrules.js';
 import { AoeLedger } from './combatcore.js';
+import { DOT_TICKS, DOT_EVERY } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 const L = (he, en) => ({ he, en });
 export const MAX_CASTS = 24;
@@ -231,13 +233,16 @@ export class SkillCore {
   dot(c, e, spec) {
     if (!alive(e)) return null;
     const list = e._sk || (e._sk = []), key = spec.kind + ':' + c.id, same = list.filter((s) => s.key === key);
-    const mk = () => ({ key, kind: spec.kind, id: c.id, beu: spec.beu, k: c.k, every: spec.every || 1, left: spec.n, next: spec.every || 1, ult: !!c.s?.ult, color: c.color, at: this.g.time });
+    const mk = () => ({ key, kind: spec.kind, id: c.id, beu: spec.beu, k: c.k, every: spec.every || 1, left: spec.n, owe: spec.n, next: spec.every || 1, ult: !!c.s?.ult, color: c.color, at: this.g.time });
     let st;
     if (spec.rule === 'stack') {
       if (same.length < (spec.max || 1)) list.push((st = mk()));
-      else { st = same.reduce((a, b) => (a.at <= b.at ? a : b)); st.left = spec.n; st.at = this.g.time; }
-    } else if (same.length) { st = same[0]; st.left = spec.n; st.at = this.g.time; } // refresh: the remaining ticks start over, the rhythm keeps
+      else { st = same.reduce((a, b) => (a.at <= b.at ? a : b)); st.owe += Math.max(0, spec.n - st.left); st.left = spec.n; st.at = this.g.time; }
+    } else if (same.length) { st = same[0]; st.owe += Math.max(0, spec.n - st.left); st.left = spec.n; st.at = this.g.time; } // refresh: the remaining ticks start over, the rhythm keeps
     else list.push((st = mk()));
+    // dmg155 (Roy 13.11, dotticks.js): what it owes (owe: in its old ticks) is paid in DOT_TICKS ticks DOT_EVERY s apart, one
+    // number for all of a kind on this foe; a new application of that kind starts the 4 over with the whole debt
+    { const Q = e._skq || (e._skq = {}); if (Q[spec.kind]) Q[spec.kind].q = DOT_TICKS; else Q[spec.kind] = { q: DOT_TICKS, next: DOT_EVERY }; }
     this.tracked.add(e);
     this.emit('status', { cast: c, e, st, stacks: list.filter((s) => s.key === key).length });
     return st;
@@ -247,19 +252,27 @@ export class SkillCore {
     const live = new Set(this.g.enemies || []);
     for (const e of [...this.tracked]) {
       const list = e._sk || [];
-      if (!live.has(e) || e.dead) { list.length = 0; this.tracked.delete(e); continue; }
-      for (let i = list.length - 1; i >= 0; i--) {
-        const st = list[i]; st.next -= dt;
-        while (st.next <= 0 && st.left > 0 && !e.dead) {
-          st.next += st.every; st.left--;
-          const amt = this.dotAmount(st, e);
-          e.damage(amt, e.pos, { skill: true, knock: 0, dot: st.kind, el: st.kind }); // (straight to the foe: no crit, no item procs; entities.js keeps it quiet)
-          this.stats.ticks++; this.emit('dotTick', { id: st.id, e, beu: st.beu, mul: st.beu * st.k * dmgMulOf(SKILLS[st.id]), kind: st.kind, amount: amt });
-          this.kit.dotPuff(e, st);
+      if (!live.has(e) || e.dead) { list.length = 0; e._skq = null; this.tracked.delete(e); continue; }
+      // the old rhythm still counts each status's ticks down (left: who reads it sees it as before), with no damage
+      for (const st of list) { st.next -= dt; while (st.next <= 0 && st.left > 0) { st.next += st.every; st.left--; } }
+      // dmg155 (Roy 13.11): the damage, in 4 ticks half a second apart, one number a kind: each status pays its debt's share
+      const Q = e._skq;
+      if (Q) for (const kind in Q) {
+        const q = Q[kind]; q.next -= dt;
+        while (q.next <= 0 && q.q > 0 && !e.dead) {
+          q.next += DOT_EVERY;
+          let amt = 0; const paid = [];
+          for (const st of list) if (st.kind === kind && st.owe > 0) { const u = q.q === 1 ? st.owe : st.owe / q.q, a = u * this.dotAmount(st, e); st.owe = q.q === 1 ? 0 : st.owe - u; amt += a; paid.push([st, a]); }
+          q.q--;
+          if (!(amt > 0)) continue;
+          e.damage(amt, e.pos, { skill: true, knock: 0, dot: kind, el: kind }); // (straight to the foe: no crit, no item procs; entities.js keeps it quiet)
+          for (const [st, a] of paid) { this.stats.ticks++; this.emit('dotTick', { id: st.id, e, beu: st.beu, mul: st.beu * st.k * dmgMulOf(SKILLS[st.id]), kind: st.kind, amount: a }); }
+          this.kit.dotPuff(e, paid[0][0]);
         }
-        if (st.left <= 0) list.splice(i, 1);
+        if (q.q <= 0) delete Q[kind];
       }
-      if (!list.length) this.tracked.delete(e);
+      for (let i = list.length - 1; i >= 0; i--) if (list[i].left <= 0 && !(list[i].owe > 0)) list.splice(i, 1);
+      if (!list.length) { e._skq = null; this.tracked.delete(e); }
     }
   }
 

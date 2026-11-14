@@ -31,6 +31,7 @@ import { CAVE } from './aggression.js'; // Roy 09.11 (lvl51): caves a little mor
 import { phaseOf, FACE, MASTERY, rollCost, turnRate, jobOfStyle, motionOf, ATK_QUEUE, canCancel } from './attackfeel.js'; // the attack's feel: phases, turning, the press queue
 import { lungeDist, softLock } from './combatfeel.js'; // feel62 (Roy 09.11): the step in closes on a foe ahead; a mouse click a little off a foe takes it
 import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by job; mana regen has a small share of the pool
+import { applyDot, dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 let COL_T = 0; // Roy 07.11: each foe's own key for its columns of numbers (ui.js floatText col.t)
@@ -1188,10 +1189,10 @@ export class Enemy extends Actor {
     // status: slowed, burning/poisoned, stunned, turned to stone
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     for (let i = this.dots.length - 1; i >= 0; i--) {
-      const d = this.dots[i]; d.t -= dt; d.acc += d.dps * dt;
-      if (d.acc >= 1) { const n = Math.floor(d.acc); d.acc -= n; this.hp -= n; sfx(d.kind === 'burn' ? 'dot_burn' : 'dot_poison', null, { vol: .55 }); g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); if (Math.random() < .5) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + T.height * .6, this.pos.z), 2, { colors: d.kind === 'burn' ? ['#ff8a2a', '#ffd04a'] : ['#8fe05a', '#3f7a3a'], speed: 1, gravity: -2, life: .5 }); if (this.hp <= 0) { this.die(); return; } }
+      const d = this.dots[i]; d.t -= dt; // dmg155: the old stacks keep their time (who reads them); the damage comes in dotticks.js's 4 ticks
       if (d.t <= 0) this.dots.splice(i, 1);
     }
+    for (const d of dotTicks(this, dt)) { const n = d.n; this.hp -= n; sfx(d.kind === 'burn' ? 'dot_burn' : 'dot_poison', null, { vol: .55 }); g.floatAt?.(this.pos, n, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); if (Math.random() < .5) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + T.height * .6, this.pos.z), 2, { colors: d.kind === 'burn' ? ['#ff8a2a', '#ffd04a'] : ['#8fe05a', '#3f7a3a'], speed: 1, gravity: -2, life: .5 }); if (this.hp <= 0) { this.die(); return; } }
     if (this.petT > 0) { this.petT -= dt; if (this.petT <= 0) this.restoreMats(); this.updateBar(); return; }
     // hop when hit
     if (this.hop > 0 || this.vy > 0) { this.vy -= 26 * dt; this.hop = Math.max(0, this.hop + this.vy * dt); if (this.hop === 0) this.vy = 0; }
@@ -1719,9 +1720,7 @@ export class Enemy extends Actor {
     if (this.touchR && (this.state === 'idle' || this.state === 'return' || this.state === 'lurk')) { this.state = 'chase'; if (this.ai) this.g.mdb?.ai.alerted(this); } // BETA ONLINE (online/mobs.js): a burn or poison from her side is an attack too
     provoke(this);
     if (this.g.mdb) { const G = this.g.mdb.levelGate(this); if (G.miss || G.mul <= 0) { if (G.miss) this.g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2); return; } dps *= G.mul; } // round 33: the level rule (spec 5.1)
-    const same = this.dots.filter((d) => d.kind === kind);
-    if (same.length >= stacks) { same[0].t = dur; return; }
-    this.dots.push({ kind, dps, t: dur, acc: 0 });
+    applyDot(this, kind, dps, dur, stacks); // dmg155 (Roy 13.11): the stacks as before; what this adds lands in 4 ticks (dotticks.js)
   }
   slowBy(k, dur) { this.slow = Math.max(this.slow, k); this.slowT = Math.max(this.slowT, dur); }
   petrify(dur) {
