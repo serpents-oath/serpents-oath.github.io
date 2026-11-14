@@ -1,5 +1,6 @@
 import * as THREE from './three.module.min.js';
 import { toonRamp, faceRamp, addOutline, LOOK, pxRig, GFX } from './render.js';
+import { slimGear, slimDress } from './slimgear.js'; // look160 (Roy 14.11): a hero's armour drawn closer to the body
 import { batchRig } from './rigbatch.js'; // the characters' still parts drawn as one per bone (draw calls)
 import { giveHands, updateHands } from './hands.js'; // Roy 29.10: hands with fingers (?hands=final, the default; a|b|c|b1|b2|b3|old)
 import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
@@ -1674,6 +1675,7 @@ export function setDress(r, kind) {
   if (r.unarmed) return;
   const bare = r.dressKind === 'bare', home = r.dressKind !== 'war' && !bare, show = (o, v) => { if (!o) return; o.visible = v; if (o.userData?.outlineMesh) o.userData.outlineMesh.visible = v; };
   bareBody(r, false);
+  slimDress(r); // (look160: her clothes drawn closer to the body, once)
   for (const o of r.warParts) if (!/^gearSock/.test(o.name || '')) show(o, !home && !bare); // (the gear sockets carry what she wears over it)
   for (const o of r.homeParts) show(o, home);
   toneDress(r, r.dressKind); // (the war dress and the white one: the white materials back)
@@ -4884,6 +4886,7 @@ function equipLimbGear(rig, slot, model) {
   };
   for (let [k3, s2] of Object.entries(socks)) if (k3.startsWith(slot + ":")) for (let c4 of [...s2.children]) s2.remove(c4);
   if (model) {
+    slimGear(rig, slot, model);
     let has6 = !!model.userData.outlined;
     model.traverse((o2) => {
       o2.userData.outline && (has6 = true);
@@ -5163,6 +5166,7 @@ export function equipGear(rig, slot, model) {
   }
   for (const c of [...sock.children]) sock.remove(c);
   if (model) {
+    if (helm) slimGear(rig, 'head', model);
     let has = !!model.userData.outlined; model.traverse((o) => { if (o.userData.outline) has = true; });
     if (!has) addOutline(model, (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.material.transparent);
     sock.add(model);

@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-14 — Heroes' clothes slimmer, less bombastic (branch `look160`)
+- **Roy (14.11):** "Make all the items a bit slimmer, less bombastic (I mean the clothes)."
+- **How** (NEW `js/slimgear.js`, called from `models.js` equipGear / setDress): when a helmet, body or footwear piece is put on a hero (`rig.isV`: Val, online women and men), every vertex standing off the body is pulled in toward it, keeping a share of its stand-off (torso .4, skirt .5, collar .35, upper arm .35, shin .38, head .45; long skirts below mid-thigh keep their fall). The body is measured on the rig itself (surface sampled into reach tables round torso / arm / shin / skull), so nothing is pulled inside it. The battle dress under armour and the three creator outfits are slimmed once the same way (outfits keep their skirts' cut). Copies of geometry, cached per piece and body; no per-frame cost. Weapons, shields, wings, capes, hair, NPCs and monsters untouched. `?slim=0` shows the old look.
+- **Changed:** the online man's leather shoulder guards (war kit) now hide under body armour as Val's steel ones do (`heroes.js`), so armour pauldrons can sit closer.
+- **Result:** width+depth of every set piece at rest: helmets -18%, body -15%, footwear -8% on average (min 2%, max 29%); sheets in `shots/look160_<job>_before/after.jpg`.
+- **Tests:** NEW `tests/look160_slim.mjs` (+ `tests/look160_sheet.html`, contact sheets: views and idle/run/attack/roll/sit/ride poses, both bodies) 4/4.
+
 ## 2026-11-14 — Launcher 1.7.6: a self-update never leaves the player without a launcher; launcher.log (branch `launch162`, rebuild of the lost launch146)
 - **Roy (13.11):** "after the LAUNCHER does an UPDATE it just QUITs by itself; it should stay and let me press PLAY on CAMPAIGN or BETA". Cause: a release that carried a newer launcher made the launcher start a silent, windowless setup and quit at once; nothing was shown, and a setup that stalled or failed started nothing.
 - **Hand-over** (`lib/selfupdate.js`, `lib/updateflow.js`): `handover()` is async and resolves only on the child's `spawn` event; a setup / script that cannot start is `SU_SPAWN`, the job's launcher step fails and the launcher stays open with the existing banner. win-setup: a hidden PowerShell watch script (`setup-watch.ps1`, `-SetupPid`) waits for the setup, records `failed` when it left no result, and starts the launcher if none is running 20 s later.
