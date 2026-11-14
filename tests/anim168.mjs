@@ -9,7 +9,10 @@
 //      where three puts them
 //   3. who is posed (animvis.js / animlod.js): in a fight, with the camera turned a quarter round again and again, no rig is
 //      drawn in a frame it was not posed in (stale 0); rigs out of view and out of shadow reach are held; the same frame
-//      pixel for pixel with the whole saving on and off (?opt168=0 switches); gameplay (HP, positions) does not read poses
+//      pixel for pixel with the whole saving on and off (?opt168=0 switches); gameplay (HP, positions) does not read poses;
+//      the flat copy of the still nodes (rigbatch.js SNAP168) never calls a changed node unchanged
+//   4. rebuilds (rigbatch.js WATCH168 + what moves, learnt per kind of rig): a monster made behind the camera is merged once
+//      when it comes into view (with the saving off: merged as if still, then again as each pivot starts to move)
 //   PORT=9868 node tests/anim168.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 
@@ -136,15 +139,17 @@ try {
 
   // ---- 3. who is posed
   const V = await page.evaluate(async () => {
-    const g = __g, AV = await import('/js/animvis.js');
-    const s0 = AV.ANIMVIS.stale, l0 = AV.ANIMVIS.late; let held = 0, f = 0;
+    const g = __g, AV = await import('/js/animvis.js'), RB = await import('/js/rigbatch.js');
+    const s0 = AV.ANIMVIS.stale, l0 = AV.ANIMVIS.late; let held = 0, f = 0; RB.CHECK168.on = true; RB.CHECK168.n = 0; RB.CHECK168.bad = 0;
     for (let q = 0; q < 6; q++) { g.cam.yaw += Math.PI / 2; for (let i = 0; i < 25; i++) { await new Promise((r) => requestAnimationFrame(r)); held += AV.ANIMVIS.heldNow || 0; f++; } }
-    return { stale: AV.ANIMVIS.stale - s0, late: AV.ANIMVIS.late - l0, heldPerFrame: +(held / f).toFixed(1), frames: f };
+    RB.CHECK168.on = false;
+    return { stale: AV.ANIMVIS.stale - s0, late: AV.ANIMVIS.late - l0, heldPerFrame: +(held / f).toFixed(1), frames: f, checked: RB.CHECK168.n, disagreed: RB.CHECK168.bad };
   });
+  ok('3. sync: every still node the flat copy calls unchanged is unchanged by the full check (rigbatch.js SNAP168, kids)', V.checked > 1000 && V.disagreed === 0, V);
   ok('3. vis: rigs out of view and out of shadow reach are held (not posed)', V.heldPerFrame > 0, V);
   ok('3. vis: with the camera turning, no rig is drawn in a frame it was not posed in', V.stale === 0, V);
   const px3 = await page.evaluate(`(async () => { const AV = await import('/js/animvis.js'), RB = await import('/js/rigbatch.js'), M = await import('/js/models.js'); const same = ${SAME};
-    return same(() => { AV.ANIMVIS.on = false; RB.setLazyAll(false); M.OPT168.on = false; }, () => { AV.ANIMVIS.on = true; RB.setLazyAll(true); M.OPT168.on = true; }); })()`);
+    return same(() => { AV.ANIMVIS.on = false; RB.setLazyAll(false); M.OPT168.on = false; RB.SYNC168.on = false; RB.SNAP168.on = false; }, () => { AV.ANIMVIS.on = true; RB.setLazyAll(true); M.OPT168.on = true; RB.SYNC168.on = true; RB.SNAP168.on = true; }); })()`);
   ok('3. the same frame pixel for pixel with the whole saving on and off (drawn the same, culled the same)', px3.diff === 0, px3);
   // gameplay does not read poses: the monsters' state over a stretch is the same whether their poses were held or not (the
   // AI, positions and HP come from entities.js before the pose; checked as: no monster's update reads a node's matrix)
@@ -161,6 +166,34 @@ try {
     return { reads };
   });
   ok('3. gameplay: no monster\'s AI / combat (before its pose) reads where a part of its rig is', G.reads === 0, G);
+
+  // ---- 4. a rig made out of view (rigbatch.js WATCH168): its watch counts the frames it was checked, so when it comes into
+  // view it is merged once, knowing which pivots move (it was merged as if still, then again the next frame as its legs moved)
+  const W4 = await page.evaluate(async () => {
+    const g = __g, RB = await import('/js/rigbatch.js'), out = {};
+    const fr = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+    // (a first wolf in view a while: what moves on a wolf is learnt, as the field learns it from the first of a kind)
+    { const c = g.R.camera, e = c.matrixWorld.elements, fx = -e[8], fz = -e[10], n = Math.hypot(fx, fz) || 1, P = g.player.pos;
+      const m = g.spawnEnemy('wolf', P.x + fx / n * 8, P.z + fz / n * 8, { level: 34 }); m.wild = true; m.aggro = 0; m.maxHp *= 400; m.hp = m.maxHp;
+      await fr(90); m.hp = 0; m.damage?.(1e12, P, {}); await fr(5); }
+    for (const on of [true, false]) {
+      RB.WATCH168.on = on;
+      const c = g.R.camera, e = c.matrixWorld.elements, fx = -e[8], fz = -e[10], n = Math.hypot(fx, fz) || 1, P = g.player.pos;
+      const m = g.spawnEnemy('wolf', P.x - fx / n * 34, P.z - fz / n * 34, { level: 34 }); m.wild = true; m.aggro = 0; m.maxHp *= 400; m.hp = m.maxHp;
+      await fr(40);
+      const b = m.rig.root.userData.rb, proto = Object.getPrototypeOf(b), B = proto.build; let builds = 0;
+      proto.build = function (...a) { if (this === b) builds++; return B.apply(this, a); };
+      const shownBefore = !b.culled;
+      m.rig.root.userData.rbKind = 'wolf4' + on; m.pos.x = P.x + fx / n * 7; m.pos.z = P.z + fz / n * 7;
+      await fr(60); proto.build = B;
+      out[on ? 'on' : 'off'] = { builds, ready: b.ready, shownBefore, moving: b.moving.size, why: Object.fromEntries(Object.entries(RB.REBUILDS.by).filter(([k]) => k.startsWith('wolf4' + on))) };
+      m.hp = 0; m.damage?.(1e12, P, {});
+    }
+    RB.WATCH168.on = true; out.rebuilds = RB.REBUILDS.n;
+    return out;
+  });
+  ok('4. a monster made behind the camera is merged once when it comes into view (twice before)', W4.on.ready && W4.on.builds === 1 && !W4.on.shownBefore, W4);
+
   ok('no page errors', !errors.length, errors.slice(0, 3));
 } catch (e) { ok('ran without throwing', false, String(e.stack || e).slice(0, 500)); }
 finally { await browser.close(); srv.close(); }
