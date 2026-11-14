@@ -2212,7 +2212,7 @@ body:has(#inventory) #touch { visibility: hidden; }
 /* inv101 (Roy 11.11): her figure and worn places left the drawer for a side panel (.invside, below), so the drawer is shorter */
 #inventory .invbook { --pvw: 340px; --ps: clamp(40px, calc((100vh - 220px) / 7), 52px);
   position: absolute; inset: calc(12px + var(--saT, 0px)) calc(12px + var(--sx, 0px)) calc(12px + var(--saB, 0px)); margin: auto;
-  width: min(444px, calc(100vw - 24px)); height: min(600px, calc(100% - 24px - var(--saT, 0px) - var(--saB, 0px))); max-width: none;
+  width: min(var(--bookw, 764px), calc(100vw - 24px)); height: min(700px, calc(100% - 24px - var(--saT, 0px) - var(--saB, 0px))); max-width: none; /* inv156 (Roy 13.11, squares 1.8x): 444 -> 764 px, 600 -> 700 px */
   display: flex; flex-direction: column; box-sizing: border-box; padding: 14px 16px 12px; border-radius: 16px; color: var(--parch); cursor: var(--cur-arrow, default);
   background: linear-gradient(180deg, rgba(42, 27, 34, .97), rgba(27, 17, 23, .97));
   box-shadow: var(--gw-frame), 0 16px 40px rgba(0, 0, 0, .55); }
@@ -2287,7 +2287,7 @@ html[lang="he"] #inventory .invside h3 { letter-spacing: 0; font-size: 17px; }
 #inventory .tab:focus-visible { outline: 2px solid var(--teal); outline-offset: 0; }
 /* the bag: a tight grid of icons, no names (everything is on the hover card) */
 #inventory .invpane { flex: 1; min-height: 0; display: block; padding: 3px 2px; margin: -3px -2px 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: none; border: 0; box-shadow: none; image-rendering: auto; scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; }
-#inventory .igrid { position: relative; display: grid; grid-template-columns: repeat(8, 46px); gap: 4px; justify-content: center; align-content: start; } /* Roy 29.10: rows of 8 slots (satchel.js) */
+#inventory .igrid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, 83px); gap: 7px; justify-content: center; align-content: start; } /* Roy 29.10: rows of 8 slots (satchel.js) */
 #inventory .ibagrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 2px 2px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .18); font: 500 12px/1.2 var(--font-body); color: var(--parch-3); }
 #inventory .ibagrow.full .islots { color: #ff9a7a; }
 #inventory .ibagrow .ibuy { flex: none; height: 26px; padding: 0 12px; border: 0; border-radius: 999px; font: 600 12px/1 var(--font-body); color: #1a0f17; background: var(--gold); cursor: var(--cur-hand, pointer); }
@@ -2295,21 +2295,21 @@ html[lang="he"] #inventory .invside h3 { letter-spacing: 0; font-size: 17px; }
 #inventory .ibagrow .imax { font-size: 11px; color: var(--parch-2); }
 /* Roy 11.11 (invgrid114, his two references: "each square stands on its own, slightly rounded, a very slight gap, the square darker than
    the grid"): a darker well per cell with a small radius, and the icon kept clear of its edges (34 px in a 46 px cell) */
-#inventory .bcell { position: relative; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 5px; background: #1c1217; box-shadow: inset 0 0 0 1px var(--rc, #6b5040), inset 0 0 0 2px #0e080b, inset 0 2px 4px rgba(0, 0, 0, .45); }
+#inventory .bcell { position: relative; width: 83px; height: 83px; padding: 0; border: 0; border-radius: 8px; background: #1c1217; box-shadow: inset 0 0 0 1px var(--rc, #6b5040), inset 0 0 0 2px #0e080b, inset 0 2px 4px rgba(0, 0, 0, .45); }
 #inventory .bcell.r-common { --rc: #5c4a3c; }
 #inventory .bcell.r-quest, #itemtip .r-quest { --rc: #5fd0b0; --rci: #1d6a58; }
 #inventory .bcell.r-epic, #inventory .bcell.r-legendary, #inventory .bcell.r-quest { background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--rc) 32%, transparent), transparent 72%), #1c1217; }
-#inventory .bcell .tic { position: absolute; inset: 2px; background: center / 34px 34px no-repeat; image-rendering: pixelated; pointer-events: none; }
+#inventory .bcell .tic { position: absolute; inset: 2px; background: center / 61px 61px no-repeat; image-rendering: pixelated; pointer-events: none; }
 #inventory .bcell.locked .tic { filter: grayscale(1) brightness(.5); }
 #inventory .bcell.zero { opacity: .55; }
-#inventory .bcell .n { position: absolute; inset-inline-end: 3px; bottom: 2px; font: 400 10px/1 var(--font-num); color: #fff6dc; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
-#inventory .bcell .lk { position: absolute; inset-inline-start: 3px; bottom: 3px; display: flex; gap: 1px; align-items: center; font: 400 8px/1 var(--font-num); color: #ffb3a6; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
-#inventory .bcell .new { position: absolute; top: 4px; inset-inline-end: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px #150c11, 0 0 6px var(--gold); pointer-events: none; }
+#inventory .bcell .n { position: absolute; inset-inline-end: 5px; bottom: 4px; font: 400 12px/1 var(--font-num); color: #fff6dc; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
+#inventory .bcell .lk { position: absolute; inset-inline-start: 5px; bottom: 5px; display: flex; gap: 1px; align-items: center; font: 400 8px/1 var(--font-num); color: #ffb3a6; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
+#inventory .bcell .new { position: absolute; top: 6px; inset-inline-end: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px #150c11, 0 0 6px var(--gold); pointer-events: none; }
 #inventory .bcell.void { background: rgba(14, 8, 11, .35); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .1); cursor: var(--cur-arrow, default); }
 /* Roy 30.10 (the satchel's items, "take an example from MapleStory", 3 options: ?icons=a|b|c, weapons.js ICON_STYLE). Every option
    shows the 48 px icon pixel for pixel (today it is squeezed to 42 px, which drops every eighth row and column, outline included)
    and lets it fill the cell. a: today's dark cells. b: light parchment cells (rarity still on the ring). c: a soft glow behind each item */
-html[data-icons] #inventory .bcell .tic { inset: 2px; background-size: 36px 36px; } /* (invgrid114: was inset -1px, 48 px: the icon ran into the cell's edge) */
+html[data-icons] #inventory .bcell .tic { inset: 5px auto auto 5px; width: 72px; height: 72px; background: 0 0 / 72px 72px no-repeat; image-rendering: pixelated; } /* inv156 (Roy 13.11: squares 1.8x, the items finally readable): the 48 px tile at 72 px, a whole 3x of its 24 px sprite, nearest-neighbour: crisp, never blurred */ /* (invgrid114: was inset -1px, 48 px: the icon ran into the cell's edge) */
 html[data-icons=b] #inventory .bcell[data-k], html[data-icons=b] #inventory .pdslot.filled { --cl: #efe5cf; background: radial-gradient(circle at 50% 38%, #fbf5e6, var(--cl) 55%, #d4c5a6); }
 html[data-icons=b] #inventory .bcell.r-epic, html[data-icons=b] #inventory .bcell.r-legendary, html[data-icons=b] #inventory .bcell.r-quest,
 html[data-icons=b] #inventory .pdslot.filled.r-epic, html[data-icons=b] #inventory .pdslot.filled.r-legendary { background: radial-gradient(circle at 50% 38%, #fbf5e6, color-mix(in srgb, var(--rc) 30%, #efe5cf) 60%, color-mix(in srgb, var(--rc) 45%, #c9b998)); }
@@ -2324,8 +2324,9 @@ html[data-icons=c] #inventory .bcell.r-common, html[data-icons=c] #inventory .pd
 /* shopsell109 (Roy 11.11): the satchel docked beside a shop (js/shopdock.js places it): the shop stays clickable around it, a
    bar on top says a double-click sells and holds "Sell all hunt loot" */
 #inventory.shopdock { background: transparent; pointer-events: none; }
-body.shopdocked .sellov .qscroll.sellscroll { width: min(1120px, calc(100vw - 486px)); min-width: min(480px, calc(100vw - 28px)); } /* (beside the satchel: 444 px + the gap) */
+body.shopdocked .sellov .qscroll.sellscroll { width: min(1120px, calc(100vw - 806px)); min-width: min(480px, calc(100vw - 28px)); } /* (beside the satchel: 764 px + the gap; inv156) */
 #inventory.shopdock .invbook { pointer-events: auto; }
+#inventory.trading .invbook { width: min(764px, max(444px, calc(100vw - 572px))); } /* inv156: the wider satchel beside the trade window (540 px + the gaps) while the screen has room; beside a shop shopdock.js sizes it */
 #inventory .shopbar { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border-radius: 10px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
 #inventory .shopbar .sbline { flex: 1; min-width: 0; margin: 0; font: 500 11.5px/1.3 var(--font-body); color: var(--parch-2); }
 #inventory .shopbar .sbhunt { flex: none; min-height: 30px; padding: 0 10px; border: 0; border-radius: 9px; font: 600 12px/1.1 var(--font-body); color: var(--parch-hi); background: linear-gradient(#5a3d24, #43301f); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .6); cursor: var(--cur-hand, pointer); }
@@ -2383,8 +2384,7 @@ html[lang="he"] #inventory .qh { letter-spacing: 0; font-size: 12px; }
 #inventory .qtrack:disabled { opacity: .6; cursor: var(--cur-arrow, default); }
 @media (max-width: 480px) {
   #inventory .invbook { padding: 10px 10px 10px; }
-  #inventory .igrid { grid-template-columns: repeat(auto-fill, 46px); gap: 5px; }
-  #inventory .bcell { width: 46px; height: 46px; } #inventory .bcell .tic { background-size: 34px 34px; }
+  #inventory .igrid { grid-template-columns: repeat(auto-fill, 83px); gap: 7px; } /* (inv156: the 1.8x squares on a phone too) */
 }
 
 /* ---- the hover card (v31b): everything about the item, on one card ---- */

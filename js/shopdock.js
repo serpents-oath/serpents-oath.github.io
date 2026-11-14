@@ -10,7 +10,7 @@ import { raise } from './winmgr.js';
 const L3 = (t, e, a) => ({ he: t, en: e, es: a });
 const fill = (t, e) => String(t).replace(/\{(\w+)\}/g, (a, o) => e[o] ?? "");
 const DX = { bar: L3("מכירה לחנות: לחיצה כפולה, Enter או קליק ימני על פריט (או גרירה אל החנות) מוכרים אותו.", "Selling to the shop: double-click, Enter or right-click an item (or drag it onto the shop) to sell it.", "Vender a la tienda: doble clic, Enter o clic derecho en un objeto (o arrástralo a la tienda) para venderlo."), hunt: L3("למכור את כל שלל הציד", "Sell all hunt loot", "Vender todo el botín de caza"), huntNone: L3("אין שלל ציד למכירה.", "No hunt loot to sell.", "No hay botín de caza que vender."), huntT: L3("למכור את כל שלל הציד?", "Sell all hunt loot?", "¿Vender todo el botín de caza?"), huntQ: L3("{k} סוגים, {n} יחידות: {list}. תקבלי {p} דרכמות.", "{k} kinds, {n} pieces: {list}. You get {p} drachmas.", "{k} tipos, {n} piezas: {list}. Recibes {p} dracmas."), huntDone: L3("שלל הציד נמכר: {n} יחידות, קיבלת {p} דרכמות.", "Hunt loot sold: {n} pieces, you got {p} drachmas.", "Botín vendido: {n} piezas, recibiste {p} dracmas."), more: L3("ועוד {n}", "and {n} more", "y {n} más"), askT: L3("למכור את {x}?", "Sell {x}?", "¿Vender {x}?"), askOne: L3("תמורת {p} דרכמות.", "For {p} drachmas.", "Por {p} dracmas."), askStack: L3("יש לך {n}. {each} דרכמות ליחידה: כמה למכור?", "You have {n}. {each} drachmas each: how many to sell?", "Tienes {n}. {each} dracmas cada uno: ¿cuántos vender?"), askDear: L3("זה פריט {g}: אי אפשר לקנות אותו בחזרה.", "It is {g}: it cannot be bought back.", "Es {g}: no se puede recomprar."), total: L3("סך הכול {p} דרכמות", "Total {p} drachmas", "Total {p} dracmas"), no: L3("החנות לא קונה את זה.", "The shop does not buy this.", "La tienda no compra esto.") };
-const DOCK_GAP = 10;
+const DOCK_GAP = 10, BOOK_MIN = 444, BOOK_MAX = 764;
 export function createShopDock(g) {
   let ui = g.ui, root = ui.kit?.root || document.getElementById("ui"), on = false, s = false, n = false, r = false, i = 0, l = null, c = false, shopEl = () => document.getElementById("shop"), scrollEl = () => shopEl()?.querySelector(".qscroll") || null, invEl = () => document.getElementById("inventory"), bookEl = () => document.querySelector("#inventory .invbook"), esc = ui.kit?.esc || ((F) => String(F)), sfx = (F) => {
     try {
@@ -26,16 +26,24 @@ export function createShopDock(g) {
   }, w = (F) => {
     let D = F?.o?.id ?? F?.id, H = g.hero;
     return H && D && (disposeInfo(H, D).sell?.text || ITEMS[D] && questText(D)) || DX.no;
-  }, x = () => {
-    ui.invOpen && g.invData && ui.refreshInventory(g.invData());
+  }, xk = "", x = (F) => {
+    if (!ui.invOpen || !g.invData) return;
+    // inv156 (Roy 14.11, "the window stutters"): a click on the shop redraws the satchel only when what it shows changed
+    // (a purchase, a sale); her HP and mana ticking on do not count
+    let D = g.invData(), K;
+    try { K = JSON.stringify({ ...D, hero: { level: D.hero?.level, maxHp: D.hero?.maxHp } }); } catch { K = null; }
+    if (!F && K && K === xk) return;
+    xk = K || "", ui.refreshInventory(D);
   }, k = () => {
-    x(), z(), document.dispatchEvent(new CustomEvent("shop:sold"));
+    x(true), z(), document.dispatchEvent(new CustomEvent("shop:sold"));
   };
   function v(F) {
     let D = scrollEl(), H = bookEl();
     if (!(!D || !H)) {
       if (F && D.style.position !== "fixed") {
-        let P = D.getBoundingClientRect(), C = H.querySelector(".invside"), B = H.classList.contains("pvon") && C ? C.offsetWidth + 8 : 0, q = P.width + DOCK_GAP + H.offsetWidth + B, G = q <= innerWidth - 8 ? (innerWidth - q) / 2 : Math.max(4, Math.min(P.left, innerWidth - q));
+        let P = D.getBoundingClientRect();
+        H.style.width = Math.round(Math.max(BOOK_MIN, Math.min(BOOK_MAX, innerWidth - P.width - DOCK_GAP - 16))) + "px"; // inv156: the 1.8x satchel as wide as the room beside the shop leaves (its grid wraps to fewer columns)
+        let C = H.querySelector(".invside"), B = H.classList.contains("pvon") && C ? C.offsetWidth + 8 : 0, q = P.width + DOCK_GAP + H.offsetWidth + B, G = q <= innerWidth - 8 ? (innerWidth - q) / 2 : Math.max(4, Math.min(P.left, innerWidth - q));
         Object.assign(D.style, { position: "fixed", left: Math.round(Math.max(4, G)) + "px", top: Math.round(P.top) + "px", width: Math.round(P.width) + "px", margin: "0", transform: "none", boxSizing: "border-box" });
       }
       M();
@@ -49,8 +57,8 @@ export function createShopDock(g) {
     let G = Math.max(4, Math.min(Math.max(4, innerHeight - B - 4), H.top));
     Object.assign(D.style, { inset: "auto", margin: "0", left: Math.round(q - P.left) + "px", top: Math.round(G - P.top) + "px" });
   }
-  let E = (F) => {
-    on && F.buttons && M();
+  let mq = 0, E = (F) => {
+    on && F.buttons && !mq && (mq = requestAnimationFrame(() => { mq = 0, M(); })); // inv156: once a frame, before it paints (not on every move: a read and a write of the layout each)
   }, T = () => {
     if (on) {
       let F = scrollEl();
@@ -141,7 +149,7 @@ export function createShopDock(g) {
     if (!on) return;
     on = false, c = false, removeEventListener("pointermove", E, true), removeEventListener("resize", T), document.body.classList.remove("shopdocked"), ui.invHook === L && (ui.invHook = l || null);
     let F = invEl(), D = bookEl();
-    if (F?.classList.remove("shopdock"), D?.querySelector(".shopbar")?.remove(), D) for (let H of ["inset", "margin", "left", "top"]) D.style.removeProperty(H);
+    if (F?.classList.remove("shopdock"), D?.querySelector(".shopbar")?.remove(), D) for (let H of ["inset", "margin", "left", "top", "width"]) D.style.removeProperty(H);
     if (s && ui.invOpen) {
       r = true;
       try {
@@ -153,14 +161,17 @@ export function createShopDock(g) {
     s = false, n = false, g.shops?.saleAt?.(null);
   }
   return new MutationObserver((F) => {
-    let D = false, H = false;
+    let D = false, H = false, swap = false;
     for (let P of F) {
       for (let C of P.addedNodes) C.id === "shop" && (D = true);
-      for (let C of P.removedNodes) C.id === "shop" && (H = true);
+      for (let C of P.removedNodes) C.id === "shop" && (H = true, swap ||= C.dataset?.swap === "1");
     }
-    D && shopEl() ? R() : H && on && !shopEl() && (clearTimeout(i), i = setTimeout(() => {
+    // inv156 (Roy 13.11: "when you leave a shop there is a delay until it also leaves the INVENTORY"): a shop that closed for
+    // good takes the satchel with it at once, in the same frame; only a shop swapping to its other window (Sell / Back to the
+    // wares: data-swap, set by its done()) keeps the old grace for the next one to open
+    D && shopEl() ? R() : H && on && !shopEl() && (clearTimeout(i), swap ? i = setTimeout(() => {
       shopEl() || I();
-    }, 400));
+    }, 400) : I());
   }).observe(root, { childList: true }), addEventListener("click", (F) => {
     !on || !ui.invOpen || !F.target?.closest?.("#shop") || (setTimeout(() => {
       x(), z();

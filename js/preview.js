@@ -121,6 +121,23 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     for (const l of [key, fill, hemi, rim, rim2]) if (l) { l.layers.set(LAYER); s.add(l); if (l.target) s.add(l.target); }
     scene = s;
   }
+  // inv156 (Roy 14.11: "the window itself stutters a bit"): her rig is drawn in a scene of the preview's own, lent to it for
+  // the one draw and handed straight back to where it hangs (the same place among its parent's children, nothing else
+  // touched): three no longer walks and re-matrixes the whole world (thousands of objects) for every preview frame only to
+  // find her on layer 2. A holder carries her parent's world matrix, so she stands exactly as she stands in the world; the
+  // lights are the same five; the scene has no fog or background (they were taken off for the draw before too): the
+  // picture is the same, pixel for pixel
+  const own = new THREE.Scene(), hold = new THREE.Group(); hold.matrixAutoUpdate = false; own.add(hold);
+  function drawLent(root) {
+    const par = root.parent, at = par ? par.children.indexOf(root) : -1;
+    if (par) { hold.matrix.copy(par.matrixWorld); par.children.splice(at, 1); } else hold.matrix.identity();
+    hold.matrixWorldNeedsUpdate = true; hold.children.push(root); root.parent = hold;
+    R.only = root; // (rigbatch.js: only her batch is swapped in for this draw; the world's rigs are left alone)
+    try { R.render(own); } finally {
+      R.only = null; hold.children.length = 0; root.parent = par;
+      if (par) par.children.splice(at, 0, root);
+    }
+  }
   function tag(r) { // every object of her rig on layer 2 too (new gear and weapons are added to the rig as she changes them)
     r.root.traverse((o) => { if (!o.layers.isEnabled(LAYER)) o.layers.enable(LAYER); });
   }
@@ -129,7 +146,7 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     // draw one frame of the rig `r` in scene `s`; dt turns the camera when auto-rotate is on and eases the fit
     render(s, r, dt = 0) {
       if (!s || !r?.root) return false;
-      lights(s);
+      lights(own);
       if (rig !== r) { if (rig) rig.root.traverse((o) => o.layers.disable(LAYER)); rig = r; this.refit(); }
       tag(r);
       if (P.auto) P.yaw += dt * .6;
@@ -154,8 +171,7 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
         if (rim) { rim.position.copy(tgt).add(off.set(-Math.sin(a) * 4, 2, -Math.cos(a) * 4)); rim.target.position.copy(tgt); rim2.position.copy(rim.position); rim2.target.position.copy(tgt); }
       }
       R.camera.updateMatrixWorld(); P.foot = V3.set(0, 0, 0).applyMatrix4(r.root.matrixWorld).project(R.camera).y; // (where her feet stand: the window's ground shadow goes there)
-      const bg = s.background, fog = s.fog; s.background = null; s.fog = null;
-      try { R.render(s); } finally { s.background = bg; s.fog = fog; }
+      drawLent(r.root);
       return true;
     },
     // the canvas's drawn size changed (css px): false when its pixels stay the same

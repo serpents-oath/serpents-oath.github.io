@@ -17,7 +17,7 @@ export function stillFrame(pv, g, gk) {
     S.rig?.root.removeFromParent();
     const H = g.hero || {}, look = g.player?.rig?.look;
     S.rig = heroOf({ appearance: look, gear: H.gear, weapon: H.weapon });
-    settle(S.rig);
+    settle(S.rig, 40, { moving: false, calm: true }, false); // inv156 (Roy 14.11: "the character in the PREVIEW must stand normally, now it is stuck in a weird pose"): the game's idle stance, not the picture pose (heroes.js holdAside)
     S.scene.add(S.rig.root);
     S.gearK = gk;
   }

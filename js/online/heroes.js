@@ -236,9 +236,10 @@ export function heroOf(row) {
   return r;
 }
 // let the rig settle into its standing pose (cloth, hair and braids hang) before a still picture
-export function settle(r, frames = 40, st = { moving: false, calm: true }) {
+// aside false (inv156, the satchel's figure): the game's own idle stance, the weapon held as she holds it standing in the world
+export function settle(r, frames = 40, st = { moving: false, calm: true }, aside = true) {
   for (let i = 0; i < frames; i++) animateRig(r, 1 / 60, st);
-  if (st.calm && !st.moving) holdAside(r);
+  if (aside && st.calm && !st.moving) holdAside(r);
   return r;
 }
 // standing for a picture (the sanctuary, the creator, the Hall of Fame; Roy 26.10 18:50: the face clear, the weapon beside
