@@ -37,6 +37,10 @@ const SCENES = {
   // village entered; each event's frames, its worst and the functions of its slow frames (CPU profile per event)
   spikes: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=11&dx=90&dz=60`, spikes: true },
   field155: { q: `${BASE}&lvl=155&story=ch2&place=elaia&hour=11&dx=90&dz=60` }, // (the spikes' start alone: for EVAL looks)
+  // anim168 (Roy 14.11: 20-25 ms CPU in the monster field by a master village, ONLINE, roy_1411_quiet.txt at 714,-427): his spot,
+  // standing still with the field's own monsters about (gfx medium, as his), and a fight there (8 of the field's kinds held)
+  field168: { q: `${BASE.replace('gfx=high', 'gfx=medium')}&lvl=155&story=ch2&x=714&z=-427&hour=17` },
+  fight168: { q: `${BASE.replace('gfx=high', 'gfx=medium')}&lvl=155&story=ch2&x=714&z=-427&hour=14`, lure: true }, // (she walks into the field's nearest pack and fights it: they hold out, x400 HP)
 };
 let pick = process.argv.slice(2).length ? process.argv.slice(2) : ['vil_warrior', 'fight15'];
 // perf164: AB=<other checkout> measures each scene on this tree (A) and that one (B) in turn, REP times (A B, B A, A B ...),
@@ -121,10 +125,10 @@ for (const name of pick) {
     if (!ok) { console.log('no village', S.vil); await ctx.close(); continue; }
   }
   if (S.fight) {
-    await page.evaluate(([N, TOUGH]) => {
+    await page.evaluate(([N, TOUGH, K]) => {
       const g = __g, P = g.player, B = __bench; B.t = 0; B.k = 0;
       if (g.spawner) g.spawner.update = () => {};
-      const kinds = ['wolf', 'boar', 'harpy', 'skeleton', 'satyr', 'cyclops', 'crab', 'scorpion', 'centaur', 'serpent'];
+      const kinds = K || ['wolf', 'boar', 'harpy', 'skeleton', 'satyr', 'cyclops', 'crab', 'scorpion', 'centaur', 'serpent'];
       const o = { x: P.pos.x, z: P.pos.z }; let n = 0;
       const one = () => { const i = n++, a = i * 2.39996, r = 3 + (i % 8) * 1.2; const e = g.spawnEnemy(kinds[i % kinds.length], o.x + Math.sin(a) * r, o.z + Math.cos(a) * r, { level: 34 }); e.wild = true; if (TOUGH) { e.maxHp *= 400; e.hp = e.maxHp; } return e; };
       for (let i = 0; i < N; i++) one();
@@ -133,7 +137,22 @@ for (const name of pick) {
         if (g.hero) { g.hero.hp = g.hero.maxHp ?? g.hero.hp; g.hero.mp = g.hero.maxMp ?? g.hero.mp; for (const k in g.hero.cds) g.hero.cds[k] = 0; g.hero.gcd = 0; }
         if ((B.t += dt) > .45) { B.t = 0; try { g.castFromSlot(B.k++ % 6); } catch { /* an empty slot */ } }
       } });
-    }, [S.fight, !S.churn]);
+    }, [S.fight, !S.churn, S.kinds || null]);
+    await page.mouse.move(+(process.env.W || 640) / 2, +(process.env.H || 360) * .42); await page.keyboard.down('KeyJ');
+  }
+  if (S.lure) { // anim168: the field's own monsters (online, as the stand-in server spawned them), the nearest pack fought where it stands
+    const n = await page.evaluate(async () => {
+      const g = __g, P = g.player.pos, B = __bench; B.t = 0; B.k = 0; if (g.spawner) g.spawner.update = () => {};
+      const live = g.enemies.filter((e) => !e.dead).sort((a, b) => Math.hypot(a.pos.x - P.x, a.pos.z - P.z) - Math.hypot(b.pos.x - P.x, b.pos.z - P.z));
+      const e0 = live[0]; if (!e0) return 0; await g.teleport(e0.pos.x + 2.5, e0.pos.z + 2.5); await __fr(5);
+      const Q = g.player.pos, pack = g.enemies.filter((e) => !e.dead && Math.hypot(e.pos.x - Q.x, e.pos.z - Q.z) < 18); for (const e of pack) { e.maxHp *= 400; e.hp = e.maxHp; }
+      g.updaters.push({ fn: (dt) => {
+        if (g.hero) { g.hero.hp = g.hero.maxHp ?? g.hero.hp; g.hero.mp = g.hero.maxMp ?? g.hero.mp; for (const k in g.hero.cds) g.hero.cds[k] = 0; g.hero.gcd = 0; }
+        if ((B.t += dt) > .45) { B.t = 0; try { g.castFromSlot(B.k++ % 6); } catch { /* an empty slot */ } }
+      } });
+      return pack.length;
+    });
+    log(name, 'pack', n);
     await page.mouse.move(+(process.env.W || 640) / 2, +(process.env.H || 360) * .42); await page.keyboard.down('KeyJ');
   }
   if (S.pq) {
