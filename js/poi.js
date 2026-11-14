@@ -2687,6 +2687,10 @@ function planFolk(S) {
   // Roy (city53): online only, the citizens who only stand about (the plain villagers: no trade, no errand, one line) are 60% fewer; the
   // first one stays (the quests' hook, quests.js isWho) and every trade, keeper, guard and quest giver is untouched. The campaign keeps all.
   if (isOnline()) { const m = S.folk.filter((f) => f.role === 'villager').length, keep = Math.max(1, Math.round(m * .4)); S.folk = S.folk.filter((f) => f.role !== 'villager' || f.i < keep); }
+  // dmg155 (Roy 13.11: "cut the number of people in half (in the cities), it makes the game harder"): campaign and online (online
+  // after the cut above), every second plain villager after the first is dropped: half of them. Every role with a function
+  // (trades, keepers, guards, quest givers, the elder) is untouched, and the rest keep their seeds and ids
+  { let j = 0; S.folk = S.folk.filter((f) => f.role !== 'villager' || j++ % 2 === 0); }
 }
 
 class Townsfolk {
