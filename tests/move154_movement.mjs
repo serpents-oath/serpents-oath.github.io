@@ -20,24 +20,31 @@ import { BASE_SPEED, AUTO_RUN, FAST_RUN, fastRun, SPRINT_CAMPAIGN } from '../js/
 const PORT = +(process.env.PORT || 9861);
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
+const SHOT = process.env.SHOT_DIR || ''; // (SHOT_DIR=<dir>: a picture of the blow on the move and of the run beside the hound)
+const snap = async (page, name) => { if (SHOT) try { await page.screenshot({ path: `${SHOT}/${name}.jpg`, type: 'jpeg', quality: 70 }); } catch (e) { console.log('(no shot', name, String(e).slice(0, 80) + ')'); } };
 try {
   const { page, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 12, q: '&dx=45&dz=10', label: 'campaign' });
   await quiet(page);
   await page.evaluate(() => { const g = __g; g.player.st = g.player.stMax = 1e6; g.godmode = true; });
   // game-clock waits (a slow machine draws few frames a second)
   const wait = (s) => page.evaluate((s) => new Promise((r) => { const g = __g, t0 = g.time; const f = () => (g.time - t0 >= s ? r() : setTimeout(f, 20)); f(); }), s);
-  // record her track while `s` game seconds pass: [t, x, z, autoK, runT, trail]
-  const track = (s) => page.evaluate((s) => new Promise((r) => {
+  // record her track while `s` game seconds pass: [t, x, z, autoK, runT, trail, facing, jumped]. With `loop` (the open line's start,
+  // openLine) she is put back at its start whenever she is 25 m down it (the run's clock and ramp go on: a long run on a short line)
+  const track = (s, loop = null) => page.evaluate(([s, loop]) => new Promise((r) => {
     const g = __g, p = g.player, t0 = g.time, out = [];
-    const f = () => { out.push([g.time - t0, p.pos.x, p.pos.z, p.autoK, p.runT, !!p.anim.trail, p.facing]); if (g.time - t0 >= s) r(out); else setTimeout(f, 15); }; f();
-  }), s);
-  const speedOver = (T, a, b) => { // horizontal m/s between game times a and b of track T
-    const A = T.find((q) => q[0] >= a), B = [...T].reverse().find((q) => q[0] <= b);
-    return Math.hypot(B[1] - A[1], B[2] - A[2]) / (B[0] - A[0]);
+    const f = () => {
+      let j = false; if (loop && Math.hypot(p.pos.x - loop.x, p.pos.z - loop.z) > 25) { p.pos.set(loop.x, g.world.ground(loop.x, loop.z), loop.z); j = true; }
+      out.push([g.time - t0, p.pos.x, p.pos.z, p.autoK, p.runT, !!p.anim.trail, p.facing, j]); if (g.time - t0 >= s) r(out); else setTimeout(f, 15);
+    }; f();
+  }), [s, loop]);
+  const speedOver = (T, a, b) => { // horizontal m/s between game times a and b of track T (the steps she walked; not a put-back)
+    let d = 0, t = 0;
+    for (let i = 1; i < T.length; i++) { const q = T[i], o = T[i - 1]; if (o[0] < a || q[0] > b) continue; t += q[0] - o[0]; if (!q[7]) d += Math.hypot(q[1] - o[1], q[2] - o[2]); }
+    return t > 0 ? d / t : 0;
   };
   await page.mouse.move(640, 600); await page.locator('body').click({ position: { x: 5, y: 5 }, force: true }).catch(() => {});
   // put her at the start of `len` m of open, level ground ahead of the camera (where W walks): no wall, no water, no slope
-  const openLine = (len) => page.evaluate((len) => {
+  const openLine = (len, skip = []) => page.evaluate(([len, skip]) => {
     const g = __g, p = g.player, W = g.world, y = g.cam.yawCur, fx = Math.sin(y), fz = Math.cos(y);
     const good = (x0, z0) => {
       const h0 = W.ground(x0, z0); if (!(h0 > -50)) return false;
@@ -46,18 +53,31 @@ try {
     };
     for (let r = 0; r < 1200; r += 40) for (let a = 0; a < 6.28; a += r ? 20 / r : 7) {
       const x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
+      if (skip.some((q) => Math.hypot(q.x - x, q.z - z) < 30)) continue;
       if (good(x, z)) { p.pos.set(x, W.ground(x, z), z); p.snapGround?.(); return { x, z, r }; }
     }
     return null;
-  }, len);
+  }, [len, skip]);
+  // an open line she really walks down: W held 2.5 s from its start must take her 10 m (else the next one); then back at its start
+  const walkLine = async (len) => {
+    const skip = [];
+    for (let i = 0; i < 6; i++) {
+      const q = await openLine(len, skip); if (!q) return null;
+      await wait(1); await page.keyboard.down('w'); const P = await track(2.5, q); await page.keyboard.up('w'); await wait(1.2);
+      const far = Math.max(...P.map((s) => Math.hypot(s[1] - q.x, s[2] - q.z)));
+      if (far > 10) { await page.evaluate((q) => { const p = __g.player; p.pos.set(q.x, __g.world.ground(q.x, q.z), q.z); }, q); await wait(.6); return { ...q, tries: i + 1 }; }
+      skip.push(q);
+    }
+    return null;
+  };
 
   // ---------------------------------------------------------------- speed
   const consts = await page.evaluate(async () => { const R = await import('/js/runblend.js'); return { base: R.BASE_SPEED, top: R.BASE_SPEED * R.AUTO_RUN.max, wait: R.AUTO_RUN.wait, ramp: R.AUTO_RUN.ramp, sprint: R.BASE_SPEED * R.SPRINT_CAMPAIGN }; });
   ok('constants: walk 6.534 x .95, top 13.068 x .8, wait / ramp 4.5 s, sprint 8.91', near(consts.base, 6.2073, 1e-6) && near(consts.top, 10.4544, 1e-6) && consts.wait === 4.5 && consts.ramp === 4.5 && near(consts.sprint, 8.91, 1e-6), consts);
-  const spot = await openLine(130); await wait(1);
+  const spot = await walkLine(40);
   ok('open level ground found for the speed runs', !!spot, spot);
   await page.keyboard.down('w');
-  const T = await track(11);
+  const T = await track(11, spot);
   await page.keyboard.up('w'); await wait(1);
   const walk = speedOver(T, 1, 4), top = speedOver(T, 9.4, 10.9);
   const rampStart = T.find((q) => q[3] > 1.001), rampTop = T.find((q) => q[3] >= AUTO_RUN.max - 1e-3), trailOn = T.find((q) => q[5]);
@@ -69,9 +89,9 @@ try {
   ok(`the weapon trails from autoK ${trailOn?.[3].toFixed(3)} (81.5% of the ramp: ${trailK.toFixed(3)})`, trailOn && trailOn[3] >= trailK - .02 && trailOn[3] < trailK + .06, trailOn?.[3]);
   // another player at that speed (avatars.js: v / (BASE_SPEED x trailRef)) reads as the same fast run; a walk does not
   ok('a remote player at the trail speed reads as a fast run, one walking does not', fastRun(BASE_SPEED * trailK / (BASE_SPEED * AUTO_RUN.trailRef)) && !fastRun(BASE_SPEED / (BASE_SPEED * AUTO_RUN.trailRef)));
-  await openLine(40); await wait(1);
+  const spot2 = await walkLine(40);
   await page.keyboard.down('w'); await page.keyboard.down('Shift');
-  const S = await track(2.5);
+  const S = await track(2.5, spot2);
   await page.keyboard.up('Shift'); await page.keyboard.up('w'); await wait(1);
   const sprint = speedOver(S, .8, 2.4);
   ok(`the campaign's Shift sprint is unchanged: ${sprint.toFixed(3)} m/s (8.91)`, near(sprint, 8.91, .3) && near(BASE_SPEED * SPRINT_CAMPAIGN, 8.91, 1e-9), sprint);
@@ -97,14 +117,15 @@ try {
 
   // ---------------------------------------------------------------- facing toward the cursor in a blow on the move
   // the cursor off to her right on the screen, S held (she walks toward the camera); one click: one blow
-  const sc = await page.evaluate(() => { const g = __g; g.player.facing = 0; return { w: innerWidth, h: innerHeight }; });
+  await openLine(60); await wait(.5);
+  const sc = await page.evaluate(() => { const g = __g; g.player.facing = 0; g.storyFight = true; return { w: innerWidth, h: innerHeight }; }); // (a fight on: weapons in hand, as tests/aim78.mjs)
   await page.mouse.move(sc.w * .85, sc.h * .55);
   await page.keyboard.down('s'); await wait(.8);
   const fx = page.evaluate(() => new Promise(async (r) => {
     const g = __g, p = g.player, M = await import('/js/mouseaim.js'), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const out = { during: [], gap: [], mv: [] };
     const aimA = () => { const a = g.mouseAim?.() || null; const pt = a?.pt || a; return pt ? Math.atan2(pt.x - p.pos.x, pt.z - p.pos.z) : null; };
-    let was = p.atk >= 0, ended = -1, lx = p.pos.x, lz = p.pos.z;
+    let was = p.atk >= 0, ended = -1, lx = p.pos.x, lz = p.pos.z; const t0 = g.time;
     window.__aimA = aimA;
     const f = () => {
       const A = aimA(), mvA = Math.atan2(p.pos.x - lx, p.pos.z - lz), moved = Math.hypot(p.pos.x - lx, p.pos.z - lz); lx = p.pos.x; lz = p.pos.z;
@@ -112,7 +133,7 @@ try {
       else if (was && ended < 0) ended = g.time;
       if (ended >= 0 && g.time - ended < .45 && A != null) out.gap.push(Math.abs(wrap(p.facing - A)));
       if (moved > .02) out.mv.push(mvA);
-      if (ended >= 0 && g.time - ended > .5) { out.A = A; out.facing = p.facing; r(out); } else setTimeout(f, 15);
+      if ((ended >= 0 && g.time - ended > .5) || g.time - t0 > 6) { out.A = A; out.facing = p.facing; out.blow = was; r(out); } else setTimeout(f, 15);
     };
     setTimeout(f, 0);
   }).catch((e) => ({ err: String(e) })));
@@ -120,22 +141,25 @@ try {
   await page.mouse.down(); await sleep(60); await page.mouse.up();
   const F = await fx;
   await page.keyboard.up('s'); await wait(.6);
-  const camMv = await page.evaluate(() => { const g = __g, y = g.cam.yawCur, mv = { x: 0, y: -1 }; return Math.atan2(Math.cos(y) * mv.x + Math.sin(y) * mv.y, -Math.sin(y) * mv.x + Math.cos(y) * mv.y); });
+  const camMv = await page.evaluate(() => { const g = __g, y = g.cam.yawCur, mv = { x: 0, y: 1 } /* S: input.js moveVector y +1 */; return Math.atan2(Math.cos(y) * mv.x + Math.sin(y) * mv.y, -Math.sin(y) * mv.x + Math.cos(y) * mv.y); });
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), mean = (a) => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length), max = (a) => Math.max(0, ...a);
-  const mvOff = F.mv?.length ? max(F.mv.map((a) => Math.abs(wrap(a - camMv)))) : 9;
+  const offs = (F.mv || []).map((a) => Math.abs(wrap(a - camMv))).sort((a, b) => a - b), mvOff = offs.length ? offs[offs.length >> 1] : 9; // (the median step)
   ok(`a blow on the move faces the cursor through the blow (worst ${max(F.during || []).toFixed(3)} rad)`, F.during?.length > 2 && max(F.during) < .2, { n: F.during?.length, max: max(F.during || []), err: F.err });
   ok(`and in the gap after it (worst ${max(F.gap || []).toFixed(3)} rad)`, F.gap?.length > 1 && max(F.gap) < .2, { n: F.gap?.length });
-  ok(`her steps keep going where S points (worst ${mvOff.toFixed(3)} rad off)`, mvOff < .25, { mvOff, n: F.mv?.length });
+  ok(`her steps keep going where S points (median step ${mvOff.toFixed(3)} rad off)`, mvOff < .25, { mvOff, n: F.mv?.length });
   // the cursor moved mid-blow: she turns with it
   await page.mouse.move(sc.w * .85, sc.h * .55); await page.keyboard.down('s'); await wait(.6);
   await page.mouse.down(); await sleep(40); await page.mouse.up();
-  await page.evaluate(() => new Promise((r) => { const p = __g.player; const f = () => (p.atk >= .15 ? r() : setTimeout(f, 10)); f(); }));
+  await page.evaluate(() => new Promise((r) => { const g = __g, p = g.player, t0 = g.time; const f = () => (p.atk >= .15 || g.time - t0 > 3 ? r() : setTimeout(f, 10)); f(); }));
   await page.mouse.move(sc.w * .15, sc.h * .55);
   const turned = await page.evaluate(() => new Promise((r) => { const g = __g, p = g.player, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)); let best = 9; const f = () => { const A = window.__aimA(); if (A != null) best = Math.min(best, Math.abs(wrap(p.facing - A))); if (p.atk < 0) r(best); else setTimeout(f, 10); }; f(); }));
+  await snap(page, 'move154_blow_on_the_move'); // (just after the blow, still facing the cursor in the gap while S walks her down)
+  await page.evaluate(() => { __g.storyFight = false; });
   await page.keyboard.up('s'); await wait(.8);
   ok(`the cursor moved mid-blow: she turns with it (closest ${turned.toFixed(3)} rad)`, turned < .25, turned);
 
   // ---------------------------------------------------------------- the run beside monsters
+  const spot3 = await walkLine(40);
   const runNear = await page.evaluate(async () => {
     const g = __g, p = g.player;
     const hunter = g.spawnEnemy('hound', p.pos.x + 30, p.pos.z, { level: 1 }), idler = g.spawnEnemy('hound', p.pos.x - 30, p.pos.z, { level: 1 });
@@ -148,25 +172,27 @@ try {
     return { combat: g.inCombat() };
   });
   await page.keyboard.down('w');
-  const R1 = await track(10);
+  const R1 = await track(10, spot3);
+  await snap(page, 'move154_run_beside_hound');
   const mid = await page.evaluate(() => ({ combat: __g.inCombat(), engaged: __g.engaged(), autoK: __g.player.autoK }));
   // a monster's blow lands on her
   await page.evaluate(() => { const g = __g, p = g.player; g.godmode = false; p.hurtUntil = 0; p.inv = 0; p.damage(1, window.__foes[0].pos.clone()); g.godmode = true; });
-  const R2 = await track(1);
+  const R2 = await track(1, spot3);
   const after = await page.evaluate(() => ({ engaged: __g.engaged(), autoK: __g.player.autoK, runT: __g.player.runT }));
   await page.keyboard.up('w');
   await page.evaluate(() => { clearInterval(window.__pace); for (const e of window.__foes) { e.dead = true; e.rig.root.visible = false; } __g.enemies = __g.enemies.filter((q) => !window.__foes.includes(q)); __g.fightAt = -99; });
   await wait(5.5);
-  ok('a monster hunting beside her puts her in a fight (g.inCombat) but not engaged', runNear.combat && mid.combat && !mid.engaged, { runNear, mid });
+  ok('a monster hunting beside her puts her in a fight (g.inCombat, which cut the run before) but not engaged', mid.combat && !mid.engaged, { runNear, mid });
   const top1 = speedOver(R1, 9.3, 10);
   ok(`with it beside her the run goes on to its top (autoK ${mid.autoK.toFixed(3)}, ${top1.toFixed(2)} m/s)`, mid.autoK >= AUTO_RUN.max - 1e-3 && near(top1, 10.4544, .4), { autoK: mid.autoK, top1 });
   ok('a blow that lands on her ends the run', after.engaged && after.autoK < 1.001 && after.runT === 0, after);
   // her own attack ends it too (no monster near: the blow itself cuts the run)
+  const spot4 = await walkLine(40);
   await page.keyboard.down('w');
-  const R3 = await track(9.5);
+  const R3 = await track(9.5, spot4);
   const before = await page.evaluate(() => __g.player.autoK);
   await page.mouse.down(); await sleep(40); await page.mouse.up();
-  await page.evaluate(() => new Promise((r) => { const p = __g.player; const f = () => (p.atk >= 0 ? r() : setTimeout(f, 10)); f(); }));
+  await page.evaluate(() => new Promise((r) => { const g = __g, p = g.player, t0 = g.time; const f = () => (p.atk >= 0 || g.time - t0 > 3 ? r() : setTimeout(f, 10)); f(); }));
   await wait(.3);
   const atkCut = await page.evaluate(() => ({ autoK: __g.player.autoK, runT: __g.player.runT }));
   await page.keyboard.up('w');

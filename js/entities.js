@@ -62,8 +62,8 @@ const FLASH_PEAK = .12, FLASH_DUR = .2;
 // over it (FAST_RUN) her sprint runs with her weapon swept back behind her (models.js trailV); what counts is what moves her
 // faster or slower than the base (Player.speedUp): the gear's move bonus and a blessing's (hero.stats.speed, a future online
 // speed stat too), a slow, deep water, and online the dev multiplier ?spd=1.4 (a test hook; the campaign ignores it).
-export { BASE_SPEED, FAST_RUN };
-export const AIM_LINGER = .6; // s: after a blow begun on the move she keeps facing the cursor this long (the chain's gap, comboWin .55) // (runblend.js: +10% since 09.11, was +30%)
+export { BASE_SPEED, FAST_RUN }; // (runblend.js: +10% since 09.11, was +30%)
+export const AIM_LINGER = .6; // s: after a blow begun on the move she keeps facing the cursor this long (the chain's gap, comboWin .55)
 const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
 // Roy 09.11 (combat57): ONLINE there is no run on foot (no Shift sprint, no fast-run pose); her base walk is +10% (runblend.js BASE_SPEED). The campaign keeps its sprint (x1.5 of the new base = the old 8.9 m/s).
 export const SPRINT_K = ONLINE ? 1 : SPRINT_CAMPAIGN, CAN_SPRINT = !ONLINE;
