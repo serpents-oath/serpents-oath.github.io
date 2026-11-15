@@ -147,7 +147,10 @@ async function stock(page, extra = {}) {
     // (ones she does not own yet: a random Normal she already had, e.g. set_argive_sword1 at ch2, made it 2 copies)
     const fresh = (id) => id && !H.copies(id) ? id : null;
     for (let i = 0; i < 200 && (!n || !e); i++) { n ||= fresh(D.dropItem(30, 0, Math.random, { kind: 'weapon' })); e ||= fresh(D.dropItem(30, 1, Math.random, { kind: 'weapon' })); }
-    for (const id of [n, e]) __g.give(id, 1, true);
+    // (the id as the satchel keeps it: a drop at its own native level is stored without the '@level', e.g.
+    // sa_woodsman_bite@29 -> sa_woodsman_bite, so its card, its count and the worn weapon all use the stored id)
+    const kept = (id) => { const was = new Set(H.weapons); __g.give(id, 1, true); return [...H.weapons].find((x) => !was.has(x)) || id; };
+    n = kept(n); e = kept(e);
     __g.ui.closeInventory?.();
     return { normal: n, epic: e, worn: H.weapon, has: [H.copies(n), H.copies(e)] };
   }, extra);
@@ -163,10 +166,14 @@ if (want('campaign')) {
   ok('campaign: stocked (a Normal and an Epic weapon, a stack, quest things, coins)', S.normal && S.epic && S.has.every((x) => x === 1), S);
 
   // a drag inside the satchel still wears a weapon (onto her figure) and takes it off (the slot back into the bag)
+  // (her figure is the satchel's side panel, shown only once its toggle is on (ui.js setSide; off by default): opened for this
+  // drag and closed again after, so the drags over the world below see the satchel as before)
   await openTab(C.page, 'weapons');
-  await drag(C.page, 'weapon:' + S.normal, '#previewwin .pvview');
+  await C.page.evaluate(async () => { __g.ui.setInvSide(true); for (let i = 0; i < 50 && !document.querySelector('#previewwin .pvview'); i++) await new Promise((r) => setTimeout(r, 100)); });
+  const fig = await drag(C.page, 'weapon:' + S.normal, '#previewwin .pvview');
   const worn = await C.page.evaluate(() => __g.hero.weapon);
-  ok('campaign: drag onto her figure still wears it', worn === S.normal, { worn, want: S.normal });
+  ok('campaign: drag onto her figure still wears it', !!fig && worn === S.normal, { worn, want: S.normal, figure: !!fig });
+  await C.page.evaluate(() => __g.ui.setInvSide(false));
   await C.page.evaluate(async (id) => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); __g.player.equip(id); __g.ui.refreshInventory(__g.invData()); await sleep(200); }, S.worn);
   ok('campaign: ... and back (the old weapon worn again)', (await C.page.evaluate(() => __g.hero.weapon)) === S.worn);
 
