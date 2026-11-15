@@ -30,6 +30,17 @@ const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Sphere(
 let freezer = null, frame = 0, UID = 0;
 const SETS = new Map(); // feature root -> its set
 export function attachShadowMerge(fz) { freezer = fz; }
+// perfmd166 increment 4 (coordinator 15.11: the Lost Grove's own props cast ~21 shadow draws every second frame): a realm
+// (a cave, a temple, a dungeon's or a party quest's rooms: overworld.js enterRealm) is not watched by freeze.js, so none of
+// its casters were merged. They are merged here too, without freezing anything: a caster goes in only if its world matrix
+// and its geometry held the same over WAIT frames, and before every shadow pass each merged caster's world matrix is
+// compared with the one it was merged at, besides valid()'s other checks: one that moved, by a hair, sends the realm's
+// casters back to drawing themselves in that very pass (and its merge is made again, without what moves, once all holds
+// still). The view is not touched. ?realmshadow=0 (or ?opt166=0).
+export const REALMSH = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]realmshadow=0\b/.test(location.search)) };
+const LIVE = new Set();
+export function shadowWatchRoot(root) { if (root) LIVE.add(root); }
+export function shadowUnwatchRoot(root) { LIVE.delete(root); }
 
 // the facing the shadow pass draws a material with, or null when the material can't be merged
 function sideOf(m) {
@@ -39,14 +50,14 @@ function sideOf(m) {
 const sameMat = (m, base) => m === base || (!!m && m.stv === true && Object.getPrototypeOf(m) === base); // (seethru.js's ghost twin reads everything from the original)
 
 class ShadowSet {
-  constructor(root) { this.uid = ++UID; this.ver = 0; this.root = root; this.recs = []; this.singles = []; this.chain = []; this.proxies = []; this.mw = new Float64Array(16); this.bad = 0; this.waitTo = 0; this.built = false; }
+  constructor(root, live = false) { this.live = live; this.snap = null; this.uid = ++UID; this.ver = 0; this.root = root; this.recs = []; this.singles = []; this.chain = []; this.proxies = []; this.mw = new Float64Array(16); this.bad = 0; this.waitTo = 0; this.built = false; }
   build() {
     const root = this.root, recs = [], chain = new Set(), groups = new Map(), singles = [];
     root.updateWorldMatrix(true, false); _m.copy(root.matrixWorld).invert();
     const walk = (o, ok) => {
       if (o.visible === false || o.userData.rb || o.userData.rbProxy || o.userData.smProxy) return;
-      ok = ok && !o.matrixAutoUpdate && (o === root || isFrozen(o)); // (the root may be still by its own making: its world matrix is checked every frame)
-      if (ok && o.isMesh && o.castShadow && !o.isInstancedMesh && !o.isSkinnedMesh && !o.customDepthMaterial && o.onBeforeShadow === OBJ_OBS && !o.userData.fx && !o.userData.dynamic) {
+      ok = this.live || (ok && !o.matrixAutoUpdate && (o === root || isFrozen(o))); // (the root may be still by its own making: its world matrix is checked every frame)
+      if (ok && o.isMesh && o.castShadow && (!this.live || this.still(o)) && !o.isInstancedMesh && !o.isSkinnedMesh && !o.customDepthMaterial && o.onBeforeShadow === OBJ_OBS && !o.userData.fx && !o.userData.dynamic) {
         const g = o.geometry, mt = o.material, side = sideOf(mt?.stv ? Object.getPrototypeOf(mt) : mt), p = g?.attributes?.position;
         if (side != null && p && !g.morphAttributes?.position && g.drawRange.start === 0 && g.drawRange.count === Infinity && (!g.index || g.index.count % 3 === 0) && (g.index || p.count % 3 === 0)) {
           if (!g.boundingSphere) g.computeBoundingSphere();
@@ -54,7 +65,7 @@ class ShadowSet {
           const key = `${Math.floor(_v.x / CELL)},${Math.floor(_v.z / CELL)}|${side}|${o.layers.mask}`;
           let e = groups.get(key); if (!e) groups.set(key, e = { side, mask: o.layers.mask, list: [] });
           const base = mt?.stv ? Object.getPrototypeOf(mt) : mt;
-          e.list.push(o); recs.push({ o, parent: o.parent, mat: base, side, geo: g, pv: p.version, iv: g.index ? g.index.version : -1, mask: o.layers.mask });
+          e.list.push(o); recs.push({ o, parent: o.parent, mat: base, side, geo: g, pv: p.version, iv: g.index ? g.index.version : -1, mask: o.layers.mask, mw: this.live ? Float64Array.from(o.matrixWorld.elements) : null });
           for (let a = o.parent; a && a !== root; a = a.parent) chain.add(a);
         }
       }
@@ -97,15 +108,27 @@ class ShadowSet {
     this.singles = singles; this.ver++; this.built = true; SHADOWMERGE.merged += recs.length - singles.length; SHADOWMERGE.proxies += this.proxies.length;
   }
   drop() { this.ver++; for (const p of this.proxies) { p.removeFromParent(); p.geometry.dispose(); } SHADOWMERGE.merged -= this.recs.length - this.singles.length; SHADOWMERGE.proxies -= this.proxies.length; this.proxies = []; this.recs = []; this.singles = []; this.chain = []; this.built = false; }
+  // (a live set) what its casters are now: world matrix and geometry versions, to merge only what holds still
+  watch() {
+    const snap = this.snap = new Map();
+    this.root.updateWorldMatrix(true, true);
+    this.root.traverse((o) => { if (o.isMesh && o.castShadow && o.geometry?.attributes?.position) snap.set(o, { mw: Float64Array.from(o.matrixWorld.elements), pv: o.geometry.attributes.position.version, iv: o.geometry.index ? o.geometry.index.version : -1, geo: o.geometry }); });
+  }
+  still(o) {
+    const s = this.snap?.get(o); if (!s || o.geometry !== s.geo || o.geometry.attributes.position.version !== s.pv || (o.geometry.index ? o.geometry.index.version : -1) !== s.iv) return false;
+    const e = o.matrixWorld.elements, w = s.mw; for (let i = 0; i < 16; i++) if (e[i] !== w[i]) return false;
+    return true;
+  }
   // is every merged caster still exactly what was merged? (before every shadow pass)
   valid() {
-    const root = this.root, e = root.matrixWorld.elements, w = this.mw;
+    const root = this.root, e = root.matrixWorld.elements, w = this.mw, live = this.live;
     for (let i = 0; i < 16; i++) if (e[i] !== w[i]) return false;
-    for (const a of this.chain) if (a.visible === false || a.matrixAutoUpdate) return false;
+    for (const a of this.chain) if (a.visible === false || (!live && a.matrixAutoUpdate)) return false;
     for (const r of this.recs) {
       const o = r.o, m = o.material, g = o.geometry;
-      if (o.parent !== r.parent || !o.visible || !o.castShadow || o.matrixAutoUpdate || o.layers.mask !== r.mask || g !== r.geo || !sameMat(m, r.mat)) return false;
-      if (g.attributes.position.version !== r.pv || (g.index ? g.index.version : -1) !== r.iv || sideOf(r.mat) !== r.side || !isFrozen(o)) return false;
+      if (o.parent !== r.parent || !o.visible || !o.castShadow || (!live && o.matrixAutoUpdate) || o.layers.mask !== r.mask || g !== r.geo || !sameMat(m, r.mat)) return false;
+      if (g.attributes.position.version !== r.pv || (g.index ? g.index.version : -1) !== r.iv || sideOf(r.mat) !== r.side || (!live && !isFrozen(o))) return false;
+      if (live) { const a = o.matrixWorld.elements, b = r.mw; for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; } // (moved: by a hair or more)
     }
     return true;
   }
@@ -118,15 +141,16 @@ function before() {
   if (!SHADOWMERGE.on || !freezer) return;
   frame += SHADOW_EVERY; // (perf158: counted in the view's frames, so WAIT is the same time when the shadow map is drawn every 2nd frame)
   let builds = 0;
-  for (const r of freezer.recs) {
-    if (!r.frozen) continue;
-    let S = SETS.get(r.root); if (!S) { SETS.set(r.root, S = new ShadowSet(r.root)); S.waitTo = frame + WAIT; }
+  const step = (root, live) => {
+    let S = SETS.get(root); if (!S) { SETS.set(root, S = new ShadowSet(root, live)); S.waitTo = frame + WAIT; if (live) S.watch(); }
     S.seen = frame;
-    if (!S.built) { if (S.bad < GIVEUP && frame >= S.waitTo && builds < 1 && r.root.parent) { S.build(); builds++; if (S.bad) SHADOWMERGE.rebuilt++; } continue; }
-    if ((!S.proxies.length && !S.singles.length) || !r.root.parent) continue;
-    if (!S.valid()) { S.drop(); S.bad++; S.waitTo = frame + WAIT; continue; } // (from this very frame its casters draw themselves)
+    if (!S.built) { if (S.bad < GIVEUP && frame >= S.waitTo && builds < 1 && root.parent) { S.build(); builds++; if (S.bad) SHADOWMERGE.rebuilt++; } return; }
+    if ((!S.proxies.length && !S.singles.length) || !root.parent) return;
+    if (!S.valid()) { S.drop(); S.bad++; S.waitTo = frame + WAIT; if (live) S.watch(); return; } // (from this very frame its casters draw themselves)
     on.push(S);
-  }
+  };
+  for (const r of freezer.recs) if (r.frozen) step(r.root, false);
+  if (REALMSH.on) for (const root of LIVE) if (root.parent && root.visible !== false && SETS.get(root)?.live !== false) step(root, true); // (not one freeze.js already watches)
   for (const [root, S] of SETS) if (S.seen !== frame) { if (S.built) S.drop(); SETS.delete(root); } // (a feature unbuilt: freeze.js dropped it)
   SHADOWMERGE.sets = on.length;
   for (const S of on) { for (const r of S.recs) if (!r.single) r.o.castShadow = false; for (const p of S.proxies) p.visible = true; }
@@ -218,6 +242,8 @@ export function shadowMergeWrap(ren) {
 }
 renderHooks.pre.push((R) => shadowMergeWrap(R?.renderer));
 
+// (tests: a root's set: its merged casters, recs)
+export const shadowSetOf = (root) => SETS.get(root);
 // (tests, tools: each feature's merge as it stands)
 export const shadowMergeDebug = () => [...SETS.values()].map((S) => ({ root: S.root.name, built: S.built, bad: S.bad, recs: S.recs.length, singles: S.singles.length, proxies: S.proxies.length, ckey: S.ckey }));
 export const shadowPoolDebug = () => ({ frame, regroups, pools: [...POOLS.values()].map((P) => ({ key: P.key, sets: P.sets.length, built: !!P.proxies, waitTo: P.waitTo })), on: on.length });

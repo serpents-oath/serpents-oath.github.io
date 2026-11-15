@@ -105,6 +105,15 @@ probe (not leaks). Not changed.
 | Lessons | three's ranged texture upload reads the GL's unpack state back (`getParameter`): in Chrome that waits for the GPU process to finish all work sent before, 0.4-0.8 s a frame in the grove. Upload rows straight with WebGL2's source offset, never in the middle of the frame. A full atlas is compacted (what the last frames drew kept), not cleared (clearing every frame rewrote 24k vertices a frame) |
 | Not reached | a margin under 100: the grove's own props cast ~21 shadow draws every 2nd frame (PQ rooms are not watched by `freeze.js`, so `shadowmerge.js` POOL does not take them) — next step if wanted |
 
+## Increment 4, item 2 — a realm's still casters merged for the shadow pass — KEPT (`shadowmerge.js` REALMSH, `?realmshadow=0`)
+
+| | |
+|---|---|
+| Found by | the grove's census (`perf158 pq`, `CENSUS2=1`): its own props cast 22 shadow draws a shadow frame; a realm (cave, temple, dungeon, party quest) is not watched by `freeze.js`, so `shadowmerge.js` never merged it |
+| Change | `overworld.js` enterRealm / leaveRealm tell shadowmerge the realm's root. A caster is merged once its world matrix and geometry held the same over WAIT frames; before every shadow pass each merged caster's world matrix is compared with the one it was merged at (besides the town checks): one that moved, by a hair, sends the realm's casters back to their own draws in that very pass, and the merge is made again once all holds still. Nothing is frozen: the view is not touched. The realm's sets go into the cell pools (item 7) |
+| Result | grove, five waves, the steady fight: shadow pass **26 → 10 draws** (its props 22 → 5 + 1 pool); perf158 mean calls 93 → 90 (fight-dependent); in the test, the same held moments 24 → 19 and 64 → 49 |
+| Picture | pixel for pixel (merged, not, merged again; a caster moved 1 mm: that pass's frame as with no merge) |
+
 ## Item 4 — what the fight's ~90 unnamed transparent draws are (confirmed, not changed)
 
 A `scene.add` stack trace over 240 frames of `perf158 fight15`: they are **skill effects of the hero's mage kit**,

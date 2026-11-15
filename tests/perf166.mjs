@@ -440,6 +440,59 @@ try {
     ok('item 2: no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
+  // ---- increment 4 (shadowmerge.js REALMSH): a realm's (the grove's) still casters merged for the shadow pass (it is not watched by freeze.js):
+  // fewer shadow draws, the same frame; a caster moved by 1 mm sends them back to their own draws in that very pass (opt145=0: the
+  // sun's map drawn every frame, so each read draws it)
+  if (PART === 'all' || PART === 'realmshadow') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 25, w: 480, h: 270, q: '&gfx=high&god=1&opt145=0', label: 'realmshadow' });
+    // (the Lost Grove, as perf158 pq goes in: the lobby, its Enter, the first room)
+    await page.evaluate(async () => {
+      const g = __g; if (g.spawner) g.spawner.update = () => {}; document.querySelector('#mounthelp [data-a=go]')?.click();
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const d = (await import('/js/online/dungeons/data.js')).DUNGEONS.find((x) => x.id === 'rootbound'), { PLACES } = await import('/js/terrain.js'), P = PLACES[d.near];
+      await g.teleport(P.x + 30, P.z + 30);
+      for (let i = 0; i < 600 && !g.dungeons.lobbies.list.find((L) => L.d.id === 'rootbound')?.rig; i++) await fr(1);
+      const L = g.dungeons.lobbies.list.find((x) => x.d.id === 'rootbound'), C = g.dungeons.lobbies.circleOf(L); await g.teleport(C.x, C.z); await fr(30);
+      L.it.onUse();
+    });
+    await page.waitForSelector('#dg-info [data-a=enter]', { timeout: 60000 }); await page.click('#dg-info [data-a=enter]');
+    await page.waitForFunction(() => __g.world.realm?.kind === 'dungeon' && __g.dungeons.run && !__g.cutscene, null, { timeout: 300000 });
+    const r = await page.evaluate(async () => {
+      const g = __g, SM = await import('/js/shadowmerge.js');
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const until = async (f, n) => { for (let i = 0; i < n; i++) { if (f()) return true; await fr(10); } return false; };
+      { const s = g.dungeons.run.spotOf(1); await g.teleport(s.x, s.z - 2); } await fr(30);
+      const root = g.world.realm.root;
+      const built = await until(() => SM.shadowSetOf(root)?.built, 60); const S = SM.shadowSetOf(root), mergedN = S ? S.recs.filter((x) => !x.single).length : 0;
+      await fr(150); g.paused = true; await fr(4); // (and the pools of the cell, WAIT later)
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now;
+      const read = () => {
+        let sh = 0, inS = false; const SMp = ren.shadowMap, smr = SMp.render; SMp.render = function () { inS = true; try { return smr.apply(this, arguments); } finally { inS = false; } };
+        const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function () { if (inS) sh++; return rbd.apply(this, arguments); };
+        performance.now = () => 123456.5; Date.now = () => 1.7e12;
+        try { SMp.needsUpdate = true; R.render(g.scene); sh = 0; SMp.needsUpdate = true; R.render(g.scene); } finally { performance.now = pn; Date.now = dn; ren.renderBufferDirect = rbd; SMp.render = smr; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, sh };
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      const merged = mergedN, pools = SM.POOL.pools;
+      const A = read(); SM.REALMSH.on = false; const B = read(); SM.REALMSH.on = true;
+      // on again: a new watch, merged once all held still (WAIT); then one merged caster moved by 1 mm
+      g.paused = false; await until(() => SM.shadowSetOf(root)?.built, 60); await fr(150); g.paused = true; await fr(4);
+      const A2 = read(), S2 = SM.shadowSetOf(root), rec = S2?.recs.find((x) => !x.single), o = rec?.o;
+      let M = null, Moff = null, mv = null;
+      if (o) { o.position.x += .001; o.updateMatrix(); mv = { valid: null }; M = read(); mv.valid = SM.shadowSetOf(root)?.built === true; SM.REALMSH.on = false; Moff = read(); o.position.x -= .001; o.updateMatrix(); }
+      SM.REALMSH.on = false; const B2 = read(); SM.REALMSH.on = true; // (the same held moment, no merge)
+      return { built, live: S?.live, merged, proxies: S?.proxies.length, singles: S?.singles.length, on: A.sh, off: B.sh, on2: A2.sh, off2: B2.sh, diff: cmp(A.px, B.px), back: cmp(A2.px, B2.px), px: A.px.length / 4,
+        moved: o ? { sh: M.sh, offSh: Moff.sh, diff: cmp(M.px, Moff.px), dropped: !mv.valid } : null, pools };
+    });
+    ok('inc 4: a realm (the Lost Grove) has its still casters merged for the shadow pass', r.built && r.live === true && r.merged >= 4, r);
+    ok('inc 4: fewer shadow draws in the realm, at two moments (and merged again after a switch off and on)', r.off - r.on >= 5 && r.off2 - r.on2 >= 5, { on: r.on, off: r.off, on2: r.on2, off2: r.off2, pools: r.pools });
+    ok('inc 4: the same frame, merged as not, twice (shadow depths to float rounding: < 0.02% of pixels)', r.diff <= r.px * .0002 && r.back <= r.px * .0002, { diff: r.diff, back: r.back, px: r.px });
+    ok('inc 4: a merged caster moved by 1 mm: in that very pass the casters draw themselves, the frame as with no merge', !!r.moved && r.moved.dropped && r.moved.sh === r.moved.offSh && r.moved.diff === 0, r.moved);
+    ok('inc 4: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+
   // ---- increment 3 (ii) (js/fxrun.js, a run of up to 8 textures): the monsters' HP plates (entities.js, each its own canvas)
   // next to each other in the draw order drawn as one, the same pixels
   if (PART === 'all' || PART === 'plates') {

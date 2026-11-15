@@ -95,6 +95,10 @@ upload burst or synchronous readback during play).
 - **Static casters merge for the shadow pass** (shadowmerge.js): only what freeze.js froze inside a world feature (built
   through overworld.js); a town's features are pooled per 96 m cell (POOL). A static prop added any other way casts its
   own shadow draw.
+- **Realms' still casters are merged for the shadow pass too** (shadowmerge.js REALMSH, perfmd166 increment 4): a realm entered
+  through `overworld.js enterRealm` has every caster that holds still merged, checked by world matrix every shadow pass. So
+  a realm prop that moves should keep moving (it is then left out) rather than sit still for seconds and then jump: each
+  late move costs that realm its merge until all holds still again (four times, then the realm is left alone).
 - **No whole-scene walks in one frame.** A periodic scan (see-through's candidate rebuild) is spread over frames in
   slices (seethru.js `SLICE` nodes a frame), the old result serving until the new one is complete.
 - **Rigs that share materials draw together** (rigbatch.js RBPOOL, perfmd166 increment 3): the merged meshes of all rigs
