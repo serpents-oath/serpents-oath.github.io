@@ -4,7 +4,8 @@
 //            the feet under the hips (no stagger of a guard, no crossing), the knees nearly straight, the soles on the floor,
 //            the hips at standing height; every elbow bends the way an elbow bends (one way, under 150 degrees) and no wrist
 //            is turned past what a wrist does (models.js calmStill; online BETA field, the man's body too); ?stand=0 gives
-//            the old guard legs (the check is a real one); in a fight she keeps her guard (unchanged)
+//            the old guard legs (the check is a real one); in a fight she keeps her guard (unchanged); with a spear, dagger or
+//            wand the empty left hand hangs on its forearm's line (the hand Roy circled)
 //   preview  the satchel's figure: online (online/stillpic.js) and in the campaign (NEW js/pvstill.js) a figure of her own,
 //            standing at ease, the same whatever her live rig does (running, mid-blow); turned all the way round by hand her
 //            body keeps one size and one place in the window (preview.js turnSets), where ?pvturn=0 zooms in and out
