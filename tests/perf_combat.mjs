@@ -67,7 +67,9 @@ const noise = await diff(oldA.png, oldB.png), d = await diff(oldA.png, now.png),
 console.log(`draw calls: still ${still.calls}, blink old ${oldA.calls}, blink new ${now.calls}, after ${after.calls}; pixels differing: old vs old ${noise}, old vs new ${d}, blink vs still ${white}`);
 ok('a. the blink is drawn (the frame changes when they blink)', white > 200, white);
 ok('a. a blink of eight monsters costs far fewer draw calls than part by part', now.calls < oldA.calls - 8 * 30, { old: oldA.calls, now: now.calls });
-ok('a. ...about what the merged rigs cost when still (+-10)', Math.abs(now.calls - still.calls) <= 10, { still: still.calls, now: now.calls });
+// (perfmd166 item 2, rigbatch.js RBPOOL: still, the eight are drawn through the shared pools; a blinking rig leaves them and
+// draws its own merged meshes, hull and shadow again, ~2-3 draws more a monster: allowed on top of the +-10)
+ok('a. ...about what the merged rigs cost when still (+-10, plus up to 3 a blinking monster out of the pool)', now.calls - still.calls <= 10 + 8 * 3 && still.calls - now.calls <= 10, { still: still.calls, now: now.calls });
 ok('a. the blink looks the same as before (pixels differing no more than between two identical frames + 0.1%)', d <= noise + 640 * 360 * .001, { noise, d });
 ok('a. after the blink: back to the merged draw', Math.abs(after.calls - still.calls) <= 2, { still: still.calls, after: after.calls });
 // b. a monster's windup glint (bestiary.js glint: a sprite shown and hidden many times a windup) no longer puts its whole rig

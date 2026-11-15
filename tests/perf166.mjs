@@ -11,6 +11,7 @@
 //   7. items 2/3 (stillgroups.js): still top-level groups unwalked and hidden when unseen: the same frame, the same matrices,
 //      and a child added / stillDirty / a hand move all found (PART=still)
 //   9. item 7 (shadowmerge.js POOL): a town's features' shadow casters pooled by world cell: fewer shadow draws, the same frame (PART=shadow)
+//  10. increment 3, item 2 (rigbatch.js RBPOOL): a pack's merged meshes pooled by material: fewer draws, the same frame (PART=pool)
 //   8. item 8 (seethru.js): the see-through rebuild spread over frames finds what a whole one does (PART=seethru)
 //   PORT=9866 PW_CORE=/opt/node-tools/node_modules/playwright-core/index.mjs node tests/perf166.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT, sleep } from './jobs_testkit.mjs';
@@ -273,6 +274,158 @@ try {
     ok('item 7: the same frame to float rounding (< 0.05% pixels, as the per-feature merge)', r.px < r.n * .0005, r);
     ok('item 7: off live, every pool let go', r.st1.pools === 0, r);
     ok('item 7: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- increment 3, 1a (rigbatch.js PATCH): a merged part whose vertices change (robe and cloak cloth) is patched in place,
+  // not merged again: the merged meshes' vertices the same, float for float and bone for bone, as a fresh merge; with other
+  // players walking round her, far fewer rebuilds and no cloth left to draw by itself (as ?rbpatch=0 does after 6 changes)
+  if (PART === 'all' || PART === 'crowd' || PART === 'patch') for (const off of [false, true]) {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 20, w: 480, h: 270, q: `&gfx=high&hires=0&god=1&place=athenai&hour=16${off ? '&rbpatch=0' : ''}`, label: 'patch' + (off ? ' off' : '') });
+    const r = await page.evaluate(async (off) => {
+      const g = __g, RB = await import('/js/rigbatch.js'), C = await import('/tools/crowd-probe.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await C.crowd(g, 20, { radius: 14, moving: true, gear: true }); // (other players walking round her: the nearest drawn as full rigs, robes and cloaks)
+      await fr(60); RB.REBUILDS.reset(); const p0 = RB.PATCH.n; await fr(240);
+      const bs = []; g.scene.traverse((o) => { const b = o.userData.rb; if (b && typeof b === 'object' && b.ready && b.proxies.length) bs.push(b); });
+      const changedParts = Object.entries(RB.REBUILDS.by).filter(([k]) => k.endsWith('|part changed') || k.endsWith('|part flips')).reduce((n, [, v]) => n + v[0], 0);
+      const st = { rebuilds: RB.REBUILDS.n, changedParts, patches: RB.PATCH.n - p0, live: bs.reduce((n, b) => n + b.live.size, 0), rigs: bs.length, patchable: bs.filter((b) => b.P).length,
+        by: Object.entries(RB.REBUILDS.by).sort((x, y) => y[1][0] - x[1][0]).slice(0, 6).map(([k, v]) => k + ' x' + v[0] + ' ' + v[2]) };
+      if (off) return { st };
+      // exactness: a merged cloth part's vertices moved by hand, patched; then the same geometry merged again from scratch
+      g.paused = true; await fr(3);
+      let b = null, i0 = -1; for (const x of bs) { const i = x.P ? x.P.findIndex((e) => e && e.list) : -1; if (i >= 0 && x.root.visible) { b = x; i0 = i; break; } }
+      if (!b) return { st };
+      const o = b.sn[i0], pos = o.geometry.attributes.position, keep = pos.array.slice();
+      // (a fresh merge puts the re-merged bone's pieces last: each merged mesh's vertices compared as a multiset, by an
+      // order-free sum of each vertex's exact bits: position, normal and the bone it hangs on)
+      const u32 = new Uint32Array(1), f32 = new Float32Array(u32.buffer);
+      const vh = (m) => { const G = m.geometry, P = G.attributes.position.array, N = G.attributes.normal?.array, SI = G.attributes.skinIndex.array, SW = G.attributes.skinWeight.array, bones = m.skeleton.bones; let s = 0, x = 0;
+        for (let v = 0; v < P.length / 3; v++) { let h = 17; for (let c = 0; c < 3; c++) { f32[0] = P[v * 3 + c]; h = Math.imul(h ^ u32[0], 0x9e3779b1); if (N) { f32[0] = N[v * 3 + c]; h = Math.imul(h ^ u32[0], 0x85ebca6b); } }
+          for (let c = 0; c < 2; c++) if (SW[v * 4 + c]) { h = Math.imul(h ^ bones[SI[v * 4 + c]].id, 0xc2b2ae35); f32[0] = SW[v * 4 + c]; h = Math.imul(h ^ u32[0], 0x27d4eb2f); }
+          s = (s + h) | 0; x ^= h; } return s + ':' + x; };
+      const arr = () => b.proxies.map((m) => m.name + '|' + m.geometry.attributes.position.count + '|' + vh(m)).sort().join();
+      for (let i = 0; i < pos.count; i += 7) pos.array[i * 3] += .013; pos.needsUpdate = true;
+      const pa = RB.PATCH.n, ra = b.cache.size, rn = RB.REBUILDS.n; await fr(3); const A = arr(), patched = RB.PATCH.n - pa;
+      const rebA = Object.entries(RB.REBUILDS.by).length && RB.REBUILDS.n - rn; void ra;
+      RB.PATCH.on = false; pos.needsUpdate = true; const rb = RB.REBUILDS.n; await fr(3); const B = arr(), rebB = RB.REBUILDS.n - rb; RB.PATCH.on = true;
+      pos.array.set(keep); pos.needsUpdate = true; g.paused = false;
+      return { st, patched, rebA, rebB, same: A === B, proxies: b.proxies.length, part: o.name || o.geometry.type };
+    }, off);
+    if (!off) {
+      ok('1a: the crowd\'s merged rigs carry patchable parts, patched while they walk', r.st.patchable > 0 && r.st.patches > 0, r);
+      ok('1a: a vertex change patched in place', r.patched >= 1, r);
+      ok('1a: the patched merged meshes equal a fresh merge (positions, normals, bones; mesh, hull, shadow)', r.same && r.rebB >= 1, r);
+      globalThis.__patchOn = r.st;
+    } else {
+      const a = globalThis.__patchOn;
+      ok('1a: fewer rebuilds for changed parts than ?rbpatch=0, and no cloth left to draw by itself', a && a.changedParts < r.st.changedParts * .5 && a.live <= r.st.live, { on: a, off: r.st });
+    }
+    ok(`1a${off ? ' (off)' : ''}: no page errors`, errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- increment 3, 1c (rigbatch.js CLOTH, KIDS, DATAT): a player's merged full rig drew 35-70 calls: cloth, parts with
+  // children and gear's DataTextures are merged now: far fewer draws, the same frame (merged both ways in one task, no step
+  // of the game between: the frame as the rig batch merges every rig, edge pixels only), and back again the same pixels
+  if (PART === 'all' || PART === 'crowd' || PART === 'kids') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 20, w: 480, h: 270, q: '&gfx=high&fullres&god=1&place=athenai&hour=16', label: 'kids' });
+    const r = await page.evaluate(async () => {
+      const g = __g, RB = await import('/js/rigbatch.js'), C = await import('/tools/crowd-probe.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await C.crowd(g, 8, { radius: 7, moving: true, gear: true }); await fr(300);
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now;
+      const rootOf = (o) => { for (let a = o; a; a = a.parent) if (a.userData.rb && typeof a.userData.rb === 'object') return a; return null; };
+      const read = () => {
+        let n = 0; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cam, sc, geo, mat, obj) { const rt = rootOf(obj); if (rt && rt !== g.player.rig.root) n++; return rbd.apply(this, arguments); };
+        performance.now = () => 123456.5; Date.now = () => 1.7e12;
+        try { ren.shadowMap.needsUpdate = true; R.render(g.scene); ren.shadowMap.needsUpdate = true; R.render(g.scene); } finally { performance.now = pn; Date.now = dn; ren.renderBufferDirect = rbd; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, n: n / 2 };
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      const full = []; g.scene.traverse((o) => { const b = o.userData.rb; if (b && typeof b === 'object' && b.ready && o !== g.player.rig.root && o.visible) full.push(b); });
+      const set = (on) => { RB.CLOTH.on = RB.KIDS.on = RB.DATAT.on = on; RB.setRigAtlas(true); };
+      // (1c alone: item 2's pool off, its rigs then each draw their own; a pool rejoins over frames, this task has none)
+      RB.RBPOOL.on = false; await fr(3);
+      const A = read(); set(false); const B = read(); set(true); const A2 = read(); RB.RBPOOL.on = true;
+      return { rigs: full.length, on: A.n, off: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4 };
+    });
+    ok('1c: full player rigs in view', r.rigs >= 3, r);
+    ok('1c: their draws (view + shadow) far fewer merged this way than before (at most 60%)', r.on <= r.off * .6, r);
+    ok('1c: the same frame to the rig batch\'s standard (edge pixels, < 0.05%)', r.diff < r.px * .0005, r);
+    ok('1c: merged back the same way: the same pixels exactly', r.back === 0, r);
+    ok('1c: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- increment 3, 1b (js/online/avlod.js AVBATCH): every baked look of a level in one BatchedMesh (multi-draw), its outline
+  // another: the players' baked figures in a handful of draws, the same frame (the same figures put both ways in one task)
+  if (PART === 'all' || PART === 'crowd' || PART === 'avbatch') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 20, w: 480, h: 270, q: '&gfx=high&fullres&god=1&place=athenai&hour=16', label: 'avbatch' });
+    const r = await page.evaluate(async () => {
+      const g = __g, AL = await import('/js/online/avlod.js'), C = await import('/tools/crowd-probe.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await C.crowd(g, 40, { radius: 26, moving: true, gear: true }); await fr(30);
+      const L = globalThis.__rt?.layer?.avatars?.lod; if (!L) return { none: true };
+      const t0 = performance.now(); while ((L.queue.size || L.looks.size < 20) && performance.now() - t0 < 240000) await fr(10);
+      await fr(20);
+      const multi = g.R.renderer.extensions.has('WEBGL_multi_draw');
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now, P = g.player.pos, cam = R.camera.position;
+      const keys = [...L.looks.entries()].filter(([, x]) => x.lv[2]).map(([k, x]) => [k, !!x.lv[1]]);
+      // figures in front of her, every look twice (one walking), some at the middle level: the same arguments both ways
+      const fx = P.x - cam.x, fz = P.z - cam.z, fl = Math.hypot(fx, fz) || 1, dx = fx / fl, dz = fz / fl;
+      const putAll = () => { L.begin(); keys.forEach(([k, mid], i) => { for (let c = 0; c < 2; c++) { const d = 4 + (i % 6) * 1.6 + c * .8, s = (Math.floor(i / 6) - 2) * 1.3; L.put(k, mid && i % 5 === 4 ? 1 : 2, P.x + dx * d - dz * s, P.y || 0, P.z + dz * d + dx * s, i * .7, c === 1, .8 + (i % 3) * .2, i * .9); } }); L.end(0); };
+      const read = () => {
+        let n = 0; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cm, sc, geo, mat, obj) { if (obj.userData.avLod) n++; return rbd.apply(this, arguments); };
+        performance.now = () => 123456.5; Date.now = () => 1.7e12;
+        try { ren.shadowMap.needsUpdate = true; R.render(g.scene); ren.shadowMap.needsUpdate = true; R.render(g.scene); } finally { performance.now = pn; Date.now = dn; ren.renderBufferDirect = rbd; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, n: n / 2 };
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      AL.AVBATCH.on = true; putAll(); const A = read();
+      AL.AVBATCH.on = false; putAll(); const B = read();
+      AL.AVBATCH.on = true; putAll(); const A2 = read();
+      return { multi, looks: keys.length, figures: keys.length * 2, on: A.n, off: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4, stats: L.stats() };
+    });
+    ok('1b: baked looks to draw (20+), the multi-draw extension here', !r.none && r.looks >= 20 && r.multi, r);
+    ok('1b: the baked figures in a handful of draws (<= 6, view + shadow), not ~2 per look', r.on <= 6 && r.off >= r.looks * 2, r);
+    ok('1b: the same frame as one instanced mesh per look (pixel for pixel)', r.diff === 0, r);
+    ok('1b: and back: the same pixels', r.back === 0, r);
+    ok('1b: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- increment 3, item 2 (js/rigbatch.js RBPOOL): the merged meshes of every rig that wears the same material (a wave of
+  // one kind shares its atlas) drawn as one skinned mesh: a pack of monsters in a handful of draws, the same frame
+  if (PART === 'all' || PART === 'pool') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: '&gfx=high&god=1', label: 'pool' });
+    const r = await page.evaluate(async () => {
+      const g = __g, RB = await import('/js/rigbatch.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      if (g.spawner) g.spawner.update = () => {};
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now, P = g.player.pos, cam = R.camera.position;
+      const fx = P.x - cam.x, fz = P.z - cam.z, fl = Math.hypot(fx, fz) || 1, dx = fx / fl, dz = fz / fl, mons = [];
+      ['boneHoplite', 'shade', 'lampad'].forEach((k, j) => { for (let i = 0; i < 6; i++) { const d = 6 + j * 2.2, s = (i - 2.5) * 1.6, e = g.spawnEnemy(k, P.x + dx * d - dz * s, P.z + dz * d + dx * s, { level: 20 }); if (e) { e.wild = true; e.maxHp *= 400; e.hp = e.maxHp; e.home0 = e.pos.clone(); mons.push(e); } } });
+      // (each held at its own spot, so the pack does not crowd into one heap of edges round her: animated, not walking)
+      let hold = true; const pin = () => { for (const e of mons) e.pos.copy(e.home0); if (hold) requestAnimationFrame(pin); }; pin();
+      await fr(30); const t0 = performance.now(); while (RB.rigBatchStats().watching && performance.now() - t0 < 120000) await fr(10);
+      await fr(20); g.paused = true; await fr(4); hold = false;
+      const roots = new Set(mons.map((e) => e.rig?.root).filter(Boolean)), mine = (o) => { if (o.userData.rbPool) return true; for (let a = o; a; a = a.parent) if (roots.has(a)) return true; return false; };
+      const read = () => {
+        let n = 0, all = 0; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cm, sc, geo, mat, obj) { all++; if (mine(obj)) n++; return rbd.apply(this, arguments); };
+        performance.now = () => 123456.5; Date.now = () => 1.7e12;
+        try { ren.shadowMap.needsUpdate = true; R.render(g.scene); ren.shadowMap.needsUpdate = true; R.render(g.scene); } finally { performance.now = pn; Date.now = dn; ren.renderBufferDirect = rbd; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, n: n / 2, all: all / 2 };
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      const set = async (on) => { RB.RBPOOL.on = on; RB.setRigAtlas(true); await fr(30); };
+      const batched = mons.filter((e) => typeof e.rig?.root.userData.rb === 'object').length;
+      const A = read(), pool = { ...RB.RBPOOL }; await set(false); const B = read(); await set(true); const A2 = read();
+      return { monsters: mons.length, batched, on: A.all, off: B.all, saved: B.all - A.all, monsOn: A.n, monsOff: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4, pool };
+    });
+    ok('item 2: a pack of monsters of three kinds, merged', r.monsters === 18 && r.batched === 18, r);
+    ok('item 2: the frame\'s draws (view + shadow) fewer by at least 2.5 a monster (their own ~4.5: merged meshes, hull, shadow)', r.saved >= r.monsters * 2.5, r);
+    // (a pooled vertex goes bone -> world -> view, a rig's own through its root's matrix and back: the same sum rounded
+    // differently, so where 18 monsters' edges overlap a few single pixels land the other way, as in merging itself)
+    ok('item 2: the same frame pooled as drawn rig by rig: only scattered edge pixels (< 0.1%)', r.diff < r.px * .001, r);
+    ok('item 2: pooled again: the same frame as the first time, to the same standard', r.back < r.px * .0005, r);
+    ok('item 2: no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
 } finally {

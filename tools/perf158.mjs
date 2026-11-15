@@ -351,8 +351,8 @@ for (const name of pick) {
     await page.evaluate(async () => { const C = window.__C = await import('/tools/crowd-probe.js'); await C.instrument(__g); window.__RB = await import('/js/rigbatch.js'); window.__AV = await import('/js/online/avatars.js'); });
     const rows = []; let r0 = null;
     for (const ring of (process.env.RINGS || '0,90').split(',').map(Number)) {
-      for (let rep = 0; rep < REPS; rep++) for (const N of (rep % 2 ? [...NS].reverse() : NS)) for (const pk of (process.env.PARKAB ? (rep % 2 ? [false, true] : [true, false]) : [null])) { // (PARKAB=1: each N with avatars.js PARK168 + rigbatch.js WATCH168 on and off, same page)
-        if (pk !== null) await page.evaluate((on) => { __AV.PARK168.on = on; __RB.WATCH168.on = on; }, pk); // (the players' full rigs parked, and a learnt kind's short watch)
+      for (let rep = 0; rep < REPS; rep++) for (const N of (rep % 2 ? [...NS].reverse() : NS)) for (const pk of (process.env.PARKAB || process.env.ABFLAG ? (rep % 2 ? [false, true] : [true, false]) : [null])) { // (PARKAB=1: each N with avatars.js PARK168 + rigbatch.js WATCH168 on and off, same page)
+        if (pk !== null) await page.evaluate(async ([on, fl]) => { if (fl === 'ALL166') { const AL = await import('/js/online/avlod.js'); for (const k of ['PATCH', 'CLOTH', 'KIDS', 'DATAT']) __RB[k].on = on; AL.AVBATCH.on = on; __RB.setRigAtlas(true); } else if (fl) __RB[fl].on = on; else { __AV.PARK168.on = on; __RB.WATCH168.on = on; } }, [pk, process.env.ABFLAG || '']); // (perfmd166: ABFLAG=PATCH, rigbatch.js's PATCH on and off the same way) // (the players' full rigs parked, and a learnt kind's short watch)
         await page.evaluate(async ([n, ring]) => { await __C.crowd(__g, 0); await __C.crowd(__g, n, { radius: 26, ring, moving: true, gear: true }); await __fr(1); }, [N, ring]);
         // (settled: every look baked (avlod.js: one a fifth of a second, a full rig stands in until then), then SETTLE frames)
         r0 = await page.evaluate(async (k) => { const L = globalThis.__rt?.layer?.avatars?.lod; let f = 0; const t = performance.now(); while (L && L.queue.size && f < 1500) { await __fr(5); f += 5; } await __fr(k); return { bakeFrames: f, bakeS: +((performance.now() - t) / 1000).toFixed(1) }; }, SETTLE);
@@ -360,9 +360,9 @@ for (const name of pick) {
         await page.evaluate((k) => __fr(k), CF);
         const c1 = await rendererCpu();
         const r = await page.evaluate(async (s0) => { const parts = __C.timingStop(), f = __bench.rows.length - s0.f || 1, calls = Math.round(__bench.rows.slice(s0.f).reduce((t, x) => t + x.calls, 0) / f), st = __C.stats(__g), d = await __C.draws(__g);
-          return { parts, sync: +((__RB.ST.syncMs - s0.sync) / f).toFixed(2), build: +((__RB.ST.buildMs - s0.build) / f).toFixed(2), calls, churn: { up: __AV.AVST.up - s0.up, down: __AV.AVST.down - s0.down, upMs: +((__AV.AVST.upMs - s0.upMs) / f).toFixed(2), rebuilds: __RB.REBUILDS.n - s0.reb }, f, players: __g.__crowdAv?.() ?? null, tags: st.tags, draws: d }; }, s0);
-        r.cpu = +(cpuDelta(c0, c1) / r.f).toFixed(2); r.N = N; r.ring = (ring || 'near') + (pk === null ? '' : pk ? '+park' : '-park'); Object.assign(r, r0); r.lod = await page.evaluate(() => globalThis.__rt?.layer?.avatars?.lod?.stats?.() ?? null); rows.push(r);
-        log(name, `crowd ${N} ${r.ring} cpu ${r.cpu} ms/frame sync ${r.sync} build ${r.build} churn ${JSON.stringify(r.churn)}/${r.f}f calls/frame ${r.calls} draws ${r.draws.total} (players ${r.draws.avMain}+${r.draws.avShadow}) tags ${r.tags} baked after ${r.bakeFrames} frames (${r.bakeS} s) lod ${JSON.stringify(r.lod)} ${JSON.stringify(r.parts)}`);
+          return { parts, sync: +((__RB.ST.syncMs - s0.sync) / f).toFixed(2), build: +((__RB.ST.buildMs - s0.build) / f).toFixed(2), calls, churn: { up: __AV.AVST.up - s0.up, down: __AV.AVST.down - s0.down, upMs: +((__AV.AVST.upMs - s0.upMs) / f).toFixed(2), rebuilds: __RB.REBUILDS.n - s0.reb }, rebBy: Object.entries(__RB.REBUILDS.by).sort((x, y) => y[1][0] - x[1][0]).slice(0, 5).map(([k, v]) => `${k} x${v[0]} ${v[1].toFixed(0)}ms ${v[2]}`), f, players: __g.__crowdAv?.() ?? null, tags: st.tags, draws: d }; }, s0);
+        r.cpu = +(cpuDelta(c0, c1) / r.f).toFixed(2); r.N = N; r.ring = (ring || 'near') + (pk === null ? '' : (pk ? '+' : '-') + (process.env.ABFLAG || 'park').toLowerCase()); Object.assign(r, r0); r.lod = await page.evaluate(() => globalThis.__rt?.layer?.avatars?.lod?.stats?.() ?? null); rows.push(r);
+        log(name, `crowd ${N} ${r.ring} cpu ${r.cpu} ms/frame sync ${r.sync} build ${r.build} churn ${JSON.stringify(r.churn)}/${r.f}f calls/frame ${r.calls} draws ${r.draws.total} (players ${r.draws.avMain}+${r.draws.avShadow}) tags ${r.tags} baked after ${r.bakeFrames} frames (${r.bakeS} s) lod ${JSON.stringify(r.lod)} ${JSON.stringify(r.parts)}${process.env.REBBY ? ' rebuilds (cumulative) ' + JSON.stringify(r.rebBy) : ''}`);
       }
     }
     await page.evaluate(() => __C.crowd(__g, 0));
@@ -390,7 +390,21 @@ for (const name of pick) {
   const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const rows = await page.evaluate((n) => __bench.rows.slice(0, n), FRAMES);
   // one frame's census: view vs shadow draws, by owner; shadow casters, lights, skinned meshes, programs
-  const census = await page.evaluate(async () => {
+  // perfmd166: CENSUSAB=<rigbatch.js flag> (e.g. RBPOOL) one frame's draws with the flag on, off and on again, the same page,
+  // each after 20 frames to settle, the world held (g.paused) for the three counts: all draws, and the monsters' alone
+  if (process.env.CENSUSAB) {
+    const ab = await page.evaluate(async (fl) => {
+      const g = __g, R = g.R, ren = R.renderer, RB = await import('/js/rigbatch.js'), fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const mons = new Set(g.enemies.filter((e) => !e.dead).map((e) => e.rig?.root).filter(Boolean));
+      const mine = (o) => { if (o.userData.rbPool) return true; for (let a = o; a; a = a.parent) if (mons.has(a)) return true; return false; };
+      const count = () => { let v = 0, sh = 0, mv = 0, ms = 0, inS = false; const SM = ren.shadowMap, smr = SM.render; SM.render = function () { inS = true; try { return smr.apply(this, arguments); } finally { inS = false; } }; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cam, sc, geo, mat, obj) { const S = inS; if (S) sh++; else v++; if (mine(obj)) { if (S) ms++; else mv++; } return rbd.apply(this, arguments); }; const au = ren.shadowMap.autoUpdate; ren.shadowMap.autoUpdate = true; try { R.render(g.scene); } finally { ren.shadowMap.autoUpdate = au; ren.renderBufferDirect = rbd; SM.render = smr; } return { all: v + sh, view: v, shadow: sh, mons: mv + ms, monsView: mv, monsShadow: ms }; };
+      const out = []; const p0 = g.paused;
+      for (const on of [true, false, true]) { g.paused = false; RB[fl].on = on; await fr(20); g.paused = true; await fr(2); out.push({ on, ...count(), pool: { ...RB.RBPOOL } }); }
+      g.paused = p0; return { monsters: mons.size, out };
+    }, process.env.CENSUSAB);
+    console.log(`censusab ${process.env.CENSUSAB} monsters ${ab.monsters}`); for (const o of ab.out) console.log('  ' + JSON.stringify(o));
+  }
+  const census = await page.evaluate(async (CENSUS2) => {
     const T = await import('/js/three.module.min.js'), g = __g, R = g.R, ren = R.renderer;
     const all = []; g.scene.traverse((o) => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) all.push(o); });
     const rows = []; for (const o of all) { o.__ob = o.onBeforeRender; o.__os = o.onBeforeShadow; o.onBeforeRender = function (...x) { rows.push([0, this]); return this.__ob?.apply(this, x); }; o.onBeforeShadow = function (...x) { rows.push([1, this]); return this.__os?.apply(this, x); }; }
@@ -405,8 +419,10 @@ for (const name of pick) {
     return { view, shadow, mats: mats.size, skinned: skinned.size, shadowCasters: shCasters.size, pointLights: pl, pointLightsOn: plOn, spot, programs: ren.info.programs?.length ?? 0,
       geo: ren.info.memory.geometries, tex: ren.info.memory.textures, grid: `${R.w}x${R.h}`, samples: R.samples || 0, shadowMap: sun ? sun.shadow.mapSize.x : 0,
       every: (await import('/js/render.js')).SHADOW_EVERY ?? 1, drawnPx: R.w * R.h,
-      by: Object.entries(by).sort((x, y) => y[1] - x[1]).slice(0, 16) };
-  });
+      by: Object.entries(by).sort((x, y) => y[1] - x[1]).slice(0, 16),
+      // (perfmd166: CENSUS2=1 the same draws by path: up to three named ancestors, the object's name and its kind)
+      by2: CENSUS2 ? (() => { const b2 = {}; for (const [sh, o] of rows) { const n = []; for (let a = o.parent; a && a !== g.scene && n.length < 3; a = a.parent) if (a.name) n.push(a.name); const k = (sh ? 'S ' : 'V ') + top(o) + ' | ' + n.reverse().join('/') + ' > ' + (o.name || '') + ':' + (o.geometry?.type || '') + ':' + (o.parent === g.scene ? 'top' : o.parent.type + o.parent.children.length) + ':' + Object.keys(o.userData).slice(0, 3).join('+') + ':' + (o.material?.color?.getHexString?.() || '') + ':' + (o.isInstancedMesh ? 'inst' : o.isBatchedMesh ? 'batch' : o.isSkinnedMesh ? 'skin' : o.type) + ':' + (Array.isArray(o.material) ? 'multi' : o.material?.type || ''); b2[k] = (b2[k] || 0) + 1; } return Object.entries(b2).sort((x, y) => y[1] - x[1]).slice(0, 60); })() : null };
+  }, !!process.env.CENSUS2);
   const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
   const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1), f = (v) => +v.toFixed(2);
   const ms = rows.map((r) => r.ms), secs = {};
@@ -431,6 +447,7 @@ for (const name of pick) {
   const ph = await page.evaluate(() => (window.__ph ? Object.fromEntries(Object.entries(__ph.sum).map(([k, v]) => [k, +(v / Math.max(1, __ph.n)).toFixed(3)])) : null));
   if (ph) { out.phases = ph; console.log('phases', JSON.stringify(ph), 'sum', Object.values(ph).reduce((a, b) => a + b, 0).toFixed(2)); }
   console.log('draws by owner', census.by.map(([k, n]) => `${k}:${n}`).join('  '));
+  if (census.by2) for (const [k, n] of census.by2) console.log(`  ${n}\t${k}`);
   if (PROF) {
     // perf164: PROF=cpu (CPU profile only), PROF=heap (allocation sampling only), PROF=1 both (the heap sampler slows the frame
     // a lot, so the CPU numbers of PROF=1 are inflated). Self time in ms per frame of busy (not idle) time; three.js time also
