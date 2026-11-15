@@ -5,7 +5,8 @@
 //            the hips at standing height; every elbow bends the way an elbow bends (one way, under 150 degrees) and no wrist
 //            is turned past what a wrist does (models.js calmStill; online BETA field, the man's body too); ?stand=0 gives
 //            the old guard legs (the check is a real one); in a fight she keeps her guard (unchanged); with a spear, dagger or
-//            wand the empty left hand hangs on its forearm's line (the hand Roy circled)
+//            wand the empty left hand hangs on its forearm's line (the hand Roy circled); pose170c (Roy 15.11): a spear, polearm
+//            or staff stands point up at ease, its head above her hand and shoulder, a spear's or polearm's butt at the floor
 //   preview  the satchel's figure: online (online/stillpic.js) and in the campaign (NEW js/pvstill.js) a figure of her own,
 //            standing at ease, the same whatever her live rig does (running, mid-blow); turned all the way round by hand her
 //            body keeps one size and one place in the window (preview.js turnSets), where ?pvturn=0 zooms in and out
@@ -64,6 +65,14 @@ try {
       const s = await now(), calm = await page.evaluate(() => __g.player.anim.calm);
       ok(`world: calm and still with ${style} (${id}): upright and square, feet under the hips, knees nearly straight`, calm && upright(s), r1(s));
       ok(`world: ${style}: elbows bend one way, wrists within a wrist's reach`, jointsOk(s), r1(s));
+      if (['spear', 'polearm', 'staff'].includes(style)) { // pose170c (Roy 15.11): a shafted weapon at ease stands point up, its butt on the floor
+        const L = await page.evaluate(() => {
+          const g = __g, r = g.player.rig, W = r.weaponR, V = W.position.clone(), gy = g.player.pos.y; r.root.updateMatrixWorld(true);
+          const at = (z) => W.localToWorld(V.set(0, 0, z)).y - gy;
+          return { head: +at(W.userData.tip).toFixed(2), butt: +at(W.userData.butt).toFixed(2), hand: +(r.handR.getWorldPosition(V).y - gy).toFixed(2), shoulder: +(r.armR.getWorldPosition(V).y - gy).toFixed(2) };
+        });
+        ok(`world: ${style}: at ease the head up, above her hand and her shoulder; the butt at the floor (above it, within 25 cm)`, L.head > L.hand + .3 && L.head > L.shoulder && L.butt > -.02 && (style === 'staff' || L.butt < .25), L);
+      }
       if (['spear', 'dagger', 'wand'].includes(style)) ok(`world: ${style}: the empty left hand hangs on its forearm's line (the hand Roy circled)`, s.wristL < 12, r1(s));
     }
     // the switch: the old guard legs (the check above is a real one)
