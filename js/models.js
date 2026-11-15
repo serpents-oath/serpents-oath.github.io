@@ -57,6 +57,32 @@ export function ball(parent, r, color, x = 0, y = 0, z = 0, detail = 1, opts) { 
 export function cone(parent, r, h, color, x = 0, y = 0, z = 0, seg = 6, opts) { return mesh(parent, coneGeo(r, h, seg), color, x, y, z, opts); }
 export function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 
+// body180 (Roy 15.11: "the neck is simply a tube: join it to the shoulders, growing out of the upper chest and narrowing
+// toward the head; the head a little less round"). The neck of every rig with a face: one closed mesh in torso space that
+// starts wide inside the chest (the trapezius slope to both shoulders, just inside the bare body's sculpted shoulders,
+// TORSO_PROF) and narrows to a slightly forward-leaning column that ends inside the skull. Rings: [y, half width, front,
+// back]. The skull: the same ball, only ever pulled in (so hair, helmets and hoods that fitted it still cover it): a
+// touch narrower, and narrower again toward the jaw and chin, the nape a little flatter. Faceless rigs keep theirs.
+const NECK180 = [[.545, .175, .098, .11], [.572, .152, .086, .098], [.592, .113, .076, .086], [.608, .088, .068, .078], [.624, .071, .061, .069], [.642, .063, .057, .063], [.664, .059, .055, .059], [.7, .057, .053, .056], [.73, .054, .05, .052]];
+const neckGeo = () => { const S = capS(14); return G('neck180,' + S, () => {
+  const P = [], I = [], n = NECK180.length;
+  const ring = (k) => { const [y, a, f, b] = NECK180[k], c = 2 / (2 + .9 * sstep(.64, .56, y)), cz = .012 * sstep(.6, .7, y) - .004; // (boxier where it meets the chest, round up the column; leaning forward)
+    for (let j = 0; j < S; j++) { const t = j / S * Math.PI * 2, si = Math.sin(t), co = Math.cos(t); P.push(a * Math.sign(si) * Math.abs(si) ** c, y, cz + (co >= 0 ? f : b) * Math.sign(co) * Math.abs(co) ** c); } };
+  for (let k = 0; k < n; k++) ring(k);
+  for (let k = 0; k < n - 1; k++) for (let j = 0; j < S; j++) { const a = k * S + j, b = k * S + (j + 1) % S; I.push(a, b, a + S, b, b + S, a + S); }
+  for (const k of [0, n - 1]) { const o = P.length / 3; ring(k); const c = P.length / 3; P.push(0, NECK180[k][0], 0); for (let j = 0; j < S; j++) k ? I.push(c, o + j, o + (j + 1) % S) : I.push(c, o + (j + 1) % S, o + j); } // (closed: caps of their own)
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2).fill(.5), 2));
+  g.setIndex(I); g.computeVertexNormals(); return g;
+}); };
+const skullGeo = () => { const base = icoGeo(.2, 1); return G('skull180,' + base.parameters.detail, () => {
+  const g = new THREE.BufferGeometry().copy(base), p = g.attributes.position; // (a plain geometry: refineRig leaves it as it is)
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = sstep(.01, -.17, y), kz = z < 0 ? sstep(0, -.18, y) : 0;
+    p.setXYZ(i, x * (.97 - .12 * k), y, z * (1 - .06 * kz));
+  }
+  g.computeVertexNormals(); return g;
+}); };
+
 // ---------- generic humanoid rig (faces +z, ~1.85 tall) ----------
 export function humanoid(spec) {
   const s = Object.assign({ skin: '#e2b08c', top: '#7a6a55', bottom: '#5a4a3a', legs: null, boots: '#3a2a20', sleeve: null, scale: 1 }, spec);
@@ -80,9 +106,10 @@ export function humanoid(spec) {
   const torso = pivot(hip, 0, 0, 0);
   tcyl(torso, .19, .22, .2, s.bottom, 0, 0, 0, 8);
   const chest = tcyl(torso, .25, .18, .5, s.top, 0, .34, 0, 8); chest.scale.z = .72;
-  tcyl(torso, .06, .07, .1, s.faceless ? s.skin : tint(s.skin, '#2a1810', .2), 0, .63, 0, 6); // neck in the chin's shadow
+  if (s.faceless) tcyl(torso, .06, .07, .1, s.skin, 0, .63, 0, 6); // neck in the chin's shadow
+  else mesh(torso, neckGeo(), tint(s.skin, '#2a1810', .2), 0, 0, 0).userData.neck180 = true; // body180: the neck from the shoulders
   const head = pivot(torso, 0, .68, 0);
-  const skull = ball(head, .2, s.skin, 0, .19, 0, 1); skull.scale.set(1, 1.08, .98);
+  const skull = s.faceless ? ball(head, .2, s.skin, 0, .19, 0, 1) : mesh(head, skullGeo(), s.skin, 0, .19, 0); skull.scale.set(1, 1.08, .98);
   const eyes = []; let mouth = null;
   const lid = s.liner || tint(s.skin, '#1c120e', .78), socket = tint(s.skin, '#5a3020', .14), blush = tint(s.skin, '#d8584c', .13);
   const noseSh = tint(s.skin, '#3a1c14', .42), lipLo = tint(s.lips || '#9a5a50', s.skin, .4);
