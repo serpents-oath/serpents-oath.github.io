@@ -27,10 +27,11 @@ const only = process.argv.slice(2), want = (s) => !only.length || only.includes(
 const PORT = +(process.env.PORT || 9764);
 const MIG = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261106120000_server_checks.sql'), 'utf8');
 const between = (tag, src = MIG) => src.slice(src.indexOf(`-- ${tag}:begin`), src.indexOf(`-- ${tag}:end`));
-// (the untradeable list as the server has it last: Roy 29.10, 20261107150000_creator_looks.sql adds the creator's two new outfits)
-const LOOKS = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261107150000_creator_looks.sql'), 'utf8');
+// (the untradeable list as the server has it last: Roy 29.10, 20261107150000_creator_looks.sql adds the creator's two new outfits;
+// dress181, Roy 15.11: 20261217100000_dress181_outfits.sql takes the three creation outfits off it again, the old battle dress stays)
+const LOOKS = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261217100000_dress181_outfits.sql'), 'utf8');
 const sqlUntradeable = [...between('untradeable', LOOKS).matchAll(/'([A-Za-z0-9_]+)'/g)].map((m) => m[1]);
-const CREATION_OUTFITS = ['val_dress', 'battle_dress', 'leather_chiton', 'dark_chiton'];
+const CREATION_OUTFITS = ['battle_dress'], PLAIN_OUTFITS = ['val_dress', 'leather_chiton', 'dark_chiton']; // (dress181: the three trade like any clothes)
 const sqlQuests = [...between('job_quest').matchAll(/\('(q_\w+)', '(\w+)', '(\w+)', (\d), (null|'\w+'), (\d+)\)/g)]
   .map((m) => ({ id: m[1], job: m[2], oath: m[3], tier: +m[4], path: m[5] === 'null' ? null : m[5].slice(1, -1), last: +m[6] }));
 const sorted = (a) => [...a].sort();
@@ -159,10 +160,10 @@ if (want('lists')) {
       return { untradeable, qs, offered, outfits, never: [...NEVER] };
     });
     const want0 = [...G.untradeable, ...CREATION_OUTFITS];
-    ok('lists: the server\'s untradeable list is the game\'s quest items and keys and the creation outfits (the battle dress and the three of Roy 29.10)', same(sqlUntradeable, want0),
+    ok('lists: the server\'s untradeable list is the game\'s quest items and keys and the old battle dress (dress181: not the three creation outfits)', same(sqlUntradeable, want0),
       { missing: want0.filter((x) => !sqlUntradeable.includes(x)), extra: sqlUntradeable.filter((x) => !want0.includes(x)) });
     ok('lists: the stand-in\'s (tradedev.js UNTRADEABLE) is the same', same(UNTRADEABLE, sqlUntradeable));
-    ok('lists: the creation outfits are body-slot outfits of the game, the browser never trades them (trade.js NEVER)', G.outfits.every((o) => o.ok) && CREATION_OUTFITS.every((id) => G.never.includes(id)), G.outfits);
+    ok('lists: the creation outfits are body-slot outfits of the game; the browser never trades the old battle dress, the three creation outfits it does (trade.js NEVER)', G.outfits.every((o) => o.ok) && CREATION_OUTFITS.every((id) => G.never.includes(id)) && !PLAIN_OUTFITS.some((id) => G.never.includes(id)), G.outfits);
     ok('lists: the treasure map and the starter weapons are not on it', !sqlUntradeable.some((x) => ['treasure_map', 'village_spear', 'village_blade', 'arc_shepherd_bow', 'rog_harbor_shiv', 'mag_olive_wand', 'war_marathon_hoplon'].includes(x)));
     ok('lists: the trade window offers none of them (the map, yes)', !G.offered.some((x) => sqlUntradeable.includes(x)) && G.offered.includes('treasure_map'), G.offered.filter((x) => sqlUntradeable.includes(x)));
     const gq = Object.fromEntries(G.qs.map((q) => [q.id, q]));

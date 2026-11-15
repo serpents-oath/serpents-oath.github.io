@@ -12,6 +12,7 @@ import { HEIRLOOMS } from './catalog.js';
 import { MOUNTS } from './mounts.js';
 import { QUESTS } from './quests.js';
 import { L } from './text.js';
+import { isOnline } from './mode.js';
 
 const fmt = (o, k, v) => ({ he: o.he.replace(k, v.he), en: o.en.replace(k, v.en), es: (o.es || o.en).replace(k, v.es || v.en) });
 export const WHY = {
@@ -31,7 +32,13 @@ export const WHY = {
 export const WHY_KEYS = Object.keys(WHY);
 
 const raw = (id) => String(id).replace(/\^[el]$/, '');
-export const isHeirloom = (id) => !!(HEIRLOOMS[raw(id)] || /^f~(keres_scythe|tide_trident)~/.test(id) || WEAPONS[id]?.gift || GEAR[id]?.gift || GEAR[id]?.outfit);
+// dress181 (Roy 15.11: "a black dress in my INVENTORY that I can do nothing with except wear it"): in BETA ONLINE the creation
+// outfits (the white, the leather and the dark one, either body) are ordinary clothes: sold, thrown, traded and banked like any
+// piece (the worn rule still holds: take it off first). Nothing in the body slot is the bare body and linen loincloth (body76),
+// so she is never left with nothing on. The campaign's two dresses stay her story's keepsakes (main.js ownDresses gives them back)
+export const STARTER_OUTFITS = new Set(['val_dress', 'leather_chiton', 'dark_chiton']);
+export const plainOutfit = (id) => STARTER_OUTFITS.has(raw(id)) && isOnline();
+export const isHeirloom = (id) => !plainOutfit(id) && !!(HEIRLOOMS[raw(id)] || /^f~(keres_scythe|tide_trident)~/.test(id) || WEAPONS[id]?.gift || GEAR[id]?.gift || GEAR[id]?.outfit);
 // the open (or any) quest that needs this thing: its title, or null
 export function questFor(id) {
   for (const q of QUESTS) for (const s of q.steps || []) if (s.item === id && (s.k === 'collect' || s.k === 'bring' || s.k === 'give')) return q.title || null;

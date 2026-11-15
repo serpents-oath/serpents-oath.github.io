@@ -59,7 +59,7 @@ const conf = (me, id, w, mine, theirs, rev) => ({ p_char: me, p_trade: id, p_wit
 // ---- refusals
 step('an item that is never traded (drachma)', ua, 'trade_confirm', conf(A, uuid(1), B, { d: 0, i: [['i', 'drachma', 5]] }, {}, 3), 'TRADE_INVALID');
 step('the Water of Lethe', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['i', 'lethe_water', 1]] }, {}, 3), 'TRADE_INVALID');
-step('the creation outfit (20261106120000_server_checks.sql: TRADE_UNTRADEABLE)', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['g', 'val_dress', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
+step('the old battle dress (20261106120000_server_checks.sql: TRADE_UNTRADEABLE; dress181: the creation outfits trade)', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['g', 'battle_dress', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
 // Roy 29.10: quest items and keys refused by the SERVER too (she holds them in her saved world: the rule refuses, not a lack)
 step('a quest item she holds', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['i', 'moly_herb', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
 step('a key she holds', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['i', 'bronze_key', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');

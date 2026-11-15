@@ -50,9 +50,14 @@ export function onlineSave(row, skills, { hour, keys, howSeen, wh } = {}) {
   // chosen at creation is the only one she owns (the campaign's rule that hands both dresses over, main.js ownDresses, is off
   // online); a world saved before this keeps the chosen one and loses the other (worn: the chosen one goes on in its place)
   // (Roy 29.10: the battle dress is no creation outfit any more: a world that holds it gets the chosen one in its place)
-  const other = [...Object.values(OUTFIT_ITEM), ...Object.keys(LEGACY_OUTFIT_ITEM)].filter((x) => x !== outfit);
+  // dress181 (Roy 15.11: "a black dress in my INVENTORY that I can do nothing with except wear it"): the creation outfits are
+  // ordinary clothes now (sold, thrown, traded, banked: dispose.js plainOutfit), so the chosen one is handed over once, with a
+  // new world, and never given back on a later load (a sold or traded one stays gone; another outfit got in a trade stays hers).
+  // Only the old battle dress is still swapped for the chosen outfit
+  const other = Object.keys(LEGACY_OUTFIT_ITEM).filter((x) => x !== outfit);
+  const had = (wh0.gearOwned || []).some((x) => other.includes(x));
   const owned = (wh0.gearOwned || [outfit]).filter((x) => !other.includes(x));
-  if (!owned.includes(outfit)) owned.unshift(outfit);
+  if (had && !owned.includes(outfit)) owned.unshift(outfit);
   const gear0 = wh0.gear ? { ...wh0.gear } : null; if (gear0 && other.includes(gear0.body)) gear0.body = outfit;
   const spare0 = wh0.spare ? Object.fromEntries(Object.entries(wh0.spare).filter(([k]) => !other.includes(k))) : wh0.spare;
   const hero = {

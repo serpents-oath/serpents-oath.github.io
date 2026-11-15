@@ -17,6 +17,7 @@ import { SKIN_HEX, HAIR_TONES, hairColorOf, WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_IT
 import { registerStarterAxe } from './axe.js';
 import { buildHair, HAIR_ON } from './hairstyles.js'; // the rebuilt hair (hair141) // (STAFF, Roy 31.10: a staff hero's Seraph set is drawn in her pictures too)
 import { registerStaffItems } from './staffitems.js';
+import { wearRole } from '../startwear.js'; // dress181: the starting clothes' roles
 
 const PI = Math.PI;
 // the parts a builder adds: every new object whose parent was already there
@@ -122,14 +123,18 @@ function makeMan(a) {
     else { C.hairCap(r, HAIR, { h: .8, locks: 'part' }); C.locks(r, HAIR, .44, 2, false); }
   });
   // the white chiton: knee length, the sea-blue border with its cream key, a saffron himation from the left shoulder, a rope belt, sandals
-  const home = track(r, () => {
-    C.chiton(r, CR, { y1: -.5, trim: SEA, key: '#efe4cc' });
-    C.neckTrim(r, SEA);
-    C.drape(r, SAF, '#b8863c', -.72, .2, .36);
-    C.belt(r, ROPE, .14, null, .045);
-    C.sandals(r, '#6a4428', '#8a5a30', true);
-    ball(r.torso, .03, '#e0b04a', .17, .58, .12, 0, { noShadow: true }); // the brooch
-  });
+  // dress181 (Roy 15.11): each part tagged with its role, so the white, the leather and the dark chiton each wear their own
+  // material (js/startwear.js; models.js setDress); the sandals keep the white one's, toned as before
+  const role = (k, fn) => { const ps = track(r, fn); for (const o of ps) wearRole(o, k); return ps; };
+  const home = [
+    ...(() => { const ps = track(r, () => C.chiton(r, CR, { y1: -.5, trim: SEA, key: '#efe4cc' })), hy = (o) => o.isMesh ? o.geometry.parameters?.height || 0 : 0, robe = ps.reduce((a, o) => (hy(o) > hy(a) ? o : a), ps[0]);
+      for (const o of ps) wearRole(o, o === robe ? 'robe' : 'hem'); return ps; })(), // (the key band over the hem wears the hem's own woven key)
+    ...role('hem', () => C.neckTrim(r, SEA)),
+    ...role('drape', () => C.drape(r, SAF, '#b8863c', -.72, .2, .36)),
+    ...role('belt', () => C.belt(r, ROPE, .14, null, .045)),
+    ...track(r, () => C.sandals(r, '#6a4428', '#8a5a30', true)),
+    ...role('pin', () => ball(r.torso, .03, '#e0b04a', .17, .58, .12, 0, { noShadow: true })), // the brooch
+  ];
   // the battle kit: a dark tunic, a leather cuirass with her gold neckline, studded straps and belt, pteruges, bracers, knee boots
   const war = track(r, () => {
     C.chiton(r, NAVY, { y1: -.34, top: .215, bot: .29 });
@@ -156,7 +161,7 @@ function makeMan(a) {
   });
   r.hair = hair.filter((o) => o.parent === r.head); r.braids = [];
   r.warParts = war; r.homeParts = home;
-  r.toneParts = [r.torso.children[0], r.torso.children[1]]; // (Roy 29.10: the rig's own cream waist and chest are the white chiton's top: the leather and dark ones tone them too, models.js setDress)
+  r.toneParts = [wearRole(r.torso.children[0], 'cloth'), wearRole(r.torso.children[1], 'bodice')]; // (dress181: roles, js/startwear.js) (Roy 29.10: the rig's own cream waist and chest are the white chiton's top: the leather and dark ones tone them too, models.js setDress)
   // gear sockets where Val has hers: helmSocket at the skull's centre, neckSocket on the upper chest
   r.helmSocket = pivot(r.head, 0, .19, 0); r.neckSocket = pivot(r.torso, 0, .5, .175);
   r.male = true;
