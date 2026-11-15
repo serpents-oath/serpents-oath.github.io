@@ -146,6 +146,7 @@ export class DungeonRun {
     on('h', (p) => this.landed(p));
     on('hz', (p) => this.hazard(p));
     on('dn', () => this.checkServer());
+    on('al', () => { if (agonyOn(this.boss) || this.doneHeard != null) this.agonyLost = true; }); // (pq172b: the host saw the whole party down in the throes)
     on('wp', () => { if (this.boss && !this.boss.dead) { this.pq?.onWipe(); this.fightStart = null; this.boss.reset(); this.R.onPhase?.(0); this.hud.bossGone(); this.g.ui?.toast?.(t(this.dx('wipe')), 5000); } });
     on('hello', () => { if (this.host()) this.sendRoomState(); });
     on('rm', (p) => {
@@ -448,6 +449,12 @@ export class DungeonRun {
       const n = ago ? Math.min(cap, Math.max(Math.round(B.mine), Math.round(this.hpLeft || 0))) : Math.min(DG.hitMax, Math.round(B.mine)); if (!ago) B.mine -= n; // (one report carries at most hitMax: the rest goes in the next)
       if (this.serverState === 'boss' || n > 0) this.server.call('dungeon_hit', { p_inst: this.id, p_dmg: n }).then((v) => { if (ago) B.mine = Math.max(0, B.mine - (+v?.took || 0)); this.apply(v); if (v?.state === 'done') this.net.send('dn', {}); }).catch(() => { if (!ago) B.mine += n; });
     }
+    // (pq172b, Roy 15.11) everyone down at once during its death throes: the run is lost for its prize (agonyLose). The host decides and
+    // tells every page ('al'), so they all end alike; a moment's grace so a death and a rise in the same breath do not count
+    if (agonyOn(B) && !this.agonyLost && this.host()) {
+      const P = this.people(); this.alT = P.length && P.every((p) => p.dead) ? (this.alT || 0) + dt : 0;
+      if (this.alT > 1) { this.agonyLost = true; this.net.send('al', {}); this.tele('agony_lost', {}); }
+    }
     // everyone inside fell: the boss goes back to its lair, whole (its runner says so; unlimited tries)
     const own = !g.netAuth?.on?.() || g.netAuth.owns(B);
     if (own && B.engaged && (g.time || 0) - (this.fightStart ?? 1e9) > 3 && !this.won && !agonyOn(B) && this.doneHeard == null) { // (pq172: no wipe in its death throes: its fate is sealed) // (the run's clock: a boss whose page stops it while everyone is down still counts)
@@ -464,6 +471,7 @@ export class DungeonRun {
   async checkServer() { try { this.apply(await this.server.call('dungeon_beat', { p_inst: this.id })); } catch { /* */ } }
   // the server said the boss fell: its runner fells it here; every page opens the way to the cache
   victory() {
+    if (this.agonyLost) return this.agonyLose();
     this.won = true; const B = this.boss, g = this.g;
     if (B && !B.dead && (!g.netAuth?.on?.() || g.netAuth.owns(B))) B.fell();
     if (this.life.state === 'run') this.life.move('boss');
@@ -472,6 +480,21 @@ export class DungeonRun {
     this.tele('victory', { s: Math.round((g.time || 0) - (this.fightStart ?? g.time)) });
     const ai = this.d.route.findIndex((r) => r.kind === 'arena'); if (ai >= 0) this.done[ai] = true;
     this.pq?.onVictory();
+  }
+  // (pq172b, Roy 15.11: "if everyone dies, they still get all the EXP earned so far from the monsters, and even the EXP of the boss
+  // that died, but not the PQ's reward") the boss still falls when its throes end and each page gives its own hero the boss's kill EXP
+  // (data.js agony.lostExp: a share of the quest's EXP, as the mini-boss's own); dungeon_claim is never called (the server rolls a
+  // prize only on that call, so none exists), the cache never opens, and the run ends as a failed run ends: a word, then out.
+  agonyLose() {
+    if (this.lostDone) return; this.lostDone = true;
+    const B = this.boss, g = this.g;
+    if (B && !B.dead && (!g.netAuth?.on?.() || g.netAuth.owns(B))) B.fell();
+    this.claimed = { none: true, lost: true }; // (exit / leave never claim it)
+    const exp = Math.round((this.d.reward?.exp || 0) * (B?.B?.agony?.lostExp ?? 0)); if (exp > 0) g.giveExp?.(exp, B?.pos || g.player?.pos);
+    this.lostExp = exp;
+    g.ui?.discover?.(this.d.boss, this.dx('agonyLost')); g.ui?.toast?.(t(this.dx('agonyLost')), 7000);
+    this.tele('agony_lost_end', { exp });
+    setTimeout(() => { if (!this.gone) this.leave({ why: 'failed' }); }, 8000); // (as a failed run ends: out to the lobby, no prize)
   }
   // ---------------------------------------------------------------- the reward: once
   async claim({ quiet = false } = {}) {

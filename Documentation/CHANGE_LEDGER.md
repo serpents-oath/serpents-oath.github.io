@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-15 — Grove PQ: the whole party down in Melanthos' throes = no PQ prize (branch `pq172b`)
+- **Roy (15.11):** "אם כולם מתים, עדיין מקבלים את כל EXP שקיבלנו עד עכשיו מהמפלצות, ואפילו מקבלים את ה-EXP מהבוס שמת, אבל לא מקבלים את הפרס על ה-PQ." (Waves left as they are.)
+- **How** (`js/online/dungeons/instance.js`, `content.js`): during phase 4 (agony) the host watches `people()`; all down for > 1 s → `agonyLost`, broadcast `'al'` to every page. When the throes end `victory()` turns into `agonyLose()`: the boss still falls at 20 s, each page gives its hero the boss kill EXP (`agony.lostExp` 0.25 x reward EXP = 1300; his ETYPE has `expMul 0`, so this is the only boss EXP; tunable), EXP already earned stays, a he/en/es word (`dx.agonyLost`), no cache, no `dungeon_claim`, and after 8 s the run leaves as a failed run. One member alive when he falls: full victory as before. Other PQs untouched (no `agony` data).
+- **Server:** no SQL. The prize (EXP 5200, drachma, loot, first clear) is only created and rolled by `dungeon_claim`; it is never called in the lost case. (Deaths are client-reported, so a modified client could still call claim; the server cannot tell a wipe either way.)
+- **Cost:** one `people()` scan per frame (the same small list the fight's room check already builds each frame) only while the throes run (≤ 20 s, host only); 0 draw calls.
+- **Tests:** `tests/pq172.mjs` extended with the lost case: 54/54 (the 45 earlier checks + 9 new: falls at 19.97 s, EXP [1300], 0 `dungeon_claim`, no cache, word shown, leaves as failed, he/en/es; the won case still won at 19.97 s).
+
 ## 2026-11-14 — V-Sync is the game's own setting; launcher 1.7.7 never syncs Chromium (branch `vsync169`)
 - **Roy (14.11):** "First of all let's disconnect the V-SYNC from the LAUNCHER, so there is no connection between them." (His window ran capped at 60; the launcher started Chromium with its V-Sync and frame-rate limit on, and changing it restarted the launcher.)
 - **Launcher 1.7.7** (`launcher/app/main.js`, `game-preload.js`, `package.json` 1.7.6 → **1.7.7: needs the launcher self-update to reach players**): `disable-gpu-vsync` + `disable-frame-rate-limit` always on the command line; `gpu.json` only read (missing/broken = on), never written, its old choice handed to the game as its default (`game:fpsctl` → `soShell.fpsCtl {v, vsyncWas}`); the `vsync-restart` relaunch removed; `game:vsync`/`game:setVsync` kept for an older game build (answer "off", keep nothing).
