@@ -12,8 +12,8 @@
 //   Kept exact: before every shadow pass each merged caster is checked (still frozen, still shown with every parent, still
 //   casting, the same material or its see-through twin, geometry, facing, layers); if anything changed, that feature's
 //   casters draw themselves again from that very frame and its merge is rebuilt once it has held still a while (after a
-//   few such changes it is left alone). Cut-out (alphaTest), displaced, clipped or wireframe materials, material arrays,
-//   instanced, skinned and morphed meshes, and custom depth materials are never merged.
+//   few such changes it is left alone). Cut-out (alphaTest), displaced, clipped or wireframe materials, material arrays
+//   whose drawn groups differ in facing (MULTISH below), instanced, skinned and morphed meshes, and custom depth materials are never merged.
 // ?noshadowmerge turns it off (to compare).
 import * as THREE from './three.module.min.js';
 import { isFrozen } from './freeze.js';
@@ -25,6 +25,7 @@ const SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontS
 const MATS = {};
 const depthOnly = (side) => MATS[side] || (MATS[side] = new THREE.MeshBasicMaterial({ shadowSide: side })); // (never drawn in the view)
 const OBJ_OBS = THREE.Object3D.prototype.onBeforeShadow;
+let _ci = null;
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Sphere();
 
 let freezer = null, frame = 0, UID = 0;
@@ -47,7 +48,49 @@ function sideOf(m) {
   if (!m || Array.isArray(m) || m.visible === false || m.alphaTest > 0 || m.alphaToCoverage || m.displacementMap || m.wireframe || (m.clipShadows && m.clippingPlanes?.length)) return null;
   return m.shadowSide ?? SIDE[m.side];
 }
-const sameMat = (m, base) => m === base || (!!m && m.stv === true && Object.getPrototypeOf(m) === base); // (seethru.js's ghost twin reads everything from the original)
+const sameMat1 = (m, base) => m === base || (!!m && m.stv === true && Object.getPrototypeOf(m) === base); // (seethru.js's ghost twin reads everything from the original)
+const sameMat = (m, base) => {
+  if (!Array.isArray(base)) return sameMat1(m, base);
+  if (m === base) return true; if (!Array.isArray(m) || m.length !== base.length) return false;
+  for (let i = 0; i < m.length; i++) if (!sameMat1(m[i], base[i])) return false;
+  return true;
+};
+const baseOf = (m) => Array.isArray(m) ? m.map((x) => (x?.stv ? Object.getPrototypeOf(x) : x)) : (m?.stv ? Object.getPrototypeOf(m) : m);
+// perfmd166 increment 5 (c) (coordinator 15.11: the towns' shadow casters with material arrays, the warrior town's statue, cast
+// one shadow draw per group: 15 of them): a caster with a material array is merged too. three's shadow pass draws such a mesh
+// group by group, each group's triangles with its own material's facing, and skips a group whose material is missing or
+// hidden; so here exactly those groups' triangles go in, and the caster is merged only when every group drawn has the same
+// facing (and each could be merged on its own: no cut-out, displacement, wireframe or clipping). Same triangles, same
+// places, same facing. ?multishadow=0 (or ?opt166=0) leaves them drawing themselves.
+export const MULTISH = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]multishadow=0\b/.test(location.search)) };
+// what the shadow pass draws of a caster: { side, rs: [[start, count], ...] } (in index units, or vertices when not indexed), or null
+function castInfo(m, g) {
+  const p = g?.attributes?.position; if (!p) return null;
+  const n = g.index ? g.index.count : p.count;
+  if (!Array.isArray(m)) { const side = sideOf(m); return side == null ? null : { side, rs: [[0, n]] }; }
+  if (!MULTISH.on || !g.groups.length) return null;
+  let side = null; const rs = [];
+  for (const gr of g.groups) {
+    const gm = m[gr.materialIndex]; if (!gm || !gm.visible) continue; // (three's shadow pass skips it too)
+    const sd = sideOf(gm); if (sd == null || (side != null && sd !== side)) return null; side = sd;
+    const a = Math.max(gr.start, 0), b = Math.min(gr.start + gr.count, n); if (b <= a) continue;
+    if (a % 3 || (b - a) % 3) return null;
+    rs.push([a, b - a]);
+  }
+  return side == null ? null : { side, rs };
+}
+const sameRs = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i][0] !== b[i][0] || a[i][1] !== b[i][1]) return false; return true; };
+const rsCount = (rs) => { let k = 0; for (const r of rs) k += r[1]; return k; };
+// a caster's triangles into one merged buffer: positions by M (vertex offset vo), its drawn ranges' indices at io; returns the new io
+function bakeInto(pos, idx, vo, io, o, rs, M) {
+  const g = o.geometry, P = g.attributes.position, I = g.index;
+  for (let i = 0; i < P.count; i++) { _v.fromBufferAttribute(P, i).applyMatrix4(M); pos[(vo + i) * 3] = _v.x; pos[(vo + i) * 3 + 1] = _v.y; pos[(vo + i) * 3 + 2] = _v.z; }
+  // (a mirrored caster, scale -1: three flips its face culling by the sign of its matrix; baked in, the triangles turn
+  // round instead, so their winding is turned back to keep the same faces drawn)
+  const flip = M.determinant() < 0, at = I ? (i) => I.getX(i) : (i) => i;
+  for (const [a, c] of rs) for (let i = a; i < a + c; i += 3) { idx[io] = at(i) + vo; idx[io + 1] = at(flip ? i + 2 : i + 1) + vo; idx[io + 2] = at(flip ? i + 1 : i + 2) + vo; io += 3; }
+  return io;
+}
 
 class ShadowSet {
   constructor(root, live = false) { this.live = live; this.snap = null; this.uid = ++UID; this.ver = 0; this.root = root; this.recs = []; this.singles = []; this.chain = []; this.proxies = []; this.mw = new Float64Array(16); this.bad = 0; this.waitTo = 0; this.built = false; }
@@ -58,14 +101,14 @@ class ShadowSet {
       if (o.visible === false || o.userData.rb || o.userData.rbProxy || o.userData.smProxy) return;
       ok = this.live || (ok && !o.matrixAutoUpdate && (o === root || isFrozen(o))); // (the root may be still by its own making: its world matrix is checked every frame)
       if (ok && o.isMesh && o.castShadow && (!this.live || this.still(o)) && !o.isInstancedMesh && !o.isSkinnedMesh && !o.customDepthMaterial && o.onBeforeShadow === OBJ_OBS && !o.userData.fx && !o.userData.dynamic) {
-        const g = o.geometry, mt = o.material, side = sideOf(mt?.stv ? Object.getPrototypeOf(mt) : mt), p = g?.attributes?.position;
+        const g = o.geometry, base = baseOf(o.material), ci = castInfo(base, g), side = ci?.side, p = g?.attributes?.position;
         if (side != null && p && !g.morphAttributes?.position && g.drawRange.start === 0 && g.drawRange.count === Infinity && (!g.index || g.index.count % 3 === 0) && (g.index || p.count % 3 === 0)) {
           if (!g.boundingSphere) g.computeBoundingSphere();
           _s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); _v.copy(_s.center).applyMatrix4(_m);
           const key = `${Math.floor(_v.x / CELL)},${Math.floor(_v.z / CELL)}|${side}|${o.layers.mask}`;
           let e = groups.get(key); if (!e) groups.set(key, e = { side, mask: o.layers.mask, list: [] });
-          const base = mt?.stv ? Object.getPrototypeOf(mt) : mt;
-          e.list.push(o); recs.push({ o, parent: o.parent, mat: base, side, geo: g, pv: p.version, iv: g.index ? g.index.version : -1, mask: o.layers.mask, mw: this.live ? Float64Array.from(o.matrixWorld.elements) : null });
+          const r = { o, parent: o.parent, mat: base, side, rs: ci.rs, arr: Array.isArray(base), geo: g, pv: p.version, iv: g.index ? g.index.version : -1, mask: o.layers.mask, mw: this.live ? Float64Array.from(o.matrixWorld.elements) : null };
+          e.list.push(r); recs.push(r);
           for (let a = o.parent; a && a !== root; a = a.parent) chain.add(a);
         }
       }
@@ -75,27 +118,21 @@ class ShadowSet {
     this.recs = recs; this.chain = [...chain]; this.mw.set(root.matrixWorld.elements);
     for (const e of groups.values()) {
       if (e.list.length < 2) { // (one caster: nothing to save within the feature; perfmd166: pooled with other features' lone casters, below)
-        for (const o of e.list) {
-          const r = recs.find((x) => x.o === o); if (!POOL.on) { recs.splice(recs.indexOf(r), 1); continue; }
+        for (const r of e.list) {
+          if (!POOL.on) { recs.splice(recs.indexOf(r), 1); continue; }
           r.single = true; singles.push(r);
         }
         continue;
       }
-      let nv = 0, ni = 0; for (const o of e.list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+      let nv = 0, ni = 0; for (const r of e.list) { nv += r.geo.attributes.position.count; ni += rsCount(r.rs); }
       const pos = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
       // (baked about the cell's first caster, not the feature's origin, which can be a kilometre off: small numbers keep the
       // same float precision as the casters' own)
-      const org = new THREE.Vector3().setFromMatrixPosition(e.list[0].matrixWorld).applyMatrix4(_m), toOrg = new THREE.Matrix4().makeTranslation(-org.x, -org.y, -org.z).multiply(_m);
+      const org = new THREE.Vector3().setFromMatrixPosition(e.list[0].o.matrixWorld).applyMatrix4(_m), toOrg = new THREE.Matrix4().makeTranslation(-org.x, -org.y, -org.z).multiply(_m);
       let vo = 0, io = 0;
-      for (const o of e.list) {
-        const g = o.geometry, P = g.attributes.position, I = g.index;
-        const M = new THREE.Matrix4().multiplyMatrices(toOrg, o.matrixWorld); // (the caster in the feature root's own space, about org)
-        for (let i = 0; i < P.count; i++) { _v.fromBufferAttribute(P, i).applyMatrix4(M); pos[(vo + i) * 3] = _v.x; pos[(vo + i) * 3 + 1] = _v.y; pos[(vo + i) * 3 + 2] = _v.z; }
-        // (a mirrored caster, scale -1: three flips its face culling by the sign of its matrix; baked in, the triangles turn
-        // round instead, so their winding is turned back to keep the same faces drawn)
-        const flip = M.determinant() < 0, at = I ? (i) => I.getX(i) : (i) => i, n = I ? I.count : P.count;
-        for (let i = 0; i < n; i += 3) { idx[io + i] = at(i) + vo; idx[io + i + 1] = at(flip ? i + 2 : i + 1) + vo; idx[io + i + 2] = at(flip ? i + 1 : i + 2) + vo; }
-        vo += P.count; io += I ? I.count : P.count;
+      for (const r of e.list) {
+        const o = r.o, M = new THREE.Matrix4().multiplyMatrices(toOrg, o.matrixWorld); // (the caster in the feature root's own space, about org)
+        io = bakeInto(pos, idx, vo, io, o, r.rs, M); vo += r.geo.attributes.position.count;
       }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
       const pm = new THREE.Mesh(geo, depthOnly(e.side));
@@ -127,7 +164,7 @@ class ShadowSet {
     for (const r of this.recs) {
       const o = r.o, m = o.material, g = o.geometry;
       if (o.parent !== r.parent || !o.visible || !o.castShadow || (!live && o.matrixAutoUpdate) || o.layers.mask !== r.mask || g !== r.geo || !sameMat(m, r.mat)) return false;
-      if (g.attributes.position.version !== r.pv || (g.index ? g.index.version : -1) !== r.iv || sideOf(r.mat) !== r.side || (!live && !isFrozen(o))) return false;
+      if (g.attributes.position.version !== r.pv || (g.index ? g.index.version : -1) !== r.iv || (r.arr ? !((_ci = castInfo(r.mat, g)) && _ci.side === r.side && sameRs(_ci.rs, r.rs)) : sideOf(r.mat) !== r.side) || (!live && !isFrozen(o))) return false;
       if (live) { const a = o.matrixWorld.elements, b = r.mw; for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; } // (moved: by a hair or more)
     }
     return true;
@@ -206,21 +243,15 @@ function dropPool(P) { if (P.proxies) { for (const p of P.proxies) { p.removeFro
 function buildPool(P) {
   const scene = P.scene; if (!scene) return;
   const groups = new Map(); // facing|mask -> casters
-  for (const S of P.sets) for (const r of S.recs) { const k = r.side + '|' + r.mask; let e = groups.get(k); if (!e) groups.set(k, e = { side: r.side, mask: r.mask, list: [] }); e.list.push(r.o); }
+  for (const S of P.sets) for (const r of S.recs) { const k = r.side + '|' + r.mask; let e = groups.get(k); if (!e) groups.set(k, e = { side: r.side, mask: r.mask, list: [] }); e.list.push(r); }
   P.proxies = [];
   for (const e of groups.values()) {
     const list = e.list;
-    let nv = 0, ni = 0; for (const o of list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    let nv = 0, ni = 0; for (const r of list) { nv += r.geo.attributes.position.count; ni += rsCount(r.rs); }
     const pos = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-    const org = new THREE.Vector3().setFromMatrixPosition(list[0].matrixWorld), toOrg = new THREE.Matrix4().makeTranslation(-org.x, -org.y, -org.z);
+    const org = new THREE.Vector3().setFromMatrixPosition(list[0].o.matrixWorld), toOrg = new THREE.Matrix4().makeTranslation(-org.x, -org.y, -org.z);
     let vo = 0, io = 0;
-    for (const o of list) {
-      const g = o.geometry, Pa = g.attributes.position, I = g.index, M = new THREE.Matrix4().multiplyMatrices(toOrg, o.matrixWorld);
-      for (let i = 0; i < Pa.count; i++) { _v.fromBufferAttribute(Pa, i).applyMatrix4(M); pos[(vo + i) * 3] = _v.x; pos[(vo + i) * 3 + 1] = _v.y; pos[(vo + i) * 3 + 2] = _v.z; }
-      const flip = M.determinant() < 0, at = I ? (i) => I.getX(i) : (i) => i, n = I ? I.count : Pa.count; // (a mirrored caster: winding turned back, as above)
-      for (let i = 0; i < n; i += 3) { idx[io + i] = at(i) + vo; idx[io + i + 1] = at(flip ? i + 2 : i + 1) + vo; idx[io + i + 2] = at(flip ? i + 1 : i + 2) + vo; }
-      vo += Pa.count; io += I ? I.count : Pa.count;
-    }
+    for (const r of list) { io = bakeInto(pos, idx, vo, io, r.o, r.rs, new THREE.Matrix4().multiplyMatrices(toOrg, r.o.matrixWorld)); vo += r.geo.attributes.position.count; } // (a mirrored caster: winding turned back, as above)
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
     const pm = new THREE.Mesh(geo, depthOnly(e.side));
     pm.castShadow = true; pm.receiveShadow = false; pm.visible = false; pm.layers.mask = e.mask; pm.position.copy(org); pm.updateMatrix(); pm.matrixAutoUpdate = false; pm.raycast = () => {};

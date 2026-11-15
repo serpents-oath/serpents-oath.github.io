@@ -99,6 +99,8 @@ upload burst or synchronous readback during play).
   through `overworld.js enterRealm` has every caster that holds still merged, checked by world matrix every shadow pass. So
   a realm prop that moves should keep moving (it is then left out) rather than sit still for seconds and then jump: each
   late move costs that realm its merge until all holds still again (four times, then the realm is left alone).
+- **A material array costs one shadow draw per group** unless its caster is merged (shadowmerge.js MULTISH): give the
+  groups' materials one facing (side / shadowSide), or the caster draws group by group in every shadow pass.
 - **No whole-scene walks in one frame.** A periodic scan (see-through's candidate rebuild) is spread over frames in
   slices (seethru.js `SLICE` nodes a frame), the old result serving until the new one is complete.
 - **Rigs that share materials draw together** (rigbatch.js RBPOOL, perfmd166 increment 3): the merged meshes of all rigs
