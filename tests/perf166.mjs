@@ -11,6 +11,7 @@
 //   7. items 2/3 (stillgroups.js): still top-level groups unwalked and hidden when unseen: the same frame, the same matrices,
 //      and a child added / stillDirty / a hand move all found (PART=still)
 //   9. item 7 (shadowmerge.js POOL): a town's features' shadow casters pooled by world cell: fewer shadow draws, the same frame (PART=shadow)
+//  10. increment 3, item 2 (rigbatch.js RBPOOL): a pack's merged meshes pooled by material: fewer draws, the same frame (PART=pool)
 //   8. item 8 (seethru.js): the see-through rebuild spread over frames finds what a whole one does (PART=seethru)
 //   PORT=9866 PW_CORE=/opt/node-tools/node_modules/playwright-core/index.mjs node tests/perf166.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT, sleep } from './jobs_testkit.mjs';
@@ -342,7 +343,9 @@ try {
       const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
       const full = []; g.scene.traverse((o) => { const b = o.userData.rb; if (b && typeof b === 'object' && b.ready && o !== g.player.rig.root && o.visible) full.push(b); });
       const set = (on) => { RB.CLOTH.on = RB.KIDS.on = RB.DATAT.on = on; RB.setRigAtlas(true); };
-      const A = read(); set(false); const B = read(); set(true); const A2 = read();
+      // (1c alone: item 2's pool off, its rigs then each draw their own; a pool rejoins over frames, this task has none)
+      RB.RBPOOL.on = false; await fr(3);
+      const A = read(); set(false); const B = read(); set(true); const A2 = read(); RB.RBPOOL.on = true;
       return { rigs: full.length, on: A.n, off: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4 };
     });
     ok('1c: full player rigs in view', r.rigs >= 3, r);
@@ -386,6 +389,43 @@ try {
     ok('1b: the same frame as one instanced mesh per look (pixel for pixel)', r.diff === 0, r);
     ok('1b: and back: the same pixels', r.back === 0, r);
     ok('1b: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- increment 3, item 2 (js/rigbatch.js RBPOOL): the merged meshes of every rig that wears the same material (a wave of
+  // one kind shares its atlas) drawn as one skinned mesh: a pack of monsters in a handful of draws, the same frame
+  if (PART === 'all' || PART === 'pool') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: '&gfx=high&god=1', label: 'pool' });
+    const r = await page.evaluate(async () => {
+      const g = __g, RB = await import('/js/rigbatch.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      if (g.spawner) g.spawner.update = () => {};
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now, P = g.player.pos, cam = R.camera.position;
+      const fx = P.x - cam.x, fz = P.z - cam.z, fl = Math.hypot(fx, fz) || 1, dx = fx / fl, dz = fz / fl, mons = [];
+      ['boneHoplite', 'shade', 'lampad'].forEach((k, j) => { for (let i = 0; i < 6; i++) { const d = 6 + j * 2.2, s = (i - 2.5) * 1.6, e = g.spawnEnemy(k, P.x + dx * d - dz * s, P.z + dz * d + dx * s, { level: 20 }); if (e) { e.wild = true; e.maxHp *= 400; e.hp = e.maxHp; e.home0 = e.pos.clone(); mons.push(e); } } });
+      // (each held at its own spot, so the pack does not crowd into one heap of edges round her: animated, not walking)
+      let hold = true; const pin = () => { for (const e of mons) e.pos.copy(e.home0); if (hold) requestAnimationFrame(pin); }; pin();
+      await fr(30); const t0 = performance.now(); while (RB.rigBatchStats().watching && performance.now() - t0 < 120000) await fr(10);
+      await fr(20); g.paused = true; await fr(4); hold = false;
+      const roots = new Set(mons.map((e) => e.rig?.root).filter(Boolean)), mine = (o) => { if (o.userData.rbPool) return true; for (let a = o; a; a = a.parent) if (roots.has(a)) return true; return false; };
+      const read = () => {
+        let n = 0, all = 0; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cm, sc, geo, mat, obj) { all++; if (mine(obj)) n++; return rbd.apply(this, arguments); };
+        performance.now = () => 123456.5; Date.now = () => 1.7e12;
+        try { ren.shadowMap.needsUpdate = true; R.render(g.scene); ren.shadowMap.needsUpdate = true; R.render(g.scene); } finally { performance.now = pn; Date.now = dn; ren.renderBufferDirect = rbd; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, n: n / 2, all: all / 2 };
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      const set = async (on) => { RB.RBPOOL.on = on; RB.setRigAtlas(true); await fr(30); };
+      const batched = mons.filter((e) => typeof e.rig?.root.userData.rb === 'object').length;
+      const A = read(), pool = { ...RB.RBPOOL }; await set(false); const B = read(); await set(true); const A2 = read();
+      return { monsters: mons.length, batched, on: A.all, off: B.all, saved: B.all - A.all, monsOn: A.n, monsOff: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4, pool };
+    });
+    ok('item 2: a pack of monsters of three kinds, merged', r.monsters === 18 && r.batched === 18, r);
+    ok('item 2: the frame\'s draws (view + shadow) fewer by at least 2.5 a monster (their own ~4.5: merged meshes, hull, shadow)', r.saved >= r.monsters * 2.5, r);
+    // (a pooled vertex goes bone -> world -> view, a rig's own through its root's matrix and back: the same sum rounded
+    // differently, so where 18 monsters' edges overlap a few single pixels land the other way, as in merging itself)
+    ok('item 2: the same frame pooled as drawn rig by rig: only scattered edge pixels (< 0.1%)', r.diff < r.px * .001, r);
+    ok('item 2: pooled again: the same frame as the first time, to the same standard', r.back < r.px * .0005, r);
+    ok('item 2: no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
 } finally {

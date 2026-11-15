@@ -66,6 +66,25 @@ probe (not leaks). Not changed.
 | Change | the rebuild walks the scene's top-level children ~1,200 nodes a frame and the new candidates take over when it is complete; the last ones serve meanwhile (as for the 500 ms before). Forced, new scene or the hero 5 m on: all at once as before. `?opt166=0`: all at once always |
 | Result | no frame walks more than its slice plus the largest single group (Athens test: at most 1,303 nodes in a frame, where one frame walked all 2,001 before; a fight's scene is ~10,000); the same candidates in the same props as a whole rebuild (test 8) |
 
+## Increment 3, item 1 — the crowd: patched cloth, fuller merges, baked looks in one draw — KEPT
+
+| | |
+|---|---|
+| Found by | `perf158 crowd` (N=100, `REBBY=1`): 'part changed' rebuilds from deforming capes (14 in the window), 2 draws per baked look (`avlod.js`), a full rig 35-70 draws (cloth, parts with children, gear DataTextures left out of the merge) |
+| Change | 1a `rigbatch.js PATCH`: a merged part whose vertices changed is patched in place in the merged geometry (only its range uploaded), gear pivots learnt per gear piece. 1c `CLOTH`/`KIDS`/`DATAT`: cloth, parts with children (the children drawn as they are) and gear DataTextures merged. 1b `avlod.js AVBATCH`: every baked look of a level in one `BatchedMesh` (multi-draw), its outline a second sharing the geometry. Switches `?rbpatch=0 ?rbcloth=0 ?rbkids=0 ?rbdatatex=0 ?avbatch=0`, all `?opt166=0` |
+| Result | same page, all on vs off, N=100, REP 3: near **0.98 vs 4.91 draws a player**, 0.253 vs 0.375 ms CPU a player, 349 vs 745 calls a frame, build 0.04 vs 3.03 ms a frame; 90 m ring 1.02 vs 4.45 draws, 0.217 vs 0.245 ms. A full rig ~15 draws (7-10 merged, ~5 face decals, hull, shadow) |
+| Picture | patched vertices equal to a rebuild's (order-free vertex hash, test `PART=patch`); 1c 8 edge pixels of 129,600 (rig batch standard), back 0; 1b pixel for pixel (0) |
+
+## Increment 3, item 2 — monsters of a kind pooled into shared draws — KEPT (`rigbatch.js` RBPOOL)
+
+| | |
+|---|---|
+| Found by | PQ Lost Grove, all 5 waves (`perf158 pq`, `PQWAVES=1`, `CENSUS2=1`): each of the 29 monsters drew its merged meshes, its hull and its shadow on its own (76 draws) |
+| Change | rigs of the same textures share one atlas and its materials; the merged meshes of every rig that wears the same material are one skinned mesh over one shared skeleton (each rig a slot: its bones, its vertex ranges, joined once, at most ~90k vertices copied a frame). A rig that blinks, was merged again, or is not drawn this frame draws its own as before. Switch `?rbpool=0`, `?opt166=0` |
+| Result | grove, one frame, same page on/off/on (`CENSUSAB=RBPOOL`): monsters **76 → 21-25 draws**, frame 182 → 136-155; perf158 mean calls 128-149 (pool) vs 165. 18 monsters of 3 kinds (test): frame 235 → 190. Joins ~0.3-0.5 ms a frame in the grove (monsters re-merging in the fight), CPU 25.6 vs 26 ms (noise) |
+| Not reached | **< 100 in the grove.** What is left: the hero's hit sparks and rings (`fx.js` impact, ~20-24 sprites a frame while she cleaves 29), telegraphs (~15), the grove itself (~45 view, ~20 shadow), the hero (~10). Next: batch the impact sparks/rings (same idea as item 4) |
+| Picture | scattered single edge pixels where monsters overlap (81 of 129,600 with 18 in a heap; a pooled vertex goes bone → world → view, a rig's own through its root: rounded differently); pooled again: identical |
+
 ## Item 4 — what the fight's ~90 unnamed transparent draws are (confirmed, not changed)
 
 A `scene.add` stack trace over 240 frames of `perf158 fight15`: they are **skill effects of the hero's mage kit**,

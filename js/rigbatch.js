@@ -81,7 +81,7 @@ let SKIN_DEPTH = null;
 // pass draws for the parts they stand in for (its default: a material's back faces, or both for a two-sided one)
 const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
 const SHADOW_MATS = {};
-const shadowMat = (side) => SHADOW_MATS[side] || (SHADOW_MATS[side] = new THREE.MeshBasicMaterial({ shadowSide: side }));
+const shadowMat = (side) => SHADOW_MATS[side] || (SHADOW_MATS[side] = Object.defineProperty(new THREE.MeshBasicMaterial({ shadowSide: side }), '__rbShared', { value: true }));
 const skinDepth = () => SKIN_DEPTH || (SKIN_DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 // likewise a character's own material drawn on a merged (skinned) mesh: when the same material still drew a plain mesh
 // somewhere (a part left by itself, a rig not merged yet, a prop) three rebuilt its program state at every switch. The
@@ -90,10 +90,10 @@ const skinDepth = () => SKIN_DEPTH || (SKIN_DEPTH = new THREE.MeshDepthMaterial(
 const skinTwins = new WeakMap(); let twinIds = 2e6;
 function skinTwin(m) {
   let t = skinTwins.get(m);
-  if (!t) { t = Object.create(m); Object.defineProperties(t, { id: { value: twinIds++ }, uuid: { value: THREE.MathUtils.generateUUID() }, version: { get: () => m.version, set: (v) => { m.version = v; } } }); t._listeners = {}; skinTwins.set(m, t); }
+  if (!t) { t = Object.create(m); Object.defineProperties(t, { id: { value: twinIds++ }, uuid: { value: THREE.MathUtils.generateUUID() }, version: { get: () => m.version, set: (v) => { m.version = v; } } }); t._listeners = {}; Object.defineProperty(t, '__rbShared', { value: true }); skinTwins.set(m, t); }
   return t;
 }
-const hullMat = () => HULL || (HULL = Object.assign(new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: outlineMat.uniforms, vertexShader: HULL_VS, fragmentShader: outlineMat.fragmentShader }), { shadowSide: THREE.BackSide }));
+const hullMat = () => HULL || (HULL = Object.assign(new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: outlineMat.uniforms, vertexShader: HULL_VS, fragmentShader: outlineMat.fragmentShader }), { shadowSide: THREE.BackSide, __rbShared: true }));
 const _m = new THREE.Matrix4(), _n = new THREE.Matrix3(), _v = new THREE.Vector3();
 const MAT_ORB = THREE.Material.prototype.onBeforeRender, OBJ_ORB = THREE.Object3D.prototype.onBeforeRender;
 
@@ -168,11 +168,13 @@ const tintSig = (m) => [m.type, m.side, m.gradientMap?.id ?? '', m.emissive?.get
 // (with the atlas a plain colour joins the textured parts of its look too: it reads a white texel of the atlas)
 const matKey = (m, g, atl) => (canTint(m) ? (atl && g.attributes.normal ? 'a:' : 't:') + tintSig(m) : atl && canAtlas(m, g) ? 'a:' + tintSig(m) : 'm:' + m.id);
 const TINTS = new Map();
+const ATLS = new Map(); // (perfmd166 item 2: the shared atlases, by their textures)
 function tintMat(m) {
   const k = tintSig(m); let t = TINTS.get(k);
   if (!t) {
     t = m.clone(); t.color.set(1, 1, 1); t.vertexColors = true; t.defines = Object.assign({}, m.defines);
     if (m.pxv) Object.defineProperty(t, 'pxv', { value: true }); // (render.js pxRig: already the pixel-shaded twin)
+    Object.defineProperty(t, '__rbShared', { value: true }); // (RBPOOL: one material for every rig)
     TINTS.set(k, t);
   }
   return t;
@@ -526,6 +528,8 @@ class RigBatch {
         const src = G.attributes[k], dst = J.attributes[k]; if (!src || !dst) continue;
         dst.array.set(src.array.subarray(x.w0 * 3, (x.w0 + p.count) * 3), at * 3);
         dst.addUpdateRange(at * 3, p.count * 3); dst.needsUpdate = true;
+        const q = J.userData.pl, pd = q?.P.geo?.attributes[k]; // (and its copy in the pool, RBPOOL)
+        if (pd) { pd.array.set(src.array.subarray(x.w0 * 3, (x.w0 + p.count) * 3), (q.v0 + at) * 3); pd.addUpdateRange((q.v0 + at) * 3, p.count * 3); pd.needsUpdate = true; }
       }
     }
     B.v = pos.version; PATCH.n++;
@@ -632,6 +636,15 @@ class RigBatch {
   ensureAtlas(need) {
     const A = this.atlas;
     if (A) { let ok = true; for (const i of need) { const p = A.at.get(i); if (!p || p[4] !== this.texs[i].source.version) { ok = false; break; } } if (ok) return true; }
+    // perfmd166 item 2: rigs of the same textures (a wave of one kind, players in the same gear) share one atlas and its
+    // materials (keyed by the textures as they are painted), so their merged meshes can be drawn as one (RBPOOL)
+    const gk = RBPOOL.on ? [...need].map((i) => texKey(this.texs[i]) + '@' + this.texs[i].source.version).sort().join(';') : null;
+    const G = gk && ATLS.get(gk);
+    if (G) {
+      const at = new Map(); for (const i of need) at.set(i, G.byKey.get(texKey(this.texs[i])));
+      this.relAtlas(); G.refs++; this.atlas = { tex: G.tex, at, W: G.W, H: G.H, used: G.used, g: G }; this.amats = G.mats;
+      return true;
+    }
     // each texture as a strip, its mips side by side at its top (level 0, then 1...), the strips on shelves, tallest first
     const items = [...need].map((i) => { const t = this.texs[i], im = t.image; let sw = 0; for (let L = 0; L <= lastMip(t); L++) sw += Math.max(1, im.width >> L); return { i, t, w: im.width, h: im.height, sw }; }).sort((a, b) => b.h - a.h || b.sw - a.sw || a.i - b.i);
     let area = 0, wide = 1; for (const e of items) { area += e.sw * e.h; wide = Math.max(wide, e.sw); }
@@ -649,12 +662,26 @@ class RigBatch {
     const tex = new THREE.Texture(c);
     tex.generateMipmaps = false; tex.flipY = false; tex.magFilter = tex.minFilter = THREE.NearestFilter;
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.colorSpace = THREE.NoColorSpace; tex.name = 'rbatlas'; tex.needsUpdate = true;
-    if (A) A.tex.dispose(); else ST.atlases++;
     ST.atlasBuilds++;
     let used = 0; for (const e of items) used += e.w * e.h;
+    if (gk) { // (shared from now on: its rectangles by texture, its own materials)
+      const byKey = new Map(); for (const e of items) byKey.set(texKey(e.t), at.get(e.i));
+      this.relAtlas(); const g = { tex, byKey, W, H, used, refs: 1, mats: new Map(), gk }; ATLS.set(gk, g); ST.atlases++;
+      this.atlas = { tex, at, W, H, used, g }; this.amats = g.mats;
+      return true;
+    }
+    if (A?.g) { this.dropAtlas(); ST.atlases++; } else if (A) A.tex.dispose(); else ST.atlases++;
     this.atlas = { tex, at, W, H, used };
     for (const m of this.amats.values()) m.map = tex;
     return true;
+  }
+  // the atlas it had let go, shared or its own (a shared one is taken instead)
+  relAtlas() { const A = this.atlas; if (!A) return; if (A.g) { this.dropAtlas(); return; } A.tex.dispose(); ST.atlases--; for (const m of this.amats.values()) m.dispose(); this.amats = new Map(); this.atlas = null; }
+  // let go of a shared atlas (its last rig: the texture and the materials too)
+  dropAtlas() {
+    const g = this.atlas?.g; if (!g) return;
+    this.atlas = null; this.amats = new Map();
+    if (--g.refs <= 0) { g.tex.dispose(); for (const m of g.mats.values()) m.dispose(); ATLS.delete(g.gk); ST.atlases--; }
   }
   // an atlas group's joined geometry: each vertex's texture index turned into its rectangle in the atlas
   atlasRects(geo) {
@@ -669,14 +696,15 @@ class RigBatch {
       t = m.clone(); t.color.set(1, 1, 1); t.vertexColors = true; t.defines = Object.assign({}, m.defines, { RB_ATLAS: '' });
       if (m.pxv) Object.defineProperty(t, 'pxv', { value: true }); // (render.js pxRig: already the pixel-shaded twin)
       t.onBeforeCompile = atlasCompile; t.customProgramCacheKey = atlasKey; t.name = 'rbatlas';
+      if (this.atlas.g) Object.defineProperty(t, '__rbShared', { value: true }); // (an atlas's materials are shared: RBPOOL)
       this.amats.set(k, t);
     }
     t.map = this.atlas.tex;
     return t;
   }
   // the atlas and its materials let go (the rig leaves for good)
-  freeAtlas() { if (this.atlas) { this.atlas.tex.dispose(); ST.atlases--; } this.atlas = null; for (const m of this.amats.values()) m.dispose(); this.amats.clear(); }
-  dropProxies() { this.P = null; if (this.srcL) for (const o of this.srcL) if (o.userData.rbLh) { o.layers.mask = o.userData.rbLm; o.userData.rbLh = false; } this.srcL = null; for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.srcA = null; this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
+  freeAtlas() { if (this.atlas?.g) { this.dropAtlas(); return; } if (this.atlas) { this.atlas.tex.dispose(); ST.atlases--; } this.atlas = null; for (const m of this.amats.values()) m.dispose(); this.amats.clear(); }
+  dropProxies() { this.pv = (this.pv || 0) + 1; this.P = null; if (this.srcL) for (const o of this.srcL) if (o.userData.rbLh) { o.layers.mask = o.userData.rbLm; o.userData.rbLh = false; } this.srcL = null; for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.srcA = null; this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
   // perf164: the merged parts and their hulls get lazy world matrices (LazyMat), the rest three's own again
   // anim168 (Roy 14.11: 160 FPS; perf164's fight profile: ~6,200 rig nodes' matrices a frame, a hero's 574 worked out 2-3
   // times a frame by the poses' own updates): once the rig is merged, EVERY node under its root gets a lazy world matrix
@@ -879,10 +907,136 @@ function shadowWrap(ren) {
   const sm = ren?.shadowMap; if (!sm || sm.rbWrap) return;
   const draw = sm.render; sm.rbWrap = true;
   sm.render = function (...a) {
-    for (const b of shown) for (const m of b.shadows) m.visible = true;
-    try { return draw.apply(this, a); } finally { for (const b of shown) for (const m of b.shadows) m.visible = false; }
+    for (const b of shown) for (const m of b.shadows) m.visible = !(b.poolOn && m.userData.inPool);
+    poolShadow(true);
+    try { return draw.apply(this, a); } finally { for (const b of shown) for (const m of b.shadows) m.visible = false; poolShadow(false); }
   };
 }
+
+// perfmd166 items 2 and 5 (Roy 14.11, 160 FPS; the Lost Grove's waves: 183 draws, ~20 monsters each a merged rig of its own):
+// every merged rig still drew its merged meshes, its outline hull and its shadow as draws of its own. A skinned mesh's
+// vertices are placed by its bones alone (bind matrix I4: the mesh's own matrix cancels out), so the merged meshes of all
+// rigs that wear the same material (the hull's one material, the shadow's three, the shared plain colours, and an atlas
+// shared by every rig of the same textures: a wave of one kind) are drawn as ONE skinned mesh: the pool. Its skeleton is
+// every pooled rig's bones side by side; each rig has a slot in it (its bones' range, and its vertices' ranges in each
+// pool it is in), kept while it lives: a rig joins once (its merged vertices copied in, only those ranges uploaded), and
+// is let out when merged again or gone (its vertices pointed at bone 0, a zero matrix: a point, not drawn). Each frame a
+// rig drawn merged as usual has its bones in its slot and its own pooled meshes hidden; one that is not (culled, blinking
+// part by part, merged again since it joined, not yet joined) has zero matrices in its slot and draws its own, as before.
+// The same triangles, bones and materials: the same picture. ?rbpool=0 (or ?opt166=0): each rig its own draws.
+export const RBPOOL = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbpool=0\b/.test(location.search)), rigs: 0, pools: 0, joins: 0, joinMs: 0, verts: 0, grows: 0 };
+const ZB = new THREE.Bone(); ZB.matrixWorld.elements.fill(0); // (never in a scene: three never writes its matrix)
+const JOIN_VERTS = 90000, SLOT_IDLE = 300; // (vertices copied in per frame at most; frames a slot is kept for a rig not drawn)
+const PSK = { skel: null, cap: 0, free: [] }; // the pools' one skeleton: bones[0] is always ZB
+const pools = new Map(); // key -> pool
+const slots = new Map(); // RigBatch -> slot
+let poolOnNow = false;
+function rangeAlloc(free, n) { for (let i = 0; i < free.length; i++) { const f = free[i]; if (f[1] >= n) { const s = f[0]; f[0] += n; f[1] -= n; if (!f[1]) free.splice(i, 1); return s; } } return -1; }
+function rangeFree(free, s, n) {
+  free.push([s, n]); free.sort((a, b) => a[0] - b[0]);
+  for (let i = free.length - 1; i > 0; i--) if (free[i - 1][0] + free[i - 1][1] === free[i][0]) { free[i - 1][1] += free[i][1]; free.splice(i, 1); }
+}
+function skelGrow(need) {
+  const cap = Math.max(1024, PSK.cap * 2, need * 2), old = PSK.skel, bones = new Array(cap).fill(ZB), inv = new Array(cap).fill(I4);
+  if (old) for (let i = 0; i < PSK.cap; i++) { bones[i] = old.bones[i]; inv[i] = old.boneInverses[i]; }
+  rangeFree(PSK.free, Math.max(1, PSK.cap), cap - Math.max(1, PSK.cap));
+  PSK.skel = new THREE.Skeleton(bones, inv); PSK.cap = cap;
+  for (const P of pools.values()) P.mesh.bind(PSK.skel, I4);
+  old?.dispose(); RBPOOL.grows++;
+}
+function boneAlloc(n) { let s = rangeAlloc(PSK.free, n); if (s < 0) { skelGrow(PSK.cap + n); s = rangeAlloc(PSK.free, n); } return s; }
+const attrSigOf = (g) => Object.keys(g.attributes).sort().map((k) => k + g.attributes[k].itemSize + (g.attributes[k].array.constructor === Uint16Array ? 'u' : '')).join(',');
+// a merged mesh's pool (null: its material is its rig's own, nothing to share)
+function poolKey(m) {
+  const mt = m.material; if (!mt || Array.isArray(mt) || mt.transparent || !mt.__rbShared) return null;
+  return `${mt.id}|${m.castShadow}|${m.receiveShadow}|${m.renderOrder}|${m.layers.mask}|${m.customDepthMaterial?.id ?? ''}|${m.userData.outline ? 'h' : m.userData.rbShadow ? 's' : 'm'}|${attrSigOf(m.geometry)}`;
+}
+function poolOf(key, m, scene) {
+  let P = pools.get(key); if (P) return P;
+  const g0 = m.geometry, names = Object.keys(g0.attributes);
+  P = { key, names, cap: 0, free: [], geo: null, mesh: null, shadow: !!m.userData.rbShadow, hull: !!m.userData.outline, n: 0, on: 0 };
+  const pm = new THREE.SkinnedMesh(new THREE.BufferGeometry(), m.material);
+  pm.castShadow = m.castShadow; pm.receiveShadow = m.receiveShadow; pm.renderOrder = m.renderOrder; pm.layers.mask = m.layers.mask; pm.customDepthMaterial = m.customDepthMaterial;
+  pm.frustumCulled = false; pm.matrixAutoUpdate = false; pm.visible = false; pm.raycast = () => {}; pm.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+  pm.userData.rbProxy = true; pm.userData.rbPool = true; if (P.hull) pm.userData.outline = true; if (P.shadow) pm.userData.rbShadow = true; pm.name = 'rbpool' + (P.hull ? '_hull' : P.shadow ? '_shadow' : '');
+  if (!PSK.skel) skelGrow(1);
+  pm.bind(PSK.skel, I4); P.mesh = pm; P.g0 = g0;
+  scene.add(pm); pm.updateMatrixWorld(true);
+  pools.set(key, P); RBPOOL.pools = pools.size;
+  return P;
+}
+function poolGrow(P, need) {
+  const cap = Math.max(4096, P.cap * 2, P.cap + need * 2), geo = new THREE.BufferGeometry(), old = P.geo;
+  for (const k of P.names) {
+    const a0 = P.g0.attributes[k], arr = new a0.array.constructor(cap * a0.itemSize);
+    if (old) arr.set(old.attributes[k].array);
+    const a = new THREE.BufferAttribute(arr, a0.itemSize, a0.normalized); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a);
+  }
+  rangeFree(P.free, P.cap, cap - P.cap);
+  P.geo = geo; P.cap = cap; P.mesh.geometry = geo; old?.dispose(); RBPOOL.grows++;
+}
+function poolAlloc(P, n) { let s = rangeAlloc(P.free, n); if (s < 0) { poolGrow(P, n); s = rangeAlloc(P.free, n); } return s; }
+// a rig's slot: its bones' range, its pooled meshes copied in (null: nothing of it pools)
+function slotJoin(b, scene) {
+  const t0 = performance.now(), parts = [];
+  for (const m of b.proxies) { const k = poolKey(m); if (k) parts.push([m, k]); }
+  if (!parts.length) return null;
+  const nb = b.skeleton.bones.length, b0 = boneAlloc(nb), S = { b, pv: b.pv, b0, nb, parts: [], on: false, seen: frameNo };
+  let nv = 0;
+  for (const [m, k] of parts) {
+    const P = poolOf(k, m, scene), G = m.geometry, n = G.attributes.position.count, v0 = poolAlloc(P, n);
+    for (const nm of P.names) {
+      const src = G.attributes[nm], dst = P.geo.attributes[nm], s = src.itemSize;
+      if (nm === 'skinIndex') { const a = src.array, d = dst.array; for (let i = 0; i < a.length; i++) d[v0 * 4 + i] = a[i] + b0; }
+      else dst.array.set(src.array, v0 * s);
+      dst.addUpdateRange(v0 * s, n * s); dst.needsUpdate = true;
+    }
+    G.userData.pl = { P, v0 }; m.userData.inPool = true; P.n++;
+    S.parts.push([m, P, v0, n]); nv += n;
+  }
+  RBPOOL.joins++; RBPOOL.verts += nv; RBPOOL.joinMs += performance.now() - t0;
+  return S;
+}
+function slotOn(S, on) {
+  if (S.on === on) return; S.on = on;
+  const B = PSK.skel.bones, I = PSK.skel.boneInverses, sb = S.b.skeleton;
+  for (let i = 0; i < S.nb; i++) { B[S.b0 + i] = on ? sb.bones[i] : ZB; I[S.b0 + i] = on ? sb.boneInverses[i] : I4; }
+  for (const [, P] of S.parts) P.on += on ? 1 : -1;
+}
+function slotLeave(S) {
+  slotOn(S, false);
+  for (const [m, P, v0, n] of S.parts) {
+    const si = P.geo.attributes.skinIndex; si.array.fill(0, v0 * 4, (v0 + n) * 4); si.addUpdateRange(v0 * 4, n * 4); si.needsUpdate = true; // (bone 0: a point)
+    rangeFree(P.free, v0, n); P.n--; if (m.geometry.userData.pl?.P === P) m.geometry.userData.pl = null; m.userData.inPool = false;
+  }
+  rangeFree(PSK.free, S.b0, S.nb);
+  slots.delete(S.b); S.b.poolOn = false;
+}
+export function poolDrop() { for (const S of [...slots.values()]) slotLeave(S); for (const P of pools.values()) { P.mesh.removeFromParent(); P.geo?.dispose(); } pools.clear(); RBPOOL.pools = 0; RBPOOL.rigs = 0; }
+// the main view, before its draw (shown: the rigs drawn merged this frame)
+function poolPre(scene, check) {
+  poolOnNow = false;
+  if (!RBPOOL.on) { if (slots.size || pools.size) poolDrop(); return; }
+  let budget = JOIN_VERTS;
+  for (const b of shown) {
+    if (!b.ready || !b.skeleton || !b.proxies.length || b.flashed) { const S = slots.get(b); if (S) slotOn(S, false); b.poolOn = false; continue; }
+    let S = slots.get(b);
+    if (S && (S.pv !== b.pv || S.skel !== b.skeleton)) { slotLeave(S); S = null; } // (merged again since it joined)
+    if (!S && check && budget > 0) { S = slotJoin(b, scene); if (S) { S.skel = b.skeleton; slots.set(b, S); budget -= S.parts.reduce((n, p) => n + p[3], 0); } else b.poolOn = false; }
+    if (!S) continue;
+    S.seen = frameNo; slotOn(S, true); b.poolOn = true;
+    for (let i = 0; i < S.parts.length; i++) S.parts[i][0].visible = false; // (drawn through the pool)
+  }
+  if (check) for (const S of slots.values()) {
+    if (S.seen !== frameNo) { slotOn(S, false); S.b.poolOn = false; }
+    if (frameNo - S.seen > SLOT_IDLE || !S.b.attached() || !S.b.skeleton) slotLeave(S);
+  }
+  for (const P of pools.values()) P.mesh.visible = P.on > 0 && !P.shadow;
+  poolOnNow = true; RBPOOL.rigs = slots.size;
+}
+function poolPost() { if (!poolOnNow) return; poolOnNow = false; for (const P of pools.values()) P.mesh.visible = false; }
+function poolShadow(on) { if (!poolOnNow) return; for (const P of pools.values()) if (P.shadow) P.mesh.visible = on && P.on > 0; }
+
 // (userData.rbLazy: a rig that holds still, townsfolk asleep, is checked every 16th frame, not every one)
 // Perf (Roy 03.11): a rig that opted in (userData.rbCull = the radius of what hangs on it: monsters) and that neither the
 // camera nor the sun's shadow box can see is left out of the frame altogether: not checked, not merged, its root hidden
@@ -921,8 +1075,9 @@ renderHooks.pre.push((R) => {
     if (root.userData.rbPause) { if (b.flashOn()) { b.show(true); shown.push(b); } continue; } // a passing look on the whole rig (entities.js: a monster's white hit blink): unchecked, and the merge carries on unchanged after it; drawn merged in the blink's material when it covers every merged part (flashOn), else part by part as before
     try { if (check && !(root.userData.rbLazy && b.ready && (frameNo + b.born) & 15)) { const t0 = performance.now(); b.sync(); ST.syncMs += performance.now() - t0; } b.show(true); shown.push(b); } catch (e) { console.warn('[rigbatch]', e); b.show(false); b.release(); batches.delete(b); b.root.userData.rb = 'off'; }
   }
+  if (!only && !R.fixed && R.scene) poolPre(R.scene, check); // (items 2, 5: the main view only; a portrait or a preview draws each rig's own)
 });
-renderHooks.post.push(() => { for (const b of shown) { b.show(false); b.flashOff(); } shown = []; for (const r of hid) { r.visible = true; r.userData.rbSkip = false; } hid.length = 0; });
+renderHooks.post.push(() => { poolPost(); for (const b of shown) { b.show(false); b.flashOff(); } shown = []; for (const r of hid) { r.visible = true; r.userData.rbSkip = false; } hid.length = 0; });
 
 // a rig to batch (models.js animateRig: every character the game animates)
 export function batchRig(r) {

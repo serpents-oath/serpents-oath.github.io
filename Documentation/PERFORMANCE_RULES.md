@@ -97,5 +97,10 @@ upload burst or synchronous readback during play).
   own shadow draw.
 - **No whole-scene walks in one frame.** A periodic scan (see-through's candidate rebuild) is spread over frames in
   slices (seethru.js `SLICE` nodes a frame), the old result serving until the new one is complete.
+- **Rigs that share materials draw together** (rigbatch.js RBPOOL, perfmd166 increment 3): the merged meshes of all rigs
+  wearing the same material are one draw (a wave of one kind: one atlas, one set of materials). So build a kind's
+  materials once and share them across its members (monsters of a kind do: six boneHoplites, one set); a per-member material clone
+  (a tint, a hit flash kept on, a fade) puts that member back to its own draws. Cut-out (alphaTest) and transparent
+  materials never pool.
 - **The development machine understates draw costs:** SwiftShader does a draw's work in its GPU process. Roy's PC pays
   ~35-45 µs of main-thread render submit per draw. Judge draw savings by the draw count, not by the CPU ms measured here.
