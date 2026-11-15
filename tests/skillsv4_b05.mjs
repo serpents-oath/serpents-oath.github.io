@@ -7,15 +7,16 @@
 //            crit ranks, evasion, weaken, the dash), nothing left in the scene after, a cut cast leaves nothing, no page error
 //   shots    each skill paused mid-cast: the draw calls its pieces add (kit pieces shown vs hidden), and one labelled contact
 //            sheet (OUT, default the scratchpad) of all 24 (+ the two ultimates' second moment)
-//   PORT=<port> node tests/skillsv4_b05.mjs [cast|shots ...]   Env: PORT (default 9851), PW_CORE, CHROMIUM, OUT
+//   PORT=<port> node tests/skillsv4_b05.mjs [cast|shots ...] [SKL-0NN ...]   (ids: cast / shoot only those; the whole-batch checks need all)   Env: PORT (default 9851), PW_CORE, CHROMIUM, OUT
 import { ok, tally, serve, browserUp, openGame, quiet, freshServer, ROOT } from './jobs_testkit.mjs';
 import { writeFile } from 'node:fs/promises';
 
-const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
+const args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('SKL-')), pick = args.filter((a) => a.startsWith('SKL-')), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9851);
 const OUT = process.env.OUT || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/b05/skillsv4_b05.jpg';
 const gwait = async (page, secs) => { const t0 = await page.evaluate(() => __g.time); await page.waitForFunction((t) => __g.time >= t, t0 + secs, { timeout: 300000, polling: 50 }).catch(() => {}); };
 const IDS = ['SKL-080', 'SKL-081', 'SKL-082', 'SKL-083', 'SKL-084', 'SKL-085', 'SKL-086', 'SKL-087', 'SKL-088', 'SKL-089', 'SKL-090', 'SKL-091', 'SKL-092', 'SKL-093', 'SKL-094', 'SKL-095', 'SKL-096', 'SKL-097', 'SKL-098', 'SKL-099', 'SKL-100', 'SKL-101', 'SKL-102', 'SKL-103'];
+const RUN = pick.length ? IDS.filter((id) => pick.includes(id)) : IDS, ALL = RUN.length === IDS.length, has = (...ids) => ids.every((id) => RUN.includes(id));
 const BENCH = `window.__B = (() => {
   const g = __g;
   const clear = () => { for (const e of g.enemies) { e.dead = true; e.rig?.root?.removeFromParent(); } g.enemies.length = 0; };
@@ -67,7 +68,7 @@ try {
     // [distance of the foe, its side, game seconds to wait, foe's back to her]
     const SET = { 'SKL-084': [4], 'SKL-086': [3, 0, 3.2], 'SKL-082': [2.2, 0, 3], 'SKL-087': [5, 0, 1.4], 'SKL-091': [2.2], 'SKL-094': [6], 'SKL-095': [3, 0, 2.3], 'SKL-099': [2.4, 0, 1.5], 'SKL-101': [5], 'SKL-103': [3, 0, 2.6], 'SKL-096': [2.2, 0, 1.4], 'SKL-089': [2.2, 0, 1.2], 'SKL-088': [9], 'SKL-092': [12] };
     const res = {};
-    for (const id of IDS) {
+    for (const id of RUN) {
       const [dist = 2.2, side = 0, wait = 1.2, away = false] = SET[id] || [];
       const r = await page.evaluate(async ([id, dist, side, away]) => {
         const g = __g, H = g.hero, p = g.player, B = window.__B, { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js'), { dmgMulOf } = await import('/js/skillrules.js');
@@ -93,32 +94,41 @@ try {
         return { got: Math.round(got), n: e.__log.length, ratio: P.want ? +(got / P.want).toFixed(2) : null, moved: +Math.hypot(p.pos.x - P.pos0.x, p.pos.z - P.pos0.z).toFixed(1),
           speed: +(H.stats.speed - P.st0.speed).toFixed(3), crit: +(H.stats.crit - P.st0.crit).toFixed(3), atkSpeed: +(H.stats.atkSpeed - P.st0.atkSpeed).toFixed(3), power: +(H.stats.power - P.st0.power).toFixed(3),
           poison: core.statusOn(e, 'poison').length, bleed: core.statusOn(e, 'bleed').length, slow: +(e.slow || 0).toFixed(2), slowT: +(e.slowT || 0).toFixed(2), marked: (e.marked || 0) > t,
-          expose: !!(e._t1?.expose?.until > t), weak: e._skWeak?.until > t ? +e._skWeak.amt.toFixed(2) : 0, evade: +(B05.EVADE.until - t).toFixed(1), hooked: p._sk4Dmg === p, trap: !!P.trapAt };
+          expose: !!(e._t1?.expose?.until > t), weak: e._skWeak?.until > t ? +e._skWeak.amt.toFixed(2) : 0, evade: +(B05.EVADE.until - t).toFixed(1), hooked: p._b05Weak === p.damage, trap: !!P.trapAt };
       }, id);
       res[id] = { ...r, ...a };
       const dmg = !r.want || (a.ratio >= .8 && a.ratio <= 1.3);
       ok(`cast ${id}: casts, ${r.want ? `${a.got} vs ${r.want} (x${a.ratio}, ${a.n} hits), ` : ''}${r.mpSpent} mana of ${r.mana}, cd ${r.cd}`, r.cast !== false && dmg && r.mpSpent === r.mana && r.mpSpent > 0, res[id]);
     }
-    const R = res;
-    ok('cooldowns: attacks 0 (the gate only), blessings x.8, the trap x.8, Shade Slip 4 (pure move), ultimates 90 / 100',
+    const R = new Proxy(res, { get: (o, k) => o[k] || {} }), chk = (ids, ...a) => { if (has(...ids)) ok(...a); };
+    if (ALL) ok('cooldowns: attacks 0 (the gate only), blessings x.8, the trap x.8, Shade Slip 4 (pure move), ultimates 90 / 100',
       ['SKL-080', 'SKL-081', 'SKL-084', 'SKL-082', 'SKL-086', 'SKL-087', 'SKL-093', 'SKL-089', 'SKL-091', 'SKL-094', 'SKL-097', 'SKL-101', 'SKL-096', 'SKL-102', 'SKL-099'].every((id) => R[id].cd < 1.5)
       && [['SKL-083', 8], ['SKL-085', 16], ['SKL-090', 20.8], ['SKL-098', 17.6], ['SKL-100', 22.4], ['SKL-092', 11.2], ['SKL-088', 4], ['SKL-095', 90], ['SKL-103', 100]].every(([id, v]) => Math.abs(R[id].cd - v) < .05),
       Object.fromEntries(Object.entries(R).map(([k, v]) => [k, v.cd])));
-    ok('SKL-083 Shadow Haste: +20% speed', Math.abs(R['SKL-083'].speed - .2) < .01, R['SKL-083']);
-    ok('SKL-085 Silent Edge: crit up', R['SKL-085'].crit > .1, R['SKL-085']);
-    ok('SKL-090 Assassin\'s Focus: crit and power up', R['SKL-090'].crit > .1 && R['SKL-090'].power > 0, R['SKL-090']);
-    ok('SKL-098 Blade Fever: attack speed up', R['SKL-098'].atkSpeed > .1, R['SKL-098']);
-    ok('SKL-100 Nightglass: the evasion runs ~6 s', R['SKL-100'].evade > 4.5, R['SKL-100']);
-    ok('SKL-082 Venom Kiss: poisoned (its 4 ticks counted in the damage) and slowed', R['SKL-082'].n >= 3 && R['SKL-082'].slow > 0, R['SKL-082']);
-    ok('SKL-086 Bleeding Thread: bleeds (the ticks in the damage)', R['SKL-086'].n >= 3, R['SKL-086']);
-    ok('SKL-087 Dagger Rain: three waves', R['SKL-087'].n === 3, R['SKL-087']);
-    ok('SKL-089 Razor Waltz: four stabs; SKL-096 Sevenfold Cut: seven', R['SKL-089'].n === 4 && R['SKL-096'].n === 7, [R['SKL-089'].n, R['SKL-096'].n]);
-    ok('SKL-094 Marked for Night: the foe marked (takes x1.25)', R['SKL-094'].marked, R['SKL-094']);
-    ok('SKL-092 Sable Trap: laid, and the foe that walked onto it is held (root)', R['SKL-092'].trap && R['SKL-092'].slow >= 1 && R['SKL-092'].slowT > 0, R['SKL-092']);
-    ok('SKL-102 Soul Nick: the foe weakened 25%, her side hooked', R['SKL-102'].weak === .25 && R['SKL-102'].hooked, R['SKL-102']);
-    ok('SKL-088 Shade Slip: moves her about 6 m, no damage', R['SKL-088'].moved > 4.5 && !R['SKL-088'].got, R['SKL-088']);
-    ok('SKL-095 / SKL-103: the ultimates deal their whole budget (8 cuts + guillotine; 12 blades + plunge)', R['SKL-095'].n === 9 && R['SKL-103'].n === 13, [R['SKL-095'].n, R['SKL-103'].n]);
+    chk(['SKL-083'], 'SKL-083 Shadow Haste: +20% speed', Math.abs(R['SKL-083'].speed - .2) < .01, R['SKL-083']);
+    chk(['SKL-085'], 'SKL-085 Silent Edge: crit up', R['SKL-085'].crit > .1, R['SKL-085']);
+    chk(['SKL-090'], 'SKL-090 Assassin\'s Focus: crit and power up', R['SKL-090'].crit > .1 && R['SKL-090'].power > 0, R['SKL-090']);
+    chk(['SKL-098'], 'SKL-098 Blade Fever: attack speed up', R['SKL-098'].atkSpeed > .1, R['SKL-098']);
+    chk(['SKL-100'], 'SKL-100 Nightglass: the evasion runs ~6 s', R['SKL-100'].evade > 4.5, R['SKL-100']);
+    chk(['SKL-082'], 'SKL-082 Venom Kiss: poisoned (its 4 ticks counted in the damage) and slowed', R['SKL-082'].n >= 3 && R['SKL-082'].slow > 0, R['SKL-082']);
+    chk(['SKL-086'], 'SKL-086 Bleeding Thread: bleeds (the ticks in the damage)', R['SKL-086'].n >= 3, R['SKL-086']);
+    chk(['SKL-087'], 'SKL-087 Dagger Rain: three waves', R['SKL-087'].n === 3, R['SKL-087']);
+    chk(['SKL-089', 'SKL-096'], 'SKL-089 Razor Waltz: four stabs; SKL-096 Sevenfold Cut: seven', R['SKL-089'].n === 4 && R['SKL-096'].n === 7, [R['SKL-089'].n, R['SKL-096'].n]);
+    chk(['SKL-094'], 'SKL-094 Marked for Night: the foe marked (takes x1.25)', R['SKL-094'].marked, R['SKL-094']);
+    chk(['SKL-092'], 'SKL-092 Sable Trap: laid, and the foe that walked onto it is held (root)', R['SKL-092'].trap && R['SKL-092'].slow >= 1 && R['SKL-092'].slowT > 0, R['SKL-092']);
+    chk(['SKL-102'], 'SKL-102 Soul Nick: the foe weakened 25%, her side hooked', R['SKL-102'].weak === .25 && R['SKL-102'].hooked, R['SKL-102']);
+    chk(['SKL-088'], 'SKL-088 Shade Slip: moves her about 6 m, no damage', R['SKL-088'].moved > 4.5 && !R['SKL-088'].got, R['SKL-088']);
+    chk(['SKL-095', 'SKL-103'], 'SKL-095 / SKL-103: the ultimates deal their whole budget (8 cuts + guillotine; 12 blades + plunge)', R['SKL-095'].n === 9 && R['SKL-103'].n === 13, [R['SKL-095'].n, R['SKL-103'].n]);
 
+    if (has('SKL-102')) { // the weaken is real: the same blow from the weakened foe takes 25% less off her
+      const wk = await page.evaluate(() => {
+        const g = __g, H = g.hero, p = g.player, e = window.__pr.e; if (!e || e.dead) return null; const keep = e._skWeak; g.godmode = false; p.inv = 0;
+        const hit = (w) => { e._skWeak = w; H.hp = H.maxHp; p.hurtUntil = -1; p.damage(100, { x: e.pos.x, y: e.pos.y, z: e.pos.z }, { pierce: true }); return H.maxHp - H.hp; };
+        const full = hit(null), soft = hit({ amt: .25, until: g.time + 5 }); e._skWeak = keep; g.godmode = true; H.hp = H.maxHp; return { full: +full.toFixed(1), soft: +soft.toFixed(1) };
+      });
+      ok('SKL-102 Soul Nick: a blow from the weakened foe takes 25% less off her', wk && wk.full > 0 && Math.abs(wk.soft / wk.full - .75) < .03, wk);
+    }
+    if (ALL) {
     // behind: Backcut on a foe with its back to her: x1.5 and exposed
     const bk = await page.evaluate(async () => {
       const g = __g, H = g.hero, B = window.__B, { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js'), { dmgMulOf } = await import('/js/skillrules.js');
@@ -153,6 +163,7 @@ try {
     const left2 = await page.evaluate(() => window.__B.kitObjs().length);
     ok('cut: Sevenfold Cut cut by Twin Prick ends (its pending blows dropped)', cut.before > 0 && cut.live96 === 0, cut);
     ok('cleanup: after every cast nothing of them stays in the scene', left2 === 0, left);
+    }
   }
 
   if (want('shots')) {
@@ -160,7 +171,7 @@ try {
       'SKL-092': .55, 'SKL-093': .36, 'SKL-094': .4, 'SKL-095': [1.0, 1.5], 'SKL-096': .5, 'SKL-097': .4, 'SKL-098': .32, 'SKL-099': .5, 'SKL-100': .36, 'SKL-101': .36, 'SKL-102': .42, 'SKL-103': [1.15, 1.88] };
     const RING = new Set(['SKL-099', 'SKL-103', 'SKL-083', 'SKL-085', 'SKL-090', 'SKL-098', 'SKL-100']);
     const tiles = [], draws = {};
-    for (const id of IDS) {
+    for (const id of RUN) {
       const times = [].concat(SHOT[id]);
       await page.evaluate(([id, ring]) => {
         const g = __g, B = window.__B; B.clear(); B.unpin(); B.reset();
@@ -187,7 +198,7 @@ try {
       await gwait(page, 1.6);
     }
     const ult = new Set(['SKL-095', 'SKL-103']);
-    ok('draws: each normal skill adds at most 3 draw calls mid-cast, an ultimate at most 6 at its peak', IDS.every((id) => draws[id] <= (ult.has(id) ? 6 : 3)), draws);
+    ok('draws: each normal skill adds at most 3 draw calls mid-cast, an ultimate at most 6 at its peak', RUN.every((id) => draws[id] <= (ult.has(id) ? 6 : 3)), draws);
     // the contact sheet: 7 x 4 tiles, labelled, one JPEG
     const names = await page.evaluate(async (ids) => { const { BY_ID } = await import('/js/skillsv4/index.js'); return Object.fromEntries(ids.map((id) => [id, BY_ID.get(id)?.en || id])); }, IDS);
     const sheet = await page.evaluate(async ([tiles, names]) => {

@@ -26,14 +26,13 @@
 // (no material or geometry made per cast after the first casts; geometries are skillkit.js's cached ones); nothing allocates
 // in the per-frame updates (scratch scalars only).
 // Local helpers that could move to the kit (listed in the batch report): pooled voxels (vox / pooled), slash crescents (slash),
-// a billboard (bill), Nightglass's evasion layer (evadeOn: g.jobs.evade asked first), Soul Nick's weaken reader (seg10.js
-// heroHooks: core.cc 'weaken' was read by nothing in v4).
+// a billboard (bill), Nightglass's evasion layer (evadeOn: g.jobs.evade asked first), Soul Nick's weaken reader (weakenOn:
+// core.cc 'weaken' was read by nothing in v4).
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
 import { voxel, setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { trap } from '../prims.js';
-import { heroHooks } from '../../skillpacks/seg10.js';
 import { t } from '../../i18n.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -197,7 +196,22 @@ function evadeOn(g, p, time) {
   };
   J._b05Ev = J.evade;
 }
-export const B05 = { EVADE }; // (the test reads it)
+// Soul Nick's 'weaken' (core.cc stores e._skWeak; nothing in v4 read it): her side, a blow from a weakened foe (the nearest
+// living foe within 3.5 m of where the blow came from) is softened by its share before anything else (wrapped once per Player)
+function weakenOn(g) {
+  const p = g.player; if (!p || p._b05Weak === p.damage) return;
+  const d0 = p.damage;
+  p.damage = function (amount, from, o = {}) {
+    if (from && !o.tick && amount > 0) {
+      let src = null, bd = 3.5;
+      for (const e of g.enemies || []) { if (!alive(e)) continue; const d = Math.hypot(e.pos.x - from.x, e.pos.z - from.z); if (d < bd) { bd = d; src = e; } }
+      const w = src?._skWeak; if (w && w.until > (g.time || 0)) amount *= 1 - Math.min(.5, w.amt);
+    }
+    return d0.call(this, amount, from, o);
+  };
+  p._b05Weak = p.damage;
+}
+export const B05 = { EVADE, weakenOn }; // (the test reads them)
 
 // ------------------------------------------------------------------------------------------------ the skills
 export default {
@@ -833,14 +847,14 @@ export default {
   },
 
   // ---- Soul Nick (DEBUFF): a fine, almost silent nick; a pale wisp of the foe's soul is drawn out of it toward her: for 6 s it
-  // hits 25% softer (an elite .7 of it, a boss .4: the core's tier shares). seg10.js heroHooks reads the core's 'weaken' on her
+  // hits 25% softer (an elite .7 of it, a boss .4: the core's tier shares). weakenOn reads the core's 'weaken' on her side
   'SKL-102': {
     e: { tgt: 'melee', range: 2.8, arc: 1.2, cap: 1, los: true, anim: 'smash', dur: .55, el: 'shadow', tags: ['physical', 'single', 'weaken'],
       hits: [{ at: .24, beu: 2.6 }], cc: [{ k: 'weaken', amt: .25, dur: 6, elite: .7, boss: .4 }], cost: 40,
       desc: L('שריטה דקה שמושכת החוצה חלק מהנשמה: האויב פוגע חלש יותר ב-25% למשך 6 שניות (בוס: 10%).', 'A fine nick that draws out a piece of the soul: the foe hits 25% softer for 6 s (a boss: 10%).', 'Una muesca fina que arranca un trozo del alma: el enemigo golpea un 25 % más flojo durante 6 s (un jefe: un 10 %).') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
-      heroHooks(g); // (her side: a weakened foe's blows on her are softened, seg10.js preHurt)
+      weakenOn(g); // (her side: a weakened foe's blows on her are softened)
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0], P = f ? topOf(f, .6) : at(p, p.facing, 1.6, 1);
