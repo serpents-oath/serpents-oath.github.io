@@ -82,7 +82,7 @@ function rod(P, a, b, rad, color, geo = CYL, k) {
 }
 // a ladder in the local frame: from (x0, y0, z0) up to y1, its plane facing -dir (dir: unit xz toward the structure), half
 // width hw; rope: a rope ladder (two ropes, plank rungs) when rope == 1, a knotted rope when rope == 2
-function ladderParts(P, x, z, dx, dz, y0, y1, o = {}) {
+export function ladderParts(P, x, z, dx, dz, y0, y1, o = {}) { // (village175b: the masters' towns' ladders too, mastervil.js)
   const hw = o.hw ?? .25, sx = dz, sz = -dx, rope = o.rope || 0; // (sx, sz: across the ladder)
   const wood = o.wood || '#7a5532', rung = o.rung || '#8e6a40';
   if (rope === 2) { // one knotted rope

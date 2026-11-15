@@ -47,6 +47,10 @@ import { dummyOf } from './jobplaces.js';
 import { houseExterior } from './masterhouse.js';
 import { OPT166 } from '../render.js';
 import { addTerraceDecks, buildTerrace, onLevels } from './villagelevels.js'; // village175 (Roy 14.11): terraces and stairs in the villages
+import { buildTrees, KIT } from '../citykit.js'; // village175b (Roy 15.11): the towns' tall trees (instanced) and the sellers' booths
+import { vegKit, vegParts } from '../chunks.js';
+import { ladderParts } from '../climb.js';
+import { ROGUE_TOWN, ARCHER_TOWN } from './mastertowns.js'; // village175b (Roy 15.11): the masters' towns
 
 const TAU = Math.PI * 2, PI = Math.PI, VIEW = PI / 4; // the game camera's yaw: a concept is laid out in screen terms (+x right, +z toward the camera)
 const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
@@ -89,10 +93,11 @@ export function kit(g, h) {
     grp(lx, lz, ry = 0, o = {}) { const q = new THREE.Group(); q.position.set(lx, (o.y ?? gy(lx, lz)) + (o.dy || 0), lz); q.rotation.y = ry; (o.dyn ? lay : stat).add(q); return q; },
     // a flame (three cones, flickering) with a warm glow and its lamp; smoke: it smokes now and then
     fire(parent, x, y, z, sc = 1, C = ['#ff6a1a', '#ffb02e', '#fff2a8'], lamp = '#ff9a4a', o = {}) {
+      // village175b (PERFORMANCE_RULES: <= 100 draws a view): the flame is no longer two cones and a sprite of its own (3 draws
+      // each, ~25 fires a village); f is an empty anchor, and every fire of the village is drawn by one batch (fireBatch below:
+      // 3 draws for them all), flickering as before
       const f = new THREE.Group(); f.position.set(x, y, z); parent.add(f);
-      const a = cone(f, .16 * sc, .5 * sc, C[0], 0, .25 * sc, 0, 6, { basic: true, noShadow: true }), b = cone(f, .1 * sc, .36 * sc, C[1], .02 * sc, .2 * sc, 0, 5, { basic: true, noShadow: true }), d = b;
-      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: lamp, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .55 })); gl.scale.setScalar(1.6 * sc); gl.position.y = .25 * sc; f.add(gl);
-      fires.push({ f, a, b, c: d, gl, ph: R() * 9, lamp, smoke: o.smoke !== false, ember: !!o.ember }); return f;
+      fires.push({ f, sc, C: C || ['#ff6a1a', '#ffb02e', '#fff2a8'], ph: R() * 9, lamp, smoke: o.smoke !== false, ember: !!o.ember }); return f;
     },
     // braziers / torches: the stand is static (baked), only the flame moves
     brazier(lx, lz, C, lamp, hgt = 1.1) { const q = K.grp(lx, lz); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, l = tcyl(q, .03, .03, hgt + .1, '#3a3640', Math.cos(a) * .18, hgt / 2, Math.sin(a) * .18, 4); l.rotation.z = Math.cos(a) * .18; l.rotation.x = -Math.sin(a) * .18; } tcyl(q, .34, .22, .2, '#6a4a2a', 0, hgt, 0, 9); cyl(q, .3, .05, '#2a1e18', 0, hgt + .1, 0, 9); const fq = K.grp(lx, lz, 0, { dyn: true }); K.fire(fq, 0, hgt + .1, 0, 1.3, C, lamp, { ember: true }); return q; },
@@ -214,7 +219,7 @@ export function kit(g, h) {
       return tp;
     },
     tower(lx, lz, r, hgt, color, o = {}) {
-      const q = K.grp(lx, lz); cyl(q, r + .4, .5, o.base || PAL.rub2, 0, .25, 0, 14); cyl(q, r, hgt, color, 0, hgt / 2, 0, 14);
+      const q = K.grp(lx, lz, 0, { y: o.y }); cyl(q, r + .4, .5, o.base || PAL.rub2, 0, .25, 0, 14); cyl(q, r, hgt, color, 0, hgt / 2, 0, 14);
       for (let i = 1; i < hgt / 1.6; i++) cyl(q, r + .03, .08, o.trim || PAL.grey2, 0, i * 1.6, 0, 14);
       for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + .4; box(q, .5, .9, .1, '#1a1a22', Math.cos(a) * (r + .01), hgt * (.35 + (i % 2) * .3), Math.sin(a) * (r + .01)).rotation.y = -a + PI / 2; }
       cyl(q, r + .35, .3, o.trim || PAL.grey2, 0, hgt + .15, 0, 14);
@@ -223,6 +228,16 @@ export function kit(g, h) {
       if (o.ivy) for (let i = 0; i < 6; i++) { const a = R() * TAU; ball(q, .4 + R() * .3, '#4f7a36', Math.cos(a) * r, R() * hgt * .6 + .5, Math.sin(a) * r, 0).scale.set(.6, 1.2, .6); }
       return q;
     },
+    // village175b (Roy 15.11): trees planted instanced (citykit.js buildTrees: one draw a kind), [kind, x, z, scale?, ry?] in the
+    // layout; none where the master's house or a terrace stands; tint multiplies their colour (the rogue's dark wood)
+    trees(list, o = {}) {
+      const wl = []; for (const [k, lx, lz, sc, ry] of list) { if (K.off?.(lx, lz)) continue; const w = W(lx, lz); wl.push({ k, x: w.x, z: w.z, s: sc, ry, noCol: o.noCol }); }
+      if (!wl.length) return null; const b = buildTrees(g, wl, { one: true }); root.add(b.root); cols.push(...b.colliders);
+      if (o.tint) { const tc = new THREE.Color(o.tint); for (const m of b.root.children) if (m.instanceColor) { const a = m.instanceColor.array; for (let i = 0; i < a.length; i += 3) { a[i] *= tc.r; a[i + 1] *= tc.g; a[i + 2] *= tc.b; } m.instanceColor.needsUpdate = true; } }
+      return b;
+    },
+    // a seller's booth (citykit.js shopBooth: counter, awning, sign, goods of the trade), its front facing (fx, fz)
+    booth(role, lx, lz, fx, fz) { const ry = Math.atan2(fx - lx, fz - lz); K.put(KIT.shopBooth(role), lx, lz, ry, 1); return ry; },
     stall(lx, lz, ry, seed = 0) { return K.put(PR.makeMarketStall(seed), lx, lz, ry, 1, { noCol: true }); },
     house(lx, lz, ry, kind = 0, seed = 1, color = '#b42a2a') { return K.put(kind === 'cyc' ? PR.makeCycladicHouse(seed % 4, seed) : kind === 'farm' ? PR.makeFarmhouse(seed) : kind === 'hut' ? PR.makeHut(seed) : PR.makeTownhouse(kind, seed, color), lx, lz, ry, 1, { noCol: true }); },
     // a themed corner of the village: 'pen' (goats / sheep in a fence), 'garden' (beds of greens on stakes), 'grove' (olives,
@@ -256,6 +271,7 @@ export function kit(g, h) {
       for (const q of rigs) if (q.frozen) { animateRig(q.r, 1 / 60, q.st); if (q.pose) q.pose(q.r, 0); }
       lay.updateMatrixWorld(true); const v = new THREE.Vector3();
       for (const f of fires) { f.f.getWorldPosition(v); lamps.push({ x: v.x, y: v.y + .4, z: v.z, color: f.lamp, r: 14, i: 2.6, flicker: true }); f.w = v.clone(); }
+      const FB = fires.length ? fireBatch(fires, root) : null;
       // Perf (rogue village, Roy: ~20 FPS): small props (coins, dice, cloth fringes, jars) stop casting shadows (o.lean: rogue B only),
       // and the glow sprites and the mist / firefly points are hidden while the camera is far from the village (they cannot be seen there)
       for (const q of rigs) q.f = q.r.root.getWorldPosition(v).clone(); // (where each person stands, for the animation rings)
@@ -266,9 +282,9 @@ export function kit(g, h) {
         update: (dt, t0) => {
           tt += dt; frameN++;
           const f0 = g.cam?.focus || g.player?.pos; far = f0 ? Math.hypot(f0.x - h.x, f0.z - h.z) > FAR : 0; // (every village: out of sight, nothing of it moves, glows or drifts)
-          for (const f of fires) f.gl.visible = !far; for (const m of motes) m.pts.visible = !far; if (far) return;
+          if (FB) FB.show(!far); for (const m of motes) m.pts.visible = !far; if (far) return;
           for (const p of live) p.update(dt, t0);
-          for (const f of fires) { const k = Math.sin(tt * 13 + f.ph) * .12 + Math.sin(tt * 7.3 + f.ph * 2) * .08; f.a.scale.set(1 + k, 1 + k * 1.6, 1 + k); f.b.scale.set(1 - k, 1 + k, 1 - k); f.c.rotation.y = tt * 3; f.gl.material.opacity = .45 + k * .6; }
+          if (FB) FB.tick(tt);
           if ((sm -= dt) <= 0 && fires.length) { sm = .22; const f = fires[smI++ % fires.length]; if (f.smoke) g.fx?.spawn?.(new THREE.Vector3(f.w.x, f.w.y + .7, f.w.z), 1, { colors: ['#9a948c', '#b8b2a8', '#7a746c'], speed: .35, life: 2.6, gravity: -.55, size: .32, spread: .15 }); if (f.ember) g.fx?.spawn?.(new THREE.Vector3(f.w.x, f.w.y + .4, f.w.z), 1, { colors: ['#ffb04a', '#ff7a2a'], speed: 1, life: .9, gravity: -1.4, size: .07, spread: .2 }); }
           for (const m of motes) { const P = m.pts.geometry.attributes.position, A = P.array;
             for (let i = 0; i < m.seed.length; i++) { const sd = m.seed[i], ph = sd[3] + tt, j = i * 3;
@@ -290,6 +306,29 @@ export function kit(g, h) {
     },
   };
   return K;
+}
+// village175b: all the fires of a village in one batch: the outer and the inner flame each an InstancedMesh (instance colours),
+// the glows one Points (a size and a colour each, the flicker in its shader). The anchors' world places are read once, after
+// the build; per frame only the flames' matrices (no allocation) and one uniform change
+const FIRE_GEO = () => [new THREE.ConeGeometry(.16, .5, 6).translate(0, .25, 0), new THREE.ConeGeometry(.1, .36, 5).translate(.02, .2, 0)];
+function fireBatch(fires, root) {
+  const n = fires.length, [ga, gb] = FIRE_GEO(), mk = (geo) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff' }), n); m.castShadow = m.receiveShadow = false; m.userData.dynamic = true; root.add(m); return m; };
+  const A = mk(ga), B = mk(gb), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), cc = new THREE.Color();
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), ph = new Float32Array(n);
+  fires.forEach((f, i) => { const w = f.w; A.setColorAt(i, cc.set(f.C[0])); B.setColorAt(i, cc.set(f.C[1])); pos.set([w.x, w.y + .25 * f.sc, w.z], i * 3); cc.set(f.lamp); col.set([cc.r, cc.g, cc.b], i * 3); size[i] = 1.6 * f.sc; ph[i] = f.ph; });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('gcol', new THREE.BufferAttribute(col, 3)); geo.setAttribute('gsize', new THREE.BufferAttribute(size, 1)); geo.setAttribute('gph', new THREE.BufferAttribute(ph, 1));
+  const U = { map: { value: glowTex() }, t: { value: 0 }, vh: { value: 400 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'attribute vec3 gcol; attribute float gsize; attribute float gph; uniform float t; uniform float vh; varying vec3 vC; varying float vO; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float k = sin(t * 13.0 + gph) * .12 + sin(t * 7.3 + gph * 2.0) * .08; vO = .45 + k * .6; vC = gcol; gl_PointSize = gsize * projectionMatrix[1][1] * vh * .5 / max(.1, -mv.z); }',
+    fragmentShader: 'uniform sampler2D map; varying vec3 vC; varying float vO; void main() { vec4 tx = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vC * tx.rgb, tx.a * vO);\n#include <colorspace_fragment>\n}' });
+  const G = new THREE.Points(geo, mat); G.frustumCulled = false; G.userData.dynamic = true; root.add(G);
+  G.onBeforeRender = (r) => { const rt = r.getRenderTarget(); U.vh.value = rt ? rt.height : r.domElement.height; };
+  const set = (tt) => { for (let i = 0; i < n; i++) { const f = fires[i], w = f.w, k = Math.sin(tt * 13 + f.ph) * .12 + Math.sin(tt * 7.3 + f.ph * 2) * .08, s0 = f.sc; V.set(w.x, w.y, w.z);
+    A.setMatrixAt(i, M.compose(V, Q, S.set(s0 * (1 + k), s0 * (1 + k * 1.6), s0 * (1 + k)))); B.setMatrixAt(i, M.compose(V, Q, S.set(s0 * (1 - k), s0 * (1 + k), s0 * (1 - k)))); }
+    A.instanceMatrix.needsUpdate = B.instanceMatrix.needsUpdate = true; };
+  set(0); A.computeBoundingSphere(); B.computeBoundingSphere(); A.boundingSphere.radius += 1; B.boundingSphere.radius += 1;
+  let shown = true;
+  return { show: (on) => { if (on === shown) return; shown = on; A.visible = B.visible = G.visible = on; }, tick: (tt) => { U.t.value = tt; set(tt); } };
 }
 // perf158 (Roy 14.11: "The FPS only gets worse from moment to moment"): a master village is built anew each time she comes
 // near and was dropped without letting go of its GPU buffers (its people's own geometries, the baked buildings, the motes):
@@ -337,72 +376,12 @@ export const CONCEPTS = {
       more(K) { K.stall(-10.7, 13.6, PI / 2, 0); K.stall(-10.4, 23.2, PI / 2, 3); K.amphorae(-13.4, 25, 3, PI / 2); K.laundry([-12.4, 11.6], [-12.4, 15.6], 1.9, [RED, '#2e5a9a', '#e8e0cc', BRONZE]); },
       view: { x: 0, z: -6, k: 1.6 }, close: { x: 0, z: -3, k: .62 } },
   },
-  archer: {
-    C: { he: 'אכסניית הציידים של אטלנטה', en: "Atalanta's Hunting Lodge", pad: 24, clear: 34,
-      house: [-15, -6, PI / 2], // (Roy 11.11: the master's house, its door's threshold and front, masterhouse.js: on the yard's west side, facing the fire)
-      // village175 (Roy 14.11): the fence drawn wider round it (DRESSUP), the house raised on a terrace, its stair down toward the
-      // huts; the clothier and the potion seller on it
-      terraces: [{ x: -19.5, z: -6, w: 16, d: 17, ry: PI / 2, h: 1.2, stairs: [{ side: 'w', at: 5, w: 3, len: 3.6 }], c: ['#a09682', '#8a8478', '#b4aa94'] }],
-      people: { iphigenia: [9.5, -8.5, -.4], teucer: [-9.5, 6, PI / 2], kyrene: [-12.6, -11.5, PI / 2], melampus: [-12.6, -2.5, PI / 2] },
-      build(K) {
-        // the lodge of the hunters at the back, a stag's antlers over its door; the temple of Artemis Agrotera beside it
-        K.put(PR.makeFarmhouse(4), -3, -12, 0, 1.25, { noCol: true });
-        const ant = K.grp(-3, -8.2, 0, { dy: 3.4 }); for (const sx of [-1, 1]) { const an = new THREE.Group(); an.position.set(sx * .3, 0, 0); an.rotation.z = sx * -.5; ant.add(an); tcyl(an, .05, .06, 1.2, '#e8dcc0', 0, .6, 0, 4); for (let i = 0; i < 3; i++) { const b = tcyl(an, .035, .045, .5, '#e8dcc0', sx * .15, .5 + i * .25, 0, 4); b.rotation.z = sx * -.9; } }
-        K.put(PR.makeTownTemple(5, '#3f6b3a'), 12, -15, -PI / 5, .75, { noCol: true });
-        K.statue(makeArtemis, 6, -7, -.3, { s: 1.4, stone: '#e8ecf0', k: .8 });
-        K.brazier(7.8, -6, ['#9fd8ff', '#e8f6ff', '#ffffff'], '#c8e8ff');
-        // the yard: the fire in the middle with a stag on the spit, log seats; Atalanta sits on one, Laelaps at her feet
-        K.put(PR.makeCampfire(), 0, 0); const sp = K.grp(0, 0); for (const sx of [-1.1, 1.1]) { const l = tcyl(sp, .05, .05, 1.4, '#5e3d22', sx, .7, 0, 4); l.rotation.z = sx * .2; } box(sp, 2.6, .06, .06, '#5e3d22', 0, 1.3, 0); const deer = ball(sp, .35, '#8a5a34', 0, 1.15, 0, 1); deer.scale.set(2.2, 1, 1);
-        for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + .8, q = K.grp(Math.cos(a) * 3, Math.sin(a) * 3, -a + PI / 2); const lg = cyl(q, .24, 1.8, '#6a4a2a', 0, .24, 0, 7); lg.rotation.z = PI / 2; }
-        K.critter(makeDog, -1, 3.2, 2.6, { tint: [['#c8955a', '#a8a8b0'], ['#5a3e26', '#6a6a72']] });
-        K.fig(() => makeVillager(21), 2.6, 1.6, -2.2, { sit: true }, { y: K.gy(2.6, 1.6) + .01 });
-        // hides on the drying racks, the kennel with the pack, the range of hay butts down the right
-        for (let i = 0; i < 3; i++) { const q = K.grp(-8.2 - i * 1.2, -4 + i * 2.8, PI / 2.2); /* (village175: .8 m east, clear of the terrace) */ for (const sx of [-1, 1]) cyl(q, .08, 2.2, '#5e3d22', sx, 1.1, 0, 4); box(q, 2.3, .08, .08, '#5e3d22', 0, 2.15, 0); box(q, 1.6, 1.4, .05, i % 2 ? '#a8784a' : '#8a5a34', 0, 1.3, 0); }
-        const ken = K.grp(-10, -12, .4); box(ken, 3.4, 1.3, 2.2, '#7a5230', 0, .65, 0); cone(ken, 2.3, 1, '#8a6a42', 0, 1.8, 0, 4).rotation.y = PI / 4;
-        for (let i = 0; i < 3; i++) K.critter(makeDog, -11.5 + i * 1.5, -9.8 + (i % 2) * .4, .3 + i, { tint: [['#c8955a', '#6a5a4a']] });
-        for (let i = 0; i < 4; i++) { K.hay(13, -2 + i * 4, -PI / 2, 3); K.arrowsIn(K.target(12.2, -2 + i * 4, -PI / 2, 1.2), 0, 1.35, .12, 2); }
-        K.put(PR.makeWatchtower(), -15, 9, .5, 1, { noCol: true });
-        K.house(-4, 12, PI, 'hut', 6); K.house(5, 12.5, PI + .3, 'hut', 8); K.put(PR.makeCart(2), 9, 6, .4, 1, { noCol: true });
-        for (let i = 0; i < 20; i++) { const a = i / 20 * TAU, d = 21 + K.R() * 6; K.tree(Math.cos(a) * d, Math.sin(a) * d, 1 + K.R() * .5, i % 3 ? 'oak' : 'cypress'); }
-      },
-      // village175 (Roy 14.11): the new sellers' wares on the house's terrace (hides and cloaks on a line, the root-cutter's jars)
-      more(K) { K.laundry([-13.8, -13.6], [-13.8, -9.4], 1.9, ['#a8784a', '#3f6b3a', '#e8e0cc', '#8a5a34']); K.amphorae(-13.9, -1, 3, PI / 2); K.crates(-13.9, -4.2, 2, PI / 2); K.barrels(-12.2, -14, 2); },
-      view: { x: 0, z: -2, k: 1.2 }, close: { x: -1, z: 1, k: .5 } },
-  },
-  rogue: {
-    B: { he: 'גגות הצללים ומקדש ניקס', en: 'The Shadow Roofs and Nyx', pad: 15, clear: 40, // (village175: 32, the wall drawn out to 37)
-      // village175 (Roy 14.11: "bring the masters' houses into the village itself"): the house inside the quarter's wall now (the
-      // wall drawn wider round it, rogueQuarter), on the rim by the way in, raised on a terrace whose stair comes down onto the road;
-      // the clothier and the potion seller on it. With the pit below the rim, three levels
-      house: [7, 21.5, -PI / 2], // (Roy 11.11: the master's house, its door's threshold and front, masterhouse.js)
-      terraces: [{ x: 12.2, z: 21.5, w: 15, d: 15.6, ry: -PI / 2, h: 1.2, stairs: [{ side: 's', at: 0, w: 3.5, len: 3.6 }], c: ['#5a5060', '#4a4252', '#6a6070'], top: ['#4a4552', '#3e3a46', '#565060', '#423e4c'] }],
-      people: { agamede: [-4.5, 5, PI * .75], sinon: [5, 6, -PI * .75], myrrhine: [5.6, 16.4, -PI / 2], nyctimene: [5.6, 26.6, -PI / 2] },
-      build(K, h) {
-        // a huddle of houses round the pit's rim, roof to roof, a rope line and planks from one to the next
-        const rim = h.y + (h.sunk || 0);
-        const HS = [[-13, -6, PI / 2.4, 1], [-9, -14, PI / 5, 0], [0, -17, 0, 2], [9, -14, -PI / 5, 1], [14, -5, -PI / 2.4, 0], [-15, 5, PI / 1.8, 0], [15, 6, -PI / 1.8, 2]];
-        HS.forEach(([x, z, ry, v], i) => K.house(x, z, ry, v, 10 + i, i % 2 ? '#3a2a44' : '#5b3a5e'));
-        for (let i = 0; i < HS.length - 1; i++) { const [x0, z0] = HS[i], [x1, z1] = HS[i + 1]; if (i === 4) continue; const q = K.grp((x0 + x1) / 2, (z0 + z1) / 2, Math.atan2(x1 - x0, z1 - z0), { y: rim + 6 }); box(q, .03, .03, Math.hypot(x1 - x0, z1 - z0), '#c9ab6e', 0, 0, 0); for (let k = 0; k < 4; k++) box(q, .5, .5, .03, ['#b42a2a', '#e5b43a', '#efe8d6', '#5b3a5e'][k], 0, -.3, -2 + k * 1.3); }
-        // Autolycus crouched on top of the old lookout tower between the roofs, looking down at the yard
-        K.tower(6.5, -11, 1.5, 5.5, '#7f796c', { trim: '#5a5448' }); const lad = K.grp(6.5, -9.3); for (let i = 0; i < 11; i++) box(lad, .6, .05, .07, '#6a4a2a', 0, .4 + i * .5, 0); for (const sx of [-.3, .3]) box(lad, .06, 5.6, .06, '#5e3d22', sx, 2.8, 0);
-        // in the pit: Nyx's shrine (a dark ruined temple), violet braziers, the black veiled statue, the cistern and a table
-        K.flagRing(0, 0, 1.2, 8.8, { c: ['#4a4552', '#3e3a46', '#565060', '#423e4c'], s: 1, miss: .1 });
-        K.put(PR.makeRuinedTemple(5, true), 0, -2, 0, .65, { noCol: true });
-        K.statue(makeHecate, 0, -2.5, 0, { s: 1.4, stone: '#2a2430', k: .85, ped0: '#3a3640' });
-        for (const sx of [-1, 1]) K.brazier(sx * 3, 3.2, ['#6a2aff', '#a66bff', '#f0e0ff'], '#a66bff', 1.3);
-        const cis = K.grp(-5.5, 5.5); cyl(cis, 1.2, .6, '#7f796c', 0, .3, 0, 14); cyl(cis, 1, .02, '#1a2a3a', 0, .55, 0, 14);
-        const dg = K.critter(makeDog, 3, 7.5, 2.4, { tint: [['#c8955a', '#3a3036'], ['#5a3e26', '#241e22']] }); dg.root.scale.y *= .7;
-        for (let i = 0; i < 6; i++) K.torch(-12 + i * 4.8, 13, ['#ff6a1a', '#ffb02e', '#fff2a8'], 2);
-        for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .1, r0 = 19 + K.R() * 3; if (Math.abs(a - Math.atan2(16, 8)) < .2) { K.tree(3.8, 15.6, 1.05, 'cypress'); continue; } /* (round 5 took the cypress that stood in front of the gate; Roy 07.11 brought it back, just beside the gate on its left, clear of it) */ K.tree(Math.cos(a) * r0, Math.sin(a) * r0, .9 + K.R() * .3, i % 2 ? 'olive' : 'cypress'); }
-      },
-      // village175 (Roy 14.11): the new sellers' wares on the house's terrace (cloaks on a line, the night brewer's jars and her cauldron)
-      more(K) {
-        K.laundry([7.6, 14.6], [7.6, 18.2], 2, ['#3a2a44', '#5b3a5e', '#1e1622', '#8a2a3a']); K.amphorae(7.4, 28.4, 4, -PI / 2, '#3a3036'); K.crates(7.6, 25.4, 2, -PI / 2);
-        for (const [x, z, k] of [[-28, 10, 'cypress'], [-31, -6, 'olive'], [-21, -26, 'cypress'], [1, -32, 'olive'], [21, -26, 'cypress'], [31, -5, 'olive'], [29, 11, 'cypress'], [-24, 24, 'olive']]) K.tree(x, z, .95, k); // (the band out to the wider wall)
-        const cu = K.grp(6.4, 28.8); cyl(cu, .45, .5, '#2a2430', 0, .25, 0, 10); cyl(cu, .4, .04, '#4a2a6a', 0, .5, 0, 10);
-      },
-      view: { x: 0, z: -4, k: 1.3 }, close: { x: 4, z: -7, k: .6, dy: 3 } },
-  },
+  // village175b (Roy 15.11: "in the archer's village make everything very tropical, with lots of tall trees"): the archer's
+  // town, mastertowns.js (the old Hunting Lodge replaced)
+  archer: { C: ARCHER_TOWN.C },
+  // village175b (Roy 15.11: "a real small town ... make everything around it dark, really create an atmosphere"): the rogue's
+  // town, mastertowns.js (the old Shadow Roofs and their quarter replaced)
+  rogue: { B: ROGUE_TOWN.C },
   mage: {
     A: { he: 'מצפה הכוכבים בפרשת הדרכים', en: 'The Crossroads Observatory', pad: 28, clear: 38,
       temple: [-12, -12, PI / 4, .95], folk: [[2, 13, PI, 11], [-3, 4.5, 2.4, 23], [12, -1, -1.4, 37]], // (round 3: her temple, the folk who send V in)
@@ -455,41 +434,8 @@ export const DRESSUP = {
       K.lowWall(GATE(40, 58, .22), .8); K.puddle(4, 9, .8, .5); K.crates(-9.5, 9.5, 3); K.sacks(9.5, -6.5, 3);
       BLEND(K, 18, 34, 200, { not: (x, z) => Math.abs(x) < 13 && Math.abs(z - 1) < 11 }); K.motes('dust', 0, 1, 9, 40, { y0: .2, y1: 1.4 });
     } },
-  'archer:C': { yards: [['pen', 5, 10, PI], ['coop', -21, 9, PI / 2]], wallR: 30, grade: { sat: .06, expo: .05 }, // (village175: the fence wider, round the master's house)
-    ground: [['p', [[0, 0], [-10, -3], [-10, -10]], 1.8, 'HEROES', .6], ['p', [[0, 0], [9, -6], [12, -12]], 1.8, 'HEROES', .6], ['p', [[0, 4], [-4, 11]], 1.6, 'HEROES', .6], ['p', [[0, 4], [5, 11]], 1.6, 'HEROES', .6], ['c', 0, 0, 7, 'HEROES', 1], ['c', -3, -12, 8, 'HEROES', 1.2], ['r', 13, 4, 4, 17, 0, 'HEROES', .6], ['p', [[0, 7], [0, 20], [1, 34]], 2.6, 'ROAD', .6], ['c', 12, -15, 6, 'ROCK', 1], ['c', -12, -3, 4, 'HEROES', 1],
-      // village175 (Roy 14.11: "make the floor more interesting"): a trodden way from the fire to the terrace's stair, rock under the terrace
-      ['p', [[0, 2], [-6, 5.4], [-11, 7.2], [-14.5, 5.6]], 1.8, 'HEROES', .6], ['r', -19.5, -6, 19, 18, 0, 'ROCK', .8], ['c', -22, 16, 6, 'GARDEN', 1.4], ['c', 20, -20, 6, 'PINE', 1.6]],
-    dress(K) {
-      K.pebbles(0, 0, .9, 1.4, 14); K.litter(0, 0, 6, 30, ['#8a6a30', '#6a5a2a', '#4a3a2a']); const cf = K.grp(0, 0, 0, { dyn: true }); K.fire(cf, 0, .2, 0, 1.4);
-      const wp = K.grp(4, -11, 0); for (let r = 0; r < 3; r++) for (let i = 0; i < 6 - r; i++) { const l = cyl(wp, .18, 2.2, i % 2 ? '#6a4a2a' : '#5a4028', -1 + i * .38 + r * .19, .2 + r * .34, 0, 7); l.rotation.x = PI / 2; }
-      const cb = K.grp(6.5, -9); cyl(cb, .35, .6, '#6a4a2a', 0, .3, 0, 8); const ax = box(cb, .05, .7, .05, PAL.wood, .1, .8, 0); ax.rotation.z = .4; box(cb, .25, .15, .03, '#c8ccd4', .25, 1.1, 0);
-      for (let i = 0; i < 3; i++) { const q = K.grp(-4 + i * 2.6, 4.8 + (i % 2) * .4, K.R()); box(q, 1.3, .03, .9, i % 2 ? '#8a5a34' : '#a8784a', 0, .02, 0); }
-      for (const [x, z] of [[-8, 4], [8, -4.5]]) { const q = K.grp(x, z); cyl(q, .08, 2.4, PAL.wood, 0, 1.2, 0, 5); for (const sx of [-1, 1]) { const an = tcyl(q, .03, .04, .6, '#e8dcc0', sx * .15, 2.5, 0, 4); an.rotation.z = sx * -.6; } }
-      K.barrels(-6, -8.5, 3); K.sacks(1, -7.5, 4); K.amphorae(-1.5, 8.5, 4); K.laundry([-8, 10], [-3, 9], 1.9, ['#a8784a', '#e8e0cc', '#3f6b3a']);
-      K.offerings(6, -5.8, -.3, .6); K.flowers(12, -10, 2.5, 24, ['#f2efe6', '#d8dde3']); K.bushes(-17, -6, 3, 6); K.bushes(16, 12, 3, 5); K.stones([[0, 7], [0, 20], [1, 34]], 2.6);
-      K.fig(() => makeVillager(71), -11.5, 4, PI / 2, { sit: true }, { y: K.gy(-11.5, 4) + .01 });
-      for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; K.litter(Math.cos(a) * 23, Math.sin(a) * 23, 3, 10); }
-      K.fenceLine(GATE(30, 44, .2)); BLEND(K, 9, 26, 220, { flowers: .15 }); K.motes('leaf', 0, 0, 20, 30, { y0: .2, y1: 7 }); K.motes('ember', 0, 0, .6, 12, { y0: .4, y1: 3.5 });
-    } },
-  // round 5 (Roy: "B, but it must be improved, it doesn't look good enough"): the same layout and gate, made a thieves' quarter
-  // (rogueQuarter below): its own wall, cobbles, awnings over the fence's stalls, lanterns on the lines, a dice game, lookouts,
-  // and a dimmer light of its own there (mood) so the lanterns and the violet fires tell
-  'rogue:B': { lean: .25, yards: [['coop', -13, 13, .4], ['wood', 15, -12, -.6]], wallR: 35, vary: ['SCRUB', 'HEROES', 'ROCK'], // (village175: the wall wider, round the master's house)
-    mood: { sun: .8, hemi: .86, sky: '#9a90b8', sunC: '#ffd8b0', skyK: .3, fog: '#3a3448', fogK: .35, night: .3 }, tuftCs: ['#5a6a3a', '#4a5a32'], bushCs: ['#3f5a3a', '#4a6a40', '#3a4a32'], grade: { sat: -.06, con: .1, expo: -.05 },
-    ground: [['c', 0, 0, 36, 'SCRUB', 2], ['c', 0, 0, 22.5, 'HEROES', 1.4], ['c', 0, 0, 12.8, 'HEROES', .8], ['c', 0, 0, 9.2, 'DARK', .4], ['p', [[0, 9], [0, 20], [2, 34]], 2.6, 'ROAD', .5],
-      ['c', 12.2, 21.5, 10, 'ROCK', 1.2], ['p', [[0, 19], [3, 21.5]], 3, 'ROAD', .4]], // (village175: the ground out to the wider wall, rock round the master's terrace)
-    dress(K, h) {
-      for (const [x, z, ry] of [[-11, 1, .4], [11, 0, -.4], [-7, -11, .9], [7, -10, -.9], [-12, -7, .2]]) { K.crates(x, z, 3, ry); K.amphorae(x + Math.cos(ry) * 1.4, z - Math.sin(ry) * 1.4, 3, ry); }
-      K.barrels(13, 9, 3); K.sacks(-12, 9, 4); K.put(PR.makeCart(3), 9, 11, -.8, 1, { noCol: true });
-      K.laundry([-12, 3], [-9, -9], 2.6, ['#3a2a44', '#5b3a5e', '#e8e0cc']); K.laundry([12, 3], [9, -9], 2.6, ['#5b3a5e', '#8a2a3a', '#d8c8a0']);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .3; K.offerings(Math.cos(a) * 4, Math.sin(a) * 4 - 1, -a - PI / 2, .3); }
-      K.puddle(3, 5, 1, .6, .3); K.puddle(-6, -3, .7, .5); K.pebbles(0, 0, 8.6, 9.6, 36, ['#3a3640', '#4a4552', '#5a5664']); K.litter(0, 0, 12, 40, ['#4a3a2a', '#3a3036', '#6a5a46']);
-      K.tufts(0, 0, 9.5, 12, 50, { c: ['#4a5a3a', '#3a4a30'] }); K.stones([[0, 9], [0, 20], [2, 34]], 2.4, { c: ['#6a6458', '#5a5448', '#7a7468'] });
-      K.fig(() => makeVillager(91), -3.5, 6.5, PI * .8, {});
-      BLEND(K, 18, 28, 150, { c: ['#5a6a3a', '#4a5a32'], flowers: .03 });
-      K.motes('mist', 0, 0, 8, 30, { y0: .1, y1: 1, color: '#9a78d0', op: .14 }); K.motes('fly', 0, -1, 7, 24, { y0: .5, y1: 3, color: '#c89aff' });
-      rogueQuarter(K, h);
-    } },
+  'archer:C': ARCHER_TOWN.D, // village175b: mastertowns.js
+  'rogue:B': ROGUE_TOWN.D, // village175b: mastertowns.js
   // round 5 (Roy: "this whole area a bit darker in general, including the trees, including everything"; the temple's place and
   // angle kept): every part of the village a shade darker and cooler (the trees and the grass the most: shade), the light there
   // dimmed and cooled, the fog darker, the lamps lit a little (mood: grades below), a darker grade; its ground darker biomes
@@ -512,49 +458,6 @@ export const DRESSUP = {
       K.motes('fly', 0, -3, 14, 40, { y0: .6, y1: 6, color: '#b8a0ff' }); K.motes('mist', 0, 0, 3, 14, { y0: .2, y1: 1.5, color: '#a66bff', op: .16 }); K.motes('fly', 9, -13, 3, 14, { y0: 8, y1: 12, color: '#a8e0ff' });
     } },
 };
-// rogue B's quarter (round 5): everything here is added round the layout of round 2, nothing of it moved
-function rogueQuarter(K, h) {
-  const R = K.R, pick = K.pick, rim = h.y + (h.sunk || 0), DK = ['#4a4552', '#3e3a46', '#565060', '#423e4c'], GOLD = '#e2b84a';
-  const toC = (x, z) => Math.atan2(-x, -z); // a thing at x, z turned to face the pit
-  // its own wall behind the houses (rough dark stone, open toward the road and the gate) and cobbles round the pit's rim
-  // (village175, Roy 14.11: the wall drawn out from 23.5 m to 37 m so the master's house stands inside it; the gate as wide)
-  const WR = 37, WG = .34;
-  K.lowWall(GATE(WR, 72, WG), 1.7, { c: ['#5a5464', '#4a4552', '#6a6474', '#55505e'] });
-  for (const a of [PI / 2 + WG + .04, PI / 2 - WG - .04]) { const q = K.grp(Math.cos(a) * WR, Math.sin(a) * WR); box(q, .9, 2.6, .9, '#4a4552', 0, 1.3, 0); box(q, 1.1, .25, 1.1, '#5a5464', 0, 2.7, 0); K.torch(Math.cos(a) * (WR - .9), Math.sin(a) * (WR - .9), ['#ff6a1a', '#ffb02e', '#fff2a8'], 2.4); }
-  K.flagRing(0, 0, 12.4, 16.4, { c: DK, s: 1.05, miss: .2 }); K.flags(0, 15.5, 3, 7, 0, { c: DK, s: 1, miss: .15 }); K.flags(8, 12.75, 3, 2.4, 0, { c: DK, s: 1, miss: .1 }); /* (village175: up to the terrace's wall) */
-  // awnings in the fence's colours over the stalls before the houses: poles, a sagging cloth, a fringe; the goods under them
-  const awning = (x, z, ry, w, cl) => {
-    const q = K.grp(x, z, ry); for (const sx of [-w / 2, w / 2]) { box(q, .1, 2.3, .1, PAL.wood5, sx, 1.15, 1.3); box(q, .1, 2.9, .1, PAL.wood5, sx, 1.45, -1.2); }
-    const c = box(q, w + .3, .05, 2.9, cl, 0, 2.62, .05); c.rotation.x = -.22; for (let i = 0; i < Math.round(w / .5); i++) box(q, .22, .26, .03, i % 2 ? cl : '#e2c27a', -w / 2 + .25 + i * .5, 2.18, 1.46, { noShadow: true });
-    // the table and what is on it: stolen silver, jars, a scale, a chest of coins, rugs
-    box(q, w - .5, .1, 1, PAL.wood3, 0, .82, .2); for (const sx of [-1, 1]) for (const sz of [-.3, .7]) box(q, .08, .8, .08, PAL.wood5, sx * (w / 2 - .4), .4, sz);
-    for (let i = 0; i < 5; i++) { const gx = -w / 2 + .6 + i * (w - 1.2) / 4; if (i % 2) PR.DRESS.pot(q, gx, .87, .2, .55, pick(['#c0c4cc', GOLD, '#b0702f'])); else for (let k = 0; k < 3; k++) tcyl(q, .07, .07, .03, k ? GOLD : '#c0c4cc', gx + (k - 1) * .08, .9 + k * .03, .25, 6, { noShadow: true }); }
-    const ch = new THREE.Group(); ch.position.set(w / 2 - .9, 0, -.6); q.add(ch); box(ch, .9, .5, .6, '#5e3d22', 0, .25, 0); box(ch, .92, .08, .62, GOLD, 0, .3, 0); const lid = box(ch, .9, .06, .6, '#6a4a2a', 0, .62, -.25); lid.rotation.x = -1.1; for (let k = 0; k < 9; k++) ball(ch, .07, GOLD, (R() - .5) * .7, .52, (R() - .5) * .4, 0, { noShadow: true });
-    for (let k = 0; k < 2; k++) { const rg = cyl(q, .18, 1.4, pick(['#8a2a3a', '#3a5a8a', '#b07a3a']), -w / 2 + .5, .18, -.4 + k * .4, 8); rg.rotation.z = PI / 2; }
-  };
-  // sheds and lean-tos crowding the gaps behind the houses (the quarter packed tight)
-  for (const [x, z, k] of [[-19.5, -1, 3], [-16.5, -14, 5], [-5.5, -20.5, 7], [5.5, -21, 9], [20, 1, 13]]) K.house(x, z, toC(x, z), 'hut', k);
-  awning(0, -12.4, 0, 4.4, '#5b3a5e'); awning(-11.4, 4.2, toC(-15, 5), 3.4, '#8a2a3a'); awning(11.6, 4.8, toC(15, 6), 3.4, '#3a4a6a');
-  // lanterns under the lines between the roofs, and on posts round the rim
-  const lantern = (x, z, y) => { const q = K.grp(x, z, 0, { y }); box(q, .26, .34, .26, '#2a2228', 0, 0, 0); cone(q, .22, .18, '#2a2228', 0, .26, 0, 4); box(q, .02, .5, .02, '#c9ab6e', 0, .45, 0); K.fire(K.grp(x, z, 0, { dyn: true, y: y - .12 }), 0, 0, 0, .42, ['#ff8a2a', '#ffc04a', '#fff2a8'], '#ffb050', { smoke: false }); };
-  const HS = [[-13, -6], [-9, -14], [0, -17], [9, -14], [14, -5], [-15, 5], [15, 6]];
-  for (let i = 0; i < HS.length - 1; i++) { if (i === 4) continue; const [x0, z0] = HS[i], [x1, z1] = HS[i + 1]; lantern((x0 + x1) / 2, (z0 + z1) / 2, rim + 5.35); }
-  for (const a of [PI / 2 + 1.1, PI / 2 - 1.1, PI / 2 + 2.2, PI / 2 - 2.2]) { const x = Math.cos(a) * 12, z = Math.sin(a) * 12, q = K.grp(x, z); box(q, .12, 2.6, .12, PAL.wood5, 0, 1.3, 0); box(q, .7, .08, .08, PAL.wood5, .3, 2.55, 0); lantern(x + .6, z, K.gy(x, z) + 2.2); }
-  // the dice game on an upturned crate: two players squatting, the stakes between them, a lamp
-  { const x = 6.6, z = -4.2, q = K.grp(x, z, -.5); box(q, 1, .5, .8, PAL.wood3, 0, .25, 0); for (let k = 0; k < 3; k++) box(q, .1, .1, .1, '#efe8d6', (k - 1) * .2, .55, (R() - .5) * .3, { noShadow: true }); for (let k = 0; k < 8; k++) tcyl(q, .06, .06, .03, GOLD, (R() - .5) * .7, .52, (R() - .5) * .5, 6, { noShadow: true }); PR.DRESS.pot(q, .4, .5, -.25, .5, '#b0702f');
-    K.fig(() => makeVillager(133), x - .9, z + .9, 2.3, { kneel: true }); K.fig(() => makeVillager(147), x + .9, z - .5, -1.1, { sit: true }, { y: K.gy(x + .9, z - .5) + .05 }); }
-  // a lookout crouched on the old tower, another leaning by the gate; a notice of rewards by the way in; a trapdoor
-  K.fig(() => makeVillager(158), 6.5, -11, PI * .85, { kneel: true }, { y: K.gy(6.5, -11) + 5.85 });
-  K.fig(() => makeVillager(171), -4.2, 14.8, .6, {}); // (village175: the other side of the way in, the master's house stands where he leaned)
-  { const q = K.grp(-3.2, 12.4, .15); for (const sx of [-.8, .8]) box(q, .12, 2.2, .12, PAL.wood5, sx, 1.1, 0); box(q, 1.9, 1.1, .08, PAL.wood3, 0, 1.55, 0); for (let k = 0; k < 5; k++) box(q, .36, .46, .02, pick(['#efe3c4', '#e2d6bc', '#d8c8a0']), -.62 + (k % 3) * .62, 1.82 - Math.floor(k / 3) * .55, .06, { noShadow: true }); }
-  { const q = K.grp(-7.6, 10.4, .3); box(q, 1.4, .06, 1.2, '#3a2a1e', 0, .03, 0); for (let k = 0; k < 4; k++) box(q, .3, .07, 1.22, PAL.wood5, -.5 + k * .33, .05, 0); box(q, .5, .08, .1, '#7f796c', 0, .1, .4); }
-  // loot and clutter in the alleys between the houses, scattered coins and shards, more mist down in the pit
-  for (const [x, z, ry] of [[-15.5, -1, .9], [16, 0, -.9], [-4.5, -16.5, .2], [4.6, -16.5, -.2]]) { K.crates(x, z, 4, ry); K.sacks(x + Math.cos(ry) * 1.6, z - Math.sin(ry) * 1.6, 3, ry); }
-  K.barrels(-10.5, -11.5, 4); K.amphorae(12.4, -9.4, 5, -.6);
-  for (let i = 0; i < 18; i++) { const a = R() * TAU, r = 3 + R() * 10, q = K.grp(Math.cos(a) * r, Math.sin(a) * r, R() * TAU); if (i % 3) tcyl(q, .06, .06, .02, GOLD, 0, .02, 0, 6, { noShadow: true }); else box(q, .2, .03, .12, '#a8552e', 0, .02, 0, { noShadow: true }); }
-  K.litter(0, 2, 15, 50, ['#4a3a2a', '#3a3036', '#6a5a46', '#5b3a5e']); K.puddle(-9, 7.5, .8, .5, .4); K.puddle(5.5, 12, .9, .5);
-  K.motes('mist', 0, 0, 14, 40, { y0: .1, y1: 1.4, color: '#7a68a8', op: .12 });
-}
 // every concept: the band where the site meets the land, bushes and tall grass at the foot of its ring wall or fence
 function surround(K, C, D) {
   const r = D.wallR || Math.min(29, C.pad - 1);
@@ -610,8 +513,8 @@ function masterGuide(g, C, h, job, key, P) {
   } else {
     // Roy 11.11: the master's house (masterhouse.js; C.house: layout x, z of its door's threshold, ry its front): the "Enter"
     // stands under its porch, before the door; she comes back out on its steps
-    const [gx, gz, ry] = C.house; dl = { x: gx - Math.sin(ry) * 2, z: gz - Math.cos(ry) * 2 }; face = ry + VIEW;
-    const at = W(gx + Math.sin(ry) * 1.6, gz + Math.cos(ry) * 1.6);
+    const [gx, gz, ry, hs = 1] = C.house; const din = Math.min(2, 3.2 * hs - 1.2); dl = { x: gx - Math.sin(ry) * din, z: gz - Math.cos(ry) * din }; face = ry + VIEW; // (village175b: hs, the house's scale; the "Enter" kept 1.2 m off a smaller house's door wall)
+    const at = W(gx + Math.sin(ry) * 1.6 * hs, gz + Math.cos(ry) * 1.6 * hs);
     enter = () => g.masterAreas?.enter(key, { x: at.x, z: at.z, face });
     const n = PEOPLE[key].n, s1 = (x) => String(x).split(/[,،]/)[0];
     label = () => t(L(`להיכנס לבית של ${s1(n.he)}`, `Enter ${s1(n.en)}'s house`, `Entrar en la casa de ${s1(n.es || n.en)}`)); doorName = L(`הבית של ${s1(n.he)}`, `${s1(n.en)}'s house`, `La casa de ${s1(n.es || n.en)}`);
@@ -642,8 +545,8 @@ function masterGuide(g, C, h, job, key, P) {
       if (C.temple) { const [tx, tz, , sc] = C.temple, w = W(tx, tz); K.cols.push({ type: 'box', x: w.x, z: w.z, hw: 6.25 * sc, hd: 4.75 * sc, rot: -face }); }
       else {
         // Roy 11.11: the master's house (masterhouse.js), in place of the round-4 gate; laid stones up to its steps
-        const [gx, gz, ry] = C.house; houseExterior(K, job, gx, gz, ry);
-        K.flags(gx + Math.sin(ry) * 2.6, gz + Math.cos(ry) * 2.6, 3.4, 2.6, ry, { s: .9, miss: .05 });
+        const [gx, gz, ry, hs = 1] = C.house; houseExterior(K, job, gx, gz, ry, hs, { style: C.houseStyle });
+        if (!C.houseOnPodium) K.flags(gx + Math.sin(ry) * 2.6, gz + Math.cos(ry) * 2.6, 3.4, 2.6, ry, { s: .9, miss: .05 });
       }
       for (const F of folk) {
         const r = K.fig(() => makeVillager(F.seed), F.lx, F.lz, 0, {}, { pose: (rr) => {
@@ -696,16 +599,36 @@ function duelArena(g, job, path) {
 }
 // one master's village: the land, the build swapped in, the hall's people placed, the way to the master's own map
 // the house's ground (its door's threshold [x, z, ry]: 3 m in front of it back to its back wall, a metre round): no tree there
-function houseFoot([hx, hz, ry]) {
+function houseFoot([hx, hz, ry, hs = 1]) {
   const c = Math.cos(ry), s = Math.sin(ry);
-  return (lx, lz) => { const dx = lx - hx, dz = lz - hz, u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) < 8.5 && v < 4 && v > -13.5; };
+  return (lx, lz) => { const dx = lx - hx, dz = lz - hz, u = dx * c - dz * s, v = dx * s + dz * c; return Math.abs(u) < 8.5 * hs && v < 4 * hs && v > -13.5 * hs; };
+}
+// village175b (Roy 15.11, optional 1-3 a town): a ladder up a tower or a lookout (climb.js spots: the game's own climbing,
+// rails, the hover). C.ladders: { x, z, top (m over the ground), dir (the side it stands on, layout angle out of the tower),
+// r (a round tower's radius) | rect: [hw, hd, ry] (a square platform) }. Registered once the climbing is installed (main.js)
+function addLadders(g, h, list, job) {
+  const CL = g.climb; if (!CL) return;
+  const c = Math.cos(VIEW), s = Math.sin(VIEW), W = (lx, lz) => ({ x: h.x + lx * c + lz * s, z: h.z - lx * s + lz * c });
+  list.forEach((L0, i) => {
+    const cw = W(L0.x, L0.z), dl = [Math.sin(L0.dir), Math.cos(L0.dir)], d = { x: dl[0] * c + dl[1] * s, z: -dl[0] * s + dl[1] * c }, r = L0.r ?? (L0.rect ? L0.rect[1] : 1.5);
+    const at = (k) => [cw.x + d.x * k, cw.z + d.z * k], [fx, fz] = at(r + 1.35), [hx, hz] = at(r + .42), [ox, oz] = at(Math.max(.2, r - .7)), [lx2, lz2] = at(r + .02);
+    const y1 = T.heightAt(cw.x, cw.z) + L0.top, face = Math.atan2(-d.x, -d.z);
+    const plat = L0.rect ? { rect: [cw.x, cw.z, L0.rect[0], L0.rect[1], -(VIEW + (L0.rect[2] || 0))] } : { ring: [cw.x, cw.z, 0, r] };
+    const sp = CL.add({ id: 'mv_' + job + i, rope: 0, face, fx, fz, hx, hz, y1, ox, oz, plat });
+    CL.feature(sp, () => {
+      const P = [], y0 = sp.y0; ladderParts(P, 0, 0, 0, 1, -.05, y1 - y0 + .95, { hw: .26, wood: L0.wood || '#4a3424', rung: L0.rung || '#6a4a2c' });
+      const geo = vegParts().merge(P), im = new THREE.InstancedMesh(geo, vegKit().natMat, 1), M = new THREE.Matrix4();
+      M.makeRotationY(face).setPosition(lx2, y0, lz2); im.setMatrixAt(0, M); im.setColorAt(0, CL.white); im.receiveShadow = true; im.castShadow = false; im.computeBoundingSphere();
+      const root = new THREE.Group(); root.add(im); return { root, hl: im, dispose: () => geo.dispose() };
+    }, 140);
+  });
 }
 function village(g, JP, job) {
   const letter = PICKS[job], C = CONCEPTS[job][letter], h = JP.HALLS[HALL_OF[job]];
   // the land: flat a little wider than the hall's own pad (the den keeps its pit), the trees and the grass kept off
   if (!h.sunk) T.addFlat(h.x, h.z, C.pad, 14, h.y);
   // Roy 11.11: the master's house stands on level ground of its own, at the village's height, past the pad's edge if it must
-  if (C.house) { const [hx, hz, ry] = C.house, lx = hx - Math.sin(ry) * 5.5, lz = hz - Math.cos(ry) * 5.5; const cv = Math.cos(VIEW), sv = Math.sin(VIEW), wx = h.x + lx * cv + lz * sv, wz = h.z - lx * sv + lz * cv; T.addFlat(wx, wz, 8, 3, h.y + (h.sunk || 0)); g.world.chunks.reserve(wx, wz, 14); g.claims.push({ x: wx, z: wz, r: 15 }); }
+  if (C.house && !C.houseOnPodium) { const [hx, hz, ry] = C.house, lx = hx - Math.sin(ry) * 5.5, lz = hz - Math.cos(ry) * 5.5; const cv = Math.cos(VIEW), sv = Math.sin(VIEW), wx = h.x + lx * cv + lz * sv, wz = h.z - lx * sv + lz * cv; T.addFlat(wx, wz, 8, 3, h.y + (h.sunk || 0)); g.world.chunks.reserve(wx, wz, 14); g.claims.push({ x: wx, z: wz, r: 15 }); } // (village175b: a house on its podium in the town's middle stands on the town's own ground)
   g.world.chunks.reserve(h.x, h.z, C.clear); g.claims.push({ x: h.x, z: h.z, r: C.clear + 6 });
   // the hall's own build swapped for the concept's
   const f = g.world.features.find((q) => q.id === 'jobhall_' + h.id);
@@ -718,7 +641,8 @@ function village(g, JP, job) {
   const GD = { near, grade: D.grade, mood: D.mood, k: 0 };
   // village175 (Roy 14.11: "an interesting combination of levels"): the village's terraces, walkable decks laid now, before its land streams
   const TR = (C.terraces || []).map((S0) => addTerraceDecks(h, { ...S0 }));
-  const build = () => { const K = kit(g, h), hf = C.house && houseFoot(C.house); if (hf || TR.length) K.off = (lx, lz) => !!hf?.(lx, lz) || onLevels(TR, lx, lz); C.build(K, h); D.dress?.(K, h); IN?.build(K); surround(K, C, D); const TD = trainDummy(g, K, h, job); for (const S of TR) buildTerrace(K, S); C.more?.(K, h); /* (village175: last, so the village's dice stay as they were) */ return withDummy(g, K.done({ shade: D.shade, lean: D.lean }), TD); };
+  if (C.ladders) (g._mvLadders ||= []).push(() => addLadders(g, h, C.ladders, job)); // village175b
+  const build = () => { const K = kit(g, h); K.dummyAt = C.dummy; const hf = C.house && houseFoot(C.house); if (hf || TR.length) K.off = (lx, lz) => !!hf?.(lx, lz) || onLevels(TR, lx, lz); C.build(K, h); D.dress?.(K, h); IN?.build(K); if (D.surround !== false) surround(K, C, D); const TD = trainDummy(g, K, h, job); for (const S of TR) buildTerrace(K, S); C.more?.(K, h); /* (village175: last, so the village's dice stay as they were) */ return withDummy(g, K.done({ shade: D.shade, lean: D.lean }), TD); };
   if (f) { if (f.built) g.world.unbuild(f); f.build = build; f.r = Math.max(f.r, 260); }
   grades(g).push(GD);
   // the hall's people: the master keeps their own map (hidden here); the others stand where the village says, the rest stay away
@@ -736,7 +660,7 @@ function village(g, JP, job) {
 const DUMMY = { warrior: [8.5, 7.2, -PI / 2], archer: [-5.5, .5, PI / 2], rogue: [-8, -1, PI / 2], mage: [5, -4, 0] };
 const DUMMY_KIND = { warrior: 'war', archer: 'arc', rogue: 'rog', mage: 'mag' };
 function trainDummy(g, K, h, job) {
-  const [lx, lz, ry] = DUMMY[job] || [], kind = h.dummy?.[2] || DUMMY_KIND[job]; if (lx == null) return null;
+  const [lx, lz, ry] = K.dummyAt || DUMMY[job] || [], kind = h.dummy?.[2] || DUMMY_KIND[job]; if (lx == null) return null;
   try {
     const dum = makeDummy(kind), dg = K.grp(lx, lz, ry, { dyn: true }); dg.add(dum.root);
     const w = K.W(lx, lz), D = dummyOf(g, h, dum, dg); DUMMY_GRP.set(D, dg); D.pos.set(w.x, K.gy(lx, lz), w.z); D.facing = ry + VIEW;
