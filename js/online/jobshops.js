@@ -28,6 +28,7 @@ import * as T from '../terrain.js';
 import { SOURCE, PRIESTS } from './skillecon.js';
 import { LESSON_Q_BY, MASTER } from './jobs/lessons_all.js';
 import { isStaff } from './staffrole.js';
+import { registerHallSets, weaponShelf, clothShelf, potionShelf, isHallVendorRole, isHallSetId } from './hallwares.js'; // village175 (Roy 14.11): weapons and clothes 10-40, a clothier and a potion seller
 
 const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
 const mat = (id, n) => ({ id, n, name: ITEMS[id]?.name || L(id, id), icon: iconFor(id) });
@@ -46,19 +47,21 @@ export const ARROW_RECIPES = {
 export function installJobShops(g) {
   const P = Shops.prototype;
   if (P._jobs) return; P._jobs = true;
+  registerHallSets(); // (village175: the rogue's and the mage's clothes under level 40, hallwares.js)
   const townLevel0 = P.townLevel, stock0 = P.stock, state0 = P.state;
   P.townLevel = function (npc) { return npc?.hall ? Math.max(1, Math.min(300, this.g.hero?.level || 1)) : townLevel0.call(this, npc); };
   P.stock = function (npc) {
     const H = this.g.hero;
-    if (npc?.role === 'job_trainer' || npc?.role === 'job_outfitter') {
-      const out = npc.role === 'job_trainer' ? trainer(this.g, npc) : outfitter(this, npc);
-      // shop174 (Roy 14.11: "everything can be bought"): a weapon or an off hand above her level is sold too, marked (shops.js
-      // markLevelReq); a skill still waits for its level; a skill she knows is not listed
-      const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (o.kind !== 'skill');
+    if (npc?.role === 'job_trainer' || npc?.role === 'job_outfitter' || isHallVendorRole(npc?.role)) {
+      const out = npc.role === 'job_trainer' ? trainer(this.g, npc) : npc.role === 'job_outfitter' ? outfitter(this, npc) : npc.role === 'job_clothier' ? clothier(this, npc) : potionShelf(H, this.townLevel(npc));
+      // shop174 (Roy 14.11: "everything can be bought"): a weapon or a piece of gear above her level is sold too, marked (shops.js
+      // markLevelReq); a skill and a draught still wait for their level; a skill she knows is not listed
+      const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (o.kind !== 'skill' && npc.role !== 'job_potions');
       for (const o of out) if (o.can !== false) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o);
+      if (npc.role === 'job_potions') this.qtyOffers(out); // (a number of a draught at once, as at a temple: shops.js qtyOffers)
       return decorate(this.g, markLevelReq(H, out).filter((o) => !(o.kind === 'skill' && o.owned)));
     }
-    let out = stock0.call(this, npc);
+    let out = stock0.call(this, npc).filter((o) => !isHallSetId(o.id)); // (village175: the halls' new clothes are the clothiers' own, never on a town's rack)
     // Roy 05.11 (A): online has no shared skill path: a town's priest and the travelling trader teach no skill that belongs to no
     // job (the Path of Ascent, the campaign's temple book, Pegasus' Bound); the priest's job skills (the economy's 8) stay
     out = out.filter((o) => !(o.kind === 'skill' && !JOB_SKILLS[o.id]));
@@ -201,6 +204,21 @@ function outfitter(shops, npc) {
       add(namedId(aid), { price: [...R.mats.map(([m, n]) => mat(m, n)), coin(R.d)], note: known ? L('טאוקרוס מכין אותם מחומרים', 'Teucer makes them from materials') : L('צריך קודם את המשימה שמלמדת להכין אותם', 'First the quest that teaches how to make them'), ...(known ? {} : { can: false }) });
     }
   }
+  for (const id of weaponShelf(j)) add(id); // village175 (Roy 14.11: "weapons from level 10 to level 40"): the job's weapons and off hands at 10, 15 ... 40 (hallwares.js)
   g.jobExt?.[j]?.outfitter?.(add, lv); // phase 7 hook (Roy 28.10, 16.3): a job's own pieces (js/online/jobs/*: the rogue's set)
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'weapon' ? -1 : 1) || a.min - b.min);
+}
+// village175 (Roy 14.11: "clothes from level 10 to level 40; not everything has to be a perfect set, but it can be"): the clothier of
+// a master's village: helmet, body armour, boots and the back slot at 10, 15 ... 40 (hallwares.js clothShelf), a piece of the job's
+// own set where it has one; priced like the armourers' (drops.js drachmaPrice by item level and grade), Normal grade
+const SLOT_ORD = { head: 0, body: 1, feet: 2, back: 3 };
+function clothier(shops, npc) {
+  const H = shops.g.hero, out = [];
+  for (const id of clothShelf(npc.job)) {
+    const d = resolve(id); if (!d) continue;
+    out.push({ key: 'g:' + id, id, kind: 'gear', name: d.name, desc: d.desc, icon: iconFor(id), rarity: d.rarity || 'common', slot: d.slot,
+      price: [coin(drachmaPrice(itemLevel(d), { gear: true, grade: gradeIndex(d.rarity) }))], owned: H.gearOwned.includes(id), min: d.minLevel || 1,
+      note: (d.minLevel || 1) > H.level ? lvLine(d.minLevel) : null });
+  }
+  return out.sort((a, b) => a.min - b.min || (SLOT_ORD[a.slot] ?? 9) - (SLOT_ORD[b.slot] ?? 9));
 }
