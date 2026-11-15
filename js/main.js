@@ -128,6 +128,7 @@ import { translateSettingsRow } from './online/translate.js'; // Roy 30.10: spon
 import { installFx2d } from './fx2d.js'; // FX2D: the hand-drawn 2D effect layer over the skills (on by default, prefs fx2d)
 import { hitStopFor, CAM as FEEL_CAM, juiceK } from './combatfeel.js'; import { HitLedger, Grid, collisionOf, windowOf, contactIn, contactPoint, hitEventId, visualStopFor, MASTERY_ARC, REACH } from './combatcore.js'; import { familyOf } from './impact.js'; // feel62 (Roy 09.11): the numbers of how a basic blow feels, one place
 import { skillsV2On } from './skillsv2/flags.js'; // SKILLS V2: the switch (off by default; Documentation/skills-v2/MIGRATION.md)
+import { skillsV4On } from './skillsv4/flags.js'; // SKILLS V4 (Roy 15.11): the switch (off by default; docs/skills-rework.md, Skills v4)
 import { hitR, hitH } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const canvas = document.getElementById('view');
@@ -1206,6 +1207,7 @@ if (isOnline()) { installJobMobility(g); installMobilityQuest(g, { ui }); instal
 if (isOnline()) installLessons(g, { ui }); // BETA ONLINE JOBS, the skill economy phase 1 (Roy 30.10): the 16 lessons of job 2 and g.skillEcon (js/online/lessons.js; skillecon.js the table)
 if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12): shared statuses, reactions, Break, caps (js/online/synergy.js; after every job module it hooks); never in the campaign
 if (isOnline()) installStaff(g, { ui, client: online }); // BETA ONLINE, STAFF (Roy 31.10): GM / admin roles, the codes online, every job's clothes, the Seraph set (js/online/staff.js; after the jobs' Hero hooks)
+if (isOnline() && skillsV4On()) import('./skillsv4/online.js').then((m) => m.installSkillsV4(g, { ui })).catch((e) => console.warn('skillsv4', e)); // SKILLS V4 batch 0 (Roy 15.11): the new skill system, online only and only with ?skillsv4=1 (js/skillsv4/online.js)
 
 // ---------------- HUD sync ----------------
 let hudKey = '', skKey = '', skAt = 0;

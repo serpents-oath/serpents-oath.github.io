@@ -1,0 +1,77 @@
+// SKILLS V4, batch 0: the authored v4 skills made real in the game's own tables (ONLINE ONLY, only with the switch on: online.js
+// calls installRegistry once). For each authored entry (skills/index.js AUTHORED), as jobt1.js does for its new skills:
+//   SKILLS[id]      a catalog-style record (skillcat.js toSkill): name from the manifest (he / en / es), the pose, mana and
+//                   cooldown by the rules (skillrules.js), `v4` = the manifest record. A cooldown decisions.js fixes (Salmon Toss
+//                   4 s, the pure moves 4 s) is read as it is: an own getter, so skillrules.js's attack / move rule leaves it
+//   the cast table  skills.js addCast -> skillpacks castCatalog -> the entry's run(c) (PACKS[id])
+//   the sounds      audio.js addSfx
+//   the icon        EXTRA_ICONS[id] for ALL 193 (the authored and the "soon" ones alike): its cell cut from the one sheet
+//                   (icons.js), so the bar, the skill window, the shop and the tooltips all show the sheet (weapons.js iconFor)
+// refresh(g): the numbers by her level and job (jobt1data.js, the job tables' rule): k = tierK(level, tier) x JOB_MUL[job],
+// mana = manaFor(cost, level, tier) (an ultimate: a flat 250); Salmon Toss (no job) counts as job 1 of her active job.
+import { SKILLS, EXTRA_ICONS } from '../weapons.js';
+import { toSkill } from '../skillcat.js';
+import { budgetOf } from '../skillcat.js';
+import { PACKS, castCatalog } from '../skillpacks/index.js';
+import { addCast } from '../skills.js';
+import { addSfx, SFX_NAMES } from '../audio.js';
+import { tierK, manaFor, JOB_MUL } from '../online/jobt1data.js';
+import { SKILLS_V4, BY_ID } from './index.js';
+import { FIXED_CD, PURE_MOBILITY, MOBILITY_CD } from './decisions.js';
+import { AUTHORED } from './skills/index.js';
+import { loadSheet, drawIcon } from './icons.js';
+import { SHEET } from './atlasmeta.js';
+
+const SRC = { he: 'נלמד אצל מאמן המקצוע', en: "Taught by the job's trainer", es: 'Lo enseña el instructor de la clase' };
+export const fixedCd = (id) => FIXED_CD[id] ?? (PURE_MOBILITY.includes(id) ? MOBILITY_CD : null);
+
+// the entry as the combat core reads it (skillcat.js's fields) at level L of job `job`
+export function entryOf(id, L = 1, job = null) {
+  const r = BY_ID.get(id), a = AUTHORED[id]; if (!r || !a) return null;
+  const tier = Math.max(1, r.tier), d = a.e, j = r.job || job;
+  const e = { ...d, id, lvl: r.lvl, name: r.name, desc: d.desc, budget: d.budget ?? +budgetOf(d).toFixed(3), slot: r.cat === 'ULTIMATE' ? 'ult' : 'job', seg: 0,
+    k: tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1), ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id };
+  e.mana = r.cat === 'ULTIMATE' ? 250 : manaFor(d.cost || 0, Math.max(L, r.lvl), tier);
+  e.cdS = fixedCd(id) ?? (d.cd || .01);
+  if (r.cat === 'ULTIMATE') e.ult = tier;
+  return e;
+}
+
+let done = null;
+export function installRegistry(g) {
+  if (done) return done;
+  // ---- the icons of all 193, from the decoded sheet (a canvas; weapons.js encodes it once, off the main thread)
+  const iconCanvas = (id) => { const c = document.createElement('canvas'); c.width = c.height = SHEET.cell; drawIcon(c.getContext('2d'), id, 0, 0, SHEET.cell); return c; };
+  for (const r of SKILLS_V4) EXTRA_ICONS[r.id] = () => iconCanvas(r.id);
+  // ---- the authored skills
+  for (const id of Object.keys(AUTHORED)) {
+    const r = BY_ID.get(id), a = AUTHORED[id]; if (!r || !a.run) continue;
+    const e = entryOf(id, g.hero?.level || 1, g.jobs?.active || null), s = toSkill(e);
+    Object.assign(s, { anim: a.e.anim || s.anim, source: SRC, unlock: r.lvl, tags: a.e.tags || [], v4: r });
+    if (r.cat === 'ULTIMATE') { s.ult = true; s.ultTier = r.tier; }
+    if (a.e.heal) s.heal = true; // (skillrules.js: a heal with no damage keeps its cooldown, a blessing's rule)
+    if (r.cat === 'MOBILITY') s.mobility = true;
+    const cd = fixedCd(id);
+    if (cd != null) Object.defineProperty(s, 'cd', { get: () => cd, set() { /* fixed by decisions.js */ }, enumerable: true, configurable: true });
+    else s.cd = a.e.cd || 0;
+    SKILLS[id] = s; // (weapons.js's table applies skillrules.js: mana x.5, an attack's cooldown 0 and damage x.8, a blessing's cd x.8)
+    PACKS[id] = { run: a.run };
+    addCast(id, (gg, p, sk, tgt) => { const c = castCatalog(gg, sk.id, tgt, !sk.onMove); if (!sk.onMove) p.castSerial = c.serial; return null; });
+    for (const [n, def] of Object.entries(a.sfx || {})) { addSfx(n, def); if (!SFX_NAMES.includes(n)) SFX_NAMES.push(n); }
+  }
+  // ---- the numbers by her level and job, as she plays (a cheap key: only a change recomputes)
+  let key = '';
+  const refresh = (force = false) => {
+    const H = g.hero; if (!H) return;
+    const L0 = H.level || 1, job = g.jobs?.active || null, k2 = L0 + '|' + job;
+    if (k2 === key && !force) return; key = k2;
+    for (const id of Object.keys(AUTHORED)) {
+      const s = SKILLS[id]; if (!s?.v4) continue;
+      const e = entryOf(id, L0, job), c = s.cat;
+      c.k = e.k; c.mana = e.mana; s.mana = e.mana; s.tier = e.k; s.power = +((c.hits?.[0]?.beu || 0) * e.k).toFixed(3);
+    }
+  };
+  refresh(true);
+  done = { refresh, authored: Object.keys(AUTHORED), ready: loadSheet() };
+  return done;
+}
