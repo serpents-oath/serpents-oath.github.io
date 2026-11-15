@@ -322,6 +322,36 @@ try {
     ok(`1a${off ? ' (off)' : ''}: no page errors`, errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
+  // ---- increment 3, 1c (rigbatch.js CLOTH, KIDS, DATAT): a player's merged full rig drew 35-70 calls: cloth, parts with
+  // children and gear's DataTextures are merged now: far fewer draws, the same frame (merged both ways in one task, no step
+  // of the game between: the frame as the rig batch merges every rig, edge pixels only), and back again the same pixels
+  if (PART === 'all' || PART === 'crowd' || PART === 'kids') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 20, w: 480, h: 270, q: '&gfx=high&fullres&god=1&place=athenai&hour=16', label: 'kids' });
+    const r = await page.evaluate(async () => {
+      const g = __g, RB = await import('/js/rigbatch.js'), C = await import('/tools/crowd-probe.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await C.crowd(g, 8, { radius: 7, moving: true, gear: true }); await fr(300);
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now;
+      const rootOf = (o) => { for (let a = o; a; a = a.parent) if (a.userData.rb && typeof a.userData.rb === 'object') return a; return null; };
+      const read = () => {
+        let n = 0; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cam, sc, geo, mat, obj) { const rt = rootOf(obj); if (rt && rt !== g.player.rig.root) n++; return rbd.apply(this, arguments); };
+        performance.now = () => 123456.5; Date.now = () => 1.7e12;
+        try { ren.shadowMap.needsUpdate = true; R.render(g.scene); ren.shadowMap.needsUpdate = true; R.render(g.scene); } finally { performance.now = pn; Date.now = dn; ren.renderBufferDirect = rbd; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, n: n / 2 };
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      const full = []; g.scene.traverse((o) => { const b = o.userData.rb; if (b && typeof b === 'object' && b.ready && o !== g.player.rig.root && o.visible) full.push(b); });
+      const set = (on) => { RB.CLOTH.on = RB.KIDS.on = RB.DATAT.on = on; RB.setRigAtlas(true); };
+      const A = read(); set(false); const B = read(); set(true); const A2 = read();
+      return { rigs: full.length, on: A.n, off: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4 };
+    });
+    ok('1c: full player rigs in view', r.rigs >= 3, r);
+    ok('1c: their draws (view + shadow) far fewer merged this way than before (at most 60%)', r.on <= r.off * .6, r);
+    ok('1c: the same frame to the rig batch\'s standard (edge pixels, < 0.05%)', r.diff < r.px * .0005, r);
+    ok('1c: merged back the same way: the same pixels exactly', r.back === 0, r);
+    ok('1c: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
 } finally {
   await browser.close(); srv.close();
   const { pass, fail } = tally(); console.log(`\nperf166: ${pass} passed, ${fail} failed`); process.exitCode = fail ? 1 : 0;

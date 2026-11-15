@@ -142,15 +142,23 @@ export const setLazyWorld = (on) => { LAZY.on = !!on; for (const b of batches) b
 // a part that can be merged at all (its kind, not its state)
 function mergeable(o) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.outline || o.userData.rbProxy) return false;
-  if (o.userData.fx || o.userData.cloth || o.userData.dynamic || o.userData.noBatch || o.onBeforeRender !== OBJ_ORB || o.customDepthMaterial) return false;
+  if (o.userData.fx || (o.userData.cloth && !CLOTH.on) || o.userData.dynamic || o.userData.noBatch || o.onBeforeRender !== OBJ_ORB || o.customDepthMaterial) return false;
   const g = o.geometry;
   if (!g?.attributes?.position || g.morphAttributes?.position || g.attributes.tangent || g.drawRange.count !== Infinity || g.drawRange.start) return false;
   const ms = Array.isArray(o.material) ? o.material : [o.material];
   for (const m of ms) if (!m || m.transparent || m.isShaderMaterial || m.onBeforeRender !== MAT_ORB || m.wireframe) return false;
   if (Array.isArray(o.material) && !g.groups.length) return false;
-  for (const c of o.children) if (!(c.userData.outline && c.isMesh && c.material === outlineMat && c.geometry === g && !c.children.length)) return false;
+  for (const c of o.children) if (c.userData.outline ? !(c.isMesh && c.material === outlineMat && c.geometry === g && !c.children.length) : !KIDS.on) return false;
   return true;
 }
+// perfmd166 1c (Roy 14.11, many players in one place: a player's merged full rig still drew 35-70 calls): two kinds of part
+// were never merged. Cloth (models.js robes and their hems: userData.cloth), as its vertices move; they are merged now and
+// patched in place when they move (RigBatch.patch). And a part with parts of its own hung on it (a mesh with children:
+// ~12 a player, each a draw and its outline another), as hiding it for the draw hid its children too; it is merged now and
+// hidden for the draw by its layers (it and its outline only: three still walks into its children), see show().
+// ?rbcloth=0 / ?rbkids=0 (or ?opt166=0): as before
+export const CLOTH = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbcloth=0\b/.test(location.search)) };
+export const KIDS = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbkids=0\b/.test(location.search)) };
 const hasHull = (o) => o.children.some((c) => c.userData.outline);
 // plain coloured materials (no texture, no vertex colours) that differ only in their colour merge into one, the colour
 // moving into the vertices: a shared copy with vertex colours and a white base stands in for all of them
@@ -199,7 +207,34 @@ let atlasOn = !ATLAS_OFF;
 const ATLAS_MAX = 2048; // a rig whose textures need more stays as it was (one draw per texture)
 const drawable = (im) => !!im && im.width > 0 && im.height > 0 && ((typeof HTMLCanvasElement !== 'undefined' && im instanceof HTMLCanvasElement) || (typeof HTMLImageElement !== 'undefined' && im instanceof HTMLImageElement && im.complete) || (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) || (typeof OffscreenCanvas !== 'undefined' && im instanceof OffscreenCanvas));
 const lastMip = (t) => (t.minFilter === THREE.NearestFilter ? 0 : t.mipmaps.length - 1);
+// perfmd166 1c (Roy 14.11, many players in one place): worn gear's textures are DataTextures (pixels in an array, rows
+// from the bottom: flipY off), which the atlas did not take: each one stayed a draw of its own, 20-40 of a player's ~40
+// merged draws. They go in now, their rows turned over so they sit in the atlas as a canvas texture does, when they are
+// opaque (a canvas keeps colours premultiplied: under a see-through texel they would not come back the same), with their
+// own mips of the same kind or none. ?rbdatatex=0 (or ?opt166=0): as before
+export const DATAT = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbdatatex=0\b/.test(location.search)) };
+let dataOk = true; // (the rig being merged takes DataTextures into its atlas: RigBatch.noData)
+const dataIm = (im) => !!im && !!im.data && (im.data instanceof Uint8Array || im.data instanceof Uint8ClampedArray) && im.width > 0 && im.height > 0 && im.data.length >= im.width * im.height * 4;
+const OPAQ = new WeakMap(); // (image data -> every texel opaque, worked out once per array and version)
+const opaque = (t, im) => { const k = t.source.version, c = OPAQ.get(im.data); if (c && c[0] === k) return c[1]; const d = im.data; let ok = true; for (let i = 3; i < im.width * im.height * 4; i += 4) if (d[i] !== 255) { ok = false; break; } OPAQ.set(im.data, [k, ok]); return ok; };
+function atlasData(t) {
+  if (!DATAT.on || !dataOk || t.flipY || t.premultiplyAlpha || t.magFilter !== THREE.NearestFilter || t.channel !== 0 || t.colorSpace !== THREE.NoColorSpace || t.format !== THREE.RGBAFormat || t.type !== THREE.UnsignedByteType || t.unpackAlignment > 4) return false;
+  if ((t.wrapS !== THREE.RepeatWrapping && t.wrapS !== THREE.ClampToEdgeWrapping) || (t.wrapT !== THREE.RepeatWrapping && t.wrapT !== THREE.ClampToEdgeWrapping)) return false;
+  const im = t.image; if (!dataIm(im) || im.width > 512 || im.height > 512 || !opaque(t, im)) return false;
+  if (t.minFilter === THREE.NearestFilter) return true;
+  const mm = t.mipmaps; if (t.minFilter !== THREE.NearestMipmapNearestFilter || !mm?.length || t.generateMipmaps) return false;
+  for (let L = 0; L < mm.length; L++) { const q = mm[L]; if (!dataIm(q) || q.width !== Math.max(1, im.width >> L) || q.height !== Math.max(1, im.height >> L) || !opaque(t, q)) return false; }
+  return true;
+}
+// (one level of a texture onto the atlas's canvas: an image as it is, a DataTexture's rows turned over)
+function putLevel(cx, im, x, y) {
+  if (!dataIm(im)) { cx.drawImage(im, x, y); return; }
+  const w = im.width, h = im.height, a = new Uint8ClampedArray(w * h * 4), d = im.data;
+  for (let r = 0; r < h; r++) a.set(d.subarray((h - 1 - r) * w * 4, (h - r) * w * 4), r * w * 4);
+  cx.putImageData(new ImageData(a, w, h), x, y);
+}
 function atlasTex(t) {
+  if (t?.isDataTexture && !t.isRenderTargetTexture) return atlasData(t);
   if (!t?.isTexture || t.isRenderTargetTexture || t.isDataTexture || t.isCompressedTexture || t.isVideoTexture || t.isCubeTexture || t.isFramebufferTexture || t.isDepthTexture) return false;
   if (t.magFilter !== THREE.NearestFilter || t.channel !== 0 || !t.flipY || t.premultiplyAlpha || t.colorSpace !== THREE.NoColorSpace || t.format !== THREE.RGBAFormat || t.type !== THREE.UnsignedByteType) return false;
   if ((t.wrapS !== THREE.RepeatWrapping && t.wrapS !== THREE.ClampToEdgeWrapping) || (t.wrapT !== THREE.RepeatWrapping && t.wrapT !== THREE.ClampToEdgeWrapping)) return false;
@@ -437,6 +472,11 @@ class RigBatch {
   // assemble, or when the rig's textures don't fit one atlas, everything merged again the old way (one draw per texture)
   put() {
     if (this.assemble()) { this.syncLazy(); this.patchIndex(); return; }
+    if (DATAT.on && !this.noData) { // (1c: too big with the gear's DataTextures: the atlas without them, as before)
+      this.noData = true; why('atlas too big with data textures'); this.freeAtlas();
+      for (const a of [...this.cache.keys()]) this.dropAnchor(a);
+      this.build0(); if (this.assemble()) { this.syncLazy(); this.patchIndex(); return; }
+    }
     this.noAtlas = true; why('atlas too big'); this.freeAtlas();
     for (const a of [...this.cache.keys()]) this.dropAnchor(a);
     this.build0(); this.assemble(); this.syncLazy(); this.patchIndex();
@@ -492,6 +532,7 @@ class RigBatch {
     return true;
   }
   build0(only) {
+    dataOk = !this.noData;
     const want = new Map(); // anchor -> [source, M][]
     for (const o of this.snaps.keys()) {
       if (o === this.root || this.live.has(o) || !mergeable(o)) continue;
@@ -603,7 +644,7 @@ class RigBatch {
     const c = document.createElement('canvas'); c.width = W; c.height = H; const cx = c.getContext('2d'); cx.imageSmoothingEnabled = false;
     for (const e of items) {
       at.set(e.i, [e.x, e.y, e.w, e.h, e.t.source.version]);
-      for (let L = 0, ox = 0; L <= lastMip(e.t); ox += Math.max(1, e.w >> L), L++) cx.drawImage(L ? e.t.mipmaps[L] : e.t.image, e.x + ox, e.y);
+      for (let L = 0, ox = 0; L <= lastMip(e.t); ox += Math.max(1, e.w >> L), L++) putLevel(cx, L ? e.t.mipmaps[L] : e.t.image, e.x + ox, e.y);
     }
     const tex = new THREE.Texture(c);
     tex.generateMipmaps = false; tex.flipY = false; tex.magFilter = tex.minFilter = THREE.NearestFilter;
@@ -635,7 +676,7 @@ class RigBatch {
   }
   // the atlas and its materials let go (the rig leaves for good)
   freeAtlas() { if (this.atlas) { this.atlas.tex.dispose(); ST.atlases--; } this.atlas = null; for (const m of this.amats.values()) m.dispose(); this.amats.clear(); }
-  dropProxies() { this.P = null; for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.srcA = null; this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
+  dropProxies() { this.P = null; if (this.srcL) for (const o of this.srcL) if (o.userData.rbLh) { o.layers.mask = o.userData.rbLm; o.userData.rbLh = false; } this.srcL = null; for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.srcA = null; this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
   // perf164: the merged parts and their hulls get lazy world matrices (LazyMat), the rest three's own again
   // anim168 (Roy 14.11: 160 FPS; perf164's fight profile: ~6,200 rig nodes' matrices a frame, a hero's 574 worked out 2-3
   // times a frame by the poses' own updates): once the rig is merged, EVERY node under its root gets a lazy world matrix
@@ -772,7 +813,10 @@ class RigBatch {
     for (const m of this.proxies) m.visible = on && !m.userData.rbShadow;
     // (perf164: the merged parts as an array, made again when they change: a Set walked twice a frame per rig left ~50 KB of
     // iterator garbage a frame in a fight)
-    const A = this.srcA || (this.srcA = [...this.sources]); for (let i = 0; i < A.length; i++) A[i].visible = !on;
+    if (!this.srcA) { this.srcA = []; this.srcL = []; for (const o of this.sources) { if (o.children.some((c) => !c.userData.outline)) { this.srcL.push(o); for (const c of o.children) if (c.userData.outline) this.srcL.push(c); } else this.srcA.push(o); } }
+    const A = this.srcA; for (let i = 0; i < A.length; i++) A[i].visible = !on;
+    // (1c: a merged part with children: it and its outline hidden by their layers, the children drawn as they are)
+    const L = this.srcL; for (let i = 0; i < L.length; i++) { const o = L[i]; if (on) { if (!o.userData.rbLh) { o.userData.rbLm = o.layers.mask; o.userData.rbLh = true; o.layers.mask = 0; } } else if (o.userData.rbLh) { o.layers.mask = o.userData.rbLm; o.userData.rbLh = false; } }
   }
 }
 // a part may bend (hands.js, Roy 29.10: "a ball isn't necessary to connect the hand and the wrist"): a geometry attribute
@@ -827,7 +871,7 @@ export function setRigBatch(on) { enabled = !!on; } // (tests: the same frame wi
 // the atlas on or off live (tests: the same frame with and without): every merged rig merged again at once
 export function setRigAtlas(on) {
   atlasOn = !!on && !ATLAS_OFF;
-  for (const b of batches) { if (!b.ready) continue; b.release(); b.noAtlas = false; b.collect(); b.build(); }
+  for (const b of batches) { if (!b.ready) continue; b.release(); b.noAtlas = false; b.noData = false; b.collect(); b.build(); }
 }
 // the depth-only shadow meshes (assemble) are shown for the shadow pass alone: three gathers what the view draws before
 // it draws the shadow map, so a mesh switched on just for the shadow map's own drawing is never in the view
