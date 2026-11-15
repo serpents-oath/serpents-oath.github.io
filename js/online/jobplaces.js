@@ -32,6 +32,7 @@ import { masterWhy } from './masterwhy.js'; // (Roy 08.11: a master with nothing
 import { JOB_IDS } from './balance.js';
 import * as BESTIARY from './bestiary.js';
 import { installMastersArea } from './mastersarea.js';
+import { addHallVendors, isHallVendorRole, VENDOR_TITLE, VENDOR_INTRO, hallPins } from './hallwares.js'; // village175 (Roy 14.11): a clothier and a potion seller in each master's village, every vendor on the map
 
 const TAU = Math.PI * 2;
 const sfx = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };
@@ -125,8 +126,10 @@ export async function installJobPlaces(g, { ui } = {}) {
   T.setBiomeHook(jobBiomeHook(biome), { mod: 'jobbiome', spec: biome });
   // ---- their buildings, people and dummies, built as she comes near (world features)
   for (const h of Object.values(HALLS)) W.addFeature({ id: 'jobhall_' + h.id, x: h.x, z: h.z, r: 260, build: () => buildHall(g, h) });
+  addHallVendors(HALLS); // (village175: the two new vendors of each hall join its people)
   const P = new People(g, ui);
   for (const h of Object.values(HALLS)) for (const [key, [dx, dz]] of Object.entries(h.people)) if (key !== 'chiron') P.add(key, h.x + dx, h.z + dz, h);
+  hallPins(g, P, HALLS);
   // ---- the quests (before g.quests is made) and their hooks into the halls
   const ctx = {
     hall: (job) => { const h = HALLS[HALL_BY_JOB[job]]; return h && { x: h.x, z: h.z, job, known: h.known, name: h.name }; },
@@ -201,6 +204,7 @@ class People {
       const tr = def.role === 'job_trainer', hid = hall.id;
       p.shop = { key, role: def.role, place: 'hall_' + hid, hall: hid, job: hall.job, name: def.n, pos: p.pos, shopTitle: SHOP_TITLE[hid][tr ? 0 : 1], intro: SHOP_INTRO[key], mats: key === 'teucer' ? ['m_feather', 'm_bronze'] : null, anim: p.st };
     }
+    else if (isHallVendorRole(def.role)) p.shop = { key, role: def.role, place: 'hall_' + hall.id, hall: hall.id, job: hall.job, name: def.n, pos: p.pos, shopTitle: VENDOR_TITLE[def.role][hall.id], intro: VENDOR_INTRO[key], anim: p.st }; // village175: the clothier and the potion seller (jobshops.js, hallwares.js)
     this.list.push(p); (g.talkFolk ||= new Set()).add(p); return p; // (hover.js: the mouse over them shows the talk cursor)
   }
   posOf(key) { const p = this.list.find((q) => q.key === key && q.on()); return p ? { x: p.x, z: p.z } : null; }

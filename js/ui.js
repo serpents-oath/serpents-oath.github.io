@@ -1078,6 +1078,7 @@ const MK_ICON = {
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
   hall_warrior: 'axe', hall_archer: 'target', hall_rogue: 'shadow', hall_mage: 'moon', chiron: 'horseshoe', // BETA ONLINE JOBS: the four halls and Chiron (js/online/jobplaces.js)
   pq: 'party', // map148 (Roy 13.11): a party quest's entrance, an icon of its own (online/dungeons/lobby.js)
+  skills: 'book', potions: 'potion', // village175 (Roy 14.11): a master village's skills and potions sellers (js/online/hallwares.js map pins; its weapons and clothes sellers wear the weaponsmith's and the armourer's)
   tutshop: 'qmark', // a tutorial seller V still has to buy from (npc.tutSign, story.js): the errand ends with her, so the gold '?' (Roy 06.11)
 };
 const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
