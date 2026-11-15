@@ -11,6 +11,8 @@
 //   * PHASE 4, his death throes: at 0 HP he does not fall: 20 s in which no blow hurts him, a banner and a dying bar; he is
 //     2x as fast and hits 2x as hard; his death cry takes ~70% of her life in the open and nothing behind a standing stone;
 //     the server's word that he fell waits for the throes; at 20 s he falls and the quest is won.
+//   * pq172b (Roy 15.11): the whole party down during his throes: he still falls at 20 s and gives his kill EXP, but no
+//     PQ prize (dungeon_claim never called), a word in three languages, and the run ends as a failed run ends.
 // The fights are stepped by hand (g.paused, 1/30 s frames): every time here is the game's own.
 //   PORT=9817 node tests/pq172.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT, sleep } from './jobs_testkit.mjs';
@@ -192,6 +194,45 @@ try {
     ok('PHASE 4: the death cry takes about 70% of her life in the open', P4.open.landed > 0 && P4.open.share > .6 && P4.open.share < .8, P4.open);
     ok('PHASE 4: behind a standing stone the death cry takes nothing', P4.hidden.landed > 0 && P4.hidden.lost === 0, P4.hidden);
     ok('PHASE 4: after 20 s he falls and the quest is won', P4.won && P4.fellAt != null && P4.fellAt >= 19.5 && P4.fellAt < 21.5, [P4.won, P4.fellAt]);
+    // ---------------------------------------------------------------- PHASE 4 lost (pq172b, Roy 15.11): the whole party down in his throes
+    // the boss still falls at 20 s and gives its kill EXP; the EXP already earned stays; no PQ prize (dungeon_claim never called); a word
+    // in three languages; the run ends as a failed run ends (out to the lobby)
+    await page.evaluate(async () => { const g = __g; g.paused = false; await g.dungeons.run.leave(); });
+    ok('lost case: out of the won run', await until(page, () => !__g.dungeons.run || __g.dungeons.run.gone || __g.world.realm?.kind !== 'dungeon', null, 120));
+    await page.evaluate(async () => { const L = __g.dungeons.lobbies.list.find((L) => L.d.id === 'rootbound'), C = __g.dungeons.lobbies.circleOf(L); await __g.teleport(C.x, C.z); });
+    await sleep(1200);
+    await page.evaluate(() => __g.dungeons.lobbies.list.find((L) => L.d.id === 'rootbound').it.onUse());
+    await sleep(500); await page.evaluate(() => document.querySelector('#dg-info [data-a=enter]').click());
+    ok('lost case: in the grove again', await until(page, () => __g.world.realm?.kind === 'dungeon' && !__g.cutscene && !!__g.dungeons.run?.pq && !__g.dungeons.run.gone, null, 120));
+    const LO = await page.evaluate(async () => {
+      const g = __g, run = g.dungeons.run, H = g.player, out = {}; run.net.now = () => g.time; g.paused = true;
+      const step = async (secs) => { const n = Math.round(secs * 30); for (let i = 0; i < n; i++) { const dt = 1 / 30; g.time += dt; g.tick = (g.tick || 0) + 1; for (const e of [...g.enemies]) if (!e.dead) e.update(dt); run.update(dt); g.proj.update(dt); g.fx.update(dt); if (i % 6 === 5) await new Promise((r) => setTimeout(r, 0)); } };
+      const ai = run.d.route.findIndex((r) => r.kind === 'arena'); for (let k = 0; k < ai; k++) run.done[k] = true; const A = run.R.props.arena; H.pos.x = A.x; H.pos.z = A.z + A.r * .55;
+      for (let i = 0; i < 120; i++) { const B = run.boss; if (B?.engaged && B.state !== 'spawn' && B.state !== 'trans') break; await step(.5); }
+      const B = run.boss; out.up = !!B?.engaged;
+      const exp = []; const gx = g.giveExp; g.giveExp = (n, p) => { exp.push(n); return gx(n, p); };
+      const calls = []; const sc = run.server.call.bind(run.server); run.server.call = (fn, a) => { calls.push(fn); return sc(fn, a); };
+      window.__banners.length = 0; window.__toasts.length = 0;
+      for (const e of g.enemies) if (!e.dead && e.dgRun === run.id && !e.boss) e.damage(1e9, H.pos, {});
+      B.cancelPart?.(); const t0 = g.time; B.hp = 0; await step(.5); out.on = B.p4T >= 0;
+      run.apply({ state: 'done', boss_hp: 0 }); // (the server's word that he fell)
+      H.dead = true; await step(2); out.lostFlag = !!run.agonyLost;
+      let fellAt = null; for (let i = 0; i < 30 * 30 && !(B.dead || B.dyingT >= 0); i++) await step(1 / 30); fellAt = g.time - t0;
+      await step(1);
+      out.fellAt = +fellAt.toFixed(2); out.won = !!run.won; out.exp = exp; out.claims = calls.filter((c) => c === 'dungeon_claim').length;
+      out.claimed = run.claimed; out.said = window.__banners.concat(window.__toasts).filter((x) => /no prize/.test(x)).length;
+      out.cache = g.interactables.filter((it) => { try { return it.cond?.() && /gifts/i.test(typeof it.label === 'function' ? it.label() : it.label); } catch { return false; } }).length;
+      H.dead = false; g.paused = false; window.__lostCalls = calls;
+      return out;
+    });
+    console.log('      lost:', JSON.stringify(LO));
+    ok('lost case: the throes begin, then the whole party is down: the run is lost for its prize', LO.up && LO.on && LO.lostFlag, LO);
+    ok('lost case: the boss still falls at 20 s', LO.fellAt >= 19.5 && LO.fellAt < 21.5, LO.fellAt);
+    ok('lost case: his kill EXP is given (25% of the quest\'s EXP: 1300)', LO.exp.includes(1300), LO.exp);
+    ok('lost case: no victory, no prize: dungeon_claim never called, the cache never offered', !LO.won && LO.claims === 0 && LO.claimed?.lost && LO.cache === 0, LO);
+    ok('lost case: the party is told (boss fell, no prize)', LO.said > 0, LO.said);
+    ok('lost case: the run ends as a failed run (out to the lobby), still no claim', await until(page, () => __g.world.realm?.kind !== 'dungeon' && !__g.cutscene, null, 60) && await page.evaluate(() => window.__lostCalls.filter((c) => c === 'dungeon_claim').length === 0));
+    ok('he/en/es: the lost word', ['he', 'en', 'es'].every((l) => G.dx.agonyLost?.[l]), G.dx.agonyLost);
     ok('no page errors', errors.length === 0, errors.slice(0, 3));
   } finally { await ctx.close(); }
 } finally { await browser.close(); srv.close(); }
