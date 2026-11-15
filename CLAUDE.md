@@ -57,6 +57,7 @@ More in `ENGINE.md`.
 - Online rules are enforced server-side; the client is never the authority for EXP, items, coins, roles.
 
 ## Release (only when the client asks)
+- Version name (binding, Roy 15.11): `BUILD_VERSION` = `1.` + the date Roy PUBLISHES it, DDMMYY, in Israel time; the tag is `v<BUILD_VERSION>`. Never name a package with a date that is not its publish day. Roy publishes around 17:00 Israel time and plays in the evening. A second package on the same day keeps that day's version (higher `BUILD_ROUND`; Roy replaces the files of that day's release); work finished after that day's upload is named for the next day.
 - Bump `BUILD_ROUND` in `js/update.js` (tag = `v<round>`); bump `launcher/app/package.json` version only if the
   launcher changed.
 - `launcher/build/make-release.sh OUT_DIR` builds content + launcher packages + signed manifest.
