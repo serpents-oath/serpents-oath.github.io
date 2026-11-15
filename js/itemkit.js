@@ -6,7 +6,7 @@
 // (exaggerated so they read from above). They register in weapons.js ITEM_MODELS, ahead of the older ITEM_BUILD.
 import { KIT, EXTRA_ICONS } from './weapons.js'; // (EXTRA_ICONS: dmg155, the drachma's picture on its coin)
 import { GFX } from './render.js';
-import { TIERS as POTION_TIERS, lighter, darker } from './potions.js';
+import { TIERS as POTION_TIERS, LINES as POTION_LINES, lighter, darker } from './potions.js';
 
 const { THREE, box, tcyl, ball, cone, pivot, M, flat, seg, chain: chain0, noOL, plate, cyl0, crystal, torusGeo, cached, HP, PI, ITEM_MODELS, leafAt, inset } = KIT;
 const glow = { basic: true, noShadow: true }, nS = { noShadow: true };
@@ -57,6 +57,8 @@ const potionMp = (color, tier) => (g) => {
   if (tier >= 6) px(C(g, .15, .15, .02, GOLD, 0, .09, 0), 'band');
 };
 for (const T of POTION_TIERS) { I[T.hp.id] = potionHp(T.hp.color, T.tier); I[T.mp.id] = potionMp(T.mp.color, T.tier); }
+// potions178: the new draughts (potions.js LINES): a health one Asclepius' flask, a mana or a combined one Hermes' winged one; the percentage line gilded
+for (const X of POTION_LINES) I[X.id] = (X.kind === 'hp' ? potionHp : potionMp)(X.color, X.line === 'pct' ? 6 : X.tier);
 
 // Roy 29.10: the EXP potion is yellow and shaped like a test tube: a narrow glass vial, round at the bottom, full of yellow
 // light, corked and banded in gold, standing in a small turned-wood foot (a tube cannot stand by itself on the ground)

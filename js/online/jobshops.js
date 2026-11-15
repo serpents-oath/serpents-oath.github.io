@@ -29,6 +29,17 @@ import { SOURCE, PRIESTS } from './skillecon.js';
 import { LESSON_Q_BY, MASTER } from './jobs/lessons_all.js';
 import { isStaff } from './staffrole.js';
 import { registerHallSets, weaponShelf, clothShelf, potionShelf, isHallVendorRole, isHallSetId } from './hallwares.js'; // village175 (Roy 14.11): weapons and clothes 10-40, a clothier and a potion seller
+import { online as client } from './client.js';
+import { serverKnows as potionsKnown, setServerIds as setPotionIds } from '../potions.js';
+
+// potions178 (Roy 15.11): the new draughts (potions.js LINES) are sold online only once the server lists them (migration
+// 20261216100000_potions178.sql: private.ac_items and public.potion_ids()); until it answers with them every shop sells the old
+// twenty as before. Asked when the shops are installed and again (at most once a minute) when a shop opens while unknown.
+let potAsked = -1e9;
+function askPotionIds() {
+  const now = Date.now(); if (potionsKnown() || now - potAsked < 60000) return; potAsked = now;
+  try { Promise.resolve(client.rpc('potion_ids', {})).then((v) => setPotionIds(v), () => {}); } catch { /* no server: the old twenty */ }
+}
 
 const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
 const mat = (id, n) => ({ id, n, name: ITEMS[id]?.name || L(id, id), icon: iconFor(id) });
@@ -48,15 +59,17 @@ export function installJobShops(g) {
   const P = Shops.prototype;
   if (P._jobs) return; P._jobs = true;
   registerHallSets(); // (village175: the rogue's and the mage's clothes under level 40, hallwares.js)
+  askPotionIds(); // (potions178)
   const townLevel0 = P.townLevel, stock0 = P.stock, state0 = P.state;
   P.townLevel = function (npc) { return npc?.hall ? Math.max(1, Math.min(300, this.g.hero?.level || 1)) : townLevel0.call(this, npc); };
   P.stock = function (npc) {
     const H = this.g.hero;
+    if (npc?.role === 'priest' || npc?.role === 'job_potions') askPotionIds(); // (potions178)
     if (npc?.role === 'job_trainer' || npc?.role === 'job_outfitter' || isHallVendorRole(npc?.role)) {
       const out = npc.role === 'job_trainer' ? trainer(this.g, npc) : npc.role === 'job_outfitter' ? outfitter(this, npc) : npc.role === 'job_clothier' ? clothier(this, npc) : potionShelf(H, this.townLevel(npc));
       // shop174 (Roy 14.11: "everything can be bought"): a weapon or a piece of gear above her level is sold too, marked (shops.js
       // markLevelReq); a skill and a draught still wait for their level; a skill she knows is not listed
-      const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (o.kind !== 'skill' && npc.role !== 'job_potions');
+      const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || o.kind !== 'skill'; // (potions178, Roy 15.11: a draught waits for no level either)
       for (const o of out) if (o.can !== false) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o);
       if (npc.role === 'job_potions') this.qtyOffers(out); // (a number of a draught at once, as at a temple: shops.js qtyOffers)
       return decorate(this.g, markLevelReq(H, out).filter((o) => !(o.kind === 'skill' && o.owned)));

@@ -1515,14 +1515,14 @@ const keyPotion = (kind) => { const pin = g.flags?.potPin?.[kind]; if (pin && g.
 function usePotion(kind, pid) {
   const H = g.hero, p = g.player, id = pid || keyPotion(kind) || (kind === 'hp' ? 'potion_hp' : 'potion_mp');
   if (p.drinkT >= 0 || p.busy() || !H.count(id)) { if (!H.count(id)) audio.sfxPlay('ui'); return; }
-  if (kind === 'hp' && H.hp >= H.maxHp) return; if (kind === 'mp' && H.mp >= H.maxMp) return;
+  const r = ITEMS[id].restore, gives = potionHeal(r, 1, 1); // potions178: what this draught restores (health, mana or both: potions.js)
+  if ((!gives.hp || H.hp >= H.maxHp) && (!gives.mp || H.mp >= H.maxMp)) return; // (nothing it restores is missing)
   H.takeItem(id); p.drinkT = 0; p.anim.drinkColor = ITEMS[id].color || (kind === 'hp' ? '#d42a36' : '#2f6dff');
   audio.sfxPlay(audio.has?.('potion') === false ? 'pickup' : 'potion');
-  const r = ITEMS[id].restore;
   setTimeout(() => {
-    const got = potionHeal(r, H.maxHp, H.maxMp); // (max of the percentage and the tier's flat floor, potions.js)
-    if (kind === 'hp') { const v = got.hp; H.hp = Math.min(H.maxHp, H.hp + v); g.floatAt(p.pos, Math.round(v), 'heal', 2.2); }
-    else { H.mp = Math.min(H.maxMp, H.mp + got.mp); }
+    const got = potionHeal(r, H.maxHp, H.maxMp); // (its number, or its percentage of her pool, potions.js)
+    if (got.hp) { const v = got.hp; H.hp = Math.min(H.maxHp, H.hp + v); g.floatAt(p.pos, Math.round(v), 'heal', 2.2); }
+    if (got.mp) { H.mp = Math.min(H.maxMp, H.mp + got.mp); }
     g.fx.spawn(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 14, { colors: kind === 'hp' ? ['#ff6a6a', '#ffd0d0'] : ['#6aa0ff', '#d0e0ff'], speed: 2, gravity: -3, life: .8 });
     // the potion takes hold: a coloured ring at her feet and motes spiralling up her body
     g.skillFx?.ring(p.pos, { r0: .3, r1: 1.8, color: kind === 'hp' ? '#ff6a7a' : '#6aa0ff', life: .6 });

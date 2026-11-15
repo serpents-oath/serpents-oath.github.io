@@ -29,7 +29,8 @@ const FILE = '20261110140000_anticheat.sql', POLICY = '20261110160000_anticheat_
 const MIG = readFileSync(path.join(ROOT, 'server/supabase/migrations', FILE), 'utf8');
 const between = (tag, src = MIG) => src.slice(src.indexOf(`-- ${tag}:begin`), src.indexOf(`-- ${tag}:end`));
 const POTIONS = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261118120000_potions.sql'), 'utf8'); // (the ten tiers of draughts add their rows: Roy 1.11)
-const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
+const POTIONS178 = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261216100000_potions178.sql'), 'utf8'); // (potions178, Roy 15.11: the 23 new draughts)
+const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions178', POTIONS178).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
 
 // ------------------------------------------------------------------------------------------------ sql
 if (want('sql')) {

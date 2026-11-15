@@ -1,7 +1,7 @@
 // shop174 (Roy 14.11): Power stands out in the stats window; an item's level a little bolder; everything is bought whatever her
 // level (weapons, gear: wearing still waits, the row says "Requires level N" in he/en/es); a skill bought leaves the shop's list.
 //   campaign (en)  the armourer, the weaponsmith and the priest of Elaia at level 1: pieces above her level are sold and marked,
-//                  one bought is hers but not worn (canWear / canWield refuse); the draughts' tiers keep their level; a skill
+//                  one bought is hers but not worn (canWear / canWield refuse); the draughts wait for no level (potions178); a skill
 //                  bought is gone from the priest's list, one above her level still waits
 //   online (he)    the warrior's hall: Enyo sells a job-1 skill, and it is gone from her list; the outfitter sells pieces above
 //                  her level, marked; the stats window's Power line is ember-coloured (computed style); the pictures
@@ -32,7 +32,7 @@ try {
       window._shop = { arm, ws, pr };
       const gear = g.shops.stock(arm).filter((o) => o.kind === 'gear' && o.min > H.level);
       const weap = g.shops.stock(ws).filter((o) => o.kind === 'weapon' && o.min > H.level);
-      const pots = g.shops.stock(pr).filter((o) => o.gate && o.min > H.level);
+      const pots = g.shops.stock(pr).filter((o) => o.kind === 'item' && /^potion_/.test(o.id)); // (potions178, Roy 15.11: every draught is sold at any level)
       const o = gear.find((x) => !x.owned), d0 = H.count('drachma'), res = o ? !!g.shops.buy(arm, o.key) : false, slot = o && o.slot, paid = d0 - H.count('drachma');
       const w = weap.find((x) => !x.owned), d1 = H.count('drachma'), wres = w ? !!g.shops.buy(ws, w.key) : false;
       return {
@@ -45,7 +45,7 @@ try {
     ok('campaign: their line says "Requires level N" in he / en / es', r.gear.every((x) => x.note?.en === `Requires level ${x.min}` && x.note?.he === `דורש רמה ${x.min}` && x.note?.es === `Requiere nivel ${x.min}`), r.gear[0]?.note);
     ok('campaign: a piece above her level is bought: paid, hers, not worn, and wearing it is refused (needLevel)', r.bought && r.bought.res && r.bought.paid === r.bought.price && r.bought.owned && !r.bought.worn && !r.bought.canWear && r.bought.wear === null && r.bought.why === 'needLevel', r.bought);
     ok('campaign: the weaponsmith sells a weapon above her level too (marked), not put in her hand, canWield false', r.weap.length > 0 && r.weap.every((x) => x.can && /^Requires level/.test(x.note)) && r.wbought?.res && r.wbought.owned && !r.wbought.inHand && !r.wbought.canWield, { weap: r.weap.slice(0, 2), w: r.wbought });
-    ok('campaign: the draughts\' higher tiers still wait for their level (unchanged)', r.pots.length > 0 && r.pots.every((x) => !x.can), r.pots.slice(0, 3));
+    ok('campaign: the draughts wait for no level (potions178, Roy 15.11: was "the higher tiers wait")', r.pots.length > 0 && r.pots.every((x) => x.can), r.pots.slice(0, 3));
     const s = await page.evaluate(() => {
       const g = __g, H = g.hero, pr = _shop.pr;
       H.skills = ['charge']; H.level = 1; // (the dev start knows every skill: a hero who knows one, so the priest has some to teach)
