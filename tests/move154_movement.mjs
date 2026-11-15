@@ -13,6 +13,7 @@
 //   run     (14.11 "it should not stop near monsters, only if it really entered combat: as long as it was not hit, or the
 //           player decided to attack, it can run") a monster hunting her (and an idle one) beside her while she runs: the
 //           run goes on to its top; a blow that lands on her ends it; so does her own attack
+//   (run173, Roy 14.11: the numbers are now wait 3 s, ramp 3.6 s, top 9.409 m/s; WASD in her aim's frame is off here, g.aimRel)
 //   PORT=9861 PW_CORE=/opt/node22/lib/node_modules/playwright/index.mjs node tests/move154_movement.mjs   (serves this folder itself)
 import { ok, tally, serve, browserUp, openGame, quiet, ROOT, sleep } from './jobs_testkit.mjs';
 import { BASE_SPEED, AUTO_RUN, FAST_RUN, fastRun, SPRINT_CAMPAIGN } from '../js/runblend.js';
@@ -25,7 +26,7 @@ const snap = async (page, name) => { if (SHOT) try { await page.screenshot({ pat
 try {
   const { page, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 12, q: '&dx=45&dz=10', label: 'campaign' });
   await quiet(page);
-  await page.evaluate(() => { const g = __g; g.player.st = g.player.stMax = 1e6; g.godmode = true; });
+  await page.evaluate(() => { const g = __g; g.player.st = g.player.stMax = 1e6; g.godmode = true; g.aimRel.on = false; }); // (run173: the keys in her aim's frame are tests/run173.mjs; here W / S walk the screen's way, as these checks were written)
   // game-clock waits (a slow machine draws few frames a second)
   const wait = (s) => page.evaluate((s) => new Promise((r) => { const g = __g, t0 = g.time; const f = () => (g.time - t0 >= s ? r() : setTimeout(f, 20)); f(); }), s);
   // record her track while `s` game seconds pass: [t, x, z, autoK, runT, trail, facing, jumped]. With `loop` (the open line's start,
@@ -76,7 +77,7 @@ try {
 
   // ---------------------------------------------------------------- speed
   const consts = await page.evaluate(async () => { const R = await import('/js/runblend.js'); return { base: R.BASE_SPEED, top: R.BASE_SPEED * R.AUTO_RUN.max, wait: R.AUTO_RUN.wait, ramp: R.AUTO_RUN.ramp, sprint: R.BASE_SPEED * R.SPRINT_CAMPAIGN }; });
-  ok('constants: walk 6.534 x .95, top 13.068 x .8, wait / ramp 4.5 s, sprint 8.91', near(consts.base, 6.2073, 1e-6) && near(consts.top, 10.4544, 1e-6) && consts.wait === 4.5 && consts.ramp === 4.5 && near(consts.sprint, 8.91, 1e-6), consts);
+  ok('constants: walk 6.534 x .95, top 13.068 x .8 x .9 (run173), wait 3 / ramp 3.6 s (run173), sprint 8.91', near(consts.base, 6.2073, 1e-6) && near(consts.top, 9.40896, 1e-6) && consts.wait === 3 && near(consts.ramp, 3.6, 1e-9) && near(consts.sprint, 8.91, 1e-6), consts);
   // the 11 s run, on a line where nothing stops her (a stretch of .5 s under 1 m/s: something in the way; the next line)
   let spot = null, T = null, walk = 0, top = 0;
   for (let i = 0; i < 4 && !(walk > 5 && top > 5); i++) {
@@ -89,9 +90,9 @@ try {
   ok('open level ground found for the speed runs', !!spot, spot);
   const rampStart = T.find((q) => q[3] > 1.001), rampTop = T.find((q) => q[3] >= AUTO_RUN.max - 1e-3), trailOn = T.find((q) => q[5]);
   ok(`walk measured over 3 s: ${walk.toFixed(3)} m/s (6.207)`, near(walk, 6.2073, .2), walk);
-  ok(`top auto-run measured over 1.5 s: ${top.toFixed(3)} m/s (10.454)`, near(top, 10.4544, .3), top);
-  ok(`the ramp starts after ${rampStart?.[4].toFixed(2)} s of running (4.5)`, rampStart && near(rampStart[4], 4.5, .15), rampStart?.[4]);
-  ok(`the ramp is at its top after ${rampTop?.[4].toFixed(2)} s (9.0)`, rampTop && near(rampTop[4], 9, .15), rampTop?.[4]);
+  ok(`top auto-run measured over 1.5 s: ${top.toFixed(3)} m/s (9.409, run173)`, near(top, 9.40896, .3), top);
+  ok(`the ramp starts after ${rampStart?.[4].toFixed(2)} s of running (3, run173)`, rampStart && near(rampStart[4], 3, .15), rampStart?.[4]);
+  ok(`the ramp is at its top after ${rampTop?.[4].toFixed(2)} s (6.6, run173)`, rampTop && near(rampTop[4], 6.6, .25), rampTop?.[4]);
   const trailK = 1 + (AUTO_RUN.max - 1) * .815;
   ok(`the weapon trails from autoK ${trailOn?.[3].toFixed(3)} (81.5% of the ramp: ${trailK.toFixed(3)})`, trailOn && trailOn[3] >= trailK - .02 && trailOn[3] < trailK + .06, trailOn?.[3]);
   // another player at that speed (avatars.js: v / (BASE_SPEED x trailRef)) reads as the same fast run; a walk does not
@@ -191,7 +192,7 @@ try {
   await wait(5.5);
   ok('a monster hunting beside her puts her in a fight (g.inCombat, which cut the run before) but not engaged', mid.combat && !mid.engaged, { runNear, mid });
   const top1 = speedOver(R1, 9.3, 10);
-  ok(`with it beside her the run goes on to its top (autoK ${mid.autoK.toFixed(3)}, ${top1.toFixed(2)} m/s)`, mid.autoK >= AUTO_RUN.max - 1e-3 && near(top1, 10.4544, .4), { autoK: mid.autoK, top1 });
+  ok(`with it beside her the run goes on to its top (autoK ${mid.autoK.toFixed(3)}, ${top1.toFixed(2)} m/s)`, mid.autoK >= AUTO_RUN.max - 1e-3 && near(top1, 9.40896, .4), { autoK: mid.autoK, top1 });
   ok('a blow that lands on her ends the run', after.engaged && after.autoK < 1.001 && after.runT === 0, after);
   // her own attack ends it too (no monster near: the blow itself cuts the run)
   const spot4 = await walkLine(40);
@@ -203,7 +204,7 @@ try {
   await wait(.3);
   const atkCut = await page.evaluate(() => ({ autoK: __g.player.autoK, runT: __g.player.runT }));
   await page.keyboard.up('w');
-  ok(`her own attack ends the run (autoK ${before.toFixed(3)} -> ${atkCut.autoK.toFixed(3)})`, before > 1.5 && atkCut.autoK < 1.001, { before, atkCut, n: R3.length });
+  ok(`her own attack ends the run (autoK ${before.toFixed(3)} -> ${atkCut.autoK.toFixed(3)})`, before > 1.4 && atkCut.autoK < 1.001, { before, atkCut, n: R3.length });
   ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 } finally { await browser.close(); srv.close(); }
 const { pass, fail } = tally(); console.log(`MOVE154: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
