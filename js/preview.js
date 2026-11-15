@@ -41,6 +41,9 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
   const FIT = { box: null, pts: [], body: [], samples: [], t: 0, d: 0, sx: 0, sy: 0, snap: true, tC: null, tBody: [], tPts: [] };
   const M = { top: .92, bot: .86, side: .92 }; // the share of the canvas she may fill (the bottom keeps room for the hint line)
   const EXTRA = 1.3;
+  // pose170c (Roy 15.11: the spear's point up): a spear, staff or polearm stands upright beside her, its head well above her
+  // own; the frame may widen further for it, so the head is not cut off at the top of the window
+  const EXTRA_SHAFT = 1.6, SHAFTED = new Set(['spear', 'polearm', 'staff']);
   const TURN = { on: !/[?&]pvturn=0\b/.test(location.search), n: 36 }; // (pose170: the frame the same from every side, turnSets)
   const tmpM = new THREE.Matrix4(), invM = new THREE.Matrix4(), V3 = new THREE.Vector3();
   // what is not her body: wings (the back socket), the weapons in or on her, the shield on her arm or back
@@ -132,7 +135,7 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     }
     // her gear may widen the frame, up to EXTRA x her body's own fit (then the edge cuts it)
     const dAll = solve(ALL, cx, cy);
-    d = Math.max(d, Math.min(dAll, d * EXTRA));
+    d = Math.max(d, Math.min(dAll, d * (SHAFTED.has(r.weaponR?.userData?.style) ? EXTRA_SHAFT : EXTRA)));
     // smoothed (a turn or a new piece eases the frame rather than jumping it); the first frame and a refit snap
     const k = FIT.snap ? 1 : Math.min(1, dt * 6);
     FIT.d += (d - FIT.d) * k; FIT.sx += (cx - FIT.sx) * k; FIT.sy += (cy - FIT.sy) * k; FIT.snap = false;

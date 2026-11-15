@@ -3306,7 +3306,18 @@ function keepPose(r) {
 // the front of the body, forward and up at about 33 degrees (CARRY_LOW), standing and walking, in a fight too (between
 // blows; a blow, a block or a skill still takes the fighting poses); the edge turned down and forward (axeRoll)
 const CARRY_LOW = -.66, CARRY_IN = -.5;
+// pose170c (Roy 15.11: "in the inventory preview, holding a weapon of this kind [the trident], the stabbing part should be
+// UP, not down ... go and see how weapons are held"): a spear at rest stands upright, point up, its butt on the ground
+// beside her foot, her hand round the shaft at about chest height (the pike's "order", the hoplite's spear stood on its
+// butt-spike). The one-handed spear (style 'spear': the trident) hung point-down by her side like a sword (round 33's
+// rule for one-handed weapons); it is now carried as the staff is carried, upright beside her, and standing still she
+// holds it where its butt just meets the ground (SHAFT.gap above her soles; the hand slides along the shaft, the shaft
+// stays where it is in the world). Swords, axes and the pair keep their point-down carry (the drill's sword at ease rests
+// its point on the ground). ?shaftup=0: as before.
+export const SHAFT = { on: !/[?&]shaftup=0\b/.test(typeof location < "u" ? location.search : ""), gap: .03, walkGap: .1, lean: .06, x: .34, z: .13, out: .1 };
+const _shV = new THREE.Vector3();
 function carryV(r7, dt2, st6, style, bare2) {
+  if (r7._gzW) { r7._gzW.position.z = r7._gz0; r7._gzW = null; } // (pose170c: the hand's place on the shaft, put back each frame)
   let W14 = r7.weaponR, armed2 = !!W14 && !bare2 && W14.visible !== false, low3 = style === "blade" && !r7.weaponL, want2 = !!((st6.calm || low3) && armed2 && !busyV(r7, st6));
   r7._cw = on(st6.roll) ? 0 : clamp((r7._cw || 0) + (want2 ? dt2 * 3.5 : -dt2 * 5), 0, 1);
   let w2 = r7._cw * r7._cw * (3 - 2 * r7._cw);
@@ -3323,6 +3334,7 @@ function carryV(r7, dt2, st6, style, bare2) {
     armIK(r7, "R", h3, w2, ARM_FWD.on && style === "twohand" ? ARM_FWD.poleR : void 0), aimHand(r7, "R", d2, w2, foreUp(r7, "R", d2));
     let g6 = style === "twohand" ? r7.grip2 ?? -0.2 : spearish && fly < 0.5 ? 0.42 : 0.38;
     handToTorso(r7, "R", _gp.set(0, 0, g6), _hL), armIK(r7, "L", _hL, w2, ARM_FWD.on ? ARM_FWD.pole : void 0), aimHand(r7, "L", d2, w2, foreUp(r7, "L", d2));
+    if (SHAFT.on && style === "polearm" && fly < .01 && calmStill(r7, st6) && W14.userData.butt !== undefined) shaftToGround(r7, W14, SHAFT.gap, w2); // (pose170c: standing, its butt on the ground, both hands where they were on the shaft)
     return;
   }
   if (low3) {
@@ -3330,9 +3342,13 @@ function carryV(r7, dt2, st6, style, bare2) {
     armIK(r7, "R", h3, w2), aimHand(r7, "R", d2, w2, foreUp(r7, "R", d2));
     return;
   }
-  if (style === "staff" && !dual) {
-    let b = mv2 * Math.sin(ph2) * 0.03, w = _hR.set(0.27 - 0.02 * fly, 0.14 + mv2 * Math.abs(Math.cos(ph2)) * 0.012, 0.27 + b), x = clearDir(r7, st6, w, CARRY_UP + 0.12 + (flyA - CARRY_UP - 0.12) * fly, Math.max(0.3, W14.userData.tip || 1), 0.04, _kcd);
-    armIK(r7, "R", w, w2), aimHand(r7, "R", x, w2, foreUp(r7, "R", x)), ARM_FWD.on && (r7.armL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-mv2 * Math.sin(ph2) * 0.3, 0, -0.09)), w2), r7.elbowL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-0.12, 0, 0)), w2), r7.handL.quaternion.slerp(_bdQ.identity(), w2));
+  const upSpear = SHAFT.on && style === "spear" && !dual && !(st6.moving && st6.run);
+  if (style === "staff" && !dual || upSpear) {
+    // (the spear: beside her, not in front, its head leaning a little out from her face; the staff as before)
+    let b = mv2 * Math.sin(ph2) * 0.03, w = _hR.set((upSpear ? SHAFT.x : 0.27) - 0.02 * fly, 0.14 + mv2 * Math.abs(Math.cos(ph2)) * 0.012, (upSpear ? SHAFT.z : 0.27) + b), up = upSpear ? CARRY_UP + SHAFT.lean : CARRY_UP + 0.12, x = clearDir(r7, st6, w, up + (flyA - up) * fly, Math.max(0.3, W14.userData.tip || 1), upSpear ? SHAFT.out : 0.04, _kcd);
+    armIK(r7, "R", w, w2), aimHand(r7, "R", x, w2, foreUp(r7, "R", x));
+    if (ARM_FWD.on && !(upSpear && r7.shield?.visible)) r7.armL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-mv2 * Math.sin(ph2) * 0.3, 0, -0.09)), w2), r7.elbowL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-0.12, 0, 0)), w2), r7.handL.quaternion.slerp(_bdQ.identity(), w2); // (a hoplite's shield stays on its arm)
+    if (SHAFT.on && fly < .01 && W14.userData.butt !== undefined && (upSpear || calmStill(r7, st6))) shaftToGround(r7, W14, mv2 ? SHAFT.walkGap : SHAFT.gap, w2); // (a staff too, standing: planted)
     return;
   }
   if (r7._bowL && W14.parent === r7.handL) {
@@ -3356,6 +3372,18 @@ function carryV(r7, dt2, st6, style, bare2) {
   }
 }
 const _wq0 = new THREE.Quaternion(), _wqA = new THREE.Quaternion(), _wqB = new THREE.Quaternion(), _wqE = new THREE.Euler();
+// pose170c: the hand slides along the shaft (W.position.z: the weapon in the hand) until the butt stands `gap` above her soles
+// (her root: the floor she stands on), the hand kept where the arm put it; never past the shaft's ends. Put back at the next frame's carryV (r._gzW / r._gz0)
+function shaftToGround(r, W, gap, w) {
+  const U = W.userData; W.updateWorldMatrix(true, false);
+  const e = W.matrixWorld.elements, wy = e[13], sW = _shV.set(e[8], e[9], e[10]).length(), dy = e[9] / (sW || 1);
+  if (dy < .5) return; // (only a shaft standing up)
+  const z0 = W.position.z, floor = r.root.matrixWorld.elements[13];
+  const want = z0 + (floor + gap - wy) / (sW * dy) - U.butt; // the weapon's z in the hand that puts its butt there
+  const lo = -((U.tip || 1) - .35), hi = -(U.butt + .1); // (the hand stays on the shaft, below the head)
+  r._gzW = W; r._gz0 = z0;
+  W.position.z = z0 + (clamp(want, lo, hi) - z0) * w;
+}
 // in a fight, standing ready (not striking): the weapon a little off upright, toward her weapon side, with a slow sway
 const _ksq = new THREE.Quaternion(), _ksq2 = new THREE.Quaternion(), _ksz = new THREE.Vector3(0, 0, 1), _ksp = new THREE.Vector3(), _ksl = new THREE.Vector3();
 function strainV(r7, dt2, st6, style, bare2) {
