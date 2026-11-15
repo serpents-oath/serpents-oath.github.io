@@ -104,6 +104,9 @@ export function stepRope(R, dt, st = {}) {
 // the usual solid bodies, as collide() helpers: a sphere (a skull) and an elliptic section in a body's frame (a back with a
 // skirt below it). Each pushes p out to the surface and returns the outward normal, or null.
 const _hitN = new THREE.Vector3(), _pl = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _fp = new THREE.Vector3(), _fs = new THREE.Vector3();
+// anim168: a body's frame for hitSection, from its matrixWorld as it stands (the caller has it up to date)
+export function ropeFrame(o, F = { mw: null, inv: new THREE.Matrix4(), q: new THREE.Quaternion() }) { F.mw = o.matrixWorld; F.inv.copy(o.matrixWorld).invert(); o.matrixWorld.decompose(_fp, F.q, _fs); return F; }
 export function hitSphere(p, c, rad) {
   _V.subVectors(p, c); const d = _V.length();
   if (d >= rad) return null;
@@ -111,14 +114,17 @@ export function hitSphere(p, c, rad) {
 }
 // body: an Object3D; sec(y) -> [ax, az] the section's half widths at body-space height y (0 = none); rr / rs: the point's
 // radius in body units
-export function hitSection(p, body, y0, y1, sec, rrb) {
-  const pl = body.worldToLocal(_pl.copy(p));
+// F (anim168, optional): the body's frame as the caller worked it out once for the frame, { mw: its matrixWorld (current),
+// inv: that inverted, q: its world quaternion }: the same numbers worldToLocal / localToWorld / getWorldQuaternion give,
+// without walking up its ancestors (and inverting) at every point of every substep
+export function hitSection(p, body, y0, y1, sec, rrb, F = null) {
+  const pl = F ? _pl.copy(p).applyMatrix4(F.inv) : body.worldToLocal(_pl.copy(p));
   if (pl.y <= y0 || pl.y >= y1) return null;
   const s = sec(pl.y); if (!s) return null;
   const ax = s[0] + rrb, az = s[1] + rrb, e = (pl.x / ax) ** 2 + (pl.z / az) ** 2;
   if (e >= 1) return null;
-  const k = 1 / Math.sqrt(e || 1e-6); pl.x *= k; pl.z *= k; p.copy(body.localToWorld(pl));
-  return _hitN.set(pl.x / (ax * ax), 0, pl.z / (az * az)).normalize().applyQuaternion(body.getWorldQuaternion(_q));
+  const k = 1 / Math.sqrt(e || 1e-6); pl.x *= k; pl.z *= k; p.copy(F ? pl.applyMatrix4(F.mw) : body.localToWorld(pl));
+  return _hitN.set(pl.x / (ax * ax), 0, pl.z / (az * az)).normalize().applyQuaternion(F ? F.q : body.getWorldQuaternion(_q));
 }
 
 // a box in some body's own space (lo, hi its corners; the point q and its radius r in the same units), rounded by r: a

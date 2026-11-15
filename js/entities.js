@@ -64,6 +64,11 @@ const FLASH_PEAK = .12, FLASH_DUR = .2;
 // faster or slower than the base (Player.speedUp): the gear's move bonus and a blessing's (hero.stats.speed, a future online
 // speed stat too), a slow, deep water, and online the dev multiplier ?spd=1.4 (a test hook; the campaign ignores it).
 export { BASE_SPEED, FAST_RUN }; // (runblend.js: +10% since 09.11, was +30%)
+// run173 (Roy 14.11: "AWSD is the way her legs go rather than a screen direction"; main.js aimRelMove): Mouse and keyboard, she faces
+// her aim while the keys walk her in its frame. Forward (within 50 degrees of the aim: W, W+A, W+D) builds the auto-run as before;
+// a strafe or a backpedal is a walk and ends the streak. A backpedal is slower (x .7 straight back, eased in from the side), the
+// way the action RPGs and MMOs that steer with the mouse do it (WoW's backpedal 4.5 of 7 yd/s, ~.64; a strafe at full pace).
+export const AIM_REL = { runCos: Math.cos(50 * Math.PI / 180), back: .7 };
 export const AIM_LINGER = .6; // s: after a blow begun on the move she keeps facing the cursor this long (the chain's gap, comboWin .55)
 const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
 // Roy 09.11 (combat57): ONLINE there is no run on foot (no Shift sprint, no fast-run pose); her base walk is +10% (runblend.js BASE_SPEED). The campaign keeps its sprint (x1.5 of the new base = the old 8.9 m/s).
@@ -218,6 +223,7 @@ export class Player extends Actor {
   constructor(g, x, z, hero) {
     super(g, g.heroRig?.() || makeV(), x, z); // (BETA ONLINE: an online character's own body, js/online/play.js)
     this.hero = hero; this.speed = BASE_SPEED; this.devSpeedMul = DEV_SPD; // (online only: Player.speedK)
+    this.anim.legFree = true; // run173: her legs step the way she really goes, whatever way she faces (models.js gaitPhase; online/avatars.js too)
     this.atk = -1; this.combo = 0; this.comboWin = 0; this.atkCd = 0; this.hitDone = false; this.atkBuf = 0; this.atkQ = 0; this.atkGapT = 0;
     this.roll = -1; this.rollCd = 0; this.rollDir = new THREE.Vector3(); this.inv = 0;
     this.block = false; this.calmT = 99; this.skillT = -1; this.skillId = null; this.drinkT = -1; this.cheerT = -1;
@@ -531,8 +537,9 @@ export class Player extends Actor {
       else if (!(this.charge >= 0 && st6.drawHold)) if (moving) {
         let run = CAN_SPRINT && ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
         run && (this.sprinting = true, g6.inCombat?.() !== false && (this.st -= dt2 * 15, this.stT = 0.6, this.st <= 0 && (this.st = 0, this.tired = true))), sp = !this.block && !this.drag;
-        let n_w = sp ? this.autoRun(dt2, "go") : 1, run_2 = n_w > 1.001, sp_3 = this.speed * this.speedK * (this.block ? 0.45 : this.drag ? 0.55 : Math.max(run ? SPRINT_K : 1, n_w)) * wadeK * this.snareK, prof2 = run || run_2 ? "sprint" : this.block || this.drag ? "combat" : "ground";
-        this.iceStep(dt2, mv2.x * sp_3, mv2.y * sp_3, prof2), this.block && ctl.aim || this.aimHold(ctl, dt2) || this.turnTo(Math.atan2(mv2.x, mv2.y), dt2, prof2), this.stepT = (this.stepT || 0) + dt2 * wadeK * Math.max(run ? 1.5 : 1, n_w), this.stepT > 0.32 && (this.stepT = 0, this.rig?.hovering || (g6.footstep?.(this.pos, depth, { run: run || run_2, heavy: !!this.drag }), (run || run_2) && this.kick(depth)));
+        let rel = ctl.rel ?? null, fwd = rel === null ? 1 : Math.cos(Math.atan2(mv2.x, mv2.y) - rel); // run173: WASD in her aim's frame (main.js aimRelMove): fwd 1 ahead, -1 back
+        let n_w = sp ? this.autoRun(dt2, fwd >= AIM_REL.runCos ? "go" : "cut") : 1, run_2 = n_w > 1.001, sp_3 = this.speed * this.speedK * (this.block ? 0.45 : this.drag ? 0.55 : Math.max(run ? SPRINT_K : 1, n_w)) * wadeK * this.snareK * (fwd < 0 ? 1 + (1 - AIM_REL.back) * fwd : 1), prof2 = run || run_2 ? "sprint" : this.block || this.drag ? "combat" : "ground";
+        this.iceStep(dt2, mv2.x * sp_3, mv2.y * sp_3, prof2), this.block && ctl.aim || this.aimHold(ctl, dt2) || this.turnTo(rel ?? Math.atan2(mv2.x, mv2.y), dt2, prof2), this.stepT = (this.stepT || 0) + dt2 * wadeK * Math.max(run ? 1.5 : 1, n_w), this.stepT > 0.32 && (this.stepT = 0, this.rig?.hovering || (g6.footstep?.(this.pos, depth, { run: run || run_2, heavy: !!this.drag }), (run || run_2) && this.kick(depth)));
       } else (this.anim.slip > 0.01 || this.iceV && (this.iceV.x || this.iceV.z)) && this.iceStep(dt2, 0, 0, this._mv2?.prof);
       this.block && ctl.aim ? this.faceTo(ctl.aim, 1 - Math.pow(1e-4, dt2)) : ctl.look && !moving && this.atk < 0 && this.charge < 0 && !this.drag && !this.walkTarget && this.faceTo(ctl.look, 1 - Math.pow(5e-4, dt2));
     } else this.block = false;
@@ -1438,7 +1445,7 @@ export class Enemy extends Actor {
     if (night !== this.night) { this.night = night; this.rig.setNight?.(night); }
     if (this.g.mdb) this.g.mdb.nightTick(this); // round 33 (spec 8): x1.3 at night on every applicable number, applied once, off at dawn
     let vd = dt; if (this.visHold > 0) { this.visHold -= dt; vd = dt * VSTOP.poseK; } // (combat93: the struck body's pose holds for the visual hit-stop; its AI and position run on)
-    const ad = this.cullR && !this.story ? animLod.step(this.rig, vd, this.pos, false, MOB_LOD, this.cullR) : vd; // (perf: out of view and past 26 m, or far, a monster is animated less often or not at all: animlod.js; it catches up with the dt it saved)
+    const ad = this.cullR && !this.story ? animLod.step(this.rig, vd, this.pos, false, MOB_LOD, this.cullR, this.T.animate || animateRig, this.anim) : vd; // (perf: out of view and past 26 m, or far, a monster is animated less often or not at all: animlod.js; it catches up with the dt it saved)
     if (this.T.animate) { if (!this.rig.root.userData.rb) batchRig(this.rig); if (ad) { pxRig(this.rig.root); this.T.animate(this.rig, ad, this.anim); } } else if (ad) animateRig(this.rig, ad, this.anim); // (perf: a monster's still parts drawn merged, one draw per bone and material, as animateRig does for people: rigbatch.js)
     this.markSafe();
     this.sync();
@@ -1865,7 +1872,7 @@ export class Loot {
     const room = !g.satchelFits || g.satchelFits(this.id, this.n); // Roy 29.10: a full satchel tab: it is not drawn in and stays on the ground (satchel.js)
     if (!room) { if (this.t > .6 && d < 1.2) g.satchelFullHere?.(this.id); }
     else if (this.t > .6 && d < 5) { /* (Roy 29.10: "you have to stand right on them": drawn in from 5 m, was 3.5) */ this.pos.x += (p.pos.x - this.pos.x) * Math.min(1, dt * 8); this.pos.z += (p.pos.z - this.pos.z) * Math.min(1, dt * 8); this.pos.y = g.world.ground(this.pos.x, this.pos.z); }
-    if (room && this.t > .6 && d < 1.3) { g.onLoot?.(this.id, this.n); this.root.removeFromParent(); return false; }
+    if (room && this.t > .6 && d < 1.3) { g.onLoot?.(this.id, this.n, this); this.root.removeFromParent(); return false; }
     if (this.t > (this.life || 120)) { this.root.removeFromParent(); return false; } // (life: toss.js, a thrown item lies longer)
     return true;
   }

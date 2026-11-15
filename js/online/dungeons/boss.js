@@ -18,6 +18,7 @@ import { phaseOf, softMul, pickPart, gapOf, windOf } from './bosscore.js';
 import { makeRootmaw, animateRootmaw } from './rootmaw.js';
 import { dotTicks } from '../../dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 import { isMove, moveBegin, moveStep } from './pqmoves.js';
+import { agonyOn, agonyStep, agonyScript, agonyWind, isAgonyMove, agonyBegin, agonyMove } from './agony.js'; // (pq172: the grove boss's death throes)
 
 const TAU = Math.PI * 2;
 const ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
@@ -73,8 +74,8 @@ export class DungeonBoss extends Enemy {
   set hp(v) { this._want = v; this._hp = this._holdNow() ? Math.max(1, v) : v; }
   _holdNow() { return !!(this.ctx?.hold?.(this) && this.dyingT < 0 && this.dead !== true); }
   // its blow before the level rule: the soft enrage and the last phase on top (each page that is hit adds its own level rule)
-  raw() { return this._dmg * softMul(this.B, this.fightT) * (this.B.phases[this.ph]?.enrage ? 1.15 : 1); }
-  get dmg() { return super.dmg * softMul(this.B, this.fightT) * (this.B.phases[this.ph]?.enrage ? 1.15 : 1); }
+  raw() { return this._dmg * softMul(this.B, this.fightT) * (this.B.phases[this.ph]?.enrage ? 1.15 : 1) * (this.p4T >= 0 ? this.B.agony.dmgX : 1); } // (pq172: x2 in its throes)
+  get dmg() { return super.dmg * softMul(this.B, this.fightT) * (this.B.phases[this.ph]?.enrage ? 1.15 : 1) * (this.p4T >= 0 ? this.B.agony.dmgX : 1); }
   set dmg(v) { this._dmg = v; }
   updateBar() { this.bar.visible = false; }
   frac() { return Math.max(0, this.hp) / this.maxHp; }
@@ -83,11 +84,13 @@ export class DungeonBoss extends Enemy {
   damage(amount, from, o = {}) {
     if (this.dead || this.dyingT >= 0 || this.state === 'spawn' || this.anim.bur > .6) return false;
     if (this.transT > 0) { this.g.floatAt?.(this.pos, '—', 'miss', this.T.height); return false; } // (a phase change: it cannot be hurt)
+    if (this.B.agony && agonyOn(this)) { if ((this._immT || 0) < (this.g.time || 0)) { this._immT = (this.g.time || 0) + .6; this.g.floatAt?.(this.pos, '—', 'miss', this.T.height); } return false; } // (pq172: in its death throes nothing hurts it)
     if (!this.engaged) this.engage();
     const k = (this.exposedT > 0 ? (this.B.exposedMul || this.B.parts.charge?.exposed || 1.6) : 1) * (this.takenMul?.() ?? 1) * (this.part?.A?.kind === 'rain' ? 1.25 : 1); // (pq159: calling the rain down, it is open) // (takenMul: a later boss's own, e.g. Thyella aloft)
     const before = this.hp;
     const r = super.damage(amount * k, from, { ...o, stun: o.stun ? o.stun * .25 : 0, stagger: 0 });
     if (!o.net && r === true) this.mine += Math.max(0, before - (this._want ?? this.hp)); // (what my blow took, before the hold: the server's report)
+    if (r === true && this.B.rich) this.anim.hr = Math.max(this.anim.hr || 0, Math.min(1, .45 + amount * k / Math.max(1, this.maxHp) * 60)); // (pq172: his body jolts under a blow, melanthos.js)
     return r;
   }
   engage() {
@@ -124,6 +127,7 @@ export class DungeonBoss extends Enemy {
     }
     if (!this.engaged) { A.act = 'idle'; return this.finish(dt); }
     this.fightT += dt;
+    if (this.B.agony && agonyStep(this, dt)) return; // (pq172: its HP gone, the death throes: agony.js)
     // the phase: from its hit points (every page agrees); a change pauses the fight with a roar, then the adds
     const ph = phaseOf(this.B, this.frac());
     if (ph > this.ph) { this.ph = ph; A.ph = ph; this.cancelPart(); const P = this.B.phases[ph]; this.transT = P.transition || 0; this.state = 'trans'; A.act = 'trans'; A.k = 0; this.ctx?.onPhase?.(this, ph); }
@@ -145,7 +149,7 @@ export class DungeonBoss extends Enemy {
         this.facing += Math.atan2(Math.sin(a - this.facing), Math.cos(a - this.facing)) * Math.min(1, dt * 3.5);
         if (d > this.radius + 2.2) { const sp = this.B.speed * (1 - this.slow) * dt; if (this.moveBy(Math.sin(a) * sp, Math.cos(a) * sp)) A.moving = true; }
       }
-      A.act = 'idle'; A.k = 0; A.hit = 0; this.state = 'chase';
+      A.act = 'idle'; A.k = 0; A.hit = 0; this.state = 'chase'; if (this.B.rich) A.pk = '';
       this.gap -= dt;
       if (this.gap <= 0 && T) this.beginPart(T);
     }
@@ -163,11 +167,13 @@ export class DungeonBoss extends Enemy {
   crowd() { return (this.ctx?.people?.() || []).filter((p) => !p.dead && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 6 + this.radius).length; }
   beginPart(T) {
     const d = Math.hypot(T.x - this.pos.x, T.z - this.pos.z), far = d > (this.B.parts.maw?.r || 6) + this.radius + 1;
-    const key = pickPart(this.B, this.ph, this.next, this.fightT, { crowd: this.crowd(), far });
+    const p4 = this.p4T >= 0, key = p4 ? pickPart(agonyScript(this.B), 0, this.next, this.fightT, { crowd: this.crowd(), far }) : pickPart(this.B, this.ph, this.next, this.fightT, { crowd: this.crowd(), far });
     if (!key) { this.gap = .5; return; }
-    const A = this.B.parts[key], g = this.g, wind = windOf(this.B, A, this.ph);
+    const A = this.B.parts[key], g = this.g, wind = p4 ? agonyWind(this.B, A) : windOf(this.B, A, this.ph);
+    if (this.B.rich) this.anim.pk = A.kind; // (pq172: the kind of move his body plays, melanthos.js)
     this.next[key] = this.fightT + A.cd;
     const P = this.part = { key, A, ph: 'wind', t: 0, wind, tele: [], spots: [], a: ang(this.pos, T), T };
+    if (isAgonyMove(A)) { agonyBegin(this, P, T); this.ctx?.fx?.('wind', this, key); return; } // (pq172: the throes' own moves, agony.js)
     if (isMove(A)) { moveBegin(this, P, T); this.ctx?.fx?.('wind', this, key); return; } // (pq159: the added moves, pqmoves.js)
     this.anim.act = A.kind === 'roots' ? 'roar' : A.kind; this.state = 'wind';
     if (A.kind === 'bite') P.tele.push(g.proj.cone(this.pos.x, this.pos.z, P.a, A.r + this.radius, A.half));
@@ -186,6 +192,7 @@ export class DungeonBoss extends Enemy {
     this.ctx?.fx?.('wind', this, key);
   }
   partStep(dt, T) {
+    if (isAgonyMove(this.part?.A)) return agonyMove(this, this.part, dt, T);
     if (isMove(this.part?.A)) return moveStep(this, this.part, dt, T);
     const P = this.part, A = P.A, g = this.g; P.t += dt;
     if (P.ph === 'wind') {
@@ -269,7 +276,16 @@ export class DungeonBoss extends Enemy {
     }
     if (moved && !this.flying) p.y = w.ground(p.x, p.z);
   }
-  finish(dt) { this.contain(); super.finish(dt); }
+  finish(dt) {
+    this.contain();
+    if (this.B.rich) { // (pq172: what his body's animation reads on every page, melanthos.js: his real speed, his state, a leap's height)
+      const A = this.anim, lx = this._lx ?? this.pos.x, lz = this._lz ?? this.pos.z, v = dt > 0 ? Math.hypot(this.pos.x - lx, this.pos.z - lz) / dt : 0;
+      this._lx = this.pos.x; this._lz = this.pos.z; A.spd = (A.spd || 0) + (Math.min(60, v) - (A.spd || 0)) * Math.min(1, dt * 12);
+      if (A.spd < .05) A.spd = 0;
+      A.mode = this.state; A.air = this.hop > .05 ? this.hop : 0; if (A.hr > 0) A.hr = Math.max(0, A.hr - dt * 2.5);
+    }
+    super.finish(dt);
+  }
   // a spot for its body to land (the burrow's, the dive's): in the arena and on open floor, clear of the pillars
   bodySpot(x, z) {
     let s = this.clampArena(x, z); const RM = this.g.world.realm, Ar = this.inArena ? this.ctx?.arena : null;
@@ -285,7 +301,7 @@ export class DungeonBoss extends Enemy {
   reset() {
     this.cancelPart(); for (const l of this.links) l.tele?.kill(); this.links = [];
     this._hold = false; this._hp = this.maxHp; this._want = this.maxHp; this.dots = []; this._dq = null; this.exposedT = 0; this.transT = 0; this.stunT = 0;
-    this.ph = 0; this.anim.ph = 0; this.fightT = 0; this.next = {}; this.mine = 0; this.engaged = false;
+    this.ph = 0; this.anim.ph = 0; this.fightT = 0; this.next = {}; this.mine = 0; this.engaged = false; this.p4T = -1; this.anim.p4 = 0; // (pq172: out of its throes)
     this.pos.set(this.home.x, this.g.world.ground(this.home.x, this.home.z), this.home.z);
     this.state = 'spawn'; this.emergeT = 0; this._roared = false; this.anim.emerge = 0; this.anim.act = 'idle'; this.rig.root.visible = false;
   }

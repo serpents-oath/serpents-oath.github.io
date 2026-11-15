@@ -162,17 +162,20 @@ test('launcher.log: displays with their refresh rate, the GPUs (active one marke
 });
 
 // ---------- main.js wiring (the Electron main process cannot run here: its source is checked) ----------
-test('main.js: every exit writes a QUIT line; GPU and displays logged at start; the game window is never throttled; 1.7.6', () => {
+test('main.js: every exit writes a QUIT line; GPU and displays logged at start; the game window is never throttled; 1.7.7', () => {
   const src = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
   const quits = [...src.matchAll(/\bapp\.(quit|exit)\(/g)].map((m) => src.slice(Math.max(0, m.index - 400), m.index));
-  assert.ok(quits.length >= 4);
+  assert.ok(quits.length >= 3); // (1.7.7: the V-Sync restart is gone)
   for (const before of quits) assert.match(before, /flog\.quit\('[a-z-]+'/, 'a QUIT line right before every app.quit / app.exit');
-  for (const w of ['single-instance', 'self-update', 'vsync-restart', 'window-all-closed', 'will-quit']) assert.ok(src.includes(`flog.quit('${w}'`), w);
+  for (const w of ['single-instance', 'self-update', 'window-all-closed', 'will-quit']) // (1.7.7, vsync169: no 'vsync-restart' any more) assert.ok(src.includes(`flog.quit('${w}'`), w);
   assert.match(src, /backgroundThrottling: false/);
   assert.match(src, /app\.getGPUInfo\('basic'\)/);
   assert.match(src, /screen\.getAllDisplays\(\)/);
   assert.ok(!/appendSwitch\('(ignore-gpu-blocklist|enable-gpu-rasterization|disable-gpu-vsync-?x?|use-angle)/.test(src.replace("app.commandLine.appendSwitch('disable-gpu-vsync')", '')), 'no new GPU switches');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8')).version, '1.7.6');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8')).version, '1.7.7');
+  // 1.7.7 (vsync169): Chromium always without its V-Sync and frame rate limit, whatever gpu.json says; no restart for it
+  assert.match(src, /\napp\.commandLine\.appendSwitch\('disable-gpu-vsync'\); app\.commandLine\.appendSwitch\('disable-frame-rate-limit'\);\n/);
+  assert.ok(!/app\.relaunch\(\)/.test(src) && !/writeFile\(GPU_FILE/.test(src), 'gpu.json only read; nothing relaunches for V-Sync');
   // the self-update quits only after the hand-over has started (updateflow awaits it)
   assert.match(fs.readFileSync(path.join(LIB, 'updateflow.js'), 'utf8'), /await this\.selfUpdater\.handover\(h\)/);
 });

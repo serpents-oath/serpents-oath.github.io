@@ -13,7 +13,7 @@
 import * as THREE from '../../three.module.min.js';
 import { box, tcyl, cone, ball, mat } from '../../models.js';
 import { onFloor } from './realm.js';
-import { VMesh, art3Room, art3Realm, hotPipe, groveFar, courtFar, pavePlaza, seatGate, plantTrees } from './pqart3.js';
+import { VMesh, art3Room, art3Realm, hotPipe, groveFar, courtFar, pavePlaza, seatGate, plantTrees, SPRING } from './pqart3.js';
 
 const TAU = Math.PI * 2;
 const C = (c) => new THREE.Color(c);
@@ -103,6 +103,40 @@ class Ribbon {
     const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     own.push(geo, mat, tex); const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.renderOrder = 1; m.userData.dgFloor = 1; return m;
   }
+}
+
+// pq172 (Roy 14.11: the area seen behind the door "looks unimpressive ... no flat squares, invest in trees, in the things to
+// click, in the water"): the grove's way in. Pan's spring in its west half (pqart3.js draws the water: one mesh) with a rim of
+// mossy stones, reeds, lily pads and a willow leaning over it; flowering oaks and cypresses crowding both sides beyond the
+// walls (the instanced trees: no new draw but the willow's kind); meadow flowers in clumps off the path; Thyra's note and the spring's offerings are lit things to read (content.js gr_arch, pq.js).
+// All static: baked with the room (no draw of its own), nothing per frame.
+function archDress(K, stone, stone2, L3) {
+  const { Rm, G, glow, rnd, R0, plant, GY } = K, sx = Rm.cx + SPRING.x, sz = Rm.cz + SPRING.dz, r = SPRING.r;
+  // the spring's rim: worn stones half sunk in moss, the gaps filled with moss cushions
+  for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + rnd(-.1, .1), rr = r + rnd(.1, .3), x = sx + Math.sin(a) * rr, z = sz + Math.cos(a) * rr;
+    const b = ball(G, rnd(.22, .38), i % 3 ? stone : stone2, x, GY(x, z) + .05, z, 0); b.scale.set(1.2, .55, 1); if (i % 2) ball(G, .2, K.TH.moss, x + rnd(-.15, .15), GY(x, z) + .15, z + rnd(-.15, .15), 0).scale.y = .5; }
+  // reeds and cattails at its back (west), lily pads with a flower or two on the water
+  for (let i = 0; i < 9; i++) { const a = Math.PI * (1.25 + i / 8 * .55), x = sx + Math.sin(a) * (r + .1), z = sz + Math.cos(a) * (r + .1);
+    for (let j = 0; j < 3; j++) { const h = rnd(.7, 1.4), c = cone(G, .04, h, j % 2 ? '#6a9a3a' : '#4e7e2e', x + rnd(-.15, .15), GY(x, z) + h / 2, z + rnd(-.15, .15), 3); c.rotation.z = rnd(-.2, .2); }
+    if (i % 3 === 1) tcyl(G, .05, .05, .22, '#6a4424', x, GY(x, z) + 1.25, z, 4); }
+  for (let i = 0; i < 6; i++) { const a = i * 2.1 + .3, rr = rnd(.3, r - .35), x = sx + Math.sin(a) * rr, z = sz + Math.cos(a) * rr;
+    tcyl(G, rnd(.2, .3), rnd(.2, .3), .03, i % 2 ? '#4e8a36' : '#3e7a2e', x, GY(sx, sz) + .12, z, 7);
+    if (i % 2 === 0) { ball(G, .09, '#ffd8f0', x + .05, GY(sx, sz) + .19, z, 1); glow.gem(x + .05, GY(sx, sz) + .23, z, .05, '#fff0f8', .6); } }
+  pool(glow, sx, sz, r * 1.8, '#a8f0e8', .16); K.key(sx, 2.2, sz + .5, '#b8f0ff', 8, 1.2);
+  // a thin fall out of the mossy west bank feeding it (the realm's waterfall sheet, turned to spill east), wet stones at its lip
+  const fx = Rm.x0 - .15; K.fall(fx, sz, 1, 2.4, sz - .5, Math.PI / 2);
+  for (let i = 0; i < 4; i++) ball(G, rnd(.3, .45), i % 2 ? '#6a7a5a' : K.TH.moss, fx - .2, 2.3 + rnd(-.1, .2), sz + (i - 1.5) * .45, 0).scale.y = .6;
+  // trees crowding the hall: a willow leaning over the spring, flowering oaks and dark cypresses beyond the walls
+  plant.push({ k: 'willow', x: Rm.x0 - 1.6, z: sz - .6, s: 1.05, ry: 1.2, c: 1.05 });
+  plant.push({ k: 'oak', x: Rm.x1 + 2.2, z: Rm.cz + 2.5, s: 1.1, ry: 2.4, c: 1 }, { k: 'cypress', x: Rm.x1 + 1.4, z: Rm.z0 - 1.4, s: 1.05, sy: 1.3, ry: .4, c: .9 });
+  plant.push({ k: 'cypress', x: Rm.x0 - 1.3, z: Rm.z0 - 1.2, s: 1, sy: 1.25, ry: 2, c: .9 }, { k: 'holmoak', x: Rm.x1 + 2.4, z: Rm.z1 + 2.8, s: 1.05, ry: 1, c: 1 });
+  // meadow flowers in clumps off the path (anemones, poppies, crocus), a few glowing in the shade
+  const FL = ['#f0f0ff', '#ff6a5a', '#c8a0ff', '#ffe070', '#ff9ad0'];
+  for (let i = 0; i < 14; i++) { const x = rnd(Rm.x0 + 1, Rm.x1 - 1), z = rnd(Rm.z1 + 1.5, Rm.z0 - 1.5); if (Math.abs(x - Rm.cx) < 1.9 || Math.hypot(x - sx, z - sz) < r + .8) continue;
+    const c = FL[i % FL.length];
+    for (let j = 0; j < 5; j++) { const fx = x + rnd(-.5, .5), fz = z + rnd(-.5, .5), h = rnd(.18, .38); tcyl(G, .018, .018, h, '#4e7e2e', fx, GY(fx, fz) + h / 2, fz, 3); ball(G, .07, c, fx, GY(fx, fz) + h + .03, fz, 1).scale.y = .6; }
+    for (let j = 0; j < 3; j++) cone(G, .06, rnd(.25, .4), L3[j], x + rnd(-.4, .4), GY(x, z) + .14, z + rnd(-.4, .4), 3).rotation.z = rnd(-.4, .4);
+    if (i % 4 === 0) glow.gem(x, GY(x, z) + .35, z, .05, c, .55); }
 }
 
 // the soft sheets: pools of light (additive, pqlook's glow sheet) and the dark round the rooms' edges (a normal-blended sheet)
@@ -213,6 +247,7 @@ ART.rootbound = {
     if (Rm.id === 'gr_arch') { // two herms of Pan either side of the way on, a golden pool at the doorway
       for (const sx of [-1, 1]) statue(G, sx * 4.4, nZ - 1.6, .62, 'pan', stone, stone2, glow);
       pool(glow, 0, nZ + 1.5, 3.2, '#ffe080', .22); K.key(0, 3, nZ + 1, '#ffe0a0', 12, 1.8);
+      archDress(K, stone, stone2, L3);
     }
     if (Rm.id === 'gr_glade') { // a great flowering oak over the north-west corner, a sun pool in the middle, meadow flowers
       K.plant.push({ k: 'grandoak', x: Rm.x0 - 6, z: nZ - 2.5, s: 1.25, ry: .6, c: 1.05 }); // (pqlook165: the game's grand oak, not a ball crown)

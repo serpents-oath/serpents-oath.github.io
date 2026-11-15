@@ -6,7 +6,10 @@ import { giveHands, updateHands } from './hands.js'; // Roy 29.10: hands with fi
 import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
 import * as C from './cast.js'; // dress kit (cyclic import: only used inside makers, at call time)
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
-import { ROPE, makeRope, stepRope, hitSphere, hitSection, hitBox, bendChain } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
+import { ROPE, makeRope, stepRope, hitSphere, hitSection, hitBox, bendChain, ropeFrame } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
+// anim168 (Roy 14.11: "Don't stop until you reach a state where one should get above 160 FPS with my hardware"): the same poses
+// for less work (the hair's solid bodies worked out once a frame, not at every point of every substep). ?opt168=0: as before
+export const OPT168 = { on: !(typeof location !== 'undefined' && /[?&]opt168=0\b/.test(location.search)) };
 import { attackDef } from './attackdefs.js'; // combat81: the attacks as data (BODY_SWING reads each move's damage events)
 import { WRIST, RIG_DBG, wristAim, wristBendSet, wristBendGet, wristSwivel, wristRestore, wristDebugDraw } from './wristbend.js';
 import { wingFlex } from './wingflex.js'; // (Roy 2.11: the wings' own flight: tips trailing, feathers opening and closing)
@@ -790,7 +793,7 @@ function vBraids(r) {
   const collide = (p, q, rr) => {
     let hit = null;
     const h1 = hitSphere(p, body.c0, body.hr + rr); if (h1) hit = _vbN.copy(h1);
-    const h2 = hitSection(p, r.torso, -.34, .66, sec, rr / body.rs); if (h2) hit = _vbN.copy(h2);
+    const h2 = hitSection(p, r.torso, -.34, .66, sec, rr / body.rs, body.tf); if (h2) hit = _vbN.copy(h2);
     if (body.wings) { // worn wings: part of her back (round 33). They set the braid where it lies without throwing it: q moves along
       _vbW.copy(p); const h3 = wingPush(body.wings, p, rr); if (h3) { hit = _vbN.copy(h3); q.add(_vbW.subVectors(p, _vbW)); }
     }
@@ -809,19 +812,19 @@ function vBraids(r) {
     const tuft = mesh(r.root, coneGeo(1, 1, 6), null, 0, 0, 0, { material: PXART ? [paMat('tuft'), mat(PAL.hair[2]), mat(PAL.hair[2])] : mat('#1f9a90') });
     const rope = makeRope({ // from the nape, on her body (a turn of the head does not swing them), down her back just clear of it
       scale: () => body.rs, radius: (i) => lobes[Math.min(i - 1, lobes.length - 1)].userData.r, collide,
-      anchor: (out) => r.torso.localToWorld(out.set(sx * .11, .76, -.17)),
+      anchor: (out) => (body.tf ? out.set(sx * .11, .76, -.17).applyMatrix4(body.tf.mw) : r.torso.localToWorld(out.set(sx * .11, .76, -.17))),
       rest: (i, out) => { // (with wings on, the resting line is laid on them too: at rest, and carried through a roll, they lie on the
         // wings; as they fold or open it eases across to its new place over a few frames instead of snapping there)
         out.set(sx * (.11 + i * .004), .76 - i * BR_L * .97, i < 3 ? -.17 - i * .03 : -.27);
         if (body.wings || body.cape || off[i]) {
           const o = off[i] ||= new THREE.Vector3(), inv = _vbM.copy(r.torso.matrixWorld).invert();
-          _vbR.copy(out); r.torso.localToWorld(_vbR);
+          _vbR.copy(out); if (body.tf) _vbR.applyMatrix4(body.tf.mw); else r.torso.localToWorld(_vbR);
           if (body.wings) wingRest(body.wings, _vbR, lobes[Math.min(i - 1, lobes.length - 1)].userData.r * body.rs);
           if (body.cape) capeRest(body.cape, _vbR, lobes[Math.min(i - 1, lobes.length - 1)].userData.r * body.rs);
           _vbR.applyMatrix4(inv).sub(out); o.lerp(_vbR, 1 - Math.exp(-(body.dt || .016) * 14)); out.add(o);
           if (!body.wings && !body.cape && o.lengthSq() < 1e-8) off[i] = null; // (wings off: back to her own line)
         }
-        return r.torso.localToWorld(out);
+        return body.tf ? out.applyMatrix4(body.tf.mw) : r.torso.localToWorld(out);
       },
       hang: (out) => out.set(0, -1, -.3).normalize().applyQuaternion(r.torso.getWorldQuaternion(_vbQ)), // (only to lay them out on the first frame)
     });
@@ -830,9 +833,15 @@ function vBraids(r) {
   r.vbody = body;
 }
 function simBraids(r, dt, st = {}) {
-  r.root.updateMatrixWorld(true);
-  const body = r.vbody; body.rs = r.root.getWorldScale(_vbW).y;
-  r.head.localToWorld(body.c0.set(0, .19, 0)); body.hr = .17 * body.rs; // the skull (its back, where the braids leave it)
+  // anim168: what the braids lie on is her skull and her back (her torso): only their chain is brought up to date (the
+  // same numbers the whole rig's update gave them; the renderer updates the rest), and the torso's frame is worked out once
+  // for the frame (rope.js ropeFrame). With wings or a cape on (bodies of their own) the whole rig, as before
+  const body = r.vbody, fast = OPT168.on && !r.wings?.length && !r.cape;
+  if (fast) r.head.updateWorldMatrix(true, false); else r.root.updateMatrixWorld(true);
+  body.tf = fast ? ropeFrame(r.torso, body._tf ||= { mw: null, inv: new THREE.Matrix4(), q: new THREE.Quaternion() }) : null;
+  body.rs = r.root.getWorldScale(_vbW).y;
+  if (fast) body.c0.set(0, .19, 0).applyMatrix4(r.head.matrixWorld); else r.head.localToWorld(body.c0.set(0, .19, 0));
+  body.hr = .17 * body.rs; // the skull (its back, where the braids leave it)
   body.floor = r.root.getWorldPosition(_vbW).y + .03;
   body.wings = wingBodies(r); body.cape = capeBodies(r); body.dt = dt; // (null without wings / a cape, or with them off: nothing changes)
   for (const B of r.vbr) {
@@ -840,18 +849,22 @@ function simBraids(r, dt, st = {}) {
     stepRope(B.rope, dt, st);
     // dress the chain: a woven lobe on every link, gold bands, the tie and the tuft at the end
     r.root.getWorldQuaternion(_vbQ2).invert();
+    if (fast) _vbRI.copy(r.root.matrixWorld).invert(); // (anim168: the root's inverse once, as worldToLocal makes it each time)
     const P = B.rope.p;
-    const put = (m, p0, p1, sx, sy, sz) => {
-      _vbV.subVectors(p1, p0).normalize(); _vbQ.setFromUnitVectors(_vbU, _vbV);
-      m.position.copy(r.root.worldToLocal(_vbW.copy(p0).add(p1).multiplyScalar(.5)));
-      m.quaternion.copy(_vbQ2).multiply(_vbQ); m.scale.set(sx, sy, sz);
-    };
-    B.lobes.forEach((m, i) => { const k = m.userData.r; put(m, P[i], P[i + 1], k * 1.12, k * 1.32, k * .86); m.rotateZ(m.userData.side * .42); });
-    for (const [i, m] of B.bands) { const k = B.lobes[i].userData.r + .007; put(m, P[i + 1], P[i + 1].clone().addScaledVector(_vbN.subVectors(P[i + 1], P[i]).normalize(), .001), k * 1.05, .026, k * .9); }
-    const e = P[BR_N - 1], dir = _vbN.subVectors(e, P[BR_N - 2]).normalize().clone();
-    put(B.tie, e, e.clone().addScaledVector(dir, .03), .04, .034, .04);
-    put(B.tuft, e.clone().addScaledVector(dir, .025), e.clone().addScaledVector(dir, .13), .052, .105, .052);
+    for (let i = 0; i < B.lobes.length; i++) { const m = B.lobes[i], k = m.userData.r; vbPut(r, fast, m, P[i], P[i + 1], k * 1.12, k * 1.32, k * .86); m.rotateZ(m.userData.side * .42); }
+    for (let j = 0; j < B.bands.length; j++) { const [i, m] = B.bands[j], k = B.lobes[i].userData.r + .007; vbPut(r, fast, m, P[i + 1], _vbA.copy(P[i + 1]).addScaledVector(_vbN.subVectors(P[i + 1], P[i]).normalize(), .001), k * 1.05, .026, k * .9); }
+    const e = P[BR_N - 1], dir = _vbD.subVectors(e, P[BR_N - 2]).normalize();
+    vbPut(r, fast, B.tie, e, _vbA.copy(e).addScaledVector(dir, .03), .04, .034, .04);
+    vbPut(r, fast, B.tuft, _vbB.copy(e).addScaledVector(dir, .025), _vbA.copy(e).addScaledVector(dir, .13), .052, .105, .052);
   }
+}
+// a braid's piece laid from p0 to p1 (root space), turned and sized (anim168: no closure or vectors made per frame)
+const _vbA = new THREE.Vector3(), _vbB = new THREE.Vector3(), _vbD = new THREE.Vector3(), _vbRI = new THREE.Matrix4();
+function vbPut(r, fast, m, p0, p1, sx, sy, sz) {
+  _vbV.subVectors(p1, p0).normalize(); _vbQ.setFromUnitVectors(_vbU, _vbV);
+  _vbW.copy(p0).add(p1).multiplyScalar(.5);
+  m.position.copy(fast ? _vbW.applyMatrix4(_vbRI) : r.root.worldToLocal(_vbW));
+  m.quaternion.copy(_vbQ2).multiply(_vbQ); m.scale.set(sx, sy, sz);
 }
 // ---------- round 33 (Roy): "the wings, once worn, are part of her body, part of her back: her braids lie on them" ----------
 // The wings' harness and each wing (out to WB_X along it, in its own shape space) are solid bodies for her braids, like her
@@ -987,6 +1000,7 @@ export function hangChain(r, pivots, o = {}) {
     return [(c + .03) * top, (c * .74 + .045) * top];
   };
   const sk = o.sec ?? .9; // (the section a little inside the back: the chain lies on it at rest, and only a swing in pushes off it)
+  const secK = (y) => { const q = sec(y); return q && [q[0] * sk, q[1] * sk]; }; // (anim168: made once, not at every point)
   const R = makeRope({
     n: pts.length, link, k: o.k ?? 260, damp: o.damp ?? 16, bounce: o.bounce ?? .05, fold: o.fold ?? 1.5, still: o.still ?? .05,
     drag: o.drag || ((v) => (o.air ?? .06) + .12 * Math.min(1, Math.max(0, (v - 11) / 5))), reach: o.reach || ((i) => .08 + i * .12),
@@ -996,7 +1010,7 @@ export function hangChain(r, pivots, o = {}) {
     collide: (p, q, rr) => {
       let hit = null;
       const h1 = hitSphere(p, body.c0, body.hr + rr); if (h1) hit = _hcV.copy(h1);
-      const h2 = sk && hitSection(p, r.torso, -.5, .72, (y) => { const q = sec(y); return q && [q[0] * sk, q[1] * sk]; }, rr / body.rs); if (h2) hit = _hcV.copy(h2);
+      const h2 = sk && hitSection(p, r.torso, -.5, .72, secK, rr / body.rs, body.tf); if (h2) hit = _hcV.copy(h2);
       if (p.y < body.floor) { p.y = body.floor; q.y = Math.max(q.y, body.floor); }
       return hit;
     },
@@ -1012,6 +1026,7 @@ function simRopes(r, dt, st) {
   if (!on) return;
   r.root.updateMatrixWorld(true);
   const body = r._rbody; body.rs = r.root.getWorldScale(_hcW).y || 1;
+  body.tf = OPT168.on ? ropeFrame(r.torso, body._tf ||= { mw: null, inv: new THREE.Matrix4(), q: new THREE.Quaternion() }) : null; // (anim168: the back's frame once a frame; no rope moves her torso)
   r.head.localToWorld(body.c0.set(0, .19, 0)); body.hr = .2 * body.rs * (r.head.scale.y || 1);
   body.floor = r.root.getWorldPosition(_hcW).y + .03;
   const rolling = (st.roll !== undefined && st.roll >= 0) || st.dead === true;
@@ -3500,13 +3515,19 @@ function gaitPhase(r, dt, st, moving, spd) {
   const G = r._gait ||= { x: NaN, y: 0, z: 0, v: 0, sl: 0, w: 0, D: .4, X: .3, H: .1, run: 0 };
   const P = r.root.parent?.isScene || !r.root.parent ? r.root.position : _ga.setFromMatrixPosition(r.root.matrixWorld);
   const sc = r.root.scale.y || 1, yaw = r.root.rotation.y;
-  let vf = 0, rise = 0, ok = false;
+  let vf = 0, rise = 0, ok = false, legA = 0;
   if (dt > 0 && G.x === G.x) {
     const dx = P.x - G.x, dz = P.z - G.z, dh = Math.hypot(dx, dz), v = dh / dt / sc;
     if (v < 20) { ok = true; vf = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / dt / sc; const vl = Math.sqrt(Math.max(0, v * v - vf * vf)); vf = Math.sign(vf || 1) * Math.hypot(vf, vl * .7); if (dh > 1e-4) rise = (P.y - G.y) / dh; }
+    if (ok && st.legFree && v > .35) { // run173: the stride along the way she really goes (a strafe, a backpedal), not along her facing
+      const a = Math.atan2((dx * Math.cos(yaw) - dz * Math.sin(yaw)) / dt / sc, (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / dt / sc), A = Math.abs(a);
+      G.bk = A > STRAFE.backOn ? true : A < STRAFE.backOff ? false : !!G.bk; // (a pure strafe never flips between forward and back steps)
+      vf = G.bk ? -v : v; legA = clamp(G.bk ? a - Math.sign(a) * Math.PI : a, -Math.PI / 2, Math.PI / 2);
+    }
   }
   G.x = P.x; G.y = P.y; G.z = P.z;
   const kv = 1 - Math.exp(-dt * (st.gaitK || 14)); // (st.gaitK: Movement V2 follows a brake closely, entities.js mvPost)
+  G.la = (G.la || 0) + (legA - (G.la || 0)) * (ok ? kv : 1); // run173: the stride's heading off her facing (gaitLegs; 0 unless st.legFree)
   if (ok) { G.v += (vf - G.v) * kv; if (Math.abs(rise) < 1.2 && moving) G.sl += (rise - G.sl) * (1 - Math.exp(-dt * 6)); }
   if (!moving) G.sl *= Math.exp(-dt * 6);
   const real = moving && Math.abs(G.v) > .35, has = !!(r.kneeL && r.legL && r.hip);
@@ -3539,8 +3560,13 @@ function gaitLegs(r7, w2, ds2 = 1, o = null, s = 1 / 60) {
   }, L66 = foot(r7.phase), R10 = foot(r7.phase + Math.PI), sl2 = clamp(G11.sl, -0.8, 0.8), zs2 = L66[2] ? Math.abs(L66[0]) : R10[2] ? Math.abs(R10[0]) : X10, need3 = FOOT_Y + 0.02 + Math.sqrt(Math.max(0, E2 * E2 - zs2 * zs2)), hy = SOLE.on && r7.isV && o?.ground && r7.root.parent?.isScene, w = hy ? soleGround(r7, G11, "L", L66[0], o, s) : sl2 * L66[0], x = hy ? soleGround(r7, G11, "R", R10[0], o, s) : sl2 * R10[0], k = 0.9 - Math.max(0, 0.9 - need3) * 0.5 - 0.04 * G11.run - Math.max(Math.abs(sl2) * X10 * 0.6, hy ? -Math.min(0, w, x) * 0.5 : 0);
   r7.hip.position.y += (k - r7.hip.position.y) * w2;
   let base3 = FOOT_Y - (r7.hip.position.y - 0.02) - r7.body.position.y;
-  legIK(r7, "L", base3 + L66[1] + w, L66[0] - r7.hip.position.z, -0.04, w2), legIK(r7, "R", base3 + R10[1] + x, R10[0] - r7.hip.position.z, 0.04, w2);
+  const la = G11.la || 0, ca = Math.cos(la), sa = Math.sin(la) * STRAFE.side, ll = Math.max(.3, -base3); // run173: a strafe steps sideways (la 0: as before)
+  legIK(r7, "L", base3 + L66[1] + w, L66[0] * ca - r7.hip.position.z, -0.04 + Math.atan2(L66[0] * sa, ll), w2), legIK(r7, "R", base3 + R10[1] + x, R10[0] * ca - r7.hip.position.z, 0.04 + Math.atan2(R10[0] * sa, ll), w2);
 }
+// run173 (Roy 14.11, WASD in her aim's frame): a rig whose st.legFree is set (the Player, the online figures) strides along the way
+// it really travels: a strafe sets each foot down to the side (the leg's splay), a backpedal runs the cycle backwards; backOn / backOff:
+// the hysteresis between forward and backward steps around a pure strafe; side: the splay's sign in the rig's (mirrored) frame
+export const STRAFE = { backOn: Math.PI / 2 + .45, backOff: Math.PI / 2 - .45, side: -1 };
 // ---------- motion 29.10 (Roy: "see how you make the character's movements smoother and more human") ----------
 // 1. A change of what she is doing (setting off or stopping, a run, a guard, a skill, a drink, a cheer, sitting, riding, the
 //    end of a blow or a roll) is crossfaded over ~0.1-0.2 s from the pose she showed last (xfMode / xfApply), so no bone jumps:

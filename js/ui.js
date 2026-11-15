@@ -31,6 +31,7 @@ import { FLOAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4; d
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
 import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
+import { OPT167 } from './opt167.js'; // logic167: the minimap's width and the north arrow (?opt167=0: as before)
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
 const IX = {
@@ -131,6 +132,11 @@ const IX = {
   toss: L('לזרוק', 'Drop'), tossHere: L('לזרוק על הקרקע', 'Drop on the ground'), tossQ: L('לזרוק את {x} על הקרקע?', 'Drop {x} on the ground?'),
   tossHow: L('כמה לזרוק? {x}', 'Drop how many? {x}'), tossAll: L('הכול', 'All'), tossDear: L('פריט {r}! הוא יישאר על הקרקע רק זמן מה.', '{r} item! It lies on the ground only for a while.'),
   tossNo: L('אי אפשר לזרוק', "Can't drop"),
+  // coins171 (Roy 14.11): the coins are no square of the bag; the coin by the purse's number asks how many to throw out
+  coinTip: { he: 'לזרוק דרכמות על הקרקע', en: 'Drop drachmas on the ground', es: 'Tirar dracmas al suelo' },
+  coinT: { he: 'לזרוק דרכמות?', en: 'Drop drachmas?', es: '¿Tirar dracmas?' },
+  coinQ: { he: 'יש לך {n} דרכמות. כמה לזרוק על הקרקע?', en: 'You have {n} drachmas. How many to drop on the ground?', es: 'Tienes {n} dracmas. ¿Cuántas tirar al suelo?' },
+  coinYes: { he: 'לזרוק', en: 'Drop', es: 'Tirar' }, coinNone: { he: 'אין דרכמות לזרוק.', en: 'No drachmas to drop.', es: 'No hay dracmas que tirar.' },
 };
 
 // round 33 INV (Roy: "in the satchel it says V and not VAL"): the hero's name as the character screens show it, in both
@@ -1435,6 +1441,8 @@ export function createUI(root) {
   // ---------------- minimap + clock ----------------
   const mm = $('#minimap', hud);
   ui.minimapCanvas = $('canvas', mm);
+  let mmW = 0, mmRO = null; // logic167: the minimap canvas's CSS width, kept until a ResizeObserver says it changed (?opt167=0: read every draw)
+  if (OPT167.on && typeof ResizeObserver !== 'undefined') { mmRO = ui.minimapCanvas; new ResizeObserver(() => { mmW = 0; }).observe(mmRO); }
   ui.minimap = mm;
   ui.showMinimap = (on) => { mm.classList.toggle('hidden', !on); };
   mm.addEventListener('click', () => mapBtn.click());
@@ -1459,7 +1467,8 @@ export function createUI(root) {
     if (fastEl.dataset.st === (st || '')) return;
     fastEl.dataset.st = st || ''; fastEl.hidden = !st; fastEl.classList.toggle('held', st === 'held'); fastEl.title = st ? t(st === 'held' ? UI.fastHeld : UI.fastOn).replace('{k}', actionKey('fast')) : '';
   };
-  ui.setNorth = (rad) => { const n = $('.north', mm); n.style.transform = `rotate(${rad || 0}rad)`; n.style.setProperty('--nr', `${rad || 0}rad`); }; // (the letter is counter-turned in css so it stays upright)
+  let northEl = null, northR = null; // logic167: written only when the angle changes (the minimap set the same 0 at every draw)
+  ui.setNorth = (rad) => { const n = northEl?.isConnected ? northEl : (northEl = $('.north', mm)); const r = rad || 0; if (OPT167.on && r === northR && n === northEl && n.style.transform) return; northR = r; n.style.transform = `rotate(${r}rad)`; n.style.setProperty('--nr', `${r}rad`); }; // (the letter is counter-turned in css so it stays upright)
   // the first objective is behind her: the guide shows itself beside V aimed at the goal, then arcs into the minimap and
   // settles where the gold star now leads (sx, sy: screen start; ang: the way to the goal, screen radians)
   ui.guideFly = (sx, sy, ang) => new Promise((res) => {
@@ -1533,7 +1542,8 @@ export function createUI(root) {
     }
     if (o.fog) mmFog(o.fog, o.fogVersion); else { MMS.fogSrc = undefined; MMS.fogC = null; }
     if (mm.classList.contains('hidden') || hud.classList.contains('hidden')) return;
-    const c = ui.minimapCanvas, W = Math.max(48, Math.round(c.clientWidth) || 160);
+    const c = ui.minimapCanvas; let W = mmW; // logic167: its width is read (a forced style and layout pass) only after the canvas changed size
+    if (!W) { W = Math.max(48, Math.round(c.clientWidth) || 160); if (mmRO === c) mmW = W; }
     if (c.width !== W) { c.width = W; c.height = W; }
     const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
     const b = o.bounds || { x0: 0, z0: 0, x1: 1, z1: 1 };
@@ -2850,6 +2860,7 @@ export function createUI(root) {
       e.preventDefault();
       if (e.key === 'ArrowDown') $('.bcell[data-k], .qrow', inv.pane)?.focus(); else $(`.tab[data-tab="${inv.tab}"]`, el)?.focus();
     });
+    $('.purse', el).addEventListener('click', (e) => { if (e.target.closest('.pdrop')) coinAsk(); }); // coins171: the coin by the number
     wireGrid();
     renderInv();
     ui.invHook?.dock?.(el, inv.book);
@@ -2883,7 +2894,7 @@ export function createUI(root) {
     const k = actionKey('inventory', true), kb = $('.ikey', inv.el); kb.textContent = k || ''; kb.hidden = !k || input.touch;
     // Roy 27.10 (#10): "the INVENTORY needs to show how much money you have": her drachmas, with the coin, in the satchel's head
     { const c = (D.items || []).find((x) => x.id === 'drachma'), n = c?.count || 0, nm = t(L('דרכמות', 'drachmas'));
-      $('.purse', inv.el).innerHTML = `<i class="tic" ${iconAttr(c?.icon, 'drachma', 'diamond')} aria-hidden="true"></i><b dir="ltr">${esc(n.toLocaleString('en-US'))}</b><span class="sr">${esc(nm)}</span>`;
+      $('.purse', inv.el).innerHTML = `${inv.cb.onToss ? `<button type="button" class="pdrop" title="${tx(IX.coinTip)}" aria-label="${tx(IX.coinTip)}">` : ''}<i class="tic" ${iconAttr(c?.icon, 'drachma', 'diamond')} aria-hidden="true"></i>${inv.cb.onToss ? '</button>' : ''}<b dir="ltr">${esc(n.toLocaleString('en-US'))}</b><span class="sr">${esc(nm)}</span>`;
       $('.purse', inv.el).title = `${n} ${nm}`; }
     const { m } = wornMap(), L0 = loadoutOf(m.main, m.shield && !m.shield.both ? m.shield : null, lvl);
     const sum = (k2) => Object.values(m).reduce((s, e) => s + (e && !e.both ? +e.info?.stats?.[k2] || 0 : 0), 0);
@@ -3235,6 +3246,23 @@ export function createUI(root) {
     $('.drop', box).onclick = () => go(val());
     box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); back(); } else if (ev.key === 'Enter' && ev.target === r) { ev.preventDefault(); go(val()); } });
     (r || $('.keep', box)).focus();
+  }
+  // coins171 (Roy 14.11): "clicking the icon next to the number lets you decide how many to throw out": the shops' quantity
+  // question (ui.shopAsk) over the satchel, 1..her drachmas; yes throws them through the same toss as a dragged card (toss.js)
+  let coinBusy = false;
+  async function coinAsk() {
+    if (!inv?.cb.onToss || coinBusy || inv.book.querySelector('.shopask')) return;
+    cfmClose(); itemTipHide();
+    const have = Math.max(0, (inv.cb.tossInfo?.('drachma')?.have ?? (curItems().find((x) => x.id === 'drachma')?.count || 0)) | 0);
+    if (have < 1) { sfx('ui'); ui.toast(esc(t(IX.coinNone)), 2600); return; }
+    const c = curItems().find((x) => x.id === 'drachma'), num = (x) => Number(x).toLocaleString('en-US');
+    coinBusy = true;
+    try {
+      const a = await ui.shopAsk(inv.book, { title: IX.coinT, text: fmt(t(IX.coinQ), { n: num(have) }), yes: IX.coinYes, focus: 'yes',
+        icon: { id: 'drachma', icon: c?.icon, rarity: 'common' }, qty: { max: have, value: 1 } });
+      if (!a?.ok || !inv) return;
+      const ok = await inv.cb.onToss('drachma', Math.max(1, Math.min(have, a.n | 0))); if (ok) sfx('ui');
+    } finally { coinBusy = false; }
   }
   const GEAR_ORDER = ['head', 'body', 'feet', 'back'];
   const CORE_BONUS = new Set(['power', 'crit', 'guard', 'hp', 'speed']); // shown in the stat table already
@@ -3761,9 +3789,11 @@ export function createUI(root) {
   const kindI = (o) => { const i = KIND_ORDER.indexOf(o.kind); return i < 0 ? KIND_ORDER.length : i; };
   const itemCmp = (a, b) => (kindI(a.o) - kindI(b.o)) || ((RANK[b.o.rarity] ?? 0) - (RANK[a.o.rarity] ?? 0)) || ((b.o.tier ?? b.o.level ?? 0) - (a.o.tier ?? a.o.level ?? 0)) || String(t(a.name)).localeCompare(String(t(b.name)));
   const sortItems = (L0, sec) => (SORTBY[sec] === 'type' ? [...L0].sort(itemCmp) : L0);
-  const itemsBag = () => sortItems(curItems().filter((it) => !canUse(it)).map(itemEntry), 'items');
+  // coins171 (Roy 14.11: "remove seeing how many coins you have as an ITEM"): the drachmas are only the purse in the head
+  const bagItems = () => curItems().filter((it) => it.id !== 'drachma');
+  const itemsBag = () => sortItems(bagItems().filter((it) => !canUse(it)).map(itemEntry), 'items');
   // the Use bag: the usable things, then the mounts (by kind: horses, chickens, dragons; the ones she has first)
-  const useBag = () => [...sortItems(curItems().filter(canUse).map(itemEntry), 'use'), ...sortBag(bagOf('mounts'), 'mounts')];
+  const useBag = () => [...sortItems(bagItems().filter(canUse).map(itemEntry), 'use'), ...sortBag(bagOf('mounts'), 'mounts')];
   function renderBag(L0, all) {
     inv.cur = { all, byK: new Map(L0.map((e) => [e.k, e])) };
     inv.pane.innerHTML = `<div class="igrid">${L0.map((e) => cellHtml(e)).join('')}${voids(L0.length)}${L0.length ? '' : emptyBag()}</div>${bagRow()}`;
@@ -4198,7 +4228,7 @@ export function createUI(root) {
       ui.shopTip.hide();
       offersEl.innerHTML = `${S.offers.length ? S.offers.map((f) => `<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}" data-k="${esc(f.key)}">
           <span class="bigic r-${rar(f.rarity)}"><span class="tic" ${iconAttr(f.icon, f.id, fbIcon(f))}></span></span>
-          <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note">${tx(f.note)}</small>` : ''}${f.unfit ? `<small class="note unfit">${ico('warn', 1)}<span>${tx(f.unfit)}</span></small>` : ''}</span>
+          <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note${f.lowLv ? ' lowlv' : ''}">${tx(f.note)}</small>` : ''}${f.unfit ? `<small class="note unfit">${ico('warn', 1)}<span>${tx(f.unfit)}</span></small>` : ''}</span>
           <span class="obuy"><span class="price">${price(f.price)}</span>
             ${f.qmax > 1 ? `${qtyHtml({ esc, t }, { n: qOf(f), max: f.qmax })}<span class="qtot" aria-live="polite">${qTotal(f)}</span>` : ''}
             <button type="button" class="slab buy" data-k="${esc(f.key)}" ${f.can ? '' : 'disabled'}>${f.owned ? (f.can ? tx({ he: 'לקנות עוד', en: 'Buy another' }) : tx({ he: 'כבר שלך', en: 'Owned' })) : tx({ he: 'לקנות', en: 'Buy' })}</button></span></li>`).join('')

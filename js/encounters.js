@@ -24,7 +24,7 @@ import { humanoid, makeSteed, animateSteed, animateRig, box, ball, tcyl, pivot, 
 import { bake, chiton, cape, petasos, beard, belt, pouch, boots, hairCap, strap, makeVillager, kx } from './cast.js';
 import { Animal } from './spawner.js';
 import { LeadRope, bitPoint, horseOffer, horsePrice } from './vehicles.js';
-import { coinIncome } from './shops.js'; // BETA ONLINE: coins earned x1.5 (Roy 27.10)
+import { coinIncome, markLevelReq } from './shops.js'; // BETA ONLINE: coins earned x1.5 (Roy 27.10)
 import { audio } from './audio.js';
 import * as SAT from './satchel.js';
 import { maxBuy } from './shopqty.js';
@@ -503,11 +503,11 @@ export class Encounters {
       if (tr.spare) out.unshift({ ...horseOffer(tr.spare, null), cost: horsePrice(lv), once: true });
       tr.stock = out;
     }
-    return tr.stock.filter((o) => !(o.once && tr.sold.has(o.key))).map((o) => {
+    return markLevelReq(H, tr.stock.filter((o) => !(o.once && tr.sold.has(o.key))).map((o) => { // (shop174, Roy 14.11: a weapon or gear above her level is sold too, marked)
       const owned = o.kind === 'weapon' ? H.weapons.includes(o.id) : o.kind === 'gear' ? H.gearOwned.includes(o.id) : false;
       const can0 = H.noLocks || !(o.kind === 'weapon' || o.kind === 'gear') || (o.min || 1) <= H.level, qmax = o.kind === 'item' && !o.once && ITEMS[o.id]?.stack && can0 ? maxBuy({ coins: H.count('drachma'), unit: o.cost, fits: (n) => SAT.fits(H, o.id, n) }) : 0; // (Roy 08.11: a number of draughts)
-      return { ...o, qmax: qmax > 1 ? qmax : undefined, price: [coin(o.cost)], owned, can: !owned && H.count('drachma') >= o.cost && (H.noLocks || !(o.kind === 'weapon' || o.kind === 'gear') || (o.min || 1) <= H.level), note: o.min > H.level ? L(`החל מרמה ${o.min}`, `From level ${o.min}`) : null };
-    });
+      return { ...o, qmax: qmax > 1 ? qmax : undefined, price: [coin(o.cost)], owned, can: !owned && H.count('drachma') >= o.cost, note: o.min > H.level ? L(`החל מרמה ${o.min}`, `From level ${o.min}`) : null };
+    }));
   }
   shopState(tr) {
     const H = this.g.hero, list = this.g.shops?.sellable?.() || [], n = list.reduce((a, [, k, v]) => a + k * v, 0);

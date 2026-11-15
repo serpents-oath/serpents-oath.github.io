@@ -69,9 +69,10 @@ import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-
 import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
 import { installPerfBench, BENCH } from './perfbench.js'; // perfmd166: the owner benchmark, Ctrl+Shift+F9 (does nothing until pressed)
 import { reachTick } from './reach.js'; // perf86 (Roy 11.11): 10 s of her travel
+import { OPT167 } from './opt167.js'; // logic167: the frame's work outside rendering (?opt167=0: as before)
 import { installNightSky } from './nightsky.js';
 import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
-import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
+import { vsyncHtml, wireVsync, frameCap, nextFrame } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
@@ -100,6 +101,7 @@ import { Roamers } from './roamers.js';
 import { Knights } from './knights.js';
 import { Hamadryads, registerHamadryad } from './hamadryad.js';
 import { Vistas } from './vistas.js';
+import { installClimb, treeSpots, addClimbTree, cityLadders } from './climb.js'; // ladder176 (Roy 14.11): ladders and ropes, the climb trees, the city wall
 import { Encounters } from './encounters.js';
 import { Interiors } from './interiors.js';
 import { GiantsQuest } from './giants.js';
@@ -142,7 +144,7 @@ RP.camera.layers.set(1);
 
 // round 33 (Roy: "the game starts a bit zoomed in; only when you zoom out do you reach our default maximum zoom out"): the
 // default view is the farthest the wheel goes. Only the wheel changes it (no scene or talk does), and it is kept for the session
-const ZOOM_OUT = .87;
+const ZOOM_OUT = .87 / 1.15, ZOOM_IN = .6 / 1.15; // zoom170 (Roy 14.11: "the whole game 15% zoomed in, everything I see is a bit too far"): the whole wheel range 15% nearer
 // v31 (Roy): rowing a boat of her own the camera steps back 30% less than it does for the giants (giants.js camWide: up to
 // +80% close to them, so +56% here; it was +35%)
 const BOAT_ZOOM = 1 + .8 * .7;
@@ -268,7 +270,7 @@ g.dropLoot = (id, n, x, z, special) => {
   g.pickups.push(new Loot(g, id, n, x + (Math.random() - .5), z + (Math.random() - .5), model, it?.rarity ? RARITY[it.rarity] : it?.color, special ?? lootSpecial(id)));
 };
 g.dropLoot.safe = true; // (interiors.js then leaves dropLoot alone)
-g.onLoot = (id, n) => give(id, n);
+g.onLoot = (id, n, Lt) => give(id, n, false, !!Lt?.tossed); // (coins171: thrown drachmas come back as they were thrown, never x1.5)
 ui.disposeWhy = (id) => { const i = disposeInfo(g.hero, id); return i.sell?.text || i.drop?.text || null; }; // Roy 10.11: why it cannot be sold or thrown, on the item's card (dispose.js)
 installToss(g, { autosave: () => autosave(), refresh: () => { if (ui.invOpen) ui.refreshInventory(invData()); syncHud(true); }, toast: (x, ms) => ui.toast(x, ms), t }); // (g.toss, g.tossLoot: toss.js)
 installExpPotion(g, { toast: (x, ms) => ui.toast(x, ms), sfx: (n) => audio.sfxPlay(n === 'potion' && audio.has?.('potion') === false ? 'pickup' : n), autosave: () => autosave(), syncHud: (f) => syncHud(f) }); // (g.expPotion, g.expMult)
@@ -695,7 +697,7 @@ function giveExp(n, pos) {
 }
 g.giveExp = giveExp;
 // items, weapons and skills reach the satchel through here
-function give(id, n = 1, quiet = false) {
+function give(id, n = 1, quiet = false, asThrown = false) {
   const H = g.hero;
   if (typeof id === 'string' && id.startsWith('f~')) forgedWeapon(id); // forged and gift weapons exist only once registered
   id = heroicOnly(id); // round 30: a winged set's piece comes Heroic only
@@ -712,7 +714,7 @@ function give(id, n = 1, quiet = false) {
     if (!quiet && got === 'spare') ui.toast(t(TX.spareCopy(GEAR[id].name, H.copies(id))), 3500);
     else if (!quiet) ui.toast(t(TX.gearHint), 4500);
   } else if (ITEMS[id]) {
-    if (id === 'drachma') n = coinIncome(n); // BETA ONLINE (Roy 27.10): every coin earned online counts x1.5 (drops, chests, quest rewards; campaign x1)
+    if (id === 'drachma' && !asThrown) n = coinIncome(n); // BETA ONLINE (Roy 27.10): every coin earned online counts x1.5 (drops, chests, quest rewards; campaign x1)
     H.addItem(id, n);
     if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: ITEMS[id].name, icon, rarity: 'common', count: n, id })).catch(() => ui.itemGet({ name: ITEMS[id].name, count: n, id }));
     g.quests?.onItem(id);
@@ -822,7 +824,7 @@ function cameraInput(dt) {
   // the wheel, at the player's speed and way round (prefs.js camSpeed, zoomInvert); keyboard only: - and = zoom (controls.js)
   let w = input.wheel * (pref('zoomInvert') ? -1 : 1) * pref('camSpeed'); input.wheel = 0;
   { const z = ctlZoom(); if (z) w += z * Math.min(1, dt * 8); }
-  if (w) g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + w * .08), .6, ZOOM_OUT); // the wheel comes in to .6 and back out to the default, as far as it goes
+  if (w) g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + w * .08), ZOOM_IN, ZOOM_OUT); // the wheel comes in to ZOOM_IN (.6 before zoom170) and back out to the default, as far as it goes
   edgePan();
   const want = (g.player?.boat ? BOAT_ZOOM : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
   g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
@@ -1249,6 +1251,7 @@ function castFromSlot(i) { castSkillId(g.hero?.slots[i]); }
 function castSkillId(id) {
   const H = g.hero, p = g.player, s = id && SKILLS[id];
   if (!s || !p || !H.skills.includes(id)) return false;
+  if (p.ladder) return false; // ladder176: nothing is cast on a ladder or while resting (climb.js)
   if (g.jobs?.skillLock?.(id)) { ui.toast(g.jobs.lockText(id), 2600); audio.sfxPlay('ui'); return false; } // BETA ONLINE JOBS (spec 7.3): another job's skill, a higher tier, the other path, another job's weapon
   if (s.switchMain) { g.jobs?.switchMain?.(); return true; } // BETA ONLINE JOBS: the Switch Main skill (online/jobswitch.js): a jump, a spin and the other job; its own refusals toast
   if (id === MOUNT_SKILL || s.mount) { g.vehicles.callMount(); return true; } // Call mount (mounts.js): riding, swimming and in town too (vehicles.js)
@@ -1450,6 +1453,40 @@ function worldMove() {
 }
 g.worldMove = worldMove;
 
+// run173 (Roy 14.11: "if I run with only W and my mouse aims to the right, the character runs straight forward, not up the screen;
+// AWSD is the way her legs go rather than a screen direction"): Mouse and keyboard, the cursor on the game (ctl.look), the keys
+// walking her (not the stick, not Mouse movement mode's click): the keys are read in her aim's frame, W toward the cursor, S back
+// (she backpedals, still facing it), A / D a strafe to her left / right. ctl.rel is the aim's heading (entities.js Player keeps her
+// facing it while she moves). The cursor on her figure (aimOnHer; then until the mouse moves AIMREL.move px), or over a window / the
+// HUD: the last heading stays (no jitter as it crosses her); before the mouse has aimed at all: as before. Keyboard only, the controller, touch, a mount and a
+// boat: no ctl.rel, as before. ?aimrel=0 turns it off (A/B).
+const AIMREL = { on: (() => { try { return new URLSearchParams(location.search).get('aimrel') !== '0'; } catch { return true; } })(), dead: 1.2, px: 28, h: 1.8, move: 6, lock: { on: false, x: 0, y: 0 } };
+let relYaw = null; const _rf = new THREE.Vector3(), _rh = new THREE.Vector3();
+// the cursor on her figure on the screen (within AIMREL.px of the line from her feet to her head) or its ground point within AIMREL.dead m
+function aimOnHer(p, look) {
+  const dx = look.x - p.pos.x, dz = look.z - p.pos.z; if (dx * dx + dz * dz < AIMREL.dead * AIMREL.dead) return true;
+  const c = R.camera; _rf.copy(p.pos).project(c); _rh.copy(p.pos); _rh.y += AIMREL.h; _rh.project(c);
+  const W = innerWidth / 2, H = innerHeight / 2, ax = (_rf.x + 1) * W, ay = (1 - _rf.y) * H, bx = (_rh.x + 1) * W, by = (1 - _rh.y) * H, ux = bx - ax, uy = by - ay;
+  const k = Math.max(0, Math.min(1, ((input.mx - ax) * ux + (input.my - ay) * uy) / (ux * ux + uy * uy || 1)));
+  return Math.hypot(input.mx - ax - ux * k, input.my - ay - uy * k) < AIMREL.px;
+}
+function aimRelMove(ctl, p) {
+  const m = ctl.move;
+  if (!AIMREL.on || !mouseScheme() || !input.keyMove || input.stick.x || input.stick.y || input.padStick.x || input.padStick.y || p.mounted || p.boat) { relYaw = null; return; }
+  const keys = !!(m.x || m.y), on = AIMREL.onHer = !!ctl.look && aimOnHer(p, ctl.look), L = AIMREL.lock;
+  // the cursor on her latches the heading until the mouse moves (or she stands with it off her): walking off a still cursor (the
+  // follow camera lets her drift on the screen) never turns her round onto it
+  if (L.on && (Math.abs(input.mx - L.x) + Math.abs(input.my - L.y) > AIMREL.move || (!keys && !on))) L.on = false;
+  if (on && !L.on) { L.on = true; L.x = input.mx; L.y = input.my; }
+  if (ctl.look && !L.on) relYaw = Math.atan2(ctl.look.x - p.pos.x, ctl.look.z - p.pos.z);
+  else if (L.on && relYaw === null) relYaw = p.facing;
+  AIMREL.yaw = relYaw; // (read by tests/run173.mjs)
+  if (relYaw === null || !keys) return;
+  const d = relYaw - (g.cam.yawCur + Math.PI), c = Math.cos(d), s = Math.sin(d), x = m.x, z = m.y; // (W is the camera's yaw + pi: worldMove)
+  m.x = x * c + z * s; m.y = -x * s + z * c; ctl.rel = relYaw;
+}
+g.aimRel = AIMREL;
+
 // round 33 (Roy: "I got stuck... if she presses every key and can't move, put her a bit aside where she can"):
 // while she pushes three or more different ways for 1.5 s and stays within 40 cm, she is set down on the nearest open spot.
 // One way only (walking into a wall) never counts, so a wall is never a door.
@@ -1499,12 +1536,12 @@ function usePotion(kind, pid) {
 // then for every actor (in order) the later ones in its own and the eight cells about it, ascending. Nothing is kept between
 // frames but the arrays (no garbage per frame).
 const PP_CELL = 6, ppMap = new Map(), ppPool = [], ppNear = [];
+const ppKey = (a) => (Math.floor(a.pos.x / PP_CELL) + 32768) * 65536 + (Math.floor(a.pos.z / PP_CELL) + 32768);
 function pushPairs(actors, fn) {
   const n = actors.length;
   if (n < 24) { for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) fn(actors[i], actors[j]); return; } // (a handful: the plain loop is cheaper than the filing)
   for (const l of ppMap.values()) { l.length = 0; ppPool.push(l); } ppMap.clear();
-  const keyOf = (a) => (Math.floor(a.pos.x / PP_CELL) + 32768) * 65536 + (Math.floor(a.pos.z / PP_CELL) + 32768);
-  for (let i = 0; i < n; i++) { const a = actors[i]; if (!a) continue; const k = keyOf(a); let l = ppMap.get(k); if (!l) { l = ppPool.pop() || []; ppMap.set(k, l); } l.push(i); }
+  for (let i = 0; i < n; i++) { const a = actors[i]; if (!a) continue; const k = ppKey(a); let l = ppMap.get(k); if (!l) { l = ppPool.pop() || []; ppMap.set(k, l); } l.push(i); }
   for (let i = 0; i < n; i++) {
     const a = actors[i]; if (!a) continue;
     const cx = Math.floor(a.pos.x / PP_CELL) + 32768, cz = Math.floor(a.pos.z / PP_CELL) + 32768; ppNear.length = 0;
@@ -1514,11 +1551,24 @@ function pushPairs(actors, fn) {
   }
 }
 
+// actors push each other apart (the loop's shove, see there)
+const PP_ACT = []; let ppP = null;
+const EDGE_KEYS = ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel'];
+function dodgeAll(dir) { for (const e of g.enemies) e.onPlayerDodge(dir); }
+function ppShove(a, b) {
+  const p = ppP;
+  if (!a || !b || a.mounted || a.boat || a.ghostly || b.ghostly) return; // round 22: RISE's risen push nobody
+  const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+  if (Math.abs(dx) > 3 || Math.abs(dz) > 3) return;
+  const d = Math.hypot(dx, dz), m = a.radius + b.radius;
+  if (d > 0 && d < m) { const push = (m - d) / 2; if (a !== p || a.roll < 0) { a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; if (a !== p) g.world.resolve?.(a.pos, a.radius); } b.pos.x += dx / d * push; b.pos.z += dz / d * push; g.world.resolve?.(b.pos, b.radius); } // a shove never ends inside a wall
+}
 const capSt = { last: 0 };
 function loop() {
-  requestAnimationFrame(loop);
   const lt0 = performance.now(); // (the F3 overlay: the frame's own work, perfhud.js)
-  if (!frameDue(capSt, lt0, pref('fpsCap'))) return; // Roy 02.11: the frame rate limit (prefs.js): a refresh before the next frame is due draws nothing
+  const cap = frameCap(pref('fpsCap'), lt0), due = frameDue(capSt, lt0, cap); // Roy 02.11: the frame rate limit (prefs.js): a refresh before the next frame is due draws nothing; vsync169: with the game's own V-Sync (launcher 1.7.7+), at most the screen's rate
+  nextFrame(loop, capSt, cap, lt0); // (vsync169: requestAnimationFrame as always; without Chromium's V-Sync and with a limit, a timer to when the next frame is due: vsync.js)
+  if (!due) return;
   if (BENCH.sec) BENCH.begin(lt0); // (perfmd166: the owner benchmark's split of a frame, BASE only; BENCH.sec is null otherwise)
   R.cpuStart = lt0; // (render.js's quality governor: how much of a frame the main thread is busy)
   overUIFrame(); // perf164: what is under the cursor is asked once a frame (mouseaim.js overUI)
@@ -1577,21 +1627,26 @@ function loop() {
       // aim78 (Roy 10.11: "wherever the mouse is, the character looks there"): Mouse and keyboard only, the cursor on the game
       // (not over a window or the HUD): standing she turns to it (entities.js Player); the controller, Keyboard only and touch have none
       ctl.look = ctl.aim && mouseScheme() && input.mouseIn !== false && (ui.mapOpen ? ui.mapLook?.(input.mx, input.my) : !overUI(input.mx, input.my)) ? ctl.aim : null; // (the open map: she looks at the cursor where the map lets her, ui.mapLook)
+      aimRelMove(ctl, p); // run173: WASD in her aim's frame (Mouse and keyboard)
       // Roy 04.11 ("you can't click them"): the person under the mouse (hover.js, the speech-bubble cursor) is the one a click
       // in town, or [E], talks to when she is within their reach, even with someone else a step nearer
       // (Roy 06.11: a left click talks whatever the left button is bound to: then what the button holds does not fire)
-      const lmb = consume('lmb'), hvIt = hoverTalk(p), click = (ctl.attack || lmb) && !!hvIt && (g.townPeace || p.rig.unarmed);
+      const lmb = consume('lmb'), hvIt = hoverTalk(p) || g.climb?.hoverIt(p), click = (ctl.attack || lmb) && !!hvIt && (g.townPeace || p.rig.unarmed || !!hvIt.climb); // (ladder176: a click on a ladder climbs it, climb.js)
       if (click) { ctl.attack = false; ctl.attackHeld = false; input.attackHeld = false; const a0 = lmb && keys.actionOf('Mouse0'); if (a0 && a0 !== 'attack') input.edges.delete(a0); }
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
-      for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
+      if (input.edges.size) for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
       if (consume('potion0')) usePotion('hp');
       if (consume('potion1')) usePotion('mp');
-      for (const e of [...input.edges]) { const i = quickSlotOf(e); if (i < 0) continue; input.edges.delete(e); g.bar.use(i); } // Roy 09.11: a quick slot's key
+      if (input.edges.size) for (const e of [...input.edges]) { const i = quickSlotOf(e); if (i < 0) continue; input.edges.delete(e); g.bar.use(i); } // Roy 09.11: a quick slot's key
       if (consume('whistle')) g.vehicles.whistle();
       // interactions: nearest available
       let shown = hvIt, sd = Infinity;
-      if (!shown) for (const it of g.interactables) {
+      if (!shown && OPT167.on) for (const it of g.interactables) { // logic167: the distance first, the conditions only of those in reach (the same one found)
+        const d = Math.hypot(p.pos.x - it.pos.x, p.pos.z - it.pos.z);
+        if (!(d < it.r && d < sd) || it.hidden || (it.cond && !it.cond())) continue;
+        shown = it; sd = d;
+      } else if (!shown) for (const it of g.interactables) {
         if (it.hidden || (it.cond && !it.cond())) continue;
         const d = Math.hypot(p.pos.x - it.pos.x, p.pos.z - it.pos.z);
         if (d < it.r && d < sd) { shown = it; sd = d; }
@@ -1610,20 +1665,22 @@ function loop() {
         else if (vehPrompt) vehPrompt.use();
       }
     } else { ui.prompt(null); if (touchUI) touchUI.use.classList.add('hidden'); }
+    if (ctl) g.climb?.steer(dt, ctl, p); // ladder176: the ladder under the mouse, the walk to a clicked one (climb.js)
     g.clickMove?.frame(dt, ctl); // Mouse movement mode: a followed destination steers ctl.move (clickmove.js); WASD mode: nothing
     if (g.pqInvert && ctl?.move) { ctl.move.x = -ctl.move.x; ctl.move.y = -ctl.move.y; } // a party quest's reversed controls (online/dungeons)
     ui.setCutscene(g.cutscene); // the bottom dock (stats + skills) clears the screen for scenes
     if (touchUI) { touchUI.el.classList.toggle('cut', !!g.cutscene); if (g.cutscene) input.stick.x = input.stick.y = 0; }
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
+    else if (p.ladder) g.climb.update(dt, ctl); // ladder176: on a ladder or resting on a perch, climb.js moves and poses her
     else { p.update(dt, ctl); unstick(dt, ctl); g.confine?.(p); } // g.confine: the tutorial's bounds (online/tutorial.js)
     (aimMark ||= createAimMark(g, g.scene)).update(dt); // the aim mark on the ground (mouseaim.js)
     if (ui.mapOpen) ui.mapPlayer?.({ x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing }); // her arrow follows her on the open map, every frame
     g.deathFx?.update(dt); // v31b: after her own update (it sinks her body into the grave)
   }
   BENCH.sec && BENCH.mark('player');
-  for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
+  for (const k of EDGE_KEYS) consume(k); // (logic167: the list kept, not made each frame)
   for (const e of input.edges) if (skillSlotOf(e) >= 0 || quickSlotOf(e) >= 0) input.edges.delete(e);
-  g.onPlayerDodge = (dir) => { for (const e of g.enemies) e.onPlayerDodge(dir); };
+  g.onPlayerDodge = dodgeAll; // (logic167: the one function, not a new one each frame)
   // far wild monsters think four times less often
   g.hitReact?.pre(g.enemies); // v31b: last frame's hit-reaction layer off before they animate (hitreact.js)
   for (const e of g.enemies) {
@@ -1640,7 +1697,7 @@ function loop() {
   {
     const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
     const danger = g.storyFight || g.enemies.some((e) => !e.dead && e.state !== 'idle' && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 30);
-    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || (talk && !danger) || (p.dead && !!g.deathFx?.active)); // (fallen: nothing in her hands to drive into the ground as she goes down, deathfx.js)
+    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || !!p.ladder || (talk && !danger) || (p.dead && !!g.deathFx?.active)); // (fallen: nothing in her hands to drive into the ground as she goes down, deathfx.js)
   }
   // actors push each other apart
   // Perf (perf3 07.11: CPU-bound with 300-450 monsters): the pairs were every actor against every other (100k pairs a frame
@@ -1648,14 +1705,10 @@ function loop() {
   // neighbouring cells are looked at: the same pairs in the same order (i before j, j ascending) as the plain double loop,
   // so the shoves come out the same; a pair never nearer than 3 m is the only kind left out, and that one was skipped anyway
   // (a shove moves an actor under 1.5 m, so the cells are judged by where everyone stood as the loop began).
-  const actors = [p, ...g.allies, ...g.enemies], px0 = p?.pos.x, pz0 = p?.pos.z;
-  pushPairs(actors, (a, b) => {
-    if (!a || !b || a.mounted || a.boat || a.ghostly || b.ghostly) return; // round 22: RISE's risen push nobody
-    const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
-    if (Math.abs(dx) > 3 || Math.abs(dz) > 3) return;
-    const d = Math.hypot(dx, dz), m = a.radius + b.radius;
-    if (d > 0 && d < m) { const push = (m - d) / 2; if (a !== p || a.roll < 0) { a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; if (a !== p) g.world.resolve?.(a.pos, a.radius); } b.pos.x += dx / d * push; b.pos.z += dz / d * push; g.world.resolve?.(b.pos, b.radius); } // a shove never ends inside a wall
-  });
+  // (logic167: the list and the shove are kept between frames, nothing is made for them each frame; the same pairs, the same shoves)
+  const actors = PP_ACT, px0 = p?.pos.x, pz0 = p?.pos.z;
+  actors.length = 0; actors.push(p); for (const a of g.allies) actors.push(a); for (const e of g.enemies) actors.push(e);
+  ppP = p; pushPairs(actors, ppShove); ppP = null; actors.length = 0;
   // round 33 (physics): a shove moves her under the same rules as a step (never into a wall, up a cliff or off the ground)
   if (p && !p.mounted && !p.boat && (p.pos.x !== px0 || p.pos.z !== pz0)) {
     const dx = p.pos.x - px0, dz = p.pos.z - pz0; p.pos.x = px0; p.pos.z = pz0;
@@ -1665,7 +1718,7 @@ function loop() {
   for (const a of g.allies) a.update(dt);
   for (const c of g.critters) c.update(dt);
   animLod.begin(g); // Perf (Roy 31.10): the people far off, hidden or off screen are animated less often or not at all (animlod.js)
-  for (const n of Object.values(g.npcs)) if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); const ad = animLod.step(n.rig, dt, n.pos, ui.speaker === n.name || !!n.anim?.talk); if (ad) animateRig(n.rig, ad, n.anim); } else if (n.rig?.root) pxRig(n.rig.root);
+  for (const nk in g.npcs) { const n = g.npcs[nk]; if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); const ad = animLod.step(n.rig, dt, n.pos, ui.speaker === n.name || !!n.anim?.talk); if (ad) animateRig(n.rig, ad, n.anim); } else if (n.rig?.root) pxRig(n.rig.root); } // (logic167: no array made each frame)
   for (const x of g.extraRigs) if (x.rig.armL) animateRig(x.rig, dt, x.anim);
   BENCH.sec && BENCH.mark('shoves+npcs+allies');
   g.pickups = g.pickups.filter((h) => h.update(dt));
@@ -3124,6 +3177,7 @@ async function startGame(sv) {
   g.knights = new Knights(g); // round 15: the Knight Who Found Peace (knights.js)
   g.hamadryads = new Hamadryads(g); // v31: the Hamadryad Oaks, some of the grand oaks of the old forests (hamadryad.js)
   g.vistas_ = new Vistas(g);
+  try { installClimb(g); for (const q of treeSpots(g)) addClimbTree(g, q); cityLadders(g); } catch (e) { console.warn('climb.js', e); } // ladder176 (before the land is streamed: the trees' yards are reserved)
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
   g.ferry = new Ferry(g);

@@ -90,7 +90,7 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
     const coins = () => g.hero?.count?.('drachma') || 0;
     const coinTag = (n, cls = '') => `<span class="coin ${cls}"><i class="tic" ${iconAttr(iconFor('drachma'), 'drachma', 'diamond')}></i><b dir="ltr">${esc(n)}</b><span class="sr">${tx(ITEMS.drachma.name)}</span></span>`;
     const icon = (e) => `<span class="bigic r-${rar(e.rarity)}"><span class="tic" ${iconAttr(e.icon, e.id, fbIcon(e))}></span></span>`;
-    const what = (e) => [t(SX.kind[e.kind] || SX.kind.item), e.kind !== 'item' && e.lvl ? fmt(t(SX.lv), { n: e.lvl }) : '', DEAR.has(e.rarity) ? t(SX.grade[e.rarity]) : ''].filter(Boolean).join(' · ');
+    const what = (e) => [esc(t(SX.kind[e.kind] || SX.kind.item)), e.kind !== 'item' && e.lvl ? `<b class="ilv">${esc(fmt(t(SX.lv), { n: e.lvl }))}</b>` : '', DEAR.has(e.rarity) ? esc(t(SX.grade[e.rarity])) : ''].filter(Boolean).join(' · '); // (shop174: the item's level in bold, style.css)
     // quantity: a stack's row has the stepper; the number is kept per row while the window is open
     const qn = new Map(), qOf = (e) => clampQty(qn.get(e.key) || 1, e.n || 1);
     const qHtml = (e) => (e.n > 1 && !e.gone ? qtyHtml({ esc, t }, { n: qOf(e), max: e.n }) : '');
@@ -105,7 +105,7 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
     // the inside of a row's pick button (name, what, price): redrawn in place after a sale, the Sell button beside it kept
     const pickHtml = (e) => e.gone
       ? `${icon(e)}<span class="otx"><b class="nm r-${rar(e.rarity)}">${tx(e.name)}</b><small>${tx(SX.soldOut)}</small></span><span class="spprice"></span>`
-      : `${icon(e)}<span class="otx"><b class="nm r-${rar(e.rarity)}">${tx(e.name)}${e.n > 1 ? ` <span class="cnt" dir="ltr">×${esc(e.n)}</span>` : ''}</b><small>${esc(what(e))}</small></span>
+      : `${icon(e)}<span class="otx"><b class="nm r-${rar(e.rarity)}">${tx(e.name)}${e.n > 1 ? ` <span class="cnt" dir="ltr">×${esc(e.n)}</span>` : ''}</b><small>${what(e)}</small></span>
             <span class="spprice">${coinTag(e.each)}${e.n > 1 ? `<small>${tx(SX.each)} · ${tx({ he: 'הכול', en: 'all', es: 'todo' })} <b dir="ltr">${esc(e.each * e.n)}</b></small>` : ''}</span>`;
     const pickLabel = (e) => `${t(e.name)}${e.n > 1 ? ` ×${e.n}` : ''}${e.gone ? `, ${t(SX.soldOut)}` : `, ${e.each} ${t(ITEMS.drachma.name)} ${t(SX.each)}`}`;
     const setLine = (text, sold = false) => { const q = $('.sphead .qtext'); if (!q) return; q.textContent = text; q.classList.toggle('sold', sold); };

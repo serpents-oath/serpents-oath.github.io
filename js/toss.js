@@ -5,7 +5,9 @@
 // shared drop (online/netloot.js wraps g.tossLoot): everyone in the zone sees it, hers and her party's at once (Roy 29.10), anyone's after LOOT.own s,
 // gone after LOOT.life s. Online the save goes out first (now, not the usual 15 s later): no copy kept on a reload.
 // What may never be thrown: what the old discard refused and more (tossBlock): quest things and keys (theirs alone),
-// coins (online every coin picked up counts x1.5: a dropped purse would grow), heirlooms and gifts, mounts, what she wears.
+// heirlooms and gifts, mounts, what she wears. coins171 (Roy 14.11): coins too now, from the purse's coin (ui.js coinAsk): a
+// thrown drachma is picked up as it was thrown, never x1.5 (Loot.tossed, main.js onLoot; netloot.js says it to the zone), and
+// online the purse reaches the server (progress.js sync) before the pile exists: no answer, no pile, the coins stay hers.
 import { WEAPONS, GEAR, ITEMS } from './weapons.js';
 import { HEIRLOOMS } from './catalog.js';
 import { MOUNTS } from './mounts.js';
@@ -56,7 +58,11 @@ export function installToss(g, { autosave, refresh, toast, t }) {
       if (item) { if (!H.takeItem(id, k)) return false; } else H.loseCopies(id, k);
       const back = () => { if (item) H.addItem(id, k); else for (let i = 0; i < k; i++) (WEAPONS[id] ? H.addWeapon(id) : H.addGear(id)); };
       // online: the save goes now, and the drop waits for the server's yes (its rev moves); no yes: it goes back into the satchel
-      if (g.online && !g.noSave) {
+      if (g.online && !g.noSave && id === 'drachma') { // (the world save does not carry the purse: report_progress does)
+        const P = g.onlineProgress, s0 = P?.sent ?? 0;
+        if (P?.sync) try { await P.sync(); } catch { /* */ }
+        if (!P?.sync || P.sent === s0) { back(); refresh(); toast(t(TOSS_TEXT.failed), 3200); return false; }
+      } else if (g.online && !g.noSave) {
         const r0 = g.online.rev, rec = g.onlineRecord?.();
         if (rec) try { await g.online.save(rec, { now: true }); } catch { /* */ }
         if (!rec || g.online.rev === r0) { back(); refresh(); toast(t(TOSS_TEXT.failed), 3200); return false; }

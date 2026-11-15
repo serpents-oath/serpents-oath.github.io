@@ -506,7 +506,7 @@ export function installSynergy(g, { ui } = {}) {
         if (e.slowT > 0) { e.slowT = Math.max(0, e.slowT - dt); if (e.slowT <= 0) e.slow = 0; }
       }
       // the taunt: whoever runs the foe turns it to the warrior who called (authority.js focus)
-      if (e._n && owns(e) && has(e, 'taunt') && e._syn?.tauntBy && g.netAuth?.on?.()) e._n.focus = e._syn.tauntBy === 'me' ? meId() : e._syn.tauntBy;
+      if (e._syn?.tauntBy && e._n && owns(e) && has(e, 'taunt') && g.netAuth?.on?.()) e._n.focus = e._syn.tauntBy === 'me' ? meId() : e._syn.tauntBy; // (logic167: the cheap test first, the same answer)
     }
     if ((acc += dt) >= .1) {
       acc = 0;
