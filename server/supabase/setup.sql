@@ -14863,7 +14863,8 @@ grant execute on function public.bank_deposit(uuid, text, text, int, int) to aut
 --   2. private.skill_v4_legacy   old id -> its SKL successor; private.skill_v4_orphan: the old job skills with none
 --   3. private.skill_v4_sync / skill_v4_refund   once per character: when, how much, what
 --   4. public.skills_v4_sync(p_id, p_rev)          {refund, skills (her paid SKL ids and the successors of her paid old ones)}
---   5. public.learn_v4_skill(p_id, p_rev, p_skill) buys one at the trainer (kit.js learnProblemV4's codes and priceV4's price)
+--   5. public.learn_v4_skill(p_id, p_rev, p_skill) buys one at the trainer (kit.js learnProblemV4's codes and priceV4's price):
+--      learn_job_skill's rules (Roy r37: any profession's skill by her standing in it; Roy 15.11: never above her level)
 --   6. private.job_skill_kept: a refunded skill is not kept in her old kits (20261108130000_skill_economy.sql's rule otherwise)
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -15384,12 +15385,12 @@ revoke all on function public.skills_v4_sync(uuid, int) from public, anon, authe
 grant execute on function public.skills_v4_sync(uuid, int) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- 5. learn_v4_skill: the trainer's sale (kit.js learnProblemV4 / priceV4; staff may learn any job's, logged)
+-- 5. learn_v4_skill: the trainer's sale (kit.js learnProblemV4 / priceV4; learn_job_skill's rules; staff may learn any, logged)
 -- ---------------------------------------------------------------------------------------------------------------------
 create or replace function public.learn_v4_skill(p_id uuid, p_rev int, p_skill text) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
-declare uid uuid := auth.uid(); cur public.characters; r public.characters; s private.skill_v4_source; t int; staff boolean;
+declare uid uuid := auth.uid(); cur public.characters; r public.characters; s private.skill_v4_source; t int; pth text; jr jsonb; staff boolean;
 begin
   if uid is null then raise exception 'NOT_SIGNED_IN' using errcode = 'P0001'; end if;
   select * into cur from public.characters c where c.id = p_id and c.account_id = uid for update;
@@ -15399,11 +15400,15 @@ begin
   if not found or s.tier = 0 or not s.open then raise exception 'SKILL_NOT_SOLD' using errcode = 'P0001'; end if;
   staff := private.is_staff(uid, p_id);
   if not staff then
-    if cur.active_job is null then raise exception 'NO_JOB' using errcode = 'P0001'; end if;
-    if cur.active_job is distinct from s.job then raise exception 'JOB_INVALID' using errcode = 'P0001'; end if;
-    t := coalesce((cur.jobs #>> array[s.job, 'tier'])::int, 1);
+    if cur.active_job is null then raise exception 'NO_JOB' using errcode = 'P0001'; end if; -- (a profession first)
+    -- (Roy r37, learn_job_skill's rule) her standing in the skill's own profession: the active one's, her second job's (not
+    -- archived), else job 1 and no calling; another profession's skill is sold (the page asks first)
+    jr := case when jsonb_typeof(cur.jobs -> s.job) = 'object' and coalesce((cur.jobs #>> array[s.job, 'archived'])::boolean, false) is not true
+               then cur.jobs -> s.job else '{}'::jsonb end;
+    t := coalesce((jr ->> 'tier')::int, 1);
+    pth := jr ->> 'path';
     if t < s.tier then raise exception 'TIER_LOW' using errcode = 'P0001'; end if;
-    if s.path is not null and (cur.jobs #>> array[s.job, 'path']) is distinct from s.path then raise exception 'PATH_INVALID' using errcode = 'P0001'; end if;
+    if s.path is not null and pth is distinct from s.path then raise exception 'PATH_INVALID' using errcode = 'P0001'; end if;
     if cur.level < s.lvl then raise exception 'LEVEL_LOW' using errcode = 'P0001'; end if;
   elsif cur.active_job is distinct from s.job then
     insert into private.admin_log (user_id, action, detail) values (uid, 'learn_v4_skill_staff',

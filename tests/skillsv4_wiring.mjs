@@ -90,16 +90,20 @@ try {
       if (want('shop')) {
         // the trainer (Enyo, the warrior's hall): the authored v4 skills of its job she does not own, and no old skill; the priest no job skill
         const st = await page.evaluate(async () => {
-          const g = __g, P = g.jobPlaces.people, shop = P.list.find((p) => p.key === 'enyo').shop, other = P.list.find((p) => p.key === 'sibyl').shop, { BY_ID } = await import('/js/skillsv4/index.js'), { priceV4 } = await import('/js/skillsv4/kit.js');
+          const g = __g; g.hero.addItem('drachma', 1e6); const P = g.jobPlaces.people, shop = P.list.find((p) => p.key === 'enyo').shop, other = P.list.find((p) => p.key === 'sibyl').shop, { BY_ID } = await import('/js/skillsv4/index.js'), { priceV4 } = await import('/js/skillsv4/kit.js');
           const sk = g.shops.stock(shop).filter((o) => o.kind === 'skill'), os = g.shops.stock(other).filter((o) => o.kind === 'skill');
           const { SOURCE } = await import('/js/online/skillecon.js'), cities = [...new Set(Object.values(SOURCE).filter((x) => x.src === 'priest').map((x) => x.city).filter(Boolean))];
           const pr = cities.flatMap((c) => g.shops.stock({ role: 'priest', place: c, S: { cx: 0, cz: 0 } }).filter((o) => o.kind === 'skill').map((o) => o.id)), priest = cities.length;
           const { JOB_SKILLS } = await import('/js/online/jobskills.js');
-          return { ids: sk.map((o) => o.id).sort(), prices: sk.every((o) => o.price[0].n === priceV4(o.id)), jobs: [...new Set(sk.map((o) => BY_ID.get(o.id)?.job))], other: os.filter((o) => o.can).map((o) => o.id), priestJob: pr.filter((id) => JOB_SKILLS[id]), priest: !!priest };
+          return { ids: sk.map((o) => o.id).sort(), prices: sk.every((o) => o.price[0].n === priceV4(o.id)), jobs: [...new Set(sk.map((o) => BY_ID.get(o.id)?.job))], other: os.map((o) => ({ id: o.id, can: o.can, prof: o.profOther || null, ask: !!o.confirm?.text?.en, note: o.note?.en || '' })), priestJob: pr.filter((id) => JOB_SKILLS[id]), priest: !!priest };
         });
         ok('shop: Enyo sells exactly the authored warrior v4 skills she does not own (003 006 015 192), at priceV4, no old skill', JSON.stringify(st.ids) === JSON.stringify(['SKL-003', 'SKL-006', 'SKL-015', 'SKL-192']) && st.prices && st.jobs.length === 1 && st.jobs[0] === 'warrior', st);
-        ok('shop: another hall\'s trainer sells her nothing; a priest sells no old job skill', !st.other.length && st.priest && !st.priestJob.length, st);
-        const b = await page.evaluate(async () => { const g = __g, H = g.hero, shop = g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop; H.addItem('drachma', 1e5); const d0 = H.count('drachma'); const r = await g.shops.buy(shop, 's:SKL-003', 1); return { r: !!r, paid: d0 - H.count('drachma'), has: H.skills.includes('SKL-003'), kit: g.sv4.V.kits.warrior.skills.includes('SKL-003') }; });
+        const m126 = st.other.find((o) => o.id === 'SKL-126');
+        ok('shop (Roy r37): the wizard\'s trainer sells a warrior Mana Bloom too: marked another profession\'s, asked first', !!m126 && m126.can && m126.prof === 'otherProf' && m126.ask && /not of your profession/.test(m126.note), st.other);
+        ok('shop: a priest sells no old job skill', st.priest && !st.priestJob.length, st);
+        const lv = await page.evaluate(() => { const g = __g, H = g.hero, L0 = H.level, shop = g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop; H.level = 30; const o = g.shops.stock(shop).filter((x) => x.kind === 'skill'); H.level = L0; const f = (id) => o.find((x) => x.id === id); return { b: f('SKL-003') && { can: f('SKL-003').can }, d: f('SKL-015') && { can: f('SKL-015').can, note: f('SKL-015').note?.en } }; });
+        ok('shop (Roy 15.11): above her level a skill is shown but not sold (Guardian\'s Debt, 49, at 30); War Breath (27) is', lv.b?.can === true && lv.d?.can === false && /level 49/.test(lv.d.note || ''), lv);
+        const b = await page.evaluate(async () => { const g = __g, H = g.hero, shop = g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop; const d0 = H.count('drachma'); const r = await g.shops.buy(shop, 's:SKL-003', 1); return { r: !!r, paid: d0 - H.count('drachma'), has: H.skills.includes('SKL-003'), kit: g.sv4.V.kits.warrior.skills.includes('SKL-003') }; });
         ok('shop: buying War Breath at the trainer: 5800 drachmas, in her skills and her v4 kit', b.r && b.paid === 5800 && b.has && b.kit, b);
         // skills_v4_sync (the stand-in): her orphans refunded once, never twice
         const rf = await page.evaluate(async () => {

@@ -7,7 +7,7 @@
 //     and her bought SKL ids come back as hers; a refunded skill leaves her old kit at the next save (job_skill_kept), a
 //     converted one stays; a character that never syncs keeps everything as before
 //   * learn_v4_skill: kit.js learnProblemV4's codes (SKILL_NOT_SOLD for Salmon Toss and a skill not authored yet, NO_JOB,
-//     JOB_INVALID, TIER_LOW, PATH_INVALID, LEVEL_LOW, SKILL_KNOWN, NO_DRACHMA) and priceV4's price
+//     TIER_LOW by her standing in the skill's profession (Roy r37: another profession's skill is sold), PATH_INVALID, LEVEL_LOW, SKILL_KNOWN, NO_DRACHMA) and priceV4's price
 //   * the migration runs twice (it can be pasted again)
 //   PG_USER=pgsv4 PG_PORT=9795 node tests/skillsv4_sql.mjs
 import { startPg, pgAvailable } from './sql/pg.mjs';
@@ -91,7 +91,11 @@ const SRC = Object.fromEntries(pg.q(`select skill_id || '|' || src || '|' || pri
   ok('Salmon Toss is never sold (SKILL_NOT_SOLD); nor a skill not authored yet (SKL-002)', learn(c, u, 'SKL-000') === 'SKILL_NOT_SOLD' && learn(c, u, 'SKL-002') === 'SKILL_NOT_SOLD' && learn(c, u, 'SKL-999') === 'SKILL_NOT_SOLD');
   ok('no job: NO_JOB', learn(c, u, 'SKL-001') === 'NO_JOB');
   set(`active_job = 'mage', jobs = '{"mage":{"level":60,"exp":0,"tier":1,"path":null}}'`);
-  ok('another job\'s skill: JOB_INVALID', learn(c, u, 'SKL-001') === 'JOB_INVALID');
+  ok('Roy r37: a wizard buys a warrior\'s job-1 skill (her standing in the warrior\'s line: job 1); its job-2 skill: TIER_LOW', learn(c, u, 'SKL-001') === 'NO_DRACHMA' && learn(c, u, 'SKL-009') === 'TIER_LOW');
+  set(`jobs = '{"mage":{"level":60,"exp":0,"tier":1,"path":null},"warrior":{"level":40,"exp":0,"tier":2,"path":null}}'`);
+  ok('... with the warrior as her second job at job 2, its job-2 skill passes the tier (then her level: LEVEL_LOW for 79)', learn(c, u, 'SKL-009') === 'NO_DRACHMA' && learn(c, u, 'SKL-016') === 'LEVEL_LOW');
+  set(`jobs = '{"mage":{"level":60,"exp":0,"tier":1,"path":null},"warrior":{"level":40,"exp":0,"tier":2,"path":null,"archived":true}}'`);
+  ok('... an archived second job does not count (TIER_LOW)', learn(c, u, 'SKL-009') === 'TIER_LOW');
   set(`active_job = 'warrior', jobs = '{"warrior":{"level":60,"exp":0,"tier":1,"path":null}}'`);
   ok('a job-2 skill at job 1: TIER_LOW', learn(c, u, 'SKL-009') === 'TIER_LOW');
   set(`level = 20`);
