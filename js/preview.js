@@ -111,7 +111,8 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     const cl = turn ? FIT.tC.clone() : box.getCenter(new THREE.Vector3()), c = cl.clone().applyMatrix4(r.root.matrixWorld);
     r.root.getWorldQuaternion(qi).invert(); r.root.getWorldScale(wsc); const s = wsc.y || 1;
     const R0 = right.clone().applyQuaternion(qi).multiplyScalar(s), U0 = up.clone().applyQuaternion(qi).multiplyScalar(s), D0 = dir.clone().applyQuaternion(qi).multiplyScalar(s);
-    const each = (sets, fn) => { for (const P of sets) for (let i = 0; i < P.length; i += 3) { const x = P[i] - cl.x, y = P[i + 1] - cl.y, z = P[i + 2] - cl.z; fn(x * R0.x + y * R0.y + z * R0.z, x * U0.x + y * U0.y + z * U0.z, x * D0.x + y * D0.y + z * D0.z); } };
+    const fz = turn ? 0 : 1; // (the rings: their silhouette, width and height, without the depth a ring has and her shape has not)
+    const each = (sets, fn) => { for (const P of sets) for (let i = 0; i < P.length; i += 3) { const x = P[i] - cl.x, y = P[i + 1] - cl.y, z = P[i + 2] - cl.z; fn(x * R0.x + y * R0.y + z * R0.z, x * U0.x + y * U0.y + z * U0.z, fz * (x * D0.x + y * D0.y + z * D0.z)); } };
     const solve = (sets, cx, cy) => { // the nearest distance at which every point fits, the target shifted (cx, cy) along right / up
       let d = 0;
       each(sets, (px, py, pz) => { const x = px - cx, y = py - cy; d = Math.max(d, pz + Math.abs(x) / (M.side * tanH), pz + (y > 0 ? y / (M.top * tanV) : -y / (M.bot * tanV))); });

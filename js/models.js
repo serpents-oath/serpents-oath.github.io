@@ -3348,9 +3348,14 @@ function carryV(r7, dt2, st6, style, bare2) {
   // pose170 (the hand Roy circled: the empty left hand at the hip, a spear, dagger or wand in the right): the pose aims that
   // hand straight down whatever way its forearm runs, so standing at ease its wrist stood bent ~45 degrees, the hand off
   // the end of the arm beside the hip. At ease and still it hangs on the forearm's line, as the empty-handed bearing's does.
-  if (!dual && WRISTUP.on && calmStill(r7, st6)) r7.handL.quaternion.slerp(_wq0, w2);
+  // With the hoplite spear and no shield on that arm (the shield is gear: none worn), the hoplite carry (shieldArm, sh 0)
+  // held the left arm out in front at chest height round a shield that is not there; at ease and still it hangs instead.
+  if (!dual && WRISTUP.on && calmStill(r7, st6)) {
+    if (style === "spear" && !r7.shield?.visible) { r7.armL.quaternion.slerp(_wqA.setFromEuler(_wqE.set(0, 0, -0.09)), w2); r7.elbowL.quaternion.slerp(_wqB.setFromEuler(_wqE.set(-0.15, 0, 0)), w2); }
+    r7.handL.quaternion.slerp(_wq0, w2);
+  }
 }
-const _wq0 = new THREE.Quaternion();
+const _wq0 = new THREE.Quaternion(), _wqA = new THREE.Quaternion(), _wqB = new THREE.Quaternion(), _wqE = new THREE.Euler();
 // in a fight, standing ready (not striking): the weapon a little off upright, toward her weapon side, with a slow sway
 const _ksq = new THREE.Quaternion(), _ksq2 = new THREE.Quaternion(), _ksz = new THREE.Vector3(0, 0, 1), _ksp = new THREE.Vector3(), _ksl = new THREE.Vector3();
 function strainV(r7, dt2, st6, style, bare2) {
