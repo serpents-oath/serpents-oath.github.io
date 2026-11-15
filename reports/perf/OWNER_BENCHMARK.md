@@ -36,7 +36,8 @@ Running it twice (once in a quiet spot, once in the slow spot) is the most usefu
   H75/H50 render scale 0.75 and 0.5 · E sun shadow pass skipped · N shadow map at half size · F1 post pass (outlines,
   colour) replaced by a plain copy · F2 anti-aliasing (MSAA) off · G see-through effects and particles hidden ·
   C animation poses held · L HUD and minimap updates off · I a minimal scene (floor only) through the same renderer ·
-  B the world held still (campaign only) · D monsters' AI off (campaign only) · K far land and grass reduced.
+  B the world held still (campaign only) · D monsters' AI off (campaign only) · XS / XW the newest savings switched
+  off one at a time (still scenery walked and drawn as before; town shadows not pooled) · K far land and grass reduced.
   Online, B and D are skipped (the world is shared). All changes are visual only and are put back exactly.
 - The last line of each test says how much faster (−) or slower (+) the frame was than the normal stretches around it,
   and "CPU vs A" how many ms of main-thread time it saved. With V-Sync on and the game at the screen's rate, frame time
@@ -45,7 +46,8 @@ Running it twice (once in a quiet spot, once in the slow spot) is the most usefu
   player, monsters, townsfolk, see-through, HUD+minimap, render...) and, inside render, the rig-batch hooks, three.js's
   matrix walk, the sun's shadow pass and the rest (scene walk, culling, draw calls, post); the audio timer apart.
 - DRAWS / NODES: one frame's draw calls by owner (monsters, hero, other people, scenery groups, effects...), view and
-  shadow pass apart, and how many scene-graph nodes three.js walks.
+  shadow pass apart, and how many scene-graph nodes three.js walks (and how many it no longer walks: still groups).
+- ACTORS: monsters, animals, other players and NPCs alive and in view.
 
 ## What the developer reads from it
 
@@ -53,6 +55,7 @@ Running it twice (once in a quiet spot, once in the slow spot) is the most usefu
   limit (graphics-card bound). If the frame time barely changes: the CPU (game code / draw submission) is the limit.
   (14.11: CPU-bound on every spot; GPU ~5 ms.)
 - E/N show what the sun shadows cost on his card, F1/F2 the post pass and anti-aliasing, G the effects.
+- XS / XW: a positive "CPU vs A" is what that saving gives on his PC.
 
 ## Notes
 

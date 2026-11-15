@@ -17,7 +17,7 @@
 // ?noshadowmerge turns it off (to compare).
 import * as THREE from './three.module.min.js';
 import { isFrozen } from './freeze.js';
-import { renderHooks, SHADOW_EVERY } from './render.js';
+import { renderHooks, SHADOW_EVERY, OPT166 } from './render.js';
 
 export const SHADOWMERGE = { on: !(typeof location !== 'undefined' && /[?&]noshadowmerge\b/.test(location.search)), sets: 0, merged: 0, proxies: 0, rebuilt: 0 };
 const CELL = 48, WAIT = 90, GIVEUP = 4; // cell size (m); frames a changed feature must hold still before it is merged again; changes before it is left alone
@@ -27,7 +27,7 @@ const depthOnly = (side) => MATS[side] || (MATS[side] = new THREE.MeshBasicMater
 const OBJ_OBS = THREE.Object3D.prototype.onBeforeShadow;
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Sphere();
 
-let freezer = null, frame = 0;
+let freezer = null, frame = 0, UID = 0;
 const SETS = new Map(); // feature root -> its set
 export function attachShadowMerge(fz) { freezer = fz; }
 
@@ -39,9 +39,9 @@ function sideOf(m) {
 const sameMat = (m, base) => m === base || (!!m && m.stv === true && Object.getPrototypeOf(m) === base); // (seethru.js's ghost twin reads everything from the original)
 
 class ShadowSet {
-  constructor(root) { this.root = root; this.recs = []; this.chain = []; this.proxies = []; this.mw = new Float64Array(16); this.bad = 0; this.waitTo = 0; this.built = false; }
+  constructor(root) { this.uid = ++UID; this.ver = 0; this.root = root; this.recs = []; this.singles = []; this.chain = []; this.proxies = []; this.mw = new Float64Array(16); this.bad = 0; this.waitTo = 0; this.built = false; }
   build() {
-    const root = this.root, recs = [], chain = new Set(), groups = new Map();
+    const root = this.root, recs = [], chain = new Set(), groups = new Map(), singles = [];
     root.updateWorldMatrix(true, false); _m.copy(root.matrixWorld).invert();
     const walk = (o, ok) => {
       if (o.visible === false || o.userData.rb || o.userData.rbProxy || o.userData.smProxy) return;
@@ -63,7 +63,13 @@ class ShadowSet {
     walk(root, true);
     this.recs = recs; this.chain = [...chain]; this.mw.set(root.matrixWorld.elements);
     for (const e of groups.values()) {
-      if (e.list.length < 2) { for (const o of e.list) recs.splice(recs.findIndex((r) => r.o === o), 1); continue; } // (one caster: nothing to save)
+      if (e.list.length < 2) { // (one caster: nothing to save within the feature; perfmd166: pooled with other features' lone casters, below)
+        for (const o of e.list) {
+          const r = recs.find((x) => x.o === o); if (!POOL.on) { recs.splice(recs.indexOf(r), 1); continue; }
+          r.single = true; singles.push(r);
+        }
+        continue;
+      }
       let nv = 0, ni = 0; for (const o of e.list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
       const pos = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
       // (baked about the cell's first caster, not the feature's origin, which can be a kilometre off: small numbers keep the
@@ -86,9 +92,11 @@ class ShadowSet {
       pm.userData.smProxy = true; pm.userData.fx = true; pm.userData.noBake = true; pm.name = 'shadowmerge';
       root.add(pm); pm.updateMatrixWorld(true); this.proxies.push(pm);
     }
-    this.built = true; SHADOWMERGE.merged += recs.length; SHADOWMERGE.proxies += this.proxies.length;
+    // (perfmd166: the world cell the casters' middle lies in, for the pools below)
+    if (recs.length) { _v.set(0, 0, 0); for (const r of recs) _v.add(_s.copy(r.geo.boundingSphere).applyMatrix4(r.o.matrixWorld).center); _v.divideScalar(recs.length); this.ckey = `${Math.floor(_v.x / PCELL)},${Math.floor(_v.z / PCELL)}`; }
+    this.singles = singles; this.ver++; this.built = true; SHADOWMERGE.merged += recs.length - singles.length; SHADOWMERGE.proxies += this.proxies.length;
   }
-  drop() { for (const p of this.proxies) { p.removeFromParent(); p.geometry.dispose(); } SHADOWMERGE.merged -= this.recs.length; SHADOWMERGE.proxies -= this.proxies.length; this.proxies = []; this.recs = []; this.chain = []; this.built = false; }
+  drop() { this.ver++; for (const p of this.proxies) { p.removeFromParent(); p.geometry.dispose(); } SHADOWMERGE.merged -= this.recs.length - this.singles.length; SHADOWMERGE.proxies -= this.proxies.length; this.proxies = []; this.recs = []; this.singles = []; this.chain = []; this.built = false; }
   // is every merged caster still exactly what was merged? (before every shadow pass)
   valid() {
     const root = this.root, e = root.matrixWorld.elements, w = this.mw;
@@ -115,16 +123,89 @@ function before() {
     let S = SETS.get(r.root); if (!S) { SETS.set(r.root, S = new ShadowSet(r.root)); S.waitTo = frame + WAIT; }
     S.seen = frame;
     if (!S.built) { if (S.bad < GIVEUP && frame >= S.waitTo && builds < 1 && r.root.parent) { S.build(); builds++; if (S.bad) SHADOWMERGE.rebuilt++; } continue; }
-    if (!S.proxies.length || !r.root.parent) continue;
+    if ((!S.proxies.length && !S.singles.length) || !r.root.parent) continue;
     if (!S.valid()) { S.drop(); S.bad++; S.waitTo = frame + WAIT; continue; } // (from this very frame its casters draw themselves)
     on.push(S);
   }
   for (const [root, S] of SETS) if (S.seen !== frame) { if (S.built) S.drop(); SETS.delete(root); } // (a feature unbuilt: freeze.js dropped it)
   SHADOWMERGE.sets = on.length;
-  for (const S of on) { for (const r of S.recs) r.o.castShadow = false; for (const p of S.proxies) p.visible = true; }
+  for (const S of on) { for (const r of S.recs) if (!r.single) r.o.castShadow = false; for (const p of S.proxies) p.visible = true; }
+  pools(builds);
 }
-function after() { for (const S of on) { for (const r of S.recs) r.o.castShadow = true; for (const p of S.proxies) p.visible = false; } on.length = 0; }
+function after() {
+  for (const S of on) { for (const r of S.recs) if (!r.single) r.o.castShadow = true; for (const p of S.proxies) p.visible = false; } on.length = 0;
+  poolAfter();
+}
 
+// perfmd166 item 7 (Roy 14.11, 160 FPS): a town is built as many small features (Elaia: town_elaia_0..44, Athens ~90), each
+// merged above on its own: one depth mesh or more per feature, plus its lone casters (nothing to save inside one feature),
+// so a town still drew ~20-40 shadow draws. So the features that stand valid this pass are pooled by the world cell
+// (PCELL m) their casters' middle lies in: one depth-only mesh per facing and layer mask for the whole cell (in the scene,
+// baked about its first caster). A pool is built once its members have stayed the same WAIT frames; while it is not built
+// (a feature came, went or changed: it then fails valid() above and leaves the pool) its features draw as above, their own
+// merges and lone casters, so nothing waits on a pool. Same triangles, same places, same facing.
+// ?noshadowpool (or ?opt166=0) leaves the features as above.
+export const POOL = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]noshadowpool\b/.test(location.search)), pools: 0, pooled: 0, built: 0 };
+const PCELL = 96;
+const POOLS = new Map(); // cell -> { key, sig, sets, scene, proxies, waitTo, seen }
+const poolOn = [];
+let lastH = NaN, regroups = 0;
+function pools(builds) {
+  if (!POOL.on) { for (const P of POOLS.values()) dropPool(P); POOLS.clear(); lastH = NaN; POOL.pools = POOL.pooled = 0; return; }
+  // which features stand valid, as a number: the pools are grouped again (and allocate) only when that changes
+  let h = on.length; for (const S of on) h = (Math.imul(h, 31) + S.uid * 7 + S.ver) | 0;
+  if (h !== lastH) { lastH = h; regroup(); }
+  let n = 0, k = 0;
+  for (const P of POOLS.values()) {
+    if (!P.proxies && frame >= P.waitTo && builds < 1) { buildPool(P); builds++; }
+    if (P.proxies && P.proxies[0]?.parent === P.scene) { poolOn.push(P); n++; k += P.sets.length; }
+  }
+  POOL.pools = n; POOL.pooled = k;
+  for (const P of poolOn) { for (const S of P.sets) { for (const r of S.recs) r.o.castShadow = false; for (const p of S.proxies) p.visible = false; } for (const p of P.proxies) p.visible = true; }
+}
+function regroup() {
+  regroups++;
+  const want = new Map();
+  for (const S of on) { if (!S.recs.length) continue; let L = want.get(S.ckey); if (!L) want.set(S.ckey, L = { sets: [], scene: S.root.parent }); if (L.scene === S.root.parent) L.sets.push(S); }
+  for (const [key, L] of want) {
+    let draws = 0; for (const S of L.sets) draws += S.proxies.length + S.singles.length;
+    if (draws < 3) continue; // (two draws or fewer: nothing worth a pool)
+    let sig = ''; for (const S of L.sets) sig += S.uid + ':' + S.ver + ',';
+    let P = POOLS.get(key);
+    if (P && (P.sig !== sig || P.scene !== L.scene)) { dropPool(P); P = null; }
+    if (!P) POOLS.set(key, P = { key, sig, sets: L.sets, scene: L.scene, proxies: null, waitTo: frame + WAIT, seen: 0 });
+    P.seen = regroups;
+  }
+  for (const [key, P] of POOLS) if (P.seen !== regroups) { dropPool(P); POOLS.delete(key); }
+}
+function dropPool(P) { if (P.proxies) { for (const p of P.proxies) { p.removeFromParent(); p.geometry.dispose(); } P.proxies = null; } }
+function buildPool(P) {
+  const scene = P.scene; if (!scene) return;
+  const groups = new Map(); // facing|mask -> casters
+  for (const S of P.sets) for (const r of S.recs) { const k = r.side + '|' + r.mask; let e = groups.get(k); if (!e) groups.set(k, e = { side: r.side, mask: r.mask, list: [] }); e.list.push(r.o); }
+  P.proxies = [];
+  for (const e of groups.values()) {
+    const list = e.list;
+    let nv = 0, ni = 0; for (const o of list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    const pos = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    const org = new THREE.Vector3().setFromMatrixPosition(list[0].matrixWorld), toOrg = new THREE.Matrix4().makeTranslation(-org.x, -org.y, -org.z);
+    let vo = 0, io = 0;
+    for (const o of list) {
+      const g = o.geometry, Pa = g.attributes.position, I = g.index, M = new THREE.Matrix4().multiplyMatrices(toOrg, o.matrixWorld);
+      for (let i = 0; i < Pa.count; i++) { _v.fromBufferAttribute(Pa, i).applyMatrix4(M); pos[(vo + i) * 3] = _v.x; pos[(vo + i) * 3 + 1] = _v.y; pos[(vo + i) * 3 + 2] = _v.z; }
+      const flip = M.determinant() < 0, at = I ? (i) => I.getX(i) : (i) => i, n = I ? I.count : Pa.count; // (a mirrored caster: winding turned back, as above)
+      for (let i = 0; i < n; i += 3) { idx[io + i] = at(i) + vo; idx[io + i + 1] = at(flip ? i + 2 : i + 1) + vo; idx[io + i + 2] = at(flip ? i + 1 : i + 2) + vo; }
+      vo += Pa.count; io += I ? I.count : Pa.count;
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+    const pm = new THREE.Mesh(geo, depthOnly(e.side));
+    pm.castShadow = true; pm.receiveShadow = false; pm.visible = false; pm.layers.mask = e.mask; pm.position.copy(org); pm.updateMatrix(); pm.matrixAutoUpdate = false; pm.raycast = () => {};
+    pm.userData.smProxy = true; pm.userData.fx = true; pm.userData.noBake = true; pm.name = 'shadowpool';
+    scene.add(pm); pm.updateMatrixWorld(true); P.proxies.push(pm);
+  }
+  POOL.built++;
+}
+function poolAfter() { for (const P of poolOn) { for (const S of P.sets) for (const r of S.recs) r.o.castShadow = true; for (const p of P.proxies) p.visible = false; } poolOn.length = 0; }
 // three's shadow pass, wrapped once per renderer (rigbatch.js wraps it too: the order doesn't matter)
 export function shadowMergeWrap(ren) {
   const sm = ren?.shadowMap; if (!sm || sm.smWrap) return;
@@ -136,3 +217,7 @@ export function shadowMergeWrap(ren) {
   };
 }
 renderHooks.pre.push((R) => shadowMergeWrap(R?.renderer));
+
+// (tests, tools: each feature's merge as it stands)
+export const shadowMergeDebug = () => [...SETS.values()].map((S) => ({ root: S.root.name, built: S.built, bad: S.bad, recs: S.recs.length, singles: S.singles.length, proxies: S.proxies.length, ckey: S.ckey }));
+export const shadowPoolDebug = () => ({ frame, regroups, pools: [...POOLS.values()].map((P) => ({ key: P.key, sets: P.sets.length, built: !!P.proxies, waitTo: P.waitTo })), on: on.length });

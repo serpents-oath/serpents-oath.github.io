@@ -83,5 +83,19 @@ upload burst or synchronous readback during play).
 - **Find who adds what:** wrap `g.scene.add` with a stack trace for a minute of play (perfmd166 trace); count nodes and
   draws by owner (benchmark DRAWS / NODES lines, `tools/perf158.mjs` "draws by owner"). Growth over time while standing
   still means something is being added and never merged or removed.
+- **Still top-level groups are not walked** (stillgroups.js, perfmd166 items 2/3): a group added to the scene that holds
+  still ~2.5 s keeps its matrices and its subtree is skipped by `scene.updateMatrixWorld`; only its moving parts are walked.
+  It is also hidden for the draw when neither the camera nor the sun's shadow box sees its bounds. So:
+  - code that moves a node of something that has stood still for seconds (a door, a lever, a prop that pops up) calls
+    `stillDirty(node)`; unannounced it is still found, but a few frames late (the same as freeze.js features);
+  - adding or removing children is seen at once (Object3D add/remove), nothing to do;
+  - a group with a light, a `frustumCulled = false` mesh, an instanced, skinned or point mesh is never hidden (its bounds
+    or its effect reach past it): keep lights and always-drawn things out of big static groups;
+  - one group per thing, not one group per town: a group is hidden whole or not at all.
+- **Static casters merge for the shadow pass** (shadowmerge.js): only what freeze.js froze inside a world feature (built
+  through overworld.js); a town's features are pooled per 96 m cell (POOL). A static prop added any other way casts its
+  own shadow draw.
+- **No whole-scene walks in one frame.** A periodic scan (see-through's candidate rebuild) is spread over frames in
+  slices (seethru.js `SLICE` nodes a frame), the old result serving until the new one is complete.
 - **The development machine understates draw costs:** SwiftShader does a draw's work in its GPU process. Roy's PC pays
   ~35-45 µs of main-thread render submit per draw. Judge draw savings by the draw count, not by the CPU ms measured here.
