@@ -1,0 +1,154 @@
+// run173 (Roy 14.11): "the run again with shorter times: after 3 seconds of continuous walking the animation of reaching the full
+// run starts; the full run 90% of today's speed; and the walk -> full run animation 20% shorter". Real game in headless
+// Chromium, the campaign, W held on open level ground, everything timed with the game's own clock (g.time):
+//   - the ramp (autoK leaving 1) starts 3.0 s after she starts walking (was 4.5), by her run clock and by game time since W
+//   - the ramp reaches its top 3.6 s after it starts (was 4.5: x .8); the run look (anim.run, the stride cadence) starts with it
+//   - the top auto-run measured over the last 1.2 s is 9.409 m/s = .9 x 10.4544 (the old top); the walk before it 6.207 (unchanged)
+//   - the feet keep to the ground speed (models.js gaitPhase's speed estimate x the rig's scale = her measured speed: no sliding)
+//   - the weapon trail still comes at 81.5% of the ramp; a stop of more than .3 s still ends the streak (both unchanged)
+//   PORT=9873 PW_CORE=/opt/node-tools/node_modules/playwright-core/index.mjs node tests/run173.mjs   (serves this folder itself)
+import { ok, tally, serve, browserUp, openGame, quiet, ROOT } from './jobs_testkit.mjs';
+import { AUTO_RUN } from '../js/runblend.js';
+
+const PORT = +(process.env.PORT || 9873);
+const srv = await serve(ROOT, PORT), browser = await browserUp();
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+const OLD_TOP = 10.4544, OLD_WAIT = 4.5, OLD_RAMP = 4.5;
+try {
+  const { page, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 12, q: '&dx=45&dz=10', label: 'campaign', w: 960, h: 540 });
+  await quiet(page);
+  await page.evaluate(() => { const g = __g; g.player.st = g.player.stMax = 1e6; g.godmode = true; });
+  const wait = (s) => page.evaluate((s) => new Promise((r) => { const g = __g, t0 = g.time; const f = () => (g.time - t0 >= s ? r() : setTimeout(f, 20)); f(); }), s);
+  // her track while W is held for `s` game seconds; W goes down inside the same evaluate's first frame, so t is game time since W.
+  // Rows: [t, x, z, autoK, runT, trail, animRun, gaitV (m/s), jumped]. `loop`: put back at the line's start every 12 m (the run's clock goes on)
+  const track = (s, loop) => page.evaluate(([s, loop]) => new Promise((r) => {
+    const g = __g, p = g.player, out = []; let t0 = null;
+    const f = () => {
+      if (t0 === null) t0 = g.time;
+      let j = false; if (Math.hypot(p.pos.x - loop.x, p.pos.z - loop.z) > 12) { p.pos.set(loop.x, g.world.ground(loop.x, loop.z), loop.z); j = true; }
+      const G = p.rig?._gait, sc = p.rig?.root?.scale?.y || 1;
+      out.push([g.time - t0, p.pos.x, p.pos.z, p.autoK, p.runT, !!p.anim.trail, !!p.anim.run, G ? G.v * sc : NaN, j]);
+      if (g.time - t0 >= s) r(out); else setTimeout(f, 15);
+    }; f();
+  }), [s, loop]);
+  const speedOver = (T, a, b) => { let d = 0, t = 0, back = -9; for (let i = 1; i < T.length; i++) { const q = T[i], o = T[i - 1]; if (q[8]) back = q[0]; if (o[0] < a || q[0] > b || q[0] - back < .4) continue; t += q[0] - o[0]; d += Math.hypot(q[1] - o[1], q[2] - o[2]); } return t > 0 ? d / t : 0; };
+  const gaitOver = (T, a, b) => { let s = 0, n = 0, back = -9; for (const q of T) { if (q[8]) back = q[0]; if (q[0] < a || q[0] > b || q[0] - back < .5 || !(q[7] === q[7])) continue; s += q[7]; n++; } return n ? s / n : NaN; };
+  await page.mouse.move(480, 400); await page.locator('body').click({ position: { x: 5, y: 5 }, force: true }).catch(() => {});
+  // open, level ground ahead of the camera (as tests/move154_movement.mjs openLine)
+  const openLine = (len, skip) => page.evaluate(([len, skip]) => {
+    const g = __g, p = g.player, W = g.world, y = g.cam.yawCur, fx = Math.sin(y), fz = Math.cos(y);
+    const good = (x0, z0) => { const h0 = W.ground(x0, z0); if (!(h0 > -50)) return false; for (let d = 0; d <= len; d += 2) { const x = x0 + fx * d, z = z0 + fz * d, h = W.ground(x, z); if (!(Math.abs(h - h0) < Math.max(.6, d * .015)) || W.collide?.blocked?.(x, z, .6) || g.townAt?.(x, z) || (W.depthAt?.(x, z) > 0)) return false; } return true; };
+    for (let r = 0; r < 1200; r += 40) for (let a = 0; a < 6.28; a += r ? 20 / r : 7) { const x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r; if (skip.some((q) => Math.hypot(q.x - x, q.z - z) < 30)) continue; if (good(x, z)) { p.pos.set(x, W.ground(x, z), z); p.snapGround?.(); return { x, z }; } }
+    return null;
+  }, [len, skip]);
+
+  // the timing runs walk W along the camera's forward line (openLine): the aim-relative keys (below) off for them
+  await page.evaluate(() => { __g.aimRel.on = false; });
+  const C = await page.evaluate(async () => { const R = await import('/js/runblend.js'); return { wait: R.AUTO_RUN.wait, ramp: R.AUTO_RUN.ramp, top: R.BASE_SPEED * R.AUTO_RUN.max, base: R.BASE_SPEED, sprint: R.BASE_SPEED * R.SPRINT_CAMPAIGN }; });
+  ok(`constants: wait 3 s (was ${OLD_WAIT}), ramp 3.6 s (${OLD_RAMP} x .8), top ${C.top.toFixed(4)} m/s (${OLD_TOP} x .9), walk and Shift sprint unchanged`,
+    C.wait === 3 && near(C.ramp, OLD_RAMP * .8, 1e-9) && near(C.top, OLD_TOP * .9, 1e-6) && near(C.base, 6.2073, 1e-6) && near(C.sprint, 8.91, 1e-6), C);
+
+  let T = null, walk = 0, top = 0; const skip = [];
+  for (let i = 0; i < 4; i++) {
+    const spot = await openLine(40, skip); if (!spot) break; skip.push(spot);
+    await wait(1.2);
+    await page.keyboard.down('w'); T = await track(8, spot); await page.keyboard.up('w'); await wait(1);
+    walk = speedOver(T, .8, 2.8); top = speedOver(T, 6.8, 8);
+    if (walk > 5 && top > 5) break; // (else something stood in her way: the next line)
+  }
+  ok('open level ground found', !!T && walk > 5);
+  const start = T.findIndex((q) => q[3] > 1.001), topI = T.findIndex((q) => q[3] >= AUTO_RUN.max - 1e-3), trailI = T.findIndex((q) => q[5]);
+  const S = T[start], P = T[start - 1], X = T[topI];
+  const tStart = S && P ? (P[0] + S[0]) / 2 : NaN, rampLen = X && S ? X[0] - tStart : NaN, frame = S && P ? S[0] - P[0] : 1;
+  console.log(`      (frames ~${(T[T.length - 1][0] / T.length * 1000).toFixed(0)} ms; ramp start game t ${tStart.toFixed(3)} s, runT ${S?.[4].toFixed(3)}; top at game t ${X?.[0].toFixed(3)})`);
+  ok(`the ramp starts ${tStart.toFixed(2)} s (game time) after W, run clock ${S?.[4].toFixed(2)} s (3.0, was 4.5)`, near(tStart, 3, .15 + frame) && near(S?.[4], 3, .1 + frame), { tStart, runT: S?.[4] });
+  ok(`no ramp before it: autoK 1 for the first 3 s`, T.filter((q) => q[0] < 2.9).every((q) => q[3] <= 1.001));
+  ok(`the ramp is at its top ${rampLen.toFixed(2)} s after it starts (3.6, was 4.5)`, near(rampLen, 3.6, .15 + frame), rampLen);
+  ok(`the run look starts with the ramp (anim.run from autoK > 1, not before)`, S?.[6] === true && T.filter((q) => q[0] < 2.9).every((q) => !q[6]));
+  ok(`walk before the ramp ${walk.toFixed(3)} m/s (6.207, unchanged)`, near(walk, 6.2073, .2), walk);
+  ok(`full run measured over 1.2 s: ${top.toFixed(3)} m/s = ${(top / OLD_TOP).toFixed(3)} x the old 10.454 (0.9)`, near(top / OLD_TOP, .9, .03), top);
+  const gW = gaitOver(T, .8, 2.8), gT = gaitOver(T, 6.8, 8);
+  ok(`the stride follows the ground speed (gait ${gW.toFixed(2)} / ${gT.toFixed(2)} m/s vs ${walk.toFixed(2)} / ${top.toFixed(2)})`, near(gW, walk, .5) && near(gT, top, .6), { gW, gT });
+  const trailK = 1 + (AUTO_RUN.max - 1) * .815;
+  ok(`the weapon trails from autoK ${T[trailI]?.[3].toFixed(3)} (81.5% of the ramp: ${trailK.toFixed(3)})`, trailI > 0 && T[trailI][3] >= trailK - .02 && T[trailI][3] < trailK + .06, T[trailI]?.[3]);
+  // the streak: a stop of more than .3 s ends it (unchanged)
+  const afterStop = await page.evaluate(() => ({ runT: __g.player.runT, autoK: __g.player.autoK }));
+  ok('a stop (1 s) ends the streak: run clock 0, back to a walk', afterStop.runT === 0 && afterStop.autoK <= 1.001, afterStop);
+
+  // ---------------------------------------------------------------- WASD in her aim's frame (Roy 14.11, main.js aimRelMove)
+  await page.evaluate(() => { __g.aimRel.on = true; });
+  // a point to her right on the screen with no HUD over it; the cursor there, and the game's own aim heading (mouseaim.js mouseAim)
+  const aimRight = async () => {
+    const pt = await page.evaluate(async () => { const m = await import('/js/mouseaim.js'), g = __g, c = g.R.camera, v = g.player.pos.clone(); v.y += 1; v.project(c);
+      const x0 = (v.x + 1) / 2 * innerWidth, y0 = (1 - v.y) / 2 * innerHeight;
+      for (const dx of [.22, .18, .26, .14, .3]) for (const dy of [0, -.04, .04]) { const x = x0 + dx * innerWidth, y = y0 + dy * innerHeight; if (!m.overUI(x, y)) return { x, y, x0, y0 }; }
+      return { x: x0 + .22 * innerWidth, y: y0, x0, y0 }; });
+    await page.mouse.move(pt.x, pt.y); await wait(.6);
+    return page.evaluate(async (pt) => { const m = await import('/js/mouseaim.js'), a = m.mouseAim(__g), p = __g.player; return { ...pt, aim: a ? Math.atan2(a.pt.x - p.pos.x, a.pt.z - p.pos.z) : null, facing: p.facing }; }, pt);
+  };
+  // hold `keys` for s game seconds. rows [t, facing, legA]; way: her heading over the hold (from .4 s); sdx / sdy: that way on the screen
+  // (px, y down); v: m/s; slip: how far the foot that is down (models.js gait phase) moves over the ground / how far she moves (one frame each)
+  const hold = async (keys, s) => {
+    for (const k of keys) await page.keyboard.down(k);
+    const out = await page.evaluate((s) => new Promise((r) => {
+      const g = __g, p = g.player, rows = [], F = p.pos.clone(), c = g.R.camera, A = p.pos.clone(), B = p.pos.clone(); let t0 = null, lt = -1, prev = null, slip = 0, way = 0, a0 = null, gv = 0, gn = 0, path = 0, pt = 0, rs = 0, rc = 0, sx = 0, sy = 0, lp = null;
+      const f = () => {
+        if (t0 === null) t0 = g.time;
+        if (g.time !== lt) {
+          lt = g.time; const R = p.rig, G = R._gait || { D: .4 }, t = g.time - t0;
+          rows.push([t, p.facing, G.la || 0]);
+          if (t >= .4 && !a0) a0 = p.pos.clone();
+          if (lp && t > .4) { const dx = p.pos.x - lp.x, dz = p.pos.z - lp.z, d = Math.hypot(dx, dz); path += d; pt += t - lp.t; // (each frame: her way off her facing, and on the screen)
+            if (d > 1e-4) { const r = Math.atan2(dx, dz) - p.facing; rs += Math.sin(r) * d; rc += Math.cos(r) * d; A.set(lp.x, p.pos.y, lp.z).project(c); B.copy(p.pos).project(c); sx += (B.x - A.x) * innerWidth / 2; sy -= (B.y - A.y) * innerHeight / 2; } }
+          lp = { x: p.pos.x, z: p.pos.z, t };
+          if (t >= .6) { gv += G.v || 0; gn++; }
+          const PD = Math.PI * G.D, w = (x) => Math.abs(Math.atan2(Math.sin(x), Math.cos(x))), side = w(R.phase) <= PD ? 'L' : w(R.phase + Math.PI) <= PD ? 'R' : null;
+          if (side) { R.root.updateMatrixWorld(true); (side === 'L' ? R.kneeL : R.kneeR).localToWorld(F.set(0, -.342, 0)); if (prev && prev.side === side && t > .6) { slip += Math.hypot(F.x - prev.x, F.z - prev.z); way += Math.hypot(p.pos.x - prev.px, p.pos.z - prev.pz); } prev = { side, x: F.x, z: F.z, px: p.pos.x, pz: p.pos.z }; } else prev = null;
+        }
+        if (g.time - t0 >= s) {
+          r({ rows, heading: Math.atan2(p.pos.x - a0.x, p.pos.z - a0.z), rel: Math.atan2(rs, rc), v: pt > 0 ? path / pt : 0, sdx: sx, sdy: sy, slip: way > 0 ? slip / way : NaN, gait: gn ? gv / gn : 0, k: p.autoK, rt: p.runT });
+        } else setTimeout(f, 10);
+      }; f();
+    }), s);
+    for (const k of keys) await page.keyboard.up(k);
+    await wait(.8);
+    return out;
+  };
+  const yawTo = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const faces = (R, aim) => R.rows.every((q) => yawTo(q[1], aim) < .35);
+  const meanLa = (R) => { const q = R.rows.filter((q) => q[0] > .6); return q.reduce((a, b) => a + Math.abs(b[2]), 0) / Math.max(1, q.length); }; // (|stride heading| off her facing)
+  const run = async (keys, s = 1.6) => { await openLine(40, []); await wait(.8); const A = await aimRight(); return { A, R: await hold(keys, s) }; };
+
+  const W1 = await run(['w']);
+  ok(`the cursor to her right on the screen is the game's aim (${W1.A.aim?.toFixed(2)} rad), standing she faces it (${W1.A.facing.toFixed(2)})`, W1.A.aim !== null && yawTo(W1.A.facing, W1.A.aim) < .2, W1.A);
+  ok(`W alone: she goes the aim's way (off it ${yawTo(W1.R.heading, W1.A.aim).toFixed(2)} rad), right on the screen (${W1.R.sdx.toFixed(0)}, ${W1.R.sdy.toFixed(0)} px), at ${W1.R.v.toFixed(2)} m/s`, yawTo(W1.R.heading, W1.A.aim) < .25 && W1.R.sdx > 3 * Math.abs(W1.R.sdy) && near(W1.R.v, 6.2073, .5), W1.R);
+  ok('W: she faces the aim the whole way', faces(W1.R, W1.A.aim));
+  const A1 = await run(['a']);
+  ok(`A: a strafe to her left, a right angle off her facing (${A1.R.rel.toFixed(2)} rad), up the screen (${A1.R.sdx.toFixed(0)}, ${A1.R.sdy.toFixed(0)} px), full pace ${A1.R.v.toFixed(2)} m/s (with the cursor still, a circle round it)`, near(Math.abs(A1.R.rel), Math.PI / 2, .2) && A1.R.sdy < -2 * Math.abs(A1.R.sdx) && near(A1.R.v, 6.2073, .5), A1.R);
+  ok('A: she keeps facing the aim', faces(A1.R, A1.A.aim));
+  const D1 = await run(['d']);
+  ok(`D: a strafe to her right (${D1.R.rel.toFixed(2)} rad off her facing), down the screen (${D1.R.sdx.toFixed(0)}, ${D1.R.sdy.toFixed(0)} px), facing the aim`, near(Math.abs(D1.R.rel), Math.PI / 2, .2) && Math.sign(D1.R.rel) !== Math.sign(A1.R.rel) && D1.R.sdy > 2 * Math.abs(D1.R.sdx) && faces(D1.R, D1.A.aim), D1.R);
+  ok(`A / D: the legs step sideways (stride ${meanLa(A1.R).toFixed(2)} / ${meanLa(D1.R).toFixed(2)} rad off her facing), the planted foot slips ${(A1.R.slip * 100).toFixed(0)}% / ${(D1.R.slip * 100).toFixed(0)}% of her way`, Math.abs(meanLa(A1.R) - Math.PI / 2) < .3 && Math.abs(meanLa(D1.R) - Math.PI / 2) < .3 && A1.R.slip < .5 && D1.R.slip < .5, { a: A1.R.slip, d: D1.R.slip }); // (a strafe: under half her way; forward and back walks ~.1)
+  const S1 = await run(['s']);
+  ok(`S: a backpedal, straight back from her facing (${S1.R.rel.toFixed(2)} rad) and the aim (${yawTo(S1.R.heading, S1.A.aim).toFixed(2)}), left on the screen (${S1.R.sdx.toFixed(0)}, ${S1.R.sdy.toFixed(0)} px), ${S1.R.v.toFixed(2)} m/s (x .7: 4.35)`, yawTo(S1.R.heading, S1.A.aim) > Math.PI - .25 && Math.abs(S1.R.rel) > Math.PI - .2 && S1.R.sdx < -3 * Math.abs(S1.R.sdy) && near(S1.R.v, 6.2073 * .7, .45), S1.R);
+  ok(`S: she keeps facing the aim, the stride runs backwards (gait ${S1.R.gait.toFixed(2)} m/s, stride ${meanLa(S1.R).toFixed(2)} rad), the planted foot slips ${(S1.R.slip * 100).toFixed(0)}%`, faces(S1.R, S1.A.aim) && S1.R.gait < -3 && Math.abs(meanLa(S1.R)) < .3 && S1.R.slip < .3, S1.R.slip);
+  ok(`W: the planted foot slips ${(W1.R.slip * 100).toFixed(0)}% (the walk as before)`, W1.R.slip < .3, W1.R.slip);
+  const WA = await run(['w', 'a'], 4);
+  ok(`W + A (a diagonal ahead): 45 degrees off her facing (${WA.R.rel.toFixed(2)}), and it is forward: the run builds after 3 s (autoK ${WA.R.k.toFixed(3)}), facing the aim`, near(Math.abs(WA.R.rel), Math.PI / 4, .2) && WA.R.k > 1.001 && faces(WA.R, WA.A.aim), { h: WA.R.heading, k: WA.R.k });
+  ok(`a strafe or a backpedal is a walk: its run clock stays 0 (A / D / S ${A1.R.rt} / ${D1.R.rt} / ${S1.R.rt}; W ${W1.R.rt.toFixed(2)} s)`, A1.R.rt === 0 && D1.R.rt === 0 && S1.R.rt === 0 && W1.R.rt > 1.2);
+  // the cursor on her: the last heading stays (no jitter)
+  await openLine(40, []); await wait(.8); const A2 = await aimRight();
+  const her = await page.evaluate(() => { const g = __g, v = g.player.pos.clone(); v.y += 1; v.project(g.R.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; });
+  await page.mouse.move(her.x, her.y); await wait(.3); // (on her body, where she is on the screen now)
+  const onHer = await page.evaluate(() => __g.aimRel.onHer);
+  const Dz = await hold(['w'], 1.6), turn = Dz.rows.slice(1).reduce((m, q, i) => (q[0] > .5 ? Math.max(m, yawTo(q[1], Dz.rows[i][1])) : m), 0); // (standing she looked at the cursor on her, as before: the first turn back is not a jitter)
+  ok(`the cursor on her (${onHer}): W keeps the last heading as she walks off it (off it ${yawTo(Dz.heading, A2.aim).toFixed(2)} rad), no jitter (largest turn in a frame ${turn.toFixed(3)} rad)`, onHer && yawTo(Dz.heading, A2.aim) < .3 && turn < .1 && faces({ rows: Dz.rows.filter((q) => q[0] > .5) }, A2.aim), { turn });
+  // Keyboard only: no mouse aim, W walks up the screen as before
+  await page.evaluate(async () => { (await import('/js/controls.js')).setCtlMode('keyboard', { store: false }); });
+  await openLine(40, []); await wait(.8);
+  const K1 = await hold(['w'], 1.2);
+  ok(`Keyboard only: W walks up the screen as before (${K1.sdx.toFixed(0)}, ${K1.sdy.toFixed(0)} px)`, K1.sdy < -3 * Math.abs(K1.sdx), K1);
+  await page.evaluate(async () => { (await import('/js/controls.js')).setCtlMode('mouse', { store: false }); });
+  ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+} finally { await browser.close(); srv.close(); }
+const { pass, fail } = tally(); console.log(`RUN173: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -3515,13 +3515,19 @@ function gaitPhase(r, dt, st, moving, spd) {
   const G = r._gait ||= { x: NaN, y: 0, z: 0, v: 0, sl: 0, w: 0, D: .4, X: .3, H: .1, run: 0 };
   const P = r.root.parent?.isScene || !r.root.parent ? r.root.position : _ga.setFromMatrixPosition(r.root.matrixWorld);
   const sc = r.root.scale.y || 1, yaw = r.root.rotation.y;
-  let vf = 0, rise = 0, ok = false;
+  let vf = 0, rise = 0, ok = false, legA = 0;
   if (dt > 0 && G.x === G.x) {
     const dx = P.x - G.x, dz = P.z - G.z, dh = Math.hypot(dx, dz), v = dh / dt / sc;
     if (v < 20) { ok = true; vf = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / dt / sc; const vl = Math.sqrt(Math.max(0, v * v - vf * vf)); vf = Math.sign(vf || 1) * Math.hypot(vf, vl * .7); if (dh > 1e-4) rise = (P.y - G.y) / dh; }
+    if (ok && st.legFree && v > .35) { // run173: the stride along the way she really goes (a strafe, a backpedal), not along her facing
+      const a = Math.atan2((dx * Math.cos(yaw) - dz * Math.sin(yaw)) / dt / sc, (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / dt / sc), A = Math.abs(a);
+      G.bk = A > STRAFE.backOn ? true : A < STRAFE.backOff ? false : !!G.bk; // (a pure strafe never flips between forward and back steps)
+      vf = G.bk ? -v : v; legA = clamp(G.bk ? a - Math.sign(a) * Math.PI : a, -Math.PI / 2, Math.PI / 2);
+    }
   }
   G.x = P.x; G.y = P.y; G.z = P.z;
   const kv = 1 - Math.exp(-dt * (st.gaitK || 14)); // (st.gaitK: Movement V2 follows a brake closely, entities.js mvPost)
+  G.la = (G.la || 0) + (legA - (G.la || 0)) * (ok ? kv : 1); // run173: the stride's heading off her facing (gaitLegs; 0 unless st.legFree)
   if (ok) { G.v += (vf - G.v) * kv; if (Math.abs(rise) < 1.2 && moving) G.sl += (rise - G.sl) * (1 - Math.exp(-dt * 6)); }
   if (!moving) G.sl *= Math.exp(-dt * 6);
   const real = moving && Math.abs(G.v) > .35, has = !!(r.kneeL && r.legL && r.hip);
@@ -3554,8 +3560,13 @@ function gaitLegs(r7, w2, ds2 = 1, o = null, s = 1 / 60) {
   }, L66 = foot(r7.phase), R10 = foot(r7.phase + Math.PI), sl2 = clamp(G11.sl, -0.8, 0.8), zs2 = L66[2] ? Math.abs(L66[0]) : R10[2] ? Math.abs(R10[0]) : X10, need3 = FOOT_Y + 0.02 + Math.sqrt(Math.max(0, E2 * E2 - zs2 * zs2)), hy = SOLE.on && r7.isV && o?.ground && r7.root.parent?.isScene, w = hy ? soleGround(r7, G11, "L", L66[0], o, s) : sl2 * L66[0], x = hy ? soleGround(r7, G11, "R", R10[0], o, s) : sl2 * R10[0], k = 0.9 - Math.max(0, 0.9 - need3) * 0.5 - 0.04 * G11.run - Math.max(Math.abs(sl2) * X10 * 0.6, hy ? -Math.min(0, w, x) * 0.5 : 0);
   r7.hip.position.y += (k - r7.hip.position.y) * w2;
   let base3 = FOOT_Y - (r7.hip.position.y - 0.02) - r7.body.position.y;
-  legIK(r7, "L", base3 + L66[1] + w, L66[0] - r7.hip.position.z, -0.04, w2), legIK(r7, "R", base3 + R10[1] + x, R10[0] - r7.hip.position.z, 0.04, w2);
+  const la = G11.la || 0, ca = Math.cos(la), sa = Math.sin(la) * STRAFE.side, ll = Math.max(.3, -base3); // run173: a strafe steps sideways (la 0: as before)
+  legIK(r7, "L", base3 + L66[1] + w, L66[0] * ca - r7.hip.position.z, -0.04 + Math.atan2(L66[0] * sa, ll), w2), legIK(r7, "R", base3 + R10[1] + x, R10[0] * ca - r7.hip.position.z, 0.04 + Math.atan2(R10[0] * sa, ll), w2);
 }
+// run173 (Roy 14.11, WASD in her aim's frame): a rig whose st.legFree is set (the Player, the online figures) strides along the way
+// it really travels: a strafe sets each foot down to the side (the leg's splay), a backpedal runs the cycle backwards; backOn / backOff:
+// the hysteresis between forward and backward steps around a pure strafe; side: the splay's sign in the rig's (mirrored) frame
+export const STRAFE = { backOn: Math.PI / 2 + .45, backOff: Math.PI / 2 - .45, side: -1 };
 // ---------- motion 29.10 (Roy: "see how you make the character's movements smoother and more human") ----------
 // 1. A change of what she is doing (setting off or stopping, a run, a guard, a skill, a drink, a cheer, sitting, riding, the
 //    end of a blow or a roll) is crossfaded over ~0.1-0.2 s from the pose she showed last (xfMode / xfApply), so no bone jumps:

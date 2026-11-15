@@ -95,7 +95,7 @@ export function createAvatars(g, rt) {
   const stubRig = (id) => { const root = new THREE.Object3D(); root.userData.onlinePlayer = id; root.name = 'avatar-stub'; return { root, stub: true }; };
   function build(p) {
     const rig = stubRig(p.character_id);
-    const a = { id: p.character_id, rig, anim: { moving: false, speed: 1, run: false, calm: true, roll: -1, attackT: -1, stagger: 0, flinch: 0 }, weapon: null, dress: null, shown: false, hiddenAt: 0, x: 0, y: 0, z: 0, ry: 0, tilt: 0, swimT: 0 };
+    const a = { id: p.character_id, rig, anim: { moving: false, speed: 1, run: false, calm: true, roll: -1, attackT: -1, stagger: 0, flinch: 0, legFree: true }, weapon: null, dress: null, shown: false, hiddenAt: 0, x: 0, y: 0, z: 0, ry: 0, tilt: 0, swimT: 0 };
     a.anim.ground = (x, z) => (g.world?.ground ? g.world.ground(x, z) : -1e9);
     a.anim.feet = { x: 0, z: 0, fa: 0, left: 0, hit: 1, rem: 0 };
     rig.root.visible = false;

@@ -1451,6 +1451,40 @@ function worldMove() {
 }
 g.worldMove = worldMove;
 
+// run173 (Roy 14.11: "if I run with only W and my mouse aims to the right, the character runs straight forward, not up the screen;
+// AWSD is the way her legs go rather than a screen direction"): Mouse and keyboard, the cursor on the game (ctl.look), the keys
+// walking her (not the stick, not Mouse movement mode's click): the keys are read in her aim's frame, W toward the cursor, S back
+// (she backpedals, still facing it), A / D a strafe to her left / right. ctl.rel is the aim's heading (entities.js Player keeps her
+// facing it while she moves). The cursor on her figure (aimOnHer; then until the mouse moves AIMREL.move px), or over a window / the
+// HUD: the last heading stays (no jitter as it crosses her); before the mouse has aimed at all: as before. Keyboard only, the controller, touch, a mount and a
+// boat: no ctl.rel, as before. ?aimrel=0 turns it off (A/B).
+const AIMREL = { on: (() => { try { return new URLSearchParams(location.search).get('aimrel') !== '0'; } catch { return true; } })(), dead: 1.2, px: 28, h: 1.8, move: 6, lock: { on: false, x: 0, y: 0 } };
+let relYaw = null; const _rf = new THREE.Vector3(), _rh = new THREE.Vector3();
+// the cursor on her figure on the screen (within AIMREL.px of the line from her feet to her head) or its ground point within AIMREL.dead m
+function aimOnHer(p, look) {
+  const dx = look.x - p.pos.x, dz = look.z - p.pos.z; if (dx * dx + dz * dz < AIMREL.dead * AIMREL.dead) return true;
+  const c = R.camera; _rf.copy(p.pos).project(c); _rh.copy(p.pos); _rh.y += AIMREL.h; _rh.project(c);
+  const W = innerWidth / 2, H = innerHeight / 2, ax = (_rf.x + 1) * W, ay = (1 - _rf.y) * H, bx = (_rh.x + 1) * W, by = (1 - _rh.y) * H, ux = bx - ax, uy = by - ay;
+  const k = Math.max(0, Math.min(1, ((input.mx - ax) * ux + (input.my - ay) * uy) / (ux * ux + uy * uy || 1)));
+  return Math.hypot(input.mx - ax - ux * k, input.my - ay - uy * k) < AIMREL.px;
+}
+function aimRelMove(ctl, p) {
+  const m = ctl.move;
+  if (!AIMREL.on || !mouseScheme() || !input.keyMove || input.stick.x || input.stick.y || input.padStick.x || input.padStick.y || p.mounted || p.boat) { relYaw = null; return; }
+  const keys = !!(m.x || m.y), on = AIMREL.onHer = !!ctl.look && aimOnHer(p, ctl.look), L = AIMREL.lock;
+  // the cursor on her latches the heading until the mouse moves (or she stands with it off her): walking off a still cursor (the
+  // follow camera lets her drift on the screen) never turns her round onto it
+  if (L.on && (Math.abs(input.mx - L.x) + Math.abs(input.my - L.y) > AIMREL.move || (!keys && !on))) L.on = false;
+  if (on && !L.on) { L.on = true; L.x = input.mx; L.y = input.my; }
+  if (ctl.look && !L.on) relYaw = Math.atan2(ctl.look.x - p.pos.x, ctl.look.z - p.pos.z);
+  else if (L.on && relYaw === null) relYaw = p.facing;
+  AIMREL.yaw = relYaw; // (read by tests/run173.mjs)
+  if (relYaw === null || !keys) return;
+  const d = relYaw - (g.cam.yawCur + Math.PI), c = Math.cos(d), s = Math.sin(d), x = m.x, z = m.y; // (W is the camera's yaw + pi: worldMove)
+  m.x = x * c + z * s; m.y = -x * s + z * c; ctl.rel = relYaw;
+}
+g.aimRel = AIMREL;
+
 // round 33 (Roy: "I got stuck... if she presses every key and can't move, put her a bit aside where she can"):
 // while she pushes three or more different ways for 1.5 s and stays within 40 cm, she is set down on the nearest open spot.
 // One way only (walking into a wall) never counts, so a wall is never a door.
@@ -1590,6 +1624,7 @@ function loop() {
       // aim78 (Roy 10.11: "wherever the mouse is, the character looks there"): Mouse and keyboard only, the cursor on the game
       // (not over a window or the HUD): standing she turns to it (entities.js Player); the controller, Keyboard only and touch have none
       ctl.look = ctl.aim && mouseScheme() && input.mouseIn !== false && (ui.mapOpen ? ui.mapLook?.(input.mx, input.my) : !overUI(input.mx, input.my)) ? ctl.aim : null; // (the open map: she looks at the cursor where the map lets her, ui.mapLook)
+      aimRelMove(ctl, p); // run173: WASD in her aim's frame (Mouse and keyboard)
       // Roy 04.11 ("you can't click them"): the person under the mouse (hover.js, the speech-bubble cursor) is the one a click
       // in town, or [E], talks to when she is within their reach, even with someone else a step nearer
       // (Roy 06.11: a left click talks whatever the left button is bound to: then what the button holds does not fire)
