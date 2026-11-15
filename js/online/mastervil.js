@@ -27,6 +27,8 @@
 //                 ?mastervil=0 none (the old halls, for comparing). The job-4 duel is fought in the master's own map (duelArena:
 //                 g.masterBossArena, jobs/masterboss.js). Colliders are only the props' own (and the mage temples' and the gates')
 // g.masterVil.view(job, close) gives the screenshot harness a camera focus for the concept's overview / close shot.
+// village175b (Roy 15.11: "every village a real small town of its own"): the four picks are now towns, mastertowns.js (each
+// concept's C and its dressing D); the kit adds trees (instanced), booth (the sellers' booths), ladders (C.ladders), one fire batch.
 import * as THREE from '../three.module.min.js';
 import * as T from '../terrain.js';
 import * as PR from '../props.js';
