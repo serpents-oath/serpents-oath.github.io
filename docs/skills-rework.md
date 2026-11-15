@@ -269,7 +269,8 @@ appended by hand to `setup.sql`. A batch that authors skills re-runs it (its `op
    - `e` in skillcat.js's catalog format: `tgt`, `range` / `radius` / `arc` / `width` / `move`, `cap`, `anim` (a skillcat.js
      POSES pose), `dur`, `hits [{ at, beu, n, every, heavy, once }]`, `cc`, `buff`, `tags`, `el`, `cost` (mana via
      `manaFor`), `cd` (written; skillrules.js turns an attack's to 0 and a blessing's x.8; `decisions.js` FIXED_CD and
-     PURE_MOBILITY are read as they are), `desc {he, en, es}` (Hebrew neutral toward the player).
+     PURE_MOBILITY are read as they are), `desc {he, en, es}` (Hebrew neutral toward the player), `pv` (optional: the
+     pose's variant, posevar.js: a skill that shares a pose with another plays it its own way).
    - `beu` is the job tables' unit: damage = beu x `tierK(level, tier)` x `JOB_MUL[job]` x .8 (an attack) x her unit.
      Keep a tier's attacks in line with `jobt1data.js` (job 1 single target about 1.0-1.9 BEU).
    - `run(c)`: `runStd(c, hooks)` (skillstd.js: windup, telegraph, launch, fly, contact, impact, land, dashStart/Step/End,
