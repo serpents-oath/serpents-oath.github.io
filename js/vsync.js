@@ -34,8 +34,9 @@ export function vsyncMode() {
 export const vsyncCan = () => vsyncMode() !== '';
 // Chromium's own V-Sync holds the frames to the screen (a browser; an older launcher run with it on)
 export function chromiumVsync() { const m = vsyncMode(); return m === 'game' ? false : m === 'legacy' ? shell().vsync.on !== false : true; }
-// the game's own V-Sync (launcher 1.7.7+): the stored choice, else the old launcher's
-export function gameVsync() { if (vsyncMode() !== 'game') return false; const v = pref('vsync'); return v ?? shell().fpsCtl.vsyncWas !== false; }
+// the game's own V-Sync (launcher 1.7.7+): the stored choice, else off (Roy 15.11: "V-Sync off by default from now on";
+// before that a player who never chose kept the old launcher's choice, fpsCtl.vsyncWas)
+export function gameVsync() { if (vsyncMode() !== 'game') return false; return pref('vsync') ?? false; }
 // something holds the frames to the screen's rate (either of the two)
 export const screenHeld = () => chromiumVsync() || gameVsync();
 
