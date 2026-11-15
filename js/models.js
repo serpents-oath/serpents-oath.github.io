@@ -4,6 +4,7 @@ import { slimGear, slimDress } from './slimgear.js'; // look160 (Roy 14.11): a h
 import { batchRig } from './rigbatch.js'; // the characters' still parts drawn as one per bone (draw calls)
 import { giveHands, updateHands } from './hands.js'; // Roy 29.10: hands with fingers (?hands=final, the default; a|b|c|b1|b2|b3|old)
 import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
+import { WEAR181, WEAR_LOOKS, wearMat, wearRole } from './startwear.js'; // dress181: the starting clothes' materials
 import * as C from './cast.js'; // dress kit (cyclic import: only used inside makers, at call time)
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
 import { ROPE, makeRope, stepRope, hitSphere, hitSection, hitBox, bendChain, ropeFrame } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
@@ -740,14 +741,16 @@ export function makeV(o = {}) {
   }
   // home clothes (before the abduction): a long cream chiton with a sea-blue key border, a rope belt, a saffron himation
   const CR = '#efe4cc', SEA = '#2f7f9a', SAF = '#d89a3a';
-  const bod = H(tcyl(torso, .262, .2, .52, CR, 0, .34, 0, 10)); bod.scale.z = .76;
-  H(tcyl(torso, .215, .215, .06, '#b8945a', 0, .16, 0, 10)).scale.z = .8;
+  const bod = wearRole(H(tcyl(torso, .262, .2, .52, CR, 0, .34, 0, 10)), 'bodice'); bod.scale.z = .76; if (WEAR181.on) bod.rotation.y = Math.PI; // (dress181: roles, startwear.js; the texture's front to the front)
+  wearRole(H(tcyl(torso, .215, .215, .06, '#b8945a', 0, .16, 0, 10)), 'belt').scale.z = .8;
   r.dress = H(homeSkirt(r, CR, SEA, '#f4ead4')); // the skirt is cloth her legs push (see fitDress), not a bell they pass through
   W(torso.children[0]); // the rig's dark waist block would show under the dress when she leans in
-  const him = H(box(torso, .5, .09, .2, SAF, .02, .5, .02)); him.rotation.z = -.62;
+  const him = wearRole(H(box(torso, .5, .09, .2, SAF, .02, .5, .02)), 'drape'); him.rotation.z = -.62;
   // (round 33, Roy 27.10: the saffron himation strip that fell down her back is gone: it read as a yellow rectangle on her back)
-  for (const E of [r.armL, r.armR]) H(tcyl(E, .11, .1, .16, CR, 0, -.06, 0, 7));
-  H(ball(torso, .03, '#e0b04a', .17, .58, .11, 0, { noShadow: true })); // brooch
+  for (const E of [r.armL, r.armR]) wearRole(H(tcyl(E, .11, .1, .16, CR, 0, -.06, 0, 7)), 'sleeve');
+  wearRole(H(ball(torso, .03, '#e0b04a', .17, .58, .11, 0, { noShadow: true })), 'pin'); // brooch
+  // dress181: her own dark shoulder balls are the black dress's shoulders: in a starting outfit they wear its cloth (setDress)
+  r.wearOwn = [r.armL, r.armR].map((A) => A.children.find((o) => o.isMesh && o.geometry.parameters?.radius === .085)).filter(Boolean).map((o) => wearRole(o, 'cloth'));
   r.sword = sword(handR);
   // round shield, sun-moon emblem
   const sh = new THREE.Group(); r.elbowL.add(sh); sh.position.set(-.1, -.12, .04);
@@ -1357,11 +1360,11 @@ const trapGeo = (tp) => G('trap' + tp, () => { // unit panel hanging down from i
 });
 function homeSkirt(r, cr, trim, key) {
   const D = DRESS, root = pivot(r.hip, 0, 0, 0), panels = [];
-  tcyl(root, .205, .235, .18, cr, 0, .05, 0, 12).scale.z = .86; // the yoke over the hips, where the panels hang from
+  wearRole(tcyl(root, .205, .235, .18, cr, 0, .05, 0, 12), 'cloth').scale.z = .86; // the yoke over the hips, where the panels hang from (dress181: roles, startwear.js)
   for (let i = 0; i < D.n; i++) {
     const a = i / D.n * Math.PI * 2, top = pivot(root, Math.sin(a) * D.rx, D.y0, Math.cos(a) * D.rz); top.rotation.order = 'YXZ'; top.rotation.y = a;
     const up = mesh(top, trapGeo(.62), cr, 0, 0, 0), low = pivot(top, 0, -D.l1, 0), lo = mesh(low, trapGeo(.76), cr, 0, 0, 0);
-    const band = box(low, 1, .07, .032, trim, 0, 0, 0); box(band, .32, .42, .5, key, 0, 0, .55, { noShadow: true }); // sea-blue border, one key each
+    const band = box(low, 1, .07, .032, trim, 0, 0, 0); wearRole(box(band, .32, .42, .5, key, 0, 0, .55, { noShadow: true }), 'key'); band.userData.wear = 'hem'; up.userData.wear = lo.userData.wear = 'skirt'; // sea-blue border, one key each
     top.rotation.x = -D.t1; low.rotation.x = D.t1 - D.t2; up.scale.set(.2, D.l1, D.th); lo.scale.set(.26, D.l2, D.th); band.position.y = .035 - D.l2; band.scale.x = .26; // at rest until fitDress runs
     panels.push({ a, top, up, low, lo, band, th1: D.t1, th2: D.t2, g1: D.t1, g2: D.t2, gl: -D.l2, len: D.l2, kx: 0, ky: 0, kz: 0 });
   }
@@ -1689,6 +1692,7 @@ export function setOutfit(r, kind) {
   bareBody(r, false); // (body76: her own chest, legs and feet as built; setDress below dresses them bare again on the road)
   for (const o of r.warParts) show(o, !home);
   for (const o of r.homeParts) show(o, home);
+  toneDress(r, home ? 'home' : 'war'); // (dress181: her white dress in the campaign is the online one, startwear.js)
   for (const k of ['weaponR', 'weaponL', 'shieldL', 'sword']) if (r[k]) r[k].visible = !home;
   // her own shield: in hand for a sword or spear that brings none of its own, on her back for everything else (see equipWeapon)
   if (r.gearShieldOn) { const s = r.shield || r.shieldBack; if (r.shieldBase) r.shieldBase.visible = false; if (s) s.visible = !home && !(s === r.shieldBack && r.wings?.length); } // (round 23: the worn shield, see placeShield)
@@ -2133,11 +2137,16 @@ function dressMat(m, kind) {
   } else if (m.color) { const c = [m.color.r * 255, m.color.g * 255, m.color.b * 255], o = [0, 0, 0]; retone(c, T, o, 0); out.color.setRGB(o[0] / 255, o[1] / 255, o[2] / 255); }
   dressCache.set(key, out); return out;
 }
+// dress181 (Roy 15.11): a part with a role (userData.wear, startwear.js) wears its look's own material (the white linen, the
+// black cloth, the leather) in a starting outfit, and what it was built with otherwise (the battle dress, the bare body);
+// a part with none is toned as before. r.wearOwn: a rig's own parts a starting outfit dresses (her shoulders)
 function toneDress(r, kind) {
-  const tone = !!DRESS_TONES[kind]; if (!tone && !r._toned) return; r._toned = tone; // (Val in the campaign never gets here)
-  for (const p of [...r.homeParts, ...(r.toneParts || [])]) p.traverse((o) => { // (toneParts: a rig's own parts the white one shows as cloth, js/online/heroes.js)
-    if (!o.isMesh || o.userData.outline || o.userData.rbProxy || Array.isArray(o.material)) return;
-    const m0 = (o.userData.dm0 ??= o.material); o.material = tone ? dressMat(m0, kind) : m0;
+  const tone = !!DRESS_TONES[kind], look = WEAR181.on && WEAR_LOOKS.includes(kind) ? kind : null;
+  const own = WEAR181.on && r.wearOwn || []; if (!tone && !r._toned && !WEAR181.on) return; r._toned = tone; // (Val in the campaign never got here before dress181)
+  for (const p of [...r.homeParts, ...(r.toneParts || []), ...own]) p.traverse((o) => { // (toneParts: a rig's own parts the white one shows as cloth, js/online/heroes.js)
+    if (!o.isMesh || o.userData.outline || o.userData.rbProxy || Array.isArray(o.material) || o.userData.bm0) return; // (bm0: worn as the bare body's skin, bareBody puts it back)
+    const m0 = (o.userData.dm0 ??= o.material), w = look && o.userData.wear ? wearMat(look, o.userData.wear) : null;
+    o.material = w || (tone ? dressMat(m0, kind) : m0);
   });
 }
 

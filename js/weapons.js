@@ -14,6 +14,7 @@ import * as THREE from './three.module.min.js';
 import { box, tcyl, ball, cone, pivot, mat, GEAR_BONE_REST, DRESS_TONES } from './models.js';
 import { createRenderer, addOutline, outlineMat, toonRamp } from './render.js';
 import { PXART, ramp, paOnce, paTex, stud } from './pxart.js';
+import { WEAR181 } from './startwear.js'; // dress181: the starting clothes' new looks (their icons)
 import { BOOK, BOOK_DRAW, gradeOf as skillTier, STORY_GIFTS } from './skillbook.js';
 import { GRADES, MAX_LEVEL, weaponDmgRef } from './progress.js';
 import { CATALOG as PATH_SKILLS, toSkill as catSkill } from './skillcat.js';
@@ -1318,7 +1319,7 @@ export const SHIELD_GEAR = Object.values(GEAR).filter((x) => x.slot === 'shield'
 // body pieces of their own, both kept for good once she has the black one (main.js), worn in the body slot like a
 // cuirass. No model and no bonus: they only choose what she wears under everything (models.js setDress). An empty body
 // slot is the black battle dress, as before
-const OUTFIT_ICON = {};
+const OUTFIT_ICON = {}, ICON_TONE181 = { leather: '#a8744a', dark: '#1c1924' }; // (dress181: the new leather and black cloth, js/startwear.js)
 // round 33 (GEAR, stage 8): her two dresses drawn as V wears them now (js/models.js refineV): 6-tone ramps, cool violet
 // shade and warm light, the finishes (gold neck band, crossed lacing, studded belt, strap ends with rivets, the accent hem)
 const outfitIcon = (k) => OUTFIT_ICON[k] ??= (() => {
@@ -1360,9 +1361,25 @@ const outfitIcon = (k) => OUTFIT_ICON[k] ??= (() => {
       for (let xx = 4; xx <= 43; xx++) R('#1a3a4a', xx, 44);
     }
     if (DRESS_TONES[k]) { // BETA ONLINE (Roy 29.10): the leather and the dark one are the white one in one tone (models.js setDress)
-      const T = parseInt(DRESS_TONES[k].slice(1), 16), tc = [T >> 16, (T >> 8) & 255, T & 255], im = x.getImageData(0, 0, 48, 48), d = im.data;
+      const T = parseInt((WEAR181.on ? ICON_TONE181[k] : DRESS_TONES[k]).slice(1), 16), tc = [T >> 16, (T >> 8) & 255, T & 255], im = x.getImageData(0, 0, 48, 48), d = im.data;
       for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const f = Math.min(1.15, (.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]) / 255 / .895), w = Math.max(0, f - 1) * .6; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, Math.round(tc[j] * Math.min(f, 1) + (255 - tc[j]) * w)); }
       x.putImageData(im, 0, 0);
+      if (WEAR181.on) { // dress181 (Roy 15.11): the leather dress in stitched panels with a laced front and a bronze buckle; the black one in a sheened black cloth with gold at the neck and hem
+        const at = (xx, y) => x.getImageData(xx, y, 1, 1).data[3] > 0;
+        if (k === 'leather') {
+          const S = ramp('#a8744a', 6), D = ramp('#4e3220', 6), B = ramp('#c8903e', 6);
+          for (let y = 26; y <= 42; y++) for (let xx = 4; xx <= 43; xx++) if (at(xx, y) && (xx - 24) % 5 === 0) { R(S[1], xx, y); if (y % 2) R(S[5], xx + 1, y); } // the panels' stitched seams
+          for (let y = 9; y <= 22; y += 2) { R(D[1], 23, y); R(D[1], 24, y + 1); R(B[4], 22, y); R(B[4], 25, y); } // the laced front
+          for (let xx = 14; xx <= 33; xx++) { R(D[2], xx, 24); R(D[1], xx, 25); } R(B[3], 22, 23, 4, 4); R(B[5], 22, 23); R(D[0], 23, 24, 2, 2); // the belt and its buckle
+          for (let xx = 4; xx <= 43; xx++) if (at(xx, 41)) { R(D[2], xx, 41); R(D[1], xx, 42); if (xx % 4 === 0) R(B[4], xx, 41); } // the hem's welt and rivets
+        } else if (k === 'dark') {
+          const G = ramp('#c89a3c', 6), V = ['#2c2840', '#4a4670'];
+          for (let y = 8; y <= 42; y++) for (let xx = 4; xx <= 43; xx++) if (at(xx, y) && (xx * 3 + y * 2) % 11 === 0) R(V[(xx + y) % 2], xx, y); // the cloth's sheen
+          for (let xx = 17; xx <= 30; xx++) { R(G[3], xx, 6); R(G[1], xx, 7); } // the gold neck band
+          for (let xx = 4; xx <= 43; xx++) if (at(xx, 39)) { R(G[3], xx, 39); R(G[4], xx, 40); R(G[1], xx, 42); if (xx % 3 === 0) R(G[5], xx, 41); } // the gold-embroidered hem
+          for (let xx = 14; xx <= 33; xx++) R(G[2], xx, 24); R(G[4], 22, 23, 3, 3); // the sash's gold clasp
+        }
+      }
     }
     return fitTile(c).toDataURL(); // (Roy 30.10: kept clear of the cell's edge, fitTile)
   } catch (e) { return null; }

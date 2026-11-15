@@ -10,12 +10,19 @@
 //            kept while worn (take it off first); the chosen outfit is handed over with a new world only (onlineSave), never
 //            given back after it was sold; the old battle_dress is still swapped for it; the trade window offers it. The
 //            campaign's two dresses stay her keepsakes.
-//   PORT=10181 node tests/dress181.mjs [under|stats|dispose]   (serves this folder itself)
+//   look     the three starting clothes each wear their own painted materials (startwear.js: the white linen, the black cloth,
+//            the leather), on both bodies: every visible part of the outfit is a textured toon material the rig batch packs in
+//            its atlas (no cut-out, no shader of its own: no draw call added), each texture at most 48 x 48; the three looks
+//            share none; the campaign's Val in her home clothes wears the very same white; ?wear181=0 gives the old ones; the
+//            satchel icons of the three differ. SHOTS=<dir>: the creation screen with the new clothes (dress181_creation_after)
+//   PORT=10181 node tests/dress181.mjs [under|stats|dispose|look]   (serves this folder itself)
 // Prints one line per check and "DRESS181: n passed, m failed"; exits 1 on any failure.
 import { ok, tally, serve, browserUp, openGame, quiet, sleep, ROOT } from './jobs_testkit.mjs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
-const PORT = +(process.env.PORT || 10181);
+const PORT = +(process.env.PORT || 10181), SHOTS = process.env.SHOTS || '';
 const frames = (page, n) => page.evaluate((n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 // in the page: is any part of the battle dress drawn on rig r (a war part, not a gear socket, visible up to the root)? A part
 // of hers worn as the bare body's (userData.bm0: the hip in the linen wrap, models.js bareBody) is not the dress
@@ -145,6 +152,63 @@ try {
     const off = await o.page.evaluate(() => { const g = __g; g.player.hero.gear = { ...(g.player.hero.gear || {}), body: 'muscle_cuirass' }; g.player.hero.gearOwned.push('muscle_cuirass'); g.player.wearGear(); return __war(g.player.rig); });
     ok('?under181=0: the black dress is drawn under the cuirass again, as before', off > 0, off);
     await o.ctx.close();
+  }
+  if (want('look')) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    const LOOK = async (q) => {
+      await page.goto(`http://localhost:${PORT}/tests/dress181_sheet.html?rows=white&bodies=f&up=1${q}`, { waitUntil: 'commit' });
+      await page.waitForFunction(() => window.__done, null, { timeout: 300000 });
+      return page.evaluate(async () => {
+        const H = await import('/js/online/heroes.js'), M = await import('/js/models.js'), W = await import('/js/weapons.js'), out = { looks: {}, bad: [], big: [], val: null };
+        const shown = (r, o) => { for (let p = o; p && p !== r.root; p = p.parent) if (!p.visible) return false; return true; };
+        const mats = (r) => { const s = new Set(); for (const p of [...r.homeParts, ...(r.toneParts || []), ...(r.wearOwn || [])]) p.traverse((o) => { if (o.isMesh && !o.userData.outline && o.userData.wear && shown(r, o)) s.add(o.material); }); return s; };
+        for (const body of ['f', 'm']) for (const [look, outfit] of [['home', body === 'f' ? 'f_white_dress' : 'm_white_chiton'], ['leather', body === 'f' ? 'f_leather_dress' : 'm_leather_chiton'], ['dark', body === 'f' ? 'f_dark_dress' : 'm_dark_chiton']]) {
+          const r = H.makeHero({ body, hair: body === 'f' ? 'f_braids' : 'm_crop', skin: 'skin_2', outfit, weapon: 'sword' }, { weapon: false }), ms = [...mats(r)];
+          out.looks[body + ':' + look] = ms.map((m) => m.userData.wear181 || 'plain');
+          for (const m of ms) {
+            if (!m.userData.wear181 || !m.map || !m.isMeshToonMaterial || m.alphaTest || m.transparent || m.onBeforeCompile !== Object.getPrototypeOf(Object.getPrototypeOf(m)).onBeforeCompile) out.bad.push(body + ':' + look + ':' + (m.userData.wear181 || m.color?.getHexString()));
+            const im = m.map?.image; if (im && (im.width > 48 || im.height > 48)) out.big.push(m.userData.wear181 + ' ' + im.width + 'x' + im.height);
+          }
+        }
+        const v = M.makeV(); M.setOutfit(v, 'home'); const f = H.makeHero({ body: 'f', hair: 'f_braids', skin: 'skin_2', outfit: 'f_white_dress', weapon: 'sword' }, { weapon: false });
+        const key = (r) => [...mats(r)].map((m) => m.userData.wear181 || m.uuid).sort().join(',');
+        out.val = key(v) === key(f) && key(v).includes('home:skirt');
+        out.icons = ['val_dress', 'leather_chiton', 'dark_chiton'].map((id) => W.GEAR[id].iconURL());
+        out.stat = (await import('/js/startwear.js')).WEAR181.on;
+        return out;
+      });
+    };
+    const A = await LOOK('');
+    const sets = Object.fromEntries(Object.entries(A.looks).map(([k, v]) => [k, new Set(v)]));
+    ok('look: every visible part of each starting outfit wears its look\'s own painted material, both bodies (no flat colour)', Object.values(A.looks).every((v) => v.length >= 5) && !A.bad.length, { bad: A.bad, n: Object.fromEntries(Object.entries(A.looks).map(([k, v]) => [k, v.length])) });
+    ok('look: plain textured toon materials the rig batch packs in its atlas (no cut-out, no shader of its own), each texture at most 48 x 48', !A.bad.length && !A.big.length, A.big);
+    ok('look: the white, the leather and the dark share no material (three materials, not one in three tones)', ['f', 'm'].every((b) => ['home', 'leather', 'dark'].every((x, i, a) => a.every((y) => x === y || ![...sets[b + ':' + x]].some((m) => sets[b + ':' + y].has(m))))));
+    ok('look: the campaign\'s Val in her home clothes wears the very same white dress as an online woman', A.val === true);
+    ok('look: the three satchel icons differ', A.icons.every(Boolean) && new Set(A.icons).size === 3);
+    const B = await LOOK('&wear181=0');
+    ok('?wear181=0: the old clothes (no painted starting materials)', B.stat === false && Object.values(B.looks).every((v) => !v.some((x) => x !== 'plain')), B.looks);
+    ok('look: no page errors', !errors.length, errors.slice(0, 3));
+    await ctx.close();
+    if (SHOTS) { // the creation screen, the outfit row on the black cloth (js/online/sanctuary.js, as tests/creator_preview.mjs opens it)
+      const c2 = await browser.newContext({ viewport: { width: 1280, height: 720 } }); const pg = await c2.newPage();
+      await c2.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
+      await pg.goto(`http://localhost:${PORT}/index.html?mode=online&lang=en&hour=10`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      await pg.waitForFunction(() => document.querySelector('#title'), null, { timeout: 120000 });
+      await pg.evaluate(async () => {
+        const S = await import('/js/online/sanctuary.js'), ui = document.getElementById('ui');
+        for (const t of [...document.querySelectorAll('#title')]) t.remove();
+        const rpc = async (fn, a) => (fn === 'create_character' ? { id: 'c-new', slot: 0, name: a.p_name, appearance: a.p_appearance, level: 1 } : 'AVAILABLE');
+        window.__san = S.openSanctuary(ui, { client: { user: { id: 'u-test', username: 'Tester' }, select: async () => [], rpc, signOut: async () => {} }, hour: 10 });
+      });
+      await pg.waitForSelector('#title.sanct .splace[data-slot="0"]', { timeout: 60000 });
+      for (let i = 0; i < 3 && !(await pg.$('#title .cpanel')); i++) { await pg.click('#title .splace[data-slot="0"]'); await pg.waitForTimeout(300); }
+      await pg.waitForSelector('#title .cpanel', { timeout: 15000 });
+      const pick = process.env.OUTFIT || 'f_dark_dress'; await pg.click(`#title .chip[data-row="outfit"][data-v="${pick}"]`).catch(() => {});
+      await pg.waitForTimeout(4000);
+      await mkdir(SHOTS, { recursive: true }); await writeFile(path.join(SHOTS, 'dress181_creation_after.jpg'), await pg.screenshot({ type: 'jpeg', quality: 82 })); console.log('      shot dress181_creation_after.jpg');
+      await c2.close();
+    }
   }
 } finally {
   await browser.close(); srv.close();

@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>dress181 sheet</title>
+<style>body{margin:0;background:#e8dcbc;font:11px monospace}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="out"></canvas>
+<script type="module">
+// dress181 (Roy 15.11): the creation outfits (white, leather, dark) on both bodies, front / side / back, and a body armour
+// worn over the battle dress (tests/dress181.mjs drives it for the before / after pictures).
+//   ?rows=white,leather,dark,armour,val  &bodies=f,m  &up=3 (pixel scale)  &armour=<body piece id>
+import * as THREE from '../js/three.module.min.js';
+import * as W from '../js/weapons.js';
+import '../js/rpg.js';
+import * as C from '../js/catalog.js';
+import { createRenderer } from '../js/render.js';
+import { heroOf, settle } from '../js/online/heroes.js';
+import { makeV, setOutfit } from '../js/models.js';
+const Q = new URLSearchParams(location.search), UP = +(Q.get('up') || 3);
+const ROWS = (Q.get('rows') || 'white,leather,dark').split(','), BODIES = (Q.get('bodies') || 'f,m').split(',');
+const ARM = Q.get('armour') || C.makeId('set_sparta_body', 45);
+const OUTF = { white: { f: 'f_white_dress', m: 'm_white_chiton' }, leather: { f: 'f_leather_dress', m: 'm_leather_chiton' }, dark: { f: 'f_dark_dress', m: 'm_dark_chiton' } };
+const look = (body, o) => ({ body, hair: body === 'f' ? 'f_braids' : 'm_crop', skin: 'skin_2', outfit: (OUTF[o] || OUTF.dark)[body], eyes: 'round', eye_color: 'blue', weapon: 'sword' });
+const VIEWS = [['front', 0], ['side', Math.PI / 2], ['back', Math.PI]];
+const TW = 84, TH = 150, lab = 14, cw = TW * UP, ch = TH * UP + lab, LW = 70, cols = VIEWS.length * BODIES.length;
+const out = document.getElementById('out'); out.width = LW + cols * cw; out.height = ROWS.length * ch + 16;
+const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.fillStyle = '#e8dcbc'; o.fillRect(0, 0, out.width, out.height);
+const cv = document.createElement('canvas');
+const R = createRenderer(cv, { fixed: [TW, TH], alpha: true, fov: 8, outlinePx: 1 }); R.post.uniforms.vig.value = 0;
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight('#fff4e0', '#5a4a6a', 1.35));
+const key = new THREE.DirectionalLight('#fff0d8', 2.0); key.position.set(-3, 8, 6); scene.add(key);
+const rim = new THREE.DirectionalLight('#b8ccff', .8); rim.position.set(4, -1, -4); scene.add(rim);
+o.fillStyle = '#2a1a10'; o.font = '11px monospace'; o.textAlign = 'center';
+for (let c = 0; c < cols; c++) o.fillText(BODIES[Math.floor(c / VIEWS.length)].toUpperCase() + ' ' + VIEWS[c % VIEWS.length][0], LW + c * cw + cw / 2, 12);
+for (let i = 0; i < ROWS.length; i++) {
+  const row = ROWS[i];
+  o.textAlign = 'left'; o.fillText(row, 4, 16 + i * ch + ch / 2); o.textAlign = 'center';
+  for (const [bi, body] of BODIES.entries()) for (let k = 0; k < VIEWS.length; k++) {
+    let r;
+    try {
+      if (row === 'val') { if (body !== 'f') continue; r = makeV(); setOutfit(r, 'home'); } // the campaign's own Val in her white dress (the prologue)
+      else if (row === 'armour') r = heroOf({ appearance: look(body, 'white'), gear: { head: null, body: ARM, feet: null }, weapon: W.FISTS });
+      else r = heroOf({ appearance: look(body, row), weapon: W.FISTS });
+    } catch (e) { console.warn(row, e); continue; }
+    r.phase = 0; scene.add(r.root);
+    settle(r, 40); r.root.rotation.y = VIEWS[k][1];
+    scene.updateMatrixWorld(true);
+    const cam = R.camera, cy = .99, dist = 1.12 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    cam.position.set(0, cy + .12, dist); cam.lookAt(0, cy, 0);
+    R.render(scene);
+    scene.remove(r.root);
+    o.drawImage(cv, 0, 0, TW, TH, LW + (bi * VIEWS.length + k) * cw, 16 + i * ch, cw, TH * UP);
+  }
+}
+window.__done = true;
+</script></body></html>
