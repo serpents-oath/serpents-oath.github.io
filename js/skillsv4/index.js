@@ -1,0 +1,68 @@
+// SKILLS V4 (Roy 15.11, his manifest v4: 193 skills, SKL-000..192): the one table the online jobs will read once the skills are authored
+// (skills190 phase 1 = analysis + foundation only: NOTHING in the game imports this yet). Pure: node, the tests and the browser read it.
+//   data.js      the manifest's facts (generated: tools/skillsv4_gen.mjs)
+//   names.js     the names in Hebrew and Spanish (the manifest has English only)
+//   legacy.js    which of today's online skills each one takes the place of (a proposal for Roy)
+//   atlasmeta.js where its icon sits in the one icon sheet (generated: tools/skillsv4_atlas.mjs); icons.js draws it
+// Record: id 'SKL-007', ico 'ICO-007', n 7 (= its icon cell), name {he, en, es}, job ('warrior' | 'archer' | 'rogue' | 'mage' | null =
+// the tutorial's, every class), path (the wizard: null = job 1, shared by both callings; 'damage' | 'support' from job 2), tier (0 the
+// tutorial, 1-5), cat (CATS), lvl (unlock level), slot (1-8: its place in the tier by level), order (the manifest's display order),
+// buff (the green "+"), power, desc (Roy's Hebrew design note), over (the manifest's gameplay_override), replaces (old ids).
+import { DATA, MANIFEST_VERSION } from './data.js';
+import { NAMES } from './names.js';
+import { REPLACES, NOT_A_SLOT } from './legacy.js';
+
+export { MANIFEST_VERSION };
+export const CATS = ['STRIKE', 'AOE', 'BUFF', 'DEBUFF', 'CONTROL', 'GUARD', 'MOBILITY', 'HEAL', 'ULTIMATE'];
+export const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
+export const PATHS = ['damage', 'support'];
+// the levels each job tier opens at (= js/online/jobt1data.js TIER_START / balance.js TIER_LEVEL) and the last level of the game
+export const TIER_START = [1, 10, 40, 80, 150, 200], TOP_LEVEL = 300;
+// today's mage paths (js/online/jobskills.js, the server's job_skill_source.path) for each calling
+export const OLD_PATH = { damage: 'hecate', support: 'asclepius' };
+
+export const SKILLS_V4 = Object.freeze(DATA.map((r) => {
+  const [he, es] = NAMES[r.id] || [];
+  return Object.freeze({ ...r, n: +r.id.slice(4), name: Object.freeze({ he, en: r.en, es }), replaces: Object.freeze(REPLACES[r.id] || []) });
+}));
+export const BY_ID = new Map(SKILLS_V4.map((r) => [r.id, r]));
+export const BY_OLD = new Map(SKILLS_V4.flatMap((r) => r.replaces.map((o) => [o, r])));
+export const skillV4 = (id) => BY_ID.get(id) || null;
+export const fromOld = (oldId) => BY_OLD.get(oldId) || null;
+// one job tier's 8 skills, by unlock slot. The wizard: job 1 is the same 8 for both callings; from job 2 only her calling's
+export const tierSkills = (job, tier, path = null) => SKILLS_V4.filter((r) => r.job === job && r.tier === tier && (r.path === null || r.path === path)).sort((a, b) => a.slot - b.slot);
+// everything a hero of that job (and calling) may learn at this level: jobs are cumulative; the tutorial skill is everyone's
+export const learnableV4 = (job, lvl, path = null) => SKILLS_V4.filter((r) => (r.job === null || (r.job === job && (r.path === null || r.path === path))) && r.lvl <= lvl);
+export { NOT_A_SLOT };
+
+// the manifest's own shape, checked (tests/skills190_data.mjs runs it; returns the problems, [] = all hold)
+export function validateV4(list = SKILLS_V4) {
+  const bad = [], need = (c, m) => { if (!c) bad.push(m); };
+  need(list.length === 193, `193 skills (has ${list.length})`);
+  list.forEach((r, i) => {
+    const id = `SKL-${String(i).padStart(3, '0')}`;
+    need(r.id === id, `${r.id}: expected ${id} at ${i}`);
+    need(r.ico === 'ICO-' + r.id.slice(4), `${r.id}: icon id ${r.ico}`);
+    need(new RegExp(`^icons/${r.ico}_[a-z0-9_]+\\.png$`).test(r.file), `${r.id}: icon file ${r.file}`);
+    need(CATS.includes(r.cat), `${r.id}: category ${r.cat}`);
+    need(r.buff === (r.cat === 'BUFF'), `${r.id}: BUFF badge ${r.buff} vs category ${r.cat}`);
+    need(r.name.he && r.name.en && r.name.es, `${r.id}: name he/en/es`);
+    if (r.tier === 0) { need(r.job === null && r.lvl === 1, `${r.id}: the tutorial skill`); return; }
+    need(JOBS.includes(r.job), `${r.id}: job ${r.job}`);
+    need(r.job === 'mage' ? (r.tier === 1 ? r.path === null : PATHS.includes(r.path)) : r.path === null, `${r.id}: path ${r.path} (job ${r.job}, tier ${r.tier})`);
+    need(r.lvl >= TIER_START[r.tier] && r.lvl < (TIER_START[r.tier + 1] ?? TOP_LEVEL + 1), `${r.id}: level ${r.lvl} outside job ${r.tier} (${TIER_START[r.tier]}-${(TIER_START[r.tier + 1] ?? 301) - 1})`);
+  });
+  const groups = new Map();
+  for (const r of list) if (r.tier) { const k = `${r.job}/${r.path ?? '-'}/${r.tier}`; (groups.get(k) || groups.set(k, []).get(k)).push(r); }
+  for (const [k, g] of groups) {
+    need(g.length === 8, `${k}: 8 skills (has ${g.length})`);
+    need(new Set(g.map((r) => r.slot)).size === g.length && g.every((r) => r.slot >= 1 && r.slot <= 8), `${k}: slots 1-8 once each`);
+    const bySlot = [...g].sort((a, b) => a.slot - b.slot);
+    need(bySlot.every((r, i) => !i || r.lvl > bySlot[i - 1].lvl), `${k}: levels rise with the slot`);
+    need(g.filter((r) => r.cat === 'ULTIMATE').length === (+k.split('/')[2] >= 2 ? 1 : 0), `${k}: one ultimate from job 2 (none in job 1)`);
+  }
+  for (const j of JOBS) for (let t = 1; t <= 5; t++) for (const p of j === 'mage' && t >= 2 ? PATHS : [null]) need(groups.has(`${j}/${p ?? '-'}/${t}`), `${j}/${p ?? '-'}/${t}: missing`);
+  const olds = list.flatMap((r) => r.replaces);
+  need(olds.length === new Set(olds).size, 'an old skill replaced twice');
+  return bad;
+}
