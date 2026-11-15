@@ -62,9 +62,11 @@ const CSS = `
 .bossbar .dg-ph i.on { background: var(--gold); } .bossbar .dg-ph i.rage { background: #ff4a3a; }
 .bossbar .dg-ph span { unicode-bidi: plaintext; } .bossbar .dg-ph span.rage { color: #ff8a7a; }
 .bossbar .dg-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #ffe08a; opacity: .8; }
-.bossbar.dg-wait .bb-fill { animation: dgwait 1s steps(2) infinite; } @keyframes dgwait { 50% { filter: brightness(1.6); } }
+.bossbar.dg-wait .bb-fill { animation: dgwait 1s steps(2) infinite; }
+.bossbar.dg-agony .bb-fill { background: linear-gradient(#e8a0ff 0 3px, #8a2ad0 3px); transition: width .25s linear; animation: dgagony .8s ease-in-out infinite alternate; } .bossbar.dg-agony .bb-ghost { opacity: 0; } @keyframes dgagony { to { filter: brightness(1.45); } }
+.bossbar .dg-ph span.agony { color: #f0c0ff; font-weight: 700; } /* (pq172: the death throes: the bar runs down with the seconds left) */ @keyframes dgwait { 50% { filter: brightness(1.6); } }
 @media (max-width: 640px) { #dg-obj.low { top: calc(var(--saT, 0px) + 100px); } #dg-obj span { font-size: 13px; } }
-@media (prefers-reduced-motion: reduce) { .bossbar.dg-wait .bb-fill { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bossbar.dg-wait .bb-fill, .bossbar.dg-agony .bb-fill { animation: none; } }
 `;
 export function dungeonCss() {
   if (typeof document === 'undefined' || document.getElementById('so-dg-css')) return;
@@ -143,15 +145,16 @@ export function dungeonHud(g) {
       bar._dg = true; el?.classList.add('low');
       return bar;
     },
-    bossHp(e, { wait = false } = {}) {
-      if (!bar) return; const k = Math.max(0, e.hp / e.maxHp);
+    bossHp(e, { wait = false, agony = null, agonyDur = 20, agonyText = '' } = {}) {
+      if (!bar) return; const k = agony != null ? Math.max(0, agony / (agonyDur || 20)) : Math.max(0, e.hp / e.maxHp); // (pq172: in its death throes the bar is the time it has left)
       const f = bar.querySelector('.bb-fill'), gh = bar.querySelector('.bb-ghost');
       if (f) f.style.width = (k * 100).toFixed(1) + '%';
       if (gh) { const was = parseFloat(gh.style.width) || 100; gh.style.width = Math.max(k * 100, was - .4).toFixed(1) + '%'; }
-      bar.classList.toggle('dg-wait', !!wait);
+      bar.classList.toggle('dg-wait', !!wait); bar.classList.toggle('dg-agony', agony != null);
       const P = e.B.phases, cur = e.ph || 0, soft = e.fightT > (e.B.soft?.from ?? 1e9);
-      const key = [LANG, cur, soft, wait].join('|');
-      if (ph && ph._k !== key) {
+      const key = [LANG, cur, soft, wait, agonyText].join('|');
+      if (ph && ph._k !== key && agonyText) { ph._k = key; ph.innerHTML = `<i class="rage"></i><span class="agony">${esc(agonyText)}</span>`; }
+      else if (ph && ph._k !== key) {
         ph._k = key;
         const rage = !!P[cur]?.enrage;
         ph.innerHTML = P.map((_, i) => `<i class="${i <= cur ? (P[i].enrage ? 'rage' : 'on') : ''}"></i>`).join('') +

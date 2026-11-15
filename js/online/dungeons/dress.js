@@ -12,6 +12,7 @@ import { PartsBoss } from './bossparts.js';
 import { DeepBoss } from './deepboss.js';
 import { makeAkmon, animateAkmon } from './akmon.js';
 import { makeOuranos, animateOuranos } from './ouranos.js';
+import { animateMelanthos } from './melanthos.js';
 
 export function registerPqBosses(t) {
   let e = (o, s, n, r_) => {
@@ -24,6 +25,7 @@ export function registerPqBosses(t) {
     ETYPES[o] = { name: n, hp: 100, dmg: d_.blow, speed: d_.speed, range: 6, windup: 1, recover: 1, radius: d_.radius, height: d_.height, hy: d_.height * 0.6, color: c, splash: h, make: r_, animate: i_, boss: true, heavy: true, noStagger: true, aggro: d_.aggro, expMul: 0, mat: f, dgBoss: s }, t.enemyClass = Object.assign(t.enemyClass || {}, { [o]: l });
   };
   e("dg_melanthos", "melanthos", L("מלנתוס", "Melanthos"), DungeonBoss), a("dg_brontes", "brontes", L("ברונטס", "Brontes"), makeAkmon, animateAkmon, PartsBoss, "#3a3438", ["#ff8a30", "#b07a3a", "#3a3438"], "metal"), e("dg_thalasson", "thalasson", L("תלסון", "Thalasson"), DeepBoss), e("dg_asterion", "asterion", L("ההד של אסטריון", "Asterion's Echo"), DungeonBoss), a("dg_ananke", "ananke", L("היד של אננקה", "Ananke's Hand"), makeOuranos, animateOuranos, DeepBoss, "#2a2440", ["#fff2c0", "#ffd060", "#4a3a8a"], "stone");
+  ETYPES.dg_melanthos && ETYPES.dg_melanthos.animate !== animateMelanthos && (ETYPES.dg_melanthos.animate = animateMelanthos); // (pq172: his own run, wind-ups, recoveries, turns, phase changes and death: melanthos.js)
   for (let o of ["dg_melanthos", "dg_thalasson", "dg_asterion"]) {
     let s = ETYPES[o];
     s && !s._pqTint && (s._pqTint = true);

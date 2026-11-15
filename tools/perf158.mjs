@@ -195,6 +195,16 @@ for (const name of pick) {
     await page.waitForFunction(() => __g.world.realm?.kind === 'dungeon' && __g.dungeons.run && !__g.cutscene, null, { timeout: 300000 });
     await page.evaluate(async () => { const r = __g.dungeons.run, s = r.spotOf(1); await __g.teleport(s.x, s.z - 2); });
     await page.waitForFunction(() => __g.enemies.some((e) => e.dgRun === __g.dungeons.run.id && !e.dead), null, { timeout: 120000 }).catch(() => {});
+    // pq172: PQWAVES=1 the glade's worst case: all five of its waves out at once (its clock set 41 s back), every monster of the
+    // run x400 HP so they hold out (a tree without waves: only the last part)
+    if (process.env.PQWAVES) {
+      const n = await page.evaluate(async () => {
+        const g = __g, run = g.dungeons.run, pq = run.pq; if (pq?.S?.wv?.gr_glade != null) { pq.S.wv.gr_glade -= 41; }
+        for (let i = 0; i < 240; i++) { await __fr(1); for (const e of g.enemies) if (!e.dead && e.dgRun === run.id && !e._x400) { e._x400 = 1; e.maxHp *= 400; e.hp = e.maxHp; } }
+        return g.enemies.filter((e) => !e.dead && e.dgRun === run.id).length;
+      });
+      log(name, 'pq monsters alive', n);
+    }
     await page.mouse.move(+(process.env.W || 640) / 2, +(process.env.H || 360) * .42); await page.keyboard.down('KeyJ');
     void st;
   }

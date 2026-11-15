@@ -14736,3 +14736,29 @@ on conflict (name) do update set aliases = excluded.aliases, alias_of = excluded
   cooldown_s = excluded.cooldown_s, requires_target = excluded.requires_target, audit_level = excluded.audit_level, sort = excluded.sort, updated_at = now();
 delete from private.gm_commands where name not in ('cmd', 'w', 'r', 'help', 'ignore', 'unignore', 'ignored', 'level', 'levelpro', 'job', 'setstat', 'maxstat', 'max', 'hpmp', 'maxhpmp', 'sp', 'ap', 'maxskill', 'skill', 'resetskill', 'buff', 'buffmap', 'debuff', 'heal', 'healperson', 'healmap', 'recharge', 'fame', 'face', 'hair', 'fly', 'angel', 'code', 'admin', 'item', 'drop', 'proitem', 'seteqstat', 'givedrachma', 'givems', 'givenx', 'givevp', 'giverp', 'gmshop', 'itemvac', 'forcevac', 'loot', 'setslot', 'clearslot', 'search', 'spawn', 'killall', 'kill', 'killmap', 'mobskill', 'checkdmg', 'bomb', 'zakum', 'horntail', 'pinkbean', 'pap', 'pianus', 'cake', 'warp', 'tp', 'warpto', 'warphere', 'warpmap', 'warparea', 'warpworld', 'whereami', 'pos', 'inmap', 'mapplayers', 'openportal', 'closeportal', 'reloadmap', 'cleardrops', 'music', 'night', 'specialevent', 'eventstatus', 'startevent', 'endevent', 'startmapevent', 'stopmapevent', 'reloadevents', 'eventcancel', 'eventforceend', 'timer', 'timermap', 'timerall', 'notice', 'servermessage', 'npc', 'playernpc', 'playernpcremove', 'pnpc', 'pnpcremove', 'pmob', 'pmobremove', 'spawnwave', 'bossphase', 'testloot', 'testpq', 'arenareset', 'startquest', 'completequest', 'resetquest', 'exprate', 'mesorate', 'droprate', 'bossdroprate', 'questrate', 'travelrate', 'fishrate', 'togglecoupon', 'supplyratecoupon', 'ban', 'unban', 'bans', 'flags', 'confirm', 'jail', 'unjail', 'dc', 'dcall', 'hide', 'unhide', 'mute', 'unmute', 'mutemap', 'monitor', 'monitors', 'getacc', 'setgmlevel', 'commandstatus', 'auditcommand', 'showsessions', 'saveall', 'shutdown', 'debug', 'devtest', 'set', 'showpackets', 'showmovelife', 'iplist', 'reloaddrops', 'reloadshops', 'reloadportals', 'clearquest', 'clearquestcache', 'addchannel', 'removechannel', 'addworld', 'removeworld');
 -- gm_registry:end
+
+-- ===================================================================== 20261215100000_pq172_rootbound_hp.sql
+-- =====================================================================================================================
+-- The Serpent's Oath: BETA ONLINE, the grove's boss (rootbound, Melanthos) 1.5 times the hit points (Roy 14.11, pq172:
+-- "give the boss x1.5 HP").
+--
+-- What the page changed and the server has to agree with: js/online/dungeons/data.js rootbound hpX 3 -> 4.5. The page
+-- takes the boss's hit points from the server (dungeon_open's boss_hp), so until this file runs the boss keeps its old
+-- hit points (3 x) and everything else of pq172 (waves, tasks, the death throes, damage, adds) works as it is: those are
+-- the page's own, the server never saw them.
+--
+-- What this file changes (and nothing else):
+--   * private.online_config 'dungeons': the row "rootbound" gets "hp_x": 4.5 (was 3). Its "hp" is NOT touched (the base
+--     of dungeon_hit's plausibility rate), so the most damage a member may report per second stays exactly what it was;
+--     nothing of the anti-cheat is loosened. dungeon_open already reads hp_x (20261213100000), so no function changes.
+--   * The other four dungeons, rewards, budgets, entry levels, max_life_s: not touched. Open instances keep their boss_hp.
+--
+-- Re-runnable. Rollback: run it again with 3 in place of 4.5.
+-- Paste it after 20261214100000_gm_commands.sql.
+-- =====================================================================================================================
+
+update private.online_config
+   set value = jsonb_set(value, '{list,rootbound,hp_x}', '4.5'::jsonb),
+       updated_at = now()
+ where key = 'dungeons'
+   and value -> 'list' -> 'rootbound' is not null;
