@@ -131,8 +131,9 @@ try {
       ok('pose (online): no page errors', !errors.length, errors.slice(0, 2));
       await page.context().close();
     }
-    { // campaign: her live rig, lent to the preview's own scene for each draw
-      const { page, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 30, label: 'campaign pose', w: 1280, h: 720 });
+    { // campaign: her live rig, lent to the preview's own scene for each draw (pose170: now only under ?pvlive=1; by default
+      // the campaign preview is a still figure of her own, js/pvstill.js, checked in tests/pose170.mjs)
+      const { page, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 30, label: 'campaign pose', w: 1280, h: 720, q: '&pvlive=1' });
       await quiet(page);
       await openSat(page, true);
       await sleep(1500);

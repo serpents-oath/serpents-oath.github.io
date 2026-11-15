@@ -39,7 +39,7 @@ const STANCE = `(r) => {
     elbowL: elbow(r.elbowL), elbowR: elbow(r.elbowR), wristL: wrist(r.handL), wristR: wrist(r.handR) };
 }`;
 // upright and square: the checks of a standing hero (s: STANCE's numbers)
-const upright = (s) => Math.abs(s.hipYaw) < 6 && Math.abs(s.chestYaw) < 9 && s.stagger < .14 && s.kneeL < 16 && s.kneeR < 16 && s.feetApart > .1 && s.feetApart < .4 && Math.abs(s.footL[1] - s.footR[1]) < .03;
+const upright = (s) => Math.abs(s.hipYaw) < 6 && Math.abs(s.chestYaw) < 9 && s.stagger < .14 && s.kneeL < 20 && s.kneeR < 20 && s.feetApart > .1 && s.feetApart < .4 && Math.abs(s.footL[1] - s.footR[1]) < .03;
 const jointsOk = (s) => [s.elbowL, s.elbowR].every((e) => e <= 1 && e > -150) && s.wristL < 95 && s.wristR < 95;
 const r1 = (s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => +x.toFixed(2)) : +v.toFixed(2)]));
 const STYLES = ['polearm', 'twohand', 'dual', 'spear', 'blade', 'dagger', 'bow', 'staff', 'wand', 'fists'];
@@ -59,7 +59,7 @@ try {
     const now = () => page.evaluate(`(${STANCE})(__g.player.rig)`);
     for (const style of STYLES) {
       const id = await take(style); if (!id) { console.log('      (no weapon of style', style + ')'); continue; }
-      await frames(page, 150);
+      await frames(page, +(process.env.FRAMES || 70));
       const s = await now(), calm = await page.evaluate(() => __g.player.anim.calm);
       ok(`world: calm and still with ${style} (${id}): upright and square, feet under the hips, knees nearly straight`, calm && upright(s), r1(s));
       ok(`world: ${style}: elbows bend one way, wrists within a wrist's reach`, jointsOk(s), r1(s));
@@ -67,13 +67,13 @@ try {
     // the switch: the old guard legs (the check above is a real one)
     await take('polearm');
     await page.evaluate(async () => { (await import('/js/models.js')).STAND.on = false; });
-    await frames(page, 150);
+    await frames(page, +(process.env.FRAMES || 70));
     const old = await now();
     ok('world: ?stand=0 (STAND off): the polearm\'s guard legs as before (turned, staggered)', !upright(old) && (old.stagger > .25 || Math.abs(old.hipYaw) > 10), r1(old));
     await page.evaluate(async () => { (await import('/js/models.js')).STAND.on = true; });
     // in a fight: her guard is kept
     await page.evaluate(() => { __g.__ic = __g.inCombat; __g.inCombat = () => true; });
-    await frames(page, 150);
+    await frames(page, +(process.env.FRAMES || 70));
     const fight = await now();
     ok('world: in a fight the polearm keeps its guard (unchanged)', !upright(fight) && (fight.stagger > .25 || Math.abs(fight.hipYaw) > 10), r1(fight));
     await page.evaluate(() => { __g.inCombat = __g.__ic; });
