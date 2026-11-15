@@ -12,9 +12,12 @@
 //   server   online the purse reaches the server (onlineProgress.sync) before the pile exists; no answer: no pile, coins kept
 //   net      netloot says a thrown drop to the zone with its 7th field 1, the other page's pile is marked thrown
 //   PORT=10171 node tests/coins171.mjs [width|item|coin|pickup|server|net]   (serves this folder and master itself;
-//   SHOTS=<dir> pictures; MASTER=<git ref> (default master), MASTERDIR=<where it is unpacked>)
+//   SHOTS=<dir> pictures; MASTER=<git ref> (default 3c829e7^, the game before coins171), MASTERDIR=<where it is unpacked>)
 // Prints one line per check and "COINS171: n passed, m failed"; exits 1 on any failure.
 import { ok, tally, serve, browserUp, openGame, quiet, sleep, ROOT, masterTree } from './jobs_testkit.mjs';
+// the game before coins171 (its parent, round 49): "master" in the checks below. Once coins171 was merged, master itself has the
+// change, so the checks compare with this commit (MASTER=<ref> still picks another)
+const BEFORE = '3c829e7^';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -40,7 +43,7 @@ let srvM = null;
 try {
   let M = null;
   if (want('width') || want('item')) {
-    const dir = await masterTree(process.env.MASTER || 'master', process.env.MASTERDIR || path.join(os.tmpdir(), 'coins171-master'));
+    const dir = await masterTree(process.env.MASTER || BEFORE, process.env.MASTERDIR || path.join(os.tmpdir(), 'coins171-before'));
     srvM = await serve(dir, PORT + 1);
     const { page, ctx } = await openGame(browser, PORT + 1, { mode: 'online', lvl: 30, w: 1920, h: 1080, label: 'master' });
     await quiet(page); await stock(page);
