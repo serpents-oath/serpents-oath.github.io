@@ -80,7 +80,7 @@ export function createBar(g, D) {
       return wrong;
     }
     if (zone === 'P') {
-      if (n.t === 'item') { const P = D.parsePotion(n.id); return P && P.kind === (i === 1 ? 'mp' : 'hp') ? { ok: true } : wrong; }
+      if (n.t === 'item') { const P = D.parsePotion(n.id); return P && (P.kind === (i === 1 ? 'mp' : 'hp') || P.kind === 'both') ? { ok: true } : wrong; } // (potions178: a combined draught fits either potion slot)
       return n.t === 'act' && n.id === 'potion' + i ? { ok: true, noop: true } : wrong;
     }
     if (zone === 'Q') {

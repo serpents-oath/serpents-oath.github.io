@@ -10,7 +10,7 @@
 //   clothShelf(job)   helmet, body armour and boots at 10, 15 ... 40 (the job's own set where it has one at that level, else the
 //                     catalog's: Hide of the Hunt, Cyclopean Stone, Argive Bronze) and the back slot's capes / small wings: a whole
 //                     set can be bought at every one of those levels, a mixed one too
-//   potionShelf       the ten tiers of both draughts, as every temple sells them (shops.js priest: potions.js price and gate)
+//   potionShelf       the draughts of her level, as a temple sells them (shops.js priest: potions.js price and stockFor; potions178: no gate)
 //   two new sets      (the catalog had no rogue's or mage's clothes under level 40 / 45) registered online only, in the way
 //                     rogue_gear.js and mage_items.js register theirs: set_cutpurse (rogue, 10-39: the hunt's leather cut in a
 //                     harbour thief's browns) and set_acolyte (mage, 10-44: the Styx's robe cut in a novice's dusk blue); armour
@@ -20,7 +20,7 @@ import { L } from '../text.js';
 import * as T from '../terrain.js';
 import { SETS, SET_BY, SET_PASSIVES, BASES, BASE_IDS, CATS, makeId, resolve, parseId } from '../catalog.js';
 import { KIT, ITEMS, iconFor } from '../weapons.js';
-import { price as potionCost, stockFor as potionStock, parseId as potionParse, TIER_FROM as POTION_FROM } from '../potions.js';
+import { price as potionCost, stockFor as potionStock, serverKnows as potionsKnown } from '../potions.js';
 import { makeArmourer, makeAlchemist, makeTemplePriest, makeTrader } from '../cast.js';
 import { PEOPLE, recolor } from './jobcast.js';
 import { NAMED_BY, JOB_OF_CAT } from './jobarms.js';
@@ -125,9 +125,10 @@ export function clothShelf(job) {
 }
 export function potionShelf(H, lv) {
   const out = [];
-  for (const id of [...potionStock('hp', lv), ...potionStock('mp', lv)]) {
-    const min = POTION_FROM[potionParse(id).tier - 1];
-    out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: 'common', price: [coin(potionCost(id, lv))], gate: true, min, note: min > H.level ? lvLine(min) : null });
+  // potions178 (Roy 15.11): no level gate; the sizes of the seller's level (lv: her own, jobshops.js townLevel), the old twenty
+  // only until the server knows the new ids (potions.js stockFor / serverKnows)
+  for (const id of potionStock(lv, potionsKnown())) {
+    out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: 'common', price: [coin(potionCost(id, lv))] }); // (no min, no note: no level on a draught's row)
   }
   return out;
 }

@@ -5,6 +5,9 @@
 // Roy 08.11 (vitals): tiers 2-9 are flat draughts behind a small percentage, tier 1 and 10 the percentage ones; every temple sells the whole ladder
 // (cheap, by tier, the same price in every town); a tier whose band is not reached shows greyed. The checks below that pinned the old
 // 'tier and the one below', the old prices and the old percentages were rewritten for it (tests/vitals.mjs has the rest).
+// potions178 (Roy 15.11): tiers 2-10 restore a pure number, priced by size; no level gate; each town sells by its level; the checks
+// that pinned the 08.11 'whole ladder everywhere', 'cheap', 'small percentage behind the floor' and the band gate now pin the new rules
+// (tests/potions178.mjs has the rest).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ok, tally, serve, browserUp, openGame, sleep, ROOT } from './jobs_testkit.mjs';
@@ -16,7 +19,7 @@ const PORT = +(process.env.PORT || 9771), P_FROM = P.TIER_FROM;
 // ------------------------------------------------------------------------------------------------ pure (no browser)
 if (want('pure')) {
   ok('pure: ten tiers, twenty ids, tier 1 keeps potion_hp / potion_mp', P.TIERS.length === 10 && P.ALL_IDS.length === 20 && new Set(P.ALL_IDS).size === 20 && P.ids('hp')[0] === 'potion_hp' && P.ids('mp')[0] === 'potion_mp' && P.ids('hp')[9] === 'potion_hp10' && P.ids('mp')[1] === 'potion_mp2', P.ALL_IDS.join());
-  ok('pure: parseId knows the twenty and nothing else', P.ALL_IDS.every((id) => P.parseId(id)) && ['exp_potion', 'potion_hp1', 'potion_hp11', 'potion_hp0', 'potion_x', 'potion_hp2x'].every((id) => !P.parseId(id)));
+  ok('pure: parseId knows the twenty (and potions178\'s 23) and nothing else', P.ALL_IDS.every((id) => P.parseId(id)) && P.NEW_IDS.every((id) => P.parseId(id)) && ['exp_potion', 'potion_hp11', 'potion_hp0', 'potion_x', 'potion_hp2x'].every((id) => !P.parseId(id)));
   ok('pure: bands start at 1 and rise, the last ends at 300; tierForLevel', P.TIER_FROM[0] === 1 && P.TIER_FROM.every((v, i) => !i || v > P.TIER_FROM[i - 1]) && P.tierForLevel(1) === 1 && P.tierForLevel(9) === 1 && P.tierForLevel(10) === 2 && P.tierForLevel(99) === 5 && P.tierForLevel(100) === 6 && P.tierForLevel(300) === 10 && P.tierForLevel(9999) === 10);
   // the formulas the table rests on are the game's (pacing.js heroStats)
   const H = await import('../js/pacing.js');
@@ -28,15 +31,15 @@ if (want('pure')) {
     ok(`pure: ${kind}: the restore at the start of each band rises with the tier`, P.TIERS.every((T, i) => !i || amt(T, T.from) > amt(P.TIERS[i - 1], P.TIERS[i - 1].from)), P.TIERS.map((T) => Math.round(amt(T, T.from))));
     // (the flat tiers: at the start of THEIR OWN band every higher tier restores more; a hero far above a band gets the percentage, and the tier-1 / tier-10 percentage draughts can pass a flat one there: that is the point of them)
     ok(`pure: ${kind}: at the start of each tier's band no lower tier restores more than it does`, P.TIERS.every((T, i) => !i || P.TIERS.slice(0, i).every((Q) => amt(T, T.from) >= amt(Q, T.from))));
-    ok(`pure: ${kind}: the flat floors rise with the tier; tier 1 has none; tiers 2-9 are flat-first (a small percentage), 1 and 10 the percentage ones`, row.every((x, i) => !i || x.flat > row[i - 1].flat) && row[0].flat === 0 && row.slice(1, 9).every((x) => x.pct <= .15) && row[0].pct >= .4 && row[9].pct >= .6, row.map((x) => [x.pct, x.flat].join('/')));
+    ok(`pure: ${kind}: the flat amounts rise with the tier; tier 1 has none (the percentage draught); tiers 2-10 are pure numbers (potions178)`, row.every((x, i) => !i || x.flat > row[i - 1].flat) && row[0].flat === 0 && row.slice(1).every((x) => x.pct === 0) && row[0].pct >= .4, row.map((x) => [x.pct, x.flat].join('/')));
     ok(`pure: ${kind}: a tier-1 draught is the old percentage at every level (${kind === 'hp' ? '40' : '50'}%)`, [1, 50, 300].every((L) => amt(P.TIERS[0], L) === mx(L) * (kind === 'hp' ? .4 : .5)));
     ok(`pure: ${kind}: no draught is a full heal at its own band's lowest level (never trivial), and the floor stays under a full bar`, P.TIERS.every((T) => amt(T, T.from) < mx(T.from) * (T.tier === 1 ? .6 : .95)), P.TIERS.map((T) => +(amt(T, T.from) / mx(T.from)).toFixed(2)));
     const ids = P.ids(kind);
-    for (const lv of [1, 20, 60, 100, 250]) ok(`pure: ${kind}: price at a level-${lv} shop rises with the tier (and is the same in every town)`, ids.every((id, i) => !i || P.price(id, lv) > P.price(ids[i - 1], lv)) && ids.every((id) => P.price(id, lv) === P.price(id, 1)), ids.map((id) => P.price(id, lv)));
-    ok(`pure: ${kind}: cheap: every price is under 20 drachmas (the old tier 1 cost 28-1220), and at most 13% of a kill's coins at the tier's level from tier 5 (nectar x1.25)`, ids.every((id) => P.price(id) <= 20) && P.TIERS.filter((T) => T.tier >= 5).every((T) => P.price(T[kind].id) <= .13 * P.KILL_COIN((T.from + T.to) / 2) * (kind === 'mp' ? 1.25 : 1)), ids.map((id) => P.price(id)));
+    for (const lv of [1, 20, 60, 100, 250]) ok(`pure: ${kind}: price at a level-${lv} shop rises with the tier from tier 2 (and is the same in every town)`, ids.every((id, i) => i < 2 || P.price(id, lv) > P.price(ids[i - 1], lv)) && ids.every((id) => P.price(id, lv) === P.price(id, 1)), ids.map((id) => P.price(id, lv)));
+    ok(`pure: ${kind}: by size (potions178): tier 1 keeps its old price; tiers 2-10 cost the ladder's price, a point never dearer in a bigger one`, P.price(ids[0]) === (kind === 'hp' ? 3 : 4) && ids.slice(1).every((id, i) => !i || P.price(id) / P.TIERS[i + 1][kind].flat <= P.price(ids[i]) / P.TIERS[i][kind].flat), ids.map((id) => P.price(id)));
   }
-  ok('pure: shop stock: every town, at any level, sells the whole ladder of both kinds (Roy 08.11)', [1, 9, 10, 24, 25, 100, 140, 300].every((L) => P.stockFor('hp', L).join() === P.ids('hp').join() && P.stockFor('mp', L).join() === P.ids('mp').join()));
-  ok('pure: buyable: a tier opens at its band (tier 1 always)', P.buyable('potion_hp', 1) && !P.buyable('potion_hp2', 9) && P.buyable('potion_hp2', 10) && !P.buyable('potion_mp10', 279) && P.buyable('potion_mp10', 280));
+  ok('pure: shop stock (potions178): a town sells the sizes of its level, the bigger the town the bigger the largest', P.stockFor(1).join() === 'potion_hp1,potion_hp2,potion_mp1,potion_mp2' && P.stockFor(300).includes('potion_hp10') && !P.stockFor(300).includes('potion_hp2'));
+  ok('pure: buyable (potions178): every draught at any level', P.buyable('potion_hp', 1) && P.buyable('potion_hp2', 1) && P.buyable('potion_mp10', 1));
   const have = (o) => (id) => o[id] || 0;
   ok('pure: the key drinks the highest tier whose band she has reached', P.bestPotion('hp', 40, have({ potion_hp: 2, potion_hp2: 1, potion_hp3: 1, potion_hp5: 1 })) === 'potion_hp3' && P.bestPotion('hp', 100, have({ potion_hp: 9, potion_hp6: 1, potion_hp9: 1 })) === 'potion_hp6' && P.bestPotion('mp', 300, have({ potion_mp: 1, potion_mp10: 2 })) === 'potion_mp10');
   ok('pure: none reached: the lowest she carries; none carried: null', P.bestPotion('hp', 5, have({ potion_hp5: 1, potion_hp9: 3 })) === 'potion_hp5' && P.bestPotion('hp', 5, have({})) === null && P.bestPotion('mp', 1, have({ potion_hp: 4 })) === null);
@@ -68,7 +71,7 @@ if (needsGame) {
         out.stackSell = its.every((i) => i.kind === 'potion' && i.stack === true && !i.noSell);
         out.colors = new Set(its.map((i) => i.color)).size;
         out.tier1 = { hp: W.ITEMS.potion_hp.restore, mp: W.ITEMS.potion_mp.restore, hpEn: W.ITEMS.potion_hp.desc.en, hpHe: W.ITEMS.potion_hp.desc.he, mpEn: W.ITEMS.potion_mp.desc.en, mpHe: W.ITEMS.potion_mp.desc.he, hpName: W.ITEMS.potion_hp.name, mpName: W.ITEMS.potion_mp.name, hpColor: W.ITEMS.potion_hp.color, mpColor: W.ITEMS.potion_mp.color };
-        out.descAmount = ids.every((id) => { const i = W.ITEMS[id], p = Math.round((i.restore.hp || i.restore.mp) * 100), fl = i.restore.hpMin || i.restore.mpMin; return i.desc.en.includes(p + '%') && i.desc.he.includes(p + '%') && i.desc.es.includes(p + '%') && (!fl || (i.desc.en.includes(String(fl)) && i.desc.es.includes(String(fl)))); });
+        out.descAmount = ids.every((id) => { const i = W.ITEMS[id], R = i.restore, v = R.hpAdd || R.mpAdd ? String(R.hpAdd || R.mpAdd) : Math.round((R.hpPct || R.mpPct) * 100) + '%'; return ['he', 'en', 'es'].every((l) => i.desc[l].includes(v)); }); // (potions178: its number, or its percentage)
         out.exp = { color: W.ITEMS.exp_potion.color, noSell: W.ITEMS.exp_potion.noSell, restore: W.ITEMS.exp_potion.restore };
         // the models: every id builds a pickup (not the red fallback), and the liquid colours differ
         const hash = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33 + str.charCodeAt(i)) | 0; return h; };
@@ -88,8 +91,8 @@ if (needsGame) {
       ok('items: English / Spanish text holds no Hebrew, the Hebrew names are Hebrew', R.noHebrewInEn && R.hebrewInHe);
       ok('items: kind potion, stackable, sellable (not noSell)', R.stackSell);
       ok('items: 20 distinct colours', R.colors === 20, R.colors);
-      ok('items: each description says its percentage (and floor) in he / en / es', R.descAmount);
-      ok('items: tier 1 unchanged (ids, 40% / 50%, texts, names, colours)', R.tier1.hp.hp === .4 && Object.keys(R.tier1.hp).join() === 'hp' && R.tier1.mp.mp === .5 && Object.keys(R.tier1.mp).join() === 'mp'
+      ok('items: each description says its number or its percentage in he / en / es', R.descAmount);
+      ok('items: tier 1 unchanged (ids, 40% / 50%, texts, names, colours)', R.tier1.hp.hpPct === .4 && Object.keys(R.tier1.hp).join() === 'hpPct' && R.tier1.mp.mpPct === .5 && Object.keys(R.tier1.mp).join() === 'mpPct'
         && R.tier1.hpEn === "Red wine from Asclepius' temple, thick with herbs. Restores 40% of your health." && R.tier1.hpHe === 'יין אדום ממקדש אסקלפיוס, סמיך מעשבים. משיב 40% מהחיים.'
         && R.tier1.mpEn === 'A sip of the drink of the gods. Restores 50% of your mana.' && R.tier1.mpHe === 'לגימה ממשקה האלים. משיבה 50% מהמאנה.'
         && R.tier1.hpName.he === 'שיקוי ריפוי' && R.tier1.hpName.en === 'Healing Draught' && R.tier1.mpName.he === 'צוף האלים' && R.tier1.mpName.en === 'Nectar' && R.tier1.hpColor === '#d42a36' && R.tier1.mpColor === '#2f6dff', R.tier1);
@@ -119,9 +122,9 @@ if (needsGame) {
       });
       const ids = (lv) => R[lv].map(([id]) => id).join();
       const ALL = P.ALL_IDS.slice().sort().join();
-      ok('shop: a temple at every town level (1..300) sells all ten tiers of both kinds (Roy 08.11)', [1, 5, 9, 10, 24, 25, 60, 100, 140, 250, 300].every((lv) => ids(lv).split(',').sort().join() === ALL), [1, 300].map(ids));
-      ok('shop: prices are the cheap tier prices, the same in every town', [1, 5, 9, 10, 24, 25, 60, 100, 140, 250, 300].every((lv) => R[lv].every(([id, n]) => n === P.price(id))) && R[1].every(([id, n]) => n <= 20), R[1].map(([id, n]) => n).join());
-      ok('shop: within a shop the prices rise with the tier', [10, 25, 60, 100, 300].every((lv) => { const hp = R[lv].filter(([id]) => id.startsWith('potion_hp')); return hp.every((x, i) => !i || x[1] > hp[i - 1][1]); }));
+      ok('shop: a temple sells the draughts of its town\'s level (potions178: potions.js stockFor)', [1, 5, 9, 10, 24, 25, 60, 100, 140, 250, 300].every((lv) => ids(lv) === P.stockFor(lv).join()), [1, 300].map(ids));
+      ok('shop: prices are the draughts\' own prices, the same in every town', [1, 5, 9, 10, 24, 25, 60, 100, 140, 250, 300].every((lv) => R[lv].every(([id, n]) => n === P.price(id))), R[1].map(([id, n]) => n).join());
+      ok('shop: within a shop the ladder\'s prices rise with the tier', [10, 25, 60, 100, 300].every((lv) => { const hp = R[lv].filter(([id]) => /^potion_hp\d+$/.test(id)); return hp.length > 1 && hp.every((x, i) => !i || x[1] > hp[i - 1][1]); }));
       ok('shop: the sell list pays half the shop price for each tier, and never the EXP potion', R.sell.potion_hp3 === Math.round(R.expl / 2) && R.sell.potion_hp === Math.round(P.price('potion_hp') / 2) && R.sell.potion_mp === Math.round(P.price('potion_mp') / 2) && !('exp_potion' in R.sell), R.sell);
     }
 
@@ -217,7 +220,7 @@ if (needsGame) {
         out.invHas = g.invData().items.filter((i) => /potion_(hp7|mp10)/.test(i.id)).map((i) => [i.id, i.kind, !!i.restore]);
         return out;
       });
-      ok('online: a far town (capped at level 100) sells the whole ladder too (Roy 08.11)', R.cap.slice().sort().join() === P.ALL_IDS.slice().sort().join(), R.cap);
+      ok('online: a far town (capped at level 100) sells the sizes of level 100 (potions178; the old twenty until the server knows the new ids)', R.cap.join() === P.stockFor(100, false).join(), R.cap);
       ok('online: the satchel holds and lists the new tiers (counts, kind potion, restore)', R.satchel.hp7 === 3 && R.satchel.mp10 === 1 && R.invHas.length === 2 && R.invHas.every((x) => x[1] === 'potion' && x[2]), R);
       ok('online: no page errors', e2.length === 0, e2.slice(0, 2));
     }

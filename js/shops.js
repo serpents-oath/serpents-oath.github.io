@@ -17,7 +17,7 @@ import { regionLevel } from './rpg.js';
 import { isOnline } from './mode.js'; // BETA ONLINE: shops sell nothing past level 100 (townLevel)
 import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel, itemOf, fixOfferName, heroicOnly, HEIRLOOM_IDS } from './weapons.js';
 import { gradeIndex } from './progress.js';
-import { price as potionCost, stockFor as potionStock, parseId as potionParse, TIER_FROM as POTION_FROM } from './potions.js';
+import { price as potionCost, stockFor as potionStock, serverKnows as potionsKnown } from './potions.js';
 import * as SAT from './satchel.js'; // Roy 08.11: the room a quantity of potions needs in the satchel
 import { maxBuy } from './shopqty.js';
 import { drachmaPrice, relicPrice } from './drops.js';
@@ -278,8 +278,11 @@ export class Shops {
       // town under level 10: only the first), the lower one first; the first tier's prices are what they always were
       // Roy 08.11: EVERY temple sells the whole ladder, ten tiers of each kind, cheap (potions.js price); a tier whose band she has
       // not reached shows greyed with "From level N" (gate: a level-5 hero cannot stock up on the tenth tier)
-      for (const id of [...potionStock('hp', lv), ...potionStock('mp', lv)]) { const min = POTION_FROM[potionParse(id).tier - 1];
-        out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: 'common', price: [coin(potionPrice(id, lv))], gate: true, min, note: min > H.level ? lvLine(min) : null }); }
+      // potions178 (Roy 15.11: "every potion can always be bought ... potions are sold by town"): no level gate on a draught; a temple
+      // sells the sizes of its town's level (potions.js stockFor: Elaia the starter ones), the percentage and combined lines from
+      // the towns of level 15 / 10 / 18; online, until the server knows the new ids, only the old twenty (potions.js serverKnows)
+      for (const id of potionStock(lv, !isOnline() || potionsKnown())) {
+        out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: 'common', price: [coin(potionPrice(id, lv))] }); } // (no min, no note: nothing on a draught's row speaks of a level)
     } else if (role === 'weaponsmith') {
       // this week's rack: five weapons forged around the town's level, honed to fine; the same all day in a town
       const R = PR.rng((seed + this.day() * 7919) % 2147483647 || 1);
@@ -336,6 +339,7 @@ export class Shops {
     // (only skills waited for the level), and then sat locked in the satchel, never on her. Now it waits like a skill does
     // (the "From level N" note says when); noLocks: the MAX code (cheats.js)
     // shop174 (Roy 14.11): weapons and gear are sold whatever her level (markLevelReq marks them); skills and the draughts' tiers keep their level
+    // (potions178, Roy 15.11: the draughts no longer do: they carry no gate)
     const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (!o.gate && o.kind !== 'skill');
     for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o) && !(o.needs || []).some((r) => !H.skills.includes(r));
     for (const o of out) fixOfferName(o);

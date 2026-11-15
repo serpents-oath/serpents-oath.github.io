@@ -70,16 +70,16 @@ if (want('pure')) {
   const regen = (L, j) => .5 * (1.1 + L * .05) + V.maxMpFor(L, j) * V.MP_REGEN_PCT;
   ok('regen: mana comes back modestly faster (the old rate plus 0.2% of the pool a second): +50-150% at level 100, never more than x3', V.JOB_LIST.every((j) => { const k = regen(100, j) / (.5 * (1.1 + 100 * .05)); return k > 1.4 && k < 3; }), V.JOB_LIST.map((j) => +(regen(100, j) / (.5 * (1.1 + 100 * .05))).toFixed(2)));
 
-  // ---- the potion ladder: flat amounts, cheap, every town
+  // ---- the potion ladder: flat amounts, cheap, every town (potions178, Roy 15.11: pure numbers, priced by size, sold by town)
   ok('potions: ten tiers, the same twenty ids as ever (saves, drops, the server\'s item list)', P.ALL_IDS.length === 20 && P.ids('hp')[0] === 'potion_hp' && P.ids('mp')[9] === 'potion_mp10');
-  ok('potions: tiers 2-9 are flat draughts (a small percentage behind a flat amount), tiers 1 and 10 the percentage ones', P.TIERS.slice(1, 9).every((T) => T.hp.flat >= 165 && T.hp.pct <= .15 && T.mp.flat >= 65 && T.mp.pct <= .15) && P.TIERS[0].hp.pct === .4 && P.TIERS[9].hp.pct === .6 && P.TIERS[9].mp.pct === .7);
+  ok('potions: tiers 2-10 are flat draughts, pure numbers (potions178, Roy 15.11; was a small percentage behind them), tier 1 the percentage one', P.TIERS.slice(1).every((T) => T.hp.flat >= 165 && T.hp.pct === 0 && T.mp.flat >= 65 && T.mp.pct === 0) && P.TIERS[0].hp.pct === .4 && P.TIERS[0].mp.pct === .5);
   ok('potions: nobody in a band heals less HEALTH than before (the flat health floors are the old ones)', [165, 305, 510, 765, 1110, 1560, 2075, 2635, 3180].every((v, i) => P.TIERS[i + 1].hp.flat === v), P.TIERS.map((T) => T.hp.flat));
   ok('potions: a flat mana draught is about the old mana floor (the four jobs\' average pool)', P.TIERS.slice(3).every((T, i) => { const old = [280, 415, 595, 830, 1095, 1385, 1655][i]; return Math.abs(T.mp.flat / old - 1) < .5; }), P.TIERS.map((T) => T.mp.flat));
   const priceOf = (id) => P.price(id, 1);
-  ok('potions: cheap: health 3..12 drachmas, nectar 4..15, rising with the tier, the same price in every town', P.ids('hp').every((id, i) => priceOf(id) === [3, 4, 5, 6, 7, 8, 9, 10, 11, 12][i]) && P.ids('mp').every((id, i) => priceOf(id) === [4, 5, 6, 8, 9, 10, 11, 13, 14, 15][i]) && [1, 50, 300].every((lv) => P.ids('hp').every((id) => P.price(id, lv) === priceOf(id))));
-  ok('potions: a point of health costs a fraction of a drachma (tier 1: 3 for 40+ HP; tier 6: 8 for 1,110)', priceOf('potion_hp') / 70 < .1 && priceOf('potion_hp6') / 1110 < .01);
-  ok('potions: every town sells the whole ladder at any level', [1, 9, 10, 100, 300].every((L) => P.stockFor('hp', L).length === 10 && P.stockFor('mp', L).length === 10));
-  ok('potions: the ladder\'s names and descriptions say the amount in he / en / es', P.TIERS.every((T) => ['he', 'en', 'es'].every((l) => P.amountText('hp', T.hp.pct, T.hp.flat)[l] && P.amountText('mp', T.mp.pct, T.mp.flat)[l])) && /\b165\b/.test(P.amountText('hp', .12, 165).en) && /\b65\b/.test(P.amountText('mp', .15, 65).en));
+  ok('potions: priced by size (potions178): tier 1 as ever (3 / 4), tiers 2-10 rising with the amount, the same price in every town', priceOf('potion_hp') === 3 && priceOf('potion_mp') === 4 && ['hp', 'mp'].every((k) => P.ids(k).slice(1).every((id, i, a) => !i || priceOf(id) > priceOf(a[i - 1]))) && [1, 50, 300].every((lv) => P.ids('hp').every((id) => P.price(id, lv) === priceOf(id))));
+  ok('potions: a point of health costs a fraction of a drachma (tier 1: 3 for 40+ HP; tier 6: 41 for 1,110)', priceOf('potion_hp') / 70 < .1 && priceOf('potion_hp6') / 1110 < .05);
+  ok('potions: every town sells the ladder\'s sizes of its level (potions178: by town, Elaia the starter ones)', [1, 9, 10, 100, 300].every((L) => P.stockFor(L).filter((id) => /^potion_hp\d+$/.test(id)).length >= 2 && P.stockFor(L).filter((id) => /^potion_mp\d+$/.test(id)).length >= 2));
+  ok('potions: the ladder\'s names and descriptions say the amount in he / en / es', P.TIERS.every((T) => ['he', 'en', 'es'].every((l) => P.amountText(T.hp.id)[l] && P.amountText(T.mp.id)[l])) && /\b165\b/.test(P.amountText('potion_hp2').en) && /\b80\b/.test(P.amountText('potion_mp2').en));
 
   // ---- quantity arithmetic
   ok('quantity: clampQty keeps 1..max and rounds', Q.clampQty(0, 5) === 1 && Q.clampQty(99, 5) === 5 && Q.clampQty('3.7', 5) === 3 && Q.clampQty(NaN, 5) === 1 && Q.clampQty(4, 0) === 1);
@@ -133,37 +133,40 @@ if (want('live')) {
       await page.evaluate(() => { const g = __g, H = g.hero; H.items.drachma = 1000; H.items.potion_hp = 2; delete H.items.potion_mp; const S = g.poiTowns.find((s) => s.id === 'elaia'); window._npc = { role: 'priest', place: 'elaia', S, key: 'priest' }; window._shop = g.shops.open(_npc); });
       await page.waitForSelector('#shop .offer .qty', { timeout: 20000 });
       await sleep(500);
-      const S0 = await page.evaluate(() => ({ offers: document.querySelectorAll('#shop .offer[data-k^="i:potion"]').length, locked: [...document.querySelectorAll('#shop .offer[data-k^="i:potion"]')].filter((o) => o.querySelector('.buy').disabled).length, qty: document.querySelectorAll('#shop .qty').length, note: document.querySelector('#shop .offer[data-k="i:potion_hp10"] .note')?.textContent }));
-      ok(`${tag}: the temple lists all 20 draughts; the tiers above her level are greyed with "From level N"`, S0.offers === 20 && S0.locked >= 8 && /level/i.test(S0.note || ''), S0);
-      ok(`${tag}: a quantity stepper on every draught she can buy`, S0.qty >= 6, S0);
+      const S0 = await page.evaluate(() => ({ offers: document.querySelectorAll('#shop .offer[data-k^="i:potion"]').length, locked: [...document.querySelectorAll('#shop .offer[data-k^="i:potion"]')].filter((o) => o.querySelector('.buy').disabled).length, qty: document.querySelectorAll('#shop .qty').length, note: document.querySelector('#shop .offer[data-k^="i:potion"] .note')?.textContent, lv: document.querySelector('#shop .offer[data-k^="i:potion"] .minlv')?.textContent }));
+      // potions178 (Roy 15.11): Elaia sells its four starter draughts, none greyed or marked by a level (online in this dev start, where the
+      // server is not asked: the old potion_hp / potion_mp in place of the new tier 1: potions.js stockFor)
+      ok(`${tag}: Elaia's temple lists its 4 starter draughts, none greyed, none marked with a level`, S0.offers === 4 && S0.locked === 0 && !S0.note && !S0.lv, S0);
+      ok(`${tag}: a quantity stepper on every draught she can buy`, S0.qty >= 4, S0);
       // buy 5 with +, then +10, Max
-      const before = await page.evaluate(() => ({ n: __g.hero.count('potion_hp'), c: __g.hero.count('drachma') }));
-      const row = '#shop .offer[data-k="i:potion_hp"]';
+      const H1 = mode === 'online' ? 'potion_hp' : 'potion_hp1'; // (3 drachmas either way)
+      const before = await page.evaluate((H1) => ({ n: __g.hero.count(H1), c: __g.hero.count('drachma') }), H1);
+      const row = `#shop .offer[data-k="i:${H1}"]`;
       await page.click(`${row} .qp`); await page.click(`${row} .qp`); await page.click(`${row} .qp`); await page.click(`${row} .qp`);
       const v5 = await page.inputValue(`${row} .qn`), tot5 = await page.textContent(`${row} .qtot`), lab5 = await page.textContent(`${row} .buy`);
       ok(`${tag}: + four times -> 5; the total and the button say it`, v5 === '5' && /15/.test(tot5) && /5/.test(lab5), { v5, tot5, lab5 });
       await page.click(`${row} .buy`); await sleep(300);
-      let after = await page.evaluate(() => ({ n: __g.hero.count('potion_hp'), c: __g.hero.count('drachma') }));
+      let after = await page.evaluate((H1) => ({ n: __g.hero.count(H1), c: __g.hero.count('drachma') }), H1);
       ok(`${tag}: Buy takes 5 draughts and 15 drachmas`, after.n === before.n + 5 && after.c === before.c - 15, { before, after });
       // typed number + Enter
       await page.fill(`${row} .qn`, '12'); await page.press(`${row} .qn`, 'Enter'); await sleep(300);
-      let a2 = await page.evaluate(() => ({ n: __g.hero.count('potion_hp'), c: __g.hero.count('drachma') }));
+      let a2 = await page.evaluate((H1) => ({ n: __g.hero.count(H1), c: __g.hero.count('drachma') }), H1);
       ok(`${tag}: a typed 12 and Enter buys 12 (36 drachmas)`, a2.n === after.n + 12 && a2.c === after.c - 36, { after, a2 });
       // Max: the most she can afford, capped at 999
-      const mx = await page.evaluate(() => { const li = document.querySelector('#shop .offer[data-k="i:potion_mp3"]'); li.querySelector('.qa').click(); return { v: +li.querySelector('.qn').value, c: __g.hero.count('drachma'), price: 6 }; });
-      ok(`${tag}: Max sets what the coins allow (${mx.c} / 6)`, mx.v === Math.min(999, Math.floor(mx.c / mx.price)), mx);
-      await page.evaluate(() => { document.querySelector('#shop .offer[data-k="i:potion_mp3"] .q10')?.click(); });
-      const tooMany = await page.inputValue('#shop .offer[data-k="i:potion_mp3"] .qn');
+      const mx = await page.evaluate(() => { const li = document.querySelector('#shop .offer[data-k="i:potion_mp2"]'); li.querySelector('.qa').click(); return { v: +li.querySelector('.qn').value, c: __g.hero.count('drachma'), price: 4 }; });
+      ok(`${tag}: Max sets what the coins allow (${mx.c} / 4)`, mx.v === Math.min(999, Math.floor(mx.c / mx.price)), mx);
+      await page.evaluate(() => { document.querySelector('#shop .offer[data-k="i:potion_mp2"] .q10')?.click(); });
+      const tooMany = await page.inputValue('#shop .offer[data-k="i:potion_mp2"] .qn');
       ok(`${tag}: +10 past the maximum stays at the maximum`, +tooMany === mx.v, { tooMany, max: mx.v });
-      // a tier she has not reached cannot be bought
-      const lockedBuy = await page.evaluate(() => { const b = document.querySelector('#shop .offer[data-k="i:potion_hp9"] .buy'); return { dis: b.disabled, n: __g.hero.count('potion_hp9'), has: !!document.querySelector('#shop .offer[data-k="i:potion_hp9"] .qty') }; });
-      ok(`${tag}: a tier above her level cannot be bought (button dead, no stepper)`, lockedBuy.dis && lockedBuy.n === 0 && !lockedBuy.has, lockedBuy);
+      // potions178: a tier "meant for" a higher level is bought like any other (was: a dead button)
+      const lockedBuy = await page.evaluate(() => { const b = document.querySelector('#shop .offer[data-k="i:potion_hp2"] .buy'); return { dis: b.disabled, has: !!document.querySelector('#shop .offer[data-k="i:potion_hp2"] .qty') }; });
+      ok(`${tag}: the +165 draught (meant for level 10) can be bought at level ${mode === 'online' ? 'this' : 'any'} level (live button, a stepper)`, !lockedBuy.dis && lockedBuy.has, lockedBuy);
 
       // ---- hover: mouse
-      await page.hover('#shop .offer[data-k="i:potion_hp3"] .otx');
+      await page.hover('#shop .offer[data-k="i:potion_hp2"] .otx');
       await page.waitForSelector('#itemtip.on', { timeout: 5000 });
       const tip1 = await page.evaluate(() => ({ txt: document.querySelector('#itemtip').textContent, foot: !!document.querySelector('#itemtip .tt-foot') }));
-      ok(`${tag}: hovering a draught shows its card: name, "Restores 305 health (or 12% if more)", the description`, /Asclepian Elixir/.test(tip1.txt) && /305/.test(tip1.txt) && /12%/.test(tip1.txt) && !tip1.foot, tip1.txt.slice(0, 160));
+      ok(`${tag}: hovering a draught shows its card: name, "+165 HP" (potions178), the description`, /Hygieia's Tonic/.test(tip1.txt) && /\+165 HP/.test(tip1.txt) && !tip1.foot, tip1.txt.slice(0, 160));
       await shot(page, `vitals-shop-buy-${mode}.png`);
       await page.mouse.move(5, 5); await sleep(300);
       const gone = await page.evaluate(() => !document.querySelector('#itemtip.on'));

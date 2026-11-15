@@ -15,7 +15,7 @@ import { LOW_BOOST_MAX } from './pacing.js';
 import { save, localLoad } from './save.js';
 import * as CAT from './catalog.js';
 import { SKILLS, ITEMS } from './weapons.js';
-import { TIERS as POTION_TIERS, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
+import { TIERS as POTION_TIERS, LINES as POTION_LINES, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
 import { surroundCanvas, SURR, grainTile } from './mapsurround.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
@@ -127,6 +127,7 @@ const IX = {
   discardQ: L('להשליך את {x}?', 'Discard {x}?'), discard: L('להשליך', 'Discard'), keep: L('להשאיר', 'Keep'),
   restoresHp: L('משיב {p}% מהחיים', 'Restores {p}% health', 'Restaura el {p}% de salud'), restoresMp: L('משיב {p}% מהמאנה', 'Restores {p}% mana', 'Restaura el {p}% de maná'),
   restoresMin: L('(לפחות {n})', '(at least {n})', '(al menos {n})'),
+  restoresAddHp: L('‎+{n} חיים', '+{n} HP', '+{n} de salud'), restoresAddMp: L('‎+{n} מאנה', '+{n} MP', '+{n} de maná'), // potions178
   restoresFlatHp: { he: 'משיב {n} חיים (או {p}%, אם זה יותר)', en: 'Restores {n} health (or {p}% if more)', es: 'Restaura {n} de salud (o el {p}% si es más)' }, restoresFlatMp: { he: 'משיבה {n} מאנה (או {p}%, אם זה יותר)', en: 'Restores {n} mana (or {p}% if more)', es: 'Restaura {n} de maná (o el {p}% si es más)' },
   slotEmpty: L('ריק: אפשר לגרור לכאן פריט מהתיק', 'Empty: drag an item here from the bag'),
   // Roy 29.10: dragged out of the satchel onto the world, it is thrown on the ground (main.js onToss, toss.js)
@@ -1001,6 +1002,7 @@ function installArt() {
   set('pi-potion-mp', sprite(SPR.potion, { r: '#3f7fe0', R: '#1d3a7a', w: '#cfe4ff' }));
   // Roy 1.11: the other nine tiers of each draught (js/potions.js): the same sprite in the tier's own liquid (pi-potion2 .. 10, pi-potion-mp2 .. 10)
   for (const T of POTION_TIERS.slice(1)) for (const k of ['hp', 'mp']) { const c = T[k].color; set('pi-' + potionIcon(T[k].id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); }
+  for (const X of POTION_LINES) { const c = X.color; set('pi-' + potionIcon(X.id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); } // potions178: the new draughts (pi-pot-hp1, pi-pot-hpp25, pi-pot-both3, ...)
   // the quest marks, MapleStory's way (Roy 3.11, 06.11): '!' a quest to take at her level, '?' to hand in, a grey '?' under
   // way; the followed goal that is not a person: the quest arrow ('pi-quest-dim' stays for the crafting hints' pins)
   set('pi-qarrow', sprite(QARROW_ART, QARROW_PAL)); // Roy 06.11: the followed goal that is a place / a thing / a monster: the quest arrow (questarrow.js)
@@ -3386,10 +3388,9 @@ export function createUI(root) {
   // a potion, a map, a quest thing, a trophy
   function itemCardHtml(e) {
     const it = e.o, cnt = it.count ?? 1, R = it.restore, usable = (it.usable ?? it.kind === 'potion') && cnt > 0;
-    const minTx = (n) => (n ? ' ' + fmt(t(IX.restoresMin), { n }) : '');
-    // Roy 08.11: a flat draught (a small percentage behind a flat amount) says its amount first; the percentage ones as ever
-    const eff1 = (pct, flat, kind) => (flat && pct < .3 ? fmt(t(kind === 'hp' ? IX.restoresFlatHp : IX.restoresFlatMp), { n: flat, p: Math.round(pct * 100) }) : fmt(t(kind === 'hp' ? IX.restoresHp : IX.restoresMp), { p: Math.round(pct * 100) }) + minTx(flat));
-    const eff = R ? [R.hp ? [eff1(R.hp, R.hpMin, 'hp'), 'potion'] : null, R.mp ? [eff1(R.mp, R.mpMin, 'mp'), 'potion-mp'] : null].filter(Boolean) : [];
+    // potions178 (Roy 15.11): a draught by number says its exact number (+250 HP), a percentage one its percentage (potions.js restoreOf)
+    const eff1 = (pct, add, kind) => (add ? fmt(t(kind === 'hp' ? IX.restoresAddHp : IX.restoresAddMp), { n: add }) : fmt(t(kind === 'hp' ? IX.restoresHp : IX.restoresMp), { p: Math.round(pct * 100) }));
+    const eff = R ? [R.hpPct || R.hpAdd ? [eff1(R.hpPct, R.hpAdd, 'hp'), 'potion'] : null, R.mpPct || R.mpAdd ? [eff1(R.mpPct, R.mpAdd, 'mp'), 'potion-mp'] : null].filter(Boolean) : [];
     return `<div class="tt-head r-${itemRar(it)}"><span class="tt-ic tic" ${iconAttr(it.icon, it.id, fbIcon(it))}></span><div class="tt-ti"><b class="tt-nm">${tx(it.name)}</b><span class="tt-sub">${it.kind ? tx(UI.kinds[it.kind] || it.kind) : ''}</span></div>${cnt !== 1 ? `<span class="tt-cnt" dir="ltr">×${esc(cnt)}</span>` : ''}</div>
       ${eff.length ? `<div class="tt-eff">${eff.map(([s, i]) => `<span>${ico(i, 1)}${esc(s)}</span>`).join('')}</div>` : ''}
       ${it.desc ? `<p class="tt-desc">${tx(it.desc)}</p>` : ''}
