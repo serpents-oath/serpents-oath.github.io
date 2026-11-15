@@ -19,7 +19,7 @@ import { t } from '../../i18n.js';
 import { underLevelMul } from '../../pacing.js';
 import { dropItem } from '../../drops.js';
 import { ONLINE_COIN_MUL, coinIncome } from '../../shops.js';
-import { DG, seeded, lifecycle } from './rules.js';
+import { DG, seeded, lifecycle, refDpsOf } from './rules.js';
 import { buildDungeonRealm, roomAt } from './realm.js';
 import { ReadyCheck, makeMech } from './mechanics.js';
 import { registerDungeonBosses, inShape } from './boss.js';
@@ -35,8 +35,12 @@ import { RELIEF } from './relief.js';
 import { buildRelief } from './reliefmesh.js';
 import { dressRealm } from './pqlook.js';
 import { registerPqSounds } from './pqsound.js';
+import { agonyOn, agonyLeft, novaHits, AgonyFx } from './agony.js'; // (pq172: the grove boss's death throes)
+import { ArenaHazards } from './pqhazards.js';
+import { BOSSES } from './data.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const BOSSES_AGONY = (d) => !!BOSSES[d.bossDef]?.agony; // (pq172: data.js / content.js: a dungeon whose boss has death throes)
 const short = (id) => String(id || '').replace(/-/g, '').slice(0, 10);
 export const LEAKS = { runs: 0, open: 0 }; // (tests: runs made, runs not yet cleaned up)
 
@@ -84,7 +88,7 @@ export class DungeonRun {
       arenaLock: () => !!(this.boss && this.boss.engaged && !this.boss.dead && this.boss.dyingT < 0),
       winches: () => this.winches, players: () => this.people().filter((p) => !p.dead).length, now: () => this.now(),
       cacheOpen: () => !!this.claimed,
-      onGate: (G, opening) => { if (opening) this.g.ui?.toast?.(t(this.d.route[G.from].kind === 'mechanic' ? this.mtx('open') : this.d.route[G.from].kind === 'gate' ? this.dx('sealOpen') : DX.roomClear), 2600); },
+      onGate: (G, opening) => { if (opening && !(this.d.quietEntry && this.d.route[G.from].kind === 'entry')) this.g.ui?.toast?.(t(this.d.route[G.from].kind === 'mechanic' ? this.mtx('open') : this.d.route[G.from].kind === 'gate' ? this.dx('sealOpen') : DX.roomClear), 2600); },
     });
     this.terrain = RELIEF[d.id] ? buildRelief(g, d, R) : null; // (the rooms' relief: relief.js)
     try { this.look = dressRealm(g, d, R); } catch (e) { console.warn('[dungeons] look', e); this.look = null; } // (pq159: the rooms' dressing, light and mood: pqlook.js)
@@ -93,6 +97,7 @@ export class DungeonRun {
     this.ready = new ReadyCheck({ waitS: 20 });
     this.ctx = this.bossCtx();
     this.pq = new PartyQuest(this); // (the party quest: pq.js)
+    this.agonyFx = BOSSES_AGONY(d) ? new AgonyFx(this) : null; // (pq172: the death cry's safe shadows, every page)
     // the server: in (or back in)
     let v;
     try { v = await this.server.call('dungeon_enter', { p_inst: this.id }); } catch (e) { this.cleanup(); throw e; }
@@ -126,9 +131,12 @@ export class DungeonRun {
     this.view = { ...this.view, ...v }; this.serverState = v.state;
     if (Number.isFinite(v.hp_left)) this.hpLeft = v.hp_left;
     if (Number.isInteger(v.stage) && v.stage > this.stage) { this.stage = v.stage; for (let i = 0; i < v.stage; i++) this.done[i] = true; }
-    if (v.state === 'done' && !this.won) this.victory();
+    if (v.state === 'done' && !this.won) { if (this.agonyDefer()) this.doneHeard ??= this.g.time || 0; else this.victory(); } // (pq172: a boss in its death throes falls when they end)
     if ((v.state === 'closed' || v.state === 'failed') && !this.won && !this.gone) { this.g.ui?.toast?.(t(DX.failed), 5000); this.leave({ quiet: true, why: v.state }); }
   }
+  // (pq172) the server's word that the boss fell waits while it plays its death throes (agony.js): it falls when they end
+  agonyDefer() { const B = this.boss; return !!(B?.B?.agony && !B.dead && !(B.dyingT >= 0) && !this.agonyDone(B)); }
+  agonyDone(B) { return !!B && (B.p4T >= 0 ? B.p4T : B.anim?.p4 || 0) >= B.B.agony.dur - .05; }
   // ---------------------------------------------------------------- the words of the other pages
   listen() {
     const N = this.net, on = (k, fn) => this.offs.push(N.on(k, fn));
@@ -185,6 +193,7 @@ export class DungeonRun {
     this.lingering(dt);
     this.X?.update?.(this, dt);
     this.pq?.update(dt);
+    this.agonyFx?.update(dt);
     this.terrain?.assist(dt, this);
     this.containFoes();
     this.look?.update(dt, H.pos);
@@ -313,6 +322,7 @@ export class DungeonRun {
       people: () => self.people(),
       hit: (S) => { self.net.send('h', S); self.landed(S); },
       hold: (e) => e === self.boss && !self.won, // (the boss only: the server has not said it fell, so on every page its HP stays over 0)
+      doneHeard: () => self.doneHeard != null, canFall: () => self.won || self.doneHeard != null, // (pq172: agony.js)
       wall: (x, z, a) => self.R.wall(x, z, a),
       get arena() { return self.R.props.arena; },
       adds: (kind, n, x, z, rr = 5) => { if (!self.g.netAuth?.owns?.(self.boss) && self.g.netAuth?.on?.()) return; self.addsN = (self.addsN || 0) + 1; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; self.spawn(kind, x + Math.sin(a) * rr, z + Math.cos(a) * rr, `${self.tag}:add:${self.addsN}:${k}`, { aggro: 60 }); } },
@@ -342,8 +352,13 @@ export class DungeonRun {
     g.fx?.spawn?.(at, S.s === 'l' ? 24 : 16, { colors: [this.d.theme.rock, '#8a7b62', this.d.theme.rootGlow || '#ffb040'], speed: 6, life: .6, gravity: 6, spread: S.s === 'c' ? Math.min(3, S.r * .5) : 1.5 });
     if (S.hv) g.shake?.(.35);
     if (S.ln && this.patches.length < 24) this.patches.push({ x: S.x, z: S.z, r: S.r, t: S.ln, dt: S.dt || 0, m: S.m, tick: 0, sh: S.s === 'l' ? { ...S } : null, vx: +S.vx || 0, vz: +S.vz || 0, kb: +S.lkb || 0, fx: S.fx || null, fxT: 0 });
-    if (!H || H.dead || !inShape(S, H.pos.x, H.pos.z, H.radius || .4)) return;
-    const amt = (+S.m || 0) * underLevelMul(this.d.lv.min, g.hero?.level || 1);
+    if (!H || H.dead) return;
+    // (pq172) the death cry ('n'): the whole arena, except behind a pillar; a lane with cv: a pillar between shelters too
+    const pil = this.R.props.arena?.pillars || [];
+    if (S.s === 'n' ? !novaHits(S, pil, H.pos.x, H.pos.z, H.radius || .4) : !inShape(S, H.pos.x, H.pos.z, H.radius || .4)) { if (S.s === 'n' && Math.hypot(H.pos.x - (S.ax ?? S.x), H.pos.z - (S.az ?? S.z)) < (S.r || 22)) g.floatAt?.(H.pos, t({ he: 'מוגן', en: 'Sheltered', es: 'A cubierto' }), 'miss', 2.4); return; }
+    if (S.cv && ArenaHazards.covered(pil, S.x, S.z, H.pos.x, H.pos.z, .3)) return;
+    // (pq172) a blow of the throes takes a share of her max HP (pm), through her own guard as every blow: her guard is made up for, so it is ~pm
+    const amt = S.pm > 0 ? S.pm * (g.hero?.maxHp || H.maxHp || 100) / Math.max(.1, 1 - (g.hero?.stats?.guard || 0)) : (+S.m || 0) * underLevelMul(this.d.lv.min, g.hero?.level || 1);
     const r = H.damage(Math.max(1, amt), new THREE.Vector3(S.x, 0, S.z), { heavy: !!S.hv, ground: true });
     if (S.rt > 0) H.slowBy?.(.75, S.rt);
     if (r !== false) this.shove(H, S);
@@ -418,17 +433,24 @@ export class DungeonRun {
     if (B.dead) { if (B._ui) { this.hud.bossGone(); B._ui = false; } if (!this.won && !g.enemies.includes(B)) this.boss = null; return; }
     if (!B.ctx) B.ctx = this.ctx;
     if (B.engaged && !B._ui && B.dyingT < 0) { this.hud.boss(B, this.d); B._ui = true; }
-    if (B._ui) this.hud.bossHp(B, { wait: B.hp <= 1 && !this.won });
+    const ag = B.B?.agony ? agonyLeft(B) : null;
+    if (ag != null && !B._ag) { B._ag = true; this.hud.banner(this.d.boss, this.dx('agony')); this.g.shake?.(.8); this.g.flash?.(.25, '#c060ff'); this.tele('agony', { s: Math.round((this.g.time || 0) - (this.fightStart ?? this.g.time)) }); }
+    if (B._ui) this.hud.bossHp(B, { wait: B.hp <= 1 && !this.won && ag == null, agony: ag, agonyDur: B.B?.agony?.dur, agonyText: ag != null ? fill(t(this.dx(ag > 0 ? 'agonyBar' : 'agonySpent')), { s: Math.ceil(ag) }) : '' });
+    // (pq172) the server said it fell during its throes: it falls when they end (its runner fells it; every page then has its victory)
+    if (this.doneHeard != null && !this.won && (!this.agonyDefer() || (g.time || 0) - this.doneHeard > B.B.agony.dur + 15)) { if (this.agonyDone(B) && (!g.netAuth?.on?.() || g.netAuth.owns(B))) B.fell(); this.victory(); }
     if (!B.engaged && B._ui) { this.hud.bossGone(); B._ui = false; }
     // my damage on it, to the server, every DG.hitS (and a last word while it is held at 1)
     if ((this.hitT -= dt) <= 0 && (B.engaged || this.serverState === 'boss') && !this.won) {
       this.hitT = DG.hitS;
-      const n = Math.min(DG.hitMax, Math.round(B.mine)); B.mine -= n; // (one report carries at most hitMax: the rest goes in the next)
-      if (this.serverState === 'boss' || n > 0) this.server.call('dungeon_hit', { p_inst: this.id, p_dmg: n }).then((v) => { this.apply(v); if (v?.state === 'done') this.net.send('dn', {}); }).catch(() => { B.mine += n; });
+      // (pq172) in its throes its HP is gone on every page: what the server has not taken yet (a refused report, the rest of the tally) is
+      // sent again, never more a report than the server's own bucket holds (so its anti-cheat is never tripped), until it says it fell
+      const ago = agonyOn(B), cap = ago ? Math.max(1, Math.floor(refDpsOf(this.d) * DG.capMul * DG.burstS * .9)) : DG.hitMax;
+      const n = ago ? Math.min(cap, Math.max(Math.round(B.mine), Math.round(this.hpLeft || 0))) : Math.min(DG.hitMax, Math.round(B.mine)); if (!ago) B.mine -= n; // (one report carries at most hitMax: the rest goes in the next)
+      if (this.serverState === 'boss' || n > 0) this.server.call('dungeon_hit', { p_inst: this.id, p_dmg: n }).then((v) => { if (ago) B.mine = Math.max(0, B.mine - (+v?.took || 0)); this.apply(v); if (v?.state === 'done') this.net.send('dn', {}); }).catch(() => { if (!ago) B.mine += n; });
     }
     // everyone inside fell: the boss goes back to its lair, whole (its runner says so; unlimited tries)
     const own = !g.netAuth?.on?.() || g.netAuth.owns(B);
-    if (own && B.engaged && (g.time || 0) - (this.fightStart ?? 1e9) > 3 && !this.won) { // (the run's clock: a boss whose page stops it while everyone is down still counts)
+    if (own && B.engaged && (g.time || 0) - (this.fightStart ?? 1e9) > 3 && !this.won && !agonyOn(B) && this.doneHeard == null) { // (pq172: no wipe in its death throes: its fate is sealed) // (the run's clock: a boss whose page stops it while everyone is down still counts)
       const P = this.people();
       this.wipeT = P.length && P.every((p) => p.dead) ? this.wipeT + dt : 0;
       if (this.wipeT > 2.5) {
@@ -522,7 +544,7 @@ export class DungeonRun {
     g.enemies = g.enemies.filter((e) => !e.dead);
     for (const h of this.hz) h.tele?.kill(); this.hz = []; this.patches = []; this.rings = []; this.drags = [];
     this.X?.cleanup?.(this);
-    this.pq?.cleanup(); this.terrain?.dispose(); this.terrain = null; this.look?.dispose(); this.look = null;
+    this.pq?.cleanup(); this.agonyFx?.dispose(); this.agonyFx = null; this.terrain?.dispose(); this.terrain = null; this.look?.dispose(); this.look = null;
     for (const it of this.its) g.removeInteract(it); this.its = [];
     for (const o of this.offs) o?.(); this.offs = [];
     this.net?.dispose(); this.hud?.dispose();

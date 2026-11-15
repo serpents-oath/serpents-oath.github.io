@@ -1,5 +1,10 @@
 // BETA ONLINE: PARTY DUNGEONS, the party quest: the quest rooms' tasks, props, puzzles and the boss fight's extras, run by
 // instance.js (run.pq; recovered from v1.121126).
+// pq172 (Roy 14.11, the grove): a quest room with `wv` sends waves of its own monsters on a clock from the moment the party
+// sets foot in it (waves(); they stack, the room is clear only when they are all out and down); a creature's guards are
+// checked by the host too (strict); the echo stone sings only `hint.only` and the HUD carries the creatures' song (clue);
+// a wrong note that is the tune's first counts as its first (again); cleared roots sink; the stream's flow follows the
+// wheel and the roots (flowStep); the way in may have things to read (an entry room with tasks).
 import * as THREE from '../../three.module.min.js';
 import { t } from '../../i18n.js';
 import { ETYPES } from '../../entities.js';
@@ -191,7 +196,7 @@ export const PartyQuest = class {
     if (!this.on) return;
     let e = this.run, a = this.g, o = e.R.layout, s = this.d.theme;
     this.ringGeo = new THREE.RingGeometry(1.15, 1.4, 28), this.ringGeo.rotateX(-Math.PI / 2), this.own.push(this.ringGeo), this.d.route.forEach((l, c) => {
-      if (l.kind !== "quest") return;
+      if (l.kind !== "quest" && !(l.kind === "entry" && l.tasks)) return; // (pq172: the grove's way in has its own things to read)
       let h = o.rooms[c];
       for (let f of l.tasks) this.buildTask(l, c, h, f, s);
     });
@@ -322,11 +327,11 @@ export const PartyQuest = class {
       } else if (s.k === "collect") {
         let l = s.items[e.i], c = 1 << e.i;
         if (!l) return;
-        e.a === "lock" ? (l.timed ? (n.until ||= {}, n.until[e.i] = r + (this.np() > 1 ? l.timed.s[1] : l.timed.s[0])) : n.lock = (n.lock || 0) | c, i = { say: (l.lock || l.timed).say }) : e.a === "take" && !(n.got & c) && this.itemShown(a, s, e.i) && (n.got = (n.got || 0) | c, i = { say: l.say, got: [l.name, this.bits(n.got), s.items.length], snd: "pickup" });
+        e.a === "lock" ? (l.timed ? (n.until ||= {}, n.until[e.i] = r + (this.np() > 1 ? l.timed.s[1] : l.timed.s[0])) : n.lock = (n.lock || 0) | c, i = { say: (l.lock || l.timed).say }) : e.a === "take" && !(n.got & c) && this.itemShown(a, s, e.i) && !(s.strict && this.alive(this.itemGuards(a, s, e.i))) && (n.got = (n.got || 0) | c, i = { say: l.say, got: [l.name, this.bits(n.got), s.items.length], snd: "pickup" });
       } else if (s.k === "seq") {
         if (n.ok) return;
         let l = this.seqOf(s);
-        l[n.n || 0] === e.i ? (n.n = (n.n || 0) + 1, i = { note: e.i, r: e.r, t: e.t }, n.n >= l.length && (n.ok = 1, i.say = s.say || null, i.snd = "quest_done")) : (n.n = 0, i = { wrong: 1 });
+        l[n.n || 0] === e.i ? (n.n = (n.n || 0) + 1, i = { note: e.i, r: e.r, t: e.t }, n.n >= l.length && (n.ok = 1, i.say = s.say || null, i.snd = "quest_done")) : (n.n = s.again && l[0] === e.i ? 1 : 0, i = { wrong: 1 });
       } else if (s.k === "chain") {
         if ((n.n || 0) !== e.i) return;
         n.n = e.i + 1, i = { say: s.steps[e.i].say, snd: "door_stone" };
@@ -389,7 +394,14 @@ export const PartyQuest = class {
     return e._st[this.run.id] = e.stones.map((s, n) => ({ ...s, at: o[n], k: n }));
   }
   playSeq(e, a) {
-    let o = this.seqOf(a), s = this.seqStones(a), n = a.show === "memory";
+    let o = this.seqOf(a), s = this.seqStones(a), n = a.show === "memory", h = a.hint?.only;
+    if (h) {
+      (this.local.echo ||= {})[a.id] = h[0], this.g.ui?.toast?.(tx(a.hint.say, { s: h.map((r) => `${h.length > 1 ? r + 1 + ": " : ""}${s[o[r]].glyph} ${t(s[o[r]].name)}`).join("  ") }), 6e3);
+      h.forEach((r, i) => setTimeout(() => {
+        this.run.gone || (this.flash(e.id, a.id, "stone", o[r]), this.note(a, o[r]));
+      }, 400 + i * 850));
+      return;
+    }
     this.g.ui?.toast?.(tx(n ? TASK_TX.seqMemory : TASK_TX.seqHint, { s: o.map((r) => s[r].glyph).join("  ") }), n ? 4500 : 7e3), o.forEach((r, i) => setTimeout(() => {
       this.run.gone || (this.flash(e.id, a.id, "stone", r), this.note(a, r));
     }, 400 + i * 850));
@@ -561,7 +573,54 @@ export const PartyQuest = class {
       }
       !r.opt && !this.taskDone(e, r) && (n = false);
     }
+    e.wv && !this.waves(e, o) && (n = false);
     n && !s.some((r) => this.run.alive(r.name)) && this.host() && (this.run.goal(a), this.run.tele("pq_room", { room: e.id }));
+  }
+  // pq172 (Roy 14.11, the grove: "5x the monsters, a wave every 10 s, the waves stack"): a room with wv sends that many waves of
+  // its own monsters, every `every` s from the moment the first of the party sets foot in it (past its doorway; the host's clock
+  // in S.wv, so every page counts the same waves; a page that sees it before the host's word counts from what it saw), each wave as big as the room's own
+  // count (party-scaled as the rest). They come from the room's edges at whoever is in it, and do not wait for the last one
+  // to fall: they stack. The room is clear when its tasks are done AND every wave is out and down. Returns that.
+  waveT0(e) {
+    let a = this.S.wv ||= {}, o = this.local.wv ||= {};
+    if (a[e.id] == null && o[e.id] == null) {
+      let s = this.run.R.layout.rooms[this.roomI(e.id)];
+      if (s && this.run.people().some((n) => !n.dead && n.x > s.x0 && n.x < s.x1 && n.z < s.z0 - 2.5 && n.z > s.z1)) this.host() ? (a[e.id] = this.now(), this.send()) : o[e.id] = this.now();
+    }
+    return a[e.id] ?? o[e.id] ?? null;
+  }
+  waveOut(e) {
+    let a = e.wv, o = this.waveT0(e);
+    return o == null ? 0 : Math.max(0, Math.min(a.n, 1 + Math.floor((this.now() - o) / a.every)));
+  }
+  waveNames(e, a) { // (made once per room, wave and party size: no per-frame lists)
+    let o = (this._wn ||= {})[e.id] ||= [];
+    return o[a * 8 + this.np()] ||= e.wv.foes.flatMap(([o, s, n], r) => Array.from({ length: this.scale(s) }, (i, l) => ({ type: o, o: n || {}, name: this.nm(e.id, "wv", a, r, l) })));
+  }
+  waves(e, a) {
+    let o = this.waveOut(e), s = true;
+    for (let n = 0; n < e.wv.n; n++) {
+      let r = this.waveNames(e, n);
+      if (n < o && ((this._ws ||= {})[e.id] || 0) <= n) {
+        this._ws[e.id] = n + 1;
+        let i = n * 2.399, ex = a.w / 2 - 2.2, ez = a.len / 2 - 2.2;
+        r.forEach((l, c) => {
+          let h = i + c / r.length * TAU, f = a.cx + Math.sin(h) * ex, d = a.cz + Math.cos(h) * ez;
+          this.run.spawn(l.type, f, d, l.name, { elite: !!l.o.elite, level: this.d.lv.min + (l.o.elite ? 4 : 2), aggro: 60 });
+        });
+        n === o - 1 && (this.g.ui?.toast?.(tx(TASK_TX.waveCome, { n: n + 1, m: e.wv.n }), 2200), sfx("fate_spin", "clang"));
+      }
+      if (n >= o) s = false;
+      else for (let l of r) if (this.run.alive(l.name)) { s = false; break; }
+    }
+    return s;
+  }
+  waveLine(e) {
+    if (!e.wv) return "";
+    let a = this.waveOut(e), o = 0;
+    for (let n = 0; n < a; n++) for (let r of this.waveNames(e, n)) this.run.alive(r.name) && o++;
+    if (a >= e.wv.n) return o ? tx(TASK_TX.waveLast, { k: o }) : "";
+    return a ? tx(TASK_TX.waveLine, { n: a, m: e.wv.n, s: Math.max(0, Math.ceil(this.waveT0(e) + a * e.wv.every - this.now())), k: o }) : "";
   }
   defendStep(e, a, o) {
     let s = this.ts(e.id, a.id);
@@ -581,15 +640,20 @@ export const PartyQuest = class {
     }
   }
   objective(e) {
+    let a = this.taskLine(e), o = this.waveLine(e);
+    return a && o ? a + " · " + o : a || o;
+  }
+  taskLine(e) {
     for (let a of e.tasks) {
       if (a.opt || this.taskDone(e, a) || !this.avail(e, a)) continue;
       let o = this.ts(e.id, a.id), s = a.obj ? t(a.obj) + " · " : "";
       if (TASK_KINDS[a.k]) return s + TASK_KINDS[a.k].objective(this, e, a, o);
       if (a.k === "fight") {
         let n = this.run.waves[e.id + ":" + a.id] || 0;
-        return tx(TASK_TX.waves, { n: Math.min(a.waves.length, n + 1), m: a.waves.length });
+        return s + tx(TASK_TX.waves, { n: Math.min(a.waves.length, n + 1), m: a.waves.length });
       }
       if (a.k === "collect") return `${this.bits(o.got || 0)}/${a.items.length}`;
+      if (a.k === "seq" && a.clue) return tx(a.clue, { c: this.local.echo?.[a.id] != null ? ((n) => n.glyph + " " + t(n.name))(this.seqStones(a)[this.seqOf(a)[this.local.echo[a.id]]]) : t(a.clueAsk) }) + " · " + tx(TASK_TX.seqProgress, { n: o.n || 0, m: this.seqOf(a).length });
       if (a.k === "seq") return a.show === "clues" && !o.n ? t(TASK_TX.seqClues) : tx(TASK_TX.seqProgress, { n: o.n || 0, m: this.seqOf(a).length });
       if (a.k === "dials") {
         let n = o.v || a.dials.map(() => 0);
@@ -605,7 +669,7 @@ export const PartyQuest = class {
   }
   bossLive() {
     let e = this.run.boss;
-    return !!e && !e.dead && e.engaged && !this.run.won && e.dyingT < 0;
+    return !!e && !e.dead && e.engaged && !this.run.won && e.dyingT < 0 && !(e.B?.agony && (e.p4T >= 0 || e.anim?.p4 > 0)); // (pq172: in its death throes the ward, the calls and the arena's own blows rest: agony.js)
   }
   wardOn() {
     let e = this.run.boss, a = this.S.b;
@@ -835,6 +899,9 @@ export const PartyQuest = class {
       let n = o.fl > 0 ? (o.fl -= e, 1) : 0;
       o.ring.visible = s !== "done" && s !== "off", o.beacon && (o.beacon.visible = s === "on"), o.task && TASK_KINDS[o.task[2] && this.kindOf(o)]?.frame && TASK_KINDS[this.kindOf(o)].frame(this, o, this.d.route.find((i) => i.id === o.task[0]), this.taskOf(o), this.ts(o.task[0], o.task[1])), o.rm.color.set(n ? "#ffffff" : s === "busy" ? "#ffd060" : s === "lore" ? "#a8c8ff" : this.d.theme.ring || "#ffd060"), o.rm.opacity = n ? 0.9 : s === "lore" ? 0.25 : 0.3 + 0.25 * Math.sin(o.k * 3), o.glyph && (o.glyph.sp.visible = s !== "off" || !!o.ward);
       o.dz && o.dz.tick(a, o.ring.visible && o.grp.visible);
+      if (o.look === "roots" && s === "done" && o.grp.visible) { // (pq172: a tangle cleared sinks into the bank and is gone)
+        o.sk = (o.sk || 0) + e, o.y0 ??= o.grp.position.y, o.grp.position.y = o.y0 - Math.min(1, o.sk / 1.4) * 2.4, o.sk >= 1.4 && (o.grp.visible = false);
+      }
       let r = o.grp.userData.spin;
       r && (r.rotation[o.look === "wheel" ? "x" : "y"] += e * (s === "done" ? 1.5 : s === "busy" ? 4 : 0.2)), o.glyph && n ? o.glyph.sp.scale.setScalar(1.6) : o.glyph && o.glyph.sp.scale.setScalar(1.1);
     }
@@ -846,7 +913,20 @@ export const PartyQuest = class {
       let [n, r] = o.split(":"), i = Math.min(s.pts.length - 1, this.ts(n, r).n || 0), l = s.pts[i];
       s.P.grp.position.x += (l.x + (i ? 1.4 : 0) - s.P.grp.position.x) * Math.min(1, e * 0.8), s.P.grp.position.z += (l.z - s.P.grp.position.z) * Math.min(1, e * 0.8), s.P.grp.position.y = (this.run.R.ground?.(s.P.grp.position.x, s.P.grp.position.z) || 0) + 0.1 + 0.08 * Math.sin(a * 2);
     }
+    this.flowStep();
     this.roles.update(e), this.bossStep(e), this.dirty && (this.dirty = false);
+  }
+  // pq172 (Roy 14.11, tasks with a visible cause): the grove's stream only trickles until the waterwheel turns, runs half while
+  // roots still choke it and runs full once they are cleared (pqart3.js stream reads userData.flow)
+  flowStep() {
+    if (this._water === void 0) { // (looked up once)
+      this._water = null;
+      let o = this.d.route.find((n) => n.tasks?.some((r) => r.k === "chain" && r.steps?.[0]?.look === "wheel"));
+      o && this.run.R?.root?.traverse?.((n) => { n.userData?.pqWater && (this._water = n); }), this._wheel = o && [o, o.tasks.find((n) => n.k === "chain")];
+    }
+    if (!this._water) return;
+    let [e, a] = this._wheel, o = this.ts(e.id, a.id).n || 0;
+    this._water.userData.flow = o >= a.steps.length ? 1 : o >= 1 ? 0.55 : 0.12;
   }
   taskOf(e) {
     return this.d.route.find((a) => a.id === e.task[0])?.tasks.find((a) => a.id === e.task[1]);

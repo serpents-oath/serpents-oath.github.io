@@ -354,12 +354,31 @@ function stream(LY, own, GY, Rm, R0) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(idx); g.computeBoundingSphere();
   const tex = waterTex(), m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .93, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   own.push(g, tex, m); const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2; mesh.userData.fx = true; mesh.userData.pqWater = true;
-  return { mesh, tick(t) { tex.offset.x = (-t * .16) % 1; } };
+  // (pq172: how fast it runs follows userData.flow, set by pq.js: a trickle before the waterwheel turns; eased, no jump)
+  let ph = 0, last = null, f = 1;
+  return { mesh, tick(t) { const dt = last == null ? 0 : Math.max(0, Math.min(.1, t - last)); last = t; f += ((mesh.userData.flow ?? 1) - f) * Math.min(1, dt * 1.5); ph += dt * .16 * f; tex.offset.x = (-ph) % 1; m.opacity = .6 + .33 * f; } };
+}
+
+// pq172 (Roy 14.11, the grove's way in "looks unimpressive ... invest in trees, things to click and water"): Pan's spring in the
+// hall behind the door: a round pool, deep teal in its middle, foam at its rim, ripples drifting across (one mesh, one draw)
+export const SPRING = { x: -3.7, dz: .5, r: 1.45 }; // (in the entry hall: x, z from its middle, radius; pqart.js dresses its rim)
+function spring(own, GY, x, z, r) {
+  const n = 28, p = [x, .09 + GY(x, z), z], u = [x / 5, .5], idx = [];
+  for (let i = 0; i < n; i++) { const a = i / n * TAU, rr = r * (1 + Math.sin(a * 3 + 1) * .06), px = x + Math.sin(a) * rr, pz = z + Math.cos(a) * rr; p.push(px, .09 + GY(x, z), pz); u.push(px / 5, .98); idx.push(0, 1 + i, 1 + (i + 1) % n); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(idx); g.computeBoundingSphere();
+  const tex = waterTex(), m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .92, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  own.push(g, tex, m); const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2; mesh.userData.fx = true; mesh.userData.pqSpring = true;
+  return { mesh, tick(t) { tex.offset.x = (-t * .05) % 1; } };
 }
 
 export function art3Realm(id, c) {
   const { LY, grp, own, Sheet, R0, GY, stats } = c;
-  if (id === 'rootbound') { const Rm = LY.rooms.find((r) => r.id === 'gr_stream'); if (!Rm) return null; const st = stream(LY, own, GY, Rm, R0); grp.add(st.mesh); stats.water = true; return st; }
+  if (id === 'rootbound') {
+    const Rm = LY.rooms.find((r) => r.id === 'gr_stream'); if (!Rm) return null; const st = stream(LY, own, GY, Rm, R0); grp.add(st.mesh); stats.water = true;
+    const E = LY.rooms.find((r) => r.id === 'gr_arch'); if (!E) return st;
+    const sp = spring(own, GY, E.cx + SPRING.x, E.cz + SPRING.dz, SPRING.r); grp.add(sp.mesh); stats.spring = true;
+    return { tick(t) { st.tick(t); sp.tick(t); } };
+  }
   if (id === 'anemoi') { const cs = causticSheet(LY, own, GY); cs.mesh.userData.pqCaustic = true; grp.add(cs.mesh); stats.caustic = true; return cs; }
   if (id === 'starfall') { const m = starSheet(LY, Sheet, own, R0); if (m) { m.userData.pqStars = true; grp.add(m); stats.stars = m.geometry.attributes.position.count / 6; } return null; }
   return null;
