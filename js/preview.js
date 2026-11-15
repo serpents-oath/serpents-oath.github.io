@@ -219,7 +219,7 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
         for (let i = 0; i < P.length; i += 3) { const p = V3.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(rig.root.matrixWorld).project(cam); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
         return { x0, x1, y0, y1 }; };
       const hip = rig.hip || rig.torso, hx = hip ? hip.getWorldPosition(V3).project(cam).x : null;
-      return { ...ext(m.pts), body: ext(m.body), hipX: hx };
+      return { ...ext(m.pts), body: ext(m.body), hipX: hx, camD: cam.position.distanceTo(tgt) };
     },
     // let go of the rig (its objects leave layer 2)
     release() { if (rig) rig.root.traverse((o) => o.layers.disable(LAYER)); rig = null; },

@@ -3208,7 +3208,9 @@ function poiseV(r, dt, st, k, on, bare) {
   const T = r.torso, br = Math.sin(r.phase * .6), G = r.gest || (r.gest = { t: 0, d: 0, i: 0, gap: .3, L: 0, R: 0 });
   T.rotation.x += (-.05 + br * .01 - T.rotation.x) * w;
   // feet: weight on the right leg, the left a little ahead and out
-  const hy = r.hip.position.y += (.89 + br * .004 - r.hip.position.y) * w, fy = FOOT_Y - (hy - .02) - r.body.position.y, hz = r.hip.position.z;
+  // (pose170, Roy 14.11 "standing still she must stand straight": at ease and still the hips 1 cm higher, as the carries'
+  // calm stance stands, the knees ~12-16 degrees, not up to 22; ?stand=0: as before)
+  const hy = r.hip.position.y += ((calmStill(r, st) ? .9 : .89) + br * .004 - r.hip.position.y) * w, fy = FOOT_Y - (hy - .02) - r.body.position.y, hz = r.hip.position.z;
   legIK(r, 'L', fy, .08 - hz, -.09, w); legIK(r, 'R', fy, -.03 - hz, .05, w);
   if (!bare) return; // a sword and shield in hand keep their own rest
   // a gesture now and then while the words come (some lines get none)
@@ -3343,7 +3345,12 @@ function carryV(r7, dt2, st6, style, bare2) {
     let sw = mv2 * Math.sin(ph2 + (sx < 0 ? Math.PI : 0)) * 0.05, h3 = (sx > 0 ? _hR : _hL).set(sx * 0.29, 0.07 + mv2 * Math.abs(Math.cos(ph2)) * 0.015, 0.15 + sw), d2 = clearDir(r7, st6, h3, a0, Math.max(0.3, Wp.userData.tip || 1), sx * 0.14, sx > 0 ? _kcd : _kcg);
     armIK(r7, side, h3, w2), aimHand(r7, side, d2, w2, foreUp(r7, side, d2));
   }
+  // pose170 (the hand Roy circled: the empty left hand at the hip, a spear, dagger or wand in the right): the pose aims that
+  // hand straight down whatever way its forearm runs, so standing at ease its wrist stood bent ~45 degrees, the hand off
+  // the end of the arm beside the hip. At ease and still it hangs on the forearm's line, as the empty-handed bearing's does.
+  if (!dual && WRISTUP.on && calmStill(r7, st6)) r7.handL.quaternion.slerp(_wq0, w2);
 }
+const _wq0 = new THREE.Quaternion();
 // in a fight, standing ready (not striking): the weapon a little off upright, toward her weapon side, with a slow sway
 const _ksq = new THREE.Quaternion(), _ksq2 = new THREE.Quaternion(), _ksz = new THREE.Vector3(0, 0, 1), _ksp = new THREE.Vector3(), _ksl = new THREE.Vector3();
 function strainV(r7, dt2, st6, style, bare2) {

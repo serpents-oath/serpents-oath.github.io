@@ -63,6 +63,7 @@ try {
       const s = await now(), calm = await page.evaluate(() => __g.player.anim.calm);
       ok(`world: calm and still with ${style} (${id}): upright and square, feet under the hips, knees nearly straight`, calm && upright(s), r1(s));
       ok(`world: ${style}: elbows bend one way, wrists within a wrist's reach`, jointsOk(s), r1(s));
+      if (['spear', 'dagger', 'wand'].includes(style)) ok(`world: ${style}: the empty left hand hangs on its forearm's line (the hand Roy circled)`, s.wristL < 12, r1(s));
     }
     // the switch: the old guard legs (the check above is a real one)
     await take('polearm');
@@ -105,7 +106,7 @@ try {
       // the figure is her own, at ease, whatever her live rig does
       const A = await page.evaluate(async ({ mod, fn, STANCE }) => {
         const S = (await import(mod))[fn]().rig, f = eval(STANCE), g = __g;
-        const a = f(S); g.player.anim.moving = true; g.player.atk = .3; // (her live rig asked to run and strike)
+        const a = f(S); g.player.anim.moving = true; g.player.atkQ = 1; // (her live rig asked to run and strike: an attack queued, as a click queues one)
         return { own: S && S !== g.player.rig, a };
       }, { mod, fn, STANCE });
       await frames(page, 10);
@@ -117,13 +118,15 @@ try {
       for (let k = 0; k < 16; k++) {
         await page.evaluate((y) => { const s = __g.ui.previewState(); s.yaw = s.yaw0 + y; }, k / 16 * Math.PI * 2);
         await frames(page, 4);
-        ring.push(await page.evaluate(() => { const F = __g.ui.previewFrame(); return F && { h: F.body.y1 - F.body.y0, cy: (F.body.y1 + F.body.y0) / 2, hx: F.hipX }; }));
+        ring.push(await page.evaluate(() => { const F = __g.ui.previewFrame(); return F && { h: F.body.y1 - F.body.y0, cy: (F.body.y1 + F.body.y0) / 2, hx: F.hipX, d: F.camD }; }));
         if (k === 3) await shot(page, `pose170_preview_${mode}_side.jpg`, await (await page.$('#previewwin')).boundingBox());
         if (k === 0) await shot(page, `pose170_preview_${mode}.jpg`, await (await page.$('#previewwin')).boundingBox());
       }
       const hs = ring.filter(Boolean).map((x) => x.h), cys = ring.filter(Boolean).map((x) => x.cy), hx = ring.filter(Boolean).map((x) => x.hx);
       const spread = (a) => Math.max(...a) - Math.min(...a);
-      ok(`preview (${mode}): turned round in 16 steps her body keeps its size (height within 4%)`, hs.length === 16 && spread(hs) / Math.max(...hs) < .04, hs.map((x) => +x.toFixed(3)));
+      const ds = ring.filter(Boolean).map((x) => x.d);
+      ok(`preview (${mode}): turned round in 16 steps the camera keeps one distance (no zoom in and out)`, ds.length === 16 && spread(ds) / Math.max(...ds) < .005, ds.map((x) => +x.toFixed(3)));
+      ok(`preview (${mode}): ... and her body one size (height within 6%: only her own shape turning)`, hs.length === 16 && spread(hs) / Math.max(...hs) < .06, hs.map((x) => +x.toFixed(3)));
       ok(`preview (${mode}): ... and its place (centre within 3% of the window, hips on the centre line)`, spread(cys) < .06 && Math.max(...hx.map(Math.abs)) < .06, { cy: cys.map((x) => +x.toFixed(3)), hx: hx.map((x) => +x.toFixed(3)) });
       await page.evaluate(() => { const s = __g.ui.previewState(); s.yaw = s.yaw0; });
       ok(`preview (${mode}): no page errors`, !errors.length, errors.slice(0, 2));
