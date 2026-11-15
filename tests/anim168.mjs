@@ -13,6 +13,8 @@
 //      the flat copy of the still nodes (rigbatch.js SNAP168) never calls a changed node unchanged
 //   4. rebuilds (rigbatch.js WATCH168 + what moves, learnt per kind of rig): a monster made behind the camera is merged once
 //      when it comes into view (with the saving off: merged as if still, then again as each pivot starts to move)
+//   5. other players (js/online/avatars.js PARK168): a full rig let go and made full again is the parked one, part for part
+//      as a newly built one
 //   PORT=9868 node tests/anim168.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 
@@ -193,6 +195,34 @@ try {
     return out;
   });
   ok('4. a monster made behind the camera is merged once when it comes into view (twice before)', W4.on.ready && W4.on.builds === 1 && !W4.on.shownBefore, W4);
+
+  // ---- 5. other players (js/online/avatars.js PARK168): a full rig let go and made full again is the parked one, dressed
+  // as a newly built one would be (every part shown: its name, size, colour, texture), with the saving on and off (three
+  // players: no more than the fewest parked, avBudget().full >= 3)
+  const P5 = await page.evaluate(async () => {
+    const g = __g, C = await import('/tools/crowd-probe.js'), AVM = await import('/js/online/avatars.js'), A = globalThis.__rt.layer.avatars, AV = AVM.AV;
+    const fr = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+    const until = async (f, n) => { for (let k = 0; k < n && !f(); k++) await fr(1); return f(); };
+    const shown = (o) => { for (let a = o; a; a = a.parent) if (!a.visible && !a.userData.onlinePlayer) return false; return true; };
+    const sig = (root) => { const s = []; root.traverse((o) => { if (o.isMesh && !o.userData.rbProxy && !o.userData.outline && shown(o)) s.push(`${o.name}|${o.geometry?.attributes.position?.count}|${o.material?.color?.getHexString?.() || ''}|${o.material?.map ? 't' : ''}`); }); return s.sort().join(';'); };
+    const ids = () => [...A.avatars.keys()].filter((id) => id.startsWith('crowd-'));
+    const out = {}, k0 = AV.keepFull, f0 = AV.full;
+    for (const on of [true, false]) {
+      await C.crowd(g, 0); await fr(2); AVM.PARK168.on = on; AV.keepFull = 0; AV.full = 99;
+      await C.crowd(g, 3, { radius: 10, moving: false, gear: true });
+      const full = () => ids().length === 3 && ids().every((id) => !A.get(id).rig.stub);
+      const a1 = await until(full, 600);
+      AV.full = 0; const a2 = await until(() => ids().every((id) => A.get(id).rig.stub), 1500);
+      const before = Object.fromEntries(ids().map((id) => [id, A.get(id).rig])), r0 = AVM.AVST.reused;
+      AV.full = 99; const a3 = await until(full, 600); await fr(3);
+      out[on ? 'on' : 'off'] = { steps: [a1, a2, a3], reused: AVM.AVST.reused - r0, sigs: Object.fromEntries(ids().map((id) => [id, sig(A.get(id).rig.root)])), styles: Object.fromEntries(ids().map((id) => [id, A.get(id).rig.style])) };
+    }
+    AV.keepFull = k0; AV.full = f0; AVM.PARK168.on = true; await C.crowd(g, 0);
+    const diff = Object.keys(out.on.sigs).filter((id) => out.on.sigs[id] !== out.off.sigs[id] || out.on.styles[id] !== out.off.styles[id]);
+    return { on: { steps: out.on.steps, reused: out.on.reused }, off: { steps: out.off.steps, reused: out.off.reused }, n: Object.keys(out.on.sigs).length, parts: (out.on.sigs['crowd-0'] || '').split(';').length, diff };
+  });
+  ok('5. players: a full rig made again is the parked one (none with the saving off)', P5.on.steps.every(Boolean) && P5.off.steps.every(Boolean) && P5.on.reused === 3 && P5.off.reused === 0, P5);
+  ok('5. players: dressed as a newly built one, part for part', P5.n === 3 && P5.parts > 20 && !P5.diff.length, P5);
 
   ok('no page errors', !errors.length, errors.slice(0, 3));
 } catch (e) { ok('ran without throwing', false, String(e.stack || e).slice(0, 500)); }

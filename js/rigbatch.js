@@ -34,15 +34,18 @@ export const ST = { builds: 0, full: 0, buildMs: 0, syncMs: 0, atlases: 0, atlas
 const why = (k) => { ST.why[k] = (ST.why[k] || 0) + 1; lastWhy = k; };
 // anim168: rebuilds of merged rigs (a merge redone: parts added/removed, a pivot found moving, a part changed), per kind of rig
 // (root.userData.rbKind when its maker names it, else its node count) and reason, for the owner benchmark: REBUILDS.by
-// {"<kind>|<reason>": [count, ms]}; reset it by hand (REBUILDS.reset())
-let lastWhy = '';
+// {"<kind>|<reason>": [count, ms, the last node's path]}; reset it by hand (REBUILDS.reset())
+let lastWhy = '', lastNode = null;
 export const REBUILDS = { n: 0, ms: 0, by: {}, reset() { this.n = 0; this.ms = 0; this.by = {}; } };
-const rebuilt = (b, ms) => { const k = (b.root.userData.rbKind || 'n' + b.sn.length) + '|' + lastWhy, e = REBUILDS.by[k] ||= [0, 0]; e[0]++; e[1] += ms; REBUILDS.n++; REBUILDS.ms += ms; };
+const rebuilt = (b, ms) => { const k = (b.root.userData.rbKind || 'n' + b.sn.length) + '|' + lastWhy, e = REBUILDS.by[k] ||= [0, 0, '']; e[0]++; e[1] += ms; REBUILDS.n++; REBUILDS.ms += ms; if (lastNode) e[2] = nodePath(lastNode, b.root); lastNode = null; };
+const nodePath = (o, root) => { let s = ''; for (let a = o, n = 0; a && a !== root && n < 4; a = a.parent, n++) s = (a.name || a.type) + (s ? '/' + s : ''); return s; }; // (the last node a rebuild was for: REBUILDS.by[k][2])
 // anim168: a rig's watch (which pivots move) counts the frames it was actually checked, not the frames since it was made: a
 // rig made out of view (a monster spawned behind the camera, held unposed by animvis.js) used to come into view with its
 // watch spent and nothing learned, merged as if nothing moved, then merged again the next frame as its legs moved (~9 ms
 // each on the test machine: two hitches). ?opt168=0: frames since it was made, as before
 const LEARN = new Map(); // (anim168: the tree's signature -> the indices of the nodes seen moving: RigBatch.learnIn)
+const WATCH_L = 2; // (anim168: the watch of a rig whose kind was watched in full before)
+const sigOf = (sn) => { let sig = sn.length + '|'; for (let i = 0; i < sn.length; i++) { const o = sn[i]; sig += (o.isMesh ? 'm' : 'g') + o.children.length + (o.name ? o.name.length : 0) + ','; } return sig; };
 export const WATCH168 = { on: !(typeof location !== 'undefined' && /[?&]opt168=0\b/.test(location.search)) };
 let frameNo = 0, rafN = 0, synced = -1;
 if (typeof requestAnimationFrame !== 'undefined') { const tick = () => { rafN++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); } // (one check per frame, however many renders it makes)
@@ -602,10 +605,13 @@ class RigBatch {
   // in the same gear): a rig merged after its watch also takes as moving every node its kind was seen moving, so a pivot
   // its watch missed (a jaw that only moves in a bite, a leg the first frames stood still) does not merge it again when it
   // moves, rig after rig (~7 ms each on the test machine). The first of a kind still learns them one by one. ?opt168=0: off
+  // A rig of a kind already watched in full (L.full) is watched WATCH_L frames only: drawn part by part a dozen frames less
+  // (a player's full rig: ~1,000 draws a frame while it is watched); what its kind moves is taken in at the merge, as above
   learnIn() {
     this.learnt = null; if (!WATCH168.on) return;
-    let sig = this.sn.length + '|'; for (let i = 0; i < this.sn.length; i++) { const o = this.sn[i]; sig += (o.isMesh ? 'm' : 'g') + o.children.length + (o.name ? o.name.length : 0) + ','; }
+    const sig = sigOf(this.sn);
     let L = LEARN.get(sig); if (!L) { L = new Set(); LEARN.set(sig, L); if (LEARN.size > 400) LEARN.delete(LEARN.keys().next().value); }
+    if (this.wl === WATCH) L.full = true;
     for (const i of L) { const o = this.sn[i]; if (o && o !== this.root) this.moving.add(o); }
     for (let i = 0; i < this.sn.length; i++) if (this.moving.has(this.sn[i])) L.add(i);
     this.learnt = L;
@@ -615,7 +621,7 @@ class RigBatch {
   // the anchor whose merged parts a change under node o touches
   ownerAnchor(o) { for (let a = o.parent; a; a = a.parent) if (this.moving.has(a) || this.live.has(a)) return a; return this.root; }
   sync() {
-    if (WATCH168.on ? this.watchN++ < WATCH : frameNo - this.born < WATCH) { // watching: which pivots and parts move (a node set by hand, matrixAutoUpdate off, counts as moving)
+    if (WATCH168.on ? this.watchN++ < (this.wl ??= LEARN.get(sigOf(this.sn))?.full ? WATCH_L : WATCH) : frameNo - this.born < WATCH) { // watching: which pivots and parts move (a node set by hand, matrixAutoUpdate off, counts as moving)
       let grew = false;
       for (let i = 0, N = this.sn.length; i < N; i++) {
         const o = this.sn[i], c = changed(o, this.ss[i]); if (c & 4) grew = true;
@@ -631,7 +637,7 @@ class RigBatch {
       if (FIRST.on && FIRST.spent >= FIRST.ms) { FIRST.waited++; return; }
       const t0 = performance.now(); this.ready = true; this.collect(); this.learnIn(); this.build(); FIRST.spent += performance.now() - t0; return;
     }
-    let full = false, join = false; let touched = null; // (made on the first change: most frames nothing changes)
+    lastNode = null; let full = false, join = false; let touched = null; // (made on the first change: most frames nothing changes)
     if (!this.sk) this.kinds();
     const K = this.sk; // per node: 0 still (the full check), 1 a bone (no transform), 2 the root or a live part (children only)
     let F = null, FR = null;
@@ -651,7 +657,7 @@ class RigBatch {
         if (o.isMesh) { this.flip(o, c); if (K && this.live.has(o)) K[i] = 2; (touched ||= new Set()).add(o); } else { join = true; why('bone shown/hidden'); }
         continue;
       }
-      if (c & 1 || !o.matrixAutoUpdate) { this.moving.add(o); this.learnt?.add(i); if (K && K[i] === 0) K[i] = 1; (touched ||= new Set()).add(this.ownerAnchor(o)); (touched ||= new Set()).add(o); why(o.isMesh ? 'part moves' : 'pivot moves'); continue; }
+      if (c & 1 || !o.matrixAutoUpdate) { this.moving.add(o); this.learnt?.add(i); if (K && K[i] === 0) K[i] = 1; (touched ||= new Set()).add(this.ownerAnchor(o)); (touched ||= new Set()).add(o); lastNode = o; why(o.isMesh ? 'part moves' : 'pivot moves'); continue; }
       if (o.isMesh) { this.flip(o, c); if (K && this.live.has(o)) K[i] = 2; } else why('pivot shown/hidden');
       (touched ||= new Set()).add(this.ownerAnchor(o));
     }
@@ -662,6 +668,7 @@ class RigBatch {
   kinds() { const N = this.sn.length; if (!this.sk || this.sk.length !== N) this.sk = new Uint8Array(N); for (let i = 0; i < N; i++) { const o = this.sn[i]; this.sk[i] = o === this.root || this.live.has(o) ? 2 : this.moving.has(o) ? 1 : 0; } }
   // a part changed (material, visibility...): one that keeps changing is left to draw by itself
   flip(o, c) {
+    lastNode = o;
     const f = (this.flips.get(o) || []).filter((t) => frameNo - t < FLIP_WIN); f.push(frameNo); this.flips.set(o, f);
     if (f.length > FLIP_MAX) { this.live.add(o); why('part flips'); } else why('part changed');
   }
@@ -779,7 +786,8 @@ renderHooks.pre.push((R) => {
   shown = []; hid.length = 0; if (cull) { CULL.culled = 0; CULL.rigs = 0; }
   for (const b of batches) {
     if (only && b.root !== only) continue;
-    if (!b.attached()) { if (frameNo - b.seen > 600) { b.release(); batches.delete(b); b.root.userData.rb = null; gone.push(b.root); } continue; }
+    // (rbParked: a player's full rig parked by js/online/avatars.js PARK168, which lets it go itself)
+    if (!b.attached()) { if (frameNo - b.seen > 600 && !b.root.userData.rbParked) { b.release(); batches.delete(b); b.root.userData.rb = null; gone.push(b.root); } continue; }
     b.seen = frameNo;
     if (!b.root.visible) continue;
     const root = b.root;

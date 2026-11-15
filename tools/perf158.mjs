@@ -322,17 +322,18 @@ for (const name of pick) {
     await page.evaluate(async () => { const C = window.__C = await import('/tools/crowd-probe.js'); await C.instrument(__g); window.__RB = await import('/js/rigbatch.js'); window.__AV = await import('/js/online/avatars.js'); });
     const rows = []; let r0 = null;
     for (const ring of (process.env.RINGS || '0,90').split(',').map(Number)) {
-      for (let rep = 0; rep < REPS; rep++) for (const N of (rep % 2 ? [...NS].reverse() : NS)) {
+      for (let rep = 0; rep < REPS; rep++) for (const N of (rep % 2 ? [...NS].reverse() : NS)) for (const pk of (process.env.PARKAB ? (rep % 2 ? [false, true] : [true, false]) : [null])) { // (PARKAB=1: each N with avatars.js PARK168 + rigbatch.js WATCH168 on and off, same page)
+        if (pk !== null) await page.evaluate((on) => { __AV.PARK168.on = on; __RB.WATCH168.on = on; }, pk); // (the players' full rigs parked, and a learnt kind's short watch)
         await page.evaluate(async ([n, ring]) => { await __C.crowd(__g, 0); await __C.crowd(__g, n, { radius: 26, ring, moving: true, gear: true }); await __fr(1); }, [N, ring]);
         // (settled: every look baked (avlod.js: one a fifth of a second, a full rig stands in until then), then SETTLE frames)
         r0 = await page.evaluate(async (k) => { const L = globalThis.__rt?.layer?.avatars?.lod; let f = 0; const t = performance.now(); while (L && L.queue.size && f < 1500) { await __fr(5); f += 5; } await __fr(k); return { bakeFrames: f, bakeS: +((performance.now() - t) / 1000).toFixed(1) }; }, SETTLE);
         const c0 = await rendererCpu(); const s0 = await page.evaluate(() => { __C.timingStart(); return { sync: __RB.ST.syncMs, build: __RB.ST.buildMs, f: __bench.rows.length, up: __AV.AVST.up, down: __AV.AVST.down, upMs: __AV.AVST.upMs, reb: __RB.REBUILDS.n }; });
         await page.evaluate((k) => __fr(k), CF);
         const c1 = await rendererCpu();
-        const r = await page.evaluate(async (s0) => { const parts = __C.timingStop(), f = __bench.rows.length - s0.f || 1, st = __C.stats(__g), d = await __C.draws(__g);
-          return { parts, sync: +((__RB.ST.syncMs - s0.sync) / f).toFixed(2), build: +((__RB.ST.buildMs - s0.build) / f).toFixed(2), churn: { up: __AV.AVST.up - s0.up, down: __AV.AVST.down - s0.down, upMs: +((__AV.AVST.upMs - s0.upMs) / f).toFixed(2), rebuilds: __RB.REBUILDS.n - s0.reb }, f, players: __g.__crowdAv?.() ?? null, tags: st.tags, draws: d }; }, s0);
-        r.cpu = +(cpuDelta(c0, c1) / r.f).toFixed(2); r.N = N; r.ring = ring || 'near'; Object.assign(r, r0); r.lod = await page.evaluate(() => globalThis.__rt?.layer?.avatars?.lod?.stats?.() ?? null); rows.push(r);
-        log(name, `crowd ${N} ${ring || 'near'} cpu ${r.cpu} ms/frame sync ${r.sync} build ${r.build} churn ${JSON.stringify(r.churn)}/${r.f}f draws ${r.draws.total} (players ${r.draws.avMain}+${r.draws.avShadow}) tags ${r.tags} baked after ${r.bakeFrames} frames (${r.bakeS} s) lod ${JSON.stringify(r.lod)} ${JSON.stringify(r.parts)}`);
+        const r = await page.evaluate(async (s0) => { const parts = __C.timingStop(), f = __bench.rows.length - s0.f || 1, calls = Math.round(__bench.rows.slice(s0.f).reduce((t, x) => t + x.calls, 0) / f), st = __C.stats(__g), d = await __C.draws(__g);
+          return { parts, sync: +((__RB.ST.syncMs - s0.sync) / f).toFixed(2), build: +((__RB.ST.buildMs - s0.build) / f).toFixed(2), calls, churn: { up: __AV.AVST.up - s0.up, down: __AV.AVST.down - s0.down, upMs: +((__AV.AVST.upMs - s0.upMs) / f).toFixed(2), rebuilds: __RB.REBUILDS.n - s0.reb }, f, players: __g.__crowdAv?.() ?? null, tags: st.tags, draws: d }; }, s0);
+        r.cpu = +(cpuDelta(c0, c1) / r.f).toFixed(2); r.N = N; r.ring = (ring || 'near') + (pk === null ? '' : pk ? '+park' : '-park'); Object.assign(r, r0); r.lod = await page.evaluate(() => globalThis.__rt?.layer?.avatars?.lod?.stats?.() ?? null); rows.push(r);
+        log(name, `crowd ${N} ${r.ring} cpu ${r.cpu} ms/frame sync ${r.sync} build ${r.build} churn ${JSON.stringify(r.churn)}/${r.f}f calls/frame ${r.calls} draws ${r.draws.total} (players ${r.draws.avMain}+${r.draws.avShadow}) tags ${r.tags} baked after ${r.bakeFrames} frames (${r.bakeS} s) lod ${JSON.stringify(r.lod)} ${JSON.stringify(r.parts)}`);
       }
     }
     await page.evaluate(() => __C.crowd(__g, 0));
@@ -342,12 +343,12 @@ for (const name of pick) {
     const out = {};
     for (const [k, rs] of Object.entries(by)) {
       const keys = new Set(rs.flatMap((r) => Object.keys(r.parts))), parts = Object.fromEntries([...keys].map((q) => [q, med(rs.map((r) => r.parts[q] || 0))]));
-      out[k] = { cpu: med(rs.map((r) => r.cpu)), sync: med(rs.map((r) => r.sync)), build: med(rs.map((r) => r.build)), parts, draws: rs[0].draws, tags: rs[0].tags, players: rs[0].players };
+      out[k] = { cpu: med(rs.map((r) => r.cpu)), calls: med(rs.map((r) => r.calls)), sync: med(rs.map((r) => r.sync)), build: med(rs.map((r) => r.build)), parts, draws: rs[0].draws, tags: rs[0].tags, players: rs[0].players, churn: rs.map((r) => r.churn) };
       console.log(k.padEnd(10), JSON.stringify(out[k]));
     }
-    for (const ring of ['near', String(+(process.env.RING || 90))]) {
+    for (const ring of new Set(rows.map((r) => String(r.ring)))) {
       const z = out[ring + '|0']; if (!z) continue;
-      for (const N of NS.filter(Boolean)) { const o = out[ring + '|' + N]; if (o) console.log(`marginal ${ring} N=${N}: ${((o.cpu - z.cpu) / N).toFixed(3)} ms CPU per player, ${((o.draws.total - z.draws.total) / N).toFixed(2)} draws per player`); }
+      for (const N of NS.filter(Boolean)) { const o = out[ring + '|' + N]; if (o) console.log(`marginal ${ring} N=${N}: ${((o.cpu - z.cpu) / N).toFixed(3)} ms CPU per player, ${((o.calls - z.calls) / N).toFixed(2)} draw calls per player (mean of the frames)`); }
     }
     results[name] = { crowd: out }; await ctx.close(); continue;
   }
