@@ -425,21 +425,21 @@ for (const name of pick) {
     console.log('fxwhy', JSON.stringify({ asked: w.asked, held: w.held, runs: w.runs, singles: w.singles, glMain: w.glMain, saved: w.saved }));
     for (const [k, n] of w.by) console.log('  ' + n + '  ' + k); console.log('  singles:'); for (const [k, n] of w.singlesBy) console.log('    ' + n + '  ' + k); console.log('  seq ' + w.seq);
   }
-  // perfmd166: FLAGAB=<FXRUN or a rigbatch.js flag> interleaved in the same fight: FLAGABN pairs (default 4) of 40-frame blocks,
+  // perfmd166: FLAGAB=<FXRUN, a shadowmerge.js or rigbatch.js flag> interleaved in the same fight: FLAGABN pairs (default 4) of 40-frame blocks,
   // on and off in turn (the order flipped every pair); per block the GL draw calls a frame (drawElements/drawArrays and their
   // instanced and multi forms, counted at the GL), R.render's wall time and the frame interval
   if (process.env.FLAGAB) {
-    const ab = await page.evaluate(async ([fl, N]) => {
-      const g = __g, R = g.R, gl = R.renderer.getContext(), RB = await import('/js/rigbatch.js'), FX = await import('/js/fxrun.js');
+    const ab = await page.evaluate(async ([fl, N, SET]) => { // (SET: frames to settle after a switch, FLAGABSETTLE; a realm's shadow merge waits ~90)
+      const g = __g, R = g.R, gl = R.renderer.getContext(), RB = await import('/js/rigbatch.js'), FX = await import('/js/fxrun.js'), SM = await import('/js/shadowmerge.js');
       const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
-      const setF = (on) => { for (const f of fl.split(',')) (f === 'FXRUN' ? FX.FXRUN : RB[f]).on = on; };
+      const setF = (on) => { for (const f of fl.split(',')) (f === 'FXRUN' ? FX.FXRUN : SM[f] || RB[f]).on = on; }; // (REALMSH, POOL: shadowmerge.js)
       let dc = 0; const un = []; for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = gl[k]; gl[k] = function () { dc++; return o.apply(this, arguments); }; un.push(() => { gl[k] = o; }); }
       let rt = 0; const rr = R.render; R.render = function () { const t = performance.now(); try { return rr.apply(this, arguments); } finally { rt += performance.now() - t; } };
-      const blk = async (on) => { setF(on); await fr(8); dc = 0; rt = 0; const t0 = performance.now(), F = 40; await fr(F); return { on, calls: +(dc / F).toFixed(1), render: +(rt / F).toFixed(2), frame: +((performance.now() - t0) / F).toFixed(2) }; };
+      const blk = async (on) => { setF(on); await fr(SET); dc = 0; rt = 0; const t0 = performance.now(), F = 40; await fr(F); return { on, calls: +(dc / F).toFixed(1), render: +(rt / F).toFixed(2), frame: +((performance.now() - t0) / F).toFixed(2) }; };
       const out = []; try { for (let i = 0; i < N; i++) { const first = i % 2 === 0; out.push(await blk(first)); out.push(await blk(!first)); } } finally { for (const u of un) u(); R.render = rr; setF(true); }
       const med = (on, k) => { const v = out.filter((o) => o.on === on).map((o) => o[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
       return { out, on: { calls: med(true, 'calls'), render: med(true, 'render'), frame: med(true, 'frame') }, off: { calls: med(false, 'calls'), render: med(false, 'render'), frame: med(false, 'frame') } };
-    }, [process.env.FLAGAB, +(process.env.FLAGABN || 4)]);
+    }, [process.env.FLAGAB, +(process.env.FLAGABN || 4), +(process.env.FLAGABSETTLE || 8)]);
     console.log(`flagab ${process.env.FLAGAB} medians on ${JSON.stringify(ab.on)} off ${JSON.stringify(ab.off)}`); for (const o of ab.out) console.log('  ' + JSON.stringify(o));
   }
   // perfmd166: CENSUSAB=<rigbatch.js flag>[,...] (e.g. RBPOOL, or FXRUN for js/fxrun.js) one frame's draws with the flag on, off and on again, the same page,

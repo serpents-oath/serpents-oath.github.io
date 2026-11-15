@@ -10,7 +10,7 @@ import { Ice } from './ice.js';
 import { FarLand } from './farland.js';
 import { Skyline } from './skyline.js';
 import { Freezer } from './freeze.js';
-import { attachShadowMerge } from './shadowmerge.js';
+import { attachShadowMerge, shadowWatchRoot, shadowUnwatchRoot } from './shadowmerge.js';
 
 const SURF = {
   [T.B.SEA]: 'sand', [T.B.BEACH]: 'sand', [T.B.MEADOW]: 'grass', [T.B.OLIVE]: 'grass', [T.B.FOREST]: 'leaves', [T.B.PINE]: 'leaves',
@@ -174,6 +174,7 @@ export class World {
     this.realm = realm; this.chunks.clear();
     for (const f of [...this.live]) this.unbuild(f);
     realm.root.visible = true; if (!realm.root.parent) this.scene.add(realm.root);
+    shadowWatchRoot(realm.root); // (perfmd166: its still casters merged for the shadow pass, shadowmerge.js REALMSH)
     if (realm.colliders) this.collide.addAll(realm.colliders);
     for (const l of realm.lamps || []) this.sky.addLamp(l);
     this.sky.override = realm.sky || null;
@@ -182,7 +183,7 @@ export class World {
     const r = this.realm; if (!r) return;
     if (r.colliders) this.collide.removeAll(r.colliders);
     for (const l of r.lamps || []) this.sky.removeLamp(l);
-    r.root.visible = false; for (const f of [...this.live]) this.unbuild(f);
+    r.root.visible = false; shadowUnwatchRoot(r.root); for (const f of [...this.live]) this.unbuild(f);
     this.realm = null; this.sky.override = null;
   }
 }
