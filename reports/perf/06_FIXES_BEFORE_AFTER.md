@@ -39,11 +39,46 @@ probe (not leaks). Not changed.
 | Picture | merged vs part by part, the same frame: 7-16 pixels of 129,600 differ at triangle edges (float rounding of pre-transformed vertices); the hero's own merge, the standard every rig has had since perf86, differs in 21 the same way. Behind `?opt166=0` |
 | Behaviour | none: culling hides the root only for the draw (rbCull); the animals' update and animation run as before |
 
+## Items 2 + 3 — still top-level groups: not walked for matrices, hidden for the draw when unseen — KEPT (`stillgroups.js`)
+
+| | |
+|---|---|
+| Found by | potential probe (`perf158` EVAL, nodes by kind; the walk timed with each part left out): a fight by Elaia had 10,257 nodes, 2,101 of them in 129 static top-level groups (town parts, planted fields, scenery), 77 of those groups seen by neither the camera nor the sun's shadow box; Athens 1,745 static nodes in 165 groups, 109 unseen |
+| Change | a top-level group that has been in the scene 90 frames and held still ~2.5 s: its still nodes keep their matrices and its own `updateMatrixWorld` stops at itself (moving parts such as flames and flags walked on their own); hidden for the draw (view + shadow pass) when its bounds (+3 m) are outside both frustums (viewcull.js, as monsters). Walked again at once on a child added/removed, freeze.js thawing a node, or `stillDirty(o)`; an unannounced hand move is found by a round-robin check within a few frames (freeze.js's own standard). Never: rigs, groups with lights, instanced/skinned/point or `frustumCulled = false` meshes (not hidden). Switch `?nostill`, `?opt166=0`; benchmark row **XS** turns it off on his PC |
+| Work removed (deterministic counts, one frame, HIGH) | matrix walk node visits on / off: **Athens 2,889 / 4,071 (−29 %)**, fight 6,935 / 7,931 (−13 %), field and herd 6,531 / 6,854 (−5 %). Nodes hidden from both the view walk and the shadow walk: Athens 660 (49 groups), fight 887 (34 groups), field 63 |
+| CPU here | not measurable: interleaved A/B (REP 3, fight15) gave −3.0 ms in one run and +0.8 ms in the next; this machine is shared with other streams' browsers and single runs swing 36-46 ms. Expected on his PC from the counts and his split (matrices ~0.27 µs, walk ~0.34 µs a node): Athens ~0.6-0.8 ms, fight ~0.5 ms, field ~0.1 ms; its own bookkeeping 0.3 ms here per frame (~0.1 on his CPU). His XS row measures it |
+| Picture | the same frame pixel for pixel on / off; every node's world matrix identical to three's full walk (test 7) |
+
+## Item 7 — a town's features pooled for the shadow pass — KEPT (`shadowmerge.js` POOL)
+
+| | |
+|---|---|
+| Found by | shadow draws by owner: a town is many small features (Elaia 85, Athens ~90), each merged on its own (one depth mesh or more per feature, plus its lone casters) |
+| Change | the features that stand valid for this shadow pass are pooled by the 96 m world cell their casters' middle lies in: one depth-only mesh per facing and layer mask for the whole cell, built once the cell's members held 90 frames; while a pool is not built (a feature came, went or changed) its features draw as before. Switch `?noshadowpool`, `?opt166=0`; benchmark row **XW** |
+| Draws | Athens: shadow **117 vs 142** (−25 a shadow frame), Elaia town 64 vs 69 (test), field 29 vs 28 (no town: nothing pooled). At ~35-45 µs a draw on his PC: ~1 ms a shadow frame in Athens, ~0.5 ms a frame with the sun drawn every 2nd frame |
+| Picture | the same frame (0 pixels differ, test 9) |
+
+## Item 8 — the see-through rebuild spread over frames — KEPT (`seethru.js`)
+
+| | |
+|---|---|
+| Found by | 03: every 500 ms the candidate rebuild walked the whole scene in one frame (40-60 ms frames here, ~2 ms spike on his PC) |
+| Change | the rebuild walks the scene's top-level children ~1,200 nodes a frame and the new candidates take over when it is complete; the last ones serve meanwhile (as for the 500 ms before). Forced, new scene or the hero 5 m on: all at once as before. `?opt166=0`: all at once always |
+| Result | no frame walks more than its slice plus the largest single group (Athens test: at most 1,303 nodes in a frame, where one frame walked all 2,001 before; a fight's scene is ~10,000); the same candidates in the same props as a whole rebuild (test 8) |
+
+## Item 4 — what the fight's ~90 unnamed transparent draws are (confirmed, not changed)
+
+A `scene.add` stack trace over 240 frames of `perf158 fight15`: they are **skill effects of the hero's mage kit**,
+`SkillFx.add (skills.js:757) < peacock / crown (skillbook.js:532 / 543) < online/jobs/mage.js:322` (33 and 32 draws: 11-
+and 8-mesh groups) and `aura (skillbook.js:363) < bless` (8). Telegraph lanes (`projectiles.js`) were only 5. The probe
+casts a skill every 0.45 s with cooldowns zeroed, so effects pile up far beyond real play; batching telegraph strips would
+save ~4 draws a telegraph. Batching the skill effects means `skillbook.js` / `skills.js` SkillFx (not in this stream's files).
+
 ## Tried / considered and not kept
 
 | Idea | Why not |
 |---|---|
 | `heightAt` + `Math.hypot` (133 + 61 KB/frame) | replacing `Math.hypot` with `sqrt(x*x+y*y)` is not bit-identical (rounding), and terrain heights feed gameplay; not worth a behaviour risk for an allocation |
-| Skip frozen subtrees in three's `updateMatrixWorld` | at most ~18 % of the matrix walk (≈0.4-1 ms here), needs a guard against every manual change of a frozen node; risk > measured gain (08) |
+| Skip frozen subtrees in three's `updateMatrixWorld` | first judged not worth the risk; done since as items 2+3 above, with the guards (add/remove, thaw, `stillDirty`, round-robin check) and an exact-matrix test |
 | Shadow every 3rd/4th frame (`?shev`) | visible trailing shadows on moving actors (04, V1A); flag only |
 | Render scale / pixel snap (`?rscale`, `?v2b`) | change the look; Roy's call after his benchmark (05) |

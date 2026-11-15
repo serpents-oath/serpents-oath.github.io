@@ -17,13 +17,18 @@ function same(o, a, k) { const p = o.position, q = o.quaternion, s = o.scale; re
 // read to it as one set by hand (moving): a rig is never frozen, and one batched after its feature froze is thawed first
 const FROZEN = new WeakMap(); // node -> its record
 export const isFrozen = (o) => FROZEN.has(o); // (shadowmerge.js: only what is frozen is merged for the shadow pass)
+// perfmd166 (stillgroups.js): a frozen node handed back to three is said at once (THAW.hook: its still group is walked
+// again), and which roots a Freezer watches (those freeze for themselves: stillgroups.js only reads them)
+export const THAW = { hook: null };
+const WATCHED = new WeakMap(); // root -> its record
+export const isWatched = (o) => WATCHED.has(o);
+export const freezeDone = (o) => !!WATCHED.get(o)?.frozen; // (its watch is over: what it froze is frozen)
 const underRig = (o, top) => { for (let a = o; a; a = a.parent) { if (a.userData.rb) return true; if (a === top) return false; } return false; };
-export function thawTree(root) {
-  root.traverse((o) => {
-    const r = FROZEN.get(o); if (!r) return;
-    FROZEN.delete(o); o.matrixAutoUpdate = true; o.updateMatrix();
-    const i = r.nodes.indexOf(o); r.moving[i] = 1; const j = r.frozen.indexOf(i); if (j >= 0) { r.frozen[j] = r.frozen[r.frozen.length - 1]; r.frozen.pop(); }
-  });
+export function thawTree(root) { root.traverse(thawNode); }
+export function thawNode(o) { // (one node: stillgroups.js stillDirty)
+  const r = FROZEN.get(o); if (!r) return;
+  FROZEN.delete(o); o.matrixAutoUpdate = true; o.updateMatrix(); THAW.hook?.(o);
+  const i = r.nodes.indexOf(o); r.moving[i] = 1; const j = r.frozen.indexOf(i); if (j >= 0) { r.frozen[j] = r.frozen[r.frozen.length - 1]; r.frozen.pop(); }
 }
 export class Freezer {
   constructor() { this.recs = []; this.ci = 0; this.cj = 0; this.off = /[?&]nofreeze\b/.test(globalThis.location?.search || ''); }
@@ -33,10 +38,11 @@ export class Freezer {
     const nodes = []; root.traverse((o) => { if (o.matrixAutoUpdate && !o.isCamera && !o.isLight) nodes.push(o); });
     if (!nodes.length) return;
     const snap = new Float64Array(nodes.length * S); nodes.forEach((o, i) => sig(o, snap, i * S));
-    this.recs.push({ root, nodes, snap, moving: new Uint8Array(nodes.length), frames: 0, t0: performance.now(), frozen: null });
+    const rec = { root, nodes, snap, moving: new Uint8Array(nodes.length), frames: 0, t0: performance.now(), frozen: null };
+    this.recs.push(rec); WATCHED.set(root, rec);
   }
-  remove(root) { const i = this.recs.findIndex((r) => r.root === root); if (i >= 0) { this.thaw(this.recs[i]); this.recs.splice(i, 1); } }
-  thaw(r) { if (r.frozen) for (const i of r.frozen) { const o = r.nodes[i]; o.matrixAutoUpdate = true; FROZEN.delete(o); } r.frozen = null; }
+  remove(root) { WATCHED.delete(root); const i = this.recs.findIndex((r) => r.root === root); if (i >= 0) { this.thaw(this.recs[i]); this.recs.splice(i, 1); } }
+  thaw(r) { if (r.frozen) for (const i of r.frozen) { const o = r.nodes[i]; o.matrixAutoUpdate = true; FROZEN.delete(o); THAW.hook?.(o); } r.frozen = null; }
   // once a frame
   tick() {
     if (this.off) return;
@@ -58,7 +64,7 @@ export class Freezer {
       if (!F || !F.length) { this.ci++; this.cj = 0; continue; }
       while (n > 0 && this.cj < F.length) {
         const i = F[this.cj], o = r.nodes[i];
-        if (!same(o, r.snap, i * S)) { o.matrixAutoUpdate = true; o.updateMatrix(); FROZEN.delete(o); r.moving[i] = 1; F[this.cj] = F[F.length - 1]; F.pop(); n--; continue; } // it moves after all: three's again
+        if (!same(o, r.snap, i * S)) { o.matrixAutoUpdate = true; o.updateMatrix(); FROZEN.delete(o); THAW.hook?.(o); r.moving[i] = 1; F[this.cj] = F[F.length - 1]; F.pop(); n--; continue; } // it moves after all: three's again
         this.cj++; n--;
       }
       if (this.cj >= F.length) { this.ci++; this.cj = 0; }

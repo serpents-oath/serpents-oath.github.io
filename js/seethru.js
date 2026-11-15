@@ -33,6 +33,7 @@
 //    distance to the lines camera -> target, in front of the target and not below its feet, like the instanced trees.)
 import * as THREE from './three.module.min.js';
 import { rayHitsMesh } from './rayfast.js';
+import { OPT166 } from './render.js';
 
 const N = 4; // targets at once: the hero and three signs
 const NS = 6; // sample points the weight tests: three on the hero (feet, chest, head), one on each sign
@@ -206,9 +207,10 @@ function consider(o, owned, scene, hero, nodes) {
     const nd = groupNode(o, scene); let L = nodes.get(nd); if (!L) nodes.set(nd, L = { list: [], box: new THREE.Box3() });
     L.list.push(rec); L.box.union(rec.bb); // (by bounds: a sanctuary baked per material has all its centres in the middle)
   }
-  cand.push(rec);
+  building.push(rec);
 }
 function walk(o, owned, scene, hero, nodes) {
+  walked++;
   if (o.visible === false) return;
   if (!owned && o.userData.rb) {
     // Perf (perf3 07.11, F3 "1%" 24-96 ms with 300-450 monsters): a batched character's ~90 nodes are never candidates
@@ -224,14 +226,31 @@ function walk(o, owned, scene, hero, nodes) {
   const ch = o.children; for (let i = 0; i < ch.length; i++) walk(ch[i], owned, scene, hero, nodes);
 }
 function hasInst(o) { if (o.isInstancedMesh) return true; const ch = o.children; for (let i = 0; i < ch.length; i++) if (hasInst(ch[i])) return true; return false; }
-function rebuild(scene, hero) {
+// perfmd166 item 8 (Roy 14.11, 160 FPS): the twice-a-second rebuild walked the whole scene in one frame (a ~2 ms spike on
+// his PC every 500 ms, 40-60 ms here). It is spread now: begun (rebuildStart), the scene's top-level children are walked a
+// slice a frame (rebuildStep, about SLICE nodes), and the new candidates take over when the last slice is done
+// (rebuildEnd); until then the last rebuild's serve, as they did for the 500 ms before. A forced rebuild, a new scene or the
+// hero 5 m on from where the last one began still rebuilds all at once, as before. ?opt166=0: all at once always.
+const SLICE = 1200;
+let building = [], walked = 0, pend = null;
+function rebuildStart(scene, hero) {
   castT = performance.now(); castC.copy(hero); castScene = scene; seenId++;
-  cand = [];
-  const nodes = new Map(); // prop node -> its plain meshes
-  // (GPU pass, 04.11: a walk of its own, not traverseVisible with a closure: inside a character rig (rigbatch) or a cave sign
-  // only an instanced mesh can be a candidate, so the ~100 nodes of each monster cost one property check, not the full test.
-  // With 120 monsters about her this rebuild was ~13% of the main thread's busy time.)
-  walk(scene, false, scene, hero, nodes);
+  building = [];
+  pend = { scene, kids: scene.children.slice(), i: 0, nodes: new Map(), hero: castC.clone() }; // prop node -> its plain meshes
+}
+// (GPU pass, 04.11: a walk of its own, not traverseVisible with a closure: inside a character rig (rigbatch) or a cave sign
+// only an instanced mesh can be a candidate, so the ~100 nodes of each monster cost one property check, not the full test.
+// With 120 monsters about her this rebuild was ~13% of the main thread's busy time.)
+function rebuildStep(budget) {
+  const P = pend; walked = 0;
+  if (P.scene.visible === false) P.i = P.kids.length;
+  while (P.i < P.kids.length && walked < budget) { const c = P.kids[P.i++]; if (c.parent === P.scene) walk(c, false, P.scene, P.hero, P.nodes); }
+  if (P.i >= P.kids.length) rebuildEnd();
+}
+function rebuild(scene, hero) { rebuildStart(scene, hero); rebuildStep(Infinity); }
+function rebuildEnd() {
+  const { nodes, hero } = pend; pend = null;
+  cand = building; building = [];
   // a prop is the group below the world feature (all of a house's materials); one too wide to be a thing (a whole town built
   // as one root, a baked sanctuary) fades mesh by mesh, and a mesh too big to fade as a whole fades alone (locally)
   for (const [nd, L] of nodes) {
@@ -322,7 +341,9 @@ export function setSeeThru(R, targets, scene, force) {
   W[0] = ns; W[1] = GHOST; W[2] = .25; tcount = n;
   if (!n) { release(); return; }
   _hero(targets[0]);
-  if (force || scene !== castScene || now - castT > 500 || castC.distanceToSquared(_cp) > 25) rebuild(scene, _cp);
+  if (force || scene !== castScene || castC.distanceToSquared(_cp) > 25 || (!OPT166.on && now - castT > 500)) rebuild(scene, _cp);
+  else if (pend) rebuildStep(SLICE);
+  else if (now - castT > 500) { rebuildStart(scene, _cp); rebuildStep(SLICE); }
   frameNo++;
   const exact = force || now - exactT >= 45, S = now / 1000; if (exact) exactT = now; // (the rays at most every 45 ms)
   _rt.set(1, 0, 0).applyQuaternion(R.camera.quaternion); _rt.y = 0; _rt.normalize();
@@ -394,4 +415,5 @@ export function seeThruFrame(g, R, signGroups, force) {
 installSeeThru();
 // (tests and debugging: what is faded now)
 export const seeThruList = () => [...swapped].map((r) => ({ inst: r.inst, o: r.o, k: r.grp?.k ?? 1, op: Array.isArray(r.twin) ? r.twin[0].opacity : r.twin.opacity }));
-export const seeThruDebug = () => ({ cand: cand.length, big: cand.filter((r) => r.big).length, ready: cand.filter((r) => r.ready).length, warmQ: warmQ.length, active: activeG.size, cast: castT, tcount, hits: cand.filter((r) => r.stamp > performance.now() / 1000 - .5).length });
+export const seeThruCands = () => cand; // (perf166: a spread rebuild finds what a whole one does)
+export const seeThruDebug = () => ({ pend: !!pend, walked, cand: cand.length, big: cand.filter((r) => r.big).length, ready: cand.filter((r) => r.ready).length, warmQ: warmQ.length, active: activeG.size, cast: castT, tcount, hits: cand.filter((r) => r.stamp > performance.now() / 1000 - .5).length });

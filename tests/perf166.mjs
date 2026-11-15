@@ -8,6 +8,10 @@
 //   4. opt166 fix 1: a master village's DPS sign texture and material are let go when the village is taken down (not with ?opt166=0)
 //   6. opt166 fix 3: the field's animals (spawner.js) go through the rig batch: fewer draws, the same frame (PART=critters)
 //   5. opt166 fix 2: fitRobes' pose key, made only when a rotation changed, is the same string as the old way for every rig, every frame
+//   7. items 2/3 (stillgroups.js): still top-level groups unwalked and hidden when unseen: the same frame, the same matrices,
+//      and a child added / stillDirty / a hand move all found (PART=still)
+//   9. item 7 (shadowmerge.js POOL): a town's features' shadow casters pooled by world cell: fewer shadow draws, the same frame (PART=shadow)
+//   8. item 8 (seethru.js): the see-through rebuild spread over frames finds what a whole one does (PART=seethru)
 //   PORT=9866 PW_CORE=/opt/node-tools/node_modules/playwright-core/index.mjs node tests/perf166.mjs
 import { ok, tally, serve, browserUp, openGame, ROOT, sleep } from './jobs_testkit.mjs';
 
@@ -55,7 +59,7 @@ try {
     console.log(`      (run took ${((Date.now() - t0) / 1000).toFixed(0)} s)\n` + rep.split('\n').map((l) => '      | ' + l).join('\n'));
     for (const k of ['GPU ', 'DISPLAY ', 'drawing buffer', 'renderer pixelRatio', 'TARGETS view', 'MSAA', 'shadow ', 'BASE ', 'median', 'p95', 'p99', '1%low', '>33ms', 'VERDICT', 'refresh'])
       ok(`1. report has "${k}"`, rep.includes(k));
-    for (const id of ['H75', 'H50', 'E ', 'N ', 'F1', 'F2', 'G ', 'C ', 'L ', 'I ', 'B ', 'D ', 'K ']) ok(`1. test ${id.trim()} ran`, new RegExp('^' + id.replace(' ', '\\s'), 'm').test(rep));
+    for (const id of ['H75', 'H50', 'E ', 'N ', 'F1', 'F2', 'G ', 'C ', 'L ', 'I ', 'B ', 'D ', 'XS', 'XW', 'K ']) ok(`1. test ${id.trim()} ran`, new RegExp('^' + id.replace(' ', '\\s'), 'm').test(rep));
     ok('1. no test errored', !/ERROR/.test(rep), rep.match(/.*ERROR.*/g));
     ok('1. GPU column honest (SwiftShader: no timer -> NOT MEASURED)', /GPU (NOT MEASURED|n\/a|[\d.]+ ms)/.test(rep));
     ok('1. the result box: selectable text, Copy, Save, Close', await page.evaluate(() => { const el = document.getElementById('perfbench'); return !!el?.querySelector('textarea')?.value.startsWith('SO PERF BENCH') && ['copy', 'save', 'close'].every((a) => el.querySelector(`[data-a=${a}]`)); }));
@@ -86,6 +90,7 @@ try {
     const rep = await page.evaluate(async () => (await import('/js/perfbench.js')).BENCH.last);
     ok('3. online: B and D not run (shared world), the rest ran', !/^B\s/m.test(rep) && !/^D\s/m.test(rep) && /^H50/m.test(rep) && /not run online/.test(rep) && /\| online \|/.test(rep));
     ok('3. online: the world was never held still', (await page.evaluate(() => __g.paused)) === p0);
+    ok('3. DRAWS / NODES / ACTORS lines (who draws, how many nodes, who is alive and in view)', /^DRAWS one frame: view \d+ \+ sun shadow \d+/m.test(rep) && /^NODES scene \d+, walked by three \(visible chain\) \d+/m.test(rep) && /^ACTORS alive \/ in view: monsters \d+\/\d+ \| animals \d+\/\d+ \| other players \d+\/\d+ \| npcs \d+\/\d+/m.test(rep), (rep.match(/^(DRAWS|NODES|ACTORS) .*/gm) || []).join('\n'));
     const sp = (rep.match(/^SPLIT .*/gm) || []).join('\n');
     ok('3. SPLIT: the loop phases and render\'s parts are reported', /^SPLIT ms\/frame over \d+ frames/m.test(rep) && /\brender [\d.]+\b/.test(sp) && /townsfolk|monsters|player/.test(sp) && /three matrices [\d.]+/.test(sp) && /walk\+cull\+sort\+draws\+post -?[\d.]+/.test(sp), sp);
     const w = await page.evaluate(async () => { const g = __g, RM = await import('/js/render.js'); return { sec: __PB.BENCH.sec, own: Object.prototype.hasOwnProperty.call(g.scene, 'updateMatrixWorld'), aud: Object.prototype.hasOwnProperty.call(g.audio || {}, 'tick'), hooks: RM.renderHooks.pre.length + '/' + RM.renderHooks.post.length, hk0: window.__hk }; });
@@ -163,6 +168,111 @@ try {
       ok('fix 3: the same frame merged as drawn part by part, to the rig batch\'s own standard (edge pixels <= the hero\'s, < 0.05%)', r.diff <= Math.max(r.hDiff, 8) * 2 && r.diff < r.px * .0005, r);
     } else ok('fix 3: ?opt166=0 leaves animals unbatched (as before)', r.batched === 0 && r.cull === 0, r);
     ok(`fix 3${off ? ' (off)' : ''}: no page errors`, errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- items 2, 3 (stillgroups.js): still top-level groups are not walked for matrices and hidden when unseen; the same
+  // frame, the same world matrix for every node, and anything that moves found (a child added, stillDirty, a hand move)
+  if (PART === 'all' || PART === 'still') for (const off of [false, true]) {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: `&gfx=high&hires=0&god=1&place=athenai&hour=15${off ? '&opt166=0' : ''}`, label: 'still' + (off ? ' off' : '') });
+    const r = await page.evaluate(async (off) => {
+      const g = __g, R = g.R, THREE = await import('/js/three.module.min.js'), SG = await import('/js/stillgroups.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      if (g.spawner) g.spawner.update = () => {};
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await fr(30); const t0 = performance.now(); while (!off && SG.STILL.still < 30 && performance.now() - t0 < 120000) await fr(10);
+      await fr(30);
+      if (off) return { on: SG.STILL.on, recs: SG.STILL_RECS.size };
+      g.paused = true; await fr(4);
+      const gl = R.renderer.getContext(), pn = performance.now, dn = Date.now;
+      const read = () => { performance.now = () => 123456.5; Date.now = () => 1.7e12; try { R.render(g.scene); R.render(g.scene); } finally { performance.now = pn; Date.now = dn; } const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+      const mats = () => { const m = new Map(); g.scene.traverse((o) => m.set(o, o.matrixWorld.elements.slice())); return m; };
+      const vis = () => g.scene.children.filter((c) => c.visible).length;
+      const st = { ...SG.STILL }, v0 = vis(), p0 = read(), culled = SG.STILL.culled, m0 = mats(), v1 = vis();
+      SG.setStill(false); const p1 = read(), m1 = mats();
+      let px = 0; for (let i = 0; i < p0.length; i++) if (p0[i] !== p1[i]) px++;
+      let md = 0; for (const [o, e] of m0) { const f = m1.get(o); if (f && e.some((x, i) => x !== f[i])) md++; }
+      // the checks for change: still again first
+      SG.setStill(true); g.paused = false; const t1 = performance.now(); while (SG.STILL.still < 30 && performance.now() - t1 < 120000) await fr(10);
+      g.paused = true; await fr(2);
+      const recs = [...SG.STILL_RECS.values()].filter((x) => x.state === 'still' && x.nodes.length > 3);
+      // (b, c: nodes three kept up to date itself before, which stillgroups.js froze; a node its builder set up by hand,
+      // matrixAutoUpdate off from the start, never followed a moved position in three either)
+      const auto = recs.filter((x) => x !== recs[0] && x.mine.some((o) => o !== x.root)), pick = (x) => x.mine.find((o) => o !== x.root);
+      const exp = (o) => new THREE.Matrix4().multiplyMatrices(o.parent.matrixWorld, new THREE.Matrix4().compose(o.position, o.quaternion, o.scale));
+      const eq = (a, b) => a.elements.every((x, i) => Math.abs(x - b.elements[i]) < 1e-4);
+      // a. a child added to a still node: placed the same frame
+      const A = recs[0], X = A.nodes[1], kid = new THREE.Object3D(); kid.position.set(1, 2, 3); X.add(kid); R.render(g.scene);
+      const added = eq(kid.matrixWorld, exp(kid)) && A.state !== 'still'; X.remove(kid);
+      // b. stillDirty: moved on purpose, right the same frame
+      const B = auto[0], Y = pick(B); Y.position.x += .5; SG.stillDirty(Y); R.render(g.scene);
+      const dirty = B.state !== 'still' && eq(Y.matrixWorld, exp(Y)); Y.position.x -= .5; SG.stillDirty(Y); R.render(g.scene);
+      // c. moved by hand, nothing said: found by the round-robin check within a few frames
+      // (freeze.js finds its own frozen nodes moved by hand as before: the limit is the slower of the two checks)
+      const C = auto[1], Z = pick(C), total = recs.reduce((n, x) => n + x.nodes.length, 0); Z.position.y += .25;
+      let k = 0; const lim = Math.max(Math.ceil(total / 400), Math.ceil((g.world.freezer?.stats().frozen || 0) / 300)) + 6; while (k < lim && !eq(Z.matrixWorld, exp(Z))) { await fr(1); k++; }
+      const hand = eq(Z.matrixWorld, exp(Z)); Z.position.y -= .25; await fr(lim);
+      return { on: SG.STILL.on, st, culled, px, md, nodes: m0.size, visSame: v0 === v1, added, dirty, hand, frames: k, lim, auto: auto.length };
+    }, off);
+    if (!off) {
+      ok('items 2/3: still groups found in Athens (walked no more, some hidden when unseen)', r.st.still >= 30 && r.culled > 0 && r.st.movers > 0 && r.auto >= 2, r);
+      ok('items 2/3: the same frame pixel for pixel as with it off', r.px === 0, r);
+      ok('items 2/3: every node\'s world matrix the same as three\'s full walk (parts that move included)', r.md === 0, r);
+      ok('items 2/3: what was hidden for the draw is shown again after it', r.visSame, r);
+      ok('items 2/3: a child added to a still node is placed the same frame', r.added, r);
+      ok('items 2/3: stillDirty() moves a still node the same frame', r.dirty, r);
+      ok('items 2/3: a still node moved by hand, unannounced, is found within a few frames', r.hand, r);
+    } else ok('items 2/3: ?opt166=0 leaves every group to three (as before)', !r.on && r.recs === 0, r);
+    ok(`items 2/3${off ? ' (off)' : ''}: no page errors`, errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- item 8 (seethru.js): the see-through rebuild spread over frames finds the same candidates and props as a whole one
+  if (PART === 'all' || PART === 'still' || PART === 'seethru') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: '&gfx=high&hires=0&god=1&place=athenai&hour=15', label: 'seethru' });
+    const r = await page.evaluate(async () => {
+      const g = __g, R = g.R, S = await import('/js/seethru.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await fr(60); g.paused = true; await fr(3);
+      const pn = performance.now; let t = pn.call(performance) + 1000; performance.now = () => t;
+      const T = [{ x: g.player.pos.x, y: g.player.pos.y + 1, z: g.player.pos.z, rx: .9, ry: 1.5, m: .6 }];
+      const props = () => { const m = new Map(); for (const rec of S.seeThruCands()) m.set(rec.o, rec.grp ? rec.grp.members.length : -1); return m; };
+      let steps = 0, maxW = 0, total = 0;
+      try {
+        S.setSeeThru(R, T, g.scene, true); const full0 = props();
+        t += 600; S.setSeeThru(R, T, g.scene, false); steps = 1; let d = S.seeThruDebug(); maxW = d.walked; total = d.walked; // (500 ms on: a spread rebuild begins)
+        while (S.seeThruDebug().pend && steps < 200) { t += 7; S.setSeeThru(R, T, g.scene, false); steps++; d = S.seeThruDebug(); maxW = Math.max(maxW, d.walked); total += d.walked; }
+        const sliced = props(); S.setSeeThru(R, T, g.scene, true); const full = props();
+        let same = sliced.size === full.size && full.size === full0.size; for (const [o, n] of full) if (sliced.get(o) !== n) same = false;
+        let big = 0; for (const c of g.scene.children) { let n = 0; c.traverse(() => n++); if (n > big) big = n; }
+        return { steps, maxW, total, big, n: full.size, same };
+      } finally { performance.now = pn; }
+    });
+    ok('item 8: the see-through rebuild is spread over frames (no frame walks much more than its slice)', r.steps >= Math.ceil(r.total / (1200 + r.big)) && r.steps >= 2 && r.maxW <= 1200 + r.big, r);
+    ok('item 8: the spread rebuild finds the same candidates in the same props as a whole one', r.same && r.n > 50, r);
+    ok('item 8: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- item 7 (shadowmerge.js POOL): a town's many features' shadow casters pooled by world cell: fewer shadow draws,
+  // the same shadow (the same frame to float rounding, as the per-feature merge)
+  if (PART === 'all' || PART === 'still' || PART === 'shadow') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: '&gfx=high&hires=0&god=1&place=elaia&hour=11', label: 'shadowpool' });
+    const r = await page.evaluate(async () => {
+      const g = __g, R = g.R, SM = await import('/js/shadowmerge.js'), PB = await import('/js/perfbench.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      if (g.spawner) g.spawner.update = () => {};
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const t0 = performance.now(); while (SM.POOL.pools < 1 && performance.now() - t0 < 150000) await fr(10);
+      g.paused = true; await fr(4);
+      const sm = R.renderer.shadowMap, gl = R.renderer.getContext(), pn = performance.now, dn = Date.now;
+      const read = () => { performance.now = () => 123456.5; Date.now = () => 1.7e12; try { sm.needsUpdate = true; R.render(g.scene); sm.needsUpdate = true; R.render(g.scene); } finally { performance.now = pn; Date.now = dn; } const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+      const st = { ...SM.POOL }, c0 = PB.census(g), p0 = read();
+      SM.POOL.on = false; const c1 = PB.census(g), p1 = read(), st1 = { ...SM.POOL };
+      let px = 0; for (let i = 0; i < p0.length; i += 4) if (p0[i] !== p1[i] || p0[i + 1] !== p1[i + 1] || p0[i + 2] !== p1[i + 2]) px++;
+      SM.POOL.on = true;
+      return { st, st1, shadowOn: c0.shadow, shadowOff: c1.shadow, view: [c0.view, c1.view], px, n: p0.length / 4 };
+    });
+    ok('item 7: the town\'s features pooled in Elaia (pools built)', r.st.pools >= 1 && r.st.pooled >= 4, r);
+    ok('item 7: fewer shadow draws pooled than not, the view\'s draws the same', r.shadowOn < r.shadowOff && r.view[0] === r.view[1], r);
+    ok('item 7: the same frame to float rounding (< 0.05% pixels, as the per-feature merge)', r.px < r.n * .0005, r);
+    ok('item 7: off live, every pool let go', r.st1.pools === 0, r);
+    ok('item 7: no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
 } finally {

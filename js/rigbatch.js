@@ -20,6 +20,7 @@ import { outlineMat, renderHooks } from './render.js';
 import { freeUnused } from './gpufree.js';
 import { thawTree } from './freeze.js';
 import { viewBegin, viewSees } from './viewcull.js';
+import { stillDirty } from './stillgroups.js'; // perfmd166 items 2, 3: still top-level groups unwalked, and hidden when unseen
 
 const OFF = typeof location !== 'undefined' && /[?&]nobatch\b/.test(location.search);
 // first merges per frame (sync): at most this many ms of them a frame, the rest wait (?rbnobudget: no limit, to compare)
@@ -710,6 +711,7 @@ renderHooks.post.push(() => { for (const b of shown) { b.show(false); b.flashOff
 // a rig to batch (models.js animateRig: every character the game animates)
 export function batchRig(r) {
   const root = r?.root; if (OFF || !root || root.userData.rb) return;
+  stillDirty(root); // (perfmd166: a rig in a still group that stillgroups.js froze: that group is three's again)
   thawTree(root); // (cores: a rig in a town's subtree that freeze.js froze while it stood still is watched as it really is)
   const b = new RigBatch(root); root.userData.rb = b; batches.add(b);
 }
