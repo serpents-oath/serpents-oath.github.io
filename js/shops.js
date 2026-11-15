@@ -23,7 +23,7 @@ import { maxBuy } from './shopqty.js';
 import { drachmaPrice, relicPrice } from './drops.js';
 import { setOutfit } from './models.js';
 import { QUESTS } from './quests.js';
-import { disposeInfo, questText } from './dispose.js'; // Roy 10.11: what is kept, and why (the sale window lists it)
+import { disposeInfo, questText, plainOutfit } from './dispose.js'; // Roy 10.11: what is kept, and why (the sale window lists it)
 import * as T from './terrain.js';
 import { gradeOf } from './skillbook.js';
 import { CATALOG, TEMPLE_PRICE } from './skillcat.js'; // v31: the Path of Ascent, taught by every temple priest
@@ -430,7 +430,7 @@ export class Shops {
     for (const q of QUESTS) if (g.quests?.act?.[q.id]) for (const s of q.steps) if (s.k === 'collect') keep.add(s.item);
     const worn = (id) => H.isWorn(id); // (Roy 10.11: a shield put away by the hands rule is NOT worn: it is sold like any spare)
     const piece = (id, kind) => {
-      const d = itemOf(id); if (!d || d.gift || d.outfit || HEIRLOOM_IDS.includes(id) || disposeInfo(H, id).sell?.key === 'heir') return; // (her story's keepsakes and her two dresses stay hers)
+      const d = itemOf(id); if (!d || !plainOutfit(id) && (d.gift || d.outfit || HEIRLOOM_IDS.includes(id)) || disposeInfo(H, id).sell?.key === 'heir') return; // (her story's keepsakes and her two dresses stay hers)
       const n = H.copies(id) - (worn(id) ? 1 : 0); if (n <= 0) return;
       const each = coinIncome(Math.max(1, Math.round(drachmaPrice(itemLevel(d), { gear: kind === 'gear', grade: gradeIndex(d.rarity) }) / 2)));
       out.push(fixOfferName({ key: (kind === 'weapon' ? 'w:' : 'g:') + id, id, kind, name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', slot: d.slot, style: d.style, lvl: itemLevel(d), n, each, stack: n > 1 }));

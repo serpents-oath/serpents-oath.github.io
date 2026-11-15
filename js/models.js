@@ -1693,23 +1693,28 @@ export function setOutfit(r, kind) {
   // her own shield: in hand for a sword or spear that brings none of its own, on her back for everything else (see equipWeapon)
   if (r.gearShieldOn) { const s = r.shield || r.shieldBack; if (r.shieldBase) r.shieldBase.visible = false; if (s) s.visible = !home && !(s === r.shieldBack && r.wings?.length); } // (round 23: the worn shield, see placeShield)
   else if (r.shieldBase !== undefined ? r.shieldBase : r.shield) (r.shieldBase ?? r.shield).visible = !home && !r.shieldL && !(r.shieldBack && r.wings?.length);
-  if (!home && r.dressKind && r.dressKind !== 'war') setDress(r, r.dressKind); // (round 30: the dress she chose stays on when a scene arms her again)
+  if (!home && r.dressKind && (r.dressKind !== 'war' || r.gear?.body)) setDress(r, r.dressKind); // (dress181: under armour too) (round 30: the dress she chose stays on when a scene arms her again)
 }
 // round 30: which dress she wears on the road (her body-slot outfit, weapons.js OUTFITS): 'war', the black battle dress,
 // or 'home', her own cream chiton. Only the clothes change: weapons, shield and worn gear stay as they are. Under the
 // prologue's home clothes (setOutfit 'home', unarmed) the choice waits for the road
 // body76 (Roy 10.11): 'bare', nothing in the body slot: her own body with a linen loincloth (and a breast band on a woman), see bareBody
+export const UNDER_BARE = { on: !/[?&]under181=0\b/.test(typeof location < 'u' ? location.search : '') }; // (?under181=0: the battle dress under armour, as before)
 export function setDress(r, kind) {
   if (!r?.warParts) return;
   r.dressKind = kind === 'home' || kind === 'bare' || DRESS_TONES[kind] ? kind : 'war';
   if (r.unarmed) return;
-  const bare = r.dressKind === 'bare', home = r.dressKind !== 'war' && !bare, show = (o, v) => { if (!o) return; o.visible = v; if (o.userData?.outlineMesh) o.userData.outlineMesh.visible = v; };
+  // dress181 (Roy 15.11: "in many of the clothes you keep seeing the black dress underneath"): under body armour (a model in the
+  // body slot, equipGear) the battle dress is not worn: what shows under the armour is her bare body and linen loincloth, the
+  // same layer as an empty body slot. r.dressKind stays 'war' (the armour's own state, sent to other players as before)
+  const bare = r.dressKind === 'bare' || r.dressKind === 'war' && !!r.gear?.body && UNDER_BARE.on, home = r.dressKind !== 'war' && r.dressKind !== 'bare', show = (o, v) => { if (!o) return; o.visible = v; if (o.userData?.outlineMesh) o.userData.outlineMesh.visible = v; };
   bareBody(r, false);
   slimDress(r); // (look160: her clothes drawn closer to the body, once)
   for (const o of r.warParts) if (!/^gearSock/.test(o.name || '')) show(o, !home && !bare); // (the gear sockets carry what she wears over it)
   for (const o of r.homeParts) show(o, home);
   toneDress(r, r.dressKind); // (the war dress and the white one: the white materials back)
   if (bare) bareBody(r, true);
+  if (bare && r.bareKit?.loin) for (const o of r.bareKit.loin) show(o, r.dressKind === 'bare'); // (dress181: under armour only the linen wrap)
 }
 // body76 (Roy 10.11: "you take off the white dress and there's a black one underneath. What should be is simply that the
 // character is naked but with some kind of cloth over the private areas"): with no outfit and no armour in the body slot the
@@ -2031,8 +2036,9 @@ function bareKit(r) {
     x && l(x, x.material, liftGeo(x.geometry, b, w_));
   }
   let keep = (o) => (addOutline(o, (m2) => !m2.castShadow || m2.material.isMeshBasicMaterial), o.visible = false, parts2.push(o), o);
+  let loin = []; // (dress181: the loincloth's two panels, folded away under body armour: the armour's own skirt is what hangs there)
   for (let a of [0, Math.PI]) {
-    let f = flapOn(r, T, a, 0.19, -0.07, 0.2, 0.1, 0.13);
+    let f = flapOn(r, T, a, 0.19, -0.07, 0.2, 0.1, 0.13); loin.push(f.pv);
     d ? mesh(f.pv, panelGeo(), null, 0, 0, 0, { material: panelMat() }) : (mesh(f.pv, trapGeo(0.85), LINEN, 0, 0, 0).scale.set(0.135, 0.2, 0.018), box(f.pv, 0.14, 0.018, 0.022, LINEN_D, 0, -0.012, 0, { noShadow: true })), keep(f.pv);
   }
   if (d) {
@@ -2071,7 +2077,7 @@ function bareKit(r) {
       }
     }
   }
-  return r.bareKit = { swap: swap2, parts: parts2, feet: add, caps: u };
+  return r.bareKit = { swap: swap2, parts: parts2, feet: add, caps: u, loin };
 }
 function bareCaps(t) {
   let e = t.bareKit?.caps;
@@ -4995,6 +5001,7 @@ function equipLimbGear(rig, slot, model) {
     b3.position.z = z0 + (model ? 0.045 * Math.max(0, Math.min(1, (0.72 - y2) / 0.14)) : 0);
   }
   if (slot === "body" && rig.underArmour) for (let o2 of rig.underArmour) o2.visible = !model;
+  if (slot === "body" && rig.dressKind === "war" && !rig.unarmed) { (rig.gear ||= {}).body = model || null; setDress(rig, "war"); } // dress181: armour put on (or off) over the battle dress: what shows under it follows
   if (slot === "feet" && rig.underBoots) for (let o2 of rig.underBoots) o2.visible = !model;
   return slot === "body" && (rig.gearFlaps = [], model?.traverse((o2) => {
     let f3 = o2.userData.flap;

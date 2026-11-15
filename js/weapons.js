@@ -1368,7 +1368,7 @@ const outfitIcon = (k) => OUTFIT_ICON[k] ??= (() => {
   } catch (e) { return null; }
 })();
 const OUTFIT = (id, look, rarity, name, desc) => (GEAR[id] = { id, slot: 'body', outfit: look, rarity: 'common', origin: rarity, grade: 0, baseId: id, minLevel: 1, ilvl: 1, bonus: {}, authBonus: {}, affixes: [], gift: true, color: look === 'war' ? '#1c1a22' : DRESS_TONES[look] || '#efe4cc', name, desc, iconURL: () => outfitIcon(look) });
-OUTFIT('val_dress', 'home', 'rare', { he: 'השמלה של VAL', en: "Val's Dress" }, { he: 'החיטון השמנתי שלה מהבית, עם המפתח הכחול של הים בשוליים. בלי שריון, רק היא.', en: 'Her cream chiton from home, with the sea-blue key at the hem. No armour, just her.' });
+OUTFIT('val_dress', 'home', 'rare', { he: 'השמלה של VAL', en: "Val's Dress", es: 'El vestido de Val' }, { he: 'החיטון השמנתי שלה מהבית, עם המפתח הכחול של הים בשוליים. בלי שריון, רק היא.', en: 'Her cream chiton from home, with the sea-blue key at the hem. No armour, just her.', es: 'Su quitón crema de casa, con la greca azul mar en el bajo. Sin armadura, solo ella.' }); // (dress181: the Spanish lines it lacked)
 OUTFIT('battle_dress', 'war', 'rare', { he: 'שמלת קרב שחורה', en: 'Black Battle Dress' }, { he: 'עור שחור ומגיני ארד. הבגד שלך לכל הדרך.', en: 'Black leather and bronze guards. Your clothes for the whole road.' });
 // BETA ONLINE (Roy 29.10): the creator's other two outfits, the white dress's cut in light-brown leather and in dark cloth
 // (js/online/appearance.js OUTFIT_ITEM; never the campaign's: OUTFITS below stays her two)
