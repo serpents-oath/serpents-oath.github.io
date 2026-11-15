@@ -227,7 +227,7 @@ export const WARRIOR_TOWN = {
     people: WAR_BOOTHS.people,
     folk: [[4.6, 15, PI, 11], [-14, 8.2, 1.2, 23], [14, 8.2, -1.6, 37]],
     dummy: [-5.6, 1.2, PI / 2],
-    ladders: [{ x: 21.2, z: -21.2, rect: [1.7, 1.7, 0], top: 6.25, dir: 0 }],
+    ladders: [{ x: 21.2, z: -21.2, rect: [1.7, 1.7, -PI / 4], top: 6.25, dir: -PI / 4 }],
     build(K) {
       WAR_BOOTHS.build(K);
       // the drill: five hoplites in line on the sand, shields up, the drill-master before them, spear raised
@@ -244,7 +244,7 @@ export const WARRIOR_TOWN = {
       // barrack houses with red roofs round the walls, their doors to the streets
       for (const [x, z, ry, v] of [[-12, -22, 0, 0], [-4, -23.5, 0, 1], [4, -23.5, 0, 4], [12, -22, 0, 0], [21, -.5, 0, 1], [21.5, 15, PI, 0], [13.5, 21.5, -PI / 2, 4], [-21.5, 15, PI, 1], [-13.5, 21.5, PI / 2, 0], [-22.4, 4.2, PI, 3]]) bld(K, x, z, ry, v, 80 + x * 3 + z, WRED);
       // the curtain wall: four towers, the pylon gate on the road
-      for (const a of WTOWERS) { const [x, z] = polar(30, a), q = K.grp(x, z); box(q, 3.4, 6, 3.4, WST[(a > 0) ? 0 : 1], 0, 3, 0); box(q, 3.8, .3, 3.8, WST[2], 0, 6.1, 0); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(q, .7, .6, .7, WST[1], sx * 1.55, 6.55, sz * 1.55); box(q, 3.5, .25, .1, WRED, 0, 5.2, 1.71); const w = K.W(x, z); K.cols.push({ type: 'box', x: w.x, z: w.z, hw: 1.75, hd: 1.75, rot: -PI / 4 }); }
+      for (const a of WTOWERS) { const [x, z] = polar(30, a), ty = Math.atan2(-Math.cos(a), -Math.sin(a)), q = K.grp(x, z, ty); box(q, 3.4, 6, 3.4, WST[(a > 0) ? 0 : 1], 0, 3, 0); box(q, 3.8, .3, 3.8, WST[2], 0, 6.1, 0); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(q, .7, .6, .7, WST[1], sx * 1.55, 6.55, sz * 1.55); box(q, 3.5, .25, .1, WRED, 0, 5.2, 1.71); const w = K.W(x, z); K.cols.push({ type: 'box', x: w.x, z: w.z, hw: 1.75, hd: 1.75, rot: -(ty + PI / 4) }); } // (each tower set corner-on, its banner and its ladder toward the square)
       for (const sx of [-1, 1]) { const q = K.grp(sx * 3.6, 30); box(q, 1.6, 5.2, 1.6, WST[0], 0, 2.6, 0); box(q, 1.9, .3, 1.9, WST[2], 0, 5.35, 0); box(q, .9, 3, .06, WRED, 0, 3.2, .82); const w = K.W(sx * 3.6, 30); K.cols.push({ type: 'box', x: w.x, z: w.z, hw: .85, hd: .85, rot: -PI / 4 }); }
       { const q = K.grp(0, 30, 0, { dy: 5.2 }); box(q, 9, .7, 1.4, WST[1], 0, .35, 0); for (let i = 0; i < 5; i++) { const sh = cyl(q, .42, .08, i % 2 ? WRED : WBRZ, -3 + i * 1.5, .35, .72, 14); sh.rotation.x = PI / 2; } }
     },
@@ -259,8 +259,7 @@ export const WARRIOR_TOWN = {
       // the walls between the towers, the gate open on the road
       for (let i = 0; i < 4; i++) { const a0 = WTOWERS[[0, 1, 3, 2][i]], a1 = WTOWERS[[1, 3, 2, 0][i]], [x0, z0] = polar(30, a0), [x1, z1] = polar(30, a1), n = 14, pts = Array.from({ length: n + 1 }, (_, k) => [x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]);
         if (Math.abs(z0 - z1) < 1 && z0 > 0) { K.lowWall(pts.filter(([x]) => x <= -4.2), 2.6, { c: WST }); K.lowWall(pts.filter(([x]) => x >= 4.2), 2.6, { c: WST }); } else K.lowWall(pts, 2.6, { c: WST }); }
-      // laid stone: the streets, the court's border, the house's apron; the sand of the drill court trampled
-      K.flags(0, 22.5, 4.4, 15, 0, { s: 1.2 }); K.flags(-19.5, 7.5, 21, 2.6, 0, { s: 1.1 }); K.flags(19.5, 7.5, 21, 2.6, 0, { s: 1.1 }); K.flags(0, 1, 18, 2.2, 0, { s: 1.1 });
+      // the sand of the drill court trampled (the streets are the land's own beaten road: no laid tiles, Roy 15.11 "squares")
       K.litter(0, 8, 9, 60, ['#c4a670', '#b8985e', '#d8c08a']); K.pebbles(0, 8, 6, 9, 30);
       // braziers down the gate road and round the court, banners on the court's corners, bronze shields
       for (const [x, z] of [[-3.8, 18.5], [3.8, 18.5], [-3.8, 25], [3.8, 25], [-6.8, 1.4], [6.8, 1.4], [-6.8, 15.2], [6.8, 15.2]]) K.brazier(x, z, undefined, '#ff8a4a', 1.2);
@@ -271,7 +270,7 @@ export const WARRIOR_TOWN = {
       const T0 = [];
       for (const [x, z] of [[-16, -16], [16, -16], [-17, 22], [17, 22], [-24.5, -16], [24.5, 18], [-25, 22], [-8.5, -15.5], [8.5, -15.5]]) T0.push(['olive', x, z, 1 + R() * .2]);
       for (const [x, z] of [[-7.4, 27], [7.4, 27], [-25, -24], [25, -24]]) T0.push(['cypress', x, z, 1.1]);
-      for (let i = 0; i < 46; i++) { const a = i / 46 * TAU + R() * .05, r = 34 + R() * 20; if (near(a, PI / 2, .1) && r < 46) continue; T0.push([pick(['olive', 'olive', 'cypress', 'stonepine']), Math.cos(a) * r, Math.sin(a) * r, .95 + R() * .3]); }
+      for (let i = 0; i < 58; i++) { const a = i / 58 * TAU + R() * .05, r = 34 + R() * 20; if (near(a, PI / 2, .1) && r < 46) continue; T0.push([pick(['olive', 'olive', 'cypress', 'stonepine']), Math.cos(a) * r, Math.sin(a) * r, .95 + R() * .3]); }
       K.trees(T0);
       K.tufts(0, 0, 18, 30, 160, { flowers: .06, not: (x, z) => Math.abs(x) < 15 && z > -1 && z < 17 });
       K.bushes(-26, -2, 2.4, 5); K.bushes(26, 2, 2.4, 5); K.bushes(-11, 25, 2, 4); K.bushes(11, 25, 2, 4);
@@ -298,8 +297,8 @@ export const MAGE_TOWN = {
     build(K) {
       MAGE_BOOTHS.build(K);
       K.basalt(...this.temple);
-      // the moon court and its Hekataion, the roads laid in dark slabs
-      K.flagRing(0, 9, 1.4, 6.6, { c: ['#8f8a96', '#7a7684', '#9a95a2', '#8a8494'], s: 1 }); K.wallRing(0, 9, 6.9, .35, '#403c49', 0, TAU, 40, { w: .4, gap: (i) => [9, 10, 22, 23, 35, 36].includes(i % 40) });
+      // the moon court (the land's own stone, no laid tiles: Roy 15.11 "squares") ringed by a kerb, its Hekataion
+      K.wallRing(0, 9, 6.9, .35, '#403c49', 0, TAU, 40, { w: .4, gap: (i) => [9, 10, 22, 23, 35, 36].includes(i % 40) });
       const hk = K.grp(0, 9); cyl(hk, 1.3, .5, '#403c49', 0, .25, 0, 12); cyl(hk, 1, .3, '#2f2d37', 0, .65, 0, 12);
       for (let i = 0; i < 3; i++) { const f = new THREE.Group(); f.rotation.y = i / 3 * TAU; hk.add(f); tcyl(f, .2, .3, 2.1, '#c8c4d0', 0, 1.85, .25, 7); ball(f, .18, '#d8d4e0', 0, 3.05, .27, 1); }
       for (let i = 0; i < 3; i++) { const a = PI / 2 + i * TAU / 3 + PI / 3; K.torch(Math.cos(a) * 3, 9 + Math.sin(a) * 3, ['#6a2aff', '#a66bff', '#f0e0ff'], 2.4); }
@@ -324,9 +323,8 @@ export const MAGE_TOWN = {
       ['c', 0, -5.5, 9, 'ROCK', 1], ['c', 15, -15, 5, 'ROCK', 1], ['c', -19.5, -8, 8, 'ROCK', 1], ['c', 20, 6, 6, 'GARDEN', 1.2]],
     dress(K) {
       const R = K.R, pick = K.pick;
-      for (const a of MAG_ROADS) K.flags(Math.cos(a) * 15, 9 + Math.sin(a) * 15, 3.4, 16, -a + PI / 2, { c: ['#8f8a96', '#7a7684', '#9a95a2'], s: 1, miss: .1 });
       // the low marble wall round the town, open where the three roads leave it; blue fire braziers on the gates
-      K.lowWall(Array.from({ length: 73 }, (_, i) => polar(28, i / 72 * TAU)).map(([x, z]) => [x, z + 2]).filter(([x, z]) => !MAG_ROADS.some((a) => near(Math.atan2(z - 9, x), a, .14))), .8, { c: ['#cfc8d8', '#bdb6c8', '#d8d2e0'] });
+      { const pts = Array.from({ length: 73 }, (_, i) => polar(28, i / 72 * TAU)).map(([x, z]) => [x, z + 2]).filter(([x, z]) => !MAG_ROADS.some((a) => near(Math.atan2(z - 9, x), a, .14))); K.lowWall(pts, .8, { c: ['#cfc8d8', '#bdb6c8', '#d8d2e0'], gaps: pts.map((p, i) => i).filter((i) => i < pts.length - 1 && Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) > 3) }); }
       for (const a of MAG_ROADS) for (const s0 of [-1, 1]) { const b = a + s0 * .2, x = Math.cos(b) * 26, z = 9 + Math.sin(b) * 26; K.brazier(x, z, BLUE, '#6aa8ff', 1.3); }
       // crystals along the ways, blue fires on the tallest
       for (const [x, z, sc] of [[-11, 9, 1], [11, 9, 1.1], [-6, -12, .9], [8, -9, 1], [-17, 15, .9], [16, -2, .8], [-3, 21, .8], [24, 12, .9]]) { crystal(K, x, z, sc, pick(['#8ad8ff', '#b88aff'])); }
@@ -337,7 +335,7 @@ export const MAGE_TOWN = {
       for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, q = K.grp(Math.cos(a) * 1.9, 9 + Math.sin(a) * 1.9, -a); tcyl(q, .05, .05, .2, '#efe8d6', 0, .1, 0, 5); }
       // dark cypresses round the town and in it (instanced, cooled)
       const T0 = [];
-      for (let i = 0; i < 50; i++) { const a = i / 50 * TAU + R() * .05, r = 31 + R() * 22; if (MAG_ROADS.some((b) => near(a, b, .1)) && r < 44) continue; T0.push([pick(['cypress', 'cypress', 'pine', 'cypresses', 'olive']), Math.cos(a) * r, 2 + Math.sin(a) * r, .95 + R() * .35]); }
+      for (let i = 0; i < 62; i++) { const a = i / 62 * TAU + R() * .05, r = 31 + R() * 22; if (MAG_ROADS.some((b) => near(a, b, .1)) && r < 44) continue; T0.push([pick(['cypress', 'cypress', 'pine', 'cypresses', 'olive']), Math.cos(a) * r, 2 + Math.sin(a) * r, .95 + R() * .35]); }
       for (const [x, z] of [[-24, 6], [24, -12], [-8, -26], [10, -27], [-26, -14], [26, 22], [-18, 22]]) T0.push(['cypress', x, z, 1.1]);
       K.trees(T0, { tint: '#9aa0c8' });
       K.tufts(0, 0, 10, 28, 200, { flowers: .1, fc: ['#c8a0e8', '#f2efe6', '#7ab0e8'], not: (x, z) => Math.hypot(x, z - 9) < 7 });

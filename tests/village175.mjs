@@ -16,7 +16,7 @@
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 
 const PORT = +(process.env.PORT || 9875);
-const TOWNS = new Set(['rogue', 'archer']); // village175b: the rebuilt towns
+const TOWNS = new Set(['rogue', 'archer', 'warrior', 'mage']); // village175b: the rebuilt towns
 const SELLERS = { warrior: ['lykos', 'melanippe', 'enyo', 'machaon'], archer: ['teucer', 'kyrene', 'iphigenia', 'melampus'], rogue: ['sinon', 'myrrhine', 'agamede', 'nyctimene'], mage: ['telchis', 'philyra', 'sibyl', 'perimede'] };
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 try {

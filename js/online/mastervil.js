@@ -50,7 +50,7 @@ import { addTerraceDecks, buildTerrace, onLevels } from './villagelevels.js'; //
 import { buildTrees, KIT } from '../citykit.js'; // village175b (Roy 15.11): the towns' tall trees (instanced) and the sellers' booths
 import { vegKit, vegParts } from '../chunks.js';
 import { ladderParts } from '../climb.js';
-import { ROGUE_TOWN, ARCHER_TOWN } from './mastertowns.js'; // village175b (Roy 15.11): the masters' towns
+import { ROGUE_TOWN, ARCHER_TOWN, WARRIOR_TOWN, MAGE_TOWN } from './mastertowns.js'; // village175b (Roy 15.11): the masters' towns
 
 const TAU = Math.PI * 2, PI = Math.PI, VIEW = PI / 4; // the game camera's yaw: a concept is laid out in screen terms (+x right, +z toward the camera)
 const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
@@ -347,71 +347,16 @@ const raise = (side, x = -2.6, z = 0) => (r) => { const a = r['arm' + side]; if 
 const HSL = {}, DUSK = new THREE.Color('#3a3458');
 const STONE = '#d6cdb8', STONE2 = '#c4bba6', BRONZE = '#b07a3a', RED = '#9e1b1b';
 export const CONCEPTS = {
-  warrior: {
-    B: { he: 'הגימנסיון של אתנה', en: "Athena's Gymnasium", pad: 30, clear: 46, // (village175: 40, the ring wall drawn out to 40)
-      // village175 (Roy 14.11: "bring the masters' houses into the village itself"): the house inside the ring wall now, beside the
-      // way in, raised on a terrace whose stair comes down toward the gate (villagelevels.js); the clothier and the potion seller on it
-      house: [-14, 19.5, PI / 2], // (Roy 11.11: the master's house, its door's threshold and front, masterhouse.js)
-      terraces: [{ x: -17.5, z: 19.5, w: 16, d: 19, ry: PI / 2, h: 1.2, stairs: [{ side: 'w', at: 7, w: 3.6, len: 3.6 }] }],
-      people: { enyo: [-12.5, 8, PI / 2], lykos: [12.5, 9, -PI / 2], melanippe: [-10.5, 13.6, PI / 2], machaon: [-10.2, 23.2, PI / 2] },
-      build(K) {
-        // the palaestra: a square court of beaten sand inside two stoas, the temple of Athena at its head
-        K.put(PR.makeStoa(26, 2), 0, -12.5, 0, 1, { noCol: true });
-        K.put(PR.makeStoa(20, 3), -16.5, 1, PI / 2, 1, { noCol: true }); K.put(PR.makeStoa(20, 4), 16.5, 1, -PI / 2, 1, { noCol: true });
-        K.put(PR.makeTownTemple(2, '#2e5a9a'), 0, -25, 0, 1, { noCol: true });
-        K.statue(makeAthena, -5, -6.5, .2, { s: 1.6, stone: '#ece6d8' }); K.brazier(4, -6.5, undefined, '#ff8a4a');
-        // the drill: a line of hoplites, shields up, before the bema where the polemarch stands with his spear raised
-        const bm = K.grp(0, -6); box(bm, 3.4, .6, 2.4, STONE, 0, .3, 0); box(bm, 2.6, .3, 1.8, STONE2, 0, .75, 0); box(bm, 3.6, .1, .3, BRONZE, 0, .62, 1.15);
-        for (let i = 0; i < 5; i++) K.fig(() => makeGuard(2 + i, i % 2 ? RED : '#2e5a9a'), -5 + i * 2.5, 1.5, PI, { block: true });
-        for (let i = 0; i < 4; i++) K.fig(() => makeGuard(9 + i, RED), -3.75 + i * 2.5, 3.6, PI, { block: true });
-        // the dummies down the side, the racks, the stone weights, the bath basin
-        for (let i = 0; i < 4; i++) K.put(makeDummy('war'), 8.5, -5 + i * 3, -PI / 2, 1);
-        K.rack(-8.5, -4, PI / 2); K.rack(-8.5, 1.5, PI / 2);
-        for (let i = 0; i < 5; i++) { const q = K.grp(-7.5 + (i % 2) * .6, 6.5 + i * .7); ball(q, .28 + (i % 3) * .06, '#8a8478', 0, .22, 0, 0).scale.y = .7; }
-        K.put(PR.makeFountain(2), 0, 13.5, 0, .8, { noCol: true });
-        K.put(PR.makePropylaea(1), 0, 21, PI, .55, { noCol: true });
-        for (const [x, z] of [[-24, -22], [24, -22], [-25, 14], [25, 14]]) K.tree(x, z, 1.1, 'olive');
-      },
-      // village175 (Roy 14.11): the two new sellers' stalls on the house's terrace
-      more(K) { K.stall(-10.7, 13.6, PI / 2, 0); K.stall(-10.4, 23.2, PI / 2, 3); K.amphorae(-13.4, 25, 3, PI / 2); K.laundry([-12.4, 11.6], [-12.4, 15.6], 1.9, [RED, '#2e5a9a', '#e8e0cc', BRONZE]); },
-      view: { x: 0, z: -6, k: 1.6 }, close: { x: 0, z: -3, k: .62 } },
-  },
+  // village175b (Roy 15.11: "every village a real small town"): the warrior's town, mastertowns.js (the old Gymnasium replaced)
+  warrior: { B: WARRIOR_TOWN.C },
   // village175b (Roy 15.11: "in the archer's village make everything very tropical, with lots of tall trees"): the archer's
   // town, mastertowns.js (the old Hunting Lodge replaced)
   archer: { C: ARCHER_TOWN.C },
   // village175b (Roy 15.11: "a real small town ... make everything around it dark, really create an atmosphere"): the rogue's
   // town, mastertowns.js (the old Shadow Roofs and their quarter replaced)
   rogue: { B: ROGUE_TOWN.C },
-  mage: {
-    A: { he: 'מצפה הכוכבים בפרשת הדרכים', en: 'The Crossroads Observatory', pad: 28, clear: 38,
-      temple: [-12, -12, PI / 4, .95], folk: [[2, 13, PI, 11], [-3, 4.5, 2.4, 23], [12, -1, -1.4, 37]], // (round 3: her temple, the folk who send V in)
-      // village175 (Roy 14.11: "an interesting combination of levels"): a raised terrace on the way in, left of the court, its stair
-      // down toward the court; the clothier and the potion seller on it (the temple and its place kept, round 5)
-      terraces: [{ x: -9, z: 14, w: 9, d: 7, h: 1, stairs: [{ side: 'n', at: 0, w: 3.5, len: 3 }], c: ['#5a5664', '#4a4756', '#6a6474'], top: [PAL.paveD, PAL.paveD2, '#9a95a2', '#8a8494'] }],
-      people: { sibyl: [-9, 2, PI / 2], telchis: [8.5, 9, -PI / 2], iaso: [15, -3, -PI / 2], philyra: [-11.4, 13.4, PI], perimede: [-6.6, 13.4, PI] },
-      build(K) {
-        // the three roads meeting in a round paved court; at its heart the Hekataion (the triple Hecate) where the master stood
-        for (const a of [PI / 2, PI / 2 + TAU / 3, PI / 2 - TAU / 3]) K.flags(Math.cos(a) * 15, Math.sin(a) * 15, 3.4, 15, -a + PI / 2, { c: [PAL.paveD, PAL.paveD2, '#9a95a2'], s: 1, miss: .1 });
-        K.flagRing(0, 0, 1.4, 7.8, { c: [PAL.paveD, PAL.paveD2, '#9a95a2', '#8a8494'], s: 1 }); K.wallRing(0, 0, 8, .35, PAL.bas2, 0, TAU, 40, { w: .4, gap: (i) => [9, 10, 22, 23, 35, 36].includes(i % 40) });
-        const hk = K.grp(0, 0); cyl(hk, 1.3, .5, '#403c49', 0, .25, 0, 12); cyl(hk, 1, .3, '#2f2d37', 0, .65, 0, 12);
-        for (let i = 0; i < 3; i++) { const f = new THREE.Group(); f.rotation.y = i / 3 * TAU; hk.add(f); tcyl(f, .2, .3, 2.1, '#c8c4d0', 0, 1.85, .25, 7); ball(f, .18, '#d8d4e0', 0, 3.05, .27, 1); }
-        for (let i = 0; i < 3; i++) { const a = PI / 2 + i * TAU / 3 + PI / 3; K.torch(Math.cos(a) * 3, Math.sin(a) * 3, ['#6a2aff', '#a66bff', '#f0e0ff'], 2.4); }
-        // the observatory tower behind (a bronze armillary sphere on top), the basalt temple of Hecate on the left
-        K.tower(9, -13, 3, 9, '#5a5664', { trim: '#403c49' });
-        const ar = K.grp(9, -13, 0, { dyn: true, dy: 10.4 }); for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(1.3, .07, 5, 22), new THREE.MeshToonMaterial({ color: '#d9a63a' })); t.rotation.set(i * .9, i * .6, 0); ar.add(t); } ball(ar, .35, '#a8e0ff', 0, 0, 0, 1);
-        K.basalt(...this.temple); // (round 3: the master keeps it, inside: masterInside below)
-        // the white shrine of Asclepius on the right (Iaso's), its snake fountain; scroll stalls; the cauldron
-        K.put(PR.makeShrine(5), 18, -6, -PI / 2, 1.3, { noCol: true }); K.put(PR.makeFountain(3), 16, 3, 0, .6, { noCol: true });
-        const ca = K.grp(5, 6); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; box(ca, .06, .9, .06, '#3a3640', Math.cos(a) * .55, .45, Math.sin(a) * .55); } const bowl = ball(ca, .7, '#b0702f', 0, .9, 0, 1); bowl.scale.y = .6; cyl(ca, .62, .05, '#2a1840', 0, 1.2, 0, 14);
-        const sv = K.grp(-12, 3, PI / 2); box(sv, 3, 2.4, .6, '#5e3d22', 0, 1.2, 0); for (let r = 0; r < 4; r++) for (let k = 0; k < 7; k++) cyl(sv, .08, .5, k % 2 ? '#e7ddc4' : '#d8c8a0', -1.2 + k * .4, .5 + r * .55, .12, 6).rotation.z = PI / 2;
-        K.house(-19, 9, PI / 2, 'cyc', 1); K.house(4, 17, PI, 'cyc', 3);
-        for (let i = 0; i < 2; i++) K.critter(makeDog, -3.5 + i * 7, 4, PI + (i ? -.4 : .4), { tint: [['#c8955a', '#1e1a22'], ['#5a3e26', '#141018'], ['#efe6d6', '#2a2430']] });
-        for (const [x, z] of [[-24, -2], [24, -16], [-6, -24], [22, 14], [-22, 18]]) K.tree(x, z, 1.1, 'cypress');
-      },
-      // village175 (Roy 14.11): the new sellers' stalls on the terrace, robes on a line behind them
-      more(K) { K.stall(-11.4, 13.6, PI, 1); K.stall(-6.6, 13.6, PI, 3); K.laundry([-13, 16.8], [-5, 16.8], 2, ['#3a4462', '#5a4a8a', '#e8e0f0', '#2a2440']); },
-      view: { x: 0, z: -3, k: 1.4 }, close: { x: 0, z: 1.5, k: .55 } },
-  },
+  // village175b: the mage's town, mastertowns.js (the old Crossroads Observatory replaced; Hecate's temple kept, in the middle now)
+  mage: { A: MAGE_TOWN.C },
 };
 
 // ------------------------------------------------------------------------------------------- the second pass: ground, dressing, air
@@ -420,43 +365,10 @@ const ring = (r, n, a0 = 0, a1 = TAU, cx = 0, cz = 0) => Array.from({ length: n 
 const GATE = (r, n, w = .35) => ring(r, n, PI / 2 + w, PI / 2 - w + TAU); // a ring wall open toward the camera (the way in)
 const BLEND = (K, r0, r1, n, o) => K.tufts(0, 0, r0, r1, n, { flowers: .12, ...o }); // tufts and flowers where the site meets the land
 export const DRESSUP = {
-  'warrior:B': { yards: [['garden', -22, -21, .2], ['well', 22, -21, 0], ['grove', -31, -2, 0], ['wood', 22, 19, -.6]], wallR: 40, grade: { sat: .04, con: .04 }, // (village175: the ring wall wider, round the master's house; the grove clear of it)
-    ground: [['p', [[0, 12], [-14, 12], [-22, 15]], 2, 'HEROES', .6], ['p', [[0, 12], [14, 12], [22, 17]], 2, 'HEROES', .6], ['p', [[-19, -9], [-22, -19]], 1.6, 'HEROES', .6], ['p', [[19, -9], [22, -19]], 1.6, 'HEROES', .6], ['r', 0, 1, 23, 19, 0, 'BEACH', .2], ['r', 0, -25, 15, 19, 0, 'ROCK', .8], ['p', [[0, 11], [0, 22], [1, 34]], 4, 'ROCK', .5], ['c', -21, 2, 5, 'GARDEN', 1.2], ['c', 21, 2, 5, 'GARDEN', 1.2],
-      // village175 (Roy 14.11: "make the floor more interesting"): worn ground where the drill tramples the sand, a trodden way from
-      // the fountain to the master's terrace, rock round its foot, a garden at the far side of the court
-      ['c', -4, 2, 4.5, 'HEROES', 1.4], ['c', 5, 6, 3.5, 'HEROES', 1.2], ['c', 6, -4, 3, 'ROCK', 1], ['p', [[0, 30], [-6, 31.5], [-10.5, 31.5]], 3.4, 'ROAD', .6], ['r', -17.5, 19.5, 21, 19, 0, 'ROCK', .8], ['c', 27, 10, 5, 'GARDEN', 1.4], ['c', -30, -2, 5, 'OLIVE', 1.4]],
-    dress(K) {
-      K.flags(0, -8.4, 26, 2.4, 0); K.flags(-12.8, 1, 2.4, 18, 0); K.flags(12.8, 1, 2.4, 18, 0); K.flagRing(0, 13.5, 1.8, 3.8); K.flags(0, 27, 4, 12, 0, { s: 1.2 });
-      K.litter(0, 1, 9, 50, ['#c4a670', '#b8985e', '#d8c08a']);
-      K.treeRow([-21, -14], [-21, 14], 7, 'olive'); K.treeRow([21, -14], [21, 14], 7, 'olive'); K.treeRow([-8, -25], [-8, -32], 2); K.treeRow([8, -25], [8, -32], 2);
-      for (const sx of [-1, 1]) { K.amphorae(sx * 14, -9.5, 5); K.put(PR.makeBench(2), sx * 10.6, 7, sx * -PI / 2, 1, { noCol: true }); K.fig(() => makeVillager(40 + sx), sx * 10.6, 7, sx * -PI / 2 + PI, { sit: true }, { y: K.gy(sx * 10.6, 7) + .05 }); }
-      K.offerings(-5, -5.3, 0, .6); K.flowers(-3, -28, 2, 24); K.flowers(3, -28, 2, 24, ['#e8e0f0', '#7ab0e8']); K.bushes(-21, 2, 3, 6); K.bushes(21, 2, 3, 6, ['#5e8a46', '#6f9a4a', '#4f7a36']);
-      K.lowWall(GATE(40, 58, .22), .8); K.puddle(4, 9, .8, .5); K.crates(-9.5, 9.5, 3); K.sacks(9.5, -6.5, 3);
-      BLEND(K, 18, 34, 200, { not: (x, z) => Math.abs(x) < 13 && Math.abs(z - 1) < 11 }); K.motes('dust', 0, 1, 9, 40, { y0: .2, y1: 1.4 });
-    } },
+  'warrior:B': WARRIOR_TOWN.D, // village175b: mastertowns.js
   'archer:C': ARCHER_TOWN.D, // village175b: mastertowns.js
   'rogue:B': ROGUE_TOWN.D, // village175b: mastertowns.js
-  // round 5 (Roy: "this whole area a bit darker in general, including the trees, including everything"; the temple's place and
-  // angle kept): every part of the village a shade darker and cooler (the trees and the grass the most: shade), the light there
-  // dimmed and cooled, the fog darker, the lamps lit a little (mood: grades below), a darker grade; its ground darker biomes
-  'mage:A': { yards: [['garden', 19, 9, -PI / 2], ['grove', -19, -20, .3], ['coop', -21, 14, .5]], wallR: 26, grade: { sat: -.06, con: .08, expo: -.1 },
-    vary: ['SCRUB', 'DARK', 'PINE'],
-    mood: { sun: .62, hemi: .78, sky: '#8a80b8', sunC: '#c8c0ff', skyK: .45, fog: '#2e2a40', fogK: .55, night: .32 },
-    shade: (c) => { c.getHSL(HSL); const leaf = HSL.h > .14 && HSL.h < .5 && HSL.s > .12; c.setHSL(leaf ? HSL.h + .02 : HSL.h, HSL.s * (leaf ? .78 : .8), HSL.l * (leaf ? .6 : .74)); c.lerp(DUSK, .1); },
-    ground: [['p', [[-5, 3], [-12, 3], [-19, 9]], 1.8, 'HEROES', .6], ['p', [[6, 1], [16, 3], [18, -6]], 1.8, 'HEROES', .6], ['c', 0, 0, 8.2, 'ROCK', .3], ...[PI / 2, PI / 2 + TAU / 3, PI / 2 - TAU / 3].map((a) => ['p', [[Math.cos(a) * 7, Math.sin(a) * 7], [Math.cos(a) * 30, Math.sin(a) * 30]], 3.6, 'ROCK', .3]), ['c', 17, -2, 6, 'GARDEN', 1.2], ['c', -12, -12, 9, 'ROCK', 1], ['c', 9, -13, 5, 'ROCK', 1],
-      // village175 (Roy 14.11: "make the floor more interesting"): rock round the new terrace, a way from the path up to its stair
-      ['c', -9, 14, 7, 'ROCK', 1.2], ['p', [[-9, 3], [-9, 8]], 3, 'HEROES', .5]],
-    dress(K) {
-      for (const a of [PI / 2 + TAU / 3 + PI / 3 + .3, PI / 2 - TAU / 3 - PI / 3 - .3]) K.put(PR.makeStandingStones(3), Math.cos(a) * 20, Math.sin(a) * 20, -a, .8, { noCol: true });
-      K.put(PR.makeOwlIdol(), -6, -6, PI / 4, 1, { noCol: true }); K.put(PR.makeWell(), -16, -2, .5, 1, { noCol: true });
-      for (let i = 0; i < 4; i++) { const q = K.grp(14 + (i % 2) * 3, -5 + Math.floor(i / 2) * 3.5); box(q, 2.2, .3, 1.2, PAL.stone2, 0, .15, 0); } K.flowers(15.5, -3, 3, 40, ['#f2efe6', '#e8b8d8', '#fff1b0', '#9fe8b0']); K.bushes(19, -9, 2.5, 5, ['#5e8a46', '#6f9a4a']);
-      for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, q = K.grp(Math.cos(a) * 1.9, Math.sin(a) * 1.9, -a); tcyl(q, .05, .05, .2, '#efe8d6', 0, .1, 0, 5); }
-      K.offerings(0, 1.6, 0, .9); K.amphorae(-10.5, 5, 4); K.crates(-13.5, 6, 3); K.sacks(6.5, 8, 3);
-      for (const [x, z] of [[-4, 9], [4, -9], [9, 3]]) { const q = K.grp(x, z, K.R() * 3); box(q, 1.8, .45, .5, PAL.stone2, 0, .22, 0); }
-      K.treeRow([-23, -6], [-23, 8], 4); K.treeRow([22, 10], [22, 18], 3, 'olive'); K.bushes(-6, -20, 3, 5);
-      K.lowWall(GATE(26, 40, .18), .7, { gaps: [9, 10, 22, 23], c: ['#6a6474', '#5a5664', '#7a7484'] }); BLEND(K, 9, 30, 260, { not: (x, z) => Math.hypot(x, z) < 8.5, flowers: .1, fc: ['#c8a0e8', '#f2efe6', '#7ab0e8'] });
-      K.motes('fly', 0, -3, 14, 40, { y0: .6, y1: 6, color: '#b8a0ff' }); K.motes('mist', 0, 0, 3, 14, { y0: .2, y1: 1.5, color: '#a66bff', op: .16 }); K.motes('fly', 9, -13, 3, 14, { y0: 8, y1: 12, color: '#a8e0ff' });
-    } },
+  'mage:A': MAGE_TOWN.D, // village175b: mastertowns.js (round 5's darker mood kept in its own way)
 };
 // every concept: the band where the site meets the land, bushes and tall grass at the foot of its ring wall or fence
 function surround(K, C, D) {
