@@ -46,6 +46,7 @@ import { installMage } from './online/jobs/mage.js'; // BETA ONLINE JOBS phase 7
 import { installJobRogue } from './online/jobs/rogue.js'; // BETA ONLINE JOBS phase 7: the rogue's tiers 2-5, her quests and her set (installed below, online only)
 import { installJobWarrior } from './online/jobs/warrior.js'; import { installWarriorQuests } from './online/jobs/warrior_quests.js'; // BETA ONLINE JOBS phase 7: the warrior's tiers 2-5, its quests and shops (installed below, online only)
 import { installJobArms } from './online/jobarms.js'; // BETA ONLINE JOBS phase 4: the archer's, rogue's and mage's weapons and off hands (installed below, online only)
+import './fxrun.js'; // perfmd166 inc 3 (ii): consecutive effect draws (hit sparks, rings, telegraphs, skill effects) drawn as one, the main view only (?fxrun=0)
 import { packOn, installCombatSfx } from './combatsfx.js'; // Roy 11.11: the combat sound pack, only with ?sfx=pack or ?sfxlab=1 (off: nothing changes)
 import { LAB_ON, labQuery, installSfxLab } from './sfxlab.js'; // Roy 11.11: the SFX lab, index.html?sfxlab=1 only
 import { installKneelShot } from './online/kneelshot.js'; // charge65 (Roy 10.11): online, the charged strike is the archer's Kneeling Shot only (installed below, online only)

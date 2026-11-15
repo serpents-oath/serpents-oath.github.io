@@ -102,5 +102,13 @@ upload burst or synchronous readback during play).
   materials once and share them across its members (monsters of a kind do: six boneHoplites, one set); a per-member material clone
   (a tint, a hit flash kept on, a fade) puts that member back to its own draws. Cut-out (alphaTest) and transparent
   materials never pool.
+- **Effects next to each other draw as one** (fxrun.js, perfmd166 increment 3): transparent MeshBasicMaterial / SpriteMaterial
+  draws that three makes one after another, with the same blending, depth and program settings, are one draw (up to 8
+  textures in it). So keep an effect's material plain (no own `onBeforeCompile` but pxify, no extra maps, no defines),
+  its geometry small (≤ 4,096 vertices) and not rewritten every frame (a geometry changing every frame draws alone), and
+  give effects of one kind the same render order so they sort next to each other.
+- **Never read GL state in a frame** (`gl.getParameter`, `readPixels`, `getError`): in Chrome each read waits for the GPU
+  to finish all work sent before. three's texture `updateRanges` does such reads at every upload: upload rows yourself
+  (WebGL2 `texSubImage2D` with a source offset) and before the frame, not while it is drawn.
 - **The development machine understates draw costs:** SwiftShader does a draw's work in its GPU process. Roy's PC pays
   ~35-45 µs of main-thread render submit per draw. Judge draw savings by the draw count, not by the CPU ms measured here.

@@ -390,7 +390,59 @@ for (const name of pick) {
   const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const rows = await page.evaluate((n) => __bench.rows.slice(0, n), FRAMES);
   // one frame's census: view vs shadow draws, by owner; shadow casters, lights, skinned meshes, programs
-  // perfmd166: CENSUSAB=<rigbatch.js flag> (e.g. RBPOOL) one frame's draws with the flag on, off and on again, the same page,
+  // perfmd166: FXSTAT=1 over 60 frames: shader compiles, texture uploads and fxrun.js's counts (where a slow GPU side comes from)
+  if (process.env.FXSTAT) {
+    const st = await page.evaluate(async () => {
+      const g = __g, gl = g.R.renderer.getContext(), FX = await import('/js/fxrun.js'), c = { compile: 0, texSub: 0, texSubB: 0, texImg: 0, texStor: 0, bufData: 0, bufSub: 0, bufSubB: 0 };
+      const wrap = (k, f) => { const o = gl[k]; gl[k] = function (...a) { f(a); return o.apply(this, a); }; return () => { gl[k] = o; }; };
+      const un = [wrap('compileShader', () => c.compile++), wrap('texSubImage2D', (a) => { c.texSub++; const d = a[a.length - 1]; if (d?.byteLength) c.texSubB += a[4] * a[5] * 16; }), wrap('texImage2D', () => c.texImg++), wrap('texStorage2D', () => c.texStor++), wrap('bufferData', () => c.bufData++), wrap('bufferSubData', (a) => { c.bufSub++; c.bufSubB += a[2]?.byteLength || 0; })];
+      const s0 = { ...FX.FXRUN }, t0 = performance.now();
+      await new Promise((res) => { let k = 0; const f = () => (++k >= 60 ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      for (const u of un) u();
+      const s1 = FX.FXRUN; return { ms: (performance.now() - t0) / 60, ...c, runs: s1.runs - s0.runs, held: s1.held - s0.held, saved: s1.saved - s0.saved, late: s1.late - s0.late, slots: FX.fxrunStats().slots };
+    });
+    console.log('fxstat (60 frames)', JSON.stringify(st));
+  }
+  // perfmd166: FXWHY=1 one frame (the world held): each main-view draw three asks for, held by fxrun.js (its key) or why not,
+  // and the runs consecutive keys make; by owner path. What is left to batch in the grove
+  if (process.env.FXWHY) {
+    const w = await page.evaluate(async () => {
+      const g = __g, R = g.R, ren = R.renderer, gl = ren.getContext(), FX = await import('/js/fxrun.js');
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const p0 = g.paused; g.paused = true; await fr(3);
+      const top = (o) => { let a = o; while (a.parent && a.parent !== g.scene) a = a.parent; return a.name || a.type; };
+      const rows = []; let inS = false; const SM = ren.shadowMap, smr = SM.render; SM.render = function () { inS = true; try { return smr.apply(this, arguments); } finally { inS = false; } };
+      const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) { if (!inS && cam === R.camera) { const k = FX.fxKey(obj, mat, geo, grp); rows.push({ k, why: k ? '' : FX.FXWHY.r, path: top(obj) + ' > ' + (obj.name || '') + ':' + obj.type + ':' + (geo.type || '') + ':' + (mat.type || '') + (mat.transparent ? ':T' : ':O') + ':ro' + obj.renderOrder }); } return rbd.apply(this, arguments); };
+      let dc = 0; const un = []; for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = gl[k]; gl[k] = function () { if (!inS) dc++; return o.apply(this, arguments); }; un.push(() => { gl[k] = o; }); }
+      const au = SM.autoUpdate; SM.autoUpdate = true; const s0 = { ...FX.FXRUN };
+      try { R.render(g.scene); } finally { SM.autoUpdate = au; ren.renderBufferDirect = rbd; SM.render = smr; for (const u of un) u(); g.paused = p0; }
+      const runs = []; for (const r of rows) { const last = runs[runs.length - 1]; if (r.k && last && last.k === r.k) last.n++; else runs.push({ k: r.k, n: 1, path: r.path, why: r.why }); }
+      const by = {}; for (const r of rows) { const kk = (r.k ? 'held ' : 'no(' + r.why + ') ') + r.path; by[kk] = (by[kk] || 0) + 1; }
+      const singles = {}; for (const r of runs) if (r.k && r.n === 1) singles[r.path] = (singles[r.path] || 0) + 1;
+      return { asked: rows.length, held: rows.filter((r) => r.k).length, runs: runs.filter((r) => r.k && r.n > 1).length, singles: runs.filter((r) => r.k && r.n === 1).length, glMain: dc, saved: FX.FXRUN.saved - s0.saved,
+        by: Object.entries(by).sort((x, y) => y[1] - x[1]).slice(0, 40), singlesBy: Object.entries(singles).sort((x, y) => y[1] - x[1]).slice(0, 15), seq: runs.map((r) => (r.k ? 'H' + r.n : '-')).join(' ') };
+    });
+    console.log('fxwhy', JSON.stringify({ asked: w.asked, held: w.held, runs: w.runs, singles: w.singles, glMain: w.glMain, saved: w.saved }));
+    for (const [k, n] of w.by) console.log('  ' + n + '  ' + k); console.log('  singles:'); for (const [k, n] of w.singlesBy) console.log('    ' + n + '  ' + k); console.log('  seq ' + w.seq);
+  }
+  // perfmd166: FLAGAB=<FXRUN or a rigbatch.js flag> interleaved in the same fight: FLAGABN pairs (default 4) of 40-frame blocks,
+  // on and off in turn (the order flipped every pair); per block the GL draw calls a frame (drawElements/drawArrays and their
+  // instanced and multi forms, counted at the GL), R.render's wall time and the frame interval
+  if (process.env.FLAGAB) {
+    const ab = await page.evaluate(async ([fl, N]) => {
+      const g = __g, R = g.R, gl = R.renderer.getContext(), RB = await import('/js/rigbatch.js'), FX = await import('/js/fxrun.js');
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const setF = (on) => { for (const f of fl.split(',')) (f === 'FXRUN' ? FX.FXRUN : RB[f]).on = on; };
+      let dc = 0; const un = []; for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = gl[k]; gl[k] = function () { dc++; return o.apply(this, arguments); }; un.push(() => { gl[k] = o; }); }
+      let rt = 0; const rr = R.render; R.render = function () { const t = performance.now(); try { return rr.apply(this, arguments); } finally { rt += performance.now() - t; } };
+      const blk = async (on) => { setF(on); await fr(8); dc = 0; rt = 0; const t0 = performance.now(), F = 40; await fr(F); return { on, calls: +(dc / F).toFixed(1), render: +(rt / F).toFixed(2), frame: +((performance.now() - t0) / F).toFixed(2) }; };
+      const out = []; try { for (let i = 0; i < N; i++) { const first = i % 2 === 0; out.push(await blk(first)); out.push(await blk(!first)); } } finally { for (const u of un) u(); R.render = rr; setF(true); }
+      const med = (on, k) => { const v = out.filter((o) => o.on === on).map((o) => o[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
+      return { out, on: { calls: med(true, 'calls'), render: med(true, 'render'), frame: med(true, 'frame') }, off: { calls: med(false, 'calls'), render: med(false, 'render'), frame: med(false, 'frame') } };
+    }, [process.env.FLAGAB, +(process.env.FLAGABN || 4)]);
+    console.log(`flagab ${process.env.FLAGAB} medians on ${JSON.stringify(ab.on)} off ${JSON.stringify(ab.off)}`); for (const o of ab.out) console.log('  ' + JSON.stringify(o));
+  }
+  // perfmd166: CENSUSAB=<rigbatch.js flag>[,...] (e.g. RBPOOL, or FXRUN for js/fxrun.js) one frame's draws with the flag on, off and on again, the same page,
   // each after 20 frames to settle, the world held (g.paused) for the three counts: all draws, and the monsters' alone
   if (process.env.CENSUSAB) {
     const ab = await page.evaluate(async (fl) => {
@@ -399,7 +451,8 @@ for (const name of pick) {
       const mine = (o) => { if (o.userData.rbPool) return true; for (let a = o; a; a = a.parent) if (mons.has(a)) return true; return false; };
       const count = () => { let v = 0, sh = 0, mv = 0, ms = 0, inS = false; const SM = ren.shadowMap, smr = SM.render; SM.render = function () { inS = true; try { return smr.apply(this, arguments); } finally { inS = false; } }; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cam, sc, geo, mat, obj) { const S = inS; if (S) sh++; else v++; if (mine(obj)) { if (S) ms++; else mv++; } return rbd.apply(this, arguments); }; const au = ren.shadowMap.autoUpdate; ren.shadowMap.autoUpdate = true; try { R.render(g.scene); } finally { ren.shadowMap.autoUpdate = au; ren.renderBufferDirect = rbd; SM.render = smr; } return { all: v + sh, view: v, shadow: sh, mons: mv + ms, monsView: mv, monsShadow: ms }; };
       const out = []; const p0 = g.paused;
-      for (const on of [true, false, true]) { g.paused = false; RB[fl].on = on; await fr(20); g.paused = true; await fr(2); out.push({ on, ...count(), pool: { ...RB.RBPOOL } }); }
+      const FX = await import('/js/fxrun.js'), setF = (on) => { for (const f of fl.split(',')) (f === 'FXRUN' ? FX.FXRUN : RB[f]).on = on; };
+      for (const on of [true, false, true]) { g.paused = false; setF(on); await fr(20); g.paused = true; await fr(2); out.push({ on, ...count(), pool: { ...RB.RBPOOL } }); }
       g.paused = p0; return { monsters: mons.size, out };
     }, process.env.CENSUSAB);
     console.log(`censusab ${process.env.CENSUSAB} monsters ${ab.monsters}`); for (const o of ab.out) console.log('  ' + JSON.stringify(o));
@@ -421,7 +474,7 @@ for (const name of pick) {
       every: (await import('/js/render.js')).SHADOW_EVERY ?? 1, drawnPx: R.w * R.h,
       by: Object.entries(by).sort((x, y) => y[1] - x[1]).slice(0, 16),
       // (perfmd166: CENSUS2=1 the same draws by path: up to three named ancestors, the object's name and its kind)
-      by2: CENSUS2 ? (() => { const b2 = {}; for (const [sh, o] of rows) { const n = []; for (let a = o.parent; a && a !== g.scene && n.length < 3; a = a.parent) if (a.name) n.push(a.name); const k = (sh ? 'S ' : 'V ') + top(o) + ' | ' + n.reverse().join('/') + ' > ' + (o.name || '') + ':' + (o.geometry?.type || '') + ':' + (o.parent === g.scene ? 'top' : o.parent.type + o.parent.children.length) + ':' + Object.keys(o.userData).slice(0, 3).join('+') + ':' + (o.material?.color?.getHexString?.() || '') + ':' + (o.isInstancedMesh ? 'inst' : o.isBatchedMesh ? 'batch' : o.isSkinnedMesh ? 'skin' : o.type) + ':' + (Array.isArray(o.material) ? 'multi' : o.material?.type || ''); b2[k] = (b2[k] || 0) + 1; } return Object.entries(b2).sort((x, y) => y[1] - x[1]).slice(0, 60); })() : null };
+      by2: CENSUS2 ? (() => { const b2 = {}; for (const [sh, o] of rows) { const n = []; for (let a = o.parent; a && a !== g.scene && n.length < 3; a = a.parent) if (a.name) n.push(a.name); const k = (sh ? 'S ' : 'V ') + top(o) + ' | ' + n.reverse().join('/') + ' > ' + (o.name || '') + ':' + (o.geometry?.type || '') + ':' + (!o.parent ? 'none' : o.parent === g.scene ? 'top' : o.parent.type + o.parent.children.length) + ':' + Object.keys(o.userData).slice(0, 3).join('+') + ':' + (o.material?.color?.getHexString?.() || '') + ':' + (o.isInstancedMesh ? 'inst' : o.isBatchedMesh ? 'batch' : o.isSkinnedMesh ? 'skin' : o.type) + ':' + (Array.isArray(o.material) ? 'multi' : o.material?.type || ''); b2[k] = (b2[k] || 0) + 1; } return Object.entries(b2).sort((x, y) => y[1] - x[1]).slice(0, 60); })() : null };
   }, !!process.env.CENSUS2);
   const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
   const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1), f = (v) => +v.toFixed(2);
