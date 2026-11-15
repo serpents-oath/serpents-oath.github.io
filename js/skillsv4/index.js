@@ -8,9 +8,12 @@
 // the tutorial's, every class), path (the wizard: null = job 1, shared by both callings; 'damage' | 'support' from job 2), tier (0 the
 // tutorial, 1-5), cat (CATS), lvl (unlock level), slot (1-8: its place in the tier by level), order (the manifest's display order),
 // buff (the green "+"), power, desc (Roy's Hebrew design note), over (the manifest's gameplay_override), replaces (old ids).
+// Batch 0: cat, buff, lvl and slot are the effective values after decisions.js (the manifest's: categoryManifest, buffManifest,
+// lvlManifest, slotManifest); design: a changed design note (Mana Bloom).
 import { DATA, MANIFEST_VERSION } from './data.js';
 import { NAMES } from './names.js';
 import { REPLACES, NOT_A_SLOT } from './legacy.js';
+import { CATEGORY_FIX, LEVEL_FIX, DESIGN } from './decisions.js';
 
 export { MANIFEST_VERSION };
 export const CATS = ['STRIKE', 'AOE', 'BUFF', 'DEBUFF', 'CONTROL', 'GUARD', 'MOBILITY', 'HEAL', 'ULTIMATE'];
@@ -21,10 +24,19 @@ export const TIER_START = [1, 10, 40, 80, 150, 200], TOP_LEVEL = 300;
 // today's mage paths (js/online/jobskills.js, the server's job_skill_source.path) for each calling
 export const OLD_PATH = { damage: 'hecate', support: 'asclepius' };
 
-export const SKILLS_V4 = Object.freeze(DATA.map((r) => {
-  const [he, es] = NAMES[r.id] || [];
-  return Object.freeze({ ...r, n: +r.id.slice(4), name: Object.freeze({ he, en: r.en, es }), replaces: Object.freeze(REPLACES[r.id] || []) });
-}));
+// batch 0 (decisions.js): cat / buff / lvl / slot are the EFFECTIVE values; the manifest's own stay beside them
+// (categoryManifest, buffManifest, lvlManifest, slotManifest). `category` = cat (the coordinator's name for it)
+const eff = DATA.map((r) => {
+  const [he, es] = NAMES[r.id] || [], cat = CATEGORY_FIX[r.id] || r.cat, lvl = LEVEL_FIX[r.id] ?? r.lvl;
+  return { ...r, n: +r.id.slice(4), name: Object.freeze({ he, en: r.en, es }), replaces: Object.freeze(REPLACES[r.id] || []),
+    cat, category: cat, categoryManifest: r.cat, buff: cat === 'BUFF', buffManifest: r.buff, lvl, lvlManifest: r.lvl, slotManifest: r.slot,
+    ...(DESIGN[r.id] ? { design: Object.freeze({ ...DESIGN[r.id] }) } : {}) };
+});
+{ // a level moved inside its tier moves its slot (the slot is its place in the tier by level)
+  const groups = new Map(); for (const r of eff) if (r.tier) { const k = `${r.job}/${r.path ?? '-'}/${r.tier}`; (groups.get(k) || groups.set(k, []).get(k)).push(r); }
+  for (const g of groups.values()) if (g.some((r) => LEVEL_FIX[r.id] != null)) [...g].sort((a, b) => a.lvl - b.lvl).forEach((r, i) => { r.slot = i + 1; });
+}
+export const SKILLS_V4 = Object.freeze(eff.map((r) => Object.freeze(r)));
 export const BY_ID = new Map(SKILLS_V4.map((r) => [r.id, r]));
 export const BY_OLD = new Map(SKILLS_V4.flatMap((r) => r.replaces.map((o) => [o, r])));
 export const skillV4 = (id) => BY_ID.get(id) || null;

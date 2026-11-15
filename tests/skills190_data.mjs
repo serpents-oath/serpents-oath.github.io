@@ -57,5 +57,40 @@ ok('PLUS_WRONG only on non-BUFF icons', PLUS_WRONG.every((id) => !BY_ID.get(id).
 ok('every icon file is 128x128', BAD_SIZE.length === 0, BAD_SIZE);
 console.log(`INFO  icons from Roy's files: ${193 - FROM_BOARD.length}, placeholders from atlas.png: ${FROM_BOARD.length}; "+" drawn by rule: ${PLUS_ADDED.length}; "+" on non-BUFF art: ${PLUS_WRONG.join(' ')}`);
 
+// ---- batch 0: the coordinator's decisions (decisions.js), the kit and the economy (kit.js), the batches (skills/b01-b10.js)
+{
+  const D = await import('../js/skillsv4/decisions.js'), K = await import('../js/skillsv4/kit.js'), { readFileSync, readdirSync } = await import('node:fs');
+  ok('category fixes: the effective category, the manifest\'s kept', Object.entries(D.CATEGORY_FIX).every(([id, c]) => BY_ID.get(id).cat === c && BY_ID.get(id).category === c && BY_ID.get(id).categoryManifest !== c));
+  ok('the BUFF "+" follows the effective category', SKILLS_V4.every((r) => r.buff === (r.cat === 'BUFF')));
+  ok('Harmony Pulse 44 and Radiant Dart 65 (the swap), the manifest\'s levels kept', BY_ID.get('SKL-164').lvl === 44 && BY_ID.get('SKL-161').lvl === 65 && BY_ID.get('SKL-164').lvlManifest === 65 && BY_ID.get('SKL-161').lvlManifest === 44);
+  ok('Mana Bloom\'s design: a heal over time on her party and mana (he/en/es)', !!BY_ID.get('SKL-126').design?.he && !!BY_ID.get('SKL-126').design?.es);
+  ok('pure mobility: 5 skills, cd 4; Salmon Toss cd 4', D.PURE_MOBILITY.length === 5 && D.PURE_MOBILITY.every((id) => BY_ID.get(id).cat === 'MOBILITY') && D.MOBILITY_CD === 4 && D.FIXED_CD['SKL-000'] === 4);
+  ok('nothing new past 250, no ultimate in job 1', SKILLS_V4.every((r) => r.lvl <= 250) && !SKILLS_V4.some((r) => r.cat === 'ULTIMATE' && r.tier === 1));
+  // the kit (Roy 15.11)
+  const k = K.convertKit({ skills: ['charge', 'pierce', 'cleave', 'skill_085', 'war_challenge', 'call_mount'], slots: ['pierce', 'war_challenge', 'cleave', 'skill_085', 'call_mount', null], ult: 'skill_085' }, (id) => id === 'call_mount');
+  ok('convertKit: Charge -> Salmon Toss, each successor on her old slot, an orphan off the bar, a system skill kept, the ultimate in slot 4',
+    k.skills[0] === 'SKL-000' && k.slots[0] === K.successor('pierce') && k.slots[1] === 'SKL-000' && k.slots[2] === K.successor('cleave') && k.slots[3] === K.successor('skill_085') && k.ult === K.successor('skill_085') && k.slots[4] === 'call_mount' && !k.skills.includes('war_challenge') && k.skills.includes('call_mount'), k);
+  ok('convertKit of nothing: Salmon Toss alone, on the bar', JSON.stringify(K.convertKit({}).skills) === '["SKL-000"]' && K.convertKit({}).slots.includes('SKL-000'));
+  const m = K.mergeKits({ skills: ['SKL-001'], slots: [null, 'SKL-001', null, null, null, null], ult: null }, { skills: ['SKL-000'], slots: ['SKL-000', null, null, null, null, null], ult: 'SKL-016' });
+  ok('mergeKits: what either owns, her saved bar first', m.skills.length === 2 && m.slots[0] === null && m.slots[1] === 'SKL-001' && m.ult === null, m);
+  ok('the orphans: today\'s job skills with no successor (96), none a system skill', K.ORPHANS.length === 96 && K.ORPHANS.every((o) => !fromOld(o) && !NOT_A_SLOT.includes(o)));
+  ok('priceV4: Salmon free, job 1 the hall\'s price, job 2+ a lesson\'s, an ultimate x2', K.priceV4('SKL-000') === 0 && K.priceV4('SKL-001') === 1500 && K.priceV4('SKL-012') === 73000 && K.priceV4('SKL-016') === 106500);
+  const P = (id, o) => K.learnProblemV4(id, { job: 'warrior', tier: 2, path: null, level: 80, known: false, drachma: 1e7, ...o });
+  ok('learnProblemV4: the server\'s codes', P('SKL-000') === 'SKILL_NOT_SOLD' && P('SKL-001', { job: null }) === 'NO_JOB' && P('SKL-126') === 'JOB_INVALID' && P('SKL-192') === 'TIER_LOW' && P('SKL-016', { level: 50 }) === 'LEVEL_LOW' && P('SKL-001', { known: true }) === 'SKILL_KNOWN' && P('SKL-001', { drachma: 0 }) === 'NO_DRACHMA' && P('SKL-001') === null);
+  const pth = SKILLS_V4.find((r) => r.path === 'damage');
+  ok('learnProblemV4: a calling\'s skill to the other calling: PATH_INVALID', K.learnProblemV4(pth.id, { job: 'mage', tier: 5, path: 'asclepius', level: 300, known: false, drachma: 1e9 }) === 'PATH_INVALID');
+  const R = K.refundable([{ skill_id: K.ORPHANS[0], fee: 900, source: 'learn' }, { skill_id: 'pierce', fee: 1500, source: 'learn' }, { skill_id: K.ORPHANS[1], fee: 0, source: 'admin' }], []);
+  ok('refundable: a paid orphan its fee; a converted skill and an admin\'s gift nothing', R.size === 1 && R.get(K.ORPHANS[0]) === 900, [...R]);
+  // the batches: every skill but the references exactly once, in its batch's id range
+  const SK = join(ROOT, 'js/skillsv4/skills'), text = (f) => readFileSync(join(SK, f), 'utf8');
+  const keys = (f) => [...text(f).matchAll(/^ {2}'(SKL-\d{3})': \{/gm)].map((x) => x[1]);
+  const files = readdirSync(SK).filter((f) => /^b\d\d\.js$/.test(f)).sort();
+  const todo = Object.fromEntries(files.map((f) => [f, (/^\/\/ To author: (.*)$/m.exec(text(f))?.[1] || '').match(/SKL-\d{3}/g) || []]));
+  const refs = keys('ref.js'), all = [...refs, ...Object.values(todo).flat()];
+  ok('ten batch files b01-b10, each naming its skills ("To author:")', files.length === 10 && files.every((f) => todo[f].length >= 14), Object.fromEntries(files.map((f) => [f, todo[f].length])));
+  ok('the 11 references and the ten batches cover every skill exactly once', refs.length === 11 && all.length === 193 && new Set(all).size === 193 && SKILLS_V4.every((r) => all.includes(r.id)), { refs: refs.length, all: all.length });
+  ok('a batch file authors only its own skills', files.every((f) => keys(f).every((id) => todo[f].includes(id))));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

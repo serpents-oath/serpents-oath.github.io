@@ -14,7 +14,8 @@ import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
-import { DATA } from '../js/skillsv4/data.js';
+import { SKILLS_V4 as DATA, BY_ID } from '../js/skillsv4/index.js'; // (batch 0: the effective records: the BUFF "+" follows the effective category)
+import { ICON_SWAP } from '../js/skillsv4/decisions.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
@@ -32,7 +33,10 @@ const OVERRIDE = { // skill -> [row, panel 0-4, cell 0-7] where the board differ
   'SKL-191': ['support', 4, 6], // (the chalice: the board's 5th support column, the manifest's reference render of Ambrosia Ascendant)
 };
 const SALMON = [283, 34, 362, 108]; // the STARTER box
-export function cropOf(s) {
+// batch 0 (review 6, "swapped on the board"): the right picture of each pair sits on its neighbour's cell; each takes the other's
+const SWAP = Object.fromEntries(ICON_SWAP.flatMap(([a, b]) => [[a, b], [b, a]]));
+export function cropOf(s0) {
+  const s = SWAP[s0.id] ? BY_ID.get(SWAP[s0.id]) : s0;
   if (s.id === 'SKL-000') return SALMON;
   let row, panel, pos;
   if (OVERRIDE[s.id]) [row, panel, pos] = OVERRIDE[s.id];
