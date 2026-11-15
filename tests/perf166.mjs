@@ -418,12 +418,16 @@ try {
       const batched = mons.filter((e) => typeof e.rig?.root.userData.rb === 'object').length;
       const A = read(), pool = { ...RB.RBPOOL }; await set(false); const B = read(); await set(true); const A2 = read();
       // (inc 3 (i)) six of them put behind the camera: the pools no longer draw their vertices in the view, the same frame
-      const vv0 = RB.RBPOOL.viewVerts, cx = cam.x, cz = cam.z, theirs = mons.slice(12).reduce((t, e) => t + e.rig.root.userData.rb.proxies.filter((m) => m.userData.inPool && !m.userData.rbShadow).reduce((u, m) => u + m.geometry.attributes.position.count, 0), 0);
+      // (the pools as they settle: a rig rejoins over frames after the switch; read once no rig has joined for 20 frames)
+      const settle = async () => { for (let k = 0, j = -1; k < 30 && RB.RBPOOL.joins !== j; k++) { j = RB.RBPOOL.joins; await fr(20); } R.render(g.scene); };
+      await settle();
+      const viewOf = (ms) => { const V = RB.poolViewParts(); return ms.reduce((t, e) => { const rb = e.rig.root.userData.rb; return t + (typeof rb === 'object' ? rb.proxies.filter((m) => V.has(m)).reduce((u, m) => u + m.geometry.attributes.position.count, 0) : 0); }, 0); }; // (their vertices the view's pools draw)
+      const vv0 = RB.RBPOOL.viewVerts, cx = cam.x, cz = cam.z, theirs = viewOf(mons.slice(12));
       mons.slice(12).forEach((e, i) => e.home0.set(cx - dx * 9 + (i - 2.5) * 1.6 * -dz, e.home0.y, cz - dz * 9 + (i - 2.5) * 1.6 * dx));
-      g.paused = false; hold = true; pin(); await fr(40); g.paused = true; await fr(4); hold = false;
-      const vv1 = RB.RBPOOL.viewVerts, C = read(); await set(false); const D = read(); await set(true);
+      g.paused = false; hold = true; pin(); await fr(40); g.paused = true; await fr(4); hold = false; await settle();
+      const vv1 = RB.RBPOOL.viewVerts, theirs1 = viewOf(mons.slice(12)), kept1 = viewOf(mons.slice(0, 12)), slotted1 = mons.slice(12).filter((e) => e.rig.root.userData.rb?.proxies?.some((m) => m.userData.inPool)).length, C = read(); await set(false); const D = read(); await set(true);
       return { monsters: mons.length, batched, on: A.all, off: B.all, saved: B.all - A.all, monsOn: A.n, monsOff: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4, pool,
-        vv0, vv1, theirs, behindDiff: cmp(C.px, D.px), behindDraws: [C.all, D.all] };
+        vv0, vv1, theirs, theirs1, kept1, slotted1, behindDiff: cmp(C.px, D.px), behindDraws: [C.all, D.all] };
     });
     ok('item 2: a pack of monsters of three kinds, merged', r.monsters === 18 && r.batched === 18, r);
     ok('item 2: the frame\'s draws (view + shadow) fewer by at least 2.5 a monster (their own ~4.5: merged meshes, hull, shadow)', r.saved >= r.monsters * 2.5, r);
@@ -431,9 +435,96 @@ try {
     // differently, so where 18 monsters' edges overlap a few single pixels land the other way, as in merging itself)
     ok('item 2: the same frame pooled as drawn rig by rig: only scattered edge pixels (< 0.1%)', r.diff < r.px * .001, r);
     ok('item 2: pooled again: the same frame as the first time, to the same standard', r.back < r.px * .0005, r);
-    ok('inc 3 (i): six monsters out of view: their pooled vertices no longer drawn in the view', r.theirs > 0 && r.vv0 - r.vv1 >= r.theirs * .95, { vv0: r.vv0, vv1: r.vv1, theirs: r.theirs });
+    ok('inc 3 (i): six monsters out of view: their pooled vertices no longer drawn in the view (the twelve in view still are)', r.theirs > 0 && r.theirs1 === 0 && r.kept1 > 0, { vv0: r.vv0, vv1: r.vv1, theirs: r.theirs, theirs1: r.theirs1, kept1: r.kept1, slotted1: r.slotted1 });
     ok('inc 3 (i): and the frame still the same as each rig drawn by itself (< 0.1%)', r.behindDiff < r.px * .001, { behindDiff: r.behindDiff, draws: r.behindDraws });
     ok('item 2: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+  // ---- increment 3 (ii) (js/fxrun.js, a run of up to 8 textures): the monsters' HP plates (entities.js, each its own canvas)
+  // next to each other in the draw order drawn as one, the same pixels
+  if (PART === 'all' || PART === 'plates') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: '&gfx=high&god=1', label: 'plates' });
+    const r = await page.evaluate(async () => {
+      const g = __g, FR = await import('/js/fxrun.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      if (g.spawner) g.spawner.update = () => {};
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now, P = g.player.pos, cam = R.camera.position;
+      const fx = P.x - cam.x, fz = P.z - cam.z, fl = Math.hypot(fx, fz) || 1, dx = fx / fl, dz = fz / fl, mons = [];
+      const lv = [3, 9, 20, 47, 88, 100, 120, 15, 60, 33, 7, 70];
+      for (let i = 0; i < 12; i++) { const d = 5 + (i % 2) * 2.5, sd = (i - 5.5) * 1.1, e = g.spawnEnemy(i % 2 ? 'shade' : 'boneHoplite', P.x + dx * d - dz * sd, P.z + dz * d + dx * sd, { level: lv[i] }); if (e) { e.wild = true; e.maxHp *= 400; e.hp = e.maxHp * (.05 + i * .08); e.home0 = e.pos.clone(); mons.push(e); } }
+      let hold = true; const pin = () => { for (const e of mons) e.pos.copy(e.home0); if (hold) requestAnimationFrame(pin); }; pin();
+      await fr(40); g.paused = true; await fr(4); hold = false;
+      const read = () => {
+        performance.now = () => 123456.5; Date.now = () => 1.7e12; let n = 0; const info = ren.info;
+        try { R.render(g.scene); info.autoReset = false; info.reset(); R.render(g.scene); n = info.render.calls; } finally { performance.now = pn; Date.now = dn; info.autoReset = true; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, n };
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      // the main view's transparent draws in order: P a plate (its own map), else name:renderOrder
+      const bars = new Set(mons.map((e) => e.bar)), seq = []; { const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cm, sc, geo, mat, obj) { if (cm === R.camera && mat.transparent) seq.push(bars.has(obj) ? 'P' : (obj.name || obj.type) + ':' + obj.renderOrder + (FR.fxKey(obj, mat, geo, null) ? '' : '!')); return rbd.apply(this, arguments); }; try { R.render(g.scene); R.render(g.scene); } finally { ren.renderBufferDirect = rbd; } }
+      const maps = new Set(mons.map((e) => e.bar.material.map)).size, shown = mons.filter((e) => e.bar.visible).length;
+      FR.FXRUN.on = true; const A = read(); FR.FXRUN.on = false; const B = read(); FR.FXRUN.on = true; const A2 = read();
+      return { monsters: mons.length, maps, shown, on: A.n, off: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4, seq: seq.slice(seq.length / 2).join(' ') };
+    });
+    const groups = (r.seq.match(/(?:^|\s)P(?:\s+P)*/g) || []).map((m) => m.trim().split(/\s+/).length); // (plates next to each other; what else sorts between them by depth comes between)
+    const want = groups.reduce((t, n) => t + n - Math.ceil(n / 8), 0); // (up to 8 textures a run)
+    ok('inc 3 (ii) plates: twelve monsters\' plates shown, each its own texture', r.monsters === 12 && r.shown === 12 && r.maps === 12, { monsters: r.monsters, shown: r.shown, maps: r.maps });
+    ok('inc 3 (ii) plates: the plates next to each other in the draw order drawn together (eight textures a draw)', want >= 6 && r.off - r.on >= want, { on: r.on, off: r.off, groups, want, seq: r.seq });
+    ok('inc 3 (ii) plates: the same frame pixel for pixel', r.diff === 0 && r.back === 0, { diff: r.diff, back: r.back, px: r.px });
+    ok('inc 3 (ii) plates: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+
+  // ---- increment 3 (ii) (js/fxrun.js FXRUN): consecutive effect draws (hit sparks and rings, telegraphs, skill effects)
+  // drawn as one in the main view: fewer draws, the same frame pixel for pixel
+  if (PART === 'all' || PART === 'fxrun') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 30, w: 480, h: 270, q: '&gfx=high&god=1', label: 'fxrun' });
+    const r = await page.evaluate(async () => {
+      const g = __g, FR = await import('/js/fxrun.js'), T = await import('/js/three.module.min.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      if (g.spawner) g.spawner.update = () => {};
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await fr(30);
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now, P = g.player.pos, cam = R.camera.position;
+      const fx = P.x - cam.x, fz = P.z - cam.z, fl = Math.hypot(fx, fz) || 1, dx = fx / fl, dz = fz / fl, at = (d, s) => new T.Vector3(P.x + dx * d - dz * s, (P.y || 0) + 1, P.z + dz * d + dx * s);
+      // hit sparks and rings, overlapping, light and heavy; telegraphs of every shape; the hero's skills
+      for (let i = 0; i < 12; i++) g.cfx.impact(at(2 + (i % 4) * .7, (i % 3 - 1) * .8), i % 2 ? ['#ffffff', '#ff4a4a'] : ['#fff6c0', '#ffd04a'], i % 3 === 0);
+      for (let i = 0; i < 3; i++) { g.proj.lane(P.x + dx * 3, P.z + dz * 3, Math.atan2(dx, dz) + (i - 1) * .5, 6, .8); g.proj.circle(P.x + dx * (4 + i) - dz * (i - 1) * 2, P.z + dz * (4 + i) + dx * (i - 1) * 2, 1.2 + i * .3); }
+      g.proj.cone(P.x, P.z, Math.atan2(dx, dz), 5, .5);
+      // Hera's Blessing (skillbook.js): the peacock's tail, the crown, rings and a beam through SkillFx
+      const SB = await import('/js/skillbook.js'); let casts = null;
+      try { const f = SB.BOOK_CAST.hera(g, g.player, { dur: .5, time: 6, boost: .8, ward: .5 }); for (let i = 0; i < 3; i++) { f(.016, .6); await fr(2); } casts = 'hera'; } catch (e) { casts = String(e); }
+      await fr(6);
+      g.paused = true; await fr(3);
+      // (sparks live ~0.15 s: made with the world held, and brought on by hand to mid-life)
+      for (let i = 0; i < 12; i++) g.cfx.impact(at(1.5 + (i % 4) * .6, (i % 3 - 1) * .7), i % 2 ? ['#ffffff', '#ff4a4a'] : ['#fff6c0', '#ffd04a'], true);
+      g.cfx.update(.05, R.camera);
+      const read = () => {
+        let n = 0; const info = ren.info;
+        performance.now = () => 123456.5; Date.now = () => 1.7e12; let s0 = null;
+        try { R.render(g.scene); s0 = { ...FR.FXRUN }; info.autoReset = false; info.reset(); R.render(g.scene); n = info.render.calls; } finally { performance.now = pn; Date.now = dn; info.autoReset = true; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return { px, n, runs: FR.FXRUN.runs - s0.runs, saved: FR.FXRUN.saved - s0.saved, late: FR.FXRUN.late - s0.late, sprites: FR.FXRUN.heldS - s0.heldS, pxh: FR.FXRUN.heldPx - s0.heldPx }; // (the second frame: what the first wrote is on the GPU)
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      FR.FXRUN.on = true; const A = read(); FR.FXRUN.on = false; const B = read(); FR.FXRUN.on = true; const A2 = read();
+      const up0 = FR.FXRUN.atlasUploads; for (let i = 0; i < 5; i++) R.render(g.scene); const steadyUploads = FR.FXRUN.atlasUploads - up0; // (nothing new: no texture written mid-frame)
+      // fresh sparks and a new telegraph every frame: the atlas goes up only between frames (r.initTexture before the drawing)
+      const w0 = FR.FXRUN.atlasWrites; let midUp = 0; { const gl2 = gl, o = gl2.texSubImage2D, rr = ren.render; let inFrame = false;
+        ren.render = function () { inFrame = true; try { return rr.apply(this, arguments); } finally { inFrame = false; } };
+        gl2.texSubImage2D = function () { if (inFrame && arguments[7] === gl2.FLOAT && arguments[4] === 1024) midUp++; return o.apply(this, arguments); }; // (an atlas row: 1,024 texels wide)
+        try { for (let i = 0; i < 8; i++) { g.cfx.impact(at(2, (i % 3 - 1) * .6), ['#ffffff', '#ff4a4a'], true); g.proj.circle(P.x + dx * 4, P.z + dz * 4, 1 + i * .1); g.cfx.update(.01, R.camera); R.render(g.scene); } }
+        finally { gl2.texSubImage2D = o; ren.render = rr; } }
+      const freshWrites = FR.FXRUN.atlasWrites - w0;
+      return { freshWrites, midUp, steadyUploads, casts, on: A.n, off: B.n, runs: A.runs, saved: A.saved, sprites: A.sprites, pxfx: A.pxh, late: A.late + A2.late, offRuns: B.runs, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4, stats: FR.fxrunStats() };
+    });
+    ok('inc 3 (ii): effects held and drawn together (runs made, nothing left to the end of the frame)', r.runs >= 2 && r.saved >= 10 && r.late === 0 && r.offRuns === 0, r);
+    ok('inc 3 (ii): among them hit sparks (sprites) and stepped skill effects (pxfx.js)', r.sprites >= 6 && r.pxfx >= 6 && r.casts === 'hera', { sprites: r.sprites, pxfx: r.pxfx, casts: r.casts });
+    ok('inc 3 (ii): the frame\'s draws fewer by what the runs saved', r.off - r.on === r.saved, { on: r.on, off: r.off, saved: r.saved });
+    ok('inc 3 (ii): the same frame pixel for pixel', r.diff === 0, { diff: r.diff, px: r.px });
+    ok('inc 3 (ii): frames of the same effects write nothing to the GPU mid-frame (the atlas holds their vertices)', r.steadyUploads === 0, { steadyUploads: r.steadyUploads });
+    ok('inc 3 (ii): and back: the same pixels', r.back === 0, { back: r.back });
+    ok('inc 3 (ii): new effects every frame: their vertices go to the GPU between frames, never while the frame is drawn', r.midUp === 0, { midUp: r.midUp, freshWrites: r.freshWrites, stats: r.stats });
+    ok('inc 3 (ii): no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
 } finally {

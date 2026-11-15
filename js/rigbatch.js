@@ -1028,6 +1028,8 @@ function slotLeave(S) {
   rangeFree(PSK.free, S.b0, S.nb);
   slots.delete(S.b); S.b.poolOn = false;
 }
+// (tests/perf166.mjs: the merged parts the pools draw in the view this frame)
+export const poolViewParts = () => { const o = new Set(); for (const P of pools.values()) for (const x of P.lv) o.add(x[0]); return o; };
 export function poolDrop() { for (const S of [...slots.values()]) slotLeave(S); for (const P of pools.values()) { P.mesh.removeFromParent(); P.geo?.dispose(); P.geoV?.dispose(); } pools.clear(); RBPOOL.pools = 0; RBPOOL.rigs = 0; }
 // the main view, before its draw (shown: the rigs drawn merged this frame)
 function poolPre(scene, check, cam) {

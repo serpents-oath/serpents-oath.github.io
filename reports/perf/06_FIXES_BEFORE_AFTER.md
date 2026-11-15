@@ -85,6 +85,26 @@ probe (not leaks). Not changed.
 | Not reached | **< 100 in the grove.** What is left: the hero's hit sparks and rings (`fx.js` impact, ~20-24 sprites a frame while she cleaves 29), telegraphs (~15), the grove itself (~45 view, ~20 shadow), the hero (~10). Next: batch the impact sparks/rings (same idea as item 4) |
 | Picture | scattered single edge pixels where monsters overlap (81 of 129,600 with 18 in a heap; a pooled vertex goes bone → world → view, a rig's own through its root: rounded differently); pooled again: identical |
 
+## Increment 3 (i) — pooled rigs culled again: a monster out of view costs the view nothing — KEPT (`rigbatch.js` RBPOOL)
+
+| | |
+|---|---|
+| Found by | review of item 2: a pool drew every member's vertices in the view, in view or not (a rig's own meshes were frustum-culled by three) |
+| Change | each pool has two index lists over its vertices: the members whose part passes three's own frustum test (its bounds through its rig's root) for the view, every member drawn this frame for the shadow pass; rebuilt only when the set changes; a pool with nothing in view is not drawn |
+| Result | 18 monsters, six moved behind the camera: the view's pooled vertices drop by exactly the six's (64,368), the rest unchanged |
+| Picture | as item 2 (< 0.1% scattered edge pixels vs each rig drawn alone), behind-camera case the same |
+
+## Increment 3 (ii) — effect draws next to each other drawn as one — KEPT (`fxrun.js`, `?fxrun=0`)
+
+| | |
+|---|---|
+| Found by | the grove with all five waves (`perf158 pq`, `PQWAVES=1`): hit sparks and rings (`fx.js` impact), telegraphs (`projectiles.js`), skill effects (`skills.js` SkillFx) and the monsters' HP plates were each one draw: ~40 of the fight's draws |
+| Change | in the main view, a transparent MeshBasicMaterial (plain or pxify'd) or SpriteMaterial draw is held instead of made; consecutive held draws with the same settings are made together as one draw when something else comes (three's order kept: the same overlaps and blending). Per draw: matrices, colour, opacity, pxfx steps, face, map transform and which of up to 8 textures (uniforms); vertices in a float atlas written when a geometry is first seen or changed, uploaded **before** the frame (WebGL2 row upload) |
+| Result | grove, the same fight, fxrun on/off interleaved 5 pairs (`FLAGAB=FXRUN`): **GL draws 98.7 vs 138.8 a frame** (median, view + shadow + post); R.render 13.2 vs 12.2 ms on SwiftShader (its draws are cheap here; Roy's PC pays ~35-45 µs a draw). One held frame: 102 asked → 53 made in the view (59 held in 8 runs). perf158's mean over its window: 100 |
+| Picture | pixel for pixel (test: sparks, rings, telegraphs, Hera's Blessing, 12 HP plates; on, off, on again: 0 pixels) |
+| Lessons | three's ranged texture upload reads the GL's unpack state back (`getParameter`): in Chrome that waits for the GPU process to finish all work sent before, 0.4-0.8 s a frame in the grove. Upload rows straight with WebGL2's source offset, never in the middle of the frame. A full atlas is compacted (what the last frames drew kept), not cleared (clearing every frame rewrote 24k vertices a frame) |
+| Not reached | a margin under 100: the grove's own props cast ~21 shadow draws every 2nd frame (PQ rooms are not watched by `freeze.js`, so `shadowmerge.js` POOL does not take them) — next step if wanted |
+
 ## Item 4 — what the fight's ~90 unnamed transparent draws are (confirmed, not changed)
 
 A `scene.add` stack trace over 240 frames of `perf158 fight15`: they are **skill effects of the hero's mage kit**,

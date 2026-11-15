@@ -78,14 +78,16 @@ const b = await page.evaluate(async () => {
   const g = __g, RB = await import('/js/rigbatch.js'), info = g.R.renderer.info, out = [];
   const e = __mobs.find((x) => x.rig.glints?.length); if (!e) return null;
   const s = e.rig.glints[0], b0 = RB.ST.builds;
-  for (let i = 0; i < 6; i++) { s.visible = i % 2 === 0; await new Promise((r) => requestAnimationFrame(() => r())); info.autoReset = false; info.reset(); g.R.render(g.scene); out.push(info.render.calls); info.autoReset = true; }
-  s.visible = false; return { type: e.type, builds: RB.ST.builds - b0, calls: out };
+  // (draws of the glint itself that three makes: perfmd166 fxrun.js may draw it in one call with the effects next to it)
+  const ren = g.R.renderer, sd = [];
+  for (let i = 0; i < 6; i++) { s.visible = i % 2 === 0; await new Promise((r) => requestAnimationFrame(() => r())); let n = 0; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (c, sc, geo, mat, obj) { if (obj === s) n++; return rbd.apply(this, arguments); }; info.autoReset = false; info.reset(); try { g.R.render(g.scene); } finally { ren.renderBufferDirect = rbd; } out.push(info.render.calls); sd.push(n); info.autoReset = true; }
+  s.visible = false; return { type: e.type, builds: RB.ST.builds - b0, calls: out, glintDraws: sd };
 });
 console.log('glint', JSON.stringify(b));
 ok('b. a monster with a windup glint is in the fight', !!b, b);
 if (b) {
   ok('b. six glint flickers: no rig merged again', b.builds === 0, b);
-  ok('b. the glint draws when shown (one more draw call than hidden)', b.calls[0] === b.calls[1] + 1 && b.calls[2] === b.calls[3] + 1, b.calls);
+  ok('b. the glint draws when shown (drawn when shown, not when hidden)', b.glintDraws.every((n, i) => (i % 2 === 0 ? n >= 1 : n === 0)), { glintDraws: b.glintDraws, calls: b.calls });
 }
 ok('no page errors', !errors.length, errors.slice(0, 2));
 const { pass, fail } = tally(); console.log(`\n${pass} passed, ${fail} failed`);
