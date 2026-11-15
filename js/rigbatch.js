@@ -924,7 +924,7 @@ function shadowWrap(ren) {
 // rig drawn merged as usual has its bones in its slot and its own pooled meshes hidden; one that is not (culled, blinking
 // part by part, merged again since it joined, not yet joined) has zero matrices in its slot and draws its own, as before.
 // The same triangles, bones and materials: the same picture. ?rbpool=0 (or ?opt166=0): each rig its own draws.
-export const RBPOOL = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbpool=0\b/.test(location.search)), rigs: 0, pools: 0, joins: 0, joinMs: 0, verts: 0, grows: 0 };
+export const RBPOOL = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbpool=0\b/.test(location.search)), rigs: 0, pools: 0, joins: 0, joinMs: 0, verts: 0, grows: 0, idx: 0 };
 const ZB = new THREE.Bone(); ZB.matrixWorld.elements.fill(0); // (never in a scene: three never writes its matrix)
 const JOIN_VERTS = 90000, SLOT_IDLE = 300; // (vertices copied in per frame at most; frames a slot is kept for a rig not drawn)
 const PSK = { skel: null, cap: 0, free: [] }; // the pools' one skeleton: bones[0] is always ZB
@@ -954,7 +954,7 @@ function poolKey(m) {
 function poolOf(key, m, scene) {
   let P = pools.get(key); if (P) return P;
   const g0 = m.geometry, names = Object.keys(g0.attributes);
-  P = { key, names, cap: 0, free: [], geo: null, mesh: null, shadow: !!m.userData.rbShadow, hull: !!m.userData.outline, n: 0, on: 0 };
+  P = { key, names, cap: 0, free: [], geo: null, geoV: null, mesh: null, shadow: !!m.userData.rbShadow, hull: !!m.userData.outline, n: 0, on: 0, lv: [], la: [], pv: [], pa: [], nV: 0, nA: 0 };
   const pm = new THREE.SkinnedMesh(new THREE.BufferGeometry(), m.material);
   pm.castShadow = m.castShadow; pm.receiveShadow = m.receiveShadow; pm.renderOrder = m.renderOrder; pm.layers.mask = m.layers.mask; pm.customDepthMaterial = m.customDepthMaterial;
   pm.frustumCulled = false; pm.matrixAutoUpdate = false; pm.visible = false; pm.raycast = () => {}; pm.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
@@ -965,16 +965,32 @@ function poolOf(key, m, scene) {
   pools.set(key, P); RBPOOL.pools = pools.size;
   return P;
 }
+// (inc 3 (i): a pool draws only the ranges of its rigs that are seen, through an index: geoV the rigs in the view, geo
+// (the same attributes) every rig drawn this frame, for the shadow pass; rebuilt only when the set of rigs changes)
 function poolGrow(P, need) {
-  const cap = Math.max(4096, P.cap * 2, P.cap + need * 2), geo = new THREE.BufferGeometry(), old = P.geo;
+  const cap = Math.max(4096, P.cap * 2, P.cap + need * 2), geo = new THREE.BufferGeometry(), geoV = new THREE.BufferGeometry(), old = P.geo;
   for (const k of P.names) {
     const a0 = P.g0.attributes[k], arr = new a0.array.constructor(cap * a0.itemSize);
     if (old) arr.set(old.attributes[k].array);
-    const a = new THREE.BufferAttribute(arr, a0.itemSize, a0.normalized); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a);
+    const a = new THREE.BufferAttribute(arr, a0.itemSize, a0.normalized); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); geoV.setAttribute(k, a);
   }
+  for (const G of [geo, geoV]) { const ix = new THREE.BufferAttribute(new Uint32Array(cap), 1); ix.setUsage(THREE.DynamicDrawUsage); G.setIndex(ix); G.setDrawRange(0, 0); }
   rangeFree(P.free, P.cap, cap - P.cap);
-  P.geo = geo; P.cap = cap; P.mesh.geometry = geo; old?.dispose(); RBPOOL.grows++;
+  P.geo = geo; P.geoV = geoV; P.cap = cap; P.pv.length = P.pa.length = 0; P.pv.push(null); P.pa.push(null); P.mesh.geometry = P.shadow ? geo : geoV; old?.dispose(); P.oldV?.dispose(); P.oldV = geoV; RBPOOL.grows++;
 }
+// a pool's index from its rigs' parts (slot parts [m, P, v0, n]), in the order of their vertices, when the list is not the
+// one it was built from (prev, kept): returns the count, or -1 (unchanged)
+const byV0 = (x, y) => x[2] - y[2];
+function poolIndex(G, list, prev) {
+  list.sort(byV0);
+  if (list.length === prev.length) { let same = true; for (let i = 0; i < list.length; i++) if (list[i] !== prev[i]) { same = false; break; } if (same) return -1; }
+  prev.length = 0; for (const x of list) prev.push(x);
+  const ix = G.index, a = ix.array; let c = 0;
+  for (const x of list) { const v0 = x[2], n = x[3]; for (let i = 0; i < n; i++) a[c++] = v0 + i; }
+  ix.clearUpdateRanges(); if (c) { ix.addUpdateRange(0, c); ix.needsUpdate = true; } G.setDrawRange(0, c); RBPOOL.idx++;
+  return c;
+}
+const _fr = new THREE.Frustum(), _pm4 = new THREE.Matrix4(), _bs = new THREE.Sphere();
 function poolAlloc(P, n) { let s = rangeAlloc(P.free, n); if (s < 0) { poolGrow(P, n); s = rangeAlloc(P.free, n); } return s; }
 // a rig's slot: its bones' range, its pooled meshes copied in (null: nothing of it pools)
 function slotJoin(b, scene) {
@@ -1012,9 +1028,9 @@ function slotLeave(S) {
   rangeFree(PSK.free, S.b0, S.nb);
   slots.delete(S.b); S.b.poolOn = false;
 }
-export function poolDrop() { for (const S of [...slots.values()]) slotLeave(S); for (const P of pools.values()) { P.mesh.removeFromParent(); P.geo?.dispose(); } pools.clear(); RBPOOL.pools = 0; RBPOOL.rigs = 0; }
+export function poolDrop() { for (const S of [...slots.values()]) slotLeave(S); for (const P of pools.values()) { P.mesh.removeFromParent(); P.geo?.dispose(); P.geoV?.dispose(); } pools.clear(); RBPOOL.pools = 0; RBPOOL.rigs = 0; }
 // the main view, before its draw (shown: the rigs drawn merged this frame)
-function poolPre(scene, check) {
+function poolPre(scene, check, cam) {
   poolOnNow = false;
   if (!RBPOOL.on) { if (slots.size || pools.size) poolDrop(); return; }
   let budget = JOIN_VERTS;
@@ -1031,11 +1047,38 @@ function poolPre(scene, check) {
     if (S.seen !== frameNo) { slotOn(S, false); S.b.poolOn = false; }
     if (frameNo - S.seen > SLOT_IDLE || !S.b.attached() || !S.b.skeleton) slotLeave(S);
   }
-  for (const P of pools.values()) P.mesh.visible = P.on > 0 && !P.shadow;
+  // what each pool draws: a rig's ranges in the view where three would draw its own mesh (its bounds in the camera's
+  // frustum, three's own test), and every rig drawn this frame for the shadow pass (a culled monster is not among them)
+  cam.updateMatrixWorld(); _pm4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm4);
+  for (const P of pools.values()) { P.lv.length = 0; P.la.length = 0; }
+  for (const S of slots.values()) {
+    if (!S.on) continue;
+    let mw = null;
+    for (const x of S.parts) {
+      const m = x[0], P = x[1]; P.la.push(x);
+      if (P.shadow) continue;
+      if (m.frustumCulled) { mw ||= (S.b.root.updateWorldMatrix(true, false), S.b.root.matrixWorld); _bs.copy(m.boundingSphere).applyMatrix4(mw); if (!_fr.intersectsSphere(_bs)) continue; }
+      P.lv.push(x);
+    }
+  }
+  for (const P of pools.values()) {
+    if (!P.geo) continue;
+    let c = P.shadow || P.mesh.castShadow ? poolIndex(P.geo, P.la, P.pa) : -1; if (c >= 0) P.nA = c; // (the shadow pass's list: only a pool drawn there)
+    if (!P.shadow) { c = poolIndex(P.geoV, P.lv, P.pv); if (c >= 0) P.nV = c; }
+    P.mesh.visible = !P.shadow && P.nV > 0;
+  }
+  let nv = 0, na = 0; for (const P of pools.values()) { na += P.nA; if (!P.shadow) nv += P.nV; } RBPOOL.viewVerts = nv; RBPOOL.allVerts = na;
   poolOnNow = true; RBPOOL.rigs = slots.size;
 }
 function poolPost() { if (!poolOnNow) return; poolOnNow = false; for (const P of pools.values()) P.mesh.visible = false; }
-function poolShadow(on) { if (!poolOnNow) return; for (const P of pools.values()) if (P.shadow) P.mesh.visible = on && P.on > 0; }
+// the shadow pass: the shadow pools, and a pool that casts itself (a cut-out material) with every rig drawn this frame
+function poolShadow(on) {
+  if (!poolOnNow) return;
+  for (const P of pools.values()) {
+    if (P.shadow) P.mesh.visible = on && P.nA > 0;
+    else if (P.mesh.castShadow) { P.mesh.geometry = on ? P.geo : P.geoV; P.mesh.visible = on ? P.nA > 0 : P.nV > 0; }
+  }
+}
 
 // (userData.rbLazy: a rig that holds still, townsfolk asleep, is checked every 16th frame, not every one)
 // Perf (Roy 03.11): a rig that opted in (userData.rbCull = the radius of what hangs on it: monsters) and that neither the
@@ -1075,7 +1118,7 @@ renderHooks.pre.push((R) => {
     if (root.userData.rbPause) { if (b.flashOn()) { b.show(true); shown.push(b); } continue; } // a passing look on the whole rig (entities.js: a monster's white hit blink): unchecked, and the merge carries on unchanged after it; drawn merged in the blink's material when it covers every merged part (flashOn), else part by part as before
     try { if (check && !(root.userData.rbLazy && b.ready && (frameNo + b.born) & 15)) { const t0 = performance.now(); b.sync(); ST.syncMs += performance.now() - t0; } b.show(true); shown.push(b); } catch (e) { console.warn('[rigbatch]', e); b.show(false); b.release(); batches.delete(b); b.root.userData.rb = 'off'; }
   }
-  if (!only && !R.fixed && R.scene) poolPre(R.scene, check); // (items 2, 5: the main view only; a portrait or a preview draws each rig's own)
+  if (!only && !R.fixed && R.scene) poolPre(R.scene, check, R.camera); // (items 2, 5: the main view only; a portrait or a preview draws each rig's own)
 });
 renderHooks.post.push(() => { poolPost(); for (const b of shown) { b.show(false); b.flashOff(); } shown = []; for (const r of hid) { r.visible = true; r.userData.rbSkip = false; } hid.length = 0; });
 

@@ -417,7 +417,13 @@ try {
       const set = async (on) => { RB.RBPOOL.on = on; RB.setRigAtlas(true); await fr(30); };
       const batched = mons.filter((e) => typeof e.rig?.root.userData.rb === 'object').length;
       const A = read(), pool = { ...RB.RBPOOL }; await set(false); const B = read(); await set(true); const A2 = read();
-      return { monsters: mons.length, batched, on: A.all, off: B.all, saved: B.all - A.all, monsOn: A.n, monsOff: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4, pool };
+      // (inc 3 (i)) six of them put behind the camera: the pools no longer draw their vertices in the view, the same frame
+      const vv0 = RB.RBPOOL.viewVerts, cx = cam.x, cz = cam.z, theirs = mons.slice(12).reduce((t, e) => t + e.rig.root.userData.rb.proxies.filter((m) => m.userData.inPool && !m.userData.rbShadow).reduce((u, m) => u + m.geometry.attributes.position.count, 0), 0);
+      mons.slice(12).forEach((e, i) => e.home0.set(cx - dx * 9 + (i - 2.5) * 1.6 * -dz, e.home0.y, cz - dz * 9 + (i - 2.5) * 1.6 * dx));
+      g.paused = false; hold = true; pin(); await fr(40); g.paused = true; await fr(4); hold = false;
+      const vv1 = RB.RBPOOL.viewVerts, C = read(); await set(false); const D = read(); await set(true);
+      return { monsters: mons.length, batched, on: A.all, off: B.all, saved: B.all - A.all, monsOn: A.n, monsOff: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4, pool,
+        vv0, vv1, theirs, behindDiff: cmp(C.px, D.px), behindDraws: [C.all, D.all] };
     });
     ok('item 2: a pack of monsters of three kinds, merged', r.monsters === 18 && r.batched === 18, r);
     ok('item 2: the frame\'s draws (view + shadow) fewer by at least 2.5 a monster (their own ~4.5: merged meshes, hull, shadow)', r.saved >= r.monsters * 2.5, r);
@@ -425,6 +431,8 @@ try {
     // differently, so where 18 monsters' edges overlap a few single pixels land the other way, as in merging itself)
     ok('item 2: the same frame pooled as drawn rig by rig: only scattered edge pixels (< 0.1%)', r.diff < r.px * .001, r);
     ok('item 2: pooled again: the same frame as the first time, to the same standard', r.back < r.px * .0005, r);
+    ok('inc 3 (i): six monsters out of view: their pooled vertices no longer drawn in the view', r.theirs > 0 && r.vv0 - r.vv1 >= r.theirs * .95, { vv0: r.vv0, vv1: r.vv1, theirs: r.theirs });
+    ok('inc 3 (i): and the frame still the same as each rig drawn by itself (< 0.1%)', r.behindDiff < r.px * .001, { behindDiff: r.behindDiff, draws: r.behindDraws });
     ok('item 2: no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
