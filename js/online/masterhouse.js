@@ -32,10 +32,12 @@ export const HOUSE_STYLE = {
 // and an upper storey with its own roof; each job's touch (Marathon's shields and spears, the hunters' antlers and hides, the
 // thieves' lanterns and a crow on the ridge). ~13 m wide, ~12 m deep, ~10 m to the ridge. Local +z is its front.
 const W0 = 13, D0 = 12, PORCH = 3.2, H1 = 5.4, H2 = 3.2, B = .22; // (B: the porch floor's height)
-export function houseExterior(K, job, lx, lz, ry) {
-  const S = HOUSE_STYLE[job] || HOUSE_STYLE.warrior, c = Math.cos(ry), s = Math.sin(ry);
-  const L = (x, z) => [lx + c * x + s * z, lz - s * x + c * z]; // the house's own x/z to the layout's
-  const q = K.grp(lx, lz, ry), bz = -PORCH - (D0 - PORCH) / 2, BD = D0 - PORCH; // (the body's centre and depth, behind the porch)
+// village175b (Roy 15.11: "the master's house in the middle, and it need not be so big from outside"): sc scales the whole house
+// (its look, its colliders, its door and torches); 1 is the size it had
+export function houseExterior(K, job, lx, lz, ry, sc = 1, o = {}) {
+  const S = { ...(HOUSE_STYLE[job] || HOUSE_STYLE.warrior), ...(o.style || {}) }, c = Math.cos(ry), s = Math.sin(ry);
+  const L = (x, z) => [lx + (c * x + s * z) * sc, lz + (-s * x + c * z) * sc]; // the house's own x/z to the layout's
+  const q = K.grp(lx, lz, ry); q.scale.setScalar(sc); const bz = -PORCH - (D0 - PORCH) / 2, BD = D0 - PORCH; // (the body's centre and depth, behind the porch)
   // the plinth and the steps up to the porch
   box(q, W0 + 1.2, .14, D0 + 1, S.base, 0, .07, -D0 / 2 + .2); box(q, W0 + .6, .1, D0 + .4, S.wall2, 0, .17, -D0 / 2 + .2);
   box(q, 5.4, .1, 1.2, S.base, 0, .05, .7); // (a low plinth: she walks onto the porch, her feet on it)
@@ -54,7 +56,7 @@ export function houseExterior(K, job, lx, lz, ry) {
   for (let i = 0; i < 3; i++) box(q, 1.05, .1, .16, S.trim, .6, B + .7 + i * 1.1, dz + .22);
   box(q, 3.4, .45, .5, S.wall2, 0, B + 4.3, dz + .1); box(q, 2.6, .18, .12, S.cloth, 0, B + 4.3, dz + .36);
   box(q, 3.2, .06, 1.4, S.base, 0, B + .02, dz + .9);
-  const dq = K.grp(lx, lz, ry, { dyn: true });
+  const dq = K.grp(lx, lz, ry, { dyn: true }); dq.scale.setScalar(sc);
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.4), new THREE.MeshBasicMaterial({ color: S.glow, transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false }));
   glow.position.set(0, B + 1.75, dz + .4); dq.add(glow);
   // the porch: four columns, the architrave, a stepped pediment with the master's sign, the porch roof
@@ -89,11 +91,11 @@ export function houseExterior(K, job, lx, lz, ry) {
     for (let i = 0; i < 3; i++) { const ch = box(q, .9, .6, .6, i % 2 ? '#5a3e26' : '#4a3220', -5.2 + i * .95, B + .3 + (i === 1 ? .6 : 0), -1.2); ch.rotation.y = .2 * (i - 1); }
   }
   // torches either side of the steps (the kit's own fires: they glow and flicker, and light the door at night)
-  for (const sx of [-1, 1]) { const [tx, tz] = L(sx * 3.1, 1.3); K.torch(tx, tz, job === 'rogue' ? ['#6a2aff', '#a66bff', '#f0e0ff'] : job === 'archer' ? ['#9fd8ff', '#e8f6ff', '#ffffff'] : undefined, 2.3); }
+  for (const sx of [-1, 1]) { const [tx, tz] = L(sx * 3.1, 1.3); K.torch(tx, tz, job === 'rogue' ? ['#6a2aff', '#a66bff', '#f0e0ff'] : job === 'archer' ? ['#9fd8ff', '#e8f6ff', '#ffffff'] : undefined, 2.3 * Math.max(.8, sc)); }
   // the walls block the walk (one box for the body, one round each porch column); the porch stays open to the door
   const [cx, cz] = L(0, bz), w = K.W(cx, cz), VIEWY = Math.PI / 4;
-  K.cols.push({ type: 'box', x: w.x, z: w.z, hw: W0 / 2 + .3, hd: BD / 2 + .2, rot: -(ry + VIEWY) });
-  for (const x of [-4.6, -1.8, 1.8, 4.6]) { const [px, pz] = L(x, -.4), pw = K.W(px, pz); K.cols.push({ type: 'circle', x: pw.x, z: pw.z, r: .45 }); }
+  K.cols.push({ type: 'box', x: w.x, z: w.z, hw: (W0 / 2 + .3) * sc, hd: (BD / 2 + .2) * sc, rot: -(ry + VIEWY) });
+  for (const x of [-4.6, -1.8, 1.8, 4.6]) { const [px, pz] = L(x, -.4), pw = K.W(px, pz); K.cols.push({ type: 'circle', x: pw.x, z: pw.z, r: .45 * sc }); }
   const [ix, iz] = L(0, -PORCH + 1.2), [ox, oz] = L(0, 1.6);
   return { door: { x: ix, z: iz }, out: { x: ox, z: oz } }; // (door: where the "Enter" stands, under the porch; out: where she comes back out)
 }

@@ -993,10 +993,10 @@ function vineGeo() {
   return (VINE ||= mergeParts([[BOX, '#6a4c34', 0, .6, 0, .1, 1.2, .1], [BOX, '#6a4c34', 0, 1.15, 0, 1.9, .05, .05],
     [ICO, '#4f7f36', -.5, 1.05, 0, .55, .42, .42], [ICO, '#5e8e40', .45, 1.0, .05, .5, .4, .4], [ICO, '#47732f', 0, .85, -.08, .5, .45, .4], [ICO, '#6a2a5a', .2, .7, .2, .12, .14, .12]]));
 }
-export function buildTrees(g, list) {
+export function buildTrees(g, list, o = {}) { // (village175b: o.one, every tree of a kind in its first form: one draw a kind, not two)
   const { veg, treeMat, natMat, tallMat, tall, solid } = vegKit(), root = new THREE.Group(), colliders = [], by = {}, R = PR.rng(list.length + 7);
   root.name = 'planted';
-  for (const t of list) { const k = t.k === 'vine' ? 'vine' : veg[t.k + '2'] && R() < .5 ? t.k + '2' : t.k; (by[k] ||= []).push(t); }
+  for (const t of list) { const k = t.k === 'vine' ? 'vine' : !o.one && veg[t.k + '2'] && R() < .5 ? t.k + '2' : t.k; (by[k] ||= []).push(t); }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
   for (const [k, arr] of Object.entries(by)) {
     const geo = k === 'vine' ? vineGeo() : veg[k]; if (!geo) continue;

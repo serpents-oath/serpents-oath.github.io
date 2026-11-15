@@ -90,7 +90,7 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
   (one runner per shared monster), `shared.js`/`worldclock.js` (same weather/time for all), `netloot.js`, `mobs.js`.
 - **Features:** `jobs*.js` + `jobs/` (4 jobs, tiers, lessons; `jobs/masterboss.js`: the job-4 duel with the path's master,
   gating the tier-4 quests' last 'back' step, a solo instance, `g.masterBoss`, arena hook `g.masterBossArena`; `mastervil.js`: the four
-  masters' villages on the halls' sites (`villagelevels.js`: their walkable terraces and stairs as terrain decks; `hallwares.js`: each village's four sellers, the clothier's and potion seller's shelves, the halls' two extra armour sets, the sellers' map pins), `masterarea.js`: each master's own map entered from the village, where the duel is fought), `stats.js`/`balance.js`, `progress.js` (reports to server),
+  masters' villages on the halls' sites (`mastertowns.js`: the rebuilt towns' plans, dressing and atmosphere, village175b; `villagelevels.js`: their walkable terraces and stairs as terrain decks; `hallwares.js`: each village's four sellers, the clothier's and potion seller's shelves, the halls' two extra armour sets, the sellers' map pins), `masterarea.js`: each master's own map entered from the village, where the duel is fought), `stats.js`/`balance.js`, `progress.js` (reports to server),
   `social/` (friends, party, guild, party frame), `trade.js`, `bank.js`, `craft/`, `chat.js`/`translate.js`,
   `remotefx.js` (others' skill VFX), `overhead.js` (names), `staffrole.js` (role from server), anti-cheat `acnotice.js`/`vacwatch.js`.
 - **Dev:** `jobsdev.js` is an in-page stand-in of server RPCs for `?mode=online&play=1` and tests.

@@ -3178,6 +3178,7 @@ async function startGame(sv) {
   g.hamadryads = new Hamadryads(g); // v31: the Hamadryad Oaks, some of the grand oaks of the old forests (hamadryad.js)
   g.vistas_ = new Vistas(g);
   try { installClimb(g); for (const q of treeSpots(g)) addClimbTree(g, q); cityLadders(g); } catch (e) { console.warn('climb.js', e); } // ladder176 (before the land is streamed: the trees' yards are reserved)
+  for (const f of g._mvLadders || []) { try { f(); } catch (e) { console.warn('mastervil ladders', e); } } // village175b (Roy 15.11): the masters' towns' ladders (mastervil.js), once the climbing is installed
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
   g.ferry = new Ferry(g);
