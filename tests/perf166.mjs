@@ -352,6 +352,42 @@ try {
     ok('1c: no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
+  // ---- increment 3, 1b (js/online/avlod.js AVBATCH): every baked look of a level in one BatchedMesh (multi-draw), its outline
+  // another: the players' baked figures in a handful of draws, the same frame (the same figures put both ways in one task)
+  if (PART === 'all' || PART === 'crowd' || PART === 'avbatch') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 20, w: 480, h: 270, q: '&gfx=high&fullres&god=1&place=athenai&hour=16', label: 'avbatch' });
+    const r = await page.evaluate(async () => {
+      const g = __g, AL = await import('/js/online/avlod.js'), C = await import('/tools/crowd-probe.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await C.crowd(g, 40, { radius: 26, moving: true, gear: true }); await fr(30);
+      const L = globalThis.__rt?.layer?.avatars?.lod; if (!L) return { none: true };
+      const t0 = performance.now(); while ((L.queue.size || L.looks.size < 20) && performance.now() - t0 < 240000) await fr(10);
+      await fr(20);
+      const multi = g.R.renderer.extensions.has('WEBGL_multi_draw');
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now, P = g.player.pos, cam = R.camera.position;
+      const keys = [...L.looks.entries()].filter(([, x]) => x.lv[2]).map(([k, x]) => [k, !!x.lv[1]]);
+      // figures in front of her, every look twice (one walking), some at the middle level: the same arguments both ways
+      const fx = P.x - cam.x, fz = P.z - cam.z, fl = Math.hypot(fx, fz) || 1, dx = fx / fl, dz = fz / fl;
+      const putAll = () => { L.begin(); keys.forEach(([k, mid], i) => { for (let c = 0; c < 2; c++) { const d = 4 + (i % 6) * 1.6 + c * .8, s = (Math.floor(i / 6) - 2) * 1.3; L.put(k, mid && i % 5 === 4 ? 1 : 2, P.x + dx * d - dz * s, P.y || 0, P.z + dz * d + dx * s, i * .7, c === 1, .8 + (i % 3) * .2, i * .9); } }); L.end(0); };
+      const read = () => {
+        let n = 0; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (cm, sc, geo, mat, obj) { if (obj.userData.avLod) n++; return rbd.apply(this, arguments); };
+        performance.now = () => 123456.5; Date.now = () => 1.7e12;
+        try { ren.shadowMap.needsUpdate = true; R.render(g.scene); ren.shadowMap.needsUpdate = true; R.render(g.scene); } finally { performance.now = pn; Date.now = dn; ren.renderBufferDirect = rbd; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, n: n / 2 };
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      AL.AVBATCH.on = true; putAll(); const A = read();
+      AL.AVBATCH.on = false; putAll(); const B = read();
+      AL.AVBATCH.on = true; putAll(); const A2 = read();
+      return { multi, looks: keys.length, figures: keys.length * 2, on: A.n, off: B.n, diff: cmp(A.px, B.px), back: cmp(A.px, A2.px), px: A.px.length / 4, stats: L.stats() };
+    });
+    ok('1b: baked looks to draw (20+), the multi-draw extension here', !r.none && r.looks >= 20 && r.multi, r);
+    ok('1b: the baked figures in a handful of draws (<= 6, view + shadow), not ~2 per look', r.on <= 6 && r.off >= r.looks * 2, r);
+    ok('1b: the same frame as one instanced mesh per look (pixel for pixel)', r.diff === 0, r);
+    ok('1b: and back: the same pixels', r.back === 0, r);
+    ok('1b: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
 } finally {
   await browser.close(); srv.close();
   const { pass, fail } = tally(); console.log(`\nperf166: ${pass} passed, ${fail} failed`); process.exitCode = fail ? 1 : 0;
