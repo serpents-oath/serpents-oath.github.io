@@ -38,9 +38,10 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
   // doesn't pump), and at once when her gear changes (refit). Round 33 INV2 (Roy: "she should be right in the middle of the
   // window"): the frame is centred on HER BODY: her hips sideways, her head-to-feet column (helmet included) up and down.
   // Wings, weapons and shields widen the frame only up to EXTRA x what her body needs; past that they are cut at the edge.
-  const FIT = { box: null, pts: [], body: [], samples: [], t: 0, d: 0, sx: 0, sy: 0, snap: true };
+  const FIT = { box: null, pts: [], body: [], samples: [], t: 0, d: 0, sx: 0, sy: 0, snap: true, tC: null, tBody: [], tPts: [] };
   const M = { top: .92, bot: .86, side: .92 }; // the share of the canvas she may fill (the bottom keeps room for the hint line)
   const EXTRA = 1.3;
+  const TURN = { on: !/[?&]pvturn=0\b/.test(location.search), n: 36 }; // (pose170: the frame the same from every side, turnSets)
   const tmpM = new THREE.Matrix4(), invM = new THREE.Matrix4(), V3 = new THREE.Vector3();
   // what is not her body: wings (the back socket), the weapons in or on her, the shield on her arm or back
   const extrasOf = (r) => new Set([r.backSock, r.weaponR, r.weaponL, r.shieldL, r.shieldBase, r.shieldBack, r.sword, r.shield].filter(Boolean));
@@ -72,7 +73,30 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     const m = measure(r); if (!m) return FIT.box;
     FIT.samples.push(m); if (FIT.samples.length > 6) FIT.samples.shift(); // ~2 s of her poses (wings beat, braids swing)
     FIT.box = FIT.samples.reduce((u, x) => u.union(x.box), new THREE.Box3()); FIT.pts = FIT.samples.map((x) => x.pts); FIT.body = FIT.samples.map((x) => x.body);
+    if (TURN.on) turnSets(r);
     return FIT.box;
+  }
+  // pose170 (Roy 14.11: "when you ROTATE it she seems to jump ZOOM IN / ZOOM OUT"): the frame was solved for the camera's
+  // direction of the moment from her shape as seen from there, so her width (a weapon, wings, the arms) seen side-on or
+  // face-on changed the distance and the centring at every step of a turn. Now her shape is taken round her standing
+  // column: for her body and for everything she carries, the furthest any of it reaches from the line up through her hips
+  // (a radius) and its lowest and highest points, laid out as rings of points round that line (TURN.n of them at the
+  // bottom and at the top). The frame fitted to those rings is the same from every side (to within cos(pi / n)), so a turn
+  // only turns her. Made only when her shape is measured again (every .35 s, or on a refit), never per frame.
+  // ?pvturn=0: the frame of the moment's direction, as before.
+  function turnSets(r) {
+    const hip = r.hip || r.torso; let hx = 0, hz = 0;
+    if (hip) { r.root.updateMatrixWorld(true); hip.getWorldPosition(V3).applyMatrix4(invM.copy(r.root.matrixWorld).invert()); hx = V3.x; hz = V3.z; }
+    const ring = (sets) => {
+      let rad = 0, y0 = Infinity, y1 = -Infinity;
+      for (const P of sets) for (let i = 0; i < P.length; i += 3) { rad = Math.max(rad, Math.hypot(P[i] - hx, P[i + 2] - hz)); y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); }
+      if (!(y1 >= y0)) return [];
+      const out = new Float32Array(TURN.n * 6);
+      for (let j = 0; j < TURN.n; j++) { const a = j / TURN.n * Math.PI * 2, x = hx + Math.sin(a) * rad, z = hz + Math.cos(a) * rad; out.set([x, y0, z, x, y1, z], j * 6); }
+      return [out];
+    };
+    FIT.tBody = ring(FIT.body); FIT.tPts = ring(FIT.pts);
+    FIT.tC = new THREE.Vector3(hx, (FIT.box.min.y + FIT.box.max.y) / 2, hz);
   }
   // camera distance and centring for the camera's direction now. The sums run in her own frame: the camera's axes are turned
   // into it once (her root may be turned and scaled in the world)
@@ -83,10 +107,12 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), tanH = tanV * cam.aspect;
     const dir = new THREE.Vector3(Math.sin(a), .2, Math.cos(a)).normalize(); // from the target towards the camera
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize(), up = new THREE.Vector3().crossVectors(dir, right).normalize();
-    const cl = box.getCenter(new THREE.Vector3()), c = cl.clone().applyMatrix4(r.root.matrixWorld);
+    const turn = TURN.on && FIT.tC, BODY = turn ? FIT.tBody : FIT.body, ALL = turn ? FIT.tPts : FIT.pts; // (pose170: the rings round her column)
+    const cl = turn ? FIT.tC.clone() : box.getCenter(new THREE.Vector3()), c = cl.clone().applyMatrix4(r.root.matrixWorld);
     r.root.getWorldQuaternion(qi).invert(); r.root.getWorldScale(wsc); const s = wsc.y || 1;
     const R0 = right.clone().applyQuaternion(qi).multiplyScalar(s), U0 = up.clone().applyQuaternion(qi).multiplyScalar(s), D0 = dir.clone().applyQuaternion(qi).multiplyScalar(s);
-    const each = (sets, fn) => { for (const P of sets) for (let i = 0; i < P.length; i += 3) { const x = P[i] - cl.x, y = P[i + 1] - cl.y, z = P[i + 2] - cl.z; fn(x * R0.x + y * R0.y + z * R0.z, x * U0.x + y * U0.y + z * U0.z, x * D0.x + y * D0.y + z * D0.z); } };
+    const fz = turn ? 0 : 1; // (the rings: their silhouette, width and height, without the depth a ring has and her shape has not)
+    const each = (sets, fn) => { for (const P of sets) for (let i = 0; i < P.length; i += 3) { const x = P[i] - cl.x, y = P[i + 1] - cl.y, z = P[i + 2] - cl.z; fn(x * R0.x + y * R0.y + z * R0.z, x * U0.x + y * U0.y + z * U0.z, fz * (x * D0.x + y * D0.y + z * D0.z)); } };
     const solve = (sets, cx, cy) => { // the nearest distance at which every point fits, the target shifted (cx, cy) along right / up
       let d = 0;
       each(sets, (px, py, pz) => { const x = px - cx, y = py - cy; d = Math.max(d, pz + Math.abs(x) / (M.side * tanH), pz + (y > 0 ? y / (M.top * tanV) : -y / (M.bot * tanV))); });
@@ -97,15 +123,15 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     if (hip) { r.root.updateMatrixWorld(); hip.getWorldPosition(hipL).applyMatrix4(invM.copy(r.root.matrixWorld).invert()).sub(cl); } else hipL.set(0, 0, 0);
     const cx = hipL.x * R0.x + hipL.y * R0.y + hipL.z * R0.z;
     // up and down: her head-to-feet column in the middle (between the top and bottom margins)
-    let cy = 0, d = solve(FIT.body, cx, 0);
+    let cy = 0, d = solve(BODY, cx, 0);
     for (let k = 0; k < 2; k++) {
       let y0 = Infinity, y1 = -Infinity;
-      each(FIT.body, (px, py, pz) => { const ny = (py - cy) / ((d - pz) * tanV), ty = ny < 0 ? ny / M.bot : ny / M.top; if (ty < y0) y0 = ty; if (ty > y1) y1 = ty; });
+      each(BODY, (px, py, pz) => { const ny = (py - cy) / ((d - pz) * tanV), ty = ny < 0 ? ny / M.bot : ny / M.top; if (ty < y0) y0 = ty; if (ty > y1) y1 = ty; });
       cy += (y0 + y1) / 2 * d * tanV * (M.top + M.bot) / 2;
-      d = solve(FIT.body, cx, cy);
+      d = solve(BODY, cx, cy);
     }
     // her gear may widen the frame, up to EXTRA x her body's own fit (then the edge cuts it)
-    const dAll = solve(FIT.pts, cx, cy);
+    const dAll = solve(ALL, cx, cy);
     d = Math.max(d, Math.min(dAll, d * EXTRA));
     // smoothed (a turn or a new piece eases the frame rather than jumping it); the first frame and a refit snap
     const k = FIT.snap ? 1 : Math.min(1, dt * 6);
@@ -184,7 +210,7 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     size: () => [...opts.fixed],
     scale: () => scale,
     // her gear changed: measure her again now and snap the frame to it
-    refit() { FIT.samples.length = 0; FIT.box = null; FIT.pts = []; FIT.body = []; FIT.t = 0; FIT.snap = true; },
+    refit() { FIT.samples.length = 0; FIT.box = null; FIT.pts = []; FIT.body = []; FIT.tC = null; FIT.t = 0; FIT.snap = true; },
     // where her bounds fall in the canvas now, in NDC (-1..1), for the tests: {x0, x1, y0, y1} or null
     frameNdc() {
       if (!rig || !FIT.box) return null;
@@ -194,7 +220,7 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
         for (let i = 0; i < P.length; i += 3) { const p = V3.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(rig.root.matrixWorld).project(cam); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
         return { x0, x1, y0, y1 }; };
       const hip = rig.hip || rig.torso, hx = hip ? hip.getWorldPosition(V3).project(cam).x : null;
-      return { ...ext(m.pts), body: ext(m.body), hipX: hx };
+      return { ...ext(m.pts), body: ext(m.body), hipX: hx, camD: cam.position.distanceTo(tgt) };
     },
     // let go of the rig (its objects leave layer 2)
     release() { if (rig) rig.root.traverse((o) => o.layers.disable(LAYER)); rig = null; },

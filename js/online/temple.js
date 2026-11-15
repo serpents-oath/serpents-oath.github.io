@@ -21,6 +21,13 @@ export const V_FEET = [464, 286];
 export const GEO = { tx: V_FEET[0], sy: V_FEET[1], k: 1 };
 export const TX = GEO.tx, SY = GEO.sy, BAY = 40;
 export const bayX = (i, g = GEO) => g.tx + (i - 2) * BAY * g.k; // the middle of bay i (0..4, left to right as drawn)
+// pose170 (Roy 14.11: "make the temple on the select screen 30% bigger, keep the characters the same size, so they stand more
+// between the columns"): geo.tk draws the temple tk times bigger than geo.k (its columns, bays, plinths, steps and roof),
+// standing at (tx + tdx, sy + tdy); the heroes are drawn at their own size (sanctuary.js hk) on its bigger plinths, in its
+// wider bays. The annex beside it (the buttons' panel) keeps the size and the place geo gives it (k, tx, sy), so the
+// buttons stay where they were. tgeo(geo): the temple's own geo (made once per geo); templeBox and bayX take either.
+const TG = new WeakMap();
+export const tgeo = (g) => { if (!g || !g.tk || g._g0) return g; let t = TG.get(g); if (!t) TG.set(g, t = { ...g, k: g.k * g.tk, tx: g.tx + (g.tdx || 0), sy: g.sy + (g.tdy || 0), _g0: g }); return t; };
 const HOR = 196, VPX = 320, DEPTH = .9; // the harbour's horizon; the porch's back wall is DEPTH times as far from it as the front
 const TAU = Math.PI * 2;
 const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -40,6 +47,7 @@ const MARBLE = hex('#ece3cf'), GOLD = hex('#e0b048'), BRONZE = hex('#b07a3c'), F
 // the temple's measurements at scale k (every length of the drawing is k times the small temple's).
 // stand: the y the heroes' soles stand at (the top of their plinths); plinth: its width and height
 export function templeBox(g = GEO) {
+  g = tgeo(g); const A = g._g0 || g, sa = (v) => Math.round(v * A.k); // (pose170: the annex at its own size and place, A)
   const s = (v) => Math.round(v * g.k), half = s(118);
   // (Roy 2.11: "the heroes must look as if they really stand on the plinths": a wider plinth with a deeper top, the soles a
   // little in front of the middle of that top, and a contact shadow under them, draw occ)
@@ -47,8 +55,8 @@ export function templeBox(g = GEO) {
   const stand = g.sy - plinth.back - plinth.h - Math.round(plinth.top * (g.land ? .42 : .5));
   // the annex (Roy 2.11: "the buttons as an integral part of the temple, on its right, a small part of the same stone"):
   // a little shrine of the same marble standing beside the steps; face: the sunk panel the buttons sit in
-  const ax0 = g.tx + half + s(14), ax1 = ax0 + s(52);
-  const annex = g.annex ? { x0: ax0, x1: ax1, top: g.sy - s(84), base: g.sy + s(12), face: { x0: ax0 + s(6), x1: ax1 - s(6), y0: g.sy - s(68), y1: g.sy - s(4) } } : null;
+  const ax0 = A.tx + sa(118) + sa(14), ax1 = ax0 + sa(52);
+  const annex = g.annex ? { k: A.k, sy: A.sy, x0: ax0, x1: ax1, top: A.sy - sa(84), base: A.sy + sa(12), face: { x0: ax0 + sa(6), x1: ax1 - sa(6), y0: A.sy - sa(68), y1: A.sy - sa(4) } } : null;
   return { left: g.tx - half, right: g.tx + half, colTop: g.sy - s(110), archTop: g.sy - s(120), entTop: g.sy - s(136), apex: g.sy - s(169), bay: BAY * g.k,
     brazier: half + s(14), plinth, stand, annex };
 }
@@ -67,7 +75,7 @@ const emblemLoad = () => emblemP ||= new Promise((res) => { const im = new Image
 export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {}) {
   const x = canvas.getContext('2d'); canvas.width = W; canvas.height = H;
   const cache = document.createElement('canvas'); cache.width = W; cache.height = H; const a = cache.getContext('2d');
-  let P = null, warm = 0, day = 1, fromRight = true, sunUp = 0, g = geo;
+  let P = null, warm = 0, day = 1, fromRight = true, sunUp = 0, g = tgeo(geo);
   const s = (v) => Math.round(v * g.k);
   // a point of the porch at its back wall (one-point perspective toward the horizon)
   const bx = (px) => VPX + (px - VPX) * DEPTH, by = (py) => HOR + (py - HOR) * DEPTH;
@@ -93,13 +101,14 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
     if (g.hill) hillside();
     if (g.land) landscape();
     foundation(L, R, S0);
-    if (B.annex) annexOf(B.annex, S0, stone, shade, deep, dark);
+    if (B.annex && !g._g0) annexOf(B.annex, S0, stone, shade, deep, dark);
     steps(L, R, S0, stone, shade, deep);
     porch(cols, S0, B, stone, shade, deep, dark);
     for (let i = 0; i < 5; i++) plinth(bayX(i, g), S0, B.plinth, stone, shade, deep);
     for (const cx of cols) column(cx, B.colTop, S0, cr, stone, shade, deep);
     entablature(L, R, S0, stone, shade, deep, dark);
     pediment(L, R, T0, S0, stone, shade, deep);
+    if (B.annex && g._g0) annexOf(B.annex, S0, stone, shade, deep, dark); // (pose170: the bigger temple reaches behind the annex, which stands before it)
     drawFrieze(lit(MARBLE, .5), lit(MARBLE, .72), lit(MARBLE, .95));
   }
   // the carvings (see EMBLEM_SRC): one relief made for the hour, set into every metope
@@ -363,6 +372,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
   // the annex: a small shrine of the temple's marble beside its steps, on three steps of its own; pilasters at its corners,
   // a cornice and a low gable with a bronze fire bowl, and on its face a sunk panel the buttons are set into (sanctuary.js)
   function annexOf(A, S0, stone, shade, deep, dark) {
+    const s = (v) => Math.round(v * A.k); S0 = A.sy; // (pose170: at its own size and place, whatever the temple's: templeBox)
     const { x0, x1, top, base, face } = A, w = x1 - x0;
     for (let i = 2; i >= 0; i--) { // its steps
       const e = s(2 + i * 3), y = S0 + s(i * 4), y2 = S0 + s(i * 4 + 4);
@@ -622,7 +632,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
       for (let n = 0; n < 6; n++) { const ph = (t * .4 + n / 6) % 1; x.fillStyle = rgb([255, 236, 170], (1 - ph) * .7); x.fillRect((cx + Math.sin(n * 2.3 + t * .7) * pl.w * .42) | 0, (ty - ph * s(60)) | 0, 1, 1); }
     }
     for (const [d, ph] of [[-B.brazier, 0], [B.brazier, 1.7]]) { const bxx = g.tx + d; if (bxx > 10 && bxx < W - 10 && !(B.annex && d > 0)) brazier(bxx, g.sy + s(13), t + ph); }
-    if (B.annex) { const A = B.annex; brazier(Math.round((A.x0 + A.x1) / 2), A.top - s(2), t + 1.7, .7); }
+    if (B.annex) { const A = B.annex; brazier(Math.round((A.x0 + A.x1) / 2), A.top - Math.round(2 * A.k), t + 1.7, .7); }
   }
   // a bronze brazier on a tripod at each end of the steps; its glow on the stone around it, stronger at night
   function brazier(bxx, byy, t) {
@@ -648,5 +658,5 @@ export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {
   }
 
   setHour(hour);
-  return { draw, setHour, setGeo(ng) { g = ng; drawStone(); }, get emblems() { return slots.length; }, get geo() { return g; }, bayX: (i) => bayX(i, g), get palette() { return P; }, get box() { return templeBox(g); } };
+  return { draw, setHour, setGeo(ng) { g = tgeo(ng); drawStone(); }, get emblems() { return slots.length; }, get geo() { return g; }, bayX: (i) => bayX(i, g), get palette() { return P; }, get box() { return templeBox(g); } };
 }

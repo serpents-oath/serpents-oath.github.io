@@ -3208,7 +3208,9 @@ function poiseV(r, dt, st, k, on, bare) {
   const T = r.torso, br = Math.sin(r.phase * .6), G = r.gest || (r.gest = { t: 0, d: 0, i: 0, gap: .3, L: 0, R: 0 });
   T.rotation.x += (-.05 + br * .01 - T.rotation.x) * w;
   // feet: weight on the right leg, the left a little ahead and out
-  const hy = r.hip.position.y += (.89 + br * .004 - r.hip.position.y) * w, fy = FOOT_Y - (hy - .02) - r.body.position.y, hz = r.hip.position.z;
+  // (pose170, Roy 14.11 "standing still she must stand straight": at ease and still the hips 1 cm higher, as the carries'
+  // calm stance stands, the knees ~12-16 degrees, not up to 22; ?stand=0: as before)
+  const hy = r.hip.position.y += ((calmStill(r, st) ? .9 : .89) + br * .004 - r.hip.position.y) * w, fy = FOOT_Y - (hy - .02) - r.body.position.y, hz = r.hip.position.z;
   legIK(r, 'L', fy, .08 - hz, -.09, w); legIK(r, 'R', fy, -.03 - hz, .05, w);
   if (!bare) return; // a sword and shield in hand keep their own rest
   // a gesture now and then while the words come (some lines get none)
@@ -3276,6 +3278,23 @@ function clearDir(r, st, h, a, L, out, d) {
   }
   return d;
 }
+// pose170 (Roy 14.11: "her hand is really distorted (circled in red); go over every part of the characters' bodies and make sure
+// everything is at the angles and anatomy of a human"): a hand that carries a weapon at ease (carryV) was turned by aimHand
+// with the world's up as its roll, whatever way the forearm ran, so with the elbow bent (the forearm running forward to the
+// hip) the hand stood off the end of the forearm at up to ~95 degrees, a broken wrist sticking out beside the hip. The roll
+// is taken from the forearm now: the hand's own line follows the forearm as far as the weapon's line lets it (the weapon
+// still points exactly where the carry points it), so the wrist only turns the way a wrist turns. ?wristup=0: as before.
+export const WRISTUP = { on: !/[?&]wristup=0\b/.test(typeof location < "u" ? location.search : "") };
+const _fuE = new THREE.Vector3(), _fuH = new THREE.Vector3(), _fuO = new THREE.Vector3();
+function foreUp(r, side, d) { // the forearm's line toward the elbow (torso space), for aimHand's up; undefined: aimHand's own
+  if (!WRISTUP.on) return void 0;
+  const A = side === "L" ? r.armL : r.armR, E = side === "L" ? r.elbowL : r.elbowR;
+  A.updateMatrix(); E.updateMatrix();
+  _fuE.copy(E.position).applyMatrix4(A.matrix); handToTorso(r, side, _fuO.set(0, 0, 0), _fuH);
+  const u = _fuE.sub(_fuH), n = u.length(); if (n < 1e-4) return void 0;
+  u.divideScalar(n);
+  return Math.abs(u.dot(d)) / (d.length() || 1) > .97 ? void 0 : u; // (the weapon along the forearm: no roll to take from it)
+}
 // carryV, strainV and axeRoll lie over the poses: what they change is put back at the start of the next frame (animateRig0),
 // so the poses always ease from their own values and nothing of the overlay builds up once it eases out
 function keepPose(r) {
@@ -3301,19 +3320,19 @@ function carryV(r7, dt2, st6, style, bare2) {
       k.L = Math.max(k.L, w2), k.R = Math.max(k.R, w2);
     }
     let d2 = clearDir(r7, st6, h3, a0, Math.max(0.3, W14.userData.tip || 1), 0.05 + 0.06 * fly, _kcd);
-    armIK(r7, "R", h3, w2, ARM_FWD.on && style === "twohand" ? ARM_FWD.poleR : void 0), aimHand(r7, "R", d2, w2);
+    armIK(r7, "R", h3, w2, ARM_FWD.on && style === "twohand" ? ARM_FWD.poleR : void 0), aimHand(r7, "R", d2, w2, foreUp(r7, "R", d2));
     let g6 = style === "twohand" ? r7.grip2 ?? -0.2 : spearish && fly < 0.5 ? 0.42 : 0.38;
-    handToTorso(r7, "R", _gp.set(0, 0, g6), _hL), armIK(r7, "L", _hL, w2, ARM_FWD.on ? ARM_FWD.pole : void 0), aimHand(r7, "L", d2, w2);
+    handToTorso(r7, "R", _gp.set(0, 0, g6), _hL), armIK(r7, "L", _hL, w2, ARM_FWD.on ? ARM_FWD.pole : void 0), aimHand(r7, "L", d2, w2, foreUp(r7, "L", d2));
     return;
   }
   if (low3) {
     let sw = mv2 * Math.sin(ph2) * 0.025, h3 = _hR.set(0.25 - 0.04 * fly, 0.1 + mv2 * Math.abs(Math.cos(ph2)) * 0.012, 0.2 + sw), d2 = clearDir(r7, st6, h3, CARRY_LOW + (flyA - CARRY_LOW) * fly, Math.max(0.3, W14.userData.tip || 1), CARRY_IN + (0.14 - CARRY_IN) * fly, _kcd);
-    armIK(r7, "R", h3, w2), aimHand(r7, "R", d2, w2);
+    armIK(r7, "R", h3, w2), aimHand(r7, "R", d2, w2, foreUp(r7, "R", d2));
     return;
   }
   if (style === "staff" && !dual) {
     let b = mv2 * Math.sin(ph2) * 0.03, w = _hR.set(0.27 - 0.02 * fly, 0.14 + mv2 * Math.abs(Math.cos(ph2)) * 0.012, 0.27 + b), x = clearDir(r7, st6, w, CARRY_UP + 0.12 + (flyA - CARRY_UP - 0.12) * fly, Math.max(0.3, W14.userData.tip || 1), 0.04, _kcd);
-    armIK(r7, "R", w, w2), aimHand(r7, "R", x, w2), ARM_FWD.on && (r7.armL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-mv2 * Math.sin(ph2) * 0.3, 0, -0.09)), w2), r7.elbowL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-0.12, 0, 0)), w2), r7.handL.quaternion.slerp(_bdQ.identity(), w2));
+    armIK(r7, "R", w, w2), aimHand(r7, "R", x, w2, foreUp(r7, "R", x)), ARM_FWD.on && (r7.armL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-mv2 * Math.sin(ph2) * 0.3, 0, -0.09)), w2), r7.elbowL.quaternion.slerp(_bdQ.setFromEuler(_bdE.set(-0.12, 0, 0)), w2), r7.handL.quaternion.slerp(_bdQ.identity(), w2));
     return;
   }
   if (r7._bowL && W14.parent === r7.handL) {
@@ -3324,9 +3343,19 @@ function carryV(r7, dt2, st6, style, bare2) {
   }
   for (let [side, sx, Wp] of dual ? [["R", 1, W14], ["L", -1, r7.weaponL]] : [["R", 1, W14]]) {
     let sw = mv2 * Math.sin(ph2 + (sx < 0 ? Math.PI : 0)) * 0.05, h3 = (sx > 0 ? _hR : _hL).set(sx * 0.29, 0.07 + mv2 * Math.abs(Math.cos(ph2)) * 0.015, 0.15 + sw), d2 = clearDir(r7, st6, h3, a0, Math.max(0.3, Wp.userData.tip || 1), sx * 0.14, sx > 0 ? _kcd : _kcg);
-    armIK(r7, side, h3, w2), aimHand(r7, side, d2, w2);
+    armIK(r7, side, h3, w2), aimHand(r7, side, d2, w2, foreUp(r7, side, d2));
+  }
+  // pose170 (the hand Roy circled: the empty left hand at the hip, a spear, dagger or wand in the right): the pose aims that
+  // hand straight down whatever way its forearm runs, so standing at ease its wrist stood bent ~45 degrees, the hand off
+  // the end of the arm beside the hip. At ease and still it hangs on the forearm's line, as the empty-handed bearing's does.
+  // With the hoplite spear and no shield on that arm (the shield is gear: none worn), the hoplite carry (shieldArm, sh 0)
+  // held the left arm out in front at chest height round a shield that is not there; at ease and still it hangs instead.
+  if (!dual && WRISTUP.on && calmStill(r7, st6)) {
+    if (style === "spear" && !r7.shield?.visible) { r7.armL.quaternion.slerp(_wqA.setFromEuler(_wqE.set(0, 0, -0.09)), w2); r7.elbowL.quaternion.slerp(_wqB.setFromEuler(_wqE.set(-0.15, 0, 0)), w2); }
+    r7.handL.quaternion.slerp(_wq0, w2);
   }
 }
+const _wq0 = new THREE.Quaternion(), _wqA = new THREE.Quaternion(), _wqB = new THREE.Quaternion(), _wqE = new THREE.Euler();
 // in a fight, standing ready (not striking): the weapon a little off upright, toward her weapon side, with a slow sway
 const _ksq = new THREE.Quaternion(), _ksq2 = new THREE.Quaternion(), _ksz = new THREE.Vector3(0, 0, 1), _ksp = new THREE.Vector3(), _ksl = new THREE.Vector3();
 function strainV(r7, dt2, st6, style, bare2) {
@@ -4293,6 +4322,22 @@ function perpAxis(t) {
 const _hR = new THREE.Vector3(), _dR = new THREE.Vector3(), _hL = new THREE.Vector3(), _dL = new THREE.Vector3(), _gp = new THREE.Vector3(), _fwc = {};
 const _ppV = new THREE.Vector3();
 const _ppZ = new THREE.Vector3(0, 0, 1);
+// pose170 (Roy 14.11: "the character standing still must stand straight, not with her legs folded in a strange way"): out of a
+// fight (st.calm), standing still, V stood in her weapon's fighting guard from the waist down while her arms carried the
+// weapon at ease (carryV): a spear or a polearm with the hips and chest turned side-on and the feet set 42 cm apart one
+// behind the other (P_GUARD), a hoplite spear, a great weapon or a pair with the feet staggered and the hips lowered; seen
+// from the game's camera the legs read as crossed and folded. Now, calm and still, she stands upright and square: hips and
+// chest to the front, the hips at their standing height (the knees bent ~12 degrees, as one stands), the feet under the hips, the left a
+// little ahead (as her bare-handed and one-handed stance, poiseV). Her arms keep their carry (carryV), and a fight, a walk,
+// a block or a blow keeps its own pose. ?stand=0: the guard's legs as before.
+export const STAND = { on: !/[?&]stand=0\b/.test(typeof location < "u" ? location.search : ""), dr: .005, f: .07, b: .03 };
+const calmStill = (r, st) => STAND.on && r.isV && st.calm && !st.moving && !st.block && !on(st.attackT);
+const _calmRest = new Map();
+function calmRest(P) { // a rest key with the guard's turn, drop and stagger taken out (made once per key)
+  let k = _calmRest.get(P); if (k) return k;
+  k = P.slice(); k[7] = 0; k[8] = 0; k[9] = 0; k[10] = STAND.dr; k[11] = STAND.f; k[12] = STAND.b; k[13] = 0; k[14] = 0; k[15] = 0; k[16] = 0; k[28] = 0; k[29] = 0; k[30] = 0;
+  _calmRest.set(P, k); return k;
+}
 const GUARD = { // idle hand pose (torso space) of the styles without a CARRY: right hand, blade dir, left hand / dir, grip
   twohand: { h: [.06, .3, .32], d: [-.2, .75, .62], g: -.16 },
   dual: { h: [.32, .14, .14], d: [.12, .42, .9], hl: [-.32, .14, .14], dl: [-.12, .42, .9] }, // round 24: blades up and forward, not into the floor
@@ -4392,10 +4437,10 @@ function animateExt(r7, dt2, st6, style, k3) {
     else if (st6.sit && !st6.talk) armIK(r7, "L", _hL.set(-0.18, 0.05, 0.28), k3), armIK(r7, "R", _hR.set(0.18, 0.05, 0.28), k3), armsDone = true;
     else if (CARRY[style]) {
       let C10 = r7.reap ? CARRY.scythe : r7.geo && ARCH_CARRY[r7.geo]?.[style] || CARRY[style], mv2 = st6.moving, legs = !legsDone && !mv2 && !on(st6.roll), bob = mv2 ? Math.sin(r7.phase * 2) * 0.02 : Math.sin(r7.phase * 0.6) * 8e-3;
-      applyPose(r7, chase(r7, st6.block ? C10.block : mv2 && st6.run ? C10.run : mv2 ? C10.walk : C10.rest, Math.min(1, k3 * (st6.block ? 2 : 1))), style, legs, dt2, false, bob), legs && (legsDone = true), armsDone = true;
+      applyPose(r7, chase(r7, st6.block ? C10.block : mv2 && st6.run ? C10.run : mv2 ? C10.walk : calmStill(r7, st6) ? calmRest(C10.rest) : C10.rest, Math.min(1, k3 * (st6.block ? 2 : 1))), style, legs, dt2, false, bob), legs && (legsDone = true), armsDone = true;
     } else if (two || dual) {
       let G12 = GUARD[style], bob = st6.moving ? Math.sin(r7.phase * 2) * 0.02 : Math.sin(r7.phase * 0.6) * 0.01, mv2 = st6.moving && G12.hm;
-      _hR.fromArray(mv2 ? G12.hm : G12.h), _hR.y += bob, _dR.fromArray(mv2 ? G12.dm : G12.d), dual ? (armIK(r7, "R", _hR, k3), aimHand(r7, "R", _dR, k3), armIK(r7, "L", _hL.fromArray(G12.hl).setY(G12.hl[1] + bob), k3), aimHand(r7, "L", _dL.fromArray(G12.dl), k3)) : (ARM_FWD.on && ((r7._af ||= { L: 0, R: 0 }).L = 1), twoHands(r7, _hR, _dR, mv2 ? G12.gm : G12.g, k3, ARM_FWD.on ? ARM_FWD.pole : void 0)), st6.moving || (T7.rotation.y += (0.15 - T7.rotation.y) * k3, legsDone || (stance(r7, 0.03, 0.12, 0.12, k3), legsDone = true)), armsDone = true;
+      _hR.fromArray(mv2 ? G12.hm : G12.h), _hR.y += bob, _dR.fromArray(mv2 ? G12.dm : G12.d), dual ? (armIK(r7, "R", _hR, k3), aimHand(r7, "R", _dR, k3), armIK(r7, "L", _hL.fromArray(G12.hl).setY(G12.hl[1] + bob), k3), aimHand(r7, "L", _dL.fromArray(G12.dl), k3)) : (ARM_FWD.on && ((r7._af ||= { L: 0, R: 0 }).L = 1), twoHands(r7, _hR, _dR, mv2 ? G12.gm : G12.g, k3, ARM_FWD.on ? ARM_FWD.pole : void 0)), st6.moving || (calmStill(r7, st6) ? (T7.rotation.y += (0 - T7.rotation.y) * k3, legsDone || (stance(r7, STAND.dr, STAND.f, STAND.b, k3), legsDone = true)) : (T7.rotation.y += (0.15 - T7.rotation.y) * k3, legsDone || (stance(r7, 0.03, 0.12, 0.12, k3), legsDone = true))), armsDone = true;
     }
   }
   if (r7.holds && !armsDone && !st6.block) {

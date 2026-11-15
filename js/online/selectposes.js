@@ -90,7 +90,7 @@ const isAxe = (r, W) => /axe|labrys|sagaris|hammer|maul|club/.test((W === r.weap
 //   play   playing with it: a sword (or a pair) twirled round in the hand, then rested on the shoulder; an axe or a hammer
 //          tossed up end over end and caught; a spear or any long weapon tossed up and caught standing;
 //   ready  already in the fighting stance (the game's own), weapon up.
-// Chosen, a hero leaves the pose for the fighting stance (the game's own, animateRig out of calm) over TRANS seconds, never at
+// Chosen, a hero leaves the pose for the stance (pose170: her stance at ease, CHOSEN below; was the fighting one) over TRANS seconds, never at
 // once: a planted weapon is reached for, pulled out and brought up; one on the back is drawn over the shoulder; a player
 // stops playing and drops into guard. No longer chosen, the same backwards (the weapon is put back where it was). Every
 // pose breathes (the rig's own breath) and shifts its weight a little. The poses lie over animateRig with weights (armIK,
@@ -98,6 +98,11 @@ const isAxe = (r, W) => /axe|labrys|sagaris|hammer|maul|club/.test((W === r.weap
 export const KINDS = ['lean', 'cross', 'back', 'play', 'ready'];
 const TRANS = .9, GRAB = .42; // the change to and from the stance (s); the moment (s) the hand closes on a planted or slung weapon
 const COMBAT = { moving: false, calm: false };
+// pose170 (Roy 14.11: "on the character select she also stands very strangely, not the way she should stand"): the chosen hero
+// stood in the fighting stance (a spear's or a polearm's: hips and chest side-on, the feet staggered and bent). Chosen, she now
+// stands as she stands at ease in the world, still and out of a fight (models.js calmStill: upright and square, the weapon in
+// her hands, carried as the game carries it at rest). ?selstand=0: the fighting stance, as before.
+const CHOSEN = /[?&]selstand=0\b/.test(typeof location < 'u' ? location.search : '') ? COMBAT : { moving: false, calm: true };
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 const mix = (o, key, v, k) => { o[key] += (v - o[key]) * k; };
@@ -296,7 +301,7 @@ export function poseAt(r, s, steps = 1, dt = 1 / 60) {
   // folded down its back (models.js hoverRig: r._ground); chosen, it leaves the column and takes to the air
   r._ground = P.kind === 'lean' && s < .5;
   // the state under the pose: at rest, or (on the way to it, and chosen) the fighting stance
-  for (let i = 0; i < steps; i++) animateRig(r, dt, s > 0 || P.kind === 'ready' ? COMBAT : REST);
+  for (let i = 0; i < steps; i++) animateRig(r, dt, s > 0 ? CHOSEN : P.kind === 'ready' ? COMBAT : REST);
   if (P.off && P.kind === 'cross') for (const [i, w] of (P.held || []).entries()) { w.W.position.copy(P.grab[i].p); w.W.quaternion.copy(P.grab[i].q); } // (planted: the animation may have moved it)
   const br = Math.sin((r.phase || 0) * .6), wb = 1 - ease(s), pose = POSES[P.kind];
   if (pose && wb > .001) pose(r, wb, P.t, br);
