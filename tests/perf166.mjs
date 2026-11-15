@@ -275,6 +275,53 @@ try {
     ok('item 7: no page errors', errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
+  // ---- increment 3, 1a (rigbatch.js PATCH): a merged part whose vertices change (robe and cloak cloth) is patched in place,
+  // not merged again: the merged meshes' vertices the same, float for float and bone for bone, as a fresh merge; with other
+  // players walking round her, far fewer rebuilds and no cloth left to draw by itself (as ?rbpatch=0 does after 6 changes)
+  if (PART === 'all' || PART === 'crowd' || PART === 'patch') for (const off of [false, true]) {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 20, w: 480, h: 270, q: `&gfx=high&hires=0&god=1&place=athenai&hour=16${off ? '&rbpatch=0' : ''}`, label: 'patch' + (off ? ' off' : '') });
+    const r = await page.evaluate(async (off) => {
+      const g = __g, RB = await import('/js/rigbatch.js'), C = await import('/tools/crowd-probe.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await C.crowd(g, 20, { radius: 14, moving: true, gear: true }); // (other players walking round her: the nearest drawn as full rigs, robes and cloaks)
+      await fr(60); RB.REBUILDS.reset(); const p0 = RB.PATCH.n; await fr(240);
+      const bs = []; g.scene.traverse((o) => { const b = o.userData.rb; if (b && typeof b === 'object' && b.ready && b.proxies.length) bs.push(b); });
+      const changedParts = Object.entries(RB.REBUILDS.by).filter(([k]) => k.endsWith('|part changed') || k.endsWith('|part flips')).reduce((n, [, v]) => n + v[0], 0);
+      const st = { rebuilds: RB.REBUILDS.n, changedParts, patches: RB.PATCH.n - p0, live: bs.reduce((n, b) => n + b.live.size, 0), rigs: bs.length, patchable: bs.filter((b) => b.P).length,
+        by: Object.entries(RB.REBUILDS.by).sort((x, y) => y[1][0] - x[1][0]).slice(0, 6).map(([k, v]) => k + ' x' + v[0] + ' ' + v[2]) };
+      if (off) return { st };
+      // exactness: a merged cloth part's vertices moved by hand, patched; then the same geometry merged again from scratch
+      g.paused = true; await fr(3);
+      let b = null, i0 = -1; for (const x of bs) { const i = x.P ? x.P.findIndex((e) => e && e.list) : -1; if (i >= 0 && x.root.visible) { b = x; i0 = i; break; } }
+      if (!b) return { st };
+      const o = b.sn[i0], pos = o.geometry.attributes.position, keep = pos.array.slice();
+      // (a fresh merge puts the re-merged bone's pieces last: each merged mesh's vertices compared as a multiset, by an
+      // order-free sum of each vertex's exact bits: position, normal and the bone it hangs on)
+      const u32 = new Uint32Array(1), f32 = new Float32Array(u32.buffer);
+      const vh = (m) => { const G = m.geometry, P = G.attributes.position.array, N = G.attributes.normal?.array, SI = G.attributes.skinIndex.array, SW = G.attributes.skinWeight.array, bones = m.skeleton.bones; let s = 0, x = 0;
+        for (let v = 0; v < P.length / 3; v++) { let h = 17; for (let c = 0; c < 3; c++) { f32[0] = P[v * 3 + c]; h = Math.imul(h ^ u32[0], 0x9e3779b1); if (N) { f32[0] = N[v * 3 + c]; h = Math.imul(h ^ u32[0], 0x85ebca6b); } }
+          for (let c = 0; c < 2; c++) if (SW[v * 4 + c]) { h = Math.imul(h ^ bones[SI[v * 4 + c]].id, 0xc2b2ae35); f32[0] = SW[v * 4 + c]; h = Math.imul(h ^ u32[0], 0x27d4eb2f); }
+          s = (s + h) | 0; x ^= h; } return s + ':' + x; };
+      const arr = () => b.proxies.map((m) => m.name + '|' + m.geometry.attributes.position.count + '|' + vh(m)).sort().join();
+      for (let i = 0; i < pos.count; i += 7) pos.array[i * 3] += .013; pos.needsUpdate = true;
+      const pa = RB.PATCH.n, ra = b.cache.size, rn = RB.REBUILDS.n; await fr(3); const A = arr(), patched = RB.PATCH.n - pa;
+      const rebA = Object.entries(RB.REBUILDS.by).length && RB.REBUILDS.n - rn; void ra;
+      RB.PATCH.on = false; pos.needsUpdate = true; const rb = RB.REBUILDS.n; await fr(3); const B = arr(), rebB = RB.REBUILDS.n - rb; RB.PATCH.on = true;
+      pos.array.set(keep); pos.needsUpdate = true; g.paused = false;
+      return { st, patched, rebA, rebB, same: A === B, proxies: b.proxies.length, part: o.name || o.geometry.type };
+    }, off);
+    if (!off) {
+      ok('1a: the crowd\'s merged rigs carry patchable parts, patched while they walk', r.st.patchable > 0 && r.st.patches > 0, r);
+      ok('1a: a vertex change patched in place', r.patched >= 1, r);
+      ok('1a: the patched merged meshes equal a fresh merge (positions, normals, bones; mesh, hull, shadow)', r.same && r.rebB >= 1, r);
+      globalThis.__patchOn = r.st;
+    } else {
+      const a = globalThis.__patchOn;
+      ok('1a: fewer rebuilds for changed parts than ?rbpatch=0, and no cloth left to draw by itself', a && a.changedParts < r.st.changedParts * .5 && a.live <= r.st.live, { on: a, off: r.st });
+    }
+    ok(`1a${off ? ' (off)' : ''}: no page errors`, errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
 } finally {
   await browser.close(); srv.close();
   const { pass, fail } = tally(); console.log(`\nperf166: ${pass} passed, ${fail} failed`); process.exitCode = fail ? 1 : 0;

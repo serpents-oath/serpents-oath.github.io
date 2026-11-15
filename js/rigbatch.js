@@ -16,7 +16,7 @@
 // of their own, transparency, skinning or morphs, or children other than their outline hull are never merged.
 // ?nobatch turns it off (to compare).
 import * as THREE from './three.module.min.js';
-import { outlineMat, renderHooks } from './render.js';
+import { outlineMat, renderHooks, OPT166 } from './render.js';
 import { freeUnused } from './gpufree.js';
 import { thawTree } from './freeze.js';
 import { viewBegin } from './viewcull.js';
@@ -27,6 +27,7 @@ const OFF = typeof location !== 'undefined' && /[?&]nobatch\b/.test(location.sea
 // first merges per frame (sync): at most this many ms of them a frame, the rest wait (?rbnobudget: no limit, to compare)
 export const FIRST = { on: !(typeof location !== 'undefined' && /[?&]rbnobudget\b/.test(location.search)), ms: 3, spent: 0, waited: 0 };
 export const FLASHB = { on: !(typeof location !== 'undefined' && /[?&]norbflash\b/.test(location.search)) }; // perf86: ?norbflash, a white blink drawn part by part as before (to compare)
+export const PATCH = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbpatch=0\b/.test(location.search)), n: 0 }; // perfmd166 1a: RigBatch.patchIndex
 export const RBFAST = { on: !(typeof location !== 'undefined' && /[?&]norbfast\b/.test(location.search)) }; // (perf-online: ?norbfast, the old full check of every node every frame, to compare)
 const WATCH = 12; // frames a new rig is watched before it is batched
 const FLIP_MAX = 6, FLIP_WIN = 90; // a part that changes more than this often in this many frames draws by itself
@@ -45,6 +46,7 @@ const nodePath = (o, root) => { let s = ''; for (let a = o, n = 0; a && a !== ro
 // watch spent and nothing learned, merged as if nothing moved, then merged again the next frame as its legs moved (~9 ms
 // each on the test machine: two hitches). ?opt168=0: frames since it was made, as before
 const LEARN = new Map(); // (anim168: the tree's signature -> the indices of the nodes seen moving: RigBatch.learnIn)
+const LEARNG = new Map(); // (perfmd166 1a: a worn gear piece's name and subtree shape -> its nodes seen moving, by index from it)
 const WATCH_L = 2; // (anim168: the watch of a rig whose kind was watched in full before)
 const sigOf = (sn) => { let sig = sn.length + '|'; for (let i = 0; i < sn.length; i++) { const o = sn[i]; sig += (o.isMesh ? 'm' : 'g') + o.children.length + (o.name ? o.name.length : 0) + ','; } return sig; };
 export const WATCH168 = { on: !(typeof location !== 'undefined' && /[?&]opt168=0\b/.test(location.search)) };
@@ -336,8 +338,8 @@ function changedNT(o, s, kidsOnly) {
 // pieces of one source mesh in its anchor's space: [{material, geo, start, count, M, det}] (one per geometry group)
 function pieces(o, M) {
   const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count, det = M.determinant();
-  if (!Array.isArray(o.material)) return [{ material: o.material, g, start: 0, count: n, M, det }];
-  return g.groups.map((gr) => ({ material: o.material[gr.materialIndex], g, start: gr.start, count: Math.min(gr.count, n - gr.start), M, det })).filter((p) => p.material && p.count > 0);
+  if (!Array.isArray(o.material)) return [{ material: o.material, g, start: 0, count: n, M, det, src: o }];
+  return g.groups.map((gr) => ({ material: o.material[gr.materialIndex], g, start: gr.start, count: Math.min(gr.count, n - gr.start), M, det, src: o })).filter((p) => p.material && p.count > 0);
 }
 // one geometry from pieces (all with the same attribute layout), in the anchor's space, as plain triangles
 // (atl: the rig's batch, for an atlas group: the uv in the texture's own transform, the colour in the vertices, and per
@@ -350,9 +352,10 @@ function mergePieces(list, tint, bare, atl) {
   const ax = atl ? new Float32Array(n) : null, am = atl ? new Float32Array(n * 2) : null;
   const bw = list.some((p) => p.g.attributes.bend) ? new Float32Array(n) : null; // (a wrist's share of the bone above: see joinParts)
   const lf = bare && list.some((p) => p.g.attributes.lift) ? new Float32Array(n) : null; // (a hull's per-vertex push out: HULL_VS)
-  let w = 0;
+  let w = 0; const spans = [];
   for (const p of list) {
     const idx = p.g.index, nm = _n.getNormalMatrix(p.M), flip = p.det < 0;
+    spans.push({ p, w0: w, flip }); // (perfmd166: where each piece's vertices lie, for an in-place patch: patchPiece)
     let te = null, ti = 0, tl = 0, tw = 0;
     if (atl) {
       const t = p.material.map;
@@ -384,7 +387,7 @@ function mergePieces(list, tint, bare, atl) {
   if (lf) geo.setAttribute('lift', new THREE.BufferAttribute(lf, 1));
   if (ax) { geo.setAttribute('atex', new THREE.BufferAttribute(ax, 1)); geo.setAttribute('atlasMip', new THREE.BufferAttribute(am, 2)); }
   geo.computeBoundingSphere(); geo.computeBoundingBox();
-  geo.userData.rb = true; if (bw) geo.userData.bend = bw;
+  geo.userData.rb = true; geo.userData.spans = spans; if (bw) geo.userData.bend = bw;
   return geo;
 }
 
@@ -407,8 +410,9 @@ class RigBatch {
     this.collect();
   }
   collect() {
-    this.snaps.clear(); this.sn.length = 0; this.ss.length = 0; this.sk = null; this.F = null; // (sk: sync's per-node kinds, made again from these)
-    const walk = (o) => { const s = snap(o); this.snaps.set(o, s); this.sn.push(o); this.ss.push(s); for (const c of o.children) if (!c.userData.rbProxy && !c.userData.outline) walk(c); };
+    this.snaps.clear(); this.sn.length = 0; this.ss.length = 0; this.sk = null; this.F = null; this.P = null; // (sk: sync's per-node kinds, made again from these)
+    const gr = this.gr = []; // (perfmd166 1a: each worn gear piece's subtree: [first index, node count], see learnIn)
+    const walk = (o) => { const i = this.sn.length, s = snap(o); this.snaps.set(o, s); this.sn.push(o); this.ss.push(s); for (const c of o.children) if (!c.userData.rbProxy && !c.userData.outline) walk(c); if (i && o.name.startsWith('gear:')) gr.push([i, this.sn.length - i]); };
     walk(this.root);
   }
   // the nearest anchor above a node and the transform from it, or null when a still parent is hidden on the way. A part
@@ -432,10 +436,60 @@ class RigBatch {
   }
   // assemble, or when the rig's textures don't fit one atlas, everything merged again the old way (one draw per texture)
   put() {
-    if (this.assemble()) { this.syncLazy(); return; }
+    if (this.assemble()) { this.syncLazy(); this.patchIndex(); return; }
     this.noAtlas = true; why('atlas too big'); this.freeAtlas();
     for (const a of [...this.cache.keys()]) this.dropAnchor(a);
-    this.build0(); this.assemble(); this.syncLazy();
+    this.build0(); this.assemble(); this.syncLazy(); this.patchIndex();
+  }
+  // perfmd166 1a (Roy 14.11, a Steam release: many players in one place): a merged part whose geometry only changes its
+  // vertices (a robe pushed out by the knees, models.js robe cloth: its position version up every few frames while she walks)
+  // put the whole rig together again each time (anim168's crowd: 71-97 rebuilds per 40 frames with 100 players, ~3-9 ms
+  // each here). Its vertices are now worked out again in place (the same sums as the merge: patchPiece) in the per-bone
+  // merged geometry and in each merged mesh, hull and shadow mesh made from it, and only those ranges uploaded. Anything
+  // else that changed with it (material, visibility, a new geometry...) still merges again as before. ?rbpatch=0 or
+  // ?opt166=0: merged again, as before
+  patchIndex() {
+    this.P = null; if (!PATCH.on) return;
+    const by = new Map(); // source mesh -> { v, list: [{ geo, w0, p, flip, out: [[joined geo, first vertex]] }] }
+    const ent = new Map(); // per-bone merged geometry -> its spans' entries
+    for (const rec of this.cache.values()) for (const M of [rec.groups, rec.hulls]) for (const e of M.values()) {
+      const L = []; ent.set(e.geo, L);
+      for (const sp of e.geo.userData.spans || []) {
+        const o = sp.p.src; if (!o) continue;
+        let B = by.get(o); if (!B) by.set(o, B = { v: o.geometry.attributes.position.version, list: [] });
+        const x = { geo: e.geo, w0: sp.w0, p: sp.p, flip: sp.flip, out: [] }; B.list.push(x); L.push(x);
+      }
+    }
+    for (const m of this.proxies) for (const [g, at] of m.geometry.userData.links || []) for (const x of ent.get(g) || []) x.out.push([m.geometry, at + x.w0]);
+    // (and a part never merged, cloth among them (userData.cloth): its vertices moving changes nothing merged, yet it merged
+    // its bone again, up to six times before it was left to itself; now it is only noted)
+    let P = null;
+    for (let i = 0; i < this.sn.length; i++) {
+      const o = this.sn[i], B = by.get(o) || (o.isMesh && o.geometry?.attributes.position && !this.sources.has(o) && !mergeable(o) ? { v: o.geometry.attributes.position.version, list: null } : null);
+      if (B) (P ||= new Array(this.sn.length).fill(null))[i] = B;
+    }
+    this.P = P;
+  }
+  // a merged part's new vertices put in place (true), or false when it cannot be (then it is merged again)
+  patch(B, o) {
+    const g = o.geometry, pos = g.attributes.position, nrm = g.attributes.normal;
+    for (const x of B.list) if (x.p.g !== g) return false;
+    for (const x of B.list) {
+      const p = x.p, idx = g.index, nm = _n.getNormalMatrix(p.M), G = x.geo, gp = G.attributes.position.array, gn = G.attributes.normal?.array;
+      for (let i = 0, w = x.w0; i < p.count; i++, w++) {
+        let j = p.start + i; if (x.flip) { const c = i % 3; if (c === 1) j++; else if (c === 2) j--; }
+        const v = idx ? idx.getX(j) : j;
+        _v.fromBufferAttribute(pos, v).applyMatrix4(p.M); gp[w * 3] = _v.x; gp[w * 3 + 1] = _v.y; gp[w * 3 + 2] = _v.z;
+        if (gn && nrm) { _v.fromBufferAttribute(nrm, v).applyMatrix3(nm).normalize(); gn[w * 3] = _v.x; gn[w * 3 + 1] = _v.y; gn[w * 3 + 2] = _v.z; }
+      }
+      for (const [J, at] of x.out) for (const k of ['position', 'normal']) {
+        const src = G.attributes[k], dst = J.attributes[k]; if (!src || !dst) continue;
+        dst.array.set(src.array.subarray(x.w0 * 3, (x.w0 + p.count) * 3), at * 3);
+        dst.addUpdateRange(at * 3, p.count * 3); dst.needsUpdate = true;
+      }
+    }
+    B.v = pos.version; PATCH.n++;
+    return true;
   }
   build0(only) {
     const want = new Map(); // anchor -> [source, M][]
@@ -463,7 +517,7 @@ class RigBatch {
         // own vertex shader, which only the view runs), so the shadow is theirs exactly
         if (hasHull(o)) {
           const k = `${o.castShadow}|${o.layers.mask}`, e = hulls.get(k) || hulls.set(k, { meta: { cast: o.castShadow, lm: o.layers.mask }, list: [] }).get(k);
-          const g = o.geometry; e.list.push({ material: null, g, start: 0, count: g.index ? g.index.count : g.attributes.position.count, M, det: M.determinant() * sign });
+          const g = o.geometry; e.list.push({ material: null, g, start: 0, count: g.index ? g.index.count : g.attributes.position.count, M, det: M.determinant() * sign, src: o });
         }
       }
       const rec = { groups: new Map(), hulls: new Map(), sources: new Set(), bend: bendOf(a, list) };
@@ -581,7 +635,7 @@ class RigBatch {
   }
   // the atlas and its materials let go (the rig leaves for good)
   freeAtlas() { if (this.atlas) { this.atlas.tex.dispose(); ST.atlases--; } this.atlas = null; for (const m of this.amats.values()) m.dispose(); this.amats.clear(); }
-  dropProxies() { for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.srcA = null; this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
+  dropProxies() { this.P = null; for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.shadows.length = 0; this.sources.clear(); this.srcA = null; this.skeleton?.dispose(); this.skeleton = null; this.syncLazy(); }
   // perf164: the merged parts and their hulls get lazy world matrices (LazyMat), the rest three's own again
   // anim168 (Roy 14.11: 160 FPS; perf164's fight profile: ~6,200 rig nodes' matrices a frame, a hero's 574 worked out 2-3
   // times a frame by the poses' own updates): once the rig is merged, EVERY node under its root gets a lazy world matrix
@@ -616,7 +670,21 @@ class RigBatch {
     for (const i of L) { const o = this.sn[i]; if (o && o !== this.root) this.moving.add(o); }
     for (let i = 0; i < this.sn.length; i++) if (this.moving.has(this.sn[i])) L.add(i);
     this.learnt = L;
+    // perfmd166 1a (Roy 14.11, many players in one place): every player wears another mix of gear, so their rigs are hardly
+    // ever of one kind, and each learnt its gear's swinging pivots (a skirt's flaps, a cloak's folds) one by one: each one
+    // found moving merged the rig again (the crowd's commonest rebuild after the cloth). What moves is now also learnt per
+    // worn gear piece (its name and its subtree's shape) and taken in at the merge by every rig that wears it. ?rbpatch=0: off
+    this.gk = null; if (!PATCH.on || !this.gr.length) return;
+    this.gk = this.gr.map(([gi, n]) => {
+      const key = this.sn[gi].name + '|' + sigOf(this.sn.slice(gi, gi + n)); let G = LEARNG.get(key);
+      if (!G) { G = new Set(); LEARNG.set(key, G); if (LEARNG.size > 2000) LEARNG.delete(LEARNG.keys().next().value); }
+      for (const r of G) { const o = this.sn[gi + r]; if (o) this.moving.add(o); }
+      for (let r = 1; r < n; r++) if (this.moving.has(this.sn[gi + r])) G.add(r);
+      return G;
+    });
   }
+  // a node found moving after the merge (index i): learnt for the innermost worn gear piece it is in
+  learnGear(i) { const gr = this.gr, gk = this.gk; if (!gk) return; let best = -1; for (let j = 0; j < gr.length; j++) if (gr[j][0] < i && i < gr[j][0] + gr[j][1] && (best < 0 || gr[j][0] > gr[best][0])) best = j; if (best >= 0) gk[best].add(i - gr[best][0]); }
   dispose() { this.dropProxies(); for (const a of [...this.cache.keys()]) this.dropAnchor(a); }
   release() { this.dispose(); this.freeAtlas(); }
   // the anchor whose merged parts a change under node o touches
@@ -643,9 +711,17 @@ class RigBatch {
     const K = this.sk; // per node: 0 still (the full check), 1 a bone (no transform), 2 the root or a live part (children only)
     let F = null, FR = null;
     if (SNAP168.on && K && RBFAST.on) { if (!this.F || this.F.length !== this.sn.length * FN) { this.F = new Float64Array(this.sn.length * FN).fill(NaN); this.FR = new Array(this.sn.length * 5).fill(null); } F = this.F; FR = this.FR; } // (NaN: each node's first check is changed()'s, which fills it)
+    const PP = PATCH.on ? this.P : null;
     for (let i = 0, N = this.sn.length; i < N; i++) {
       const o = this.sn[i], k = K && RBFAST.on ? K[i] : 0;
       let c;
+      if (PP !== null && PP[i] !== null && PP[i].v !== o.geometry.attributes.position.version) { // (perfmd166 1a: a merged part's vertices moved)
+        const v = o.geometry.attributes.position.version, s = this.ss[i], s15 = s[15]; s[15] = v; if (F) F[i * FN + 14] = v;
+        c = k ? changedNT(o, s, k === 2) : changed(o, s);
+        if (!c && (PP[i].list === null ? (PP[i].v = v, true) : this.patch(PP[i], o))) { if (F) fill0(o, F, FR, i); continue; }
+        if (!c) { s[15] = s15; if (F) F[i * FN + 14] = NaN; c = changed(o, s); } // (could not: as before)
+        else if (F) fill0(o, F, FR, i);
+      } else
       if (k) c = changedNT(o, this.ss[i], k === 2);
       else if (F && same0(o, F, FR, i) && !(CHECK168.on && check0(o, this.ss[i]))) continue; // (anim168: unchanged, read from the flat copy)
       else { c = changed(o, this.ss[i]); if (F) fill0(o, F, FR, i); }
@@ -658,7 +734,7 @@ class RigBatch {
         if (o.isMesh) { this.flip(o, c); if (K && this.live.has(o)) K[i] = 2; (touched ||= new Set()).add(o); } else { join = true; why('bone shown/hidden'); }
         continue;
       }
-      if (c & 1 || !o.matrixAutoUpdate) { this.moving.add(o); this.learnt?.add(i); if (K && K[i] === 0) K[i] = 1; (touched ||= new Set()).add(this.ownerAnchor(o)); (touched ||= new Set()).add(o); lastNode = o; why(o.isMesh ? 'part moves' : 'pivot moves'); continue; }
+      if (c & 1 || !o.matrixAutoUpdate) { this.moving.add(o); this.learnt?.add(i); this.learnGear(i); if (K && K[i] === 0) K[i] = 1; (touched ||= new Set()).add(this.ownerAnchor(o)); (touched ||= new Set()).add(o); lastNode = o; why(o.isMesh ? 'part moves' : 'pivot moves'); continue; }
       if (o.isMesh) { this.flip(o, c); if (K && this.live.has(o)) K[i] = 2; } else why('pivot shown/hidden');
       (touched ||= new Set()).add(this.ownerAnchor(o));
     }
@@ -720,8 +796,8 @@ const _q0 = new THREE.Quaternion();
 // with the bone above, for a bending part)
 function joinParts(parts, names = Object.keys(parts[0][1].attributes)) {
   const g0 = parts[0][1]; let n = 0;
-  for (const [, g] of parts) n += g.attributes.position.count;
-  const geo = new THREE.BufferGeometry();
+  const links = []; for (const [, g] of parts) { links.push([g, n]); n += g.attributes.position.count; }
+  const geo = new THREE.BufferGeometry(); geo.userData.links = links; // (perfmd166: each part's first vertex here, for patchPiece)
   for (const k of names) {
     if (k === 'lift') continue;
     const a0 = g0.attributes[k], out = new Float32Array(n * a0.itemSize); let w = 0;
