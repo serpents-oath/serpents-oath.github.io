@@ -43,9 +43,10 @@ try {
   await freshServer(page, { level: 150, jobs: { warrior: { level: 150, exp: 0, tier: 3, path: null, alloc: { str: 0, dex: 0, int: 0, vit: 0, wis: 0 }, frac: 0 } }, active: 'warrior' });
   const lkW = await page.evaluate((ids) => ids.map((id) => __g.jobs.skillLock(id)), IDS);
   await freshServer(page, job(1, 39));
+  await page.evaluate(async () => { await window.__B.wear('sa_rog_harbor_shiv@40'); });
   const lk1 = await page.evaluate((ids) => Object.fromEntries(ids.map((id) => [id, __g.jobs.skillLock(id)])), IDS);
   await freshServer(page, job(3, 150));
-  await page.evaluate(async () => { await window.__B.wear('rog_xiphidion'); });
+  await page.evaluate(async () => { await window.__B.wear('sa_rog_harbor_shiv@40'); });
   await gwait(page, 1);
   const lk3 = await page.evaluate((ids) => ids.map((id) => __g.jobs.skillLock(id)), IDS);
   ok('locks: every b05 skill refused to a warrior (job)', lkW.every((x) => x === 'job'), lkW);
