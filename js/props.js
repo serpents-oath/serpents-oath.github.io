@@ -76,6 +76,51 @@ function classify(m) {
   return null;
 }
 const WHITE = new THREE.Color(1, 1, 1);
+// perfmd166 increment 5 (a) (coordinator 15.11: the towns under 100 draws): the kit's tiled parts (cmat: stone, wood, tile,
+// thatch... each its own 64x64 tile and so its own material) baked into one mesh per tile: a town's stat group drew 10-20
+// of them. Now the tiles are the layers of one texture array (the same texels, the same sRGB, repeat, mip and anisotropic
+// filtering, each layer's mips made from that layer alone), each vertex carries its tile's layer, and the parts of every
+// tile (and the plain 'flat' ones, on an all-white layer: x 1.0) bake into one mesh per shadow facing. The same texels
+// sampled with the same coordinates: the same picture. ?texarr=0 (or ?opt166=0).
+export const TEXARR = { on: !(typeof location !== 'undefined' && /[?&](texarr|opt166)=0\b/.test(location.search)), layers: 0, builds: 0 };
+const CT_N = 64, CT_LAYER = new Map(), CT_PX = [], CT_U = { value: null };
+function ctLayer(kind) {
+  let L = CT_LAYER.get(kind); if (L !== undefined) return L;
+  const px = new Uint8Array(CT_N * CT_N * 4);
+  if (kind === 'flat') px.fill(255);
+  else {
+    const cv = cityTex(kind).image, d = cv.getContext('2d').getImageData(0, 0, CT_N, CT_N).data, row = CT_N * 4;
+    for (let y = 0; y < CT_N; y++) px.set(d.subarray((CT_N - 1 - y) * row, (CT_N - y) * row), y * row); // (a canvas texture is turned over on upload: flipY)
+  }
+  L = CT_PX.push(px) - 1; CT_LAYER.set(kind, L);
+  const all = new Uint8Array(CT_PX.length * px.length); CT_PX.forEach((a, i) => all.set(a, i * px.length));
+  const t = new THREE.DataArrayTexture(all, CT_N, CT_N, CT_PX.length);
+  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.generateMipmaps = true; t.flipY = false; t.unpackAlignment = 4; t.needsUpdate = true;
+  CT_U.value?.dispose(); CT_U.value = t; TEXARR.layers = CT_PX.length; TEXARR.builds++;
+  return L;
+}
+const CTA_VS = ['#include <common>', '#include <common>\nattribute float aCt;\nflat varying float vCt;', '#include <uv_vertex>', '#include <uv_vertex>\n\tvCt = aCt;'];
+const CTA_FS = ['#include <common>', '#include <common>\nuniform highp sampler2DArray ctArr;\nflat varying float vCt;', '#include <map_fragment>', '#ifdef USE_MAP\n\tvec4 sampledDiffuseColor = texture( ctArr, vec3( vMapUv, vCt ) );\n\tdiffuseColor *= sampledDiffuseColor;\n#endif'];
+function ctaCompile(sh) {
+  for (let i = 0; i < CTA_VS.length; i += 2) sh.vertexShader = sh.vertexShader.replace(CTA_VS[i], CTA_VS[i + 1]);
+  for (let i = 0; i < CTA_FS.length; i += 2) sh.fragmentShader = sh.fragmentShader.replace(CTA_FS[i], CTA_FS[i + 1]);
+  sh.uniforms.ctArr = CT_U;
+}
+const CTAM = new Map();
+function ctaMat(shadowSide) { // (the kit's material with the array; its map only switches the uv on: its matrix is every tile's, the identity)
+  const k = String(shadowSide); let m = CTAM.get(k);
+  if (!m) {
+    m = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: toonRamp(), map: cityTex('iso') });
+    if (shadowSide != null) m.shadowSide = shadowSide;
+    m.userData.keep = true; m.userData.ctArr = true; m.onBeforeCompile = ctaCompile; m.customProgramCacheKey = () => 'ctarr1'; m.name = 'ctarr';
+    CTAM.set(k, m);
+  }
+  return m;
+}
+// (tests: the kit's baked meshes drawn with the array, or tile by tile with their own materials as before)
+export function texArrSet(on, root) { root.traverse((o) => { if (o.userData.ctOn) o.material = on ? o.userData.ctOn : o.userData.ctOff; }); }
+const ctOk = (m, g) => TEXARR.on && m.userData.ctKind && m.isMeshToonMaterial && m.vertexColors && g.attributes.color && (m.map ? m.map === cityTex(m.userData.ctKind) && g.attributes.uv : m.userData.ctKind === 'flat') && m.map?.matrixAutoUpdate !== false && (!m.map || (m.map.repeat.x === 1 && m.map.repeat.y === 1 && !m.map.offset.x && !m.map.offset.y && !m.map.rotation));
 export function bake(group, opts = {}) {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
@@ -90,17 +135,18 @@ export function bake(group, opts = {}) {
   if (!found.length) return group;
   const buckets = new Map();
   for (const m of found) {
-    const cls = classify(m.material), cs = m.castShadow ? 1 : 0, ga = m.geometry.attributes;
-    const key = cls ? `${cls.join('|')}|${cs}` : `u${m.material.uuid}|${cs}|${ga.color && m.material.vertexColors ? 1 : 0}|${m.material.map && ga.uv ? 1 : 0}`;
+    const cls = classify(m.material), cs = m.castShadow ? 1 : 0, ga = m.geometry.attributes, ct = !cls && ctOk(m.material, m.geometry);
+    const key = cls ? `${cls.join('|')}|${cs}` : ct ? `ct|${m.material.shadowSide}|${cs}` : `u${m.material.uuid}|${cs}|${ga.color && m.material.vertexColors ? 1 : 0}|${m.material.map && ga.uv ? 1 : 0}`;
     let b = buckets.get(key);
-    if (!b) buckets.set(key, (b = { cls, material: cls ? vcMat(...cls) : m.material, cs, items: [], useColor: cls ? true : !!(ga.color && m.material.vertexColors), useUv: !cls && !!(m.material.map && ga.uv) }));
+    if (!b) buckets.set(key, (b = { cls, ct, material: cls ? vcMat(...cls) : ct ? ctaMat(m.material.shadowSide) : m.material, cs, items: [], useColor: cls || ct ? true : !!(ga.color && m.material.vertexColors), useUv: ct || (!cls && !!(m.material.map && ga.uv)) }));
     b.items.push(m);
   }
   const M = new THREE.Matrix4(), NM = new THREE.Matrix3(), v = new THREE.Vector3();
   for (const b of buckets.values()) {
+    if (b.ct) b.items.sort((x, y) => ctLayer(x.material.userData.ctKind) - ctLayer(y.material.userData.ctKind)); // (each tile's parts together: a group each, for texArrSet)
     let nv = 0, ni = 0;
     for (const m of b.items) { const g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
-    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = b.useColor ? new Float32Array(nv * 3) : null, uv = b.useUv ? new Float32Array(nv * 2) : null;
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = b.useColor ? new Float32Array(nv * 3) : null, uv = b.useUv ? new Float32Array(nv * 2) : null, lay = b.ct ? new Float32Array(nv) : null;
     // round 33 (worldpal.js): each part's long axis, box position and half size, for the painted grain and worn edges
     const paint = b.cls && b.cls[0] === 'toon', gr = paint ? new Float32Array(nv * 3) : null, bxa = paint ? new Float32Array(nv * 3) : null, hsa = paint ? new Float32Array(nv * 3) : null;
     const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
@@ -135,23 +181,31 @@ export function bake(group, opts = {}) {
           if (b.cls) { col[k] = mc.r * (useVC ? C.getX(i) : 1); col[k + 1] = mc.g * (useVC ? C.getY(i) : 1); col[k + 2] = mc.b * (useVC ? C.getZ(i) : 1); }
           else { col[k] = C.getX(i); col[k + 1] = C.getY(i); col[k + 2] = C.getZ(i); }
         }
-        if (uv) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
+        if (uv && U) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
       }
       const n = g.index ? g.index.count : P.count;
       for (let i = 0; i + 2 < n; i += 3) {
         const a = g.index ? g.index.getX(i) : i, b1 = g.index ? g.index.getX(i + 1) : i + 1, c1 = g.index ? g.index.getX(i + 2) : i + 2;
         idx[io++] = vo + a; idx[io++] = vo + (flip ? c1 : b1); idx[io++] = vo + (flip ? b1 : c1);
       }
+      if (lay) lay.fill(ctLayer(m.material.userData.ctKind), vo, vo + P.count);
       vo += P.count;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     if (col) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (lay) geo.setAttribute('aCt', new THREE.BufferAttribute(lay, 1));
     if (gr) { geo.setAttribute('aGr', new THREE.BufferAttribute(gr, 3)); geo.setAttribute('aBx', new THREE.BufferAttribute(bxa, 3)); geo.setAttribute('aHs', new THREE.BufferAttribute(hsa, 3)); }
     geo.setIndex(new THREE.BufferAttribute(idx.subarray(0, io), 1));
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     const mesh = new THREE.Mesh(geo, b.material);
+    if (b.ct) { // (its tiles as groups with their own materials, as before the array: texArrSet(false), tests)
+      const off = []; let i0 = 0, cur = null, n0 = 0;
+      for (const m of b.items) { const n = m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count; if (m.material !== cur) { if (cur) { geo.addGroup(i0, n0 - i0, off.length); off.push(cur); } cur = m.material; i0 = n0; } n0 += n - n % 3; }
+      if (cur) { geo.addGroup(i0, n0 - i0, off.length); off.push(cur); }
+      mesh.userData.ctOn = b.material; mesh.userData.ctOff = off;
+    }
     mesh.castShadow = !!b.cs; mesh.receiveShadow = RECEIVE_SHADOWS; mesh.userData.baked = true;
     group.add(mesh);
   }
@@ -2680,7 +2734,7 @@ function cmat(kind, solid) {
   // solid: the older props' closed parts dressed by texturize() keep the default (back faces only), as they had before:
   // both sides on a closed round tower shades its own lit face
   if (!solid) m.shadowSide = THREE.DoubleSide;
-  m.userData.keep = true;
+  m.userData.keep = true; if (kind !== 'glow') m.userData.ctKind = kind; // (TEXARR: one of the kit's tiles, or flat)
   return (CMAT[key] = m);
 }
 // ---- geometry builder
