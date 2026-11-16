@@ -47,11 +47,12 @@ const now = (g) => g.time || 0;
 // CANDIDATE FOR THE KIT (skillkit.js): a pooled voxelAt.
 const POOL = new Map();
 function pv(key, rows, pal, o = {}) {
+  key += '|' + (o.px ?? .06) + (o.ink ? 'i' : '');
   let list = POOL.get(key); if (!list) POOL.set(key, (list = []));
   let grp = null;
   for (let i = 0; i < list.length; i++) if (!list[i].parent) { grp = list[i]; break; }
   if (!grp) {
-    const m = voxel(rows, pal, { px: o.px ?? .06, depth: o.depth ?? 1, outline: o.ink ? o.ink : false, opacity: o.opacity ?? 1, order: o.order });
+    const m = voxel(rows, pal, { px: o.px ?? .06, depth: o.depth ?? 1, outline: o.ink ? o.ink : false, opacity: o.opacity ?? 1, order: o.order ?? 8 });
     for (const mt of m.userData.mats) { mt.userData.own = false; mt.depthWrite = false; }
     grp = new THREE.Group(); grp.add(m); grp.userData.mats = m.userData.mats; grp.userData.inner = m; grp.userData.op = o.opacity ?? 1;
     if (o.z) m.rotation.y = -PI / 2;
@@ -106,7 +107,8 @@ function foeAhead(c, R, prefer) {
 // ------------------------------------------------------------------------------------------------ two buffs the core has no field for
 // (local helpers; CANDIDATES FOR THE CORE): Hawk Focus's bow reach and Eagle Oath's damage on marked foes. Time-based state
 // read by one updater (installed on the first cast), so a cut or cancelled cast can never leave a weapon stretched.
-const ST = { reachUntil: 0, reachAdd: 0, W: null, base: 0, oathUntil: 0, oathAdd: 0, inst: null };
+export const B03_STATE = { reachUntil: 0, reachAdd: 0, W: null, base: 0, oathUntil: 0, oathAdd: 0, inst: null };
+const ST = B03_STATE;
 function install(g) {
   if (ST.inst === g) return; ST.inst = g;
   g.updaters?.push({ fn: () => {
@@ -125,9 +127,9 @@ const ARROW = ['FF.......H.', '.FSSSSSSSHH', 'FF.......H.'];
 const NEEDLE = ['SSSSSSSSSSW'];
 const THORN_ARROW = ['FF.t...t...H.', '.FSSSSSSSSSHH', 'FF...t...t.H.'];
 const VIPER = ['..........GGG...', 'FF.......GGGYG...', '.FSSSSSSSGGGGGGRR', 'FF.......GGGGGG..', '..........GGG...'];
-// a falcon diving, seen from the side, beak to +x
-const FALCON = ['.....WW.......', '....WWWW......', '...WWWWWW.....', 'TTBBBBBBBBBY...', '.TTBBBBBBBBBYK.', '..TBBBBBBBBBBYY', '....WWWW.......'];
-const FALCON_PAL = { W: '#8a6a3a', B: '#c89858', T: '#5a4024', Y: '#ffd860', K: '#14100c' };
+// a falcon stooping, seen from above (laid flat), its beak on the bottom row (so it flies nose first: flat turns the top to -z)
+const FALCON = ['.....T.T.....', '....TTTTT....', '.....BBB.....', 'W...BBBBB...W', 'WW.WBBBBBW.WW', '.WWWWBBBWWWW.', '..WWWBKBWWW..', '.....BBB.....', '......Y......'];
+const FALCON_PAL = { W: '#e8c070', B: '#fff0c0', T: '#a87838', Y: '#ffb020', K: '#14100c' };
 // a fox's mask, seen from the front (Fox Mark)
 const FOX = ['O.......O', 'OO.....OO', 'OOOOOOOOO', 'OWOOOOOWO', 'OKWOOOWKO', '.OOWWWOO.', '..OWWWO..', '...WKW...'];
 const FOX_PAL = { O: '#ff7a1a', W: '#fff2d8', K: '#1a0c06' };
@@ -177,7 +179,7 @@ export default {
       runStd(c, {
         launch(c, from, dir, i) {
           if (!i) { play('sv4_040_loose'); c.kit.flash(from, { color: '#b8f0a8', r: .55, life: .12 }); }
-          const m = pv('a040', ARROW, pal, { z: true }); m.position.set(from.x, from.y + (i ? .07 : -.07), from.z);
+          const m = pv('a040', ARROW, pal, { z: true, px: .08 }); m.position.set(from.x, from.y + (i ? .07 : -.07), from.z);
           const ent = c.kit.add(m, 1);
           c.kit.trail(() => (ent.dead ? null : m.position), { color: i ? '#a8f098' : '#ffffff', size: .045, life: .2, dur: .7, every: .014 });
           return ent;
@@ -208,11 +210,11 @@ export default {
       c.at(.24, null, () => {
         const a = bow(p), t = alive(c.tgt) ? c.tgt : null, b = t ? chest(t) : at(p, p.facing, 14, 1);
         play('sv4_047_cry', .8); play('sv4_040_loose', .6);
-        const m = pv('falcon', FALCON, FALCON_PAL, { z: true, px: .07, ink: '#1a120a' });
+        const m = pv('falcon', FALCON, FALCON_PAL, { flat: true, px: .12 });
         const mid = { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + 3.2, z: (a.z + b.z) / 2 };
         // two legs: the climb (to the side, wheeling) then the stoop, steep and fast
         fly(c, m, a, mid, .22, { h: .6 });
-        c.at(.47, null, () => { const m2 = pv('falcon', FALCON, FALCON_PAL, { z: true, px: .07, ink: '#1a120a' }); const tt = alive(c.tgt) ? chest(c.tgt) : b; fly(c, m2, mid, tt, .15, {}); c.kit.trail(() => (m2.parent ? m2.position : null), { color: '#ffd890', size: .07, life: .25, dur: .2, every: .01 }); });
+        c.at(.47, null, () => { const m2 = pv('falcon', FALCON, FALCON_PAL, { flat: true, px: .12 }); const tt = alive(c.tgt) ? chest(c.tgt) : b; fly(c, m2, mid, tt, .15, {}); c.kit.trail(() => (m2.parent ? m2.position : null), { color: '#ffd890', size: .07, life: .25, dur: .2, every: .01 }); });
         c.kit.trail(() => (m.parent ? m.position : null), { color: '#e8c890', size: .06, life: .3, dur: .25, every: .015 });
       });
       runStd(c, {
@@ -232,7 +234,7 @@ export default {
 
   // ---- Steady Hand (BUFF, 17): she breathes out and her hands go still: a reticle closes on her; her blows land 15% harder for 10 s
   'SKL-042': {
-    e: { tgt: 'self', anim: 'fate', dur: .55, el: 'earth', tags: ['buff'], buff: { power: .15, dur: 10, group: 'arc_steady', rank: 1 }, cost: 18, cd: 20,
+    e: { tgt: 'self', anim: 'fate', dur: .55, el: 'light', tags: ['buff'], buff: { power: .15, dur: 10, group: 'arc_steady', rank: 1 }, cost: 18, cd: 20,
       desc: L('נשיפה ארוכה, והידיים מתייצבות: כוח ההתקפה עולה ב-15% למשך 10 שניות.', 'A long breath out and your hands go still: your attack power rises by 15% for 10 s.', 'Una larga exhalación y tus manos se quedan quietas: tu poder de ataque sube un 15 % durante 10 s.') },
     run(c) {
       const p = c.p;
@@ -263,12 +265,12 @@ export default {
       c.kit.add(eye, 1.1, (e, k, dt, cam) => {
         const o = Math.min(1, e.t / .18); eye.position.set(p.pos.x, p.pos.y + 2.75 + e.t * .25, p.pos.z);
         if (cam) eye.quaternion.copy(cam.quaternion);
-        eye.scale.set(1 + (1 - o) * .3, Math.max(.05, o * (e.t > .3 && e.t < .4 ? .2 : 1)), 1); // (it opens, blinks once)
+        eye.scale.set(1 + (1 - o) * .3, Math.max(.05, o * (e.t > .55 && e.t < .63 ? .2 : 1)), 1); // (it opens, blinks once)
         fade(eye, k > .7 ? (1 - k) / .3 : 1);
       });
       runStd(c, { buffAt: .2, buff(c) {
         c.kit.flash({ x: p.pos.x, y: p.pos.y + 2.75, z: p.pos.z }, { color: '#8af06a', r: 1.3, life: .2 });
-        c.kit.shock(p.pos, { color: '#5ad83a', r0: .4, r1: 2.2, life: .4 });
+        c.kit.shock(p.pos, { color: '#3a9a2a', r0: .4, r1: 1.5, life: .35, opacity: .8 });
       } });
     },
     sfx: {
@@ -319,7 +321,7 @@ export default {
       runStd(c, {
         launch(c, from) {
           play('sv4_041_loose');
-          const m = pv('a041', THORN_ARROW, pal, { z: true }); m.position.set(from.x, from.y, from.z);
+          const m = pv('a041', THORN_ARROW, pal, { z: true, px: .07 }); m.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(m, 1.2, (e) => { m.rotateZ(.25); });
           c.kit.trail(() => (ent.dead ? null : m.position), { color: '#8a1a1a', size: .05, life: .35, dur: 1, every: .03, rise: -1.2 });
           return ent;
@@ -327,8 +329,8 @@ export default {
         contact(c, P, foe) {
           c.kit.flash(P, { color: '#ff6a5a', r: .8, life: .15 });
           if (!foe) return;
-          c.kit.debris(P, { n: 6, colors: ['#c82a2a', '#7a1010', '#5a8a2a'], size: .06, speed: 2, up: 2.5, life: .6 });
           c.kit.groundMark(foe.pos, { kind: 'venom', r: .75, color: '#9a1a1a', life: 3, fade: .3 });
+          for (const st of c.core.statusOn(foe, 'bleed')) st.color = '#e8202a'; // (its ticks' puffs: blood, not the element's colour)
           play('sv4_041_tear');
         },
       });
@@ -351,7 +353,7 @@ export default {
       runStd(c, {
         launch(c, from) {
           play('sv4_044_loose');
-          const m = pv('a044', ARROW, pal, { z: true, px: .065 }); m.position.set(from.x, from.y, from.z);
+          const m = pv('a044', ARROW, pal, { z: true, px: .085 }); m.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(m, 1.2);
           c.kit.trail(() => (ent.dead ? null : m.position), { color: '#4a4a52', size: .045, life: .55, dur: 1.2, every: .02, jitter: .1 });
           return ent;
@@ -362,7 +364,6 @@ export default {
           play('sv4_044_coil');
           const until = now(g) + 3;
           c.kit.raw.groundMark(foe.pos, { kind: 'sigil', r: .85, color: '#8a90a0', life: 3, fade: .2, grow: .05, upd: (e) => { if (alive(foe) && now(g) < until) e.obj.position.set(foe.pos.x, gy(c, foe.pos.x, foe.pos.z, foe.pos.y) + .05, foe.pos.z); e.obj.rotation.z += .03; } });
-          c.kit.shock(foe.pos, { color: '#a8b0c0', r0: 1.4, r1: .5, life: .3 });
         },
       });
     },
@@ -377,13 +378,13 @@ export default {
   'SKL-046': {
     e: { tgt: 'point', range: 7, radius: 1.9, cap: 4, anim: 'slam', dur: .6, el: 'earth', tags: ['control', 'trap', 'root'], hits: [],
       cc: [{ k: 'root', dur: 2.5, elite: .5, boss: 0 }], cost: 24, cd: 14,
-      desc: L('בלוט של אלון קדוש נטמן לפנייך. האויב הראשון שמתקרב אליו נלפת בשורשים שפורצים מהאדמה ונעצר ל-2.5 שניות (עד 4 אויבים). המלכודת נשארת 12 שניות.', 'An acorn of the sacred oak is planted ahead of you. The first foe that comes near it is gripped by roots bursting from the earth and held for 2.5 s (up to 4 foes). The trap lies for 12 s.', 'Plantas ante ti una bellota del roble sagrado. El primer enemigo que se acerca queda atrapado por raíces que brotan de la tierra durante 2,5 s (hasta 4 enemigos). La trampa dura 12 s.') },
+      desc: L('בלוט של אלון קדוש נטמן לפניך. האויב הראשון שמתקרב אליו נלפת בשורשים שפורצים מהאדמה ונעצר ל-2.5 שניות (עד 4 אויבים). המלכודת נשארת 12 שניות.', 'An acorn of the sacred oak is planted ahead of you. The first foe that comes near it is gripped by roots bursting from the earth and held for 2.5 s (up to 4 foes). The trap lies for 12 s.', 'Plantas ante ti una bellota del roble sagrado. El primer enemigo que se acerca queda atrapado por raíces que brotan de la tierra durante 2,5 s (hasta 4 enemigos). La trampa dura 12 s.') },
     run(c) {
       const g = c.g, p = c.p, R = c.e.radius;
       play('sv4_046_plant', .8);
       const pt = c.aimPoint(c.e.range); pt.y = gy(c, pt.x, pt.z, p.pos.y);
       c.at(.3, null, () => {
-        const ac = pv('acorn', ACORN, ACORN_PAL, { px: .07, ink: '#1a0e04' });
+        const ac = pv('acorn', ACORN, ACORN_PAL, { px: .08 });
         const ent = fly(c, ac, at(p, p.facing, .5, 1.1), { x: pt.x, y: pt.y + .15, z: pt.z }, .22, { h: .8, stick: 11.8, launched: true });
         void ent;
         trap(c, pt, { life: 12, r: R, arm: .4, look(q, life) {
@@ -392,13 +393,10 @@ export default {
           const fs = foes.slice(0, 4);
           for (const f of fs) {
             c.core.cc(c, f, c.e.cc[0], pt);
-            for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + .4, r = pv('root', ROOT, ROOT_PAL, { px: .1 }), X = f.pos.x + Math.sin(a) * .55, Z = f.pos.z + Math.cos(a) * .55, Y = gy(c, X, Z, f.pos.y);
+            for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + .4, r = pv('root', ROOT, ROOT_PAL, { px: .13 }), X = f.pos.x + Math.sin(a) * .55, Z = f.pos.z + Math.cos(a) * .55, Y = gy(c, X, Z, f.pos.y);
               r.rotation.set(Math.cos(a) * -.35, 0, Math.sin(a) * .35);
               c.kit.raw.add(r, 2.5, (e, k) => { r.position.set(X, Y - .6 + Math.min(1, e.t / .12) * .65, Z); fade(r, k > .85 ? (1 - k) / .15 : 1); }); }
-            c.kit.raw.debris(f.pos, { n: 5, colors: ['#6a4a24', '#3a2a14', '#7a9a3a'], size: .1, speed: 2, up: 4, life: .7 });
           }
-          c.kit.raw.groundMark(pt, { kind: 'crack', r: R + .4, color: '#6a4a24', life: 2.5 });
-          c.kit.raw.shock(pt, { color: '#9aba5a', r0: .3, r1: R + .6, life: .35 });
           play('sv4_046_grip'); g.shake?.(.12);
         } });
       });
@@ -421,7 +419,6 @@ export default {
       runStd(c, {
         dashStart(c) {
           d0 = { x: p.pos.x, z: p.pos.z };
-          c.kit.afterimage(p.rig, { color: '#c8f8e8', op: .45, life: .35 });
           c.kit.shock(p.pos, { color: '#d8fff0', r0: .3, r1: 1.6, life: .3 });
           c.kit.trail(() => p.pos, { color: '#d8fff0', size: .09, life: .4, dur: .3, every: .02, rise: .4, jitter: .3 });
         },
@@ -448,15 +445,14 @@ export default {
     run(c) {
       const p = c.p, pal = { F: '#ff9a3a', S: '#c86a2a', H: '#ffd0a0' };
       play('sv4_040_draw', 1);
-      c.at(.2, null, () => { const t = alive(c.markTgt) ? c.markTgt : null, b = t ? chest(t) : at(p, p.facing, 12, 1.1); play('sv4_052_loose'); fly(c, pv('a052', ARROW, pal, { z: true }), bow(p), b, .1, {}); });
+      c.at(.2, null, () => { const t = alive(c.markTgt) ? c.markTgt : null, b = t ? chest(t) : at(p, p.facing, 12, 1.1); play('sv4_052_loose'); fly(c, pv('a052', ARROW, pal, { z: true, px: .08 }), bow(p), b, .1, {}); });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const second = h.cond === 'others';
           for (const f of foes) {
             const b = chest(f);
-            if (second && c.primary) { const a = chest(c.primary), m = pv('a052', ARROW, pal, { z: true }); fly(c, m, a, b, .12, { h: 1.1 }); c.kit.trail(() => (m.parent ? m.position : null), { color: '#ffb060', size: .06, life: .3, dur: .14, every: .008 }); }
+            if (second && c.primary) { const a = chest(c.primary), m = pv('a052', ARROW, pal, { z: true, px: .08 }); fly(c, m, a, b, .12, { h: 1.1 }); c.kit.trail(() => (m.parent ? m.position : null), { color: '#ffb060', size: .06, life: .3, dur: .14, every: .008 }); }
             c.kit.flash(b, { color: second ? '#ffd0a0' : '#ff9a3a', r: second ? .9 : 1.1, life: .16 });
-            c.kit.debris(b, { n: 3, colors: ['#ffb060', '#fff0d0'], size: .05, speed: 3, up: 2, life: .35 });
           }
           if (foes.length) play(second ? 'sv4_052_ping' : 'sv4_040_hit', .9);
           else if (!second) { const b = at(p, p.facing, 12, .2); c.kit.flash(b, { color: '#ff9a3a', r: .6, life: .14 }); }
@@ -479,7 +475,7 @@ export default {
       play('sv4_054_hum', .8);
       runStd(c, {
         launch(c, from) {
-          const m = pv('crescent', CRESCENT, CRESCENT_PAL, { px: .08, flat: true, ink: '#2a4a6a' }); m.position.set(from.x, from.y, from.z);
+          const m = pv('crescent', CRESCENT, CRESCENT_PAL, { px: .09, flat: true }); m.position.set(from.x, from.y, from.z);
           const inner = m.userData.inner, ent = c.kit.add(m, 1.4, (e) => { inner.rotation.z = e.t * 18; });
           c.kit.trail(() => (ent.dead ? null : m.position), { color: '#bfe8ff', size: .08, life: .25, dur: 1.4, every: .015 });
           return ent;
@@ -493,7 +489,6 @@ export default {
             const m = pv('crescent_s', CRESCENT, CRESCENT_PAL, { px: .05, flat: true }), b = { x: P.x + Math.sin(f + s * 1.1) * 3.2, y: P.y, z: P.z + Math.cos(f + s * 1.1) * 3.2 };
             fly(c, m, P, b, .22, { h: .3, step: (pos, q) => { m.rotation.set(0, 0, 0); m.userData.inner.rotation.z = q * 20 * s; } });
           }
-          c.kit.shock(foe.pos, { color: '#bfe8ff', r0: .3, r1: 1.4, life: .28 });
         },
       });
     },
@@ -507,11 +502,11 @@ export default {
   // her bow and +10% critical chance for 12 s
   'SKL-050': {
     e: { tgt: 'self', anim: 'rise', dur: .6, el: 'wind', tags: ['buff', 'range', 'crit'], buff: { crit: .1, dur: 12, group: 'arc_hawk', rank: 1 }, cost: 30, cd: 24,
-      desc: L('נץ חג מעלייך ונכנס אל העיניים: הקשת יורה 4 מטרים רחוק יותר, וסיכוי הפגיעה הקריטית עולה ב-10%, למשך 12 שניות.', 'A hawk wheels over you and folds into your eyes: your bow reaches 4 m further and your critical chance rises by 10%, for 12 s.', 'Un halcón gira sobre ti y se funde en tus ojos: tu arco alcanza 4 m más y tu probabilidad de crítico sube un 10 %, durante 12 s.') },
+      desc: L('נץ חג מעליך ונכנס אל העיניים: הקשת יורה 4 מטרים רחוק יותר, וסיכוי הפגיעה הקריטית עולה ב-10%, למשך 12 שניות.', 'A hawk wheels over you and folds into your eyes: your bow reaches 4 m further and your critical chance rises by 10%, for 12 s.', 'Un halcón gira sobre ti y se funde en tus ojos: tu arco alcanza 4 m más y tu probabilidad de crítico sube un 10 %, durante 12 s.') },
     run(c) {
       const p = c.p, g = c.g;
       play('sv4_047_cry', .9);
-      const hk = pv('hawk', HAWK, HAWK_PAL, { px: .09, flat: true, ink: '#2a1a0a' });
+      const hk = pv('hawk', HAWK, HAWK_PAL, { px: .1, flat: true });
       c.kit.add(hk, .55, (e, k) => {
         const a = e.t * 9, r = 1.6 * (1 - k * .8), y = p.pos.y + 3.1 - k * k * 1.4;
         hk.position.set(p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r); hk.rotation.set(0, a + PI, Math.sin(a) * .3);
@@ -545,7 +540,7 @@ export default {
       runStd(c, {
         launch(c, from) {
           play('sv4_049_loose');
-          const m = pv('a049', ARROW, pal, { z: true }); m.position.set(from.x, from.y, from.z);
+          const m = pv('a049', ARROW, pal, { z: true, px: .08 }); m.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(m, 1.2);
           c.kit.trail(() => (ent.dead ? null : m.position), { color: '#bfe0ff', size: .06, life: .3, dur: 1.2, every: .012 });
           return ent;
@@ -554,10 +549,9 @@ export default {
           c.kit.flash(P, { color: '#d8ecff', r: .8, life: .14 });
           if (!foe) return;
           const X = foe.pos.x, Z = foe.pos.z, Y = gy(c, X, Z, foe.pos.y);
-          const big = pv('pin', ARROW, { F: '#8ab8ff', S: '#c8e0ff', H: '#ffffff' }, { px: .2, z: true, opacity: .8, ink: '#2a4a8a' });
+          const big = pv('pin', ARROW, { F: '#6a98ff', S: '#b8d4ff', H: '#ffffff' }, { px: .2, z: true, opacity: .85 });
           fly(c, big, { x: X - .3, y: Y + 6, z: Z }, { x: X, y: Y + .9, z: Z }, .14, { stick: 1.5, raw: true, onLand() {
             c.kit.raw.groundMark({ x: X, y: Y, z: Z }, { kind: 'sigil', r: 1.1, color: '#9ac8ff', life: 1.6, fade: .3 });
-            c.kit.raw.shock({ x: X, y: Y, z: Z }, { color: '#d8ecff', r0: .3, r1: 1.8, life: .3 });
             play('sv4_049_pin'); c.g.shake?.(.1);
           } });
         },
@@ -578,14 +572,14 @@ export default {
     run(c) {
       const p = c.p, pal = { F: '#e8dcc0', S: '#a88858', H: '#d8e0e8' };
       play('sv4_040_draw', .9);
-      c.at(.25, null, () => { play('sv4_051_up'); const a = at(p, p.facing, .3, 1.6); fly(c, pv('a051', ARROW, pal, { z: true }), a, { x: a.x, y: a.y + 9, z: a.z }, .3, {}); c.kit.flash(a, { color: '#fff0d0', r: .6, life: .12 }); });
+      c.at(.25, null, () => { play('sv4_051_up'); const a = at(p, p.facing, .3, 1.6); fly(c, pv('a051', ARROW, pal, { z: true, px: .085 }), a, { x: a.x, y: a.y + 9, z: a.z }, .3, {}); c.kit.flash(a, { color: '#fff0d0', r: .6, life: .12 }); });
       runStd(c, {
         telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 3.5, life, color: '#e8d0a0' }); },
         impact(c, h, ctr, foes, i) {
           const R = 3.3;
           for (let j = 0; j < 5; j++) {
             const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * R, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r, Y = gy(c, X, Z, ctr.y);
-            fly(c, pv('a051', ARROW, pal, { z: true }), { x: X + .4, y: Y + 7, z: Z + .2 }, { x: X, y: Y + .3, z: Z }, .12, { stick: .5 + i * .1 });
+            fly(c, pv('a051', ARROW, pal, { z: true, px: .085 }), { x: X + .4, y: Y + 7, z: Z + .2 }, { x: X, y: Y + .3, z: Z }, .12, { stick: .5 + i * .1 });
           }
           c.kit.debris(ctr, { n: 4, colors: ['#a88858', '#6a5a40'], size: .09, speed: 2.5, up: 2.5, life: .5, r0: 1.5 });
           for (const f of foes) c.kit.flash(chest(f), { color: '#fff0d0', r: .7, life: .12 });
@@ -604,7 +598,7 @@ export default {
   'SKL-053': {
     e: { tgt: 'line', range: 14, width: 2, cap: 8, los: true, anim: 'bowshot', dur: .8, el: 'water', tags: ['physical', 'arrow', 'aoe', 'line', 'pierce'],
       hits: [{ at: .3, beu: .42, n: 6, every: .07 }], cost: 40, cd: 6,
-      desc: L('סערה שטוחה של מחטי כסף דקות יוצאת מהקשת וחודרת כל אויב לאורך קו של 14 מטרים, בשש פרצים.', 'A level storm of thin silver needles leaves your bow and pierces every foe along a 14 m line, in six bursts.', 'Una tormenta rasante de finas agujas de plata sale de tu arco y atraviesa a cada enemigo a lo largo de una línea de 14 m, en seis ráfagas.') },
+      desc: L('סערה שטוחה של מחטי כסף דקות יוצאת מהקשת וחודרת כל אויב לאורך קו של 14 מטרים, בשישה פרצים.', 'A level storm of thin silver needles leaves your bow and pierces every foe along a 14 m line, in six bursts.', 'Una tormenta rasante de finas agujas de plata sale de tu arco y atraviesa a cada enemigo a lo largo de una línea de 14 m, en seis ráfagas.') },
     run(c) {
       const p = c.p, pal = { S: '#c8d8e8', W: '#ffffff' };
       play('sv4_040_draw', 1.1);
@@ -653,7 +647,7 @@ export default {
         impact(c, h, ctr, foes, i) {
           const Y = gy(c, ctr.x, ctr.z, ctr.y), top = { x: ctr.x, y: Y + 7.5, z: ctr.z };
           if (!h.heavy) {
-            for (let j = 0; j < 5; j++) { const a = (j / 5 + i * .13) * TAU, r = 1 + (j % 3) * 1.3, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r; fly(c, pv('a055', ARROW, pal, { z: true }), top, { x: X, y: gy(c, X, Z, Y) + .25, z: Z }, .14, { stick: .35 }); }
+            for (let j = 0; j < 5; j++) { const a = (j / 5 + i * .13) * TAU, r = 1 + (j % 3) * 1.3, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r; fly(c, pv('a055', ARROW, pal, { z: true, px: .085 }), top, { x: X, y: gy(c, X, Z, Y) + .25, z: Z }, .14, { stick: .35 }); }
             for (const f of foes) c.kit.flash(chest(f), { color: '#d8ecff', r: .7, life: .12 });
             play('sv4_051_rain', .7); return;
           }
@@ -717,19 +711,18 @@ export default {
           for (let i = 0; i < 5; i++) c.at(.16 + i * .07, null, () => {
             P5 = P5 || ptsFor(c.point); const q = P5[i];
             if (!i) play('sv4_057_volley');
-            fly(c, pv('a057', ARROW, pal, { z: true }), bow(p), { x: q.x, y: q.y + .35, z: q.z }, .2, { h: 1.6, stick: .95 - i * .07, onLand: (pos) => c.kit.flash(pos, { color: '#8aff6a', r: .5, life: .12 }) });
+            fly(c, pv('a057', ARROW, pal, { z: true, px: .085 }), bow(p), { x: q.x, y: q.y + .35, z: q.z }, .2, { h: 1.6, stick: .95 - i * .07, onLand: (pos) => c.kit.flash(pos, { color: '#8aff6a', r: .5, life: .12 }) });
           });
           c.at(.62, null, () => { // the constellation: a spark walks the star's lines (0 2 4 1 3 0)
             const ord = [0, 2, 4, 1, 3, 0], q = { x: 0, y: 0, z: 0 };
             c.kit.add(null, .34, (e, k) => { const s = Math.min(4.999, k * 5), j = Math.floor(s), u = s - j, A = P5[ord[j]], B = P5[ord[j + 1]]; q.x = A.x + (B.x - A.x) * u; q.y = A.y + .45 + (B.y - A.y) * u; q.z = A.z + (B.z - A.z) * u; });
-            c.kit.trail(() => q, { color: '#a8ff7a', size: .1, life: .5, dur: .36, every: .006 });
+            c.kit.trail(() => q, { color: '#a8ff7a', size: .1, life: .22, dur: .33, every: .006 });
             play('sv4_057_link', .7);
           });
         },
         impact(c, h, ctr, foes) {
-          c.kit.wall(ctr, { color: '#8aff6a', r0: .5, r1: 3.4, h: .8, layers: 2, life: .4 });
+          c.kit.flash({ x: ctr.x, y: ctr.y + .6, z: ctr.z }, { color: '#a8ff7a', r: 3.2, life: .25 });
           for (const q of P5 || []) c.kit.flash({ x: q.x, y: q.y + .5, z: q.z }, { color: '#c8ff8a', r: 1, life: .2 });
-          c.kit.debris(ctr, { n: 7, colors: ['#3a8a2a', '#8aff6a', '#5a4a24'], size: .09, speed: 4, up: 4, life: .7 });
           for (const f of foes) c.kit.flash(chest(f), { color: '#e8ffc0', r: .9, life: .16 });
           play('sv4_057_burst'); g.shake?.(.2); g.hitstop?.(.04);
         },
@@ -746,11 +739,11 @@ export default {
   // anyone's mark) weigh 30% more
   'SKL-058': {
     e: { tgt: 'self', anim: 'summon', dur: .7, el: 'light', tags: ['buff', 'mark'], buff: { dur: 12, group: 'arc_eagle', rank: 1 }, cost: 34, cd: 26,
-      desc: L('כנפי נשר מוזהבות נפתחות מאחורייך: במשך 12 שניות המכות שלך באויב מסומן חזקות ב-30%.', 'Golden eagle wings open at your back: for 12 s your blows on a marked foe are 30% stronger.', 'Unas alas doradas de águila se abren a tu espalda: durante 12 s tus golpes a un enemigo marcado son un 30 % más fuertes.') },
+      desc: L('כנפי נשר מוזהבות נפתחות מאחוריך: במשך 12 שניות המכות שלך באויב מסומן חזקות ב-30%.', 'Golden eagle wings open at your back: for 12 s your blows on a marked foe are 30% stronger.', 'Unas alas doradas de águila se abren a tu espalda: durante 12 s tus golpes a un enemigo marcado son un 30 % más fuertes.') },
     run(c) {
       const p = c.p, g = c.g;
       play('sv4_058_wings', .9);
-      const w = pv('wings', WINGS, WINGS_PAL, { px: .13, ink: '#5a3a08', opacity: .95 });
+      const w = pv('wings', WINGS, WINGS_PAL, { px: .13, opacity: .95 });
       c.kit.add(w, 1.1, (e, k) => {
         const o = Math.min(1, e.t / .3), f = p.facing;
         w.position.set(p.pos.x - Math.sin(f) * .35, p.pos.y + 1.45 + e.t * .5, p.pos.z - Math.cos(f) * .35); w.rotation.set(0, f, 0);
@@ -760,7 +753,6 @@ export default {
       runStd(c, { buffAt: .3, buff(c) {
         install(g); ST.oathAdd = .3; ST.oathUntil = now(g) + 12;
         c.kit.groundMark(p.pos, { kind: 'sigil', r: 1.6, color: '#ffcf4a', life: 1.4, grow: .3 });
-        c.kit.debris({ x: p.pos.x, y: p.pos.y + 1.6, z: p.pos.z }, { n: 7, colors: ['#ffcf4a', '#fff2b0'], size: .08, speed: 2.4, up: 3, life: 1, gravity: 4 });
         for (const f of c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: 20, cap: 6 })) if (f.marked > now(g)) c.kit.flash(chest(f), { color: '#ffcf4a', r: .9, life: .3 });
         play('sv4_047_cry', .9);
       } });
@@ -782,9 +774,8 @@ export default {
       runStd(c, {
         launch(c, from, dir, i) {
           play('sv4_061_shot', .7 + (i === 6 ? .3 : 0));
-          const m = pv('a061', ARROW, pal, { z: true, px: i === 6 ? .08 : .06 }); m.position.set(from.x, from.y + (i % 2 ? .1 : -.06), from.z);
+          const m = pv('a061', ARROW, pal, { z: true, px: i === 6 ? .1 : .075 }); m.position.set(from.x, from.y + (i % 2 ? .1 : -.06), from.z);
           const ent = c.kit.add(m, 1);
-          if (i % 2 === 0) c.kit.debris(from, { n: 2, colors: ['#e8d0a0', '#fff2d8'], size: .05, speed: 1.5, up: 1.5, life: .5, gravity: 3 });
           if (i === 6) c.kit.trail(() => (ent.dead ? null : m.position), { color: '#ffb84a', size: .07, life: .25, dur: 1, every: .012 });
           return ent;
         },
@@ -811,7 +802,7 @@ export default {
       runStd(c, {
         launch(c, from) {
           play('sv4_056_hiss', .8);
-          const m = pv('a056', VIPER, pal, { z: true, px: .055, ink: '#0e1a08' }); m.position.set(from.x, from.y, from.z);
+          const m = pv('a056', VIPER, pal, { z: true, px: .075 }); m.position.set(from.x, from.y, from.z);
           const inner = m.userData.inner, ent = c.kit.add(m, 1.2, (e) => { inner.rotation.x = Math.sin(e.t * 30) * .35; });
           c.kit.trail(() => (ent.dead ? null : m.position), { color: '#7ae04a', size: .07, life: .3, dur: 1.2, every: .02, rise: -.5 });
           return ent;
@@ -820,7 +811,6 @@ export default {
           c.kit.flash(P, { color: '#8fe05a', r: .9, life: .15 });
           if (!foe) return;
           c.kit.groundMark(foe.pos, { kind: 'venom', r: 1, color: '#5ac83a', life: 2.2, fade: .3 });
-          c.kit.debris(P, { n: 5, colors: ['#8fe05a', '#3a7a1a', '#ffe040'], size: .06, speed: 2.4, up: 2.5, life: .55 });
           play('sv4_056_bite');
         },
       });
@@ -836,21 +826,19 @@ export default {
   'SKL-060': {
     e: { tgt: 'point', range: 8, radius: 2.6, cap: 6, anim: 'slam', dur: .6, el: 'poison', tags: ['physical', 'trap', 'aoe', 'root'],
       hits: [{ at: .4, beu: 2.8 }], cc: [{ k: 'root', dur: 1, elite: .5, boss: 0 }], cost: 40, cd: 12,
-      desc: L('ניצן של שושנת קוצים נטמן לפנייך. כשאויב מתקרב הוא מתפרץ לטבעת קוצים: מכה בכל אויב ב-2.6 מטרים (עד 6), והם נעצרים לשנייה. המלכודת נשארת 12 שניות.', 'A briar-rose bud is planted ahead of you. When a foe comes near it bursts open into a ring of thorns: a blow on every foe within 2.6 m (up to 6), held for 1 s. The trap lies for 12 s.', 'Plantas ante ti un capullo de rosal espinoso. Cuando se acerca un enemigo estalla en un anillo de espinas: un golpe a cada enemigo a 2,6 m (hasta 6), que quedan sujetos 1 s. La trampa dura 12 s.') },
+      desc: L('ניצן של שושנת קוצים נטמן לפניך. כשאויב מתקרב הוא מתפרץ לטבעת קוצים: מכה בכל אויב ב-2.6 מטרים (עד 6), והם נעצרים לשנייה. המלכודת נשארת 12 שניות.', 'A briar-rose bud is planted ahead of you. When a foe comes near it bursts open into a ring of thorns: a blow on every foe within 2.6 m (up to 6), held for 1 s. The trap lies for 12 s.', 'Plantas ante ti un capullo de rosal espinoso. Cuando se acerca un enemigo estalla en un anillo de espinas: un golpe a cada enemigo a 2,6 m (hasta 6), que quedan sujetos 1 s. La trampa dura 12 s.') },
     run(c) {
       const g = c.g, p = c.p, R = c.e.radius, h = c.e.hits[0];
       play('sv4_046_plant', .8);
       const pt = c.aimPoint(c.e.range); pt.y = gy(c, pt.x, pt.z, p.pos.y);
       c.at(.3, null, () => {
-        const bud = pv('bud', BUD, BUD_PAL, { px: .09, ink: '#1a0a10' });
+        const bud = pv('bud', BUD, BUD_PAL, { px: .1 });
         fly(c, bud, at(p, p.facing, .5, 1.1), { x: pt.x, y: pt.y + .3, z: pt.z }, .22, { h: .7, stick: 11.8, launched: true });
         trap(c, pt, { life: 12, r: 1.9, arm: .4, look(q, life) { const m = c.kit.groundMark(q, { kind: 'sigil', r: 1.9, color: '#d86a9a', life, grow: .05, fade: .05, opacity: .5 }); m.launched = true; }, fire() {
           const fs = c.core.targets({ kind: 'circle', x: pt.x, z: pt.z, r: R, cap: c.e.cap });
           const set = c.set('bloom');
           for (const f of fs) { if (c.core.strike(c, f, h.beu, { set, from: pt })) c.core.cc(c, f, c.e.cc[0], pt); }
           for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; fly(c, pv('thorn', THORN, THORN_PAL, { z: true, px: .09 }), { x: pt.x, y: pt.y + .4, z: pt.z }, { x: pt.x + Math.sin(a) * R, y: pt.y + .3, z: pt.z + Math.cos(a) * R }, .14, { stick: .5, raw: true }); }
-          c.kit.raw.debris(pt, { n: 8, colors: ['#ff7ab8', '#ffd0e8', '#3a9a3a'], size: .09, speed: 3, up: 4, life: 1.1, gravity: 5 });
-          c.kit.raw.wall(pt, { color: '#ff8ac8', r0: .4, r1: R + .3, h: .5, layers: 2, life: .35 });
           for (const f of fs) c.kit.raw.flash(chest(f), { color: '#ffc0e0', r: .9, life: .16 });
           play('sv4_060_burst'); g.shake?.(.15);
         } });
@@ -871,12 +859,12 @@ export default {
       const g = c.g;
       play('sv4_062_chant', .8);
       runStd(c, {
-        telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 4, life, color: '#c8e070' }); c.kit.runes(pt, { n: 6, r: 3.6, color: '#d8f080', life: .9, rise: .3, spin: -.8, y: .2 }); },
+        telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 4, life, color: '#c8e070' }); c.kit.runes(pt, { n: 6, r: 3.6, color: '#d8f080', life: life - .05, rise: .3, spin: -.8, y: .2 }); },
         impact(c, h, ctr, foes) {
           const s = c.kit.groundMark(ctr, { kind: 'shield', r: 4, color: '#b8d860', life: 8, grow: .06, fade: .12, opacity: .85, upd: (e) => { e.obj.rotation.z += .004; } }); s.launched = true;
-          c.kit.wall(ctr, { color: '#d8f080', r0: 3.6, r1: 4.4, h: 1.6, layers: 3, life: .45 });
+          c.kit.shock(ctr, { color: '#d8f080', r0: 1, r1: 4.6, life: .4 });
           c.kit.flash({ x: ctr.x, y: ctr.y + .6, z: ctr.z }, { color: '#f0ffc0', r: 2.6, life: .25 });
-          for (const f of foes) { c.kit.flash(chest(f), { color: '#e0ff90', r: 1, life: .2 }); c.kit.raw.runes({ x: f.pos.x, y: f.pos.y + (f.T?.height || 1.8), z: f.pos.z }, { n: 1, r: 0, color: '#d8f080', life: 1.4, rise: .5, seed: 4 }); }
+          for (const f of foes) { c.kit.flash(chest(f), { color: '#e0ff90', r: 1, life: .2 }); }
           play('sv4_062_stamp'); g.shake?.(.25); g.hitstop?.(.04);
         },
       });
@@ -911,14 +899,13 @@ export default {
             const q = sp[j]; if (!q) continue;
             const f = foes.length ? foes[j % foes.length] : null, a = { x: q.x, y: q.y + 1.1, z: q.z };
             const b = f ? chest(f) : { x: q.x + Math.sin(q.a) * 5, y: q.y + (h.heavy ? 6 : .4), z: q.z + Math.cos(q.a) * 5 };
-            fly(c, pv('a063', ARROW, pal, { z: true, px: h.heavy ? .085 : .06 }), a, b, .12, {});
+            fly(c, pv('a063', ARROW, pal, { z: true, px: h.heavy ? .11 : .08 }), a, b, .12, {});
             q.s.rotation.y = Math.atan2(b.x - a.x, b.z - a.z) - PI / 2;
           }
           for (const f of foes) c.kit.flash(chest(f), { color: h.heavy ? '#f0ffd0' : '#a8ffb0', r: h.heavy ? 1.3 : .8, life: .16 });
           if (!h.heavy) { play('sv4_057_volley', .8); return; }
-          c.kit.wall(p.pos, { color: '#8af0a0', r0: 1, r1: 9.5, h: 1.4, layers: 3, life: .55 });
+          c.kit.shock(p.pos, { color: '#8af0a0', r0: 1, r1: 9.5, life: .5 });
           c.kit.groundMark(p.pos, { kind: 'sigil', r: 5, color: '#6ad88a', life: 2 });
-          c.kit.debris(p.pos, { n: 10, colors: ['#6ad88a', '#c8ff8a', '#3a7a2a'], size: .12, speed: 5, up: 5, life: 1.2, r0: 3 });
           g.flash?.(.12, '#c8ffd0'); g.shake?.(.5); g.hitstop?.(.08); play('sv4_063_judge');
           void ctr; void i;
         },
