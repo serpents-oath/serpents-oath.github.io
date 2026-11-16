@@ -385,7 +385,10 @@ for (const name of pick) {
   await cdp.send('Performance.enable');
   const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const c0 = await rendererCpu(), n0 = await page.evaluate(() => __bench.rows.length);
+  const pool0 = await page.evaluate(async () => ({ ...(await import('/js/rigbatch.js')).RBPOOL })); // (perfmd166 (iii): the rig pools' joins over the window)
   await frames(FRAMES); const c1 = await rendererCpu(), n1 = await page.evaluate(() => __bench.rows.length); log(name, 'measured');
+  { const p1 = await page.evaluate(async () => ({ ...(await import('/js/rigbatch.js')).RBPOOL })), nf = Math.max(1, n1 - n0), d = (k) => (p1[k] || 0) - (pool0[k] || 0);
+    console.log(`pool ${name}: joins ${(d('joins') / nf).toFixed(2)}/frame, join ${(d('joinMs') / nf).toFixed(3)} ms/frame, verts ${Math.round(d('verts') / nf)}/frame, leaves ${(d('leaves') / nf).toFixed(2)}/frame`); }
   const cpuMs = +(cpuDelta(c0, c1) / Math.max(1, n1 - n0)).toFixed(1);
   const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   const rows = await page.evaluate((n) => __bench.rows.slice(0, n), FRAMES);
