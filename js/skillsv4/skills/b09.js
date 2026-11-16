@@ -553,12 +553,13 @@ export default {
           c.kit.flash(topOf(f, .6), { color: '#c8a8ff', r: .9, life: .14 });
           // the clock and the burst live with the prophecy, not with her pose (launched: a skill cut in leaves them)
           const cl = vox('b9clock', CLOCK, CLOCK_PAL, { px: .1, depth: 1, outline: false });
-          const ent = c.kit.add(cl, 1.32, (e, k, dt) => {
+          // (its life is longer than the wait: the kit never calls a piece whose life ran out, so a long frame cannot skip the burst)
+          const ent = c.kit.add(cl, 2, (e, k0, dt) => {
             if (!alive(f)) return false;
-            const gy = c.kit.raw.ground(f.pos.x, f.pos.z, f.pos.y), s = 1.25 - .8 * k;
+            const k = Math.min(1, e.t / 1.3), gy = c.kit.raw.ground(f.pos.x, f.pos.z, f.pos.y), s = 1.25 - .8 * k;
             cl.position.set(f.pos.x, gy + .9, f.pos.z); cl.rotation.set(-PI / 2, 0, -e.t * 4.6); cl.scale.set(s, s, s);
             setOpacity(cl, .55 + .45 * k);
-            if (k >= 1 - 1e-6 || e.t >= 1.29) {
+            if (e.t >= 1.3) {
               if (!e.burst) { e.burst = true; resolveHit(c, H[1], 0, null, true, [f]); c.kit.raw.flash(topOf(f, .55), { color: '#5affe8', r: 2, life: .24 }); c.kit.raw.shock(f.pos, { color: '#8a5aff', r0: .2, r1: 2.4, life: .3 }); g.hitstop?.(.05); play('sv4_173_burst', 1); }
               return false;
             }
