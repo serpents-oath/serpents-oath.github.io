@@ -58,6 +58,40 @@ export const OFF_SHARE = {
   shield: { def: .22, hp: .2, block: true }, charm: { def: .05, power: .35, crit: .006 }, arrows: { def: 0, power: .5 },
   orb: NEW_CATS.orb, book: NEW_CATS.book,
 };
+// ------------------------------------------------------------------ basic-attack parity (Roy 16.11, wsys item 4)
+// Roy: "every job except the wizard should hit about the same with a normal attack; each job has its own strengths and weaknesses
+// ... the wizard won't hit much with a normal blow, she attacks with a magic hit, a skill that needs very little mana". The reference
+// is MapleStory's damage formula: max = (1 + (primary x k + secondary + ATT) / 100) x WeaponAttack x skill%, where each weapon TYPE
+// carries a multiplier (classic table, swing / stab: 1H sword 1.5, 2H sword 2.5, 1H axe 2.0 / 1.0, 2H axe 3.0 / 2.0, spear 1.5 /
+// 3.5, polearm 3.5 / 1.5, dagger 1.0 / 2.0, claw 2.5, bow 2.5, crossbow 2.5) chosen with the weapon's SPEED so that a slow heavy
+// weapon hits harder per blow and the classes' damage over time comes out comparable, and a magician's weapon blow is weak (her
+// basic attack is a cheap spell, Magic Claw). Our cadence model already sizes each category's blow from its own combo (catalog.js
+// blowOf: a slower combo hits harder), so the per-type multiplier left to set is only what the cadence does not cover:
+//   WEAPON_MUL  on the 200's own blow (its catalog base's quality, online.js; tools/weapons200_gen.mjs: data.js st.power), x every
+//               blow and skill that rides that weapon (as MapleStory's multiplier). Measured with each job's on-level stats (75% of the
+//               points in the primary, 17% in the secondary: DEX gives crit, balance.js STATS) and its off hand (charm / arrows power),
+//               a job's simple loadout against the warrior's two-hander (tools/weapons200_sim.mjs table D, levels 10-280):
+//                 before   2H sword 1.00, 2H axe 1.01, dagger + charm 1.00-1.01, bow + arrows .91-.98, crossbow + arrows .90-.97 (it
+//                          plays as the greatbow: registry.js PLAYS_AS; the DEX crit grows with the level, hence the range)
+//                 after    bow x1.06 -> .97-1.04, crossbow x1.07 -> .96-1.04: every simple loadout within +-5% of the two-hander.
+//               The trade-offs stay as they are: the 1H sword + shield .93 (less damage, the shield's guard and HP), two one-handers
+//               from 70 1.16 x one, two daggers from 110 1.12 x dagger + charm, the heavy shield .95, two two-handers 1.05 (LOADOUTS)
+//   BASIC_SPELL the wizard's "normal attack" is her tier's basic spell (online/jobs/mage.js fireBasic: the spark, then Twin Bolt /
+//               Triad Bolt / Moonfire / Chaos Shard, or the support path's darts; skills v4 keeps the spark as her basic attack:
+//               skillsv4/legacy.js NOT_A_SLOT). It rides the wand's combo (one a blow, ~.99 s, not the .75 s its weight assumes) and the
+//               job's knob by tier (magedata.js TIER_MUL: 1 / 1.10 / .80 / .61 / .40, tuned for the skills' growth by tier, which a
+//               basic spell does not get), so against the warrior's two-hander it fell from .68 (tier 1) to .36 (tier 5); the support
+//               path's .43 to .22. x BASIC_SPELL[tier] (online.js: a basic spell's blow while she holds one of the 200). Roy keeps the
+//               wizard out of the parity ("the wizard won't hit much with a normal blow") and the rogue ahead at bosses (the
+//               coordinator 16.11): each tier's factor is the largest (to the ~.95 parity value) that keeps the damage wizard's solo boss
+//               DPS at or under .95 of the rogue's (dagger + charm) at 10 30 50 70 110 180 250 280, her spell counted at its real
+//               cadence (tools/weapons200_sim.mjs bossSolo). Her basic spell then: .95 (tiers 1-3), .84 (tier 4), .59 (tier 5) of the
+//               two-hander; the support path keeps its share of it. Her wand's own swing stays weak (.40 of the two-hander: the wand's
+//               dps .45). Its mana is today's (3 / 4 / 5 / 6 / 7 a cast)
+export const WEAPON_MUL = { sword1: 1, axe1: 1, sword2: 1, axe2: 1, dagger: 1, bow: 1.06, crossbow: 1.07, wand: 1, staff: 1 };
+export const BASIC_SPELL = { 1: 1.39, 2: 1.17, 3: 1.51, 4: 1.65, 5: 1.65 };
+export const weaponMul = (cat) => WEAPON_MUL[cat] ?? 1;
+export const basicSpellK = (tier) => BASIC_SPELL[Math.max(1, Math.min(5, tier | 0))] || 1;
 export const STAT_BONUS = { charm: 'luk', orb: 'int', book: 'int' }; // the off hand's stat (the package's charm DEX is folded into LUK: the rogue's primary)
 export const statBonus = (lvl, rarity = 'normal') => Math.round(.12 * (Math.max(1, lvl) - 1) * (RARITY[rarity] || RARITY.normal).power);
 
@@ -104,6 +138,11 @@ export const LOADOUTS = {
 // out (jobs spec 6.2a); the package asks 1 a shot and stacks of 500, a server-side count. Phase 2 (decided 16.11): the 200's own
 // arrows are counted so (play.js; migration 20261219100000_weapons200_arrows.sql), today's arrows are not
 export const ARROW = { grades: [10, 20, 40, 60, 100, 140, 200, 260], step: .03, floor: .85, stack: 500, perShot: 1 };
+// wsys (the coordinator 16.11): the 200's arrows are SOLD for drachmas, server-checked (migration 20261221100000_weapons200_arrows_shop.sql
+// private.w200_arrow_price: the same rule), where the weapons of their level are sold (sources.js). An arrow of a kind of level L costs
+// max(1, round(1 + L / 25)) drachmas (1 at 10, 3 at 40, 5 at 100, 11 at 260; a full stack of 500 at 260: 5500), about what a kill of
+// that level pays for the shots it takes (monsterdb.js: a kill's coin grows 1 + .08 L); Roy may move it
+export const arrowPrice = (lvl) => Math.max(1, Math.round(1 + Math.max(1, lvl | 0) / 25));
 export function arrowFactor(arrowLvl, heroLvl) {
   if (!arrowLvl) return 0; // (no arrows: the bow's own 15% close blow, as today)
   const G = ARROW.grades, best = G.filter((g) => g <= heroLvl).length, mine = G.filter((g) => g <= arrowLvl).length;

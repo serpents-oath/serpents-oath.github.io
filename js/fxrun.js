@@ -97,9 +97,9 @@ const gver = (g) => { let v = g.index ? g.index.version : 0; for (const k in g.a
 // frame, in its place; what was written goes up before the next frame is drawn)
 const ACAP = W * AROWS / VT;
 function atlasOf(e, spr) {
-  // (the key holds whether its colours are read: a voxel's ink, the same geometry without vertex colours, wrote zeros that its
-  // body then drew black, skillkit.js voxel)
-  const g = e.g, k = g.id + ':' + e.f + ':' + e.n + (!spr && e.m.vertexColors && g.attributes.color ? ':c' : ''), ver = gver(g); let a = atl.at.get(k);
+  // (16.11, the skills agents' report: skillkit voxel()'s ink is the body's own geometry without vertex colours, drawn
+  // first: under one key the body then read the ink's copy, colour 0, black. A copy with colours is kept apart)
+  const g = e.g, ca = !spr && e.m.vertexColors ? g.attributes.color : null, k = g.id + ':' + e.f + ':' + e.n + (ca ? ':c' : ''), ver = gver(g); let a = atl.at.get(k);
   if (a && a.ver === ver) { a.seen = frameNoF; return a.up ? a.base : -1; }
   if (a) { a.ch++; if (a.ch > 2 && frameNoF - a.seen < 60) { volatile.add(g); return -1; } } // (changed again soon after: a trail, a sweep)
   if (!a || a.n !== e.n) {
@@ -107,7 +107,7 @@ function atlasOf(e, spr) {
     a = { base: atl.top, ver, n: e.n, ch: a ? a.ch : 0, seen: frameNoF, up: false }; atl.top += e.n; atl.at.set(k, a);
   }
   a.ver = ver; a.seen = frameNoF; a.up = false; atl.wrote.push(a);
-  const D = ATL.image.data, ix = g.index, pa = g.attributes.position, ua = g.attributes.uv, na = g.attributes.normal, ca = !spr && e.m.vertexColors ? g.attributes.color : null;
+  const D = ATL.image.data, ix = g.index, pa = g.attributes.position, ua = g.attributes.uv, na = g.attributes.normal;
   for (let q = 0; q < e.n; q++) {
     const vi = ix ? ix.getX(e.f + q) : e.f + q, o = (a.base + q) * VT * 4;
     D[o] = pa.getX(vi); D[o + 1] = pa.getY(vi); D[o + 2] = pa.getZ(vi); D[o + 3] = 0;

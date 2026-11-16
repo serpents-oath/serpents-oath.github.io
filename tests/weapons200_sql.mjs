@@ -15,7 +15,7 @@ if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or no
 
 const pg = await startPg({ db: 'weapons200' });
 const MIGF = '20261219100000_weapons200_arrows.sql';
-ok('every migration applies, the arrows guard the last', pg.files[pg.files.length - 1] === MIGF, pg.files.slice(-2));
+ok('every migration applies, the arrows guard among them (wsys: the replacement and the arrows\' shop come after it)', pg.files.includes(MIGF) && pg.files.slice(pg.files.indexOf(MIGF) + 1).every((f) => /weapons200_(replace|arrows_shop)/.test(f)), pg.files.slice(-2));
 ok('setup.sql carries it', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').includes(readFileSync(new URL('../server/supabase/migrations/' + MIGF, import.meta.url), 'utf8')));
 const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
 const LOOK = '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}';
