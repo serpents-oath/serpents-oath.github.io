@@ -50,18 +50,20 @@ if (want('math')) {
   ok('math 3.5: INT 500 -> +30% Mana, 1900 -> +114%', near(sb({ int: 500 }).mp, .30) && near(sb({ int: 1900 }).mp, 1.14));
   ok('math 3.5: LUK gives no flat bonus (evasion only); STR/INT no damage, DEX no attack speed', Object.values(sb({ luk: 999 })).every((v) => v === 0) && sb({ str: 999, int: 999 }).phys === 0 && sb({ str: 999, int: 999 }).magic === 0 && sb({ dex: 999 }).atkSpeed === 0);
   ok('math 3.5: VIT / HP / MP / SPD with no caps', near(sb({ vit: 5000 }).hp, 3) && near(sb({ hp: 5000 }).hp, 5) && near(sb({ mp: 5000 }).mp, 5) && near(sb({ spd: 5000 }).speed, 2.5));
-  // 3.6: the spec's table (every cell, to the percent)
-  const gaps = [-20, -10, 0, 10, 25, 40, 70];
-  const T36 = { 1: [0, 40, 64, 78, 90, 95, 99], .8: [0, 34, 56, 71, 84, 91, 97], .5: [0, 23, 40, 54, 68, 78, 90], .2: [0, 10, 19, 26, 37, 46, 60], 0: [0, 0, 0, 0, 0, 0, 0] };
-  const L = 101, pts = 8 * (L - 1); let bad = [];
-  for (const [r, row] of Object.entries(T36)) gaps.forEach((D, i) => { const v = Math.round(100 * evadeChance(+r * pts, L, L - D)); if (Math.abs(v - row[i]) > 1) bad.push(`r${r} D${D}: ${v} vs ${row[i]}`); });
-  ok('math 3.6: every cell of the evasion table (within 1 point)', !bad.length, bad.join('; '));
+  // 3.6, EVASION BY THE LEVEL GAP (Roy 16.11, wsys item 3; was the spec's 3.6 table, 54% at the same level for a rogue's 75%):
+  // on-level LUK (75% of her points) -> same level ~1 in 10, 43 levels below (a level-7 monster at 50) ~9 in 10, monotonic
+  const L = 101, pts = 8 * (L - 1), on = .75 * pts; let bad = [];
+  ok(`math 3.6 (Roy 16.11): on-level LUK, same level ${(100 * evadeChance(on, L, L)).toFixed(1)}% (~10%)`, Math.abs(evadeChance(on, L, L) - .1) < .005);
+  ok(`math 3.6 (Roy 16.11): a level-7 monster against a level-50 rogue with on-level LUK: ${(100 * evadeChance(.75 * 8 * 49, 50, 7)).toFixed(1)}% (~90%)`, Math.abs(evadeChance(.75 * 8 * 49, 50, 7) - .9) < .005);
+  for (let D = -30; D < 120; D++) if (evadeChance(on, L, L - D) + 1e-12 < evadeChance(on, L, L - D + 1)) bad.push(D);
+  ok('math 3.6: monotonic in the gap (a lower monster never hits more often)', !bad.length, bad.join(' '));
+  ok('math 3.6: monsters above her: under 10%, above 0 until 20 levels above', [1, 5, 10, 15, 19].every((d) => { const v = evadeChance(on, L, L + d); return v > 0 && v < .1; }));
+  ok('math 3.6: more LUK more evasion, less LUK less (same gap)', evadeChance(pts, L, L) > evadeChance(on, L, L) && evadeChance(on / 2, L, L) < evadeChance(on, L, L) && evadeChance(on / 2, L, L) > 0);
   ok('math 3.6: 20+ above: 0 (D = -20, -50)', evadeChance(pts, L, L + 20) === 0 && evadeChance(pts, L, L + 50) === 0);
   ok('math 3.6: same at level 50 and 300 for the same share (the gap, not the level)', near(evadeChance(.8 * 8 * 49, 50, 25), evadeChance(.8 * 8 * 299, 300, 275), 1e-9));
   ok('math 3.6: capped at 99%', evadeChance(pts, L, 1) === .99);
   ok('math 3.6: elite x.75, boss x.5', near(evadeChance(pts, L, L, { elite: true }), .75 * evadeChance(pts, L, L)) && near(evadeChance(pts, L, L, { boss: true }), .5 * evadeChance(pts, L, L)));
   ok('math 3.6: blind joins: 1 - (1 - ev)(1 - blind); a warrior with no LUK gets the blind alone', near(evadeChance(pts / 2, L, L, { blind: .3 }), 1 - (1 - evadeChance(pts / 2, L, L)) * .7) && near(evadeChance(0, L, L, { blind: .3 }), .3));
-  ok('math 3.7: rogue LUK 600 at 100: 54% same level, 83% 25 below (spec)', Math.round(100 * evadeChance(600, 100, 100)) === 54 && Math.abs(Math.round(100 * evadeChance(600, 100, 75)) - 83) <= 1);
   // 3.8
   const T38 = [[10, 12, 15], [50, 60, 75], [100, 120, 150], [150, 180, 225], [200, 240, 300], [300, 360, 450]];
   ok('math 3.8: the need table (1.2x, legendary 1.5x)', T38.every(([l, n, g]) => weaponNeed(l) === n && weaponNeed(l, true) === g));
@@ -156,10 +158,11 @@ if (want('game')) {
       const S = g.onlineStats; out.expect = { d25: S.evade(H.level - 25), same: S.evade(H.level) };
       return out;
     });
-    ok(`game 3.6: 25 below, all LUK: ${(dodge.d25 * 100).toFixed(1)}% evaded (spec 90%)`, Math.abs(dodge.d25 - .9) < .035);
+    ok(`game 3.6: 25 below: ${(dodge.d25 * 100).toFixed(1)}% evaded (formula ${(dodge.expect.d25 * 100).toFixed(1)}%)`, Math.abs(dodge.d25 - dodge.expect.d25) < .035);
     ok(`game 3.6: 70 below: ${(dodge.d70 * 100).toFixed(1)}% (spec 99%, >= 97%)`, dodge.d70 >= .97);
     ok(`game 3.6: 20 above: ${(dodge.up20 * 100).toFixed(1)}% (spec 0%)`, dodge.up20 === 0);
-    ok(`game 3.6: same level ${(dodge.same * 100).toFixed(1)}% (64%), elite ${(dodge.elite * 100).toFixed(1)}% (48%), boss ${(dodge.boss * 100).toFixed(1)}% (32%)`, Math.abs(dodge.same - .64) < .045 && Math.abs(dodge.elite - .48) < .045 && Math.abs(dodge.boss - .32) < .045);
+    const X = dodge.expect.same; // (Roy 16.11: about 1 in 10 at the same level with on-level LUK; this hero's LUK may be above it)
+    ok(`game 3.6: same level ${(dodge.same * 100).toFixed(1)}% (${(100 * X).toFixed(1)}%), elite ${(dodge.elite * 100).toFixed(1)}% (${(75 * X).toFixed(1)}%), boss ${(dodge.boss * 100).toFixed(1)}% (${(50 * X).toFixed(1)}%)`, Math.abs(dodge.same - X) < .03 && Math.abs(dodge.elite - .75 * X) < .03 && Math.abs(dodge.boss - .5 * X) < .03);
     ok('game 3.6: never for a tick, a marked ground attack or a pierce', dodge.tick === 0 && dodge.ground === 0 && dodge.pierce === 0, { tick: dodge.tick, ground: dodge.ground, pierce: dodge.pierce });
     ok('game 3.6: a blow with no src finds the nearest monster', dodge.nosrc > .9, dodge.nosrc);
     ok('game 3.6: every evaded blow floats "Evade"', dodge.floats > 1000 && dodge.word === 'Evade', { floats: dodge.floats, word: dodge.word });
