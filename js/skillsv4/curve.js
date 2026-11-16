@@ -13,7 +13,7 @@
 // (tools/jobsim_all.mjs play) times the class's role share (Roy 16.11: the warrior weaker against a boss and very tanky, the rogue
 // the most damage with the least health, the archer close behind, the wizard's damage in her cheap magic attack): rogue 1,
 // archer .92, wizard .95, warrior .82. Tuned with the rotation sim over the authored kits (mana, blessings kept up, the
-// ultimate on its cooldown); the wizard's from 150 on are tuned on the kit authored so far (jobs 1-3): retune when batch 8 lands.
+// ultimate on its cooldown); the wizard's from 150 on retuned on her full kit (batch 8, with the T4/T5 cheap-attack costs).
 // The wizard's support calling (Asclepius, its own skills of tiers 2-5): x SUPPORT_K of the skill's tier, today's Asclepius /
 // Hecate ratio (magedata TIER_MUL), until batches 9-10 are authored and tuned on their own.
 export const KNOT = [10, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 115, 120, 130, 140, 150, 160, 170, 175, 180, 190, 200, 210, 220, 230, 240, 250, 260, 270, 280];
@@ -21,7 +21,7 @@ export const V4_K = {
   warrior: [.762, .654, .614, .572, .844, .576, .632, .611, .435, .427, .446, .473, .523, .552, .502, .483, .432, .416, .436, .457, .475, .464, .467, .394, .38, .41, .446, .401, .403, .393, .392],
   archer: [.842, .656, .604, .563, .629, .553, .477, .436, .367, .361, .417, .376, .381, .366, .395, .39, .277, .311, .36, .354, .35, .309, .27, .279, .292, .291, .301, .299, .274, .265, .269],
   rogue: [.962, .701, .887, .78, .729, .807, .75, .699, .556, .511, .512, .503, .507, .531, .515, .421, .417, .421, .408, .428, .446, .476, .415, .424, .41, .404, .425, .392, .358, .345, .36],
-  mage: [.945, .581, .502, .467, .504, .488, .317, .334, .205, .194, .202, .216, .227, .256, .243, .255, .215, .209, .214, .214, .211, .228, .166, .17, .173, .189, .192, .208, .226, .241, .257],
+  mage: [.945, .581, .502, .467, .504, .488, .317, .334, .205, .194, .202, .216, .227, .256, .243, .255, .236, .221, .218, .241, .243, .237, .158, .175, .174, .195, .206, .218, .212, .23, .223],
 };
 export const SUPPORT_K = { 2: .74 / 1.10, 3: .63 / .80, 4: .48 / .61, 5: .31 / .40 };
 // the knob at level L of job `job` (Salmon Toss: her active job); path: the skill's calling ('support' | 'damage' | null)
