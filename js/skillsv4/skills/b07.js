@@ -614,7 +614,7 @@ export default {
       });
       c.at(1.95, 'impact', () => {
         const P = c.point; if (!P) return;
-        for (const f of held) if (alive(f) && !(f.slow >= 1 && f.slowT > .05)) core.cc(c, f, { k: 'slow', amt: .4, dur: 4 }, P);
+        for (const f of held) { if (!alive(f) || (f.slow >= 1 && f.slowT > .12)) continue; if (f.slow >= 1) { f.slow = 0; f.slowT = 0; } core.cc(c, f, { k: 'slow', amt: .4, dur: 4 }, P); } // (the root's own hold ends first: slowBy keeps the larger)
         c.kit.debris({ x: P.x, y: P.y + .8, z: P.z }, { n: 12, colors: ['#8a7a70', '#4a3e36', '#c8b8a8'], size: .14, speed: 2.6, up: 1.5, gravity: 4, life: 1.1, r0: 2 });
         play('sv4_130_crumble', .8);
       });

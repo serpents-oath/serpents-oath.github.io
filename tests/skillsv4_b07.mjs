@@ -127,10 +127,11 @@ try {
     chk(['SKL-138', 'SKL-139'], 'beats: Storm Drum 4, Lightning Loom 3', R['SKL-138'].n === 4 && R['SKL-139'].n === 3, [R['SKL-138'].n, R['SKL-139'].n]);
     chk(['SKL-141'], 'SKL-141 Cloudbreaker: marked', R['SKL-141'].marked, R['SKL-141']);
     chk(['SKL-142'], 'SKL-142 Stormheart: guard +10% and its bolts strike the foe near her (about one a second)', Math.abs(R['SKL-142'].guard - .1) < .001 && R['SKL-142'].n >= 2, R['SKL-142']);
-    chk(['SKL-143'], 'SKL-143 Wrath of Zeus: five pillars and the last, and the foe stunned', R['SKL-143'].n === 6, R['SKL-143']);
+    chk(['SKL-143'], 'SKL-143 Wrath of Zeus: five pillars and the last, and the foe stunned', R['SKL-143'].n === 6 && R['SKL-143'].stun !== 0, R['SKL-143']);
   }
-  if (want('extras') && ALL) {
-    const kOf = `const { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js'); ${unitJs}`;
+  if (want('extras')) { // (with ids given: only their checks; the cleanup check always)
+    const X = (id) => !pick.length || pick.includes(id);
+    if (X('SKL-129')) {
     // Heat Engine: +6%, then three other skills landing stoke it to +18% (a fourth does nothing)
     const he = await page.evaluate(async () => {
       const g = __g, H = g.hero, B = window.__B; B.clear(); B.unpin(); B.reset(); B.foe('skeleton', 5);
@@ -139,14 +140,18 @@ try {
       return { p0: +p0.toFixed(3), p4: +(((H.temp?.power || 0)) / base).toFixed(3) };
     });
     ok('SKL-129 Heat Engine: +6% at once, stoked to +18% by three skills landing (a fourth adds nothing)', Math.abs(he.p0 - .06) < .003 && Math.abs(he.p4 - .18) < .005, he);
+    }
+    if (X('SKL-133')) {
     // Ember Shield: a blow from a foe close by lashes it back once
-    const es = await page.evaluate(async (kOf) => {
+    const es = await page.evaluate(async () => {
       const g = __g, H = g.hero, p = g.player, B = window.__B; B.clear(); B.unpin(); B.reset(); const e = B.foe('skeleton', 1.6);
       g.castSkillId('SKL-133'); await B.gsleep(.6); const n0 = e.__log.length; g.godmode = false; p.inv = 0; p.hurtUntil = -1;
       p.damage(50, { x: e.pos.x, y: e.pos.y, z: e.pos.z }, {}); g.godmode = true; H.hp = H.maxHp; await B.gsleep(.3);
       return { lashes: e.__log.length - n0 };
     });
     ok('SKL-133 Ember Shield: a blow from a foe close by is lashed back', es.lashes === 1, es);
+    }
+    if (X('SKL-140')) {
     // Charge Reservoir: the next skill blow that lands sets it free (a heavy extra bolt of 2.4 x k), then it is spent
     const cr = await page.evaluate(async () => {
       const g = __g, H = g.hero, B = window.__B, { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js');
@@ -158,6 +163,8 @@ try {
       return { n1, n2: e.__log.length, ratio: +(big / want).toFixed(2), buff };
     });
     ok('SKL-140 Charge Reservoir: the next blow releases one heavy bolt (~2.4 x k), then it is spent', cr.n1 === 2 && cr.n2 === 3 && cr.ratio >= .8 && cr.ratio <= 1.3 && !cr.buff, cr);
+    }
+    if (X('SKL-141')) {
     // Cloudbreaker: a foe in its shell is stripped before the blow, and takes the blow in full
     const cb = await page.evaluate(async () => {
       const g = __g, H = g.hero, B = window.__B, { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js'), { dmgMulOf } = await import('/js/skillrules.js');
@@ -167,18 +174,21 @@ try {
       return { shell: e.shellUntil > g.time, wall: e.wallUntil > g.time, ratio: +(e.__log.reduce((a, b) => a + b, 0) / want).toFixed(2), marked: e.marked > g.time };
     });
     ok('SKL-141 Cloudbreaker: shell and shield wall stripped, the blow lands in full, marked', !cb.shell && !cb.wall && cb.ratio >= .8 && cb.ratio <= 1.3 && cb.marked, cb);
+    }
+    if (X('SKL-130')) {
     // Ash Prison: held, then slowed 40% when the bars crumble
     const ap = await page.evaluate(async () => {
       const g = __g, B = window.__B; B.clear(); B.unpin(); B.reset(); const e = B.foe('skeleton', 4); B.pin(e);
       g.castSkillId('SKL-130'); await B.gsleep(1); const a = { slow: e.slow, t: +e.slowT.toFixed(2) }; await B.gsleep(1.3); B.unpin(); return { held: a, after: { slow: e.slow, t: +e.slowT.toFixed(2) } };
     });
     ok('SKL-130 Ash Prison: held (root), then slowed 40% after the bars crumble', ap.held.slow >= 1 && Math.abs(ap.after.slow - .4) < .01 && ap.after.t > 3, ap);
+    }
     // a cut cast leaves nothing: Storm Drum cut by Ember Bolt; then everything ended, no piece left
     const cut = await page.evaluate(async () => {
       const g = __g, B = window.__B; B.clear(); B.reset(); B.foe('skeleton', 5); g.castSkillId('SKL-138'); await B.gsleep(.3);
       const before = B.kitObjs().length, H = g.hero; H.cds = {}; H.gcd = 0; H.mp = H.maxMp; g.castSkillId('SKL-120'); return { before, live: g.skillCore.live('SKL-138').length };
     });
-    await gwait(page, 13);
+    await gwait(page, 4);
     const left = await page.evaluate(() => { window.__B.clear(); return window.__B.kitObjs().map((o) => o.type + ':' + (o.children?.length || 0)); });
     await gwait(page, .3);
     const left2 = await page.evaluate(() => window.__B.kitObjs().length);
