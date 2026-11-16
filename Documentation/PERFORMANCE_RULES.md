@@ -111,6 +111,10 @@ upload burst or synchronous readback during play).
   culling must stay as before, give the batch `colorTexture = null` (three r180 otherwise looks its program up again every
   frame) and mark `_visibilityChanged` after `setGeometryIdAt` (three does not). Decals (no depth written, polygon offset)
   do not survive merging into another mesh: rounding flips grazing pixels (increment 5 (b), dropped).
+- **The same kind in the next chunk is the same draw** (vegmerge.js VEGMERGE): plants are instanced per chunk, and the
+  chunks in view merge per kind for the frame (view and the sun's pass, each by its own frustum). A new per-chunk
+  instanced kind merges by itself if it keeps one shared geometry and material, stands at the origin and sets
+  `userData.kind`; anything that swaps a chunk mesh's material for a while (the see-through) leaves it to draw itself.
 - **No whole-scene walks in one frame.** A periodic scan (see-through's candidate rebuild) is spread over frames in
   slices (seethru.js `SLICE` nodes a frame), the old result serving until the new one is complete.
 - **Rigs that share materials draw together** (rigbatch.js RBPOOL, perfmd166 increment 3): the merged meshes of all rigs

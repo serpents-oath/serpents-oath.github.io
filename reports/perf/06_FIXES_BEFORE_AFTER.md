@@ -132,6 +132,15 @@ probe (not leaks). Not changed.
 | Result (perf158 mean calls, on / off) | warrior **97** / 134, archer 138 / 152, rogue 118-127 / 147-155, mage **91** / 101, Athens 280 / 300 (all three increment 5 levers) |
 | Picture | 0 pixels differ in all four towns, the den at night and Athens (perf166 PART=towns; rig levers rebuilt live, Athens' clock-animated corner, 1.3-1.5% of the frame, left out and reported) |
 
+## Increment 5 (1) — the chunks' plants of a kind drawn as one — KEPT (`vegmerge.js` VEGMERGE, `?vegmerge=0`)
+
+| | |
+|---|---|
+| Found by | the archer village's census and an instanced-draw listing: the 3-4 chunks in view drew the same oak, bush and tuft 2-4 times each (view ~21 chunk draws of 10 kinds, shadow ~13) |
+| Change | for the frame, the chunk meshes three would draw (its own frustum test, view and the sun's pass each) merge per kind into one instanced mesh; instances copied as they are |
+| Result (perf166, off → on) | archer **158 → 141** / 161 → 143, warrior 109 → 102 / 107 → 100, rogue 129 → 124, den at night 130 → 125, mage 107 → 101 / 111 → 103, Athens unchanged |
+| Picture | 0 pixels differ in all six scenes, both held moments |
+
 ## Increment 5, Athens — the crowd drawn as one batch a level — KEPT (`folk.js` FOLKBATCH, `?folkbatch=0`)
 
 | | |
