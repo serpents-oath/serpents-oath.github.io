@@ -216,7 +216,7 @@ export default {
   // third of every blow her party near her takes is hers instead (prims.js shield + debt)
   'SKL-015': {
     e: { tgt: 'self', anim: 'fate', dur: .6, el: 'earth', tags: ['guard', 'shield', 'party'], buff: { guard: .15, dur: 8, group: 'defense', rank: 1 }, cost: 30, cd: 24,
-      desc: L('מגן הארד מורם מעל החבורה: מגן בולע נזק של 12% מהבריאות שלך, ובמשך 8 שניות שליש מכל מכה שחבר קרוב בחבורה סופג עובר אליך. בזמן הזה הנזק שאתה מקבל קטן ב-15%.', 'Your bronze shield is raised over the party: a shell absorbs damage worth 12% of your health, and for 8 s a third of every blow a party member near you takes is yours instead. Meanwhile you take 15% less damage.', 'Alzas tu escudo de bronce sobre el grupo: un caparazón absorbe daño por el 12 % de tu salud y durante 8 s un tercio de cada golpe que recibe un miembro cercano del grupo pasa a ti. Mientras, recibes un 15 % menos de daño.') },
+      desc: L('מגן הארד מורם: מגן בולע נזק של 12% מהבריאות שלך (על הדמות בלבד), ובמשך 8 שניות שליש מכל מכה שחבר קרוב בחבורה סופג עובר אליך. בזמן הזה הנזק שאתה מקבל קטן ב-15%.', 'Your bronze shield is raised: a shell on you alone absorbs damage worth 12% of your health, and for 8 s a third of every blow a party member near you takes is yours instead. Meanwhile you take 15% less damage.', 'Alzas tu escudo de bronce: un caparazón solo sobre ti absorbe daño por el 12 % de tu salud y durante 8 s un tercio de cada golpe que recibe un miembro cercano del grupo pasa a ti. Mientras, recibes un 15 % menos de daño.') },
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_015_raise', .9);
