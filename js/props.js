@@ -108,11 +108,11 @@ function ctaCompile(sh) {
   sh.uniforms.ctArr = CT_U;
 }
 const CTAM = new Map();
-function ctaMat(shadowSide) { // (the kit's material with the array; its map only switches the uv on: its matrix is every tile's, the identity)
-  const k = String(shadowSide); let m = CTAM.get(k);
+function ctaMat(shadowSide, src) { // (the kit's material with the array; its map only switches the uv on: its matrix is every tile's, the identity)
+  const c = src.color, k = shadowSide + '|' + c.r + ',' + c.g + ',' + c.b; let m = CTAM.get(k);
   if (!m) {
-    m = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: toonRamp(), map: cityTex('iso') });
-    if (shadowSide != null) m.shadowSide = shadowSide;
+    m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), map: cityTex('iso') }); // (color: a village's shade(), mastervil.js, tints its copies)
+    m.color.copy(c); if (shadowSide != null) m.shadowSide = shadowSide; // (the very same numbers)
     m.userData.keep = true; m.userData.ctArr = true; m.onBeforeCompile = ctaCompile; m.customProgramCacheKey = () => 'ctarr1'; m.name = 'ctarr';
     CTAM.set(k, m);
   }
@@ -120,7 +120,8 @@ function ctaMat(shadowSide) { // (the kit's material with the array; its map onl
 }
 // (tests: the kit's baked meshes drawn with the array, or tile by tile with their own materials as before)
 export function texArrSet(on, root) { root.traverse((o) => { if (o.userData.ctOn) o.material = on ? o.userData.ctOn : o.userData.ctOff; }); }
-const ctOk = (m, g) => TEXARR.on && m.userData.ctKind && m.isMeshToonMaterial && m.vertexColors && g.attributes.color && (m.map ? m.map === cityTex(m.userData.ctKind) && g.attributes.uv : m.userData.ctKind === 'flat') && m.map?.matrixAutoUpdate !== false && (!m.map || (m.map.repeat.x === 1 && m.map.repeat.y === 1 && !m.map.offset.x && !m.map.offset.y && !m.map.rotation));
+const BOC0 = THREE.Material.prototype.onBeforeCompile;
+const ctOk = (m, g) => TEXARR.on && m.userData.ctKind && m.isMeshToonMaterial && m.vertexColors && m.onBeforeCompile === BOC0 && !m.transparent && m.opacity === 1 && !m.alphaTest && m.side === THREE.FrontSide && m.gradientMap === toonRamp() && m.fog && !m.emissive.getHex() && Object.keys(m.defines || {}).join() === 'TOON' && !m.flatShading && !m.wireframe && m.depthTest && m.depthWrite && !m.polygonOffset && m.toneMapped && g.attributes.color && (m.map ? m.map === cityTex(m.userData.ctKind) && g.attributes.uv : m.userData.ctKind === 'flat') && m.map?.matrixAutoUpdate !== false && (!m.map || (m.map.repeat.x === 1 && m.map.repeat.y === 1 && !m.map.offset.x && !m.map.offset.y && !m.map.rotation));
 export function bake(group, opts = {}) {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
@@ -136,9 +137,9 @@ export function bake(group, opts = {}) {
   const buckets = new Map();
   for (const m of found) {
     const cls = classify(m.material), cs = m.castShadow ? 1 : 0, ga = m.geometry.attributes, ct = !cls && ctOk(m.material, m.geometry);
-    const key = cls ? `${cls.join('|')}|${cs}` : ct ? `ct|${m.material.shadowSide}|${cs}` : `u${m.material.uuid}|${cs}|${ga.color && m.material.vertexColors ? 1 : 0}|${m.material.map && ga.uv ? 1 : 0}`;
+    const key = cls ? `${cls.join('|')}|${cs}` : ct ? `ct|${m.material.shadowSide}|${m.material.color.r},${m.material.color.g},${m.material.color.b}|${cs}` : `u${m.material.uuid}|${cs}|${ga.color && m.material.vertexColors ? 1 : 0}|${m.material.map && ga.uv ? 1 : 0}`;
     let b = buckets.get(key);
-    if (!b) buckets.set(key, (b = { cls, ct, material: cls ? vcMat(...cls) : ct ? ctaMat(m.material.shadowSide) : m.material, cs, items: [], useColor: cls || ct ? true : !!(ga.color && m.material.vertexColors), useUv: ct || (!cls && !!(m.material.map && ga.uv)) }));
+    if (!b) buckets.set(key, (b = { cls, ct, material: cls ? vcMat(...cls) : ct ? ctaMat(m.material.shadowSide, m.material) : m.material, cs, items: [], useColor: cls || ct ? true : !!(ga.color && m.material.vertexColors), useUv: ct || (!cls && !!(m.material.map && ga.uv)) }));
     b.items.push(m);
   }
   const M = new THREE.Matrix4(), NM = new THREE.Matrix3(), v = new THREE.Vector3();

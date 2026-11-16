@@ -123,6 +123,15 @@ probe (not leaks). Not changed.
 | Result | warrior town: shadow pass **−15 draws** a shadow frame (34 → 19); the other towns and Athens have no such caster (0 change) |
 | Picture | pixel for pixel (0 pixels differ) in all four towns, the rogue's den at night and Athens, at two held moments (perf166 PART=towns) |
 
+## Increment 5 (a) — townsfolk on shared atlas pages; the kit's tiles in one texture array — KEPT (`rigbatch.js` RBPAGE `?rbpage=0`, `props.js` TEXARR `?texarr=0`)
+
+| | |
+|---|---|
+| Found by | the towns' view census (`matprobe`): the warrior town's 21 `rbpool` draws were 21 materials, each a look's copy with its own shared atlas (one per set of textures); its 13 textured baked draws were one `cmat` material per tile kind |
+| Change | rigs put their textures on shared pages (texelFetch by integer rectangle: placement-independent); the kit's tiles are layers of one sRGB array texture with the tiles' own sampling, the layer per vertex |
+| Result (perf158 mean calls, on / off) | warrior **97** / 134, archer 138 / 152, rogue 118-127 / 147-155, mage **91** / 101, Athens 280 / 300 (all three increment 5 levers) |
+| Picture | 0 pixels differ in all four towns, the den at night and Athens (perf166 PART=towns; rig levers rebuilt live, Athens' clock-animated corner, 1.3-1.5% of the frame, left out and reported) |
+
 ## Item 4 — what the fight's ~90 unnamed transparent draws are (confirmed, not changed)
 
 A `scene.add` stack trace over 240 frames of `perf158 fight15`: they are **skill effects of the hero's mage kit**,
