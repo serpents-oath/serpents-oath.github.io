@@ -85,7 +85,7 @@ try {
       ok('on: the save writes her old kit as loaded (no SKL id in skills / slots / jobKit)', same && !JSON.stringify([sv.oSkills, sv.oSlots, sv.kitOld]).includes('SKL-'), sv);
       ok('on: the save adds jobKitV4 (Salmon Toss in it) and the hero keeps the v4 kit after a save', !!sv.v4?.warrior?.skills?.includes('SKL-000') && sv.hero.includes('SKL-000'), sv.v4);
       const lk = await page.evaluate(async () => { const J = __g.jobs, { AUTHORED } = await import('/js/skillsv4/skills/index.js'), { SKILLS_V4 } = await import('/js/skillsv4/index.js'), soon = SKILLS_V4.find((r) => !AUTHORED[r.id])?.id; return { soonId: soon, soon: J.skillLock(soon), soonText: J.lockText(soon), job: J.skillLock('SKL-126'), jobText: J.lockText('SKL-126'), salmon: J.skillLock('SKL-000'), mine: J.skillLock('SKL-001'), tier: J.skillLock('SKL-192') }; });
-      ok('on: the locks: not authored -> soon, another job -> job, Salmon free, her own free', lk.soon === 'soon' && lk.soonText && lk.job === 'job' && lk.jobText && lk.salmon === null && lk.mine === null && lk.tier === null, lk);
+      ok('on: the locks: not authored -> soon (when any is left; all 193 are authored now), another job -> job, Salmon free, her own free', (lk.soonId ? lk.soon === 'soon' && lk.soonText : true) && lk.job === 'job' && lk.jobText && lk.salmon === null && lk.mine === null && lk.tier === null, lk);
     }
     if (want('cast') || want('prims') || want('shop') || want('window')) {
       if (want('shop')) {
