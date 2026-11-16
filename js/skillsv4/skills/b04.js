@@ -216,7 +216,7 @@ export default {
       }
       c.at(.46, null, () => thread(c, 'tbelt', { Y: '#9ab8ff' }, .03, () => (st[0].parent ? st[0].position : null), () => (st[2].parent ? st[2].position : null), .75));
       runStd(c, { buffAt: .5, buff() {
-        install(g); ST.orionUntil = now(g) + c.e.buff.dur;
+        if (!c.remote) { install(g); ST.orionUntil = now(g) + c.e.buff.dur; } // (c.remote: another player's cast replayed here, net.js)
         fl(c, head(p, 2.95), { color: '#ffffff', r: 1.8, life: .25 }); play('sv4_067_flare');
       } });
     },
@@ -462,12 +462,13 @@ export default {
         eye.scale.set(1 + (1 - o) * .4, Math.max(.05, o), 1); fade(eye, k > .7 ? (1 - k) / .3 : 1);
       });
       runStd(c, { buffAt: .35, buff() {
-        install(g); ST.sightUntil = now(g) + c.e.buff.dur; ST.sightLeft = c.e.charges; const until = ST.sightUntil;
+        const S = c.remote ? {} : ST; if (!c.remote) install(g); // (c.remote: net.js; the look reads its own copy)
+        S.sightUntil = now(g) + c.e.buff.dur; S.sightLeft = c.e.charges; const until = S.sightUntil;
         fl(c, { x: p.pos.x + Math.sin(p.facing) * .7, y: p.pos.y + 1.75, z: p.pos.z + Math.cos(p.facing) * .7 }, { color: '#ffe070', r: 1.6, life: .22 });
         for (let j = 0; j < c.e.charges; j++) {
           const m = pv('pip', STAR, GSTAR_PAL, { px: .04 });
           c.kit.raw.add(m, c.e.buff.dur, (e, k, dt, cam) => {
-            if (ST.sightUntil !== until || now(g) > until || ST.sightLeft <= j) return false;
+            if (S.sightUntil !== until || now(g) > until || S.sightLeft <= j) return false;
             const a = e.t * 2.4 + j * TAU / c.e.charges; m.position.set(p.pos.x + Math.sin(a) * .6, p.pos.y + 2.35 + Math.sin(e.t * 3 + j) * .05, p.pos.z + Math.cos(a) * .6); face(m, cam);
             fade(m, Math.min(1, e.t / .2));
           });
@@ -493,10 +494,11 @@ export default {
       runStd(c, { buffAt: .5, buff() {
         const fs = c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: c.e.range, cap: 12 }), rank = { boss: 2, elite: 1, normal: 0 };
         const f = fs.reduce((best, x) => (!best || rank[tierOf(x)] > rank[tierOf(best)] ? x : best), null);
-        install(g); if (!f) { fl(c, head(p, 2.6), { color: '#ffe070', r: 1, life: .2 }); return; }
-        ST.mythE = f; ST.mythUntil = now(g) + c.e.buff.dur; ST.mythAdd = c.e.myth; const until = ST.mythUntil;
+        const S = c.remote ? {} : ST; if (!c.remote) install(g); // (c.remote: net.js; the look reads its own copy)
+        if (!f) { fl(c, head(p, 2.6), { color: '#ffe070', r: 1, life: .2 }); return; }
+        S.mythE = f; S.mythUntil = now(g) + c.e.buff.dur; S.mythAdd = c.e.myth; const until = S.mythUntil;
         const rt = pv('myth', RETICLE, RETICLE_PAL, { px: .075 });
-        overFoe(c, f, rt, c.e.buff.dur, { y: .2, still: () => ST.mythE === f && ST.mythUntil === until && now(g) < until });
+        overFoe(c, f, rt, c.e.buff.dur, { y: .2, still: () => S.mythE === f && S.mythUntil === until && now(g) < until });
         thread(c, 'tmyth', { Y: '#ffd24a' }, .035, () => bow(p), () => (alive(f) ? chest(f) : null), .55);
         fl(c, chest(f), { color: '#fff4c0', r: 1.3, life: .22 }); play('sv4_077_lock');
       } });
