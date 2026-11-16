@@ -612,9 +612,9 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           const o = c.origin, f = o.f, a = { x: o.x + Math.sin(f) * .6, y: p.pos.y + 1.25, z: o.z + Math.cos(f) * .6 };
-          for (let j = 0; j < 3; j++) {
+          for (let j = 0; j < 4; j++) { // (four a burst, a third of a second down the line: a stream of them is in the air at once)
             const sd = (Math.random() - .5) * 1.6, up = (Math.random() - .5) * .5, b = { x: o.x + Math.sin(f) * 14 + Math.cos(f) * sd, y: a.y + up, z: o.z + Math.cos(f) * 14 - Math.sin(f) * sd };
-            fly(c, pv('needle', NEEDLE, pal, { z: true, px: .05 }), { x: a.x + Math.cos(f) * sd * .1, y: a.y + up * .2, z: a.z - Math.sin(f) * sd * .1 }, b, .2, {});
+            fly(c, pv('needle', NEEDLE, pal, { z: true, px: .06 }), { x: a.x + Math.cos(f) * sd * .1, y: a.y + up * .2, z: a.z - Math.sin(f) * sd * .1 }, b, .3 + j * .03, {});
           }
           if (!i) fl(c, a, { color: '#bfefff', r: .9, life: .2 });
           for (const e of foes) fl(c, chest(e), { color: '#9ae8ff', r: .5, life: .1 });
