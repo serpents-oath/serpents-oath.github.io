@@ -1,4 +1,4 @@
-// wsys item 1 on a plain local Postgres (tests/sql/pg.mjs: every migration, 20261220100000_weapons200_replace.sql the last): the
+// wsys item 1 on a plain local Postgres (tests/sql/pg.mjs: every migration, 20261220100000_weapons200_replace.sql among them): the
 // server's copy of the replacement of what a player owns (Roy 16.11: "replace all the weapons except the 3 of the start").
 //   * the mapping of one id agrees with the game's (js/weapons200/sources.js swapOf: the vectors written by tools/weapons200_replace.mjs
 //     from an online dev start with the switch on): every replaced base at its window's ends, every grade, forged ids, and the ids
@@ -20,9 +20,9 @@ const V = existsSync(VF) ? JSON.parse(readFileSync(VF, 'utf8')) : null;
 
 const pg = await startPg({ db: 'wsys_replace' });
 const MIGF = '20261220100000_weapons200_replace.sql';
-ok('every migration applies, the replacement the last', pg.files[pg.files.length - 1] === MIGF, pg.files.slice(-2));
+ok('every migration applies, the replacement among them (before the arrows\' shop)', pg.files.includes(MIGF) && pg.files.indexOf(MIGF) < pg.files.indexOf('20261221100000_weapons200_arrows_shop.sql'), pg.files.slice(-2));
 const mig = readFileSync(new URL('../server/supabase/migrations/' + MIGF, import.meta.url), 'utf8').trim();
-ok('setup.sql carries it (appended by hand)', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').includes(mig.split('\n').slice(-6).join('\n')));
+ok('setup.sql carries it (make-setup)', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').includes(mig.split('\n').slice(-6).join('\n')));
 const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
 const J = (sql) => JSON.parse(pg.one(sql));
 const map = (id) => { const r = pg.one(`select coalesce(id, '') || '|' || coalesce(n, 0) from private.w200_map_id('${id.replace(/'/g, "''")}')`); const [a, n] = r.split('|'); return [a || null, +n]; };

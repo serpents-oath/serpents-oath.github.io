@@ -1,3 +1,4 @@
+-- THE CALL (an admin, once, the day the switch is on for every player; a second call changes nothing):   select public.w200_replace_owned();
 -- WEAPONS 200, the system side, item 1 (Roy 16.11: "replace all the weapons except the 3 of the start"). The server's copy of the
 -- mapping of what a player OWNS (js/weapons200/replace.js, rule for rule; tests/wsys_replace_sql.mjs replays the game's own answers).
 -- Safe to run again: the tables are filled with "on conflict", the functions are "create or replace", and the replacement itself is a

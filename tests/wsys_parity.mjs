@@ -3,7 +3,7 @@
 //   PW_CORE=<.../playwright-core/index.mjs> PORT=<free port> node tests/wsys_parity.mjs        (NODE_ONLY=1: part 1 only)
 //   node     data.js is what the manifest + rules give (the bows' blow x WEAPON_MUL); at 10 30 50 70 110 180 250 280 every job's simple
 //            loadout (warrior two-hander, rogue dagger + charm, archer bow / crossbow) within +-5% of the warrior's two-hander, the
-//            wizard's basic spell (damage path) .90-1.00 of it, her support path 50-65% of the damage path's, her wand's swing under .5;
+//            wizard's basic spell (damage path) up to 1.00 of it and her solo boss DPS at most .95 of the rogue's (Roy: the rogue ahead), her support path 50-65% of the damage path's, her wand's swing under .5;
 //            the trade-offs kept (sword + shield < two-hander, the heavy shield < it, two one-handers / two daggers / two two-handers
 //            above); the spell's mana: a full pool lasts over a minute of casting at 10, regen covers it from 50
 //   game     a WPN bow's blow = its catalog blow x 1.06; a basic spell (g.hitEnemy with basicMg) while holding a WPN wand lands x
@@ -21,7 +21,9 @@ for (const r of D) {
   const ref = r.na['warrior two_hand'].after, simple = ['rogue dagger_charm', 'archer bow', 'archer crossbow'].map((k) => [k, r.na[k].after / ref]);
   ok(`node ${r.L}: the simple loadouts within +-5% of the warrior's two-hander`, simple.every(([, v]) => v >= .95 && v <= 1.05), simple.map(([k, v]) => `${k} ${v.toFixed(3)}`));
   const wz = r.na['wizard damage'] || r.na['wizard free'];
-  ok(`node ${r.L}: the wizard's basic spell .90-1.00 of it, her swing under .5`, wz.after / ref >= .9 && wz.after / ref <= 1 && r.swing < .5, { spell: +(wz.after / ref).toFixed(3), before: +(wz.before / ref).toFixed(3), swing: +r.swing.toFixed(3) });
+  ok(`node ${r.L}: the wizard's basic spell at most 1.00 of it and not under today's, her swing under .5`, wz.after / ref <= 1 && wz.after >= wz.before && r.swing < .5, { spell: +(wz.after / ref).toFixed(3), before: +(wz.before / ref).toFixed(3), swing: +r.swing.toFixed(3) });
+  const bz = r.boss.hecate.after / r.boss.rogue.after;
+  ok(`node ${r.L}: the damage wizard's solo boss DPS at most .95 of the rogue's (her spell at its real cadence)`, bz <= .955, { wizard: +r.boss.hecate.after.toFixed(2), rogue: +r.boss.rogue.after.toFixed(2), ratio: +bz.toFixed(3) });
   if (r.na['wizard support']) { const s = r.na['wizard support'].after / r.na['wizard damage'].after; ok(`node ${r.L}: the support path's basic spell 50-65% of the damage path's`, s >= .5 && s <= .65, +s.toFixed(3)); }
   const n = (k) => r.na[k]?.after;
   ok(`node ${r.L}: the trade-offs stay`, n('warrior sword_shield') < n('warrior two_hand') && (n('warrior dual_1h') == null || n('warrior dual_1h') > n('warrior sword_shield')) && (n('rogue dual_dagger') == null || n('rogue dual_dagger') > n('rogue dagger_charm'))

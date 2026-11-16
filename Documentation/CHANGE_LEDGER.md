@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-16 — Weapons 200: arrows sold for drachmas, the wizard behind the rogue at bosses (branch `wsys`, after the merge)
+- **Coordinator's decisions 16.11:** the 200's arrows sold for coins, server-checked, where bows of their level are sold; the replacement call admin-only (its one line at the top of `20261220100000_weapons200_replace.sql`); the wizard out of parity, her solo boss DPS <= ~.95 of the rogue's.
+- **Arrows** (switch on): NEW `migrations/20261221100000_weapons200_arrows_shop.sql` `public.w200_arrows_buy(char, base, n, rev)` (the purse, the stack of 500, the rev; `setup.sql` by make-setup); `rules.js` arrowPrice max(1, round(1 + L/25)) an arrow; `sources.js` shop rows (grades 10/20 at the Grove outfitter plus the one round her level above 50; grade 40 at a 30-50 city weaponsmith that sells a 200 bow; above 50 a weaponsmith that sells a bow, the grade whose window holds the town level).
+- **Wizard:** `rules.js` BASIC_SPELL {1: 1.39, 2: 1.17, 3: 1.51, 4: 1.65, 5: 1.65}; the sim counts her spell at its real cadence (~.99 s). Wizard / rogue boss DPS .95 / .82 / .70 / .74 / .78 / .95 / .90 / .95 at 10 / 30 / 50 / 70 / 110 / 180 / 250 / 280.
+- **Tests:** NEW `wsys_arrows_sql` 22/22; `wsys_sources` 52/52, `wsys_parity` 45/45, `wsys_replace_sql` 21/21, `wsys_evasion` 15/15, `weapons200_data` 28/28, `_sql` 14/14, `_wiring` 12-13/13 (the draw-count flake).
+
 ## 2026-11-16 — Weapons 200 as the game's weapons, sources by level band, evasion by the level gap, basic-attack parity (branch `wsys`)
 - **Roy (16.11), four items:** replace every weapon but the three starting ones; sources by level band (1-29 the master's village, 30-50 the cities of those levels, above as today, clothes too); evasion 1 in 10 at the same level, 9 in 10 at 43 below; every job but the wizard about the same normal attack (MapleStory weapon multipliers), the wizard's a cheap spell.
 - **Evasion** (LIVE, not behind the switch; `js/online/balance.js` evadeChance, +21/-5): on-level curve p(D) logistic (10% same level, 25% at 10 below, 48% at 20, 90% at 43, 0 from 20 above), LUK shifts it as 1 - (1 - p)^(LUK / on-level LUK); elite x.75, boss x.5 as before.
