@@ -57,8 +57,8 @@ ok('no item above the level cap (300); every 260 / 280 item is reachable', ROWS.
 // ---- corrected stats
 const near = (a, b) => Math.abs(a - b) <= Math.max(1e-3, Math.abs(b) * 2e-3);
 let same = true, sb = null;
-for (const r of ROWS) { const s = C.itemStats({ cat: r.cat }, r.lvl, 'normal'); const pw = s.power ?? null; if (pw != null && r.st.power != null && !near(r.st.power, pw)) { same = false; sb ??= [r.id, r.st.power, pw]; } if (s.defense && !near(r.st.guard, s.defense)) { same = false; sb ??= [r.id, 'guard']; } }
-ok("stats = the game's own pipeline (catalog.js itemStats) at the item's level", same, sb || '');
+for (const r of ROWS) { const s = C.itemStats({ cat: r.cat, quality: R.weaponMul(r.cat) }, r.lvl, 'normal'); /* (wsys item 4: x the weapon type's multiplier, rules.js WEAPON_MUL) */ const pw = s.power ?? null; if (pw != null && r.st.power != null && !near(r.st.power, pw)) { same = false; sb ??= [r.id, r.st.power, pw]; } if (s.defense && !near(r.st.guard, s.defense)) { same = false; sb ??= [r.id, 'guard']; } }
+ok("stats = the game's own pipeline (catalog.js itemStats) at the item's level, x WEAPON_MUL", same, sb || '');
 let rises = true; for (const list of kinds.values()) { const s = [...list].sort((a, b) => a.lvl - b.lvl); for (let i = 1; i < s.length; i++) if (!(s[i].st.power > s[i - 1].st.power || s[i].st.guard > s[i - 1].st.guard)) rises = false; }
 ok('within a kind, a higher item is stronger', rises);
 ok("no package number is used as a stat (the 1H sword at 100: today's ladder, not 118.2)", BY_ID.get('WPN-0014').st.power > 50 * BY_ID.get('WPN-0014').pkg.attack_power);

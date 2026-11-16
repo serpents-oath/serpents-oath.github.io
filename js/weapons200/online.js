@@ -10,7 +10,8 @@
 //     with its own moves; an orb and a book are their own off-hand categories, hands.js addHandCats)
 //   * NEVER rolled, sold or picked as a fallback (noRoll + signature: drops.js, shops, the halls, the outfitters skip them): in
 //     phase 1 they reach a hero only through g.weapons200.grant() in a dev start (no character on a server), for testing.
-//     wsys (Roy 16.11, items 1-2): sources.js makes them the game's weapons: rolled (noRoll off, arrows aside), today's weapons retired
+//     wsys (Roy 16.11, item 4): each weapon type's multiplier (rules.js WEAPON_MUL, the base's quality) and the wizard's basic
+//     spell x BASIC_SPELL[tier] while she holds one of them (basic-attack parity). Items 1-2: sources.js makes them the game's weapons: rolled (noRoll off, arrows aside), today's weapons retired
 //     from every source, the shops' level bands (places.js); what a player owns is mapped by the server once (replace.js, the SQL)
 //   * models: the recipe of its batch (models/index.js RECIPES) or the PLACEHOLDER of its kind (registry.js placeholderBase: an
 //     existing builder; an orb / a book: kit.js orbOff / bookOff), registered like online/jobmodels.js does; so a held one draws
@@ -47,7 +48,7 @@ export function registerWeapons200() {
     const has = (b) => (weapon ? !!BUILD[b] : true);
     const ph = placeholderBase(r, BASES, BASE_IDS, has);
     BASES[id] = { id, kind: 'standalone', setId: null, cat, lvl: r.lvl, max: r.max, family: null, name: { he: NAMES[r.id]?.he || r.name.en, en: r.name.en, es: NAMES[r.id]?.es || r.name.en },
-      desc: { he: '', en: '' }, perk: null, geo: null, quality: 1, tilt: {}, noRoll: true, signature: true, job: RULES.CLASS_JOB[r.cls], grade: 0, spec: r.id, w200: true };
+      desc: { he: '', en: '' }, perk: null, geo: null, quality: RULES.weaponMul(r.cat), tilt: {}, noRoll: true, signature: true, job: RULES.CLASS_JOB[r.cls], grade: 0, spec: r.id, w200: true };
     BASE_IDS.push(id);
     if (weapon) { const f = RECIPES[r.id] || (ph && BUILD[ph]); if (f) BUILD[id] = f; }
     else if (r.cat === 'orb' || r.cat === 'book') { const o = { color: ACC[r.look?.acc] || '#9ff0ff' }; SHIELD_BUILD[id] = RECIPES[r.id] || (r.cat === 'orb' ? (F) => orbOff(F, o) : (F) => bookOff(F, o)); OFF_MOUNTS[id] = MOUNT.focus; }
@@ -81,6 +82,13 @@ export function installWeapons200(g, { ui } = {}) {
       return (RULES.OFF_CATS.has(r.cat) ? H.addGear(id) : H.addWeapon(id)) ? id : null;
     },
   };
+  // wsys item 4 (rules.js BASIC_SPELL): the wizard's basic spell (online/jobs/mage.js fireBasic -> g.hitEnemy with basicMg), her
+  // "normal attack", x its tier's factor while she holds one of the 200 (a wand or a staff); every other blow as it was
+  const hit0 = g.hitEnemy;
+  if (hit0 && !hit0.w200) g.hitEnemy = Object.assign(function (e, mul, heavy, from, extra = {}) {
+    if (extra?.basicMg && isW(g.hero?.weapon)) mul *= RULES.basicSpellK(g.jobs?.tier || 1);
+    return hit0.call(this, e, mul, heavy, from, extra);
+  }, { w200: true });
   g.weapons200 = api;
   return api;
 }

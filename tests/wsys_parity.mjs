@@ -1,0 +1,65 @@
+// WEAPONS 200, basic-attack parity (Roy 16.11, wsys item 4; js/weapons200/rules.js WEAPON_MUL / BASIC_SPELL, tools/weapons200_sim.mjs table D).
+// Part 1 (node, seconds): the numbers. Part 2 (headless Chromium, the online dev start with ?weapons200=1): the game plays them.
+//   PW_CORE=<.../playwright-core/index.mjs> PORT=<free port> node tests/wsys_parity.mjs        (NODE_ONLY=1: part 1 only)
+//   node     data.js is what the manifest + rules give (the bows' blow x WEAPON_MUL); at 10 30 50 70 110 180 250 280 every job's simple
+//            loadout (warrior two-hander, rogue dagger + charm, archer bow / crossbow) within +-5% of the warrior's two-hander, the
+//            wizard's basic spell (damage path) .90-1.00 of it, her support path 50-65% of the damage path's, her wand's swing under .5;
+//            the trade-offs kept (sword + shield < two-hander, the heavy shield < it, two one-handers / two daggers / two two-handers
+//            above); the spell's mana: a full pool lasts over a minute of casting at 10, regen covers it from 50
+//   game     a WPN bow's blow = its catalog blow x 1.06; a basic spell (g.hitEnemy with basicMg) while holding a WPN wand lands x
+//            BASIC_SPELL[tier], a skill's or a basic blow's as before; with today's wand: as before
+import { execFileSync } from 'node:child_process';
+import { serve, browserUp, openGame, ROOT, ok, tally } from './jobs_testkit.mjs';
+import * as R from '../js/weapons200/rules.js';
+import { ROWS } from '../js/weapons200/data.js';
+const S = await import('../tools/weapons200_sim.mjs');
+
+let fresh = true; try { execFileSync('node', [ROOT + '/tools/weapons200_gen.mjs', '--check'], { stdio: 'pipe' }); } catch { fresh = false; }
+ok('node: data.js is current (manifest + rules.js with WEAPON_MUL)', fresh);
+const D = S.tableD();
+for (const r of D) {
+  const ref = r.na['warrior two_hand'].after, simple = ['rogue dagger_charm', 'archer bow', 'archer crossbow'].map((k) => [k, r.na[k].after / ref]);
+  ok(`node ${r.L}: the simple loadouts within +-5% of the warrior's two-hander`, simple.every(([, v]) => v >= .95 && v <= 1.05), simple.map(([k, v]) => `${k} ${v.toFixed(3)}`));
+  const wz = r.na['wizard damage'] || r.na['wizard free'];
+  ok(`node ${r.L}: the wizard's basic spell .90-1.00 of it, her swing under .5`, wz.after / ref >= .9 && wz.after / ref <= 1 && r.swing < .5, { spell: +(wz.after / ref).toFixed(3), before: +(wz.before / ref).toFixed(3), swing: +r.swing.toFixed(3) });
+  if (r.na['wizard support']) { const s = r.na['wizard support'].after / r.na['wizard damage'].after; ok(`node ${r.L}: the support path's basic spell 50-65% of the damage path's`, s >= .5 && s <= .65, +s.toFixed(3)); }
+  const n = (k) => r.na[k]?.after;
+  ok(`node ${r.L}: the trade-offs stay`, n('warrior sword_shield') < n('warrior two_hand') && (n('warrior dual_1h') == null || n('warrior dual_1h') > n('warrior sword_shield')) && (n('rogue dual_dagger') == null || n('rogue dual_dagger') > n('rogue dagger_charm'))
+    && (n('warrior heavy_shield') == null || n('warrior heavy_shield') < n('warrior two_hand')) && (n('warrior dual_2h') == null || n('warrior dual_2h') > n('warrior two_hand')));
+}
+ok('node: the spell\'s mana: over a minute of casting from a full pool at 10, regen covers it from 50', D[0].mana.lasts > 60 && D.filter((r) => r.L >= 50).every((r) => r.mana.lasts == null), D.map((r) => [r.L, r.mana.lasts]));
+const bow = ROWS.find((r) => r.cat === 'bow');
+ok('node: rules: WEAPON_MUL 1 for every melee kind and the wand / staff; bow 1.06, crossbow 1.07; BASIC_SPELL by tier', ['sword1', 'axe1', 'sword2', 'axe2', 'dagger', 'wand', 'staff'].every((c) => R.weaponMul(c) === 1) && R.weaponMul('bow') === 1.06 && R.weaponMul('crossbow') === 1.07 && R.basicSpellK(5) === R.BASIC_SPELL[5] && R.basicSpellK(0) === R.BASIC_SPELL[1]);
+
+if (!process.env.NODE_ONLY) {
+  const PORT = +(process.env.PORT || 9000 + Math.floor(Math.random() * 900));
+  const srv = await serve(ROOT, PORT), browser = await browserUp();
+  try {
+    const { page, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 120, label: 'wsys-parity', q: '&weapons200=1' });
+    await page.waitForFunction(() => !!__g.weapons200?.sources, null, { timeout: 120000 });
+    const G = await page.evaluate(async ([bowBase, bowLvl]) => {
+      const g = __g, C = await import('/js/catalog.js'), W = await import('/js/weapons.js'), H = g.hero;
+      const id = C.makeId(bowBase, bowLvl); C.resolve(id);
+      const plain = C.itemStats({ cat: C.BASES[bowBase].cat }, bowLvl, 'normal').power;
+      // a foe that only records what reaches it (no crit: Math.random high; no edge: its level hers)
+      const foe = () => ({ level: H.level, hp: 1e12, maxHp: 1e12, pos: g.player.pos.clone(), dead: false, T: {}, got: [], damage(a) { this.got.push(a); return false; } });
+      const rnd = Math.random; Math.random = () => .999;
+      const run = (extra) => { const e = foe(); g.hitEnemy(e, 1, false, g.player.pos, { ...extra }); return e.got[0] || 0; };
+      const hold = (w) => { C.resolve(w); if (!H.weapons.includes(w)) H.weapons.push(w); H.noLocks = true; g.player.equip(w); return H.weapon; };
+      const wpnWand = g.weapons200.grant('WPN-0156', 120), tier = g.jobs?.tier || 1;
+      const out = { bowDmg: W.WEAPONS[id]?.dmg, plain, tier, k: (await import('/js/weapons200/rules.js')).basicSpellK(tier) };
+      out.held = hold(wpnWand);
+      out.wpn = { basic: run({ magic: true, basicMg: 'mag_hecate_spark' }), skill: run({ magic: true }), blow: (() => { const e = foe(); g.basicHit(e, 1, false, g.player.pos, {}); return e.got[0] || 0; })() };
+      const today = C.BASE_IDS.find((b) => C.BASES[b].cat === 'wand' && !C.BASES[b].w200 && C.BASES[b].lvl <= 120 && C.BASES[b].max >= 120);
+      out.todayWand = today ? hold(C.makeId(today, 120)) : null;
+      out.today = { basic: run({ magic: true, basicMg: 'mag_hecate_spark' }), skill: run({ magic: true }) };
+      Math.random = rnd;
+      return out;
+    }, [bow.base, bow.lvl]);
+    ok('game: a WPN bow\'s blow is its catalog blow x 1.06', Math.abs(G.bowDmg / G.plain - 1.06) < .01, { dmg: G.bowDmg, plain: G.plain });
+    ok('game: with a WPN wand a basic spell lands x BASIC_SPELL[tier], a skill as before', G.wpn.skill > 0 && Math.abs(G.wpn.basic / G.wpn.skill - G.k) < .02, { held: G.held, tier: G.tier, k: G.k, ...G.wpn });
+    ok('game: with today\'s wand a basic spell lands as a skill (unchanged)', !G.todayWand || (G.today.skill > 0 && Math.abs(G.today.basic / G.today.skill - 1) < .02), { held: G.todayWand, ...G.today });
+    ok('game: no page error', !errors.length, errors.slice(0, 3));
+  } finally { await browser.close(); srv.close?.(); }
+}
+const t = tally(); console.log(`WSYS PARITY: ${t.pass} passed, ${t.fail} failed`);

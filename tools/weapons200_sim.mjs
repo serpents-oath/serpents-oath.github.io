@@ -10,6 +10,11 @@
 //      mana, cooldowns; BEU a second) x the loadout's weapon factor; AoE = its crowd of 8 x the factor; effective HP (hp / (1 -
 //      guard), with an on-level Normal armour set and the off hand), the rogue's LUK evasion; and, where skills v4 are authored
 //      (warrior / archer / rogue, jobs 1-3), the v4 rotation (best attack spammed at its cast gate + blessings' uptime, no mana cap)
+//   D  basic-attack parity (wsys item 4, Roy 16.11; rules.js WEAPON_MUL / BASIC_SPELL), at 10 30 50 70 110 180 250 280: each job's
+//      normal-attack DPS per loadout with on-level Normal 200 gear and on-level stats (75% primary, 17% secondary: DEX crit; the
+//      off hand's power), relative to the warrior's two-hander before; the wizard's normal attack = her tier's basic spell at the
+//      wand's real cadence (one a combo blow) with the job's knob by tier; boss DPS solo (the jobs' own simulators, game mode, x the
+//      weapon factor; the wizard's with her basic spells x BASIC_SPELL); EHP vs a boss (unchanged by item 4)
 //   node tools/weapons200_sim.mjs [--json] [--md file]
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,8 +25,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
 const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 
-const [C, J, R, D, P, V, B, W, T1, ALL, S4, I4] = await Promise.all(['js/catalog.js', 'js/online/jobarms.js', 'js/weapons200/rules.js', 'js/weapons200/data.js',
-  'js/progress.js', 'js/vitals.js', 'js/online/balance.js', 'js/weapons.js', 'js/online/jobt1data.js', 'tools/jobsim_all.mjs', 'js/skillsv4/skills/index.js', 'js/skillsv4/index.js'].map(imp));
+const [C, J, R, D, P, V, B, W, T1, ALL, S4, I4, MD] = await Promise.all(['js/catalog.js', 'js/online/jobarms.js', 'js/weapons200/rules.js', 'js/weapons200/data.js',
+  'js/progress.js', 'js/vitals.js', 'js/online/balance.js', 'js/weapons.js', 'js/online/jobt1data.js', 'tools/jobsim_all.mjs', 'js/skillsv4/skills/index.js', 'js/skillsv4/index.js',
+  'js/online/jobs/magedata.js'].map(imp));
 J.addJobCatalog();
 for (const [k, v] of Object.entries(R.NEW_CATS)) if (!C.CATS[k]) C.CATS[k] = { ...v, tempo: v.tempoOf ? C.TEMPO_FIT[v.tempoOf] : undefined };
 
@@ -82,7 +88,7 @@ function after(cls, lo, L) {
     if (lo === 'dual_2h') return x.edge * live('sword2', L) / y;
   }
   if (cls === 'rogue') return (lo === 'dagger_charm' ? live('dagger', L) * offP('charm') : x.edge * live('dagger', L)) / y;
-  if (cls === 'archer') return live(lo === 'bow' ? 'bow' : 'crossbow', L) / y;
+  if (cls === 'archer') return live(lo === 'bow' ? 'bow' : 'crossbow', L) * R.weaponMul(lo === 'bow' ? 'bow' : 'crossbow') / y; // (x rules.js WEAPON_MUL, wsys item 4)
   if (cls === 'wizard') { const cat = lo === 'support' ? 'staff' : 'wand', mag = P.weaponDmgRef(L) * C.CATS[cat].dps * C.CATS[cat].skillK * critExp(CR0 + C.CATS[cat].cr * C.LEVEL_SCALE.crit(L)); const sw = P.weaponDmgRef(L) * critExp(CR0 + C.CATS.sword1.cr * C.LEVEL_SCALE.crit(L)); return mag / sw * (live('sword1', L) / y) * (lo === 'free' ? 1 : offP(lo === 'support' ? 'book' : 'orb')); }
   return null;
 }
@@ -131,6 +137,71 @@ export function tableC() {
   return out;
 }
 
+// ---------------------------------------------------------------- D: basic-attack parity (wsys item 4)
+export const PARITY_LEVELS = [10, 30, 50, 70, 110, 180, 250, 280];
+const tierOf = (L) => (L >= 200 ? 5 : L >= 150 ? 4 : L >= 80 ? 3 : L >= 40 ? 2 : 1);
+const BASIC = { hecate: { 1: 'mag_hecate_spark', 2: 'mag_twin_bolt', 3: 'mag_triad_bolt', 4: 'mag_moonfire_bolt', 5: 'mag_chaos_shard' }, asclepius: { 1: 'mag_hecate_spark', 2: 'heal_serpent_dart', 3: 'heal_dawn_ray', 4: 'heal_laurel_dart', 5: 'heal_elysian_dart' } };
+// a loadout's normal-attack DPS (x her power, which is the same for every job on its on-level stats; catalog.js sustained with her
+// crit: the weapon's, the on-level armour's helmet + wings, DEX .0001 a point, the charm's) or the wizard's basic spell
+export function normalAttack(cls, lo, L, after = true) {
+  const crF = C.LEVEL_SCALE.crit(L), pts = B.pointsTotal(L), armCr = (C.CATS.helmet.crit + C.CATS.wings.crit) * crF, hp = 1 + .06 * (L - 1);
+  const raw = (cat) => C.sustained(cat, L) / C.critExp(C.CATS[cat].cr * crF);
+  const ce = (cat, dex, extra = 0) => 1 + .75 * Math.min(.85, CR0 + C.CATS[cat].cr * crF + armCr + dex * 1e-4 + extra);
+  const offP = (k) => 1 + (.03 + .0011 * L) * k / hp, mul = (cat) => (after ? R.weaponMul(cat) : 1), dex2 = .17 * pts, dex1 = .75 * pts;
+  const x = R.LOADOUTS[cls]?.[lo]; if (x && (L < (x.from || 1) || (x.to && L > x.to))) return null;
+  if (cls === 'warrior') {
+    const s1 = raw('sword1') * ce('sword1', dex2) * mul('sword1'), s2 = raw('sword2') * ce('sword2', dex2) * mul('sword2');
+    return { sword_shield: s1, two_hand: s2, dual_1h: C.DUAL_EDGE_1H * s1, heavy_shield: x.edge * s2, dual_2h: x.edge * s2 }[lo] ?? null;
+  }
+  if (cls === 'rogue') { const d = raw('dagger') * ce('dagger', dex2, C.CATS.charm.crit * crF) * offP(C.CATS.charm.power) * mul('dagger'); return lo === 'dagger_charm' ? d : C.DUAL_EDGE_DAGGER * d; } // (the game's two daggers: catalog.js DUAL_EDGE_DAGGER)
+  if (cls === 'archer') { const cat = lo === 'bow' ? 'bow' : 'greatbow'; return raw(cat) * ce(cat, dex1) * offP(C.CATS.arrows.power) * mul(lo === 'bow' ? 'bow' : 'crossbow'); } // (a crossbow plays as the greatbow: registry.js PLAYS_AS)
+  if (cls === 'wizard') {
+    const tier = tierOf(L), path = lo === 'support' ? 'asclepius' : tier >= 2 ? 'hecate' : null, id = BASIC[path || 'hecate'][tier], cat = lo === 'support' ? 'staff' : 'wand';
+    const T = id === 'mag_hecate_spark' ? T1.T1[id] : MD.MT[id], M = MD.masteryOf(path, tier), K = T1.JOB_MUL.mage * (path ? MD.TIER_MUL[path][tier] : 1) * (M.beu[id] || 1);
+    const gap = C.blowGap(cat, C.TEMPO_FIT[cat] * (1 + C.CATS[cat].as * C.LEVEL_SCALE.atkSpeed(L))); // (one cast a combo blow: mage.js playerHit)
+    const unit = C.CATS[cat].dps * C.CATS[cat].skillK; // (the sword-equal blow the spell rides: a wand 1, a staff 1.05)
+    return T.beu * K / Math.max(.75, gap) * unit * ce(cat, 0) * (L >= R.UNLOCK.wizardOff ? offP(.35) : 1) * (after ? R.basicSpellK(tier) : 1);
+  }
+  return null;
+}
+export const wandSwing = (L) => { const crF = C.LEVEL_SCALE.crit(L); return C.sustained('wand', L) / C.critExp(C.CATS.wand.cr * crF) * (1 + .75 * (CR0 + C.CATS.wand.cr * crF + (C.CATS.helmet.crit + C.CATS.wings.crit) * crF)); };
+// the wizard's mana for her basic spell: a cast's cost, her regen (entities.js .5 (1.1 + .05 L) + vitals.js MP_REGEN_PCT x max) and how
+// long a full pool lasts casting it without a pause (INT .0006 a point x 75% of the points)
+export function spellMana(L) {
+  const tier = tierOf(L), id = BASIC.hecate[tier], T = id === 'mag_hecate_spark' ? T1.T1[id] : MD.MT[id], cost = T.cost;
+  const mp = V.maxMpFor(L, 'mage') * (1 + .0006 * .75 * B.pointsTotal(L)), gap = C.blowGap('wand', C.TEMPO_FIT.wand * (1 + C.CATS.wand.as * C.LEVEL_SCALE.atkSpeed(L)));
+  const use = cost / gap, regen = .5 * (1.1 + .05 * L) + V.MP_REGEN_PCT * mp;
+  return { id, cost, use, regen, pool: Math.round(mp), lasts: use > regen ? Math.round(mp / (use - regen)) : null };
+}
+// boss DPS solo (jobsim_all play, game mode) x the loadout's weapon factor; after: the wizard's basic spells x BASIC_SPELL (the sims
+// read the tables at each call: scaled here for the call, then put back)
+function bossSolo(row, L, after) {
+  if (!after || (row !== 'hecate' && row !== 'asclepius')) return ALL.play(row, L);
+  const k = R.basicSpellK(tierOf(L)), ids = [...new Set([...Object.values(BASIC.hecate), ...Object.values(BASIC.asclepius)])], keep = ids.map((id) => [id, (id === 'mag_hecate_spark' ? T1.T1 : MD.MT)[id]]);
+  for (const [, t] of keep) t.beu *= k;
+  try { return ALL.play(row, L); } finally { for (const [, t] of keep) t.beu /= k; }
+}
+export function tableD() {
+  const out = [];
+  for (const L of PARITY_LEVELS) {
+    const ref = normalAttack('warrior', 'two_hand', L, false), r = { L, na: {}, boss: {}, ehp: {}, mana: spellMana(L), swing: wandSwing(L) / ref };
+    for (const [cls, los] of Object.entries(LOS)) for (const lo of los) {
+      const b = normalAttack(cls, lo, L, false), a = normalAttack(cls, lo, L, true); if (a == null) continue;
+      if (cls === 'wizard' && lo === 'free' && L >= R.UNLOCK.wizardOff) continue;
+      r.na[cls + ' ' + lo] = { before: b / ref, after: a / ref };
+    }
+    for (const [cls, row] of [['warrior', 'warrior'], ['archer', 'archer'], ['rogue', 'rogue'], ['wizard', 'hecate'], ['wizard', 'asclepius']]) {
+      const lo = cls === 'warrior' ? 'two_hand' : cls === 'rogue' ? 'dagger_charm' : cls === 'archer' ? 'bow' : row === 'asclepius' ? (L >= 40 ? 'support' : null) : L >= 40 ? 'damage' : 'free';
+      if (!lo) continue;
+      const fA = after(cls, lo, L), fB = cls === 'archer' ? fA / R.weaponMul('bow') : fA;
+      r.boss[row] = { lo, before: bossSolo(row, L, false) * fB, after: bossSolo(row, L, true) * fA };
+      r.ehp[row] = ehp(cls, lo, L).vsBoss;
+    }
+    out.push(r);
+  }
+  return out;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const A = tableA(), Bt = tableB(), Ct = tableC(), lines = [], say = (s = '') => lines.push(s);
   const f2 = (x) => (x == null ? '-' : x.toFixed(2)), f3 = (x) => (x == null ? '-' : x >= 100 ? x.toFixed(0) : x >= 1 ? x.toFixed(2) : x.toFixed(3));
@@ -151,7 +222,17 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const rg = best('rogue'), wsh = at('warrior', 'sword_shield'), rgE = Math.max(...Ct.filter((x) => x.L === L && x.cls === 'rogue').map((x) => x.vsBoss));
     say(`| ${L} | ${f2(best('warrior') / rg)} (shield ${f2(wsh.boss / rg)}) | ${f2(best('archer') / rg)} | ${f2(best('wizard') / rg)} | ${at('wizard', 'support') ? f2(at('wizard', 'support').boss / rg) : '-'} | ${f2(wsh.ehpToday / rgE)} -> ${f2(wsh.vsBoss / rgE)} | ${f2(wsh.ehp / at('wizard').ehp)} |`);
   }
+  const Dt = tableD();
+  say(); say('### D. Basic-attack parity (wsys item 4): normal-attack DPS with on-level Normal 200 gear, 1.00 = the warrior\'s two-hander before (before -> after)'); say();
+  const keys = [...new Set(Dt.flatMap((r) => Object.keys(r.na)))];
+  say('| level | ' + keys.join(' | ') + ' | wand swing | band of the simple loadouts (after) |'); say('|---|' + keys.map(() => '---').join('|') + '|---|---|');
+  for (const r of Dt) { const simple = ['warrior two_hand', 'rogue dagger_charm', 'archer bow', 'archer crossbow'].map((k) => r.na[k]?.after).filter((v) => v != null);
+    say(`| ${r.L} | ` + keys.map((k) => (r.na[k] ? `${f2(r.na[k].before)} -> ${f2(r.na[k].after)}` : '-')).join(' | ') + ` | ${f2(r.swing)} | ${f2(Math.min(...simple))}-${f2(Math.max(...simple))} |`); }
+  say(); say('Boss DPS solo (BEU/s, game mode, x the weapon factor; before -> after) and EHP vs a boss (unchanged by item 4); the wizard\'s basic spell mana'); say();
+  say('| level | warrior 2H | archer bow | rogue dagger+charm | wizard damage | wizard support | EHP warrior / archer / rogue / wizard | spell: mana a cast, a second, regen, a full pool lasts |'); say('|---|---|---|---|---|---|---|---|');
+  for (const r of Dt) { const b = (k) => (r.boss[k] ? `${f2(r.boss[k].before)} -> ${f2(r.boss[k].after)}` : '-'), m = r.mana;
+    say(`| ${r.L} | ${b('warrior')} | ${b('archer')} | ${b('rogue')} | ${b('hecate')} | ${b('asclepius')} | ${['warrior', 'archer', 'rogue', 'hecate'].map((k) => r.ehp[k]).join(' / ')} | ${m.id} ${m.cost}, ${m.use.toFixed(1)}/s, ${m.regen.toFixed(1)}/s, ${m.lasts == null ? 'always' : m.lasts + ' s'} |`); }
   const text = lines.join('\n') + '\n';
-  if (args.includes('--json')) console.log(JSON.stringify({ A, B: Bt, C: Ct })); else console.log(text);
+  if (args.includes('--json')) console.log(JSON.stringify({ A, B: Bt, C: Ct, D: Dt })); else console.log(text);
   if (opt('--md')) writeFileSync(opt('--md'), text);
 }

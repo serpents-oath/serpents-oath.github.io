@@ -73,7 +73,7 @@ try {
       w1: W.grant('WPN-0011', 70), w2: W.grant('WPN-0043', 70), sh: W.grant('WPN-0070', 70), w1b: W.grant('WPN-0011', 70) }; });
     ok('on: grant puts them in her satchel in a dev start (warrior job for the level-70 grips)', !!ids.w1 && !!ids.w2 && !!ids.sh && job === 'warrior', { ids, job });
     const today = await page.evaluate(async () => { const C = await import('/js/catalog.js'), W = __g.weapons200, R = W.rules, reg = await import('/js/weapons200/registry.js');
-      const ph = (w) => { const r = W.byId.get(w); const b = reg.placeholderBase(r, C.BASES, C.BASE_IDS); const id = C.makeId(b, 70); C.resolve(id); return id; }; const b = C.baseFor('sword1', 70), b2 = C.baseFor('sword2', 70); const a = C.makeId(b, 70), a2 = C.makeId(b2, 70); C.resolve(a); C.resolve(a2); return { s1: a, s2: a2, sh: C.makeId(C.baseFor('shield', 70), 70), p1: ph('WPN-0011'), p2: ph('WPN-0043'), psh: ph('WPN-0070') }; });
+      const ph = (w) => { const r = W.byId.get(w); const b = reg.placeholderBase(r, new Proxy(C.BASES, { get: (o, k) => (o[k]?.w200gone ? { ...o[k], retired: false } : o[k]) }), C.BASE_IDS); /* (wsys item 1 retires today's weapons: the look the 200 were registered with) */ const id = C.makeId(b, 70); C.resolve(id); return id; }; const b = C.baseFor('sword1', 70), b2 = C.baseFor('sword2', 70); const a = C.makeId(b, 70), a2 = C.makeId(b2, 70); C.resolve(a); C.resolve(a2); return { s1: a, s2: a2, sh: C.makeId(C.baseFor('shield', 70), 70), p1: ph('WPN-0011'), p2: ph('WPN-0043'), psh: ph('WPN-0070') }; });
     const res = {};
     const h0 = await hold(today.s1, today.sh); res.todaySwordShield = await calls();
     const h1 = await hold(ids.w1, ids.sh); res.wpnSwordShield = await calls();
