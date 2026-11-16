@@ -10,7 +10,8 @@
 //            sheet (OUT, default the scratchpad) of all 24 (+ the two ultimates' second moment)
 //   PORT=<port> node tests/skillsv4_b05.mjs [cast|shots ...] [SKL-0NN ...]   (ids: cast / shoot only those; the whole-batch checks need all)   Env: PORT (default 9851), PW_CORE, CHROMIUM, OUT
 import { ok, tally, serve, browserUp, openGame, quiet, freshServer, ROOT } from './jobs_testkit.mjs';
-import { writeFile } from 'node:fs/promises';
+import { writeFile, readFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
 
 const args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('SKL-')), pick = args.filter((a) => a.startsWith('SKL-')), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9851);
@@ -174,7 +175,8 @@ try {
     const SHOT = { 'SKL-080': .23, 'SKL-081': .3, 'SKL-082': .25, 'SKL-083': .3, 'SKL-084': .24, 'SKL-085': .36, 'SKL-086': .3, 'SKL-087': .62, 'SKL-088': .2, 'SKL-089': .5, 'SKL-090': .42, 'SKL-091': .22,
       'SKL-092': .55, 'SKL-093': .36, 'SKL-094': .4, 'SKL-095': [1.0, 1.5], 'SKL-096': .5, 'SKL-097': .4, 'SKL-098': .32, 'SKL-099': .5, 'SKL-100': .36, 'SKL-101': .36, 'SKL-102': .42, 'SKL-103': [1.15, 1.88] };
     const RING = new Set(['SKL-099', 'SKL-103', 'SKL-083', 'SKL-085', 'SKL-090', 'SKL-098', 'SKL-100']);
-    const tiles = [], draws = {};
+    const TILES = path.join(path.dirname(OUT), 'tiles'); await mkdir(TILES, { recursive: true });
+    const draws = {};
     for (const id of RUN) {
       const times = [].concat(SHOT[id]);
       await page.evaluate(([id, ring]) => {
@@ -195,7 +197,8 @@ try {
         });
         await new Promise((r) => setTimeout(r, 250));
         const b = await page.screenshot({ clip: { x: 240, y: 90, width: 480, height: 330 }, type: 'jpeg', quality: 85 });
-        tiles.push({ id, t: d.t, b: b.toString('base64') }); draws[id] = Math.max(draws[id] || 0, d.draws);
+        await writeFile(path.join(TILES, `${id}_${times.indexOf(T)}.jpg`), b); await writeFile(path.join(TILES, `${id}_${times.indexOf(T)}.json`), JSON.stringify(d));
+        draws[id] = Math.max(draws[id] || 0, d.draws);
         console.log('      shot', id, JSON.stringify(d));
         await page.evaluate(() => { __g.paused = false; });
       }
@@ -203,7 +206,9 @@ try {
     }
     const ult = new Set(['SKL-095', 'SKL-103']);
     ok('draws: each normal skill adds at most 3 draw calls mid-cast, an ultimate at most 6 at its peak', RUN.every((id) => draws[id] <= (ult.has(id) ? 6 : 3)), draws);
-    // the contact sheet: 7 x 4 tiles, labelled, one JPEG
+    // the contact sheet: 7 x 4 tiles, labelled, one JPEG (from every tile on disk: shots of the ids in pieces add up)
+    const tiles = [];
+    for (const id of IDS) for (let n = 0; n < [].concat(SHOT[id]).length; n++) { try { const b = await readFile(path.join(TILES, `${id}_${n}.jpg`)), d = JSON.parse(await readFile(path.join(TILES, `${id}_${n}.json`), 'utf8')); tiles.push({ id, t: d.t, b: b.toString('base64') }); } catch { /* not shot yet */ } }
     const names = await page.evaluate(async (ids) => { const { BY_ID } = await import('/js/skillsv4/index.js'); return Object.fromEntries(ids.map((id) => [id, BY_ID.get(id)?.en || id])); }, IDS);
     const sheet = await page.evaluate(async ([tiles, names]) => {
       const W = 300, H = 206, C = 7, rows = Math.ceil(tiles.length / C), cv = document.createElement('canvas'); cv.width = W * C; cv.height = H * rows; const x = cv.getContext('2d');
@@ -217,6 +222,7 @@ try {
       return cv.toDataURL('image/jpeg', .78).split(',')[1];
     }, [tiles, names]);
     const buf = Buffer.from(sheet, 'base64'); await writeFile(OUT, buf);
+    console.log('      sheet tiles', tiles.length);
     ok(`shots: the contact sheet written (${Math.round(buf.length / 1024)} KB, under 400)`, buf.length < 400 * 1024, OUT);
   }
   ok('no page errors', errors.length === 0, errors.slice(0, 3));
