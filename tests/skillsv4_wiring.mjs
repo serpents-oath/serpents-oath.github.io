@@ -1,6 +1,6 @@
 // SKILLS V4 batch 0 (Roy 15.11): the wiring in a real browser (headless Chromium, the online dev start, the page's stand-in
 // server js/online/jobsdev.js). Serves the worktree itself on PORT.
-//   off      the switch off (no ?skillsv4): js/skillsv4/online.js never loads, no SKL id in SKILLS, no g.sv4, the bar as before
+//   off      the switch off for the page (?skillsv4=0; ON by default since Roy 16.11): js/skillsv4/online.js never loads, no SKL id in SKILLS, no g.sv4, the bar as before
 //   on       ?skillsv4=1: the 11 reference skills (and every batch's authored ones) registered (name, icon from the sheet, mana / cd by the rules), all 193 icons,
 //            Salmon Toss on the bar in Charge's place, the old kit converted (successors on the same slot), the save keeps the
 //            old kit exactly and adds jobKitV4, the 'soon' lock for skills not authored yet

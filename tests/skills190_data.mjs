@@ -26,6 +26,12 @@ if (existsSync(MAN)) {
 
 const bad = validateV4();
 ok('the manifest shape holds (validateV4)', bad.length === 0, bad.slice(0, 8));
+{ // the switch (Roy 16.11: shipped): on by default online, ?skillsv4=0 off for that page only, a remembered choice of an older build dropped
+  const F = await import('../js/skillsv4/flags.js'), m = new Map(), st = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  st.setItem(F.KEY, '0');
+  ok('the switch: on by default, ?skillsv4=0 off for that page only, a remembered choice dropped', F.skillsV4On({ search: '' }, st) && st.getItem(F.KEY) === null
+    && !F.skillsV4On({ search: '?skillsv4=0' }, st) && F.skillsV4On({ search: '' }, st) && F.skillsV4On({ search: '?skillsv4=1' }, st) && st.getItem(F.KEY) === null);
+}
 ok('193 skills, SKL-000..SKL-192', SKILLS_V4.length === 193 && SKILLS_V4[0].id === 'SKL-000' && SKILLS_V4[192].id === 'SKL-192');
 ok('Hebrew names are Hebrew, Spanish names differ from nothing', SKILLS_V4.every((r) => /[֐-׿]/.test(r.name.he) && r.name.es.length > 1));
 const count = (f) => SKILLS_V4.filter(f).length;
