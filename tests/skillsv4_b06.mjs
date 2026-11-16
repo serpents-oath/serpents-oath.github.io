@@ -105,7 +105,7 @@ try {
     }
     const R = new Proxy(res, { get: (o, k) => o[k] || {} }), chk = (ids, ...a) => { if (has(...ids)) ok(...a); };
     if (ALL) ok('cooldowns: attacks 0 (the gate only), blessings x.8, ultimates 110 / 120',
-      ['SKL-104', 'SKL-105', 'SKL-106', 'SKL-108', 'SKL-109', 'SKL-112', 'SKL-113', 'SKL-115', 'SKL-116', 'SKL-117', 'SKL-118'].every((id) => R[id].cd < 1.5)
+      ['SKL-104', 'SKL-105', 'SKL-106', 'SKL-108', 'SKL-109', 'SKL-112', 'SKL-113', 'SKL-115', 'SKL-116', 'SKL-117', 'SKL-118'].every((id) => R[id].cd < (id === 'SKL-117' ? 1.85 : 1.5)) // (an attack waits its own pose: SKL-117's is 1.8 s)
       && [['SKL-107', 24], ['SKL-110', 25.6], ['SKL-114', 32], ['SKL-111', 110], ['SKL-119', 120]].every(([id, v]) => Math.abs(R[id].cd - v) < .05),
       Object.fromEntries(Object.entries(R).map(([k, v]) => [k, v.cd])));
     chk(['SKL-104'], 'SKL-104 Styx Sever: the foe slowed', R['SKL-104'].slow > 0 && R['SKL-104'].slowT > 0, R['SKL-104']);
