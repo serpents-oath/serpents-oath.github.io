@@ -569,6 +569,36 @@ try {
     ok('inc 5 multishadow: the warrior town\'s statue (material arrays: a shadow draw per group) merged, fewer shadow draws', !levers.includes('multishadow') || !pick.some((x) => x.id === 'warrior') || rows.some((r) => r.lever === 'multishadow' && r.id === 'warrior' && r.p1.shOff - r.p1.shOn >= 10 && r.p2.shOff - r.p2.shOn >= 10), rows.filter((r) => r.id === 'warrior').map((r) => [r.p1?.shOff, r.p1?.shOn]));
   }
 
+  // ---- js/fxrun.js (skills agents' report 16.11): voxel kit pieces with an ink outline (skillkit.js voxel(): the ink is the
+  // same geometry, no vertex colours, drawn first) came out black when several were on screen: the atlas held one copy of a
+  // geometry's vertices whichever draw wrote it first. Now the coloured and the uncoloured copies are kept apart.
+  if (PART === 'all' || PART === 'fxrun' || PART === 'voxel') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 20, w: 480, h: 270, q: '&gfx=high&god=1', label: 'voxel' });
+    const r = await page.evaluate(async () => {
+      const g = __g, FR = await import('/js/fxrun.js'), SK = await import('/js/skillkit.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      if (g.spawner) g.spawner.update = () => {};
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now, P = g.player.pos, cam = R.camera.position;
+      const fx = P.x - cam.x, fz = P.z - cam.z, fl = Math.hypot(fx, fz) || 1, dx = fx / fl, dz = fz / fl;
+      const rows = ['.rr.', 'rggr', 'rbbr', '.yy.'], pal = { r: '#e03a3a', g: '#3ae05a', b: '#3a6ae0', y: '#f0d040' }, pcs = [];
+      for (let i = 0; i < 4; i++) { const v = SK.voxel(rows, pal, { px: .25 }); v.position.set(P.x + dx * 3 - dz * (i - 1.5) * 1.4, (g.world.ground?.(P.x, P.z) ?? 0) + 1.6, P.z + dz * 3 + dx * (i - 1.5) * 1.4); v.lookAt(cam.x, v.position.y, cam.z); g.scene.add(v); pcs.push(v); }
+      await fr(20); g.paused = true; await fr(4);
+      const read = () => {
+        performance.now = () => 123456.5; Date.now = () => 1.7e12;
+        try { R.render(g.scene); R.render(g.scene); R.render(g.scene); } finally { performance.now = pn; Date.now = dn; }
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px;
+      };
+      const cmp = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
+      FR.FXRUN.on = false; const B = read(); FR.FXRUN.on = true; const a0 = FR.FXRUN.atlasWrites; const A = read(); const A2 = read();
+      const held = FR.fxrunStats?.() || null;
+      for (const v of pcs) v.removeFromParent(); g.paused = false;
+      return { diff: cmp(A, B), diff2: cmp(A2, B), writes: FR.FXRUN.atlasWrites - a0, held, px: A.length / 4 };
+    });
+    ok('fxrun: voxel pieces with ink outlines, several on screen: the same frame as with fxrun off (not black)', r.diff === 0 && r.diff2 === 0, r);
+    ok('fxrun voxel: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+
   // ---- increment 3 (ii) (js/fxrun.js, a run of up to 8 textures): the monsters' HP plates (entities.js, each its own canvas)
   // next to each other in the draw order drawn as one, the same pixels
   if (PART === 'all' || PART === 'plates') {
