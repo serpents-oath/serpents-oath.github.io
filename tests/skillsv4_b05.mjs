@@ -5,6 +5,7 @@
 //            (beu + dot) x tierK x JOB_MUL x .8 x her unit, mana spent = the record's, the cooldown by the rules, its effect
 //            (behind -> +50% and expose, poison + slow, bleed stacks, mark, root by the trap, speed / crit / attack speed up, the
 //            crit ranks, evasion, weaken, the dash), nothing left in the scene after, a cut cast leaves nothing, no page error
+//   extras   the whole-batch checks: Backcut from behind, the crit ranks, the evasion rate, the bleed stacks, a cut cast, cleanup
 //   shots    each skill paused mid-cast: the draw calls its pieces add (kit pieces shown vs hidden), and one labelled contact
 //            sheet (OUT, default the scratchpad) of all 24 (+ the two ultimates' second moment)
 //   PORT=<port> node tests/skillsv4_b05.mjs [cast|shots ...] [SKL-0NN ...]   (ids: cast / shoot only those; the whole-batch checks need all)   Env: PORT (default 9851), PW_CORE, CHROMIUM, OUT
@@ -31,7 +32,8 @@ const BENCH = `window.__B = (() => {
     if (!H.weapons.includes(weapon)) H.weapons.push(weapon); H.gear.shield = null; H.stowedShield = null; p.equip(weapon); p.wearGear(); };
   const kitObjs = () => g.scene.children.filter((o) => o.userData?.skillKit);
   const reset = () => { const H = g.hero, p = g.player; H.cds = {}; H.gcd = 0; H.mp = H.maxMp; p.skillT = -1; p.roll = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true; H.hp = H.maxHp; };
-  return { clear, foe, pin, unpin, wear, kitObjs, reset };
+  const gsleep = async (sec) => { const t0 = g.time; while (g.time < t0 + sec) await new Promise((r) => setTimeout(r, 30)); };
+  return { clear, foe, pin, unpin, wear, kitObjs, reset, gsleep };
 })();`;
 const job = (tier, level) => ({ level, jobs: { rogue: { level, exp: 0, tier, path: null, alloc: { str: 0, dex: 0, int: 0, vit: 0, wis: 0 }, frac: 0 } }, active: 'rogue' });
 
@@ -128,7 +130,9 @@ try {
       });
       ok('SKL-102 Soul Nick: a blow from the weakened foe takes 25% less off her', wk && wk.full > 0 && Math.abs(wk.soft / wk.full - .75) < .03, wk);
     }
-    if (ALL) {
+  }
+  if (want('extras')) {
+    {
     // behind: Backcut on a foe with its back to her: x1.5 and exposed
     const bk = await page.evaluate(async () => {
       const g = __g, H = g.hero, B = window.__B, { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js'), { dmgMulOf } = await import('/js/skillrules.js');
@@ -142,20 +146,20 @@ try {
     // the crit ranks: Assassin's Focus running, Silent Edge refused (a weaker blessing never overwrites a stronger one)
     const rk = await page.evaluate(async () => {
       const g = __g, B = window.__B; B.clear(); B.reset(); let refused = false; const off = g.skillCore.on((ev) => { if (ev.type === 'buff' && ev.refused) refused = true; });
-      g.castSkillId('SKL-090'); await new Promise((r) => setTimeout(r, 900)); B.reset(); g.castSkillId('SKL-085'); await new Promise((r) => setTimeout(r, 900)); off();
+      g.castSkillId('SKL-090'); await B.gsleep(.8); B.reset(); g.castSkillId('SKL-085'); await B.gsleep(.8); off();
       const b = (g.skillFx.buffs || []).find((x) => x.id === 'grp:crit'); return { refused, skill: b?.skill };
     });
     ok('crit ranks: Silent Edge refused while Assassin\'s Focus holds', rk.refused && rk.skill === 'SKL-090', rk);
     // the evasion: 40% of the blows asked miss while it holds
-    const ev = await page.evaluate(() => { const g = __g; let n = 0; for (let i = 0; i < 400; i++) if (g.jobs.evade({ x: g.player.pos.x + 1, y: 0, z: g.player.pos.z }, {})) n++; return n / 400; });
+    const ev = await page.evaluate(async () => { const g = __g, B = window.__B; B.clear(); B.reset(); g.castSkillId('SKL-100'); await B.gsleep(.6); let n = 0; for (let i = 0; i < 400; i++) if (g.jobs.evade({ x: g.player.pos.x + 1, y: 0, z: g.player.pos.z }, {})) n++; return n / 400; });
     ok('SKL-100 Nightglass: about 40% of blows evaded while it lasts', ev > .3 && ev < .5, ev);
     // bleeding stacks: two casts, two stacks
-    const bs = await page.evaluate(async () => { const g = __g, B = window.__B; B.clear(); B.reset(); const e = B.foe('skeleton', 3); g.castSkillId('SKL-086'); await new Promise((r) => setTimeout(r, 1200)); B.reset(); g.castSkillId('SKL-086'); await new Promise((r) => setTimeout(r, 1200)); return g.skillCore.statusOn(e, 'bleed').length; });
+    const bs = await page.evaluate(async () => { const g = __g, B = window.__B; B.clear(); B.reset(); const e = B.foe('skeleton', 3); g.castSkillId('SKL-086'); await B.gsleep(.8); B.reset(); g.castSkillId('SKL-086'); await B.gsleep(.6); return g.skillCore.statusOn(e, 'bleed').length; });
     ok('SKL-086 Bleeding Thread: the bleeding stacks (2 casts, 2 stacks)', bs === 2, bs);
     // a cut cast leaves nothing: Sevenfold Cut cut by Twin Prick after .2 s; then, everything ended, no piece left in the scene
     const cut = await page.evaluate(async () => {
       const g = __g, B = window.__B; B.clear(); B.reset(); B.foe('skeleton', 2.2); g.castSkillId('SKL-096'); const t0 = g.time; while (g.time < t0 + .2) await new Promise((r) => setTimeout(r, 30));
-      const before = B.kitObjs().length; B.reset(); g.castSkillId('SKL-081'); const live96 = g.skillCore.live('SKL-096').length; return { before, live96 };
+      const before = B.kitObjs().length, H = g.hero; H.cds = {}; H.gcd = 0; H.mp = H.maxMp; g.castSkillId('SKL-081'); const live96 = g.skillCore.live('SKL-096').length; return { before, live96 };
     });
     await gwait(page, 7);
     const left = await page.evaluate(() => { window.__B.clear(); return window.__B.kitObjs().map((o) => o.type + ':' + (o.children?.length || 0)); });
