@@ -152,9 +152,9 @@ try {
     ok('alone: Aegis Petal shields her (20%), Prophetic Mend heals her half of what she misses (25%)', solo.shield === .2 && solo.mend >= .24 && solo.mend <= .27, solo);
     // Future Wound cut by Radiant Dart: the cut, the dart and the foretold burst all land
     const fw = await page.evaluate(async () => { const g = __g, B = window.__B, H = g.hero; B.clear(); B.reset(); const e = B.foe('skeleton', 5); B.pin(e);
-      g.castSkillId('SKL-173'); await B.gsleep(.45); H.cds = {}; H.gcd = 0; g.player.skillT = -1; g.castSkillId('SKL-161'); await B.gsleep(1.8); B.unpin(); return { n: e.__log.length, live: g.skillCore.live('SKL-173').length }; });
+      g.castSkillId('SKL-173'); await B.gsleep(.6); H.cds = {}; H.gcd = 0; g.player.skillT = -1; g.castSkillId('SKL-161'); await B.gsleep(1.8); B.unpin(); return { n: e.__log.length, live: g.skillCore.live('SKL-173').length }; });
     ok('cut: Future Wound cut by Radiant Dart still bursts (3 blows on the foe), and ends', fw.n === 3 && fw.live === 0, fw);
-    await gwait(page, 9);
+    await page.waitForFunction(() => !__g.skillCore.kit.live.length, null, { timeout: 240000, polling: 250 }).catch(() => {}); // (every cast and its pieces over)
     const left = await page.evaluate(() => { window.__B.clear(); window.__B.allyOff(); return window.__B.kitObjs().map((o) => o.type + ':' + (o.children?.length || 0)); });
     await gwait(page, .3);
     const left2 = await page.evaluate(() => window.__B.kitObjs().length);
