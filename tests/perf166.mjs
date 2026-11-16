@@ -498,7 +498,7 @@ try {
   // draws (all, and the shadow pass's), the share of pixels that differ, the largest channel difference and the largest
   // patch of touching differing pixels. Allowed: < 0.1% of pixels, scattered, each within 2/255. LEVERS=multishadow,...
   if (PART === 'all' || PART === 'towns') {
-    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' }, rbpage: { mod: '/js/rigbatch.js', k: 'RBPAGE', rig: true }, texarr: { mod: '/js/props.js', k: 'TEXARR', set: 'texArrSet' }, folkbatch: { mod: '/js/folk.js', k: 'FOLKBATCH', crowd: true } };
+    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' }, rbpage: { mod: '/js/rigbatch.js', k: 'RBPAGE', rig: true }, texarr: { mod: '/js/props.js', k: 'TEXARR', set: 'texArrSet' }, folkbatch: { mod: '/js/folk.js', k: 'FOLKBATCH', crowd: true }, vegmerge: { mod: '/js/vegmerge.js', k: 'VEGMERGE' } };
     const levers = (process.env.LEVERS || Object.keys(LV).join(',')).split(',').filter((k) => LV[k]);
     const SCENES = [{ id: 'warrior', vil: 'warrior' }, { id: 'archer', vil: 'archer' }, { id: 'rogue', vil: 'rogue' }, { id: 'rogue_night', vil: 'rogue', hour: 23 }, { id: 'mage', vil: 'mage' }, { id: 'city', city: true }];
     const pick = process.env.SCENES ? SCENES.filter((s) => process.env.SCENES.split(',').includes(s.id)) : SCENES;

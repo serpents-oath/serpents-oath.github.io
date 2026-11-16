@@ -11,6 +11,7 @@ import { toonRamp, GFX, onGfx, LOOK } from './render.js';
 import { TONE_GLSL, LEAF_GLSL } from './worldpal.js';
 import { ChunkPool } from './chunkpool.js';
 import { REACH, reachR } from './reach.js'; // perf86: how long a chunk is kept (10 s of her travel)
+import { vegMergeAttach } from './vegmerge.js'; // perfmd166 increment 5: the chunks' plants of a kind drawn as one (VEGMERGE)
 import { treeKitGeometry, TREE_KIT } from './treekit.js'; // Roy 06.11: more kinds and sizes of trees (treekit.js)
 
 export const CS = 64, RES = 32, STEP = CS / RES; // 2 units between vertices
@@ -1883,6 +1884,7 @@ export class ChunkManager {
     live.mgr = this;
     this.loadR = 112; this.keepR = 170; this.resVer = 0;
     this.meadow = new Meadow(scene, this); // the dense grass and flowers round her (round 33)
+    if (typeof document !== 'undefined') vegMergeAttach(this, scene);
     this.pool = typeof document === 'undefined' ? null : new ChunkPool(this); // cores (Roy 29.10): chunks worked out in a worker (chunkpool.js)
     onGfx(() => { this.meadow.dirty = true; for (const ch of this.chunks.values()) ch.group.traverse((o) => { if (o.isInstancedMesh && o.userData.kind) o.castShadow = casts(o.userData.kind); }); });
   }
