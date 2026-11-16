@@ -197,7 +197,7 @@ try {
   }
 
   if (want('shots')) {
-    const SHOT = { 'SKL-120': .34, 'SKL-121': .33, 'SKL-122': .57, 'SKL-123': .22, 'SKL-124': .5, 'SKL-125': .3, 'SKL-127': .4, 'SKL-128': .2, 'SKL-129': .42, 'SKL-130': .7, 'SKL-131': .62,
+    const SHOT = { 'SKL-120': .34, 'SKL-121': .33, 'SKL-122': .57, 'SKL-123': .22, 'SKL-124': .5, 'SKL-125': .3, 'SKL-127': .3, 'SKL-128': .2, 'SKL-129': .42, 'SKL-130': .7, 'SKL-131': .62,
       'SKL-132': 1.1, 'SKL-133': .33, 'SKL-134': .8, 'SKL-135': [.55, 1.38], 'SKL-136': .33, 'SKL-137': .4, 'SKL-138': .76, 'SKL-139': .52, 'SKL-140': .6, 'SKL-141': .57, 'SKL-142': .98, 'SKL-143': [1.25, 2.1] };
     const RING = new Set(['SKL-121', 'SKL-122', 'SKL-125', 'SKL-129', 'SKL-133', 'SKL-134', 'SKL-137', 'SKL-140', 'SKL-142']);
     const FAR = new Set(['SKL-130', 'SKL-132', 'SKL-135', 'SKL-143', 'SKL-131', 'SKL-138', 'SKL-141', 'SKL-124', 'SKL-136', 'SKL-120', 'SKL-127']);
@@ -207,7 +207,7 @@ try {
       const times = [].concat(SHOT[id]);
       await page.evaluate(([id, ring, far]) => {
         const g = __g, B = window.__B; B.clear(); B.unpin(); B.reset(); g.skillCore?.kit?.clear?.();
-        const spots = ring ? [[0, 2.6], [2.1, 2.4], [-2.1, 2.4], [3.14, 2.8]] : id === 'SKL-139' ? [[0, 4.5], [.45, 5.6], [-.45, 5.6], [.15, 6.8]] : far ? [[0, 5], [.3, 5.8], [-.3, 5.8]] : [[0, 2.2], [.5, 3.2], [-.5, 3.2]];
+        const spots = ring ? [[0, 2.6], [2.1, 2.4], [-2.1, 2.4], [3.14, 2.8]] : id === 'SKL-139' ? [[0, 3.6], [.5, 4.4], [-.5, 4.4], [.15, 5.4]] : far ? [[0, 4], [.35, 4.6], [-.35, 4.6]] : [[0, 2.2], [.5, 3.2], [-.5, 3.2]];
         for (const [a, d] of spots) B.pin(B.foe('skeleton', d, a));
         if (id === 'SKL-140') { g.hero.mp = g.hero.maxMp; }
       }, [id, RING.has(id), FAR.has(id)]);
@@ -224,7 +224,7 @@ try {
         });
         await page.evaluate(() => { document.getElementById('ui').style.visibility = 'hidden'; });
         await new Promise((r) => setTimeout(r, 250));
-        const b = await page.screenshot({ clip: { x: 240, y: 50, width: 480, height: 350 }, type: 'jpeg', quality: 85 });
+        const b = await page.screenshot({ clip: { x: 180, y: 30, width: 600, height: 440 }, type: 'jpeg', quality: 85 });
         await page.evaluate(() => { document.getElementById('ui').style.visibility = ''; });
         await writeFile(path.join(TILES, `${id}_${times.indexOf(T)}.jpg`), b); await writeFile(path.join(TILES, `${id}_${times.indexOf(T)}.json`), JSON.stringify(d));
         draws[id] = Math.max(draws[id] || 0, d.draws);

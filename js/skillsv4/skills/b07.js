@@ -173,7 +173,7 @@ const BAR = [
   'KCK', 'KCK', 'KOK', 'KCK', 'KCK', 'OCK', 'KCK', 'KCK', 'KCO', 'KCK', 'KOK', 'KCK', 'KCK',
   'kKk',
 ];
-const BAR_PAL = { k: '#6a5a50', K: '#1a1410', C: '#3a2e26', O: '#ff6a1a' };
+const BAR_PAL = { k: '#8a7a70', K: '#2a1e18', C: '#4a3a30', O: '#ff7a1a' };
 // Scorch Field's flame tongue, side view
 const FLAME = [
   '..Y..',
@@ -186,6 +186,8 @@ const FLAME = [
   '..R..',
 ];
 const FLAME_PAL = { R: '#c83a10', O: '#ff7a1a', Y: '#ffc84a', W: '#fff6d0' };
+// Inferno Ribbon's ember (a link of the ribbon)
+const BLOB = ['.YY.', 'YWWY', 'OYYO', '.RR.'];
 // Prometheus' fire bird, from above, head to +x, wings swept back
 const BIRD = [
   '....R........',
@@ -307,7 +309,7 @@ export default {
       c.at(.08, null, () => c.kit.flash(at(p, p.facing + .35, .55, 1.25), { color: '#ffb43a', r: .55, life: .18 }));
       runStd(c, {
         launch(c, from) {
-          const m = voxZ('comet.07', COMET, COMET_PAL, { px: .07, depth: 2, outline: false }); m.position.set(from.x, from.y, from.z);
+          const m = voxZ('comet.1', COMET, COMET_PAL, { px: .1, depth: 2, outline: false }); m.position.set(from.x, from.y, from.z);
           return c.kit.add(m, 1.2, (e) => { const s = 1 + Math.sin(e.t * 40) * .08; m.scale.set(s, s, s); });
         },
         fly(c, pos) { if (Math.random() < .45) sparks(g, pos, 1, { colors: ['#ffb43a', '#ff6a1a', '#fff0c0'], speed: .5, gravity: 3, life: .35, size: .07 }); },
@@ -362,13 +364,11 @@ export default {
       const g = c.g, p = c.p;
       play('sv4_122_carve', .8);
       c.kit.groundMark(p.pos, { kind: 'sigil', r: 3.2, color: '#9a7aff', life: 1.15, grow: .45, fade: .25 });
-      c.kit.runes(p.pos, { n: 8, r: 3, color: '#c8b8ff', life: .55, rise: .15, spin: .35, delay: .05, y: .15, size: .5 });
+      c.kit.runes(p.pos, { n: 8, r: 3, color: '#c8b8ff', life: .3, rise: .15, spin: .35, delay: .03, y: .15, size: .5 }); // (all gone by the flare: fewer draws there)
       runStd(c, {
         impact(c, h, ctr, foes) {
           partyHeal(g, { pct: .05, time: 2, every: 1, r: 3.2 });
-          c.kit.wall(p.pos, { color: '#b08aff', r0: .6, r1: 3.5, h: .9, layers: 3, life: .4 });
-          c.kit.flash({ x: p.pos.x, y: p.pos.y + .6, z: p.pos.z }, { color: '#e0d0ff', r: 2.2, life: .2 });
-          for (const f of foes) c.kit.flash(topOf(f, .5), { color: '#c8b8ff', r: .9, life: .16 });
+          c.kit.wall(p.pos, { color: '#b08aff', r0: .6, r1: 3.5, h: .9, layers: 1, life: .4 }); // (one layer: the sigil and the foes' own hit stars carry the rest, 3 draws)
           g.shake?.(.1); play('sv4_122_flare', .9);
         },
       });
@@ -389,7 +389,7 @@ export default {
       play('sv4_123_form', .8);
       c.at(.12, null, () => {
         const f = c.origin.f, x0 = p.pos.x, z0 = p.pos.z, y0 = p.pos.y + 1.15, sx = Math.sin(f), sz = Math.cos(f);
-        const m = vox('shard.07', SHARD, SHARD_PAL, { px: .07, depth: 2, outline: false }); m.rotation.set(-.35, f - PI / 2, 0);
+        const m = vox('shard.1', SHARD, SHARD_PAL, { px: .1, depth: 2, outline: false }); m.rotation.set(-.35, f - PI / 2, 0);
         c.kit.add(m, .3, (e, k) => { const d = .6 + 8 * Math.min(1, e.t / .17); m.position.set(x0 + sx * d, y0 - .15 * k, z0 + sz * d); setOpacity(m, k < .6 ? 1 : (1 - k) / .4); });
         play('sv4_123_shoot', .8);
       });
@@ -430,7 +430,7 @@ export default {
           const f = foes[0]; if (!f) return;
           c.kit.flash(topOf(f, .6), { color: '#ff8a3a', r: 1.1, life: .18 });
           // the brand over it while the mark lasts (it outlives the cast; gone with the foe or the mark)
-          const m = vox('cinder.09', CINDER, CINDER_PAL, { px: .09, depth: 1, outline: false }), until = (g.time || 0) + 6;
+          const m = vox('cinder.12', CINDER, CINDER_PAL, { px: .12, depth: 1, outline: false }), until = (g.time || 0) + 6;
           c.kit.raw.add(m, 6, (e, k, dt, cam) => {
             if (!alive(f) || (g.time || 0) > until) return false;
             m.position.set(f.pos.x, f.pos.y + (f.T?.height || 1.8) + 1.25 + Math.sin(e.t * 3) * .06, f.pos.z); bill(m, cam);
@@ -455,7 +455,7 @@ export default {
       const p = c.p;
       play('sv4_125_hum', .8);
       c.kit.shock(p.pos, { color: '#9a7aff', r0: 2.4, r1: .3, life: .38 });
-      const m = vox('focus.08', FOCUS, FOCUS_PAL, { px: .08, depth: 2, outline: false });
+      const m = vox('focus.11', FOCUS, FOCUS_PAL, { px: .11, depth: 2, outline: false });
       c.kit.add(m, .5, (e, k) => {
         const P = at(p, p.facing, .55 - k * .4, 1.2 + Math.sin(k * PI) * .15); m.position.set(P.x, P.y, P.z); m.rotation.set(0, p.facing + e.t * 9, 0);
         const s = k < .25 ? k / .25 : k < .7 ? 1 : 1 - (k - .7) / .3 * .8; m.scale.set(s, s, s); setOpacity(m, k < .8 ? 1 : (1 - k) / .2);
@@ -486,7 +486,7 @@ export default {
         const f = p.facing, T = c.markTgt, aim = T ? null : c.aimPoint(8);
         for (let i = 0; i < 3; i++) {
           const s0 = at(p, f + SIDE[i], .9, i === 1 ? 2.1 : 1.4), x0 = s0.x, y0 = s0.y, z0 = s0.z;
-          c.kit.core(s0, { color: COLS[i], r: .13, life: .42, upd(e, k) {
+          c.kit.core(s0, { color: COLS[i], r: .2, life: .42, upd(e, k) {
             const tx = T ? T.pos.x : aim.x, tz = T ? T.pos.z : aim.z, ty = T ? T.pos.y + 1.1 : p.pos.y + 1.1, q = k < .25 ? 0 : (k - .25) / .75, qq = q * q;
             const bow = Math.sin(q * PI) * .9 * (i - 1); // (the outer two curve wide, the middle one arcs over)
             e.obj.position.set(x0 + (tx - x0) * qq + Math.cos(f) * bow, y0 + (ty - y0) * qq + (i === 1 ? Math.sin(q * PI) * .6 : 0) + (k < .25 ? k * .6 : .15), z0 + (tz - z0) * qq - Math.sin(f) * bow);
@@ -521,8 +521,8 @@ export default {
       runStd(c, {
         dashStart(c) {
           lx = p.pos.x; lz = p.pos.z;
-          c.kit.wall(p.pos, { color: '#ff7a1a', r0: .55, r1: .9, h: 2.4, layers: 3, life: .35 });
           c.kit.afterimage(p.rig, { color: '#ff6a1a', op: .7, life: .3 });
+          c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.1, z: p.pos.z }, { color: '#ff9a3a', r: 1.8, life: .22 });
           sparks(g, { x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, 10, { colors: ['#ffc84a', '#ff6a1a', '#fff0c0'], speed: 1.6, gravity: -3, life: .6, size: .09 });
         },
         dashStep(c, pos) {
@@ -598,10 +598,10 @@ export default {
         c.kit.groundMark(P, { kind: 'crack', r: 2.4, color: '#5a3a2a', life: 2.1, grow: .2 });
         for (let i = 0; i < 8; i++) {
           const a = i * TAU / 8, x = P.x + Math.sin(a) * 2.2, z = P.z + Math.cos(a) * 2.2, gy = c.kit.raw.ground(x, z, P.y);
-          const b = vox('bar.1', BAR, BAR_PAL, { px: .1, depth: 3, outline: false }); b.rotation.set(0, a, (i % 2 ? .06 : -.06));
+          const b = vox('bar.13', BAR, BAR_PAL, { px: .13, depth: 3, outline: false }); b.rotation.set(0, a, (i % 2 ? .06 : -.06));
           c.kit.add(b, 1.85, (e) => {
             const t = e.t, up = t < .15 ? ease(t / .15) : 1, sink = t > 1.6 ? (t - 1.6) / .25 : 0;
-            b.position.set(x, gy - .9 + up * 1.7 - sink * 1.2, z); setOpacity(b, 1 - sink);
+            b.position.set(x, gy - 1.2 + up * 2.25 - sink * 1.6, z); setOpacity(b, 1 - sink);
           });
         }
         sparks(g, { x: P.x, y: P.y + .2, z: P.z }, 10, { colors: ['#ff6a1a', '#3a2e26', '#8a7a70'], speed: 2.4, gravity: 3, life: .6, size: .1 });
@@ -637,15 +637,18 @@ export default {
       play('sv4_131_unfurl', .85);
       c.at(.1, null, () => {
         const T = c.markTgt, aim = T ? null : c.aimPoint(9), x0 = p.pos.x + Math.sin(p.facing) * .5, z0 = p.pos.z + Math.cos(p.facing) * .5, y0 = p.pos.y + 1.3;
-        const head = { x: x0, y: y0, z: z0 };
+        // the ribbon: fourteen pooled embers along the head's last positions (a ring of numbers, shifted in place: no allocation)
+        const N = 14, H = new Float32Array(N * 3), segs = [];
+        for (let j = 0; j < N; j++) { H[j * 3] = x0; H[j * 3 + 1] = y0; H[j * 3 + 2] = z0; const m = vox('rib.08', BLOB, FLAME_PAL, { px: .08, depth: 3, outline: false }); m.position.set(x0, y0, z0); m.scale.setScalar(.01); segs.push(m); c.kit.add(m, .9); }
         // the head: out to the foe (.1-.3), then four turns round it, rising and tightening (.3-.95)
-        c.kit.core(head, { color: '#ffb43a', r: .12, life: .88, upd(e) {
-          const t = e.t, cx = T ? T.pos.x : aim.x, cz = T ? T.pos.z : aim.z, cy = (T ? T.pos.y : aim.y) + .4;
-          if (t < .2) { const q = t / .2; head.x = x0 + (cx - x0) * q; head.y = y0 + (cy + .2 - y0) * q; head.z = z0 + (cz - z0) * q; }
-          else { const q = (t - .2) / .65, a = q * TAU * 4, r = 1.6 - q; head.x = cx + Math.sin(a) * r; head.y = cy + q * 1.6; head.z = cz + Math.cos(a) * r; }
-          e.obj.position.set(head.x, head.y, head.z);
-        } });
-        c.kit.trail(() => head, { color: '#ff7a1a', size: .2, life: .3, dur: .9, every: .012, rise: .4 });
+        c.kit.add(null, .9, (e, k) => {
+          const t = e.t, cx = T ? T.pos.x : aim.x, cz = T ? T.pos.z : aim.z, cy = (T ? T.pos.y : aim.y) + .4; let hx, hy, hz;
+          if (t < .2) { const q = t / .2; hx = x0 + (cx - x0) * q; hy = y0 + (cy + .2 - y0) * q; hz = z0 + (cz - z0) * q; }
+          else { const q = Math.min(1, (t - .2) / .65), a = q * TAU * 4, r = 1.6 - q; hx = cx + Math.sin(a) * r; hy = cy + q * 1.6; hz = cz + Math.cos(a) * r; }
+          H.copyWithin(3, 0, (N - 1) * 3); H[0] = hx; H[1] = hy; H[2] = hz;
+          const fade = k > .85 ? (1 - k) / .15 : 1;
+          for (let j = 0; j < N; j++) { segs[j].position.set(H[j * 3], H[j * 3 + 1], H[j * 3 + 2]); segs[j].scale.setScalar((1.5 - j * .075) * fade); }
+        });
       });
       runStd(c, {
         impact(c, h, ctr, foes, i) {
