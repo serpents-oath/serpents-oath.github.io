@@ -435,7 +435,7 @@ export default {
         fade(hk, k > .8 ? (1 - k) / .2 : 1);
       });
       runStd(c, { buffAt: .5, buff(c) {
-        install(g); ST.reachAdd = 4; ST.reachUntil = now(g) + 12;
+        if (!c.remote) { install(g); ST.reachAdd = 4; ST.reachUntil = now(g) + 12; } // (c.remote: another player's cast replayed here, net.js)
         const eye = at(p, p.facing, .2, 1.7);
         fl(c, eye, { color: '#ffe8a0', r: 1, life: .2 });
         let d = 0; const f = p.facing;
@@ -673,7 +673,7 @@ export default {
         fade(w, k > .65 ? (1 - k) / .35 : 1);
       });
       runStd(c, { buffAt: .3, buff(c) {
-        install(g); ST.oathAdd = .3; ST.oathUntil = now(g) + 12;
+        if (!c.remote) { install(g); ST.oathAdd = .3; ST.oathUntil = now(g) + 12; } // (c.remote: net.js)
         c.kit.groundMark(p.pos, { kind: 'sigil', r: 1.6, color: '#ffcf4a', life: 1.4, grow: .3 });
         for (const f of c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: 20, cap: 6 })) if (f.marked > now(g)) fl(c, chest(f), { color: '#ffcf4a', r: .9, life: .3 });
         play('sv4_047_cry', .9);
@@ -688,7 +688,7 @@ export default {
   // the string, the last one heavier
   'SKL-061': {
     e: { tgt: 'proj', range: 18, speed: 46, cap: 1, los: true, anim: 'flurry', dur: 1.0, el: 'physical', tags: ['physical', 'arrow', 'projectile', 'single', 'rapid'],
-      hits: [{ at: .2, beu: .42, n: 7, every: .085, travel: true }], cost: 30, cd: 4,
+      hits: [{ at: .2, beu: .48, n: 7, every: .085, travel: true }], cost: 30, cd: 4,
       desc: L('ריקון האשפה על אויב אחד: שבעה חצי ארד בזה אחר זה, נוצות מתפזרות מהמיתר.', 'You empty your quiver at one foe: seven bronze arrows one after another, feathers bursting off the string.', 'Vacías el carcaj sobre un enemigo: siete flechas de bronce una tras otra, con plumas saltando de la cuerda.') },
     run(c) {
       const pal = { F: '#e8d0a0', S: '#a86a2a', H: '#ffb84a' };

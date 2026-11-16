@@ -134,7 +134,7 @@ export default {
   // round it are dragged into the hollow and struck, and its broken rim holds those inside slowed for 3 s
   'SKL-030': {
     e: { tgt: 'point', range: 3.2, radius: 2.4, cap: 6, los: true, anim: 'smash', pv: 70, dur: .85, el: 'earth', tags: ['physical', 'aoe', 'heavy', 'zone'],
-      hits: [{ at: .42, beu: 2.6, heavy: true }], cc: [{ k: 'pull', amt: 1.6, center: true, elite: .5, boss: 0 }], cost: 52,
+      hits: [{ at: .42, beu: 2.99, heavy: true }], cc: [{ k: 'pull', amt: 1.6, center: true, elite: .5, boss: 0 }], cost: 40,
       desc: L('הנשק ננעץ באדמה שלפנים והיא קורסת למכתש: האויבים סביבו (עד 6) נגררים פנימה ונפגעים, ושפת המכתש מאטה את מי שבתוכו למשך 3 שניות.', 'Your weapon is driven into the ground before you and it caves into a crater: the foes round it (6 at most) are dragged into the hollow and struck, and its rim slows whoever is inside for 3 s.', 'Clavas el arma en el suelo ante ti y se hunde en un cráter: los enemigos alrededor (6 como máximo) son arrastrados al hueco y golpeados, y su borde ralentiza a quien quede dentro durante 3 s.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -194,7 +194,7 @@ export default {
   // on it (6 at most, one blow each, each thrown aside), and stands quivering in the ground where it ends
   'SKL-026': {
     e: { tgt: 'line', range: 12, width: 1.4, cap: 6, los: true, anim: 'throw', pv: 70, dur: .6, el: 'celestial', tags: ['physical', 'line', 'pierce', 'spear'],
-      hits: [{ at: .3, beu: 2.8 }], cc: [{ k: 'push', amt: 1.2, side: true, elite: .5, boss: 0 }], cost: 46,
+      hits: [{ at: .3, beu: 3.22 }], cc: [{ k: 'push', amt: 1.2, side: true, elite: .5, boss: 0 }], cost: 38,
       desc: L('חנית משפט מוזהבת מוטלת בקו ישר של 12 מטרים: היא עוברת דרך כל האויבים שבדרך (עד 6), פוגעת בכל אחד פעם אחת ומעיפה אותו הצידה, ונשארת נעוצה באדמה בסוף הקו.', 'You hurl a golden spear of judgment in a straight line 12 m long: it goes through every foe on the way (6 at most), strikes each once and throws it aside, and stays standing in the ground where the line ends.', 'Arrojas una lanza dorada del juicio en línea recta de 12 m: atraviesa a todos los enemigos en el camino (6 como máximo), golpea a cada uno una vez y lo aparta, y queda clavada en el suelo al final de la línea.') },
     run(c) {
       const g = c.g, p = c.p, o = c.origin;
@@ -259,7 +259,7 @@ export default {
   // damage from everything for 8 s, and the brand smoulders on it the whole time (a burn, made worse by the brand itself)
   'SKL-028': {
     e: { tgt: 'mark', range: 10, cap: 1, los: true, anim: 'prophecy', pv: 70, dur: .6, el: 'fire', tags: ['debuff', 'mark', 'single', 'burn'],
-      hits: [{ at: .36, beu: 1.2 }], cc: [{ k: 'mark', dur: 8 }], dot: { kind: 'burn', n: 8, every: 1, beu: .3, rule: 'refresh' }, cost: 44, cd: 14,
+      hits: [{ at: .36, beu: 1.38 }], cc: [{ k: 'mark', dur: 8 }], dot: { kind: 'burn', n: 8, every: 1, beu: .35, rule: 'refresh' }, cost: 32, cd: 14,
       desc: L('אות של ארס נצרב באויב אחד (עד 10 מטרים): במשך 8 שניות הוא מקבל 25% יותר נזק מכל מקור, והאות בוער עליו כל הזמן (צריבה שהאות עצמו מחריף).', 'A brand of Ares is burnt into one foe (up to 10 m): for 8 s it takes 25% more damage from everything, and the brand smoulders on it the whole time (a burn the brand itself makes worse).', 'Una marca de Ares se graba a fuego en un enemigo (hasta 10 m): durante 8 s recibe un 25 % más de daño de todo, y la marca arde sobre él todo el tiempo (una quemadura que la propia marca empeora).') },
     run(c) {
       const g = c.g, p = c.p;
@@ -295,7 +295,7 @@ export default {
   // round her, throwing the foes inside into the air; the crown stands 2.5 s, a fence that slows those still within it
   'SKL-027': {
     e: { tgt: 'around', radius: 4.4, cap: 10, los: true, tele: true, anim: 'smash', pv: 71, dur: .95, el: 'earth', tags: ['physical', 'aoe', 'launch', 'zone'],
-      hits: [{ at: .55, beu: 3.2, heavy: true }], cc: [{ k: 'launch', elite: .5, boss: 0 }], cost: 64,
+      hits: [{ at: .55, beu: 3.2, heavy: true }], cc: [{ k: 'launch', elite: .5, boss: 0 }], cost: 48,
       desc: L('מכה באדמה והאדמה עונה בכתר: טבעת קוצי שיש פורצת סביבך ומעיפה באוויר את האויבים שבתוכה (עד 10). הכתר עומד 2.5 שניות כגדר שמאטה את מי שעוד בתוכה.', 'You strike the ground and it answers with a crown: a ring of marble spikes bursts up round you and throws the foes inside it into the air (10 at most). The crown stands 2.5 s, a fence that slows whoever is still within it.', 'Golpeas el suelo y este responde con una corona: un anillo de púas de mármol brota a tu alrededor y lanza al aire a los enemigos de dentro (10 como máximo). La corona se mantiene 2,5 s, una cerca que ralentiza a quien siga dentro.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -380,7 +380,7 @@ export default {
   // 11 m, striking each foe the moment it reaches it (8 at most); it stays open 2 s and burns whoever stands in it
   'SKL-032': {
     e: { tgt: 'line', range: 11, width: 1.8, cap: 8, los: true, anim: 'smash', pv: 72, dur: .95, el: 'fire', tags: ['physical', 'line', 'heavy', 'burn'],
-      hits: [{ at: .45, beu: 3.2, heavy: true }], cc: [{ k: 'stagger', dur: .5, elite: .5, boss: 0 }], dot: { kind: 'burn', n: 3, every: 1, beu: .3, rule: 'refresh' }, cost: 62,
+      hits: [{ at: .45, beu: 3.58, heavy: true }], cc: [{ k: 'stagger', dur: .5, elite: .5, boss: 0 }], dot: { kind: 'burn', n: 3, every: 1, beu: .34, rule: 'refresh' }, cost: 50,
       desc: L('מכה אחת שמבקעת את העולם: בקע של מאגמה רץ מהנשק לאורך האדמה 11 מטרים ופוגע בכל אויב ברגע שהוא מגיע אליו (עד 8). הבקע נשאר פתוח 2 שניות ושורף את מי שעומד בו.', 'One blow that splits the world: a molten rift runs from your weapon along the ground for 11 m and strikes each foe the moment it reaches it (8 at most). It stays open 2 s and burns whoever stands in it.', 'Un golpe que parte el mundo: una grieta de magma corre desde tu arma por el suelo 11 m y golpea a cada enemigo en el instante en que lo alcanza (8 como máximo). Queda abierta 2 s y quema a quien esté en ella.') },
     run(c) {
       const g = c.g, p = c.p, core = c.core, o = c.origin, f = o.f, sx = Math.sin(f), sz = Math.cos(f), LEN = 11, T0 = .45, RUN = .32, hit = new Set(), burnt = new Set();
@@ -418,7 +418,7 @@ export default {
   // brings it down on the foe before her, a judgment that falls hardest on the mighty: 60% more on a boss or an elite
   'SKL-034': {
     e: { tgt: 'melee', range: 3.6, arc: 1.3, cap: 1, los: true, anim: 'smash', pv: 73, dur: 1.1, el: 'earth', tags: ['physical', 'single', 'heavy', 'boss'],
-      hits: [{ at: .7, beu: 3.6, heavy: true }], cc: [{ k: 'stagger', dur: .6, elite: .5, boss: 0 }], cost: 58,
+      hits: [{ at: .7, beu: 4.21, heavy: true }], cc: [{ k: 'stagger', dur: .6, elite: .5, boss: 0 }], cost: 36,
       desc: L('פטיש אלים נוצר בידיים, מונף מעל הראש בקשת אחת גדולה ומונחת על האויב שלפנים: גזר דין שנופל הכי חזק על החזקים, 60% יותר נזק לבוס או לאויב עילית.', 'A god-forged hammer forms in your hands, is swung over your head in one great arc and brought down on the foe before you: a sentence that falls hardest on the mighty, 60% more damage to a boss or an elite.', 'Un martillo forjado por los dioses se forma en tus manos, describe un gran arco sobre tu cabeza y cae sobre el enemigo ante ti: una sentencia que cae con más fuerza sobre los poderosos, un 60 % más de daño a un jefe o un élite.') },
     run(c) {
       const g = c.g, p = c.p, f0 = p.facing;
@@ -456,7 +456,7 @@ export default {
   // back. She stands rooted while it burns
   'SKL-035': {
     e: { tgt: 'line', range: 9, width: 1.3, cap: 5, los: true, anim: 'charge', pv: 70, dur: 1.0, el: 'celestial', tags: ['physical', 'line', 'combo', 'spear'],
-      hits: [{ at: .3, beu: .7, n: 3, every: .13 }, { at: .72, beu: 1.6, heavy: true }], cost: 54,
+      hits: [{ at: .3, beu: .81, n: 3, every: .13 }, { at: .72, beu: 1.84, heavy: true }], cost: 44,
       desc: L('דקירה ועמידה: רומח של אור השחר באורך 9 מטרים יוצא מהנשק ונשאר, ורוד ליד היד ולבן בקצה. הוא פוגע ארבע פעמים בכל אויב שעליו (עד 5) כשהשמש עולה לאורכו, והמכה האחרונה הודפת אותם. בזמן הזה הדמות לא זזה.', 'You thrust and hold: a lance of dawn light 9 m long springs from your weapon and stays, rose at your hand and white at its point. It strikes every foe on it four times (5 at most) as the sun rises along it, and the last blow drives them back. Meanwhile you stand rooted.', 'Atacas y sostienes: una lanza de luz del alba de 9 m brota de tu arma y se queda, rosa junto a la mano y blanca en la punta. Golpea cuatro veces a cada enemigo sobre ella (5 como máximo) mientras el sol sube por ella, y el último golpe los hace retroceder. Mientras tanto no te mueves.') },
     run(c) {
       const g = c.g, p = c.p, f = c.origin.f;
@@ -488,7 +488,7 @@ export default {
   // while it stands), then breaks it into an attack: the shields burst forward in a fan, striking every foe ahead and driving it back
   'SKL-038': {
     e: { tgt: 'cone', range: 5, arc: 1.7, cap: 6, los: true, anim: 'aegis', pv: 71, dur: 1.45, el: 'earth', tags: ['physical', 'cleave', 'defense', 'heavy'],
-      hits: [{ at: 1.15, beu: 3.4, heavy: true }], cc: [{ k: 'push', amt: 2.4, elite: .5, boss: 0 }], cost: 60,
+      hits: [{ at: 1.15, beu: 3.91, heavy: true }], cc: [{ k: 'push', amt: 2.4, elite: .5, boss: 0 }], cost: 48,
       desc: L('חומת מגני ברזל שחורים ננעצת לפנים (מכות מלפנים מאבדות חצי מהנזק כל עוד היא עומדת), ואז נשברת להתקפה: המגנים מתפרצים קדימה במניפה, פוגעים בכל אויב שלפנים (עד 6) ודוחפים אותו אחורה.', 'You plant a wall of black iron shields before you (blows from the front lose half their damage while it stands), then break it into an attack: the shields burst forward in a fan, strike every foe ahead (6 at most) and drive it back.', 'Plantas un muro de escudos de hierro negro ante ti (los golpes de frente pierden la mitad de su daño mientras se mantiene) y luego lo rompes en un ataque: los escudos salen disparados en abanico, golpean a todo enemigo de enfrente (6 como máximo) y lo hacen retroceder.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -529,7 +529,7 @@ export default {
   // ---- Godblood Armor (BUFF, 230): the ichor of the gods rises round her in three golden streams and floods her armour; for 12 s
   // it glows from within: 20% less damage taken and 10% more power
   'SKL-033': {
-    e: { tgt: 'self', anim: 'cast', pv: 71, dur: .75, el: 'fire', tags: ['buff', 'defense', 'offense'], buff: { guard: .2, power: .1, dur: 12, group: 'godblood', rank: 2 }, cost: 66, cd: 36,
+    e: { tgt: 'self', anim: 'cast', pv: 71, dur: .75, el: 'fire', tags: ['buff', 'defense', 'offense'], buff: { guard: .2, power: .1, dur: 12, group: 'godblood', rank: 2 }, cost: 48, cd: 36,
       desc: L('דם האלים עולה סביבך בשלושה זרמי זהב ומציף את השריון: 12 שניות של שריון זוהר, 20% פחות נזק שמתקבל ו-10% יותר עוצמה.', 'The ichor of the gods rises round you in three golden streams and floods your armour: 12 s of glowing armour, 20% less damage taken and 10% more power.', 'El icor de los dioses asciende a tu alrededor en tres corrientes doradas e inunda tu armadura: 12 s de armadura resplandeciente, un 20 % menos de daño recibido y un 10 % más de poder.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -556,7 +556,7 @@ export default {
   // ---- Bloodless Victory (BUFF, 238): a victor's laurel crowns her for 15 s; every foe that falls near her (12 m) while she wears
   // it heals her 8% of her health and her allies near her (8 m) 4%; the laurel blooms each time
   'SKL-036': {
-    e: { tgt: 'self', anim: 'heal', pv: 70, dur: .6, el: 'nature', tags: ['buff', 'heal', 'party'], buff: { dur: 15, group: 'victory', rank: 1 }, cost: 58, cd: 40,
+    e: { tgt: 'self', anim: 'heal', pv: 70, dur: .6, el: 'nature', tags: ['buff', 'heal', 'party'], buff: { dur: 15, group: 'victory', rank: 1 }, cost: 42, cd: 40,
       desc: L('זר ניצחון על הראש ל-15 שניות: כל אויב שנופל בקרבתך (12 מטרים) בזמן הזה מרפא אותך ב-8% מהבריאות, ואת בני החבורה הקרובים (8 מטרים) ב-4%. הזר פורח בכל פעם מחדש.', 'A victor\'s laurel crowns you for 15 s: every foe that falls near you (12 m) meanwhile heals you 8% of your health and the allies near you (8 m) 4%. The laurel blooms each time.', 'Un laurel de vencedor te corona durante 15 s: cada enemigo que cae cerca de ti (12 m) mientras tanto te cura un 8 % de tu salud y a los aliados cercanos (8 m) un 4 %. El laurel florece cada vez.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -588,7 +588,7 @@ export default {
   // one they burst, each striking its foe and those beside it, and as the last goes the whole figure flares once more
   'SKL-037': {
     e: { tgt: 'around', radius: 9, cap: 6, los: true, anim: 'prophecy', pv: 71, dur: 1.4, el: 'fire', tags: ['aoe', 'mark', 'signature'],
-      hits: [{ at: .7, beu: 1.6 }, { at: 1.3, beu: .6 }], cost: 70,
+      hits: [{ at: .7, beu: 2.03 }, { at: 1.3, beu: .76 }], cost: 52,
       desc: L('כוכבי מלחמה ארגמניים נדלקים מעל עד 6 אויבים סביבך (9 מטרים) ומתחברים למזל: אחד אחרי השני הם מתפוצצים, כל אחד פוגע באויב שלו ובמי שלידו, וכשהאחרון מתפוצץ כל הצורה מבזיקה שוב ופוגעת בכולם.', 'Crimson war stars kindle over up to 6 foes round you (9 m) and link into a constellation: one by one they burst, each striking its foe and those beside it, and as the last one goes the whole figure flares once more and strikes them all.', 'Estrellas de guerra carmesí se encienden sobre hasta 6 enemigos a tu alrededor (9 m) y se unen en una constelación: una a una estallan, cada una golpea a su enemigo y a los de al lado, y al estallar la última toda la figura destella otra vez y los golpea a todos.') },
     run(c) {
       const g = c.g, p = c.p, core = c.core, o = c.origin;

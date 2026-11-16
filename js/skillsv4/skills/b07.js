@@ -358,7 +358,7 @@ export default {
   // inside (6 at most) is struck and held a moment, and every ally standing inside is mended a little (both callings use it)
   'SKL-122': {
     e: { tgt: 'around', radius: 3.2, cap: 6, los: true, anim: 'summon', pv: 69, dur: .85, el: 'void', tags: ['magic', 'aoe', 'heal', 'party'],
-      hits: [{ at: .55, beu: 1.7, heavy: true }], cc: [{ k: 'root', dur: .5, elite: .5, boss: 0 }], cost: 30,
+      hits: [{ at: .55, beu: 1.36, heavy: true }], cc: [{ k: 'root', dur: .5, elite: .5, boss: 0 }], cost: 30,
       desc: L('מעגל רונות נחרט סביבך ומתפרץ: כל אויב בתוכו (עד 6) נפגע ונעצר לרגע, וכל חבר בחבורה שעומד בתוכו מתרפא ב-5% מהבריאות.', 'A circle of runes is carved round you and flares: every foe inside (6 at most) is struck and held a moment, and every party member standing inside heals 5% of health.', 'Un círculo de runas se graba a tu alrededor y estalla: cada enemigo dentro (6 como máximo) recibe un golpe y queda sujeto un instante, y cada miembro del grupo que esté dentro se cura un 5 % de la salud.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -447,10 +447,10 @@ export default {
   },
 
   // ---- Spell Focus (BUFF): a violet ring closes in on her and an arcane prism forms before her chest, spins, and sinks into her:
-  // her spells' power +15% for 10 s
+  // her spells' power +15% for 10 s, their healing too (coordinator 16.11: buff.heal, read by prims.js partyHeal)
   'SKL-125': {
-    e: { tgt: 'self', anim: 'fate', pv: 72, dur: .55, el: 'void', tags: ['buff', 'magic', 'power'], buff: { power: .15, dur: 10, group: 'focus', rank: 1 }, cost: 18, cd: 20,
-      desc: L('ריכוז עמוק: פריזמה של קסם נבלעת בחזה, ועוצמת הכישופים עולה ב-15% למשך 10 שניות.', 'Deep focus: an arcane prism sinks into your chest, and your spells\' power rises by 15% for 10 s.', 'Concentración profunda: un prisma arcano se hunde en tu pecho y el poder de tus hechizos sube un 15 % durante 10 s.') },
+    e: { tgt: 'self', anim: 'fate', pv: 72, dur: .55, el: 'void', tags: ['buff', 'magic', 'power'], buff: { power: .15, heal: .15, dur: 10, group: 'focus', rank: 1 }, cost: 18, cd: 20,
+      desc: L('ריכוז עמוק: פריזמה של קסם נבלעת בחזה, ועוצמת הכישופים והריפוי עולה ב-15% למשך 10 שניות.', 'Deep focus: an arcane prism sinks into your chest, and your spells\' power and healing rise by 15% for 10 s.', 'Concentración profunda: un prisma arcano se hunde en tu pecho y el poder y la curación de tus hechizos suben un 15 % durante 10 s.') },
     run(c) {
       const p = c.p;
       play('sv4_125_hum', .8);
@@ -668,7 +668,7 @@ export default {
   // for 3 s and every foe on it (8 at most) is burnt six times
   'SKL-132': {
     e: { tgt: 'point', range: 9, radius: 3.4, cap: 8, los: true, tele: true, anim: 'quake', pv: 78, dur: .7, el: 'fire', tags: ['magic', 'fire', 'aoe', 'zone'],
-      hits: [{ at: .5, beu: .4, n: 6, every: .5 }], cost: 34,
+      hits: [{ at: .5, beu: .32, n: 6, every: .5 }], cost: 34,
       desc: L('שטיח של אש נפרש על השטח שנבחר: לשונות אש מתרוממות ממנו 3 שניות, וכל אויב עליו (עד 8) נשרף שש פעמים.', 'A carpet of fire spreads over the ground you choose: flame tongues lick up from it for 3 s, and every foe on it (8 at most) is burnt six times.', 'Una alfombra de fuego se extiende sobre el terreno que eliges: lenguas de llama brotan de ella durante 3 s y cada enemigo encima (8 como máximo) arde seis veces.') },
     run(c) {
       const g = c.g;
@@ -745,7 +745,7 @@ export default {
   // each a blow on every foe near (8 at most); the third, white-hot, throws them back
   'SKL-134': {
     e: { tgt: 'around', radius: 4, cap: 8, los: true, anim: 'slam', pv: 80, dur: .95, el: 'fire', tags: ['magic', 'fire', 'aoe'],
-      hits: [{ at: .28, beu: .7, n: 3, every: .24 }], cc: [{ k: 'push', amt: 2.2, every: 3, elite: .5, boss: 0 }], cost: 38,
+      hits: [{ at: .28, beu: .56, n: 3, every: .24 }], cc: [{ k: 'push', amt: 2.2, every: 3, elite: .5, boss: 0 }], cost: 38,
       desc: L('הכבשן נושם שלוש פעמים: שלושה גלי חום מתרחבים סביבך פוגעים בכל אויב קרוב (עד 8), והגל השלישי, הלוהט מכולם, הודף אותם.', 'The furnace breathes three times: three widening heat waves round you strike every foe near (8 at most), and the third, the hottest, throws them back.', 'El horno respira tres veces: tres olas de calor cada vez más amplias golpean a cada enemigo cercano (8 como máximo), y la tercera, la más ardiente, los repele.') },
     run(c) {
       const g = c.g, p = c.p;

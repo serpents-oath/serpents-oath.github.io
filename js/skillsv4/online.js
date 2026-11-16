@@ -13,8 +13,9 @@
 //              not authored yet locked as "soon"
 //   trainer    the hall's trainer sells the authored v4 skills of its job (kit.js priceV4), and no old one; a priest no job skill
 //   prims      the debt (damage redirect) messages and hook (prims.js); shields and party heals ride allies.js
-//   net        a v4 cast goes out as any skill does (realtime.js queueSkill: its SKL id); a page with v4 draws its light from the
-//              record (remotefx.js), a page without it has no such record and shows the pose only
+//   net        a v4 cast goes out as any skill does (realtime.js queueSkill), its id as the cell number n; a page with v4 replays
+//              the skill's own look on a visual-only cast (net.js, within its draw budget; far or over it: remotefx.js's generic
+//              look), a page without it draws nothing for it and shows the pose only
 import { t } from '../i18n.js';
 import { SKILLS, ITEMS, iconFor } from '../weapons.js';
 import { Shops } from '../shops.js';
@@ -29,6 +30,7 @@ import { convertKit, mergeKits, priceV4, learnProblemV4, standingV4, refundable,
 import { AUTHORED, isAuthoredV4 } from './skills/index.js';
 import { installRegistry } from './registry.js';
 import { installDebt } from './prims.js';
+import { installNetV4 } from './net.js';
 import { loadSheet, installIconCss } from './icons.js';
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
@@ -64,6 +66,7 @@ export async function installSkillsV4(g, { ui } = {}) {
   const R = installRegistry(g);
   let rt = null; try { rt = (await import('../online/realtime.js')).rt; } catch { rt = null; }
   installDebt(g, { rtOf: () => rt });
+  installNetV4(g); // (other players' v4 casts in their own look: net.js)
   const J = g.jobs;
   const S = () => g.onlineStats;
   const toast = (x, ms = 3600) => ui?.toast?.(typeof x === 'string' ? x : t(x), ms);

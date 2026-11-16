@@ -77,6 +77,7 @@ export function thrust(c, P, yaw, o = {}) {
 export const EVADE = { until: -1, p: 0, g: null };
 const EV_TEXT = L('התחמקות', 'Evade', 'Esquiva');
 export function evadeOn(g, p, time) {
+  if (g.sv4Remote) return; // (another player's cast replayed here: net.js)
   EVADE.g = g; EVADE.p = p; EVADE.until = (g.time || 0) + time;
   const J = g.jobs; if (!J || J._b05Ev === J.evade) return;
   const ev0 = J.evade;
@@ -93,6 +94,7 @@ export function evadeOn(g, p, time) {
 // Soul Nick's 'weaken' (core.cc stores e._skWeak; nothing in v4 read it): her side, a blow from a weakened foe (the nearest
 // living foe within 3.5 m of where the blow came from) is softened by its share before anything else (wrapped once per Player)
 export function weakenOn(g) {
+  if (g.sv4Remote) return; // (another player's cast replayed here: net.js)
   const p = g.player; if (!p || p._b05Weak === p.damage) return;
   const d0 = p.damage;
   p.damage = function (amount, from, o = {}) {
@@ -232,6 +234,7 @@ export function foeAhead(c, R, prefer) {
 export const B03_STATE = { reachUntil: 0, reachAdd: 0, W: null, base: 0, oathUntil: 0, oathAdd: 0, inst: null };
 const ST = B03_STATE;
 export function installB03State(g) {
+  if (g.sv4Remote) return; // (another player's cast replayed here: net.js)
   if (ST.inst === g) return; ST.inst = g;
   g.updaters?.push({ fn: () => {
     const H = g.hero, W = H?.W, on = now(g) < ST.reachUntil && W?.ranged;
