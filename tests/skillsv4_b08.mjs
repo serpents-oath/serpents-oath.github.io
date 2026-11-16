@@ -11,7 +11,8 @@
 //            (x1.35 inside), Codex Unbound's four blows, Genesis Ray's four pulses down its line, Starfire Crown's power and crit,
 //            Olympus Fracture's two blows on both foes, Celestial Engine's seven rays on the nearest foe, Creation Ward's guard
 //            and shell, Mythic Resonance's chain, Primordial Storm's six blows and slow, the new sun's four blows and stun
-//   cut      a cast cut by another skill leaves none of its pose's pieces behind (only what already left her)
+//   cut      a cast cut by another skill leaves none of its pose's pieces behind (only what already left her; a placed area
+//            once its first blow has landed goes on by the core's rule, so Celestial Engine and Primordial Storm are cut before it)
 //   draws    the GL draw calls the skill's pieces add mid-cast (kit pieces shown vs hidden, the same frame phase)
 //   node tests/skillsv4_b08.mjs [locks|shop|cast|cut|draws ...] [SKL-1NN ...: cast / draws only these]
 //   Env: PORT (default 9878), PW_CORE, CHROMIUM
@@ -169,7 +170,7 @@ try {
   // ------------------------------------------------------------------------------------------------ cut
   if (want('cut')) {
     const cut = [];
-    for (const [id, at] of [['SKL-151', .8], ['SKL-159', 1.2], ['SKL-145', .3], ['SKL-153', .3], ['SKL-155', 1], ['SKL-157', .9], ['SKL-158', .3]]) {
+    for (const [id, at] of [['SKL-151', .8], ['SKL-159', 1.2], ['SKL-145', .3], ['SKL-153', .3], ['SKL-155', .5], ['SKL-157', .45], ['SKL-158', .3]]) {
       const r = await page.evaluate(async ([id, at]) => {
         const g = __g, B = window.__B; B.ready(); B.foes([[0, 6]]);
         g.castSkillId(id); const c = g.skillCore.casts.find((x) => x.id === id && !x.done), t0 = g.time;

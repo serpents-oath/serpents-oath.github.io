@@ -29,8 +29,8 @@
 import { runStd } from '../../skillstd.js';
 import { pull, shield } from '../prims.js';
 import { bill } from '../vfx.js';
-import { play, alive, at, chest, gy, now, pv, fade, fl, tr, fly, overFoe } from './b03.js';
-import { radial, near, thread, band, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR } from './b04.js';
+import { play, alive, at, chest, gy, now, pv as pv0, fade, fl, tr, fly, overFoe } from './b03.js';
+import { radial, near, thread as thread0, band as band0, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR } from './b04.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -94,8 +94,10 @@ const BOOK = (() => { const W = 27, H = 15, rows = [];
   return rows; })();
 // the orrery (flat): three gold orbits, a white sun at its heart, ticks on its rim
 const ORRERY = radial(12, (d, a) => (d <= 1.9 ? 'W' : Math.abs(d - 4.3) < .5 || Math.abs(d - 7.6) < .5 || Math.abs(d - 10.9) < .5 ? 'G' : d > 11.4 && d <= 12.4 && near(a, 8, .06) ? 'Y' : null));
-const PLANET = radial(2, (d) => (d <= 1.1 ? 'C' : d <= 2.3 ? 'B' : null));
-const PLANET_PAL = [{ C: '#ffffff', B: '#ffd24a' }, { C: '#e8f6ff', B: '#6ab0ff' }, { C: '#fff0f4', B: '#e88aa8' }];
+// its turning arm (flat): three planets on the three orbits, one model (they turn together, like an orrery's arm)
+const ORB_R = [4.3, 7.6, 10.9], ORB_A = [0, 2.1, 4.2], ORB_S = [1.5, 1.3, 1.1];
+const ARM = radial(12, (d, a, x, y) => { for (let j = 0; j < 3; j++) { const q = Math.hypot(x - ORB_R[j] * Math.cos(ORB_A[j]), y + ORB_R[j] * Math.sin(ORB_A[j])); if (q <= ORB_S[j]) return q <= ORB_S[j] * .5 ? 'C' : 'B'; } return null; });
+const ARM_PAL = { C: '#ffffff', B: '#ffd24a' };
 // a star flame (Starfire Crown): pale blue round a gold heart, a white star at its tip
 const FLAME = ['..S..', '.SWS.', '..W..', '.WBW.', '.WBW.', 'WBYBW', 'WBYBW', '.BYB.', '..B..'];
 const FLAME_PAL = { S: '#ffffff', W: '#fff6d8', B: '#9ac8ff', Y: '#ffd86a' };
@@ -117,6 +119,14 @@ const GSTAR = { W: '#fff4c0', B: '#ffd24a' };
 
 // ------------------------------------------------------------------------------------------------ small local helpers
 const staff = (p) => at(p, p.facing, .55, 1.55); // the tip of her staff, raised
+// b03's pooled model drawn in ONE pass: a transparent double-sided material is drawn twice by three.js (its back faces, then its
+// front), and a voxel model is a closed box shell, so one pass shows the same (measured: two draws a piece, one with it); its
+// group given an order of its own so the batch's pieces sort as one block. CANDIDATE FOR THE KIT: voxel()'s forceSinglePass.
+const one = (m) => { if (m) { m.renderOrder = 7; for (const mt of m.userData.mats || []) mt.forceSinglePass = true; } return m; };
+const pv = (key, rows, pal, o) => one(pv0(key, rows, pal, o));
+// b04's thread and band, drawn the same way
+const thread = (...a) => { const e = thread0(...a); one(e?.obj); return e; };
+const band = (...a) => { const e = band0(...a); one(e?.obj); return e; };
 // a model held where pos() says, facing the camera, scaled by size(t) and faded by op(t) (k: its life's share)
 function held(c, obj, life, pos, o = {}) {
   const kit = o.raw ? c.kit.raw : c.kit;
@@ -237,13 +247,12 @@ export default {
           const rune = pv('rgr', RUNE, ARC, { px: .13 });
           held(c, rune, .62, (t) => ({ x: pt.x, y: Y + 6 - Math.min(1, t / .55) ** 2 * 5.4, z: pt.z }), { size: (t) => 1.2 + t * .6 });
           c.at(.55, null, () => { const fs = c.core.targets({ kind: 'circle', x: pt.x, z: pt.z, r: R, cap: c.e.cap }); pull(c, fs, pt, { amt: R });
-            for (const f of fs) thread(c, 'rgt', BEAMV, .05, () => (alive(f) ? chest(f) : null), { x: pt.x, y: Y + .6, z: pt.z }, .3);
+            for (const f of fs) fl(c, chest(f), { color: '#b08aff', r: 1, life: .2 });
             c.kit.shock(pt, { color: '#7af0ff', r0: R + .5, r1: .3, life: .35 }); play('sv4_147_drag'); });
           void life;
         },
         impact(c, h, ctr, foes) {
           fl(c, { x: ctr.x, y: gy(c, ctr.x, ctr.z, p.pos.y) + .6, z: ctr.z }, { color: '#d8c8ff', r: 2.2, life: .2 });
-          c.kit.groundMark(ctr, { kind: 'sigil', r: 1.6, color: '#9a6aff', life: 1.2 });
           g.shake?.(.2); play('sv4_147_slam');
         },
       });
@@ -359,13 +368,13 @@ export default {
       held(c, book, 2.55, (t) => ({ x: p.pos.x, y: p.pos.y + 2.6 + Math.min(1, t / .5) * 1.1 + Math.sin(t * 3) * .06, z: p.pos.z }),
         { size: (t) => Math.min(1, .2 + t / .5 * .8), op: (t, k) => Math.min(1, t / .2) * (k > .9 ? (1 - k) / .1 : 1) });
       c.kit.add(null, .5, (e) => { book.scale.x *= Math.min(1, .08 + e.t / .5); }); // (it opens: its width from shut to full)
-      c.at(.55, null, () => { c.kit.runes(head(p, 3.4), { n: 6, r: 1.3, color: '#7af0ff', life: 1.6, rise: 1.2, spin: 1.6, y: 0, size: .5 }); play('sv4_151_pages'); });
+      c.at(.55, null, () => play('sv4_151_pages'));
       runStd(c, {
         telegraph(c, pt, life) {
           c.kit.telegraph(pt, { r: R, life: life + 1.1, color: '#9a6aff' });
           for (let i = 0; i < 3; i++) { const a = c.origin.f + i * TAU / 3, s = { x: pt.x + Math.sin(a) * R * .5, z: pt.z + Math.cos(a) * R * .5 }; s.y = gy(c, s.x, s.z, p.pos.y); spots.push(s);
-            c.at(.75 + i * .12, null, () => { const w = pv('cwh', WHEEL, ARC, { flat: true, px: .15, opacity: .85 }); held(c, w, 1.6 - i * .12, () => ({ x: s.x, y: s.y + .1, z: s.z }), { flat: true, spin: 1.5 + i, size: (t) => Math.min(1, t / .25), op: (t, k) => .85 * (k > .85 ? (1 - k) / .15 : 1) });
-              thread(c, 'cth', BEAMC, .05, head(p, 3.6), { x: s.x, y: s.y + .2, z: s.z }, .3); play('sv4_151_write', .6); }); }
+            c.at(.75 + i * .12, null, () => { const w = pv('cwh', WHEEL, ARC, { flat: true, px: .15, opacity: .85 }); held(c, w, 1.44 - i * .12, () => ({ x: s.x, y: s.y + .1, z: s.z }), { flat: true, spin: 1.5 + i, size: (t) => Math.min(1, t / .25), op: (t, k) => .85 * (k > .85 ? (1 - k) / .15 : 1) });
+              fl(c, { x: s.x, y: s.y + .4, z: s.z }, { color: '#7af0ff', r: 1.4, life: .18 }); play('sv4_151_write', .6); }); }
         },
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) { const s = spots[i % 3]; if (s) { fl(c, { x: s.x, y: s.y + .8, z: s.z }, { color: '#d8c8ff', r: 2, life: .2 }); c.kit.shock(s, { color: '#7af0ff', r0: .4, r1: 2.4, life: .3 }); }
@@ -480,13 +489,15 @@ export default {
         c.kit.shock({ x: C.x, y: C.y - 1.3, z: C.z }, { color: '#ffd24a', r0: .3, r1: 2, life: .35 });
         const orr = pv('orr', ORRERY, GEN, { flat: true, px: .14, opacity: .95 });
         held(c, orr, life, () => C, { flat: true, spin: -.6, size: (t) => Math.min(1, t / .3), op: (t, k) => .95 * (k > .93 ? (1 - k) / .07 : 1) });
-        for (let j = 0; j < 3; j++) { const m = pv('pl' + j, PLANET, PLANET_PAL[j], { px: .09 }), r = [4.3, 7.6, 10.9][j] * .14, w = [2.4, 1.6, 1.1][j];
-          pl[j] = { x: 0, y: 0, z: 0 };
-          held(c, m, life, (t) => { const a = t * w + j * 2.1; pl[j].x = C.x + Math.sin(a) * r; pl[j].y = C.y + .12; pl[j].z = C.z + Math.cos(a) * r; return pl[j]; }, { size: (t) => Math.min(1, t / .3) }); }
+        const arm = pv('oarm', ARM, ARM_PAL, { flat: true, px: .14 }), W = 1.4; let sy = 0;
+        for (let j = 0; j < 3; j++) pl[j] = { x: 0, y: 0, z: 0 };
+        held(c, arm, life, () => ({ x: C.x, y: C.y + .1, z: C.z }), { flat: true, spin: W, size: (t) => Math.min(1, t / .3) });
+        c.kit.add(null, life, (e) => { sy = Math.min(1, e.t / .3); const s = arm.rotation.y, cs = Math.cos(s), sn = Math.sin(s); // (where each planet is now, for its ray)
+          for (let j = 0; j < 3; j++) { const r = ORB_R[j] * .14 * sy, x = r * Math.cos(ORB_A[j]), z = -r * Math.sin(ORB_A[j]); pl[j].x = C.x + x * cs + z * sn; pl[j].y = C.y + .2; pl[j].z = C.z - x * sn + z * cs; } });
       });
       runStd(c, { impact(c, hh, ctr, foes, i) {
         const f = foes[0], s = pl[i % 3]; if (!f || !s || !C) return;
-        const P = { x: s.x, y: s.y, z: s.z }; thread(c, 'cer', BEAMW, .05, P, chest(f), .16); fl(c, chest(f), { color: '#fff4c0', r: .8, life: .12 }); fl(c, P, { color: '#ffffff', r: .5, life: .1 });
+        const P = { x: s.x, y: s.y, z: s.z }; thread(c, 'cer', BEAMW, .05, P, chest(f), .16);
         play('sv4_155_ray', .5 + (i % 3) * .1);
       } });
     },
@@ -496,17 +507,16 @@ export default {
     },
   },
 
-  // ---- Creation Ward (BUFF, 230): a sphere of the first stars closes round her and a ring of runes seals it: a shell absorbs
+  // ---- Creation Ward (BUFF, 230): a sphere of the first stars closes round her and a gold seal is set beneath her: a shell absorbs
   // damage worth 12% of her health and she takes 20% less damage for 10 s
   'SKL-156': {
     e: { tgt: 'self', anim: 'aegis', dur: .7, el: 'light', tags: ['buff', 'guard', 'shield'], buff: { guard: .2, dur: 10, group: 'mag_creation_ward', rank: 1 }, cost: 46, cd: 36,
-      desc: L('כדור של הכוכבים הראשונים נסגר סביבך וטבעת רונות חותמת אותו: מגן בולע נזק של 12% מהבריאות שלך, והנזק שאתה מקבל קטן ב-20% למשך 10 שניות.', 'A sphere of the first stars closes round you and a ring of runes seals it: a shell absorbs damage worth 12% of your health, and you take 20% less damage for 10 s.', 'Una esfera de las primeras estrellas se cierra a tu alrededor y un anillo de runas la sella: un caparazón absorbe daño por el 12 % de tu salud y recibes un 20 % menos de daño durante 10 s.') },
+      desc: L('כדור של הכוכבים הראשונים נסגר סביבך וחותם זהב נחרט מתחת לרגליים: מגן בולע נזק של 12% מהבריאות שלך, והנזק שאתה מקבל קטן ב-20% למשך 10 שניות.', 'A sphere of the first stars closes round you and a gold seal is set beneath your feet: a shell absorbs damage worth 12% of your health, and you take 20% less damage for 10 s.', 'Una esfera de las primeras estrellas se cierra a tu alrededor y un sello de oro se graba bajo tus pies: un caparazón absorbe daño por el 12 % de tu salud y recibes un 20 % menos de daño durante 10 s.') },
     run(c) {
       const p = c.p, g = c.g;
       play('sv4_156_form', .8);
       const gl = pv('glb', GLOBE, GEN, { px: .19, opacity: .8 });
       held(c, gl, .75, () => ({ x: p.pos.x, y: p.pos.y + 1.05, z: p.pos.z }), { size: (t) => (t < .35 ? 1.8 - t / .35 * .8 : 1 + (t - .35) * .2), op: (t, k) => .8 * Math.min(1, t / .1) * (k > .7 ? (1 - k) / .3 : 1) });
-      c.kit.runes(p.pos, { n: 6, r: 1.2, color: '#ffd24a', life: .8, rise: .4, spin: 1.4, y: .3 });
       runStd(c, { buffAt: .38, buff(c) {
         shield(g, { pct: .12, time: 10 });
         c.kit.groundMark(p.pos, { kind: 'shield', r: 1.8, color: '#ffd24a', life: 1.1, grow: .25 });
