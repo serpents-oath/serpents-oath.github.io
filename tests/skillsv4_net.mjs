@@ -158,7 +158,8 @@ try {
   ok('party: a page out of the party takes nothing (a shell sent to it is refused)', pr.outside.shield === 0, pr.outside);
   // ---- sandbox: every authored v4 skill replayed on B as if A cast it (first the party section's blessings run out on B: a
   // blessing ending on its own during the sandbox is not a replay's doing)
-  await until(B.page, () => !(__g.skillFx?.buffs || []).some((b) => b.until > __g.skillFx.now()) && !__g.hero.temp?.power, null, 40);
+  await B.page.evaluate(async () => { const fx = __g.skillFx, t0 = fx?.now?.() ?? 0; for (const b of fx?.buffs || []) b.until = Math.min(b.until, t0); if (fx) (await import('/js/skillbook.js')).tickBuffs(fx); }); // (her game clock is slow on a loaded machine: they end now)
+  await until(B.page, () => !(__g.skillFx?.buffs || []).length && !__g.hero.temp?.power, null, 60);
   const sb = await B.page.evaluate(async (cid) => {
     const g = __g, H = g.hero, N = g.sv4Net, { AUTHORED } = await import('/js/skillsv4/skills/index.js'), V = await import('/js/skillsv4/vfx.js');
     const a = window.__rt.layer.avatars.get(cid), ids = Object.keys(AUTHORED).filter((id) => AUTHORED[id].run);
