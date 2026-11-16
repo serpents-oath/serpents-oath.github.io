@@ -17,8 +17,8 @@
 //      the weaponsmith's shields are the 200's). Clothes (today's armour, nothing new) follow the same bands.
 //   arrows (the coordinator 16.11): the 200's counted arrows are sold for drachmas, by the arrow (up to the stack of 500), where bows
 //      are: a kind of level 10 / 20 at the archer master's village (Artemis' Grove's outfitter); 40 at a city of 30-50 whose
-//      weaponsmith sells a bow or a crossbow of the 200; above 50 at a weaponsmith that sells one, the kind whose window holds the
-//      town's level, and at the Grove round her level (the outfitter's rule). The server takes the drachmas and raises the count
+//      weaponsmith sells a bow or a crossbow of the 200; above 50 at every weaponsmith (bow on its rack or not), the kind whose
+//      window holds the town's level, and at the Grove round her level (the outfitter's rule). The server takes the drachmas and raises the count
 //      (rpc w200_arrows_buy, migration 20261221100000_weapons200_arrows_shop.sql; the price rules.js arrowPrice); a dev start
 //      with no character pays from the satchel here
 // Cost: nothing per frame. The shop lists are built when a shop opens (as today); the city plan once (again only if the catalog grows).
@@ -207,13 +207,14 @@ export function installSources(g) {
     for (const o of added) { o.can = o.price.every((c) => H.count(c.id) >= c.n); if (g.jobs?.gearReqs) { o.reqs = g.jobs.gearReqs(o.id); o.unfit = g.jobs.fitNote?.(o.id) || null; } }
     markLevelReq(H, added);
     const all = [...out, ...added];
-    // the arrows of the 200 (by the arrow, a stack at most): where the bows of their level are sold
+    // the arrows of the 200 (by the arrow, a stack at most): 30-50 where the bows of their level are sold, above 50 every weaponsmith
     const bows = () => all.some((o) => ['bow', 'crossbow'].includes(BY_BASE.get(parseId(o.id)?.def?.id)?.cat));
     const arrowRows = ROWS.filter((r) => r.cat === 'arrows'), pick = [];
     if (hall && role === 'job_outfitter' && cls === 'archer') {
       for (const r of arrowRows) if (r.lvl <= VILLAGE_MAX || (lv > CITY_MAX && r.lvl > CITY_MAX && r.lvl <= lv + 5 && r.max >= lv - 10)) pick.push(r);
-    } else if (!hall && role === 'weaponsmith' && bows()) {
-      if (CITY_BAND[npc.place]) for (const r of arrowRows) { if (r.lvl > VILLAGE_MAX && r.lvl <= CITY_MAX) pick.push(r); }
+    } else if (!hall && role === 'weaponsmith') {
+      if (CITY_BAND[npc.place] && bows()) for (const r of arrowRows) { if (r.lvl > VILLAGE_MAX && r.lvl <= CITY_MAX) pick.push(r); }
+      // above 50 every weaponsmith, bow on its rack or not (the coordinator 16.11: a high-level archer never runs dry)
       if (lv > CITY_MAX) for (const r of arrowRows) { if (r.lvl > CITY_MAX && r.lvl <= lv && r.max >= lv) pick.push(r); }
     }
     for (const r of pick) { const o = arrowOffer(H, r); if (o && !seen.has(o.key)) { seen.add(o.key); all.push(o); } }
