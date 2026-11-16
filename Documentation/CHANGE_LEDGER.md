@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-16 — hands82 grip: the rogue's raptor claws' plate off the 7 cm edge (branch `weapons200`)
+- **Why:** `tests/hands82.mjs grip` failed on `rog_raptor_claws` (fingers inside the handle). The claws' back plate (`js/online/jobmodels.js` fistBlade 'raptor', a box .14 wide) had its half-width at exactly .0700000 m in the hand's space, the edge of `hands.js`'s "wider than a hand closes" (> 7 cm), so whether the fingers closed round the grip or lay against the plate (and the grip radius: 0.044 / 0.048 / 0.052 on the same code) flipped with the pose's float rounding. Bisect (571d0d1 good) named the merge `bc289ea` (move154), whose two parents both pass and which touches neither hands nor models: where the rounding fell, not a cause.
+- **Change:** the plate .15 wide (half-width 7.5 cm, 5 mm wider each side). No other model, no engine change.
+- **Tests:** `hands82` 6/6, `hands` 147/147, `weapons200_hands` 18/18, `weapons200_wiring` 14/14; `combat93` 3 failures (alternation, dual cross), the same with the old jobmodels.js.
+
 ## 2026-11-16 — rigbatch: a live part is merged again after 90 quiet frames (branch `weapons200`)
 - **Why (coordinator 16.11, from the weapons200 wiring failure):** a part changed more than 6 times in 90 frames (`FLIP_MAX` / `FLIP_WIN`) was left to draw by itself for good; a burst of quick weapon swaps left a hero's hand meshes (skin, nails, lines) unmerged until the rig was rebuilt.
 - **Change** (`js/rigbatch.js`, +11/-1): a live part is still checked each frame, its own state only (`liveCb`, made once per rig: no per-frame allocation; runs only while the live set is not empty); `FLIP_WIN` frames after its last change it leaves the live set and the rig is merged again (one full rebuild, why `'live part quiet'`). A part that keeps changing stays live as before.
