@@ -13,6 +13,8 @@
 //     wsys (Roy 16.11, item 4): each weapon type's multiplier (rules.js WEAPON_MUL, the base's quality) and the wizard's basic
 //     spell x BASIC_SPELL[tier] while she holds one of them (basic-attack parity). Items 1-2: sources.js makes them the game's weapons: rolled (noRoll off, arrows aside), today's weapons retired
 //     from every source, the shops' level bands (places.js); what a player owns is mapped by the server once (replace.js, the SQL)
+//     Roy 16.11 18:27: the archer's 200 bow / crossbow x rules.js ARCHER_BOSS against a boss or an elite (the archer and the rogue
+//     the strongest at bosses; trash as before)
 //   * models: the recipe of its batch (models/index.js RECIPES) or the PLACEHOLDER of its kind (registry.js placeholderBase: an
 //     existing builder; an orb / a book: kit.js orbOff / bookOff), registered like online/jobmodels.js does; so a held one draws
 //     exactly like today's held weapon
@@ -33,6 +35,7 @@ import { installPlay } from './play.js';
 import { installSources } from './sources.js'; // (wsys items 1-2: the 200 replace today's weapons in every source; the sources by level band)
 import { UI_HANDS } from '../ui.js';
 import { catOf } from '../catalog.js';
+import { ItemRuntime } from '../passives.js';
 
 const { BUILD, SHIELD_BUILD } = KIT;
 const WEAPONISH = new Set(['sword1', 'axe1', 'sword2', 'axe2', 'bow', 'greatbow', 'dagger', 'wand', 'staff']);
@@ -88,6 +91,13 @@ export function installWeapons200(g, { ui } = {}) {
   if (hit0 && !hit0.w200) g.hitEnemy = Object.assign(function (e, mul, heavy, from, extra = {}) {
     if (extra?.basicMg && isW(g.hero?.weapon)) mul *= RULES.basicSpellK(g.jobs?.tier || 1);
     return hit0.call(this, e, mul, heavy, from, extra);
+  }, { w200: true });
+  // Roy 16.11 18:27 (rules.js ARCHER_BOSS): the archer's 200 bow / crossbow against a boss or an elite: every blow of hers (basic or
+  // skill) x the factor of her level, through the items' per-target step (passives.js pre: every blow, every line); trash as before
+  const pre0 = ItemRuntime.prototype.pre;
+  if (!pre0.w200) ItemRuntime.prototype.pre = Object.assign(function (e, info) {
+    const P = pre0.call(this, e, info), H = this.g?.hero, cat = H && isW(H.weapon) ? BY_BASE.get(parseId(H.weapon)?.base)?.cat : null;
+    return (cat === 'bow' || cat === 'crossbow') && RULES.isBossFoe(e) ? { ...P, mul: P.mul * RULES.archerBossK(H.level) } : P;
   }, { w200: true });
   g.weapons200 = api;
   return api;

@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-16 — Weapons 200: the archer and the rogue strongest at bosses (branch `wsys`)
+- **Roy (16.11 18:27):** the archer and the rogue the strongest against bosses, weaker at AOE; boss strength from single-target attacks. Basics / weapons only (the v4 skills are skills190's).
+- **Archer:** `rules.js` ARCHER_BOSS (level anchors, linear between): her 200 bow / crossbow's blows (basic and skill) x the factor against a boss or an elite only (`online.js`: the items' per-target `pre`; trash as before). Bow = the rogue's solo boss DPS at 10 30 50 70 110 180 250 280; crossbow ~.95 (its x1.07 a blow and cadence kept).
+- **Wizard:** BASIC_SPELL {1: 1.29, 2: 1.17, 3: 1.51, 4: 1.37, 5: 1.08}: her solo boss DPS <= .90 of the rogue's at those levels. Warrior unchanged, under both there.
+- **Between the anchors** (sim, every level 10-300): the archer within +-5% at 212/291 levels (.81-1.23 elsewhere); the warrior over one of them at 37-47, 191-199, 258-259, 266-268; the wizard over .90 at 40-43, 135-149, 183-199, 259-273, 284-300 (max 1.04): the jobs' skill unlock steps.
+- **Tests:** `wsys_parity` 63/63 (ordering checks, a boss / elite blow in the game); `wsys_sources` 54/54, `weapons200_data` 28/28, `_wiring` 14/14, `_hands` 18/18.
+
 ## 2026-11-16 — combat93: alternation and the dual cross read as the published loop blows (branch `weapons200`)
 - **Why (coordinator 16.11):** 3 combat93 checks failed (alternation, `set_sparta_dualSword` cross, grips cross). They pass at the commit that added combat93 (6cf843c), fail from `e00f904` (the merge that assembled the published v1.121126 recovery: `js/entities.js` attack queue + gap between moves, `js/catalog.js` loop blows: one blow per move, the dual's blades take turns) and already fail at `rel48`. The game does what v1.121126 does (held attack: the sweep side alternates per blow; dual: R, L, R, one event each), so the test was stale, not the game.
 - **Change (test only, `tests/combat93.mjs`):** NEW bench helper `blows(foes, n)` (n moves in a row, pressed between moves); the alternation check and both cross checks use two blows (cross: right blade then left, one event each). No game code changed.
