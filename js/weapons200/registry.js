@@ -9,23 +9,25 @@
 //   * builders only use KIT colours (palette materials are cached per colour), no own textures, no per-item material clones,
 //     no lights; a Legendary's glow is KIT glowBall / motes (basic, no shadow), as today;
 //   * the geometry is built once per id (makeWeapon on equip) and cached by the KIT's geometry cache; nothing runs per frame.
-// A batch file js/weapons200/models/bNN.js exports { 'WPN-NNNN': (g) => {...} } for its ids (BATCHES below) and is merged into
-// RECIPES; until an id has its recipe it is drawn with the PLACEHOLDER of its kind (the nearest existing item of the game category
-// it plays as), so the switch can show every item in hand from day one.
+// Phase 2 (the recipe: docs/weapons/01_DESIGN.md "Weapons 200: the model and icon recipe"): a batch file
+// js/weapons200/models/<batch>.js (the batches below) exports NAMES / SPECS / RECIPES for its ids, gathered by models/index.js;
+// until an id has its recipe it is drawn with the PLACEHOLDER of its kind (the nearest existing item of the category it LOOKS as,
+// LOOK_AS; an orb / a book: kit.js orbOff / bookOff), so the switch can show every item in hand from day one.
 //
-// ICONS: ONE atlas for all 200 (like skills v4, js/skillsv4/icons.js): cell n-1 is WPN-n, ATLAS.cell px, ATLAS.cols a row,
-// built OFFLINE by a tool (tools/weapons200_atlas.mjs, in the models phase) that renders each finished recipe through the game's
-// own icon renderer (weapons.js renderIcon + the ink of ICON_STYLE c) at 64 px and packs them into one WebP data URL (sheet.js).
-// In play an icon is a CSS sprite of that sheet (no PNG encode, no request, no three.js per icon); until the sheet exists the
-// game's icon path (weapons.js iconFor: rendered from the model) serves, so the icon always matches the model.
+// ICONS (phase 2): each batch's icons are baked by tools/weapons200_icons.mjs from the game's own icon path (weapons.js iconFor: the
+// model rendered, the ink of ICON_STYLE c, 48 px PNG) into icons/<batch>.js, so icon and model always match (the models test
+// holds the baked icon equal to a fresh one). ATLAS below is phase 1's plan of one sheet for all 200, kept for a later packing pass.
 export const ATLAS = { cell: 64, cols: 15, rows: 14, w: 960, h: 896 }; // 210 cells for 200 items (10 spare)
 export const cellOf = (id) => { const n = typeof id === 'number' ? id : +String(id).replace(/^WPN-/, ''); return Number.isInteger(n) && n >= 1 && n <= 200 ? n - 1 : -1; };
 export const cellXY = (id) => { const c = cellOf(id); return c < 0 ? null : { x: (c % ATLAS.cols) * ATLAS.cell, y: Math.floor(c / ATLAS.cols) * ATLAS.cell }; };
 
-// the game category an item PLAYS AS in phase 1 (rules.js NEW_CATS crossbow / orb / book need their own moves and hand rules,
-// Roy's decision first): a crossbow plays as the greatbow, an orb and a book as the wand's focus
-export const PLAYS_AS = { crossbow: 'greatbow', orb: 'focus', book: 'focus' };
+// the game category an item PLAYS AS (phase 2): a crossbow plays as the greatbow (its own moves: anims.js 'crossbow', chosen by
+// Hero.W while one is held); an orb and a book are their own off-hand categories (hands.js addHandCats: the focus's slot and share,
+// their own hand rules). LOOK_AS: the existing category whose models stand in until an item has its recipe
+export const PLAYS_AS = { crossbow: 'greatbow' };
 export const playsAs = (cat) => PLAYS_AS[cat] || cat;
+export const LOOK_AS = { crossbow: 'greatbow', orb: 'focus', book: 'focus' };
+export const lookAs = (cat) => LOOK_AS[cat] || cat;
 
 // the batches of the models phase: 16 items or fewer each, one class and one or two kinds, in level order (the agent sees the
 // neighbours it must differ from). [name, class, package categories]
@@ -45,12 +47,12 @@ export function batches(rows) {
   }
   return out;
 }
-export const RECIPES = {}; // 'WPN-NNNN' -> builder (filled by the models phase's batch files)
+export const RECIPES = {}; // (phase 1's slot; phase 2's recipes are models/index.js RECIPES, read by online.js)
 
 // the placeholder look of an item: the existing base of the category it plays as whose level window holds its level (the
 // nearest below otherwise). bases: catalog.js BASES; ids: BASE_IDS; has(id): there is a builder for it
 export function placeholderBase(row, BASES, ids, has = () => true) {
-  const cat = playsAs(row.cat), L = row.lvl;
+  const cat = lookAs(row.cat), L = row.lvl;
   const all = ids.map((b) => BASES[b]).filter((d) => d && d.cat === cat && !d.retired && !String(d.id).startsWith('sa_wpn_') && has(d.id));
   const inWin = all.filter((d) => d.lvl <= L && d.max >= L);
   if (inWin.length) return inWin.sort((a, b) => b.lvl - a.lvl)[0].id;

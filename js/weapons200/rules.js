@@ -101,7 +101,8 @@ export const LOADOUTS = {
 // the ONE arrow pool of bow and crossbow (the package's 8 grades). The shot's power is the BOW's (combined, as today: a bow alone
 // is 15%, weaponstats.js BOW_OWN); the arrow's grade takes ARROW.step off for each grade it is under the best one the
 // archer's level allows (floor ARROW.floor), so arrows matter but never decide the fight. Consumption: today arrows never run
-// out (jobs spec 6.2a); the package asks 1 a shot and stacks of 500, a server-side count: Roy's call (the report's question)
+// out (jobs spec 6.2a); the package asks 1 a shot and stacks of 500, a server-side count. Phase 2 (decided 16.11): the 200's own
+// arrows are counted so (play.js; migration 20261219100000_weapons200_arrows.sql), today's arrows are not
 export const ARROW = { grades: [10, 20, 40, 60, 100, 140, 200, 260], step: .03, floor: .85, stack: 500, perShot: 1 };
 export function arrowFactor(arrowLvl, heroLvl) {
   if (!arrowLvl) return 0; // (no arrows: the bow's own 15% close blow, as today)
@@ -110,7 +111,8 @@ export function arrowFactor(arrowLvl, heroLvl) {
 }
 
 // what may be held: { ok, why } for a class at a level (path: the wizard's 'damage' | 'support' from 40). cat ids are the game's.
-// The level rules are the package's (UNLOCK); the game's own Hero.offWeaponRule / shieldAllowed stay as they are until Roy decides.
+// The level rules are the package's (UNLOCK). Phase 2 (the coordinator's decisions 16.11) applies them in play, for a hold with one of
+// the 200 in it, through catalog.js setHands (hands.js); today's items held together keep the game's own rules (LIVE_UNLOCK).
 export function canHold(cls, level, main, off = null, path = null) {
   const L = level | 0, H = LOADOUTS[cls]; if (!H) return { ok: false, why: 'class' };
   const mine = Object.entries(H).filter(([, x]) => x.main.includes(main));
