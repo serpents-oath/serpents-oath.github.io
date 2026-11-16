@@ -839,3 +839,6 @@ export default {
     },
   },
 };
+
+// the helpers above, for the archer's next batch (b04.js imports them; CANDIDATES FOR THE KIT, to move there keeping these names)
+export { play, alive, flat, at, chest, bow, gy, now, pv, fade, fl, tr, fly, overFoe, foeAhead, install, TWANG, THUD, ARROW, NEEDLE, BEAM };
