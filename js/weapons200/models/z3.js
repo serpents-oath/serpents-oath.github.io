@@ -32,17 +32,17 @@ export const NAMES = {
 // ------------------------------------------------------------------ the support path's families (shared with models/z4.js)
 // metal / metalL / metalD: the fittings; wood: the staff (and the book's boards where it has wood); glass; cover: the book's binding
 export const FAM_SUP = {
-  40: { name: 'olive', metal: '#d8c070', metalL: '#fff0b0', metalD: '#a89040', wood: '#8a6a3a', glass: '#c8eefc', cover: '#6a4a28', page: '#f2e8c8', motif: 'crook' }, // olivewood and amber-caged electrum, quartz
-  50: { name: 'temple', metal: '#d6dce6', metalL: '#ffffff', metalD: '#9aa6b8', wood: '#eeeae2', glass: '#cfe4ff', cover: '#e2ddd2', page: '#f6f2ea', motif: 'column' }, // marble-inlaid silver
-  60: { name: 'laurel', metal: '#e8b840', metalL: '#ffe490', metalD: '#a8781e', wood: '#3a4a6a', glass: '#3a6ad8', cover: '#8a1a20', page: '#f4ead0', motif: 'laurel' }, // gold laurel, sapphire, bloodglass
-  80: { name: 'brass', metal: '#d8a84a', metalL: '#ffe0a0', metalD: '#8a6a2a', wood: '#7a6a3a', glass: '#3a2a4a', cover: '#2a1a36', page: '#e8e0f0', motif: 'hourglass' }, // celestial brass, olivewood, orchid-black crystal
-  100: { name: 'granite', metal: '#6a6a74', metalL: '#a8a8b4', metalD: '#3a3a42', wood: '#2a2a30', glass: '#3a2a4a', cover: '#4a4a52', page: '#e6e2da', motif: 'halo' }, // cyclopean granite iron, orchid-black crystal
-  120: { name: 'pearl', metal: '#f4eef0', metalL: '#ffffff', metalD: '#c8b8c8', wood: '#d8c8d8', glass: '#4a3060', cover: '#3a2a4a', page: '#f0e8f4', motif: 'serpent' }, // tidepearl, underworld glass
-  140: { name: 'orbital', metal: '#c8d0e8', metalL: '#ffffff', metalD: '#7a84a8', wood: '#2a3460', glass: '#2a5ad8', cover: '#1a2a5a', page: '#e8eef8', motif: 'rings' }, // starshard iridium, blue phoenix alloy
-  160: { name: 'swan', metal: '#e8b840', metalL: '#ffe490', metalD: '#a8781e', wood: '#2a1a3a', glass: '#f6f2ff', cover: '#1e1a26', page: '#f6f2ff', motif: 'feathers' }, // underworld glass, chaos adamas, swan white
-  200: { name: 'celestial', metal: '#e8eef8', metalL: '#ffffff', metalD: '#8a90a8', wood: '#d8dce8', glass: '#e8c060', cover: '#e8c060', page: '#fff8e8', motif: 'wings' }, // diamond celestial steel, Olympian throne-metal
-  220: { name: 'voidamber', metal: '#ffd84a', metalL: '#fff0a0', metalD: '#a8781e', wood: '#c87a1a', glass: '#3ae0c0', cover: '#1a1814', page: '#f0e0c0', motif: 'veins' }, // void amberwood, gold veins, wrought iron
-  260: { name: 'olympus', metal: '#ffd870', metalL: '#fff4c0', metalD: '#c08a30', wood: '#2a2236', glass: '#e8f4ff', cover: '#c0603a', page: '#fff4e0', motif: 'hymn' }, // chaos-veined adamas, red-sand bronze, gold
+  40: { name: 'olive', metal: '#d8c070', metalL: '#fff0b0', metalD: '#a89040', wood: '#8a6a3a', glass: '#c8eefc', cover: '#6a4a28', page: '#e8d4a8', motif: 'crook' }, // olivewood and amber-caged electrum, quartz
+  50: { name: 'temple', metal: '#d6dce6', metalL: '#ffffff', metalD: '#9aa6b8', wood: '#eeeae2', glass: '#cfe4ff', cover: '#8a96aa', page: '#e6e0d0', motif: 'column' }, // marble-inlaid silver
+  60: { name: 'laurel', metal: '#e8b840', metalL: '#ffe490', metalD: '#a8781e', wood: '#3a4a6a', glass: '#3a6ad8', cover: '#8a1a20', page: '#ecd8a8', motif: 'laurel' }, // gold laurel, sapphire, bloodglass
+  80: { name: 'brass', metal: '#d8a84a', metalL: '#ffe0a0', metalD: '#8a6a2a', wood: '#7a6a3a', glass: '#3a2a4a', cover: '#2a1a36', page: '#d8cce0', motif: 'hourglass' }, // celestial brass, olivewood, orchid-black crystal
+  100: { name: 'granite', metal: '#6a6a74', metalL: '#a8a8b4', metalD: '#3a3a42', wood: '#2a2a30', glass: '#3a2a4a', cover: '#4a4a52', page: '#d8d2c4', motif: 'halo' }, // cyclopean granite iron, orchid-black crystal
+  120: { name: 'pearl', metal: '#f4eef0', metalL: '#ffffff', metalD: '#c8b8c8', wood: '#d8c8d8', glass: '#4a3060', cover: '#3a2a4a', page: '#e4d6e4', motif: 'serpent' }, // tidepearl, underworld glass
+  140: { name: 'orbital', metal: '#c8d0e8', metalL: '#ffffff', metalD: '#7a84a8', wood: '#2a3460', glass: '#2a5ad8', cover: '#1a2a5a', page: '#d4dcec', motif: 'rings' }, // starshard iridium, blue phoenix alloy
+  160: { name: 'swan', metal: '#e8b840', metalL: '#ffe490', metalD: '#a8781e', wood: '#2a1a3a', glass: '#f6f2ff', cover: '#1e1a26', page: '#ece4f4', motif: 'feathers' }, // underworld glass, chaos adamas, swan white
+  200: { name: 'celestial', metal: '#e8eef8', metalL: '#ffffff', metalD: '#8a90a8', wood: '#d8dce8', glass: '#e8c060', cover: '#e8c060', page: '#f0e2c0', motif: 'wings' }, // diamond celestial steel, Olympian throne-metal
+  220: { name: 'voidamber', metal: '#ffd84a', metalL: '#fff0a0', metalD: '#a8781e', wood: '#c87a1a', glass: '#3ae0c0', cover: '#1a1814', page: '#e4cc9c', motif: 'veins' }, // void amberwood, gold veins, wrought iron
+  260: { name: 'olympus', metal: '#ffd870', metalL: '#fff4c0', metalD: '#c08a30', wood: '#2a2236', glass: '#e8f4ff', cover: '#c0603a', page: '#f4dcb0', motif: 'hymn' }, // chaos-veined adamas, red-sand bronze, gold
 };
 
 // ------------------------------------------------------------------ the heads: (g, s, C, z, acc) from z (the collar's top) up

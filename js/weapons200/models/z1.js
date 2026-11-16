@@ -59,7 +59,9 @@ export function ring(p, r, t, color, x, y, z, rx = 0, ry = 0, rz = 0, o = {}) {
 // so many small plates share their pixel maps (the texture budget of today's wands)
 export function pl(p, pts, t, color, edge, d = .006) {
   if (edge) px(flat(p, pts, t, edge), 'crystal'); // (no emissive of its own: it draws with her rig's plain parts, one call)
-  return px(edge ? noOL(flat(p, KIT.inset(pts, d), t + .01, color)) : flat(p, pts, t, color), 'crystal');
+  if (!edge) return px(flat(p, pts, t, color), 'crystal');
+  const m = noOL(flat(p, KIT.inset(pts, d), t + .01, color)); m.castShadow = false; // (no hull of its own: the rim's hull casts for it, so it merges with the rest)
+  return px(m, 'crystal');
 }
 // a crystal shard: a four-sided point from base along dir (glow: lit by its own light, the accent's prism) (the kit's crystal() carries an emissive of its own, which in her
 // merged rig is one more draw call; this one is plain and draws with the rest)
