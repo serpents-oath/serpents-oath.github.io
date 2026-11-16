@@ -447,10 +447,10 @@ export default {
   },
 
   // ---- Spell Focus (BUFF): a violet ring closes in on her and an arcane prism forms before her chest, spins, and sinks into her:
-  // her spells' power +15% for 10 s
+  // her spells' power +15% for 10 s, their healing too (coordinator 16.11: buff.heal, read by prims.js partyHeal)
   'SKL-125': {
-    e: { tgt: 'self', anim: 'fate', pv: 72, dur: .55, el: 'void', tags: ['buff', 'magic', 'power'], buff: { power: .15, dur: 10, group: 'focus', rank: 1 }, cost: 18, cd: 20,
-      desc: L('ריכוז עמוק: פריזמה של קסם נבלעת בחזה, ועוצמת הכישופים עולה ב-15% למשך 10 שניות.', 'Deep focus: an arcane prism sinks into your chest, and your spells\' power rises by 15% for 10 s.', 'Concentración profunda: un prisma arcano se hunde en tu pecho y el poder de tus hechizos sube un 15 % durante 10 s.') },
+    e: { tgt: 'self', anim: 'fate', pv: 72, dur: .55, el: 'void', tags: ['buff', 'magic', 'power'], buff: { power: .15, heal: .15, dur: 10, group: 'focus', rank: 1 }, cost: 18, cd: 20,
+      desc: L('ריכוז עמוק: פריזמה של קסם נבלעת בחזה, ועוצמת הכישופים והריפוי עולה ב-15% למשך 10 שניות.', 'Deep focus: an arcane prism sinks into your chest, and your spells\' power and healing rise by 15% for 10 s.', 'Concentración profunda: un prisma arcano se hunde en tu pecho y el poder y la curación de tus hechizos suben un 15 % durante 10 s.') },
     run(c) {
       const p = c.p;
       play('sv4_125_hum', .8);
