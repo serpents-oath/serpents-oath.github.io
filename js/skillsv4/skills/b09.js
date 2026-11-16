@@ -17,7 +17,7 @@
 import { runStd, resolveHit } from '../../skillstd.js';
 import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
-import { shield, partyHeal } from '../prims.js';
+import { shield, partyHeal, healBoost } from '../prims.js';
 import { vox, bill } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -119,6 +119,8 @@ const BEAM_PAL = { T: '#5affe8', W: '#ffffff' };
 
 // ------------------------------------------------------------------------------------------------ local helpers (kit candidates)
 const allies = (g) => g.mageAllies || null;
+// a heal's share, raised by her running healing blessings as prims.js partyHeal's are (Spell Focus: buff.heal)
+const healPct = (g, pct) => pct * (1 + healBoost(g));
 // the ally a single-target support skill picks: 'other' the nearest party member or friendly figure (else herself), 'lowest'
 // the one with the least health (herself included)
 function pickAlly(g, how, r = 12) {
@@ -278,7 +280,7 @@ export default {
         impact(c, h, ctr, foes) {
           c.kit.wall(p.pos, { color: '#ffe08a', r0: .5, r1: 7.5, h: .45, layers: 2, life: .55 });
           c.kit.shock(p.pos, { color: '#fff8e0', r0: .3, r1: 4.5, life: .4 });
-          allies(g)?.many(allyList(g, 8), { k: 'heal', pct: .06 });
+          allies(g)?.many(allyList(g, 8), { k: 'heal', pct: healPct(g, .06) });
           if (foes.length) play('sv4_164_hit', .7);
         },
       });
@@ -334,7 +336,7 @@ export default {
         });
         c.at(.55, 'impact', () => {
           const q = posOf(h), gy = c.kit.raw.ground(q.x, q.z, q.y ?? 0);
-          allies(g)?.apply(h, { k: 'hot', pct: .24, time: 6, every: 1 });
+          allies(g)?.apply(h, { k: 'hot', pct: healPct(g, .24), time: 6, every: 1 });
           c.kit.shock({ x: q.x, y: gy, z: q.z }, { color: '#ffd050', r0: .2, r1: 1.8, life: .3 });
           c.kit.groundMark({ x: q.x, y: gy, z: q.z }, { kind: 'sigil', r: 1.2, color: '#ffc040', life: 1.6, grow: .15 });
           c.kit.debris({ x: q.x, y: gy, z: q.z }, { n: 6, colors: ['#ffd050', '#fff2c0'], size: .1, speed: 2.4, up: 4, life: .5 });
@@ -365,7 +367,7 @@ export default {
           void foes;
           c.kit.wall(p.pos, { color: '#ffe08a', r0: 1, r1: 7.6, h: 1.6, layers: 2, life: .6 });
           c.kit.flash({ x: cx, y: gy + 3, z: cz }, { color: '#ffffff', r: 4.2, life: .3 });
-          allies(g)?.many(allyList(g, 10), { k: 'heal', pct: .3 });
+          allies(g)?.many(allyList(g, 10), { k: 'heal', pct: healPct(g, .3) });
           partyHeal(g, { pct: .1, time: 4, every: 1, r: 10 });
           g.flash?.(.14, '#fff2c0'); g.shake?.(.45); g.hitstop?.(.08); play('sv4_167_burst', 1);
         },
@@ -435,7 +437,7 @@ export default {
         });
         c.at(.55, 'impact', () => {
           const pct = Math.min(.4, Math.max(.08, missing(h) * .5));
-          allies(g)?.apply(h, { k: 'heal', pct });
+          allies(g)?.apply(h, { k: 'heal', pct: healPct(g, pct) });
           const q = posOf(h); c.kit.flash({ x: q.x, y: (q.y ?? c.p.pos.y) + 2.1, z: q.z }, { color: '#5affe8', r: 1.4, life: .22 });
           play('sv4_169_mend', .9);
         });
@@ -594,7 +596,7 @@ export default {
         c.kit.trail(() => { const q = posOf(h); return { x: q.x + Math.sin(side) * 1.1 + Math.sin(c.t * 9) * .2, y: (q.y ?? c.p.pos.y) + 1.9, z: q.z + Math.cos(side) * 1.1 }; }, { color: '#5affe8', size: .3, life: .6, dur: .9, rise: 1.6, jitter: .25 });
         c.at(.6, 'impact', () => {
           const A = allies(g); if (!A) return;
-          A.apply(h, { k: 'heal', pct: .15 }); A.apply(h, { k: 'shield', pct: .1, time: 6, cap: .1 });
+          A.apply(h, { k: 'heal', pct: healPct(g, .15) }); A.apply(h, { k: 'shield', pct: .1, time: 6, cap: .1 });
           const q = posOf(h); c.kit.groundMark(q, { kind: 'shield', r: 1.2, color: '#8a5aff', life: 1, grow: .25 });
           play('sv4_174_mercy', .9);
         });
