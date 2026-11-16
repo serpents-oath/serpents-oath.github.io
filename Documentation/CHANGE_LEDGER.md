@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-16 — tests/jobs_stats.mjs: its game part runs again (branch `wsys`)
+- The dev start puts a jobless character's points up to level 10 in STR (private.jobless_str), so "all 632 in LUK" got ALLOC_OVER and every evasion check ran at 0 LUK. The test now gives every point back first (as the Water of Lethe would; the Water itself kept for its own check). The LUK hover table is checked against the formula (the level-gap curve of 16.11) instead of the old spec's 90% at 25 below.
+- Checked in the real game path (a rogue at 50, on-level LUK, eight wolves attacking through their own AI for 90 s): "Evade" on 18 of 27 blows from wolves 25 levels below (formula 60%), 1 of 18 at her level (10%).
+- **Tests:** `jobs_stats` 75/75 (math, sql, game).
+
 ## 2026-11-16 — Skills v4 and Weapons 200 shipped ON online (branch `skills190`)
 - **Roy (16.11):** ship both. `js/skillsv4/flags.js`, `js/weapons200/flags.js`: ON for everyone online; `?skillsv4=0` / `?weapons200=0` turn one off for that page only (testers); a choice an older build remembered (`so.skillsv4` / `so.weapons200`) is dropped. The campaign never reads them.
 - **After publishing:** `server/supabase/after/after_v4_w200.sql` (not a migration, not in setup.sql). It is the one admin call, `select public.w200_replace_owned();`, run as the admin's own account while that admin is in the world on an admin character (the SQL Editor's plain postgres gets NOT_ADMIN). Run it only after the new client is out: an old client would drop the replaced ids. Re-runnable. Skills need no call: `skills_v4_sync` converts and refunds per character the first time a v4 page loads.
