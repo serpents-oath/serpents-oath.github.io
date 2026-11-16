@@ -8,7 +8,8 @@
 //   the pose's way  posevar.js POSE_VAR[id] = e.pv (a skill sharing a pose with another plays it its own way)
 //   the icon        EXTRA_ICONS[id] for ALL 193 (the authored and the "soon" ones alike): its cell cut from the one sheet
 //                   (icons.js), so the bar, the skill window, the shop and the tooltips all show the sheet (weapons.js iconFor)
-// refresh(g): the numbers by her level and job (jobt1data.js, the job tables' rule): k = tierK(level, tier) x JOB_MUL[job],
+// refresh(g): the numbers by her level and job (jobt1data.js, the job tables' rule): k = tierK(level, tier) x JOB_MUL[job] x
+// curve.js v4K(job, level) (the level curve, coordinator 16.11),
 // mana = manaFor(cost, level, tier) (an ultimate: a flat 250); Salmon Toss (no job) counts as job 1 of her active job.
 import { SKILLS, EXTRA_ICONS } from '../weapons.js';
 import { toSkill } from '../skillcat.js';
@@ -18,6 +19,7 @@ import { addCast } from '../skills.js';
 import { POSE_VAR } from '../posevar.js';
 import { addSfx, SFX_NAMES } from '../audio.js';
 import { tierK, manaFor, JOB_MUL } from '../online/jobt1data.js';
+import { v4K } from './curve.js';
 import { SKILLS_V4, BY_ID } from './index.js';
 import { FIXED_CD, PURE_MOBILITY, MOBILITY_CD } from './decisions.js';
 import { AUTHORED } from './skills/index.js';
@@ -32,7 +34,7 @@ export function entryOf(id, L = 1, job = null) {
   const r = BY_ID.get(id), a = AUTHORED[id]; if (!r || !a) return null;
   const tier = Math.max(1, r.tier), d = a.e, j = r.job || job;
   const e = { ...d, id, lvl: r.lvl, name: r.name, desc: d.desc, budget: d.budget ?? +budgetOf(d).toFixed(3), slot: r.cat === 'ULTIMATE' ? 'ult' : 'job', seg: 0,
-    k: tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1), ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id };
+    k: tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1) * v4K(j, Math.max(L, r.lvl), tier, r.path), ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id };
   e.mana = r.cat === 'ULTIMATE' ? 250 : manaFor(d.cost || 0, Math.max(L, r.lvl), tier);
   e.cdS = fixedCd(id) ?? (d.cd || .01);
   if (r.cat === 'ULTIMATE') e.ult = tier;
