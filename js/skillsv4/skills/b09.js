@@ -156,14 +156,14 @@ export default {
       runStd(c, {
         dashStart(c) {
           const x0 = p.pos.x, z0 = p.pos.z, y0 = p.pos.y;
-          for (let i = 0; i < 5; i++) {
-            const pe = vox('b9petal', PETAL, PETAL_PAL, { px: .06, depth: 1, outline: false }), a = i * TAU / 5 + .4, sp = 1.2 + (i % 2) * .5;
+          for (let i = 0; i < 6; i++) {
+            const pe = vox('b9petal', PETAL, PETAL_PAL, { px: .11, depth: 1, outline: false }), a = i * TAU / 6 + .4, sp = 1.4 + (i % 2) * .6;
             c.kit.add(pe, .7, (e, k, dt, cam) => {
               pe.position.set(x0 + Math.sin(a) * sp * e.t, y0 + .9 + e.t * 1.1 - e.t * e.t * 1.6, z0 + Math.cos(a) * sp * e.t); bill(pe, cam); pe.rotateZ(a + e.t * 6);
               setOpacity(pe, k < .6 ? 1 : (1 - k) / .4);
             });
           }
-          c.kit.trail(() => ({ x: p.pos.x, y: p.pos.y + .9, z: p.pos.z }), { color: '#ffe08a', size: .2, life: .45, dur: .35, rise: .6 });
+          c.kit.trail(() => ({ x: p.pos.x, y: p.pos.y + .9, z: p.pos.z }), { color: '#ffe08a', size: .32, life: .5, dur: .35, rise: .6 });
         },
         dashEnd(c, pos) { void pos; c.kit.flash({ x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, { color: '#fff2c0', r: 1.3, life: .2 }); play('sv4_160_land', .6); },
       });
@@ -177,7 +177,7 @@ export default {
 
   // ---- Radiant Dart (STRIKE, level 65 by decisions.js): a needle of light shot at one foe (11 m), fast and straight
   'SKL-161': {
-    e: { tgt: 'proj', range: 11, speed: 30, cap: 1, los: true, anim: 'fireball', pv: 8, dur: .4, el: 'light', tags: ['magic', 'single', 'projectile'],
+    e: { tgt: 'proj', range: 11, speed: 26, cap: 1, los: true, anim: 'fireball', pv: 8, dur: .4, el: 'light', tags: ['magic', 'single', 'projectile'],
       hits: [{ travel: true, at: .16, beu: 1.4 }], cost: 18,
       desc: L('מחט של אור נורית במהירות בקו ישר אל אויב אחד (11 מטרים) ומתנפצת עליו בכוכב זהוב.', 'A needle of light shot fast and straight at one foe (11 m); it shatters on it in a golden star.', 'Una aguja de luz disparada rápida y recta a un enemigo (11 m); se rompe en él en una estrella dorada.') },
     run(c) {
@@ -187,14 +187,14 @@ export default {
         fly() { dart?.rotateY(-PI / 2); }, // (the runner turned its +z along the flight: the needle's tip is its +x)
         launch(c, from) {
           play('sv4_161_shot', .8);
-          const d = vox('b9dart', DART, DART_PAL, { px: .07, depth: 1, outline: false }); d.position.set(from.x, from.y, from.z); dart = d;
+          const d = vox('b9dart', DART, DART_PAL, { px: .11, depth: 1, outline: false }); d.position.set(from.x, from.y, from.z); dart = d;
           const ent = c.kit.add(d, 1, null);
-          c.kit.trail(() => (ent.dead ? null : d.position), { color: '#ffe08a', size: .14, life: .25, dur: .8 });
+          c.kit.trail(() => (ent.dead ? null : d.position), { color: '#ffe08a', size: .22, life: .25, dur: .8 });
           return ent;
         },
         contact(c, at, f) {
           c.kit.flash({ x: at.x, y: at.y, z: at.z }, { color: '#fff2c0', r: f ? 1.3 : .8, life: .18 });
-          if (f) { c.kit.shock(f.pos, { color: '#ffd860', r0: .2, r1: 1.4, life: .25 }); play('sv4_161_hit', .9); }
+          if (f) play('sv4_161_hit', .9);
         },
       });
     },
@@ -305,7 +305,6 @@ export default {
       });
       c.at(.5, 'launch', () => {
         c.kit.groundMark(p.pos, { kind: 'sigil', r: 10, color: '#ffd860', life: 1.4, grow: .35, opacity: .7 });
-        c.kit.flash({ x: p.pos.x, y: p.pos.y + 3.8, z: p.pos.z }, { color: '#fff8e0', r: 2.6, life: .3 });
         allies(g)?.many(allyList(g, 10), { k: 'buff', id: 'sv4_165', ward: .25, time: 8, color: '#ffd860', label: L('מגן השמש', 'Sunlit Ward', 'Guarda Solar') });
         play('sv4_165_shine', .9);
       });
@@ -400,7 +399,7 @@ export default {
         fly() { if (eye) bill(eye, c.g.skillFx?.camera); }, // (after the runner's lookAt: the eye always faces the camera)
         launch(c, from) {
           play('sv4_168_fly', .7);
-          const ey = vox('b9eye', EYE, EYE_PAL, { px: .09, depth: 1, outline: false }); ey.position.set(from.x, from.y, from.z);
+          const ey = vox('b9eye', EYE, EYE_PAL, { px: .14, depth: 1, outline: false }); ey.position.set(from.x, from.y, from.z);
           eye = ey; const ent = c.kit.add(ey, 1.2, (e) => { const s = 1 + Math.sin(e.t * 16) * .08; ey.scale.set(s, s, s); });
           c.kit.trail(() => (ent.dead ? null : ey.position), { color: '#8a5aff', size: .2, life: .35, dur: 1 });
           return ent;
@@ -428,7 +427,7 @@ export default {
       runStd(c, {});
       c.at(.15, 'launch', () => {
         const h = pickAlly(g, 'lowest'); if (!h) return;
-        const lr = vox('b9laurel', LAUREL, LAUREL_PAL, { px: .085, depth: 1, outline: false });
+        const lr = vox('b9laurel', LAUREL, LAUREL_PAL, { px: .11, depth: 1, outline: false });
         c.kit.add(lr, .9, (e, k) => {
           const q = posOf(h), gy = c.kit.raw.ground(q.x, q.z, q.y ?? 0), up = ease(Math.min(1, e.t / .5));
           lr.position.set(q.x, gy + .15 + 1.9 * up, q.z); lr.rotation.set(-PI / 2, 0, e.t * 1.8); const s = 1.15 - .35 * up; lr.scale.set(s, s, s);
@@ -520,7 +519,7 @@ export default {
         const hs = allyList(g, 10);
         c.kit.groundMark(p.pos, { kind: 'sigil', r: 2.2, color: '#8a5aff', life: 1.2, grow: .3 });
         hs.slice(0, 6).forEach((h, i) => {
-          const st = vox('b9star', STAR, STAR_PAL, { px: .13, depth: 1, outline: false }), d0 = i * .07;
+          const st = vox('b9star', STAR, STAR_PAL, { px: .19, depth: 1, outline: false }), d0 = i * .07;
           c.kit.add(st, .75 + d0, (e, k, dt, cam) => {
             const q = posOf(h), gy = c.kit.raw.ground(q.x, q.z, q.y ?? 0), fall = Math.min(1, Math.max(0, (e.t - d0) / .45));
             st.position.set(q.x + (1 - fall) * 1.2, gy + 5.5 - 4.2 * ease(fall), q.z - (1 - fall) * .6); bill(st, cam); st.rotateZ(e.t * 5);
@@ -587,10 +586,10 @@ export default {
       runStd(c, {});
       c.at(.12, 'launch', () => {
         const h = pickAlly(g, 'lowest'); if (!h) return;
-        const tp = vox('b9tripod', TRIPOD, TRIPOD_PAL, { px: .09, depth: 2, outline: false }), side = c.p.facing + PI / 2;
+        const tp = vox('b9tripod', TRIPOD, TRIPOD_PAL, { px: .13, depth: 2, outline: false }), side = c.p.facing + PI / 2;
         c.kit.add(tp, 1.15, (e, k, dt, cam) => {
           const q = posOf(h), x = q.x + Math.sin(side) * 1.1, z = q.z + Math.cos(side) * 1.1, gy = c.kit.raw.ground(x, z, q.y ?? 0), up = ease(Math.min(1, e.t / .25));
-          tp.position.set(x, gy - .9 + 1.85 * up, z); bill(tp, cam); setOpacity(tp, k < .75 ? 1 : (1 - k) / .25);
+          tp.position.set(x, gy - 1.3 + 2.65 * up, z); bill(tp, cam); setOpacity(tp, k < .75 ? 1 : (1 - k) / .25);
         });
         c.kit.trail(() => { const q = posOf(h); return { x: q.x + Math.sin(side) * 1.1 + Math.sin(c.t * 9) * .2, y: (q.y ?? c.p.pos.y) + 1.9, z: q.z + Math.cos(side) * 1.1 }; }, { color: '#5affe8', size: .3, life: .6, dur: .9, rise: 1.6, jitter: .25 });
         c.at(.6, 'impact', () => {
@@ -623,27 +622,26 @@ export default {
         impact(c, h, ctr, foes) {
           void foes;
           c.kit.wall({ x: cx, y: cy, z: cz }, { color: '#5affe8', r0: 1, r1: 8.4, h: 2.2, layers: 2, life: .6 });
-          c.kit.flash({ x: cx, y: cy + 5, z: cz }, { color: '#ffffff', r: 4.5, life: .3 });
           g.flash?.(.14, '#d8fff8'); g.shake?.(.5); g.hitstop?.(.08); play('sv4_175_judgement', 1);
         },
       });
       // the eye: opens over her (0 .. .7), watches, closes after the last beam
-      const ey = vox('b9bigeye', BIGEYE, BIGEYE_PAL, { px: .2, depth: 1, outline: false });
+      const ey = vox('b9bigeye', BIGEYE, BIGEYE_PAL, { px: .13, depth: 1, outline: false });
       c.kit.add(ey, 2.45, (e, k, dt, cam) => {
         const open = e.t < .7 ? ease(e.t / .7) : e.t > 2.15 ? Math.max(.05, 1 - (e.t - 2.15) / .3) : 1;
-        ey.position.set(cx, cy + 6.2, cz); bill(ey, cam); ey.scale.set(1, Math.max(.05, open), 1); setOpacity(ey, Math.min(1, e.t / .2));
+        ey.position.set(cx, cy + 6.8, cz); bill(ey, cam); ey.scale.set(1, Math.max(.05, open), 1); setOpacity(ey, Math.min(1, e.t / .2));
       });
       c.at(.8, 'launch', () => { shield(g, { pct: .15, time: 8, cap: .15, r: 10, party: true }); play('sv4_175_ward', .8); });
       const beam = (x, z, big) => {
         const b = vox('b9beam', BEAM, BEAM_PAL, { px: big ? .5 : .16, depth: 1, outline: false }), gy = c.kit.raw.ground(x, z, cy);
-        c.kit.add(b, big ? .4 : .26, (e, k, dt, cam) => {
+        c.kit.add(b, big ? .4 : .19, (e, k, dt, cam) => {
           stretchUp(b, x, gy, z, 6.2 * Math.min(1, e.t / .05), (big ? .5 : .16) * 20);
           if (cam) b.rotation.set(0, Math.atan2(cam.position.x - x, cam.position.z - z), 0); setOpacity(b, k < .5 ? 1 : (1 - k) / .5);
         });
       };
       rainRun(c, hs[0], () => c.core.targets({ kind: 'circle', x: cx, z: cz, r: 8, cap: 8 }), (f, i) => {
         const a = i * 2.4, x = f ? f.pos.x : cx + Math.sin(a) * 4, z = f ? f.pos.z : cz + Math.cos(a) * 4;
-        beam(x, z, false); c.kit.flash({ x, y: c.kit.raw.ground(x, z, cy) + .6, z }, { color: '#5affe8', r: 1.2, life: .16 }); play('sv4_175_beam', .7 + i * .06);
+        beam(x, z, false); play('sv4_175_beam', .7 + i * .06);
       });
       c.at(2.1, null, () => beam(cx, cz, true));
     },

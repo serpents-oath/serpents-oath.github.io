@@ -162,8 +162,8 @@ try {
   }
 
   if (want('shots')) {
-    const SHOT = { 'SKL-160': .18, 'SKL-161': .3, 'SKL-162': .6, 'SKL-163': .45, 'SKL-164': .4, 'SKL-165': .7, 'SKL-166': .38, 'SKL-167': [1.0, 1.55],
-      'SKL-168': .45, 'SKL-169': .45, 'SKL-170': .6, 'SKL-171': .48, 'SKL-172': .5, 'SKL-173': [.35, 1.5], 'SKL-174': .5, 'SKL-175': [1.35, 2.2] };
+    const SHOT = { 'SKL-160': .18, 'SKL-161': .23, 'SKL-162': .6, 'SKL-163': .45, 'SKL-164': .4, 'SKL-165': .7, 'SKL-166': .38, 'SKL-167': [1.0, 1.55],
+      'SKL-168': .34, 'SKL-169': .45, 'SKL-170': .6, 'SKL-171': .48, 'SKL-172': .46, 'SKL-173': [.35, 1.5], 'SKL-174': .5, 'SKL-175': [1.35, 2.2] };
     const RING = new Set(['SKL-162', 'SKL-163', 'SKL-164', 'SKL-165', 'SKL-166', 'SKL-167', 'SKL-169', 'SKL-171', 'SKL-172', 'SKL-174', 'SKL-175']);
     const TILES = path.join(path.dirname(OUT), 'tiles'); await mkdir(TILES, { recursive: true });
     const draws = {};
