@@ -196,7 +196,7 @@ export default {
   // snaps shut with a second, heavier cut
   'SKL-146': {
     e: { tgt: 'mark', range: 13, radius: 2, cap: 4, los: true, anim: 'prophecy', dur: 1.2, el: 'arcane', tags: ['magic', 'aoe', 'space'],
-      hits: [{ at: .45, beu: 1.1 }, { at: 1.05, beu: 1.4, heavy: true }], cost: 40, cd: 8,
+      hits: [{ at: .45, beu: 1.1, r: 2 }, { at: 1.05, beu: 1.4, r: 2, heavy: true }], cost: 40, cd: 8,
       desc: L('קרע נפתח באוויר על האויב ונשאר תלוי במקומו: הוא חותך כל אויב לידו (2 מטרים, עד 4), ואז נסגר בטריקה במכה שנייה וכבדה יותר.', 'A tear opens in the air on the foe and hangs still: it cuts every foe beside it (2 m, up to 4), then snaps shut with a second, heavier cut.', 'Un desgarro se abre en el aire sobre el enemigo y queda suspendido: corta a cada enemigo a su lado (2 m, hasta 4) y luego se cierra de golpe con un segundo corte más fuerte.') },
     run(c) {
       const p = c.p, g = c.g; let ctr = null;

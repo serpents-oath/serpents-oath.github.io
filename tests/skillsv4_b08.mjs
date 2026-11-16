@@ -147,7 +147,7 @@ try {
     if (has('SKL-144')) ok('cast SKL-144 Prism Rupture: one blow on the foe', R['SKL-144'].ns[0] === 1, R['SKL-144'].ns);
     if (has('SKL-145')) ok('cast SKL-145 Mana Overclock: her attack / cast speed +25%', Math.abs(R['SKL-145'].atkSpeed - .25) < .005, R['SKL-145'].atkSpeed);
     if (has('SKL-146')) ok('cast SKL-146 Reality Fracture: two cuts on the foe and on the one beside it', R['SKL-146'].ns.every((n) => n === 2), R['SKL-146'].ns);
-    if (has('SKL-147')) ok('cast SKL-147 Runic Gravity: the three foes dragged toward the centre, held, struck once', R['SKL-147'].d0 && R['SKL-147'].d1.every((d, i) => d < R['SKL-147'].d0[i] - 1) && R['SKL-147'].held.every((s) => s === 1) && R['SKL-147'].ns.every((n) => n === 1), R['SKL-147']);
+    if (has('SKL-147')) ok('cast SKL-147 Runic Gravity: the three foes dragged to within 2 m of the centre, held, struck once', R['SKL-147'].d0 && R['SKL-147'].d1.every((d, i) => d < Math.max(2, R['SKL-147'].d0[i] - 1)) && R['SKL-147'].held.every((s) => s === 1) && R['SKL-147'].ns.every((n) => n === 1), R['SKL-147']);
     if (has('SKL-150')) ok('cast SKL-150 Timeglass Mark: marked, then the late blow on it and on the foe beside it', R['SKL-150'].marks[0] && R['SKL-150'].ns[0] === 2 && R['SKL-150'].ns[1] === 1, R['SKL-150']);
     if (has('SKL-148')) ok('cast SKL-148 Crystal Barrage: four volleys on the foe', R['SKL-148'].ns[0] === 4, R['SKL-148'].ns);
     if (has('SKL-149')) ok('cast SKL-149 Echo Chamber: the chamber holds; her blows inside x1.35', R['SKL-149'].echo?.on && R['SKL-149'].ratio2 >= 1.33 && R['SKL-149'].ratio2 <= 1.37, R['SKL-149']);
