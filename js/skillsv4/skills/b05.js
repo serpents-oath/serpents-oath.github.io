@@ -220,6 +220,8 @@ function weakenOn(g) {
   p._b05Weak = p.damage;
 }
 export const B05 = { EVADE, weakenOn }; // (the test reads them)
+// (coordinator 16.11: batch 6 imports these from here until they move to the kit under the same names)
+export { pooled, vox, slash, thrust, bill, evadeOn, weakenOn };
 
 // ------------------------------------------------------------------------------------------------ the skills
 export default {
