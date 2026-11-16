@@ -35,42 +35,48 @@ console.log('all eight merged');
 // the game stopped (nothing moves between the frames compared); a frame drawn on demand, its draw calls and its pixels
 await page.evaluate(() => { __g.paused = true; });
 await sleep(600);
-const frame = async (flash, label) => {
-  const r = await page.evaluate(async (flash) => {
-    const g = __g, RB = await import('/js/rigbatch.js'), info = g.R.renderer.info; RB.FLASHB.on = flash;
-    info.autoReset = false; info.reset(); g.R.render(g.scene); const calls = info.render.calls; info.autoReset = true;
-    return { calls };
-  }, flash);
-  r.png = await page.screenshot({ clip: { x: 0, y: 0, width: 640, height: 360 } });
-  return r;
-};
+// perfmd166 (coordinator 16.11: this check was flaky, two "identical" frames differed by up to ~4,300 pixels): the frame is
+// read straight from the drawing buffer right after it is drawn, with the clock held (performance.now / Date.now stubbed
+// while drawing: water, flags and effects that run by the clock stand still) and the sun's shadow map drawn for it; the
+// screenshot used before caught whichever frame the (paused) game loop drew next. Frames are kept in the page and
+// compared there.
+const frame = async (flash, label) => page.evaluate(async ([flash, label]) => {
+  const g = __g, RB = await import('/js/rigbatch.js'), ren = g.R.renderer, info = ren.info, gl = ren.getContext(), pn = performance.now, dn = Date.now; RB.FLASHB.on = flash;
+  let calls = 0;
+  performance.now = () => 123456.5; Date.now = () => 1.7e12;
+  try { ren.shadowMap.needsUpdate = true; g.R.render(g.scene); info.autoReset = false; info.reset(); ren.shadowMap.needsUpdate = true; g.R.render(g.scene); calls = info.render.calls; }
+  finally { performance.now = pn; Date.now = dn; info.autoReset = true; }
+  const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  (window.__F ||= {})[label] = px; return { calls, label, area: w * h };
+}, [flash, label]);
 const blink = (on) => page.evaluate((on) => {
   // what entities.js Enemy.damage does for the blink (and restoreMats undoes): every part's material the one white
   const W = window.__WHITE ||= new window.__T.MeshBasicMaterial({ color: '#ffffff' });
   for (const e of __mobs) { if (on) { for (const [m] of e.mats) m.material = W; e.rig.root.userData.rbPause = true; } else e.restoreMats(); }
 }, on);
 await page.evaluate(async () => { window.__T = await import('/js/three.module.min.js'); });
-const diff = async (a, b) => page.evaluate(async ([a, b]) => {
-  const load = (u) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = 'data:image/png;base64,' + u; });
-  const [A, B] = await Promise.all([load(a), load(b)]), c = document.createElement('canvas'); c.width = A.width; c.height = A.height; const x = c.getContext('2d');
-  x.drawImage(A, 0, 0); const da = x.getImageData(0, 0, c.width, c.height).data; x.clearRect(0, 0, c.width, c.height); x.drawImage(B, 0, 0); const db = x.getImageData(0, 0, c.width, c.height).data;
+const diff = async (a, b) => page.evaluate(([a, b]) => {
+  const da = window.__F[a], db = window.__F[b];
   let n = 0; for (let i = 0; i < da.length; i += 4) if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 24) n++;
   return n;
-}, [a.toString('base64'), b.toString('base64')]);
+}, [a.label, b.label]);
 
+// (after a change, the paused loop is let run some frames first: a blinking rig leaves the pools and its merge settles over
+// the next frames; the readings then come from a world that no longer changes between them)
+const settle = () => page.evaluate(() => new Promise((res) => { let k = 0; const f = () => (++k >= 20 ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
 const still = await frame(true, 'still');
-await blink(true);
-const oldA = await frame(false), oldB = await frame(false), now = await frame(true);
-await blink(false);
-const after = await frame(true);
-const noise = await diff(oldA.png, oldB.png), d = await diff(oldA.png, now.png), white = await diff(still.png, now.png);
+await blink(true); await settle();
+const oldA = await frame(false, 'oldA'), oldB = await frame(false, 'oldB'), now = await frame(true, 'now');
+await blink(false); await settle();
+const after = await frame(true, 'after');
+const noise = await diff(oldA, oldB), d = await diff(oldA, now), white = await diff(still, now);
 console.log(`draw calls: still ${still.calls}, blink old ${oldA.calls}, blink new ${now.calls}, after ${after.calls}; pixels differing: old vs old ${noise}, old vs new ${d}, blink vs still ${white}`);
 ok('a. the blink is drawn (the frame changes when they blink)', white > 200, white);
 ok('a. a blink of eight monsters costs far fewer draw calls than part by part', now.calls < oldA.calls - 8 * 30, { old: oldA.calls, now: now.calls });
 // (perfmd166 item 2, rigbatch.js RBPOOL: still, the eight are drawn through the shared pools; a blinking rig leaves them and
 // draws its own merged meshes, hull and shadow again, ~2-3 draws more a monster: allowed on top of the +-10)
 ok('a. ...about what the merged rigs cost when still (+-10, plus up to 3 a blinking monster out of the pool)', now.calls - still.calls <= 10 + 8 * 3 && still.calls - now.calls <= 10, { still: still.calls, now: now.calls });
-ok('a. the blink looks the same as before (pixels differing no more than between two identical frames + 0.1%)', d <= noise + 640 * 360 * .001, { noise, d });
+ok('a. the blink looks the same as before (pixels differing no more than between two identical frames + 0.1%)', d <= noise + now.area * .001, { noise, d });
 ok('a. after the blink: back to the merged draw', Math.abs(after.calls - still.calls) <= 2, { still: still.calls, after: after.calls });
 // b. a monster's windup glint (bestiary.js glint: a sprite shown and hidden many times a windup) no longer puts its whole rig
 //    together again at every flicker (rigbatch.js: a leaf that is not a mesh holds no merged part); the glint still draws
