@@ -212,7 +212,7 @@ try {
         const ids = v.branches.flatMap((b) => b.nodes.map((n) => n.id));
         return { mode: v.mode, tabs: v.branches.map((b) => b.id), n: ids.length, allV4: ids.every((id) => /^SKL-\d{3}$/.test(id)), salmon: v.state('SKL-000'), soonId: soon, soon: v.state(soon), learned: v.state('SKL-001'), extra: v.extra.length, soonText: v.stateText(soon), row: v.rowLabel(0), sig: ui.skillViewSig() };
       });
-      ok('window: the skills window shows the v4 tree: category tabs, every node an SKL id, Salmon learnt, Bronze Cut learnt, the unbuilt ones soon', !!w && w.mode === 'tree' && w.tabs.includes('STRIKE') && w.tabs.includes('ULTIMATE') && w.allV4 && w.salmon === 'learned' && w.learned === 'learned' && w.soon === 'soon' && w.extra > 0 && /^v4:/.test(w.sig), w);
+      ok('window: the skills window shows the v4 tree: category tabs, every node an SKL id, Salmon learnt, Bronze Cut learnt, the unbuilt ones (if any) soon', !!w && w.mode === 'tree' && w.tabs.includes('STRIKE') && w.tabs.includes('ULTIMATE') && w.allV4 && w.salmon === 'learned' && w.learned === 'learned' && (w.soonId ? w.soon === 'soon' && w.extra > 0 : w.extra === 0) && /^v4:/.test(w.sig), w); // (once every warrior skill is authored, none is 'soon')
       const opened = await page.evaluate(async () => { __g.ui.onOpenSkills(); for (let i = 0; i < 40 && !document.querySelector('#skillwin .snode'); i++) await new Promise((r) => setTimeout(r, 150)); const n = document.querySelectorAll('#skillwin .snode').length; __g.ui.closeAll?.(); return n; });
       ok('window: it opens and draws its nodes', opened > 0, opened);
     }
