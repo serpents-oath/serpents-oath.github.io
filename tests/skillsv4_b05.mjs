@@ -23,7 +23,7 @@ const BENCH = `window.__B = (() => {
   const g = __g;
   const clear = () => { for (const e of g.enemies) { e.dead = true; e.rig?.root?.removeFromParent(); } g.enemies.length = 0; };
   const foe = (type = 'skeleton', dist = 4, side = 0, away = false) => { const p = g.player, a = p.facing + side;
-    const e = g.spawnEnemy(type, p.pos.x + Math.sin(a) * dist, p.pos.z + Math.cos(a) * dist, { level: g.hero.level }); e.maxHp = e.hp = 1e9; e.keepOut = () => {}; e.state = 'stagger'; e.t = 1e9; e.petT = 0;
+    const e = g.spawnEnemy(type, p.pos.x + Math.sin(a) * dist, p.pos.z + Math.cos(a) * dist, { level: g.hero.level, spawnFx: false }); e.maxHp = e.hp = 1e9; e.keepOut = () => {}; e.state = 'stagger'; e.t = 1e9; e.petT = 0;
     e.facing = away ? a : a + Math.PI; if (e.rig?.root) e.rig.root.rotation.y = e.facing;
     const log = []; const od = e.damage.bind(e); e.damage = (amt, from, op = {}) => { log.push(op.crit ? amt / 1.75 : amt); return od(amt, from, op); }; e.__log = log;
     return e; };
@@ -180,7 +180,7 @@ try {
     for (const id of RUN) {
       const times = [].concat(SHOT[id]);
       await page.evaluate(([id, ring]) => {
-        const g = __g, B = window.__B; B.clear(); B.unpin(); B.reset();
+        const g = __g, B = window.__B; B.clear(); B.unpin(); B.reset(); g.skillCore?.kit?.clear?.(); // (a buff's wisp left by the skill before is not this one's)
         const spots = ring ? [[0, 2.6], [2.1, 2.4], [-2.1, 2.4], [3.14, 2.8]] : id === 'SKL-087' || id === 'SKL-092' ? [[0, 4.5], [.35, 5.2], [-.35, 5]] : id === 'SKL-101' ? [[0, 4], [.8, 5], [-.8, 5]] : [[0, 2.2], [.5, 3.2], [-.5, 3.2]];
         for (const [a, d] of spots) B.pin(B.foe('skeleton', d, a));
       }, [id, RING.has(id)]);
@@ -195,8 +195,10 @@ try {
           let on = 0, off = 0; try { calls(); on = calls(); for (const o of objs) o.visible = false; calls(); off = calls(); } finally { for (const o of objs) o.visible = true; }
           return { draws: on - off, pieces: objs.length, t: +(g.time - window.__c0).toFixed(2), ok: window.__ok };
         });
+        await page.evaluate(() => { document.getElementById('ui').style.visibility = 'hidden'; });
         await new Promise((r) => setTimeout(r, 250));
-        const b = await page.screenshot({ clip: { x: 240, y: 90, width: 480, height: 330 }, type: 'jpeg', quality: 85 });
+        const b = await page.screenshot({ clip: { x: 240, y: 70, width: 480, height: 330 }, type: 'jpeg', quality: 85 });
+        await page.evaluate(() => { document.getElementById('ui').style.visibility = ''; });
         await writeFile(path.join(TILES, `${id}_${times.indexOf(T)}.jpg`), b); await writeFile(path.join(TILES, `${id}_${times.indexOf(T)}.json`), JSON.stringify(d));
         draws[id] = Math.max(draws[id] || 0, d.draws);
         console.log('      shot', id, JSON.stringify(d));

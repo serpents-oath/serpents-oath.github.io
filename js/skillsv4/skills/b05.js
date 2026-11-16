@@ -78,6 +78,9 @@ const BLADE = [
   'GHSSSSSSSSW.',
   'GG..........',
 ];
+// Shadow Haste's wisp at her heels, seen from above: a smoke streak, thin and bright at her heel (+x), wide and dark behind
+const WISP = ['.....SSS..', '..DDSSHHH.', 'DDDSSHHHWW', '..DDSSHHH.', '.....SSS..'];
+const WISP_PAL = { D: '#1a1030', S: '#3a2a6a', H: '#7a5ac8', W: '#d8c8ff' };
 // an X brand (Crosscut, Bleeding Thread's stitches)
 const XMARK = ['X.....X', 'XX...XX', '.XX.XX.', '..XWX..', '.XX.XX.', 'XX...XX', 'X.....X'];
 // a black crescent moon (Marked for Night)
@@ -165,7 +168,7 @@ const bill = (obj, cam) => { if (cam) obj.quaternion.copy(cam.quaternion); };
 // a slash crescent at P, across the facing yaw: roll turns it in its own plane (0: a level cut, +-PI/2: an upright one), tilt
 // lays it back toward the sky (the camera looks down); it swells and fades
 function slash(c, P, yaw, o = {}) {
-  const px = o.px ?? .07, g = vox('cr' + (o.pk || 'sh') + px, CRESCENT, o.pal || P_SHADOW, { px, depth: 1, outline: o.ink ?? '#0a0612' });
+  const px = o.px ?? .07, g = vox('cr' + (o.pk || 'sh') + px + (o.ink === false ? 'n' : ''), CRESCENT, o.pal || P_SHADOW, { px, depth: 1, outline: o.ink ?? '#0a0612' });
   g.position.set(P.x, P.y, P.z); g.rotation.set(o.tilt ?? -.7, yaw, o.roll || 0);
   const life = o.life ?? .2, s0 = o.s0 ?? .55, s1 = o.s1 ?? 1.1, roll = o.roll || 0, spin = o.spin || 0;
   return c.kit.add(g, life, (e, k) => { const s = s0 + (s1 - s0) * ease(k); g.scale.set(s, s, s); if (spin) g.rotation.z = roll + spin * k; setOpacity(g, k < .45 ? 1 : (1 - k) / .55); });
@@ -228,13 +231,14 @@ export default {
       const behind = !!tg && angDiff(tg.facing ?? 0, Math.atan2(p.pos.x - tg.pos.x, p.pos.z - tg.pos.z)) > 1.9;
       if (behind) c.k *= 1.5;
       play('sv4_080_slip', .8);
-      c.kit.afterimage(p.rig, { color: '#2a1a44', op: .55, life: .35 });
+      c.kit.afterimage(p.rig, { color: '#2a1a44', op: .6, life: .2 });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0], P = f ? topOf(f, .5) : at(p, p.facing, 1.5, .9);
-          slash(c, P, p.facing, { roll: -1.15, tilt: -.35, s0: .5, s1: 1.2, life: .24 });
-          c.kit.flash(P, { color: '#b48aff', r: f ? 1 : .6, life: .16 });
-          if (f && behind) { g.jobT1?.T1S?.expose?.(g, f); c.kit.groundMark(f.pos, { kind: 'sigil', r: .9, color: '#ff5a8a', life: 1.1 }); g.floatAt?.(f.pos, L('מאחור!', 'Behind!', '¡Por detrás!'), 'crit', 2.8); g.hitstop?.(.05); play('sv4_080_back', .8); }
+          const bk = !!f && behind;
+          slash(c, P, p.facing, bk ? { pal: P_ROSE, pk: 'rs', roll: -1.15, tilt: -.35, s0: .6, s1: 1.5, life: .28 } : { roll: -1.15, tilt: -.35, s0: .5, s1: 1.2, life: .24 });
+          c.kit.flash(P, { color: bk ? '#ff5a8a' : '#b48aff', r: bk ? 1.4 : f ? 1 : .6, life: bk ? .22 : .16 });
+          if (bk) { g.jobT1?.T1S?.expose?.(g, f); g.floatAt?.(f.pos, L('מאחור!', 'Behind!', '¡Por detrás!'), 'crit', 2.8); g.hitstop?.(.05); play('sv4_080_back', .8); }
           play(f ? 'sv4_080_cut' : 'sv4_001_miss', .9);
         },
       });
@@ -280,7 +284,7 @@ export default {
       c.at(.14, null, () => {
         const f0 = p.facing, x0 = p.pos.x, y0 = p.pos.y + 1.15, z0 = p.pos.z;
         for (let i = 0; i < 5; i++) {
-          const a = f0 + (i - 2) * .22, sa = Math.sin(a), ca = Math.cos(a), k = vox('kn.05', KNIFE, K_STEEL, { px: .05, depth: 1, outline: '#0a0612' });
+          const a = f0 + (i - 2) * .22, sa = Math.sin(a), ca = Math.cos(a), k = vox('kn.07', KNIFE, K_STEEL, { px: .07, depth: 1, outline: '#0a0612' });
           k.rotation.set(-PI / 2 + .25, a - PI / 2, 0);
           c.kit.add(k, .32, (e, q) => { const d = .5 + 5.8 * q; k.position.set(x0 + sa * d, y0 - .25 * q, z0 + ca * d); setOpacity(k, q < .8 ? 1 : (1 - q) / .2); });
         }
@@ -308,10 +312,15 @@ export default {
       play('sv4_083_gather', .9);
       runStd(c, { buffAt: .15, buff(c) {
         c.kit.shock(p.pos, { color: '#7a5ac8', r0: 1.7, r1: .3, life: .3 });
-        c.kit.debris(p.pos, { n: 7, colors: ['#3a2a6a', '#9a8ad0', '#140a24'], size: .13, speed: 1.6, up: 3, gravity: 2, life: .8 });
         // the wisp at her heels while it lasts (not the cast's: a skill cutting in, or the cast's end, leaves it)
         const until = (g.time || 0) + 6;
-        c.kit.raw.trail(() => (p.dead || (g.time || 0) > until ? null : p.pos), { color: '#7a5ac8', size: .13, life: .35, dur: 6, every: .05, jitter: .18, rise: .3 });
+        const w = vox('wisp', WISP, WISP_PAL, { px: .09, depth: 1, outline: false });
+        c.kit.raw.add(w, 6, (e, k) => {
+          if (p.dead || (g.time || 0) > until) return false;
+          const f = p.facing, fl = 1 + Math.sin(e.t * 23) * .12, gy = c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y);
+          w.position.set(p.pos.x - Math.sin(f) * .75, gy + .08, p.pos.z - Math.cos(f) * .75); w.rotation.set(-PI / 2, f - PI / 2, 0);
+          w.scale.set(fl, 1, 1); setOpacity(w, (k < .03 ? k / .03 : k > .92 ? (1 - k) / .08 : 1) * .85);
+        });
         play('sv4_083_go', .8);
       } });
     },
@@ -332,7 +341,7 @@ export default {
       c.kit.shock(p.pos, { color: '#c8b8ff', r0: 2.4, r1: .25, life: .4 });
       runStd(c, { buffAt: .3, buff(c) {
         const f = p.facing;
-        thrust(c, at(p, f + .5, .45, 1.05), f, { pal: N_SHINE, pk: 'sh', len: .55, life: .2, tilt: -.4 });
+        thrust(c, at(p, f + .5, .45, 1.05), f, { pal: N_SHINE, pk: 'sh', len: .55, life: .3, tilt: -.4 });
         c.kit.flash(at(p, f, .9, 1.05), { color: '#ffffff', r: .5, life: .14 });
         play('sv4_085_ting', .7);
       } });
@@ -351,11 +360,11 @@ export default {
     run(c) {
       const p = c.p; pose(c);
       play('sv4_082_drip', .8);
-      c.kit.debris(at(p, p.facing + .6, .45, .9), { n: 4, colors: ['#8fe05a', '#c8ff7a', '#2a6a1a'], size: .08, speed: .4, up: .4, life: .5, y0: .3 });
+      c.kit.debris(at(p, p.facing + .6, .45, .9), { n: 4, colors: ['#8fe05a', '#c8ff7a', '#2a6a1a'], size: .08, speed: .4, up: .4, life: .22, y0: .3 });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0], P = f ? topOf(f, .55) : at(p, p.facing, 1.5, 1);
-          slash(c, P, p.facing, { pal: P_VENOM, pk: 'vn', roll: .35, tilt: -.9, s0: .45, s1: .95, life: .2 });
+          slash(c, P, p.facing, { pal: P_VENOM, pk: 'vn', ink: false, roll: .35, tilt: -.9, s0: .45, s1: .95, life: .2 });
           if (f) { c.kit.groundMark(f.pos, { kind: 'venom', r: 1, color: '#8fe05a', life: 1.4 }); c.kit.flash(P, { color: '#b8ff7a', r: .8, life: .15 }); }
           play(f ? 'sv4_082_kiss' : 'sv4_001_miss', .9);
         },
