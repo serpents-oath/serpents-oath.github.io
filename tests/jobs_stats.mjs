@@ -123,14 +123,21 @@ if (want('game')) {
     await keyTo(page, 'KeyO', 'stats', statsOpen); await page.waitForFunction(() => !!document.querySelector('#statswin [data-k=luk]'), null, { timeout: 30000 }).catch(() => {});
     const win = await page.evaluate(() => { const el = document.querySelector('#statswin'); return el ? { luk: !!el.querySelector('[data-k=luk]'), text: el.textContent } : null; });
     ok('game: the O window opens with a LUK row and an Evasion line', !!win && win.luk && /Evasion|Evade/i.test(win.text), win && win.text.slice(0, 160));
-    // jobless power: the highest of STR/DEX/INT/LUK
+    // jobless power: the highest of STR/DEX/INT/LUK. A jobless character's points up to level 10 go into STR (Roy 11.11:
+    // private.jobless_str, the stand-in's row too); the Water of Lethe gives them back and the trigger adds STR again only on a
+    // level change. So here: every point back first (as a Water would, the Water itself kept for its own check below)
+    await page.evaluate(async () => { const g = __g, row = window.__dv.row; for (const k of Object.keys(row.alloc)) row.alloc[k] = 0; await g.onlineStats.bind('local'); g.hero.clamp?.(); g.jobs.refresh(); });
     const p1 = await page.evaluate(async () => { const S = __g.onlineStats; const p0 = __g.hero.stats.power, b = __g.hero.bonus.power || 0; const r = await S.spend({ luk: 632 }); return { ok: r.ok || r.code, p0, power: __g.hero.stats.power, b, sp: S.power() }; });
     ok('game 3.4: no job, nothing spent: power 1 (not the level\'s); all 632 in LUK: 1 + 4x632/420, the hero\'s power follows', p1.ok === true && near(p1.sp, 1 + 4 * 632 / 420, 1e-9) && near(p1.power / p1.p0, (p1.sp + p1.b) / (1 + p1.b), 1e-9), p1);
     await page.evaluate(() => __g.statsWin?.render?.()); await sleep(300);
     await shot(page, 'stats-window-luk.png');
     // hovering LUK: the table of gaps (the row's title)
     const hov = await page.evaluate(() => document.querySelector('#statswin [data-k=luk]')?.getAttribute('title') || '');
-    ok('game 3.6: hovering LUK shows the level-gap table with her numbers (90% at 25 below, 99% at 70)', /25/.test(hov) && /90/.test(hov) && /99/.test(hov), hov.replace(/\n/g, ' / '));
+    // (Roy 16.11, wsys item 3: the level-gap curve; was the spec's 90% at 25 below) her own numbers: the formula at each gap
+    const want = await page.evaluate(() => { const S = __g.onlineStats, L = __g.hero.level; return { d25: 100 * S.evade(L - 25), d70: 100 * S.evade(L - 70), same: 100 * S.evade(L) }; });
+    const shown = (re) => +((hov.match(re) || [])[1] ?? NaN);
+    ok(`game 3.6: hovering LUK shows the level-gap table with her numbers (25 below ${want.d25.toFixed(1)}%, same level ${want.same.toFixed(1)}%, 70 below 99%)`,
+      Math.abs(shown(/25 below:\s*([\d.]+)%/) - want.d25) < .06 && Math.abs(shown(/of your level:\s*([\d.]+)%/) - want.same) < .06 && shown(/70 below:\s*([\d.]+)%/) === 99, hov.replace(/\n/g, ' / '));
     await keyTo(page, 'KeyO', 'stats', statsOpen, false); await sleep(400);
 
     // a picture of it: a wolf far below her, a blow, the float
