@@ -396,10 +396,10 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_181_descend', .85);
-      const m = vox('diadem.14', DIADEM, DIADEM_PAL, { px: .14, depth: 3, outline: false });
+      const m = vox('diadem.2', DIADEM, DIADEM_PAL, { px: .2, depth: 3, outline: false });
       c.kit.add(m, .9, (e, k, dt, cam) => { // high above her, large; it comes down, shrinking, onto her head and settles
-        const q = ease(Math.min(1, e.t / .5)), s = 1 - q * .58, y = p.pos.y + 5 - q * 2.9;
-        m.position.set(p.pos.x, y + (e.t > .5 ? Math.sin((e.t - .5) * 20) * .03 : 0), p.pos.z); m.rotation.set(-.85, camYaw(cam, p.pos.x, p.pos.z) + (1 - q) * 3, 0); // (leant back toward the camera, which looks down)
+        const q0 = Math.min(1, e.t / .5), q = q0 * q0, s = 1 - q * .65, y = p.pos.y + 5 - q * 2.9; // (slow from high up, quick onto her head)
+        m.position.set(p.pos.x, y + (e.t > .5 ? Math.sin((e.t - .5) * 20) * .03 : 0), p.pos.z); bill(m, cam); // (always face on to the camera, which looks down)
         m.scale.set(s, s, s); setOpacity(m, e.t < .1 ? e.t / .1 : k > .8 ? (1 - k) / .2 : 1);
       });
       runStd(c, { buffAt: .52, buff(c) {
@@ -715,7 +715,7 @@ export default {
       c.at(BURST, null, () => { // the falling stars: one onto her, one onto each ally (up to 5)
         const hs = allies(g, { r: 12 }).slice(0, 6), sx = p.pos.x, sy = p.pos.y + 5.5, sz = p.pos.z;
         for (const h of hs) {
-          const m = vox('star8.06', STAR8, STAR_PAL, { px: .06, depth: 1, outline: false });
+          const m = vox('star8.1', STAR8, STAR_PAL, { px: .1, depth: 1, outline: false });
           c.kit.add(m, LAND - BURST + .1, (e, k, dt, cam) => {
             const q = Math.min(1, e.t / (LAND - BURST)), qq = q * q, tx = h.pos.x, ty = yOf(h, p) + 1, tz = h.pos.z;
             m.position.set(sx + (tx - sx) * q, sy + (ty - sy) * qq, sz + (tz - sz) * q); bill(m, cam); m.rotateZ(e.t * 8); setOpacity(m, q >= 1 ? 0 : 1);
@@ -829,7 +829,7 @@ export default {
         const gob = vox('goblet.23', GOBLET, GOBLET_PAL, { px: .23, depth: 4, outline: false });
         c.kit.add(gob, 2.6, (e, k, dt, cam) => { // up out of the circle (.1-.9), tips to pour (1.05-1.3), held, gone into the star at 2.55
           const t = e.t, up = ease(Math.min(1, t / .8)), tip = t < .95 ? 0 : ease(Math.min(1, (t - .95) / .25)) * (t < 1.7 ? 1 : Math.max(0, 1 - (t - 1.7) / .3));
-          gob.position.set(P.x, gy - 1.5 + up * 6.6, P.z); gob.rotation.set(-.7, camYaw(cam, P.x, P.z), tip * .9); // (leant back toward the camera, which looks down: its side shows)
+          gob.position.set(P.x, gy - 1.5 + up * 6, P.z); gob.rotation.set(-.7, camYaw(cam, P.x, P.z), tip * .55); // (leant back toward the camera, which looks down: its side shows)
           const s = .4 + up * .6; gob.scale.set(s, s, s); setOpacity(gob, t < .15 ? t / .15 : t > 2.35 ? Math.max(0, 1 - (t - 2.35) / .2) : 1);
         });
       });
