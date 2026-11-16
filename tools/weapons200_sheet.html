@@ -1,0 +1,65 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>weapons200 sheet</title>
+<style>body{margin:0;background:#2a2230;font:11px monospace;color:#eee}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="out"></canvas>
+<script type="module">
+// WEAPONS 200 (phase 2): the recipe's page. Loads the game's modules (no world), registers the 200 (js/weapons200/online.js) and offers
+//   window.__bake(ids)        the game's own icon of each id (weapons.js iconFor: rendered from the model, the game's ink pass), data URLs
+//   window.__masks(ids, n)    each icon's alpha mask at n px (n = 32: the acceptance size), as '0'/'1' strings
+//   window.__tris(ids)        each model's triangles and meshes (the budget)
+//   ?batch=w1a                draws the batch's contact sheet: each item's model at the game camera's 45 degrees, its icon at 48 px (x2)
+//                             and at 32 px (x2), its names (tools/weapons200_icons.mjs takes the picture)
+import * as THREE from '../js/three.module.min.js';
+import * as W from '../js/weapons.js';
+import '../js/rpg.js';
+import * as C from '../js/catalog.js';
+import { addJobCatalog } from '../js/online/jobarms.js';
+import { registerWeapons200 } from '../js/weapons200/online.js';
+import { ROWS, BY_ID } from '../js/weapons200/data.js';
+import { NAMES } from '../js/weapons200/models/index.js';
+import { batches } from '../js/weapons200/registry.js';
+import { createRenderer } from '../js/render.js';
+addJobCatalog(); registerWeapons200();
+for (const k of Object.keys(W.EXTRA_ICONS)) if (k.startsWith('sa_wpn_')) delete W.EXTRA_ICONS[k]; // (this page always renders the icon fresh from the model: never the baked cache)
+const idOf = (wpn, g = 0) => { const r = BY_ID.get(wpn); const id = C.makeId(r.base, r.lvl, g); C.resolve(id); return id; };
+const load = (u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
+window.__bake = async (wpns, g = 0) => { const out = {}; for (const w of wpns) out[w] = await W.iconFor(idOf(w, g)); return out; };
+window.__masks = async (wpns, n = 32) => {
+  const out = {}, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = false;
+  for (const w of wpns) { const im = await load(await W.iconFor(idOf(w))); x.clearRect(0, 0, n, n); if (im) x.drawImage(im, 0, 0, n, n); const d = x.getImageData(0, 0, n, n).data; let s = ''; for (let i = 3; i < d.length; i += 4) s += d[i] > 128 ? '1' : '0'; out[w] = s; }
+  return out;
+};
+const OFF = new Set(['shield', 'charm', 'arrows', 'orb', 'book', 'focus']);
+const modelOf = (id) => (OFF.has(C.catOf(id)) ? W.makeGearModel(id) : W.makeWeapon(id).right); // (an off hand: its gear model)
+window.__tris = (wpns) => Object.fromEntries(wpns.map((w) => { let t = 0, m = 0, mats = new Set(); const g = modelOf(idOf(w)); g.traverse((o) => { if (o.isMesh && !o.userData.outline) { m++; mats.add(o.material); const ix = o.geometry.index; t += (ix ? ix.count : o.geometry.attributes.position.count) / 3; } }); return [w, { tris: Math.round(t), meshes: m, mats: mats.size }]; }));
+window.__ready = true;
+
+const Q = new URLSearchParams(location.search), batch = Q.get('batch');
+if (batch) {
+  const ids = batches(ROWS)[batch] || [], cols = +(Q.get('cols') || 4), TW = 150, TH = 150, cw = TW + 48 * 2 + 32 * 2 + 30, ch = TH + 30;
+  const out = document.getElementById('out'); out.width = cols * cw; out.height = Math.ceil(ids.length / cols) * ch;
+  const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.fillStyle = '#2a2230'; o.fillRect(0, 0, out.width, out.height);
+  const cv = document.createElement('canvas');
+  const R = createRenderer(cv, { fixed: [TW, TH], alpha: true, fov: 8, outlinePx: 1 }); R.post.uniforms.vig.value = 0;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight('#fff4e0', '#5a4a6a', 1.35));
+  const key = new THREE.DirectionalLight('#fff0d8', 2.0); key.position.set(-3, 8, 6); scene.add(key);
+  for (let i = 0; i < ids.length; i++) {
+    const wpn = ids[i], id = idOf(wpn), x0 = (i % cols) * cw + 6, y0 = Math.floor(i / cols) * ch + 4, g = new THREE.Group();
+    const m = modelOf(id); g.add(m); m.rotation.x = -Math.PI / 2; g.rotation.set(-Math.PI / 4 * .6, .5, 0); // (seen from above at the follow camera's pitch)
+    scene.add(g); scene.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(g), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), fit = Math.max(sz.x, sz.y) * .58 + .02;
+    R.camera.position.set(c.x, c.y, c.z + fit / Math.tan(THREE.MathUtils.degToRad(R.camera.fov / 2))); R.camera.lookAt(c);
+    R.render(scene); scene.remove(g);
+    o.fillStyle = '#3a3044'; o.fillRect(x0, y0, TW, TH); o.drawImage(cv, 0, 0, TW, TH, x0, y0, TW, TH);
+    const im = await load(await W.iconFor(id));
+    o.fillStyle = '#5a3a24'; o.fillRect(x0 + TW + 6, y0, 96, 96); if (im) o.drawImage(im, x0 + TW + 6, y0, 96, 96);
+    const t = document.createElement('canvas'); t.width = t.height = 32; const tx = t.getContext('2d'); tx.imageSmoothingEnabled = true; if (im) tx.drawImage(im, 0, 0, 32, 32);
+    o.fillStyle = '#5a3a24'; o.fillRect(x0 + TW + 108, y0, 64, 64); o.drawImage(t, x0 + TW + 108, y0, 64, 64);
+    const r = BY_ID.get(wpn); o.fillStyle = '#f0e6d0'; o.font = '11px monospace'; o.textAlign = 'left';
+    o.fillText(`${wpn} L${r.lvl} ${r.name.en}`, x0, y0 + TH + 12);
+    o.fillText(`${NAMES[wpn]?.he || '-'} / ${NAMES[wpn]?.es || '-'}`, x0, y0 + TH + 24);
+  }
+  window.__done = true;
+}
+</script></body></html>

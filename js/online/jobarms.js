@@ -546,6 +546,7 @@ export function installJobArms(g, { ui } = {}) {
     const aimAt = (q) => tmpV.set(q.pos.x, q.pos.y + ((q.T?.height || 2) * .55), q.pos.z);
     const dir = e ? aimAt(e).sub(pos).normalize() : new THREE.Vector3(fx, 0, fz);
     const A = arrowSpec(hero);
+    if (!orb) g.onArrowShot?.(p); // (WEAPONS 200, only with ?weapons200=1: its arrows are counted, 1 a shot: js/weapons200/play.js)
     const mesh = orb ? meshFor('orb', { color: W.orbColor || (W.element === 'fire' ? '#ff8a3a' : '#9ff0ff'), r: x.orb === 2 ? .2 : .14 }) : meshFor('arrow', A?.arrow || {});
     mesh.position.copy(pos); mesh.quaternion.setFromUnitVectors(FWD, dir); g.scene?.add(mesh); // (its head, +z, along the flight)
     let pierce = orb ? 0 : Math.max(x.pierce ? x.pierce - 1 : 0, W.pierce ? W.pierce - 1 : 0);
