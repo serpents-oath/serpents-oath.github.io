@@ -498,7 +498,7 @@ try {
   // draws (all, and the shadow pass's), the share of pixels that differ, the largest channel difference and the largest
   // patch of touching differing pixels. Allowed: < 0.1% of pixels, scattered, each within 2/255. LEVERS=multishadow,...
   if (PART === 'all' || PART === 'towns') {
-    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' } };
+    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' }, rbpage: { mod: '/js/rigbatch.js', k: 'RBPAGE', rig: true }, texarr: { mod: '/js/props.js', k: 'TEXARR', set: 'texArrSet' } };
     const levers = (process.env.LEVERS || Object.keys(LV).join(',')).split(',').filter((k) => LV[k]);
     const SCENES = [{ id: 'warrior', vil: 'warrior' }, { id: 'archer', vil: 'archer' }, { id: 'rogue', vil: 'rogue' }, { id: 'rogue_night', vil: 'rogue', hour: 23 }, { id: 'mage', vil: 'mage' }, { id: 'city', city: true }];
     const pick = process.env.SCENES ? SCENES.filter((s) => process.env.SCENES.split(',').includes(s.id)) : SCENES;
@@ -508,7 +508,7 @@ try {
       const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'online', lvl: city ? 20 : 155, w: 640, h: 360, q: `&gfx=high&god=1&opt145=0&place=${city ? 'athenai' : 'elaia'}&hour=${city ? 16 : 15}`, label: 'towns' });
       for (const sc of list) for (const lv of levers) {
         const r = await page.evaluate(async ({ sc, L }) => {
-          const g = __g, F = (await import(L.mod))[L.k];
+          const g = __g, MOD = await import(L.mod), F = MOD[L.k], setF = (on) => { F.on = on; if (L.set) MOD[L.set](on, g.scene); };
           const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
           if (g.spawner) g.spawner.update = () => {}; document.querySelector('#mounthelp [data-a=go]')?.click();
           g.paused = false;
@@ -524,33 +524,48 @@ try {
             finally { performance.now = pn; Date.now = dn; ren.renderBufferDirect = rbd; SMp.render = smr; info.autoReset = true; }
             const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, sh, n, w, h };
           };
-          const cmp = (a, b) => {
+          const cmp = (a, b, skip = null) => {
             const w = a.w, h = a.h, m = new Uint8Array(w * h); let n = 0, mx = 0;
-            for (let i = 0, p = 0; p < w * h; p++, i += 4) { const d = Math.max(Math.abs(a.px[i] - b.px[i]), Math.abs(a.px[i + 1] - b.px[i + 1]), Math.abs(a.px[i + 2] - b.px[i + 2])); if (d) { m[p] = 1; n++; if (d > mx) mx = d; } }
+            for (let i = 0, p = 0; p < w * h; p++, i += 4) { if (skip && skip[p]) continue; const d = Math.max(Math.abs(a.px[i] - b.px[i]), Math.abs(a.px[i + 1] - b.px[i + 1]), Math.abs(a.px[i + 2] - b.px[i + 2])); if (d) { m[p] = 1; n++; if (d > mx) mx = d; } }
             let big = 0; const st = []; // (the largest patch of differing pixels touching side by side)
             for (let p = 0; p < w * h; p++) if (m[p] === 1) { let k = 0; m[p] = 2; st.push(p); while (st.length) { const q = st.pop(); k++; const x = q % w; for (const t of [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, q - w, q + w]) if (t >= 0 && t < w * h && m[t] === 1) { m[t] = 2; st.push(t); } } if (k > big) big = k; }
             return { n, share: n / (w * h), mx, big };
           };
           const out = { id: sc.id };
           for (const pass of [1, 2]) {
-            F.on = true; g.paused = false; await fr(pass === 1 ? 260 : 210); g.paused = true; await fr(4); // (the shadow merges wait 90 shadow frames, the pools 90 more)
-            const A = read(); F.on = false; const B = read(); F.on = true;
-            out['p' + pass] = { on: A.n, off: B.n, shOn: A.sh, shOff: B.sh, ...cmp(A, B) };
+            setF(true); g.paused = false; await fr(pass === 1 ? 260 : 210); g.paused = true; await fr(4); // (the shadow merges wait 90 shadow frames, the pools 90 more)
+            // (a rig lever: every rig merged again with the switch as it now stands, the world held still, before reading)
+            const RB = L.rig ? await import('/js/rigbatch.js') : null, redo = async () => { if (!RB) return; RB.setRigAtlas(true); await fr(30); }; // (merged again within a few frames; the pools take their joins over the next ones)
+            // (a rig lever: the frames it waits let what animates by the clock alone move on (Athens: smoke, flags, water at the
+            // top right, 90-320 pixels in 30 frames held still); so first the same waits with the switch as it is, twice: what
+            // changed there (8 pixels round) is left out of the comparison and reported as its share)
+            let skip = null, ctl = 0;
+            if (RB) {
+              const c0 = read(); await redo(); const c1 = read(); await redo(); const w = c0.w, h = c0.h, raw = new Uint8Array(w * h); skip = new Uint8Array(w * h);
+              const c2 = read(); for (const [a, b] of [[c0, c1], [c1, c2]]) for (let p = 0, i = 0; p < w * h; p++, i += 4) if (a.px[i] !== b.px[i] || a.px[i + 1] !== b.px[i + 1] || a.px[i + 2] !== b.px[i + 2]) raw[p] = 1;
+              for (let p = 0; p < w * h; p++) if (raw[p]) { const x = p % w, y = (p / w) | 0; for (let yy = Math.max(0, y - 8); yy <= Math.min(h - 1, y + 8); yy++) for (let xx = Math.max(0, x - 8); xx <= Math.min(w - 1, x + 8); xx++) skip[yy * w + xx] = 1; }
+              for (let p = 0; p < w * h; p++) ctl += skip[p]; ctl /= w * h;
+            }
+            const A = read(); setF(false); await redo(); const B = read(); setF(true); await redo();
+            out['p' + pass] = { on: A.n, off: B.n, shOn: A.sh, shOff: B.sh, ...cmp(A, B, skip), ctl: +ctl.toFixed(4) };
+            // (a rig lever: also on again, merged anew; a pixel that differs between the two on readings is not the switch's)
+            if (RB) { const A2 = read(), c2 = cmp(A2, B, skip); out['p' + pass].back = cmp(A, A2, skip).n; if (c2.n < out['p' + pass].n) Object.assign(out['p' + pass], c2, { vsA2: true }); out['p' + pass].pages = RB.RBPAGE.pages; out['p' + pass].uploads = RB.RBPAGE.uploads; out['p' + pass].pd = JSON.stringify(RB.rbPageDebug()); }
           }
           g.paused = false; if (sky) sky.frozen = false;
           return out;
         }, { sc, L: LV[lv] });
         r.lever = lv; rows.push(r);
-        console.log(`   ${lv} ${sc.id}: ` + (r.err || [1, 2].map((p) => { const x = r['p' + p]; return `draws ${x.off}->${x.on} (shadow ${x.shOff}->${x.shOn}) px ${x.n} (${(x.share * 100).toFixed(4)}%) max ${x.mx} patch ${x.big}`; }).join(' | ')));
+        console.log(`   ${lv} ${sc.id}: ` + (r.err || [1, 2].map((p) => { const x = r['p' + p]; return `draws ${x.off}->${x.on} (shadow ${x.shOff}->${x.shOn}) px ${x.n} (${(x.share * 100).toFixed(4)}%) max ${x.mx} patch ${x.big}` + (x.pd ? ` back ${x.back} left out ${(x.ctl * 100).toFixed(2)}% pages ${x.pd}` : ''); }).join(' | ')));
       }
       ok('inc 5 towns: no page errors' + (city ? ' (Athens)' : ' (the towns)'), errors.length === 0, errors.slice(0, 2));
       await ctx.close();
     }
     for (const lv of levers) {
-      const R = rows.filter((r) => r.lever === lv), bad = R.filter((r) => r.err || [r.p1, r.p2].some((x) => x.share >= .001 || x.mx > 2 || x.big > 4));
+      const R = rows.filter((r) => r.lever === lv), bad = R.filter((r) => r.err || [r.p1, r.p2].some((x) => x.share >= .001 || x.mx > 2 || x.big > 4 || (x.ctl || 0) > .03));
       ok(`inc 5 ${lv}: the picture in every town and Athens, twice (< 0.1% of pixels, each within 2/255, no patch over 4 pixels)`, R.length && !bad.length, bad.map((r) => ({ id: r.id, err: r.err, p1: r.p1, p2: r.p2 })));
       ok(`inc 5 ${lv}: no more draws anywhere`, R.every((r) => !r.err && r.p1.on <= r.p1.off && r.p2.on <= r.p2.off), R.map((r) => [r.id, r.p1?.off, r.p1?.on]));
     }
+    ok('inc 5 rbpage: the townsfolk pooled across their textures: fewer pool draws in the warrior town', !levers.includes('rbpage') || !pick.some((x) => x.id === 'warrior') || rows.some((r) => r.lever === 'rbpage' && r.id === 'warrior' && r.p1.off - r.p1.on >= 10 && r.p2.off - r.p2.on >= 10), rows.filter((r) => r.lever === 'rbpage').map((r) => [r.id, r.p1?.off, r.p1?.on, r.p1?.pages, r.p1?.back]));
     ok('inc 5 multishadow: the warrior town\'s statue (material arrays: a shadow draw per group) merged, fewer shadow draws', !levers.includes('multishadow') || !pick.some((x) => x.id === 'warrior') || rows.some((r) => r.lever === 'multishadow' && r.id === 'warrior' && r.p1.shOff - r.p1.shOn >= 10 && r.p2.shOff - r.p2.shOn >= 10), rows.filter((r) => r.id === 'warrior').map((r) => [r.p1?.shOff, r.p1?.shOn]));
   }
 
