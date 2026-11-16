@@ -54,19 +54,28 @@ export function priceV4(id) {
   if (r.tier === 1) return JOB1_PRICE(r.lvl);
   return feePrice(r.cat === 'ULTIMATE' ? 'ult' : 'lesson', r.lvl);
 }
-// why she may not buy it now (the server's codes: learn_v4_skill), or null. o: { job, tier, path (her calling, 'hecate' |
-// 'asclepius'), level, known, drachma }
+// why she may not buy it now (the server's codes: learn_v4_skill), or null. The old system's rules (learn_job_skill, Roy r37 and
+// 15.11): any profession's skill, once she has a profession, judged by her STANDING in the skill's own profession (its tier and
+// calling when she holds it: her active job or her second, not archived; else job 1 and no calling), and never above her level.
+// o: { job (her active job), tier, path (her standing in the skill's job; path 'hecate' | 'asclepius'), level, known, drachma, staff }
 export function learnProblemV4(id, o) {
   const r = BY_ID.get(id);
   if (!r || r.tier === 0) return 'SKILL_NOT_SOLD';
-  if (!o.job) return 'NO_JOB';
-  if (r.job !== o.job) return 'JOB_INVALID';
-  if ((o.tier || 1) < r.tier) return 'TIER_LOW';
-  if (r.path && OLD_PATH[r.path] !== (o.path || null)) return 'PATH_INVALID';
-  if ((o.level || 1) < r.lvl) return 'LEVEL_LOW';
+  if (!o.staff) {
+    if (!o.job) return 'NO_JOB';
+    if ((o.tier || 1) < r.tier) return 'TIER_LOW';
+    if (r.path && OLD_PATH[r.path] !== (o.path || null)) return 'PATH_INVALID';
+    if ((o.level || 1) < r.lvl) return 'LEVEL_LOW';
+  }
   if (o.known) return 'SKILL_KNOWN';
   if ((o.drachma ?? 0) < priceV4(id)) return 'NO_DRACHMA';
   return null;
+}
+// her standing in profession j (jobshops.js standing, learn_job_skill's jr): jobs = her jobs record ({ job: { tier, path, archived } }),
+// active / activeTier / activePath: the active job's live values
+export function standingV4(j, { jobs = {}, active = null, activeTier = 1, activePath = null } = {}) {
+  if (active && active === j) return { tier: activeTier || 1, path: activePath || null };
+  const x = jobs?.[j]; return x && !x.archived ? { tier: x.tier || 1, path: x.path || null } : { tier: 1, path: null };
 }
 // the refund of her orphans: learnt = [{ skill_id, fee, source }] (the server's job_skill_learnt rows), kits = the old ids in her
 // saved kits. A paid row gives back what it cost (its fee, or the source's price when the row is the grandfathered kind with

@@ -20,11 +20,12 @@ import { SKILLS, ITEMS, iconFor } from '../weapons.js';
 import { Shops } from '../shops.js';
 import { JOB_SKILLS } from '../online/jobskills.js';
 import { JOB_NAME, TIER_NAME, JX } from '../online/jobs.js';
-import { TX, PATH_NAME } from '../online/jobtree.js';
+import { TX, PATH_NAME, PROF_TX } from '../online/jobtree.js';
+import { isStaff } from '../online/staffrole.js';
 import { DEV_RPC } from '../online/jobsdev.js';
 import { FIRST_SKILL } from '../skillrules.js';
 import { SKILLS_V4, BY_ID, CATS, OLD_PATH } from './index.js';
-import { convertKit, mergeKits, priceV4, learnProblemV4, refundable, ORPHANS, SALMON, successor, ULT_SLOT } from './kit.js';
+import { convertKit, mergeKits, priceV4, learnProblemV4, standingV4, refundable, ORPHANS, SALMON, successor, ULT_SLOT } from './kit.js';
 import { AUTHORED, isAuthoredV4 } from './skills/index.js';
 import { installRegistry } from './registry.js';
 import { installDebt } from './prims.js';
@@ -176,7 +177,10 @@ export async function installSkillsV4(g, { ui } = {}) {
     if (V.refund > 0) { toast(fmt(t(SX.refund), { n: V.refund }), 7000); if (s.local) g.hero?.addItem?.('drachma', V.refund); else await g.onlineProgress?.sync?.(); }
     take(); const k = V.kits[V.applied]; if (k) { V.kits[V.applied] = mergeKits(k, { skills: ids }); put(V.kits[V.applied]); g.syncHud?.(true); }
   }
-  const why = (id) => { const H = g.hero; return learnProblemV4(id, { job: J?.active || null, tier: J?.tier || 1, path: J?.path || null, level: H?.level || 1, known: !!V.kits[V.applied]?.skills.includes(id), drachma: H?.count?.('drachma') ?? 0 }); };
+  // her standing in a profession (jobshops.js standing: Roy r37, another profession's skills by her standing in it)
+  const standing = (j) => standingV4(j, { jobs: g.onlineStats?.jobs || {}, active: J?.active || null, activeTier: J?.tier || 1, activePath: J?.path || null });
+  const staffNow = () => { try { return !!isStaff(); } catch { return false; } };
+  const why = (id) => { const H = g.hero, st = standing(BY_ID.get(id)?.job); return learnProblemV4(id, { job: J?.active || null, tier: st.tier, path: st.path, staff: staffNow(), level: H?.level || 1, known: !!V.kits[V.applied]?.skills.includes(id), drachma: H?.count?.('drachma') ?? 0 }); };
   let busy = false;
   async function learn(id) {
     const H = g.hero, s = S(), bad = why(id);
@@ -199,17 +203,55 @@ export async function installSkillsV4(g, { ui } = {}) {
 
   // ---------------------------------------------------------------- the trainer (after jobshops.js has wrapped the shops)
   const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
+  // the hall's trainer, as jobshops.js trainer() sells the old skills: every authored skill of the hall's job (Roy r37: to any
+  // profession, judged by her standing in this one; another profession's asks first, below), not before her first oath, not
+  // above her standing's tier, never above her level (Roy 15.11), her calling's (a wizard on job 1 sees both)
+  const lv = (n) => L(`החל מרמה ${n}`, `From level ${n}`, `Desde el nivel ${n}`);
   function offers(npc) {
-    const H = g.hero, j = npc.job, out = [], k = V.kits[V.applied];
+    const H = g.hero, j = npc.job, out = [], k = V.kits[V.applied], staff = staffNow(), mine = !!J?.active || staff, st = standing(j), tier = staff ? 5 : mine ? st.tier : 0, path = staff ? null : mine ? st.path : null;
     for (const r of SKILLS_V4) {
       if (r.job !== j || !isAuthoredV4(r.id) || !SKILLS[r.id]) continue;
-      if (r.path && J?.path && OLD_PATH[r.path] !== J.path) continue;
-      const own = !!k?.skills.includes(r.id), bad = why(r.id), s = SKILLS[r.id];
-      const note = bad === 'TIER_LOW' ? L(`דורש עבודה ${r.tier}`, `Needs job ${r.tier}`, `Requiere el trabajo ${r.tier}`) : bad === 'NO_JOB' ? L('קודם להישבע שבועה ראשונה', 'Swear your first oath first', 'Primero haz tu primer juramento') : r.lvl > H.level ? L(`החל מרמה ${r.lvl}`, `From level ${r.lvl}`, `Desde el nivel ${r.lvl}`) : bad === 'JOB_INVALID' ? L('של מקצוע אחר', "Another job's", 'De otra clase') : null;
-      out.push({ key: 's:' + r.id, id: r.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(r.id), rarity: r.cat === 'ULTIMATE' ? 'legendary' : 'epic', mana: s.mana, cd: s.cd,
-        price: [coin(priceV4(r.id))], owned: own, min: r.lvl, note, can: !own && !bad, tier: r.tier, src: 'v4' });
+      if (r.path && path && OLD_PATH[r.path] !== path) continue;
+      const own = !!k?.skills.includes(r.id), s = SKILLS[r.id];
+      let note = null, can = !own && H.count('drachma') >= priceV4(r.id);
+      if (!mine) { note = L('קודם להישבע שבועה ראשונה', 'Swear your first oath first', 'Primero haz tu primer juramento'); can = false; }
+      else if (r.tier > tier) { note = L(`דורש עבודה ${r.tier}`, `Needs job ${r.tier}`, `Requiere el trabajo ${r.tier}`); can = false; }
+      else if (r.lvl > H.level) { note = lv(r.lvl); if (!H.noLocks && !staff) can = false; }
+      const o = { key: 's:' + r.id, id: r.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(r.id), rarity: r.cat === 'ULTIMATE' ? 'legendary' : 'epic', mana: s.mana, cd: s.cd,
+        price: [coin(priceV4(r.id))], owned: own, min: r.lvl, note, can, tier: r.tier, src: 'v4' };
+      // (jobshops.js decorate: its profession's tag; another profession's: red, a note, and the question before it buys)
+      o.prof = profTag(r.id);
+      const b = profBlock(r.id);
+      if (b?.code === 'otherProf') { o.profOther = b.code; if (!o.note) o.note = b.text; if (!o.owned) o.confirm = profAsk(r.id); }
+      out.push(o);
     }
     return out.filter((o) => !o.owned).sort((a, b) => a.tier - b.tier || a.min - b.min);
+  }
+  // skillprof.js for the SKL ids (its tag, its block, its question), the old ids as before (the tag shows in the skills window and
+  // the bar's tooltip too: ui.skillProfTag)
+  const LANGS = ['he', 'en', 'es'], pick = (x, lang) => (x ? x[lang] ?? x.en ?? '' : ''), bodyOf = () => (g.onlineChar?.body === 'm' ? 'm' : 'f');
+  function profTag(id) {
+    const r = BY_ID.get(id); if (!r?.job) return { ...PROF_TX.general };
+    const b = bodyOf(), out = {}, tierSet = r.job === 'mage' && r.tier >= 2 ? (r.path ? TIER_NAME[OLD_PATH[r.path]] : null) : TIER_NAME[r.job];
+    for (const lang of LANGS) out[lang] = [pick(JOB_NAME[r.job]?.[b], lang), fmt(pick(PROF_TX.tier, lang), { n: ROMAN[r.tier] || r.tier }), pick(tierSet?.[r.tier]?.[b], lang)].filter(Boolean).join(' · ');
+    return out;
+  }
+  function profBlock(id) {
+    const r = BY_ID.get(id); if (!r?.job || staffNow()) return null;
+    const code = !J?.active ? 'noJob' : r.job === J.active ? null : 'otherProf'; if (!code) return null;
+    const b = bodyOf(), text = {}; for (const lang of LANGS) text[lang] = fmt(pick(PROF_TX[code], lang), { p: pick(JOB_NAME[r.job]?.[b], lang) });
+    return { code, job: r.job, text };
+  }
+  function profAsk(id) {
+    const B = profBlock(id); if (!B || B.code !== 'otherProf') return null;
+    const b = bodyOf(), nm = SKILLS[id]?.name || BY_ID.get(id)?.name, text = {};
+    for (const lang of LANGS) text[lang] = fmt(pick(PROF_TX.ask, lang), { skill: pick(nm, lang) || id, p: pick(JOB_NAME[B.job]?.[b], lang), mine: pick(JOB_NAME[J.active]?.[b], lang) });
+    return { title: { ...PROF_TX.askTitle }, text, yes: { ...PROF_TX.askYes }, no: { ...PROF_TX.askNo } };
+  }
+  if (g.skillProf) {
+    const P0 = g.skillProf;
+    g.skillProf = { ...P0, tag: (id) => (isV4(id) ? profTag(id) : P0.tag(id)), block: (id) => (isV4(id) ? profBlock(id) : P0.block(id)), ask: (id) => (isV4(id) ? profAsk(id) : P0.ask(id)) };
+    if (ui) { const tag0 = ui.skillProfTag; ui.skillProfTag = (id) => (id && isV4(id) ? t(profTag(id)) : tag0 ? tag0(id) : ''); }
   }
   const P = Shops.prototype;
   const wrapShops = () => {
@@ -306,8 +348,8 @@ DEV_RPC.push((name, a, { row, view, err, g }) => {
     return { ...view(), refund, skills, orphans: ORPHANS.length };
   }
   if (name === 'learn_v4_skill') {
-    const id = a.p_skill, j = row.active_job, jr = j && row.jobs[j], H = g.hero;
-    const bad = learnProblemV4(id, { job: j, tier: jr?.tier || 1, path: jr?.path || null, level: row.level, known: (row.learnt || []).includes(id), drachma: H?.count?.('drachma') ?? 0 });
+    const id = a.p_skill, r = BY_ID.get(id), H = g.hero, st = standingV4(r?.job, { jobs: row.jobs });
+    const bad = learnProblemV4(id, { job: row.active_job, tier: st.tier, path: st.path, level: row.level, known: (row.learnt || []).includes(id), drachma: H?.count?.('drachma') ?? 0 });
     if (bad) throw err(bad);
     (row.learnt ||= []).push(id);
     return { ...view(), fee: priceV4(id), skill: id };

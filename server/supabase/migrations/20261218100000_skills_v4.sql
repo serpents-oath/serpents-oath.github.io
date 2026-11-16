@@ -15,7 +15,8 @@
 --   2. private.skill_v4_legacy   old id -> its SKL successor; private.skill_v4_orphan: the old job skills with none
 --   3. private.skill_v4_sync / skill_v4_refund   once per character: when, how much, what
 --   4. public.skills_v4_sync(p_id, p_rev)          {refund, skills (her paid SKL ids and the successors of her paid old ones)}
---   5. public.learn_v4_skill(p_id, p_rev, p_skill) buys one at the trainer (kit.js learnProblemV4's codes and priceV4's price)
+--   5. public.learn_v4_skill(p_id, p_rev, p_skill) buys one at the trainer (kit.js learnProblemV4's codes and priceV4's price):
+--      learn_job_skill's rules (Roy r37: any profession's skill by her standing in it; Roy 15.11: never above her level)
 --   6. private.job_skill_kept: a refunded skill is not kept in her old kits (20261108130000_skill_economy.sql's rule otherwise)
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -37,29 +38,29 @@ delete from private.skill_v4_source;
 insert into private.skill_v4_source (skill_id, job, path, tier, lvl, cat, price, open) values
   ('SKL-000', null, null, 0, 1, 'STRIKE', 0, true),
   ('SKL-001', 'warrior', null, 1, 10, 'STRIKE', 1500, true),
-  ('SKL-002', 'warrior', null, 1, 35, 'CONTROL', 14400, false),
+  ('SKL-002', 'warrior', null, 1, 35, 'CONTROL', 14400, true),
   ('SKL-003', 'warrior', null, 1, 27, 'BUFF', 5800, true),
-  ('SKL-004', 'warrior', null, 1, 13, 'STRIKE', 1750, false),
-  ('SKL-005', 'warrior', null, 1, 31, 'BUFF', 9150, false),
+  ('SKL-004', 'warrior', null, 1, 13, 'STRIKE', 1750, true),
+  ('SKL-005', 'warrior', null, 1, 31, 'BUFF', 9150, true),
   ('SKL-006', 'warrior', null, 1, 17, 'CONTROL', 2050, true),
-  ('SKL-007', 'warrior', null, 1, 22, 'STRIKE', 3300, false),
-  ('SKL-008', 'warrior', null, 1, 39, 'BUFF', 22700, false),
+  ('SKL-007', 'warrior', null, 1, 22, 'STRIKE', 3300, true),
+  ('SKL-008', 'warrior', null, 1, 39, 'BUFF', 22700, true),
   ('SKL-009', 'warrior', null, 2, 40, 'MOBILITY', 41500, true),
   ('SKL-010', 'warrior', null, 2, 54, 'DEBUFF', 55500, true),
-  ('SKL-011', 'warrior', null, 2, 59, 'BUFF', 60000, false),
+  ('SKL-011', 'warrior', null, 2, 59, 'BUFF', 60000, true),
   ('SKL-012', 'warrior', null, 2, 72, 'AOE', 73000, true),
-  ('SKL-013', 'warrior', null, 2, 65, 'BUFF', 66000, false),
-  ('SKL-014', 'warrior', null, 2, 44, 'STRIKE', 45500, false),
+  ('SKL-013', 'warrior', null, 2, 65, 'BUFF', 66000, true),
+  ('SKL-014', 'warrior', null, 2, 44, 'STRIKE', 45500, true),
   ('SKL-015', 'warrior', null, 2, 49, 'GUARD', 50500, true),
   ('SKL-016', 'warrior', null, 2, 79, 'ULTIMATE', 106500, true),
-  ('SKL-017', 'warrior', null, 3, 80, 'STRIKE', 81000, false),
-  ('SKL-018', 'warrior', null, 3, 107, 'BUFF', 107500, false),
-  ('SKL-019', 'warrior', null, 3, 119, 'BUFF', 119500, false),
-  ('SKL-020', 'warrior', null, 3, 88, 'STRIKE', 89000, false),
-  ('SKL-021', 'warrior', null, 3, 131, 'BUFF', 131500, false),
-  ('SKL-022', 'warrior', null, 3, 141, 'AOE', 141500, false),
-  ('SKL-023', 'warrior', null, 3, 97, 'BUFF', 98000, false),
-  ('SKL-024', 'warrior', null, 3, 149, 'ULTIMATE', 199000, false),
+  ('SKL-017', 'warrior', null, 3, 80, 'STRIKE', 81000, true),
+  ('SKL-018', 'warrior', null, 3, 107, 'BUFF', 107500, true),
+  ('SKL-019', 'warrior', null, 3, 119, 'BUFF', 119500, true),
+  ('SKL-020', 'warrior', null, 3, 88, 'STRIKE', 89000, true),
+  ('SKL-021', 'warrior', null, 3, 131, 'BUFF', 131500, true),
+  ('SKL-022', 'warrior', null, 3, 141, 'AOE', 141500, true),
+  ('SKL-023', 'warrior', null, 3, 97, 'BUFF', 98000, true),
+  ('SKL-024', 'warrior', null, 3, 149, 'ULTIMATE', 199000, true),
   ('SKL-025', 'warrior', null, 4, 156, 'GUARD', 156000, false),
   ('SKL-026', 'warrior', null, 4, 163, 'STRIKE', 163000, false),
   ('SKL-027', 'warrior', null, 4, 188, 'AOE', 188000, false),
@@ -115,30 +116,30 @@ insert into private.skill_v4_source (skill_id, job, path, tier, lvl, cat, price,
   ('SKL-077', 'archer', null, 5, 221, 'BUFF', 220500, false),
   ('SKL-078', 'archer', null, 5, 230, 'DEBUFF', 229500, false),
   ('SKL-079', 'archer', null, 5, 250, 'ULTIMATE', 332500, false),
-  ('SKL-080', 'rogue', null, 1, 10, 'STRIKE', 1500, false),
-  ('SKL-081', 'rogue', null, 1, 13, 'STRIKE', 1750, false),
-  ('SKL-082', 'rogue', null, 1, 31, 'DEBUFF', 9150, false),
-  ('SKL-083', 'rogue', null, 1, 22, 'BUFF', 3300, false),
-  ('SKL-084', 'rogue', null, 1, 17, 'STRIKE', 2050, false),
-  ('SKL-085', 'rogue', null, 1, 27, 'BUFF', 5800, false),
-  ('SKL-086', 'rogue', null, 1, 35, 'DEBUFF', 14400, false),
-  ('SKL-087', 'rogue', null, 1, 39, 'AOE', 22700, false),
-  ('SKL-088', 'rogue', null, 2, 40, 'MOBILITY', 41500, false),
-  ('SKL-089', 'rogue', null, 2, 49, 'STRIKE', 50500, false),
-  ('SKL-090', 'rogue', null, 2, 59, 'BUFF', 60000, false),
-  ('SKL-091', 'rogue', null, 2, 54, 'STRIKE', 55500, false),
-  ('SKL-092', 'rogue', null, 2, 72, 'CONTROL', 73000, false),
-  ('SKL-093', 'rogue', null, 2, 44, 'STRIKE', 45500, false),
-  ('SKL-094', 'rogue', null, 2, 65, 'DEBUFF', 66000, false),
-  ('SKL-095', 'rogue', null, 2, 79, 'ULTIMATE', 106500, false),
-  ('SKL-096', 'rogue', null, 3, 97, 'STRIKE', 98000, false),
-  ('SKL-097', 'rogue', null, 3, 80, 'STRIKE', 81000, false),
-  ('SKL-098', 'rogue', null, 3, 107, 'BUFF', 107500, false),
-  ('SKL-099', 'rogue', null, 3, 141, 'AOE', 141500, false),
-  ('SKL-100', 'rogue', null, 3, 119, 'BUFF', 119500, false),
-  ('SKL-101', 'rogue', null, 3, 88, 'STRIKE', 89000, false),
-  ('SKL-102', 'rogue', null, 3, 131, 'DEBUFF', 131500, false),
-  ('SKL-103', 'rogue', null, 3, 149, 'ULTIMATE', 199000, false),
+  ('SKL-080', 'rogue', null, 1, 10, 'STRIKE', 1500, true),
+  ('SKL-081', 'rogue', null, 1, 13, 'STRIKE', 1750, true),
+  ('SKL-082', 'rogue', null, 1, 31, 'DEBUFF', 9150, true),
+  ('SKL-083', 'rogue', null, 1, 22, 'BUFF', 3300, true),
+  ('SKL-084', 'rogue', null, 1, 17, 'STRIKE', 2050, true),
+  ('SKL-085', 'rogue', null, 1, 27, 'BUFF', 5800, true),
+  ('SKL-086', 'rogue', null, 1, 35, 'DEBUFF', 14400, true),
+  ('SKL-087', 'rogue', null, 1, 39, 'AOE', 22700, true),
+  ('SKL-088', 'rogue', null, 2, 40, 'MOBILITY', 41500, true),
+  ('SKL-089', 'rogue', null, 2, 49, 'STRIKE', 50500, true),
+  ('SKL-090', 'rogue', null, 2, 59, 'BUFF', 60000, true),
+  ('SKL-091', 'rogue', null, 2, 54, 'STRIKE', 55500, true),
+  ('SKL-092', 'rogue', null, 2, 72, 'CONTROL', 73000, true),
+  ('SKL-093', 'rogue', null, 2, 44, 'STRIKE', 45500, true),
+  ('SKL-094', 'rogue', null, 2, 65, 'DEBUFF', 66000, true),
+  ('SKL-095', 'rogue', null, 2, 79, 'ULTIMATE', 106500, true),
+  ('SKL-096', 'rogue', null, 3, 97, 'STRIKE', 98000, true),
+  ('SKL-097', 'rogue', null, 3, 80, 'STRIKE', 81000, true),
+  ('SKL-098', 'rogue', null, 3, 107, 'BUFF', 107500, true),
+  ('SKL-099', 'rogue', null, 3, 141, 'AOE', 141500, true),
+  ('SKL-100', 'rogue', null, 3, 119, 'BUFF', 119500, true),
+  ('SKL-101', 'rogue', null, 3, 88, 'STRIKE', 89000, true),
+  ('SKL-102', 'rogue', null, 3, 131, 'DEBUFF', 131500, true),
+  ('SKL-103', 'rogue', null, 3, 149, 'ULTIMATE', 199000, true),
   ('SKL-104', 'rogue', null, 4, 188, 'DEBUFF', 188000, false),
   ('SKL-105', 'rogue', null, 4, 163, 'STRIKE', 163000, false),
   ('SKL-106', 'rogue', null, 4, 150, 'STRIKE', 150500, false),
@@ -536,12 +537,12 @@ revoke all on function public.skills_v4_sync(uuid, int) from public, anon, authe
 grant execute on function public.skills_v4_sync(uuid, int) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- 5. learn_v4_skill: the trainer's sale (kit.js learnProblemV4 / priceV4; staff may learn any job's, logged)
+-- 5. learn_v4_skill: the trainer's sale (kit.js learnProblemV4 / priceV4; learn_job_skill's rules; staff may learn any, logged)
 -- ---------------------------------------------------------------------------------------------------------------------
 create or replace function public.learn_v4_skill(p_id uuid, p_rev int, p_skill text) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
-declare uid uuid := auth.uid(); cur public.characters; r public.characters; s private.skill_v4_source; t int; staff boolean;
+declare uid uuid := auth.uid(); cur public.characters; r public.characters; s private.skill_v4_source; t int; pth text; jr jsonb; staff boolean;
 begin
   if uid is null then raise exception 'NOT_SIGNED_IN' using errcode = 'P0001'; end if;
   select * into cur from public.characters c where c.id = p_id and c.account_id = uid for update;
@@ -551,11 +552,15 @@ begin
   if not found or s.tier = 0 or not s.open then raise exception 'SKILL_NOT_SOLD' using errcode = 'P0001'; end if;
   staff := private.is_staff(uid, p_id);
   if not staff then
-    if cur.active_job is null then raise exception 'NO_JOB' using errcode = 'P0001'; end if;
-    if cur.active_job is distinct from s.job then raise exception 'JOB_INVALID' using errcode = 'P0001'; end if;
-    t := coalesce((cur.jobs #>> array[s.job, 'tier'])::int, 1);
+    if cur.active_job is null then raise exception 'NO_JOB' using errcode = 'P0001'; end if; -- (a profession first)
+    -- (Roy r37, learn_job_skill's rule) her standing in the skill's own profession: the active one's, her second job's (not
+    -- archived), else job 1 and no calling; another profession's skill is sold (the page asks first)
+    jr := case when jsonb_typeof(cur.jobs -> s.job) = 'object' and coalesce((cur.jobs #>> array[s.job, 'archived'])::boolean, false) is not true
+               then cur.jobs -> s.job else '{}'::jsonb end;
+    t := coalesce((jr ->> 'tier')::int, 1);
+    pth := jr ->> 'path';
     if t < s.tier then raise exception 'TIER_LOW' using errcode = 'P0001'; end if;
-    if s.path is not null and (cur.jobs #>> array[s.job, 'path']) is distinct from s.path then raise exception 'PATH_INVALID' using errcode = 'P0001'; end if;
+    if s.path is not null and pth is distinct from s.path then raise exception 'PATH_INVALID' using errcode = 'P0001'; end if;
     if cur.level < s.lvl then raise exception 'LEVEL_LOW' using errcode = 'P0001'; end if;
   elsif cur.active_job is distinct from s.job then
     insert into private.admin_log (user_id, action, detail) values (uid, 'learn_v4_skill_staff',

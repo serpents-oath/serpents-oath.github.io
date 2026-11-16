@@ -7,13 +7,14 @@
 //     and her bought SKL ids come back as hers; a refunded skill leaves her old kit at the next save (job_skill_kept), a
 //     converted one stays; a character that never syncs keeps everything as before
 //   * learn_v4_skill: kit.js learnProblemV4's codes (SKILL_NOT_SOLD for Salmon Toss and a skill not authored yet, NO_JOB,
-//     JOB_INVALID, TIER_LOW, PATH_INVALID, LEVEL_LOW, SKILL_KNOWN, NO_DRACHMA) and priceV4's price
+//     TIER_LOW by her standing in the skill's profession (Roy r37: another profession's skill is sold), PATH_INVALID, LEVEL_LOW, SKILL_KNOWN, NO_DRACHMA) and priceV4's price
 //   * the migration runs twice (it can be pasted again)
 //   PG_USER=pgsv4 PG_PORT=9795 node tests/skillsv4_sql.mjs
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { ORPHANS, priceV4, refundable, successor } from '../js/skillsv4/kit.js';
+import { AUTHORED_IDS } from '../tools/skillsv4_sql.mjs';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`); return !!cond; };
@@ -30,7 +31,7 @@ const pg = await startPg({ db: 'skills_v4' });
 ok('every migration applies, 20261218100000_skills_v4.sql last', pg.files.at(-1) === '20261218100000_skills_v4.sql', pg.files.slice(-2));
 pg.migrate('20261218100000_skills_v4.sql');
 ok('the migration runs a second time (it can be pasted again)', true);
-ok('193 skills, 11 open; the orphans as kit.js ORPHANS', +pg.one('select count(*) from private.skill_v4_source') === 193 && +pg.one('select count(*) from private.skill_v4_source where open') === 11
+ok(`193 skills, ${AUTHORED_IDS.size} open (the authored ones); the orphans as kit.js ORPHANS`, +pg.one('select count(*) from private.skill_v4_source') === 193 && +pg.one('select count(*) from private.skill_v4_source where open') === AUTHORED_IDS.size
   && JSON.stringify(pg.q('select skill_id from private.skill_v4_orphan order by 1')) === JSON.stringify([...ORPHANS].sort()));
 ok('Charge\'s successor is Salmon Toss; Pierce\'s Bronze Cut', pg.one(`select skill_id from private.skill_v4_legacy where old_id = 'charge'`) === 'SKL-000' && pg.one(`select skill_id from private.skill_v4_legacy where old_id = 'pierce'`) === successor('pierce'));
 ok('the functions: signed-in players only (anon may not run them)', pg.one(`select has_function_privilege('anon', 'public.skills_v4_sync(uuid, int)', 'execute')`) === 'f' && pg.one(`select has_function_privilege('anon', 'public.learn_v4_skill(uuid, int, text)', 'execute')`) === 'f'
@@ -88,10 +89,15 @@ const SRC = Object.fromEntries(pg.q(`select skill_id || '|' || src || '|' || pri
   const u = mkU('sv4_l'), c = mkC(u, 'Thaleia');
   const set = (o) => pg.q(`update public.characters set ${o} where id = '${c}'`);
   set(`level = 60, drachma = 0, active_job = null, jobs = '{}'`);
-  ok('Salmon Toss is never sold (SKILL_NOT_SOLD); nor a skill not authored yet (SKL-002)', learn(c, u, 'SKL-000') === 'SKILL_NOT_SOLD' && learn(c, u, 'SKL-002') === 'SKILL_NOT_SOLD' && learn(c, u, 'SKL-999') === 'SKILL_NOT_SOLD');
+  const soon = Array.from({ length: 193 }, (_, i) => 'SKL-' + String(i).padStart(3, '0')).find((id) => !AUTHORED_IDS.has(id));
+  ok(`Salmon Toss is never sold (SKILL_NOT_SOLD); nor a skill not authored yet (${soon})`, learn(c, u, 'SKL-000') === 'SKILL_NOT_SOLD' && (!soon || learn(c, u, soon) === 'SKILL_NOT_SOLD') && learn(c, u, 'SKL-999') === 'SKILL_NOT_SOLD');
   ok('no job: NO_JOB', learn(c, u, 'SKL-001') === 'NO_JOB');
   set(`active_job = 'mage', jobs = '{"mage":{"level":60,"exp":0,"tier":1,"path":null}}'`);
-  ok('another job\'s skill: JOB_INVALID', learn(c, u, 'SKL-001') === 'JOB_INVALID');
+  ok('Roy r37: a wizard buys a warrior\'s job-1 skill (her standing in the warrior\'s line: job 1); its job-2 skill: TIER_LOW', learn(c, u, 'SKL-001') === 'NO_DRACHMA' && learn(c, u, 'SKL-009') === 'TIER_LOW');
+  set(`jobs = '{"mage":{"level":60,"exp":0,"tier":1,"path":null},"warrior":{"level":40,"exp":0,"tier":2,"path":null}}'`);
+  ok('... with the warrior as her second job at job 2, its job-2 skill passes the tier (then her level: LEVEL_LOW for 79)', learn(c, u, 'SKL-009') === 'NO_DRACHMA' && learn(c, u, 'SKL-016') === 'LEVEL_LOW');
+  set(`jobs = '{"mage":{"level":60,"exp":0,"tier":1,"path":null},"warrior":{"level":40,"exp":0,"tier":2,"path":null,"archived":true}}'`);
+  ok('... an archived second job does not count (TIER_LOW)', learn(c, u, 'SKL-009') === 'TIER_LOW');
   set(`active_job = 'warrior', jobs = '{"warrior":{"level":60,"exp":0,"tier":1,"path":null}}'`);
   ok('a job-2 skill at job 1: TIER_LOW', learn(c, u, 'SKL-009') === 'TIER_LOW');
   set(`level = 20`);
