@@ -19,9 +19,11 @@ const B01 = ['SKL-002', 'SKL-004', 'SKL-005', 'SKL-007', 'SKL-008', 'SKL-011', '
 const gwait = (page, secs, stop = false) => page.evaluate(([secs, stop]) => new Promise((res) => { const g = __g, t0 = g.time, T = setTimeout(() => res(false), 240000); const f = () => { if (g.time >= t0 + secs) { if (stop) g.paused = true; clearTimeout(T); res(true); } else requestAnimationFrame(f); }; requestAnimationFrame(f); }), [secs, stop]);
 const BENCH = `window.__B = (() => {
   const g = __g;
-  const clear = () => { for (const e of g.enemies) { e.dead = true; e.rig?.root?.removeFromParent(); } g.enemies.length = 0; };
+  const clear = () => { for (const e of g.enemies) { try { e.dispose(); } catch { e.dead = true; e.rig?.root?.removeFromParent(); } } g.enemies.length = 0; }; // (dispose: its HP plate goes too)
+  // (look: held by a long stun, not the frozen stagger the numbers use, whose pose does not draw: for the pictures)
   const foe = (type = 'skeleton', dist = 4, side = 0) => { const p = g.player, a = p.facing + side;
-    const e = g.spawnEnemy(type, p.pos.x + Math.sin(a) * dist, p.pos.z + Math.cos(a) * dist, { level: g.hero.level }); e.maxHp = e.hp = 1e9; e.keepOut = () => {}; e.state = 'stagger'; e.t = 1e9; e.petT = 0;
+    const e = g.spawnEnemy(type, p.pos.x + Math.sin(a) * dist, p.pos.z + Math.cos(a) * dist, { level: g.hero.level }); e.maxHp = e.hp = 1e9; e.keepOut = () => {}; e.petT = 0;
+    if (window.__look) e.stunT = 1e9; else { e.state = 'stagger'; e.t = 1e9; }
     e.facing = a + Math.PI; if (e.rig?.root) e.rig.root.rotation.y = e.facing;
     const log = []; const od = e.damage.bind(e); e.damage = (amt, from, op = {}) => { log.push(op.crit ? amt / 1.75 : amt); return od(amt, from, op); }; e.__log = log;
     return e; };
@@ -69,6 +71,7 @@ try {
     B.reset();
     const s = SKILLS[id], c = s.cat, e = o.dist == null ? null : B.foe('skeleton', o.dist), extra = (o.extra || []).map(([d, a]) => B.foe('skeleton', d, a));
     if (e && o.windup) { e.state = 'windup'; e.t = 5; }
+    if (o.settle && e) await new Promise((r) => { const t0 = g.time, f = () => (g.time >= t0 + o.settle ? r() : requestAnimationFrame(f)); f(); }); // (a new foe's body is drawn once its rig is merged: for the pictures)
     const unit = skillBase(H.W) * Math.max(.01, H.stats.power) * (g.statDamage ? g.statDamage({ skill: true }) : 1);
     const beu = (c.hits || []).reduce((a, h) => a + (h.beu || 0) * (h.n || 1), 0);
     const want = beu * c.k * unit * dmgMulOf(s);
@@ -160,13 +163,20 @@ try {
 
   if (want('sheet')) {
     // each skill mid-cast, the game paused there; one labelled picture
-    const MID = { 'SKL-002': .24, 'SKL-004': .2, 'SKL-005': .26, 'SKL-007': .53, 'SKL-008': .3, 'SKL-011': .45, 'SKL-013': .7, 'SKL-014': .62, 'SKL-017': .44, 'SKL-018': .9, 'SKL-019': .4, 'SKL-020': .7, 'SKL-021': 2.05, 'SKL-022': .62, 'SKL-023': 3.2, 'SKL-024': 6.03 };
+    const MID = { 'SKL-002': .24, 'SKL-004': .22, 'SKL-005': .26, 'SKL-007': .53, 'SKL-008': .3, 'SKL-011': .45, 'SKL-013': .7, 'SKL-014': .62, 'SKL-017': .44, 'SKL-018': .9, 'SKL-019': .4, 'SKL-020': .7, 'SKL-021': 2.05, 'SKL-022': .62, 'SKL-023': 3.2, 'SKL-024': 5.6 };
     const shots = [];
+    await after(() => { window.__look = true; });
+    // a bigger view, the wheel's nearest zoom, the HUD hidden; each picture a crop round her (the view's projection of her)
+    await page.setViewportSize({ width: 1280, height: 720 }); await gwait(page, .5);
+    await after(() => { const g = __g; g.cam.zoom = .6 / 1.15; const st = document.createElement('style'); st.id = 'sheetcss'; st.textContent = 'body > *:not(#view) { visibility: hidden !important; }'; document.head.appendChild(st); });
+    const clipNow = () => after(() => { const g = __g, p = g.player, F = window.__focus, v = p.pos.clone(); if (F) { v.x = (v.x + F.x) / 2; v.z = (v.z + F.z) / 2; } v.y += 1; v.project(g.R.camera); const W = innerWidth, H = innerHeight, cw = 640, ch = 360;
+      const x = Math.max(0, Math.min(W - cw, (v.x * .5 + .5) * W - cw / 2)), y = Math.max(0, Math.min(H - ch, (-v.y * .5 + .5) * H - ch * .55)); return { x, y, width: cw, height: ch }; });
     for (const id of B01) {
-      const a = await castOne(id, { dist: id === 'SKL-020' ? 6 : id === 'SKL-022' ? 4.5 : 2.2, extra: id === 'SKL-004' || id === 'SKL-014' ? [[2.6, .55], [2.6, -.55]] : [] });
+      const a = await castOne(id, { dist: id === 'SKL-020' ? 4.5 : id === 'SKL-022' ? 4.5 : 2.2, extra: id === 'SKL-004' || id === 'SKL-014' ? [[2.6, .55], [2.6, -.55]] : [], settle: 1.2 });
       if (id === 'SKL-019') { await gwait(page, .6); await after(() => { const g = __g; g.player.skillT = -1; g.hero.gcd = 0; g.castSkillId('SKL-001'); }); }
+      await after((id) => { const c = __g.skillCore.live(id)[0]; window.__focus = c?.point || null; }, id);
       await gwait(page, MID[id], true);
-      shots.push({ id, b64: (await page.screenshot({ type: 'jpeg', quality: 80 })).toString('base64') });
+      shots.push({ id, b64: (await page.screenshot({ type: 'jpeg', quality: 85, clip: await clipNow() })).toString('base64') });
       await after(() => { __g.paused = false; }); await gwait(page, .2); void a;
     }
     const names = await after(async () => { const { BY_ID } = await import('/js/skillsv4/index.js'); return Object.fromEntries([...BY_ID.values()].map((r) => [r.id, r.name.en])); });

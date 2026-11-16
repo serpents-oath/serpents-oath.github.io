@@ -238,7 +238,7 @@ export default {
         const hold = new THREE.Group(), arc = voxel(ARC, ARC_PAL, { px: .14, depth: 1, outline: false });
         arc.rotation.x = -PI / 2; arc.position.z = 1.75; hold.add(arc); hold.position.set(p.pos.x, p.pos.y + 1, p.pos.z);
         c.kit.add(hold, .38, (e) => {
-        const q = Math.min(1, e.t / .15); hold.position.set(p.pos.x, p.pos.y + 1 - q * .15, p.pos.z); hold.rotation.y = f0 + .9 - ease(q) * 1.8;
+        const q = Math.min(1, e.t / .15); hold.position.set(p.pos.x, p.pos.y + 1 - q * .15, p.pos.z); hold.rotation.y = f0 + 1.2 - ease(q) * 1.6;
           const s = .8 + q * .3; hold.scale.set(s, 1, s); setOpacity(arc, e.t < .2 ? 1 : Math.max(0, 1 - (e.t - .2) / .18));
         });
       });
