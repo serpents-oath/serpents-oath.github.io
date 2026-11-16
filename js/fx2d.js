@@ -477,6 +477,10 @@ export class Fx2D {
     const load = this.live / MAX, k = (o.remote ? .5 : 1) * (load > .75 ? .3 : load > .5 ? .6 : 1);
     this.cur = this.row(id, R.color, R.bg, R.el, R.cls); this.tok = o.tok || null; // (castSkill's token: a cut cast drops what had not shown yet)
     if (!o.remote) this.last = { R, row: this.cur, t: this.g.time ?? 0 }; // (her own blows that follow wear this cast's colours)
+    // Skills v4 (Roy 15.11, only with ?skillsv4=1: registry.js sets SKILLS[id].v4): her own cast of a v4 skill draws its own
+    // authored look, so the generic gold flare and recipe stay off (they made different skills look the same); its hit stars
+    // keep this cast's colours. Others' casts (remote) still show the generic look: their v4 look is not played here.
+    if (!o.remote && SKILLS[id]?.v4) { this.tok = null; return false; }
     this.stats.casts++;
     try { if (!R.basic && !(o.remote && load > .5)) this.flare(R, p); (CUSTOM[id] || generic)(this, R, p, tgt, fxLow() ? k * .6 : k, o); } catch (e) { console.warn('fx2d', id, e); }
     this.tok = null; return true;
