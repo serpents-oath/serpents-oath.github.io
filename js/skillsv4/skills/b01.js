@@ -27,6 +27,9 @@ const at = (p, f, d, y) => ({ x: p.pos.x + Math.sin(f) * d, y: p.pos.y + y, z: p
 const chest = (e, y = 1) => ({ x: e.pos.x, y: e.pos.y + y, z: e.pos.z });
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const ease = (q) => 1 - (1 - q) * (1 - q);
+const TMP = new THREE.Vector3();
+// chips and sparks through the game's pooled particles (one draw for all of them), not kit pieces of their own
+const sparks = (g, P, n, o) => g.fx?.spawn?.(TMP.set(P.x, P.y, P.z), n, o);
 
 // ------------------------------------------------------------------------------------------------ local helpers
 // keep a kit piece on a moving point (her feet, by default): its own update runs after
@@ -141,10 +144,10 @@ const ANVIL = [
   '.....DDDDDDDDDD.....',
   '....DDDDDDDDDDDD....',
 ];
-const ANVIL_PAL = { H: '#b8c0c8', I: '#4a4e58', D: '#2a2c34' };
+const ANVIL_PAL = { H: '#6a7480', I: '#3a3e48', D: '#22242c' };
 // Aegis Orbit: a small silver aegis
 const AEGIS = ['.BBB.', 'BYOYB', 'BOWOB', 'BYOYB', '.BBB.'];
-const AEGIS_PAL = { B: '#4a5a7a', Y: '#c8d8f0', O: '#8ab0e0', W: '#ffffff' };
+const AEGIS_PAL = { B: '#8aa0c8', Y: '#e8f0ff', O: '#a8c8f0', W: '#ffffff' };
 // Hoplite Echo: a ghost's Corinthian helmet, its crest
 const HELM = [
   '...RRRRR...',
@@ -206,7 +209,7 @@ export default {
     run(c) {
       const p = c.p, f = p.facing;
       play('sv4_002_thrust', .8);
-      const s = voxel(BELLSHIELD, BELLSHIELD_PAL, { px: .085, depth: 2 });
+      const s = voxel(BELLSHIELD, BELLSHIELD_PAL, { px: .085, depth: 2, outline: false });
       c.kit.add(s, .42, (e) => { const q = Math.min(1, e.t / .2), P = at(p, p.facing, .5 + ease(q) * 1.1, 1.15); s.position.set(P.x, P.y, P.z); s.rotation.set(0, p.facing, 0); setOpacity(s, e.t < .3 ? 1 : Math.max(0, 1 - (e.t - .3) / .12)); });
       runStd(c, {
         impact(c, h, ctr, foes) {
@@ -235,7 +238,7 @@ export default {
         const hold = new THREE.Group(), arc = voxel(ARC, ARC_PAL, { px: .14, depth: 1, outline: false });
         arc.rotation.x = -PI / 2; arc.position.z = 1.75; hold.add(arc); hold.position.set(p.pos.x, p.pos.y + 1, p.pos.z);
         c.kit.add(hold, .38, (e) => {
-        const q = Math.min(1, e.t / .15); hold.position.set(p.pos.x, p.pos.y + 1 - q * .15, p.pos.z); hold.rotation.y = f0 + 1.15 - ease(q) * 2.3;
+        const q = Math.min(1, e.t / .15); hold.position.set(p.pos.x, p.pos.y + 1 - q * .15, p.pos.z); hold.rotation.y = f0 + .9 - ease(q) * 1.8;
           const s = .8 + q * .3; hold.scale.set(s, 1, s); setOpacity(arc, e.t < .2 ? 1 : Math.max(0, 1 - (e.t - .2) / .18));
         });
       });
@@ -260,7 +263,6 @@ export default {
     run(c) {
       const p = c.p;
       play('sv4_005_rise', .8);
-      c.kit.groundMark(p.pos, { kind: 'crack', r: 1.5, color: '#8a8478', life: 1.2 });
       for (let i = 0; i < 4; i++) {
         const a0 = p.facing + PI / 4 + i * PI / 2, s = voxel(PLATE, PLATE_PAL, { px: .12, depth: 2, outline: false });
         c.kit.add(s, .5, (e) => {
@@ -271,7 +273,7 @@ export default {
       }
       runStd(c, { buffAt: .32, buff(c) {
         c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.1, z: p.pos.z }, { color: '#d8d0c0', r: 1.6, life: .2 });
-        c.kit.debris({ x: p.pos.x, y: p.pos.y + .8, z: p.pos.z }, { n: 8, colors: ['#8a8478', '#5a564e', '#d8a048'], size: .12, speed: 2.4, up: 2.5, life: .6 });
+        sparks(c.g, { x: p.pos.x, y: p.pos.y + .8, z: p.pos.z }, 10, { colors: ['#8a8478', '#5a564e', '#d8a048'], speed: 2.6, gravity: 8, life: .6, size: .12 });
         play('sv4_005_close', .9);
       } });
     },
@@ -290,7 +292,7 @@ export default {
       const p = c.p;
       play('sv4_007_one', .8);
       const streak = (P, rot, big) => {
-        const s = voxel(STREAK, STEEL_PAL, { px: big ? .085 : .06, depth: 1, outline: false }), hold = new THREE.Group(); hold.add(s); s.rotation.z = rot;
+        const s = voxel(STREAK, STEEL_PAL, { px: big ? .11 : .075, depth: 2, outline: false }), hold = new THREE.Group(); hold.add(s); s.rotation.z = rot;
         hold.position.set(P.x, P.y, P.z); hold.rotation.y = p.facing;
         c.kit.add(hold, big ? .32 : .2, (e, k) => { s.position.x = (big ? -.5 : .6) * (1 - ease(Math.min(1, k * 3))); setOpacity(s, 1 - k * k); });
       };
@@ -365,7 +367,7 @@ export default {
       desc: L('תוף מלחמה מעל הראש רועם שלוש פעמים: אתה והחברים הקרובים (12 מטרים) מכים חזק יותר ב-15% למשך 10 שניות.', 'A war drum over your head thunders three times: you and the allies near you (12 m) strike 15% harder for 10 s.', 'Un tambor de guerra sobre tu cabeza retumba tres veces: tú y los aliados cercanos (12 m) golpeáis un 15 % más fuerte durante 10 s.') },
     run(c) {
       const g = c.g, p = c.p, beats = [.18, .42, .66];
-      const drum = voxel(DRUM, DRUM_PAL, { px: .11, depth: 5 });
+      const drum = voxel(DRUM, DRUM_PAL, { px: .11, depth: 5, outline: false });
       c.kit.add(drum, 1.05, (e) => {
         const t = e.t, P = at(p, p.facing - 2.4, .7, 2.5); drum.position.set(P.x, P.y, P.z); drum.rotation.set(0, p.facing + .5, 0);
         let sq = 0; for (const b of beats) if (t >= b && t < b + .12) sq = 1 - (t - b) / .12;
@@ -426,7 +428,7 @@ export default {
       const spot = () => (tg && !tg.dead ? tg.pos : at(p, f, 2, 0));
       play('sv4_017_whistle', .8);
       c.at(.1, null, () => { const S = spot(); c.kit.telegraph(S, { r: 1.1, life: .4, color: '#ff7a3a' }); });
-      const anv = voxel(ANVIL, ANVIL_PAL, { px: .12, depth: 5, outline: '#120e0a' });
+      const anv = voxel(ANVIL, ANVIL_PAL, { px: .12, depth: 5, outline: false });
       c.kit.add(anv, .82, (e) => {
         const t = e.t, S = spot(), fall = Math.min(1, Math.max(0, (t - .08) / .42)), y = S.y + (fall < 1 ? 6.5 * (1 - fall * fall) + .45 : .45 - Math.min(.5, (t - .5) * 1.2));
         anv.position.set(S.x, y, S.z); anv.rotation.set(0, f + PI / 2, fall < 1 ? (1 - fall) * .25 : 0);
@@ -436,10 +438,8 @@ export default {
         impact(c, h, ctr, foes) {
           const S = spot(), P = { x: S.x, y: S.y, z: S.z };
           c.kit.groundMark(P, { kind: 'crack', r: 2.1, color: '#ff8a3a', life: 1.8, rot: f, opacity: 1 });
-          c.kit.groundMark(at(p, f, 3.6, 0), { kind: 'crack', r: 1.4, color: '#c86a2a', life: 1.4, rot: f + .3 });
           c.kit.flash({ x: P.x, y: P.y + .7, z: P.z }, { color: '#ffd090', r: 2.2, life: .22 });
-          c.kit.debris({ x: P.x, y: P.y + .6, z: P.z }, { n: 14, colors: ['#ffd24a', '#ff8a2a', '#ffffff'], size: .09, speed: 5.5, up: 4.5, life: .7 });
-          c.kit.shock(P, { color: '#8a6a4a', r0: .4, r1: 2, life: .35 });
+          sparks(g, { x: P.x, y: P.y + .6, z: P.z }, 18, { colors: ['#ffd24a', '#ff8a2a', '#ffffff'], speed: 6, gravity: 10, life: .7, size: .1 });
           g.shake?.(.4); if (foes.length) g.hitstop?.(.08);
           play('sv4_017_clang');
         },
@@ -462,10 +462,10 @@ export default {
         c.kit.wall(p.pos, { color: '#c8d8f0', r0: .4, r1: 1.6, h: 1.2, layers: 3, life: .4 });
         const live = [];
         for (let i = 0; i < 3; i++) {
-          const s = voxel(AEGIS, AEGIS_PAL, { px: .1, depth: 1, outline: '#1a2236' }), a0 = i * PI * 2 / 3;
+          const s = voxel(AEGIS, AEGIS_PAL, { px: .12, depth: 1, outline: '#3a4a6a' }), a0 = i * PI * 2 / 3; s.rotation.order = 'YXZ';
           const ent = lasting(c, c.kit.add(s, 10, (e) => {
             const a = a0 + e.t * 3.1, r = Math.min(1, e.t / .25) * 1.15; s.position.set(p.pos.x + Math.sin(a) * r, p.pos.y + 1.1 + Math.sin(e.t * 4 + i * 2) * .12, p.pos.z + Math.cos(a) * r);
-            s.rotation.set(0, a + PI / 2, 0); if (e.t > 9.6) setOpacity(s, Math.max(0, (10 - e.t) / .4));
+            s.rotation.set(-.75, a, 0); if (e.t > 9.6) setOpacity(s, Math.max(0, (10 - e.t) / .4));
           }), 10);
           live.push({ ent, s });
         }
@@ -473,7 +473,7 @@ export default {
         hurtMods(g).list.push({ until: (g.time || 0) + 10, ent: guard, fn: (a) => {
           const i = live.findIndex((x) => !x.ent.dead); if (i < 0) return a;
           const { ent, s } = live[i], P = { x: s.position.x, y: s.position.y, z: s.position.z }; ent.kill();
-          c.kit.flash(P, { color: '#e8f2ff', r: .9, life: .16 }); c.kit.debris(P, { n: 5, colors: ['#c8d8f0', '#8ab0e0', '#ffffff'], size: .08, speed: 2.5, up: 2, life: .45 });
+          c.kit.flash(P, { color: '#e8f2ff', r: .9, life: .16 }); sparks(g, P, 8, { colors: ['#c8d8f0', '#8ab0e0', '#ffffff'], speed: 2.5, gravity: 6, life: .45, size: .08 });
           play('sv4_018_break', .8);
           return a * .4;
         } });
@@ -494,7 +494,7 @@ export default {
       const g = c.g, p = c.p, core = c.core;
       play('sv4_019_call', .8);
       c.kit.afterimage(p.rig, { color: '#9ad8ff', op: .5, life: .5, drift: new THREE.Vector3(-Math.sin(p.facing) * .8, .3, -Math.cos(p.facing) * .8) });
-      const helm = voxel(HELM, HELM_PAL, { px: .07, depth: 6, outline: '#1a3a5a', opacity: .7 });
+      const helm = voxel(HELM, HELM_PAL, { px: .07, depth: 6, outline: false, opacity: .7 });
       let state = 'wait', src = null, t0 = 0, fade = 0; const echo = [];
       const ent = lasting(c, c.kit.add(helm, 8, (e, k, dt) => {
         const P = at(p, p.facing + 2.3, .55, 2.15 + Math.sin(e.t * 3) * .06); helm.position.set(P.x, P.y, P.z); helm.rotation.set(0, p.facing, 0);
@@ -543,7 +543,7 @@ export default {
           c.at(.02, null, () => {
             const P = c.point || at(p, p.facing, 6, 0), gy = g.world?.ground?.(P.x, P.z) ?? P.y, f = p.facing, hits = [.55, .67, .79];
             [f + PI * .5, f - PI * .5, f + PI].forEach((a, i) => {
-              const sp = voxel(SPEAR, SPEAR_PAL, { px: .1, depth: 1 }), hold = new THREE.Group(); sp.rotation.y = -PI / 2; hold.add(sp);
+              const sp = voxel(SPEAR, SPEAR_PAL, { px: .1, depth: 2, outline: false }), hold = new THREE.Group(); sp.rotation.y = -PI / 2; hold.add(sp);
               const sx = P.x + Math.sin(a) * 3.2, sz = P.z + Math.cos(a) * 3.2, sy = gy + 3.2, T = hits[i], end = { x: P.x + Math.sin(a) * .5, y: gy + .55, z: P.z + Math.cos(a) * .5 };
               hold.position.set(sx, sy, sz); hold.lookAt(P.x, gy, P.z);
               c.kit.add(hold, 1.9, (e) => {
@@ -558,7 +558,7 @@ export default {
         impact(c, h, ctr, foes, i) {
           const P = { x: ctr.x, y: g.world?.ground?.(ctr.x, ctr.z) ?? ctr.y, z: ctr.z };
           c.kit.flash({ x: P.x, y: P.y + .5, z: P.z }, { color: '#ffd890', r: 1 + i * .35, life: .16 });
-          c.kit.debris({ x: P.x, y: P.y + .2, z: P.z }, { n: 4 + i * 2, colors: ['#8a6a4a', '#c8a878', '#ffd890'], size: .1, speed: 3, up: 3.5, life: .55 });
+          sparks(g, { x: P.x, y: P.y + .3, z: P.z }, 5 + i * 3, { colors: ['#8a6a4a', '#c8a878', '#ffd890'], speed: 3, gravity: 9, life: .55, size: .1 });
           if (i === 2 || h.beu > 1.5) { c.kit.groundMark(P, { kind: 'sigil', r: 1.9, color: '#e0a848', life: 1.6, grow: .25 }); g.shake?.(.2); }
           for (const e of foes) c.kit.flash(chest(e), { color: '#ffe0a0', r: .8, life: .14 });
           play('sv4_020_stab', .75 + (h.beu > 1.5 ? .25 : 0));
@@ -620,7 +620,7 @@ export default {
           c.kit.wall(pos, { color: '#ffcf70', r0: .5, r1: 3.6, h: 1.1, layers: 3, life: .4 });
           c.kit.flash({ x: pos.x, y: pos.y + .6, z: pos.z }, { color: '#fff0c0', r: 2.6, life: .2 });
           c.kit.groundMark(pos, { kind: 'crack', r: 3.2, color: '#c8904a', life: 2.2, grow: .08 });
-          c.kit.debris(pos, { n: 14, colors: ['#8a6a4a', '#c8a878', '#5a4a3a'], size: .18, speed: 5, up: 6, life: 1, r0: 1 });
+          sparks(g, { x: pos.x, y: pos.y + .3, z: pos.z }, 20, { colors: ['#8a6a4a', '#c8a878', '#5a4a3a'], speed: 5, gravity: 12, life: 1, size: .16 });
           g.shake?.(.45); g.hitstop?.(.06); play('sv4_022_land');
         },
         impact(c, h, ctr, foes) {
@@ -649,7 +649,7 @@ export default {
       runStd(c, { buffAt: .3, buff(c) {
         c.kit.flash({ x: p.pos.x, y: p.pos.y + .9, z: p.pos.z }, { color: '#ffb050', r: 1.2, life: .2 });
         let acc = 0, still = 0, heat = 0; const last = { x: p.pos.x, z: p.pos.z };
-        const coals = c.kit.groundMark(p.pos, { kind: 'scorch', r: 1, color: '#ff7a2a', life: 10, grow: .02, fade: .05 });
+        const coals = c.kit.groundMark(p.pos, { kind: 'sigil', r: 1, color: '#ff7a2a', life: 10, grow: .02, fade: .05 });
         lasting(c, stick(coals, p, .045), 10);
         const base = coals.upd;
         coals.upd = (e, k, dt) => {
@@ -684,8 +684,8 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_024_wake', 1);
-      const plate = voxel(CUIRASS, CUIRASS_PAL, { px: .2, depth: 2, outline: '#1a0e06', opacity: .5 });
-      lasting(c, c.kit.add(plate, 6.05, (e) => {
+      const plate = voxel(CUIRASS, CUIRASS_PAL, { px: .2, depth: 2, outline: false, opacity: .5 });
+      lasting(c, c.kit.add(plate, 5.98, (e) => {
         const t = e.t, q = Math.min(1, t / .45), P = at(p, p.facing, .15, 1.35 + (1 - ease(q)) * 1.2); plate.position.set(P.x, P.y, P.z); plate.rotation.set(0, p.facing, 0);
         const beat = t > .45 ? Math.max(0, 1 - ((t * (1 + t * .35)) % 1) * 4) : 0, s = .7 + ease(q) * .3 + beat * .04; plate.scale.set(s, s, s);
         setOpacity(plate, Math.min(.55, t * 2) + beat * .25);
@@ -700,7 +700,7 @@ export default {
         shield(g, { pct: .15, time: 6 });
         c.kit.wall(p.pos, { color: '#ff7a3a', r0: .4, r1: 3, h: 1.6, layers: 3, life: .4 }); g.shake?.(.25);
       });
-      c.at(5, null, () => { lasting(c, stick(c.kit.telegraph(p.pos, { r: 5.5, life: 1, color: '#ff4a1a' }), p, .06), 1.2); play('sv4_024_rise', .9); });
+      c.at(5, null, () => { lasting(c, stick(c.kit.telegraph(p.pos, { r: 5.5, life: .98, color: '#ff4a1a' }), p, .06), 1.2); play('sv4_024_rise', .9); });
       runStd(c, {
         impact(c, h, ctr, foes) {
           if (h.beu < 1) { c.kit.shock(p.pos, { color: '#ff9a4a', r0: .4, r1: 3, life: .3 }); return; }
@@ -708,8 +708,8 @@ export default {
           const P = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
           c.kit.wall(P, { color: '#ffd090', r0: .8, r1: 6.5, h: 1.8, layers: 3, life: .55 });
           c.kit.flash({ x: P.x, y: P.y + 1.4, z: P.z }, { color: '#fff0d0', r: 5.5, life: .3 });
-          c.kit.groundMark(P, { kind: 'scorch', r: 4.2, color: '#ff6a2a', life: 2.6 });
-          c.kit.debris({ x: P.x, y: P.y + 1.3, z: P.z }, { n: 16, colors: ['#e0a848', '#a06a28', '#ff7a2a'], size: .16, speed: 6.5, up: 5, life: 1.1 });
+          c.kit.groundMark(P, { kind: 'crack', r: 4.4, color: '#ff8a3a', life: 2.6 });
+          sparks(g, { x: P.x, y: P.y + 1.3, z: P.z }, 26, { colors: ['#e0a848', '#a06a28', '#ff7a2a'], speed: 7, gravity: 9, life: 1.1, size: .16 }); // (the cuirass's shards)
           for (const e of foes) c.kit.flash(chest(e, 1.2), { color: '#ffe0a0', r: 1.1, life: .2 });
           g.flash?.(.12, '#ffd0a0'); g.shake?.(.55); g.hitstop?.(.08); play('sv4_024_burst');
         },
