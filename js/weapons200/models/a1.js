@@ -83,7 +83,7 @@ export function stringOf(g, a, b, color, o = {}) {
 // limb; gaps [[u0, u1]..] the floating limb's pieces; riser (RISERS), tip (TIPS), det (DETAILS), pal { limb, core, riser, wrap,
 // string, tip, metal, metalL }, acc (the accent). silKey (kit.js) reads form as blade, riser as guard, tip as pommel, edge as the
 // outline detail, B as curve and rc as gw: the outline's parameters.
-const FORMS = {
+export const FORMS = {
   long: (u, s) => -s.B * u * u,
   recurve: (u, s) => -s.B * u * u + (s.rc ?? .05) * Math.max(0, (u - .64) / .36) ** 2 * 1.6,
   deep: (u, s) => -s.B * sin(u * HP) ** 1.3,
@@ -98,7 +98,7 @@ function limbPath(sp, side, u0 = 0, u1 = 1, xoff = null) {
   return pts;
 }
 const widths = (sp, n, u0 = 0, u1 = 1, k = 1) => Array.from({ length: n + 1 }, (_, i) => { const u = u0 + (u1 - u0) * i / n; return k * (sp.w + ((sp.w1 ?? sp.w * .45) - sp.w) * u); });
-const at = (pts, f) => { const i = Math.min(pts.length - 2, Math.floor(f * (pts.length - 1))); return pts[i]; };
+export const at = (pts, f) => { const i = Math.min(pts.length - 2, Math.floor(f * (pts.length - 1))); return pts[i]; };
 const dirAt = (pts, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
 
 // the riser: what her left hand holds (z -.11 .. .11)
@@ -154,7 +154,7 @@ const TIPS = {
   star: (g, p, d, side, C, acc) => { const st = []; for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2, r = i % 2 ? .016 : .045; st.push([p[0] + cos(a) * r, p[1] + side * .02 + sin(a) * r]); } px(flat(g, st, .02, C.tip), 'plate'); glowBall(g, .012, acc, p[0], .012, p[1] + side * .02); },
   leaf: (g, p, d, side, C) => { const pts = [[p[0], p[1]], [p[0] + .04, p[1] + side * .04], [p[0] + .02, p[1] + side * .11], [p[0] - .02, p[1] + side * .05]]; px(flat(g, side > 0 ? pts : pts.slice().reverse(), .02, C.tip), 'plate'); },
 };
-function aim(m, d) { m.rotation.set(0, 0, 0); m.quaternion.setFromUnitVectors(_sup, new THREE.Vector3(d[0], 0, d[1]).normalize()); }
+export function aim(m, d) { m.rotation.set(0, 0, 0); m.quaternion.setFromUnitVectors(_sup, new THREE.Vector3(d[0], 0, d[1]).normalize()); }
 
 // details along the limbs (det): small, the outline's accents
 const DETAILS = {
