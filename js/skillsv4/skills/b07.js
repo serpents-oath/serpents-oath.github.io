@@ -187,7 +187,7 @@ const FLAME = [
 ];
 const FLAME_PAL = { R: '#c83a10', O: '#ff7a1a', Y: '#ffc84a', W: '#fff6d0' };
 // Inferno Ribbon's ember (a link of the ribbon)
-const BLOB = ['.YY.', 'YWWY', 'OYYO', '.RR.'];
+const BLOB = ['.OO.', 'OYWO', 'ROYR', '.RR.'];
 // Prometheus' fire bird, from above, head to +x, wings swept back
 const BIRD = [
   '....R........',
@@ -753,10 +753,9 @@ export default {
       play('sv4_134_draw', .8);
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          c.kit.wall(p.pos, { color: COL[i], r0: .5, r1: R[i], h: .6 + i * .35, layers: i === 2 ? 3 : 2, life: .3 + i * .06 });
+          c.kit.wall(p.pos, { color: COL[i], r0: .5, r1: R[i], h: .6 + i * .35, layers: 1, life: .3 + i * .06 });
           if (i === 0) c.kit.groundMark(p.pos, { kind: 'scorch', r: 2, color: '#ff6a1a', life: 1.4 });
-          if (i === 2) { c.kit.flash({ x: p.pos.x, y: p.pos.y + .8, z: p.pos.z }, { color: '#fff0c0', r: 2.4, life: .2 }); g.shake?.(.2); g.hitstop?.(.04); }
-          for (const f of foes) c.kit.flash(topOf(f, .5), { color: COL[i], r: .7 + i * .15, life: .12 });
+          if (i === 2) { g.shake?.(.2); g.hitstop?.(.04); }
           sparks(g, { x: p.pos.x, y: p.pos.y + .3, z: p.pos.z }, 4 + i * 3, { colors: ['#ffc84a', '#ff6a1a'], speed: 3 + i, gravity: 3, life: .45, size: .08 });
           play('sv4_134_wave', .6 + i * .2);
         },
@@ -833,7 +832,6 @@ export default {
         contact(c, P, foe) {
           const B = foe ? { x: foe.pos.x, y: foe.pos.y, z: foe.pos.z } : { x: P.x, y: c.kit.raw.ground(P.x, P.z, P.y - 1), z: P.z };
           pillar(c, B, 4.5, { life: .22, drop: .05, w: 1.1 });
-          c.kit.flash({ x: B.x, y: B.y + 1.1, z: B.z }, { color: '#bfe4ff', r: 1.4, life: .2 });
           c.kit.shock(B, { color: '#7ac8ff', r0: .3, r1: 1.6, life: .28 });
           sparks(g, { x: B.x, y: B.y + 1, z: B.z }, 8, { colors: ['#ffffff', '#7ac8ff', '#ffd24a'], speed: 3, gravity: 4, life: .4, size: .07 });
           if (foe) g.hitstop?.(.05);
@@ -935,7 +933,6 @@ export default {
             link(c, topOf(first, .55), topOf(rest[j], .55), { life, pal, pk, v: (i + j) % 3 });
             if (rest.length > 1 && (j < rest.length - 1 || rest.length > 2)) link(c, topOf(rest[j], .5), topOf(rest[(j + 1) % rest.length], .5), { life, pal, pk, v: (i + j + 1) % 3, w: .8 });
           }
-          for (const f of foes) c.kit.flash(topOf(f, .55), { color: i === 2 ? '#fff2c0' : '#bfe4ff', r: .7, life: .12 });
           play('sv4_139_pulse', .7 + i * .1);
         },
       });
@@ -1017,7 +1014,6 @@ export default {
         impact(c, h, ctr, foes) {
           const f = foes[0], O = over(), B = f ? { x: f.pos.x, y: f.pos.y, z: f.pos.z } : { x: O.x, y: c.kit.raw.ground(O.x, O.z, O.y - 4), z: O.z };
           pillar(c, B, Math.max(2, O.y - B.y), { life: .28, drop: .04, w: 1.8 });
-          c.kit.flash({ x: B.x, y: B.y + 1.1, z: B.z }, { color: '#e8f4ff', r: 1.6, life: .2 });
           c.kit.shock(B, { color: '#8ad0ff', r0: .3, r1: 2, life: .3 });
           c.kit.debris({ x: B.x, y: B.y + 1.1, z: B.z }, { n: stripped ? 12 : 5, colors: stripped ? ['#ffffff', '#bfe4ff', '#e0d8b0'] : ['#bfe4ff', '#5a5a8a'], size: .12, speed: stripped ? 4 : 2.5, up: 3, life: .7 });
           if (f) { g.hitstop?.(.06); g.shake?.(.2); }
@@ -1041,8 +1037,7 @@ export default {
       const g = c.g, p = c.p, core = c.core;
       play('sv4_142_whirl', .9);
       runStd(c, { buffAt: .35, buff(c) {
-        c.kit.wall(p.pos, { color: '#6a6aa8', r0: 2.4, r1: 1.4, h: 1.4, layers: 3, life: .4 });
-        c.kit.flash({ x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, { color: '#bfe4ff', r: 1.6, life: .2 });
+        c.kit.wall(p.pos, { color: '#6a6aa8', r0: 2.4, r1: 1.4, h: 1.4, layers: 2, life: .4 });
         const m = vox('storm.075', STORMRING, STORM_PAL, { px: .075, depth: 2, outline: false });
         let acc = .4;
         lasting(c, c.kit.add(m, 8, (e, k, dt) => {
@@ -1053,7 +1048,6 @@ export default {
           const a = Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z), A = { x: p.pos.x + Math.sin(a) * 1.15, y: p.pos.y + 1, z: p.pos.z + Math.cos(a) * 1.15 };
           core.strike(c, f, .45, { from: p.pos });
           link(c, A, topOf(f, .55), { life: .18, w: 1.1 });
-          c.kit.flash(topOf(f, .55), { color: '#bfe4ff', r: .8, life: .14 });
           play('sv4_142_zap', .7);
         }), 8);
       } });
@@ -1090,15 +1084,14 @@ export default {
             const f = foes[i % Math.max(1, foes.length)], [a, r] = RING[i], B = f ? { x: f.pos.x, y: f.pos.y, z: f.pos.z } : { x: ctr.x + Math.sin(a) * r, y: c.kit.raw.ground(ctr.x + Math.sin(a) * r, ctr.z + Math.cos(a) * r, ctr.y), z: ctr.z + Math.cos(a) * r };
             pillar(c, B, 8.5, { life: .3, drop: .05, w: 1.5, pal: BOLT_GOLD, pk: 'g', v: i % 3 });
             c.kit.shock(B, { color: '#ffd24a', r0: .3, r1: 1.6, life: .3 });
-            c.kit.flash({ x: B.x, y: B.y + 1, z: B.z }, { color: '#fff2c0', r: 1.3, life: .16 });
             g.shake?.(.12); play('sv4_143_pillar', .7 + i * .06);
             return;
           }
           pillar(c, ctr, 8.5, { life: .45, drop: .06, w: 4.2, pal: BOLT_GOLD, pk: 'g' });
           pillar(c, ctr, 8.5, { life: .35, drop: .04, w: 2.2, v: 1 });
-          c.kit.wall(ctr, { color: '#ffd24a', r0: 1, r1: 6.4, h: 1.6, layers: 3, life: .55 });
+          c.kit.wall(ctr, { color: '#ffd24a', r0: 1, r1: 6.4, h: 1.6, layers: 1, life: .55 });
           c.kit.groundMark(ctr, { kind: 'crack', r: 4, color: '#c8a040', life: 2.2 });
-          for (const f of foes) { core.cc(c, f, { k: 'stun', dur: 1, elite: .5, boss: 0 }, ctr); c.kit.flash(topOf(f, .55), { color: '#fff2c0', r: 1.1, life: .2 }); }
+          for (const f of foes) { core.cc(c, f, { k: 'stun', dur: 1, elite: .5, boss: 0 }, ctr); }
           g.flash?.(.15, '#fff6d8'); g.shake?.(.6); g.hitstop?.(.09); play('sv4_143_wrath', 1);
         },
       });
