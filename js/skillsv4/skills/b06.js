@@ -150,7 +150,7 @@ function oathOn(g) {
   if (g._b06Oath && g._b06Oath === g.hitEnemy) return;
   const h0 = g.hitEnemy;
   g.hitEnemy = (e, mul, heavy, from, extra = {}) => {
-    if (OATH.until > (g.time || 0) && !extra.echo && !extra.tick2 && !extra.dot) {
+    if (OATH.until > (g.time || 0) && extra.sid && !extra.echo && !extra.tick2 && !extra.dot) {
       OATH.n++; const fourth = OATH.n % 4 === 0; OATH.on?.(OATH.n % 4 || 4, e);
       if (fourth) extra = { ...extra, critAdd: (extra.critAdd || 0) + 1 };
     }
