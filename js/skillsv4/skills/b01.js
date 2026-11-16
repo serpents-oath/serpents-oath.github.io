@@ -9,9 +9,8 @@
 //   SKL-017 Anvil Verdict (STRIKE)    SKL-018 Aegis Orbit (BUFF)       SKL-019 Hoplite Echo (BUFF)     SKL-020 Bronze Tribunal (STRIKE)
 //   SKL-021 Banner of Ash (BUFF)      SKL-022 Hammerfall (AOE)         SKL-023 Vital Forge (BUFF)      SKL-024 Colossus Heart (ULTIMATE)
 // To author: SKL-002 SKL-004 SKL-005 SKL-007 SKL-008 SKL-011 SKL-013 SKL-014 SKL-017 SKL-018 SKL-019 SKL-020 SKL-021 SKL-022 SKL-023 SKL-024 (all authored)
-// Local helpers (candidates for the shared kit): hurtMods (a timed change to the blows that reach her, after her guard: Hold
-// the Line's front, Aegis Orbit's charges), stick (keep a kit piece on her as she moves), lasting (a piece that outlives a
-// skill cutting in and holds the cast open for its life), upright (a flat kit ring stood up to face a way).
+// Its helpers (hurtMods: Hold the Line's front, Aegis Orbit's charges; stick, lasting, upright, inFront, sparks) now live in
+// the shared kit ../vfx.js under the same names; this file imports them and re-exports them.
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
 import { voxel, setOpacity } from '../../skillkit.js';
@@ -19,6 +18,8 @@ import { audio } from '../../audio.js';
 import { dmgMulOf } from '../../skillrules.js';
 import { SKILLS } from '../../weapons.js';
 import { shield } from '../prims.js';
+import { sparks, stick, lasting, upright, hurtMods, inFront } from '../vfx.js';
+export { sparks, stick, lasting, upright, hurtMods, inFront }; // (moved to ../vfx.js, the shared kit; kept here for any file importing them from b01.js)
 
 const PI = Math.PI;
 const L = (he, en, es) => ({ he, en, es });
@@ -27,51 +28,6 @@ const at = (p, f, d, y) => ({ x: p.pos.x + Math.sin(f) * d, y: p.pos.y + y, z: p
 const chest = (e, y = 1) => ({ x: e.pos.x, y: e.pos.y + y, z: e.pos.z });
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const ease = (q) => 1 - (1 - q) * (1 - q);
-const TMP = new THREE.Vector3();
-// chips and sparks through the game's pooled particles (one draw for all of them), not kit pieces of their own
-const sparks = (g, P, n, o) => g.fx?.spawn?.(TMP.set(P.x, P.y, P.z), n, o);
-
-// ------------------------------------------------------------------------------------------------ local helpers
-// keep a kit piece on a moving point (her feet, by default): its own update runs after
-function stick(ent, p, dy = null) {
-  if (!ent?.obj) return ent;
-  const u = ent.upd, o = ent.obj, y0 = o.position.y - p.pos.y;
-  ent.upd = (e, k, dt, cam) => { o.position.x = p.pos.x; o.position.z = p.pos.z; o.position.y = p.pos.y + (dy ?? y0); return u ? u(e, k, dt, cam) : undefined; };
-  return ent;
-}
-// a piece that lives on when a skill cuts into the cast (skillcore.js Cast.interrupt keeps `launched` pieces), and the cast
-// open for its life (the cast cleans up what it owns when it ends)
-function lasting(c, ent, life) { if (ent) ent.launched = true; c.finish(c.t + life + .1); return ent; }
-// a flat kit ring (shock) stood up, facing f, its centre at height y
-function upright(ent, f) { if (ent?.obj) ent.obj.rotation.set(0, f, 0); return ent; }
-// the blows that reach her (Player.damage: after her guard, before the allies' shield and the debt, g.items.hurt) go through
-// every live change: { until, fn(amount, from) -> amount, ent } (the change ends with its time or its kit piece)
-function hurtMods(g) {
-  if (g.sv4Hurt) return g.sv4Hurt;
-  const M = { list: [] };
-  let wrapped = null;
-  const hook = () => {
-    const it = g.items; if (!it || wrapped === it) return; wrapped = it;
-    const hurt0 = it.hurt.bind(it);
-    it.hurt = (amount, from) => {
-      if (M.list.length && amount > 0) {
-        const t = g.time || 0;
-        for (let i = M.list.length - 1; i >= 0; i--) { const m = M.list[i]; if (m.until < t || m.ent?.dead) { M.list.splice(i, 1); continue; } amount = m.fn(amount, from); }
-      }
-      return hurt0(amount, from);
-    };
-  };
-  hook();
-  g.updaters?.push({ fn: hook }); // (g.items may be replaced: a check a frame, no allocation)
-  g.sv4Hurt = M;
-  return M;
-}
-// is `from` (a point) in front of her, within half-angle `arc`?
-function inFront(p, from, arc) {
-  if (!from || !Number.isFinite(from.x)) return false;
-  const a = Math.atan2(from.x - p.pos.x, from.z - p.pos.z); let d = Math.abs(a - p.facing) % (PI * 2); if (d > PI) d = PI * 2 - d;
-  return d < arc;
-}
 
 // ------------------------------------------------------------------------------------------------ voxel masks (cached geometry)
 // Shield Knell: a bronze shield with a silver bell on its face
@@ -364,7 +320,7 @@ export default {
   // ---- War Drum (BUFF): a war drum swells over her and thunders three times; she and the allies near her strike 15% harder for 10 s
   'SKL-013': {
     e: { tgt: 'self', anim: 'thunder', dur: .85, el: 'fire', tags: ['buff', 'party', 'offense'], cost: 36, cd: 30,
-      desc: L('תוף מלחמה מעל הראש רועם שלוש פעמים: אתה והחברים הקרובים (12 מטרים) מכים חזק יותר ב-15% למשך 10 שניות.', 'A war drum over your head thunders three times: you and the allies near you (12 m) strike 15% harder for 10 s.', 'Un tambor de guerra sobre tu cabeza retumba tres veces: tú y los aliados cercanos (12 m) golpeáis un 15 % más fuerte durante 10 s.') },
+      desc: L('תוף מלחמה מעל הראש רועם שלוש פעמים: הדמות והחברים הקרובים (12 מטרים) מכים חזק יותר ב-15% למשך 10 שניות.', 'A war drum over your head thunders three times: you and the allies near you (12 m) strike 15% harder for 10 s.', 'Un tambor de guerra sobre tu cabeza retumba tres veces: tú y los aliados cercanos (12 m) golpeáis un 15 % más fuerte durante 10 s.') },
     run(c) {
       const g = c.g, p = c.p, beats = [.18, .42, .66];
       const drum = voxel(DRUM, DRUM_PAL, { px: .11, depth: 5, outline: false });
@@ -575,7 +531,7 @@ export default {
   // strike 12% harder and take 8% less damage
   'SKL-021': {
     e: { tgt: 'self', anim: 'quake', pv: 2, dur: .7, el: 'fire', tags: ['buff', 'party', 'zone'], cost: 56, cd: 40,
-      desc: L('נעיצת דגל קרב קרוע לידך ל-12 שניות: כל מי שבחבורה בטווח 6 מטרים ממנו (גם אתה) מכה חזק יותר ב-12% ומקבל פחות נזק ב-8%.', 'You plant a torn war banner beside you for 12 s: everyone of your side within 6 m of it (you too) strikes 12% harder and takes 8% less damage.', 'Clavas un estandarte de guerra roto a tu lado durante 12 s: todos los de tu bando a 6 m de él (tú también) golpean un 12 % más fuerte y reciben un 8 % menos de daño.') },
+      desc: L('נעיצת דגל קרב קרוע לידך ל-12 שניות: כל מי שבחבורה בטווח 6 מטרים ממנו (כולל הדמות) מכה חזק יותר ב-12% ומקבל פחות נזק ב-8%.', 'You plant a torn war banner beside you for 12 s: everyone of your side within 6 m of it (you too) strikes 12% harder and takes 8% less damage.', 'Clavas un estandarte de guerra roto a tu lado durante 12 s: todos los de tu bando a 6 m de él (tú también) golpean un 12 % más fuerte y reciben un 8 % menos de daño.') },
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_021_unfurl', .8);
