@@ -76,13 +76,24 @@ export function statPower(alloc, job) {
   if (!J) return 1 + 4 * Math.max(A.str, A.dex, A.int, A.luk) / 420;
   return 1 + (4 * A[J.primary] + A[J.secondary]) / 420;
 }
-// LUK's evasion (3.6): r = LUK / (8 (L - 1)) (to 1), D = her level - the monster's. A monster 20 or more levels above her
-// never misses; else 1 - 0.1^(r (D + 20) / 45), to 99%. Elite x.75, boss x.5. A blinded monster (blind: its own miss chance)
-// misses as well: 1 - (1 - evade) (1 - blind), to 99%.
+// LUK's evasion. EVASION BY THE LEVEL GAP (Roy 16.11, wsys item 3: "a level-50 rogue with level-50 LUCK: a level-50 monster
+// misses maybe 1 blow in 10, a level-7 monster 9 in 10; that logic at every level"). Was (3.6): 1 - 0.1^(r (D + 20) / 45)
+// with r = LUK / (8 (L - 1)) (54% at the same level for a rogue's 75%). Now, D = her level - the monster's:
+//   on-level curve  p(D) = (s(D) - s(-20)) / (1 - s(-20)), s(D) = 1 / (1 + e^-((D - 20.5) / 10.1)): 10% at D = 0, 25% at 10,
+//                   48% at 20, 90% at 43, 98% at 60; under 10% for a monster above her, 0 from 20 levels above (as before)
+//   her LUK         x = LUK / (.75 x 8 (L - 1)) (1 = the recommended 75% of her points in LUK), ev = 1 - (1 - p)^x: the same law
+//                   for every job (a mage's secondary LUK gives her a little, none gives none), to 99%
+// Elite x.75, boss x.5 (as before). A blinded monster (blind: its own miss chance) misses as well: 1 - (1 - evade) (1 - blind), to 99%.
+export const EVADE_CURVE = Object.freeze({ mid: 20.5, spread: 10.1, floorGap: -20, onLevelShare: .75 });
+export function evadeOnLevel(D) {
+  const C = EVADE_CURVE; if (D <= C.floorGap) return 0;
+  const s = (d) => 1 / (1 + Math.exp(-(d - C.mid) / C.spread)), s0 = s(C.floorGap);
+  return (s(D) - s0) / (1 - s0);
+}
 export function evadeChance(luk, level, monLevel, { elite = false, boss = false, blind = 0 } = {}) {
   const L = Math.max(1, level | 0), pts = POINTS_PER_LEVEL * (L - 1);
-  const r = pts > 0 ? Math.min(1, Math.max(0, luk || 0) / pts) : 0, D = L - (monLevel || 1);
-  let ev = D <= -20 || r <= 0 ? 0 : Math.min(.99, 1 - Math.pow(.1, r * (D + 20) / 45));
+  const x = pts > 0 ? Math.max(0, luk || 0) / (EVADE_CURVE.onLevelShare * pts) : 0, D = L - (monLevel || 1);
+  let ev = D <= EVADE_CURVE.floorGap || x <= 0 ? 0 : Math.min(.99, 1 - Math.pow(1 - evadeOnLevel(D), x));
   ev *= boss ? .5 : elite ? .75 : 1;
   if (blind > 0) ev = Math.min(.99, 1 - (1 - ev) * (1 - Math.min(1, blind)));
   return ev;
