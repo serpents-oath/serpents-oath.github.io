@@ -98,15 +98,15 @@ const ORRERY = radial(12, (d, a) => (d <= 1.9 ? 'W' : Math.abs(d - 4.3) < .5 || 
 const ORB_R = [4.3, 7.6, 10.9], ORB_A = [0, 2.1, 4.2], ORB_S = [1.5, 1.3, 1.1];
 const ARM = radial(12, (d, a, x, y) => { for (let j = 0; j < 3; j++) { const q = Math.hypot(x - ORB_R[j] * Math.cos(ORB_A[j]), y + ORB_R[j] * Math.sin(ORB_A[j])); if (q <= ORB_S[j]) return q <= ORB_S[j] * .5 ? 'C' : 'B'; } return null; });
 const ARM_PAL = { C: '#ffffff', B: '#ffd24a' };
-// a star flame (Starfire Crown): pale blue round a gold heart, a white star at its tip
+// a star flame (Starfire Crown): gold round a pale blue heart, a white star at its tip
 const FLAME = ['..S..', '.SWS.', '..W..', '.WBW.', '.WBW.', 'WBYBW', 'WBYBW', '.BYB.', '..B..'];
-const FLAME_PAL = { S: '#ffffff', W: '#fff6d8', B: '#9ac8ff', Y: '#ffd86a' };
+const FLAME_PAL = { S: '#ffffff', W: '#fff6d8', B: '#ffd24a', Y: '#9ac8ff' };
 // Creation Ward's sphere, seen from the camera: a beaded rim and the stars inside it
 const GLOBE = radial(10, (d, a, x, y) => (d >= 9 && d <= 10.2 ? (near(a, 24, .07) ? 'W' : 'G') : d < 8.6 && ((x * 5 + y * 11) & 15) === 0 ? 'Y' : null));
 const LYRE = ['G.........G', 'GG.......GG', '.G.......G.', '.G.S.S.S.G.', '.G.S.S.S.G.', '..GS.S.SG..', '..GS.S.SG..', '..GS.S.SG..', '...GGGGG...', '....GGG....'];
 const LYRE_PAL = { G: '#ffd24a', S: '#fff8e0' };
 // Primordial Storm's vortex (flat): three arms of light, sea and clay round a white eye, with stones flung between them
-const VORTEX = radial(12, (d, a, x, y) => { if (d > 12.3) return null; const arm = (((a - d * .5) % (TAU / 3)) + TAU / 3) % (TAU / 3); if (arm < .5) return d < 3.5 ? 'W' : d < 7.5 ? 'T' : 'O'; return ((x * 7 + y * 13) & 23) === 0 ? 'R' : null; });
+const VORTEX = radial(20, (d, a, x, y) => { if (d > 20.3) return null; const arm = (((a - d * .3) % (TAU / 3)) + TAU / 3) % (TAU / 3); if (arm < .55 - d * .012) return d < 6 ? 'W' : d < 12.5 ? 'T' : 'O'; return ((x * 7 + y * 13) & 31) === 0 ? 'R' : null; });
 const VORTEX_PAL = { W: '#f4f0e0', T: '#4ac8b8', O: '#c8904a', R: '#6a5a4a' };
 const ROCK = ['.RR.', 'RRRK', '.RKK'];
 const ROCK_PAL = { R: '#8a7258', K: '#4a3a2a' };
@@ -174,17 +174,17 @@ export default {
     },
   },
 
-  // ---- Mana Overclock (BUFF, 171): a rune clock opens behind her, its hand whirls faster and faster and the clock snaps into her:
+  // ---- Mana Overclock (BUFF, 171): a rune clock opens over her, its hand whirls faster and faster and the clock snaps into her:
   // she casts and strikes 25% faster for 12 s
   'SKL-145': {
     e: { tgt: 'self', anim: 'rise', dur: .7, el: 'arcane', tags: ['buff', 'haste', 'time'], buff: { atkSpeed: .25, dur: 12, group: 'mag_overclock', rank: 1 }, cost: 34, cd: 30,
-      desc: L('שעון רונות נפתח מאחוריך, המחוג שלו מסתובב מהר ומהר יותר והשעון נבלע בך: מהירות ההטלה וההתקפה עולה ב-25% למשך 12 שניות.', 'A rune clock opens behind you, its hand whirls faster and faster and the clock snaps into you: your casting and attack speed rise by 25% for 12 s.', 'Un reloj de runas se abre tras de ti, su aguja gira cada vez más rápido y el reloj entra en ti: tu velocidad de lanzamiento y de ataque sube un 25 % durante 12 s.') },
+      desc: L('שעון רונות נפתח מעליך, המחוג שלו מסתובב מהר ומהר יותר והשעון נבלע בך: מהירות ההטלה וההתקפה עולה ב-25% למשך 12 שניות.', 'A rune clock opens over you, its hand whirls faster and faster and the clock snaps into you: your casting and attack speed rise by 25% for 12 s.', 'Un reloj de runas se abre sobre ti, su aguja gira cada vez más rápido y el reloj entra en ti: tu velocidad de lanzamiento y de ataque sube un 25 % durante 12 s.') },
     run(c) {
       const p = c.p;
       play('sv4_145_wind', .8);
-      const face = pv('clk', CLOCK, ARC, { px: .14, opacity: .9 }), hand = pv('hnd', HAND, ARC, { px: .14 });
-      hand.userData.inner.position.x = 3.5 * .14; // (its pivot at the face's centre)
-      const P = (t) => { const b = p.facing + PI; return { x: p.pos.x + Math.sin(b) * .5, y: p.pos.y + 1.6 + Math.min(1, t / .25) * .3, z: p.pos.z + Math.cos(b) * .5 }; };
+      const face = pv('clk', CLOCK, ARC, { px: .1, opacity: .9 }), hand = pv('hnd', HAND, ARC, { px: .1 });
+      hand.userData.inner.position.x = 3.5 * .1; // (its pivot at the face's centre)
+      const P = (t) => { const b = p.facing + PI; return { x: p.pos.x + Math.sin(b) * .3, y: p.pos.y + 2.5 + Math.min(1, t / .25) * .3, z: p.pos.z + Math.cos(b) * .3 }; };
       const sz = (t) => (t < .25 ? t / .25 : t < .5 ? 1 : Math.max(.05, 1 - (t - .5) / .2));
       held(c, face, .72, P, { size: sz });
       let ang = 0;
@@ -277,8 +277,8 @@ export default {
       runStd(c, { impact(c, h, ctr, foes) {
         const f = foes[0]; if (!f) return;
         fl(c, chest(f), { color: '#b08aff', r: 1, life: .16 });
-        const gl = pv('hgl', HOURGLASS, HOURGLASS_PAL, { px: .08 });
-        overFoe(c, f, gl, B.after + .1, { y: .45 });
+        const gl = pv('hgl', HOURGLASS, HOURGLASS_PAL, { px: .12 });
+        overFoe(c, f, gl, B.after + .1, { y: .8 });
         let flipped = 0;
         c.kit.add(null, B.after, (e) => { gl.rotation.z = e.t < .3 ? PI * (1 - e.t / .3) : 0; gl.scale.set(1, 1 - Math.sin(e.t * 2) * .03, 1); if (e.t > B.after - .9 && flipped++ % 9 === 0) play('sv4_145_tick', .35); }).launched = true;
         const ent = c.kit.add(null, B.after + .1, (e) => {
@@ -317,7 +317,7 @@ export default {
         c.at(T, null, () => {
           const ctr = c.point; if (!ctr) return;
           for (let j = 0; j < 2; j++) { const b = p.facing + PI + (j ? .5 : -.5), a = { x: p.pos.x + Math.sin(b) * 1.1, y: p.pos.y + 3 + i * .15, z: p.pos.z + Math.cos(b) * 1.1 }, q = inCircle(c, ctr, R * .8);
-            fly(c, pv('jav', JAVELIN, ARC, { z: true, px: .1 }), a, { x: q.x, y: q.y + .3, z: q.z }, .2, { h: 1.2, stick: .2 }); }
+            fly(c, pv('jav', JAVELIN, ARC, { z: true, px: .14 }), a, { x: q.x, y: q.y + .3, z: q.z }, .2, { h: 1.2, stick: .2 }); }
           play('sv4_148_throw', .5);
         });
       }
@@ -410,9 +410,9 @@ export default {
       c.kit.core(staff(p), { color: '#fff0b0', r: .16, life: .42 });
       c.at(.4, null, () => {
         const A = staff(p), B = at(p, o.f, len, 1.2), life = h.n * h.every + .25;
-        thread(c, 'grg', BEAMG, .15, A, B, life); thread(c, 'grw', BEAMW, .07, A, B, life);
+        thread(c, 'grg', BEAMG, .24, A, B, life); thread(c, 'grw', BEAMW, .1, A, B, life);
         for (let i = 0; i < 4; i++) { const d = 3 + i * 3.6, P = at(p, o.f, d, 1.2 + rnd(-.2, .3));
-          c.at(.43 + i * .07, null, () => held(c, pv('gst', STAR, GSTAR, { px: .1 }), .4, () => P, { size: (t) => .3 + Math.sin(Math.min(1, t / .4) * PI) * 1.2 })); }
+          c.at(.43 + i * .07, null, () => held(c, pv('gst', STAR, GSTAR, { px: .15 }), .4, () => P, { size: (t) => .3 + Math.sin(Math.min(1, t / .4) * PI) * 1.2 })); }
         play('sv4_152_ray');
       });
       runStd(c, { impact(c, hh, ctr, foes) { for (const f of foes) fl(c, chest(f), { color: '#fff4c0', r: 1, life: .1 }); } });
@@ -432,9 +432,9 @@ export default {
       const p = c.p, N = 5;
       for (let j = 0; j < N; j++) {
         c.at(j * .07, null, () => { play('sv4_153_light', .5 + j * .1);
-          const m = pv('sfl', FLAME, FLAME_PAL, { px: .075 }), t0 = j * .07;
+          const m = pv('sfl', FLAME, FLAME_PAL, { px: .12 }), t0 = j * .07;
           held(c, m, .82 - t0, (t) => { const T = t + t0, a = p.facing + j * TAU / N + T * 1.6, sink = Math.max(0, (T - .5) / .25), r = .75 - sink * .45;
-            return { x: p.pos.x + Math.sin(a) * r, y: p.pos.y + 2.75 - sink * .75 + Math.sin(T * 12 + j) * .04, z: p.pos.z + Math.cos(a) * r }; },
+            return { x: p.pos.x + Math.sin(a) * r * 1.3, y: p.pos.y + 3 - sink * .9 + Math.sin(T * 12 + j) * .04, z: p.pos.z + Math.cos(a) * r }; },
           { size: (t) => Math.min(1, t / .12) * (1 + Math.sin(t * 24 + j) * .08) * (1 - Math.max(0, (t + t0 - .6) / .22) * .5) }); });
       }
       runStd(c, { buffAt: .62, buff(c) {
@@ -537,7 +537,7 @@ export default {
     run(c) {
       const p = c.p, g = c.g;
       play('sv4_158_strum', .9);
-      const ly = pv('lyr', LYRE, LYRE_PAL, { px: .1 });
+      const ly = pv('lyr', LYRE, LYRE_PAL, { px: .15 });
       held(c, ly, .75, (t) => ({ x: p.pos.x, y: p.pos.y + 2.5 + Math.min(1, t / .3) * .3, z: p.pos.z }), { size: (t) => Math.min(1, t / .15) * (1 + Math.sin(t * 60) * .03) });
       for (let i = 0; i < 3; i++) c.at(.15 + i * .17, null, () => c.kit.shock(p.pos, { color: i === 1 ? '#fff6d8' : '#ffd24a', r0: .5, r1: 2.6 + i * .6, life: .4 }));
       runStd(c, { buffAt: .5, buff(c) {
@@ -563,7 +563,7 @@ export default {
       runStd(c, {
         telegraph(c, pt, life) {
           c.kit.telegraph(pt, { r: R, life, color: '#c8904a' });
-          const Y = gy(c, pt.x, pt.z, p.pos.y), v = pv('vtx', VORTEX, VORTEX_PAL, { flat: true, px: .42, opacity: .8 });
+          const Y = gy(c, pt.x, pt.z, p.pos.y), v = pv('vtx', VORTEX, VORTEX_PAL, { flat: true, px: .25, opacity: .8 });
           let spin = 0;
           c.kit.add(v, 2.2, (e, k, dt) => { spin += dt * (2 + Math.min(1, e.t / .6) * 5); v.position.set(pt.x, Y + .25 + Math.sin(e.t * 3) * .05, pt.z); v.rotation.y = spin;
             v.scale.setScalar(.3 + Math.min(1, e.t / .5) * .7); fade(v, .8 * Math.min(1, e.t / .2) * (k > .85 ? (1 - k) / .15 : 1)); });
@@ -595,11 +595,11 @@ export default {
       runStd(c, {
         telegraph(c, pt, life) {
           c.kit.telegraph(pt, { r: R, life: life + 1.4, color: '#ffd24a' });
-          S = { x: pt.x, y: gy(c, pt.x, pt.z, p.pos.y) + 4.2, z: pt.z };
-          const d = pv('acc', DISC, DISC_PAL, { px: .3, opacity: .85 });
+          S = { x: pt.x, y: gy(c, pt.x, pt.z, p.pos.y) + 3, z: pt.z };
+          const d = pv('acc', DISC, DISC_PAL, { px: .24, opacity: .85 });
           held(c, d, 2.75, () => S, { size: (t) => Math.min(1, .15 + t / 1.2 * .85) * (t > 2.4 ? Math.max(.05, 1 - (t - 2.4) / .3) : 1), op: (t, k) => .85 * Math.min(1, t / .4) });
           c.kit.add(null, 2.75, (e) => { d.rotateZ(e.t * .9); }); // (after held's billboard: it turns in its own plane)
-          const sun = pv('nsn', SUN, NEWSUN_PAL, { px: .32 });
+          const sun = pv('nsn', SUN, NEWSUN_PAL, { px: .26 });
           c.at(.6, null, () => { play('sv4_159_born');
             held(c, sun, 2.3, () => S, { size: (t) => (t < 1 ? .05 + t * .95 : t < 1.85 ? 1 + Math.sin(t * 10) * .04 : Math.max(.02, 1 - (t - 1.85) / .4)), op: (t, k) => (t < 2.27 ? 1 : 0) }); });
           void life;
