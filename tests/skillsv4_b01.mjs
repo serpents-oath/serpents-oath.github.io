@@ -80,7 +80,7 @@ try {
     window.__pr = { e, extra, want, unit, pos0, mp0, t0 };
     return { cast: cast !== false, cd, posed, lock: g.jobs.skillLock(id), want: Math.round(want), mana: Math.round(s.mana), cdRule: s.cd, mpSpent: Math.round(mp0 - H.mp), k: c.k };
   }, [id, o]);
-  const after = (fn) => page.evaluate(fn);
+  const after = (fn, a) => page.evaluate(fn, a);
   const read = () => after(() => {
     const g = __g, H = g.hero, p = g.player, P = window.__pr, e = P.e, sum = (l) => l.reduce((x, y) => x + y, 0);
     const got = e ? sum(e.__log) : 0;

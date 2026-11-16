@@ -18,7 +18,7 @@ import { audio } from '../../audio.js';
 import { dmgMulOf } from '../../skillrules.js';
 import { SKILLS } from '../../weapons.js';
 import { shield } from '../prims.js';
-import { sparks, stick, lasting, upright, hurtMods, inFront } from '../vfx.js';
+import { sparks, stick, lasting, upright, hurtMods, inFront, vox, pv } from '../vfx.js';
 export { sparks, stick, lasting, upright, hurtMods, inFront }; // (moved to ../vfx.js, the shared kit; kept here for any file importing them from b01.js)
 
 const PI = Math.PI;
@@ -165,7 +165,7 @@ export default {
     run(c) {
       const p = c.p, f = p.facing;
       play('sv4_002_thrust', .8);
-      const s = voxel(BELLSHIELD, BELLSHIELD_PAL, { px: .085, depth: 2, outline: false });
+      const s = vox('b01bell', BELLSHIELD, BELLSHIELD_PAL, { px: .085, depth: 2, outline: false });
       c.kit.add(s, .42, (e) => { const q = Math.min(1, e.t / .2), P = at(p, p.facing, .5 + ease(q) * 1.1, 1.15); s.position.set(P.x, P.y, P.z); s.rotation.set(0, p.facing, 0); setOpacity(s, e.t < .3 ? 1 : Math.max(0, 1 - (e.t - .3) / .12)); });
       runStd(c, {
         impact(c, h, ctr, foes) {
@@ -191,11 +191,11 @@ export default {
       const p = c.p, f0 = p.facing;
       play('sv4_004_sweep', .9);
       c.at(.08, null, () => {
-        const hold = new THREE.Group(), arc = voxel(ARC, ARC_PAL, { px: .14, depth: 1, outline: false });
-        arc.rotation.x = -PI / 2; arc.position.z = 1.75; hold.add(arc); hold.position.set(p.pos.x, p.pos.y + 1, p.pos.z);
+        const hold = pv('b01arc', ARC, ARC_PAL, { px: .14, depth: 1 }), arc = hold.userData.inner; // (pooled: the arc held 1.75 m out, the holder turned)
+        arc.rotation.set(-PI / 2, 0, 0); arc.position.set(0, 0, 1.75); hold.position.set(p.pos.x, p.pos.y + 1, p.pos.z);
         c.kit.add(hold, .38, (e) => {
         const q = Math.min(1, e.t / .15); hold.position.set(p.pos.x, p.pos.y + 1 - q * .15, p.pos.z); hold.rotation.y = f0 + 1.2 - ease(q) * 1.6;
-          const s = .8 + q * .3; hold.scale.set(s, 1, s); setOpacity(arc, e.t < .2 ? 1 : Math.max(0, 1 - (e.t - .2) / .18));
+          const s = .8 + q * .3; hold.scale.set(s, 1, s); setOpacity(hold, e.t < .2 ? 1 : Math.max(0, 1 - (e.t - .2) / .18));
         });
       });
       runStd(c, {
@@ -220,7 +220,7 @@ export default {
       const p = c.p;
       play('sv4_005_rise', .8);
       for (let i = 0; i < 4; i++) {
-        const a0 = p.facing + PI / 4 + i * PI / 2, s = voxel(PLATE, PLATE_PAL, { px: .12, depth: 2, outline: false });
+        const a0 = p.facing + PI / 4 + i * PI / 2, s = vox('b01plate', PLATE, PLATE_PAL, { px: .12, depth: 2, outline: false });
         c.kit.add(s, .5, (e) => {
           const t = e.t, up = Math.min(1, t / .2), inn = t < .22 ? 0 : Math.min(1, (t - .22) / .1), r = 1.6 - inn * 1.15, a = a0 + t * 1.2;
           s.position.set(p.pos.x + Math.sin(a) * r, p.pos.y - .6 + ease(up) * 1.7, p.pos.z + Math.cos(a) * r); s.rotation.set(0, a, 0);
@@ -248,9 +248,9 @@ export default {
       const p = c.p;
       play('sv4_007_one', .8);
       const streak = (P, rot, big) => {
-        const s = voxel(STREAK, STEEL_PAL, { px: big ? .11 : .075, depth: 2, outline: false }), hold = new THREE.Group(); hold.add(s); s.rotation.z = rot;
+        const px = big ? .11 : .075, hold = pv('b01streak', STREAK, STEEL_PAL, { px, depth: 2 }), s = hold.userData.inner; s.rotation.set(0, 0, rot); s.position.set(0, 0, 0);
         hold.position.set(P.x, P.y, P.z); hold.rotation.y = p.facing;
-        c.kit.add(hold, big ? .32 : .2, (e, k) => { s.position.x = (big ? -.5 : .6) * (1 - ease(Math.min(1, k * 3))); setOpacity(s, 1 - k * k); });
+        c.kit.add(hold, big ? .32 : .2, (e, k) => { s.position.x = (big ? -.5 : .6) * (1 - ease(Math.min(1, k * 3))); setOpacity(hold, 1 - k * k); });
       };
       runStd(c, {
         impact(c, h, ctr, foes, i) {
@@ -298,7 +298,7 @@ export default {
       runStd(c, { buffAt: .26, buff(c) {
         for (const e of c.core.targets({ kind: 'cone', x: p.pos.x, z: p.pos.z, f: p.facing, r: 3.4, arc: 1.9, cap: 6, los: false })) c.core.cc(c, e, { k: 'push', amt: 1.8, elite: .5, boss: 0 }, p.pos);
         c.kit.wall(at(p, p.facing, 1.2, 0), { color: '#ffd890', r0: .3, r1: 2.2, h: .6, layers: 2, life: .35 });
-        const wall = voxel(LINE, LINE_PAL, { px: .12, depth: 1, outline: false }); let hitT = 0;
+        const wall = vox('b01line', LINE, LINE_PAL, { px: .12, depth: 1, outline: false }); let hitT = 0;
         const ent = lasting(c, c.kit.add(wall, 8, (e, k, dt) => {
           const P = at(p, p.facing, 1.3, .6 - Math.max(0, .3 - e.t) * 2); wall.position.set(P.x, P.y, P.z); wall.rotation.set(0, p.facing, 0);
           hitT = Math.max(0, hitT - dt); setOpacity(wall, (e.t < 7.5 ? .42 : .42 * (8 - e.t) / .5) + hitT * 2);
@@ -323,7 +323,7 @@ export default {
       desc: L('תוף מלחמה מעל הראש רועם שלוש פעמים: הדמות והחברים הקרובים (12 מטרים) מכים חזק יותר ב-15% למשך 10 שניות.', 'A war drum over your head thunders three times: you and the allies near you (12 m) strike 15% harder for 10 s.', 'Un tambor de guerra sobre tu cabeza retumba tres veces: tú y los aliados cercanos (12 m) golpeáis un 15 % más fuerte durante 10 s.') },
     run(c) {
       const g = c.g, p = c.p, beats = [.18, .42, .66];
-      const drum = voxel(DRUM, DRUM_PAL, { px: .11, depth: 5, outline: false });
+      const drum = vox('b01drum', DRUM, DRUM_PAL, { px: .11, depth: 5, outline: false });
       c.kit.add(drum, 1.05, (e) => {
         const t = e.t, P = at(p, p.facing - 2.4, .7, 2.5); drum.position.set(P.x, P.y, P.z); drum.rotation.set(0, p.facing + .5, 0);
         let sq = 0; for (const b of beats) if (t >= b && t < b + .12) sq = 1 - (t - b) / .12;
@@ -352,14 +352,12 @@ export default {
       desc: L('שלושה חיתוכים ברצף במקום, משמאל, מימין ולרוחב: כל אחד פוגע בכל אויב שלפנים (עד 5), והשלישי מנדנד אותם.', 'Three cuts in a row where you stand, from the left, the right and across: each strikes every foe in front (5 at most), the third makes them reel.', 'Tres cortes seguidos sin moverte, desde la izquierda, la derecha y de través: cada uno golpea a cada enemigo de delante (5 como máximo) y el tercero los hace tambalear.') },
     run(c) {
       const p = c.p, f0 = p.facing, C = at(p, f0, 1.7, 1.15), cuts = [[1.05, -.62, .1], [-1.05, .62, .1], [0, 0, -.5]];
-      const hold = new THREE.Group(); hold.position.set(C.x, C.y, C.z); hold.rotation.y = f0;
-      c.kit.add(hold, 1.05, (e) => { if (e.t > .85) setOpacity(hold, Math.max(0, 1 - (e.t - .85) / .2)); });
-      hold.userData.mats = [];
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          const [rot, x, y] = cuts[i], s = voxel(STREAK, BRONZE_PAL, { px: .11, depth: 1, outline: false }), dx = Math.cos(rot), dy = Math.sin(rot);
-          s.rotation.z = rot; hold.add(s); hold.userData.mats.push(...s.userData.mats);
-          c.kit.add(null, .12, (e, k) => { const q = 1 - ease(k); s.position.set(x - dx * q * 1.2, y - dy * q * 1.2, 0); });
+          // each cut its own pooled streak, held at the delta's centre; the three fade together at 1.05 s
+          const [rot, x, y] = cuts[i], hold = pv('b01cleave', STREAK, BRONZE_PAL, { px: .11, depth: 1 }), s = hold.userData.inner, dx = Math.cos(rot), dy = Math.sin(rot), t0 = c.t;
+          s.rotation.set(0, 0, rot); hold.position.set(C.x, C.y, C.z); hold.rotation.y = f0;
+          c.kit.add(hold, 1.05 - t0, (e) => { const k = Math.min(1, e.t / .12), q = 1 - ease(k), T = t0 + e.t; s.position.set(x - dx * q * 1.2, y - dy * q * 1.2, 0); if (T > .85) setOpacity(hold, Math.max(0, 1 - (T - .85) / .2)); });
           c.kit.shock(at(p, f0, 1.5, 0), { color: '#ff8a3a', r0: .4, r1: 2 + i * .4, life: .25 });
           for (const e of foes) c.kit.flash(chest(e), { color: '#ffc080', r: .8 + i * .15, life: .14 });
           if (i === 2) { c.kit.flash(C, { color: '#ffd8a0', r: 1.8, life: .2 }); c.g.hitstop?.(foes.length ? .04 : 0); }
@@ -384,7 +382,7 @@ export default {
       const spot = () => (tg && !tg.dead ? tg.pos : at(p, f, 2, 0));
       play('sv4_017_whistle', .8);
       c.at(.1, null, () => { const S = spot(); c.kit.telegraph(S, { r: 1.1, life: .4, color: '#ff7a3a' }); });
-      const anv = voxel(ANVIL, ANVIL_PAL, { px: .12, depth: 5, outline: false });
+      const anv = vox('b01anvil', ANVIL, ANVIL_PAL, { px: .12, depth: 5, outline: false });
       c.kit.add(anv, .82, (e) => {
         const t = e.t, S = spot(), fall = Math.min(1, Math.max(0, (t - .08) / .42)), y = S.y + (fall < 1 ? 6.5 * (1 - fall * fall) + .45 : .45 - Math.min(.5, (t - .5) * 1.2));
         anv.position.set(S.x, y, S.z); anv.rotation.set(0, f + PI / 2, fall < 1 ? (1 - fall) * .25 : 0);
@@ -418,7 +416,7 @@ export default {
         c.kit.wall(p.pos, { color: '#c8d8f0', r0: .4, r1: 1.6, h: 1.2, layers: 3, life: .4 });
         const live = [];
         for (let i = 0; i < 3; i++) {
-          const s = voxel(AEGIS, AEGIS_PAL, { px: .12, depth: 1, outline: '#3a4a6a' }), a0 = i * PI * 2 / 3; s.rotation.order = 'YXZ';
+          const s = vox('b01aegis', AEGIS, AEGIS_PAL, { px: .12, depth: 1, outline: '#3a4a6a' }), a0 = i * PI * 2 / 3;
           const ent = lasting(c, c.kit.add(s, 10, (e) => {
             const a = a0 + e.t * 3.1, r = Math.min(1, e.t / .25) * 1.15; s.position.set(p.pos.x + Math.sin(a) * r, p.pos.y + 1.1 + Math.sin(e.t * 4 + i * 2) * .12, p.pos.z + Math.cos(a) * r);
             s.rotation.set(-.75, a, 0); if (e.t > 9.6) setOpacity(s, Math.max(0, (10 - e.t) / .4));
@@ -450,7 +448,7 @@ export default {
       const g = c.g, p = c.p, core = c.core;
       play('sv4_019_call', .8);
       c.kit.afterimage(p.rig, { color: '#9ad8ff', op: .5, life: .5, drift: new THREE.Vector3(-Math.sin(p.facing) * .8, .3, -Math.cos(p.facing) * .8) });
-      const helm = voxel(HELM, HELM_PAL, { px: .07, depth: 6, outline: false, opacity: .7 });
+      const helm = vox('b01helm', HELM, HELM_PAL, { px: .07, depth: 6, outline: false, opacity: .7 }); setOpacity(helm, 0);
       let state = 'wait', src = null, t0 = 0, fade = 0; const echo = [];
       const ent = lasting(c, c.kit.add(helm, 8, (e, k, dt) => {
         const P = at(p, p.facing + 2.3, .55, 2.15 + Math.sin(e.t * 3) * .06); helm.position.set(P.x, P.y, P.z); helm.rotation.set(0, p.facing, 0);
@@ -499,7 +497,7 @@ export default {
           c.at(.02, null, () => {
             const P = c.point || at(p, p.facing, 6, 0), gy = g.world?.ground?.(P.x, P.z) ?? P.y, f = p.facing, hits = [.55, .67, .79];
             [f + PI * .5, f - PI * .5, f + PI].forEach((a, i) => {
-              const sp = voxel(SPEAR, SPEAR_PAL, { px: .1, depth: 2, outline: false }), hold = new THREE.Group(); sp.rotation.y = -PI / 2; hold.add(sp);
+              const hold = pv('b01spear', SPEAR, SPEAR_PAL, { px: .1, depth: 2, z: true }), sp = hold; // (pooled: its nose turned to +z, so lookAt aims it)
               const sx = P.x + Math.sin(a) * 3.2, sz = P.z + Math.cos(a) * 3.2, sy = gy + 3.2, T = hits[i], end = { x: P.x + Math.sin(a) * .5, y: gy + .55, z: P.z + Math.cos(a) * .5 };
               hold.position.set(sx, sy, sz); hold.lookAt(P.x, gy, P.z);
               c.kit.add(hold, 1.9, (e) => {
@@ -537,7 +535,7 @@ export default {
       play('sv4_021_unfurl', .8);
       runStd(c, {});
       c.at(.32, 'launch', () => {
-        const B = at(p, p.facing + .6, .9, 0), gy = g.world?.ground?.(B.x, B.z) ?? p.pos.y, ban = voxel(BANNER, BANNER_PAL, { px: .13, depth: 1 });
+        const B = at(p, p.facing + .6, .9, 0), gy = g.world?.ground?.(B.x, B.z) ?? p.pos.y, ban = vox('b01banner', BANNER, BANNER_PAL, { px: .13, depth: 1 });
         const pos = { x: B.x, y: gy, z: B.z }, f = p.facing;
         c.kit.wall(pos, { color: '#ff8a3a', r0: .3, r1: 6, h: .5, layers: 2, life: .5 });
         c.kit.groundMark(pos, { kind: 'crack', r: 1.2, color: '#5a5048', life: 2 });
@@ -640,7 +638,7 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_024_wake', 1);
-      const plate = voxel(CUIRASS, CUIRASS_PAL, { px: .2, depth: 2, outline: false, opacity: .5 });
+      const plate = vox('b01cuirass', CUIRASS, CUIRASS_PAL, { px: .2, depth: 2, outline: false, opacity: .5 }); setOpacity(plate, 0);
       lasting(c, c.kit.add(plate, 5.98, (e) => {
         const t = e.t, q = Math.min(1, t / .45), P = at(p, p.facing, .15, 1.35 + (1 - ease(q)) * 1.2); plate.position.set(P.x, P.y, P.z); plate.rotation.set(0, p.facing, 0);
         const beat = t > .45 ? Math.max(0, 1 - ((t * (1 + t * .35)) % 1) * 4) : 0, s = .7 + ease(q) * .3 + beat * .04; plate.scale.set(s, s, s);
