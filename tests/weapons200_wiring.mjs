@@ -2,7 +2,7 @@
 // server js/online/jobsdev.js). Serves the worktree itself on PORT.
 //   off   no ?weapons200: only js/weapons200/flags.js loads, no 'sa_wpn_' base in the catalog, no g.weapons200, no page error
 //   on    ?weapons200=1: all 200 registered as catalog bases (window, kind it plays as), each id resolves to a weapon / off-hand record
-//         whose stats are data.js's (the corrected rule), none ever rolled or sold (basesAt at every level, the drops), the
+//         whose stats are data.js's (the corrected rule), rolled and dropped, their arrows never (wsys item 1; basesAt at every level, the drops), the
 //         placeholders' models build, the icons render; grant + equip a sword, a two-hander, two one-handers at 70 (today's rule),
 //         a shield; held: the frame's draw calls with a WPN item in hand = with today's item of the kind in hand
 //   node tests/weapons200_wiring.mjs [off|on]   Env: PORT (default 9871), PW_CORE, CHROMIUM, SHOTS (pictures; none when unset)
@@ -39,16 +39,17 @@ try {
         if (WEAPONS[id] && row.cat === P.def.cat && Math.abs(WEAPONS[id].dmg - row.st.power) > Math.max(.15, row.st.power * 2e-3)) statBad.push([row.id, WEAPONS[id].dmg, row.st.power]);
         if (GEAR[id] && row.cat === 'shield' && row.st.guard && Math.abs((GEAR[id].bonus.guard || 0) - row.st.guard) > 1e-3) statBad.push([row.id, 'guard']);
       }
-      let rolled = 0; for (let L = 1; L <= 300; L++) rolled += C.basesAt(L).filter((d) => d.w200).length;
+      let rolled = 0, rolledArrows = 0; for (let L = 1; L <= 300; L++) { rolled += C.basesAt(L).filter((d) => d.w200).length; rolledArrows += C.basesAt(L).filter((d) => d.w200 && d.cat === 'arrows').length; }
       let dropped = 0; const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
       for (let i = 0; i < 4000; i++) for (const [id] of D.killDrops(1 + (i % 300), rnd, true, 300)) if (/^sa_wpn_/.test(id)) dropped++;
       let models = 0, modelErr = [], want = 0; for (const row of W.rows.filter((r) => r.hands !== 'off')) { want++; try { const m = makeWeapon(C.makeId(row.base, row.lvl)); if (m.right) models++; } catch (e) { modelErr.push(row.id + ' ' + e.message); } }
       const icons = await Promise.all(['WPN-0001', 'WPN-0064', 'WPN-0081', 'WPN-0105', 'WPN-0143', 'WPN-0178', 'WPN-0200'].map((w) => iconFor(C.makeId(W.baseOf(w), W.byId.get(w).lvl))));
-      return { n: W.registered, bad, statBad, rolled, dropped, models, want, modelErr: modelErr.slice(0, 3), icons: icons.filter((u) => typeof u === 'string' && u.length > 100).length };
+      return { n: W.registered, bad, statBad, rolled, rolledArrows, dropped, models, want, modelErr: modelErr.slice(0, 3), icons: icons.filter((u) => typeof u === 'string' && u.length > 100).length };
     });
     ok('on: 200 registered; every id resolves with its window and spec', r.n === 200 && !r.bad.length, r.bad.slice(0, 5));
     ok('on: the stats in play are data.js\'s (the corrected rule)', !r.statBad.length, r.statBad.slice(0, 5));
-    ok('on: never rolled or dropped (basesAt 1-300, 4000 elite kills)', r.rolled === 0 && r.dropped === 0, { rolled: r.rolled, dropped: r.dropped });
+    // (wsys item 1, Roy 16.11: with the switch on the 200 ARE the game's weapons: rolled and dropped; their counted arrows never)
+    ok('on: rolled and dropped, the arrows never (basesAt 1-300, 4000 elite kills)', r.rolled > 0 && r.rolledArrows === 0 && r.dropped > 0, { rolled: r.rolled, rolledArrows: r.rolledArrows, dropped: r.dropped });
     ok('on: every weapon model builds (placeholder of its kind)', r.models === r.want && r.want === 143 && !r.modelErr.length, r);
     ok('on: icons render (7 of the kinds)', r.icons === 7, r.icons);
 

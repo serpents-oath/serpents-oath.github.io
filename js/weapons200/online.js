@@ -9,7 +9,9 @@
 //     stats pipeline) treats them like any item. Each plays as its game category (registry.js PLAYS_AS: a crossbow as the greatbow
 //     with its own moves; an orb and a book are their own off-hand categories, hands.js addHandCats)
 //   * NEVER rolled, sold or picked as a fallback (noRoll + signature: drops.js, shops, the halls, the outfitters skip them): in
-//     phase 1 they reach a hero only through g.weapons200.grant() in a dev start (no character on a server), for testing
+//     phase 1 they reach a hero only through g.weapons200.grant() in a dev start (no character on a server), for testing.
+//     wsys (Roy 16.11, items 1-2): sources.js makes them the game's weapons: rolled (noRoll off, arrows aside), today's weapons retired
+//     from every source, the shops' level bands (places.js); what a player owns is mapped by the server once (replace.js, the SQL)
 //   * models: the recipe of its batch (models/index.js RECIPES) or the PLACEHOLDER of its kind (registry.js placeholderBase: an
 //     existing builder; an orb / a book: kit.js orbOff / bookOff), registered like online/jobmodels.js does; so a held one draws
 //     exactly like today's held weapon
@@ -27,6 +29,7 @@ import { ICONS } from './icons/index.js';
 import { ACC, orbOff, bookOff } from './kit.js';
 import { addHandCats, installHands, handsLines, isW } from './hands.js';
 import { installPlay } from './play.js';
+import { installSources } from './sources.js'; // (wsys items 1-2: the 200 replace today's weapons in every source; the sources by level band)
 import { UI_HANDS } from '../ui.js';
 import { catOf } from '../catalog.js';
 
@@ -57,7 +60,7 @@ export function registerWeapons200() {
 
 export function installWeapons200(g, { ui } = {}) {
   const n = registerWeapons200();
-  const hands = installHands(g), play = installPlay(g, { ui, hands });
+  const hands = installHands(g), play = installPlay(g, { ui, hands }), sources = installSources(g);
   // the item card's hands lines (ui.js UI_HANDS): its own rule, met or not, and a quiver's count
   UI_HANDS.lines = (e, level) => {
     if (!isW(e?.id)) return null;
@@ -66,7 +69,7 @@ export function installWeapons200(g, { ui } = {}) {
     return out.length ? out : null;
   };
   const api = {
-    rows: ROWS, byId: BY_ID, rules: RULES, atlas: ATLAS, batches: batches(ROWS), registered: n, hands, play,
+    rows: ROWS, byId: BY_ID, rules: RULES, atlas: ATLAS, batches: batches(ROWS), registered: n, hands, play, sources,
     baseOf: (wpn) => BY_ID.get(wpn)?.base || null,
     idOf: (catalogId) => BY_BASE.get(parseId(catalogId)?.base)?.id || null,
     // a dev start only (no character on a server: the server would not know these items): put one in her satchel
