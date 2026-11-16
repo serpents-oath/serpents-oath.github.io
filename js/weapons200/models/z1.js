@@ -11,7 +11,7 @@ import { KIT } from '../../weapons.js';
 import { gem, glowBall, motes } from '../../gearkit.js';
 import { ACC, grade, GLOW } from '../kit.js';
 
-const { THREE, pivot, box, tcyl, ball, cone, M, flat, rod, band, seg, chain, noOL, px, arc, grip, crystal, cached, HP, PI } = KIT;
+const { THREE, pivot, box, tcyl, ball, cone, M, flat, rod, band, seg, chain, noOL, px, arc, grip, cached, HP, PI } = KIT;
 const sin = Math.sin, cos = Math.cos;
 
 export const BATCH = 'z1';
@@ -58,8 +58,16 @@ export function ring(p, r, t, color, x, y, z, rx = 0, ry = 0, rz = 0, o = {}) {
 // a flat plate with a lighter rim (the kit's plate()), dressed as one flat look per colour (role 'crystal': no per-outline painting),
 // so many small plates share their pixel maps (the texture budget of today's wands)
 export function pl(p, pts, t, color, edge, d = .006) {
-  if (edge) px(flat(p, pts, t, edge, { emissive: '#1e1e1e' }), 'crystal');
+  if (edge) px(flat(p, pts, t, edge), 'crystal'); // (no emissive of its own: it draws with her rig's plain parts, one call)
   return px(edge ? noOL(flat(p, KIT.inset(pts, d), t + .01, color)) : flat(p, pts, t, color), 'crystal');
+}
+// a crystal shard: a four-sided point from base along dir (glow: lit by its own light, the accent's prism) (the kit's crystal() carries an emissive of its own, which in her
+// merged rig is one more draw call; this one is plain and draws with the rest)
+const _d = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+export function shard(p, base, dir, len, r, color, glow = false) {
+  _d.set(...dir).normalize();
+  const a = cone(p, r, len, color, base[0] + _d.x * len * .5, base[1] + _d.y * len * .5, base[2] + _d.z * len * .5, 4, glow ? GLOW : undefined); a.quaternion.setFromUnitVectors(_y, _d);
+  return px(a, 'crystal');
 }
 // a fan of n petals (a scallop shell, a sunburst) in the x-z plane, from (0, z0), spread over `spread` radians, each len long
 export function fan(p, z0, n, len, w, spread, color, edge, y = 0) {
@@ -92,7 +100,7 @@ const BUTTS = {
   disc: (g, s, C) => { const d = px(tcyl(g, s.r * 1.6, s.r * 1.6, .016, C.metal, 0, 0, -.11, 8), 'band'); d.rotation.x = HP; },
   pearl: (g, s, C) => { px(ball(g, s.r * 1.3, C.glass, 0, 0, -.12, 0), 'bone'); px(band(g, s.r * 1.1, -.1, .012, C.metal), 'band'); },
   knot: (g, s, C) => { ring(g, s.r * 1.1, s.r * .4, C.metalL, 0, 0, -.11, HP, 0, 0, { n: 8 }); ring(g, s.r * 1.1, s.r * .4, C.metalL, 0, 0, -.11, HP, HP, 0, { n: 8 }); },
-  shard: (g, s, C, acc) => crystal(g, [0, 0, -.1], [0, 0, -1], .07, s.r * 1.2, C.glass, false),
+  shard: (g, s, C, acc) => shard(g, [0, 0, -.1], [0, 0, -1], .07, s.r * 1.2, C.glass, false),
   sunpoint: (g, s, C, acc) => { const c = px(cone(g, s.r * 1.3, .08, C.metal, 0, 0, -.14, 6), 'band'); c.rotation.x = -HP; glowBall(g, .008, acc, 0, 0, -.185); },
 };
 const COLLARS = {
@@ -108,27 +116,27 @@ const COLLARS = {
 // the heads: (g, s, C, z, acc) build from z (the collar's top) up; s.w their half-width
 const HEADS = {
   // a short six-sided prism of glass, its point up (the beginner's ember)
-  prism: (g, s, C, z, acc) => { px(rod(g, s.r * 1.4, s.r * 1.6, z, z + .02, C.metal, 6), 'band'); crystal(g, [0, 0, z + .01], [0, 0, 1], .1, s.w, acc, true); },
+  prism: (g, s, C, z, acc) => { px(rod(g, s.r * 1.4, s.r * 1.6, z, z + .02, C.metal, 6), 'band'); shard(g, [0, 0, z + .01], [0, 0, 1], .1, s.w, acc, true); },
   // two prongs forking from the collar, a seed of light held between them
-  fork2: (g, s, C, z, acc) => { for (const k of [-1, 1]) crystal(g, [k * .006, 0, z], [k * .45, 0, 1], .11, .012, C.glass, false); glowBall(g, .018, acc, 0, 0, z + .065); px(ball(g, .011, C.metalL, 0, 0, z + .065, 0), 'band'); },
+  fork2: (g, s, C, z, acc) => { for (const k of [-1, 1]) shard(g, [k * .006, 0, z], [k * .45, 0, 1], .11, .012, C.glass, false); glowBall(g, .018, acc, 0, 0, z + .065); px(ball(g, .011, C.metalL, 0, 0, z + .065, 0), 'band'); },
   // a scallop shell opened as a fan, a black-gold prism standing in it
-  scallop: (g, s, C, z, acc) => { fan(g, z - .005, 7, s.w * 1.25, .012, 2.3, C.metal, C.metalL, 0); crystal(g, [0, .008, z + .01], [0, 0, 1], .1, .014, acc, true); },
+  scallop: (g, s, C, z, acc) => { fan(g, z - .005, 7, s.w * 1.25, .012, 2.3, C.metal, C.metalL, 0); shard(g, [0, .008, z + .01], [0, 0, 1], .1, .014, acc, true); },
   // three jagged basalt shards splitting from the knot, the light caught between them
-  shards: (g, s, C, z, acc) => { for (const [a, l] of [[-.55, .08], [.1, .11], [.6, .065]]) crystal(g, [0, 0, z - .005], [sin(a), 0, cos(a)], l, .014, C.glass, false); glowBall(g, .016, acc, .005, 0, z + .04); for (const a of [-.9, .95]) seg(g, [0, 0, z - .03], [sin(a) * .05, 0, z - .03 + cos(a) * .03], .006, .003, acc, 4, GLOW); },
+  shards: (g, s, C, z, acc) => { for (const [a, l] of [[-.55, .08], [.1, .11], [.6, .065]]) shard(g, [0, 0, z - .005], [sin(a), 0, cos(a)], l, .014, C.glass, false); glowBall(g, .016, acc, .005, 0, z + .04); for (const a of [-.9, .95]) seg(g, [0, 0, z - .03], [sin(a) * .05, 0, z - .03 + cos(a) * .03], .006, .003, acc, 4, GLOW); },
   // a comet: one long crystal point and its tail of three thinning prongs flaring back to one side
-  comet: (g, s, C, z, acc) => { crystal(g, [0, 0, z], [.12, 0, 1], .15, .017, C.glass, true); for (let i = 0; i < 3; i++) chain(g, [[0, 0, z + .01], [-.02 - i * .012, 0, z + .05 + i * .015], [-.04 - i * .025, 0, z + .07 + i * .035 - i * i * .012]], .009 - i * .002, .002, i ? acc : C.metalL, 4, i ? GLOW : undefined); },
+  comet: (g, s, C, z, acc) => { shard(g, [0, 0, z], [.12, 0, 1], .15, .017, C.glass, true); for (let i = 0; i < 3; i++) chain(g, [[0, 0, z + .01], [-.02 - i * .012, 0, z + .05 + i * .015], [-.04 - i * .025, 0, z + .07 + i * .035 - i * i * .012]], .009 - i * .002, .002, i ? acc : C.metalL, 4, i ? GLOW : undefined); },
   // a scepter's cage: four silver bars bowed round a standing amber shard, a finial on top
-  cage: (g, s, C, z, acc) => { crystal(g, [0, 0, z + .01], [0, 0, 1], .1, .018, acc, true); for (let i = 0; i < 4; i++) { const a = PI / 4 + i * HP, x = cos(a), y = sin(a); const q = [[x * .01, y * .01, z], [x * s.w, y * s.w * .8, z + .045], [x * s.w * .8, y * s.w * .6, z + .09], [0, 0, z + .125]]; for (let j = 0; j < 3; j++) seg(g, q[j], q[j + 1], .005, .005, C.metalL, 4); } px(ball(g, .012, C.metal, 0, 0, z + .13, 0), 'band'); },
+  cage: (g, s, C, z, acc) => { shard(g, [0, 0, z + .01], [0, 0, 1], .1, .018, acc, true); for (let i = 0; i < 4; i++) { const a = PI / 4 + i * HP, x = cos(a), y = sin(a); const q = [[x * .01, y * .01, z], [x * s.w, y * s.w * .8, z + .045], [x * s.w * .8, y * s.w * .6, z + .09], [0, 0, z + .125]]; for (let j = 0; j < 3; j++) seg(g, q[j], q[j + 1], .005, .005, C.metalL, 4); } px(ball(g, .012, C.metal, 0, 0, z + .13, 0), 'band'); },
   // three prongs spreading like a hand, a triangle of sapphire floating in the middle
   trident: (g, s, C, z, acc) => { seg(g, [-s.w * .9, 0, z + .005], [s.w * .9, 0, z + .005], .008, .008, C.metal, 5); for (const k of [-1, 0, 1]) { const x = k * s.w * .85; seg(g, [x, 0, z], [x * 1.15, 0, z + (k ? .075 : .1)], .007, .004, C.metalL, 5); const c = cone(g, .008, .025, C.metalL, x * 1.17, 0, z + (k ? .088 : .113), 4); c.rotation.x = HP; } const t = pl(g, [[0, z + .085], [.024, z + .042], [-.024, z + .042]], .008, acc, null); noOL(t); glowBall(g, .012, acc, 0, .006, z + .056); },
   // a brass volute curled like a quill's head, an eye of light in its curl; a laurel thorn on one side only
   spiralEye: (g, s, C, z, acc) => { const o = [], q = []; for (let i = 0; i <= 10; i++) { const a = -HP - .15 + i / 10 * PI * 1.75, r = s.w * (1 - i / 18); o.push([cos(a) * r, z + s.w + sin(a) * r]); q.push([cos(a) * (r - .013), z + s.w + sin(a) * (r - .013)]); } pl(g, [[.009, z - .012], ...o, ...q.reverse(), [-.009, z - .012]], .014, C.metal, C.metalL, .005); glowBall(g, .016, acc, 0, 0, z + s.w); pl(g, [[.006, z - .02], [.045, z - .01], [.07, z + .02], [.03, z + .008]], .01, '#6a8a3a', '#9aba5a', .005); },
   // a ring standing at the end of the black crystal rod, a green prism floating inside it; three voids cut below (dark notches)
-  ring: (g, s, C, z, acc) => { ring(g, s.w, .009, C.metalL, 0, 0, z + s.w + .004, HP, 0, 0, { n: 14 }); crystal(g, [0, 0, z + s.w * .45], [0, 0, 1], s.w * 1.1, .011, acc, true); for (let i = 0; i < 3; i++) px(box(g, .03, .005, .012, '#0a0610', 0, 0, z - .04 - i * .045), 'plate'); },
+  ring: (g, s, C, z, acc) => { ring(g, s.w, .009, C.metalL, 0, 0, z + s.w + .004, HP, 0, 0, { n: 14 }); shard(g, [0, 0, z + s.w * .45], [0, 0, 1], s.w * 1.1, .011, acc, true); for (let i = 0; i < 3; i++) px(box(g, .03, .005, .012, '#0a0610', 0, 0, z - .04 - i * .045), 'plate'); },
   // a long needle through a black sun: a dark disc with a burning rim, the needle's point out above it
   eclipse: (g, s, C, z, acc) => { const c = cone(g, .008, .15, C.metalL, 0, 0, z + .075, 5); c.rotation.x = HP; const d = tcyl(g, s.w * .8, s.w * .8, .014, '#1a1226', 0, 0, z + .05, 10); void d; ring(g, s.w * .84, .009, acc, 0, 0, z + .05, HP, 0, 0, { n: 14, glow: true }); for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2 + .26; seg(g, [cos(a) * s.w * .95, 0, z + .05 + sin(a) * s.w * .95], [cos(a) * s.w * 1.3, 0, z + .05 + sin(a) * s.w * 1.3], .005, .002, acc, 4, GLOW); } },
   // a violet prism inside three orbits, each tilted its own way (the three concentric orbital rings)
-  orbit3: (g, s, C, z, acc) => { crystal(g, [0, 0, z + .01], [0, 0, 1], .08, .016, acc, true); const c = z + .05; ring(g, s.w, .0045, C.metalL, 0, 0, c, HP, 0, 0, { n: 14 }); ring(g, s.w * .78, .004, C.metal, 0, 0, c, HP + .9, .5, 0, { n: 12 }); ring(g, s.w * .58, .004, acc, 0, 0, c, HP - .8, -.6, 0, { n: 10, glow: true }); },
+  orbit3: (g, s, C, z, acc) => { shard(g, [0, 0, z + .01], [0, 0, 1], .08, .016, acc, true); const c = z + .05; ring(g, s.w, .0045, C.metalL, 0, 0, c, HP, 0, 0, { n: 14 }); ring(g, s.w * .78, .004, C.metal, 0, 0, c, HP + .9, .5, 0, { n: 12 }); ring(g, s.w * .58, .004, acc, 0, 0, c, HP - .8, -.6, 0, { n: 10, glow: true }); },
   // a broken death mask of underworld glass on the knot, a gold crown over it, one eye lit
   mask: (g, s, C, z, acc) => { const m = [[0, z], [s.w * .75, z + .012], [s.w, z + .05], [s.w * .82, z + .1], [s.w * .2, z + .115], [s.w * .05, z + .085], [-s.w * .25, z + .11], [-s.w * .7, z + .095], [-s.w * .62, z + .06], [-s.w * .2, z + .03], [-s.w * .5, z + .01]]; pl(g, m, .016, C.glass, C.metalL, .006); glowBall(g, .01, acc, s.w * .45, .012, z + .07); px(box(g, .014, .02, .006, '#0a0610', -s.w * .35, .006, z + .07), 'plate'); for (let i = 0; i < 4; i++) { const x = s.w * (.7 - i * .35); const c = cone(g, .008, .035 + (i % 2) * .015, C.metal, x, 0, z + .13 + (i % 2) * .008, 4); c.rotation.x = HP; } },
   // the first dawn: two mirror-faceted prongs like a lyre round a black-gold sun, rays out above
@@ -178,7 +186,7 @@ export const SPECS = {
   // short prismatic rod; starshard iridium; three concentric orbital rings; violet
   'WPN-0165': { kind: 'wand', shaft: 'rod', blade: 'orbit3', guard: 'crown', pommel: 'sunpoint', L: .3, r: .017, w: .065, f: 200, over: { wood: '#2a3460' }, acc: ACC.violet },
   // single-knot branch wand; underworld glass; a broken death-mask crest; gold
-  'WPN-0166': { kind: 'wand', shaft: 'branch', knot: .65, blade: 'mask', guard: 'crown', pommel: 'shard', L: .42, r: .017, w: .055, f: 220, over: { wood: '#4a3060' }, acc: ACC.gold, hz: .16 },
+  'WPN-0166': { kind: 'wand', shaft: 'branch', knot: .65, blade: 'mask', guard: 'crown', pommel: 'ball', L: .42, r: .017, w: .055, f: 220, over: { wood: '#4a3060' }, acc: ACC.gold, hz: .16 },
   // forked comet wand; diamond-edged celestial steel; split mirror facets; black-gold
   'WPN-0167': { kind: 'wand', shaft: 'fluted', blade: 'dawnFork', guard: 'wings', pommel: 'sunpoint', L: .42, r: .018, w: .06, f: 260, over: { bone: '#fff4e8' }, acc: ACC['black-gold'], hz: .17 },
 };
