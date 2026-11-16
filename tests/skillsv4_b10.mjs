@@ -115,7 +115,7 @@ try {
     const R = new Proxy(res, { get: (o, k) => o[k] || {} }), chk = (ids, ...a) => { if (has(...ids)) ok(...a); };
     const near = (a, b, tol = .006) => Math.abs(a - b) <= tol;
     if (ALL) ok('cooldowns: attacks 0 (the gate only), blessings and heals x.8, ultimates 100 / 120',
-      ['SKL-177', 'SKL-179', 'SKL-180', 'SKL-182', 'SKL-184', 'SKL-188'].every((id) => R[id].cd < 1.5)
+      ['SKL-177', 'SKL-179', 'SKL-180', 'SKL-182', 'SKL-184', 'SKL-188'].every((id) => R[id].cd <= 1.51) // (an attack waits its own pose: SKL-180's is 1.5 s)
       && [['SKL-176', 25.6], ['SKL-181', 27.2], ['SKL-185', 30.4], ['SKL-187', 36], ['SKL-189', 22.4], ['SKL-190', 32], ['SKL-178', 17.6], ['SKL-186', 20.8], ['SKL-183', 100], ['SKL-191', 120]].every(([id, v]) => Math.abs(R[id].cd - v) < .05),
       Object.fromEntries(Object.entries(R).map(([k, v]) => [k, v.cd])));
     chk(['SKL-176'], 'SKL-176 Aegis of Wisdom: a shell of 15% on her AND on the ally, her guard +12%', near(R['SKL-176'].shield, .15) && near(R['SKL-176'].ally.shield, .15) && near(R['SKL-176'].guard, .12, .001), R['SKL-176']);

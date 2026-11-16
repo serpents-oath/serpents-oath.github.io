@@ -147,6 +147,10 @@ function rainRun(c, h, pick, onBlow) {
   });
 }
 
+// Harmony Pulse's heal timer (coordinator 16.11): the attack has no cooldown (an attack's rule), its group heal happens at most
+// once every HARMONY.every s of her game clock (the blow still lands on every cast); another player's replay never touches it
+export const HARMONY = { every: 3, next: -1e9 };
+
 export default {
   // ================================================================================== job 2: Keeper of Ambrosia (gold-white)
   // ---- Grace Step (MOBILITY, pure): a short step of light (5 m), no blow; petals scatter where she left and gold where she lands
@@ -269,18 +273,19 @@ export default {
   },
 
   // ---- Harmony Pulse (HEAL, level 44 by decisions.js): a ringing pulse of nectar-light runs out from her: every foe within 6 m
-  // takes a blow and every ally within 8 m (herself too) heals 6% of its health at once
+  // takes a blow and every ally within 8 m (herself too) heals 6% of its health at once (the heal at most once every 3 s: HARMONY)
   'SKL-164': {
     e: { tgt: 'around', radius: 6, cap: 6, los: true, anim: 'wave', pv: 11, dur: .55, el: 'light', tags: ['magic', 'aoe', 'heal'], heal: { party: true },
       hits: [{ at: .3, beu: 1.0 }], cost: 24,
-      desc: L('גל של אור צלצל יוצא ממך: כל אויב בטווח 6 מטרים נפגע (עד 6), וכל חבר בטווח 8 מטרים (גם את/ה) מתרפא מיד ב-6% מהבריאות.', 'A ringing wave of light goes out from you: every foe within 6 m is struck (6 at most) and every ally within 8 m (you too) heals 6% of its health at once.', 'Una onda de luz que resuena sale de ti: cada enemigo a 6 m recibe un golpe (6 como máximo) y cada aliado a 8 m (tú también) cura al instante un 6 % de su salud.') },
+      desc: L('גל של אור צלצל יוצא ממך: כל אויב בטווח 6 מטרים נפגע (עד 6), וכל חבר בטווח 8 מטרים (גם את/ה) מתרפא מיד ב-6% מהבריאות (הריפוי לכל היותר פעם ב-3 שניות).', 'A ringing wave of light goes out from you: every foe within 6 m is struck (6 at most) and every ally within 8 m (you too) heals 6% of its health at once (the heal at most once every 3 s).', 'Una onda de luz que resuena sale de ti: cada enemigo a 6 m recibe un golpe (6 como máximo) y cada aliado a 8 m (tú también) cura al instante un 6 % de su salud (la curación como mucho una vez cada 3 s).') },
     run(c) {
       const g = c.g, p = c.p; play('sv4_164_chime', .9);
       runStd(c, {
         impact(c, h, ctr, foes) {
           c.kit.wall(p.pos, { color: '#ffe08a', r0: .5, r1: 7.5, h: .45, layers: 2, life: .55 });
           c.kit.shock(p.pos, { color: '#fff8e0', r0: .3, r1: 4.5, life: .4 });
-          allies(g)?.many(allyList(g, 8), { k: 'heal', pct: healPct(g, .06) });
+          const t = g.skillFx?.now?.() ?? 0;
+          if (!c.remote && t >= HARMONY.next) { HARMONY.next = t + HARMONY.every; allies(g)?.many(allyList(g, 8), { k: 'heal', pct: healPct(g, .06) }); }
           if (foes.length) play('sv4_164_hit', .7);
         },
       });

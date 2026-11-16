@@ -67,6 +67,15 @@ export async function installSkillsV4(g, { ui } = {}) {
   let rt = null; try { rt = (await import('../online/realtime.js')).rt; } catch { rt = null; }
   installDebt(g, { rtOf: () => rt });
   installNetV4(g); // (other players' v4 casts in their own look: net.js)
+  // attack speed on v4 casts (coordinator 16.11, Mana Overclock SKL-145 relies on it): the gate after a cast (one basic blow,
+  // skills.js closeGate) already shortens with her attack speed (rpg.js: Hero.temp.atkSpeed is in the weapon's pace); the wait
+  // of an attack's own pose (skillrules.js castGap, its "cooldown" of 0) is shortened the same way here, for v4 skills only
+  const haste = (ev) => {
+    if (ev.type !== 'windup') return;
+    const c = ev.cast, H = g.hero, s = SKILLS[c?.id], as = H?.temp?.atkSpeed || 0;
+    if (as > 0 && s?.v4 && !c.remote && !(s.cd > 0) && H.cds[c.id] > 0) H.cds[c.id] /= 1 + as;
+  };
+  g.updaters?.push({ fn: () => { if (!g.skillCore?.on) return; g.skillCore.on(haste); return false; } }); // (once the core is up)
   const J = g.jobs;
   const S = () => g.onlineStats;
   const toast = (x, ms = 3600) => ui?.toast?.(typeof x === 'string' ? x : t(x), ms);

@@ -163,7 +163,7 @@ export function voxelGeometry(rows, pal, px = .12, depth = 1) {
 }
 export function voxel(rows, pal, o = {}) {
   const px = o.px ?? .12, depth = o.depth ?? 1, g = voxelGeometry(rows, pal, px, depth), grp = new THREE.Group();
-  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: o.opacity ?? 1, depthWrite: o.depthWrite ?? (o.opacity ?? 1) >= 1, fog: false, side: THREE.DoubleSide });
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: o.opacity ?? 1, depthWrite: o.depthWrite ?? (o.opacity ?? 1) >= 1, fog: false, side: THREE.DoubleSide , forceSinglePass: true }); // (both faces in one draw, not three.js's two passes for a transparent double side: coordinator 16.11, from b08)
   m.userData.own = true; const body = new THREE.Mesh(g, m); body.renderOrder = o.order ?? 3; grp.add(body); grp.userData.body = body;
   if (o.outline !== false) { // the ink: the same model a little larger, its back faces only, dark
     const om = new THREE.MeshBasicMaterial({ color: o.outline || '#160f24', side: THREE.BackSide, transparent: true, opacity: o.opacity ?? 1, depthWrite: false, fog: false }); om.userData.own = true;
@@ -224,7 +224,7 @@ export class Kit {
     return this.add(s, o.life ?? .22, (e, k) => { const q = k < .3 ? k / .3 : 1; s.scale.setScalar(r * (.4 + .6 * q) * (1 + k * .2)); s.material.opacity = k < .5 ? 1 : (1 - k) * 2; });
   }
   shock(pos, o = {}) {
-    const c = o.color || '#ffd8a0', m = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: ringTex(c, true), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    const c = o.color || '#ffd8a0', m = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: ringTex(c, true), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true })); // (one draw)
     m.material.userData.own = true; m.rotation.x = -Math.PI / 2; m.position.set(pos.x, (o.y ?? this.ground(pos.x, pos.z, pos.y)) + .07, pos.z); m.renderOrder = 6;
     const r0 = o.r0 ?? .4, r1 = o.r1 ?? 3;
     return this.add(m, o.life ?? .45, (e, k) => { const q = 1 - (1 - k) ** 2, r = r0 + (r1 - r0) * q; m.scale.set(r * 2, r * 2, 1); m.material.opacity = (o.opacity ?? 1) * (k < .7 ? 1 : (1 - k) / .3); o.upd?.(e, k, r); });

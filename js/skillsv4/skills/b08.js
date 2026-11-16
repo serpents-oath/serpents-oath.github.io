@@ -150,7 +150,7 @@ export default {
   // ---- Prism Rupture (STRIKE, 150): a spinning violet prism cut from the air flies at the foe and bursts into shards on it
   'SKL-144': {
     e: { tgt: 'proj', range: 14, speed: 20, cap: 1, los: true, anim: 'cast', dur: .55, el: 'arcane', tags: ['magic', 'projectile', 'single', 'crystal'],
-      hits: [{ at: .3, beu: 2.0, travel: true }], cost: 30, cd: 6,
+      hits: [{ at: .3, beu: 2.0, travel: true }], cost: 11, cd: 6,
       desc: L('פריזמה סגולה נחצבת מהאוויר, מסתובבת ועפה אל האויב, ומתנפצת עליו לרסיסי קריסטל.', 'A violet prism is cut from the air, spins and flies at the foe, and bursts on it into crystal shards.', 'Un prisma violeta se talla del aire, gira y vuela hacia el enemigo, y estalla sobre él en esquirlas de cristal.') },
     run(c) {
       const p = c.p;
@@ -402,7 +402,7 @@ export default {
   // on the first foes in its line)
   'SKL-152': {
     e: { tgt: 'line', range: 18, width: 1.4, cap: 4, los: true, anim: 'charge', dur: .9, el: 'light', tags: ['magic', 'beam', 'line'],
-      hits: [{ at: .45, beu: .6, n: 4, every: .1 }], cost: 38, cd: 8,
+      hits: [{ at: .45, beu: .6, n: 4, every: .1 }], cost: 12, cd: 8,
       desc: L('קרן בריאה צרה יוצאת מהמטה שלך, וכוכבים קטנים פורחים לאורכה בזמן שהיא בוערת: ארבעה פעימות על האויבים הראשונים בקו (18 מטרים, עד 4).', 'A narrow ray of creation leaves your staff, and small stars bloom along it as it burns: four pulses on the first foes in its line (18 m, up to 4).', 'Un estrecho rayo de creación sale de tu bastón y pequeñas estrellas florecen a lo largo de él mientras arde: cuatro pulsos sobre los primeros enemigos de su línea (18 m, hasta 4).') },
     run(c) {
       const p = c.p, o = c.origin, h = c.e.hits[0], len = c.e.range;

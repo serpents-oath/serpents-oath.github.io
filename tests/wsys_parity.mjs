@@ -4,18 +4,19 @@
 //   node     data.js is what the manifest + rules give (the bows' blow x WEAPON_MUL); at 10 30 50 70 110 180 250 280 every job's simple
 //            loadout (warrior two-hander, rogue dagger + charm, archer bow / crossbow) within +-5% of the warrior's two-hander, the
 //            wizard's basic spell (damage path) up to 1.00 of it and her solo boss DPS at most .90 of the rogue's (Roy: the rogue ahead), her support path 50-65% of the damage path's, her wand's swing under .5;
-//            Roy 16.11 18:27: the archer's solo boss DPS (bow) within +-5% of the rogue's (rules.js ARCHER_BOSS), the crossbow under the bow
-//            and over .9, the warrior under the archer and the rogue, the wizard under the three;
+//            Roy 16.11 18:27: the archer's solo boss DPS within +-5% of the rogue's, the warrior and the wizard under both (skills v4's
+//            level curve owns it: tools/skillsv4_roles.mjs; rules.js ARCHER_BOSS 1), the crossbow .9-1 of the bow;
 //            the trade-offs kept (sword + shield < two-hander, the heavy shield < it, two one-handers / two daggers / two two-handers
 //            above); the spell's mana: a full pool lasts over a minute of casting at 10, regen covers it from 50
 //   game     a WPN bow's blow = its catalog blow x 1.06; a basic spell (g.hitEnemy with basicMg) while holding a WPN wand lands x
 //            BASIC_SPELL[tier], a skill's or a basic blow's as before; with today's wand: as before; a WPN bow's basic blow and a skill's
-//            on a boss / an elite x ARCHER_BOSS, on a plain foe as before; a wand's at a boss as before
+//            on a boss / an elite x ARCHER_BOSS (1 now: skills v4 owns the archer's boss strength), on a plain foe as before; a wand's at a boss as before
 import { execFileSync } from 'node:child_process';
 import { serve, browserUp, openGame, ROOT, ok, tally } from './jobs_testkit.mjs';
 import * as R from '../js/weapons200/rules.js';
 import { ROWS } from '../js/weapons200/data.js';
 const S = await import('../tools/weapons200_sim.mjs');
+const R4 = await import('../tools/skillsv4_roles.mjs');
 
 let fresh = true; try { execFileSync('node', [ROOT + '/tools/weapons200_gen.mjs', '--check'], { stdio: 'pipe' }); } catch { fresh = false; }
 ok('node: data.js is current (manifest + rules.js with WEAPON_MUL)', fresh);
@@ -27,10 +28,13 @@ for (const r of D) {
   ok(`node ${r.L}: the wizard's basic spell at most 1.00 of it and not under today's, her swing under .5`, wz.after / ref <= 1 && wz.after >= wz.before && r.swing < .5, { spell: +(wz.after / ref).toFixed(3), before: +(wz.before / ref).toFixed(3), swing: +r.swing.toFixed(3) });
   const bz = r.boss.hecate.after / r.boss.rogue.after, rg = r.boss.rogue.after, ab = r.boss.archer.after / rg, ax = r.boss.crossbow.after / rg, wr = r.boss.warrior.after;
   ok(`node ${r.L}: the damage wizard's solo boss DPS at most .90 of the rogue's (her spell at its real cadence)`, bz <= .905, { wizard: +r.boss.hecate.after.toFixed(2), rogue: +rg.toFixed(2), ratio: +bz.toFixed(3) });
-  // Roy 16.11 18:27: the archer and the rogue the strongest at bosses (rules.js ARCHER_BOSS), the warrior under them
-  ok(`node ${r.L}: the archer's solo boss DPS (bow) within +-5% of the rogue's, the crossbow under the bow and over .9`, ab >= .95 && ab <= 1.05 && ax < ab && ax >= .9, { bow: +ab.toFixed(3), crossbow: +ax.toFixed(3) });
-  ok(`node ${r.L}: the warrior's solo boss DPS under the archer's (bow and crossbow) and the rogue's; the wizard under all three`, wr < rg && wr < r.boss.archer.after && wr < r.boss.crossbow.after && r.boss.hecate.after < Math.min(rg, r.boss.archer.after, r.boss.crossbow.after),
-    { warrior: +(wr / rg).toFixed(3), bow: +ab.toFixed(3), crossbow: +ax.toFixed(3), wizard: +bz.toFixed(3) });
+  // Roy 16.11 18:27: the archer and the rogue the strongest at bosses, the warrior under them. One owner (the coordinator 16.11):
+  // the order lives in skills v4's level curve (js/skillsv4/curve.js; tools/skillsv4_roles.mjs, every level in
+  // tests/skillsv4_roles.mjs), ARCHER_BOSS stays 1; here: the v4 sim at the table's level, and the crossbow's trade-off on the bow
+  const v4 = Object.fromEntries(['warrior', 'archer', 'rogue', 'mage'].map((j) => [j, R4.boss(j, r.L)])), vr = (j) => v4[j] / v4.rogue;
+  ok(`node ${r.L}: the archer's solo boss DPS within +-5% of the rogue's (skills v4), the crossbow .9-1 of the bow`, vr('archer') >= .95 && vr('archer') <= 1.05 && ax < ab && ax / ab >= .9, { archer: +vr('archer').toFixed(3), crossbowOfBow: +(ax / ab).toFixed(3) });
+  ok(`node ${r.L}: the warrior's solo boss DPS under the archer's and the rogue's; the wizard under both (skills v4)`, v4.warrior < Math.min(v4.archer, v4.rogue) && v4.mage < Math.min(v4.archer, v4.rogue),
+    { warrior: +vr('warrior').toFixed(3), archer: +vr('archer').toFixed(3), wizard: +vr('mage').toFixed(3), today: { warrior: +(wr / rg).toFixed(3), bow: +ab.toFixed(3), wizard: +bz.toFixed(3) } });
   if (r.na['wizard support']) { const s = r.na['wizard support'].after / r.na['wizard damage'].after; ok(`node ${r.L}: the support path's basic spell 50-65% of the damage path's`, s >= .5 && s <= .65, +s.toFixed(3)); }
   const n = (k) => r.na[k]?.after;
   ok(`node ${r.L}: the trade-offs stay`, n('warrior sword_shield') < n('warrior two_hand') && (n('warrior dual_1h') == null || n('warrior dual_1h') > n('warrior sword_shield')) && (n('rogue dual_dagger') == null || n('rogue dual_dagger') > n('rogue dagger_charm'))

@@ -54,3 +54,10 @@ export const PROPOSED = {
   'SKL-083': { speed: .2, dur: 6, cd: 10, cost: 15 },
   'SKL-192': { budget: 5.0, cap: 8, radius: 3.5, cost: 52, cd: 0, tele: .75 },
 };
+// the role rule (Roy 16.11 18:27: "the archer and the rogue must be the strongest against bosses, but less good at AOE ... the
+// attacks that are specifically good against bosses are SINGLE TARGET attacks"). Per tier, with each class's best weapon: solo
+// boss DPS relative to the top (archer = rogue = 1, within 5%; the damage wizard <= .90, the warrior <= .80, the support wizard
+// .75), and the clear of `foes` foes relative to the wizard's and the warrior's (on top; the archer and the rogue <= .75). The
+// knobs that hold it: curve.js V4_K (single target), AOE_K (a cast's damage on every foe after the first), CALLING_K; tuned by
+// tools/skillsv4_roles.mjs --tune, checked by tests/skillsv4_roles.mjs
+export const ROLE = { boss: { rogue: 1, archer: 1, mage: .9, warrior: .8, support: .75 }, aoe: { mage: 1, warrior: 1, archer: .75, rogue: .75 }, foes: 5 };

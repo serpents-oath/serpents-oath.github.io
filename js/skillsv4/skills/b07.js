@@ -301,7 +301,7 @@ export default {
   // ---- Ember Bolt (STRIKE): a small fireball from her palm at one foe, embers falling from it; a pop of flame where it lands
   'SKL-120': {
     e: { tgt: 'proj', range: 9, speed: 18, cap: 1, los: true, anim: 'fireball', pv: 67, dur: .5, el: 'fire', tags: ['magic', 'fire', 'projectile', 'single'],
-      hits: [{ at: .24, beu: 1.4, travel: true }], cost: 14,
+      hits: [{ at: .24, beu: 1.4, travel: true }], cost: 13,
       desc: L('כדור אש קטן נורה מכף היד אל אויב אחד, עד 9 מטרים.', 'A small fireball shot from your palm at one foe, up to 9 m away.', 'Una pequeña bola de fuego lanzada desde tu palma a un enemigo, hasta 9 m.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -358,7 +358,7 @@ export default {
   // inside (6 at most) is struck and held a moment, and every ally standing inside is mended a little (both callings use it)
   'SKL-122': {
     e: { tgt: 'around', radius: 3.2, cap: 6, los: true, anim: 'summon', pv: 69, dur: .85, el: 'void', tags: ['magic', 'aoe', 'heal', 'party'],
-      hits: [{ at: .55, beu: 1.36, heavy: true }], cc: [{ k: 'root', dur: .5, elite: .5, boss: 0 }], cost: 30,
+      hits: [{ at: .55, beu: 1.7, heavy: true }], cc: [{ k: 'root', dur: .5, elite: .5, boss: 0 }], cost: 30,
       desc: L('מעגל רונות נחרט סביבך ומתפרץ: כל אויב בתוכו (עד 6) נפגע ונעצר לרגע, וכל חבר בחבורה שעומד בתוכו מתרפא ב-5% מהבריאות.', 'A circle of runes is carved round you and flares: every foe inside (6 at most) is struck and held a moment, and every party member standing inside heals 5% of health.', 'Un círculo de runas se graba a tu alrededor y estalla: cada enemigo dentro (6 como máximo) recibe un golpe y queda sujeto un instante, y cada miembro del grupo que esté dentro se cura un 5 % de la salud.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -630,7 +630,7 @@ export default {
   // tightening: four turns, each a blow on it and on every foe close to it (5 at most)
   'SKL-131': {
     e: { tgt: 'mark', range: 9, radius: 2.4, cap: 5, los: true, anim: 'wave', pv: 77, dur: 1, el: 'fire', tags: ['magic', 'fire', 'aoe'],
-      hits: [{ at: .38, beu: .6, n: 4, every: .14, r: 2.4 }], cost: 34,
+      hits: [{ at: .38, beu: .6, n: 4, every: .14, r: 2.4 }], cost: 20,
       desc: L('סרט של אש יוצא מהיד, מגיע לאויב שנבחר עד 9 מטרים ומתפתל סביבו ארבע פעמים: כל פיתול פוגע בו ובכל אויב קרוב אליו (עד 5).', 'A ribbon of fire leaves your hand, reaches the foe you choose up to 9 m away and coils round it four times: each coil strikes it and every foe close to it (5 at most).', 'Una cinta de fuego sale de tu mano, alcanza al enemigo elegido a hasta 9 m y se enrosca a su alrededor cuatro veces: cada vuelta lo golpea a él y a cada enemigo cercano (5 como máximo).') },
     run(c) {
       const g = c.g, p = c.p;
@@ -668,7 +668,7 @@ export default {
   // for 3 s and every foe on it (8 at most) is burnt six times
   'SKL-132': {
     e: { tgt: 'point', range: 9, radius: 3.4, cap: 8, los: true, tele: true, anim: 'quake', pv: 78, dur: .7, el: 'fire', tags: ['magic', 'fire', 'aoe', 'zone'],
-      hits: [{ at: .5, beu: .32, n: 6, every: .5 }], cost: 34,
+      hits: [{ at: .5, beu: .4, n: 6, every: .5 }], cost: 34,
       desc: L('שטיח של אש נפרש על השטח שנבחר: לשונות אש מתרוממות ממנו 3 שניות, וכל אויב עליו (עד 8) נשרף שש פעמים.', 'A carpet of fire spreads over the ground you choose: flame tongues lick up from it for 3 s, and every foe on it (8 at most) is burnt six times.', 'Una alfombra de fuego se extiende sobre el terreno que eliges: lenguas de llama brotan de ella durante 3 s y cada enemigo encima (8 como máximo) arde seis veces.') },
     run(c) {
       const g = c.g;
@@ -745,7 +745,7 @@ export default {
   // each a blow on every foe near (8 at most); the third, white-hot, throws them back
   'SKL-134': {
     e: { tgt: 'around', radius: 4, cap: 8, los: true, anim: 'slam', pv: 80, dur: .95, el: 'fire', tags: ['magic', 'fire', 'aoe'],
-      hits: [{ at: .28, beu: .56, n: 3, every: .24 }], cc: [{ k: 'push', amt: 2.2, every: 3, elite: .5, boss: 0 }], cost: 38,
+      hits: [{ at: .28, beu: .7, n: 3, every: .24 }], cc: [{ k: 'push', amt: 2.2, every: 3, elite: .5, boss: 0 }], cost: 38,
       desc: L('הכבשן נושם שלוש פעמים: שלושה גלי חום מתרחבים סביבך פוגעים בכל אויב קרוב (עד 8), והגל השלישי, הלוהט מכולם, הודף אותם.', 'The furnace breathes three times: three widening heat waves round you strike every foe near (8 at most), and the third, the hottest, throws them back.', 'El horno respira tres veces: tres olas de calor cada vez más amplias golpean a cada enemigo cercano (8 como máximo), y la tercera, la más ardiente, los repele.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -817,7 +817,7 @@ export default {
   // a bolt answers from the sky and an ordinary foe reels
   'SKL-136': {
     e: { tgt: 'proj', range: 12, speed: 34, cap: 1, los: true, anim: 'throw', pv: 82, dur: .5, el: 'lightning', tags: ['magic', 'lightning', 'projectile', 'single'],
-      hits: [{ at: .26, beu: 2.6, travel: true }], cc: [{ k: 'stagger', dur: .35, elite: .5, boss: 0 }], cost: 40,
+      hits: [{ at: .26, beu: 2.6, travel: true }], cc: [{ k: 'stagger', dur: .35, elite: .5, boss: 0 }], cost: 20,
       desc: L('חנית ברק מדויקת נזרקת אל אויב אחד עד 12 מטרים, וברק עונה לה מהשמיים. אויב רגיל מתנודד.', 'A precise spear of lightning thrown at one foe up to 12 m away, and a bolt answers it from the sky. An ordinary foe reels.', 'Una lanza de rayo precisa lanzada a un enemigo a hasta 12 m, y un rayo le responde desde el cielo. Un enemigo normal se tambalea.') },
     run(c) {
       const g = c.g;

@@ -96,7 +96,9 @@ export const BASIC_SPELL = { 1: 1.29, 2: 1.17, 3: 1.51, 4: 1.37, 5: 1.08 };
 //               anchor puts her solo boss DPS with the bow on the rogue's (dagger + charm) at that level (tools/weapons200_sim.mjs
 //               table D: 10 30 50 70 110 180 250 280, and 40 / 300 for the ends of the band); the crossbow keeps its trade-off
 //               (x1.07 a blow, the greatbow's cadence: ~.95 of the bow at bosses). The warrior stays under both
-export const ARCHER_BOSS = [[10, 1.216], [30, 1.22], [40, 1.026], [50, 1.175], [70, 1.309], [110, 1.265], [180, 1.118], [250, 1.129], [280, 1.354], [300, 1.482]];
+//               Folded into skills v4 (the coordinator 16.11: one owner, no double boost): the archer's boss strength is the skills'
+//               level curve's (js/skillsv4/curve.js V4_K, decisions.js ROLE), so this stays 1 at every level (the hook in online.js kept)
+export const ARCHER_BOSS = [[10, 1], [300, 1]];
 export function archerBossK(level) {
   const L = Math.max(1, +level || 1), A = ARCHER_BOSS;
   if (L <= A[0][0]) return A[0][1];

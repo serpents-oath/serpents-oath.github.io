@@ -397,7 +397,7 @@ export default {
           const reach = .8 + len, sh = { kind: 'line', x: o.x, z: o.z, f, len: reach, w: 1.8, cap: 8, los: false };
           if (t <= RUN + .05 && hit.size < 8) for (const fo of core.targets(sh)) {
             if (hit.has(fo) || hit.size >= 8) continue;
-            hit.add(fo); core.strike(c, fo, 3.2, { heavy: true, from: o }); core.cc(c, fo, { k: 'stagger', dur: .5, elite: .5, boss: 0 }, o); c.kit.flash(chest(fo), { color: '#ffb060', r: 1.2, life: .16 });
+            hit.add(fo); core.strike(c, fo, c.e.hits[0].beu, { heavy: true, from: o }); core.cc(c, fo, { k: 'stagger', dur: .5, elite: .5, boss: 0 }, o); c.kit.flash(chest(fo), { color: '#ffb060', r: 1.2, life: .16 });
           }
           if (t > .1 && t % .25 < dt && t < RUN + 2) for (const fo of core.targets(sh)) if (!burnt.has(fo)) { burnt.add(fo); core.dot(c, fo, c.e.dot); }
           if (t < RUN && t % .04 < dt) { P0.x = o.x + sx * reach; P0.z = o.z + sz * reach; P0.y = gy(g, P0.x, P0.z, o.y) + .2; sparks(g, P0, 4, { colors: ['#ff8a1a', '#ffe070', '#2a0806'], speed: 3, gravity: 9, life: .5, size: .12 }); }
@@ -607,7 +607,7 @@ export default {
         c.at(tBurst, i ? null : 'impact', () => {
           const P = { x: F.pos.x, y: F.pos.y + 1, z: F.pos.z };
           c.kit.flash(P, { color: '#ff5a5a', r: 1.6, life: .18 }); c.kit.shock(F.pos, { color: '#ff3a3a', r0: .3, r1: 1.9, life: .3 });
-          if (!F.ghost) for (const e of core.targets({ kind: 'circle', x: F.pos.x, z: F.pos.z, r: 1.8, cap: 3, los: false })) if (!hitSet.has(e)) { hitSet.add(e); core.strike(c, e, 1.6, { from: F.pos }); }
+          if (!F.ghost) for (const e of core.targets({ kind: 'circle', x: F.pos.x, z: F.pos.z, r: 1.8, cap: 3, los: false })) if (!hitSet.has(e)) { hitSet.add(e); core.strike(c, e, c.e.hits[0].beu, { from: F.pos }); }
           play('sv4_037_burst', .65 + i * .06);
         });
       });
@@ -623,7 +623,7 @@ export default {
       }
       // the whole figure flares: every foe of it, once more
       c.at(1.3, null, () => {
-        for (const F of spots) if (!F.ghost && alive(F)) { core.strike(c, F, .6, { from: o }); c.kit.flash(chest(F, 1.4), { color: '#ffd0d0', r: 1.1, life: .16 }); }
+        for (const F of spots) if (!F.ghost && alive(F)) { core.strike(c, F, c.e.hits[1].beu, { from: o }); c.kit.flash(chest(F, 1.4), { color: '#ffd0d0', r: 1.1, life: .16 }); }
         g.shake?.(.25); play('sv4_037_flare');
       });
       c.finish(c.e.dur);

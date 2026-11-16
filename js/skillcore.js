@@ -218,6 +218,7 @@ export class SkillCore {
     if (o.tick != null && !(c.aoe || (c.aoe = new AoeLedger())).hit(o.tick, e, o.at ?? c.t, o.gap || 0)) return false; // (o.tick: a ground effect's tick, combatcore.js AoeLedger)
     const g = this.g; let mul = beu * c.k * dmgMulOf(c.s || SKILLS[c.id]); // (Roy 05.11, skillrules.js: an attack skill that is not an ultimate deals 80%)
     if (c.s?.ult && tierOf(e) === 'boss') mul *= ULT_BOSS_TAKEN;
+    if (c.e.crowdK != null && c.hitsOn.size && c.hitsOn.keys().next().value !== e) mul *= c.e.crowdK; // (skills v4, the role rule: curve.js AOE_K on every foe after the cast's first)
     const from = o.from ? new THREE.Vector3(o.from.x, o.from.y ?? e.pos.y, o.from.z) : g.player.pos.clone();
     const r = g.hitEnemy(e, mul, !!o.heavy, from, { snd: o.snd, knock: o.knock ?? .3, critAdd: o.critAdd || 0, el: o.el || c.e.el, tags: c.e.tags, sid: c.id, lineK: lineShare(c, beu) }); // (tags: online STR / INT, main.js hitEnemy; sid: its lines, Roy 07.11 skilllines.js)
     c.hitsOn.set(e, (c.hitsOn.get(e) || 0) + 1);
@@ -234,7 +235,8 @@ export class SkillCore {
   dot(c, e, spec) {
     if (!alive(e)) return null;
     const list = e._sk || (e._sk = []), key = spec.kind + ':' + c.id, same = list.filter((s) => s.key === key);
-    const mk = () => ({ key, kind: spec.kind, id: c.id, beu: spec.beu, k: c.k, every: spec.every || 1, left: spec.n, owe: spec.n, next: spec.every || 1, ult: !!c.s?.ult, color: c.color, at: this.g.time });
+    const crowd = c.e?.crowdK != null && c.hitsOn?.size && c.hitsOn.keys().next().value !== e ? c.e.crowdK : 1; // (skills v4: as strike)
+    const mk = () => ({ key, kind: spec.kind, id: c.id, beu: spec.beu, k: c.k * crowd, every: spec.every || 1, left: spec.n, owe: spec.n, next: spec.every || 1, ult: !!c.s?.ult, color: c.color, at: this.g.time });
     let st;
     if (spec.rule === 'stack') {
       if (same.length < (spec.max || 1)) list.push((st = mk()));

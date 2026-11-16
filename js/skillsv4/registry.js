@@ -8,7 +8,9 @@
 //   the pose's way  posevar.js POSE_VAR[id] = e.pv (a skill sharing a pose with another plays it its own way)
 //   the icon        EXTRA_ICONS[id] for ALL 193 (the authored and the "soon" ones alike): its cell cut from the one sheet
 //                   (icons.js), so the bar, the skill window, the shop and the tooltips all show the sheet (weapons.js iconFor)
-// refresh(g): the numbers by her level and job (jobt1data.js, the job tables' rule): k = tierK(level, tier) x JOB_MUL[job],
+// refresh(g): the numbers by her level and job (jobt1data.js, the job tables' rule): k = tierK(level, tier) x JOB_MUL[job] x
+// curve.js v4K(job, level, tier, path, calling) (the level curve, coordinator 16.11), and crowdK (the role rule: a cast's damage on
+// every foe after the first it strikes, skillcore.js),
 // mana = manaFor(cost, level, tier) (an ultimate: a flat 250); Salmon Toss (no job) counts as job 1 of her active job.
 import { SKILLS, EXTRA_ICONS } from '../weapons.js';
 import { toSkill } from '../skillcat.js';
@@ -18,6 +20,7 @@ import { addCast } from '../skills.js';
 import { POSE_VAR } from '../posevar.js';
 import { addSfx, SFX_NAMES } from '../audio.js';
 import { tierK, manaFor, JOB_MUL } from '../online/jobt1data.js';
+import { v4K, crowdK } from './curve.js';
 import { SKILLS_V4, BY_ID } from './index.js';
 import { FIXED_CD, PURE_MOBILITY, MOBILITY_CD } from './decisions.js';
 import { AUTHORED } from './skills/index.js';
@@ -27,12 +30,12 @@ import { SHEET } from './atlasmeta.js';
 const SRC = { he: 'נלמד אצל מאמן המקצוע', en: "Taught by the job's trainer", es: 'Lo enseña el instructor de la clase' };
 export const fixedCd = (id) => FIXED_CD[id] ?? (PURE_MOBILITY.includes(id) ? MOBILITY_CD : null);
 
-// the entry as the combat core reads it (skillcat.js's fields) at level L of job `job`
-export function entryOf(id, L = 1, job = null) {
+// the entry as the combat core reads it (skillcat.js's fields) at level L of job `job` (calling: her wizard calling, curve.js CALLING_K)
+export function entryOf(id, L = 1, job = null, calling = null) {
   const r = BY_ID.get(id), a = AUTHORED[id]; if (!r || !a) return null;
   const tier = Math.max(1, r.tier), d = a.e, j = r.job || job;
   const e = { ...d, id, lvl: r.lvl, name: r.name, desc: d.desc, budget: d.budget ?? +budgetOf(d).toFixed(3), slot: r.cat === 'ULTIMATE' ? 'ult' : 'job', seg: 0,
-    k: tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1), ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id };
+    k: tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1) * v4K(j, Math.max(L, r.lvl), tier, r.path, calling), crowdK: crowdK(j, Math.max(L, r.lvl)), ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id };
   e.mana = r.cat === 'ULTIMATE' ? 250 : manaFor(d.cost || 0, Math.max(L, r.lvl), tier);
   e.cdS = fixedCd(id) ?? (d.cd || .01);
   if (r.cat === 'ULTIMATE') e.ult = tier;
@@ -48,7 +51,7 @@ export function installRegistry(g) {
   // ---- the authored skills
   for (const id of Object.keys(AUTHORED)) {
     const r = BY_ID.get(id), a = AUTHORED[id]; if (!r || !a.run) continue;
-    const e = entryOf(id, g.hero?.level || 1, g.jobs?.active || null), s = toSkill(e);
+    const e = entryOf(id, g.hero?.level || 1, g.jobs?.active || null, g.jobs?.path || null), s = toSkill(e);
     Object.assign(s, { anim: a.e.anim || s.anim, source: SRC, unlock: r.lvl, tags: a.e.tags || [], v4: r });
     if (r.cat === 'ULTIMATE') { s.ult = true; s.ultTier = r.tier; }
     if (a.e.heal) s.heal = true; // (skillrules.js: a heal with no damage keeps its cooldown, a blessing's rule)
@@ -66,12 +69,12 @@ export function installRegistry(g) {
   let key = '';
   const refresh = (force = false) => {
     const H = g.hero; if (!H) return;
-    const L0 = H.level || 1, job = g.jobs?.active || null, k2 = L0 + '|' + job;
+    const L0 = H.level || 1, job = g.jobs?.active || null, calling = g.jobs?.path || null, k2 = L0 + '|' + job + '|' + calling;
     if (k2 === key && !force) return; key = k2;
     for (const id of Object.keys(AUTHORED)) {
       const s = SKILLS[id]; if (!s?.v4) continue;
-      const e = entryOf(id, L0, job), c = s.cat;
-      c.k = e.k; c.mana = e.mana; s.mana = e.mana; s.tier = e.k; s.power = +((c.hits?.[0]?.beu || 0) * e.k).toFixed(3);
+      const e = entryOf(id, L0, job, calling), c = s.cat;
+      c.k = e.k; c.crowdK = e.crowdK; c.mana = e.mana; s.mana = e.mana; s.tier = e.k; s.power = +((c.hits?.[0]?.beu || 0) * e.k).toFixed(3);
     }
   };
   refresh(true);

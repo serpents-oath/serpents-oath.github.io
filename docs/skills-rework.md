@@ -237,6 +237,7 @@ is the same as before (`tests/skillsv4_wiring.mjs off`). The campaign never has 
 | `vfx.js` | the shared look helpers (from batch 5, same names; `b05.js` re-exports them): `pooled` / `vox` (pooled voxel models), `bill`, `slash`, `thrust`, `evadeOn` / `EVADE`, `weakenOn`, the masks `CRESCENT` / `NEEDLE` and palettes `P_SHADOW` / `N_STEEL`; from batch 1 (`b01.js` re-exports): `sparks`, `stick`, `lasting`, `upright`, `hurtMods`, `inFront`; from batch 3 (`b03.js` re-exports): `pv`, `fade`, `fl`, `tr`, `fly`, `overFoe`, `foeAhead`, `B03_STATE` + `installB03State` (b03's `install`) |
 | `registry.js` | `installRegistry(g)`: each authored entry -> `SKILLS[id]` (skillcat `toSkill`), `PACKS[id]`, `addCast`, `addSfx`; `EXTRA_ICONS` for all 193 from the sheet; `refresh()` the numbers by level and job |
 | `online.js` | `installSkillsV4(g, { ui })`: the kit on the hero and in the save (`hero.jobKitV4`; the old kit is written back exactly as loaded), the locks, the server (`skills_v4_sync`, `learn_v4_skill`), the trainer, the skills window (`ui.skillView` v4 tree), the stand-in RPCs (`jobsdev.js DEV_RPC`) |
+| `curve.js` | the level curve (coordinator 16.11) and the role rule (Roy 16.11 18:27; targets in `decisions.js ROLE`): `v4K(job, level, tier, path, calling)`, one knob per job a level (10 ... 300, generated in `curvedata.js`); a skill's `k` = `tierK` x `JOB_MUL` x `v4K` (registry.js). The rogue's rotation (single target, before the weapon) is today's rogue (tools/jobsim_all.mjs); the others' solo boss DPS, with each class's best weapon, is the rogue's x `ROLE.boss` (archer 1, damage wizard .90, warrior .80). `AOE_K` (`crowdK`, by level): a v4 cast deals its damage in full on the first foe it strikes and `crowdK` of it on every other (skillcore.js strike / dot), so the clear of 5 foes (from level 20) has the wizard and the warrior on top and the archer and the rogue at .75 of them, and a boss alone never feels it. The support calling x `SUPPORT_K` (skill's tier) x `CALLING_K` (her tier, the shared job-1 skills too: registry refresh passes `g.jobs.path`) at .75. The archer's boss strength is this curve's alone (`weapons200/rules.js ARCHER_BOSS` stays 1: one owner). Tuned by `tools/skillsv4_roles.mjs --tune --write`, checked at every level by `tests/skillsv4_roles.mjs`: rerun it when a batch changes a kit or the weapons' factors change |
 | `net.js` | others' casts (coordinator 16.11): the cast act carries the skill's cell number (`[n, 'k', 30, ...]` for SKL-030); the receiving page replays the skill's own `run(c)` on a visual-only cast (a sandboxed core and `g`: no damage, HP, mana, buff or hook reaches her page; `c.remote` / `g.sv4Remote` true). Budget: remotefx.js's caps, then a replay only within `RV4.full` 30 m and while the live replays weigh <= `RV4.weight` 12 draws (a skill 3, an ultimate 6, at most `RV4.max` 4), cut at `RV4.maxS` 6 s; anything else gets remotefx.js's generic look |
 | `skills/ref.js` | the 11 reference skills (the pattern to copy) |
 | `skills/b01.js` ... `b10.js` | one file per batch, its ids in the header (`// To author: ...`); `skills/index.js` merges them |
@@ -276,7 +277,8 @@ appended by hand to `setup.sql`. A batch that authors skills re-runs it (its `op
      `manaFor`), `cd` (written; skillrules.js turns an attack's to 0 and a blessing's x.8; `decisions.js` FIXED_CD and
      PURE_MOBILITY are read as they are), `desc {he, en, es}` (Hebrew neutral toward the player), `pv` (optional: the
      pose's variant, posevar.js: a skill that shares a pose with another plays it its own way).
-   - `beu` is the job tables' unit: damage = beu x `tierK(level, tier)` x `JOB_MUL[job]` x .8 (an attack) x her unit.
+   - `beu` is the job tables' unit: damage = beu x `tierK(level, tier)` x `JOB_MUL[job]` x `v4K(job, level)` (curve.js) x .8 (an
+     attack) x her unit; on every foe after the cast's first, x `crowdK` (curve.js AOE_K: the role rule).
      Keep a tier's attacks in line with `jobt1data.js` (job 1 single target about 1.0-1.9 BEU).
    - `run(c)`: `runStd(c, hooks)` (skillstd.js: windup, telegraph, launch, fly, contact, impact, land, dashStart/Step/End,
      buff, end) plus `c.at(t, phase, fn)`; looks only from `c.kit` (skillkit.js: flash, shock, wall, groundMark kinds
@@ -284,6 +286,8 @@ appended by hand to `setup.sql`. A batch that authors skills re-runs it (its `op
      cast leaves nothing; the primitives from `prims.js`; the shared look helpers from `vfx.js`. A self skill with no `buff` / `heal.pct` has no buff step:
      use `c.at` (Mana Bloom). State kept outside the cast (a module's blessing record, `B03_STATE`, `EVADE`) is written only
      when `!c.remote`: `run(c)` also plays another player's cast on this page (`net.js`).
+     An attack keeps no cooldown (the rule); a side effect that must not be spammed gets its own internal timer in the
+     batch's file, e.g. Harmony Pulse (SKL-164, `b09.js HARMONY`): the blow on every cast, the group heal at most once every 3 s.
    - `sfx`: `{ name: { rv, f(A, t) } }` (audio.js synth defs), played with `audio.sfxPlay`.
 3. Re-run `node tools/skillsv4_sql.mjs` and append the new migration text to the end of `setup.sql` (replacing nothing).
 4. Run `node tests/skills190_data.mjs`, `node tests/skillsv4_sql.mjs`, `PORT=<own> node tests/skillsv4_wiring.mjs`
