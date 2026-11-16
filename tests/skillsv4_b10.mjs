@@ -175,7 +175,7 @@ try {
       const g = __g, B = window.__B; B.clear(); B.reset(); B.foe('skeleton', 3); g.castSkillId('SKL-179'); await B.gsleep(.3);
       const before = B.kitObjs().length, H = g.hero; H.cds = {}; H.gcd = 0; H.mp = H.maxMp; g.castSkillId('SKL-177'); return { before, live: g.skillCore.live('SKL-179').length };
     });
-    await gwait(page, 13);
+    await gwait(page, pick.length ? 3 : 13); // (Solar Covenant and Halo of Ages last 12 s)
     const left = await page.evaluate(() => { window.__B.clear(); return window.__B.kitObjs().map((o) => o.type + ':' + (o.children?.length || 0)); });
     await gwait(page, .3);
     const left2 = await page.evaluate(() => window.__B.kitObjs().length);
