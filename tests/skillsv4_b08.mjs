@@ -86,7 +86,7 @@ try {
   }
 
   // ------------------------------------------------------------------------------------------------ shop
-  if (want('shop') || want('cast') || want('cut') || want('draws')) {
+  if (want('shop') || want('cast') || want('cut') || want('draws') || want('haste')) {
     const st = await page.evaluate(async (ids) => {
       const g = __g, H = g.hero, P = g.jobPlaces.people, shop = P.list.find((p) => p.key === 'sibyl')?.shop, { priceV4 } = await import('/js/skillsv4/kit.js'), { BY_ID } = await import('/js/skillsv4/index.js');
       const sk = shop ? g.shops.stock(shop).filter((o) => o.kind === 'skill' && ids.includes(o.id)) : [];
@@ -165,6 +165,18 @@ try {
     const after = await page.evaluate(async () => { const g = __g; for (let i = 0; i < 60 && (g.skillCore.casts || []).some((c) => !c.done); i++) await new Promise((r) => setTimeout(r, 250)); g.skillCore.reset?.(); let n = 0; g.scene.traverse((o) => { if (o.userData?.skillKit && o.parent) n++; }); return { n }; });
     ok('cast: nothing of the casts left in the scene after the core\'s reset', after.n === 0, after);
     console.log('      cast', JSON.stringify(res));
+  }
+
+  // ------------------------------------------------------------------------------------------------ haste
+  // Mana Overclock's attack speed shortens an attack's own wait too (js/skillsv4/online.js haste: the cast's wait / (1 + atkSpeed))
+  if (want('haste')) {
+    const h = await page.evaluate(async () => {
+      const g = __g, H = g.hero, B = window.__B, { tickBuffs } = await import('/js/skillbook.js');
+      const once = (as) => { B.ready(); tickBuffs(g.skillFx); B.foes([[0, 6]]); if (as) g.skillCore.buff({ id: 'SKL-145' }, { atkSpeed: as, dur: 5, group: 'mag_overclock', rank: 1 });
+        const t = H.temp?.atkSpeed || 0, cast = g.castSkillId('SKL-144'); return { cast, as: t, wait: +(H.cds['SKL-144'] || 0).toFixed(3) }; };
+      const plain = once(0), fast = once(.25); B.ready(); tickBuffs(g.skillFx); return { plain, fast };
+    });
+    ok('haste: under +25% attack speed the wait of an attack (SKL-144) is /1.25', h.plain.cast !== false && h.fast.cast !== false && h.fast.as === .25 && h.plain.wait > 0 && Math.abs(h.fast.wait - h.plain.wait / 1.25) < .01, h);
   }
 
   // ------------------------------------------------------------------------------------------------ cut
