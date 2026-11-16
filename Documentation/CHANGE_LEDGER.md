@@ -14,6 +14,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 ## 2026-11-16 — Skills v4: the level curve (branch `skills190`)
 - **Coordinator (16.11):** v4 dealt ~1.4x / 2.2x / 2.8x today's damage at ~250; knobs in the v4 registry so each class follows today's curve; the wizard's cheapest attack of each tier sustainable and her best damage per mana; SKL-015's text says self only.
 - **Curve** (NEW `js/skillsv4/curve.js`; `registry.js` entryOf k x `v4K(job, level)`): one knob per job every 10 levels (+25 / 115 / 175), by her level (a knob by the skill's tier cannot work: v4's lower-tier skills already reach the next tier's target). Single target before the weapon = today's job x role share (rogue 1, archer .92, wizard .95, warrior .82) at every knot; was 0.95-4.6x today. JOB_MUL, tierK, vitals.js and weapons200 rules untouched.
+- **Harmony Pulse** (SKL-164, `b09.js`): still an attack with no cooldown; its 6% group heal at most once every 3 s (`HARMONY`, her game clock; a remote replay never touches it); text he/en/es; check in `tests/skillsv4_b09.mjs extras`.
 - **Wizard:** SKL-120 cost 14 -> 13, SKL-131 34 -> 20, SKL-136 40 -> 20 (each tier's cheapest attack: her best damage per mana, ~60 s of nonstop casting from a full pool); the area spells' x.8 of the morning's pass undone (with the curve her AoE fell to ~.9 of the rogue's).
 
 ## 2026-11-16 — Skills v4: others see v4 casts, party reach checked, Spell Focus heals, bench helper, balance pass (branch `skills190`)

@@ -286,6 +286,8 @@ appended by hand to `setup.sql`. A batch that authors skills re-runs it (its `op
      cast leaves nothing; the primitives from `prims.js`; the shared look helpers from `vfx.js`. A self skill with no `buff` / `heal.pct` has no buff step:
      use `c.at` (Mana Bloom). State kept outside the cast (a module's blessing record, `B03_STATE`, `EVADE`) is written only
      when `!c.remote`: `run(c)` also plays another player's cast on this page (`net.js`).
+     An attack keeps no cooldown (the rule); a side effect that must not be spammed gets its own internal timer in the
+     batch's file, e.g. Harmony Pulse (SKL-164, `b09.js HARMONY`): the blow on every cast, the group heal at most once every 3 s.
    - `sfx`: `{ name: { rv, f(A, t) } }` (audio.js synth defs), played with `audio.sfxPlay`.
 3. Re-run `node tools/skillsv4_sql.mjs` and append the new migration text to the end of `setup.sql` (replacing nothing).
 4. Run `node tests/skills190_data.mjs`, `node tests/skillsv4_sql.mjs`, `PORT=<own> node tests/skillsv4_wiring.mjs`

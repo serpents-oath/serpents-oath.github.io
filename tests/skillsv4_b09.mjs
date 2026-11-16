@@ -154,6 +154,13 @@ try {
     const fw = await page.evaluate(async () => { const g = __g, B = window.__B, H = g.hero; B.clear(); B.reset(); const e = B.foe('skeleton', 5); B.pin(e);
       g.castSkillId('SKL-173'); await B.gsleep(.6); H.cds = {}; H.gcd = 0; g.player.skillT = -1; g.castSkillId('SKL-161'); await B.gsleep(1.8); B.unpin(); return { n: e.__log.length, live: g.skillCore.live('SKL-173').length }; });
     ok('cut: Future Wound cut by Radiant Dart still bursts (3 blows on the foe), and ends', fw.n === 3 && fw.live === 0, fw);
+    // Harmony Pulse (coordinator 16.11): an attack, no cooldown, every cast strikes; its group heal at most once every 3 s
+    const hp = await page.evaluate(async () => { const g = __g, B = window.__B, H = g.hero, { HARMONY } = await import('/js/skillsv4/skills/b09.js');
+      B.clear(); B.reset(); const al = B.allyOn(); const e = B.foe('skeleton', 3); B.pin(e); HARMONY.next = -1e9; const out = [];
+      for (const wait of [0, .9, 3.2]) { await B.gsleep(wait); H.cds = {}; H.gcd = 0; g.player.skillT = -1; H.mp = H.maxMp; al.hp = al.maxHp * .5; const n0 = e.__log.length;
+        const cast = g.castSkillId('SKL-164') !== false; await B.gsleep(.7); out.push({ cast, hit: e.__log.length > n0, healed: +((al.hp - al.maxHp * .5) / al.maxHp).toFixed(3) }); }
+      B.unpin(); B.allyOff(); return { out }; });
+    ok('Harmony Pulse: strikes on every cast; heals the group on the first, not on the second 1.6 s later, again after 3 s', hp.out.every((x) => x.cast && x.hit) && hp.out[0].healed >= .055 && hp.out[1].healed === 0 && hp.out[2].healed >= .055, hp);
     await page.waitForFunction(() => !__g.skillCore.kit.live.length, null, { timeout: 240000, polling: 250 }).catch(() => {}); // (every cast and its pieces over)
     const left = await page.evaluate(() => { window.__B.clear(); window.__B.allyOff(); return window.__B.kitObjs().map((o) => o.type + ':' + (o.children?.length || 0)); });
     await gwait(page, .3);
