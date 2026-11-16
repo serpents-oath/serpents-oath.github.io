@@ -13,7 +13,7 @@
 //            Trap's stun, Dawnfall's four bands (each foe struck once), the last sunrise's stun; nothing left in the scene after
 //   cut      a cast cut by another skill leaves none of its pose's pieces behind (only what already left her)
 //   draws    the GL draw calls the skill's pieces add mid-cast (kit pieces shown vs hidden, the same frame phase)
-//   node tests/skillsv4_b04.mjs [locks|shop|cast|cut|draws ...] [SKL-0NN ...: cast only these]   Env: PORT (default 9874), PW_CORE, CHROMIUM
+//   node tests/skillsv4_b04.mjs [locks|shop|cast|cut|draws ...] [SKL-0NN ...: cast / draws only these]   Env: PORT (default 9874), PW_CORE, CHROMIUM
 import { ok, tally, serve, browserUp, openGame, quiet, freshServer, sleep, ROOT } from './jobs_testkit.mjs';
 
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
@@ -185,7 +185,9 @@ try {
   // ------------------------------------------------------------------------------------------------ draws
   if (want('draws')) {
     const D = {};
-    for (const [id, ts] of [['SKL-071', [1.3, 1.66, 1.78]], ['SKL-079', [1.6, 2.1, 2.72]], ['SKL-073', [.9, 1.05]], ['SKL-076', [.8, 1.2]], ['SKL-064', [.7]], ['SKL-068', [.75]], ['SKL-070', [1.2]], ['SKL-078', [.5]]]) {
+    for (const [id, ts] of [['SKL-071', [1.3, 1.66, 1.78]], ['SKL-079', [1.6, 2.1, 2.72]], ['SKL-073', [.9, 1.05]], ['SKL-076', [.8, 1.2]], ['SKL-064', [.7]], ['SKL-068', [.75]], ['SKL-070', [1.2]], ['SKL-078', [.5]],
+      ['SKL-065', [.55]], ['SKL-066', [.5]], ['SKL-067', [.6]], ['SKL-069', [.6]], ['SKL-072', [.6]], ['SKL-074', [.6]], ['SKL-075', [.5]], ['SKL-077', [.7]]]
+      .filter(([id]) => !PICK.length || PICK.includes(id))) {
       await page.evaluate(([id]) => { const g = __g, B = window.__B; B.ready(); B.foes(id === 'SKL-076' ? [[0, 2], [0, 6], [0, 10], [0, 14]] : [[0, 6], [.5, 7], [-.5, 7], [1.2, 5]]); window.__c0 = g.time; g.castSkillId(id); }, [id]);
       D[id] = 0;
       for (const T of ts) {
