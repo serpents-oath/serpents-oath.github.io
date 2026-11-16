@@ -347,7 +347,6 @@ export default {
             m.position.set(cx + Math.sin(a) * r, y0 + 2.3 - q * 1.5 - sink * 1.6, cz + Math.cos(a) * r); m.rotation.set(0, a, 0); setOpacity(m, 1 - sink);
           });
         }
-        c.kit.groundMark(p.pos, { kind: 'shield', r: 2.6, color: '#9ac8ff', life: 1.5, grow: .2, rot: p.facing });
         for (const h of allies(g, { r: 10, self: false })) c.kit.flash({ x: h.pos.x, y: yOf(h, p) + 1.2, z: h.pos.z }, { color: '#cfe4ff', r: 1.2, life: .3 });
         play('sv4_176_plant', .9); g.shake?.(.08);
       } });
@@ -367,12 +366,12 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_179_appear', .8);
-      const m = vox('bell.16', BELL, BELL_PAL, { px: .16, depth: 3, outline: false }), T1 = .45, T2 = .9;
+      const m = vox('bell.19', BELL, BELL_PAL, { px: .19, depth: 3, outline: false }), T1 = .45, T2 = .9;
       c.kit.add(m, 1.25, (e, k, dt, cam) => { // it swings back, strikes (a toll), swings back, strikes again
         const t = e.t, y = p.pos.y + 3.6 + (t < .2 ? (1 - ease(t / .2)) * 1.2 : 0);
         m.position.set(p.pos.x, y, p.pos.z); m.rotation.y = camYaw(cam, p.pos.x, p.pos.z);
         const sw = t < T1 ? Math.sin(t / T1 * PI) * .55 : t < T2 ? -Math.sin((t - T1) / (T2 - T1) * PI) * .6 : Math.sin((t - T2) * 9) * .15 * Math.max(0, 1 - (t - T2) * 2);
-        m.rotation.z = sw; let hit = 0; for (const b of [T1, T2]) if (t >= b && t < b + .12) hit = 1 - (t - b) / .12;
+        m.rotation.x = -.75; m.rotation.z = sw; let hit = 0; // (leant back toward the camera, which looks down) for (const b of [T1, T2]) if (t >= b && t < b + .12) hit = 1 - (t - b) / .12;
         m.scale.set(1 + hit * .12, 1 - hit * .08, 1); setOpacity(m, t < .12 ? t / .12 : k > .85 ? (1 - k) / .15 : 1);
       });
       runStd(c, {
@@ -397,10 +396,10 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_181_descend', .85);
-      const m = vox('diadem.12', DIADEM, DIADEM_PAL, { px: .12, depth: 3, outline: false });
+      const m = vox('diadem.14', DIADEM, DIADEM_PAL, { px: .14, depth: 3, outline: false });
       c.kit.add(m, .9, (e, k, dt, cam) => { // high above her, large; it comes down, shrinking, onto her head and settles
-        const q = ease(Math.min(1, e.t / .5)), s = 1 - q * .7, y = p.pos.y + 5 - q * 2.95;
-        m.position.set(p.pos.x, y + (e.t > .5 ? Math.sin((e.t - .5) * 20) * .03 : 0), p.pos.z); m.rotation.y = camYaw(cam, p.pos.x, p.pos.z) + (1 - q) * 3;
+        const q = ease(Math.min(1, e.t / .5)), s = 1 - q * .58, y = p.pos.y + 5 - q * 2.9;
+        m.position.set(p.pos.x, y + (e.t > .5 ? Math.sin((e.t - .5) * 20) * .03 : 0), p.pos.z); m.rotation.set(-.85, camYaw(cam, p.pos.x, p.pos.z) + (1 - q) * 3, 0); // (leant back toward the camera, which looks down)
         m.scale.set(s, s, s); setOpacity(m, e.t < .1 ? e.t / .1 : k > .8 ? (1 - k) / .2 : 1);
       });
       runStd(c, { buffAt: .52, buff(c) {
@@ -429,7 +428,7 @@ export default {
       play('sv4_178_hang', .85);
       runStd(c, {});
       for (let i = 0; i < N; i++) {
-        const a = p.facing + i / N * TAU, m = vox('starlet.13', STARLET, STARLET_PAL, { px: .13, depth: 2, outline: false }); stars.push(m);
+        const a = p.facing + i / N * TAU, m = vox('starlet.17', STARLET, STARLET_PAL, { px: .17, depth: 2, outline: false }); stars.push(m);
         const sx = Math.sin(a) * 1.7, sz = Math.cos(a) * 1.7, born = .05 + i * .07; let fx = 0, fy = 0, fz = 0;
         lasting(c, c.kit.add(m, 5.8, (e, k, dt, cam) => {
           const t = e.t;
@@ -516,13 +515,13 @@ export default {
       const g = c.g, p = c.p, cx = p.pos.x, cz = p.pos.z, cy = p.pos.y;
       play('sv4_183_call', 1);
       // the aegis: up behind her (.1-.6), then over onto its back as the dome's roof (.6-1), held, gone after the last spear
-      const big = vox('aegis.34', AEGIS, AEGIS_PAL, { px: .34, depth: 2, outline: false }), f0 = p.facing;
+      const big = vox('aegis.3', AEGIS, AEGIS_PAL, { px: .3, depth: 2, outline: false }), f0 = p.facing;
       c.kit.add(big, 2.85, (e, k) => {
         const t = e.t, up = ease(Math.min(1, t / .5)), tip = t < .6 ? 0 : ease(Math.min(1, (t - .6) / .4));
         const bx = cx - Math.sin(f0) * 2.4 * (1 - tip), bz = cz - Math.cos(f0) * 2.4 * (1 - tip);
         big.position.set(bx, cy - 2.5 + up * 5.2 + tip * 1.3, bz); big.rotation.set(-PI / 2 * tip, f0, 0);
         if (tip >= 1) big.rotation.set(-PI / 2, f0 + (t - 1) * .25, 0);
-        setOpacity(big, (t < .15 ? t / .15 : k > .9 ? (1 - k) / .1 : 1) * .95);
+        setOpacity(big, (t < .15 ? t / .15 : k > .9 ? (1 - k) / .1 : 1) * (1 - tip * .5)); // (as the roof, half seen through: the spears and the foes under it show)
       });
       runStd(c, {
         telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 6, life, color: '#9ac8ff' }); },
@@ -646,7 +645,7 @@ export default {
         play('sv4_187_seal', .9);
       } });
       for (let j = 0; j < 3; j++) { // (each taken from the pool and added before the next is taken)
-        const m = j ? vox('halo.11', HALO, HALO_PAL, { px: .11, depth: 1, outline: false }) : vox('halo.06', HALO, HALO_PAL, { px: .06, depth: 2, outline: false });
+        const m = j ? vox('halo.13', HALO, HALO_PAL, { px: .13, depth: 1, outline: false }) : vox('halo.07', HALO, HALO_PAL, { px: .07, depth: 2, outline: false });
         lasting(c, c.kit.add(m, 12.4, (e, k) => {
           const t = e.t, A = g.mageAllies;
           if (t > .8 && A && !(A.shieldLeft() > 0)) return false; // (the shell spent: the rings go out)
@@ -675,7 +674,7 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           const T = c.markTgt, P = alive(T) ? T.pos : ctr, gy = c.kit.raw.ground(P.x, P.z, P.y);
-          beam(c, { x: P.x, y: gy, z: P.z }, 9, { life: .34, drop: .06, w: i === 3 ? 1.6 : 1.15 });
+          beam(c, { x: P.x, y: gy, z: P.z }, 9, { px: .2, life: .34, drop: .06, w: i === 3 ? 1.5 : 1.1 });
           const st = vox('star8.09', STAR8, STAR_PAL, { px: .09, depth: 1, outline: false }), sx = P.x, sz = P.z;
           c.kit.add(st, .34, (e, k, dt, cam) => { st.position.set(sx, gy + 9, sz); bill(st, cam); st.rotateZ(e.t * 4); const s = 1 + k; st.scale.set(s, s, s); setOpacity(st, 1 - k); });
           c.kit.shock({ x: P.x, y: gy, z: P.z }, { color: '#ffc8a0', r0: .3, r1: 1.9, life: .3 });
@@ -748,7 +747,7 @@ export default {
         const cl = vox('gcloud.21', GCLOUD, GCLOUD_PAL, { px: .21, depth: 2, outline: false });
         lasting(c, c.kit.add(cl, LIFE, (e, k) => {
           const s = e.t < .35 ? .3 + ease(e.t / .35) * .7 : 1; cl.position.set(P.x, P.y + 4.4 + Math.sin(e.t * 1.5) * .08, P.z); cl.rotation.set(-PI / 2, e.t * .25, 0); cl.scale.set(s, s, s);
-          setOpacity(cl, (e.t < .2 ? e.t / .2 : k > .94 ? (1 - k) / .06 : 1) * .92);
+          setOpacity(cl, (e.t < .2 ? e.t / .2 : k > .94 ? (1 - k) / .06 : 1) * .62); // (seen through: she and the rain show under it)
         }), LIFE);
         for (const d of rainOf(c, P, { key: 'drop.1', rows: DROP, pal: DROP_PAL, px: .1, n: 14, r: 3.6, top: 4.1, speed: 6.5, dur: LIFE - .2 })) d.launched = true;
         const pool = c.kit.groundMark(P, { kind: 'sigil', r: 4, color: '#ffd24a', life: LIFE, grow: .1, fade: .08, opacity: .7 }); pool.launched = true;
@@ -827,10 +826,10 @@ export default {
       });
       c.at(.1, null, () => {
         P = c.point; if (!P) return; gy = c.kit.raw.ground(P.x, P.z, P.y);
-        const gob = vox('goblet.26', GOBLET, GOBLET_PAL, { px: .26, depth: 4, outline: false });
+        const gob = vox('goblet.23', GOBLET, GOBLET_PAL, { px: .23, depth: 4, outline: false });
         c.kit.add(gob, 2.6, (e, k, dt, cam) => { // up out of the circle (.1-.9), tips to pour (1.05-1.3), held, gone into the star at 2.55
           const t = e.t, up = ease(Math.min(1, t / .8)), tip = t < .95 ? 0 : ease(Math.min(1, (t - .95) / .25)) * (t < 1.7 ? 1 : Math.max(0, 1 - (t - 1.7) / .3));
-          gob.position.set(P.x, gy - 1.5 + up * 7.2, P.z); gob.rotation.set(0, camYaw(cam, P.x, P.z), tip * .9);
+          gob.position.set(P.x, gy - 1.5 + up * 6.6, P.z); gob.rotation.set(-.7, camYaw(cam, P.x, P.z), tip * .9); // (leant back toward the camera, which looks down: its side shows)
           const s = .4 + up * .6; gob.scale.set(s, s, s); setOpacity(gob, t < .15 ? t / .15 : t > 2.35 ? Math.max(0, 1 - (t - 2.35) / .2) : 1);
         });
       });
