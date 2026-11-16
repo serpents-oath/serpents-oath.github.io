@@ -1,6 +1,6 @@
 // WEAPONS 200 phase 1 (Roy 16.11): the switch in a real browser (headless Chromium, the online dev start with the page's stand-in
 // server js/online/jobsdev.js). Serves the worktree itself on PORT.
-//   off   no ?weapons200: only js/weapons200/flags.js loads, no 'sa_wpn_' base in the catalog, no g.weapons200, no page error
+//   off   ?weapons200=0 (ON by default since Roy 16.11): only js/weapons200/flags.js loads, no 'sa_wpn_' base in the catalog, no g.weapons200, no page error
 //   on    ?weapons200=1: all 200 registered as catalog bases (window, kind it plays as), each id resolves to a weapon / off-hand record
 //         whose stats are data.js's (the corrected rule), rolled and dropped, their arrows never (wsys item 1; basesAt at every level, the drops), the
 //         placeholders' models build, the icons render; grant + equip a sword, a two-hander, two one-handers at 70 (today's rule),

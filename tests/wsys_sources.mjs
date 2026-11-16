@@ -4,7 +4,7 @@
 // or on a shelf; the master's village (hall outfitter) sells its class's 1-29; the cities of 30-50 sell the plan; above 50 as today.
 // The arrows of the 200 (16.11): the archer master's outfitter, the 30-50 weaponsmiths that sell a bow, every weaponsmith above 50
 // (bow or not; by the town's real level, past the shops' cap of 100), each grade where it fits; a buy.
-// Part 3: the same page without the switch: today's catalog, untouched.
+// Part 3: the same page with the switch off (?weapons200=0; ON by default since Roy 16.11): today's catalog, untouched.
 //   PW_CORE=<.../playwright-core/index.mjs> PORT=<free port> node tests/wsys_sources.mjs        (SHOT=1 also saves the Delphi weaponsmith)
 import { serve, browserUp, openGame, ROOT, ok, tally, sleep } from './jobs_testkit.mjs';
 import { cityPlan, planProblems, CITY_BAND, HUBS } from '../js/weapons200/places.js';
@@ -143,7 +143,7 @@ try {
   await page.context().close();
 
   // ---- part 3: the switch off: today's catalog, nothing retired, no sources hook
-  const off = await openGame(browser, PORT, { mode: 'online', lvl: 80, label: 'wsys-off' });
+  const off = await openGame(browser, PORT, { mode: 'online', lvl: 80, label: 'wsys-off', q: '&weapons200=0' }); // ON by default since Roy 16.11: off = ?weapons200=0
   const O = await off.page.evaluate(async () => {
     const C = await import('/js/catalog.js');
     return { api: !!__g.weapons200?.sources, gone: C.BASE_IDS.filter((b) => C.BASES[b].w200gone).length, retired: C.BASE_IDS.filter((b) => C.BASES[b].retired).length, hunt: !!C.BASES.set_hunt_sword1?.noRoll };

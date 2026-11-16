@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-16 — Skills v4 and Weapons 200 shipped ON online (branch `skills190`)
+- **Roy (16.11):** ship both. `js/skillsv4/flags.js`, `js/weapons200/flags.js`: ON for everyone online; `?skillsv4=0` / `?weapons200=0` turn one off for that page only (testers); a choice an older build remembered (`so.skillsv4` / `so.weapons200`) is dropped. The campaign never reads them.
+- **After publishing:** `server/supabase/after/after_v4_w200.sql` (not a migration, not in setup.sql). It is the one admin call, `select public.w200_replace_owned();`, run as the admin's own account while that admin is in the world on an admin character (the SQL Editor's plain postgres gets NOT_ADMIN). Run it only after the new client is out: an old client would drop the replaced ids. Re-runnable. Skills need no call: `skills_v4_sync` converts and refunds per character the first time a v4 page loads.
+- **Tests:** off pages now pass `=0` (`wsys_sources`); `jobs_stats` checks a job skill (not Salmon Toss) for the off-job weapon lock; data tests check the default. `skills190_data` 39/0, `weapons200_data` 28/0, `skillsv4_wiring` 48/0, `skillsv4_sql` 27/0, `skillsv4_roles` 5/0, `skillsv4_net` 16/0, `weapons200_wiring` 14/0, `_hands` 18/0, `_sql` 14/0, `wsys_parity` 63/0, `_sources` 54/0, `_evasion` 15/0, `_arrows_sql` 22/0, `_replace_sql` 21/0, `combat93` 34/0, campaign smoke 2/0; `jobs_stats` 70/5 (the same 5 fail with the switches off: 3.4 LUK ALLOC_OVER, 3.6 evasion table / Evade floats).
+
 ## 2026-11-16 — Weapons 200: the archer and the rogue strongest at bosses (branch `wsys`)
 - **Roy (16.11 18:27):** the archer and the rogue the strongest against bosses, weaker at AOE; boss strength from single-target attacks. Basics / weapons only (the v4 skills are skills190's).
 - **Archer:** `rules.js` ARCHER_BOSS (level anchors, linear between): her 200 bow / crossbow's blows (basic and skill) x the factor against a boss or an elite only (`online.js`: the items' per-target `pre`; trash as before). Bow = the rogue's solo boss DPS at 10 30 50 70 110 180 250 280; crossbow ~.95 (its x1.07 a blow and cadence kept).

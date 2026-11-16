@@ -229,9 +229,12 @@ if (want('game')) {
     const off = await page.evaluate(async () => {
       const g = __g, J = g.jobs, H = g.hero, S = g.onlineStats, W = await import('/js/weapons.js'), B = await import('/js/online/balance.js');
       const id = 'village_blade', prev = W.WEAPONS[id].job; W.WEAPONS[id].job = 'mage';
+      // (skills v4, on online since Roy 16.11: Salmon Toss is every job's and never locked by a weapon, so one of her job's own
+      // skills, free before the weapon, is checked)
+      const { SALMON } = await import('/js/skillsv4/kit.js'), mine = (s) => !(W.SKILLS[s]?.mount) && s !== SALMON;
+      const sk = H.skills.find((s) => mine(s) && !J.skillLock(s)) || H.skills.find(mine);
       H.addWeapon(id); g.player.equip(id); await new Promise((r) => setTimeout(r, 200));
       const b = H.bonus.power || 0; const want = (B.levelPower(H.level) + b) / (S.power() + b) * .6;
-      const sk = H.skills.find((s) => !(W.SKILLS[s]?.mount) && !J.skillLock(s)) || H.skills.find((s) => !(W.SKILLS[s]?.mount));
       const out = { id, mul: J.hitMul({}), want, off: J.offJob(), lock: sk ? J.skillLock(sk) : null, cast: null };
       W.WEAPONS[id].job = prev; return out;
     });

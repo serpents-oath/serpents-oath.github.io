@@ -1208,8 +1208,8 @@ if (isOnline()) { installJobMobility(g); installMobilityQuest(g, { ui }); instal
 if (isOnline()) installLessons(g, { ui }); // BETA ONLINE JOBS, the skill economy phase 1 (Roy 30.10): the 16 lessons of job 2 and g.skillEcon (js/online/lessons.js; skillecon.js the table)
 if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12): shared statuses, reactions, Break, caps (js/online/synergy.js; after every job module it hooks); never in the campaign
 if (isOnline()) installStaff(g, { ui, client: online }); // BETA ONLINE, STAFF (Roy 31.10): GM / admin roles, the codes online, every job's clothes, the Seraph set (js/online/staff.js; after the jobs' Hero hooks)
-if (isOnline() && skillsV4On()) import('./skillsv4/online.js').then((m) => m.installSkillsV4(g, { ui })).catch((e) => console.warn('skillsv4', e)); // SKILLS V4 batch 0 (Roy 15.11): the new skill system, online only and only with ?skillsv4=1 (js/skillsv4/online.js)
-if (isOnline() && weapons200On()) import('./weapons200/online.js').then((m) => m.installWeapons200(g, { ui })).catch((e) => console.warn('weapons200', e)); // WEAPONS 200 phase 1 (Roy 16.11): the 200-item catalog's foundation, online only and only with ?weapons200=1 (js/weapons200/online.js)
+if (isOnline() && skillsV4On()) import('./skillsv4/online.js').then((m) => m.installSkillsV4(g, { ui })).catch((e) => console.warn('skillsv4', e)); // SKILLS V4 batch 0 (Roy 15.11): the new skill system, online only, ON (Roy 16.11; ?skillsv4=0 off for one page: flags.js) (js/skillsv4/online.js)
+if (isOnline() && weapons200On()) import('./weapons200/online.js').then((m) => m.installWeapons200(g, { ui })).catch((e) => console.warn('weapons200', e)); // WEAPONS 200 phase 1 (Roy 16.11): the 200-item catalog's foundation, online only, ON (Roy 16.11; ?weapons200=0 off for one page: flags.js) (js/weapons200/online.js)
 
 // ---------------- HUD sync ----------------
 let hudKey = '', skKey = '', skAt = 0;

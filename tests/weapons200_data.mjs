@@ -88,7 +88,8 @@ ok('model batches cover every id exactly once, 16 or fewer each, one class each'
 ok('placeholders: every item has an existing look of the kind it plays as', ROWS.every((r) => !!G.placeholderBase(r, C.BASES, C.BASE_IDS)), ROWS.filter((r) => !G.placeholderBase(r, C.BASES, C.BASE_IDS)).map((r) => r.id).slice(0, 5));
 const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
 const st = mem();
-ok('the switch: off by default, ?weapons200=1 on and remembered, ?weapons200=0 off and forgotten', !F.weapons200On({ search: '' }, st) && F.weapons200On({ search: '?weapons200=1' }, st) && F.weapons200On({ search: '' }, st) && !F.weapons200On({ search: '?weapons200=0' }, st) && !F.weapons200On({ search: '' }, st));
+st.setItem(F.KEY, '0'); // (a choice an older build remembered)
+ok('the switch (Roy 16.11: shipped): on by default, ?weapons200=0 off for that page only, a remembered choice dropped', F.weapons200On({ search: '' }, st) && st.getItem(F.KEY) === null && !F.weapons200On({ search: '?weapons200=0' }, st) && F.weapons200On({ search: '' }, st) && F.weapons200On({ search: '?weapons200=1' }, st) && st.getItem(F.KEY) === null);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
