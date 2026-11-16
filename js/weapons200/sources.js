@@ -18,16 +18,17 @@
 //   arrows (the coordinator 16.11): the 200's counted arrows are sold for drachmas, by the arrow (up to the stack of 500), where bows
 //      are: a kind of level 10 / 20 at the archer master's village (Artemis' Grove's outfitter); 40 at a city of 30-50 whose
 //      weaponsmith sells a bow or a crossbow of the 200; above 50 at every weaponsmith (bow on its rack or not), the kind whose
-//      window holds the town's level, and at the Grove round her level (the outfitter's rule). The server takes the drachmas and raises the count
-//      (rpc w200_arrows_buy, migration 20261221100000_weapons200_arrows_shop.sql; the price rules.js arrowPrice); a dev start
-//      with no character pays from the satchel here
+//      window holds the town's real level (not the online shops' cap of 100: for the arrows only), and at the Grove round her
+//      level (the outfitter's rule). The server takes the drachmas and raises the count (rpc w200_arrows_buy, migration
+//      20261221100000_weapons200_arrows_shop.sql; the price rules.js arrowPrice); a dev start with no character pays from the
+//      satchel here
 // Cost: nothing per frame. The shop lists are built when a shop opens (as today); the city plan once (again only if the catalog grows).
 import { BASES, BASE_IDS, SET_BY, setCats, makeId, resolve, parseId, catOf } from '../catalog.js';
 import { WEAPONS, GEAR, ITEMS, iconFor, itemLevel, gradeOf } from '../weapons.js';
 import { markLevelReq } from '../shops.js';
 import { drachmaPrice, relicPrice } from '../drops.js';
 import { gradeIndex } from '../progress.js';
-import { Hero } from '../rpg.js';
+import { Hero, regionLevel } from '../rpg.js';
 import { Player } from '../entities.js';
 import { RECIPES as CRAFT_RECIPES } from '../online/craft/data.js';
 import { ROWS, BY_BASE } from './data.js';
@@ -215,7 +216,10 @@ export function installSources(g) {
     } else if (!hall && role === 'weaponsmith') {
       if (CITY_BAND[npc.place] && bows()) for (const r of arrowRows) { if (r.lvl > VILLAGE_MAX && r.lvl <= CITY_MAX) pick.push(r); }
       // above 50 every weaponsmith, bow on its rack or not (the coordinator 16.11: a high-level archer never runs dry)
-      if (lv > CITY_MAX) for (const r of arrowRows) { if (r.lvl > CITY_MAX && r.lvl <= lv && r.max >= lv) pick.push(r); }
+      // (the town's real level, not the online shops' cap of 100: the arrows are a new item, the cap stays for everything else;
+      // the coordinator 16.11, so 140 / 200 / 260 sell in the high towns too)
+      const realLv = (() => { try { return npc.S ? Math.max(1, Math.round(regionLevel(npc.S.cx, npc.S.cz))) : lv; } catch { return lv; } })();
+      if (lv > CITY_MAX) for (const r of arrowRows) { if (r.lvl > CITY_MAX && r.lvl <= realLv && r.max >= realLv) pick.push(r); }
     }
     for (const r of pick) { const o = arrowOffer(H, r); if (o && !seen.has(o.key)) { seen.add(o.key); all.push(o); } }
     return all.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'weapon' ? -1 : b.kind === 'weapon' ? 1 : 0) || (a.min || 1) - (b.min || 1));
