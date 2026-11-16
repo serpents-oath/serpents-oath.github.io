@@ -132,6 +132,23 @@ probe (not leaks). Not changed.
 | Result (perf158 mean calls, on / off) | warrior **97** / 134, archer 138 / 152, rogue 118-127 / 147-155, mage **91** / 101, Athens 280 / 300 (all three increment 5 levers) |
 | Picture | 0 pixels differ in all four towns, the den at night and Athens (perf166 PART=towns; rig levers rebuilt live, Athens' clock-animated corner, 1.3-1.5% of the frame, left out and reported) |
 
+## Increment 5, Athens — the crowd drawn as one batch a level — KEPT (`folk.js` FOLKBATCH, `?folkbatch=0`)
+
+| | |
+|---|---|
+| Found by | Athens' steady state: the crowd drew each look in view as an instanced mesh, its outline hull and its shadow (13-ish looks, full and middle figures) |
+| Change | a town's crowd: one BatchedMesh a level (multi-draw), its outline one more drawn from the same buffers; per-figure walk and per-look joints from a float texture by the figure's id |
+| Result (perf166, Athens, two held moments) | **139 → 91** and 144 → 98 draws a frame, of which shadow 41 → 29; the four master towns unchanged (no crowd of this kind) |
+| Picture | 0 pixels differ in Athens (nothing left out) and in all four towns |
+
+## Increment 5 (b) — face decals merged — DROPPED
+
+| | |
+|---|---|
+| Tried | a face's decals (eyes, brows, catch-lights, lips) merged per rig and render order through the atlas pages, pooled across rigs |
+| Would have saved | rogue 129 → 103, warrior 108 → 84, archer 157 → 139, mage 104 → 95, Athens 137 → 131 draws |
+| Why dropped | 1-5 single pixels a frame differ by up to 74/255 (4 of 6 scenes): a merged eye decal loses the depth test against the skin at grazing pixels (traced by hiding each decal in turn). The coordinator's rule: drop on any visible change |
+
 ## Item 4 — what the fight's ~90 unnamed transparent draws are (confirmed, not changed)
 
 A `scene.add` stack trace over 240 frames of `perf158 fight15`: they are **skill effects of the hero's mage kit**,

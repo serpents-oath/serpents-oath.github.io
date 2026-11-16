@@ -105,6 +105,12 @@ upload burst or synchronous readback during play).
   (rigbatch.js RBPAGE: nearest-filtered canvas textures with their own mips); the kit's tiles (props.js `cityTex`, 64x64)
   are the layers of one texture array. A material that differs in anything else (ramp, emissive, side, defines) is a
   draw of its own in every town.
+- **Many objects of one shader but different geometry: a BatchedMesh, not a mesh each** (folk.js FOLKBATCH, perfmd166
+  increment 5): what varied per object as a uniform or an instanced attribute goes into a small float texture read by the
+  figure's id (`getIndirectIndex(gl_DrawID)`). Set `perObjectFrustumCulled`/`sortObjects` false when the order and the
+  culling must stay as before, give the batch `colorTexture = null` (three r180 otherwise looks its program up again every
+  frame) and mark `_visibilityChanged` after `setGeometryIdAt` (three does not). Decals (no depth written, polygon offset)
+  do not survive merging into another mesh: rounding flips grazing pixels (increment 5 (b), dropped).
 - **No whole-scene walks in one frame.** A periodic scan (see-through's candidate rebuild) is spread over frames in
   slices (seethru.js `SLICE` nodes a frame), the old result serving until the new one is complete.
 - **Rigs that share materials draw together** (rigbatch.js RBPOOL, perfmd166 increment 3): the merged meshes of all rigs
