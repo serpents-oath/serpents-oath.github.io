@@ -81,11 +81,15 @@ export const OFF_SHARE = {
 //               skillsv4/legacy.js NOT_A_SLOT). It rides the wand's combo (one a blow, ~.99 s, not the .75 s its weight assumes) and the
 //               job's knob by tier (magedata.js TIER_MUL: 1 / 1.10 / .80 / .61 / .40, tuned for the skills' growth by tier, which a
 //               basic spell does not get), so against the warrior's two-hander it fell from .68 (tier 1) to .36 (tier 5); the support
-//               path's .43 to .22. x BASIC_SPELL[tier] (online.js: a basic spell's blow while she holds one of the 200) puts the damage
-//               path's at ~.95 at every tier and keeps the support path at its share of it (~55-60%). Her wand's own swing stays
-//               weak (.40 of the two-hander: the wand's dps .45). Its mana is today's (3 / 4 / 5 / 6 / 7 a cast)
+//               path's .43 to .22. x BASIC_SPELL[tier] (online.js: a basic spell's blow while she holds one of the 200). Roy keeps the
+//               wizard out of the parity ("the wizard won't hit much with a normal blow") and the rogue ahead at bosses (the
+//               coordinator 16.11): each tier's factor is the largest (to the ~.95 parity value) that keeps the damage wizard's solo boss
+//               DPS at or under .95 of the rogue's (dagger + charm) at 10 30 50 70 110 180 250 280, her spell counted at its real
+//               cadence (tools/weapons200_sim.mjs bossSolo). Her basic spell then: .95 (tiers 1-3), .84 (tier 4), .59 (tier 5) of the
+//               two-hander; the support path keeps its share of it. Her wand's own swing stays weak (.40 of the two-hander: the wand's
+//               dps .45). Its mana is today's (3 / 4 / 5 / 6 / 7 a cast)
 export const WEAPON_MUL = { sword1: 1, axe1: 1, sword2: 1, axe2: 1, dagger: 1, bow: 1.06, crossbow: 1.07, wand: 1, staff: 1 };
-export const BASIC_SPELL = { 1: 1.40, 2: 1.17, 3: 1.51, 4: 1.86, 5: 2.67 };
+export const BASIC_SPELL = { 1: 1.39, 2: 1.17, 3: 1.51, 4: 1.65, 5: 1.65 };
 export const weaponMul = (cat) => WEAPON_MUL[cat] ?? 1;
 export const basicSpellK = (tier) => BASIC_SPELL[Math.max(1, Math.min(5, tier | 0))] || 1;
 export const STAT_BONUS = { charm: 'luk', orb: 'int', book: 'int' }; // the off hand's stat (the package's charm DEX is folded into LUK: the rogue's primary)
@@ -134,6 +138,11 @@ export const LOADOUTS = {
 // out (jobs spec 6.2a); the package asks 1 a shot and stacks of 500, a server-side count. Phase 2 (decided 16.11): the 200's own
 // arrows are counted so (play.js; migration 20261219100000_weapons200_arrows.sql), today's arrows are not
 export const ARROW = { grades: [10, 20, 40, 60, 100, 140, 200, 260], step: .03, floor: .85, stack: 500, perShot: 1 };
+// wsys (the coordinator 16.11): the 200's arrows are SOLD for drachmas, server-checked (migration 20261221100000_weapons200_arrows_shop.sql
+// private.w200_arrow_price: the same rule), where the weapons of their level are sold (sources.js). An arrow of a kind of level L costs
+// max(1, round(1 + L / 25)) drachmas (1 at 10, 3 at 40, 5 at 100, 11 at 260; a full stack of 500 at 260: 5500), about what a kill of
+// that level pays for the shots it takes (monsterdb.js: a kill's coin grows 1 + .08 L); Roy may move it
+export const arrowPrice = (lvl) => Math.max(1, Math.round(1 + Math.max(1, lvl | 0) / 25));
 export function arrowFactor(arrowLvl, heroLvl) {
   if (!arrowLvl) return 0; // (no arrows: the bow's own 15% close blow, as today)
   const G = ARROW.grades, best = G.filter((g) => g <= heroLvl).length, mine = G.filter((g) => g <= arrowLvl).length;

@@ -2,11 +2,14 @@
 // switch off. Part 1 (node): the city plan of 30-50 (js/weapons200/places.js), its checks and the table place -> what it sells.
 // Part 2 (headless Chromium, an online dev start at level 80, js/weapons200/sources.js): no old weapon rolled, dropped, given, crafted
 // or on a shelf; the master's village (hall outfitter) sells its class's 1-29; the cities of 30-50 sell the plan; above 50 as today.
+// The arrows of the 200 (16.11): the archer master's outfitter and the weaponsmiths that sell a bow, each grade where it fits; a buy.
 // Part 3: the same page without the switch: today's catalog, untouched.
 //   PW_CORE=<.../playwright-core/index.mjs> PORT=<free port> node tests/wsys_sources.mjs        (SHOT=1 also saves the Delphi weaponsmith)
 import { serve, browserUp, openGame, ROOT, ok, tally, sleep } from './jobs_testkit.mjs';
 import { cityPlan, planProblems, CITY_BAND, HUBS } from '../js/weapons200/places.js';
 import { ROWS } from '../js/weapons200/data.js';
+import { arrowPrice } from '../js/weapons200/rules.js';
+const AR = Object.fromEntries(ROWS.filter((r) => r.cat === 'arrows').map((r) => [r.base, r]));
 
 // ---- part 1: the plan (weapons only in node: the armour units come from the page's catalog in part 2)
 const wpnUnits = ROWS.filter((r) => r.cat !== 'arrows' && r.lvl >= 30 && r.lvl <= 50).map((r) => ({ key: r.base, lvl: r.lvl, kind: r.cls + ':' + r.cat, weapon: true }));
@@ -61,6 +64,23 @@ try {
       out.cities[c] = { lv: g.shops.townLevel(town(c, 'weaponsmith')), weaponsmith: sum(w), armourer: sum(a), old: [...w, ...a].filter((x) => S.oldInfo(x.id)).map((x) => x.id) };
     }
     const tr = stock(town('sparta', 'trader')); out.trader = { lv: H.level, offers: sum(tr), old: tr.filter((x) => S.oldInfo(x.id)).map((x) => x.id) };
+    // the arrows of the 200 (the coordinator's decision 16.11): the archer master's outfitter, every weaponsmith that sells a bow /
+    // crossbow of the 200, each grade where its level fits; a buy in the dev start (no character: from the satchel)
+    const AR = Object.fromEntries(D.ROWS.filter((r) => r.cat === 'arrows').map((r) => [r.base, r])), bowCat = (id) => ['bow', 'crossbow'].includes(D.BY_BASE.get(C.parseId(id)?.base || id)?.cat);
+    const arrowsAt = (npc) => g.shops.stock(npc).filter((o) => o.w200arrows).map((o) => ({ base: o.id, lvl: AR[o.id]?.lvl, each: o.price[0].n, qmax: o.qmax, can: o.can, key: o.key }));
+    out.arrows = { lv: H.level, halls: {}, cities: {} };
+    for (const [hall, job] of [['marathon', 'warrior'], ['grove', 'archer'], ['den', 'rogue'], ['hecate', 'mage']]) out.arrows.halls[hall] = arrowsAt({ key: 'x', role: 'job_outfitter', place: 'hall_' + hall, hall, job });
+    for (const c of ['kirrha', 'delphoi', 'naupaktos', 'olympia', 'sparta', 'gytheion', 'pylos', 'elaia', 'knossos']) {
+      const npc = town(c, 'weaponsmith');
+      out.arrows.cities[c] = { lv: g.shops.townLevel(npc), bow: g.shops.stock(npc).some((o) => !o.w200arrows && bowCat(o.id)), band: !!P.CITY_BAND[c], arrows: arrowsAt(npc) };
+    }
+    const grove = { key: 'x', role: 'job_outfitter', place: 'hall_grove', hall: 'grove', job: 'archer' }, A10 = 'sa_wpn_0114';
+    H.w200arrows = { ...(H.w200arrows || {}), [A10]: 480 };
+    const dr0 = H.count('drachma'); if (dr0 < 100) H.addItem?.('drachma', 100 - dr0);
+    const d0 = H.count('drachma'), o10 = arrowsAt(grove).find((x) => x.base === A10);
+    const st = await g.shops.buy(grove, 'w200a:' + A10, 50);
+    out.buy = { qmax: o10?.qmax, each: o10?.each, d0, d1: H.count('drachma'), n1: H.w200arrows[A10], item: H.gearOwned.some((x) => C.parseId(x)?.base === A10 || x === A10), state: !!st,
+      full: arrowsAt(grove).find((x) => x.base === A10), again: await g.shops.buy(grove, 'w200a:' + A10, 5) };
     const pl = S.plan(); out.plan = pl.plan; out.problems = P.planProblems(pl.units, pl.plan);
     out.units = pl.units.map((u) => [u.key, u.lvl, u.kind, u.weapon]);
     return out;
@@ -86,6 +106,16 @@ try {
   ok('on: a town of tier 1 sells no weapon of 1-50 at its weaponsmith (the master\'s village and the cities do)', !R.cities.elaia.weaponsmith.some((s) => /sa_wpn_/.test(s)) && !R.cities.elaia.old.length, R.cities.elaia);
   ok('on: above 50 (Knossos) the rack and shields are the 200, no old weapon', !R.cities.knossos.old.length && R.cities.knossos.weaponsmith.some((s) => /sa_wpn_/.test(s)), R.cities.knossos.weaponsmith);
   ok('on: the trader (level 80) offers the 200, no old weapon', !R.trader.old.length && R.trader.offers.some((s) => /sa_wpn_/.test(s)), R.trader);
+  const A = R.arrows, fits = (r, L) => r.lvl <= L + 5 && (AR[r.base]?.max ?? 0) >= L - 10;
+  ok('on: the archer master\'s outfitter sells the arrows of 10 and 20, and (at 80) the grade round her level', ['sa_wpn_0114', 'sa_wpn_0115', 'sa_wpn_0117'].every((b) => A.halls.grove.some((x) => x.base === b)) && A.halls.grove.every((x) => x.lvl <= 29 || fits(x, A.lv)), A.halls.grove);
+  ok('on: the other masters\' outfitters sell no arrows', ['marathon', 'den', 'hecate'].every((h) => !A.halls[h].length), A.halls);
+  ok('on: the price an arrow is the game\'s (rules.js arrowPrice)', Object.values(A.halls).flat().concat(Object.values(A.cities).flatMap((c) => c.arrows)).every((x) => x.each === arrowPrice(x.lvl)));
+  for (const [c, x] of Object.entries(A.cities)) {
+    const want = !x.bow ? [] : x.band ? ['sa_wpn_0116'] : x.lv > 50 ? ROWS.filter((r) => r.cat === 'arrows' && r.lvl > 50 && r.lvl <= x.lv && r.max >= x.lv).map((r) => r.base) : [];
+    ok(`on: ${c} (level ${x.lv}${x.band ? ', a city of 30-50' : ''}, ${x.bow ? 'sells a bow' : 'no bow'}) sells the arrows ${want.join(' ') || 'none'}`, JSON.stringify(x.arrows.map((a) => a.base).sort()) === JSON.stringify(want.sort()), x.arrows);
+  }
+  ok('on: some city weaponsmith of 30-50 sells a bow and the arrows of 40', Object.values(A.cities).some((x) => x.band && x.bow && x.arrows.length));
+  ok(`on: a buy (dev start): 480 + 50 asked -> 500, ${R.buy.each} an arrow taken from the purse, the item owned; then full`, R.buy.qmax === 20 && R.buy.n1 === 500 && R.buy.d1 === R.buy.d0 - 20 * R.buy.each && R.buy.item && R.buy.state && R.buy.full && R.buy.full.can === false && R.buy.again === false, R.buy);
   ok('on: no page error', !errors.length, errors.slice(0, 3));
   // the table: place -> what it sells (30-50)
   const U = new Map(R.units.map(([k, L, kind, w]) => [k, { L, kind, w }]));

@@ -15,6 +15,12 @@
 //   2. sources (places.js): levels 1-29 at the master's village of the class, 30-50 split over the cities of those levels (tier 3, and Sparta, Gytheion, Pylos; two hubs), above 50
 //      as today (the racks roll the 200, the trader's named pieces and the hall outfitter's pieces round her level are the 200's,
 //      the weaponsmith's shields are the 200's). Clothes (today's armour, nothing new) follow the same bands.
+//   arrows (the coordinator 16.11): the 200's counted arrows are sold for drachmas, by the arrow (up to the stack of 500), where bows
+//      are: a kind of level 10 / 20 at the archer master's village (Artemis' Grove's outfitter); 40 at a city of 30-50 whose
+//      weaponsmith sells a bow or a crossbow of the 200; above 50 at a weaponsmith that sells one, the kind whose window holds the
+//      town's level, and at the Grove round her level (the outfitter's rule). The server takes the drachmas and raises the count
+//      (rpc w200_arrows_buy, migration 20261221100000_weapons200_arrows_shop.sql; the price rules.js arrowPrice); a dev start
+//      with no character pays from the satchel here
 // Cost: nothing per frame. The shop lists are built when a shop opens (as today); the city plan once (again only if the catalog grows).
 import { BASES, BASE_IDS, SET_BY, setCats, makeId, resolve, parseId, catOf } from '../catalog.js';
 import { WEAPONS, GEAR, ITEMS, iconFor, itemLevel, gradeOf } from '../weapons.js';
@@ -24,9 +30,12 @@ import { gradeIndex } from '../progress.js';
 import { Hero } from '../rpg.js';
 import { Player } from '../entities.js';
 import { RECIPES as CRAFT_RECIPES } from '../online/craft/data.js';
-import { ROWS } from './data.js';
+import { ROWS, BY_BASE } from './data.js';
+import { ARROW, arrowPrice } from './rules.js';
+import { online as client } from '../online/client.js';
 import { KINDS, mapOld, isKept, targetOf } from './replace.js';
-import { cityPlan, CITY_SHELF, CITY_MAX, VILLAGE_MAX, CITY_ARMOURER, fnv } from './places.js';
+import { cityPlan, CITY_SHELF, CITY_MAX, VILLAGE_MAX, CITY_ARMOURER, CITY_BAND, fnv } from './places.js';
+import { t } from '../i18n.js';
 
 const L3 = (he, en, es) => ({ he, en, es });
 const ARMOUR = new Set(['helmet', 'body', 'boots', 'wings']);
@@ -119,6 +128,44 @@ export function installSources(g) {
   const isArmourOffer = (o) => { const P = parseId(o.id); return !!P && ARMOUR.has(P.def.cat); };
   const isWpnOffer = (o) => !!parseId(o.id)?.def?.w200;
   const rowsOf = (cls) => ROWS.filter((r) => r.cls === cls && r.cat !== 'arrows');
+  // an arrow kind on a shelf: one arrow a unit, the number she can still carry (to the stack) and pay for
+  const arrowCount = (H, base) => Math.max(0, H?.w200arrows?.[base] | 0);
+  const arrowOffer = (H, r) => {
+    const id = r.base; if (!resolve(id)) return null;
+    const d = resolve(id), each = arrowPrice(r.lvl), have = arrowCount(H, r.base), room = ARROW.stack - have, afford = Math.floor(H.count('drachma') / each);
+    return { key: 'w200a:' + r.base, id, kind: 'gear', name: d.name, desc: d.desc, icon: iconFor(id), rarity: 'common', slot: d.slot, price: [coin(each)], owned: false, min: r.lvl,
+      can: room > 0 && afford > 0, qmax: Math.max(1, Math.min(room, afford)), w200arrows: true, w200src: true,
+      note: room > 0 ? L3(`חצים: ${have} מתוך ${ARROW.stack}. ${each} דרכמות לחץ.`, `Arrows: ${have} of ${ARROW.stack}. ${each} drachmas an arrow.`, `Flechas: ${have} de ${ARROW.stack}. ${each} dracmas por flecha.`)
+        : L3(`חצים: ${ARROW.stack} מתוך ${ARROW.stack}, האשפה מלאה.`, `Arrows: ${ARROW.stack} of ${ARROW.stack}, the quiver is full.`, `Flechas: ${ARROW.stack} de ${ARROW.stack}, la aljaba está llena.`) };
+  };
+  // buying them: the server takes the drachmas and raises the count (the world's saves held around the call, as the bank does); a
+  // dev start with no character: here, from the satchel
+  const ARROW_ERR = { NOT_ENOUGH_DRACHMA: L3('אין מספיק דרכמות.', 'Not enough drachmas.', 'No tienes suficientes dracmas.'), FULL: L3('האשפה מלאה.', 'The quiver is full.', 'La aljaba está llena.') };
+  async function buyArrows(S, npc, o, qty) {
+    const H = g.hero, base = o.id, n = Math.max(1, Math.min(o.qmax || 1, Math.floor(+qty) || 1)), each = o.price[0].n;
+    if (!o.can) return false;
+    const cid = g.onlineChar?.id, sess = g.online;
+    if (cid && sess?.freeze) {
+      let v = null;
+      try {
+        try { await g.onlineProgress?.flush?.(); } catch { /* the purse is the server's anyway */ }
+        const rev = await sess.freeze(g.onlineRecord?.());
+        v = await client.rpc('w200_arrows_buy', { p_char: cid, p_base: base, p_n: n, p_rev: rev });
+      } catch (e) {
+        sess.thaw?.(); const m = ARROW_ERR[e?.code]; g.ui?.toast?.(m ? t(m) : `${e?.code || e?.message || e}`, 3500); return S.state(npc);
+      }
+      (H.w200arrows ||= {})[base] = Math.max(0, Math.min(ARROW.stack, v?.count | 0));
+      if (!H.gearOwned.some((x) => parseId(x)?.base === base)) H.gearOwned.push(base);
+      await sess.thaw?.(Number.isInteger(v?.rev) ? v.rev : undefined);
+      try { await g.onlineProgress?.sync?.(); } catch { /* the next report brings the purse */ }
+    } else {
+      const k = Math.min(n, ARROW.stack - arrowCount(H, base), Math.floor(H.count('drachma') / each)); if (k < 1) return false;
+      H.takeItem('drachma', k * each); (H.w200arrows ||= {})[base] = arrowCount(H, base) + k;
+      if (!H.gearOwned.some((x) => parseId(x)?.base === base)) g.give(base, 1, true);
+    }
+    g.syncHud?.(true); S.saveNow?.();
+    return S.state(npc);
+  }
   function post(out, npc) {
     const H = g.hero; if (!H || !npc) return out;
     sweep();
@@ -160,6 +207,16 @@ export function installSources(g) {
     for (const o of added) { o.can = o.price.every((c) => H.count(c.id) >= c.n); if (g.jobs?.gearReqs) { o.reqs = g.jobs.gearReqs(o.id); o.unfit = g.jobs.fitNote?.(o.id) || null; } }
     markLevelReq(H, added);
     const all = [...out, ...added];
+    // the arrows of the 200 (by the arrow, a stack at most): where the bows of their level are sold
+    const bows = () => all.some((o) => ['bow', 'crossbow'].includes(BY_BASE.get(parseId(o.id)?.def?.id)?.cat));
+    const arrowRows = ROWS.filter((r) => r.cat === 'arrows'), pick = [];
+    if (hall && role === 'job_outfitter' && cls === 'archer') {
+      for (const r of arrowRows) if (r.lvl <= VILLAGE_MAX || (lv > CITY_MAX && r.lvl > CITY_MAX && r.lvl <= lv + 5 && r.max >= lv - 10)) pick.push(r);
+    } else if (!hall && role === 'weaponsmith' && bows()) {
+      if (CITY_BAND[npc.place]) for (const r of arrowRows) { if (r.lvl > VILLAGE_MAX && r.lvl <= CITY_MAX) pick.push(r); }
+      if (lv > CITY_MAX) for (const r of arrowRows) { if (r.lvl > CITY_MAX && r.lvl <= lv && r.max >= lv) pick.push(r); }
+    }
+    for (const r of pick) { const o = arrowOffer(H, r); if (o && !seen.has(o.key)) { seen.add(o.key); all.push(o); } }
     return all.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'weapon' ? -1 : b.kind === 'weapon' ? 1 : 0) || (a.min || 1) - (b.min || 1));
   }
   let hooked = null;
@@ -168,6 +225,8 @@ export function installSources(g) {
     hooked = S; const st0 = (npc) => Object.getPrototypeOf(S).stock.call(S, npc); // (the prototype's, read at each call: later wraps of it count)
     // (defined, not assigned: archer.js traps Shops.prototype.stock with a setter, and an assignment would land in it, under the archer's wrap)
     Object.defineProperty(S, 'stock', { value: (npc) => post(st0(npc), npc), writable: true, configurable: true });
+    const buy0 = (npc, key, qty) => Object.getPrototypeOf(S).buy.call(S, npc, key, qty);
+    Object.defineProperty(S, 'buy', { value: (npc, key, qty) => { if (typeof key === 'string' && key.startsWith('w200a:')) { const o = S.stock(npc).find((x) => x.key === key); return o ? buyArrows(S, npc, o, qty) : false; } return buy0(npc, key, qty); }, writable: true, configurable: true });
     return true;
   };
   if (!hook()) { // (g.shops may be made after this file loads: hooked the moment it is set, then a plain property again)

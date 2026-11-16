@@ -77,7 +77,7 @@ function before(cls, lo, L) {
   }
   return v == null ? null : v / yardP;
 }
-function after(cls, lo, L) {
+export function after(cls, lo, L) {
   const x = R.LOADOUTS[cls][lo]; if (!x || L < (x.from || 1) || (x.to && L > x.to)) return null;
   const y = yard(L), offP = (cat) => { const s = C.itemStats({ cat }, L, 'normal'); return 1 + (s.power || 0) / heroPower(L); }; // (an off hand's power fraction, on her power)
   if (cls === 'warrior') {
@@ -173,13 +173,17 @@ export function spellMana(L) {
   const use = cost / gap, regen = .5 * (1.1 + .05 * L) + V.MP_REGEN_PCT * mp;
   return { id, cost, use, regen, pool: Math.round(mp), lasts: use > regen ? Math.round(mp / (use - regen)) : null };
 }
-// boss DPS solo (jobsim_all play, game mode) x the loadout's weapon factor; after: the wizard's basic spells x BASIC_SPELL (the sims
-// read the tables at each call: scaled here for the call, then put back)
-function bossSolo(row, L, after) {
-  if (!after || (row !== 'hecate' && row !== 'asclepius')) return ALL.play(row, L);
-  const k = R.basicSpellK(tierOf(L)), ids = [...new Set([...Object.values(BASIC.hecate), ...Object.values(BASIC.asclepius)])], keep = ids.map((id) => [id, (id === 'mag_hecate_spark' ? T1.T1 : MD.MT)[id]]);
-  for (const [, t] of keep) t.beu *= k;
-  try { return ALL.play(row, L); } finally { for (const [, t] of keep) t.beu /= k; }
+// boss DPS solo (jobsim_all play, game mode) x the loadout's weapon factor. The mage's simulators count a basic spell a .75 s cast; in
+// the game it fires once a combo blow of her wand / staff (~.99 s: mage.js playerHit), so its weight is scaled to that real cadence,
+// before and after (the coordinator 16.11). After: x BASIC_SPELL (k: another factor to try, the tuning below). The sims read the
+// tables at each call: scaled here for the call, then put back
+const castGap = (cat, L) => Math.max(.75, C.blowGap(cat, C.TEMPO_FIT[cat] * (1 + C.CATS[cat].as * C.LEVEL_SCALE.atkSpeed(L))));
+export function bossSolo(row, L, after, k = R.basicSpellK(tierOf(L))) {
+  if (row !== 'hecate' && row !== 'asclepius') return ALL.play(row, L);
+  const f = (after ? k : 1) * .75 / castGap(row === 'asclepius' && L >= 40 ? 'staff' : 'wand', L);
+  const ids = [...new Set([...Object.values(BASIC.hecate), ...Object.values(BASIC.asclepius)])], keep = ids.map((id) => (id === 'mag_hecate_spark' ? T1.T1 : MD.MT)[id]);
+  for (const t of keep) t.beu *= f;
+  try { return ALL.play(row, L); } finally { for (const t of keep) t.beu /= f; }
 }
 export function tableD() {
   const out = [];
