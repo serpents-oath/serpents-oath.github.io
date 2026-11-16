@@ -24,11 +24,11 @@ const MIG = new URL('../server/supabase/migrations/20261218100000_skills_v4.sql'
 let fresh = true; try { execFileSync('node', [new URL('../tools/skillsv4_sql.mjs', import.meta.url).pathname, '--check'], { stdio: 'pipe' }); } catch { fresh = false; }
 ok('the migration is the generator\'s output (node tools/skillsv4_sql.mjs --check)', fresh);
 const mig = readFileSync(MIG, 'utf8');
-ok('setup.sql carries it at its end (appended by hand)', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').trimEnd().endsWith(mig.trimEnd()));
+ok('setup.sql carries it (appended by hand; later migrations follow it)', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').includes(mig.trimEnd()));
 if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or not root)', true); end(); }
 
 const pg = await startPg({ db: 'skills_v4' });
-ok('every migration applies, 20261218100000_skills_v4.sql last', pg.files.at(-1) === '20261218100000_skills_v4.sql', pg.files.slice(-2));
+ok('every migration applies, 20261218100000_skills_v4.sql among them (later ones follow it)', pg.files.includes('20261218100000_skills_v4.sql'), pg.files.slice(-2));
 pg.migrate('20261218100000_skills_v4.sql');
 ok('the migration runs a second time (it can be pasted again)', true);
 ok(`193 skills, ${AUTHORED_IDS.size} open (the authored ones); the orphans as kit.js ORPHANS`, +pg.one('select count(*) from private.skill_v4_source') === 193 && +pg.one('select count(*) from private.skill_v4_source where open') === AUTHORED_IDS.size
