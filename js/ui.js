@@ -162,6 +162,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sfx = (n) => { try { audio.sfxPlay(n); } catch (e) { /* audio not started yet */ } };
 const fmt = (s, vars) => String(s).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 export const UI_IX = IX; // BETA ONLINE JOBS (js/online/jobarms.js): the jobs' weapon kinds add their names to IX.cat online
+// WEAPONS 200 (Roy 16.11, only with ?weapons200=1: js/weapons200/play.js): its items' own hands lines on an item card (lines(e, level):
+// [{ t: {he, en, es}, cls?: 'ok' | 'warn' }] or null for any other item: today's lines, unchanged)
+export const UI_HANDS = { lines: null };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RARITIES = ['common', 'rare', 'epic', 'legendary'];
 const rar = (r) => (RARITIES.includes(r) ? r : 'common');
@@ -3068,6 +3071,8 @@ export function createUI(root) {
   }
   function handsBlock(e, all, compact) {
     const c = e.cat, I = e.info || {}, lvl = heroLvl(), out = [];
+    const wl = UI_HANDS.lines?.(e, lvl); // (WEAPONS 200: its own rules, in place of today's lines)
+    if (wl) return `<div class="hands"><span class="hh">${ico(c === 'shield' ? 'shield' : 'sword', 1)}${tx(IX.hands)}</span><ul>${wl.map((l) => `<li>${l.cls ? `<b class="${l.cls}">${tx(l.t)}</b>` : tx(l.t)}</li>`).join('')}</ul></div>`;
     if (isPair(c)) {
       out.push(tx(IX.pairBoth), `<b class="warn">${tx(IX.pairNoShield)}</b>`);
       if (!compact) out.push(tx(IX.pairStats));
@@ -3355,7 +3360,7 @@ export function createUI(root) {
     return `${head}${stats}${legend}${bowNote}${ld}
       ${bonusList(o, 'mini2', mount ? null : CORE_BONUS)}
       ${e.info?.flight != null ? `<p class="tt-perk">${ico(e.info.flight ? 'chevrons' : 'diamond', 1)}<span>${tx(e.info.flight ? I18N.WING_TEXT.flightNote : I18N.WING_TEXT.smallNote)}</span></p>` : ''}${setTip(e)}${famTip(e)}${mountBlock(e, true)}
-      ${wsec ? handsBlock(e, all, true) : hand && !mount ? `<p class="tt-hand">${ico('shield', 1)}<span>${tx(hand)}</span></p>` : ''}
+      ${wsec || UI_HANDS.lines?.(e, lvl) ? handsBlock(e, all, true) : hand && !mount ? `<p class="tt-hand">${ico('shield', 1)}<span>${tx(hand)}</span></p>` : ''}
       ${o.element ? `<p class="tt-perk">${ico(ELEM_ICON[o.element] || 'star', 1)}<span>${tx(UI.elements[o.element] || o.element)}</span></p>` : ''}
       ${spec ? `<p class="tt-perk">${ico('star', 1)}<span><b>${tx(UI.special)}:</b> ${tx(spec)}</span></p>` : ''}
       ${WCD?.off ? `<p class="tt-off">${ico('shield', 1)}<span>${tx(WCD.off)}</span></p>` : ''}

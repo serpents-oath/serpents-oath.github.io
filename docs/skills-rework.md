@@ -234,9 +234,10 @@ is the same as before (`tests/skillsv4_wiring.mjs off`). The campaign never has 
 | `decisions.js` | the coordinator's calls: category fixes, the 164/161 level swap, Mana Bloom's design, the icon swaps, `PURE_MOBILITY` + `MOBILITY_CD` 4 s, `FIXED_CD` (Salmon Toss 4 s), `PROPOSED` numbers (Shadow Haste, Chthonic Crocodile) |
 | `kit.js` | pure rules: `convertKit` (old kit -> v4: successors on the same slot, Salmon Toss in Charge's place), `mergeKits`, `ORPHANS` (96), `priceV4`, `learnProblemV4`, `refundable` |
 | `prims.js` | the new primitives: `shield`, `partyHeal` (through `g.mageAllies`), `pull`, `trap`, `installDebt` / `debt` (Guardian's Debt: zone event `'sv4'`, clamped on the receiving page) |
-| `vfx.js` | the shared look helpers (from batch 5, same names; `b05.js` re-exports them): `pooled` / `vox` (pooled voxel models), `bill`, `slash`, `thrust`, `evadeOn` / `EVADE`, `weakenOn`, the masks `CRESCENT` / `NEEDLE` and palettes `P_SHADOW` / `N_STEEL` |
+| `vfx.js` | the shared look helpers (from batch 5, same names; `b05.js` re-exports them): `pooled` / `vox` (pooled voxel models), `bill`, `slash`, `thrust`, `evadeOn` / `EVADE`, `weakenOn`, the masks `CRESCENT` / `NEEDLE` and palettes `P_SHADOW` / `N_STEEL`; from batch 1 (`b01.js` re-exports): `sparks`, `stick`, `lasting`, `upright`, `hurtMods`, `inFront`; from batch 3 (`b03.js` re-exports): `pv`, `fade`, `fl`, `tr`, `fly`, `overFoe`, `foeAhead`, `B03_STATE` + `installB03State` (b03's `install`) |
 | `registry.js` | `installRegistry(g)`: each authored entry -> `SKILLS[id]` (skillcat `toSkill`), `PACKS[id]`, `addCast`, `addSfx`; `EXTRA_ICONS` for all 193 from the sheet; `refresh()` the numbers by level and job |
 | `online.js` | `installSkillsV4(g, { ui })`: the kit on the hero and in the save (`hero.jobKitV4`; the old kit is written back exactly as loaded), the locks, the server (`skills_v4_sync`, `learn_v4_skill`), the trainer, the skills window (`ui.skillView` v4 tree), the stand-in RPCs (`jobsdev.js DEV_RPC`) |
+| `net.js` | others' casts (coordinator 16.11): the cast act carries the skill's cell number (`[n, 'k', 30, ...]` for SKL-030); the receiving page replays the skill's own `run(c)` on a visual-only cast (a sandboxed core and `g`: no damage, HP, mana, buff or hook reaches her page; `c.remote` / `g.sv4Remote` true). Budget: remotefx.js's caps, then a replay only within `RV4.full` 30 m and while the live replays weigh <= `RV4.weight` 12 draws (a skill 3, an ultimate 6, at most `RV4.max` 4), cut at `RV4.maxS` 6 s; anything else gets remotefx.js's generic look |
 | `skills/ref.js` | the 11 reference skills (the pattern to copy) |
 | `skills/b01.js` ... `b10.js` | one file per batch, its ids in the header (`// To author: ...`); `skills/index.js` merges them |
 | `icons.js`, `atlasmeta.js`, `sheet.js` | the one icon sheet (`tools/skillsv4_atlas.mjs`) |
@@ -281,7 +282,8 @@ appended by hand to `setup.sql`. A batch that authors skills re-runs it (its `op
      buff, end) plus `c.at(t, phase, fn)`; looks only from `c.kit` (skillkit.js: flash, shock, wall, groundMark kinds
      crack / scorch / sigil / shield, telegraph, debris, runes, trail, impact, afterimage, `voxel(rows, pal)`), so a cut
      cast leaves nothing; the primitives from `prims.js`; the shared look helpers from `vfx.js`. A self skill with no `buff` / `heal.pct` has no buff step:
-     use `c.at` (Mana Bloom).
+     use `c.at` (Mana Bloom). State kept outside the cast (a module's blessing record, `B03_STATE`, `EVADE`) is written only
+     when `!c.remote`: `run(c)` also plays another player's cast on this page (`net.js`).
    - `sfx`: `{ name: { rv, f(A, t) } }` (audio.js synth defs), played with `audio.sfxPlay`.
 3. Re-run `node tools/skillsv4_sql.mjs` and append the new migration text to the end of `setup.sql` (replacing nothing).
 4. Run `node tests/skills190_data.mjs`, `node tests/skillsv4_sql.mjs`, `PORT=<own> node tests/skillsv4_wiring.mjs`

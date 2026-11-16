@@ -139,7 +139,7 @@ export default {
   // ---- Orbiting Bolts (STRIKE, 150): three star bolts wheel round her twice, then each flies at one of the three nearest foes
   'SKL-068': {
     e: { tgt: 'around', radius: 10, cap: 3, los: true, anim: 'summon', dur: .9, el: 'celestial', tags: ['physical', 'arrow', 'orbit', 'multi'],
-      hits: [{ at: .82, beu: 1.7 }], cost: 30, cd: 4,
+      hits: [{ at: .82, beu: 2.21 }], cost: 26, cd: 4,
       desc: L('שלושה בריחי כוכבים מסתובבים סביבך פעמיים, ואז כל אחד עף אל אחד משלושת האויבים הקרובים ב-10 מטרים.', 'Three star bolts wheel round you twice, then each flies at one of the three nearest foes within 10 m.', 'Tres saetas de estrella giran dos veces a tu alrededor y luego cada una vuela hacia uno de los tres enemigos más cercanos a 10 m.') },
     run(c) {
       const p = c.p, N = 3, bolts = [];
@@ -216,7 +216,7 @@ export default {
       }
       c.at(.46, null, () => thread(c, 'tbelt', { Y: '#9ab8ff' }, .03, () => (st[0].parent ? st[0].position : null), () => (st[2].parent ? st[2].position : null), .75));
       runStd(c, { buffAt: .5, buff() {
-        install(g); ST.orionUntil = now(g) + c.e.buff.dur;
+        if (!c.remote) { install(g); ST.orionUntil = now(g) + c.e.buff.dur; } // (c.remote: another player's cast replayed here, net.js)
         fl(c, head(p, 2.95), { color: '#ffffff', r: 1.8, life: .25 }); play('sv4_067_flare');
       } });
     },
@@ -230,7 +230,7 @@ export default {
   // it pierces into a second foe, and an armoured, shelled or walled foe takes half again (its guard does not stop it)
   'SKL-069': {
     e: { tgt: 'line', range: 22, width: 1.3, cap: 2, los: true, anim: 'bowshot', dur: .8, el: 'celestial', tags: ['physical', 'arrow', 'pierce', 'armor-break'],
-      hits: [{ at: .6, beu: 2.6, heavy: true }, { at: .6, beu: 1.3, cond: 'armored' }], cost: 42, cd: 6,
+      hits: [{ at: .6, beu: 3.12, heavy: true }, { at: .6, beu: 1.56, cond: 'armored' }], cost: 34, cd: 6,
       desc: L('חוט גורל נמתח אל האויב, וחץ כחול עמוק רץ לאורכו ועובר דרכו אל אויב שני. אויב משוריין, בשריון או מאחורי חומה מקבל עוד חצי מהמכה.', 'A thread of fate is drawn to the foe, and a deep-blue arrow runs along it and through into a second foe. An armoured, shelled or walled foe takes half again.', 'Un hilo del destino se tiende hasta el enemigo y una flecha azul profundo corre por él y lo atraviesa hasta un segundo enemigo. Un enemigo acorazado, con caparazón o tras un muro recibe la mitad más.') },
     run(c) {
       const p = c.p, pal = { F: '#3a5ad8', S: '#e8f0ff', H: '#ffffff' };
@@ -399,7 +399,7 @@ export default {
   // (up to 6), leaving a burning streak on the ground
   'SKL-072': {
     e: { tgt: 'line', range: 24, width: 1.4, cap: 6, los: true, anim: 'bowshot', dur: .7, el: 'light', tags: ['physical', 'arrow', 'pierce', 'line'],
-      hits: [{ at: .5, beu: 2.4 }], cost: 40, cd: 5,
+      hits: [{ at: .5, beu: 3 }], cost: 32, cd: 5,
       desc: L('רומח של אש שמש יוצא מהקשת ורץ 24 מטרים דרך כל אויב בקו (עד 6), ומשאיר פס בוער על הקרקע.', 'A lance of sunfire leaves the bow and runs 24 m through every foe on its line (up to 6), leaving a burning streak on the ground.', 'Una lanza de fuego solar sale del arco y recorre 24 m atravesando a cada enemigo en su línea (hasta 6), dejando una franja ardiente en el suelo.') },
     run(c) {
       const p = c.p;
@@ -424,7 +424,7 @@ export default {
   // quick waves: each wave strikes every foe inside (up to 10)
   'SKL-073': {
     e: { tgt: 'point', range: 16, radius: 4, cap: 10, los: true, tele: true, anim: 'thunder', dur: 1.3, el: 'light', tags: ['physical', 'arrow', 'aoe', 'rain'],
-      hits: [{ at: .75, beu: .48, n: 6, every: .12 }], cost: 50, cd: 8,
+      hits: [{ at: .75, beu: .6, n: 6, every: .12 }], cost: 36, cd: 8,
       desc: L('שמש קטנה נדלקת מעל המעגל שבחרת ומשירה עליו עשרות מחטי אור בשישה גלים מהירים. כל גל פוגע בכל אויב בתוכו (עד 10).', 'A small sun kindles over the circle you choose and sheds dozens of needles of light on it in six quick waves. Each wave strikes every foe inside (up to 10).', 'Un pequeño sol se enciende sobre el círculo que eliges y derrama sobre él decenas de agujas de luz en seis oleadas rápidas. Cada oleada golpea a cada enemigo dentro (hasta 10).') },
     run(c) {
       const g = c.g, R = c.e.radius, pal = { S: '#ffd24a', W: '#fffbe8' }; let sun = null, S0 = null;
@@ -462,12 +462,13 @@ export default {
         eye.scale.set(1 + (1 - o) * .4, Math.max(.05, o), 1); fade(eye, k > .7 ? (1 - k) / .3 : 1);
       });
       runStd(c, { buffAt: .35, buff() {
-        install(g); ST.sightUntil = now(g) + c.e.buff.dur; ST.sightLeft = c.e.charges; const until = ST.sightUntil;
+        const S = c.remote ? {} : ST; if (!c.remote) install(g); // (c.remote: net.js; the look reads its own copy)
+        S.sightUntil = now(g) + c.e.buff.dur; S.sightLeft = c.e.charges; const until = S.sightUntil;
         fl(c, { x: p.pos.x + Math.sin(p.facing) * .7, y: p.pos.y + 1.75, z: p.pos.z + Math.cos(p.facing) * .7 }, { color: '#ffe070', r: 1.6, life: .22 });
         for (let j = 0; j < c.e.charges; j++) {
           const m = pv('pip', STAR, GSTAR_PAL, { px: .04 });
           c.kit.raw.add(m, c.e.buff.dur, (e, k, dt, cam) => {
-            if (ST.sightUntil !== until || now(g) > until || ST.sightLeft <= j) return false;
+            if (S.sightUntil !== until || now(g) > until || S.sightLeft <= j) return false;
             const a = e.t * 2.4 + j * TAU / c.e.charges; m.position.set(p.pos.x + Math.sin(a) * .6, p.pos.y + 2.35 + Math.sin(e.t * 3 + j) * .05, p.pos.z + Math.cos(a) * .6); face(m, cam);
             fade(m, Math.min(1, e.t / .2));
           });
@@ -493,10 +494,11 @@ export default {
       runStd(c, { buffAt: .5, buff() {
         const fs = c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: c.e.range, cap: 12 }), rank = { boss: 2, elite: 1, normal: 0 };
         const f = fs.reduce((best, x) => (!best || rank[tierOf(x)] > rank[tierOf(best)] ? x : best), null);
-        install(g); if (!f) { fl(c, head(p, 2.6), { color: '#ffe070', r: 1, life: .2 }); return; }
-        ST.mythE = f; ST.mythUntil = now(g) + c.e.buff.dur; ST.mythAdd = c.e.myth; const until = ST.mythUntil;
+        const S = c.remote ? {} : ST; if (!c.remote) install(g); // (c.remote: net.js; the look reads its own copy)
+        if (!f) { fl(c, head(p, 2.6), { color: '#ffe070', r: 1, life: .2 }); return; }
+        S.mythE = f; S.mythUntil = now(g) + c.e.buff.dur; S.mythAdd = c.e.myth; const until = S.mythUntil;
         const rt = pv('myth', RETICLE, RETICLE_PAL, { px: .075 });
-        overFoe(c, f, rt, c.e.buff.dur, { y: .2, still: () => ST.mythE === f && ST.mythUntil === until && now(g) < until });
+        overFoe(c, f, rt, c.e.buff.dur, { y: .2, still: () => S.mythE === f && S.mythUntil === until && now(g) < until });
         thread(c, 'tmyth', { Y: '#ffd24a' }, .035, () => bow(p), () => (alive(f) ? chest(f) : null), .55);
         fl(c, chest(f), { color: '#fff4c0', r: 1.3, life: .22 }); play('sv4_077_lock');
       } });
@@ -573,7 +575,7 @@ export default {
   // before it falls: every foe in the 16 m by 5 m field struck once, by its own band (up to 10)
   'SKL-076': {
     e: { tgt: 'line', range: 16, width: 5, cap: 10, los: true, anim: 'thunder', dur: 1.6, el: 'light', tags: ['physical', 'arrow', 'aoe', 'barrage'],
-      hits: [{ at: .6, beu: 2.8 }], bands: 4, cost: 56, cd: 10,
+      hits: [{ at: .6, beu: 3.22 }], bands: 4, cost: 40, cd: 10,
       desc: L('ארבע רצועות של חצים צועדות הרחק ממך, מהקרובה אל הרחוקה, וקו שחר זהוב מאיר כל רצועה רגע לפני שהיא נופלת: כל אויב בשטח של 16 על 5 מטרים נפגע פעם אחת, מהרצועה שלו (עד 10).', 'Four bands of arrows march away from you, near to far, a golden dawn line lighting each band just before it falls: every foe in the 16 by 5 m field is struck once, by its own band (up to 10).', 'Cuatro franjas de flechas avanzan alejándose de ti, de la cercana a la lejana, y una línea de alba dorada ilumina cada franja justo antes de caer: cada enemigo en el campo de 16 por 5 m recibe un golpe, de su propia franja (hasta 10).') },
     run(c) {
       const g = c.g, p = c.p, o = c.origin, f = o.f, N = c.e.bands, len = c.e.range / N, W = c.e.width, beu = c.e.hits[0].beu, set = c.set('dawnfall');

@@ -9,9 +9,8 @@
 //   SKL-017 Anvil Verdict (STRIKE)    SKL-018 Aegis Orbit (BUFF)       SKL-019 Hoplite Echo (BUFF)     SKL-020 Bronze Tribunal (STRIKE)
 //   SKL-021 Banner of Ash (BUFF)      SKL-022 Hammerfall (AOE)         SKL-023 Vital Forge (BUFF)      SKL-024 Colossus Heart (ULTIMATE)
 // To author: SKL-002 SKL-004 SKL-005 SKL-007 SKL-008 SKL-011 SKL-013 SKL-014 SKL-017 SKL-018 SKL-019 SKL-020 SKL-021 SKL-022 SKL-023 SKL-024 (all authored)
-// Local helpers (candidates for the shared kit): hurtMods (a timed change to the blows that reach her, after her guard: Hold
-// the Line's front, Aegis Orbit's charges), stick (keep a kit piece on her as she moves), lasting (a piece that outlives a
-// skill cutting in and holds the cast open for its life), upright (a flat kit ring stood up to face a way).
+// Its helpers (hurtMods: Hold the Line's front, Aegis Orbit's charges; stick, lasting, upright, inFront, sparks) now live in
+// the shared kit ../vfx.js under the same names; this file imports them and re-exports them.
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
 import { voxel, setOpacity } from '../../skillkit.js';
@@ -19,6 +18,8 @@ import { audio } from '../../audio.js';
 import { dmgMulOf } from '../../skillrules.js';
 import { SKILLS } from '../../weapons.js';
 import { shield } from '../prims.js';
+import { sparks, stick, lasting, upright, hurtMods, inFront, vox, pv } from '../vfx.js';
+export { sparks, stick, lasting, upright, hurtMods, inFront }; // (moved to ../vfx.js, the shared kit; kept here for any file importing them from b01.js)
 
 const PI = Math.PI;
 const L = (he, en, es) => ({ he, en, es });
@@ -27,51 +28,6 @@ const at = (p, f, d, y) => ({ x: p.pos.x + Math.sin(f) * d, y: p.pos.y + y, z: p
 const chest = (e, y = 1) => ({ x: e.pos.x, y: e.pos.y + y, z: e.pos.z });
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const ease = (q) => 1 - (1 - q) * (1 - q);
-const TMP = new THREE.Vector3();
-// chips and sparks through the game's pooled particles (one draw for all of them), not kit pieces of their own
-const sparks = (g, P, n, o) => g.fx?.spawn?.(TMP.set(P.x, P.y, P.z), n, o);
-
-// ------------------------------------------------------------------------------------------------ local helpers
-// keep a kit piece on a moving point (her feet, by default): its own update runs after
-function stick(ent, p, dy = null) {
-  if (!ent?.obj) return ent;
-  const u = ent.upd, o = ent.obj, y0 = o.position.y - p.pos.y;
-  ent.upd = (e, k, dt, cam) => { o.position.x = p.pos.x; o.position.z = p.pos.z; o.position.y = p.pos.y + (dy ?? y0); return u ? u(e, k, dt, cam) : undefined; };
-  return ent;
-}
-// a piece that lives on when a skill cuts into the cast (skillcore.js Cast.interrupt keeps `launched` pieces), and the cast
-// open for its life (the cast cleans up what it owns when it ends)
-function lasting(c, ent, life) { if (ent) ent.launched = true; c.finish(c.t + life + .1); return ent; }
-// a flat kit ring (shock) stood up, facing f, its centre at height y
-function upright(ent, f) { if (ent?.obj) ent.obj.rotation.set(0, f, 0); return ent; }
-// the blows that reach her (Player.damage: after her guard, before the allies' shield and the debt, g.items.hurt) go through
-// every live change: { until, fn(amount, from) -> amount, ent } (the change ends with its time or its kit piece)
-function hurtMods(g) {
-  if (g.sv4Hurt) return g.sv4Hurt;
-  const M = { list: [] };
-  let wrapped = null;
-  const hook = () => {
-    const it = g.items; if (!it || wrapped === it) return; wrapped = it;
-    const hurt0 = it.hurt.bind(it);
-    it.hurt = (amount, from) => {
-      if (M.list.length && amount > 0) {
-        const t = g.time || 0;
-        for (let i = M.list.length - 1; i >= 0; i--) { const m = M.list[i]; if (m.until < t || m.ent?.dead) { M.list.splice(i, 1); continue; } amount = m.fn(amount, from); }
-      }
-      return hurt0(amount, from);
-    };
-  };
-  hook();
-  g.updaters?.push({ fn: hook }); // (g.items may be replaced: a check a frame, no allocation)
-  g.sv4Hurt = M;
-  return M;
-}
-// is `from` (a point) in front of her, within half-angle `arc`?
-function inFront(p, from, arc) {
-  if (!from || !Number.isFinite(from.x)) return false;
-  const a = Math.atan2(from.x - p.pos.x, from.z - p.pos.z); let d = Math.abs(a - p.facing) % (PI * 2); if (d > PI) d = PI * 2 - d;
-  return d < arc;
-}
 
 // ------------------------------------------------------------------------------------------------ voxel masks (cached geometry)
 // Shield Knell: a bronze shield with a silver bell on its face
@@ -209,7 +165,7 @@ export default {
     run(c) {
       const p = c.p, f = p.facing;
       play('sv4_002_thrust', .8);
-      const s = voxel(BELLSHIELD, BELLSHIELD_PAL, { px: .085, depth: 2, outline: false });
+      const s = vox('b01bell', BELLSHIELD, BELLSHIELD_PAL, { px: .085, depth: 2, outline: false });
       c.kit.add(s, .42, (e) => { const q = Math.min(1, e.t / .2), P = at(p, p.facing, .5 + ease(q) * 1.1, 1.15); s.position.set(P.x, P.y, P.z); s.rotation.set(0, p.facing, 0); setOpacity(s, e.t < .3 ? 1 : Math.max(0, 1 - (e.t - .3) / .12)); });
       runStd(c, {
         impact(c, h, ctr, foes) {
@@ -235,11 +191,11 @@ export default {
       const p = c.p, f0 = p.facing;
       play('sv4_004_sweep', .9);
       c.at(.08, null, () => {
-        const hold = new THREE.Group(), arc = voxel(ARC, ARC_PAL, { px: .14, depth: 1, outline: false });
-        arc.rotation.x = -PI / 2; arc.position.z = 1.75; hold.add(arc); hold.position.set(p.pos.x, p.pos.y + 1, p.pos.z);
+        const hold = pv('b01arc', ARC, ARC_PAL, { px: .14, depth: 1 }), arc = hold.userData.inner; // (pooled: the arc held 1.75 m out, the holder turned)
+        arc.rotation.set(-PI / 2, 0, 0); arc.position.set(0, 0, 1.75); hold.position.set(p.pos.x, p.pos.y + 1, p.pos.z);
         c.kit.add(hold, .38, (e) => {
         const q = Math.min(1, e.t / .15); hold.position.set(p.pos.x, p.pos.y + 1 - q * .15, p.pos.z); hold.rotation.y = f0 + 1.2 - ease(q) * 1.6;
-          const s = .8 + q * .3; hold.scale.set(s, 1, s); setOpacity(arc, e.t < .2 ? 1 : Math.max(0, 1 - (e.t - .2) / .18));
+          const s = .8 + q * .3; hold.scale.set(s, 1, s); setOpacity(hold, e.t < .2 ? 1 : Math.max(0, 1 - (e.t - .2) / .18));
         });
       });
       runStd(c, {
@@ -264,7 +220,7 @@ export default {
       const p = c.p;
       play('sv4_005_rise', .8);
       for (let i = 0; i < 4; i++) {
-        const a0 = p.facing + PI / 4 + i * PI / 2, s = voxel(PLATE, PLATE_PAL, { px: .12, depth: 2, outline: false });
+        const a0 = p.facing + PI / 4 + i * PI / 2, s = vox('b01plate', PLATE, PLATE_PAL, { px: .12, depth: 2, outline: false });
         c.kit.add(s, .5, (e) => {
           const t = e.t, up = Math.min(1, t / .2), inn = t < .22 ? 0 : Math.min(1, (t - .22) / .1), r = 1.6 - inn * 1.15, a = a0 + t * 1.2;
           s.position.set(p.pos.x + Math.sin(a) * r, p.pos.y - .6 + ease(up) * 1.7, p.pos.z + Math.cos(a) * r); s.rotation.set(0, a, 0);
@@ -292,9 +248,9 @@ export default {
       const p = c.p;
       play('sv4_007_one', .8);
       const streak = (P, rot, big) => {
-        const s = voxel(STREAK, STEEL_PAL, { px: big ? .11 : .075, depth: 2, outline: false }), hold = new THREE.Group(); hold.add(s); s.rotation.z = rot;
+        const px = big ? .11 : .075, hold = pv('b01streak', STREAK, STEEL_PAL, { px, depth: 2 }), s = hold.userData.inner; s.rotation.set(0, 0, rot); s.position.set(0, 0, 0);
         hold.position.set(P.x, P.y, P.z); hold.rotation.y = p.facing;
-        c.kit.add(hold, big ? .32 : .2, (e, k) => { s.position.x = (big ? -.5 : .6) * (1 - ease(Math.min(1, k * 3))); setOpacity(s, 1 - k * k); });
+        c.kit.add(hold, big ? .32 : .2, (e, k) => { s.position.x = (big ? -.5 : .6) * (1 - ease(Math.min(1, k * 3))); setOpacity(hold, 1 - k * k); });
       };
       runStd(c, {
         impact(c, h, ctr, foes, i) {
@@ -334,7 +290,7 @@ export default {
   // ---- Hold the Line (BUFF): she plants her shield; a phalanx of tower shields of light stands before her for 8 s: foes in
   // front are shoved back, blows from the front lose 35% more (10% from anywhere)
   'SKL-011': {
-    e: { tgt: 'self', anim: 'aegis', pv: 2, dur: .6, el: 'earth', tags: ['buff', 'defense', 'shield'], buff: { guard: .1, dur: 8, group: 'line', rank: 1 }, cost: 44, cd: 22,
+    e: { tgt: 'self', anim: 'aegis', pv: 2, dur: .6, el: 'earth', tags: ['buff', 'defense', 'shield'], buff: { guard: .1, dur: 8, group: 'line', rank: 1 }, cost: 32, cd: 22,
       desc: L('נעיצת המגן וקיר מגינים לפנים: אויבים שמלפנים נהדפים, ולמשך 8 שניות מכות מלפנים מאבדות עוד 35% (ו-10% מכל כיוון).', 'You plant your shield and a wall of shields stands before you: foes in front are shoved back, and for 8 s blows from the front lose 35% more (10% from anywhere).', 'Clavas el escudo y un muro de escudos se alza ante ti: los enemigos de delante retroceden y durante 8 s los golpes de frente pierden un 35 % más (un 10 % de cualquier lado).') },
     run(c) {
       const g = c.g, p = c.p;
@@ -342,7 +298,7 @@ export default {
       runStd(c, { buffAt: .26, buff(c) {
         for (const e of c.core.targets({ kind: 'cone', x: p.pos.x, z: p.pos.z, f: p.facing, r: 3.4, arc: 1.9, cap: 6, los: false })) c.core.cc(c, e, { k: 'push', amt: 1.8, elite: .5, boss: 0 }, p.pos);
         c.kit.wall(at(p, p.facing, 1.2, 0), { color: '#ffd890', r0: .3, r1: 2.2, h: .6, layers: 2, life: .35 });
-        const wall = voxel(LINE, LINE_PAL, { px: .12, depth: 1, outline: false }); let hitT = 0;
+        const wall = vox('b01line', LINE, LINE_PAL, { px: .12, depth: 1, outline: false }); let hitT = 0;
         const ent = lasting(c, c.kit.add(wall, 8, (e, k, dt) => {
           const P = at(p, p.facing, 1.3, .6 - Math.max(0, .3 - e.t) * 2); wall.position.set(P.x, P.y, P.z); wall.rotation.set(0, p.facing, 0);
           hitT = Math.max(0, hitT - dt); setOpacity(wall, (e.t < 7.5 ? .42 : .42 * (8 - e.t) / .5) + hitT * 2);
@@ -364,10 +320,10 @@ export default {
   // ---- War Drum (BUFF): a war drum swells over her and thunders three times; she and the allies near her strike 15% harder for 10 s
   'SKL-013': {
     e: { tgt: 'self', anim: 'thunder', dur: .85, el: 'fire', tags: ['buff', 'party', 'offense'], cost: 36, cd: 30,
-      desc: L('תוף מלחמה מעל הראש רועם שלוש פעמים: אתה והחברים הקרובים (12 מטרים) מכים חזק יותר ב-15% למשך 10 שניות.', 'A war drum over your head thunders three times: you and the allies near you (12 m) strike 15% harder for 10 s.', 'Un tambor de guerra sobre tu cabeza retumba tres veces: tú y los aliados cercanos (12 m) golpeáis un 15 % más fuerte durante 10 s.') },
+      desc: L('תוף מלחמה מעל הראש רועם שלוש פעמים: הדמות והחברים הקרובים (12 מטרים) מכים חזק יותר ב-15% למשך 10 שניות.', 'A war drum over your head thunders three times: you and the allies near you (12 m) strike 15% harder for 10 s.', 'Un tambor de guerra sobre tu cabeza retumba tres veces: tú y los aliados cercanos (12 m) golpeáis un 15 % más fuerte durante 10 s.') },
     run(c) {
       const g = c.g, p = c.p, beats = [.18, .42, .66];
-      const drum = voxel(DRUM, DRUM_PAL, { px: .11, depth: 5, outline: false });
+      const drum = vox('b01drum', DRUM, DRUM_PAL, { px: .11, depth: 5, outline: false });
       c.kit.add(drum, 1.05, (e) => {
         const t = e.t, P = at(p, p.facing - 2.4, .7, 2.5); drum.position.set(P.x, P.y, P.z); drum.rotation.set(0, p.facing + .5, 0);
         let sq = 0; for (const b of beats) if (t >= b && t < b + .12) sq = 1 - (t - b) / .12;
@@ -396,14 +352,12 @@ export default {
       desc: L('שלושה חיתוכים ברצף במקום, משמאל, מימין ולרוחב: כל אחד פוגע בכל אויב שלפנים (עד 5), והשלישי מנדנד אותם.', 'Three cuts in a row where you stand, from the left, the right and across: each strikes every foe in front (5 at most), the third makes them reel.', 'Tres cortes seguidos sin moverte, desde la izquierda, la derecha y de través: cada uno golpea a cada enemigo de delante (5 como máximo) y el tercero los hace tambalear.') },
     run(c) {
       const p = c.p, f0 = p.facing, C = at(p, f0, 1.7, 1.15), cuts = [[1.05, -.62, .1], [-1.05, .62, .1], [0, 0, -.5]];
-      const hold = new THREE.Group(); hold.position.set(C.x, C.y, C.z); hold.rotation.y = f0;
-      c.kit.add(hold, 1.05, (e) => { if (e.t > .85) setOpacity(hold, Math.max(0, 1 - (e.t - .85) / .2)); });
-      hold.userData.mats = [];
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          const [rot, x, y] = cuts[i], s = voxel(STREAK, BRONZE_PAL, { px: .11, depth: 1, outline: false }), dx = Math.cos(rot), dy = Math.sin(rot);
-          s.rotation.z = rot; hold.add(s); hold.userData.mats.push(...s.userData.mats);
-          c.kit.add(null, .12, (e, k) => { const q = 1 - ease(k); s.position.set(x - dx * q * 1.2, y - dy * q * 1.2, 0); });
+          // each cut its own pooled streak, held at the delta's centre; the three fade together at 1.05 s
+          const [rot, x, y] = cuts[i], hold = pv('b01cleave', STREAK, BRONZE_PAL, { px: .11, depth: 1 }), s = hold.userData.inner, dx = Math.cos(rot), dy = Math.sin(rot), t0 = c.t;
+          s.rotation.set(0, 0, rot); hold.position.set(C.x, C.y, C.z); hold.rotation.y = f0;
+          c.kit.add(hold, 1.05 - t0, (e) => { const k = Math.min(1, e.t / .12), q = 1 - ease(k), T = t0 + e.t; s.position.set(x - dx * q * 1.2, y - dy * q * 1.2, 0); if (T > .85) setOpacity(hold, Math.max(0, 1 - (T - .85) / .2)); });
           c.kit.shock(at(p, f0, 1.5, 0), { color: '#ff8a3a', r0: .4, r1: 2 + i * .4, life: .25 });
           for (const e of foes) c.kit.flash(chest(e), { color: '#ffc080', r: .8 + i * .15, life: .14 });
           if (i === 2) { c.kit.flash(C, { color: '#ffd8a0', r: 1.8, life: .2 }); c.g.hitstop?.(foes.length ? .04 : 0); }
@@ -420,7 +374,7 @@ export default {
   // down; a straight fissure opens under it, sparks fly and the foe is stunned
   'SKL-017': {
     e: { tgt: 'melee', range: 3, arc: 1.3, cap: 1, los: true, anim: 'smash', pv: 3, dur: .85, el: 'earth', tags: ['physical', 'single', 'heavy'],
-      hits: [{ at: .5, beu: 5.0, heavy: true }], cc: [{ k: 'stun', dur: 1, elite: .5, boss: 0 }], cost: 48,
+      hits: [{ at: .5, beu: 5.5, heavy: true }], cc: [{ k: 'stun', dur: 1, elite: .5, boss: 0 }], cost: 36,
       desc: L('סדן ברזל נופל מהשמיים על האויב שלפנים בדיוק כשהנשק יורד: מכה כבדה מאוד, סדק ישר בקרקע, והאויב המום לשנייה.', 'An iron anvil falls from the sky on the foe in front just as your weapon comes down: a very heavy blow, a straight crack in the ground, and the foe is stunned for a second.', 'Un yunque de hierro cae del cielo sobre el enemigo de delante justo cuando bajas el arma: un golpe muy pesado, una grieta recta en el suelo y el enemigo queda aturdido un segundo.') },
     run(c) {
       const g = c.g, p = c.p, f = p.facing;
@@ -428,7 +382,7 @@ export default {
       const spot = () => (tg && !tg.dead ? tg.pos : at(p, f, 2, 0));
       play('sv4_017_whistle', .8);
       c.at(.1, null, () => { const S = spot(); c.kit.telegraph(S, { r: 1.1, life: .4, color: '#ff7a3a' }); });
-      const anv = voxel(ANVIL, ANVIL_PAL, { px: .12, depth: 5, outline: false });
+      const anv = vox('b01anvil', ANVIL, ANVIL_PAL, { px: .12, depth: 5, outline: false });
       c.kit.add(anv, .82, (e) => {
         const t = e.t, S = spot(), fall = Math.min(1, Math.max(0, (t - .08) / .42)), y = S.y + (fall < 1 ? 6.5 * (1 - fall * fall) + .45 : .45 - Math.min(.5, (t - .5) * 1.2));
         anv.position.set(S.x, y, S.z); anv.rotation.set(0, f + PI / 2, fall < 1 ? (1 - fall) * .25 : 0);
@@ -453,7 +407,7 @@ export default {
 
   // ---- Aegis Orbit (BUFF): three small silver aegises wheel round her for 10 s; each takes 60% of one blow and breaks
   'SKL-018': {
-    e: { tgt: 'self', anim: 'cast', pv: 6, dur: .55, el: 'celestial', tags: ['buff', 'defense', 'shield'], buff: { guard: .08, dur: 10, group: 'orbit', rank: 1 }, cost: 50, cd: 24,
+    e: { tgt: 'self', anim: 'cast', pv: 6, dur: .55, el: 'celestial', tags: ['buff', 'defense', 'shield'], buff: { guard: .08, dur: 10, group: 'orbit', rank: 1 }, cost: 36, cd: 24,
       desc: L('שלושה מגיני אגיס קטנים מסתובבים סביבך 10 שניות: כל אחד בולע 60% ממכה אחת ונשבר. בזמן הזה הנזק קטן ב-8%.', 'Three small aegises wheel round you for 10 s: each takes 60% of one blow and breaks. Meanwhile you take 8% less damage.', 'Tres pequeñas égidas giran a tu alrededor durante 10 s: cada una absorbe el 60 % de un golpe y se rompe. Mientras, recibes un 8 % menos de daño.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -462,7 +416,7 @@ export default {
         c.kit.wall(p.pos, { color: '#c8d8f0', r0: .4, r1: 1.6, h: 1.2, layers: 3, life: .4 });
         const live = [];
         for (let i = 0; i < 3; i++) {
-          const s = voxel(AEGIS, AEGIS_PAL, { px: .12, depth: 1, outline: '#3a4a6a' }), a0 = i * PI * 2 / 3; s.rotation.order = 'YXZ';
+          const s = vox('b01aegis', AEGIS, AEGIS_PAL, { px: .12, depth: 1, outline: '#3a4a6a' }), a0 = i * PI * 2 / 3;
           const ent = lasting(c, c.kit.add(s, 10, (e) => {
             const a = a0 + e.t * 3.1, r = Math.min(1, e.t / .25) * 1.15; s.position.set(p.pos.x + Math.sin(a) * r, p.pos.y + 1.1 + Math.sin(e.t * 4 + i * 2) * .12, p.pos.z + Math.cos(a) * r);
             s.rotation.set(-.75, a, 0); if (e.t > 9.6) setOpacity(s, Math.max(0, (10 - e.t) / .4));
@@ -488,13 +442,13 @@ export default {
   // ---- Hoplite Echo (BUFF): a hoplite's ghost answers her call; for 8 s it waits at her shoulder, and the next skill blow she
   // lands it strikes again at 70%, a moment later, at her foes' side
   'SKL-019': {
-    e: { tgt: 'self', anim: 'gaze', dur: .6, el: 'celestial', tags: ['buff', 'echo'], buff: { dur: 8, group: 'echo', rank: 1 }, cost: 52, cd: 20,
+    e: { tgt: 'self', anim: 'gaze', dur: .6, el: 'celestial', tags: ['buff', 'echo'], buff: { dur: 8, group: 'echo', rank: 1 }, cost: 38, cd: 20,
       desc: L('רוח של הופליט מחכה לידך עד 8 שניות: את מכת הכישור הבאה שלך היא מכה שוב, רגע אחריך, ב-70% מהנזק, בכל אויב שנפגע.', 'A hoplite\'s ghost waits beside you for up to 8 s: it strikes your next skill blow again a moment later, at 70% of its damage, on every foe it hit.', 'El espíritu de un hoplita espera a tu lado hasta 8 s: repite tu siguiente golpe de habilidad un instante después, al 70 % de su daño, en cada enemigo alcanzado.') },
     run(c) {
       const g = c.g, p = c.p, core = c.core;
       play('sv4_019_call', .8);
       c.kit.afterimage(p.rig, { color: '#9ad8ff', op: .5, life: .5, drift: new THREE.Vector3(-Math.sin(p.facing) * .8, .3, -Math.cos(p.facing) * .8) });
-      const helm = voxel(HELM, HELM_PAL, { px: .07, depth: 6, outline: false, opacity: .7 });
+      const helm = vox('b01helm', HELM, HELM_PAL, { px: .07, depth: 6, outline: false, opacity: .7 }); setOpacity(helm, 0);
       let state = 'wait', src = null, t0 = 0, fade = 0; const echo = [];
       const ent = lasting(c, c.kit.add(helm, 8, (e, k, dt) => {
         const P = at(p, p.facing + 2.3, .55, 2.15 + Math.sin(e.t * 3) * .06); helm.position.set(P.x, P.y, P.z); helm.rotation.set(0, p.facing, 0);
@@ -532,7 +486,7 @@ export default {
   // another into the same spot; the foes there are pinned for a moment
   'SKL-020': {
     e: { tgt: 'point', range: 8, radius: 1.8, cap: 4, los: true, tele: true, anim: 'prophecy', dur: .9, el: 'earth', tags: ['physical', 'aoe', 'spear'],
-      hits: [{ at: .55, beu: 1.4 }, { at: .67, beu: 1.4 }, { at: .79, beu: 1.7, heavy: true }], cc: [{ k: 'root', dur: 1, elite: .5, boss: 0 }], cost: 48,
+      hits: [{ at: .55, beu: 1.54 }, { at: .67, beu: 1.54 }, { at: .79, beu: 1.87, heavy: true }], cc: [{ k: 'root', dur: 1, elite: .5, boss: 0 }], cost: 40,
       desc: L('שלוש חניתות ארד מרחפות משלושה צדדים מעל המקום שבחרת וננעצות בו בזו אחר זו (עד 4 אויבים). האויבים שם מרותקים לרגע.', 'Three bronze spears hang on three sides over the spot you choose and drive into it one after another (4 foes at most). The foes there are pinned for a moment.', 'Tres lanzas de bronce flotan a tres lados sobre el lugar que eliges y se clavan en él una tras otra (4 enemigos como máximo). Los enemigos allí quedan clavados un instante.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -543,7 +497,7 @@ export default {
           c.at(.02, null, () => {
             const P = c.point || at(p, p.facing, 6, 0), gy = g.world?.ground?.(P.x, P.z) ?? P.y, f = p.facing, hits = [.55, .67, .79];
             [f + PI * .5, f - PI * .5, f + PI].forEach((a, i) => {
-              const sp = voxel(SPEAR, SPEAR_PAL, { px: .1, depth: 2, outline: false }), hold = new THREE.Group(); sp.rotation.y = -PI / 2; hold.add(sp);
+              const hold = pv('b01spear', SPEAR, SPEAR_PAL, { px: .1, depth: 2, z: true }), sp = hold; // (pooled: its nose turned to +z, so lookAt aims it)
               const sx = P.x + Math.sin(a) * 3.2, sz = P.z + Math.cos(a) * 3.2, sy = gy + 3.2, T = hits[i], end = { x: P.x + Math.sin(a) * .5, y: gy + .55, z: P.z + Math.cos(a) * .5 };
               hold.position.set(sx, sy, sz); hold.lookAt(P.x, gy, P.z);
               c.kit.add(hold, 1.9, (e) => {
@@ -575,13 +529,13 @@ export default {
   // strike 12% harder and take 8% less damage
   'SKL-021': {
     e: { tgt: 'self', anim: 'quake', pv: 2, dur: .7, el: 'fire', tags: ['buff', 'party', 'zone'], cost: 56, cd: 40,
-      desc: L('נעיצת דגל קרב קרוע לידך ל-12 שניות: כל מי שבחבורה בטווח 6 מטרים ממנו (גם אתה) מכה חזק יותר ב-12% ומקבל פחות נזק ב-8%.', 'You plant a torn war banner beside you for 12 s: everyone of your side within 6 m of it (you too) strikes 12% harder and takes 8% less damage.', 'Clavas un estandarte de guerra roto a tu lado durante 12 s: todos los de tu bando a 6 m de él (tú también) golpean un 12 % más fuerte y reciben un 8 % menos de daño.') },
+      desc: L('נעיצת דגל קרב קרוע לידך ל-12 שניות: כל מי שבחבורה בטווח 6 מטרים ממנו (כולל הדמות) מכה חזק יותר ב-12% ומקבל פחות נזק ב-8%.', 'You plant a torn war banner beside you for 12 s: everyone of your side within 6 m of it (you too) strikes 12% harder and takes 8% less damage.', 'Clavas un estandarte de guerra roto a tu lado durante 12 s: todos los de tu bando a 6 m de él (tú también) golpean un 12 % más fuerte y reciben un 8 % menos de daño.') },
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_021_unfurl', .8);
       runStd(c, {});
       c.at(.32, 'launch', () => {
-        const B = at(p, p.facing + .6, .9, 0), gy = g.world?.ground?.(B.x, B.z) ?? p.pos.y, ban = voxel(BANNER, BANNER_PAL, { px: .13, depth: 1 });
+        const B = at(p, p.facing + .6, .9, 0), gy = g.world?.ground?.(B.x, B.z) ?? p.pos.y, ban = vox('b01banner', BANNER, BANNER_PAL, { px: .13, depth: 1 });
         const pos = { x: B.x, y: gy, z: B.z }, f = p.facing;
         c.kit.wall(pos, { color: '#ff8a3a', r0: .3, r1: 6, h: .5, layers: 2, life: .5 });
         c.kit.groundMark(pos, { kind: 'crack', r: 1.2, color: '#5a5048', life: 2 });
@@ -641,7 +595,7 @@ export default {
   // ---- Vital Forge (BUFF): a forge's coals glow at her feet for 10 s; each second she heals, more for every second she stands
   // her ground (from 1% of her health up to 2.5%); moving cools it back
   'SKL-023': {
-    e: { tgt: 'self', anim: 'heal', pv: 4, dur: .6, el: 'fire', tags: ['buff', 'heal', 'regen'], buff: { dur: 10, group: 'forge', rank: 1 }, cost: 50, cd: 30,
+    e: { tgt: 'self', anim: 'heal', pv: 4, dur: .6, el: 'fire', tags: ['buff', 'heal', 'regen'], buff: { dur: 10, group: 'forge', rank: 1 }, cost: 36, cd: 30,
       desc: L('גחלי כור נדלקות מתחת לרגליים ל-10 שניות: בכל שנייה מתרפאים, ויותר על כל שנייה של עמידה במקום (מ-1% מהבריאות ועד 2.5%). תזוזה מצננת את הכור.', 'A forge\'s coals glow at your feet for 10 s: each second you heal, more for every second you stand your ground (from 1% of your health up to 2.5%). Moving cools the forge.', 'Las brasas de una fragua brillan a tus pies durante 10 s: cada segundo te curas, más por cada segundo que te mantienes quieto en el sitio (del 1 % de tu salud hasta el 2,5 %). Moverte enfría la fragua.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -684,7 +638,7 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_024_wake', 1);
-      const plate = voxel(CUIRASS, CUIRASS_PAL, { px: .2, depth: 2, outline: false, opacity: .5 });
+      const plate = vox('b01cuirass', CUIRASS, CUIRASS_PAL, { px: .2, depth: 2, outline: false, opacity: .5 }); setOpacity(plate, 0);
       lasting(c, c.kit.add(plate, 5.98, (e) => {
         const t = e.t, q = Math.min(1, t / .45), P = at(p, p.facing, .15, 1.35 + (1 - ease(q)) * 1.2); plate.position.set(P.x, P.y, P.z); plate.rotation.set(0, p.facing, 0);
         const beat = t > .45 ? Math.max(0, 1 - ((t * (1 + t * .35)) % 1) * 4) : 0, s = .7 + ease(q) * .3 + beat * .04; plate.scale.set(s, s, s);

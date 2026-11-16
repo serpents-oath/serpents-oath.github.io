@@ -5,7 +5,9 @@
 //                                            (js/online/jobs/allies.js g.mageAllies: its 'shield' effect, its hurt hook and its
 //                                            signed party message, clamped on the receiving page)
 //   partyHeal(g, {pct, time, every, r, mana, manaTime})   a PARTY HEAL over time: pct of max HP in ticks on her and her party
-//                                            within r (allies.js 'hot'); mana: pct of her max mana over manaTime (allies.js 'mana')
+//                                            within r (allies.js 'hot'); mana: pct of her max mana over manaTime (allies.js 'mana').
+//                                            pct x (1 + the healing share of her running v4 blessings: healBoost, e.g. Spell Focus
+//                                            SKL-125 buff.heal .15), worked out on her page as allies.js's heals carry her HealMult
 //   debt(g, {share, time, r})               a DAMAGE REDIRECT to her: for time s, share of every blow a party member within r takes
 //                                            is taken off them and paid by her (Guardian's Debt). Its own signed zone event 'sv4'
 //                                            (realtime.js sendZone / onZone): a page without v4 has no handler for it and ignores it
@@ -16,6 +18,7 @@
 // The receiving side (a member who took a debt, the guardian who pays) checks the sender is in her party and near, and clamps
 // every number: one page cannot make another a god or kill her (a debt's payment never takes her under 1 HP).
 import { L } from '../text.js';
+import { SKILLS } from '../weapons.js';
 
 export const DEBT = { maxShare: .5, maxTime: 12, recvR: 40, payCap: .25, totalCap: .6 };
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -27,8 +30,15 @@ export function shield(g, { pct = .1, time = 6, cap = null, r = 10, party = fals
   const fx = { k: 'shield', pct, time, cap: cap ?? pct };
   return A.many(A.list({ r, peer: party, npc: party, self: true }), fx);
 }
+// the healing share of her running v4 blessings (the core's buffs: skillFx.buffs entries with their skill, buff.heal in its entry)
+export function healBoost(g) {
+  const fx = g.skillFx, t0 = fx?.now?.() ?? 0; let k = 0;
+  for (const b of fx?.buffs || []) if (b.skill && b.until > t0) k += +SKILLS[b.skill]?.cat?.buff?.heal || 0;
+  return k;
+}
 export function partyHeal(g, { pct = .12, time = 4, every = 1, r = 10, mana = 0, manaTime = 2 } = {}) {
   const A = g.mageAllies; if (!A) return 0;
+  pct *= 1 + healBoost(g);
   const n = A.many(A.list({ r }), { k: 'hot', pct, time, every });
   if (mana > 0) A.apply(A.list({ r: 0.01, peer: false, npc: false })[0] || null, { k: 'mana', pct: mana, time: manaTime });
   return n;

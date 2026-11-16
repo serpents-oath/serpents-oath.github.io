@@ -14909,61 +14909,61 @@ insert into private.skill_v4_source (skill_id, job, path, tier, lvl, cat, price,
   ('SKL-022', 'warrior', null, 3, 141, 'AOE', 141500, true),
   ('SKL-023', 'warrior', null, 3, 97, 'BUFF', 98000, true),
   ('SKL-024', 'warrior', null, 3, 149, 'ULTIMATE', 199000, true),
-  ('SKL-025', 'warrior', null, 4, 156, 'GUARD', 156000, false),
-  ('SKL-026', 'warrior', null, 4, 163, 'STRIKE', 163000, false),
-  ('SKL-027', 'warrior', null, 4, 188, 'AOE', 188000, false),
-  ('SKL-028', 'warrior', null, 4, 180, 'DEBUFF', 180000, false),
-  ('SKL-029', 'warrior', null, 4, 171, 'BUFF', 171000, false),
-  ('SKL-030', 'warrior', null, 4, 150, 'STRIKE', 150500, false),
-  ('SKL-031', 'warrior', null, 4, 199, 'ULTIMATE', 265000, false),
-  ('SKL-032', 'warrior', null, 5, 200, 'STRIKE', 200000, false),
-  ('SKL-033', 'warrior', null, 5, 230, 'BUFF', 229500, false),
-  ('SKL-034', 'warrior', null, 5, 206, 'STRIKE', 205500, false),
-  ('SKL-035', 'warrior', null, 5, 213, 'STRIKE', 212500, false),
-  ('SKL-036', 'warrior', null, 5, 238, 'BUFF', 237500, false),
-  ('SKL-037', 'warrior', null, 5, 244, 'AOE', 243500, false),
-  ('SKL-038', 'warrior', null, 5, 221, 'STRIKE', 220500, false),
-  ('SKL-039', 'warrior', null, 5, 250, 'ULTIMATE', 332500, false),
-  ('SKL-040', 'archer', null, 1, 10, 'STRIKE', 1500, false),
-  ('SKL-041', 'archer', null, 1, 31, 'DEBUFF', 9150, false),
-  ('SKL-042', 'archer', null, 1, 17, 'BUFF', 2050, false),
-  ('SKL-043', 'archer', null, 1, 27, 'DEBUFF', 5800, false),
-  ('SKL-044', 'archer', null, 1, 35, 'DEBUFF', 14400, false),
-  ('SKL-045', 'archer', null, 1, 22, 'BUFF', 3300, false),
-  ('SKL-046', 'archer', null, 1, 39, 'CONTROL', 22700, false),
-  ('SKL-047', 'archer', null, 1, 13, 'STRIKE', 1750, false),
-  ('SKL-048', 'archer', null, 2, 40, 'MOBILITY', 41500, false),
-  ('SKL-049', 'archer', null, 2, 59, 'CONTROL', 60000, false),
-  ('SKL-050', 'archer', null, 2, 54, 'BUFF', 55500, false),
-  ('SKL-051', 'archer', null, 2, 65, 'AOE', 66000, false),
-  ('SKL-052', 'archer', null, 2, 44, 'STRIKE', 45500, false),
-  ('SKL-053', 'archer', null, 2, 72, 'AOE', 73000, false),
-  ('SKL-054', 'archer', null, 2, 49, 'STRIKE', 50500, false),
-  ('SKL-055', 'archer', null, 2, 79, 'ULTIMATE', 106500, false),
-  ('SKL-056', 'archer', null, 3, 119, 'DEBUFF', 119500, false),
-  ('SKL-057', 'archer', null, 3, 88, 'STRIKE', 89000, false),
-  ('SKL-058', 'archer', null, 3, 97, 'BUFF', 98000, false),
-  ('SKL-059', 'archer', null, 3, 80, 'STRIKE', 81000, false),
-  ('SKL-060', 'archer', null, 3, 131, 'CONTROL', 131500, false),
-  ('SKL-061', 'archer', null, 3, 107, 'STRIKE', 107500, false),
-  ('SKL-062', 'archer', null, 3, 141, 'DEBUFF', 141500, false),
-  ('SKL-063', 'archer', null, 3, 149, 'ULTIMATE', 199000, false),
-  ('SKL-064', 'archer', null, 4, 194, 'DEBUFF', 194000, false),
-  ('SKL-065', 'archer', null, 4, 156, 'BUFF', 156000, false),
-  ('SKL-066', 'archer', null, 4, 188, 'CONTROL', 188000, false),
-  ('SKL-067', 'archer', null, 4, 163, 'BUFF', 163000, false),
-  ('SKL-068', 'archer', null, 4, 150, 'STRIKE', 150500, false),
-  ('SKL-069', 'archer', null, 4, 171, 'STRIKE', 171000, false),
-  ('SKL-070', 'archer', null, 4, 180, 'DEBUFF', 180000, false),
-  ('SKL-071', 'archer', null, 4, 199, 'ULTIMATE', 265000, false),
-  ('SKL-072', 'archer', null, 5, 200, 'STRIKE', 200000, false),
-  ('SKL-073', 'archer', null, 5, 206, 'AOE', 205500, false),
-  ('SKL-074', 'archer', null, 5, 213, 'BUFF', 212500, false),
-  ('SKL-075', 'archer', null, 5, 238, 'CONTROL', 237500, false),
-  ('SKL-076', 'archer', null, 5, 244, 'AOE', 243500, false),
-  ('SKL-077', 'archer', null, 5, 221, 'BUFF', 220500, false),
-  ('SKL-078', 'archer', null, 5, 230, 'DEBUFF', 229500, false),
-  ('SKL-079', 'archer', null, 5, 250, 'ULTIMATE', 332500, false),
+  ('SKL-025', 'warrior', null, 4, 156, 'GUARD', 156000, true),
+  ('SKL-026', 'warrior', null, 4, 163, 'STRIKE', 163000, true),
+  ('SKL-027', 'warrior', null, 4, 188, 'AOE', 188000, true),
+  ('SKL-028', 'warrior', null, 4, 180, 'DEBUFF', 180000, true),
+  ('SKL-029', 'warrior', null, 4, 171, 'BUFF', 171000, true),
+  ('SKL-030', 'warrior', null, 4, 150, 'STRIKE', 150500, true),
+  ('SKL-031', 'warrior', null, 4, 199, 'ULTIMATE', 265000, true),
+  ('SKL-032', 'warrior', null, 5, 200, 'STRIKE', 200000, true),
+  ('SKL-033', 'warrior', null, 5, 230, 'BUFF', 229500, true),
+  ('SKL-034', 'warrior', null, 5, 206, 'STRIKE', 205500, true),
+  ('SKL-035', 'warrior', null, 5, 213, 'STRIKE', 212500, true),
+  ('SKL-036', 'warrior', null, 5, 238, 'BUFF', 237500, true),
+  ('SKL-037', 'warrior', null, 5, 244, 'AOE', 243500, true),
+  ('SKL-038', 'warrior', null, 5, 221, 'STRIKE', 220500, true),
+  ('SKL-039', 'warrior', null, 5, 250, 'ULTIMATE', 332500, true),
+  ('SKL-040', 'archer', null, 1, 10, 'STRIKE', 1500, true),
+  ('SKL-041', 'archer', null, 1, 31, 'DEBUFF', 9150, true),
+  ('SKL-042', 'archer', null, 1, 17, 'BUFF', 2050, true),
+  ('SKL-043', 'archer', null, 1, 27, 'DEBUFF', 5800, true),
+  ('SKL-044', 'archer', null, 1, 35, 'DEBUFF', 14400, true),
+  ('SKL-045', 'archer', null, 1, 22, 'BUFF', 3300, true),
+  ('SKL-046', 'archer', null, 1, 39, 'CONTROL', 22700, true),
+  ('SKL-047', 'archer', null, 1, 13, 'STRIKE', 1750, true),
+  ('SKL-048', 'archer', null, 2, 40, 'MOBILITY', 41500, true),
+  ('SKL-049', 'archer', null, 2, 59, 'CONTROL', 60000, true),
+  ('SKL-050', 'archer', null, 2, 54, 'BUFF', 55500, true),
+  ('SKL-051', 'archer', null, 2, 65, 'AOE', 66000, true),
+  ('SKL-052', 'archer', null, 2, 44, 'STRIKE', 45500, true),
+  ('SKL-053', 'archer', null, 2, 72, 'AOE', 73000, true),
+  ('SKL-054', 'archer', null, 2, 49, 'STRIKE', 50500, true),
+  ('SKL-055', 'archer', null, 2, 79, 'ULTIMATE', 106500, true),
+  ('SKL-056', 'archer', null, 3, 119, 'DEBUFF', 119500, true),
+  ('SKL-057', 'archer', null, 3, 88, 'STRIKE', 89000, true),
+  ('SKL-058', 'archer', null, 3, 97, 'BUFF', 98000, true),
+  ('SKL-059', 'archer', null, 3, 80, 'STRIKE', 81000, true),
+  ('SKL-060', 'archer', null, 3, 131, 'CONTROL', 131500, true),
+  ('SKL-061', 'archer', null, 3, 107, 'STRIKE', 107500, true),
+  ('SKL-062', 'archer', null, 3, 141, 'DEBUFF', 141500, true),
+  ('SKL-063', 'archer', null, 3, 149, 'ULTIMATE', 199000, true),
+  ('SKL-064', 'archer', null, 4, 194, 'DEBUFF', 194000, true),
+  ('SKL-065', 'archer', null, 4, 156, 'BUFF', 156000, true),
+  ('SKL-066', 'archer', null, 4, 188, 'CONTROL', 188000, true),
+  ('SKL-067', 'archer', null, 4, 163, 'BUFF', 163000, true),
+  ('SKL-068', 'archer', null, 4, 150, 'STRIKE', 150500, true),
+  ('SKL-069', 'archer', null, 4, 171, 'STRIKE', 171000, true),
+  ('SKL-070', 'archer', null, 4, 180, 'DEBUFF', 180000, true),
+  ('SKL-071', 'archer', null, 4, 199, 'ULTIMATE', 265000, true),
+  ('SKL-072', 'archer', null, 5, 200, 'STRIKE', 200000, true),
+  ('SKL-073', 'archer', null, 5, 206, 'AOE', 205500, true),
+  ('SKL-074', 'archer', null, 5, 213, 'BUFF', 212500, true),
+  ('SKL-075', 'archer', null, 5, 238, 'CONTROL', 237500, true),
+  ('SKL-076', 'archer', null, 5, 244, 'AOE', 243500, true),
+  ('SKL-077', 'archer', null, 5, 221, 'BUFF', 220500, true),
+  ('SKL-078', 'archer', null, 5, 230, 'DEBUFF', 229500, true),
+  ('SKL-079', 'archer', null, 5, 250, 'ULTIMATE', 332500, true),
   ('SKL-080', 'rogue', null, 1, 10, 'STRIKE', 1500, true),
   ('SKL-081', 'rogue', null, 1, 13, 'STRIKE', 1750, true),
   ('SKL-082', 'rogue', null, 1, 31, 'DEBUFF', 9150, true),
@@ -14988,46 +14988,46 @@ insert into private.skill_v4_source (skill_id, job, path, tier, lvl, cat, price,
   ('SKL-101', 'rogue', null, 3, 88, 'STRIKE', 89000, true),
   ('SKL-102', 'rogue', null, 3, 131, 'DEBUFF', 131500, true),
   ('SKL-103', 'rogue', null, 3, 149, 'ULTIMATE', 199000, true),
-  ('SKL-104', 'rogue', null, 4, 188, 'DEBUFF', 188000, false),
-  ('SKL-105', 'rogue', null, 4, 163, 'STRIKE', 163000, false),
-  ('SKL-106', 'rogue', null, 4, 150, 'STRIKE', 150500, false),
-  ('SKL-107', 'rogue', null, 4, 171, 'BUFF', 171000, false),
-  ('SKL-108', 'rogue', null, 4, 194, 'AOE', 194000, false),
-  ('SKL-109', 'rogue', null, 4, 156, 'STRIKE', 156000, false),
-  ('SKL-110', 'rogue', null, 4, 180, 'BUFF', 180000, false),
-  ('SKL-111', 'rogue', null, 4, 199, 'ULTIMATE', 265000, false),
-  ('SKL-112', 'rogue', null, 5, 200, 'STRIKE', 200000, false),
-  ('SKL-113', 'rogue', null, 5, 230, 'STRIKE', 229500, false),
-  ('SKL-114', 'rogue', null, 5, 238, 'BUFF', 237500, false),
-  ('SKL-115', 'rogue', null, 5, 206, 'STRIKE', 205500, false),
-  ('SKL-116', 'rogue', null, 5, 213, 'STRIKE', 212500, false),
-  ('SKL-117', 'rogue', null, 5, 244, 'AOE', 243500, false),
-  ('SKL-118', 'rogue', null, 5, 221, 'STRIKE', 220500, false),
-  ('SKL-119', 'rogue', null, 5, 250, 'ULTIMATE', 332500, false),
-  ('SKL-120', 'mage', null, 1, 10, 'STRIKE', 1500, false),
-  ('SKL-121', 'mage', null, 1, 22, 'BUFF', 3300, false),
-  ('SKL-122', 'mage', null, 1, 39, 'AOE', 22700, false),
-  ('SKL-123', 'mage', null, 1, 13, 'STRIKE', 1750, false),
-  ('SKL-124', 'mage', null, 1, 35, 'DEBUFF', 14400, false),
-  ('SKL-125', 'mage', null, 1, 17, 'BUFF', 2050, false),
+  ('SKL-104', 'rogue', null, 4, 188, 'DEBUFF', 188000, true),
+  ('SKL-105', 'rogue', null, 4, 163, 'STRIKE', 163000, true),
+  ('SKL-106', 'rogue', null, 4, 150, 'STRIKE', 150500, true),
+  ('SKL-107', 'rogue', null, 4, 171, 'BUFF', 171000, true),
+  ('SKL-108', 'rogue', null, 4, 194, 'AOE', 194000, true),
+  ('SKL-109', 'rogue', null, 4, 156, 'STRIKE', 156000, true),
+  ('SKL-110', 'rogue', null, 4, 180, 'BUFF', 180000, true),
+  ('SKL-111', 'rogue', null, 4, 199, 'ULTIMATE', 265000, true),
+  ('SKL-112', 'rogue', null, 5, 200, 'STRIKE', 200000, true),
+  ('SKL-113', 'rogue', null, 5, 230, 'STRIKE', 229500, true),
+  ('SKL-114', 'rogue', null, 5, 238, 'BUFF', 237500, true),
+  ('SKL-115', 'rogue', null, 5, 206, 'STRIKE', 205500, true),
+  ('SKL-116', 'rogue', null, 5, 213, 'STRIKE', 212500, true),
+  ('SKL-117', 'rogue', null, 5, 244, 'AOE', 243500, true),
+  ('SKL-118', 'rogue', null, 5, 221, 'STRIKE', 220500, true),
+  ('SKL-119', 'rogue', null, 5, 250, 'ULTIMATE', 332500, true),
+  ('SKL-120', 'mage', null, 1, 10, 'STRIKE', 1500, true),
+  ('SKL-121', 'mage', null, 1, 22, 'BUFF', 3300, true),
+  ('SKL-122', 'mage', null, 1, 39, 'AOE', 22700, true),
+  ('SKL-123', 'mage', null, 1, 13, 'STRIKE', 1750, true),
+  ('SKL-124', 'mage', null, 1, 35, 'DEBUFF', 14400, true),
+  ('SKL-125', 'mage', null, 1, 17, 'BUFF', 2050, true),
   ('SKL-126', 'mage', null, 1, 27, 'BUFF', 5800, true),
-  ('SKL-127', 'mage', null, 1, 31, 'STRIKE', 9150, false),
-  ('SKL-128', 'mage', 'hecate', 2, 40, 'MOBILITY', 41500, false),
-  ('SKL-129', 'mage', 'hecate', 2, 44, 'BUFF', 45500, false),
-  ('SKL-130', 'mage', 'hecate', 2, 54, 'CONTROL', 55500, false),
-  ('SKL-131', 'mage', 'hecate', 2, 59, 'AOE', 60000, false),
-  ('SKL-132', 'mage', 'hecate', 2, 65, 'AOE', 66000, false),
-  ('SKL-133', 'mage', 'hecate', 2, 49, 'BUFF', 50500, false),
-  ('SKL-134', 'mage', 'hecate', 2, 72, 'AOE', 73000, false),
-  ('SKL-135', 'mage', 'hecate', 2, 79, 'ULTIMATE', 106500, false),
-  ('SKL-136', 'mage', 'hecate', 3, 80, 'STRIKE', 81000, false),
-  ('SKL-137', 'mage', 'hecate', 3, 97, 'BUFF', 98000, false),
-  ('SKL-138', 'mage', 'hecate', 3, 107, 'STRIKE', 107500, false),
-  ('SKL-139', 'mage', 'hecate', 3, 88, 'STRIKE', 89000, false),
-  ('SKL-140', 'mage', 'hecate', 3, 119, 'BUFF', 119500, false),
-  ('SKL-141', 'mage', 'hecate', 3, 131, 'DEBUFF', 131500, false),
-  ('SKL-142', 'mage', 'hecate', 3, 141, 'BUFF', 141500, false),
-  ('SKL-143', 'mage', 'hecate', 3, 149, 'ULTIMATE', 199000, false),
+  ('SKL-127', 'mage', null, 1, 31, 'STRIKE', 9150, true),
+  ('SKL-128', 'mage', 'hecate', 2, 40, 'MOBILITY', 41500, true),
+  ('SKL-129', 'mage', 'hecate', 2, 44, 'BUFF', 45500, true),
+  ('SKL-130', 'mage', 'hecate', 2, 54, 'CONTROL', 55500, true),
+  ('SKL-131', 'mage', 'hecate', 2, 59, 'AOE', 60000, true),
+  ('SKL-132', 'mage', 'hecate', 2, 65, 'AOE', 66000, true),
+  ('SKL-133', 'mage', 'hecate', 2, 49, 'BUFF', 50500, true),
+  ('SKL-134', 'mage', 'hecate', 2, 72, 'AOE', 73000, true),
+  ('SKL-135', 'mage', 'hecate', 2, 79, 'ULTIMATE', 106500, true),
+  ('SKL-136', 'mage', 'hecate', 3, 80, 'STRIKE', 81000, true),
+  ('SKL-137', 'mage', 'hecate', 3, 97, 'BUFF', 98000, true),
+  ('SKL-138', 'mage', 'hecate', 3, 107, 'STRIKE', 107500, true),
+  ('SKL-139', 'mage', 'hecate', 3, 88, 'STRIKE', 89000, true),
+  ('SKL-140', 'mage', 'hecate', 3, 119, 'BUFF', 119500, true),
+  ('SKL-141', 'mage', 'hecate', 3, 131, 'DEBUFF', 131500, true),
+  ('SKL-142', 'mage', 'hecate', 3, 141, 'BUFF', 141500, true),
+  ('SKL-143', 'mage', 'hecate', 3, 149, 'ULTIMATE', 199000, true),
   ('SKL-144', 'mage', 'hecate', 4, 150, 'STRIKE', 150500, false),
   ('SKL-145', 'mage', 'hecate', 4, 171, 'BUFF', 171000, false),
   ('SKL-146', 'mage', 'hecate', 4, 156, 'STRIKE', 156000, false),
@@ -15439,3 +15439,67 @@ begin
   return exists (select 1 from private.job_skill_learnt l where l.character_id = p_char and l.skill_id = p_skill);
 end $$;
 revoke all on function private.job_skill_kept(uuid, jsonb, text) from public, anon, authenticated;
+
+-- ===================================================================== 20261219100000_weapons200_arrows.sql
+-- WEAPONS 200 phase 2 (Roy 16.11; the coordinator's decision 16.11: "Arrows: 8 grades, one pool for bow and crossbow, 1 per shot,
+-- stack 500, server-checked"). The 200-item catalog's arrows are COUNTED (today's arrows are not, and stay so): the client keeps
+-- hero.w200arrows = { "sa_wpn_NNNN": n } in the world save and takes one a shot (js/weapons200/play.js). The client is never the
+-- authority for items, so on every write of a character's world:
+--   * only keys of the catalog's form (sa_wpn_NNNN) are kept, each a whole number 0..500 (the stack);
+--   * a count can only FALL: never above what the row held before (a key the row did not hold counts 0), so a save cannot make
+--     arrows; a save without the field (an older client, the switch off) keeps the row's counts as they were;
+--   * the only way up is public.w200_arrows_grant (an admin's; the real sources, drops / shops / craft, are Roy's decision and are
+--     not built). Re-runnable: create or replace, the trigger dropped and made again.
+create or replace function private.w200_arrows_clamp(p_old jsonb, p_new jsonb) returns jsonb
+language sql immutable set search_path = ''
+as $$
+  select coalesce(jsonb_object_agg(x.k, least(x.v, x.o)), '{}'::jsonb)
+  from (
+    select e.key as k,
+      case when jsonb_typeof(e.value) = 'number' then greatest(0, least(500, floor((e.value #>> '{}')::numeric)))::int else 0 end as v,
+      case when jsonb_typeof(p_old) = 'object' and jsonb_typeof(p_old -> e.key) = 'number'
+        then greatest(0, least(500, floor((p_old ->> e.key)::numeric)))::int else 0 end as o
+    from jsonb_each(case when jsonb_typeof(p_new) = 'object' then p_new else '{}'::jsonb end) e
+    where e.key ~ '^sa_wpn_[0-9]{4}$'
+  ) x
+$$;
+revoke all on function private.w200_arrows_clamp(jsonb, jsonb) from public, anon, authenticated;
+
+create or replace function private.w200_arrows_guard() returns trigger
+language plpgsql set search_path = ''
+as $$
+declare o jsonb; n jsonb;
+begin
+  if coalesce(current_setting('w200.grant', true), '') = 'on' then return new; end if; -- (public.w200_arrows_grant only)
+  if jsonb_typeof(new.world -> 'hero') is distinct from 'object' then return new; end if;
+  o := case when tg_op = 'UPDATE' then old.world #> '{hero,w200arrows}' else null end;
+  n := new.world #> '{hero,w200arrows}';
+  if n is null and o is null then return new; end if;
+  new.world := jsonb_set(new.world, '{hero,w200arrows}', private.w200_arrows_clamp(coalesce(o, '{}'::jsonb), coalesce(n, o)));
+  return new;
+end $$;
+revoke all on function private.w200_arrows_guard() from public, anon, authenticated;
+
+drop trigger if exists w200_arrows_guard on public.characters;
+create trigger w200_arrows_guard before insert or update of world on public.characters
+  for each row execute function private.w200_arrows_guard();
+
+-- an admin sets a character's count of one arrow kind (0..500): the testing tool until Roy decides the arrows' sources
+create or replace function public.w200_arrows_grant(p_char uuid, p_base text, p_count int) returns int
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare n int;
+begin
+  perform private.require_admin();
+  if p_base is null or p_base !~ '^sa_wpn_[0-9]{4}$' or p_count is null then raise exception 'BAD_ARGS'; end if;
+  n := greatest(0, least(500, p_count));
+  perform set_config('w200.grant', 'on', true);
+  update public.characters c
+     set world = jsonb_set(c.world, '{hero,w200arrows}', coalesce(c.world #> '{hero,w200arrows}', '{}'::jsonb) || jsonb_build_object(p_base, n))
+   where c.id = p_char and jsonb_typeof(c.world -> 'hero') = 'object';
+  if not found then perform set_config('w200.grant', '', true); raise exception 'NOT_FOUND'; end if;
+  perform set_config('w200.grant', '', true);
+  return n;
+end $$;
+revoke all on function public.w200_arrows_grant(uuid, text, int) from public, anon, authenticated;
+grant execute on function public.w200_arrows_grant(uuid, text, int) to authenticated;

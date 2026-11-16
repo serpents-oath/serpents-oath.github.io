@@ -10,6 +10,7 @@
 //   node tests/skillsv4_b01.mjs [cast|lock|draws|sheet ...]   Env: PORT (default 9841), PW_CORE, CHROMIUM, SHEET
 import { writeFile } from 'node:fs/promises';
 import { ok, tally, serve, browserUp, openGame, quiet, freshServer, ROOT } from './jobs_testkit.mjs';
+import { HOLD_FOE } from './skillsv4_bench.mjs';
 
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9841);
@@ -19,11 +20,12 @@ const B01 = ['SKL-002', 'SKL-004', 'SKL-005', 'SKL-007', 'SKL-008', 'SKL-011', '
 const gwait = (page, secs, stop = false) => page.evaluate(([secs, stop]) => new Promise((res) => { const g = __g, t0 = g.time, T = setTimeout(() => res(false), 240000); const f = () => { if (g.time >= t0 + secs) { if (stop) g.paused = true; clearTimeout(T); res(true); } else requestAnimationFrame(f); }; requestAnimationFrame(f); }), [secs, stop]);
 const BENCH = `window.__B = (() => {
   const g = __g;
+  ${HOLD_FOE}
   const clear = () => { for (const e of g.enemies) { try { e.dispose(); } catch { e.dead = true; e.rig?.root?.removeFromParent(); } } g.enemies.length = 0; }; // (dispose: its HP plate goes too)
-  // (look: held by a long stun, not the frozen stagger the numbers use, whose pose does not draw: for the pictures)
+  // (look: held by a long stun out of its spawn state, not the frozen stagger the numbers use, whose pose does not draw: for the pictures)
   const foe = (type = 'skeleton', dist = 4, side = 0) => { const p = g.player, a = p.facing + side;
     const e = g.spawnEnemy(type, p.pos.x + Math.sin(a) * dist, p.pos.z + Math.cos(a) * dist, { level: g.hero.level }); e.maxHp = e.hp = 1e9; e.keepOut = () => {}; e.petT = 0;
-    if (window.__look) e.stunT = 1e9; else { e.state = 'stagger'; e.t = 1e9; }
+    holdFoe(e, !!window.__look); // (look: out of its spawn state first: tests/skillsv4_bench.mjs)
     e.facing = a + Math.PI; if (e.rig?.root) e.rig.root.rotation.y = e.facing;
     const log = []; const od = e.damage.bind(e); e.damage = (amt, from, op = {}) => { log.push(op.crit ? amt / 1.75 : amt); return od(amt, from, op); }; e.__log = log;
     return e; };
@@ -80,7 +82,7 @@ try {
     window.__pr = { e, extra, want, unit, pos0, mp0, t0 };
     return { cast: cast !== false, cd, posed, lock: g.jobs.skillLock(id), want: Math.round(want), mana: Math.round(s.mana), cdRule: s.cd, mpSpent: Math.round(mp0 - H.mp), k: c.k };
   }, [id, o]);
-  const after = (fn) => page.evaluate(fn);
+  const after = (fn, a) => page.evaluate(fn, a);
   const read = () => after(() => {
     const g = __g, H = g.hero, p = g.player, P = window.__pr, e = P.e, sum = (l) => l.reduce((x, y) => x + y, 0);
     const got = e ? sum(e.__log) : 0;

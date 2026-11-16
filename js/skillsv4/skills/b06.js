@@ -293,23 +293,24 @@ export default {
     e: { tgt: 'self', anim: 'aegis', dur: .55, el: 'shadow', tags: ['buff', 'evasion'], buff: { dur: 8, group: 'wraith' }, cost: 44, cd: 30,
       desc: L('שלוש גולגולות רפאים מקיפות את הראש: במשך 8 שניות כל אחת בולעת מכה אחת שהייתה פוגעת. שלוש התחמקויות בטוחות.', 'Three wraith skulls circle your head: for 8 s each one swallows a blow that would have landed. Three sure dodges.', 'Tres calaveras espectrales rodean tu cabeza: durante 8 s cada una se traga un golpe que te habría alcanzado. Tres esquivas seguras.') },
     run(c) {
+      const WS = c.remote ? { until: -1, n: 0, on: null } : WRAITH_S; // (c.remote: another player's cast replayed here, net.js: its own copy)
       const p = c.p, g = c.g; pose(c);
       play('sv4_107_rise', .9);
       wraithOn(g);
       runStd(c, { buffAt: .3, buff(c) {
-        WRAITH_S.until = (g.time || 0) + 8; WRAITH_S.n = 3;
+        WS.until = (g.time || 0) + 8; WS.n = 3;
         c.kit.shock(p.pos, { color: '#2fd890', r0: 2.2, r1: .4, life: .35 });
         // the three skulls (not the cast's: they live with the blessing; each goes when its dodge is spent)
         for (let i = 0; i < 3; i++) {
           const s = vox('b6wraith', WRAITH, WRAITH_PAL, { px: .11, depth: 1, outline: false }), a0 = i * TAU / 3;
           c.kit.raw.add(s, 8, (e, k, dt, cam) => {
-            if (p.dead || WRAITH_S.until <= (g.time || 0) || i >= WRAITH_S.n) { setOpacity(s, 0); return e.t < .15; }
+            if (p.dead || WS.until <= (g.time || 0) || i >= WS.n) { setOpacity(s, 0); return e.t < .15; }
             const a = a0 + e.t * 2.2, rise = Math.min(1, e.t / .35);
             s.position.set(p.pos.x + Math.sin(a) * 1.05, p.pos.y + 1.2 + rise * 1.1 + Math.sin(e.t * 5 + i) * .08, p.pos.z + Math.cos(a) * 1.05); bill(s, cam);
             setOpacity(s, (k > .94 ? (1 - k) / .06 : 1) * (.65 + .35 * rise));
           });
         }
-        WRAITH_S.on = () => { if (!p.dead) { c.kit.raw.afterimage(p.rig, { color: '#2fd890', op: .5, life: .3 }); } };
+        WS.on = () => { if (!p.dead) { c.kit.raw.afterimage(p.rig, { color: '#2fd890', op: .5, life: .3 }); } };
       } });
     },
     sfx: {
@@ -324,21 +325,22 @@ export default {
     e: { tgt: 'self', anim: 'cast', dur: .6, el: 'shadow', tags: ['buff', 'crit'], buff: { dur: 12, group: 'oath' }, cost: 48, cd: 32,
       desc: L('שבועה בשמש השחורה השוקעת: במשך 12 שניות כל מכה רביעית של מיומנויות היא פגיעה קריטית בטוחה, סיום הקומבו.', 'An oath by the setting black sun: for 12 s every fourth skill blow is a sure critical hit, the finisher of the combo.', 'Un juramento por el sol negro poniente: durante 12 s cada cuarto golpe de habilidad es un crítico seguro, el remate del combo.') },
     run(c) {
+      const OS = c.remote ? { until: -1, n: 0, on: null } : OATH; // (c.remote: another player's cast replayed here, net.js: its own copy)
       const p = c.p, g = c.g; pose(c);
       play('sv4_110_swear', .9);
       oathOn(g);
       let flare = 0, step = 0;
       runStd(c, { buffAt: .35, buff(c) {
-        OATH.until = (g.time || 0) + 12; OATH.n = 0;
+        OS.until = (g.time || 0) + 12; OS.n = 0;
         c.kit.shock(p.pos, { color: '#5affb0', r0: .3, r1: 2.4, life: .4 });
         const sun = vox('b6sun', SUN, SUN_PAL, { px: .1, depth: 1, outline: false });
         c.kit.raw.add(sun, 12, (e, k, dt, cam) => {
-          if (p.dead || OATH.until <= (g.time || 0)) return false;
+          if (p.dead || OS.until <= (g.time || 0)) return false;
           const f = p.facing, set = e.t < .5 ? 1 - ease(e.t / .5) : 0; flare = Math.max(0, flare - dt * 3);
           sun.position.set(p.pos.x - Math.sin(f) * .7, p.pos.y + 2.7 + set * 1.4, p.pos.z - Math.cos(f) * .55); bill(sun, cam);
           const s = 1 + step * .08 + flare * .7; sun.scale.set(s, s, s); setOpacity(sun, Math.min(1, e.t / .3) * (k > .95 ? (1 - k) / .05 : 1));
         });
-        OATH.on = (n, e) => { step = n % 4; if (n === 4) { flare = 1; step = 0; c.kit.raw.flash(topOf(e, .6), { color: '#5affb0', r: 1.4, life: .2 }); g.floatAt?.(e.pos, L('שבועה!', 'Oath!', '¡Juramento!'), 'crit', 3); play('sv4_110_flare', .8); } };
+        OS.on = (n, e) => { step = n % 4; if (n === 4) { flare = 1; step = 0; c.kit.raw.flash(topOf(e, .6), { color: '#5affb0', r: 1.4, life: .2 }); g.floatAt?.(e.pos, L('שבועה!', 'Oath!', '¡Juramento!'), 'crit', 3); play('sv4_110_flare', .8); } };
       } });
     },
     sfx: {
@@ -455,7 +457,7 @@ export default {
   // ---- Night Sovereign (STRIKE): a colossal black cut, full of stars, falls on one foe from above (a heavy blow)
   'SKL-112': {
     e: { tgt: 'melee', range: 3.4, arc: 1.2, cap: 1, los: true, anim: 'smash', dur: .6, el: 'shadow', tags: ['physical', 'single'],
-      hits: [{ at: .3, beu: 4.0, heavy: true }], cost: 30,
+      hits: [{ at: .3, beu: 4.0, heavy: true }], cost: 36,
       desc: L('חיתוך שחור ענק, מלא כוכבים, נופל מלמעלה על אויב אחד. מכה כבדה.', 'A colossal black cut, full of stars, falls on one foe from above. A heavy blow.', 'Un corte negro colosal, lleno de estrellas, cae desde arriba sobre un enemigo. Un golpe pesado.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
@@ -614,11 +616,12 @@ export default {
     e: { tgt: 'self', anim: 'summon', dur: .65, el: 'shadow', tags: ['buff', 'summon'], buff: { dur: 10, group: 'mantle' }, cost: 56, cd: 40,
       desc: L('גלימת הכוכבים של ניקס יורדת ושני צללים של הדמות יוצאים לצדדים: במשך 10 שניות כל מכה של מיומנות שפוגעת חוזרת על ידי אחד מהם (30%, לסירוגין).', "Nyx's starry mantle falls on you and two shadows of you step out at your sides: for 10 s each skill blow that lands is echoed by one of them (30%, in turn).", 'El manto estrellado de Nix cae sobre ti y dos sombras tuyas salen a tus lados: durante 10 s cada golpe de habilidad que acierta lo repite una de ellas (30 %, por turnos).') },
     run(c) {
+      const MS = c.remote ? { until: -1, n: 0, on: null } : MANTLE; // (c.remote: another player's cast replayed here, net.js: its own copy)
       const p = c.p, g = c.g; pose(c);
       play('sv4_114_mantle', .9);
       mantleOn(g);
       runStd(c, { buffAt: .35, buff(c) {
-        MANTLE.until = (g.time || 0) + 10; MANTLE.n = 0;
+        MS.until = (g.time || 0) + 10; MS.n = 0;
         c.kit.shock(p.pos, { color: '#b08aff', r0: 2.4, r1: .3, life: .35 });
         c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, { color: '#fff6d8', r: 1.6, life: .25 });
         // the two shadows (not the cast's: they live with the blessing), a step to her left and right, a little behind
@@ -627,13 +630,13 @@ export default {
           const a = c.kit.raw.afterimage(p.rig, { color: '#1a0a3a', op: .8, life: 10 }); if (!a?.obj) continue; sh.push(a.obj);
           const side = i ? 1 : -1, o = a.obj;
           c.kit.raw.add(null, 10, (e, k) => {
-            if (p.dead || MANTLE.until <= (g.time || 0)) { a.kill(); return false; }
+            if (p.dead || MS.until <= (g.time || 0)) { a.kill(); return false; }
             const f = p.facing, s = Math.min(1, e.t / .25);
             o.position.set(p.pos.x + Math.sin(f + PI / 2) * side * 1.1 * s - Math.sin(f) * .5, p.pos.y, p.pos.z + Math.cos(f + PI / 2) * side * 1.1 * s - Math.cos(f) * .5);
             o.rotation.set(0, f, 0); void k;
           });
         }
-        MANTLE.on = (i, e) => { const o = sh[i]; if (!o) return; c.kit.raw.flash({ x: (o.position.x + e.pos.x) / 2, y: e.pos.y + 1.1, z: (o.position.z + e.pos.z) / 2 }, { color: '#b08aff', r: .7, life: .12 }); };
+        MS.on = (i, e) => { const o = sh[i]; if (!o) return; c.kit.raw.flash({ x: (o.position.x + e.pos.x) / 2, y: e.pos.y + 1.1, z: (o.position.z + e.pos.z) / 2 }, { color: '#b08aff', r: .7, life: .12 }); };
       } });
     },
     sfx: {

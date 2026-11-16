@@ -90,7 +90,8 @@ const round = (v, k = 100) => Math.round(v * k) / k;
 function actOf(e) {
   if (!Array.isArray(e) || e.length > 8 || !Number.isInteger(e[0]) || ACTS[e[1]] == null) return null;
   const out = [e[0], e[1]];
-  for (const v of e.slice(2)) out.push(typeof v === 'number' && Number.isFinite(v) ? Math.max(-99, Math.min(99, v)) : typeof v === 'string' ? v.slice(0, 32) : 0);
+  if (e[1] === 'k' && Number.isInteger(e[2]) && e[2] >= 0 && e[2] <= 999) out.push(e[2]); // (a v4 skill: its cell number, skillsv4/net.js)
+  for (const v of e.slice(out.length)) out.push(typeof v === 'number' && Number.isFinite(v) ? Math.max(-99, Math.min(99, v)) : typeof v === 'string' ? v.slice(0, 32) : 0);
   return out;
 }
 
@@ -391,7 +392,8 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     const dx = tgt?.pos ? round(Math.max(-99, Math.min(99, tgt.pos.x - p.pos.x)), 10) : 0, dz = tgt?.pos ? round(Math.max(-99, Math.min(99, tgt.pos.z - p.pos.z)), 10) : 0;
     const posed = p.skillT >= 0 && p.skillId === (v2 || id) && p.skillAnim;
     if (posed) kSerial = p.skillSerial;
-    queueAct('k', id.slice(0, 32), dx, dz, posed ? String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24) : 0, round(p.skillDur || .5), ...(typeof v2 === 'string' && v2 && v2 !== id ? [v2.slice(0, 32)] : []));
+    const v4 = /^SKL-\d{3}$/.test(id) ? +id.slice(4) : null; // (a v4 skill goes as its cell number n: skillsv4/net.js)
+    queueAct('k', v4 ?? id.slice(0, 32), dx, dz, posed ? String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24) : 0, round(p.skillDur || .5), ...(typeof v2 === 'string' && v2 && v2 !== id ? [v2.slice(0, 32)] : []));
   }
   function watchActs() {
     const p = g?.player; if (!p || p.dead) { was = {}; return; }

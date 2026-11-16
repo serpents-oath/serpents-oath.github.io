@@ -129,6 +129,7 @@ import { installFx2d } from './fx2d.js'; // FX2D: the hand-drawn 2D effect layer
 import { hitStopFor, CAM as FEEL_CAM, juiceK } from './combatfeel.js'; import { HitLedger, Grid, collisionOf, windowOf, contactIn, contactPoint, hitEventId, visualStopFor, MASTERY_ARC, REACH } from './combatcore.js'; import { familyOf } from './impact.js'; // feel62 (Roy 09.11): the numbers of how a basic blow feels, one place
 import { skillsV2On } from './skillsv2/flags.js'; // SKILLS V2: the switch (off by default; Documentation/skills-v2/MIGRATION.md)
 import { skillsV4On } from './skillsv4/flags.js'; // SKILLS V4 (Roy 15.11): the switch (off by default; docs/skills-rework.md, Skills v4)
+import { weapons200On } from './weapons200/flags.js'; // WEAPONS 200 (Roy 16.11): the switch (off by default; js/weapons200/online.js)
 import { hitR, hitH } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const canvas = document.getElementById('view');
@@ -1208,6 +1209,7 @@ if (isOnline()) installLessons(g, { ui }); // BETA ONLINE JOBS, the skill econom
 if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12): shared statuses, reactions, Break, caps (js/online/synergy.js; after every job module it hooks); never in the campaign
 if (isOnline()) installStaff(g, { ui, client: online }); // BETA ONLINE, STAFF (Roy 31.10): GM / admin roles, the codes online, every job's clothes, the Seraph set (js/online/staff.js; after the jobs' Hero hooks)
 if (isOnline() && skillsV4On()) import('./skillsv4/online.js').then((m) => m.installSkillsV4(g, { ui })).catch((e) => console.warn('skillsv4', e)); // SKILLS V4 batch 0 (Roy 15.11): the new skill system, online only and only with ?skillsv4=1 (js/skillsv4/online.js)
+if (isOnline() && weapons200On()) import('./weapons200/online.js').then((m) => m.installWeapons200(g, { ui })).catch((e) => console.warn('weapons200', e)); // WEAPONS 200 phase 1 (Roy 16.11): the 200-item catalog's foundation, online only and only with ?weapons200=1 (js/weapons200/online.js)
 
 // ---------------- HUD sync ----------------
 let hudKey = '', skKey = '', skAt = 0;

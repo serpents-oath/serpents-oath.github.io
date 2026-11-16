@@ -707,6 +707,7 @@ export const familyOf = (id) => { const P = parseId(id); if (P) return P.def.fam
 // arrows, dagger -> charm, wand -> focus) takes only those; an off-hand category other than the shield goes only beside one
 // that lists it. offId (the piece asked about, or none: may the slot be used at all). The campaign has neither: unchanged.
 export function shieldAllowed(weaponId, level, offId = null) {
+  const h = HANDS?.shield?.(weaponId, level, offId); if (h != null) return h; // (WEAPONS 200: its items' own hand rules; setHands)
   const c = catOf(weaponId), oc = offId ? catOf(offId) : null;
   if (oc && OFF_WEAPON_CATS.has(oc)) return offWeaponRule(weaponId, offId, level).ok; // combat93: a WEAPON in the off hand (spec 9: level 70)
   if (CATS[c]?.offs || (oc && oc !== 'shield' && CATS[oc]?.hands === 'off')) return !!CATS[c]?.offs && (!oc || CATS[c].offs.includes(oc));
@@ -719,6 +720,7 @@ export function shieldAllowed(weaponId, level, offId = null) {
 // the stance of the hands: 'one' (one-hander, maybe a shield), 'two' (both hands on a two-hander), 'mastery' (a two-hander in one
 // hand with a shield, level 100+), 'pair' (a matched pair)
 export function stanceOf(weaponId, shieldId, level) {
+  const h = HANDS?.stance?.(weaponId, shieldId, level); if (h) return h; // (WEAPONS 200: setHands)
   const c = catOf(weaponId), C = CATS[c];
   if (shieldId && isOffWeapon(shieldId) && offWeaponRule(weaponId, shieldId, level).ok) return 'dual'; // combat93: two real weapons
   if (!C || C.hands === 1 || C.offs?.length) return 'one'; // (online jobs: a bow with its arrows, a wand with its focus: the off hand counts) // (BETA ONLINE JOBS phase 7: offs.length, so the staff's empty list is two hands, like every two-hander: setCounts)
@@ -735,9 +737,15 @@ export const OFF_WEAPON_CATS = new Set(['sword1', 'axe1', 'dagger']);
 export const GRIP_JOB = { sword1: 'warrior', axe1: 'warrior', dagger: 'rogue' };
 let GRIP_JOB_NOW = () => null;
 export function setGripJob(fn) { GRIP_JOB_NOW = typeof fn === 'function' ? fn : () => null; }
-export const isOffWeapon = (id) => !!id && OFF_WEAPON_CATS.has(catOf(id));
+// WEAPONS 200 (Roy 16.11; js/weapons200/hands.js, only with ?weapons200=1): the 200-item catalog's own hand rules, asked first by
+// isOffWeapon / offWeaponRule / shieldAllowed / stanceOf / gripModeOf / heroEquip for a hold with one of its items in it; each
+// returns undefined for any other hold, so today's rules below decide. null (the switch off): nothing is asked
+let HANDS = null;
+export function setHands(h) { HANDS = h || null; }
+export const isOffWeapon = (id) => !!id && (OFF_WEAPON_CATS.has(catOf(id)) || !!HANDS?.isOff?.(id));
 // { ok, why } (why: an EQUIP_TEXT key)
 export function offWeaponRule(mainId, offId, level) {
+  const h = HANDS?.offRule?.(mainId, offId, level); if (h) return h; // (WEAPONS 200: setHands)
   const mc = catOf(mainId), oc = catOf(offId);
   if (!OFF_WEAPON_CATS.has(oc)) return { ok: false, why: 'offKind' };
   if (!OFF_WEAPON[mc]?.includes(oc)) return { ok: false, why: oc === 'dagger' ? 'offDaggerMain' : 'offSwordMain' };
@@ -747,6 +755,7 @@ export function offWeaponRule(mainId, offId, level) {
 }
 // the spec's gripMode, kept apart from the items (4.2)
 export function gripModeOf(mainId, offId, level) {
+  const h = HANDS?.grip?.(mainId, offId, level); if (h) return h; // (WEAPONS 200: setHands)
   const c = catOf(mainId), C = CATS[c], st = C?.style;
   if (offId && isOffWeapon(offId) && offWeaponRule(mainId, offId, level).ok) return catOf(offId) === 'dagger' ? 'DUAL_DAGGER' : 'DUAL_ONE_HANDED';
   if (st === 'bow' || st === 'greatbow') return 'BOW_TWO_HAND_OPERATION';
@@ -889,7 +898,7 @@ export function heroEquip(hero) {
   const cat = catOf(hero.weapon), fam = familyOf(hero.weapon), F = FAMILIES[fam]?.passive;
   const famStatic = { crit: F?.kind === 'trueedge' ? F.crit : F?.kind === 'keen' ? F.crit : 0 };
   const grip = gripModeOf(hero.weapon, G.shield, lvl), offW = stance === 'dual' ? G.shield : null; // combat93: the spec's gripMode, and the second weapon
-  return { bonus: b, pkg, passives, stance, grip, offW, gripMul: stance === 'mastery' ? MASTERY_DMG : 1, cat, family: fam, famStatic, counts };
+  return { bonus: b, pkg, passives, stance, grip, offW, gripMul: HANDS?.gripMul?.(hero, stance) ?? (stance === 'mastery' ? MASTERY_DMG : 1), cat, family: fam, famStatic, counts }; // (WEAPONS 200: setHands)
 }
 // the weapon as it is held: style by the stance, damage by the grip (step 4), attack rate with every attack-speed contribution
 // skill: the sword-equal blow in the stance she holds it (rpg.js skillBase)

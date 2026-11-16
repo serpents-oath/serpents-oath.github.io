@@ -7,8 +7,15 @@
 //   evadeOn(g, p, time) / EVADE                  an evasion chance p for time s (g.jobs.evade asked first)
 //   weakenOn(g)                                  her side of core.cc 'weaken': a blow from a weakened foe is softened
 //   CRESCENT, NEEDLE, P_SHADOW, N_STEEL          the masks and default palettes slash / thrust use
+// From batch 1 (b01.js re-exports them): sparks (the game's pooled particles), stick (a piece kept on a moving point), lasting
+// (a piece that outlives a cut cast and holds the cast open), upright (a flat ring stood up), hurtMods (timed changes to the
+// blows that reach her), inFront (a point in front of her).
+// From batch 3 (b03.js re-exports them): pv (a pooled voxel model, o.z / o.flat / o.ink), fade, fl (a flash under the HP
+// plates), tr (a trail with its own order), fly (a look-only arc flight that sticks), overFoe (a status look over a foe),
+// foeAhead, B03_STATE + installB03State (Hawk Focus's bow reach and Eagle Oath's marked bonus; b03 calls it install).
 // Performance (Roy 14.11): every piece is owned by the cast (c.kit), nothing allocates in the per-frame updates. No ink outlines
 // on pooled voxels (each mask carries its own dark rim).
+import * as THREE from '../three.module.min.js';
 import { voxel, setOpacity } from '../skillkit.js';
 import { audio } from '../audio.js';
 import { t } from '../i18n.js';
@@ -18,6 +25,8 @@ const PI = Math.PI;
 const ease = (k) => 1 - (1 - k) * (1 - k);
 const play = (n, vol = 1) => { try { audio?.sfxPlay(n, { vol }); } catch { /* audio not ready */ } };
 const alive = (e) => !!e && !e.dead && e.state !== 'spawn' && !e.hidden;
+const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const now = (g) => g.time || 0;
 
 // a slash crescent: a "smile", the outer (lower) rim bright, the inner rim dark; tips at the top corners
 export const CRESCENT = [
@@ -68,6 +77,7 @@ export function thrust(c, P, yaw, o = {}) {
 export const EVADE = { until: -1, p: 0, g: null };
 const EV_TEXT = L('התחמקות', 'Evade', 'Esquiva');
 export function evadeOn(g, p, time) {
+  if (g.sv4Remote) return; // (another player's cast replayed here: net.js)
   EVADE.g = g; EVADE.p = p; EVADE.until = (g.time || 0) + time;
   const J = g.jobs; if (!J || J._b05Ev === J.evade) return;
   const ev0 = J.evade;
@@ -84,6 +94,7 @@ export function evadeOn(g, p, time) {
 // Soul Nick's 'weaken' (core.cc stores e._skWeak; nothing in v4 read it): her side, a blow from a weakened foe (the nearest
 // living foe within 3.5 m of where the blow came from) is softened by its share before anything else (wrapped once per Player)
 export function weakenOn(g) {
+  if (g.sv4Remote) return; // (another player's cast replayed here: net.js)
   const p = g.player; if (!p || p._b05Weak === p.damage) return;
   const d0 = p.damage;
   p.damage = function (amount, from, o = {}) {
@@ -95,4 +106,142 @@ export function weakenOn(g) {
     return d0.call(this, amount, from, o);
   };
   p._b05Weak = p.damage;
+}
+
+// ================================================================================================ from batch 1 (b01.js)
+const TMP = new THREE.Vector3();
+// chips and sparks through the game's pooled particles (one draw for all of them), not kit pieces of their own
+export const sparks = (g, P, n, o) => g.fx?.spawn?.(TMP.set(P.x, P.y, P.z), n, o);
+
+// ------------------------------------------------------------------------------------------------ local helpers
+// keep a kit piece on a moving point (her feet, by default): its own update runs after
+export function stick(ent, p, dy = null) {
+  if (!ent?.obj) return ent;
+  const u = ent.upd, o = ent.obj, y0 = o.position.y - p.pos.y;
+  ent.upd = (e, k, dt, cam) => { o.position.x = p.pos.x; o.position.z = p.pos.z; o.position.y = p.pos.y + (dy ?? y0); return u ? u(e, k, dt, cam) : undefined; };
+  return ent;
+}
+// a piece that lives on when a skill cuts into the cast (skillcore.js Cast.interrupt keeps `launched` pieces), and the cast
+// open for its life (the cast cleans up what it owns when it ends)
+export function lasting(c, ent, life) { if (ent) ent.launched = true; c.finish(c.t + life + .1); return ent; }
+// a flat kit ring (shock) stood up, facing f, its centre at height y
+export function upright(ent, f) { if (ent?.obj) ent.obj.rotation.set(0, f, 0); return ent; }
+// the blows that reach her (Player.damage: after her guard, before the allies' shield and the debt, g.items.hurt) go through
+// every live change: { until, fn(amount, from) -> amount, ent } (the change ends with its time or its kit piece)
+export function hurtMods(g) {
+  if (g.sv4Hurt) return g.sv4Hurt;
+  const M = { list: [] };
+  let wrapped = null;
+  const hook = () => {
+    const it = g.items; if (!it || wrapped === it) return; wrapped = it;
+    const hurt0 = it.hurt.bind(it);
+    it.hurt = (amount, from) => {
+      if (M.list.length && amount > 0) {
+        const t = g.time || 0;
+        for (let i = M.list.length - 1; i >= 0; i--) { const m = M.list[i]; if (m.until < t || m.ent?.dead) { M.list.splice(i, 1); continue; } amount = m.fn(amount, from); }
+      }
+      return hurt0(amount, from);
+    };
+  };
+  hook();
+  g.updaters?.push({ fn: hook }); // (g.items may be replaced: a check a frame, no allocation)
+  g.sv4Hurt = M;
+  return M;
+}
+// is `from` (a point) in front of her, within half-angle `arc`?
+export function inFront(p, from, arc) {
+  if (!from || !Number.isFinite(from.x)) return false;
+  const a = Math.atan2(from.x - p.pos.x, from.z - p.pos.z); let d = Math.abs(a - p.facing) % (PI * 2); if (d > PI) d = PI * 2 - d;
+  return d < arc;
+}
+
+// ================================================================================================ from batch 3 (b03.js)
+// ------------------------------------------------------------------------------------------------ the pool (local helper)
+// pv(key, rows, pal, o): a voxel model from the pool. o.z: the model's +x (its nose) turned to +z, so lookAt aims it; o.flat:
+// laid flat (seen from above); o.ink: an outline hull (two draws). Built once per free slot; the kit's drop() takes it out of
+// the scene (its materials are not marked own, so they live on) and the next pv() hands the same object out again.
+// CANDIDATE FOR THE KIT (skillkit.js): a pooled voxelAt.
+const POOL3 = new Map(); // (b03's pool, apart from b05's POOL above)
+export function pv(key, rows, pal, o = {}) {
+  key += '|' + (o.px ?? .06) + (o.ink ? 'i' : '');
+  let list = POOL3.get(key); if (!list) POOL3.set(key, (list = []));
+  let grp = null;
+  for (let i = 0; i < list.length; i++) if (!list[i].parent) { grp = list[i]; break; }
+  if (!grp) {
+    const m = voxel(rows, pal, { px: o.px ?? .06, depth: o.depth ?? 1, outline: o.ink ? o.ink : false, opacity: o.opacity ?? 1, order: o.order ?? 8 });
+    for (const mt of m.userData.mats) { mt.userData.own = false; mt.depthWrite = false; }
+    grp = new THREE.Group(); grp.add(m); grp.userData.mats = m.userData.mats; grp.userData.inner = m; grp.userData.op = o.opacity ?? 1;
+    if (o.z) m.rotation.y = -PI / 2;
+    if (o.flat) m.rotation.x = -PI / 2;
+    list.push(grp);
+  }
+  grp.position.set(0, 0, 0); grp.rotation.set(0, 0, 0); grp.scale.set(1, 1, 1); grp.visible = true;
+  setOpacity(grp, grp.userData.op);
+  return grp;
+}
+export const fade = (grp, k) => setOpacity(grp, grp.userData.op * k);
+// fl(c, pos, o): c.kit.flash drawn one step under the foes' HP plates (renderOrder 19, the plates' 20): a flash at a foe's
+// chest otherwise lands between two plates in the depth sort and splits their batched run (measured: two extra draws a foe).
+// CANDIDATE FOR THE KIT: the flash's own order.
+export const fl = (c, pos, o) => { const e = c.kit.flash(pos, o); if (e?.obj) e.obj.renderOrder = 19; return e; };
+// tr(c, getPos, o): c.kit.trail with its group given an order of its own (three's group order: its dots sort as one block),
+// since the kit's dots draw at order 0 among the world's own transparent pieces and split their batched runs (measured: a trail
+// cost 2-4 draws over open ground, 1 this way). CANDIDATE FOR THE KIT: the trail group's order.
+export const tr = (c, getPos, o) => { const e = c.kit.trail(getPos, o); if (e?.obj) e.obj.renderOrder = 7; return e; };
+
+// a look-only arrow (or any pooled model) from a to b in T s on an arc of height h; it sticks where it lands for `stick` s
+// (fading), onLand(pos) once. The damage is never its business (the runner's or the cast's own blow).
+export function fly(c, obj, a, b, T, o = {}) {
+  const h = o.h ?? 0, stick = o.stick ?? 0, kit = o.raw ? c.kit.raw : c.kit; let landed = false;
+  obj.position.set(a.x, a.y, a.z);
+  const ent = kit.add(obj, T + stick + .01, (e) => {
+    const q = Math.min(1, e.t / T);
+    if (q < 1) {
+      const q2 = q + .02, y = a.y + (b.y - a.y) * q + Math.sin(q * PI) * h, y2 = a.y + (b.y - a.y) * q2 + Math.sin(q2 * PI) * h;
+      obj.position.set(a.x + (b.x - a.x) * q, y, a.z + (b.z - a.z) * q);
+      obj.lookAt(a.x + (b.x - a.x) * q2, y2, a.z + (b.z - a.z) * q2);
+      if (o.spin) obj.rotateZ(e.t * o.spin);
+      o.step?.(obj.position, q);
+    } else {
+      if (!landed) { landed = true; obj.position.set(b.x, b.y, b.z); o.onLand?.(obj.position); if (!stick) return false; }
+      fade(obj, Math.max(0, 1 - (e.t - T) / stick));
+    }
+  });
+  if (o.launched) ent.launched = true;
+  return ent;
+}
+// a status's look over a foe for as long as it lasts (the kit itself, not the cast: a status outlives the cast, as a burn does)
+export function overFoe(c, e, obj, dur, o = {}) {
+  const until = now(c.g) + dur, H = (e.T?.height || 1.8) + (o.y ?? .7);
+  return c.kit.raw.add(obj, dur, (en, k, dt, cam) => {
+    if (!alive(e) || now(c.g) > until || (o.still && !o.still())) return false;
+    obj.position.set(e.pos.x, e.pos.y + H + Math.sin(en.t * 3) * .07, e.pos.z);
+    if (cam && o.face !== false) obj.quaternion.copy(cam.quaternion);
+    fade(obj, Math.min(1, en.t / .15) * (k > .85 ? (1 - k) / .15 : 1));
+  });
+}
+// the foe she means: the target if alive and in range and sight, else the nearest in a cone ahead; prefer(f) picks first
+export function foeAhead(c, R, prefer) {
+  const p = c.p, o = c.origin;
+  if (prefer) { const fs = c.core.targets({ kind: 'circle', x: o.x, z: o.z, r: R, cap: 12 }).filter(prefer); if (fs.length) return fs[0]; }
+  if (alive(c.tgt) && flat(o, c.tgt.pos) <= R + 1) return c.tgt;
+  return c.core.targets({ kind: 'cone', x: p.pos.x, z: p.pos.z, f: p.facing, r: R, arc: 1.6, cap: 1 })[0] || null;
+}
+
+// ------------------------------------------------------------------------------------------------ two buffs the core has no field for
+// (local helpers; CANDIDATES FOR THE CORE): Hawk Focus's bow reach and Eagle Oath's damage on marked foes. Time-based state
+// read by one updater (installed on the first cast), so a cut or cancelled cast can never leave a weapon stretched.
+export const B03_STATE = { reachUntil: 0, reachAdd: 0, W: null, base: 0, oathUntil: 0, oathAdd: 0, inst: null };
+const ST = B03_STATE;
+export function installB03State(g) {
+  if (g.sv4Remote) return; // (another player's cast replayed here: net.js)
+  if (ST.inst === g) return; ST.inst = g;
+  g.updaters?.push({ fn: () => {
+    const H = g.hero, W = H?.W, on = now(g) < ST.reachUntil && W?.ranged;
+    if (ST.W && (!on || ST.W !== W)) { ST.W.reach = ST.base; ST.W = null; }
+    if (on && !ST.W) { ST.W = W; ST.base = W.reach; W.reach = W.reach + ST.reachAdd; }
+  } });
+  // Eagle Oath: her blows (skills: g.hitEnemy; her arrows: g.basicHit) on a marked foe weigh oathAdd more while it holds
+  const wrap = (k) => { const f0 = g[k]; if (typeof f0 !== 'function') return; g[k] = (e, mul, ...r) => f0(e, now(g) < ST.oathUntil && e && e.marked > now(g) ? mul * (1 + ST.oathAdd) : mul, ...r); };
+  wrap('hitEnemy'); wrap('basicHit');
 }
