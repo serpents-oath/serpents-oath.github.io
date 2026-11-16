@@ -83,7 +83,7 @@ try {
   }
 
   // ------------------------------------------------------------------------------------------------ shop
-  if (want('shop') || want('cast') || want('cut') || want('draws')) {
+  if (want('shop') || want('cast') || want('cut') || want('draws') || want('crowd')) {
     const st = await page.evaluate(async (ids) => {
       const g = __g, H = g.hero, P = g.jobPlaces.people, shop = P.list.find((p) => p.key === 'iphigenia')?.shop, { priceV4 } = await import('/js/skillsv4/kit.js'), { BY_ID } = await import('/js/skillsv4/index.js');
       const sk = shop ? g.shops.stock(shop).filter((o) => o.kind === 'skill' && ids.includes(o.id)) : [];
@@ -162,6 +162,21 @@ try {
     const after = await page.evaluate(async () => { const g = __g; for (let i = 0; i < 60 && (g.skillCore.casts || []).some((c) => !c.done); i++) await new Promise((r) => setTimeout(r, 250)); g.skillCore.reset?.(); let n = 0; g.scene.traverse((o) => { if (o.userData?.skillKit && o.parent) n++; }); return { n }; });
     ok('cast: nothing of the casts left in the scene after the core\'s reset', after.n === 0, after);
     console.log('      cast', JSON.stringify(res));
+  }
+
+  // ------------------------------------------------------------------------------------------------ crowd
+  // the role rule (curve.js AOE_K, skillcore.js strike): a v4 cast deals its damage in full on the first foe it strikes and
+  // crowdK of it on every other one (Thousand Suns on two foes: six waves each, the second foe's share = the archer's crowdK)
+  if (want('crowd')) {
+    const cr = await page.evaluate(async () => {
+      const g = __g, B = window.__B, { crowdK } = await import('/js/skillsv4/curve.js'); B.ready(); const fs = B.foes([[0, 8], [.25, 8.6]]);
+      const cast = g.castSkillId('SKL-073'); window.__cr = { fs, want: crowdK('archer', g.hero.level), entry: (await import('/js/weapons.js')).SKILLS['SKL-073'].cat.crowdK };
+      return cast;
+    });
+    await gwait(page, 2);
+    const r = await page.evaluate(() => { const P = window.__cr, n = P.fs.map((f) => f.__log.length), sum = P.fs.map((f) => f.__log.reduce((x, y) => x + y, 0));
+      return { n, ratio: +(Math.min(...sum) / Math.max(...sum)).toFixed(3), want: +P.want.toFixed(3), entry: P.entry }; });
+    ok(`crowd: SKL-073 on two foes, the second takes crowdK (${r.want}) of the first`, cr !== false && r.n.every((x) => x === 6) && r.entry === r.want && Math.abs(r.ratio - r.want) < .06, r);
   }
 
   // ------------------------------------------------------------------------------------------------ cut
