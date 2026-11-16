@@ -8,7 +8,7 @@
 //   extras   the whole-batch checks: Backcut from behind, the crit ranks, the evasion rate, the bleed stacks, a cut cast, cleanup
 //   shots    each skill paused mid-cast: the draw calls its pieces add (kit pieces shown vs hidden), and one labelled contact
 //            sheet (OUT, default the scratchpad) of all 24 (+ the two ultimates' second moment)
-//   PORT=<port> node tests/skillsv4_b05.mjs [cast|shots ...] [SKL-0NN ...]   (ids: cast / shoot only those; the whole-batch checks need all)   Env: PORT (default 9851), PW_CORE, CHROMIUM, OUT
+//   PORT=<port> node tests/skillsv4_b05.mjs [cast|shots ...] [SKL-0NN ...]   (ids: cast / shoot only those; the whole-batch checks need all)   Env: PORT (default 9851), PW_CORE, CHROMIUM, OUT, FX2D=0 (the game's 2D layer off: only this batch's pieces)
 import { ok, tally, serve, browserUp, openGame, quiet, freshServer, ROOT } from './jobs_testkit.mjs';
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,7 +21,7 @@ const IDS = ['SKL-080', 'SKL-081', 'SKL-082', 'SKL-083', 'SKL-084', 'SKL-085', '
 const RUN = pick.length ? IDS.filter((id) => pick.includes(id)) : IDS, ALL = RUN.length === IDS.length, has = (...ids) => ids.every((id) => RUN.includes(id));
 const BENCH = `window.__B = (() => {
   const g = __g;
-  const clear = () => { for (const e of g.enemies) { e.dead = true; e.rig?.root?.removeFromParent(); } g.enemies.length = 0; };
+  const clear = () => { for (const e of g.enemies) { try { e.dispose(); } catch { e.dead = true; e.rig?.root?.removeFromParent(); e.bar?.removeFromParent(); } } g.enemies.length = 0; };
   const foe = (type = 'skeleton', dist = 4, side = 0, away = false) => { const p = g.player, a = p.facing + side;
     const e = g.spawnEnemy(type, p.pos.x + Math.sin(a) * dist, p.pos.z + Math.cos(a) * dist, { level: g.hero.level, spawnFx: false }); e.maxHp = e.hp = 1e9; e.keepOut = () => {}; e.state = 'stagger'; e.t = 1e9; e.petT = 0;
     e.facing = away ? a : a + Math.PI; if (e.rig?.root) e.rig.root.rotation.y = e.facing;
@@ -40,7 +40,7 @@ const job = (tier, level) => ({ level, jobs: { rogue: { level, exp: 0, tier, pat
 
 const srv = await serve(ROOT, PORT), browser = await browserUp();
 try {
-  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 150, w: 960, h: 540, label: 'b05', q: '&skillsv4=1&god=1' });
+  const { page, ctx, errors } = await openGame(browser, PORT, { lvl: 150, w: 960, h: 540, label: 'b05', q: '&skillsv4=1&god=1' + (process.env.FX2D === '0' ? '&fx2d=0' : '') });
   await page.waitForFunction(() => !!__g.sv4, null, { timeout: 60000 });
   await quiet(page); await page.addScriptTag({ content: BENCH });
   // ---- the locks: a warrior, then a rogue of job 1, then the rogue of job 3 who casts
@@ -172,7 +172,7 @@ try {
   }
 
   if (want('shots')) {
-    const SHOT = { 'SKL-080': .23, 'SKL-081': .3, 'SKL-082': .25, 'SKL-083': .3, 'SKL-084': .24, 'SKL-085': .36, 'SKL-086': .3, 'SKL-087': .62, 'SKL-088': .2, 'SKL-089': .5, 'SKL-090': .42, 'SKL-091': .22,
+    const SHOT = { 'SKL-080': .23, 'SKL-081': .3, 'SKL-082': .25, 'SKL-083': .3, 'SKL-084': .24, 'SKL-085': .36, 'SKL-086': .3, 'SKL-087': .5, 'SKL-088': .2, 'SKL-089': .5, 'SKL-090': .42, 'SKL-091': .22,
       'SKL-092': .55, 'SKL-093': .36, 'SKL-094': .4, 'SKL-095': [1.0, 1.5], 'SKL-096': .5, 'SKL-097': .4, 'SKL-098': .32, 'SKL-099': .5, 'SKL-100': .36, 'SKL-101': .36, 'SKL-102': .42, 'SKL-103': [1.15, 1.88] };
     const RING = new Set(['SKL-099', 'SKL-103', 'SKL-083', 'SKL-085', 'SKL-090', 'SKL-098', 'SKL-100']);
     const TILES = path.join(path.dirname(OUT), 'tiles'); await mkdir(TILES, { recursive: true });
@@ -213,15 +213,15 @@ try {
     for (const id of IDS) for (let n = 0; n < [].concat(SHOT[id]).length; n++) { try { const b = await readFile(path.join(TILES, `${id}_${n}.jpg`)), d = JSON.parse(await readFile(path.join(TILES, `${id}_${n}.json`), 'utf8')); tiles.push({ id, t: d.t, b: b.toString('base64') }); } catch { /* not shot yet */ } }
     const names = await page.evaluate(async (ids) => { const { BY_ID } = await import('/js/skillsv4/index.js'); return Object.fromEntries(ids.map((id) => [id, BY_ID.get(id)?.en || id])); }, IDS);
     const sheet = await page.evaluate(async ([tiles, names]) => {
-      const W = 300, H = 206, C = 7, rows = Math.ceil(tiles.length / C), cv = document.createElement('canvas'); cv.width = W * C; cv.height = H * rows; const x = cv.getContext('2d');
+      const W = 264, H = 182, C = 7, rows = Math.ceil(tiles.length / C), cv = document.createElement('canvas'); cv.width = W * C; cv.height = H * rows; const x = cv.getContext('2d');
       x.fillStyle = '#0c0a12'; x.fillRect(0, 0, cv.width, cv.height);
       for (let i = 0; i < tiles.length; i++) {
         const tl = tiles[i], im = new Image(); im.src = 'data:image/jpeg;base64,' + tl.b; await im.decode();
         const X = (i % C) * W, Y = Math.floor(i / C) * H; x.drawImage(im, X + 2, Y + 2, W - 4, H - 4);
-        x.fillStyle = 'rgba(8,6,14,.78)'; x.fillRect(X + 2, Y + H - 24, W - 4, 22); x.fillStyle = '#f0e8ff'; x.font = 'bold 13px sans-serif';
+        x.fillStyle = 'rgba(8,6,14,.78)'; x.fillRect(X + 2, Y + H - 24, W - 4, 22); x.fillStyle = '#f0e8ff'; x.font = 'bold 12px sans-serif';
         x.fillText(`${tl.id.slice(4)} ${names[tl.id]}  ${tl.t.toFixed(2)}s`, X + 8, Y + H - 8);
       }
-      return cv.toDataURL('image/jpeg', .78).split(',')[1];
+      return cv.toDataURL('image/jpeg', .72).split(',')[1];
     }, [tiles, names]);
     const buf = Buffer.from(sheet, 'base64'); await writeFile(OUT, buf);
     console.log('      sheet tiles', tiles.length);
