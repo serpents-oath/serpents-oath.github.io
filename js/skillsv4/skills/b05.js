@@ -491,8 +491,8 @@ export default {
           const second = h.at > .2, f = foes[0], P = f ? topOf(f, .55) : at(p, p.facing, 1.6, 1);
           slash(c, P, p.facing, { pal: P_DUSK, pk: 'dk', px: .08, roll: second ? -.75 : .75, tilt: -.5, s0: .6, s1: 1.2, life: second ? .3 : .26 });
           if (second) for (const e of foes) {
-            const x = vox('xd.08', XMARK, X_DUSK, { px: .08, depth: 1, outline: false }), Y = topOf(e, .6).y;
-            c.kit.add(x, .5, (en, k, dt, cam) => { x.position.set(e.pos.x, Y, e.pos.z); bill(x, cam); const s = 1 + k * .5; x.scale.set(s, s, s); setOpacity(x, 1 - k); });
+            const x = vox('xd.12', XMARK, X_DUSK, { px: .12, depth: 1, outline: false }), Y = topOf(e, .6).y;
+            c.kit.add(x, .7, (en, k, dt, cam) => { x.position.set(e.pos.x, Y, e.pos.z); bill(x, cam); const s = .8 + k * .4; x.scale.set(s, s, s); setOpacity(x, 1 - k); });
             c.kit.flash({ x: e.pos.x, y: Y, z: e.pos.z }, { color: '#ff9a6a', r: 1, life: .16 });
           }
           if (second && foes.length) g.hitstop?.(.04);
@@ -609,7 +609,7 @@ export default {
           const m = vox('moon.1', MOON, MOON_PAL, { px: .1, depth: 2, outline: false }), until = (g.time || 0) + 8;
           c.kit.raw.add(m, 8, (e, k) => {
             if (!alive(f) || (g.time || 0) > until) return false;
-            m.position.set(f.pos.x, f.pos.y + (f.T?.height || 1.8) + .55 + Math.sin(e.t * 3) * .07, f.pos.z); m.rotation.y = e.t * 1.6;
+            m.position.set(f.pos.x, f.pos.y + (f.T?.height || 1.8) + 1.25 + Math.sin(e.t * 3) * .07, f.pos.z); // (over its HP plate) m.rotation.y = e.t * 1.6;
             const s = e.t < .2 ? .3 + e.t * 3.5 : 1; m.scale.set(s, s, s); setOpacity(m, k > .93 ? (1 - k) / .07 : 1);
           });
           play('sv4_094_mark', .8);
@@ -687,7 +687,7 @@ export default {
       runStd(c, {
         telegraph(c, pt, life) {
           const P = spot(); c.kit.telegraph(P, { r: 2.6, life: life + .7, color: '#ff7a5a' });
-          c.kit.groundMark(P, { kind: 'sigil', r: 1.8, color: '#c04ad8', life: 1.9, grow: .3 });
+          c.kit.groundMark(P, { kind: 'sigil', r: 1.8, color: '#c04ad8', life: 1.45, grow: .3 }); // (gone as the guillotine falls)
         },
         impact(c, h, ctr, foes, i) {
           const T = alive(c.markTgt) ? c.markTgt : null, P = T ? topOf(T, .55) : { x: ctr.x, y: ctr.y + 1, z: ctr.z };
@@ -705,8 +705,7 @@ export default {
           c.kit.add(gl, .55, (e, k) => { const q = Math.min(1, e.t / .12); gl.position.set(ctr.x, y1 + 3.4 * (1 - q * q), ctr.z); setOpacity(gl, e.t < .3 ? 1 : Math.max(0, 1 - (e.t - .3) / .25)); });
           c.kit.wall(ctr, { color: '#ff7a5a', r0: .5, r1: 3, h: 1, layers: 3, life: .5 });
           c.kit.groundMark(ctr, { kind: 'crack', r: 2.2, color: '#c04ad8', life: 1.6 });
-          c.kit.debris(ctr, { n: 8, colors: ['#ff9a5a', '#c04ad8', '#2a1030'], size: .16, speed: 4, up: 5, life: .8 });
-          for (const f of foes) c.kit.flash(topOf(f, .6), { color: '#ffd8b0', r: 1.2, life: .2 });
+          c.kit.flash(T ? topOf(T, .6) : { x: ctr.x, y: ctr.y + 1.1, z: ctr.z }, { color: '#ffd8b0', r: 1.8, life: .22 });
           g.flash?.(.14, '#ffb08a'); g.shake?.(.45); g.hitstop?.(.09); play('sv4_095_fall', 1);
         },
       });
@@ -952,14 +951,13 @@ export default {
         telegraph(c, pt, life) { c.kit.telegraph(p.pos, { r: 5, life, color: '#ff6a9a' }); },
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) {
-            for (const f of foes) c.kit.flash(topOf(f, .55), { color: i % 2 ? '#ff9ac0' : '#e0d8ff', r: .65, life: .09 });
             if (i % 3 === 0) play('sv4_103_whirl', .5 + i * .03);
             return;
           }
-          c.kit.wall(p.pos, { color: '#ff6a9a', r0: 1, r1: 5.6, h: 1.3, layers: 3, life: .5 });
+          // (the twelve blades standing in the ground are the picture; a wall of rose light and the crack under them, no more)
+          c.kit.wall(p.pos, { color: '#ff6a9a', r0: 1, r1: 5.6, h: 1.3, layers: 2, life: .5 });
           c.kit.groundMark(p.pos, { kind: 'crack', r: 3.4, color: '#c04a8a', life: 2 });
-          c.kit.debris(p.pos, { n: 10, colors: ['#2a1a3a', '#ff9ac0', '#5a4a8a'], size: .18, speed: 4.5, up: 5, life: .9, r0: 3 });
-          for (const f of foes) { c.kit.flash(topOf(f, .6), { color: '#fff0f4', r: 1.2, life: .2 }); c.core.cc(c, f, { k: 'launch', elite: .5, boss: 0 }, p.pos); }
+          for (const f of foes) c.core.cc(c, f, { k: 'launch', elite: .5, boss: 0 }, p.pos);
           g.flash?.(.14, '#ffd0e0'); g.shake?.(.55); g.hitstop?.(.09); play('sv4_103_slam', 1);
         },
       });

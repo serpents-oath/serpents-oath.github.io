@@ -221,7 +221,7 @@ try {
         x.fillStyle = 'rgba(8,6,14,.78)'; x.fillRect(X + 2, Y + H - 24, W - 4, 22); x.fillStyle = '#f0e8ff'; x.font = 'bold 12px sans-serif';
         x.fillText(`${tl.id.slice(4)} ${names[tl.id]}  ${tl.t.toFixed(2)}s`, X + 8, Y + H - 8);
       }
-      return cv.toDataURL('image/jpeg', .72).split(',')[1];
+      return cv.toDataURL('image/jpeg', .66).split(',')[1];
     }, [tiles, names]);
     const buf = Buffer.from(sheet, 'base64'); await writeFile(OUT, buf);
     console.log('      sheet tiles', tiles.length);
