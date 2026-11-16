@@ -99,6 +99,12 @@ upload burst or synchronous readback during play).
   through `overworld.js enterRealm` has every caster that holds still merged, checked by world matrix every shadow pass. So
   a realm prop that moves should keep moving (it is then left out) rather than sit still for seconds and then jump: each
   late move costs that realm its merge until all holds still again (four times, then the realm is left alone).
+- **A material array costs one shadow draw per group** unless its caster is merged (shadowmerge.js MULTISH): give the
+  groups' materials one facing (side / shadowSide), or the caster draws group by group in every shadow pass.
+- **A new texture on a rig or a kit part should not need its own material.** Rig textures go to the shared atlas pages
+  (rigbatch.js RBPAGE: nearest-filtered canvas textures with their own mips); the kit's tiles (props.js `cityTex`, 64x64)
+  are the layers of one texture array. A material that differs in anything else (ramp, emissive, side, defines) is a
+  draw of its own in every town.
 - **No whole-scene walks in one frame.** A periodic scan (see-through's candidate rebuild) is spread over frames in
   slices (seethru.js `SLICE` nodes a frame), the old result serving until the new one is complete.
 - **Rigs that share materials draw together** (rigbatch.js RBPOOL, perfmd166 increment 3): the merged meshes of all rigs

@@ -169,6 +169,51 @@ const tintSig = (m) => [m.type, m.side, m.gradientMap?.id ?? '', m.emissive?.get
 const matKey = (m, g, atl) => (canTint(m) ? (atl && g.attributes.normal ? 'a:' : 't:') + tintSig(m) : atl && canAtlas(m, g) ? 'a:' + tintSig(m) : 'm:' + m.id);
 const TINTS = new Map();
 const ATLS = new Map(); // (perfmd166 item 2: the shared atlases, by their textures)
+// perfmd166 increment 5 (a) (coordinator 15.11: the towns under 100 draws): rigs of different textures (a town's folk: each
+// look its own textures) each had a shared atlas of their own, so their merged meshes drew one pool per atlas (the warrior
+// town: 22 pool draws, every one a white-based vertex-coloured copy of the same look). Now such rigs put their textures on a
+// shared page (PAGE_W x PAGE_H, shelves, filled as rigs come; a texture as it is painted is put once): every rig on the page
+// wears the page's materials, so the pools are one per look (toon ramp, emissive...), not one per set of textures. The
+// shader reads a texel by its integer rectangle (texelFetch: rbAtlas above), so where a texture sits on the page changes
+// nothing it shows: the same texels, the same picture. A page is let go with its last rig; a set of textures that does
+// not fit an empty page keeps its own atlas as before. ?rbpage=0 (or ?opt166=0).
+export const RBPAGE = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbpage=0\b/.test(location.search)), pages: 0, puts: 0, uploads: 0 };
+const PAGE_W = 1024, PAGE_H = 1024;
+const PAGES = [];
+export const rbPageDebug = () => PAGES.map((P) => ({ refs: P.refs, keys: P.byKey.size, fill: +(P.used / (P.W * P.H)).toFixed(2), top: P.cur.top, shelves: P.cur.sh.length }));
+function pageItems(texs, list) { // ([index, key]) -> the strips to put, tallest first
+  const out = [];
+  for (const [i, k] of list) { const t = texs[i], im = t.image; let sw = 0; for (let L = 0; L <= lastMip(t); L++) sw += Math.max(1, im.width >> L); out.push({ i, k, t, w: im.width, h: im.height, sw }); }
+  return out.sort((a, b) => b.h - a.h || b.sw - a.sw || a.i - b.i);
+}
+function pageFit(P, items) { // where each strip would go on the page's shelves (null: they don't all fit): the first shelf
+  // tall enough (and not over twice as tall) with room, else a new shelf on top
+  const sh = P.cur.sh.map((x) => x.slice()); let top = P.cur.top; const at = [];
+  for (const e of items) {
+    if (e.sw > P.W) return null;
+    let f = sh.find((x) => x[1] >= e.h && x[1] <= e.h * 2 + 2 && x[2] + e.sw <= P.W);
+    if (!f) { if (top + e.h > P.H) return null; f = [top, e.h, 0]; sh.push(f); top += e.h; }
+    at.push([e, f[2], f[0]]); f[2] += e.sw;
+  }
+  return { at, cur: { sh, top } };
+}
+function pageNew() {
+  const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H; const cx = c.getContext('2d'); cx.imageSmoothingEnabled = false;
+  const tex = new THREE.Texture(c);
+  tex.generateMipmaps = false; tex.flipY = false; tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.colorSpace = THREE.NoColorSpace; tex.name = 'rbpage'; tex.needsUpdate = true;
+  const P = { page: true, tex, cx, W: PAGE_W, H: PAGE_H, cur: { sh: [], top: 0 }, byKey: new Map(), used: 0, refs: 0, mats: new Map() };
+  PAGES.push(P); RBPAGE.pages = PAGES.length; ST.atlases++;
+  return P;
+}
+function pagePut(P, fit) {
+  for (const [e, x, y] of fit.at) {
+    P.byKey.set(e.k, [x, y, e.w, e.h, e.t.source.version]); P.used += e.w * e.h; RBPAGE.puts++;
+    for (let L = 0, ox = 0; L <= lastMip(e.t); ox += Math.max(1, e.w >> L), L++) putLevel(P.cx, L ? e.t.mipmaps[L] : e.t.image, x + ox, y);
+  }
+  P.cur = fit.cur;
+  if (fit.at.length) { P.tex.needsUpdate = true; RBPAGE.uploads++; } // (sent once at the next draw, however many rigs came this frame)
+}
 function tintMat(m) {
   const k = tintSig(m); let t = TINTS.get(k);
   if (!t) {
@@ -648,6 +693,7 @@ class RigBatch {
     // perfmd166 item 2: rigs of the same textures (a wave of one kind, players in the same gear) share one atlas and its
     // materials (keyed by the textures as they are painted), so their merged meshes can be drawn as one (RBPOOL)
     const gk = RBPOOL.on ? [...need].map((i) => texKey(this.texs[i]) + '@' + this.texs[i].source.version).sort().join(';') : null;
+    if (gk && RBPAGE.on && this.pageAtlas(need)) return true;
     const G = gk && ATLS.get(gk);
     if (G) {
       const at = new Map(); for (const i of need) at.set(i, G.byKey.get(texKey(this.texs[i])));
@@ -684,13 +730,30 @@ class RigBatch {
     for (const m of this.amats.values()) m.map = tex;
     return true;
   }
+  // (increment 5 (a)) the rig's textures on a shared page: one that has them all, else the newest page with room for what
+  // it lacks, else a new page; false: they don't fit an empty page
+  pageAtlas(need) {
+    const list = [...need].map((i) => [i, texKey(this.texs[i]) + '@' + this.texs[i].source.version]);
+    let P = PAGES.find((q) => list.every(([, k]) => q.byKey.has(k)));
+    if (!P) {
+      const last = PAGES[PAGES.length - 1], fitIn = (q) => { const miss = []; const seen = new Set(); for (const x of list) if (!q.byKey.has(x[1]) && !seen.has(x[1])) { seen.add(x[1]); miss.push(x); } return pageFit(q, pageItems(this.texs, miss)); };
+      let fit = last && fitIn(last);
+      if (fit) P = last;
+      else { const probe = { W: PAGE_W, H: PAGE_H, cur: { sh: [], top: 0 }, byKey: new Map() }; if (!fitIn(probe)) return false; P = pageNew(); fit = fitIn(P); }
+      pagePut(P, fit);
+    }
+    const at = new Map(); for (const [i, k] of list) at.set(i, P.byKey.get(k));
+    if (this.atlas?.g === P) { this.atlas.at = at; return true; }
+    this.relAtlas(); P.refs++; this.atlas = { tex: P.tex, at, W: P.W, H: P.H, used: P.used, g: P }; this.amats = P.mats;
+    return true;
+  }
   // the atlas it had let go, shared or its own (a shared one is taken instead)
   relAtlas() { const A = this.atlas; if (!A) return; if (A.g) { this.dropAtlas(); return; } A.tex.dispose(); ST.atlases--; for (const m of this.amats.values()) m.dispose(); this.amats = new Map(); this.atlas = null; }
   // let go of a shared atlas (its last rig: the texture and the materials too)
   dropAtlas() {
     const g = this.atlas?.g; if (!g) return;
     this.atlas = null; this.amats = new Map();
-    if (--g.refs <= 0) { g.tex.dispose(); for (const m of g.mats.values()) m.dispose(); ATLS.delete(g.gk); ST.atlases--; }
+    if (--g.refs <= 0) { g.tex.dispose(); for (const m of g.mats.values()) m.dispose(); if (g.page) { PAGES.splice(PAGES.indexOf(g), 1); RBPAGE.pages = PAGES.length; } else ATLS.delete(g.gk); ST.atlases--; }
   }
   // an atlas group's joined geometry: each vertex's texture index turned into its rectangle in the atlas
   atlasRects(geo) {
