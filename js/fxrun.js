@@ -97,7 +97,9 @@ const gver = (g) => { let v = g.index ? g.index.version : 0; for (const k in g.a
 // frame, in its place; what was written goes up before the next frame is drawn)
 const ACAP = W * AROWS / VT;
 function atlasOf(e, spr) {
-  const g = e.g, k = g.id + ':' + e.f + ':' + e.n, ver = gver(g); let a = atl.at.get(k);
+  // (the key holds whether its colours are read: a voxel's ink, the same geometry without vertex colours, wrote zeros that its
+  // body then drew black, skillkit.js voxel)
+  const g = e.g, k = g.id + ':' + e.f + ':' + e.n + (!spr && e.m.vertexColors && g.attributes.color ? ':c' : ''), ver = gver(g); let a = atl.at.get(k);
   if (a && a.ver === ver) { a.seen = frameNoF; return a.up ? a.base : -1; }
   if (a) { a.ch++; if (a.ch > 2 && frameNoF - a.seen < 60) { volatile.add(g); return -1; } } // (changed again soon after: a trail, a sweep)
   if (!a || a.n !== e.n) {
