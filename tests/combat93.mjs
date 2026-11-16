@@ -44,7 +44,18 @@ const BENCH = `window.__C = (() => {
     const r = { frames: n, calls: F.map((e) => e.calls), whiffs: g.combatStats.whiffs - w0, flinch: F.map((e) => e.flinch || 0), held, starts, style: g.hero.W.style };
     clear(); return r;
   };
-  return { step, one, wear, reset, foe, setDT: (d) => { DT = d; }, g };
+  // n blows in a row (v1.121126 loop blows: one blow per move, a short gap between moves): attack pressed while she is
+  // between moves, until the n-th move has begun and ended; returns each foe's damage-call times (p.atk) and the move starts
+  const blows = (foes, n) => {
+    reset(); const F = foes.map(([x, z]) => foe(x, z)); p.facing = 0; const starts = []; let a0 = -1;
+    for (let i = 0; i < 600; i++) {
+      step({ attack: starts.length < n && p.atk < 0 }); p.facing = 0;
+      if (p.atk >= 0 && (a0 < 0 || p.atk < a0)) starts.push(+(i * DT).toFixed(4)); a0 = p.atk;
+      if (starts.length >= n && p.atk < 0) break;
+    }
+    const r = { calls: F.map((e) => e.calls), starts, style: g.hero.W.style }; clear(); return r;
+  };
+  return { step, one, blows, wear, reset, foe, setDT: (d) => { DT = d; }, g };
 })();`;
 const { page, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 40, q: '&god=1', label: 'c93' });
 await quiet(page); await page.evaluate(BENCH);
@@ -66,10 +77,8 @@ ok('visual hit-stop: her pose held on contact (frames of hold > 0) and not on a 
 // the sweep: foes either side, struck at different moments; the second move sweeps the other way
 const side = await R(() => { const a = __C.one([[-1.3, 1.3], [1.3, 1.3]]); __C.g.player.comboWin = 0; return a; });
 ok('timing: both side foes struck once, at different moments (the blade reaches one side first)', side.calls.every((c) => c.length === 1) && side.calls[0][0] !== side.calls[1][0], side.calls);
-const two = await R(() => { __C.reset(); const F = [__C.foe(-1.3, 1.3), __C.foe(1.3, 1.3)]; const p = __C.g.player; p.facing = 0;
-  __C.step({ attack: true }); for (let i = 0; i < 300 && p.atk >= 0; i++) { p.facing = 0; if (p.atk > p.chainAt) __C.step({ attack: true }); else __C.step(); }
-  for (let i = 0; i < 300 && p.atk >= 0; i++) { p.facing = 0; __C.step(); }
-  return F.map((e) => e.calls); });
+// (v1.121126 loop blows: each move is one blow with a gap between moves, so the 2nd blow is a new move pressed after the gap)
+const two = await R(() => __C.blows([[-1.3, 1.3], [1.3, 1.3]], 2).calls);
 const firstL = two[0][0] < two[1][0], secondL = two[0][1] < two[1][1];
 ok('alternation: the 2nd move sweeps the opposite way (the other side is struck first)', two[0].length >= 2 && two[1].length >= 2 && firstL !== secondL, two);
 // a wall between her and the foe
@@ -91,8 +100,10 @@ const pair = await R(() => { const { WEAPONS } = __C.g; return null; });
 const dualId = await R(async () => { const { WEAPONS } = await import('/js/weapons.js'); return Object.keys(WEAPONS).find((k) => WEAPONS[k].style === 'dual'); });
 if (dualId) {
   await R((id) => __C.wear(id), dualId);
-  r = await R(() => __C.one([[0, 1.6]]));
-  ok(`pair (${dualId}): the cross strikes once per blade (2 events, 2 calls)`, r.calls[0].length === 2, r);
+  // (v1.121126 loop blows: the blades take turns, one blow per move: the cross is two moves, right blade then left)
+  r = await R(() => { const g = __C.g, hands = [], ph = g.playerHit; g.playerHit = (pp, c, h, ev) => { if (ev?.list?.length) hands.push(ev.hand); return ph(pp, c, h, ev); };
+    const b = __C.blows([[0, 1.6]], 2); g.playerHit = ph; b.hands = hands; return b; });
+  ok(`pair (${dualId}): the cross strikes once per blade (2 events, 2 calls)`, r.calls[0].length === 2 && r.hands.join() === 'R,L', r);
   const fin = await R(() => { __C.reset(); const e = __C.foe(0, 1.6), p = __C.g.player; p.combo = 1; p.comboWin = 1; p.facing = 0; __C.step({ attack: true }); for (let i = 0; i < 300 && p.atk >= 0; i++) { p.facing = 0; __C.step(); } return { combo: p.combo, calls: e.calls, n: p.style.steps[2].h.length }; });
   ok('pair: the finisher (both blades down) is ONE combined event: one call, not two', fin.combo === 2 && fin.calls.length === fin.n, fin);
 }
@@ -129,9 +140,9 @@ const grips = await R(async () => {
   out.W = { style: H.W.style, stance: H.W.stance, grip: H.W.grip, offW: H.W.offW, dmg: H.W.dmg, K: C.DUAL_GRIP.dual };
   out.rig = { R: !!p.rig.weaponR, L: !!p.rig.weaponL, anim: p.anim.style };
   H.equipOff(null); for (const k of [sw]) { delete H.spare[k]; } out.copy = [H.equipOff(sw), H.lastRefusal]; H.addWeapon(sw); out.copy2 = H.equipOff(sw); H.equipOff(ax); p.wearGear();
-  // one cross with a foe ahead: two damage events (right blade, then left), each its own hand
+  // one cross with a foe ahead: two damage events (right blade, then left), each its own hand (v1.121126: two blows in a row)
   const hands = []; const ph = g.playerHit; g.playerHit = (pp, c, h, ev) => { if (ev?.list?.length) hands.push(ev.hand + ':' + (+ev.handK.toFixed(3))); return ph(pp, c, h, ev); };
-  const cross = __C.one([[0, 1.6]]); g.playerHit = ph; out.cross = { calls: cross.calls[0].length, hands, style: cross.style };
+  const cross = __C.blows([[0, 1.6]], 2); g.playerHit = ph; out.cross = { calls: cross.calls[0].length, hands, style: cross.style };
   // a two-hander in hand: the off weapon goes back to the satchel; 2H + shield at 70, not at 69
   p.equip(gs); out.offAfter2H = H.offWeapon();
   H.level = 69; out.sh69 = [!!H.wear(sh, 'shield'), H.lastRefusal]; H.level = 70; out.sh70 = !!H.wear(sh, 'shield'); p.wearGear(); out.mastery = H.W.stance;

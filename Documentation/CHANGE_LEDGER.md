@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-16 — combat93: alternation and the dual cross read as the published loop blows (branch `weapons200`)
+- **Why (coordinator 16.11):** 3 combat93 checks failed (alternation, `set_sparta_dualSword` cross, grips cross). They pass at the commit that added combat93 (6cf843c), fail from `e00f904` (the merge that assembled the published v1.121126 recovery: `js/entities.js` attack queue + gap between moves, `js/catalog.js` loop blows: one blow per move, the dual's blades take turns) and already fail at `rel48`. The game does what v1.121126 does (held attack: the sweep side alternates per blow; dual: R, L, R, one event each), so the test was stale, not the game.
+- **Change (test only, `tests/combat93.mjs`):** NEW bench helper `blows(foes, n)` (n moves in a row, pressed between moves); the alternation check and both cross checks use two blows (cross: right blade then left, one event each). No game code changed.
+- **Tests:** `combat93` all PASS (rc 0; fps included). `perf_combat` 8/9: "the blink looks the same" (pixels) fails after the master merge of perfmd166 inc 5; no game code changed here.
+
 ## 2026-11-16 — hands82 grip: the rogue's raptor claws' plate off the 7 cm edge (branch `weapons200`)
 - **Why:** `tests/hands82.mjs grip` failed on `rog_raptor_claws` (fingers inside the handle). The claws' back plate (`js/online/jobmodels.js` fistBlade 'raptor', a box .14 wide) had its half-width at exactly .0700000 m in the hand's space, the edge of `hands.js`'s "wider than a hand closes" (> 7 cm), so whether the fingers closed round the grip or lay against the plate (and the grip radius: 0.044 / 0.048 / 0.052 on the same code) flipped with the pose's float rounding. Bisect (571d0d1 good) named the merge `bc289ea` (move154), whose two parents both pass and which touches neither hands nor models: where the rounding fell, not a cause.
 - **Change:** the plate .15 wide (half-width 7.5 cm, 5 mm wider each side). No other model, no engine change.
