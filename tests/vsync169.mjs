@@ -89,7 +89,9 @@ const drawn = (page, ms) => page.evaluate(async (ms) => { const { BENCH } = awai
     const { ctx: c1, page: p, errors } = await home(browser, init);
     await p.evaluate(async () => { (await import('/js/vsync.js')).screenRate(1e12); }); await sleep(200);
     let V = await vs(p);
-    ok('C. 1.7.7: game mode, Chromium unsynced, the game\'s V-Sync on by default (gpu.json on), cap = the screen\'s 160', V.mode === 'game' && !V.chrome && V.game && V.cap0 === 160 && V.cap90 === 90 && V.cap200 === 160 && V.stored == null, V);
+    ok('C. 1.7.7: game mode, Chromium unsynced, the game\'s V-Sync OFF by default (Roy 15.11), also when the old launcher had it on: no cap', V.mode === 'game' && !V.chrome && !V.game && V.cap0 === 0 && V.cap90 === 90 && V.stored == null, V);
+    await p.evaluate(async () => { (await import('/js/prefs.js')).setPref('vsync', true); }); V = await vs(p); // (the player turns it on)
+    ok('C. turned on: cap = the screen\'s 160', V.game && V.cap0 === 160 && V.cap90 === 90 && V.cap200 === 160 && V.stored === true, V);
     ok('C. the F3 / benchmark word: "game 160 Hz"', V.word === 'game 160 Hz', V.word);
     await openDisplay(p);
     let U = await ui(p);
@@ -120,7 +122,7 @@ const drawn = (page, ms) => page.evaluate(async (ms) => { const { BENCH } = awai
     const { ctx: c2, page: p2, errors: e2 } = await home(browser, shellInit({ vsync: '{ on: false, want: false }', setRet: '{ on: false, want: false }', fpsCtl: '{ v: 1, vsyncWas: false }', hz: 59 }));
     await p2.evaluate(async () => { (await import('/js/vsync.js')).screenRate(1e12); }); await sleep(200);
     V = await vs(p2);
-    ok('C. a player who had "Unlimited" in the old launcher keeps it (vsyncWas false, nothing stored)', !V.game && V.cap0 === 0 && V.stored == null, V);
+    ok('C. a player who had "Unlimited" in the old launcher: off as well (nothing stored)', !V.game && V.cap0 === 0 && V.stored == null, V);
     const hz = await p2.evaluate(async () => { const m = await import('/js/prefs.js'); m.setPref('vsync', true); const v = await import('/js/vsync.js'); return v.frameCap(0); });
     ok(`C. a screen Windows reports as 59 Hz is paced at 59.94: ${hz}`, Math.abs(hz - 59.94) < .01, hz);
     ok('C. (vsyncWas false) no page errors', e2.length === 0, e2.slice(0, 2).join(' | ').slice(0, 300));
