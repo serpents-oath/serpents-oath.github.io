@@ -151,7 +151,7 @@ try {
   }
 
   if (want('shots')) {
-    const SHOT = { 'SKL-104': .3, 'SKL-105': .55, 'SKL-106': .25, 'SKL-107': .45, 'SKL-108': [.5, .7], 'SKL-109': .2, 'SKL-110': .5, 'SKL-111': [1.2, 2.6],
+    const SHOT = { 'SKL-104': .32, 'SKL-105': .55, 'SKL-106': .25, 'SKL-107': .45, 'SKL-108': [.5, .7], 'SKL-109': .3, 'SKL-110': .5, 'SKL-111': [1.2, 2.6],
       'SKL-112': .33, 'SKL-113': .6, 'SKL-114': .55, 'SKL-115': [.35, .6], 'SKL-116': .45, 'SKL-117': [.8, 1.5], 'SKL-118': [.25, 1.0], 'SKL-119': [1.4, 2.4] };
     const RING = new Set(['SKL-105', 'SKL-113', 'SKL-116', 'SKL-119', 'SKL-107', 'SKL-110', 'SKL-114']);
     const TILES = path.join(path.dirname(OUT), 'tiles'); await mkdir(TILES, { recursive: true });

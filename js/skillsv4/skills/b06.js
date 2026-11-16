@@ -206,8 +206,8 @@ export default {
       c.at(.23, null, () => {
         const f = c.core.targets({ kind: 'cone', x: p.pos.x, z: p.pos.z, f: p.facing, r: 3, arc: 1.0, cap: 1 })[0];
         const yaw = p.facing, y = p.pos.y + 1.1;
-        const sp = vox('b6spear', SPEAR, SPEAR_PAL, { px: .11, depth: 1, outline: false }), x0 = p.pos.x + Math.sin(yaw) * .5, z0 = p.pos.z + Math.cos(yaw) * .5;
-        c.kit.add(sp, .32, (e, k) => { const len = 1.2 + 3.4 * ease(Math.min(1, k * 2.4)); stretch(sp, x0, y, z0, yaw, len, 3.08, false); sp.rotation.x = -.9; setOpacity(sp, k < .65 ? 1 : (1 - k) / .35); });
+        const sp = vox('b6spear', SPEAR, SPEAR_PAL, { px: .15, depth: 1, outline: false }), x0 = p.pos.x + Math.sin(yaw) * .5, z0 = p.pos.z + Math.cos(yaw) * .5;
+        c.kit.add(sp, .32, (e, k) => { const len = 1.2 + 3.4 * ease(Math.min(1, k * 2.4)); stretch(sp, x0, y, z0, yaw, len, 4.2, false); sp.rotation.x = -.9; setOpacity(sp, k < .65 ? 1 : (1 - k) / .35); });
         if (f) {
           const broke = f.shellUntil > g.time || f.wallUntil > g.time; f.shellUntil = 0; f.wallUntil = 0;
           const B = { x: f.pos.x + Math.sin(yaw) * 1.1, y: f.pos.y + 1.1, z: f.pos.z + Math.cos(yaw) * 1.1 };
@@ -301,11 +301,11 @@ export default {
         c.kit.shock(p.pos, { color: '#2fd890', r0: 2.2, r1: .4, life: .35 });
         // the three skulls (not the cast's: they live with the blessing; each goes when its dodge is spent)
         for (let i = 0; i < 3; i++) {
-          const s = vox('b6wraith', WRAITH, WRAITH_PAL, { px: .075, depth: 1, outline: false }), a0 = i * TAU / 3;
+          const s = vox('b6wraith', WRAITH, WRAITH_PAL, { px: .11, depth: 1, outline: false }), a0 = i * TAU / 3;
           c.kit.raw.add(s, 8, (e, k, dt, cam) => {
             if (p.dead || WRAITH_S.until <= (g.time || 0) || i >= WRAITH_S.n) { setOpacity(s, 0); return e.t < .15; }
             const a = a0 + e.t * 2.2, rise = Math.min(1, e.t / .35);
-            s.position.set(p.pos.x + Math.sin(a) * .85, p.pos.y + 1.2 + rise * 1.1 + Math.sin(e.t * 5 + i) * .08, p.pos.z + Math.cos(a) * .85); bill(s, cam);
+            s.position.set(p.pos.x + Math.sin(a) * 1.05, p.pos.y + 1.2 + rise * 1.1 + Math.sin(e.t * 5 + i) * .08, p.pos.z + Math.cos(a) * 1.05); bill(s, cam);
             setOpacity(s, (k > .94 ? (1 - k) / .06 : 1) * (.65 + .35 * rise));
           });
         }
@@ -331,11 +331,11 @@ export default {
       runStd(c, { buffAt: .35, buff(c) {
         OATH.until = (g.time || 0) + 12; OATH.n = 0;
         c.kit.shock(p.pos, { color: '#5affb0', r0: .3, r1: 2.4, life: .4 });
-        const sun = vox('b6sun', SUN, SUN_PAL, { px: .06, depth: 1, outline: false });
+        const sun = vox('b6sun', SUN, SUN_PAL, { px: .1, depth: 1, outline: false });
         c.kit.raw.add(sun, 12, (e, k, dt, cam) => {
           if (p.dead || OATH.until <= (g.time || 0)) return false;
           const f = p.facing, set = e.t < .5 ? 1 - ease(e.t / .5) : 0; flare = Math.max(0, flare - dt * 3);
-          sun.position.set(p.pos.x - Math.sin(f) * .55, p.pos.y + 2.3 + set * 1.4, p.pos.z - Math.cos(f) * .55); bill(sun, cam);
+          sun.position.set(p.pos.x - Math.sin(f) * .7, p.pos.y + 2.7 + set * 1.4, p.pos.z - Math.cos(f) * .55); bill(sun, cam);
           const s = 1 + step * .08 + flare * .7; sun.scale.set(s, s, s); setOpacity(sun, Math.min(1, e.t / .3) * (k > .95 ? (1 - k) / .05 : 1));
         });
         OATH.on = (n, e) => { step = n % 4; if (n === 4) { flare = 1; step = 0; c.kit.raw.flash(topOf(e, .6), { color: '#5affb0', r: 1.4, life: .2 }); g.floatAt?.(e.pos, L('שבועה!', 'Oath!', '¡Juramento!'), 'crit', 3); play('sv4_110_flare', .8); } };
@@ -358,7 +358,7 @@ export default {
       play('sv4_104_swing', .9);
       runStd(c, {
         impact(c, h, ctr, foes) {
-          slash(c, at(p, p.facing, 1.9, 1.0), p.facing, { pal: P_STYX, pk: 'b6sv', px: .15, roll: .08, tilt: -1.15, s0: .7, s1: 1.25, life: .36 });
+          slash(c, at(p, p.facing, 1.6, 1.15), p.facing, { pal: P_STYX, pk: 'b6sv', px: .19, roll: .08, tilt: -1.15, s0: .75, s1: 1.3, life: .45 });
           for (const f of foes) c.kit.groundMark(f.pos, { kind: 'venom', r: 1.1, color: '#0e3a2a', life: 4 });
           if (foes.length) { g.hitstop?.(.04); play('sv4_104_sever', 1); }
         },
@@ -463,7 +463,7 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0], P = f ? topOf(f, .6) : at(p, p.facing, 1.8, 1.1);
-          slash(c, P, p.facing + PI / 2, { pal: P_NYX, pk: 'b6ns', px: .17, roll: PI / 2 + .25, tilt: -.45, s0: .55, s1: 1.25, life: .34 });
+          slash(c, { x: P.x, y: P.y + .5, z: P.z }, p.facing + PI / 2, { pal: P_NYX, pk: 'b6ns', px: .24, roll: PI / 2 + .25, tilt: -.45, s0: .6, s1: 1.25, life: .38 });
           c.kit.flash(P, { color: '#b08aff', r: f ? 1.9 : 1.1, life: .22 });
           if (f) { c.kit.shock(f.pos, { color: '#6a2aff', r0: .3, r1: 2.2, life: .3 }); g.hitstop?.(.07); g.shake?.(.22); play('sv4_112_fall', 1); }
           else play('sv4_001_miss', .7);
@@ -487,7 +487,7 @@ export default {
       play('sv4_115_hum', .8);
       const T = () => (alive(c.markTgt) ? c.markTgt : null);
       for (let i = 0; i < 5; i++) {
-        const b = vox('b6ghost', GHOST, GHOST_PAL, { px: .08, depth: 1, outline: false }), side = (i - 2) * .42, launch = .4 + i * .13 - .1;
+        const b = vox('b6ghost', GHOST, GHOST_PAL, { px: .12, depth: 1, outline: false }), side = (i - 2) * .42, launch = .4 + i * .13 - .1;
         b.visible = false;
         let lx = 0, ly = 0, lz = 0;
         c.kit.add(b, launch + .2, (e) => {
@@ -524,10 +524,10 @@ export default {
       const h = c.e.hits[0];
       p.inv = Math.max(p.inv || 0, .95);
       chainRun(c, {}, h, [], () => c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: 7, cap: 4 }), (f, i) => {
-        c.kit.afterimage(p.rig, { color: '#6a2aff', op: .6, life: .28 });
+        c.kit.afterimage(p.rig, { color: '#6a2aff', op: .75, life: .3 });
         const a = Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z), d = (f.radius || .5) + .8;
         stepTo(p, f.pos.x + Math.sin(a) * d, f.pos.z + Math.cos(a) * d, f);
-        slash(c, topOf(f, .55), p.facing, { pal: P_NYX2, pk: 'b6pp', px: .09, roll: i % 2 ? .8 : -.8, tilt: -.6, s0: .6, s1: 1.15, life: .2 });
+        slash(c, topOf(f, .55), p.facing, { pal: P_NYX2, pk: 'b6pp', px: .13, roll: i % 2 ? .8 : -.8, tilt: -.6, s0: .6, s1: 1.2, life: .2 });
         play('sv4_116_cut', .7 + i * .08);
         if (i === 3) g.hitstop?.(.04);
       });
@@ -585,17 +585,18 @@ export default {
     run(c) {
       const p = c.p, g = c.g; pose(c);
       play('sv4_113_open', .9);
-      const vd = vox('b6void', VOID, VOID_PAL, { px: .17, depth: 1, outline: false });
-      c.kit.add(vd, 1.2, (e, k, dt, cam) => {
-        const f = p.facing, s = e.t < .2 ? .1 + .9 * ease(e.t / .2) : 1 + Math.sin(e.t * 20) * .02;
-        vd.position.set(p.pos.x - Math.sin(f) * .9, p.pos.y + 1.3, p.pos.z - Math.cos(f) * .9); bill(vd, cam); vd.scale.set(s, s, s);
-        setOpacity(vd, k < .82 ? .92 : (1 - k) / .18 * .92);
+      // the void opens on the ground under her, as wide as the blows reach (3.4 m), slowly turning
+      const vd = vox('b6void', VOID, VOID_PAL, { px: .25, depth: 1, outline: false }), gy = c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .05;
+      c.kit.add(vd, 1.2, (e, k) => {
+        const s = e.t < .2 ? .1 + .9 * ease(e.t / .2) : 1 + Math.sin(e.t * 20) * .02;
+        vd.position.set(p.pos.x, gy, p.pos.z); vd.rotation.set(-PI / 2, 0, e.t * .8); vd.scale.set(s, s, s);
+        setOpacity(vd, k < .82 ? .85 : (1 - k) / .18 * .85);
       });
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           // a flash of the blade somewhere round her each blow (three crescents at once at most: each lives .18 s)
           const a = i * 2.4, P = { x: p.pos.x + Math.sin(a) * 1.6, y: p.pos.y + .7 + (i % 3) * .35, z: p.pos.z + Math.cos(a) * 1.6 };
-          slash(c, P, a + PI / 2, { pal: P_NYX, pk: 'b6vc', px: .09, roll: (i * 1.7) % TAU, tilt: -.6, s0: .7, s1: 1.2, life: .18 });
+          slash(c, P, a + PI / 2, { pal: P_NYX, pk: 'b6vc', px: .1, roll: (i * 1.7) % TAU, tilt: -.6, s0: .7, s1: 1.2, life: .13 });
           if (i === 11) { c.kit.shock(p.pos, { color: '#8a5aff', r0: 3.6, r1: .4, life: .3 }); g.shake?.(.15); }
           if (foes.length && i % 2 === 0) play('sv4_113_tick', .5 + i * .03);
         },
@@ -653,10 +654,10 @@ export default {
         telegraph(c, pt, life) {
           c.kit.telegraph(pt, { r: 3.2, life, color: '#8a5aff' });
           const ec = vox('b6eclipse', ECLIPSE, ECLIPSE_PAL, { px: .2, depth: 1, outline: false });
-          c.kit.add(ec, 1.7, (e, k) => {
+          c.kit.add(ec, 1.46, (e, k) => { // (gone as the collapse lands: the flash and the ring take its place)
             const gy = c.kit.raw.ground(pt.x, pt.z, pt.y), rise = Math.min(1, e.t / .4), fall = e.t > 1.3 ? Math.min(1, (e.t - 1.3) / .15) : 0;
             ec.position.set(pt.x, gy + .5 + 1.2 * ease(rise), pt.z); ec.rotation.set(-PI / 2, 0, e.t * (1.2 + fall * 10));
-            const s = (.3 + .7 * ease(rise)) * (1 - fall * .85); ec.scale.set(s, s, 1); setOpacity(ec, e.t < 1.45 ? .95 : Math.max(0, 1 - (e.t - 1.45) / .25));
+            const s = (.3 + .7 * ease(rise)) * (1 - fall * .85); ec.scale.set(s, s, 1); setOpacity(ec, .95); void k;
           });
         },
         impact(c, h, ctr, foes, i) {
@@ -703,7 +704,7 @@ export default {
         // the stars: one on each foe in the dome when the chain starts, till the burst
         const fs = c.core.targets({ kind: 'circle', x: cx, z: cz, r: 7, cap: 8 });
         for (const f of fs) {
-          const s = vox('b6star', STAR, STAR_PAL, { px: .1, depth: 1, outline: false });
+          const s = vox('b6star', STAR, STAR_PAL, { px: .14, depth: 1, outline: false });
           c.kit.add(s, 1.4, (e, k, dt, cam) => { s.position.set(f.pos.x, f.pos.y + (f.T?.height || 1.8) + .6, f.pos.z); bill(s, cam); const q = 1 + Math.sin(e.t * 12) * .15; s.scale.set(q, q, q); setOpacity(s, alive(f) ? (k > .9 ? (1 - k) / .1 : 1) : 0); });
         }
         play('sv4_119_stars', .8);
@@ -711,8 +712,8 @@ export default {
       }, (f, i) => {
         // she is drawn to this star: a line of starlight from where she was to it stays until the burst
         const tx = f.pos.x, ty = f.pos.y + 1.2, tz = f.pos.z, a = Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z), d = (f.radius || .5) + .7;
-        const ln = vox('b6cline', CLINE, CLINE_PAL, { px: .06, depth: 1, outline: false }), x0 = lx, y0 = ly, z0 = lz, len = Math.hypot(tx - x0, tz - z0), yaw = Math.atan2(tx - x0, tz - z0), pitch = Math.atan2(ty - y0, Math.max(.01, len));
-        c.kit.add(ln, 2.35 - (1.0 + i * .13), (e, k) => { stretch(ln, x0, (y0 + ty) / 2, z0, yaw, Math.min(1, e.t / .06) * len, 2.4, false); ln.rotation.z = pitch; setOpacity(ln, k > .85 ? (1 - k) / .15 : .95); });
+        const ln = vox('b6cline', CLINE, CLINE_PAL, { px: .08, depth: 1, outline: false }), x0 = lx, y0 = ly, z0 = lz, len = Math.hypot(tx - x0, tz - z0), yaw = Math.atan2(tx - x0, tz - z0), pitch = Math.atan2(ty - y0, Math.max(.01, len));
+        c.kit.add(ln, 2.35 - (1.0 + i * .13), (e, k) => { stretch(ln, x0, (y0 + ty) / 2, z0, yaw, Math.min(1, e.t / .06) * len, 3.2, false); ln.rotation.x = -.9; ln.rotation.z = pitch; setOpacity(ln, k > .85 ? (1 - k) / .15 : .95); });
         lx = tx; ly = ty; lz = tz;
         c.kit.afterimage(p.rig, { color: '#b08aff', op: .55, life: .2 });
         stepTo(p, tx + Math.sin(a) * d, tz + Math.cos(a) * d, f);
