@@ -167,6 +167,7 @@ export default {
         },
         dashEnd(c, pos) { void pos; c.kit.flash({ x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, { color: '#fff2c0', r: 1.3, life: .2 }); play('sv4_160_land', .6); },
       });
+      c.finish(.8); // (the petals' fall: every piece lives with the cast)
     },
     sfx: {
       sv4_160_step: { rv: .4, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 880], [.2, 1320]], a: .01, d: .2, v: .05 }); A.nz(t, { buf: 'pink', type: 'bandpass', q: 2, fc: [[0, 2500], [.2, 5000]], a: .01, d: .2, v: .12 }); } },
@@ -207,7 +208,7 @@ export default {
   // ---- Aegis Petal (BUFF): an absorb shield on ONE ally (the nearest member of her party or friendly figure within 12 m, else
   // herself): 20% of its health for 8 s. Six gold-white petals rise round it and close over it into a bud
   'SKL-162': {
-    e: { tgt: 'self', anim: 'aegis', pv: 9, dur: .5, el: 'light', tags: ['buff', 'shield', 'ally'], cost: 26, cd: 12,
+    e: { tgt: 'self', anim: 'aegis', pv: 9, dur: .55, el: 'light', tags: ['buff', 'shield', 'ally'], cost: 26, cd: 12,
       desc: L('שישה עלי כותרת של אור נסגרים סביב חבר אחד קרוב (12 מטרים; בלי חבר: סביבך) ונהיים מגן שבולע נזק בשיעור 20% מהבריאות שלו, ל-8 שניות.', 'Six petals of light close round one ally near you (12 m; with none, round you) and become a shield that absorbs damage worth 20% of its health, for 8 s.', 'Seis pétalos de luz se cierran alrededor de un aliado cercano (12 m; si no hay, alrededor de ti) y se vuelven un escudo que absorbe daño por el 20 % de su salud, durante 8 s.') },
     run(c) {
       const g = c.g; play('sv4_162_open', .8);
@@ -218,14 +219,15 @@ export default {
         for (let i = 0; i < 6; i++) {
           const pe = vox('b9petalL', PETAL, PETAL_PAL, { px: .13, depth: 1, outline: false }), a0 = i * TAU / 6;
           c.kit.add(pe, 1.1, (e, k) => {
-            const q = posOf(h), close = ease(Math.min(1, e.t / .55)), a = a0 + e.t * 1.6, r = .95 - .55 * close;
+            const q = posOf(h), close = ease(Math.min(1, e.t / .3)), a = a0 + e.t * 1.6, r = .95 - .55 * close;
             pe.position.set(q.x + Math.sin(a) * r, gy + .2 + 1.1 * close, q.z + Math.cos(a) * r);
             pe.rotation.set(-.2 - close * .9, a + PI, 0); setOpacity(pe, k < .75 ? 1 : (1 - k) / .25);
           });
         }
         c.kit.groundMark({ x: P.x, y: gy, z: P.z }, { kind: 'shield', r: 1.3, color: '#ffe08a', life: 1.2, grow: .3 });
-        c.at(.75, 'impact', () => { allies(g)?.apply(h, { k: 'shield', pct: .2, time: 8, cap: .2 }); play('sv4_162_close', .9); });
+        c.at(.5, 'impact', () => { allies(g)?.apply(h, { k: 'shield', pct: .2, time: 8, cap: .2 }); play('sv4_162_close', .9); }); // (within her pose: a skill cast next never cuts it off)
       });
+      c.finish(1.35);
     },
     sfx: {
       sv4_162_open: { rv: .5, f(A, t) { for (const [i, f] of [784, 988, 1175].entries()) A.tone(t + i * .06, { w: 'sine', f, a: .02, d: .4, v: .04 }); } },
@@ -236,7 +238,7 @@ export default {
   // ---- Purity Seal (BUFF, a cleanse on ONE): the ally with the least health within 12 m (herself too): every debuff off, and
   // for 4 s none can land on it. A gold seal comes down over it and stamps the ground
   'SKL-163': {
-    e: { tgt: 'self', anim: 'heal', pv: 10, dur: .55, el: 'light', tags: ['buff', 'cleanse', 'ally'], cost: 30, cd: 15,
+    e: { tgt: 'self', anim: 'heal', pv: 10, dur: .65, el: 'light', tags: ['buff', 'cleanse', 'ally'], cost: 30, cd: 15,
       desc: L('חותם זהב יורד על החבר הפגוע ביותר בטווח 12 מטרים (גם עליך): כל הדיבאפים יורדים ממנו, ובמשך 4 שניות שום דיבאף חדש לא נדבק.', 'A golden seal comes down on the most hurt ally within 12 m (you too): every debuff comes off, and for 4 s no new one takes hold.', 'Un sello dorado desciende sobre el aliado más herido a 12 m (tú también): se le quitan todos los perjuicios y durante 4 s ninguno nuevo prende.') },
     run(c) {
       const g = c.g; play('sv4_163_rise', .8);
@@ -256,6 +258,7 @@ export default {
           c.kit.shock(q, { color: '#ffd860', r0: .3, r1: 2, life: .35 }); play('sv4_163_stamp', 1);
         });
       });
+      c.finish(1.0);
     },
     sfx: {
       sv4_163_rise: { rv: .4, f(A, t) { A.tone(t, { w: 'triangle', fc: [[0, 523], [.4, 784]], a: .1, d: .3, v: .04 }); } },
@@ -306,6 +309,7 @@ export default {
         allies(g)?.many(allyList(g, 10), { k: 'buff', id: 'sv4_165', ward: .25, time: 8, color: '#ffd860', label: L('מגן השמש', 'Sunlit Ward', 'Guarda Solar') });
         play('sv4_165_shine', .9);
       });
+      c.finish(1.65);
     },
     sfx: {
       sv4_165_rise: { rv: .6, f(A, t) { A.tone(t, { w: 'sawtooth', fc: [[0, 262], [.5, 392]], a: .2, d: .3, v: .03, filt: ['lowpass', 1200] }); A.tone(t, { w: 'sine', fc: [[0, 523], [.5, 784]], a: .2, d: .3, v: .04 }); } },
@@ -316,7 +320,7 @@ export default {
   // ---- Ambrosia Drop (HEAL, signature): a great drop of ambrosia falls on the ally with the least health within 12 m (herself
   // too) and heals it 24% of its health over 6 s; it splashes in gold and leaves a glowing pool a moment
   'SKL-166': {
-    e: { tgt: 'self', anim: 'heal', pv: 13, dur: .55, el: 'light', tags: ['heal', 'ally', 'hot'], heal: { party: true }, cost: 34, cd: 10,
+    e: { tgt: 'self', anim: 'heal', pv: 13, dur: .6, el: 'light', tags: ['heal', 'ally', 'hot'], heal: { party: true }, cost: 34, cd: 10,
       desc: L('טיפת אמברוסיה גדולה נופלת על החבר הפגוע ביותר בטווח 12 מטרים (גם עליך) ומרפאת אותו ב-24% מהבריאות במשך 6 שניות.', 'A great drop of ambrosia falls on the most hurt ally within 12 m (you too) and heals it 24% of its health over 6 s.', 'Una gran gota de ambrosía cae sobre el aliado más herido a 12 m (tú también) y le cura un 24 % de su salud en 6 s.') },
     run(c) {
       const g = c.g; play('sv4_166_gather', .8);
@@ -338,6 +342,7 @@ export default {
           play('sv4_166_splash', 1);
         });
       });
+      c.finish(2.2);
     },
     sfx: {
       sv4_166_gather: { rv: .5, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 1046], [.4, 1568]], a: .1, d: .3, v: .03 }); } },
@@ -436,6 +441,7 @@ export default {
           play('sv4_169_mend', .9);
         });
       });
+      c.finish(1.1);
     },
     sfx: {
       sv4_169_see: { rv: .5, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 392], [.5, 587]], a: .2, d: .3, v: .04, vib: [6, 8, .1] }); } },
@@ -467,6 +473,7 @@ export default {
         c.kit.flash(topOf(f, .7), { color: '#c8a8ff', r: 1.1, life: .18 });
         play('sv4_170_seal', .9);
       });
+      c.finish(1.5);
     },
     sfx: {
       sv4_170_whisper: { rv: .6, f(A, t) { A.nz(t, { buf: 'pink', type: 'bandpass', q: 6, fc: [[0, 900], [.3, 1600]], a: .1, d: .2, v: .1 }); } },
@@ -493,6 +500,7 @@ export default {
         allies(g)?.many(allyList(g, 12), cleanseFx);
         play('sv4_171_wave', .9);
       });
+      c.finish(1.15);
     },
     sfx: {
       sv4_171_open: { rv: .6, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 220], [.35, 440]], a: .2, d: .2, v: .05 }); A.nz(t, { buf: 'pink', type: 'bandpass', q: 3, fc: [[0, 500], [.35, 1500]], a: .3, d: .1, v: .06 }); } },
@@ -518,9 +526,10 @@ export default {
             st.position.set(q.x + (1 - fall) * 1.2, gy + 5.5 - 4.2 * ease(fall), q.z - (1 - fall) * .6); bill(st, cam); st.rotateZ(e.t * 5);
             st.visible = e.t >= d0; setOpacity(st, fall < 1 ? 1 : Math.max(0, 1 - (e.t - d0 - .45) / .3));
             if (fall >= 1 && !e.hit) { e.hit = true; allies(g)?.apply(h, { k: 'mana', pct: .25, time: 8 }); play('sv4_172_land', .6); }
-          });
+          }).launched = true; // (a star on its way still lands when a skill cuts into the cast)
         });
       });
+      c.finish(1.4); // (each star gives its mana where it lands: the cast lives till the last one has)
     },
     sfx: {
       sv4_172_call: { rv: .7, f(A, t) { A.tone(t, { w: 'sine', fc: [[0, 1568], [.5, 2349]], a: .1, d: .4, v: .025 }); A.tone(t, { w: 'sine', fc: [[0, 784], [.5, 1175]], a: .1, d: .4, v: .03 }); } },
@@ -571,7 +580,7 @@ export default {
   // ---- Oracle's Mercy (HEAL, signature): the Pythia's tripod appears by the ally with the least health within 12 m (herself
   // too); its teal smoke rises round it: it heals 15% of its health at once and is shielded by 10% of it for 6 s
   'SKL-174': {
-    e: { tgt: 'self', anim: 'heal', pv: 21, dur: .6, el: 'celestial', tags: ['heal', 'ally', 'shield'], heal: { party: true }, cost: 42, cd: 16,
+    e: { tgt: 'self', anim: 'heal', pv: 21, dur: .65, el: 'celestial', tags: ['heal', 'ally', 'shield'], heal: { party: true }, cost: 42, cd: 16,
       desc: L('החצובה של הפיתיה מופיעה ליד החבר הפגוע ביותר בטווח 12 מטרים (גם לידך): העשן הטורקיז שלה מרפא אותו ב-15% מהבריאות מיד ונותן לו מגן של 10% ממנה ל-6 שניות.', 'The Pythia\'s tripod appears by the most hurt ally within 12 m (you too): its teal smoke heals it 15% of its health at once and shields it for 10% of it for 6 s.', 'El trípode de la Pitia aparece junto al aliado más herido a 12 m (tú también): su humo turquesa le cura al instante un 15 % de su salud y lo escuda con un 10 % de ella durante 6 s.') },
     run(c) {
       const g = c.g; play('sv4_174_smoke', .8);
@@ -591,6 +600,7 @@ export default {
           play('sv4_174_mercy', .9);
         });
       });
+      c.finish(1.6);
     },
     sfx: {
       sv4_174_smoke: { rv: .6, f(A, t) { A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 400], [.6, 1200]], a: .2, d: .4, v: .15 }); } },
