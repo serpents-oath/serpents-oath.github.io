@@ -41,6 +41,7 @@ if (batch) {
   const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.fillStyle = '#2a2230'; o.fillRect(0, 0, out.width, out.height);
   const cv = document.createElement('canvas');
   const R = createRenderer(cv, { fixed: [TW, TH], alpha: true, fov: 8, outlinePx: 1 }); R.post.uniforms.vig.value = 0;
+  R.camera.near = .3; R.camera.updateProjectionMatrix(); if (R.post.uniforms.cNear) R.post.uniforms.cNear.value = .3; // (the game's near clip, 4 m, hid models under ~0.47 m: daggers, charms)
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#fff4e0', '#5a4a6a', 1.35));
   const key = new THREE.DirectionalLight('#fff0d8', 2.0); key.position.set(-3, 8, 6); scene.add(key);

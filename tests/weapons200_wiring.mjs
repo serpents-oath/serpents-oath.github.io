@@ -63,6 +63,11 @@ try {
       return { calls: (w.proxies || 0) + un, proxies: w.proxies || 0, unmerged: un, why: un ? w.why : undefined, w: g.hero.weapon, off: g.hero.gear.shield }; });
     const hold = (main, off) => page.evaluate(async ([main, off]) => { const g = __g, H = g.hero, p = g.player, C = await import('/js/catalog.js');
       H.noLocks = true; // (the MAX code, cheats.js, re-set each frame: the job's stat needs are not what this checks)
+      // (each hold changes her hands' pose twice: in the town the item is in her hand for a frame, then slung on her back. rigbatch.js
+      // leaves a part that changes more than 6 times in 90 frames to draw by itself, for good; at play speed 90 frames are half a
+      // second, but this headless page on a busy machine runs 1-2 frames a second, so 90 frames spanned the holds before and the
+      // hands went "live" at the 4th or 5th hold, whatever was held. Each hold starts with the flip history of a player's pace.)
+      g.player.rig.root.userData.rb?.flips?.clear();
       for (const id of [main, off].filter(Boolean)) { C.resolve(id); if (!H.weapons.includes(id) && C.catOf(id) !== 'shield') H.weapons.push(id); }
       H.gear.shield = null; H.stowedShield = null; p.equip(main);
       if (off) { if (C.catOf(off) === 'shield') { if (!H.gearOwned.includes(off)) H.gearOwned.push(off); H.wear(off, 'shield'); } else { H.spare[off] = (H.spare[off] | 0) + 1; H.equipOff(off); } }
