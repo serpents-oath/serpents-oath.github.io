@@ -64,6 +64,14 @@ function pv(key, rows, pal, o = {}) {
   return grp;
 }
 const fade = (grp, k) => setOpacity(grp, grp.userData.op * k);
+// fl(c, pos, o): c.kit.flash drawn one step under the foes' HP plates (renderOrder 19, the plates' 20): a flash at a foe's
+// chest otherwise lands between two plates in the depth sort and splits their batched run (measured: two extra draws a foe).
+// CANDIDATE FOR THE KIT: the flash's own order.
+const fl = (c, pos, o) => { const e = c.kit.flash(pos, o); if (e?.obj) e.obj.renderOrder = 19; return e; };
+// tr(c, getPos, o): c.kit.trail with its group given an order of its own (three's group order: its dots sort as one block),
+// since the kit's dots draw at order 0 among the world's own transparent pieces and split their batched runs (measured: a trail
+// cost 2-4 draws over open ground, 1 this way). CANDIDATE FOR THE KIT: the trail group's order.
+const tr = (c, getPos, o) => { const e = c.kit.trail(getPos, o); if (e?.obj) e.obj.renderOrder = 7; return e; };
 
 // a look-only arrow (or any pooled model) from a to b in T s on an arc of height h; it sticks where it lands for `stick` s
 // (fading), onLand(pos) once. The damage is never its business (the runner's or the cast's own blow).
@@ -178,14 +186,14 @@ export default {
       const pal = { F: '#7ad86a', S: '#d8c49a', H: '#e8ecf0' };
       runStd(c, {
         launch(c, from, dir, i) {
-          if (!i) { play('sv4_040_loose'); c.kit.flash(from, { color: '#b8f0a8', r: .55, life: .12 }); }
+          if (!i) { play('sv4_040_loose'); fl(c, from, { color: '#b8f0a8', r: .55, life: .12 }); }
           const m = pv('a040', ARROW, pal, { z: true, px: .08 }); m.position.set(from.x, from.y + (i ? .07 : -.07), from.z);
           const ent = c.kit.add(m, 1);
-          c.kit.trail(() => (ent.dead ? null : m.position), { color: i ? '#a8f098' : '#ffffff', size: .045, life: .2, dur: .7, every: .014 });
+          tr(c, () => (ent.dead ? null : m.position), { color: i ? '#a8f098' : '#ffffff', size: .045, life: .2, dur: .7, every: .014 });
           return ent;
         },
         contact(c, P, foe, wall, i) {
-          c.kit.flash(P, { color: '#c8f0b8', r: foe ? .75 : .5, life: .14 });
+          fl(c, P, { color: '#c8f0b8', r: foe ? .75 : .5, life: .14 });
           if (foe && !i) { c.kit.debris(P, { n: 4, colors: ['#7ad86a', '#e8e0c8'], size: .05, speed: 2.2, up: 2, life: .45 }); play('sv4_040_hit'); }
         },
       });
@@ -214,13 +222,13 @@ export default {
         const mid = { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + 3.2, z: (a.z + b.z) / 2 };
         // two legs: the climb (to the side, wheeling) then the stoop, steep and fast
         fly(c, m, a, mid, .22, { h: .6 });
-        c.at(.47, null, () => { const m2 = pv('falcon', FALCON, FALCON_PAL, { flat: true, px: .12 }); const tt = alive(c.tgt) ? chest(c.tgt) : b; fly(c, m2, mid, tt, .15, {}); c.kit.trail(() => (m2.parent ? m2.position : null), { color: '#ffd890', size: .07, life: .25, dur: .2, every: .01 }); });
-        c.kit.trail(() => (m.parent ? m.position : null), { color: '#e8c890', size: .06, life: .3, dur: .25, every: .015 });
+        c.at(.47, null, () => { const m2 = pv('falcon', FALCON, FALCON_PAL, { flat: true, px: .12 }); const tt = alive(c.tgt) ? chest(c.tgt) : b; fly(c, m2, mid, tt, .15, {}); tr(c, () => (m2.parent ? m2.position : null), { color: '#ffd890', size: .07, life: .25, dur: .2, every: .01 }); });
+        tr(c, () => (m.parent ? m.position : null), { color: '#e8c890', size: .06, life: .3, dur: .25, every: .015 });
       });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0], P = f ? chest(f) : ctr;
-          c.kit.flash(P, { color: '#ffe0a0', r: 1.1, life: .18 });
+          fl(c, P, { color: '#ffe0a0', r: 1.1, life: .18 });
           c.kit.debris(P, { n: 6, colors: ['#c89858', '#8a6a3a', '#fff2d8'], size: .07, speed: 2.4, up: 3, life: .7, gravity: 6 });
           if (f) { play('sv4_047_hit'); g.hitstop?.(.03); }
         },
@@ -243,7 +251,7 @@ export default {
       c.at(.12, null, () => c.kit.shock(p.pos, { color: '#c8a050', r0: 1.9, r1: .35, life: .38 }));
       runStd(c, { buffAt: .4, buff(c) {
         const h = at(p, p.facing, .45, 1.2);
-        c.kit.flash(h, { color: '#fff0c0', r: .9, life: .22 });
+        fl(c, h, { color: '#fff0c0', r: .9, life: .22 });
         c.kit.groundMark(p.pos, { kind: 'sigil', r: .9, color: '#e8c070', life: .9, grow: .2 });
         play('sv4_042_lock', .8);
       } });
@@ -269,7 +277,6 @@ export default {
         fade(eye, k > .7 ? (1 - k) / .3 : 1);
       });
       runStd(c, { buffAt: .2, buff(c) {
-        c.kit.flash({ x: p.pos.x, y: p.pos.y + 2.75, z: p.pos.z }, { color: '#8af06a', r: 1.3, life: .2 });
         c.kit.shock(p.pos, { color: '#3a9a2a', r0: .4, r1: 1.5, life: .35, opacity: .8 });
       } });
     },
@@ -293,12 +300,12 @@ export default {
         const wisp = c.kit.core(a, { color: '#ff8a2a', r: .16, life: .3 });
         const perp = { x: Math.cos(p.facing), z: -Math.sin(p.facing) };
         c.kit.add(null, .29, (e) => { const q = Math.min(1, e.t / .29), w = Math.sin(q * PI * 3) * .9 * (1 - q); wisp.obj.position.set(a.x + (b.x - a.x) * q + perp.x * w, a.y + (b.y - a.y) * q + Math.sin(q * PI) * .5, a.z + (b.z - a.z) * q + perp.z * w); });
-        c.kit.trail(() => (wisp.dead ? null : wisp.obj.position), { color: '#ffb04a', size: .1, life: .3, dur: .32, every: .012, rise: .6 });
+        tr(c, () => (wisp.dead ? null : wisp.obj.position), { color: '#ffb04a', size: .1, life: .3, dur: .32, every: .012, rise: .6 });
       });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0]; if (!f) return;
-          c.kit.flash(chest(f), { color: '#ff9a3a', r: 1.2, life: .2 });
+          fl(c, chest(f), { color: '#ff9a3a', r: 1.2, life: .2 });
           overFoe(c, f, pv('fox', FOX, FOX_PAL, { px: .07, ink: '#2a0c04' }), 10, { still: () => f.marked > now(g) });
           play('sv4_043_mark');
         },
@@ -323,11 +330,11 @@ export default {
           play('sv4_041_loose');
           const m = pv('a041', THORN_ARROW, pal, { z: true, px: .07 }); m.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(m, 1.2, (e) => { m.rotateZ(.25); });
-          c.kit.trail(() => (ent.dead ? null : m.position), { color: '#8a1a1a', size: .05, life: .35, dur: 1, every: .03, rise: -1.2 });
+          tr(c, () => (ent.dead ? null : m.position), { color: '#8a1a1a', size: .05, life: .35, dur: 1, every: .03, rise: -1.2 });
           return ent;
         },
         contact(c, P, foe) {
-          c.kit.flash(P, { color: '#ff6a5a', r: .8, life: .15 });
+          fl(c, P, { color: '#ff6a5a', r: .8, life: .15 });
           if (!foe) return;
           c.kit.groundMark(foe.pos, { kind: 'venom', r: .75, color: '#9a1a1a', life: 3, fade: .3 });
           for (const st of c.core.statusOn(foe, 'bleed')) st.color = '#e8202a'; // (its ticks' puffs: blood, not the element's colour)
@@ -355,11 +362,11 @@ export default {
           play('sv4_044_loose');
           const m = pv('a044', ARROW, pal, { z: true, px: .085 }); m.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(m, 1.2);
-          c.kit.trail(() => (ent.dead ? null : m.position), { color: '#4a4a52', size: .045, life: .55, dur: 1.2, every: .02, jitter: .1 });
+          tr(c, () => (ent.dead ? null : m.position), { color: '#4a4a52', size: .045, life: .55, dur: 1.2, every: .02, jitter: .1 });
           return ent;
         },
         contact(c, P, foe) {
-          c.kit.flash(P, { color: '#d8e0f0', r: .7, life: .14 });
+          fl(c, P, { color: '#d8e0f0', r: .7, life: .14 });
           if (!foe) return;
           play('sv4_044_coil');
           const until = now(g) + 3;
@@ -420,7 +427,7 @@ export default {
         dashStart(c) {
           d0 = { x: p.pos.x, z: p.pos.z };
           c.kit.shock(p.pos, { color: '#d8fff0', r0: .3, r1: 1.6, life: .3 });
-          c.kit.trail(() => p.pos, { color: '#d8fff0', size: .09, life: .4, dur: .3, every: .02, rise: .4, jitter: .3 });
+          tr(c, () => p.pos, { color: '#d8fff0', size: .09, life: .4, dur: .3, every: .02, rise: .4, jitter: .3 });
         },
         dashStep(c, pos) { if (d0) p.lift = Math.sin(Math.min(1, Math.hypot(pos.x - d0.x, pos.z - d0.z) / 6) * PI) * .45; },
         dashEnd(c, pos) {
@@ -451,11 +458,11 @@ export default {
           const second = h.cond === 'others';
           for (const f of foes) {
             const b = chest(f);
-            if (second && c.primary) { const a = chest(c.primary), m = pv('a052', ARROW, pal, { z: true, px: .08 }); fly(c, m, a, b, .12, { h: 1.1 }); c.kit.trail(() => (m.parent ? m.position : null), { color: '#ffb060', size: .06, life: .3, dur: .14, every: .008 }); }
-            c.kit.flash(b, { color: second ? '#ffd0a0' : '#ff9a3a', r: second ? .9 : 1.1, life: .16 });
+            if (second && c.primary) { const a = chest(c.primary), m = pv('a052', ARROW, pal, { z: true, px: .08 }); fly(c, m, a, b, .12, { h: 1.1 }); tr(c, () => (m.parent ? m.position : null), { color: '#ffb060', size: .06, life: .3, dur: .14, every: .008 }); }
+            fl(c, b, { color: second ? '#ffd0a0' : '#ff9a3a', r: second ? .9 : 1.1, life: .16 });
           }
           if (foes.length) play(second ? 'sv4_052_ping' : 'sv4_040_hit', .9);
-          else if (!second) { const b = at(p, p.facing, 12, .2); c.kit.flash(b, { color: '#ff9a3a', r: .6, life: .14 }); }
+          else if (!second) { const b = at(p, p.facing, 12, .2); fl(c, b, { color: '#ff9a3a', r: .6, life: .14 }); }
         },
       });
     },
@@ -477,11 +484,11 @@ export default {
         launch(c, from) {
           const m = pv('crescent', CRESCENT, CRESCENT_PAL, { px: .09, flat: true }); m.position.set(from.x, from.y, from.z);
           const inner = m.userData.inner, ent = c.kit.add(m, 1.4, (e) => { inner.rotation.z = e.t * 18; });
-          c.kit.trail(() => (ent.dead ? null : m.position), { color: '#bfe8ff', size: .08, life: .25, dur: 1.4, every: .015 });
+          tr(c, () => (ent.dead ? null : m.position), { color: '#bfe8ff', size: .08, life: .25, dur: 1.4, every: .015 });
           return ent;
         },
         contact(c, P, foe) {
-          c.kit.flash(P, { color: '#e0f4ff', r: 1, life: .16 });
+          fl(c, P, { color: '#e0f4ff', r: 1, life: .16 });
           if (!foe) return;
           play('sv4_054_split');
           const f = c.p.facing;
@@ -515,11 +522,11 @@ export default {
       runStd(c, { buffAt: .5, buff(c) {
         install(g); ST.reachAdd = 4; ST.reachUntil = now(g) + 12;
         const eye = at(p, p.facing, .2, 1.7);
-        c.kit.flash(eye, { color: '#ffe8a0', r: 1, life: .2 });
+        fl(c, eye, { color: '#ffe8a0', r: 1, life: .2 });
         let d = 0; const f = p.facing;
         const tip = { x: eye.x, y: eye.y - .4, z: eye.z };
         c.kit.add(null, .3, (e, k) => { d = k * 21; tip.x = p.pos.x + Math.sin(f) * d; tip.z = p.pos.z + Math.cos(f) * d; });
-        c.kit.trail(() => tip, { color: '#fff0c0', size: .06, life: .35, dur: .3, every: .008 });
+        tr(c, () => tip, { color: '#fff0c0', size: .06, life: .35, dur: .3, every: .008 });
         play('sv4_050_focus', .8);
       } });
     },
@@ -542,11 +549,11 @@ export default {
           play('sv4_049_loose');
           const m = pv('a049', ARROW, pal, { z: true, px: .08 }); m.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(m, 1.2);
-          c.kit.trail(() => (ent.dead ? null : m.position), { color: '#bfe0ff', size: .06, life: .3, dur: 1.2, every: .012 });
+          tr(c, () => (ent.dead ? null : m.position), { color: '#bfe0ff', size: .06, life: .3, dur: 1.2, every: .012 });
           return ent;
         },
         contact(c, P, foe) {
-          c.kit.flash(P, { color: '#d8ecff', r: .8, life: .14 });
+          fl(c, P, { color: '#d8ecff', r: .8, life: .14 });
           if (!foe) return;
           const X = foe.pos.x, Z = foe.pos.z, Y = gy(c, X, Z, foe.pos.y);
           const big = pv('pin', ARROW, { F: '#6a98ff', S: '#b8d4ff', H: '#ffffff' }, { px: .2, z: true, opacity: .85 });
@@ -572,7 +579,7 @@ export default {
     run(c) {
       const p = c.p, pal = { F: '#e8dcc0', S: '#a88858', H: '#d8e0e8' };
       play('sv4_040_draw', .9);
-      c.at(.25, null, () => { play('sv4_051_up'); const a = at(p, p.facing, .3, 1.6); fly(c, pv('a051', ARROW, pal, { z: true, px: .085 }), a, { x: a.x, y: a.y + 9, z: a.z }, .3, {}); c.kit.flash(a, { color: '#fff0d0', r: .6, life: .12 }); });
+      c.at(.25, null, () => { play('sv4_051_up'); const a = at(p, p.facing, .3, 1.6); fly(c, pv('a051', ARROW, pal, { z: true, px: .085 }), a, { x: a.x, y: a.y + 9, z: a.z }, .3, {}); fl(c, a, { color: '#fff0d0', r: .6, life: .12 }); });
       runStd(c, {
         telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 3.5, life, color: '#e8d0a0' }); },
         impact(c, h, ctr, foes, i) {
@@ -581,8 +588,8 @@ export default {
             const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * R, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r, Y = gy(c, X, Z, ctr.y);
             fly(c, pv('a051', ARROW, pal, { z: true, px: .085 }), { x: X + .4, y: Y + 7, z: Z + .2 }, { x: X, y: Y + .3, z: Z }, .12, { stick: .5 + i * .1 });
           }
-          c.kit.debris(ctr, { n: 4, colors: ['#a88858', '#6a5a40'], size: .09, speed: 2.5, up: 2.5, life: .5, r0: 1.5 });
-          for (const f of foes) c.kit.flash(chest(f), { color: '#fff0d0', r: .7, life: .12 });
+          if (!i) c.kit.debris(ctr, { n: 4, colors: ['#a88858', '#6a5a40'], size: .09, speed: 2.5, up: 2.5, life: .5, r0: 1.5 });
+          for (const f of foes) fl(c, chest(f), { color: '#fff0d0', r: .7, life: .12 });
           play('sv4_051_rain', .6 + i * .1);
         },
       });
@@ -609,8 +616,8 @@ export default {
             const sd = (Math.random() - .5) * 1.6, up = (Math.random() - .5) * .5, b = { x: o.x + Math.sin(f) * 14 + Math.cos(f) * sd, y: a.y + up, z: o.z + Math.cos(f) * 14 - Math.sin(f) * sd };
             fly(c, pv('needle', NEEDLE, pal, { z: true, px: .05 }), { x: a.x + Math.cos(f) * sd * .1, y: a.y + up * .2, z: a.z - Math.sin(f) * sd * .1 }, b, .2, {});
           }
-          if (!i) c.kit.flash(a, { color: '#bfefff', r: .9, life: .2 });
-          for (const e of foes) c.kit.flash(chest(e), { color: '#9ae8ff', r: .5, life: .1 });
+          if (!i) fl(c, a, { color: '#bfefff', r: .9, life: .2 });
+          for (const e of foes) fl(c, chest(e), { color: '#9ae8ff', r: .5, life: .1 });
           if (i === 5) c.kit.debris({ x: o.x + Math.sin(f) * 13, y: a.y - .6, z: o.z + Math.cos(f) * 13 }, { n: 6, colors: ['#9ae8ff', '#ffffff'], size: .06, speed: 3, up: 2, life: .5 });
           play('sv4_053_hiss', .5 + (i % 2) * .2);
         },
@@ -648,12 +655,12 @@ export default {
           const Y = gy(c, ctr.x, ctr.z, ctr.y), top = { x: ctr.x, y: Y + 7.5, z: ctr.z };
           if (!h.heavy) {
             for (let j = 0; j < 5; j++) { const a = (j / 5 + i * .13) * TAU, r = 1 + (j % 3) * 1.3, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r; fly(c, pv('a055', ARROW, pal, { z: true, px: .085 }), top, { x: X, y: gy(c, X, Z, Y) + .25, z: Z }, .14, { stick: .35 }); }
-            for (const f of foes) c.kit.flash(chest(f), { color: '#d8ecff', r: .7, life: .12 });
+            for (const f of foes) fl(c, chest(f), { color: '#d8ecff', r: .7, life: .12 });
             play('sv4_051_rain', .7); return;
           }
           c.kit.wall(ctr, { color: '#bfe0ff', r0: .8, r1: 5.5, h: 1.2, layers: 2, life: .5 });
           c.kit.groundMark(ctr, { kind: 'sigil', r: 4.5, color: '#9ac8ff', life: 1.8 });
-          c.kit.flash({ x: ctr.x, y: Y + 1.5, z: ctr.z }, { color: '#f0f8ff', r: 4.5, life: .3 });
+          fl(c, { x: ctr.x, y: Y + 1.5, z: ctr.z }, { color: '#f0f8ff', r: 4.5, life: .3 });
           g.flash?.(.1, '#d8ecff'); g.shake?.(.45); g.hitstop?.(.07); play('sv4_055_break');
           void ctr0;
         },
@@ -682,9 +689,9 @@ export default {
           const beam = pv('beam', BEAM, { Y: '#fff2a0' }, { z: true, px: .12, depth: 1, opacity: .9 });
           beam.position.set(a.x + Math.sin(f) * 9, a.y, a.z + Math.cos(f) * 9); beam.rotation.y = f;
           c.kit.add(beam, .35, (e, k) => { beam.scale.set(1 - k * .7, 1 - k * .7, 18 / 1.92); fade(beam, 1 - k); });
-          c.kit.flash(a, { color: '#ffe060', r: 1.6, life: .2 });
-          c.kit.flash({ x: o.x + Math.sin(f) * 18, y: a.y, z: o.z + Math.cos(f) * 18 }, { color: '#ffe060', r: 1.2, life: .22 });
-          for (const e of foes) c.kit.flash(chest(e), { color: '#fff6c0', r: 1, life: .18 });
+          fl(c, a, { color: '#ffe060', r: 1.6, life: .2 });
+          fl(c, { x: o.x + Math.sin(f) * 18, y: a.y, z: o.z + Math.cos(f) * 18 }, { color: '#ffe060', r: 1.2, life: .22 });
+          for (const e of foes) fl(c, chest(e), { color: '#fff6c0', r: 1, life: .18 });
           play('sv4_059_beam'); if (foes.length) g.hitstop?.(.03);
         },
       });
@@ -711,19 +718,19 @@ export default {
           for (let i = 0; i < 5; i++) c.at(.16 + i * .07, null, () => {
             P5 = P5 || ptsFor(c.point); const q = P5[i];
             if (!i) play('sv4_057_volley');
-            fly(c, pv('a057', ARROW, pal, { z: true, px: .085 }), bow(p), { x: q.x, y: q.y + .35, z: q.z }, .2, { h: 1.6, stick: .95 - i * .07, onLand: (pos) => c.kit.flash(pos, { color: '#8aff6a', r: .5, life: .12 }) });
+            fly(c, pv('a057', ARROW, pal, { z: true, px: .085 }), bow(p), { x: q.x, y: q.y + .35, z: q.z }, .2, { h: 1.6, stick: .95 - i * .07, onLand: (pos) => fl(c, pos, { color: '#8aff6a', r: .5, life: .12 }) });
           });
           c.at(.62, null, () => { // the constellation: a spark walks the star's lines (0 2 4 1 3 0)
             const ord = [0, 2, 4, 1, 3, 0], q = { x: 0, y: 0, z: 0 };
             c.kit.add(null, .34, (e, k) => { const s = Math.min(4.999, k * 5), j = Math.floor(s), u = s - j, A = P5[ord[j]], B = P5[ord[j + 1]]; q.x = A.x + (B.x - A.x) * u; q.y = A.y + .45 + (B.y - A.y) * u; q.z = A.z + (B.z - A.z) * u; });
-            c.kit.trail(() => q, { color: '#a8ff7a', size: .1, life: .22, dur: .33, every: .006 });
+            tr(c, () => q, { color: '#a8ff7a', size: .1, life: .22, dur: .33, every: .006 });
             play('sv4_057_link', .7);
           });
         },
         impact(c, h, ctr, foes) {
-          c.kit.flash({ x: ctr.x, y: ctr.y + .6, z: ctr.z }, { color: '#a8ff7a', r: 3.2, life: .25 });
-          for (const q of P5 || []) c.kit.flash({ x: q.x, y: q.y + .5, z: q.z }, { color: '#c8ff8a', r: 1, life: .2 });
-          for (const f of foes) c.kit.flash(chest(f), { color: '#e8ffc0', r: .9, life: .16 });
+          fl(c, { x: ctr.x, y: ctr.y + .6, z: ctr.z }, { color: '#a8ff7a', r: 3.2, life: .25 });
+          for (const q of P5 || []) fl(c, { x: q.x, y: q.y + .5, z: q.z }, { color: '#c8ff8a', r: 1, life: .2 });
+          for (const f of foes) fl(c, chest(f), { color: '#e8ffc0', r: .9, life: .16 });
           play('sv4_057_burst'); g.shake?.(.2); g.hitstop?.(.04);
         },
       });
@@ -753,7 +760,7 @@ export default {
       runStd(c, { buffAt: .3, buff(c) {
         install(g); ST.oathAdd = .3; ST.oathUntil = now(g) + 12;
         c.kit.groundMark(p.pos, { kind: 'sigil', r: 1.6, color: '#ffcf4a', life: 1.4, grow: .3 });
-        for (const f of c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: 20, cap: 6 })) if (f.marked > now(g)) c.kit.flash(chest(f), { color: '#ffcf4a', r: .9, life: .3 });
+        for (const f of c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: 20, cap: 6 })) if (f.marked > now(g)) fl(c, chest(f), { color: '#ffcf4a', r: .9, life: .3 });
         play('sv4_047_cry', .9);
       } });
     },
@@ -776,11 +783,11 @@ export default {
           play('sv4_061_shot', .7 + (i === 6 ? .3 : 0));
           const m = pv('a061', ARROW, pal, { z: true, px: i === 6 ? .1 : .075 }); m.position.set(from.x, from.y + (i % 2 ? .1 : -.06), from.z);
           const ent = c.kit.add(m, 1);
-          if (i === 6) c.kit.trail(() => (ent.dead ? null : m.position), { color: '#ffb84a', size: .07, life: .25, dur: 1, every: .012 });
+          if (i === 6) tr(c, () => (ent.dead ? null : m.position), { color: '#ffb84a', size: .07, life: .25, dur: 1, every: .012 });
           return ent;
         },
         contact(c, P, foe, wall, i) {
-          c.kit.flash(P, { color: i === 6 ? '#ffd890' : '#ffe0b0', r: i === 6 ? 1.1 : .55, life: .12 });
+          fl(c, P, { color: i === 6 ? '#ffd890' : '#ffe0b0', r: i === 6 ? 1.1 : .55, life: .12 });
           if (foe && i === 6) { c.kit.debris(P, { n: 4, colors: ['#a86a2a', '#ffb84a'], size: .06, speed: 2.5, up: 2, life: .4 }); c.g.hitstop?.(.03); play('sv4_040_hit', 1); }
         },
       });
@@ -804,11 +811,11 @@ export default {
           play('sv4_056_hiss', .8);
           const m = pv('a056', VIPER, pal, { z: true, px: .075 }); m.position.set(from.x, from.y, from.z);
           const inner = m.userData.inner, ent = c.kit.add(m, 1.2, (e) => { inner.rotation.x = Math.sin(e.t * 30) * .35; });
-          c.kit.trail(() => (ent.dead ? null : m.position), { color: '#7ae04a', size: .07, life: .3, dur: 1.2, every: .02, rise: -.5 });
+          tr(c, () => (ent.dead ? null : m.position), { color: '#7ae04a', size: .07, life: .3, dur: 1.2, every: .02, rise: -.5 });
           return ent;
         },
         contact(c, P, foe) {
-          c.kit.flash(P, { color: '#8fe05a', r: .9, life: .15 });
+          fl(c, P, { color: '#8fe05a', r: .9, life: .15 });
           if (!foe) return;
           c.kit.groundMark(foe.pos, { kind: 'venom', r: 1, color: '#5ac83a', life: 2.2, fade: .3 });
           play('sv4_056_bite');
@@ -839,7 +846,7 @@ export default {
           const set = c.set('bloom');
           for (const f of fs) { if (c.core.strike(c, f, h.beu, { set, from: pt })) c.core.cc(c, f, c.e.cc[0], pt); }
           for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; fly(c, pv('thorn', THORN, THORN_PAL, { z: true, px: .09 }), { x: pt.x, y: pt.y + .4, z: pt.z }, { x: pt.x + Math.sin(a) * R, y: pt.y + .3, z: pt.z + Math.cos(a) * R }, .14, { stick: .5, raw: true }); }
-          for (const f of fs) c.kit.raw.flash(chest(f), { color: '#ffc0e0', r: .9, life: .16 });
+          for (const f of fs) { const e = c.kit.raw.flash(chest(f), { color: '#ffc0e0', r: .9, life: .16 }); if (e?.obj) e.obj.renderOrder = 19; }
           play('sv4_060_burst'); g.shake?.(.15);
         } });
       });
@@ -863,8 +870,8 @@ export default {
         impact(c, h, ctr, foes) {
           const s = c.kit.groundMark(ctr, { kind: 'shield', r: 4, color: '#b8d860', life: 8, grow: .06, fade: .12, opacity: .85, upd: (e) => { e.obj.rotation.z += .004; } }); s.launched = true;
           c.kit.shock(ctr, { color: '#d8f080', r0: 1, r1: 4.6, life: .4 });
-          c.kit.flash({ x: ctr.x, y: ctr.y + .6, z: ctr.z }, { color: '#f0ffc0', r: 2.6, life: .25 });
-          for (const f of foes) { c.kit.flash(chest(f), { color: '#e0ff90', r: 1, life: .2 }); }
+          fl(c, { x: ctr.x, y: ctr.y + .6, z: ctr.z }, { color: '#f0ffc0', r: 2.6, life: .25 });
+          for (const f of foes) { fl(c, chest(f), { color: '#e0ff90', r: 1, life: .2 }); }
           play('sv4_062_stamp'); g.shake?.(.25); g.hitstop?.(.04);
         },
       });
@@ -902,7 +909,7 @@ export default {
             fly(c, pv('a063', ARROW, pal, { z: true, px: h.heavy ? .11 : .08 }), a, b, .12, {});
             q.s.rotation.y = Math.atan2(b.x - a.x, b.z - a.z) - PI / 2;
           }
-          for (const f of foes) c.kit.flash(chest(f), { color: h.heavy ? '#f0ffd0' : '#a8ffb0', r: h.heavy ? 1.3 : .8, life: .16 });
+          for (const f of foes) fl(c, chest(f), { color: h.heavy ? '#f0ffd0' : '#a8ffb0', r: h.heavy ? 1.3 : .8, life: .16 });
           if (!h.heavy) { play('sv4_057_volley', .8); return; }
           c.kit.shock(p.pos, { color: '#8af0a0', r0: 1, r1: 9.5, life: .5 });
           c.kit.groundMark(p.pos, { kind: 'sigil', r: 5, color: '#6ad88a', life: 2 });
