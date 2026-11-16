@@ -2,7 +2,8 @@
 // switch off. Part 1 (node): the city plan of 30-50 (js/weapons200/places.js), its checks and the table place -> what it sells.
 // Part 2 (headless Chromium, an online dev start at level 80, js/weapons200/sources.js): no old weapon rolled, dropped, given, crafted
 // or on a shelf; the master's village (hall outfitter) sells its class's 1-29; the cities of 30-50 sell the plan; above 50 as today.
-// The arrows of the 200 (16.11): the archer master's outfitter and the weaponsmiths that sell a bow, each grade where it fits; a buy.
+// The arrows of the 200 (16.11): the archer master's outfitter, the 30-50 weaponsmiths that sell a bow, every weaponsmith above 50
+// (bow or not), each grade where it fits; a buy.
 // Part 3: the same page without the switch: today's catalog, untouched.
 //   PW_CORE=<.../playwright-core/index.mjs> PORT=<free port> node tests/wsys_sources.mjs        (SHOT=1 also saves the Delphi weaponsmith)
 import { serve, browserUp, openGame, ROOT, ok, tally, sleep } from './jobs_testkit.mjs';
@@ -111,10 +112,11 @@ try {
   ok('on: the other masters\' outfitters sell no arrows', ['marathon', 'den', 'hecate'].every((h) => !A.halls[h].length), A.halls);
   ok('on: the price an arrow is the game\'s (rules.js arrowPrice)', Object.values(A.halls).flat().concat(Object.values(A.cities).flatMap((c) => c.arrows)).every((x) => x.each === arrowPrice(x.lvl)));
   for (const [c, x] of Object.entries(A.cities)) {
-    const want = !x.bow ? [] : x.band ? ['sa_wpn_0116'] : x.lv > 50 ? ROWS.filter((r) => r.cat === 'arrows' && r.lvl > 50 && r.lvl <= x.lv && r.max >= x.lv).map((r) => r.base) : [];
+    const want = [...(x.band && x.bow ? ['sa_wpn_0116'] : []), ...(x.lv > 50 ? ROWS.filter((r) => r.cat === 'arrows' && r.lvl > 50 && r.lvl <= x.lv && r.max >= x.lv).map((r) => r.base) : [])];
     ok(`on: ${c} (level ${x.lv}${x.band ? ', a city of 30-50' : ''}, ${x.bow ? 'sells a bow' : 'no bow'}) sells the arrows ${want.join(' ') || 'none'}`, JSON.stringify(x.arrows.map((a) => a.base).sort()) === JSON.stringify(want.sort()), x.arrows);
   }
   ok('on: some city weaponsmith of 30-50 sells a bow and the arrows of 40', Object.values(A.cities).some((x) => x.band && x.bow && x.arrows.length));
+  ok('on: above 50 a weaponsmith sells its grade whatever its rack (Knossos, level ' + A.cities.knossos.lv + (A.cities.knossos.bow ? ', a bow' : ', no bow') + ')', A.cities.knossos.lv > 50 && A.cities.knossos.arrows.length > 0, A.cities.knossos);
   ok(`on: a buy (dev start): 480 + 50 asked -> 500, ${R.buy.each} an arrow taken from the purse, the item owned; then full`, R.buy.qmax === 20 && R.buy.n1 === 500 && R.buy.d1 === R.buy.d0 - 20 * R.buy.each && R.buy.item && R.buy.state && R.buy.full && R.buy.full.can === false && R.buy.again === false, R.buy);
   ok('on: no page error', !errors.length, errors.slice(0, 3));
   // the table: place -> what it sells (30-50)
