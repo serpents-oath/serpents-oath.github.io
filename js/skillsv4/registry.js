@@ -5,6 +5,7 @@
 //                   4 s, the pure moves 4 s) is read as it is: an own getter, so skillrules.js's attack / move rule leaves it
 //   the cast table  skills.js addCast -> skillpacks castCatalog -> the entry's run(c) (PACKS[id])
 //   the sounds      audio.js addSfx
+//   the pose's way  posevar.js POSE_VAR[id] = e.pv (a skill sharing a pose with another plays it its own way)
 //   the icon        EXTRA_ICONS[id] for ALL 193 (the authored and the "soon" ones alike): its cell cut from the one sheet
 //                   (icons.js), so the bar, the skill window, the shop and the tooltips all show the sheet (weapons.js iconFor)
 // refresh(g): the numbers by her level and job (jobt1data.js, the job tables' rule): k = tierK(level, tier) x JOB_MUL[job],
@@ -14,6 +15,7 @@ import { toSkill } from '../skillcat.js';
 import { budgetOf } from '../skillcat.js';
 import { PACKS, castCatalog } from '../skillpacks/index.js';
 import { addCast } from '../skills.js';
+import { POSE_VAR } from '../posevar.js';
 import { addSfx, SFX_NAMES } from '../audio.js';
 import { tierK, manaFor, JOB_MUL } from '../online/jobt1data.js';
 import { SKILLS_V4, BY_ID } from './index.js';
@@ -56,6 +58,7 @@ export function installRegistry(g) {
     else s.cd = a.e.cd || 0;
     SKILLS[id] = s; // (weapons.js's table applies skillrules.js: mana x.5, an attack's cooldown 0 and damage x.8, a blessing's cd x.8)
     PACKS[id] = { run: a.run };
+    if (a.e.pv) POSE_VAR[id] = a.e.pv; // (e.pv: its own way of playing a shared pose, posevar.js / models.js poseVar; sent to the others as 'pose~pv')
     addCast(id, (gg, p, sk, tgt) => { const c = castCatalog(gg, sk.id, tgt, !sk.onMove); if (!sk.onMove) p.castSerial = c.serial; return null; });
     for (const [n, def] of Object.entries(a.sfx || {})) { addSfx(n, def); if (!SFX_NAMES.includes(n)) SFX_NAMES.push(n); }
   }

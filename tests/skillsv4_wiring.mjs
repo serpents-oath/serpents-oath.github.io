@@ -1,7 +1,7 @@
 // SKILLS V4 batch 0 (Roy 15.11): the wiring in a real browser (headless Chromium, the online dev start, the page's stand-in
 // server js/online/jobsdev.js). Serves the worktree itself on PORT.
 //   off      the switch off (no ?skillsv4): js/skillsv4/online.js never loads, no SKL id in SKILLS, no g.sv4, the bar as before
-//   on       ?skillsv4=1: the 11 reference skills registered (name, icon from the sheet, mana / cd by the rules), all 193 icons,
+//   on       ?skillsv4=1: the 11 reference skills (and every batch's authored ones) registered (name, icon from the sheet, mana / cd by the rules), all 193 icons,
 //            Salmon Toss on the bar in Charge's place, the old kit converted (successors on the same slot), the save keeps the
 //            old kit exactly and adds jobKitV4, the 'soon' lock for skills not authored yet
 //   cast     every reference skill casts at the dev start: damage of each attack (beu x tierK x JOB_MUL x .8 x her unit, within
@@ -63,7 +63,8 @@ try {
         slots: [...g.hero.slots], skills: [...g.hero.skills], name: SKILLS['SKL-001']?.name, debt: !!g.sv4Debt };
     });
     if (want('on')) {
-      ok('on: the 11 reference skills registered in SKILLS', JSON.stringify(r0.skl) === JSON.stringify([...REFS].sort()), r0.skl);
+      const au0 = await page.evaluate(async () => Object.keys((await import('/js/skillsv4/skills/index.js')).AUTHORED).sort());
+      ok('on: the 11 reference skills and every batch\'s authored ones registered in SKILLS', REFS.every((id) => r0.skl.includes(id)) && JSON.stringify(r0.skl) === JSON.stringify(au0), r0.skl);
       ok('on: an icon for each of the 193 (EXTRA_ICONS), iconFor gives the sheet cell', r0.icons === 193 && r0.icon && r0.icon2, { icons: r0.icons, icon: r0.icon });
       ok('on: Salmon Toss in her skills and on her bar, Charge gone from both', r0.skills.includes('SKL-000') && r0.slots.includes('SKL-000') && !r0.skills.includes('charge') && !r0.slots.includes('charge'), { slots: r0.slots, skills: r0.skills });
       ok('on: the debt layer is up', r0.debt);
@@ -83,23 +84,28 @@ try {
       const same = JSON.stringify(sv.oSkills) === JSON.stringify(sv.old.skills) && JSON.stringify(sv.oSlots) === JSON.stringify(sv.old.slots);
       ok('on: the save writes her old kit as loaded (no SKL id in skills / slots / jobKit)', same && !JSON.stringify([sv.oSkills, sv.oSlots, sv.kitOld]).includes('SKL-'), sv);
       ok('on: the save adds jobKitV4 (Salmon Toss in it) and the hero keeps the v4 kit after a save', !!sv.v4?.warrior?.skills?.includes('SKL-000') && sv.hero.includes('SKL-000'), sv.v4);
-      const lk = await page.evaluate(() => { const J = __g.jobs; return { soon: J.skillLock('SKL-002'), soonText: J.lockText('SKL-002'), job: J.skillLock('SKL-126'), jobText: J.lockText('SKL-126'), salmon: J.skillLock('SKL-000'), mine: J.skillLock('SKL-001'), tier: J.skillLock('SKL-192') }; });
+      const lk = await page.evaluate(async () => { const J = __g.jobs, { AUTHORED } = await import('/js/skillsv4/skills/index.js'), { SKILLS_V4 } = await import('/js/skillsv4/index.js'), soon = SKILLS_V4.find((r) => !AUTHORED[r.id])?.id; return { soonId: soon, soon: J.skillLock(soon), soonText: J.lockText(soon), job: J.skillLock('SKL-126'), jobText: J.lockText('SKL-126'), salmon: J.skillLock('SKL-000'), mine: J.skillLock('SKL-001'), tier: J.skillLock('SKL-192') }; });
       ok('on: the locks: not authored -> soon, another job -> job, Salmon free, her own free', lk.soon === 'soon' && lk.soonText && lk.job === 'job' && lk.jobText && lk.salmon === null && lk.mine === null && lk.tier === null, lk);
     }
     if (want('cast') || want('prims') || want('shop') || want('window')) {
       if (want('shop')) {
         // the trainer (Enyo, the warrior's hall): the authored v4 skills of its job she does not own, and no old skill; the priest no job skill
         const st = await page.evaluate(async () => {
-          const g = __g, P = g.jobPlaces.people, shop = P.list.find((p) => p.key === 'enyo').shop, other = P.list.find((p) => p.key === 'sibyl').shop, { BY_ID } = await import('/js/skillsv4/index.js'), { priceV4 } = await import('/js/skillsv4/kit.js');
+          const g = __g; g.hero.addItem('drachma', 1e6); const P = g.jobPlaces.people, shop = P.list.find((p) => p.key === 'enyo').shop, other = P.list.find((p) => p.key === 'sibyl').shop, { BY_ID } = await import('/js/skillsv4/index.js'), { priceV4 } = await import('/js/skillsv4/kit.js');
           const sk = g.shops.stock(shop).filter((o) => o.kind === 'skill'), os = g.shops.stock(other).filter((o) => o.kind === 'skill');
           const { SOURCE } = await import('/js/online/skillecon.js'), cities = [...new Set(Object.values(SOURCE).filter((x) => x.src === 'priest').map((x) => x.city).filter(Boolean))];
           const pr = cities.flatMap((c) => g.shops.stock({ role: 'priest', place: c, S: { cx: 0, cz: 0 } }).filter((o) => o.kind === 'skill').map((o) => o.id)), priest = cities.length;
           const { JOB_SKILLS } = await import('/js/online/jobskills.js');
-          return { ids: sk.map((o) => o.id).sort(), prices: sk.every((o) => o.price[0].n === priceV4(o.id)), jobs: [...new Set(sk.map((o) => BY_ID.get(o.id)?.job))], other: os.filter((o) => o.can).map((o) => o.id), priestJob: pr.filter((id) => JOB_SKILLS[id]), priest: !!priest };
+          const { AUTHORED } = await import('/js/skillsv4/skills/index.js'), wantIds = Object.keys(AUTHORED).filter((id) => BY_ID.get(id)?.job === 'warrior' && !g.hero.skills.includes(id)).sort();
+        return { want: wantIds, ids: sk.map((o) => o.id).sort(), prices: sk.every((o) => o.price[0].n === priceV4(o.id)), jobs: [...new Set(sk.map((o) => BY_ID.get(o.id)?.job))], other: os.map((o) => ({ id: o.id, can: o.can, prof: o.profOther || null, ask: !!o.confirm?.text?.en, note: o.note?.en || '' })), priestJob: pr.filter((id) => JOB_SKILLS[id]), priest: !!priest };
         });
-        ok('shop: Enyo sells exactly the authored warrior v4 skills she does not own (003 006 015 192), at priceV4, no old skill', JSON.stringify(st.ids) === JSON.stringify(['SKL-003', 'SKL-006', 'SKL-015', 'SKL-192']) && st.prices && st.jobs.length === 1 && st.jobs[0] === 'warrior', st);
-        ok('shop: another hall\'s trainer sells her nothing; a priest sells no old job skill', !st.other.length && st.priest && !st.priestJob.length, st);
-        const b = await page.evaluate(async () => { const g = __g, H = g.hero, shop = g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop; H.addItem('drachma', 1e5); const d0 = H.count('drachma'); const r = await g.shops.buy(shop, 's:SKL-003', 1); return { r: !!r, paid: d0 - H.count('drachma'), has: H.skills.includes('SKL-003'), kit: g.sv4.V.kits.warrior.skills.includes('SKL-003') }; });
+        ok('shop: Enyo sells exactly the authored warrior v4 skills she does not own (of the references: 003 006 015 192), at priceV4, no old skill', JSON.stringify(st.ids) === JSON.stringify(st.want) && ['SKL-003', 'SKL-006', 'SKL-015', 'SKL-192'].every((id) => st.ids.includes(id)) && st.prices && st.jobs.length === 1 && st.jobs[0] === 'warrior', st);
+        const m126 = st.other.find((o) => o.id === 'SKL-126');
+        ok('shop (Roy r37): the wizard\'s trainer sells a warrior Mana Bloom too: marked another profession\'s, asked first', !!m126 && m126.can && m126.prof === 'otherProf' && m126.ask && /not of your profession/.test(m126.note), st.other);
+        ok('shop: a priest sells no old job skill', st.priest && !st.priestJob.length, st);
+        const lv = await page.evaluate(() => { const g = __g, H = g.hero, L0 = H.level, shop = g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop; H.level = 30; const o = g.shops.stock(shop).filter((x) => x.kind === 'skill'); H.level = L0; const f = (id) => o.find((x) => x.id === id); return { b: f('SKL-003') && { can: f('SKL-003').can }, d: f('SKL-015') && { can: f('SKL-015').can, note: f('SKL-015').note?.en } }; });
+        ok('shop (Roy 15.11): above her level a skill is shown but not sold (Guardian\'s Debt, 49, at 30); War Breath (27) is', lv.b?.can === true && lv.d?.can === false && /level 49/.test(lv.d.note || ''), lv);
+        const b = await page.evaluate(async () => { const g = __g, H = g.hero, shop = g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop; const d0 = H.count('drachma'); const r = await g.shops.buy(shop, 's:SKL-003', 1); return { r: !!r, paid: d0 - H.count('drachma'), has: H.skills.includes('SKL-003'), kit: g.sv4.V.kits.warrior.skills.includes('SKL-003') }; });
         ok('shop: buying War Breath at the trainer: 5800 drachmas, in her skills and her v4 kit', b.r && b.paid === 5800 && b.has && b.kit, b);
         // skills_v4_sync (the stand-in): her orphans refunded once, never twice
         const rf = await page.evaluate(async () => {
@@ -202,8 +208,9 @@ try {
     if (want('window')) {
       const w = await page.evaluate(async () => {
         const g = __g, ui = g.ui, v = ui.skillView({}); if (!v) return null;
+        const { AUTHORED } = await import('/js/skillsv4/skills/index.js'), { SKILLS_V4 } = await import('/js/skillsv4/index.js'), soon = SKILLS_V4.find((r) => !AUTHORED[r.id] && r.job === 'warrior')?.id;
         const ids = v.branches.flatMap((b) => b.nodes.map((n) => n.id));
-        return { mode: v.mode, tabs: v.branches.map((b) => b.id), n: ids.length, allV4: ids.every((id) => /^SKL-\d{3}$/.test(id)), salmon: v.state('SKL-000'), soon: v.state('SKL-002'), learned: v.state('SKL-001'), extra: v.extra.length, soonText: v.stateText('SKL-002'), row: v.rowLabel(0), sig: ui.skillViewSig() };
+        return { mode: v.mode, tabs: v.branches.map((b) => b.id), n: ids.length, allV4: ids.every((id) => /^SKL-\d{3}$/.test(id)), salmon: v.state('SKL-000'), soonId: soon, soon: v.state(soon), learned: v.state('SKL-001'), extra: v.extra.length, soonText: v.stateText(soon), row: v.rowLabel(0), sig: ui.skillViewSig() };
       });
       ok('window: the skills window shows the v4 tree: category tabs, every node an SKL id, Salmon learnt, Bronze Cut learnt, the unbuilt ones soon', !!w && w.mode === 'tree' && w.tabs.includes('STRIKE') && w.tabs.includes('ULTIMATE') && w.allV4 && w.salmon === 'learned' && w.learned === 'learned' && w.soon === 'soon' && w.extra > 0 && /^v4:/.test(w.sig), w);
       const opened = await page.evaluate(async () => { __g.ui.onOpenSkills(); for (let i = 0; i < 40 && !document.querySelector('#skillwin .snode'); i++) await new Promise((r) => setTimeout(r, 150)); const n = document.querySelectorAll('#skillwin .snode').length; __g.ui.closeAll?.(); return n; });

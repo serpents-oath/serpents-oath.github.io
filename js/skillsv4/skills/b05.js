@@ -27,14 +27,15 @@
 // in the per-frame updates (scratch scalars only).
 // No ink outlines (voxel's outline): fxrun.js keeps one vertex range per geometry, and an ink (no vertex colours) drawn in a run
 // before its body leaves the body's run black (each mask carries its own dark rim instead).
-// Local helpers that could move to the kit (listed in the batch report): pooled voxels (vox / pooled), slash crescents (slash),
-// a billboard (bill), Nightglass's evasion layer (evadeOn: g.jobs.evade asked first), Soul Nick's weaken reader (weakenOn:
-// core.cc 'weaken' was read by nothing in v4).
+// Its helpers pooled / vox, bill, slash, thrust, evadeOn (Nightglass) and weakenOn (Soul Nick) now live in the shared kit
+// ../vfx.js (same names); this file imports them and re-exports them for the files that import them from here.
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
 import { voxel, setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { trap } from '../prims.js';
+import { pooled, vox, bill, slash, thrust, evadeOn, weakenOn, EVADE, CRESCENT } from '../vfx.js';
+export { pooled, vox, bill, slash, thrust, evadeOn, weakenOn }; // (moved to ../vfx.js, the shared kit; kept here for b06)
 import { t } from '../../i18n.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -53,16 +54,6 @@ const PV = { 'SKL-080': 41, 'SKL-081': 42, 'SKL-084': 43, 'SKL-083': 44, 'SKL-08
 const pose = (c) => { if (c.pose && PV[c.id]) c.p.skillPV = PV[c.id]; };
 
 // ------------------------------------------------------------------------------------------------ voxel masks (cached geometry)
-// a slash crescent: a "smile", the outer (lower) rim bright, the inner rim dark; tips at the top corners
-const CRESCENT = [
-  'H...............H',
-  'HE.............EH',
-  '.HE...........EH.',
-  '.WHE.........EHW.',
-  '..WHHE.....EHHW..',
-  '...WWHHHHHHHHW...',
-  '.....WWWWWWWW....',
-];
 // a thin throwing knife, tip to +x: a dark grip, a guard, a steel blade
 const KNIFE = [
   '...G........',
@@ -70,8 +61,6 @@ const KNIFE = [
   'HHHGSSSSSWW.',
   '...G........',
 ];
-// a needle thrust's streak, the bright point to +x
-const NEEDLE = ['..HHHHSSSSSSWWW', 'HHHHSSSSSSSWWWW'];
 // a broad blade (Ebon Fan, Blade Fever, the twelve blades), tip to +x
 const BLADE = [
   'GG..........',
@@ -132,7 +121,6 @@ const WEB = (() => {
   return rows;
 })();
 // palettes (each geometry is cached per mask + palette: skillkit.js voxelGeometry)
-const P_SHADOW = { W: '#f4f0ff', H: '#9a8ad0', E: '#2a1a44' };
 const P_VENOM = { W: '#e8ffb0', H: '#8fe05a', E: '#1e4a10' };
 const P_DUSK = { W: '#ffe6c8', H: '#ff7a5a', E: '#6a1a5a' };
 const P_DUSK2 = { W: '#ffd0f0', H: '#c04ad8', E: '#3a1050' };
@@ -142,7 +130,6 @@ const P_GLASS = { W: '#ffffff', H: '#8a7ad8', E: '#2a2a6a' };
 const P_GUILL = { W: '#fff2d8', H: '#ff9a5a', E: '#4a0a3a' };
 const K_STEEL = { G: '#6a4a2a', H: '#2a1a14', S: '#c8d0dc', W: '#ffffff' };
 const K_NIGHT = { G: '#c04ad8', H: '#140a24', S: '#4a3a7a', W: '#d8c8ff' };
-const N_STEEL = { H: '#6a6a8a', S: '#d8e0ec', W: '#ffffff' };
 const N_DUSK = { H: '#8a2a5a', S: '#ff9a6a', W: '#fff0d0' };
 const N_SHINE = { H: '#9a8ad0', S: '#e8e4ff', W: '#ffffff' };
 const B_EBON = { G: '#c04ad8', H: '#3a2a4a', S: '#1a1222', W: '#ff9a7a' };
@@ -156,69 +143,6 @@ const RAVEN_PAL = { B: '#140e20', T: '#2a2040', K: '#4a3a6a', S: '#c8d0dc', W: '
 const SAW_PAL = { D: '#3a2a4a', R: '#ff6a9a', S: '#d0dcec', W: '#ffffff' };
 const WEB_PAL = { T: '#1a1026', G: '#c8c0e8' };
 
-// ------------------------------------------------------------------------------------------------ local helpers (kit candidates)
-// pooled voxel models: a model whose last use has left the scene (the kit dropped it) is taken again, so after the first few
-// casts no material or geometry is made. The pool's own materials are never disposed by the kit (userData.own = false).
-const POOL = new Map(), POOL_MAX = 14;
-function pooled(key, make) {
-  let a = POOL.get(key); if (!a) POOL.set(key, (a = []));
-  for (const o of a) if (!o.parent) { o.position.set(0, 0, 0); o.rotation.order = 'YXZ'; o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.visible = true; setOpacity(o, 1); return o; }
-  const o = make(); o.rotation.order = 'YXZ';
-  if (a.length < POOL_MAX) { a.push(o); for (const m of o.userData.mats || []) m.userData.own = false; }
-  return o;
-}
-const vox = (key, rows, pal, o = {}) => pooled(key, () => voxel(rows, pal, o));
-// keep an object facing the camera (a billboard), no allocation
-const bill = (obj, cam) => { if (cam) obj.quaternion.copy(cam.quaternion); };
-// a slash crescent at P, across the facing yaw: roll turns it in its own plane (0: a level cut, +-PI/2: an upright one), tilt
-// lays it back toward the sky (the camera looks down); it swells and fades
-function slash(c, P, yaw, o = {}) {
-  const px = o.px ?? .07, g = vox('cr' + (o.pk || 'sh') + px, CRESCENT, o.pal || P_SHADOW, { px, depth: 1, outline: false });
-  g.position.set(P.x, P.y, P.z); g.rotation.set(o.tilt ?? -.7, yaw, o.roll || 0);
-  const life = o.life ?? .2, s0 = o.s0 ?? .55, s1 = o.s1 ?? 1.1, roll = o.roll || 0, spin = o.spin || 0;
-  return c.kit.add(g, life, (e, k) => { const s = s0 + (s1 - s0) * ease(k); g.scale.set(s, s, s); if (spin) g.rotation.z = roll + spin * k; setOpacity(g, k < .45 ? 1 : (1 - k) / .55); });
-}
-// a thrust streak from P along yaw (Twin Prick, Razor Waltz, Silent Edge's shine): it shoots `len` m forward and fades
-function thrust(c, P, yaw, o = {}) {
-  const px = o.px ?? .045, g = vox('nd' + (o.pk || 'st') + px, NEEDLE, o.pal || N_STEEL, { px, depth: 1, outline: false });
-  g.rotation.set(o.tilt ?? -1.2, yaw - PI / 2, 0);
-  const sx = Math.sin(yaw), sz = Math.cos(yaw), len = o.len ?? .7, life = o.life ?? .14;
-  return c.kit.add(g, life, (e, k) => { const d = len * ease(k); g.position.set(P.x + sx * d, P.y, P.z + sz * d); g.scale.set(1 + k * .4, 1, 1); setOpacity(g, k < .6 ? 1 : (1 - k) / .4); });
-}
-
-// Nightglass's evasion (her side of a blessing the core does not carry): g.jobs.evade (entities.js Player.damage asks it before
-// her guard, never for a blow that must land, a sting or a marked ground attack) is asked this first while it lasts
-const EVADE = { until: -1, p: 0, g: null };
-const EV_TEXT = L('התחמקות', 'Evade', 'Esquiva');
-function evadeOn(g, p, time) {
-  EVADE.g = g; EVADE.p = p; EVADE.until = (g.time || 0) + time;
-  const J = g.jobs; if (!J || J._b05Ev === J.evade) return;
-  const ev0 = J.evade;
-  J.evade = (from, o) => {
-    if (EVADE.until > (g.time || 0) && Math.random() < EVADE.p) {
-      const pl = g.player; play('sv4_100_dodge', .6);
-      if (pl && g.skillCore) g.skillCore.kit.flash({ x: pl.pos.x, y: pl.pos.y + 1.1, z: pl.pos.z }, { color: '#8ab8ff', r: .9, life: .16 });
-      return t(EV_TEXT);
-    }
-    return ev0 ? ev0(from, o) : null;
-  };
-  J._b05Ev = J.evade;
-}
-// Soul Nick's 'weaken' (core.cc stores e._skWeak; nothing in v4 read it): her side, a blow from a weakened foe (the nearest
-// living foe within 3.5 m of where the blow came from) is softened by its share before anything else (wrapped once per Player)
-function weakenOn(g) {
-  const p = g.player; if (!p || p._b05Weak === p.damage) return;
-  const d0 = p.damage;
-  p.damage = function (amount, from, o = {}) {
-    if (from && !o.tick && amount > 0) {
-      let src = null, bd = 3.5;
-      for (const e of g.enemies || []) { if (!alive(e)) continue; const d = Math.hypot(e.pos.x - from.x, e.pos.z - from.z); if (d < bd) { bd = d; src = e; } }
-      const w = src?._skWeak; if (w && w.until > (g.time || 0)) amount *= 1 - Math.min(.5, w.amt);
-    }
-    return d0.call(this, amount, from, o);
-  };
-  p._b05Weak = p.damage;
-}
 export const B05 = { EVADE, weakenOn }; // (the test reads them)
 
 // ------------------------------------------------------------------------------------------------ the skills
