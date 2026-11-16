@@ -6,7 +6,7 @@
 //     --write   writes js/weapons200/icons/<batch>.js (the batch's ONLY shared output besides models/<batch>.js)
 //     --sheet   the contact sheet: model at the game camera's pitch, icon 48 px (x2), icon 32 px (x2), names (tools/weapons200_sheet.html)
 //     --hand    each item in her hand in the game (online dev start, ?weapons200=1), a crop round her, 4 a row
-//   Env: PORT (default 9896), PW_CORE, CHROMIUM (tests/jobs_testkit.mjs)
+//   Env: PORT (default 9896), PW_CORE, CHROMIUM (tests/jobs_testkit.mjs); for --hand: HAND_YAW (x PI from her facing), HAND_PITCH, HAND_N
 import { serve, browserUp, openGame, quiet, sleep, ROOT } from '../tests/jobs_testkit.mjs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -42,14 +42,16 @@ try {
     await page.getByText('Later', { exact: true }).click({ timeout: 2000 }).catch(() => {});
     await page.evaluate(() => { const u = document.getElementById('ui'); if (u) u.style.visibility = 'hidden'; }); // (the HUD and any story panel off the picture)
     const shots = []; await sleep(1500); // (the light settles before the first crop)
-    for (const w of ids) {
-      const r = await page.evaluate(async (w) => { const g = __g, H = g.hero; H.noLocks = true; const id = g.weapons200.grant(w); if (!id) return null; H.gear.shield = null; H.stowedShield = null; g.player.equip(id); g.player.wearGear?.();
+    for (const w of ids.slice(0, +(process.env.HAND_N || ids.length))) {
+      const r = await page.evaluate(async ([w, HAND_YAW, HAND_PITCH]) => { const g = __g, H = g.hero; H.noLocks = true; const id = g.weapons200.grant(w); if (!id) return null; H.gear.shield = null; H.stowedShield = null; g.player.equip(id); g.player.wearGear?.();
+        g.storyFight = true; // (sheet only: not at peace in the town, so the weapon is in her hand, not slung on her back: main.js stowWeapons)
         if (g.cam) g.cam.zoom = .32; // (the follow camera brought in close: the weapon reads in the crop)
-        if (g.cam) g.cam.yaw = g.cam.yawCur = g.player.facing + Math.PI * .75; // (the camera swung round to her front, three-quarters, her right hand toward it)
-        return id; }, w);
+        if (g.cam) g.cam.yaw = g.cam.yawCur = g.player.facing + Math.PI * HAND_YAW; // (the camera swung round to her sword side)
+        const P = g.player.pos; if (g.cam) g.cam.focus = { x: P.x, y: P.y + .75, z: P.z, k: 1, pitch: HAND_PITCH }; // (sheet only: low, near level, so a one-hander held at her side reads against her)
+        return id; }, [w, +(process.env.HAND_YAW ?? -.4), +(process.env.HAND_PITCH ?? .25)]);
       await sleep(900);
       const box = await page.evaluate(() => { const g = __g, v = g.player.pos.clone(); v.y += 1; v.project(g.R.camera); const c = document.querySelector('canvas'), b = c.getBoundingClientRect(); return { x: b.left + (v.x + 1) / 2 * b.width, y: b.top + (1 - v.y) / 2 * b.height }; });
-      const S = 150; shots.push(await page.screenshot({ type: 'png', clip: { x: Math.max(0, box.x - S / 2), y: Math.max(0, box.y - S / 2), width: S, height: S } }));
+      const S = 150; shots.push(await page.screenshot({ type: 'png', timeout: 120000, clip: { x: Math.max(0, box.x - S / 2), y: Math.max(0, box.y - S / 2), width: S, height: S } }));
       if (!r) console.warn('no grant', w);
     }
     if (errors.length) console.warn('page errors', errors.slice(0, 3));

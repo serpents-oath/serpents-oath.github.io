@@ -51,7 +51,7 @@ const ease = (k) => 1 - (1 - k) * (1 - k);
 const V = new THREE.Vector3(); // (a scratch point for g.fx.spawn: no allocation in a frame)
 const sparks = (g, P, n, o) => g.fx?.spawn?.(V.set(P.x, P.y, P.z), n, o);
 // a piece that lives on when a skill cuts into the cast (Cast.interrupt keeps `launched` pieces), the cast open for its life
-const lasting = (c, ent, life) => { if (ent) ent.launched = true; c.finish(c.t + life + .1); return ent; };
+export const lasting = (c, ent, life) => { if (ent) ent.launched = true; c.finish(c.t + life + .1); return ent; };
 
 // ------------------------------------------------------------------------------------------------ generated masks (made once)
 // a seeded jagged bolt along +x (len columns, 5 rows): a white core, a blue glow round it, a few forks
@@ -77,7 +77,7 @@ function vbolt(len, seed) {
   return g.map((r) => r.join(''));
 }
 // a flat disc / ring from above (N x N), each cell's char from its radius r and angle a
-function disc(N, cell) {
+export function disc(N, cell) {
   const C = (N - 1) / 2, rows = [];
   for (let y = 0; y < N; y++) { let s = ''; for (let x = 0; x < N; x++) { const dx = x - C, dy = y - C; s += cell(Math.hypot(dx, dy), Math.atan2(dy, dx), dx, dy); } rows.push(s); }
   return rows;
@@ -245,7 +245,7 @@ const STORM_PAL = { D: '#20203a', H: '#3e3e66', G: '#9a9ad0', W: '#e8f4ff' };
 const CLOUD_PAL = { D: '#1c1c30', H: '#3a3a5c', G: '#8a8ab8' };
 
 // a pooled model whose nose (+x) is turned to +z, so lookAt (the projectile stepper's) aims it
-const voxZ = (key, rows, pal, o) => pooled(key, () => { const g = new THREE.Group(), m = voxel(rows, pal, o); m.rotation.y = -PI / 2; g.add(m); g.userData.mats = m.userData.mats; return g; });
+export const voxZ = (key, rows, pal, o) => pooled(key, () => { const g = new THREE.Group(), m = voxel(rows, pal, o); m.rotation.y = -PI / 2; g.add(m); g.userData.mats = m.userData.mats; return g; });
 // a lightning bolt from A to B (a pooled jagged strip stretched between them; roll leans it back toward the camera)
 function link(c, A, B, o = {}) {
   const v = o.v ?? ((Math.random() * HB.length) | 0), px = o.px ?? .07, w = o.w ?? 1, life = o.life ?? .16;
