@@ -83,13 +83,27 @@ export const OFF_SHARE = {
 //               basic spell does not get), so against the warrior's two-hander it fell from .68 (tier 1) to .36 (tier 5); the support
 //               path's .43 to .22. x BASIC_SPELL[tier] (online.js: a basic spell's blow while she holds one of the 200). Roy keeps the
 //               wizard out of the parity ("the wizard won't hit much with a normal blow") and the rogue ahead at bosses (the
-//               coordinator 16.11): each tier's factor is the largest (to the ~.95 parity value) that keeps the damage wizard's solo boss
-//               DPS at or under .95 of the rogue's (dagger + charm) at 10 30 50 70 110 180 250 280, her spell counted at its real
-//               cadence (tools/weapons200_sim.mjs bossSolo). Her basic spell then: .95 (tiers 1-3), .84 (tier 4), .59 (tier 5) of the
-//               two-hander; the support path keeps its share of it. Her wand's own swing stays weak (.40 of the two-hander: the wand's
+//               coordinator 16.11; Roy 16.11 18:27: the archer and the rogue the strongest at bosses): each tier's factor is the
+//               largest (to the ~.95 parity value) that keeps the damage wizard's solo boss DPS at or under .90 of the rogue's (dagger +
+//               charm) at 10 30 50 70 110 180 250 280, her spell counted at its real cadence (tools/weapons200_sim.mjs bossSolo). Her
+//               basic spell then: .88 (tier 1), .95 (tiers 2-3), .70 (tier 4), .38 (tier 5) of the two-hander; the support path keeps its share of it. Her wand's own swing stays weak (.40 of the two-hander: the wand's
 //               dps .45). Its mana is today's (3 / 4 / 5 / 6 / 7 a cast)
 export const WEAPON_MUL = { sword1: 1, axe1: 1, sword2: 1, axe2: 1, dagger: 1, bow: 1.06, crossbow: 1.07, wand: 1, staff: 1 };
-export const BASIC_SPELL = { 1: 1.39, 2: 1.17, 3: 1.51, 4: 1.65, 5: 1.65 };
+export const BASIC_SPELL = { 1: 1.29, 2: 1.17, 3: 1.51, 4: 1.37, 5: 1.08 };
+//   ARCHER_BOSS Roy 16.11 18:27: "the archer and the rogue the strongest against bosses, weaker at AOE; the boss strength from the
+//               single-target attacks". Her bow / crossbow's blows (basic and skill) against a boss or an elite only x this factor by
+//               her level (linear between the anchors; online.js: the items' per-target pre, so a pack of trash is as before). Each
+//               anchor puts her solo boss DPS with the bow on the rogue's (dagger + charm) at that level (tools/weapons200_sim.mjs
+//               table D: 10 30 50 70 110 180 250 280, and 40 / 300 for the ends of the band); the crossbow keeps its trade-off
+//               (x1.07 a blow, the greatbow's cadence: ~.95 of the bow at bosses). The warrior stays under both
+export const ARCHER_BOSS = [[10, 1.216], [30, 1.22], [40, 1.026], [50, 1.175], [70, 1.309], [110, 1.265], [180, 1.118], [250, 1.129], [280, 1.354], [300, 1.482]];
+export function archerBossK(level) {
+  const L = Math.max(1, +level || 1), A = ARCHER_BOSS;
+  if (L <= A[0][0]) return A[0][1];
+  for (let i = 1; i < A.length; i++) if (L <= A[i][0]) { const [l0, k0] = A[i - 1], [l1, k1] = A[i]; return k0 + (k1 - k0) * (L - l0) / (l1 - l0); }
+  return A[A.length - 1][1];
+}
+export const isBossFoe = (e) => !!e && !!(e.boss || e.elite || e.T?.boss || e.T?.elite);
 export const weaponMul = (cat) => WEAPON_MUL[cat] ?? 1;
 export const basicSpellK = (tier) => BASIC_SPELL[Math.max(1, Math.min(5, tier | 0))] || 1;
 export const STAT_BONUS = { charm: 'luk', orb: 'int', book: 'int' }; // the off hand's stat (the package's charm DEX is folded into LUK: the rogue's primary)

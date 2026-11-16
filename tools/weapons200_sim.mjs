@@ -131,7 +131,7 @@ export function tableC() {
     for (const lo of los) {
       const f = after(cls, lo, L); if (f == null) continue;
       const fb = before(cls, lo, L), s1 = lo === 'support' ? sup : one, sc = lo === 'support' ? supCrowd : crowd;
-      out.push({ L, cls, lo, factor: f, factorBefore: fb, boss: s1 * f, bossBefore: fb == null ? null : s1 * fb, aoe: sc * f, v4: v4 && lo !== 'support' ? v4.beu * f : null, v4skill: v4?.skill || null, ehpToday: ehp(cls, lo, L, true).vsBoss, ...ehp(cls, lo, L) });
+      out.push({ L, cls, lo, factor: f, factorBefore: fb, boss: s1 * f * (cls === 'archer' ? R.archerBossK(L) : 1), bossBefore: fb == null ? null : s1 * fb, aoe: sc * f, v4: v4 && lo !== 'support' ? v4.beu * f : null, v4skill: v4?.skill || null, ehpToday: ehp(cls, lo, L, true).vsBoss, ...ehp(cls, lo, L) });
     }
   }
   return out;
@@ -198,7 +198,8 @@ export function tableD() {
       const lo = cls === 'warrior' ? 'two_hand' : cls === 'rogue' ? 'dagger_charm' : cls === 'archer' ? 'bow' : row === 'asclepius' ? (L >= 40 ? 'support' : null) : L >= 40 ? 'damage' : 'free';
       if (!lo) continue;
       const fA = after(cls, lo, L), fB = cls === 'archer' ? fA / R.weaponMul('bow') : fA;
-      r.boss[row] = { lo, before: bossSolo(row, L, false) * fB, after: bossSolo(row, L, true) * fA };
+      r.boss[row] = { lo, before: bossSolo(row, L, false) * fB, after: bossSolo(row, L, true) * fA * (cls === 'archer' ? R.archerBossK(L) : 1) }; // (the archer's bow at a boss: rules.js ARCHER_BOSS)
+      if (cls === 'archer') r.boss.crossbow = { lo: 'crossbow', before: bossSolo(row, L, false) * after(cls, 'crossbow', L) / R.weaponMul('crossbow'), after: bossSolo(row, L, true) * after(cls, 'crossbow', L) * R.archerBossK(L) };
       r.ehp[row] = ehp(cls, lo, L).vsBoss;
     }
     out.push(r);
@@ -232,10 +233,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   say('| level | ' + keys.join(' | ') + ' | wand swing | band of the simple loadouts (after) |'); say('|---|' + keys.map(() => '---').join('|') + '|---|---|');
   for (const r of Dt) { const simple = ['warrior two_hand', 'rogue dagger_charm', 'archer bow', 'archer crossbow'].map((k) => r.na[k]?.after).filter((v) => v != null);
     say(`| ${r.L} | ` + keys.map((k) => (r.na[k] ? `${f2(r.na[k].before)} -> ${f2(r.na[k].after)}` : '-')).join(' | ') + ` | ${f2(r.swing)} | ${f2(Math.min(...simple))}-${f2(Math.max(...simple))} |`); }
-  say(); say('Boss DPS solo (BEU/s, game mode, x the weapon factor; before -> after) and EHP vs a boss (unchanged by item 4); the wizard\'s basic spell mana'); say();
-  say('| level | warrior 2H | archer bow | rogue dagger+charm | wizard damage | wizard support | EHP warrior / archer / rogue / wizard | spell: mana a cast, a second, regen, a full pool lasts |'); say('|---|---|---|---|---|---|---|---|');
+  say(); say('Boss DPS solo (BEU/s, game mode, x the weapon factor, the archer x ARCHER_BOSS after; before -> after) and EHP vs a boss (unchanged by item 4); the wizard\'s basic spell mana'); say();
+  say('| level | warrior 2H | archer bow | archer crossbow | rogue dagger+charm | wizard damage | wizard support | EHP warrior / archer / rogue / wizard | spell: mana a cast, a second, regen, a full pool lasts |'); say('|---|---|---|---|---|---|---|---|---|');
   for (const r of Dt) { const b = (k) => (r.boss[k] ? `${f2(r.boss[k].before)} -> ${f2(r.boss[k].after)}` : '-'), m = r.mana;
-    say(`| ${r.L} | ${b('warrior')} | ${b('archer')} | ${b('rogue')} | ${b('hecate')} | ${b('asclepius')} | ${['warrior', 'archer', 'rogue', 'hecate'].map((k) => r.ehp[k]).join(' / ')} | ${m.id} ${m.cost}, ${m.use.toFixed(1)}/s, ${m.regen.toFixed(1)}/s, ${m.lasts == null ? 'always' : m.lasts + ' s'} |`); }
+    say(`| ${r.L} | ${b('warrior')} | ${b('archer')} | ${b('crossbow')} | ${b('rogue')} | ${b('hecate')} | ${b('asclepius')} | ${['warrior', 'archer', 'rogue', 'hecate'].map((k) => r.ehp[k]).join(' / ')} | ${m.id} ${m.cost}, ${m.use.toFixed(1)}/s, ${m.regen.toFixed(1)}/s, ${m.lasts == null ? 'always' : m.lasts + ' s'} |`); }
   const text = lines.join('\n') + '\n';
   if (args.includes('--json')) console.log(JSON.stringify({ A, B: Bt, C: Ct, D: Dt })); else console.log(text);
   if (opt('--md')) writeFileSync(opt('--md'), text);
