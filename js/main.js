@@ -937,7 +937,7 @@ function roofSolids() { // the scene's solid meshes with their world bounds, gat
   roofAll = []; roofAllT = g.time;
   g.scene.traverseVisible((o) => {
     if (!o.isMesh || o.userData.outline || o.userData.terrain || (o.material?.transparent && o.material.opacity < .6) || markOwn(o)) return;
-    if (o.isInstancedMesh && /^(folk|crowd_)/.test(o.name)) return; // (the crowd: folk.js FolkSet, citykit.js Crowds)
+    if ((o.isInstancedMesh || o.isBatchedMesh) && /^(folk|crowd_)/.test(o.name)) return; // (the crowd: folk.js FolkSet, citykit.js Crowds; perfmd166 FOLKBATCH: batched)
     if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); roofS.copy(o.boundingSphere); }
     else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); roofS.copy(o.geometry.boundingSphere); } // (the box: a look that misses it skips the triangles)
     roofS.applyMatrix4(o.matrixWorld); if (roofS.radius < 1000) roofAll.push({ o, c: roofS.center.clone(), r: roofS.radius }); // (no roof is a kilometre wide: the far land, the sea)
@@ -2064,7 +2064,7 @@ function segHit(a, b, ms) { // something solid on the straight line from a to b 
     if (s) rtD.negate(); tfRC.set(s ? b : a, rtD); tfRC.near = 0; tfRC.far = l;
     for (const h of tfRC.intersectObjects(ms, false)) {
       const o = h.object;
-      if (o.isInstancedMesh) o.getMatrixAt(h.instanceId, tfIM); else tfIM.identity();
+      if (o.isInstancedMesh) o.getMatrixAt(h.instanceId, tfIM); else if (o.isBatchedMesh) o.getMatrixAt(h.batchId, tfIM); else tfIM.identity(); // (batched: folk.js FOLKBATCH's crowd)
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       if (tfIM.premultiply(o.matrixWorld).getMaxScaleOnAxis() * o.geometry.boundingSphere.radius < .5) continue;
       return true;
@@ -2155,7 +2155,7 @@ function solidsNear(c, r) { // the scene's meshes that might stand within r of c
   const ms = [];
   g.scene.traverseVisible((o) => {
     if (!o.isMesh || o.userData.outline || (o.material?.transparent && o.material.opacity < .6 && !o.userData.stGhost)) return;
-    if (!o.isInstancedMesh) {
+    if (!o.isInstancedMesh && !o.isBatchedMesh) {
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       tfS.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); if (tfS.center.distanceTo(c) - tfS.radius > r) return;
     }
@@ -2177,7 +2177,7 @@ function clearTo(grp, cam, ms) {
       const o = h.object; let own = false;
       for (let q = o; q && !own; q = q.parent) for (const x of grp) if (x?.root === q) { own = true; break; }
       if (own) continue;
-      if (o.isInstancedMesh) o.getMatrixAt(h.instanceId, tfIM); else tfIM.identity();
+      if (o.isInstancedMesh) o.getMatrixAt(h.instanceId, tfIM); else if (o.isBatchedMesh) o.getMatrixAt(h.batchId, tfIM); else tfIM.identity(); // (batched: folk.js FOLKBATCH's crowd)
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       if (tfIM.premultiply(o.matrixWorld).getMaxScaleOnAxis() * o.geometry.boundingSphere.radius < .5) continue;
       t = h.distance; break;
@@ -2200,7 +2200,7 @@ function rayBlock(from, to, grp, ms) { // how far from `from` (a person) toward 
     const o = h.object; let own = false;
     for (let q = o; q && !own; q = q.parent) for (const x of grp) if (x?.root === q) { own = true; break; }
     if (own) continue;
-    if (o.isInstancedMesh) o.getMatrixAt(h.instanceId, tfIM); else tfIM.identity();
+    if (o.isInstancedMesh) o.getMatrixAt(h.instanceId, tfIM); else if (o.isBatchedMesh) o.getMatrixAt(h.batchId, tfIM); else tfIM.identity();
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     if (tfIM.premultiply(o.matrixWorld).getMaxScaleOnAxis() * o.geometry.boundingSphere.radius < .5) continue;
     far = Math.max(far, h.distance);

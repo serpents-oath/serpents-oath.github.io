@@ -498,7 +498,7 @@ try {
   // draws (all, and the shadow pass's), the share of pixels that differ, the largest channel difference and the largest
   // patch of touching differing pixels. Allowed: < 0.1% of pixels, scattered, each within 2/255. LEVERS=multishadow,...
   if (PART === 'all' || PART === 'towns') {
-    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' }, rbpage: { mod: '/js/rigbatch.js', k: 'RBPAGE', rig: true }, texarr: { mod: '/js/props.js', k: 'TEXARR', set: 'texArrSet' } };
+    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' }, rbpage: { mod: '/js/rigbatch.js', k: 'RBPAGE', rig: true }, texarr: { mod: '/js/props.js', k: 'TEXARR', set: 'texArrSet' }, folkbatch: { mod: '/js/folk.js', k: 'FOLKBATCH', crowd: true } };
     const levers = (process.env.LEVERS || Object.keys(LV).join(',')).split(',').filter((k) => LV[k]);
     const SCENES = [{ id: 'warrior', vil: 'warrior' }, { id: 'archer', vil: 'archer' }, { id: 'rogue', vil: 'rogue' }, { id: 'rogue_night', vil: 'rogue', hour: 23 }, { id: 'mage', vil: 'mage' }, { id: 'city', city: true }];
     const pick = process.env.SCENES ? SCENES.filter((s) => process.env.SCENES.split(',').includes(s.id)) : SCENES;
@@ -535,12 +535,14 @@ try {
           for (const pass of [1, 2]) {
             setF(true); g.paused = false; await fr(pass === 1 ? 260 : 210); g.paused = true; await fr(4); // (the shadow merges wait 90 shadow frames, the pools 90 more)
             // (a rig lever: every rig merged again with the switch as it now stands, the world held still, before reading)
-            const RB = L.rig ? await import('/js/rigbatch.js') : null, redo = async () => { if (!RB) return; RB.setRigAtlas(true); await fr(30); }; // (merged again within a few frames; the pools take their joins over the next ones)
+            const RB = L.rig ? await import('/js/rigbatch.js') : null, redo = async () => { if (L.crowd) { const C = g.poiCrowds; for (const T of C?.live || []) C.place(T, 0, C.t); return; } if (!RB) return; RB.setRigAtlas(true); await fr(30); };
+            // (the crowd lever (folk.js FOLKBATCH): each live town's crowd put again where it stands, no time passing, the switch read) // (merged again within a few frames; the pools take their joins over the next ones)
             // (a rig lever: the frames it waits let what animates by the clock alone move on (Athens: smoke, flags, water at the
             // top right, 90-320 pixels in 30 frames held still); so first the same waits with the switch as it is, twice: what
             // changed there (8 pixels round) is left out of the comparison and reported as its share)
             let skip = null, ctl = 0;
-            if (RB) {
+            if (RB || L.crowd) {
+              if (L.crowd) await redo(); // (the crowd: its first put again settles what the last frame left half-done; the readings after it)
               const c0 = read(); await redo(); const c1 = read(); await redo(); const w = c0.w, h = c0.h, raw = new Uint8Array(w * h); skip = new Uint8Array(w * h);
               const c2 = read(); for (const [a, b] of [[c0, c1], [c1, c2]]) for (let p = 0, i = 0; p < w * h; p++, i += 4) if (a.px[i] !== b.px[i] || a.px[i + 1] !== b.px[i + 1] || a.px[i + 2] !== b.px[i + 2]) raw[p] = 1;
               for (let p = 0; p < w * h; p++) if (raw[p]) { const x = p % w, y = (p / w) | 0; for (let yy = Math.max(0, y - 8); yy <= Math.min(h - 1, y + 8); yy++) for (let xx = Math.max(0, x - 8); xx <= Math.min(w - 1, x + 8); xx++) skip[yy * w + xx] = 1; }
@@ -549,13 +551,13 @@ try {
             const A = read(); setF(false); await redo(); const B = read(); setF(true); await redo();
             out['p' + pass] = { on: A.n, off: B.n, shOn: A.sh, shOff: B.sh, ...cmp(A, B, skip), ctl: +ctl.toFixed(4) };
             // (a rig lever: also on again, merged anew; a pixel that differs between the two on readings is not the switch's)
-            if (RB) { const A2 = read(), c2 = cmp(A2, B, skip); out['p' + pass].back = cmp(A, A2, skip).n; if (c2.n < out['p' + pass].n) Object.assign(out['p' + pass], c2, { vsA2: true }); out['p' + pass].pages = RB.RBPAGE.pages; out['p' + pass].uploads = RB.RBPAGE.uploads; out['p' + pass].pd = JSON.stringify(RB.rbPageDebug()); }
+            if (RB || L.crowd) { const A2 = read(), c2 = cmp(A2, B, skip); out['p' + pass].back = cmp(A, A2, skip).n; if (c2.n < out['p' + pass].n) Object.assign(out['p' + pass], c2, { vsA2: true }); } if (RB) { out['p' + pass].pages = RB.RBPAGE.pages; out['p' + pass].uploads = RB.RBPAGE.uploads; out['p' + pass].pd = JSON.stringify(RB.rbPageDebug()); }
           }
           g.paused = false; if (sky) sky.frozen = false;
           return out;
         }, { sc, L: LV[lv] });
         r.lever = lv; rows.push(r);
-        console.log(`   ${lv} ${sc.id}: ` + (r.err || [1, 2].map((p) => { const x = r['p' + p]; return `draws ${x.off}->${x.on} (shadow ${x.shOff}->${x.shOn}) px ${x.n} (${(x.share * 100).toFixed(4)}%) max ${x.mx} patch ${x.big}` + (x.pd ? ` back ${x.back} left out ${(x.ctl * 100).toFixed(2)}% pages ${x.pd}` : ''); }).join(' | ')));
+        console.log(`   ${lv} ${sc.id}: ` + (r.err || [1, 2].map((p) => { const x = r['p' + p]; return `draws ${x.off}->${x.on} (shadow ${x.shOff}->${x.shOn}) px ${x.n} (${(x.share * 100).toFixed(4)}%) max ${x.mx} patch ${x.big}` + (x.pd ? ` back ${x.back} left out ${(x.ctl * 100).toFixed(2)}% pages ${x.pd}` : x.back != null ? ` back ${x.back} left out ${(x.ctl * 100).toFixed(2)}%` : ''); }).join(' | ')));
       }
       ok('inc 5 towns: no page errors' + (city ? ' (Athens)' : ' (the towns)'), errors.length === 0, errors.slice(0, 2));
       await ctx.close();

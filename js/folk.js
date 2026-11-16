@@ -24,7 +24,7 @@
 import * as THREE from './three.module.min.js';
 import { makeVillager, villagerLook } from './cast.js';
 import { animateRig, LOD } from './models.js';
-import { toonRamp, pxTwin, outlineMat, GFX } from './render.js';
+import { toonRamp, pxTwin, outlineMat, GFX, OPT166, LOOK } from './render.js';
 
 export const FOLK_N = 32; // how many different looks the crowd draws from (Attica's pool; the other lands' pools: POOL_N)
 const POOL_N = { attica: 32, isles: 24, crete: 24, north: 24, sparta: 24 };
@@ -216,6 +216,55 @@ function lookMat(B) {
   m.customProgramCacheKey = () => 'folkWalk1';
   return pxTwin(m);
 }
+// perfmd166 increment 5 (Athens' steady state, coordinator 16.11: the city under 100 draws): FOLKBATCH. A town's crowd
+// drew each look as an instanced mesh of its own and its outline another (Athens: ~13 looks in view, full and middle
+// figures, ~35-45 draws with the shadow pass). Now each level of a town's crowd is one BatchedMesh (WebGL multi-draw: one
+// call for all its figures, whatever their look) and its outline one more (the same buffers, see hullOf); each figure's
+// walk numbers and its look's joints and arms are read from a small float texture by the figure's id (8 texels a figure)
+// instead of from instanced attributes and per-look uniforms. The same triangles, atlas, shader maths and matrices (the
+// figure's matrix fetched from three's batching texture where the instance matrix was read): the same picture.
+// Only with WEBGL_multi_draw and the pixel shading (the see-through and camera rules then treat them as before);
+// otherwise as before. ?folkbatch=0 (or ?opt166=0).
+export const FOLKBATCH = { on: OPT166.on && !/[?&]folkbatch=0\b/.test(location.search) };
+const FK_W = 8; // texels a figure: walk (phase, pace, amplitude), the six joints, the arms
+const SWINGB = SWING.replace('attribute vec3 iWalk; uniform float uTime; uniform vec3 uPiv[6]; uniform vec2 uArm;', 'uniform float uTime; uniform highp sampler2D fkData;')
+  .replace('void fkSwing(inout vec3 p, inout vec3 n){', 'void fkSwing(inout vec3 p, inout vec3 n){\n  int fkI = int(getIndirectIndex(gl_DrawID)); vec3 iWalk = texelFetch(fkData, ivec2(0, fkI), 0).xyz;')
+  .replace('if (L == 0 || iWalk.z < .001) return;', 'if (L == 0 || iWalk.z < .001) return;\n  vec2 uArm = texelFetch(fkData, ivec2(7, fkI), 0).xy; vec3 uPiv[6]; for (int q = 0; q < 6; q++) uPiv[q] = texelFetch(fkData, ivec2(1 + q, fkI), 0).xyz;');
+const SWINGB_OK = SWINGB.includes('fkData') && SWINGB.includes('fkI), 0).xyz;') && SWINGB.includes('vec2 uArm =') && !SWINGB.includes('attribute vec3 iWalk');
+function batchMat(pool, data) {
+  const m = new THREE.MeshToonMaterial({ map: atlas(pool).tex, gradientMap: toonRamp(), alphaTest: .5 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = U_TIME; sh.uniforms.fkData = { value: data };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <batching_pars_vertex>', '#include <batching_pars_vertex>\n' + SWINGB)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vec3 fkP = vec3(position); fkSwing(fkP, objectNormal);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed = fkP;');
+  };
+  m.customProgramCacheKey = () => 'folkWalkB1';
+  return pxTwin(m);
+}
+function batchHull(data) {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, uniforms: { ...outlineMat.uniforms, uTime: U_TIME, fkData: { value: data } },
+    vertexShader: `uniform float px;
+#include <batching_pars_vertex>
+${SWINGB}
+      void main(){ vec3 p = position, n = normal; fkSwing(p, n); mat4 fkM = getBatchingMatrix(getIndirectIndex(gl_DrawID)); vec4 mv = modelViewMatrix * fkM * vec4(p, 1.);
+        vec3 nn = normalize(normalMatrix * mat3(fkM) * n); mv.xyz += nn * px * -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: outlineMat.fragmentShader,
+  });
+}
+// the outline: drawn from the batch's own buffers, figure list and matrices (three draws an object flagged as batched
+// from these fields), so the figures are not held twice
+function hullOf(bm, mat) {
+  const h = new THREE.Mesh(bm.geometry, mat), get = (k) => ({ get: () => bm[k], set() {} });
+  Object.defineProperties(h, { geometry: get('geometry'), isBatchedMesh: { value: true }, _multiDrawStarts: get('_multiDrawStarts'), _multiDrawCounts: get('_multiDrawCounts'),
+    _multiDrawCount: get('_multiDrawCount'), _multiDrawInstances: get('_multiDrawInstances'), _matricesTexture: get('_matricesTexture'), _indirectTexture: get('_indirectTexture'),
+    _colorsTexture: { value: null }, colorTexture: { value: null } });
+  h.onBeforeRender = (r, s, c, g, m) => bm.onBeforeRender(r, s, c, bm.geometry, m); // (the figure list, if the batch has not made it yet this frame)
+  h.raycast = () => {};
+  return h;
+}
 function lookHull(B) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, uniforms: { ...outlineMat.uniforms, uTime: U_TIME, uPiv: { value: B.piv }, uArm: { value: B.arm } },
@@ -288,6 +337,38 @@ export class FolkSet {
     this.meshes = new Map(); this.n = new Map(); this.sphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad + 30);
     this.used = 0; this.usedM = 0; this.budget = folkBudget(); this.all = [];
     const A = atlas(pool); A.users++; A.used = performance.now(); trimPools(); REND = g.R?.renderer || REND;
+    this.nf = folk.length; this.fb = null; // (FOLKBATCH: a batch a level, see begin)
+  }
+  // FOLKBATCH as it now stands (the switch is read every frame: tests turn it at a held moment)
+  batchSwitch() {
+    const want = FOLKBATCH.on && SWINGB_OK && !!LOOK.pixelShade && !!REND?.extensions?.has('WEBGL_multi_draw');
+    if (want === !!this.fb) return;
+    if (this.fb) this.dropBatches();
+    this.fb = want ? [null, null, null] : null;
+  }
+  dropBatches() { for (const e of this.fb) if (e) { e.bm.removeFromParent(); e.hull?.removeFromParent(); e.bm.dispose(); e.data.dispose(); e.mat.dispose(); e.hull?.material.dispose(); } this.fb = null; }
+  // FOLKBATCH: a level's batch, made when first needed: room for every citizen; its buffers grow with the looks put in it
+  batch(lvl) {
+    let e = this.fb[lvl]; if (e) return e;
+    const n = Math.max(1, this.nf), data = new THREE.DataTexture(new Float32Array(FK_W * n * 4), FK_W, n, THREE.RGBAFormat, THREE.FloatType); data.needsUpdate = true;
+    const mat = batchMat(this.pool, data), bm = new THREE.BatchedMesh(n, 1 << 14, 1 << 15, mat), sphere = this.sphere;
+    bm.perObjectFrustumCulled = false; bm.sortObjects = false; bm.colorTexture = null; // (colorTexture: three asks for it, a batch has none: else its program is looked up again every frame)
+    Object.defineProperty(bm, 'boundingSphere', { get: () => sphere, set() {} });
+    bm.name = (lvl === 1 ? 'folkm_' : 'folk_') + 'b'; bm.castShadow = this.budget.shadow && lvl === 2; bm.receiveShadow = true; bm.visible = false;
+    let hull = null;
+    if (this.budget.hull && lvl === 2) { hull = hullOf(bm, batchHull(data)); hull.name = 'folk_hull_b'; hull.boundingSphere = sphere; hull.visible = false; this.g.scene.add(hull); }
+    this.g.scene.add(bm);
+    e = { bm, hull, data, mat, lvl, n: 0, cnt: 0, inst: [], gid: new Map(), lk: new Map(), vMax: 1 << 14, iMax: 1 << 15, vUse: 0, iUse: 0 };
+    this.fb[lvl] = e; return e;
+  }
+  look(e, k) { // a look's geometry put in the batch (-1: not baked yet)
+    let id = e.gid.get(k); if (id !== undefined) return id;
+    const B = BAKED.get(bkey(this.pool, e.lvl, k)); if (!B) return -1;
+    const nv = B.geo.attributes.position.count, ni = B.geo.index.count;
+    if (e.vUse + nv > e.vMax || e.iUse + ni > e.iMax) { while (e.vUse + nv > e.vMax) e.vMax *= 2; while (e.iUse + ni > e.iMax) e.iMax *= 2; e.bm.setGeometrySize(e.vMax, e.iMax); }
+    id = e.bm.addGeometry(B.geo); e.vUse += nv; e.iUse += ni;
+    e.bm.geometry.boundingSphere = this.sphere; // (as the looks' own meshes had: main.js's camera rules read it)
+    e.gid.set(k, id); e.lk.set(k, B); return id;
   }
   mesh(k, lvl) {
     const key = lvl * 1000 + k; let e = this.meshes.get(key); if (e) return e;
@@ -305,7 +386,7 @@ export class FolkSet {
     e = { im, hull, geo, walk, lvl, k }; this.meshes.set(key, e); this.all.push(e);
     return e;
   }
-  begin() { this.used = this.usedM = 0; this.n.clear(); this.budget = folkBudget(); this.ds = (this.ds || []); this.ds.length = 0; ATS[this.pool].used = performance.now(); }
+  begin() { this.batchSwitch(); this.used = this.usedM = 0; this.n.clear(); if (this.fb) for (const e of this.fb) if (e) e.n = 0; this.budget = folkBudget(); this.ds = (this.ds || []); this.ds.length = 0; ATS[this.pool].used = performance.now(); }
   // how f (at distance d from the point of interest) is drawn this frame: the nearest ones in full, the next as middle
   // figures; the cut-offs are last frame's distances of the budgets' last heads, within the rings (with a little give at
   // the edge, so nobody flickers between levels)
@@ -318,6 +399,17 @@ export class FolkSet {
     f.full = false; return (f.lvl = 0);
   }
   put(f, M, walk, sp, lvl = 2) {
+    if (this.fb) {
+      const e = this.batch(lvl), gid = this.look(e, f.look); if (gid < 0) return;
+      const j = e.n++; let id = e.inst[j];
+      if (id === undefined) { id = e.bm.addInstance(gid); e.inst.push(id); } else { e.bm.setGeometryIdAt(id, gid); e.bm.setVisibleAt(id, true); }
+      e.bm.setMatrixAt(id, M);
+      const B = e.lk.get(f.look), D = e.data.image.data, o = id * FK_W * 4;
+      D[o] = f.ph; D[o + 1] = 6.5 * sp; D[o + 2] = walk ? 1 : 0;
+      for (let q = 0; q < 6; q++) { const P = B.piv[q], b = o + 4 + q * 4; D[b] = P.x; D[b + 1] = P.y; D[b + 2] = P.z; }
+      D[o + 28] = B.arm.x; D[o + 29] = B.arm.y;
+      return;
+    }
     const e = this.mesh(f.look, lvl); if (!e) return;
     const key = lvl * 1000 + f.look, j = this.n.get(key) || 0; this.n.set(key, j + 1);
     e.im.setMatrixAt(j, M); e.walk.setXYZ(j, f.ph, 6.5 * sp, walk ? 1 : 0);
@@ -328,14 +420,19 @@ export class FolkSet {
     if (ds.length > B.n || ds.length > B.n + B.nm) ds.sort((a, b) => a - b);
     this.cut = ds.length > B.n ? ds[B.n - 1] + .01 : B.r;
     this.cutM = ds.length > B.n + B.nm ? ds[B.n + B.nm - 1] + .01 : B.rm;
+    if (this.fb) for (const e of this.fb) if (e) {
+      for (let j = e.n; j < e.inst.length; j++) e.bm.setVisibleAt(e.inst[j], false);
+      e.bm._visibilityChanged = true; // (a figure's look changed in place: three's figure list made again; a few dozen entries)
+      e.cnt = e.n; e.bm.visible = vis && e.n > 0; if (e.hull) e.hull.visible = e.bm.visible; e.data.needsUpdate = true;
+    }
     for (const e of this.all) {
       const n = this.n.get(e.lvl * 1000 + e.k) || 0; e.im.count = n; e.im.visible = vis && n > 0; e.im.instanceMatrix.needsUpdate = true; e.walk.needsUpdate = true;
       if (e.hull) { e.hull.count = n; e.hull.visible = vis && n > 0; }
     }
   }
-  visible(v) { for (const e of this.all) { e.im.visible = v && e.im.count > 0; if (e.hull) e.hull.visible = v && e.hull.count > 0; } }
+  visible(v) { if (this.fb) for (const e of this.fb) if (e) { e.bm.visible = v && e.cnt > 0; if (e.hull) e.hull.visible = e.bm.visible; } for (const e of this.all) { e.im.visible = v && e.im.count > 0; if (e.hull) e.hull.visible = v && e.hull.count > 0; } }
   // (the per-town geometry shares the look's buffers with every other town: only the instances are let go)
   // perf158: each figure mesh's own geometry (the baked figure's buffers, shared, and its own walk buffer) is let go too: the
   // shared buffers taken off it first, so only what is its own (the walk buffer, three's binding of it) is freed
-  dispose() { for (const e of this.all) { e.im.removeFromParent(); e.hull?.removeFromParent(); e.im.dispose(); const geo = e.im.geometry; for (const a of Object.keys(geo.attributes)) if (a !== 'iWalk') geo.deleteAttribute(a); geo.setIndex(null); geo.dispose(); } this.all = []; this.meshes.clear(); const A = ATS[this.pool]; if (A) A.users = Math.max(0, A.users - 1); }
+  dispose() { if (this.fb) this.dropBatches(); for (const e of this.all) { e.im.removeFromParent(); e.hull?.removeFromParent(); e.im.dispose(); const geo = e.im.geometry; for (const a of Object.keys(geo.attributes)) if (a !== 'iWalk') geo.deleteAttribute(a); geo.setIndex(null); geo.dispose(); } this.all = []; this.meshes.clear(); const A = ATS[this.pool]; if (A) A.users = Math.max(0, A.users - 1); }
 }
