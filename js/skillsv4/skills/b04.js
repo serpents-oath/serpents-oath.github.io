@@ -647,3 +647,6 @@ export default {
     },
   },
 };
+
+// the helpers and masks above, for the wizard's batch 8 (b08.js imports them; CANDIDATES FOR THE KIT, to move there keeping these names)
+export { radial, near, constellation, thread, band, face, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR, BAND };
