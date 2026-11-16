@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-16 — rigbatch: a live part is merged again after 90 quiet frames (branch `weapons200`)
+- **Why (coordinator 16.11, from the weapons200 wiring failure):** a part changed more than 6 times in 90 frames (`FLIP_MAX` / `FLIP_WIN`) was left to draw by itself for good; a burst of quick weapon swaps left a hero's hand meshes (skin, nails, lines) unmerged until the rig was rebuilt.
+- **Change** (`js/rigbatch.js`, +11/-1): a live part is still checked each frame, its own state only (`liveCb`, made once per rig: no per-frame allocation; runs only while the live set is not empty); `FLIP_WIN` frames after its last change it leaves the live set and the rig is merged again (one full rebuild, why `'live part quiet'`). A part that keeps changing stays live as before.
+- **Draws (her rig, headless wiring page):** before, after a run of holds: 9-10 (6-7 merged proxies + 3 live hand meshes, for good); after: 6-7, the 3 back in the merge 90 frames after the last swap. New check: a hand mesh swapped 10 frames running -> live 1 / unmerged 1, after 90 quiet frames live 0 / unmerged 0.
+- **Tests:** `weapons200_wiring` 14/14 (NEW check), `weapons200_hands` 18/18, `perf_combat` 9/9, `seraph_draws` 7/7; `hands82` 5/6, its 1 failure (grip of `rog_raptor_claws`) the same with the old rigbatch.js (from master, not this change).
+
 ## 2026-11-16 — Weapons 200 as the game's weapons, sources by level band, evasion by the level gap, basic-attack parity (branch `wsys`)
 - **Roy (16.11), four items:** replace every weapon but the three starting ones; sources by level band (1-29 the master's village, 30-50 the cities of those levels, above as today, clothes too); evasion 1 in 10 at the same level, 9 in 10 at 43 below; every job but the wizard about the same normal attack (MapleStory weapon multipliers), the wizard's a cheap spell.
 - **Evasion** (LIVE, not behind the switch; `js/online/balance.js` evadeChance, +21/-5): on-level curve p(D) logistic (10% same level, 25% at 10 below, 48% at 20, 90% at 43, 0 from 20 above), LUK shifts it as 1 - (1 - p)^(LUK / on-level LUK); elite x.75, boss x.5 as before.

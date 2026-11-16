@@ -4,7 +4,8 @@
 //   on    ?weapons200=1: all 200 registered as catalog bases (window, kind it plays as), each id resolves to a weapon / off-hand record
 //         whose stats are data.js's (the corrected rule), rolled and dropped, their arrows never (wsys item 1; basesAt at every level, the drops), the
 //         placeholders' models build, the icons render; grant + equip a sword, a two-hander, two one-handers at 70 (today's rule),
-//         a shield; held: the frame's draw calls with a WPN item in hand = with today's item of the kind in hand
+//         a shield; held: the frame's draw calls with a WPN item in hand = with today's item of the kind in hand; a part that
+//         flickers goes live and comes back to the merge after 90 quiet frames (rigbatch.js)
 //   node tests/weapons200_wiring.mjs [off|on]   Env: PORT (default 9871), PW_CORE, CHROMIUM, SHOTS (pictures; none when unset)
 import { ok, tally, serve, browserUp, openGame, quiet, sleep, ROOT } from './jobs_testkit.mjs';
 import { writeFile } from 'node:fs/promises';
@@ -95,6 +96,17 @@ try {
     const top = (...k) => Math.max(...k.map(c));
     ok('on: her draws with WPN items in hand: every part merged, no more than today\'s items or the placeholders (sword + shield, two-hander, dual)',
       ['wpnSwordShield', 'wpn2H', 'wpnDual'].every((k) => !res[k].unmerged) && c('wpnSwordShield') <= top('todaySwordShield', 'phSwordShield') && c('wpn2H') <= top('today2H', 'ph2H') && c('wpnDual') <= top('phDual', 'todaySwordShield'), res);
+    // rigbatch.js: a part changed more than 6 times in 90 frames draws by itself (live); 90 quiet frames later it is merged again
+    // (a burst of quick swaps no longer leaves her hands 3 draws more for good). Her right hand's skin swaps material 8 frames
+    // running, then rests: live and unmerged at once, none of them after the quiet frames (real frames: slow on a busy machine)
+    const lq = await page.evaluate(async () => { const g = __g, RB = await import('/js/rigbatch.js'), root = g.player.rig.root, sk = g.player.rig.hands?.R.skin;
+      if (!sk) return { err: 'no hand' };
+      const raf = () => new Promise((q) => requestAnimationFrame(q)), m0 = sk.material, m1 = m0.clone(), un = () => { const w = RB.rigBatchWhy(root) || {}; return { live: w.live, un: Object.entries(w.why || {}).filter(([k]) => k !== 'merged' && k !== 'hidden').reduce((a, [, n]) => a + n, 0) }; };
+      for (let i = 0; i < 10; i++) { sk.material = i % 2 ? m0 : m1; await raf(); await raf(); }
+      sk.material = m0; await raf(); await raf(); const during = un();
+      const t0 = performance.now(); let after = un(), frames = 0; while ((after.live || after.un) && performance.now() - t0 < 400000) { await raf(); frames++; if (!(frames % 10)) after = un(); }
+      after = un(); m1.dispose(); return { during, after, frames, s: Math.round((performance.now() - t0) / 1000) }; });
+    ok('on: a part swapped 10 times running goes live (drawn by itself), and is merged again after 90 quiet frames', !lq.err && lq.during.live > 0 && lq.during.un > 0 && !lq.after.live && !lq.after.un, lq);
     if (process.env.SHOTS) { await hold(ids.w2); await page.getByText('Later', { exact: true }).click({ timeout: 2000 }).catch(() => {}); await sleep(800); await writeFile(process.env.SHOTS + '/weapons200_held.png', await page.screenshot({ type: 'png' })); }
     ok('on: no page errors', errors.length === 0, errors.slice(0, 3));
     await ctx.close();

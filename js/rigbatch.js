@@ -439,6 +439,15 @@ class RigBatch {
     this.moving = new Set([root]); // anchors (bones): the root, pivots seen moving, parts that move themselves
     this.live = new Set(); // parts left to draw by themselves (they keep changing)
     this.flips = new Map(); // part -> frames it changed in (recent)
+    // (Roy 16.11, weapons200: a live part went on drawing by itself for good, so a burst of quick swaps left a hero's hands 3 draws
+    // more until the rig was rebuilt.) A live part is still checked each frame, its own state only (liveCb: no allocation, a
+    // Map.set on a key it holds); FLIP_WIN quiet frames after its last change it is merged again (one full rebuild)
+    this.liveAt = new Map(); this.quiet = false;
+    this.liveCb = (o) => {
+      const s = this.snaps.get(o);
+      if (s && changedNT(o, s, false)) this.liveAt.set(o, frameNo);
+      else if (frameNo - (this.liveAt.get(o) ?? frameNo) >= FLIP_WIN) { this.live.delete(o); this.flips.delete(o); this.liveAt.delete(o); this.quiet = true; }
+    };
     this.snaps = new Map(); // node -> snapshot (every node under the root but the batch's own)
     this.sn = []; this.ss = []; // (the same, as two lists: the per-frame check walks these, no entry arrays made for a Map's for-of)
     this.cache = new Map(); // anchor -> { groups: Map(key -> {meta, geo, src}), hulls: Map(key -> {meta, geo}), sign }
@@ -807,6 +816,7 @@ class RigBatch {
       if (o.isMesh) { this.flip(o, c); if (K && this.live.has(o)) K[i] = 2; } else why('pivot shown/hidden');
       (touched ||= new Set()).add(this.ownerAnchor(o));
     }
+    if (this.live.size && !full) { this.live.forEach(this.liveCb); if (this.quiet) { this.quiet = false; full = true; why('live part quiet'); } } // (a live part quiet again: merged again)
     if (full) { const t1 = performance.now(); this.dispose(); this.collect(); this.learnIn(); this.build(); rebuilt(this, performance.now() - t1); return; }
     if (touched) { const t1 = performance.now(); this.build(touched); rebuilt(this, performance.now() - t1); } else if (join) { const t0 = performance.now(); ST.builds++; this.put(); ST.buildMs += performance.now() - t0; }
   }
@@ -816,7 +826,7 @@ class RigBatch {
   flip(o, c) {
     lastNode = o;
     const f = (this.flips.get(o) || []).filter((t) => frameNo - t < FLIP_WIN); f.push(frameNo); this.flips.set(o, f);
-    if (f.length > FLIP_MAX) { this.live.add(o); why('part flips'); } else why('part changed');
+    if (f.length > FLIP_MAX) { this.live.add(o); this.liveAt.set(o, frameNo); why('part flips'); } else why('part changed');
   }
   attached() { let a = this.root; while (a.parent) a = a.parent; return a.isScene; }
   // perf86 (Roy 11.11: "when there's COMBAT the FPS really drops"): a monster's white hit blink (entities.js: every one of its
