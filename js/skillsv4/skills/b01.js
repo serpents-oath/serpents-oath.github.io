@@ -290,7 +290,7 @@ export default {
   // ---- Hold the Line (BUFF): she plants her shield; a phalanx of tower shields of light stands before her for 8 s: foes in
   // front are shoved back, blows from the front lose 35% more (10% from anywhere)
   'SKL-011': {
-    e: { tgt: 'self', anim: 'aegis', pv: 2, dur: .6, el: 'earth', tags: ['buff', 'defense', 'shield'], buff: { guard: .1, dur: 8, group: 'line', rank: 1 }, cost: 44, cd: 22,
+    e: { tgt: 'self', anim: 'aegis', pv: 2, dur: .6, el: 'earth', tags: ['buff', 'defense', 'shield'], buff: { guard: .1, dur: 8, group: 'line', rank: 1 }, cost: 32, cd: 22,
       desc: L('נעיצת המגן וקיר מגינים לפנים: אויבים שמלפנים נהדפים, ולמשך 8 שניות מכות מלפנים מאבדות עוד 35% (ו-10% מכל כיוון).', 'You plant your shield and a wall of shields stands before you: foes in front are shoved back, and for 8 s blows from the front lose 35% more (10% from anywhere).', 'Clavas el escudo y un muro de escudos se alza ante ti: los enemigos de delante retroceden y durante 8 s los golpes de frente pierden un 35 % más (un 10 % de cualquier lado).') },
     run(c) {
       const g = c.g, p = c.p;
@@ -374,7 +374,7 @@ export default {
   // down; a straight fissure opens under it, sparks fly and the foe is stunned
   'SKL-017': {
     e: { tgt: 'melee', range: 3, arc: 1.3, cap: 1, los: true, anim: 'smash', pv: 3, dur: .85, el: 'earth', tags: ['physical', 'single', 'heavy'],
-      hits: [{ at: .5, beu: 5.0, heavy: true }], cc: [{ k: 'stun', dur: 1, elite: .5, boss: 0 }], cost: 48,
+      hits: [{ at: .5, beu: 5.5, heavy: true }], cc: [{ k: 'stun', dur: 1, elite: .5, boss: 0 }], cost: 36,
       desc: L('סדן ברזל נופל מהשמיים על האויב שלפנים בדיוק כשהנשק יורד: מכה כבדה מאוד, סדק ישר בקרקע, והאויב המום לשנייה.', 'An iron anvil falls from the sky on the foe in front just as your weapon comes down: a very heavy blow, a straight crack in the ground, and the foe is stunned for a second.', 'Un yunque de hierro cae del cielo sobre el enemigo de delante justo cuando bajas el arma: un golpe muy pesado, una grieta recta en el suelo y el enemigo queda aturdido un segundo.') },
     run(c) {
       const g = c.g, p = c.p, f = p.facing;
@@ -407,7 +407,7 @@ export default {
 
   // ---- Aegis Orbit (BUFF): three small silver aegises wheel round her for 10 s; each takes 60% of one blow and breaks
   'SKL-018': {
-    e: { tgt: 'self', anim: 'cast', pv: 6, dur: .55, el: 'celestial', tags: ['buff', 'defense', 'shield'], buff: { guard: .08, dur: 10, group: 'orbit', rank: 1 }, cost: 50, cd: 24,
+    e: { tgt: 'self', anim: 'cast', pv: 6, dur: .55, el: 'celestial', tags: ['buff', 'defense', 'shield'], buff: { guard: .08, dur: 10, group: 'orbit', rank: 1 }, cost: 36, cd: 24,
       desc: L('שלושה מגיני אגיס קטנים מסתובבים סביבך 10 שניות: כל אחד בולע 60% ממכה אחת ונשבר. בזמן הזה הנזק קטן ב-8%.', 'Three small aegises wheel round you for 10 s: each takes 60% of one blow and breaks. Meanwhile you take 8% less damage.', 'Tres pequeñas égidas giran a tu alrededor durante 10 s: cada una absorbe el 60 % de un golpe y se rompe. Mientras, recibes un 8 % menos de daño.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -442,7 +442,7 @@ export default {
   // ---- Hoplite Echo (BUFF): a hoplite's ghost answers her call; for 8 s it waits at her shoulder, and the next skill blow she
   // lands it strikes again at 70%, a moment later, at her foes' side
   'SKL-019': {
-    e: { tgt: 'self', anim: 'gaze', dur: .6, el: 'celestial', tags: ['buff', 'echo'], buff: { dur: 8, group: 'echo', rank: 1 }, cost: 52, cd: 20,
+    e: { tgt: 'self', anim: 'gaze', dur: .6, el: 'celestial', tags: ['buff', 'echo'], buff: { dur: 8, group: 'echo', rank: 1 }, cost: 38, cd: 20,
       desc: L('רוח של הופליט מחכה לידך עד 8 שניות: את מכת הכישור הבאה שלך היא מכה שוב, רגע אחריך, ב-70% מהנזק, בכל אויב שנפגע.', 'A hoplite\'s ghost waits beside you for up to 8 s: it strikes your next skill blow again a moment later, at 70% of its damage, on every foe it hit.', 'El espíritu de un hoplita espera a tu lado hasta 8 s: repite tu siguiente golpe de habilidad un instante después, al 70 % de su daño, en cada enemigo alcanzado.') },
     run(c) {
       const g = c.g, p = c.p, core = c.core;
@@ -486,7 +486,7 @@ export default {
   // another into the same spot; the foes there are pinned for a moment
   'SKL-020': {
     e: { tgt: 'point', range: 8, radius: 1.8, cap: 4, los: true, tele: true, anim: 'prophecy', dur: .9, el: 'earth', tags: ['physical', 'aoe', 'spear'],
-      hits: [{ at: .55, beu: 1.4 }, { at: .67, beu: 1.4 }, { at: .79, beu: 1.7, heavy: true }], cc: [{ k: 'root', dur: 1, elite: .5, boss: 0 }], cost: 48,
+      hits: [{ at: .55, beu: 1.54 }, { at: .67, beu: 1.54 }, { at: .79, beu: 1.87, heavy: true }], cc: [{ k: 'root', dur: 1, elite: .5, boss: 0 }], cost: 40,
       desc: L('שלוש חניתות ארד מרחפות משלושה צדדים מעל המקום שבחרת וננעצות בו בזו אחר זו (עד 4 אויבים). האויבים שם מרותקים לרגע.', 'Three bronze spears hang on three sides over the spot you choose and drive into it one after another (4 foes at most). The foes there are pinned for a moment.', 'Tres lanzas de bronce flotan a tres lados sobre el lugar que eliges y se clavan en él una tras otra (4 enemigos como máximo). Los enemigos allí quedan clavados un instante.') },
     run(c) {
       const g = c.g, p = c.p;
@@ -595,7 +595,7 @@ export default {
   // ---- Vital Forge (BUFF): a forge's coals glow at her feet for 10 s; each second she heals, more for every second she stands
   // her ground (from 1% of her health up to 2.5%); moving cools it back
   'SKL-023': {
-    e: { tgt: 'self', anim: 'heal', pv: 4, dur: .6, el: 'fire', tags: ['buff', 'heal', 'regen'], buff: { dur: 10, group: 'forge', rank: 1 }, cost: 50, cd: 30,
+    e: { tgt: 'self', anim: 'heal', pv: 4, dur: .6, el: 'fire', tags: ['buff', 'heal', 'regen'], buff: { dur: 10, group: 'forge', rank: 1 }, cost: 36, cd: 30,
       desc: L('גחלי כור נדלקות מתחת לרגליים ל-10 שניות: בכל שנייה מתרפאים, ויותר על כל שנייה של עמידה במקום (מ-1% מהבריאות ועד 2.5%). תזוזה מצננת את הכור.', 'A forge\'s coals glow at your feet for 10 s: each second you heal, more for every second you stand your ground (from 1% of your health up to 2.5%). Moving cools the forge.', 'Las brasas de una fragua brillan a tus pies durante 10 s: cada segundo te curas, más por cada segundo que te mantienes quieto en el sitio (del 1 % de tu salud hasta el 2,5 %). Moverte enfría la fragua.') },
     run(c) {
       const g = c.g, p = c.p;

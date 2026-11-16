@@ -457,7 +457,7 @@ export default {
   // ---- Night Sovereign (STRIKE): a colossal black cut, full of stars, falls on one foe from above (a heavy blow)
   'SKL-112': {
     e: { tgt: 'melee', range: 3.4, arc: 1.2, cap: 1, los: true, anim: 'smash', dur: .6, el: 'shadow', tags: ['physical', 'single'],
-      hits: [{ at: .3, beu: 4.0, heavy: true }], cost: 30,
+      hits: [{ at: .3, beu: 4.0, heavy: true }], cost: 36,
       desc: L('חיתוך שחור ענק, מלא כוכבים, נופל מלמעלה על אויב אחד. מכה כבדה.', 'A colossal black cut, full of stars, falls on one foe from above. A heavy blow.', 'Un corte negro colosal, lleno de estrellas, cae desde arriba sobre un enemigo. Un golpe pesado.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);

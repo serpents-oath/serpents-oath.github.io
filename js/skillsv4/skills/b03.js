@@ -688,7 +688,7 @@ export default {
   // the string, the last one heavier
   'SKL-061': {
     e: { tgt: 'proj', range: 18, speed: 46, cap: 1, los: true, anim: 'flurry', dur: 1.0, el: 'physical', tags: ['physical', 'arrow', 'projectile', 'single', 'rapid'],
-      hits: [{ at: .2, beu: .42, n: 7, every: .085, travel: true }], cost: 30, cd: 4,
+      hits: [{ at: .2, beu: .48, n: 7, every: .085, travel: true }], cost: 30, cd: 4,
       desc: L('ריקון האשפה על אויב אחד: שבעה חצי ארד בזה אחר זה, נוצות מתפזרות מהמיתר.', 'You empty your quiver at one foe: seven bronze arrows one after another, feathers bursting off the string.', 'Vacías el carcaj sobre un enemigo: siete flechas de bronce una tras otra, con plumas saltando de la cuerda.') },
     run(c) {
       const pal = { F: '#e8d0a0', S: '#a86a2a', H: '#ffb84a' };
