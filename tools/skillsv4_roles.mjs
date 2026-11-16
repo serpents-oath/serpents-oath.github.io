@@ -7,13 +7,15 @@
 //   aoe    60 s on ROLE.foes foes: the same, each skill's blows times the foes it reaches (its cap; around 6, point 5, cone 4, line 4)
 // A skill's k is curve.js's own (tierK x JOB_MUL x v4K), its damage on every foe after the first x crowdK (curve.js AOE_K).
 //   node tools/skillsv4_roles.mjs            the table (tiers' levels and 280) against ROLE
-//   node tools/skillsv4_roles.mjs --tune     retune V4_K (single target; the rogue on today's rogue) and AOE_K, print them for curve.js
+//   node tools/skillsv4_roles.mjs --tune [--write]   retune V4_K (single target; the rogue on today's rogue), AOE_K and CALLING_K
+//                                                    at every level; --write puts them in js/skillsv4/curvedata.js
 import path from 'node:path';
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
-const [W200, ALL, C, T1, S4, I4, V, WP, CV] = await Promise.all(['tools/weapons200_sim.mjs', 'tools/jobsim_all.mjs', 'js/catalog.js', 'js/online/jobt1data.js',
-  'js/skillsv4/skills/index.js', 'js/skillsv4/index.js', 'js/vitals.js', 'js/weapons.js', 'js/skillsv4/curve.js'].map(imp));
+const [W200, ALL, C, T1, S4, I4, V, WP, CV, WR] = await Promise.all(['tools/weapons200_sim.mjs', 'tools/jobsim_all.mjs', 'js/catalog.js', 'js/online/jobt1data.js',
+  'js/skillsv4/skills/index.js', 'js/skillsv4/index.js', 'js/vitals.js', 'js/weapons.js', 'js/skillsv4/curve.js', 'js/weapons200/rules.js'].map(imp));
 
 export const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
 export const REP = { 1: 25, 2: 60, 3: 115, 4: 175, 5: 250 };
@@ -39,7 +41,7 @@ function classOf(e, ult) { const tags = e.tags || []; if (ult) return 'ult'; con
 // one fight: { beu (a second, before the weapon), dps (x the weapon factor), used }
 export function sim(job, L, { secs = 120, foes = 1, support = false } = {}) {
   const T = tierAt(L), f = factor(job, L, support && job === 'mage' && L >= 40), gcd = C.blowGap(GATE[job], C.TEMPO_FIT[GATE[job]], C.ATK_SLOW);
-  const crowd = CV.crowdK(job, L), maxMp = V.maxMpFor(L, job), regen = .5 * (1.1 + .05 * L) + maxMp * V.MP_REGEN_PCT, basic = T1.BASIC_BEU[job];
+  const crowd = CV.crowdK(job, L), maxMp = V.maxMpFor(L, job), regen = .5 * (1.1 + .05 * L) + maxMp * V.MP_REGEN_PCT, basic = T1.BASIC_BEU[job] * (job === 'mage' ? WR.basicSpellK(T) : 1); // (her basic spell with a 200 wand: rules.js BASIC_SPELL, wsys)
   const sk = kit(job, T, L, support).map(({ id, e, r }) => {
     const ult = r.cat === 'ULTIMATE', c = classOf(e, ult), k = T1.tierK(L, r.tier) * T1.JOB_MUL[job] * CV.v4K(job, L, r.tier, r.path, job === 'mage' ? (support ? 'asclepius' : 'hecate') : null) * (c === 'attack' ? .8 : 1);
     const hitBeu = (e.hits || []).filter((h) => h.cond !== 'others').reduce((a, h) => a + h.beu * (h.n || 1), 0) + (e.dot ? e.dot.beu * e.dot.n : 0);
@@ -81,34 +83,52 @@ export function table(levels = [...Object.values(REP), 280]) {
     return { L, T, boss: b, aoe: a, bRel: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v / bTop])), aRel: Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v / aTop])) };
   });
 }
-const bisect = (set, get, want, lo, hi) => { for (let n = 0; n < 26; n++) { const m = Math.sqrt(lo * hi); set(m); if (get() > want) hi = m; else lo = m; } const m = +Math.sqrt(lo * hi).toFixed(3); set(m); return m; };
-// At every knot (her level): V4_K, the rogue on today's rogue (tools/jobsim_all.mjs play, BEU before the weapon), the others on
-// the rogue's boss DPS x ROLE.boss; AOE_K, the archer's and the rogue's lowered (never raised: the rule only takes from them)
-// until their clear is ROLE.aoe of the lower of the wizard's and the warrior's (whose AOE_K is 1 unless that is not enough); CALLING_K (by her tier, at
-// its tier's level): the support wizard on ROLE.boss.support. Eight rounds (the boss rotations use area spells too),
-// the boss knobs last
+// (ends on the low side, rounded down: a rotation's choices can jump with the knob, and the low side is the one measured under the target)
+const bisect = (set, get, want, lo, hi) => { for (let n = 0; n < 26; n++) { const m = Math.sqrt(lo * hi); set(m); if (get() > want) hi = m; else lo = m; } let m = Math.floor(lo * 1000) / 1000 || lo; set(m);
+  for (let n = 0; n < 40 && get() > want * 1.005 && m > .002; n++) { m = Math.floor(m * 980) / 1000; set(m); } return m; }; // (and steps down past a jump)
+// At every level (curvedata.js, one knob a level): V4_K, the rogue on today's rogue (tools/jobsim_all.mjs play, BEU before the
+// weapon), the others on the rogue's boss DPS x ROLE.boss; AOE_K (from 20: below it a class has one or two skills, and takes
+// 20's), the archer's and the rogue's lowered (never raised: the rule only takes from them) until their clear is ROLE.aoe of the
+// lower of the wizard's and the warrior's (whose AOE_K is 1 unless that is not enough); CALLING_K (from 40, the callings' start):
+// the support wizard on ROLE.boss.support. Eight rounds (the boss rotations use area spells too), the boss knobs last
 const FLOOR = .2, CEIL = 2.5; // (an area skill of the archer or the rogue keeps at least a fifth of its strength)
 export function tune() {
-  const K = CV.V4_K, A = CV.AOE_K, S = CV.CALLING_K, short = [];
-  const knots = () => { for (let i = 0; i < CV.KNOT.length; i++) { const L = CV.KNOT[i], T = tierAt(L);
+  const K = CV.V4_K, A = CV.AOE_K, S = CV.CALLING_K, short = [], N = CV.KNOT.length;
+  const knots = () => { for (let i = 0; i < N; i++) { const L = CV.KNOT[i], T = tierAt(L);
     if (hasTier('rogue', T)) bisect((m) => { K.rogue[i] = m; }, () => sim('rogue', L).beu, ALL.play('rogue', L), .02, 4);
     const top = boss('rogue', L);
     for (const j of ['archer', 'mage', 'warrior']) if (hasTier(j, T)) bisect((m) => { K[j][i] = m; }, () => boss(j, L), top * CV.ROLE.boss[j], .02, 4);
   } };
-  const areas = () => { short.length = 0; for (let i = 1; i < CV.KNOT.length; i++) { const L = CV.KNOT[i], T = tierAt(L);
+  const i20 = CV.KNOT.indexOf(20);
+  const areas = () => { short.length = 0; for (let i = i20; i < N; i++) { const L = CV.KNOT[i], T = tierAt(L);
     const tops = ['mage', 'warrior'].filter((j) => hasTier(j, T)), lows = ['archer', 'rogue'].filter((j) => hasTier(j, T)), ref = () => Math.min(...tops.map((j) => aoe(j, L)));
     for (const j of tops) A[j][i] = 1;
     for (const j of lows) { const want = ref() * CV.ROLE.aoe[j]; A[j][i] = 1; if (aoe(j, L) > want) bisect((m) => { A[j][i] = m; }, () => aoe(j, L), want, FLOOR, 1); }
     // the archer's and the rogue's crowd damage without their area skills (lines of 2, basic blows) can still be over the rule:
     // then the wizard's and the warrior's area skills rise (to CEIL) until both clear 1 / ROLE.aoe of the higher of the two
     const need = Math.max(...lows.map((j) => aoe(j, L) / CV.ROLE.aoe[j]));
-    for (const j of tops) if (aoe(j, L) < need) bisect((m) => { A[j][i] = m; }, () => aoe(j, L), need, 1, CEIL);
+    for (const j of tops) if (aoe(j, L) < need * .995) bisect((m) => { A[j][i] = m; }, () => aoe(j, L), need, 1, CEIL);
     for (const j of lows) if (aoe(j, L) > ref() * CV.ROLE.aoe[j] * 1.01) short.push({ j, L, at: +(aoe(j, L) / ref()).toFixed(2) });
-  } for (const j of JOBS) A[j][0] = A[j][1]; }; // (level 10: one or two skills a class; it takes level 20's)
-  const support = () => { for (const T of [2, 3, 4, 5]) if (hasTier('mage', T)) { const L = REP[T]; bisect((m) => { S[T] = m; }, () => boss('mage', L, true), boss('rogue', L) * CV.ROLE.boss.support, .05, 3); } };
+  } for (const j of JOBS) for (let i = 0; i < i20; i++) A[j][i] = A[j][i20]; };
+  const support = () => { for (let i = 0; i < N; i++) { const L = CV.KNOT[i]; if (L < 40) { S[i] = 1; continue; }
+    bisect((m) => { S[i] = m; }, () => boss('mage', L, true), boss('rogue', L) * CV.ROLE.boss.support, .05, 3); } };
   for (let r = 0; r < 8; r++) { knots(); areas(); support(); }
   knots(); support();
   return { V4_K: K, AOE_K: A, CALLING_K: S, short };
+}
+// curvedata.js (generated)
+export function writeCurveData({ V4_K, AOE_K, CALLING_K }, file = path.join(ROOT, 'js/skillsv4/curvedata.js')) {
+  const num = (v) => String(+(+v).toFixed(3)).replace(/^0\./, '.');
+  const arr = (a, ind) => { let s = '['; for (let i = 0; i < a.length; i += 20) s += `\n${ind}  ${a.slice(i, i + 20).map(num).join(', ')},`; return s + `\n${ind}]`; };
+  const obj = (o) => `{\n${Object.entries(o).map(([j, a]) => `  ${j}: ${arr(a, '  ')},`).join('\n')}\n}`;
+  writeFileSync(file, `// SKILLS V4: the level curve's knobs, one a level from FIRST (10) to 300 (her level; GENERATED by tools/skillsv4_roles.mjs
+// --tune --write: do not edit by hand). V4_K: the single-target knob; AOE_K: a cast's damage on every foe after the first it strikes;
+// CALLING_K: the wizard's support calling. What they hold and why: curve.js and decisions.js ROLE.
+export const FIRST = ${CV.KNOT[0]};
+export const V4_K = ${obj(V4_K)};
+export const AOE_K = ${obj(AOE_K)};
+export const CALLING_K = ${arr(CALLING_K, '')};
+`);
 }
 const f2 = (x) => (x == null ? '-' : x.toFixed(2));
 export function print(rows, say = console.log) {
@@ -119,11 +139,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const args = process.argv.slice(2);
   if (args.includes('--tune')) {
     console.log('before:'); print(table());
-    const { V4_K, AOE_K, CALLING_K, short } = tune(), num = (v) => String(v).replace(/^0\./, '.');
+    const t = tune();
     console.log('after:'); print(table());
-    const block = (name, o) => { console.log(`export const ${name} = {`); for (const j of JOBS) { console.log(`  ${j}: [`); for (let i = 0; i < o[j].length; i += 14) console.log('    ' + o[j].slice(i, i + 14).map(num).join(', ') + ','); console.log('  ],'); } console.log('};'); };
-    console.log(); block('V4_K', V4_K); block('AOE_K', AOE_K);
-    console.log(`export const CALLING_K = { ${Object.entries(CALLING_K).map(([t, v]) => `${t}: ${num(v)}`).join(', ')} };`);
-    if (short.length) console.log('AOE_K at its floor, the clear still over the rule:', JSON.stringify(short));
+    if (t.short.length) console.log('AOE_K at its floor, the clear still over the rule:', JSON.stringify(t.short));
+    if (args.includes('--write')) { writeCurveData(t); console.log('written: js/skillsv4/curvedata.js'); }
   } else print(table(args.length ? args.map(Number) : undefined));
 }
