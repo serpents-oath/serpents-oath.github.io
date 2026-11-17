@@ -17,6 +17,7 @@
 // on pooled voxels (each mask carries its own dark rim).
 import * as THREE from '../three.module.min.js';
 import { voxel, setOpacity } from '../skillkit.js';
+import { pxify, PX } from '../pxfx.js';
 import { audio } from '../audio.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
@@ -43,17 +44,32 @@ export const NEEDLE = ['..HHHHSSSSSSWWW', 'HHHHSSSSSSSWWWW'];
 export const P_SHADOW = { W: '#f4f0ff', H: '#9a8ad0', E: '#2a1a44' };
 export const N_STEEL = { H: '#6a6a8a', S: '#d8e0ec', W: '#ffffff' };
 
+// the look of every pooled voxel model (Roy 17.11, v4look A3: "keep the line of the previous skills", whose effects were
+// luminous pxGlow bands, never matte blocks with dark rims): (1) its palette's dark colours (the masks' own dark rims) lifted
+// toward its brightest, so a rim reads as deep colour, not ink; (2) its material in pxfx.js's stepped light (pxify, the old
+// effects' shader: tones lifted toward the warm light, and a fade that dissolves in ordered-dither steps on the pixel grid
+// instead of a smooth wash). Same meshes, same draws; one program for all of them (pxify's), so fxrun.js still batches them.
+const LIT = new WeakMap(), _lc = new THREE.Color(), _lb = new THREE.Color();
+const lum = (c) => .2126 * c.r + .7152 * c.g + .0722 * c.b;
+export function litPal(pal) {
+  let o = LIT.get(pal); if (o) return o;
+  let best = null, bl = -1; for (const k in pal) { _lc.set(pal[k]); const l = lum(_lc); if (l > bl) { bl = l; best = pal[k]; } }
+  o = {}; for (const k in pal) { _lc.set(pal[k]); if (lum(_lc) < .12 && best) { _lb.set(best); _lc.lerp(_lb, .4); o[k] = '#' + _lc.getHexString(); } else o[k] = pal[k]; }
+  LIT.set(pal, o); return o;
+}
+export const VOX_LIFT = .24;
+export function glowVox(o) { for (const m of o.userData.mats || []) if (m.side !== THREE.BackSide) pxify(m, PX.flat, 0, VOX_LIFT); return o; } // (the ink hull, BackSide, stays ink)
 // pooled voxel models: a model whose last use has left the scene (the kit dropped it) is taken again, so after the first few
 // casts no material or geometry is made. The pool's own materials are never disposed by the kit (userData.own = false).
 const POOL = new Map(), POOL_MAX = 14;
 export function pooled(key, make) {
   let a = POOL.get(key); if (!a) POOL.set(key, (a = []));
   for (const o of a) if (!o.parent) { o.position.set(0, 0, 0); o.rotation.order = 'YXZ'; o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.visible = true; setOpacity(o, 1); return o; }
-  const o = make(); o.rotation.order = 'YXZ';
+  const o = glowVox(make()); o.rotation.order = 'YXZ';
   if (a.length < POOL_MAX) { a.push(o); for (const m of o.userData.mats || []) m.userData.own = false; }
   return o;
 }
-export const vox = (key, rows, pal, o = {}) => pooled(key, () => voxel(rows, pal, o));
+export const vox = (key, rows, pal, o = {}) => pooled(key, () => voxel(rows, litPal(pal), o));
 // keep an object facing the camera (a billboard), no allocation
 export const bill = (obj, cam) => { if (cam) obj.quaternion.copy(cam.quaternion); };
 // a slash crescent at P, across the facing yaw (Roy 17.11, v4look A2: "keep the line of the previous skills"): drawn in fx2d.js's
@@ -175,7 +191,7 @@ export function pv(key, rows, pal, o = {}) {
   let grp = null;
   for (let i = 0; i < list.length; i++) if (!list[i].parent) { grp = list[i]; break; }
   if (!grp) {
-    const m = voxel(rows, pal, { px: o.px ?? .06, depth: o.depth ?? 1, outline: o.ink ? o.ink : false, opacity: o.opacity ?? 1, order: o.order ?? 8 });
+    const m = glowVox(voxel(rows, litPal(pal), { px: o.px ?? .06, depth: o.depth ?? 1, outline: o.ink ? o.ink : false, opacity: o.opacity ?? 1, order: o.order ?? 8 })); // (A3: the lit look)
     for (const mt of m.userData.mats) { mt.userData.own = false; mt.depthWrite = false; }
     grp = new THREE.Group(); grp.add(m); grp.userData.mats = m.userData.mats; grp.userData.inner = m; grp.userData.op = o.opacity ?? 1;
     if (o.z) m.rotation.y = -PI / 2;
