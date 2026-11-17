@@ -2,8 +2,10 @@
 // re-exports them, so a file importing them from b05.js keeps working). ONLINE ONLY, like the packs that call them.
 //   pooled(key, make) / vox(key, rows, pal, o)   pooled voxel models: no material or geometry made per cast after the first casts
 //   bill(obj, cam)                               keep an object facing the camera (no allocation)
-//   slash(c, P, yaw, o)                          a slash crescent in fx2d.js's 2D layer (o.pal, roll, life, px x s1: its size)
-//   thrust(c, P, yaw, o)                         a thrust streak shooting forward along yaw (the 2D layer's streak)
+//   slash(c, P, yaw, o)                          a slash crescent in fx2d.js's 2D layer (o.pal, roll, life, px x s1 or o.size: its
+//                                                size; the variety knobs below)
+//   thrust(c, P, yaw, o)                         a thrust streak shooting forward along yaw (the 2D layer's streak, lance or bolt)
+//   burn(c, pos, o)                              a light burn decal (in place of the dark 'scorch')
 //   evadeOn(g, p, time) / EVADE                  an evasion chance p for time s (g.jobs.evade asked first)
 //   weakenOn(g)                                  her side of core.cc 'weaken': a blow from a weakened foe is softened
 //   CRESCENT, NEEDLE, P_SHADOW, N_STEEL          the masks and default palettes slash / thrust use
@@ -15,12 +17,16 @@
 // foeAhead, B03_STATE + installB03State (Hawk Focus's bow reach and Eagle Oath's marked bonus; b03 calls it install).
 // The old skills' line (Roy 17.11, v4look): litPal / glowVox (every pooled model lit like the old pxGlow effects, A3),
 // dress(c) (her area as a rune ring, flashes x FLASH_K: A4 / A5, applied to every v4 cast by registry.js and net.js);
-// slash / thrust draw in fx2d.js's 2D layer (A2).
+// slash / thrust draw in fx2d.js's 2D layer (A2). Phase B: their variety knobs (o.kind 'cut' | 'cleave' | 'flick', thick,
+// span, ground, mirror, count, gap, step, alt, lead, motif, mn, warm; thrust: kind 'streak' | 'lance' | 'bolt', width, count, fan;
+// fx2d.js arc / thrust say what each does), burn (a light burn decal, kit groundMark 'burn'), and a cast's own rune ring takes
+// the place of the 2D layer's flare ring (dress, fx2d ringed).
 // Performance (Roy 14.11): every piece is owned by the cast (c.kit), nothing allocates in the per-frame updates. No ink outlines
 // on pooled voxels (each mask carries its own dark rim).
 import * as THREE from '../three.module.min.js';
 import { voxel, setOpacity } from '../skillkit.js';
 import { pxify, PX } from '../pxfx.js';
+import { warmLean } from '../fx2d.js';
 import { audio } from '../audio.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
@@ -75,13 +81,18 @@ export function pooled(key, make) {
 export const vox = (key, rows, pal, o = {}) => pooled(key, () => voxel(rows, litPal(pal), o));
 // keep an object facing the camera (a billboard), no allocation
 export const bill = (obj, cam) => { if (cam) obj.quaternion.copy(cam.quaternion); };
+// the knobs slash / thrust pass on to fx2d.js arc / thrust (v4look B: each skill its own cut; their meaning there): one record
+// reused, nothing made a cut
+const CUT = {}, CUT_KEYS = ['kind', 'thick', 'span', 'ground', 'mirror', 'count', 'gap', 'step', 'alt', 'lead', 'motif', 'mn', 'warm', 'delay'];
+const THR_KEYS = ['kind', 'width', 'count', 'fan', 'gap', 'motif', 'mn', 'warm', 'delay'];
 // a slash crescent at P, across the facing yaw (Roy 17.11, v4look A2: "keep the line of the previous skills"): drawn in fx2d.js's
 // 2D layer, the hand-drawn crescent the skills before v4 cut with (camera-facing, ink rim, stepped frames, a dithered end), in
 // the cut's own palette, about twice the old voxel crescent's width; one sprite of the layer's one draw. Only with the 2D layer
 // off (Settings, ?fx2d=0) the voxel crescent as before: roll turns it in its own plane, tilt lays it back, it swells and fades
 export function slash(c, P, yaw, o = {}) {
   const X = c.g?.fx2d, px = o.px ?? .07, s1 = o.s1 ?? 1.1;
-  if (X?.on) return X.arc(P, yaw, o.pal || P_SHADOW, { size: Math.min(6.5, Math.max(2.4, 17 * px * s1 * 1.9)), roll: o.roll || 0, life: o.life ?? .2 });
+  if (X?.on) { CUT.size = o.size ?? Math.min(6.5, Math.max(2.4, 17 * px * s1 * 1.9)); CUT.roll = o.roll || 0; CUT.life = o.life ?? .2; for (const k of CUT_KEYS) CUT[k] = o[k];
+    return X.arc(P, yaw, o.pal || P_SHADOW, CUT); }
   const g = vox('cr' + (o.pk || 'sh') + px, CRESCENT, o.pal || P_SHADOW, { px, depth: 1, outline: false });
   g.position.set(P.x, P.y, P.z); g.rotation.set(o.tilt ?? -.7, yaw, o.roll || 0);
   const life = o.life ?? .2, s0 = o.s0 ?? .55, roll = o.roll || 0, spin = o.spin || 0;
@@ -91,7 +102,7 @@ export function slash(c, P, yaw, o = {}) {
 // 2D layer's streak, as the old skills' lines; the voxel needle only with the layer off)
 export function thrust(c, P, yaw, o = {}) {
   const X = c.g?.fx2d;
-  if (X?.on) return X.thrust(P, yaw, o.pal || N_STEEL, { len: (o.len ?? .7) * 1.3, life: o.life ?? .14 });
+  if (X?.on) { CUT.len = (o.len ?? .7) * 1.3; CUT.life = o.life ?? .14; for (const k of THR_KEYS) CUT[k] = o[k]; return X.thrust(P, yaw, o.pal || N_STEEL, CUT); }
   const px = o.px ?? .045, g = vox('nd' + (o.pk || 'st') + px, NEEDLE, o.pal || N_STEEL, { px, depth: 1, outline: false });
   g.rotation.set(o.tilt ?? -1.2, yaw - PI / 2, 0);
   const sx = Math.sin(yaw), sz = Math.cos(yaw), len = o.len ?? .7, life = o.life ?? .14;
@@ -105,16 +116,22 @@ export function thrust(c, P, yaw, o = {}) {
 // FLASH_K larger, so they read from the default far camera as the old ones did (look only: no reach or radius is touched).
 // Cast-time only: three small closures a cast, nothing a frame.
 export const FLASH_K = 1.35;
-const WARM = new Map(), _wg = new THREE.Color('#f2a83a');
-export const warmOf = (hex = '#ff6a3a') => { let w = WARM.get(hex); if (!w) { _lc.set(hex).lerp(_wg, .35); WARM.set(hex, (w = '#' + _lc.getHexString())); } return w; };
+const WARM = new Map();
+export const warmOf = (hex = '#ff6a3a') => { let w = WARM.get(hex); if (!w) WARM.set(hex, (w = '#' + warmLean(hex, .35).getHexString())); return w; }; // (a violet stays violet: fx2d.js warmLean)
 export function dress(c) {
   const k = c?.kit; if (!k || k.v4dress) return c;
-  const tg = k.telegraph, fl = k.flash, im = k.impact;
-  k.telegraph = (pos, o = {}) => tg(pos, { ...o, rune: true, color: warmOf(o.color) });
+  const tg = k.telegraph, rr = k.runeRing, fl = k.flash, im = k.impact, X = c.g?.fx2d;
+  k.telegraph = (pos, o = {}) => { X?.ringed?.(c.id); return tg(pos, { ...o, rune: true, color: warmOf(o.color) }); };
+  k.runeRing = (pos, o = {}) => { X?.ringed?.(c.id); return rr(pos, o); }; // (v4look B: her own ring, so the 2D layer's flare ring of this cast goes)
   k.flash = (pos, o = {}) => fl(pos, { ...o, r: (o.r ?? 1.2) * FLASH_K });
   k.impact = (pos, o = {}) => im(pos, { ...o, r: (o.r ?? 1.4) * FLASH_K });
   k.v4dress = true; return c;
 }
+
+// burn(c, pos, o): the lighter burn the old fire skills left (v4look B, to replace kit groundMark 'scorch', a dark noise of near
+// black pixels): kit groundMark kind 'burn', a glowing ember heart in the skill's colour, a warm stain dithered out to its rim,
+// a few bright cracks; o as groundMark's (r, life, color, rot...). Same material and program as every decal: no new program
+export const burn = (c, pos, o = {}) => c.kit.groundMark(pos, { ...o, kind: 'burn', color: o.color || '#ff8a3a' });
 
 // Nightglass's evasion (her side of a blessing the core does not carry): g.jobs.evade (entities.js Player.damage asks it before
 // her guard, never for a blow that must land, a sting or a marked ground attack) is asked this first while it lasts

@@ -23,6 +23,9 @@
 // strikes gets a sharp impact star (main.js hitEnemy -> hit()). Basic spells (the mage's) get only a small muzzle glint and
 // a small star: a 2D burst on every basic blow was noise. Plain weapon swings get none (hitfx.js already marks them).
 // Hand-made recipes override the generic one where a skill earned it (CUSTOM: Prometheus' Arc, the first attempt, toned down).
+// Skills v4 (Roy 17.11, v4look): v4 casts get the layer in their own warm row (warmRow; a violet never drifts pink, warmLean),
+// their cuts are arc() / thrust() (skillsv4/vfx.js slash / thrust, with variety knobs: cut / cleave / flick, lance, bolt, count,
+// ground, motif...), and a cast that draws its own rune ring drops this layer's flare ring (ringed).
 //
 // Cost: one InstancedMesh (one draw call for every 2D sprite), a fixed pool of MAX sprites, no allocation per frame. Each
 // cast has a sprite budget; it shrinks as the pool fills (many casts at once: each gets less, never more than MAX in all),
@@ -163,6 +166,15 @@ function boltFn(seed) { // jagged lightning across a 128 x 32 cell, a white core
     return d < 1.1 ? WHITE : d < 2.2 ? LIGHT : b < .9 ? LIGHT : 0;
   };
 }
+// a lance's thrust (v4look B): a thick shaft of light and a leaf-shaped head at +x, 128 x 32; k 1 = the same thinner, breaking up
+function lanceFn(k) {
+  return (x, y) => {
+    const s = x / 128, dy = Math.abs(y - 16), head = s > .7, q = (s - .7) / .3, h = (head ? 2.6 * (1 - q) + 6.5 * Math.sin(Math.PI * Math.pow(q, .7)) : 2.6 * Math.pow(s / .7, .6)) * (k ? .6 : 1);
+    if (dy > h || (k && !head && (x & 7) < 3)) return 0;
+    if (head) return dy > h - 1.2 ? DEEP : dy < h * .45 ? WHITE : LIGHT;
+    return dy < h * .4 && s > .35 ? WHITE : s > .25 ? LIGHT : MID;
+  };
+}
 function streakFn(k) { return (x, y) => { const s = x / 128, h = (k ? 1.2 : 2) * Math.pow(s, .8) * Math.min(1, (1 - s) * 6), dy = Math.abs(y - 8); return dy > h ? 0 : dy < h * .45 && s > .5 ? WHITE : s > .35 ? LIGHT : MID; }; }
 
 
@@ -191,10 +203,12 @@ function ringFn(k) {
 }
 // a crescent slash, same frame geometry as smearFn (a crescent bowing up, head at hp along the arc, tail to the left) but SOLID: a
 // pale leading edge, a white-yellow core, the colour, a deep rim, and two thin broken arcs of trailing sparks outside it
-function crescentFn(hp, Wm, from, trail = true) {
+// (v4look B: a, b = the share of the half circle the cut spans, 0..1 the full one; cy = the circle's centre row in the cell, so a
+// short arc is moved down to the cell's middle)
+function crescentFn(hp, Wm, from, trail = true, a = 0, b = 1, cy = 61) {
   return (x, y) => {
-    const u = (x - 64) / 61, v = (y - 61) / 57, r = Math.hypot(u, v) / .9, th = Math.atan2(v, u);
-    const t = (th - (-Math.PI + .12)) / (Math.PI - .24); if (t < from || t > hp || t < 0) return 0;
+    const u = (x - 64) / 61, v = (y - cy) / 57, r = Math.hypot(u, v) / .9, th = Math.atan2(v, u);
+    const t = ((th - (-Math.PI + .12)) / (Math.PI - .24) - a) / (b - a); if (t < from || t > hp || t < 0) return 0;
     const s = t / hp, W = Wm * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(s, 2.4))), .6) + .012 * (s > .97 ? 0 : 1), d = (1 - r) / W;
     if (d >= 0 && d <= 1) return d < .1 ? LIGHT : d < .42 ? WHITE : d < .62 ? LIGHT : d < .84 ? MID : DEEP;
     if (trail && d < 0 && s > .3 && s < .96) { const ro = r - 1; if (ro > .035 && ro < .06 && (s * 9) % 1 < .55) return LIGHT; if (ro > .095 && ro < .115 && (s * 6 + .4) % 1 < .4) return MID; }
@@ -237,6 +251,11 @@ function atlas() {
   F.ring = [0, 1, 2].map((k) => cell(img, k * 64, 160, 64, 64, ringFn(k), null)); // (the reference look: the ground rune ring, flare / settled / fading)
   F.cres = [[.5, .2, .05], [.85, .22, .05], [1, .22, .1], [1, .13, .5]].map(([hp, W, from], i) => cell(img, i * 128, 224, 128, 64, crescentFn(hp, W, from, i < 3), DEEP));
   F.ray = [0, 1].map((k) => cell(img, 192 + k * 32, 160, 32, 32, rayFn(k), null));
+  // v4look B, the cuts' variety (vfx.js slash / thrust o.kind): a heavy cleave (wide, thick), a quick flick (the middle of the
+  // arc, short and thin), a lance (a thick shaft with a leaf head). Same texture, same program: only free cells of the atlas
+  F.cleave = [[.6, .3, .05], [1, .36, .06], [1, .22, .45]].map(([hp, W, from], i) => cell(img, i * 128, 288, 128, 64, crescentFn(hp, W, from, i < 2), DEEP));
+  F.flick = [[.55, .13, 0, 384, 288], [1, .15, .08, 256, 160], [1, .08, .5, 384, 160]].map(([hp, W, from, X, Y], i) => cell(img, X, Y, 128, 64, crescentFn(hp, W, from, i < 2, .2, .8, 75), DEEP));
+  F.lance = [0, 1].map((k) => cell(img, k * 128, 352, 128, 32, lanceFn(k), null));
   cx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   return (ATLAS = { tex, F, cv });
@@ -246,7 +265,17 @@ function atlas() {
 const ACCENT = { fire: ['#ff8a2a', '#ffd27a'], lightning: ['#c89aff', '#f4e8ff'], ice: ['#e8fbff', '#ffffff'], water: ['#2a6aff', '#a8e0ff'],
   poison: ['#b8ff3a', '#eaffb0'], nature: ['#ffd84a', '#fff4b0'], earth: ['#a87a4a', '#e0c090'], wind: ['#d8fff0', '#ffffff'], light: ['#ffd84a', '#fff4c0'],
   celestial: ['#c8d8ff', '#ffffff'], shadow: ['#b04aff', '#e0b0ff'], time: ['#ffd88a', '#fff4d0'], dragon: ['#ff4a2a', '#ffc06a'], physical: ['#ffd27a', '#fff4d0'] };
-const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 }, _g = new THREE.Color('#f2a83a'), PALKEY = new WeakMap();
+const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 }, _g = new THREE.Color('#f2a83a'), PALKEY = new WeakMap(), _wl = { h: 0, s: 0, l: 0 };
+// a colour leaned toward the reference gold by amt (fx2d warmRow, vfx.js warmOf), left in _c. A violet (hue .66-.93) is never
+// mixed with the gold (Roy 17.11, v4look B: the straight mix of violet and gold is pink / magenta, not the skill's colour): it
+// keeps its hue (at most V_MAX, a violet, never a magenta) and takes the lean as light instead
+const VIOLET = (h) => h > .66 && h < .93, V_MAX = .8;
+export function warmLean(hex, amt) {
+  _c.set(hex); _c.getHSL(_wl);
+  if (_wl.s > .12 && VIOLET(_wl.h)) _c.setHSL(Math.min(_wl.h, V_MAX), Math.min(1, _wl.s * 1.05), Math.min(.8, _wl.l + (1 - _wl.l) * amt * .45));
+  else _c.lerp(_g, amt);
+  return _c;
+}
 function hsl(hex, f) { _c.set(hex); _c.getHSL(_h); const o = f({ ..._h }); _c.setHSL(o.h, Math.min(1, Math.max(0, o.s)), Math.min(1, Math.max(0, o.l))); return [_c.r, _c.g, _c.b]; }
 // the class tints (Roy 07.11): bronze-gold, green-gold, violet-bronze, blue-violet-gold. A light lean toward them, never a recolour: a fire
 // skill stays fire, a frost skill stays frost, but a warrior's, an archer's, a rogue's and a wizard's light each sit in their own family
@@ -393,7 +422,7 @@ export class Fx2D {
   emit(o) {
     if (this.live >= MAX) { this.stats.dropped++; return null; }
     let P = null; for (const q of this.pool) if (!q.on) { P = q; break; } if (!P) return null;
-    Object.assign(P, { on: true, age: -(o.delay || 0), fi: 0, hold: 1, vx: 0, vy: 0, vz: 0, grav: 0, drag: 1, rot: 0, spin: 0, velRot: false, rotOff: 0, flip: 1, sy: null, axis: null, dir: null, swing: null, flat: false, grow: 0, alpha: 1, row: this.cur, tok: this.tok }, o);
+    Object.assign(P, { on: true, age: -(o.delay || 0), fi: 0, hold: 1, vx: 0, vy: 0, vz: 0, grav: 0, drag: 1, rot: 0, spin: 0, velRot: false, rotOff: 0, flip: 1, sy: null, axis: null, dir: null, swing: null, flat: false, grow: 0, alpha: 1, flareOf: null, row: this.cur, tok: this.tok }, o);
     P.sy ??= P.sx; this.live++; this.stats.sprites++; return P;
   }
   beat() {
@@ -467,21 +496,52 @@ export class Fx2D {
     let k = PALKEY.get(pal); if (!k) PALKEY.set(pal, (k = 'pal:' + pal.W + pal.H + pal.E));
     return this.row(k, pal.E ? pal.H : pal.S || pal.H || '#d8e0ec', pal.E || pal.H || '#1a1424', 'physical', null, 0); // (a needle's: S steel, H its dark)
   }
-  // a crescent cut at P across the facing yaw, camera-facing: size its width (m), roll turns it on screen, life its time (s)
+  // a crescent cut at P across the facing yaw, camera-facing: size its width (m), roll turns it on screen, life its time (s).
+  // The knobs a batch makes each cut its own with (v4look B, every one optional; cast time only, nothing a frame):
+  //   kind 'cut' (default, the old skills' crescent) | 'cleave' (wide and thick, heavy) | 'flick' (the middle of the arc, short, thin)
+  //   thick  its thickness (the crescent's height against its width, 1 = as drawn)   span  its width against its size (1)
+  //   ground a height: laid flat on the ground there (a sweep seen from above) instead of standing up to the camera
+  //   mirror the other way round (a backhand)   count 1-3 cuts (double / triple), gap beats apart (1 = 1/12 s), step the size of
+  //   each next one (x .85), alt false: all at the same roll (else each next turned the other way), lead m each next one further on
+  //   motif a fx2d motif ('ember' 'spark' 'shard' 'flame' 'leaf' 'drop' 'rune' 'twinkle' 'star' 'rays' 'puff'...) flung from the
+  //   cut, mn of them (3), in the cut's colours; warm true: the cut in the gold of the reference (else its own palette)
   arc(P, yaw, pal, o = {}) {
     if (!this.on) return null; this.build();
-    const sx = o.size ?? 2.8, fx = Math.sin(yaw), fz = Math.cos(yaw), back = (o.roll || 0) < 0 ? -1 : 1;
-    const e = this.emit({ row: this.palRow(pal), frames: this.F.cres, hold: Math.max(1, Math.round((o.life ?? .24) * 3)), x: P.x, y: P.y, z: P.z, sx, sy: sx * .48,
-      dir: { x: fx, z: fz }, rotOff: (o.roll || 0) * .55, alpha: 1, tok: null });
-    if (e) e.swing = { x: -Math.cos(yaw) * back, z: Math.sin(yaw) * back };
-    return e;
+    const F = this.F, frames = o.kind === 'cleave' ? F.cleave : o.kind === 'flick' ? F.flick : F.cres, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const n = Math.max(1, Math.min(3, o.count | 0 || 1)), row = o.warm ? this.goldRow(null) : this.palRow(pal), hold = Math.max(1, Math.round((o.life ?? .24) * 3));
+    const cur = this.cur, tok = this.tok; this.cur = row; this.tok = null;
+    let first = null, sx = o.size ?? 2.8, roll = o.roll || 0;
+    for (let i = 0; i < n; i++) {
+      const back = (roll < 0 ? -1 : 1) * (o.mirror ? -1 : 1), L = (o.lead ?? .25) * i, x = P.x + fx * L, z = P.z + fz * L, w = (o.delay || 0) + i * (o.gap ?? 1);
+      const W = sx * (o.span ?? 1), H = sx * .48 * (o.thick ?? 1);
+      const e = o.ground != null
+        ? this.emit({ frames, hold, delay: w, flat: true, x, y: o.ground, z, sx: W * back, sy: H, rot: yaw + roll * .55, alpha: 1 })
+        : this.emit({ frames, hold, delay: w, x, y: P.y, z, sx: W, sy: H, dir: { x: fx, z: fz }, rotOff: roll * .55, alpha: 1 });
+      if (e && o.ground == null) e.swing = { x: -fz * back, z: fx * back };
+      first ??= e; sx *= o.step ?? .85; if (o.alt !== false) roll = -roll || (i ? 0 : .5);
+    }
+    if (o.motif) for (let i = 0, m = o.mn ?? 3; i < m; i++) { const a = yaw + (i / Math.max(1, m - 1) - .5) * 1.6, s = (o.size ?? 2.8) / 2.8;
+      this.motif(o.motif, { x: P.x + Math.sin(a) * s * .9, y: P.y + (i % 2) * .2, z: P.z + Math.cos(a) * s * .9 }, { x: Math.sin(a), z: Math.cos(a) }, s * .8, (o.delay || 0) + 1 + (i % 2)); }
+    this.cur = cur; this.tok = tok; return first;
   }
-  // a thrust's streak from P along yaw: it shoots len m forward over its life
+  // a thrust's streak from P along yaw: it shoots len m forward over its life. Knobs (v4look B, optional): kind 'streak' (default) |
+  // 'lance' (a thick shaft with a leaf head) | 'bolt' (jagged); width its thickness (1); count 1-3 side by side, fan rad apart (.22),
+  // gap beats apart (0: together); motif at the tip, mn of them; warm true: the reference gold
   thrust(P, yaw, pal, o = {}) {
     if (!this.on) return null; this.build();
-    const len = o.len ?? .7, L = len + 1, fx = Math.sin(yaw), fz = Math.cos(yaw), v = len / Math.max(.08, o.life ?? .14);
-    return this.emit({ row: this.palRow(pal), frames: [this.F.streak[0], this.F.streak[0], this.F.streak[1]], x: P.x + fx * L * .5, y: P.y, z: P.z + fz * L * .5,
-      sx: L, sy: L / 7, axis: { x: fx * L, y: 0, z: fz * L }, vx: fx * v, vz: fz * v, alpha: 1, tok: null });
+    const F = this.F, len = o.len ?? .7, L = len + 1, v = len / Math.max(.08, o.life ?? .14), n = Math.max(1, Math.min(3, o.count | 0 || 1));
+    const frames = o.kind === 'lance' ? F.lance : o.kind === 'bolt' ? F.bolt : F.streak, fr = o.kind === 'bolt' ? frames : [frames[0], frames[0], frames[1]];
+    const cur = this.cur, tok = this.tok; this.cur = o.warm ? this.goldRow(null) : this.palRow(pal); this.tok = null;
+    const sy = L / (o.kind === 'lance' ? 3.6 : o.kind === 'bolt' ? 4 : 7) * (o.width ?? 1);
+    let first = null;
+    for (let i = 0; i < n; i++) {
+      const a = yaw + (i - (n - 1) / 2) * (o.fan ?? .22), fx = Math.sin(a), fz = Math.cos(a);
+      const e = this.emit({ frames: fr, delay: (o.delay || 0) + i * (o.gap ?? 0), x: P.x + fx * L * .5, y: P.y, z: P.z + fz * L * .5, sx: L, sy, axis: { x: fx * L, y: 0, z: fz * L }, vx: fx * v, vz: fz * v, alpha: 1 });
+      first ??= e;
+    }
+    if (o.motif) { const fx = Math.sin(yaw), fz = Math.cos(yaw); for (let i = 0, m = o.mn ?? 3; i < m; i++) { const a = yaw + (i - (m - 1) / 2) * .5;
+      this.motif(o.motif, { x: P.x + fx * (L + len), y: P.y, z: P.z + fz * (L + len) }, { x: Math.sin(a), z: Math.cos(a) }, .8, (o.delay || 0) + 2); } }
+    this.cur = cur; this.tok = tok; return first;
   }
   // a jagged bolt (or, off the lightning family, a bright streak) from a to b
   line(a, b, s, w, bolt) {
@@ -515,20 +575,29 @@ export class Fx2D {
   warmRow(R) {
     if (!R?.v4) return this.goldRow(R?.cls);
     if (R.wRow >= 0 && this.rows.get('v4:' + R.id) === R.wRow) return R.wRow;
-    _c.set(R.color).lerp(_g, .45); _c.getHSL(_h);
+    warmLean(R.color, .45); _c.getHSL(_h);
     let hh = 0; for (let i = 0; i < R.id.length; i++) hh = (hh * 31 + R.id.charCodeAt(i)) % 997;
-    _c.setHSL((_h.h + (hh / 997 - .5) * .08 + 1) % 1, Math.min(1, _h.s * 1.1 + .1), Math.min(.72, Math.max(.5, _h.l)));
+    let h = (_h.h + (hh / 997 - .5) * .08 + 1) % 1; if (VIOLET(_h.h)) h = Math.min(h, V_MAX); // (a violet's own turn never toward magenta)
+    _c.setHSL(h, Math.min(1, _h.s * 1.1 + .1), Math.min(.72, Math.max(.5, _h.l)));
     return (R.wRow = this.row('v4:' + R.id, '#' + _c.getHexString(), R.bg, R.el, R.cls, .6));
   }
   // the ground rune ring (the reference look): flares under the caster the moment a skill starts, three beats (.25 s, an ultimate's second
   // ring one beat behind), then gone. One or two sprites a cast; it never outlasts the skill's own 2D effect (tests/skillvfx.mjs)
   flare(R, p) {
     const F = this.F, big = R.shape === 'ring' || R.shape === 'burst', d = Math.min(R.ult ? 15 : 10.5, Math.max(4.8, (big ? R.reach * 2.25 : R.shape === 'arc' ? R.reach * 1.65 : 4.5) * (R.ult ? 1.4 : 1)));
+    if (R.v4 && this.ringId === R.id && (this.g.time ?? 0) - this.ringT < .1) return; // (v4look B: the cast drew its own rune ring: no second ring)
     const cur = this.cur; this.cur = this.warmRow(R);
     const y = p.pos.y + .09, rot = rnd() * 6.283;
-    this.emit({ frames: F.ring, flat: true, x: p.pos.x, y, z: p.pos.z, sx: d * .85, grow: d * .07, rot, alpha: 1 });
-    if (R.ult && !fxLow()) this.emit({ frames: F.ring, flat: true, delay: 1, x: p.pos.x, y: y + .01, z: p.pos.z, sx: d * .6, grow: d * .12, rot: -rot, alpha: .8 });
+    this.fl0 = this.emit({ frames: F.ring, flat: true, x: p.pos.x, y, z: p.pos.z, sx: d * .85, grow: d * .07, rot, alpha: 1, flareOf: R.id });
+    this.fl1 = R.ult && !fxLow() ? this.emit({ frames: F.ring, flat: true, delay: 1, x: p.pos.x, y: y + .01, z: p.pos.z, sx: d * .6, grow: d * .12, rot: -rot, alpha: .8, flareOf: R.id }) : null;
     this.cur = cur;
+  }
+  // a v4 cast drew its own rune ring (vfx.js dress: kit telegraph / runeRing): the flare's ring of the same cast goes (Roy 17.11,
+  // v4look B: never two rings at once), whether the flare came first (dropped now) or comes later this frame (cast: skipped)
+  ringed(id) {
+    this.ringId = id; this.ringT = this.g.time ?? 0;
+    for (const P of [this.fl0, this.fl1]) if (P?.on && P.flareOf === id) { P.on = false; this.live--; }
+    this.fl0 = this.fl1 = null;
   }
   // a foe struck by a skill: a sharp star at the contact and a few of the element's bits (main.js hitEnemy)
   hit(e, extra = {}) {
