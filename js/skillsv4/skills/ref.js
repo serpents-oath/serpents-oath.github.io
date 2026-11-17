@@ -21,6 +21,7 @@ import { runStd } from '../../skillstd.js';
 import { voxel, setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal, debt, pull } from '../prims.js';
+import { fl } from '../vfx.js';
 
 const PI = Math.PI;
 const L = (he, en, es) => ({ he, en, es });
@@ -269,9 +270,9 @@ export default {
         impact(c, h, ctr, foes, i) {
           if (h.beu < 2) { c.kit.wall(p.pos, { color: '#5a3a1a', r0: .5, r1: 5.5, h: .8, layers: 3, life: .45 }); c.kit.groundMark(p.pos, { kind: 'crack', r: 3.6, color: '#3a2412', life: 2.4 }); play('sv4_016_fall'); g.shake?.(.35); return; }
           c.kit.wall(p.pos, { color: '#fff2c0', r0: .8, r1: 6.5, h: 1.4, layers: 3, life: .55 });
-          c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z }, { color: '#fff6d8', r: 5, life: .3 });
+          fl(c, { x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z }, { color: '#fff6d8', r: 5, life: .3 }); // (with the foes' flashes: one run)
           c.kit.runes(p.pos, { n: 8, r: 4, color: '#ffd24a', life: 1, rise: .6, out: .3 });
-          for (const f of foes) c.kit.flash({ x: f.pos.x, y: f.pos.y + 1.2, z: f.pos.z }, { color: '#ffe9a0', r: 1.1, life: .2 });
+          for (const f of foes) fl(c, { x: f.pos.x, y: f.pos.y + 1.2, z: f.pos.z }, { color: '#ffe9a0', r: 1.1, life: .2 }); // (under the HP plates: one draw for all, vfx.js fl)
           g.flash?.(.12, '#fff2c0'); g.shake?.(.5); g.hitstop?.(.08); play('sv4_016_burst');
           void i; void ctr;
         },

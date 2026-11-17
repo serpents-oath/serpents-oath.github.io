@@ -23,7 +23,7 @@ import { runStd } from '../../skillstd.js';
 import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal } from '../prims.js';
-import { vox, bill, sparks, stick, lasting, hurtMods, inFront } from '../vfx.js';
+import { vox, bill, sparks, stick, lasting, hurtMods, inFront, fl } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -359,7 +359,8 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           const heavy = h.beu > 2;
-          for (const e of foes) { c.kit.flash(chest(e), { color: heavy ? '#ffffff' : '#c8f0ff', r: heavy ? 1.3 : 1, life: .16 }); if (heavy) c.core.cc(c, e, { k: 'stun', dur: 1, elite: .5, boss: 0 }); }
+          for (const e of foes) { fl(c, chest(e), { color: heavy ? '#ffffff' : '#c8f0ff', r: heavy ? 1.3 : 1, life: .16 }); // (under the HP plates: one draw for all, vfx.js fl)
+            if (heavy) c.core.cc(c, e, { k: 'stun', dur: 1, elite: .5, boss: 0 }); }
           const d = 7, P = { x: o.x + sx * d, y: o.y, z: o.z + sz * d };
           c.kit.shock(P, { color: heavy ? '#ffe08a' : '#bfe4ff', r0: 1, r1: heavy ? 7.5 : 5.5, life: .35 });
           g.shake?.(heavy ? .45 : .18); if (heavy) g.hitstop?.(.07);
@@ -677,7 +678,7 @@ export default {
               const F = foes.length ? foes[(i * 2 + j) % foes.length] : null, a = (i * 2 + j) * 2.4, r = 1.5 + ((i * 5 + j * 3) % 5);
               const x = F ? F.pos.x : C.x + Math.sin(a) * r, z = F ? F.pos.z : C.z + Math.cos(a) * r; drop(x, z, false);
             }
-            c.at(c.t + .16, null, () => { for (const e of foes) c.kit.flash(chest(e, 1), { color: '#ff7a5a', r: .8, life: .12 }); });
+            c.at(c.t + .16, null, () => { for (const e of foes) fl(c, chest(e, 1), { color: '#ff7a5a', r: .8, life: .12 }); }); // (under the HP plates: one draw for all, vfx.js fl)
             play('sv4_039_rain', .55 + (i % 3) * .1); return;
           }
           // the spear of Ares in the centre
