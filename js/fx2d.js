@@ -363,7 +363,7 @@ export class Fx2D {
     this.fr = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); this.pa = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2);
     for (const b of [this.fr, this.pa]) b.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aFrame', this.fr); geo.setAttribute('aPal', this.pa);
-    const mat = new THREE.MeshBasicMaterial({ map: A.tex, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ map: A.tex, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }); // (v4look: both faces in one draw; three drew a transparent two-sided mesh twice, back then front: flat sprites need no order)
     const pal = this.palTex;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.palMap = { value: pal };
