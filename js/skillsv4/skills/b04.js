@@ -27,7 +27,7 @@
 import { runStd } from '../../skillstd.js';
 import { tierOf } from '../../skillcore.js';
 import { trap, pull } from '../prims.js';
-import { play, alive, at, chest, bow, gy, now, pv, fade, fl, tr, fly, overFoe, TWANG, THUD, ARROW, NEEDLE, BEAM } from './b03.js';
+import { play, alive, at, chest, bow, gy, now, pv, fade, fl, tr, fly, overFoe, TWANG, THUD, ARROW, NEEDLE, BEAM, voxelTwin, vs, steps, burst, fx2dMotif, TWIN } from './b03.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -70,6 +70,16 @@ function constellation(W, H, stars, links) {
   for (const [x, y, big] of stars) { if (big) { put(x - 1, y, 'S'); put(x + 1, y, 'S'); put(x, y - 1, 'S'); put(x, y + 1, 'S'); } put(x, y, 'C'); }
   return g.map((r) => r.join(''));
 }
+// her area's edge for the big sun telegraphs (v4look B: kit.telegraph's rune ring at the full radius drew its runes as big
+// squares): her rune ring at half the radius and a smooth bright edge ring of ticks at the radius, closing in by the impact
+const EDGE_V = (col) => (B) => { const T = steps(col, 4, '#fffbe8'); B.ring(0, 0, .97, 1, T[2], T[3], 0, Math.PI * 2, 96); B.ring(0, 0, .92, .945, T[1], T[2], 0, Math.PI * 2, 96);
+  for (let i = 0; i < 24; i++) B.ray(0, 0, i / 24 * Math.PI * 2, .965, .88, .035, T[2], T[3]); };
+function sunEdge(c, pt, R, col, life) {
+  c.kit.runeRing(pt, { r: R * .5, life, color: col });
+  const m = vs('edge' + col, EDGE_V(col), { flat: true, lift: .12, order: 5 }), mi = m.userData.inner;
+  m.position.set(pt.x, gy(c, pt.x, pt.z, pt.y ?? c.p.pos.y) + .08, pt.z);
+  return c.kit.add(m, life, (e, k) => { mi.scale.setScalar(R * (.75 + .25 * (1 - (1 - Math.min(1, k * 1.2)) ** 2))); mi.rotation.z = e.t * .3; fade(m, Math.min(1, e.t * 6) * (k > .9 ? (1 - k) / .1 : 1)); });
+}
 const STAR = ['...W...', '...W...', '..WBW..', 'WWBBBWW', '..WBW..', '...W...', '...W...'];
 const STAR_PAL = { W: '#f4f8ff', B: '#8ab0ff' };
 const GSTAR_PAL = { W: '#fff4c0', B: '#ffb020' };
@@ -103,10 +113,43 @@ const PILLAR = Array(16).fill('YWWY');
 const PILLAR_PAL = { Y: '#ffd24a', W: '#fffbe8' };
 const BAND = ['YYYYYYYYYYYYYYYY', 'YYYYYYYYYYYYYYYY', 'YYYYYYYYYYYYYYYY'];
 
+// ------------------------------------------------------------------------------------------------ the props, smooth (v4look B)
+// Roy 17.11 ("keep the line of the skills from before v4"): every mask above has a smooth twin (b03.js vgeo builders, unit size:
+// -1..1 over the mask's longer side), drawn by voxelTwin (b03.js: pv's drop-in, same size and flags), so the casts keep their flight
+// and timing and only their look changes: the suns, the eclipse, the nebula, Orion, the bow are round stepped shapes now.
+const STAR_V = (P) => (B) => { B.star(0, 0, 4, 1, .26, P.B, P.W); B.star(0, 0, 4, .5, .16, P.W, P.B, PI / 4); B.disc(0, 0, .2, ['#ffffff'], 10); };
+const SUN_V = (P) => (B) => { for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .6, i % 2 ? .86 : 1.02, .3, P.O, P.R); B.disc(0, 0, .72, [P.O, P.Y, P.Y, P.C, P.C], 32); };
+const ECLIPSE_V = (P) => (B) => { for (let i = 0; i < 16; i++) B.ray(0, 0, i / 16 * TAU, .6, i % 2 ? .82 : 1.02, .16, P.B, P.C); B.ring(0, 0, .56, .7, P.C, '#ffffff', 0, TAU, 40); B.ring(0, 0, .7, .76, P.B, P.B, 0, TAU, 40); B.disc(0, 0, .57, [P.K], 32); };
+const NEBULA_V = (P) => (B) => {
+  for (const s of [0, PI]) for (let i = 0; i < 16; i++) { const t = i / 15, a = s + t * 3.4, r = .14 + t * .84; B.disc(Math.cos(a) * r, Math.sin(a) * r, .2 * (1 - t * .55), [t < .5 ? P.B : P.P, t < .45 ? '#9ab0ff' : '#c08aff'], 10); }
+  for (let i = 0; i < 7; i++) { const a = i * 2.4, r = .35 + (i % 3) * .22; B.star(Math.cos(a) * r, Math.sin(a) * r, 4, .09, .03, P.S, P.S); }
+  B.disc(0, 0, .2, [P.B, P.W, '#ffffff'], 14);
+};
+const SPOT_V = (P) => (B) => { for (let i = 0; i < 8; i++) B.ray(0, 0, i / 8 * TAU + PI / 8, .55, 1.02, .24, P.O, P.Y); B.disc(0, 0, .7, [P.Y, P.O, P.O, P.K, P.K], 28); };
+const LAUREL_V = (P) => (B) => {
+  B.ring(0, 0, .66, .8, P.G, '#fff2b0', 0, TAU, 40); for (let i = 0; i < 4; i++) B.ray(0, 0, i * PI / 2, .64, .3, .14, P.G, P.W);
+  for (const s of [1, -1]) for (let i = 0; i < 5; i++) { const a = -PI / 2 + s * (.35 + i * .3), x = Math.cos(a) * .9, y = Math.sin(a) * .9; B.ray(x, y, a + s * 1.9, 0, .26, .13, P.L, '#e8f08a'); }
+};
+const SUNEYE_V = (P) => (B) => { for (let i = 0; i < 8; i++) B.ray(0, 0, i / 8 * TAU, .78, 1.02, .16, P.Y, '#fff8d8'); B.disc(0, 0, .74, [P.G, P.W, P.W], 28, .52); B.disc(0, 0, .3, [P.G, P.O, P.O, '#ffe090'], 20, .98); B.disc(0, 0, .11, [P.K], 10, 1.25); B.disc(-.08, .1, .05, ['#ffffff'], 8); };
+// Apollo's great bow, upright, its string on the left (G limb, O its edge, W string, D grip)
+const SUNBOW_V = (P) => (B) => { const w = (t) => .55 + .45 * Math.sin(PI * t); B.ring(-.5, 0, .9, 1.06, P.O, P.G, -1.22, 1.22, 28, w); B.ring(-.5, 0, .96, 1.0, '#fff8e0', '#fff8e0', -1.15, 1.15, 28); B.seg(-.16, .94, -.16, -.94, .03, .03, P.W, P.W); B.disc(.5, 0, .1, [P.D, P.O], 10, 1.8); };
+const LANCE_V = (P) => (B) => { for (const pl of ['xy', 'xz']) { B.plane(pl); B.seg(-1, 0, .62, 0, .1, .1, P.F, P.S); B.seg(-.95, 0, .6, 0, .05, .05, P.H, P.H); B.tri(.55, .2, P.S, 1.02, 0, P.W, .55, -.2, P.S); B.tri(.58, .1, P.H, 1.02, 0, P.W, .58, -.1, P.H); B.poly([[-.8, 0], [-1, .16], [-1.04, .12], [-.92, 0]], P.F); B.poly([[-.8, 0], [-.92, 0], [-1.04, -.12], [-1, -.16]], P.F); } B.plane('xy'); };
+const PILLAR_V = (P) => (B) => { B.seg(0, -1, 0, 1, .5, .5, P.Y, P.Y); B.seg(0, -1, 0, 1, .32, .32, P.W, P.W); B.seg(0, -1, 0, 1, .14, .14, '#ffffff', '#ffffff'); };
+const BAND_V = (P) => (B) => { const T = steps(P.Y, 3); B.seg(-1, 0, 1, 0, .375, .375, T[0], T[0]); B.seg(-1, 0, 1, 0, .22, .22, T[1], T[1]); B.seg(-1, 0, 1, 0, .08, .08, T[2], T[2]); };
+// Orion: his stars (four-pointed, the big ones larger) joined by thin lines of starlight, on the mask's own grid
+const ORION_STARS = [[11, 3, 1], [6, 9, 1], [15, 8, 1], [9, 16, 1], [11, 15, 1], [13, 14, 1], [15, 27, 1], [6, 28, 1], [19, 6, 0], [20, 1, 1], [22, 6, 0], [20, 11, 1], [3, 6, 0], [4, 1, 1]];
+const ORION_LINKS = [[0, 1], [0, 2], [1, 3], [2, 5], [3, 4], [4, 5], [3, 7], [5, 6], [2, 8], [9, 10], [10, 11], [9, 11], [1, 12], [12, 13]];
+const ORION_V = (P) => (B) => {
+  const xy = ([x, y]) => [(x - 11) / 15.5, (15 - y) / 15.5];
+  for (const [a, b] of ORION_LINKS) { const [x0, y0] = xy(ORION_STARS[a]), [x1, y1] = xy(ORION_STARS[b]); B.seg(x0, y0, x1, y1, .035, .035, P.L, P.L); }
+  for (const s of ORION_STARS) { const [x, y] = xy(s), r = s[2] ? .16 : .1; B.star(x, y, 4, r, r * .3, P.S, P.C); B.disc(x, y, r * .35, ['#ffffff'], 8); }
+};
+for (const [m, v] of [[STAR, STAR_V], [SUN, SUN_V], [ECLIPSE, ECLIPSE_V], [NEBULA, NEBULA_V], [SPOT, SPOT_V], [RETICLE, LAUREL_V], [SUNEYE, SUNEYE_V], [SUNBOW, SUNBOW_V], [LANCE, LANCE_V], [PILLAR, PILLAR_V], [BAND, BAND_V], [ORION, ORION_V]]) TWIN.set(m, [v, 1]);
+
 // ------------------------------------------------------------------------------------------------ small local helpers
 // a pooled thin bar from a to b (a thread of light): BEAM laid along +z, stretched to the length
-function thread(c, key, pal, px, a, b, life, o = {}) {
-  const m = pv(key, BEAM, pal, { z: true, px, opacity: o.opacity ?? .9 }), len0 = 16 * px;
+function thread(c, key, pal, px, a, b, life, o = {}, mk = voxelTwin) {
+  const m = mk(key, BEAM, pal, { z: true, px, opacity: o.opacity ?? .9 }), len0 = 16 * px;
   const kit = o.raw ? c.kit.raw : c.kit;
   return kit.add(m, life, (e, k) => {
     const A = typeof a === 'function' ? a() : a, B = typeof b === 'function' ? b() : b; if (!A || !B) return false;
@@ -116,11 +159,14 @@ function thread(c, key, pal, px, a, b, life, o = {}) {
   });
 }
 // a flat ground band from her along f (a line's telegraph, Dawnfall's dawn line): BAND laid flat, its long side along f
-function band(c, key, pal, x, z, y, f, len, w, life, o = {}) {
-  const px = .1, m = pv(key, BAND, pal, { flat: true, px, opacity: o.opacity ?? .55 });
+function band(c, key, pal, x, z, y, f, len, w, life, o = {}, mk = voxelTwin) {
+  const px = .1, m = mk(key, BAND, pal, { flat: true, px, opacity: o.opacity ?? .55 });
   m.position.set(x, y + .08, z); m.rotation.y = f - PI / 2; m.scale.set(len / (16 * px), 1, w / (3 * px));
   return c.kit.add(m, life, (e, k) => { fade(m, (o.opacity ?? .55) * Math.min(1, e.t / .12) * (k > .8 ? (1 - k) / .2 : 1) * (o.pulse ? .75 + .25 * Math.sin(e.t * 16) : 1)); });
 }
+// (the voxel thread and band as they were before v4look B, for batch 8, which imports them: b08.js)
+const threadVox = (c, key, pal, px, a, b, life, o = {}) => thread(c, key, pal, px, a, b, life, o, pv);
+const bandVox = (c, key, pal, x, z, y, f, len, w, life, o = {}) => band(c, key, pal, x, z, y, f, len, w, life, o, pv);
 // a model that faces the camera, held at a point
 const face = (obj, cam) => { if (cam) obj.quaternion.copy(cam.quaternion); };
 const head = (p, y = 2.4) => ({ x: p.pos.x, y: p.pos.y + y, z: p.pos.z });
@@ -146,7 +192,7 @@ export default {
       play('sv4_068_spin', .8);
       c.kit.shock(p.pos, { color: '#6a8aff', r0: .4, r1: 1.8, life: .4 });
       for (let j = 0; j < N; j++) {
-        const m = pv('b068', ARROW, ASTRAL, { z: true, px: .12 }); bolts[j] = m;
+        const m = voxelTwin('b068', ARROW, ASTRAL, { z: true, px: .12 }); bolts[j] = m;
         c.kit.add(m, .62, (e) => { const a = e.t * 11 + j * TAU / N, r = 1.15 - e.t * .25, y = p.pos.y + 1.2 + Math.sin(e.t * 9 + j) * .15;
           m.position.set(p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r); m.lookAt(p.pos.x + Math.sin(a + .3) * r, y, p.pos.z + Math.cos(a + .3) * r); });
       }
@@ -154,7 +200,7 @@ export default {
         const fs = c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: c.e.radius, cap: N }); play('sv4_068_loose');
         for (let j = 0; j < N; j++) {
           const f = fs.length ? fs[j % fs.length] : null, a = { x: p.pos.x + Math.sin(j * TAU / N) * .9, y: p.pos.y + 1.3, z: p.pos.z + Math.cos(j * TAU / N) * .9 };
-          const b = f ? chest(f) : at(p, p.facing + (j - 1) * .3, 9, 1.2), m = pv('b068', ARROW, ASTRAL, { z: true, px: .12 });
+          const b = f ? chest(f) : at(p, p.facing + (j - 1) * .3, 9, 1.2), m = voxelTwin('b068', ARROW, ASTRAL, { z: true, px: .12 });
           fly(c, m, a, b, .18, { h: .5 }); tr(c, () => (m.parent ? m.position : null), { color: '#bcd4ff', size: .07, life: .22, dur: .2, every: .01 });
         }
       });
@@ -176,7 +222,7 @@ export default {
       const p = c.p, N = 7;
       play('sv4_065_fan', .8);
       for (let j = 0; j < N; j++) {
-        const m = pv('q065', ARROW, ASTRAL, { z: true, px: .1 }), s = (j - (N - 1) / 2) * .32;
+        const m = voxelTwin('q065', ARROW, ASTRAL, { z: true, px: .1 }), s = (j - (N - 1) / 2) * .32;
         c.kit.add(m, .85, (e) => {
           const back = p.facing + PI, up = Math.min(1, e.t / .3), sweep = Math.max(0, (e.t - .55) / .25), r = (1.25 - sweep * 1.0) * (.6 + .4 * up);
           const a = back + s * (1 - sweep), y = p.pos.y + 1.1 + (1.2 + Math.cos(s * 2) * .4) * up * (1 - sweep * .6);
@@ -205,7 +251,7 @@ export default {
       const p = c.p, g = c.g, from = [[-1.3, .3, .9], [.2, 1.1, -1.2], [1.4, -.2, .4]], to = [-.55, 0, .55], st = [];
       play('sv4_067_align', .8);
       for (let j = 0; j < 3; j++) {
-        const m = pv('belt', STAR, STAR_PAL, { px: .13 }); st[j] = m;
+        const m = voxelTwin('belt', STAR, STAR_PAL, { px: .16 }); st[j] = m;
         c.kit.add(m, 1.25, (e, k, dt, cam) => {
           const q = Math.min(1, e.t / .45), s = q * q * (3 - 2 * q), f = from[j], fx = Math.sin(p.facing + PI / 2), fz = Math.cos(p.facing + PI / 2);
           const lx = f[0] + (to[j] - f[0]) * s, ly = 2.9 + f[1] * (1 - s) + to[j] * .35 * s, lz = f[2] * (1 - s);
@@ -238,7 +284,7 @@ export default {
       const end = () => { const o = c.origin, t = alive(c.markTgt) ? c.markTgt : null; return t ? chest(t) : { x: o.x + Math.sin(o.f) * 22, y: p.pos.y + 1.2, z: o.z + Math.cos(o.f) * 22 }; };
       c.at(.12, null, () => thread(c, 'tfate', { Y: '#c8d8ff' }, .035, () => bow(p), end, .46));
       c.at(.55, null, () => {
-        const a = bow(p), t = end(), o = c.origin, b = { x: t.x + Math.sin(o.f) * 6, y: t.y, z: t.z + Math.cos(o.f) * 6 }, m = pv('fate', ARROW, pal, { z: true, px: .11 });
+        const a = bow(p), t = end(), o = c.origin, b = { x: t.x + Math.sin(o.f) * 6, y: t.y, z: t.z + Math.cos(o.f) * 6 }, m = voxelTwin('fate', ARROW, pal, { z: true, px: .11 });
         fly(c, m, a, b, .14, {}); tr(c, () => (m.parent ? m.position : null), { color: '#9ab8ff', size: .1, life: .3, dur: .16, every: .008 });
         play('sv4_069_loose');
       });
@@ -260,7 +306,7 @@ export default {
   // foe under it is slowed 35%, weakened, and takes 15% more from her blows
   'SKL-070': {
     e: { tgt: 'point', range: 14, radius: 4, cap: 8, los: true, tele: true, anim: 'prophecy', dur: .8, el: 'shadow', tags: ['debuff', 'slow', 'aoe', 'field'],
-      cc: [{ k: 'slow', amt: .35, dur: .8 }, { k: 'weaken', amt: .2, dur: .8 }], field: 6, cost: 52, cd: 20,
+      cc: [{ k: 'slow', amt: .35, dur: .8 }, { k: 'weaken', amt: .2, dur: .8 }], field: 6, cost: 52, cd: 20, fx2d: false,
       desc: L('שמש שחורה בהילה לבנה יורדת מעל המקום שבחרת. למשך 6 שניות כל אויב מתחתיה מואט ב-35%, נחלש ומקבל ממך 15% יותר נזק (עד 8).', 'A black sun with a white corona comes down over the ground you choose. For 6 s every foe under it is slowed 35%, weakened, and takes 15% more from you (up to 8).', 'Un sol negro con corona blanca desciende sobre el suelo que eliges. Durante 6 s cada enemigo bajo él queda ralentizado un 35 %, debilitado y recibe un 15 % más de tu daño (hasta 8).') },
     run(c) {
       const g = c.g, R = c.e.radius, F = c.e.field;
@@ -270,7 +316,7 @@ export default {
         end() {},
       });
       c.at(.55, null, () => {
-        const ctr = c.point, Y = gy(c, ctr.x, ctr.z, c.p.pos.y), disc = pv('ecl', ECLIPSE, ECLIPSE_PAL, { px: .2, opacity: .95 });
+        const ctr = c.point, Y = gy(c, ctr.x, ctr.z, c.p.pos.y), disc = voxelTwin('ecl', ECLIPSE, ECLIPSE_PAL, { px: .2, opacity: .95 });
         const gm = c.kit.groundMark(ctr, { kind: 'sigil', r: R, color: '#6a4ac8', life: F, grow: .06, fade: .1, opacity: .6, upd: (e) => { e.obj.rotation.z -= .003; } }); gm.launched = true;
         c.kit.shock(ctr, { color: '#b08aff', r0: 1, r1: R + .6, life: .45 });
         let acc = .4;
@@ -301,12 +347,12 @@ export default {
       play('sv4_046_plant', .7);
       const pt = c.aimPoint(c.e.range); pt.y = gy(c, pt.x, pt.z, p.pos.y);
       c.at(.3, null, () => {
-        const seed = pv('nebs', NEBULA, NEBULA_PAL, { flat: true, px: .05 });
+        const seed = voxelTwin('nebs', NEBULA, NEBULA_PAL, { flat: true, px: .05 });
         fly(c, seed, at(p, p.facing, .5, 1.1), { x: pt.x, y: pt.y + .15, z: pt.z }, .24, { h: .8, stick: 11.8, launched: true, step: () => { seed.rotation.y += .2; } });
         trap(c, pt, { life: 12, r: 2, arm: .4, look(q, life) { const m = c.kit.groundMark(q, { kind: 'sigil', r: 2, color: '#7a5ad8', life, grow: .05, fade: .05, opacity: .45 }); m.launched = true; }, fire() {
           const fs = c.core.targets({ kind: 'circle', x: pt.x, z: pt.z, r: R, cap: c.e.cap });
           pull(c, fs, pt, { amt: 2 }); for (const f of fs) c.core.cc(c, f, c.e.cc[0], pt);
-          const neb = pv('neb', NEBULA, NEBULA_PAL, { flat: true, px: .22, opacity: .85 });
+          const neb = voxelTwin('neb', NEBULA, NEBULA_PAL, { flat: true, px: .22, opacity: .85 });
           c.kit.raw.add(neb, 4, (e, k) => { const q = Math.min(1, e.t / .3); neb.position.set(pt.x, pt.y + .25, pt.z); neb.rotation.y -= .04; neb.scale.setScalar(.3 + .7 * q); fade(neb, .85 * (k > .8 ? (1 - k) / .2 : 1)); });
           c.kit.raw.shock(pt, { color: '#b08aff', r0: R + 1, r1: .5, life: .45 });
           for (const f of fs) { const e = c.kit.raw.flash(chest(f), { color: '#c8b0ff', r: .9, life: .16 }); if (e?.obj) e.obj.renderOrder = 19; }
@@ -329,7 +375,7 @@ export default {
       const g = c.g, p = c.p;
       play('sv4_064_weave', .9);
       runStd(c, {});
-      c.at(.2, null, () => { for (let j = 0; j < 3; j++) { const m = pv('cst', STAR, STAR_PAL, { px: .06 }); c.kit.add(m, .45, (e, k, dt, cam) => { const a = p.facing + (j - 1) * .7; m.position.set(p.pos.x + Math.sin(a) * .7, p.pos.y + 1.4 + e.t * 2.5, p.pos.z + Math.cos(a) * .7); face(m, cam); fade(m, 1 - k); }); } });
+      c.at(.2, null, () => { for (let j = 0; j < 3; j++) { const m = voxelTwin('cst', STAR, STAR_PAL, { px: .085 }); c.kit.add(m, .45, (e, k, dt, cam) => { const a = p.facing + (j - 1) * .7; m.position.set(p.pos.x + Math.sin(a) * .7, p.pos.y + 1.4 + e.t * 2.5, p.pos.z + Math.cos(a) * .7); face(m, cam); fade(m, 1 - k); }); } });
       c.at(.55, null, () => {
         const t = alive(c.markTgt) ? c.markTgt : null;
         if (!t) { fl(c, at(p, p.facing, 6, 1.4), { color: '#bcd4ff', r: 1, life: .2 }); return; }
@@ -337,7 +383,7 @@ export default {
         const top = (f) => () => (alive(f) ? { x: f.pos.x, y: f.pos.y + (f.T?.height || 1.8) + .7, z: f.pos.z } : null);
         fs.forEach((f, i) => {
           for (const s of c.e.cc) c.core.cc(c, f, s, t.pos);
-          overFoe(c, f, pv('cst', STAR, STAR_PAL, { px: .07 }), c.e.cc[0].dur, { still: () => f.marked > now(g) });
+          overFoe(c, f, voxelTwin('cst', STAR, STAR_PAL, { px: .1 }), c.e.cc[0].dur, { still: () => f.marked > now(g) });
           fl(c, chest(f), { color: '#d8e4ff', r: 1.1, life: .2 });
           if (i) thread(c, 'tcst', { Y: '#8ab0ff' }, .035, top(fs[i - 1]), top(f), 1.7, { raw: true });
         });
@@ -366,12 +412,13 @@ export default {
           for (const f of foes) fl(c, chest(f), { color: '#ffffff', r: 1.5, life: .2 });
           const mid = foes[0] ? foes[0].pos : at(p, c.origin.f, 10, 0);
           c.kit.shock(mid, { color: '#8ab0ff', r0: 1, r1: 5, life: .5 });
+          burst(c, { x: mid.x, y: (mid.y ?? p.pos.y) + 1.4, z: mid.z }, { col: '#bcd4ff', r: 4, life: .5 }); burst(c, { x: mid.x, y: gy(c, mid.x, mid.z, p.pos.y) + .15, z: mid.z }, { col: '#6a8aff', r: 5, life: .5, flat: true, spin: -.5 }); // (v4look B)
           g.flash?.(.1, '#d8e4ff'); g.shake?.(.5); g.hitstop?.(.08); play('sv4_071_hit');
         },
       });
       c.at(.15, null, () => {
         const o = c.origin; back = { x: o.x - Math.sin(o.f) * 2.6, z: o.z - Math.cos(o.f) * 2.6 }; back.y = gy(c, back.x, back.z, p.pos.y);
-        fig = pv('orion', ORION, ORION_PAL, { px: .17, opacity: .9 });
+        fig = voxelTwin('orion', ORION, ORION_PAL, { px: .17, opacity: .9 });
         c.kit.add(fig, 2.2, (e, k, dt, cam) => {
           const q = Math.min(1, e.t / .9), s = q * q * (3 - 2 * q), draw = e.t > 1.0 && e.t < 1.35 ? (e.t - 1.0) / .35 : 0, snap = e.t >= 1.35 && e.t < 1.5 ? 1 - (e.t - 1.35) / .15 : 0;
           fig.position.set(back.x, back.y - 2.5 + s * 4.9, back.z); face(fig, cam);
@@ -382,7 +429,7 @@ export default {
       c.at(1.5, null, () => {
         if (!fig?.parent) return;
         const o = c.origin, a = { x: fig.position.x, y: fig.position.y + 2.2, z: fig.position.z }, b = { x: o.x + Math.sin(o.f) * 24, y: p.pos.y + 1, z: o.z + Math.cos(o.f) * 24 };
-        const m = pv('sarrow', ARROW, { F: '#5a7aff', S: '#e8f0ff', H: '#ffffff' }, { z: true, px: .24 });
+        const m = voxelTwin('sarrow', ARROW, { F: '#5a7aff', S: '#e8f0ff', H: '#ffffff' }, { z: true, px: .24 });
         fly(c, m, a, b, .3, {}); tr(c, () => (m.parent ? m.position : null), { color: '#bcd4ff', size: .22, life: .35, dur: .32, every: .012 });
         play('sv4_071_loose');
       });
@@ -406,7 +453,7 @@ export default {
       play('sv4_072_charge', .9);
       c.at(.2, null, () => fl(c, bow(p), { color: '#ffe070', r: .9, life: .22 }));
       c.at(.42, null, () => {
-        const o = c.origin, a = bow(p), b = { x: o.x + Math.sin(o.f) * 24, y: a.y, z: o.z + Math.cos(o.f) * 24 }, m = pv('lance', LANCE, LANCE_PAL, { z: true, px: .12 });
+        const o = c.origin, a = bow(p), b = { x: o.x + Math.sin(o.f) * 24, y: a.y, z: o.z + Math.cos(o.f) * 24 }, m = voxelTwin('lance', LANCE, LANCE_PAL, { z: true, px: .12 });
         fly(c, m, a, b, .2, {}); tr(c, () => (m.parent ? m.position : null), { color: '#ffb84a', size: .14, life: .3, dur: .22, every: .007 });
         play('sv4_072_loose');
       });
@@ -424,22 +471,22 @@ export default {
   // quick waves: each wave strikes every foe inside (up to 10)
   'SKL-073': {
     e: { tgt: 'point', range: 16, radius: 4, cap: 10, los: true, tele: true, anim: 'thunder', dur: 1.3, el: 'light', tags: ['physical', 'arrow', 'aoe', 'rain'],
-      hits: [{ at: .75, beu: .6, n: 6, every: .12 }], cost: 36, cd: 8,
+      hits: [{ at: .75, beu: .6, n: 6, every: .12 }], cost: 36, cd: 8, fx2d: false,
       desc: L('שמש קטנה נדלקת מעל המעגל שבחרת ומשירה עליו עשרות מחטי אור בשישה גלים מהירים. כל גל פוגע בכל אויב בתוכו (עד 10).', 'A small sun kindles over the circle you choose and sheds dozens of needles of light on it in six quick waves. Each wave strikes every foe inside (up to 10).', 'Un pequeño sol se enciende sobre el círculo que eliges y derrama sobre él decenas de agujas de luz en seis oleadas rápidas. Cada oleada golpea a cada enemigo dentro (hasta 10).') },
     run(c) {
       const g = c.g, R = c.e.radius, pal = { S: '#ffd24a', W: '#fffbe8' }; let sun = null, S0 = null;
       play('sv4_073_kindle', .8);
       runStd(c, {
         telegraph(c, pt, life) {
-          c.kit.telegraph(pt, { r: R, life, color: '#ffc040' });
+          sunEdge(c, pt, R, '#ffc040', life);
           S0 = { x: pt.x, y: gy(c, pt.x, pt.z, c.p.pos.y) + 4.6, z: pt.z };
-          c.at(.25, null, () => { sun = pv('tsun', SUN, SUN_PAL, { px: .13 }); c.kit.add(sun, 1.1, (e, k, dt, cam) => { const q = Math.min(1, e.t / .45); sun.position.set(S0.x, S0.y, S0.z); face(sun, cam); sun.scale.setScalar((.3 + .7 * q) * (1 + Math.sin(e.t * 20) * .04) * (k > .85 ? 1 + (k - .85) * 4 : 1)); fade(sun, k > .85 ? (1 - k) / .15 : 1); }); });
+          c.at(.25, null, () => { sun = voxelTwin('tsun', SUN, SUN_PAL, { px: .13 }); c.kit.add(sun, 1.1, (e, k, dt, cam) => { const q = Math.min(1, e.t / .45); sun.position.set(S0.x, S0.y, S0.z); face(sun, cam); sun.scale.setScalar((.3 + .7 * q) * (1 + Math.sin(e.t * 20) * .04) * (k > .85 ? 1 + (k - .85) * 4 : 1)); fade(sun, k > .85 ? (1 - k) / .15 : 1); }); });
         },
         impact(c, h, ctr, foes, i) {
-          for (let j = 0; j < 4; j++) { const q = inCircle(c, ctr, R); fly(c, pv('lneedle', NEEDLE, pal, { z: true, px: .075 }), { x: S0.x + rnd(-.4, .4), y: S0.y - .3, z: S0.z + rnd(-.4, .4) }, { x: q.x, y: q.y + .15, z: q.z }, .1, { stick: .22 }); }
+          for (let j = 0; j < 4; j++) { const q = inCircle(c, ctr, R); fly(c, voxelTwin('lneedle', NEEDLE, pal, { z: true, px: .075 }), { x: S0.x + rnd(-.4, .4), y: S0.y - .3, z: S0.z + rnd(-.4, .4) }, { x: q.x, y: q.y + .15, z: q.z }, .1, { stick: .22 }); }
           for (const f of foes) fl(c, chest(f), { color: '#fff4c0', r: .7, life: .1 });
           play('sv4_073_rain', .5 + i * .08);
-          if (i === 5) { fl(c, S0, { color: '#fffbe8', r: 2.6, life: .25 }); g.shake?.(.15); }
+          if (i === 5) { fl(c, S0, { color: '#fffbe8', r: 2.6, life: .25 }); burst(c, S0, { col: '#ffd24a', r: 2.4, life: .3 }); g.shake?.(.15); }
         },
       });
     },
@@ -455,7 +502,7 @@ export default {
     e: { tgt: 'self', anim: 'gaze', dur: .6, el: 'light', tags: ['buff', 'crit', 'charges'], buff: { dur: 10, group: 'arc_sight', rank: 1 }, charges: 5, cost: 40, cd: 36,
       desc: L('עין שמש נפתחת מול הפנים וחמישה ניצוצות זהב מסתובבים סביב הראש: חמש המכות הבאות של סקילים בתוך 10 שניות הן פגיעות קריטיות בוודאות (ניצוץ כבה עם כל אחת).', 'A sun-eye opens before your face and five gold sparks wheel round your head: your next five skill blows within 10 s are certain critical hits (a spark goes out with each).', 'Un ojo solar se abre ante tu rostro y cinco chispas de oro giran alrededor de tu cabeza: tus próximos cinco golpes de habilidad en 10 s son críticos seguros (se apaga una chispa con cada uno).') },
     run(c) {
-      const p = c.p, g = c.g, eye = pv('seye', SUNEYE, SUNEYE_PAL, { px: .13 });
+      const p = c.p, g = c.g, eye = voxelTwin('seye', SUNEYE, SUNEYE_PAL, { px: .16 });
       play('sv4_074_open', .9);
       c.kit.add(eye, 1.0, (e, k, dt, cam) => {
         const o = Math.min(1, e.t / .2); eye.position.set(p.pos.x + Math.sin(p.facing) * .7, p.pos.y + 1.75, p.pos.z + Math.cos(p.facing) * .7); face(eye, cam);
@@ -466,7 +513,7 @@ export default {
         S.sightUntil = now(g) + c.e.buff.dur; S.sightLeft = c.e.charges; const until = S.sightUntil;
         fl(c, { x: p.pos.x + Math.sin(p.facing) * .7, y: p.pos.y + 1.75, z: p.pos.z + Math.cos(p.facing) * .7 }, { color: '#ffe070', r: 1.6, life: .22 });
         for (let j = 0; j < c.e.charges; j++) {
-          const m = pv('pip', STAR, GSTAR_PAL, { px: .04 });
+          const m = voxelTwin('pip', STAR, GSTAR_PAL, { px: .065 });
           c.kit.raw.add(m, c.e.buff.dur, (e, k, dt, cam) => {
             if (S.sightUntil !== until || now(g) > until || S.sightLeft <= j) return false;
             const a = e.t * 2.4 + j * TAU / c.e.charges; m.position.set(p.pos.x + Math.sin(a) * .6, p.pos.y + 2.35 + Math.sin(e.t * 3 + j) * .05, p.pos.z + Math.cos(a) * .6); face(m, cam);
@@ -497,7 +544,7 @@ export default {
         const S = c.remote ? {} : ST; if (!c.remote) install(g); // (c.remote: net.js; the look reads its own copy)
         if (!f) { fl(c, head(p, 2.6), { color: '#ffe070', r: 1, life: .2 }); return; }
         S.mythE = f; S.mythUntil = now(g) + c.e.buff.dur; S.mythAdd = c.e.myth; const until = S.mythUntil;
-        const rt = pv('myth', RETICLE, RETICLE_PAL, { px: .075 });
+        const rt = voxelTwin('myth', RETICLE, RETICLE_PAL, { px: .11 });
         overFoe(c, f, rt, c.e.buff.dur, { y: .2, still: () => S.mythE === f && S.mythUntil === until && now(g) < until });
         thread(c, 'tmyth', { Y: '#ffd24a' }, .035, () => bow(p), () => (alive(f) ? chest(f) : null), .55);
         fl(c, chest(f), { color: '#fff4c0', r: 1.3, life: .22 }); play('sv4_077_lock');
@@ -518,11 +565,11 @@ export default {
     run(c) {
       const p = c.p, g = c.g, B = c.e.burst;
       play('sv4_040_draw', 1);
-      c.at(.3, null, () => { const t = alive(c.markTgt) ? chest(c.markTgt) : at(p, p.facing, 12, 1.2), m = pv('spa', ARROW, GOLD, { z: true, px: .08 }); fly(c, m, bow(p), t, .15, {}); tr(c, () => (m.parent ? m.position : null), { color: '#ffb84a', size: .07, life: .25, dur: .16, every: .01 }); play('sv4_072_loose', .6); });
+      c.at(.3, null, () => { const t = alive(c.markTgt) ? chest(c.markTgt) : at(p, p.facing, 12, 1.2), m = voxelTwin('spa', ARROW, GOLD, { z: true, px: .08 }); fly(c, m, bow(p), t, .15, {}); tr(c, () => (m.parent ? m.position : null), { color: '#ffb84a', size: .07, life: .25, dur: .16, every: .01 }); play('sv4_072_loose', .6); });
       runStd(c, { impact(c, h, ctr, foes) {
         const f = foes[0]; if (!f) return;
         fl(c, chest(f), { color: '#ffb040', r: 1, life: .16 }); install(g);
-        const S = f._b04Spot = { n: 0, until: now(g) + B.after + 1 }, spot = pv('spot', SPOT, SPOT_PAL, { px: .075 });
+        const S = f._b04Spot = { n: 0, until: now(g) + B.after + 1 }, spot = voxelTwin('spot', SPOT, SPOT_PAL, { px: .11 });
         overFoe(c, f, spot, B.after + .2, { y: .3, still: () => f._b04Spot === S });
         const ent = c.kit.add(null, B.after + .3, (e) => {
           spot.scale.setScalar(1 + Math.min(B.max, S.n) * .1 + Math.sin(e.t * (6 + S.n)) * .05);
@@ -531,7 +578,7 @@ export default {
           const beu = B.beu + B.per * Math.min(B.max, S.n), set = c.set('spot');
           c.core.strike(c, f, beu, { set, heavy: true, from: f.pos });
           for (const x of c.core.targets({ kind: 'circle', x: f.pos.x, z: f.pos.z, r: B.r, cap: B.cap, not: new Set([f]), los: { x: f.pos.x, z: f.pos.z } })) c.core.strike(c, x, beu, { set, from: f.pos });
-          fl(c, chest(f), { color: '#fff4c0', r: 2.6, life: .26 }); c.kit.shock(f.pos, { color: '#ff9a2a', r0: .5, r1: B.r + .4, life: .4 });
+          fl(c, chest(f), { color: '#fff4c0', r: 2.6, life: .26 }); burst(c, chest(f), { col: '#ff9a2a', r: 2.2, life: .3 }); c.kit.shock(f.pos, { color: '#ff9a2a', r0: .5, r1: B.r + .4, life: .4 });
           g.shake?.(.2); play('sv4_078_burst'); return false;
         });
         ent.launched = true; c.finish(c.t + B.after + .5);
@@ -553,14 +600,14 @@ export default {
       play('sv4_046_plant', .8);
       const pt = c.aimPoint(c.e.range); pt.y = gy(c, pt.x, pt.z, p.pos.y);
       c.at(.3, null, () => {
-        const disc = pv('dsuns', SUN, SUN_PAL, { flat: true, px: .05 });
+        const disc = voxelTwin('dsuns', SUN, SUN_PAL, { flat: true, px: .05 });
         fly(c, disc, at(p, p.facing, .5, 1.1), { x: pt.x, y: pt.y + .1, z: pt.z }, .22, { h: .7, stick: 11.8, launched: true });
         trap(c, pt, { life: 12, r: 1.9, arm: .4, look(q, life) { const m = c.kit.groundMark(q, { kind: 'sigil', r: 1.9, color: '#ffb040', life, grow: .05, fade: .05, opacity: .45 }); m.launched = true; }, fire() {
           const fs = c.core.targets({ kind: 'circle', x: pt.x, z: pt.z, r: R, cap: c.e.cap }), set = c.set('dawn');
           for (const f of fs) { if (c.core.strike(c, f, h.beu, { set, from: pt })) c.core.cc(c, f, c.e.cc[0], pt); }
-          const sun = pv('dsun', SUN, SUN_PAL, { px: .2 });
+          const sun = voxelTwin('dsun', SUN, SUN_PAL, { px: .2 });
           c.kit.raw.add(sun, .8, (e, k, dt, cam) => { const q = Math.min(1, e.t / .25); sun.position.set(pt.x, pt.y - 1.2 + q * 2.4, pt.z); face(sun, cam); sun.scale.setScalar(.5 + .5 * q + k * .3); fade(sun, k > .5 ? (1 - k) / .5 : 1); });
-          c.kit.raw.shock(pt, { color: '#ffcf4a', r0: .5, r1: R + .5, life: .45 });
+          c.kit.raw.shock(pt, { color: '#ffcf4a', r0: .5, r1: R + .5, life: .45 }); burst({ g, kit: c.kit.raw }, { x: pt.x, y: pt.y + .12, z: pt.z }, { col: '#ffcf4a', r: R, life: .4, flat: true }); // (v4look B)
           for (const f of fs) { const e = c.kit.raw.flash(chest(f), { color: '#fff8d0', r: 1, life: .16 }); if (e?.obj) e.obj.renderOrder = 19; }
           g.flash?.(.06, '#fff4c0'); g.shake?.(.18); play('sv4_075_burst');
         } });
@@ -587,7 +634,7 @@ export default {
         c.at(T - .16, null, () => {
           for (let j = 0; j < 6; j++) {
             const side = (j / 5 - .5) * (W - .6), along = d0 + rnd(.4, len - .4), x = o.x + sx * along + cz * side, z = o.z + cz * along - sx * side, y = gy(c, x, z, Y0);
-            fly(c, pv('dawnarrow', ARROW, pal, { z: true, px: .1 }), { x: x - sx * 3, y: y + 7, z: z - cz * 3 }, { x, y: y + .3, z }, .16, { stick: .35 });
+            fly(c, voxelTwin('dawnarrow', ARROW, pal, { z: true, px: .1 }), { x: x - sx * 3, y: y + 7, z: z - cz * 3 }, { x, y: y + .3, z }, .16, { stick: .35 });
           }
           play('sv4_076_band', .6 + i * .12);
         });
@@ -610,32 +657,34 @@ export default {
   // light: every foe inside (up to 12) struck by each, the last blow stunning
   'SKL-079': {
     e: { tgt: 'point', range: 18, radius: 5, cap: 12, los: true, tele: true, anim: 'ult', dur: 3.1, el: 'light', tags: ['physical', 'aoe', 'ultimate', 'sun'], ult: true,
-      hits: [{ at: 1.9, beu: .5, n: 5, every: .14 }, { at: 2.7, beu: 1.8, heavy: true }], stun: { k: 'stun', dur: .8, elite: .5, boss: 0 }, cost: 250, cd: 120,
+      hits: [{ at: 1.9, beu: .5, n: 5, every: .14 }, { at: 2.7, beu: 1.8, heavy: true }], stun: { k: 'stun', dur: .8, elite: .5, boss: 0 }, cost: 250, cd: 120, fx2d: false,
       desc: L('קשתו של אפולו, זהובה וגבוהה ממקדש, עולה מעבר לאופק מאחורי המקום שבחרת. השמש מתנפחת על מיתרה, משירה חמישה גלי קרניים על המעגל ואז נופלת עליו כעמוד אור אחד: כל אויב בתוכו (עד 12) נפגע מכל אחד, והמכה האחרונה מהממת.', 'Apollo\'s own bow, gold and taller than a temple, rises over the horizon behind the ground you choose. The sun swells on its string, sheds five waves of rays on the circle, then falls on it as one column of light: every foe inside (up to 12) is struck by each, the last blow stunning.', 'El arco de Apolo, dorado y más alto que un templo, se alza sobre el horizonte detrás del suelo que eliges. El sol se hincha en su cuerda, derrama cinco oleadas de rayos sobre el círculo y luego cae sobre él como una sola columna de luz: cada enemigo dentro (hasta 12) recibe cada golpe, y el último aturde.') },
     run(c) {
       const g = c.g, p = c.p, R = c.e.radius; let B = null, sun = null, S = null;
       play('sv4_079_horizon', 1);
       runStd(c, {
         telegraph(c, pt, life) {
-          c.kit.telegraph(pt, { r: R, life, color: '#ffb020' });
+          sunEdge(c, pt, R, '#ffb020', life);
           const f = c.origin.f; B = { x: pt.x + Math.sin(f) * 7, z: pt.z + Math.cos(f) * 7 }; B.y = gy(c, B.x, B.z, pt.y ?? p.pos.y);
-          const bw = pv('sbow', SUNBOW, SUNBOW_PAL, { px: .2, opacity: .95 });
+          const bw = voxelTwin('sbow', SUNBOW, SUNBOW_PAL, { px: .2, opacity: .95 });
           c.kit.add(bw, 3.0, (e, k, dt, cam) => { const q = Math.min(1, e.t / 1.1), s = q * q * (3 - 2 * q); bw.position.set(B.x, B.y - 6 + s * 10, B.z); face(bw, cam); fade(bw, .95 * Math.min(1, e.t / .4) * (k > .85 ? (1 - k) / .15 : 1)); });
           c.at(1.0, null, () => {
-            S = { x: B.x, y: B.y + 4, z: B.z }; sun = pv('bsun', SUN, SUN_PAL, { px: .22 });
+            S = { x: B.x, y: B.y + 4, z: B.z }; sun = voxelTwin('bsun', SUN, SUN_PAL, { px: .22 });
             c.kit.add(sun, 2.05, (e, k, dt, cam) => { const q = Math.min(1, e.t / .8), shrink = e.t > 1.55 ? Math.min(1, (e.t - 1.55) / .15) : 0; sun.position.set(S.x, S.y, S.z); face(sun, cam); sun.scale.setScalar((.3 + .7 * q) * (1 - shrink * .45) * (1 + Math.sin(e.t * 14) * .03)); fade(sun, k > .9 ? (1 - k) / .1 : 1); });
             play('sv4_079_swell');
           });
         },
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) {
-            for (let j = 0; j < 5; j++) { const q = inCircle(c, ctr, R); fly(c, pv('ray', NEEDLE, { S: '#ffd24a', W: '#fffbe8' }, { z: true, px: .11 }), { x: S.x + rnd(-.6, .6), y: S.y + rnd(-.6, .6), z: S.z }, { x: q.x, y: q.y + .2, z: q.z }, .12, { stick: .08 }); }
+            for (let j = 0; j < 5; j++) { const q = inCircle(c, ctr, R); fly(c, voxelTwin('ray', NEEDLE, { S: '#ffd24a', W: '#fffbe8' }, { z: true, px: .11 }), { x: S.x + rnd(-.6, .6), y: S.y + rnd(-.6, .6), z: S.z }, { x: q.x, y: q.y + .2, z: q.z }, .12, { stick: .08 }); }
             for (const f of foes) fl(c, chest(f), { color: '#fff4c0', r: .8, life: .1 });
             play('sv4_079_ray', .5 + i * .1); return;
           }
-          const Y = gy(c, ctr.x, ctr.z, p.pos.y), col = pv('pillar', PILLAR, PILLAR_PAL, { px: .36 });
+          const Y = gy(c, ctr.x, ctr.z, p.pos.y), col = voxelTwin('pillar', PILLAR, PILLAR_PAL, { px: .36 });
           c.kit.add(col, .55, (e, k, dt, cam) => { col.position.set(ctr.x, Y + 2.9, ctr.z); face(col, cam); col.scale.set(.4 + Math.min(1, e.t / .08) * 2.2 * (1 - k * .5), 1, 1); fade(col, k > .5 ? (1 - k) / .5 : 1); });
           c.kit.shock(ctr, { color: '#ffcf4a', r0: 1, r1: R + 1, life: .5 });
+          burst(c, { x: ctr.x, y: Y + .15, z: ctr.z }, { col: '#ffcf4a', r: R + 1.5, life: .6, flat: true }); burst(c, { x: ctr.x, y: Y + 2.4, z: ctr.z }, { col: '#fff0a0', r: 4.2, life: .45, spin: -.6 }); // (v4look B)
+          for (let j = 0; j < 8; j++) { const a = j / 8 * TAU; fx2dMotif(c, 'ember', { x: ctr.x, y: Y + 1, z: ctr.z }, { x: Math.sin(a), z: Math.cos(a) }, 1.6, j % 2, { W: '#fffbe8', H: '#ffcf4a', E: '#7a3a08' }); }
           for (const f of foes) { fl(c, chest(f), { color: '#ffffff', r: 1.4, life: .18 }); c.core.cc(c, f, c.e.stun, ctr); }
           g.flash?.(.15, '#fff0c0'); g.shake?.(.55); g.hitstop?.(.08); play('sv4_079_fall');
         },
@@ -651,4 +700,4 @@ export default {
 };
 
 // the helpers and masks above, for the wizard's batch 8 (b08.js imports them; CANDIDATES FOR THE KIT, to move there keeping these names)
-export { radial, near, constellation, thread, band, face, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR, BAND };
+export { radial, near, constellation, threadVox as thread, bandVox as band, face, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR, BAND };
