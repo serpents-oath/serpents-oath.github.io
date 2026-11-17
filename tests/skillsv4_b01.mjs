@@ -152,6 +152,24 @@ try {
       return { on: true, v4, remote, old, oldCast: o, counted: X.stats.casts - n0, own: row !== rowB, apart: wA !== wB && wA !== gold && wB !== gold };
     });
     ok('fx2d: her own v4 cast draws the 2D layer (its own warm row, two v4 skills apart, not the class gold), an old skill and another player\'s v4 cast too', fx.on && fx.v4 === true && fx.remote === true && fx.oldCast === true && fx.counted === 3 && fx.own && fx.apart, fx);
+    // v4look B (shared): a violet leaned toward the gold stays violet (never pink / magenta); a cast's own rune ring takes the place
+    // of the 2D layer's flare ring, before or after it; the cuts' variety knobs and the light burn decal draw without error
+    const vb = await after(async () => {
+      const g = __g, X = g.fx2d, p = g.player, F = await import('/js/fx2d.js'), V = await import('/js/skillsv4/vfx.js'), hs = { h: 0, s: 0, l: 0 };
+      if (!X?.on) return { on: false };
+      const hue = (hex) => +F.warmLean(hex, .45).getHSL(hs).h.toFixed(3), vio = ['#8a4aff', '#b27ad8', '#6a3ac8'].map(hue), warm = hue('#ff6a3a');
+      const flares = () => X.pool.filter((q) => q.on && q.flareOf === 'SKL-016').length;
+      X.cast('SKL-016', p, null); const before = flares(); X.ringed('SKL-016'); const dropped = flares();
+      X.ringed('SKL-016'); X.cast('SKL-016', p, null); const skipped = flares();
+      const P = { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, n0 = X.live, c = { g, kit: g.skillCore.kit };
+      for (const kind of ['cut', 'cleave', 'flick']) V.slash(c, P, 0, { kind, count: 3, motif: 'ember', thick: 1.3 });
+      V.slash(c, P, 0, { kind: 'cleave', ground: p.pos.y + .1, mirror: true });
+      for (const kind of ['streak', 'lance', 'bolt']) V.thrust(c, P, 0, { kind, count: 2, motif: 'spark' });
+      const made = X.live - n0, b = V.burn(c, p.pos, { r: 1.5 });
+      return { on: true, vio, warm, before, dropped, skipped, made, burn: !!b?.obj };
+    });
+    ok('fx2d (v4look B): a violet leaned to the gold stays violet; the cast\'s own rune ring replaces the flare ring; the cut knobs and the burn decal draw',
+      vb.on && vb.vio.every((h) => h > .66 && h <= .8) && vb.warm < .15 && vb.before >= 1 && vb.dropped === 0 && vb.skipped === 0 && vb.made >= 20 && vb.burn, vb);
     console.log('      cast', JSON.stringify(Object.fromEntries(Object.entries(R).map(([k, v]) => [k, { ratio: v.ratio, n: v.n, mana: v.mpSpent, cd: v.cd }]))));
   }
 

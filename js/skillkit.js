@@ -9,7 +9,8 @@
 //   impact(pos, o)          a hit: a pixel starburst sprite, a ring, a few chips
 //   flash(pos, o)           a pixel starburst sprite (billboard)
 //   shock(pos, o)           a flat expanding pixel ring (a shockwave), optional height (a wall of light)
-//   groundMark(pos, o)      a decal laid on the ground: 'crack' | 'sigil' | 'scorch' | 'shield' | 'venom', fading out
+//   groundMark(pos, o)      a decal laid on the ground: 'crack' | 'sigil' | 'scorch' | 'shield' | 'venom' | 'burn' (light,
+//                           v4look B), fading out
 //   telegraph(pos, o)       a readable warning: the boundary ring plus a fill that grows to it by the moment of impact
 //                           (o.rune: her own area as a rune ring instead, runeRing, v4look A4)
 //   debris(pos, o)          flying chips with gravity, bouncing once on the ground, then fading: since Roy 05.11 ("no squares")
@@ -119,6 +120,16 @@ function decalTex(kind, c) {
         for (let i = 0; i < 12; i++) { const t = i / 12 * Math.PI * 2; for (let r = 9; r < (i % 2 ? 18 : 24); r++) P(x, C + Math.cos(t) * r, C + Math.sin(t) * r, i % 2 ? mid : hi); }
         for (let y = -8; y <= 8; y++) for (let X = -8; X <= 8; X++) if (X * X + y * y < 64) P(x, C + X, C + y, X * X + y * y < 30 ? hi : mid);
       } else for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2; for (let r = 0; r < 28; r++) P(x, C + Math.cos(t) * r, C + Math.sin(t) * r, hi); }
+    } else if (kind === 'burn') { // (v4look B: the light burn, vfx.js burn: a glowing heart, a warm stain dithered out, bright cracks; no near-black)
+      const hot = '#fff0c0', lt = shadeHex(c, 1.35), stain = shadeHex(c, .8), B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+      for (let y = 0; y < 96; y++) for (let X = 0; X < 96; X++) {
+        const r = Math.hypot(X - C, y - C) / 48 * (1 + .12 * Math.sin(Math.atan2(y - C, X - C) * 5 + 1)), th = (B4[(y & 3) * 4 + (X & 3)] + .5) / 16;
+        if (r < .16) P(x, X, y, r < .08 ? hot : lt);
+        else if (r < .42) { if (th < 1.15 - r * 1.4) P(x, X, y, r < .26 ? lt : hi); }
+        else if (r < .92 && th < (.92 - r) * 1.1) P(x, X, y, r < .6 ? mid : stain);
+      }
+      for (let i = 0; i < 7; i++) { let a = i / 7 * Math.PI * 2 + rnd() * .6, X = C, Y = C; const len = 16 + rnd() * 18;
+        for (let k = 0; k < len; k++) { a += (rnd() - .5) * .45; X += Math.cos(a); Y += Math.sin(a); P(x, X, Y, k < len * .4 ? hot : k < len * .75 ? lt : hi); } }
     } else if (kind === 'venom') {
       for (let i = 0; i < 26; i++) { const a = rnd() * Math.PI * 2, r = rnd() * 36, R = 2 + rnd() * 5; for (let y = -R; y <= R; y++) for (let X = -R; X <= R; X++) if (X * X + y * y <= R * R) P(x, C + Math.cos(a) * r + X, C + Math.sin(a) * r + y, X * X + y * y < R * R * .4 ? hi : mid); }
     }
