@@ -304,4 +304,20 @@ renderHooks.pre.push((R) => {
   cam = R.camera; active = true; slotN = 0; frameNoF++; FXRUN.frames++;
 });
 renderHooks.post.push(() => { if (active && pend.length) { FXRUN.late++; flush(); } active = false; });
+// skills v4 warm-up (coordinator 17.11; js/skillsv4/warm.js): for each piece given, the run material three would draw it with in a
+// batched run (its key, as keyOf reads it), made ahead so it can be compiled before the first cast; kept (never disposed), so three
+// keeps the program. Returns the new ones (meshes on the run geometry, nothing in the scene); a key already made is not made again.
+const WARM = new Map();
+export function fxrunWarm(objs) {
+  const out = [];
+  for (const o of objs) {
+    const m = o?.material, g = o?.geometry; if (!m || !g || Array.isArray(m)) continue;
+    let k = null; try { k = keyOf(o, m, g, null); } catch { k = null; }
+    if (!k || WARM.has(k)) continue;
+    let mm = null; try { mm = matFor({ mats: new Map() }, k, { m, o, g }); } catch { mm = null; } if (!mm) continue;
+    const G = !o.isSprite && m.vertexColors && g.attributes.color?.itemSize === 4 ? DRAWG4 : DRAWG;
+    const x = new THREE.Mesh(G, mm); x.frustumCulled = false; x.matrixAutoUpdate = false; WARM.set(k, x); out.push(x);
+  }
+  return out;
+}
 export function fxrunStats() { return { ...FXRUN, slots: slotsF.length, NE, atlasTop: atl.top, atlasResets: atl.resets }; }
