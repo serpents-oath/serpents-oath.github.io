@@ -18,7 +18,7 @@ import { audio } from '../../audio.js';
 import { dmgMulOf } from '../../skillrules.js';
 import { SKILLS } from '../../weapons.js';
 import { shield } from '../prims.js';
-import { sparks, stick, lasting, upright, hurtMods, inFront, vox, pv } from '../vfx.js';
+import { sparks, stick, lasting, upright, hurtMods, inFront, vox, pv, fl } from '../vfx.js';
 export { sparks, stick, lasting, upright, hurtMods, inFront }; // (moved to ../vfx.js, the shared kit; kept here for any file importing them from b01.js)
 
 const PI = Math.PI;
@@ -664,7 +664,7 @@ export default {
           c.kit.flash({ x: P.x, y: P.y + 1.4, z: P.z }, { color: '#fff0d0', r: 5.5, life: .3 });
           c.kit.groundMark(P, { kind: 'crack', r: 4.4, color: '#ff8a3a', life: 2.6 });
           sparks(g, { x: P.x, y: P.y + 1.3, z: P.z }, 26, { colors: ['#e0a848', '#a06a28', '#ff7a2a'], speed: 7, gravity: 9, life: 1.1, size: .16 }); // (the cuirass's shards)
-          for (const e of foes) c.kit.flash(chest(e, 1.2), { color: '#ffe0a0', r: 1.1, life: .2 });
+          for (const e of foes) fl(c, chest(e, 1.2), { color: '#ffe0a0', r: 1.1, life: .2 }); // (under the HP plates: one draw for all, vfx.js fl)
           g.flash?.(.12, '#ffd0a0'); g.shake?.(.55); g.hitstop?.(.08); play('sv4_024_burst');
         },
       });

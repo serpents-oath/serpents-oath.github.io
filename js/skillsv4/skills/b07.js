@@ -39,7 +39,7 @@ import { voxel, setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { tickBuffs } from '../../skillbook.js';
 import { shield, partyHeal } from '../prims.js';
-import { pooled, vox, bill } from '../vfx.js';
+import { pooled, vox, bill, fl } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -784,7 +784,7 @@ export default {
           c.kit.flash({ x: ctr.x, y: ctr.y + 1.4, z: ctr.z }, { color: '#fff0c0', r: 5, life: .3 });
           c.kit.groundMark(ctr, { kind: 'scorch', r: 4.6, color: '#ff5a1a', life: 2.4 });
           c.kit.debris({ x: ctr.x, y: ctr.y + 2.5, z: ctr.z }, { n: 14, colors: ['#ffc84a', '#ff6a1a', '#c83a10'], size: .16, speed: 3, up: 3, gravity: 3, life: 1.6, r0: 1 });
-          for (const f of foes) c.kit.flash(topOf(f, .5), { color: '#ffb43a', r: 1, life: .2 });
+          for (const f of foes) fl(c, topOf(f, .5), { color: '#ffb43a', r: 1, life: .2 }); // (under the HP plates: one draw for all, vfx.js fl)
           g.flash?.(.12, '#ffd8a0'); g.shake?.(.55); g.hitstop?.(.08); play('sv4_135_burst', 1);
         },
       });

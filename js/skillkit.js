@@ -175,6 +175,17 @@ export function voxel(rows, pal, o = {}) {
 export const setOpacity = (grp, k) => { for (const m of grp.userData.mats || []) { m.opacity = k; m.transparent = true; } };
 
 // ------------------------------------------------------------------------------------------------ the kit
+// A piece's own material is disposed when the piece ends, and three frees a shader program that no live material uses: the next
+// cast compiled and linked it again (the v4 ultimates' 1-3 frame hitch on every cast, coordinator 17.11: 4.8 s of compiling in
+// SKL-031's profile). So the first material of each program the renderer built for a kit piece is kept, never disposed (out of
+// the scene, nothing else holds it), and three keeps that program linked. One material per program, so this is bounded.
+const KEEP = new Map(); // program cache key -> the material kept for it
+export const keptPrograms = () => KEEP.size;
+function release(m, ren) {
+  let k = null; try { k = ren?.properties?.get(m)?.currentProgram?.cacheKey || null; } catch { k = null; }
+  if (k && !KEEP.has(k)) { KEEP.set(k, m); return; }
+  m.dispose();
+}
 export class Kit {
   constructor(g, core) { this.g = g; this.sc = core; this.live = []; this.owner = null; this.stats = { made: 0, peak: 0 }; }
   get scene() { return this.g.scene; }
@@ -195,7 +206,8 @@ export class Kit {
   kill(e) { if (!e || e.dead) return; e.dead = true; this.drop(e.obj); const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); }
   drop(o) {
     if (!o) return; o.removeFromParent?.();
-    o.traverse?.((c) => { const m = c.material; if (m?.userData?.own) m.dispose(); if (c.geometry && !c.geometry.userData?.cached && c.geometry !== box() && c.geometry !== plane() && c.geometry !== ringG() && c.geometry.userData?.own) c.geometry.dispose(); });
+    const ren = this.g.R?.renderer;
+    o.traverse?.((c) => { const m = c.material; if (m?.userData?.own) release(m, ren); if (c.geometry && !c.geometry.userData?.cached && c.geometry !== box() && c.geometry !== plane() && c.geometry !== ringG() && c.geometry.userData?.own) c.geometry.dispose(); });
   }
   clear() { for (const e of [...this.live]) this.kill(e); this.live = []; }
   update(dt) {

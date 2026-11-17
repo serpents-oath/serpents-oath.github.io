@@ -40,6 +40,7 @@ import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { t } from '../../i18n.js';
 import { vox, slash, bill } from './b05.js';
+import { fl } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -438,7 +439,7 @@ export default {
         },
         dashStart(c, r) { p.facing = yaw0 + (r % 2 ? PI : 0); play('sv4_111_row', .8); },
         impact(c, h, ctr, foes) {
-          if (!h.heavy) { for (const f of foes) c.kit.flash(topOf(f, .6), { color: '#5affb0', r: .9, life: .14 }); return; }
+          if (!h.heavy) { for (const f of foes) fl(c, topOf(f, .6), { color: '#5affb0', r: .9, life: .14 }); return; } // (under the HP plates: one draw for all, vfx.js fl)
           c.kit.wall(p.pos, { color: '#2fd890', r0: .8, r1: 4.8, h: 1.4, layers: 2, life: .55 });
           c.kit.groundMark(p.pos, { kind: 'crack', r: 3.2, color: '#ffc860', life: 1.8 });
           c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, { color: '#ffe0a0', r: 2.6, life: .25 });
