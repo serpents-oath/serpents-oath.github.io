@@ -13,6 +13,9 @@
 // From batch 3 (b03.js re-exports them): pv (a pooled voxel model, o.z / o.flat / o.ink), fade, fl (a flash under the HP
 // plates), tr (a trail with its own order), fly (a look-only arc flight that sticks), overFoe (a status look over a foe),
 // foeAhead, B03_STATE + installB03State (Hawk Focus's bow reach and Eagle Oath's marked bonus; b03 calls it install).
+// The old skills' line (Roy 17.11, v4look): litPal / glowVox (every pooled model lit like the old pxGlow effects, A3),
+// dress(c) (her area as a rune ring, flashes x FLASH_K: A4 / A5, applied to every v4 cast by registry.js and net.js);
+// slash / thrust draw in fx2d.js's 2D layer (A2).
 // Performance (Roy 14.11): every piece is owned by the cast (c.kit), nothing allocates in the per-frame updates. No ink outlines
 // on pooled voxels (each mask carries its own dark rim).
 import * as THREE from '../three.module.min.js';
