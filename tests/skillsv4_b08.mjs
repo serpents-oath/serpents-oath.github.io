@@ -14,9 +14,12 @@
 //   cut      a cast cut by another skill leaves none of its pose's pieces behind (only what already left her; a placed area
 //            once its first blow has landed goes on by the core's rule, so Celestial Engine and Primordial Storm are cut before it)
 //   draws    the GL draw calls the skill's pieces add mid-cast (kit pieces shown vs hidden, the same frame phase)
-//   node tests/skillsv4_b08.mjs [locks|shop|cast|cut|draws ...] [SKL-1NN ...: cast / draws only these]
-//   Env: PORT (default 9878), PW_CORE, CHROMIUM
+//   shots    (v4look B) each skill paused mid-cast (the ultimates at three moments), one labelled contact sheet (OUT, default the
+//            scratchpad), under 400 KB
+//   node tests/skillsv4_b08.mjs [locks|shop|cast|cut|draws|shots ...] [SKL-1NN ...: cast / draws / shots only these]
+//   Env: PORT (default 9878), PW_CORE, CHROMIUM, OUT
 import { ok, tally, serve, browserUp, openGame, quiet, freshServer, ROOT } from './jobs_testkit.mjs';
+import { writeFile } from 'node:fs/promises';
 
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PICK = only.filter((s) => s.startsWith('SKL-')); // (only these: the run in chunks)
@@ -86,7 +89,7 @@ try {
   }
 
   // ------------------------------------------------------------------------------------------------ shop
-  if (want('shop') || want('cast') || want('cut') || want('draws') || want('haste')) {
+  if (want('shop') || want('cast') || want('cut') || want('draws') || want('haste') || want('shots')) {
     const st = await page.evaluate(async (ids) => {
       const g = __g, H = g.hero, P = g.jobPlaces.people, shop = P.list.find((p) => p.key === 'sibyl')?.shop, { priceV4 } = await import('/js/skillsv4/kit.js'), { BY_ID } = await import('/js/skillsv4/index.js');
       const sk = shop ? g.shops.stock(shop).filter((o) => o.kind === 'skill' && ids.includes(o.id)) : [];
@@ -215,6 +218,41 @@ try {
     const ults = ['SKL-151', 'SKL-159'];
     ok('draws: an ultimate at its peak <= 6, any other skill <= 3 (GL draw calls its pieces add)', Object.entries(D).every(([id, n]) => n <= (ults.includes(id) ? 6 : 3)), D);
     console.log('      draws', JSON.stringify(D));
+  }
+
+
+  // ------------------------------------------------------------------------------------------------ shots (v4look B)
+  if (want('shots')) {
+    const OUT = process.env.OUT || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/vw/b08/skillsv4_b08.jpg';
+    const SH = { 'SKL-144': [.38], 'SKL-145': [.4], 'SKL-146': [.6], 'SKL-147': [.6], 'SKL-150': [.5], 'SKL-148': [.85], 'SKL-149': [.75], 'SKL-151': [1.0, 1.4, 2.3],
+      'SKL-152': [.55], 'SKL-153': [.4], 'SKL-154': [.9], 'SKL-155': [1.2], 'SKL-156': [.35], 'SKL-158': [.4], 'SKL-157': [1.2], 'SKL-159': [1.3, 2.2, 2.95] };
+    const tiles = [];
+    for (const id of IDS.filter((id) => !PICK.length || PICK.includes(id))) {
+      await page.evaluate(([id]) => { const g = __g, B = window.__B; B.ready(); B.foes([[0, 6], [.5, 7], [-.5, 7], [1.2, 5]]); document.querySelectorAll('.toast, #toasts > *').forEach((x) => x.remove()); window.__c0 = g.time; g.castSkillId(id); }, [id]);
+      for (const T of SH[id]) {
+        await page.waitForFunction((T) => __g.time - window.__c0 >= T, T, { timeout: 240000, polling: 16 });
+        const t = await page.evaluate(() => { __g.paused = true; document.getElementById('ui').style.visibility = 'hidden'; return +(__g.time - window.__c0).toFixed(2); });
+        await new Promise((r) => setTimeout(r, 250));
+        const b = await page.screenshot({ clip: { x: 125, y: 15, width: 550, height: 400 }, type: 'jpeg', quality: 85 });
+        await page.evaluate(() => { document.getElementById('ui').style.visibility = ''; __g.paused = false; });
+        tiles.push({ id, t, b: b.toString('base64') });
+      }
+      await gwait(page, 1.4);
+    }
+    const names = await page.evaluate(async (ids) => { const { BY_ID } = await import('/js/skillsv4/index.js'); return Object.fromEntries(ids.map((id) => [id, BY_ID.get(id)?.en || id])); }, IDS);
+    const sheet = await page.evaluate(async ([tiles, names]) => {
+      const W = 250, H = 182, C = 5, rows = Math.ceil(tiles.length / C), cv = document.createElement('canvas'); cv.width = W * C; cv.height = H * rows; const x = cv.getContext('2d');
+      x.fillStyle = '#0c0a12'; x.fillRect(0, 0, cv.width, cv.height);
+      for (let i = 0; i < tiles.length; i++) {
+        const tl = tiles[i], im = new Image(); im.src = 'data:image/jpeg;base64,' + tl.b; await im.decode();
+        const X = (i % C) * W, Y = Math.floor(i / C) * H; x.drawImage(im, X + 2, Y + 2, W - 4, H - 4);
+        x.fillStyle = 'rgba(8,6,14,.78)'; x.fillRect(X + 2, Y + H - 24, W - 4, 22); x.fillStyle = '#f0e8ff'; x.font = 'bold 12px sans-serif';
+        x.fillText(`${tl.id.slice(4)} ${names[tl.id]}  ${tl.t.toFixed(2)}s`, X + 8, Y + H - 8);
+      }
+      return cv.toDataURL('image/jpeg', .62).split(',')[1];
+    }, [tiles, names]);
+    const buf = Buffer.from(sheet, 'base64'); await writeFile(OUT, buf);
+    ok(`shots: the contact sheet written (${tiles.length} tiles, ${Math.round(buf.length / 1024)} KB, under 400)`, buf.length < 400 * 1024, OUT);
   }
 
   if (want('locks')) { // (last: the job record changes)
