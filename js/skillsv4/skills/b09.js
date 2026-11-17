@@ -13,12 +13,15 @@
 //                 wave of sight runs out across the group.
 //   the group blessings  Sunlit Ward (damage taken down, a sun), Clear Vision (debuffs off, an eye and a wave), Star Blessing
 //                 (mana back over 8 s, a star falls on each one), Delphic Revelation's shield (the ultimate's, with its beams)
+// v4look B (Roy 17.11, "keep the line of the skills before v4"): every voxel mask below has a smooth twin (b07.js pv: stepped
+// tones, pxify's dithered fade), drawn by the same calls at the same size; the ultimates' moment adds a ray starburst (b07.js burst).
 // Pose variants: e.pv (posevar.js through the registry), each skill its own body.
 import { runStd, resolveHit } from '../../skillstd.js';
 import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal, healBoost } from '../prims.js';
-import { vox, bill } from '../vfx.js';
+import { vox as vox0, bill } from '../vfx.js';
+import { pv as spv, burst } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -116,6 +119,45 @@ const TRIPOD = gen(15, 21, (x, y) => {
 const TRIPOD_PAL = { W: '#e8fff8', A: '#5affe8', V: '#8a5aff', R: '#c8a060', B: '#7a6038' };
 const BEAM = ['TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT', 'TWT'];
 const BEAM_PAL = { T: '#5affe8', W: '#ffffff' };
+
+// ------------------------------------------------------------------------------------------------ the props, smooth (v4look B)
+// Roy 17.11 ("keep the line of the skills from before v4"): each voxel mask above has a smooth twin (b07.js vgeo builders, unit size
+// -1 to 1 along the mask's longer side, the same centre and facing), drawn in stepped tones with pxify's dithered fade; vox() below
+// is the old call's drop-in (same size by o.px), so every piece keeps its placement, timing and animation and only its look changes.
+const DART_V = (P) => (B) => B.both(() => { B.seg(-1, 0, .3, 0, .06, .2, P.G, P.Y); B.poly([[1, 0], [.3, .2], [.18, 0], [.3, -.2]], P.Y); B.seg(-.5, 0, .95, 0, .04, .07, P.W, '#ffffff'); });
+const PETAL_V = (P) => (B) => { B.disc(0, -.05, .6, [P.G, P.P, P.P, P.W], 18, 1.55); B.seg(0, -.9, 0, .3, .1, .03, P.G, P.P); };
+const SEAL_V = (P) => (B) => { B.disc(0, 0, 1, [P.G, P.W, P.Y, P.Y], 36); B.seg(-.6, 0, .6, 0, .2, .2, P.W); B.seg(0, -.6, 0, .6, .2, .2, P.W); for (let i = 0; i < 4; i++) B.ray(0, 0, PI / 4 + i * PI / 2, 0, .52, .16, P.G, P.W); B.disc(0, 0, .14, ['#ffffff'], 10); };
+const SUNR_V = (P) => (B) => { for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .5, 1, .3, P.Y, P.O); B.disc(0, 0, .56, [P.Y, P.Y, P.C, P.C, P.W], 32); };
+const DROP_V = (P) => (B) => { B.disc(0, -.28, .66, [P.G, P.Y, P.Y], 22); B.poly([[-.62, -.12], [0, 1], [.62, -.12]], P.G); B.poly([[-.48, -.18], [0, .8], [.48, -.18]], P.Y); B.disc(-.24, -.18, .14, [P.W], 10); };
+const CHALICE_V = (P) => (B) => { // the dawn chalice: a gold bowl with a white rim, a ruby on its knot, a stem and a foot
+  const S = 1 / 14.5; const Y = (y) => (14 - y) * S;
+  B.poly([[-10 * S, Y(2)], [10 * S, Y(2)], [7 * S, Y(8)], [3 * S, Y(11.5)], [-3 * S, Y(11.5)], [-7 * S, Y(8)]], P.D);
+  B.poly([[-9 * S, Y(2.4)], [9 * S, Y(2.4)], [6.2 * S, Y(8)], [2.6 * S, Y(11)], [-2.6 * S, Y(11)], [-6.2 * S, Y(8)]], P.G);
+  B.poly([[-2.6 * S, Y(3)], [2.6 * S, Y(3)], [2 * S, Y(8)], [-2 * S, Y(8)]], P.Y); B.seg(-10.5 * S, Y(1), 10.5 * S, Y(1), 2 * S, 2 * S, P.W, P.L);
+  B.seg(0, Y(11.5), 0, Y(22), 2.6 * S, 2 * S, P.G); B.disc(0, Y(13), 2.2 * S, [P.R, '#ffb0c0'], 10); B.seg(0, Y(12), 0, Y(21), .9 * S, .9 * S, P.Y);
+  B.poly([[-2 * S, Y(22)], [2 * S, Y(22)], [9.5 * S, Y(28)], [-9.5 * S, Y(28)]], P.D); B.poly([[-1.6 * S, Y(22.5)], [1.6 * S, Y(22.5)], [8 * S, Y(27.3)], [-8 * S, Y(27.3)]], P.G);
+};
+const EYE_V = (P) => (B) => { B.disc(0, 0, 1, [P.V, P.T, P.T], 28, .62); B.disc(0, 0, .42, [P.A, P.A, P.K], 20); B.disc(-.12, .12, .08, ['#ffffff'], 8); };
+const BIGEYE_V = (P) => (B) => { B.disc(0, 0, 1, [P.V, P.T, P.T, P.T], 40, .45); B.disc(0, 0, .34, [P.V, P.D, P.A, P.K, P.K], 28); B.disc(-.1, .1, .07, ['#ffffff'], 10); for (let i = 0; i < 9; i++) B.ray(0, .38, PI / 2 + (i - 4) * .22, .48, .62 + (i % 2) * .08, .05, P.V, P.A); };
+const LAUREL_V = (P) => (B) => { B.ring(0, 0, .7, .77, P.D, P.D, 0, TAU, 40); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, x = Math.cos(a) * .86, y = Math.sin(a) * .86; B.ray(x, y, a + .9, -.02, .22, .16, P.L, P.W); B.ray(x, y, a - .9 + PI, -.02, .2, .14, P.L, P.L); } };
+const OMEN_V = (P) => (B) => { B.poly([[0, 1], [-1, -.85], [1, -.85]], P.V); B.poly([[0, .72], [-.74, -.7], [.74, -.7]], P.E); B.disc(0, -.25, .38, [P.E, P.A, P.A, P.K], 18, .7); B.disc(-.08, -.18, .05, ['#ffffff'], 6); };
+const STAR_V = (P) => (B) => { B.star(0, 0, 4, 1, .2, P.V, P.W); B.star(0, 0, 4, .62, .18, P.S, P.W, PI / 4); B.disc(0, 0, .16, [P.W], 10); };
+const CLOCK_V = (P) => (B) => { B.ring(0, 0, .88, 1, P.V, P.V, 0, TAU, 44); for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .66, .88, .1, P.T, P.T); B.seg(0, 0, 0, .7, .1, .04, P.W); B.disc(0, 0, .08, [P.W], 8); };
+const TRIPOD_V = (P) => (B) => { // the Pythia's tripod: three bronze legs, a bowl, a teal oracle flame over it
+  const S = 1 / 10.5; const Y = (y) => (10 - y) * S;
+  for (const s of [-1, 0, 1]) B.seg(s * 2 * S, Y(12), s * 6.4 * S, Y(20.5), 1.1 * S, .9 * S, P.B, P.R);
+  B.poly([[-7 * S, Y(9)], [7 * S, Y(9)], [4.6 * S, Y(12)], [-4.6 * S, Y(12)]], P.B); B.seg(-7 * S, Y(9), 7 * S, Y(9), 1.1 * S, 1.1 * S, P.R);
+  B.disc(0, Y(6.5), 3 * S, [P.V, P.A], 14); B.poly([[-3 * S, Y(6.5)], [.6 * S, Y(0)], [3 * S, Y(6.5)]], P.V); B.poly([[-1.8 * S, Y(6.5)], [.3 * S, Y(1.5)], [1.8 * S, Y(6.5)]], P.A); B.disc(0, Y(6.8), 1.3 * S, [P.W], 10);
+};
+const BEAM_V = (P) => (B) => { B.quad(-.15, -1, .15, -1, .15, 1, -.15, 1, P.T); B.quad(-.07, -1, .07, -1, .07, 1, -.07, 1, P.W); };
+const TWIN = new Map([[DART, DART_V], [PETAL, PETAL_V], [SEAL, SEAL_V], [SUNR, SUNR_V], [DROP, DROP_V], [CHALICE, CHALICE_V], [EYE, EYE_V], [BIGEYE, BIGEYE_V],
+  [LAUREL, LAUREL_V], [OMEN, OMEN_V], [STAR, STAR_V], [CLOCK, CLOCK_V], [TRIPOD, TRIPOD_V], [BEAM, BEAM_V]]);
+const _pk = new WeakMap();
+const vox = (key, rows, pal, o = {}) => {
+  const T = TWIN.get(rows); if (!T) return vox0(key, rows, pal, o);
+  let pk = _pk.get(pal); if (!pk) _pk.set(pal, (pk = Object.values(pal).join('')));
+  return spv('b09' + key + pk, T(pal), { r: Math.max(rows[0].length, rows.length) * (o.px ?? .12) / 2 });
+};
 
 // ------------------------------------------------------------------------------------------------ local helpers (kit candidates)
 const allies = (g) => g.mageAllies || null;
@@ -367,11 +409,11 @@ export default {
       const g = c.g, p = c.p; play('sv4_167_rise', 1);
       const f0 = p.facing, cx = p.pos.x + Math.sin(f0) * 1.6, cz = p.pos.z + Math.cos(f0) * 1.6, gy = c.kit.raw.ground(cx, cz, p.pos.y);
       runStd(c, {
-        telegraph(c, pt, life) { void pt; c.kit.telegraph(p.pos, { r: 7, life, color: '#ffd860' }); c.kit.groundMark(p.pos, { kind: 'sigil', r: 6.6, color: '#ffe9a0', life: 2, grow: .5 }); },
+        telegraph(c, pt, life) { void pt; c.kit.telegraph(p.pos, { r: 7, life, color: '#ffd860' }); }, // (v4look B: its sigil dropped, the rune ring under it was a second ring)
         impact(c, h, ctr, foes) {
           void foes;
           c.kit.wall(p.pos, { color: '#ffe08a', r0: 1, r1: 7.6, h: 1.6, layers: 2, life: .6 });
-          c.kit.flash({ x: cx, y: gy + 3, z: cz }, { color: '#ffffff', r: 4.2, life: .3 });
+          c.kit.flash({ x: cx, y: gy + 3, z: cz }, { color: '#ffffff', r: 4.2, life: .3 }); burst(c, { x: cx, y: gy + 3.2, z: cz }, { col: '#ffd860', r: 4.4, life: .5, n: 16, opacity: .8 });
           allies(g)?.many(allyList(g, 10), { k: 'heal', pct: healPct(g, .3) });
           partyHeal(g, { pct: .1, time: 4, every: 1, r: 10 });
           g.flash?.(.14, '#fff2c0'); g.shake?.(.45); g.hitstop?.(.08); play('sv4_167_burst', 1);
@@ -626,7 +668,7 @@ export default {
       const g = c.g, p = c.p, cx = p.pos.x, cz = p.pos.z, cy = p.pos.y, hs = c.e.hits; play('sv4_175_heavens', 1);
       c.e = Object.assign({}, c.e, { hits: [hs[1]] });
       runStd(c, {
-        telegraph(c, pt, life) { void pt; c.kit.telegraph(p.pos, { r: 8, life: Math.min(life, 1.1), color: '#5affe8' }); c.kit.groundMark(p.pos, { kind: 'sigil', r: 7.6, color: '#8a5aff', life: 2.6, grow: .4, fade: .1 }); },
+        telegraph(c, pt, life) { void pt; c.kit.telegraph(p.pos, { r: 8, life: Math.min(life, 1.1), color: '#5affe8' }); }, // (v4look B: its sigil dropped, a second ring under the rune ring)
         impact(c, h, ctr, foes) {
           void foes;
           c.kit.wall({ x: cx, y: cy, z: cz }, { color: '#5affe8', r0: 1, r1: 8.4, h: 2.2, layers: 2, life: .6 });
@@ -651,7 +693,7 @@ export default {
         const a = i * 2.4, x = f ? f.pos.x : cx + Math.sin(a) * 4, z = f ? f.pos.z : cz + Math.cos(a) * 4;
         beam(x, z, false); play('sv4_175_beam', .7 + i * .06);
       });
-      c.at(2.1, null, () => beam(cx, cz, true));
+      c.at(2.1, null, () => { beam(cx, cz, true); burst(c, { x: cx, y: cy + 3.2, z: cz }, { col: '#5affe8', r: 4.4, life: .5, n: 16, opacity: .8 }); });
     },
     sfx: {
       sv4_175_heavens: { rv: .9, f(A, t) { A.tone(t, { w: 'sawtooth', fc: [[0, 110], [1, 165]], a: .5, d: .6, v: .05, filt: ['lowpass', 800] }); A.tone(t, { w: 'sine', fc: [[0, 440], [1, 660]], a: .5, d: .5, v: .03, vib: [5, 6, .3] }); } },

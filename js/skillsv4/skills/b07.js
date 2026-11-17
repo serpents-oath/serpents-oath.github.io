@@ -149,7 +149,7 @@ export function pv(key, build, o = {}) {
 export const fade = (grp, k) => setOpacity(grp, grp.userData.op * k);
 const BURST_V = (col, n) => (B) => { const T = steps(col, 4); for (let i = 0; i < n; i++) B.ray(0, 0, i / n * TAU, .1, i % 2 ? .62 : 1, i % 2 ? .12 : .2, T[i % 2 ? 1 : 2], T[3]); B.disc(0, 0, .28, [T[2], T[3], '#ffffff'], 18); };
 export function burst(c, P, o = {}) {
-  const col = o.col || '#ffd24a', n = o.n ?? 12, m = pv('burst' + col + n, BURST_V(col, n), { order: o.order }), inner = m.userData.inner, r = o.r ?? 3, life = o.life ?? .35, spin = o.spin ?? .7;
+  const col = o.col || '#ffd24a', n = o.n ?? 12, m = pv('burst' + col + n, BURST_V(col, n), { order: o.order, opacity: o.opacity }), inner = m.userData.inner, r = o.r ?? 3, life = o.life ?? .35, spin = o.spin ?? .7;
   m.position.set(P.x, P.y, P.z); if (o.flat) m.rotation.set(-PI / 2, 0, 0);
   return c.kit.add(m, life, (e, k, dt, cam) => { if (cam && !o.flat) m.quaternion.copy(cam.quaternion); inner.scale.setScalar(r * (.3 + .7 * (1 - (1 - Math.min(1, k * 2.4)) ** 2))); inner.rotation.z = spin * e.t; fade(m, k < .5 ? 1 : (1 - k) / .5); });
 }
