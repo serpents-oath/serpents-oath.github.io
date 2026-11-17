@@ -31,6 +31,7 @@ import { AUTHORED, isAuthoredV4 } from './skills/index.js';
 import { installRegistry } from './registry.js';
 import { installDebt } from './prims.js';
 import { installNetV4 } from './net.js';
+import { installWarm } from './warm.js';
 import { loadSheet, installIconCss } from './icons.js';
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
@@ -67,6 +68,7 @@ export async function installSkillsV4(g, { ui } = {}) {
   let rt = null; try { rt = (await import('../online/realtime.js')).rt; } catch { rt = null; }
   installDebt(g, { rtOf: () => rt });
   installNetV4(g); // (other players' v4 casts in their own look: net.js)
+  installWarm(g); // (her job's shader programs linked before her first cast: warm.js, coordinator 17.11)
   // attack speed on v4 casts (coordinator 16.11, Mana Overclock SKL-145 relies on it): the gate after a cast (one basic blow,
   // skills.js closeGate) already shortens with her attack speed (rpg.js: Hero.temp.atkSpeed is in the weapon's pace); the wait
   // of an attack's own pose (skillrules.js castGap, its "cooldown" of 0) is shortened the same way here, for v4 skills only

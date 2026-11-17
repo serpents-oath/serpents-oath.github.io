@@ -181,7 +181,7 @@ export const setOpacity = (grp, k) => { for (const m of grp.userData.mats || [])
 // the scene, nothing else holds it), and three keeps that program linked. One material per program, so this is bounded.
 const KEEP = new Map(); // program cache key -> the material kept for it
 export const keptPrograms = () => KEEP.size;
-function release(m, ren) {
+export function release(m, ren) {
   let k = null; try { k = ren?.properties?.get(m)?.currentProgram?.cacheKey || null; } catch { k = null; }
   if (k && !KEEP.has(k)) { KEEP.set(k, m); return; }
   m.dispose();
