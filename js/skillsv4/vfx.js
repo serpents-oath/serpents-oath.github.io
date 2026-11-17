@@ -95,6 +95,20 @@ export function thrust(c, P, yaw, o = {}) {
   return c.kit.add(g, life, (e, k) => { const d = len * ease(k); g.position.set(P.x + sx * d, P.y, P.z + sz * d); g.scale.set(1 + k * .4, 1, 1); setOpacity(g, k < .6 ? 1 : (1 - k) / .4); });
 }
 
+// ================================================================================================ the cast's dress (v4look A4 / A5)
+// dress(c): a v4 cast's kit view (its own: Kit.bind makes one a cast) told to speak the old skills' language before run(c) runs
+// (registry.js PACKS, net.js's replay). A4: her own area is marked by a rune ring in the skill's colour leaning gold (kit
+// telegraph o.rune: one draw, was two), not the warning ring the monsters' telegraphs share.
+// Cast-time only: small closures a cast, nothing a frame.
+const WARM = new Map(), _wg = new THREE.Color('#f2a83a');
+export const warmOf = (hex = '#ff6a3a') => { let w = WARM.get(hex); if (!w) { _lc.set(hex).lerp(_wg, .35); WARM.set(hex, (w = '#' + _lc.getHexString())); } return w; };
+export function dress(c) {
+  const k = c?.kit; if (!k || k.v4dress) return c;
+  const tg = k.telegraph;
+  k.telegraph = (pos, o = {}) => tg(pos, { ...o, rune: true, color: warmOf(o.color) });
+  k.v4dress = true; return c;
+}
+
 // Nightglass's evasion (her side of a blessing the core does not carry): g.jobs.evade (entities.js Player.damage asks it before
 // her guard, never for a blow that must land, a sting or a marked ground attack) is asked this first while it lasts
 export const EVADE = { until: -1, p: 0, g: null };
