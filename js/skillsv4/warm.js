@@ -17,6 +17,7 @@ import { Kit, voxel } from '../skillkit.js';
 import { softSprite, softMaterial } from '../softfx.js';
 import { pxGlow } from '../pxfx.js';
 import { fxrunWarm } from '../fxrun.js';
+import { glowVox } from './vfx.js';
 import { BY_ID, OLD_PATH } from './index.js';
 import { AUTHORED } from './skills/index.js';
 
@@ -32,14 +33,15 @@ const USE = [
   [/kit\.shock|kit\.impact|upright\(|runStd/, (k, P) => k.shock(P)],
   [/kit\.wall/, (k, P) => k.wall(P)],
   [/kit\.groundMark/, (k, P) => k.groundMark(P)],
-  [/kit\.telegraph|tele:\s*true|runStd/, (k, P) => k.telegraph(P)],
+  [/kit\.telegraph|tele:\s*true|runStd/, (k, P) => { k.telegraph(P); k.runeRing(P); }], // (v4look A4: a v4 cast's own telegraph is the rune ring, vfx.js dress)
   [/kit\.runes|runStd/, (k, P) => k.runes(P, { n: 1 })],
   [/kit\.core|launch|runStd/, (k, P) => k.core(P)],
   [/kit\.debris|kit\.impact|chips/, (k, P) => k.debris(P, { n: 1 })],
   [/kit\.trail|\btr\(/, (k) => { k.objs.push(new THREE.Sprite(softMaterial('#ffffff', .8))); }],
   [/kit\.frost|freeze|frost/, (k) => { k.objs.push(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), pxGlow('#bff0ff', .45))); }],
   [/kit\.afterimage/, (k) => { const m = new THREE.MeshBasicMaterial({ color: '#9fe8ff', transparent: true, opacity: .55, depthWrite: false, fog: false }); m.userData.own = true; k.objs.push(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m)); }],
-  [/voxel|\bvox\(|\bpv\(|pooled\(|slash\(|thrust\(|voxelAt/, (k) => { k.objs.push(voxel(ROWS, PAL), voxel(ROWS, PAL, { opacity: .8 }), voxel(ROWS, PAL, { outline: '#160f24' })); }],
+  [/voxel|\bvox\(|\bpv\(|pooled\(|slash\(|thrust\(|voxelAt/, (k) => { k.objs.push(voxel(ROWS, PAL), voxel(ROWS, PAL, { opacity: .8 }), voxel(ROWS, PAL, { outline: '#160f24' }),
+    glowVox(voxel(ROWS, PAL)), glowVox(voxel(ROWS, PAL, { opacity: .8 })), glowVox(voxel(ROWS, PAL, { outline: '#160f24' }))); }], // (v4look A3: the pools' models in pxify's light, vfx.js glowVox; .8: pv's, no depth write)
   [/softSprite|sparks\(|kit\.debris|kit\.core/, (k) => { k.objs.push(softSprite('#ffffff', .8), softSprite('#ffffff', .8, true)); }],
 ];
 // the code of her job's skills (and Salmon Toss): what they call
