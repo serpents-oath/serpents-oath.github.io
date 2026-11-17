@@ -115,6 +115,10 @@ upload burst or synchronous readback during play).
   chunks in view merge per kind for the frame (view and the sun's pass, each by its own frustum). A new per-chunk
   instanced kind merges by itself if it keeps one shared geometry and material, stands at the origin and sets
   `userData.kind`; anything that swaps a chunk mesh's material for a while (the see-through) leaves it to draw itself.
+- **Plain and additive sprites share a run** (fxrun.js FXBLEND): a run blends ONE, ONE_MINUS_SRC_ALPHA and the shader
+  clamps, premultiplies, and sets alpha 0 for an additive draw: the same sums as the two blend modes, in the same order.
+  Reordering draws that share no pixel bought nothing in a fight (a blow's flash sits on its own sparks), so keep a new
+  sprite effect plain or additive (not custom, premultiplied or dithered) and it batches with the hit sparks.
 - **No whole-scene walks in one frame.** A periodic scan (see-through's candidate rebuild) is spread over frames in
   slices (seethru.js `SLICE` nodes a frame), the old result serving until the new one is complete.
 - **Rigs that share materials draw together** (rigbatch.js RBPOOL, perfmd166 increment 3): the merged meshes of all rigs

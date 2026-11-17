@@ -17,6 +17,15 @@
 import * as THREE from './three.module.min.js';
 import { renderHooks, OPT166 } from './render.js';
 
+// perfmd166 (coordinator 17.11: an ultimate's hit sparks, hitfx.js, 13-26 draws at its peak in an 8-foe fight): a blow's
+// sparks are plain-blended and its flash additive, all sorted back to front, so a run broke at every flash. FXBLEND puts
+// plain (NormalBlending) and additive (AdditiveBlending) sprites under one key: the run blends with ONE, ONE_MINUS_SRC_ALPHA
+// and each draw's colour leaves the shader clamped to 0..1 (as the blender clamps a source for an 8-bit target) and
+// multiplied by its alpha, its alpha kept for a plain one and 0 for an additive one: src*a + dst*(1-a) and src*a + dst, the
+// sums the two blend modes make; alpha a + dstA*(1-a) as before, an additive draw's dstA kept where three's gives
+// min(1, a*a + dstA): the same over the opaque frame (alpha 1). The same draws in the same order. Switch: ?fxblend=0.
+export const FXBLEND = { on: !(typeof location !== 'undefined' && /[?&]fxblend=0\b/.test(location.search)) };
+const uniBlend = (o, m) => FXBLEND.on && o.isSprite === true && !m.premultipliedAlpha && !m.dithering && (m.blending === THREE.NormalBlending || m.blending === THREE.AdditiveBlending) && m.blendEquation === THREE.AddEquation;
 export const FXRUN = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]fxrun=0\b/.test(location.search)), runs: 0, held: 0, heldS: 0, heldPx: 0, saved: 0, late: 0, frames: 0, atlasWrites: 0, atlasUploads: 0 };
 const MAXV = 4096;
 const MBO = THREE.Material.prototype.onBeforeCompile;
@@ -54,7 +63,7 @@ function keyOf(o, m, g, grp) {
   if (!spr && o.matrixWorld.determinant() < 0) return nope('mirrored');
   const col = m.vertexColors && g.attributes.color ? g.attributes.color.itemSize : 0;
   if (col && col !== 3 && col !== 4) return nope('colour size');
-  return (spr ? 'S' + (m.sizeAttenuation ? 1 : 0) : 'M' + col + (px ? 'p' : '')) + '|' + m.blending + ',' + m.blendSrc + ',' + m.blendDst + ',' + m.blendEquation + ',' + m.blendSrcAlpha + ',' + m.blendDstAlpha + ',' + m.blendEquationAlpha + ',' + m.premultipliedAlpha
+  return (spr ? 'S' + (m.sizeAttenuation ? 1 : 0) : 'M' + col + (px ? 'p' : '')) + '|' + (uniBlend(o, m) ? 'U' : m.blending + ',' + m.blendSrc + ',' + m.blendDst + ',' + m.blendEquation + ',' + m.blendSrcAlpha + ',' + m.blendDstAlpha + ',' + m.blendEquationAlpha + ',' + m.premultipliedAlpha)
     + '|' + m.depthTest + m.depthWrite + m.depthFunc + m.colorWrite + '|' + m.polygonOffset + ',' + m.polygonOffsetFactor + ',' + m.polygonOffsetUnits + '|' + m.alphaTest + m.alphaToCoverage + m.toneMapped + m.fog + m.dithering + m.vertexColors
     + '|' + (m.map ? mapKey(m.map) : '-');
 }
@@ -70,7 +79,7 @@ function hold(o, m, g, grp) {
   e.mv.set(o.modelViewMatrix.elements);
   e.co[0] = m.color.r; e.co[1] = m.color.g; e.co[2] = m.color.b; e.co[3] = m.opacity;
   const u = m.userData.pxU;
-  e.px[0] = u ? u.mode.value : 0; e.px[1] = u ? u.inner.value : 0; e.px[2] = u ? u.lift.value : 0; e.px[3] = m.side; // (the face it draws: three's two-pass draw sets Back, then Front)
+  e.px[0] = u ? u.mode.value : 0; e.px[1] = u ? u.inner.value : (m.blending === THREE.AdditiveBlending && uniBlend(o, m) ? 1 : 0); e.px[2] = u ? u.lift.value : 0; e.px[3] = m.side; // (the face it draws: three's two-pass draw sets Back, then Front; px[1] of a sprite under FXBLEND: 1 additive)
   if (o.isSprite) { const w = o.matrixWorld.elements; e.s0[0] = w[0]; e.s0[1] = w[1]; e.s0[2] = w[2]; e.s1[0] = w[4]; e.s1[1] = w[5]; e.s1[2] = w[6]; e.rc[0] = m.rotation; e.rc[1] = o.center.x; e.rc[2] = o.center.y; }
   else if (u) e.nm.set(o.normalMatrix.elements);
   const t = m.map; e.mi = 0; if (t) { e.mi = pendMaps.indexOf(t); if (e.mi < 0) { e.mi = pendMaps.length; pendMaps.push(t); } if (t.matrixAutoUpdate) t.updateMatrix(); const q = t.matrix.elements; e.mt[0] = q[0]; e.mt[1] = q[1]; e.mt[2] = q[3]; e.mt[3] = q[4]; e.mt[4] = q[6]; e.mt[5] = q[7]; } // (its map's transform, as three would set it)
@@ -183,6 +192,8 @@ function matFor(S, key, e) {
     for (const k of ['blending', 'blendSrc', 'blendDst', 'blendEquation', 'blendSrcAlpha', 'blendDstAlpha', 'blendEquationAlpha', 'premultipliedAlpha', 'depthFunc', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'alphaToCoverage', 'dithering']) mm[k] = m[k];
   } else { mm = m.clone(); mm.userData = {}; }
   mm.side = THREE.DoubleSide; mm.forceSinglePass = true; mm.name = 'fxrun';
+  const uni = spr && key.includes('|U|');
+  if (uni) { mm.blending = THREE.CustomBlending; mm.blendEquation = mm.blendEquationAlpha = THREE.AddEquation; mm.blendSrc = mm.blendSrcAlpha = THREE.OneFactor; mm.blendDst = mm.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; mm.premultipliedAlpha = true; }
   const sizeAtt = spr && m.sizeAttenuation, U = { fxA: { value: ATL }, fxD: { value: new Float32Array(NE * ET * 4) }, fxN: { value: 0 } }; for (let t = 1; t < NT; t++) U['fxM' + t] = { value: null };
   mm.userData.U = U;
   mm.onBeforeCompile = (sh, r) => {
@@ -219,6 +230,7 @@ function matFor(S, key, e) {
     if (px) f = f.replace('uniform float pxMode;\nuniform float pxInner;\nuniform float pxLift;', '#define pxMode vFxPx.x\n#define pxInner vFxPx.y\n#define pxLift vFxPx.z');
     if (!f.includes('vec4 diffuseColor = vec4( diffuse, opacity );')) throw new Error('fxrun: no diffuseColor');
     f = f.replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'if ( ( vFxPx.w < 0.5 && ! gl_FrontFacing ) || ( vFxPx.w > 0.5 && vFxPx.w < 1.5 && gl_FrontFacing ) ) discard;\n\tvec4 diffuseColor = vFxCO;');
+    if (uni) { if (!f.includes('#include <premultiplied_alpha_fragment>')) throw new Error('fxrun: no premultiplied_alpha'); f = f.replace('#include <premultiplied_alpha_fragment>', 'gl_FragColor = clamp( gl_FragColor, 0.0, 1.0 );\n\t#include <premultiplied_alpha_fragment>\n\tif ( vFxPx.y > 0.5 ) gl_FragColor.a = 0.0;'); }
     sh.fragmentShader = f;
   };
   const pk = 'fxrun4|' + NE + '|' + NT + '|' + key;

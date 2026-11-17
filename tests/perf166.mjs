@@ -498,7 +498,7 @@ try {
   // draws (all, and the shadow pass's), the share of pixels that differ, the largest channel difference and the largest
   // patch of touching differing pixels. Allowed: < 0.1% of pixels, scattered, each within 2/255. LEVERS=multishadow,...
   if (PART === 'all' || PART === 'towns') {
-    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' }, rbpage: { mod: '/js/rigbatch.js', k: 'RBPAGE', rig: true }, texarr: { mod: '/js/props.js', k: 'TEXARR', set: 'texArrSet' }, folkbatch: { mod: '/js/folk.js', k: 'FOLKBATCH', crowd: true }, vegmerge: { mod: '/js/vegmerge.js', k: 'VEGMERGE' } };
+    const LV = { multishadow: { mod: '/js/shadowmerge.js', k: 'MULTISH' }, rbpage: { mod: '/js/rigbatch.js', k: 'RBPAGE', rig: true }, texarr: { mod: '/js/props.js', k: 'TEXARR', set: 'texArrSet' }, folkbatch: { mod: '/js/folk.js', k: 'FOLKBATCH', crowd: true }, vegmerge: { mod: '/js/vegmerge.js', k: 'VEGMERGE' }, fxblend: { mod: '/js/fxrun.js', k: 'FXBLEND' } };
     const levers = (process.env.LEVERS || Object.keys(LV).join(',')).split(',').filter((k) => LV[k]);
     const SCENES = [{ id: 'warrior', vil: 'warrior' }, { id: 'archer', vil: 'archer' }, { id: 'rogue', vil: 'rogue' }, { id: 'rogue_night', vil: 'rogue', hour: 23 }, { id: 'mage', vil: 'mage' }, { id: 'city', city: true }];
     const pick = process.env.SCENES ? SCENES.filter((s) => process.env.SCENES.split(',').includes(s.id)) : SCENES;
@@ -636,6 +636,39 @@ try {
     await ctx.close();
   }
 
+  // ---- perfmd166 (coordinator 17.11, js/fxrun.js FXBLEND): an ultimate's hit sparks (hitfx.js) on a crowd, plain sparks and
+  // additive flashes interleaved back to front, drawn in runs under one blend (colour premultiplied in the shader)
+  if (PART === 'all' || PART === 'fxrun' || PART === 'fxblend') {
+    const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 30, w: 480, h: 270, q: '&gfx=high&god=1', label: 'fxblend' });
+    const r = await page.evaluate(async () => {
+      const g = __g, FR = await import('/js/fxrun.js'), T = await import('/js/three.module.min.js'); document.querySelector('#mounthelp [data-a=go]')?.click();
+      if (g.spawner) g.spawner.update = () => {};
+      const fr = (n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+      await fr(30); g.paused = true; await fr(3);
+      const R = g.R, ren = R.renderer, gl = ren.getContext(), pn = performance.now, dn = Date.now, P = g.player.pos, cam = R.camera.position;
+      const fx = P.x - cam.x, fz = P.z - cam.z, fl = Math.hypot(fx, fz) || 1, dx = fx / fl, dz = fz / fl, at = (d, s, y = 1) => new T.Vector3(P.x + dx * d - dz * s, (P.y || 0) + y, P.z + dz * d + dx * s);
+      const out = {}, mr = Math.random;
+      for (const [name, N, spread, dt] of [['crowd', 8, 1.3, .03], ['tight', 8, .25, .03], ['early', 6, .6, .008], ['late', 6, .6, .07]]) {
+        g.hitFx.clear(); Math.random = ((s) => () => (s = (s * 16807) % 2147483647) / 2147483647)(7); // (the same sparks each time)
+        for (let i = 0; i < N; i++) g.hitFx.burst(at(2.5 + (i % 3) * .8, (i - (N - 1) / 2) * spread, .8 + (i % 2) * .5), new T.Vector3(-dx, 0, -dz), { big: i % 3 === 0 });
+        g.hitFx.update(dt);
+        const read = () => {
+          const info = ren.info; performance.now = () => 123456.5; Date.now = () => 1.7e12; let n = 0;
+          try { R.render(g.scene); info.autoReset = false; info.reset(); R.render(g.scene); n = info.render.calls; } finally { performance.now = pn; Date.now = dn; info.autoReset = true; }
+          const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, n };
+        };
+        const cmp = (a, b) => { let n = 0, mx = 0, al = 0; for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); if (d) n++; mx = Math.max(mx, d); if (a[i + 3] !== b[i + 3]) al++; } return { n, mx, al }; };
+        FR.FXRUN.on = false; const Z = read(); FR.FXRUN.on = true; FR.FXBLEND.on = false; const B = read(); FR.FXBLEND.on = true; const A = read(); const A2 = read();
+        let vis = 0; g.scene.traverseVisible((o) => { if (o.userData.hitfx) vis++; });
+        out[name] = { parts: vis, runOff: Z.n, blendOff: B.n, blendOn: A.n, vsOff: cmp(A.px, B.px), vsNoRun: cmp(A.px, Z.px), back: cmp(A.px, A2.px), px: A.px.length / 4 };
+      }
+      Math.random = mr; g.hitFx.clear(); g.paused = false; return out;
+    });
+    for (const k of ['crowd', 'tight', 'early', 'late']) ok(`fxblend ${k}: the same frame pixel for pixel, alpha too (as FXBLEND off, and as fxrun off)`, r[k].vsOff.n === 0 && r[k].vsOff.al === 0 && r[k].vsNoRun.n === 0 && r[k].back.n === 0, r[k]);
+    ok('fxblend: the sparks of a crowd in fewer draws', r.crowd.blendOn < r.crowd.blendOff && r.tight.blendOn < r.tight.blendOff, Object.fromEntries(Object.entries(r).map(([k, v]) => [k, [v.parts, v.blendOff, v.blendOn]])));
+    ok('fxblend: no page errors', errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
   // ---- increment 3 (ii) (js/fxrun.js FXRUN): consecutive effect draws (hit sparks and rings, telegraphs, skill effects)
   // drawn as one in the main view: fewer draws, the same frame pixel for pixel
   if (PART === 'all' || PART === 'fxrun') {

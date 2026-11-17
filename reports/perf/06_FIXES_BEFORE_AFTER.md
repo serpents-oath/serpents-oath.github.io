@@ -141,6 +141,16 @@ probe (not leaks). Not changed.
 | Result (perf166, off → on) | archer **158 → 141** / 161 → 143, warrior 109 → 102 / 107 → 100, rogue 129 → 124, den at night 130 → 125, mage 107 → 101 / 111 → 103, Athens unchanged |
 | Picture | 0 pixels differ in all six scenes, both held moments |
 
+## Hit sparks in one blend — KEPT (`fxrun.js` FXBLEND, `?fxblend=0`)
+
+| | |
+|---|---|
+| Found by | the v4 busy-fight sample: an ultimate's hit sparks (`hitfx.js`, one sprite per part, pool 128) added 13-26 draws at its peak; the main view's draw list showed runs of plain sparks broken by each blow's additive flash |
+| Tried, not kept | FXSORT: a sprite joins an earlier open run when its screen rectangle meets none of the draws held after it. Pixel-exact, but in the fight a blow's flash sits on its own sparks: 0-2 draws saved, more CPU per sprite |
+| Change | plain and additive sprites under one key; the run blends ONE, ONE_MINUS_SRC_ALPHA, the shader clamps, premultiplies, and gives an additive draw alpha 0 |
+| Result (busy fight, warrior 250, 8 foes, SKL-016 / SKL-039, 2 casts each, on vs off) | hit sparks at the peak **+4 vs +18..23 draws**; frame peak 115-130 vs 129-159 calls; mean calls -1..-2 (sparks are short) |
+| Picture | 0 pixels differ, alpha included (perf166 PART=fxblend: a crowd, a tight cluster, early and late in the sparks' life; and vs fxrun off) |
+
 ## Increment 5, Athens — the crowd drawn as one batch a level — KEPT (`folk.js` FOLKBATCH, `?folkbatch=0`)
 
 | | |
