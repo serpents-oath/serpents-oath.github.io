@@ -246,7 +246,7 @@ function atlas() {
 const ACCENT = { fire: ['#ff8a2a', '#ffd27a'], lightning: ['#c89aff', '#f4e8ff'], ice: ['#e8fbff', '#ffffff'], water: ['#2a6aff', '#a8e0ff'],
   poison: ['#b8ff3a', '#eaffb0'], nature: ['#ffd84a', '#fff4b0'], earth: ['#a87a4a', '#e0c090'], wind: ['#d8fff0', '#ffffff'], light: ['#ffd84a', '#fff4c0'],
   celestial: ['#c8d8ff', '#ffffff'], shadow: ['#b04aff', '#e0b0ff'], time: ['#ffd88a', '#fff4d0'], dragon: ['#ff4a2a', '#ffc06a'], physical: ['#ffd27a', '#fff4d0'] };
-const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 };
+const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 }, _g = new THREE.Color('#f2a83a');
 function hsl(hex, f) { _c.set(hex); _c.getHSL(_h); const o = f({ ..._h }); _c.setHSL(o.h, Math.min(1, Math.max(0, o.s)), Math.min(1, Math.max(0, o.l))); return [_c.r, _c.g, _c.b]; }
 // the class tints (Roy 07.11): bronze-gold, green-gold, violet-bronze, blue-violet-gold. A light lean toward them, never a recolour: a fire
 // skill stays fire, a frost skill stays frost, but a warrior's, an archer's, a rogue's and a wizard's light each sit in their own family
@@ -338,11 +338,11 @@ const RECIPES = new Map();
 export function recipeOf(id) {
   if (RECIPES.has(id)) return RECIPES.get(id);
   const s = SKILLS[id]; if (!s) return null;
-  const el = elementOf(id, s), shape = shapeOf(s), cls = JOB_SKILLS[id]?.job || null, basic = !!JOB_SKILLS[id]?.basic, ult = !!s.ult;
+  const el = elementOf(id, s), shape = shapeOf(s), cls = JOB_SKILLS[id]?.job || s.v4?.job || null, basic = !!JOB_SKILLS[id]?.basic, ult = !!s.ult;
   const reach = Math.max(1.5, Math.min(s.radius || s.cat?.radius || (shape === 'arc' ? 3 : 2.5), 9));
   const r = { id, el, cls, shape, basic, ult, buff: !!(s.buff || s.heal || s.onMove || shape === 'aura'), reach, range: Math.min(s.range || s.cat?.range || 6, 18),
     color: s.color || '#ffffff', bg: s.bg || '#101018', rel: (REL[s.anim] ?? .55) * (s.dur || .5), size: ult ? 1.3 : basic ? .6 : 1, budget: ult ? 34 : basic ? 4 : 20,
-    motifs: MOTIFS[el] || MOTIFS.physical, row: -1 };
+    motifs: MOTIFS[el] || MOTIFS.physical, row: -1, v4: !!s.v4, mode: s.v4 ? (s.fx2d ?? 'full') : 'full' };
   RECIPES.set(id, r); return r;
 }
 
@@ -477,21 +477,32 @@ export class Fx2D {
     const load = this.live / MAX, k = (o.remote ? .5 : 1) * (load > .75 ? .3 : load > .5 ? .6 : 1);
     this.cur = this.row(id, R.color, R.bg, R.el, R.cls); this.tok = o.tok || null; // (castSkill's token: a cut cast drops what had not shown yet)
     if (!o.remote) this.last = { R, row: this.cur, t: this.g.time ?? 0 }; // (her own blows that follow wear this cast's colours)
-    // Skills v4 (Roy 15.11, only with ?skillsv4=1: registry.js sets SKILLS[id].v4): her own cast of a v4 skill draws its own
-    // authored look, so the generic gold flare and recipe stay off (they made different skills look the same); its hit stars
-    // keep this cast's colours. Others' casts (remote) still show the generic look: their v4 look is not played here.
-    if (!o.remote && SKILLS[id]?.v4) { this.tok = null; return false; }
+    // Skills v4 (Roy 17.11: "keep the line of the previous skills"; this layer on every skill was his own 06.11 request): a v4
+    // cast gets the 2D layer too, in its own colours: its motifs in its own row, its ring, crescent and hit rays in its warm row
+    // (warmRow: its colour leaning gold, a small hue of its own), never the shared class gold, so two v4 skills keep apart.
+    // SKILLS[id].fx2d (registry.js, from the entry's e.fx2d): 'full' (default) | 'flare' (the ground ring only) | false (hit stars only)
+    if (R.v4 && R.mode === false) { this.tok = null; return false; }
     this.stats.casts++;
-    try { if (!R.basic && !(o.remote && load > .5)) this.flare(R, p); (CUSTOM[id] || generic)(this, R, p, tgt, fxLow() ? k * .6 : k, o); } catch (e) { console.warn('fx2d', id, e); }
+    try { if (!R.basic && !(o.remote && load > .5)) this.flare(R, p); if (R.mode !== 'flare') (CUSTOM[id] || generic)(this, R, p, tgt, fxLow() ? k * .6 : k, o); } catch (e) { console.warn('fx2d', id, e); }
     this.tok = null; return true;
   }
   // the reference gold (warm ember gold, a brighter gold line, white-yellow only at the heart); the class a light lean on it
   goldRow(cls) { return this.row('gold:' + (cls || '-'), '#f2a83a', '#2a1408', 'fire', cls, .6); }
+  // the reference gold of a cast: the class gold for today's skills; a v4 skill's own warm row (its colour halfway to the gold,
+  // turned a little by its id), so its ring, crescent and rays read as the same line as the old skills but in its own light
+  warmRow(R) {
+    if (!R?.v4) return this.goldRow(R?.cls);
+    if (R.wRow >= 0 && this.rows.get('v4:' + R.id) === R.wRow) return R.wRow;
+    _c.set(R.color).lerp(_g, .45); _c.getHSL(_h);
+    let hh = 0; for (let i = 0; i < R.id.length; i++) hh = (hh * 31 + R.id.charCodeAt(i)) % 997;
+    _c.setHSL((_h.h + (hh / 997 - .5) * .08 + 1) % 1, Math.min(1, _h.s * 1.1 + .1), Math.min(.72, Math.max(.5, _h.l)));
+    return (R.wRow = this.row('v4:' + R.id, '#' + _c.getHexString(), R.bg, R.el, R.cls, .6));
+  }
   // the ground rune ring (the reference look): flares under the caster the moment a skill starts, three beats (.25 s, an ultimate's second
   // ring one beat behind), then gone. One or two sprites a cast; it never outlasts the skill's own 2D effect (tests/skillvfx.mjs)
   flare(R, p) {
     const F = this.F, big = R.shape === 'ring' || R.shape === 'burst', d = Math.min(R.ult ? 15 : 10.5, Math.max(4.8, (big ? R.reach * 2.25 : R.shape === 'arc' ? R.reach * 1.65 : 4.5) * (R.ult ? 1.4 : 1)));
-    const cur = this.cur; this.cur = this.goldRow(R.cls);
+    const cur = this.cur; this.cur = this.warmRow(R);
     const y = p.pos.y + .09, rot = rnd() * 6.283;
     this.emit({ frames: F.ring, flat: true, x: p.pos.x, y, z: p.pos.z, sx: d * .85, grow: d * .07, rot, alpha: 1 });
     if (R.ult && !fxLow()) this.emit({ frames: F.ring, flat: true, delay: 1, x: p.pos.x, y: y + .01, z: p.pos.z, sx: d * .6, grow: d * .12, rot: -rot, alpha: .8 });
@@ -509,7 +520,7 @@ export class Fx2D {
     const s = (R?.size || 1) * (R?.basic ? .6 : 1), q = { x: e.pos.x, y: e.pos.y + (e.T?.height || 1.8) * .6, z: e.pos.z };
     this.motif('star', q, { x: 0, z: 0 }, s, 0);
     if (R?.basic) return;
-    const own = this.cur; this.cur = this.goldRow(R?.cls); this.motif('rays', q, { x: 0, z: 0 }, s * (R?.ult ? 1.3 : 1), 0); // the reference look: a short ray burst and embers flung from the hit
+    const own = this.cur; this.cur = this.warmRow(R); this.motif('rays', q, { x: 0, z: 0 }, s * (R?.ult ? 1.3 : 1), 0); // the reference look: a short ray burst and embers flung from the hit
     for (let i = 0, c = fxLow() ? 1 : 3; i < c; i++) { const a = rnd() * 6.283; this.motif('ember', q, { x: Math.cos(a), z: Math.sin(a) }, s * .9, i); }
     this.cur = own;
     const m = (R?.motifs || MOTIFS[el] || MOTIFS.physical)[1];
@@ -530,7 +541,7 @@ function generic(X, R, p, tgt, k) {
       const Rr = Math.max(2.2, Math.min(R.reach * 1.1, 5)), arc = 2.6, sy = Rr * 1.25;
       // the reference look: a solid crescent with a white-yellow core and thin trailing sparks, the old speed lines behind it
       const sw = { x: -Math.cos(f0), z: Math.sin(f0) }, cx = x0 + fx * sy * .45, cz = z0 + fz * sy * .45;
-      const cr = X.emit({ row: X.goldRow(R.cls), frames: X.F.cres, delay: w0, x: cx, y: y0 + 1.4, z: cz, sx: Rr * 2.7, sy: sy * 1.08, dir: { x: fx, z: fz }, alpha: 1 }); if (cr) cr.swing = sw;
+      const cr = X.emit({ row: X.warmRow(R), frames: X.F.cres, delay: w0, x: cx, y: y0 + 1.4, z: cz, sx: Rr * 2.7, sy: sy * 1.08, dir: { x: fx, z: fz }, alpha: 1 }); if (cr) cr.swing = sw;
       if (!fxLow()) { const sm = X.emit({ frames: X.F.smear, delay: w0, x: cx, y: y0 + 1.4, z: cz, sx: Rr * 2.5, sy, dir: { x: fx, z: fz }, alpha: .5 }); if (sm) sm.swing = sw; }
       for (let i = 0, c = Math.round(n * .3); i < c; i++) { const u = (i + .5) / c, a = f0 + arc / 2 - arc * u; X.motif(M1, at(a, Rr * (.7 + rnd() * .25), .4 + rnd() * .5), out(a), s, w0 + Math.floor(u * 2)); }
       for (let i = 0, c = Math.round(n * .35); i < c; i++) { const u = rnd(), a = f0 + arc / 2 - arc * u; X.motif(M2, at(a, Rr * (.85 + rnd() * .2), .7 + rnd() * .6), out(a), s, w0 + Math.floor(u * 2)); }

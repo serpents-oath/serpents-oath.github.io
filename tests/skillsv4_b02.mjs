@@ -156,9 +156,9 @@ try {
       const a = await castOne('SKL-039', { dist: 3, extra: [[5.5, 2]] }); await gwait(page, 3.3); const b = await read(); const r = { ...a, ...b }; R['SKL-039'] = r;
       ok(`${line('SKL-039', r)} · the rain (8 volleys) and the spear: 9 blows, stunned and thrown up, Ares' might (power) after`, r.cast && r.lock === null && dmgOk(r) && r.n === 9 && r.extra[0] === 9 && r.cc.includes('stun') && r.cc.includes('launch') && (r.temp.power || 0) > 0 && r.cd >= 119, r);
     }
-    // fx2d.js: her own v4 casts draw their own look, no generic 2D flare or recipe (one of this batch)
+    // fx2d.js (Roy 17.11, v4look A1): her own v4 casts get the 2D layer too (one of this batch)
     const fx = await after(async () => { const X = __g.fx2d; if (!X?.on) return { on: false }; return { on: true, v4: X.cast('SKL-032', __g.player, null) }; });
-    ok('fx2d: her own cast of a batch 2 skill skips the generic 2D look', fx.on && fx.v4 === false, fx);
+    ok('fx2d: her own cast of a batch 2 skill draws the 2D layer', fx.on && fx.v4 === true, fx);
     console.log('      cast', JSON.stringify(Object.fromEntries(Object.entries(R).map(([k, v]) => [k, { ratio: v.ratio, first: v.first, n: v.n, mana: v.mpSpent, cd: v.cd }]))));
   }
 

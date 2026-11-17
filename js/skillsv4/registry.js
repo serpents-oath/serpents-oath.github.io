@@ -54,6 +54,7 @@ export function installRegistry(g) {
     const e = entryOf(id, g.hero?.level || 1, g.jobs?.active || null, g.jobs?.path || null), s = toSkill(e);
     Object.assign(s, { anim: a.e.anim || s.anim, source: SRC, unlock: r.lvl, tags: a.e.tags || [], v4: r });
     if (r.cat === 'ULTIMATE') { s.ult = true; s.ultTier = r.tier; }
+    if (a.e.fx2d !== undefined) s.fx2d = a.e.fx2d; // (fx2d.js's 2D layer on her cast: 'full' by default, 'flare', false)
     if (a.e.heal) s.heal = true; // (skillrules.js: a heal with no damage keeps its cooldown, a blessing's rule)
     if (r.cat === 'MOBILITY') s.mobility = true;
     const cd = fixedCd(id);
