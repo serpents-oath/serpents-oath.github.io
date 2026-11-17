@@ -98,14 +98,18 @@ export function thrust(c, P, yaw, o = {}) {
 // ================================================================================================ the cast's dress (v4look A4 / A5)
 // dress(c): a v4 cast's kit view (its own: Kit.bind makes one a cast) told to speak the old skills' language before run(c) runs
 // (registry.js PACKS, net.js's replay). A4: her own area is marked by a rune ring in the skill's colour leaning gold (kit
-// telegraph o.rune: one draw, was two), not the warning ring the monsters' telegraphs share.
-// Cast-time only: small closures a cast, nothing a frame.
+// telegraph o.rune: one draw, was two), not the warning ring the monsters' telegraphs share. A5: the flashes and impact bursts
+// FLASH_K larger, so they read from the default far camera as the old ones did (look only: no reach or radius is touched).
+// Cast-time only: three small closures a cast, nothing a frame.
+export const FLASH_K = 1.35;
 const WARM = new Map(), _wg = new THREE.Color('#f2a83a');
 export const warmOf = (hex = '#ff6a3a') => { let w = WARM.get(hex); if (!w) { _lc.set(hex).lerp(_wg, .35); WARM.set(hex, (w = '#' + _lc.getHexString())); } return w; };
 export function dress(c) {
   const k = c?.kit; if (!k || k.v4dress) return c;
-  const tg = k.telegraph;
+  const tg = k.telegraph, fl = k.flash, im = k.impact;
   k.telegraph = (pos, o = {}) => tg(pos, { ...o, rune: true, color: warmOf(o.color) });
+  k.flash = (pos, o = {}) => fl(pos, { ...o, r: (o.r ?? 1.2) * FLASH_K });
+  k.impact = (pos, o = {}) => im(pos, { ...o, r: (o.r ?? 1.4) * FLASH_K });
   k.v4dress = true; return c;
 }
 
