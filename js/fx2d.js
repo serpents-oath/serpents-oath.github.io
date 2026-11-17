@@ -246,7 +246,7 @@ function atlas() {
 const ACCENT = { fire: ['#ff8a2a', '#ffd27a'], lightning: ['#c89aff', '#f4e8ff'], ice: ['#e8fbff', '#ffffff'], water: ['#2a6aff', '#a8e0ff'],
   poison: ['#b8ff3a', '#eaffb0'], nature: ['#ffd84a', '#fff4b0'], earth: ['#a87a4a', '#e0c090'], wind: ['#d8fff0', '#ffffff'], light: ['#ffd84a', '#fff4c0'],
   celestial: ['#c8d8ff', '#ffffff'], shadow: ['#b04aff', '#e0b0ff'], time: ['#ffd88a', '#fff4d0'], dragon: ['#ff4a2a', '#ffc06a'], physical: ['#ffd27a', '#fff4d0'] };
-const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 }, _g = new THREE.Color('#f2a83a');
+const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 }, _g = new THREE.Color('#f2a83a'), PALKEY = new WeakMap();
 function hsl(hex, f) { _c.set(hex); _c.getHSL(_h); const o = f({ ..._h }); _c.setHSL(o.h, Math.min(1, Math.max(0, o.s)), Math.min(1, Math.max(0, o.l))); return [_c.r, _c.g, _c.b]; }
 // the class tints (Roy 07.11): bronze-gold, green-gold, violet-bronze, blue-violet-gold. A light lean toward them, never a recolour: a fire
 // skill stays fire, a frost skill stays frost, but a warrior's, an archer's, a rogue's and a wizard's light each sit in their own family
@@ -425,7 +425,7 @@ export class Fx2D {
       }
       if (P.velRot) a = Math.atan2(P.vx * _u.x + P.vy * _u.y + P.vz * _u.z, P.vx * _r.x + P.vy * _r.y + P.vz * _r.z) + P.rotOff;
       else if (P.axis) { const ar = P.axis.x * _r.x + P.axis.y * _r.y + P.axis.z * _r.z, au = P.axis.x * _u.x + P.axis.y * _u.y + P.axis.z * _u.z; a = Math.atan2(au, ar); X = Math.max(.3, Math.hypot(ar, au)); }
-      else if (P.dir) a = Math.atan2(-(P.dir.x * _r.x + P.dir.z * _r.z), P.dir.x * _u.x + P.dir.z * _u.z); // its +y (the bow) along a world direction on screen
+      else if (P.dir) a = Math.atan2(-(P.dir.x * _r.x + P.dir.z * _r.z), P.dir.x * _u.x + P.dir.z * _u.z) + P.rotOff; // its +y (the bow) along a world direction on screen (rotOff: a cut turned on screen, arc())
       const c = Math.cos(a), s = Math.sin(a);
       if (P.swing) P.flip = c * (P.swing.x * _r.x + P.swing.z * _r.z) + s * (P.swing.x * _u.x + P.swing.z * _u.z) < 0 ? -1 : 1; // the head where the blade ends
       X *= P.flip; const Y = P.sy, o = n * 16;
@@ -460,6 +460,28 @@ export class Fx2D {
       case 'bolt': { const L = 1.5 * s, a = { x: d.x * L, y: (rnd() - .3) * L * .6, z: d.z * L }; return this.emit({ frames: [F.bolt[0], F.bolt[1], F.bolt[2]], delay: w, x: x + a.x / 2, y: y + a.y / 2, z: z + a.z / 2, sx: L, sy: L / 4, axis: a }); }
     }
     return null;
+  }
+  // ---- Skills v4's cuts in this layer (Roy 17.11, v4look A2: skillsv4/vfx.js slash() / thrust() were voxel cubes): pal is the
+  // cut's own { W, H, E } palette (light, colour, dark), made into a row once; no allocation beyond the sprite's own record
+  palRow(pal) {
+    let k = PALKEY.get(pal); if (!k) PALKEY.set(pal, (k = 'pal:' + pal.W + pal.H + pal.E));
+    return this.row(k, pal.E ? pal.H : pal.S || pal.H || '#d8e0ec', pal.E || pal.H || '#1a1424', 'physical', null, 0); // (a needle's: S steel, H its dark)
+  }
+  // a crescent cut at P across the facing yaw, camera-facing: size its width (m), roll turns it on screen, life its time (s)
+  arc(P, yaw, pal, o = {}) {
+    if (!this.on) return null; this.build();
+    const sx = o.size ?? 2.8, fx = Math.sin(yaw), fz = Math.cos(yaw), back = (o.roll || 0) < 0 ? -1 : 1;
+    const e = this.emit({ row: this.palRow(pal), frames: this.F.cres, hold: Math.max(1, Math.round((o.life ?? .24) * 3)), x: P.x, y: P.y, z: P.z, sx, sy: sx * .48,
+      dir: { x: fx, z: fz }, rotOff: (o.roll || 0) * .55, alpha: 1, tok: null });
+    if (e) e.swing = { x: -Math.cos(yaw) * back, z: Math.sin(yaw) * back };
+    return e;
+  }
+  // a thrust's streak from P along yaw: it shoots len m forward over its life
+  thrust(P, yaw, pal, o = {}) {
+    if (!this.on) return null; this.build();
+    const len = o.len ?? .7, L = len + 1, fx = Math.sin(yaw), fz = Math.cos(yaw), v = len / Math.max(.08, o.life ?? .14);
+    return this.emit({ row: this.palRow(pal), frames: [this.F.streak[0], this.F.streak[0], this.F.streak[1]], x: P.x + fx * L * .5, y: P.y, z: P.z + fz * L * .5,
+      sx: L, sy: L / 7, axis: { x: fx * L, y: 0, z: fz * L }, vx: fx * v, vz: fz * v, alpha: 1, tok: null });
   }
   // a jagged bolt (or, off the lightning family, a bright streak) from a to b
   line(a, b, s, w, bolt) {

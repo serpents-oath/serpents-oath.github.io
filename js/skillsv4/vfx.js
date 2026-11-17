@@ -2,8 +2,8 @@
 // re-exports them, so a file importing them from b05.js keeps working). ONLINE ONLY, like the packs that call them.
 //   pooled(key, make) / vox(key, rows, pal, o)   pooled voxel models: no material or geometry made per cast after the first casts
 //   bill(obj, cam)                               keep an object facing the camera (no allocation)
-//   slash(c, P, yaw, o)                          a slash crescent that swells and fades (o.pal, o.pk: its pool key, roll, tilt...)
-//   thrust(c, P, yaw, o)                         a needle thrust streak shooting forward along yaw
+//   slash(c, P, yaw, o)                          a slash crescent in fx2d.js's 2D layer (o.pal, roll, life, px x s1: its size)
+//   thrust(c, P, yaw, o)                         a thrust streak shooting forward along yaw (the 2D layer's streak)
 //   evadeOn(g, p, time) / EVADE                  an evasion chance p for time s (g.jobs.evade asked first)
 //   weakenOn(g)                                  her side of core.cc 'weaken': a blow from a weakened foe is softened
 //   CRESCENT, NEEDLE, P_SHADOW, N_STEEL          the masks and default palettes slash / thrust use
@@ -56,16 +56,23 @@ export function pooled(key, make) {
 export const vox = (key, rows, pal, o = {}) => pooled(key, () => voxel(rows, pal, o));
 // keep an object facing the camera (a billboard), no allocation
 export const bill = (obj, cam) => { if (cam) obj.quaternion.copy(cam.quaternion); };
-// a slash crescent at P, across the facing yaw: roll turns it in its own plane (0: a level cut, +-PI/2: an upright one), tilt
-// lays it back toward the sky (the camera looks down); it swells and fades
+// a slash crescent at P, across the facing yaw (Roy 17.11, v4look A2: "keep the line of the previous skills"): drawn in fx2d.js's
+// 2D layer, the hand-drawn crescent the skills before v4 cut with (camera-facing, ink rim, stepped frames, a dithered end), in
+// the cut's own palette, about twice the old voxel crescent's width; one sprite of the layer's one draw. Only with the 2D layer
+// off (Settings, ?fx2d=0) the voxel crescent as before: roll turns it in its own plane, tilt lays it back, it swells and fades
 export function slash(c, P, yaw, o = {}) {
-  const px = o.px ?? .07, g = vox('cr' + (o.pk || 'sh') + px, CRESCENT, o.pal || P_SHADOW, { px, depth: 1, outline: false });
+  const X = c.g?.fx2d, px = o.px ?? .07, s1 = o.s1 ?? 1.1;
+  if (X?.on) return X.arc(P, yaw, o.pal || P_SHADOW, { size: Math.min(6.5, Math.max(2.4, 17 * px * s1 * 1.9)), roll: o.roll || 0, life: o.life ?? .2 });
+  const g = vox('cr' + (o.pk || 'sh') + px, CRESCENT, o.pal || P_SHADOW, { px, depth: 1, outline: false });
   g.position.set(P.x, P.y, P.z); g.rotation.set(o.tilt ?? -.7, yaw, o.roll || 0);
-  const life = o.life ?? .2, s0 = o.s0 ?? .55, s1 = o.s1 ?? 1.1, roll = o.roll || 0, spin = o.spin || 0;
+  const life = o.life ?? .2, s0 = o.s0 ?? .55, roll = o.roll || 0, spin = o.spin || 0;
   return c.kit.add(g, life, (e, k) => { const s = s0 + (s1 - s0) * ease(k); g.scale.set(s, s, s); if (spin) g.rotation.z = roll + spin * k; setOpacity(g, k < .45 ? 1 : (1 - k) / .55); });
 }
-// a thrust streak from P along yaw (Twin Prick, Razor Waltz, Silent Edge's shine): it shoots `len` m forward and fades
+// a thrust streak from P along yaw (Twin Prick, Razor Waltz, Silent Edge's shine): it shoots `len` m forward and fades (A2: the
+// 2D layer's streak, as the old skills' lines; the voxel needle only with the layer off)
 export function thrust(c, P, yaw, o = {}) {
+  const X = c.g?.fx2d;
+  if (X?.on) return X.thrust(P, yaw, o.pal || N_STEEL, { len: (o.len ?? .7) * 1.3, life: o.life ?? .14 });
   const px = o.px ?? .045, g = vox('nd' + (o.pk || 'st') + px, NEEDLE, o.pal || N_STEEL, { px, depth: 1, outline: false });
   g.rotation.set(o.tilt ?? -1.2, yaw - PI / 2, 0);
   const sx = Math.sin(yaw), sz = Math.cos(yaw), len = o.len ?? .7, life = o.life ?? .14;
