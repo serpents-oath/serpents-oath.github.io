@@ -143,14 +143,15 @@ try {
       await gwait(page, 5.8); const b = await read(); const r = { ...a, ...b }; R['SKL-024'] = r;
       ok(`${line('SKL-024', r)} · the heartbeat, then the burst at 6 s: 2 blows, stunned`, r.cast && r.lock === null && dmgOk(r) && r.n === 2 && r.cc.includes('stun') && r.cd === 100, r);
     }
-    // fx2d.js: her own v4 casts draw their own look, no generic 2D flare or recipe; an old skill's cast and others' v4 casts keep it
+    // fx2d.js (Roy 17.11, v4look A1): her own v4 casts get the 2D layer too, in their own warm row (not the class gold); old skills and others' casts keep it
     const fx = await after(async () => {
       const g = __g, X = g.fx2d, { SKILLS } = await import('/js/weapons.js'), p = g.player, old = Object.keys(SKILLS).find((k) => !SKILLS[k].v4 && !SKILLS[k].basic && SKILLS[k].anim);
       if (!X?.on) return { on: false };
-      const n0 = X.stats.casts, v4 = X.cast('SKL-017', p, null), remote = X.cast('SKL-017', { pos: p.pos.clone(), facing: 0 }, null, { remote: true }), o = X.cast(old, p, null);
-      return { on: true, v4, remote, old, oldCast: o, counted: X.stats.casts - n0 };
+      const n0 = X.stats.casts, v4 = X.cast('SKL-017', p, null), row = X.cur, rowB = X.warmRow(X.last.R), remote = X.cast('SKL-017', { pos: p.pos.clone(), facing: 0 }, null, { remote: true }), o = X.cast(old, p, null);
+      const { recipeOf } = await import('/js/fx2d.js'), wA = X.warmRow(recipeOf('SKL-017')), wB = X.warmRow(recipeOf('SKL-004')), gold = X.goldRow('warrior');
+      return { on: true, v4, remote, old, oldCast: o, counted: X.stats.casts - n0, own: row !== rowB, apart: wA !== wB && wA !== gold && wB !== gold };
     });
-    ok('fx2d: her own v4 cast skips the generic 2D look, an old skill and another player\'s v4 cast keep it', fx.on && fx.v4 === false && fx.remote === true && fx.oldCast === true && fx.counted === 2, fx);
+    ok('fx2d: her own v4 cast draws the 2D layer (its own warm row, two v4 skills apart, not the class gold), an old skill and another player\'s v4 cast too', fx.on && fx.v4 === true && fx.remote === true && fx.oldCast === true && fx.counted === 3 && fx.own && fx.apart, fx);
     console.log('      cast', JSON.stringify(Object.fromEntries(Object.entries(R).map(([k, v]) => [k, { ratio: v.ratio, n: v.n, mana: v.mpSpent, cd: v.cd }]))));
   }
 

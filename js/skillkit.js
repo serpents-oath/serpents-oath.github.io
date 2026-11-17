@@ -11,6 +11,7 @@
 //   shock(pos, o)           a flat expanding pixel ring (a shockwave), optional height (a wall of light)
 //   groundMark(pos, o)      a decal laid on the ground: 'crack' | 'sigil' | 'scorch' | 'shield' | 'venom', fading out
 //   telegraph(pos, o)       a readable warning: the boundary ring plus a fill that grows to it by the moment of impact
+//                           (o.rune: her own area as a rune ring instead, runeRing, v4look A4)
 //   debris(pos, o)          flying chips with gravity, bouncing once on the ground, then fading: since Roy 05.11 ("no squares")
 //                           soft dots of dust in the chips' colours, fewer and smaller, not tumbling cubes
 //   runes(pos, o)           Greek-letter pixel sprites in a circle, rising and flickering
@@ -63,6 +64,21 @@ function ringTex(c, ticks) {
       if (ticks && r > .66 && r < .74 && Math.floor(Math.atan2(y - 31.5, X - 31.5) / (Math.PI * 2) * 32 + 32) % 2 === 0) { P(x, X, y, shadeHex(c, 1.1)); continue; } // (shockwave rings: a dashed rune band inside the rim)
       if (r > .97 || r < .78) continue;
       P(x, X, y, r > .93 ? shadeHex(c, .55) : r > .88 ? '#ffffff' : r > .83 ? shadeHex(c, 1.2) : shadeHex(c, .8));
+    }
+  });
+}
+// the rune ring (Roy 17.11, v4look A4: the ground ring the skills before v4 opened with, fx2d.js ringFn, here as one kit texture
+// in a colour): an outer rim, a Greek-key meander band, a thin inner ring, a laurel wreath; white-gold light, its colour, its deep
+function runeRingTex(c) {
+  return pixTex('rune' + c, 64, 64, (x) => {
+    const hot = '#fff6d0', lt = shadeHex(c, 1.3), mid = c, dk = shadeHex(c, .62);
+    for (let y = 0; y < 64; y++) for (let X = 0; X < 64; X++) {
+      const dx = X - 31.5, dy = y - 31.5, r = Math.hypot(dx, dy), u = (((Math.atan2(dy, dx) / (Math.PI * 2)) % 1) + 1) % 1, sec = u * 24, su = sec - Math.floor(sec);
+      if (r > 29.6 && r < 31.6) { P(x, X, y, r > 30.8 ? dk : hot); continue; }
+      if (r > 19.2 && r < 20.6) { P(x, X, y, lt); continue; }
+      if (r > 22.2 && r < 28) { if (su < .2 || (r > 25.6 && su < .68) || (su > .5 && su < .68 && r > 23.6)) P(x, X, y, r > 26.6 ? lt : mid); continue; }
+      if (r > 9.5 && r < 17) { const lu = u * 16, lf = lu - Math.floor(lu), side = Math.floor(lu) % 2 ? 1 : -1;
+        if (lf > .1 && lf < .82 && Math.abs(r - (13.2 + side * 1.4)) < 1.9 * Math.sin(Math.PI * (lf - .1) / .72)) P(x, X, y, side > 0 ? lt : mid); }
     }
   });
 }
@@ -258,6 +274,7 @@ export class Kit {
     return this.add(m, o.life ?? 2.5, (e, k) => { const g0 = Math.min(1, k / grow); m.scale.set(r * 2 * (.6 + .4 * g0), r * 2 * (.6 + .4 * g0), 1); m.material.opacity = op * (k > 1 - fade ? (1 - k) / fade : 1); o.upd?.(e, k); });
   }
   telegraph(pos, o = {}) {
+    if (o.rune) return this.runeRing(pos, o);
     const c = o.color || '#ff6a3a', grp = new THREE.Group(), r = o.r ?? 3;
     const ring = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: ringTex(c), transparent: true, depthWrite: false, fog: false }));
     const fill = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: fillTex(c), transparent: true, depthWrite: false, fog: false, opacity: .6 }));
@@ -265,6 +282,16 @@ export class Kit {
     ring.scale.set(r * 2, r * 2, 1); ring.renderOrder = 5; fill.renderOrder = 4; fill.position.y = -.005;
     grp.position.set(pos.x, (o.y ?? this.ground(pos.x, pos.z, pos.y)) + .06, pos.z);
     return this.add(grp, o.life ?? 1, (e, k) => { const q = Math.max(.02, k); fill.scale.set(r * 2 * q, r * 2 * q, 1); ring.material.opacity = .75 + .25 * Math.sin(e.t * 18); fill.material.opacity = .55 + .35 * k; });
+  }
+  // her own area marked as the skills before v4 marked it (v4look A4, o.rune on telegraph): one rune ring (one draw, was ring +
+  // fill), closing in from .6 of the radius to the radius by the moment of impact and turning slowly, a soft pulse
+  runeRing(pos, o = {}) {
+    const c = o.color || '#f2a83a', r = o.r ?? 3, m = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: runeRingTex(c), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true }));
+    m.material.userData.own = true; m.rotation.order = 'YXZ'; m.rotation.x = -Math.PI / 2; m.renderOrder = 5;
+    m.position.set(pos.x, (o.y ?? this.ground(pos.x, pos.z, pos.y)) + .06, pos.z);
+    const spin = o.spin ?? .5;
+    return this.add(m, o.life ?? 1, (e, k) => { const q = .6 + .4 * (1 - (1 - Math.min(1, k * 1.15)) ** 2); m.scale.set(r * 2 * q, r * 2 * q, 1); m.rotation.y = e.t * spin;
+      m.material.opacity = Math.min(1, e.t * 8) * (.8 + .2 * Math.sin(e.t * 14)) * (k > .9 ? (1 - k) / .1 : 1); });
   }
   debris(pos, o = {}) {
     const n = fxCount(Math.max(1, Math.round((o.n ?? 6) * .6))), out = [], colors = o.colors || ['#8a7058', '#c8a878', '#5a4a3a'];
@@ -337,4 +364,4 @@ export class Kit {
     return this.add(m, dur, () => { if (e.dead) return false; m.position.set(e.pos.x, e.pos.y + h / 2, e.pos.z); });
   }
 }
-const KIT_API = ['add', 'voxelAt', 'core', 'flash', 'shock', 'wall', 'groundMark', 'telegraph', 'debris', 'runes', 'trail', 'impact', 'afterimage', 'follow', 'dotPuff', 'frost'];
+const KIT_API = ['add', 'voxelAt', 'core', 'flash', 'shock', 'wall', 'groundMark', 'telegraph', 'runeRing', 'debris', 'runes', 'trail', 'impact', 'afterimage', 'follow', 'dotPuff', 'frost'];

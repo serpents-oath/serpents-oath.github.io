@@ -2,8 +2,8 @@
 // re-exports them, so a file importing them from b05.js keeps working). ONLINE ONLY, like the packs that call them.
 //   pooled(key, make) / vox(key, rows, pal, o)   pooled voxel models: no material or geometry made per cast after the first casts
 //   bill(obj, cam)                               keep an object facing the camera (no allocation)
-//   slash(c, P, yaw, o)                          a slash crescent that swells and fades (o.pal, o.pk: its pool key, roll, tilt...)
-//   thrust(c, P, yaw, o)                         a needle thrust streak shooting forward along yaw
+//   slash(c, P, yaw, o)                          a slash crescent in fx2d.js's 2D layer (o.pal, roll, life, px x s1: its size)
+//   thrust(c, P, yaw, o)                         a thrust streak shooting forward along yaw (the 2D layer's streak)
 //   evadeOn(g, p, time) / EVADE                  an evasion chance p for time s (g.jobs.evade asked first)
 //   weakenOn(g)                                  her side of core.cc 'weaken': a blow from a weakened foe is softened
 //   CRESCENT, NEEDLE, P_SHADOW, N_STEEL          the masks and default palettes slash / thrust use
@@ -13,10 +13,14 @@
 // From batch 3 (b03.js re-exports them): pv (a pooled voxel model, o.z / o.flat / o.ink), fade, fl (a flash under the HP
 // plates), tr (a trail with its own order), fly (a look-only arc flight that sticks), overFoe (a status look over a foe),
 // foeAhead, B03_STATE + installB03State (Hawk Focus's bow reach and Eagle Oath's marked bonus; b03 calls it install).
+// The old skills' line (Roy 17.11, v4look): litPal / glowVox (every pooled model lit like the old pxGlow effects, A3),
+// dress(c) (her area as a rune ring, flashes x FLASH_K: A4 / A5, applied to every v4 cast by registry.js and net.js);
+// slash / thrust draw in fx2d.js's 2D layer (A2).
 // Performance (Roy 14.11): every piece is owned by the cast (c.kit), nothing allocates in the per-frame updates. No ink outlines
 // on pooled voxels (each mask carries its own dark rim).
 import * as THREE from '../three.module.min.js';
 import { voxel, setOpacity } from '../skillkit.js';
+import { pxify, PX } from '../pxfx.js';
 import { audio } from '../audio.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
@@ -43,33 +47,73 @@ export const NEEDLE = ['..HHHHSSSSSSWWW', 'HHHHSSSSSSSWWWW'];
 export const P_SHADOW = { W: '#f4f0ff', H: '#9a8ad0', E: '#2a1a44' };
 export const N_STEEL = { H: '#6a6a8a', S: '#d8e0ec', W: '#ffffff' };
 
+// the look of every pooled voxel model (Roy 17.11, v4look A3: "keep the line of the previous skills", whose effects were
+// luminous pxGlow bands, never matte blocks with dark rims): (1) its palette's dark colours (the masks' own dark rims) lifted
+// toward its brightest, so a rim reads as deep colour, not ink; (2) its material in pxfx.js's stepped light (pxify, the old
+// effects' shader: tones lifted toward the warm light, and a fade that dissolves in ordered-dither steps on the pixel grid
+// instead of a smooth wash). Same meshes, same draws; one program for all of them (pxify's), so fxrun.js still batches them.
+const LIT = new WeakMap(), _lc = new THREE.Color(), _lb = new THREE.Color();
+const lum = (c) => .2126 * c.r + .7152 * c.g + .0722 * c.b;
+export function litPal(pal) {
+  let o = LIT.get(pal); if (o) return o;
+  let best = null, bl = -1; for (const k in pal) { _lc.set(pal[k]); const l = lum(_lc); if (l > bl) { bl = l; best = pal[k]; } }
+  o = {}; for (const k in pal) { _lc.set(pal[k]); if (lum(_lc) < .12 && best) { _lb.set(best); _lc.lerp(_lb, .4); o[k] = '#' + _lc.getHexString(); } else o[k] = pal[k]; }
+  LIT.set(pal, o); return o;
+}
+export const VOX_LIFT = .24;
+export function glowVox(o) { for (const m of o.userData.mats || []) if (m.side !== THREE.BackSide) pxify(m, PX.flat, 0, VOX_LIFT); return o; } // (the ink hull, BackSide, stays ink)
 // pooled voxel models: a model whose last use has left the scene (the kit dropped it) is taken again, so after the first few
 // casts no material or geometry is made. The pool's own materials are never disposed by the kit (userData.own = false).
 const POOL = new Map(), POOL_MAX = 14;
 export function pooled(key, make) {
   let a = POOL.get(key); if (!a) POOL.set(key, (a = []));
   for (const o of a) if (!o.parent) { o.position.set(0, 0, 0); o.rotation.order = 'YXZ'; o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.visible = true; setOpacity(o, 1); return o; }
-  const o = make(); o.rotation.order = 'YXZ';
+  const o = glowVox(make()); o.rotation.order = 'YXZ';
   if (a.length < POOL_MAX) { a.push(o); for (const m of o.userData.mats || []) m.userData.own = false; }
   return o;
 }
-export const vox = (key, rows, pal, o = {}) => pooled(key, () => voxel(rows, pal, o));
+export const vox = (key, rows, pal, o = {}) => pooled(key, () => voxel(rows, litPal(pal), o));
 // keep an object facing the camera (a billboard), no allocation
 export const bill = (obj, cam) => { if (cam) obj.quaternion.copy(cam.quaternion); };
-// a slash crescent at P, across the facing yaw: roll turns it in its own plane (0: a level cut, +-PI/2: an upright one), tilt
-// lays it back toward the sky (the camera looks down); it swells and fades
+// a slash crescent at P, across the facing yaw (Roy 17.11, v4look A2: "keep the line of the previous skills"): drawn in fx2d.js's
+// 2D layer, the hand-drawn crescent the skills before v4 cut with (camera-facing, ink rim, stepped frames, a dithered end), in
+// the cut's own palette, about twice the old voxel crescent's width; one sprite of the layer's one draw. Only with the 2D layer
+// off (Settings, ?fx2d=0) the voxel crescent as before: roll turns it in its own plane, tilt lays it back, it swells and fades
 export function slash(c, P, yaw, o = {}) {
-  const px = o.px ?? .07, g = vox('cr' + (o.pk || 'sh') + px, CRESCENT, o.pal || P_SHADOW, { px, depth: 1, outline: false });
+  const X = c.g?.fx2d, px = o.px ?? .07, s1 = o.s1 ?? 1.1;
+  if (X?.on) return X.arc(P, yaw, o.pal || P_SHADOW, { size: Math.min(6.5, Math.max(2.4, 17 * px * s1 * 1.9)), roll: o.roll || 0, life: o.life ?? .2 });
+  const g = vox('cr' + (o.pk || 'sh') + px, CRESCENT, o.pal || P_SHADOW, { px, depth: 1, outline: false });
   g.position.set(P.x, P.y, P.z); g.rotation.set(o.tilt ?? -.7, yaw, o.roll || 0);
-  const life = o.life ?? .2, s0 = o.s0 ?? .55, s1 = o.s1 ?? 1.1, roll = o.roll || 0, spin = o.spin || 0;
+  const life = o.life ?? .2, s0 = o.s0 ?? .55, roll = o.roll || 0, spin = o.spin || 0;
   return c.kit.add(g, life, (e, k) => { const s = s0 + (s1 - s0) * ease(k); g.scale.set(s, s, s); if (spin) g.rotation.z = roll + spin * k; setOpacity(g, k < .45 ? 1 : (1 - k) / .55); });
 }
-// a thrust streak from P along yaw (Twin Prick, Razor Waltz, Silent Edge's shine): it shoots `len` m forward and fades
+// a thrust streak from P along yaw (Twin Prick, Razor Waltz, Silent Edge's shine): it shoots `len` m forward and fades (A2: the
+// 2D layer's streak, as the old skills' lines; the voxel needle only with the layer off)
 export function thrust(c, P, yaw, o = {}) {
+  const X = c.g?.fx2d;
+  if (X?.on) return X.thrust(P, yaw, o.pal || N_STEEL, { len: (o.len ?? .7) * 1.3, life: o.life ?? .14 });
   const px = o.px ?? .045, g = vox('nd' + (o.pk || 'st') + px, NEEDLE, o.pal || N_STEEL, { px, depth: 1, outline: false });
   g.rotation.set(o.tilt ?? -1.2, yaw - PI / 2, 0);
   const sx = Math.sin(yaw), sz = Math.cos(yaw), len = o.len ?? .7, life = o.life ?? .14;
   return c.kit.add(g, life, (e, k) => { const d = len * ease(k); g.position.set(P.x + sx * d, P.y, P.z + sz * d); g.scale.set(1 + k * .4, 1, 1); setOpacity(g, k < .6 ? 1 : (1 - k) / .4); });
+}
+
+// ================================================================================================ the cast's dress (v4look A4 / A5)
+// dress(c): a v4 cast's kit view (its own: Kit.bind makes one a cast) told to speak the old skills' language before run(c) runs
+// (registry.js PACKS, net.js's replay). A4: her own area is marked by a rune ring in the skill's colour leaning gold (kit
+// telegraph o.rune: one draw, was two), not the warning ring the monsters' telegraphs share. A5: the flashes and impact bursts
+// FLASH_K larger, so they read from the default far camera as the old ones did (look only: no reach or radius is touched).
+// Cast-time only: three small closures a cast, nothing a frame.
+export const FLASH_K = 1.35;
+const WARM = new Map(), _wg = new THREE.Color('#f2a83a');
+export const warmOf = (hex = '#ff6a3a') => { let w = WARM.get(hex); if (!w) { _lc.set(hex).lerp(_wg, .35); WARM.set(hex, (w = '#' + _lc.getHexString())); } return w; };
+export function dress(c) {
+  const k = c?.kit; if (!k || k.v4dress) return c;
+  const tg = k.telegraph, fl = k.flash, im = k.impact;
+  k.telegraph = (pos, o = {}) => tg(pos, { ...o, rune: true, color: warmOf(o.color) });
+  k.flash = (pos, o = {}) => fl(pos, { ...o, r: (o.r ?? 1.2) * FLASH_K });
+  k.impact = (pos, o = {}) => im(pos, { ...o, r: (o.r ?? 1.4) * FLASH_K });
+  k.v4dress = true; return c;
 }
 
 // Nightglass's evasion (her side of a blessing the core does not carry): g.jobs.evade (entities.js Player.damage asks it before
@@ -168,7 +212,7 @@ export function pv(key, rows, pal, o = {}) {
   let grp = null;
   for (let i = 0; i < list.length; i++) if (!list[i].parent) { grp = list[i]; break; }
   if (!grp) {
-    const m = voxel(rows, pal, { px: o.px ?? .06, depth: o.depth ?? 1, outline: o.ink ? o.ink : false, opacity: o.opacity ?? 1, order: o.order ?? 8 });
+    const m = glowVox(voxel(rows, litPal(pal), { px: o.px ?? .06, depth: o.depth ?? 1, outline: o.ink ? o.ink : false, opacity: o.opacity ?? 1, order: o.order ?? 8 })); // (A3: the lit look)
     for (const mt of m.userData.mats) { mt.userData.own = false; mt.depthWrite = false; }
     grp = new THREE.Group(); grp.add(m); grp.userData.mats = m.userData.mats; grp.userData.inner = m; grp.userData.op = o.opacity ?? 1;
     if (o.z) m.rotation.y = -PI / 2;

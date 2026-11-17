@@ -23,6 +23,7 @@ import { audio } from '../audio.js';
 import { RFX } from '../online/remotefx.js';
 import { BY_ID } from './index.js';
 import { AUTHORED } from './skills/index.js';
+import { dress } from './vfx.js';
 
 export const RV4 = { full: 30, weight: 12, max: 4, normal: 3, ult: 6, maxS: 6 };
 // the wire: an SKL id <-> its cell number
@@ -88,7 +89,7 @@ export function installNetV4(g) {
     try {
       c = new Cast(stub, id, { tgt: T, s: SKILLS[id] });
       c.remote = cid; c.k = SKILLS[id].cat?.k ?? c.k; R.c = c;
-      mute(R); try { A.run(c); } finally { unmute(R); }
+      mute(R); try { A.run(dress(c)); } finally { unmute(R); } // (vfx.js dress: as her own cast looks, v4look)
       replays.push(R); stats.replays++;
       return true;
     } catch (err) {

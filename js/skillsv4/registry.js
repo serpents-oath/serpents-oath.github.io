@@ -26,6 +26,7 @@ import { FIXED_CD, PURE_MOBILITY, MOBILITY_CD } from './decisions.js';
 import { AUTHORED } from './skills/index.js';
 import { loadSheet, drawIcon } from './icons.js';
 import { SHEET } from './atlasmeta.js';
+import { dress } from './vfx.js';
 
 const SRC = { he: 'נלמד אצל מאמן המקצוע', en: "Taught by the job's trainer", es: 'Lo enseña el instructor de la clase' };
 export const fixedCd = (id) => FIXED_CD[id] ?? (PURE_MOBILITY.includes(id) ? MOBILITY_CD : null);
@@ -54,13 +55,14 @@ export function installRegistry(g) {
     const e = entryOf(id, g.hero?.level || 1, g.jobs?.active || null, g.jobs?.path || null), s = toSkill(e);
     Object.assign(s, { anim: a.e.anim || s.anim, source: SRC, unlock: r.lvl, tags: a.e.tags || [], v4: r });
     if (r.cat === 'ULTIMATE') { s.ult = true; s.ultTier = r.tier; }
+    if (a.e.fx2d !== undefined) s.fx2d = a.e.fx2d; // (fx2d.js's 2D layer on her cast: 'full' by default, 'flare', false)
     if (a.e.heal) s.heal = true; // (skillrules.js: a heal with no damage keeps its cooldown, a blessing's rule)
     if (r.cat === 'MOBILITY') s.mobility = true;
     const cd = fixedCd(id);
     if (cd != null) Object.defineProperty(s, 'cd', { get: () => cd, set() { /* fixed by decisions.js */ }, enumerable: true, configurable: true });
     else s.cd = a.e.cd || 0;
     SKILLS[id] = s; // (weapons.js's table applies skillrules.js: mana x.5, an attack's cooldown 0 and damage x.8, a blessing's cd x.8)
-    PACKS[id] = { run: a.run };
+    PACKS[id] = { run: (c) => a.run(dress(c)) }; // (dress: the old skills' language on its kit view, vfx.js, v4look A4 / A5)
     if (a.e.pv) POSE_VAR[id] = a.e.pv; // (e.pv: its own way of playing a shared pose, posevar.js / models.js poseVar; sent to the others as 'pose~pv')
     addCast(id, (gg, p, sk, tgt) => { const c = castCatalog(gg, sk.id, tgt, !sk.onMove); if (!sk.onMove) p.castSerial = c.serial; return null; });
     for (const [n, def] of Object.entries(a.sfx || {})) { addSfx(n, def); if (!SFX_NAMES.includes(n)) SFX_NAMES.push(n); }
