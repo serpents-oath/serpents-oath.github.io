@@ -29,7 +29,7 @@ import { voxel, setOpacity } from '../../skillkit.js';
 import { pxify, PX } from '../../pxfx.js';
 import { audio } from '../../audio.js';
 import { trap } from '../prims.js';
-import { pv, fade, fl, tr, fly, overFoe, foeAhead, B03_STATE, installB03State as install } from '../vfx.js';
+import { pv, fade, fl, tr, fly, overFoe, foeAhead, B03_STATE, installB03State as install, lightProp } from '../vfx.js';
 export { pv, fade, fl, tr, fly, overFoe, foeAhead, B03_STATE, install }; // (moved to ../vfx.js, the shared kit; b04 imports them from here)
 
 const PI = Math.PI, TAU = PI * 2;
@@ -259,8 +259,18 @@ export const TWIN = new Map([[ARROW, [ARROW_V, 1.3]], [NEEDLE, [NEEDLE_V, 1.2]],
   [FOX, [FOX_V, 1]], [EYE, [EYE_V, 1]], [WINGS, [WINGS_V, 1]], [CRESCENT, [CRESC_V, 1]], [MOON, [MOON_V, 1]], [SPIRIT, [SPIRIT_V, .9]], [ACORN, [ACORN_V, 1]],
   [ROOT, [ROOT_V, .8]], [BUD, [BUD_V, .85]], [THORN, [THORN_V, 1]], [BEAM, [BEAM_V, 1]]]);
 const _pk = new WeakMap();
+// a mask's main colour (its most used cell's palette colour), for vfx.js lightProp: a mask with no smooth twin of its own is
+// drawn as one smooth lit shape of its outline (v4look B, coordinator's shared helper), never as voxels; cast time, cached
+const _mainCol = new Map();
+export function mainCol(rows, pal) {
+  let m = _mainCol.get(rows); if (!m) _mainCol.set(rows, (m = new Map()));
+  let c = m.get(pal); if (c) return c;
+  const n = {}; for (const r of rows) for (const ch of r) if (pal[ch]) n[ch] = (n[ch] || 0) + 1;
+  let best = null; for (const k in n) if (!best || n[k] > n[best]) best = k;
+  m.set(pal, (c = best ? pal[best] : '#ffd890')); return c;
+}
 export function voxelTwin(key, rows, pal, o = {}) {
-  const T = TWIN.get(rows); if (!T) return pv(key, rows, pal, o);
+  const T = TWIN.get(rows); if (!T) return lightProp(key, rows, mainCol(rows, pal), o);
   let pk = _pk.get(pal); if (!pk) _pk.set(pal, (pk = Object.values(pal).join('')));
   const r = Math.max(rows[0].length, rows.length) * (o.px ?? .06) / 2 * T[1];
   return vs('v' + key + pk, T[0](pal), { z: o.z, flat: o.flat, opacity: o.opacity ?? 1, r, order: o.order, lift: o.lift });
@@ -346,7 +356,7 @@ export default {
       play('sv4_042_breath', .8);
       const rt = vs('ret042', RETICLE_V('#e8b048'), { lift: .1 }), ri = rt.userData.inner; // (the reticle closing, at her hands: v4look B, smooth, was a ring decal)
       c.kit.add(rt, .5, (e, k, dt, cam) => { rt.position.set(p.pos.x, p.pos.y + 1.2, p.pos.z); if (cam) rt.quaternion.copy(cam.quaternion); ri.scale.setScalar(2.4 - 1.95 * (1 - (1 - k) ** 2)); ri.rotation.z = k * 1.4; fade(rt, k > .8 ? (1 - k) / .2 : 1); });
-      c.at(.12, null, () => c.kit.shock(p.pos, { color: '#c8a050', r0: 1.9, r1: .35, life: .38 }));
+      // (v4look B: the closing shock ring went: the reticle above closes the same way, in budget in a crowd)
       runStd(c, { buffAt: .4, buff(c) {
         const h = at(p, p.facing, .45, 1.2);
         fl(c, h, { color: '#fff0c0', r: .9, life: .22 });

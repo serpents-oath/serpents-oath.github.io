@@ -352,6 +352,7 @@ export default {
         trap(c, pt, { life: 12, r: 2, arm: .4, look(q, life) { const m = c.kit.groundMark(q, { kind: 'sigil', r: 2, color: '#7a5ad8', life, grow: .05, fade: .05, opacity: .45 }); m.launched = true; }, fire() {
           const fs = c.core.targets({ kind: 'circle', x: pt.x, z: pt.z, r: R, cap: c.e.cap });
           pull(c, fs, pt, { amt: 2 }); for (const f of fs) c.core.cc(c, f, c.e.cc[0], pt);
+          seed.visible = false; // (v4look B: the seed opens into the nebula below: one piece less, in budget in a crowd)
           const neb = voxelTwin('neb', NEBULA, NEBULA_PAL, { flat: true, px: .22, opacity: .85 });
           c.kit.raw.add(neb, 4, (e, k) => { const q = Math.min(1, e.t / .3); neb.position.set(pt.x, pt.y + .25, pt.z); neb.rotation.y -= .04; neb.scale.setScalar(.3 + .7 * q); fade(neb, .85 * (k > .8 ? (1 - k) / .2 : 1)); });
           c.kit.raw.shock(pt, { color: '#b08aff', r0: R + 1, r1: .5, life: .45 });
@@ -605,6 +606,7 @@ export default {
         trap(c, pt, { life: 12, r: 1.9, arm: .4, look(q, life) { const m = c.kit.groundMark(q, { kind: 'sigil', r: 1.9, color: '#ffb040', life, grow: .05, fade: .05, opacity: .45 }); m.launched = true; }, fire() {
           const fs = c.core.targets({ kind: 'circle', x: pt.x, z: pt.z, r: R, cap: c.e.cap }), set = c.set('dawn');
           for (const f of fs) { if (c.core.strike(c, f, h.beu, { set, from: pt })) c.core.cc(c, f, c.e.cc[0], pt); }
+          disc.visible = false; // (v4look B: the little sun rises out of the ground below: one piece less, in budget in a crowd)
           const sun = voxelTwin('dsun', SUN, SUN_PAL, { px: .2 });
           c.kit.raw.add(sun, .8, (e, k, dt, cam) => { const q = Math.min(1, e.t / .25); sun.position.set(pt.x, pt.y - 1.2 + q * 2.4, pt.z); face(sun, cam); sun.scale.setScalar(.5 + .5 * q + k * .3); fade(sun, k > .5 ? (1 - k) / .5 : 1); });
           c.kit.raw.shock(pt, { color: '#ffcf4a', r0: .5, r1: R + .5, life: .45 }); burst({ g, kit: c.kit.raw }, { x: pt.x, y: pt.y + .12, z: pt.z }, { col: '#ffcf4a', r: R, life: .4, flat: true }); // (v4look B)

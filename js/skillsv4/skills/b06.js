@@ -39,7 +39,8 @@ import { runStd, resolveHit } from '../../skillstd.js';
 import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { t } from '../../i18n.js';
-import { vox, slash, bill } from './b05.js';
+import { vox, voxv, slash, bill } from './b05.js';
+import { TWIN, swing, burst, fx2dMotif } from './b03.js';
 import { fl } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -127,6 +128,34 @@ const ECLIPSE_PAL = { K: '#05030c', W: '#fff6d8', S: '#b08aff', V: '#6a2aff' };
 const STAR_PAL = { W: '#ffffff', V: '#b08aff', S: '#fff6d8' };
 const CLINE_PAL = { W: '#fff6d8', V: '#8a5aff' };
 
+// ------------------------------------------------------------------------------------------------ the props, smooth (v4look B)
+// Roy 17.11 ("keep the line of the skills from before v4"): every mask above has a smooth twin (b03.js vgeo builders, unit size:
+// -1..1 over the mask's longer side, in the mask's own plane and colours), drawn by b05.js voxv (vox's drop-in: the same size at
+// o.px), so each piece keeps its path and timing; the spear, the spiral, the suns, the ferry and the void are smooth shapes now.
+const SPEAR_V = (P) => (B) => { B.seg(-1, 0, .7, 0, .16, .14, P.E, P.E); B.seg(-1, 0, .7, 0, .08, .08, P.S, P.G); B.seg(-1, 0, -.78, 0, .2, .2, P.H, P.H); B.tri(.66, .12, P.G, 1.02, 0, P.W, .66, -.12, P.G); B.seg(.3, .02, .9, .01, .03, .02, P.W, P.W); };
+const WAKE_V = (P) => (B) => { B.seg(-1, 0, 1, 0, .04, .3, P.F, P.G); B.seg(-1, 0, 1, 0, .02, .24, P.G, P.R); B.seg(-.9, 0, .95, 0, .01, .13, P.R, P.D); B.seg(.75, 0, 1, 0, .12, .14, P.W, P.W); };
+// Grave Spiral: two arms of black knives with green edges unwinding (seen from above)
+const SPIRAL_V = (P) => (B) => { for (const k of [0, PI]) for (let i = 0; i < 11; i++) { const a = .3 + i * .78, r = .2 + .76 * (a / (3 * PI)), x = Math.cos(a + k) * r, y = Math.sin(a + k) * r, t = a + k + PI / 2, L = .09 + r * .1;
+  B.poly([[x + Math.cos(t) * L * 1.6, y + Math.sin(t) * L * 1.6], [x - Math.sin(t) * L * .45, y + Math.cos(t) * L * .45], [x - Math.cos(t) * L, y - Math.sin(t) * L], [x + Math.sin(t) * L * .45, y - Math.cos(t) * L * .45]], P.K);
+  B.seg(x - Math.cos(t) * L * .6, y - Math.sin(t) * L * .6, x + Math.cos(t) * L * 1.5, y + Math.sin(t) * L * 1.5, .035, .01, P.G, P.W); } };
+const WRAITH_V = (P) => (B) => { B.seg(0, -.2, -.25, -1, .5, .06, P.G, P.G); B.disc(0, .42, .5, [P.G, P.W, P.W], 20, 1.05); B.disc(0, .02, .26, [P.W], 12, .8); B.disc(-.2, .42, .13, [P.K], 10, 1.2); B.disc(.2, .42, .13, [P.K], 10, 1.2); B.tri(-.04, .2, P.K, .04, .2, P.K, 0, .3, P.K); };
+// Nightfall Oath's black sun: a black disc, a green rim, eight rays
+const BSUN_V = (P) => (B) => { for (let i = 0; i < 8; i++) B.ray(0, 0, i / 8 * TAU, .55, 1.02, .3, P.D, P.G); B.ring(0, 0, .5, .64, P.R, '#c8ffe0', 0, TAU, 36); B.disc(0, 0, .52, [P.K], 28); };
+const SHARD_V = (P) => (B) => { B.poly([[0, -1], [.4, .85], [.2, 1], [-.2, 1], [-.4, .85]], P.E); B.poly([[0, -.88], [.3, .8], [-.3, .8]], P.K); B.poly([[-.06, -.5], [-.12, .7], [-.22, .72]], P.H); };
+// a lane on the ground: dashed edges and chevrons toward +x
+const LANE_V = (P) => (B) => { for (let i = 0; i < 12; i++) { const x0 = -1 + i / 12 * 2, x1 = x0 + 2 / 12 * .7; for (const y of [-.2, .2]) B.seg(x0, y, x1, y, .03, .03, P.E, P.E); } for (let i = 0; i < 5; i++) { const x = -.85 + i * .4; B.seg(x, .14, x + .12, 0, .04, .04, P.C, P.C); B.seg(x + .12, 0, x, -.14, .04, .04, P.C, P.C); } };
+// Charon's ferry from above, bow to +x: a dark hull, a glowing green rim, planks, the amber lantern
+const BOAT_V = (P) => (B) => { const hull = (k) => { const pts = [[1 * k, 0]]; for (let i = 1; i < 16; i++) { const t = i / 16, x = (1 - 2 * t) * k, y = .38 * Math.pow(Math.sin(PI * t), .7) * k; pts.push([x, y]); } pts.push([-1 * k, 0]); for (let i = 15; i > 0; i--) { const t = i / 16; pts.push([(1 - 2 * t) * k, -.38 * Math.pow(Math.sin(PI * t), .7) * k]); } return pts; };
+  B.poly([[0, 0], ...hull(1), [1, 0]], P.R); B.poly([[0, 0], ...hull(.9), [.9, 0]], P.H); for (let i = 0; i < 5; i++) { const x = -.6 + i * .3; B.seg(x, .26, x, -.26, .05, .05, P.P, P.P); } B.disc(.72, 0, .09, [P.L, '#fff2c8'], 10); };
+const GHOST_V = (P) => (B) => { B.seg(-1, .3, -1, -.3, .14, .14, P.G, P.G); B.seg(-1, 0, -.8, 0, .24, .24, P.H, P.H); B.poly([[1.02, 0], [.66, .22], [-.8, .22], [-.8, -.22], [.66, -.22]], P.P); B.poly([[1.02, 0], [.6, .07], [-.75, .07], [-.75, -.05], [.6, -.05]], P.W); };
+// Void Thousand Cuts' disc of void, star-strewn, a violet rim (seen from above)
+const VOID_V = (P) => (B) => { B.ring(0, 0, .9, 1, P.V, P.W, 0, TAU, 48); B.ring(0, 0, .8, .9, P.K, P.V, 0, TAU, 48); B.disc(0, 0, .8, [P.K], 40); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .2 + (i % 4) * .17; B.star(Math.cos(a) * r, Math.sin(a) * r, 4, .08, .025, P.S, P.S); } };
+// Dagger Eclipse: a black disc, a bright rim, and a corona of twelve daggers pointing in
+const DECL_V = (P) => (B) => { for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; B.ray(0, 0, a + PI, -1, -.6, .17, P.S, P.W); } B.ring(0, 0, .44, .52, P.W, '#ffffff', 0, TAU, 36); B.ring(0, 0, .52, .58, P.V, P.V, 0, TAU, 36); B.disc(0, 0, .45, [P.K], 28); };
+const NSTAR_V = (P) => (B) => { B.star(0, 0, 4, 1, .24, P.S, P.W); B.star(0, 0, 4, .5, .14, P.V, P.S, PI / 4); B.disc(0, 0, .18, ['#ffffff'], 8); };
+const CLINE_V = (P) => (B) => { for (const pl of ['xy', 'xz']) { B.plane(pl); B.seg(-1, 0, 1, 0, .05, .05, P.V, P.V); B.seg(-1, 0, 1, 0, .022, .022, P.W, P.W); } B.plane('xy'); };
+for (const [m, v] of [[SPEAR, SPEAR_V], [WAKE, WAKE_V], [SPIRAL, SPIRAL_V], [WRAITH, WRAITH_V], [SUN, BSUN_V], [SHARD, SHARD_V], [LANE, LANE_V], [BOAT, BOAT_V], [GHOST, GHOST_V], [VOID, VOID_V], [ECLIPSE, DECL_V], [STAR, NSTAR_V], [CLINE, CLINE_V]]) TWIN.set(m, [v, 1]);
+
 // ------------------------------------------------------------------------------------------------ local helpers (kit candidates)
 // a flat strip (a lane, a wake, a line of light) laid from (x0, z0) toward yaw, `len` m long; the mask's length is `base` m
 function stretch(o, x0, y, z0, yaw, len, base, flat = true) {
@@ -195,7 +224,7 @@ export default {
   // a heavy blow (a guard does not turn it), and a shell or a shield wall it was hiding in is broken before it lands
   'SKL-106': {
     e: { tgt: 'melee', range: 3, arc: 1.0, cap: 1, los: true, anim: 'charge', dur: .5, el: 'shadow', tags: ['physical', 'single', 'pierce'],
-      hits: [{ at: .24, beu: 3.4, heavy: true }], cost: 36,
+      hits: [{ at: .24, beu: 3.4, heavy: true }], cost: 36, fx2d: 'flare',
       desc: L('חנית ממי הסטיקס ננעצת באויב אחד ויוצאת מגבו. היא חודרת כל הגנה: מגן לא עוצר אותה, ושריון או חומת מגנים נשברים לפני הפגיעה.', 'A spear of Styx water is driven through one foe and out of its back. It pierces every defence: a guard does not stop it, and a shell or a shield wall breaks before it lands.', 'Una lanza de agua del Estigia atraviesa a un enemigo y le sale por la espalda. Perfora toda defensa: una guardia no la detiene, y un caparazón o un muro de escudos se rompen antes del golpe.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
@@ -207,7 +236,7 @@ export default {
       c.at(.23, null, () => {
         const f = c.core.targets({ kind: 'cone', x: p.pos.x, z: p.pos.z, f: p.facing, r: 3, arc: 1.0, cap: 1 })[0];
         const yaw = p.facing, y = p.pos.y + 1.1;
-        const sp = vox('b6spear', SPEAR, SPEAR_PAL, { px: .15, depth: 1, outline: false }), x0 = p.pos.x + Math.sin(yaw) * .5, z0 = p.pos.z + Math.cos(yaw) * .5;
+        const sp = voxv('b6spear', SPEAR, SPEAR_PAL, { px: .15, depth: 1, outline: false }), x0 = p.pos.x + Math.sin(yaw) * .5, z0 = p.pos.z + Math.cos(yaw) * .5;
         c.kit.add(sp, .32, (e, k) => { const len = 1.2 + 3.4 * ease(Math.min(1, k * 2.4)); stretch(sp, x0, y, z0, yaw, len, 4.2, false); sp.rotation.x = -.9; setOpacity(sp, k < .65 ? 1 : (1 - k) / .35); });
         if (f) {
           const broke = f.shellUntil > g.time || f.wallUntil > g.time; f.shellUntil = 0; f.wallUntil = 0;
@@ -240,14 +269,14 @@ export default {
         dashStart(c) {
           x0 = p.pos.x; z0 = p.pos.z; yaw = p.facing;
           c.kit.afterimage(p.rig, { color: '#0e3a2a', op: .7, life: .3 });
-          const w = vox('b6wake', WAKE, WAKE_PAL, { px: .1, depth: 1, outline: false }), gy = c.kit.raw.ground(x0, z0, p.pos.y) + .06;
+          const w = voxv('b6wake', WAKE, WAKE_PAL, { px: .1, depth: 1, outline: false }), gy = c.kit.raw.ground(x0, z0, p.pos.y) + .06;
           c.kit.add(w, .75, (e, k) => {
             const len = Math.max(.3, Math.hypot(p.pos.x - x0, p.pos.z - z0)); stretch(w, x0, gy, z0, yaw, len, 4.8);
             w.scale.z = 1 + k * .6; setOpacity(w, k < .55 ? 1 : (1 - k) / .45);
           });
         },
         impact(c, h, ctr, foes) {
-          for (const f of foes) slash(c, topOf(f, .55), yaw + .6, { pal: P_STYX, pk: 'b6st', px: .09, roll: .9, tilt: -.7, s0: .6, s1: 1.2, life: .26 });
+          for (const f of foes) slash(c, topOf(f, .55), yaw + .6, { pal: P_STYX, pk: 'b6st', px: .09, roll: .9, tilt: -.7, s0: .6, s1: 1.2, life: .26, kind: 'cleave', thick: .8, span: 1.25, motif: 'drop', mn: 2 });
           if (foes.length) play('sv4_109_cut', .9);
         },
         dashEnd(c, pos) { play('sv4_109_surface', .6); void pos; },
@@ -269,7 +298,7 @@ export default {
     run(c) {
       const p = c.p, g = c.g; pose(c);
       play('sv4_105_unwind', .9);
-      const sp = vox('b6spiral', SPIRAL, SPIRAL_PAL, { px: .19, depth: 1, outline: false });
+      const sp = voxv('b6spiral', SPIRAL, SPIRAL_PAL, { px: .19, depth: 1, outline: false });
       c.kit.add(sp, 1.05, (e, k) => {
         const gy = c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .1, s = e.t < .3 ? .2 + .8 * ease(e.t / .3) : 1;
         sp.position.set(p.pos.x, gy, p.pos.z); sp.rotation.set(-PI / 2, 0, -e.t * 7); sp.scale.set(s, s, 1);
@@ -303,7 +332,7 @@ export default {
         c.kit.shock(p.pos, { color: '#2fd890', r0: 2.2, r1: .4, life: .35 });
         // the three skulls (not the cast's: they live with the blessing; each goes when its dodge is spent)
         for (let i = 0; i < 3; i++) {
-          const s = vox('b6wraith', WRAITH, WRAITH_PAL, { px: .11, depth: 1, outline: false }), a0 = i * TAU / 3;
+          const s = voxv('b6wraith', WRAITH, WRAITH_PAL, { px: .11, depth: 1, outline: false }), a0 = i * TAU / 3;
           c.kit.raw.add(s, 8, (e, k, dt, cam) => {
             if (p.dead || WS.until <= (g.time || 0) || i >= WS.n) { setOpacity(s, 0); return e.t < .15; }
             const a = a0 + e.t * 2.2, rise = Math.min(1, e.t / .35);
@@ -334,7 +363,7 @@ export default {
       runStd(c, { buffAt: .35, buff(c) {
         OS.until = (g.time || 0) + 12; OS.n = 0;
         c.kit.shock(p.pos, { color: '#5affb0', r0: .3, r1: 2.4, life: .4 });
-        const sun = vox('b6sun', SUN, SUN_PAL, { px: .1, depth: 1, outline: false });
+        const sun = voxv('b6sun', SUN, SUN_PAL, { px: .1, depth: 1, outline: false });
         c.kit.raw.add(sun, 12, (e, k, dt, cam) => {
           if (p.dead || OS.until <= (g.time || 0)) return false;
           const f = p.facing, set = e.t < .5 ? 1 - ease(e.t / .5) : 0; flare = Math.max(0, flare - dt * 3);
@@ -354,14 +383,15 @@ export default {
   // slowed 45% for 4 s, standing in a pool of the Styx
   'SKL-104': {
     e: { tgt: 'cone', range: 4, arc: 2.0, cap: 5, los: true, anim: 'sweep', dur: .55, el: 'shadow', tags: ['physical', 'cone', 'slow'],
-      hits: [{ at: .26, beu: 3.0 }], cc: [{ k: 'slow', amt: .45, dur: 4 }], cost: 46,
+      hits: [{ at: .26, beu: 3.0 }], cc: [{ k: 'slow', amt: .45, dur: 4 }], cost: 46, fx2d: 'flare',
       desc: L('חתך אופקי גדול של מים שחורים לרוחב החזית (4 מטרים, עד 5 אויבים): כל אחד מואט ב-45% למשך 4 שניות.', 'A great horizontal cut of black water across your front (4 m, up to 5 foes): each is slowed by 45% for 4 s.', 'Un gran corte horizontal de agua negra por delante (4 m, hasta 5 enemigos): cada uno queda ralentizado un 45 % durante 4 s.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
       play('sv4_104_swing', .9);
       runStd(c, {
         impact(c, h, ctr, foes) {
-          slash(c, at(p, p.facing, 1.6, 1.15), p.facing, { pal: P_STYX, pk: 'b6sv', px: .19, roll: .08, tilt: -1.15, s0: .75, s1: 1.3, life: .45 });
+          swing(c, { x: p.pos.x, y: p.pos.y + 1.05, z: p.pos.z }, p.facing, { col: '#1e8a5a', hot: '#e8fff0', r: 3.7, arc: 2.15, th: .42, tilt: -.1, dir: 1, life: .45 }); // (v4look B: a smooth level sweep, the river's width)
+          for (let j = 0; j < 5; j++) { const a = p.facing + (j - 2) * .45; fx2dMotif(c, 'drop', at(p, a, 3.3, 1.1), { x: Math.sin(a), z: Math.cos(a) }, 1.1, j % 2, P_STYX); }
           for (const f of foes) c.kit.groundMark(f.pos, { kind: 'venom', r: 1.1, color: '#0e3a2a', life: 4 });
           if (foes.length) { g.hitstop?.(.04); play('sv4_104_sever', 1); }
         },
@@ -386,7 +416,7 @@ export default {
       const x0 = p.pos.x, z0 = p.pos.z, yaw = c.markTgt ? Math.atan2(c.markTgt.pos.x - x0, c.markTgt.pos.z - z0) : p.facing;
       runStd(c, {
         telegraph(c, pt, life) {
-          const ln = vox('b6lane', LANE, LANE_STYX, { px: .1, depth: 1, outline: false }), gy = c.kit.raw.ground(x0, z0, p.pos.y) + .07;
+          const ln = voxv('b6lane', LANE, LANE_STYX, { px: .1, depth: 1, outline: false }), gy = c.kit.raw.ground(x0, z0, p.pos.y) + .07;
           c.kit.add(ln, life + .45, (e, k) => { stretch(ln, x0, gy, z0, yaw, Math.min(1, e.t / .25) * 10, 5); ln.scale.z = 3 / 1.1; setOpacity(ln, (.55 + .35 * Math.sin(e.t * 16)) * (k > .8 ? (1 - k) / .2 : 1)); });
         },
         impact(c, h, ctr, foes, i) {
@@ -398,7 +428,7 @@ export default {
       // the rank: shard j falls on the lane at 1.6 j + 1 m, one every .05 s from .4, a .14 s drop; they burst at .9
       for (let j = 0; j < 6; j++) c.at(.4 + j * .05, null, () => {
         const d = 1.2 + j * 1.6, sx = x0 + Math.sin(yaw) * d + Math.cos(yaw) * (j % 2 ? .5 : -.5), sz = z0 + Math.cos(yaw) * d - Math.sin(yaw) * (j % 2 ? .5 : -.5);
-        const gy = c.kit.raw.ground(sx, sz, p.pos.y), s = vox('b6shard', SHARD, SHARD_PAL, { px: .13, depth: 2, outline: false });
+        const gy = c.kit.raw.ground(sx, sz, p.pos.y), s = voxv('b6shard', SHARD, SHARD_PAL, { px: .13, depth: 2, outline: false });
         s.rotation.set(0, yaw + (j % 2 ? .3 : -.3), (j % 2 ? .12 : -.12));
         c.kit.add(s, .9 - j * .05, (e, k) => { const q = Math.min(1, e.t / .14), y = gy + 1.0 + 5 * (1 - q * q); s.position.set(sx, y, sz); const burst = e.t > .5 - j * .05 ? Math.min(1, (e.t - (.5 - j * .05)) / .12) : 0; s.scale.set(1 + burst * .6, 1 - burst * .5, 1 + burst * .6); setOpacity(s, 1 - burst); });
       });
@@ -424,7 +454,7 @@ export default {
       c.at(.05, null, () => g.flash?.(.1, '#06120c'));
       // the ferry rides under her from the first crossing to the slam
       c.at(.85, null, () => {
-        const b = vox('b6boat', BOAT, BOAT_PAL, { px: .13, depth: 2, outline: false });
+        const b = voxv('b6boat', BOAT, BOAT_PAL, { px: .13, depth: 2, outline: false });
         c.kit.add(b, 1.75, (e, k) => {
           const gy = c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .35 + Math.sin(e.t * 6) * .05;
           b.position.set(p.pos.x, gy, p.pos.z); b.rotation.set(-PI / 2, p.facing - PI / 2, Math.sin(e.t * 4) * .05);
@@ -433,7 +463,7 @@ export default {
       });
       runStd(c, {
         telegraph(c, pt, life) {
-          const ln = vox('b6laneF', LANE, LANE_FERRY, { px: .1, depth: 1, outline: false }), gy = c.kit.raw.ground(x0, z0, p.pos.y) + .07;
+          const ln = voxv('b6laneF', LANE, LANE_FERRY, { px: .1, depth: 1, outline: false }), gy = c.kit.raw.ground(x0, z0, p.pos.y) + .07;
           c.kit.add(ln, 2.5, (e, k) => { stretch(ln, x0, gy, z0, yaw0, Math.min(1, e.t / .5) * 7, 5); ln.scale.z = 2.6 / 1.1; setOpacity(ln, (e.t < life ? .6 + .35 * Math.sin(e.t * 14) : .45) * (k > .85 ? (1 - k) / .15 : 1)); });
           c.kit.groundMark({ x: x0, y: p.pos.y, z: z0 }, { kind: 'sigil', r: 1.4, color: '#ffc860', life: life + .2, grow: .3 });
         },
@@ -441,7 +471,7 @@ export default {
         impact(c, h, ctr, foes) {
           if (!h.heavy) { for (const f of foes) fl(c, topOf(f, .6), { color: '#5affb0', r: .9, life: .14 }); return; } // (under the HP plates: one draw for all, vfx.js fl)
           c.kit.wall(p.pos, { color: '#2fd890', r0: .8, r1: 4.8, h: 1.4, layers: 2, life: .55 });
-          c.kit.groundMark(p.pos, { kind: 'crack', r: 3.2, color: '#ffc860', life: 1.8 });
+          burst(c, { x: p.pos.x, y: c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .12, z: p.pos.z }, { col: '#2fd890', r: 4.8, life: .55, flat: true }); burst(c, { x: p.pos.x, y: p.pos.y + 1.6, z: p.pos.z }, { col: '#ffc860', r: 2.8, life: .4 }); // (v4look B, was a crack decal)
           c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, { color: '#ffe0a0', r: 2.6, life: .25 });
           g.flash?.(.12, '#c8ffe0'); g.shake?.(.5); g.hitstop?.(.08); play('sv4_111_oar', 1);
         },
@@ -458,7 +488,7 @@ export default {
   // ---- Night Sovereign (STRIKE): a colossal black cut, full of stars, falls on one foe from above (a heavy blow)
   'SKL-112': {
     e: { tgt: 'melee', range: 3.4, arc: 1.2, cap: 1, los: true, anim: 'smash', dur: .6, el: 'shadow', tags: ['physical', 'single'],
-      hits: [{ at: .3, beu: 4.0, heavy: true }], cost: 36,
+      hits: [{ at: .3, beu: 4.0, heavy: true }], cost: 36, fx2d: 'flare',
       desc: L('חיתוך שחור ענק, מלא כוכבים, נופל מלמעלה על אויב אחד. מכה כבדה.', 'A colossal black cut, full of stars, falls on one foe from above. A heavy blow.', 'Un corte negro colosal, lleno de estrellas, cae desde arriba sobre un enemigo. Un golpe pesado.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
@@ -466,7 +496,9 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0], P = f ? topOf(f, .6) : at(p, p.facing, 1.8, 1.1);
-          slash(c, { x: P.x, y: P.y + .5, z: P.z }, p.facing + PI / 2, { pal: P_NYX, pk: 'b6ns', px: .24, roll: PI / 2 + .25, tilt: -.45, s0: .6, s1: 1.25, life: .38 });
+          const R0 = f ? Math.max(1.6, Math.hypot(f.pos.x - p.pos.x, f.pos.z - p.pos.z) + .4) : 2.2; // (v4look B: a colossal smooth upright cut, stars in its wake)
+          swing(c, { x: p.pos.x, y: P.y - .2, z: p.pos.z }, p.facing, { col: '#6a2aff', hot: '#fff6d8', r: R0 + .4, arc: 2.5, th: .5, roll: PI / 2, dir: 1, life: .42 });
+          for (let j = 0; j < 6; j++) fx2dMotif(c, 'twinkle', { x: P.x + (Math.random() - .5) * 1.6, y: P.y + Math.random() * 1.6, z: P.z + (Math.random() - .5) * 1.6 }, null, 1.1, j % 3, P_NYX);
           c.kit.flash(P, { color: '#b08aff', r: f ? 1.9 : 1.1, life: .22 });
           if (f) { c.kit.shock(f.pos, { color: '#6a2aff', r0: .3, r1: 2.2, life: .3 }); g.hitstop?.(.07); g.shake?.(.22); play('sv4_112_fall', 1); }
           else play('sv4_001_miss', .7);
@@ -490,7 +522,7 @@ export default {
       play('sv4_115_hum', .8);
       const T = () => (alive(c.markTgt) ? c.markTgt : null);
       for (let i = 0; i < 5; i++) {
-        const b = vox('b6ghost', GHOST, GHOST_PAL, { px: .12, depth: 1, outline: false }), side = (i - 2) * .42, launch = .4 + i * .13 - .1;
+        const b = voxv('b6ghost', GHOST, GHOST_PAL, { px: .12, depth: 1, outline: false }), side = (i - 2) * .42, launch = .4 + i * .13 - .1;
         b.visible = false;
         let lx = 0, ly = 0, lz = 0;
         c.kit.add(b, launch + .2, (e) => {
@@ -530,7 +562,7 @@ export default {
         c.kit.afterimage(p.rig, { color: '#6a2aff', op: .75, life: .3 });
         const a = Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z), d = (f.radius || .5) + .8;
         stepTo(p, f.pos.x + Math.sin(a) * d, f.pos.z + Math.cos(a) * d, f);
-        slash(c, topOf(f, .55), p.facing, { pal: P_NYX2, pk: 'b6pp', px: .13, roll: i % 2 ? .8 : -.8, tilt: -.6, s0: .6, s1: 1.2, life: .2 });
+        slash(c, topOf(f, .55), p.facing, { pal: P_NYX2, pk: 'b6pp', px: .13, roll: i % 2 ? .8 : -.8, tilt: -.6, s0: .6, s1: 1.2, life: .2, kind: 'cut', count: 2, gap: 1, step: .8, lead: .4, motif: 'twinkle', mn: 2 });
         play('sv4_116_cut', .7 + i * .08);
         if (i === 3) g.hitstop?.(.04);
       });
@@ -563,11 +595,11 @@ export default {
         impact(c, h, ctr, foes, i) {
           const f = foes[0]; if (!f) return;
           const P = topOf(f, .55);
-          if (h.phase === 'path') { slash(c, P, yaw0 + (i ? PI : 0), { pal: P_NYX, pk: 'b6ls', px: .1, roll: i ? -.7 : .7, tilt: -.55, s0: .6, s1: 1.2, life: .24 }); return; }
+          if (h.phase === 'path') { slash(c, P, yaw0 + (i ? PI : 0), { pal: P_NYX, pk: 'b6ls', px: .1, roll: i ? -.7 : .7, tilt: -.55, s0: .6, s1: 1.2, life: .24, kind: 'flick', ground: P.y - .9, span: 1.3 }); return; }
           // the shadow's X: two crossed crescents from her shadow's side
           const ya = Math.atan2(f.pos.x - sx, f.pos.z - sz);
-          slash(c, P, ya, { pal: P_NYX2, pk: 'b6lx', px: .13, roll: .8, tilt: -.5, s0: .7, s1: 1.3, life: .32 });
-          slash(c, P, ya, { pal: P_NYX2, pk: 'b6lx', px: .13, roll: -.8, tilt: -.5, s0: .7, s1: 1.3, life: .32 });
+          slash(c, P, ya, { pal: P_NYX2, pk: 'b6lx', px: .13, roll: .8, tilt: -.5, s0: .7, s1: 1.3, life: .32, kind: 'cleave', warm: true, size: 5.2, motif: 'ember', mn: 4 });
+          slash(c, P, ya, { pal: P_NYX2, pk: 'b6lx', px: .13, roll: -.8, tilt: -.5, s0: .7, s1: 1.3, life: .32, kind: 'cleave', warm: true, size: 5.2, mirror: true });
           c.kit.flash(P, { color: '#e05aff', r: 1.5, life: .2 }); g.hitstop?.(.06); play('sv4_118_x', 1);
         },
       });
@@ -589,7 +621,7 @@ export default {
       const p = c.p, g = c.g; pose(c);
       play('sv4_113_open', .9);
       // the void opens on the ground under her, as wide as the blows reach (3.4 m), slowly turning
-      const vd = vox('b6void', VOID, VOID_PAL, { px: .25, depth: 1, outline: false }), gy = c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .05;
+      const vd = voxv('b6void', VOID, VOID_PAL, { px: .25, depth: 1, outline: false }), gy = c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .05;
       c.kit.add(vd, 1.2, (e, k) => {
         const s = e.t < .2 ? .1 + .9 * ease(e.t / .2) : 1 + Math.sin(e.t * 20) * .02;
         vd.position.set(p.pos.x, gy, p.pos.z); vd.rotation.set(-PI / 2, 0, e.t * .8); vd.scale.set(s, s, s);
@@ -599,7 +631,7 @@ export default {
         impact(c, h, ctr, foes, i) {
           // a flash of the blade somewhere round her each blow (three crescents at once at most: each lives .18 s)
           const a = i * 2.4, P = { x: p.pos.x + Math.sin(a) * 1.6, y: p.pos.y + .7 + (i % 3) * .35, z: p.pos.z + Math.cos(a) * 1.6 };
-          slash(c, P, a + PI / 2, { pal: P_NYX, pk: 'b6vc', px: .1, roll: (i * 1.7) % TAU, tilt: -.6, s0: .7, s1: 1.2, life: .13 });
+          slash(c, P, a + PI / 2, { pal: P_NYX, pk: 'b6vc', px: .1, roll: (i * 1.7) % TAU, tilt: -.6, s0: .7, s1: 1.2, life: .13, kind: 'flick', thick: .7, size: 3, motif: i % 4 ? null : 'spark', mn: 1 });
           if (i === 11) { c.kit.shock(p.pos, { color: '#8a5aff', r0: 3.6, r1: .4, life: .3 }); g.shake?.(.15); }
           if (foes.length && i % 2 === 0) play('sv4_113_tick', .5 + i * .03);
         },
@@ -649,7 +681,7 @@ export default {
   // daggers turns over it and cuts three times, then the corona collapses inward (a heavy blow), up to 8 foes
   'SKL-117': {
     e: { tgt: 'point', range: 9, radius: 3.2, cap: 8, los: true, tele: true, anim: 'prophecy', dur: 1.8, el: 'shadow', tags: ['physical', 'aoe'],
-      hits: [{ at: .75, beu: .8, n: 3, every: .2 }, { at: 1.45, beu: 1.7, heavy: true }], cost: 58,
+      hits: [{ at: .75, beu: .8, n: 3, every: .2 }, { at: 1.45, beu: 1.7, heavy: true }], cost: 58, fx2d: false,
       desc: L('ליקוי מעל נקודה שנבחרה (עד 9 מטרים): דיסק שחור עם הילת פגיונות מסתובב מעליה וחותך שלוש פעמים, ואז ההילה קורסת פנימה במכה כבדה. עד 8 אויבים.', 'An eclipse over a spot you choose (up to 9 m): a black disc with a corona of daggers turns over it and cuts three times, then the corona collapses inward in a heavy blow. Up to 8 foes.', 'Un eclipse sobre el punto que eliges (hasta 9 m): un disco negro con una corona de dagas gira sobre él y corta tres veces, y luego la corona se derrumba hacia dentro en un golpe pesado. Hasta 8 enemigos.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
@@ -657,7 +689,7 @@ export default {
       runStd(c, {
         telegraph(c, pt, life) {
           c.kit.telegraph(pt, { r: 3.2, life, color: '#8a5aff' });
-          const ec = vox('b6eclipse', ECLIPSE, ECLIPSE_PAL, { px: .2, depth: 1, outline: false });
+          const ec = voxv('b6eclipse', ECLIPSE, ECLIPSE_PAL, { px: .2, depth: 1, outline: false });
           c.kit.add(ec, 1.46, (e, k) => { // (gone as the collapse lands: the flash and the ring take its place)
             const gy = c.kit.raw.ground(pt.x, pt.z, pt.y), rise = Math.min(1, e.t / .4), fall = e.t > 1.3 ? Math.min(1, (e.t - 1.3) / .15) : 0;
             ec.position.set(pt.x, gy + .5 + 1.2 * ease(rise), pt.z); ec.rotation.set(-PI / 2, 0, e.t * (1.2 + fall * 10));
@@ -667,7 +699,7 @@ export default {
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) { if (foes.length) play('sv4_117_cut', .6 + i * .15); return; }
           c.kit.flash({ x: ctr.x, y: ctr.y + 1.5, z: ctr.z }, { color: '#fff6d8', r: 3, life: .25 });
-          c.kit.shock(ctr, { color: '#b08aff', r0: .5, r1: 3.6, life: .35 });
+          c.kit.shock(ctr, { color: '#b08aff', r0: .5, r1: 3.6, life: .35 }); burst(c, { x: ctr.x, y: ctr.y + 1.4, z: ctr.z }, { col: '#b08aff', r: 3.2, life: .4 }); // (v4look B)
           g.flash?.(.08, '#e0c8ff'); g.shake?.(.3); g.hitstop?.(.06); play('sv4_117_collapse', 1);
         },
       });
@@ -684,7 +716,7 @@ export default {
   // air), then the night explodes over the whole dome (a heavy blow, 8 foes at most)
   'SKL-119': {
     e: { tgt: 'around', radius: 7, cap: 8, los: true, tele: true, anim: 'ult', dur: 3.0, el: 'shadow', tags: ['physical', 'aoe', 'ultimate', 'movement'], ult: true,
-      hits: [{ at: 1.0, beu: .4, n: 8, every: .13 }, { at: 2.35, beu: 1.6, heavy: true, r: 7 }], cost: 250, cd: 120,
+      hits: [{ at: 1.0, beu: .4, n: 8, every: .13 }, { at: 2.35, beu: 1.6, heavy: true, r: 7 }], cost: 250, cd: 120, fx2d: false,
       desc: L('הלילה יורד על כיפה של 7 מטרים סביבך וכוכב נדלק על כל אויב בתוכה. הדמות הופכת לאור כוכבים ונמשכת מכוכב לכוכב, חיתוך בכל אחד, שמונה בסך הכל, ואז הלילה מתפוצץ על כל הכיפה במכה כבדה (עד 8 אויבים).', 'Night falls over a 7 m dome round you and a star lights on every foe inside. You become starlight drawn from star to star, a cut on each, eight in all, then the night explodes over the whole dome in a heavy blow (8 foes at most).', 'La noche cae sobre una cúpula de 7 m a tu alrededor y una estrella se enciende sobre cada enemigo dentro. Te vuelves luz de estrellas que va de estrella en estrella, un corte en cada una, ocho en total, y luego la noche estalla sobre toda la cúpula en un golpe pesado (8 enemigos como máximo).') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
@@ -701,6 +733,7 @@ export default {
         impact(c, h, ctr, foes) {
           if (!h.heavy) return;
           c.kit.wall({ x: cx, y: cy, z: cz }, { color: '#8a5aff', r0: 1, r1: 7.4, h: 1.8, layers: 2, life: .6 });
+          burst(c, { x: cx, y: c.kit.raw.ground(cx, cz, cy) + .12, z: cz }, { col: '#8a5aff', r: 7.4, life: .6, flat: true }); burst(c, { x: cx, y: cy + 2.4, z: cz }, { col: '#fff6d8', r: 3.6, life: .45 }); // (v4look B)
           c.kit.flash({ x: cx, y: cy + 2, z: cz }, { color: '#fff6d8', r: 4, life: .3 });
           g.flash?.(.16, '#e0c8ff'); g.shake?.(.6); g.hitstop?.(.1); play('sv4_119_burst', 1); void foes;
         },
@@ -708,7 +741,7 @@ export default {
         // the stars: one on each foe in the dome when the chain starts, till the burst
         const fs = c.core.targets({ kind: 'circle', x: cx, z: cz, r: 7, cap: 8 });
         for (const f of fs) {
-          const s = vox('b6star', STAR, STAR_PAL, { px: .14, depth: 1, outline: false });
+          const s = voxv('b6star', STAR, STAR_PAL, { px: .14, depth: 1, outline: false });
           c.kit.add(s, 1.4, (e, k, dt, cam) => { s.position.set(f.pos.x, f.pos.y + (f.T?.height || 1.8) + .6, f.pos.z); bill(s, cam); const q = 1 + Math.sin(e.t * 12) * .15; s.scale.set(q, q, q); setOpacity(s, alive(f) ? (k > .9 ? (1 - k) / .1 : 1) : 0); });
         }
         play('sv4_119_stars', .8);
@@ -716,7 +749,7 @@ export default {
       }, (f, i) => {
         // she is drawn to this star: a line of starlight from where she was to it stays until the burst
         const tx = f.pos.x, ty = f.pos.y + 1.2, tz = f.pos.z, a = Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z), d = (f.radius || .5) + .7;
-        const ln = vox('b6cline', CLINE, CLINE_PAL, { px: .08, depth: 1, outline: false }), x0 = lx, y0 = ly, z0 = lz, len = Math.hypot(tx - x0, tz - z0), yaw = Math.atan2(tx - x0, tz - z0), pitch = Math.atan2(ty - y0, Math.max(.01, len));
+        const ln = voxv('b6cline', CLINE, CLINE_PAL, { px: .08, depth: 1, outline: false }), x0 = lx, y0 = ly, z0 = lz, len = Math.hypot(tx - x0, tz - z0), yaw = Math.atan2(tx - x0, tz - z0), pitch = Math.atan2(ty - y0, Math.max(.01, len));
         c.kit.add(ln, 2.35 - (1.0 + i * .13), (e, k) => { stretch(ln, x0, (y0 + ty) / 2, z0, yaw, Math.min(1, e.t / .06) * len, 3.2, false); ln.rotation.x = -.9; ln.rotation.z = pitch; setOpacity(ln, k > .85 ? (1 - k) / .15 : .95); });
         lx = tx; ly = ty; lz = tz;
         c.kit.afterimage(p.rig, { color: '#b08aff', op: .55, life: .2 });
