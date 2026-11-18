@@ -27,7 +27,7 @@
 import { runStd } from '../../skillstd.js';
 import { tierOf } from '../../skillcore.js';
 import { trap, pull } from '../prims.js';
-import { play, alive, at, chest, bow, gy, now, pv, fade, fl, tr, fly, overFoe, TWANG, THUD, ARROW, NEEDLE, BEAM, voxelTwin, vs, steps, burst, fx2dMotif, TWIN } from './b03.js';
+import { play, alive, at, chest, bow, gy, now, pv, fade, flG as fl, trG as tr, flyG as fly, overFoe, TWANG, THUD, ARROW, NEEDLE, BEAM, voxelTwin, vs, steps, burst, fx2dMotif, TWIN, kflashR } from './b03.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -356,7 +356,7 @@ export default {
           const neb = voxelTwin('neb', NEBULA, NEBULA_PAL, { flat: true, px: .22, opacity: .85 });
           c.kit.raw.add(neb, 4, (e, k) => { const q = Math.min(1, e.t / .3); neb.position.set(pt.x, pt.y + .25, pt.z); neb.rotation.y -= .04; neb.scale.setScalar(.3 + .7 * q); fade(neb, .85 * (k > .8 ? (1 - k) / .2 : 1)); });
           c.kit.raw.shock(pt, { color: '#b08aff', r0: R + 1, r1: .5, life: .45 });
-          for (const f of fs) { const e = c.kit.raw.flash(chest(f), { color: '#c8b0ff', r: .9, life: .16 }); if (e?.obj) e.obj.renderOrder = 19; }
+          for (const f of fs) { const e = kflashR(c, chest(f), { color: '#c8b0ff', r: .9, life: .16 }); if (e?.obj) e.obj.renderOrder = 19; }
           play('sv4_066_open'); g.shake?.(.12);
         } });
       });
@@ -610,7 +610,7 @@ export default {
           const sun = voxelTwin('dsun', SUN, SUN_PAL, { px: .2 });
           c.kit.raw.add(sun, .8, (e, k, dt, cam) => { const q = Math.min(1, e.t / .25); sun.position.set(pt.x, pt.y - 1.2 + q * 2.4, pt.z); face(sun, cam); sun.scale.setScalar(.5 + .5 * q + k * .3); fade(sun, k > .5 ? (1 - k) / .5 : 1); });
           c.kit.raw.shock(pt, { color: '#ffcf4a', r0: .5, r1: R + .5, life: .45 }); burst({ g, kit: c.kit.raw }, { x: pt.x, y: pt.y + .12, z: pt.z }, { col: '#ffcf4a', r: R, life: .4, flat: true }); // (v4look B)
-          for (const f of fs) { const e = c.kit.raw.flash(chest(f), { color: '#fff8d0', r: 1, life: .16 }); if (e?.obj) e.obj.renderOrder = 19; }
+          for (const f of fs) { const e = kflashR(c, chest(f), { color: '#fff8d0', r: 1, life: .16 }); if (e?.obj) e.obj.renderOrder = 19; }
           g.flash?.(.06, '#fff4c0'); g.shake?.(.18); play('sv4_075_burst');
         } });
       });

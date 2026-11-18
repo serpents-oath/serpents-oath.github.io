@@ -25,14 +25,56 @@
 // ink hull (one draw each) unless they are big. Per-frame updates allocate nothing (module temporaries).
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
-import { voxel, setOpacity } from '../../skillkit.js';
-import { pxify, PX } from '../../pxfx.js';
+import { voxel, setOpacity, SMOOTH } from '../../skillkit.js';
+import { pxify, pxSmooth, PX } from '../../pxfx.js';
 import { audio } from '../../audio.js';
 import { trap } from '../prims.js';
-import { pv, fade, fl, tr, fly, overFoe, foeAhead, B03_STATE, installB03State as install, lightProp } from '../vfx.js';
-export { pv, fade, fl, tr, fly, overFoe, foeAhead, B03_STATE, install }; // (moved to ../vfx.js, the shared kit; b04 imports them from here)
+import { pv, fade, fl as vfl, tr as vtr, fly as vfly, overFoe, foeAhead, B03_STATE, installB03State as install, lightProp, glowArc, glowBurst, glowSparks, glowDot, glowRing, glowSmoke, groundLight, tierOf, ramp, emit, palColor } from '../vfx.js';
+export { glowArc, glowBurst, glowSparks, glowDot, glowRing, glowSmoke, groundLight, tierOf };
+const fl = flG, fly = flyG, tr = trG; // (this batch and b04: the glowing ones; b08 imports fl / fly / tr as vfx.js's own, unchanged)
+export { vfl as fl, vfly as fly, vtr as tr, pv, fade, overFoe, foeAhead, B03_STATE, install }; // (moved to ../vfx.js, the shared kit; b04 imports them from here)
 
 const PI = Math.PI, TAU = PI * 2;
+// fl(c, pos, o): vfx.js fl (the kit's flash, over the foes), and with SMOOTH on (Phase C) a soft flare and a spray of sparks
+// with trails in its colour round it, sized by o.r and richer by tier (particles only: the one shared draw)
+export function flG(c, pos, o = {}) {
+  const e = vfl(c, pos, o);
+  if (SMOOTH.on && o.glow !== false) { const col = o.color || '#ffd890', r = o.r ?? 1.2, t = c.e ? tierOf(c) : 'mid';
+    glowDot(c, pos, { color: col, size: r * 1.3, life: Math.max(.22, (o.life ?? .2) * 1.4), flare: true, tier: t });
+    glowSparks(c, pos, { color: col, n: Math.round(4 + r * 5), speed: 2.5 + r * 2, up: 2, life: .4, tier: t }); }
+  return e;
+}
+// kflash(c, pos, o) / kflashR (the kit's raw flash, outliving the cast): the kit's flash plus flG's glow (b04-b06 call these)
+function glowFl(c, pos, o) { if (!SMOOTH.on || o?.glow === false) return; const col = o?.color || '#ffd890', r = o?.r ?? 1.2, t = c.e ? tierOf(c) : 'mid';
+  glowDot(c, pos, { color: col, size: r * 1.3, life: Math.max(.22, (o?.life ?? .2) * 1.4), flare: true, tier: t });
+  glowSparks(c, pos, { color: col, n: Math.round(4 + r * 5), speed: 2.5 + r * 2, up: 2, life: .4, tier: t }); }
+export const kflash = (c, pos, o = {}) => { const e = c.kit.flash(pos, o); glowFl(c, pos, o); return e; };
+export const kflashR = (c, pos, o = {}) => { const e = c.kit.raw.flash(pos, o); glowFl(c, pos, o); return e; };
+// trG(c, getPos, o): vfx.js tr (the kit's trail) and with SMOOTH on (Phase C) a soft glow laid where the shot is every o.gap
+// (.03 s) while it flies, fading behind it: the shot's line of light. One reused spec (no allocation a frame), the one shared draw
+const TRS = { p: [0, 0, 0], life: .22, size: .4, shape: 1, c0: null, c1: null, e: 1.15 };
+export function trG(c, getPos, o = {}) {
+  const e = vtr(c, getPos, o);
+  if (SMOOTH.on && o.glow !== false) { const g = c.g, col = o.gc || (o.color && !/^#f[0-9a-f]f[0-9a-f]f/i.test(o.color) ? o.color : '#ffd890'), R = ramp(col), t = c.e ? tierOf(c) : 'mid', k = t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1, gap = o.gap ?? .025;
+    const size = Math.max(.4, (o.size ?? .05) * 7) * k, life = .26 * k; let next = 0;
+    c.kit.add(null, (o.dur ?? .6) + .05, (en) => { if (en.t < next) return; next = en.t + gap; const P = getPos(); if (!P) return false;
+      TRS.p[0] = P.x; TRS.p[1] = P.y; TRS.p[2] = P.z; TRS.life = life; TRS.size = size; TRS.c0 = R.hot; TRS.c1 = R.mid; emit(g, TRS); }); }
+  return e;
+}
+// fly(c, obj, a, b, T, o): vfx.js fly, and with SMOOTH on (Phase C, Roy 18.11 option 2) the shot's line of light: soft glows laid
+// along its path as it passes (fading behind it like a trail) and a bright spark at its head, in the shot's colour (o.gc, else the
+// colour voxelTwin gave the model, else warm gold); higher tiers a longer, brighter trail. Particles only (the one shared draw)
+export function flyG(c, obj, a, b, T, o = {}) {
+  const ent = vfly(c, obj, a, b, T, o);
+  if (SMOOTH.on && o.glow !== false) {
+    const g = c.g, R = ramp(o.gc || obj?.userData?.gcol || '#ffd890'), t = c.e ? tierOf(c) : 'mid', k = t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1, h = o.h ?? 0;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz), n = Math.max(4, Math.min(16, Math.round(L * 1.3)));
+    for (let i = 0; i <= n; i++) { const q = i / n;
+      emit(g, { p: [a.x + dx * q, a.y + dy * q + Math.sin(q * PI) * h, a.z + dz * q], delay: T * q, life: .32 * k, size: .5 * k * (o.gs ?? 1), shape: 1, c0: R.hot, c1: R.mid, e: 1.1 }); }
+    if (h < .6 && T > .02) emit(g, { p: [a.x, a.y, a.z], v: [dx / T, dy / T, dz / T], life: T, size: .13 * k * (o.gs ?? 1), shape: 2, c0: R.hot, c1: R.mid, e: 1.5, trail: Math.min(.18, T * .8) });
+  }
+  return ent;
+}
 const L = (he, en, es) => ({ he, en, es });
 const play = (n, vol = 1) => { try { audio?.sfxPlay(n, { vol }); } catch { /* audio not ready */ } };
 const alive = (e) => !!e && !e.dead && e.state !== 'spawn' && !e.hidden;
@@ -115,7 +157,7 @@ export function vs(key, build, o = {}) {
   for (let i = 0; i < list.length; i++) if (!list[i].parent) { grp = list[i]; break; }
   if (!grp) {
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true });
-    m.userData.own = false; pxify(m, PX.flat, 0, o.lift ?? .14);
+    m.userData.own = false; pxify(m, PX.flat, 0, o.lift ?? .14); if (SMOOTH.on) pxSmooth(m); // (Phase C: smooth light, no steps, no dither)
     const mesh = new THREE.Mesh(vgeo(key, build), m); mesh.renderOrder = o.order ?? 8; mesh.frustumCulled = false;
     grp = new THREE.Group(); grp.add(mesh); grp.userData.mats = [m]; grp.userData.inner = mesh; grp.rotation.order = 'YXZ';
     if (o.z) mesh.rotation.y = -PI / 2;
@@ -130,7 +172,12 @@ export function vs(key, build, o = {}) {
 // burst(c, P, o): a ray starburst (the old ultimates' moment: twelve rays round a white-hot heart) that snaps open and fades;
 // camera-facing, or o.flat on the ground; o.col, o.r (m), o.life, o.spin
 const BURST_V = (col) => (B) => { const T = steps(col, 4); for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .1, i % 2 ? .6 : 1, i % 2 ? .13 : .22, T[i % 2 ? 1 : 2], T[3]); B.disc(0, 0, .28, [T[2], T[3], '#ffffff'], 18); };
+// Phase C (Roy 18.11, option 2: soft glow): with SMOOTH on, glow.js's glowBurst in the same colour and reach: a camera burst a flare
+// with ray sparks (more rays the bigger it is: an ultimate's gold ray burst), a flat one its ring and ground light
 export function burst(c, P, o = {}) {
+  if (SMOOTH.on) { const r = o.r ?? 3, col = o.col || '#ffd24a', tier = o.tier || (c.e ? tierOf(c) : 'mid');
+    return o.flat ? glowBurst(c, { x: P.x, y: P.y + .3, z: P.z }, { color: col, size: Math.min(2.6, .6 + r * .25), r, rays: r >= 5 ? 10 : 0, n: Math.round(6 + r * 2), tier })
+      : glowBurst(c, P, { color: col, size: Math.min(3.4, r * .7), r: r * .7, rays: Math.round(Math.min(16, r * 3)), n: Math.round(8 + r * 2), tier }); }
   const col = o.col || '#ffd24a', m = vs('burst' + col, BURST_V(col), { lift: .1, order: o.order ?? 9 }), inner = m.userData.inner, r = o.r ?? 3, life = o.life ?? .35, spin = o.spin ?? .7;
   m.position.set(P.x, P.y, P.z); if (o.flat) m.rotation.set(-PI / 2, 0, 0);
   return c.kit.add(m, life, (e, k, dt, cam) => { if (cam && !o.flat) m.quaternion.copy(cam.quaternion); inner.scale.setScalar(r * (.3 + .7 * (1 - (1 - Math.min(1, k * 2.4)) ** 2))); inner.rotation.z = spin * e.t; fade(m, k < .5 ? 1 : (1 - k) / .5); });
@@ -142,7 +189,13 @@ const GROVE_V = (B) => { const T = steps('#6ad88a', 4, '#f0ffd0'); B.ring(0, 0, 
 export const RETICLE_V = (col, hot = '#fffbe8') => (B) => { const T = steps(col, 4, hot); B.ring(0, 0, .78, 1, T[1], T[3], 0, TAU, 40); for (let i = 0; i < 4; i++) B.ray(0, 0, i * PI / 2 + PI / 4, 1.12, .5, .2, T[2], T[3]); };
 // a few of fx2d.js's hand-drawn motifs in a palette of the skill's own ({ W light, H colour, E dark }): q where, d outward
 // direction ({x, z}), s size, w delay in beats; kinds: fx2d.js motif() (star, rays, spark, ember, twinkle, streak, shard, puff, rune...)
+const MOTIF_COL = { star: '#fff0b0', rays: '#ffd060', twinkle: '#e8f0ff', spark: '#ffd890', ember: '#ff9a40', shard: '#d8e0f0', drop: '#8af07a', leaf: '#8ad86a', rune: '#c8a8ff', puff: '#c8c0b8' };
 export function fx2dMotif(c, kind, q, d, s = 1, w = 0, pal = null) {
+  if (SMOOTH.on) { // (Phase C: the 2D layer draws nothing for a v4 cast: its motifs as glow, in the palette's colour)
+    const color = pal ? (pal.H || pal.W || pal.S || Object.values(pal)[0]) : MOTIF_COL[kind] || '#ffd890', delay = (w || 0) / 12, dir = d && (d.x || d.z) ? d : null;
+    if (kind === 'star' || kind === 'rays' || kind === 'twinkle' || kind === 'rune') return glowDot(c, q, { color, size: .55 * s, life: .3, delay, flare: true });
+    if (kind === 'puff' || kind === 'dust') return glowSmoke(c, q, { n: 2, force: true, delay, size: .35 * s });
+    return glowSparks(c, q, { color, n: 4, dir, spread: dir ? 1.2 : PI * 2, speed: 4 * s, up: kind === 'drop' ? 3.5 : 2, delay, life: .4 }); }
   const X = c.g?.fx2d; if (!X?.on) return null; X.build();
   const cur = X.cur, tok = X.tok; if (pal) X.cur = X.palRow(pal); X.tok = null;
   let e = null; try { e = X.motif(kind, q, d || { x: 0, z: 0 }, s, w); } finally { X.cur = cur; X.tok = tok; }
@@ -153,6 +206,9 @@ export function fx2dMotif(c, kind, q, d, s = 1, w = 0, pal = null) {
 // o.tilt the plane laid back from level (0 = a level sweep, PI/2 = upright), o.roll the plane turned about the facing (a diagonal
 // cut), o.dir +1 / -1 the way it sweeps, o.life, o.y0 a lift. One pooled model, one draw (batched with the pooled voxels).
 export function swing(c, P, yaw, o = {}) {
+  if (SMOOTH.on) { const r = o.r ?? 1.8, tilt = o.tilt ?? 0; // (Phase C: glow.js's glowArc, the same reach, sweep, plane and colour)
+    return glowArc(c, P, yaw, { r0: r * (1 - (o.th ?? .32)) * .55, r1: r, span: o.arc ?? 2.2, dir: (o.dir ?? 1) < 0 ? -1 : 1, roll: (o.roll ?? 0) + (tilt > .8 ? PI / 2 : 0), lift: .25,
+      color: o.col || '#c8a8ff', thick: Math.max(.7, (o.th ?? .32) * 3), head: Math.min(.2, (o.life ?? .22) * .6), life: Math.max(.35, (o.life ?? .22) * 1.8), delay: o.delay, n: o.n }); }
   const arc = o.arc ?? 2.2, th = o.th ?? .32, col = o.col || '#c8a8ff', T = steps(col, 4, o.hot), key = 'sw' + arc.toFixed(2) + th + col + (o.hot || '');
   const m = vs(key, (B) => { B.plane('xz'); const a0 = -PI / 2 - arc / 2, a1 = -PI / 2 + arc / 2, w = (t) => Math.pow(Math.sin(PI * Math.min(1, t * 1.08)), .55);
     B.ring(0, 0, 1 - th, 1 - th * .55, T[0], T[1], a0, a1, 28, w); B.ring(0, 0, 1 - th * .55, 1 - th * .18, T[1], T[2], a0, a1, 28, w); B.ring(0, 0, 1 - th * .18, 1, T[3], T[3], a0, a1, 28, w); }, { lift: o.lift ?? .1, order: o.order ?? 9 });
@@ -270,10 +326,10 @@ export function mainCol(rows, pal) {
   m.set(pal, (c = best ? pal[best] : '#ffd890')); return c;
 }
 export function voxelTwin(key, rows, pal, o = {}) {
-  const T = TWIN.get(rows); if (!T) return lightProp(key, rows, mainCol(rows, pal), o);
+  const T = TWIN.get(rows); if (!T) { const m = lightProp(key, rows, mainCol(rows, pal), o); m.userData.gcol = palColor(pal); return m; }
   let pk = _pk.get(pal); if (!pk) _pk.set(pal, (pk = Object.values(pal).join('')));
   const r = Math.max(rows[0].length, rows.length) * (o.px ?? .06) / 2 * T[1];
-  return vs('v' + key + pk, T[0](pal), { z: o.z, flat: o.flat, opacity: o.opacity ?? 1, r, order: o.order, lift: o.lift });
+  const m = vs('v' + key + pk, T[0](pal), { z: o.z, flat: o.flat, opacity: o.opacity ?? 1, r, order: o.order, lift: o.lift }); m.userData.gcol = palColor(pal); return m;
 }
 
 // ------------------------------------------------------------------------------------------------ shared archer sounds

@@ -40,7 +40,7 @@ import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { t } from '../../i18n.js';
 import { vox, voxv, slash, bill } from './b05.js';
-import { TWIN, swing, burst, fx2dMotif } from './b03.js';
+import { TWIN, swing, burst, fx2dMotif, kflash, kflashR } from './b03.js';
 import { fl } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -242,7 +242,7 @@ export default {
           const broke = f.shellUntil > g.time || f.wallUntil > g.time; f.shellUntil = 0; f.wallUntil = 0;
           const B = { x: f.pos.x + Math.sin(yaw) * 1.1, y: f.pos.y + 1.1, z: f.pos.z + Math.cos(yaw) * 1.1 };
           c.kit.shock(B, { color: '#2fd890', r0: .2, r1: 1.3, life: .3, y: f.pos.y + .05 });
-          c.kit.flash(B, { color: '#c8ffe0', r: broke ? 1.6 : 1.1, life: .18 });
+          kflash(c, B, { color: '#c8ffe0', r: broke ? 1.6 : 1.1, life: .18 });
           if (broke) { g.floatAt?.(f.pos, L('שבור!', 'Broken!', '¡Roto!'), 'crit', 2.8); play('sv4_106_break', .9); }
           g.hitstop?.(.05); play('sv4_106_pierce', 1);
         } else play('sv4_001_miss', .6);
@@ -370,7 +370,7 @@ export default {
           sun.position.set(p.pos.x - Math.sin(f) * .7, p.pos.y + 2.7 + set * 1.4, p.pos.z - Math.cos(f) * .55); bill(sun, cam);
           const s = 1 + step * .08 + flare * .7; sun.scale.set(s, s, s); setOpacity(sun, Math.min(1, e.t / .3) * (k > .95 ? (1 - k) / .05 : 1));
         });
-        OS.on = (n, e) => { step = n % 4; if (n === 4) { flare = 1; step = 0; c.kit.raw.flash(topOf(e, .6), { color: '#5affb0', r: 1.4, life: .2 }); g.floatAt?.(e.pos, L('שבועה!', 'Oath!', '¡Juramento!'), 'crit', 3); play('sv4_110_flare', .8); } };
+        OS.on = (n, e) => { step = n % 4; if (n === 4) { flare = 1; step = 0; kflashR(c, topOf(e, .6), { color: '#5affb0', r: 1.4, life: .2 }); g.floatAt?.(e.pos, L('שבועה!', 'Oath!', '¡Juramento!'), 'crit', 3); play('sv4_110_flare', .8); } };
       } });
     },
     sfx: {
@@ -472,7 +472,7 @@ export default {
           if (!h.heavy) { for (const f of foes) fl(c, topOf(f, .6), { color: '#5affb0', r: .9, life: .14 }); return; } // (under the HP plates: one draw for all, vfx.js fl)
           c.kit.wall(p.pos, { color: '#2fd890', r0: .8, r1: 4.8, h: 1.4, layers: 2, life: .55 });
           burst(c, { x: p.pos.x, y: c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .12, z: p.pos.z }, { col: '#2fd890', r: 4.8, life: .55, flat: true }); burst(c, { x: p.pos.x, y: p.pos.y + 1.6, z: p.pos.z }, { col: '#ffc860', r: 2.8, life: .4 }); // (v4look B, was a crack decal)
-          c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, { color: '#ffe0a0', r: 2.6, life: .25 });
+          kflash(c, { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, { color: '#ffe0a0', r: 2.6, life: .25 });
           g.flash?.(.12, '#c8ffe0'); g.shake?.(.5); g.hitstop?.(.08); play('sv4_111_oar', 1);
         },
       });
@@ -499,7 +499,7 @@ export default {
           const R0 = f ? Math.max(1.6, Math.hypot(f.pos.x - p.pos.x, f.pos.z - p.pos.z) + .4) : 2.2; // (v4look B: a colossal smooth upright cut, stars in its wake)
           swing(c, { x: p.pos.x, y: P.y - .2, z: p.pos.z }, p.facing, { col: '#6a2aff', hot: '#fff6d8', r: R0 + .4, arc: 2.5, th: .5, roll: PI / 2, dir: 1, life: .42 });
           for (let j = 0; j < 6; j++) fx2dMotif(c, 'twinkle', { x: P.x + (Math.random() - .5) * 1.6, y: P.y + Math.random() * 1.6, z: P.z + (Math.random() - .5) * 1.6 }, null, 1.1, j % 3, P_NYX);
-          c.kit.flash(P, { color: '#b08aff', r: f ? 1.9 : 1.1, life: .22 });
+          kflash(c, P, { color: '#b08aff', r: f ? 1.9 : 1.1, life: .22 });
           if (f) { c.kit.shock(f.pos, { color: '#6a2aff', r0: .3, r1: 2.2, life: .3 }); g.hitstop?.(.07); g.shake?.(.22); play('sv4_112_fall', 1); }
           else play('sv4_001_miss', .7);
         },
@@ -538,7 +538,7 @@ export default {
       }
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          const f = foes[0]; if (f) c.kit.flash(topOf(f, .6), { color: '#e0c8ff', r: .7, life: .1 });
+          const f = foes[0]; if (f) kflash(c, topOf(f, .6), { color: '#e0c8ff', r: .7, life: .1 });
           play('sv4_115_n' + i, f ? .8 : .4);
         },
       });
@@ -600,7 +600,7 @@ export default {
           const ya = Math.atan2(f.pos.x - sx, f.pos.z - sz);
           slash(c, P, ya, { pal: P_NYX2, pk: 'b6lx', px: .13, roll: .8, tilt: -.5, s0: .7, s1: 1.3, life: .32, kind: 'cleave', warm: true, size: 5.2, motif: 'ember', mn: 4 });
           slash(c, P, ya, { pal: P_NYX2, pk: 'b6lx', px: .13, roll: -.8, tilt: -.5, s0: .7, s1: 1.3, life: .32, kind: 'cleave', warm: true, size: 5.2, mirror: true });
-          c.kit.flash(P, { color: '#e05aff', r: 1.5, life: .2 }); g.hitstop?.(.06); play('sv4_118_x', 1);
+          kflash(c, P, { color: '#e05aff', r: 1.5, life: .2 }); g.hitstop?.(.06); play('sv4_118_x', 1);
         },
       });
     },
@@ -656,7 +656,7 @@ export default {
       runStd(c, { buffAt: .35, buff(c) {
         MS.until = (g.time || 0) + 10; MS.n = 0;
         c.kit.shock(p.pos, { color: '#b08aff', r0: 2.4, r1: .3, life: .35 });
-        c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, { color: '#fff6d8', r: 1.6, life: .25 });
+        kflash(c, { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, { color: '#fff6d8', r: 1.6, life: .25 });
         // the two shadows (not the cast's: they live with the blessing), a step to her left and right, a little behind
         const sh = [];
         for (let i = 0; i < 2; i++) {
@@ -669,7 +669,7 @@ export default {
             o.rotation.set(0, f, 0); void k;
           });
         }
-        MS.on = (i, e) => { const o = sh[i]; if (!o) return; c.kit.raw.flash({ x: (o.position.x + e.pos.x) / 2, y: e.pos.y + 1.1, z: (o.position.z + e.pos.z) / 2 }, { color: '#b08aff', r: .7, life: .12 }); };
+        MS.on = (i, e) => { const o = sh[i]; if (!o) return; kflashR(c, { x: (o.position.x + e.pos.x) / 2, y: e.pos.y + 1.1, z: (o.position.z + e.pos.z) / 2 }, { color: '#b08aff', r: .7, life: .12 }); };
       } });
     },
     sfx: {
@@ -698,7 +698,7 @@ export default {
         },
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) { if (foes.length) play('sv4_117_cut', .6 + i * .15); return; }
-          c.kit.flash({ x: ctr.x, y: ctr.y + 1.5, z: ctr.z }, { color: '#fff6d8', r: 3, life: .25 });
+          kflash(c, { x: ctr.x, y: ctr.y + 1.5, z: ctr.z }, { color: '#fff6d8', r: 3, life: .25 });
           c.kit.shock(ctr, { color: '#b08aff', r0: .5, r1: 3.6, life: .35 }); burst(c, { x: ctr.x, y: ctr.y + 1.4, z: ctr.z }, { col: '#b08aff', r: 3.2, life: .4 }); // (v4look B)
           g.flash?.(.08, '#e0c8ff'); g.shake?.(.3); g.hitstop?.(.06); play('sv4_117_collapse', 1);
         },
@@ -734,7 +734,7 @@ export default {
           if (!h.heavy) return;
           c.kit.wall({ x: cx, y: cy, z: cz }, { color: '#8a5aff', r0: 1, r1: 7.4, h: 1.8, layers: 2, life: .6 });
           burst(c, { x: cx, y: c.kit.raw.ground(cx, cz, cy) + .12, z: cz }, { col: '#8a5aff', r: 7.4, life: .6, flat: true }); burst(c, { x: cx, y: cy + 2.4, z: cz }, { col: '#fff6d8', r: 3.6, life: .45 }); // (v4look B)
-          c.kit.flash({ x: cx, y: cy + 2, z: cz }, { color: '#fff6d8', r: 4, life: .3 });
+          kflash(c, { x: cx, y: cy + 2, z: cz }, { color: '#fff6d8', r: 4, life: .3 });
           g.flash?.(.16, '#e0c8ff'); g.shake?.(.6); g.hitstop?.(.1); play('sv4_119_burst', 1); void foes;
         },
       }, hs[0], [hs[1]], () => {
@@ -754,7 +754,7 @@ export default {
         lx = tx; ly = ty; lz = tz;
         c.kit.afterimage(p.rig, { color: '#b08aff', op: .55, life: .2 });
         stepTo(p, tx + Math.sin(a) * d, tz + Math.cos(a) * d, f);
-        c.kit.flash(topOf(f, .6), { color: '#fff6d8', r: .9, life: .1 });
+        kflash(c, topOf(f, .6), { color: '#fff6d8', r: .9, life: .1 });
         play('sv4_119_star' + (i % 4), .8);
       });
     },

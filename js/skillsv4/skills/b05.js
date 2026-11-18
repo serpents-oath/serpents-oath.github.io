@@ -37,7 +37,7 @@ import { trap } from '../prims.js';
 import { pooled, vox, bill, slash, thrust, evadeOn, weakenOn, EVADE, CRESCENT, lightProp } from '../vfx.js';
 export { pooled, vox, bill, slash, thrust, evadeOn, weakenOn }; // (moved to ../vfx.js, the shared kit; kept here for b06)
 import { t } from '../../i18n.js';
-import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol } from './b03.js';
+import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol, kflash, kflashR } from './b03.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -205,7 +205,7 @@ export default {
           const bk = !!f && behind;
           const R0 = f ? Math.max(1.2, Math.hypot(f.pos.x - p.pos.x, f.pos.z - p.pos.z) + .25) : 1.7; // (v4look B: her own rising arc, smooth, through the foe)
           swing(c, { x: p.pos.x, y: P.y - .1, z: p.pos.z }, p.facing, bk ? { col: '#ff5a8a', hot: '#fff0f4', r: R0 + .35, arc: 2.5, th: .42, roll: 1.2, dir: -1, life: .3 } : { col: '#9a6aff', r: R0, arc: 2.1, th: .34, roll: 1.2, dir: -1, life: .26 });
-          c.kit.flash(P, { color: bk ? '#ff5a8a' : '#b48aff', r: bk ? 1.4 : f ? 1 : .6, life: bk ? .22 : .16 });
+          kflash(c, P, { color: bk ? '#ff5a8a' : '#b48aff', r: bk ? 1.4 : f ? 1 : .6, life: bk ? .22 : .16 });
           if (bk) { g.jobT1?.T1S?.expose?.(g, f); g.floatAt?.(f.pos, L('מאחור!', 'Behind!', '¡Por detrás!'), 'crit', 2.8); g.hitstop?.(.05); play('sv4_080_back', .8); }
           play(f ? 'sv4_080_cut' : 'sv4_001_miss', .9);
         },
@@ -229,7 +229,7 @@ export default {
         impact(c, h, ctr, foes) {
           const i = h.at < .2 ? 0 : 1, side = i ? -1 : 1, f = foes[0], yaw = p.facing, sx = Math.sin(yaw + PI / 2) * .22 * side, sz = Math.cos(yaw + PI / 2) * .22 * side;
           thrust(c, { x: p.pos.x + Math.sin(yaw) * .5 + sx, y: p.pos.y + 1.15 - i * .15, z: p.pos.z + Math.cos(yaw) * .5 + sz }, yaw, { len: f ? Math.max(.4, Math.hypot(f.pos.x - p.pos.x, f.pos.z - p.pos.z) - 1.1) : .9, kind: 'bolt', width: 1.3, motif: 'spark', mn: 2 });
-          if (f) { c.kit.flash(topOf(f, .55 - i * .1), { color: '#e8ecf2', r: .55, life: .12 }); fx2dMotif(c, 'star', topOf(f, .55 - i * .1), null, .75, 0, P_SILVER); } // (v4look B)
+          if (f) { kflash(c, topOf(f, .55 - i * .1), { color: '#e8ecf2', r: .55, life: .12 }); fx2dMotif(c, 'star', topOf(f, .55 - i * .1), null, .75, 0, P_SILVER); } // (v4look B)
           play(i ? 'sv4_081_tick2' : 'sv4_081_tick1', f ? 1 : .5);
         },
       });
@@ -259,7 +259,7 @@ export default {
       });
       runStd(c, {
         impact(c, h, ctr, foes) {
-          for (const f of foes) c.kit.flash(topOf(f, .6), { color: '#c8b8ff', r: .7, life: .14 });
+          for (const f of foes) kflash(c, topOf(f, .6), { color: '#c8b8ff', r: .7, life: .14 });
           if (foes.length) play('sv4_084_hit', .8);
         },
       });
@@ -310,7 +310,7 @@ export default {
       runStd(c, { buffAt: .3, buff(c) {
         const f = p.facing;
         thrust(c, at(p, f + .5, .45, 1.05), f, { pal: N_SHINE, pk: 'sh', len: .55, life: .3, tilt: -.4, kind: 'lance', width: .8, motif: 'twinkle', mn: 2 });
-        c.kit.flash(at(p, f, .9, 1.05), { color: '#ffffff', r: .5, life: .14 });
+        kflash(c, at(p, f, .9, 1.05), { color: '#ffffff', r: .5, life: .14 });
         play('sv4_085_ting', .7);
       } });
     },
@@ -333,7 +333,7 @@ export default {
         impact(c, h, ctr, foes) {
           const f = foes[0], P = f ? topOf(f, .55) : at(p, p.facing, 1.5, 1);
           slash(c, P, p.facing, { pal: P_VENOM, pk: 'vn', roll: .35, tilt: -.9, s0: .45, s1: .95, life: .2, kind: 'flick', size: 2.6, motif: 'drop', mn: 3 });
-          if (f) { c.kit.groundMark(f.pos, { kind: 'venom', r: 1, color: '#8fe05a', life: 1.4 }); c.kit.flash(P, { color: '#b8ff7a', r: .8, life: .15 }); }
+          if (f) { c.kit.groundMark(f.pos, { kind: 'venom', r: 1, color: '#8fe05a', life: 1.4 }); kflash(c, P, { color: '#b8ff7a', r: .8, life: .15 }); }
           play(f ? 'sv4_082_kiss' : 'sv4_001_miss', .9);
         },
       });
@@ -457,7 +457,7 @@ export default {
           if (second) for (const e of foes) {
             const x = voxv('xd.12', XMARK, X_DUSK, { px: .12, depth: 1, outline: false }), Y = topOf(e, .6).y;
             c.kit.add(x, .7, (en, k, dt, cam) => { x.position.set(e.pos.x, Y, e.pos.z); bill(x, cam); const s = .8 + k * .4; x.scale.set(s, s, s); setOpacity(x, 1 - k); });
-            c.kit.flash({ x: e.pos.x, y: Y, z: e.pos.z }, { color: '#ff9a6a', r: 1, life: .16 });
+            kflash(c, { x: e.pos.x, y: Y, z: e.pos.z }, { color: '#ff9a6a', r: 1, life: .16 });
           }
           if (second && foes.length) g.hitstop?.(.04);
           play(second ? 'sv4_093_b' : 'sv4_093_a', .9);
@@ -483,7 +483,7 @@ export default {
           const f = foes[0], P = f ? topOf(f, .55) : at(p, p.facing, 1.5, 1), a = p.facing + i * PI / 2, back = a + PI;
           // a violet-rose crescent on the side of this step, turning on round the foe (the waltz): four of them stand round it at once
           slash(c, { x: P.x + Math.sin(back) * .55, y: P.y + (i % 2 ? .2 : -.05), z: P.z + Math.cos(back) * .55 }, back + PI / 2, { pal: P_DUSK2, pk: 'wz', px: .075, roll: i % 2 ? .5 : -.5, tilt: -.95, s0: .55, s1: 1.05, life: .38, spin: 1.2, kind: 'flick', thick: 1.3, mirror: i % 2 === 1, motif: 'shard', mn: 1 });
-          if (f) c.kit.flash(P, { color: '#ff9a6a', r: .55, life: .1 });
+          if (f) kflash(c, P, { color: '#ff9a6a', r: .55, life: .1 });
           if (i === 3) c.kit.shock(f ? f.pos : P, { color: '#ff7a5a', r0: .2, r1: 1.3, life: .3 });
           play(i === 3 ? 'sv4_089_twirl' : 'sv4_089_stab', f ? .9 : .5);
         },
@@ -519,7 +519,7 @@ export default {
       });
       runStd(c, {
         impact(c, h, ctr, foes) {
-          for (const e of foes) { c.kit.flash(topOf(e, .6), { color: '#ff9a7a', r: .9, life: .15 }); }
+          for (const e of foes) { kflash(c, topOf(e, .6), { color: '#ff9a7a', r: .9, life: .15 }); }
           c.kit.shock(at(p, p.facing, 1.2, 0), { color: '#c04ad8', r0: .3, r1: 2.2, life: .25 });
           if (foes.length) { g.hitstop?.(.04); play('sv4_091_bite', .9); }
         },
@@ -568,7 +568,7 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0]; if (!f) return;
-          c.kit.flash(topOf(f, .6), { color: '#c04ad8', r: 1, life: .16 });
+          kflash(c, topOf(f, .6), { color: '#c04ad8', r: 1, life: .16 });
           f.revealUntil = Math.max(f.revealUntil || 0, (g.time || 0) + 8);
           // the moon over it while the mark lasts (not the cast's: it outlives the cast; gone when the foe dies or the mark ends)
           const m = voxv('moon.1', MOON, MOON_PAL, { px: .1, depth: 2, outline: false }), until = (g.time || 0) + 8;
@@ -660,7 +660,7 @@ export default {
             // a cut from the side i: the eight go round the foe, dusk and violet in turn
             const a = i * TAU / 8 + .4;
             slash(c, { x: P.x - Math.sin(a) * .25, y: P.y + (i % 2 ? .2 : -.1), z: P.z - Math.cos(a) * .25 }, a, { pal: i % 2 ? P_DUSK2 : P_DUSK, pk: i % 2 ? 'dv' : 'dk', px: .08, roll: (i % 3 - 1) * .9, tilt: -.25, s0: .7, s1: 1.25, life: .18, kind: i % 3 ? 'cut' : 'cleave', thick: 1.2, motif: 'ember', mn: 2 });
-            if (T) c.kit.flash(P, { color: i % 2 ? '#e080ff' : '#ffb08a', r: .7, life: .08 });
+            if (T) kflash(c, P, { color: i % 2 ? '#e080ff' : '#ffb08a', r: .7, life: .08 });
             play('sv4_095_cut', .5 + i * .05);
             return;
           }
@@ -670,7 +670,7 @@ export default {
           c.kit.add(gl, .55, (e, k) => { const q = Math.min(1, e.t / .12); gl.position.set(ctr.x, y1 + 3.4 * (1 - q * q), ctr.z); setOpacity(gl, e.t < .3 ? 1 : Math.max(0, 1 - (e.t - .3) / .25)); });
           c.kit.wall(ctr, { color: '#ff7a5a', r0: .5, r1: 3, h: 1, layers: 3, life: .5 });
           burst(c, { x: ctr.x, y: c.kit.raw.ground(ctr.x, ctr.z, ctr.y) + .12, z: ctr.z }, { col: '#ff7a5a', r: 3.4, life: .5, flat: true }); burst(c, { x: ctr.x, y: ctr.y + 1.6, z: ctr.z }, { col: '#e080ff', r: 2.6, life: .4 }); // (v4look B, was a crack decal)
-          c.kit.flash(T ? topOf(T, .6) : { x: ctr.x, y: ctr.y + 1.1, z: ctr.z }, { color: '#ffd8b0', r: 1.8, life: .22 });
+          kflash(c, T ? topOf(T, .6) : { x: ctr.x, y: ctr.y + 1.1, z: ctr.z }, { color: '#ffd8b0', r: 1.8, life: .22 });
           g.flash?.(.14, '#ffb08a'); g.shake?.(.45); g.hitstop?.(.09); play('sv4_095_fall', 1);
         },
       });
@@ -695,10 +695,10 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           const f = foes[0], P = f ? topOf(f, .55) : at(p, p.facing, 1.6, 1);
-          if (h.n !== 2) { swing(c, { x: p.pos.x, y: P.y, z: p.pos.z }, p.facing, { col: '#a8c0e0', hot: '#ffffff', r: f ? Math.max(1.2, Math.hypot(f.pos.x - p.pos.x, f.pos.z - p.pos.z) + .2) : 1.7, arc: 2.3, th: .3, roll: .3, life: .26 }); if (f) c.kit.flash(P, { color: '#ffffff', r: .8, life: .12 }); return; } // (v4look B)
+          if (h.n !== 2) { swing(c, { x: p.pos.x, y: P.y, z: p.pos.z }, p.facing, { col: '#a8c0e0', hot: '#ffffff', r: f ? Math.max(1.2, Math.hypot(f.pos.x - p.pos.x, f.pos.z - p.pos.z) + .2) : 1.7, arc: 2.3, th: .3, roll: .3, life: .26 }); if (f) kflash(c, P, { color: '#ffffff', r: .8, life: .12 }); return; } // (v4look B)
           const side = i ? -1 : 1, yaw = p.facing + side * .9;
           slash(c, { x: P.x + Math.sin(p.facing + side * PI / 2) * .4, y: P.y + .1, z: P.z + Math.cos(p.facing + side * PI / 2) * .4 }, yaw, { pal: P_GLASS, pk: 'gl', px: .08, roll: -.45 * side, tilt: -.6, s0: .6, s1: 1.2, life: .22, kind: 'cut', mirror: side < 0, span: 1.15, motif: 'shard', mn: 2 });
-          if (f) c.kit.flash(P, { color: '#a89aff', r: .6, life: .1 });
+          if (f) kflash(c, P, { color: '#a89aff', r: .6, life: .1 });
           if (i === 0) { const ai = c.kit.afterimage(p.rig, { color: '#a8b8ff', op: .45, life: .4 }); if (ai?.obj) { ai.obj.position.x += Math.sin(p.facing + PI / 2) * 1.1; ai.obj.position.z += Math.cos(p.facing + PI / 2) * 1.1; } }
           play('sv4_097_echo', .7 - i * .15);
         },
@@ -737,7 +737,7 @@ export default {
       });
       runStd(c, {
         impact(c, h, ctr, foes) {
-          for (const f of foes) { const P = topOf(f, .6); c.kit.flash(P, { color: '#d8c8ff', r: .8, life: .14 }); c.kit.debris(P, { n: 3, colors: ['#140e20', '#3a2a5a'], size: .1, speed: 1.6, up: 1.5, gravity: 4, life: .6 }); }
+          for (const f of foes) { const P = topOf(f, .6); kflash(c, P, { color: '#d8c8ff', r: .8, life: .14 }); c.kit.debris(P, { n: 3, colors: ['#140e20', '#3a2a5a'], size: .1, speed: 1.6, up: 1.5, gravity: 4, life: .6 }); }
           if (foes.length) { g.hitstop?.(.03); play('sv4_101_hit', .9); }
         },
       });
@@ -762,7 +762,7 @@ export default {
           const i = hs.indexOf(h), f = foes[0], P = f ? topOf(f, .55) : at(p, p.facing, 1.6, 1);
           if (i < 6) {
             slash(c, P, p.facing + (i % 2 ? .25 : -.25), { pal: i < 3 ? P_SILVER : P_ROSE, pk: i < 3 ? 'sv' : 'ro', px: .07, roll: ROLL[i], tilt: -.6, s0: .55, s1: 1.1, life: .16, kind: 'flick', size: 2.4 + i * .25, thick: .8, motif: i === 6 ? 'star' : 'spark', mn: i === 6 ? 3 : 1 });
-            if (f) c.kit.flash(P, { color: i < 3 ? '#ffffff' : '#ff9ac0', r: .55, life: .09 });
+            if (f) kflash(c, P, { color: i < 3 ? '#ffffff' : '#ff9ac0', r: .55, life: .09 });
             play('sv4_096_cut', .55 + i * .06);
             return;
           }
@@ -770,7 +770,7 @@ export default {
           swing(c, { x: p.pos.x, y: P.y, z: p.pos.z }, p.facing, { col: '#ff6a9a', hot: '#fff0f4', r: R0, arc: 2.3, th: .4, roll: .8, dir: 1, life: .32 });
           swing(c, { x: p.pos.x, y: P.y, z: p.pos.z }, p.facing, { col: '#a8c0e0', hot: '#ffffff', r: R0, arc: 2.3, th: .4, roll: -.8, dir: -1, life: .32 });
           c.kit.shock(f ? f.pos : P, { color: '#ff6a9a', r0: .3, r1: 1.8, life: .3 });
-          if (f) { c.kit.flash(P, { color: '#fff0f4', r: 1.2, life: .16 }); g.hitstop?.(.06); g.shake?.(.12); }
+          if (f) { kflash(c, P, { color: '#fff0f4', r: 1.2, life: .16 }); g.hitstop?.(.06); g.shake?.(.12); }
           play('sv4_096_fin', 1);
         },
       });
@@ -798,7 +798,7 @@ export default {
         });
       }
       runStd(c, { buffAt: .48, buff(c) {
-        c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.1, z: p.pos.z }, { color: '#ff6a9a', r: 1.4, life: .2 });
+        kflash(c, { x: p.pos.x, y: p.pos.y + 1.1, z: p.pos.z }, { color: '#ff6a9a', r: 1.4, life: .2 });
         c.kit.debris(p.pos, { n: 6, colors: ['#ff6a9a', '#ffd0e0', '#8a2a4a'], size: .09, speed: .8, up: 3, gravity: -1, life: .8, y0: .6 });
         play('sv4_098_pulse', .9);
       } });
@@ -822,7 +822,7 @@ export default {
         evadeOn(g, .4, 6);
         const si = c.kit.afterimage(p.rig, { color: '#6a7ac8', op: .6, life: 1.3 }); if (si) si.launched = true;
         c.kit.debris({ x: p.pos.x, y: p.pos.y + .4, z: p.pos.z }, { n: 10, colors: ['#bfd8ff', '#6a7ac8', '#ffffff', '#2a2a6a'], size: .09, speed: 3.2, up: 3, life: .7 });
-        c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.1, z: p.pos.z }, { color: '#bfd8ff', r: 1.5, life: .18 });
+        kflash(c, { x: p.pos.x, y: p.pos.y + 1.1, z: p.pos.z }, { color: '#bfd8ff', r: 1.5, life: .18 });
         play('sv4_100_shatter', .9);
       } });
     },
@@ -878,7 +878,7 @@ export default {
       });
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          for (const f of foes) c.kit.flash(topOf(f, .5), { color: i % 2 ? '#ff9ac0' : '#ffffff', r: .6, life: .1 });
+          for (const f of foes) kflash(c, topOf(f, .5), { color: i % 2 ? '#ff9ac0' : '#ffffff', r: .6, life: .1 });
           if (i === 4) c.kit.shock(p.pos, { color: '#ff6a9a', r0: 1, r1: 3.8, life: .3 });
           if (foes.length) play('sv4_099_chink', .5 + i * .1);
         },
