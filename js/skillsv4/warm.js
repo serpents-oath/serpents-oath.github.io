@@ -9,6 +9,9 @@
 //                         those of the combat effects main.js compiles at the start (fx.js probes, g.fxProbes)
 //   hit sparks, a plain mesh  what every cast strikes (hitfx.js sprites, plain and additive; a foe's white flash, entities.js)
 //   fx2d                  the hand-drawn 2D layer over the skills (built here, as a first cast would: fx2d.js build)
+//   glow.js               (Phase C) its three mesh programs (glowArc, glowBeam, glowWall) and the one shared particle draw (GLOWP,
+//                         compiled where it stands in the scene, never put in the sample box): every job, since every v4
+//                         blow strikes with hitGlow
 // Then the kit's own materials go through skillkit.js release (one kept per program: three keeps the program), and fxrun keeps its
 // run materials. Nothing is drawn, nothing is added to the scene, nothing changes in a cast. Again when her job (or calling)
 // changes: only the programs not linked yet are new. g.sv4warm: { key, done, made, ms } (tests read it).
@@ -18,6 +21,7 @@ import { softSprite, softMaterial } from '../softfx.js';
 import { pxGlow } from '../pxfx.js';
 import { fxrunWarm } from '../fxrun.js';
 import { glowVox } from './vfx.js';
+import { glowSamples, glowMesh } from './glow.js';
 import { BY_ID, OLD_PATH } from './index.js';
 import { AUTHORED } from './skills/index.js';
 
@@ -76,6 +80,7 @@ export function installWarm(g) {
         const cv = typeof document !== 'undefined' ? document.createElement('canvas') : null;
         if (cv) { cv.width = cv.height = 2; const gm = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, depthWrite: false, fog: false }); gm.userData.own = true; k.objs.push(new THREE.Sprite(gm)); }
       }
+      for (const o of glowSamples(g)) k.objs.push(o); // (Phase C: glow.js's mesh programs)
       for (const rs of [false, true]) { const m = new THREE.MeshBasicMaterial({ color: '#ffffff' }); m.userData.own = true; const x = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); x.receiveShadow = rs; k.objs.push(x); } // (a struck foe's white flash, entities.js: its parts take shadows)
       // shrunk to nothing where she stands (in no scene): a sample's world matrix as a real piece's, its size zero
       const box = new THREE.Group(); for (const o of k.objs) box.add(o);
@@ -85,7 +90,7 @@ export function installWarm(g) {
       // splashes, the trails, the foes' red attack warnings), which a busy fight batches the first time round her ultimate
       const fxp = []; g.fxProbes?.traverse?.((o) => { if (o.material && (o.isMesh || o.isSprite)) fxp.push(o); }); g.fxProbes?.updateMatrixWorld?.(true);
       const runs = fxrunWarm([...leaves, ...fxp]);
-      const jobs = [...leaves, ...runs]; if (g.fx2d?.on) { try { g.fx2d.build(); } catch { /* */ } if (g.fx2d.mesh) jobs.push(g.fx2d.mesh); }
+      const jobs = [...leaves, ...runs, glowMesh(g)]; if (g.fx2d?.on) { try { g.fx2d.build(); } catch { /* */ } if (g.fx2d.mesh) jobs.push(g.fx2d.mesh); }
       for (const o of jobs) { // one a frame
         if (W.key !== key) return; // (her job changed meanwhile: the new one starts over)
         await frame();
