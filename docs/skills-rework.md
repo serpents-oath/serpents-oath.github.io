@@ -322,3 +322,60 @@ appended by hand to `setup.sql`. A batch that authors skills re-runs it (its `op
 - [ ] pose, VFX and SFX are its own (not another skill's), readable in the pixel look, in its element's colours; nothing left behind when cut
 - [ ] the trainer sells it at `priceV4`, the server agrees (`learn_v4_skill`), the tree shows it ready / learnt, its icon is the sheet's
 - [ ] no page error; draw calls during the cast within the budget (<= 100 a view in a fight), no per-frame allocation from it
+
+## 9. The v4 look, Phase C (Roy 18.11): option 2, soft glowing light
+
+Roy picked option 2 of the three looks (mock-up: branch `skilloptions`, `?skilllook=2`) for every v4 skill: "no more designs with
+unclear squares". The shared toolkit is `js/skillsv4/glow.js` (re-exported by `vfx.js`). Hard rules: zero squares (no cubes, no
+dithered fades, no square particles or runes, no blocky decals); look only (damage, hitboxes, timing, mana, cooldowns and
+mechanics never change); no per-frame allocation; every new program sampled in `warm.js`.
+
+### The switch
+`skillkit.js` `SMOOTH.on` is set by `skillsv4/online.js` (online, v4 on). `?v4glow=0` keeps the look before it for one page (a
+comparison). The campaign never sets it. While it is on, the same calls draw the new look:
+
+| call | now draws |
+|---|---|
+| `slash(c, P, yaw, o)` | `glowArc`: a crescent that sweeps (head runs, tail follows), its middle at P; `kind` cut / cleave / flick sets span and thickness, `span`, `thick`, `ground`, `mirror`, `count`, `gap`, `step`, `alt`, `lead`, `motif`, `warm`, `delay`, `roll`, `size` keep their meaning |
+| `thrust(c, P, yaw, o)` | `glowStreak` (count, fan, gap, width); `kind: 'lance'` adds a short `glowBeam` |
+| `rays(c, P, o)` | `glowBurst` with ray streaks |
+| `burn(c, pos, o)` | the smooth burn decal + `groundLight` |
+| kit `telegraph` / `runeRing` / `shock` / `flash` / `groundMark` / `runes` | the same pieces with smooth textures (gradients, glow, LinearFilter) |
+| kit `wall` (a v4 cast's) | `glowWall`; kit `impact` adds glow sparks and ground light |
+| `vox` / `pv` / `pooled` / `voxel()` | rounded shapes of light per palette colour (`smoothGeometry`), smooth light (`pxSmooth`) |
+| `lightProp` | the same shape, smooth light |
+| a v4 blow's hit (fx2d `hit`) | `hitGlow`: a soft flare and a few sparks in the skill's colour |
+| fx2d 2D layer | draws nothing for a v4 cast |
+
+### Which helper for which skill
+- **Cut, cleave, sweep, fan** (melee arcs): `glowArc(c, P, yaw, o)` (or `slash`). `o.r0: 0` for a fan from the hand, `o.hold` for a
+  held ward or fan, `o.roll` for a diagonal cut, `o.dir: -1` for a backhand.
+- **Thrust, arrow line, dash line**: `glowStreak(c, P, yaw, o)`; a long straight blast (a lance, a beam, a breath line):
+  `glowBeam(c, a, b, o)` (`o.flat` lays it on the ground, `o.follow` keeps it on moving ends).
+- **Ring wave, pulse, nova front**: `glowWall(c, P, o)` (a rising wall) or `glowRing(c, P, o)` (a flat ring of light).
+- **Impact, explosion, a strong moment**: `glowBurst(c, P, o)` (`o.rays` for the gold ray burst of an ultimate).
+- **Orb, charge, muzzle, projectile head**: `glowDot(c, P, o)` (`o.flare` for a four-ray flare); `glowSparks` for a trail of sparks.
+- **Under every effect that should light the ground**: `groundLight(c, P, o)` (a soft decal; from tier mid a real lamp).
+- **Dust, ash, steam**: `glowSmoke(c, P, o)` (light, lit, never black; only from tier high unless `o.force`).
+- **Props** (an anvil, a shield, a spear): keep the mask and call `vox` / `pv` / `lightProp`: they come out as smooth shapes.
+- Low-level: `emit(g, s)` (one particle), `lamp(c, P, o)` (a pooled point light, at most 4 at once).
+
+### Tiers (`tierOf(c)`, every helper takes `o.tier`)
+| tier | skills | adds |
+|---|---|---|
+| low | manifest tier 1 | fewer sparks (x.7), soft ground decal only, no lamp, no smoke |
+| mid | tier 2-3 | sparks x1, ground light + a lamp (x.6) |
+| high | tier 4-5 | sparks x1.4, full lamp, light smoke, longer life (x1.15), bigger halo |
+| ult | ultimates | sparks x2, strong lamp (x1.6), smoke, life x1.3, halo x1.3 |
+Keep the tier's character: a tier-1 skill must not look like an ultimate. Add layers for weight, never more pieces of the same.
+
+### Colours
+Every helper takes one `o.color` (the skill's own) and makes its three tones (`ramp`): deep (rim), mid (itself), hot (heart,
+toward warm white). Fire and physical lean gold (`warmOf`), cold stays blue-white, a violet stays violet (never pink). The white
+belongs to the hottest point only (a flare's heart, a beam's core). Smoke is grey-brown and lit, never black.
+
+### Draw budget (measured in an 8-foe crowd, `PERFORMANCE_RULES.md`)
+Every particle-like piece (sparks, glows, flares, smoke, ground light and rings, streaks) goes into ONE shared instanced draw for the
+whole game (`GLOWP`, a ring buffer of 3072, moved on the GPU; the CPU writes a few floats when it emits). `glowArc`, `glowBeam` and
+`glowWall` are one draw each. Budgets: a normal skill at most 3 extra draws, an ultimate at most 6. The batch tests count kit
+pieces (`userData.skillKit`); GLOWP is one more draw while anything glows (`name === 'glowp'`).

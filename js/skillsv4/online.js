@@ -32,6 +32,8 @@ import { installRegistry } from './registry.js';
 import { installDebt } from './prims.js';
 import { installNetV4 } from './net.js';
 import { installWarm } from './warm.js';
+import { SMOOTH } from '../skillkit.js';
+import './vfx.js'; // (Phase C: its smooth geometry and hit glow hooked into skillkit.js SMOOTH)
 import { loadSheet, installIconCss } from './icons.js';
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
@@ -62,6 +64,9 @@ export const SX = {
 
 export async function installSkillsV4(g, { ui } = {}) {
   if (g.sv4) return g.sv4;
+  // Phase C (Roy 18.11: option 2, the soft glowing look, for every v4 skill; skillsv4/glow.js, docs/skills-rework.md §9): the kit's
+  // smooth twins on. ?v4glow=0 keeps the look before it for one page (a comparison); the campaign never comes here
+  SMOOTH.on = !/[?&]v4glow=(0|off)\b/.test(typeof location !== 'undefined' ? location.search : '');
   await loadSheet(); // (the icons are cut from the decoded sheet: before anything asks for one)
   installIconCss();
   const R = installRegistry(g);
