@@ -3,6 +3,19 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-18 — DMG numbers x1.3 and the party's HP bars x1.3 with round ends (branch `hpdmg`)
+- **Roy (18.11):** "enlarge the DMG numbers by 30%; and the HP of the characters in a party (what you see of the others) 30% bigger too, with
+  rounded ends on the sides, our standard in the game".
+- **DMG:** `js/combattext.js FLOAT_TEXT_K` 1.61 -> 2.093 (x1.3), `style.css #floats --ftk` the same: every floating combat number and label
+  of ui.js floatText (hits, crits, damage taken, heals, miss / EXP / level popups: one factor, as dmg155 did) and the columns' spacing and
+  lift. Size only: no value changes. The monsters' level boxes and name tags keep COMBAT_TEXT_K 1.4.
+- **HP of party members:** there is no HP bar over other players' heads (Roy 3.11 removed it, commit 247a139: a party member only has the
+  green name). The other members' HP is shown in the party frame (`js/online/social/partyframe.js`), so that is what changed: a member's
+  HP bar 11 -> 14 px tall, its number 8 -> 10.4 px, pill ends (radius 7 px, the fill rounded too) as the game's pill bar (the loading bar,
+  14 px / radius 7). The MP bar, the frame's width, colours and text are as before. If Roy meant a bar over heads, this is to revisit.
+- **Draws:** DOM only; draws per frame with a party of 4 and 8 foes: DRAWS_LINE.
+- **Tests:** TESTS_LINE
+
 ## 2026-11-18 — Skills v4 look, Phase C: the shared soft-glow toolkit (branch `look2`)
 - **Roy (18.11):** option 2 of the three mock-ups (branch `skilloptions`, `?skilllook=2`) for every skill, "no more designs with unclear squares". NEW `js/skillsv4/glow.js` (re-exported by `vfx.js`): `glowArc`, `glowBeam`, `glowWall`, `glowBurst`, `glowSparks`, `glowSmoke`, `groundLight`, `glowRing`, `glowDot`, `glowStreak`, `lamp`, `hitGlow`, `emit`, `tierOf` / `TIER` (low / mid / high / ult add layers), `ramp`. Style guide: `docs/skills-rework.md` §9.
 - **The shared kit made smooth** while `skillkit.js SMOOTH.on` (set by `skillsv4/online.js`; online v4 only; `?v4glow=0` keeps the old look for one page): every kit texture has a smooth twin (soft flare, ring band, rune ring 256 px, fill, decals incl. burn and scorch, glowing Greek letters; LinearFilter, no dither); `voxel()` / `vox` / `pv` / `pooled` build masks as rounded shapes of light per palette colour (`vfx.js smoothGeometry`, under fxrun's 4096-vertex batch limit); `pxfx.js pxSmooth` (same program, lift + 10: continuous tones, no Bayer fade) on glowVox, lightProp, kit wall and frost (a round shell); `slash` -> glowArc, `thrust` -> glowStreak, `rays` -> glowBurst, `burn` + groundLight, a v4 cast's kit `wall` -> glowWall and `impact` + sparks and ground light (dress); fx2d draws nothing for a v4 cast and every skill hit is `hitGlow`. `sky.js`: an fx lamp (`fx: true`) is lit by day too and taken first (the lamp pool, no new lights). All signatures kept; no mechanics touched.
