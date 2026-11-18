@@ -379,3 +379,14 @@ Every particle-like piece (sparks, glows, flares, smoke, ground light and rings,
 whole game (`GLOWP`, a ring buffer of 3072, moved on the GPU; the CPU writes a few floats when it emits). `glowArc`, `glowBeam` and
 `glowWall` are one draw each. Budgets: a normal skill at most 3 extra draws, an ultimate at most 6. The batch tests count kit
 pieces (`userData.skillKit`); GLOWP is one more draw while anything glows (`name === 'glowp'`).
+
+### The warrior in the soft glow (b01, b02 and ref.js's warrior skills, Phase C)
+No voxel props and no `lightProp` left in the warrior's skills (the one model is Salmon Toss's fish, drawn smooth). What was a prop
+is now light: an anvil a white-hot ingot falling with a streak (017), a phalanx or an iron bastion a held `glowArc` with its rim
+raised that turns with her (011, 038), the aegises, the hoplite's ghost, the banner's flame, Olympus' aegis, the laurel, a brand,
+spears hanging and flying, the March's host and road, Ares' towering glow and eyes a stream of soft glows (`b01.js mote`) into the
+one shared particle draw (no draw of their own, no allocation: one scratch record, `beat()` paces it). Cuts are `glowArc`s from her
+chest at the skill's own reach and arc (a chop is one rolled upright, `dir: -1`, sweeping down: 007, 034); spears and lances are
+`glowBeam`s (026, 035, 039's spear of Ares), a rift or a hook a flat beam (032, 006). Kit pieces kept where they read smooth (rune
+ring, crack / sigil / shield decals, the wall, telegraphs, afterimages, the core). Per-foe flashes are gone (the hit is `hitGlow`).
+Draws (batch tests, kit pieces + GLOWP): normal <= 3, ultimates <= 6.
