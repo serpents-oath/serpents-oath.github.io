@@ -6,6 +6,8 @@
 //                                                size; the variety knobs below)
 //   thrust(c, P, yaw, o)                         a thrust streak shooting forward along yaw (the 2D layer's streak, lance or bolt)
 //   burn(c, pos, o)                              a light burn decal (in place of the dark 'scorch')
+//   lightProp(key, rows, color, o)               a mask as one smooth shape of light (in place of vox / pv: no cubes)
+//   rays(c, P, o)                                a ray starburst and embers (fx2d burst): a strong moment
 //   evadeOn(g, p, time) / EVADE                  an evasion chance p for time s (g.jobs.evade asked first)
 //   weakenOn(g)                                  her side of core.cc 'weaken': a blow from a weakened foe is softened
 //   CRESCENT, NEEDLE, P_SHADOW, N_STEEL          the masks and default palettes slash / thrust use
@@ -128,6 +130,10 @@ export function dress(c) {
   k.v4dress = true; return c;
 }
 
+// rays(c, P, o): a ray starburst in the 2D layer (fx2d burst): o.pal (default the reference gold), size (2 m), n embers (8), motif,
+// delay (beats), warm. An ultimate's or a heavy blow's strong moment in the reference language; one sprite each, no draw
+export const P_GOLD = { W: '#fff4d0', H: '#f2a83a', E: '#3a1a08' };
+export const rays = (c, P, o = {}) => c.g?.fx2d?.burst?.(P, o.pal || P_GOLD, o) || null;
 // burn(c, pos, o): the lighter burn the old fire skills left (v4look B, to replace kit groundMark 'scorch', a dark noise of near
 // black pixels): kit groundMark kind 'burn', a glowing ember heart in the skill's colour, a warm stain dithered out to its rim,
 // a few bright cracks; o as groundMark's (r, life, color, rot...). Same material and program as every decal: no new program
@@ -241,6 +247,76 @@ export function pv(key, rows, pal, o = {}) {
   return grp;
 }
 export const fade = (grp, k) => setOpacity(grp, grp.userData.op * k);
+
+// ================================================================================================ light constructs (v4look B)
+// lightProp(key, rows, color, o): the old skills' language for a v4 prop (Roy 17.11: "keep the line of the skills before v4"):
+// the same mask a voxel model is drawn from (so an anvil stays an anvil, a drum a drum), but as ONE smooth shape of light: its
+// outline traced round the mask's cells and rounded (no steps, no cubes), its holes kept, pressed out with a soft bevel, in
+// one colour family (a pale face, its colour on the bevel, a deep back) under pxify's stepped light and dithered fade, the
+// same program as every lit pool model (glowVox), so it batches with them and warm.js already links it. Same size, pivot and
+// axes as voxel(rows, pal, o) (and pv: o.z, o.flat, the group's userData.inner and op), so a call site swaps vox / pv for it
+// and keeps its own animation. o.px (.12), o.depth (1, in px), o.opacity (1), o.hi (the face's light, default warm white), o.lift (-.32: its tones' shift, pxify: a face to the eye one step under white),
+// o.order (8), o.ro (the group's rotation order, 'YXZ' as vox; 'XYZ' as pv). Pooled like pv: built once per free model, never per frame.
+const LPOOL = new Map(), _lp = new THREE.Color(), _lq = new THREE.Color();
+function trace(rows) { // the mask's outlines: loops of grid corners, filled on the left; holes run the other way
+  const H = rows.length, W = Math.max(...rows.map((r) => r.length)), f = (x, y) => y >= 0 && y < H && x >= 0 && x < W && rows[y][x] && rows[y][x] !== '.' && rows[y][x] !== ' ';
+  const out = new Map(), key = (x, y) => x * 4096 + y, edges = [];
+  const add = (x0, y0, x1, y1) => { const e = { x0, y0, x1, y1, used: false }; edges.push(e); const k = key(x0, y0); (out.get(k) || out.set(k, []).get(k)).push(e); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (!f(x, y)) continue; // (y grows down: clockwise on screen keeps the cell on the right... traced as in image space)
+    if (!f(x, y - 1)) add(x, y, x + 1, y); if (!f(x + 1, y)) add(x + 1, y, x + 1, y + 1); if (!f(x, y + 1)) add(x + 1, y + 1, x, y + 1); if (!f(x - 1, y)) add(x, y + 1, x, y); }
+  const loops = [];
+  for (const e0 of edges) {
+    if (e0.used) continue; const L = []; let e = e0;
+    while (e && !e.used) {
+      e.used = true; L.push([e.x0, e.y0]);
+      const nx = out.get(key(e.x1, e.y1)) || [], dx = e.x1 - e.x0, dy = e.y1 - e.y0; let pick = null;
+      for (const n of nx) if (!n.used) { const tx = n.x1 - n.x0, ty = n.y1 - n.y0; if (tx === dy * -1 && ty === dx) { pick = n; break; } } // (a pinch: turn the same way every time)
+      e = pick || nx.find((n) => !n.used) || null;
+    }
+    if (L.length > 2) loops.push(L);
+  }
+  return { loops, W, H };
+}
+function simplify(L) { const o = []; for (let i = 0; i < L.length; i++) { const a = L[(i + L.length - 1) % L.length], b = L[i], c = L[(i + 1) % L.length]; if ((b[0] - a[0]) * (c[1] - b[1]) !== (b[1] - a[1]) * (c[0] - b[0])) o.push(b); } return o; }
+function vis(L, eps) { // Visvalingam: drop the corner whose triangle with its neighbours is smallest while under eps (a staircase becomes its slope)
+  L = L.slice(); const tri = (i) => { const a = L[(i + L.length - 1) % L.length], b = L[i], c = L[(i + 1) % L.length]; return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2; };
+  while (L.length > 4) { let bi = -1, bv = eps; for (let i = 0; i < L.length; i++) { const v = tri(i); if (v < bv) { bv = v; bi = i; } } if (bi < 0) break; L.splice(bi, 1); }
+  return L;
+}
+function chaikin(L, n) { for (let k = 0; k < n; k++) { const o = []; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } L = o; } return L; }
+const area = (L) => { let s = 0; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+const inside = (P, L) => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) { const a = L[i], b = L[j]; if ((a.y > P.y) !== (b.y > P.y) && P.x < (b.x - a.x) * (P.y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; };
+export function lightGeometry(rows, px = .12, depth = 1, color = '#ffd890', hi = '#fff4d8') {
+  const { loops, W, H } = trace(rows), pts = loops.map((L) => chaikin(vis(simplify(L), .55), 1).map(([x, y]) => new THREE.Vector2((x - W / 2) * px, (H / 2 - y) * px)));
+  const outer = [], holes = [];
+  for (const L of pts) (area(L.map((v) => [v.x, v.y])) < 0 ? outer : holes).push(L); // (traced with the cells on the right in image space: once y is flipped an outline turns clockwise, a hole the other way)
+  const shapes = outer.map((L) => new THREE.Shape(L));
+  for (const h of holes) { const s = shapes.find((S, i) => inside(h[0], outer[i])); if (s) s.holes.push(new THREE.Path(h)); }
+  const bev = Math.min(px * .4, depth * px * .45), d = Math.max(.001, depth * px - bev * 2);
+  const g = new THREE.ExtrudeGeometry(shapes, { depth: d, bevelEnabled: true, bevelThickness: bev, bevelSize: px * .32, bevelSegments: 1, curveSegments: 1, steps: 1 });
+  g.translate(0, 0, -d / 2); g.deleteAttribute('uv'); g.computeVertexNormals();
+  const N = g.attributes.normal, col = new Float32Array(N.count * 3); _lp.set(color); _lq.set(hi);
+  for (let i = 0; i < N.count; i++) { // (the face its colour lit toward the light, the bevel its colour, the back deep)
+    const z = N.getZ(i), k = 0, sh = z > .55 ? 1 : z < -.55 ? .5 : .8;
+    col[i * 3] = (_lp.r + (_lq.r - _lp.r) * k) * sh; col[i * 3 + 1] = (_lp.g + (_lq.g - _lp.g) * k) * sh; col[i * 3 + 2] = (_lp.b + (_lq.b - _lp.b) * k) * sh; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere();
+  return g;
+}
+export function lightProp(key, rows, color = '#ffd890', o = {}) {
+  key += '|' + color + (o.px ?? .12) + ':' + (o.depth ?? 1) + (o.z ? 'z' : '') + (o.flat ? 'f' : '');
+  let list = LPOOL.get(key); if (!list) LPOOL.set(key, (list = []));
+  let grp = null; for (const x of list) if (!x.parent) { grp = x; break; }
+  if (!grp) {
+    const m = pxify(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true }), PX.solid, 0, o.lift ?? -.32); // (glowVox's own material, one program: its mode and lift are uniforms; solid: stepped by facing, a lit face, a shaded bevel)
+    m.userData.own = false;
+    const mesh = new THREE.Mesh(lightGeometry(rows, o.px ?? .12, o.depth ?? 1, color, o.hi), m); mesh.renderOrder = o.order ?? 8;
+    if (o.z) mesh.rotation.y = -PI / 2; if (o.flat) mesh.rotation.x = -PI / 2;
+    grp = new THREE.Group(); grp.add(mesh); grp.userData.mats = [m]; grp.userData.inner = mesh; grp.userData.body = mesh; grp.userData.op = o.opacity ?? 1;
+    if (list.length < POOL_MAX) list.push(grp);
+  }
+  grp.position.set(0, 0, 0); grp.rotation.order = o.ro || 'YXZ'; grp.rotation.set(0, 0, 0); grp.scale.set(1, 1, 1); grp.visible = true; setOpacity(grp, grp.userData.op);
+  return grp;
+}
 // fl(c, pos, o): c.kit.flash drawn one step under the foes' HP plates (renderOrder 19, the plates' 20): a flash at a foe's
 // chest otherwise lands between two plates in the depth sort and splits their batched run (measured: two extra draws a foe).
 // CANDIDATE FOR THE KIT: the flash's own order.
