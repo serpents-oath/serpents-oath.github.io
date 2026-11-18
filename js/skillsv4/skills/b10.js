@@ -267,7 +267,7 @@ const _pk = new WeakMap();
 const vox = (key, rows, pal, o = {}) => {
   const T = TWIN.get(rows); if (!T) return vox0(key, rows, pal, o);
   let pk = _pk.get(pal); if (!pk) _pk.set(pal, (pk = Object.values(pal).join('')));
-  return spv('b10' + key + pk, T(pal), { r: Math.max(rows[0].length, rows.length) * (o.px ?? .12) / 2 });
+  return spv('b10' + key + pk, T(pal), { r: Math.max(rows[0].length, rows.length) * (o.px ?? .12) / 2, z: o.z });
 };
 
 // ------------------------------------------------------------------------------------------------ local helpers
@@ -637,7 +637,7 @@ export default {
       const g = c.g, p = c.p, LEN = 12;
       play('sv4_184_form', .9);
       c.at(.04, null, () => {
-        const f = c.origin.f, sx = Math.sin(f), sz = Math.cos(f), m = voxZ('lance.13', LANCE, LANCE_PAL, { px: .13, depth: 2, outline: false });
+        const f = c.origin.f, sx = Math.sin(f), sz = Math.cos(f), m = vox('lance.13z', LANCE, LANCE_PAL, { px: .13, z: true });
         const star = vox('star8.07', STAR8, STAR_PAL, { px: .07, depth: 1, outline: false }); let x = 0, y = 0, z = 0;
         c.kit.add(m, .75, (e, k) => {
           const t = e.t, grow = ease(Math.min(1, t / .3)), fly = t < .44 ? 0 : Math.min(1, (t - .44) / .12);
