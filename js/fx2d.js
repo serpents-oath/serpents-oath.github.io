@@ -543,6 +543,17 @@ export class Fx2D {
       this.motif(o.motif, { x: P.x + fx * (L + len), y: P.y, z: P.z + fz * (L + len) }, { x: Math.sin(a), z: Math.cos(a) }, .8, (o.delay || 0) + 2); } }
     this.cur = cur; this.tok = tok; return first;
   }
+  // a ray starburst at P (v4look B: an ultimate's or a heavy blow's strong moment, the reference's ray burst on the hit, big):
+  // the ray frames size m wide, a white star at its heart, n motifs ('ember' by default) flung round it, in pal's row (or the
+  // reference gold: o.warm); delay in beats. Cast time only
+  burst(P, pal, o = {}) {
+    if (!this.on) return null; this.build();
+    const cur = this.cur, tok = this.tok, s = o.size ?? 2, w = o.delay || 0; this.cur = o.warm ? this.goldRow(null) : this.palRow(pal); this.tok = null;
+    const e = this.emit({ frames: this.F.ray, hold: 2, delay: w, x: P.x, y: P.y, z: P.z, sx: 2.2 * s, rot: rnd() * 6 });
+    this.motif('star', P, { x: 0, z: 0 }, s * .6, w);
+    for (let i = 0, n = o.n ?? 8; i < n; i++) { const a = (i + rnd() * .5) / n * 6.283; this.motif(o.motif || 'ember', P, { x: Math.sin(a), z: Math.cos(a) }, s * .5, w + (i % 2)); }
+    this.cur = cur; this.tok = tok; return e;
+  }
   // a jagged bolt (or, off the lightning family, a bright streak) from a to b
   line(a, b, s, w, bolt) {
     const F = this.F, ax = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, L = Math.hypot(ax.x, ax.y, ax.z) || 1;
