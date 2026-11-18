@@ -45,7 +45,7 @@ import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield } from '../prims.js';
 import { vox as vox0, bill, burn } from '../vfx.js';
-import { disc, voxZ, lasting, pv as spv, burst } from './b07.js';
+import { disc, voxZ, lasting, pv as spv, burst, glowPack, sparks as gsparks } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -57,7 +57,7 @@ const ease = (k) => 1 - (1 - k) * (1 - k);
 const camYaw = (cam, x, z) => (cam ? Math.atan2(cam.position.x - x, cam.position.z - z) : 0);
 const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 const V = new THREE.Vector3(); // (a scratch point for g.fx.spawn: no allocation in a frame)
-const sparks = (g, P, n, o) => g.fx?.spawn?.(V.set(P.x, P.y, P.z), n, o);
+const sparks = gsparks; // (b07.js: soft glow sparks while SMOOTH is on)
 const allies = (g, o) => (g.mageAllies ? g.mageAllies.list(o) : []);
 const yOf = (h, p) => (h.pos.y ?? p.pos.y);
 
@@ -311,7 +311,7 @@ function rainOf(c, P, o) {
 }
 
 // ------------------------------------------------------------------------------------------------ the skills
-export default {
+export default glowPack({
   // ================================================================================== job 4: Aegis Bearer (Athena)
   // ---- Sanctified Strike (STRIKE): Athena's aegis appears high over one foe, face up, turning, and comes down on it like a
   // seal: a burst of holy silver light where it lands
@@ -915,4 +915,4 @@ export default {
       sv4_191_burst: { rv: .9, f(A, t) { A.tone(t, { fc: [[0, 120], [.6, 36]], a: .002, d: .6, v: .9 }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 1000, d: .6, v: .9 }); for (const [i, f] of [1047, 1319, 1568, 2093].entries()) A.tone(t + i * .03, { w: 'triangle', f, a: .003, d: .9, v: .05 }); } },
     },
   },
-};
+});

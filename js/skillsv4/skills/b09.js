@@ -21,7 +21,7 @@ import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal, healBoost } from '../prims.js';
 import { vox as vox0, bill } from '../vfx.js';
-import { pv as spv, burst } from './b07.js';
+import { pv as spv, burst, glowPack } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -193,7 +193,7 @@ function rainRun(c, h, pick, onBlow) {
 // once every HARMONY.every s of her game clock (the blow still lands on every cast); another player's replay never touches it
 export const HARMONY = { every: 3, next: -1e9 };
 
-export default {
+export default glowPack({
   // ================================================================================== job 2: Keeper of Ambrosia (gold-white)
   // ---- Grace Step (MOBILITY, pure): a short step of light (5 m), no blow; petals scatter where she left and gold where she lands
   'SKL-160': {
@@ -607,7 +607,7 @@ export default {
             cl.position.set(f.pos.x, gy + .9, f.pos.z); cl.rotation.set(-PI / 2, 0, -e.t * 4.6); cl.scale.set(s, s, s);
             setOpacity(cl, .55 + .45 * k);
             if (e.t >= 1.3) {
-              if (!e.burst) { e.burst = true; resolveHit(c, H[1], 0, null, true, [f]); c.kit.raw.flash(topOf(f, .55), { color: '#5affe8', r: 2, life: .24 }); c.kit.raw.shock(f.pos, { color: '#8a5aff', r0: .2, r1: 2.4, life: .3 }); g.hitstop?.(.05); play('sv4_173_burst', 1); }
+              if (!e.burst) { e.burst = true; resolveHit(c, H[1], 0, null, true, [f]); c.kit.flash(topOf(f, .55), { color: '#5affe8', r: 2, life: .24 }); c.kit.shock(f.pos, { color: '#8a5aff', r0: .2, r1: 2.4, life: .3 }); g.hitstop?.(.05); play('sv4_173_burst', 1); }
               return false;
             }
             if (Math.floor(e.t / .33) !== Math.floor((e.t - dt) / .33)) play('sv4_173_tick', .4 + k * .4);
@@ -702,4 +702,4 @@ export default {
       sv4_175_judgement: { rv: .9, f(A, t) { A.tone(t, { fc: [[0, 165], [.7, 55]], a: .003, d: .8, v: .5 }); A.nz(t, { type: 'bandpass', q: 1, fc: [[0, 6000], [.6, 700]], a: .005, d: .6, v: .3 }); for (const [i, f] of [880, 1109, 1319, 1760].entries()) A.tone(t + .05 + i * .04, { w: 'sine', f, a: .005, d: 1.1, v: .035 }); } },
     },
   },
-};
+});

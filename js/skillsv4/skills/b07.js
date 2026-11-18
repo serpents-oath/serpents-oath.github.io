@@ -38,12 +38,12 @@
 // (pv), the fire skills' dark scorch is vfx.js burn, the ultimates burst in rays; timing, sizes and mechanics as they were.
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
-import { voxel, setOpacity } from '../../skillkit.js';
+import { voxel, setOpacity, SMOOTH } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { tickBuffs } from '../../skillbook.js';
 import { shield, partyHeal } from '../prims.js';
-import { pxify, PX } from '../../pxfx.js';
-import { pooled, bill, fl, burn } from '../vfx.js';
+import { pxify, pxSmooth, PX } from '../../pxfx.js';
+import { pooled, bill, fl, burn, emit, ramp, glowSparks, glowRing, glowBurst, groundLight } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -53,9 +53,55 @@ const topOf = (e, k = .6) => ({ x: e.pos.x, y: e.pos.y + (e.T?.height || 1.8) * 
 const alive = (e) => !!e && !e.dead && e.state !== 'spawn' && !e.hidden;
 const ease = (k) => 1 - (1 - k) * (1 - k);
 const V = new THREE.Vector3(); // (a scratch point for g.fx.spawn: no allocation in a frame)
-const sparks = (g, P, n, o) => g.fx?.spawn?.(V.set(P.x, P.y, P.z), n, o);
+// (Phase C: soft sparks with trails in the shared glow draw, not the old square pixels)
+export const sparks = (g, P, n, o = {}) => (SMOOTH.on ? glowSparks(g, P, { color: o.colors?.[1] || o.colors?.[0] || '#ffd24a', n, speed: (o.speed ?? 3) * 1.4, up: 2, life: (o.life ?? .45) * 1.1, size: (o.size ?? .09) * .38, gravity: Math.min(1, (o.gravity ?? 4) / 6), tier: 'mid' }) : g.fx?.spawn?.(V.set(P.x, P.y, P.z), n, o));
 // a piece that lives on when a skill cuts into the cast (Cast.interrupt keeps `launched` pieces), the cast open for its life
 export const lasting = (c, ent, life) => { if (ent) ent.launched = true; c.finish(c.t + life + .1); return ent; };
+
+// ------------------------------------------------------------------------------------------------ Phase C: option 2 (Roy 18.11)
+// "No more designs with unclear squares": while skillkit SMOOTH is on (online, v4), every cast of the wizard's four batches gets a
+// kit view (glowKit, by glowPack round each run) whose sprite pieces are soft glow in the ONE shared particle draw (glow.js
+// GLOWP) instead of a draw each: flash -> a soft flare and halo, shock -> a ring of light on the ground, trail -> a stream of
+// soft glows (and a spark now and then), impact -> both and chips, debris -> soft lit chips falling. Every one lights the ground
+// under it (groundLight by the cast's tier: a decal, a lamp from tier 2). Same calls, same times, same sizes: look only.
+const _sp = { p: [0, 0, 0], v: [0, 0, 0], delay: 0, life: .3, size: .3, shape: 1, gmul: 0, grow: 0, c0: null, c1: null, e: 1, solid: 0, floor: -1e4, trail: .06 };
+function puff(g, x, y, z, R, size, life, e, shape = 1, vx = 0, vy = 0, vz = 0, gmul = 0, floor = -1e4, solid = 0) { // (one particle, no allocation)
+  const s = _sp; s.p[0] = x; s.p[1] = y; s.p[2] = z; s.v[0] = vx; s.v[1] = vy; s.v[2] = vz; s.life = life; s.size = size; s.shape = shape; s.gmul = gmul;
+  s.c0 = R.hot; s.c1 = shape === 3 ? R.deep : R.mid; s.e = e; s.solid = solid; s.floor = floor; emit(g, s);
+}
+export function glowKit(c) {
+  const K = c?.kit; if (!SMOOTH.on || !K || K.glowView) return c; K.glowView = true;
+  const g = c.g, gy = (P) => K.raw.ground(P.x, P.z, P.y - 1);
+  K.flash = (pos, o = {}) => { const R = ramp(o.color || '#ffd24a'), r = o.r ?? 1.2, life = o.life ?? .22;
+    puff(g, pos.x, pos.y, pos.z, R, r * .62, life * 1.25, 1.15, 4); puff(g, pos.x, pos.y, pos.z, R, r * .95, life * 1.6, .55, 1);
+    if (r >= 1.4) groundLight(c, pos, { color: o.color, r: r * 1.1, life: life * 2, e: .22, lamp: r >= 2.2 });
+    return K.add(null, life); };
+  K.shock = (pos, o = {}) => { const life = o.life ?? .45; glowRing(c, { x: pos.x, y: o.y ?? gy(pos), z: pos.z }, { color: o.color || '#ffd8a0', r0: o.r0 ?? .4, r: o.r1 ?? 3, life, e: .85 * (o.opacity ?? 1) });
+    if (o.upd) { const r0 = o.r0 ?? .4, r1 = o.r1 ?? 3; return K.add(null, life, (e, k) => o.upd(e, k, r0 + (r1 - r0) * (1 - (1 - k) ** 2))); } return K.add(null, life); };
+  K.trail = (getPos, o = {}) => { const R = ramp(o.color || '#ffb050'), every = Math.max(.022, (o.every ?? .025) * 1.3), size = (o.size ?? .16) * 2.6, life = (o.life ?? .35) * 1.1, rise = o.rise ?? 0, stop = o.stopAt ?? 1, j = o.jitter ?? .06; let acc = 0, n = 0;
+    return K.add(null, o.dur ?? 1, (e, k, dt) => { const p = k < stop ? getPos() : null; if (!p) { acc = 0; return k >= 1 - 1e-6 ? false : undefined; } acc += dt;
+      while (acc >= every) { acc -= every; n++; puff(g, p.x + (Math.random() - .5) * j, p.y + (Math.random() - .5) * j, p.z + (Math.random() - .5) * j, R, size, life, .75, 1, 0, rise, 0);
+        if (n % 3 === 0) puff(g, p.x, p.y, p.z, R, .028, life * 1.2, 1.3, 2, (Math.random() - .5) * 2.4, .6 + Math.random() * 1.6, (Math.random() - .5) * 2.4, 1, gy(p) + .03); }
+      if (k >= 1 - 1e-6) return false; }); };
+  K.debris = (pos, o = {}) => { const n = Math.max(2, Math.round((o.n ?? 6) * .8)), cols = o.colors || ['#8a7058', '#c8a878', '#5a4a3a'], fl = gy(pos) + .05;
+    for (let i = 0; i < n; i++) { const a = (o.a0 ?? 0) + (o.spread ?? TAU) * (i + Math.random() * .7) / n, sp = (o.speed ?? 4) * (.6 + Math.random() * .7), r0 = o.r0 ?? 0;
+      puff(g, pos.x + Math.sin(a) * r0, pos.y + (o.y0 ?? .2), pos.z + Math.cos(a) * r0, ramp(cols[i % cols.length]), (o.size ?? .16) * 1.5 * (.7 + Math.random() * .6), (o.life ?? 1.1) * .7, .9, 3, Math.sin(a) * sp, (o.up ?? 5) * (.7 + Math.random() * .6), Math.cos(a) * sp, 1, fl, .8); }
+    return []; };
+  K.runes = (pos, o = {}) => { // (no glyph sprites: soft motes of light circling up as the runes did, each its own little wake)
+    const n = o.n ?? 6, R = ramp(o.color || '#ffd24a'), r = o.r ?? 1.6, life = o.life ?? 1, y0 = pos.y + (o.y ?? .4), sz = (o.size ?? .55) * .55, x0 = pos.x, z0 = pos.z; let acc = 0;
+    return [K.add(null, life + (o.delay ?? 0) * n, (e, k, dt) => { acc += dt; if (acc < .03) return; acc = 0;
+      for (let i = 0; i < n; i++) { const t = e.t - (o.delay ?? 0) * i; if (t < 0 || t > life) continue; const q = t / life, a = i / n * TAU + (o.a0 || 0) + q * (o.spin ?? .6), rr0 = r * (o.out ? 1 + q * o.out : 1), f = q < .15 ? q / .15 : q > .7 ? (1 - q) / .3 : 1;
+        puff(g, x0 + Math.sin(a) * rr0, y0 + q * (o.rise ?? .8), z0 + Math.cos(a) * rr0, R, sz * (.6 + .4 * f), .2, .9 * f); } })]; };
+  K.impact = (pos, o = {}) => { const col = o.color || '#ffd24a'; K.flash({ x: pos.x, y: pos.y + (o.h ?? 1), z: pos.z }, { color: col, r: o.r ?? 1.4, life: o.life ?? .2 });
+    if (o.ring !== false) K.shock(pos, { color: col, r0: .2, r1: o.ringR ?? 1.4, life: .3 });
+    if (o.chips) K.debris({ x: pos.x, y: pos.y + (o.h ?? 1) * .6, z: pos.z }, { n: o.chips, colors: o.chipColors || [col], size: .1, speed: 3, up: 3, life: .6 }); };
+  return c;
+}
+// each skill's run behind glowKit (its source still what warm.js reads: String(run))
+export function glowPack(P) {
+  for (const id in P) { const s = P[id], run = s?.run; if (typeof run !== 'function') continue; s.run = function (c) { return run.call(this, glowKit(c)); }; s.run.toString = () => String(run); }
+  return P;
+}
 
 // ------------------------------------------------------------------------------------------------ smooth shapes (v4look B)
 // Roy 17.11 ("keep the line of the skills from before v4"): this batch's signature props were voxel masks (bolts, discs, crowns,
@@ -105,7 +151,7 @@ export function vgeo(key, build) {
       for (let j = 0; j < k; j++) {
         const ro = r * (1 - j / k), ri = r * (1 - (j + 1) / k), h = tones[j];
         if (ri <= 1e-4) for (let i = 0; i < n; i++) { const b0 = i / n * TAU, b1 = (i + 1) / n * TAU; B.tri(cx, cy, h, cx + Math.cos(b0) * ro, cy + Math.sin(b0) * ro * sy, h, cx + Math.cos(b1) * ro, cy + Math.sin(b1) * ro * sy, h); }
-        else B.ring(cx, cy, ri, ro, h, h, 0, TAU, n, null, sy);
+        else B.ring(cx, cy, ri, ro, tones[j + 1] ?? h, h, 0, TAU, n, null, sy); // (its inner edge the next tone in: a smooth gradient, Phase C)
       }
       return B;
     },
@@ -136,7 +182,7 @@ export function pv(key, build, o = {}) {
   const k = key + '|' + (o.lift ?? .1) + (o.flat ? 'f' : '') + (o.z ? 'z' : '') + (o.order ?? 8);
   const grp = pooled(k, () => {
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true });
-    pxify(m, PX.flat, 0, o.lift ?? .1); m.userData.own = true;
+    pxify(m, PX.flat, 0, o.lift ?? .1); if (SMOOTH.on) pxSmooth(m); m.userData.own = true; // (Phase C: smooth light, no steps, no dither)
     const mesh = new THREE.Mesh(vgeo(key, build), m); mesh.renderOrder = o.order ?? 8; mesh.frustumCulled = false;
     if (o.z) mesh.rotation.y = -PI / 2;
     if (o.flat) mesh.rotation.x = -PI / 2;
@@ -149,6 +195,10 @@ export function pv(key, build, o = {}) {
 export const fade = (grp, k) => setOpacity(grp, grp.userData.op * k);
 const BURST_V = (col, n) => (B) => { const T = steps(col, 4); for (let i = 0; i < n; i++) B.ray(0, 0, i / n * TAU, .1, i % 2 ? .62 : 1, i % 2 ? .12 : .2, T[i % 2 ? 1 : 2], T[3]); B.disc(0, 0, .28, [T[2], T[3], '#ffffff'], 18); };
 export function burst(c, P, o = {}) {
+  if (SMOOTH.on) { // (Phase C: the ultimates' moment a soft gold-white flare, rays with trails, ground light, smoke by tier)
+    const col = o.col || '#ffd24a', r = o.r ?? 3; if (o.flat) { glowRing(c, P, { color: col, r0: r * .2, r, life: (o.life ?? .35) * 1.2, e: (o.opacity ?? 1) * .9 }); return c.kit.add(null, o.life ?? .35); }
+    glowBurst(c, P, { color: col, size: r * .55 * (o.opacity ?? 1), rays: o.n ?? 12, n: 12, r: r * .7, speed: 6 + r }); return c.kit.add(null, o.life ?? .35);
+  }
   const col = o.col || '#ffd24a', n = o.n ?? 12, m = pv('burst' + col + n, BURST_V(col, n), { order: o.order, opacity: o.opacity }), inner = m.userData.inner, r = o.r ?? 3, life = o.life ?? .35, spin = o.spin ?? .7;
   m.position.set(P.x, P.y, P.z); if (o.flat) m.rotation.set(-PI / 2, 0, 0);
   return c.kit.add(m, life, (e, k, dt, cam) => { if (cam && !o.flat) m.quaternion.copy(cam.quaternion); inner.scale.setScalar(r * (.3 + .7 * (1 - (1 - Math.min(1, k * 2.4)) ** 2))); inner.rotation.z = spin * e.t; fade(m, k < .5 ? 1 : (1 - k) / .5); });
@@ -326,7 +376,7 @@ function heatTo(g, c, n) {
 export const B07 = { HEAT }; // (the test reads it)
 
 // ------------------------------------------------------------------------------------------------ the skills
-export default {
+export default glowPack({
   // ================================================================================== job 1: Arcana Apprentice (shared by both callings)
   // ---- Ember Bolt (STRIKE): a small fireball from her palm at one foe, embers falling from it; a pop of flame where it lands
   'SKL-120': {
@@ -421,6 +471,7 @@ export default {
         const f = c.origin.f, x0 = p.pos.x, z0 = p.pos.z, y0 = p.pos.y + 1.15, sx = Math.sin(f), sz = Math.cos(f);
         const m = pv('shard', SHARD_V, { r: .85 }); m.rotation.set(-.35, f - PI / 2, 0);
         c.kit.add(m, .3, (e, k) => { const d = .6 + 8 * Math.min(1, e.t / .17); m.position.set(x0 + sx * d, y0 - .15 * k, z0 + sz * d); fade(m, k < .6 ? 1 : (1 - k) / .4); });
+        c.kit.trail(() => m.position, { color: '#9ae4ff', size: .13, life: .22, dur: .2, every: .012 }); // (Phase C: a cold streak behind it)
         play('sv4_123_shoot', .8);
       });
       runStd(c, {
@@ -490,7 +541,9 @@ export default {
         const P = at(p, p.facing, .55 - k * .4, 1.2 + Math.sin(k * PI) * .15); m.position.set(P.x, P.y, P.z); m.rotation.set(0, p.facing + e.t * 9, 0);
         const s = k < .25 ? k / .25 : k < .7 ? 1 : 1 - (k - .7) / .3 * .8; m.scale.set(s, s, s); fade(m, k < .8 ? 1 : (1 - k) / .2);
       });
+      c.kit.trail(() => m.position, { color: '#b49aff', size: .2, life: .3, dur: .42 }); // (Phase C: the focus leaves a violet glow)
       runStd(c, { buffAt: .36, buff(c) {
+        if (SMOOTH.on) groundLight(c, p.pos, { color: '#9a7aff', r: 1.6, life: .6, e: .4 });
         c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.15, z: p.pos.z }, { color: '#c8b8ff', r: 1.3, life: .2 });
         c.kit.runes(p.pos, { n: 4, r: .7, color: '#9a7aff', life: .7, rise: 1, out: .8, y: .9, size: .4 });
         play('sv4_125_lock', .8);
@@ -516,11 +569,12 @@ export default {
         const f = p.facing, T = c.markTgt, aim = T ? null : c.aimPoint(8);
         for (let i = 0; i < 3; i++) {
           const s0 = at(p, f + SIDE[i], .9, i === 1 ? 2.1 : 1.4), x0 = s0.x, y0 = s0.y, z0 = s0.z;
-          c.kit.core(s0, { color: COLS[i], r: .2, life: .42, upd(e, k) {
+          const ce = c.kit.core(s0, { color: COLS[i], r: .2, life: .42, upd(e, k) {
             const tx = T ? T.pos.x : aim.x, tz = T ? T.pos.z : aim.z, ty = T ? T.pos.y + 1.1 : p.pos.y + 1.1, q = k < .25 ? 0 : (k - .25) / .75, qq = q * q;
             const bow = Math.sin(q * PI) * .9 * (i - 1); // (the outer two curve wide, the middle one arcs over)
             e.obj.position.set(x0 + (tx - x0) * qq + Math.cos(f) * bow, y0 + (ty - y0) * qq + (i === 1 ? Math.sin(q * PI) * .6 : 0) + (k < .25 ? k * .6 : .15), z0 + (tz - z0) * qq - Math.sin(f) * bow);
           } });
+          c.kit.trail(() => (ce.dead ? null : ce.obj.position), { color: COLS[i], size: .12, life: .26, dur: .42 }); // (Phase C: each its coloured wake)
         }
       });
       runStd(c, {
@@ -559,6 +613,7 @@ export default {
           went += Math.hypot(pos.x - lx, pos.z - lz); lx = pos.x; lz = pos.z;
           if (went < .85) return; went = 0; step++;
           const f = p.facing, side = step % 2 ? .16 : -.16, x = pos.x + Math.cos(f) * side, z = pos.z - Math.sin(f) * side, gy = c.kit.raw.ground(x, z, pos.y);
+          if (SMOOTH.on) { groundLight(c, { x, y: gy, z }, { color: '#ff7a1a', r: .42, life: 1.3, e: 1.1, lamp: false }); puff(g, x, gy + .1, z, ramp('#ffb43a'), .16, .5, 1, 1, 0, .5, 0); return; } // (Phase C: burning steps of light)
           const m = pv('foot', FOOT_V, { r: .3, lift: 0 }); m.position.set(x, gy + .06, z); m.rotation.set(0, f - PI / 2, 0);
           lasting(c, c.kit.add(m, 1.3, (e, k) => fade(m, k < .5 ? 1 : (1 - k) / .5)), 1.3);
         },
@@ -784,7 +839,7 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           c.kit.wall(p.pos, { color: COL[i], r0: .5, r1: R[i], h: .6 + i * .35, layers: 1, life: .3 + i * .06 });
-          if (i === 0) burn(c, p.pos, { r: 2.1, life: 1.4, color: '#ff8a2a' });
+          if (i === 0) { if (SMOOTH.on) groundLight(c, p.pos, { color: '#ff8a2a', r: 2.6, life: 1.4, e: .5 }); else burn(c, p.pos, { r: 2.1, life: 1.4, color: '#ff8a2a' }); } // (Phase C: the furnace's floor glows, no decal draw)
           if (i === 2) { g.shake?.(.2); g.hitstop?.(.04); }
           sparks(g, { x: p.pos.x, y: p.pos.y + .3, z: p.pos.z }, 4 + i * 3, { colors: ['#ffc84a', '#ff6a1a'], speed: 3 + i, gravity: 3, life: .45, size: .08 });
           play('sv4_134_wave', .6 + i * .2);
@@ -988,6 +1043,7 @@ export default {
         grow = Math.min(1, e.t / .45); const P = place(), j = 1 + (((e.t * 30) | 0) % 3) * .08; e.obj.position.set(P.x, P.y, P.z); e.obj.scale.setScalar(Math.max(.05, grow) * j);
         if (Math.random() < .06) sparks(g, P, 1, { colors: ['#ffffff', '#8ad0ff'], speed: 1.2, gravity: 0, life: .14, size: .05 });
       } }), 10.3);
+      lasting(c, c.kit.trail(() => (state === 'spent' || orb.dead ? null : hand), { color: '#8ad0ff', size: .22, life: .22, dur: 10.3, every: .07, jitter: .12 }), 10.3); // (Phase C: the held charge breathes light)
       runStd(c, { buffAt: .4, buff(c) {
         state = 'held'; c.kit.flash(place(), { color: '#e8f4ff', r: .9, life: .16 }); play('sv4_140_hold', .7);
         const off = core.on((ev) => {
@@ -1134,4 +1190,4 @@ export default {
       sv4_143_wrath: { rv: .8, f(A, t) { A.crk(t, .4, [900, 30], .6, 6000); A.tone(t, { fc: [[0, 110], [.8, 28]], a: .002, d: .85, v: 1 }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 800, d: .9, v: 1 }); A.metal(t + .02, 523, [1, 1.5, 2.25, 3.4], [.4, .3, .2, .12], [1.2, .9, .6, .4], .12); } },
     },
   },
-};
+});

@@ -33,7 +33,7 @@ import { pull, shield } from '../prims.js';
 import { bill } from '../vfx.js';
 import { play, alive, at, chest, gy, now, pv as pv0, fade, fl, tr, fly, overFoe } from './b03.js';
 import { radial, near, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR } from './b04.js';
-import { pv as spv, steps, burst } from './b07.js';
+import { pv as spv, steps, burst, glowPack } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -251,7 +251,7 @@ const TICK = (v = .2) => (A, t) => { A.nz(t, { type: 'bandpass', q: 8, f: 3200, 
 const HUM = (f, d, v = .06) => (A, t) => { A.tone(t, { w: 'sine', fc: [[0, f], [d, f * 1.5]], a: d * .4, d, v }); A.tone(t, { w: 'triangle', fc: [[0, f * 2], [d, f * 3]], a: d * .5, d, v: v * .4 }); };
 
 // ------------------------------------------------------------------------------------------------ the skills
-export default {
+export default glowPack({
   // ================================================================ job 4 · Rune Archmage
   // ---- Prism Rupture (STRIKE, 150): a spinning violet prism cut from the air flies at the foe and bursts into shards on it
   'SKL-144': {
@@ -729,4 +729,4 @@ export default {
       sv4_159_burst: { rv: 1.2, f(A, t) { BOOM(1.1)(A, t); A.tone(t - .25, { w: 'sine', fc: [[0, 880], [.25, 60]], a: .01, d: .25, v: .12 }); A.metal(t, 523, [1, 1.5, 2.25, 3], [.4, .3, .2, .1], [1.4, 1.1, .8, .5], .12); A.nz(t, { type: 'highpass', fc: [[0, 1500], [.6, 6000]], a: .002, d: .6, v: .3 }); } },
     },
   },
-};
+});
