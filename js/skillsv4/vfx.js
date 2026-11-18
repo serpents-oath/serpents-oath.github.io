@@ -23,11 +23,19 @@
 // span, ground, mirror, count, gap, step, alt, lead, motif, mn, warm; thrust: kind 'streak' | 'lance' | 'bolt', width, count, fan;
 // fx2d.js arc / thrust say what each does), burn (a light burn decal, kit groundMark 'burn'), and a cast's own rune ring takes
 // the place of the 2D layer's flare ring (dress, fx2d ringed).
+// Phase C (Roy 18.11: option 2 for every skill, "no more designs with unclear squares"; style guide docs/skills-rework.md §9):
+// with skillkit.js SMOOTH on (online.js; ?v4glow=0 off for a comparison) the same calls draw the soft glowing look of glow.js:
+// slash -> glowArc (a crescent that sweeps, its knobs mapped: kind, span, thick, ground, mirror, count, gap, step, alt, lead,
+// motif, warm, delay, roll, size), thrust -> glowStreak (lance: + a short glowBeam), rays -> glowBurst, burn -> the smooth burn
+// decal + groundLight, the cast's wall -> glowWall and impact + glow sparks and ground light (dress), every pooled model and
+// voxel() mask as rounded shapes of light (smoothGeometry, SMOOTH.geo) in pxify's smooth light (pxSmooth: no steps, no
+// dither), lightProp smooth too, and a v4 blow's hit hitGlow (SMOOTH.hit, fx2d.js). The glow helpers are re-exported here.
 // Performance (Roy 14.11): every piece is owned by the cast (c.kit), nothing allocates in the per-frame updates. No ink outlines
 // on pooled voxels (each mask carries its own dark rim).
 import * as THREE from '../three.module.min.js';
-import { voxel, setOpacity } from '../skillkit.js';
-import { pxify, PX } from '../pxfx.js';
+import { voxel, setOpacity, SMOOTH } from '../skillkit.js';
+import { pxify, pxSmooth, PX } from '../pxfx.js';
+import { glowArc, glowStreak, glowBeam, glowBurst, glowWall, glowSparks, groundLight, hitGlow, palColor } from './glow.js';
 import { warmLean } from '../fx2d.js';
 import { audio } from '../audio.js';
 import { t } from '../i18n.js';
@@ -69,7 +77,7 @@ export function litPal(pal) {
   LIT.set(pal, o); return o;
 }
 export const VOX_LIFT = .24;
-export function glowVox(o) { for (const m of o.userData.mats || []) if (m.side !== THREE.BackSide) pxify(m, PX.flat, 0, VOX_LIFT); return o; } // (the ink hull, BackSide, stays ink)
+export function glowVox(o) { for (const m of o.userData.mats || []) if (m.side !== THREE.BackSide) { pxify(m, PX.flat, 0, VOX_LIFT); if (SMOOTH.on) pxSmooth(m); } return o; } // (the ink hull, BackSide, stays ink)
 // pooled voxel models: a model whose last use has left the scene (the kit dropped it) is taken again, so after the first few
 // casts no material or geometry is made. The pool's own materials are never disposed by the kit (userData.own = false).
 const POOL = new Map(), POOL_MAX = 14;
@@ -92,6 +100,7 @@ const THR_KEYS = ['kind', 'width', 'count', 'fan', 'gap', 'motif', 'mn', 'warm',
 // the cut's own palette, about twice the old voxel crescent's width; one sprite of the layer's one draw. Only with the 2D layer
 // off (Settings, ?fx2d=0) the voxel crescent as before: roll turns it in its own plane, tilt lays it back, it swells and fades
 export function slash(c, P, yaw, o = {}) {
+  if (SMOOTH.on) return glowSlash(c, P, yaw, o);
   const X = c.g?.fx2d, px = o.px ?? .07, s1 = o.s1 ?? 1.1;
   if (X?.on) { CUT.size = o.size ?? Math.min(6.5, Math.max(2.4, 17 * px * s1 * 1.9)); CUT.roll = o.roll || 0; CUT.life = o.life ?? .2; for (const k of CUT_KEYS) CUT[k] = o[k];
     return X.arc(P, yaw, o.pal || P_SHADOW, CUT); }
@@ -103,12 +112,38 @@ export function slash(c, P, yaw, o = {}) {
 // a thrust streak from P along yaw (Twin Prick, Razor Waltz, Silent Edge's shine): it shoots `len` m forward and fades (A2: the
 // 2D layer's streak, as the old skills' lines; the voxel needle only with the layer off)
 export function thrust(c, P, yaw, o = {}) {
+  if (SMOOTH.on) return glowThrust(c, P, yaw, o);
   const X = c.g?.fx2d;
   if (X?.on) { CUT.len = (o.len ?? .7) * 1.3; CUT.life = o.life ?? .14; for (const k of THR_KEYS) CUT[k] = o[k]; return X.thrust(P, yaw, o.pal || N_STEEL, CUT); }
   const px = o.px ?? .045, g = vox('nd' + (o.pk || 'st') + px, NEEDLE, o.pal || N_STEEL, { px, depth: 1, outline: false });
   g.rotation.set(o.tilt ?? -1.2, yaw - PI / 2, 0);
   const sx = Math.sin(yaw), sz = Math.cos(yaw), len = o.len ?? .7, life = o.life ?? .14;
   return c.kit.add(g, life, (e, k) => { const d = len * ease(k); g.position.set(P.x + sx * d, P.y, P.z + sz * d); g.scale.set(1 + k * .4, 1, 1); setOpacity(g, k < .6 ? 1 : (1 - k) / .4); });
+}
+
+// Phase C: the same calls in the soft glowing look (glow.js). A cut is a glowArc whose sweep's middle lies at P: its chord the
+// 2D crescent's width (size x span), its kind its span and thickness, beats (delay, gap) 1/12 s as in the 2D layer
+const BEAT = 1 / 12, KIND = { cut: [2.4, 1], cleave: [2.8, 1.35], flick: [1.4, .7] };
+function glowSlash(c, P, yaw, o) {
+  const px = o.px ?? .07, s1 = o.s1 ?? 1.1, n = Math.max(1, Math.min(3, o.count | 0 || 1)), [span, thick] = KIND[o.kind] || KIND.cut;
+  const color = o.warm ? warmOf(palColor(o.pal || P_SHADOW)) : palColor(o.pal || P_SHADOW), life = o.life ?? .2;
+  let size = o.size ?? Math.min(6.5, Math.max(2.4, 17 * px * s1 * 1.9)), roll = o.roll || 0, dir = o.mirror ? -1 : 1, first = null;
+  for (let i = 0; i < n; i++) {
+    const W = size * (o.span ?? 1) * (o.kind === 'flick' ? .6 : 1), sp = span * Math.min(1.25, Math.max(.75, o.span ?? 1)), r1 = W / (2 * Math.sin(sp / 2)), L = (o.lead ?? .25) * i;
+    const cx = P.x + Math.sin(yaw) * (L - r1 * .78), cz = P.z + Math.cos(yaw) * (L - r1 * .78), cy = o.ground != null ? o.ground + .06 : P.y;
+    const e = glowArc(c, { x: cx, y: cy, z: cz }, yaw, { r0: r1 * .15, r1, span: sp, thick: thick * (o.thick ?? 1), dir, roll: o.ground != null ? 0 : roll * .6, lift: o.ground != null ? .08 : .3,
+      color, head: Math.min(.24, Math.max(.1, life * .75)), life: Math.max(.4, life * 2.1), delay: ((o.delay || 0) + i * (o.gap ?? 1)) * BEAT, light: i === 0 });
+    first ??= e; size *= o.step ?? .85; if (o.alt !== false) { dir = -dir; roll = -roll; }
+  }
+  if (o.motif) glowSparks(c, { x: P.x, y: P.y, z: P.z }, { color, n: (o.mn ?? 3) * 3, dir: { x: Math.sin(yaw), z: Math.cos(yaw) }, spread: 1.8, delay: (o.delay || 0) * BEAT + .08 });
+  return first;
+}
+function glowThrust(c, P, yaw, o) {
+  const color = o.warm ? warmOf(palColor(o.pal || N_STEEL)) : palColor(o.pal || N_STEEL), len = (o.len ?? .7) * 1.3 + 1, w = (o.width ?? 1) * (o.kind === 'lance' ? 1.8 : o.kind === 'bolt' ? .8 : 1), d = (o.delay || 0) * BEAT;
+  glowStreak(c, P, yaw, { len, life: o.life ?? .14, size: .1 * w, count: o.count, fan: o.fan ?? .22, gap: (o.gap ?? 0) * BEAT, delay: d, color });
+  if (o.kind === 'lance') glowBeam(c, P, { x: P.x + Math.sin(yaw) * len, y: P.y, z: P.z + Math.cos(yaw) * len }, { w: .3 * (o.width ?? 1), life: .2, delay: d, color, light: false });
+  if (o.motif) glowSparks(c, { x: P.x + Math.sin(yaw) * len, y: P.y, z: P.z + Math.cos(yaw) * len }, { color, n: (o.mn ?? 3) * 2, dir: { x: Math.sin(yaw), z: Math.cos(yaw) }, spread: 1.4, delay: d + .1 });
+  return null;
 }
 
 // ================================================================================================ the cast's dress (v4look A4 / A5)
@@ -127,17 +162,23 @@ export function dress(c) {
   k.runeRing = (pos, o = {}) => { X?.ringed?.(c.id); return rr(pos, o); }; // (v4look B: her own ring, so the 2D layer's flare ring of this cast goes)
   k.flash = (pos, o = {}) => fl(pos, { ...o, r: (o.r ?? 1.2) * FLASH_K });
   k.impact = (pos, o = {}) => im(pos, { ...o, r: (o.r ?? 1.4) * FLASH_K });
+  if (SMOOTH.on) { // (Phase C: the wall a soft ring wall, an impact its sparks and light too)
+    k.wall = (pos, o = {}) => glowWall(c, pos, { ...o, r0: o.r0 ?? .5, r1: o.r1 ?? 4, h: (o.h ?? .5) * 2.4, life: o.life ?? .5, color: o.color || '#ffd8a0' });
+    k.impact = (pos, o = {}) => { const r = im(pos, { ...o, r: (o.r ?? 1.4) * FLASH_K }), col = o.color || '#ffd24a';
+      glowSparks(c, { x: pos.x, y: pos.y + (o.h ?? 1), z: pos.z }, { color: col, n: 8 + (o.chips | 0) }); groundLight(c, pos, { color: col, r: (o.ringR ?? 1.4) * 1.4, life: .35, e: .35 }); return r; };
+  }
   k.v4dress = true; return c;
 }
 
 // rays(c, P, o): a ray starburst in the 2D layer (fx2d burst): o.pal (default the reference gold), size (2 m), n embers (8), motif,
 // delay (beats), warm. An ultimate's or a heavy blow's strong moment in the reference language; one sprite each, no draw
 export const P_GOLD = { W: '#fff4d0', H: '#f2a83a', E: '#3a1a08' };
-export const rays = (c, P, o = {}) => c.g?.fx2d?.burst?.(P, o.pal || P_GOLD, o) || null;
+export const rays = (c, P, o = {}) => (SMOOTH.on ? glowBurst(c, P, { color: palColor(o.pal || P_GOLD), size: o.size ?? 2, rays: o.n ?? 8, n: 10, delay: (o.delay || 0) * BEAT, r: (o.size ?? 2) * 1.1 }) : c.g?.fx2d?.burst?.(P, o.pal || P_GOLD, o)) || null; // (Phase C: glowBurst)
 // burn(c, pos, o): the lighter burn the old fire skills left (v4look B, to replace kit groundMark 'scorch', a dark noise of near
 // black pixels): kit groundMark kind 'burn', a glowing ember heart in the skill's colour, a warm stain dithered out to its rim,
 // a few bright cracks; o as groundMark's (r, life, color, rot...). Same material and program as every decal: no new program
-export const burn = (c, pos, o = {}) => c.kit.groundMark(pos, { ...o, kind: 'burn', color: o.color || '#ff8a3a' });
+export const burn = (c, pos, o = {}) => { const e = c.kit.groundMark(pos, { ...o, kind: 'burn', color: o.color || '#ff8a3a' });
+  if (SMOOTH.on) groundLight(c, pos, { color: o.color || '#ff8a3a', r: (o.r ?? 2) * 1.2, life: Math.min(1.2, (o.life ?? 2.5) * .45), e: .35 }); return e; }; // (Phase C: the smooth burn decal glows on the ground)
 
 // Nightglass's evasion (her side of a blessing the core does not carry): g.jobs.evade (entities.js Player.damage asks it before
 // her guard, never for a blow that must land, a sting or a marked ground attack) is asked this first while it lasts
@@ -302,12 +343,44 @@ export function lightGeometry(rows, px = .12, depth = 1, color = '#ffd890', hi =
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere();
   return g;
 }
+// smoothGeometry(rows, pal, px, depth) (Phase C, skillkit.js SMOOTH.geo: every voxel() mask while SMOOTH is on): the mask as rounded
+// shapes of light, one per colour of its palette (traced, simplified and rounded as lightGeometry, holes kept, a soft bevel),
+// darkest at the back, each next colour a hair in front, its colour lit by facing (face 1, bevel .8, back .56). Vertex colours,
+// no map: the same material and program as the cubes, so it batches as they did. Same size, pivot and axes as the cubes.
+function shapesOf(rows, px, eps = .55) {
+  const { loops, W, H } = trace(rows), pts = loops.map((L) => chaikin(vis(simplify(L), eps), 1).map(([x, y]) => new THREE.Vector2((x - W / 2) * px, (H / 2 - y) * px)));
+  const outer = [], holes = [];
+  for (const L of pts) (area(L.map((v) => [v.x, v.y])) < 0 ? outer : holes).push(L);
+  const shapes = outer.map((L) => new THREE.Shape(L));
+  for (const h of holes) { const s = shapes.find((S, i) => inside(h[0], outer[i])); if (s) s.holes.push(new THREE.Path(h)); }
+  return shapes;
+}
+export function smoothGeometry(rows, pal, px = .12, depth = 1, lean = 0) {
+  const H = rows.length, W = Math.max(...rows.map((r) => r.length)), groups = new Map();
+  for (const r of rows) for (const ch of r) { if (ch === '.' || ch === ' ' || pal[ch] == null) continue; const hx = String(pal[ch]).toLowerCase(); let gch = groups.get(hx); if (!gch) groups.set(hx, (gch = new Set())); gch.add(ch); }
+  const list = [...groups.entries()].map(([hx, set]) => { _lp.set(hx); return { hx, set, l: lum(_lp) }; }).sort((a, b) => a.l - b.l);
+  const pos = [], nrm = [], colr = [], bev = Math.min(px * .4, depth * px * .45), d = Math.max(.001, depth * px - bev * 2);
+  list.forEach(({ hx, set }, i) => {
+    const mask = rows.map((r) => { let o = ''; for (let x = 0; x < W; x++) o += set.has(r[x]) ? '#' : '.'; return o; });
+    const shapes = shapesOf(mask, px, lean ? 1.2 : .55); if (!shapes.length) return;
+    const g = new THREE.ExtrudeGeometry(shapes, { depth: d, bevelEnabled: lean < 2, bevelThickness: bev, bevelSize: px * .3, bevelSegments: 1, curveSegments: 1, steps: 1 });
+    g.translate(0, 0, -d / 2 + i * px * .04); g.computeVertexNormals();
+    const P = g.attributes.position, N = g.attributes.normal; _lp.set(hx);
+    for (let v = 0; v < P.count; v++) { const z = N.getZ(v), sh = z > .55 ? 1 : z < -.55 ? .56 : .8; pos.push(P.getX(v), P.getY(v), P.getZ(v)); nrm.push(N.getX(v), N.getY(v), z); colr.push(_lp.r * sh, _lp.g * sh, _lp.b * sh); }
+    g.dispose();
+  });
+  if (pos.length / 3 > 4000 && lean < 2) return smoothGeometry(rows, pal, px, depth, lean + 1); // (fxrun.js batches up to 4096 vertices: a big mask is simplified more, then unbevelled)
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  g.computeBoundingSphere(); return g;
+}
+SMOOTH.geo = smoothGeometry; SMOOTH.hit = hitGlow; // (used only while SMOOTH.on: online.js)
 export function lightProp(key, rows, color = '#ffd890', o = {}) {
   key += '|' + color + (o.px ?? .12) + ':' + (o.depth ?? 1) + (o.z ? 'z' : '') + (o.flat ? 'f' : '');
   let list = LPOOL.get(key); if (!list) LPOOL.set(key, (list = []));
   let grp = null; for (const x of list) if (!x.parent) { grp = x; break; }
   if (!grp) {
-    const m = pxify(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true }), PX.solid, 0, o.lift ?? -.32); // (glowVox's own material, one program: its mode and lift are uniforms; solid: stepped by facing, a lit face, a shaded bevel)
+    const m = pxify(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true }), PX.solid, 0, o.lift ?? -.32); if (SMOOTH.on) pxSmooth(m); // (Phase C: its light smooth) // (glowVox's own material, one program: its mode and lift are uniforms; solid: stepped by facing, a lit face, a shaded bevel)
     m.userData.own = false;
     const mesh = new THREE.Mesh(lightGeometry(rows, o.px ?? .12, o.depth ?? 1, color, o.hi), m); mesh.renderOrder = o.order ?? 8;
     if (o.z) mesh.rotation.y = -PI / 2; if (o.flat) mesh.rotation.x = -PI / 2;
@@ -382,3 +455,6 @@ export function installB03State(g) {
   const wrap = (k) => { const f0 = g[k]; if (typeof f0 !== 'function') return; g[k] = (e, mul, ...r) => f0(e, now(g) < ST.oathUntil && e && e.marked > now(g) ? mul * (1 + ST.oathAdd) : mul, ...r); };
   wrap('hitEnemy'); wrap('basicHit');
 }
+
+// ================================================================================================ the glow toolkit (Phase C)
+export { TIER, tierOf, ramp, palColor, emit, lamp, glowArc, glowBeam, glowWall, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowDot, glowStreak, hitGlow } from './glow.js';

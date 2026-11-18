@@ -26,6 +26,8 @@
 // Skills v4 (Roy 17.11, v4look): v4 casts get the layer in their own warm row (warmRow; a violet never drifts pink, warmLean),
 // their cuts are arc() / thrust() (skillsv4/vfx.js slash / thrust, with variety knobs: cut / cleave / flick, lance, bolt, count,
 // ground, motif...), and a cast that draws its own rune ring drops this layer's flare ring (ringed).
+// Skills v4 Phase C (Roy 18.11, option 2: the soft glowing look, skillsv4/glow.js): with skillkit.js SMOOTH on, a v4 cast draws
+// nothing in this layer (its cuts, beams and bursts are glow.js pieces) and every skill blow's hit is glow.js hitGlow (SMOOTH.hit; SMOOTH is on only online with v4).
 //
 // Cost: one InstancedMesh (one draw call for every 2D sprite), a fixed pool of MAX sprites, no allocation per frame. Each
 // cast has a sprite budget; it shrinks as the pool fills (many casts at once: each gets less, never more than MAX in all),
@@ -35,6 +37,7 @@ import { SKILLS } from './weapons.js';
 import { pref, onPref } from './prefs.js';
 import { JOB_SKILLS } from './online/jobskills.js';
 import { fxLow } from './pxfx.js';
+import { SMOOTH } from './skillkit.js';
 
 // on? ?fx2d=1 / ?fx2d=0 (this page only) wins over the setting
 export function fx2dOn(loc = typeof location !== 'undefined' ? location : null) {
@@ -574,7 +577,7 @@ export class Fx2D {
     // cast gets the 2D layer too, in its own colours: its motifs in its own row, its ring, crescent and hit rays in its warm row
     // (warmRow: its colour leaning gold, a small hue of its own), never the shared class gold, so two v4 skills keep apart.
     // SKILLS[id].fx2d (registry.js, from the entry's e.fx2d): 'full' (default) | 'flare' (the ground ring only) | false (hit stars only)
-    if (R.v4 && R.mode === false) { this.tok = null; return false; }
+    if (R.v4 && (R.mode === false || SMOOTH.on)) { this.tok = null; return false; } // (Phase C: a v4 cast's look is all glow.js)
     this.stats.casts++;
     try { if (!R.basic && !(o.remote && load > .5)) this.flare(R, p); if (R.mode !== 'flare') (CUSTOM[id] || generic)(this, R, p, tgt, fxLow() ? k * .6 : k, o); } catch (e) { console.warn('fx2d', id, e); }
     this.tok = null; return true;
@@ -617,6 +620,7 @@ export class Fx2D {
     const now = this.g.time ?? 0, L = this.last && now - this.last.t < 3 ? this.last : null;
     if ((this.hitAt.get(e) ?? -9) > now - .18 || this.starsBeat >= 4 || this.live > MAX * .8) return;
     this.hitAt.set(e, now); this.starsBeat++;
+    if (SMOOTH.on) { const V = (extra.sid && recipeOf(extra.sid)) || L?.R || null; if (!V?.basic) SMOOTH.hit?.(this.g, e, { color: V?.color || '#ffd890', ult: V?.ult }); return; } // (Phase C, online v4 only: every skill blow (skillcore.js strike: extra.sid) gets glow.js hitGlow, never the 2D stars)
     const R = L?.R, el = R?.el || EL_ALIAS[extra.el] || extra.el || 'physical';
     this.cur = L ? L.row : this.row('hit:' + el, el === 'physical' ? '#fff0c4' : (ACCENT[el] || ACCENT.physical)[0], '#160f24', el); this.tok = null;
     const s = (R?.size || 1) * (R?.basic ? .6 : 1), q = { x: e.pos.x, y: e.pos.y + (e.T?.height || 1.8) * .6, z: e.pos.z };

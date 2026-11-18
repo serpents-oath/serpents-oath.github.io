@@ -34,15 +34,18 @@ const FRAG_MAIN = `
     else if (pxMode < 2.5) { float r = length(vPxUv * 2.0 - 1.0); pxT = r > 0.93 ? 0.0 : 1.0 - r * 0.8; } // a disc: light at the heart, an ink rim
     else if (pxMode < 3.5) { pxT = vPxUv.y * 0.8 + vPxUv.x * 0.45 - 0.2; diffuseColor.a *= clamp(vPxUv.x * 1.8, 0.0, 1.0); }
     else { pxT = 0.62; }
-    pxT = clamp(pxT + pxLift, 0.0, 0.999);
-    float pxB = floor(pxT * 5.0);
+    bool pxSm = pxLift > 5.0; // (smooth, skills v4 Phase C: pxLift + 10, pxSmooth(): the same tones as a continuous ramp, a fade with no dither)
+    pxT = clamp(pxT + (pxSm ? pxLift - 10.0 : pxLift), 0.0, 0.999);
+    float pxB = pxSm ? pxT * 5.0 - 0.5 : floor(pxT * 5.0);
     // the tones are worked out near display space (square roots) so a dark colour's light stays dark and a pale one's shade
     // stays pale: shades darken and lean violet, lights brighten and warm a little
     vec3 pxG = sqrt(max(diffuseColor.rgb, vec3(0.0))), pxVg = sqrt(pxShade), pxWg = sqrt(pxLight);
-    pxG = pxB < 0.5 ? mix(pxG * 0.45, pxVg, 0.45) : pxB < 1.5 ? mix(pxG * 0.76, pxVg, 0.16) : pxB < 2.5 ? pxG : pxB < 3.5 ? pxG * 1.12 + pxWg * 0.06 : pxG * 1.26 + pxWg * 0.12;
+    vec3 pxT0 = mix(pxG * 0.45, pxVg, 0.45), pxT1 = mix(pxG * 0.76, pxVg, 0.16), pxT3 = pxG * 1.12 + pxWg * 0.06, pxT4 = pxG * 1.26 + pxWg * 0.12;
+    if (pxSm) { float b = clamp(pxB, 0.0, 4.0); pxG = b < 1.0 ? mix(pxT0, pxT1, b) : b < 2.0 ? mix(pxT1, pxG, b - 1.0) : b < 3.0 ? mix(pxG, pxT3, b - 2.0) : mix(pxT3, pxT4, b - 3.0); }
+    else pxG = pxB < 0.5 ? pxT0 : pxB < 1.5 ? pxT1 : pxB < 2.5 ? pxG : pxB < 3.5 ? pxT3 : pxT4;
     pxG = min(pxG, vec3(1.0));
     diffuseColor.rgb = pxG * pxG;
-    diffuseColor.a = floor(clamp(diffuseColor.a, 0.0, 1.0) * 4.0 + pxBayer(gl_FragCoord.xy)) / 4.0;
+    diffuseColor.a = pxSm ? clamp(diffuseColor.a, 0.0, 1.0) : floor(clamp(diffuseColor.a, 0.0, 1.0) * 4.0 + pxBayer(gl_FragCoord.xy)) / 4.0;
     if (diffuseColor.a <= 0.0) discard;
   }
 `;
@@ -61,6 +64,9 @@ export function pxify(m, mode = PX.solid, inner = 0, lift = 0) {
   m.onBeforeCompile.sideFree = true; // (perf164, render.js split: its shading reads the normal attribute itself, with abs(): the same on either face)
   return m;
 }
+// the same look smooth (skills v4 Phase C, Roy 18.11 option 2: "no unclear squares"): the tones as one continuous ramp and the fade
+// a plain wash, no ordered dither. Same program (pxLift carries it: + 10), so fxrun.js still batches it with the stepped ones
+export function pxSmooth(m) { const u = m?.userData?.pxU; if (u && u.lift.value < 5) u.lift.value += 10; return m; }
 // set the steps' layout from the geometry the material is first worn on (a ring or a disc steps across, the rest by facing)
 export function pxTag(o) {
   const m = o?.material, u = m?.userData?.pxU, G = o.geometry; if (!u || u.tagged) return o;

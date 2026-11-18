@@ -276,7 +276,7 @@ export class Sky {
     // light the nearest lamps
     const lit = this.night > .02 || (this.override && this.override.lamps);
     const near = [];
-    if (lit) for (const l of this.lamps) { const d = Math.hypot(l.x - focus.x, l.z - focus.z); if (d < 60) near.push([d, l]); }
+    for (const l of this.lamps) { if (!lit && !l.fx) continue; const d = Math.hypot(l.x - focus.x, l.z - focus.z) - (l.fx ? 100 : 0); if (d < 60) near.push([d, l]); } // (skills v4 glow.js lamp, Roy 18.11 option 2: a skill's fx lamp is lit by day too, and first)
     near.sort((x, y) => x[0] - y[0]);
     const k = this.override && this.override.lamps ? 1 : this.night;
     for (let i = 0; i < LAMPS; i++) {
@@ -284,7 +284,7 @@ export class Sky {
       if (!e) { L.intensity = 0; L.position.y = -999; continue; }
       const l = e[1]; L.position.set(l.x, l.y, l.z); L.color.set(l.color || '#ffb35a'); L.distance = l.r || 16;
       const fl = l.flicker === false ? 1 : .86 + Math.sin(this._t * 9 + l.x) * .07 + Math.sin(this._t * 23 + l.z) * .05;
-      L.intensity = (l.i || 2.4) * k * fl * Math.min(1, (60 - e[0]) / 15);
+      L.intensity = l.fx ? (l.i || 0) : (l.i || 2.4) * k * fl * Math.min(1, (60 - e[0]) / 15);
     }
   }
 }
