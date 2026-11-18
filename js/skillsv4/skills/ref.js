@@ -21,7 +21,7 @@ import { runStd } from '../../skillstd.js';
 import { voxel, setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal, debt, pull } from '../prims.js';
-import { fl } from '../vfx.js';
+import { fl, lightProp, slash, thrust, rays } from '../vfx.js';
 
 const PI = Math.PI;
 const L = (he, en, es) => ({ he, en, es });
@@ -70,6 +70,23 @@ const SHIELD = [
 ];
 const SHIELD_PAL = { B: '#6a4218', Y: '#d8a048', D: '#8a5a20', O: '#fff0b0' };
 
+// v4look B (Roy 17.11, "keep the line of the skills before v4"): the cuts' palettes (fx2d.js's hand-drawn cuts: light, colour,
+// deep) and the eclipse's round masks (made once, at load)
+const CUT_GOLD = { W: '#fff4d0', H: '#f0b050', E: '#4a2a0a' };
+const CUT_HOOK = { W: '#ffe8b0', H: '#c89048', E: '#3a2410' };
+const round = (N, rIn, rOut) => { const C = (N - 1) / 2, rows = []; for (let y = 0; y < N; y++) { let r = ''; for (let x = 0; x < N; x++) { const d = Math.hypot(x - C, y - C); r += d >= rIn && d <= rOut ? 'H' : '.'; } rows.push(r); } return rows; };
+const DISC = round(15, 0, 7.2), CORONA = round(19, 7.6, 9.3);
+
+// the crocodile's head: its two jaws (lightProp) in one group, pooled whole (a jaw stays in its head, so the head is what is reused)
+const HEADS = [];
+function crocHead() {
+  for (const h of HEADS) if (!h.parent) return h;
+  const up = lightProp('ref192up', JAW, '#8ab048', { px: .2, depth: 3 }), lo = lightProp('ref192lo', LOWER, '#8ab048', { px: .2, depth: 3 }), h = new THREE.Group();
+  h.add(up, lo); h.userData.up = up; h.userData.lo = lo; h.userData.mats = [...up.userData.mats, ...lo.userData.mats];
+  if (HEADS.length < 4) HEADS.push(h);
+  return h;
+}
+
 // ------------------------------------------------------------------------------------------------ the skills
 export default {
   // ---- Salmon Toss: a real salmon spun out of her hand, arcing over a short range, a wet slap and a splash
@@ -91,7 +108,7 @@ export default {
           const Y = foe ? foe.pos.y + 1 : P.y;
           c.kit.flash({ x: P.x, y: Y, z: P.z }, { color: '#bfe8ff', r: 1.1, life: .18 });
           c.kit.debris({ x: P.x, y: Y, z: P.z }, { n: 6, colors: ['#bfe8ff', '#ffffff', '#5a9a96'], size: .07, speed: 2.6, up: 3.5, life: .5 });
-          c.kit.groundMark({ x: P.x, y: P.y, z: P.z }, { kind: 'scorch', r: .6, color: '#7fc8e8', life: 1.1 });
+          c.kit.groundMark({ x: P.x, y: P.y, z: P.z }, { kind: 'venom', r: .6, color: '#7fc8e8', life: 1.1 }); // (v4look B: a splash of drops, not the dark scorch)
           play(foe ? 'sv4_000_slap' : 'sv4_000_splash'); if (foe) c.g.hitstop?.(.03);
         },
       });
@@ -105,13 +122,14 @@ export default {
 
   // ---- Bronze Cut (STRIKE): one short, sharp cut ahead; a bronze arc and sparks where it bites
   'SKL-001': {
-    e: { tgt: 'melee', range: 2.8, arc: 1.3, cap: 1, los: true, anim: 'sweep', dur: .45, el: 'physical', tags: ['physical', 'single'],
+    e: { fx2d: 'flare', tgt: 'melee', range: 2.8, arc: 1.3, cap: 1, los: true, anim: 'sweep', dur: .45, el: 'physical', tags: ['physical', 'single'],
       hits: [{ at: .2, beu: 1.6 }], cc: [{ k: 'stagger', dur: .3, elite: .5, boss: 0 }], cost: 14,
       desc: L('חיתוך קדמי קצר וחד באויב אחד. אויב רגיל מתנודד לרגע.', 'One short, sharp cut at a single foe ahead. An ordinary foe reels for a moment.', 'Un corte corto y preciso a un enemigo delante. Un enemigo normal se tambalea un instante.') },
     run(c) {
       play('sv4_001_whoosh', .9);
       const p = c.p;
       c.at(.12, null, () => c.kit.shock(at(p, p.facing, 1.3, 0), { color: '#e8b060', r0: .4, r1: 1.4, life: .2, y: p.pos.y + 1.05 }));
+      c.at(.14, null, () => slash(c, at(p, p.facing, 1.2, 1.15), p.facing, { pal: CUT_GOLD, kind: 'cut', size: 4, thick: 1.25, roll: -.35, life: .24 })); // (v4look B: one short sharp bronze cut)
       runStd(c, {
         impact(c, h, ctr, foes) {
           const tg = foes[0], P = tg ? { x: tg.pos.x, y: tg.pos.y, z: tg.pos.z } : at(p, p.facing, 1.8, 0);
@@ -129,7 +147,7 @@ export default {
 
   // ---- Bronze Cyclone (AOE): she spins three times, a bronze ring tearing round her, a blow on everyone near each turn
   'SKL-012': {
-    e: { tgt: 'around', radius: 3.2, cap: 8, los: true, anim: 'whirl', dur: .95, el: 'earth', tags: ['physical', 'aoe'],
+    e: { fx2d: 'flare', tgt: 'around', radius: 3.2, cap: 8, los: true, anim: 'whirl', dur: .95, el: 'earth', tags: ['physical', 'aoe'],
       hits: [{ at: .22, beu: .8, n: 3, every: .22 }], cost: 30,
       desc: L('שלוש סיבובים מהירים: טבעת ארד נקרעת סביבך ופוגעת בכל אויב קרוב בכל סיבוב.', 'Three fast turns: a bronze ring tears round you and strikes every foe near you on each turn.', 'Tres giros rápidos: un anillo de bronce gira a tu alrededor y golpea a cada enemigo cercano en cada vuelta.') },
     run(c) {
@@ -137,7 +155,8 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           c.kit.wall(p.pos, { color: '#e0a850', r0: .6, r1: 3.2, h: .5, layers: 2, life: .3 });
-          if (i === 2) c.kit.groundMark(p.pos, { kind: 'crack', r: 2.4, color: '#c89048', life: 1.2 });
+          slash(c, at(p, p.facing + i * 2.1, 1.6, 1), p.facing + i * 2.1, { pal: CUT_GOLD, kind: 'cut', size: 5.2, ground: p.pos.y + .9, thick: .8, life: .22, mirror: true }); // (v4look B: each turn a bronze crescent sweeping round her, flat)
+          if (i === 2) c.kit.groundMark(p.pos, { kind: 'gcrack', r: 2.4, color: '#c89048', life: 1.2 });
           for (const f of foes) c.kit.flash({ x: f.pos.x, y: f.pos.y + 1, z: f.pos.z }, { color: '#ffd890', r: .8, life: .15 });
           play('sv4_012_spin', .7 + i * .15);
         },
@@ -164,20 +183,20 @@ export default {
 
   // ---- Aegis Crack (DEBUFF): a shield rim driven into the foe's guard; its armour cracks: it takes more damage for 6 s
   'SKL-010': {
-    e: { tgt: 'melee', range: 2.7, arc: 1.2, cap: 1, los: true, anim: 'aegis', dur: .55, el: 'earth', tags: ['physical', 'single', 'sunder'],
+    e: { fx2d: 'flare', tgt: 'melee', range: 2.7, arc: 1.2, cap: 1, los: true, anim: 'aegis', dur: .55, el: 'earth', tags: ['physical', 'single', 'sunder'],
       hits: [{ at: .24, beu: 1.9, heavy: true }], cc: [{ k: 'mark', dur: 6 }], cost: 22,
       desc: L('מכת שפת מגן שסודקת את השריון: האויב מקבל יותר נזק מכל מקור למשך 6 שניות.', 'A blow with the shield\'s rim that cracks the armour: the foe takes more damage from every source for 6 s.', 'Un golpe con el borde del escudo que agrieta la armadura: el enemigo recibe más daño de toda fuente durante 6 s.') },
     run(c) {
       const p = c.p;
       play('sv4_010_lift', .8);
-      const s = voxel(SHIELD, SHIELD_PAL, { px: .09, depth: 2 });
+      const s = lightProp('ref010', SHIELD, '#e8b060', { px: .09, depth: 2 }); // (v4look B: the shield rim in bronze light, pooled)
       c.kit.add(s, .45, (e) => { const q = Math.min(1, e.t / .22), P = at(p, p.facing, .6 + q * .9, 1.1); s.position.set(P.x, P.y, P.z); s.rotation.set(0, p.facing, 0); setOpacity(s, e.t < .3 ? 1 : Math.max(0, 1 - (e.t - .3) / .15)); });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const tg = foes[0]; if (!tg) return;
           const P = { x: tg.pos.x, y: tg.pos.y, z: tg.pos.z };
           c.kit.impact(P, { color: '#ffe08a', r: 1.4, h: 1.1, chips: 5, chipColors: ['#c8a050', '#6a4218'] });
-          c.kit.groundMark(P, { kind: 'crack', r: .9, color: '#e0b070', life: 1.6 });
+          c.kit.groundMark(P, { kind: 'gcrack', r: .9, color: '#e0b070', life: 1.6 });
           play('sv4_010_crack'); c.g.hitstop?.(.05); c.g.shake?.(.12);
         },
       });
@@ -190,19 +209,20 @@ export default {
 
   // ---- Groundhook (CONTROL): a bronze hook flung along the ground; it bites the foes in its line and drags them to her feet
   'SKL-006': {
-    e: { tgt: 'line', range: 7, width: 1.6, cap: 4, los: true, anim: 'slam', dur: .6, el: 'earth', tags: ['physical', 'control', 'pull'],
+    e: { fx2d: 'flare', tgt: 'line', range: 7, width: 1.6, cap: 4, los: true, anim: 'slam', dur: .6, el: 'earth', tags: ['physical', 'control', 'pull'],
       hits: [{ at: .3, beu: .6 }], cc: [{ k: 'root', dur: .6, elite: .5, boss: 0 }], cost: 18,
       desc: L('וו ארד נזרק לאורך הקרקע, ננעץ באויבים שבקו וגורר אותם אליך. הם נתקעים במקום לרגע.', 'A bronze hook flung along the ground bites the foes in its line and drags them to you. They are held in place for a moment.', 'Un garfio de bronce lanzado a ras de suelo muerde a los enemigos en su línea y los arrastra hacia ti. Quedan sujetos un instante.') },
     run(c) {
       const p = c.p, f = p.facing;
       play('sv4_006_throw', .8);
       c.kit.trail(() => { const q = Math.min(1, c.t / .3); return at(p, f, .5 + q * 6.5, .3); }, { color: '#c89048', size: .14, life: .35, dur: .45, every: .02 });
+      thrust(c, at(p, f, .6, .4), f, { pal: CUT_HOOK, kind: 'lance', len: 4.2, life: .5, width: 1.1 }); // (v4look B: the hook's line flung along the ground)
       runStd(c, {
         impact(c, h, ctr, foes) {
           const to = at(p, p.facing, 1.2, 0);
           pull(c, foes, to, { amt: 5.5 });
           for (const e of foes) c.kit.flash({ x: e.pos.x, y: e.pos.y + .8, z: e.pos.z }, { color: '#e0b070', r: .9, life: .2 });
-          c.kit.groundMark(at(p, p.facing, 3.5, 0), { kind: 'crack', r: 1.6, color: '#a87038', life: 1, rot: p.facing });
+          c.kit.groundMark(at(p, p.facing, 3.5, 0), { kind: 'gcrack', r: 1.6, color: '#a87038', life: 1, rot: p.facing });
           play(foes.length ? 'sv4_006_drag' : 'sv4_001_miss', .9);
         },
       });
@@ -264,14 +284,16 @@ export default {
     run(c) {
       const p = c.p, g = c.g, top = { x: p.pos.x, y: p.pos.y + 6, z: p.pos.z };
       play('sv4_016_dark', 1);
-      const disc = voxel(SHIELD, { ...SHIELD_PAL, Y: '#2a2018', D: '#120c08', O: '#ffd24a' }, { px: .32, depth: 1 });
-      c.kit.add(disc, 1.6, (e) => { const q = Math.min(1, e.t / .95); disc.position.set(top.x, top.y - q * q * 5, top.z); disc.rotation.set(-PI / 2, 0, e.t * 2); setOpacity(disc, e.t < 1.4 ? 1 : Math.max(0, 1 - (e.t - 1.4) / .2)); });
+      // v4look B: the eclipse as the old skills drew light: a smooth dark-bronze disc and its gold corona, falling together
+      const disc = lightProp('ref016disc', DISC, '#4a3220', { px: .32, depth: 1.2, lift: -.1 }), cor = lightProp('ref016cor', CORONA, '#ffd24a', { px: .32, depth: .8 });
+      for (const o of [disc, cor]) c.kit.add(o, 1.6, (e) => { const q = Math.min(1, e.t / .95); o.position.set(top.x, top.y - q * q * 5 + (o === cor ? .02 : 0), top.z); o.rotation.set(-PI / 2, 0, e.t * (o === cor ? -1.5 : 2)); setOpacity(o, e.t < 1.4 ? 1 : Math.max(0, 1 - (e.t - 1.4) / .2)); });
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          if (h.beu < 2) { c.kit.wall(p.pos, { color: '#5a3a1a', r0: .5, r1: 5.5, h: .8, layers: 3, life: .45 }); c.kit.groundMark(p.pos, { kind: 'crack', r: 3.6, color: '#3a2412', life: 2.4 }); play('sv4_016_fall'); g.shake?.(.35); return; }
+          if (h.beu < 2) { c.kit.wall(p.pos, { color: '#5a3a1a', r0: .5, r1: 5.5, h: .8, layers: 3, life: .45 }); c.kit.groundMark(p.pos, { kind: 'gcrack', r: 3.6, color: '#c89048', life: 2.4 }); play('sv4_016_fall'); g.shake?.(.35); return; }
           c.kit.wall(p.pos, { color: '#fff2c0', r0: .8, r1: 6.5, h: 1.4, layers: 3, life: .55 });
           fl(c, { x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z }, { color: '#fff6d8', r: 5, life: .3 }); // (with the foes' flashes: one run)
           c.kit.runes(p.pos, { n: 8, r: 4, color: '#ffd24a', life: 1, rise: .6, out: .3 });
+          c.kit.runeRing(p.pos, { r: 6.5, life: .7, color: '#ffd24a', spin: 1.4 }); rays(c, { x: p.pos.x, y: p.pos.y + 1.8, z: p.pos.z }, { size: 5.5, n: 12 }); // (v4look B: the break's one big moment)
           for (const f of foes) fl(c, { x: f.pos.x, y: f.pos.y + 1.2, z: f.pos.z }, { color: '#ffe9a0', r: 1.1, life: .2 }); // (under the HP plates: one draw for all, vfx.js fl)
           g.flash?.(.12, '#fff2c0'); g.shake?.(.5); g.hitstop?.(.08); play('sv4_016_burst');
           void i; void ctr;
@@ -316,11 +338,11 @@ export default {
       const g = c.g;
       play('sv4_192_rumble', .9);
       runStd(c, {
-        telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 3.5, life, color: '#ff5a2a' }); c.kit.groundMark(pt, { kind: 'crack', r: 3.2, color: '#5a1a0a', life: 2.2, grow: .5 }); },
+        telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 3.5, life, color: '#ff5a2a' }); c.kit.groundMark(pt, { kind: 'gcrack', r: 3.2, color: '#ff5a2a', life: 2.2, grow: .5 }); },
         impact(c, h, ctr, foes) {
           const P = { x: ctr.x, y: g.world?.ground?.(ctr.x, ctr.z) ?? ctr.y, z: ctr.z }, f = Math.atan2(c.p.pos.x - P.x, c.p.pos.z - P.z);
-          const up = voxel(JAW, JAW_PAL, { px: .2, depth: 3 }), lo = voxel(LOWER, JAW_PAL, { px: .2, depth: 3 }), head = new THREE.Group();
-          up.position.set(-1.8, .25, 0); lo.position.set(-1.8, -.65, 0); head.add(up, lo); head.position.set(P.x, P.y - 1.5, P.z); head.rotation.y = f - PI / 2;
+          const head = crocHead(), { up, lo } = head.userData; // (v4look B: the jaws in underworld light, one pooled head)
+          up.position.set(-1.8, .25, 0); lo.position.set(-1.8, -.65, 0); up.rotation.set(0, 0, 0); lo.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0); setOpacity(head, 1); head.position.set(P.x, P.y - 1.5, P.z); head.rotation.y = f - PI / 2;
           c.kit.add(head, .9, (e) => { const t = e.t, rise = t < .18 ? t / .18 : t < .6 ? 1 : Math.max(0, 1 - (t - .6) / .3); head.position.y = P.y - 1.5 + rise * 2.1; up.rotation.z = t < .12 ? .7 : Math.max(0, .7 - (t - .12) * 9); lo.rotation.z = -up.rotation.z * .6; });
           c.kit.debris({ x: P.x, y: P.y + .3, z: P.z }, { n: 10, colors: ['#5a3a24', '#8a5a34', '#2a1a10'], size: .2, speed: 4.5, up: 7, life: 1.1 });
           c.kit.wall(P, { color: '#ff6a3a', r0: .6, r1: 3.6, h: .6, layers: 2, life: .4 });

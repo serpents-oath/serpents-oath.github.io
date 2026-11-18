@@ -10,7 +10,7 @@
 //   flash(pos, o)           a pixel starburst sprite (billboard)
 //   shock(pos, o)           a flat expanding pixel ring (a shockwave), optional height (a wall of light)
 //   groundMark(pos, o)      a decal laid on the ground: 'crack' | 'sigil' | 'scorch' | 'shield' | 'venom' | 'burn' (light,
-//                           v4look B), fading out
+//                           v4look B) | 'gcrack' (the cracks glowing in their colour, v4look B), fading out
 //   telegraph(pos, o)       a readable warning: the boundary ring plus a fill that grows to it by the moment of impact
 //                           (o.rune: her own area as a rune ring instead, runeRing, v4look A4)
 //   debris(pos, o)          flying chips with gravity, bouncing once on the ground, then fading: since Roy 05.11 ("no squares")
@@ -98,10 +98,10 @@ function fillTex(c) {
 function decalTex(kind, c) {
   return pixTex('decal' + kind + c, 96, 96, (x) => {
     let s = kind.length * 977 + 13; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    const C = 47.5, dk = '#1a120c', mid = shadeHex(c, .55), hi = shadeHex(c, 1.15);
-    if (kind === 'crack' || kind === 'scorch') {
+    const G = kind === 'gcrack', C = 47.5, dk = G ? shadeHex(c, .62) : '#1a120c', mid = G ? shadeHex(c, 1.1) : shadeHex(c, .55), hi = G ? '#fff4d0' : shadeHex(c, 1.15); // (gcrack, v4look B: the cracks glowing in their colour, no near-black)
+    if (kind === 'crack' || kind === 'scorch' || G) {
       if (kind === 'scorch') for (let y = 0; y < 96; y++) for (let X = 0; X < 96; X++) { const r = Math.hypot(X - C, y - C) / 48; if (r < .9 && rnd() < (1 - r) * 1.1) P(x, X, y, r < .35 ? '#120a08' : '#2a1a12'); }
-      const n = kind === 'crack' ? 9 : 6;
+      const n = kind === 'scorch' ? 6 : 9;
       for (let i = 0; i < n; i++) {
         let a = i / n * Math.PI * 2 + rnd() * .5, X = C, Y = C; const len = 22 + rnd() * 24;
         for (let k = 0; k < len; k++) {

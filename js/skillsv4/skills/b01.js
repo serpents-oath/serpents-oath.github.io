@@ -18,7 +18,7 @@ import { audio } from '../../audio.js';
 import { dmgMulOf } from '../../skillrules.js';
 import { SKILLS } from '../../weapons.js';
 import { shield } from '../prims.js';
-import { sparks, stick, lasting, upright, hurtMods, inFront, vox, pv, fl } from '../vfx.js';
+import { sparks, stick, lasting, upright, hurtMods, inFront, fl, lightProp, slash, rays, burn } from '../vfx.js';
 export { sparks, stick, lasting, upright, hurtMods, inFront }; // (moved to ../vfx.js, the shared kit; kept here for any file importing them from b01.js)
 
 const PI = Math.PI;
@@ -44,25 +44,6 @@ const BELLSHIELD = [
   '...BBBBB...',
 ];
 const BELLSHIELD_PAL = { B: '#5a3814', Y: '#c88a3a', W: '#e8e4d8', K: '#3a3430' };
-// Copper Arc: a flat crescent of beaten copper, its cutting edge hot, its inner rim green with verdigris (bulge forward)
-const ARC = [
-  'P.................P',
-  'CPP.............PPC',
-  'HCCPP.........PPCCH',
-  '.HHCCCPPPPPPPCCCHH.',
-  '...HHHCCCCCCCHHH...',
-  '......HHHHHHH......',
-];
-const ARC_PAL = { P: '#3aa88a', C: '#d8783a', H: '#ffd8a8' };
-// a blade's streak (Twin Tempo: cold steel; Threefold Cleave: red bronze), seen side on
-const STREAK = [
-  '.......WWWWWWWWW......',
-  '...WWWWHHHHHHHHHWWW...',
-  'WWWHHHHHHHHHHHHHHHHWWW',
-  '...GGGGGGGGGGGGGGGG...',
-];
-const STEEL_PAL = { W: '#ffffff', H: '#c8e8ff', G: '#5a7a9a' };
-const BRONZE_PAL = { W: '#fff0c8', H: '#ff9a4a', G: '#8a2a14' };
 // Bastion Skin: a slab of granite with bronze studs
 const PLATE = [
   '.SSSSS.',
@@ -155,17 +136,22 @@ const CUIRASS = [
 ];
 const CUIRASS_PAL = { B: '#5a3a18', Y: '#e0a848', D: '#a06a28', H: '#ff5a2a' };
 
+// the cuts' palettes (v4look B: fx2d.js's hand-drawn cuts, vfx.js slash): light, colour, deep
+const CUT_COPPER = { W: '#ffe8c8', H: '#e07a3a', E: '#1e5a4a' }; // (its deep the verdigris)
+const CUT_STEEL = { W: '#ffffff', H: '#9ac8f0', E: '#1a2a4a' };
+const CUT_BRONZE = { W: '#fff0c8', H: '#ff8a3a', E: '#5a1a0a' };
+
 // ------------------------------------------------------------------------------------------------ the skills
 export default {
   // ---- Shield Knell (CONTROL): a shield driven into the foe's face; the bell on it tolls in three rings and the foe's cast breaks
   'SKL-002': {
-    e: { tgt: 'melee', range: 2.6, arc: 1.3, cap: 1, los: true, anim: 'charge', dur: .5, el: 'earth', tags: ['physical', 'single', 'control', 'interrupt'],
+    e: { fx2d: 'flare', tgt: 'melee', range: 2.6, arc: 1.3, cap: 1, los: true, anim: 'charge', dur: .5, el: 'earth', tags: ['physical', 'single', 'control', 'interrupt'],
       hits: [{ at: .2, beu: 1.3, heavy: true }], cc: [{ k: 'interrupt', dur: .9 }, { k: 'stagger', dur: .5, elite: .5, boss: 0 }], cost: 22,
       desc: L('דחיפת מגן לפנים האויב: פעמון המגן מצלצל, ההטלה או ההכנה של האויב נקטעות והוא מתנודד.', 'A shield thrust into the foe\'s face: the bell on it tolls, the foe\'s cast or wind-up is broken and it reels.', 'Un empujón de escudo a la cara del enemigo: la campana del escudo tañe, su conjuro o su preparación se rompe y se tambalea.') },
     run(c) {
       const p = c.p, f = p.facing;
       play('sv4_002_thrust', .8);
-      const s = vox('b01bell', BELLSHIELD, BELLSHIELD_PAL, { px: .085, depth: 2, outline: false });
+      const s = lightProp('b01bell', BELLSHIELD, '#e8a858', { px: .085, depth: 2 }); // (v4look B: the bell-shield in light)
       c.kit.add(s, .42, (e) => { const q = Math.min(1, e.t / .2), P = at(p, p.facing, .5 + ease(q) * 1.1, 1.15); s.position.set(P.x, P.y, P.z); s.rotation.set(0, p.facing, 0); setOpacity(s, e.t < .3 ? 1 : Math.max(0, 1 - (e.t - .3) / .12)); });
       runStd(c, {
         impact(c, h, ctr, foes) {
@@ -184,20 +170,14 @@ export default {
 
   // ---- Copper Arc (STRIKE): one wide cut ahead; a crescent of copper sweeps from her right to her left and bites every foe in it
   'SKL-004': {
-    e: { tgt: 'cone', range: 3.4, arc: 2.2, cap: 5, los: true, anim: 'sweep', pv: 3, dur: .5, el: 'physical', tags: ['physical', 'cleave'],
+    e: { fx2d: 'flare', tgt: 'cone', range: 3.4, arc: 2.2, cap: 5, los: true, anim: 'sweep', pv: 3, dur: .5, el: 'physical', tags: ['physical', 'cleave'],
       hits: [{ at: .2, beu: 1.4 }], cost: 17,
       desc: L('חיתוך רחב לפנים: סהר נחושת נע מימין לשמאל ופוגע בכל אויב שבקשת (עד 5).', 'One wide cut ahead: a copper crescent sweeps from right to left and strikes every foe in its arc (5 at most).', 'Un corte amplio al frente: una media luna de cobre barre de derecha a izquierda y golpea a cada enemigo de su arco (5 como máximo).') },
     run(c) {
       const p = c.p, f0 = p.facing;
       play('sv4_004_sweep', .9);
-      c.at(.08, null, () => {
-        const hold = pv('b01arc', ARC, ARC_PAL, { px: .14, depth: 1 }), arc = hold.userData.inner; // (pooled: the arc held 1.75 m out, the holder turned)
-        arc.rotation.set(-PI / 2, 0, 0); arc.position.set(0, 0, 1.75); hold.position.set(p.pos.x, p.pos.y + 1, p.pos.z);
-        c.kit.add(hold, .38, (e) => {
-        const q = Math.min(1, e.t / .15); hold.position.set(p.pos.x, p.pos.y + 1 - q * .15, p.pos.z); hold.rotation.y = f0 + 1.2 - ease(q) * 1.6;
-          const s = .8 + q * .3; hold.scale.set(s, 1, s); setOpacity(hold, e.t < .2 ? 1 : Math.max(0, 1 - (e.t - .2) / .18));
-        });
-      });
+      // v4look B: one wide copper cleave laid flat at her waist (seen whole from the high camera), its rim verdigris, copper sparks
+      c.at(.08, null, () => slash(c, at(p, f0, .9, .95), f0, { pal: CUT_COPPER, kind: 'cleave', size: 6.4, ground: p.pos.y + .95, life: .32, motif: 'spark', mn: 4 }));
       runStd(c, {
         impact(c, h, ctr, foes) {
           c.kit.shock(at(p, f0, 1.6, 0), { color: '#d8783a', r0: .5, r1: 2.6, life: .3 });
@@ -220,7 +200,7 @@ export default {
       const p = c.p;
       play('sv4_005_rise', .8);
       for (let i = 0; i < 4; i++) {
-        const a0 = p.facing + PI / 4 + i * PI / 2, s = vox('b01plate', PLATE, PLATE_PAL, { px: .12, depth: 2, outline: false });
+        const a0 = p.facing + PI / 4 + i * PI / 2, s = lightProp('b01plate', PLATE, '#d8b070', { px: .12, depth: 2 }); // (v4look B: slabs of sandstone light)
         c.kit.add(s, .5, (e) => {
           const t = e.t, up = Math.min(1, t / .2), inn = t < .22 ? 0 : Math.min(1, (t - .22) / .1), r = 1.6 - inn * 1.15, a = a0 + t * 1.2;
           s.position.set(p.pos.x + Math.sin(a) * r, p.pos.y - .6 + ease(up) * 1.7, p.pos.z + Math.cos(a) * r); s.rotation.set(0, a, 0);
@@ -241,22 +221,20 @@ export default {
 
   // ---- Twin Tempo (STRIKE): two blows a beat apart on one foe: a quick cold flick, then a heavy chop that lands as it reels
   'SKL-007': {
-    e: { tgt: 'melee', range: 2.8, arc: 1.3, cap: 1, los: true, anim: 'flurry', pv: 2, dur: .72, el: 'physical', tags: ['physical', 'single', 'combo'],
+    e: { fx2d: 'flare', tgt: 'melee', range: 2.8, arc: 1.3, cap: 1, los: true, anim: 'flurry', pv: 2, dur: .72, el: 'physical', tags: ['physical', 'single', 'combo'],
       hits: [{ at: .14, beu: .8 }, { at: .5, beu: 1.2, heavy: true }], cc: [{ k: 'stagger', dur: .45, elite: .5, boss: 0 }], cost: 20,
       desc: L('שתי מכות בפער של פעימה באויב אחד: הצלפה מהירה שמנדנדת אותו, ואז מכה כבדה בזמן שהוא מתנודד.', 'Two blows a beat apart on one foe: a quick flick that makes it reel, then a heavy chop while it does.', 'Dos golpes a un compás de distancia sobre un enemigo: un tajo rápido que lo hace tambalearse y luego un golpe pesado mientras se tambalea.') },
     run(c) {
       const p = c.p;
       play('sv4_007_one', .8);
-      const streak = (P, rot, big) => {
-        const px = big ? .11 : .075, hold = pv('b01streak', STREAK, STEEL_PAL, { px, depth: 2 }), s = hold.userData.inner; s.rotation.set(0, 0, rot); s.position.set(0, 0, 0);
-        hold.position.set(P.x, P.y, P.z); hold.rotation.y = p.facing;
-        c.kit.add(hold, big ? .32 : .2, (e, k) => { s.position.x = (big ? -.5 : .6) * (1 - ease(Math.min(1, k * 3))); setOpacity(hold, 1 - k * k); });
-      };
+      // v4look B: the cold flick a short thin cut across the foe, the chop a heavy steel cleave coming down on the slant
+      const streak = (P, rot, big) => (big ? slash(c, P, p.facing, { pal: CUT_STEEL, kind: 'cleave', size: 3.6, roll: 2.3, life: .3, motif: 'spark', mn: 4 })
+        : slash(c, P, p.facing, { pal: CUT_STEEL, kind: 'flick', size: 3, thick: 1.2, roll: rot - 1, life: .2 }));
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           const tg = foes[0], P = tg ? chest(tg, 1.1) : at(p, p.facing, 1.8, 1.1), two = h.beu > 1;
           streak(P, two ? 1.25 : .18, two);
-          if (two) { if (tg) c.kit.groundMark(tg.pos, { kind: 'crack', r: .7, color: '#9ab8d8', life: .9, rot: p.facing }); c.kit.flash(P, { color: '#d8f0ff', r: 1.3, life: .18 }); c.g.hitstop?.(tg ? .05 : 0); play(tg ? 'sv4_007_two' : 'sv4_001_miss'); }
+          if (two) { if (tg) c.kit.groundMark(tg.pos, { kind: 'gcrack', r: .7, color: '#9ab8d8', life: .9, rot: p.facing }); c.kit.flash(P, { color: '#d8f0ff', r: 1.3, life: .18 }); c.g.hitstop?.(tg ? .05 : 0); play(tg ? 'sv4_007_two' : 'sv4_001_miss'); }
           else { c.kit.flash(P, { color: '#e8f6ff', r: .7, life: .12 }); play(tg ? 'sv4_007_tick' : 'sv4_001_miss', .8); c.at(.32, null, () => play('sv4_007_one', .9)); }
           void i;
         },
@@ -298,9 +276,9 @@ export default {
       runStd(c, { buffAt: .26, buff(c) {
         for (const e of c.core.targets({ kind: 'cone', x: p.pos.x, z: p.pos.z, f: p.facing, r: 3.4, arc: 1.9, cap: 6, los: false })) c.core.cc(c, e, { k: 'push', amt: 1.8, elite: .5, boss: 0 }, p.pos);
         c.kit.wall(at(p, p.facing, 1.2, 0), { color: '#ffd890', r0: .3, r1: 2.2, h: .6, layers: 2, life: .35 });
-        const wall = vox('b01line', LINE, LINE_PAL, { px: .12, depth: 1, outline: false }); let hitT = 0;
+        const wall = lightProp('b01line', LINE, '#ffd890', { px: .12, depth: 1 }); let hitT = 0; // (v4look B: a phalanx of light)
         const ent = lasting(c, c.kit.add(wall, 8, (e, k, dt) => {
-          const P = at(p, p.facing, 1.3, .6 - Math.max(0, .3 - e.t) * 2); wall.position.set(P.x, P.y, P.z); wall.rotation.set(0, p.facing, 0);
+          const P = at(p, p.facing, 1.3, .6 - Math.max(0, .3 - e.t) * 2); wall.position.set(P.x, P.y, P.z); wall.rotation.set(-.55, p.facing, 0); // (v4look B: leaned back, so the high camera sees the shields' faces)
           hitT = Math.max(0, hitT - dt); setOpacity(wall, (e.t < 7.5 ? .42 : .42 * (8 - e.t) / .5) + hitT * 2);
         }), 8);
         const M = hurtMods(g); let clang = 0;
@@ -323,7 +301,7 @@ export default {
       desc: L('תוף מלחמה מעל הראש רועם שלוש פעמים: הדמות והחברים הקרובים (12 מטרים) מכים חזק יותר ב-15% למשך 10 שניות.', 'A war drum over your head thunders three times: you and the allies near you (12 m) strike 15% harder for 10 s.', 'Un tambor de guerra sobre tu cabeza retumba tres veces: tú y los aliados cercanos (12 m) golpeáis un 15 % más fuerte durante 10 s.') },
     run(c) {
       const g = c.g, p = c.p, beats = [.18, .42, .66];
-      const drum = vox('b01drum', DRUM, DRUM_PAL, { px: .11, depth: 5, outline: false });
+      const drum = lightProp('b01drum', DRUM, '#ff6a3a', { px: .11, depth: 5 }); // (v4look B: a war drum of red light)
       c.kit.add(drum, 1.05, (e) => {
         const t = e.t, P = at(p, p.facing - 2.4, .7, 2.5); drum.position.set(P.x, P.y, P.z); drum.rotation.set(0, p.facing + .5, 0);
         let sq = 0; for (const b of beats) if (t >= b && t < b + .12) sq = 1 - (t - b) / .12;
@@ -347,7 +325,7 @@ export default {
 
   // ---- Threefold Cleave (STRIKE): three cuts in place, left, right and across: a burning delta of bronze hangs before her
   'SKL-014': {
-    e: { tgt: 'cone', range: 3.1, arc: 2.3, cap: 5, los: true, anim: 'wave', dur: .85, el: 'fire', tags: ['physical', 'cleave', 'combo'],
+    e: { fx2d: 'flare', tgt: 'cone', range: 3.1, arc: 2.3, cap: 5, los: true, anim: 'wave', dur: .85, el: 'fire', tags: ['physical', 'cleave', 'combo'],
       hits: [{ at: .16, beu: .95, n: 3, every: .2 }], cc: [{ k: 'stagger', dur: .4, every: 3, elite: .5, boss: 0 }], cost: 24,
       desc: L('שלושה חיתוכים ברצף במקום, משמאל, מימין ולרוחב: כל אחד פוגע בכל אויב שלפנים (עד 5), והשלישי מנדנד אותם.', 'Three cuts in a row where you stand, from the left, the right and across: each strikes every foe in front (5 at most), the third makes them reel.', 'Tres cortes seguidos sin moverte, desde la izquierda, la derecha y de través: cada uno golpea a cada enemigo de delante (5 como máximo) y el tercero los hace tambalear.') },
     run(c) {
@@ -355,9 +333,9 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           // each cut its own pooled streak, held at the delta's centre; the three fade together at 1.05 s
-          const [rot, x, y] = cuts[i], hold = pv('b01cleave', STREAK, BRONZE_PAL, { px: .11, depth: 1 }), s = hold.userData.inner, dx = Math.cos(rot), dy = Math.sin(rot), t0 = c.t;
-          s.rotation.set(0, 0, rot); hold.position.set(C.x, C.y, C.z); hold.rotation.y = f0;
-          c.kit.add(hold, 1.05 - t0, (e) => { const k = Math.min(1, e.t / .12), q = 1 - ease(k), T = t0 + e.t; s.position.set(x - dx * q * 1.2, y - dy * q * 1.2, 0); if (T > .85) setOpacity(hold, Math.max(0, 1 - (T - .85) / .2)); });
+          // v4look B: each cut a burning flick at the delta's side (left, right, then a full cut across with embers), all hanging to 1.05 s
+          const [rot, x, y] = cuts[i], t0 = c.t, Q = at(p, f0, 1.7, 1.15 + y); Q.x += Math.cos(f0) * x * .9; Q.z -= Math.sin(f0) * x * .9;
+          slash(c, Q, f0, i < 2 ? { pal: CUT_BRONZE, kind: 'flick', size: 3.6, thick: 1.3, roll: rot * 1.9, life: Math.max(.3, 1.05 - t0) } : { pal: CUT_BRONZE, kind: 'cut', size: 4.2, thick: 1.3, life: .3, motif: 'ember', mn: 5 });
           c.kit.shock(at(p, f0, 1.5, 0), { color: '#ff8a3a', r0: .4, r1: 2 + i * .4, life: .25 });
           for (const e of foes) c.kit.flash(chest(e), { color: '#ffc080', r: .8 + i * .15, life: .14 });
           if (i === 2) { c.kit.flash(C, { color: '#ffd8a0', r: 1.8, life: .2 }); c.g.hitstop?.(foes.length ? .04 : 0); }
@@ -373,7 +351,7 @@ export default {
   // ---- Anvil Verdict (STRIKE): she raises her weapon; an iron anvil falls from the sky onto the foe in front as she brings it
   // down; a straight fissure opens under it, sparks fly and the foe is stunned
   'SKL-017': {
-    e: { tgt: 'melee', range: 3, arc: 1.3, cap: 1, los: true, anim: 'smash', pv: 3, dur: .85, el: 'earth', tags: ['physical', 'single', 'heavy'],
+    e: { fx2d: 'flare', tgt: 'melee', range: 3, arc: 1.3, cap: 1, los: true, anim: 'smash', pv: 3, dur: .85, el: 'earth', tags: ['physical', 'single', 'heavy'],
       hits: [{ at: .5, beu: 5.5, heavy: true }], cc: [{ k: 'stun', dur: 1, elite: .5, boss: 0 }], cost: 36,
       desc: L('סדן ברזל נופל מהשמיים על האויב שלפנים בדיוק כשהנשק יורד: מכה כבדה מאוד, סדק ישר בקרקע, והאויב המום לשנייה.', 'An iron anvil falls from the sky on the foe in front just as your weapon comes down: a very heavy blow, a straight crack in the ground, and the foe is stunned for a second.', 'Un yunque de hierro cae del cielo sobre el enemigo de delante justo cuando bajas el arma: un golpe muy pesado, una grieta recta en el suelo y el enemigo queda aturdido un segundo.') },
     run(c) {
@@ -382,7 +360,7 @@ export default {
       const spot = () => (tg && !tg.dead ? tg.pos : at(p, f, 2, 0));
       play('sv4_017_whistle', .8);
       c.at(.1, null, () => { const S = spot(); c.kit.telegraph(S, { r: 1.1, life: .4, color: '#ff7a3a' }); });
-      const anv = vox('b01anvil', ANVIL, ANVIL_PAL, { px: .12, depth: 5, outline: false });
+      const anv = lightProp('b01anvil', ANVIL, '#ff9a4a', { px: .12, depth: 5 }); // (v4look B: an anvil of forge light)
       c.kit.add(anv, .82, (e) => {
         const t = e.t, S = spot(), fall = Math.min(1, Math.max(0, (t - .08) / .42)), y = S.y + (fall < 1 ? 6.5 * (1 - fall * fall) + .45 : .45 - Math.min(.5, (t - .5) * 1.2));
         anv.position.set(S.x, y, S.z); anv.rotation.set(0, f + PI / 2, fall < 1 ? (1 - fall) * .25 : 0);
@@ -391,8 +369,9 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes) {
           const S = spot(), P = { x: S.x, y: S.y, z: S.z };
-          c.kit.groundMark(P, { kind: 'crack', r: 2.1, color: '#ff8a3a', life: 1.8, rot: f, opacity: 1 });
+          c.kit.groundMark(P, { kind: 'gcrack', r: 2.1, color: '#ff8a3a', life: 1.8, rot: f, opacity: 1 });
           c.kit.flash({ x: P.x, y: P.y + .7, z: P.z }, { color: '#ffd090', r: 2.2, life: .22 });
+          rays(c, { x: P.x, y: P.y + .8, z: P.z }, { size: 2.6, n: 8, pal: CUT_BRONZE });
           sparks(g, { x: P.x, y: P.y + .6, z: P.z }, 18, { colors: ['#ffd24a', '#ff8a2a', '#ffffff'], speed: 6, gravity: 10, life: .7, size: .1 });
           g.shake?.(.4); if (foes.length) g.hitstop?.(.08);
           play('sv4_017_clang');
@@ -416,7 +395,7 @@ export default {
         c.kit.wall(p.pos, { color: '#c8d8f0', r0: .4, r1: 1.6, h: 1.2, layers: 3, life: .4 });
         const live = [];
         for (let i = 0; i < 3; i++) {
-          const s = vox('b01aegis', AEGIS, AEGIS_PAL, { px: .12, depth: 1, outline: '#3a4a6a' }), a0 = i * PI * 2 / 3;
+          const s = lightProp('b01aegis', AEGIS, '#bcd4ff', { px: .12, depth: 1.5 }), a0 = i * PI * 2 / 3; // (v4look B: aegises of silver light)
           const ent = lasting(c, c.kit.add(s, 10, (e) => {
             const a = a0 + e.t * 3.1, r = Math.min(1, e.t / .25) * 1.15; s.position.set(p.pos.x + Math.sin(a) * r, p.pos.y + 1.1 + Math.sin(e.t * 4 + i * 2) * .12, p.pos.z + Math.cos(a) * r);
             s.rotation.set(-.75, a, 0); if (e.t > 9.6) setOpacity(s, Math.max(0, (10 - e.t) / .4));
@@ -448,7 +427,7 @@ export default {
       const g = c.g, p = c.p, core = c.core;
       play('sv4_019_call', .8);
       c.kit.afterimage(p.rig, { color: '#9ad8ff', op: .5, life: .5, drift: new THREE.Vector3(-Math.sin(p.facing) * .8, .3, -Math.cos(p.facing) * .8) });
-      const helm = vox('b01helm', HELM, HELM_PAL, { px: .07, depth: 6, outline: false, opacity: .7 }); setOpacity(helm, 0);
+      const helm = lightProp('b01helm', HELM, '#9ad8ff', { px: .07, depth: 6, opacity: .7 }); setOpacity(helm, 0); // (v4look B: the ghost's helm in light)
       let state = 'wait', src = null, t0 = 0, fade = 0; const echo = [];
       const ent = lasting(c, c.kit.add(helm, 8, (e, k, dt) => {
         const P = at(p, p.facing + 2.3, .55, 2.15 + Math.sin(e.t * 3) * .06); helm.position.set(P.x, P.y, P.z); helm.rotation.set(0, p.facing, 0);
@@ -497,7 +476,7 @@ export default {
           c.at(.02, null, () => {
             const P = c.point || at(p, p.facing, 6, 0), gy = g.world?.ground?.(P.x, P.z) ?? P.y, f = p.facing, hits = [.55, .67, .79];
             [f + PI * .5, f - PI * .5, f + PI].forEach((a, i) => {
-              const hold = pv('b01spear', SPEAR, SPEAR_PAL, { px: .1, depth: 2, z: true }), sp = hold; // (pooled: its nose turned to +z, so lookAt aims it)
+              const hold = lightProp('b01spear', SPEAR, '#ffd070', { px: .1, depth: 2, z: true, lift: .12 }), sp = hold; // (pooled: its nose turned to +z, so lookAt aims it; v4look B: a spear of bronze light)
               const sx = P.x + Math.sin(a) * 3.2, sz = P.z + Math.cos(a) * 3.2, sy = gy + 3.2, T = hits[i], end = { x: P.x + Math.sin(a) * .5, y: gy + .55, z: P.z + Math.cos(a) * .5 };
               hold.position.set(sx, sy, sz); hold.lookAt(P.x, gy, P.z);
               c.kit.add(hold, 1.9, (e) => {
@@ -535,10 +514,10 @@ export default {
       play('sv4_021_unfurl', .8);
       runStd(c, {});
       c.at(.32, 'launch', () => {
-        const B = at(p, p.facing + .6, .9, 0), gy = g.world?.ground?.(B.x, B.z) ?? p.pos.y, ban = vox('b01banner', BANNER, BANNER_PAL, { px: .13, depth: 1 });
+        const B = at(p, p.facing + .6, .9, 0), gy = g.world?.ground?.(B.x, B.z) ?? p.pos.y, ban = lightProp('b01banner', BANNER, '#ff9a5a', { px: .13, depth: 1.5 }); // (v4look B: a banner of ember light)
         const pos = { x: B.x, y: gy, z: B.z }, f = p.facing;
         c.kit.wall(pos, { color: '#ff8a3a', r0: .3, r1: 6, h: .5, layers: 2, life: .5 });
-        c.kit.groundMark(pos, { kind: 'crack', r: 1.2, color: '#5a5048', life: 2 });
+        c.kit.groundMark(pos, { kind: 'gcrack', r: 1.2, color: '#ff8a4a', life: 2 });
         lasting(c, c.kit.groundMark(pos, { kind: 'sigil', r: 6, color: '#c86a3a', life: 12, grow: .03, opacity: .32, fade: .06 }), 12);
         g.shake?.(.15); play('sv4_021_plant');
         let acc = 2, n = 0;
@@ -573,7 +552,7 @@ export default {
         land(c, pos) {
           c.kit.wall(pos, { color: '#ffcf70', r0: .5, r1: 3.6, h: 1.1, layers: 3, life: .4 });
           c.kit.flash({ x: pos.x, y: pos.y + .6, z: pos.z }, { color: '#fff0c0', r: 2.6, life: .2 });
-          c.kit.groundMark(pos, { kind: 'crack', r: 3.2, color: '#c8904a', life: 2.2, grow: .08 });
+          c.kit.groundMark(pos, { kind: 'gcrack', r: 3.2, color: '#c8904a', life: 2.2, grow: .08 });
           sparks(g, { x: pos.x, y: pos.y + .3, z: pos.z }, 20, { colors: ['#8a6a4a', '#c8a878', '#5a4a3a'], speed: 5, gravity: 12, life: 1, size: .16 });
           g.shake?.(.45); g.hitstop?.(.06); play('sv4_022_land');
         },
@@ -638,7 +617,7 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_024_wake', 1);
-      const plate = vox('b01cuirass', CUIRASS, CUIRASS_PAL, { px: .2, depth: 2, outline: false, opacity: .5 }); setOpacity(plate, 0);
+      const plate = lightProp('b01cuirass', CUIRASS, '#ffa040', { px: .2, depth: 2, opacity: .5 }); setOpacity(plate, 0); // (v4look B: a titan's cuirass of bronze light)
       lasting(c, c.kit.add(plate, 5.98, (e) => {
         const t = e.t, q = Math.min(1, t / .45), P = at(p, p.facing, .15, 1.35 + (1 - ease(q)) * 1.2); plate.position.set(P.x, P.y, P.z); plate.rotation.set(0, p.facing, 0);
         const beat = t > .45 ? Math.max(0, 1 - ((t * (1 + t * .35)) % 1) * 4) : 0, s = .7 + ease(q) * .3 + beat * .04; plate.scale.set(s, s, s);
@@ -662,7 +641,8 @@ export default {
           const P = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
           c.kit.wall(P, { color: '#ffd090', r0: .8, r1: 6.5, h: 1.8, layers: 3, life: .55 });
           c.kit.flash({ x: P.x, y: P.y + 1.4, z: P.z }, { color: '#fff0d0', r: 5.5, life: .3 });
-          c.kit.groundMark(P, { kind: 'crack', r: 4.4, color: '#ff8a3a', life: 2.6 });
+          c.kit.groundMark(P, { kind: 'gcrack', r: 4.4, color: '#ff8a3a', life: 2.6 });
+          c.kit.runeRing(P, { r: 6.2, life: .7, color: '#ffb050', spin: 1.2 }); rays(c, { x: P.x, y: P.y + 1.6, z: P.z }, { size: 5, n: 12, pal: CUT_BRONZE }); // (v4look B: the burst's one big moment: a rune ring and a ray burst)
           sparks(g, { x: P.x, y: P.y + 1.3, z: P.z }, 26, { colors: ['#e0a848', '#a06a28', '#ff7a2a'], speed: 7, gravity: 9, life: 1.1, size: .16 }); // (the cuirass's shards)
           for (const e of foes) fl(c, chest(e, 1.2), { color: '#ffe0a0', r: 1.1, life: .2 }); // (under the HP plates: one draw for all, vfx.js fl)
           g.flash?.(.12, '#ffd0a0'); g.shake?.(.55); g.hitstop?.(.08); play('sv4_024_burst');

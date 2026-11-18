@@ -23,7 +23,7 @@ import { runStd } from '../../skillstd.js';
 import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal } from '../prims.js';
-import { vox, bill, sparks, stick, lasting, hurtMods, inFront, fl } from '../vfx.js';
+import { bill, sparks, stick, lasting, hurtMods, inFront, fl, lightProp, rays } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -51,6 +51,7 @@ const AEGIS_PAL = { G: '#f0c040', M: '#f2ede0', B: '#5ab0ff' };
 // a crater's broken marble rim, seen from above (made once, at load)
 const CRATER = ring(27, 0, 13, (x, y, r, a) => { const jag = 12 - ((x * 7 + y * 13) % 4) * .6; if (r > jag) return '.'; return r < 5 ? 'K' : r < 8.6 ? ((x + y) % 3 ? 'H' : 'K') : r < 9.6 ? 'D' : (x * 3 + y * 5) % 11 === 0 ? 'G' : r < 11 ? 'M' : 'S'; });
 const CRATER_PAL = { K: '#1a1612', H: '#2e2820', D: '#4a4238', M: '#d8d0c0', S: '#9a9282', G: '#f0c040' };
+const CRATER_RIM = CRATER.map((r) => r.replace(/[KH]/g, '.')); // (v4look B: the rim alone, in light: the hollow stays the ground's)
 // the Judgment Spear, tip to +x: a sky tassel, a gold shaft, a white head
 const JSPEAR = ['T........................WW....', 'TT.......................WWW...', 'TTGGGGGGGGGGGGGGGGGGGGGGSWWWWWW', 'TT.......................WWW...', 'T........................WW....'];
 const JSPEAR_PAL = { T: '#7ac8ff', G: '#e8b838', S: '#fff0b0', W: '#ffffff' };
@@ -97,6 +98,7 @@ const LINK_PAL = { R: '#ff6a6a' };
 // Ares' war helm, front on: a crimson crest, black iron, burning eye slits, gold cheek guards
 const HELM = ['.......C.......', '......CCC......', '.....CCCCC.....', '....CCCCCCC....', '...CCKKKKKCC...', '...KKIIIIIKK...', '..KIIIIIIIIIK..', '..KIIIIIIIIIK..', '..KIIEEKEEIIK..', '..KGIIIKIIIGK..', '..KGIIIKIIIGK..', '..KGGIIKIIGGK..', '...KGIIKIIGK...', '...KGGIKIGGK...', '....KGIKIGK....', '.....KKKKK.....'];
 const HELM_PAL = { C: '#e01a1a', K: '#120a0c', I: '#3a3036', E: '#ff5a1a', G: '#e0a040' };
+const HELM_LIT = HELM.map((r) => r.replace(/E/g, '.')); // (v4look B: his helm in light, its eye slits open)
 // the chains that hold Ares, laid round her (made once)
 const CHAINS = ring(29, 11.4, 13.8, (x, y, r, a) => (Math.floor((a + PI) / TAU * 18) % 2 ? (r > 12.6 ? 'L' : 'D') : (r > 11.9 && r < 13.3 ? 'L' : '.')));
 const CHAINS_PAL = { L: '#9a9aa6', D: '#3a3a44' };
@@ -133,7 +135,7 @@ export default {
   // ---- Crater Maker (STRIKE, 150): she drives her weapon into the ground before her and it caves in: a crater opens, the foes
   // round it are dragged into the hollow and struck, and its broken rim holds those inside slowed for 3 s
   'SKL-030': {
-    e: { tgt: 'point', range: 3.2, radius: 2.4, cap: 6, los: true, anim: 'smash', pv: 70, dur: .85, el: 'earth', tags: ['physical', 'aoe', 'heavy', 'zone'],
+    e: { fx2d: 'flare', tgt: 'point', range: 3.2, radius: 2.4, cap: 6, los: true, anim: 'smash', pv: 70, dur: .85, el: 'earth', tags: ['physical', 'aoe', 'heavy', 'zone'],
       hits: [{ at: .42, beu: 2.99, heavy: true }], cc: [{ k: 'pull', amt: 1.6, center: true, elite: .5, boss: 0 }], cost: 40,
       desc: L('הנשק ננעץ באדמה שלפנים והיא קורסת למכתש: האויבים סביבו (עד 6) נגררים פנימה ונפגעים, ושפת המכתש מאטה את מי שבתוכו למשך 3 שניות.', 'Your weapon is driven into the ground before you and it caves into a crater: the foes round it (6 at most) are dragged into the hollow and struck, and its rim slows whoever is inside for 3 s.', 'Clavas el arma en el suelo ante ti y se hunde en un cráter: los enemigos alrededor (6 como máximo) son arrastrados al hueco y golpeados, y su borde ralentiza a quien quede dentro durante 3 s.') },
     run(c) {
@@ -143,7 +145,7 @@ export default {
         impact(c, h, ctr, foes) {
           const P = { x: ctr.x, y: gy(g, ctr.x, ctr.z, ctr.y), z: ctr.z };
           // the hollow (dark, sunk), the rim of broken marble (rises, then tilts in), a ring of dust drawn INTO it
-          const rim = vox('b02crater', CRATER, CRATER_PAL, { px: .2, depth: 2, outline: false });
+          const rim = lightProp('b02crater', CRATER_RIM, '#e8dcc0', { px: .2, depth: 2 });
           lasting(c, c.kit.add(rim, 3.2, (e, k, dt) => {
             const t = e.t, up = ease(clamp01(t / .12)); rim.position.set(P.x, P.y + .05 + up * .12 - Math.max(0, t - .3) * .02, P.z);
             layFlat(rim, t * .05); rim.scale.setScalar(.7 + up * .3); if (t > 2.8) setOpacity(rim, Math.max(0, (3.2 - t) / .4));
@@ -170,7 +172,7 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_025_raise', .8);
-      const crest = vox('b02aegis', AEGIS, AEGIS_PAL, { px: .13, depth: 2, outline: false });
+      const crest = lightProp('b02aegis', AEGIS, '#f0c860', { px: .13, depth: 2 });
       lasting(c, c.kit.add(crest, 6.3, (e, k, dt, cam) => {
         const t = e.t, up = ease(clamp01(t / .35)); crest.position.set(p.pos.x, p.pos.y + 1.2 + up * 1.9 + Math.sin(t * 2) * .06, p.pos.z);
         bill(crest, cam); crest.scale.setScalar(.6 + up * .4 + (t > .3 && t < .45 ? (.45 - t) * 2 : 0));
@@ -193,13 +195,13 @@ export default {
   // ---- Judgment Spear (STRIKE, 163): she hurls a golden spear of judgment; it flies 12 m in a straight line, through every foe
   // on it (6 at most, one blow each, each thrown aside), and stands quivering in the ground where it ends
   'SKL-026': {
-    e: { tgt: 'line', range: 12, width: 1.4, cap: 6, los: true, anim: 'throw', pv: 70, dur: .6, el: 'celestial', tags: ['physical', 'line', 'pierce', 'spear'],
+    e: { fx2d: 'flare', tgt: 'line', range: 12, width: 1.4, cap: 6, los: true, anim: 'throw', pv: 70, dur: .6, el: 'celestial', tags: ['physical', 'line', 'pierce', 'spear'],
       hits: [{ at: .3, beu: 3.22 }], cc: [{ k: 'push', amt: 1.2, side: true, elite: .5, boss: 0 }], cost: 38,
       desc: L('חנית משפט מוזהבת מוטלת בקו ישר של 12 מטרים: היא עוברת דרך כל האויבים שבדרך (עד 6), פוגעת בכל אחד פעם אחת ומעיפה אותו הצידה, ונשארת נעוצה באדמה בסוף הקו.', 'You hurl a golden spear of judgment in a straight line 12 m long: it goes through every foe on the way (6 at most), strikes each once and throws it aside, and stays standing in the ground where the line ends.', 'Arrojas una lanza dorada del juicio en línea recta de 12 m: atraviesa a todos los enemigos en el camino (6 como máximo), golpea a cada uno una vez y lo aparta, y queda clavada en el suelo al final de la línea.') },
     run(c) {
       const g = c.g, p = c.p, o = c.origin;
       play('sv4_026_draw', .7);
-      const sp = vox('b02jspear', JSPEAR, JSPEAR_PAL, { px: .12, depth: 2, outline: false });
+      const sp = lightProp('b02jspear', JSPEAR, '#ffe070', { px: .12, depth: 2, lift: .12 });
       let end = null;
       lasting(c, c.kit.add(sp, 1.75, (e) => {
         const t = e.t, f = p.facing;
@@ -234,7 +236,7 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_029_swear', .8);
-      const st = vox('b02stele', STELE, STELE_PAL, { px: .13, depth: 3, outline: false });
+      const st = lightProp('b02stele', STELE, '#e6dcc4', { px: .13, depth: 3 });
       c.kit.add(st, 1.3, (e, k, dt, cam) => {
         const t = e.t, up = ease(clamp01(t / .3)), P = at(p, p.facing + PI, .9, -1 + up * 2.1); st.position.set(P.x, P.y, P.z); bill(st, cam);
         setOpacity(st, t < 1 ? 1 : Math.max(0, (1.3 - t) / .3));
@@ -264,7 +266,7 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_028_call', .8);
-      const b = vox('b02brand', BRAND, BRAND_PAL, { px: .075, depth: 2, outline: false });
+      const b = lightProp('b02brand', BRAND, '#ff4a2a', { px: .075, depth: 2 });
       let tg = null, A0 = null;
       c.kit.add(b, .38, (e, k, dt, cam) => {
         if (!A0) A0 = at(p, p.facing, .7, 1.7);
@@ -276,7 +278,7 @@ export default {
           const f = foes[0]; play(f ? 'sv4_028_burn' : 'sv4_001_miss', .9); if (!f) return;
           c.kit.groundMark(f.pos, { kind: 'sigil', r: 1.3, color: '#ff3a1a', life: 1.4, grow: .08 });
           c.kit.flash(chest(f, 1.1), { color: '#ff7a4a', r: 1.4, life: .2 });
-          const m = vox('b02brand', BRAND, BRAND_PAL, { px: .075, depth: 2, outline: false }), H = (f.T?.height || 1.8) + .55, until = (g.time || 0) + 8;
+          const m = lightProp('b02brand', BRAND, '#ff4a2a', { px: .075, depth: 2 }), H = (f.T?.height || 1.8) + .55, until = (g.time || 0) + 8;
           c.kit.raw.add(m, 8, (e, k, dt, cam) => { // (the kit's, not the cast's: the brand outlives the cast, as the burn does)
             if (!f || f.dead || (g.time || 0) > until || !(f.marked > (g.time || 0))) return false;
             const beat = Math.max(0, 1 - ((e.t * 1.25) % 1) * 5); m.position.set(f.pos.x, f.pos.y + H + Math.sin(e.t * 3) * .06, f.pos.z); bill(m, cam);
@@ -294,7 +296,7 @@ export default {
   // ---- Earth Crown (AOE, 188): she brings her weapon down and the ground answers with a crown: a ring of marble spikes bursts up
   // round her, throwing the foes inside into the air; the crown stands 2.5 s, a fence that slows those still within it
   'SKL-027': {
-    e: { tgt: 'around', radius: 4.4, cap: 10, los: true, tele: true, anim: 'smash', pv: 71, dur: .95, el: 'earth', tags: ['physical', 'aoe', 'launch', 'zone'],
+    e: { fx2d: 'flare', tgt: 'around', radius: 4.4, cap: 10, los: true, tele: true, anim: 'smash', pv: 71, dur: .95, el: 'earth', tags: ['physical', 'aoe', 'launch', 'zone'],
       hits: [{ at: .55, beu: 3.2, heavy: true }], cc: [{ k: 'launch', elite: .5, boss: 0 }], cost: 48,
       desc: L('מכה באדמה והאדמה עונה בכתר: טבעת קוצי שיש פורצת סביבך ומעיפה באוויר את האויבים שבתוכה (עד 10). הכתר עומד 2.5 שניות כגדר שמאטה את מי שעוד בתוכה.', 'You strike the ground and it answers with a crown: a ring of marble spikes bursts up round you and throws the foes inside it into the air (10 at most). The crown stands 2.5 s, a fence that slows whoever is still within it.', 'Golpeas el suelo y este responde con una corona: un anillo de púas de mármol brota a tu alrededor y lanza al aire a los enemigos de dentro (10 como máximo). La corona se mantiene 2,5 s, una cerca que ralentiza a quien siga dentro.') },
     run(c) {
@@ -305,13 +307,13 @@ export default {
         impact(c, h, ctr, foes) {
           const C = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
           for (let i = 0; i < 10; i++) {
-            const a = i / 10 * TAU + .3, R = 4 + (i % 2) * .35, x = C.x + Math.sin(a) * R, z = C.z + Math.cos(a) * R, y0 = gy(g, x, z, C.y), d = (i % 5) * .025, s = vox('b02spike', SPIKE, SPIKE_PAL, { px: .22, depth: 3, outline: false });
+            const a = i / 10 * TAU + .3, R = 4 + (i % 2) * .35, x = C.x + Math.sin(a) * R, z = C.z + Math.cos(a) * R, y0 = gy(g, x, z, C.y), d = (i % 5) * .025, s = lightProp('b02spike', SPIKE, '#e0d4b8', { px: .22, depth: 3 });
             lasting(c, c.kit.add(s, 2.9, (e, k, dt, cam) => { // (each spike faces the camera: from the game's high view a standing spike is only its tip)
               const t = e.t - d, up = t < 0 ? 0 : ease(clamp01(t / .1)), sink = Math.max(0, e.t - 2.5) / .4;
               s.position.set(x, y0 - 1.05 + up * 1.9 - sink * 2.1, z); bill(s, cam); s.rotateZ((i % 3 - 1) * .14); s.scale.set(1, .4 + up * .6 + (i % 2) * .25, 1);
             }), 2.9);
           }
-          c.kit.groundMark(C, { kind: 'crack', r: 4, color: '#c8b080', life: 2.6, grow: .06 });
+          c.kit.groundMark(C, { kind: 'gcrack', r: 4, color: '#c8b080', life: 2.6, grow: .06 });
           sparks(g, { x: C.x, y: C.y + .3, z: C.z }, 18, { colors: ['#e0d8c8', '#9a9282', '#e8b838'], speed: 5, gravity: 10, life: .9, size: .13 });
           struck(c, foes, '#fff0c0', 1);
           lasting(c, c.kit.add(null, 2.5, (e, k, dt) => { if (e.t % .5 < dt) for (const f of c.core.targets({ kind: 'circle', x: C.x, z: C.z, r: 4.2, cap: 10, los: false })) c.core.cc(c, f, { k: 'slow', amt: .3, dur: .6 }); }), 2.5);
@@ -336,7 +338,7 @@ export default {
       const g = c.g, o = c.origin, f = o.f, sx = Math.sin(f), sz = Math.cos(f);
       play('sv4_031_horn', 1);
       // the road (the telegraph): a gold frame 14 x 5 m on the ground, chevrons ahead
-      const band = vox('b02band', BAND, BAND_PAL, { px: .5, depth: 1, outline: false }), mx = o.x + sx * 7, mz = o.z + sz * 7, my = gy(g, mx, mz, o.y);
+      const band = lightProp('b02band', BAND, '#f0c040', { px: .5, depth: 1 }), mx = o.x + sx * 7, mz = o.z + sz * 7, my = gy(g, mx, mz, o.y);
       c.kit.add(band, 2.5, (e) => { band.position.set(mx, my + .06, mz); layFlat(band, f); band.scale.set(clamp01(e.t / .25), 1, 1); setOpacity(band, (e.t < 2.1 ? .45 + .2 * Math.sin(e.t * 9) : .45 * (2.5 - e.t) / .4)); });
       c.kit.groundMark(o, { kind: 'sigil', r: 2, color: '#f0c040', life: 2.4, grow: .1, opacity: .8 });
       // three ranks of five: each forms up 2 m behind her (rising from the ground), then marches 17 m down the road; every hoplite
@@ -346,7 +348,7 @@ export default {
         const big = i === 2, t0 = T - .62;
         c.at(Math.max(.05, t0 - .3), null, () => {
           for (let j = 0; j < 5; j++) {
-            const h = vox('b02hop' + (big ? 'h' : ''), HOP, RANK_PAL, { px: big ? .19 : .16, depth: 2, outline: false }), side = (j - 2) * (big ? 1.25 : 1.1), lag = Math.abs(j - 2) * .03;
+            const h = lightProp('b02hop' + (big ? 'h' : ''), HOP, '#9ad0f0', { px: big ? .19 : .16, depth: 2 }), side = (j - 2) * (big ? 1.25 : 1.1), lag = Math.abs(j - 2) * .03;
             c.kit.add(h, 1.25, (e, k, dt, cam) => {
               const t = e.t, form = ease(clamp01((t - lag) / .3)), q = clamp01((t - .3 - lag) / .9), d = -2 + q * 17, x = o.x + sx * d + cx * side, z = o.z + sz * d + cz * side;
               h.position.set(x, gy(g, x, z, o.y) + (big ? .95 : .8) - (1 - form) * 1.6 + Math.abs(Math.sin(t * 14 + j)) * .08 * (q > 0 ? 1 : 0), z); bill(h, cam);
@@ -363,6 +365,7 @@ export default {
             if (heavy) c.core.cc(c, e, { k: 'stun', dur: 1, elite: .5, boss: 0 }); }
           const d = 7, P = { x: o.x + sx * d, y: o.y, z: o.z + sz * d };
           c.kit.shock(P, { color: heavy ? '#ffe08a' : '#bfe4ff', r0: 1, r1: heavy ? 7.5 : 5.5, life: .35 });
+          if (heavy) { c.kit.runeRing(P, { r: 6, life: .7, color: '#f0c040', spin: 1.2 }); rays(c, { x: P.x, y: P.y + 1.4, z: P.z }, { size: 5, n: 12, pal: { W: '#ffffff', H: '#9ad0f0', E: '#1a2a4a' } }); } // (v4look B: the third rank's clash, one big moment)
           g.shake?.(heavy ? .45 : .18); if (heavy) g.hitstop?.(.07);
           play(heavy ? 'sv4_031_clash' : 'sv4_031_tramp', .9); void i;
         },
@@ -380,13 +383,13 @@ export default {
   // ---- Worldsplitter (STRIKE, 200): one blow that splits the world: a molten rift runs out from her weapon along the ground for
   // 11 m, striking each foe the moment it reaches it (8 at most); it stays open 2 s and burns whoever stands in it
   'SKL-032': {
-    e: { tgt: 'line', range: 11, width: 1.8, cap: 8, los: true, anim: 'smash', pv: 72, dur: .95, el: 'fire', tags: ['physical', 'line', 'heavy', 'burn'],
+    e: { fx2d: 'flare', tgt: 'line', range: 11, width: 1.8, cap: 8, los: true, anim: 'smash', pv: 72, dur: .95, el: 'fire', tags: ['physical', 'line', 'heavy', 'burn'],
       hits: [{ at: .45, beu: 3.58, heavy: true }], cc: [{ k: 'stagger', dur: .5, elite: .5, boss: 0 }], dot: { kind: 'burn', n: 3, every: 1, beu: .34, rule: 'refresh' }, cost: 50,
       desc: L('מכה אחת שמבקעת את העולם: בקע של מאגמה רץ מהנשק לאורך האדמה 11 מטרים ופוגע בכל אויב ברגע שהוא מגיע אליו (עד 8). הבקע נשאר פתוח 2 שניות ושורף את מי שעומד בו.', 'One blow that splits the world: a molten rift runs from your weapon along the ground for 11 m and strikes each foe the moment it reaches it (8 at most). It stays open 2 s and burns whoever stands in it.', 'Un golpe que parte el mundo: una grieta de magma corre desde tu arma por el suelo 11 m y golpea a cada enemigo en el instante en que lo alcanza (8 como máximo). Queda abierta 2 s y quema a quien esté en ella.') },
     run(c) {
       const g = c.g, p = c.p, core = c.core, o = c.origin, f = o.f, sx = Math.sin(f), sz = Math.cos(f), LEN = 11, T0 = .45, RUN = .32, hit = new Set(), burnt = new Set();
       play('sv4_032_raise', .8);
-      const rift = vox('b02rift', RIFT, RIFT_PAL, { px: .25, depth: 1, outline: false });
+      const rift = lightProp('b02rift', RIFT, '#ff7a1a', { px: .25, depth: 1 });
       c.at(T0, 'impact', () => {
         g.shake?.(.4); g.hitstop?.(.05); play('sv4_032_split');
         c.kit.flash(at(p, f, 1, .5), { color: '#ffd090', r: 2, life: .2 });
@@ -403,8 +406,8 @@ export default {
           if (t > .1 && t % .25 < dt && t < RUN + 2) for (const fo of core.targets(sh)) if (!burnt.has(fo)) { burnt.add(fo); core.dot(c, fo, c.e.dot); }
           if (t < RUN && t % .04 < dt) { P0.x = o.x + sx * reach; P0.z = o.z + sz * reach; P0.y = gy(g, P0.x, P0.z, o.y) + .2; sparks(g, P0, 4, { colors: ['#ff8a1a', '#ffe070', '#2a0806'], speed: 3, gravity: 9, life: .5, size: .12 }); }
         }), RUN + 2.4);
-        c.at(T0 + RUN * .5, null, () => c.kit.groundMark({ x: o.x + sx * 3.5, y: o.y, z: o.z + sz * 3.5 }, { kind: 'crack', r: 2.6, color: '#ff5a1a', life: 2.4, rot: f }));
-        c.at(T0 + RUN, null, () => { c.kit.groundMark({ x: o.x + sx * 9, y: o.y, z: o.z + sz * 9 }, { kind: 'crack', r: 2.6, color: '#ff5a1a', life: 2.2, rot: f }); play('sv4_032_end', .8); });
+        c.at(T0 + RUN * .5, null, () => c.kit.groundMark({ x: o.x + sx * 3.5, y: o.y, z: o.z + sz * 3.5 }, { kind: 'gcrack', r: 2.6, color: '#ff5a1a', life: 2.4, rot: f }));
+        c.at(T0 + RUN, null, () => { c.kit.groundMark({ x: o.x + sx * 9, y: o.y, z: o.z + sz * 9 }, { kind: 'gcrack', r: 2.6, color: '#ff5a1a', life: 2.2, rot: f }); play('sv4_032_end', .8); });
       });
       c.finish(Math.max(c.e.dur, T0 + RUN + .3));
     },
@@ -418,7 +421,7 @@ export default {
   // ---- Titan's Sentence (STRIKE, 206): a god-forged hammer forms in her hands; she swings it over her head in one great arc and
   // brings it down on the foe before her, a judgment that falls hardest on the mighty: 60% more on a boss or an elite
   'SKL-034': {
-    e: { tgt: 'melee', range: 3.6, arc: 1.3, cap: 1, los: true, anim: 'smash', pv: 73, dur: 1.1, el: 'earth', tags: ['physical', 'single', 'heavy', 'boss'],
+    e: { fx2d: 'flare', tgt: 'melee', range: 3.6, arc: 1.3, cap: 1, los: true, anim: 'smash', pv: 73, dur: 1.1, el: 'earth', tags: ['physical', 'single', 'heavy', 'boss'],
       hits: [{ at: .7, beu: 4.21, heavy: true }], cc: [{ k: 'stagger', dur: .6, elite: .5, boss: 0 }], cost: 36,
       desc: L('פטיש אלים נוצר בידיים, מונף מעל הראש בקשת אחת גדולה ומונחת על האויב שלפנים: גזר דין שנופל הכי חזק על החזקים, 60% יותר נזק לבוס או לאויב עילית.', 'A god-forged hammer forms in your hands, is swung over your head in one great arc and brought down on the foe before you: a sentence that falls hardest on the mighty, 60% more damage to a boss or an elite.', 'Un martillo forjado por los dioses se forma en tus manos, describe un gran arco sobre tu cabeza y cae sobre el enemigo ante ti: una sentencia que cae con más fuerza sobre los poderosos, un 60 % más de daño a un jefe o un élite.') },
     run(c) {
@@ -427,7 +430,7 @@ export default {
       const mighty = !!tg && (tg.boss || tg.T?.boss || tg.T?.bossScale || tg.elite || tg.leader);
       if (mighty) c.k *= 1.6;
       play('sv4_034_forge', .8);
-      const hm = vox('b02hammer', HAMMER, HAMMER_PAL, { px: .17, depth: 4, outline: false }), half = 20 * .17 / 2;
+      const hm = lightProp('b02hammer', HAMMER, '#ffa040', { px: .17, depth: 4 }), half = 20 * .17 / 2;
       c.kit.add(hm, 1.15, (e) => {
         const t = e.t, form = clamp01(t / .2), sw = t < .45 ? -.65 * ease(clamp01(t / .45)) : -.65 + 2.62 * clamp01((t - .45) / .25) ** 2, th = Math.min(1.97, sw), f = p.facing;
         const ax = Math.sin(f) * Math.sin(th), ay = Math.cos(th), az = Math.cos(f) * Math.sin(th), d = half + .15;
@@ -456,13 +459,13 @@ export default {
   // at her hand to white at its point; it strikes every foe on it four times as the sun rises along it, the last blow driving them
   // back. She stands rooted while it burns
   'SKL-035': {
-    e: { tgt: 'line', range: 9, width: 1.3, cap: 5, los: true, anim: 'charge', pv: 70, dur: 1.0, el: 'celestial', tags: ['physical', 'line', 'combo', 'spear'],
+    e: { fx2d: 'flare', tgt: 'line', range: 9, width: 1.3, cap: 5, los: true, anim: 'charge', pv: 70, dur: 1.0, el: 'celestial', tags: ['physical', 'line', 'combo', 'spear'],
       hits: [{ at: .3, beu: .81, n: 3, every: .13 }, { at: .72, beu: 1.84, heavy: true }], cost: 44,
       desc: L('דקירה ועמידה: רומח של אור השחר באורך 9 מטרים יוצא מהנשק ונשאר, ורוד ליד היד ולבן בקצה. הוא פוגע ארבע פעמים בכל אויב שעליו (עד 5) כשהשמש עולה לאורכו, והמכה האחרונה הודפת אותם. בזמן הזה הדמות לא זזה.', 'You thrust and hold: a lance of dawn light 9 m long springs from your weapon and stays, rose at your hand and white at its point. It strikes every foe on it four times (5 at most) as the sun rises along it, and the last blow drives them back. Meanwhile you stand rooted.', 'Atacas y sostienes: una lanza de luz del alba de 9 m brota de tu arma y se queda, rosa junto a la mano y blanca en la punta. Golpea cuatro veces a cada enemigo sobre ella (5 como máximo) mientras el sol sube por ella, y el último golpe los hace retroceder. Mientras tanto no te mueves.') },
     run(c) {
       const g = c.g, p = c.p, f = c.origin.f;
       play('sv4_035_dawn', .8);
-      const ln = vox('b02lance', LANCE, LANCE_PAL, { px: .19, depth: 1, outline: false }), LEN = 48 * .19;
+      const ln = lightProp('b02lance', LANCE, '#ffb070', { px: .19, depth: 1, lift: .12 }), LEN = 48 * .19;
       let pulse = 0;
       c.kit.add(ln, .98, (e, k, dt) => {
         const t = e.t, grow = ease(clamp01((t - .2) / .08)), len = Math.max(.01, grow) * LEN, P = at(p, f, .5 + len / 2, 1.2);
@@ -488,13 +491,13 @@ export default {
   // ---- Final Bastion (STRIKE, 221): she plants a wall of black iron shields before her and braces (blows from the front lose half
   // while it stands), then breaks it into an attack: the shields burst forward in a fan, striking every foe ahead and driving it back
   'SKL-038': {
-    e: { tgt: 'cone', range: 5, arc: 1.7, cap: 6, los: true, anim: 'aegis', pv: 71, dur: 1.45, el: 'earth', tags: ['physical', 'cleave', 'defense', 'heavy'],
+    e: { fx2d: 'flare', tgt: 'cone', range: 5, arc: 1.7, cap: 6, los: true, anim: 'aegis', pv: 71, dur: 1.45, el: 'earth', tags: ['physical', 'cleave', 'defense', 'heavy'],
       hits: [{ at: 1.15, beu: 3.91, heavy: true }], cc: [{ k: 'push', amt: 2.4, elite: .5, boss: 0 }], cost: 48,
       desc: L('חומת מגני ברזל שחורים ננעצת לפנים (מכות מלפנים מאבדות חצי מהנזק כל עוד היא עומדת), ואז נשברת להתקפה: המגנים מתפרצים קדימה במניפה, פוגעים בכל אויב שלפנים (עד 6) ודוחפים אותו אחורה.', 'You plant a wall of black iron shields before you (blows from the front lose half their damage while it stands), then break it into an attack: the shields burst forward in a fan, strike every foe ahead (6 at most) and drive it back.', 'Plantas un muro de escudos de hierro negro ante ti (los golpes de frente pierden la mitad de su daño mientras se mantiene) y luego lo rompes en un ataque: los escudos salen disparados en abanico, golpean a todo enemigo de enfrente (6 como máximo) y lo hacen retroceder.') },
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_038_plant', .9);
-      const wall = vox('b02iwall', IWALL, ISHIELD_PAL, { px: .15, depth: 3, outline: false });
+      const wall = lightProp('b02iwall', IWALL, '#d04a3a', { px: .15, depth: 3 });
       const ent = c.kit.add(wall, 1.15, (e) => {
         const t = e.t, up = ease(clamp01(t / .18)), P = at(p, p.facing, 1.25, .1 + up * .62); wall.position.set(P.x, P.y, P.z); wall.rotation.set(0, p.facing, 0);
         const sh = t > .95 ? Math.sin(t * 90) * .04 : 0; wall.position.x += sh; wall.scale.set(1, up, 1); // (it shudders just before it breaks)
@@ -509,7 +512,7 @@ export default {
         impact(c, h, ctr, foes) {
           const f = p.facing;
           for (let i = 0; i < 5; i++) {
-            const a = f + (i - 2) * .32, s = vox('b02ishield', ISHIELD, ISHIELD_PAL, { px: .15, depth: 3, outline: false }), x0 = p.pos.x + Math.sin(f) * 1.25 + Math.cos(f) * (i - 2) * .55, z0 = p.pos.z + Math.cos(f) * 1.25 - Math.sin(f) * (i - 2) * .55, y0 = p.pos.y + .7;
+            const a = f + (i - 2) * .32, s = lightProp('b02ishield', ISHIELD, '#d04a3a', { px: .15, depth: 3 }), x0 = p.pos.x + Math.sin(f) * 1.25 + Math.cos(f) * (i - 2) * .55, z0 = p.pos.z + Math.cos(f) * 1.25 - Math.sin(f) * (i - 2) * .55, y0 = p.pos.y + .7;
             c.kit.add(s, .34, (e) => { const q = ease(clamp01(e.t / .2)), d = q * 4.2; s.position.set(x0 + Math.sin(a) * d, y0 + Math.sin(q * PI) * .4, z0 + Math.cos(a) * d); s.rotation.set(-q * 1.2, a, (i - 2) * q * .6); setOpacity(s, e.t < .24 ? 1 : Math.max(0, (.34 - e.t) / .1)); });
           }
           c.kit.flash(at(p, f, 1.4, .8), { color: '#ffb080', r: 2, life: .18 });
@@ -536,7 +539,7 @@ export default {
       const g = c.g, p = c.p;
       play('sv4_033_rise', .8);
       for (let i = 0; i < 3; i++) {
-        const s = vox('b02ichor', ICHOR, ICHOR_PAL, { px: .16, depth: 2, outline: false }), a0 = i * TAU / 3;
+        const s = lightProp('b02ichor', ICHOR, '#ffc040', { px: .16, depth: 2 }), a0 = i * TAU / 3;
         c.kit.add(s, .62, (e, k) => { const a = a0 + e.t * 7, r = 1.3 * (1 - ease(k)) + .25; s.position.set(p.pos.x + Math.sin(a) * r, p.pos.y + .2 + ease(k) * 1.5, p.pos.z + Math.cos(a) * r); s.rotation.set(0, a + PI / 2, .3); setOpacity(s, k < .8 ? 1 : (1 - k) / .2); });
       }
       runStd(c, { buffAt: .5, buff(c) {
@@ -563,7 +566,7 @@ export default {
       const g = c.g, p = c.p;
       play('sv4_036_crown', .8);
       runStd(c, { buffAt: .3, buff(c) {
-        const lr = vox('b02laurel', LAUREL, LAUREL_PAL, { px: .075, depth: 2, outline: false }); let bloom = 0;
+        const lr = lightProp('b02laurel', LAUREL, '#a8e070', { px: .075, depth: 2 }); let bloom = 0;
         const ent = lasting(c, c.kit.add(lr, 15, (e, k, dt, cam) => {
           bloom = Math.max(0, bloom - dt * 2.5); lr.position.set(p.pos.x, p.pos.y + 2.35 + Math.sin(e.t * 2) * .05 + bloom * .2, p.pos.z); bill(lr, cam);
           lr.scale.setScalar(1 + bloom * .7); setOpacity(lr, Math.min(1, e.t * 5) * (e.t > 14.5 ? (15 - e.t) / .5 : .9));
@@ -588,7 +591,7 @@ export default {
   // ---- Crimson Constellation (AOE, 244): crimson war stars kindle over up to 6 foes round her and link into a constellation; one by
   // one they burst, each striking its foe and those beside it, and as the last goes the whole figure flares once more
   'SKL-037': {
-    e: { tgt: 'around', radius: 9, cap: 6, los: true, anim: 'prophecy', pv: 71, dur: 1.4, el: 'fire', tags: ['aoe', 'mark', 'signature'],
+    e: { fx2d: 'flare', tgt: 'around', radius: 9, cap: 6, los: true, anim: 'prophecy', pv: 71, dur: 1.4, el: 'fire', tags: ['aoe', 'mark', 'signature'],
       hits: [{ at: .7, beu: 2.03 }, { at: 1.3, beu: .76 }], cost: 52,
       desc: L('כוכבי מלחמה ארגמניים נדלקים מעל עד 6 אויבים סביבך (9 מטרים) ומתחברים למזל: אחד אחרי השני הם מתפוצצים, כל אחד פוגע באויב שלו ובמי שלידו, וכשהאחרון מתפוצץ כל הצורה מבזיקה שוב ופוגעת בכולם.', 'Crimson war stars kindle over up to 6 foes round you (9 m) and link into a constellation: one by one they burst, each striking its foe and those beside it, and as the last one goes the whole figure flares once more and strikes them all.', 'Estrellas de guerra carmesí se encienden sobre hasta 6 enemigos a tu alrededor (9 m) y se unen en una constelación: una a una estallan, cada una golpea a su enemigo y a los de al lado, y al estallar la última toda la figura destella otra vez y los golpea a todos.') },
     run(c) {
@@ -599,7 +602,7 @@ export default {
       const spots = foes.length ? foes.map((e) => e) : [0, 1, 2].map((i) => ({ pos: at(p, o.f + (i - 1) * .7, 4.5, 0), T: { height: 1.2 }, ghost: true }));
       const n = spots.length, stars = [], hitSet = new Set();
       spots.forEach((F, i) => {
-        const s = vox('b02star', STAR, STAR_PAL, { px: .1, depth: 2, outline: false }), t0 = .18 + i * .06, tBurst = .7 + i * .1; stars.push(s);
+        const s = lightProp('b02star', STAR, '#ff4a4a', { px: .1, depth: 2 }), t0 = .18 + i * .06, tBurst = .7 + i * .1; stars.push(s);
         c.kit.add(s, 1.32, (e, k, dt, cam) => {
           const t = e.t, H = (F.T?.height || 1.8) + .45, on = clamp01((t - t0) / .12), burst = t > tBurst ? clamp01((t - tBurst) / .14) : 0;
           s.position.set(F.pos.x, F.pos.y + H, F.pos.z); bill(s, cam); s.rotation.z = t * 1.5;
@@ -614,7 +617,7 @@ export default {
       });
       // the links (one thin crimson thread between each star and the next), drawn once all have kindled
       if (n > 1) for (let i = 0; i < n - 1 + (n > 2 ? 1 : 0); i++) {
-        const A = spots[i], B = spots[(i + 1) % n], ln = vox('b02link', LINK, LINK_PAL, { px: .08, depth: 1, outline: false });
+        const A = spots[i], B = spots[(i + 1) % n], ln = lightProp('b02link', LINK, '#ff7a6a', { px: .08, depth: 1, lift: .12 });
         c.kit.add(ln, 1.32, (e) => {
           const t = e.t, on = clamp01((t - .45) / .12), ha = (A.T?.height || 1.8) + .45, hb = (B.T?.height || 1.8) + .45;
           const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz) || .01;
@@ -647,7 +650,7 @@ export default {
       const g = c.g, p = c.p, core = c.core, o = c.origin, C = { x: o.x, y: o.y, z: o.z };
       play('sv4_039_strain', 1);
       // the chains round her, then broken
-      const ch = vox('b02chains', CHAINS, CHAINS_PAL, { px: .12, depth: 2, outline: false });
+      const ch = lightProp('b02chains', CHAINS, '#c0b0b0', { px: .12, depth: 2 });
       c.kit.add(ch, .95, (e) => { const t = e.t; ch.position.set(p.pos.x, p.pos.y + .9 + Math.sin(t * 30) * .03 * t, p.pos.z); layFlat(ch, t * .3); ch.scale.setScalar(1 - t * .12); if (t > .85) setOpacity(ch, (.95 - t) / .1); });
       c.at(.9, null, () => {
         c.kit.flash({ x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, { color: '#ffd0b0', r: 2.4, life: .2 });
@@ -655,7 +658,7 @@ export default {
         g.shake?.(.3); play('sv4_039_break');
       });
       // Ares rises behind her and watches the whole fight
-      const hm = vox('b02aresHelm', HELM, HELM_PAL, { px: .27, depth: 3, outline: false });
+      const hm = lightProp('b02aresHelm', HELM_LIT, '#ff4a2a', { px: .27, depth: 3 });
       c.kit.add(hm, 3.45, (e, k, dt, cam) => {
         // (behind her as the camera sees it, so he towers over the fight and never stands between the camera and her)
         let bx = 0, bz = 1; if (cam) { bx = p.pos.x - cam.position.x; bz = p.pos.z - cam.position.z; const d = Math.hypot(bx, bz) || 1; bx /= d; bz /= d; }
@@ -666,7 +669,7 @@ export default {
       // the host's blades: two a volley, on the foes inside (else on the ground), falling point down
       let vol = 0;
       const drop = (x, z, big) => {
-        const s = vox('b02blade', BLADE, BLADE_PAL, { px: big ? .2 : .17, depth: 2, outline: false }), y0 = gy(g, x, z, C.y), tilt = (vol % 3 - 1) * .2;
+        const s = lightProp('b02blade', BLADE, '#ff6a5a', { px: big ? .2 : .17, depth: 2, lift: .12 }), y0 = gy(g, x, z, C.y), tilt = (vol % 3 - 1) * .2;
         c.kit.add(s, .42, (e, k, dt, cam) => { const q = clamp01(e.t / .16); s.position.set(x, y0 + .7 + (1 - q * q) * 6, z); bill(s, cam); s.rotateZ(tilt); setOpacity(s, e.t < .3 ? 1 : Math.max(0, (.42 - e.t) / .12)); });
       };
       runStd(c, {
@@ -683,10 +686,11 @@ export default {
           }
           // the spear of Ares in the centre
           for (const e of foes) c.core.cc(c, e, { k: 'stun', dur: 1.2, elite: .5, boss: 0 });
-          const sp = vox('b02aresSpear', JSPEAR, JSPEAR_ARES, { px: .2, depth: 3, outline: false }), y0 = gy(g, C.x, C.z, C.y);
+          const sp = lightProp('b02aresSpear', JSPEAR, '#ff5a2a', { px: .2, depth: 3, lift: .12 }), y0 = gy(g, C.x, C.z, C.y);
           c.kit.add(sp, .5, (e) => { sp.position.set(C.x, y0 + 2.6, C.z); sp.rotation.set(0, o.f, -PI / 2); setOpacity(sp, e.t < .3 ? 1 : Math.max(0, (.5 - e.t) / .2)); });
           c.kit.wall(C, { color: '#ff6a2a', r0: .8, r1: 7.5, h: 2, layers: 3, life: .55 });
-          c.kit.groundMark(C, { kind: 'crack', r: 5.5, color: '#ff4a1a', life: 2.6 });
+          c.kit.groundMark(C, { kind: 'gcrack', r: 5.5, color: '#ff4a1a', life: 2.6 });
+          c.kit.runeRing(C, { r: 7.5, life: .8, color: '#ff8a3a', spin: 1.4 }); rays(c, { x: C.x, y: C.y + 2, z: C.z }, { size: 6, n: 14, pal: { W: '#fff0d0', H: '#ff5a2a', E: '#3a0806' } }); // (v4look B: Ares' spear, the one big moment)
           c.kit.flash({ x: C.x, y: C.y + 1.6, z: C.z }, { color: '#fff0d0', r: 6, life: .3 });
           sparks(g, { x: C.x, y: C.y + 1, z: C.z }, 28, { colors: ['#ff3a1a', '#ffcf4a', '#1c1418'], speed: 8, gravity: 9, life: 1.1, size: .16 });
           core.buff(c, { power: .2, dur: 8, group: 'ares', rank: 3 }, L('ארס המשוחרר', 'Ares Unchained', 'Ares desencadenado'));
