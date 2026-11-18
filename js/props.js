@@ -148,7 +148,7 @@ export function bake(group, opts = {}) {
     let nv = 0, ni = 0;
     for (const m of b.items) { const g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = b.useColor ? new Float32Array(nv * 3) : null, uv = b.useUv ? new Float32Array(nv * 2) : null, reCt = !b.ct && b.material.userData.ctArr, lay = b.ct || reCt ? new Float32Array(nv) : null;
-    const rgr = reCt ? [] : null, roff = reCt ? [] : null; // worldlook: a second bake (a town's pooled statics) keeps each vertex's tile
+    // (worldlook: a second bake, a town's pooled statics, keeps each vertex's tile; it stays on the array with ?texarr toggled, as before)
     // round 33 (worldpal.js): each part's long axis, box position and half size, for the painted grain and worn edges
     const paint = b.cls && b.cls[0] === 'toon', gr = paint ? new Float32Array(nv * 3) : null, bxa = paint ? new Float32Array(nv * 3) : null, hsa = paint ? new Float32Array(nv * 3) : null;
     const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
@@ -185,7 +185,7 @@ export function bake(group, opts = {}) {
         }
         if (uv && U) { uv[(vo + i) * 2] = U.getX(i); uv[(vo + i) * 2 + 1] = U.getY(i); }
       }
-      const n = g.index ? g.index.count : P.count, io0 = io;
+      const n = g.index ? g.index.count : P.count;
       for (let i = 0; i + 2 < n; i += 3) {
         const a = g.index ? g.index.getX(i) : i, b1 = g.index ? g.index.getX(i + 1) : i + 1, c1 = g.index ? g.index.getX(i + 2) : i + 2;
         idx[io++] = vo + a; idx[io++] = vo + (flip ? c1 : b1); idx[io++] = vo + (flip ? b1 : c1);
@@ -194,7 +194,6 @@ export function bake(group, opts = {}) {
       else if (lay) { // worldlook (Roy 18.11): the array's baked parts baked again (poi.js buildLots pools a town's statics) lost their
         // tile index (aCt) and drew every tile as layer 0, the timber grain: the town's walls and roofs streaked like wood
         const A = g.attributes.aCt; if (A) lay.set(A.array.subarray(0, P.count), vo);
-        const off = m.userData.ctOff; if (off && g.groups.length) for (const q of g.groups) { let j = roff.indexOf(off[q.materialIndex]); if (j < 0) j = roff.push(off[q.materialIndex]) - 1; rgr.push([io0 + q.start, q.count, j]); }
       }
       vo += P.count;
     }
@@ -207,7 +206,6 @@ export function bake(group, opts = {}) {
     geo.setIndex(new THREE.BufferAttribute(idx.subarray(0, io), 1));
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     const mesh = new THREE.Mesh(geo, b.material);
-    if (reCt && rgr.length) { for (const [s0, n, j] of rgr) geo.addGroup(s0, n, j); mesh.userData.ctOn = b.material; mesh.userData.ctOff = roff; }
     if (b.ct) { // (its tiles as groups with their own materials, as before the array: texArrSet(false), tests)
       const off = []; let i0 = 0, cur = null, n0 = 0;
       for (const m of b.items) { const n = m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count; if (m.material !== cur) { if (cur) { geo.addGroup(i0, n0 - i0, off.length); off.push(cur); } cur = m.material; i0 = n0; } n0 += n - n % 3; }
