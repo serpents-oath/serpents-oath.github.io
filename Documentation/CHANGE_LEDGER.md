@@ -13,8 +13,8 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   green name). The other members' HP is shown in the party frame (`js/online/social/partyframe.js`), so that is what changed: a member's
   HP bar 11 -> 14 px tall, its number 8 -> 10.4 px, pill ends (radius 7 px, the fill rounded too) as the game's pill bar (the loading bar,
   14 px / radius 7). The MP bar, the frame's width, colours and text are as before. If Roy meant a bar over heads, this is to revisit.
-- **Draws:** DOM only; draws per frame with a party of 4 and 8 foes: DRAWS_LINE.
-- **Tests:** TESTS_LINE
+- **Draws:** DOM only; draws per frame with a party of 4 and 8 foes: unchanged, before 1095 / after 1095 a frame (main 1094 + 1 other; shadow frames 487 both) in the online town at 1280x720, swiftshader, rigs not yet merged (same state both runs).
+- **Tests:** `dmg155_dot` 44/0 (its A checks moved to 2.093); `partyframe_snap` 39 pass / 0 fail, the party frame part complete, cut off by the run's time limit in part 3 (window snapping drags, untouched). `combat57 text` still expects the pre-dmg155 1.4 (stale since dmg155; not run). Picture: `shots/hpdmg_before_after.jpg`.
 
 ## 2026-11-18 — Skills v4 look, Phase C: the shared soft-glow toolkit (branch `look2`)
 - **Roy (18.11):** option 2 of the three mock-ups (branch `skilloptions`, `?skilllook=2`) for every skill, "no more designs with unclear squares". NEW `js/skillsv4/glow.js` (re-exported by `vfx.js`): `glowArc`, `glowBeam`, `glowWall`, `glowBurst`, `glowSparks`, `glowSmoke`, `groundLight`, `glowRing`, `glowDot`, `glowStreak`, `lamp`, `hitGlow`, `emit`, `tierOf` / `TIER` (low / mid / high / ult add layers), `ramp`. Style guide: `docs/skills-rework.md` §9.
