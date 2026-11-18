@@ -106,7 +106,7 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
   cls = WP_FORCE;
 #else
   if (val < .15) cls = 0;
-  else if (sat < .2 || (sat < .32 && val > .7 && hue > .05 && hue < .17)) cls = hs.x > 0. && min(hs.x, min(hs.y, hs.z)) < .04 ? 9 : val > .74 ? 1 : (aligned ? 2 : 3); // (pale sandstone and limestone too; worldlook: a thin pale sheet is cloth, not masonry: an awning's stripes in a shaded village drew as bricks)
+  else if (sat < .2 || (sat < .32 && val > .7 && hue > .05 && hue < .17)) cls = (hs.x > 0. && min(hs.x, min(hs.y, hs.z)) < .04) || val > .74 ? 1 : (aligned ? 2 : 3); // (pale sandstone and limestone too; worldlook: a thin pale sheet keeps the warm mottle of pale cloth and plaster, not masonry: an awning's stripes in a shaded village drew as bricks)
   else if (hue > .16 && hue < .5 && (length(fwidth(n)) / fw > .25 || (!aligned && min(hs.x, min(hs.y, hs.z)) > .08))) cls = 4; // (rounded greens, or faceted green lumps: not thin boards and awnings)
   else if (hue >= .025 && hue < .075 && sat > .42 && val > .45) cls = 5; // (reds below .025 are paint and cloth)
   else if (hue >= .02 && hue < .17 && val < .66) cls = 6;
