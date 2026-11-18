@@ -86,7 +86,7 @@ export default {
       const p = c.p, f0 = p.facing;
       play('sv4_004_sweep', .9);
       // one wide copper crescent sweeping right to left at her waist, its whole reach (3.4 m, 2.2 rad), copper sparks off its head
-      c.at(.08, null, () => glowArc(c, at(p, f0, -.3, .95), f0, { r0: .9, r1: 3.7, span: 2.3, thick: 1, lift: .25, color: COPPER, head: .14, life: .52 }));
+      c.at(.06, null, () => glowArc(c, at(p, f0, -.3, .95), f0, { r0: .9, r1: 3.7, span: 2.3, thick: 1, lift: .25, color: COPPER, head: .2, life: .6 }));
       runStd(c, {
         impact(c, h, ctr, foes) {
           glowRing(c, at(p, f0, 1.4, 0), { color: COPPER, r: 2.6, life: .3 });
@@ -162,9 +162,9 @@ export default {
       desc: L('נלחשת בלי לעצור: מקצב מלחמה פועם ארבע פעמים, וקצב ההתקפה עולה ב-20% למשך 10 שניות.', 'Cast without stopping: a war beat thumps four times, and your attack speed rises by 20% for 10 s.', 'Se lanza sin detenerse: un ritmo de guerra retumba cuatro veces y tu velocidad de ataque sube un 20 % durante 10 s.') },
     run(c) {
       const p = c.p;
-      // the war beat: four rings of fire light thump out from her feet as she goes, embers kicked up on each (no piece of its own)
+      // the war beat: four small ring walls of fire light thump out from her feet as she goes, embers kicked up on each
       for (let i = 0; i < 4; i++) c.at(i * .16, null, () => {
-        glowRing(c, p.pos, { color: i === 3 ? '#ffd890' : '#ffa040', r0: .4, r: 1.6 + i * .45, life: .36, e: 1.5 + i * .15 }); groundLight(c, p.pos, { color: '#ff9a3a', r: 1.4, life: .25, e: .4, lamp: false });
+        c.kit.wall(p.pos, { color: i === 3 ? '#ffd890' : '#ffa040', r0: .4, r1: 1.4 + i * .35, h: .45 + i * .1, life: .28 }); // (four quick small thumps of war light; two at most at once)
         glowSparks(c, { x: p.pos.x, y: p.pos.y + .1, z: p.pos.z }, { color: '#ffb050', n: 4, speed: 1.6, up: 2.5, life: .35 });
         play(i % 2 ? 'sv4_008_dum' : 'sv4_008_ba', .7 + i * .08);
       });
@@ -190,7 +190,7 @@ export default {
         // the phalanx: a curved wall of gold light standing before her (the outer rim raised: a rank of shields seen from above),
         // held 8 s, turning with her; a blow from the front flares on it
         const F = { x: p.pos.x, y: p.pos.y + .15, z: p.pos.z };
-        const ent = lasting(c, glowArc(c, F, p.facing, { r0: 1.1, r1: 2.2, span: 1.9, lift: .75, thick: 1.5, color: '#ffc860', head: .18, life: .4, hold: 7.55, n: 10, follow: () => { F.x = p.pos.x; F.y = p.pos.y + .15; F.z = p.pos.z; return F; } }), 8);
+        const ent = lasting(c, glowArc(c, F, p.facing, { r0: 1.1, r1: 2.4, span: 2.3, lift: .7, thick: 1.5, color: '#ffc860', head: .18, life: .4, hold: 7.55, n: 10, follow: () => { F.x = p.pos.x; F.y = p.pos.y + .15; F.z = p.pos.z; return F; } }), 8);
         const u0 = ent.upd; ent.upd = (e, k, dt, cam) => { const r = u0(e, k, dt, cam); e.obj.rotation.y = p.facing; return r; };
         const M = hurtMods(g); let clang = 0;
         M.list.push({ until: (g.time || 0) + 8, ent, fn: (a, from) => {

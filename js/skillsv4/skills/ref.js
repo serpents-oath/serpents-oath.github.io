@@ -89,7 +89,7 @@ export default {
       play('sv4_001_whoosh', .9);
       const p = c.p;
       // one short sharp gold crescent, a little diagonal, through the foe; a small burst where it bites
-      c.at(.12, null, () => glowArc(c, at(p, p.facing, 0, 1.15), p.facing, { r0: 1, r1: 2.9, span: 1.3, roll: -.35, thick: .9, color: GOLD, head: .1, life: .3 }));
+      c.at(.12, null, () => glowArc(c, at(p, p.facing, 0, 1.15), p.facing, { r0: .9, r1: 3.1, span: 1.5, roll: -.35, thick: 1, color: GOLD, head: .13, life: .42 }));
       runStd(c, {
         impact(c, h, ctr, foes) {
           const tg = foes[0], P = tg ? { x: tg.pos.x, y: tg.pos.y + 1.05, z: tg.pos.z } : at(p, p.facing, 1.8, 1.05);
@@ -158,7 +158,7 @@ export default {
       play('sv4_010_lift', .8);
       // the shield rim: an upright ring of bronze light driven forward into the foe's guard (a whole crescent rolled upright)
       const rim = (q) => { const P = at(p, p.facing, .6 + q * .9, 1.1); F.x = P.x - Math.sin(p.facing) * .55; F.y = P.y; F.z = P.z - Math.cos(p.facing) * .55; return F; };
-      const ent = glowArc(c, rim(0), p.facing, { r0: .42, r1: .62, span: 6.2, roll: PI / 2, thick: 1.4, lift: 0, color: '#e8b060', head: .1, life: .4, light: false, follow: () => rim(Math.min(1, c.t / .22)) });
+      const ent = glowArc(c, rim(0), p.facing, { r0: .55, r1: .9, span: 6.2, roll: PI / 2, thick: 1.4, lift: 0, color: '#ffd080', head: .1, life: .4, light: false, follow: () => rim(Math.min(1, c.t / .22)) });
       { const u0 = ent.upd; ent.upd = (e, k, dt, cam) => { const r = u0(e, k, dt, cam); e.obj.rotation.y = p.facing; return r; }; }
       runStd(c, {
         impact(c, h, ctr, foes) {
@@ -186,7 +186,7 @@ export default {
       play('sv4_006_throw', .8);
       // the hook: a bright head of light flung 7 m along the ground, a flat bronze line of light behind it; it bites and drags
       const a = at(p, f, .5, .3), b = at(p, f, 7, .3);
-      glowBeam(c, a, b, { w: .55, flat: true, reach: .3, life: .5, color: HOOK });
+      glowBeam(c, a, b, { w: 1, flat: true, reach: .3, life: .6, color: HOOK });
       const st = { a: 0 }; c.kit.add(null, .42, (e, k, dt) => { if (!beat(st, dt, .05)) return; const q = Math.min(1, e.t / .3), H = at(p, f, .5 + q * 6.5, .35); mote(g, H.x, H.y, H.z, '#ffe0a0', .55, .12, 1, 1.2); });
       runStd(c, {
         impact(c, h, ctr, foes) {
@@ -237,10 +237,10 @@ export default {
       runStd(c, {
         dashStart(c) { c.kit.afterimage(p.rig, { color: '#e0a850', op: .4, life: .3 }); glowStreak(c, at(p, p.facing, .6, 1), p.facing, { len: 3, life: .2, size: .2, color: '#ffd080' }); },
         dashStep(c, pos) {
-          if (Math.random() < .6) mote(c.g, pos.x + (Math.random() - .5) * .5, pos.y + .2, pos.z + (Math.random() - .5) * .5, '#c8a878', .35, .5, 3, 1, 0, .4, 0); // (dust in her wake)
+          mote(c.g, pos.x, pos.y + 1, pos.z, '#ffd080', .7, .2, 1, .9); if (Math.random() < .6) mote(c.g, pos.x + (Math.random() - .5) * .5, pos.y + .2, pos.z + (Math.random() - .5) * .5, '#c8a878', .45, .5, 3, 1, 0, .4, 0); // (her gold wake, dust in it)
           for (const e of c.core.targets({ kind: 'circle', x: pos.x, z: pos.z, r: 1.2, cap: 6, los: false })) if (!shoved.has(e)) { shoved.add(e); c.core.cc(c, e, { k: 'push', amt: 2.2, side: true, elite: .5, boss: 0 }, pos); glowSparks(c, { x: e.pos.x, y: e.pos.y + 1, z: e.pos.z }, { color: '#ffd080', n: 5, speed: 3, life: .3 }); play('sv4_009_shove', .6); }
         },
-        dashEnd(c, pos) { glowRing(c, pos, { color: '#c8a878', r0: .3, r: 1.6, life: .3 }); },
+        dashEnd(c, pos) { c.kit.wall(pos, { color: '#ffd080', r0: .4, r1: 1.8, h: .6, life: .3 }); glowSmoke(c, pos, { force: true, n: 3, r: .8, color: '#b8a080', warm: '#d8c0a0', size: .5 }); },
       });
     },
     sfx: {
