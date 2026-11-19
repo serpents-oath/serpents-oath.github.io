@@ -1156,10 +1156,10 @@ const GROUND_FS_BODY = `
   // bare rock flats, lit on top with a pixel of shadow under each; never on roads, paving or the fields
   if (${WL_GROUND ? 'true' : 'false'} && vEdge.x < 39.5 && rd > 3.8 && pv < 0.) {
     float stp = clamp((1. - vWn.y) * 2.4, 0., 1.), kr = 0.; vec3 tint = vec3(1.);
-    if (grass > .2) {
+    if (grass > .5) {
       // tufts standing up from the sward: three blades fanning out from a foot, pale at the tips, a soft shadow under the
       // foot; some yellower, some cooler; broad darker and sunnier patches that even out
-      float gw = smoothstep(.2, .45, grass);
+      float gw = smoothstep(.5, .72, grass);
       vec2 tq = r * vec2(1.05, .8); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq);
       float th = gh(tc + 61.), tj = gh(tc + 19.), x0 = tf.x - .5 - (tj - .5) * .4, top = .12 + th * .14, yb = .72;
       if (th > .3) {
