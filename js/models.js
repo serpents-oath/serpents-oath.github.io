@@ -3300,6 +3300,7 @@ function bowHalf(t) {
 const ARM_FWD = { on: !/[?&]armfwd=0\b/.test(location.search), pole: new THREE.Vector3(-1, -0.45, 0.33), poleR: new THREE.Vector3(1, -0.45, 0.33), c2: new THREE.Vector3(-0.08, 0.16, 0.06), c1: new THREE.Vector3(0, 0, 0.02) };
 const GS_GRIP = { on: !/[?&]gsgrip=0\b/.test(location.search), under: 0.1, end: 0.1 };
 const _apV = new THREE.Vector3();
+export const DAGGER_CARRY = { a: .62, y: 0, z: .07 }; // (a dagger at ease: the blade ~41 degrees below the level, the hand low beside her thigh)
 const CARRY_HANG = 1.45, CARRY_UP = -1.32, CARRY_FLY = { spear: .63, polearm: .63 };
 const _Z1 = new THREE.Vector3(0, 0, 1);
 const _bdQ = new THREE.Quaternion();
@@ -3400,7 +3401,9 @@ function carryV(r7, dt2, st6, style, bare2) {
     return;
   }
   for (let [side, sx, Wp] of dual ? [["R", 1, W14], ["L", -1, r7.weaponL]] : [["R", 1, W14]]) {
-    let sw = mv2 * Math.sin(ph2 + (sx < 0 ? Math.PI : 0)) * 0.05, h3 = (sx > 0 ? _hR : _hL).set(sx * 0.29, 0.07 + mv2 * Math.abs(Math.cos(ph2)) * 0.015, 0.15 + sw), d2 = clearDir(r7, st6, h3, a0, Math.max(0.3, Wp.userData.tip || 1), sx * 0.14, sx > 0 ? _kcd : _kcg);
+    // daggerhand, fourth pass (Roy 19.11: "she still holds the weapon REVERSED"; his references): a dagger that is no fist weapon is carried in the hammer grip like a sword, not hung point down out of the little finger's side: the arm hangs straighter, the blade out of the thumb's side, forward and down (DAGGER_CARRY below the level)
+    let dg = Wp.userData.style === "dagger" && !((sx > 0 ? r7.fistR : r7.fistL) > 0);
+    let sw = mv2 * Math.sin(ph2 + (sx < 0 ? Math.PI : 0)) * 0.05, h3 = (sx > 0 ? _hR : _hL).set(sx * 0.29, (dg ? DAGGER_CARRY.y : 0.07) + mv2 * Math.abs(Math.cos(ph2)) * 0.015, (dg ? DAGGER_CARRY.z : 0.15) + sw), d2 = clearDir(r7, st6, h3, dg ? DAGGER_CARRY.a + (a0 - CARRY_HANG) : a0, Math.max(0.3, Wp.userData.tip || 1), sx * (dg ? 0.04 : 0.14), sx > 0 ? _kcd : _kcg);
     armIK(r7, side, h3, w2);
     let fk = sx > 0 ? r7.fistR : r7.fistL; // daggerhand (Roy 19.11): a fist dagger (a katar, a push dagger, claws: seatGrip) carried at ease lies along her forearm as it does in a fight (elbowToward), its bar in the closed fist, not hung point down from a wrist bent square
     fk > 0 && elbowToward(r7, side, d2, fk * w2);

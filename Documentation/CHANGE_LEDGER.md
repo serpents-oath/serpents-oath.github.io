@@ -3,6 +3,14 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Dagger hand, fourth pass: the hammer grip in every state (branch `daggerhand`)
+
+Roy 19.11: "The hand looks much better, but she still holds the weapon REVERSED." A dagger that is no fist weapon (katar, claws, push daggers are untouched) is now held in the hammer grip always: the blade out of the thumb's side, the pommel under the little finger.
+- `js/models.js` `carryV` (at ease: standing, walking, running): a dagger is carried like a sword at dagger length, the arm hanging straighter, the blade forward and down about 40 degrees (`DAGGER_CARRY`), no longer hung point down out of the little finger's side. Fight stance and the blows' arcs are not changed.
+- `js/hands.js` `daggerHand`: the fist first turns about the forearm's length until its thumb side looks along the hilt toward the blade (fading out where the hilt lies along the forearm, `DAGGER_TWIST`), then the wrist gives the rest, up to `DAGGER_WRIST` (42 degrees; 25 in the third pass). The hilt is no longer taken either way round. Per frame, nothing allocated.
+- Wide daggers keep flat-to-body at rest and the roll on blows. Dual daggers: both hands, mirrored. Checked on the woman's and the man's body in a standalone rig page, not in the running game.
+- Tests: hands82 6/6, weapons200_models r1a 44/44 and r1b 44/44, bundle check. Sheet: `shots/dagger_hand.jpg` (NOW only, beside Roy's references).
+
 ## 2026-11-19 — HUD: "EXP" exactly under the level circle; 12 steps; lines at 40% (branch `expright`, round 2)
 - **Asked (Roy 19.11):** "arrange the lines and the text so the text is exactly under the level circle"; the lines' opacity another 20% lower.
 - **Changed (`js/hudopts.css` only):** the first step is the label's box, centred on the medallion (rail's left end to twice the medallion centre's distance: 78 px, 82 px with no MP), its line after it, then 11 equal steps (78.6 px) to the right tip: 12 steps / 11 lines (were 16 / 15). Lines `rgba(20,11,18,.4)` (was .6). Tips stay bare.
