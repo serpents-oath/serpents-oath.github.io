@@ -1815,6 +1815,7 @@ export function makeFence(len = 4, seed = 1) {
   for (const y of [.45, .85]) for (let i = 0; i < n; i++) beam(r, [tops[i][0], y + (R() - .5) * .06, 0], [tops[i + 1][0], y + (R() - .5) * .06, 0], .08, .1, R() < .5 ? PAL.wood : PAL.wood3);
   if (WORLDLOOK.on) for (const [x, h] of tops) { // worldlook6: each post sharpened to a lit point, a dark peg through it at each rail
     cone(r, .1, .22, '#8a6a46', x, h + .1, 0, 4);
+    for (const [dx, dz, s2] of [[-.12, .08, 1], [.1, -.1, .8]]) cone(r, .14 * s2, .34 * s2, '#5a8a3a', x + dx, .15 * s2, dz, 4, { noShadow: true }); // a tuft of grass at its foot
     for (const y of [.45, .85]) box(r, .05, .05, .2, '#2e1e12', x, y, 0, { noShadow: true });
   }
   rect(p, 0, 0, len / 2 + .08, .12);
@@ -1837,8 +1838,9 @@ export function makeCart(seed = 0) {
   if (WORLDLOOK.on) { // worldlook6 (Roy 19.11): the bed's floor boards, a lit cap on the side boards, stakes at the corners, an iron
     // strap round the tailboard
     for (let i = 1; i < 6; i++) box(r, .02, .01, 2.4, '#3a2616', -.8 + i * 1.6 / 6, .965, -.2, { noShadow: true });
-    for (const sx of [-1, 1]) { box(r, .12, .04, 2.54, '#9a7448', sx * .78, 1.37, -.2, { noShadow: true }); for (const z of [-1.4, 1.0]) box(r, .1, .7, .1, PAL.wood2, sx * .82, 1.25, z); }
-    box(r, 1.64, .06, .1, PAL.iron, 0, 1.2, -1.47, { noShadow: true });
+    for (const sx of [-1, 1]) { box(r, .14, .05, 2.54, '#c8a070', sx * .78, 1.37, -.2, { noShadow: true }); for (const z of [-1.4, 1.0]) box(r, .1, .7, .1, PAL.wood2, sx * .82, 1.25, z);
+      box(r, .02, .16, 2.4, '#2a5a8a', sx * .83, 1.16, -.2, { noShadow: true }); for (let i = 0; i < 6; i++) box(r, .03, .07, .07, '#e8b83a', sx * .84, 1.16, -1.25 + i * .42, { noShadow: true }); } // a painted blue band with ochre dots down each side
+    box(r, 1.64, .06, .1, PAL.iron, 0, 1.2, -1.47, { noShadow: true }); box(r, 1.4, .16, .02, '#2a5a8a', 0, 1.06, -1.5, { noShadow: true });
   }
   if (kind === 0) { ball(r, .95, PAL.straw, 0, 1.25, -.2, 1).scale.set(.85, .55, 1.35); for (let i = 0; i < 4; i++) box(r, .5, .04, .04, PAL.straw2, (R() - .5) * 1, 1.6, -.9 + i * .5, { noShadow: true }); }
   else if (kind === 1) { for (let i = 0; i < 5; i++) amphora(r, -.45 + (i % 2) * .9, .96, -1.1 + Math.floor(i / 2) * .75, .6, i % 2 ? PAL.terra : '#c8743a', i); }
@@ -5508,8 +5510,11 @@ export function makeStatueBase(kind = 0, seed = 1) {
   const F = { x: 0, z: .6, nx: 0, nz: 1 }; for (let i = 0; i < 3; i++) ff(p, 'flat', F, (R() - .5) * .1, 1.55 - i * .2, .01, .8 - i * .12, .05, '#6a6050');
   ff(p, 'flat', F, 0, 1.85, .012, 1.0, .07, S.gold || '#d9a63a');
   if (WORLDLOOK.on) { // worldlook6 (Roy 19.11): a laurel wreath hung on the front with its ribbon, offerings on the step
-    const wr = mk(r, torusGeo(.26, .06, 4, 10), '#4f7a34', 0, 1.2, .64); void wr; for (const s2 of [-1, 1]) box(r, .06, .34, .02, '#b8302a', s2 * .07, .9, .63, { noShadow: true });
-    for (const [x, c] of [[-.55, '#e8b83a'], [.5, '#d8344a']]) { ball(r, .08, c, x, .5, .72, 0, { noShadow: true }); ball(r, .07, '#4f7a34', x + .1, .48, .7, 0, { noShadow: true }); }
+    // (all in the prop's own baked buffers: no meshes of their own)
+    const FW = { x: 0, z: .6, nx: 0, nz: 1 };
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; ff(p, 'flat', FW, Math.cos(a) * .24, 1.22 + Math.sin(a) * .24, .02, .13, .11, i % 2 ? '#4f7a34' : '#6a9a44'); }
+    for (const s2 of [-1, 1]) ff(p, 'flat', FW, s2 * .07, .88, .025, .07, .36, '#b8302a');
+    for (const [x, c] of [[-.55, '#e8b83a'], [.5, '#d8344a']]) { sbox(p, 'flat', .16, .12, .16, c, x, .5, .72); sbox(p, 'flat', .12, .08, .12, '#4f7a34', x + .12, .48, .7); }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) sbox(p, 'flat', .22, .14, .22, M, sx * .56, 2.27, sz * .56);
   }
   const col = [CC.bronze, '#ece6d8', '#d9a63a', '#e2dccb'][kind], rig = makeStatue(col, kind !== 1), P = (o, x, y, z) => o.rotation.set(x, y, z);
