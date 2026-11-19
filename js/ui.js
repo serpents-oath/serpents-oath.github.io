@@ -28,7 +28,7 @@ import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skill
 import { createPreview } from './preview.js';
 import { PVSTILL, campaignStill, campaignStillReset } from './pvstill.js';
 import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: the quantity stepper of the shops (buy and sell)
-import { glyphNumber, glyphWord, fits as glyphFits } from './dmgfont.js'; // dmgfont (Roy 19.11): the combat numbers in his bitmap font
+import { glyphNumber, glyphWord, glyphExp, glyphBehind, fits as glyphFits, fitsExp } from './dmgfont.js'; // dmgfont (Roy 19.11): the combat numbers in his bitmap font
 import { FLOAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4; dmg155 (Roy 13.11): the floating numbers x1.15 again (1.61); dmg130 (Roy 18.11): x1.3 more (2.093)
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption, expbarOption, applyExpbar } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
@@ -1927,15 +1927,25 @@ export function createUI(root) {
       C = { el, st, t: c.t, timer: 0 }; cols.set(c.k, C);
     }
     // the fade: held while lines are still to come, then a number's life from the last one, so even at a slow frame rate the
-    // column never fades before its last line is in. A blow whose last lines never come (its foe felled) goes once 4 s and 60
-    // frames have passed since its last line (frames too: the lines come on the game's clock, which a slow page stretches)
+    // column never fades before its last line is in. dmgstick (Roy 19.11: "the DMG often stays after the monster dies"): a blow
+    // whose last lines never come (its foe felled: Enemy.die -> ui.colEnd, or a line that did not land) used to hang there unfaded
+    // for 4 s and then blink out; now it fades out as a number does, at once when its foe dies, else once the lines still owed
+    // are overdue (their gaps + 0.7 s, and 30 frames: the lines come on the game's clock, which a slow page stretches)
     const el = C.el, last = i >= n - 1, f0 = colFrame;
     el.style.animationName = 'none'; clearTimeout(C.timer);
-    if (last) { void el.offsetWidth; el.style.animationName = ''; el.style.animationDuration = '1100ms'; }
-    const drop = () => { if (last || colFrame - f0 >= 60) el.remove(); else C.timer = setTimeout(drop, 500); };
-    C.timer = setTimeout(drop, last ? 2600 : 4000);
+    if (last) { colFade(C); return C.st; }
+    const drop = () => { if (colFrame - f0 >= 30) colFade(C); else C.timer = setTimeout(drop, 250); };
+    C.timer = setTimeout(drop, (n - 1 - i) * gap + 700);
     return C.st;
   };
+  // a column's end: the fade a number has (style.css .ftcol ftfade 1.1 s, then animationend removes it), and a timer behind it
+  const colFade = (C) => {
+    const el = C.el; clearTimeout(C.timer);
+    el.style.animationName = 'none'; void el.offsetWidth; el.style.animationName = ''; el.style.animationDuration = '1100ms';
+    C.timer = setTimeout(() => el.remove(), 2600);
+  };
+  // dmgstick: a foe's columns end when it dies (entities.js Enemy.die): the lines it still owed will not come
+  ui.colEnd = (t) => { for (const C of cols.values()) if (C.t === t && C.el.isConnected) colFade(C); };
   floats.style.setProperty('--ftk', String(FLOAT_TEXT_K)); // (style.css: every combat number's size and the column's lift)
   ui.floatText = (x, y, text, kind = 'dmg', o) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -1950,10 +1960,12 @@ export function createUI(root) {
     el.className = 'ft ' + kind;
     // dmgfont (Roy 19.11, js/dmgfont.js): her blows' numbers orange, crits red, a blow at the top of its roll (o.max) purple;
     // a monster's blow on her blue, a heal green ('+' and digits); her blow that misses a monster far above her: the orange
-    // MISS word (o.word). Everything else (EXP, levels, words, "312k") stays text as before
+    // MISS word (o.word). An EXP gain "+123 EXP": the soft white row (expfont). Everything else (levels, words, "312k") stays text as before
     const gc = kind === 'dmg' || kind === 'crit' ? (o?.max ? 'p' : kind === 'crit' ? 'r' : 'o') : kind === 'hurt' || kind === 'hurt crit' ? 'b' : kind === 'heal' ? 'g' : null;
     if (gc && typeof s === 'string' && glyphFits(s, gc)) glyphNumber(el, s, gc);
+    else if (o?.word === 'BEHIND') glyphBehind(el); // behindfont (Roy 19.11, js/dmgfont.js): a blow from behind: the yellow BEHIND word
     else if (kind === 'miss' && o?.word) glyphWord(el, o.word, 'o');
+    else if (kind === 'exp' && fitsExp(s)) glyphExp(el, s); // expfont (Roy 19.11, js/dmgfont.js): an EXP gain in the DMG font, smaller, soft white
     else {
       el.textContent = s;
       // round 33 (Roy): a critical blow no longer says so over its number: its colour is enough

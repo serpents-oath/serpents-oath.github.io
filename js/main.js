@@ -1238,7 +1238,7 @@ function syncHud(force) {
     const blocked = !meetsNeeds(s, H.W.style, H) || !!lockLv; // round 23: a shield skill needs a worn shield
     const rc = !!g.skillFx?.recasts?.[id]?.ready; // round 31: a double cast's second cast is waiting (free)
     // (Roy 05.11: a skill with no cooldown shows the short wait of its own animation as its ring; cdTotal 0 hides the tooltip's cooldown line)
-    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
+    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIconOf(id), color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
   }), barSlots()); }
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
@@ -1275,6 +1275,13 @@ window.addEventListener('beforeunload', (e) => { if (g.state !== 'play' || g.lea
 g.onNoStamina = () => { ui.staminaFlash?.(); };
 const skillIcons = {};
 for (const id of Object.keys(SKILLS)) iconFor(id).then((u) => { skillIcons[id] = u; }).catch(() => {});
+// hotfix (Roy 19.11, "no skill icons"): a skill registered after this file loaded (SKILLS V4 online, skillsv4/registry.js) was
+// never asked for its icon, so the bar showed empty tiles; ask once, on first sight, and redraw when it is ready
+const skillIconAsked = new Set();
+function skillIconOf(id) {
+  if (id && !(id in skillIcons) && SKILLS[id] && !skillIconAsked.has(id)) { skillIconAsked.add(id); iconFor(id).then((u) => { skillIcons[id] = u; syncHud(true); redrawKeyboard(); }).catch(() => {}); }
+  return skillIcons[id];
+}
 
 // ---------------- player death ----------------
 g.onPlayerDeath = async () => {
@@ -2606,7 +2613,7 @@ function describeAction(a) {
   if (A.group !== 'skill') return A;
   const id = g.hero?.slots[A.slot], s = id && SKILLS[id];
   if (!s) return { name: KX.emptySlot, short: '', pi: null, empty: true };
-  return { name: s.name, short: '', icon: skillIconFor(id, weaponCat(g.hero, itemInfo)) || skillIcons[id] || null, pi: 'bolt', color: s.color };
+  return { name: s.name, short: '', icon: skillIconFor(id, weaponCat(g.hero, itemInfo)) || skillIconOf(id) || null, pi: 'bolt', color: s.color };
 }
 // actions the tray can hold: every fixed action, and the skill places that hold a skill (round 30: however many there are)
 const bindable = () => [...Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill'), ...(g.hero?.slots || []).map((id, i) => (id ? 'skill' + i : null)).filter(Boolean), ...(g.bar?.list() || []).map((e, i) => (e && e.k === 'i' ? 'quick' + i : null)).filter(Boolean)]; // (a quick slot holding an action mirrors that action's own key: it has none of its own to wait for)
@@ -2660,7 +2667,7 @@ function barView() {
   const H = g.hero, out = [];
   for (const i of barSlots()) {
     const id = H.slots[i], s = id && SKILLS[id];
-    out.push({ zone: 'S', i, id: id || '', empty: !s, name: s?.name, icon: s ? skillIconFor(id, weaponCat(H, itemInfo)) || skillIcons[id] || null : null, key: keys.keyOf('skill' + i), color: s?.color });
+    out.push({ zone: 'S', i, id: id || '', empty: !s, name: s?.name, icon: s ? skillIconFor(id, weaponCat(H, itemInfo)) || skillIconOf(id) || null : null, key: keys.keyOf('skill' + i), color: s?.color });
   }
   for (const p of [0, 1]) out.push({ zone: 'P', i: p, id: 'potion' + p, empty: false, name: ACTION['potion' + p].name, pi: p ? 'potion-mp' : 'potion', key: keys.keyOf('potion' + p) });
   for (const q of g.bar.view()) out.push({ zone: 'Q', i: q.i, id: q.id, empty: false, name: q.name, icon: q.icon, pi: q.pi, short: q.short, key: q.key, count: q.count });
@@ -2688,7 +2695,7 @@ function openKeys(skillId, itemId) {
   audio.sfxPlay('ui');
   return openKeyboard(document.getElementById('ui'), {
     describe: describeAction, tray: () => keys.unbound(bindable()), bindSkill,
-    pickSkill: s ? { id: s.id, name: s.name, icon: skillIcons[s.id], color: s.color } : null,
+    pickSkill: s ? { id: s.id, name: s.name, icon: skillIconOf(s.id), color: s.color } : null,
     pickItem: itemId && ITEMS[itemId] ? { id: itemId, name: ITEMS[itemId].name } : null,
     bar: g.bar, barView,
     onChange: keysChanged,
@@ -2973,7 +2980,7 @@ function titleUpdate(dt) {
 // The language is not chosen here (the launcher's, v31b-lang); no "press any button" step (audio.js wakes on the first gesture).
 function showTitle() {
   g.state = 'title'; buildTitle();
-  audio.init(); audio.play('theme', { fade: 2.5 });
+  audio.init(); audio.play('home', { fade: 2.5 });
   ui.pauseBtn.setAttribute('aria-label', t(isOnline() ? UI.settings : UI.paused)); // nopause: online the button opens settings that don't pause
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
   { const p0 = player(); if (p0.music === false) audio.setMusic(false); if (p0.sfx === false) audio.setSfx(false); }
@@ -3031,7 +3038,7 @@ async function showSanctuary(n = {}) {
     busy: homeBusy,
     onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
     canQuit: !!window.soShell?.launcher, onQuit: () => { try { window.close(); } catch { /* */ } },
-    onSignOut: () => { audio.play('theme', { fade: 2.5 }); createHome(document.getElementById('ui'), homeOpts({ notice: { key: 'onOutDone', kind: 'ok' } })); },
+    onSignOut: () => { audio.play('home', { fade: 2.5 }); createHome(document.getElementById('ui'), homeOpts({ notice: { key: 'onOutDone', kind: 'ok' } })); },
     onEnter: (row) => startOnline(row.id),
   });
 }
@@ -3042,7 +3049,8 @@ async function startOnline(id) {
   // now, in the same task, so the title's 3D scene behind the select is never seen. startGame keeps it; an error takes the
   // select back under it first, then lifts it
   const ld = loadingScreen();
-  const back = async (n) => { try { await showSanctuary(n); } finally { ld.done(); } };
+  musicAhead(true); // Roy 19.11 (the select's music plays on under the loading screen; see musicAhead)
+  const back = async (n) => { musicAhead(false); try { await showSanctuary(n); } finally { ld.done(); } };
   const { P, M } = await onlineMods();
   ensureTouch();
   let data;
@@ -3085,6 +3093,16 @@ function loadingScreen() {
   return (el.__ld = { set: (k, sub) => { el.querySelector('.ld-fill').style.width = Math.round(k * 100) + '%'; if (sub) el.querySelector('.ld-sub').textContent = t(sub); }, done: () => el.remove() });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+// Roy 19.11 ("while the game loads after choosing a character, the music gets stuck"): the world's build blocks the main
+// thread for seconds at a time, and the music is scheduled from it. While loading, the song is laid down LOAD_AHEAD seconds
+// ahead on the audio clock (audio.js setAhead), so it plays on through every stall; off again AHEAD_TAIL ms into the world
+const LOAD_AHEAD = 45, AHEAD_TAIL = 6000;
+let aheadT = 0;
+function musicAhead(on) {
+  clearTimeout(aheadT);
+  if (on) audio.setAhead(LOAD_AHEAD);
+  else aheadT = setTimeout(() => audio.setAhead(0), AHEAD_TAIL);
+}
 
 async function startGame(sv) {
   // saves from before the world shrank: scale stored positions to the new size
@@ -3102,6 +3120,7 @@ async function startGame(sv) {
     if (sv.quests) sv.quests.spots = {};
   }
   g.state = 'loading';
+  musicAhead(true); // Roy 19.11: the music plays on through the load (audio.js setAhead)
   const ld = loadingScreen();
   ld.set(.03, TX.ldLand); await frame();
   T.initTerrain();
@@ -3228,6 +3247,7 @@ async function startGame(sv) {
   snapCam();
   ld.done();
   g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
+  musicAhead(false); // (a few seconds on: the first frames in the world still compile and warm)
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   herculesUiReady({ round: BUILD_ROUND, mode: isOnline() ? 'online' : 'campaign' }); // the HUD is up: the HERCULES badge, once per launch (js/hercules.js)
   g.fadeV = 1; fade(0, 1.2);
