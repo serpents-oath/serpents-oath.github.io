@@ -648,7 +648,7 @@ function buildCave(g, I, def) {
   // ---------------- caves2: the obstacles dressed, and crystals growing out of the walls (all baked into the cave's few draws)
   if (big) {
     const ROCKS = ['#4a3c32', '#524236', '#45382f', '#3e342c'], TIP = '#7a6c5e', XG = new THREE.OctahedronGeometry(1, 0); own.push(XG);
-    const crystal = (x, y, z, h, w, tilt, ry, col) => { const m = new THREE.Mesh(XG, mat(col, { basic: true })); m.position.set(x, y + h * .45, z); m.scale.set(w, h, w); m.rotation.set(tilt, ry, tilt * .5); m.castShadow = false; stat.add(m); return m; };
+    const crystal = (x, y, z, h, w, tilt, ry, col) => { const m = new THREE.Mesh(XG, mat(col, { basic: true, fog: false })); /* (unfogged: they glow through the cave's dark) */ m.position.set(x, y + h * .45, z); m.scale.set(w, h, w); m.rotation.set(tilt, ry, tilt * .5); m.castShadow = false; stat.add(m); return m; };
     const glow = (x, z, r, i, k = .4) => { const y = ground(x, z); lamps.push({ x, y: y + 1.4, z, color: ACC, r: r * 1.6, i }); pools.push({ x, y: y + .07, z, r, color: ACC, k }); };
     for (const o of obst) {
       const y0 = ground(o.x, o.z);
@@ -719,7 +719,7 @@ function buildCave(g, I, def) {
     id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'cave', fogNear: den ? 4 : 1, fogFar: den ? 32 : 24, points: pts, floorSpot,
     music: 'rl_cave', // round 33b: the caves' theme (songs33.js; our own score plays rx_cave for it)
     sky: { sun: '#8a7c98', sunI: .35, sky: '#8a7c96', ground: '#3a2e24', hemiI: 1.25, fog: '#060508', night: 1, lamps: true },
-    ground, layout: LY, chest, own, arenaGate: AG, rope: way, ...(DZ?.realm || {}), // (rope: the way out's group, shaft and knotted rope: tests/cave_rope.mjs)
+    ground, layout: LY, chest, own, arenaGate: AG, rope: way, obstacles: obst, ...(DZ?.realm || {}), // (obstacles: caves2's columns, stands, crystals and pits; rope: the way out's group, shaft and knotted rope: tests/cave_rope.mjs)
     waterLevel: (x, z) => { const pd = inPuddle(x, z); return pd ? pd.p.y : null; },
     inBounds: (x, z) => x > bx0 && x < bx1 && z > bz0 && z < bz1,
     blocked: (x, z) => f(x, z) < .25 || z > M.z + 1.2 || gateShut(x, z),
