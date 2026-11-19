@@ -224,6 +224,19 @@ Roy 19.11: "The hand looks much better, but she still holds the weapon REVERSED.
 - **Not changed:** turning, double-click reset, the worn slots, the panel's layout and slide, the online inspect window, the yaw on close.
 - **Verified (headless campaign, 1280x720):** camera distance over bare / Val's dress / leather chiton / Helios wings / fleece mantle / hunt helmet: before 10.91-11.16 (2.3% spread), after 13.641-13.655 with a polearm and 8.945-8.961 with a sword (<0.2%: only her idle sway); her figure ~0.8x the old size. Toggle at x=1046 open and closed (before: 1046 open, 872 closed). Wheel out from the default: zoom stays 1 (before 0.75); in: 1.59; closed and reopened: 1 (before it kept 1.19). No page errors. esbuild bundle OK. Sheet `shots/invpreview.jpg`. Not run: `tests/pose170.mjs preview` (machine overloaded).
 - **Trade-off:** in the satchel wings, capes and shields are now cut at the window's edge instead of widening the frame (that widening was the size change); a spear/staff/polearm still widens it, so changing the weapon type (not clothes) still changes the framing.
+## 2026-11-19 — All windows can be dragged by their head (branch `dragall`)
+- **Asked (Roy 19.11):** "we agreed that ALL the windows in the game can be moved; it didn't happen even though we said it did."
+- **Audit:** `docs/windows_drag_audit.md` lists every window, panel and dialog (campaign and online) with whether it could be dragged before and after, plus what stays fixed and why (world map, death screen, loading / home / character screens, cinematics, the HUD, chat, the NPC dialogue box, notifications, pop-ups, the gamepad drawer, dev overlays).
+- **Changed (now dragged by the head through `winmgr.js makeDraggable`, as the others: front on click, kept on screen, snapping, remembered per window for 10 minutes, Escape order unchanged):**
+  - Satchel (`ui.js`). When it is docked beside a shop or the trade window, its head drags the pair (`shopdock.js`, `online/trade.js` hand the head to the host window).
+  - Sell window (`sellwin.js`), fusion (`fusion.js`) and the online craft window (`online/craft/window.js`).
+  - Every `ui.overlay` frame except the death screen: settings / pause, how to play, skills how-to, controls picker, mount note, Second Oath, Lethe question, job tour.
+  - Bug report (`bugreport.js`), the knucklebones table (`astragaloi.js`) and the master's demo bar (`online/startisle/masterdemo.js`).
+  - Stats window (`online/statswin.js`): it was made draggable but stopped moving at once, because it redraws its head (the first redraw comes with the server's answer right after it opens) and only the first head was hooked. Each new head is now handed over.
+  - `winmgr.js`: a `canDrag` option (the docked satchel), `winOf(el)`, and `addHandle` lets go of a handle that is no longer in the page.
+- **Not changed:** the windows' look, size, content and default position. `tests/r33_win.mjs`' satchel check now expects the drag (it asserted the old fixed satchel).
+- **Seen, not fixed (pre-existing on master, not asked):** after a click on a shop, the shop's full-screen backdrop comes in front of the docked satchel (z order), so the satchel cannot be clicked until it is raised again.
+- **Verified:** `tests/windows_drag.mjs` (real mouse drags on each window's head, campaign + online dev start). Bundle check with esbuild OK.
 
 ## 2026-11-19 — Level-up, shapeless light: soft outburst to the sides, aura, softer column and rune, title 90% (branch `levelup4`)
 - **Asked (Roy 19.11):** "still too shape-y; more shapeless, really light bursting out of you to the sides, with a little light wrapping around you"; LEVEL UP 10% less opaque.

@@ -404,6 +404,7 @@ export function openStatsWindow(g, S, { ui } = {}) {
     const rb = el.querySelector('[data-a=rec]'); if (rb) rb.onclick = () => { const add = S.job ? recommendedAdd(S.level, S.alloc, S.job) : normalSplitAdd(S.level, S.alloc); if (add) { pend = { ...zero(), ...add }; msg = { text: '', kind: '' }; sfx('ui'); render(); } };
     const lb = el.querySelector('[data-a=lethe]'); if (lb) lb.onclick = () => { sfx('ui'); g.onUseItem?.('lethe_water'); };
     if (focus) { const [k, a] = focus.split('|'); const f = el.querySelector(`[data-k="${k}"][data-a="${a}"]`) || el.querySelector(`[data-a="${a}"]`); if (f && !f.disabled) f.focus({ preventScroll: true }); }
+    win?.addHandle(el.querySelector('.whead')); // dragall (Roy 19.11, "it didn't happen"): the head is drawn anew with the window, so the new one is handed over (only the first head dragged before)
     win?.clamp?.();
   }
   function previewHtml() {
