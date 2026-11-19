@@ -291,16 +291,16 @@ const ARC_FS = `uniform float uHead; uniform float uTail; uniform float uFade; u
 void main(){
   float u = vUv.x, v = vUv.y, s = (u - (uHead - uTail)) / max(uTail, 1e-3);
   if (s < 0. || s > 1.) discard;
-  float tp = pow(s, .8) * sqrt(clamp((1. - s) / .14, 0., 1.));
-  float outer = .86, th = uThick * .58 * tp, inner = outer - th, aa = fwidth(v) * 1.25 + 1e-4, au = fwidth(u) * 1.5 + 1e-4;
-  float inside = smoothstep(inner - aa, inner + aa, v) * (1. - smoothstep(outer - aa, outer + aa, v)) * smoothstep(0., au, 1. - s);
+  float tp = pow(s, .75) * pow(clamp((1. - s) / .16, 0., 1.), .7);
+  float outer = .86, th = uThick * .24 * tp, inner = outer - th, aa = fwidth(v) * .7 + 1e-4, au = fwidth(u) + 1e-4;
+  float inside = smoothstep(inner - aa, inner + aa, v) * (1. - smoothstep(outer - aa, outer, v)) * smoothstep(0., au, 1. - s);
   float w = clamp((v - inner) / max(th, 1e-3), 0., 1.);
-  float line = smoothstep(outer - aa * 3. - .012, outer - aa, v);
-  vec3 col = mix(mix(cD, cM, smoothstep(0., .55, w)), cH, smoothstep(.5, .95, w));
-  col = mix(col, vec3(1., .98, .94), line * .6 * smoothstep(.25, .9, s));
-  float tail = smoothstep(0., .45, s) * uFade, a = inside * mix(.42, 1., w * w) * tail;
-  float glow = exp(-max(0., v - outer) / (.02 + aa)) * step(outer, v) * .4 * uHalo * tp * tail;
-  gl_FragColor = vec4(col * a + mix(cM, cH, .5) * glow, a * .9);
+  float line = smoothstep(outer - max(aa * 2.5, th * .16), outer - aa * .5, v);
+  vec3 col = mix(mix(cM, cM * 1.1, smoothstep(.1, .7, w)), cH, smoothstep(.55, .9, w));
+  col = mix(col, vec3(1., .98, .93), line * .85 * smoothstep(.2, .85, s));
+  float tail = smoothstep(0., .4, s) * uFade, a = inside * mix(.62, 1., w) * tail;
+  float glow = exp(-max(0., v - outer) / (.012 + aa)) * step(outer, v) * .16 * uHalo * tp * tail;
+  gl_FragColor = vec4(col * a + mix(cM, cH, .6) * glow, a * .9);
 }`;
 // glowArc(c, P, yaw, o): P the sweep's centre (her chest, usually), yaw the middle of the sweep. o.r0 (.5; 0: a fan from P),
 // r1 (3), span (2.4 rad), dir (1: sweeps right to left as she sees it; -1 the other way), roll (rad: tilts the plane round the
@@ -315,7 +315,7 @@ export function glowArc(c, P, yaw, o = {}) {
   m.position.set(P.x, P.y, P.z);
   const head = o.head ?? .16, life = (o.life ?? .45) * t.life + (o.hold || 0), d = o.delay || 0, tail0 = o.tail ?? .8;
   if (o.light !== false) { const mid = { x: P.x + Math.sin(yaw) * (o.r1 ?? 3) * .6, y: P.y, z: P.z + Math.cos(yaw) * (o.r1 ?? 3) * .6 };
-    groundLight(c, mid, { color: o.color, r: (o.r1 ?? 3) * .9, life: life * .8, delay: d, tier: o.tier, i: 26, e: .45 });
+    groundLight(c, mid, { color: o.color, r: (o.r1 ?? 3) * .55, life: life * .5, delay: d, tier: o.tier, i: 16, e: .1 }); // (slashcrisp: a lighter wash under it, so the crescent reads as an edge)
     const n = Math.round((o.n ?? 28) * t.n), a0 = yaw + (o.span ?? 2.4) / 2 * (o.dir === -1 ? -1 : 1), gy = ground(g, P.x, P.z, P.y);
     for (let i = 0; i < n; i++) { const q = rnd(), a = a0 - (a0 - (yaw - (a0 - yaw))) * ease(q), r = (o.r1 ?? 3) * rr(.65, .95), tx = -Math.cos(a) * (o.dir === -1 ? -1 : 1), tz = Math.sin(a) * (o.dir === -1 ? -1 : 1), sp = rr(3, 6);
       emit(g, { p: [P.x + Math.sin(a) * r, P.y + rr(-.1, .3), P.z + Math.cos(a) * r], v: [(Math.sin(a) * .6 + tx) * sp, rr(.5, 3), (Math.cos(a) * .6 + tz) * sp], delay: d + head * q, life: rr(.25, .45), size: rr(.02, .034), shape: 2, gmul: 1, ...sparkCol(o.color), floor: gy + .03, trail: .07 }); }
