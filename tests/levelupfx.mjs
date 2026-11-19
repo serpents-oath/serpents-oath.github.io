@@ -1,7 +1,7 @@
 // Roy 19.11: the official level-up animation (js/levelupfx.js, Golden Groundburst VFX-LEVELUP-001). Runs the real game in
 // headless Chromium (campaign, and the BETA ONLINE dev start) and checks:
 //   play     a real level-up (g.giveExp) plays it: the sigil, ribbons and shaft show inside their windows, the title shows
-//            "LEVEL UP" (no number) over her head and inside the screen, the banner keeps its level medal and line but no
+//            "LEVEL UP" (no number) as a label in the world over her head (Roy 19.11: ~2.5x her width, follows her), the banner keeps its level medal and line but no
 //            longer has the old "LVL UP!" title or rays, the old pillar burst (fx.js levelBurst) is not made
 //   timing   stepped on the game clock: nothing of it left at 2.35 s (every mesh hidden and out of the scene, title hidden)
 //   slowmo   Roy 19.11: her game runs at x0.7 exactly while the animation plays (game clock against the real clock)
@@ -50,10 +50,22 @@ async function playChecks(page, mode) {
   s = await stepTo(page, 300); ok(`${mode}: 0.3 s: the sigil only (ribbons from 0.41, shaft from 0.405)`, s.visible === 1 && !s.title, s);
   s = await stepTo(page, 800); ok(`${mode}: 0.8 s: sigil, ribbons and shaft`, s.visible === 3, s);
   s = await stepTo(page, 1100); await frame(page); const tb = await titleBox(page);
-  ok(`${mode}: 1.1 s: title "LEVEL UP", shown, inside the screen`, tb && tb.text === 'LEVEL UP' && tb.vis === 'visible' && tb.op > .9 && tb.l >= 0 && tb.t >= 0 && tb.r <= tb.W && tb.b <= tb.H, tb);
+  ok(`${mode}: 1.1 s: title "LEVEL UP" shown`, tb && tb.text === 'LEVEL UP' && tb.vis === 'visible' && tb.op > .9 && tb.l >= 0 && tb.t >= 0 && tb.r <= tb.W && tb.b <= tb.H, tb);
   const head = await page.evaluate(() => { const g = __g, p = g.player.pos.clone().setY(g.player.pos.y + 1.8).project(g.R.camera); return (-p.y * .5 + .5) * innerHeight; });
-  const bb = await page.evaluate(() => document.querySelector('#banner .levelup')?.getBoundingClientRect().bottom ?? null);
-  ok(`${mode}: the title sits over her head (its middle above her head) and under the banner`, tb && (tb.t + tb.b) / 2 <= head && (bb == null || tb.t >= bb - 1), { titleTop: tb?.t, titleBottom: tb?.b, head, bannerBottom: bb });
+  // Roy 19.11 (2): a label in the world over her head, ~2.5x her width, that follows her (not a screen overlay)
+  const wl = await page.evaluate(async () => {
+    const g = __g, p = g.player, cam = g.R.camera, THREE = await import('/js/three.module.min.js'), H = g.levelUpFx.stats().H;
+    const px = (y) => { const v = new THREE.Vector3(p.pos.x, y, p.pos.z).project(cam); return [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight]; };
+    const r = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), a = px(p.pos.y + H), b = new THREE.Vector3(p.pos.x + r.x, p.pos.y + H + r.y, p.pos.z + r.z).project(cam);
+    const pxPerM = Math.hypot((b.x * .5 + .5) * innerWidth - a[0], (-b.y * .5 + .5) * innerHeight - a[1]);
+    const t = document.querySelector('.lvlupfx .lx-t').getBoundingClientRect(), box = document.querySelector('.lvlupfx').getBoundingClientRect();
+    const out = { headY: a[1], headX: a[0], titleBottom: box.bottom, titleX: (box.left + box.right) / 2, textW_H: t.width / (pxPerM * H), inBanner: !!document.querySelector('#banner .lvlupfx') };
+    const { TITLE } = await import('/js/levelupfx.js'), f1 = px(p.pos.y + H * TITLE.foot); p.pos.x += 2; g.levelUpFx.update(); const box2 = document.querySelector('.lvlupfx').getBoundingClientRect(), f2 = px(p.pos.y + H * TITLE.foot); p.pos.x -= 2; g.levelUpFx.update();
+    out.follow = Math.abs(((box2.left + box2.right) / 2 - out.titleX) - (f2[0] - f1[0])); return out; // (its anchor, TITLE.foot H over her feet, moved on the screen as much as the title)
+  });
+  ok(`${mode}: the title is a label in the world over her head: its foot above her head, centred on her, not in the screen banner`, wl.titleBottom <= wl.headY + 2 && Math.abs(wl.titleX - wl.headX) < 3 && !wl.inBanner, wl);
+  ok(`${mode}: the title is sized to her: its text ~2.5-3x her width (1.0-1.4 H)`, wl.textW_H > 1 && wl.textW_H < 1.4, wl);
+  ok(`${mode}: the title follows her (moved 2 m: the title moves with her on the screen)`, wl.follow < 2, wl);
   s = await stepTo(page, 1600); ok(`${mode}: 1.6 s: sigil and shaft and ribbons done`, s.visible === 0, s);
   s = await stepTo(page, 2400); const tb2 = await titleBox(page);
   ok(`${mode}: 2.35 s: ended, nothing left (meshes out of the scene, title hidden)`, !s.on && s.visible === 0 && tb2.vis === 'hidden' && await page.evaluate(() => !__g.scene.getObjectByName('levelupfx')), { s, vis: tb2.vis });
@@ -123,7 +135,7 @@ try {
     await page.evaluate(() => { __g.floatAt = () => {}; const st = document.createElement('style'); st.textContent = '#toast, #itemfeed { visibility: hidden !important; }'; document.head.appendChild(st); }); // (no "you can now wield" toast over the frames)
     await sleep(2500);
     const TMP = '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/lu/frames'; fs.mkdirSync(TMP, { recursive: true });
-    const STRIP = [120, 400, 640, 760, 900, 1150, 1500, 2000], CLOSE = [640, 760, 1150], GIF = []; for (let ms = 0; ms <= 2350; ms += 100) GIF.push(ms);
+    const STRIP = [120, 400, 640, 760, 900, 1150, 1500, 2000], CLOSE = [760, 900, 1150], GIF = []; for (let ms = 0; ms <= 2350; ms += 100) GIF.push(ms);
     const all = [...new Set([...STRIP, ...GIF])].sort((a, b) => a - b);
     const pad = (ms) => String(ms).padStart(4, '0');
     await levelUp(page);
