@@ -5,6 +5,10 @@
 // checked by the host too (strict); the echo stone sings only `hint.only` and the HUD carries the creatures' song (clue);
 // a wrong note that is the tune's first counts as its first (again); cleared roots sink; the stream's flow follows the
 // wheel and the roots (flowStep); the way in may have things to read (an entry room with tasks).
+// pq1melody (Roy 19.11, the grove's flute stones): a seq task with show "ear" and rounds is copied by ear: the echo stone sings
+// each round's song by sound only (pqear.js; no light, glyph or order on the stones), three songs of 3, 4 and 5 notes, the host
+// checks every note (apply); a wrong note: the red NOPE of the damage font over her head and a comic boing (event); while it is
+// open and she is in its room the camera steps back just enough to show every stone and the party (pqear.js).
 import * as THREE from '../../three.module.min.js';
 import { t } from '../../i18n.js';
 import { ETYPES } from '../../entities.js';
@@ -22,6 +26,7 @@ import { dressProp } from './pqprops.js';
 import { MobRoles } from './pqroles.js';
 import { ArenaHazards } from './pqhazards.js';
 import { bossVoice } from './pqsound.js';
+import { sing, earStep, earOff } from './pqear.js'; // (pq1melody: the grove's song by ear, three rounds, the camera's step back)
 
 function sticks(t_, e, a = "#4a3a20") {
   for (let o = 0; o < 5; o++) tcyl(t_, 0.05, 0.08, 1.4, a, Math.sin(o * 1.3) * 0.5, 0.5, Math.cos(o * 1.3) * 0.5, 4).rotation.set(o * 0.7, o, 0.9);
@@ -330,7 +335,11 @@ export const PartyQuest = class {
         e.a === "lock" ? (l.timed ? (n.until ||= {}, n.until[e.i] = r + (this.np() > 1 ? l.timed.s[1] : l.timed.s[0])) : n.lock = (n.lock || 0) | c, i = { say: (l.lock || l.timed).say }) : e.a === "take" && !(n.got & c) && this.itemShown(a, s, e.i) && !(s.strict && this.alive(this.itemGuards(a, s, e.i))) && (n.got = (n.got || 0) | c, i = { say: l.say, got: [l.name, this.bits(n.got), s.items.length], snd: "pickup" });
       } else if (s.k === "seq") {
         if (n.ok) return;
-        let l = this.seqOf(s);
+        let l = this.seqOf(s, n.rd || 0);
+        if (s.rounds) { // (pq1melody: by ear, three songs; a song done starts the next, the last one ends the task; a wrong note: NOPE)
+          if (l[n.n || 0] !== e.i) { n.n = s.again && l[0] === e.i ? 1 : 0; i = { wrong: 1, nope: 1, r: e.r, t: e.t }; }
+          else if (n.n = (n.n || 0) + 1, i = { note: e.i, r: e.r, t: e.t }, n.n >= l.length) (n.rd || 0) + 1 < s.rounds.length ? (n.rd = (n.rd || 0) + 1, n.n = 0, i.round = [n.rd + 1, s.rounds.length], i.snd = "glyph") : (n.ok = 1, i.say = s.say || null, i.snd = "quest_done");
+        } else
         l[n.n || 0] === e.i ? (n.n = (n.n || 0) + 1, i = { note: e.i, r: e.r, t: e.t }, n.n >= l.length && (n.ok = 1, i.say = s.say || null, i.snd = "quest_done")) : (n.n = s.again && l[0] === e.i ? 1 : 0, i = { wrong: 1 });
       } else if (s.k === "chain") {
         if ((n.n || 0) !== e.i) return;
@@ -376,8 +385,23 @@ export const PartyQuest = class {
     let o = this.seqStones(e)[a];
     sfx(o?.note || "glyph", "glyph");
   }
-  seqOf(e) {
+  seqOf(e, rd = 0) {
+    if (e.rounds) { // (pq1melody: one song per round, of rounds[rd] notes)
+      let k = this.run.id + ":" + rd;
+      return (e._seq ||= {})[k] ||= this.drawSong(e, rd);
+    }
     return e._seq ? e._seq[this.run.id] || (e._seq[this.run.id] = this.drawSeq(e)) : (e._seq = {}, e._seq[this.run.id] = this.drawSeq(e));
+  }
+  // pq1melody: a song of rounds[rd] notes from the run's seed, the same on every page; no note twice in a row (two equal notes
+  // in a row are hard to tell apart by ear), and every song after the first uses at least three of the stones
+  drawSong(e, rd) {
+    let a = seeded(hash32(this.run.id + ":" + e.id + ":" + rd)), n = e.stones.length, o = [];
+    for (let s = 0; s < 40; s++) {
+      o = [];
+      for (let i = 0; i < e.rounds[rd]; i++) { let r = Math.floor(a() * (n - (i ? 1 : 0))); i && r >= o[i - 1] && r++; o.push(r); }
+      if (!rd || new Set(o).size >= Math.min(3, n)) break;
+    }
+    return o;
   }
   drawSeq(e) {
     let a = seeded(hash32(this.run.id + ":" + e.id));
@@ -394,6 +418,7 @@ export const PartyQuest = class {
     return e._st[this.run.id] = e.stones.map((s, n) => ({ ...s, at: o[n], k: n }));
   }
   playSeq(e, a) {
+    if (a.show === "ear") { sing(this, e, a, true); return; } // (pq1melody: sound only)
     let o = this.seqOf(a), s = this.seqStones(a), n = a.show === "memory", h = a.hint?.only;
     if (h) {
       (this.local.echo ||= {})[a.id] = h[0], this.g.ui?.toast?.(tx(a.hint.say, { s: h.map((r) => `${h.length > 1 ? r + 1 + ": " : ""}${s[o[r]].glyph} ${t(s[o[r]].name)}`).join("  ") }), 6e3);
@@ -455,6 +480,15 @@ export const PartyQuest = class {
     let a = this.g;
     if (e.ar) {
       this.arena.event(e);
+      return;
+    }
+    if (e.nope) { // (pq1melody: a wrong note: NOPE in the damage font's red over her head, a boing; the song starts again)
+      a.player && a.floatAt?.(a.player.pos, "", "miss", 2.6, { word: "NOPE", c: "n", up: true }), sfx("boing", "deflect"), a.ui?.toast?.(t(TASK_TX.seqWrong), 3e3);
+      return;
+    }
+    if (e.round) { // (pq1melody: a song played right: the next one, sung by the echo stone a moment later: pqear.js)
+      a.ui?.toast?.(tx(TASK_TX.seqNext, { r: e.round[0], k: e.round[1] }), 2600), e.snd && sfx(e.snd, "pickup");
+      if (e.note != null && !this.host()) { let o = this.d.route.find((s) => s.id === e.r)?.tasks?.find((s) => s.id === e.t); o && (this.flash(e.r, e.t, "stone", e.note), this.note(o, e.note)); }
       return;
     }
     if (e.wrong) {
@@ -653,6 +687,7 @@ export const PartyQuest = class {
         return s + tx(TASK_TX.waves, { n: Math.min(a.waves.length, n + 1), m: a.waves.length });
       }
       if (a.k === "collect") return `${this.bits(o.got || 0)}/${a.items.length}`;
+      if (a.k === "seq" && a.rounds) return tx(TASK_TX.seqRound, { r: (o.rd || 0) + 1, k: a.rounds.length, n: o.n || 0, m: this.seqOf(a, o.rd || 0).length });
       if (a.k === "seq" && a.clue) return tx(a.clue, { c: this.local.echo?.[a.id] != null ? ((n) => n.glyph + " " + t(n.name))(this.seqStones(a)[this.seqOf(a)[this.local.echo[a.id]]]) : t(a.clueAsk) }) + " · " + tx(TASK_TX.seqProgress, { n: o.n || 0, m: this.seqOf(a).length });
       if (a.k === "seq") return a.show === "clues" && !o.n ? t(TASK_TX.seqClues) : tx(TASK_TX.seqProgress, { n: o.n || 0, m: this.seqOf(a).length });
       if (a.k === "dials") {
@@ -914,6 +949,7 @@ export const PartyQuest = class {
       s.P.grp.position.x += (l.x + (i ? 1.4 : 0) - s.P.grp.position.x) * Math.min(1, e * 0.8), s.P.grp.position.z += (l.z - s.P.grp.position.z) * Math.min(1, e * 0.8), s.P.grp.position.y = (this.run.R.ground?.(s.P.grp.position.x, s.P.grp.position.z) || 0) + 0.1 + 0.08 * Math.sin(a * 2);
     }
     this.flowStep();
+    earStep(this, e);
     this.roles.update(e), this.bossStep(e), this.dirty && (this.dirty = false);
   }
   // pq172 (Roy 14.11, tasks with a visible cause): the grove's stream only trickles until the waterwheel turns, runs half while
@@ -935,6 +971,7 @@ export const PartyQuest = class {
     return e.tk ||= this.taskOf(e)?.k || "-";
   }
   cleanup() {
+    earOff(this);
     this.invert(false), this.overlay(0), this.closeWins(), this.roles.cleanup(), this.arena.cleanup();
     for (let e of this.lts) e.tele?.kill(), e.gold?.removeFromParent();
     this.lts = [];

@@ -1992,7 +1992,7 @@ export function createUI(root) {
     const gc = kind === 'dmg' || kind === 'crit' ? (o?.max ? 'p' : kind === 'crit' ? 'r' : 'o') : kind === 'hurt' || kind === 'hurt crit' ? 'b' : kind === 'heal' ? 'g' : null;
     if (gc && typeof s === 'string' && glyphFits(s, gc)) glyphNumber(el, s, gc);
     else if (o?.word === 'BEHIND') glyphBehind(el); // behindfont (Roy 19.11, js/dmgfont.js): a blow from behind: the yellow BEHIND word
-    else if (kind === 'miss' && o?.word) glyphWord(el, o.word, 'o');
+    else if (kind === 'miss' && o?.word) glyphWord(el, o.word, o.c || 'o'); // (pq1melody: o.c 'n', the red NOPE of a wrong song)
     else if (kind === 'exp' && fitsExp(s)) glyphExp(el, s); // expfont (Roy 19.11, js/dmgfont.js): an EXP gain in the DMG font, smaller, soft white
     else {
       el.textContent = s;

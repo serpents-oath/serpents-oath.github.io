@@ -112,13 +112,18 @@ try {
       run.waves['gr_stones:thorns'] = 99; pq.ts('gr_stones', 'listen').ok = 1; Object.assign(pq.ts('gr_stones', 'listen'), { ok: 1, done: 1 });
       out.listenDone = pq.taskDone(st, rt('gr_stones', 'listen'));
       out.melodyLate = pq.avail(st, M);
-      window.__toasts.length = 0; pq.playSeq(st, M); const seq = pq.seqOf(M), S = pq.seqStones(M);
-      const said = window.__toasts.join(' '); out.echo = said; out.echoGlyphs = S.map((s) => s.glyph).filter((gl) => said.includes(gl)).length; out.echoRight = said.includes(S[seq[2]].glyph);
+      // pq1melody (Roy 19.11): the echo stone sings by sound only: no glyph or name in its words, no stone lights up
+      window.__toasts.length = 0; pq.playSeq(st, M); const seq = pq.seqOf(M, 0), S = pq.seqStones(M);
+      await new Promise((r) => setTimeout(r, 400 + seq.length * 800)); const lit = pq.props.filter((p) => p.stone != null && p.fl > 0).length;
+      const said = window.__toasts.join(' '); out.echo = said; out.echoGlyphs = S.map((s) => s.glyph).filter((gl) => said.includes(gl)).length + S.filter((s) => said.includes(s.name.en)).length; out.lit = lit;
       out.obj = pq.objective(st);
       // a wrong note that is the first starts the tune again from it
-      run.done[2] = false; const ms = pq.ts('gr_stones', 'melody'); ms.n = 0; ms.ok = 0;
-      pq.apply({ r: 'gr_stones', t: 'melody', a: 'stone', i: seq[0], who: 'x' }); pq.apply({ r: 'gr_stones', t: 'melody', a: 'stone', i: seq[0] === seq[1] ? (seq[0] + 1) % 4 : seq[0], who: 'x' });
-      out.again = ms.n; for (const i of seq.slice(seq[0] === seq[1] ? 0 : 1)) pq.apply({ r: 'gr_stones', t: 'melody', a: 'stone', i, who: 'x' }); out.played = !!ms.ok;
+      run.done[2] = false; const ms = pq.ts('gr_stones', 'melody'); ms.n = 0; ms.ok = 0; ms.rd = 0;
+      pq.apply({ r: 'gr_stones', t: 'melody', a: 'stone', i: seq[0], who: 'x' }); pq.apply({ r: 'gr_stones', t: 'melody', a: 'stone', i: seq[0], who: 'x' });
+      out.again = ms.n; for (const i of seq.slice(1)) pq.apply({ r: 'gr_stones', t: 'melody', a: 'stone', i, who: 'x' }); out.rd1 = ms.rd;
+      // three songs, each longer: 3, 4, 5 notes; the last one ends the task
+      out.lens = [0, 1, 2].map((r) => pq.seqOf(M, r).length);
+      for (const r of [1, 2]) for (const i of pq.seqOf(M, r)) pq.apply({ r: 'gr_stones', t: 'melody', a: 'stone', i, who: 'x' }); out.played = !!ms.ok;
       run.done[2] = true;
       // the stream: a trickle until the wheel turns, half while roots choke it, full once they are cleared; a tangle cleared sinks
       const sr = d.route.find((x) => x.id === 'gr_stream'), w = []; let water = null; run.R.root.traverse((o) => { if (o.userData?.pqWater) water = o; });
@@ -129,9 +134,10 @@ try {
     });
     console.log('      tasks:', JSON.stringify(K));
         ok('the flute stones wait for the listening stones', K.melodyEarly === false && K.listenDone && K.melodyLate === true, [K.melodyEarly, K.listenDone, K.melodyLate]);
-    ok('the echo stone sings only the note the creatures did not tell (the third)', K.echoGlyphs === 1 && K.echoRight, K.echo);
-    ok('the HUD carries the creatures\' song with the echo\'s note in it', /1 .*2 .*3 .*4 /.test(K.obj || ''), K.obj);
-    ok('a wrong note that is the tune\'s first counts as its first', K.again === 1 && K.played, [K.again, K.played]);
+    ok('pq1melody: the echo stone sings by ear only (no stone named, no glyph, no stone lit)', K.echoGlyphs === 0 && K.lit === 0, [K.echo, K.lit]);
+    ok('pq1melody: the HUD shows the song and the notes, not the order', /Song 1\/3 · 0\/3 notes/.test(K.obj || ''), K.obj);
+    ok('pq1melody: three songs of 3, 4 and 5 notes', JSON.stringify(K.lens) === '[3,4,5]', K.lens);
+    ok('a wrong note that is the tune\'s first counts as its first; the first song done opens the second; all three: played', K.again === 1 && K.rd1 === 1 && K.played, [K.again, K.rd1, K.played]);
     ok('the stream trickles until the wheel turns, runs half while the roots choke it, full when cleared', JSON.stringify(K.flow) === JSON.stringify([.12, .55, .55, 1]), K.flow);
     ok('a cleared tangle of roots sinks away', K.rootsGone.length === 2 && K.rootsGone.every((v) => v === false), K.rootsGone);
     // ---------------------------------------------------------------- the boss
