@@ -151,7 +151,7 @@ export function heroStage({ size = [72, 128], frame = 2.46, fov = 14 } = {}) {
 
 
 // opts: client (js/online/client.js), clock (worldclock.js), sfx(name, vol), music(name), onSettings(back), canQuit, onQuit(),
-// onSignOut(), onEnter(row), busy() -> true while a game window (settings) is open over it, select: an id to choose,
+// veil() (Roy 19.11: the fade out to black as she enters), onSignOut(), onEnter(row), busy() -> true while a game window (settings) is open over it, select: an id to choose,
 // notice: { text, kind } to show first, hour: a forced hour (tests, screenshots), still: no motion
 export function openSanctuary(root, opts) {
   registerStaffItems(); // (a staff hero's Seraph set is a real piece here too: drawn, and its wings fly)
@@ -478,7 +478,7 @@ export function openSanctuary(root, opts) {
     lastSet(uid(), ch.id);
     opts.sfx?.('door_temple', .8); setNote(ot('entering'), '');
     st.busy = true; scene.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-    stage.classList.add('leaving');
+    stage.classList.add('leaving'); opts.veil?.(); // Roy 19.11: fading out to black meanwhile (no loading screen; main.js veilOut)
     setTimeout(() => finish(() => opts.onEnter?.(ch)), still ? 0 : 450);
   }
   function create() {

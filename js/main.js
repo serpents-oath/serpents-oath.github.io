@@ -3016,6 +3016,7 @@ function homeOpts(extra = {}) {
     onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
     canQuit: !!window.soShell?.launcher, // the desktop app only (a browser tab cannot close itself)
     onQuit: () => { try { window.close(); } catch { /* */ } },
+    veil: veilOut, // Roy 19.11: the home screen fades out to black before the world loads (see loadingScreen)
     onPlay: (n, data) => { setActiveSlot(n); ensureTouch(); startSlot(data); },
     onNew: (n) => { setActiveSlot(n); ensureTouch(); startSlot(null); },
     ...extra,
@@ -3039,6 +3040,7 @@ async function showSanctuary(n = {}) {
     onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
     canQuit: !!window.soShell?.launcher, onQuit: () => { try { window.close(); } catch { /* */ } },
     onSignOut: () => { audio.play('home', { fade: 2.5 }); createHome(document.getElementById('ui'), homeOpts({ notice: { key: 'onOutDone', kind: 'ok' } })); },
+    veil: veilOut, // Roy 19.11: the select fades out to black as she enters (see loadingScreen)
     onEnter: (row) => startOnline(row.id),
   });
 }
@@ -3047,8 +3049,8 @@ async function startOnline(id) {
   // (Roy, v42: "after choosing a character the temple shows from the inside for a moment, before the loading screen") the
   // select screen has just gone (sanctuary.js finish) and the server calls below take a moment; the loading screen goes up
   // now, in the same task, so the title's 3D scene behind the select is never seen. startGame keeps it; an error takes the
-  // select back under it first, then lifts it
-  const ld = loadingScreen();
+  // select back under it first, then lifts it. (Roy 19.11: it is the black veil now, faded in over the select: sanctuary opts.veil)
+  const ld = loadingScreen(); ld.solid(); // (the select's fade has had its 450 ms; a busy machine's is finished at once)
   musicAhead(true); // Roy 19.11 (the select's music plays on under the loading screen; see musicAhead)
   const back = async (n) => { musicAhead(false); try { await showSanctuary(n); } finally { ld.done(); } };
   const { P, M } = await onlineMods();
@@ -3083,14 +3085,41 @@ function ensureTouch() {
 }
 
 // ---------------- loading the world ----------------
+// Roy 19.11 ("rather not see a loading screen; I prefer FADE OUT + FADE IN"): no loading screen. The home screen / the
+// character select fades out to black (VEIL_OUT s: homeOpts / sanctuary opts.veil), the world loads under the black veil,
+// and once its first frame is drawn (the scene's shaders compiled, warmWorld) the veil goes and the game's own fade brings
+// the world in (VEIL_IN s). A load that runs past VEIL_HINT s shows three small dots pulsing in a corner, so it never looks
+// frozen (a CSS animation: the compositor runs it even while the main thread is busy building the world).
+const VEIL_OUT = .4, VEIL_IN = .6, VEIL_HINT = 2.5, WARM_CAP = 4000;
 function loadingScreen() {
-  // (online: startOnline put it up already, on leaving the character select; the same one goes on)
+  // (online: the select's veil, or startOnline's; the same one goes on)
   const was = document.getElementById('loading');
   if (was?.__ld) return was.__ld;
-  const el = document.createElement('div'); el.id = 'loading';
-  el.innerHTML = `<div class="ld-box"><p class="ld-title">${t(TX.loadingWorld)}</p><div class="ld-bar"><div class="ld-fill"></div></div><p class="ld-sub"></p></div>`;
+  const el = document.createElement('div'); el.id = 'loading'; el.setAttribute('role', 'status'); el.setAttribute('aria-label', t(TX.loadingWorld));
+  el.style.setProperty('--veil-out', VEIL_OUT + 's'); el.style.setProperty('--veil-hint', VEIL_HINT + 's');
+  el.innerHTML = '<div class="ld-hint" aria-hidden="true"><i></i><i></i><i></i></div>';
   document.getElementById('ui').appendChild(el);
-  return (el.__ld = { set: (k, sub) => { el.querySelector('.ld-fill').style.width = Math.round(k * 100) + '%'; if (sub) el.querySelector('.ld-sub').textContent = t(sub); }, done: () => el.remove() });
+  return (el.__ld = { shown: Promise.resolve(), set: () => {}, solid: () => el.classList.add('solid'), done: () => el.remove() });
+}
+// the veil fading in over what is on screen (the home screen, the select); resolves once it is black
+function veilOut() {
+  if (document.getElementById('loading')?.__ld) return document.getElementById('loading').__ld.shown;
+  const ld = loadingScreen(), el = document.getElementById('loading');
+  el.classList.add('clear'); void el.offsetWidth; el.classList.remove('clear');
+  // black when its transition ends; a busy machine that has not drawn the fade by then (counted from its first frame) goes on
+  // anyway, and the veil is made solid at once, so the scene behind the home screen is never seen
+  return (ld.shown = new Promise((r) => {
+    let on = false; const go = () => { if (on) return; on = true; el.classList.add('solid'); r(); };
+    el.addEventListener('transitionend', go, { once: true });
+    requestAnimationFrame(() => setTimeout(go, VEIL_OUT * 1000 + 250));
+  }));
+}
+// the world's first frame under the veil: every material in the scene compiled (capped: a slow machine never waits long),
+// then one frame drawn, black through the game's fade, so lifting the veil shows black and the fade in starts without a hitch
+async function warmWorld() {
+  g.fadeV = g.fadeTarget = 1; R.post.uniforms.fade.value = 1;
+  try { await Promise.race([R.renderer.compileAsync(g.scene, R.camera), new Promise((r) => setTimeout(r, WARM_CAP))]); } catch { /* drawn below anyway */ }
+  await frame(); await frame();
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 // Roy 19.11 ("while the game loads after choosing a character, the music gets stuck"): the world's build blocks the main
@@ -3245,12 +3274,13 @@ async function startGame(sv) {
   ld.set(.95, TX.ldReady); await frame();
   g.map.startBuilding();
   snapCam();
+  await warmWorld(); // Roy 19.11: the first world frame is ready (black) before the veil lifts
   ld.done();
   g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
   musicAhead(false); // (a few seconds on: the first frames in the world still compile and warm)
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   herculesUiReady({ round: BUILD_ROUND, mode: isOnline() ? 'online' : 'campaign' }); // the HUD is up: the HERCULES badge, once per launch (js/hercules.js)
-  g.fadeV = 1; fade(0, 1.2);
+  g.fadeV = 1; fade(0, VEIL_IN); // (Roy 19.11: the fade in from black, was 1.2 s after the loading screen)
   if (sv.online && g.flags?.ctl) initCtl(g.flags.ctl); // the character's own control mode (controls.js)
   if (!sv.online) g.story.run(); // (BETA ONLINE: online characters do not play the main story, Roy 26.10)
   else import('./online/tutorial.js').then((m) => { g.tutorial = m.runTutorial(g, S, { input, running: () => Math.hypot(moveVector().x, moveVector().y) > .3 }); }).catch((e) => console.warn('[tutorial]', e)); // BETA ONLINE: Elder Kleon's first steps (Roy 26.10)
