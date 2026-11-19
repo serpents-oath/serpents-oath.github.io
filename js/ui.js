@@ -1941,10 +1941,9 @@ export function createUI(root) {
   // ---------------- level up / item get / discovery ----------------
   ui.levelUp = (level, sub) => {
     play('levelup');
+    ui.levelUpFx?.(level); // Roy 19.11: the official level-up animation (levelupfx.js) with its "LEVEL UP" over her head, in place of this banner's "LVL UP!" title and its rays
     $$('.levelup', banner).forEach((e) => e.remove());
     const el = h(`<div class="levelup" role="status">
-      <div class="rays" aria-hidden="true"></div>
-      <div class="lu-title">LVL UP!</div>
       <div class="lu-medal"><span>${tx(UI.lv)}</span><b>${esc(level)}</b></div>
       <div class="lu-sub">${tx(sub ?? UI.levelUpSub)}</div></div>`);
     banner.appendChild(el);

@@ -7,6 +7,21 @@
 // While the field has focus no key reaches the game (one listener on the window, in the capture phase, as the bug report
 // and the key window do), so WASD, the skills, P, G, B, Esc... type into the field instead.
 // Commands: a line that starts with "/" goes to chat.registerCommand handlers first (Phase K's GM commands plug in here).
+// Channels (Roy 19.11: "when you press Enter, choose whether to write to PARTY, GUILD, FRIENDS, WHISPER; on the LEFT of the
+// text box, ALL by default; a click opens a list"): the button at the field's left shows where a line goes and opens the list
+// ALL / PARTY / GUILD / FRIENDS / WHISPER; Tab (Shift+Tab back) cycles it, and in the open list the arrows and Enter pick.
+// The choice stays while the page lives (SESSION, so a rebuilt chat keeps it). Where each goes, on what the server has:
+//   ALL      chat_send to chat:global, as before.
+//   PARTY    a signed broadcast on my party's channel (party:<id>, which only members may read and write: rt_in_party), event
+//            'chat'; a reader takes it only when it is signed by a member of its own party, and shows that member's name as
+//            the server gave it (social_state), never one from the message. Masked here and again when shown (profanity.js);
+//            the server's rate limit and mutes are not on this path (they live in chat_send / whisper), so the same numbers
+//            are kept on the sender's side (CHAT.party) and each reader drops a member who sends faster.
+//   GUILD    the whisper RPC once for each guild member online (social_state), so the server's checks all apply; the
+//   FRIENDS  server has no guild or friends channel. Each whisper is one message of the account's chat rate limit (5 in
+//            8 s, 20 a minute), so a line reaches at most that many at once; the rest are told "reached k of n". The
+//            readers see it as a whisper from me.
+//   WHISPER  the field starts with "/w <name> " (the last one I whispered to, or who last whispered to me): the usual /w.
 import { L } from '../text.js';
 import { t, LANG } from '../i18n.js';
 import { input } from '../input.js';
@@ -14,9 +29,19 @@ import { keyboardOpen } from '../keyboard.js';
 import { maskText } from './profanity.js'; // Roy 31.10: curse words come out as asterisks (sent masked, and masked again when shown)
 import { OPT167 } from '../opt167.js';
 
-export const CHAT = { max: 200, keep: 60, fadeAfter: 30000, history: 20 };
+export const CHAT = { max: 200, keep: 60, fadeAfter: 30000, history: 20, party: { burst: 5, burstMs: 8000, perMin: 20 } };
+export const CHANNELS = ['all', 'party', 'guild', 'friends', 'whisper'];
+const SESSION = { chan: 'all', wTo: '' }; // (Roy 19.11) the channel picked and the last whisper's name, while the page lives
 const S = {
   say: L('לכולם', 'All'), whisper: L('לחישה', 'Whisper'),
+  ch: { all: L('לכולם', 'All', 'Todos'), party: L('פארטי', 'Party', 'Grupo'), guild: L('גילד', 'Guild', 'Gremio'),
+    friends: L('חברים', 'Friends', 'Amigos'), whisper: L('לחישה', 'Whisper', 'Susurro') },
+  pick: L('לאן לכתוב (Tab מחליף)', 'Where to write (Tab switches)', 'Dónde escribir (Tab cambia)'),
+  noParty: L('אין לך פארטי כרגע.', 'You are not in a party.', 'No estás en un grupo.'),
+  noGuild: L('אין לך גילד כרגע.', 'You are not in a guild.', 'No estás en un gremio.'),
+  noneOn: { guild: L('אף אחד מהגילד לא מחובר עכשיו.', 'No one from your guild is online.', 'Nadie de tu gremio está conectado.'),
+    friends: L('אף חבר לא מחובר עכשיו.', 'None of your friends is online.', 'Ninguno de tus amigos está conectado.') },
+  partial: L('ההודעה הגיעה ל-{k} מתוך {n}.', 'It reached {k} of {n}.', 'Llegó a {k} de {n}.'),
   hint: L('לכתוב הודעה… (Enter לשליחה, Esc לסגירה)', 'Say something… (Enter to send, Esc to close)'),
   to: L('אל', 'To'), from: L('מאת', 'From'),
   wUsage: L('לחישה: ‎/w שם הודעה', 'Whisper: /w name message'),
@@ -41,9 +66,10 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   const el = document.createElement('div');
   el.id = 'rt-chat';
   el.innerHTML = `<ol class="rt-log" aria-live="polite" aria-relevant="additions"></ol>
-    <form class="rt-entry parch" hidden autocomplete="off"><span class="rt-chan"></span><input type="text" name="msg" maxlength="${CHAT.max + 40}" spellcheck="false" autocomplete="off" enterkeyhint="send"></form>`;
+    <form class="rt-entry parch" hidden autocomplete="off"><span class="rt-chwrap"><button type="button" class="rt-chan" tabindex="-1" aria-haspopup="listbox" aria-expanded="false"></button><ul class="rt-chans" role="listbox" hidden>${CHANNELS.map((c) => `<li role="option" data-ch="${c}"></li>`).join('')}</ul></span><input type="text" name="msg" maxlength="${CHAT.max + 40}" spellcheck="false" autocomplete="off" enterkeyhint="send"></form>`;
   root.appendChild(el);
   const logEl = el.querySelector('.rt-log'), form = el.querySelector('.rt-entry'), field = form.querySelector('input'), chan = form.querySelector('.rt-chan');
+  const list = form.querySelector('.rt-chans'), opts = [...list.children];
   let open = false, lastFrom = null, histI = -1, oldNext = 0; // (oldNext, logic167: when the next line fades)
   const sent = [], seen = new Set(), commands = new Map(), catchAll = [];
 
@@ -82,6 +108,10 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     const text = maskText(m.text), li = line('wh out', [['rt-k', t(S.to) + ' '], ['rt-n', maskText(m.to_n)], ['rt-sep', ': '], ['rt-x', text]]);
     translate?.track(m.id, li.querySelector('.rt-x'), text);
   }
+  // (Roy 19.11) a line of the party, guild or friends channel: its tag, the name, the text, in the channel's colour
+  function chanLine(kind, name, text, mine) {
+    return line(`ch ${kind}${mine ? ' mine' : ''}`, [['rt-k', `[${t(S.ch[kind])}] `], ['rt-n', maskText(name)], ['rt-sep', ': '], ['rt-x', text]]);
+  }
   const errText = (e) => { const code = e?.code || 'UNEXPECTED'; return S.err[code] ? t(S.err[code]) : t(S.err.other).replace('{code}', code); };
 
   // ---------- sending ----------
@@ -91,6 +121,11 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     sent.push(text); if (sent.length > CHAT.history) sent.shift();
     if (text.startsWith('/')) return command(text);
     if (rt.status !== 'on') return system(t(S.offline), true);
+    const ch = SESSION.chan; // (Roy 19.11) the channel picked at the field's left
+    if (ch === 'party') return toParty(text);
+    if (ch === 'guild') { const G = soc()?.guild; return G ? fanOut('guild', G.members || [], text) : system(t(S.noGuild), true); }
+    if (ch === 'friends') return fanOut('friends', soc()?.friends || [], text);
+    if (ch === 'whisper') { const to = target(); return to ? whisper(to, text) : system(t(S.wUsage), true); } // (the "/w name" was taken out of the field)
     try {
       const m = await rt.rpc('chat_send', { p_channel: 'global', p_text: maskText(text) });
       translate?.sent(m); // readers who want it in another language (the server says if there are any: m.tr)
@@ -100,7 +135,55 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   async function whisper(to, text) {
     if (!to || !text) return system(t(S.wUsage), true);
     if (rt.status !== 'on') return system(t(S.offline), true);
-    try { const m = await rt.rpc('whisper', { p_to_name: to, p_text: maskText(text) }); whisperOut(m); translate?.sent(m); } catch (e) { system(errText(e), true); }
+    try { const m = await rt.rpc('whisper', { p_to_name: to, p_text: maskText(text) }); SESSION.wTo = to; whisperOut(m); translate?.sent(m); } catch (e) { system(errText(e), true); }
+  }
+  // ---------- the channels (Roy 19.11; how each reaches its readers: the header above) ----------
+  const soc = () => g.social?.state?.() || null;
+  const myName = () => rt.me?.()?.name || soc()?.party?.members?.find((x) => x.id === rt.meId())?.name || '';
+  const target = () => SESSION.wTo || lastFrom || '';
+  const partySent = [];
+  async function toParty(text) {
+    const P = soc()?.party; if (!P?.id) return system(t(S.noParty), true);
+    if (text.length > CHAT.max) return system(t(S.err.CHAT_LENGTH), true);
+    const now = Date.now(), R = CHAT.party;
+    while (partySent.length && partySent[0] < now - 60000) partySent.shift();
+    if (partySent.length >= R.perMin || partySent.filter((x) => x > now - R.burstMs).length >= R.burst) return system(t(S.err.CHAT_RATE), true);
+    const body = maskText(text), r = await rt.send('party:' + P.id, { type: 'chat', from: rt.meId(), text: body, at: now }, 'chat');
+    if (r === 'offline' || r === 'refused' || r === 'error') return system(t(S.err.NETWORK), true);
+    partySent.push(now);
+    chanLine('party', myName(), body, true);
+  }
+  async function fanOut(kind, members, text) {
+    const me = rt.meId(), to = members.filter((x) => x && x.online && x.id !== me && x.name);
+    if (!to.length) return system(t(S.noneOn[kind]), true);
+    const body = maskText(text); let k = 0, err = null;
+    for (const x of to) {
+      try { const m = await rt.rpc('whisper', { p_to_name: x.name, p_text: body }); translate?.sent(m); k++; } catch (e) {
+        err = e; if (['CHAT_RATE', 'MUTED', 'CHAT_LENGTH', 'NETWORK', 'NOT_IN_WORLD'].includes(e?.code)) break; // (the rest would fail the same way)
+      }
+    }
+    if (k) chanLine(kind, myName(), body, true);
+    if (k < to.length) system((k ? t(S.partial).replace('{k}', k).replace('{n}', to.length) + ' ' : '') + errText(err), true);
+  }
+  // my party's channel: a line is taken only when signed by a member of my party, under that member's name from the server
+  let partyTopic = null, offParty = null, partyAt = 0;
+  const heard = new Map(); // member -> times of their last lines (one who sends faster than CHAT.party is not shown)
+  function partyIn(m, meta) {
+    if (meta?.event !== 'chat' || !meta.signed || !m || m.type !== 'chat' || m.from !== meta.from || m.from === rt.meId()) return;
+    const mem = soc()?.party?.members?.find((x) => x.id === meta.from); if (!mem) return;
+    if (api.ignored?.has?.(meta.from) || typeof m.text !== 'string' || !m.text.trim() || m.text.length > CHAT.max) return;
+    const key = 'p|' + meta.from + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
+    const now = Date.now(), ts = (heard.get(meta.from) || []).filter((x) => x > now - CHAT.party.burstMs);
+    if (ts.length >= CHAT.party.burst) return;
+    ts.push(now); heard.set(meta.from, ts);
+    chanLine('party', mem.name, maskText(m.text), false);
+    sfx('ui');
+  }
+  function syncParty() {
+    const now = Date.now(); if (now - partyAt < 500) return; partyAt = now;
+    const id = soc()?.party?.id, topic = id ? 'party:' + id : null;
+    if (topic === partyTopic) return;
+    offParty?.(); offParty = topic ? rt.on(topic, partyIn) : null; partyTopic = topic;
   }
   async function command(text) {
     const m = /^\/(\S*)\s*([\s\S]*)$/.exec(text), cmd = (m?.[1] || '').toLowerCase(), args = m?.[2] || '';
@@ -123,23 +206,46 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
       || (document.getElementById('dialog') && !document.getElementById('dialog').classList.contains('hidden'));
   };
   function label() {
-    const w = /^\/(w|whisper|ל)\s+(\S+)/i.exec(field.value);
-    chan.textContent = w ? `${t(S.whisper)}: ${w[2]}` : t(S.say);
-    form.classList.toggle('wh', !!w);
+    const w = /^\/(w|whisper|ל)\s+(\S+)/i.exec(field.value), ch = w ? 'whisper' : SESSION.chan;
+    chan.textContent = w ? `${t(S.whisper)}: ${w[2]}` : ch === 'all' ? t(S.say) : t(S.ch[ch]);
+    form.classList.toggle('wh', ch === 'whisper'); form.dataset.ch = ch;
   }
+  // (Roy 19.11) the channel list: the button at the field's left opens it; the field keeps the focus all along
+  let listOpen = false, hi = 0;
+  function showList(on) {
+    listOpen = !!on; list.hidden = !listOpen; chan.setAttribute('aria-expanded', String(listOpen));
+    if (listOpen) { hi = Math.max(0, CHANNELS.indexOf(SESSION.chan)); mark(); }
+  }
+  function mark() { opts.forEach((o, i) => { o.classList.toggle('hi', i === hi); o.setAttribute('aria-selected', String(CHANNELS[i] === SESSION.chan)); }); }
+  const WPRE = /^\/(w|whisper|ל)(\s+\S+)?\s?/i;
+  function setChan(c) {
+    if (!CHANNELS.includes(c)) return;
+    SESSION.chan = c;
+    if (c === 'whisper') { if (!/^\/(w|whisper|ל)(\s|$)/i.test(field.value)) { const to = target(); field.value = `/w ${to ? to + ' ' : ''}` + field.value; } }
+    else if (WPRE.test(field.value)) field.value = field.value.replace(WPRE, ''); // (the "/w name " goes with the whisper channel)
+    showList(false); label(); touch();
+    field.focus({ preventScroll: true }); const n = field.value.length; field.setSelectionRange(n, n);
+  }
+  function localize() { chan.title = t(S.pick); list.setAttribute('aria-label', t(S.pick)); opts.forEach((o) => { o.textContent = t(S.ch[o.dataset.ch]); }); }
+  const keepFocus = (e) => e.preventDefault(); // (a click on the button or the list leaves the focus in the field)
+  chan.addEventListener('pointerdown', keepFocus); list.addEventListener('pointerdown', keepFocus);
+  chan.addEventListener('mousedown', keepFocus); list.addEventListener('mousedown', keepFocus);
+  chan.addEventListener('click', () => { showList(!listOpen); field.focus({ preventScroll: true }); });
+  list.addEventListener('click', (e) => { const o = e.target.closest('li[data-ch]'); if (o) setChan(o.dataset.ch); });
   function openChat(prefill = '') {
     if (open) { if (prefill) { field.value = prefill; label(); } field.focus(); return true; }
     open = true; histI = -1; touch();
     input.keys.clear(); input.blockHeld = false; input.attackHeld = false; // she stops where she is
     el.classList.add('open'); form.hidden = false;
-    field.value = prefill; field.placeholder = t(S.hint); field.dir = 'auto'; label();
+    if (!prefill && SESSION.chan === 'whisper') { const to = target(); prefill = `/w ${to ? to + ' ' : ''}`; } // (Roy 19.11) the whisper channel
+    field.value = prefill; field.placeholder = t(S.hint); field.dir = 'auto'; localize(); showList(false); label();
     logEl.scrollTop = logEl.scrollHeight;
     setTimeout(() => { field.focus({ preventScroll: true }); const n = field.value.length; field.setSelectionRange(n, n); }, 0);
     return true;
   }
   function closeChat() {
     if (!open) return;
-    open = false; el.classList.remove('open'); form.hidden = true; field.blur();
+    open = false; el.classList.remove('open'); form.hidden = true; field.blur(); showList(false);
     input.keys.clear();
     for (const li of logEl.children) li.dataset.at = String(Math.max(+li.dataset.at, Date.now() - CHAT.fadeAfter + 6000)); oldNext = 0; // what was just read stays a moment
   }
@@ -154,6 +260,13 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     e.stopImmediatePropagation(); // nothing reaches the game's listeners (input.js, main.js, the windows)
     held.add(e.code); // (its keyup too, even when this key closes the field)
     if (e.isComposing) return;
+    if (e.key === 'Tab') { e.preventDefault(); if (e.repeat) return; const n = CHANNELS.length; setChan(CHANNELS[(CHANNELS.indexOf(SESSION.chan) + (e.shiftKey ? n - 1 : 1)) % n]); return; } // (Roy 19.11)
+    if (listOpen) { // (Roy 19.11) the channel list, open: the arrows move, Enter picks, Escape closes only the list
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); hi = (hi + (e.key === 'ArrowUp' ? CHANNELS.length - 1 : 1)) % CHANNELS.length; mark(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) setChan(CHANNELS[hi]); return; }
+      if (e.key === 'Escape') { e.preventDefault(); showList(false); return; }
+      showList(false);
+    }
     if (e.key === 'Escape') { e.preventDefault(); field.value = ''; closeChat(); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (e.repeat) return; const v = field.value; field.value = ''; closeChat(); sendLine(v); return; }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -162,7 +275,6 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
       if (histI >= sent.length) histI = -1;
       field.value = histI < 0 ? '' : sent[histI]; label(); return;
     }
-    if (e.key === 'Tab') { e.preventDefault(); return; }
     if (document.activeElement !== field) field.focus({ preventScroll: true }); // a click elsewhere took the focus: typing comes back here
   }
   const held = new Set(); // keys pressed for the chat: their keyups stay here as well
@@ -204,7 +316,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
 
   // the log fades out line by line when the field is closed
   function update() {
-    place();
+    place(); syncParty();
     if (open && !field.value && Date.now() - lastAct > CHAT.fadeAfter) { closeChat(); for (const li of logEl.children) { li.dataset.at = '0'; li.classList.add('old'); } oldNext = 0; }
     if (open) return;
     // logic167: the lines are looked at again only when one of them is due to fade (or the log changed), not every frame
@@ -218,13 +330,13 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     rt.on('player:' + rt.meId(), (m, meta) => { if (meta.event === 'whisper' && !meta.signed) whisperIn(m); })];
 
   const api = {
-    el, update, system, open: openChat, translate, close: closeChat, get isOpen() { return open; }, send: sendLine, whisper,
+    el, update, system, open: openChat, setChannel: setChan, get channel() { return SESSION.chan; }, translate, close: closeChat, get isOpen() { return open; }, send: sendLine, whisper,
     // registerCommand('name', fn) for "/name ...", or registerCommand(fn) for any "/..." line nothing else took.
     // fn({ cmd, args, raw, chat, rt, g }): return false (or, for the catch-all, anything but true) to pass it on
     registerCommand(name, fn) { if (typeof name === 'function') { catchAll.push(name); return () => catchAll.splice(catchAll.indexOf(name), 1); } commands.set(String(name).toLowerCase(), fn); return () => commands.delete(String(name).toLowerCase()); },
     lines: () => [...logEl.children].map((li) => ({ kind: li.className, text: li.textContent })),
     dispose() {
-      for (const f of offs) f?.();
+      for (const f of offs) f?.(); offParty?.();
       el.parentElement?.style.removeProperty('--o8-push'); el.parentElement?.style.removeProperty('--o8-fit');
       window.removeEventListener('keydown', onKeyDown, true); window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('keypress', onPress, true); window.removeEventListener('pointerdown', onDown, true);
