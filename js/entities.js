@@ -34,6 +34,7 @@ import { MP_REGEN_PCT } from './vitals.js'; // Roy 08.11: max health and mana by
 import { applyDot, dotTicks } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+const MISS_WORD = { word: 'MISS' }; // dmgfont (Roy 19.11): her blow that misses a monster far above her: the orange MISS word (ui.js floatText, js/dmgfont.js)
 let COL_T = 0; // Roy 07.11: each foe's own key for its columns of numbers (ui.js floatText col.t)
 // the states whose ground telegraph (this.tele) stays up; any other state takes it down
 const TELE_STATES = new Set(['leapWind', 'leap', 'rushWind', 'rush', 'windup', 'attack', 'sgChargeWind', 'sgCharge', 'sgAir', 'sgFall']);
@@ -1627,7 +1628,7 @@ export class Enemy extends Actor {
     let gate = null;
     if (!o.noLevel && g.mdb) {
       gate = g.mdb.levelGate(this);
-      if (gate.miss) { if (!this.missT || g.time > this.missT) { this.missT = g.time + .35; g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2); } if (!g.missHintT || g.time > g.missHintT) { g.missHintT = g.time + 20; g.ui?.toast?.(t(L('המפלצת גבוהה ממך ביותר מ-20 רמות: כל מכה מחטיאה.', 'This monster is more than 20 levels above you: every blow misses.')), 3500); } return 'miss'; }
+      if (gate.miss) { if (!this.missT || g.time > this.missT) { this.missT = g.time + .35; g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2, MISS_WORD); } if (!g.missHintT || g.time > g.missHintT) { g.missHintT = g.time + 20; g.ui?.toast?.(t(L('המפלצת גבוהה ממך ביותר מ-20 רמות: כל מכה מחטיאה.', 'This monster is more than 20 levels above you: every blow misses.')), 3500); } return 'miss'; }
       amount *= gate.mul;
     }
     if (this.leader) amount *= 1 - .1; // a leader's better hide
@@ -1651,9 +1652,10 @@ export class Enemy extends Actor {
     // roll and crit, main.js hitEnemy), and another when well above it (a finisher on a marked foe, an execute, an open back...)
     const tone = !o.crit && o.expect > 0 ? dmgTone(amount / o.expect) : 0;
     if (o.dot) g.floatAt?.(this.pos, amount, o.dot === 'poison' ? 'poison' : 'burn', this.T.height);
-    else if (o.col) g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { col: { ...o.col, t: this._colT ||= ++COL_T }, tone }); // Roy 07.11: a skill's lines, one column (ui.js)
-    else if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18, tone }); }
-    else g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, tone ? { tone } : undefined);
+    // dmgfont (Roy 19.11): o.rollTop (main.js: the blow's roll in its top 5%, rpg.js TOP_BAND): its number in purple (max)
+    else if (o.col) g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { col: { ...o.col, t: this._colT ||= ++COL_T }, tone, max: !!o.rollTop }); // Roy 07.11: a skill's lines, one column (ui.js)
+    else if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18, tone, max: !!o.rollTop }); }
+    else g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, tone || o.rollTop ? { tone, max: !!o.rollTop } : undefined);
     if (this.petT <= 0) { this.flashT = .09; for (const [m] of this.mats) m.material = WHITE; this.rig.root.userData.rbPause = true; } // (rbPause: the white blink draws the parts as they are, rigbatch.js, so it neither re-merges the rig twice nor leaves its parts unmerged for good)
     const a = angTo(from, this.pos);
     const K = this.kbHit(amount, o); // Maple-style knockback (knockback.js): null with the switch off, then the old two lines below run exactly
@@ -1741,7 +1743,7 @@ export class Enemy extends Actor {
   addDot(kind, dps, dur, stacks = 1) {
     if (this.touchR && (this.state === 'idle' || this.state === 'return' || this.state === 'lurk')) { this.state = 'chase'; if (this.ai) this.g.mdb?.ai.alerted(this); } // BETA ONLINE (online/mobs.js): a burn or poison from her side is an attack too
     provoke(this);
-    if (this.g.mdb) { const G = this.g.mdb.levelGate(this); if (G.miss || G.mul <= 0) { if (G.miss) this.g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2); return; } dps *= G.mul; } // round 33: the level rule (spec 5.1)
+    if (this.g.mdb) { const G = this.g.mdb.levelGate(this); if (G.miss || G.mul <= 0) { if (G.miss) this.g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2, MISS_WORD); return; } dps *= G.mul; } // round 33: the level rule (spec 5.1)
     applyDot(this, kind, dps, dur, stacks); // dmg155 (Roy 13.11): the stacks as before; what this adds lands in 4 ticks (dotticks.js)
   }
   slowBy(k, dur) { this.slow = Math.max(this.slow, k); this.slowT = Math.max(this.slowT, dur); }
