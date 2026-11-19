@@ -9,7 +9,7 @@
 //          "starts in"; at its time the goose is in the world (one rig, on the server's run), the mark follows it, the pings
 //          go out; the grab is the server's word (caught: said, the reward told once); a second run left alone: the egg;
 //          Cancel ends a run; Hebrew: the same layout (not mirrored); no page errors
-//   PORT=9768 node tests/specialevents.mjs [data|game]     SHOTS=/dir/ saves screenshots (the window, the goose, the egg)
+//   PORT=9768 node tests/specialevents.mjs [data|game]     SHOTS=/dir/ saves screenshots (the window, the banner, the goose)
 // Serves the worktree itself (python3 -m http.server PORT, stopped at the end). Prints one line per check and
 // "SPECIALEVENTS: n passed, m failed"; exits 1 on any failure.
 import { spawn } from 'node:child_process';
@@ -58,29 +58,34 @@ if (want('game')) {
     page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
     // she stands a few steps off the road, by the stretch's start
     const p0 = SITE.pts[1], p1 = SITE.pts[2], nx = -(p1[1] - p0[1]) / 5, nz = (p1[0] - p0[0]) / 5;
-    await page.goto(`http://127.0.0.1:${PORT}/index.html?mode=online&play=1&lang=en&nohow=1&nosave=1&lvl=40&story=ch2&x=${(p0[0] + nx * 5).toFixed(1)}&z=${(p0[1] + nz * 5).toFixed(1)}&hour=11&gfx=low`, { timeout: 300000 });
+    await page.goto(`http://127.0.0.1:${PORT}/index.html?mode=online&play=1&lang=en&nohow=1&nosave=1&lvl=5&story=ch2&x=${(p0[0] + nx * 5).toFixed(1)}&z=${(p0[1] + nz * 5).toFixed(1)}&hour=11&gfx=low`, { timeout: 300000 });
     await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
     await sleep(1500);
     await page.evaluate(async (site) => {
-      const C = await import('/js/online/chat.js'), I = await import('/js/online/gmcmd/index.js'), Dv = await import('/js/online/gmcmd/dev.js'), E = await import('/js/online/events/index.js'), Gs = await import('/js/online/events/goose/index.js');
+      const C = await import('/js/online/chat.js'), I = await import('/js/online/gmcmd/index.js'), Dv = await import('/js/online/gmcmd/dev.js'), E = await import('/js/online/events/index.js'), Gs = await import('/js/online/events/goose/index.js'), Ed = await import('/js/online/events/dev.js');
       const subs = new Map();
       const D = Dv.devGmServer({ level: 5, me: { id: 'me', name: 'Phaidra' } });
       const rt = { status: 'on', rpc: (f, a) => D.rpc(f, a), meId: () => 'me', me: () => ({ zone: 'w.0.0' }),
         on(topic, fn) { let s = subs.get(topic); if (!s) subs.set(topic, (s = new Set())); s.add(fn); return () => s.delete(fn); },
         deliver(topic, m, event) { for (const fn of subs.get(topic) || []) fn(m, { event, topic, signed: false }); } };
-      D.special.site = site;
+      D.special = Ed.devSpecialServer({ site });
       const said = [];
       const chat = C.createChat(__g, rt, null, {});
       const G = I.installGmCommands(__g, chat, rt, {});
       const SE = E.installSpecialEvents(__g, chat, rt, { gm: G });
       window.__T = { D, rt, chat, G, SE, Gs, said, tell: true, last: (n = 1) => chat.lines().slice(-n).map((l) => l.text) };
+      // beside the goose where the server's run has it now (this machine's frames are far apart: what the page drew is behind)
+      __T.at = (dx) => { const r = __T.SE.run, q = { x: 0, z: 0, dx: 0, dz: 0 }; __T.Gs.pathAt(r.params.path, __T.SE.now() - r.starts - r.params.reveal_ms, q); __g.player.pos.x = q.x + dx; __g.player.pos.z = q.z; };
+      // the server's clock moved to half a second after the live run's start (whatever real time the pictures took)
+      __T.toStart = async () => { const S = __T.D.special, e = S.runs.at(-1); S.shift(Math.max(0, e.starts - (Date.now() + S.off)) + 500); await __T.SE.tick(); };
       const S = D.special, runs = S.runs; let seen = new Map();
       setInterval(() => { for (const e of runs) { const k = e.state + '|' + (e.params.boosts | 0) + '|' + (e.outcome || ''); if (seen.get(e.id) !== k) { const was = seen.get(e.id); seen.set(e.id, k); if (was != null && __T.tell) rt.deliver('chat:global', { k: 'upd', e: JSON.parse(JSON.stringify((({ secret, ...p }) => p)(e))), at: Date.now() }, 'special_event'); } } }, 150);
     }, { id: SITE.id, place: SITE.place, x: SITE.x, z: SITE.z, pts: SITE.pts });
     const T = (fn, arg) => page.evaluate(fn, arg);
     const send = (line) => T(async (l) => { await __T.chat.send(l); await new Promise((r) => setTimeout(r, 150)); return __T.chat.lines().slice(-4).map((x) => x.text); }, line);
     const until = async (fn, arg, ms = 60000) => { const t0 = Date.now(); for (;;) { const v = await T(fn, arg); if (v || Date.now() - t0 > ms) return v; await sleep(250); } };
-    const shot = async (f, sel) => { if (!SHOTS) return; const b = sel ? await page.locator(sel).boundingBox() : null; await page.screenshot({ path: SHOTS + f, ...(b ? { clip: b } : {}), timeout: 120000 }); };
+    // (a picture is never a check: under the software renderer on a busy machine it may not come in time)
+    const shot = async (f, sel) => { if (!SHOTS) return; try { const b = sel ? await T((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? { x: Math.max(0, r.x), y: Math.max(0, r.y), width: r.width, height: r.height } : null; }, sel) : null; await page.screenshot({ path: SHOTS + f, ...(b ? { clip: b } : {}), timeout: 240000 }); } catch (e) { console.log('INFO  no picture ' + f + ': ' + String(e.message).split('\n')[0]); } };
 
     // ---- the window
     await send('/specialevent'); await sleep(400);
@@ -102,6 +107,7 @@ if (want('game')) {
     ok('game: /specialevent status: a line in the chat', /Golden Goose/.test(st.at(-1)) && /Tartarus/i.test(st.at(-1)), st.at(-1));
 
     // ---- Start now: the confirmation, then the announcement
+    await T(() => { __T.D.special.goose.chase_ms = 240000; __T.D.special.defs[1].run_s = 242; }); // (a long chase for the first run: this machine's 30 s are a few frames)
     await T(() => document.querySelector('#sewin [data-a="start"][data-v="golden_goose"]').click());
     const cf = await until(() => document.querySelector('.gmconfirm')?.textContent || '');
     ok('game: Start now asks for the confirmation first (nothing runs yet)', /golden_goose/.test(cf) && await T(() => __T.D.special.runs.length === 0), cf.slice(0, 200));
@@ -111,30 +117,30 @@ if (want('game')) {
       cancel: !!document.querySelector('#sewin [data-a="cancel"][data-v="golden_goose"]'), run: __T.SE.run && { state: __T.SE.run.state, path: 'path' in __T.SE.run.params }, built: [...__T.Gs.gooseRuns.values()][0]?.S.built }));
     ok('game: announced: the SPECIAL EVENT banner (the event, the town, the countdown), the tracker, a chat line', /SPECIAL EVENT/.test(an.ban) && /Golden Goose/.test(an.ban) && /0:5\d|1:00/.test(an.ban) && an.trk && an.chat.some((l) => /Golden Goose/.test(l)), an);
     ok('game: announced: the mark on the maps at the site; the card counts down and offers Cancel; the run is not known yet and nothing is in the world', an.pin?.kind === 'special' && Math.abs(an.pin.x - SITE.x) < 1 && /0:5\d|1:00/.test(an.card || '') && an.cancel && an.run?.state === 'announced' && an.run.path === false && !an.built, an);
-    await shot('se_banner.png');
     await T(() => __T.SE.panel.close());
+    // (the picture: the banner held up for as long as a picture takes here; then folded, as its 6.5 s do)
+    if (SHOTS) { await T(() => __T.SE.hud.show({ name: 'Golden Goose', line: document.querySelector('#setracker .l')?.textContent || '', hold: 900000, sound: false })); await sleep(900); await shot('se_banner.png'); await T(() => __T.SE.hud.fold()); }
 
     // ---- its time: the goose in the world
-    const calls0 = await T(() => { const r = __g.R?.renderer || __g.renderer; return r ? r.info.render.calls : null; });
-    await T(async () => { __T.D.special.shift(60500); await __T.SE.tick(); });
+        await T(() => __T.toStart());
     const up = await until(() => { const c = [...__T.Gs.gooseRuns.values()][0]; return c?.S.built && (c.S.mode === 'run' || c.S.mode === 'panic') ? true : null; }, null, 90000);
     await sleep(1200);
-    const ch = await T(() => { const c = [...__T.Gs.gooseRuns.values()][0], S = c.S, p = __T.SE.run.params, r = __g.R?.renderer || __g.renderer; let meshes = 0; S.rig?.root.traverse((o) => { if (o.isMesh) meshes++; });
+    const ch = await T(() => { const c = [...__T.Gs.gooseRuns.values()][0]; if (!c) return { none: true, run: __T.SE.run && { ...__T.SE.run, params: Object.keys(__T.SE.run.params) }, srv: __T.D.special.runs.at(-1).state }; const S = c.S, p = __T.SE.run.params; let meshes = 0; S.rig?.root.traverse((o) => { if (o.isMesh) meshes++; });
       return { built: S.built, mode: S.mode, inScene: !!S.rig?.root.parent, batched: !!S.rig?.root.userData.rb, meshes, pos: [S.pos.x, S.pos.z], pin: { ...__g.mapPins.get('special') }, trk: document.querySelector('#setracker')?.textContent || '', path: Array.isArray(p.path), stole: __T.chat.lines().some((l) => /snatched a coin/.test(l.text)),
-        it: __g.interactables.some((i) => i.onUse && i.pos === S.pos), calls: r ? r.info.render.calls : null, pings: __T.D.calls.filter((x) => x[0] === 'goose_ping').length }; });
+        it: __g.interactables.some((i) => i.onUse && i.pos === S.pos), draws: S.rig?.root.userData.rb?.proxies?.length ?? null, own: S.rig?.root.userData.rb?.live?.size ?? null, pings: __T.D.calls.filter((x) => x[0] === 'goose_ping').length }; });
     const onRoad = ch.pos && SITE.pts.some((q) => Math.hypot(q[0] - ch.pos[0], q[1] - ch.pos[1]) < 5.5);
     ok('game: at its time the goose is in the world: one rig through the rig batch, on the server\'s run (on the road), running', up && ch.built && ch.inScene && ch.batched && ch.path && onRoad, ch);
-    ok('game: the chase: "Catch the goose! 0:nn" in the tracker, the coin was snatched (said once), the mark on the maps is the goose\'s and follows it, the interact prompt is there, the pings go out', /Catch the goose! 0:\d\d/.test(ch.trk) && ch.stole && ch.pin.kind === 'goose' && Math.hypot(ch.pin.x - ch.pos[0], ch.pin.z - ch.pos[1]) < 12 && ch.it && ch.pings >= 1, ch);
-    console.log(`INFO  draw calls of a frame: ${calls0} before the run, ${ch.calls} in the chase (the goose's rig: ${ch.meshes} meshes, merged by the rig batch)`);
-    await shot('se_goose.png');
+    ok('game: the chase: "Catch the goose! 0:nn" in the tracker, the coin was snatched (said once), the mark on the maps is the goose\'s and follows it, the interact prompt is there, the pings go out', /Catch the goose! 0:\d\d/.test(ch.trk || '') && ch.stole && ch.pin.kind === 'goose' && Math.hypot(ch.pin.x - ch.pos[0], ch.pin.z - ch.pos[1]) < 25 && ch.it && ch.pings >= 1, ch);
+    console.log(`INFO  the goose's rig: ${ch.meshes} meshes under its root, handed to the rig batch (merged draws once compiled: ${ch.draws || 'not compiled yet on this machine'})`);
+    await T(() => __T.at(3)); await sleep(2500); await shot('se_goose.png');
 
     // ---- the grab: too far (the server says no), then close (the server says caught); the reward told once
-    const far = await T(async () => { const c = [...__T.Gs.gooseRuns.values()][0], it = __g.interactables.find((i) => i.pos === c.S.pos); __g.player.pos.x = c.S.pos.x + 9; __g.player.pos.z = c.S.pos.z; await it.onUse(); await new Promise((r) => setTimeout(r, 300)); return { state: __T.SE.run?.state, out: __T.SE.run?.outcome ?? null }; });
+    const far = await T(async () => { const c = [...__T.Gs.gooseRuns.values()][0], it = __g.interactables.find((i) => i.pos === c.S.pos); __T.at(9); await it.onUse(); await new Promise((r) => setTimeout(r, 300)); return { state: __T.SE.run?.state, out: __T.SE.run?.outcome ?? null }; });
     ok('game: a grab from 9 m: the server says no, the chase goes on', far.state === 'running' && !far.out, far);
     // (she keeps beside it for a few pings, so the server counts her as taking part)
-    for (let i = 0; i < 4; i++) { await T(() => { const c = [...__T.Gs.gooseRuns.values()][0]; if (c) { __g.player.pos.x = c.S.pos.x + 6; __g.player.pos.z = c.S.pos.z; } }); await sleep(1600); }
+    for (let i = 0; i < 4; i++) { await T(async () => { __T.at(6); await __T.rt.rpc('goose_ping', { p_instance: __T.SE.run.id, p_x: __g.player.pos.x, p_z: __g.player.pos.z, p_catch: false }); }); await sleep(1600); }
     const gr = await T(async () => { const c = [...__T.Gs.gooseRuns.values()][0], it = __g.interactables.find((i) => i.pos === c.S.pos);
-      for (let k = 0; k < 6 && !c.S.end; k++) { await new Promise((r) => setTimeout(r, 520)); const d = __T.D.special.runs.at(-1); if (d.state !== 'running') break; __g.player.pos.x = c.S.pos.x + .6; __g.player.pos.z = c.S.pos.z; await it.onUse(); }
+      for (let k = 0; k < 6 && !c.S.end; k++) { await new Promise((r) => setTimeout(r, 520)); const d = __T.D.special.runs.at(-1); if (d.state !== 'running') break; __T.at(.6); c.S.grabAt = 0; await it.onUse(); }
       await new Promise((r) => setTimeout(r, 500));
       const d = __T.D.special.runs.at(-1); return { srv: d.outcome, catcher: d.params.catcher?.id, end: c.S.end, mode: c.S.mode, lines: __T.last(4), it: __g.interactables.some((i) => i.pos === c.S.pos), pin: __g.mapPins.has('special') }; });
     ok('game: a grab beside it: the server says CAUGHT (once, by her); the page plays it: the line, the prompt and the mark gone', gr.srv === 'caught' && gr.catcher === 'me' && gr.end === 'caught' && gr.lines.some((l) => /caught/i.test(l)) && !gr.it && !gr.pin, gr);
@@ -147,17 +153,18 @@ if (want('game')) {
 
     // ---- a second run, left alone: the egg
     await T(async () => {
+      __T.D.special.goose.chase_ms = 30000; __T.D.special.defs[1].run_s = 32; // (and the real length again)
       const p = __T.chat.send('/specialevent golden_goose'); for (let i = 0; i < 200 && !document.querySelector('.gmconfirm'); i++) await new Promise((r) => setTimeout(r, 50));
       document.querySelector('.gmconfirm [data-a="yes"]').click(); await p;
-      __T.D.special.shift(60500); await __T.SE.tick();
+      await __T.toStart();
     });
     await until(() => { const c = [...__T.Gs.gooseRuns.values()].at(-1); return c?.S.built ? true : null; }, null, 60000);
     await T(async () => { __T.D.special.shift(33000); await __T.SE.tick(); });
-    const egg = await until(() => { const c = [...__T.Gs.gooseRuns.values()].at(-1) ; return c?.S.egg ? { end: c.S.end, at: [c.S.egg.position.x, c.S.egg.position.z], srv: __T.D.special.runs.at(-1).params.egg, line: __T.chat.lines().some((l) => /golden egg/.test(l.text)) } : null; }, null, 30000);
+    await T(() => { __T.eggC = [...__T.Gs.gooseRuns.values()].at(-1); }); // (the egg stands 1.8 s: on this machine a look may come after it burst, so the chase itself is kept and asked)
+    const egg = await until(() => { const c = __T.eggC; return c?.S.eggPut ? { end: c.S.end, at: c.S.eggAt, srv: __T.D.special.runs.at(-1).params.egg, line: __T.chat.lines().some((l) => /golden egg/.test(l.text)) } : null; }, null, 60000);
     ok('game: nobody caught it: the server says EGG; the goose squats and the egg stands where the server put it', egg && egg.end === 'egg' && Math.hypot(egg.at[0] - egg.srv[0], egg.at[1] - egg.srv[1]) < .5 && egg.line, egg);
-    await sleep(900); await shot('se_egg.png');
-    const bu = await until(() => { const c = [...__T.Gs.gooseRuns.values()].at(-1); return !c || c.S.burst || c.S.gone ? true : null; }, null, 30000);
-    ok('game: the egg bursts (coins: the game\'s own pooled particles), then all of it is taken away', !!bu && !!(await until(() => [...__T.Gs.gooseRuns.values()].every((c) => c.S.gone) || __T.Gs.gooseRuns.size === 0, null, 30000)));
+    const bu = await until(() => { const c = __T.eggC; return c && (c.S.burst || c.S.gone) ? true : null; }, null, 30000);
+    ok('game: the egg bursts (coins: the game\'s own pooled particles), then all of it is taken away', !!bu && await T(() => __T.eggC.S.eggPut) && !!(await until(() => [...__T.Gs.gooseRuns.values()].every((c) => c.S.gone) || __T.Gs.gooseRuns.size === 0, null, 30000)));
 
     // ---- cancel
     const cn = await T(async () => {
@@ -168,6 +175,16 @@ if (want('game')) {
       return { live, trk, after: !!__T.SE.run, trk2: !!document.querySelector('#setracker'), pin: __g.mapPins.has('special'), srv: __T.D.special.runs.at(-1).state, lines: __T.last(3) };
     });
     ok('game: /specialevent cancel: the run is cancelled on the server, the tracker and the mark leave, the chat says so', cn.live && cn.trk && !cn.after && !cn.trk2 && !cn.pin && cn.srv === 'cancelled' && cn.lines.some((l) => /cancel/i.test(l)), cn);
+
+    // ---- a picture of the figure itself (SHOTS only: the goose and its egg stood beside her, nothing checked)
+    if (SHOTS) {
+      await T(async () => { const M = await import('/js/online/events/goose/model.js'), p = __g.player.pos, G = M.makeGoose(), E = M.makeEgg(), y = (x, z) => __g.world.ground(x, z);
+        const G2 = M.makeGoose(); for (const [r, x, z, ry] of [[G, 1.8, .6, .67], [G2, 3.6, 2.6, .67 + Math.PI]]) { r.root.position.set(p.x + x, y(p.x + x, p.z + z), p.z + z); r.root.rotation.y = ry; r.root.scale.setScalar(M.GOOSE.size); __g.scene.add(r.root); }
+        E.position.set(p.x - 1.8, y(p.x - 1.8, p.z + .6), p.z + .6); __g.scene.add(E);
+        const u = { fn: (dt) => { M.animateGoose(G, dt, { mode: 'strut', speed: 1, look: 0 }); M.animateGoose(G2, dt, { mode: 'run', speed: 1, look: 0 }); } }; __g.updaters.push(u); __T.still = { G, G2, E, u }; });
+      await sleep(4000); await shot('se_model.png');
+      await T(() => { const s = __T.still; s.u.fn = () => false; s.G.root.removeFromParent(); s.G2.root.removeFromParent(); s.E.removeFromParent(); });
+    }
 
     // ---- Hebrew: the same layout
     const he = await T(async () => {

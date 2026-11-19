@@ -2,8 +2,9 @@
 // Built from the game's own kit like every creature (bestiary.js rigBase and its finish: the outlines, the pixel look), and
 // drawn merged through the rig batch (rigbatch.js: a handful of draws for the whole bird, left out of the frame when out of
 // view). A GOOSE, not a duck: a long S of a neck, a plump golden body carried high on orange legs, a flat orange bill with
-// its knob, cream wing tips and tail, smug brows, a laurel wreath, a bronze collar with a gold medallion. About 1.1 m tall
-// (a real goose is smaller: this one has to read from the game's high camera).
+// its knob, a cream throat, cream wing tips and tail, smug brows, a laurel wreath, a bronze collar with a gold medallion.
+// Built 1.1 m tall and shown at GOOSE.size (x1.35, about 1.5 m: a real goose is smaller, this one has to read from the game's
+// high camera, from where a neck held straight up is hidden by the head: so even its proud strut leans the neck forward).
 //   const G = makeGoose()                      G.root (a THREE.Group, faces +z)
 //   animateGoose(G, dt, st)                    st: { mode, speed, look }   no allocation
 //     mode  'strut'   idle before the chase: proud small steps in place, chest out, the head high, a slow smug tilt
@@ -17,7 +18,7 @@ import * as THREE from '../../../three.module.min.js';
 import { box, ball, cone, tcyl, pivot } from '../../../models.js';
 import { rigBase, vfinish } from '../../../bestiary.js';
 
-export const GOOSE = { height: 1.1, gold: '#e9b422', deep: '#c98a14', light: '#f8dc6a', cream: '#f6ecd2', bill: '#f08a1c', foot: '#ee7a1a', leaf: '#4f9a3a', bronze: '#a86a26', coin: '#ffd84a' };
+export const GOOSE = { height: 1.1, size: 1.35, gold: '#e9b422', deep: '#c98a14', light: '#f8dc6a', cream: '#f6ecd2', bill: '#f08a1c', foot: '#ee7a1a', leaf: '#4f9a3a', bronze: '#a86a26', coin: '#ffd84a' };
 const damp = (dt, r) => 1 - Math.pow(r, dt);
 
 export function makeGoose() {
@@ -57,11 +58,12 @@ export function makeGoose() {
   box(neck, .07, .08, .02, C.coin, 0, -.05, .115, { noShadow: true });
   const neck2 = pivot(neck, 0, .25, 0); c.neck2 = neck2;
   tcyl(neck2, .062, .075, .24, C.gold, 0, .11, 0, 6);
+  box(neck2, .07, .2, .03, C.cream, 0, .12, .06, { noShadow: true }); // the cream throat (it parts the head from the body from above)
   // the head: round, the flat bill with its knob, bead eyes, the smug brows, the laurel
   const head = pivot(neck2, 0, .24, 0); c.head = head;
   ball(head, .105, C.gold, 0, .03, .01, 1).scale.set(.95, .95, 1.1);
-  box(head, .085, .04, .17, C.bill, 0, .0, .15);
-  box(head, .06, .028, .13, '#d86a10', 0, -.03, .135);
+  box(head, .1, .045, .21, C.bill, 0, .0, .17);
+  box(head, .07, .03, .16, '#d86a10', 0, -.033, .15);
   box(head, .05, .04, .05, C.bill, 0, .035, .09);
   for (const s of [-1, 1]) {
     box(head, .022, .03, .03, '#17110c', s * .092, .055, .05, { noShadow: true });
@@ -87,6 +89,8 @@ export function makeCoin() {
 export function makeEgg() {
   const g = new THREE.Group(), e = pivot(g, 0, .42, 0);
   ball(e, .36, GOOSE.coin, 0, 0, 0, 2).scale.set(.84, 1.16, .84);
+  ball(e, .2, GOOSE.light, -.06, .2, .1, 1).scale.set(.8, .9, .8);   // the shine on its shoulder
+  ball(e, .3, GOOSE.deep, 0, -.14, 0, 1).scale.set(1, .75, 1);         // the darker foot
   tcyl(e, .312, .312, .07, GOOSE.bronze, 0, 0, 0, 12, { noShadow: true });            // the Greek band
   for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; box(e, .05, .05, .03, GOOSE.light, Math.sin(a) * .315, 0, Math.cos(a) * .315, { noShadow: true }).rotation.y = a; }
   g.userData.egg = e;
@@ -120,11 +124,11 @@ export function animateGoose(c, dt, st) {
   }
   // the neck: tall and proud in a strut, stretched forward on the run, thrown up in a panic, pulled back when caught,
   // darting down for the coin
-  c.neck.rotation.x = .12 + .62 * R - .5 * c.wingW - .3 * c.droop + 1.15 * c.snatch + .25 * c.sq + Math.sin(c.t * 2.1) * .04 * strut;
-  c.neck2.rotation.x = -.1 - .3 * R + .25 * c.wingW + .25 * c.droop + .45 * c.snatch + Math.sin(c.phase * 2) * .06 * R;
+  c.neck.rotation.x = .12 + .3 * strut + .62 * R - .5 * c.wingW - .3 * c.droop + 1.15 * c.snatch + .25 * c.sq + Math.sin(c.t * 2.1) * .04 * strut;
+  c.neck2.rotation.x = -.1 + .12 * strut - .3 * R + .25 * c.wingW + .25 * c.droop + .45 * c.snatch + Math.sin(c.phase * 2) * .06 * R;
   c.neck2.rotation.z = Math.sin(c.t * 23) * .12 * c.wingW;
   // the head: level whatever the neck does, turned back over the shoulder for the look, a slow smug tilt in a strut
-  c.head.rotation.x = -.3 * R + .2 * c.wingW - .6 * c.snatch - .25 * c.droop;
+  c.head.rotation.x = -.4 * strut - .3 * R + .2 * c.wingW - .6 * c.snatch - .25 * c.droop;
   c.head.rotation.y = c.lookW * 2.2 + Math.sin(c.t * .9) * .35 * strut + Math.sin(c.t * 30) * .08 * c.droop;
   c.head.rotation.z = Math.sin(c.t * .7) * .12 * strut;
   c.neck.rotation.y = c.lookW * .5;

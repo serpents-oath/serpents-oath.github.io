@@ -87,7 +87,7 @@ export function pathAt(path, tms, out, at) {
 }
 
 // ---------------------------------------------------------------- one run on this page
-function createChase(ctx) {
+function createChase(ctx, onGone) {
   installSfx();
   const { g, run } = ctx, sfx = ctx.sfx;
   const P = () => run.params || {};
@@ -105,13 +105,14 @@ function createChase(ctx) {
 
   function build() {
     if (S.built || S.gone) return; S.built = true;
+    if (ctx.now() < t0()) S.early = true; // (she saw it come in)
     const f = from();
     S.rig = makeGoose();
     S.pos.set(f[0], ground(f[0], f[1]), f[1]);
     S.rig.root.position.copy(S.pos);
     // it faces along its first leg of the road
     const p1 = P().path?.[1]; if (p1) S.facing = Math.atan2(p1[0] - f[0], p1[1] - f[1]);
-    S.rig.root.rotation.y = S.facing;
+    S.rig.root.rotation.y = S.facing; S.rig.root.scale.setScalar(GOOSE.size);
     g.scene.add(S.rig.root);
     batchRig(S.rig); S.rig.root.userData.rbCull = 4;
     // the coin on the road in front of it (taken in the reveal; a prop: no purse is touched)
@@ -132,12 +133,14 @@ function createChase(ctx) {
   }
 
   // "I am here" / "I grab it"
-  let busy = false;
+  let busy = null;
   async function ping(grabbing) {
-    if (busy || S.gone) return null; busy = true;
-    const p = g.player?.pos; let r = null;
-    try { r = await ctx.rpc('goose_ping', { p_instance: run.id, p_x: Math.round(p.x * 10) / 10, p_z: Math.round(p.z * 10) / 10, p_catch: !!grabbing }); } catch { /* the next one tells */ }
-    busy = false;
+    if (S.gone) return null;
+    if (busy) { if (!grabbing) return null; try { await busy; } catch { /* */ } if (S.gone || busy) return null; } // (a grab is never lost behind an "I am here" on its way: it goes right after it)
+    const p = g.player?.pos; let r = null; if (!p) return null;
+    busy = ctx.rpc('goose_ping', { p_instance: run.id, p_x: Math.round(p.x * 10) / 10, p_z: Math.round(p.z * 10) / 10, p_catch: !!grabbing });
+    try { r = await busy; } catch { /* the next one tells */ }
+    busy = null;
     if (r?.e && !S.gone) ctx.sync(r.e); // (the server's word about the run: caught, or already over)
     return r;
   }
@@ -171,6 +174,7 @@ function createChase(ctx) {
   function putEgg() {
     if (!S.built || S.eggPut) return; S.eggPut = true;
     S.egg = makeEgg(); S.egg.position.set(S.pos.x, ground(S.pos.x, S.pos.z), S.pos.z); S.egg.scale.setScalar(.2);
+    S.eggAt = [S.pos.x, S.pos.z];
     g.scene.add(S.egg);
     // it runs off the way it was heading
     S.fleeX = Math.sin(S.facing); S.fleeZ = Math.cos(S.facing);
@@ -196,7 +200,7 @@ function createChase(ctx) {
       if (S.flee) { // off along the road, shrinking away
         const v = 6.5 * dt; S.pos.x += S.fleeX * v; S.pos.z += S.fleeZ * v; S.pos.y = ground(S.pos.x, S.pos.z);
         S.facing = lerpAng(S.facing, Math.atan2(S.fleeX, S.fleeZ), 1 - Math.pow(.001, dt));
-        S.scale = Math.max(0, S.scale - dt * .45); rig.root.scale.setScalar(S.scale); rig.root.visible = S.scale > .02;
+        S.scale = Math.max(0, S.scale - dt * .45); rig.root.scale.setScalar(S.scale * GOOSE.size); rig.root.visible = S.scale > .02;
         st.speed = 1.3;
       }
       if (S.egg) { // grows in, then trembles harder as the burst comes
@@ -209,6 +213,7 @@ function createChase(ctx) {
       if (u > .62 && !S.coinTaken) { S.coinTaken = true; S.coin?.removeFromParent(); S.coin = null; sfx('goose_coin'); later(200, () => sfx('goose_honk')); if (!S.said.stole) { S.said.stole = true; ctx.say(t(TX.stole)); } }
     } else if (run.state === 'running' && path) { // the chase: on the server's run, at the server's time
       if (!S.coinTaken) { S.coinTaken = true; S.coin?.removeFromParent(); S.coin = null; }
+      if (!S.said.stole && (S.early || tc < 6000)) { S.said.stole = true; ctx.say(t(TX.stole)); } // (a page that came just after the reveal, or lost those frames, is still told what happened)
       pathAt(path, Math.min(tc, P().chase_ms || 30000), q, at);
       // (eased toward the run's point, so a re-timed run after a boost bends instead of jumping)
       const k = 1 - Math.pow(.0005, dt); S.pos.x += (q.x - S.pos.x) * k; S.pos.z += (q.z - S.pos.z) * k; S.pos.y = ground(S.pos.x, S.pos.z);
@@ -265,7 +270,7 @@ function createChase(ctx) {
   function dispose() {
     if (S.gone) return; S.gone = true;
     clearInterval(beatT); for (const id of S.timers) clearTimeout(id); S.timers.length = 0;
-    unbuild(); ctx.pin(null);
+    unbuild(); ctx.pin(null); onGone?.();
   }
   beat();
   return { S, update, over, dispose, build, frame, beat, finish };
@@ -277,9 +282,9 @@ registerSpecialEvent({
   id: 'golden_goose',
   name: TX.name,
   desc: TX.desc,
-  start(ctx) { if (runs.has(ctx.run.id)) return; runs.set(ctx.run.id, createChase(ctx)); },
+  start(ctx) { const id = ctx.run.id; if (runs.has(id)) return; runs.set(id, createChase(ctx, () => runs.delete(id))); },
   update(ctx) { runs.get(ctx.run.id)?.update(); },
-  cancel(ctx) { const c = runs.get(ctx.run.id); if (!c) return; runs.delete(ctx.run.id); c.over(ctx.reason); },
+  cancel(ctx) { runs.get(ctx.run.id)?.over(ctx.reason); }, // (the ending it plays, 7 s at most, then it takes itself off the list)
   status() { return { installed: true, live: runs.size }; },
 });
 export const gooseRuns = runs; // (tests)

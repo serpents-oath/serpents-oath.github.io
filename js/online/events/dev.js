@@ -3,14 +3,16 @@
 // server/supabase/migrations/20261225100000_special_events.sql for what a page sees: special_event_tick, goose_ping and the
 // /specialevent command (gmcmd/dev.js hands it over). It decides nothing in the game: the game never installs it, and it
 // gives nobody a coin (its "reward" is a number in an answer). tests/specialevents_sql.mjs checks the real SQL on Postgres.
-//   const S = devSpecialServer({ site: { id, place, x, z, pts: [[x, z], ...] }, tell(k, e) })
+//   const S = devSpecialServer({ site: { id, place, x, z, pts: [[x, z], ...] }, tell(k, e), goose: { chase_ms } })
 //   S.cmd(pos, confirmed, by)   the answer of /specialevent <pos...>     S.rpc(fn, args)   special_event_tick, goose_ping
-//   S.defs, S.runs, S.plan (today's planned times, ms), S.shift(ms) (the clock, for a test)
+//   S.defs, S.runs, S.plan (today's planned times, ms), S.goose (the chase's numbers), S.shift(ms) (the clock, for a test)
 const err = (code) => Object.assign(new Error(code), { code });
-const GOOSE = { reveal_ms: 2000, chase_ms: 30000, speed: 5.4, boost: 1.12, boost_max: 1.38, boosts: 3, boost_cd_ms: 4500, panic_r: 4, catch_r: 2, lag_r: 1.5, near_r: 16, min_ms: 4000 };
+const GOOSE0 = { reveal_ms: 2000, chase_ms: 30000, speed: 5.4, boost: 1.12, boost_max: 1.38, boosts: 3, boost_cd_ms: 4500, panic_r: 4, catch_r: 2, lag_r: 1.5, near_r: 16, min_ms: 4000 };
 
-export function devSpecialServer({ site = null, tell = null, coins = 312 } = {}) {
-  const S = { defs: [{ id: 'tartarus', daily: false, lead_s: 300, run_s: 1800 }, { id: 'golden_goose', daily: true, lead_s: 60, run_s: 32 }], runs: [], plan: {}, part: new Map(), mine: [], off: 0, n: 0, site };
+export function devSpecialServer({ site = null, tell = null, coins = 312, goose = null } = {}) {
+  const GOOSE = { ...GOOSE0, ...goose }; // (a test may ask for a longer chase: a busy machine's 30 s are short)
+  const S = { defs: [{ id: 'tartarus', daily: false, lead_s: 300, run_s: 1800 }, { id: 'golden_goose', daily: true, lead_s: 60, run_s: 32 + (goose?.chase_ms ? Math.round((goose.chase_ms - 30000) / 1000) : 0) }], runs: [], plan: {}, part: new Map(), mine: [], off: 0, n: 0, site };
+  S.goose = GOOSE; // (a test may change the chase's numbers of the runs to come)
   const now = () => Date.now() + S.off;
   S.shift = (ms) => { S.off += ms; };
   const pub = (e) => e && { id: e.id, event: e.event, state: e.state, source: e.source, announced: e.announced, starts: e.starts, ends: e.ends, ended: e.ended ?? null, outcome: e.outcome ?? null, site: e.site, params: e.params };
