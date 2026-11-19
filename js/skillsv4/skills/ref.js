@@ -46,7 +46,7 @@ const SALMON = [
 const SALMON_PAL = { G: '#3e7a78', B: '#5a9a96', d: '#1e3a3a', S: '#c8d4dc', P: '#f0b8b0', T: '#4a8a84', E: '#101418', K: '#e8e0d8', F: '#d89a90' };
 const GOLD = '#ffc060', HOOK = '#f0b060';
 // the eclipse's dark disc: a soft glow that covers (solid) in near-black bronze, emitted after its gold so it lies over it
-const MS0 = { p: { x: 0, y: 0, z: 0 }, life: .08, size: 1.9, shape: 1, c0: [.08, .055, .035], c1: [.07, .05, .03], e: 1, solid: .95 };
+const MS0 = { p: { x: 0, y: 0, z: 0 }, life: .18, size: 1.9, shape: 1, c0: [.08, .055, .035], c1: [.07, .05, .03], e: 1, solid: .95 };
 
 // ------------------------------------------------------------------------------------------------ the skills
 export default {
@@ -263,15 +263,15 @@ export default {
       const st = { a: 0 };
       c.kit.add(null, 1.6, (e, k, dt) => {
         if (!beat(st, dt, .05)) return; const t = e.t, q = Math.min(1, t / .95), y = top.y - q * q * 5, op = t < 1.35 ? 1 : Math.max(0, 1 - (t - 1.35) / .2), sz = 1 + q * .5;
-        mote(g, top.x, y, top.z, '#ffd24a', 3.4 * sz * op, .08, 1, .9); mote(g, top.x, y, top.z, '#ffe890', 4.2 * sz * op, .06, 4, .8);
-        MS0.p.x = top.x; MS0.p.y = y; MS0.p.z = top.z; MS0.size = 1.9 * sz * op; emit(g, MS0);
+        mote(g, top.x, y, top.z, '#ffb83a', 2.4 * sz * op, .05, 1, .5); mote(g, top.x, y, top.z, '#ffe890', 3 * sz * op, .04, 4, .4);
+        MS0.p.x = top.x; MS0.p.y = y; MS0.p.z = top.z; MS0.size = 1.7 * sz * op; MS0.e = .5; emit(g, MS0);
       });
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          if (h.beu < 2) { c.kit.wall(p.pos, { color: '#5a3a1a', r0: .5, r1: 5.5, h: .8, layers: 3, life: .45 }); c.kit.groundMark(p.pos, { kind: 'crack', r: 3.6, color: '#c89048', life: 2.4 }); glowSmoke(c, p.pos, { n: 5, r: 3, size: .7 }); play('sv4_016_fall'); g.shake?.(.35); return; }
-          c.kit.wall(p.pos, { color: '#fff2c0', r0: .8, r1: 6.5, h: 1.4, layers: 3, life: .55 });
+          if (h.beu < 2) { c.kit.wall(p.pos, { color: '#5a3a1a', r0: .5, r1: 5.5, h: .8, layers: 3, life: .45, light: false }); c.kit.groundMark(p.pos, { kind: 'crack', r: 3.6, color: '#c89048', life: 2.4 }); glowSmoke(c, p.pos, { n: 5, r: 3, size: .7 }); play('sv4_016_fall'); g.shake?.(.35); return; }
+          c.kit.wall(p.pos, { color: '#fff2c0', r0: .8, r1: 6.5, h: 1.4, layers: 3, life: .55, light: false });
           c.kit.runeRing(p.pos, { r: 6.5, life: .7, color: '#ffd24a', spin: 1.4 });
-          glowBurst(c, { x: p.pos.x, y: p.pos.y + 1.8, z: p.pos.z }, { color: '#ffd24a', size: 4.5, r: 6, n: 20, speed: 8, rays: 14 });
+          glowBurst(c, { x: p.pos.x, y: p.pos.y + 1.8, z: p.pos.z }, { color: '#ffd24a', size: 3.6, r: 6, n: 20, speed: 8, rays: 14, i: 8 });
           g.flash?.(.12, '#fff2c0'); g.shake?.(.5); g.hitstop?.(.08); play('sv4_016_burst');
           void i; void ctr;
         },
@@ -323,7 +323,7 @@ export default {
           groundLight(c, P, { color: '#ff3a1a', r: 3.2, life: .8, e: .5, i: 26 });
           for (let j = 0; j < 14; j++) {
             const side = j < 7 ? 1 : -1, u = (j % 7) / 6 - .5, cx = Math.cos(f), cz = -Math.sin(f), x = P.x + cx * side * 1.9 + Math.sin(f) * u * 3.4, z = P.z + cz * side * 1.9 + Math.cos(f) * u * 3.4;
-            mote(g, x, P.y + .1, z, '#f0e6c8', .16, .3, 2, 1.4, -cx * side * 5, 11, -cz * side * 5, .14);
+            mote(g, x, P.y + .1, z, '#fff0d0', .34, .34, 2, 1.8, -cx * side * 5, 11, -cz * side * 5, .14);
           }
           glowBurst(c, { x: P.x, y: P.y + .8, z: P.z }, { color: '#ff6a3a', size: 2.2, r: 3, n: 16, speed: 6, ring: false });
           glowSmoke(c, P, { n: 5, r: 2, color: '#6a5040', warm: '#a0705a', size: .6 });
