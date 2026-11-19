@@ -3,6 +3,29 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Skills v4 look, Phase C (option 2, the column-2 bar): archer b03-b04 and rogue b05-b06 (branch `v4lookAR`)
+- **Asked (Roy 18.11 / coordinator):** option 2, soft glowing shapes, no squares, for every skill. Then (19.11) the bar is column 2 of `shots/skilllook_options.jpg`: big bright crescents, bright beams, thick glowing rings. Every skill clearly seen, buffs too. RULE ZERO: look only.
+- **Changed (b03.js wrappers, inherited by b04-b06):**
+  - `trG`: a shot's line of light, laid along each frame's path, with a hot core, a soft halo, a head streak and light on the ground.
+  - `flyG`: dense glow along a flight, with a thick head streak.
+  - `flG` / `kflash`: the hit flare, halo, sparks and ground light. Under SMOOTH these are glow only, with no kit flash draw.
+  - `glowCol`: a near-white glow colour takes the skill's element colour (no white smears).
+  - `withAura`: every buff gets thick glowing rings, ground light and rising sparks.
+  - `vivid` + `arcGate`: rogue crescents (b05 `slash`, b03 `swing`) in a bright element tone, since the shadow palette was too dark to read. One live arc per cast (three for an ultimate); extra cuts become streak bursts.
+  - Per skill:
+    - 070: eclipse corona.
+    - 079: a column of light instead of the pillar slab.
+    - `band()`: a flat glow beam.
+    - 076: its landing line becomes ground light.
+    - 102: the soul is a glow line.
+    - 109: the wake is a glow line.
+    - 088 and 087/101: the dash and the thrown pieces leave lines of light.
+    - 051/053/054/055/057/063/068/071/073/076/079: glow toned down where it whited out.
+- **Not changed:** damage, hitboxes, timing, mana, cooldowns, mechanics. No new program; everything is the toolkit's glow pieces (the glowp draw, glowArc/glowBeam/glowRing). b08's imports from b03/b04 keep the vfx originals.
+- **Draws** (peak per cast, glowp included; ≤ 3 normal, ≤ 6 ult): b03 040 3, 051 2, 053 2, 057 3, 060 3, ult 055 5, ult 063 4. b04 ≤ 3 (065 2, 076 fixed after the last run), ults 071 6 / 079 5. b05 and b06: see the shots runs. The Phase B crowd re-checks of 042/066/075 were done by trimming (042 glow-only flash: 3 pieces with glowp; 066/075 props hidden at trigger).
+- **Tests:** `skillsv4_b03 cast cut draws` 45/0; `skillsv4_b04 cast cut` 37/0 (draws re-run after 076); `skillsv4_b05 cast extras` 51/0; `skillsv4_b06 cast extras` 41/0; b05/b06 `shots` with the new glow assertion.
+- **Pictures:** `shots/skillsv4_b0{3,4,5,6}_look.jpg`.
+
 ## 2026-11-19 — The world in the character's painted style, part 7: the ground (branch `worldlook7`)
 - **Asked:** after part 6: the ground (terrain surface, paths, grass/dirt/rock transitions, field edges), clearly visible at the default camera. No new draws, materials or programs; layouts kept.
   - Revision 2 (review: the first fields read as debug grids): organic beds, a stalk texture for grain, softer ridges, rows fading before the outline, and visible grass tufts.

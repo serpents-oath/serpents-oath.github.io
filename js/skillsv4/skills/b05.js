@@ -49,7 +49,7 @@ function slash(c, P, yaw, o = {}) {
 }
 export { pooled, vox, bill, slash, thrust, evadeOn, weakenOn }; // (moved to ../vfx.js, the shared kit; kept here for b06)
 import { t } from '../../i18n.js';
-import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol, kflash, kflashR, withAura, vivid, arcGate, arcSpark, trG, glowSmoke } from './b03.js';
+import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol, kflash, kflashR, withAura, vivid, arcGate, arcSpark, trG, glowSmoke, glowRing, groundLight } from './b03.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -264,7 +264,7 @@ export default withAura({
       c.at(.14, null, () => {
         const f0 = p.facing, x0 = p.pos.x, y0 = p.pos.y + 1.15, z0 = p.pos.z;
         for (let i = 0; i < 5; i++) {
-          const a = f0 + (i - 2) * .22, sa = Math.sin(a), ca = Math.cos(a), k = voxv('kn.07', KNIFE, K_STEEL, { px: .07, depth: 1, outline: false });
+          const a = f0 + (i - 2) * .22, sa = Math.sin(a), ca = Math.cos(a), k = voxv('kn.07', KNIFE, K_STEEL, { px: .07, depth: 1, outline: false }); glowFollow(c, k, '#c08aff', .3, .05);
           k.rotation.set(-PI / 2 + .25, a - PI / 2, 0);
           c.kit.add(k, .32, (e, q) => { const d = .5 + 5.8 * q; k.position.set(x0 + sa * d, y0 - .25 * q, z0 + ca * d); setOpacity(k, q < .8 ? 1 : (1 - q) / .2); });
         }
@@ -621,6 +621,7 @@ export default withAura({
       runStd(c, {});
       c.at(.3, 'launch', () => {
         const pt = c.point || c.aimPoint(6), gy = c.kit.raw.ground(pt.x, pt.z, pt.y);
+        if (SMOOTH.on) { glowRing(c, { x: pt.x, y: gy, z: pt.z }, { color: '#9a5aff', r0: .4, r: 2.4, w: .2, life: .6, e: 2 }); groundLight(c, { x: pt.x, y: gy, z: pt.z }, { color: '#7a3aff', r: 2.6, life: .9, lamp: false, e: .7 }); } // (Phase C: the trap's ring of violet light as it is laid)
         let web = null;
         trap(c, { x: pt.x, y: gy, z: pt.z }, {
           life: 12, r: 2.4, arm: .4, every: .1,
@@ -803,7 +804,7 @@ export default withAura({
       const p = c.p; pose(c);
       play('sv4_098_spin', .9);
       for (let i = 0; i < 6; i++) {
-        const b = voxv('bf.06', BLADE, B_ROSE, { px: .06, depth: 1, outline: false }), a0 = i * TAU / 6;
+        const b = voxv('bf.06', BLADE, B_ROSE, { px: .06, depth: 1, outline: false }), a0 = i * TAU / 6; glowFollow(c, b, '#ff5a9a', .5, .05);
         c.kit.add(b, .5, (e, k) => {
           const a = a0 + 9 * k * k + 2 * k, r = k < .7 ? 1.1 : 1.1 * (1 - (k - .7) / .3), y = p.pos.y + .9 + Math.sin(a * 2) * .12 + k * .3;
           b.position.set(p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r); b.rotation.set(-.3, a, 0); // (the blade along the circle, edge forward)
