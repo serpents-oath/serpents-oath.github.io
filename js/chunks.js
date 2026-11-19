@@ -1010,6 +1010,8 @@ export function tallMaterial(rig = null) {
 let terrainMat = null, vegMat = null, idxBuf = null;
 // shared with the sky: cloud shadow drift (x, z offset) and strength
 export const groundU = { uCloud: { value: new THREE.Vector3(0, 0, 0) } };
+// worldlook7: ?wl=0 shows the ground as it was (the shader gates it; the worker, whose location has no query, always encodes)
+const WL_GROUND = !(typeof location !== 'undefined' && /[?&]wl=0\b/.test(location.search));
 // The ground shader. aMat = (rock, sand, snow, cliff bank), aEdge = (distance from river/lake edge, coast distance, road distance).
 const GROUND_FS_HEAD = `
 varying vec3 vWp; varying vec3 vWn; varying vec4 vMat; varying vec3 vEdge; varying float vPave; uniform vec3 uCloud;
@@ -1107,7 +1109,7 @@ const GROUND_FS_BODY = `
   // worldlook7 (Roy 19.11, the ground): crop fields in painted rows (chunks.js FIELD_GRP): tilled soil in ridges and trenches
   // with clods, grain as close-set stalks lit at the ear between dark row gaps, green crops as round leafy clumps along the
   // ridges over dark soil; the rows run along the field's own direction
-  if (vEdge.x > 39.5) {
+  if (${WL_GROUND ? 'true' : 'false'} && vEdge.x > 39.5) {
     float fc = vEdge.x - 40., grp = floor(fc / 20. + .001), ra = clamp(fc - grp * 20., 0., 19.9) / 19.9 * 3.14159265;
     vec2 fdr = vec2(cos(ra), sin(ra)), fdp = vec2(-fdr.y, fdr.x);
     float u = dot(vWp.xz, fdr), v = dot(vWp.xz, fdp);
@@ -1152,7 +1154,7 @@ const GROUND_FS_BODY = `
   // worldlook7: relief over the painted ground (the wvu materials and the older shader alike): the sward in clumps a
   // hand wide and more, each lit along its top and shaded under its foot with a gap of shade below it, and loose stones on
   // bare rock flats, lit on top with a pixel of shadow under each; never on roads, paving or the fields
-  if (vEdge.x < 39.5 && rd > 3.8 && pv < 0.) {
+  if (${WL_GROUND ? 'true' : 'false'} && vEdge.x < 39.5 && rd > 3.8 && pv < 0.) {
     float stp = clamp((1. - vWn.y) * 2.4, 0., 1.), kr = 0.; vec3 tint = vec3(1.);
     if (grass > .2) {
       // tufts standing up from the sward: three blades fanning out from a foot, pale at the tips, a soft shadow under the
@@ -1400,7 +1402,7 @@ class Chunk {
       // 30 elsewhere) carries 40 + 20 * kind (0 tilled soil, 1 grain, 2 green rows) + the rows' direction (0..19.9 for 0..pi)
       // aEdge.z (road distance, clamped to 30 elsewhere) carries 40 + how far in from the field's outline (and from a road or
       // bank) the point is, so the rows fade out softly before the edge and never on a triangle that reaches outside
-      if (WL_GROUND && fd && FIELD_GRP[fd.kind] !== undefined && e > 4 && rd > 4.5) {
+      if (fd && FIELD_GRP[fd.kind] !== undefined && e > 4 && rd > 4.5) {
         const ra = ((fd.rot % Math.PI) + Math.PI) % Math.PI, ins = Math.min(fd.hw - Math.abs(T.fieldAt.lx), fd.hd - Math.abs(T.fieldAt.lz), rd - 4.5, e - 4);
         edge[k * 3] = 40 + FIELD_GRP[fd.kind] * 20 + ra / Math.PI * 19.9; edge[k * 3 + 2] = 40 + Math.max(0, Math.min(12, ins));
       }
@@ -1748,7 +1750,7 @@ function paletteColor(c, x, z, b, h) {
 // orchards, in rows across each field (lx) with a darker worn margin round it
 const FIELD_C = { wheat: ['#d6b44c', '#c49e3c'], barley: ['#c8b45a', '#b4a04c'], green: ['#6a8e46', '#597b3b'], flax: ['#7f9a5a', '#9aa0c0'],
   garden: ['#587f3f', '#7a5c3c'], ploughed: ['#8c6440', '#6e4c2e'], fallow: ['#8f9c5d', '#829054'], vine: ['#a48a58', '#8e7448'], orchard: ['#738f4b', '#678244'], olive: ['#b09c66', '#a08c58'], pasture: ['#759a52', '#698f4b'] };
-const FIELD_GRP = { ploughed: 0, vine: 0, olive: 0, wheat: 1, barley: 1, green: 2, garden: 2, flax: 2 }, WL_GROUND = !(typeof location !== 'undefined' && /[?&]wl=0\b/.test(location.search));
+const FIELD_GRP = { ploughed: 0, vine: 0, olive: 0, wheat: 1, barley: 1, green: 2, garden: 2, flax: 2 };
 const FIELDC = Object.fromEntries(Object.entries(FIELD_C).map(([k, v]) => [k, v.map(col)])), FEDGE = col('#7d6a44');
 function fieldColor(c, f, lx, lz, x, z) {
   const P = FIELDC[f.kind] || FIELDC.fallow, row = Math.floor((lx + f.hw + .5) / (f.row || 4)) % 2, n = T.hash2(x * .21, z * .37);
