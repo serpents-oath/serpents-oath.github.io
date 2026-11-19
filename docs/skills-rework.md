@@ -358,7 +358,14 @@ comparison). The campaign never sets it. While it is on, the same calls draw the
 - **Under every effect that should light the ground**: `groundLight(c, P, o)` (a soft decal; from tier mid a real lamp).
 - **Dust, ash, steam**: `glowSmoke(c, P, o)` (light, lit, never black; only from tier high unless `o.force`).
 - **Props** (an anvil, a shield, a spear): keep the mask and call `vox` / `pv` / `lightProp`: they come out as smooth shapes.
-- Low-level: `emit(g, s)` (one particle), `lamp(c, P, o)` (a pooled point light, at most 4 at once).
+- **A light riding a moving thing** (an orbiting aegis, a falling ingot, a banner's flame): `mote(g, x, y, z, color, size, life,
+  shape, e, vx, vy, vz, trail)` once a beat, `beat(st, dt, every)` in the piece's update (moved from b01; no draw, no allocation).
+- Low-level: `emit(g, s)` (one particle; it shows the frame it is emitted and lives at least 1/30 s), `lamp(c, P, o)` (a pooled
+  point light, at most 4 at once; their summed light is capped at 40 a frame, so an ultimate's wall, burst and ground lights never
+  white out the ground).
+- Defaults: at tier mid / high every helper is at the mock-up's column-2 intensity untuned (arc 28 sparks x tier and a lamp, beam
+  1.2 m wide with 2.2 sparks a metre up to 40, burst 20 sparks, wall 18 sparks off its front, ring band .1 of its radius x1 / 1.15 /
+  1.3 / 1.5 by tier so it reads from the far camera). Tune down, not up.
 
 ### Tiers (`tierOf(c)`, every helper takes `o.tier`)
 | tier | skills | adds |
