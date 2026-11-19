@@ -413,12 +413,12 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) .dock { position: relative; }
 #ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #stats { position: static; } /* (the EXP bar measures from the plate) */
 #ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #stats::after { left: 349px; right: auto; } /* (the upright rule, where it was) */
-#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #skillbar { padding-top: 13px; padding-bottom: 14px; } /* (the slots 2 px up) */
+#ui.exp-b1.hud-o8:not(:has(#touch)) #skillbar { padding-top: 13px; padding-bottom: 14px; } /* (the slots 2 px up) */
 #ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #skillbar .slot { z-index: 1; }
-/* the stats in the room over the rail: the bars and the medallion centred on one line, the upright rule stops over the rail */
-#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) .bars > .bar:not(.exp) { position: relative; top: 4px; } /* (not on .bars: the EXP bar inside it measures from the plate) */
-#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #stats .lvl { margin-top: -10px; } /* (5 px up; its level-up pulse keeps its transform) */
-#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #stats::after { bottom: 16px; }
+/* (option 1) the stats in the room over the rail: the bars and the medallion centred on one line, the upright rule stops over the rail */
+#ui.exp-b1.hud-o8:not(:has(#touch)) .bars > .bar:not(.exp) { position: relative; top: 4px; } /* (not on .bars: the EXP bar inside it measures from the plate) */
+#ui.exp-b1.hud-o8:not(:has(#touch)) #stats .lvl { margin-top: -10px; } /* (5 px up; its level-up pulse keeps its transform) */
+#ui.exp-b1.hud-o8:not(:has(#touch)) #stats::after { bottom: 16px; }
 #ui:is(.exp-b2, .exp-b3).hud-o8:not(:has(#touch)) .bar.exp::after {
   content: attr(data-pct); font: 400 10px/1 var(--font-num); color: #fff4dc; font-variant-numeric: tabular-nums; pointer-events: none;
   text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px -1px 0 #1c1018;
@@ -443,13 +443,45 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #ui.exp-b2.hud-o8:not(:has(#touch)) .bar.exp::after { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
 #ui.exp-b2.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum)::after { display: none; }
 
-/* 3  SEGMENTED RAIL: a 20-step rail the plate's whole width along its bottom: "EXP" and the % in the medallion's column,
-   the rail from the bars' column (in line with HP's left end) to the last skill slot's right edge */
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp { left: 10px; right: 12px; bottom: 5px; height: 6px; align-items: center; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .lab { width: 56px; margin-right: 8px; justify-content: start; place-items: center start; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp::after { position: absolute; left: 0; width: 56px; top: 50%; transform: translateY(-50%); text-align: right; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track { border: 0; background: var(--xp-dk); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45); }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .fill { background: linear-gradient(var(--xp-hi) 0 2px, var(--xp) 2px calc(100% - 1px), #9a6a1e calc(100% - 1px)); }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 2px), rgba(20, 11, 18, .95) calc(5% - 2px) 5%); }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum) { bottom: 2px; height: 12px; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .num { left: 8px; right: auto; z-index: 1; }
+/* 3  SEGMENTED RAIL (Roy 19.11 picked it; the HUD everyone sees, EXPBAR_DEFAULT = 3). Roy 19.11, later: "the EXP bar
+   ends exactly at the line of the last potion; it grows and shrinks with the bar as skills are removed or added; the EXP
+   text inside the bar and the % at its end, like HP and MANA; HP, MANA and STAMINA together exactly the height of the
+   skill squares, and the level circle too; the circle 15% more HD; HP, MP, ST and EXP in one font and weight".
+   The grid (before the 1.1 scale), with MP: the slot band 15-79 px from the plate's top (the skill squares, the potions,
+   HP | MP | ST 22 + 3 + 22 + 3 + 14 = 64 and the 64 px medallion, all top and bottom in line), the rail 84-94 px, from
+   the medallion's left edge (8 px) to the last potion's right edge (the plate's right less the bar's 12 px padding and
+   the 6 px gap the empty quick-slot group takes; 12 px when quick slots are there). It is pinned to the plate, so it
+   follows the bar in the same frame when slots come and go. Without MP (the plate is 91 px today): HP and ST at the top
+   and bottom of a band 14-78 px, the rail 80-89 px. The stats column stays 350 px: 8 + 64 + 8 + 258 + 12. */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bars::after { content: none; } /* (the stack is sized below) */
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats { gap: 8px; padding: 15px 12px 18px 8px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats.nomp { padding-top: 14px; padding-bottom: 13px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats::after { top: 15px; bottom: 18px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats.nomp::after { top: 14px; bottom: 13px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar { padding-top: 12px; padding-bottom: 15px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) #skillbar { padding-top: 14px; padding-bottom: 13px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .lvl { width: 64px; height: 64px; background: var(--medal-hd, var(--medal-hud, var(--medal))) center / 64px 64px no-repeat; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bars { width: 258px; height: 64px; align-content: space-between; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.sp { height: 14px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.sp .track { height: 14px; }
+/* one label style and one value style for HP, MP, ST and EXP (Roy 19.11: "not quite the same font and weight") */
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar .lab { font: 700 12px/10px var(--font-num); letter-spacing: 0; text-shadow: none; } /* (10 px line: the 14 px ST row keeps its height) */
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar .num, #ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp::after {
+  font: 400 12px/1 var(--font-num); letter-spacing: .02em; color: #fff4dc; font-variant-numeric: tabular-nums;
+  text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px -1px 0 #1c1018;
+}
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar .num { right: 6px; }
+/* the rail: 12 px, the text in it as in HP and MP (the label's outline keeps it clear on the gold); the % ends 26 px in
+   from the rail's end, just clear of the last potion's count, which stands over the rail's end */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp { left: 8px; right: 18px; bottom: 3px; height: 12px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.qslots.has) .bar.exp { right: 12px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) .bar.exp { bottom: 1px; height: 11px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track { position: absolute; inset: 0; height: auto; border: 0; background: var(--xp-dk); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .fill { background: linear-gradient(var(--xp-hi) 0 2px, var(--xp) 2px calc(100% - 2px), #9a6a1e calc(100% - 2px)); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 2px), rgba(20, 11, 18, .8) calc(5% - 2px) 5%); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .lab { position: absolute; left: 0; top: 0; bottom: 0; width: 64px; height: auto; z-index: 2; display: grid; place-items: center; padding: 0; transform: none;
+  background: none; border: 0; border-radius: 0; line-height: 1; color: var(--xp-hi);
+  text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px -1px 0 #1c1018; } /* ("EXP" in the medallion's column) */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp::after { position: absolute; right: 26px; top: 0; bottom: 0; z-index: 2; display: flex; align-items: center; transform: none; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .num { left: 72px; right: auto; z-index: 2; } /* (on hover: current / needed, from the bars' column, clear of the potions' counts) */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum)::after { display: none; }

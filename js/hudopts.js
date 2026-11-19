@@ -48,9 +48,10 @@ export function applyHudOption(root, n) {
 // bar out of the stacked bars to the bottom of the plate; the plate's size, outline and corners stay as they are.
 //   ?expbar=1  Rim line: a thin gold pill along the plate's bottom edge, the whole width (numbers on hover)
 //   ?expbar=2  Stats footer: a row under the level and HP / MP / ST, "EXP" under the medallion, the % in the bar
-//   ?expbar=3  Segmented rail: a 20-step bar the whole width, "EXP" under the medallion, the % at the right end
-//   no flag: EXPBAR_DEFAULT (0 = the EXP bar stays where it is today)
-export const EXPBAR_DEFAULT = 0;
+//   ?expbar=3  Segmented rail: a 20-step bar under the whole bar to the last potion, "EXP" and the % inside it
+//   no flag: EXPBAR_DEFAULT (3);  ?expbar=0: the EXP bar where it was before 19.11
+// Roy 19.11 picked option 3 (the segmented rail): it is the HUD everyone sees. ?expbar=0: the EXP bar where it was.
+export const EXPBAR_DEFAULT = 3;
 const EXPBAR_CLASSES = ['exp-b1', 'exp-b2', 'exp-b3'];
 export function expbarOption() {
   let n = EXPBAR_DEFAULT;

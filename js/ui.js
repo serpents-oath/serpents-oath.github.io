@@ -925,6 +925,35 @@ function ringSprite(S, { band = 3, fill = null, rivets = 0, inner = null } = {})
   }
   return c;
 }
+// Roy 19.11 ("invest a bit more in the level circle, not too extreme: 15% more HD and detailed"): the dock's level
+// medallion on a 32 px grid instead of 28 (drawn at 2x, 64 px: the skill squares' height), same bronze and plum: a
+// two-step bevel on the rim (lit edge, an engraved groove, a darker inner lip), a 1 px glint where the light falls, eight
+// rivets instead of six, and a faint inner ring and sheen on the face. The digits keep their place and fonts.
+function medalHD(S = 32) {
+  const c = cnv(S, S), x = c.getContext('2d'), m = (S - 1) / 2, R = S / 2 - 0.25;
+  const tone = (l) => (l > 1.05 ? '#fff1b8' : l > 0.55 ? '#fbe196' : l > -0.1 ? '#d89e3c' : l > -0.65 ? '#a86f34' : '#6b3e2c');
+  const dark = { '#fff1b8': '#fbe196', '#fbe196': '#d89e3c', '#d89e3c': '#a86f34', '#a86f34': '#6b3e2c', '#6b3e2c': '#4a2a22' };
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const dx = i - m, dy = j - m, d = Math.hypot(dx, dy), lit = (-dx - dy) / (d || 1);
+    let col = null;
+    if (d <= R) col = PAL.k;
+    if (d <= R - 1) col = tone(lit); // the rim's lit outer edge
+    if (d <= R - 2) col = dark[tone(lit)]; // the engraved groove
+    if (d <= R - 3) col = tone(lit * 0.75); // the inner lip
+    if (d <= R - 4) col = PAL.k;
+    if (d <= R - 5) col = d < 8 ? '#3d2428' : '#2c1a1e'; // the face, as today
+    if (d <= R - 5 && d > R - 6) col = lit < -0.4 ? '#4a2c2e' : '#24151a'; // a 1 px inner shadow / lip on the face
+    if (d <= R - 8 && d > R - 9 && lit > 0.2) col = '#45292c'; // the faint inner ring, lit half
+    if (d > 9 && d <= R - 6 && lit > 1.2) col = '#4d2f31'; // sheen
+    if (col) { x.fillStyle = col; x.fillRect(i, j, 1, 1); }
+  }
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8, rr = R - 2.5;
+    const px = Math.round(m + Math.cos(a) * rr - 0.5), py = Math.round(m + Math.sin(a) * rr - 0.5);
+    x.fillStyle = PAL.k; x.fillRect(px, py, 2, 2); x.fillStyle = '#fff1b8'; x.fillRect(px, py, 1, 1);
+  }
+  return c;
+}
 function clockDisc(S = 24) {
   const c = cnv(S, S), x = c.getContext('2d'), m = (S - 1) / 2, R = S / 2;
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
@@ -995,6 +1024,7 @@ function installArt() {
   set('mm-ring-s', ringSprite(69, { band: 3, rivets: 8 }));
   set('medal', ringSprite(24, { band: 2, rivets: 6, fill: (dx, dy, d) => (d < 6 ? '#3d2428' : '#2c1a1e') }));
   set('medal-hud', ringSprite(28, { band: 2, rivets: 6, fill: (dx, dy, d) => (d < 7 ? '#3d2428' : '#2c1a1e') })); // the dock's level medallion, room for the larger digits
+  set('medal-hd', medalHD()); // Roy 19.11: the dock's level medallion with the EXP rail (?expbar=3), 64 px
   set('clock-disc', clockDisc());
   set('clock-dome', domeSprite());
   const icons = ['compass', 'bag', 'pause', 'close', 'quest', 'waystone', 'village', 'landmark', 'portal', 'dock', 'ferry', 'horse', 'cave',
