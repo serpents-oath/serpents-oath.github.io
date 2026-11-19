@@ -1026,7 +1026,7 @@ const GROUND_FS_BODY = `
 { vec2 r = vec2(vWp.x - vWp.z, vWp.x + vWp.z) * .7071;            // axes of the screen's pixel grid
   float g = gh(floor(r * vec2(5., 6.4))), g2 = gh(floor(r * vec2(2.2, 2.8)) + 17.);
   float n1 = vn(vWp.xz * .5), n2 = vn(vWp.xz * 1.6 + 3.1), n3 = vn(vWp.xz * .11 - 5.);
-  float rock = vMat.x, sand = vMat.y, snow = vMat.z, grass = clamp(1. - rock - sand - snow, 0., 1.);
+  float rock = vMat.x, sand = vMat.y, snow = vMat.z, grass = clamp(1. - rock - sand - snow, 0., 1.) * (vEdge.x > 39.5 ? 0. : 1.);
   float k = 0., blade = 0.;
   // grass: darker clumps and sunny patches, and over them (round 23, Roy's grass reference) a sward of upright blades
   // on the screen's pixel grid: two staggered layers of tapering blades, each lit at the tip and dark at the root, a few
@@ -1041,6 +1041,11 @@ const GROUND_FS_BODY = `
       if (abs(bf.x - .5 - lean) < w) { blade = 1.; tone = (bh2 - .5) * .16 + (1. - bf.y) * .13 - bf.y * .05 + (bh2 > .86 ? .07 : 0.); }
     }
     kg += tone + (g > .94 ? .08 : 0.);
+    // worldlook7 (Roy 19.11): the sward in clumps a hand wide and more, each lit along its top and shaded under its foot,
+    // with a dark gap of shade between, so the turf has relief at the game's zoom
+    { vec2 tq = r * vec2(1.25, 1.6); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq) - vec2(.5, .45);
+      float th = gh(tc + 61.), tr = .3 + th * .16, td = length(tf * vec2(1., 1.25));
+      if (th > .3 && td < tr) kg += tf.y < -tr * .45 ? .09 : (tf.y > tr * .55 ? -.11 : 0.); else if (th > .3 && td < tr + .07 && tf.y > 0.) kg -= .08; }
     k += kg * grass;
   }
   // sand: wind ripples and grains
@@ -1057,10 +1062,40 @@ const GROUND_FS_BODY = `
     vec2 sl = floor(sq), sf = fract(sq);
     float slab = gh(sl) - .5, seam = (sf.y < .08 && gh(sl + 11.) > .4 ? .75 : 0.) + (sf.x < .06 && gh(sl + 23.) > .5 ? .75 : 0.) - (sf.y > .08 && sf.y < .16 ? .4 : 0.);
     k += rock * (mix(slab * .2 - min(seam, 1.) * .14 + (g2 > .85 ? .1 : 0.), strata - crack * .22, steep) + (n2 - .5) * .14 + (g < .08 ? -.1 : 0.));
+    // worldlook7: loose stones over the flats, each lit on top and shaded below with a pixel of shadow under it, and a
+    // darker crevice along some slab seams
+    if (steep < .5) { vec2 pq = r * vec2(3.2, 4.); pq.x += floor(pq.y) * .5; vec2 pf = fract(pq) - vec2(.5, .45); float ph = gh(floor(pq) + 91.);
+      if (ph > .74) { float o = length(pf * vec2(1., 1.3)), pr = .2 + (ph - .74) * .9;
+        k += rock * (1. - steep * 2.) * (o < pr ? (pf.y < -.05 ? .2 : -.04) : (o < pr + .1 && pf.y > .05 ? -.2 : 0.)); }
+      k -= rock * (1. - steep * 2.) * (seam > .7 && gh(sl + 41.) > .55 ? .12 : 0.); }
   }
   // snow: soft drifts, sparkles and cool blue shade in the drifts and on slopes
   if (snow > .01) k += snow * ((n1 - .5) * .08 + (g > .97 ? .07 : 0.) - step(.72, n3) * .05);
   diffuseColor.rgb *= 1. + k;
+  // worldlook7 (Roy 19.11, the ground): crop fields in painted rows (chunks.js FIELD_GRP): tilled soil in ridges and trenches
+  // with clods, grain as close-set stalks lit at the ear between dark row gaps, green crops as round leafy clumps along the
+  // ridges over dark soil; the rows run along the field's own direction
+  if (vEdge.x > 39.5) {
+    float fc = vEdge.x - 40., grp = floor(fc / 20. + .001), ra = clamp(fc - grp * 20., 0., 19.9) / 19.9 * 3.14159265;
+    vec2 fdr = vec2(cos(ra), sin(ra));
+    float u = dot(vWp.xz, fdr), v = dot(vWp.xz, vec2(-fdr.y, fdr.x)), fu = fract(u * 1.6), cu = floor(u * 1.6);
+    vec3 base = diffuseColor.rgb; float f = .5 + (n1 - .5) * .2;
+    if (grp < .5) {
+      f = fu < .16 ? .1 : (fu < .3 ? .3 : (fu < .56 ? .78 + (g - .5) * .1 : .5 + (n2 - .5) * .14));
+      vec2 cq = vec2(u * 1.6, v * 3.2); float ch = gh(floor(cq) + 7.); vec2 cf2 = fract(cq);
+      if (ch > .83 && fu > .3) f = cf2.y > .5 ? .92 : .24; // a clod, lit on one side
+    } else if (grp < 1.5) {
+      vec2 bq = r * vec2(6.5, 2.6); bq.x += floor(bq.y) * .41; vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 5.);
+      float w = .12 + .3 * bf.y;
+      f = abs(bf.x - .5 - (bh - .5) * .3 * (1. - bf.y)) < w ? (bf.y < .28 ? .95 : (bf.y < .5 ? .7 : .45)) : .28;
+      if (fu < .1) f = .12; // the gap between two rows
+    } else {
+      float cv = fract(v * 1.9), d = length(vec2((fu - .55) * 1.25, cv - .5));
+      vec3 soil = vec3(.42, .31, .2);
+      if (d < .36) f = .62 + (fract(v * 1.9 + .5) > .5 ? .2 : -.04) + (d < .14 ? .1 : 0.) + (gh(vec2(cu, floor(v * 1.9))) - .5) * .14; else { base = soil; f = fu < .2 ? .14 : .4; }
+    }
+    diffuseColor.rgb = wpToneW(base, f);
+  }
   if (grass > .01 && blade > 0. && gh(floor(r * vec2(5.2, 2.1)) + 3.) > .72) diffuseColor.rgb *= mix(vec3(1.), vec3(.9, 1., 1.1), grass); // cooler blades
   if (snow > .01) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .9, 1.), snow * clamp(step(.66, n2) * .35 + steep * .7, 0., 1.));
   // roads: crisp packed earth (stone up in the mountains) with wheel ruts, pebbles and a worn rim
@@ -1326,6 +1361,9 @@ class Chunk {
       GW[k] = wl !== null || !M_MIX[b] ? 0 : Math.max(0, 1 - m4[0] - m4[1] - m4[2]) * (1 - m4[3]) * smooth(3.5, 4.9, rd) * smooth(-.3, -1.4, pv) * (fd ? (fd.grass ? .7 : 0) : 1) * Math.max(0, 1 - tg * 3);
       mat[k * 4] = m4[0] * 255; mat[k * 4 + 1] = m4[1] * 255; mat[k * 4 + 2] = m4[2] * 255; mat[k * 4 + 3] = m4[3] * 255;
       edge[k * 3] = Math.max(-8, Math.min(30, e)); edge[k * 3 + 1] = Math.max(-30, Math.min(60, sd)); edge[k * 3 + 2] = Math.min(30, rd);
+      // worldlook7 (Roy 19.11, the ground): a crop field tells the ground shader its rows: aEdge.x (bank distance, clamped to
+      // 30 elsewhere) carries 40 + 20 * kind (0 tilled soil, 1 grain, 2 green rows) + the rows' direction (0..19.9 for 0..pi)
+      if (WL_GROUND && fd && FIELD_GRP[fd.kind] !== undefined && e > 6) { const ra = ((fd.rot % Math.PI) + Math.PI) % Math.PI; edge[k * 3] = 40 + FIELD_GRP[fd.kind] * 20 + ra / Math.PI * 19.9; }
       // the minimap keeps painted roads
       if (rd < 4.2 && wl === null) { const kk = rd < 3 ? 1 : (4.2 - rd) / 1.2; c.lerp(b === T.B.ROCK || b === T.B.SNOW ? STONE : ROAD, kk * .92); }
       if (pv > 0 && wl === null) c.lerp(PAVEC, Math.min(1, pv * 2) * .9);
@@ -1670,6 +1708,7 @@ function paletteColor(c, x, z, b, h) {
 // orchards, in rows across each field (lx) with a darker worn margin round it
 const FIELD_C = { wheat: ['#d6b44c', '#c49e3c'], barley: ['#c8b45a', '#b4a04c'], green: ['#6a8e46', '#597b3b'], flax: ['#7f9a5a', '#9aa0c0'],
   garden: ['#587f3f', '#7a5c3c'], ploughed: ['#8c6440', '#6e4c2e'], fallow: ['#8f9c5d', '#829054'], vine: ['#a48a58', '#8e7448'], orchard: ['#738f4b', '#678244'], olive: ['#b09c66', '#a08c58'], pasture: ['#759a52', '#698f4b'] };
+const FIELD_GRP = { ploughed: 0, vine: 0, olive: 0, wheat: 1, barley: 1, green: 2, garden: 2, flax: 2 }, WL_GROUND = !(typeof location !== 'undefined' && /[?&]wl=0\b/.test(location.search));
 const FIELDC = Object.fromEntries(Object.entries(FIELD_C).map(([k, v]) => [k, v.map(col)])), FEDGE = col('#7d6a44');
 function fieldColor(c, f, lx, lz, x, z) {
   const P = FIELDC[f.kind] || FIELDC.fallow, row = Math.floor((lx + f.hw + .5) / (f.row || 4)) % 2, n = T.hash2(x * .21, z * .37);
