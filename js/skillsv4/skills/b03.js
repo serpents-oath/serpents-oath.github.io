@@ -58,7 +58,7 @@ export const kflashR = (c, pos, o = {}) => { const e = c.kit.raw.flash(pos, o); 
 // aura(c, col, o): a buff's light at her feet (Phase C, the column-2 bar: buffs clearly seen too): two thick glowing rings opening,
 // a pool of light on the ground, a rising column of sparks and a flare at her chest; o.r (2.6) its size. Particles only
 export function aura(c, col, o = {}) { if (!SMOOTH.on) return; const p = c.p, P = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, r = o.r ?? 2.6, [t, k] = TK(c), d = o.delay || 0;
-  for (let i = 0; i < 6; i++) { const j = i >> 1; glowRing(c, P, { color: col, r0: r * k * (.55 - j * .12), r: r * k * (1 - j * .22), w: j ? .16 : .24, life: .85 + j * .1, e: 2.4 - j * .5, delay: d + j * .14 }); } // (each ring laid twice: the light adds, and it reads on bright ground) // (the toolkit's ring: thick, it reads from the far camera)
+  for (let i = 0; i < 6; i++) { const j = i >> 1, R0 = r * k * (.62 - j * .16); glowRing(c, P, { color: col, r0: R0, r: R0 * 1.12, w: j ? .2 : .32, life: 1.1 - j * .15, e: 2.4 - j * .5, delay: d + j * .12 }); } // (each ring laid twice: the light adds, and it reads on bright ground) // (the toolkit's ring: thick, it reads from the far camera)
   groundLight(c, P, { color: col, r: r * 1.2 * k, life: 1, tier: t, e: .7, delay: d });
   glowSparks(c, { x: P.x, y: P.y + .2, z: P.z }, { color: col, n: 20, speed: 1.4, up: 6, life: .8, tier: t, delay: d });
   glowDot(c, { x: P.x, y: P.y + 1.2, z: P.z }, { color: col, size: 1.2 * k, life: .35, flare: true, delay: d, e: .9 }); }
@@ -672,7 +672,7 @@ export default withAura({
         launch(c, from) {
           const m = voxelTwin('crescent', CRESCENT, CRESCENT_PAL, { px: .13, flat: true }); m.position.set(from.x, from.y, from.z);
           const inner = m.userData.inner, ent = c.kit.add(m, 1.4, (e) => { inner.rotation.z = e.t * 18; });
-          tr(c, () => (ent.dead ? null : m.position), { color: '#bfe8ff', size: .08, life: .25, dur: 1.4, every: .015 });
+          tr(c, () => (ent.dead ? null : m.position), { color: '#bfe8ff', size: .08, life: .25, dur: 1.4, every: .015, gc: '#4ab0ff', gs: .6 });
           return ent;
         },
         contact(c, P, foe) {
@@ -767,14 +767,14 @@ export default withAura({
     run(c) {
       const p = c.p, pal = { F: '#e8dcc0', S: '#a88858', H: '#d8e0e8' };
       play('sv4_040_draw', .9);
-      c.at(.25, null, () => { play('sv4_051_up'); const a = at(p, p.facing, .3, 1.6); fly(c, voxelTwin('a051', ARROW, pal, { z: true, px: .085 }), a, { x: a.x, y: a.y + 9, z: a.z }, .3, {}); fl(c, a, { color: '#fff0d0', r: .6, life: .12 }); });
+      c.at(.25, null, () => { play('sv4_051_up'); const a = at(p, p.facing, .3, 1.6); fly(c, voxelTwin('a051', ARROW, pal, { z: true, px: .085 }), a, { x: a.x, y: a.y + 9, z: a.z }, .3, { gc: '#ffb040', gs: .5 }); fl(c, a, { color: '#fff0d0', r: .6, life: .12 }); });
       runStd(c, {
         telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 3.5, life, color: '#e8d0a0' }); },
         impact(c, h, ctr, foes, i) {
           const R = 3.3;
           for (let j = 0; j < 5; j++) {
             const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * R, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r, Y = gy(c, X, Z, ctr.y);
-            fly(c, voxelTwin('a051', ARROW, pal, { z: true, px: .085 }), { x: X + .4, y: Y + 7, z: Z + .2 }, { x: X, y: Y + .3, z: Z }, .12, { stick: .5 + i * .1 });
+            fly(c, voxelTwin('a051', ARROW, pal, { z: true, px: .085 }), { x: X + .4, y: Y + 7, z: Z + .2 }, { x: X, y: Y + .3, z: Z }, .12, { stick: .5 + i * .1, gc: '#ffb040', gs: .3 });
           }
           if (!i) { if (SMOOTH.on) glowSmoke(c, ctr, { color: '#c8b088', r: 1.5, n: 6, life: .7, force: true }); else c.kit.debris(ctr, { n: 4, colors: ['#a88858', '#6a5a40'], size: .09, speed: 2.5, up: 2.5, life: .5, r0: 1.5 }); }
           for (const f of foes) fl(c, chest(f), { color: '#fff0d0', r: .7, life: .12, glowOnly: true });
@@ -842,7 +842,7 @@ export default withAura({
         impact(c, h, ctr, foes, i) {
           const Y = gy(c, ctr.x, ctr.z, ctr.y), top = { x: ctr.x, y: Y + 7.5, z: ctr.z };
           if (!h.heavy) {
-            for (let j = 0; j < 5; j++) { const a = (j / 5 + i * .13) * TAU, r = 1 + (j % 3) * 1.3, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r; fly(c, voxelTwin('a055', ARROW, pal, { z: true, px: .085 }), top, { x: X, y: gy(c, X, Z, Y) + .25, z: Z }, .14, { stick: .35, gc: '#7aa8ff', gs: .5 }); }
+            for (let j = 0; j < 5; j++) { const a = (j / 5 + i * .13) * TAU, r = 1 + (j % 3) * 1.3, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r; fly(c, voxelTwin('a055', ARROW, pal, { z: true, px: .085 }), top, { x: X, y: gy(c, X, Z, Y) + .25, z: Z }, .14, { stick: .35, gc: '#4a78ff', gs: .28 }); }
             for (const f of foes) fl(c, chest(f), { color: '#d8ecff', r: .7, life: .12 });
             play('sv4_051_rain', .7); return;
           }
@@ -908,7 +908,7 @@ export default withAura({
           for (let i = 0; i < 5; i++) c.at(.16 + i * .07, null, () => {
             P5 = P5 || ptsFor(c.point); const q = P5[i];
             if (!i) play('sv4_057_volley');
-            fly(c, voxelTwin('a057', ARROW, pal, { z: true, px: .085 }), bow(p), { x: q.x, y: q.y + .35, z: q.z }, .2, { h: 1.6, stick: .95 - i * .07, onLand: (pos) => fl(c, pos, { color: '#8aff6a', r: .5, life: .12 }) });
+            fly(c, voxelTwin('a057', ARROW, pal, { z: true, px: .085 }), bow(p), { x: q.x, y: q.y + .35, z: q.z }, .2, { h: 1.6, stick: .95 - i * .07, gc: '#5ad030', gs: .42, onLand: (pos) => fl(c, pos, { color: '#8aff6a', r: .5, life: .12 }) });
           });
           c.at(.62, null, () => { // the constellation: a spark walks the star's lines (0 2 4 1 3 0)
             const ord = [0, 2, 4, 1, 3, 0], q = { x: 0, y: 0, z: 0 };
