@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — EXP bar options at the bottom of the HUD, behind ?expbar=1/2/3 (branch `expbar`)
+- **Asked (Roy 19.11):** move the EXP bar down to the bottom part of the HUD, nicely; 3 options; everything in a tidy grid; the HUD's shape must not change.
+- **Changed:** `js/hudopts.js` `EXPBAR_DEFAULT = 0` (as today), `expbarOption()` / `applyExpbar()` put `exp-b1..3` on `#ui` (`?expbar=N`, `ui.setExpbar(n)`); `js/ui.js` calls it and sets `data-pct` on the EXP bar; `js/hudopts.css` rules for option 8 desktop: 1 Rim line (thin full-width pill on the plate's bottom edge), 2 Stats footer (EXP under the medallion, a 14 px pill under the bars with the %), 3 Segmented rail (20 steps, full width, "EXP 63%" in the medallion's column). An empty row of today's EXP height keeps the plate's height.
+- **Verified:** in game (1280x720, DSF 2): `.dock`, `.hud-bottom`, `#stats`, `#skillbar` rects, border radius, frame shadow and background identical to today in all three options, with and without MP; `?expbar=1` puts the class on; no page errors. Sheet `shots/expbar_options.jpg`. Default unchanged until Roy picks.
+
 ## 2026-11-19 — DMG font colours: crit pinker, damage taken red again, MISS brighter (branch `dmgcol`)
 - **Asked (Roy 19.11):** "the old colours were a bit better": normal and max as they are; crit 20% more pink than the current red; damage taken the red of the previous font instead of blue; MISS ~15% brighter.
 - **Changed:** `tools/dmgfont_extract.py` (now `--colours 1` by default; `--colours 0` builds the sheet's colours) moves each coloured pixel of a row (fill, gloss, dark rim) by one hue turn and one saturation / value ratio, so the row's fill becomes the target and the shading keeps its shape: crit fill 214,88,100 -> 222,86,106 (20% toward the old #ff4f86), damage taken fill -> the old #f0262a, not softened (its rim dark red); every MISS word's colour x1.15 in value (fill 213,152,38 -> 244,172,43). Orange, purple and green rows and the '+' are pixel-identical; every rect and the alpha are identical (the 30% shape, sizes and outlines kept). Regenerated `assets/ui/dmgfont.png`, `js/dmgfont_data.js`.

@@ -400,3 +400,56 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #ui.hud-o8:not(:has(#touch)) .hud-bottom { transform: translateX(calc(-50% + var(--o8-push, 0px))) scale(calc(var(--hudk) * var(--o8-fit, 1))); }
 /* the "Received" cards stand just above the strip (it is wider than today's plate and would run under them at 1280) */
 #ui.hud-o8:not(:has(#touch)) #itemfeed { bottom: calc(max(108px, var(--dock, 100px) + 22px) + var(--saB)); }
+
+/* EXP BAR OPTIONS on option 8 (Roy 19.11: "move the EXP bar down to the bottom part of the HUD, nicely; 3 options;
+   everything in a tidy grid; don't change the HUD's shape"). js/hudopts.js puts exp-b1 ... exp-b3 on #ui (?expbar=N; no
+   flag: as today). The plate (.dock) keeps its size, outline and corners: the EXP bar leaves the stack of bars, an empty
+   row of today's EXP height (.bars::after) keeps the stack, and so the plate, exactly as tall as today. The grid (before
+   the HUD's 1.1 scale): the stats column is 350 px, the medallion's column 10-66 px, the bars' column 74-336 px, the last
+   skill slot ends 12 px in from the plate's right edge. The skill slots keep their sizes, gaps and order. Desktop only. */
+#ui:is(.exp-b1, .exp-b2, .exp-b3).hud-o8:not(:has(#touch)) .bars::after { content: ""; height: 15px; } /* (today's EXP row) */
+#ui:is(.exp-b1, .exp-b2, .exp-b3).hud-o8:not(:has(#touch)) .bar.exp { grid-area: auto; position: absolute; z-index: 0; }
+#ui:is(.exp-b1, .exp-b2, .exp-b3).hud-o8:not(:has(#touch)) .bar.exp .track { flex: 1 1 0; height: 100%; border-radius: 999px; }
+#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) .dock { position: relative; }
+#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #stats { position: static; } /* (the EXP bar measures from the plate) */
+#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #stats::after { left: 349px; right: auto; } /* (the upright rule, where it was) */
+#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #skillbar { padding-top: 13px; padding-bottom: 14px; } /* (the slots 2 px up) */
+#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #skillbar .slot { z-index: 1; }
+/* the stats in the room over the rail: the bars and the medallion centred on one line, the upright rule stops over the rail */
+#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) .bars > .bar:not(.exp) { position: relative; top: 4px; } /* (not on .bars: the EXP bar inside it measures from the plate) */
+#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #stats .lvl { margin-top: -10px; } /* (5 px up; its level-up pulse keeps its transform) */
+#ui:is(.exp-b1, .exp-b3).hud-o8:not(:has(#touch)) #stats::after { bottom: 16px; }
+#ui:is(.exp-b2, .exp-b3).hud-o8:not(:has(#touch)) .bar.exp::after {
+  content: attr(data-pct); font: 400 10px/1 var(--font-num); color: #fff4dc; font-variant-numeric: tabular-nums; pointer-events: none;
+  text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px -1px 0 #1c1018;
+}
+#ui:is(.exp-b2, .exp-b3).hud-o8:not(:has(#touch)) .bar.exp .lab { height: auto; background: none; border: 0; border-radius: 0; font-size: 10px; color: var(--xp-hi); }
+
+/* 1  RIM LINE: a thin gold pill along the plate's bottom edge, inside the frame, the plate's whole width (20 px in from
+   the rounded corners); no label, the figures show in it on hover (as today), at its left end */
+#ui.exp-b1.hud-o8:not(:has(#touch)) .bar.exp { left: 20px; right: 20px; bottom: 5px; height: 4px; }
+#ui.exp-b1.hud-o8:not(:has(#touch)) .bar.exp .lab { display: none; }
+#ui.exp-b1.hud-o8:not(:has(#touch)) .bar.exp .track { border: 0; background: var(--xp-dk); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45); }
+#ui.exp-b1.hud-o8:not(:has(#touch)) .bar.exp .fill { background: linear-gradient(var(--xp-hi) 0 1px, var(--xp) 1px calc(100% - 1px), #9a6a1e calc(100% - 1px)); }
+#ui.exp-b1.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum) { bottom: 3px; height: 12px; }
+#ui.exp-b1.hud-o8:not(:has(#touch)) .bar.exp .num { left: 8px; right: auto; } /* (at the left end: the potions' counts stand over the right end) */
+
+/* 2  STATS FOOTER: the stats half gets a footer row at the plate's bottom, as far from the bottom edge as HP is from the
+   top (7 px). The medallion rises to stand beside HP / MP / ST; under it "EXP" (the medallion's column), and the bar under
+   the bars (the bars' column, both ends in line with HP's), a 14 px pill with the % inside */
+#ui.exp-b2.hud-o8:not(:has(#touch)) #stats .lvl { align-self: flex-start; margin-top: 9px; }
+#ui.exp-b2.hud-o8:not(:has(#touch)) .bar.exp { left: 10px; right: 14px; bottom: 7px; height: 14px; align-items: center; }
+#ui.exp-b2.hud-o8:not(:has(#touch)) .bar.exp .lab { width: 56px; margin-right: 8px; font-size: 11px; }
+#ui.exp-b2.hud-o8:not(:has(#touch)) .bar.exp::after { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+#ui.exp-b2.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum)::after { display: none; }
+
+/* 3  SEGMENTED RAIL: a 20-step rail the plate's whole width along its bottom: "EXP" and the % in the medallion's column,
+   the rail from the bars' column (in line with HP's left end) to the last skill slot's right edge */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp { left: 10px; right: 12px; bottom: 5px; height: 6px; align-items: center; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .lab { width: 56px; margin-right: 8px; justify-content: start; place-items: center start; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp::after { position: absolute; left: 0; width: 56px; top: 50%; transform: translateY(-50%); text-align: right; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track { border: 0; background: var(--xp-dk); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .fill { background: linear-gradient(var(--xp-hi) 0 2px, var(--xp) 2px calc(100% - 1px), #9a6a1e calc(100% - 1px)); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 2px), rgba(20, 11, 18, .95) calc(5% - 2px) 5%); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum) { bottom: 2px; height: 12px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .num { left: 8px; right: auto; z-index: 1; }
