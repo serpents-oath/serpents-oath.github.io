@@ -38,7 +38,7 @@ const PI = Math.PI, TAU = PI * 2;
 // fl(c, pos, o): vfx.js fl (the kit's flash, over the foes), and with SMOOTH on (Phase C) a soft flare and a spray of sparks
 // with trails in its colour round it, sized by o.r and richer by tier (particles only: the one shared draw)
 export function flG(c, pos, o = {}) {
-  const e = vfl(c, pos, o);
+  const e = SMOOTH.on && o.glowOnly ? null : vfl(c, pos, o); // (glowOnly: the glow flare alone, no kit flash draw)
   if (SMOOTH.on && o.glow !== false) { const col = o.color || '#ffd890', r = o.r ?? 1.2, t = c.e ? tierOf(c) : 'mid';
     glowDot(c, pos, { color: col, size: Math.min(2.2, r * 1.2), life: Math.max(.22, (o.life ?? .2) * 1.4), flare: true, tier: t });
     glowSparks(c, pos, { color: col, n: Math.round(4 + Math.min(r, 3) * 4), speed: 2.5 + r * 2, up: 2, life: .4, tier: t }); }
@@ -352,7 +352,7 @@ export default {
           if (!i) { play('sv4_040_loose'); fl(c, from, { color: '#b8f0a8', r: .55, life: .12 }); }
           const m = voxelTwin('a040', ARROW, pal, { z: true, px: .08 }); m.position.set(from.x, from.y + (i ? .07 : -.07), from.z);
           const ent = c.kit.add(m, 1);
-          tr(c, () => (ent.dead ? null : m.position), { color: i ? '#a8f098' : '#ffffff', size: .045, life: .2, dur: .7, every: .014, gc: '#c8f08a' });
+          tr(c, () => (ent.dead ? null : m.position), { color: i ? '#a8f098' : '#ffffff', size: .045, life: .2, dur: .7, every: .014, gc: '#c8f08a', glowOnly: true });
           return ent;
         },
         contact(c, P, foe, wall, i) {
@@ -415,7 +415,7 @@ export default {
       // (v4look B: the closing shock ring went: the reticle above closes the same way, in budget in a crowd)
       runStd(c, { buffAt: .4, buff(c) {
         const h = at(p, p.facing, .45, 1.2);
-        fl(c, h, { color: '#fff0c0', r: .9, life: .22 });
+        fl(c, h, { color: '#fff0c0', r: .9, life: .22, glowOnly: true }); // (Phase C: the glow flare alone, three draws with glowp)
         c.kit.groundMark(p.pos, { kind: 'sigil', r: .9, color: '#e8c070', life: .9, grow: .2 });
         play('sv4_042_lock', .8);
       } });
@@ -752,8 +752,8 @@ export default {
             const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * R, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r, Y = gy(c, X, Z, ctr.y);
             fly(c, voxelTwin('a051', ARROW, pal, { z: true, px: .085 }), { x: X + .4, y: Y + 7, z: Z + .2 }, { x: X, y: Y + .3, z: Z }, .12, { stick: .5 + i * .1 });
           }
-          if (!i) c.kit.debris(ctr, { n: 4, colors: ['#a88858', '#6a5a40'], size: .09, speed: 2.5, up: 2.5, life: .5, r0: 1.5 });
-          for (const f of foes) fl(c, chest(f), { color: '#fff0d0', r: .7, life: .12 });
+          if (!i) { if (SMOOTH.on) glowSmoke(c, ctr, { color: '#c8b088', r: 1.5, n: 6, life: .7, force: true }); else c.kit.debris(ctr, { n: 4, colors: ['#a88858', '#6a5a40'], size: .09, speed: 2.5, up: 2.5, life: .5, r0: 1.5 }); }
+          for (const f of foes) fl(c, chest(f), { color: '#fff0d0', r: .7, life: .12, glowOnly: true });
           play('sv4_051_rain', .6 + i * .1);
         },
       });
