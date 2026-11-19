@@ -31,7 +31,7 @@ import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: th
 import { glyphNumber, glyphWord, fits as glyphFits } from './dmgfont.js'; // dmgfont (Roy 19.11): the combat numbers in his bitmap font
 import { FLOAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4; dmg155 (Roy 13.11): the floating numbers x1.15 again (1.61); dmg130 (Roy 18.11): x1.3 more (2.093)
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
-import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
+import { hudOption, applyHudOption, expbarOption, applyExpbar } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
 import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
 import { OPT167 } from './opt167.js'; // logic167: the minimap's width and the north arrow (?opt167=0: as before)
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
@@ -925,6 +925,35 @@ function ringSprite(S, { band = 3, fill = null, rivets = 0, inner = null } = {})
   }
   return c;
 }
+// Roy 19.11 ("invest a bit more in the level circle, not too extreme: 15% more HD and detailed"): the dock's level
+// medallion on a 32 px grid instead of 28 (drawn at 2x, 64 px: the skill squares' height), same bronze and plum: a
+// two-step bevel on the rim (lit edge, an engraved groove, a darker inner lip), a 1 px glint where the light falls, eight
+// rivets instead of six, and a faint inner ring and sheen on the face. The digits keep their place and fonts.
+function medalHD(S = 32) {
+  const c = cnv(S, S), x = c.getContext('2d'), m = (S - 1) / 2, R = S / 2 - 0.25;
+  const tone = (l) => (l > 1.05 ? '#fff1b8' : l > 0.55 ? '#fbe196' : l > -0.1 ? '#d89e3c' : l > -0.65 ? '#a86f34' : '#6b3e2c');
+  const dark = { '#fff1b8': '#fbe196', '#fbe196': '#d89e3c', '#d89e3c': '#a86f34', '#a86f34': '#6b3e2c', '#6b3e2c': '#4a2a22' };
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const dx = i - m, dy = j - m, d = Math.hypot(dx, dy), lit = (-dx - dy) / (d || 1);
+    let col = null;
+    if (d <= R) col = PAL.k;
+    if (d <= R - 1) col = tone(lit); // the rim's lit outer edge
+    if (d <= R - 2) col = dark[tone(lit)]; // the engraved groove
+    if (d <= R - 3) col = tone(lit * 0.75); // the inner lip
+    if (d <= R - 4) col = PAL.k;
+    if (d <= R - 5) col = d < 8 ? '#3d2428' : '#2c1a1e'; // the face, as today
+    if (d <= R - 5 && d > R - 6) col = lit < -0.4 ? '#4a2c2e' : '#24151a'; // a 1 px inner shadow / lip on the face
+    if (d <= R - 8 && d > R - 9 && lit > 0.2) col = '#45292c'; // the faint inner ring, lit half
+    if (d > 9 && d <= R - 6 && lit > 1.2) col = '#4d2f31'; // sheen
+    if (col) { x.fillStyle = col; x.fillRect(i, j, 1, 1); }
+  }
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8, rr = R - 2.5;
+    const px = Math.round(m + Math.cos(a) * rr - 0.5), py = Math.round(m + Math.sin(a) * rr - 0.5);
+    x.fillStyle = PAL.k; x.fillRect(px, py, 2, 2); x.fillStyle = '#fff1b8'; x.fillRect(px, py, 1, 1);
+  }
+  return c;
+}
 function clockDisc(S = 24) {
   const c = cnv(S, S), x = c.getContext('2d'), m = (S - 1) / 2, R = S / 2;
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
@@ -995,6 +1024,7 @@ function installArt() {
   set('mm-ring-s', ringSprite(69, { band: 3, rivets: 8 }));
   set('medal', ringSprite(24, { band: 2, rivets: 6, fill: (dx, dy, d) => (d < 6 ? '#3d2428' : '#2c1a1e') }));
   set('medal-hud', ringSprite(28, { band: 2, rivets: 6, fill: (dx, dy, d) => (d < 7 ? '#3d2428' : '#2c1a1e') })); // the dock's level medallion, room for the larger digits
+  set('medal-hd', medalHD()); // Roy 19.11: the dock's level medallion with the EXP rail (?expbar=3), 64 px
   set('clock-disc', clockDisc());
   set('clock-dome', domeSprite());
   const icons = ['compass', 'bag', 'pause', 'close', 'quest', 'waystone', 'village', 'landmark', 'portal', 'dock', 'ferry', 'horse', 'cave',
@@ -1267,6 +1297,7 @@ export function createUI(root) {
   ui.kit = { root, h, esc, tx, iconAttr, rar, sfx, ico, fbIcon, moveKey, makeDraggable, rewardHtml: (rw) => rewardHtml(rw) }; // (rewardHtml: the quest log, questlog.js) // for fusion.js (round 28) and sellwin.js (27.10)
   Object.assign(ui, { hud, pauseBtn, mapBtn, invBtn, skBtn, qlBtn, dialog, narr, card, prompt, toast, objArrow });
   ui.setHudOption = (n) => applyHudOption(root, n); ui.setHudOption(hudOption()); // (no flag: HUD_DEFAULT, today's HUD)
+  ui.setExpbar = (n) => applyExpbar(root, n); ui.setExpbar(expbarOption()); // Roy 19.11: the EXP bar options (?expbar=1..3; no flag: as today)
   ui.portrait = $('.portrait', dialog); ui.portraitCanvas = $('.portrait canvas', dialog);
   ui.speaker = null; ui.talking = false; ui.speakerColor = null;
   ui.sounds = true; // UI plays its own sfx for map/inventory/level-up/items/discoveries/quests
@@ -1340,7 +1371,7 @@ export function createUI(root) {
     if (lastHp != null && st.hp < lastHp - .01) hpHit(); lastHp = st.hp; lastHpF = hpF;
     setFill('hp', hpF); fills.hp.num.textContent = `${Math.max(0, Math.ceil(st.hp))}/${Math.round(st.maxHp)}`;
     setFill('mp', st.mp / (st.maxMp || 1)); fills.mp.num.textContent = st.maxMp ? `${Math.max(0, Math.floor(st.mp))}/${Math.round(st.maxMp)}` : '';
-    setFill('exp', st.exp / (st.expNext || 1)); fills.exp.num.textContent = `${Math.floor(st.exp)}/${Math.round(st.expNext)}`; fills.exp.bar.setAttribute('title', `EXP ${Math.floor(st.exp).toLocaleString()} / ${Math.round(st.expNext).toLocaleString()} (${Math.floor(100 * st.exp / (st.expNext || 1))}%)${st.level <= LOW_BOOST_MAX ? ' · ' + t(EXP_BOOST_NOTE) : ''}`); // Roy 27.10: hover the EXP bar to see how much of how much
+    setFill('exp', st.exp / (st.expNext || 1)); fills.exp.num.textContent = `${Math.floor(st.exp)}/${Math.round(st.expNext)}`; fills.exp.bar.dataset.pct = `${Math.floor(100 * st.exp / (st.expNext || 1))}%`; fills.exp.bar.setAttribute('title', `EXP ${Math.floor(st.exp).toLocaleString()} / ${Math.round(st.expNext).toLocaleString()} (${Math.floor(100 * st.exp / (st.expNext || 1))}%)${st.level <= LOW_BOOST_MAX ? ' · ' + t(EXP_BOOST_NOTE) : ''}`); // Roy 27.10: hover the EXP bar to see how much of how much
     stats.classList.toggle('low', hpF < 0.25 && st.hp > 0);
     stats.classList.toggle('nomp', !st.maxMp);
     const n = $('.lvl .n', stats);

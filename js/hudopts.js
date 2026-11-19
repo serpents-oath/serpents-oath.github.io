@@ -43,6 +43,30 @@ export function applyHudOption(root, n) {
   return n;
 }
 
+// EXP bar options (Roy 19.11: "move the EXP bar down to the bottom part of the HUD, nicely; 3 options; everything in a
+// tidy grid; don't change the HUD's shape"). On HUD option 8 (desktop), one class on #ui (exp-b1 ... exp-b3) moves the EXP
+// bar out of the stacked bars to the bottom of the plate; the plate's size, outline and corners stay as they are.
+//   ?expbar=1  Rim line: a thin gold pill along the plate's bottom edge, the whole width (numbers on hover)
+//   ?expbar=2  Stats footer: a row under the level and HP / MP / ST, "EXP" under the medallion, the % in the bar
+//   ?expbar=3  Segmented rail: a 20-step bar under the whole bar to the last potion, "EXP" and the % inside it
+//   no flag: EXPBAR_DEFAULT (3);  ?expbar=0: the EXP bar where it was before 19.11
+// Roy 19.11 picked option 3 (the segmented rail): it is the HUD everyone sees. ?expbar=0: the EXP bar where it was.
+export const EXPBAR_DEFAULT = 3;
+const EXPBAR_CLASSES = ['exp-b1', 'exp-b2', 'exp-b3'];
+export function expbarOption() {
+  let n = EXPBAR_DEFAULT;
+  try { const q = new URLSearchParams(location.search).get('expbar'); if (q != null && q !== '') n = +q; } catch { /* no location */ }
+  return Number.isInteger(n) && n >= 0 && n <= EXPBAR_CLASSES.length ? n : EXPBAR_DEFAULT;
+}
+export function applyExpbar(root, n) {
+  if (!root) return 0;
+  n = Number.isInteger(+n) && +n >= 0 && +n <= EXPBAR_CLASSES.length ? +n : 0;
+  root.classList.remove(...EXPBAR_CLASSES);
+  if (n) { loadCss(); root.classList.add('exp-b' + n); }
+  root.dataset.expbar = String(n);
+  return n;
+}
+
 // the options' rules (js/hudopts.css), loaded the first time an option is used (the launcher's build has them in style.css)
 function loadCss() {
   if (typeof document === 'undefined' || document.getElementById('so-hudopts-css') || !import.meta.url) return;
