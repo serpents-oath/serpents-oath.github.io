@@ -2897,6 +2897,10 @@ function ship(p, kind, L, D, RH, tint, x, y, z, o = {}) {
     poly(p, 'flat', [P(s * hl, -th, -hd), P(s * hl, -th, hd), P(s * hl, 0, hd), P(s * hl, 0, -hd)], edge, { n: Nv(s, 0, 0) });
   }
   if (rl > 0) sbox(p, 'flat', rl * 2 + .1, .2, .34, o.ridge || edge, ...P(0, RH + .02, 0), { ry, skip: 'ny' });
+  if (WORLDLOOK.on) for (const s of [-1, 1]) for (const t of [-1, 1]) { // worldlook4 (Roy 19.11, architectural detail): a cap of ridge tiles down each hip
+    const dx = s * (rl - hl), dz = -t * hd, l = Math.hypot(dx, dz), qx = -dz / l * .1, qz = dx / l * .1;
+    poly(p, 'flat', [P(s * hl + qx, .05, t * hd + qz), P(s * hl - qx, .05, t * hd - qz), P(s * rl - qx, RH + .06, -qz), P(s * rl + qx, RH + .06, qz)], o.ridge || edge, { n: Nv(s * hl, 2, t * hd) });
+  }
 }
 // square pyramid roof (half-width hw, height h) with eave edges
 function spyr(p, kind, hw, h, tint, x, y, z, o = {}) {
