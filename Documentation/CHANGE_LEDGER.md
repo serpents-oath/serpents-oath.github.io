@@ -30,6 +30,13 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Changed:** `shopdock.js`: after any press on the shop the docked satchel is raised back on top (they stand side by side).
 - **Verified:** `tests/sell3x_dock.mjs` 17/17 (three sales in a row with the real mouse: the pointer reaches the satchel, a click
   picks, a double-click asks, Sell sells); on master 7/4: the second sale's pointer lands on the shop's backdrop (z 62 < 63).
+## 2026-11-19 — Dagger hand, fourth pass: the hammer grip in every state (branch `daggerhand`)
+
+Roy 19.11: "The hand looks much better, but she still holds the weapon REVERSED." A dagger that is no fist weapon (katar, claws, push daggers are untouched) is now held in the hammer grip always: the blade out of the thumb's side, the pommel under the little finger.
+- `js/models.js` `carryV` (at ease: standing, walking, running): a dagger is carried like a sword at dagger length, the arm hanging straighter, the blade forward and down about 40 degrees (`DAGGER_CARRY`), no longer hung point down out of the little finger's side. Fight stance and the blows' arcs are not changed.
+- `js/hands.js` `daggerHand`: the fist first turns about the forearm's length until its thumb side looks along the hilt toward the blade (fading out where the hilt lies along the forearm, `DAGGER_TWIST`), then the wrist gives the rest, up to `DAGGER_WRIST` (42 degrees; 25 in the third pass). The hilt is no longer taken either way round. Per frame, nothing allocated.
+- Wide daggers keep flat-to-body at rest and the roll on blows. Dual daggers: both hands, mirrored. Checked on the woman's and the man's body in a standalone rig page, not in the running game.
+- Tests: hands82 6/6, weapons200_models r1a 44/44 and r1b 44/44, bundle check. Sheet: `shots/dagger_hand.jpg` (NOW only, beside Roy's references).
 
 ## 2026-11-19 — HUD: "EXP" exactly under the level circle; 12 steps; lines at 40% (branch `expright`, round 2)
 - **Asked (Roy 19.11):** "arrange the lines and the text so the text is exactly under the level circle"; the lines' opacity another 20% lower.
