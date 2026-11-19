@@ -23,14 +23,18 @@
 //   Runic Gravity                a CONTROL: a violet rune wheel on the ground, a heavy cyan rune falls into its middle and the
 //                                foes inside are dragged to the centre and held (1 s), a light blow
 //
+// v4look B (Roy 17.11, "keep the line of the skills before v4"): every voxel mask below has a smooth twin (b07.js pv: stepped
+// tones, pxify's dithered fade), drawn by the same calls at the same size; the ultimates' moment adds a ray starburst (b07.js burst).
 // Helpers come from b03.js / b04.js (pv, fl, tr, fly, overFoe, thread, band, radial ... the kit's candidates) and vfx.js (bill).
 // Performance (Roy 14.11): looks only from c.kit and pooled models (no material or geometry made per cast after the first),
 // nothing allocated per frame; measured GL draws in tests/skillsv4_b08.mjs (<= 3 a skill, <= 6 an ultimate at its peak).
 import { runStd } from '../../skillstd.js';
 import { pull, shield } from '../prims.js';
-import { bill } from '../vfx.js';
+import { bill, glowBeam, glowRing, glowDot } from '../vfx.js';
+import { SMOOTH } from '../../skillkit.js';
 import { play, alive, at, chest, gy, now, pv as pv0, fade, fl, tr, fly, overFoe } from './b03.js';
-import { radial, near, thread as thread0, band as band0, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR } from './b04.js';
+import { radial, near, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR } from './b04.js';
+import { pv as spv, steps, burst, glowPack, column } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -117,16 +121,127 @@ const NEWSUN_PAL = { C: '#ffffff', Y: '#fff0b0', O: '#ffd24a', R: '#fffbe8' };
 const BEAMW = { Y: '#fffbe8' }, BEAMG = { Y: '#ffd24a' }, BEAMV = { Y: '#b08aff' }, BEAMC = { Y: '#7af0ff' };
 const GSTAR = { W: '#fff4c0', B: '#ffd24a' };
 
+// ------------------------------------------------------------------------------------------------ the props, smooth (v4look B)
+// Roy 17.11 ("keep the line of the skills from before v4"): each voxel mask above has a smooth twin here (b07.js vgeo builders, unit
+// size: -1 to 1 along the mask's longer side), drawn in stepped tones with pxify's dithered fade; pv(key, MASK, pal, o) below is
+// the old call's drop-in (same o.z / o.flat / o.opacity / o.px size), so every piece keeps its flight, timing and animation and
+// only its look changes. thread / band: the beams and the ground band, smooth (were b04's voxel bars).
+const sq = (B, cx, cy, w, h, c0, c1 = c0) => B.quad(cx - w, cy - h, cx + w, cy - h, cx + w, cy + h, cx - w, cy + h, c0, c1);
+const PRISM_V = (P) => (B) => { // a cut prism, upright, light from the upper left
+  const S = .72; B.poly([[0, 1], [-S, .32], [-S, -.3], [0, -1], [S, -.3], [S, .32]], P.W);
+  B.poly([[0, .9], [-S * .86, .3], [0, .1]], P.C); B.poly([[-S * .86, .3], [-S * .86, -.28], [0, .1]], P.C); B.poly([[0, .9], [0, .1], [S * .86, .3]], P.V);
+  B.poly([[-S * .86, -.28], [0, -.9], [0, .1]], P.V); B.poly([[0, .1], [0, -.9], [S * .86, -.28]], P.P); B.poly([[0, .1], [S * .86, -.28], [S * .86, .3]], P.P);
+  B.poly([[-.2, .55], [-.45, .2], [-.12, .3]], '#ffffff');
+};
+const SHARD_V = (P) => (B) => B.both(() => { B.poly([[-.1, 1], [.6, .1], [.1, -1], [-.6, .2]], P.V); B.poly([[-.1, .9], [.3, .1], [-.3, .2]], P.C); B.seg(-.1, .85, .05, -.5, .08, .02, P.W, P.C); });
+const RIFT_V = (P) => (B) => { // a jagged upright tear, deep violet inside, cyan and white at its lips
+  const n = 18, L = []; for (let i = 0; i <= n; i++) { const t = i / n, y = 1 - 2 * t; L.push([Math.sin(t * 9.5) * .12, y, .5 * Math.sin(PI * t) ** .8]); }
+  for (const [w, col] of [[.12, P.W], [.07, P.C], [0, P.V], [-.08, P.P]]) for (let i = 0; i < n; i++) { const [x0, y0, h0] = L[i], [x1, y1, h1] = L[i + 1]; const a = Math.max(0, h0 + w), b = Math.max(0, h1 + w); if (a + b > 0) B.quad(x0 - a, y0, x0 + a, y0, x1 + b, y1, x1 - b, y1, col); }
+};
+const WHEEL_V = (P) => (B) => { // a rune wheel (flat): an outer ring, rune ticks, spokes, a bright hub
+  B.ring(0, 0, .9, .98, P.C, P.W, 0, TAU, 48); for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .8, .9, .12, P.W, P.C);
+  B.ring(0, 0, .71, .8, P.V, P.C, 0, TAU, 40); for (let i = 0; i < 6; i++) B.seg(0, 0, Math.cos(i / 6 * TAU) * .71, Math.sin(i / 6 * TAU) * .71, .07, .04, P.V, P.C);
+  B.disc(0, 0, .17, [P.C, P.W], 14);
+};
+const RUNE_V = (P) => (B) => { // the falling rune: two bars, a fan of strokes between, a white heart
+  const C = P.C; B.seg(-.7, .9, .7, .9, .14, .14, C); B.seg(-.7, -.9, .7, -.9, .14, .14, C);
+  for (const s of [-1, 1]) { B.seg(.7 * s, .9, 0, .05, .12, .08, C); B.seg(.7 * s, -.9, 0, -.05, .12, .08, C); B.seg(.3 * s, .9, 0, .2, .08, .06, C); }
+  B.seg(0, .9, 0, -.9, .1, .1, C); B.disc(0, 0, .2, [C, P.W, '#ffffff'], 14);
+};
+const CLOCK_V = (P) => (B) => { B.disc(0, 0, .86, [P.P, P.P, P.V], 32); B.ring(0, 0, .86, 1, P.C, P.W, 0, TAU, 44); for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .64, .86, i % 3 ? .08 : .14, P.C, P.W); B.disc(0, 0, .1, [P.W], 10); };
+const HAND_V = (P) => (B) => { B.seg(-1, 0, .6, 0, .2, .14, P.C, P.C); B.tri(.55, .3, P.W, 1, 0, '#ffffff', .55, -.3, P.W); };
+const HOURGLASS_V = (P) => (B) => {
+  B.seg(-.82, 1, .82, 1, .14, .14, P.G); B.seg(-.82, -1, .82, -1, .14, .14, P.G);
+  for (const s of [-1, 1]) { B.seg(-.68 * s, .9, -.08 * s, 0, .09, .07, P.G); B.seg(-.08 * s, 0, -.68 * s, -.9, .07, .09, P.G); }
+  B.poly([[-.5, .62], [.5, .62], [0, .05]], P.S); B.seg(0, .05, 0, -.7, .05, .05, P.S); B.poly([[-.55, -.85], [.55, -.85], [0, -.5]], P.S); B.disc(-.25, .75, .08, ['#ffffff'], 8);
+};
+const JAVELIN_V = (P) => (B) => B.both(() => { B.seg(-1, 0, .42, 0, .1, .13, P.P, P.V); B.poly([[1, 0], [.42, .2], [.3, 0], [.42, -.2]], P.C); B.poly([[.96, 0], [.46, .08], [.46, -.08]], P.W); });
+const HEX_V = (P) => (B) => {
+  const hex = (r0, r1, c0, c1) => { for (let i = 0; i < 6; i++) { const a0 = i / 6 * TAU + PI / 6, a1 = (i + 1) / 6 * TAU + PI / 6; B.quad(Math.cos(a0) * r0, Math.sin(a0) * r0, Math.cos(a0) * r1, Math.sin(a0) * r1, Math.cos(a1) * r1, Math.sin(a1) * r1, Math.cos(a1) * r0, Math.sin(a1) * r0, c0, c1); } };
+  hex(.88, .98, P.C, P.W); hex(.56, .64, P.V, P.C); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + PI / 6; B.seg(Math.cos(a) * .62, Math.sin(a) * .62, Math.cos(a) * .9, Math.sin(a) * .9, .05, .05, P.W); }
+};
+const BOOK_V = (P) => (B) => { // the codex, open: violet covers, pages, cyan lines of runes, its spine
+  sq(B, 0, 0, 1, .56, P.V); sq(B, -.5, .02, .46, .48, '#f4f0ff', P.W); sq(B, .5, .02, .46, .48, P.W, '#f4f0ff'); B.seg(0, -.56, 0, .56, .07, .07, P.P);
+  for (let r = 0; r < 5; r++) for (const s of [-1, 1]) B.seg(s * .12, .34 - r * .17, s * .84, .34 - r * .17, .05, .05, r % 2 ? P.C : P.V);
+};
+const ORRERY_V = (P) => (B) => { for (const r of [.35, .62, .88]) B.ring(0, 0, r - .035, r + .035, P.D, P.G, 0, TAU, 48); for (let i = 0; i < 8; i++) B.ray(0, 0, i / 8 * TAU, .93, 1, .1, P.G, P.Y); B.disc(0, 0, .16, [P.Y, P.W, '#ffffff'], 14); };
+const ARM_V = (P) => (B) => { for (let j = 0; j < 3; j++) { const r = ORB_R[j] / 12.5, s = ORB_S[j] / 12.5 * 1.25; B.disc(Math.cos(ORB_A[j]) * r, Math.sin(ORB_A[j]) * r, s, [P.B, P.B, P.C], 14); } };
+const SFLAME_V = (P) => (B) => { // a star flame: gold round a pale blue heart, a white star at its tip
+  B.disc(0, -.45, .48, [P.B], 18); B.poly([[-.48, -.45], [0, .62], [.48, -.45]], P.B); B.disc(0, -.42, .3, [P.Y], 14); B.poly([[-.3, -.42], [0, .3], [.3, -.42]], P.Y);
+  B.star(0, .74, 4, .26, .07, P.W, P.S); B.disc(0, -.5, .12, [P.W], 10);
+};
+const GLOBE_V = (P) => (B) => { B.ring(0, 0, .86, .98, P.D, P.G, 0, TAU, 48); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; B.disc(Math.cos(a) * .92, Math.sin(a) * .92, .055, [P.W], 6); }
+  for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .2 + (i * .37) % .55; B.star(Math.cos(a) * r, Math.sin(a) * r, 4, .1, .03, P.Y, P.W); } };
+const LYRE_V = (P) => (B) => {
+  for (const s of [-1, 1]) { B.seg(.9 * s, 1, .72 * s, .7, .14, .12, P.G); B.seg(.72 * s, .7, .62 * s, .3, .12, .11, P.G); B.seg(.62 * s, .3, .38 * s, -.55, .11, .12, P.G); }
+  B.seg(-.4, -.55, .4, -.55, .14, .14, P.G); B.poly([[-.25, -.6], [.25, -.6], [.12, -.9], [-.12, -.9]], P.G); B.seg(-.68, .6, .68, .6, .06, .06, P.G);
+  for (let i = -1; i <= 1; i++) B.seg(i * .2, .6, i * .2, -.55, .035, .035, P.S);
+};
+const VORTEX_V = (P) => (B) => { // three spiral arms (light, sea, clay) round a white eye, stones flung between
+  for (let j = 0; j < 3; j++) { const N = 34; for (let i = 0; i < N; i++) { const u0 = .03 + i / N * .97, u1 = .03 + (i + 1) / N * .97, w = (.55 - u0 * 20 * .012), a0 = -(u0 * 6.15 + j * TAU / 3), a1 = -(u1 * 6.15 + j * TAU / 3);
+    const col = u0 < .29 ? P.W : u0 < .61 ? P.T : P.O; B.ring(0, 0, u0, u1 + .01, col, col, a0 - w, a0, 2); void a1; } }
+  for (let i = 0; i < 10; i++) { const a = i * 2.1, r = .3 + (i * .29) % .65; B.disc(Math.cos(a) * r, Math.sin(a) * r, .035, [P.R], 6); }
+  B.disc(0, 0, .1, [P.W], 10);
+};
+const ROCK_V = (P) => (B) => ALL3(B, () => B.disc(0, 0, .8, [P.K, P.R, P.R], 10, .78));
+const ACC_V = (P) => (B) => { B.ring(0, 0, .56, .8, P.V, P.W, 0, TAU, 48); B.ring(0, 0, .8, 1, P.W, P.V, 0, TAU, 48); // (Phase C: one smooth gradient ring, three tapering swirls of light on it)
+  for (let i = 0; i < 3; i++) B.ring(0, 0, .7, .9, P.W, '#ffffff', i / 3 * TAU, i / 3 * TAU + 1.6, 16, (t) => Math.sin(PI * t)); };
+const NSUN_V = (P) => (B) => { for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .6, 1, .26, P.O, P.R); B.disc(0, 0, .7, [P.O, P.Y, P.Y, P.C, P.C], 30); };
+const GSTAR_V = (P) => (B) => { B.star(0, 0, 4, 1, .22, P.B, P.W); B.star(0, 0, 4, .55, .15, P.W, '#ffffff', PI / 4); };
+const PILLAR_V = (P) => (B) => { sq(B, 0, 0, .25, 1, P.Y); sq(B, 0, 0, .14, 1, P.W); sq(B, 0, 0, .05, 1, '#ffffff'); };
+const ALL3 = (B, f) => { for (const p of ['xy', 'xz', 'yz']) { B.plane(p); f(); } B.plane('xy'); };
+// mask -> [its twin, its size over the mask's]
+const TWIN = new Map([[PRISM, [PRISM_V, 1]], [SHARD, [SHARD_V, 1.2]], [RIFT, [RIFT_V, 1]], [WHEEL, [WHEEL_V, 1]], [RUNE, [RUNE_V, 1]], [CLOCK, [CLOCK_V, 1]], [HAND, [HAND_V, 1]],
+  [HOURGLASS, [HOURGLASS_V, 1]], [JAVELIN, [JAVELIN_V, 1]], [HEX, [HEX_V, 1]], [BOOK, [BOOK_V, 1]], [ORRERY, [ORRERY_V, 1]], [ARM, [ARM_V, 1]], [FLAME, [SFLAME_V, 1]],
+  [GLOBE, [GLOBE_V, 1]], [LYRE, [LYRE_V, 1]], [VORTEX, [VORTEX_V, 1]], [ROCK, [ROCK_V, 1]], [DISC, [ACC_V, 1]], [SUN, [NSUN_V, 1]], [STAR, [GSTAR_V, 1]], [PILLAR, [PILLAR_V, 1]]]);
+const _pk = new WeakMap();
+const pv = (key, rows, pal, o = {}) => {
+  const T = TWIN.get(rows); if (!T) return one(pv0(key, rows, pal, o));
+  let pk = _pk.get(pal); if (!pk) _pk.set(pal, (pk = Object.values(pal).join('')));
+  const r = Math.max(rows[0].length, rows.length) * (o.px ?? .06) / 2 * T[1];
+  return spv('b08' + key + pk, T[0](pal), { z: o.z, flat: o.flat, opacity: o.opacity ?? 1, r, order: 7 });
+};
+// a thread of light from a to b (a soft band round a white core, crossed planes), laid along +z and stretched to the length
+const THREAD_V = (col) => (B) => B.both(() => { B.seg(-1, 0, 1, 0, .22, .22, col); B.seg(-1, 0, 1, 0, .1, .1, '#ffffff'); });
+function thread(c, key, pal, px, a, b, life, o = {}) {
+  if (SMOOTH.on) { // (Phase C: a soft beam of light, its ends followed when they move; one draw)
+    const A0 = typeof a === 'function' ? a() : a, B0 = typeof b === 'function' ? b() : b; if (!A0 || !B0) return null;
+    const mv = typeof a === 'function' || typeof b === 'function', pair = mv ? [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }] : null;
+    return glowBeam(c, A0, B0, { color: pal.Y, w: Math.max(.3, px * 6), life: Math.max(.2, life), reach: .06, raw: o.raw, sparks: life > .3, follow: mv ? () => { const A = typeof a === 'function' ? a() : a, B = typeof b === 'function' ? b() : b; if (!A || !B) return null; pair[0].x = A.x; pair[0].y = A.y; pair[0].z = A.z; pair[1].x = B.x; pair[1].y = B.y; pair[1].z = B.z; return pair; } : null });
+  }
+  const m = spv('thr' + pal.Y, THREAD_V(pal.Y), { z: true, r: 8 * px, opacity: o.opacity ?? .9, order: 7 }), len0 = 16 * px;
+  const kit = o.raw ? c.kit.raw : c.kit;
+  return kit.add(m, life, (e, k) => {
+    const A = typeof a === 'function' ? a() : a, B = typeof b === 'function' ? b() : b; if (!A || !B) return false;
+    m.position.set((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); m.lookAt(B.x, B.y, B.z);
+    m.scale.set(1, 1, Math.max(.05, Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) / len0));
+    fade(m, Math.min(1, e.t / .08) * (k > .75 ? (1 - k) / .25 : 1));
+  });
+}
+// a flat ground band from her along f, its long side along f: a glowing strip, white-hot down its middle
+const BAND_V = (col) => (B) => { sq(B, 0, 0, 1, .19, steps(col, 4)[1]); sq(B, 0, 0, 1, .11, col); sq(B, 0, 0, 1, .04, '#fff8e0'); };
+function band(c, key, pal, x, z, y, f, len, w, life, o = {}) {
+  if (SMOOTH.on) { const dx = Math.sin(f) * len / 2, dz = Math.cos(f) * len / 2; // (Phase C: a soft strip of light laid on the ground)
+    return glowBeam(c, { x: x - dx, y: y + .1, z: z - dz }, { x: x + dx, y: y + .1, z: z + dz }, { color: pal.Y, w: w * 1.6, flat: true, life, reach: .12, sparks: false }); }
+  const m = spv('bnd' + pal.Y, BAND_V(pal.Y), { flat: true, r: .8, opacity: o.opacity ?? .55, order: 4, lift: 0 });
+  m.position.set(x, y + .08, z); m.rotation.y = f - PI / 2; m.scale.set(len / 1.6, 1, w / .3);
+  return c.kit.add(m, life, (e, k) => { fade(m, Math.min(1, e.t / .12) * (k > .8 ? (1 - k) / .2 : 1) * (o.pulse ? .75 + .25 * Math.sin(e.t * 16) : 1)); });
+}
+
 // ------------------------------------------------------------------------------------------------ small local helpers
 const staff = (p) => at(p, p.facing, .55, 1.55); // the tip of her staff, raised
 // b03's pooled model drawn in ONE pass: a transparent double-sided material is drawn twice by three.js (its back faces, then its
 // front), and a voxel model is a closed box shell, so one pass shows the same (measured: two draws a piece, one with it); its
 // group given an order of its own so the batch's pieces sort as one block. CANDIDATE FOR THE KIT: voxel()'s forceSinglePass.
 const one = (m) => { if (m) { m.renderOrder = 7; for (const mt of m.userData.mats || []) mt.forceSinglePass = true; } return m; };
-const pv = (key, rows, pal, o) => one(pv0(key, rows, pal, o));
-// b04's thread and band, drawn the same way
-const thread = (...a) => { const e = thread0(...a); one(e?.obj); return e; };
-const band = (...a) => { const e = band0(...a); one(e?.obj); return e; };
+// (pv, thread, band: the smooth props above)
+// Olympus Fracture's crack of heaven: a jagged gold fissure laid along the line (was two dark crack decals)
+const FISSURE_V = (B) => { B.plane('xz'); let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647), P = [];
+  for (let i = 0; i <= 14; i++) P.push([-1 + i / 7, i % 14 ? (r() - .5) * .16 : 0]); B.bolt(P, .1, '#ffb43a', '#fff8e0', [[3, .18, 1], [7, .15, -1], [10, .2, 1]]); };
+function fissure(c, m, y, f, len, life) {
+  const q = spv('fissure', FISSURE_V, { lift: 0, order: 4 }); q.position.set(m.x, y + .09, m.z); q.rotation.y = f - PI / 2; q.scale.set(len / 2, 1, 2.4);
+  return c.kit.add(q, life, (e, k) => { q.scale.x = len / 2 * Math.min(1, e.t / .18); fade(q, k < .7 ? 1 : (1 - k) / .3); });
+}
 // a model held where pos() says, facing the camera, scaled by size(t) and faded by op(t) (k: its life's share)
 function held(c, obj, life, pos, o = {}) {
   const kit = o.raw ? c.kit.raw : c.kit;
@@ -145,7 +260,7 @@ const TICK = (v = .2) => (A, t) => { A.nz(t, { type: 'bandpass', q: 8, f: 3200, 
 const HUM = (f, d, v = .06) => (A, t) => { A.tone(t, { w: 'sine', fc: [[0, f], [d, f * 1.5]], a: d * .4, d, v }); A.tone(t, { w: 'triangle', fc: [[0, f * 2], [d, f * 3]], a: d * .5, d, v: v * .4 }); };
 
 // ------------------------------------------------------------------------------------------------ the skills
-export default {
+export default glowPack({
   // ================================================================ job 4 · Rune Archmage
   // ---- Prism Rupture (STRIKE, 150): a spinning violet prism cut from the air flies at the foe and bursts into shards on it
   'SKL-144': {
@@ -159,7 +274,7 @@ export default {
       held(c, pre, .3, (t) => { const P = staff(p); return { x: P.x, y: P.y + .35 + t * .4, z: P.z }; }, { size: (t) => .3 + t * 2.3 });
       runStd(c, {
         launch(c, from) { const m = pv('prz', PRISM, ARC, { px: .07 }); m.position.set(from.x, from.y + .2, from.z);
-          tr(c, () => (m.parent ? m.position : null), { color: '#9a6aff', size: .08, life: .2, dur: .9, every: .015 });
+          tr(c, () => (m.parent ? m.position : null), { color: '#9a6aff', size: .13, life: .22, dur: .9, every: .015 });
           return c.kit.add(m, 1, (e) => { m.rotation.y = e.t * 16; m.rotation.z = Math.sin(e.t * 9) * .3; }); },
         contact(c, P, foe) {
           const Q = foe ? chest(foe) : { x: P.x, y: P.y + .8, z: P.z };
@@ -343,7 +458,8 @@ export default {
         install(g); ST.echo = { x: ctr.x, z: ctr.z, r: R, until: now(g) + F, left: c.e.echoes };
         const Y = gy(c, ctr.x, ctr.z, p.pos.y), dome = pv('hex', HEX, ARC, { px: .34, opacity: .55 });
         held(c, dome, F, () => ({ x: ctr.x, y: Y + 2.2, z: ctr.z }), { size: (t) => (t < .2 ? .2 + t * 4 : 1 + Math.sin(t * 5) * .015), op: (t, k) => .55 * Math.min(1, t / .15) * (k > .92 ? (1 - k) / .08 : 1) * (ST.echo && ST.echo.left > 0 ? 1 : .4) }).launched = true;
-        const gm = c.kit.groundMark(ctr, { kind: 'sigil', r: R, color: '#7af0ff', life: F, grow: .04, fade: .08, opacity: .5 }); gm.launched = true;
+        if (SMOOTH.on) { let nx = 0; c.kit.add(null, F, (e) => { if (e.t < nx) return; nx = e.t + .9; glowRing(c, ctr, { color: '#7af0ff', r0: R * .82, r: R, life: .8, e: ST.echo && ST.echo.left > 0 ? .7 : .3 }); }).launched = true; } // (Phase C: its edge breathes soft light, no decal draw)
+        else { const gm = c.kit.groundMark(ctr, { kind: 'sigil', r: R, color: '#7af0ff', life: F, grow: .04, fade: .08, opacity: .5 }); gm.launched = true; }
         c.kit.wall(ctr, { color: '#9a6aff', r0: R, r1: R + .3, h: 1.4, layers: 3, life: .5 });
         c.finish(c.t + F + .1); play('sv4_149_close');
       } });
@@ -379,10 +495,11 @@ export default {
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) { const s = spots[i % 3]; if (s) { fl(c, { x: s.x, y: s.y + .8, z: s.z }, { color: '#d8c8ff', r: 2, life: .2 }); c.kit.shock(s, { color: '#7af0ff', r0: .4, r1: 2.4, life: .3 }); }
             for (const f of foes) fl(c, chest(f), { color: '#b08aff', r: .9, life: .14 }); play('sv4_151_flare', .7 + i * .1); return; }
-          const Y = gy(c, ctr.x, ctr.z, p.pos.y), col = pv('cpl', PILLAR, { Y: '#9a6aff', W: '#f0fcff' }, { px: .4 });
-          held(c, col, .6, () => ({ x: ctr.x, y: Y + 3.2, z: ctr.z }), { size: (t, k) => 1 - k * .3, op: (t, k) => (k > .4 ? (1 - k) / .6 : 1) });
+          const Y = gy(c, ctr.x, ctr.z, p.pos.y);
+          if (SMOOTH.on) column(c, { x: ctr.x, y: Y, z: ctr.z }, 6.4, { color: '#9a6aff', w: 1.4, life: .6, n: 12, up: 14 }); // (Phase C: a column of soft violet light)
+          else { const col = pv('cpl', PILLAR, { Y: '#9a6aff', W: '#f0fcff' }, { px: .4 }); held(c, col, .6, () => ({ x: ctr.x, y: Y + 3.2, z: ctr.z }), { size: (t, k) => 1 - k * .3, op: (t, k) => (k > .4 ? (1 - k) / .6 : 1) }); }
           const big = pv('cwh2', WHEEL, ARC, { flat: true, px: .4, opacity: .9 }); held(c, big, .6, () => ({ x: ctr.x, y: Y + .12, z: ctr.z }), { flat: true, spin: 4, size: (t) => .6 + t, op: (t, k) => .9 * (1 - k) });
-          c.kit.shock(ctr, { color: '#d8c8ff', r0: 1, r1: R + 1.2, life: .5 });
+          c.kit.shock(ctr, { color: '#d8c8ff', r0: 1, r1: R + 1.2, life: .5 }); burst(c, { x: ctr.x, y: Y + 2.4, z: ctr.z }, { col: '#b08aff', r: 5.5, life: .5, n: 16, order: 7 });
           for (const f of foes) fl(c, chest(f), { color: '#ffffff', r: 1.3, life: .18 });
           g.flash?.(.12, '#d8c8ff'); g.shake?.(.5); g.hitstop?.(.07); play('sv4_151_fire');
         },
@@ -410,8 +527,9 @@ export default {
       c.kit.core(staff(p), { color: '#fff0b0', r: .16, life: .42 });
       c.at(.4, null, () => {
         const A = staff(p), B = at(p, o.f, len, 1.2), life = h.n * h.every + .25;
-        thread(c, 'grg', BEAMG, .24, A, B, life); thread(c, 'grw', BEAMW, .1, A, B, life);
+        thread(c, 'grg', BEAMG, .24, A, B, life); if (!SMOOTH.on) thread(c, 'grw', BEAMW, .1, A, B, life); // (Phase C: one soft beam, its own white-hot core)
         for (let i = 0; i < 4; i++) { const d = 3 + i * 3.6, P = at(p, o.f, d, 1.2 + rnd(-.2, .3));
+          if (SMOOTH.on) { glowDot(c, P, { color: '#ffe070', size: 1.3, life: .4, flare: true, delay: .03 + i * .07 }); continue; } // (stars of light along it)
           c.at(.43 + i * .07, null, () => held(c, pv('gst', STAR, GSTAR, { px: .15 }), .4, () => P, { size: (t) => .3 + Math.sin(Math.min(1, t / .4) * PI) * 1.2 })); }
         play('sv4_152_ray');
       });
@@ -458,11 +576,12 @@ export default {
       const p = c.p, g = c.g, o = c.origin, len = c.e.range, Y0 = p.pos.y;
       play('sv4_154_crack', .9);
       c.at(.25, null, () => { const m = at(p, o.f, len / 2, 0); band(c, 'olf', { Y: '#ffd24a' }, m.x, m.z, gy(c, m.x, m.z, Y0), o.f, len, .5, 1.2, { opacity: .85, pulse: true });
-        c.kit.groundMark(at(p, o.f, len * .3, 0), { kind: 'crack', r: 2.2, color: '#ffcf4a', life: 1.3, rot: o.f }); c.kit.groundMark(at(p, o.f, len * .72, 0), { kind: 'crack', r: 2.2, color: '#ffcf4a', life: 1.2, rot: o.f + .4 }); });
+        fissure(c, m, gy(c, m.x, m.z, Y0), o.f, len * .95, 1.3); });
       runStd(c, { impact(c, h, ctr, foes) {
         for (const f of foes) fl(c, chest(f), { color: h.heavy ? '#ffffff' : '#ffe9a0', r: h.heavy ? 1.2 : .8, life: .14 });
         if (!h.heavy) { play('sv4_154_glow', .7); return; }
         for (let i = 0; i < 4; i++) { const P = at(p, o.f, 2 + i * 3.3, 0); P.y = gy(c, P.x, P.z, Y0);
+          if (SMOOTH.on) { column(c, P, 2.8, { color: '#ffd24a', w: .55, life: .4, delay: i * .04, n: 7, up: 5 }); continue; } // (Phase C: columns of gold light)
           c.at(c.t + i * .04, null, () => held(c, pv('olp', PILLAR, { Y: '#ffd24a', W: '#fffbe8' }, { px: .16 }), .4, () => ({ x: P.x, y: P.y + 1.3 + i * .02, z: P.z }), { size: (t, k) => .4 + Math.min(1, t / .06) * .8 * (1 - k * .5), op: (t, k) => (k > .5 ? (1 - k) / .5 : 1) })); }
         g.shake?.(.3); g.hitstop?.(.04); play('sv4_154_burst');
       } });
@@ -608,7 +727,7 @@ export default {
           if (!h.heavy) { if (S) fl(c, S, { color: '#ffffff', r: 4.5, life: .2 }); c.kit.shock(ctr, { color: '#ffd24a', r0: 1, r1: R, life: .35 });
             for (const f of foes) fl(c, chest(f), { color: '#fff4c0', r: .9, life: .12 }); play('sv4_159_flare', .7 + i * .1); return; }
           const Y = gy(c, ctr.x, ctr.z, p.pos.y);
-          fl(c, { x: ctr.x, y: Y + 2.2, z: ctr.z }, { color: '#ffffff', r: 7, life: .3 });
+          fl(c, { x: ctr.x, y: Y + 2.2, z: ctr.z }, { color: '#ffffff', r: 7, life: .3 }); burst(c, { x: ctr.x, y: Y + 2.6, z: ctr.z }, { col: '#ffd24a', r: 7, life: .55, n: 16, order: 7 });
           c.kit.wall(ctr, { color: '#fff2c0', r0: .8, r1: R + 1.5, h: 1.6, layers: 3, life: .6 });
           c.kit.debris({ x: ctr.x, y: Y + .3, z: ctr.z }, { n: 10, colors: ['#ffd24a', '#ffffff', '#7a5ad8'], size: .18, speed: 6, up: 6, life: 1 });
           for (const f of foes) { fl(c, chest(f), { color: '#ffffff', r: 1.4, life: .2 }); c.core.cc(c, f, c.e.stun, ctr); }
@@ -623,4 +742,4 @@ export default {
       sv4_159_burst: { rv: 1.2, f(A, t) { BOOM(1.1)(A, t); A.tone(t - .25, { w: 'sine', fc: [[0, 880], [.25, 60]], a: .01, d: .25, v: .12 }); A.metal(t, 523, [1, 1.5, 2.25, 3], [.4, .3, .2, .1], [1.4, 1.1, .8, .5], .12); A.nz(t, { type: 'highpass', fc: [[0, 1500], [.6, 6000]], a: .002, d: .6, v: .3 }); } },
     },
   },
-};
+}, { 'SKL-145': [.45, '#9a6aff', 1.3], 'SKL-153': [.4, '#ffd24a', 1.4], 'SKL-156': [.34, '#ffd860', 1.5], 'SKL-158': [.42, '#ffe9a0', 1.6] });

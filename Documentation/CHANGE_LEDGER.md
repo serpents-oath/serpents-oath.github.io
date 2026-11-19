@@ -24,6 +24,17 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   The ranges are streaming noise, and the program counts are within run-to-run noise.
 - **Verified:** `node --check`. Before/after sheets are in `shots/worldlook7-fields.jpg` and `shots/worldlook7-ground.jpg`.
 
+## 2026-11-19 — Skills v4 look, Phase C (option 2): the wizard's 64 skills in soft glow (branch `v4lookW`)
+- **Asked (Roy 18.11):** option 2 for every skill, "no more designs with unclear squares", higher-level skills richer (brief v4lookC, docs/skills-rework.md §9).
+- **Changed (js/skillsv4/skills/b07.js-b10.js only, look only):** each cast's kit view (`glowKit`, by `glowPack` round every run) draws the kit's sprite pieces as soft glow
+  in the shared particle draw (flash = flare + halo + ground light, shock = thick ring of light, trail = glow wake, runes = motes, debris = lit chips); the
+  vector props in smooth light (pxSmooth) with gradient discs; bursts = glowBurst; b08's threads and bands = glowBeam, pillars = columns of light (`column`);
+  b10's sky beams = glowBeam; blessings get an `aura` (thick ring, light, rising motes; AURA tables, bigger by tier); a few decals and second beams dropped for draws.
+- **Not changed:** damage, hit timing, mana, cooldowns, mechanics; no shared file; no new program (glow.js / pxify only).
+- **Draws (8-foe crowd, glow draw counted, crowd max):** 121 3, 128 2, 130 3, 134 3, 135 3, 143 3, 149 3, 151 3, 159 3, 165 2, 167 3, 172 2, 175 5, 183 5, 186 2, 188 3, 191 4.
+- **Tests:** b07 cast/extras 53/0 + shots; b08 cast (all 16) / cut / draws / shots; b09 cast (16) / extras (new glow check) / shots; b10 cast (16) / extras / shots; skillsv4_wiring 49/0 (run in parts: the machine is loaded).
+- **Sheets:** `/mnt/project-files/serpents-oath/shots/skillsv4_b07_look.jpg` ... `skillsv4_b10_look.jpg`.
+
 ## 2026-11-19 — The world in the character's painted style, part 6: walls, gates, docks, field props (branch `worldlook6`)
 - **Asked:** after part 5: walls and gates, docks and field props (carts, crates, fences, statues), then the ground. Baked detail only, with no new materials or draws. Footprints, colliders, names and layouts are kept. Bolder where it reads at the default camera.
 - **Changed (js/props.js, all in the props' existing bakes, no dice drawn):**
