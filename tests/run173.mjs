@@ -66,7 +66,10 @@ try {
   console.log(`      (frames ~${(T[T.length - 1][0] / T.length * 1000).toFixed(0)} ms; ramp start game t ${tStart.toFixed(3)} s, runT ${S?.[4].toFixed(3)}; top at game t ${X?.[0].toFixed(3)})`);
   ok(`the ramp starts ${tStart.toFixed(2)} s (game time) after W, run clock ${S?.[4].toFixed(2)} s (3.0, was 4.5)`, near(tStart, 3, .15 + frame) && near(S?.[4], 3, .1 + frame), { tStart, runT: S?.[4] });
   ok(`no ramp before it: autoK 1 for the first 3 s`, T.filter((q) => q[0] < 2.9).every((q) => q[3] <= 1.001));
-  ok(`the ramp is at its top ${rampLen.toFixed(2)} s after it starts (3.6, was 4.5)`, near(rampLen, 3.6, .15 + frame), rampLen);
+  // (both ends are read 1e-3 inside the smoothstep: with a top of 1.3 that is e0 ~ .033 of the ramp at each end, so the measured length is ramp x (1 - 2 e0))
+  let e0 = 0; for (let k = 0; k < 60; k++) e0 += ((1e-3 / (AUTO_RUN.max - 1)) - (3 * e0 * e0 - 2 * e0 ** 3) > 0 ? 1 : -1) * .5 ** (k + 2) * 2;
+  const rampSeen = AUTO_RUN.ramp * (1 - 2 * e0);
+  ok(`the ramp is at its top ${rampLen.toFixed(2)} s after it starts (3.6, was 4.5; ${rampSeen.toFixed(2)} between the 1e-3 marks)`, near(rampLen, rampSeen, .15 + frame), rampLen);
   ok(`the run look starts with the ramp (anim.run from autoK > 1, not before)`, S?.[6] === true && T.filter((q) => q[0] < 2.9).every((q) => !q[6]));
   ok(`walk before the ramp ${walk.toFixed(3)} m/s (6.207, unchanged)`, near(walk, 6.2073, .2), walk);
   ok(`full run measured over 1.2 s: ${top.toFixed(3)} m/s = ${(top / walk).toFixed(3)} x the walk (1.3, movefeel)`, near(top, 6.2073 * RUN_K, .3), top);
@@ -122,7 +125,7 @@ try {
   const meanLa = (R) => { const q = R.rows.filter((q) => q[0] > .6); return q.reduce((a, b) => a + Math.abs(b[2]), 0) / Math.max(1, q.length); }; // (|stride heading| off her facing)
   const run = async (keys, s = 1.6) => { await openLine(40, []); await wait(.8); const A = await aimRight(); return { A, R: await hold(keys, s) }; };
 
-  const PACE = 6.2073, back = (R) => Math.abs(R.rel) > Math.PI - .25, side = (R) => near(Math.abs(R.rel), Math.PI / 2, .25), ahead = (R) => Math.abs(R.rel) < .25;
+  const PACE = 6.2073, back = (R) => Math.abs(R.rel) > Math.PI - .25, side = (R) => near(Math.abs(R.rel), Math.PI / 2, .25), ahead = (R) => Math.abs(R.rel) < .5; // (ahead: the cursor's ground point is a little off her screen-right line and she nears it)
   const W1 = await run(['w']);
   ok(`the cursor to her right on the screen is the game's aim (${W1.A.aim?.toFixed(2)} rad), standing she faces it (${W1.A.facing.toFixed(2)})`, W1.A.aim !== null && yawTo(W1.A.facing, W1.A.aim) < .2, W1.A);
   ok(`W: up the screen (${W1.R.sdx.toFixed(0)}, ${W1.R.sdy.toFixed(0)} px), not toward the cursor, a strafe off her facing (${W1.R.rel.toFixed(2)} rad), ${W1.R.v.toFixed(2)} m/s`, W1.R.sdy < -3 * Math.abs(W1.R.sdx) && side(W1.R) && near(W1.R.v, PACE, .5), W1.R);

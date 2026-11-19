@@ -132,7 +132,8 @@ if (want('facing')) {
     ok('[facing] Keyboard only: the cursor does not turn her', dAng(f0, f1) < .05, { f0, f1 });
     await page.evaluate(() => __T.C.setCtlMode('mouse', { store: false }));
   }
-  // walking: she faces the walk, not the cursor; a click snaps the blow to the cursor
+  // walking (movefeel, Roy 19.11: "the mouse points where the character looks"; was: she faced the walk): W walks her up the screen,
+  // not toward the cursor, while she faces the cursor; a click snaps the blow to the cursor
   {
     const cx = c.x + 160, cy = c.y;
     await page.evaluate(() => { __g.storyFight = true; });
@@ -141,15 +142,15 @@ if (want('facing')) {
     await page.keyboard.down('KeyW'); await frames(page, 20);
     const r = await page.evaluate(([x, y]) => ({ f: __g.player.facing, x: __g.player.pos.x, z: __g.player.pos.z, cur: __T.angTo(x, y) }), [cx, cy]);
     const walk = Math.atan2(r.x - p0.x, r.z - p0.z);
-    ok('[facing] walking with W she faces the walk, not the cursor', Math.hypot(r.x - p0.x, r.z - p0.z) > .5 && dAng(r.f, walk) < .3 && dAng(r.cur, walk) > .6, { ...r, walk });
+    ok('[facing] walking with W she faces the cursor, and W walks her the screen\'s way, not toward it', Math.hypot(r.x - p0.x, r.z - p0.z) > .5 && dAng(r.f, r.cur) < .3 && dAng(r.cur, walk) > .6, { ...r, walk });
     await page.mouse.down(); await frames(page, 1); await page.mouse.up();
     const a = await page.evaluate(async ([x, y]) => { for (let i = 0; i < 1; i++) await new Promise((q) => requestAnimationFrame(q)); return { f: __g.player.facing, atk: __g.player.atk, cur: __T.angTo(x, y) }; }, [cx, cy]);
     ok('[facing] a click while walking: the blow goes toward the cursor', a.atk >= 0 && dAng(a.f, a.cur) < .3, a);
     await page.evaluate(() => new Promise((r) => { const f = () => (__g.player.atk < 0 ? r() : requestAnimationFrame(f)); f(); })); await frames(page, 20);
     // move154 (Roy 13.11): a blow begun on the move keeps her facing the cursor for AIM_LINGER s after it (the chain's gap): wait that out
     await page.evaluate(async () => { const { AIM_LINGER } = await import('/js/entities.js'), g = __g, t0 = g.time; await new Promise((r) => { const f = () => (g.time - t0 > AIM_LINGER + .4 ? r() : requestAnimationFrame(f)); f(); }); });
-    const w = await page.evaluate(() => ({ f: __g.player.facing, atk: __g.player.atk }));
-    ok('[facing] after the blow, still walking: she faces the walk again', w.atk < 0 && dAng(w.f, walk) < .35, { ...w, walk });
+    const w = await page.evaluate(([x, y]) => ({ f: __g.player.facing, atk: __g.player.atk, cur: __T.angTo(x, y) }), [cx, cy]);
+    ok('[facing] after the blow, still walking: she faces the cursor again (movefeel)', w.atk < 0 && dAng(w.f, w.cur) < .35, { ...w, walk });
     await page.keyboard.up('KeyW');
   }
   allErr.push(...errors); await ctx.close();
