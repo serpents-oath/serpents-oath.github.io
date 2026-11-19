@@ -41,10 +41,10 @@
 // column of light facing the camera), rainOf (a pooled rain of one mask over a disc, no allocation).
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
-import { setOpacity } from '../../skillkit.js';
+import { setOpacity, SMOOTH } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield } from '../prims.js';
-import { vox as vox0, bill, burn } from '../vfx.js';
+import { vox as vox0, bill, burn, glowBeam, groundLight, palColor, glowDot } from '../vfx.js';
 import { disc, voxZ, lasting, pv as spv, burst, glowPack, sparks as gsparks } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -286,6 +286,8 @@ function ray(c, getA, getB, o = {}) {
 // a straight column of light standing at P, hgt tall, facing the camera; o.drop: it comes down from its top over that time
 function beam(c, P, hgt, o = {}) {
   const px = o.px ?? .14, rows = BEAM, w = o.w ?? 1, life = o.life ?? .3, y0 = P.y, sy = hgt / (rows.length * px);
+  if (SMOOTH.on) { const col = palColor(o.pal || BEAM_DAWN, '#ffd24a'); // (Phase C: a soft beam of light down from the sky, its foot lit)
+    groundLight(c, P, { color: col, r: 1.6 * w, life: life * 1.4, e: .45 }); return glowBeam(c, { x: P.x, y: y0 + hgt, z: P.z }, { x: P.x, y: y0, z: P.z }, { color: col, w: px * 3 * w * 1.6, life: life * 1.2, reach: o.drop ?? .06, sparks: true }); }
   const m = vox('beam' + (o.pk || 'd') + px, rows, o.pal || BEAM_DAWN, { px, depth: 1, outline: false });
   m.position.set(P.x, y0 + hgt / 2, P.z); m.scale.set(w, sy, 1);
   return c.kit.add(m, life, (e, k, dt, cam) => {
@@ -742,10 +744,12 @@ export default glowPack({
         impact(c, h, ctr, foes, i) {
           const T = c.markTgt, P = alive(T) ? T.pos : ctr, gy = c.kit.raw.ground(P.x, P.z, P.y);
           beam(c, { x: P.x, y: gy, z: P.z }, 9, { px: .2, life: .34, drop: .06, w: i === 3 ? 1.5 : 1.1 });
-          const st = vox('star8.09', STAR8, STAR_PAL, { px: .09, depth: 1, outline: false }), sx = P.x, sz = P.z;
-          c.kit.add(st, .34, (e, k, dt, cam) => { st.position.set(sx, gy + 9, sz); bill(st, cam); st.rotateZ(e.t * 4); const s = 1 + k; st.scale.set(s, s, s); setOpacity(st, 1 - k); });
+          if (SMOOTH.on) glowDot(c, { x: P.x, y: gy + 9, z: P.z }, { color: '#ffe08a', size: 1.6, life: .34, flare: true }); // (Phase C: the star a soft flare)
+          const st = SMOOTH.on ? null : vox('star8.09', STAR8, STAR_PAL, { px: .09, depth: 1, outline: false }), sx = P.x, sz = P.z;
+          if (st) c.kit.add(st, .34, (e, k, dt, cam) => { st.position.set(sx, gy + 9, sz); bill(st, cam); st.rotateZ(e.t * 4); const s = 1 + k; st.scale.set(s, s, s); setOpacity(st, 1 - k); });
           c.kit.shock({ x: P.x, y: gy, z: P.z }, { color: '#ffc8a0', r0: .3, r1: 1.9, life: .3 });
-          if (have) { const A0 = { x: lx, y: ly, z: lz }, B0 = { x: P.x, y: gy + .1, z: P.z }; ray(c, () => A0, () => B0, { life: .3, pal: RAY_GOLD, pk: 'g', w: 2.5, draw: .05 }); }
+          if (have && SMOOTH.on) { for (let q = 0; q <= 1.001; q += .1) glowDot(c, { x: lx + (P.x - lx) * q, y: ly + .2, z: lz + (P.z - lz) * q }, { color: '#ffd24a', size: .7, life: .32, delay: q * .05 }); } // (Phase C: the dawn's line runs on the ground in soft light)
+          else if (have) { const A0 = { x: lx, y: ly, z: lz }, B0 = { x: P.x, y: gy + .1, z: P.z }; ray(c, () => A0, () => B0, { life: .3, pal: RAY_GOLD, pk: 'g', w: 2.5, draw: .05 }); }
           lx = P.x; lz = P.z; ly = gy + .1; have = true;
           if (foes.length) g.hitstop?.(.03);
           play('sv4_188_column', .7 + i * .1);
