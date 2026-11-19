@@ -52,7 +52,8 @@ async function playChecks(page, mode) {
   s = await stepTo(page, 1100); await frame(page); const tb = await titleBox(page);
   ok(`${mode}: 1.1 s: title "LEVEL UP", shown, inside the screen`, tb && tb.text === 'LEVEL UP' && tb.vis === 'visible' && tb.op > .9 && tb.l >= 0 && tb.t >= 0 && tb.r <= tb.W && tb.b <= tb.H, tb);
   const head = await page.evaluate(() => { const g = __g, p = g.player.pos.clone().setY(g.player.pos.y + 1.8).project(g.R.camera); return (-p.y * .5 + .5) * innerHeight; });
-  ok(`${mode}: the title sits over her head`, tb && tb.b <= head + 4, { titleBottom: tb?.b, head });
+  const bb = await page.evaluate(() => document.querySelector('#banner .levelup')?.getBoundingClientRect().bottom ?? null);
+  ok(`${mode}: the title sits over her head (its middle above her head) and under the banner`, tb && (tb.t + tb.b) / 2 <= head && (bb == null || tb.t >= bb - 1), { titleTop: tb?.t, titleBottom: tb?.b, head, bannerBottom: bb });
   s = await stepTo(page, 1600); ok(`${mode}: 1.6 s: sigil and shaft and ribbons done`, s.visible === 0, s);
   s = await stepTo(page, 2400); const tb2 = await titleBox(page);
   ok(`${mode}: 2.35 s: ended, nothing left (meshes out of the scene, title hidden)`, !s.on && s.visible === 0 && tb2.vis === 'hidden' && await page.evaluate(() => !__g.scene.getObjectByName('levelupfx')), { s, vis: tb2.vis });
@@ -116,26 +117,30 @@ try {
 
   // ---- the proof frames: 8 moments of one level-up from the game camera, a strip (jpg) and a gif
   if (only.includes('sheet')) {
+    // the default game camera, the HUD as it is; then three of the moments cropped round her (one row)
     const { page, ctx } = await openGame(browser, PORT, { mode: 'campaign', lvl: 12, label: 'sheet', w: 960, h: 600 });
     await prep(page);
-    await page.evaluate(() => { const g = __g; g.floatAt = () => {}; g.cam.autoZoom = false; g.cam.zoom = .6; }); // (the camera a little closer than the default, so the frames read)
+    await page.evaluate(() => { __g.floatAt = () => {}; const st = document.createElement('style'); st.textContent = '#toast, #itemfeed { visibility: hidden !important; }'; document.head.appendChild(st); }); // (no "you can now wield" toast over the frames)
     await sleep(2500);
-    await page.evaluate(() => { const st = document.createElement('style'); st.textContent = '#ui > :not(#banner) { visibility: hidden !important; }'; document.head.appendChild(st); }); // (the HUD hidden in the frames)
-    await levelUp(page);
-    await page.evaluate(() => { document.querySelector('#banner .levelup')?.style.setProperty('visibility', 'hidden'); }); // (the frames show the effect; the banner is the old HUD message, unchanged)
     const TMP = '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/lu/frames'; fs.mkdirSync(TMP, { recursive: true });
-    const STRIP = [120, 400, 640, 760, 900, 1150, 1500, 2000], GIF = []; for (let ms = 0; ms <= 2350; ms += 100) GIF.push(ms);
+    const STRIP = [120, 400, 640, 760, 900, 1150, 1500, 2000], CLOSE = [640, 760, 1150], GIF = []; for (let ms = 0; ms <= 2350; ms += 100) GIF.push(ms);
     const all = [...new Set([...STRIP, ...GIF])].sort((a, b) => a - b);
-    const ctr = await page.evaluate(() => { const g = __g, p = g.player.pos.clone().setY(g.player.pos.y + .9).project(g.R.camera); return [(p.x * .5 + .5) * innerWidth, (-p.y * .5 + .5) * innerHeight]; });
-    const clip = { x: Math.round(Math.max(0, Math.min(960 - 600, ctr[0] - 300))), y: Math.round(Math.max(0, Math.min(600 - 520, ctr[1] - 300))), width: 600, height: 520 };
-    for (const ms of all) { await stepTo(page, ms); await frame(page); await page.screenshot({ path: `${TMP}/f${String(ms).padStart(4, '0')}.png`, clip }); }
+    const pad = (ms) => String(ms).padStart(4, '0');
+    await levelUp(page);
+    for (const ms of all) { await stepTo(page, ms); await frame(page); await page.screenshot({ path: `${TMP}/f${pad(ms)}.png` }); }
+    // the closer look: the same frames cropped round her (480 x 300 of the 960 x 600 view)
+    const ctr = await page.evaluate(() => { const g = __g, p = g.player.pos.clone().setY(g.player.pos.y + 1.2).project(g.R.camera); return [(p.x * .5 + .5) * innerWidth, (-p.y * .5 + .5) * innerHeight]; });
+    const cx = Math.round(Math.max(0, Math.min(960 - 480, ctr[0] - 240))), cy = Math.round(Math.max(0, Math.min(600 - 300, ctr[1] - 170)));
+    for (const ms of CLOSE) execSync(`convert ${TMP}/f${pad(ms)}.png -crop 480x300+${cx}+${cy} +repage ${TMP}/c${pad(ms)}.png`);
     await ctx.close();
-    const lab = STRIP.map((ms, i) => `\\( ${TMP}/f${String(ms).padStart(4, '0')}.png -resize 300x -gravity north -fill '#fff5d4' -undercolor '#0008' -pointsize 15 -annotate +0+4 ' ${ms} ms ' \\)`).join(' ');
-    execSync(`convert ${lab.split(' \\( ').slice(0, 4).join(' \\( ')} +append ${TMP}/r1.png`, { shell: '/bin/bash' });
-    execSync(`convert \\( ${lab.split(' \\( ').slice(4).join(' \\( ')} +append ${TMP}/r2.png`, { shell: '/bin/bash' });
+    const cell = (f, ms, w, tag = '') => `\\( ${f} -resize ${w}x -gravity north -fill '#fff5d4' -undercolor '#000a' -pointsize 15 -annotate +0+4 ' ${ms} ms${tag} ' \\)`;
+    const row = (cells, out) => execSync(`convert ${cells.join(' ')} +append ${out}`, { shell: '/bin/bash' });
+    row(STRIP.slice(0, 4).map((ms) => cell(`${TMP}/f${pad(ms)}.png`, ms, 400)), `${TMP}/r1.png`);
+    row(STRIP.slice(4).map((ms) => cell(`${TMP}/f${pad(ms)}.png`, ms, 400)), `${TMP}/r2.png`);
+    row(CLOSE.map((ms) => cell(`${TMP}/c${pad(ms)}.png`, ms, 533, ', closer crop')), `${TMP}/r3.png`);
     fs.mkdirSync(OUT, { recursive: true });
-    execSync(`convert ${TMP}/r1.png ${TMP}/r2.png -append -quality 82 ${OUT}/levelup_new.jpg`);
-    execSync(`ffmpeg -y -loglevel error -framerate 10 -pattern_type glob -i '${TMP}/f*.png' -vf "fps=10,scale=360:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" ${OUT}/levelup_new.gif`, { shell: '/bin/bash' });
+    execSync(`convert ${TMP}/r1.png ${TMP}/r2.png \\( ${TMP}/r3.png -resize 1600x \\) -append -quality 80 ${OUT}/levelup_new.jpg`, { shell: '/bin/bash' });
+    execSync(`ffmpeg -y -loglevel error -framerate 10 -pattern_type glob -i '${TMP}/f*.png' -vf "fps=10,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" ${OUT}/levelup_new.gif`, { shell: '/bin/bash' });
     for (const f of fs.readdirSync(TMP)) fs.unlinkSync(`${TMP}/${f}`);
     console.log('      sheet', `${OUT}/levelup_new.jpg`, fs.statSync(`${OUT}/levelup_new.jpg`).size, `${OUT}/levelup_new.gif`, fs.statSync(`${OUT}/levelup_new.gif`).size);
   }
