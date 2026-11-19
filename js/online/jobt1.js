@@ -253,7 +253,7 @@ const RUN = {
         for (const f of foes) {
           const at = { x: f.pos.x, y: f.pos.y + (f.T?.height || 1.8) * .55, z: f.pos.z };
           c.kit.flash(at, { color: behind ? '#ff5a8a' : '#9a8ad0', r: behind ? 1.6 : 1, life: .22 });
-          if (behind) { T1S.expose(g, f); g.floatAt?.(f.pos, L('מאחור!', 'Behind!'), 'crit', 2.8); c.kit.groundMark(f.pos, { kind: 'sigil', color: '#ff5a8a', r: 1, life: 1.2 }); play('proc_execute', .7); g.hitstop?.(.06); }
+          if (behind) { T1S.expose(g, f); g.floatAt?.(f.pos, L('מאחור!', 'Behind!'), 'crit', 2.8, { word: 'BEHIND' }); c.kit.groundMark(f.pos, { kind: 'sigil', color: '#ff5a8a', r: 1, life: 1.2 }); play('proc_execute', .7); g.hitstop?.(.06); }
         }
         play('swing3', .7);
       },
