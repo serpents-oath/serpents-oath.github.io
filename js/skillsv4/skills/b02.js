@@ -88,7 +88,7 @@ export default {
           const st = { a: 0 };
           lasting(c, c.kit.add(null, 3.2, (e, k, dt) => {
             const t = e.t, op = t > 2.8 ? Math.max(0, (3.2 - t) / .4) : 1;
-            if (beat(st, dt, .1)) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + (i % 3) * .1, r = 2.35 + (i % 2) * .2; mote(g, P.x + Math.sin(a) * r, P.y + .2, P.z + Math.cos(a) * r, i % 4 ? MARBLE : GOLD, (.75 + (i % 3) * .12) * op, .16, 1, 1); }
+            if (beat(st, dt, .1)) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + (i % 3) * .1, r = 2.35 + (i % 2) * .2; mote(g, P.x + Math.sin(a) * r, P.y + .2, P.z + Math.cos(a) * r, i % 4 ? '#ffc860' : '#ff9a40', (.55 + (i % 3) * .1) * op, .16, 1, 1); }
             if (t % .5 < dt && t < 3) for (const f of c.core.targets({ kind: 'circle', x: P.x, z: P.z, r: 2.5, cap: 8, los: false })) c.core.cc(c, f, { k: 'slow', amt: .35, dur: .6 });
           }), 3.2);
           g.shake?.(.3); if (foes.length) g.hitstop?.(.06);

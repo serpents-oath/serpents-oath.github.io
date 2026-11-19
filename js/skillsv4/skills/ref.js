@@ -67,7 +67,7 @@ export default {
         fly(c, pos, dir) { if (Math.random() < .5) mote(c.g, pos.x, pos.y, pos.z, '#bfe8ff', .1, .35, 1, 1, 0, -1, 0); void dir; }, // (drops shaken off it)
         contact(c, P, foe) {
           const Y = foe ? foe.pos.y + 1 : P.y;
-          glowBurst(c, { x: P.x, y: Y, z: P.z }, { color: '#9ad8f0', size: 1, r: .9, n: 8, speed: 3.5, ring: false });
+          pop(c, { x: P.x, y: Y, z: P.z }, '#3aa8f0', .8); glowBurst(c, { x: P.x, y: Y, z: P.z }, { color: '#6ac0f0', size: 1, r: 1.3, n: 12, speed: 4, ring: false }); // (the splash: a burst of sea light, drops flung)
           c.kit.groundMark({ x: P.x, y: P.y, z: P.z }, { kind: 'venom', r: .6, color: '#7fc8e8', life: 1.1 }); // (a splash of drops)
           play(foe ? 'sv4_000_slap' : 'sv4_000_splash'); if (foe) c.g.hitstop?.(.03);
         },

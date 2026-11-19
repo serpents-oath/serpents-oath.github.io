@@ -17,7 +17,7 @@ import { audio } from '../../audio.js';
 import { dmgMulOf } from '../../skillrules.js';
 import { SKILLS } from '../../weapons.js';
 import { shield } from '../prims.js';
-import { sparks, stick, lasting, upright, hurtMods, inFront, glowArc, glowBeam, glowWall, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowDot, glowStreak, ramp, emit } from '../vfx.js';
+import { sparks, stick, lasting, upright, hurtMods, inFront, glowArc, glowBeam, glowWall, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowDot, glowStreak, ramp, emit, mote, beat } from '../vfx.js';
 export { sparks, stick, lasting, upright, hurtMods, inFront }; // (moved to ../vfx.js, the shared kit; kept here for any file importing them from b01.js)
 
 const PI = Math.PI;
@@ -32,19 +32,11 @@ const ease = (q) => 1 - (1 - q) * (1 - q);
 // Roy 18.11, option 2 ("no more designs with unclear squares"; docs/skills-rework.md §9): no props, no masks. Every skill is drawn
 // with glow.js (via ../vfx.js): sweeping crescents (glowArc), beams, ring walls, bursts, sparks with trails, light on the ground,
 // light smoke by tier. A light that rides a moving thing (an orbiting aegis, a falling ingot, a ghost at her shoulder, a banner's
-// flame) is a stream of soft glows (mote, below) into the one shared particle draw, so it costs no draw of its own.
+// flame) is a stream of soft glows (mote, glow.js) into the one shared particle draw, so it costs no draw of its own.
 // mote(g, x, y, z, color, size, life, shape, e, vx, vy, vz, trail): one soft glow (shape 1), streak (2: needs a velocity), smoke (3),
 // flare (4) or ground light (7) at a point, in the colour's three tones. One module scratch record: no allocation.
-// (a glow lives at least MOTE_MIN s, its light scaled down to match: a shorter one could be born and gone between two frames on a
-// slow machine, its spawn written after the shared draw's upload; a stream of them overlaps to about the light asked for)
-const MOTE_MIN = .18;
-const MS = { p: { x: 0, y: 0, z: 0 }, v: [0, 0, 0], life: .12, size: .4, shape: 1, gmul: 0, grow: 0, c0: null, c1: null, e: 1, solid: 0, delay: 0, trail: .06 };
-export function mote(g, x, y, z, color, size = .4, life = .12, shape = 1, e = 1, vx = 0, vy = 0, vz = 0, trail = .06) {
-  const R = ramp(color), L = Math.max(MOTE_MIN, life); MS.p.x = x; MS.p.y = y; MS.p.z = z; MS.v[0] = vx; MS.v[1] = vy; MS.v[2] = vz; MS.life = L; MS.size = size; MS.shape = shape;
-  MS.c0 = shape === 3 ? R.mid : R.hot; MS.c1 = shape === 3 ? R.deep : R.mid; MS.e = e * life / L; MS.solid = shape === 3 ? .4 : 0; MS.trail = trail; emit(g, MS);
-}
-// a piece's frame update on a beat: true once every `every` seconds of its life (st: its own { a } accumulator)
-export const beat = (st, dt, every) => ((st.a += dt) >= every ? ((st.a -= every), true) : false);
+// (mote / beat live in glow.js now, toolkit 049eb38; kept exported from here for ref.js and b02.js)
+export { mote, beat } from '../vfx.js';
 const COPPER = '#ff9440', STEEL = '#b0dcff', BRONZE = '#ffa040';
 // the visibility pass (coordinator 19.11, against the mock-up's column 2: "every skill clearly visible and identifiable at the
 // default camera"): pop, a strong core (a white-hot flare, the colour's halo round it, the ground lit under it), and pillar, a
@@ -60,8 +52,8 @@ export function pop(c, P, color, s = 1, o = {}) {
 export function pillar(c, p, color, o = {}) {
   const P = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, h = o.h ?? 3.4, s = o.s ?? 1;
   glowBeam(c, P, { x: P.x, y: P.y + h, z: P.z }, { w: o.w ?? 1.6, reach: o.reach ?? .14, life: o.life ?? .75, color, sparks: false, light: false });
-  pop(c, { x: P.x, y: P.y + 1.1, z: P.z }, color, s, { hot: o.hot });
-  glowRing(c, P, { color, r0: .4, r: 2.2 * s, life: .45, e: 1.4 });
+  pop(c, { x: P.x, y: P.y + 1.1, z: P.z }, color, s * 1.2, { hot: o.hot, life: 1.7 });
+  glowRing(c, P, { color, r0: .4, r: 2.6 * s, life: .65, e: 1.6 });
   glowSparks(c, { x: P.x, y: P.y + .2, z: P.z }, { color, n: o.n ?? 16, speed: 1.4, up: 5.5, gravity: .2, life: .8 });
 }
  // (light, saturated mid tones: the ramp's deep rim and white heart come from them; darker ones vanish on the sunlit ground)
@@ -83,7 +75,7 @@ export default {
         impact(c, h, ctr, foes) {
           const tg = foes[0], P = tg ? chest(tg, 1.25) : at(p, f, 2, 1.2);
           upright(c.kit.shock(P, { color: '#ffd070', r0: .3, r1: 2.4, life: .4, y: P.y - .07 }), p.facing);
-          for (let i = 0; i < 3; i++) glowDot(c, P, { color: i ? '#ffc060' : '#ffd890', size: 1.1 + i * .4, grow: 1.4 + i * .5, life: .34, delay: i * .12, flare: true, e: 1.1 - i * .15 }); // (the bell's three tolls, swelling)
+          for (let i = 0; i < 3; i++) glowDot(c, P, { color: i ? '#ffc060' : '#ffd890', size: 1.1 + i * .4, grow: 1.4 + i * .5, life: .34, delay: i * .12, flare: true, e: .9 - i * .12 }); // (the bell's three tolls, swelling)
           pop(c, P, COL, 1.1);
           glowBurst(c, P, { color: COL, size: 1.3, r: 1.8, n: 14, speed: 5 });
           if (tg) c.g.hitstop?.(.05);
@@ -159,7 +151,7 @@ export default {
           const tg = foes[0], P = tg ? chest(tg, 1.1) : at(p, p.facing, 1.8, 1.1), two = h.beu > 1, C = at(p, p.facing, 0, 1.15);
           if (two) {
             glowArc(c, C, p.facing, { r0: .6, r1: 3.4, span: 1.7, roll: 1.25, dir: -1, thick: 1, color: '#cfe4ff', head: .1, tail: 1.4, life: .5, n: 22 });
-            pop(c, P, '#3a8aff', .9); glowBurst(c, P, { color: '#7ab8ff', size: 1.2, r: 1.8, n: 14, rays: 6 });
+            pop(c, P, '#3a8aff', .9); glowBurst(c, P, { color: '#5aa0ff', size: 1, r: 1.8, n: 14, rays: 6 });
             if (tg) c.kit.groundMark(tg.pos, { kind: 'crack', r: .8, color: STEEL, life: .9, rot: p.facing });
             c.g.hitstop?.(tg ? .05 : 0); play(tg ? 'sv4_007_two' : 'sv4_001_miss');
           } else {
@@ -186,7 +178,7 @@ export default {
       // the war beat: four small ring walls of fire light thump out from her feet as she goes, embers kicked up on each
       for (let i = 0; i < 4; i++) c.at(i * .16, null, () => {
         c.kit.wall(p.pos, { color: i === 3 ? '#ffd890' : '#ffa040', r0: .4, r1: 2 + i * .5, h: .7 + i * .15, life: .3 }); // (four quick thumps of war light; two at most at once)
-        glowDot(c, { x: p.pos.x, y: p.pos.y + .25, z: p.pos.z }, { color: i === 3 ? '#fff0c0' : '#ffb050', size: 1.6 + i * .3, life: .24, flare: true, e: 1.3 }); // (each beat's flash at her feet)
+        glowDot(c, { x: p.pos.x, y: p.pos.y + .25, z: p.pos.z }, { color: i === 3 ? '#ffc060' : '#ff9030', size: 1.1 + i * .2, life: .24, flare: true, e: 1 }); // (each beat's flash at her feet)
         glowSparks(c, { x: p.pos.x, y: p.pos.y + .1, z: p.pos.z }, { color: '#ffb050', n: 7, speed: 2, up: 3.5, life: .45 });
         play(i % 2 ? 'sv4_008_dum' : 'sv4_008_ba', .7 + i * .08);
       });
@@ -272,7 +264,7 @@ export default {
         impact(c, h, ctr, foes, i) {
           const H = at(p, f0, -.2, 1.1);
           if (i < 2) glowArc(c, H, f0, { r0: .6, r1: 3.4, span: 1.6, roll: i ? -.8 : .8, dir: i ? -1 : 1, thick: 1, color: '#ffb050', head: .1, tail: 1.4, life: .45, n: 20 });
-          else { glowArc(c, H, f0, { r0: .6, r1: 3.6, span: 2.5, thick: 1, lift: .15, color: '#ffc868', head: .12, tail: 1.4, life: .55, n: 28 }); pop(c, C, '#ffb050', 1.2); glowBurst(c, C, { color: '#ffc080', size: 2.2, r: 2, n: 16, rays: 8, ring: false }); c.g.hitstop?.(foes.length ? .04 : 0); }
+          else { glowArc(c, H, f0, { r0: .6, r1: 3.6, span: 2.5, thick: 1, lift: .15, color: '#ffc868', head: .12, tail: 1.4, life: .55, n: 28 }); pop(c, C, '#ff9a30', .9); glowBurst(c, C, { color: '#ffb050', size: 1.5, r: 2, n: 16, rays: 8, ring: false }); c.g.hitstop?.(foes.length ? .04 : 0); }
           glowRing(c, at(p, f0, 1.5, 0), { color: BRONZE, r: 2.4 + i * .5, life: .35, e: 1.3 });
           play(foes.length ? 'sv4_014_cut' : 'sv4_001_whoosh', .75 + i * .12);
         },
@@ -300,7 +292,7 @@ export default {
       const st = { a: 0 };
       c.kit.add(null, .5, (e, k, dt) => {
         const t = e.t; if (t < .08 || !beat(st, dt, .05)) return; const S = spot(), fall = Math.min(1, (t - .08) / .42), y = S.y + 6.5 * (1 - fall * fall) + .45;
-        mote(g, S.x, y, S.z, '#ffb060', 1.7, .08, 1, 1.4); mote(g, S.x, y, S.z, '#fff0d0', .6, .06, 4, 1.4); mote(g, S.x, y + .2, S.z, '#ff9a4a', .5, .12, 2, 1.5, 0, -14, 0, .1);
+        mote(g, S.x, y, S.z, '#ff8a30', 1.3, .08, 1, 1.3); mote(g, S.x, y, S.z, '#ffd890', .45, .06, 4, 1.3); mote(g, S.x, y + .2, S.z, '#ff9a4a', .5, .12, 2, 1.5, 0, -14, 0, .1);
       });
       runStd(c, {
         impact(c, h, ctr, foes) {
@@ -327,7 +319,7 @@ export default {
       const g = c.g, p = c.p, COL = '#bcd4ff';
       play('sv4_018_spin', .8);
       runStd(c, { buffAt: .25, buff(c) {
-        pillar(c, p, '#bcd8ff', { w: 1.2, h: 3.2, n: 12 });
+        pillar(c, p, '#6aa8ff', { w: 1.2, h: 3.2, n: 12, s: .8 });
         // three silver aegises of light wheel round her (each a soft glow and its trail, streamed: no piece of its own); a blow
         // breaks one in a silver burst
         const live = [];
@@ -336,7 +328,7 @@ export default {
           const ent = lasting(c, c.kit.add(null, 10, (e, k, dt) => {
             const a = a0 + e.t * 3.1, r = Math.min(1, e.t / .25) * 1.35; s.x = p.pos.x + Math.sin(a) * r; s.y = p.pos.y + 1.1 + Math.sin(e.t * 4 + i * 2) * .12; s.z = p.pos.z + Math.cos(a) * r;
             if (!beat(st, dt, .05)) return; const fade = e.t > 9.6 ? Math.max(0, (10 - e.t) / .4) : 1;
-            mote(g, s.x, s.y, s.z, COL, .95 * fade, .16, 1, 1.2); mote(g, s.x, s.y, s.z, '#ffffff', .4 * fade, .08, 4, 1.4); mote(g, s.x, s.y - .05, s.z, COL, .3 * fade, .3, 1, .8); // (each aegis a bright silver star and a short wake)
+            mote(g, s.x, s.y, s.z, '#6aa8ff', .6 * fade, .16, 1, 1.1); mote(g, s.x, s.y, s.z, '#e0f0ff', .26 * fade, .08, 4, 1.2); mote(g, s.x, s.y - .05, s.z, '#6aa8ff', .22 * fade, .3, 1, .8); // (each aegis a bright silver star and a short wake)
           }), 10);
           live.push({ ent, s });
         }
@@ -371,7 +363,7 @@ export default {
         if (state === 'queued' && (g.time || 0) - t0 >= .3) { state = 'done'; fire(); }
         if (state === 'done') { fade += dt; op = Math.max(0, 1 - fade / .4); if (fade > .4) return false; } else op = Math.min(1, e.t * 3) * (e.t > 7.6 ? (8 - e.t) / .4 : 1);
         if (!beat(st, dt, .05)) return; const P = at(p, p.facing + 2.3, .55, 2.1 + Math.sin(e.t * 3) * .06);
-        mote(g, P.x, P.y, P.z, BLUE, 1.1 * op, .14, 1, 1.1); mote(g, P.x, P.y + .05, P.z, '#f0faff', .4 * op, .08, 4, 1.3); mote(g, P.x + (Math.random() - .5) * .3, P.y + .15, P.z + (Math.random() - .5) * .3, '#d8f2ff', .3 * op, .5, 1, 1.1, 0, 1.6, 0); // (a pale blue flame, its white heart, wisps rising)
+        mote(g, P.x, P.y, P.z, '#4aa8ff', .75 * op, .14, 1, 1.1); mote(g, P.x, P.y + .05, P.z, '#c8ecff', .28 * op, .08, 4, 1.2); mote(g, P.x + (Math.random() - .5) * .3, P.y + .15, P.z + (Math.random() - .5) * .3, '#d8f2ff', .3 * op, .5, 1, 1.1, 0, 1.6, 0); // (a pale blue flame, its white heart, wisps rising)
       }), 8.2);
       const off = core.on((ev) => {
         if (ev.type === 'cleanup' && ev.cast === c) { off(); return; }
@@ -391,7 +383,7 @@ export default {
         }
         if (echo.length) play('sv4_019_echo');
       }
-      runStd(c, { buffAt: .3, buff(c) { const P = at(p, p.facing + 2.3, .55, 2.1); pop(c, P, BLUE, 1.2); glowSparks(c, { x: p.pos.x, y: p.pos.y + .3, z: p.pos.z }, { color: BLUE, n: 16, speed: 1.4, up: 5, gravity: .2, life: .8 }); glowRing(c, p.pos, { color: BLUE, r0: .4, r: 2.4, life: .45, e: 1.4 }); } });
+      runStd(c, { buffAt: .3, buff(c) { const P = at(p, p.facing + 2.3, .55, 2.1); pop(c, P, '#4aa8ff', .9); glowSparks(c, { x: p.pos.x, y: p.pos.y + .3, z: p.pos.z }, { color: BLUE, n: 16, speed: 1.4, up: 5, gravity: .2, life: .8 }); glowRing(c, p.pos, { color: BLUE, r0: .4, r: 2.4, life: .45, e: 1.4 }); } });
     },
     sfx: {
       sv4_019_call: { rv: .6, f(A, t) { A.tone(t, { w: 'triangle', fc: [[0, 220], [.5, 330]], a: .1, d: .4, v: .07 }); A.nz(t, { buf: 'pink', type: 'bandpass', q: 3, fc: [[0, 600], [.5, 1600]], a: .15, d: .35, v: .12 }); } },
@@ -534,7 +526,7 @@ export default {
         const base = coals.upd, cst = { a: 0 };
         coals.upd = (e, k, dt) => {
           const r = base(e, k, dt);
-          if (beat(cst, dt, .08)) mote(g, p.pos.x, p.pos.y + .2, p.pos.z, '#ff7a2a', 1.3 + heat * .9, .08, 1, .5 + heat * .45); // (the coals' glow round her feet, brighter as she stands)
+          if (beat(cst, dt, .08)) mote(g, p.pos.x, p.pos.y + .2, p.pos.z, '#ff6a1a', 1.9 + heat * 1.1, .08, 1, .75 + heat * .45); // (the coals' glow round her feet, brighter as she stands)
           heat += ((still ? Math.min(1, still / 3) : 0) - heat) * Math.min(1, dt * 4);
           const s = 2 * (.8 + heat * .7); coals.obj.scale.set(s, s, 1); coals.obj.material.opacity *= .55 + heat * .45;
           if ((acc += dt) >= 1) {
@@ -571,8 +563,9 @@ export default {
       // the titan's armour: a ring wall of bronze light standing round her for 6 s, hotter on every heartbeat; the heart a white-
       // hot glow in her chest (kit core), beating faster toward the burst
       const hb = (t) => (t > .45 ? Math.max(0, 1 - ((t * (1 + t * .35)) % 1) * 4) : 0);
-      const arm = lasting(c, glowWall(c, p.pos, { r0: 1, r1: 1.1, h: 3, life: 5.98, color: '#ffa848', hot: .4, light: false }), 6.4);
-      { const u0 = arm.upd; arm.upd = (e, k, dt, cam) => { const r = u0(e, k, dt, cam); e.obj.position.set(p.pos.x, p.pos.y + .02, p.pos.z); e.obj.material.uniforms.uHot.value = .4 + hb(e.t) * .6; e.obj.material.uniforms.uK.value = Math.min(e.obj.material.uniforms.uK.value, .3); return r; }; }
+      const arm = lasting(c, glowWall(c, p.pos, { r0: 1.25, r1: 1.35, h: 3.2, life: 5.98, color: '#ffa848', hot: .4, light: false }), 6.4);
+      { const u0 = arm.upd, hs = { a: 0 }; arm.upd = (e, k, dt, cam) => { const r = u0(e, k, dt, cam); if (e.t > .4 && e.t < 5.95 && beat(hs, dt, .05)) { const H = at(p, p.facing, .45, 1.35); mote(g, H.x, H.y, H.z, '#ff6a2a', 1 + hb(e.t) * 1.3, .1, 1, 1); mote(g, p.pos.x, p.pos.y + .05, p.pos.z, '#ff8a3a', 2.4 + hb(e.t), .1, 7, .35 + hb(e.t) * .3); } // (the heart's glow in her chest and its light on the ground, swelling on each beat)
+        e.obj.position.set(p.pos.x, p.pos.y + .02, p.pos.z); e.obj.material.uniforms.uHot.value = .4 + hb(e.t) * .6; e.obj.material.uniforms.uK.value = Math.min(e.obj.material.uniforms.uK.value, .3); return r; }; }
       lasting(c, c.kit.core({ x: p.pos.x, y: p.pos.y + 1.3, z: p.pos.z }, { color: '#ff5a2a', r: .2, life: 6.05, upd: (e) => {
         const t = e.t, P = at(p, p.facing, .45, 1.35); e.obj.position.set(P.x, P.y, P.z); e.obj.scale.setScalar(1 + hb(t) * .8 + t * .08);
       } }), 6.4);
