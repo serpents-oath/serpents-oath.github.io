@@ -69,7 +69,10 @@ export { BASE_SPEED, FAST_RUN }; // (runblend.js: +10% since 09.11, was +30%)
 // her aim while the keys walk her in its frame. Forward (within 50 degrees of the aim: W, W+A, W+D) builds the auto-run as before;
 // a strafe or a backpedal is a walk and ends the streak. A backpedal is slower (x .7 straight back, eased in from the side), the
 // way the action RPGs and MMOs that steer with the mouse do it (WoW's backpedal 4.5 of 7 yd/s, ~.64; a strafe at full pace).
-export const AIM_REL = { runCos: Math.cos(50 * Math.PI / 180), back: .7 };
+// movefeel (Roy 19.11: "AWSD go the way they are meant to go, the mouse points where the character looks"): the keys walk her the
+// screen's way (main.js aimRelMove no longer turns them), she still faces the aim. With the keys free of the aim, the forward-only
+// run and the slower backpedal are off (runCos -1, back 1): any way she walks builds the auto-run, at one pace, as before run173.
+export const AIM_REL = { runCos: -1, back: 1 };
 export const AIM_LINGER = .6; // s: after a blow begun on the move she keeps facing the cursor this long (the chain's gap, comboWin .55)
 const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
 // Roy 09.11 (combat57): ONLINE there is no run on foot (no Shift sprint, no fast-run pose); her base walk is +10% (runblend.js BASE_SPEED). The campaign keeps its sprint (x1.5 of the new base = the old 8.9 m/s).
