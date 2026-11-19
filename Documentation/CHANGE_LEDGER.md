@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — The DMG font: Roy's bitmap digits for the combat numbers (branch `dmgfont`)
+- **Asked (Roy 19.11):** his sheet (`refs/dmgfont_ref2.png`, replacing `dmgfont_ref.png`) is the DMG font. Orange is a normal hit and the MISS word, red is a crit, and purple is a hit at the top of its roll ("MAX DMG, should come out once in a while"). Blue is a monster's hit on her and green is a heal. All colours are 15% softer. The size is the same as now, or up to 5% smaller. DODGE and FAIL are kept for later.
+- **Atlas:** `tools/dmgfont_extract.py` (rerunnable, `--soften 0.15`) keys the sheet's top five rows. Anything outside the white outline is backdrop, and the outer edge gets alpha from its brightness with a white colour, so there is no dark halo. The script softens the colours (saturation ×0.85, bright pixels down by up to 15%) and draws a green `+` in the sheet's style, because the example "+1250" has its plus fused to the 1. It writes `assets/ui/dmgfont.png` (1009x344, kept for viewing) and `js/dmgfont_data.js` (the same atlas as one WebP data URL of 166 KB plus the rects). The launcher ships no loose images.
+- **Drawing (`js/dmgfont.js`, `ui.js floatText`):** each number is a span with one `<i>` CSS sprite per glyph, sized in em, so `--ftk`, the dmg/crit/hurt sizes and every animation, column and stacking stay as they were. A digit's painted height is 35 px against the old 36 (crit 46 against 46), and the MISS word is 24 against 25.
+  - Glyphs are used only for a plain number of dmg, crit, hurt or heal, and for `{word:'MISS'}` (the two levelGate misses in `entities.js`).
+  - Status words, EXP, levels, "312k" and blocked damage stay as text.
+  - The round-33 darker-yellow tones (t1/t2) no longer show on glyph numbers, because Roy asked for three colours.
+  - The Hebrew MISS uses the same glyph at the English size.
+  - In a skill's line column, a glyph line steps .045em, so the overlap stays at 6-8% (Roy's limit is 10%).
+- **Max:** `rpg.js swingDamage` sets `top` when its continuous roll (×.92-1.08) falls in the top 5% (`TOP_BAND`, ×1.072 or more), crit or not. It uses the same two rolls, so damage and odds are unchanged, and the object only gains `top` when that is true. `main.js` hitEnemy and hitLines pass it on as `rollTop`, and `Enemy.damage` passes it to the float as `max`, where purple wins over red. Online, her own hits take the same path through `authority.js hurt`. Other players' hits carry no roll, so they show orange or red.
+  - Measured in game: 115 purple in 2400 basic hits (4.8%, 1 in 21).
+- **Perf:** no WebGL and no per-frame JS. Each number costs one element per glyph more.
+  - A/B in one page, crowd load of 8 numbers every 80 ms for 6 s ×2: creating a number took 10-11 µs before and 19.8 µs after.
+  - Live nodes went from 47 to 235. Style recalc was 302/347 ms before and 204/256 ms after; layout was 28/261 before and 26/35 after; main-thread task time was 2.18/2.53 s before and 1.75/1.75 s after. The frame median was 16.7 ms both ways, and p95 is load noise.
+  - In-game crowd fights (8 foes, all hit every 80 ms) were too noisy on the loaded SwiftShader box to compare frames: floatText took 82-346 µs before and 127-489 µs after.
+- **Tests:** `dmg155_dot` 44/0. `multihit numbers` passes after the .045em step; it was 0.11 under a crit line before that.
+- **Picture:** `/mnt/project-files/serpents-oath/shots/dmgfont_before_after.jpg`.
+
 ## 2026-11-19 — The world in the character's painted style, part 3: halls pushed further, trees and rocks (branch `worldlook3`)
 - **Asked:** after the review of part 2: make the halls look much better (stronger values, lit rims, shade at wall bases and under eaves, painted detail on the big flat stone, banners with folds and trims, a readable rogue hall), then field props, rocks, trees and ground.
 - **Changed (js/worldpal.js, surfaces only):**
