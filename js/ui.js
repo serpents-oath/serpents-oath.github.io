@@ -28,7 +28,7 @@ import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skill
 import { createPreview } from './preview.js';
 import { PVSTILL, campaignStill, campaignStillReset } from './pvstill.js';
 import { QTY, qtyHtml, wireQty, clampQty } from './shopqty.js'; // Roy 08.11: the quantity stepper of the shops (buy and sell)
-import { glyphNumber, glyphWord, fits as glyphFits } from './dmgfont.js'; // dmgfont (Roy 19.11): the combat numbers in his bitmap font
+import { glyphNumber, glyphWord, glyphExp, fits as glyphFits, fitsExp } from './dmgfont.js'; // dmgfont (Roy 19.11): the combat numbers in his bitmap font
 import { FLOAT_TEXT_K } from './combattext.js'; // combat57: combat text x1.4; dmg155 (Roy 13.11): the floating numbers x1.15 again (1.61); dmg130 (Roy 18.11): x1.3 more (2.093)
 import { lineGap } from './skilllines.js'; // Roy 07.11: a skill's lines stack in a column (floatText o.col)
 import { hudOption, applyHudOption, expbarOption, applyExpbar } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..8, default 8; hudopts.css)
@@ -1950,10 +1950,11 @@ export function createUI(root) {
     el.className = 'ft ' + kind;
     // dmgfont (Roy 19.11, js/dmgfont.js): her blows' numbers orange, crits red, a blow at the top of its roll (o.max) purple;
     // a monster's blow on her blue, a heal green ('+' and digits); her blow that misses a monster far above her: the orange
-    // MISS word (o.word). Everything else (EXP, levels, words, "312k") stays text as before
+    // MISS word (o.word). An EXP gain "+123 EXP": the soft white row (expfont). Everything else (levels, words, "312k") stays text as before
     const gc = kind === 'dmg' || kind === 'crit' ? (o?.max ? 'p' : kind === 'crit' ? 'r' : 'o') : kind === 'hurt' || kind === 'hurt crit' ? 'b' : kind === 'heal' ? 'g' : null;
     if (gc && typeof s === 'string' && glyphFits(s, gc)) glyphNumber(el, s, gc);
     else if (kind === 'miss' && o?.word) glyphWord(el, o.word, 'o');
+    else if (kind === 'exp' && fitsExp(s)) glyphExp(el, s); // expfont (Roy 19.11, js/dmgfont.js): an EXP gain in the DMG font, smaller, soft white
     else {
       el.textContent = s;
       // round 33 (Roy): a critical blow no longer says so over its number: its colour is enough

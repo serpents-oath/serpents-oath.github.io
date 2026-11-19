@@ -213,7 +213,7 @@ for ci, (c, (y0, y1)) in enumerate(zip(COLORS, BANDS)):
     out = np.dstack([rgb[yy0:yy1, x0:x1], al * 255]).clip(0, 255).astype(np.uint8)
     glyphs[c + name] = Image.fromarray(out, 'RGBA')
   # the green row's fill and rim (for the drawn '+'): per height fraction, the fill's median colour; the rim's median
-  if c == 'g':
+  if c in ('g', 'o'):
     x0, yy0, x1, yy1, m = digits[1]
     sub = rgb[yy0:yy1, x0:x1]; mm = m[yy0:yy1, x0:x1] & ~white[yy0:yy1, x0:x1]
     v = sub.max(2)
@@ -222,17 +222,14 @@ for ci, (c, (y0, y1)) in enumerate(zip(COLORS, BANDS)):
     for fy in range(yy1 - yy0):
       row = sub[fy][mm[fy] & (v[fy] >= 140)]
       prof.append(np.median(row, axis=0) if len(row) else None)
-    fills['g'] = (rim, prof, yy1 - yy0)
+    fills[c] = (rim, prof, yy1 - yy0)
 
 # ---- the '+' (green), drawn in the sheet's style at sheet scale x4, then brought down
-def draw_plus(rim, prof, h):
-  S = 4
-  W = int(h * .72) * S; Hh = h * S
-  cx, cy = W / 2, Hh * .52
-  arm, t = Hh * .27, Hh * .095                           # half length, half thickness of the fill
-  m = Image.new('L', (W, Hh), 0); d = ImageDraw.Draw(m)
-  d.rounded_rectangle((cx - arm, cy - t, cx + arm, cy + t), radius=t * .7, fill=255)
-  d.rounded_rectangle((cx - t, cy - arm, cx + t, cy + arm), radius=t * .7, fill=255)
+def paint(m, S, rim, prof):
+  """a drawn fill mask (x S supersampled) in the sheet's style: its slant, ~4.5 px dark rim, ~3.5 px white outline, and the
+  row's fill gradient (prof: the fill colour per height fraction of a digit), brought down to sheet scale"""
+  Hh, W = m.size[1], m.size[0]
+  cy = Hh * .52
   m = m.transform(m.size, Image.AFFINE, (1, .16, -.16 * cy, 0, 1, 0), resample=Image.BILINEAR)   # the sheet's slant
   fill = np.asarray(m) > 127
   rimm = dil_round(fill, int(4.5 * S))                  # the sheet's ~4.5 px dark rim
@@ -250,8 +247,57 @@ def draw_plus(rim, prof, h):
   return im.resize((W // S, Hh // S), Image.LANCZOS)
 
 
+def draw_plus(rim, prof, h):
+  S = 4
+  W = int(h * .72) * S; Hh = h * S
+  cx, cy = W / 2, Hh * .52
+  arm, t = Hh * .27, Hh * .095                           # half length, half thickness of the fill
+  m = Image.new('L', (W, Hh), 0); d = ImageDraw.Draw(m)
+  d.rounded_rectangle((cx - arm, cy - t, cx + arm, cy + t), radius=t * .7, fill=255)
+  d.rounded_rectangle((cx - t, cy - arm, cx + t, cy + arm), radius=t * .7, fill=255)
+  return paint(m, S, rim, prof)
+
+
+# expfont (Roy 19.11: the EXP gain "like the DMG font, noticeably smaller, a soft white"): the sheet has no X or P, so the word
+# EXP is drawn here in the style of its words (DODGE / MISS / FAIL: heavy rounded capitals, rims merged, one outline round the
+# word), at their height (66 sheet px with rim and outline), in the orange row's rim and gradient; js/dmgfont.js sizes it.
+def draw_exp(rim, prof):
+  S = 4; hf = 46                                         # the fill's cap height (sheet px)
+  t = hf * .29                                           # stroke
+  m0 = 10                                                # room for the slant, rim and outline
+  ws = [hf * .62, hf * .80, hf * .66]; gap = 3.0
+  W = int((m0 * 2 + sum(ws) + 2 * gap + hf * .2)) * S; Hh = (hf + 2 * m0) * S
+  m = Image.new('L', (W, Hh), 0); d = ImageDraw.Draw(m)
+  y0, y1 = m0 * S, (m0 + hf) * S; T = t * S; r = T * .45
+  x = m0 * S
+  # E: stem and three bars (the middle one shorter)
+  w = ws[0] * S
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  d.rounded_rectangle((x, y0, x + w, y0 + T), radius=r, fill=255)
+  d.rounded_rectangle((x, (y0 + y1) / 2 - T * .46, x + w * .88, (y0 + y1) / 2 + T * .46), radius=r, fill=255)
+  d.rounded_rectangle((x, y1 - T, x + w, y1), radius=r, fill=255)
+  x += w + gap * S
+  # X: two thick strokes corner to corner, round ends
+  w = ws[1] * S; tt = T * 1.0
+  for (ax, ay, bx, by) in ((x + tt / 2, y0 + tt / 2, x + w - tt / 2, y1 - tt / 2), (x + w - tt / 2, y0 + tt / 2, x + tt / 2, y1 - tt / 2)):
+    d.line((ax, ay, bx, by), fill=255, width=int(tt))
+    for (px, py) in ((ax, ay), (bx, by)): d.ellipse((px - tt / 2, py - tt / 2, px + tt / 2, py + tt / 2), fill=255)
+  x += w + gap * S
+  # P: stem and a round bowl over the top 62%
+  w = ws[2] * S; bh = (y1 - y0) * .62
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  d.rounded_rectangle((x, y0, x + w, y0 + bh), radius=bh / 2, fill=255)
+  ih = bh - 2 * T * .92
+  d.rounded_rectangle((x + T, y0 + T * .92, x + w - T * .92, y0 + T * .92 + ih), radius=max(1, ih / 2), fill=0)
+  return paint(m, S, rim, prof)
+
+
 rim, prof, gh = fills['g']
 glyphs['g+'] = draw_plus(rim, prof, gh)
+# expfont: the '+' and the word EXP in the orange row's style, for the white EXP row (made below; not in the atlas as orange)
+rim, prof, gh = fills['o']
+glyphs['o+'] = draw_plus(rim, prof, gh)
+glyphs['oEXP'] = draw_exp(rim, prof)
 
 
 # ---- --old t: t of the way back toward the previous font (flat pixel digits, upright, one dark outline, no gloss)
@@ -324,6 +370,31 @@ if A.colours and A.miss_bright:                         # MISS a little brighter
 if A.old > 0:
   glyphs = {n: toward_old(g, A.old) for n, g in glyphs.items()}
 
+# expfont (Roy 19.11 "a soft white"): the white row 'w' (digits, '+', EXP) is the orange row's finished glyphs recoloured: every
+# coloured pixel turned by one hue / saturation / value move so the orange fill becomes SOFT_WHITE (its gradient and its dark rim,
+# now a warm grey, keep their shape); the white outline stays
+SOFT_WHITE = (236, 232, 222)
+def orange_fill():
+  px = []
+  for i in range(10):
+    a = np.asarray(glyphs['o' + str(i)]).astype(np.float32)
+    m, hsv = coloured_mask(a[..., :3], a[..., 3], a[..., :3].min(2) > WHITE)
+    px.append(hsv[m & (hsv[..., 2] > 0.55)])
+  f = np.concatenate(px); ang = 2 * np.pi * f[:, 0]
+  return np.array([(np.arctan2(np.sin(ang).mean(), np.cos(ang).mean()) / (2 * np.pi)) % 1, np.median(f[:, 1]), np.median(f[:, 2])])
+OF = orange_fill()
+def to_white(im):
+  a = np.asarray(im).astype(np.float32)
+  m, hsv = coloured_mask(a[..., :3], a[..., 3], a[..., :3].min(2) > WHITE)
+  t = rgb2hsv(np.array(SOFT_WHITE, np.float32) / 255.0)
+  o = hsv.copy()
+  o[..., 0] = (hsv[..., 0] + (t[0] - OF[0])) % 1
+  o[..., 1] = np.clip(hsv[..., 1] * t[1] / OF[1], 0, 1)
+  o[..., 2] = np.clip(hsv[..., 2] * t[2] / OF[2], 0, 1)
+  a[..., :3] = np.where(m[..., None], hsv2rgb(o) * 255.0, a[..., :3])
+  return Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
+for n in [str(i) for i in range(10)] + ['+', 'EXP']: glyphs['w' + n] = to_white(glyphs['o' + n])
+
 # ---- the atlas: one row per colour: digits (x scale), the '+' on green, then the words (x wscale)
 def scaled(im, k):
   w, h = max(1, round(im.width * k)), max(1, round(im.height * k))
@@ -339,6 +410,7 @@ for c in COLORS:
   if c == 'g': row.append(('g+', A.scale))
   row += [(c + w, A.wscale) for w in WORDS]
   order.append(row)
+order.append([('w' + str(i), A.scale) for i in range(10)] + [('w+', A.scale), ('wEXP', A.wscale)])   # expfont: the EXP row, last
 items = {n: scaled(glyphs[n], k) for row in order for n, k in row}
 GAP = 4                                                # (a sprite drawn at a fraction of a px never picks up its neighbour)
 rows_h = [max(items[n].height for n, _ in row) for row in order]
@@ -367,7 +439,8 @@ js = ('// GENERATED by tools/dmgfont_extract.py (python3 -I tools/dmgfont_extrac
       + (f'// --old {A.old}: that much of the way back toward the previous font (Roy 19.11: 0.3 ships).\n' if A.old else '')
       + (f'// colours: crit {A.crit_pink} toward the old pink, damage taken the old red, MISS +{A.miss_bright} (Roy 19.11).\n' if A.colours else '')
       + 
-      '// R: name -> [x, y, w, h] in atlas px (name = colour o/r/p/b/g + glyph 0-9, +, DODGE, MISS, FAIL). DH / WH: the median\n'
+      '// R: name -> [x, y, w, h] in atlas px (name = colour o/r/p/b/g + glyph 0-9, +, DODGE, MISS, FAIL; w: the soft white EXP row,\n'
+      '// 0-9, + and EXP). DH / WH: the median\n'
       '// digit / word height in atlas px (js/dmgfont.js sizes every glyph in em from these).\n'
       f'export const W = {W}, H = {Hh}, DH = {digit_h}, WH = {word_h};\n'
       f'export const R = {json.dumps(rects, separators=(",", ":"))};\n'
