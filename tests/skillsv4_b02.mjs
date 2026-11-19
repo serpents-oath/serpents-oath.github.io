@@ -7,7 +7,8 @@
 //            bastion's front and burst, the godblood's guard and power, the victory's heal on a kill, the constellation, the
 //            unchained god's rain, spear, stun and might), mana, cd
 //   lock     the locks: her own at job 5 none; job 4 at 199 'tier' for job 5's; job 3 'tier' for all; a wizard 'job'
-//   draws    the GPU draws of the kit pieces at each skill's busiest moment (<= 3 a normal skill, <= 6 an ultimate's peak)
+//   draws    the GPU draws of the kit pieces and the shared glow draw (glow.js GLOWP) at each skill's busiest moment (<= 3 a
+//            normal skill, <= 6 an ultimate's peak); Phase C (Roy 18.11, option 2): every skill in the soft glow, no voxel model
 //   sheet    one contact sheet, each skill mid-cast, labelled (SHEET=<path>.jpg; default the scratchpad)
 //   node tests/skillsv4_b02.mjs [cast|lock|draws|sheet ...]   Env: PORT (default 9842), PW_CORE, CHROMIUM, SHEET
 import { writeFile } from 'node:fs/promises';
@@ -43,12 +44,14 @@ const BENCH = `window.__B = (() => {
   const draws = () => {
     const R = g.R, sc = g.scene, gl = R.renderer.getContext(), fns = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'], orig = {}; let n = 0;
     for (const f of fns) if (gl[f]) { orig[f] = gl[f]; gl[f] = function (...a) { n++; return orig[f].apply(this, a); }; }
-    const hidden = []; for (const o of sc.children) if (o.visible && !o.userData?.skillKit && o.name !== 'fxrunEnd') { o.visible = false; hidden.push(o); }
-    const kit = sc.children.filter((o) => o.userData?.skillKit && o.visible);
+    const hidden = []; for (const o of sc.children) if (o.visible && !o.userData?.skillKit && o.name !== 'fxrunEnd' && o.name !== 'glowp') { o.visible = false; hidden.push(o); }
+    const kit = sc.children.filter((o) => (o.userData?.skillKit || o.name === 'glowp') && o.visible); // (Phase C: the shared glow particle draw counts, Roy 18.11)
     const count = () => { n = 0; R.render(sc); return n; };
     const all = count(); for (const o of kit) o.visible = false; const base = count(); for (const o of kit) o.visible = true;
     for (const o of hidden) o.visible = true; for (const f of fns) if (orig[f]) gl[f] = orig[f];
-    return { draws: all - base, pieces: kit.length };
+    // (Phase C, "no squares": a voxel / lightProp model wears pxify's light; the soft-glow pieces and the shared glow draw do not)
+    let squares = 0; for (const o of kit) o.traverse?.((q) => { if (q.material?.userData?.pxU) squares++; });
+    return { draws: all - base, pieces: kit.length, squares, glow: kit.some((o) => o.name === 'glowp' || o.material?.userData?.glow) };
   };
   return { clear, foe, wear, cc, reset, draws };
 })();`;
@@ -107,6 +110,8 @@ try {
     const R = {};
     const run = async (id, o, secs, attack, check, label) => { const a = await castOne(id, o); await gwait(page, secs); const b = await read(); const r = { ...a, ...b }; R[id] = r; ok(`${line(id, r)}${label ? ' · ' + label : ''}`, basic(r, attack) && check(r), r); return r; };
     const firstOk = (r) => r.first >= .85 && r.first <= 1.2;
+    // (CPART=1 or 2 env: the first or second half of the casts, so a run fits one foreground chunk)
+    if (process.env.CPART !== '2') {
     {
       const r = await run('SKL-030', { dist: 2.2, extra: [[3.4, 1.1]] }, .7, true, (r) => r.n === 1 && r.cc.includes('pull'), 'the crater: struck, the foes round it dragged in');
       await gwait(page, 1); const b = await read();
@@ -128,6 +133,8 @@ try {
       await gwait(page, .8); const b = await read();
       ok('cast SKL-027 Earth Crown: the crown stands and slows the foe still inside', b.slow > 0, { slow: b.slow, n: r.n });
     }
+    }
+    if (process.env.CPART !== '1') {
     await run('SKL-031', { dist: 3, extra: [[7, 0], [11, 0], [6, 1.2]] }, 2.5, false, (r) => r.n === 3 && r.extra.join() === '3,3,0' && r.cc.includes('push') && r.cc.includes('stun') && r.cd >= 89, 'three ranks along the road, pushed, the third stuns');
     await run('SKL-032', { dist: 2.2, extra: [[5, 0], [8, 0], [10.5, 0]] }, 1.05, true, (r) => r.n >= 1 && firstOk(r) && r.extra.join() === '1,1,1' && r.burn > 0 && r.xtl[2] - r.tl[0] > .12, 'the rift runs out (the far foe struck later) and burns whoever is in it');
     await run('SKL-034', { dist: 2.4 }, 1, true, (r) => r.n === 1, 'a normal foe');
@@ -156,27 +163,32 @@ try {
       const a = await castOne('SKL-039', { dist: 3, extra: [[5.5, 2]] }); await gwait(page, 3.3); const b = await read(); const r = { ...a, ...b }; R['SKL-039'] = r;
       ok(`${line('SKL-039', r)} · the rain (8 volleys) and the spear: 9 blows, stunned and thrown up, Ares' might (power) after`, r.cast && r.lock === null && dmgOk(r) && r.n === 9 && r.extra[0] === 9 && r.cc.includes('stun') && r.cc.includes('launch') && (r.temp.power || 0) > 0 && r.cd >= 119, r);
     }
-    // fx2d.js (Roy 17.11, v4look A1): her own v4 casts get the 2D layer too (one of this batch)
-    const fx = await after(async () => { const X = __g.fx2d; if (!X?.on) return { on: false }; return { on: true, v4: X.cast('SKL-032', __g.player, null) }; });
-    ok('fx2d: her own cast of a batch 2 skill draws the 2D layer', fx.on && fx.v4 === true, fx);
+    // Phase C (Roy 18.11, option 2): her own v4 cast of this batch draws nothing in the 2D layer (fx2d.js: its look is all glow.js)
+    const fx = await after(async () => { const X = __g.fx2d, K = await import('/js/skillkit.js'); return { smooth: K.SMOOTH.on, v4: X?.on ? X.cast('SKL-032', __g.player, null) : false }; });
+    ok('glow: the soft glow is on online (SMOOTH) and her cast of a batch 2 skill draws nothing in the 2D layer', fx.smooth === true && fx.v4 === false, fx);
+    }
     console.log('      cast', JSON.stringify(Object.fromEntries(Object.entries(R).map(([k, v]) => [k, { ratio: v.ratio, first: v.first, n: v.n, mana: v.mpSpent, cd: v.cd }]))));
   }
 
   if (want('draws')) {
+    // (IDS=SKL-002,SKL-004 env: a part of the batch, so a run fits one foreground chunk)
+    const DIDS = process.env.IDS ? B02.filter((id) => process.env.IDS.split(',').includes(id)) : B02;
     // each skill at its busiest moment (secs after the cast), the game paused there
     const PEAK = { 'SKL-030': .5, 'SKL-025': .4, 'SKL-026': .36, 'SKL-029': .45, 'SKL-028': .45, 'SKL-027': .6, 'SKL-031': 1.6, 'SKL-032': .7, 'SKL-034': .74, 'SKL-035': .74, 'SKL-038': 1.2, 'SKL-033': .55, 'SKL-036': .45, 'SKL-037': .78, 'SKL-039': 3.05 };
-    const out = {};
-    for (const id of B02) {
+    const out = {}; const gcur = () => after(async () => (await import('/js/skillsv4/glow.js')).GLOWP.get()?.cur ?? -1);
+    for (const id of DIDS) {
+      const g0 = await gcur();
       await castOne(id, { dist: DIST[id] ?? 2.4, extra: EXTRA[id] || [] });
       await gwait(page, PEAK[id], true);
-      out[id] = await after(() => window.__B.draws());
+      out[id] = await after(() => window.__B.draws()); out[id].emitted = (await gcur()) !== g0;
       await after(() => { __g.paused = false; });
       await gwait(page, .3);
     }
     console.log('      draws', JSON.stringify(out));
-    const normal = B02.filter((id) => !ULTS.includes(id));
+    ok('glow (Phase C, Roy 18.11 option 2): every skill draws in the soft glow (its own glow pieces or the shared glow draw), no voxel or lightProp model among its pieces', DIDS.every((id) => out[id].squares === 0 && (out[id].glow || out[id].emitted)), Object.fromEntries(DIDS.map((id) => [id, { squares: out[id].squares, glow: out[id].glow, emitted: out[id].emitted }])));
+    const normal = DIDS.filter((id) => !ULTS.includes(id));
     ok('draws: every normal skill <= 3 draws at its busiest moment', normal.every((id) => out[id].draws <= 3), Object.fromEntries(normal.map((id) => [id, out[id].draws])));
-    ok('draws: each ultimate <= 6 at its peak', ULTS.every((id) => out[id].draws <= 6), Object.fromEntries(ULTS.map((id) => [id, out[id]])));
+    ok('draws: each ultimate <= 6 at its peak', ULTS.filter((id) => out[id]).every((id) => out[id].draws <= 6), Object.fromEntries(ULTS.filter((id) => out[id]).map((id) => [id, out[id]])));
   }
 
   if (want('sheet')) {

@@ -20,10 +20,10 @@
 // Performance (Roy 14.11): looks only from c.kit, the voxel models from the shared pool (../vfx.js vox / pooled: no material or
 // geometry made per cast after the first casts), no ink hulls, per-frame updates allocate nothing (module temporaries).
 import { runStd } from '../../skillstd.js';
-import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal } from '../prims.js';
-import { vox, bill, sparks, stick, lasting, hurtMods, inFront, fl } from '../vfx.js';
+import { stick, lasting, hurtMods, inFront, glowArc, glowBeam, glowWall, glowBurst, glowSparks, glowSmoke, glowRing, glowDot, glowStreak } from '../vfx.js';
+import { mote, beat, pop } from './b01.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -35,74 +35,13 @@ const ease = (q) => 1 - (1 - q) * (1 - q);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const alive = (e) => !!e && !e.dead && e.state !== 'spawn' && !e.hidden;
 const gy = (g, x, z, y0) => { const v = g.world?.ground?.(x, z); return Number.isFinite(v) ? v : y0; };
-// a model laid flat on the ground, its +x along yaw f (YXZ order: the pool's)
-const layFlat = (o, f) => o.rotation.set(-PI / 2, f - PI / 2, 0);
-// a model standing, its +x along yaw f (a lance, a rift's side)
-const along = (o, f, tilt = 0) => o.rotation.set(tilt, f - PI / 2, 0);
-// (a long thing seen from the game's high camera: its face turned up toward the sky, or it reads as a thin edge)
-const SKY = -1.05;
-const P0 = { x: 0, y: 0, z: 0 }; // (a scratch point: no allocation in a frame)
 
-// ------------------------------------------------------------------------------------------------ voxel masks (cached geometry)
-const ring = (N, rIn, rOut, pick) => { const C = (N - 1) / 2, rows = []; for (let y = 0; y < N; y++) { let s = ''; for (let x = 0; x < N; x++) { const dx = x - C, dy = y - C, r = Math.hypot(dx, dy); s += r < rIn || r > rOut ? '.' : pick(x, y, r, Math.atan2(dy, dx)); } rows.push(s); } return rows; };
-// the Olympian aegis: a marble shield, a gold rim, Zeus' bolt in sky blue (Olympian Bulwark's crest)
-const AEGIS = ['....GGGGG....', '..GGMMMMMGG..', '.GMMMMMMMMMG.', '.GMMMMMBBMMG.', 'GMMMMMBBMMMMG', 'GMMMMBBMMMMMG', 'GMMMBBBBBMMMG', 'GMMMMMBBMMMMG', 'GMMMMBBMMMMMG', '.GMMMBMMMMMG.', '.GMMMMMMMMMG.', '..GGMMMMMGG..', '....GGGGG....'];
-const AEGIS_PAL = { G: '#f0c040', M: '#f2ede0', B: '#5ab0ff' };
-// a crater's broken marble rim, seen from above (made once, at load)
-const CRATER = ring(27, 0, 13, (x, y, r, a) => { const jag = 12 - ((x * 7 + y * 13) % 4) * .6; if (r > jag) return '.'; return r < 5 ? 'K' : r < 8.6 ? ((x + y) % 3 ? 'H' : 'K') : r < 9.6 ? 'D' : (x * 3 + y * 5) % 11 === 0 ? 'G' : r < 11 ? 'M' : 'S'; });
-const CRATER_PAL = { K: '#1a1612', H: '#2e2820', D: '#4a4238', M: '#d8d0c0', S: '#9a9282', G: '#f0c040' };
-// the Judgment Spear, tip to +x: a sky tassel, a gold shaft, a white head
-const JSPEAR = ['T........................WW....', 'TT.......................WWW...', 'TTGGGGGGGGGGGGGGGGGGGGGGSWWWWWW', 'TT.......................WWW...', 'T........................WW....'];
-const JSPEAR_PAL = { T: '#7ac8ff', G: '#e8b838', S: '#fff0b0', W: '#ffffff' };
-const JSPEAR_ARES = { T: '#ff3a1a', G: '#1c1418', S: '#ffcf4a', W: '#ff8a5a' };
-// the oath's stele: marble, a gold knot, sky studs
-const STELE = ['.MMMMMMM.', 'MMMMMMMMM', 'MMGGGGGMM', 'MMGMMMGMM', 'MMMGMGMMM', 'MMMMGMMMM', 'MMMGMGMMM', 'MMGMMMGMM', 'MMGGGGGMM', 'MMMMMMMMM', 'MMSMSMSMM', 'MMMMMMMMM', 'DDDDDDDDD'];
-const STELE_PAL = { M: '#e6e0d0', G: '#f0c040', S: '#7ac8ff', D: '#8a8270' };
-// Ares' brand: a crimson shield ring pierced by a black spear, a gold point
-const BRAND = ['.....Y.....', '....YYY....', '...RRKRR...', '..R..K..R..', '.R...K...R.', 'R....K....R', 'R...KKK...R', 'R....K....R', '.R...K...R.', '..R..K..R..', '...RRKRR...', '.....K.....', '.....K.....'];
-const BRAND_PAL = { R: '#ff2a1a', K: '#1a0c0c', Y: '#ffd040' };
-// a marble spike of the Earth Crown, a gold band
-const SPIKE = ['..W..', '..W..', '.MWM.', '.MWS.', '.MMS.', 'GGGGG', 'MMMSS', 'MMMSS', 'MMSSS'];
-const SPIKE_PAL = { W: '#ffffff', M: '#e0d8c8', S: '#9a9282', G: '#e8b838' };
-// a spirit hoplite, front on: crest, helm, round shield, spear (a rank is five of them)
-const HOP = ['..CCC..P', '.CCCCC.P', '..HHH..P', '..HEH..P', '.GGGGG.P', 'GGBBBGGP', 'GBBBBBGP', 'GBBGBBGP', 'GBBBBBGP', '.GGGGG.P', '..L.L..P', '..L.L...'];
-const RANK_PAL = { C: '#c8f0ff', H: '#9ad0f0', E: '#ffffff', G: '#f0c040', B: '#7ab8e8', P: '#e8f6ff', L: '#9ad0f0' };
-// the March's road: a long frame laid on the ground, chevrons pointing ahead (+x)
-const BAND = (() => { const W = 28, H = 9, rows = []; for (let y = 0; y < H; y++) { let s = ''; for (let x = 0; x < W; x++) { const edge = y === 0 || y === H - 1 || x === 0 || x === W - 1, chev = x % 6 === (Math.abs(y - 4) + 1) % 6 && x > 1 && x < W - 2; s += edge ? 'E' : chev ? 'A' : '.'; } rows.push(s); } return rows; })();
-const BAND_PAL = { E: '#f0c040', A: '#ffe8a0' };
-// the molten rift, laid flat, its length along +x
-const RIFT = (() => { const W = 44, rows = ['', '', '', '', '']; for (let x = 0; x < W; x++) { const w = (x * 7) % 5; rows[0] += w < 2 ? 'K' : '.'; rows[1] += w === 3 ? 'K' : 'R'; rows[2] += x % 4 < 2 ? 'Y' : (x % 9 === 0 ? 'W' : 'O'); rows[3] += (x * 3) % 5 === 1 ? 'K' : 'R'; rows[4] += (x * 5) % 7 < 2 ? 'K' : '.'; } return rows; })();
-const RIFT_PAL = { K: '#2a0806', R: '#d02a10', O: '#ff8a1a', Y: '#ffe070', W: '#ffffff' };
-// Titan's Sentence: the god-forged hammer, head up (+y)
-const HAMMER = ['.KKKKKKKKK.', 'KIIIIIIIIIK', 'KIIYRRRYIIK', 'KIIRYYYRIIK', 'KIIYRRRYIIK', 'KIIIIIIIIIK', '.KKKKKKKKK.', '....KGK....', '....HHH....', '....HGH....', '....HHH....', '....HGH....', '....HHH....', '....HGH....', '....HHH....', '....HGH....', '....HHH....', '....GGG....', '....KKK....', '.....R.....'];
-const HAMMER_PAL = { K: '#1a1416', I: '#4a4450', R: '#ff3a1a', Y: '#ffd04a', H: '#5a2a1a', G: '#c89a3a' };
-// the lance of dawn, rose at her hand to white at its point (+x)
-const LANCE = (() => { const W = 48, rows = ['', '', '']; for (let x = 0; x < W; x++) { const q = x / W, c = q < .25 ? 'R' : q < .5 ? 'O' : q < .8 ? 'Y' : 'W'; rows[1] += c; const e = x > W - 4 ? (x === W - 1 ? '.' : 'W') : x % 3 ? c.toLowerCase() : '.'; rows[0] += e; rows[2] += e; } return rows; })();
-const LANCE_PAL = { R: '#ff6a8a', O: '#ffa060', Y: '#ffe08a', W: '#ffffff', r: '#c84a6a', o: '#e08040', y: '#f0c050', w: '#ffffff' };
-// Final Bastion: a black iron shield with a crimson rim and a gold boss; five of them a wall
-const ISHIELD = ['.KKKKK.', 'KRRRRRK', 'KRIIIRK', 'KRIYIRK', 'KRIIIRK', 'KRIIIRK', 'KRRRRRK', '.KRRRK.', '..KKK..'];
-const IWALL = ISHIELD.map((r) => [r, r, r, r, r].join(''));
-const ISHIELD_PAL = { K: '#120c0e', R: '#c01a1a', I: '#3a3438', Y: '#ffcf4a' };
-// godblood: a stream of ichor, rising
-const ICHOR = ['.Y', 'YY', 'YO', 'OY', 'YY', 'OO', 'YO', 'OR', 'RO', 'OO', 'R.', 'O.', 'R.', '.R'];
-const ICHOR_PAL = { Y: '#ffe070', O: '#ffb030', R: '#d04010' };
-// a victor's laurel
-const LAUREL = ['...L.......L...', '..LlL.....LlL..', '.LlL.......LlL.', 'LlL.........LlL', 'LL...........LL', 'lL...........Ll', 'LlL.........LlL', '.LlL.......LlL.', '..LlLL...LLlL..', '....LLLGLLL....', '......GWG......', '.......G.......'];
-const LAUREL_PAL = { L: '#8ae08a', l: '#3a9a4a', G: '#f0c040', W: '#ffffff' };
-// a crimson war star and the thread that links two
-const STAR = ['....W....', '....R....', '..R.R.R..', '...RRR...', 'WRRRYRRRW', '...RRR...', '..R.R.R..', '....R....', '....W....'];
-const STAR_PAL = { R: '#ff2a3a', Y: '#ffe080', W: '#ffffff' };
-const LINK = ['RRRRRRRRRRRRRRRR'];
-const LINK_PAL = { R: '#ff6a6a' };
-// Ares' war helm, front on: a crimson crest, black iron, burning eye slits, gold cheek guards
-const HELM = ['.......C.......', '......CCC......', '.....CCCCC.....', '....CCCCCCC....', '...CCKKKKKCC...', '...KKIIIIIKK...', '..KIIIIIIIIIK..', '..KIIIIIIIIIK..', '..KIIEEKEEIIK..', '..KGIIIKIIIGK..', '..KGIIIKIIIGK..', '..KGGIIKIIGGK..', '...KGIIKIIGK...', '...KGGIKIGGK...', '....KGIKIGK....', '.....KKKKK.....'];
-const HELM_PAL = { C: '#e01a1a', K: '#120a0c', I: '#3a3036', E: '#ff5a1a', G: '#e0a040' };
-// the chains that hold Ares, laid round her (made once)
-const CHAINS = ring(29, 11.4, 13.8, (x, y, r, a) => (Math.floor((a + PI) / TAU * 18) % 2 ? (r > 12.6 ? 'L' : 'D') : (r > 11.9 && r < 13.3 ? 'L' : '.')));
-const CHAINS_PAL = { L: '#9a9aa6', D: '#3a3a44' };
-// a spectral blade of Ares' host, point down
-const BLADE = ['.K.', 'GKG', '.H.', '.S.', '.S.', '.S.', '.S.', '.S.', '.S.', '.S.', '.W.', '.W.'];
-const BLADE_PAL = { K: '#1a1416', G: '#ffcf4a', H: '#5a2a1a', S: '#ff6a5a', W: '#ffe0d0' };
+// ------------------------------------------------------------------------------------------------ the soft-glow look (Phase C)
+// Roy 18.11, option 2 (docs/skills-rework.md §9): no props, no masks. The top of the warrior's road drawn with glow.js (via
+// ../vfx.js): job 4 marble-white, gold and sky light, job 5 crimson and molten gold; grander than job 3 by layers (bursts with rays,
+// smoke, held walls, beams), not by more pieces. A light that rides a moving thing (a thrown spear, a hoplite host, a brand, Ares'
+// eyes) is a stream of soft glows (b01.js mote) into the one shared particle draw.
+const MARBLE = '#f0e6cc', GOLD = '#f0c040', SKYB = '#9ad0f0', CRIMSON = '#ff3a2a', MOLTEN = '#ff7a1a';
 
 // ------------------------------------------------------------------------------------------------ local helpers
 // a kill hook: g.items.onKill (main.js onEnemyKilled: one call per death) goes through every live listener
@@ -124,8 +63,6 @@ function killMods(g) {
   g.sv4Kill = M;
   return M;
 }
-// a struck foe's mark of light (one kit flash at its chest)
-const struck = (c, foes, color, r = 1, y = 1) => { for (const e of foes) c.kit.flash(chest(e, y), { color, r, life: .16 }); };
 
 // ------------------------------------------------------------------------------------------------ the skills
 export default {
@@ -142,15 +79,18 @@ export default {
       runStd(c, {
         impact(c, h, ctr, foes) {
           const P = { x: ctr.x, y: gy(g, ctr.x, ctr.z, ctr.y), z: ctr.z };
-          // the hollow (dark, sunk), the rim of broken marble (rises, then tilts in), a ring of dust drawn INTO it
-          const rim = vox('b02crater', CRATER, CRATER_PAL, { px: .2, depth: 2, outline: false });
-          lasting(c, c.kit.add(rim, 3.2, (e, k, dt) => {
-            const t = e.t, up = ease(clamp01(t / .12)); rim.position.set(P.x, P.y + .05 + up * .12 - Math.max(0, t - .3) * .02, P.z);
-            layFlat(rim, t * .05); rim.scale.setScalar(.7 + up * .3); if (t > 2.8) setOpacity(rim, Math.max(0, (3.2 - t) / .4));
+          // the ground caves in: a burst of marble light and dust, the hollow cracked, and its broken rim glowing round it for 3 s
+          // (soft glows on the rim, streamed), holding those inside slowed
+          pop(c, { x: P.x, y: P.y + .6, z: P.z }, '#f0c070', 1.3); glowBurst(c, { x: P.x, y: P.y + .5, z: P.z }, { color: '#f0d8a0', size: 2.2, r: 2.6, n: 18, speed: 6, rays: 8 });
+          glowSmoke(c, P, { n: 5, r: 2.2, color: '#b0a690', warm: '#d8ccb0', size: .7, rise: .5 });
+          c.kit.wall(P, { color: '#e8d4a8', r0: .6, r1: 2.6, h: .35, life: .35, light: false }); // (the ground thrown up round the hollow)
+          lasting(c, c.kit.groundMark(P, { kind: 'crack', r: 2.5, color: '#d8c8a0', life: 3.2, grow: .05 }), 3.2);
+          const st = { a: 0 };
+          lasting(c, c.kit.add(null, 3.2, (e, k, dt) => {
+            const t = e.t, op = t > 2.8 ? Math.max(0, (3.2 - t) / .4) : 1;
+            if (beat(st, dt, .1)) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + (i % 3) * .1, r = 2.35 + (i % 2) * .2; mote(g, P.x + Math.sin(a) * r, P.y + .2, P.z + Math.cos(a) * r, i % 4 ? '#ffc860' : '#ff9a40', (.55 + (i % 3) * .1) * op, .16, 1, 1); }
             if (t % .5 < dt && t < 3) for (const f of c.core.targets({ kind: 'circle', x: P.x, z: P.z, r: 2.5, cap: 8, los: false })) c.core.cc(c, f, { k: 'slow', amt: .35, dur: .6 });
           }), 3.2);
-          sparks(g, { x: P.x, y: P.y + .4, z: P.z }, 16, { colors: ['#d8d0c0', '#9a9282', '#f0c040'], speed: 4.5, gravity: 11, life: .8, size: .14 });
-          struck(c, foes, '#fff0c8', 1);
           g.shake?.(.3); if (foes.length) g.hitstop?.(.06);
           play('sv4_030_cave');
         },
@@ -170,16 +110,18 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_025_raise', .8);
-      const crest = vox('b02aegis', AEGIS, AEGIS_PAL, { px: .13, depth: 2, outline: false });
-      lasting(c, c.kit.add(crest, 6.3, (e, k, dt, cam) => {
-        const t = e.t, up = ease(clamp01(t / .35)); crest.position.set(p.pos.x, p.pos.y + 1.2 + up * 1.9 + Math.sin(t * 2) * .06, p.pos.z);
-        bill(crest, cam); crest.scale.setScalar(.6 + up * .4 + (t > .3 && t < .45 ? (.45 - t) * 2 : 0));
-        setOpacity(crest, t < 5.8 ? Math.min(1, t * 4) * (t > .5 ? .8 : 1) : Math.max(0, (6.3 - t) / .5));
+      // Olympus' aegis over her: a gold four-ray flare round a sky-blue heart, rising and hanging 6 s (streamed); the dome of
+      // light closes down over her and the allies, a gold crest on the ground under her
+      const st = { a: 0 };
+      lasting(c, c.kit.add(null, 6.3, (e, k, dt) => {
+        if (!beat(st, dt, .05)) return; const t = e.t, up = ease(clamp01(t / .35)), y = p.pos.y + 1.2 + up * 1.9 + Math.sin(t * 2) * .06, op = t < 5.8 ? Math.min(1, t * 4) : Math.max(0, (6.3 - t) / .5);
+        mote(g, p.pos.x, y, p.pos.z, GOLD, (1.3 + (t > .3 && t < .45 ? .6 : 0)) * op, .08, 4, 1); mote(g, p.pos.x, y, p.pos.z, SKYB, .55 * op, .08, 1, 1.1);
       }), 6.3);
       c.at(.3, 'launch', () => {
         shield(g, { pct: .12, time: 6, r: 8, party: true });
         c.kit.wall(p.pos, { color: '#bfe4ff', r0: 8, r1: 1.2, h: 2.6, layers: 3, life: .45 }); // (the dome closing down over them)
         lasting(c, stick(c.kit.groundMark(p.pos, { kind: 'shield', r: 2.2, color: '#f0d070', life: 6, grow: .04, fade: .1, opacity: .7 }), p, .05), 6);
+        glowSparks(c, { x: p.pos.x, y: p.pos.y + 3, z: p.pos.z }, { color: '#ffe8a0', n: 12, speed: 3, up: 1, life: .6 });
         play('sv4_025_dome');
       });
       runStd(c, {});
@@ -199,21 +141,22 @@ export default {
     run(c) {
       const g = c.g, p = c.p, o = c.origin;
       play('sv4_026_draw', .7);
-      const sp = vox('b02jspear', JSPEAR, JSPEAR_PAL, { px: .12, depth: 2, outline: false });
-      let end = null;
-      lasting(c, c.kit.add(sp, 1.75, (e) => {
-        const t = e.t, f = p.facing;
-        if (t < .27) { const P = at(p, f + .5, .35, 1.75 + t * .4); sp.position.set(P.x, P.y, P.z); along(sp, f, SKY); return; } // (raised over her shoulder)
-        if (!end) { const L0 = 12, x = o.x + Math.sin(c.origin.f) * L0, z = o.z + Math.cos(c.origin.f) * L0; end = { x, y: gy(g, x, z, o.y), z, f: c.origin.f }; }
-        const q = clamp01((t - .27) / .14), s = at(p, end.f, .4, 1.5), x = s.x + (end.x - s.x) * q, z = s.z + (end.z - s.z) * q, y = s.y + (end.y + .55 - s.y) * q;
-        sp.position.set(x, y, z); along(sp, end.f, q < 1 ? SKY : SKY * .6 + Math.sin(t * 40) * Math.max(0, .5 - (t - .41)) * .3); // (stuck in, quivering)
-        if (t > 1.35) setOpacity(sp, Math.max(0, (1.75 - t) / .4));
+      // the spear of judgment: a gold light raised over her shoulder, then hurled: a bright head flying the 12 m line, a beam of
+      // gold behind it; where it ends it stands, a glowing shaft quivering in the ground over a gold sigil
+      let end = null; const st = { a: 0 };
+      lasting(c, c.kit.add(null, 1.75, (e, k, dt) => {
+        const t = e.t, f = p.facing; if (!beat(st, dt, .05)) return;
+        if (t < .27) { const P = at(p, f + .5, .35, 1.75 + t * .4); mote(g, P.x, P.y, P.z, '#ffe070', 1.1, .08, 4, 1.2); return; }
+        if (!end) { const L0 = 12, x = o.x + Math.sin(c.origin.f) * L0, z = o.z + Math.cos(c.origin.f) * L0; end = { x, y: gy(g, x, z, o.y), z, f: c.origin.f };
+          const s = at(p, end.f, .4, 1.5); glowBeam(c, s, { x: end.x, y: end.y + .6, z: end.z }, { w: .45, reach: .14, life: .45, color: '#ffe070' });
+          mote(g, s.x, s.y, s.z, '#fff4c0', .3, .16, 2, 1.6, (end.x - s.x) / .14, (end.y + .6 - s.y) / .14, (end.z - s.z) / .14, .1); }
+        if (t < .41) return; const op = t > 1.35 ? Math.max(0, (1.75 - t) / .4) : 1, qv = Math.sin(t * 40) * Math.max(0, .5 - (t - .41)) * .25;
+        for (let j = 0; j < 4; j++) mote(g, end.x - Math.sin(end.f) * j * .28 + Math.cos(end.f) * qv * j, end.y + .25 + j * .32, end.z - Math.cos(end.f) * j * .28, j === 0 ? '#ffffff' : '#ffd860', (j === 0 ? .6 : .45) * op, .07, 1, 1.1);
       }), 1.8);
-      c.at(.28, null, () => { c.kit.trail(() => (sp.parent ? sp.position : null), { color: '#ffe08a', size: .2, life: .3, dur: .2, every: .012 }); play('sv4_026_throw'); });
+      c.at(.28, null, () => play('sv4_026_throw'));
       runStd(c, {
         impact(c, h, ctr, foes) {
-          struck(c, foes, '#fff4c0', 1.2);
-          c.at(.42, null, () => { if (!end) return; c.kit.groundMark(end, { kind: 'sigil', r: 1.2, color: '#f0c040', life: 1.4, grow: .1 }); c.kit.flash({ x: end.x, y: end.y + .5, z: end.z }, { color: '#ffffff', r: 1.1, life: .16 }); play('sv4_026_stick', .8); });
+          c.at(.42, null, () => { if (!end) return; c.kit.groundMark(end, { kind: 'sigil', r: 1.2, color: GOLD, life: 1.4, grow: .1 }); pop(c, { x: end.x, y: end.y + .6, z: end.z }, '#ffd060', 1); glowBurst(c, { x: end.x, y: end.y + .5, z: end.z }, { color: '#fff0b0', size: 1.4, r: 1.6, n: 12 }); play('sv4_026_stick', .8); });
           if (foes.length) play('sv4_026_pierce', .7 + Math.min(.3, foes.length * .06));
         },
       });
@@ -234,14 +177,13 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_029_swear', .8);
-      const st = vox('b02stele', STELE, STELE_PAL, { px: .13, depth: 3, outline: false });
-      c.kit.add(st, 1.3, (e, k, dt, cam) => {
-        const t = e.t, up = ease(clamp01(t / .3)), P = at(p, p.facing + PI, .9, -1 + up * 2.1); st.position.set(P.x, P.y, P.z); bill(st, cam);
-        setOpacity(st, t < 1 ? 1 : Math.max(0, (1.3 - t) / .3));
-      });
+      // the oath: a pillar of marble-gold light rises behind her (a beam from the ground up), gold motes rising round her, and
+      // the oath's band glows on the ground under her for 10 s
+      c.at(.1, null, () => { const B = at(p, p.facing + PI, .9, 0); glowBeam(c, B, { x: B.x, y: B.y + 3.4, z: B.z }, { w: 1.8, reach: .3, life: 1, color: '#ffe0a0', sparks: false }); });
       c.at(.36, 'launch', () => {
-        const A = g.mageAllies; if (A) A.many(A.list({ r: 10 }), { k: 'buff', id: 'sv4_oath', guard: .1, time: 10, color: '#f0c040', label: L('שבועה שלא נשברת', 'Unbroken Oath', 'Juramento inquebrantable') });
-        c.kit.runes(p.pos, { n: 5, r: 1.1, color: '#f0c040', life: .9, rise: 1.6, spin: .5, seed: 7 });
+        const A = g.mageAllies; if (A) A.many(A.list({ r: 10 }), { k: 'buff', id: 'sv4_oath', guard: .1, time: 10, color: GOLD, label: L('שבועה שלא נשברת', 'Unbroken Oath', 'Juramento inquebrantable') });
+        glowSparks(c, { x: p.pos.x, y: p.pos.y + .2, z: p.pos.z }, { color: '#ffe080', n: 20, speed: 1.6, up: 5.5, gravity: .2, life: .9 });
+        pop(c, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, '#ffd060', 1.2); glowRing(c, p.pos, { color: '#ffd060', r0: .4, r: 2.6, life: .45, e: 1.4 }); // (the oath sworn: a gold flare in her, its ring on the ground)
         const band = lasting(c, stick(c.kit.groundMark(p.pos, { kind: 'sigil', r: 1.1, color: '#e8c050', life: 10, grow: .02, fade: .05, opacity: .8 }), p, .05), 10);
         const H = () => g.hero;
         hurtMods(g).list.push({ until: (g.time || 0) + 10, ent: band, fn: (a) => { const h = H(); if (!h || !h.maxHp) return a; return a * (1 - .2 * clamp01(1 - h.hp / h.maxHp)); } });
@@ -264,23 +206,25 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_028_call', .8);
-      const b = vox('b02brand', BRAND, BRAND_PAL, { px: .075, depth: 2, outline: false });
-      let tg = null, A0 = null;
-      c.kit.add(b, .38, (e, k, dt, cam) => {
+      // Ares' brand: a crimson flare flung in an arc onto the foe (streamed, a trail of its light), burning into it; then it
+      // smoulders over the foe's head, beating, as long as the mark lasts
+      let tg = null, A0 = null; const st = { a: 0 };
+      c.kit.add(null, .38, (e, k, dt) => {
         if (!A0) A0 = at(p, p.facing, .7, 1.7);
-        tg = c.markTgt && !c.markTgt.dead ? c.markTgt : tg; const q = clamp01((e.t - .14) / .22), T = tg ? chest(tg, (tg.T?.height || 1.8) + .6) : at(p, p.facing, 6, 1.6);
-        b.position.set(A0.x + (T.x - A0.x) * q, A0.y + (T.y - A0.y) * q + Math.sin(q * PI) * 1.2, A0.z + (T.z - A0.z) * q); bill(b, cam); b.scale.setScalar(.6 + q * .5);
+        tg = c.markTgt && !c.markTgt.dead ? c.markTgt : tg; if (!beat(st, dt, .05)) return;
+        const q = clamp01((e.t - .14) / .22), T = tg ? chest(tg, (tg.T?.height || 1.8) + .6) : at(p, p.facing, 6, 1.6);
+        mote(g, A0.x + (T.x - A0.x) * q, A0.y + (T.y - A0.y) * q + Math.sin(q * PI) * 1.2, A0.z + (T.z - A0.z) * q, CRIMSON, .8 + q * .6, .14, 4, 1.3);
       });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0]; play(f ? 'sv4_028_burn' : 'sv4_001_miss', .9); if (!f) return;
-          c.kit.groundMark(f.pos, { kind: 'sigil', r: 1.3, color: '#ff3a1a', life: 1.4, grow: .08 });
-          c.kit.flash(chest(f, 1.1), { color: '#ff7a4a', r: 1.4, life: .2 });
-          const m = vox('b02brand', BRAND, BRAND_PAL, { px: .075, depth: 2, outline: false }), H = (f.T?.height || 1.8) + .55, until = (g.time || 0) + 8;
-          c.kit.raw.add(m, 8, (e, k, dt, cam) => { // (the kit's, not the cast's: the brand outlives the cast, as the burn does)
+          c.kit.groundMark(f.pos, { kind: 'sigil', r: 1.3, color: CRIMSON, life: 1.4, grow: .08 });
+          pop(c, chest(f, 1.1), '#ff3a2a', 1.1); glowBurst(c, chest(f, 1.1), { color: '#ff6a3a', size: 1.5, r: 1.6, n: 14, ring: false });
+          const H = (f.T?.height || 1.8) + .55, until = (g.time || 0) + 8, sb = { a: 0 };
+          c.kit.raw.add(null, 8, (e, k, dt) => { // (the kit's, not the cast's: the brand outlives the cast, as the burn does)
             if (!f || f.dead || (g.time || 0) > until || !(f.marked > (g.time || 0))) return false;
-            const beat = Math.max(0, 1 - ((e.t * 1.25) % 1) * 5); m.position.set(f.pos.x, f.pos.y + H + Math.sin(e.t * 3) * .06, f.pos.z); bill(m, cam);
-            m.scale.setScalar(1.05 + beat * .25); setOpacity(m, Math.min(1, e.t * 6) * (e.t > 7.6 ? (8 - e.t) / .4 : .92));
+            if (!beat(sb, dt, .05)) return; const pulse = Math.max(0, 1 - ((e.t * 1.25) % 1) * 5), op = Math.min(1, e.t * 6) * (e.t > 7.6 ? (8 - e.t) / .4 : 1);
+            mote(g, f.pos.x, f.pos.y + H + Math.sin(e.t * 3) * .06, f.pos.z, CRIMSON, (.9 + pulse * .5) * op, .1, 4, 1.2); mote(g, f.pos.x, f.pos.y + H, f.pos.z, '#ffd040', .2 * op, .1, 1, 1.2);
           });
         },
       });
@@ -304,17 +248,18 @@ export default {
         telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 4.4, life, color: '#e8c060' }); },
         impact(c, h, ctr, foes) {
           const C = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
-          for (let i = 0; i < 10; i++) {
-            const a = i / 10 * TAU + .3, R = 4 + (i % 2) * .35, x = C.x + Math.sin(a) * R, z = C.z + Math.cos(a) * R, y0 = gy(g, x, z, C.y), d = (i % 5) * .025, s = vox('b02spike', SPIKE, SPIKE_PAL, { px: .22, depth: 3, outline: false });
-            lasting(c, c.kit.add(s, 2.9, (e, k, dt, cam) => { // (each spike faces the camera: from the game's high view a standing spike is only its tip)
-              const t = e.t - d, up = t < 0 ? 0 : ease(clamp01(t / .1)), sink = Math.max(0, e.t - 2.5) / .4;
-              s.position.set(x, y0 - 1.05 + up * 1.9 - sink * 2.1, z); bill(s, cam); s.rotateZ((i % 3 - 1) * .14); s.scale.set(1, .4 + up * .6 + (i % 2) * .25, 1);
-            }), 2.9);
-          }
+          // the crown: ten spikes of marble light burst up on a ring round her (fangs of light flung up, a glow standing on each
+          // for 2.5 s, streamed) and a ring wall of light, the crown's fence, stands between them while it holds
+          for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + .3, R = 4 + (i % 2) * .35, x = C.x + Math.sin(a) * R, z = C.z + Math.cos(a) * R; mote(g, x, gy(g, x, z, C.y), z, MARBLE, .22, .28, 2, 1.5, 0, 9, 0, .16); }
+          lasting(c, glowWall(c, C, { r0: 3.6, r1: 4.2, h: 1.3, life: 2.5, color: '#e8d8a8', hot: .25 }), 2.6);
           c.kit.groundMark(C, { kind: 'crack', r: 4, color: '#c8b080', life: 2.6, grow: .06 });
-          sparks(g, { x: C.x, y: C.y + .3, z: C.z }, 18, { colors: ['#e0d8c8', '#9a9282', '#e8b838'], speed: 5, gravity: 10, life: .9, size: .13 });
-          struck(c, foes, '#fff0c0', 1);
-          lasting(c, c.kit.add(null, 2.5, (e, k, dt) => { if (e.t % .5 < dt) for (const f of c.core.targets({ kind: 'circle', x: C.x, z: C.z, r: 4.2, cap: 10, los: false })) c.core.cc(c, f, { k: 'slow', amt: .3, dur: .6 }); }), 2.5);
+          glowSparks(c, { x: C.x, y: C.y + .3, z: C.z }, { color: '#f0e0b8', n: 14, speed: 5, up: 3, life: .6 });
+          const st = { a: 0 };
+          lasting(c, c.kit.add(null, 2.5, (e, k, dt) => {
+            if (e.t % .5 < dt) for (const f of c.core.targets({ kind: 'circle', x: C.x, z: C.z, r: 4.2, cap: 10, los: false })) c.core.cc(c, f, { k: 'slow', amt: .3, dur: .6 });
+            if (!beat(st, dt, .08)) return; const op = e.t > 2.1 ? Math.max(0, (2.5 - e.t) / .4) : Math.min(1, e.t / .1);
+            for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + .3, R = 4 + (i % 2) * .35, x = C.x + Math.sin(a) * R, z = C.z + Math.cos(a) * R, y = gy(g, x, z, C.y); mote(g, x, y + .5 + (i % 2) * .2, z, MARBLE, .45 * op, .14, 1, .9); mote(g, x, y + 1.05 + (i % 2) * .25, z, '#ffffff', .16 * op, .12, 1, 1.2); }
+          }), 2.5);
           g.shake?.(.35); g.hitstop?.(foes.length ? .06 : 0); play('sv4_027_crown');
         },
       });
@@ -335,34 +280,43 @@ export default {
     run(c) {
       const g = c.g, o = c.origin, f = o.f, sx = Math.sin(f), sz = Math.cos(f);
       play('sv4_031_horn', 1);
-      // the road (the telegraph): a gold frame 14 x 5 m on the ground, chevrons ahead
-      const band = vox('b02band', BAND, BAND_PAL, { px: .5, depth: 1, outline: false }), mx = o.x + sx * 7, mz = o.z + sz * 7, my = gy(g, mx, mz, o.y);
-      c.kit.add(band, 2.5, (e) => { band.position.set(mx, my + .06, mz); layFlat(band, f); band.scale.set(clamp01(e.t / .25), 1, 1); setOpacity(band, (e.t < 2.1 ? .45 + .2 * Math.sin(e.t * 9) : .45 * (2.5 - e.t) / .4)); });
-      c.kit.groundMark(o, { kind: 'sigil', r: 2, color: '#f0c040', life: 2.4, grow: .1, opacity: .8 });
-      // three ranks of five: each forms up 2 m behind her (rising from the ground), then marches 17 m down the road; every hoplite
-      // faces the camera (the game's high view would see a rank side-on as a thin edge), the rank itself across the road
-      const cx = Math.cos(f), cz = -Math.sin(f);
+      // the road (the telegraph): its two edges in gold light on the ground, 14 x 5 m, pulses of light running ahead along it
+      // (streamed ground light, no piece); a gold sigil where she stands
+      const cx = Math.cos(f), cz = -Math.sin(f), sr = { a: 0 };
+      c.kit.add(null, 2.5, (e, k, dt) => {
+        if (!beat(sr, dt, .1)) return; const t = e.t, op = t < 2.1 ? Math.min(1, t / .25) : (2.5 - t) / .4, run = (t * 9) % 14;
+        for (let d = 0; d <= 14; d += 2.33) for (let s = -2.5; s <= 2.5; s += 5) { const x = o.x + sx * d + cx * s, z = o.z + sz * d + cz * s; mote(g, x, gy(g, x, z, o.y), z, GOLD, .8, .16, 7, .5 * op); }
+        const x = o.x + sx * run, z = o.z + sz * run; mote(g, x, gy(g, x, z, o.y), z, '#ffe8a0', 2.2, .2, 7, .55 * op);
+      });
+      c.kit.groundMark(o, { kind: 'sigil', r: 2, color: GOLD, life: 2.4, grow: .1, opacity: .8 });
+      // three ranks of five spirit hoplites (each a sky-blue body of light, a gold shield flare before it and a pale crest),
+      // forming up 2 m behind her and marching 17 m down the road, dust under their feet
       [1.0, 1.55, 2.1].forEach((T, i) => {
-        const big = i === 2, t0 = T - .62;
+        const big = i === 2, t0 = T - .62, st = { a: 0 };
         c.at(Math.max(.05, t0 - .3), null, () => {
-          for (let j = 0; j < 5; j++) {
-            const h = vox('b02hop' + (big ? 'h' : ''), HOP, RANK_PAL, { px: big ? .19 : .16, depth: 2, outline: false }), side = (j - 2) * (big ? 1.25 : 1.1), lag = Math.abs(j - 2) * .03;
-            c.kit.add(h, 1.25, (e, k, dt, cam) => {
-              const t = e.t, form = ease(clamp01((t - lag) / .3)), q = clamp01((t - .3 - lag) / .9), d = -2 + q * 17, x = o.x + sx * d + cx * side, z = o.z + sz * d + cz * side;
-              h.position.set(x, gy(g, x, z, o.y) + (big ? .95 : .8) - (1 - form) * 1.6 + Math.abs(Math.sin(t * 14 + j)) * .08 * (q > 0 ? 1 : 0), z); bill(h, cam);
-              setOpacity(h, Math.min(.9, form) * (t > 1.05 ? Math.max(0, (1.25 - t) / .2) : 1));
-            });
-          }
+          c.kit.add(null, 1.25, (e, k, dt) => {
+            if (!beat(st, dt, .05)) return; const t = e.t;
+            for (let j = 0; j < 5; j++) {
+              const side = (j - 2) * (big ? 1.25 : 1.1), lag = Math.abs(j - 2) * .03, form = ease(clamp01((t - lag) / .3)), q = clamp01((t - .3 - lag) / .9), d = -2 + q * 17;
+              const x = o.x + sx * d + cx * side, z = o.z + sz * d + cz * side, y = gy(g, x, z, o.y) - (1 - form) * 1.4, op = Math.min(1, form) * (t > 1.05 ? Math.max(0, (1.25 - t) / .2) : 1), s = big ? 1.2 : 1;
+              mote(g, x, y + .9 * s, z, SKYB, .85 * s * op, .07, 1, .8); mote(g, x + sx * .3, y + .85 * s, z + sz * .3, GOLD, .55 * s * op, .07, 4, .9); mote(g, x, y + 1.75 * s, z, '#e8f8ff', .3 * s * op, .07, 1, 1);
+              if (q > 0 && (j + Math.floor(t * 20)) % 3 === 0) mote(g, x, y + .1, z, '#c8b8a0', .35, .4, 3, 1, 0, .3, 0);
+            }
+          });
           if (i === 0) play('sv4_031_form', .8);
         });
       });
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           const heavy = h.beu > 2;
-          for (const e of foes) { fl(c, chest(e), { color: heavy ? '#ffffff' : '#c8f0ff', r: heavy ? 1.3 : 1, life: .16 }); // (under the HP plates: one draw for all, vfx.js fl)
-            if (heavy) c.core.cc(c, e, { k: 'stun', dur: 1, elite: .5, boss: 0 }); }
+          for (const e of foes) if (heavy) c.core.cc(c, e, { k: 'stun', dur: 1, elite: .5, boss: 0 });
           const d = 7, P = { x: o.x + sx * d, y: o.y, z: o.z + sz * d };
-          c.kit.shock(P, { color: heavy ? '#ffe08a' : '#bfe4ff', r0: 1, r1: heavy ? 7.5 : 5.5, life: .35 });
+          glowRing(c, P, { color: heavy ? '#ffe08a' : '#bfe4ff', r0: 1, r: heavy ? 7.5 : 5.5, life: .35 });
+          if (heavy) { // the third rank's clash: the ultimate's one big moment (a ring wall, the rune ring and a ray burst of sky and gold)
+            c.kit.wall(P, { color: '#bfe4ff', r0: 1, r1: 7.5, h: 1.6, layers: 3, life: .5 });
+            c.kit.runeRing(P, { r: 6, life: .7, color: GOLD, spin: 1.2 });
+            glowBurst(c, { x: P.x, y: P.y + 1.4, z: P.z }, { color: '#bfe4ff', size: 4.2, r: 6, n: 20, speed: 8, rays: 14 });
+          }
           g.shake?.(heavy ? .45 : .18); if (heavy) g.hitstop?.(.07);
           play(heavy ? 'sv4_031_clash' : 'sv4_031_tramp', .9); void i;
         },
@@ -386,25 +340,29 @@ export default {
     run(c) {
       const g = c.g, p = c.p, core = c.core, o = c.origin, f = o.f, sx = Math.sin(f), sz = Math.cos(f), LEN = 11, T0 = .45, RUN = .32, hit = new Set(), burnt = new Set();
       play('sv4_032_raise', .8);
-      const rift = vox('b02rift', RIFT, RIFT_PAL, { px: .25, depth: 1, outline: false });
       c.at(T0, 'impact', () => {
         g.shake?.(.4); g.hitstop?.(.05); play('sv4_032_split');
-        c.kit.flash(at(p, f, 1, .5), { color: '#ffd090', r: 2, life: .2 });
-        lasting(c, c.kit.add(rift, RUN + 2.3, (e, k, dt) => {
-          const t = e.t, q = ease(clamp01(t / RUN)), len = .4 + q * (LEN - .4), mid = .8 + len / 2, x = o.x + sx * mid, z = o.z + sz * mid;
-          rift.position.set(x, gy(g, x, z, o.y) + .06, z); layFlat(rift, f); rift.scale.set(len / (44 * .25), 1 + Math.sin(t * 20) * .08 * (t > RUN ? 1 : 0), 1);
-          if (t > RUN + 1.9) setOpacity(rift, Math.max(0, (RUN + 2.3 - t) / .4));
+        glowBurst(c, at(p, f, 1, .5), { color: '#ffb060', size: 1.8, r: 1.6, n: 12, ring: false });
+        // the rift: a molten line of light laid on the ground running out 11 m (a flat beam shooting out), kept glowing while it
+        // stays open (ground light streamed along it), sparks and embers off its front as it runs
+        const A = { x: o.x + sx * .8, y: gy(g, o.x + sx * .8, o.z + sz * .8, o.y) + .1, z: o.z + sz * .8 }, B = { x: o.x + sx * (LEN + .8), y: 0, z: o.z + sz * (LEN + .8) }; B.y = gy(g, B.x, B.z, o.y) + .1;
+        glowBeam(c, A, B, { w: 1.1, flat: true, reach: RUN, life: RUN + 1.6, color: MOLTEN, sparks: false });
+        const sm = { a: 0 };
+        lasting(c, c.kit.add(null, RUN + 2.3, (e, k, dt) => {
+          const t = e.t, q = ease(clamp01(t / RUN)), len = .4 + q * (LEN - .4);
           // the front: the foes it reaches (once each), the burn on whoever stands in it while it is open
           const reach = .8 + len, sh = { kind: 'line', x: o.x, z: o.z, f, len: reach, w: 1.8, cap: 8, los: false };
           if (t <= RUN + .05 && hit.size < 8) for (const fo of core.targets(sh)) {
             if (hit.has(fo) || hit.size >= 8) continue;
-            hit.add(fo); core.strike(c, fo, c.e.hits[0].beu, { heavy: true, from: o }); core.cc(c, fo, { k: 'stagger', dur: .5, elite: .5, boss: 0 }, o); c.kit.flash(chest(fo), { color: '#ffb060', r: 1.2, life: .16 });
+            hit.add(fo); core.strike(c, fo, c.e.hits[0].beu, { heavy: true, from: o }); core.cc(c, fo, { k: 'stagger', dur: .5, elite: .5, boss: 0 }, o);
           }
           if (t > .1 && t % .25 < dt && t < RUN + 2) for (const fo of core.targets(sh)) if (!burnt.has(fo)) { burnt.add(fo); core.dot(c, fo, c.e.dot); }
-          if (t < RUN && t % .04 < dt) { P0.x = o.x + sx * reach; P0.z = o.z + sz * reach; P0.y = gy(g, P0.x, P0.z, o.y) + .2; sparks(g, P0, 4, { colors: ['#ff8a1a', '#ffe070', '#2a0806'], speed: 3, gravity: 9, life: .5, size: .12 }); }
+          if (!beat(sm, dt, .05)) return; const op = t > RUN + 1.9 ? Math.max(0, (RUN + 2.3 - t) / .4) : 1;
+          for (let j = 0; j < 4; j++) { const d = .8 + Math.random() * len, x = o.x + sx * d, z = o.z + sz * d; mote(g, x, gy(g, x, z, o.y), z, MOLTEN, 1.3, .22, 7, .45 * op); }
+          if (Math.random() < .6) { const d = .8 + Math.random() * len, x = o.x + sx * d, z = o.z + sz * d; mote(g, x, gy(g, x, z, o.y) + .1, z, '#ffd070', .05, .6, 2, 1.3, (Math.random() - .5) * 1.5, 2.5, (Math.random() - .5) * 1.5, .06); }
+          if (t < RUN) { const x = o.x + sx * reach, z = o.z + sz * reach; glowSparks(c, { x, y: gy(g, x, z, o.y) + .2, z }, { color: '#ffb040', n: 3, speed: 3, life: .4 }); }
         }), RUN + 2.4);
-        c.at(T0 + RUN * .5, null, () => c.kit.groundMark({ x: o.x + sx * 3.5, y: o.y, z: o.z + sz * 3.5 }, { kind: 'crack', r: 2.6, color: '#ff5a1a', life: 2.4, rot: f }));
-        c.at(T0 + RUN, null, () => { c.kit.groundMark({ x: o.x + sx * 9, y: o.y, z: o.z + sz * 9 }, { kind: 'crack', r: 2.6, color: '#ff5a1a', life: 2.2, rot: f }); play('sv4_032_end', .8); });
+        c.at(T0 + RUN, null, () => { c.kit.groundMark({ x: o.x + sx * 6, y: o.y, z: o.z + sz * 6 }, { kind: 'crack', r: 3.4, color: '#ff5a1a', life: 2.2, rot: f }); play('sv4_032_end', .8); });
       });
       c.finish(Math.max(c.e.dur, T0 + RUN + .3));
     },
@@ -427,19 +385,16 @@ export default {
       const mighty = !!tg && (tg.boss || tg.T?.boss || tg.T?.bossScale || tg.elite || tg.leader);
       if (mighty) c.k *= 1.6;
       play('sv4_034_forge', .8);
-      const hm = vox('b02hammer', HAMMER, HAMMER_PAL, { px: .17, depth: 4, outline: false }), half = 20 * .17 / 2;
-      c.kit.add(hm, 1.15, (e) => {
-        const t = e.t, form = clamp01(t / .2), sw = t < .45 ? -.65 * ease(clamp01(t / .45)) : -.65 + 2.62 * clamp01((t - .45) / .25) ** 2, th = Math.min(1.97, sw), f = p.facing;
-        const ax = Math.sin(f) * Math.sin(th), ay = Math.cos(th), az = Math.cos(f) * Math.sin(th), d = half + .15;
-        hm.position.set(p.pos.x + ax * d, p.pos.y + 1.35 + ay * d, p.pos.z + az * d); hm.rotation.set(th, f, 0); hm.scale.setScalar(.5 + form * .5);
-        setOpacity(hm, t < .2 ? form : t > .95 ? Math.max(0, (1.15 - t) / .2) : 1);
-      });
+      // the hammer forms over her head (a molten glow growing, streamed), then comes down in one great upright arc of crimson
+      // and gold (a crescent rolled upright, sweeping from over her to the ground before her)
+      const st = { a: 0 };
+      c.kit.add(null, .5, (e, k, dt) => { if (!beat(st, dt, .05)) return; const q = clamp01(e.t / .45), P = at(p, p.facing, -.3, 2.6 + q * .4); mote(g, P.x, P.y, P.z, '#ff8a3a', .4 + q * .9, .08, 1, 1.1); if (q > .5) mote(g, P.x, P.y, P.z, '#ffd04a', .5 * q, .07, 4, 1); });
+      c.at(.45, null, () => glowArc(c, at(p, f0, 0, 1.35), f0, { r0: .6, r1: 3.7, span: 2.7, roll: PI / 2, dir: -1, thick: 1, color: '#ff7a3a', head: .25, tail: 1.4, life: .6, n: 26 }));
       runStd(c, {
         impact(c, h, ctr, foes) {
           const T = foes[0], P = T ? { x: T.pos.x, y: T.pos.y, z: T.pos.z } : at(p, f0, 3, 0);
           c.kit.groundMark(P, { kind: 'sigil', r: 2.2, color: mighty ? '#ffcf4a' : '#ff5a2a', life: 1.6, grow: .06 });
-          c.kit.flash({ x: P.x, y: P.y + .8, z: P.z }, { color: mighty ? '#ffffff' : '#ffd090', r: mighty ? 3 : 2.3, life: .22 });
-          sparks(g, { x: P.x, y: P.y + .5, z: P.z }, 22, { colors: ['#ff3a1a', '#ffd04a', '#4a4450'], speed: 6.5, gravity: 11, life: .8, size: .14 });
+          glowBurst(c, { x: P.x, y: P.y + .8, z: P.z }, { color: mighty ? '#ffe08a' : '#ff8a3a', size: mighty ? 3.2 : 2.5, r: 2.4, n: 20, speed: 7, rays: mighty ? 10 : 0 });
           if (T && mighty) g.floatAt?.(T.pos, L('גזר דין!', 'Sentenced!', '¡Sentenciado!'), 'crit', 2.8);
           g.shake?.(.5); if (T) g.hitstop?.(mighty ? .1 : .07);
           play(T ? 'sv4_034_fall' : 'sv4_001_miss');
@@ -462,18 +417,18 @@ export default {
     run(c) {
       const g = c.g, p = c.p, f = c.origin.f;
       play('sv4_035_dawn', .8);
-      const ln = vox('b02lance', LANCE, LANCE_PAL, { px: .19, depth: 1, outline: false }), LEN = 48 * .19;
-      let pulse = 0;
-      c.kit.add(ln, .98, (e, k, dt) => {
-        const t = e.t, grow = ease(clamp01((t - .2) / .08)), len = Math.max(.01, grow) * LEN, P = at(p, f, .5 + len / 2, 1.2);
-        ln.position.set(P.x, P.y, P.z); along(ln, f, SKY); pulse = Math.max(0, pulse - dt * 6);
-        ln.scale.set(Math.max(.01, grow), 1 + pulse * .9, 1 + pulse * .9); setOpacity(ln, t < .2 ? 0 : t > .84 ? Math.max(0, (.98 - t) / .14) : 1);
+      // the lance of dawn: held 9 m from her weapon (a line of light streamed along it, rose at her hand to white at its point),
+      // and on each of its four blows a beam shoots along it, rose, amber, gold, then white, the last a burst at its point
+      const COLS = ['#ff8aa0', '#ffa060', '#ffd070', '#fff6e0'], st = { a: 0 };
+      c.kit.add(null, .98, (e, k, dt) => {
+        const t = e.t; if (t < .2 || !beat(st, dt, .05)) return; const grow = ease(clamp01((t - .2) / .08)), op = t > .84 ? Math.max(0, (.98 - t) / .14) : 1;
+        for (let j = 0; j < 9; j++) { const q = (j + .5) / 9; if (q > grow) break; const P = at(p, f, .5 + q * 9, 1.2); mote(g, P.x, P.y, P.z, q < .3 ? '#ff8aa0' : q < .6 ? '#ffb070' : '#ffe8a0', .42 * op, .06, 1, .8); }
       });
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          pulse = 1; const last = !!h.heavy;
-          for (const e of foes) { c.kit.flash(chest(e, 1.2), { color: last ? '#ffffff' : i === 0 ? '#ff9ab0' : i === 1 ? '#ffc080' : '#ffe8a0', r: last ? 1.4 : .9, life: .14 }); if (last) c.core.cc(c, e, { k: 'push', amt: 2.2, elite: .5, boss: 0 }, p.pos); }
-          if (last) { c.kit.flash(at(p, f, 9.2, 1.2), { color: '#fffbe0', r: 2.4, life: .24 }); g.hitstop?.(foes.length ? .05 : 0); }
+          const last = !!h.heavy, A = at(p, f, .5, 1.2), B = at(p, f, 9.3, 1.2);
+          glowBeam(c, A, B, { w: last ? 1.2 : .7, reach: .06, life: .2, color: COLS[last ? 3 : Math.min(2, i)], sparks: last });
+          if (last) { for (const e of foes) c.core.cc(c, e, { k: 'push', amt: 2.2, elite: .5, boss: 0 }, p.pos); glowBurst(c, at(p, f, 9.2, 1.2), { color: '#fff0c0', size: 2.4, r: 1.8, n: 14 }); g.hitstop?.(foes.length ? .05 : 0); }
           play(last ? 'sv4_035_noon' : 'sv4_035_beat', .7 + (last ? .3 : i * .1));
         },
       });
@@ -494,27 +449,23 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_038_plant', .9);
-      const wall = vox('b02iwall', IWALL, ISHIELD_PAL, { px: .15, depth: 3, outline: false });
-      const ent = c.kit.add(wall, 1.15, (e) => {
-        const t = e.t, up = ease(clamp01(t / .18)), P = at(p, p.facing, 1.25, .1 + up * .62); wall.position.set(P.x, P.y, P.z); wall.rotation.set(0, p.facing, 0);
-        const sh = t > .95 ? Math.sin(t * 90) * .04 : 0; wall.position.x += sh; wall.scale.set(1, up, 1); // (it shudders just before it breaks)
-      });
+      // the bastion: a curved wall of crimson light planted before her (a held crescent, the outer rim raised), turning with her
+      // and shuddering before it breaks; then it bursts forward: five crimson streaks fanned ahead, a burst and its ring
+      const F = { x: p.pos.x, y: p.pos.y + .1, z: p.pos.z };
+      const ent = glowArc(c, F, p.facing, { r0: 1, r1: 3, span: 2.6, lift: .45, thick: 1, color: '#ff9a68', head: .16, tail: 1.4, life: .25, hold: .9, n: 14, follow: () => { const sh = c.t > .95 ? Math.sin(c.t * 90) * .04 : 0; F.x = p.pos.x + sh; F.y = p.pos.y + .1; F.z = p.pos.z; return F; } });
+      { const u0 = ent.upd; ent.upd = (e, k, dt, cam) => { const r = u0(e, k, dt, cam); e.obj.rotation.y = p.facing; return r; }; }
       let flash = 0;
       hurtMods(g).list.push({ until: (g.time || 0) + 1.15, ent, fn: (a, from) => {
         if (!inFront(p, from, 1.2)) return a;
-        if ((g.time || 0) - flash > .25) { flash = g.time || 0; c.kit.flash(at(p, p.facing, 1.3, .9), { color: '#ff8a5a', r: .8, life: .12 }); play('sv4_038_block', .7); }
+        if ((g.time || 0) - flash > .25) { flash = g.time || 0; const B = at(p, p.facing, 1.6, .9); mote(g, B.x, B.y, B.z, '#ff8a5a', .9, .14, 4, 1.1); play('sv4_038_block', .7); }
         return a * .5;
       } });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = p.facing;
-          for (let i = 0; i < 5; i++) {
-            const a = f + (i - 2) * .32, s = vox('b02ishield', ISHIELD, ISHIELD_PAL, { px: .15, depth: 3, outline: false }), x0 = p.pos.x + Math.sin(f) * 1.25 + Math.cos(f) * (i - 2) * .55, z0 = p.pos.z + Math.cos(f) * 1.25 - Math.sin(f) * (i - 2) * .55, y0 = p.pos.y + .7;
-            c.kit.add(s, .34, (e) => { const q = ease(clamp01(e.t / .2)), d = q * 4.2; s.position.set(x0 + Math.sin(a) * d, y0 + Math.sin(q * PI) * .4, z0 + Math.cos(a) * d); s.rotation.set(-q * 1.2, a, (i - 2) * q * .6); setOpacity(s, e.t < .24 ? 1 : Math.max(0, (.34 - e.t) / .1)); });
-          }
-          c.kit.flash(at(p, f, 1.4, .8), { color: '#ffb080', r: 2, life: .18 });
-          c.kit.shock(at(p, f, 2.2, 0), { color: '#ff6a3a', r0: .6, r1: 3.6, life: .3 });
-          struck(c, foes, '#ffd0a0', 1.1);
+          glowStreak(c, at(p, f, 1.3, .8), f, { len: 4.2, life: .2, size: .32, count: 5, fan: .32, color: '#ff6a4a' });
+          pop(c, at(p, f, 1.8, .9), '#ff6a3a', 1.3); glowBurst(c, at(p, f, 1.6, .8), { color: '#ff8a5a', size: 2, r: 2, n: 18, speed: 7, rays: 8, ring: false });
+          glowRing(c, at(p, f, 2.2, 0), { color: '#ff6a3a', r0: .6, r: 4, life: .4, e: 1.4 });
           g.shake?.(.35); if (foes.length) g.hitstop?.(.06);
           play('sv4_038_burst');
         },
@@ -535,16 +486,19 @@ export default {
     run(c) {
       const g = c.g, p = c.p;
       play('sv4_033_rise', .8);
-      for (let i = 0; i < 3; i++) {
-        const s = vox('b02ichor', ICHOR, ICHOR_PAL, { px: .16, depth: 2, outline: false }), a0 = i * TAU / 3;
-        c.kit.add(s, .62, (e, k) => { const a = a0 + e.t * 7, r = 1.3 * (1 - ease(k)) + .25; s.position.set(p.pos.x + Math.sin(a) * r, p.pos.y + .2 + ease(k) * 1.5, p.pos.z + Math.cos(a) * r); s.rotation.set(0, a + PI / 2, .3); setOpacity(s, k < .8 ? 1 : (1 - k) / .2); });
-      }
+      // godblood: three streams of golden ichor spiral up round her (each a run of soft glows with a hot head, streamed) and
+      // flood her armour: a gold burst, and a heart of molten gold glows in her chest for 12 s
+      const st = { a: 0 };
+      c.kit.add(null, .62, (e, k, dt) => {
+        if (!beat(st, dt, .05)) return;
+        for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + e.t * 7, r = 1.3 * (1 - ease(k)) + .25, y = p.pos.y + .2 + ease(k) * 1.5, op = k < .8 ? 1 : (1 - k) / .2;
+          mote(g, p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r, '#ffc040', .7 * op, .2, 1, 1.1); mote(g, p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r, '#ffe890', .22 * op, .05, 4, 1.3); }
+      });
       runStd(c, { buffAt: .5, buff(c) {
-        c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, { color: '#ffe070', r: 2, life: .22 });
+        pop(c, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, '#ffb020', 1.4); glowBurst(c, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, { color: '#ffd050', size: 1.6, r: 2, n: 18, speed: 3.5, rays: 8 });
         lasting(c, c.kit.core({ x: p.pos.x, y: p.pos.y + 1.25, z: p.pos.z }, { color: '#ffb030', r: .3, life: 12, upd: (e) => {
-          const beat = .5 + .5 * Math.sin(e.t * 3.2), o = e.obj; o.position.set(p.pos.x, p.pos.y + 1.25, p.pos.z); o.scale.setScalar((1.6 + beat * .35) * (e.t > 11.5 ? (12 - e.t) / .5 : 1));
+          const pulse = .5 + .5 * Math.sin(e.t * 3.2), o = e.obj; o.position.set(p.pos.x, p.pos.y + 1.25, p.pos.z); o.scale.setScalar((1.6 + pulse * .35) * (e.t > 11.5 ? (12 - e.t) / .5 : 1));
         } }), 12);
-        sparks(g, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, 12, { colors: ['#ffe070', '#ffb030', '#d04010'], speed: 2.4, gravity: 3, life: .7, size: .1 });
         play('sv4_033_flood');
       } });
     },
@@ -563,18 +517,21 @@ export default {
       const g = c.g, p = c.p;
       play('sv4_036_crown', .8);
       runStd(c, { buffAt: .3, buff(c) {
-        const lr = vox('b02laurel', LAUREL, LAUREL_PAL, { px: .075, depth: 2, outline: false }); let bloom = 0;
-        const ent = lasting(c, c.kit.add(lr, 15, (e, k, dt, cam) => {
-          bloom = Math.max(0, bloom - dt * 2.5); lr.position.set(p.pos.x, p.pos.y + 2.35 + Math.sin(e.t * 2) * .05 + bloom * .2, p.pos.z); bill(lr, cam);
-          lr.scale.setScalar(1 + bloom * .7); setOpacity(lr, Math.min(1, e.t * 5) * (e.t > 14.5 ? (15 - e.t) / .5 : .9));
+        // the victor's laurel: a crown of green-gold light over her head (eight soft leaves of light turning round a gold heart,
+        // streamed) for 15 s; it blooms on each fall near her
+        let bloom = 0; const st = { a: 0 };
+        const ent = lasting(c, c.kit.add(null, 15, (e, k, dt) => {
+          bloom = Math.max(0, bloom - dt * 2.5); if (!beat(st, dt, .05)) return; const op = Math.min(1, e.t * 5) * (e.t > 14.5 ? (15 - e.t) / .5 : 1), y = p.pos.y + 2.3 + Math.sin(e.t * 2) * .05 + bloom * .2, r = .42 + bloom * .25;
+          for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + e.t * .8; mote(g, p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r, i % 2 ? '#a8e070' : '#d8f0a0', (.45 + bloom * .3) * op, .08, 1, 1.1); }
+          mote(g, p.pos.x, y + .02, p.pos.z, GOLD, (.4 + bloom * .7) * op, .08, 4, 1.1);
         }), 15);
-        c.kit.flash({ x: p.pos.x, y: p.pos.y + 2.3, z: p.pos.z }, { color: '#d8ffd0', r: 1.2, life: .2 });
+        pop(c, { x: p.pos.x, y: p.pos.y + 2.2, z: p.pos.z }, '#8ad860', 1.2);
+        glowSparks(c, { x: p.pos.x, y: p.pos.y + 2.3, z: p.pos.z }, { color: '#a8e070', n: 16, speed: 2, up: 1.5, gravity: .3, life: .8 });
         killMods(g).list.push({ until: (g.time || 0) + 15, ent, fn: (e) => {
           if (!e?.pos || flat(e.pos, p.pos) > 12 || p.dead) return;
           const H = g.hero; if (H?.maxHp) { const add = H.maxHp * .04, room = H.maxHp - H.hp; H.hp = Math.min(H.maxHp, H.hp + add); if (room > 0) g.floatAt?.(p.pos, Math.max(1, Math.round(Math.min(add, room))), 'heal', 2.2); }
           partyHeal(g, { pct: .04, time: 1, every: 1, r: 8 });
-          bloom = 1; c.kit.raw.flash({ x: p.pos.x, y: p.pos.y + 2.3, z: p.pos.z }, { color: '#b8ffb0', r: 1.4, life: .22 });
-          P0.x = p.pos.x; P0.y = p.pos.y + 1.2; P0.z = p.pos.z; sparks(g, P0, 8, { colors: ['#8ae08a', '#ffffff', '#f0c040'], speed: 1.4, gravity: -2, life: .7, size: .08 });
+          bloom = 1; glowSparks(c, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, { color: '#8ae08a', n: 8, speed: 1.4, up: 3, gravity: -.3, life: .7 });
           play('sv4_036_bloom', .8);
         } });
       } });
@@ -597,34 +554,24 @@ export default {
       const foes = core.targets({ kind: 'circle', x: o.x, z: o.z, r: 9, cap: 6 });
       // with no foe in reach the stars still kindle, on three points ahead (the look; nothing to strike)
       const spots = foes.length ? foes.map((e) => e) : [0, 1, 2].map((i) => ({ pos: at(p, o.f + (i - 1) * .7, 4.5, 0), T: { height: 1.2 }, ghost: true }));
-      const n = spots.length, stars = [], hitSet = new Set();
-      spots.forEach((F, i) => {
-        const s = vox('b02star', STAR, STAR_PAL, { px: .1, depth: 2, outline: false }), t0 = .18 + i * .06, tBurst = .7 + i * .1; stars.push(s);
-        c.kit.add(s, 1.32, (e, k, dt, cam) => {
-          const t = e.t, H = (F.T?.height || 1.8) + .45, on = clamp01((t - t0) / .12), burst = t > tBurst ? clamp01((t - tBurst) / .14) : 0;
-          s.position.set(F.pos.x, F.pos.y + H, F.pos.z); bill(s, cam); s.rotation.z = t * 1.5;
-          s.scale.setScalar(on * (1 + burst * 1.4)); setOpacity(s, burst > 0 ? Math.max(0, 1 - burst) * .9 + (t > 1.18 ? .6 * clamp01((t - 1.18) / .05) * (1.32 - t) / .14 : 0) : on);
-        });
-        c.at(tBurst, i ? null : 'impact', () => {
-          const P = { x: F.pos.x, y: F.pos.y + 1, z: F.pos.z };
-          c.kit.flash(P, { color: '#ff5a5a', r: 1.6, life: .18 }); c.kit.shock(F.pos, { color: '#ff3a3a', r0: .3, r1: 1.9, life: .3 });
-          if (!F.ghost) for (const e of core.targets({ kind: 'circle', x: F.pos.x, z: F.pos.z, r: 1.8, cap: 3, los: false })) if (!hitSet.has(e)) { hitSet.add(e); core.strike(c, e, c.e.hits[0].beu, { from: F.pos }); }
-          play('sv4_037_burst', .65 + i * .06);
-        });
+      const n = spots.length, hitSet = new Set(), tB = spots.map((F, i) => .7 + i * .1), st = { a: 0 };
+      // the stars (crimson four-ray flares over each foe, turning, kindling one after another) and the threads between them (a
+      // dotted line of soft crimson glows), all streamed: no piece of their own
+      c.kit.add(null, 1.32, (e, k, dt) => {
+        if (!beat(st, dt, .05)) return; const t = e.t;
+        for (let i = 0; i < n; i++) { const F = spots[i], on = clamp01((t - (.18 + i * .06)) / .12); if (!on || t > tB[i]) continue; const H = (F.T?.height || 1.8) + .45; mote(g, F.pos.x, F.pos.y + H, F.pos.z, CRIMSON, 1.3 * on, .07, 4, 1.3); mote(g, F.pos.x, F.pos.y + H, F.pos.z, '#ffe080', .2 * on, .07, 1, 1.2); }
+        const on = clamp01((t - .45) / .12); if (!on || n < 2) return;
+        for (let i = 0; i < n - 1 + (n > 2 ? 1 : 0); i++) { const A = spots[i], B = spots[(i + 1) % n], ha = A.pos.y + (A.T?.height || 1.8) + .45, hb = B.pos.y + (B.T?.height || 1.8) + .45, live = t < tB[i] || t > 1.18;
+          if (!live) continue; for (let j = 1; j < 6; j++) { const q = j / 6; mote(g, A.pos.x + (B.pos.x - A.pos.x) * q, ha + (hb - ha) * q, A.pos.z + (B.pos.z - A.pos.z) * q, '#ff6a6a', (t > 1.18 ? .5 : .3) * on, .06, 1, 1.1); } }
       });
-      // the links (one thin crimson thread between each star and the next), drawn once all have kindled
-      if (n > 1) for (let i = 0; i < n - 1 + (n > 2 ? 1 : 0); i++) {
-        const A = spots[i], B = spots[(i + 1) % n], ln = vox('b02link', LINK, LINK_PAL, { px: .08, depth: 1, outline: false });
-        c.kit.add(ln, 1.32, (e) => {
-          const t = e.t, on = clamp01((t - .45) / .12), ha = (A.T?.height || 1.8) + .45, hb = (B.T?.height || 1.8) + .45;
-          const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz) || .01;
-          ln.position.set((A.pos.x + B.pos.x) / 2, (A.pos.y + ha + B.pos.y + hb) / 2, (A.pos.z + B.pos.z) / 2); along(ln, Math.atan2(dx, dz), SKY);
-          ln.scale.set(on * d / (16 * .08), 1 + (t > 1.18 ? 2 : 0), 1); setOpacity(ln, t < .7 + i * .1 ? on : t > 1.18 ? (1.32 - t) / .14 : .45);
-        });
-      }
+      spots.forEach((F, i) => c.at(tB[i], i ? null : 'impact', () => {
+        pop(c, { x: F.pos.x, y: F.pos.y + 1.3, z: F.pos.z }, '#ff3a3a', 1, { lamp: false }); glowBurst(c, { x: F.pos.x, y: F.pos.y + 1.3, z: F.pos.z }, { color: '#ff4a4a', size: 1.6, r: 2, n: 12, speed: 5 });
+        if (!F.ghost) for (const e of core.targets({ kind: 'circle', x: F.pos.x, z: F.pos.z, r: 1.8, cap: 3, los: false })) if (!hitSet.has(e)) { hitSet.add(e); core.strike(c, e, c.e.hits[0].beu, { from: F.pos }); }
+        play('sv4_037_burst', .65 + i * .06);
+      }));
       // the whole figure flares: every foe of it, once more
       c.at(1.3, null, () => {
-        for (const F of spots) if (!F.ghost && alive(F)) { core.strike(c, F, c.e.hits[1].beu, { from: o }); c.kit.flash(chest(F, 1.4), { color: '#ffd0d0', r: 1.1, life: .16 }); }
+        for (const F of spots) { if (!F.ghost && alive(F)) core.strike(c, F, c.e.hits[1].beu, { from: o }); glowDot(c, { x: F.pos.x, y: F.pos.y + (F.T?.height || 1.8) + .45, z: F.pos.z }, { color: '#ff8a8a', size: 1.2, life: .2, flare: true }); }
         g.shake?.(.25); play('sv4_037_flare');
       });
       c.finish(c.e.dur);
@@ -646,49 +593,47 @@ export default {
     run(c) {
       const g = c.g, p = c.p, core = c.core, o = c.origin, C = { x: o.x, y: o.y, z: o.z };
       play('sv4_039_strain', 1);
-      // the chains round her, then broken
-      const ch = vox('b02chains', CHAINS, CHAINS_PAL, { px: .12, depth: 2, outline: false });
-      c.kit.add(ch, .95, (e) => { const t = e.t; ch.position.set(p.pos.x, p.pos.y + .9 + Math.sin(t * 30) * .03 * t, p.pos.z); layFlat(ch, t * .3); ch.scale.setScalar(1 - t * .12); if (t > .85) setOpacity(ch, (.95 - t) / .1); });
+      // the chains round her (a whole ring of iron-grey light at her waist, straining), then broken in a burst of iron sparks
+      const F = { x: 0, y: 0, z: 0 };
+      glowArc(c, { x: p.pos.x, y: p.pos.y + .9, z: p.pos.z }, 0, { r0: .85, r1: 1.35, span: 6.25, lift: 0, thick: .9, color: '#dcd4e4', head: .2, life: .3, hold: .55, light: false,
+        follow: () => { F.x = p.pos.x + Math.sin(c.t * 60) * .03 * c.t; F.y = p.pos.y + .9; F.z = p.pos.z; return F; } });
       c.at(.9, null, () => {
-        c.kit.flash({ x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, { color: '#ffd0b0', r: 2.4, life: .2 });
-        sparks(g, { x: p.pos.x, y: p.pos.y + .9, z: p.pos.z }, 20, { colors: ['#9a9aa6', '#3a3a44', '#ff6a3a'], speed: 6, gravity: 9, life: .8, size: .12 });
+        glowBurst(c, { x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, { color: '#ffb090', size: 2.4, r: 1.6, n: 18, speed: 6 });
+        glowSparks(c, { x: p.pos.x, y: p.pos.y + .9, z: p.pos.z }, { color: '#c0c0d0', n: 14, speed: 6, life: .6 });
         g.shake?.(.3); play('sv4_039_break');
       });
-      // Ares rises behind her and watches the whole fight
-      const hm = vox('b02aresHelm', HELM, HELM_PAL, { px: .27, depth: 3, outline: false });
-      c.kit.add(hm, 3.45, (e, k, dt, cam) => {
-        // (behind her as the camera sees it, so he towers over the fight and never stands between the camera and her)
-        let bx = 0, bz = 1; if (cam) { bx = p.pos.x - cam.position.x; bz = p.pos.z - cam.position.z; const d = Math.hypot(bx, bz) || 1; bx /= d; bz /= d; }
-        const t = e.t, up = ease(clamp01((t - .3) / .7)); hm.position.set(p.pos.x + bx * 2.4, p.pos.y - 1.5 + up * 4.4, p.pos.z + bz * 2.4); bill(hm, cam);
-        const roar = t > 2.95 && t < 3.15 ? 1 : 0; hm.scale.setScalar(.7 + up * .3 + roar * .08);
-        setOpacity(hm, (t < .3 ? 0 : Math.min(.82, (t - .3) * 2)) * (t > 3.15 ? Math.max(0, (3.45 - t) / .3) : 1));
+      // Ares rises behind her (behind as the camera sees it) and watches the whole fight: a towering crimson glow, his crest a
+      // column of fire light, two burning eyes (streamed)
+      const st = { a: 0 };
+      c.kit.add(null, 3.45, (e, k, dt, cam) => {
+        if (!beat(st, dt, .05)) return; let bx = 0, bz = 1; if (cam) { bx = p.pos.x - cam.position.x; bz = p.pos.z - cam.position.z; const d = Math.hypot(bx, bz) || 1; bx /= d; bz /= d; }
+        const t = e.t, up = ease(clamp01((t - .3) / .7)), roar = t > 2.95 && t < 3.15 ? 1 : 0, op = (t < .3 ? 0 : Math.min(1, (t - .3) * 2)) * (t > 3.15 ? Math.max(0, (3.45 - t) / .3) : 1); if (op <= 0) return;
+        const x = p.pos.x + bx * 2.6, z = p.pos.z + bz * 2.6, y = p.pos.y - 1.2 + up * 4.4, sx = -bz * .42, sz = bx * .42;
+        mote(g, x, y, z, '#c82a1a', 4.2 * op, .09, 1, .45); mote(g, x, y + 1.4, z, CRIMSON, 1.2 * op, .09, 1, .7); mote(g, x, y + 2.1, z, '#ff6a3a', .8 * op, .09, 1, .8);
+        for (let s = -1; s <= 1; s += 2) mote(g, x + sx * s, y + .25, z + sz * s, '#ffb040', (.42 + roar * .3) * op, .08, 4, 1.3);
       });
-      // the host's blades: two a volley, on the foes inside (else on the ground), falling point down
-      let vol = 0;
-      const drop = (x, z, big) => {
-        const s = vox('b02blade', BLADE, BLADE_PAL, { px: big ? .2 : .17, depth: 2, outline: false }), y0 = gy(g, x, z, C.y), tilt = (vol % 3 - 1) * .2;
-        c.kit.add(s, .42, (e, k, dt, cam) => { const q = clamp01(e.t / .16); s.position.set(x, y0 + .7 + (1 - q * q) * 6, z); bill(s, cam); s.rotateZ(tilt); setOpacity(s, e.t < .3 ? 1 : Math.max(0, (.42 - e.t) / .12)); });
-      };
+      // the host's blades: two a volley, on the foes inside (else on the ground), each a crimson streak falling point down onto
+      // its spot and a small ring where it strikes
+      const drop = (x, z) => { const y0 = gy(g, x, z, C.y); mote(g, x, y0 + 6.5, z, '#ff6a5a', .18, .16, 2, 1.5, 0, -42, 0, .12); glowRing(c, { x, y: y0, z }, { color: '#ff5a3a', r0: .2, r: .9, life: .25, delay: .15 }); };
       runStd(c, {
         telegraph(c, pt) { lasting(c, c.kit.telegraph(C, { r: 7, life: 3.0, color: '#ff3a1a' }), 3.1); },
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) {
-            vol++;
             for (let j = 0; j < 2; j++) {
               const F = foes.length ? foes[(i * 2 + j) % foes.length] : null, a = (i * 2 + j) * 2.4, r = 1.5 + ((i * 5 + j * 3) % 5);
-              const x = F ? F.pos.x : C.x + Math.sin(a) * r, z = F ? F.pos.z : C.z + Math.cos(a) * r; drop(x, z, false);
+              drop(F ? F.pos.x : C.x + Math.sin(a) * r, F ? F.pos.z : C.z + Math.cos(a) * r);
             }
-            c.at(c.t + .16, null, () => { for (const e of foes) fl(c, chest(e, 1), { color: '#ff7a5a', r: .8, life: .12 }); }); // (under the HP plates: one draw for all, vfx.js fl)
             play('sv4_039_rain', .55 + (i % 3) * .1); return;
           }
-          // the spear of Ares in the centre
+          // the spear of Ares falls in the centre: a beam of crimson-gold light from the sky to the ground, a ring wall of fire
+          // light, the ground broken, the rune ring and the ultimate's ray burst (its one big moment)
           for (const e of foes) c.core.cc(c, e, { k: 'stun', dur: 1.2, elite: .5, boss: 0 });
-          const sp = vox('b02aresSpear', JSPEAR, JSPEAR_ARES, { px: .2, depth: 3, outline: false }), y0 = gy(g, C.x, C.z, C.y);
-          c.kit.add(sp, .5, (e) => { sp.position.set(C.x, y0 + 2.6, C.z); sp.rotation.set(0, o.f, -PI / 2); setOpacity(sp, e.t < .3 ? 1 : Math.max(0, (.5 - e.t) / .2)); });
+          const y0 = gy(g, C.x, C.z, C.y);
+          glowBeam(c, { x: C.x, y: y0 + 10, z: C.z }, { x: C.x, y: y0, z: C.z }, { w: 1.6, reach: .08, life: .45, color: '#ff8a3a', light: false });
           c.kit.wall(C, { color: '#ff6a2a', r0: .8, r1: 7.5, h: 2, layers: 3, life: .55 });
           c.kit.groundMark(C, { kind: 'crack', r: 5.5, color: '#ff4a1a', life: 2.6 });
-          c.kit.flash({ x: C.x, y: C.y + 1.6, z: C.z }, { color: '#fff0d0', r: 6, life: .3 });
-          sparks(g, { x: C.x, y: C.y + 1, z: C.z }, 28, { colors: ['#ff3a1a', '#ffcf4a', '#1c1418'], speed: 8, gravity: 9, life: 1.1, size: .16 });
+          c.kit.runeRing(C, { r: 7.5, life: .8, color: '#ff8a3a', spin: 1.4 });
+          glowBurst(c, { x: C.x, y: C.y + 1.6, z: C.z }, { color: '#ff6a2a', size: 5, r: 7, n: 24, speed: 9, rays: 16 });
           core.buff(c, { power: .2, dur: 8, group: 'ares', rank: 3 }, L('ארס המשוחרר', 'Ares Unchained', 'Ares desencadenado'));
           g.flash?.(.14, '#ffb090'); g.shake?.(.65); g.hitstop?.(.1); play('sv4_039_spear');
         },
