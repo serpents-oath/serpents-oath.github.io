@@ -3088,8 +3088,10 @@ function ensureTouch() {
 // Roy 19.11 ("rather not see a loading screen; I prefer FADE OUT + FADE IN"): no loading screen. The home screen / the
 // character select fades out to black (VEIL_OUT s: homeOpts / sanctuary opts.veil), the world loads under the black veil,
 // and once its first frame is drawn (the scene's shaders compiled, warmWorld) the veil goes and the game's own fade brings
-// the world in (VEIL_IN s). A load that runs past VEIL_HINT s shows three small dots pulsing in a corner, so it never looks
-// frozen (a CSS animation: the compositor runs it even while the main thread is busy building the world).
+// the world in (VEIL_IN s). A load that runs past VEIL_HINT s shows a small green serpent chasing its own tail in the
+// bottom-right corner (Roy 19.11: "a loading circle, in green, that is a snake trying to catch its own tail ... small, at the
+// side of the screen"), so it never looks frozen: a CSS rotation, which the compositor runs even while the main thread is
+// busy building the world.
 const VEIL_OUT = .4, VEIL_IN = .6, VEIL_HINT = 2.5, WARM_CAP = 4000;
 function loadingScreen() {
   // (online: the select's veil, or startOnline's; the same one goes on)
@@ -3097,9 +3099,40 @@ function loadingScreen() {
   if (was?.__ld) return was.__ld;
   const el = document.createElement('div'); el.id = 'loading'; el.setAttribute('role', 'status'); el.setAttribute('aria-label', t(TX.loadingWorld));
   el.style.setProperty('--veil-out', VEIL_OUT + 's'); el.style.setProperty('--veil-hint', VEIL_HINT + 's');
-  el.innerHTML = '<div class="ld-hint" aria-hidden="true"><i></i><i></i><i></i></div>';
+  el.innerHTML = `<div class="ld-hint" aria-hidden="true">${serpentRing()}</div>`;
   document.getElementById('ui').appendChild(el);
   return (el.__ld = { shown: Promise.resolve(), set: () => {}, solid: () => el.classList.add('solid'), done: () => el.remove() });
+}
+// the loading serpent (an ouroboros that never quite closes): pixel art on a 20 x 20 grid, drawn once as crisp SVG squares
+// (crispEdges, so sharp at any DPI). The head leads clockwise, the way the ring spins, with a gap of ~50 degrees to the tail
+// tip it is chasing; the body tapers from the head's neck to a one-pixel tail; a dark outline, an inner shade, a light outer
+// edge and a scale pattern; an eye with a glint, and a forked red tongue flicking into the gap. The game's greens (--ally).
+let serpentSvg = '';
+function serpentRing() {
+  if (serpentSvg) return serpentSvg;
+  const N = 20, C = N / 2, R = 6.6, GAP = 1.05, aH = -Math.PI / 2, span = 2 * Math.PI - GAP, grid = [];
+  const wrap = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const hx = C + Math.cos(aH) * R, hy = C + Math.sin(aH) * R;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const px = x + .5 - C, py = y + .5 - C, r = Math.hypot(px, py), back = wrap(aH - Math.atan2(py, px)); // 0 at the head, growing toward the tail
+    let k = null;
+    if (back <= span) { const s = 1 - back / span, w = .55 + 1.25 * Math.pow(s, .8); if (Math.abs(r - R) <= w) k = r < R - w * .35 ? 'in' : r > R + w * .45 ? 'out' : (Math.round(back * R) % 3 === 0 ? 'sc' : 'b'); }
+    if (Math.hypot((x + .5 - hx) / 1.25, y + .5 - hy) <= 1.9 && x + .5 - hx > -2.6) k = (y + .5 - hy > .9 ? 'in' : 'b'); // the head: wider than the neck, longer than it is tall, its jaw shaded
+    grid.push(k);
+  }
+  const at = (x, y) => (x < 0 || y < 0 || x >= N || y >= N ? null : grid[y * N + x]);
+  const put = (xy, k) => { grid[xy[1] * N + xy[0]] = k; };
+  // the head sits at the top, facing right (clockwise): eye up and toward the snout, a forked tongue straight into the gap
+  const X = Math.floor(hx), Y = Math.floor(hy);
+  put([X + 1, Y - 1], 'eye');
+  for (const [dx, dy] of [[3, 0], [4, 0], [5, -1], [5, 1]]) put([X + dx, Y + dy], 'tg');
+  const COL = { o: '#10260e', b: '#56c051', sc: '#3f9a3b', in: '#2f7a2a', out: '#93e383', eye: '#0b0f08', tg: '#e8604f' };
+  const out = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!at(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k = at(x + dx, y + dy); return k && k !== 'tg'; })) out.push([x, y]);
+  for (const [x, y] of out) grid[y * N + x] = 'o';
+  let rects = '';
+  for (let y = 0; y < N; y++) for (let x = 0; x < N;) { const k = grid[y * N + x]; let e = x + 1; while (k && e < N && grid[y * N + e] === k) e++; if (k) rects += `<rect x="${x}" y="${y}" width="${e - x}" height="1" fill="${COL[k]}"/>`; x = e; }
+  return (serpentSvg = `<svg class="ld-snake" viewBox="0 0 ${N} ${N}" shape-rendering="crispEdges">${rects}<rect x="${X + 1.5}" y="${Y - 1}" width=".5" height=".5" fill="#e9ffd8"/></svg>`);
 }
 // the veil fading in over what is on screen (the home screen, the select); resolves once it is black
 function veilOut() {

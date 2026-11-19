@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — The loading indicator is a green serpent chasing its tail (branch `loadfade`)
+- **Asked (Roy 19.11):** "make it like a loading circle, in green, that is actually a snake trying to catch its own tail"; "of course small, at the side of the screen".
+- **Changed:** the three pulsing dots on the black load cover are replaced by a small (34 px) ouroboros in the bottom-right corner, where the dots were (`main.js serpentRing`, `style.css #loading .ld-snake`). It is pixel art on a 20x20 grid in the game's greens (--ally), drawn once as SVG squares with crispEdges, so it is sharp at any DPI. The head sits at the top with an eye and a forked red tongue. The body tapers to a one-pixel tail with a ~60 degree gap between the jaws and the tail tip. It turns clockwise once every 1.8 s, so the head chases its tail. Only transform and opacity are animated, so the compositor keeps it turning while the main thread builds the world; there is no per-frame JS. It still shows only after 2.5 s of loading, fading in over 0.5 s. With prefers-reduced-motion it is a still ring. Screen-reader text is unchanged.
+- **Verified:** `tests/loadfade.mjs` 11/11 (adds: 34 px in the corner, an endless transform-only spin, a crisp green SVG with its tongue); esbuild bundle builds. Not re-run here: `tests/loadmusic.mjs`, `tests/v31b_home.mjs` (the sandbox at load ~80; this change touches only the cover's indicator). Sheet `shots/loadfade.jpg` with a corner crop and a close-up at four phases.
+
 ## 2026-11-19 — HUD: EXP rail right tip mirrors the left; 16 steps, "EXP" in the first one, lines at 60% (branch `expright`)
 - **Asked (Roy 19.11):** "on the LEFT the EXP bar is really nice with the pointed tip, on the RIGHT it is not"; then "space the bar's lines a bit wider, put the EXP in the first rectangle, the lines at 60% opacity".
 - **Cause:** the rail and its corners were already symmetric (3.3 px to the frame on both sides); every step drew its 2 px line at its own right end, so the 20th line lay on the right tip (a dark sliver over the gold at full, a blunt tip when empty) and the left tip had none.
