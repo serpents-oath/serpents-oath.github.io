@@ -19,6 +19,12 @@
 //   glowStreak(c, P, yaw, o)  a bright streak shooting forward (a thrust, an arrow's line), o.count / o.fan
 //   lamp(c, P, o)             a point light from the sky's lamp pool (sky.js fx lamps: lit by day too), faded over its life
 //   hitGlow(g, e, o)          a struck foe's soft flare and sparks (fx2d.js hit for a v4 cast)
+//   mote(g, x, y, z, color, size, life, shape, e, vx, vy, vz, trail) / beat(st, dt, every)   (from b01, warrior agent 19.11) one
+//                             glow streamed from a moving thing each beat: no draw of its own, no allocation
+// Defaults (coordinator 19.11): at tier mid / high every helper is at the mock-up's column-2 intensity with no hand tuning. A
+// particle emitted at any time in a frame shows that frame (the attributes go up just before the draw, onBeforeRender), and
+// lives at least one frame (MIN_LIFE). The fx lamps' light is capped in total (LAMP_CAP a frame): an ultimate's walls, bursts
+// and ground lights never stack into a white-out.
 // Draws: every particle-like piece (sparks, smoke, glows, flares, ground light and rings, streaks) goes into ONE shared instanced
 // draw for the whole game (GLOWP, ring buffer, positions computed on the GPU from spawn data; the CPU writes a few floats when it
 // emits and sets one time uniform a frame); glowArc, glowBeam and glowWall are one draw each. No per-frame allocation.
@@ -32,10 +38,10 @@ const now = (g) => g.time || 0;
 
 // ================================================================================================ tiers and colours
 export const TIER = {
-  low: { n: .7, light: 0, lamp: 0, smoke: 0, life: .9, halo: .8 },
-  mid: { n: 1, light: .7, lamp: .6, smoke: 0, life: 1, halo: 1 },
-  high: { n: 1.4, light: 1, lamp: 1, smoke: .6, life: 1.15, halo: 1.15 },
-  ult: { n: 2, light: 1.3, lamp: 1.6, smoke: 1, life: 1.3, halo: 1.3 },
+  low: { n: .7, light: 0, lamp: 0, smoke: 0, life: .9, halo: .8, ring: 1 },
+  mid: { n: 1, light: .8, lamp: .8, smoke: 0, life: 1, halo: 1, ring: 1.15 },
+  high: { n: 1.4, light: 1, lamp: 1, smoke: .6, life: 1.15, halo: 1.15, ring: 1.3 },
+  ult: { n: 2, light: 1.3, lamp: 1.6, smoke: 1, life: 1.3, halo: 1.3, ring: 1.5 },
 };
 export function tierOf(c) {
   const s = c?.s, r = s?.v4;
@@ -62,10 +68,10 @@ const N = 3072;
 const PVS = `
 attribute vec4 aP; attribute vec4 aV; attribute vec4 aS; attribute vec4 aC0; attribute vec4 aC1; attribute vec2 aF;
 uniform float uNow; uniform vec2 uRes;
-varying vec2 vUv; varying float vA; varying float vShape; varying vec3 vC; varying float vSolid; varying float vSeed;
+varying vec2 vUv; varying float vA; varying float vShape; varying vec3 vC; varying float vSolid; varying float vSeed; varying float vTh;
 vec3 at(float t){ vec3 d = aV.xyz * (1. - exp(-.9 * t)) / .9; vec3 r = aP.xyz + d; r.y -= 4.5 * aS.z * t * t; if (aS.z > 0.) r.y = max(r.y, aF.x); return r; }
 void main(){
-  float tau = uNow - aP.w; vShape = aS.y; vSeed = fract(aP.x * 13.71 + aP.z * 7.13 + aP.w * 31.7);
+  float tau = uNow - aP.w; vShape = aS.y; vTh = aF.y; vSeed = fract(aP.x * 13.71 + aP.z * 7.13 + aP.w * 31.7);
   if (tau < 0. || tau > aV.w) { gl_Position = vec4(2., 2., 2., 1.); return; }
   float a = tau / aV.w; vA = a; vUv = position.xy; vSolid = aC1.w;
   vC = mix(aC0.rgb, aC1.rgb, smoothstep(0., 1., a)) * aC0.w;
@@ -86,7 +92,7 @@ void main(){
   gl_Position = vec4(ch.xy + q * ch.w, ch.z, ch.w);
 }`;
 const PFS = `
-varying vec2 vUv; varying float vA; varying float vShape; varying vec3 vC; varying float vSolid; varying float vSeed;
+varying vec2 vUv; varying float vA; varying float vShape; varying vec3 vC; varying float vSolid; varying float vSeed; varying float vTh;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
 void main(){
@@ -96,8 +102,8 @@ void main(){
   else if (vShape < 3.5) { float n = vn(uv * 2.2 + vSeed * 17.) * .6 + vn(uv * 4.7 + vSeed * 9.) * .4; al = smoothstep(1., .2, r + (n - .5) * .8) * fade * fade * .8; col *= .6 + .6 * n + .2 * uv.y; }
   else if (vShape < 4.5) { float s = exp(-abs(uv.x) * 10.) * exp(-abs(uv.y) * 1.8) + exp(-abs(uv.y) * 10.) * exp(-abs(uv.x) * 1.8) + exp(-r * r * 7.); al = min(1., s) * fade; col *= 1. + exp(-r * r * 20.); }
   else if (vShape < 7.5) { al = exp(-r * r * 2.6) * fade * smoothstep(0., .15, vA + .08); }
-  else { float w = exp(-pow((r - .8) / .09, 2.)) + exp(-pow((r - .8) / .3, 2.)) * .35; al = w * fade; }
-  al *= vShape > 3.5 && vShape < 4.5 ? 1. - smoothstep(.75, 1., max(abs(uv.x), abs(uv.y))) : vShape < 1.5 || vShape > 4.5 ? 1. - smoothstep(.82, 1., r) : 1.; // (nothing left at the quad's edge: no cut line on bright ground)
+  else { float th = max(.03, vTh); float w = exp(-pow((r - .72) / th, 2.)) + exp(-pow((r - .72) / (th * 2.6), 2.)) * .35; al = w * fade; } // (a ring: its band th of its radius, o.w)
+  al *= vShape > 3.5 && vShape < 4.5 ? 1. - smoothstep(.75, 1., max(abs(uv.x), abs(uv.y))) : vShape > 7.5 ? 1. - smoothstep(.9, 1., r) : vShape < 1.5 || vShape > 4.5 ? 1. - smoothstep(.82, 1., r) : 1.; // (nothing left at the quad's edge: no cut line on bright ground)
   if (al < .003) discard;
   gl_FragColor = vec4(col * al, al * vSolid);
 }`;
@@ -114,19 +120,26 @@ function glowp(g) {
   const mat = new THREE.ShaderMaterial({ vertexShader: PVS, fragmentShader: PFS, uniforms: { uNow: { value: 0 }, uRes: { value: res } }, transparent: true, depthWrite: false, depthTest: true,
     fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 19; mesh.name = 'glowp'; mesh.visible = false;
+  mesh.onBeforeRender = flush; // (what was emitted anywhere in this frame goes up now, just before the draw)
   GP = { g, mesh, A, cur: 0, lo: Infinity, hi: -1, until: -1, res, lamps: [] };
   g.scene?.add(mesh);
   g.updaters?.push({ fn: () => { tick(); return true; } });
   return GP;
 }
 export const GLOWP = { get: () => GP, N };
+const LAMP_CAP = 40; // (the fx lamps' summed peak a frame: above it every one is scaled down alike)
+function flush() {
+  const P = GP; if (!P) return; P.mesh.material.uniforms.uNow.value = now(P.g);
+  if (P.hi >= 0) { for (const k in P.A) { const a = P.A[k]; a.clearUpdateRanges(); a.addUpdateRange(P.lo * a.itemSize, (P.hi - P.lo + 1) * a.itemSize); a.needsUpdate = true; } P.lo = Infinity; P.hi = -1; }
+}
 function tick() {
   const P = GP; if (!P) return; const g = P.g, t = now(g);
   if (P.mesh.parent !== g.scene && g.scene) g.scene.add(P.mesh);
   P.mesh.material.uniforms.uNow.value = t; P.mesh.visible = t < P.until;
   if (g.R) P.res.set(g.R.w, g.R.h);
-  if (P.hi >= 0) { for (const k in P.A) { const a = P.A[k]; a.clearUpdateRanges(); a.addUpdateRange(P.lo * a.itemSize, (P.hi - P.lo + 1) * a.itemSize); a.needsUpdate = true; } P.lo = Infinity; P.hi = -1; }
-  for (const L of P.lamps) if (L.on) { const k = (t - L.t0) / L.life; if (k >= 1 || k < -5) { L.on = false; g.sky?.removeLamp(L.l); continue; } L.l.i = k < 0 ? 0 : L.i * (k < .12 ? k / .12 : Math.pow(1 - (k - .12) / .88, 1.6)); if (L.follow) { const p = L.follow(); if (p) { L.l.x = p.x; L.l.y = p.y + (L.dy || 0); L.l.z = p.z; } } }
+  let sum = 0;
+  for (const L of P.lamps) if (L.on) { const k = (t - L.t0) / L.life; if (k >= 1 || k < -5) { L.on = false; g.sky?.removeLamp(L.l); continue; } L.raw = k < 0 ? 0 : L.i * (k < .12 ? k / .12 : Math.pow(1 - (k - .12) / .88, 1.6)); sum += L.raw; if (L.follow) { const p = L.follow(); if (p) { L.l.x = p.x; L.l.y = p.y + (L.dy || 0); L.l.z = p.z; } } }
+  const q = sum > LAMP_CAP ? LAMP_CAP / sum : 1; for (const L of P.lamps) if (L.on) L.l.i = L.raw * q;
 }
 const _hex = (h) => { _c.set(h); return _c; };
 // one particle: s = { p:[x,y,z] or {x,y,z}, v:[..], delay, life, size, shape (1 glow, 2 streak, 3 smoke, 4 flare, 7 ground light,
@@ -134,18 +147,31 @@ const _hex = (h) => { _c.set(h); return _c; };
 // solid (0 adds light, 1 covers: smoke), floor (y it never falls under), trail (a streak's length in s) }
 export function emit(g, s) {
   const P = glowp(g), i = P.cur; P.cur = (P.cur + 1) % N; const A = P.A, t = now(g);
-  const p = s.p, px = p.x ?? p[0], py = p.y ?? p[1], pz = p.z ?? p[2], v = s.v || V0, life = s.life || .5, d = s.delay || 0;
+  const p = s.p, px = p.x ?? p[0], py = p.y ?? p[1], pz = p.z ?? p[2], v = s.v || V0, life = Math.max(MIN_LIFE, s.life || .5), d = s.delay || 0;
   const c0 = s.c0 || W1, c1 = s.c1 || c0, j = i * 4, a = A.aP.array, b = A.aV.array, q = A.aS.array, e0 = A.aC0.array, e1 = A.aC1.array; // (written in place: no array made)
   a[j] = px; a[j + 1] = py; a[j + 2] = pz; a[j + 3] = t + d; b[j] = v[0]; b[j + 1] = v[1]; b[j + 2] = v[2]; b[j + 3] = life;
   q[j] = s.size || .1; q[j + 1] = s.shape || 1; q[j + 2] = s.gmul ?? 0; q[j + 3] = s.grow || 0;
   e0[j] = c0[0]; e0[j + 1] = c0[1]; e0[j + 2] = c0[2]; e0[j + 3] = s.e ?? 1; e1[j] = c1[0]; e1[j + 1] = c1[1]; e1[j + 2] = c1[2]; e1[j + 3] = s.solid || 0;
   A.aF.array[i * 2] = s.floor ?? -1e4; A.aF.array[i * 2 + 1] = s.trail ?? .06;
   P.lo = Math.min(P.lo, i); P.hi = Math.max(P.hi, i); if (P.cur === 0) { P.lo = 0; P.hi = N - 1; }
-  P.until = Math.max(P.until, t + d + life + .05);
+  P.until = Math.max(P.until, t + d + life + .05); P.mesh.visible = true;
 }
+const MIN_LIFE = 1 / 30; // (a particle shorter than a frame still shows once)
 const W1 = [1, 1, 1], V0 = [0, 0, 0];
 const ground = (g, x, z, y0 = 0) => { const y = g.world?.ground?.(x, z); return Number.isFinite(y) ? y : y0; };
 const V = (P) => ({ x: P.x, y: P.y, z: P.z });
+
+// one soft glow (shape 1), streak (2: give it a velocity), smoke (3), flare (4) or ground light (7) at a point, in the colour's three
+// tones: a light that rides a moving thing is a stream of these (one a beat, beat() below), into the shared draw, costing no draw.
+// (moved here from b01.js, warrior agent 19.11: same signature.) It lives at least MOTE_MIN s with its light scaled down to match,
+// so a stream overlaps to about the light asked for. One module scratch record: no allocation.
+const MOTE_MIN = .18, MS = { p: { x: 0, y: 0, z: 0 }, v: [0, 0, 0], life: .12, size: .4, shape: 1, gmul: 0, grow: 0, c0: null, c1: null, e: 1, solid: 0, delay: 0, trail: .06 };
+export function mote(g, x, y, z, color, size = .4, life = .12, shape = 1, e = 1, vx = 0, vy = 0, vz = 0, trail = .06) {
+  const R = ramp(color), L = Math.max(MOTE_MIN, life); MS.p.x = x; MS.p.y = y; MS.p.z = z; MS.v[0] = vx; MS.v[1] = vy; MS.v[2] = vz; MS.life = L; MS.size = size; MS.shape = shape;
+  MS.c0 = shape === 3 ? R.mid : R.hot; MS.c1 = shape === 3 ? R.deep : R.mid; MS.e = e * life / L; MS.solid = shape === 3 ? .4 : 0; MS.trail = trail; emit(g.g || g, MS);
+}
+// a piece's frame update on a beat: true once every `every` seconds of its life (st: its own { a } accumulator)
+export const beat = (st, dt, every) => ((st.a += dt) >= every ? ((st.a -= every), true) : false);
 
 // ================================================================================================ light
 // a point light from the sky's pool (sky.js: an fx lamp is lit by day and taken first): no new light, no recompiles. o.color,
@@ -191,10 +217,11 @@ export function groundLight(c, P, o = {}) {
   emit(g, { p: [P.x, y, P.z], delay: o.delay || 0, life: (o.life ?? .5) * t.life, size: (o.r ?? 2.5), shape: 7, c0: R.mid, c1: R.deep, e: (o.e ?? .35) * (o.light ?? Math.max(.6, t.light)) });
   if (t.lamp > 0 && o.lamp !== false) lamp(c, { x: P.x, y, z: P.z }, { color: o.color, i: (o.i ?? 18) * t.lamp, life: (o.life ?? .5) * t.life, delay: o.delay, r: o.lampR ?? 14 });
 }
-// a soft ring of light on the ground widening to o.r (3) over o.life (.4)
+// a soft ring of light on the ground widening to o.r (3) over o.life (.4); o.w its band (.1 of its radius, x1 / 1.15 / 1.3 / 1.5 by tier:
+// it reads from the far camera), color, delay, e (1)
 export function glowRing(c, P, o = {}) {
-  const g = c.g || c, R = ramp(o.color), y = o.y ?? ground(g, P.x, P.z, P.y), r0 = o.r0 ?? .3, r1 = o.r ?? 3;
-  emit(g, { p: [P.x, y, P.z], delay: o.delay || 0, life: o.life ?? .4, size: r0 / .8, grow: (r1 - r0) / Math.max(.05, r0), shape: 8, c0: R.hot, c1: R.mid, e: o.e ?? 1 });
+  const g = c.g || c, t = T(c, o), R = ramp(o.color), y = o.y ?? ground(g, P.x, P.z, P.y), r0 = o.r0 ?? .3, r1 = o.r ?? 3;
+  emit(g, { p: [P.x, y, P.z], delay: o.delay || 0, life: o.life ?? .4, size: r0 / .72, grow: (r1 - r0) / Math.max(.05, r0), shape: 8, c0: R.hot, c1: R.mid, e: o.e ?? 1, trail: (o.w ?? .1) * (t.ring || 1) });
 }
 // a bright streak shooting forward from P along yaw: o.len (2: how far it flies), life (.14), size (.12: its width), color, count
 // (1), fan (rad between them), delay, gap (s between them)
@@ -212,7 +239,7 @@ export function glowBurst(c, P, o = {}) {
   emit(g, { p: V(P), delay: d, life: .28 * t.life, size: s, grow: .3, shape: 4, c0: R.hot, c1: R.mid, e: 1.15 });
   emit(g, { p: V(P), delay: d, life: .36 * t.life, size: s * .75 * t.halo, grow: .5, shape: 1, c0: R.mid, c1: R.deep, e: .9 });
   if (o.ring !== false) glowRing(c, { x: P.x, y: gy, z: P.z }, { color: o.color, r: (o.r ?? 2.2), life: .38 * t.life, delay: d, e: .9 });
-  glowSparks(c, P, { color: o.color, n: o.n ?? 14, speed: o.speed ?? 6, up: o.up ?? 3, delay: d, life: .5, tier: o.tier || tierOf(c), floor: gy + .03 });
+  glowSparks(c, P, { color: o.color, n: o.n ?? 20, speed: o.speed ?? 6, up: o.up ?? 3, delay: d, life: .5, tier: o.tier || tierOf(c), floor: gy + .03 });
   for (let i = 0, n = o.rays | 0; i < n; i++) { const a = i / n * PI * 2 + rr(-.2, .2), sp = rr(5, 9) * (o.size ?? 1.6) / 1.6;
     emit(g, { p: V(P), v: [Math.sin(a) * sp, rr(.5, 2.5), Math.cos(a) * sp], delay: d, life: .3, size: .07, shape: 2, c0: R.hot, c1: R.mid, e: 1.4, trail: .12 }); }
   if (t.smoke > 0 && o.smoke !== false) glowSmoke(c, { x: P.x, y: gy + .2, z: P.z }, { n: 4, r: (o.r ?? 2.2) * .5, delay: d + .05, tier: o.tier || tierOf(c) });
@@ -263,7 +290,7 @@ void main(){
 // r1 (3), span (2.4 rad), dir (1: sweeps right to left as she sees it; -1 the other way), roll (rad: tilts the plane round the
 // facing, a diagonal cut), lift (.3: the outer rim higher, a bowl), color, head (.16 s: the sweep), tail (.8: how much of the arc
 // glows behind the head), life (.45), delay, thick (1), hold (s the full arc stays lit after the sweep, for a held fan or ward),
-// follow (a point getter it rides), light (true: ground light and sparks under it by tier), n (18: sparks off the head, by tier)
+// follow (a point getter it rides), light (true: ground light and sparks under it by tier), n (28: sparks off the head, by tier)
 export function glowArc(c, P, yaw, o = {}) {
   const g = c.g || c, t = T(c, o), U = { uR0: { value: o.r0 ?? .5 }, uR1: { value: o.r1 ?? 3 }, uSpan: { value: o.span ?? 2.4 }, uLift: { value: o.lift ?? .3 }, uHead: { value: 0 }, uTail: { value: o.tail ?? .8 }, uFade: { value: 1 }, uThick: { value: o.thick ?? 1 }, uHalo: { value: t.halo }, ...COLS() };
   setCols(U, o.color || '#ffb040');
@@ -272,8 +299,8 @@ export function glowArc(c, P, yaw, o = {}) {
   m.position.set(P.x, P.y, P.z);
   const head = o.head ?? .16, life = (o.life ?? .45) * t.life + (o.hold || 0), d = o.delay || 0, tail0 = o.tail ?? .8;
   if (o.light !== false) { const mid = { x: P.x + Math.sin(yaw) * (o.r1 ?? 3) * .6, y: P.y, z: P.z + Math.cos(yaw) * (o.r1 ?? 3) * .6 };
-    groundLight(c, mid, { color: o.color, r: (o.r1 ?? 3) * .9, life: life * .8, delay: d, tier: o.tier, i: 18, e: .45 });
-    const n = Math.round((o.n ?? 18) * t.n), a0 = yaw + (o.span ?? 2.4) / 2 * (o.dir === -1 ? -1 : 1), gy = ground(g, P.x, P.z, P.y);
+    groundLight(c, mid, { color: o.color, r: (o.r1 ?? 3) * .9, life: life * .8, delay: d, tier: o.tier, i: 26, e: .45 });
+    const n = Math.round((o.n ?? 28) * t.n), a0 = yaw + (o.span ?? 2.4) / 2 * (o.dir === -1 ? -1 : 1), gy = ground(g, P.x, P.z, P.y);
     for (let i = 0; i < n; i++) { const q = rnd(), a = a0 - (a0 - (yaw - (a0 - yaw))) * ease(q), r = (o.r1 ?? 3) * rr(.65, .95), tx = -Math.cos(a) * (o.dir === -1 ? -1 : 1), tz = Math.sin(a) * (o.dir === -1 ? -1 : 1), sp = rr(3, 6);
       emit(g, { p: [P.x + Math.sin(a) * r, P.y + rr(-.1, .3), P.z + Math.cos(a) * r], v: [(Math.sin(a) * .6 + tx) * sp, rr(.5, 3), (Math.cos(a) * .6 + tz) * sp], delay: d + head * q, life: rr(.25, .45), size: rr(.02, .034), shape: 2, gmul: 1, ...sparkCol(o.color), floor: gy + .03, trail: .07 }); }
   }
@@ -303,15 +330,15 @@ void main(){ float s = vUv.x, y = abs(vUv.y); if (s > uHead) discard; float tip 
 // glowBeam(c, a, b, o): o.w (.9: width), color, reach (.05 s: shoots out to b), life (.35), delay, flat (laid on the ground),
 // light (true: a lamp at a and ground light along it by tier), sparks (true: shed along it by tier), follow (() => [a, b] each frame)
 export function glowBeam(c, a, b, o = {}) {
-  const g = c.g || c, t = T(c, o), U = { uA: { value: new THREE.Vector3(a.x, a.y, a.z) }, uB: { value: new THREE.Vector3(b.x, b.y, b.z) }, uW: { value: o.w ?? .9 }, uFlat: { value: o.flat ? 1 : 0 }, uI: { value: 0 }, uHead: { value: 0 }, ...COLS() };
+  const g = c.g || c, t = T(c, o), U = { uA: { value: new THREE.Vector3(a.x, a.y, a.z) }, uB: { value: new THREE.Vector3(b.x, b.y, b.z) }, uW: { value: o.w ?? 1.2 }, uFlat: { value: o.flat ? 1 : 0 }, uI: { value: 0 }, uHead: { value: 0 }, ...COLS() };
   setCols(U, o.color || '#ffd060');
   const m = new THREE.Mesh(stripGeo(), mat('beam', BEAM_VS, BEAM_FS, U)); m.frustumCulled = false; m.renderOrder = 18;
-  const life = (o.life ?? .35) * t.life, d = o.delay || 0, w0 = o.w ?? .9, reach = o.reach ?? .05;
+  const life = (o.life ?? .35) * t.life, d = o.delay || 0, w0 = o.w ?? 1.2, reach = o.reach ?? .05;
   if (o.light !== false) {
     const L = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / Math.max(.01, L), dz = (b.z - a.z) / Math.max(.01, L);
     for (let s = 1; s < L; s += 2.4) groundLight(c, { x: a.x + dx * s, y: a.y, z: a.z + dz * s }, { color: o.color, r: 1.4, life: life * 1.2, delay: d + reach * s / L, tier: o.tier, lamp: false, e: .3 });
-    lamp(c, { x: a.x + dx * L * .4, y: a.y, z: a.z + dz * L * .4 }, { color: o.color, i: 24 * t.lamp, life: life * 1.3, delay: d, r: 16 });
-    if (o.sparks !== false) { const n = Math.round(Math.min(40, L * 1.2) * t.n), gy = ground(g, a.x, a.z, a.y);
+    lamp(c, { x: a.x + dx * L * .4, y: a.y, z: a.z + dz * L * .4 }, { color: o.color, i: 30 * t.lamp, life: life * 1.3, delay: d, r: 16 });
+    if (o.sparks !== false) { const n = Math.round(Math.min(40, L * 2.2) * t.n), gy = ground(g, a.x, a.z, a.y);
       for (let i = 0; i < n; i++) { const s = rr(.3, L), sd = rr(-1, 1);
         emit(g, { p: [a.x + dx * s, a.y + (b.y - a.y) * s / L + rr(-.12, .12), a.z + dz * s], v: [dx * rr(.5, 3) + dz * sd * 2.5, rr(.5, 3), dz * rr(.5, 3) - dx * sd * 2.5], delay: d + reach * s / L + rr(0, .1), life: rr(.25, .55), size: rr(.02, .032), shape: 2, gmul: 1, ...sparkCol(o.color), floor: gy + .03, trail: .05 }); } }
   }
@@ -339,7 +366,9 @@ export function glowWall(c, P, o = {}) {
   const m = new THREE.Mesh(wallGeo(), mat('wall', WALL_VS, WALL_FS, U)); m.frustumCulled = false; m.renderOrder = 18;
   const y = o.y ?? ground(g, P.x, P.z, P.y); m.position.set(P.x, y + .02, P.z);
   const r0 = o.r0 ?? .5, r1 = o.r1 ?? 3, H = (o.h ?? 1.4), life = o.life ?? .36, d = o.delay || 0;
-  if (o.light !== false) { glowRing(c, { x: P.x, y, z: P.z }, { color: o.color, r0, r: r1, life, delay: d, e: .6 }); groundLight(c, { x: P.x, y, z: P.z }, { color: o.color, r: r1 * .9, life: life * 1.3, delay: d, tier: o.tier, e: .25, i: 20 }); }
+  if (o.light !== false) { glowRing(c, { x: P.x, y, z: P.z }, { color: o.color, r0, r: r1, life, delay: d, e: .6, tier: o.tier }); groundLight(c, { x: P.x, y, z: P.z }, { color: o.color, r: r1 * .9, life: life * 1.3, delay: d, tier: o.tier, e: .25, i: 22 });
+    if (o.sparks !== false) { const n = Math.round((o.n ?? 18) * t.n); for (let i = 0; i < n; i++) { const a = rnd() * PI * 2, r = r1 * rr(.6, 1); // (sparks flung up off the front: column 2's heat waves)
+      emit(g, { p: [P.x + Math.sin(a) * r, y + rr(.1, .6), P.z + Math.cos(a) * r], v: [Math.sin(a) * rr(1, 4), rr(2, 6), Math.cos(a) * rr(1, 4)], delay: d + rr(0, .18), life: rr(.4, .9), size: rr(.02, .04), shape: 2, gmul: .6, ...sparkCol(o.color), e: 1.6, floor: y + .03, trail: .06 }); } } }
   const kit = o.raw ? c.kit.raw : c.kit;
   return kit.add(m, life + d, (e) => {
     const tt = e.t - d; if (tt < 0) { m.visible = false; return; } m.visible = true;
