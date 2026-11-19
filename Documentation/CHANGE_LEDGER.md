@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Dagger grip: the 200's katar, push and claw-gauntlet daggers held in a closed fist (branch `daggergrip`)
+- **Asked (Roy 19.11, live v1.191126):** "the hero holds a DAGGER very weirdly".
+- **Cause:** the 200's daggers carry no geometry archetype (`geo: null`, `weapons200/online.js`), so the hilts that are not a plain handle got none of the seats today's archetype daggers have (`models.js` GEO_SEAT: PUNCH_DAGGER fist .92, KNUCKLE_CLAW fist 1), and the hands' grip measure (`hands.js` surfRadius) met the katar's side bars and the gauntlet's plate and opened the hand to its widest grip (5.2 cm, fingers spread flat on the hilt). Affected: WPN-0122 / 0134 (katar), 0123 / 0135 (claw gauntlet), 0131 / 0143 (push dagger); 0122 (level 10) and 0123 (15) are a rogue's first daggers. The 16 plain-handled daggers already sat as today's daggers (same grip 2.8 cm, same pose); unchanged.
+- **Changed:** `js/weapons200/models/r1a.js` D_HOLD (katar / push -> PUNCH_DAGGER seat, gauntlet -> KNUCKLE_CLAW, grip 2.4-2.8 cm), set by `dagger()`; `js/weapons.js` buildPart carries the builder's `hold` as `userData.seat` / `gripR`; `js/models.js` gripSeat reads `seat` when there is no `geo`; `js/hands.js` gripRadius takes `gripR` when given. Only where the model sits in the hand: the item's geo, reach, moves, stats and the models / icons are unchanged.
+- **Verified:** sheet `/mnt/project-files/serpents-oath/shots/dagger_grip.jpg` (before / after, idle + blow, woman + man); `weapons200_models` r1a 44/0, r1b 44/0; `hands82` 6/0; esbuild bundle check passes.
+- **Dagger sound (Roy 19.11, "sounds like a gunshot, should be the old one"): not changed.** In the published v1.121126 bundle and now, a rogue's dagger blow on a wolf plays the same sounds (pack family `dagger`: swing_01, impact_fur_01, the pack's synthetic zbang thump at .165, the wolf's body / hurt); a 200 dagger and a v1.121126 dagger map identically (catOf dagger, weaponCategory sword1, voice iron/medium, HEFT .55). Needs Roy's word on which sound he means.
+
 ## 2026-11-19 — Level-up, shapeless light: soft outburst to the sides, aura, softer column and rune, title 90% (branch `levelup4`)
 - **Asked (Roy 19.11):** "still too shape-y; more shapeless, really light bursting out of you to the sides, with a little light wrapping around you"; LEVEL UP 10% less opaque.
 - **Changed (`js/levelupfx.js`, test):**

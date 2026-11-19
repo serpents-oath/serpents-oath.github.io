@@ -67,6 +67,15 @@ export const D_HILTS = {
   ring: (g, s, C, acc) => { grip(g, -.08, .04, .021, C.grip, C.wrap, 2); const t = M(g, torusGeo(.045, .011), C.guard, 0, 0, -.125); t.rotation.x = HP; t.castShadow = true; return .05; }, // (the karambit's finger ring, in the blade's plane)
   sai: (g, s, C, acc) => { grip(g, -.12, .04, .021, C.grip, C.wrap, 4); (POMMEL[s.pommel] || POMMEL.knob)(g, -.135, C, acc); return .05; },
 };
+// daggergrip (Roy 19.11: "the hero holds a DAGGER very weirdly"): the hilts that are not a plain handle along the blade sit in the
+// fist as today's archetype daggers of the same kind do (models.js GEO_SEAT: the punch dagger, the knuckle claw), and the fist
+// closes round the grip (gripR, m) where the hands' own measure opened it wide (a katar's side bars, a gauntlet's plate: 5.2 cm,
+// the fingers spread). The seat moves only the model in the hand: the item's reach and moves are unchanged
+const D_HOLD = {
+  katar: { seat: 'PUNCH_DAGGER', gripR: .024 }, // (its cross grip in the fist, the bars along the wrist, the blade out of the fist)
+  push: { seat: 'PUNCH_DAGGER', gripR: .028 },
+  gauntlet: { seat: 'KNUCKLE_CLAW', gripR: .024 }, // (the fist in the cuff, the claws from the plate over the knuckles)
+};
 // a guard at gz, gw its half-width; returns the blade's base z
 export const D_GUARDS = {
   none: (g, s, gz) => gz,
@@ -114,6 +123,7 @@ export const D_DETAILS = {
 export function dagger(g, s) {
   const C = s.pal, acc = s.acc || ACC.gold, gr = grade();
   const gz = (D_HILTS[s.hilt] || D_HILTS.wrap)(g, s, C, acc); g.userData.hilt = [-.1, .04];
+  if (D_HOLD[s.hilt]) g.userData.hold = D_HOLD[s.hilt]; // (daggergrip: how the fist sits on this hilt; weapons.js buildPart, models.js gripSeat)
   const zb = (D_GUARDS[s.guard] || D_GUARDS.bar)(g, s, gz, C, acc);
   if (s.blade && s.blade !== 'claws') blade(g, D_BLADES[s.blade](s, zb), C.edge, C.core, { t: .018 + s.w * .08, inset: Math.min(.011, s.w * .28), edgeGlow: !!s.edgeGlow, coreGlow: !!s.coreGlow });
   for (const d of s.det || []) D_DETAILS[d]?.(g, s, zb, C, acc);
