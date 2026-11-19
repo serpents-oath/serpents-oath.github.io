@@ -237,8 +237,8 @@ export default withAura({
         });
       }
       runStd(c, { buffAt: .55, buff(c) {
-        c.kit.shock(p.pos, { color: '#8ab0ff', r0: .4, r1: 2.2, life: .4 });
-        fl(c, head(p, 1.5), { color: '#e8f0ff', r: 1.4, life: .22 }); play('sv4_065_seal');
+        (SMOOTH.on ? glowRing(c, p.pos, { color: '#8ab0ff', r0: .4, r: 2.4, w: .2, life: .45, e: 2 }) : c.kit.shock(p.pos, { color: '#8ab0ff', r0: .4, r1: 2.2, life: .4 }));
+        fl(c, head(p, 1.5), { color: '#e8f0ff', r: 1.4, life: .22, glowOnly: true }); play('sv4_065_seal');
       } });
     },
     sfx: {
@@ -648,7 +648,7 @@ export default withAura({
         });
         c.at(T, 'hit', () => {
           const fs = c.core.targets({ kind: 'line', x: o.x + sx * d0, z: o.z + cz * d0, f, len, w: W, cap: c.e.cap, los: { x: o.x, z: o.z } });
-          for (const x of fs) if (c.core.strike(c, x, beu, { set, heavy: i === N - 1, from: o })) fl(c, chest(x), { color: '#fff0b0', r: 1, life: .14 });
+          for (const x of fs) if (c.core.strike(c, x, beu, { set, heavy: i === N - 1, from: o })) fl(c, chest(x), { color: '#fff0b0', r: 1, life: .14, glowOnly: true });
           if (i === N - 1) { g.shake?.(.3); g.hitstop?.(.05); } else g.shake?.(.08);
         });
       }
