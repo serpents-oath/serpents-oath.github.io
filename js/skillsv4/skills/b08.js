@@ -30,10 +30,11 @@
 // nothing allocated per frame; measured GL draws in tests/skillsv4_b08.mjs (<= 3 a skill, <= 6 an ultimate at its peak).
 import { runStd } from '../../skillstd.js';
 import { pull, shield } from '../prims.js';
-import { bill } from '../vfx.js';
+import { bill, glowBeam, glowRing, glowDot } from '../vfx.js';
+import { SMOOTH } from '../../skillkit.js';
 import { play, alive, at, chest, gy, now, pv as pv0, fade, fl, tr, fly, overFoe } from './b03.js';
 import { radial, near, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR } from './b04.js';
-import { pv as spv, steps, burst, glowPack } from './b07.js';
+import { pv as spv, steps, burst, glowPack, column } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -183,7 +184,8 @@ const VORTEX_V = (P) => (B) => { // three spiral arms (light, sea, clay) round a
   B.disc(0, 0, .1, [P.W], 10);
 };
 const ROCK_V = (P) => (B) => ALL3(B, () => B.disc(0, 0, .8, [P.K, P.R, P.R], 10, .78));
-const ACC_V = (P) => (B) => { for (let i = 0; i < 20; i++) { const a0 = i / 20 * TAU, a1 = (i + 1) / 20 * TAU; B.ring(0, 0, .6, .78, i % 2 ? P.W : P.V, P.V, a0 + .1, a1 + .1, 2); B.ring(0, 0, .78, .98, i % 2 ? P.V : P.W, P.V, a0 - .12, a1 - .12, 2); } };
+const ACC_V = (P) => (B) => { B.ring(0, 0, .56, .8, P.V, P.W, 0, TAU, 48); B.ring(0, 0, .8, 1, P.W, P.V, 0, TAU, 48); // (Phase C: one smooth gradient ring, three tapering swirls of light on it)
+  for (let i = 0; i < 3; i++) B.ring(0, 0, .7, .9, P.W, '#ffffff', i / 3 * TAU, i / 3 * TAU + 1.6, 16, (t) => Math.sin(PI * t)); };
 const NSUN_V = (P) => (B) => { for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .6, 1, .26, P.O, P.R); B.disc(0, 0, .7, [P.O, P.Y, P.Y, P.C, P.C], 30); };
 const GSTAR_V = (P) => (B) => { B.star(0, 0, 4, 1, .22, P.B, P.W); B.star(0, 0, 4, .55, .15, P.W, '#ffffff', PI / 4); };
 const PILLAR_V = (P) => (B) => { sq(B, 0, 0, .25, 1, P.Y); sq(B, 0, 0, .14, 1, P.W); sq(B, 0, 0, .05, 1, '#ffffff'); };
@@ -202,6 +204,11 @@ const pv = (key, rows, pal, o = {}) => {
 // a thread of light from a to b (a soft band round a white core, crossed planes), laid along +z and stretched to the length
 const THREAD_V = (col) => (B) => B.both(() => { B.seg(-1, 0, 1, 0, .22, .22, col); B.seg(-1, 0, 1, 0, .1, .1, '#ffffff'); });
 function thread(c, key, pal, px, a, b, life, o = {}) {
+  if (SMOOTH.on) { // (Phase C: a soft beam of light, its ends followed when they move; one draw)
+    const A0 = typeof a === 'function' ? a() : a, B0 = typeof b === 'function' ? b() : b; if (!A0 || !B0) return null;
+    const mv = typeof a === 'function' || typeof b === 'function', pair = mv ? [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }] : null;
+    return glowBeam(c, A0, B0, { color: pal.Y, w: Math.max(.3, px * 6), life: Math.max(.2, life), reach: .06, raw: o.raw, sparks: life > .3, follow: mv ? () => { const A = typeof a === 'function' ? a() : a, B = typeof b === 'function' ? b() : b; if (!A || !B) return null; pair[0].x = A.x; pair[0].y = A.y; pair[0].z = A.z; pair[1].x = B.x; pair[1].y = B.y; pair[1].z = B.z; return pair; } : null });
+  }
   const m = spv('thr' + pal.Y, THREAD_V(pal.Y), { z: true, r: 8 * px, opacity: o.opacity ?? .9, order: 7 }), len0 = 16 * px;
   const kit = o.raw ? c.kit.raw : c.kit;
   return kit.add(m, life, (e, k) => {
@@ -214,6 +221,8 @@ function thread(c, key, pal, px, a, b, life, o = {}) {
 // a flat ground band from her along f, its long side along f: a glowing strip, white-hot down its middle
 const BAND_V = (col) => (B) => { sq(B, 0, 0, 1, .19, steps(col, 4)[1]); sq(B, 0, 0, 1, .11, col); sq(B, 0, 0, 1, .04, '#fff8e0'); };
 function band(c, key, pal, x, z, y, f, len, w, life, o = {}) {
+  if (SMOOTH.on) { const dx = Math.sin(f) * len / 2, dz = Math.cos(f) * len / 2; // (Phase C: a soft strip of light laid on the ground)
+    return glowBeam(c, { x: x - dx, y: y + .1, z: z - dz }, { x: x + dx, y: y + .1, z: z + dz }, { color: pal.Y, w: w * 1.6, flat: true, life, reach: .12, sparks: false }); }
   const m = spv('bnd' + pal.Y, BAND_V(pal.Y), { flat: true, r: .8, opacity: o.opacity ?? .55, order: 4, lift: 0 });
   m.position.set(x, y + .08, z); m.rotation.y = f - PI / 2; m.scale.set(len / 1.6, 1, w / .3);
   return c.kit.add(m, life, (e, k) => { fade(m, Math.min(1, e.t / .12) * (k > .8 ? (1 - k) / .2 : 1) * (o.pulse ? .75 + .25 * Math.sin(e.t * 16) : 1)); });
@@ -265,7 +274,7 @@ export default glowPack({
       held(c, pre, .3, (t) => { const P = staff(p); return { x: P.x, y: P.y + .35 + t * .4, z: P.z }; }, { size: (t) => .3 + t * 2.3 });
       runStd(c, {
         launch(c, from) { const m = pv('prz', PRISM, ARC, { px: .07 }); m.position.set(from.x, from.y + .2, from.z);
-          tr(c, () => (m.parent ? m.position : null), { color: '#9a6aff', size: .08, life: .2, dur: .9, every: .015 });
+          tr(c, () => (m.parent ? m.position : null), { color: '#9a6aff', size: .13, life: .22, dur: .9, every: .015 });
           return c.kit.add(m, 1, (e) => { m.rotation.y = e.t * 16; m.rotation.z = Math.sin(e.t * 9) * .3; }); },
         contact(c, P, foe) {
           const Q = foe ? chest(foe) : { x: P.x, y: P.y + .8, z: P.z };
@@ -449,7 +458,8 @@ export default glowPack({
         install(g); ST.echo = { x: ctr.x, z: ctr.z, r: R, until: now(g) + F, left: c.e.echoes };
         const Y = gy(c, ctr.x, ctr.z, p.pos.y), dome = pv('hex', HEX, ARC, { px: .34, opacity: .55 });
         held(c, dome, F, () => ({ x: ctr.x, y: Y + 2.2, z: ctr.z }), { size: (t) => (t < .2 ? .2 + t * 4 : 1 + Math.sin(t * 5) * .015), op: (t, k) => .55 * Math.min(1, t / .15) * (k > .92 ? (1 - k) / .08 : 1) * (ST.echo && ST.echo.left > 0 ? 1 : .4) }).launched = true;
-        const gm = c.kit.groundMark(ctr, { kind: 'sigil', r: R, color: '#7af0ff', life: F, grow: .04, fade: .08, opacity: .5 }); gm.launched = true;
+        if (SMOOTH.on) { let nx = 0; c.kit.add(null, F, (e) => { if (e.t < nx) return; nx = e.t + .9; glowRing(c, ctr, { color: '#7af0ff', r0: R * .82, r: R, life: .8, e: ST.echo && ST.echo.left > 0 ? .7 : .3 }); }).launched = true; } // (Phase C: its edge breathes soft light, no decal draw)
+        else { const gm = c.kit.groundMark(ctr, { kind: 'sigil', r: R, color: '#7af0ff', life: F, grow: .04, fade: .08, opacity: .5 }); gm.launched = true; }
         c.kit.wall(ctr, { color: '#9a6aff', r0: R, r1: R + .3, h: 1.4, layers: 3, life: .5 });
         c.finish(c.t + F + .1); play('sv4_149_close');
       } });
@@ -485,8 +495,9 @@ export default glowPack({
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) { const s = spots[i % 3]; if (s) { fl(c, { x: s.x, y: s.y + .8, z: s.z }, { color: '#d8c8ff', r: 2, life: .2 }); c.kit.shock(s, { color: '#7af0ff', r0: .4, r1: 2.4, life: .3 }); }
             for (const f of foes) fl(c, chest(f), { color: '#b08aff', r: .9, life: .14 }); play('sv4_151_flare', .7 + i * .1); return; }
-          const Y = gy(c, ctr.x, ctr.z, p.pos.y), col = pv('cpl', PILLAR, { Y: '#9a6aff', W: '#f0fcff' }, { px: .4 });
-          held(c, col, .6, () => ({ x: ctr.x, y: Y + 3.2, z: ctr.z }), { size: (t, k) => 1 - k * .3, op: (t, k) => (k > .4 ? (1 - k) / .6 : 1) });
+          const Y = gy(c, ctr.x, ctr.z, p.pos.y);
+          if (SMOOTH.on) column(c, { x: ctr.x, y: Y, z: ctr.z }, 6.4, { color: '#9a6aff', w: 1.4, life: .6, n: 12, up: 14 }); // (Phase C: a column of soft violet light)
+          else { const col = pv('cpl', PILLAR, { Y: '#9a6aff', W: '#f0fcff' }, { px: .4 }); held(c, col, .6, () => ({ x: ctr.x, y: Y + 3.2, z: ctr.z }), { size: (t, k) => 1 - k * .3, op: (t, k) => (k > .4 ? (1 - k) / .6 : 1) }); }
           const big = pv('cwh2', WHEEL, ARC, { flat: true, px: .4, opacity: .9 }); held(c, big, .6, () => ({ x: ctr.x, y: Y + .12, z: ctr.z }), { flat: true, spin: 4, size: (t) => .6 + t, op: (t, k) => .9 * (1 - k) });
           c.kit.shock(ctr, { color: '#d8c8ff', r0: 1, r1: R + 1.2, life: .5 }); burst(c, { x: ctr.x, y: Y + 2.4, z: ctr.z }, { col: '#b08aff', r: 5.5, life: .5, n: 16, order: 7 });
           for (const f of foes) fl(c, chest(f), { color: '#ffffff', r: 1.3, life: .18 });
@@ -516,8 +527,9 @@ export default glowPack({
       c.kit.core(staff(p), { color: '#fff0b0', r: .16, life: .42 });
       c.at(.4, null, () => {
         const A = staff(p), B = at(p, o.f, len, 1.2), life = h.n * h.every + .25;
-        thread(c, 'grg', BEAMG, .24, A, B, life); thread(c, 'grw', BEAMW, .1, A, B, life);
+        thread(c, 'grg', BEAMG, .24, A, B, life); if (!SMOOTH.on) thread(c, 'grw', BEAMW, .1, A, B, life); // (Phase C: one soft beam, its own white-hot core)
         for (let i = 0; i < 4; i++) { const d = 3 + i * 3.6, P = at(p, o.f, d, 1.2 + rnd(-.2, .3));
+          if (SMOOTH.on) { glowDot(c, P, { color: '#ffe070', size: 1.3, life: .4, flare: true, delay: .03 + i * .07 }); continue; } // (stars of light along it)
           c.at(.43 + i * .07, null, () => held(c, pv('gst', STAR, GSTAR, { px: .15 }), .4, () => P, { size: (t) => .3 + Math.sin(Math.min(1, t / .4) * PI) * 1.2 })); }
         play('sv4_152_ray');
       });
@@ -569,6 +581,7 @@ export default glowPack({
         for (const f of foes) fl(c, chest(f), { color: h.heavy ? '#ffffff' : '#ffe9a0', r: h.heavy ? 1.2 : .8, life: .14 });
         if (!h.heavy) { play('sv4_154_glow', .7); return; }
         for (let i = 0; i < 4; i++) { const P = at(p, o.f, 2 + i * 3.3, 0); P.y = gy(c, P.x, P.z, Y0);
+          if (SMOOTH.on) { column(c, P, 2.8, { color: '#ffd24a', w: .55, life: .4, delay: i * .04, n: 7, up: 5 }); continue; } // (Phase C: columns of gold light)
           c.at(c.t + i * .04, null, () => held(c, pv('olp', PILLAR, { Y: '#ffd24a', W: '#fffbe8' }, { px: .16 }), .4, () => ({ x: P.x, y: P.y + 1.3 + i * .02, z: P.z }), { size: (t, k) => .4 + Math.min(1, t / .06) * .8 * (1 - k * .5), op: (t, k) => (k > .5 ? (1 - k) / .5 : 1) })); }
         g.shake?.(.3); g.hitstop?.(.04); play('sv4_154_burst');
       } });

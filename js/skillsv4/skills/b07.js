@@ -97,6 +97,15 @@ export function glowKit(c) {
     if (o.chips) K.debris({ x: pos.x, y: pos.y + (o.h ?? 1) * .6, z: pos.z }, { n: o.chips, colors: o.chipColors || [col], size: .1, speed: 3, up: 3, life: .6 }); };
   return c;
 }
+// a column of light standing on P (a pillar, a beam from the sky) in the shared glow draw: soft glows stacked up to h, a flare at its
+// foot, sparks rising along it. o.color, w (its width, .6), life (.45), n (stacked glows, 9), up (sparks, 8), delay
+export function column(c, P, h, o = {}) {
+  const g = c.g || c, R = ramp(o.color || '#ffd24a'), w = o.w ?? .6, life = o.life ?? .45, n = o.n ?? 9, d = o.delay || 0;
+  for (let i = 0; i < n; i++) { const q = (i + .5) / n; _sp.delay = d + q * .05; puff(g, P.x, P.y + q * h, P.z, R, w * (1.25 - q * .5), life * (1 - q * .3), .8, 1, 0, 1.2, 0); }
+  _sp.delay = d; puff(g, P.x, P.y + .2, P.z, R, w * 2.2, life * .8, 1.1, 4);
+  for (let i = 0, m = o.up ?? 8; i < m; i++) { const a = Math.random() * TAU; _sp.delay = d + Math.random() * life * .5; puff(g, P.x + Math.sin(a) * w * .4, P.y + Math.random() * h * .6, P.z + Math.cos(a) * w * .4, R, .03, life, 1.3, 2, 0, h * 1.6, 0, -.2); }
+  _sp.delay = 0; groundLight(c, P, { color: o.color, r: w * 2.6, life: life * 1.3, delay: d, e: .4 });
+}
 // each skill's run behind glowKit (its source still what warm.js reads: String(run))
 export function glowPack(P) {
   for (const id in P) { const s = P[id], run = s?.run; if (typeof run !== 'function') continue; s.run = function (c) { return run.call(this, glowKit(c)); }; s.run.toString = () => String(run); }
