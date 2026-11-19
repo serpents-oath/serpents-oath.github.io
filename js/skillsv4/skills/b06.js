@@ -40,7 +40,8 @@ import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { t } from '../../i18n.js';
 import { vox, voxv, slash, bill } from './b05.js';
-import { TWIN, swing, burst, fx2dMotif, kflash, kflashR, withAura } from './b03.js';
+import { TWIN, swing, burst, fx2dMotif, kflash, kflashR, withAura, trG, glowRing } from './b03.js';
+import { SMOOTH } from '../../skillkit.js';
 import { fl } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -269,11 +270,12 @@ export default withAura({
         dashStart(c) {
           x0 = p.pos.x; z0 = p.pos.z; yaw = p.facing;
           c.kit.afterimage(p.rig, { color: '#0e3a2a', op: .7, life: .3 });
-          const w = voxv('b6wake', WAKE, WAKE_PAL, { px: .1, depth: 1, outline: false }), gy = c.kit.raw.ground(x0, z0, p.pos.y) + .06;
+          if (SMOOTH.on) { const H = { x: 0, y: 0, z: 0 }; trG(c, () => { H.x = p.pos.x; H.y = p.pos.y + .25; H.z = p.pos.z; return H; }, { glowOnly: true, gc: '#3affb0', dur: .4, size: .1 }); } // (Phase C: the Styx's wake a line of green light, no wake draw)
+          else { const w = voxv('b6wake', WAKE, WAKE_PAL, { px: .1, depth: 1, outline: false }), gy = c.kit.raw.ground(x0, z0, p.pos.y) + .06;
           c.kit.add(w, .75, (e, k) => {
             const len = Math.max(.3, Math.hypot(p.pos.x - x0, p.pos.z - z0)); stretch(w, x0, gy, z0, yaw, len, 4.8);
             w.scale.z = 1 + k * .6; setOpacity(w, k < .55 ? 1 : (1 - k) / .45);
-          });
+          }); }
         },
         impact(c, h, ctr, foes) {
           for (const f of foes) slash(c, topOf(f, .55), yaw + .6, { pal: P_STYX, pk: 'b6st', px: .09, roll: .9, tilt: -.7, s0: .6, s1: 1.2, life: .26, kind: 'cleave', thick: .8, span: 1.25, motif: 'drop', mn: 2 });
@@ -655,7 +657,7 @@ export default withAura({
       mantleOn(g);
       runStd(c, { buffAt: .35, buff(c) {
         MS.until = (g.time || 0) + 10; MS.n = 0;
-        c.kit.shock(p.pos, { color: '#b08aff', r0: 2.4, r1: .3, life: .35 });
+        (SMOOTH.on ? glowRing(c, p.pos, { color: '#b08aff', r0: 2.4, r: .4, w: .2, life: .4, e: 2 }) : c.kit.shock(p.pos, { color: '#b08aff', r0: 2.4, r1: .3, life: .35 }));
         kflash(c, { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, { color: '#fff6d8', r: 1.6, life: .25 });
         // the two shadows (not the cast's: they live with the blessing), a step to her left and right, a little behind
         const sh = [];
