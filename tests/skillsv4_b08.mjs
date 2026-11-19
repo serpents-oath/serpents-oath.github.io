@@ -224,7 +224,7 @@ try {
   // ------------------------------------------------------------------------------------------------ shots (v4look B)
   if (want('shots')) {
     const OUT = process.env.OUT || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/vw/b08/skillsv4_b08.jpg';
-    const SH = { 'SKL-144': [.38], 'SKL-145': [.4], 'SKL-146': [.6], 'SKL-147': [.6], 'SKL-150': [.5], 'SKL-148': [.85], 'SKL-149': [.75], 'SKL-151': [1.0, 1.4, 2.3],
+    const SH = { 'SKL-144': [.5], 'SKL-145': [.4], 'SKL-146': [.6], 'SKL-147': [.6], 'SKL-150': [.7, 4.45], 'SKL-148': [.85], 'SKL-149': [.75], 'SKL-151': [1.0, 1.4, 2.3],
       'SKL-152': [.55], 'SKL-153': [.4], 'SKL-154': [.9], 'SKL-155': [1.2], 'SKL-156': [.35], 'SKL-158': [.4], 'SKL-157': [1.2], 'SKL-159': [1.3, 2.2, 2.95] };
     const TILES = OUT.replace(/[^/]*$/, 'tiles'); await mkdir(TILES, { recursive: true }); // (each tile kept: a run of a few ids adds to the sheet of all)
     for (const id of IDS.filter((id) => !PICK.length || PICK.includes(id))) {
