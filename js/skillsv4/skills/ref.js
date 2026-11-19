@@ -21,8 +21,8 @@ import { runStd } from '../../skillstd.js';
 import { voxel } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal, debt, pull } from '../prims.js';
-import { glowArc, glowBeam, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowDot, glowStreak, emit } from '../vfx.js';
-import { mote, beat } from './b01.js';
+import { glowArc, glowBeam, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowStreak, emit } from '../vfx.js';
+import { mote, beat, pop } from './b01.js';
 
 const PI = Math.PI;
 const L = (he, en, es) => ({ he, en, es });
@@ -44,7 +44,7 @@ const SALMON = [
   '.T......FF...FF......',
 ];
 const SALMON_PAL = { G: '#3e7a78', B: '#5a9a96', d: '#1e3a3a', S: '#c8d4dc', P: '#f0b8b0', T: '#4a8a84', E: '#101418', K: '#e8e0d8', F: '#d89a90' };
-const GOLD = '#ffc060', HOOK = '#f0b060';
+const HOOK = '#f0b060';
 // the eclipse's dark disc: a soft glow that covers (solid) in near-black bronze, emitted after its gold so it lies over it
 const MS0 = { p: { x: 0, y: 0, z: 0 }, life: .18, size: 1.9, shape: 1, c0: [.08, .055, .035], c1: [.07, .05, .03], e: 1, solid: .95 };
 
@@ -89,11 +89,11 @@ export default {
       play('sv4_001_whoosh', .9);
       const p = c.p;
       // one short sharp gold crescent, a little diagonal, through the foe; a small burst where it bites
-      c.at(.12, null, () => glowArc(c, at(p, p.facing, 0, 1.15), p.facing, { r0: .9, r1: 3.1, span: 1.5, roll: -.35, thick: 1, color: GOLD, head: .13, life: .42 }));
+      c.at(.12, null, () => glowArc(c, at(p, p.facing, 0, 1.15), p.facing, { r0: .55, r1: 3.3, span: 1.7, roll: -.35, thick: 1, color: '#ffb850', head: .13, tail: 1.4, life: .55, n: 20 }));
       runStd(c, {
         impact(c, h, ctr, foes) {
           const tg = foes[0], P = tg ? { x: tg.pos.x, y: tg.pos.y + 1.05, z: tg.pos.z } : at(p, p.facing, 1.8, 1.05);
-          glowBurst(c, P, { color: '#ffcf70', size: tg ? 1 : .7, r: 1, n: tg ? 8 : 4, speed: 4 });
+          if (tg) pop(c, P, '#ffb850', .9); glowBurst(c, P, { color: '#ffcf70', size: tg ? 1.1 : .8, r: 1.3, n: tg ? 12 : 6, speed: 5 });
           play(tg ? 'sv4_001_hit' : 'sv4_001_miss', .9);
         },
       });
@@ -116,8 +116,8 @@ export default {
       // light on the ground; the ground cracks on the third
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          glowArc(c, { x: p.pos.x, y: p.pos.y + .9, z: p.pos.z }, p.facing + i * 2.1, { r0: .9, r1: 3.4, span: 5.4, thick: .85, lift: .12, color: '#ffc060', head: .16, life: .2, n: 14 });
-          glowRing(c, p.pos, { color: '#e0a850', r0: .6, r: 3.2, life: .3, e: .8 });
+          glowArc(c, { x: p.pos.x, y: p.pos.y + .9, z: p.pos.z }, p.facing + i * 2.1, { r0: .7, r1: 3.5, span: 5.4, thick: .9, lift: .12, color: '#ffc060', head: .16, tail: 1.2, life: .26, n: 18 });
+          glowRing(c, p.pos, { color: '#e0a850', r0: .6, r: 3.4, life: .35, e: 1.3 });
           if (i === 2) c.kit.groundMark(p.pos, { kind: 'crack', r: 2.4, color: '#c89048', life: 1.2 });
           play('sv4_012_spin', .7 + i * .15);
         },
@@ -136,9 +136,9 @@ export default {
       play('sv4_003_breath', .9);
       // a deep breath: a gold ring wall rises round her and gold sparks rise through it
       runStd(c, { buffAt: .3, buff(c) {
-        const P = c.p.pos; c.kit.wall(P, { color: '#ff9a3a', r0: .3, r1: 1.4, h: 1, layers: 3, life: .5 });
-        glowSparks(c, { x: P.x, y: P.y + .2, z: P.z }, { color: '#ffb84a', n: 12, speed: 1.3, up: 5, gravity: .2, life: .7 });
-        glowDot(c, { x: P.x, y: P.y + 1.2, z: P.z }, { color: '#ffd080', size: 1, life: .25, flare: true });
+        const P = c.p.pos; c.kit.wall(P, { color: '#ff8a2a', r0: .3, r1: 1.8, h: 1.6, layers: 3, life: .6, hot: .4 });
+        glowSparks(c, { x: P.x, y: P.y + .2, z: P.z }, { color: '#ffb84a', n: 20, speed: 1.6, up: 6, gravity: .2, life: .9 });
+        pop(c, { x: P.x, y: P.y + 1.3, z: P.z }, '#ff9a3a', 1.2); // (the breath drawn: a flame of war light round her, embers rising)
         play('sv4_003_roar', .8);
       } });
     },
@@ -158,13 +158,13 @@ export default {
       play('sv4_010_lift', .8);
       // the shield rim: an upright ring of bronze light driven forward into the foe's guard (a whole crescent rolled upright)
       const rim = (q) => { const P = at(p, p.facing, .6 + q * .9, 1.1); F.x = P.x - Math.sin(p.facing) * .55; F.y = P.y; F.z = P.z - Math.cos(p.facing) * .55; return F; };
-      const ent = glowArc(c, rim(0), p.facing, { r0: .55, r1: .9, span: 6.2, roll: PI / 2, thick: 1.4, lift: 0, color: '#ffd080', head: .1, life: .4, light: false, follow: () => rim(Math.min(1, c.t / .22)) });
+      const ent = glowArc(c, rim(0), p.facing, { r0: .6, r1: 1.15, span: 6.2, roll: PI / 2, thick: 1.4, lift: 0, color: '#ffd080', head: .1, tail: 1.2, life: .45, light: false, follow: () => rim(Math.min(1, c.t / .22)) });
       { const u0 = ent.upd; ent.upd = (e, k, dt, cam) => { const r = u0(e, k, dt, cam); e.obj.rotation.y = p.facing; return r; }; }
       runStd(c, {
         impact(c, h, ctr, foes) {
           const tg = foes[0]; if (!tg) return;
           const P = { x: tg.pos.x, y: tg.pos.y, z: tg.pos.z };
-          glowBurst(c, { x: P.x, y: P.y + 1.1, z: P.z }, { color: '#ffe08a', size: 1.4, r: 1.4, n: 12, speed: 4.5 });
+          pop(c, { x: P.x, y: P.y + 1.1, z: P.z }, '#ffc050', 1.1); glowBurst(c, { x: P.x, y: P.y + 1.1, z: P.z }, { color: '#ffe08a', size: 1.4, r: 1.8, n: 16, speed: 5, rays: 6 });
           c.kit.groundMark(P, { kind: 'crack', r: .9, color: '#e0b070', life: 1.6 });
           play('sv4_010_crack'); c.g.hitstop?.(.05); c.g.shake?.(.12);
         },
@@ -186,14 +186,14 @@ export default {
       play('sv4_006_throw', .8);
       // the hook: a bright head of light flung 7 m along the ground, a flat bronze line of light behind it; it bites and drags
       const a = at(p, f, .5, .3), b = at(p, f, 7, .3);
-      glowBeam(c, a, b, { w: 1, flat: true, reach: .3, life: .6, color: HOOK });
-      const st = { a: 0 }; c.kit.add(null, .42, (e, k, dt) => { if (!beat(st, dt, .05)) return; const q = Math.min(1, e.t / .3), H = at(p, f, .5 + q * 6.5, .35); mote(g, H.x, H.y, H.z, '#ffe0a0', .55, .12, 1, 1.2); });
+      glowBeam(c, a, b, { w: 1.3, flat: true, reach: .3, life: .7, color: '#ffb850' });
+      const st = { a: 0 }; c.kit.add(null, .42, (e, k, dt) => { if (!beat(st, dt, .05)) return; const q = Math.min(1, e.t / .3), H = at(p, f, .5 + q * 6.5, .35); mote(g, H.x, H.y, H.z, '#ffd080', 1.1, .12, 1, 1.3); mote(g, H.x, H.y, H.z, '#fff0c0', .4, .08, 4, 1.3); });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const to = at(p, p.facing, 1.2, 0);
           pull(c, foes, to, { amt: 5.5 });
           c.kit.groundMark(at(p, p.facing, 3.5, 0), { kind: 'crack', r: 1.6, color: '#a87038', life: 1, rot: p.facing });
-          glowSparks(c, at(p, p.facing, 3.5, .2), { color: HOOK, n: 8, speed: 3, life: .4 });
+          glowSparks(c, at(p, p.facing, 3.5, .2), { color: HOOK, n: 14, speed: 3.5, life: .45 }); for (const e of foes) pop(c, { x: e.pos.x, y: e.pos.y + 1, z: e.pos.z }, '#ffb850', .8, { ground: false });
           play(foes.length ? 'sv4_006_drag' : 'sv4_001_miss', .9);
         },
       });
@@ -216,8 +216,8 @@ export default {
         shield(g, { pct: .12, time: 8 }); debt(g, { share: .33, time: 8, r: 10 });
         // a bronze crest on the ground under her and a ring wall of its light rolling out over the party
         c.kit.groundMark(p.pos, { kind: 'shield', r: 2.2, color: '#e0a850', life: 1.2, grow: .3, rot: p.facing });
-        c.kit.wall(p.pos, { color: '#ffe08a', r0: .5, r1: 10, h: .4, layers: 2, life: .6 });
-        glowDot(c, { x: p.pos.x, y: p.pos.y + 2, z: p.pos.z }, { color: '#ffe08a', size: 1.2, life: .3, flare: true });
+        c.kit.wall(p.pos, { color: '#ffd070', r0: .5, r1: 10, h: .6, layers: 2, life: .7 });
+        pop(c, { x: p.pos.x, y: p.pos.y + 2, z: p.pos.z }, '#ffd070', 1.3); glowSparks(c, { x: p.pos.x, y: p.pos.y + .3, z: p.pos.z }, { color: '#ffd070', n: 16, speed: 3, up: 3, life: .7 }); // (her shield raised: a bronze sun over her, sparks flung over the party)
         play('sv4_015_bond', .8);
       } });
     },
@@ -235,12 +235,12 @@ export default {
       const p = c.p, shoved = new Set();
       play('sv4_009_go', .9);
       runStd(c, {
-        dashStart(c) { c.kit.afterimage(p.rig, { color: '#e0a850', op: .4, life: .3 }); glowStreak(c, at(p, p.facing, .6, 1), p.facing, { len: 3, life: .2, size: .2, color: '#ffd080' }); },
+        dashStart(c) { c.kit.afterimage(p.rig, { color: '#e0a850', op: .4, life: .3 }); glowStreak(c, at(p, p.facing, .6, 1), p.facing, { len: 4, life: .24, size: .36, color: '#ffc860', e: 1.8 }); pop(c, at(p, p.facing, .4, 1), '#ffc860', .9, { ground: false }); },
         dashStep(c, pos) {
-          mote(c.g, pos.x, pos.y + 1, pos.z, '#ffd080', .7, .2, 1, .9); if (Math.random() < .6) mote(c.g, pos.x + (Math.random() - .5) * .5, pos.y + .2, pos.z + (Math.random() - .5) * .5, '#c8a878', .45, .5, 3, 1, 0, .4, 0); // (her gold wake, dust in it)
+          mote(c.g, pos.x, pos.y + 1, pos.z, '#ffc860', 1.3, .25, 1, 1.1); mote(c.g, pos.x + Math.sin(p.facing) * .7, pos.y + 1, pos.z + Math.cos(p.facing) * .7, '#fff0c0', .7, .1, 4, 1.2); mote(c.g, pos.x, pos.y + .05, pos.z, '#ffb850', 1.6, .3, 7, .5); if (Math.random() < .6) mote(c.g, pos.x + (Math.random() - .5) * .5, pos.y + .2, pos.z + (Math.random() - .5) * .5, '#c8a878', .45, .5, 3, 1, 0, .4, 0); // (her gold wake, dust in it)
           for (const e of c.core.targets({ kind: 'circle', x: pos.x, z: pos.z, r: 1.2, cap: 6, los: false })) if (!shoved.has(e)) { shoved.add(e); c.core.cc(c, e, { k: 'push', amt: 2.2, side: true, elite: .5, boss: 0 }, pos); glowSparks(c, { x: e.pos.x, y: e.pos.y + 1, z: e.pos.z }, { color: '#ffd080', n: 5, speed: 3, life: .3 }); play('sv4_009_shove', .6); }
         },
-        dashEnd(c, pos) { c.kit.wall(pos, { color: '#ffd080', r0: .4, r1: 1.8, h: .6, life: .3 }); glowSmoke(c, pos, { force: true, n: 3, r: .8, color: '#b8a080', warm: '#d8c0a0', size: .5 }); },
+        dashEnd(c, pos) { c.kit.wall(pos, { color: '#ffd080', r0: .4, r1: 2.4, h: .9, life: .35 }); pop(c, { x: pos.x, y: pos.y + 1, z: pos.z }, '#ffc860', 1); glowSmoke(c, pos, { force: true, n: 3, r: .8, color: '#b8a080', warm: '#d8c0a0', size: .5 }); },
       });
     },
     sfx: {

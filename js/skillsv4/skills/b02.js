@@ -23,7 +23,7 @@ import { runStd } from '../../skillstd.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal } from '../prims.js';
 import { stick, lasting, hurtMods, inFront, glowArc, glowBeam, glowWall, glowBurst, glowSparks, glowSmoke, glowRing, glowDot, glowStreak } from '../vfx.js';
-import { mote, beat } from './b01.js';
+import { mote, beat, pop } from './b01.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -81,14 +81,14 @@ export default {
           const P = { x: ctr.x, y: gy(g, ctr.x, ctr.z, ctr.y), z: ctr.z };
           // the ground caves in: a burst of marble light and dust, the hollow cracked, and its broken rim glowing round it for 3 s
           // (soft glows on the rim, streamed), holding those inside slowed
-          glowBurst(c, { x: P.x, y: P.y + .5, z: P.z }, { color: '#f0d8a0', size: 2.2, r: 2.4, n: 16, speed: 6 });
+          pop(c, { x: P.x, y: P.y + .6, z: P.z }, '#f0c070', 1.3); glowBurst(c, { x: P.x, y: P.y + .5, z: P.z }, { color: '#f0d8a0', size: 2.2, r: 2.6, n: 18, speed: 6, rays: 8 });
           glowSmoke(c, P, { n: 5, r: 2.2, color: '#b0a690', warm: '#d8ccb0', size: .7, rise: .5 });
           c.kit.wall(P, { color: '#e8d4a8', r0: .6, r1: 2.6, h: .35, life: .35, light: false }); // (the ground thrown up round the hollow)
           lasting(c, c.kit.groundMark(P, { kind: 'crack', r: 2.5, color: '#d8c8a0', life: 3.2, grow: .05 }), 3.2);
           const st = { a: 0 };
           lasting(c, c.kit.add(null, 3.2, (e, k, dt) => {
             const t = e.t, op = t > 2.8 ? Math.max(0, (3.2 - t) / .4) : 1;
-            if (beat(st, dt, .1)) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + (i % 3) * .1, r = 2.35 + (i % 2) * .2; mote(g, P.x + Math.sin(a) * r, P.y + .2, P.z + Math.cos(a) * r, i % 4 ? MARBLE : GOLD, (.4 + (i % 3) * .08) * op, .16, 1, .8); }
+            if (beat(st, dt, .1)) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + (i % 3) * .1, r = 2.35 + (i % 2) * .2; mote(g, P.x + Math.sin(a) * r, P.y + .2, P.z + Math.cos(a) * r, i % 4 ? MARBLE : GOLD, (.75 + (i % 3) * .12) * op, .16, 1, 1); }
             if (t % .5 < dt && t < 3) for (const f of c.core.targets({ kind: 'circle', x: P.x, z: P.z, r: 2.5, cap: 8, los: false })) c.core.cc(c, f, { k: 'slow', amt: .35, dur: .6 });
           }), 3.2);
           g.shake?.(.3); if (foes.length) g.hitstop?.(.06);
@@ -146,17 +146,17 @@ export default {
       let end = null; const st = { a: 0 };
       lasting(c, c.kit.add(null, 1.75, (e, k, dt) => {
         const t = e.t, f = p.facing; if (!beat(st, dt, .05)) return;
-        if (t < .27) { const P = at(p, f + .5, .35, 1.75 + t * .4); mote(g, P.x, P.y, P.z, '#ffe070', .7, .08, 4, 1); return; }
+        if (t < .27) { const P = at(p, f + .5, .35, 1.75 + t * .4); mote(g, P.x, P.y, P.z, '#ffe070', 1.1, .08, 4, 1.2); return; }
         if (!end) { const L0 = 12, x = o.x + Math.sin(c.origin.f) * L0, z = o.z + Math.cos(c.origin.f) * L0; end = { x, y: gy(g, x, z, o.y), z, f: c.origin.f };
           const s = at(p, end.f, .4, 1.5); glowBeam(c, s, { x: end.x, y: end.y + .6, z: end.z }, { w: .45, reach: .14, life: .45, color: '#ffe070' });
           mote(g, s.x, s.y, s.z, '#fff4c0', .3, .16, 2, 1.6, (end.x - s.x) / .14, (end.y + .6 - s.y) / .14, (end.z - s.z) / .14, .1); }
         if (t < .41) return; const op = t > 1.35 ? Math.max(0, (1.75 - t) / .4) : 1, qv = Math.sin(t * 40) * Math.max(0, .5 - (t - .41)) * .25;
-        for (let j = 0; j < 4; j++) mote(g, end.x - Math.sin(end.f) * j * .28 + Math.cos(end.f) * qv * j, end.y + .25 + j * .32, end.z - Math.cos(end.f) * j * .28, j === 0 ? '#ffffff' : '#ffd860', (j === 0 ? .4 : .26) * op, .07, 1, 1);
+        for (let j = 0; j < 4; j++) mote(g, end.x - Math.sin(end.f) * j * .28 + Math.cos(end.f) * qv * j, end.y + .25 + j * .32, end.z - Math.cos(end.f) * j * .28, j === 0 ? '#ffffff' : '#ffd860', (j === 0 ? .6 : .45) * op, .07, 1, 1.1);
       }), 1.8);
       c.at(.28, null, () => play('sv4_026_throw'));
       runStd(c, {
         impact(c, h, ctr, foes) {
-          c.at(.42, null, () => { if (!end) return; c.kit.groundMark(end, { kind: 'sigil', r: 1.2, color: GOLD, life: 1.4, grow: .1 }); glowBurst(c, { x: end.x, y: end.y + .5, z: end.z }, { color: '#fff0b0', size: 1.2, r: 1.2, n: 8, ring: false }); play('sv4_026_stick', .8); });
+          c.at(.42, null, () => { if (!end) return; c.kit.groundMark(end, { kind: 'sigil', r: 1.2, color: GOLD, life: 1.4, grow: .1 }); pop(c, { x: end.x, y: end.y + .6, z: end.z }, '#ffd060', 1); glowBurst(c, { x: end.x, y: end.y + .5, z: end.z }, { color: '#fff0b0', size: 1.4, r: 1.6, n: 12 }); play('sv4_026_stick', .8); });
           if (foes.length) play('sv4_026_pierce', .7 + Math.min(.3, foes.length * .06));
         },
       });
@@ -182,7 +182,8 @@ export default {
       c.at(.1, null, () => { const B = at(p, p.facing + PI, .9, 0); glowBeam(c, B, { x: B.x, y: B.y + 3.4, z: B.z }, { w: 1.8, reach: .3, life: 1, color: '#ffe0a0', sparks: false }); });
       c.at(.36, 'launch', () => {
         const A = g.mageAllies; if (A) A.many(A.list({ r: 10 }), { k: 'buff', id: 'sv4_oath', guard: .1, time: 10, color: GOLD, label: L('שבועה שלא נשברת', 'Unbroken Oath', 'Juramento inquebrantable') });
-        glowSparks(c, { x: p.pos.x, y: p.pos.y + .2, z: p.pos.z }, { color: '#ffe080', n: 12, speed: 1.4, up: 4.5, gravity: .2, life: .8 });
+        glowSparks(c, { x: p.pos.x, y: p.pos.y + .2, z: p.pos.z }, { color: '#ffe080', n: 20, speed: 1.6, up: 5.5, gravity: .2, life: .9 });
+        pop(c, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, '#ffd060', 1.2); glowRing(c, p.pos, { color: '#ffd060', r0: .4, r: 2.6, life: .45, e: 1.4 }); // (the oath sworn: a gold flare in her, its ring on the ground)
         const band = lasting(c, stick(c.kit.groundMark(p.pos, { kind: 'sigil', r: 1.1, color: '#e8c050', life: 10, grow: .02, fade: .05, opacity: .8 }), p, .05), 10);
         const H = () => g.hero;
         hurtMods(g).list.push({ until: (g.time || 0) + 10, ent: band, fn: (a) => { const h = H(); if (!h || !h.maxHp) return a; return a * (1 - .2 * clamp01(1 - h.hp / h.maxHp)); } });
@@ -212,18 +213,18 @@ export default {
         if (!A0) A0 = at(p, p.facing, .7, 1.7);
         tg = c.markTgt && !c.markTgt.dead ? c.markTgt : tg; if (!beat(st, dt, .05)) return;
         const q = clamp01((e.t - .14) / .22), T = tg ? chest(tg, (tg.T?.height || 1.8) + .6) : at(p, p.facing, 6, 1.6);
-        mote(g, A0.x + (T.x - A0.x) * q, A0.y + (T.y - A0.y) * q + Math.sin(q * PI) * 1.2, A0.z + (T.z - A0.z) * q, CRIMSON, .5 + q * .4, .14, 4, 1.1);
+        mote(g, A0.x + (T.x - A0.x) * q, A0.y + (T.y - A0.y) * q + Math.sin(q * PI) * 1.2, A0.z + (T.z - A0.z) * q, CRIMSON, .8 + q * .6, .14, 4, 1.3);
       });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const f = foes[0]; play(f ? 'sv4_028_burn' : 'sv4_001_miss', .9); if (!f) return;
           c.kit.groundMark(f.pos, { kind: 'sigil', r: 1.3, color: CRIMSON, life: 1.4, grow: .08 });
-          glowBurst(c, chest(f, 1.1), { color: '#ff6a3a', size: 1.5, r: 1.3, n: 10, ring: false });
+          pop(c, chest(f, 1.1), '#ff3a2a', 1.1); glowBurst(c, chest(f, 1.1), { color: '#ff6a3a', size: 1.5, r: 1.6, n: 14, ring: false });
           const H = (f.T?.height || 1.8) + .55, until = (g.time || 0) + 8, sb = { a: 0 };
           c.kit.raw.add(null, 8, (e, k, dt) => { // (the kit's, not the cast's: the brand outlives the cast, as the burn does)
             if (!f || f.dead || (g.time || 0) > until || !(f.marked > (g.time || 0))) return false;
             if (!beat(sb, dt, .05)) return; const pulse = Math.max(0, 1 - ((e.t * 1.25) % 1) * 5), op = Math.min(1, e.t * 6) * (e.t > 7.6 ? (8 - e.t) / .4 : 1);
-            mote(g, f.pos.x, f.pos.y + H + Math.sin(e.t * 3) * .06, f.pos.z, CRIMSON, (.6 + pulse * .35) * op, .1, 4, 1); mote(g, f.pos.x, f.pos.y + H, f.pos.z, '#ffd040', .2 * op, .1, 1, 1.2);
+            mote(g, f.pos.x, f.pos.y + H + Math.sin(e.t * 3) * .06, f.pos.z, CRIMSON, (.9 + pulse * .5) * op, .1, 4, 1.2); mote(g, f.pos.x, f.pos.y + H, f.pos.z, '#ffd040', .2 * op, .1, 1, 1.2);
           });
         },
       });
@@ -388,7 +389,7 @@ export default {
       // and gold (a crescent rolled upright, sweeping from over her to the ground before her)
       const st = { a: 0 };
       c.kit.add(null, .5, (e, k, dt) => { if (!beat(st, dt, .05)) return; const q = clamp01(e.t / .45), P = at(p, p.facing, -.3, 2.6 + q * .4); mote(g, P.x, P.y, P.z, '#ff8a3a', .4 + q * .9, .08, 1, 1.1); if (q > .5) mote(g, P.x, P.y, P.z, '#ffd04a', .5 * q, .07, 4, 1); });
-      c.at(.45, null, () => glowArc(c, at(p, f0, 0, 1.35), f0, { r0: .6, r1: 3.7, span: 2.7, roll: PI / 2, dir: -1, thick: 1, color: '#ff7a3a', head: .25, life: .5 }));
+      c.at(.45, null, () => glowArc(c, at(p, f0, 0, 1.35), f0, { r0: .6, r1: 3.7, span: 2.7, roll: PI / 2, dir: -1, thick: 1, color: '#ff7a3a', head: .25, tail: 1.4, life: .6, n: 26 }));
       runStd(c, {
         impact(c, h, ctr, foes) {
           const T = foes[0], P = T ? { x: T.pos.x, y: T.pos.y, z: T.pos.z } : at(p, f0, 3, 0);
@@ -451,7 +452,7 @@ export default {
       // the bastion: a curved wall of crimson light planted before her (a held crescent, the outer rim raised), turning with her
       // and shuddering before it breaks; then it bursts forward: five crimson streaks fanned ahead, a burst and its ring
       const F = { x: p.pos.x, y: p.pos.y + .1, z: p.pos.z };
-      const ent = glowArc(c, F, p.facing, { r0: 1, r1: 2.8, span: 2.6, lift: .45, thick: 1.2, color: '#ff8058', head: .16, life: .25, hold: .9, n: 8, follow: () => { const sh = c.t > .95 ? Math.sin(c.t * 90) * .04 : 0; F.x = p.pos.x + sh; F.y = p.pos.y + .1; F.z = p.pos.z; return F; } });
+      const ent = glowArc(c, F, p.facing, { r0: 1, r1: 3, span: 2.6, lift: .45, thick: 1, color: '#ff9a68', head: .16, tail: 1.4, life: .25, hold: .9, n: 14, follow: () => { const sh = c.t > .95 ? Math.sin(c.t * 90) * .04 : 0; F.x = p.pos.x + sh; F.y = p.pos.y + .1; F.z = p.pos.z; return F; } });
       { const u0 = ent.upd; ent.upd = (e, k, dt, cam) => { const r = u0(e, k, dt, cam); e.obj.rotation.y = p.facing; return r; }; }
       let flash = 0;
       hurtMods(g).list.push({ until: (g.time || 0) + 1.15, ent, fn: (a, from) => {
@@ -463,8 +464,8 @@ export default {
         impact(c, h, ctr, foes) {
           const f = p.facing;
           glowStreak(c, at(p, f, 1.3, .8), f, { len: 4.2, life: .2, size: .32, count: 5, fan: .32, color: '#ff6a4a' });
-          glowBurst(c, at(p, f, 1.6, .8), { color: '#ff8a5a', size: 2, r: 1.6, n: 14, speed: 6, ring: false });
-          glowRing(c, at(p, f, 2.2, 0), { color: '#ff6a3a', r0: .6, r: 3.6, life: .3 });
+          pop(c, at(p, f, 1.8, .9), '#ff6a3a', 1.3); glowBurst(c, at(p, f, 1.6, .8), { color: '#ff8a5a', size: 2, r: 2, n: 18, speed: 7, rays: 8, ring: false });
+          glowRing(c, at(p, f, 2.2, 0), { color: '#ff6a3a', r0: .6, r: 4, life: .4, e: 1.4 });
           g.shake?.(.35); if (foes.length) g.hitstop?.(.06);
           play('sv4_038_burst');
         },
@@ -491,10 +492,10 @@ export default {
       c.kit.add(null, .62, (e, k, dt) => {
         if (!beat(st, dt, .05)) return;
         for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + e.t * 7, r = 1.3 * (1 - ease(k)) + .25, y = p.pos.y + .2 + ease(k) * 1.5, op = k < .8 ? 1 : (1 - k) / .2;
-          mote(g, p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r, '#ffc040', .38 * op, .2, 1, 1); mote(g, p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r, '#ffffff', .12 * op, .05, 1, 1.3); }
+          mote(g, p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r, '#ffc040', .7 * op, .2, 1, 1.1); mote(g, p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r, '#ffe890', .22 * op, .05, 4, 1.3); }
       });
       runStd(c, { buffAt: .5, buff(c) {
-        glowBurst(c, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, { color: '#ffe070', size: 2, r: 1.4, n: 14, speed: 3, ring: false });
+        pop(c, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, '#ffb020', 1.4); glowBurst(c, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, { color: '#ffd050', size: 1.6, r: 2, n: 18, speed: 3.5, rays: 8 });
         lasting(c, c.kit.core({ x: p.pos.x, y: p.pos.y + 1.25, z: p.pos.z }, { color: '#ffb030', r: .3, life: 12, upd: (e) => {
           const pulse = .5 + .5 * Math.sin(e.t * 3.2), o = e.obj; o.position.set(p.pos.x, p.pos.y + 1.25, p.pos.z); o.scale.setScalar((1.6 + pulse * .35) * (e.t > 11.5 ? (12 - e.t) / .5 : 1));
         } }), 12);
@@ -521,11 +522,11 @@ export default {
         let bloom = 0; const st = { a: 0 };
         const ent = lasting(c, c.kit.add(null, 15, (e, k, dt) => {
           bloom = Math.max(0, bloom - dt * 2.5); if (!beat(st, dt, .05)) return; const op = Math.min(1, e.t * 5) * (e.t > 14.5 ? (15 - e.t) / .5 : 1), y = p.pos.y + 2.3 + Math.sin(e.t * 2) * .05 + bloom * .2, r = .42 + bloom * .25;
-          for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + e.t * .8; mote(g, p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r, i % 2 ? '#a8e070' : '#d8f0a0', (.24 + bloom * .15) * op, .08, 1, .9); }
-          mote(g, p.pos.x, y + .02, p.pos.z, GOLD, (.2 + bloom * .5) * op, .08, 4, 1);
+          for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + e.t * .8; mote(g, p.pos.x + Math.sin(a) * r, y, p.pos.z + Math.cos(a) * r, i % 2 ? '#a8e070' : '#d8f0a0', (.45 + bloom * .3) * op, .08, 1, 1.1); }
+          mote(g, p.pos.x, y + .02, p.pos.z, GOLD, (.4 + bloom * .7) * op, .08, 4, 1.1);
         }), 15);
-        glowDot(c, { x: p.pos.x, y: p.pos.y + 2.3, z: p.pos.z }, { color: '#d8ffd0', size: 1.2, life: .22, flare: true });
-        glowSparks(c, { x: p.pos.x, y: p.pos.y + 2.3, z: p.pos.z }, { color: '#a8e070', n: 8, speed: 1.5, up: 1, gravity: .3, life: .6 });
+        pop(c, { x: p.pos.x, y: p.pos.y + 2.2, z: p.pos.z }, '#8ad860', 1.2);
+        glowSparks(c, { x: p.pos.x, y: p.pos.y + 2.3, z: p.pos.z }, { color: '#a8e070', n: 16, speed: 2, up: 1.5, gravity: .3, life: .8 });
         killMods(g).list.push({ until: (g.time || 0) + 15, ent, fn: (e) => {
           if (!e?.pos || flat(e.pos, p.pos) > 12 || p.dead) return;
           const H = g.hero; if (H?.maxHp) { const add = H.maxHp * .04, room = H.maxHp - H.hp; H.hp = Math.min(H.maxHp, H.hp + add); if (room > 0) g.floatAt?.(p.pos, Math.max(1, Math.round(Math.min(add, room))), 'heal', 2.2); }
@@ -558,13 +559,13 @@ export default {
       // dotted line of soft crimson glows), all streamed: no piece of their own
       c.kit.add(null, 1.32, (e, k, dt) => {
         if (!beat(st, dt, .05)) return; const t = e.t;
-        for (let i = 0; i < n; i++) { const F = spots[i], on = clamp01((t - (.18 + i * .06)) / .12); if (!on || t > tB[i]) continue; const H = (F.T?.height || 1.8) + .45; mote(g, F.pos.x, F.pos.y + H, F.pos.z, CRIMSON, .8 * on, .07, 4, 1.1); mote(g, F.pos.x, F.pos.y + H, F.pos.z, '#ffe080', .2 * on, .07, 1, 1.2); }
+        for (let i = 0; i < n; i++) { const F = spots[i], on = clamp01((t - (.18 + i * .06)) / .12); if (!on || t > tB[i]) continue; const H = (F.T?.height || 1.8) + .45; mote(g, F.pos.x, F.pos.y + H, F.pos.z, CRIMSON, 1.3 * on, .07, 4, 1.3); mote(g, F.pos.x, F.pos.y + H, F.pos.z, '#ffe080', .2 * on, .07, 1, 1.2); }
         const on = clamp01((t - .45) / .12); if (!on || n < 2) return;
         for (let i = 0; i < n - 1 + (n > 2 ? 1 : 0); i++) { const A = spots[i], B = spots[(i + 1) % n], ha = A.pos.y + (A.T?.height || 1.8) + .45, hb = B.pos.y + (B.T?.height || 1.8) + .45, live = t < tB[i] || t > 1.18;
-          if (!live) continue; for (let j = 1; j < 6; j++) { const q = j / 6; mote(g, A.pos.x + (B.pos.x - A.pos.x) * q, ha + (hb - ha) * q, A.pos.z + (B.pos.z - A.pos.z) * q, '#ff6a6a', (t > 1.18 ? .3 : .16) * on, .06, 1, .9); } }
+          if (!live) continue; for (let j = 1; j < 6; j++) { const q = j / 6; mote(g, A.pos.x + (B.pos.x - A.pos.x) * q, ha + (hb - ha) * q, A.pos.z + (B.pos.z - A.pos.z) * q, '#ff6a6a', (t > 1.18 ? .5 : .3) * on, .06, 1, 1.1); } }
       });
       spots.forEach((F, i) => c.at(tB[i], i ? null : 'impact', () => {
-        glowBurst(c, { x: F.pos.x, y: F.pos.y + 1.3, z: F.pos.z }, { color: '#ff4a4a', size: 1.6, r: 1.9, n: 10, speed: 5 });
+        pop(c, { x: F.pos.x, y: F.pos.y + 1.3, z: F.pos.z }, '#ff3a3a', 1, { lamp: false }); glowBurst(c, { x: F.pos.x, y: F.pos.y + 1.3, z: F.pos.z }, { color: '#ff4a4a', size: 1.6, r: 2, n: 12, speed: 5 });
         if (!F.ghost) for (const e of core.targets({ kind: 'circle', x: F.pos.x, z: F.pos.z, r: 1.8, cap: 3, los: false })) if (!hitSet.has(e)) { hitSet.add(e); core.strike(c, e, c.e.hits[0].beu, { from: F.pos }); }
         play('sv4_037_burst', .65 + i * .06);
       }));
