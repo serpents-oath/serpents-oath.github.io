@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — HUD: EXP rail right tip mirrors the left; 16 steps, "EXP" in the first one, lines at 60% (branch `expright`)
+- **Asked (Roy 19.11):** "on the LEFT the EXP bar is really nice with the pointed tip, on the RIGHT it is not"; then "space the bar's lines a bit wider, put the EXP in the first rectangle, the lines at 60% opacity".
+- **Cause:** the rail and its corners were already symmetric (3.3 px to the frame on both sides); every step drew its 2 px line at its own right end, so the 20th line lay on the right tip (a dark sliver over the gold at full, a blunt tip when empty) and the left tip had none.
+- **Changed (`js/hudopts.css` only):** the lines stand only between the steps (their box stops one step short of the right end), 16 steps / 15 lines (were 20 / 20), lines `rgba(20,11,18,.6)` (was .8), "EXP" centred in the first step (was in the medallion's column, across the first line). Same rules with no MP.
+- **Verified:** in game, 1280x720 DSF 3, EXP 1% / 74% / 99.9% / full, with and without MP: right end = left end mirrored; dock, rail, fill and current / needed rects identical to master; esbuild OK. Sheet: shots/expbar_right.jpg.
 ## 2026-11-19 — Character select fills any screen: no blue side bars (branch `selectscale`)
 - **Asked (Roy 19.11):** "the character selection page must scale with the screen; I see two blue bars on the sides".
 - **Changed (`js/online/sanctuary.js` fit, `style.css`):** the fixed 1280x720 stage now scales to cover the window as far as a per-screen safe band allows (select: rows 196-596 of 720 must stay visible; creator: 52-716). Wide windows (16:9, 21:9) are fully covered; the stage only crops top/bottom scenery. Where the stage still cannot cover (5:4, the creator at 21:9) a canvas (`.sfill`) shows the scene's own edges stretched and blurred instead of the page's blue. `--vy` keeps the top notes and the bottom bar inside the window. The stage eases between the select's and the creator's fit.
