@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — DMG font 30% back toward the previous font, now the default (branch `dmgfont20`)
+- **Asked (Roy 19.11):** an option of the new font "a little less drawn": on a scale from the previous font (0) to the new one (100), 20% toward the previous; then "make it 50%"; then (50% too extreme/cheap) 30%, as THE game font.
+- **Changed:** `tools/dmgfont_extract.py` gets `--old t` (default 0.3, what ships) and `--suffix`: each glyph's fill gloss and highlight blobs blend min(2t, 0.85) toward the fill's flat colour (60% at 0.3), the italic lean comes back t (30% more upright), the white outline is thinned t of its ~3.5 sheet px, the alpha edge t crisper; every glyph is scaled back to its painted height on a box with the same clear margins. Plain `python3 -I tools/dmgfont_extract.py` rewrites the shipped `assets/ui/dmgfont.png` and `js/dmgfont_data.js` (DH 65 / WH 41 and every rect height as before; colours, MISS/DODGE/FAIL and the green `+` kept). `--old 0` rebuilds the previous (unpulled) atlas. `js/dmgfont.js` and the call sites are unchanged; the preview-only `?dmgfont=b` loader and `_b` files are gone.
+- **Verified:** esbuild bundle builds; in-game sheets `shots/dmgfont_option20.jpg`, `dmgfont_option50.jpg` (previews) and `shots/dmgfont_final30.jpg` (previous / the first new font / final 30%).
+
 ## 2026-11-19 — The world in the character's painted style, part 7: the ground (branch `worldlook7`)
 - **Asked:** after part 6: the ground (terrain surface, paths, grass/dirt/rock transitions, field edges), clearly visible at the default camera. No new draws, materials or programs; layouts kept.
   - Revision 2 (review: the first fields read as debug grids): organic beds, a stalk texture for grain, softer ridges, rows fading before the outline, and visible grass tufts.
