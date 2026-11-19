@@ -41,11 +41,11 @@ function dressRoof(q, w, d, h, y, z, S) {
   const up = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3(0, y + h + .05, z);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const C = new THREE.Vector3(sx * w / 2, y + .05, z + sz * d / 2), dir = A.clone().sub(C), L = dir.length();
-    const m = box(q, .26, L, .26, S.roof2 || S.roof, 0, 0, 0, { noShadow: true }); m.position.copy(C).add(A).multiplyScalar(.5); m.quaternion.setFromUnitVectors(up, dir.normalize());
+    const m = box(q, .26, L, .26, S.roof2 || S.roof, 0, 0, 0); m.position.copy(C).add(A).multiplyScalar(.5); m.quaternion.setFromUnitVectors(up, dir.normalize());
   }
-  for (const sz of [-1, 1]) box(q, w + .1, .2, .12, S.trim, 0, y - .02, z + sz * (d / 2 + .02), { noShadow: true });
-  for (const sx of [-1, 1]) box(q, .12, .2, d + .1, S.trim, sx * (w / 2 + .02), y - .02, z, { noShadow: true });
-  for (let x = -w / 2 + .6; x < w / 2 - .3; x += 1.1) { const a = cone(q, .16, .34, S.trim, x, y + .2, z + d / 2 - .05, 4, { noShadow: true }); a.rotation.y = Math.PI / 4; }
+  for (const sz of [-1, 1]) box(q, w + .1, .2, .12, S.trim, 0, y - .02, z + sz * (d / 2 + .02));
+  for (const sx of [-1, 1]) box(q, .12, .2, d + .1, S.trim, sx * (w / 2 + .02), y - .02, z);
+  for (let x = -w / 2 + .6; x < w / 2 - .3; x += 1.1) { const a = cone(q, .16, .34, S.trim, x, y + .2, z + d / 2 - .05, 4); a.rotation.y = Math.PI / 4; }
 }
 export function houseExterior(K, job, lx, lz, ry, sc = 1, o = {}) {
   const S = { ...(HOUSE_STYLE[job] || HOUSE_STYLE.warrior), ...(o.style || {}) }, c = Math.cos(ry), s = Math.sin(ry);
@@ -87,8 +87,8 @@ export function houseExterior(K, job, lx, lz, ry, sc = 1, o = {}) {
   for (const sx of [-1, 1]) win(sx * 2.2, B + H1 + 2.6, bz - .5 + (BD - 4.5) / 2 + .02, 0);
   hip(W0 - 2.6, BD - 3.2, 2.4, B + H1 + 1.1 + H2, bz - .5, S.roof2); dressRoof(q, W0 - 2.6, BD - 3.2, 2.4, B + H1 + 1.1 + H2, bz - .5, S);
   // worldlook4: a row of dentils under the trim band along the front and the sides, a frieze of the master's cloth colour
-  for (let x = -W0 / 2 + .4; x <= W0 / 2 - .3; x += .55) box(q, .22, .2, .14, S.trim, x, B + H1 - .52, -PORCH + .1, { noShadow: true });
-  for (const sx of [-1, 1]) for (let z = bz - BD / 2 + .4; z <= bz + BD / 2 - .3; z += .55) box(q, .14, .2, .22, S.trim, sx * (W0 / 2 + .1), B + H1 - .52, z, { noShadow: true });
+  for (let x = -W0 / 2 + .4; x <= W0 / 2 - .3; x += .55) box(q, .22, .2, .14, S.trim, x, B + H1 - .52, -PORCH + .1);
+  for (const sx of [-1, 1]) for (let z = bz - BD / 2 + .4; z <= bz + BD / 2 - .3; z += .55) box(q, .14, .2, .22, S.trim, sx * (W0 / 2 + .1), B + H1 - .52, z);
   box(q, W0 + .04, .3, BD + .04, S.cloth, 0, B + H1 - .82, bz);
   // banners either side of the door, hanging from the porch's architrave
   for (const sx of [-1, 1]) { box(q, 1.1, 3.4, .06, S.cloth, sx * 3.2, B + ph - 1.9, -.05); box(q, 1.2, .14, .1, S.trim, sx * 3.2, B + ph - .2, -.05); for (let i = 0; i < 4; i++) box(q, .14, .26, .06, S.cloth2, sx * 3.2 - .42 + i * .28, B + ph - 3.7, -.05, { noShadow: true }); box(q, .5, .5, .07, S.cloth2, sx * 3.2, B + ph - 1.6, -.02); }
