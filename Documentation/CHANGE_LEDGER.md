@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — HUD: the EXP rail's ends take the plate's rounded corners (branch `expbarround`)
+- **Asked (Roy 19.11, live build screenshot):** "the EXP doesn't round with the HUD as I asked; it should take the shape of the HUD's bottom part" (both ends).
+- **Changed (`js/hudopts.css`, option 3 rail):** the rail runs to 3 px from the plate's sides (as from its bottom) and its bottom corners are the plate's 16 px corner drawn 3 px in (13 px across, 12 px down), so both ends follow the frame's inner curve instead of ending in pills. "EXP" and current / needed stay where they were on the plate. No-MP heroes: the rail stands 1 px from the bottom, so 1 px from the sides with the 15 px corner.
+- **Verified:** dock rect identical to master (with and without MP); label and value rects unchanged; no page errors; esbuild OK. Sheet: shots/expbar_round.jpg.
+
 ## 2026-11-19 — EXP gains in the DMG font: smaller, soft white (branch `expfont`)
 - **Asked (Roy 19.11):** "the EXP font like the other DMG fonts, but noticeably smaller and in a soft white".
 - **Changed:** `tools/dmgfont_extract.py` adds the atlas's last row `w`: the orange digits after every other step (30% shape) recoloured to a soft white #ece8de (one hue / saturation / value move: gradient kept, the dark rim now warm grey, white outline kept), a '+' and the word EXP (the sheet has no X or P: drawn in the style of its words, heavy rounded capitals, slant, rim, outline, the orange row's gradient, then whitened). The rows above are pixel-identical and keep every rect, so the damage numbers, their colours and sizes are unchanged. `js/dmgfont.js` `glyphExp` / `fitsExp`, `js/ui.js` floatText: an exp float "+123 EXP" is drawn in the row (digits EXP_DIGIT_EM .62 of the .ft.exp size, ~0.55 of a damage number's height; EXP capitals ~3/4 of the digits); "+312k EXP" and the skill labels that use the exp float stay text.
