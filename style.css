@@ -1041,8 +1041,9 @@ html[lang="he"] .gsl { font: 700 16px/1.2 var(--font-body); letter-spacing: 0; }
    loading screen (markup from main.js): #loading > .ld-box > .ld-title, .ld-bar > .ld-fill, .ld-sub
    ===================================================================================== */
 /* Roy 19.11 ("rather not see a loading screen; FADE OUT + FADE IN"): #loading is a black veil now (main.js loadingScreen /
-   veilOut): .clear is its start when it fades in over the home screen or the select; .ld-hint, three small dots in the
-   bottom corner, pulse only once the load has run past --veil-hint (both animations run on the compositor). The .ld-box
+   veilOut): .clear is its start when it fades in over the home screen or the select; .ld-hint, the small green serpent
+   chasing its tail in the bottom-right corner (main.js serpentRing), shows once the load has run past --veil-hint and
+   spins (transform and opacity only: the compositor runs them while the main thread is busy; reduced motion: still). The .ld-box
    rules below are the old loading screen's, no longer drawn. */
 #loading {
   position: absolute; inset: 0; z-index: 70; background: #000; pointer-events: auto; opacity: 1; will-change: opacity;
@@ -1050,13 +1051,12 @@ html[lang="he"] .gsl { font: 700 16px/1.2 var(--font-body); letter-spacing: 0; }
 }
 #loading.clear { opacity: 0; transition: none; }
 #loading.solid { opacity: 1; transition: none; }
-#loading .ld-hint { position: absolute; right: calc(20px + var(--sx)); bottom: calc(18px + var(--saB)); display: flex; gap: 6px; direction: ltr; }
-#loading .ld-hint i { width: 6px; height: 6px; background: var(--parch, #e8d9b5); opacity: 0; will-change: opacity; animation: ld-dot 1.2s ease-in-out var(--veil-hint, 2.5s) infinite; }
-#loading .ld-hint i:nth-child(2) { animation-delay: calc(var(--veil-hint, 2.5s) + .2s); }
-#loading .ld-hint i:nth-child(3) { animation-delay: calc(var(--veil-hint, 2.5s) + .4s); }
-@keyframes ld-dot { 0%, 100% { opacity: .12; } 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { #loading .ld-hint i { animation: ld-dot-still 0s var(--veil-hint, 2.5s) forwards; } }
-@keyframes ld-dot-still { to { opacity: .35; } }
+#loading .ld-hint { position: absolute; right: calc(18px + var(--sx)); bottom: calc(16px + var(--saB)); width: 34px; height: 34px; direction: ltr; }
+#loading .ld-snake { display: block; width: 100%; height: 100%; opacity: 0; will-change: transform, opacity;
+  animation: ld-snake-in .5s ease-out var(--veil-hint, 2.5s) both, ld-snake-spin 1.8s linear infinite; }
+@keyframes ld-snake-in { from { opacity: 0; } to { opacity: .9; } }
+@keyframes ld-snake-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #loading .ld-snake { animation: ld-snake-in .5s ease-out var(--veil-hint, 2.5s) both; } }
 #loading .ld-box {
   position: relative; width: min(517px, 100%); display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 30px 26px; text-align: center;
   color: var(--ink); background-color: var(--parch);
