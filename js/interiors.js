@@ -448,7 +448,7 @@ function buildCave(g, I, def) {
         c.multiplyScalar(.7 + .3 * smooth(.2, 1.6, fv));
         if (inPuddle(x, z)) c.set('#1c272b');
       } else if (fv > -1.3) { c.set(ROCK[Math.floor(r * 4)]).multiplyScalar(1 + .5 * smooth(-1.3, -.2, fv)); // the lit cliff face
-        if (big) { const vb = (H[k] * 1.7 + vnoise(x * .2, z * .2, seed + 21) * 2.2) % 1; if (vb < .14) c.multiplyScalar(1.28); else if (vb < .22) c.lerp(ACC_C, .22); } } // caves2: mineral bands in the rock
+        if (big) { const vb = ((H[k] * 1.7 + vnoise(x * .2, z * .2, seed + 21) * 2.2) % 1 + 1) % 1; if (vb < .14) c.multiplyScalar(1.28); else if (vb < .22) c.lerp(ACC_C, .22); } } // caves2: mineral bands in the rock
       else c.set(ROCKTOP[Math.floor(r * 3)]).multiplyScalar(1 - .45 * smooth(-1.3, -4, fv)); // dark rock masses beyond
       if (z > 5 && fv > -.6) c.lerp(sand, smooth(5, 12.5, z) * (fv > .2 ? .9 : .5));
       if (obst.length) { const pt = pitAt(x, z); if (pt) c.multiplyScalar(1 - .88 * smooth(pt.o.r + .5, pt.o.r - .8, pt.d)); } // the pit's dark throat
@@ -818,7 +818,7 @@ function buildCave(g, I, def) {
       const lv0 = ETYPES[type]?.fixedLv || o.level || (RUN ? RUN.level() : lv), level = o.leader && !ETYPES[type]?.fixedLv ? leaderLevel(lv0) : lv0, r0 = Math.random; if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP + ':m' + nth++); // (a leader: +4, Roy 29.10; BETA ONLINE bestiary: a species' own level, online/bestiary.js)
       try { return g.spawnEnemy(type, s.x, s.z, { level, elite: !!o.elite, leader: !!o.leader, ...(CAVE_LV.on() && !def2.bossCave ? { cave: true } : {}) }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } finally { Math.random = r0; } // (round 33: the night layer follows the clock in here too)
     };
-    halls.forEach((nd, hi) => { const t0 = pick(), n = Math.round((nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5) + (big ? 1 : 0)) * FULL), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
+    halls.forEach((nd, hi) => { const t0 = pick(), n = Math.round((nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5)) * FULL), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
     // the deepest chamber's keeper: a cyclops or a tough one of the pack, unless another story lives here (giants.js: Damalis)
     const lair = def2.keeper?.(def2, { deep, lv, realm, ground, floor: f }) || g.giants?.caveBoss?.(def2, { deep, lv, realm, ground, floor: f }); // (a boss cave's own keeper: online/bosscaves.js)
     // caves2 (Roy 19.11: "every cave should have a mini-boss of the strongest monster in the cave"): the mini-boss is the

@@ -330,7 +330,7 @@ function dress(B, o) {
       if (where === 'arena' && A) { const a = R() * TAU, d = 6 + R() * (A.r - 8), x = A.x + Math.sin(a) * d, z = A.z + Math.cos(a) * d; if (!nearGate(a) && clearOf(x, z, s) && f(x, z) > 1) return { x, z, face: a + Math.PI }; }
       else if (where === 'rim' && A) { const a = R() * TAU, d = A.r - 1.6 - R() * 1.5, x = A.x + Math.sin(a) * d, z = A.z + Math.cos(a) * d; if (!nearGate(a) && clearOf(x, z, s)) return { x, z, face: a + Math.PI }; }
       else if (where === 'rock') { const nd = A && R() < .55 ? A : LY.nodes[Math.floor(R() * LY.nodes.length)], a = R() * TAU, d = nd.r * (1.05 + R() * .5) + (nd === A ? 6 : 0), x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d, fv = f(x, z); if (fv < -.5 && fv > -4.5) return { x, z, face: a }; }
-      else { const nd = LY.nodes.filter((q) => q.kind === 'chamber' || q.kind === 'entry')[Math.floor(R() * 3)] || LY.nodes[0], a = R() * TAU, d = nd.r * (.5 + R() * .4), x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.6 && Math.hypot(x, z - 5.5) > 4) return { x, z, face: a + Math.PI }; }
+      else { const nd = LY.nodes.filter((q) => q.kind === 'chamber' || q.kind === 'entry')[Math.floor(R() * 3)] || LY.nodes[0], a = R() * TAU, d = nd.r * (.5 + R() * .4), x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.6 && Math.hypot(x, z - 5.5) > 4 && (o.used || []).every((u) => Math.hypot(u.x - x, u.z - z) > u.r + s)) return { x, z, face: a + Math.PI }; } // (caves2: off the halls' columns and pits)
     }
     return null;
   };
