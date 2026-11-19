@@ -15,6 +15,8 @@
 // PF.every ms, and otherwise as a beat every PF.beat ms; at once when a member joins or is heard from for the first time.
 // A member's HP from the zone channel is used where it is fresher. Nothing new on the server: the party channel and its
 // policy are Phase I's (server/supabase/migrations/20261029120000_social.sql).
+// hpbar130 (Roy 18.11): a member's HP bar 30% bigger (11 -> 14 px, its number 8 -> 10.4 px) with round (pill) ends, the loading bar's look;
+// the MP bar and the frame's width are as before.
 import { t } from '../../i18n.js';
 
 export const PF = {
@@ -65,7 +67,10 @@ const CSS = `
 #partyframe .pflv { grid-area: lv; font: 400 9px/1 var(--font-num); color: var(--gold, #e2ad48); white-space: nowrap; }
 #partyframe .pfst { display: none; font: 600 9.5px/1 var(--font-body); color: var(--parch-3, #a99a85); font-style: italic; white-space: nowrap; }
 #partyframe .pfbar { position: relative; height: 9px; border-radius: 4px; overflow: hidden; background: #2a1014; box-shadow: inset 0 0 0 1px #150c11; }
-#partyframe .pfbar.hp { grid-area: hp; height: 11px; }
+#partyframe .pfbar.hp { grid-area: hp; height: 14px; border-radius: 7px; } /* hpbar130 (Roy 18.11: "the HP of the characters in a party: 30% bigger, with rounded
+   ends on the sides, our standard"): 11 -> 14 px tall, its ends round as the game's pill bar (the loading bar: 14 px, radius 7, the fill rounded too) */
+#partyframe .pfbar.hp i { border-radius: 7px; }
+#partyframe .pfbar.hp em { font-size: 10.4px; } /* (its number 30% bigger with it: 8 -> 10.4 px) */
 #partyframe .pfbar.mp { grid-area: mp; height: 6px; background: #0f1a33; }
 #partyframe .pfbar i { position: absolute; inset: 0 auto 0 0; width: 0; transition: width .25s ease-out; }
 #partyframe .pfbar.hp i { background: linear-gradient(var(--hp-hi, #e8604f), var(--hp, #bd2b2b)); }
