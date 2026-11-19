@@ -578,11 +578,11 @@ const _rlq = new THREE.Quaternion(), _ru = new THREE.Vector3();
 // style 'dagger') is no longer turned with the dagger (the turn about the handle above put it thumb down, palm away from her,
 // off the end of the forearm, wherever the blade pointed down or along the arm). It sits on its forearm as her empty hand
 // does, straight off the wrist, its palm to her side (the mirror of the other hand: the hand bone's turn taken out), the
-// fingers closed round the grip; then only the wrist gives, up to DAGGER_WRIST, to lay the fist's line on the hilt's (either
+// fingers closed round the grip; then only the wrist gives, a little (DAGGER_WRIST), to lay the fist's line on the hilt's (either
 // way along it: the same fist holds a blade out of its thumb's side or its little finger's). A fist dagger (a katar, a push
 // dagger, claws: models.js seatGrip, r.fistR) closes round its cross bar instead (the weapon's x), the forearm turning as
 // far as that takes. The dagger itself is where the poses put it. Every frame, nothing built.
-export const DAGGER_WRIST = 60 * Math.PI / 180;
+export const DAGGER_WRIST = 25 * Math.PI / 180; // (third pass, Roy's references: the fist continues the forearm's line; 60 at first)
 const _dq = new THREE.Quaternion(), _dr = new THREE.Quaternion(), _da = new THREE.Vector3(), _dw = new THREE.Vector3(), _dI = new THREE.Quaternion();
 function daggerHand(r, side, h) {
   const W = side === 'L' ? r.weaponL : r.weaponR, H = r['hand' + side];
