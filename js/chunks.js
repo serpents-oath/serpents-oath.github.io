@@ -1158,12 +1158,12 @@ const GROUND_FS_BODY = `
       // tufts standing up from the sward: three blades fanning out from a foot, pale at the tips, a soft shadow under the
       // foot; some yellower, some cooler; broad darker and sunnier patches that even out
       float gw = smoothstep(.2, .45, grass);
-      vec2 tq = r * vec2(1.7, 1.15); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq);
+      vec2 tq = r * vec2(1.05, .8); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq);
       float th = gh(tc + 61.), tj = gh(tc + 19.), x0 = tf.x - .5 - (tj - .5) * .4, top = .12 + th * .14, yb = .72;
       if (th > .3) {
         float t = clamp((tf.y - top) / (yb - top), 0., 1.), hit = 0.;
-        for (int j = -1; j <= 1; j++) { float xj = float(j) * (.15 + tj * .06) * (1. - t) + (th - .6) * .05 * (1. - t); hit = max(hit, step(abs(x0 - xj), .03 + .055 * t)); }
-        if (tf.y > top && tf.y < yb && hit > 0.) { kr += t < .3 ? .26 : (.09 - t * .09); tint = th > .82 ? vec3(1.06, 1.03, .86) : (tj > .78 ? vec3(.93, 1., 1.08) : vec3(1.)); }
+        for (int j = -1; j <= 1; j++) { float xj = float(j) * (.17 + tj * .07) * (1. - t) + (th - .6) * .06 * (1. - t); hit = max(hit, step(abs(x0 - xj), .045 + .06 * t)); }
+        if (tf.y > top && tf.y < yb && hit > 0.) { kr += t < .3 ? .3 : (.12 - t * .1); tint = th > .82 ? vec3(1.06, 1.03, .86) : (tj > .78 ? vec3(.93, 1., 1.08) : vec3(1.)); }
         else if (tf.y >= yb && tf.y < yb + .12 && abs(x0) < .17) kr -= .14 * (1. - (tf.y - yb) / .12) * (1. - abs(x0) / .17);
       }
       float pn = vn(vWp.xz * .22 + 7.);
