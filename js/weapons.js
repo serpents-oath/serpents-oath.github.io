@@ -3446,7 +3446,8 @@ function buildPart(w, fn, mirror) {
   _box.setFromObject(root);
   // tip/butt: weapon-local z extent; gripL: suggested z for the left hand on two-handed hafts
   const hilt = w.style === 'twohand' && root.userData.hilt || null; // (the two-handed hilt's z span, from the builder)
-  root.userData = { weapon: w.id, look: LOOKS.lookFor?.(w.id)?.sil || null, style: w.style, outlined: true, tip: +_box.max.z.toFixed(2), butt: +_box.min.z.toFixed(2), gripL: GRIP_L[w.style], grip2: GRIP_L[w.style], hilt, edge: sharpPart(root, _box.min.z, _box.max.z), geo: w.geo || null };
+  const hold = g.userData.hold || null; // (daggergrip, Roy 19.11: how the builder's hilt sits in the fist: weapons200 r1a.js dagger)
+  root.userData = { weapon: w.id, look: LOOKS.lookFor?.(w.id)?.sil || null, style: w.style, outlined: true, tip: +_box.max.z.toFixed(2), butt: +_box.min.z.toFixed(2), gripL: GRIP_L[w.style], grip2: GRIP_L[w.style], hilt, edge: sharpPart(root, _box.min.z, _box.max.z), geo: w.geo || null, ...(hold ? { seat: hold.seat || null, gripR: hold.gripR || null } : {}) };
   return root;
 }
 // Round 23 (Roy: "the swing's effect must always be where the weapon's sharp part is"): where the cutting part of a weapon
