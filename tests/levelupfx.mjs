@@ -50,7 +50,7 @@ async function playChecks(page, mode) {
   s = await stepTo(page, 300); ok(`${mode}: 0.3 s: the sigil only (ribbons from 0.41, shaft from 0.405)`, s.visible === 1 && !s.title, s);
   s = await stepTo(page, 800); ok(`${mode}: 0.8 s: sigil, ribbons and shaft`, s.visible === 3, s);
   s = await stepTo(page, 1100); await frame(page); const tb = await titleBox(page);
-  ok(`${mode}: 1.1 s: title "LEVEL UP" shown`, tb && tb.text === 'LEVEL UP' && tb.vis === 'visible' && tb.op > .9 && tb.l >= 0 && tb.t >= 0 && tb.r <= tb.W && tb.b <= tb.H, tb);
+  ok(`${mode}: 1.1 s: title "LEVEL UP" shown, at 90% opacity (Roy 19.11 (4))`, tb && tb.text === 'LEVEL UP' && tb.vis === 'visible' && Math.abs(tb.op - .9) < .01 && tb.l >= 0 && tb.t >= 0 && tb.r <= tb.W && tb.b <= tb.H, tb);
   const head = await page.evaluate(() => { const g = __g, p = g.player.pos.clone().setY(g.player.pos.y + 1.8).project(g.R.camera); return (-p.y * .5 + .5) * innerHeight; });
   // Roy 19.11 (2): a label in the world over her head, ~2.5x her width, that follows her (not a screen overlay)
   const wl = await page.evaluate(async () => {

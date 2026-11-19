@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Level-up, shapeless light: soft outburst to the sides, aura, softer column and rune, title 90% (branch `levelup4`)
+- **Asked (Roy 19.11):** "still too shape-y; more shapeless, really light bursting out of you to the sides, with a little light wrapping around you"; LEVEL UP 10% less opaque.
+- **Changed (`js/levelupfx.js`, test):**
+  - Removed: the two ground rings, the spark streaks, the 22 rays, the four-ray star flare, the light lines rising from the circle and in the shaft, and the ribbons' bright edge.
+  - Burst at her waist: two waves of wide, overlapping soft glows fly out to the sides with uneven reach, growing and fading, around a soft bloom at the peak.
+  - Aura: the ribbons are now wide bands feathered on both sides and along their length, plus a soft glow on her body.
+  - Swirling column: wide, faint, overlapping glows; no near-white core and no lines.
+  - Embers: fewer, softer. Glows fade to amber, not dark brown, so they leave no smudge.
+  - Reduced-motion version: soft glows instead of sparks.
+- **Rune circle:** kept, softened. Its lines and circles are feathered and wider, and their bright highlight is lower. The Greek-key pattern stays readable.
+- **Title:** opacity x0.9 throughout (`TITLE.alpha`).
+- **Not changed:** timing, x0.7 slow motion, local only, draws (+4 at peak).
+- **Verified:** `tests/levelupfx.mjs` 41/41 (title at 0.9 opacity). Proof `shots/levelup_new.jpg` (374 KB) / `.gif`.
+
 ## 2026-11-19 — Level-up polish: bigger world title, visible swirling light column (branch `levelup3`)
 - **Asked (coordinator for Roy):** at the default camera the title was too small (~120 px) and the light column could not be seen. Make the title about 1.6x (about 1.9 H wide). Make the circling column clearly visible: about 1.3 H tall, a brighter gold core, a soft wide glow and a trailing ribbon, 1.5-2 turns. Keep everything else.
 - **Changed (`js/levelupfx.js`, test):** the title text is now 1.9 H wide (was 1.2 H), ~195 px at 1280x720 by default. Swirl: 1.3 H tall (was 0.85 H), 1.8 turns (was 1.6). Each step lays a column of 4 bright gold cores, a wide soft amber glow, two trailing ribbon glows, and rising streaks. Still glowp particles, no new draw.

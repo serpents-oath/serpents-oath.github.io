@@ -9,17 +9,18 @@
 //   L1 sigil    0.08-1.55 s  a Greek-key rune circle on the ground under her feet, opening from 0.45 H to 1.75 H, bright at the
 //                            burst, over a warm pool of light at her feet; one flat ground quad (the pattern in the shader: no
 //                            texture) laid on the ground's slope. Roy 19.11 (2): "the floor is really pretty": it stays on the floor
-//   L2 rings    0.29-1.18 s  two gold rings running out to 2.9 H (glow.js's ground ring particle)
-//   L3 sparks   0.555-1.5 s  the 360-degree burst: sparks thrown out from her WAIST almost flat on evenly spread angles
-//                            (stratified, a little jitter), arcing down to the ground (Roy 19.11 (2): the burst at her waist)
-//   L4 streaks  0.625-1.22 s rays of light bursting out to the sides from her waist to 2.6-4.25 H, each a soft core in a wide
-//                            feathered glow (light, not a drawn shape), round a soft flare at her waist at the peak
-//   L5 ribbons  0.41-1.38 s  two ribbons of light with a bright edge spiralling round her hips and legs (one draw for both)
+//   Roy 19.11 (4): "more shapeless: really light bursting out of you to the sides, with a little light wrapping around you":
+//   no discrete rays, sparks, star flare or rings any more; every piece below is soft, feathered light.
+//   L3 burst    0.555-1.5 s  the outburst from her WAIST: overlapping wide soft glows flying out to the sides (360 degrees, uneven
+//                            reach), growing and fading as they go, so it reads as one expanding haze of light, round a soft
+//                            bloom at her waist at the peak (L2's rings, L3's sparks and L4's rays are gone)
+//   L5 aura     0.41-1.38 s  soft light wrapping round her body: two wide feathered bands of light curling round her (no edge,
+//                            one draw for both) and a soft glow on her body
 //   swirl       0.43-1.35 s  Roy 19.11 (2): a column of light 1.3 H tall circling her 1.8 times (a bright core in a soft wide glow,
 //                            a light line running up it), trailing a ribbon of light round her (glowp: no draw)
-//   L6 shaft    0.405-1.24 s a faint shaft of light with rising light lines standing up the screen from her feet (one draw: it
-//                            faces the camera, so the steep game camera sees it), and light lines rising from the circle
-//   L7 embers   0.55-2.07 s  gold motes rising from the circle
+//   L6 shaft    0.405-1.24 s a faint soft glow standing up the screen from her feet (one draw: it faces the camera, so the steep
+//                            game camera sees it); no lines in it
+//   L7 embers   0.55-2.07 s  a few soft gold motes drifting up from the circle
 //   L8 title    0.69-1.70 s  "LEVEL UP" (no number) in heavy gold serif caps (gradient fill, dark outline, warm glow) with a
 //                            diamond and thin lines above and below, ANCHORED IN THE WORLD over her head (Roy 19.11: "above the
 //                            character, not on the screen"): it follows her, about 1.9 H wide (sized from the camera's
@@ -27,7 +28,7 @@
 // H is her standing height. Colours: saturated gold and amber that cover the ground under them (see GOLD below: added light
 // alone clips to cream-grey in this renderer). No light, no shadow, no
 // new post pass, no camera shake; she keeps moving and fighting.
-// Cost: the particles (L2-L4, L7, the core and flare) are all in glow.js's one shared draw (glowp); the ground quad, the ribbons
+// Cost: the particles (L3, L7, the swirl, the bloom) are all in glow.js's one shared draw (glowp); the ground quad, the ribbons
 // and the shaft are one draw each, shown only while they play: 4 extra draws at the peak (3 when glowp is already drawing a
 // skill). Nothing is allocated per frame or per level-up; the three programs (and glowp's) are compiled in the background a
 // moment after the game starts (warm()), so the first level-up does not stall.
@@ -102,49 +103,47 @@ void main(){
   float rho = r / max(uS, 1e-3), I = 0., L = 0.;
   if (rho < 1. && uA > .002) {
     float a01 = fract((th + uRot) / 6.28318), v = (rho - .6) / .2;
-    if (v > -.3 && v < 1.3) { float d = key(vec2(fract(a01 * 22.), v)); L = smoothstep(.09, .04, d); I += L + exp(-d * d * 90.) * .35; }
-    float rg = ringL(rho, .565, .014) + ringL(rho, .835, .014) + ringL(rho, .37, .012) * .8; L = max(L, rg); I += rg + ringL(rho, .9, .035) * .6;
+    if (v > -.3 && v < 1.3) { float d = key(vec2(fract(a01 * 22.), v)); L = smoothstep(.13, .02, d) * .8; I += L + exp(-d * d * 35.) * .45; }
+    float rg = (ringL(rho, .565, .024) + ringL(rho, .835, .024) + ringL(rho, .37, .02) * .8) * .8; L = max(L, rg); I += rg + ringL(rho, .9, .035) * .6;
     float tk = abs(fract(a01 * 48.) - .5); I += smoothstep(.12, .04, tk) * smoothstep(.40, .43, rho) * smoothstep(.52, .49, rho) * .8;
     I *= smoothstep(uRev, uRev - .06, fract((th + 3.14159) / 6.28318)) * (1. - smoothstep(.93, 1., rho));
     I = min(I, 1.2) * uA; L *= uA;
   }
   float Po = exp(-r * r / max(uPR * uPR, 1e-4) * 1.6) * uPool;
-  vec3 col = cM * I + cH * L * (.55 + uHot * .3) + cD * Po;
+  vec3 col = cM * I + cH * L * (.35 + uHot * .2) + cD * Po;
   float k = I * .8 + Po * .45; if (k < .003) discard;
   gl_FragColor = vec4(col, min(.92, k));
 }`;
 
-// L5: two ribbons in one strip geometry (position: s along, side -1/1, id). uK: 0..1 over its life; uH: H; uSpin. A wide warm band
-// with a bright leading edge (read from the steep game camera, where it shows as gold arcs round her)
+// L5: the aura's two bands in one strip geometry (position: s along, side -1/1, id). uK: 0..1 over its life; uH: H; uSpin. Wide warm
+// light feathered on both sides and along (Roy 19.11 (4): "a little light wrapping around you", no hard edge)
 const RIB_VS = `uniform float uK; uniform float uH; uniform float uSpin; uniform vec2 uR; uniform vec2 uY; uniform float uTurns; varying float vS; varying float vSide;
 void main(){
   float s = position.x, sd = position.y, id = position.z;
   float a = id * 3.14159 + s * uTurns * 6.28318 * (id > .5 ? -1. : 1.) + uSpin * (id > .5 ? -1. : 1.);
   float r = mix(uR.x, uR.y, id > .5 ? s : 1. - s) * uH, y = mix(uY.x, uY.y, id > .5 ? 1. - s * .8 : s) * uH;
   vec3 out_ = vec3(cos(a), 0., sin(a)), up = normalize(out_ * .8 + vec3(0., 1., 0.));
-  vec3 p = vec3(cos(a) * r, y, sin(a) * r) + up * sd * .1 * uH * (.55 + .45 * sin(3.14159 * s));
+  vec3 p = vec3(cos(a) * r, y, sin(a) * r) + up * sd * .22 * uH * (.55 + .45 * sin(3.14159 * s));
   float L = .6, head = uK * (1. + L); vS = (s - (head - L)) / L; vSide = sd;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
 }`;
 const RIB_FS = `uniform float uA; uniform vec3 cD; uniform vec3 cM; uniform vec3 cH; varying float vS; varying float vSide;
 void main(){
   if (vS < 0. || vS > 1.) discard;
-  float body = exp(-vSide * vSide * 2.2), edge = exp(-pow((vSide - .62) / .14, 2.)), along = smoothstep(0., .45, vS) * smoothstep(1., .88, vS);
-  float k = (body * .6 + edge) * along * uA; if (k < .003) discard;
-  gl_FragColor = vec4((mix(cD, cM, body) * body * .6 + cH * edge) * along * uA, min(.9, k * .7));
+  float body = exp(-vSide * vSide * 3.5), along = smoothstep(0., .6, vS) * smoothstep(1., .7, vS); // (feathered across and along: no edge)
+  float k = body * along * uA * .55; if (k < .003) discard;
+  gl_FragColor = vec4(mix(cD, cM, body) * k * 1.1, min(.6, k * .6));
 }`;
 
 // L6: the shaft: a quad facing the camera (all round), standing up the SCREEN from her feet, so the steep game camera still
-// sees a column of light rising (a vertical plane would be seen edge-on from above). x -.5..5, y 0..1; rising light lines in it.
+// sees a column of light rising (a vertical plane would be seen edge-on from above). x -.5..5, y 0..1; soft light only.
 const SHAFT_VS = `varying vec2 vUv; void main(){ vUv = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
 const SHAFT_FS = `uniform float uA; uniform float uT; uniform vec3 cD; uniform vec3 cM; uniform vec3 cH; varying vec2 vUv;
 float h1(float x){ return fract(sin(x * 91.7) * 43758.5); }
 void main(){
   float x = vUv.x, y = vUv.y;
-  float body = exp(-x * x * 10.) * .5;
-  float c = floor(x * 22.), f = fract(x * 22.) - .5, sd = h1(c), line = exp(-f * f * 40.) * step(.35, sd);
-  float run = fract(y * .7 - uT * (1.2 + sd) + sd * 7.), streak = smoothstep(0., .3, run) * smoothstep(1., .5, run);
-  float ln = line * streak * exp(-x * x * 4.);
+  float body = exp(-x * x * 7.) * .5;
+  float ln = 0.; // (Roy 19.11 (4): no light lines, soft light only)
   float fy = smoothstep(0., .05, y) * (1. - smoothstep(.45, 1., y)) * (1. - smoothstep(.4, .5, abs(x)));
   float k = (body + ln) * fy * uA; if (k < .003) discard;
   gl_FragColor = vec4((cD * body + mix(cM, cH, .5) * ln * 1.3) * fy * uA, min(.8, k * .6));
@@ -162,14 +161,12 @@ function ribbonGeo() {
 const RQ = 2.0; // the ground quad's radius in H (the rune's 1.75 H and the light pool)
 export const SWIRL = { t: [430, 1350], r: .85, turns: 1.8, h: 1.3 }; // Roy 19.11 (2): the light column circling her: when (ms), radius (H), turns, height (H) (coordinator 19.11: taller, brighter, 1.8 turns)
 const WAIST = .55; // the burst's height (H): her waist
-export const TITLE = { foot: 1.45, w: 1.9 }; // the world title: its foot over her feet and its text's width, in H (Roy 19.11)
+export const TITLE = { foot: 1.45, w: 1.9, alpha: .9 }; // the world title: its foot over her feet and its text's width, in H, its opacity (Roy 19.11; (4): 10% less opaque)
 
 export function installLevelUpFx(g) {
   // particle colours (glowp: c0 -> c1 over its life, x e; a streak's head is drawn up to ~2x, so the cores stay amber-gold)
   const PC = { hi: gc('hi', .85), core: gc('core', .8), amber: gc('amber', .8), deep: gc('deep') };
-  const SW_CORE = [1, .93, .7]; // (the light column's core: the one near-white gold, so it reads over the gold rune)
-  const SPARK = [[PC.hi, PC.core], [PC.core, PC.amber], [PC.core, PC.amber], [PC.amber, PC.deep]];
-  let M = null; // the three meshes, made once
+    let M = null; // the three meshes, made once
   const build = () => {
     if (M) return M;
     const sU = { uA: { value: 0 }, uRev: { value: 0 }, uRot: { value: 0 }, uHot: { value: 0 }, uS: { value: .1 }, uPool: { value: 0 }, uPR: { value: .25 }, ...COLS() };
@@ -235,48 +232,30 @@ export function installLevelUpFx(g) {
     const due = (bit, at) => { if (S.cues & bit || ms < at) return false; S.cues |= bit; return true; };
     if (due(1, 0)) put({ p: [P.x, gy + .15 * H, P.z], life: .35, size: .45 * H, shape: 1, c0: PC.core, c1: PC.amber, e: .8 }); // P1 ignition at her feet
     if (R) {
-      if (due(2, 150)) for (let i = 0, n = CFG.reduced.sparks; i < n; i++) { const a = (i + rr(-.3, .3)) / n * PI2, s = rr(1.2, 2.2) * H, [c0, c1] = SPARK[i % 4];
-        put({ p: [P.x, gy + .08 * H, P.z], v: [Math.sin(a) * s, .3 * H, Math.cos(a) * s], life: rr(.4, .6), size: .035 * H, shape: 2, gmul: .3, c0, c1, e: 1, floor: gy + .03, trail: .05 }); }
+      if (due(2, 150)) for (let i = 0, n = CFG.reduced.sparks; i < n; i++) { const a = (i + rr(0, 1)) / n * PI2, s = rr(.8, 1.3) * H; // (soft glows, a short way out)
+        put({ p: [P.x, gy + WAIST * H, P.z], v: [Math.sin(a) * s, 0, Math.cos(a) * s], life: rr(.45, .6), size: .45 * H, grow: 1, shape: 1, c0: PC.core, c1: PC.amber, e: .22, solid: .2 }); }
       return;
     }
-    // L2: the two rings (glow.js's ground ring, shape 8, as glowRing lays it, in our golds)
-    const ring = (r0, r1, life, w, c0, e) => put({ p: [P.x, gy, P.z], life, size: r0 / .72, grow: (r1 - r0) / r0, shape: 8, c0, c1: PC.amber, e, trail: w, solid: .5 });
-    if (!air && due(2, CFG.rings.t[0])) ring(CFG.rings.r[0] * H, CFG.rings.r[1] * H, (CFG.rings.t[1] - CFG.rings.t[0]) / 1000, .07, PC.hi, 1);
-    if (!air && q.rings > 1 && due(4, 560)) ring(.5 * H, .85 * CFG.rings.r[1] * H, .62, .09, PC.core, 1.05);
-    if (q.shaft && due(8, CFG.shaft.t[0] - 255)) { // P2 on: light lines rising from the circle (long trails: they read as columns from above)
-      for (let i = 0, n = Math.round(q.embers * .8); i < n; i++) { const a = (i + rr(0, 1)) / n * PI2, r = rr(.55, 1.6) * H;
-        put({ p: [P.x + Math.sin(a) * r, gy + rr(0, .15) * H, P.z + Math.cos(a) * r], v: [0, rr(5, 8) * H, 0], delay: rr(0, .8), life: rr(.4, .6), size: .055 * H, shape: 2, c0: PC.hi, c1: PC.amber, e: .75, trail: .22, solid: .45 }); }
+    // Roy 19.11 (4): "more shapeless, really light bursting out of you to the sides": no rings, sparks, rays or star flare; only
+    // wide soft glows (shape 1) that overlap, grow and fade, so the eye sees one haze of light, never the pieces
+    const wy = gy + WAIST * H; // Roy 19.11 (2): the burst at her waist
+    if (due(16, CFG.burst - 40)) { // the peak: a soft bloom at her waist that swells and fades, and a warm glow wrapped round her
+      put({ p: [P.x, wy, P.z], delay: .06, life: .55, size: 1.1 * H * k, grow: 1.1, shape: 1, c0: PC.hi, c1: PC.amber, e: .4, solid: .3 });
+      put({ p: [P.x, wy, P.z], delay: .02, life: .75, size: .8 * H * k, grow: .6, shape: 1, c0: PC.core, c1: PC.amber, e: .3, solid: .2 });
     }
-    const wy = gy + WAIST * H; // Roy 19.11 (2): the burst at her waist, light flying out to the sides (not a shape on the floor)
-    if (due(16, CFG.burst - 40)) { // the peak: a soft hot flare at her waist (flash diameter 2.4 H) and a warm glow round it
-      put({ p: [P.x, wy, P.z], delay: .08, life: .4, size: .9 * H * k, grow: .5, shape: 4, c0: PC.hi, c1: PC.amber, e: .55 });
-      put({ p: [P.x, wy, P.z], delay: .04, life: .55, size: .6 * H * k, grow: .4, shape: 1, c0: PC.core, c1: PC.deep, e: .45 });
-    }
-    if (due(32, CFG.sparks.t[0])) { // L3: the 360-degree burst from her waist, front-loaded, stratified angles; they arc down to the ground
-      const n = Math.round(q.sparks * k), SP = CFG.sparks;
-      for (let i = 0; i < n; i++) {
-        const a = (i + rr(-.35, .35)) / n * PI2, v = rr(SP.v[0], SP.v[1]) * H * k, el = rr(SP.elev[0], SP.elev[1]) * Math.PI / 180, [c0, c1] = SPARK[(i * 7) % 4];
-        const hi = i % 9 === 0; // (a few minor ones a little higher: up to 1.35 H)
-        put({ p: [P.x + Math.sin(a) * .25 * H, wy + rr(-.08, .08) * H, P.z + Math.cos(a) * .25 * H], v: [Math.sin(a) * v * Math.cos(el), v * Math.sin(el) * (hi ? 2.6 : 1) + (hi ? .8 * H : .15 * H), Math.cos(a) * v * Math.cos(el)],
-          delay: rr(0, .16) * (i % 3 === 0 ? 1 : .35), life: rr(.5, .9), size: rr(.05, .08) * H, shape: 2, gmul: hi ? .35 : .22, c0, c1, e: rr(.9, 1.15), floor: gy + .03, trail: rr(.06, .11) });
-      }
-      for (let i = 0, n = Math.round(q.sparks * .2 * k); i < n; i++) { const a = rr(0, PI2), v = rr(1.5, 4) * H * k; // little glints between them
-        put({ p: [P.x, wy, P.z], v: [Math.sin(a) * v, rr(-.2, .4) * H, Math.cos(a) * v], delay: rr(0, .2), life: rr(.4, .75), size: .1 * H, shape: 1, gmul: .2, c0: PC.core, c1: PC.amber, e: .8, floor: gy + .05 }); }
-    }
-    if (due(64, CFG.streaks.t[0])) { // L4: rays of light bursting out to the sides from her waist: each a soft core in a wide feathered glow
-      const n = q.streaks, ST = CFG.streaks;
-      for (let i = 0; i < n; i++) {
-        const a = (i + .5 + rr(-.25, .25)) / n * PI2, life = rr(.42, .58), reach = rr(ST.reach[0], ST.reach[1]) * H * k, v = reach / ((1 - Math.exp(-.9 * life)) / .9), vy = rr(-.25, .2) * H;
-        const p0 = [P.x + Math.sin(a) * .3 * H, wy + rr(-.1, .1) * H, P.z + Math.cos(a) * .3 * H], v0 = [Math.sin(a) * v, vy, Math.cos(a) * v], d = rr(0, .06);
-        put({ p: p0, v: v0, delay: d, life, size: rr(.12, .16) * H, shape: 2, c0: i % 3 ? PC.core : PC.hi, c1: PC.amber, e: 1.15, trail: life * .5 });
-        put({ p: p0, v: v0, delay: d, life: life * .9, size: rr(.3, .4) * H, shape: 2, c0: PC.core, c1: PC.amber, e: .22, trail: life * .45, solid: .15 }); // (its feathered glow)
+    if (due(32, CFG.sparks.t[0])) { // L3: the outburst: soft glows flying out to the sides from her waist, uneven reach, overlapping
+      const n = Math.round(q.sparks * .16 * k) + 4;
+      for (let w = 0; w < 2; w++) for (let i = 0; i < n; i++) { // (two waves: a quick wide one, then a slower, nearer one)
+        const a = (i + rr(0, 1)) / n * PI2, life = rr(.55, .8) + w * .15, reach = rr(1.6, 2.8) * H * k * (w ? .6 : 1), v = reach / ((1 - Math.exp(-.9 * life)) / .9);
+        put({ p: [P.x + Math.sin(a) * .2 * H, wy + rr(-.12, .12) * H, P.z + Math.cos(a) * .2 * H], v: [Math.sin(a) * v, rr(-.1, .15) * H, Math.cos(a) * v], delay: rr(0, .08) + w * .1,
+          life, size: rr(.45, .65) * H, grow: 1.6, shape: 1, c0: i % 3 ? PC.core : PC.hi, c1: PC.amber, e: w ? .2 : .26, solid: .2 });
       }
     }
-    if (due(128, CFG.embers.t[0])) { // L7: gold motes drifting up from the circle
-      const n = Math.round(q.embers * k), EM = CFG.embers;
+    if (due(128, CFG.embers.t[0])) { // L7: a few soft gold motes drifting up from the circle
+      const n = Math.round(q.embers * .5 * k), EM = CFG.embers;
       for (let i = 0; i < n; i++) {
         const a = rr(0, PI2), r = rr(.3, 1.6) * H, el = rr(EM.elev[0], EM.elev[1]) * Math.PI / 180, s = rr(.6, 1.4) * H;
-        put({ p: [P.x + Math.sin(a) * r, gy + rr(EM.h[0], EM.h[1]) * H, P.z + Math.cos(a) * r], v: [Math.sin(a) * s * Math.cos(el) * .5, s * Math.sin(el) + .5 * H, Math.cos(a) * s * Math.cos(el) * .5], delay: rr(0, .6), life: rr(.8, 1.5), size: .07 * H, shape: 1, gmul: -.03, c0: i % 2 ? PC.hi : PC.core, c1: PC.amber, e: .9 });
+        put({ p: [P.x + Math.sin(a) * r, gy + rr(EM.h[0], EM.h[1]) * H, P.z + Math.cos(a) * r], v: [Math.sin(a) * s * Math.cos(el) * .5, s * Math.sin(el) + .5 * H, Math.cos(a) * s * Math.cos(el) * .5], delay: rr(0, .6), life: rr(.8, 1.5), size: .12 * H, shape: 1, gmul: -.03, c0: PC.core, c1: PC.amber, e: .45, solid: .3 });
       }
     }
   }
@@ -289,11 +268,11 @@ export function installLevelUpFx(g) {
     for (; S.sw <= Math.min(ms, a1); S.sw += 1000 / 60) {
       const t = (S.sw - a0) / 1000, k = span(S.sw, a0, a0 + 150) * (1 - span(S.sw, a1 - 250, a1)), ang = t * SWIRL.turns * PI2 / ((a1 - a0) / 1000), r = SWIRL.r * H;
       const x = P.x + Math.sin(ang) * r, z = P.z + Math.cos(ang) * r, y = S.gy + .05 * H, CH = SWIRL.h * H;
-      for (let j = 0; j < 4; j++) put({ p: [x, y + CH * (j + .5) / 4, z], life: .16, size: .26 * H, shape: 1, c0: SW_CORE, c1: PC.hi, e: 1.05 * k, solid: .6 }); // (the column's bright core, its height in four)
-      put({ p: [x, y + CH * .5, z], life: .2, size: .6 * H, shape: 1, c0: PC.core, c1: PC.amber, e: .2 * k, solid: .15 }); // (its soft wide glow)
-      put({ p: [x, y + CH * .3, z], life: .45, size: .3 * H, shape: 1, c0: PC.core, c1: PC.deep, e: .3 * k, solid: .3 }); // (the ribbon it trails round her)
-      put({ p: [x, y + CH * .75, z], life: .45, size: .26 * H, shape: 1, c0: PC.core, c1: PC.deep, e: .26 * k, solid: .25 });
-      for (let j = 0; j < 2; j++) put({ p: [x, y + CH * j * .45, z], v: [0, 6 * H, 0], life: .2, size: .13 * H, shape: 2, c0: SW_CORE, c1: PC.core, e: 1.25 * k, trail: .18, solid: .6 }); // (light lines running up it)
+      // Roy 19.11 (4): soft light, not a solid band: wide, faint, overlapping glows (no near-white core, no lines)
+      for (let j = 0; j < 3; j++) put({ p: [x, y + CH * (j + .5) / 3, z], life: .22, size: .5 * H, shape: 1, c0: PC.hi, c1: PC.core, e: .32 * k, solid: .25 }); // (its light, its height in three)
+      put({ p: [x, y + CH * .5, z], life: .3, size: .9 * H, shape: 1, c0: PC.core, c1: PC.amber, e: .12 * k, solid: .1 }); // (its wide haze)
+      put({ p: [x, y + CH * .4, z], life: .5, size: .45 * H, shape: 1, c0: PC.core, c1: PC.amber, e: .14 * k, solid: .12 }); // (the soft trail it leaves round her)
+      if (((S.sw - a0) / (1000 / 60) | 0) % 3 === 0) put({ p: [P.x, S.gy + (.3 + .25 * ((S.sw / 50 | 0) % 3)) * H, P.z], life: .35, size: .75 * H, shape: 1, c0: PC.core, c1: PC.amber, e: .16 * k, solid: .15 }); // (the aura: soft light on her body)
     }
   }
   function update() {
@@ -348,7 +327,7 @@ export function installLevelUpFx(g) {
     const [s0, s1, s2] = CFG.title.scale, anim = R ? 1 : ms < t0 + 220 ? s0 + (s1 - s0) * easeOut(span(ms, t0, t0 + 220)) : s1 + (s2 - s1) * smooth(span(ms, t0 + 220, t0 + 420));
     const sc = wantPx / T.tw * anim, hw = T.w * sc / 2, hh = T.h * sc / 2, m = 8;
     const x = Math.max(m + hw, Math.min(W - m - hw, fx)), y = Math.max(m + hh, fyS - hh);
-    el.style.opacity = o.toFixed(3); el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${sc.toFixed(4)})`;
+    el.style.opacity = (o * TITLE.alpha).toFixed(3); el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${sc.toFixed(4)})`;
   }
 
   g.updaters.push({ fn: () => { update(); return true; } });
