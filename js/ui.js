@@ -1927,15 +1927,25 @@ export function createUI(root) {
       C = { el, st, t: c.t, timer: 0 }; cols.set(c.k, C);
     }
     // the fade: held while lines are still to come, then a number's life from the last one, so even at a slow frame rate the
-    // column never fades before its last line is in. A blow whose last lines never come (its foe felled) goes once 4 s and 60
-    // frames have passed since its last line (frames too: the lines come on the game's clock, which a slow page stretches)
+    // column never fades before its last line is in. dmgstick (Roy 19.11: "the DMG often stays after the monster dies"): a blow
+    // whose last lines never come (its foe felled: Enemy.die -> ui.colEnd, or a line that did not land) used to hang there unfaded
+    // for 4 s and then blink out; now it fades out as a number does, at once when its foe dies, else once the lines still owed
+    // are overdue (their gaps + 0.7 s, and 30 frames: the lines come on the game's clock, which a slow page stretches)
     const el = C.el, last = i >= n - 1, f0 = colFrame;
     el.style.animationName = 'none'; clearTimeout(C.timer);
-    if (last) { void el.offsetWidth; el.style.animationName = ''; el.style.animationDuration = '1100ms'; }
-    const drop = () => { if (last || colFrame - f0 >= 60) el.remove(); else C.timer = setTimeout(drop, 500); };
-    C.timer = setTimeout(drop, last ? 2600 : 4000);
+    if (last) { colFade(C); return C.st; }
+    const drop = () => { if (colFrame - f0 >= 30) colFade(C); else C.timer = setTimeout(drop, 250); };
+    C.timer = setTimeout(drop, (n - 1 - i) * gap + 700);
     return C.st;
   };
+  // a column's end: the fade a number has (style.css .ftcol ftfade 1.1 s, then animationend removes it), and a timer behind it
+  const colFade = (C) => {
+    const el = C.el; clearTimeout(C.timer);
+    el.style.animationName = 'none'; void el.offsetWidth; el.style.animationName = ''; el.style.animationDuration = '1100ms';
+    C.timer = setTimeout(() => el.remove(), 2600);
+  };
+  // dmgstick: a foe's columns end when it dies (entities.js Enemy.die): the lines it still owed will not come
+  ui.colEnd = (t) => { for (const C of cols.values()) if (C.t === t && C.el.isConnected) colFade(C); };
   floats.style.setProperty('--ftk', String(FLOAT_TEXT_K)); // (style.css: every combat number's size and the column's lift)
   ui.floatText = (x, y, text, kind = 'dmg', o) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;

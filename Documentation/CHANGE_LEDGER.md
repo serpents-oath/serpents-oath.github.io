@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Damage numbers no longer stay after the monster dies (branch `dmgstick`)
+- **Asked (Roy 19.11):** "the DMG often stays after the monster dies".
+- **Cause:** a skill's blow lands in lines (main.js hitLines); its numbers stack in one column (ui.js floatText o.col) that is held unfaded until its last line, then fades. When the foe fell on an early line, the lines it still owed are dropped (`if (e.dead) return`), so the column never got its last line: it hung there at full opacity for 4 s (and 60 frames) and then blinked out. The same for a damage-over-time column (skillcore ticks) whose foe died.
+- **Fix:** `Enemy.die` (entities.js) calls the new `ui.colEnd(t)`: that foe's columns start the normal number fade (1.1 s, then removed; a 2.6 s timer behind it) at once. A column whose lines stop coming for any other reason fades the same way once they are overdue (their gaps + 0.7 s, and 30 frames for slow pages), no longer 4 s unfaded then gone. Columns that get all their lines, and plain numbers, behave as before.
+- **Verified:** new `tests/dmgstick.mjs` (8/8; on master's ui.js / entities.js its kill and owed checks fail); esbuild bundle builds.
+
 ## 2026-11-19 — EXP gains in the DMG font: smaller, soft white (branch `expfont`)
 - **Asked (Roy 19.11):** "the EXP font like the other DMG fonts, but noticeably smaller and in a soft white".
 - **Changed:** `tools/dmgfont_extract.py` adds the atlas's last row `w`: the orange digits after every other step (30% shape) recoloured to a soft white #ece8de (one hue / saturation / value move: gradient kept, the dark rim now warm grey, white outline kept), a '+' and the word EXP (the sheet has no X or P: drawn in the style of its words, heavy rounded capitals, slant, rim, outline, the orange row's gradient, then whitened). The rows above are pixel-identical and keep every rect, so the damage numbers, their colours and sizes are unchanged. `js/dmgfont.js` `glyphExp` / `fitsExp`, `js/ui.js` floatText: an exp float "+123 EXP" is drawn in the row (digits EXP_DIGIT_EM .62 of the .ft.exp size, ~0.55 of a damage number's height; EXP capitals ~3/4 of the digits); "+312k EXP" and the skill labels that use the exp float stay text.
