@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — DMG font colours: crit pinker, damage taken red again, MISS brighter (branch `dmgcol`)
+- **Asked (Roy 19.11):** "the old colours were a bit better": normal and max as they are; crit 20% more pink than the current red; damage taken the red of the previous font instead of blue; MISS ~15% brighter.
+- **Changed:** `tools/dmgfont_extract.py` (now `--colours 1` by default; `--colours 0` builds the sheet's colours) moves each coloured pixel of a row (fill, gloss, dark rim) by one hue turn and one saturation / value ratio, so the row's fill becomes the target and the shading keeps its shape: crit fill 214,88,100 -> 222,86,106 (20% toward the old #ff4f86), damage taken fill -> the old #f0262a, not softened (its rim dark red); every MISS word's colour x1.15 in value (fill 213,152,38 -> 244,172,43). Orange, purple and green rows and the '+' are pixel-identical; every rect and the alpha are identical (the 30% shape, sizes and outlines kept). Regenerated `assets/ui/dmgfont.png`, `js/dmgfont_data.js`.
+- **Verified:** esbuild bundle builds; in-game sheet `shots/dmgfont_colours.jpg` (before / after).
+
 ## 2026-11-19 — Skills v4 look, Phase C (option 2, the column-2 bar): archer b03-b04 and rogue b05-b06 (branch `v4lookAR`)
 - **Asked (Roy 18.11 / coordinator):** option 2, soft glowing shapes, no squares, for every skill. Then (19.11) the bar is column 2 of `shots/skilllook_options.jpg`: big bright crescents, bright beams, thick glowing rings. Every skill clearly seen, buffs too. RULE ZERO: look only.
 - **Changed (b03.js wrappers, inherited by b04-b06):**
