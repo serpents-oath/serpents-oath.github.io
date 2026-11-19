@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — gpufix: rig atlases on CPU canvases, WebGL diagnostics in F3 Copy and bug reports (branch `gpufix`)
+- **Reported (Roy 19.11, v1.191126 on his PC):** monsters and many NPCs not visible, the hero all black although dressed. Not reproduced in the sandbox (SwiftShader; tier high + MSAA, a job's warm-up, KHR_parallel_shader_compile emulated, a context loss and restore all draw the characters).
+- **Changed:** `js/rigbatch.js`: the atlas canvases (1024x1024 pages, a rig's own atlas) are made with `willReadFrequently` (Chromium's CPU canvas): a GPU-backed canvas of that size is wiped blank by a driver reset / GPU memory pressure (characters drawn from it go black) and is copied card to card into WebGL; same pixels, same uploads. `?rbgpucanvas` = as before. `js/perfhud.js`: `glDiag()` (programs the driver failed to link, with the log; context losses) on the F3 Copy line and in the bug report context (`gl`); read only when asked, never per frame.
+- **Not confirmed:** the root cause on his GPU. His next F3 Copy / bug report shows `gl ok Np` or `gl FAIL ...`.
+- **Verified:** esbuild bundle builds; headless online gfx=high: `gl ok 79p`; a deliberately broken program gives `gl FAIL 1/84p: ...` in the line and the report context; characters draw after a WebGL context loss and restore.
+
 ## 2026-11-19 — EXP gains in the DMG font: smaller, soft white (branch `expfont`)
 - **Asked (Roy 19.11):** "the EXP font like the other DMG fonts, but noticeably smaller and in a soft white".
 - **Changed:** `tools/dmgfont_extract.py` adds the atlas's last row `w`: the orange digits after every other step (30% shape) recoloured to a soft white #ece8de (one hue / saturation / value move: gradient kept, the dark rim now warm grey, white outline kept), a '+' and the word EXP (the sheet has no X or P: drawn in the style of its words, heavy rounded capitals, slant, rim, outline, the orange row's gradient, then whitened). The rows above are pixel-identical and keep every rect, so the damage numbers, their colours and sizes are unchanged. `js/dmgfont.js` `glyphExp` / `fitsExp`, `js/ui.js` floatText: an exp float "+123 EXP" is drawn in the row (digits EXP_DIGIT_EM .62 of the .ft.exp size, ~0.55 of a damage number's height; EXP capitals ~3/4 of the digits); "+312k EXP" and the skill labels that use the exp float stay text.
