@@ -155,8 +155,8 @@ else {
   pg.q(`update private.anticheat_kicks set lifted_at = null where account_id = '${ug}'`);
   ok('wrappers: admin_gm_add(character) lifts a ban in force, as before', (pg.q(`select public.admin_gm_add('Gnome')`), role(gnome) === 'gm' && !banned(ug)));
   ok('wrappers: the old account tables are not written any more', +pg.one('select count(*) from private.gm_accounts') === 0 && +pg.one('select count(*) from private.admin_accounts') === 0);
-  ok('wrappers: and no power reads them any more (only the top list, which hides those accounts)', JSON.stringify(pg.q(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'private') and (p.prosrc like '%admin_accounts%' or p.prosrc like '%gm_accounts%')`)) === '["leaderboard_top"]');
+  ok('wrappers: and no power reads them any more (the top list neither: roles only)', JSON.stringify(pg.q(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private') and (p.prosrc like '%admin_accounts%' or p.prosrc like '%gm_accounts%')`)) === '[]');
 
   // ---- the top list (the website's hall of fame calls leaderboard_top)
   pg.q(`update public.characters set level = 299 where id = '${adam}'; update public.characters set level = 298 where id = '${gnome}'`);
