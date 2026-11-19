@@ -111,6 +111,7 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
   // rogues' dusk, not a red cloth or a green leaf
   if (hs.x > 0. && mnh > .06 && mxw > 1.8 && hs.y < mxw * .9 && n.y > .25 && an.y < .985 && length(fwidth(n)) / fw < .5 && val > .06 && !(sat < .2 && val > .74)
     && (bx.y > .97 || abs(bx.y - 1. + 2. * max(abs(bx.x), abs(bx.z))) < .2 || abs(bx.y - 1. + 2. * (abs(bx.x) + abs(bx.z))) < .2)) cls = hue >= .075 && hue < .17 && sat > .4 && val > .4 ? 11 : 10; // (a slab's top, or the faces of a pyramid: not a faceted boulder)
+  else if (hs.x > 0. && mxw > .7 && abs(hs.x - hs.z) < mxw * .15 && hs.y < mxw * 1.3 && n.y > .2 && length(fwidth(n)) / fw > .5 && sat > .2 && !(hue > .16 && hue < .5) && !(hue > .015 && hue < .09) && val > .15) cls = 12; // worldlook2: a dome (the mages' blue cupola), tiled in rings (not a jar: no clay or ochre)
   else if (val < .15) cls = 0;
   else if (sat < .2 || (sat < .32 && val > .7 && hue > .05 && hue < .17)) cls = (hs.x > 0. && min(hs.x, min(hs.y, hs.z)) < .04) || val > .74 ? 1 : (aligned ? 2 : 3); // (pale sandstone and limestone too; worldlook: a thin pale sheet keeps the warm mottle of pale cloth and plaster, not masonry: an awning's stripes in a shaded village drew as bricks)
   else if (hue > .16 && hue < .5 && (length(fwidth(n)) / fw > .25 || (!aligned && min(hs.x, min(hs.y, hs.z)) > .08))) cls = 4; // (rounded greens, or faceted green lumps: not thin boards and awnings)
@@ -137,6 +138,13 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
     float k = .42 + st * .18;
     if (fr < .08) k = .7; else if (fr > lip) k = .14; else if (fr > lip - .07) k = .3; else if (st > .9) k = .76;
     f = mix(.5, k, clamp((.3 / fw - 4.) / 3., 0., 1.)); edges = 0.; warm = 1.;
+  } else if (cls == 12) { // a dome's tiles: rings of scales from the eave to the crown, fewer round the top, each lit above
+    float lat = (1. - n.y) * 7.5, rw = sqrt(max(1. - n.y * n.y, .02)), lo = atan(bx.z, bx.x) * 1.6 * max(1., floor(rw * 8.) / 2.);
+    lo += floor(lat) * .5;
+    float fa = fract(lo), fr = fract(lat), t = wh2(floor(vec2(lo, lat)) + 5.), cr = 1. - abs(fa - .5) * 2.;
+    float k = .44 + t * .12 + (cr > .6 ? .1 : 0.);
+    if (fr > .82 - (1. - cr) * (1. - cr) * .3) k = .14; else if (fr < .14) k = .78;
+    f = mix(.5, k, clamp((hs.x * .5 / fw - 5.) / 4., 0., 1.)); edges = 0.;
   } else if (cls == 0) { // near-black: iron, soot, dark wood: grain only
     float s = wh3(floor(p * 18.)); f = .5 + (s > .9 ? .3 : (s < .1 ? -.2 : 0.)) * fine;
   } else if (cls == 1) { // marble, plaster, bone: soft mottled patches, a few chips
