@@ -3,6 +3,10 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — HUD: no ULT square until the hero has an ultimate (branch `ulthide`)
+- **Asked (Roy 19.11):** "until there is a ULT skill there is no point showing it on the HUD; F can be reserved for the ULT in advance, but it must be possible to change it".
+- **Changed (`js/main.js` barSlots / hasUlt, `js/ui.js` setSkills):** the HUD bar leaves place 3 out while no ultimate sits on it (`Hero.slots[3]`: rpg.js setUlt, online jobs.js, skillsv4 put it there), and the touch arc hides its fourth button; both come back the moment one is learnt or set (no reload), campaign and online. The plate closes up through the existing square count (`--skn`, hudopts.css: no CSS change). F stays the ULT's default key; the keys window already moved it like any key (unchanged), also before an ultimate exists. The skills window's key strip and the keys window's bar mirror keep the ULT place.
+- **Verified:** new `tests/ult_hidden.mjs` (campaign new hero, keys window F -> V -> F, learnt mid-session, taken away; online dev hero; touch arc); esbuild OK. Sheet: shots/ult_hidden.jpg.
 ## 2026-11-19 — Character select fills any screen: no blue side bars (branch `selectscale`)
 - **Asked (Roy 19.11):** "the character selection page must scale with the screen; I see two blue bars on the sides".
 - **Changed (`js/online/sanctuary.js` fit, `style.css`):** the fixed 1280x720 stage now scales to cover the window as far as a per-screen safe band allows (select: rows 196-596 of 720 must stay visible; creator: 52-716). Wide windows (16:9, 21:9) are fully covered; the stage only crops top/bottom scenery. Where the stage still cannot cover (5:4, the creator at 21:9) a canvas (`.sfill`) shows the scene's own edges stretched and blurred instead of the page's blue. `--vy` keeps the top notes and the bottom bar inside the window. The stage eases between the select's and the creator's fit.
