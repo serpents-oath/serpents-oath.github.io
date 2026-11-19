@@ -3,6 +3,27 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — The world in the character's painted style, part 7: the ground (branch `worldlook7`)
+- **Asked:** after part 6: the ground (terrain surface, paths, grass/dirt/rock transitions, field edges), clearly visible at the default camera. No new draws, materials or programs; layouts kept.
+- **Changed (js/chunks.js, in the existing ground shader and the worker's existing edge attribute):**
+  - Crop fields: field cells now carry their kind group and row angle in the spare range of `aEdge.x` (values above 40). The ground shader paints the rows along each field's own axis, in three groups:
+    - ploughed, vine and olive land: tilled ridges and clods;
+    - wheat and barley: stalk rows with row gaps;
+    - green, garden and flax: leafy clumps in rows over dark soil.
+  - Open ground: sward clumps on grass (a lit top, a shaded underside and a dark gap, balanced so the grass gets no darker), and loose stones on flat rock. Roads, town paving and cliff banks are left out.
+  - The paint lives on the live WVU ground path (after paving, before the painted cliffs). `?wl=0` turns it off.
+- **Kept:** terrain heights, field outlines, paths, colliders and the meadow instances; the old (non-WVU) material block is untouched.
+- **Performance:** no new draws, materials or programs. Per-vertex data is the same (the field code reuses `aEdge.x`). Draw calls and programs at the default camera (master -> worldlook7):
+
+  | View | Calls | Programs |
+  |---|---|---|
+  | Wheat field (600,-188) | 39-40 -> 39 | 87 -> 86 |
+  | Vineyard road (611,-135) | 127-298 -> 156-161 | 78 -> 79 |
+  | Forest path (larisa +160) | 159-359 -> 159-359 | 65 -> 65 |
+
+  The ranges are streaming noise, and the program counts are within run-to-run noise.
+- **Verified:** `node --check`. Before/after sheets are in `shots/worldlook7-fields.jpg` and `shots/worldlook7-ground.jpg`.
+
 ## 2026-11-19 — The world in the character's painted style, part 6: walls, gates, docks, field props (branch `worldlook6`)
 - **Asked:** after part 5: walls and gates, docks and field props (carts, crates, fences, statues), then the ground. Baked detail only, with no new materials or draws. Footprints, colliders, names and layouts are kept. Bolder where it reads at the default camera.
 - **Changed (js/props.js, all in the props' existing bakes, no dice drawn):**
