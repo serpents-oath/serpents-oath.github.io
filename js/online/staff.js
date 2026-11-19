@@ -160,7 +160,11 @@ export function installStaff(g, { ui = null, client = null } = {}) {
           say(plain(r.msg ?? (!r.known ? C.CX.unknown : r.on ? C.CX.on(r.name, r.code) : C.CX.off(r.name, r.code))), !r.known || !!r.bad);
         }),
         chat.registerCommand('max', async () => { if (!(await need())) return; try { await S.max(); say(t(STAFF_TEXT.maxed)); } catch (e) { fail(e); } }),
-        chat.registerCommand('skill', async () => { if (!(await need())) return; try { const n = await S.learnAll(); say(fmt(t(STAFF_TEXT.skills), { n })); } catch (e) { fail(e); } }),
+        chat.registerCommand('skill', async () => {
+          if (!(await need())) return;
+          try { const n = await S.learnAll(); say(fmt(t(STAFF_TEXT.skills), { n })); } catch (e) { fail(e); return; }
+          if (g.sv4 && g.gmcmd?.exec) await g.gmcmd.exec('/skills all'); // (gmcmds, Roy 19.11: the v4 skills of every job too, on the server: /skills)
+        }),
         chat.registerCommand('tp', async ({ args }) => {
           if (!(await need())) return;
           const a = String(args || '').trim(), m = /^(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)$/.exec(a);

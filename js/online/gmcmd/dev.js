@@ -3,7 +3,7 @@
 // page sees: gm_registry's role filter, gm_exec's parse, resolve (aliases), permission first, availability, the hand-offs
 // (chat / panel / client), the confirmation nonce (once, bound to the line) and the idempotency key (once); a few server
 // commands answer as the server does (ignore, unignore, ignored, heal, notice, timerall, eventstatus, ban, level, givedrachma,
-// item, commandstatus); the others answer NOT_BUILT. tests/gm157_sql.mjs checks the real SQL on Postgres.
+// item, commandstatus; gmcmds: the special events, job, skills, servermessage); the others answer NOT_BUILT. tests/gm157_sql.mjs checks the real SQL on Postgres.
 // It decides nothing in the game: it is never installed by the game itself (only a test or the console passes it as rt.rpc).
 //   const D = devGmServer({ level: 0 | 3 | 5, me: {id, name}, players: [{id, name}], installed: true })
 //   D.rpc(fn, args)  -> what the server would answer (throws { status: 404 } for a missing function when installed is false)
@@ -14,11 +14,32 @@ const err = (code, extra = {}) => Object.assign(new Error(code), { code, ...extr
 const state = (c, flags) => (c.avail === 'na' ? 'na' : c.avail === 'off' ? 'off' : flags.has(c.name) ? 'flag' : c.env === 'staging' ? 'env' : null);
 
 export function devGmServer({ level = 0, me = { id: 'me', name: 'Phaidra' }, players = [], installed = true } = {}) {
-  const D = { level, me, players, installed, calls: [], flags: new Set(), ignored: new Map(), nonces: new Map(), idem: new Map(), drachma: 0, levelNow: 1, grants: 0, bans: [] };
+  const D = { level, me, players, installed, calls: [], flags: new Set(), ignored: new Map(), nonces: new Map(), idem: new Map(), drachma: 0, levelNow: 1, grants: 0, bans: [], events: [], evId: 0 };
   const role = () => (D.level >= 5 ? 'admin' : D.level >= 3 ? 'gm' : 'player');
   const byName = (n) => [D.me, ...D.players].find((p) => p.name.toLowerCase() === String(n || '').toLowerCase()) || null;
   const target = (n) => { const p = byName(n); if (!p) throw err('NO_SUCH_PLAYER'); return p; };
   D.flagOff = (name, off = true) => { if (off) D.flags.add(name); else D.flags.delete(name); };
+
+  // the special events (20261224100000_gm_admin_events.sql gm_event_cmd): the same words and answers, kept in the page
+  const KINDS = { exp: ['exp'], xp: ['exp'], drop: ['drop'], loot: ['drop'], drachma: ['drachma'], coin: ['drachma'], meso: ['drachma'], boss: ['boss'], all: ['exp', 'drop', 'drachma', 'boss'] };
+  const RATE = { exprate: 'exp', droprate: 'drop', mesorate: 'drachma', bossdroprate: 'boss' };
+  const live = () => D.events.filter((e) => e.ends > Date.now());
+  const kindsOf = (w) => { const k = KINDS[String(w || '').toLowerCase()]; if (!k) throw err('EVENT_KIND'); return k; };
+  const xOf = (w) => { const m = /^x?(\d{1,2}(?:\.\d{1,2})?)x?$/i.exec(String(w || '')); const v = m ? +m[1] : NaN; if (!(v >= 1.1 && v <= 5)) throw err('MULT_INVALID'); return v; };
+  function event(c, a, confirmed) {
+    const [a0, a1, a2] = a.pos, zone = /map/.test(c.name) ? D.me.zone || 'z0' : null;
+    let ks, x, mins = 60, stop = false;
+    if (RATE[c.name]) { ks = [RATE[c.name]]; if (!a0) return { status: true, events: live() }; if (/^(1|off|stop|end|normal)$/i.test(a0)) stop = true; else { x = xOf(a0); mins = +(a1 || 60); } }
+    else if (c.name === 'endevent' || c.name === 'stopmapevent') { stop = true; ks = kindsOf(a0 || 'all'); }
+    else { if (!a0 || /^(status|\?|list)$/i.test(a0)) return { status: true, events: live() }; if (/^(off|stop|end|cancel)$/i.test(a0)) { stop = true; ks = kindsOf(a1 || 'all'); } else { ks = kindsOf(a0); if (!a1) throw err('USAGE'); x = xOf(a1); mins = +(a2 || 60); } }
+    if (!(mins >= 1 && mins <= 10080)) throw err('MINUTES_INVALID');
+    const same = (e) => e.ends > Date.now() && ks.includes(e.kind) && e.zone === zone;
+    if (stop) { const n = D.events.filter(same).length; D.events = D.events.filter((e) => !same(e)); return { stopped: true, kinds: ks, zone, ended: n, events: live() }; }
+    if (!confirmed) return { confirm: { kinds: ks, x, minutes: mins, zone, label: null } };
+    D.events = D.events.filter((e) => !same(e));
+    for (const k of ks) D.events.push({ id: ++D.evId, kind: k, x, zone, label: null, ends: Date.now() + mins * 60000, by: D.me.name });
+    return { started: true, kinds: ks, x, minutes: mins, zone, label: null, events: live() };
+  }
 
   function registry() {
     const list = [];
@@ -29,7 +50,7 @@ export function devGmServer({ level = 0, me = { id: 'me', name: 'Phaidra' }, pla
       list.push({ name: c.name, aliases: c.aliases, alias_of: c.aliasOf, cat: c.cat, min: c.min, need: k.min, disp: c.disp, state: st || 'on', handler: k.handler, usage: c.usage, ex: c.ex,
         sum: c.sum, why: c.why || k.why, warn: c.warn || k.warn, confirm: k.confirm, cd: k.cd, target: k.target });
     }
-    return { level: D.level, role: role(), env: 'production', commands: list, ignored: [...D.ignored.keys()], timer: null, now: Date.now() };
+    return { level: D.level, role: role(), env: 'production', commands: list, ignored: [...D.ignored.keys()], timer: null, events: live(), now: Date.now() };
   }
   function parse(rest) {
     const pos = [], flags = {}; let flag = null;
@@ -47,7 +68,21 @@ export function devGmServer({ level = 0, me = { id: 'me', name: 'Phaidra' }, pla
       case 'heal': if (!a0) return { self: true }; { const p = target(a0); return p.id === D.me.id ? { self: true } : { name: p.name, target: p.id }; }
       case 'notice': return { text: a.text };
       case 'timerall': { const n = +a0; if (!(n === 0 || (n >= 5 && n <= 3600))) throw err('SECONDS_INVALID'); return { ends: n ? Date.now() + n * 1000 : 0, secs: n, label: a.text.replace(/^\S+\s*/, '') || null, n: D.me.name }; }
-      case 'eventstatus': return { events: [], special: { command: 'specialevent', event: 'tartarus', installed: false, state: 'not_installed' }, dungeons: [], timer: null };
+      case 'eventstatus': return { events: live(), dungeons: [], timer: null };
+      case 'specialevent': case 'endevent': case 'startmapevent': case 'stopmapevent': case 'exprate': case 'droprate': case 'mesorate': case 'bossdroprate': return event(c, a, confirmed);
+      case 'servermessage': return { text: a.text };
+      case 'job': {
+        const J = { warrior: 'warrior', archer: 'archer', bowman: 'archer', rogue: 'rogue', thief: 'rogue', mage: 'mage', wizard: 'mage' }[String(a0 || '').toLowerCase()];
+        if (!J) throw err('JOB_INVALID');
+        const p = a.flags.to ? target(a.flags.to) : D.me, other = p.id !== D.me.id, tier = a1 && /^\d+$/.test(a1) ? +a1 : 1; if (!(tier >= 1 && tier <= 5)) throw err('TIER_INVALID');
+        if (other && !confirmed) return { confirm: { name: p.name, from: null, job: J, tier, path: null }, target: p.id };
+        return { target: p.id, name: p.name, job: J, tier, path: null, level: D.levelNow, exp: 0, self: !other };
+      }
+      case 'skills': {
+        const p = a.flags.to ? target(a.flags.to) : D.me, other = p.id !== D.me.id; if (other && D.level < 5) throw err('FORBIDDEN_TARGET');
+        if (other && !confirmed) return { confirm: { name: p.name, job: a0 || 'all' }, target: p.id };
+        return { target: p.id, name: p.name, job: a0 || 'all', n: 0, ids: [], owned: [], self: !other };
+      }
       case 'ban': {
         const p = target(a0); if (p.id === D.me.id) throw err('SELF'); if (p.staff) throw err('STAFF_TARGET');
         const perm = /^(perm|permanent|forever)$/i.test(a1 || ''), n = perm ? null : +a1; if (!perm && !(n >= 1 && n <= 525600)) throw err('MINUTES_INVALID');

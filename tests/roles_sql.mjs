@@ -2,8 +2,8 @@
 // local Postgres (tests/sql/pg.mjs: every migration in order; skipped when there is none):
 //   the column (enum normal | gm | admin, default normal); no player can change it (direct writes, a SECURITY DEFINER path,
 //   every API function); the powers follow the character played now (rt_active) and the character a call is about:
-//   an ADMIN character unlocks /admin, its NORMAL sibling cannot, switching characters ends the unlock, the dropdown's
-//   demotion ends it at once; a GM character is exempt from the ban path and its sibling is not; the old list functions now
+//   an ADMIN character is admin on entering (gmcmds, Roy 19.11: no code, kept forever; "/admin <code>" just answers yes), its
+//   NORMAL sibling is not, switching characters ends it, the dropdown's demotion ends it at once; a GM character is exempt from the ban path and its sibling is not; the old list functions now
 //   set roles; the owner's view private.users_overview; the top list; the one-time move of the old GM list; running again.
 //   node tests/roles_sql.mjs     Env: PG_DB (default roles), PG_USER / PG_PORT (tests/sql/pg.mjs)
 // Prints one line per check and "ROLES: n passed, m failed"; exits 1 on any failure.
@@ -85,10 +85,8 @@ else {
   ok('admin: playing the NORMAL sibling (Hysteria) -> NOT_ALLOWED, no try counted', unlock(ua, 'roles-code-1').error === 'NOT_ALLOWED' && tries(ua) === 0 && !flagOn(ua));
   ok('admin: ... and no GM powers either', !isGm(ua) && pg.err('select public.admin_anticheat_flags()', ua) === 'NOT_ADMIN');
   hello(adam, ua);
-  ok('admin: playing Adam (admin), before the code: GM powers yes, admin no', isGm(ua) && !isAdmin(ua) && pg.err('select public.admin_anticheat_flags()', ua) === 'NO_ERROR'
-    && pg.err(`select public.admin_set_level('${hyst}', 5)`, ua) === 'NOT_ADMIN');
-  ok('admin: playing Adam: a wrong code -> WRONG_CODE; the right one -> unlocked', unlock(ua, 'nope').error === 'WRONG_CODE' && unlock(ua, 'roles-code-1').ok === true && isAdmin(ua)
-    && unlock(ua, 'roles-code-1').already === true);
+  ok('admin: playing Adam (admin): GM powers and admin at once, no code (gmcmds, Roy 19.11)', isGm(ua) && isAdmin(ua) && flagOn(ua) && pg.err('select public.admin_anticheat_flags()', ua) === 'NO_ERROR');
+  ok('admin: playing Adam: /admin <any code> answers yes (nothing to unlock), no try counted', unlock(ua, 'nope').ok === true && unlock(ua, 'roles-code-1').already === true && isAdmin(ua) && tries(ua) === 0);
   ok('admin: unlocked: the admin functions work (admin_set_level)', pg.err(`select public.admin_set_level('${hyst}', 5)`, ua) === 'NO_ERROR' && pg.one(`select level from public.characters where id = '${hyst}'`) === '5');
   save(adam, ua, { potion_hp: 1 });
   ok('admin: unlocked Adam\'s own save is not checked (an unknown item: no flag, no ban)', save(adam, ua, { potion_hp: 1, odd_admin_thing: 1 }) === 'NO_ERROR' && nflags(adam) === 0 && !banned(ua));
@@ -96,11 +94,11 @@ else {
   ok('admin: switching to Hysteria ends the unlock at once: is_admin false, the flag off, GM powers gone', !isAdmin(ua) && !flagOn(ua) && !isGm(ua)
     && pg.err(`select public.admin_set_level('${hyst}', 6)`, ua) === 'NOT_ADMIN');
   hello(adam, ua);
-  ok('admin: back on Adam: the code is needed again', !isAdmin(ua) && unlock(ua, 'roles-code-1').ok === true && isAdmin(ua));
+  ok('admin: back on Adam: admin again with no code (kept forever)', isAdmin(ua) && flagOn(ua));
   setRole(adam, 'normal');
   ok('admin: the dropdown sets Adam to normal -> the unlock is gone at once, /admin NOT_ALLOWED', !isAdmin(ua) && !flagOn(ua) && unlock(ua, 'roles-code-1').error === 'NOT_ALLOWED' && !isGm(ua));
   setRole(adam, 'admin');
-  ok('admin: set back to admin -> GM at once, admin only after the code again', isGm(ua) && !isAdmin(ua) && unlock(ua, 'roles-code-1').ok === true && isAdmin(ua));
+  ok('admin: set back to admin -> GM and admin at once (the character is played now)', isGm(ua) && isAdmin(ua) && flagOn(ua));
   setRole(adam, 'gm');
   ok('admin: admin -> gm also ends the unlock (GM powers stay)', !isAdmin(ua) && !flagOn(ua) && isGm(ua));
   setRole(adam, 'admin');
@@ -133,7 +131,7 @@ else {
   // GMs in the world now: Adam's account plays Hysteria (normal), Gaia's account is out (banned), Bia's account is out: none
   ok('gm: the GMs alerted are those whose character played now is gm / admin (none now)', pg.one(`select gms_alerted from private.ac_notices where id > ${before} order by id limit 1`) === '0');
   hello(adam, ua);
-  ok('gm: an ADMIN character (not unlocked) has the GM tools: /unban lifts the ban', !isAdmin(ua) && JSON.parse(pg.one(`select public.admin_anticheat_unban('Gnome')`, ua)).lifted === 1 && !banned(ug));
+  ok('gm: an ADMIN character has the GM tools: /unban lifts the ban', isAdmin(ua) && JSON.parse(pg.one(`select public.admin_anticheat_unban('Gnome')`, ua)).lifted === 1 && !banned(ug));
 
   // ---- the old list functions, now roles
   ok('wrappers: refused from the API (FORBIDDEN with a player\'s JWT; not granted to authenticated)', pg.err(`select public.admin_allow_add('Hysteria')`, ua) === 'FORBIDDEN'
@@ -174,8 +172,9 @@ else {
   hello(adam, ua);
   const ov = pg.q(`select username || ':' || coalesce(character, '-') || ':' || coalesce(level::text, '-') || ':' || coalesce(role::text, '-') || ':' || playing_now || ':' || admin_unlocked || ':' || (last_entered_world is not null) from private.users_overview`);
   const mine = ov.filter((x) => x.startsWith('admin2671:'));
+  // (Roy 19.11: an ADMIN character is admin as soon as it is played, so admin_unlocked is already true here)
   ok('view: one row per character, by account then slot, with level, role, playing now, last entered',
-    JSON.stringify(mine) === JSON.stringify(['admin2671:Adam:299:admin:true:false:true', 'admin2671:Hysteria:5:normal:false:false:true']), mine);
+    JSON.stringify(mine) === JSON.stringify(['admin2671:Adam:299:admin:true:true:true', 'admin2671:Hysteria:5:normal:false:false:true']), mine);
   ok('view: an account without characters has one row (no character)', ov.includes('peeker:-:-:-:false:false:false'));
   ok('view: accounts in the order they were made', ov.findIndex((x) => x.startsWith('admin2671:')) < ov.findIndex((x) => x.startsWith('bia_acc:')) && ov.findIndex((x) => x.startsWith('bia_acc:')) < ov.findIndex((x) => x.startsWith('gaia_acc:')));
   ok('view: in schema private, not readable by anon / authenticated', ['anon', 'authenticated'].every((r) => pg.one(`select has_table_privilege('${r}', 'private.users_overview', 'select')`) === 'f')

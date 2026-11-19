@@ -415,8 +415,8 @@ if (want('sql')) {
       && /permission denied/.test(asApi(`select public.admin_allow_add('alkinoos')`, ug)) && pg.err(`select public.admin_allow_add('alkinoos')`, ug) === 'FORBIDDEN'
       && pg.one(`select role from public.characters where id = '${ca1}'`) === 'normal');
     ok('sql rules admin: in the SQL editor -> on the list (by username), listed, logged', JSON.parse(pg.one(`select public.admin_allow_add('alkinoos', 'Roy')`)).username === 'alkinoos'
-      && JSON.parse(pg.one(`select public.admin_allow_list()`)).some((a) => a.username === 'alkinoos' && a.unlocked === false) && +pg.one(`select count(*) from private.admin_log where action = 'admin_allow'`) === 1);
-    ok('sql rules admin: on the list: a wrong code -> WRONG_CODE; the right one -> unlocked', unlock(ua1, 'nope').error === 'WRONG_CODE' && unlock(ua1, 'acrules-code-1').ok === true && isAdm(ua1)
+      && JSON.parse(pg.one(`select public.admin_allow_list()`)).some((a) => a.username === 'alkinoos' && a.unlocked === true) /* (gmcmds, Roy 19.11: an ADMIN character is admin at once, no code) */ && +pg.one(`select count(*) from private.admin_log where action = 'admin_allow'`) === 1);
+    ok('sql rules admin: on the list: admin with no code (gmcmds); any code answers yes and counts no try', unlock(ua1, 'nope').ok === true && unlock(ua1, 'acrules-code-1').ok === true && isAdm(ua1) && tries(ua1) === 0
       && pg.one('select public.is_admin()', ua1) === 't');
     ok('sql rules admin: another account with the right code, not on the list -> still NOT_ALLOWED', unlock(ua2, 'acrules-code-1').error === 'NOT_ALLOWED' && !isAdm(ua2));
     ok('sql rules admin: taken off the list (SQL) -> admin gone at once, and /admin refused again', pg.one(`select public.admin_allow_remove('alkinoos')`) === 't' && !isAdm(ua1)

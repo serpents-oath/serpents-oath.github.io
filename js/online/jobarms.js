@@ -33,6 +33,7 @@ import { Hero } from '../rpg.js';
 import { UI_IX } from '../ui.js';
 import { registerJobModels, arrowMesh, orbMesh } from './jobmodels.js';
 import { TIER_LEVEL } from './balance.js';
+import { isAdmin } from './staffrole.js';
 import { hitR, hitH } from '../hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const L = (he, en) => ({ he, en });
@@ -409,7 +410,7 @@ export function installJobArms(g, { ui } = {}) {
   addJobCatalog(); addStyles(); addSounds();
   const toast = (x, ms = 3200) => ui?.toast?.(typeof x === 'string' ? x : t(x), ms);
   const H = () => g.hero, J = () => g.jobs;
-  setGripJob(() => g.jobs?.active || ''); // ('' = no job yet: no second weapon) // combat93: the level-70 grips are the warrior's and the rogue's (catalog.js offWeaponRule)
+  setGripJob(() => (isAdmin() ? null : g.jobs?.active || '')); // ('' = no job yet: no second weapon; null = an admin, every job's grip: gmcmds, Roy 19.11) // combat93: the level-70 grips are the warrior's and the rogue's (catalog.js offWeaponRule)
   const offOf = (hero) => hero?.gear?.shield || null;
   const arrowsOn = (hero = H()) => { const c = catOf(hero?.weapon); return (c === 'bow' || c === 'greatbow') && catOf(offOf(hero)) === 'arrows'; };
   const arrowSpec = (hero = H()) => (arrowsOn(hero) ? specOf(offOf(hero)) : null);

@@ -22,7 +22,7 @@ import { Shops } from '../shops.js';
 import { JOB_SKILLS } from '../online/jobskills.js';
 import { JOB_NAME, TIER_NAME, JX } from '../online/jobs.js';
 import { TX, PATH_NAME, PROF_TX } from '../online/jobtree.js';
-import { isStaff } from '../online/staffrole.js';
+import { isStaff, isAdmin } from '../online/staffrole.js';
 import { DEV_RPC } from '../online/jobsdev.js';
 import { FIRST_SKILL } from '../skillrules.js';
 import { SKILLS_V4, BY_ID, CATS, OLD_PATH } from './index.js';
@@ -299,10 +299,11 @@ export async function installSkillsV4(g, { ui } = {}) {
     ui.skillViewSig = () => ['v4', sig0?.() || '', (V.kits[V.applied]?.skills || []).length].join(':');
     ui.skillView = (d) => {
       const H = g.hero; if (!H) return view0?.(d) || null;
-      const job = J?.active || null, tier = J?.tier || 1, path = J?.path || null, k = V.kits[V.applied] || { skills: [] };
+      const adm = (() => { try { return !!isAdmin(); } catch { return false; } })(); // (gmcmds, Roy 19.11: ADMIN is a job of its own, every skill of every job)
+      const job = J?.active || null, tier = adm ? 5 : J?.tier || 1, path = J?.path || null, k = V.kits[V.applied] || { skills: [] };
       const own = (id) => k.skills.includes(id), has = (id) => H.skills.includes(id);
       // her line: everything of her job up to her tier (the wizard: the shared job 1, then her calling's), Salmon Toss first
-      const mine = SKILLS_V4.filter((r) => r.tier === 0 || (job && r.job === job && r.tier <= tier && (!r.path || !path || OLD_PATH[r.path] === path)) && (has(r.id) || own(r.id))); // (hotfix, Roy 19.11: a skill not yet learned is not shown here; the trainer's shop still lists it)
+      const mine = SKILLS_V4.filter((r) => r.tier === 0 || (job && r.job === job && r.tier <= tier && (!r.path || !path || OLD_PATH[r.path] === path)) && (has(r.id) || own(r.id)) || (adm && (has(r.id) || own(r.id)))); // (an admin: every one she owns, of any job) (hotfix, Roy 19.11: a skill not yet learned is not shown here; the trainer's shop still lists it)
       const byCat = new Map(); for (const r of mine) { const c = r.tier === 0 ? 'STRIKE' : r.cat; (byCat.get(c) || byCat.set(c, []).get(c)).push(r); }
       const branches = CATS.filter((c) => byCat.has(c)).map((c) => {
         const rs = byCat.get(c), rows = new Map();
@@ -317,7 +318,7 @@ export async function installSkillsV4(g, { ui } = {}) {
         if (!isAuthoredV4(id)) return 'soon';
         if (has(id)) { const lk = J?.skillLock?.(id); return lk === 'tier' ? 'tier' : 'learned'; }
         if (r.tier > tier) return 'tier';
-        if (r.lvl > H.level) return 'level';
+        if (!adm && r.lvl > H.level) return 'level';
         return 'ready';
       };
       const stateText = (id) => {
