@@ -166,6 +166,13 @@ try {
     await gwait(page, .3);
     const left2 = await page.evaluate(() => window.__B.kitObjs().length);
     ok('cleanup: after every cast nothing of them stays in the scene', left2 === 0, left);
+    // Phase C (option 2, Roy 18.11): the batch's look is the soft glow: a cast lights the shared glow draw (glow.js GLOWP) and its
+    // kit pieces carry no sprite (its flashes, rings and trails are glow particles; the 2D layer draws nothing for a v4 cast)
+    const glow = await page.evaluate(async () => { const g = __g, { SMOOTH } = await import('/js/skillkit.js'), { GLOWP } = await import('/js/skillsv4/glow.js'), B = window.__B;
+      const H = g.hero; H.cds = {}; H.gcd = 0; g.player.skillT = -1; H.mp = H.maxMp; const ok = g.castSkillId('SKL-175') !== false; let lit = false, sprites = 0;
+      for (let i = 0; i < 30; i++) { await B.gsleep(.1); const P = GLOWP.get(); lit = lit || !!(P && P.mesh.visible && P.mesh.parent); sprites = Math.max(sprites, B.kitObjs().filter((o) => o.isSprite).length); }
+      return { smooth: SMOOTH.on, ok, lit, sprites }; });
+    ok('glow (Phase C): Delphic Revelation lights the shared glow draw, none of its pieces a sprite', glow.smooth && glow.ok && glow.lit && glow.sprites === 0, glow);
   }
 
   if (want('shots')) {

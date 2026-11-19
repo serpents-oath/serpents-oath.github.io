@@ -3,10 +3,91 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
-## 2026-11-19 — DMG font option B: 50% back toward the previous font (branch `dmgfont20`, not the default)
-- **Asked (Roy 19.11):** an option of the new font "a little less drawn": on a scale from the previous font (0) to the new one (100), 20% toward the previous; after seeing it: "make it 50% instead of 20%".
-- **Changed:** `tools/dmgfont_extract.py --old 0.5 --suffix _b` (the default run still writes the shipped atlas byte for byte) builds `assets/ui/dmgfont_b.png` + `js/dmgfont_data_b.js` (the 20% files replaced): the fill's gloss and highlight blobs 2t = 85% flatter (capped, a hint stays), the italic lean 50% more upright, the white outline 50% thinner, the alpha edge 50% crisper; every glyph scaled back to its painted height (same rect heights, DH 65 / WH 41), colours and words (DODGE / MISS / FAIL, the green `+`) kept. `js/dmgfont.js`: `?dmgfont=b` loads the variant data at run time (a joined import path, so the release bundle neither carries it nor changes); no flag = as shipped.
-- **Verified:** in-game shots of the previous font, option B and the current font (same scene, same float spots): `shots/dmgfont_option20.jpg` (20%), `shots/dmgfont_option50.jpg` (50%). The flag is dev-page only: the launcher has no URL bar, and the variant would need a new signed content file plus a module import over file://, so not done. esbuild IIFE bundle of `js/dmgfont.js`: 221 KB, no variant inside.
+## 2026-11-19 — DMG font 30% back toward the previous font, now the default (branch `dmgfont20`)
+- **Asked (Roy 19.11):** an option of the new font "a little less drawn": on a scale from the previous font (0) to the new one (100), 20% toward the previous; then "make it 50%"; then (50% too extreme/cheap) 30%, as THE game font.
+- **Changed:** `tools/dmgfont_extract.py` gets `--old t` (default 0.3, what ships) and `--suffix`: each glyph's fill gloss and highlight blobs blend min(2t, 0.85) toward the fill's flat colour (60% at 0.3), the italic lean comes back t (30% more upright), the white outline is thinned t of its ~3.5 sheet px, the alpha edge t crisper; every glyph is scaled back to its painted height on a box with the same clear margins. Plain `python3 -I tools/dmgfont_extract.py` rewrites the shipped `assets/ui/dmgfont.png` and `js/dmgfont_data.js` (DH 65 / WH 41 and every rect height as before; colours, MISS/DODGE/FAIL and the green `+` kept). `--old 0` rebuilds the previous (unpulled) atlas. `js/dmgfont.js` and the call sites are unchanged; the preview-only `?dmgfont=b` loader and `_b` files are gone.
+- **Verified:** esbuild bundle builds; in-game sheets `shots/dmgfont_option20.jpg`, `dmgfont_option50.jpg` (previews) and `shots/dmgfont_final30.jpg` (previous / the first new font / final 30%).
+
+## 2026-11-19 — The world in the character's painted style, part 7: the ground (branch `worldlook7`)
+- **Asked:** after part 6: the ground (terrain surface, paths, grass/dirt/rock transitions, field edges), clearly visible at the default camera. No new draws, materials or programs; layouts kept.
+  - Revision 2 (review: the first fields read as debug grids): organic beds, a stalk texture for grain, softer ridges, rows fading before the outline, and visible grass tufts.
+- **Changed (js/chunks.js, in the existing ground shader and the worker's existing edge attribute):**
+  - How fields are encoded:
+    - field cells carry their kind group and row angle in `aEdge.x` (values above 40);
+    - they carry 40 + their distance in from the outline (or from a road or bank) in `aEdge.z`;
+    - the paint fades out over 1.2-2.8 m from the outline, and never on a triangle that reaches outside the field.
+  - What each field kind shows:
+    - tilled land, vines and olives: soft ridges with lit crowns and shaded trenches;
+    - wheat and barley: close-set stalks on the screen grid, pale at the ear, rows only a faint tone band, painted only where the ground is gold;
+    - green crops, gardens and flax: a planted bed of wavy soil furrows with uneven leafy clumps of varied size and shade, each lit on top and shading the soil under it.
+  - Open grass: three-blade tufts with lit, warm tips and a soft shadow at the foot, in yellower and cooler shades, with broad darker and sunnier patches. They are kept off trodden earth.
+  - Loose stones on flat rock.
+  - Roads, town paving and cliff banks are left out. `?wl=0` turns it all off; the shader holds the switch, because the worker's location has no query.
+- **Kept:** terrain heights, field outlines, paths, colliders and the meadow instances. The old (non-WVU) material block is untouched.
+- **Performance:** no new draws, materials or programs, and the same per-vertex data. Draw calls and programs at the default camera (master -> worldlook7):
+
+  | View | Calls | Programs |
+  |---|---|---|
+  | Wheat field (600,-188) | 39-40 -> 39-40 | 87 -> 87 |
+  | Vineyard road (611,-135) | 127-298 -> 107-285 | 78 -> 78 |
+  | Hamlet (71,-480) | 139-159 -> 83-257 | 75 -> 67 |
+
+  The ranges are streaming noise. The open grass reads about 10% lighter on average (tuft tips), never darker.
+- **Verified:** `node --check`, plus a `?wl=0` shot matching master. Sheets are in `shots/worldlook7-fields.jpg` and `shots/worldlook7-ground.jpg`.
+
+## 2026-11-19 — Skills v4 look, Phase C (option 2): the wizard's 64 skills in soft glow (branch `v4lookW`)
+- **Asked (Roy 18.11):** option 2 for every skill, "no more designs with unclear squares", higher-level skills richer (brief v4lookC, docs/skills-rework.md §9).
+- **Changed (js/skillsv4/skills/b07.js-b10.js only, look only):** each cast's kit view (`glowKit`, by `glowPack` round every run) draws the kit's sprite pieces as soft glow
+  in the shared particle draw (flash = flare + halo + ground light, shock = thick ring of light, trail = glow wake, runes = motes, debris = lit chips); the
+  vector props in smooth light (pxSmooth) with gradient discs; bursts = glowBurst; b08's threads and bands = glowBeam, pillars = columns of light (`column`);
+  b10's sky beams = glowBeam; blessings get an `aura` (thick ring, light, rising motes; AURA tables, bigger by tier); a few decals and second beams dropped for draws.
+- **Not changed:** damage, hit timing, mana, cooldowns, mechanics; no shared file; no new program (glow.js / pxify only).
+- **Draws (8-foe crowd, glow draw counted, crowd max):** 121 3, 128 2, 130 3, 134 3, 135 3, 143 3, 149 3, 151 3, 159 3, 165 2, 167 3, 172 2, 175 5, 183 5, 186 2, 188 3, 191 4.
+- **Tests:** b07 cast/extras 53/0 + shots; b08 cast (all 16) / cut / draws / shots; b09 cast (16) / extras (new glow check) / shots; b10 cast (16) / extras / shots; skillsv4_wiring 49/0 (run in parts: the machine is loaded).
+- **Sheets:** `/mnt/project-files/serpents-oath/shots/skillsv4_b07_look.jpg` ... `skillsv4_b10_look.jpg`.
+
+## 2026-11-19 — The world in the character's painted style, part 6: walls, gates, docks, field props (branch `worldlook6`)
+- **Asked:** after part 5: walls and gates, docks and field props (carts, crates, fences, statues), then the ground. Baked detail only, with no new materials or draws. Footprints, colliders, names and layouts are kept. Bolder where it reads at the default camera.
+- **Changed (js/props.js, all in the props' existing bakes, no dice drawn):**
+  - City walls (`gCurtain`):
+    - the walk laid in slabs, in two staggered courses of joints;
+    - a string course along both faces at half height;
+    - a stone spout through the breastwork every ~3 m, with a dark rain streak down the outer face.
+  - Gates (`gPortal`): the top laid in slabs like the walk, and cart ruts worn down the passage floor. The propylon porch picks up part 5's ribbed tile roof.
+  - Docks (`makeDock`):
+    - a timber kerb with a lit top along both edges;
+    - the piles standing through it as short posts with lit heads;
+    - nail rows over the stringers, darker board gaps, and a hawser on the end piles.
+  - Crates: lid boards, a batten across the lid, and a painted mark on the front.
+  - Barrels: a sunk head with boards and a bung, and dark staves down the belly.
+  - Carts: floor boards, a lit cap on the side boards, corner stakes, a painted blue band with ochre dots down each side and across the tailboard, and an iron strap.
+  - Fences: sharpened post tops, dark pegs where the rails meet the posts, and grass tufts at each post foot.
+  - Statue bases: a laurel wreath with a red ribbon on the front, offerings on the step, and corner blocks on the top plinth. These go in the prop's own buffers.
+- **Performance:**
+  - One prop of each kind (meshes / triangles, master -> worldlook6). Mesh counts are all unchanged.
+
+    | Prop | Meshes | Triangles |
+    |---|---|---|
+    | City wall (22.5 m) | 1 | 156 -> 328 |
+    | Gate | 8 | 2555 -> 2555 |
+    | Dock (22 m) | 3 | 2.9k -> 5.8k |
+    | Cart | 2 | 560 -> 884 |
+    | Fence (6 m) | 1 | 120 -> 312 |
+    | Statue base | 11 | 1390 -> 1498 |
+
+    The gate's count is unchanged because this table builds it on the default path; the gate additions (slabs, ruts) still need a check on Athens' path, which the gate shot does not settle.
+  - Meshes per village are unchanged (warrior 945, archer 698, rogue 622, mage 453) and shadow casters are unchanged.
+  - Village triangles: warrior +0.1k, archer +7.9k (the barrels and crates), rogue +3.5k, mage +0.1k.
+  - Main-view draws (master/worldlook6), same spots in Athens: wall 55/55, gate 57/57, statue 73/73, cart 54/54, fence 47/47, plaza 169/169. The dock deck is 283-483 on both.
+  - Programs are identical at every step (79 to 89 through the Athens run).
+  - Two near-misses were caught by these probes and fixed before the commit:
+    - unshadowed extras made a new bucket in each village (+1 mesh);
+    - statue-base extras as loose meshes (+3 draws).
+- **Pictures:** `/mnt/project-files/serpents-oath/shots/worldlook6_{walls_gates,dock_statue,cart_fence}_before_after.jpg`.
+- **Limits:**
+  - Crates, barrels and fences are small at the default camera; the zoomed rows show the detail.
+  - The dock change reads mostly as its darker kerb.
+  - The ground is the next step.
 
 ## 2026-11-19 — The world in the character's painted style, part 5: temples, Athens gable roofs, hamlet houses (branch `worldlook5`)
 - **Asked:** continue the baked architectural detail: temples (with the mage hall, Hecate's temple), Athens gable-roof houses and hamlet barns first; favour what the default camera sees (roof tops, cornices, wall tops, faces toward the camera).
