@@ -911,6 +911,10 @@ if (vK > .5) { float k = 0.;
   } else {
     float h = vh3(floor(vLp * vec3(6., 9., 6.))), cr = vh3(floor(vec3((vLp.x - vLp.z) * 2.5, vLp.y * 8., 1.)));
     k = (h - .5) * .16 - step(.86, cr) * .2 + step(.8, h) * step(.3, vLn.y) * .08;
+    // worldlook2 (Roy 19.11: rocks painted as the character is): each facet a step of the ramp by how it faces, the tops
+    // in the warm light with a pale chip here and there, the flanks banded by strata with a dark seam, the undersides cool
+    float st = fract(vLp.y * 4.2 + h * .25);
+    k += vLn.y > .72 ? .07 + step(.93, h) * .07 : (vLn.y < -.15 ? -.1 : (st < .1 ? -.1 : (st < .17 ? .05 : 0.)));
     diffuseColor.rgb = pxTone(diffuseColor.rgb, .5 + k * 2.2); k = 0.; // stone in painted tones (round 33)
   }
   diffuseColor.rgb *= 1. + k; }`;

@@ -105,14 +105,47 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
 #ifdef WP_FORCE
   cls = WP_FORCE;
 #else
-  if (val < .15) cls = 0;
+  float mnh = min(hs.x, min(hs.y, hs.z)), mxw = max(hs.x, hs.z);
+  // worldlook2 (Roy 19.11: the halls as finely painted as the character): a roof (a broad sloped plane of a thick part: a
+  // hipped roof, a porch roof) is tiled in whatever colour it was given: the warriors' red, the archers' green, the
+  // rogues' dusk, not a red cloth or a green leaf
+  if (hs.x > 0. && mnh > .06 && mxw > 1.8 && hs.y < mxw * .9 && n.y > .25 && an.y < .985 && length(fwidth(n)) / fw < .5 && val > .06 && !(sat < .2 && val > .74)
+    && (bx.y > .97 || abs(bx.y - 1. + 2. * max(abs(bx.x), abs(bx.z))) < .2 || abs(bx.y - 1. + 2. * (abs(bx.x) + abs(bx.z))) < .2)) cls = hue >= .075 && hue < .17 && sat > .4 && val > .4 ? 11 : 10; // (a slab's top, or the faces of a pyramid: not a faceted boulder)
+  else if (hs.x > 0. && mxw > .7 && abs(hs.x - hs.z) < mxw * .15 && hs.y < mxw * 1.3 && n.y > .2 && length(fwidth(n)) / fw > .5 && sat > .2 && !(hue > .16 && hue < .5) && !(hue > .015 && hue < .09) && val > .15) cls = 12; // worldlook2: a dome (the mages' blue cupola), tiled in rings (not a jar: no clay or ochre)
+  else if (val < .15) cls = 0;
   else if (sat < .2 || (sat < .32 && val > .7 && hue > .05 && hue < .17)) cls = (hs.x > 0. && min(hs.x, min(hs.y, hs.z)) < .04) || val > .74 ? 1 : (aligned ? 2 : 3); // (pale sandstone and limestone too; worldlook: a thin pale sheet keeps the warm mottle of pale cloth and plaster, not masonry: an awning's stripes in a shaded village drew as bricks)
   else if (hue > .16 && hue < .5 && (length(fwidth(n)) / fw > .25 || (!aligned && min(hs.x, min(hs.y, hs.z)) > .08))) cls = 4; // (rounded greens, or faceted green lumps: not thin boards and awnings)
   else if (hue >= .025 && hue < .075 && sat > .42 && val > .45) cls = 5; // (reds below .025 are paint and cloth)
   else if (hue >= .02 && hue < .17 && val < .66) cls = 6;
   else if (hue >= .075 && hue < .17 && sat > .4) cls = sat > .62 && val > .6 ? 7 : 8;
+  else if (aligned && hs.x > 0. && mnh > .06 && hs.x + hs.y + hs.z - mnh - max(hs.x, max(hs.y, hs.z)) > .6) cls = 2; // worldlook2: a broad coloured block (a hall's green podium, a painted wall) is dressed stone in its colour, not a cloth
 #endif
-  if (cls == 0) { // near-black: iron, soot, dark wood: grain only
+  if (cls == 10) { // roof tiles: barrel tiles in courses down the slope, each course's lower lip lit, a shadow under the
+    // course above, a tile here and there darker or paler (the character's painted ramp: a cool shade, a warm light)
+    vec2 dh = normalize(n.xz + vec2(1e-5));
+    float a = dot(p.xz, vec2(-dh.y, dh.x)) * 2.5, r = dot(p.xz, dh) / max(n.y, .3) * 2.8;
+    a += floor(r) * .5;
+    float fa = fract(a), fr = fract(r), t = wh2(floor(vec2(a, r)) + 11.), cr = 1. - abs(fa - .5) * 2.;
+    float k = .42 + t * .14 + (cr > .62 ? .1 : (cr < .22 ? -.1 : 0.));
+    if (t > .93) k -= .14; else if (t < .05) k += .12;
+    if (fr < .1 + (1. - cr) * (1. - cr) * .26) k = .1; else if (fr > .86) k = .8; else if (fa < .05) k = .2;
+    f = mix(.5, k, clamp((.4 / fw - 5.) / 3., 0., 1.)); edges = 0.;
+  } else if (cls == 11) { // thatch on a roof: courses of straw down the slope, every strand its own tone, a lit top to each
+    // course and a ragged shaded lip where it laps the next (props.js cityTex 'thatch', painted here)
+    vec2 dh = normalize(n.xz + vec2(1e-5));
+    float a = dot(p.xz, vec2(-dh.y, dh.x)), r = dot(p.xz, dh) / max(n.y, .3) * 2.6, fr = fract(r);
+    float st = wh2(vec2(floor(a * 16.), floor(r))), lip = .78 + wh2(vec2(floor(a * 8.), floor(r) + 3.)) * .14;
+    float k = .42 + st * .18;
+    if (fr < .08) k = .7; else if (fr > lip) k = .14; else if (fr > lip - .07) k = .3; else if (st > .9) k = .76;
+    f = mix(.5, k, clamp((.3 / fw - 4.) / 3., 0., 1.)); edges = 0.; warm = 1.;
+  } else if (cls == 12) { // a dome's tiles: rings of scales from the eave to the crown, fewer round the top, each lit above
+    float lat = (1. - n.y) * 7.5, rw = sqrt(max(1. - n.y * n.y, .02)), lo = atan(bx.z, bx.x) * 1.6 * max(1., floor(rw * 8.) / 2.);
+    lo += floor(lat) * .5;
+    float fa = fract(lo), fr = fract(lat), t = wh2(floor(vec2(lo, lat)) + 5.), cr = 1. - abs(fa - .5) * 2.;
+    float k = .44 + t * .12 + (cr > .6 ? .1 : 0.);
+    if (fr > .82 - (1. - cr) * (1. - cr) * .3) k = .14; else if (fr < .14) k = .78;
+    f = mix(.5, k, clamp((hs.x * .5 / fw - 5.) / 4., 0., 1.)); edges = 0.;
+  } else if (cls == 0) { // near-black: iron, soot, dark wood: grain only
     float s = wh3(floor(p * 18.)); f = .5 + (s > .9 ? .3 : (s < .1 ? -.2 : 0.)) * fine;
   } else if (cls == 1) { // marble, plaster, bone: soft mottled patches, a few chips
     // (whites stay warm: the mottling steps up into the warm light, the cool shade only in rare small chips)
@@ -120,6 +153,23 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
     f = mix(.5, m > .6 ? .7 : (m < .2 ? .34 : .5), fine);
     float s = wh3(floor(p * 20.)); if (s > .975) f = mix(f, .3, fine);
     warm = 1.; // (pale stone stains umber, never lavender: Roy on the stage-1 paving)
+    if (top && hs.x > 0. && mnh > .08 && min(hs.x, hs.z) <= 1.2 && mxw > .7) { // worldlook2: the top of a beam, a wall's coping, a
+      // step: seen from the game's camera most of all, laid in blocks across its length, a lit lip by each joint, a chip now and then
+      vec3 gd = dot(grain, grain) > .25 ? normalize(grain) : vec3(1., 0., 0.);
+      float al = dot(p, gd) * .9, fa = fract(al), t = wh2(vec2(floor(al), 13.));
+      float k = .46 + t * .14 + (m > .6 ? .08 : (m < .2 ? -.1 : 0.));
+      if (fa < .03) k = .24; else if (fa < .07) k = .7; else if (t > .85 && fa > .8 && fa < .9 && wh3(floor(p * 6.)) > .5) k = .3;
+      f = mix(f, k, coarse);
+    }
+    if (!top && an.y < .3 && hs.x > 0. && mnh > .1 && hs.y > .3 && mxw > .9) { // worldlook2: the upright face of a solid pale block (a
+      // cella's wall, a podium, a pier) laid in long even courses with fine joints, each block lit along its top: as the kit's 'iso'
+      vec2 q = vec2(uv.x * 1.1, uv.y * 2.4); q.x += floor(q.y) * .5 + wh2(vec2(floor(q.y), 2.)) * .3;
+      vec2 fr = fract(q); float t = wh2(floor(q) + 6.);
+      float k = .46 + t * .12 + (m > .6 ? .08 : (m < .2 ? -.1 : 0.));
+      if (fr.y < .045 || fr.x < .022) k = .24; else if (fr.y > .9) k = .7; else if (fr.y < .1) k = .38;
+      if (t > .9 && fr.y > .1 && abs(fr.x - .3 - fr.y * .3) < .015) k = .26; // a hairline crack
+      f = mix(f, k, coarse);
+    }
     if (top && hs.x > 0. && min(hs.x, hs.z) > 1.2 && hs.y > .06) { // a broad pale floor (a stylobate, a court): big flags, fine joints (worldlook: not a thin cloth, an awning's pale stripes)
       vec2 q = uv * vec2(.8, 1.1); q.x += floor(q.y) * .5;
       vec2 fr = fract(q); float t = wh2(floor(q) + 4.);
@@ -180,6 +230,11 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
     vec3 gd = dot(grain, grain) > .25 ? normalize(grain) : vec3(0., 1., 0.);
     float s = wh2(vec2(floor(dot(p, normalize(cross(n, gd) + 1e-4)) * 16.), floor(dot(p, gd) * 4.)));
     f = .5 + (s > .7 ? -.18 : (s < .2 ? .16 : 0.)) * fine; edges = .5; warm = 1.;
+  } else if (hs.x > 0. && mnh > .06) { // worldlook2: paint on a thick part (a painted beam, a board, a coloured wall):
+    // brush strokes along it and the paint worn off in patches, the darker undercoat showing; worn edges as the stone
+    float b = wh2(floor(vec2(uv.x * 9., uv.y * 2.4)) + 21.), w0 = wvn(uv * 2.6 + 5.);
+    f = .5 + (b > .78 ? .1 : (b < .2 ? -.08 : 0.)) * fine;
+    if (w0 > .8) f = mix(f, .26, coarse); else if (w0 > .77) f = mix(f, .7, coarse);
   } else { // cloth and paint: broad folds, a fine weave
     float fo = wvn(vec2(uv.x * 2.6 + 7., uv.y * .7));
     f = mix(.5, fo < .34 ? .3 : (fo > .7 ? .68 : .5), fine);
@@ -191,10 +246,10 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
   // dentils along a beam (an entablature, a lintel, a cornice)
   if ((cls == 1 || cls == 2) && hs.x > 0.) {
     float r = max(hs.x, hs.z);
-    if (hs.y > 2.4 * r && r > .1 && curv > .5 && an.y < .5) {
+    if (hs.y > 2.4 * r && r > .1 && (curv > .5 || abs(hs.x - hs.z) < r * .2) && an.y < .5) { // (worldlook2: a faceted shaft too)
       float u = atan(bx.z, bx.x) * 1.91 + .5, fu = fract(u);    // 12 flutes
       float k = fu < .16 ? .24 : (fu < .42 ? .64 : .5);
-      f = mix(f, k, clamp(r * .52 / fw / 2.5 - 1., 0., 1.)); edges = 0.;
+      f = mix(f, k, clamp(r * .8 / fw / 2.5 - 1., 0., 1.)); edges = 0.; // (worldlook2: they show from the game's camera)
     } else if (hs.y < .5 && hs.y > .08 && r > 3. * hs.y && an.y < .3 && curv < .5) {
       vec3 gd = dot(grain, grain) > .25 ? normalize(grain) : vec3(1., 0., 0.);
       float v = bx.y, al = dot(p, gd), k = f;

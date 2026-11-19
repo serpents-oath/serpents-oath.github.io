@@ -2672,6 +2672,10 @@ function cityTex(kind) {
       if (e < 1.2) v = 128; else if (e < 2.3) v -= 16;
       V[I(x, y)] = v; Hu[I(x, y)] = q[3];
     }
+    if (WL) { // worldlook2: straw chopped into the mud, bright flecks, and a pebble here and there, lit above and shaded below
+      for (let k = 0; k < 46; k++) { const x = Math.floor(R() * N), y = Math.floor(R() * N), d = R() < .5 ? 1 : -1; V[I(x, y)] = 262; V[I(x + d, y + 1)] = 250; Hu[I(x, y)] = Hu[I(x + d, y + 1)] = .06; }
+      for (let k = 0; k < 10; k++) { const x = Math.floor(R() * N), y = Math.floor(R() * N); V[I(x, y)] = V[I(x + 1, y)] = 252; V[I(x, y + 1)] = V[I(x + 1, y + 1)] = 150; }
+    }
   } else if (kind === 'wash') {
     // fresh whitewash: nearly even, faint brush strokes and a few soft patches
     for (let i = 0; i < N * N; i++) V[i] = 246 + (R() - .5) * 5;
@@ -2716,12 +2720,15 @@ function cityTex(kind) {
       for (let yy = 0; yy < 16; yy++) { let v = tone + (R() - .5) * 10; if (yy === 0) v += 12; else if (yy >= lip) v -= 46 + (yy - lip) * 10; else if (yy === lip - 1) v -= 18; V[I(x, y0 + yy)] = v; Hu[I(x, y0 + yy)] = hue; }
     }
     for (let k = 0; k < 70; k++) { const x = Math.floor(R() * N), y0 = Math.floor(R() * N), l = 3 + R() * 7, d = R() < .5 ? -30 : 20; for (let y = 0; y < l; y++) V[I(x, y0 + y)] += d; }
+    if (WL) for (let c = 0; c < 4; c++) for (let x = 0; x < N; x += 2 + Math.floor(R() * 3)) { // worldlook2: the sunlit ends of the strands along each course's lip, a tuft hanging past it now and then
+      const y = c * 16 + 12 + Math.floor(R() * 2); V[I(x, y)] = 268; if (R() < .3) { V[I(x, y + 1)] = 250; V[I(x, y + 2)] = 196; }
+    }
   } else if (kind === 'grain') {
     // timber along v (beams, posts, logs): each column a little different, wavy dark grain lines, checks along the grain and knots
     for (let x = 0; x < N; x++) { const t = 210 + Math.sin(x * .9) * 6 + (R() - .5) * 10; for (let y = 0; y < N; y++) V[I(x, y)] = t + (R() - .5) * 5; }
     for (let k = 0; k < 16; k++) {
       const x0 = Math.floor(R() * N), ph = R() * 6.283, a = 1 + R() * 1.5, d = 20 + R() * 24;
-      for (let y = 0; y < N; y++) { const x = x0 + Math.round(Math.sin(y / N * 6.283 * 2 + ph) * a); V[I(x, y)] -= d; if (R() < .3) V[I(x + 1, y)] -= d * .4; }
+      for (let y = 0; y < N; y++) { const x = x0 + Math.round(Math.sin(y / N * 6.283 * 2 + ph) * a); V[I(x, y)] -= d; if (R() < .3) V[I(x + 1, y)] -= d * .4; if (WL && k % 3 === 0) V[I(x - 1, y)] += 16; } // (worldlook2: a sheen beside every third line, as the character's leather)
     }
     for (let k = 0; k < 10; k++) { const x = Math.floor(R() * N), y0 = Math.floor(R() * N), l = 4 + R() * 12; for (let y = 0; y < l; y++) V[I(x, y0 + y)] = 96; }
     for (let k = 0; k < 3; k++) {
