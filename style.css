@@ -4234,3 +4234,15 @@ html[lang="he"] #skillwin .whead .ribbon > span { font-size: 17px; }
   #skillwin .skbody { grid-template-columns: minmax(0, 1fr); }
   #skillwin .skload { padding-inline-end: 12px; }
 }
+
+/* Roy 19.11: the official level-up title (js/levelupfx.js, L8): "LEVEL UP" only, big heavy gold serif caps over her head (gradient
+   fill, dark outline and bevel, warm outer glow), a diamond above and below on thin gold lines; placed and timed by the script */
+.lvlupfx { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; visibility: hidden; opacity: 0; pointer-events: none; z-index: 2; direction: ltr; unicode-bidi: isolate; will-change: transform, opacity; }
+.lvlupfx .lx-t { font: 700 clamp(64px, 9.5vw, 132px)/1 "Cinzel", "Trajan Pro", Georgia, "Times New Roman", serif; letter-spacing: .05em; white-space: nowrap; padding: .04em .12em .08em;
+  color: #fbe8aa; background: linear-gradient(180deg, #fffbe6 0%, #ffe69a 30%, #ffc94a 52%, #e8931e 70%, #ffd36a 86%, #b8661a 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 -1px 0 rgba(255, 248, 214, .75)) drop-shadow(1.5px 0 0 #3b1f07) drop-shadow(-1.5px 0 0 #3b1f07) drop-shadow(0 1.5px 0 #3b1f07) drop-shadow(0 -1.5px 0 #3b1f07)
+    drop-shadow(0 4px 0 #6b3a0e) drop-shadow(0 6px 4px rgba(30, 14, 2, .45)) drop-shadow(0 0 18px rgba(255, 176, 48, .8)); }
+.lvlupfx .lx-orn { display: flex; align-items: center; gap: 10px; }
+.lvlupfx .lx-orn i { width: clamp(90px, 13vw, 180px); height: 2px; background: linear-gradient(90deg, rgba(255, 200, 90, 0), #ffcf5a); box-shadow: 0 0 6px rgba(255, 180, 60, .9); }
+.lvlupfx .lx-orn i + b + i { background: linear-gradient(90deg, #ffcf5a, rgba(255, 200, 90, 0)); }
+.lvlupfx .lx-orn b { width: 15px; height: 15px; transform: rotate(45deg); border: 1.5px solid #5a300a; border-radius: 1px; background: linear-gradient(135deg, #fffbe6, #ffc94a 50%, #c8701c); box-shadow: 0 0 10px rgba(255, 190, 70, .95); }
