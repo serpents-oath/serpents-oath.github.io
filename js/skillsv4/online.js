@@ -302,7 +302,7 @@ export async function installSkillsV4(g, { ui } = {}) {
       const job = J?.active || null, tier = J?.tier || 1, path = J?.path || null, k = V.kits[V.applied] || { skills: [] };
       const own = (id) => k.skills.includes(id), has = (id) => H.skills.includes(id);
       // her line: everything of her job up to her tier (the wizard: the shared job 1, then her calling's), Salmon Toss first
-      const mine = SKILLS_V4.filter((r) => r.tier === 0 || (job && r.job === job && r.tier <= tier && (!r.path || !path || OLD_PATH[r.path] === path)));
+      const mine = SKILLS_V4.filter((r) => r.tier === 0 || (job && r.job === job && r.tier <= tier && (!r.path || !path || OLD_PATH[r.path] === path)) && (has(r.id) || own(r.id))); // (hotfix, Roy 19.11: a skill not yet learned is not shown here; the trainer's shop still lists it)
       const byCat = new Map(); for (const r of mine) { const c = r.tier === 0 ? 'STRIKE' : r.cat; (byCat.get(c) || byCat.set(c, []).get(c)).push(r); }
       const branches = CATS.filter((c) => byCat.has(c)).map((c) => {
         const rs = byCat.get(c), rows = new Map();
