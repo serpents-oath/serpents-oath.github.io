@@ -915,4 +915,4 @@ export default glowPack({
       sv4_191_burst: { rv: .9, f(A, t) { A.tone(t, { fc: [[0, 120], [.6, 36]], a: .002, d: .6, v: .9 }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 1000, d: .6, v: .9 }); for (const [i, f] of [1047, 1319, 1568, 2093].entries()) A.tone(t + i * .03, { w: 'triangle', f, a: .003, d: .9, v: .05 }); } },
     },
   },
-});
+}, { 'SKL-176': [.36, '#cfe4ff', 1.4], 'SKL-181': [.46, '#ffd24a', 1.4], 'SKL-185': [.32, '#ffc040', 1.6], 'SKL-187': [.36, '#ffe08a', 1.4], 'SKL-190': [.45, '#d8e8ff', 1.6] });

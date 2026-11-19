@@ -21,7 +21,8 @@ import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal, healBoost } from '../prims.js';
 import { vox as vox0, bill } from '../vfx.js';
-import { pv as spv, burst, glowPack } from './b07.js';
+import { pv as spv, burst, glowPack, aura, column } from './b07.js';
+import { SMOOTH } from '../../skillkit.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -272,7 +273,8 @@ export default glowPack({
             pe.rotation.set(-.2 - close * .9, a + PI, 0); setOpacity(pe, k < .75 ? 1 : (1 - k) / .25);
           });
         }
-        c.kit.groundMark({ x: P.x, y: gy, z: P.z }, { kind: 'shield', r: 1.3, color: '#ffe08a', life: 1.2, grow: .3 });
+        if (SMOOTH.on) aura(c, { x: P.x, y: gy, z: P.z }, { color: '#ffd24a', r: 1.4, life: 1.1, h: 1.6 }); // (Phase C: the petals close in a ring of gold light)
+        else c.kit.groundMark({ x: P.x, y: gy, z: P.z }, { kind: 'shield', r: 1.3, color: '#ffe08a', life: 1.2, grow: .3 });
         c.at(.5, 'impact', () => { allies(g)?.apply(h, { k: 'shield', pct: .2, time: 8, cap: .2 }); play('sv4_162_close', .9); }); // (within her pose: a skill cast next never cuts it off)
       });
       c.finish(1.35);
@@ -303,6 +305,7 @@ export default glowPack({
           const A = allies(g); if (!A) return;
           A.apply(h, cleanseFx(h)); if (h.kind !== 'npc') A.apply(h, { k: 'shelter', time: 4 });
           const q = posOf(h); c.kit.flash({ x: q.x, y: (q.y ?? c.p.pos.y) + 1, z: q.z }, { color: '#fff8e0', r: 1.6, life: .2 });
+          if (SMOOTH.on) { aura(c, { x: q.x, y: q.y ?? c.p.pos.y, z: q.z }, { color: '#ffe08a', r: 1.6, life: .8 }); column(c, { x: q.x, y: c.kit.raw.ground(q.x, q.z, q.y ?? 0), z: q.z }, 2.6, { color: '#fff0b0', w: .7, life: .5 }); } // (Phase C: the seal's light)
           c.kit.shock(q, { color: '#ffd860', r0: .3, r1: 2, life: .35 }); play('sv4_163_stamp', 1);
         });
       });
@@ -486,6 +489,7 @@ export default glowPack({
           const pct = Math.min(.4, Math.max(.08, missing(h) * .5));
           allies(g)?.apply(h, { k: 'heal', pct: healPct(g, pct) });
           const q = posOf(h); c.kit.flash({ x: q.x, y: (q.y ?? c.p.pos.y) + 2.1, z: q.z }, { color: '#5affe8', r: 1.4, life: .22 });
+          if (SMOOTH.on) { const gq = c.kit.raw.ground(q.x, q.z, q.y ?? 0); column(c, { x: q.x, y: gq, z: q.z }, 2.4, { color: '#5affe8', w: .8, life: .6, up: 12 }); aura(c, { x: q.x, y: gq, z: q.z }, { color: '#3ae0d0', r: 1.3, life: .8 }); } // (Phase C: healing light rises round her)
           play('sv4_169_mend', .9);
         });
       });

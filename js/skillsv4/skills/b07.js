@@ -43,7 +43,7 @@ import { audio } from '../../audio.js';
 import { tickBuffs } from '../../skillbook.js';
 import { shield, partyHeal } from '../prims.js';
 import { pxify, pxSmooth, PX } from '../../pxfx.js';
-import { pooled, bill, fl, burn, emit, ramp, glowSparks, glowRing, glowBurst, groundLight } from '../vfx.js';
+import { pooled, bill, fl, burn, emit, ramp, glowSparks, glowRing, glowBurst, groundLight, tierOf } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -73,14 +73,16 @@ export function glowKit(c) {
   const K = c?.kit; if (!SMOOTH.on || !K || K.glowView) return c; K.glowView = true;
   const g = c.g, gy = (P) => K.raw.ground(P.x, P.z, P.y - 1);
   K.flash = (pos, o = {}) => { const R = ramp(o.color || '#ffd24a'), r = o.r ?? 1.2, life = o.life ?? .22;
-    puff(g, pos.x, pos.y, pos.z, R, Math.min(2, r * .62), life * 1.25, r > 3 ? .9 : 1.15, 4); puff(g, pos.x, pos.y, pos.z, R, Math.min(2.8, r * .95), life * 1.6, r > 3 ? .4 : .55, 1); // (big ones capped: a soft flare, never a white sheet)
-    if (r >= 1.4) groundLight(c, pos, { color: o.color, r: r * 1.1, life: life * 2, e: .22, lamp: r >= 2.2 });
+    puff(g, pos.x, pos.y, pos.z, R, Math.max(.8, Math.min(2.4, r * .8)), life * 1.4, r > 3 ? 1 : 1.3, 4); puff(g, pos.x, pos.y, pos.z, R, Math.max(1, Math.min(3.2, r * 1.2)), life * 1.8, r > 3 ? .5 : .7, 1); // (big ones capped: a soft flare, never a white sheet)
+    if (r >= 1) groundLight(c, pos, { color: o.color, r: Math.min(4, r * 1.3), life: life * 2.2, e: .32, lamp: r >= 2 });
     return K.add(null, life); };
-  K.shock = (pos, o = {}) => { const life = o.life ?? .45; glowRing(c, { x: pos.x, y: o.y ?? gy(pos), z: pos.z }, { color: o.color || '#ffd8a0', r0: o.r0 ?? .4, r: o.r1 ?? 3, life, e: .85 * (o.opacity ?? 1) });
+  K.shock = (pos, o = {}) => { const life = o.life ?? .45, Q = { x: pos.x, y: o.y ?? gy(pos), z: pos.z }, r0 = o.r0 ?? .4, r1 = o.r1 ?? 3, op = o.opacity ?? 1; // (a thick bright ring: a hot one, a wider soft one, its light on the ground)
+    glowRing(c, Q, { color: o.color || '#ffd8a0', r0, r: r1, life, e: 1.35 * op }); glowRing(c, Q, { color: o.color || '#ffd8a0', r0: r0 * .9, r: r1 * .93, life: life * 1.1, e: .9 * op, delay: .02 });
+    groundLight(c, Q, { color: o.color || '#ffd8a0', r: Math.max(r0, r1) * .85, life: life * 1.4, e: .3 * op, lamp: false });
     if (o.upd) { const r0 = o.r0 ?? .4, r1 = o.r1 ?? 3; return K.add(null, life, (e, k) => o.upd(e, k, r0 + (r1 - r0) * (1 - (1 - k) ** 2))); } return K.add(null, life); };
-  K.trail = (getPos, o = {}) => { const R = ramp(o.color || '#ffb050'), every = Math.max(.022, (o.every ?? .025) * 1.3), size = (o.size ?? .16) * 2.6, life = (o.life ?? .35) * 1.1, rise = o.rise ?? 0, stop = o.stopAt ?? 1, j = o.jitter ?? .06; let acc = 0, n = 0;
+  K.trail = (getPos, o = {}) => { const R = ramp(o.color || '#ffb050'), every = Math.max(.022, (o.every ?? .025) * 1.3), size = Math.max(.3, (o.size ?? .16) * 3.4), life = (o.life ?? .35) * 1.1, rise = o.rise ?? 0, stop = o.stopAt ?? 1, j = o.jitter ?? .06; let acc = 0, n = 0;
     return K.add(null, o.dur ?? 1, (e, k, dt) => { const p = k < stop ? getPos() : null; if (!p) { acc = 0; return k >= 1 - 1e-6 ? false : undefined; } acc += dt;
-      while (acc >= every) { acc -= every; n++; puff(g, p.x + (Math.random() - .5) * j, p.y + (Math.random() - .5) * j, p.z + (Math.random() - .5) * j, R, size, life, .75, 1, 0, rise, 0);
+      while (acc >= every) { acc -= every; n++; puff(g, p.x + (Math.random() - .5) * j, p.y + (Math.random() - .5) * j, p.z + (Math.random() - .5) * j, R, size, life, 1, 1, 0, rise, 0);
         if (n % 3 === 0) puff(g, p.x, p.y, p.z, R, .028, life * 1.2, 1.3, 2, (Math.random() - .5) * 2.4, .6 + Math.random() * 1.6, (Math.random() - .5) * 2.4, 1, gy(p) + .03); }
       if (k >= 1 - 1e-6) return false; }); };
   K.debris = (pos, o = {}) => { const n = Math.max(2, Math.round((o.n ?? 6) * .8)), cols = o.colors || ['#8a7058', '#c8a878', '#5a4a3a'], fl = gy(pos) + .05;
@@ -106,9 +108,25 @@ export function column(c, P, h, o = {}) {
   for (let i = 0, m = o.up ?? 8; i < m; i++) { const a = Math.random() * TAU; _sp.delay = d + Math.random() * life * .5; puff(g, P.x + Math.sin(a) * w * .4, P.y + Math.random() * h * .6, P.z + Math.cos(a) * w * .4, R, .03, life, 1.3, 2, 0, h * 1.6, 0, -.2); }
   _sp.delay = 0; groundLight(c, P, { color: o.color, r: w * 2.6, life: life * 1.3, delay: d, e: .4 });
 }
+// a blessing's aura round a figure standing at P (a buff, a shield, a heal: what column 2's ring is to a nova): a thick ring of light
+// on the ground at r, its light, a soft halo at the chest, motes rising round it. o.color, r (1.2), life (.7), h (rise, 1.8), delay
+export function aura(c, P, o = {}) {
+  const g = c.g || c, R = ramp(o.color || '#ffd24a'), r = o.r ?? 1.2, life = o.life ?? .7, d = o.delay || 0, Q = { x: P.x, y: (P.y ?? 0), z: P.z }, gy0 = c.kit?.raw?.ground?.(Q.x, Q.z, Q.y) ?? Q.y;
+  const G = { x: Q.x, y: gy0, z: Q.z }; // (three rings over each other: one thick bright band, as column 2's)
+  glowRing(c, G, { color: o.color, r0: r * .55, r, life: life * .8, e: 1.8, delay: d }); glowRing(c, G, { color: o.color, r0: r * .8, r: r * 1.05, life, e: 1.4, delay: d + .04 }); glowRing(c, G, { color: o.color, r0: r * .9, r: r * 1.12, life: life * 1.1, e: 1, delay: d + .09 });
+  groundLight(c, { x: Q.x, y: gy0, z: Q.z }, { color: o.color, r: r * 1.8, life: life * 1.3, e: .5, delay: d });
+  _sp.delay = d; puff(g, Q.x, gy0 + 1.1, Q.z, R, r * 1.3, life * .6, .6, 1);
+  for (let i = 0, n = o.n ?? 10; i < n; i++) { const a = i / n * TAU + Math.random() * .4; _sp.delay = d + Math.random() * life * .4; puff(g, Q.x + Math.sin(a) * r * .8, gy0 + .1, Q.z + Math.cos(a) * r * .8, R, .045, life, 1.4, 2, 0, (o.h ?? 1.8) * 1.6, 0, -.15); }
+  _sp.delay = 0;
+}
 // each skill's run behind glowKit (its source still what warm.js reads: String(run))
-export function glowPack(P) {
-  for (const id in P) { const s = P[id], run = s?.run; if (typeof run !== 'function') continue; s.run = function (c) { return run.call(this, glowKit(c)); }; s.run.toString = () => String(run); }
+// AURA (optional): { id: [at, colour, r] }: a blessing's aura round her at that moment of the cast (buffs read as clearly as a nova),
+// bigger and longer by the skill's tier
+const AURA_K = { low: 1, mid: 1.25, high: 1.5, ult: 1.8 };
+export function glowPack(P, AURA = null) {
+  for (const id in P) { const s = P[id], run = s?.run; if (typeof run !== 'function') continue; const A = AURA?.[id];
+    s.run = function (c) { glowKit(c); if (A && SMOOTH.on && c?.at) c.at(A[0], null, () => { const k = AURA_K[tierOf(c)] || 1; aura(c, c.p.pos, { color: A[1], r: A[2] * k, life: .7 + .25 * k, h: 1.4 + .6 * k, n: Math.round(8 * k) }); }); return run.call(this, c); };
+    s.run.toString = () => String(run); }
   return P;
 }
 
@@ -1199,4 +1217,5 @@ export default glowPack({
       sv4_143_wrath: { rv: .8, f(A, t) { A.crk(t, .4, [900, 30], .6, 6000); A.tone(t, { fc: [[0, 110], [.8, 28]], a: .002, d: .85, v: 1 }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 800, d: .9, v: 1 }); A.metal(t + .02, 523, [1, 1.5, 2.25, 3.4], [.4, .3, .2, .12], [1.2, .9, .6, .4], .12); } },
     },
   },
-});
+}, { 'SKL-121': [.24, '#b08aff', 1.4], 'SKL-125': [.3, '#8a5aff', 1.1], 'SKL-129': [.26, '#ff8a2a', 1.3], 'SKL-133': [.22, '#ff6a1a', 1.2], 'SKL-137': [.2, '#7ad8ff', 1.2],
+  'SKL-140': [.36, '#4aa8ff', 1.1], 'SKL-142': [.3, '#8ab8ff', 1.4] });
