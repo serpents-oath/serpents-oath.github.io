@@ -1,5 +1,5 @@
 // dmg155 (Roy 13.11): the floating damage numbers x1.15 again, and every damage-over-time in 4 ticks half a second apart.
-//   A. js/combattext.js FLOAT_TEXT_K = 1.61 (1.4 x 1.15); #floats' --ftk follows it, a plain number is 24 x 1.61 px
+//   A. js/combattext.js FLOAT_TEXT_K = 1.61 (1.4 x 1.15), since dmg130 (Roy 18.11) 2.093 (x1.3 more); #floats' --ftk follows it, a plain number is 24 x 2.093 px
 //   B1 (node, js/dotticks.js against the old accumulator, copied here): fresh applications, full stacks refreshed, a refresh
 //      that cuts a stack short, applications merged: the total is the old total, in 4 ticks per (re)start, 0.5 s apart,
 //      the remainder on the last tick, never a tick of 0
@@ -18,7 +18,7 @@ const D = await import(pathToFileURL(path.join(ROOT, 'js/dotticks.js')).href);
 const CT = await import(pathToFileURL(path.join(ROOT, 'js/combattext.js')).href);
 
 // ---- A
-ok('A: FLOAT_TEXT_K = 1.4 x 1.15 = 1.61', Math.abs(CT.FLOAT_TEXT_K - 1.61) < 1e-9 && Math.abs(1.4 * 1.15 - 1.61) < 1e-9, CT.FLOAT_TEXT_K);
+ok('A: FLOAT_TEXT_K = 1.4 x 1.15 x 1.3 = 2.093 (dmg130, Roy 18.11: x1.3 more)', Math.abs(CT.FLOAT_TEXT_K - 2.093) < 1e-9 && Math.abs(1.4 * 1.15 * 1.3 - 2.093) < 1e-9, CT.FLOAT_TEXT_K);
 ok('A: the monsters\' tags keep COMBAT_TEXT_K 1.4', CT.COMBAT_TEXT_K === 1.4);
 
 // ---- B1: the old accumulator (entities.js before dmg155) against the new queue, frame by frame (dt .25: exact in binary)
@@ -70,7 +70,7 @@ for (const [name, apps] of Object.entries(CASES)) {
 const server = await serve(ROOT, PORT), browser = await browserUp();
 const { page, ctx, errors } = await openGame(browser, PORT, { mode: 'campaign', lvl: 40, q: '&god=1' });
 const A = await page.evaluate(() => { const f = document.getElementById('floats'); const el = document.createElement('div'); el.className = 'ft'; el.textContent = '9'; f.appendChild(el); const fs = parseFloat(getComputedStyle(el).fontSize); el.remove(); return { ftk: getComputedStyle(f).getPropertyValue('--ftk').trim(), fs }; });
-ok('A: #floats --ftk 1.61, a number 24 x 1.61 px', A.ftk === '1.61' && Math.abs(A.fs - 24 * 1.61) < .6, A);
+ok('A: #floats --ftk 2.093, a number 24 x 2.093 px', A.ftk === '2.093' && Math.abs(A.fs - 24 * 2.093) < .6, A);
 
 const B2 = await page.evaluate(async () => {
   const g = __g, p = g.player; if (g.spawner) g.spawner.update = () => {};

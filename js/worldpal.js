@@ -106,7 +106,7 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
   cls = WP_FORCE;
 #else
   if (val < .15) cls = 0;
-  else if (sat < .2 || (sat < .32 && val > .7 && hue > .05 && hue < .17)) cls = val > .74 ? 1 : (aligned ? 2 : 3); // (pale sandstone and limestone too)
+  else if (sat < .2 || (sat < .32 && val > .7 && hue > .05 && hue < .17)) cls = (hs.x > 0. && min(hs.x, min(hs.y, hs.z)) < .04) || val > .74 ? 1 : (aligned ? 2 : 3); // (pale sandstone and limestone too; worldlook: a thin pale sheet keeps the warm mottle of pale cloth and plaster, not masonry: an awning's stripes in a shaded village drew as bricks)
   else if (hue > .16 && hue < .5 && (length(fwidth(n)) / fw > .25 || (!aligned && min(hs.x, min(hs.y, hs.z)) > .08))) cls = 4; // (rounded greens, or faceted green lumps: not thin boards and awnings)
   else if (hue >= .025 && hue < .075 && sat > .42 && val > .45) cls = 5; // (reds below .025 are paint and cloth)
   else if (hue >= .02 && hue < .17 && val < .66) cls = 6;
@@ -120,7 +120,7 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
     f = mix(.5, m > .6 ? .7 : (m < .2 ? .34 : .5), fine);
     float s = wh3(floor(p * 20.)); if (s > .975) f = mix(f, .3, fine);
     warm = 1.; // (pale stone stains umber, never lavender: Roy on the stage-1 paving)
-    if (top && hs.x > 0. && min(hs.x, hs.z) > 1.2) { // a broad pale floor (a stylobate, a court): big flags, fine joints
+    if (top && hs.x > 0. && min(hs.x, hs.z) > 1.2 && hs.y > .06) { // a broad pale floor (a stylobate, a court): big flags, fine joints (worldlook: not a thin cloth, an awning's pale stripes)
       vec2 q = uv * vec2(.8, 1.1); q.x += floor(q.y) * .5;
       vec2 fr = fract(q); float t = wh2(floor(q) + 4.);
       float k = .44 + t * .14;
@@ -137,6 +137,11 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
     else if (fr.y > .84 || fr.x < jx * 2.) f = mix(f, .8, coarse);
     else if (fr.y < jy * 2.2) f = mix(f, .28, coarse);
     float s = wh3(floor(p * 22.)); f += (s > .94 ? -.16 : (s < .05 ? .14 : 0.)) * fine;
+    // worldlook (Roy 18.11: the buildings as finely painted as the character): a block now and then with a hairline crack
+    // down it, others with a lit chip on the upper corner (as the kit's tiles, props.js cityTex)
+    float u2 = wh2(c + 7.);
+    if (u2 > .91 && fr.y > jy * 2.2 && abs(fr.x - .5 - (fr.y - .5) * .35 + sin(fr.y * 19. + t * 6.) * .035) < .022) f = mix(f, .14, coarse);
+    else if (u2 < .4 && fr.x > jx * 2. && fr.x < jx * 3.6 && fr.y > .72 && fr.y < .84) f = mix(f, .92, coarse);
     warm = step(.08, h.y) * step(h.x, .2); // sand-coloured stone keeps warm darks
   } else if (cls == 3) { // rough stone: grain, strata and cracks
     float g = wh3(floor(p * vec3(7., 9., 7.))), cr = wh3(floor(vec3((p.x - p.z) * 3., p.y * 9., p.x + p.z)));
