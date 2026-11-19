@@ -1163,8 +1163,8 @@ const GROUND_FS_BODY = `
       if (th > .3) {
         float t = clamp((tf.y - top) / (yb - top), 0., 1.), hit = 0.;
         for (int j = -1; j <= 1; j++) { float xj = float(j) * (.17 + tj * .07) * (1. - t) + (th - .6) * .06 * (1. - t); hit = max(hit, step(abs(x0 - xj), .045 + .06 * t)); }
-        if (tf.y > top && tf.y < yb && hit > 0.) { kr += t < .3 ? .3 : (.12 - t * .1); tint = th > .82 ? vec3(1.06, 1.03, .86) : (tj > .78 ? vec3(.93, 1., 1.08) : vec3(1.)); }
-        else if (tf.y >= yb && tf.y < yb + .12 && abs(x0) < .17) kr -= .14 * (1. - (tf.y - yb) / .12) * (1. - abs(x0) / .17);
+        if (tf.y > top && tf.y < yb && hit > 0.) { kr += t < .32 ? .46 : (.2 - t * .14); tint = (t < .32 ? vec3(1.06, 1.05, .85) : vec3(1.)) * (th > .82 ? vec3(1.08, 1.04, .82) : (tj > .78 ? vec3(.9, 1., 1.1) : vec3(1.))); }
+        else if (tf.y >= yb - .03 && tf.y < yb + .14 && abs(x0) < .22) kr -= .26 * smoothstep(yb + .14, yb + .02, tf.y) * smoothstep(.22, .1, abs(x0));
       }
       float pn = vn(vWp.xz * .22 + 7.);
       kr += pn > .66 ? -.09 : (pn < .3 ? .06 : 0.);
