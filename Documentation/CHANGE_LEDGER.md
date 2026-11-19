@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — BEHIND in the damage font, yellow (branch `behindfont`)
+- **Asked (Roy 19.11):** "the BEHIND text should change to our font too, in yellow".
+- **Changed:** `tools/dmgfont_extract.py` draws the word BEHIND (the sheet has no B, H or N) like EXP: heavy rounded capitals in the orange row's rim and gradient, slant, outline, the 30% pull; then its fill is moved to a yellow (242,208,64), and it is placed at the end of the last atlas row (every other rect and pixel unchanged). `js/dmgfont.js` `glyphBehind`: the word at the MISS word's size (16 px x --ftk) on the crit float; `js/ui.js` floatText draws it for `o.word === 'BEHIND'`; the three "Behind!" floats (js/online/jobt1.js, js/skillsv4/skills/b05.js, js/online/jobplaces.js den) pass `{ word: 'BEHIND' }`. As with MISS, every language shows the English word. The crit float's own motion (its pop) is kept.
+- **Verified:** esbuild bundle builds; in-game before / after sheet `shots/behindfont.jpg`.
+
 ## 2026-11-19 — EXP gains in the DMG font: smaller, soft white (branch `expfont`)
 - **Asked (Roy 19.11):** "the EXP font like the other DMG fonts, but noticeably smaller and in a soft white".
 - **Changed:** `tools/dmgfont_extract.py` adds the atlas's last row `w`: the orange digits after every other step (30% shape) recoloured to a soft white #ece8de (one hue / saturation / value move: gradient kept, the dark rim now warm grey, white outline kept), a '+' and the word EXP (the sheet has no X or P: drawn in the style of its words, heavy rounded capitals, slant, rim, outline, the orange row's gradient, then whitened). The rows above are pixel-identical and keep every rect, so the damage numbers, their colours and sizes are unchanged. `js/dmgfont.js` `glyphExp` / `fitsExp`, `js/ui.js` floatText: an exp float "+123 EXP" is drawn in the row (digits EXP_DIGIT_EM .62 of the .ft.exp size, ~0.55 of a damage number's height; EXP capitals ~3/4 of the digits); "+312k EXP" and the skill labels that use the exp float stay text.

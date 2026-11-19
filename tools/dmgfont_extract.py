@@ -292,12 +292,63 @@ def draw_exp(rim, prof):
   return paint(m, S, rim, prof)
 
 
+# behindfont (Roy 19.11: "the BEHIND text in our font too, in yellow"): the sheet has no B, H or N, so the word BEHIND is drawn
+# here as EXP is (the same capitals, stroke, gaps and height), in the orange row's style, then turned yellow (BEHIND_YELLOW, below)
+def draw_behind(rim, prof):
+  S = 4; hf = 46; t = hf * .29; m0 = 10; gap = 3.0
+  ws = [hf * .66, hf * .62, hf * .70, t, hf * .72, hf * .70]   # B E H I N D
+  W = int((m0 * 2 + sum(ws) + (len(ws) - 1) * gap + hf * .2)) * S; Hh = (hf + 2 * m0) * S
+  m = Image.new('L', (W, Hh), 0); d = ImageDraw.Draw(m)
+  y0, y1 = m0 * S, (m0 + hf) * S; T = t * S; r = T * .45; ym = (y0 + y1) / 2
+  x = m0 * S
+  def bowl(x, w, ya, yb):                               # a round bowl right of a stem, from ya to yb (its counter cut out)
+    h = yb - ya; d.rounded_rectangle((x, ya, x + w, yb), radius=h / 2, fill=255)
+    ih = h - 2 * T * .92
+    if ih > 0: d.rounded_rectangle((x + T, ya + T * .92, x + w - T * .92, ya + T * .92 + ih), radius=max(1, ih / 2), fill=0)
+  # B: stem, a smaller top bowl and a bigger bottom one
+  w = ws[0] * S
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  bowl(x, w * .92, y0, ym + T * .46); bowl(x, w, ym - T * .46, y1)
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  x += w + gap * S
+  # E: as in EXP
+  w = ws[1] * S
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  d.rounded_rectangle((x, y0, x + w, y0 + T), radius=r, fill=255)
+  d.rounded_rectangle((x, ym - T * .46, x + w * .88, ym + T * .46), radius=r, fill=255)
+  d.rounded_rectangle((x, y1 - T, x + w, y1), radius=r, fill=255)
+  x += w + gap * S
+  # H: two stems and a bar
+  w = ws[2] * S
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  d.rounded_rectangle((x + w - T, y0, x + w, y1), radius=r, fill=255)
+  d.rounded_rectangle((x, ym - T * .46, x + w, ym + T * .46), radius=r, fill=255)
+  x += w + gap * S
+  # I: one stem
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  x += ws[3] * S + gap * S
+  # N: two stems and a thick diagonal from the top left to the bottom right
+  w = ws[4] * S
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  d.rounded_rectangle((x + w - T, y0, x + w, y1), radius=r, fill=255)
+  d.polygon([(x, y0 + r), (x + T * 1.05, y0), (x + w, y1 - r), (x + w - T * 1.05, y1)], fill=255)
+  x += w + gap * S
+  # D: a stem and one tall bowl
+  w = ws[5] * S
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  h = y1 - y0; d.rounded_rectangle((x, y0, x + w, y1), radius=h * .42, fill=255)
+  d.rounded_rectangle((x + T, y0 + T * .92, x + w - T * .92, y1 - T * .92), radius=max(1, (h - 2 * T * .92) * .4), fill=0)
+  d.rounded_rectangle((x, y0, x + T, y1), radius=r, fill=255)
+  return paint(m, S, rim, prof)
+
+
 rim, prof, gh = fills['g']
 glyphs['g+'] = draw_plus(rim, prof, gh)
 # expfont: the '+' and the word EXP in the orange row's style, for the white EXP row (made below; not in the atlas as orange)
 rim, prof, gh = fills['o']
 glyphs['o+'] = draw_plus(rim, prof, gh)
 glyphs['oEXP'] = draw_exp(rim, prof)
+glyphs['oBEHIND'] = draw_behind(rim, prof)               # behindfont (turned yellow below; not in the atlas as orange)
 
 
 # ---- --old t: t of the way back toward the previous font (flat pixel digits, upright, one dark outline, no gloss)
@@ -395,6 +446,21 @@ def to_white(im):
   return Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
 for n in [str(i) for i in range(10)] + ['+', 'EXP']: glyphs['w' + n] = to_white(glyphs['o' + n])
 
+# behindfont (Roy 19.11 "in yellow"): BEHIND the orange row's way, its fill moved to a clear yellow (the 15%-soft family of the
+# other colours: the previous font's #ffe36a damage yellow, a little deeper so it reads on grass)
+BEHIND_YELLOW = (242, 208, 64)
+def to_rgb(im, target):
+  a = np.asarray(im).astype(np.float32)
+  m, hsv = coloured_mask(a[..., :3], a[..., 3], a[..., :3].min(2) > WHITE)
+  t = rgb2hsv(np.array(target, np.float32) / 255.0)
+  o = hsv.copy()
+  o[..., 0] = (hsv[..., 0] + (t[0] - OF[0])) % 1
+  o[..., 1] = np.clip(hsv[..., 1] * t[1] / OF[1], 0, 1)
+  o[..., 2] = np.clip(hsv[..., 2] * t[2] / OF[2], 0, 1)
+  a[..., :3] = np.where(m[..., None], hsv2rgb(o) * 255.0, a[..., :3])
+  return Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
+glyphs['yBEHIND'] = to_rgb(glyphs['oBEHIND'], BEHIND_YELLOW)
+
 # ---- the atlas: one row per colour: digits (x scale), the '+' on green, then the words (x wscale)
 def scaled(im, k):
   w, h = max(1, round(im.width * k)), max(1, round(im.height * k))
@@ -410,7 +476,8 @@ for c in COLORS:
   if c == 'g': row.append(('g+', A.scale))
   row += [(c + w, A.wscale) for w in WORDS]
   order.append(row)
-order.append([('w' + str(i), A.scale) for i in range(10)] + [('w+', A.scale), ('wEXP', A.wscale)])   # expfont: the EXP row, last
+order.append([('w' + str(i), A.scale) for i in range(10)] + [('w+', A.scale), ('wEXP', A.wscale)]   # expfont: the EXP row, last
+             + [('yBEHIND', A.wscale)])                # behindfont: the yellow BEHIND at its end (no other rect moves)
 items = {n: scaled(glyphs[n], k) for row in order for n, k in row}
 GAP = 4                                                # (a sprite drawn at a fraction of a px never picks up its neighbour)
 rows_h = [max(items[n].height for n, _ in row) for row in order]
@@ -440,7 +507,7 @@ js = ('// GENERATED by tools/dmgfont_extract.py (python3 -I tools/dmgfont_extrac
       + (f'// colours: crit {A.crit_pink} toward the old pink, damage taken the old red, MISS +{A.miss_bright} (Roy 19.11).\n' if A.colours else '')
       + 
       '// R: name -> [x, y, w, h] in atlas px (name = colour o/r/p/b/g + glyph 0-9, +, DODGE, MISS, FAIL; w: the soft white EXP row,\n'
-      '// 0-9, + and EXP). DH / WH: the median\n'
+      '// 0-9, + and EXP; yBEHIND: the yellow BEHIND). DH / WH: the median\n'
       '// digit / word height in atlas px (js/dmgfont.js sizes every glyph in em from these).\n'
       f'export const W = {W}, H = {Hh}, DH = {digit_h}, WH = {word_h};\n'
       f'export const R = {json.dumps(rects, separators=(",", ":"))};\n'
