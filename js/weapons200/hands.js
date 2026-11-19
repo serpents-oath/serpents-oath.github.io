@@ -11,6 +11,7 @@
 //            rhythm); two two-handers 1.05 of it (the pair's moves at a two-hander's pace: style 'dual2h', anims.js)
 import { CATS, STYLE_T, TEMPO_FIT, DUAL_GRIP, HERO_SLOT, UNLOCK as CAT_UNLOCK, EQUIP_TEXT, MASTERY_DMG, parseId, catOf, setHands, styleRate, sustained } from '../catalog.js';
 import { Hero } from '../rpg.js';
+import { isAdmin } from '../online/staffrole.js';
 import { UNLOCK, LOADOUTS, NEW_CATS } from './rules.js';
 
 const L3 = (he, en, es) => ({ he, en, es });
@@ -45,7 +46,8 @@ export function installHands(g) {
   // two two-handers: the pair's moves at the two-hander's pace, K = 1.05 x the two-hander in both hands (catalog.js fitDualGrip's way)
   if (!STYLE_T.dual2h) { STYLE_T.dual2h = STYLE_T.twohand.map((x) => [x[0], x[1], x[2], [...x[3]]]); TEMPO_FIT.dual2h = TEMPO_FIT.twohand; }
   DUAL_GRIP.dual2h = Math.round(LOADOUTS.warrior.dual_2h.edge * styleRate('twohand', TEMPO_FIT.twohand) / styleRate('dual2h', TEMPO_FIT.dual2h) * 1e4) / 1e4;
-  const job = () => g.jobs?.active || '', path = () => g.jobs?.path || null;
+  // (gmcmds, Roy 19.11: "ADMIN is a job of its own that can use all weapons": an admin's holds have no job and no path; the server's role)
+  const job = () => (isAdmin() ? '' : g.jobs?.active || ''), path = () => (isAdmin() ? null : g.jobs?.path || null);
   const lvl = (L) => L | 0;
   // a hold this file decides: one of the two pieces is a WPN item
   const mine = (a, b) => isW(a) || isW(b);

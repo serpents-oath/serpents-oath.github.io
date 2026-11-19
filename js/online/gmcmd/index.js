@@ -1,8 +1,10 @@
 // BETA ONLINE: THE GM / ADMIN COMMANDS in the chat (Roy 13.11, gm144: "Complete GM / admin command system"; rebuilt in gm157).
 // Documentation/GM_COMMANDS.md has the whole table. ONLINE ONLY (online/layer.js installs it once the chat is up).
 //   * "/cmd ..." opens the command browser (panel.js), whatever the server says: until the server part is installed the window
-//     says so. "/specialevent" is RESERVED for the Tartarus world event, which is not installed: the server answers UNAVAILABLE,
-//     and so does this page when the server part is missing; it never starts anything.
+//     says so. gmcmds (Roy 19.11: "SPECIAL EVENT - NOT BUILT YET??? build it"): "/specialevent" and its family (/endevent
+//     /startmapevent /stopmapevent /exprate /droprate /mesorate /bossdroprate) start and end the server's special events
+//     (EXP, drops, drachmas, boss spoils x N for a while; events.js follows them here); /job sets a job and tier (this page then
+//     saves and enters again), /skills gives the v4 skills, /servermessage, /warpmap, /checkdmg (CLIENT).
 //   * every other "/command args" line that no older chat command took (chat.js runs the registered ones first: /w /r /? /help
 //     /admin /drop /flags /bans /unban /confirm /angel /code /max /skill /tp /kill keep their own code) goes to the server:
 //     rpc gm_exec(p_line, p_ctx, p_nonce, p_idem). The SERVER resolves the name (aliases share the canonical rules), checks the
@@ -17,7 +19,8 @@
 //                     the same line again with the server's one-use nonce (and the same idempotency key)
 //     A grant (/level, /item, /givedrachma and their aliases) carries an idempotency key, so a line sent twice counts once.
 //   * what the server tells this page (unsigned messages, which only the server can send): on player:<me> 'gm_cmd' {k: heal |
-//     level | purse | give}; on chat:global 'gm_notice' (an announcement) and 'gm_timer' (a countdown for everyone).
+//     level | purse | give | job | skills}; on chat:global 'gm_notice' (an announcement; big: /servermessage, also a toast),
+//     'gm_timer' (a countdown for everyone) and 'gm_event' (a special event started or ended: events.js).
 //   * the ignore list (gm_registry().ignored, /ignore, /unignore): those players' chat lines and whispers are not shown
 //     (chat.ignored, read by chat.js).
 //   * the server part not installed (gm_exec / gm_registry missing): a typed new command gets the chat's usual "No such command".
@@ -28,6 +31,7 @@ import { ITEMS, itemOf } from '../../weapons.js';
 import { COMMANDS, resolve, roleOf } from './registry.js';
 import { GX, fmt } from './strings.js';
 import { createPanel } from './panel.js';
+import { installEvents } from './events.js';
 
 const GRANTS = new Set(['level', 'item', 'givedrachma']);
 const SEEN_KEY = 'so_gm_grants_v1';
@@ -43,12 +47,15 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
   const say = (s, bad) => chat.system(LANG === 'he' && /[֐-׿]/.test(s) ? '‏' + s : s, bad);
   let reg = null, installed = null, redispatch = 0;
   const rpc = (fn, a) => rt.rpc(fn, a);
+  // the special events (events.js): what the server says runs now, x on this page's EXP, drops, coins and boss spoils
+  const ev = installEvents(g, { say: (s) => say(s), zone: () => rt.me?.()?.zone ?? null, toast: (s, ms) => g.ui?.toast?.(s, ms) });
   // gm_registry: the list for /cmd, the ignore list, a running countdown
   async function loadRegistry() {
     try { reg = await rpc('gm_registry', {}); installed = true; }
     catch (e) { if (notInstalled(e)) { installed = false; reg = null; return { notInstalled: true }; } throw e; }
     if (Array.isArray(reg?.ignored)) chat.ignored = new Set(reg.ignored);
     if (reg?.timer) timer(reg.timer, reg.now);
+    if (Array.isArray(reg?.events)) { ev.set(reg.events, reg.now); ev.greet(); }
     return reg;
   }
   const panel = createPanel({ load: loadRegistry, prefill: (s) => chat.open?.(s), sfx });
@@ -58,6 +65,8 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
   async function exec(line, { nonce = null, idem = undefined } = {}) {
     const typed = (/^\/(\S+)/.exec(line)?.[1] || '').toLowerCase(), local = resolve(typed);
     if (idem === undefined) idem = local && GRANTS.has(local.name) ? idemKey() : null;
+    // /job: the outgoing job's last EXP on the server before it writes that job back (as a Switch Main does: jobs.js)
+    if (local?.name === 'job' && nonce == null) { try { await g.onlineProgress?.flush?.(); } catch { /* the server keeps what it had */ } }
     let r;
     try { r = await rpc('gm_exec', { p_line: line, p_ctx: ctx(), p_nonce: nonce, p_idem: idem }); installed = true; }
     catch (e) {
@@ -75,7 +84,7 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
       }
       case 'UNKNOWN': say(t(GX.unknown), true); break;
       case 'FORBIDDEN': say(t(GX.forbidden), true); break;
-      case 'UNAVAILABLE': say(c === 'specialevent' ? t(GX.special) : fmt(t(GX.unavailable), { c, why: r.why ? t(r.why) : t(GX.stOff) }), true); break;
+      case 'UNAVAILABLE': say(fmt(t(GX.unavailable), { c, why: r.why ? t(r.why) : t(GX.stOff) }), true); break;
       case 'RATE': say(t(GX.rate), true); break;
       case 'COOLDOWN': say(fmt(t(GX.cooldownErr), { c, s: r.cd || 1 }), true); break;
       default: say(GX.err[r.error] ? t(GX.err[r.error]) : r.error === 'USAGE' ? usageOf(c) : fmt(t(GX.failed), { c, code: r.error }), true);
@@ -125,7 +134,13 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
     warphere: (d) => say(fmt(t(GX.summoned), { n: d.name })),
     notice: () => say(t(GX.noticeSent)),
     timerall: (d) => { say(d.secs ? fmt(t(GX.timerSet), { s: d.secs }) : t(GX.timerOff)); timer(d); },
-    eventstatus: (d) => say(fmt(t(GX.events), { d: (d.dungeons || []).map((x) => `${x.dungeon} ${x.state} ${x.n}`).join(', ') || '-' })),
+    eventstatus: (d) => { if (Array.isArray(d.events)) ev.set(d.events); say(fmt(t(GX.events), { e: ev.describe(), d: (d.dungeons || []).map((x) => `${x.dungeon} ${x.state} ${x.n}`).join(', ') || '-' })); },
+    specialevent: (d) => event(d), endevent: (d) => event(d), startmapevent: (d) => event(d), stopmapevent: (d) => event(d),
+    exprate: (d) => event(d), droprate: (d) => event(d), mesorate: (d) => event(d), bossdroprate: (d) => event(d),
+    servermessage: () => say(t(GX.bigSent)),
+    warpmap: (d) => say(fmt(t(GX.warpmap), { n: d.n | 0, zone: d.zone })),
+    job: (d) => { say(fmt(t(GX.jobSet), jobArgs(d, d.name))); if (d.self) reenter(d); },
+    skills: (d) => { if (d.self) takeSkills(d.ids); say(fmt(t(GX.skillsGot), { n: d.name, c: d.n | 0, job: d.job, o: Array.isArray(d.owned) ? d.owned.length : '?' })); },
     level: (d) => { if (d.self) setLevel(d.level); say(fmt(t(GX.leveled), { n: d.name, from: d.from, to: d.level })); },
     givedrachma: (d) => { say(fmt(t(GX.purse), { n: d.name, a: d.amount })); if (d.self) g.onlineProgress?.sync?.(); },
     item: (d) => { if (d.self) takeGrant(d.grant, d.item, d.n); say(fmt(t(GX.given), { n: d.name, item: itemName(d.item), c: d.n })); },
@@ -139,6 +154,36 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
     auditcommand: (d) => { const rows = d.rows || []; say(fmt(t(GX.audit), { n: rows.length })); for (const x of rows) say(`#${x.id} ${String(x.at || '').slice(5, 19).replace('T', ' ')} ${x.actor || '?'} (${x.role}) /${x.command} ${x.result}${x.error ? ' ' + x.error : ''}${x.target ? ' → ' + x.target : ''}`); },
     showsessions: (d) => say(fmt(t(GX.sessions), { on: d.online, day: d.entered_today, list: (d.zones || []).map((z) => `${z.zone} ${z.n}`).join(' · ') || '-' })),
   };
+
+  // the special events' answers: the list now (status), what started, what ended
+  function event(d) {
+    if (Array.isArray(d.events)) ev.set(d.events);
+    const kinds = (d.kinds || []).map((k) => t(GX.evKind[k] || GX.evKind.exp)).join(', ');
+    if (d.started) say(fmt(t(GX.evStarted), { k: kinds, x: d.x, m: d.minutes, zone: d.zone ? fmt(t(GX.evInZone), { zone: d.zone }) : '' }) + (d.label ? ` · ${d.label}` : ''));
+    else if (d.stopped) say(fmt(t(GX.evStopped), { n: d.ended | 0, k: kinds }));
+    else say(fmt(t(GX.evStatus), { list: ev.describe() }));
+  }
+  // /job: the server changed the character's job; this page holds the old one (its kit, its level and EXP), so it takes the
+  // server's level and EXP, saves the world and enters again (Back to title's way, main.js), where the new job loads
+  const jobArgs = (d, n) => ({ n, job: d.job, tier: d.tier, path: d.path ? ` (${d.path})` : '', l: d.level });
+  let reentering = false;
+  async function reenter(d) {
+    if (reentering) return; reentering = true;
+    say(t(GX.reenter)); g.ui?.toast?.(t(GX.reenter), 4000);
+    const h = H(); if (h && Number.isFinite(+d.level)) { h.level = +d.level; h.exp = Math.max(0, +d.exp || 0); }
+    g.leaving = true;
+    try { await g.online?.leave?.(g.state === 'play' ? g.onlineRecord?.() || null : null); } catch (e) { console.warn('[gm] job re-enter', e); }
+    finally { setTimeout(() => location.reload(), 600); }
+  }
+  // /skills: the v4 skills the server just recorded join her kit (skillsv4/online.js; the window and the bar follow)
+  function takeSkills(ids) {
+    const V4 = g.sv4; if (!V4 || !Array.isArray(ids) || !ids.length) return;
+    try {
+      V4.take(); const k = V4.V.kits[V4.V.applied]; if (!k) return;
+      k.skills = [...new Set([...k.skills, ...ids.filter((id) => V4.isV4(id))])];
+      V4.put(k); V4.registry?.refresh?.(true); g.syncHud?.(true); g.autosave?.();
+    } catch (e) { console.warn('[gm] skills', e); }
+  }
 
   // ---------------------------------------------------------------- the commands this page acts on (the server allowed and logged them)
   const placeNear = (x, z) => { let best = null, bd = Infinity; for (const [id, p] of Object.entries(PLACES)) { if (p.x == null) continue; const d = Math.hypot(x - p.x, z - p.z); if (d < (p.r || 60) * 1.4 && d < bd) { bd = d; best = { id, p }; } } return best; };
@@ -191,6 +236,11 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
       g.syncHud?.(true);
       say(fmt(t(GX.hpmp), { hp: Math.round(h.hp), mh: Math.round(mh), mp: Math.round(h.mp), mm: Math.round(mm) }));
     },
+    checkdmg() {
+      const h = H(); if (!h) return;
+      const W = h.W || {}, st = h.stats || {}, w = h.weapon && (ITEMS[h.weapon]?.name || itemOf(h.weapon)?.name);
+      say(fmt(t(GX.checkdmg), { w: w ? t(w) : h.weapon || '-', d: r1(+W.dmg || 0), p: r1(+st.power || 0), c: Math.round((+st.crit || 0) * 100), s: r1(+W.rate || +W.speed || 1), gd: r1(+st.guard || 0), l: h.level }));
+    },
     recharge() {
       const h = H(); if (!h) return;
       const mm = h.maxMp ?? h.stats?.maxMp; if (mm) h.mp = mm;
@@ -232,14 +282,20 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
     if (m?.k === 'heal') { heal(); say(fmt(t(GX.healedBy), { n: by })); }
     else if (m?.k === 'level' && Number.isFinite(+m.level)) { setLevel(+m.level); say(fmt(t(GX.levelBy), { n: by, l: m.level })); }
     else if (m?.k === 'purse' && Number.isFinite(+m.amount)) { g.onlineProgress?.sync?.(); say(fmt(t(GX.purseBy), { n: by, a: m.amount })); }
+    else if (m?.k === 'job' && typeof m.job === 'string') { say(fmt(t(GX.jobBy), jobArgs(m, by))); reenter(m); }
+    else if (m?.k === 'skills' && Array.isArray(m.ids)) { takeSkills(m.ids); say(fmt(t(GX.skillsBy), { n: by, c: m.ids.length })); }
     else if (m?.k === 'give' && typeof m.item === 'string') { const n = Math.max(1, Math.min(999, +m.n | 0)); if (takeGrant(m.g, m.item, n)) say(fmt(t(GX.givenBy), { n: by, item: itemName(m.item), c: n })); }
   }
   const offs = [];
   if (rt?.on && rt.meId?.()) offs.push(rt.on('player:' + rt.meId(), (m, meta) => { if (meta?.event === 'gm_cmd' && !meta.signed) obey(m); }));
   if (rt?.on) offs.push(rt.on('chat:global', (m, meta) => {
     if (meta?.signed) return;
-    if (meta?.event === 'gm_notice' && typeof m?.text === 'string') { const li = chat.system(`${t(GX.notice)} · ${m.n || 'GM'}: ${m.text}`); li?.classList?.add('gmnotice'); sfx('ui'); }
+    if (meta?.event === 'gm_notice' && typeof m?.text === 'string') {
+      const s = `${t(GX.notice)} · ${m.n || 'GM'}: ${m.text}`, li = chat.system(s); li?.classList?.add('gmnotice'); sfx('ui');
+      if (m.big) g.ui?.toast?.(s, 8000); // (/servermessage: also across the screen)
+    }
     else if (meta?.event === 'gm_timer') timer(m);
+    else if (meta?.event === 'gm_event') ev.heard(m);
   }));
 
   // ---------------------------------------------------------------- the chat's hooks
@@ -253,8 +309,8 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
   // the ignore list and a running countdown, once (quietly: nothing is said when the server part is missing)
   loadRegistry().catch(() => {});
 
-  const api = { exec, panel, obey, timer, loadRegistry, client: CLIENT, get registry() { return reg; }, get installed() { return installed; },
-    dispose() { for (const f of offs) f?.(); panel.dispose(); clearInterval(timerT); timerEl?.remove(); } };
+  const api = { exec, panel, obey, timer, loadRegistry, events: ev, client: CLIENT, get registry() { return reg; }, get installed() { return installed; },
+    dispose() { for (const f of offs) f?.(); panel.dispose(); ev.dispose(); clearInterval(timerT); timerEl?.remove(); } };
   g.gmcmd = api;
   return api;
 }

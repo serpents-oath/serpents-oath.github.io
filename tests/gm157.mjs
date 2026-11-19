@@ -1,10 +1,10 @@
 // gm157 (the rebuild of gm144, Roy 13.11 "Complete GM / admin command system"): the client side.
 //   data   registry.js against Documentation/GM_COMMANDS.md (every command of the audit table, its disposition, role and state;
-//          the counts 156 / 52 / 43 / 61) and the stand-in server (js/online/gmcmd/dev.js) against the registry's role filter
+//          the counts 157 / 69 / 33 / 55 since gmcmds) and the stand-in server (js/online/gmcmd/dev.js) against the registry's role filter
 //   game   a real page (?mode=online, a dev start), a real chat (js/online/chat.js) on a stand-in realtime layer whose rpc is the
 //          stand-in server (built from the registry, the same rules as the SQL; the SQL itself: tests/gm157_sql.mjs):
-//          the server part missing (the window says so, a new command gets the chat's usual answer, /specialevent is reserved);
-//          a player (7 commands, no switch); an admin (52 run, 156 with the switch, categories, search, a detail page with the
+//          the server part missing (the window says so, a new command gets the chat's usual answer, /specialevent says so);
+//          a player (7 commands, no switch); an admin (69 run, 157 with the switch, categories, search, a detail page with the
 //          warning, "To chat" fills the field and sends nothing); /ban asks in a dialog (Cancel: nothing; Run it: the nonce);
 //          a grant carries an idempotency key and is taken once; /spawn, /warp, /hpmp, /recharge on the page; the ignore
 //          list hides lines; the server's notice and countdown; Hebrew: the same layout (not mirrored)
@@ -30,17 +30,17 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
 if (want('data')) {
   const md = readFileSync(path.join(ROOT, 'Documentation/GM_COMMANDS.md'), 'utf8');
   const rows = [...md.matchAll(/^\| `\/([a-z]+)` \| ([A-Z_]+)[^|]*\| ([^|]+) \| ([^|]+) \|/gm)].map((m) => ({ name: m[1], disp: m[2], role: m[3].trim(), state: m[4].trim() }));
-  ok('data: GM_COMMANDS.md lists every one of the 156 commands once (and 3 aliases of their own: /reach /follow /summon)', rows.length === 159 && new Set(rows.map((r) => r.name)).size === 159 && COMMANDS.every((c) => rows.some((r) => r.name === c.name)) && rows.every((r) => resolve(r.name)), rows.length);
+  ok('data: GM_COMMANDS.md lists every one of the 157 commands once (and 3 aliases of their own: /reach /follow /summon)', rows.length === 160 && new Set(rows.map((r) => r.name)).size === 160 && COMMANDS.every((c) => rows.some((r) => r.name === c.name)) && rows.every((r) => resolve(r.name)), rows.length);
   const roleWord = { player: 'player', gm: 'GM', admin: 'admin', owner: 'owner (SQL only)' };
   const bad = rows.filter((r) => { const c = COMMANDS.find((x) => x.name === r.name) || { ...resolve(r.name), disp: 'ALIAS' }; return c.disp !== r.disp || roleWord[roleOf(c.min)] !== r.role || ({ on: 'on', off: 'off', na: 'n/a' })[c.avail] !== r.state; });
   ok('data: each command\'s disposition, least role and state are as the audit says', !bad.length, bad.slice(0, 5));
   const n = (f) => COMMANDS.filter(f).length;
-  ok('data: 52 run, 43 off, 61 not applicable', n((c) => c.avail === 'on') === 52 && n((c) => c.avail === 'off') === 43 && n((c) => c.avail === 'na') === 61);
+  ok('data: 69 run, 33 off, 55 not applicable (gmcmds)', n((c) => c.avail === 'on') === 69 && n((c) => c.avail === 'off') === 33 && n((c) => c.avail === 'na') === 55);
   ok('data: confirmation on /ban, /level, /item, /givedrachma; every IMPLEMENT that runs has a usage and an example', ['ban', 'level', 'item', 'givedrachma'].every((x) => resolve(x).confirm) && COMMANDS.filter((c) => c.disp === 'IMPLEMENT' && c.avail === 'on').every((c) => c.usage.startsWith('/' + c.name) && c.ex.length));
   const D0 = devGmServer({ level: 0 }), D3 = devGmServer({ level: 3 }), D5 = devGmServer({ level: 5 });
   const [r0, r3, r5] = await Promise.all([D0, D3, D5].map((D) => D.rpc('gm_registry')));
   const on = (r) => r.commands.filter((c) => c.state === 'on').length;
-  ok('data: the stand-in server lists as the SQL does (player 7, GM 38 run, admin 156 / 52)', r0.commands.length === 7 && on(r3) === 38 && r5.commands.length === 156 && on(r5) === 52, [r0.commands.length, on(r3), r5.commands.length, on(r5)]);
+  ok('data: the stand-in server lists as the SQL does (player 7, GM 40 run, admin 157 / 69)', r0.commands.length === 7 && on(r3) === 40 && r5.commands.length === 157 && on(r5) === 69, [r0.commands.length, on(r3), r5.commands.length, on(r5)]);
   ok('data: the client never grants: no role in registry.js or index.js is written anywhere', !/setStaffRole|is_admin\s*=|role\s*=\s*'(gm|admin)'/.test(readFileSync(path.join(ROOT, 'js/online/gmcmd/index.js'), 'utf8') + readFileSync(path.join(ROOT, 'js/online/gmcmd/panel.js'), 'utf8')));
 }
 
@@ -84,7 +84,7 @@ if (want('game')) {
     const un = await send('/notice hello');
     ok('game: not installed: a new command gets the chat\'s usual "No such command"', /No such command/.test(un.at(-1)), un);
     const sp = await send('/specialevent');
-    ok('game: not installed: /specialevent answers that it is reserved for Tartarus (nothing starts)', /reserved for the Tartarus/.test(sp.at(-1)), sp);
+    ok('game: not installed: /specialevent says the server part is missing (nothing starts)', /needs the server part/.test(sp.at(-1)), sp);
     await T(() => __T.G.panel.close());
 
     // ---- a player
@@ -101,17 +101,17 @@ if (want('game')) {
     await T(() => { __T.D.level = 5; });
     await send('/cmd'); await sleep(300);
     const ad = await T(() => ({ n: document.querySelectorAll('#gmcmd .gmrow').length, sub: document.querySelector('#gmcmd .whead .sub').textContent, sw: !document.querySelector('#gmcmd .gmoff').hidden, pager: document.querySelector('#gmcmd .gmpager span').textContent }));
-    ok('game: an admin: 52 available, 8 a page, the unavailable switch', ad.n === 8 && /52 available · Your role: Admin/.test(ad.sub) && ad.sw && /Page 1 of 7 · 52/.test(ad.pager), ad);
+    ok('game: an admin: 69 available, 8 a page, the unavailable switch', ad.n === 8 && /69 available · Your role: Admin/.test(ad.sub) && ad.sw && /Page 1 of 9 · 69/.test(ad.pager), ad);
     await click('#gmcmd .gmoff input'); await sleep(150);
     const all = await T(() => ({ all: document.querySelector('#gmcmd .gmcat small').textContent, cats: [...document.querySelectorAll('#gmcmd .gmcat')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()) }));
-    ok('game: with the switch: all 156 in 9 categories', all.all === '156' && all.cats.length === 10 && all.cats.includes('Moderation18'), all);
+    ok('game: with the switch: all 157 in 9 categories', all.all === '157' && all.cats.length === 10 && all.cats.includes('Moderation18'), all);
     await click('#gmcmd .gmcat[data-v="moderation"]'); await sleep(150);
     const mod = await T(() => [...document.querySelectorAll('#gmcmd .gmrow')].map((e) => e.querySelector('.gmname').textContent + (e.querySelector('.gmbang') ? '!' : '') + '|' + [...e.querySelectorAll('.gmtag')].map((x) => x.textContent).join(',')));
     ok('game: Moderation: /ban first with its "!", /jail marked "Not in this game"', mod[0] === '/ban!|GM' && mod.some((x) => x === '/jail|Not in this game,GM'), mod);
     if (SHOTS) await shot('gm157_cmd.png');
     await fill('#gmcmd .gmq', 'boss'); await sleep(150);
     const se = await T(() => [...document.querySelectorAll('#gmcmd .gmrow .gmname')].map((e) => e.textContent));
-    ok('game: search "boss" finds the boss commands (names and descriptions)', se.includes('/zakum') && se.includes('/bossphase'), se);
+    ok('game: search "boss" finds the boss commands (names and descriptions; gmcmds: the boss-spoils events too)', se.includes('/zakum') && se.includes('/specialevent'), se);
     await fill('#gmcmd .gmq', ''); await click('#gmcmd .gmcat[data-v="moderation"]'); await click('#gmcmd .gmrow[data-v="ban"]'); await sleep(150);
     const det = await T(() => ({ warn: document.querySelector('#gmcmd .gmwarn')?.textContent, usage: document.querySelector('#gmcmd .gmcode code')?.textContent, ex: document.querySelectorAll('#gmcmd .gmcode').length, facts: document.querySelector('#gmcmd .gmfacts')?.textContent }));
     ok('game: the /ban page: the warning, the usage, 2 examples, the role it needs, confirmation', /Careful/.test(det.warn) && det.usage === '/ban <name> <minutes|perm> <reason>' && det.ex === 3 && /GM \(2: Moderator\)/.test(det.facts) && /Allowed for you/.test(det.facts) && /confirmation/.test(det.facts), det);
@@ -177,6 +177,28 @@ if (want('game')) {
     });
     ok('game: an ignored player\'s line is not shown; others are', !ig.gold && ig.hello, ig);
     ok('game: the server\'s notice and countdown', ig.notice.length === 1 && /Notice · Arete: The gate opens at noon/.test(ig.notice[0]) && /^01:(2|3)\d/.test(ig.timer || ''), ig);
+
+    // ---- gmcmds (Roy 19.11): a special event (confirmed, then followed here), a zone's event elsewhere, /checkdmg, the big message
+    const evr = await T(async () => {
+      const wait = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); };
+      const m0 = __g.expMult?.() || 1;
+      const p = __T.chat.send('/specialevent exp 2 30'); await wait(() => document.querySelector('.gmconfirm'));
+      document.querySelector('.gmconfirm [data-a="yes"]').click(); await p; await new Promise((r) => setTimeout(r, 100));
+      const started = __T.last()[0], mult = (__g.expMult?.() || 1) / m0, live = __T.G.events.live().length;
+      __T.rt.deliver('chat:global', { k: 'end', events: [], kinds: ['exp'], n: 'Arete' }, 'gm_event');
+      const after = (__g.expMult?.() || 1) / m0, ended = __T.last()[0];
+      __T.rt.deliver('chat:global', { k: 'start', events: [{ id: 9, kind: 'drachma', x: 3, zone: 'nowhere', ends: Date.now() + 60000 }], kinds: ['drachma'], x: 3, minutes: 1, zone: 'nowhere', n: 'Arete' }, 'gm_event');
+      const elsewhere = __T.G.events.mult('drachma');
+      __T.rt.deliver('chat:global', { k: 'start', events: [{ id: 10, kind: 'drachma', x: 3, zone: 'elaia', ends: Date.now() + 60000 }], kinds: ['drachma'], x: 3, minutes: 1, zone: 'elaia', n: 'Arete' }, 'gm_event');
+      const here = __T.G.events.mult('drachma');
+      await __T.chat.send('/checkdmg'); const cd = __T.last()[0];
+      __T.rt.deliver('chat:global', { n: 'Arete', text: 'Server restarts soon', big: true, at: 5 }, 'gm_notice');
+      return { started, mult, live, after, ended, elsewhere, here, cd, big: [...document.querySelectorAll('#rt-chat .gmnotice')].length };
+    });
+    ok('game: /specialevent exp 2 30: confirmed, announced, x2 on her EXP; the server\'s end takes it off', /Event started: EXP ×2 for 30 minutes/.test(evr.started) && evr.mult === 2 && evr.live === 1 && evr.after === 1 && /is over/.test(evr.ended), evr);
+    ok('game: a zone\'s event counts only in that zone', evr.elsewhere === 1 && evr.here === 3, evr);
+    ok('game: /checkdmg: her damage numbers; /servermessage\'s big notice shows in the chat', /weapon damage [\d.]+ · power [\d.]+ · crit \d+%/.test(evr.cd) && evr.big === 2, evr);
+    await T(() => __T.rt.deliver('chat:global', { k: 'end', events: [], kinds: ['drachma'], n: 'Arete' }, 'gm_event'));
 
     // ---- Hebrew: the same layout
     await T(() => __T.G.panel.close());

@@ -1,14 +1,14 @@
 // gm157 (the rebuild of gm144, Roy 13.11 "Complete GM / admin command system"): the server part on a plain local Postgres.
 // The migration files of the rounds after 11.11 are lost; server/supabase/setup.sql is the truth, so the database is made
 // from the Supabase stand-in (tests/sql/supabase_stub.sql) + the whole setup.sql (which ends with 20261214100000_gm_commands.sql).
-//   registry   js/online/gmcmd/registry.js and the SQL agree (tools/gm/make-registry-sql.mjs --check); 156 rows
+//   registry   js/online/gmcmd/registry.js and the SQL agree (tools/gm/make-registry-sql.mjs --check); 157 rows (gmcmds: /skills)
 //   lists      gm_registry(): signed out refused; a player sees the 7 player commands only; a GM up to the GM's level, the
-//              unavailable ones marked; an unlocked admin all 156 (52 run)
-//   dispatch   unknown, forbidden (aliases too), unavailable (/specialevent: reserved for Tartarus, off), owner commands, the
+//              unavailable ones marked; an admin all 157 (gmcmds: an ADMIN character, no code)
+//   dispatch   unknown, forbidden (aliases too), /specialevent an admin's (gmcmds: built, tests/gmcmds_sql.mjs), owner commands, the
 //              chat / panel / client hand-offs and the client bounds, deny-by-default for a player
 //   commands   /ignore /unignore /ignored, /notice, /ban (confirmation nonce: once, bound to the line; staff never banned;
 //              a reason), /givedrachma and /item with an idempotency key (once), /level, /setstat, /getacc, /auditcommand
-//              (redacted), /commandstatus, /eventstatus (Tartarus not installed)
+//              (redacted), /commandstatus, /eventstatus (the running events)
 //   safety     the rate limit, the cooldown, the owner's switch (gm_command_set: SQL only), the audit append-only and chained,
 //              no client grant on the private tables or the owner's switch
 //   PG_USER=pggm PG_PORT=9757 node tests/gm157_sql.mjs        (needs the Postgres 16 server binaries and root; skipped without)
@@ -28,10 +28,10 @@ const done = () => { console.log(`GM157 SQL: ${pass} passed, ${fail} failed`); p
 // ------------------------------------------------------------------ the registry, without a database
 let chk = ''; try { chk = execFileSync('node', [path.join(ROOT, 'tools/gm/make-registry-sql.mjs'), '--check'], { encoding: 'utf8' }); } catch (e) { chk = 'FAILED ' + (e.stderr || e.message); }
 ok('registry: the migration and setup.sql hold exactly what registry.js makes', /the SQL agrees/.test(chk), chk.trim());
-ok('registry: 156 commands, unique names, aliases unique too', COMMANDS.length === 156 && new Set(COMMANDS.flatMap((c) => [c.name, ...c.aliases])).size === 156 + COMMANDS.reduce((n, c) => n + c.aliases.length, 0));
+ok('registry: 157 commands, unique names, aliases unique too', COMMANDS.length === 157 && new Set(COMMANDS.flatMap((c) => [c.name, ...c.aliases])).size === 157 + COMMANDS.reduce((n, c) => n + c.aliases.length, 0));
 ok('registry: every alias row leads to a command that exists, with the same rules', COMMANDS.filter((c) => c.aliasOf).every((c) => resolve(c.name)?.name === c.aliasOf));
 ok('registry: every text in he, en and es', COMMANDS.every((c) => [c.sum, c.why, c.warn].filter(Boolean).every((o) => o.he && o.en && o.es)));
-ok('registry: /specialevent is reserved for Tartarus and off', (() => { const c = resolve('specialevent'); return c.avail === 'off' && /TARTARUS/.test(c.sum.en) && c.handler === 'none'; })());
+ok('registry: /specialevent is built (gmcmds, Roy 19.11): on, run by the server, an admin\'s', (() => { const c = resolve('specialevent'); return c.avail === 'on' && c.handler === 'server' && c.min === 4 && resolve('startevent') === c; })());
 
 if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or not root)', true); done(); }
 
@@ -55,15 +55,15 @@ const P = char(uP, 'Phaidra'), Q = char(uQ, 'Dolon'), G = char(uG, 'Lykon'), A =
 for (const [u, c] of [[uP, P], [uQ, Q], [uG, G], [uA, A]]) enter(u, c);
 pg.q(`update public.characters set role = 'gm' where id = '${G}'`);
 pg.makeAdmin(uA, A);
-ok('sql: the roles: player 0, GM 3, unlocked admin 5', [uP, uG, uA].map((u) => +pg.one(`select private.gm_level('${u}')`)).join() === '0,3,5');
+ok('sql: the roles: player 0, GM 3, admin 5', [uP, uG, uA].map((u) => +pg.one(`select private.gm_level('${u}')`)).join() === '0,3,5');
 
 // ------------------------------------------------------------------ the lists
 ok('sql: gm_registry signed out is refused', pg.err('select public.gm_registry()') === 'NOT_SIGNED_IN');
 const RP = J('select public.gm_registry()', uP), RG = J('select public.gm_registry()', uG), RA = J('select public.gm_registry()', uA);
 const avail = (R) => R.commands.filter((c) => c.state === 'on').length;
 ok('sql: a player sees the 7 player commands, nothing else, all runnable', RP.role === 'player' && RP.commands.length === 7 && RP.commands.every((c) => c.need === 0 && c.state === 'on'), RP.commands.map((c) => c.name));
-ok('sql: a GM sees every command up to level 3 (38 run), the others marked with a reason', RG.role === 'gm' && RG.commands.every((c) => c.need <= 3) && avail(RG) === 38 && RG.commands.filter((c) => c.state !== 'on').every((c) => c.why?.en), { n: RG.commands.length, avail: avail(RG) });
-ok('sql: an unlocked admin sees all 156 (52 run)', RA.role === 'admin' && RA.commands.length === 156 && avail(RA) === 52, { n: RA.commands.length, avail: avail(RA) });
+ok('sql: a GM sees every command up to level 3 (40 run), the others marked with a reason', RG.role === 'gm' && RG.commands.every((c) => c.need <= 3) && avail(RG) === 40 && RG.commands.filter((c) => c.state !== 'on').every((c) => c.why?.en), { n: RG.commands.length, avail: avail(RG) });
+ok('sql: an admin sees all 157 (69 run)', RA.role === 'admin' && RA.commands.length === 157 && avail(RA) === 69, { n: RA.commands.length, avail: avail(RA) });
 ok('sql: the list is in the registry\'s order, with its texts', RA.commands.map((c) => c.name).join() === COMMANDS.map((c) => c.name).join() && RA.commands[0].sum.he === COMMANDS[0].sum.he);
 ok('sql: an alias row carries its canonical command\'s rules (summon -> warphere, healperson -> heal)', (() => { const h = RA.commands.find((c) => c.name === 'healperson'); return h.need === 2 && h.handler === 'server' && h.alias_of === 'heal'; })());
 
@@ -75,9 +75,7 @@ ok('sql: a player asking for /spawn, /ban, /item, /setgmlevel, /shutdown: FORBID
 ok('sql: ... and each refusal is written down', +pg.one(`select count(*) from private.gm_audit where actor_id = '${uP}' and result = 'denied'`) === n0 + 5);
 ok('sql: an alias asks the same permission (/summon, /reach, /healperson as a player)', ['/summon Dolon', '/reach Dolon', '/healperson Dolon'].every((l) => exec(uP, l).error === 'FORBIDDEN'));
 ok('sql: /specialevent is forbidden to a player', exec(uP, '/specialevent').error === 'FORBIDDEN');
-const se = exec(uG, '/specialevent');
-ok('sql: /specialevent for a GM: UNAVAILABLE (reserved for Tartarus, not installed), never another event', se.error === 'UNAVAILABLE' && se.state === 'off' && /Tartarus/.test(se.why?.en || ''), se);
-ok('sql: /startevent: not applicable (no regular events), it does not start Tartarus', exec(uG, '/startevent tartarus').state === 'na');
+ok('sql: /specialevent and its alias /startevent are an admin\'s: a GM is refused (gmcmds)', exec(uG, '/specialevent').error === 'FORBIDDEN' && exec(uG, '/startevent exp 2 5').error === 'FORBIDDEN');
 ok('sql: an owner command for an unlocked admin: UNAVAILABLE with its reason, for a GM: FORBIDDEN', exec(uA, '/killmap').error === 'UNAVAILABLE' && exec(uG, '/killmap').error === 'FORBIDDEN');
 ok('sql: an admin command for a GM: FORBIDDEN (/level, /item, /givedrachma)', ['/level 5', '/item potion_hp', '/givedrachma 5'].every((l) => exec(uG, l).error === 'FORBIDDEN'));
 const w = exec(uP, '/w Dolon hi'), cm = exec(uP, '/cmd search warp');
@@ -143,9 +141,9 @@ ok('sql: /setstat with an unknown stat: STAT_UNKNOWN', exec(uA, '/setstat charm 
 const au = exec(uA, '/auditcommand 20');
 ok('sql: /auditcommand: the latest rows with character names, never account ids', au.ok && au.data.rows.length === 20 && au.data.rows.some((r) => r.actor === 'Lykon') && ![uP, uQ, uG, uA].some((u) => JSON.stringify(au.data).includes(u)), au.data.rows[0]);
 const cs = exec(uA, '/commandstatus');
-ok('sql: /commandstatus: counts, the environment, the audit chain whole', cs.ok && cs.data.commands === 156 && cs.data.na === 61 && cs.data.off === 43 && cs.data.chain_broken === 0 && cs.data.env === 'production', cs.data);
+ok('sql: /commandstatus: counts, the environment, the audit chain whole', cs.ok && cs.data.commands === 157 && cs.data.na === 55 && cs.data.off === 33 && cs.data.chain_broken === 0 && cs.data.env === 'production', cs.data);
 const es = exec(uG, '/eventstatus');
-ok('sql: /eventstatus: Tartarus read-only, not installed', es.ok && es.data.special.event === 'tartarus' && es.data.special.installed === false, es.data);
+ok('sql: /eventstatus: the running events (none yet), the dungeons', es.ok && Array.isArray(es.data.events) && es.data.events.length === 0 && Array.isArray(es.data.dungeons), es.data);
 
 // ------------------------------------------------------------------ safety
 pg.q(`update private.online_config set value = value || '{"burst": 3, "per_s": 0.01}'::jsonb where key = 'gm'`); fresh();
@@ -162,5 +160,5 @@ ok('sql: the audit chain holds', +pg.one('select private.gm_audit_broken(1000)')
 ok('sql: no client role may read the private tables or run the owner\'s switch', pg.one(`select bool_or(has_table_privilege(r, t, 'select')) from unnest(array['anon','authenticated']) r, unnest(array['private.gm_audit','private.gm_commands','private.gm_confirm','private.gm_idem','private.chat_ignores']) t`) === 'f'
   && pg.one(`select has_function_privilege('authenticated', 'public.gm_command_set(text, boolean)', 'execute')`) === 'f'
   && pg.one(`select has_function_privilege('authenticated', 'public.gm_exec(text, jsonb, uuid, text)', 'execute') and has_function_privilege('authenticated', 'public.gm_registry()', 'execute') and not has_function_privilege('anon', 'public.gm_exec(text, jsonb, uuid, text)', 'execute')`) === 't');
-ok('sql: running the file again is safe (the switch kept, the rows the same)', (() => { pg.q(`select public.gm_command_set('spawn', false)`); pg.migrate('20261214100000_gm_commands.sql'); return +pg.one('select count(*) from private.gm_commands') === 156 && pg.one(`select flag_on from private.gm_commands where name = 'spawn'`) === 'f'; })());
+ok('sql: running the file again is safe (the switch kept, the rows the same)', (() => { pg.q(`select public.gm_command_set('spawn', false)`); pg.migrate('20261214100000_gm_commands.sql'); pg.migrate('20261224100000_gm_admin_events.sql'); return +pg.one('select count(*) from private.gm_commands') === 157 && pg.one(`select flag_on from private.gm_commands where name = 'spawn'`) === 'f'; })());
 done();
