@@ -980,6 +980,8 @@ end $$;
 
 -- who these characters are (for the names over their heads) and the key each signs with now. Only characters that
 -- entered the world in the last day come back. Up to 64 at a time.
+-- 20261117120000_who_jobs.sql gives rt_who more columns; drop it first so pasting setup.sql again over a newer database works
+drop function if exists public.rt_who(uuid[]);
 create or replace function public.rt_who(p_ids uuid[]) returns table (character_id uuid, name text, level int, appearance jsonb, pubkey text)
 language plpgsql stable security definer set search_path = ''
 as $$
