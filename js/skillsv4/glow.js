@@ -283,18 +283,24 @@ const mat = (key, vs, fs, uniforms) => { const m = new THREE.ShaderMaterial({ ve
 const ARC_VS = `uniform float uR0; uniform float uR1; uniform float uSpan; uniform float uLift; varying vec2 vUv;
 void main(){ vUv = position.xy; float a = (position.x - .5) * uSpan, r = mix(uR0, uR1, position.y);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(sin(a) * r, uLift * position.y, cos(a) * r, 1.); }`;
+// slashcrisp (Roy 19.11: "the slashes need to look CRISP and well animated"): a clean crescent. Its outer rim (v .86) is a sharp
+// edge, anti-aliased by fwidth (no soft smear), with a thin hot line on it and a hairline glow just outside; the body thins toward
+// the inside. Along the sweep (s: 0 the tail's end, 1 the head) it tapers to a point at both tips, widest a little behind the head,
+// and fades from the tail while the head stays bright
 const ARC_FS = `uniform float uHead; uniform float uTail; uniform float uFade; uniform float uThick; uniform float uHalo; uniform vec3 cD; uniform vec3 cM; uniform vec3 cH; varying vec2 vUv;
 void main(){
   float u = vUv.x, v = vUv.y, s = (u - (uHead - uTail)) / max(uTail, 1e-3);
-  if (s < 0. || u > uHead + .02) discard;
-  s = clamp(s, 0., 1.);
-  float th = pow(sin(3.14159 * pow(s, .6)), .55) * uThick, outer = .82, inner = outer - th * .7, w = (v - inner) / max(1e-3, outer - inner);
-  float band = smoothstep(-.05, .2, w) * smoothstep(1.08, .9, w);
-  float halo = (exp(-max(0., -w) * 4.) * step(w, 1.) * .3 + exp(-max(0., w - 1.) * 7.) * step(1., w) * .45) * uHalo;
-  float tail = smoothstep(0., .7, s) * uFade;
-  vec3 col = mix(cD, cM, smoothstep(0., .7, w)) + cH * smoothstep(.7, .97, w) * .9;
-  float I = band * tail, H = halo * (1. - band) * tail;
-  gl_FragColor = vec4(col * I + mix(cM, cH, .3) * H * .7, I * .8);
+  if (s < 0. || s > 1.) discard;
+  float tp = pow(s, .8) * sqrt(clamp((1. - s) / .14, 0., 1.));
+  float outer = .86, th = uThick * .58 * tp, inner = outer - th, aa = fwidth(v) * 1.25 + 1e-4, au = fwidth(u) * 1.5 + 1e-4;
+  float inside = smoothstep(inner - aa, inner + aa, v) * (1. - smoothstep(outer - aa, outer + aa, v)) * smoothstep(0., au, 1. - s);
+  float w = clamp((v - inner) / max(th, 1e-3), 0., 1.);
+  float line = smoothstep(outer - aa * 3. - .012, outer - aa, v);
+  vec3 col = mix(mix(cD, cM, smoothstep(0., .55, w)), cH, smoothstep(.5, .95, w));
+  col = mix(col, vec3(1., .98, .94), line * .6 * smoothstep(.25, .9, s));
+  float tail = smoothstep(0., .45, s) * uFade, a = inside * mix(.42, 1., w * w) * tail;
+  float glow = exp(-max(0., v - outer) / (.02 + aa)) * step(outer, v) * .4 * uHalo * tp * tail;
+  gl_FragColor = vec4(col * a + mix(cM, cH, .5) * glow, a * .9);
 }`;
 // glowArc(c, P, yaw, o): P the sweep's centre (her chest, usually), yaw the middle of the sweep. o.r0 (.5; 0: a fan from P),
 // r1 (3), span (2.4 rad), dir (1: sweeps right to left as she sees it; -1 the other way), roll (rad: tilts the plane round the
@@ -305,7 +311,7 @@ export function glowArc(c, P, yaw, o = {}) {
   const g = c.g || c, t = T(c, o), U = { uR0: { value: o.r0 ?? .5 }, uR1: { value: o.r1 ?? 3 }, uSpan: { value: o.span ?? 2.4 }, uLift: { value: o.lift ?? .3 }, uHead: { value: 0 }, uTail: { value: o.tail ?? .8 }, uFade: { value: 1 }, uThick: { value: o.thick ?? 1 }, uHalo: { value: t.halo }, ...COLS() };
   setCols(U, o.color || '#ffb040');
   const m = new THREE.Mesh(sectorGeo(), mat('arc', ARC_VS, ARC_FS, U)); m.frustumCulled = false; m.renderOrder = 18;
-  m.rotation.order = 'YZX'; m.rotation.set(0, yaw, o.roll || 0); if (o.dir !== -1) m.scale.x = -1; // (dir 1: the head runs from yaw + span/2 to yaw - span/2, as the sparks)
+  m.rotation.order = 'YZX'; m.rotation.set(0, yaw, o.roll || 0); if (o.dir !== -1) m.scale.x = -1; const sx = m.scale.x; // (dir 1: the head runs from yaw + span/2 to yaw - span/2, as the sparks)
   m.position.set(P.x, P.y, P.z);
   const head = o.head ?? .16, life = (o.life ?? .45) * t.life + (o.hold || 0), d = o.delay || 0, tail0 = o.tail ?? .8;
   if (o.light !== false) { const mid = { x: P.x + Math.sin(yaw) * (o.r1 ?? 3) * .6, y: P.y, z: P.z + Math.cos(yaw) * (o.r1 ?? 3) * .6 };
@@ -318,8 +324,12 @@ export function glowArc(c, P, yaw, o = {}) {
   const ent = kit.add(m, life + d, (e) => {
     const tt = e.t - d; if (tt < 0) { m.visible = false; return; } m.visible = true;
     const f = o.follow?.(); if (f) m.position.set(f.x, f.y, f.z);
-    U.uHead.value = ease(clamp01(tt / head)); const hold = o.hold || 0, q = clamp01((tt - head - hold) / Math.max(.05, life - head - hold));
-    U.uTail.value = Math.max(.02, tail0 * (1 - q * .9)); U.uFade.value = 1 - clamp01((q - .35) / .65);
+    // slashcrisp: the head draws on along the arc fast, easing out (quartic); as it lands the crescent kicks out a touch and settles
+    // (+4.5% radius over .09 s); then the tail runs in after the head (the lit part shortens and thins from its end) and it fades last
+    const p = clamp01(tt / head), hold = o.hold || 0, q = clamp01((tt - head - hold) / Math.max(.05, life - head - hold));
+    U.uHead.value = 1 - (1 - p) ** 4;
+    const k = 1 + .045 * (tt > head ? Math.sin(Math.PI * clamp01((tt - head) / .09)) : 0); m.scale.set(sx * k, k, k);
+    U.uTail.value = Math.max(.02, tail0 * (1 - q) ** 1.6); U.uFade.value = 1 - clamp01((q - .6) / .4);
   });
   return ent;
 }

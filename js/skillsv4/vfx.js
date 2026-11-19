@@ -132,7 +132,7 @@ function glowSlash(c, P, yaw, o) {
     const W = size * (o.span ?? 1) * (o.kind === 'flick' ? .6 : 1), sp = span * Math.min(1.25, Math.max(.75, o.span ?? 1)), r1 = W / (2 * Math.sin(sp / 2)), L = (o.lead ?? .25) * i;
     const cx = P.x + Math.sin(yaw) * (L - r1 * .78), cz = P.z + Math.cos(yaw) * (L - r1 * .78), cy = o.ground != null ? o.ground + .06 : P.y;
     const e = glowArc(c, { x: cx, y: cy, z: cz }, yaw, { r0: r1 * .15, r1, span: sp, thick: thick * (o.thick ?? 1), dir, roll: o.ground != null ? 0 : roll * .6, lift: o.ground != null ? .08 : .3,
-      color, head: Math.min(.24, Math.max(.1, life * .75)), life: Math.max(.4, life * 2.1), delay: ((o.delay || 0) + i * (o.gap ?? 1)) * BEAT, light: i === 0 });
+      color, head: Math.min(.24, Math.max(.1, life * .75)), life: Math.max(.32, life * 1.7), delay: ((o.delay || 0) + i * (o.gap ?? 1)) * BEAT, light: i === 0 });
     first ??= e; size *= o.step ?? .85; if (o.alt !== false) { dir = -dir; roll = -roll; }
   }
   if (o.motif) glowSparks(c, { x: P.x, y: P.y, z: P.z }, { color, n: (o.mn ?? 3) * 3, dir: { x: Math.sin(yaw), z: Math.cos(yaw) }, spread: 1.8, delay: (o.delay || 0) * BEAT + .08 });
