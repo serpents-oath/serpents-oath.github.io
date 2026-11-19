@@ -3753,12 +3753,21 @@ function iconRig(px = ICON) {
   const out = document.createElement('canvas'); out.width = out.height = ICON;
   IR = { R, scene, holder, canvas, px, out, ctx: out.getContext('2d', { willReadFrequently: true }) };
   RIGS.set(px, IR);
+  const me = IR; canvas.addEventListener('webglcontextlost', () => dropRig(me)); // (itemicons: a lost context draws nothing; the next icon makes a new rig)
   return IR;
+}
+// itemicons (Roy 19.11, "the items' icons are not always visible"): a rig whose WebGL context was lost (a driver reset, the GPU
+// process restarting, too many contexts) or that drew an empty picture is let go, and the next icon is drawn on a new one
+function dropRig(I) {
+  if (RIGS.get(I.px) !== I) return;
+  RIGS.delete(I.px); if (IR === I) IR = null;
+  try { I.R.renderer.dispose(); I.R.renderer.forceContextLoss?.(); } catch { /* already gone */ }
 }
 const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _q = new THREE.Quaternion();
 // fit `obj` (already rotated) into the icon; vertices with obj-local z < crop are ignored (long hafts run off the corner)
 export function renderIcon(obj, crop = -Infinity, margin = 1.06) {
-  const I = iconRig(ICON_STYLE === 'c' ? ICON / 2 : ICON);
+  let I = iconRig(ICON_STYLE === 'c' ? ICON / 2 : ICON);
+  if (I.R.renderer.getContext().isContextLost?.()) { dropRig(I); I = iconRig(ICON_STYLE === 'c' ? ICON / 2 : ICON); } // (itemicons: never draw on a lost context)
   const content = new THREE.Group(); content.add(obj); I.holder.add(content);
   I.scene.updateMatrixWorld(true);
   _inv.copy(obj.matrixWorld).invert();
@@ -3805,6 +3814,9 @@ export function renderIcon(obj, crop = -Infinity, margin = 1.06) {
       fill /= k * 1.02; iconPerf.redraws = (iconPerf.redraws || 0) + 1;
     }
   } finally { outlineMat.visible = ov; I.holder.remove(content); }
+  // itemicons: a picture with no pixel at all (the context was lost mid-draw, the GPU gave nothing back) is not an icon: makeIcon
+  // gives the stand-in for now (iconFor draws it again later) and the rig is made anew
+  { const d = ctx.getImageData(0, 0, ICON, ICON).data; let any = false; for (let i = 3; i < d.length && !any; i += 4) any = d[i] !== 0; if (!any) { standInMade = true; dropRig(I); } }
   return I.out.toDataURL('image/png');
 }
 // the options' pixel passes (Roy 30.10). Measured on today's icons (48 px): a one-handed sword covers 14% of its tile, ~5.6 px
@@ -4174,7 +4186,9 @@ function shieldIcon(kind) {
   o.rotation.set(.25, PI / 2 - .35, 0, 'YXZ');
   return renderIcon(grp, -Infinity, 1.06);
 }
+let standInMade = false; // itemicons: set while an icon is made when what came out is only the stand-in (fallbackIcon, a blank render)
 function fallbackIcon(id) {
+  standInMade = true;
   const d = new Px(); d.disk(12, 12, 9, '#6a5a48'); d.disk(12, 12, 7, '#a89878'); d.outline();
   d.x.fillStyle = '#1a120c'; d.x.font = 'bold 11px monospace'; d.x.textAlign = 'center'; d.x.fillText((id || '?')[0].toUpperCase(), 12, 16); d.hard();
   const out = document.createElement('canvas'); out.width = out.height = ICON; const o = out.getContext('2d', { willReadFrequently: true }); o.imageSmoothingEnabled = false; o.drawImage(d.c, 0, 0, ICON, ICON);
@@ -4208,17 +4222,48 @@ let iconPump = 0;
 // through a blob: URL; one already a data URL is passed on as it is
 const done = (v, res) => { if (typeof HTMLCanvasElement !== 'undefined' && v instanceof HTMLCanvasElement) { if (v.toBlob) v.toBlob((b) => res(b ? URL.createObjectURL(b) : v.toDataURL('image/png')), 'image/png'); else res(v.toDataURL('image/png')); } else res(v); };
 const idle = typeof requestIdleCallback === 'function' ? (f) => requestIdleCallback(f, { timeout: 250 }) : (f) => setTimeout(f, 16);
-function pumpIcons(dl) {
-  if (!iconQ.length) { iconPump = 0; return; }
-  const t0 = performance.now(), budget = dl && !dl.didTimeout ? Math.min(8, dl.timeRemaining()) : 2;
-  do { const [id, res] = iconQ.shift(); done(makeIcon(id), res); } while (iconQ.length && performance.now() - t0 < budget);
-  iconPump = iconQ.length ? idle(pumpIcons) : 0;
+// itemicons (Roy 19.11, "the items' icons are not always visible, sometimes blank"): an icon that came out as the stand-in (an id
+// asked for before its catalog registered it, as WEAPONS 200's items while weapons200/online.js still loads, a model that threw,
+// a render that drew nothing on a lost WebGL context) is no longer kept for good: the stand-in is shown meanwhile, the icon is
+// drawn again a little later (0.5, 1, 2, 4, 8 s; after that again whenever it is asked for, at most every 10 s), and when the real
+// one comes the cache takes it and the "so:icon" event tells the open windows (ui.js, main.js) to put it in place
+const standIns = new Map(), aliases = new Map(), RETRY_MS = [500, 1000, 2000, 4000, 8000], RETRY_LATE_MS = 10000;
+function makeOne(id, res) {
+  standInMade = false; let v = null;
+  try { v = makeIcon(id); } catch (e) { console.warn('iconFor', id, e); }
+  if (!v) { standInMade = true; try { v = fallbackIcon(id); } catch { v = null; } }
+  const stand = standInMade; standInMade = false;
+  done(v, (u) => res(u, stand));
 }
+function pumpIcons(dl) {
+  try {
+    if (!iconQ.length) return;
+    const t0 = performance.now(), budget = dl && !dl.didTimeout ? Math.min(8, dl.timeRemaining()) : 2;
+    do { const [id, res] = iconQ.shift(); makeOne(id, res); } while (iconQ.length && performance.now() - t0 < budget);
+  } finally { iconPump = iconQ.length ? idle(pumpIcons) : 0; } // (itemicons: never left "running" by a throw, which would stop every icon after it)
+}
+const queueIcon = (id, res) => { iconQ[SKILLS[id] || /^skill_\d{3}$/.test(id) ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = idle(pumpIcons); }; // skill tiles are cheap 2D and sit on the HUD: they jump the queue (v31: the Path of Ascent's not-yet-taught ones too)
+// what an icon's first drawing gave: a real icon is kept; a stand-in is shown and drawn again later
+function settled(id, u, stand) {
+  if (!stand) {
+    const was = standIns.get(id); standIns.delete(id);
+    if (was) { iconCache.set(id, Promise.resolve(u)); if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('so:icon', { detail: { id, url: u, ids: [id, ...(aliases.get(id) || [])] } })); }
+    return;
+  }
+  const s = standIns.get(id) || { n: 0, t: 0, busy: false }; s.t = performance.now(); s.busy = false; standIns.set(id, s);
+  if (s.n < RETRY_MS.length) { s.busy = true; setTimeout(() => redraw(id), RETRY_MS[s.n++]); }
+}
+function redraw(id) { const s = standIns.get(id); if (!s) return; s.busy = true; queueIcon(id, (u, stand) => settled(id, u, stand)); }
 export function iconFor(id) {
+  const asked = id;
   if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id) && !LOOKS.eligible?.(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
-  if (iconCache.has(id)) return iconCache.get(id);
+  if (asked !== id) { let a = aliases.get(id); if (!a) aliases.set(id, (a = new Set())); a.add(asked); } // (itemicons: the windows know it by the id they asked with)
+  if (iconCache.has(id)) {
+    const s = standIns.get(id); if (s && !s.busy && performance.now() - s.t > RETRY_LATE_MS) redraw(id); // (itemicons: a stand-in is drawn again when asked for, now and then)
+    return iconCache.get(id);
+  }
   if (id === 'drachma') { const pr = fitURL(EXTRA_ICONS.drachma()); iconCache.set(id, pr); return pr; } // (Roy 30.10: a drawn picture, ready at once, not queued behind the renders)
-  const pr = new Promise((res) => { iconQ[SKILLS[id] || /^skill_\d{3}$/.test(id) ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = idle(pumpIcons); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue (v31: the Path of Ascent's not-yet-taught ones too)
+  const pr = new Promise((res) => queueIcon(id, (u, stand) => { res(u); settled(id, u, stand); }));
   iconCache.set(id, pr);
   return pr;
 }

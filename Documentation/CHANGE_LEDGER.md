@@ -3,6 +3,34 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Item icons that stayed blank or lettered now heal themselves (branch `itemicons`)
+- **Asked (Roy 19.11):** "the items' icons are not always visible, I don't understand why".
+- **Causes found (`tests/itemicons.mjs` fails 5/10 on master, passes 10/10 here):**
+  1. `weapons.js iconFor` cached whatever the first drawing gave, for good. An item asked for before its catalog registered it
+     (WEAPONS 200 registers from a dynamic import, `weapons200/online.js`, after the satchel / HUD / shops can already ask) got the
+     lettered stand-in disk forever; `ui.js` cached that under the item id too.
+  2. The icon renderer (its own WebGL context) was never checked for a lost context: once the context is gone (a driver reset,
+     the GPU process restarting, too many contexts) every new icon was a fully transparent PNG, cached for good: an empty square.
+  3. The idle-time pump could be left marked "running" by a throw, stopping every icon queued after it (defensive).
+- **Changed:** `weapons.js`: a lost context or an all-transparent render drops the rig and makes a new one; a stand-in result
+  (fallback, blank render, throwing model) is shown, drawn again after 0.5/1/2/4/8 s and then on ask at most every 10 s; when the
+  real icon comes, the cache takes it and a `so:icon` event names the ids it was asked by (with `@level`). `ui.js` (`iconAttr`
+  tags each icon with `data-ick`, the listener swaps it in every open window and in its cache), `main.js` (bar / keys screen
+  draughts), `online/inspect.js putIcon` (trade, bank) take the event. Nothing runs per frame.
+- **Verified:** `tests/itemicons.mjs` 10/10 (master 5/10: no healing of an early-asked WEAPONS 200 icon, 3/3 empty icons after a
+  lost context); `BATCH=w1a tests/weapons200_models.mjs page` 9/9 (baked icons still equal fresh renders); `tests/sell3x_dock.mjs`
+  17/17 with these changes in (no page errors); esbuild bundle builds. In the local online dev start WEAPONS 200 was registered
+  before the hero existed, so cause 1 did not show there; whether Roy's GPU loses the context is not verifiable here.
+
+## 2026-11-19 — Docked satchel no longer locks after the first sale (branch `itemicons`)
+- **Asked (Roy 19.11):** "in the INVENTORY while selling, after the first sale the INVENTORY is as if locked".
+- **Cause:** the satchel docked beside a shop (`shopdock.js`) sat one step above the shop's full-screen backdrop. The first real
+  mouse press on the shop (the sale question's Sell) brought the shop window to the front (`winmgr.js` front on pointerdown), so
+  its backdrop covered the satchel and took every later click. (A scripted `.click()` fires no pointerdown, so older tests missed it.)
+- **Changed:** `shopdock.js`: after any press on the shop the docked satchel is raised back on top (they stand side by side).
+- **Verified:** `tests/sell3x_dock.mjs` 17/17 (three sales in a row with the real mouse: the pointer reaches the satchel, a click
+  picks, a double-click asks, Sell sells); on master 7/4: the second sale's pointer lands on the shop's backdrop (z 62 < 63).
+
 ## 2026-11-19 — HUD: "EXP" exactly under the level circle; 12 steps; lines at 40% (branch `expright`, round 2)
 - **Asked (Roy 19.11):** "arrange the lines and the text so the text is exactly under the level circle"; the lines' opacity another 20% lower.
 - **Changed (`js/hudopts.css` only):** the first step is the label's box, centred on the medallion (rail's left end to twice the medallion centre's distance: 78 px, 82 px with no MP), its line after it, then 11 equal steps (78.6 px) to the right tip: 12 steps / 11 lines (were 16 / 15). Lines `rgba(20,11,18,.4)` (was .6). Tips stay bare.

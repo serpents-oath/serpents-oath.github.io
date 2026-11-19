@@ -73,6 +73,7 @@ function fbOf(id) {
   return /^potion_mp/.test(id) ? 'potion-mp' : /^potion/.test(id) ? 'potion' : 'diamond';
 }
 export function putIcon(el, id) {
+  el.dataset.ick = id; // (itemicons: an icon drawn again later, ui.js "so:icon", finds this square too)
   if (!el.style.backgroundImage) { el.style.backgroundImage = `var(--pi-${fbOf(id)})`; el.style.backgroundSize = '28px 28px'; }
   const real = (u) => { el.style.backgroundImage = `url('${u}')`; el.style.backgroundSize = ''; };
   try { const u = iconFor(id); if (typeof u === 'string') real(u); else u?.then?.((x) => { if (x) real(x); }).catch(() => {}); } catch { /* no icon */ }

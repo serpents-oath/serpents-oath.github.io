@@ -2667,6 +2667,8 @@ g.bindSkill = bindSkill;
 // ---------------- the bar takes everything (Roy 09.11; quickbar.js, dragdrop.js) ----------------
 const itemIconCache = {};
 function itemIconUrl(id) { if (itemIconCache[id]) return itemIconCache[id]; iconFor(id).then((u) => { if (u) { itemIconCache[id] = u; syncHud(true); redrawKeyboard(); } }).catch(() => {}); return null; }
+// itemicons (Roy 19.11): an icon first given as its stand-in and drawn properly later (weapons.js iconFor, "so:icon") takes its place on the bar and the keys screen
+document.addEventListener('so:icon', (ev) => { const { url, ids } = ev.detail || {}; let hit = false; for (const k of ids || []) if (k in itemIconCache) { itemIconCache[k] = url; hit = true; } if (hit) { syncHud(true); redrawKeyboard(); } });
 // a draught, the EXP potion, a map or scroll: what the Use tab does with it
 function useBarItem(id) {
   if (g.state !== 'play' || g.cutscene || g.paused) return false;
