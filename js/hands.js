@@ -308,7 +308,7 @@ function buildHand(id, pose, k, M = null, fa = null) {
     // own outline; the open end gets a cap set a little up inside instead
     if (grip) skin.grid([inner(.1, .016), inner(.6, .011), inner(.93, .004), R0.map((v) => v.clone())], ws);
     else { skin.grid([inner(.2, .03), inner(.82, .016), R0.map((v) => v.clone())], ws); skin.grid([R0.map((v) => v.clone()), ...body, PJ, PI, PI.map((v) => v.clone().lerp(PI.reduce((t, q) => t.add(q), V3()).divideScalar(ws), .7))], ws); } // (the cap and the wrist apart: the rim's normals from the wrist's side only, along the forearm's, so their outlines meet)
-    wristW = { y0: grip ? tp(at(P, 0, 0)).y : cJ.y, fy, x1: grip ? rh + T * .3 : null }; // (a fist bends over the whole palm: the hand turns about the handle, not the wrist; the fingers round the handle stay on it)
+    wristW = { y0: grip ? tp(at(P, 0, 0)).y : cJ.y, fy, x1: grip ? (M && tp(at(P * .5, 0, 0)).x < 0 ? -1 : 1) * (rh + T * .3) : null }; // (a fist bends over the whole palm: the hand turns about the handle, not the wrist; the fingers round the handle stay on it)
   }
   const g = skin.geometry();
   const lg = line && line.p.length ? line.geometry() : null;
@@ -333,6 +333,13 @@ const cache = new Map();
 // hand showing forward and out. The relaxed hand is turned so, 22 degrees about the forearm's axis, before its wrist is laid
 // from the forearm to it (the wrist takes the turn, the forearm's end is unchanged)
 const REST_TURN = new THREE.Matrix4().makeTranslation(0, 0, -.02).multiply(new THREE.Matrix4().makeRotationY(-22 * Math.PI / 180)).multiply(new THREE.Matrix4().makeTranslation(0, 0, .02));
+// daggerhand (Roy 19.11: "notice the character's HAND is simply flipped; fix the hand"): a dagger carried at ease hangs point
+// down from a lowered arm, and the grip above is the forward grip (the blade out of the thumb's side of the fist): to hold a
+// blade that points down it, the hand was drawn turned over, the thumb down and the palm turned away from her body, on a
+// forearm that never turned with it. That carry is the REVERSE grip (the blade out of the little finger's side, the thumb up
+// by the pommel, the palm toward her): the same closed hand turned half round the forearm's line, built so (the wrist is
+// laid after the turn, as for the others: no twist in it). updateHands picks it (reversed, below).
+const REV_TURN = new THREE.Matrix4().makeRotationY(Math.PI);
 export function handGeo(id, pose, side, k, fa = null) {
   const key = id + pose + side + k + (fa && OPT[id]?.wrist ? fa.key : '');
   let g = cache.get(key);
@@ -341,7 +348,8 @@ export function handGeo(id, pose, side, k, fa = null) {
     else if (pose.startsWith('gripy')) { // a pole along the bone's y (the townsfolk's staffs): the fist turned to close round it, wrist up behind
       const [, rr, cz] = pose.split(':'), M = new THREE.Matrix4().makeTranslation(0, -.004, +cz).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
       g = buildHand(id, 'grip:' + rr, k, M, fa);
-    } else if (pose === 'relaxed') g = buildHand(id, pose, k, REST_TURN, fa); // (hands82: the palm turned a little back, below)
+    } else if (pose.startsWith('gripr')) g = buildHand(id, 'grip:' + pose.split(':')[1], k, REV_TURN, fa); // (daggerhand: the reverse grip, below)
+    else if (pose === 'relaxed') g = buildHand(id, pose, k, REST_TURN, fa); // (hands82: the palm turned a little back, below)
     else g = buildHand(id, pose, k, null, fa);
     cache.set(key, g);
   }
@@ -551,7 +559,8 @@ function seat(r, side, p) {
 export function updateHands(r, st) {
   const A = r.hands; if (!A) return;
   for (const side of ['L', 'R']) {
-    const h = A[side], p = handPose(r, side, st || {});
+    const h = A[side]; let p = handPose(r, side, st || {});
+    if (reversed(r, side, h, p)) { if (h.revOf !== p) { h.revOf = p; h.revAs = 'gripr' + p.slice(4); } p = h.revAs; } // (the string built once per grip, not per frame)
     if (p !== h.pose) {
       h.pose = p; seat(r, side, p);
       const g = handGeo(A.id, p, side, A.k, A.fa);
@@ -573,10 +582,24 @@ export function updateHands(r, st) {
 // forearm, as a real arm turns the forearm rather than the wrist; what the wrist still bends is only its own play
 // (rigbatch.js bendOf: the wrist's share goes to the forearm with neither turn). Every other pose hangs straight.
 const _rlq = new THREE.Quaternion(), _ru = new THREE.Vector3();
+// daggerhand: is this hand's dagger held in the reverse grip (handGeo 'gripr')? Only a dagger (weapons.js style 'dagger') carried
+// at ease (models.js carryV, its weight r._cw: point down beside her), and only while the forward grip would have its palm
+// turned away from her: the palm's side of the hand as it is rolled now, against the elbow's hinge (the hinge's line is the
+// way a palm faces on a forearm that is turned neither way; the sword's carry reads +1 on it, the dagger's -1). In a fight
+// (the ready stance, the blows, the skills) the hand is the forward grip as before. Kept until it is clearly the other
+// (+-.2: no flicker); nothing is built per frame. A fist dagger (a katar, a push dagger, claws: models.js seatGrip, r.fistR)
+// lies along the forearm at ease as in a fight (carryV), its fist as it was.
+function reversed(r, side, h, p) {
+  const W = side === 'L' ? r.weaponL : r.weaponR, H = r['hand' + side];
+  if (!W || W.userData.style !== 'dagger' || W.parent !== H || !(r._cw > .5) || r['fist' + side] > 0 || !p.startsWith('grip:') || H.parent !== r['elbow' + side]) return (h.rev = false);
+  _ru.set(1, 0, 0).applyQuaternion(_rlq.copy(H.quaternion).invert()); // the elbow's hinge in the hand bone's space
+  const a = h.roll || 0, c = Math.cos(a) * _ru.x + Math.sin(a) * _ru.y;
+  return (h.rev = c < (h.rev ? .2 : -.2));
+}
 function roll(r, side, h) {
   const H = r['hand' + side];
   let a = 0;
-  if (h.pose.startsWith('grip:') && h.skin.parent === H && H.parent === r['elbow' + side]) {
+  if ((h.pose.startsWith('grip:') || h.pose.startsWith('gripr:')) && h.skin.parent === H && H.parent === r['elbow' + side]) {
     _ru.set(0, 1, 0).applyQuaternion(_rlq.copy(H.quaternion).invert()); // the forearm, toward the elbow, in the hand bone's space
     const l = Math.hypot(_ru.x, _ru.y);
     a = l > .25 ? Math.atan2(-_ru.x, _ru.y) : h.roll || 0; // (a handle along the forearm: no way round it is better, keep the last)

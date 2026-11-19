@@ -3401,7 +3401,10 @@ function carryV(r7, dt2, st6, style, bare2) {
   }
   for (let [side, sx, Wp] of dual ? [["R", 1, W14], ["L", -1, r7.weaponL]] : [["R", 1, W14]]) {
     let sw = mv2 * Math.sin(ph2 + (sx < 0 ? Math.PI : 0)) * 0.05, h3 = (sx > 0 ? _hR : _hL).set(sx * 0.29, 0.07 + mv2 * Math.abs(Math.cos(ph2)) * 0.015, 0.15 + sw), d2 = clearDir(r7, st6, h3, a0, Math.max(0.3, Wp.userData.tip || 1), sx * 0.14, sx > 0 ? _kcd : _kcg);
-    armIK(r7, side, h3, w2), aimHand(r7, side, d2, w2, foreUp(r7, side, d2));
+    armIK(r7, side, h3, w2);
+    let fk = sx > 0 ? r7.fistR : r7.fistL; // daggerhand (Roy 19.11): a fist dagger (a katar, a push dagger, claws: seatGrip) carried at ease lies along her forearm as it does in a fight (elbowToward), its bar in the closed fist, not hung point down from a wrist bent square
+    fk > 0 && elbowToward(r7, side, d2, fk * w2);
+    aimHand(r7, side, d2, w2, foreUp(r7, side, d2));
   }
   // pose170 (the hand Roy circled: the empty left hand at the hip, a spear, dagger or wand in the right): the pose aims that
   // hand straight down whatever way its forearm runs, so standing at ease its wrist stood bent ~45 degrees, the hand off
@@ -3450,20 +3453,28 @@ function strainV(r7, dt2, st6, style, bare2) {
 // (carried low), forward (raised) or, while she strikes fast enough, along the swing. An axe's edge is the sharp point off
 // the haft (weapons.js sharpPart); a sword's two edges lie across the blade's width (found once from its geometry), so
 // it turns to whichever edge is nearer. Spears are left as they are.
+// daggerhand (Roy 19.11: "WIDE daggers (the ones that do not look like a small sword) always have the wide part toward the
+// body when standing; when attacking, the weapon pivots according to the attack"): a WIDE dagger (style 'dagger') turns as a
+// sword does: its flat lies toward her body at rest (the edge down and forward), the edge goes into the swing while she
+// strikes and comes back after. Wide: everything past the hilt (z > DAGGER_WIDE.z) reaches DAGGER_WIDE.x or more to a side
+// (a katar, a push dagger, claws, a leaf, a crescent, a hook, a karambit, a sai's prongs; the list by item is in
+// Documentation/CHANGE_LEDGER.md, 19.11 daggerhand). A narrow, straight dagger (a small sword in shape) is left as it was.
+export const DAGGER_WIDE = { x: .05, z: .09 };
 const _kax = { v: new THREE.Vector3(), t: new THREE.Vector3(), m: new THREE.Matrix4(), z: new THREE.Vector3(), p: new THREE.Vector3() };
 export function edgeAxis(W) {
   const U = W.userData; if (U._eAx) return U._eAx;
-  const e = U.edge, st = U.style;
-  if (!e || !(st === 'blade' || st === 'twohand' || st === 'dual')) return (U._eAx = { none: true });
-  if (Math.hypot(e.b[0], e.b[1]) >= .12) return (U._eAx = { ang: Math.atan2(e.b[1], e.b[0]), sym: false }); // an axe: one edge
-  // a sword: the blade's spread across x and y, over the outer half of its length
+  const e = U.edge, st = U.style, dag = st === 'dagger';
+  if (!e || !(st === 'blade' || st === 'twohand' || st === 'dual' || dag)) return (U._eAx = { none: true });
+  if (!dag && Math.hypot(e.b[0], e.b[1]) >= .12) return (U._eAx = { ang: Math.atan2(e.b[1], e.b[0]), sym: false }); // an axe: one edge
+  // a sword: the blade's spread across x and y, over the outer half of its length (a dagger: over all of it past the hilt)
   W.updateWorldMatrix(true, true); _kax.m.copy(W.matrixWorld).invert();
-  let sx = 0, sy = 0; const z0 = (U.tip || 1) * .45;
+  let sx = 0, sy = 0; const z0 = dag ? DAGGER_WIDE.z : (U.tip || 1) * .45;
   W.traverse((o) => {
     if (!o.isMesh || o.userData.outline) return; const P = o.geometry.attributes.position; if (!P) return;
-    const step = Math.max(1, Math.floor(P.count / 300));
+    const step = dag ? 1 : Math.max(1, Math.floor(P.count / 300));
     for (let i = 0; i < P.count; i += step) { const v = _kax.p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).applyMatrix4(_kax.m); if (v.z > z0) { sx = Math.max(sx, Math.abs(v.x)); sy = Math.max(sy, Math.abs(v.y)); } }
   });
+  if (dag && Math.max(sx, sy) < DAGGER_WIDE.x) return (U._eAx = { none: true }); // (a small sword in shape: as before)
   return (U._eAx = sx === 0 && sy === 0 ? { none: true } : { ang: sx >= sy ? 0 : Math.PI / 2, sym: true });
 }
 function axeRoll(r, dt, st, bare) {
