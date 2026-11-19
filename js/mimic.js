@@ -32,7 +32,7 @@ import { stillDirty } from './stillgroups.js';
 
 // the spec's numbers (SerpentsOath_Cowardly_Mimic_Config_v2.json), in ms and metres
 export const MIMIC = {
-  enabled: false, chance: .3,
+  enabled: true, chance: .3, // (Roy 19.11 asked for the Mimic in the game: on for everyone; ?mimic=0 turns it off)
   revealMs: 900, groundMs: 22000, burstMs: 1200, hideMs: [1000, 1600], captureMs: 650, catchR: 2, speedK: .72, aiHz: 8,
   caveMs: 65000, climbMs: 1350, arriveGraceMs: 12000, maxTransitMs: 25000,
   maxActive: 1, leash: 22, recoverR: 90,
