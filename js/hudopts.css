@@ -454,14 +454,14 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
    follows the bar in the same frame when slots come and go. Without MP (the plate is 91 px today): HP and ST at the top
    and bottom of a band 14-78 px, the rail 80-89 px. The stats column stays 350 px: 8 + 64 + 8 + 258 + 12. */
 #ui.exp-b3.hud-o8:not(:has(#touch)) .bars::after { content: none; } /* (the stack is sized below) */
-#ui.exp-b3.hud-o8:not(:has(#touch)) #stats { gap: 8px; padding: 15px 12px 18px 8px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats { gap: 3px; padding: 15px 4px 18px 10px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #stats.nomp { padding-top: 14px; padding-bottom: 13px; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) #stats::after { top: 15px; bottom: 18px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats::after { top: 15px; bottom: 18px; left: calc(80px + var(--o8b)); }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #stats.nomp::after { top: 14px; bottom: 13px; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar { padding-top: 12px; padding-bottom: 15px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar { gap: 3px; padding: 12px 10px 15px 11px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) #skillbar { padding-top: 14px; padding-bottom: 13px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #stats .lvl { width: 64px; height: 64px; background: var(--medal-hd, var(--medal-hud, var(--medal))) center / 64px 64px no-repeat; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bars { width: 258px; height: 64px; align-content: space-between; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bars { width: var(--o8b); height: 64px; align-content: space-between; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .bar.sp { height: 14px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .bar.sp .track { height: 14px; }
 /* one label style and one value style for HP, MP, ST and EXP (Roy 19.11: "not quite the same font and weight") */
@@ -471,10 +471,12 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
   text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px -1px 0 #1c1018;
 }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar .num { right: 6px; }
-/* the rail: 12 px, the text in it as in HP and MP (the label's outline keeps it clear on the gold); the % ends 26 px in
-   from the rail's end, just clear of the last potion's count, which stands over the rail's end */
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp { left: 8px; right: 18px; bottom: 3px; height: 12px; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.qslots.has) .bar.exp { right: 12px; }
+/* the rail (Roy 19.11, later 2: "current / needed on the RIGHT, like MP and HP; the % in the MIDDLE, only on hover; the
+   ends on both sides with the HUD's own rounding, minimal margins"): 12 px, 10 px in from both sides of the plate, so each
+   pill end's centre stands under its corner's centre and the end keeps 3 px (the spacing unit) from the plate's rounding;
+   3 px from the plate's bottom and 3 px under the slot band. "EXP" in the medallion's column, current / needed at the
+   right end as in HP and MP (8 px in), the % centred on hover */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp { left: 10px; right: 10px; bottom: 3px; height: 12px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) .bar.exp { bottom: 1px; height: 11px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track { position: absolute; inset: 0; height: auto; border: 0; background: var(--xp-dk); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45); }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .fill { background: linear-gradient(var(--xp-hi) 0 2px, var(--xp) 2px calc(100% - 2px), #9a6a1e calc(100% - 2px)); }
@@ -482,6 +484,39 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .lab { position: absolute; left: 0; top: 0; bottom: 0; width: 64px; height: auto; z-index: 2; display: grid; place-items: center; padding: 0; transform: none;
   background: none; border: 0; border-radius: 0; line-height: 1; color: var(--xp-hi);
   text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px -1px 0 #1c1018; } /* ("EXP" in the medallion's column) */
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp::after { position: absolute; right: 26px; top: 0; bottom: 0; z-index: 2; display: flex; align-items: center; transform: none; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .num { left: 72px; right: auto; z-index: 2; } /* (on hover: current / needed, from the bars' column, clear of the potions' counts) */
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum)::after { display: none; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .num { display: block; right: 8px; z-index: 2; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp::after { position: absolute; left: 50%; top: 0; bottom: 0; z-index: 2; display: none; align-items: center; transform: translateX(-50%); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum)::after { display: flex; }
+
+/* ONE SPACING (Roy 19.11, later 2: "all the spacings in the HUD the same; the gap between HP and MP is perfect, it should
+   be the gap between the skills, between everything"): 3 px between HP | MP | ST, the medallion and the bars, the bars
+   and the upright rule, the rule and the first key cap, the skill squares (the ULT keeps 4 px of margin: its 1.12 scale
+   eats 3.8 px, so it also looks 3 px apart), the divider and the potions, the slot band and the rail, the rail and the
+   plate's bottom. The plate's own insets are 10 px left and right (the medallion's and the last potion's outer edges,
+   the rail's ends), 15 px over the slot band (the key caps stand over it). The potions' counts sit in the slot's corner
+   (no longer hanging 6 px under it onto the rail). The plate's size must not change (Roy 19.11, critical): the width the
+   tighter gaps free goes to the HP / MP / ST bars, --o8b = 281 px + 3 px for each gap between skill squares (2 px when
+   there are more than 8, the squares' gap was 5 px; more than 13 keep their 4 px gap and row gap), less 6 px when the
+   quick slots show (that group keeps its own spacing). The quick slots and the drag-in "+" keep theirs. */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock { --skn: 6; --skd: 3px; --o8b: calc(281px + (var(--skn) - 1) * var(--skd) + var(--o8q, 0px)); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#skillbar.many) { --skd: 2px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#skillbar.lots) { --skd: 0px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.qslots.has) { --o8q: -6px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(1):last-child) { --skn: 1; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(2):last-child) { --skn: 2; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(3):last-child) { --skn: 3; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(4):last-child) { --skn: 4; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(5):last-child) { --skn: 5; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(6):last-child) { --skn: 6; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(7):last-child) { --skn: 7; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(8):last-child) { --skn: 8; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(9):last-child) { --skn: 9; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(10):last-child) { --skn: 10; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(11):last-child) { --skn: 11; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(12):last-child) { --skn: 12; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(13):last-child) { --skn: 13; }
+#ui.exp-b3.hud-o8:not(:has(#touch)):not(:has(#skillbar.lots)) #skillbar .skslots { gap: 3px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .qslots:not(.has) { margin-inline-start: -3px; } /* (the empty group takes no gap) */
+#ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .qslots.has { gap: 6px; margin-inline-start: 7px; } /* (its own spacing, as before) */
+#ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .slot .cnt { right: -3px; bottom: -3px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #skillbar .sep { margin-inline-end: 8px; } /* (3 px to the first potion's key cap) */
