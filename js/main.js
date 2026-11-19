@@ -1761,6 +1761,7 @@ function loop() {
   g.giants?.update(dt);
   g.dungeons?.update(dt); // BETA ONLINE: party dungeons, the lobbies and the run inside (online/dungeons/index.js; ?nodungeons turns them off)
   g.bossCaves?.update(dt); // BETA ONLINE: the boss caves' signs, map marks and fights; after the knights and giants, as it widens the camera too (online/bosscaves.js)
+  g.tartarus?.update(dt); // BETA ONLINE (Roy 19.11): the TARTARUS special event (online/events/tartarus/index.js); after the knights, as it widens the camera too
   BENCH.sec && BENCH.mark('quests+spawns+places');
 
   // camera
@@ -3171,6 +3172,7 @@ async function startGame(sv) {
   } catch (e) { console.warn('monsterdb', e); }
   if (isOnline()) { try { (await import('./online/bosscaves.js')).installBossCaves(g); } catch (e) { console.warn('bosscaves', e); } }
   if (isOnline()) { try { const m = await import('./online/dungeons/index.js'); if (m.DUNGEONS_ON()) m.installDungeons(g); } catch (e) { console.warn('dungeons', e); } } // BETA ONLINE: party dungeons (Roy 05.11), dungeon 1 by Stymphalos; ?nodungeons turns them off // BETA ONLINE (Roy 27.10): the boss caves, levels 30-300 (planned with the caves, poi.js)
+  if (isOnline()) { try { (await import('./online/events/tartarus/index.js')).installTartarus(g); } catch (e) { console.warn('tartarus', e); } } // BETA ONLINE (Roy 19.11): the TARTARUS special event: every page watches for it (online/events/tartarus/index.js)
   // scene
   g.scene = new THREE.Scene();
   // round 24: anything about to join the scene with a material the renderer has not met yet (a new biome's trees, the far land, a
