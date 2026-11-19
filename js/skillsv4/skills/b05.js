@@ -36,6 +36,8 @@ import { audio } from '../../audio.js';
 import { trap } from '../prims.js';
 import { pooled, vox, bill, slash as vslash, thrust, evadeOn, weakenOn, EVADE, CRESCENT, lightProp, P_SHADOW, palColor } from '../vfx.js';
 import { SMOOTH } from '../../skillkit.js';
+// glowFollow(c, obj, col, dur): a thrown piece's line of light (Phase C: trG glow only, particles, the one shared draw)
+const glowFollow = (c, obj, col, dur, size = .06) => (SMOOTH.on ? trG(c, () => (obj.parent ? obj.position : null), { glowOnly: true, gc: col, dur, size }) : null);
 // slash(c, P, yaw, o): vfx.js slash, and with SMOOTH on (Phase C, the column-2 bar) its crescent in a vivid tone of the skill's
 // element (the shadow palette's own is too dark to read on bright ground), thicker, and at most one live arc a cast (three for an
 // ultimate, arcGate): a cut beyond that is a burst of streaks in the same colour (particles, the one shared draw)
@@ -47,7 +49,7 @@ function slash(c, P, yaw, o = {}) {
 }
 export { pooled, vox, bill, slash, thrust, evadeOn, weakenOn }; // (moved to ../vfx.js, the shared kit; kept here for b06)
 import { t } from '../../i18n.js';
-import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol, kflash, kflashR, withAura, vivid, arcGate, arcSpark } from './b03.js';
+import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol, kflash, kflashR, withAura, vivid, arcGate, arcSpark, trG, glowSmoke } from './b03.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -406,7 +408,7 @@ export default withAura({
         const P = c.point; if (!P) return;
         for (let j = 0; j < 4; j++) {
           const [a, r] = SPOT[w * 4 + j], x = P.x + Math.sin(a) * r * 2.4, z = P.z + Math.cos(a) * r * 2.4, gy = c.kit.raw.ground(x, z, P.y);
-          const k = voxv('kd.08', KNIFE, K_STEEL, { px: .08, depth: 1, outline: false }); k.rotation.set(0, a, -PI / 2);
+          const k = voxv('kd.08', KNIFE, K_STEEL, { px: .08, depth: 1, outline: false }); k.rotation.set(0, a, -PI / 2); glowFollow(c, k, '#b060ff', .22, .05);
           c.kit.add(k, .62, (e, q) => { const tq = e.t / .2, y = tq < 1 ? gy + .35 + 4.5 * (1 - tq * tq) : gy + .35; k.position.set(x, y, z); setOpacity(k, e.t < .45 ? 1 : Math.max(0, 1 - (e.t - .45) / .17)); });
         }
       });
@@ -436,7 +438,8 @@ export default withAura({
       runStd(c, {
         dashStart(c) {
           c.kit.afterimage(p.rig, { color: '#140a24', op: .75, life: .5 });
-          c.kit.debris(p.pos, { n: 8, colors: ['#2a1a44', '#6a3a8a', '#c04ad8'], size: .16, speed: 1.4, up: 2.2, gravity: 1, life: .7, y0: .6 });
+          if (SMOOTH.on) { const H = { x: 0, y: 0, z: 0 }; trG(c, () => { H.x = p.pos.x; H.y = p.pos.y + .9; H.z = p.pos.z; return H; }, { glowOnly: true, gc: '#b060ff', dur: .35, size: .09 }); glowSmoke(c, p.pos, { color: '#4a2a7a', warm: '#2a1a44', r: .8, n: 6, life: .8, force: true }); } // (Phase C: her shadow's violet line where she went)
+          else c.kit.debris(p.pos, { n: 8, colors: ['#2a1a44', '#6a3a8a', '#c04ad8'], size: .16, speed: 1.4, up: 2.2, gravity: 1, life: .7, y0: .6 });
         },
         dashStep(c, pos) { if (Math.random() < .4) g.fx?.spawn?.(V.set(pos.x, pos.y + .5, pos.z), 1, { colors: ['#2a1a44', '#6a3a8a'], speed: .4, gravity: -1, life: .4, size: .12 }); },
         dashEnd(c, pos) {
@@ -734,7 +737,7 @@ export default withAura({
         for (let i = 0; i < 3; i++) {
           const T = foes[i] || null, side = i - 1, x0 = p.pos.x + Math.sin(f0 + side * 1.2) * .5, z0 = p.pos.z + Math.cos(f0 + side * 1.2) * .5, y0 = p.pos.y + 1.6;
           const ex = x0 + Math.sin(f0 + side * .5) * 7, ez = z0 + Math.cos(f0 + side * .5) * 7;
-          const r = voxv('rv.06', RAVEN, RAVEN_PAL, { px: .06, depth: 1, outline: false });
+          const r = voxv('rv.06', RAVEN, RAVEN_PAL, { px: .06, depth: 1, outline: false }); glowFollow(c, r, '#9a5aff', .4, .06);
           c.kit.add(r, .4, (e, q) => {
             const tx = alive(T) ? T.pos.x : ex, tz = alive(T) ? T.pos.z : ez, ty = alive(T) ? T.pos.y + (T.T?.height || 1.8) * .6 : y0 + 1.2;
             const u = q, w = 1 - u, mx = x0 + Math.sin(f0 + side * 1.4) * 2, mz = z0 + Math.cos(f0 + side * 1.4) * 2, my = y0 + 1.6; // (a curve: out to the side and up, then down on it)
@@ -860,7 +863,8 @@ export default withAura({
           if (!f) return;
           c.kit.groundMark(f.pos, { kind: 'sigil', r: .9, color: '#8ad8ff', life: 1.2 });
           const x0 = P.x, y0 = P.y, z0 = P.z;
-          c.kit.core(P, { color: '#bff4ff', r: .14, life: .55, upd(e, k) { const q = ease(k), hx = p.pos.x, hz = p.pos.z; e.obj.position.set(x0 + (hx - x0) * q * .8, y0 + Math.sin(k * PI) * .7, z0 + (hz - z0) * q * .8); e.obj.scale.setScalar(1 - k * .7); } });
+          if (SMOOTH.on) { const Q = { x: 0, y: 0, z: 0 }, t0 = c.t; trG(c, () => { const k = (c.t - t0) / .55; if (k >= 1) return null; const q = ease(k); Q.x = x0 + (p.pos.x - x0) * q * .8; Q.y = y0 + Math.sin(k * PI) * .7; Q.z = z0 + (p.pos.z - z0) * q * .8; return Q; }, { glowOnly: true, gc: '#6ad8ff', dur: .55, size: .08 }); } // (Phase C: the soul drawn home as a line of light, no core draw)
+          else c.kit.core(P, { color: '#bff4ff', r: .14, life: .55, upd(e, k) { const q = ease(k), hx = p.pos.x, hz = p.pos.z; e.obj.position.set(x0 + (hx - x0) * q * .8, y0 + Math.sin(k * PI) * .7, z0 + (hz - z0) * q * .8); e.obj.scale.setScalar(1 - k * .7); } });
           play('sv4_102_soul', .8);
         },
       });
