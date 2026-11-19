@@ -30,6 +30,7 @@ import { pxify, pxSmooth, PX } from '../../pxfx.js';
 import { audio } from '../../audio.js';
 import { trap } from '../prims.js';
 import { pv, fade, fl as vfl, tr as vtr, fly as vfly, overFoe, foeAhead, B03_STATE, installB03State as install, lightProp, glowArc, glowBurst, glowSparks, glowDot, glowRing, glowSmoke, groundLight, tierOf, ramp, emit, palColor } from '../vfx.js';
+import { glowStreak } from '../glow.js';
 export { glowArc, glowBurst, glowSparks, glowDot, glowRing, glowSmoke, groundLight, tierOf };
 const fl = flG, fly = flyG, tr = trG; // (this batch and b04: the glowing ones; b08 imports fl / fly / tr as vfx.js's own, unchanged)
 export { vfl as fl, vfly as fly, vtr as tr, pv, fade, overFoe, foeAhead, B03_STATE, install }; // (moved to ../vfx.js, the shared kit; b04 imports them from here)
@@ -47,6 +48,16 @@ export function flG(c, pos, o = {}) {
 const EL_COL = { light: '#ffc83a', poison: '#7aff4a', wind: '#5affc8', celestial: '#7a8aff', shadow: '#b060ff', physical: '#ffc870', fire: '#ff8a3a', water: '#5ab8ff', ice: '#5ab8ff' };
 const isWhite = (h) => { if (!h || h[0] !== '#' || h.length < 7) return !h; const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16); return Math.min(r, g, b) >= 0xc0 && Math.max(r, g, b) - Math.min(r, g, b) < 0x50; };
 const glowCol = (c, h) => (isWhite(h) ? EL_COL[c.e?.el] || '#ffd890' : h);
+// vivid(c, hex): a dark or grey colour lifted to the skill's element colour (a dim additive arc is lost on bright ground)
+export const vivid = (c, h) => { if (!h || h[0] !== '#' || h.length < 7) return EL_COL[c.e?.el] || '#ffd890'; const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16), mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  return mx < 0xc8 || mx - mn < 0x50 ? EL_COL[c.e?.el] || h : h; };
+// arcGate(c, n): how many of n glow arcs (a draw each) may start now in this cast: one live at a time, three for an ultimate
+// (the draw budget with the shared glow draw); the rest fall back to particle streaks (arcSpark)
+export function arcGate(c, n, life = .5) { const now = c.t ?? 0, L = c._arcs || (c._arcs = []), A = c.e?.ult ? 3 : 1;
+  for (let i = L.length - 1; i >= 0; i--) if (L[i] <= now) L.splice(i, 1);
+  const k = Math.max(0, Math.min(n, A - L.length)); for (let i = 0; i < k; i++) L.push(now + life); return k; }
+export function arcSpark(c, P, yaw, col, r = 1.8, delay = 0) { glowStreak(c, P, yaw + PI / 2, { len: r * .9, count: 3, fan: .45, size: .16, life: .16, color: col, delay });
+  glowStreak(c, P, yaw - PI / 2, { len: r * .9, count: 2, fan: .45, size: .12, life: .16, color: col, delay: delay + .03 }); glowDot(c, P, { color: col, size: 1.4, life: .2, flare: true, delay }); }
 // the glow of a hit or a flash (Phase C at the column-2 bar, Roy 19.11: big and bright): a hot flare, a wide soft halo, sparks
 // with trails and its light on the ground, richer by tier. Particles only (the one shared draw)
 const TK = (c) => { const t = c.e ? tierOf(c) : 'mid'; return [t, t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1]; };
@@ -58,8 +69,8 @@ function glowFl(c, pos, o) { if (!SMOOTH.on || o?.glow === false) return; const 
 // a wide soft halo in the colour itself (its mid to its deep tone: not white on bright ground)
 const HS = { p: [0, 0, 0], life: .3, size: 1, shape: 1, c0: null, c1: null, e: .3 };
 function glowHalo(c, P, col, size, life) { const R = ramp(col); HS.p[0] = P.x; HS.p[1] = P.y; HS.p[2] = P.z; HS.size = size; HS.life = life; HS.c0 = R.mid; HS.c1 = R.deep; emit(c.g, HS); }
-export const kflash = (c, pos, o = {}) => { const e = c.kit.flash(pos, o); glowFl(c, pos, o); return e; };
-export const kflashR = (c, pos, o = {}) => { const e = c.kit.raw.flash(pos, o); glowFl(c, pos, o); return e; };
+export const kflash = (c, pos, o = {}) => { const e = SMOOTH.on ? null : c.kit.flash(pos, o); glowFl(c, pos, o); return e; }; // (Phase C: the glow alone, no kit flash draw)
+export const kflashR = (c, pos, o = {}) => { const e = SMOOTH.on ? null : c.kit.raw.flash(pos, o); glowFl(c, pos, o); return e; };
 // aura(c, col, o): a buff's light at her feet (Phase C, the column-2 bar: buffs clearly seen too): two thick glowing rings opening,
 // a pool of light on the ground, a rising column of sparks and a flare at her chest; o.r (2.6) its size. Particles only
 export function aura(c, col, o = {}) { if (!SMOOTH.on) return; const p = c.p, P = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, r = o.r ?? 2.6, [t, k] = TK(c), d = o.delay || 0;
@@ -235,9 +246,10 @@ export function fx2dMotif(c, kind, q, d, s = 1, w = 0, pal = null) {
 // o.tilt the plane laid back from level (0 = a level sweep, PI/2 = upright), o.roll the plane turned about the facing (a diagonal
 // cut), o.dir +1 / -1 the way it sweeps, o.life, o.y0 a lift. One pooled model, one draw (batched with the pooled voxels).
 export function swing(c, P, yaw, o = {}) {
-  if (SMOOTH.on) { const r = o.r ?? 1.8, tilt = o.tilt ?? 0; // (Phase C: glow.js's glowArc, the same reach, sweep, plane and colour)
+  if (SMOOTH.on) { const r = o.r ?? 1.8, tilt = o.tilt ?? 0, col = vivid(c, o.col || '#c8a8ff'); // (Phase C: glow.js's glowArc, the same reach, sweep, plane and colour)
+    if (!arcGate(c, 1)) { arcSpark(c, P, yaw, col, r, o.delay || 0); return null; }
     return glowArc(c, P, yaw, { r0: r * (1 - (o.th ?? .32)) * .55, r1: r, span: o.arc ?? 2.2, dir: (o.dir ?? 1) < 0 ? -1 : 1, roll: (o.roll ?? 0) + (tilt > .8 ? PI / 2 : 0), lift: .25,
-      color: o.col || '#c8a8ff', thick: Math.max(.7, (o.th ?? .32) * 3), head: Math.min(.2, (o.life ?? .22) * .6), life: Math.max(.35, (o.life ?? .22) * 1.8), delay: o.delay, n: o.n }); }
+      color: col, thick: Math.max(.9, (o.th ?? .32) * 3.6), head: Math.min(.2, (o.life ?? .22) * .6), life: Math.max(.35, (o.life ?? .22) * 1.8), delay: o.delay, n: o.n }); }
   const arc = o.arc ?? 2.2, th = o.th ?? .32, col = o.col || '#c8a8ff', T = steps(col, 4, o.hot), key = 'sw' + arc.toFixed(2) + th + col + (o.hot || '');
   const m = vs(key, (B) => { B.plane('xz'); const a0 = -PI / 2 - arc / 2, a1 = -PI / 2 + arc / 2, w = (t) => Math.pow(Math.sin(PI * Math.min(1, t * 1.08)), .55);
     B.ring(0, 0, 1 - th, 1 - th * .55, T[0], T[1], a0, a1, 28, w); B.ring(0, 0, 1 - th * .55, 1 - th * .18, T[1], T[2], a0, a1, 28, w); B.ring(0, 0, 1 - th * .18, 1, T[3], T[3], a0, a1, 28, w); }, { lift: o.lift ?? .1, order: o.order ?? 9 });

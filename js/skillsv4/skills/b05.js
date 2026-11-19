@@ -34,10 +34,20 @@ import { runStd } from '../../skillstd.js';
 import { voxel, setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { trap } from '../prims.js';
-import { pooled, vox, bill, slash, thrust, evadeOn, weakenOn, EVADE, CRESCENT, lightProp } from '../vfx.js';
+import { pooled, vox, bill, slash as vslash, thrust, evadeOn, weakenOn, EVADE, CRESCENT, lightProp, P_SHADOW, palColor } from '../vfx.js';
+import { SMOOTH } from '../../skillkit.js';
+// slash(c, P, yaw, o): vfx.js slash, and with SMOOTH on (Phase C, the column-2 bar) its crescent in a vivid tone of the skill's
+// element (the shadow palette's own is too dark to read on bright ground), thicker, and at most one live arc a cast (three for an
+// ultimate, arcGate): a cut beyond that is a burst of streaks in the same colour (particles, the one shared draw)
+function slash(c, P, yaw, o = {}) {
+  if (!SMOOTH.on) return vslash(c, P, yaw, o);
+  const pal = o.pal || P_SHADOW, col = vivid(c, palColor(pal)), n = arcGate(c, Math.max(1, Math.min(3, o.count | 0 || 1)));
+  if (!n) { arcSpark(c, P, yaw, col, 1.8, (o.delay || 0) / 12); return null; }
+  return vslash(c, P, yaw, { ...o, count: n, pal: { ...pal, H: col }, thick: (o.thick ?? 1) * 1.35 });
+}
 export { pooled, vox, bill, slash, thrust, evadeOn, weakenOn }; // (moved to ../vfx.js, the shared kit; kept here for b06)
 import { t } from '../../i18n.js';
-import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol, kflash, kflashR, withAura } from './b03.js';
+import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol, kflash, kflashR, withAura, vivid, arcGate, arcSpark } from './b03.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
