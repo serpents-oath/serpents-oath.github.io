@@ -384,9 +384,9 @@ function crate(parent, x, y, z, s = 1, ry = 0, color = PAL.wood3) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, t, e, t, dk, sx * (s / 2 - t / 2), s / 2, sz * (s / 2 - t / 2));
   beam(g, [-s / 2, t, s / 2 + .01], [s / 2, s - t, s / 2 + .01], t * .9, t * .4, dk);
   if (WORLDLOOK.on) { // worldlook6 (Roy 19.11): the lid's boards and a batten across them, a painted merchant's mark on the front
-    for (const u of [-1, 1]) box(g, s * .8, s * .012, s * .03, '#3a2616', 0, s + s * .003, u * s / 6, { noShadow: true });
-    box(g, s * .14, s * .05, s * .8, dk, 0, s + s * .02, 0, { noShadow: true });
-    box(g, s * .3, s * .3, s * .012, '#7a2a1a', s * .18, s * .45, s / 2 + s * .045, { noShadow: true });
+    for (const u of [-1, 1]) box(g, s * .8, s * .012, s * .03, '#3a2616', 0, s + s * .003, u * s / 6);
+    box(g, s * .14, s * .05, s * .8, dk, 0, s + s * .02, 0);
+    box(g, s * .3, s * .3, s * .012, '#7a2a1a', s * .18, s * .45, s / 2 + s * .045);
   }
   return g;
 }
@@ -401,10 +401,10 @@ function barrel(parent, x, y, z, s = 1) {
   tcyl(g, .34, .34, .4, PAL.wood3, 0, .4, 0, 8);
   for (const y2 of [.12, .4, .68]) tcyl(g, .345, .345, .05, PAL.iron, 0, y2, 0, 8, { noShadow: true });
   if (WORLDLOOK.on) { // worldlook6: the head sunk in its chime, its boards and bung; dark staves down the belly
-    tcyl(g, .31, .31, .04, '#9a7448', 0, .81, 0, 8, { noShadow: true }); tcyl(g, .25, .25, .02, PAL.wood3, 0, .825, 0, 8, { noShadow: true });
-    for (const u of [-.09, .09]) box(g, .48, .012, .02, '#3a2616', 0, .838, u, { noShadow: true });
-    tcyl(g, .045, .045, .02, '#2a1a10', .12, .84, .17, 5, { noShadow: true });
-    for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU; box(g, .025, .62, .02, '#4a3020', Math.cos(a) * .35, .4, Math.sin(a) * .35, { noShadow: true }).rotation.y = -a; }
+    tcyl(g, .31, .31, .04, '#9a7448', 0, .81, 0, 8); tcyl(g, .25, .25, .02, PAL.wood3, 0, .825, 0, 8);
+    for (const u of [-.09, .09]) box(g, .48, .012, .02, '#3a2616', 0, .838, u);
+    tcyl(g, .045, .045, .02, '#2a1a10', .12, .84, .17, 5);
+    for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU; box(g, .025, .62, .02, '#4a3020', Math.cos(a) * .35, .4, Math.sin(a) * .35).rotation.y = -a; }
   }
   return g;
 }
