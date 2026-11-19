@@ -179,6 +179,12 @@ const ATLS = new Map(); // (perfmd166 item 2: the shared atlases, by their textu
 // not fit an empty page keeps its own atlas as before. ?rbpage=0 (or ?opt166=0).
 export const RBPAGE = { on: OPT166.on && !(typeof location !== 'undefined' && /[?&]rbpage=0\b/.test(location.search)), pages: 0, puts: 0, uploads: 0 };
 const PAGE_W = 1024, PAGE_H = 1024;
+// gpufix (Roy 19.11, his PC only: the hero all black, monsters and townsfolk unseen): the atlases' canvases (a page, a rig's
+// own atlas) are kept in memory, not on the graphics card (willReadFrequently: Chromium's software canvas). A canvas this
+// big is otherwise put on the card, where a driver reset or the card's memory running short wipes it blank (and the
+// characters drawn from it go black), and the game copies it card to card into WebGL. Same pixels, the same one upload
+// per change. ?rbgpucanvas: as before (to compare)
+const CPU2D = typeof location !== 'undefined' && /[?&]rbgpucanvas\b/.test(location.search) ? undefined : { willReadFrequently: true };
 const PAGES = [];
 export const rbPageDebug = () => PAGES.map((P) => ({ refs: P.refs, keys: P.byKey.size, fill: +(P.used / (P.W * P.H)).toFixed(2), top: P.cur.top, shelves: P.cur.sh.length }));
 function pageItems(texs, list) { // ([index, key]) -> the strips to put, tallest first
@@ -198,7 +204,7 @@ function pageFit(P, items) { // where each strip would go on the page's shelves 
   return { at, cur: { sh, top } };
 }
 function pageNew() {
-  const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H; const cx = c.getContext('2d'); cx.imageSmoothingEnabled = false;
+  const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H; const cx = c.getContext('2d', CPU2D); cx.imageSmoothingEnabled = false;
   const tex = new THREE.Texture(c);
   tex.generateMipmaps = false; tex.flipY = false; tex.magFilter = tex.minFilter = THREE.NearestFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.colorSpace = THREE.NoColorSpace; tex.name = 'rbpage'; tex.needsUpdate = true;
@@ -709,7 +715,7 @@ class RigBatch {
     const H = y + sh;
     if (W > ATLAS_MAX || H > ATLAS_MAX) return false;
     const at = new Map();
-    const c = document.createElement('canvas'); c.width = W; c.height = H; const cx = c.getContext('2d'); cx.imageSmoothingEnabled = false;
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const cx = c.getContext('2d', CPU2D); cx.imageSmoothingEnabled = false;
     for (const e of items) {
       at.set(e.i, [e.x, e.y, e.w, e.h, e.t.source.version]);
       for (let L = 0, ox = 0; L <= lastMip(e.t); ox += Math.max(1, e.w >> L), L++) putLevel(cx, L ? e.t.mipmaps[L] : e.t.image, e.x + ox, e.y);

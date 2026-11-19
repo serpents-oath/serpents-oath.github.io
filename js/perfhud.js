@@ -260,7 +260,33 @@ export function perfLine(s = lastSnap || (g && snapshot(performance.now()))) {
   if (!s) return '';
   return `SO perf: ${fpsT(s.fps)} fps | ${pingLine(s)}ft ${f1(s.ft)} ms, 1% ${f1(s.low)} | worst ${f1(s.worst)} | ${hzText(s)} | vsync ${s.vsyncW || (s.vsync ? 'on' : 'OFF')} | cap ${s.cap || 'off'} | CPU ${f1(s.cpu)} (update ${f1(s.upd)}, render ${f1(s.rnd)}) | GPU ${s.gpuOk ? f1(s.gpu) : 'n/a'} | ${VWORD[s.v]}` +
     ` | draws ${s.calls}, tris ${kfmt(s.tris)}, meshes ${s.meshes}, geo ${s.geo}, tex ${s.tex}, prog ${s.prog} | mobs ${s.mobs}${s.players ? ', players ' + s.players : ''}` +
-    ` | grid ${s.grid}, ${s.quality} | screen ${s.screen} | ${shadeText(s)}${s.paused ? ' | paused' : ''} | ${gpuText(s.gpuName)} | ${navigator.userAgent.match(/(Electron|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
+    ` | grid ${s.grid}, ${s.quality} | screen ${s.screen} | ${shadeText(s)}${s.paused ? ' | paused' : ''} | ${gpuText(s.gpuName)} | ${glDiag()} | ${navigator.userAgent.match(/(Electron|Chrome|Firefox|Version)\/[\d.]+/g)?.join(' ') || ''}`;
+}
+// gpufix (Roy 19.11: monsters and NPCs unseen, the hero all black, on his PC only): the shader programs the graphics card
+// would not link and the times it took the picture back, for the Copy line and the bug report. Read only when asked (Copy,
+// Shift+F3, "Report a bug"): never in a frame; a program the driver is still linking in the background is left for the next
+// time (KHR_parallel_shader_compile's COMPLETION_STATUS: no wait). "gl ok 98p" or "gl FAIL 2/98p: <program> <its log>"
+const GLBAD = new Map(), GLOK = new WeakSet(); // (the failed programs by name; the ones read and linked)
+export function glDiag() {
+  const ren = g?.R?.renderer; if (!ren) return '';
+  let n = 0, wait = 0;
+  try {
+    const c = ren.getContext(), par = ren.extensions?.get?.('KHR_parallel_shader_compile');
+    for (const P of ren.info.programs || []) {
+      const p = P?.program; if (!p) continue; n++;
+      if (GLOK.has(p) || GLBAD.has(P.name + '#' + P.id)) continue;
+      if (par && !c.getProgramParameter(p, 0x91B1)) { wait++; continue; } // (COMPLETION_STATUS_KHR: still linking)
+      if (c.getProgramParameter(p, c.LINK_STATUS)) { GLOK.add(p); continue; }
+      let log = c.getProgramInfoLog(p) || '';
+      for (const sh of [P.vertexShader, P.fragmentShader]) if (sh && !c.getShaderParameter(sh, c.COMPILE_STATUS)) log = (c.getShaderInfoLog(sh) || '') + ' ' + log;
+      GLBAD.set(P.name + '#' + P.id, log.replace(/\s+/g, ' ').trim());
+      console.error('[gl] program failed to link:', P.name, log);
+    }
+  } catch (e) { return 'gl ? ' + String(e?.message || e).slice(0, 40); }
+  const lost = g.glLost ? ` lost${g.glLost}` : '';
+  if (!GLBAD.size) return `gl ok ${n}p${wait ? ` (${wait} linking)` : ''}${lost}`;
+  const [k, log] = GLBAD.entries().next().value;
+  return `gl FAIL ${GLBAD.size}/${n}p${lost}: ${k.replace(/#\d+$/, '') || 'custom'} ${log}`;
 }
 // what "Report a bug" sends along (main.js bugReport context): a short line (the server keeps 120 characters a value)
 // and the GPU; the frames of play when there are recent ones (the campaign's report opens over the paused game)
@@ -268,9 +294,9 @@ export function perfContext() {
   if (!g) return {};
   if (!gl) glSetup();
   const now = performance.now(), s = lastPlay && lastPlay.v !== 'wait' && now - lastPlay.t < 60000 ? lastPlay : lastSnap || snapshot(now);
-  if (!s) return {};
+  if (!s) return { gl: glDiag().slice(0, 120) };
   const perf = `${fpsT(s.fps)}fps ft${f1(s.ft)}/${f1(s.low)} cpu${f1(s.cpu)}(u${f1(s.upd)} r${f1(s.rnd)}) gpu${s.gpuOk ? f1(s.gpu) : '-'} ${s.hz ? Math.round(s.hz) + 'Hz' + (s.hzSrc === 'screen' ? 's' : 'm') : '?Hz'}${s.vsync ? (s.vsyncW && s.vsyncW !== 'on' ? ' gvsync' : '') : ' novsync'} cap${s.cap} dc${s.calls} tri${kfmt(s.tris)} ${VWORD[s.v]}${s.paused ? ' paused' : ''}`;
-  const G = s.gpuName; return { perf: perf.slice(0, 120), gpuName: `${G.name}${G.api ? ', ' + (G.angle ? 'ANGLE ' : '') + G.api : ''}`.slice(0, 120) };
+  const G = s.gpuName; return { perf: perf.slice(0, 120), gpuName: `${G.name}${G.api ? ', ' + (G.angle ? 'ANGLE ' : '') + G.api : ''}`.slice(0, 120), gl: glDiag().slice(0, 120) }; // (gl: gpufix, glDiag above)
 }
 async function copyLine() {
   const text = perfLine(); if (!text) return;
