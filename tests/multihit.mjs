@@ -78,9 +78,11 @@ try {
       ok('table: ultimates land their main blow in 8-15 lines (the four that already strike many times aside)', T.ults.length === 0, T.ults);
     }
     if (want('lines')) {
-      for (const id of ['rog_backstab', 'rog_coup_de_grace']) {
+      // (online her kit is v4: the kit watcher, skillsv4/online.js, swaps an old rog_backstab / rog_coup_de_grace for its successor,
+      // so the cast goes to the successors, Backstab SKL-080 and Coup de grace SKL-112, through the game's own cast)
+      for (const id of ['SKL-080', 'SKL-112']) {
         const R = await page.evaluate(async (id) => {
-          const g = __g, H = g.hero, { castSkill } = await import('/js/skills.js'), { linesFor } = await import('/js/skilllines.js');
+          const g = __g, H = g.hero, castSkill = (g, id) => g.castSkillId(id), { linesFor } = await import('/js/skilllines.js');
           g.skillFx.clear(); g.player.skillT = -1; for (const e of g.enemies) { e.dead = true; e.rig?.root?.removeFromParent(); } g.enemies.length = 0; window.__pins.clear();
           const e = window.__foe(2.2); if (!H.skills.includes(id)) H.skills.push(id); H.cds = {}; H.mp = H.maxMp = 99999;
           await new Promise((r) => { const f = () => (e.state !== 'spawn' ? r() : requestAnimationFrame(f)); f(); }); // (risen from the ground: the core strikes only a foe that is up)
