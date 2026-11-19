@@ -27,6 +27,9 @@
 import { runStd } from '../../skillstd.js';
 import { tierOf } from '../../skillcore.js';
 import { trap, pull } from '../prims.js';
+import { glowDot, groundLight, withAura } from './b03.js';
+import { glowBeam } from '../glow.js';
+import { SMOOTH } from '../../skillkit.js';
 import { play, alive, at, chest, bow, gy, now, pv, fade, flG as fl, trG as tr, flyG as fly, overFoe, TWANG, THUD, ARROW, NEEDLE, BEAM, voxelTwin, vs, steps, burst, fx2dMotif, TWIN, kflashR } from './b03.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -119,7 +122,7 @@ const BAND = ['YYYYYYYYYYYYYYYY', 'YYYYYYYYYYYYYYYY', 'YYYYYYYYYYYYYYYY'];
 // and timing and only their look changes: the suns, the eclipse, the nebula, Orion, the bow are round stepped shapes now.
 const STAR_V = (P) => (B) => { B.star(0, 0, 4, 1, .26, P.B, P.W); B.star(0, 0, 4, .5, .16, P.W, P.B, PI / 4); B.disc(0, 0, .2, ['#ffffff'], 10); };
 const SUN_V = (P) => (B) => { for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .6, i % 2 ? .86 : 1.02, .3, P.O, P.R); B.disc(0, 0, .72, [P.O, P.Y, P.Y, P.C, P.C], 32); };
-const ECLIPSE_V = (P) => (B) => { for (let i = 0; i < 16; i++) B.ray(0, 0, i / 16 * TAU, .6, i % 2 ? .82 : 1.02, .16, P.B, P.C); B.ring(0, 0, .56, .7, P.C, '#ffffff', 0, TAU, 40); B.ring(0, 0, .7, .76, P.B, P.B, 0, TAU, 40); B.disc(0, 0, .57, [P.K], 32); };
+const ECLIPSE_V = (P) => (B) => { for (let i = 0; i < 16; i++) B.ray(0, 0, i / 16 * TAU, .6, .9, .12, P.B, P.C); B.ring(0, 0, .56, .7, P.C, '#ffffff', 0, TAU, 40); B.ring(0, 0, .7, .76, P.B, P.B, 0, TAU, 40); B.disc(0, 0, .57, [P.K], 32); };
 const NEBULA_V = (P) => (B) => {
   for (const s of [0, PI]) for (let i = 0; i < 16; i++) { const t = i / 15, a = s + t * 3.4, r = .14 + t * .84; B.disc(Math.cos(a) * r, Math.sin(a) * r, .2 * (1 - t * .55), [t < .5 ? P.B : P.P, t < .45 ? '#9ab0ff' : '#c08aff'], 10); }
   for (let i = 0; i < 7; i++) { const a = i * 2.4, r = .35 + (i % 3) * .22; B.star(Math.cos(a) * r, Math.sin(a) * r, 4, .09, .03, P.S, P.S); }
@@ -160,6 +163,8 @@ function thread(c, key, pal, px, a, b, life, o = {}, mk = voxelTwin) {
 }
 // a flat ground band from her along f (a line's telegraph, Dawnfall's dawn line): BAND laid flat, its long side along f
 function band(c, key, pal, x, z, y, f, len, w, life, o = {}, mk = voxelTwin) {
+  if (SMOOTH.on && mk === voxelTwin) { const dx = Math.sin(f) * len / 2, dz = Math.cos(f) * len / 2; // (Phase C: a flat band of soft light, was a stepped strip)
+    glowBeam(c, { x: x - dx, y: y + .08, z: z - dz }, { x: x + dx, y: y + .08, z: z + dz }, { flat: true, w, color: pal.Y, life, light: false, sparks: false }); return null; }
   const px = .1, m = mk(key, BAND, pal, { flat: true, px, opacity: o.opacity ?? .55 });
   m.position.set(x, y + .08, z); m.rotation.y = f - PI / 2; m.scale.set(len / (16 * px), 1, w / (3 * px));
   return c.kit.add(m, life, (e, k) => { fade(m, (o.opacity ?? .55) * Math.min(1, e.t / .12) * (k > .8 ? (1 - k) / .2 : 1) * (o.pulse ? .75 + .25 * Math.sin(e.t * 16) : 1)); });
@@ -180,7 +185,7 @@ const SWELL = (f0, f1, d, v = .06) => (A, t) => { A.tone(t, { w: 'sawtooth', fc:
 const BOOM = (v = .8) => (A, t) => { A.tone(t, { fc: [[0, 120], [.35, 40]], a: .002, d: .4, v }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 900, d: .4, v }); };
 
 // ------------------------------------------------------------------------------------------------ the skills
-export default {
+export default withAura({
   // ================================================================ job 4 · Star Prophet
   // ---- Orbiting Bolts (STRIKE, 150): three star bolts wheel round her twice, then each flies at one of the three nearest foes
   'SKL-068': {
@@ -285,12 +290,12 @@ export default {
       c.at(.12, null, () => thread(c, 'tfate', { Y: '#c8d8ff' }, .035, () => bow(p), end, .46));
       c.at(.55, null, () => {
         const a = bow(p), t = end(), o = c.origin, b = { x: t.x + Math.sin(o.f) * 6, y: t.y, z: t.z + Math.cos(o.f) * 6 }, m = voxelTwin('fate', ARROW, pal, { z: true, px: .11 });
-        fly(c, m, a, b, .14, {}); tr(c, () => (m.parent ? m.position : null), { color: '#9ab8ff', size: .1, life: .3, dur: .16, every: .008 });
+        fly(c, m, a, b, .14, {}); tr(c, () => (m.parent ? m.position : null), { color: '#9ab8ff', size: .1, life: .3, dur: .16, every: .008, glowOnly: true });
         play('sv4_069_loose');
       });
       runStd(c, { impact(c, h, ctr, foes) {
-        for (const f of foes) fl(c, chest(f), { color: h.cond ? '#ffffff' : '#bcd4ff', r: h.cond ? 1.6 : 1.1, life: .18 });
-        if (h.cond && foes.length) { for (const f of foes) c.kit.debris(chest(f), { n: 6, colors: ['#bcd4ff', '#ffffff'], size: .06, speed: 3.2, up: 2.5, life: .5 }); play('sv4_069_crack'); }
+        for (const f of foes) fl(c, chest(f), { color: h.cond ? '#ffffff' : '#bcd4ff', r: h.cond ? 1.6 : 1.1, life: .18, glowOnly: true });
+        if (h.cond && foes.length) { if (!SMOOTH.on) for (const f of foes) c.kit.debris(chest(f), { n: 6, colors: ['#bcd4ff', '#ffffff'], size: .06, speed: 3.2, up: 2.5, life: .5 }); play('sv4_069_crack'); }
         else if (foes.length) { play('sv4_069_hit'); c.g.hitstop?.(.04); }
       } });
     },
@@ -324,6 +329,7 @@ export default {
           const q = Math.min(1, e.t / .4); disc.position.set(ctr.x, Y + 4.4 - q * 1.6 + Math.sin(e.t * 1.5) * .08, ctr.z); face(disc, cam);
           disc.scale.setScalar((.6 + .4 * q) * (1 + Math.sin(e.t * 4) * .03)); fade(disc, .95 * q * (k > .9 ? (1 - k) / .1 : 1));
           if ((acc += dt) < .4) return; acc = 0;
+          if (q >= 1 && k < .9) { glowDot(c, disc.position, { color: '#6a4ac8', size: 2.4, life: .75, e: .35 }); groundLight(c, ctr, { color: '#6a4ac8', r: R * .9, life: .75, y: Y + .05, lamp: false }); } // (Phase C: the soft violet corona and its light on the ground)
           const fs = c.core.targets({ kind: 'circle', x: ctr.x, z: ctr.z, r: R, cap: c.e.cap, los: false });
           for (const f of fs) { f._b04Ecl = now(g) + .8; for (const s of c.e.cc) c.core.cc(c, f, s, ctr); }
         });
@@ -682,8 +688,10 @@ export default {
             for (const f of foes) fl(c, chest(f), { color: '#fff4c0', r: .8, life: .1 });
             play('sv4_079_ray', .5 + i * .1); return;
           }
-          const Y = gy(c, ctr.x, ctr.z, p.pos.y), col = voxelTwin('pillar', PILLAR, PILLAR_PAL, { px: .36 });
-          c.kit.add(col, .55, (e, k, dt, cam) => { col.position.set(ctr.x, Y + 2.9, ctr.z); face(col, cam); col.scale.set(.4 + Math.min(1, e.t / .08) * 2.2 * (1 - k * .5), 1, 1); fade(col, k > .5 ? (1 - k) / .5 : 1); });
+          const Y = gy(c, ctr.x, ctr.z, p.pos.y);
+          if (SMOOTH.on) glowBeam(c, { x: ctr.x, y: Y, z: ctr.z }, { x: ctr.x, y: Y + 6.5, z: ctr.z }, { color: '#ffd24a', w: 2.4, life: .55, sparks: false }); // (Phase C: a column of soft light, was a pillar slab)
+          else { const col = voxelTwin('pillar', PILLAR, PILLAR_PAL, { px: .36 });
+          c.kit.add(col, .55, (e, k, dt, cam) => { col.position.set(ctr.x, Y + 2.9, ctr.z); face(col, cam); col.scale.set(.4 + Math.min(1, e.t / .08) * 2.2 * (1 - k * .5), 1, 1); fade(col, k > .5 ? (1 - k) / .5 : 1); }); }
           c.kit.shock(ctr, { color: '#ffcf4a', r0: 1, r1: R + 1, life: .5 });
           burst(c, { x: ctr.x, y: Y + .15, z: ctr.z }, { col: '#ffcf4a', r: R + 1.5, life: .6, flat: true }); burst(c, { x: ctr.x, y: Y + 2.4, z: ctr.z }, { col: '#fff0a0', r: 4.2, life: .45, spin: -.6 }); // (v4look B)
           for (let j = 0; j < 8; j++) { const a = j / 8 * TAU; fx2dMotif(c, 'ember', { x: ctr.x, y: Y + 1, z: ctr.z }, { x: Math.sin(a), z: Math.cos(a) }, 1.6, j % 2, { W: '#fffbe8', H: '#ffcf4a', E: '#7a3a08' }); }
@@ -699,7 +707,7 @@ export default {
       sv4_079_fall: { rv: 1, f(A, t) { BOOM(1)(A, t); A.metal(t, 523, [1, 1.26, 1.5, 2, 3], [.4, .3, .3, .2, .1], [1.4, 1.1, .9, .6, .4], .14); A.nz(t, { type: 'highpass', fc: [[0, 1500], [.5, 6000]], a: .002, d: .5, v: .25 }); } },
     },
   },
-};
+});
 
 // the helpers and masks above, for the wizard's batch 8 (b08.js imports them; CANDIDATES FOR THE KIT, to move there keeping these names)
 export { radial, near, constellation, threadVox as thread, bandVox as band, face, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR, BAND };

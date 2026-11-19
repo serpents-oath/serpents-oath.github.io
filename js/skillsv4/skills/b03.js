@@ -39,26 +39,49 @@ const PI = Math.PI, TAU = PI * 2;
 // with trails in its colour round it, sized by o.r and richer by tier (particles only: the one shared draw)
 export function flG(c, pos, o = {}) {
   const e = SMOOTH.on && o.glowOnly ? null : vfl(c, pos, o); // (glowOnly: the glow flare alone, no kit flash draw)
-  if (SMOOTH.on && o.glow !== false) { const col = o.color || '#ffd890', r = o.r ?? 1.2, t = c.e ? tierOf(c) : 'mid';
-    glowDot(c, pos, { color: col, size: Math.min(2.2, r * 1.2), life: Math.max(.22, (o.life ?? .2) * 1.4), flare: true, tier: t });
-    glowSparks(c, pos, { color: col, n: Math.round(4 + Math.min(r, 3) * 4), speed: 2.5 + r * 2, up: 2, life: .4, tier: t }); }
+  glowFl(c, pos, o);
   return e;
 }
-// kflash(c, pos, o) / kflashR (the kit's raw flash, outliving the cast): the kit's flash plus flG's glow (b04-b06 call these)
-function glowFl(c, pos, o) { if (!SMOOTH.on || o?.glow === false) return; const col = o?.color || '#ffd890', r = o?.r ?? 1.2, t = c.e ? tierOf(c) : 'mid';
-  glowDot(c, pos, { color: col, size: Math.min(2.2, r * 1.2), life: Math.max(.22, (o?.life ?? .2) * 1.4), flare: true, tier: t });
-  glowSparks(c, pos, { color: col, n: Math.round(4 + Math.min(r, 3) * 4), speed: 2.5 + r * 2, up: 2, life: .4, tier: t }); }
+// the glow of a hit or a flash (Phase C at the column-2 bar, Roy 19.11: big and bright): a hot flare, a wide soft halo, sparks
+// with trails and its light on the ground, richer by tier. Particles only (the one shared draw)
+const TK = (c) => { const t = c.e ? tierOf(c) : 'mid'; return [t, t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1]; };
+function glowFl(c, pos, o) { if (!SMOOTH.on || o?.glow === false) return; const col = o?.color || '#ffd890', r = o?.r ?? 1.2, [t, k] = TK(c), life = Math.max(.26, (o?.life ?? .2) * 1.6);
+  glowDot(c, pos, { color: col, size: Math.min(2.6, .6 + r * 1.2) * k, life, flare: true, tier: t, e: 1.1 });
+  glowHalo(c, pos, col, Math.min(3.2, 1 + r * 1.4) * k, life * 1.5);
+  glowSparks(c, pos, { color: col, n: Math.round(8 + Math.min(r, 3) * 6), speed: 3 + r * 2.2, up: 2.4, life: .45, tier: t });
+  groundLight(c, pos, { color: col, r: 1.4 + r * 1.2, life: life * 1.8, tier: t, lamp: false, e: .45 }); }
+// a wide soft halo in the colour itself (its mid to its deep tone: not white on bright ground)
+const HS = { p: [0, 0, 0], life: .3, size: 1, shape: 1, c0: null, c1: null, e: .3 };
+function glowHalo(c, P, col, size, life) { const R = ramp(col); HS.p[0] = P.x; HS.p[1] = P.y; HS.p[2] = P.z; HS.size = size; HS.life = life; HS.c0 = R.mid; HS.c1 = R.deep; emit(c.g, HS); }
 export const kflash = (c, pos, o = {}) => { const e = c.kit.flash(pos, o); glowFl(c, pos, o); return e; };
 export const kflashR = (c, pos, o = {}) => { const e = c.kit.raw.flash(pos, o); glowFl(c, pos, o); return e; };
-// trG(c, getPos, o): vfx.js tr (the kit's trail) and with SMOOTH on (Phase C) a soft glow laid where the shot is every o.gap
-// (.03 s) while it flies, fading behind it: the shot's line of light. One reused spec (no allocation a frame), the one shared draw
-const TRS = { p: [0, 0, 0], life: .22, size: .4, shape: 1, c0: null, c1: null, e: 1.15 };
+// aura(c, col, o): a buff's light at her feet (Phase C, the column-2 bar: buffs clearly seen too): two thick glowing rings opening,
+// a pool of light on the ground, a rising column of sparks and a flare at her chest; o.r (2.6) its size. Particles only
+export function aura(c, col, o = {}) { if (!SMOOTH.on) return; const p = c.p, P = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, r = o.r ?? 2.6, [t, k] = TK(c), d = o.delay || 0;
+  const R = ramp(col), y = gy(c, P.x, P.z, P.y) + .06; // (rings in the colour's own tones: a near-white ring is lost on bright ground)
+  for (let i = 0; i < 3; i++) { const r0 = .35, r1 = r * k * (1 - i * .22); emit(c.g, { p: [P.x, y, P.z], delay: d + i * .12, life: .65 + i * .1, size: r0 / .8, grow: (r1 - r0) / r0, shape: 8, c0: R.mid, c1: R.deep, e: 1.8 - i * .3 }); }
+  groundLight(c, P, { color: col, r: r * 1.2 * k, life: 1, tier: t, e: .7, delay: d });
+  glowSparks(c, { x: P.x, y: P.y + .2, z: P.z }, { color: col, n: 20, speed: 1.4, up: 6, life: .8, tier: t, delay: d });
+  glowDot(c, { x: P.x, y: P.y + 1.2, z: P.z }, { color: col, size: 1.2 * k, life: .35, flare: true, delay: d, e: .9 }); }
+// withAura(skills): every buff (tags 'buff') gets aura() in its element's colour as its buff lands (Phase C, the column-2 bar)
+const AURA_COL = { light: '#ffa818', poison: '#4ae028', wind: '#28d8a8', celestial: '#5a7aff', shadow: '#9a40ff', physical: '#ffa848', fire: '#ff6a1a', water: '#2a9aff' };
+export function withAura(S) { for (const sk of Object.values(S)) if (sk?.e?.tags?.includes('buff') && sk.run) { const run = sk.run, col = AURA_COL[sk.e.el] || '#ffd890';
+  sk.run = function (c) { const r = run.call(this, c); c.at(Math.min(.4, (sk.e.dur ?? .5) * .6), null, () => aura(c, col)); return r; }; } return S; }
+// trG(c, getPos, o): vfx.js tr (the kit's trail) and with SMOOTH on (Phase C) a line of light laid where the shot is every o.gap
+// (.025 s) while it flies: a hot core, a wide soft halo every other step and light on the ground under it every sixth, fading
+// behind it. Reused specs (no allocation a frame), the one shared draw
+const TRS = { p: [0, 0, 0], life: .22, size: .4, shape: 1, c0: null, c1: null, e: 1.25 }, TRH = { p: [0, 0, 0], life: .3, size: 1, shape: 1, c0: null, c1: null, e: .3 }, TRV = { p: [0, 0, 0], v: [0, 0, 0], life: .14, size: .26, shape: 2, c0: null, c1: null, e: 1.8, trail: .13 };
 export function trG(c, getPos, o = {}) {
   const e = o.glowOnly ? null : vtr(c, getPos, o);
-  if (SMOOTH.on && o.glow !== false) { const g = c.g, col = o.gc || (o.color && !/^#f[0-9a-f]f[0-9a-f]f/i.test(o.color) ? o.color : '#ffd890'), R = ramp(col), t = c.e ? tierOf(c) : 'mid', k = t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1, gap = o.gap ?? .025;
-    const size = Math.max(.4, (o.size ?? .05) * 7) * k, life = .26 * k; let next = 0;
+  if (SMOOTH.on && o.glow !== false) { const g = c.g, col = o.gc || (o.color && !/^#f[0-9a-f]f[0-9a-f]f/i.test(o.color) ? o.color : '#ffd890'), R = ramp(col), [t, k] = TK(c), gap = o.gap ?? .025;
+    const size = Math.max(.5, (o.size ?? .05) * 9) * k * (o.gs ?? 1), life = .32 * k; let next = 0, n = 0, px = NaN, py = 0, pz = 0, pt = 0;
     c.kit.add(null, (o.dur ?? .6) + .05, (en) => { if (en.t < next) return; next = en.t + gap; const P = getPos(); if (!P) return false;
-      TRS.p[0] = P.x; TRS.p[1] = P.y; TRS.p[2] = P.z; TRS.life = life; TRS.size = size; TRS.c0 = R.hot; TRS.c1 = R.mid; emit(g, TRS); }); }
+      TRS.p[0] = P.x; TRS.p[1] = P.y; TRS.p[2] = P.z; TRS.life = life; TRS.size = size; TRS.c0 = R.hot; TRS.c1 = R.mid; emit(g, TRS);
+      if (n & 1) { TRH.p[0] = P.x; TRH.p[1] = P.y; TRH.p[2] = P.z; TRH.life = life * 1.3; TRH.size = size * 2.2; TRH.c0 = R.mid; TRH.c1 = R.deep; emit(g, TRH); }
+      if (n % 3 === 0 && px === px && en.t > pt) { const dt = en.t - pt; TRV.v[0] = (P.x - px) / dt; TRV.v[1] = (P.y - py) / dt; TRV.v[2] = (P.z - pz) / dt; // (the head streak: the shot's bright line)
+        TRV.p[0] = P.x; TRV.p[1] = P.y; TRV.p[2] = P.z; TRV.size = .26 * k * (o.gs ?? 1); TRV.c0 = R.hot; TRV.c1 = R.mid; emit(g, TRV); }
+      if (n % 3 === 0) { px = P.x; py = P.y; pz = P.z; pt = en.t; }
+      if (n++ % 6 === 0) groundLight(c, P, { color: col, r: 1.6 * k, life: life * 2, tier: t, lamp: false, e: .4 }); }); }
   return e;
 }
 // fly(c, obj, a, b, T, o): vfx.js fly, and with SMOOTH on (Phase C, Roy 18.11 option 2) the shot's line of light: soft glows laid
@@ -70,8 +93,9 @@ export function flyG(c, obj, a, b, T, o = {}) {
     const g = c.g, R = ramp(o.gc || obj?.userData?.gcol || '#ffd890'), t = c.e ? tierOf(c) : 'mid', k = t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1, h = o.h ?? 0;
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz), n = Math.max(4, Math.min(16, Math.round(L * 1.3)));
     for (let i = 0; i <= n; i++) { const q = i / n;
-      emit(g, { p: [a.x + dx * q, a.y + dy * q + Math.sin(q * PI) * h, a.z + dz * q], delay: T * q, life: .3 * k, size: .45 * Math.min(k, 1.2) * (o.gs ?? 1), shape: 1, c0: R.hot, c1: R.mid, e: 1.1 }); }
-    if (h < .6 && T > .02) emit(g, { p: [a.x, a.y, a.z], v: [dx / T, dy / T, dz / T], life: T, size: .13 * k * (o.gs ?? 1), shape: 2, c0: R.hot, c1: R.mid, e: 1.5, trail: Math.min(.18, T * .8) });
+      emit(g, { p: [a.x + dx * q, a.y + dy * q + Math.sin(q * PI) * h, a.z + dz * q], delay: T * q, life: .36 * k, size: .6 * Math.min(k, 1.3) * (o.gs ?? 1), shape: 1, c0: R.hot, c1: R.mid, e: 1.2 });
+      if (i & 1) emit(g, { p: [a.x + dx * q, a.y + dy * q + Math.sin(q * PI) * h, a.z + dz * q], delay: T * q, life: .45 * k, size: 1.5 * Math.min(k, 1.3) * (o.gs ?? 1), shape: 1, c0: R.mid, c1: R.deep, e: .3 }); }
+    if (h < .6 && T > .02) emit(g, { p: [a.x, a.y, a.z], v: [dx / T, dy / T, dz / T], life: T, size: .3 * k * (o.gs ?? 1), shape: 2, c0: R.hot, c1: R.mid, e: 1.8, trail: Math.min(.18, T * .8) });
   }
   return ent;
 }
@@ -337,7 +361,7 @@ const TWANG = (f0, v = .3) => (A, t) => { A.tone(t, { w: 'triangle', fc: [[0, f0
 const THUD = (v = .5) => (A, t) => { A.nz(t, { buf: 'brown', type: 'lowpass', f: 900, d: .08, v }); A.tone(t, { fc: [[0, 220], [.06, 110]], d: .07, v: v * .5 }); };
 
 // ------------------------------------------------------------------------------------------------ the skills
-export default {
+export default withAura({
   // ================================================================ job 1 · Arcadian Hunter
   // ---- Split Fletching (STRIKE, 10): two ash arrows loosed together at a narrow angle, their split green fletching fanning
   'SKL-040': {
@@ -778,7 +802,7 @@ export default {
           const o = c.origin, f = o.f, a = { x: o.x + Math.sin(f) * .6, y: p.pos.y + 1.25, z: o.z + Math.cos(f) * .6 };
           for (let j = 0; j < 4; j++) { // (four a burst, a third of a second down the line: a stream of them is in the air at once)
             const sd = (Math.random() - .5) * 1.6, up = (Math.random() - .5) * .5, b = { x: o.x + Math.sin(f) * 14 + Math.cos(f) * sd, y: a.y + up, z: o.z + Math.cos(f) * 14 - Math.sin(f) * sd };
-            fly(c, voxelTwin('needle', NEEDLE, pal, { z: true, px: .06 }), { x: a.x + Math.cos(f) * sd * .1, y: a.y + up * .2, z: a.z - Math.sin(f) * sd * .1 }, b, .3 + j * .03, { gc: '#6ad0ff', gs: .55 });
+            fly(c, voxelTwin('needle', NEEDLE, pal, { z: true, px: .06 }), { x: a.x + Math.cos(f) * sd * .1, y: a.y + up * .2, z: a.z - Math.sin(f) * sd * .1 }, b, .3 + j * .03, { gc: '#2a90ff', gs: .4 });
           }
           if (!i) fl(c, a, { color: '#bfefff', r: .9, life: .2 });
           for (const e of foes) fl(c, chest(e), { color: '#9ae8ff', r: .5, life: .1 });
@@ -1098,7 +1122,7 @@ export default {
       sv4_063_judge: { rv: .7, f(A, t) { for (let i = 0; i < 6; i++) TWANG(330 + i * 40, .2)(A, t + i * .012); A.nz(t + .05, { buf: 'brown', type: 'lowpass', f: 1200, d: .4, v: .9 }); A.metal(t + .05, 523, [1, 1.5, 2, 3], [.4, .3, .2, .1], [1, .8, .5, .3], .12); } },
     },
   },
-};
+});
 
 // the helpers above, for the archer's next batch (b04.js imports them; CANDIDATES FOR THE KIT, to move there keeping these names)
 export { play, alive, flat, at, chest, bow, gy, now, TWANG, THUD, ARROW, NEEDLE, BEAM, BIRD_V, ARROW_V, NEEDLE_V, BEAM_V }; // (pv, fade, fl, tr, fly, overFoe, foeAhead, install: re-exported from ../vfx.js at the top)

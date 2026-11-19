@@ -40,7 +40,7 @@ import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { t } from '../../i18n.js';
 import { vox, voxv, slash, bill } from './b05.js';
-import { TWIN, swing, burst, fx2dMotif, kflash, kflashR } from './b03.js';
+import { TWIN, swing, burst, fx2dMotif, kflash, kflashR, withAura } from './b03.js';
 import { fl } from '../vfx.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -218,7 +218,7 @@ function chainRun(c, H, h, keep, pick, onBlow) {
 function stepTo(p, x, z, f) { p.moveBy(x - p.pos.x, z - p.pos.z); p.facing = Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z); }
 
 // ------------------------------------------------------------------------------------------------ the skills
-export default {
+export default withAura({
   // ================================================================================== job 4: Styx Herald (Styx green-black)
   // ---- Hollow Point (STRIKE): a spear of Styx water driven through one foe and out of its back; it goes through every defence:
   // a heavy blow (a guard does not turn it), and a shell or a shield wall it was hiding in is broken before it lands
@@ -763,4 +763,4 @@ export default {
       ['sv4_119_burst', { rv: .9, f(A, t) { A.tone(t, { fc: [[0, 110], [.6, 30]], a: .002, d: .6, v: .9 }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 700, d: .6, v: .9 }); A.metal(t, 660, [1, 2.76, 5.4], [.4, .25, .12], [1.2, .8, .5], .1); A.crk(t + .02, .4, [300, 30], .3, 3000); } }]]
       .concat([1175, 1319, 1568, 1760].map((hz, i) => ['sv4_119_star' + i, { rv: .4, f(A, t) { A.nz(t, { type: 'bandpass', q: 3, fc: [[0, 3600], [.06, 1600]], a: .002, d: .06, v: .3 }); A.tone(t, { w: 'sine', fc: [[0, hz], [.25, hz]], a: .003, d: .25, v: .05 }); } }]))),
   },
-};
+});

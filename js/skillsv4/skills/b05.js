@@ -37,7 +37,7 @@ import { trap } from '../prims.js';
 import { pooled, vox, bill, slash, thrust, evadeOn, weakenOn, EVADE, CRESCENT, lightProp } from '../vfx.js';
 export { pooled, vox, bill, slash, thrust, evadeOn, weakenOn }; // (moved to ../vfx.js, the shared kit; kept here for b06)
 import { t } from '../../i18n.js';
-import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol, kflash, kflashR } from './b03.js';
+import { vs, steps, swing, burst, fx2dMotif, TWIN, mainCol, kflash, kflashR, withAura } from './b03.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -184,7 +184,7 @@ export function voxv(key, rows, pal, o = {}) {
 export const B05 = { EVADE, weakenOn }; // (the test reads them)
 
 // ------------------------------------------------------------------------------------------------ the skills
-export default {
+export default withAura({
   // ================================================================================== job 1: Shadow Blade (violet and steel)
   // ---- Backcut (STRIKE): a rising cut; she slips half a step aside first (a violet shadow left where she stood). From behind
   // the foe (its back to her) the cut is 50% stronger and exposes it (jobt1.js T1S.expose: its next 3 critical hits +25%)
@@ -934,4 +934,4 @@ export default {
       sv4_103_slam: { rv: .6, f(A, t) { A.metal(t, 520, [1, 2.2, 3.4, 4.9], [.5, .35, .2, .12], [1.1, .8, .5, .3], .14); A.tone(t, { fc: [[0, 100], [.4, 38]], a: .002, d: .45, v: .8 }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 700, d: .45, v: .9 }); A.crk(t + .02, .3, [200, 20], .3, 2400); } },
     },
   },
-};
+});
