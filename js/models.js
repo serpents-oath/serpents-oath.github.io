@@ -4163,8 +4163,10 @@ function attackKeys(t, e, a, o) {
   let n = attackDef(a, e.move, o % (KEYS[a]?.length || 1));
   return n ? keyVariant(s, e.atkVar, n.hitTimes[0]) : s;
 }
+// daggergrip (Roy 19.11: "the hero holds a DAGGER very weirdly"): a model with no geometry archetype (the 200's daggers, geo null)
+// can name its seat itself (weapons.js buildPart: userData.seat, a GEO_SEAT key), as the archetypes' geo does
 function gripSeat(t) {
-  let e = GEO_SEAT[t?.userData?.geo], a = t?.userData?.look, o = a ? LOOK_SEAT[a.split("|", 2).join("|")] : null;
+  let u = t?.userData, e = GEO_SEAT[u?.geo] || GEO_SEAT[u?.seat], a = u?.look, o = a ? LOOK_SEAT[a.split("|", 2).join("|")] : null;
   return o ? e ? { pos: e.pos.map((s, n) => s + o.pos[n]), rot: e.rot.map((s, n) => s + o.rot[n]), fist: e.fist } : o : e || null;
 }
 function seatGrip(t, e, a) {

@@ -469,6 +469,7 @@ const hasMesh = (o) => { if (o.isMesh) return o.visible; for (const c of o.child
 const gripCache = new WeakMap();
 function gripRadius(H, obj) {
   let r = gripCache.get(obj); if (r !== undefined) return r;
+  if (obj.userData.gripR) { r = 'grip:' + obj.userData.gripR; gripCache.set(obj, r); return r; } // (daggergrip: what the fist closes round, from the builder: a katar's cross grip, a claw gauntlet's bar)
   r = .026; let best = 1, ay = null;
   H.updateMatrixWorld(true); const inv = _m.copy(H.matrixWorld).invert();
   obj.traverse((m) => {
