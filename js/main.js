@@ -562,7 +562,7 @@ function hitLines(e, mul, heavy, from, extra, n) {
   for (let i = 1; i < n; i++) g.skillFx?.after(i * gap, () => { // (owner null: a skill that cuts in never drops lines already dealt)
     if (e.dead) return;
     const r2 = e.damage(amt[i], at, { ...line(i), tick2: true, mline: true, knock: 0, stun: 0, stagger: 0 });
-    if (r2 === true) { g.fightAt = g.time; if (ls) g.player.hp += amt[i] * ls; }
+    if (r2 === true) { g.fightAt = g.time; if (ls) g.player.hp += amt[i] * ls; audio.sfxPlay('sk_tick', { el: extra.el || W.element, pos: e.pos, vol: .8 }); } // (Roy 19.11: each line ticks)
   }, null);
   weaponProcs(e, total, SPECIALS);
   return r;

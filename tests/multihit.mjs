@@ -1,7 +1,8 @@
 // Roy 07.11: a skill's blow lands in several lines ("ticks", today's MapleStory), each with its own crit roll, the numbers stacked
 // in a column over the foe (overlapping at most 10%); the total and everything else the blow does stay as they were.
 // (js/skilllines.js the table, js/main.js hitLines, js/entities.js / js/ui.js / style.css the column, js/online/authority.js the wire)
-//   table    every count 1..15, every listed id a real skill, ultimates 8-15 on their main blow, Charge / Call Mount / the mage's
+//   table    every count 1..15, every listed id a real skill, ultimates 8-15 on their main blow, a v4 skill its predecessor's
+//            count (legacy.js), Charge / Call Mount / the mage's
 //            basic spells one line, a smaller blow of a skill fewer lines (the share rule)
 //   lines    a cast of a table skill on a foe: its count of blows on the foe, one column key, lines 0..n-1, a quick beat apart
 //            (40-80 ms); a blow of no skill (and a basic blow) is one line
@@ -10,7 +11,7 @@
 //            sees most lines crit, a low-crit one few
 //   once     on-hit things happen once a blow: the items' pre and post, a weapon's mana special, the shove / stun on the first
 //            line only (later lines: knock 0, mline), lifesteal sums to the lines' total, one kill reward, no line after death
-//   numbers  one column a blow, its lines stacked bottom-up, each overlapping the one below by at most 10% of its height (and
+//   numbers  one column a blow, its lines stacked bottom-up, each overlapping the one below by 10-15% of its height (Roy 19.11; and
 //            not floating apart), crits styled crit; a second blow on the same foe starts a new column beside it; the
 //            dmgNums setting off shows none
 //   online   two pages (A runs a shared monster, B strikes it with a skill): A applies B's lines as lines (one column of n), the
@@ -30,6 +31,8 @@ if (want('table')) {
   const vals = Object.entries(LN.LINES);
   ok('table: every count is a whole number 1..15', vals.every(([, n]) => Number.isInteger(n) && n >= 1 && n <= LN.MAX_LINES && LN.MAX_LINES === 15), vals.filter(([, n]) => !(n >= 1 && n <= 15)));
   ok('table: an unlisted skill (Charge, Call Mount, a basic spell) keeps one line', ['charge', 'call_mount', 'switch_main', 'mag_twin_bolt', 'heal_serpent_dart', 'mag_hecate_spark', 'nothing'].every((id) => LN.linesFor(id) === 1));
+  { const R = (await import(pathToFileURL(path.join(ROOT, 'js/skillsv4/legacy.js')).href)).REPLACES, bad = Object.entries(R).filter(([v4, old]) => LN.linesFor(v4) !== Math.max(1, ...old.map((id) => LN.LINES[id] | 0)));
+    ok(`table: a v4 skill lands in the lines of the old skill it replaces (legacy.js, ${Object.keys(R).length} ids; none in the table: 1)`, bad.length === 0 && LN.linesFor('SKL-080') === 6 && LN.linesFor('SKL-112') === 8, bad.slice(0, 5)); }
   ok('table: the beat between lines is 40-80 ms for any count', [2, 3, 5, 6, 8, 10, 12, 15].every((n) => LN.lineGap(n) >= .04 && LN.lineGap(n) <= .08));
   ok('table: a smaller blow of a skill gets fewer lines (share squared, at least 1)', LN.linesFor('skill_085') === 12 && LN.linesFor('skill_085', .35 / 2) === 1 && LN.linesFor('skill_089', .55 / 1.4) === 2 && LN.linesFor('pierce', 1.3) === 4 && LN.linesFor('pierce', 0) === 1);
 }
@@ -78,9 +81,12 @@ try {
       ok('table: ultimates land their main blow in 8-15 lines (the four that already strike many times aside)', T.ults.length === 0, T.ults);
     }
     if (want('lines')) {
-      for (const id of ['rog_backstab', 'rog_coup_de_grace']) {
+      // (online her kit is v4: the kit watcher, skillsv4/online.js, swaps an old rog_backstab / rog_coup_de_grace for its successor,
+      // so the cast goes to the successors, Backstab SKL-080 and Coup de grace SKL-112, through the game's own cast: their lines are
+      // the old ones', Roy 19.11)
+      for (const id of ['SKL-080', 'SKL-112']) {
         const R = await page.evaluate(async (id) => {
-          const g = __g, H = g.hero, { castSkill } = await import('/js/skills.js'), { linesFor } = await import('/js/skilllines.js');
+          const g = __g, H = g.hero, castSkill = (g, id) => g.castSkillId(id), { linesFor } = await import('/js/skilllines.js');
           g.skillFx.clear(); g.player.skillT = -1; for (const e of g.enemies) { e.dead = true; e.rig?.root?.removeFromParent(); } g.enemies.length = 0; window.__pins.clear();
           const e = window.__foe(2.2); if (!H.skills.includes(id)) H.skills.push(id); H.cds = {}; H.mp = H.maxMp = 99999;
           await new Promise((r) => { const f = () => (e.state !== 'spawn' ? r() : requestAnimationFrame(f)); f(); }); // (risen from the ground: the core strikes only a foe that is up)
@@ -132,6 +138,10 @@ try {
       const U = await batch({ id: 'skill_095', n: 60, bonus: -5 });
       const mU = mean(U.lines.map((x) => x.sum)), m1U = mean(U.ones.map((x) => x.sum));
       ok('total: an ultimate in 15 lines: the same total (crit off, within 1.5%)', U.lines.every((x) => x.n === 15) && Math.abs(mU / m1U - 1) < .015, { lines: Math.round(mU), one: Math.round(m1U) });
+      // (Roy 19.11: a v4 skill lands in its old predecessor's lines, legacy.js: Backstab SKL-080 in rog_backstab's 6; the same total)
+      const V = await batch({ id: 'SKL-080', n: 150, bonus: -5 });
+      const mV = mean(V.lines.map((x) => x.sum)), m1V = mean(V.ones.map((x) => x.sum));
+      ok('total: a v4 skill (SKL-080) in its predecessor\'s 6 lines: the same total (crit off, within 1.5%)', V.lines.length === 150 && V.lines.every((x) => x.n === 6) && Math.abs(mV / m1V - 1) < .015, { lines: Math.round(mV), one: Math.round(m1V) });
     }
 
     if (want('crit')) {
@@ -211,7 +221,7 @@ try {
       for (let i = 1; i < R.length; i++) { const lo = R[i - 1], up = R[i], ov = up.bottom - lo.top; over.push(+(ov / Math.min(lo.h, up.h)).toFixed(3)); apart.push(up.top < lo.top && Math.abs(up.cx - lo.cx) < 2); }
       ok('numbers: one blow, one column of its 7 lines', N.n === 1 && R.length === 7, { cols: N.n, lines: R.length });
       ok('numbers: each line sits above the one before, centred on it', apart.length === 6 && apart.every(Boolean), apart);
-      ok('numbers: each overlaps the one below by at most 10% of its height (and they do touch: 0-10%)', over.length === 6 && over.every((v) => v >= -.01 && v <= .1), over);
+      ok('numbers: each overlaps the one below by 10-15% of its height (Roy 19.11)', over.length === 6 && over.every((v) => v >= .09 && v <= .155), over);
       ok('numbers: crit lines are styled as crits, the rest as plain damage', R.length === N.crits.length && R.every((r, i) => r.crit === N.crits[i] && r.dmg === !N.crits[i]) && N.crits.some(Boolean) && N.crits.some((c) => !c), { crits: N.crits.map(Number).join('') });
       ok('numbers: a second blow on the same foe starts its own column beside the first', N.cols2.length === 2 && Math.abs(N.cols2[0] - N.cols2[1]) >= 20, N.cols2.map(Math.round));
       ok('numbers: the columns rise and fade away', N.gone === 0, { left: N.gone });

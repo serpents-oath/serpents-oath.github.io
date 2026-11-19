@@ -36,6 +36,11 @@ import { Kit } from './skillkit.js';
 import { dmgMulOf } from './skillrules.js';
 import { AoeLedger } from './combatcore.js';
 import { DOT_TICKS, DOT_EVERY } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
+import { skillV4 } from './skillsv4/index.js'; // (Roy 19.11: a v4 skill's job tier, for its bleed / poison ticks: dotPlan)
+// Roy 19.11: a v4 skill's bleed or poison ticks every .4 s, 4 times (10 for a job-5 skill); every other damage-over-time keeps
+// dmg155's 4 ticks half a second apart. Only the split changes: what it owes is paid in full over its ticks, as before
+const V4_DOT_KINDS = new Set(['bleed', 'poison']), V4_DOT_EVERY = .4; let DOT_COL = 0;
+export const dotPlan = (id, kind) => { const r = V4_DOT_KINDS.has(kind) ? skillV4(id) : null; return r ? [r.tier === 5 ? 10 : 4, V4_DOT_EVERY] : [DOT_TICKS, DOT_EVERY]; };
 import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const L = (he, en) => ({ he, en });
@@ -244,8 +249,9 @@ export class SkillCore {
     } else if (same.length) { st = same[0]; st.owe += Math.max(0, spec.n - st.left); st.left = spec.n; st.at = this.g.time; } // refresh: the remaining ticks start over, the rhythm keeps
     else list.push((st = mk()));
     // dmg155 (Roy 13.11, dotticks.js): what it owes (owe: in its old ticks) is paid in DOT_TICKS ticks DOT_EVERY s apart, one
-    // number for all of a kind on this foe; a new application of that kind starts the 4 over with the whole debt
-    { const Q = e._skq || (e._skq = {}); if (Q[spec.kind]) Q[spec.kind].q = DOT_TICKS; else Q[spec.kind] = { q: DOT_TICKS, next: DOT_EVERY }; }
+    // number for all of a kind on this foe; a new application of that kind starts the 4 over with the whole debt (Roy 19.11: a v4
+    // skill's bleed / poison in its dotPlan's ticks instead)
+    { const Q = e._skq || (e._skq = {}), [n, every] = dotPlan(c.id, spec.kind), q0 = Q[spec.kind]; if (q0) { q0.q = n; if (q0.every !== every) { q0.every = every; q0.next = Math.min(q0.next, every); } } else Q[spec.kind] = { q: n, next: every, every }; const q = Q[spec.kind]; q.n0 = n; q.ck = -(++DOT_COL); } // (Roy 19.11: dotPlan; its ticks' numbers a column of their own, ui.js, a new one when the ticks start over; a negative key: never a line's, main.js colSerial, also on the wire, authority.js)
     this.tracked.add(e);
     this.emit('status', { cast: c, e, st, stacks: list.filter((s) => s.key === key).length });
     return st;
@@ -263,12 +269,12 @@ export class SkillCore {
       if (Q) for (const kind in Q) {
         const q = Q[kind]; q.next -= dt;
         while (q.next <= 0 && q.q > 0 && !e.dead) {
-          q.next += DOT_EVERY;
+          q.next += q.every || DOT_EVERY;
           let amt = 0; const paid = [];
           for (const st of list) if (st.kind === kind && st.owe > 0) { const u = q.q === 1 ? st.owe : st.owe / q.q, a = u * this.dotAmount(st, e); st.owe = q.q === 1 ? 0 : st.owe - u; amt += a; paid.push([st, a, u]); }
           q.q--;
           if (!(amt > 0)) continue;
-          e.damage(amt, e.pos, { skill: true, knock: 0, dot: kind, el: kind }); // (straight to the foe: no crit, no item procs; entities.js keeps it quiet)
+          e.damage(amt, e.pos, { skill: true, knock: 0, dot: kind, el: kind, col: q.ck ? { k: q.ck, n: q.n0, i: q.n0 - q.q - 1, gap: q.every || DOT_EVERY } : undefined }); // (straight to the foe: no crit, no item procs; entities.js keeps it quiet)
           for (const [st, a, u] of paid) { this.stats.ticks++; this.emit('dotTick', { id: st.id, e, beu: st.beu * u, mul: st.beu * u * st.k * dmgMulOf(SKILLS[st.id]), kind: st.kind, amount: a, units: u }); } // (beu, mul: this share's, u of its old ticks, so they still sum to n x beu)
           this.kit.dotPuff(e, paid[0][0]);
         }

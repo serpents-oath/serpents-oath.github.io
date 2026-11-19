@@ -23,6 +23,8 @@
 // lines on the skill's MAIN blow, by skill id. A smaller blow of the same skill (a pulse beside the big hit, a shard, a second
 // target's splash) gets lines by its share of the main one, squared (linesFor's share), at least 1: an ultimate's 2.4 BEU finisher
 // lands in 12, its 0.4 BEU aftershocks in 1 each. Skills not listed: one line (see above)
+import { REPLACES } from './skillsv4/legacy.js'; // (Roy 19.11: a v4 skill's lines, linesOf)
+
 export const LINES = Object.freeze({
   // ---- warrior (and the shared old blade skills)
   pierce: 4, bluearc: 4, war_shield_bash: 3, leap: 4, quake: 3, riposte: 4, cleave: 4, crescent: 5, earthsplit: 4, phalanx: 3,
@@ -60,8 +62,12 @@ export const LINES = Object.freeze({
 export const MAX_LINES = 15;
 // the beat between two lines: quick, all inside the skill's own animation (40-80 ms; the more lines, the quicker)
 export const lineGap = (n) => (n >= 10 ? .045 : n >= 6 ? .055 : .07);
+// Roy 19.11: a v4 skill (SKL-...) lands in the lines of the old skill it takes the place of (skillsv4/legacy.js REPLACES, the
+// most of them when it replaces several); one with no old predecessor in the table keeps one line
+const V4 = new Map(Object.entries(REPLACES).map(([v4, old]) => [v4, Math.max(0, ...old.map((id) => LINES[id] | 0))]).filter(([, n]) => n > 1));
+export const linesOf = (id) => LINES[id] ?? V4.get(id) ?? 1;
 export const linesFor = (id, share = 1) => {
-  const L = Math.max(1, Math.min(MAX_LINES, LINES[id] | 0 || 1)); if (L === 1) return 1;
+  const L = Math.max(1, Math.min(MAX_LINES, linesOf(id) | 0 || 1)); if (L === 1) return 1;
   const k = Math.max(0, Math.min(1, Number.isFinite(share) ? share : 1));
   return Math.max(1, Math.min(L, Math.round(L * k * k)));
 };

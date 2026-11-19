@@ -1877,12 +1877,12 @@ export function createUI(root) {
   // ---------------- float texts ----------------
   // o.up (round 31, Roy): a skill's damage in ticks rises straight up (no sideways drift), each next number a little higher (o.lift px)
   // Roy 07.11 (skilllines.js, main.js hitLines): o.col {k, i, n, t}: line i of n of one blow on foe t. A blow's lines stack in one
-  // column over the foe, each a step above the last (overlapping 6% of its height: Roy's "at most 10%"), crits styled as crits;
+  // column over the foe, each a step above the last (overlapping 10-15% of its height: Roy 19.11), crits styled as crits;
   // the column rises and fades as one, as a number does. Another blow on the same foe while one is still up starts its own
   // column a little beside it (COL_DX), so two never merge.
   const cols = new Map(), COL_DX = [0, 76, -76, 152, -152].map((d) => Math.round(d * FLOAT_TEXT_K)); let colFrame = 0; // (76 px: a five-digit number's width, so two columns never read as one; colFrame: frames drawn, ui.update)
   const column = (x, y, c) => {
-    const n = Math.max(1, c.n | 0), gap = lineGap(n) * 1000, i = Math.max(0, c.i | 0);
+    const n = Math.max(1, c.n | 0), gap = (c.gap ?? lineGap(n)) * 1000, i = Math.max(0, c.i | 0); // (c.gap: a damage-over-time's ticks, skillcore.js)
     let C = cols.get(c.k);
     if (!C || !C.el.isConnected) {
       for (const [k, v] of cols) if (!v.el.isConnected) cols.delete(k);

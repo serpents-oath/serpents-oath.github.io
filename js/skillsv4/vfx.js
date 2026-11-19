@@ -35,7 +35,7 @@
 import * as THREE from '../three.module.min.js';
 import { voxel, setOpacity, SMOOTH } from '../skillkit.js';
 import { pxify, pxSmooth, PX } from '../pxfx.js';
-import { glowArc, glowStreak, glowBeam, glowBurst, glowWall, glowSparks, groundLight, hitGlow, palColor } from './glow.js';
+import { glowArc, glowStreak, glowBeam, glowBurst, glowWall, glowSparks, groundLight, glowRing, hitGlow, palColor, liftCol } from './glow.js';
 import { warmLean } from '../fx2d.js';
 import { audio } from '../audio.js';
 import { t } from '../i18n.js';
@@ -122,17 +122,19 @@ export function thrust(c, P, yaw, o = {}) {
 }
 
 // Phase C: the same calls in the soft glowing look (glow.js). A cut is a glowArc whose sweep's middle lies at P: its chord the
-// 2D crescent's width (size x span), its kind its span and thickness, beats (delay, gap) 1/12 s as in the 2D layer
-const BEAT = 1 / 12, KIND = { cut: [2.4, 1], cleave: [2.8, 1.35], flick: [1.4, .7] };
+// 2D crescent's width (size x span), its kind its span and thickness, beats (delay, gap) 1/12 s as in the 2D layer.
+// v4polish (column-2 bar): the arc SLASH_GAIN brighter with a wider rim, its colour lifted (liftCol: a shadow violet reads on
+// sand), and it stays lit longer (SLASH_LIFE x the cut's life, at least SLASH_MIN s, plus a short hold) so the shot moments catch it
+const BEAT = 1 / 12, KIND = { cut: [2.4, 1], cleave: [2.8, 1.35], flick: [1.4, .7] }, SLASH_GAIN = 1.45, SLASH_LIFE = 2.3, SLASH_MIN = .44;
 function glowSlash(c, P, yaw, o) {
   const px = o.px ?? .07, s1 = o.s1 ?? 1.1, n = Math.max(1, Math.min(3, o.count | 0 || 1)), [span, thick] = KIND[o.kind] || KIND.cut;
-  const color = o.warm ? warmOf(palColor(o.pal || P_SHADOW)) : palColor(o.pal || P_SHADOW), life = o.life ?? .2;
+  const color = liftCol(o.warm ? warmOf(palColor(o.pal || P_SHADOW)) : palColor(o.pal || P_SHADOW), .6, .5), life = o.life ?? .2;
   let size = o.size ?? Math.min(6.5, Math.max(2.4, 17 * px * s1 * 1.9)), roll = o.roll || 0, dir = o.mirror ? -1 : 1, first = null;
   for (let i = 0; i < n; i++) {
     const W = size * (o.span ?? 1) * (o.kind === 'flick' ? .6 : 1), sp = span * Math.min(1.25, Math.max(.75, o.span ?? 1)), r1 = W / (2 * Math.sin(sp / 2)), L = (o.lead ?? .25) * i;
     const cx = P.x + Math.sin(yaw) * (L - r1 * .78), cz = P.z + Math.cos(yaw) * (L - r1 * .78), cy = o.ground != null ? o.ground + .06 : P.y;
     const e = glowArc(c, { x: cx, y: cy, z: cz }, yaw, { r0: r1 * .15, r1, span: sp, thick: thick * (o.thick ?? 1), dir, roll: o.ground != null ? 0 : roll * .6, lift: o.ground != null ? .08 : .3,
-      color, head: Math.min(.24, Math.max(.1, life * .75)), life: Math.max(.4, life * 2.1), delay: ((o.delay || 0) + i * (o.gap ?? 1)) * BEAT, light: i === 0 });
+      color, gain: SLASH_GAIN, halo: 1.35, hold: .04, head: Math.min(.24, Math.max(.1, life * .75)), life: Math.max(SLASH_MIN, life * SLASH_LIFE), delay: ((o.delay || 0) + i * (o.gap ?? 1)) * BEAT, light: i === 0 });
     first ??= e; size *= o.step ?? .85; if (o.alt !== false) { dir = -dir; roll = -roll; }
   }
   if (o.motif) glowSparks(c, { x: P.x, y: P.y, z: P.z }, { color, n: (o.mn ?? 3) * 3, dir: { x: Math.sin(yaw), z: Math.cos(yaw) }, spread: 1.8, delay: (o.delay || 0) * BEAT + .08 });
@@ -166,6 +168,11 @@ export function dress(c) {
     k.wall = (pos, o = {}) => glowWall(c, pos, { ...o, r0: o.r0 ?? .5, r1: o.r1 ?? 4, h: (o.h ?? .5) * 2.4, life: o.life ?? .5, color: o.color || '#ffd8a0' });
     k.impact = (pos, o = {}) => { const r = im(pos, { ...o, r: (o.r ?? 1.4) * FLASH_K }), col = o.color || '#ffd24a';
       glowSparks(c, { x: pos.x, y: pos.y + (o.h ?? 1), z: pos.z }, { color: col, n: 8 + (o.chips | 0) }); groundLight(c, pos, { color: col, r: (o.ringR ?? 1.4) * 1.4, life: .35, e: .35 }); return r; };
+    // (v4polish: a shock ring doubled by a soft glow ring in its colour, lifted to read on sand, and a sigil decal lit from below,
+    // so the small self casts and buffs read at the column-2 bar; particles only, the one shared draw, no lamp)
+    const sh = k.shock, gm = k.groundMark;
+    k.shock = (pos, o = {}) => { const r = sh(pos, o); glowRing(c, pos, { color: liftCol(o.color || '#ffd8a0', .55, .5), r0: o.r0 ?? .4, r: o.r1 ?? 3, life: (o.life ?? .45) * 1.4, e: (o.opacity ?? 1), y: o.y != null ? o.y + .07 : undefined }); return r; };
+    k.groundMark = (pos, o = {}) => { const r = gm(pos, o); if (o.kind === 'sigil') groundLight(c, pos, { color: liftCol(o.color || '#ffd890', .55, .5), r: (o.r ?? 1) * 1.8, life: Math.min(.8, (o.life ?? 1) * .6), e: .3, lamp: false }); return r; };
   }
   k.v4dress = true; return c;
 }
@@ -457,4 +464,4 @@ export function installB03State(g) {
 }
 
 // ================================================================================================ the glow toolkit (Phase C)
-export { TIER, tierOf, ramp, palColor, emit, lamp, glowArc, glowBeam, glowWall, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowDot, glowStreak, hitGlow, mote, beat } from './glow.js';
+export { TIER, tierOf, ramp, palColor, emit, lamp, glowArc, glowBeam, glowWall, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowDot, glowStreak, hitGlow, mote, beat, liftCol } from './glow.js';

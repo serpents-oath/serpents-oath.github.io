@@ -1950,7 +1950,9 @@ const NEW_SFX = {
     M.forEach((s, i) => { const m = clamp(root + s, 33, 93), last = i === M.length - 1; SKV[el](A, t + i * st, mtof(m), last ? st * 3 : st * 1.6, vv * (last ? 1 : .8), (i % 2 ? .12 : -.12)); });
   } },
   sk_hit: { rv: .2, gap: .05, grp: 'skhit', f(A, t, o) { const el = ELEM_HIT[o.el] ? o.el : 'steel'; ELEM_HIT[el](A, t, .7); if (o.root) A.tone(t + .005, { f: mtof(clamp(o.root + 12, 48, 88)), a: .002, d: .09, v: .035 }); } },
-  sk_tick: { gap: .12, grp: 'skhit', f(A, t, o) { const f = mtof(clamp((o.root || 60) + 12, 48, 88)); A.tone(t, { f, a: .004, d: .07, v: .028, filt: ['lowpass', 2000, .7] }); } },
+  sk_tick: { gap: .045, grp: 'skhit', // (Roy 19.11: every line of a blow, main.js hitLines; the gap and the group's ceiling keep a crowd quiet. A damage-over-time
+    // tick has its own, dot_burn / dot_poison, entities.js)
+    f(A, t, o) { const f = mtof(clamp((o.root || 60) + 12, 48, 88)); A.tone(t, { f, a: .004, d: .07, v: .028, filt: ['lowpass', 2000, .7] }); } },
   // monsters (sound.js): mon_voice {voice, f0, w, kind}, mon_step {step, w, k}
   // (the weight grows the low end more than the loudness: a giant is deeper and heavier, not three times as loud)
   mon_voice: { rv: .22, gap: .02, grp: 'mon', f(A, t, o) { (MVOICE[o.voice] || MVOICE.growl)(A, t, clamp(o.f0 || 150, 25, 1400), Math.pow(clamp(o.w || 1, .2, 2.4), .55), o.kind || 'idle'); } },

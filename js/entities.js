@@ -1651,7 +1651,7 @@ export class Enemy extends Actor {
     // round 33 (Roy): a plain number's yellow darkens a step when the blow lands above what it should (o.expect: her hit before its
     // roll and crit, main.js hitEnemy), and another when well above it (a finisher on a marked foe, an execute, an open back...)
     const tone = !o.crit && o.expect > 0 ? dmgTone(amount / o.expect) : 0;
-    if (o.dot) g.floatAt?.(this.pos, amount, o.dot === 'poison' ? 'poison' : 'burn', this.T.height);
+    if (o.dot) g.floatAt?.(this.pos, amount, o.dot === 'poison' ? 'poison' : 'burn', this.T.height, o.col ? { col: { ...o.col, t: this._colT ||= ++COL_T } } : undefined); // (Roy 19.11: a skill's ticks stack in one column, skillcore.js)
     // dmgfont (Roy 19.11): o.rollTop (main.js: the blow's roll in its top 5%, rpg.js TOP_BAND): its number in purple (max)
     else if (o.col) g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { col: { ...o.col, t: this._colT ||= ++COL_T }, tone, max: !!o.rollTop }); // Roy 07.11: a skill's lines, one column (ui.js)
     else if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18, tone, max: !!o.rollTop }); }
