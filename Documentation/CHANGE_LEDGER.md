@@ -8,6 +8,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Streamed lights** (`b01.js mote / beat`, also used by ref.js and b02.js): a light riding a moving thing, one GLOWP particle a beat; its life is at least .18 s (a shorter one is spawned after the frame's upload and never shows), its light scaled down to match.
 - **Draws** (8 foes, peak, incl. the shared glow draw): b01 normal 1-3, SKL-024 5; b02 normal <= 3, ultimates within 6. Squares 0 in every skill.
 - **Tests:** `skillsv4_b01` / `b02` draws and cast (fx2d checks replaced by glow checks: SMOOTH on, v4 casts draw nothing in fx2d, hits are hitGlow; IDS / CPART env split a run into foreground chunks). Sheets: `shots/skillsv4_b01_look.jpg`, `shots/skillsv4_b02_look.jpg`.
+
 ## 2026-11-18 — DMG numbers x1.3 and the party's HP bars x1.3 with round ends (branch `hpdmg`)
 - **Roy (18.11):** "enlarge the DMG numbers by 30%; and the HP of the characters in a party (what you see of the others) 30% bigger too, with
   rounded ends on the sides, our standard in the game".
