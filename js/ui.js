@@ -1818,7 +1818,7 @@ export function createUI(root) {
     }
     for (let i = 0; i < 4; i++) { // the touch arc: places 0 1 2 and the ultimate
       const tb = root.querySelector(`#touch .tb.s${i + 1}`);
-      if (tb) { if (skTouch[i].el !== tb) skTouch[i] = { el: tb }; applySkill(tb, skTouch[i], slots[i] || null, true); }
+      if (tb) { if (skTouch[i].el !== tb) skTouch[i] = { el: tb }; applySkill(tb, skTouch[i], slots[i] || null, true); if (i === 3 && tb.classList.contains('hidden') !== !slots[3]) tb.classList.toggle('hidden', !slots[3]); } // ulthide (Roy 19.11): no ULT button on the arc until she has an ultimate
     }
   };
   const potEls = $$('.slot.potion', hud);

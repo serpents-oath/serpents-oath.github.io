@@ -1240,18 +1240,21 @@ function syncHud(force) {
     const rc = !!g.skillFx?.recasts?.[id]?.ready; // round 31: a double cast's second cast is waiting (free)
     // (Roy 05.11: a skill with no cooldown shows the short wait of its own animation as its ring; cdTotal 0 hides the tooltip's cooldown line)
     return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIconOf(id), color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
-  }), barSlots()); }
+  }), barSlots(true)); }
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
 }
 g.syncHud = syncHud;
 // round 30 (Roy: "the skill bar shows all bound skills"): the places on the bar, in order: every place on a key (a skill, or one of
-// the first six still empty), regular ones by place, the ultimate's last. A skill with no key waits in the satchel and the key tray.
-function barSlots() {
+// the first six still empty), regular ones by place, the ultimate's last (only once she has one). A skill with no key waits in the satchel and the key tray.
+// ulthide (Roy 19.11: "until there is a ULT skill there is no point showing it on the HUD"): she has an ultimate when one sits on
+// place 3 (rpg.js Hero.setUlt, online jobs.js / skillsv4 put it there) and the skill table knows it
+function hasUlt(H) { const id = H?.slots?.[3]; return !!(id && SKILLS[id]); }
+function barSlots(hud = false) { // hud: for the HUD's own bar (syncHud); the skills window's strip and the keys window's bar keep the ULT place
   const H = g.hero, out = [];
   const n = Math.max(H.slots.length, 6);
   for (let i = 0; i < n; i++) if (i !== 3 && keys.keyOf('skill' + i) && (H.slots[i] || i < 6)) out.push(i);
-  if (keys.keyOf('skill3')) out.push(3);
+  if (keys.keyOf('skill3') && (!hud || hasUlt(H))) out.push(3); // ulthide (Roy 19.11): no ULT square until she has an ultimate; F stays its key
   return out;
 }
 // the skill on a place, cast (the bar's own button, a key, the touch arc). Round 30: a skill marked anyState (the mount's call, which
