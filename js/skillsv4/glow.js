@@ -148,7 +148,7 @@ function tick() {
   P.mesh.material.uniforms.uNow.value = t; P.mesh.visible = t < P.until;
   if (g.R) P.res.set(g.R.w, g.R.h);
   let sum = 0;
-  for (const L of P.lamps) if (L.on) { const k = (t - L.t0) / L.life; if (k >= 1 || k < -5) { L.on = false; g.sky?.removeLamp(L.l); continue; } L.raw = k < 0 ? 0 : L.i * (k < .12 ? k / .12 : Math.pow(1 - (k - .12) / .88, 1.6)); sum += L.raw; if (L.follow) { const p = L.follow(); if (p) { L.l.x = p.x; L.l.y = p.y + (L.dy || 0); L.l.z = p.z; } } }
+  for (const L of P.lamps) if (L.on) { const k = (t - L.t0) / L.life; if (k >= 1 || k < -5) { L.on = false; g.world?.sky?.removeLamp(L.l); continue; } L.raw = k < 0 ? 0 : L.i * (k < .12 ? k / .12 : Math.pow(1 - (k - .12) / .88, 1.6)); sum += L.raw; if (L.follow) { const p = L.follow(); if (p) { L.l.x = p.x; L.l.y = p.y + (L.dy || 0); L.l.z = p.z; } } }
   const q = sum > LAMP_CAP ? LAMP_CAP / sum : 1; for (const L of P.lamps) if (L.on) L.l.i = L.raw * q;
 }
 const _hex = (h) => { _c.set(h); return _c; };
@@ -187,7 +187,7 @@ export const beat = (st, dt, every) => ((st.a += dt) >= every ? ((st.a -= every)
 // a point light from the sky's pool (sky.js: an fx lamp is lit by day and taken first): no new light, no recompiles. o.color,
 // o.i (peak), o.r (reach, m), o.life, o.delay, o.follow (() => point), o.dy (height over the point). Four at most at once.
 export function lamp(c, P, o = {}) {
-  const g = c.g || c, sky = g.sky; if (!sky?.addLamp || (o.i ?? 30) <= 0) return null; glowp(g);
+  const g = c.g || c, sky = g.world?.sky; if (!sky?.addLamp || (o.i ?? 30) <= 0) return null; glowp(g);
   let L = GP.lamps.find((x) => !x.on); if (!L) { if (GP.lamps.length >= 4) return null; L = { on: false, l: null }; GP.lamps.push(L); }
   L.l = sky.addLamp({ x: P.x, y: P.y + (o.dy ?? 1.2), z: P.z, color: o.color || '#ffb060', r: o.r ?? 14, i: 0, fx: true, flicker: false });
   Object.assign(L, { on: true, t0: now(g) + (o.delay || 0), life: o.life ?? .5, i: o.i ?? 30, follow: o.follow || null, dy: o.dy ?? 1.2 });
