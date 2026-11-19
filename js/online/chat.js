@@ -10,15 +10,21 @@
 // Channels (Roy 19.11: "when you press Enter, choose whether to write to PARTY, GUILD, FRIENDS, WHISPER; on the LEFT of the
 // text box, ALL by default; a click opens a list"): the button at the field's left shows where a line goes and opens the list
 // ALL / PARTY / GUILD / FRIENDS / WHISPER; Tab (Shift+Tab back) cycles it, and in the open list the arrows and Enter pick.
-// The choice stays while the page lives (SESSION, so a rebuilt chat keeps it). Where each goes, on what the server has:
+// The choice stays while the page lives (SESSION, so a rebuilt chat keeps it). Where each goes:
 //   ALL      chat_send to chat:global, as before.
+//   PARTY, GUILD, FRIENDS (Roy chose a real server chat, 19.11): rpc chat_group(kind, text)
+//            (server/supabase/migrations/20261222100000_chat_channels.sql): the global chat's mute, rate limit and filter; the
+//            server finds my party / guild / friends and sends the line to each reader's own player:<id> channel (event
+//            'gchat', written only by the server), where it shows with its tag ([Party] / [Guild] / [Friends]).
+//            Until Roy runs that SQL (the function is not there: a 404), the chat falls back, for the rest of the page's
+//            life, to what it did before:
 //   PARTY    a signed broadcast on my party's channel (party:<id>, which only members may read and write: rt_in_party), event
 //            'chat'; a reader takes it only when it is signed by a member of its own party, and shows that member's name as
 //            the server gave it (social_state), never one from the message. Masked here and again when shown (profanity.js);
 //            the server's rate limit and mutes are not on this path (they live in chat_send / whisper), so the same numbers
 //            are kept on the sender's side (CHAT.party) and each reader drops a member who sends faster.
-//   GUILD    the whisper RPC once for each guild member online (social_state), so the server's checks all apply; the
-//   FRIENDS  server has no guild or friends channel. Each whisper is one message of the account's chat rate limit (5 in
+//   GUILD    the whisper RPC once for each guild member online (social_state), so the server's checks all apply (the
+//   FRIENDS  fallback: without chat_group the server has no guild or friends channel). Each whisper is one message of the account's chat rate limit (5 in
 //            8 s, 20 a minute), so a line reaches at most that many at once; the rest are told "reached k of n". The
 //            readers see it as a whisper from me.
 //   WHISPER  the field starts with "/w <name> " (the last one I whispered to, or who last whispered to me): the usual /w.
@@ -41,6 +47,7 @@ const S = {
   noGuild: L('אין לך גילד כרגע.', 'You are not in a guild.', 'No estás en un gremio.'),
   noneOn: { guild: L('אף אחד מהגילד לא מחובר עכשיו.', 'No one from your guild is online.', 'Nadie de tu gremio está conectado.'),
     friends: L('אף חבר לא מחובר עכשיו.', 'None of your friends is online.', 'Ninguno de tus amigos está conectado.') },
+  noneParty: L('אין עוד מישהו בפארטי.', 'No one else is in your party.', 'No hay nadie más en tu grupo.'),
   partial: L('ההודעה הגיעה ל-{k} מתוך {n}.', 'It reached {k} of {n}.', 'Llegó a {k} de {n}.'),
   hint: L('לכתוב הודעה… (Enter לשליחה, Esc לסגירה)', 'Say something… (Enter to send, Esc to close)'),
   to: L('אל', 'To'), from: L('מאת', 'From'),
@@ -66,10 +73,10 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   const el = document.createElement('div');
   el.id = 'rt-chat';
   el.innerHTML = `<ol class="rt-log" aria-live="polite" aria-relevant="additions"></ol>
-    <form class="rt-entry parch" hidden autocomplete="off"><span class="rt-chwrap"><button type="button" class="rt-chan" tabindex="-1" aria-haspopup="listbox" aria-expanded="false"></button><ul class="rt-chans" role="listbox" hidden>${CHANNELS.map((c) => `<li role="option" data-ch="${c}"></li>`).join('')}</ul></span><input type="text" name="msg" maxlength="${CHAT.max + 40}" spellcheck="false" autocomplete="off" enterkeyhint="send"></form>`;
+    <form class="rt-entry parch" hidden autocomplete="off"><span class="rt-chwrap"><button type="button" class="rt-chan" tabindex="-1" aria-haspopup="listbox" aria-expanded="false"><span class="rt-chsz"><span class="rt-chcur"></span>${CHANNELS.map((c) => `<span class="rt-chgh" data-ch="${c}" aria-hidden="true"></span>`).join('')}</span></button><ul class="rt-chans" role="listbox" hidden>${CHANNELS.map((c) => `<li role="option" data-ch="${c}"></li>`).join('')}</ul></span><input type="text" name="msg" maxlength="${CHAT.max + 40}" spellcheck="false" autocomplete="off" enterkeyhint="send"></form>`;
   root.appendChild(el);
   const logEl = el.querySelector('.rt-log'), form = el.querySelector('.rt-entry'), field = form.querySelector('input'), chan = form.querySelector('.rt-chan');
-  const list = form.querySelector('.rt-chans'), opts = [...list.children];
+  const list = form.querySelector('.rt-chans'), opts = [...list.children], chanCur = chan.querySelector('.rt-chcur'), ghosts = [...chan.querySelectorAll('.rt-chgh')];
   let open = false, lastFrom = null, histI = -1, oldNext = 0; // (oldNext, logic167: when the next line fades)
   const sent = [], seen = new Set(), commands = new Map(), catchAll = [];
 
@@ -122,9 +129,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (text.startsWith('/')) return command(text);
     if (rt.status !== 'on') return system(t(S.offline), true);
     const ch = SESSION.chan; // (Roy 19.11) the channel picked at the field's left
-    if (ch === 'party') return toParty(text);
-    if (ch === 'guild') { const G = soc()?.guild; return G ? fanOut('guild', G.members || [], text) : system(t(S.noGuild), true); }
-    if (ch === 'friends') return fanOut('friends', soc()?.friends || [], text);
+    if (ch === 'party' || ch === 'guild' || ch === 'friends') return toGroup(ch, text);
     if (ch === 'whisper') { const to = target(); return to ? whisper(to, text) : system(t(S.wUsage), true); } // (the "/w name" was taken out of the field)
     try {
       const m = await rt.rpc('chat_send', { p_channel: 'global', p_text: maskText(text) });
@@ -142,6 +147,38 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   const myName = () => rt.me?.()?.name || soc()?.party?.members?.find((x) => x.id === rt.meId())?.name || '';
   const target = () => SESSION.wTo || lastFrom || '';
   const partySent = [];
+  // the server's party / guild / friends chat (chat_group); without it (the SQL not run yet) the paths below, as before
+  let groupSrv = null; // null: not known yet, true: chat_group answers, false: not deployed (the fallback for this page's life)
+  const notDeployed = (e) => e?.status === 404 || /PGRST202|could not find the function|function .* does not exist/i.test(String(e?.detail || e?.message || ''));
+  async function toGroup(kind, text) {
+    if (groupSrv !== false) {
+      try {
+        const m = await rt.rpc('chat_group', { p_kind: kind, p_text: maskText(text) }); groupSrv = true;
+        if (m?.id) seen.add('g|' + m.id);
+        chanLine(kind, m?.n || myName(), maskText(m?.text ?? text), true); return;
+      } catch (e) {
+        if (!notDeployed(e)) {
+          const c = e?.code;
+          if (c === 'NOT_IN_PARTY') return system(t(S.noParty), true);
+          if (c === 'NOT_IN_GUILD') return system(t(S.noGuild), true);
+          if (c === 'NO_ONE_ONLINE') return system(t(kind === 'party' ? S.noneParty : S.noneOn[kind]), true);
+          return system(errText(e), true);
+        }
+        groupSrv = false;
+      }
+    }
+    if (kind === 'party') return toParty(text);
+    if (kind === 'guild') { const G = soc()?.guild; return G ? fanOut('guild', G.members || [], text) : system(t(S.noGuild), true); }
+    return fanOut('friends', soc()?.friends || [], text);
+  }
+  // a line of my party / guild / friends from the server (chat_group, on my own player:<id>): shown with its tag
+  function groupIn(m) {
+    if (!m || typeof m.text !== 'string' || !['party', 'guild', 'friends'].includes(m.ch) || m.c === rt.meId()) return;
+    if (api.ignored?.has?.(m.c)) return; // (gm144/gm157: a player on my ignore list)
+    const key = 'g|' + m.id; if (seen.has(key)) return; seen.add(key);
+    chanLine(m.ch, String(m.n || ''), maskText(m.text), false);
+    sfx('ui');
+  }
   async function toParty(text) {
     const P = soc()?.party; if (!P?.id) return system(t(S.noParty), true);
     if (text.length > CHAT.max) return system(t(S.err.CHAT_LENGTH), true);
@@ -207,14 +244,14 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   };
   function label() {
     const w = /^\/(w|whisper|ל)\s+(\S+)/i.exec(field.value), ch = w ? 'whisper' : SESSION.chan;
-    chan.textContent = w ? `${t(S.whisper)}: ${w[2]}` : ch === 'all' ? t(S.say) : t(S.ch[ch]);
+    chanCur.textContent = w ? `${t(S.whisper)}: ${w[2]}` : t(S.ch[ch]); // (S.ch.all is S.say's words, with the Spanish)
     form.classList.toggle('wh', ch === 'whisper'); form.dataset.ch = ch;
   }
   // (Roy 19.11) the channel list: the button at the field's left opens it; the field keeps the focus all along
   let listOpen = false, hi = 0;
   function showList(on) {
     listOpen = !!on; list.hidden = !listOpen; chan.setAttribute('aria-expanded', String(listOpen));
-    if (listOpen) { hi = Math.max(0, CHANNELS.indexOf(SESSION.chan)); mark(); }
+    if (listOpen) { list.style.width = chan.offsetWidth + 'px'; hi = Math.max(0, CHANNELS.indexOf(SESSION.chan)); mark(); } // (Roy 19.11: exactly the button's width)
   }
   function mark() { opts.forEach((o, i) => { o.classList.toggle('hi', i === hi); o.setAttribute('aria-selected', String(CHANNELS[i] === SESSION.chan)); }); }
   const WPRE = /^\/(w|whisper|ל)(\s+\S+)?\s?/i;
@@ -226,7 +263,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     showList(false); label(); touch();
     field.focus({ preventScroll: true }); const n = field.value.length; field.setSelectionRange(n, n);
   }
-  function localize() { chan.title = t(S.pick); list.setAttribute('aria-label', t(S.pick)); opts.forEach((o) => { o.textContent = t(S.ch[o.dataset.ch]); }); }
+  function localize() { chan.title = t(S.pick); list.setAttribute('aria-label', t(S.pick)); opts.forEach((o) => { o.textContent = t(S.ch[o.dataset.ch]); }); ghosts.forEach((o) => { o.textContent = t(S.ch[o.dataset.ch]); }); }
   const keepFocus = (e) => e.preventDefault(); // (a click on the button or the list leaves the focus in the field)
   chan.addEventListener('pointerdown', keepFocus); list.addEventListener('pointerdown', keepFocus);
   chan.addEventListener('mousedown', keepFocus); list.addEventListener('mousedown', keepFocus);
@@ -327,7 +364,8 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   }
 
   const offs = [rt.on('chat:global', (m, meta) => { if (meta.event === 'msg' && !meta.signed) said(m); }),
-    rt.on('player:' + rt.meId(), (m, meta) => { if (meta.event === 'whisper' && !meta.signed) whisperIn(m); })];
+    rt.on('player:' + rt.meId(), (m, meta) => { if (meta.event === 'whisper' && !meta.signed) whisperIn(m); }),
+    rt.on('player:' + rt.meId(), (m, meta) => { if (meta.event === 'gchat' && !meta.signed) groupIn(m); })]; // (Roy 19.11: chat_group)
 
   const api = {
     el, update, system, open: openChat, setChannel: setChan, get channel() { return SESSION.chan; }, translate, close: closeChat, get isOpen() { return open; }, send: sendLine, whisper,
