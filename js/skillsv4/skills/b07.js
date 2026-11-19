@@ -110,6 +110,15 @@ export function column(c, P, h, o = {}) {
 }
 // a blessing's aura round a figure standing at P (a buff, a shield, a heal: what column 2's ring is to a nova): a thick ring of light
 // on the ground at r, its light, a soft halo at the chest, motes rising round it. o.color, r (1.2), life (.7), h (rise, 1.8), delay
+// Phase C: a halo of soft light held round a moving prop (getPos(): its centre, null when it is gone): its own colour through and
+// through (no white-hot heart, the prop is the bright thing), few overlapping puffs, so it reads as a glow round the shape, not a fog
+// over it. o.color, o.size (m), o.dur, o.every; no draw of its own (the shared glow draw)
+export function halo(c, getPos, o = {}) {
+  const R = blueOf(ramp(o.color || '#9a6aff')), size = o.size ?? 1, every = o.every ?? .09, life = o.life ?? .3, j = o.jitter ?? .15; let acc = every;
+  return c.kit.add(null, o.dur ?? 1, (e, k, dt) => { const p = getPos(); if (!p) return k >= 1 - 1e-6 ? false : undefined; acc += dt;
+    while (acc >= every) { acc -= every; puff(c.g, p.x + (Math.random() - .5) * j, p.y + (Math.random() - .5) * j, p.z + (Math.random() - .5) * j, R, size * (.85 + Math.random() * .3), life, o.e ?? .7, 1); }
+    if (k >= 1 - 1e-6) return false; });
+}
 export function aura(c, P, o = {}) {
   const g = c.g || c, R = ramp(o.color || '#ffd24a'), r = o.r ?? 1.2, life = o.life ?? .7, d = o.delay || 0, Q = { x: P.x, y: (P.y ?? 0), z: P.z }, gy0 = c.kit?.raw?.ground?.(Q.x, Q.z, Q.y) ?? Q.y;
   const G = { x: Q.x, y: gy0, z: Q.z }; // (three rings over each other: one thick bright band, as column 2's)
@@ -240,13 +249,29 @@ export function link(c, A, B, o = {}) {
   const m = pv('bolt' + v + P.B, BOLT_V(7 + v * 16, P.B, P.W)); m.rotation.order = 'YZX';
   const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, h = Math.hypot(dx, dz), d = Math.max(.2, Math.hypot(h, dy));
   m.position.set((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); m.rotation.set(o.roll ?? -.6, Math.atan2(dx, dz) - PI / 2, Math.atan2(dy, h)); m.scale.set(d / 2, 1.4 * w, 1.4 * w);
+  if (SMOOTH.on) boltGlow(c, A, B, jagOf(7 + v * 16, 9, .2), P.B, w, life, 0);
   return c.kit.add(m, life, (e, k) => { const j = .8 + (((e.t * 60) | 0) % 3) * .15; m.scale.y = 1.4 * w * j; m.scale.z = 1.4 * w * j; fade(m, k < .5 ? 1 : (1 - k) * 2); });
 }
+// Phase C: a bolt's glow in the shared draw: soft light along its jagged line (thick, it reads from the far camera), two branches
+// flung off it, a flare and light where it strikes. J its jag points (x -1..1 along, y across), side 0: the offsets go up, 1: sideways
+const JAG = new Map(), jagOf = (seed, n, amp) => { const k = seed + ':' + n; let J = JAG.get(k); if (!J) JAG.set(k, (J = jag(seed, n, amp))); return J; };
+const BLUE = new Map(), blueOf = (R) => { let b = BLUE.get(R); if (!b) BLUE.set(R, (b = { hot: R.mid, mid: R.mid, deep: R.deep })); return b; }; // (its glow its own colour all through: the white is the bolt's core)
+const BOLT_GLOW = { '#7ac8ff': '#2a7aff', '#ffd24a': '#ff9a10' }; // (the glow deeper than the bolt's own pale tone: blue round white, not a white fog)
+function boltGlow(c, A, B, J, col0, w, life, side) {
+  const col = BOLT_GLOW[col0] || col0, g = c.g, R = ramp(col), RB = blueOf(R), dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, L = Math.max(.2, Math.hypot(dx, dy, dz)), h = Math.hypot(dx, dz), sx = side ? (h > .01 ? dz / h : .7) : 0, sz = side ? (h > .01 ? -dx / h : -.7) : 0;
+  for (let i = 0; i < J.length; i++) { const q = (J[i][0] + 1) / 2, o = J[i][1] * L * .5, x = A.x + dx * q + sx * o, y = A.y + dy * q + (side ? 0 : o), z = A.z + dz * q + sz * o;
+    puff(g, x, y, z, RB, .44 * w, life * 1.6, 1.4, 1);
+    if (i === 3 || i === 6) for (let b = 0; b < 2; b++) { const a = Math.random() * TAU, sp = 4 + Math.random() * 3; puff(g, x, y, z, R, .05 * w, life * 1.6, 1.5, 2, Math.sin(a) * sp, (Math.random() - .3) * sp, Math.cos(a) * sp); } }
+  puff(g, B.x, B.y, B.z, R, .55 * w, life * 1.8, 1.2, 4); puff(g, B.x, B.y, B.z, RB, 1.3 * w, life * 2.2, .8, 1);
+  groundLight(c, B, { color: col, r: 1.6 * w, life: life * 3, e: .4, lamp: w >= 1.2 });
+}
+const _ptA = { x: 0, y: 0, z: 0 }, _ptB = { x: 0, y: 0, z: 0 };
 // a vertical bolt standing at P, hgt tall, always facing the camera; o.drop: it strikes down from its top over that time
 export function pillar(c, P, hgt, o = {}) {
   const v = o.v ?? ((Math.random() * 3) | 0), w = o.w ?? 1, life = o.life ?? .22, y0 = P.y, Q = o.pal || BOLT_PAL;
   const m = pv('pillar' + v + Q.B, PILLAR_V(5 + v * 12, Q.B, Q.W)), sx = 2.6 * w;
   m.position.set(P.x, y0 + hgt / 2, P.z); m.scale.set(sx, hgt / 2, 1);
+  if (SMOOTH.on) { _ptA.x = _ptB.x = P.x; _ptA.z = _ptB.z = P.z; _ptA.y = y0 + hgt; _ptB.y = y0; boltGlow(c, _ptA, _ptB, jagOf(5 + v * 12, 11, .2), Q.B, w, life, 1); } // (Phase C: its glow, struck to the ground)
   return c.kit.add(m, life, (e, k, dt, cam) => {
     if (cam) m.rotation.y = Math.atan2(cam.position.x - m.position.x, cam.position.z - m.position.z);
     const q = o.drop ? Math.min(1, e.t / o.drop) : 1; m.scale.y = hgt / 2 * q; m.position.y = y0 + hgt - hgt * q / 2;
@@ -939,7 +964,9 @@ export default glowPack({
         launch(c, from) {
           const m = pv('vspear', VSPEAR_V, { z: true, r: .8 }); m.position.set(from.x, from.y, from.z);
           play('sv4_136_throw', .8);
-          return c.kit.add(m, 1, (e) => { const j = (((e.t * 40) | 0) % 2) * .15; m.scale.set(1, 1 + j, 1 + j); });
+          const ent = c.kit.add(m, 1, (e) => { const j = (((e.t * 40) | 0) % 2) * .15; m.scale.set(1, 1 + j, 1 + j); });
+          c.kit.trail(() => (ent.dead ? null : m.position), { color: '#7ac8ff', size: .2, life: .22, dur: 1, every: .014 }); // (Phase C: a crackling blue wake)
+          return ent;
         },
         fly(c, pos) { if (Math.random() < .5) sparks(g, pos, 1, { colors: ['#e8f4ff', '#7ac8ff'], speed: 1.4, gravity: 0, life: .18, size: .06 }); },
         contact(c, P, foe) {
@@ -1009,7 +1036,7 @@ export default glowPack({
       runStd(c, {
         impact(c, h, ctr, foes, i) {
           const last = h.heavy, f = foes[0], D = drumAt(), B = f ? { x: f.pos.x, y: f.pos.y, z: f.pos.z } : { x: D.x, y: D.y - 3.4, z: D.z };
-          beat = 1;
+          beat = 1; if (SMOOTH.on) { const R = ramp(last ? '#ff9a10' : '#2a7aff'); puff(g, D.x, D.y, D.z, R, last ? 1.6 : 1.1, .35, .8, 1); } // (Phase C: the drum lights on each beat)
           pillar(c, B, 3.3, { life: last ? .25 : .14, drop: .03, w: last ? 1.6 : .9, pal: last ? BOLT_GOLD : BOLT_PAL, pk: last ? 'g' : 'b' });
           c.kit.shock(B, { color: last ? '#ffd24a' : '#7ac8ff', r0: .3, r1: last ? 2 : 1.1, life: .25 });
           if (f) c.kit.flash(topOf(f, .55), { color: last ? '#fff2c0' : '#bfe4ff', r: last ? 1.4 : .8, life: .14 });

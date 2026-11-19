@@ -24,6 +24,12 @@ ap.add_argument('--soften', type=float, default=0.15)
 ap.add_argument('--scale', type=float, default=0.85)   # digits: sheet px -> atlas px (sheet digits ~70 px tall; drawn ~35-58 px)
 ap.add_argument('--wscale', type=float, default=0.62)  # words (MISS drawn ~25 px tall)
 ap.add_argument('--webp', type=int, default=85)
+# Roy 19.11 ("a little less drawn": on a scale from the previous font, 0, to this sheet, 100, first 20% then 50% toward the
+# previous as previews; his pick: 30%, the game's font): --old t pulls the sheet's drawn traits t of the way toward the old flat
+# Silkscreen look (see toward_old). THE SHIPPED FONT IS --old 0.3 (the default); --old 0 is the sheet as first extracted.
+# --suffix names other outputs (assets/ui/dmgfont<suffix>.png, js/dmgfont_data<suffix>.js) for previews.
+ap.add_argument('--old', type=float, default=0.3)
+ap.add_argument('--suffix', default='')
 A = ap.parse_args()
 
 COLORS = ['o', 'r', 'p', 'b', 'g']                      # orange, red, purple, blue, green (the sheet's rows, top to bottom)
@@ -179,6 +185,74 @@ def draw_plus(rim, prof, h):
 rim, prof, gh = fills['g']
 glyphs['g+'] = draw_plus(rim, prof, gh)
 
+
+# ---- --old t: t of the way back toward the previous font (flat pixel digits, upright, one dark outline, no gloss)
+SLANT = 0.17                                           # the sheet's lean (centre line of 0 / 4 / 7 / MISS: 0.10-0.20)
+def toward_old(im, t):
+  """the drawn traits of one glyph pulled t toward the old font, its painted height kept:
+  gloss - the fill's top-to-bottom gradient and its white highlight blobs blend 2t (at most 0.85: a hint stays) toward the
+          fill's flat median colour (the old digits were one flat colour; 2t because the gloss is the most "drawn" trait);
+  lean - the italic shear comes back by t (upright old digits);
+  white outline - thinned by t of its ~3.5 sheet px (old digits had none), then the glyph is scaled back to its height;
+  edge - the soft anti-aliased edge of the alpha gets t harder (the old pixel font's crisp edge)."""
+  a = np.asarray(im).astype(np.float32)
+  rgb, al = a[..., :3], a[..., 3]
+  mn = rgb.min(2); mx = rgb.max(2)
+  solid = al > 127
+  white = solid & (mn > WHITE)
+  # the outline white: white reached from outside (flood over not-solid-or-white from the border); the rest is highlight
+  m = Image.fromarray(np.where(~solid | white, 255, 0).astype(np.uint8)).copy()
+  pm = Image.fromarray(np.pad(np.asarray(m), 1, constant_values=255)).copy()
+  ImageDraw.floodfill(pm, (0, 0), 128)
+  outside = np.asarray(pm)[1:-1, 1:-1] == 128
+  ring = outside & white
+  inner = solid & ~outside
+  fillm = inner & (mx >= 120)                          # the bright fill and its highlights (the dark rim is < ~110)
+  if fillm.sum():
+    flat = np.median(rgb[fillm & ~white], axis=0) if (fillm & ~white).sum() else np.median(rgb[fillm], axis=0)
+    k = min(0.85, 2 * t)
+    rgb[fillm] = rgb[fillm] + (flat - rgb[fillm]) * k
+  # thin the white outline: erode the silhouette by e sheet px (ring pixels only; the rim never moves)
+  e = 3.5 * t
+  sil = (al / 255.0)
+  er = np.asarray(Image.fromarray((sil * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3))).astype(np.float32) / 255
+  for _ in range(int(e) - 1):
+    er = np.asarray(Image.fromarray((er * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3))).astype(np.float32) / 255
+  fr = e - int(e)
+  er2 = np.asarray(Image.fromarray((er * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3))).astype(np.float32) / 255
+  new = er * (1 - fr) + er2 * fr if int(e) >= 1 else sil * (1 - fr) + er * fr
+  keep = ~(ring | (~solid))                            # inside the ring: untouched
+  new = np.where(keep, sil, np.minimum(sil, new))
+  # harder edge: alpha contrast around 0.5
+  hk = 1 + t
+  new = np.clip((new - .5) * hk + .5, 0, 1)
+  out = np.dstack([rgb, new * 255]).clip(0, 255).astype(np.uint8)
+  g = Image.fromarray(out, 'RGBA')
+  # upright by t: undo t of the lean (x' = x - t*SLANT*(cy - y)), about the vertical centre, widening the box as needed
+  sh = t * SLANT
+  if sh:
+    pad = int(np.ceil(sh * g.height / 2)) + 1
+    big = Image.new('RGBA', (g.width + 2 * pad, g.height), (0, 0, 0, 0)); big.paste(g, (pad, 0))
+    cy = g.height / 2
+    pa = np.asarray(big).astype(np.float32); pa[..., :3] *= pa[..., 3:4] / 255
+    pr = Image.fromarray(pa.clip(0, 255).astype(np.uint8), 'RGBA').transform(big.size, Image.AFFINE, (1, -sh, sh * cy, 0, 1, 0),
+                                                                              resample=Image.BICUBIC)
+    r = np.asarray(pr).astype(np.float32); al2 = r[..., 3:4]
+    r[..., :3] = np.where(al2 > 0, r[..., :3] * 255 / np.maximum(al2, 1), 0)
+    g = Image.fromarray(r.clip(0, 255).astype(np.uint8), 'RGBA')
+  # scale back to the glyph's painted height before, on a box with the same clear margins (sizes stay the shipped font's)
+  def bbox(x): return x.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox()
+  b0, b1 = bbox(im), bbox(g)
+  k = (b0[3] - b0[1]) / (b1[3] - b1[1])
+  g = g.crop(b1)
+  g = g.resize((max(1, round(g.width * k)), b0[3] - b0[1]), Image.LANCZOS)
+  box = Image.new('RGBA', (b0[0] + g.width + im.width - b0[2], im.height), (0, 0, 0, 0))
+  box.paste(g, (b0[0], b0[1]))
+  return box
+
+if A.old > 0:
+  glyphs = {n: toward_old(g, A.old) for n, g in glyphs.items()}
+
 # ---- the atlas: one row per colour: digits (x scale), the '+' on green, then the words (x wscale)
 def scaled(im, k):
   w, h = max(1, round(im.width * k)), max(1, round(im.height * k))
@@ -212,17 +286,19 @@ for row, rh in zip(order, rows_h):
   y += rh + GAP
 
 os.makedirs(os.path.join(ROOT, 'assets/ui'), exist_ok=True)
-atlas.save(os.path.join(ROOT, 'assets/ui/dmgfont.png'), optimize=True)
+atlas.save(os.path.join(ROOT, f'assets/ui/dmgfont{A.suffix}.png'), optimize=True)
 buf = io.BytesIO(); atlas.save(buf, 'WEBP', quality=A.webp, method=6, alpha_quality=100)
 url = 'data:image/webp;base64,' + base64.b64encode(buf.getvalue()).decode()
 digit_h = round(float(np.median([rects[c + str(i)][3] for c in COLORS for i in range(10)])), 1)
 word_h = round(float(np.median([rects[c + w][3] for c in COLORS for w in WORDS])), 1)
 js = ('// GENERATED by tools/dmgfont_extract.py (python3 -I tools/dmgfont_extract.py): do not edit by hand.\n'
       f'// Roy 19.11 dmgfont: atlas {W}x{Hh}, soften {A.soften}, digits x{A.scale}, words x{A.wscale} of refs/dmgfont_ref2.png.\n'
+      + (f'// --old {A.old}: that much of the way back toward the previous font (Roy 19.11: 0.3 ships).\n' if A.old else '')
+      + 
       '// R: name -> [x, y, w, h] in atlas px (name = colour o/r/p/b/g + glyph 0-9, +, DODGE, MISS, FAIL). DH / WH: the median\n'
       '// digit / word height in atlas px (js/dmgfont.js sizes every glyph in em from these).\n'
       f'export const W = {W}, H = {Hh}, DH = {digit_h}, WH = {word_h};\n'
       f'export const R = {json.dumps(rects, separators=(",", ":"))};\n'
       f'export const URL = "{url}";\n')
-open(os.path.join(ROOT, 'js/dmgfont_data.js'), 'w').write(js)
-print(f'atlas {W}x{Hh}, png {os.path.getsize(os.path.join(ROOT, "assets/ui/dmgfont.png"))} B, webp {len(buf.getvalue())} B, digit h {digit_h}, word h {word_h}')
+open(os.path.join(ROOT, f'js/dmgfont_data{A.suffix}.js'), 'w').write(js)
+print(f'atlas {W}x{Hh}, png {os.path.getsize(os.path.join(ROOT, f"assets/ui/dmgfont{A.suffix}.png"))} B, webp {len(buf.getvalue())} B, digit h {digit_h}, word h {word_h}')

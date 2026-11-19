@@ -30,11 +30,11 @@
 // nothing allocated per frame; measured GL draws in tests/skillsv4_b08.mjs (<= 3 a skill, <= 6 an ultimate at its peak).
 import { runStd } from '../../skillstd.js';
 import { pull, shield } from '../prims.js';
-import { bill, glowBeam, glowRing, glowDot } from '../vfx.js';
+import { bill, glowBeam, glowRing, glowDot, glowBurst, groundLight } from '../vfx.js';
 import { SMOOTH } from '../../skillkit.js';
 import { play, alive, at, chest, gy, now, pv as pv0, fade, fl, tr, fly, overFoe } from './b03.js';
 import { radial, near, head, rnd, inCircle, CHIME, SWELL, BOOM, STAR, SUN, PILLAR } from './b04.js';
-import { pv as spv, steps, burst, glowPack, column } from './b07.js';
+import { pv as spv, steps, burst, glowPack, column, halo } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -161,8 +161,10 @@ const HEX_V = (P) => (B) => {
   hex(.88, .98, P.C, P.W); hex(.56, .64, P.V, P.C); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + PI / 6; B.seg(Math.cos(a) * .62, Math.sin(a) * .62, Math.cos(a) * .9, Math.sin(a) * .9, .05, .05, P.W); }
 };
 const BOOK_V = (P) => (B) => { // the codex, open: violet covers, pages, cyan lines of runes, its spine
-  sq(B, 0, 0, 1, .56, P.V); sq(B, -.5, .02, .46, .48, '#f4f0ff', P.W); sq(B, .5, .02, .46, .48, P.W, '#f4f0ff'); B.seg(0, -.56, 0, .56, .07, .07, P.P);
-  for (let r = 0; r < 5; r++) for (const s of [-1, 1]) B.seg(s * .12, .34 - r * .17, s * .84, .34 - r * .17, .05, .05, r % 2 ? P.C : P.V);
+  // (Phase C: no flat slab of paper: two rounded leaves of light, a deep violet rim warming to a pale glowing heart, cyan runes on them)
+  for (const s of [-1, 1]) B.disc(s * .5, .02, .54, [P.K, P.P, P.V, '#b89cff', '#e4d8ff'], 30, .92);
+  B.seg(0, -.5, 0, .5, .09, .09, P.C, P.W);
+  for (let r = 0; r < 4; r++) for (const s of [-1, 1]) B.seg(s * .2, .27 - r * .18, s * .78, .27 - r * .18, .045, .045, r % 2 ? P.C : P.W);
 };
 const ORRERY_V = (P) => (B) => { for (const r of [.35, .62, .88]) B.ring(0, 0, r - .035, r + .035, P.D, P.G, 0, TAU, 48); for (let i = 0; i < 8; i++) B.ray(0, 0, i / 8 * TAU, .93, 1, .1, P.G, P.Y); B.disc(0, 0, .16, [P.Y, P.W, '#ffffff'], 14); };
 const ARM_V = (P) => (B) => { for (let j = 0; j < 3; j++) { const r = ORB_R[j] / 12.5, s = ORB_S[j] / 12.5 * 1.25; B.disc(Math.cos(ORB_A[j]) * r, Math.sin(ORB_A[j]) * r, s, [P.B, P.B, P.C], 14); } };
@@ -272,13 +274,14 @@ export default glowPack({
       play('sv4_144_cut', .8);
       const pre = pv('prz', PRISM, ARC, { px: .07 });
       held(c, pre, .3, (t) => { const P = staff(p); return { x: P.x, y: P.y + .35 + t * .4, z: P.z }; }, { size: (t) => .3 + t * 2.3 });
+      c.kit.trail(() => (pre.parent ? pre.position : null), { color: '#b08aff', size: .3, life: .18, dur: .3, every: .03 }); // (Phase C: the prism gathers violet light)
       runStd(c, {
         launch(c, from) { const m = pv('prz', PRISM, ARC, { px: .07 }); m.position.set(from.x, from.y + .2, from.z);
-          tr(c, () => (m.parent ? m.position : null), { color: '#9a6aff', size: .13, life: .22, dur: .9, every: .015 });
+          tr(c, () => (m.parent ? m.position : null), { color: '#9a6aff', size: .24, life: .26, dur: .9, every: .012 });
           return c.kit.add(m, 1, (e) => { m.rotation.y = e.t * 16; m.rotation.z = Math.sin(e.t * 9) * .3; }); },
         contact(c, P, foe) {
           const Q = foe ? chest(foe) : { x: P.x, y: P.y + .8, z: P.z };
-          fl(c, Q, { color: '#d8c8ff', r: 1.5, life: .18 }); shatter(c, Q, 6);
+          fl(c, Q, { color: '#d8c8ff', r: 1.5, life: .18 }); shatter(c, Q, 6); if (SMOOTH.on) glowBurst(c, Q, { color: '#9a6aff', size: 1.3, n: 10, r: 1.5 }); // (Phase C: it bursts in violet light)
           play('sv4_144_burst'); if (foe) c.g.hitstop?.(.03);
         },
       });
@@ -329,6 +332,7 @@ export default glowPack({
       c.at(.3, null, () => {
         const t = alive(c.markTgt) ? c.markTgt : null; ctr = t ? { x: t.pos.x, y: t.pos.y, z: t.pos.z } : at(p, p.facing, 8, 0);
         const Y = gy(c, ctr.x, ctr.z, p.pos.y), r = pv('rift', RIFT, ARC, { px: .13, opacity: .95 });
+        c.kit.trail(() => (r.parent ? r.position : null), { color: '#8a5aff', size: .55, life: .2, dur: .8, every: .04, jitter: .5 }); if (SMOOTH.on) groundLight(c, { x: ctr.x, y: Y, z: ctr.z }, { color: '#8a5aff', r: 2.4, life: .9, e: .5 }); // (Phase C: the tear glows)
         held(c, r, .9, () => ({ x: ctr.x, y: Y + 1.7, z: ctr.z }), { size: (t) => (t < .15 ? .1 + t / .15 * .9 : t < .7 ? 1 + Math.sin(t * 30) * .02 : Math.max(.02, 1 - (t - .7) / .08)), op: (t) => (t < .78 ? 1 : 0) });
         thread(c, 'rft', BEAMC, .06, staff(p), { x: ctr.x, y: Y + 1.7, z: ctr.z }, .2);
       });
@@ -392,8 +396,9 @@ export default glowPack({
       runStd(c, { impact(c, h, ctr, foes) {
         const f = foes[0]; if (!f) return;
         fl(c, chest(f), { color: '#b08aff', r: 1, life: .16 });
-        const gl = pv('hgl', HOURGLASS, HOURGLASS_PAL, { px: .12 });
-        overFoe(c, f, gl, B.after + .1, { y: .8 });
+        const gl = pv('hgl', HOURGLASS, HOURGLASS_PAL, { px: SMOOTH.on ? .2 : .12 });
+        halo(c, () => (gl.parent ? gl.position : null), { color: '#8a5aff', size: 1.9, dur: B.after + .1 }).launched = true; // (Phase C: the glass glows over its foe)
+        overFoe(c, f, gl, B.after + .1, { y: SMOOTH.on ? 1.7 : .8 }); // (Phase C: above the foe's health bar, clear of it)
         let flipped = 0;
         c.kit.add(null, B.after, (e) => { gl.rotation.z = e.t < .3 ? PI * (1 - e.t / .3) : 0; gl.scale.set(1, 1 - Math.sin(e.t * 2) * .03, 1); if (e.t > B.after - .9 && flipped++ % 9 === 0) play('sv4_145_tick', .35); }).launched = true;
         const ent = c.kit.add(null, B.after + .1, (e) => {
@@ -403,6 +408,7 @@ export default glowPack({
           for (const x of c.core.targets({ kind: 'circle', x: f.pos.x, z: f.pos.z, r: B.r, cap: B.cap - 1, not: new Set([f]), los: { x: f.pos.x, z: f.pos.z } })) c.core.strike(c, x, B.beu, { set, from: f.pos });
           const Q = chest(f); fl(c, Q, { color: '#e8f8ff', r: 2.4, life: .24 }); shatter(c, { x: Q.x, y: Q.y + 1, z: Q.z }, 6, { r: 1.8 });
           c.kit.shock(f.pos, { color: '#9a6aff', r0: .5, r1: B.r + .4, life: .4 });
+          if (SMOOTH.on) glowBurst(c, { x: Q.x, y: Q.y + 1, z: Q.z }, { color: '#8a5aff', size: 1.6, n: 12, r: 2.2 }); // (Phase C: the glass breaks in violet light)
           g.shake?.(.2); play('sv4_150_burst'); return false;
         });
         ent.launched = true; c.finish(c.t + B.after + .4);
@@ -481,6 +487,7 @@ export default glowPack({
       const p = c.p, g = c.g, R = c.e.radius, spots = [];
       play('sv4_151_rise', 1);
       const book = pv('cdx', BOOK, ARC, { px: .13 });
+      halo(c, () => (book.parent ? book.position : null), { color: '#8a5aff', size: 2.6, dur: 2.5, jitter: .5 }); // (Phase C: the codex haloed in violet light)
       held(c, book, 2.55, (t) => ({ x: p.pos.x, y: p.pos.y + 2.6 + Math.min(1, t / .5) * 1.1 + Math.sin(t * 3) * .06, z: p.pos.z }),
         { size: (t) => Math.min(1, .2 + t / .5 * .8), op: (t, k) => Math.min(1, t / .2) * (k > .9 ? (1 - k) / .1 : 1) });
       c.kit.add(null, .5, (e) => { book.scale.x *= Math.min(1, .08 + e.t / .5); }); // (it opens: its width from shut to full)

@@ -45,7 +45,7 @@ import { setOpacity, SMOOTH } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield } from '../prims.js';
 import { vox as vox0, bill, burn, glowBeam, groundLight, palColor, glowDot } from '../vfx.js';
-import { disc, voxZ, lasting, pv as spv, burst, glowPack, sparks as gsparks } from './b07.js';
+import { disc, voxZ, lasting, pv as spv, burst, glowPack, sparks as gsparks, halo } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -119,8 +119,8 @@ const TRI = (() => {
   }
   return rows;
 })();
-const TRI_SILVER = { W: '#ffffff', G: '#9ac8ff' };
-const TRI_GOLD = { W: '#fffbe8', G: '#ffd24a' };
+const TRI_SILVER = { W: '#ffffff', G: '#9ac8ff', D: '#2a6aff' };
+const TRI_GOLD = { W: '#fffbe8', G: '#ffd24a', D: '#e07800' };
 // Wisdom Crown: a silver diadem, the owl's-eye gem at its front, olive sprigs at its sides, a navy-and-blue band
 const DIADEM = [
   '........WWW........',
@@ -226,7 +226,12 @@ const BELL_V = (P) => (B) => { // a silver temple bell, a blue band, a gold clap
   B.poly([[-1 * S, 4 * S], [-.2 * S, 4 * S], [-2.2 * S, -2 * S], [-4.8 * S, -4.3 * S], [-3.2 * S, -1.8 * S]], P.W);
   B.seg(-3.2 * S, -1.6 * S, 3.2 * S, -1.6 * S, .8 * S, .8 * S, P.B); B.seg(-6.6 * S, -4.9 * S, 6.6 * S, -4.9 * S, .9 * S, .9 * S, P.D); B.disc(0, -6 * S, .8 * S, [P.Y], 10);
 };
-const TRI_V = (P) => (B) => { const t = [[0, .94], [-1, -.94], [1, -.94]]; for (let i = 0; i < 3; i++) { const [x0, y0] = t[i], [x1, y1] = t[(i + 1) % 3]; B.seg(x0, y0, x1, y1, .26, .26, P.G); B.seg(x0, y0, x1, y1, .12, .12, P.W); } for (const [x, y] of t) B.disc(x, y, .14, [P.G, P.W], 10); };
+// a bar of light: white-hot along its middle line, fading across its width to the colour at its edges (no hard flat band)
+const lightBar = (B, x0, y0, x1, y1, w, hc, he) => { const L = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / L * w / 2, ny = (x1 - x0) / L * w / 2;
+  for (const s of [-1, 1]) { B.tri(x0, y0, hc, x0 + nx * s, y0 + ny * s, he, x1 + nx * s, y1 + ny * s, he); B.tri(x0, y0, hc, x1 + nx * s, y1 + ny * s, he, x1, y1, hc); } };
+const TRI_V = (P) => (B) => { const t = [[0, .94], [-1, -.94], [1, -.94]]; // (Phase C: its sides bars of light, round glowing corners)
+  for (let i = 0; i < 3; i++) { const [x0, y0] = t[i], [x1, y1] = t[(i + 1) % 3]; lightBar(B, x0, y0, x1, y1, .36, P.G, P.D || P.G); lightBar(B, x0, y0, x1, y1, .1, P.W, P.G); }
+  for (const [x, y] of t) B.disc(x, y, .2, [P.D || P.G, P.G, P.W], 16); };
 const DIADEM_V = (P) => (B) => { // a silver diadem: the owl's-eye gem, olive sprigs, a navy-and-blue band
   B.quad(-1, -.62, 1, -.62, 1, -.38, -1, -.38, P.N, P.B); B.poly([[-1, -.38], [1, -.38], [.6, -.08], [.2, .3], [0, .5], [-.2, .3], [-.6, -.08]], P.S);
   B.poly([[-.5, -.3], [.5, -.3], [.15, .2], [0, .36], [-.15, .2]], P.W); B.disc(0, .12, .12, [P.A, P.A, '#ffffff'], 12); B.disc(0, .5, .07, [P.W], 8);
@@ -254,11 +259,13 @@ const GCLOUD_V = (P) => (B) => { for (let i = 0; i < 10; i++) { const a = i / 10
 const DROP_V = (P) => (B) => B.both(() => { B.disc(0, -.3, .55, [P.O, P.Y, P.W], 14); B.poly([[-.5, -.15], [0, 1], [.5, -.15]], P.C); });
 const GOBLET_V = (P) => (B) => { // a kylix: a wide bowl, two handles, a stem, a foot, ambrosia at its brim
   const S = 1 / 10.5, Y = (y) => (5 - y) * S;
-  for (const s of [-1, 1]) B.ring(s * 9.2 * S, Y(1.2), .9 * S, 1.7 * S, P.H, P.H, 0, TAU, 12);
-  B.poly([[-9.5 * S, Y(.6)], [9.5 * S, Y(.6)], [8 * S, Y(3)], [4.5 * S, Y(5)], [-4.5 * S, Y(5)], [-8 * S, Y(3)]], P.G);
-  B.poly([[-8.6 * S, Y(1)], [8.6 * S, Y(1)], [7 * S, Y(3)], [3.6 * S, Y(4.6)], [-3.6 * S, Y(4.6)], [-7 * S, Y(3)]], P.Y);
-  B.seg(-9 * S, Y(.5), 9 * S, Y(.5), 1 * S, 1 * S, P.W, P.C); B.seg(0, Y(5), 0, Y(8.5), 1.6 * S, 1.6 * S, P.G); B.seg(0, Y(5), 0, Y(8.5), .6 * S, .6 * S, P.Y);
-  B.poly([[-1.5 * S, Y(8.4)], [1.5 * S, Y(8.4)], [4.5 * S, Y(9.6)], [-4.5 * S, Y(9.6)]], P.G);
+  // (Phase C: no flat trapezoids: a round bowl of light, its deep gold rim warming to a white-gold heart, a glowing brim, round foot)
+  for (const s of [-1, 1]) B.ring(s * 9.2 * S, Y(1.2), .8 * S, 1.8 * S, P.Y, P.G, 0, TAU, 16);
+  const cy = Y(.6), sy = 4.6 / 9.6, T = [P.G, P.H, P.Y, P.C, P.W];
+  for (let j = 0; j < 4; j++) B.ring(0, cy, 0, 9.6 * S * (1 - j * .2), T[j + 1], T[j], PI, TAU, 28, null, sy);
+  lightBar(B, -9.4 * S, cy, 9.4 * S, cy, 1.6 * S, P.W, P.Y); for (const s of [-1, 1]) B.disc(s * 9.4 * S, cy, .8 * S, [P.Y, P.W], 10);
+  lightBar(B, 0, Y(4.6), 0, Y(8.6), 1.8 * S, P.Y, P.G);
+  B.ring(0, Y(9.5), 0, 4.6 * S, P.Y, P.G, 0, PI, 20, null, .32);
 };
 const CROSS = (B, f) => { for (const p of ['xy', 'yz']) { B.plane(p); f(); } B.plane('xy'); };
 const TWIN = new Map([[AEGIS, AEGIS_V], [OWL, OWL_V], [BELL, BELL_V], [TRI, TRI_V], [DIADEM, DIADEM_V], [STARLET, STARLET_V], [RAYM, RAYM_V], [LSPEAR, LSPEAR_V], [STAR8, STAR8_V],
@@ -558,6 +565,7 @@ export default glowPack({
         const P = c.point; if (!P) return; const gy = c.kit.raw.ground(P.x, P.z, P.y);
         for (let i = 0; i < 3; i++) {
           const m = vox(i === 2 ? 'tri.g.21' : 'tri.s.21', TRI, i === 2 ? TRI_GOLD : TRI_SILVER, { px: .21, depth: 1, outline: false }), a0 = i * TAU / 9, hitAt = .7 + i * .22 - .05;
+          halo(c, () => (m.visible && m.parent ? m.position : null), { color: i === 2 ? '#ffb020' : '#4a8aff', size: 2, dur: 1.4 }); // (Phase C: each triangle haloed in its light)
           c.kit.add(m, 1.45, (e, k) => {
             const t = e.t, born = i * .1, q = ease(Math.min(1, Math.max(0, t - born) / .25)), down = t < hitAt - .12 ? 0 : Math.min(1, (t - hitAt + .12) / .12);
             m.visible = t >= born; m.position.set(P.x, gy + .12 + (1 - down * down) * (1.6 + i * .7) * q, P.z);
@@ -898,6 +906,7 @@ export default glowPack({
       c.at(.1, null, () => {
         P = c.point; if (!P) return; gy = c.kit.raw.ground(P.x, P.z, P.y);
         const gob = vox('goblet.23', GOBLET, GOBLET_PAL, { px: .23, depth: 4, outline: false });
+        halo(c, () => (gob.parent ? gob.position : null), { color: '#ff9a10', size: 2.2, dur: 2.5 }); // (Phase C: the goblet a vessel of light, its halo round it)
         c.kit.add(gob, 2.6, (e, k, dt, cam) => { // up out of the circle (.1-.9), tips to pour (1.05-1.3), held, gone into the star at 2.55
           const t = e.t, up = ease(Math.min(1, t / .8)), tip = t < .95 ? 0 : ease(Math.min(1, (t - .95) / .25)) * (t < 1.7 ? 1 : Math.max(0, 1 - (t - 1.7) / .3));
           gob.position.set(P.x, gy - 1.5 + up * 6, P.z); gob.rotation.set(-.7, camYaw(cam, P.x, P.z), tip * .55); // (leant back toward the camera, which looks down: its side shows)
