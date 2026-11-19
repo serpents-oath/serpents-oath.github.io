@@ -106,6 +106,7 @@ import { Vistas } from './vistas.js';
 import { installClimb, treeSpots, addClimbTree, cityLadders } from './climb.js'; // ladder176 (Roy 14.11): ladders and ropes, the climb trees, the city wall
 import { Encounters } from './encounters.js';
 import { Interiors } from './interiors.js';
+import { installMimic } from './mimic.js'; // Roy 19.11: the Cowardly Mimic, a chest variant that runs away (off by default: ?mimic=1)
 import { GiantsQuest } from './giants.js';
 import { Vehicles } from './vehicles.js';
 import { MOUNTS, MOUNT_SKILL } from './mounts.js';
@@ -3197,6 +3198,7 @@ async function startGame(sv) {
   for (const f of g._mvLadders || []) { try { f(); } catch (e) { console.warn('mastervil ladders', e); } } // village175b (Roy 15.11): the masters' towns' ladders (mastervil.js), once the climbing is installed
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
+  try { installMimic(g); } catch (e) { console.warn('mimic.js', e); } // Roy 19.11 (mimic.js): the chests' Cowardly Mimic variant
   g.ferry = new Ferry(g);
   try { installCorpses(g); } catch (e) { console.warn('corpse.js', e); } // combat57 (Roy 09.11): monster death animations
   try { installHitReact(g); } catch (e) { console.warn('hitreact.js', e); } // v31b (before the sound director: it defers the hurt voice to it)

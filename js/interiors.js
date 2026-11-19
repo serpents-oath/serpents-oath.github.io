@@ -17,6 +17,8 @@
 // of the world clock (caverest.js): the same monsters for everyone in it during a cycle, its kills down for the rest of it, a
 // fresh draw (and a full chest) when the next begins; one who falls in there is kept out until then. The rope at its end is
 // the one way out once it is cleared (no auto exit, Roy 27.10).
+// The cave chest may be the Cowardly Mimic (Roy 19.11, mimic.js, off by default): openCaveChest asks g.mimic first; its loot
+// is paid in one place, payCaveChest, by an ordinary open or by the Mimic caught (outside too, after it climbed the rope).
 import * as THREE from './three.module.min.js';
 import { forLevel as potionFor } from './potions.js'; // Roy 1.11: ten tiers of draughts, the one of the level
 import { L, TX } from './text.js';
@@ -696,7 +698,7 @@ function buildCave(g, I, def) {
       // the chest (its cond: while it is shut; online it fills again with the next cycle, even while she is in here)
       its.push(g.addInteract({
         pos: { x: cp.x, z: cp.z }, r: 2.4, h: 1.9, label: TX.open,
-        cond: () => g.world.realm === realm && !chest.opened,
+        cond: () => g.world.realm === realm && !chest.opened && !chest.mimicAway, // (mimicAway: the Cowardly Mimic has it, mimic.js)
         onUse: () => openCaveChest(g, realm, def2, realm.lv),
       }));
       its.push(g.addInteract({ pos: { x: M.x, z: M.z - 1.4 }, r: 2.2, h: 2.4, kind: 'quiet', label: L('לצאת מהמערה', 'Leave the cave'), cond: () => g.world.realm === realm, onUse: () => I.leave() }));
@@ -813,10 +815,18 @@ function openCaveChest(g, R, def, lv) {
   if ((R.boss || []).some((e) => !e.dead && g.enemies.includes(e))) {
     g.ui.toast(t(L('משהו עדיין שומר על התיבה. קודם תטפלי בו.', 'Something still guards the chest. Deal with it first.')), 2600); audio.sfxPlay('clang'); return;
   }
+  // the Cowardly Mimic (Roy 19.11, mimic.js): a chest that rolled the Mimic runs away instead; caught, it pays below, once
+  if (g.mimic?.caveChest({ R, def, lv, pay: (at) => payCaveChest(g, R, def, lv, at) })) return;
   R.opening = true; audio.sfxPlay('chest');
-  const rich = def.kind === 'treasure';
   P.openChest(c).then(() => {
     R.opening = false;
+    payCaveChest(g, R, def, lv);
+  });
+}
+// the cave chest's loot (the one place it is paid: an ordinary open, or the Mimic caught; `at`: where the relic shines)
+function payCaveChest(g, R, def, lv, at) {
+  const c = R.chest, rich = def.kind === 'treasure';
+  {
     if (c.ring) c.ring.visible = false; if (c.sparkles) c.sparkles.visible = false;
     g.flags['cave_' + def.id] = true; chestTaken(g, def.id); // (online: a time it fills again, caverest.js)
     const items = [[chestWeapon(lv, Math.random, g.hero.level, rich), 1], ['drachma', Math.round((rich ? 60 : 15) + lv * (rich ? 12 : 5) * (.8 + Math.random() * .5))]];
@@ -828,13 +838,13 @@ function openCaveChest(g, R, def, lv) {
     for (const [id, n] of items) if (id) g.give?.(id, n); // (BETA ONLINE: chestWeapon is null more often than not, drops.js DROPS.online)
     R.openedNow = true; R.doneT = 0; // (the realm's update lets her out once nothing else is left: round 22)
     if (relic) {
-      const at = new THREE.Vector3(c.root.position.x, c.root.position.y + 1, c.root.position.z);
+      at = at ? new THREE.Vector3(at.x, at.y + 1, at.z) : new THREE.Vector3(c.root.position.x, c.root.position.y + 1, c.root.position.z);
       g.fx?.spawn(at, 60, { colors: ['#7af0dc', '#fff6d0', '#c07cff'], speed: 5, gravity: -2, life: 1.6, spread: 1.2 });
-      g.skillFx?.beam?.(c.root.position, 1.4, '#7af0dc'); audio.sfxPlay('levelup');
+      g.skillFx?.beam?.(new THREE.Vector3(at.x, at.y - 1, at.z), 1.4, '#7af0dc'); audio.sfxPlay('levelup');
       g.ui.toast(t(L('<b>שריד עתיק!</b> הסוחרים הנודדים ישלמו עליו הרבה.', '<b>An ancient relic!</b> The travelling traders will pay well for this.')), 5000);
     }
     g.autosave?.();
-  });
+  }
 }
 
 // ================================================================== TEMPLES
