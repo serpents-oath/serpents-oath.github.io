@@ -8,6 +8,7 @@
 // bones after the first throw), 1-4 pick bones, R throws the picked ones again, Esc leaves at any moment.
 import { L } from './text.js';
 import { t } from './i18n.js';
+import { makeDraggable } from './winmgr.js';
 
 const FACES = [1, 3, 4, 6];
 const FACE_NAME = { 1: L('כלב', 'Dog'), 3: L('שלוש', 'Three'), 4: L('ארבע', 'Four'), 6: L('שש', 'Six') };
@@ -152,12 +153,14 @@ export function openKnucklebones(o) {
     if (open !== api) return;
     open = null; for (const id of S.timers) clearTimeout(id);
     window.removeEventListener('keydown', key, true);
-    el.remove(); sfx('ui'); resolve();
+    kbWin?.destroy(); el.remove(); sfx('ui'); resolve();
   }
   const api = { close, done, el };
   open = api;
   window.addEventListener('keydown', key, true);
   (document.getElementById('ui') || document.body).appendChild(el);
+  // dragall (Roy 19.11: "all the windows in the game can be moved"): the table's board is a window (winmgr.js), dragged by its title
+  const kbWin = makeDraggable(el.querySelector('.kb'), { id: 'kbg', handle: el.querySelector('.kb > h2'), layer: el }); kbWin.restore();
   msg(TX.yourTurn); draw();
   el.querySelector('.b1')?.focus({ preventScroll: true });
   return done;

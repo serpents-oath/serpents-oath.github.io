@@ -20,6 +20,10 @@
 //   layer   the element whose z-index sets the stacking order (default el; an overlay's backdrop when the window sits in one)
 //   passive true for a panel of the HUD that can be moved (the party frame): it keeps its own z-index, never comes to the
 //           front and is never the frontmost() window (so Escape never goes to it); the others still snap to it
+//   canDrag () -> false while its own handle must not drag it (the satchel docked beside a shop or the trade window: a host
+//           window that took its head with addHandle drags the pair instead)
+// dragall (Roy 19.11: "all the windows in the game can be moved"): winOf(el) -> the window made for el (or null), so a module
+// that docks a panel to a window it did not make (shopdock.js) can hand that window the panel's head.
 const WINS = new Set();
 let Z = 60; // above the HUD and the old overlays (z 50), below the toast layer and tooltips
 const POS = {};
@@ -79,7 +83,9 @@ export const topZ = () => Z;
 export function raise(el) { if (el) el.style.zIndex = String(++Z); }
 export function frontmost() { let best = null; for (const w of WINS) if (!w.passive && w.visible() && (!best || w.z() > best.z())) best = w; return best; }
 
-export function makeDraggable(el, { id = null, handle = el, layer = el, onFront = null, onMove = null, passive = false } = {}) {
+export function winOf(el) { for (const w of WINS) if (w.el === el) return w; return null; }
+
+export function makeDraggable(el, { id = null, handle = el, layer = el, onFront = null, onMove = null, passive = false, canDrag = null } = {}) {
   let drag = null, placed = false, anchor = null; // anchor: { r, b } the screen edges it was left against
   const handles = [];
   const W = {
@@ -113,11 +119,11 @@ export function makeDraggable(el, { id = null, handle = el, layer = el, onFront 
     remembered: () => (id ? fresh(POS[id]) : null),
     restore() { const p = W.remembered(); if (p) W.place(p.x, p.y); return !!p; },
     destroy() { WINS.delete(W); for (const h of handles) unhook(h); el.removeEventListener('pointerdown', toFront, true); },
-    addHandle(h) { if (h && !handles.includes(h)) hook(h); },
+    addHandle(h) { if (!h || handles.includes(h)) return; for (const x of handles.filter((x) => !x.isConnected)) { unhook(x); handles.splice(handles.indexOf(x), 1); } hook(h); }, // (a head drawn anew: the old one, gone, is let go)
   };
   const toFront = () => W.front();
   function down(e) {
-    if (e.button !== 0 || e.target.closest(NODRAG) && !e.target.closest('[data-drag]')) return;
+    if (e.button !== 0 || e.target.closest(NODRAG) && !e.target.closest('[data-drag]') || canDrag && !canDrag()) return;
     const r = el.getBoundingClientRect();
     drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, pid: e.pointerId, moved: false, h: e.currentTarget };
     drag.h.setPointerCapture?.(e.pointerId);

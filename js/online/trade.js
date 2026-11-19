@@ -230,6 +230,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
   // the satchel beside the trade window (on its right; on its left when there is no room), top edges level
   function follow() {
     const b = invBook(); if (!W || !b) return;
+    W.win.addHandle(b.querySelector('.invhead')); // dragall (Roy 19.11): the docked satchel's head drags the pair (ui.js: not the satchel alone)
     const r = W.el.getBoundingClientRect(), ov = b.offsetParent?.getBoundingClientRect() || { left: 0, top: 0 }, iw = b.offsetWidth;
     let x = r.right + GAP; if (x + iw > innerWidth - 4 && r.left - GAP - iw >= 4) x = r.left - GAP - iw;
     x = Math.max(4, Math.min(innerWidth - iw - 4, x));

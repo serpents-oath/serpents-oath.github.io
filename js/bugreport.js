@@ -9,6 +9,7 @@
 import { LANG } from './i18n.js';
 import { audio } from './audio.js';
 import { input } from './input.js';
+import { makeDraggable } from './winmgr.js';
 import { BUG, CATEGORIES, createBugReporter, textLength } from './online/bugreport.js';
 
 const sfx = (n) => { try { audio.sfxPlay(n); } catch { /* audio not started */ } };
@@ -117,6 +118,8 @@ export function openBugReport(opts) {
   </div>`;
   (opts.root || document.getElementById('ui') || document.body).appendChild(el);
   const $ = (s) => el.querySelector(s);
+  // dragall (Roy 19.11: "all the windows in the game can be moved"): a window like the others (winmgr.js), dragged by its title
+  const bugWin = makeDraggable($('.bugframe'), { id: 'bugrep', handle: $('#bugrep-h'), layer: el }); bugWin.restore();
   const form = $('form'), ta = $('textarea'), sel = $('select'), msg = $('.bugmsg'), count = $('.bugcount'), sendB = $('[data-a=send]');
   ta.value = draft.text; sel.value = draft.category;
   let busy = false;
@@ -190,7 +193,7 @@ export function openBugReport(opts) {
   function close() {
     if (!el.isConnected) return;
     window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKeyUp, true);
-    el.remove(); open = null; sfx('ui');
+    bugWin.destroy(); el.remove(); open = null; sfx('ui');
     input.keys.clear();
     if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true });
     opts.onClose?.();

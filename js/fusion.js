@@ -73,6 +73,10 @@ export class Fusion {
       K.root.appendChild(el);
       ui.questOpen = true; ui._adv = null;
       const sheet = el.querySelector('.sheet'), prevFocus = document.activeElement;
+      // dragall (Roy 19.11: "all the windows in the game can be moved"): a window like the shop's (winmgr.js), dragged by its
+      // rods and by its title (the title is drawn again with the sheet: draw() hands the new one over)
+      const rods = el.querySelectorAll('.qscroll > .rod'), fWin = K.makeDraggable(el.querySelector('.qscroll'), { id: 'fusion', handle: rods[0], layer: el });
+      fWin.addHandle(rods[1]);
       let sel = null, result = null;
       const gname = (id) => tx(itemOf(id).name);
       const tags = (d, id, lvl) => `<span class="tags shoptags"><span class="rar r-${rar(d.rarity)}">${tx(ui.gradeTxt(d.rarity))}</span>${ui.minLvTag(itemLevel(d), lvl)}</span>`;
@@ -133,12 +137,13 @@ export class Fusion {
         const ok = sheet.querySelector('.fz-ok'); if (ok) ok.onclick = (e) => { e.stopPropagation(); result = null; draw(); };
         sheet.querySelector('.close').onclick = (e) => { e.stopPropagation(); done(); };
         const sw = sheet.querySelector('.sellwin'); if (sw) sw.onclick = (e) => { e.stopPropagation(); done('sell'); };
+        { const kk = sheet.querySelector('.kicker'); if (kk) { kk.dataset.drag = ''; fWin.addHandle(kk); } } // (data-drag: inside the scrolling sheet)
         setTimeout(() => (sheet.querySelector(focus || '.fz-ok, .fz-do') || sheet.querySelector('.close'))?.focus({ preventScroll: true }), 20);
       };
       const done = (v) => {
         if (!el.isConnected) return;
         if (typeof v === 'string') el.dataset.swap = '1'; // (inv156: on to the sale window: shopdock.js keeps the satchel)
-        el.remove(); ui.questOpen = false; ui.closeShop = null; K.sfx('ui'); window.removeEventListener('keydown', keyClose, true);
+        fWin.destroy(); el.remove(); ui.questOpen = false; ui.closeShop = null; K.sfx('ui'); window.removeEventListener('keydown', keyClose, true);
         if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
         resolve(typeof v === 'string' ? v : undefined);
       };
@@ -147,6 +152,7 @@ export class Fusion {
       window.addEventListener('keydown', keyClose, true);
       el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); }); // (nopause: WASD still walk her)
       draw();
+      fWin.restore();
     });
   }
 }
