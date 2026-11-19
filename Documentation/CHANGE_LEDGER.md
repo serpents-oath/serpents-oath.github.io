@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — The world in the character's painted style, part 2: village halls and buildings everywhere (branch `worldlook2`)
+- **Asked (Roy):** "geography, buildings, everything"; first the four class village halls (they looked as before), then the other building types.
+- **Changed (surfaces only, js/worldpal.js `wpPaint`, the shader every baked building in the world is painted with):** a roof (a broad sloped face of a thick slab or of a pyramid, the halls' hipped roofs) is now drawn as barrel tiles in its own colour (warriors' red, archers' green, rogues' dusk), and was a cloth fold or leaf pattern before; a straw roof gets thatch courses; a dome (the mages' blue cupola) gets rings of tiles (clay and ochre jars are excluded); a broad coloured block (the archers' green podium) is dressed stone; a thick painted part gets brush strokes and worn paint; pale stone gets ashlar courses on its upright faces and blocks with joints along beam, coping and step tops; faceted column shafts are fluted. js/props.js cityTex (worldlook on): thatch strand tips, a sheen beside the timber grain, straw flecks and pebbles in cob. js/chunks.js: the wild rocks are painted per facet (warm-lit tops with pale chips, strata on the flanks, cool undersides).
+- **Not changed:** geometry, footprints, colliders, colours as authored, every lookup. No new program: the same keys (`wpaint`, `veg-still`, `veg-sway`, `ctarr1`).
+- **Draws (main view, min-max over 8 frames, master -> worldlook2):** warrior hall 64-229 / 64-229, warrior houses 35 / 35, archer hall 264 max / 263, archer houses 65 / 65, rogue hall 376 / 373, rogue houses 44 / 44, mage hall 79 / 99 (the shadow frame fell in the window; min 66 / 65), mage houses 44 / 44, temple 152-352 / 152-352, dock 245 / 245. perf166 PART=towns was started; under load 22-29 it reached only "multishadow warrior 102/100, 0 px" in an hour and was stopped.
+- **Pictures:** `/mnt/project-files/serpents-oath/shots/worldlook2_{halls_warrior_archer,halls_rogue_mage,buildings}_before_after.jpg`. Houses on the kit tiles, Athens' walls, docks and the hamlet look as in part 1. The rogue village's dark mood hides most of its hall. Next: field props, rocks pictures, trees, ground.
+
 ## 2026-11-18 — DMG numbers x1.3 and the party's HP bars x1.3 with round ends (branch `hpdmg`)
 - **Roy (18.11):** "enlarge the DMG numbers by 30%; and the HP of the characters in a party (what you see of the others) 30% bigger too, with
   rounded ends on the sides, our standard in the game".
