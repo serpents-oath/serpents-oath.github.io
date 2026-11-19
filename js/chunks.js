@@ -1109,38 +1109,70 @@ const GROUND_FS_BODY = `
   // ridges over dark soil; the rows run along the field's own direction
   if (vEdge.x > 39.5) {
     float fc = vEdge.x - 40., grp = floor(fc / 20. + .001), ra = clamp(fc - grp * 20., 0., 19.9) / 19.9 * 3.14159265;
-    vec2 fdr = vec2(cos(ra), sin(ra));
-    float u = dot(vWp.xz, fdr), v = dot(vWp.xz, vec2(-fdr.y, fdr.x)), fu = fract(u * 1.6), cu = floor(u * 1.6);
-    vec3 base = diffuseColor.rgb; float f = .5 + (n1 - .5) * .2;
+    vec2 fdr = vec2(cos(ra), sin(ra)), fdp = vec2(-fdr.y, fdr.x);
+    float u = dot(vWp.xz, fdr), v = dot(vWp.xz, fdp);
+    // the rows fade out a few metres inside the outline (aEdge.z = 40 + the distance in from it, see compute)
+    float fz = smoothstep(1.2, 2.8, vEdge.z - 40. + (n2 - .5) * .7 + (n1 - .5) * .4);
+    vec3 base = diffuseColor.rgb, col = base; float L = dot(base, vec3(.3, .59, .11)), wgt = fz;
     if (grp < .5) {
-      f = fu < .16 ? .1 : (fu < .3 ? .3 : (fu < .56 ? .78 + (g - .5) * .1 : .5 + (n2 - .5) * .14));
-      vec2 cq = vec2(u * 1.6, v * 3.2); float ch = gh(floor(cq) + 7.); vec2 cf2 = fract(cq);
-      if (ch > .83 && fu > .3) f = cf2.y > .5 ? .92 : .24; // a clod, lit on one side
+      // tilled ridges: soft trenches and lit crowns, a clod here and there
+      float rq = u * 1.6 + (vn(vec2(v * .5, 9.)) - .5) * .3, fu = fract(rq);
+      float m = 1. + .15 * smoothstep(.3, .5, fu) * smoothstep(.75, .55, fu) - .25 * smoothstep(.24, .05, abs(fu - .1)) + (n2 - .5) * .1;
+      vec2 cq = vec2(rq, v * 3.2); float ch = gh(floor(cq) + 7.); vec2 cf2 = fract(cq);
+      if (ch > .84 && fu > .3 && fu < .8) m += cf2.y > .5 ? .1 : -.08;
+      col = base * m;
     } else if (grp < 1.5) {
-      vec2 bq = r * vec2(6.5, 2.6); bq.x += floor(bq.y) * .41; vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 5.);
-      float w = .12 + .3 * bf.y;
-      f = abs(bf.x - .5 - (bh - .5) * .3 * (1. - bf.y)) < w ? (bf.y < .28 ? .95 : (bf.y < .5 ? .7 : .45)) : .28;
-      if (fu < .1) f = .12; // the gap between two rows
+      // grain: close-set stalks on the screen's grid, pale at the ear, darker gaps between; the rows only a tone band,
+      // thinner and broken here and there; only where the ground below is the crop's gold
+      wgt *= smoothstep(.0, .08, base.r - base.g);
+      vec2 bq = r * vec2(9., 3.4); bq.x += floor(bq.y) * .37; vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 5.), bh2 = gh(bc * 1.7 + 2.);
+      float lean = (bh - .5) * .5 * (1. - bf.y), w = .1 + .26 * bf.y, thin = step(.82, vn(vWp.xz * .6 + 4.)) * .5 + step(.2, bh2) * .5;
+      float m = abs(bf.x - .5 - lean) < w && thin > .4 ? (bf.y < .3 ? 1.17 : (bf.y < .6 ? 1.04 : .95)) : .84;
+      m += sin(u * 6.2832 * .8) * .035 + (n1 - .5) * .12 + (bh2 > .93 ? .06 : 0.);
+      col = base * m * mix(vec3(1.), vec3(1.04, 1., .9), step(.7, bh));
     } else {
-      float cv = fract(v * 1.9), d = length(vec2((fu - .55) * 1.25, cv - .5));
-      vec3 soil = vec3(.42, .31, .2);
-      if (d < .36) f = .62 + (fract(v * 1.9 + .5) > .5 ? .2 : -.04) + (d < .14 ? .1 : 0.) + (gh(vec2(cu, floor(v * 1.9))) - .5) * .14; else { base = soil; f = fu < .2 ? .14 : .4; }
+      // a planted bed: wavy soil furrows, and along each ridge leafy clumps of every size and shade, set unevenly, each lit
+      // on its top and shading the soil just under it
+      float rq = u * 1.1 + (vn(vec2(v * .45, 3.)) - .5) * .4, fr = fract(rq) - .5, ri = floor(rq);
+      vec3 soil = L * vec3(1.2, .92, .68) * (.88 + n1 * .16);
+      col = mix(base * (.96 + (n3 - .5) * .16), mix(base, soil, .75), smoothstep(.2, .4, abs(fr) + (n2 - .5) * .16));
+      float cq = v * 2.4 + gh(vec2(ri, 5.)) * 7.; float ci = floor(cq);
+      vec3 hh = vec3(gh(vec2(ri, ci)), gh(vec2(ci, ri) + 13.), gh(vec2(ri + 3., ci) * 1.3));
+      if (hh.x > .16 && vn(vec2(ri * .7, ci * .3)) > .18) {
+        vec2 dq = vec2((fr - (hh.y - .5) * .24) / 1.1, (fract(cq) - .3 - hh.z * .4) / 2.4);
+        float rad = .12 + hh.x * .14, dd = length(dq) + (gh(floor(vWp.xz * 14.)) - .5) * .045;
+        float sy = dot(fdr * dq.x + fdp * dq.y, vec2(.7071));
+        vec3 leaf = L * mix(vec3(.78, 1.12, .5), vec3(.95, 1.1, .45), hh.y) * (hh.z > .8 ? vec3(.88, 1., 1.15) : vec3(1.)) * (.95 + hh.z * .15);
+        if (dd < rad) col = leaf * (sy < -rad * .3 ? 1.16 : (sy > rad * .45 ? .86 : 1.));
+        else if (dd < rad + .07 && sy > 0.) col *= .88;
+      }
     }
-    diffuseColor.rgb = wpToneW(base, f);
+    diffuseColor.rgb = mix(base, col, wgt);
   }
   // worldlook7: relief over the painted ground (the wvu materials and the older shader alike): the sward in clumps a
   // hand wide and more, each lit along its top and shaded under its foot with a gap of shade below it, and loose stones on
   // bare rock flats, lit on top with a pixel of shadow under each; never on roads, paving or the fields
   if (vEdge.x < 39.5 && rd > 3.8 && pv < 0.) {
-    float stp = clamp((1. - vWn.y) * 2.4, 0., 1.), kr = 0.;
-    if (grass > .4) { vec2 tq = r * vec2(1.25, 1.6); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq) - vec2(.5, .45);
-      float th = gh(tc + 61.), tr = .3 + th * .16, td = length(tf * vec2(1., 1.25));
-      if (th > .3 && td < tr) kr += tf.y < -tr * .45 ? .17 : (tf.y > tr * .55 ? -.1 : .03); else if (th > .3 && td < tr + .08 && tf.y > 0.) kr -= .09;
-      kr *= smoothstep(.4, .7, grass); }
+    float stp = clamp((1. - vWn.y) * 2.4, 0., 1.), kr = 0.; vec3 tint = vec3(1.);
+    if (grass > .4) {
+      // tufts standing up from the sward: three blades fanning out from a foot, pale at the tips, a soft shadow under the
+      // foot; some yellower, some cooler; broad darker and sunnier patches that even out
+      float gw = smoothstep(.4, .7, grass);
+      vec2 tq = r * vec2(1.7, 1.15); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq);
+      float th = gh(tc + 61.), tj = gh(tc + 19.), x0 = tf.x - .5 - (tj - .5) * .4, top = .12 + th * .14, yb = .72;
+      if (th > .3) {
+        float t = clamp((tf.y - top) / (yb - top), 0., 1.), hit = 0.;
+        for (int j = -1; j <= 1; j++) { float xj = float(j) * (.15 + tj * .06) * (1. - t) + (th - .6) * .05 * (1. - t); hit = max(hit, step(abs(x0 - xj), .03 + .055 * t)); }
+        if (tf.y > top && tf.y < yb && hit > 0.) { kr += t < .3 ? .26 : (.09 - t * .09); tint = th > .82 ? vec3(1.06, 1.03, .86) : (tj > .78 ? vec3(.93, 1., 1.08) : vec3(1.)); }
+        else if (tf.y >= yb && tf.y < yb + .12 && abs(x0) < .17) kr -= .14 * (1. - (tf.y - yb) / .12) * (1. - abs(x0) / .17);
+      }
+      float pn = vn(vWp.xz * .22 + 7.);
+      kr += pn > .66 ? -.09 : (pn < .3 ? .06 : 0.);
+      kr *= gw; tint = mix(vec3(1.), tint, gw); }
     if (rock > .4 && stp < .5) { vec2 pq = r * vec2(2.6, 3.2); pq.x += floor(pq.y) * .5; vec2 pf = fract(pq) - vec2(.5, .45); float ph = gh(floor(pq) + 91.);
       if (ph > .72) { float o = length(pf * vec2(1., 1.3)), pr = .18 + (ph - .72) * .8;
         kr += (1. - stp * 2.) * smoothstep(.4, .7, rock) * (o < pr ? (pf.y < -.05 ? .24 : -.03) : (o < pr + .1 && pf.y > .03 ? -.24 : 0.)); } }
-    diffuseColor.rgb *= 1. + kr;
+    diffuseColor.rgb *= (1. + kr) * tint;
   }
   // painted cliffs: where a river or lake runs below rock, its bank becomes a layered rock face with a grassy lip
   float e = vEdge.x + (n2 - .5) * .5 + (g - .5) * .2;
@@ -1366,7 +1398,12 @@ class Chunk {
       edge[k * 3] = Math.max(-8, Math.min(30, e)); edge[k * 3 + 1] = Math.max(-30, Math.min(60, sd)); edge[k * 3 + 2] = Math.min(30, rd);
       // worldlook7 (Roy 19.11, the ground): a crop field tells the ground shader its rows: aEdge.x (bank distance, clamped to
       // 30 elsewhere) carries 40 + 20 * kind (0 tilled soil, 1 grain, 2 green rows) + the rows' direction (0..19.9 for 0..pi)
-      if (WL_GROUND && fd && FIELD_GRP[fd.kind] !== undefined && e > 6) { const ra = ((fd.rot % Math.PI) + Math.PI) % Math.PI; edge[k * 3] = 40 + FIELD_GRP[fd.kind] * 20 + ra / Math.PI * 19.9; }
+      // aEdge.z (road distance, clamped to 30 elsewhere) carries 40 + how far in from the field's outline (and from a road or
+      // bank) the point is, so the rows fade out softly before the edge and never on a triangle that reaches outside
+      if (WL_GROUND && fd && FIELD_GRP[fd.kind] !== undefined && e > 4 && rd > 4.5) {
+        const ra = ((fd.rot % Math.PI) + Math.PI) % Math.PI, ins = Math.min(fd.hw - Math.abs(T.fieldAt.lx), fd.hd - Math.abs(T.fieldAt.lz), rd - 4.5, e - 4);
+        edge[k * 3] = 40 + FIELD_GRP[fd.kind] * 20 + ra / Math.PI * 19.9; edge[k * 3 + 2] = 40 + Math.max(0, Math.min(12, ins));
+      }
       // the minimap keeps painted roads
       if (rd < 4.2 && wl === null) { const kk = rd < 3 ? 1 : (4.2 - rd) / 1.2; c.lerp(b === T.B.ROCK || b === T.B.SNOW ? STONE : ROAD, kk * .92); }
       if (pv > 0 && wl === null) c.lerp(PAVEC, Math.min(1, pv * 2) * .9);
