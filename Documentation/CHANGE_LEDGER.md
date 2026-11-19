@@ -7,6 +7,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Asked (Roy 19.11):** "on the HUD don't separate the kinds of potions; everything that is a potion together, apart from the skills".
 - **Changed (`js/ui.js` setQuick, `js/hudopts.css`):** a quick slot that holds a potion (any draught: HP, MP, both, %, and the EXP potion; ITEMS kind `potion`) now stands right after the HP / MP potion keys, 3 px apart like them, in its bar order; the quick group behind the divider keeps only the rest (actions, scrolls, maps) and hides when it has none. The plate keeps its exact size: the width the tighter spacing frees goes to the HP / MP / ST bars (`--qp`, as the ONE SPACING block does).
 - **Verified:** dock rect identical to master at 1920x1080 for no quick slots, potions only, potions + actions + map, 3 potions + 2 actions; gaps 3 px inside the potion group. esbuild OK. Sheet: shots/hudpotions.jpg.
+
 ## 2026-11-19 — Damage numbers no longer stay after the monster dies (branch `dmgstick`)
 - **Asked (Roy 19.11):** "the DMG often stays after the monster dies".
 - **Cause:** a skill's blow lands in lines (main.js hitLines); its numbers stack in one column (ui.js floatText o.col) that is held unfaded until its last line, then fades. When the foe fell on an early line, the lines it still owed are dropped (`if (e.dead) return`), so the column never got its last line: it hung there at full opacity for 4 s (and 60 frames) and then blinked out. The same for a damage-over-time column (skillcore ticks) whose foe died.
