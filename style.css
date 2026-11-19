@@ -388,7 +388,7 @@ html[lang="he"] #objective b, html[lang="he"] .tk-head, html[lang="he"] .ds-sub 
    are set per blow: ui.js floatText), each line pops in where it sits */
 .ftcol { position: absolute; pointer-events: none; transform: translate(-50%, -100%); animation: ftfade 1.1s steps(16) forwards; }
 .ftstack { display: flex; flex-direction: column-reverse; align-items: center; animation: ftlift 1.1s steps(16) forwards; }
-.ftstack > .ft.ln { position: relative; left: auto; top: auto; transform: none; line-height: 1; margin: 0 0 -.06em; animation: ftln .2s steps(4) both; }
+.ftstack > .ft.ln { position: relative; left: auto; top: auto; transform: none; line-height: 1; margin: 0 0 calc(-.14 * 24px * var(--ftk, 1)); animation: ftln .2s steps(4) both; }
 @keyframes ftfade { 0%, 72% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes ftlift { 0% { transform: translateY(0); } 100% { transform: translateY(-64px); } }
 @keyframes ftln {
@@ -4134,9 +4134,10 @@ html.dnd-on #skillwin .ls[data-bz], html.dnd-held #skillwin .ls[data-bz] { point
 html[lang="he"] .ft.miss { font-size: calc(18px * var(--ftk, 1)); }
 /* dmgfont (Roy 19.11, js/dmgfont.js): the MISS word is his sheet's glyph in every language: the size of the English one */
 html[lang="he"] .ft.miss.gf { font-size: calc(16px * var(--ftk, 1)); }
-/* ...and a skill's lines in glyphs (Roy 07.11: each overlapping the one below, at most 10%): a glyph line is .75em tall, not 1em,
-   so its step down is .045em: 6% of a plain line's height, 8% under a crit line (was .06em of a 1em line) */
-.ftstack > .ft.ln.gf { margin-bottom: -.045em; }
+/* ...and a skill's lines in glyphs (Roy 19.11: each overlapping the one below by 10-15%, ~12%; was "at most 10%", 07.11): a glyph
+   line is .75em tall, not 1em. One fixed step for every pair, a plain line (24px) or a crit (32px): 2.5 x --ftk px for glyph lines
+   (14% of a plain line's height, 10.5% of a crit's; a text line's 3.36 x --ftk px the same), so any two overlap 10-15% */
+.ftstack > .ft.ln.gf { margin-bottom: calc(-.104 * 24px * var(--ftk, 1)); }
 @keyframes ftlift { 0% { transform: translateY(0); } 100% { transform: translateY(calc(-64px * var(--ftk, 1))); } }
 /* Roy 11.11: the quest steps' marks are circles. An objective not started: an empty circle; under way (1/3 boars): the
    circle turns yellow (li.go, quests.js stepsOf started); done: struck through, as before (li.ok, unchanged) */

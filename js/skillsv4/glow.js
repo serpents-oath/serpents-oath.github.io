@@ -63,6 +63,16 @@ export function palColor(pal, fallback = '#ffb040') {
   let best = fallback, bl = -1; for (const k in pal) { _c.set(pal[k]); const l = _c.r + _c.g + _c.b; if (l > bl && l < 2.85) { bl = l; best = pal[k]; } } return best;
 }
 
+// liftCol(hex, l, s): the colour with its lightness raised to at least l and (a coloured one) its saturation to at least s, so a
+// dark tone (the shadow palettes' violets) reads as light on bright sand and grass; a colour already that light is returned as is
+const LIFT = new Map(), _hsl = { h: 0, s: 0, l: 0 };
+export function liftCol(hex = '#ffb040', l = .5, s = .45) {
+  const key = hex + l + s; let r = LIFT.get(key); if (r) return r;
+  _c.set(hex).getHSL(_hsl); r = hex;
+  if (_hsl.l < l || (_hsl.s > .08 && _hsl.s < s)) r = '#' + _c.setHSL(_hsl.h, _hsl.s > .08 ? Math.max(_hsl.s, s) : _hsl.s, Math.max(_hsl.l, l)).getHexString();
+  LIFT.set(key, r); return r;
+}
+
 // ================================================================================================ GLOWP: the one shared particle draw
 const N = 3072;
 const PVS = `
@@ -273,7 +283,7 @@ const mat = (key, vs, fs, uniforms) => { const m = new THREE.ShaderMaterial({ ve
 const ARC_VS = `uniform float uR0; uniform float uR1; uniform float uSpan; uniform float uLift; varying vec2 vUv;
 void main(){ vUv = position.xy; float a = (position.x - .5) * uSpan, r = mix(uR0, uR1, position.y);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(sin(a) * r, uLift * position.y, cos(a) * r, 1.); }`;
-const ARC_FS = `uniform float uHead; uniform float uTail; uniform float uFade; uniform float uThick; uniform float uHalo; uniform vec3 cD; uniform vec3 cM; uniform vec3 cH; varying vec2 vUv;
+const ARC_FS = `uniform float uHead; uniform float uTail; uniform float uFade; uniform float uThick; uniform float uHalo; uniform float uGain; uniform vec3 cD; uniform vec3 cM; uniform vec3 cH; varying vec2 vUv;
 void main(){
   float u = vUv.x, v = vUv.y, s = (u - (uHead - uTail)) / max(uTail, 1e-3);
   if (s < 0. || u > uHead + .02) discard;
@@ -284,25 +294,26 @@ void main(){
   float tail = smoothstep(0., .7, s) * uFade;
   vec3 col = mix(cD, cM, smoothstep(0., .7, w)) + cH * smoothstep(.7, .97, w) * .9;
   float I = band * tail, H = halo * (1. - band) * tail;
-  gl_FragColor = vec4(col * I + mix(cM, cH, .3) * H * .7, I * .8);
+  gl_FragColor = vec4((col * I + mix(cM, cH, .3) * H * .7) * uGain, I * .8);
 }`;
 // glowArc(c, P, yaw, o): P the sweep's centre (her chest, usually), yaw the middle of the sweep. o.r0 (.5; 0: a fan from P),
 // r1 (3), span (2.4 rad), dir (1: sweeps right to left as she sees it; -1 the other way), roll (rad: tilts the plane round the
 // facing, a diagonal cut), lift (.3: the outer rim higher, a bowl), color, head (.16 s: the sweep), tail (.8: how much of the arc
 // glows behind the head), life (.45), delay, thick (1), hold (s the full arc stays lit after the sweep, for a held fan or ward),
-// follow (a point getter it rides), light (true: ground light and sparks under it by tier), n (28: sparks off the head, by tier)
+// follow (a point getter it rides), light (true: ground light and sparks under it by tier), n (28: sparks off the head, by tier),
+// gain (the arc's brightness: 1, up to 1.4 for a dim colour), halo (1: its soft rim, x the tier's). A dark color is lifted to read on the ground (liftCol)
 export function glowArc(c, P, yaw, o = {}) {
-  const g = c.g || c, t = T(c, o), U = { uR0: { value: o.r0 ?? .5 }, uR1: { value: o.r1 ?? 3 }, uSpan: { value: o.span ?? 2.4 }, uLift: { value: o.lift ?? .3 }, uHead: { value: 0 }, uTail: { value: o.tail ?? .8 }, uFade: { value: 1 }, uThick: { value: o.thick ?? 1 }, uHalo: { value: t.halo }, ...COLS() };
-  setCols(U, o.color || '#ffb040');
+  const g = c.g || c, t = T(c, o), U = { uR0: { value: o.r0 ?? .5 }, uR1: { value: o.r1 ?? 3 }, uSpan: { value: o.span ?? 2.4 }, uLift: { value: o.lift ?? .3 }, uHead: { value: 0 }, uTail: { value: o.tail ?? .8 }, uFade: { value: 1 }, uThick: { value: o.thick ?? 1 }, uHalo: { value: t.halo * (o.halo ?? 1) }, uGain: { value: 1 }, ...COLS() };
+  const col = liftCol(o.color || '#ffb040', .42, .3); setCols(U, col); U.uGain.value = o.gain ?? autoGain(col); // (a dark tone lifted to read on the ground; a light one as it was)
   const m = new THREE.Mesh(sectorGeo(), mat('arc', ARC_VS, ARC_FS, U)); m.frustumCulled = false; m.renderOrder = 18;
   m.rotation.order = 'YZX'; m.rotation.set(0, yaw, o.roll || 0); if (o.dir !== -1) m.scale.x = -1; // (dir 1: the head runs from yaw + span/2 to yaw - span/2, as the sparks)
   m.position.set(P.x, P.y, P.z);
   const head = o.head ?? .16, life = (o.life ?? .45) * t.life + (o.hold || 0), d = o.delay || 0, tail0 = o.tail ?? .8;
   if (o.light !== false) { const mid = { x: P.x + Math.sin(yaw) * (o.r1 ?? 3) * .6, y: P.y, z: P.z + Math.cos(yaw) * (o.r1 ?? 3) * .6 };
-    groundLight(c, mid, { color: o.color, r: (o.r1 ?? 3) * .9, life: life * .8, delay: d, tier: o.tier, i: 26, e: .45 });
+    groundLight(c, mid, { color: col, r: (o.r1 ?? 3) * .9, life: life * .8, delay: d, tier: o.tier, i: 26, e: .45 });
     const n = Math.round((o.n ?? 28) * t.n), a0 = yaw + (o.span ?? 2.4) / 2 * (o.dir === -1 ? -1 : 1), gy = ground(g, P.x, P.z, P.y);
     for (let i = 0; i < n; i++) { const q = rnd(), a = a0 - (a0 - (yaw - (a0 - yaw))) * ease(q), r = (o.r1 ?? 3) * rr(.65, .95), tx = -Math.cos(a) * (o.dir === -1 ? -1 : 1), tz = Math.sin(a) * (o.dir === -1 ? -1 : 1), sp = rr(3, 6);
-      emit(g, { p: [P.x + Math.sin(a) * r, P.y + rr(-.1, .3), P.z + Math.cos(a) * r], v: [(Math.sin(a) * .6 + tx) * sp, rr(.5, 3), (Math.cos(a) * .6 + tz) * sp], delay: d + head * q, life: rr(.25, .45), size: rr(.02, .034), shape: 2, gmul: 1, ...sparkCol(o.color), floor: gy + .03, trail: .07 }); }
+      emit(g, { p: [P.x + Math.sin(a) * r, P.y + rr(-.1, .3), P.z + Math.cos(a) * r], v: [(Math.sin(a) * .6 + tx) * sp, rr(.5, 3), (Math.cos(a) * .6 + tz) * sp], delay: d + head * q, life: rr(.25, .45), size: rr(.02, .034), shape: 2, gmul: 1, ...sparkCol(col), floor: gy + .03, trail: .07 }); }
   }
   const kit = o.raw ? c.kit.raw : c.kit;
   const ent = kit.add(m, life + d, (e) => {
@@ -313,6 +324,8 @@ export function glowArc(c, P, yaw, o = {}) {
   });
   return ent;
 }
+// a dim colour's arc a little brighter (up to x1.4), so a violet or a deep red reads beside the warm golds; a bright one as it was
+const autoGain = (hex) => { const v = _c.set(hex).getHex(), y = (.2126 * (v >> 16) + .7152 * (v >> 8 & 255) + .0722 * (v & 255)) / 255; return Math.min(1.4, Math.max(1, 1 + (.6 - y) * 2)); }; // (sRGB luma: a warm gold or orange stays about 1)
 const sparkCol = (hex) => { const R = ramp(hex); return { c0: R.hot, c1: R.mid, e: 1.2 }; };
 
 // ---- glowBeam: a -> b, facing the camera round its axis (o.flat: laid on the ground instead)
