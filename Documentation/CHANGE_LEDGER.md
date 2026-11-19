@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — HUD: every potion together, apart from the skills (branch `hudpotions`)
+- **Asked (Roy 19.11):** "on the HUD don't separate the kinds of potions; everything that is a potion together, apart from the skills".
+- **Changed (`js/ui.js` setQuick, `js/hudopts.css`):** a quick slot that holds a potion (any draught: HP, MP, both, %, and the EXP potion; ITEMS kind `potion`) now stands right after the HP / MP potion keys, 3 px apart like them, in its bar order; the quick group behind the divider keeps only the rest (actions, scrolls, maps) and hides when it has none. The plate keeps its exact size: the width the tighter spacing frees goes to the HP / MP / ST bars (`--qp`, as the ONE SPACING block does).
+- **Verified:** dock rect identical to master at 1920x1080 for no quick slots, potions only, potions + actions + map, 3 potions + 2 actions; gaps 3 px inside the potion group. esbuild OK. Sheet: shots/hudpotions.jpg.
+
 ## 2026-11-19 — EXP gains in the DMG font: smaller, soft white (branch `expfont`)
 - **Asked (Roy 19.11):** "the EXP font like the other DMG fonts, but noticeably smaller and in a soft white".
 - **Changed:** `tools/dmgfont_extract.py` adds the atlas's last row `w`: the orange digits after every other step (30% shape) recoloured to a soft white #ece8de (one hue / saturation / value move: gradient kept, the dark rim now warm grey, white outline kept), a '+' and the word EXP (the sheet has no X or P: drawn in the style of its words, heavy rounded capitals, slant, rim, outline, the orange row's gradient, then whitened). The rows above are pixel-identical and keep every rect, so the damage numbers, their colours and sizes are unchanged. `js/dmgfont.js` `glyphExp` / `fitsExp`, `js/ui.js` floatText: an exp float "+123 EXP" is drawn in the row (digits EXP_DIGIT_EM .62 of the .ft.exp size, ~0.55 of a damage number's height; EXP capitals ~3/4 of the digits); "+312k EXP" and the skill labels that use the exp float stay text.
