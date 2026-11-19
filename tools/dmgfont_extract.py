@@ -189,8 +189,8 @@ glyphs['g+'] = draw_plus(rim, prof, gh)
 SLANT = 0.17                                           # the sheet's lean (centre line of 0 / 4 / 7 / MISS: 0.10-0.20)
 def toward_old(im, t):
   """the drawn traits of one glyph pulled t toward the old font, its painted height kept:
-  gloss - the fill's top-to-bottom gradient and its white highlight blobs blend 2t toward the fill's flat median colour
-          (the old digits were one flat colour; 2t because the gloss is the most "drawn" trait of the new sheet);
+  gloss - the fill's top-to-bottom gradient and its white highlight blobs blend 2t (at most 0.85: a hint stays) toward the
+          fill's flat median colour (the old digits were one flat colour; 2t because the gloss is the most "drawn" trait);
   lean - the italic shear comes back by t (upright old digits);
   white outline - thinned by t of its ~3.5 sheet px (old digits had none), then the glyph is scaled back to its height;
   edge - the soft anti-aliased edge of the alpha gets t harder (the old pixel font's crisp edge)."""
@@ -209,7 +209,7 @@ def toward_old(im, t):
   fillm = inner & (mx >= 120)                          # the bright fill and its highlights (the dark rim is < ~110)
   if fillm.sum():
     flat = np.median(rgb[fillm & ~white], axis=0) if (fillm & ~white).sum() else np.median(rgb[fillm], axis=0)
-    k = min(1.0, 2 * t)
+    k = min(0.85, 2 * t)
     rgb[fillm] = rgb[fillm] + (flat - rgb[fillm]) * k
   # thin the white outline: erode the silhouette by e sheet px (ring pixels only; the rim never moves)
   e = 3.5 * t

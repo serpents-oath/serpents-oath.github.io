@@ -12,8 +12,9 @@
 // painted height (white outline included; the box has 2.5 atlas px of clear margin a side) is ~3% under the old Silkscreen
 // digits' painted height with their outline (35 px against 36 px on a 50 px dmg float, 46 against 46 on a crit); a word's box
 // is WORD_EM of the MISS float's font-size: painted ~24 px against the old MISS's 25.
-// Option B (Roy 19.11: "a little less drawn: 20% toward the previous font"): ?dmgfont=b swaps in js/dmgfont_data_b.js (the same
-// tool, --old 0.2 --suffix _b: flatter gloss, a little more upright, thinner white outline, crisper edge, same sizes). Dev pages
+// Option B (Roy 19.11: "a little less drawn: 20% toward the previous font", then "make it 50%"): ?dmgfont=b swaps in
+// js/dmgfont_data_b.js (the same tool, --old 0.5 --suffix _b: flatter gloss, more upright, thinner white outline, crisper edge,
+// same sizes). Dev pages
 // only: the import path is joined at run time, so the release bundle neither carries nor needs it; no flag = the font as shipped.
 import * as D0 from './dmgfont_data.js';
 let D = D0;
