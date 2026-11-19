@@ -8,6 +8,8 @@
 //   * dungeons: each cave's level band from its place, its species pool, its seeded per-visit levels, and its entrance sign.
 //   * drops: species tables into the real inventory (weapons.js ITEMS + ITEM_BUILD icons, shops.js SELL prices), through one
 //     reward call per death (main.js onEnemyKilled).
+//     Roy 19.11 (ETC): the materials' and trophies' names and icon families are the "monster drops v1" files' (etc.js), on the
+//     same ids; the five kinds registered after the catalog leave their rows' drops too (LATE).
 // Hooks elsewhere are small: entities.js (level gate, night layer, leader, abilities, AI), main.js (registration, reward),
 // spawner.js (tables, levels, leaders), interiors.js (dungeon levels), rpg.js (region level, weapon adequacy), pacing.js (night).
 import * as THREE from './three.module.min.js';
@@ -21,6 +23,7 @@ import { PLACES, ROAD_PLAN, B, HALF as WORLD_HALF, zoneAt } from './terrain.js';
 import { CaveSigns } from './species/signs.js';
 import { CHAPTER_LEVEL } from './progress.js';
 import { L } from './text.js';
+import { COMMON as ETC_COMMON, ES as ETC_ES, GLOW_LV, sigName } from './etc.js'; // Roy 19.11 (ETC): the materials' and trophies' names and looks from the "monster drops v1" files
 import * as CP from './cityprofile.js'; // Roy 09.11 (lvl51): the city-based monster levels (campaign: baseLevelAt, caves)
 
 export const VAL_ORIGIN = 'elaia'; // valOriginCityId: PLACES.elaia is kind 'home', "Harbour town of Val and Roye"
@@ -145,6 +148,20 @@ const OLD = {
   isleSquall: 'mountain medium .5 2 aggressive solo flyer | m_feather:.3 m_ecto:.2',
   isleEcholing: 'ruins small .7 2 aggressive swarm swarm | m_ecto:.3',
   isleCyclops: 'volcanic huge .8 1 aggressive solo brute | m_hide:.4 m_bone:.3',
+};
+// Roy 19.11 (ETC): five kinds above are registered as monster types only after the catalog is built (mormo with the roamers,
+// main.js; the four of the Isle of No Return when chapter 4 starts, isle.js), so decorateOld never met them and they left
+// nothing of their own. Their rows now count for their DROPS alone (dropsFor below) and each has its signature trophy
+// (registerItems). They stay out of META on purpose: a META entry would also give them the species' fighting profile
+// (entities.js this.ai), leaders and the codex tags, and none of that was asked for. [he, en, the trophy's colour]
+const LATE = {
+  mormo: ['מורמו', 'Mormo', '#6a5078'], isleDrowned: ['מלח טבוע', 'Drowned Sailor', '#7d958a'], isleSquall: ['סופה פראית', 'Feral Squall', '#8a9ab0'],
+  isleEcholing: ['הדהודון', 'Echoling', '#9fd2ca'], isleCyclops: ['צל קיקלופ נפח', 'Cyclops Smith Shade', '#5aa894'],
+};
+const lateRow = (id) => { // (the same row as decorateOld reads: family, size and humanoidness for the trophy's price, the drops)
+  if (!LATE[id] || META[id]) return null;
+  if (!LATE[id].M) { const [a, dr] = OLD[id].split('|'), [family, sizeClass, hum] = a.trim().split(/\s+/); LATE[id].M = { id, family, sizeClass, humanoidness: +hum, drops: parseDrops(dr), name: { he: LATE[id][0], en: LATE[id][1] }, sig: [null, LATE[id][2]] }; }
+  return LATE[id].M;
 };
 // not species of their own: parts of a boss, or a boss (never in the catalog, never a leader)
 const NOT_SPECIES = new Set(['krakenArm']);
@@ -401,7 +418,7 @@ export function caveRun(c, stage, key = null) {
 
 // ------------------------------------------------------------------ drops and rewards
 export function dropsFor(e, rnd = Math.random) {
-  const M = META[e.type]; if (!M) return [];
+  const M = META[e.type] || lateRow(e.type); if (!M) return []; // (lateRow: Roy 19.11, the five kinds registered after the catalog)
   const out = [], q = (e.level >= 80 ? 2 : e.level >= 30 ? 1 : 0), lead = !!e.leader;
   for (const [id, ch, a, b] of M.drops) {
     if (id === 'drachma') continue; // (the coin is lootFor's: one coin roll per kill)
@@ -422,17 +439,24 @@ export function reward(e) {
 // register every material, signature trophy and leader trophy as real items: stack in the bag (kind 'trophy'), sell at the
 // smiths ('Sell the hunt', shops.js SELL), and have an icon (weapons.js ITEM_BUILD: a small model per shape)
 export function registerItems(ITEMS, ITEM_BUILD, SELL, kit) {
-  const I = (id, he, en, price, shape, color, dh, de, rarity) => {
-    if (!ITEMS[id]) ITEMS[id] = { id, kind: 'trophy', color, name: { he, en }, desc: { he: dh, en: de }, stack: true, rarity: rarity || 'common', monster: true };
-    if (!ITEM_BUILD[id] && kit) ITEM_BUILD[id] = (root) => kit(root, shape, color);
+  // Roy 19.11 (ETC, js/etc.js): the ids, prices, drops and descriptions are as they were; what changes is how a material or a
+  // trophy is CALLED (the names of the "monster drops v1" files, and a Spanish name for every one) and DRAWN (one icon shape
+  // per family of the files; a signature trophy is drawn richer, o.rich, and glows a little from level GLOW_LV, o.glow)
+  const I = (id, he, en, price, shape, color, dh, de, rarity, es, o) => {
+    if (!ITEMS[id]) ITEMS[id] = { id, kind: 'trophy', color, name: es ? { he, en, es } : { he, en }, desc: { he: dh, en: de }, stack: true, rarity: rarity || 'common', monster: true };
+    if (!ITEM_BUILD[id] && kit) ITEM_BUILD[id] = (root) => kit(root, shape, color, o);
     if (SELL && SELL[id] == null) SELL[id] = price;
   };
-  for (const [id, [he, en, price, shape, color, dh, de]] of Object.entries(MATERIALS)) I(id, he, en, price, shape, color, dh, de, price >= 30 ? 'rare' : null);
-  for (const [fam, [he, en, color]] of Object.entries(LT)) I('lt_' + fam, he, en, 45, 'medal', color, 'גביע של מנהיג להקה. סוחרים משלמים עליו טוב.', 'A trophy from a pack leader. Traders pay well for it.', 'rare');
-  for (const M of Object.values(META)) {
-    const nm = M.name || { he: M.id, en: M.id }, [shape, color] = M.sig || ['tooth', '#8a7a6a'], zi = SIZES.indexOf(M.sizeClass);
-    I('sig_' + M.id, 'שלל: ' + nm.he, nm.en + ' Trophy', 3 + zi * 3 + Math.round(M.humanoidness * 3), shape, color, 'חלק מיוחד של ' + nm.he + '. יש מי שאוסף.', 'A part only a ' + nm.en + ' gives. Some people collect them.');
-  }
+  for (const [id, [he, en, price, shape, color, dh, de]] of Object.entries(MATERIALS)) { const N = ETC_COMMON[id]; I(id, N ? N[0] : he, N ? N[1] : en, price, N?.[3] || shape, color, dh, de, price >= 30 ? 'rare' : null, N ? N[2] : ETC_ES[id]); }
+  for (const [fam, [he, en, color]] of Object.entries(LT)) I('lt_' + fam, he, en, 45, 'medal', color, 'גביע של מנהיג להקה. סוחרים משלמים עליו טוב.', 'A trophy from a pack leader. Traders pay well for it.', 'rare', ETC_ES['lt_' + fam]);
+  const sig = (M) => {
+    const nm = M.name || { he: M.id, en: M.id }, [shape, color] = M.sig || ['tooth', '#8a7a6a'], zi = SIZES.indexOf(M.sizeClass), N = sigName(M.id, nm);
+    I('sig_' + M.id, N ? N.he : 'שלל: ' + nm.he, N ? N.en : nm.en + ' Trophy', 3 + zi * 3 + Math.round(M.humanoidness * 3), N ? N.shape : shape, color, 'חלק מיוחד של ' + nm.he + '. יש מי שאוסף.', 'A part only a ' + nm.en + ' gives. Some people collect them.',
+      null, N ? N.es : 'Trofeo: ' + nm.en, N ? { rich: true, glow: (M.fixedLv || 0) >= GLOW_LV } : undefined);
+  };
+  for (const M of Object.values(META)) sig(M);
+  for (const id of Object.keys(LATE)) { const M = lateRow(id); if (M) sig(M); } // (the five kinds registered after the catalog: their trophies exist from the start)
+  for (const [id, es] of Object.entries(ETC_ES)) if (ITEMS[id]?.name && !ITEMS[id].name.es) ITEMS[id].name.es = es; // (the older hunting spoils of weapons.js ITEMS)
 }
 
 // ------------------------------------------------------------------ the Enemy side (entities.js calls these through g.mdb)
