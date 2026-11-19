@@ -251,7 +251,7 @@ export class SkillCore {
     // dmg155 (Roy 13.11, dotticks.js): what it owes (owe: in its old ticks) is paid in DOT_TICKS ticks DOT_EVERY s apart, one
     // number for all of a kind on this foe; a new application of that kind starts the 4 over with the whole debt (Roy 19.11: a v4
     // skill's bleed / poison in its dotPlan's ticks instead)
-    { const Q = e._skq || (e._skq = {}), [n, every] = dotPlan(c.id, spec.kind), q0 = Q[spec.kind]; if (q0) { q0.q = n; if (q0.every !== every) { q0.every = every; q0.next = Math.min(q0.next, every); } } else Q[spec.kind] = { q: n, next: every, every }; const q = Q[spec.kind]; q.n0 = n; q.ck = 'dot' + (++DOT_COL); } // (Roy 19.11: dotPlan; its ticks' numbers a column of their own, ui.js, a new one when the ticks start over)
+    { const Q = e._skq || (e._skq = {}), [n, every] = dotPlan(c.id, spec.kind), q0 = Q[spec.kind]; if (q0) { q0.q = n; if (q0.every !== every) { q0.every = every; q0.next = Math.min(q0.next, every); } } else Q[spec.kind] = { q: n, next: every, every }; const q = Q[spec.kind]; q.n0 = n; q.ck = -(++DOT_COL); } // (Roy 19.11: dotPlan; its ticks' numbers a column of their own, ui.js, a new one when the ticks start over; a negative key: never a line's, main.js colSerial, also on the wire, authority.js)
     this.tracked.add(e);
     this.emit('status', { cast: c, e, st, stacks: list.filter((s) => s.key === key).length });
     return st;
