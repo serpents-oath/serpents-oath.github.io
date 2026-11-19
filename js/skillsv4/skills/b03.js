@@ -1104,7 +1104,7 @@ export default withAura({
             const q = sp[j]; if (!q) continue;
             const f = foes.length ? foes[j % foes.length] : null, a = { x: q.x, y: q.y + 1.1, z: q.z };
             const b = f ? chest(f) : { x: q.x + Math.sin(q.a) * 5, y: q.y + (h.heavy ? 6 : .4), z: q.z + Math.cos(q.a) * 5 };
-            fly(c, voxelTwin('a063', ARROW, pal, { z: true, px: h.heavy ? .11 : .08 }), a, b, .12, { gc: h.heavy ? '#c8ff8a' : '#6ad88a', gs: h.heavy ? .7 : .45 });
+            fly(c, voxelTwin('a063', ARROW, pal, { z: true, px: h.heavy ? .11 : .08 }), a, b, .12, { gc: h.heavy ? '#c8ff8a' : '#6ad88a', gs: h.heavy ? .42 : .28 });
             q.s.rotation.y = Math.atan2(b.x - a.x, b.z - a.z) - PI / 2;
           }
           for (const f of foes) fl(c, chest(f), { color: h.heavy ? '#f0ffd0' : '#a8ffb0', r: h.heavy ? 1.3 : .8, life: .16 });
