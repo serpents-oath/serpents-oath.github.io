@@ -56,7 +56,10 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
 ### Monsters and AI
 - **Files:** `bestiary.js`, `monsterdb.js`, `species/` (ai, abilities, leader), `spawner.js`, `boss.js`, `giants.js`,
   `knights.js`, `horde.js`, `roamers.js`, `encounters.js`, `mlevels.js`, `foestyle.js`/`pxfoes.js`.
-- **Tests:** `tests/monsters/mlevels.mjs`, `online_mobs*.mjs`, `mob_marks.mjs`.
+- **Monster drops (ETC):** tables in `monsterdb.js` (`dropsFor`: each species' materials, its signature trophy `sig_<id>`,
+  a leader's `lt_<family>`); the items' names and icon families in `etc.js` (Roy 19.11: the "monster drops v1" files put
+  on the existing ids), the drawn icons in `species/kit.js` `matIcon`. Online, every id must be on `private.ac_items`.
+- **Tests:** `tests/monsters/mlevels.mjs`, `online_mobs*.mjs`, `mob_marks.mjs`, `etc_names.mjs` (drops, names, icons).
 
 ### Progression, items, economy (campaign)
 - **Files:** `progress.js` (levels, grades, `CHAPTER_LEVEL`), `pacing.js` (`killExp`, `questExp`), `drops.js` (one drop

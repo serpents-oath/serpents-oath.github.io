@@ -30,7 +30,8 @@ const MIG = readFileSync(path.join(ROOT, 'server/supabase/migrations', FILE), 'u
 const between = (tag, src = MIG) => src.slice(src.indexOf(`-- ${tag}:begin`), src.indexOf(`-- ${tag}:end`));
 const POTIONS = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261118120000_potions.sql'), 'utf8'); // (the ten tiers of draughts add their rows: Roy 1.11)
 const POTIONS178 = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261216100000_potions178.sql'), 'utf8'); // (potions178, Roy 15.11: the 23 new draughts)
-const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions178', POTIONS178).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
+const ETC = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261225100000_etc_trophies.sql'), 'utf8'); // (ETC, Roy 19.11: the 18 outer-ring trophies the list lacked and the 5 new ones)
+const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions178', POTIONS178).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_etc', ETC).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
 
 // ------------------------------------------------------------------------------------------------ sql
 if (want('sql')) {

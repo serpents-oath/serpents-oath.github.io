@@ -44,7 +44,7 @@ const TX = {
     L('דברי איתו', 'Talk to him'),
     L('לכי קצת', 'Walk for a moment'),
     L('גרשי חזירי בר ליד הכפר', 'Drive off the wild boars by the village'),
-    L('הרימי את העור שהשאירו', 'Pick up the hide they left'),
+    L('הרימי את הפרווה שהשאירו', 'Pick up the pelt they left'),
     L('חזרי אל הזקן', 'Go back to the elder'),
     L('הביסי חזירי בר בעזרת כישור', 'Defeat wild boars with a skill'),
     L('חזרי אל הזקן לפרס', 'Go back to the elder for your reward'),
@@ -57,7 +57,7 @@ const TX = {
   ],
   boars: L('יופי! עכשיו, חזירי בר הורסים לנו את השדות ממש כאן, מחוץ לכפר. גרשי ארבעה. החץ יראה לך איפה.', 'Good! Now, wild boars are wrecking our fields just outside the village. Drive off four. The arrow will show you where.'),
   back1: [
-    L('כל הכבוד! ואת גם הבאת עור. ככה לומדים לאסוף שלל: מה שנופל, מרימים.', 'Well done! And you brought a hide too. That is how you gather spoils: what falls, you pick up.'),
+    L('כל הכבוד! ואת גם הבאת פרווה. ככה לומדים לאסוף שלל: מה שנופל, מרימים.', 'Well done! And you brought a pelt too. That is how you gather spoils: what falls, you pick up.'),
     L('עכשיו משהו חשוב באמת: כישור. אלמד אותך את הזינוק, דהירה קדימה שפוגעת במי שבדרך.', 'Now something that really matters: a skill. I will teach you Dash, a rush forward that strikes whoever is in the way.'),
     L('לכי ותבסי עוד שלושה חזירים, אבל הפעם עם הכישור. רק ככה לומדים.', 'Go and defeat three more boars, but this time with the skill. That is the only way to learn.'),
   ],
