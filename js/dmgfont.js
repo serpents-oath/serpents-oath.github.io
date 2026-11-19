@@ -23,8 +23,9 @@ export const WORD_EM = .8;
 export const OVERLAP_PX = 7;   // atlas px each glyph tucks under the one before (the sheet's glyphs sit outline to outline)
 export const COLOURS = ['o', 'r', 'p', 'b', 'g'];
 export const WORDS = ['DODGE', 'MISS', 'FAIL'];
-export const EXP_DIGIT_EM = .62;
-export const EXP_WORD_EM = .55;
+export const EXP_DIGIT_EM = .434;  // Roy 19.11 (2nd look): 30% smaller again (was .62)
+export const EXP_WORD_EM = .385;   //   (was .55)
+export const EXP_OPACITY = .7;     // Roy 19.11: the EXP float at 70% opacity
 const EXP_GAP_EM = .1;
 
 let ready = false;
@@ -38,6 +39,7 @@ function ensure() {
     rules.push(`.gf>i.${cls(n)}{width:${f(w * k)}em;height:${f(h * k)}em;background-position:${f(-x * k)}em ${f(-y * k)}em;background-size:${f(W * k)}em ${f(H * k)}em}`);
   }
   rules.push(`.gf>i.${cls('wEXP')}{margin-left:${f(EXP_GAP_EM)}em}`);   // (a small space between the number and EXP)
+  rules.push(`.gf.gx>i{opacity:${EXP_OPACITY}}`);   // (on the glyphs, so the float's own fade animation still multiplies with it)
   const st = document.createElement('style'); st.id = 'dmgfont'; st.textContent = rules.join('\n'); document.head.appendChild(st);
 }
 // the class of glyph n ('o3', 'g+', 'oMISS'): ASCII, CSS-safe
@@ -74,6 +76,6 @@ export function glyphExp(el, s) {
   const m = EXP_RE.exec(s); if (!m) return null;
   glyphNumber(el, '+' + m[1], 'w');
   const g = document.createElement('i'); g.className = CLS.wEXP; el.appendChild(g);
-  el.setAttribute('aria-label', s);
+  el.classList.add('gx'); el.setAttribute('aria-label', s);
   return el;
 }
