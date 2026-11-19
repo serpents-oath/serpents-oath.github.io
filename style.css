@@ -3107,11 +3107,16 @@ html[lang="he"] .rt-chan, html[lang="he"] .rt-l.wh .rt-k { font: 700 12px/1 "Rub
 button.rt-chan { display: inline-flex; align-items: center; gap: 5px; margin: 0 0 0 -4px; padding: 4px 9px; border: 0; border-radius: 999px; background: rgba(0, 0, 0, .18); box-shadow: inset 0 0 0 1px rgba(173, 116, 48, .45); cursor: var(--cur-hand, pointer); }
 button.rt-chan::after { content: ""; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; opacity: .8; }
 button.rt-chan:hover, button.rt-chan[aria-expanded="true"] { background: rgba(0, 0, 0, .3); }
-.rt-chans { position: absolute; left: -4px; bottom: calc(100% + 10px); z-index: 2; min-width: 132px; margin: 0; padding: 5px; list-style: none; border-radius: var(--rad-panel, 8px); box-shadow: var(--fr-sm); text-align: left; }
+.rt-chans { position: absolute; left: -4px; bottom: calc(100% + 10px); z-index: 2; box-sizing: border-box; margin: 0; padding: 3px; list-style: none; border-radius: var(--rad-panel, 8px); box-shadow: var(--fr-sm); text-align: left; }
 .rt-chans[hidden] { display: none; }
-.rt-chans li { padding: 6px 12px 6px 20px; position: relative; border-radius: 6px; font: 700 11px/1.2 var(--font-px); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; cursor: var(--cur-hand, pointer); }
-html[lang="he"] .rt-chans li { font: 700 13px/1.2 "Rubik", sans-serif; letter-spacing: 0; }
-.rt-chans li[aria-selected="true"]::before { content: ""; position: absolute; left: 9px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: currentColor; } /* (the picked one: a dot on the left in every language) */
+.rt-chans li { padding: 6px 4px 6px 16px; position: relative; overflow: hidden; text-overflow: ellipsis; border-radius: 6px; font: 700 11px/1.2 var(--font-px); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; cursor: var(--cur-hand, pointer); }
+html[lang="he"] .rt-chans li { font: 700 12px/1.2 "Rubik", sans-serif; letter-spacing: 0; }
+/* (Roy 19.11) the button is as wide as its longest channel name (the names stacked unseen in one grid cell), so it keeps one
+   width whatever is picked; the list takes exactly that width (chat.js showList) */
+.rt-chsz { display: grid; text-align: left; }
+.rt-chsz > span { grid-area: 1 / 1; white-space: nowrap; }
+.rt-chgh { visibility: hidden; height: 0; overflow: hidden; }
+.rt-chans li[aria-selected="true"]::before { content: ""; position: absolute; left: 7px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: currentColor; } /* (the picked one: a dot on the left in every language) */
 .rt-l.ch .rt-k { font: 700 10px/1 var(--font-px); letter-spacing: .08em; text-transform: uppercase; margin-inline-end: 1px; }
 html[lang="he"] .rt-l.ch .rt-k { font: 700 12px/1 "Rubik", sans-serif; letter-spacing: 0; }
 .rt-l.ch.party, .rt-l.ch.party .rt-n, .rt-l.ch.party .rt-k { color: #9fd8ff; }
