@@ -3,6 +3,26 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — The world in the character's painted style, part 3: halls pushed further, trees and rocks (branch `worldlook3`)
+- **Asked:** after the review of part 2: make the halls look much better (stronger values, lit rims, shade at wall bases and under eaves, painted detail on the big flat stone, banners with folds and trims, a readable rogue hall), then field props, rocks, trees and ground.
+- **Changed (js/worldpal.js, surfaces only):**
+  - dressed stone blocks are in three or four shades and pillow-shaded (lit top and left, shaded foot and right), with a weathered foot on some;
+  - worn edges are two pixels wide and brighter;
+  - walls and piers get a stepped shade band at the foot and under the top;
+  - hanging cloth (banners, curtains) gets folds, top and foot hems with a seam, and darker selvedges;
+  - dark buildings get their lit rims and lit steps lifted, so their shapes read in a dim village;
+  - boards are in three shades (fences, carts, crates and porches).
+- **Changed (js/chunks.js, the wild):** tree crowns get a lit cap and a shaded underside, and the lit clumps of dark crowns (pines, firs) are lifted toward a warm green. The boulders' grain is broader and softer, so they no longer show a checkerboard.
+- **Not changed:** geometry, colliders, the colours as authored, the ground shader, lighting and the villages' mood grades. No new program; the same keys are used.
+- **Draws (main view, min-max over 8 frames):**
+  - Same tree before and after: warrior hall 65-229, archer hall 85-165, mage hall 66-82, rogue hall 86-373 (master 86-376), forest 159-359 (master 159-359), hamlet 83-257 (master 157-159; the shadow frame fell outside the window).
+  - The rogue view 2 m further up reads 98 to 729 between runs of the same code, because of streaming and the villagers.
+- **Pictures:** `/mnt/project-files/serpents-oath/shots/worldlook3_{halls_warrior_archer,halls_rogue_mage,trees_rocks}_before_after.jpg`. The halls are compared with the look before part 2.
+- **Honest limits:**
+  - The rogue hall is only a little clearer: the village's dark grade dominates, and only a lighting or grade change would make it bright.
+  - The mages' dark hall roof is a flat box top; it reads as boards, not tiles.
+  - The ground is unchanged.
+
 ## 2026-11-19 — The world in the character's painted style, part 2: village halls and buildings everywhere (branch `worldlook2`)
 - **Asked (Roy):** "geography, buildings, everything"; first the four class village halls (they looked as before), then the other building types.
 - **Changed (surfaces only, js/worldpal.js `wpPaint`, the shader every baked building in the world is painted with):** a roof (a broad sloped face of a thick slab or of a pyramid, the halls' hipped roofs) is now drawn as barrel tiles in its own colour (warriors' red, archers' green, rogues' dusk), and was a cloth fold or leaf pattern before; a straw roof gets thatch courses; a dome (the mages' blue cupola) gets rings of tiles (clay and ochre jars are excluded); a broad coloured block (the archers' green podium) is dressed stone; a thick painted part gets brush strokes and worn paint; pale stone gets ashlar courses on its upright faces and blocks with joints along beam, coping and step tops; faceted column shafts are fluted. js/props.js cityTex (worldlook on): thatch strand tips, a sheen beside the timber grain, straw flecks and pebbles in cob. js/chunks.js: the wild rocks are painted per facet (warm-lit tops with pale chips, strata on the flanks, cool undersides).
