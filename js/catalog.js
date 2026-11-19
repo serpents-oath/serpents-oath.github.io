@@ -9,6 +9,9 @@
 //   <base>@<L>                 the same identity found at item level L (inside the base's level window, see levelWindow)
 //   ...^e / ...^l              EPIC / LEGENDARY (no suffix: NORMAL)
 // e.g. set_argive_sword1@37^e = an EPIC Argive Bronze sword of item level 37 (required level 37).
+//   <id>:ff<F><H>[.<sig>]      THE FATEFORGE (Roy 19.11, fateforge_rules.js): the same item upgraded (+N = the letters of H), its
+//                              own numbers below (register / itemInfo: POWER / DEF on the item's own Power / Defense, SPEED and
+//                              STATS beside them); parseId reads the id before the suffix and adds P.ff
 // Old saves' items (round 1-31 sets, forged drops, named weapons) are migrated by migrateId() to the closest new item of the
 // same slot / category and level, keeping their rarity. The story's own keepsakes (Philon's sword, the village spear, the
 // Keres' scythe, the tide trident, V's sun-and-moon shield, Poseidon's scallop, her two dresses) stay what they are.
@@ -23,6 +26,7 @@ import { WEAPONS, GEAR, CATALOG, GEAR_BAL, CRIT_BASE, tierOf } from './weapons.j
 import { lvlGrowth, weaponDmgRef, MAX_LEVEL } from './progress.js';
 import { CAPE_TEXT } from './i18n.js';
 import { speedRating, critRating, attackNum, bowAloneDmg, bowAloneRating } from './weaponstats.js';
+import { ffSplit, hasFF, ffSums, SPEED_CAP_WORN, FF_SLOTS, FF_MAX } from './fateforge_rules.js';
 
 const L = (he, en, es) => (es ? { he, en, es } : { he, en }); // (es: dmg155's DoT lines; the rest fall back to en)
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -560,6 +564,7 @@ export const levelWindow = (base) => { const b = BASES[base]; return b ? [b.lvl,
 // parse('set_argive_sword1@37^e') -> { base, def, lvl: 37, g: 1, rarity: 'epic' }   (null when not a catalog id)
 export function parseId(id) {
   if (typeof id !== 'string') return null;
+  if (hasFF(id)) { const F = ffSplit(id), P = F && parseId(F.core); return P ? { ...P, ff: F } : null; } // (the Fateforge: the item under its upgrades)
   const m = /^((?:set|sa)_[A-Za-z0-9_]+?)(?:@(\d+))?(?:\^([el]))?$/.exec(id);
   if (!m || !BASES[m[1]]) return null;
   const def = BASES[m[1]], g = m[3] === 'e' ? 1 : m[3] === 'l' ? 2 : 0;
@@ -603,15 +608,33 @@ export function itemStats(def, lvl, rarity = 'normal') {
 }
 const round = (v, k) => (v == null ? null : k === 'power' && v > 1 ? Math.round(v * 10) / 10 : k === 'hp' || k === 'mp' ? Math.round(v) : r4(v));
 export function finalStats(def, lvl, rarity) { const s = itemStats(def, lvl, rarity), o = {}; for (const k of Object.keys(s)) o[k] = k === 'extra' ? Object.fromEntries(Object.entries(s.extra).map(([a, b]) => [a, round(b, a)])) : round(s[k], k); return o; }
+// THE FATEFORGE (fateforge_rules.js): an upgraded item's final stats from its unupgraded ones: POWER adds its percentages of the
+// weapon's own Power, DEF of the piece's own Defense (both additive, spec 3); SPEED and STATS are not item stats (ffInfo carries
+// them to heroEquip / the online stat layer). null F: st as it is
+export function ffStats(st, F, cat) {
+  if (!F || !F.hist) return st;
+  const S = ffSums(F.hist), o = { ...st };
+  if (isWeaponType(cat) && o.power != null && S.power) o.power = round(o.power * (1 + S.power / 100), 'power');
+  if (!isWeaponType(cat) && o.defense != null && S.def) o.defense = Math.round(o.defense * (1 + S.def / 100) * 1e7) / 1e7; // (not to 4 places: a 0.6% step of a small Defense would vanish)
+  return o;
+}
+// what the tooltip and the forge show of an upgraded item (null for a plain one)
+export function ffInfo(F) {
+  if (!F) return null;
+  const S = ffSums(F.hist);
+  return { level: F.level, fails: F.fails, slots: F.slots, used: F.used, total: FF_SLOTS, max: Math.min(FF_MAX, F.level + F.slots), hist: F.hist, power: S.power, def: S.def, speed: S.speed, stats: S.stats, n: S.n, signed: !!F.sig };
+}
+const ffName = (name, n) => (n > 0 && name ? Object.fromEntries(Object.entries(name).map(([k, v]) => [k, typeof v === 'string' ? `${v} +${n}` : v])) : name);
 
 // ------------------------------------------------------------------ registering an id in the game's tables (weapons.js)
 const swingOf = (def) => { const s = def.setId && SET_BY[def.setId], F = FAMILIES[def.family]; return s ? s.trail : F ? F.colors : ['#ffffff', '#a8b8c8']; };
 const elementOf = (def) => FAMILIES[def.family]?.el || null;
 function register(id) {
   const P = parseId(id); if (!P) return null;
-  const { def, lvl, g, rarity } = P, cat = def.cat, C = CATS[cat], st = finalStats(def, lvl, rarity);
+  const { def, lvl, g, rarity } = P, cat = def.cat, C = CATS[cat], st = ffStats(finalStats(def, lvl, rarity), P.ff, cat);
+  const ff = ffInfo(P.ff), enumerable = !id.includes('@') && !g && !P.ff; // (an upgraded item never joins the enumerable tables: shops, drops)
   const common = { id, cat: true, catBase: def.base || def.id, base: def.id, model: def.id, baseId: makeId(def.id, lvl, 0), setId: def.setId, family: def.family, weaponType: isWeaponType(cat) || cat === 'shield' ? cat : null,
-    armorSlot: C.armor ? cat : null, grade: g, rarity: OLD_RARITY[g], origin: OLD_RARITY[g], minLevel: lvl, ilvl: lvl, name: def.name, desc: def.desc,
+    armorSlot: C.armor ? cat : null, grade: g, rarity: OLD_RARITY[g], origin: OLD_RARITY[g], minLevel: lvl, ilvl: lvl, name: ffName(def.name, ff?.level | 0), desc: def.desc, ff,
     source: def.kind === 'set' ? L(`חלק מהסט ${SET_BY[def.setId].name.he}`, `A piece of the ${SET_BY[def.setId].name.en} set`) : def.cape ? CAPE_TEXT.note : L('פריט עצמאי, לא חלק מאף סט', 'A standalone item, not part of any set'), stats: st };
   if (isWeaponType(cat)) {
     const F = FAMILIES[def.family];
@@ -620,15 +643,16 @@ function register(id) {
       geo: def.geo || null, // combat93: the dagger's geometryArchetype (GEO below)
       cleave: C.cleave + (lvl >= 100 ? 1 : 0) + (g === 2 ? 1 : 0), twoHanded: C.hands !== 1, shield: null, dps: r4(st.power * styleRate(C.style, C.tempo * (1 + st.atkSpeed))), suit: def.setId,
       skill: r4(st.power * styleRate(C.style, C.tempo, BLOW_SLOW) / RB * (C.skillK || 1)) }; // (skillK: online jobs' wand and staff, spec 6.1: a light basic blow, a full skill) // skill: the sword-equal blow skills ride (rpg.js skillBase), so a pair's quick light blows don't shrink its skills and a slow heavy one doesn't swell them
-    Object.defineProperty(WEAPONS, id, { value: w, enumerable: !id.includes('@') && !g, configurable: true, writable: true });
+    Object.defineProperty(WEAPONS, id, { value: w, enumerable, configurable: true, writable: true });
     return w;
   }
   const bonus = {};
   if (st.defense) bonus.guard = st.defense; if (st.hp) bonus.hp = st.hp; if (st.power) bonus.power = st.power; if (st.crit) bonus.crit = st.crit;
   if (st.atkSpeed) bonus.atkSpeed = st.atkSpeed; if (st.move) bonus.speed = st.move; if (st.block) bonus.block = st.block;
   for (const [k, v] of Object.entries(st.extra)) bonus[k] = (bonus[k] || 0) + v;
-  const x = { ...common, slot: HERO_SLOT[cat], kind: cat === 'shield' || C.hands === 'off' ? def.id : undefined, flight: cat === 'wings' && !def.cape ? !!def.flight : undefined, bonus, authBonus: {}, affixes: [], color: (SET_BY[def.setId]?.pal.m) || def.color || '#8a8070' }; // (hands 'off' besides the shield: online jobs' arrows, charm, focus)
-  Object.defineProperty(GEAR, id, { value: x, enumerable: !id.includes('@') && !g, configurable: true, writable: true });
+  const x0 = {}; if (ff) { x0.ffSpeed = ff.speed / 100; x0.ffStats = ff.stats; } // (the Fateforge's SPEED and STATS: heroEquip sums them apart, capped)
+  const x = { ...x0, ...common, slot: HERO_SLOT[cat], kind: cat === 'shield' || C.hands === 'off' ? def.id : undefined, flight: cat === 'wings' && !def.cape ? !!def.flight : undefined, bonus, authBonus: {}, affixes: [], color: (SET_BY[def.setId]?.pal.m) || def.color || '#8a8070' }; // (hands 'off' besides the shield: online jobs' arrows, charm, focus)
+  Object.defineProperty(GEAR, id, { value: x, enumerable, configurable: true, writable: true });
   return x;
 }
 export const resolve = (id) => (typeof id === 'string' && (WEAPONS[id] || GEAR[id])) || register(id);
@@ -882,12 +906,16 @@ export function heroEquip(hero) {
   const G = hero.gear || {}, lvl = hero.level || 1;
   const b = { guard: 0, hp: 0, mp: 0, power: 0, crit: 0, mpRegen: 0, hpRegen: 0, exp: 0, lifesteal: 0, speed: 0, block: 0, atkSpeed: 0 };
   const { counts, stance } = setCounts(hero);
+  let ffSpeed = 0; const ffStats = {};
   const offOk = stance === 'one' || stance === 'mastery'; // (combat93: a 'dual' off hand is a weapon: GEAR[id] is not, so it adds no gear bonus below)
   for (const [k, id] of Object.entries(G)) {
     if (!id || !GEAR[id]) continue;
     if (k === 'shield' && !offOk) continue; // a shield the hands cannot hold gives nothing (a two-hander under 100, a pair)
     for (const [s, v] of Object.entries(GEAR[id].bonus || {})) b[s] = (b[s] || 0) + v;
+    if (GEAR[id].ffSpeed) ffSpeed += GEAR[id].ffSpeed; // (the Fateforge: boots and wings only, by the rules)
+    if (GEAR[id].ffStats) for (const [s, v] of Object.entries(GEAR[id].ffStats)) if (v) ffStats[s] = (ffStats[s] || 0) + v;
   }
+  if (ffSpeed) b.speed += Math.min(SPEED_CAP_WORN / 100, ffSpeed); // (spec 3: at most 12% from the boots and wings together)
   const pkg = { power: 0, atkSpeed: 0, crit: 0, defense: 0 }, passives = [];
   for (const s of SETS) {
     const c = counts[s.id] | 0; if (c < 2) continue;
@@ -898,7 +926,7 @@ export function heroEquip(hero) {
   const cat = catOf(hero.weapon), fam = familyOf(hero.weapon), F = FAMILIES[fam]?.passive;
   const famStatic = { crit: F?.kind === 'trueedge' ? F.crit : F?.kind === 'keen' ? F.crit : 0 };
   const grip = gripModeOf(hero.weapon, G.shield, lvl), offW = stance === 'dual' ? G.shield : null; // combat93: the spec's gripMode, and the second weapon
-  return { bonus: b, pkg, passives, stance, grip, offW, gripMul: HANDS?.gripMul?.(hero, stance) ?? (stance === 'mastery' ? MASTERY_DMG : 1), cat, family: fam, famStatic, counts }; // (WEAPONS 200: setHands)
+  return { bonus: b, pkg, passives, stance, grip, offW, gripMul: HANDS?.gripMul?.(hero, stance) ?? (stance === 'mastery' ? MASTERY_DMG : 1), cat, family: fam, famStatic, counts, ffStats }; // (WEAPONS 200: setHands)
 }
 // the weapon as it is held: style by the stance, damage by the grip (step 4), attack rate with every attack-speed contribution
 // skill: the sword-equal blow in the stance she holds it (rpg.js skillBase)
@@ -938,7 +966,7 @@ const HEIR_STYLE_CAT = { blade: 'sword1', spear: 'spear2', twohand: 'sword2', po
 export function itemInfo(id) {
   const P = parseId(id);
   if (P) {
-    const { def, lvl, rarity } = P, s = def.setId && SET_BY[def.setId], F = FAMILIES[def.family], st = finalStats(def, lvl, rarity), C = CATS[def.cat];
+    const { def, lvl, rarity } = P, s = def.setId && SET_BY[def.setId], F = FAMILIES[def.family], st = ffStats(finalStats(def, lvl, rarity), P.ff, def.cat), C = CATS[def.cat];
     const wt = isWeaponType(def.cat) || def.cat === 'shield' || C.hands === 'off' ? def.cat : null;
     return { id, baseId: def.id, name: def.name, desc: def.desc, rarity, reqLevel: lvl, slot: C.armor ? def.cat : 'weapon', weaponType: wt, setId: def.setId || null, setName: s ? s.name : null,
       family: def.family || null, familyName: F ? F.name : null, familyPassive: F ? { name: F.passive.name, desc: F.passive.desc } : null,
@@ -947,7 +975,7 @@ export function itemInfo(id) {
       handling: wt ? HANDLING[wt] : null, pair: C.hands === 'pair', hands: C.hands ?? null, shieldWith: C.hands === 1 ? 'yes' : C.hands === 2 ? 'mastery' : C.hands === 'pair' ? 'no' : null,
       // addendum 7: the complete loadout's numbers so a comparison can be loadout to loadout (expected damage a second at her power 1)
       loadout: isWeaponType(def.cat) ? { dps: loadoutDps(def, st), dpsMastery: C.mastery ? loadoutDps(def, st, 'mastery') : null, hitsPerCombo: STYLE_T[C.style].reduce((n, x) => n + x[3].length, 0), procMul: PROC_MUL[def.cat], procMulMastery: C.mastery ? procMul(def.cat, 'mastery') : null, masteryLevel: C.hands === 2 ? MASTERY_LEVEL : null, masteryDmg: C.hands === 2 ? MASTERY_DMG : null } : null,
-      standalone: def.kind === 'standalone', cape: !!def.cape, flight: def.cat === 'wings' && !def.cape ? !!def.flight : null, signature: def.signature || null, levelWindow: [def.lvl, def.max], icon: id };
+      standalone: def.kind === 'standalone', cape: !!def.cape, flight: def.cat === 'wings' && !def.cape ? !!def.flight : null, signature: def.signature || null, levelWindow: [def.lvl, def.max], icon: id, ff: ffInfo(P.ff) };
   }
   if (typeof id !== 'string') return null;
   const w = WEAPONS[id], x = GEAR[id]; const it = w || x; if (!it) return null;

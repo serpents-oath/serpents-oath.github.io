@@ -3434,7 +3434,7 @@ export function createUI(root) {
         ${o.forged && !e.eq ? `<small>${tx(IX.tipDiscard)}</small>` : ''}${cur ? `<small>${esc(fmt(t(IX.cmpWith), { x: t(cur.name) }))}</small>` : ''}</p>`;
     return `${head}${stats}${legend}${bowNote}${ld}
       ${bonusList(o, 'mini2', mount ? null : CORE_BONUS)}
-      ${e.info?.flight != null ? `<p class="tt-perk">${ico(e.info.flight ? 'chevrons' : 'diamond', 1)}<span>${tx(e.info.flight ? I18N.WING_TEXT.flightNote : I18N.WING_TEXT.smallNote)}</span></p>` : ''}${setTip(e)}${famTip(e)}${mountBlock(e, true)}
+      ${e.info?.flight != null ? `<p class="tt-perk">${ico(e.info.flight ? 'chevrons' : 'diamond', 1)}<span>${tx(e.info.flight ? I18N.WING_TEXT.flightNote : I18N.WING_TEXT.smallNote)}</span></p>` : ''}${setTip(e)}${famTip(e)}${ffTip(e)}${mountBlock(e, true)}
       ${wsec || UI_HANDS.lines?.(e, lvl) ? handsBlock(e, all, true) : hand && !mount ? `<p class="tt-hand">${ico('shield', 1)}<span>${tx(hand)}</span></p>` : ''}
       ${o.element ? `<p class="tt-perk">${ico(ELEM_ICON[o.element] || 'star', 1)}<span>${tx(UI.elements[o.element] || o.element)}</span></p>` : ''}
       ${spec ? `<p class="tt-perk">${ico('star', 1)}<span><b>${tx(UI.special)}:</b> ${tx(spec)}</span></p>` : ''}
@@ -3459,6 +3459,19 @@ export function createUI(root) {
       ${P ? `<p class="tt-pas"><b>${tx(P.name)}:</b> ${tx(P.desc)}</p>` : ''}
       ${nextAt ? `<p class="tt-next">${esc(fmt(t(IX.setNext), { n: nextAt, m: max, p: nextPct ?? '?', s: ROMAN[Math.max(1, nextAt - 1)] }))}</p>` : `<p class="tt-next full">${tx(IX.setFull)}</p>`}
       ${statTxt ? `<p class="tt-sst">${tx(IX.setStats)}: <span dir="ltr">${statTxt}</span></p>` : ''}</div>`;
+  }
+  // THE FATEFORGE (Roy 19.11, js/fateforge.js): an upgraded piece's +N, its slots, the best it can still reach and what each kind
+  // of upgrade adds (spec 7: "show each category's contributed bonus separately"); a plain piece's card is as it was
+  function ffTip(e) {
+    const F = e.info?.ff; if (!F) return '';
+    const L3 = (he, en, es) => ({ he, en, es }), ab = { str: 'STR', dex: 'DEX', int: 'INT', luk: 'LUK' }, parts = [];
+    if (F.power) parts.push(`${t(L3('כוח', 'Power', 'Poder'))} +${+F.power.toFixed(2)}%`);
+    if (F.def) parts.push(`${t(L3('הגנה', 'Defense', 'Defensa'))} +${+F.def.toFixed(2)}%`);
+    if (F.speed) parts.push(`${t(L3('מהירות תנועה', 'Move speed', 'Velocidad'))} +${+F.speed.toFixed(2)}%`);
+    for (const [k, v] of Object.entries(F.stats || {})) if (v) parts.push(`${ab[k]} +${v}`);
+    return `<div class="tt-set tt-ff"><div class="tt-seth"><b>${tx(L3('כור הגורל', 'Fateforge', 'Forja del Destino'))} <span dir="ltr">+${F.level}</span></b><small dir="ltr">${F.slots}/${F.total}</small></div>
+      <p>${tx(L3('חריצים שנשארו', 'Slots left', 'Ranuras restantes'))}: <span dir="ltr">${F.slots}/${F.total}</span> · ${tx(L3('השיא האפשרי', 'Best possible', 'Máximo posible'))}: <span dir="ltr">+${F.max}</span></p>
+      ${parts.length ? `<p class="tt-pas" dir="auto">${parts.map((x) => esc(x)).join(' · ')}</p>` : ''}</div>`;
   }
   function famTip(e) {
     const f = e.info?.family; if (!f) return '';

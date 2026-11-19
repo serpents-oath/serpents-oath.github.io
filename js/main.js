@@ -94,6 +94,7 @@ import { SHOP_ROLES } from './poi.js';
 import { GoalMark, HeadMarks, TalkDots, MARKCAM, markBoost, markers as oneMark } from './marks.js'; // (oneMark: one mark per spot, marks.js markers)
 import { npcBump } from './npcbump.js'; // Roy 12.11 (npc132): no walking through villagers and quest folk
 import { Fusion } from './fusion.js';
+import { Fateforge } from './fateforge.js'; // the Fateforge (Roy 19.11): Fate Threads upgrade equipment, a tab of the alchemist's window
 import { registerSites, Story } from './story.js';
 import { registerPOIs } from './poi.js';
 import { WVU_ON } from './wvu/flag.js'; // Roy 06.11 world visual upgrade: the feature flag (the pref, on by default since Roy 07.11; ?wvu=0 rolls back)
@@ -3291,6 +3292,11 @@ async function startGame(sv) {
   g.quests = new Quests(g, sv.quests);
   g.shops = new Shops(g);
   g.fusion = new Fusion(g);
+  g.fateforge = new Fateforge(g); // (online: js/online/fateforge.js makes the server do each attempt)
+  if (isOnline()) { // (until the server's side is installed an attempt is refused, never rolled here: an unsigned upgrade is a forged one there)
+    const wait = async () => ({ ok: false, code: 'FF_BUSY' }); g.fateforge.remote = { attempt: wait, craft: wait };
+    import('./online/fateforge.js').then((m) => m.installFateforgeOnline(g)).catch((e) => console.warn('fateforge', e));
+  }
   g.shopDock = createShopDock(g);
   g.spawner = new Spawner(g);
   g.roamers = new Roamers(g);

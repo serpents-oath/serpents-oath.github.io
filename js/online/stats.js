@@ -33,7 +33,10 @@ export function installOnlineStats(g, { client, ui } = {}) {
   const allocNow = () => override || st.alloc;
   const bonusNow = () => (override ? statBonus(override) : st.bonus);
   // the stat layer (rpg.js Hero.stats): the side effects, and StatPower in place of the level's power (spec 3.4)
-  setStatLayer(() => ({ ...bonusNow(), power: statPower(allocNow(), st.active), job: st.active || undefined })); // (job: vitals.js, the health and mana a level gives)
+  // the Fateforge (Roy 19.11, js/fateforge.js): a STATS upgrade on a worn piece adds flat points to one stat (catalog.js heroEquip
+  // ffStats), counted with her own points for StatPower and LUK's evasion; her allocation itself (the server's) is untouched
+  const withFF = (A) => { const x = g.hero?.equip?.ffStats; if (!x) return A; let o = A; for (const k of ['str', 'dex', 'int', 'luk']) if (x[k]) { if (o === A) o = { ...A }; o[k] = (o[k] | 0) + x[k]; } return o; };
+  setStatLayer(() => ({ ...bonusNow(), power: statPower(withFF(allocNow()), st.active), job: st.active || undefined })); // (job: vitals.js, the health and mana a level gives)
   // a hit's correction by job (jobs.js; 1 before it is installed)
   g.statDamage = (x) => (g.jobs?.hitMul ? g.jobs.hitMul(x) : 1);
 
@@ -103,7 +106,7 @@ export function installOnlineStats(g, { client, ui } = {}) {
     get unspent() { return S.total - spent(st.alloc); },
     bonus: () => ({ ...bonusNow() }),
     power: (alloc = st.alloc, job = st.active) => statPower(alloc, job),
-    evade: (monLevel, o) => evadeChance(allocNow().luk, g.hero?.level ?? S.level, monLevel ?? (g.hero?.level ?? S.level), o),
+    evade: (monLevel, o) => evadeChance(withFF(allocNow()).luk, g.hero?.level ?? S.level, monLevel ?? (g.hero?.level ?? S.level), o),
     // her speed over her base from the stats (gear, blessings, SPD), for the online fast-run pose: > 1.3 runs with the weapon back
     speedRatio: () => g.hero?.speedRatio ?? 1 + bonusNow().speed,
     view: () => ({ id: st.id, alloc: { ...st.alloc }, rev: st.rev, level: S.level, exp: st.exp, total: S.total, unspent: S.unspent, job: st.active, jobs: S.jobs, lethe: st.lethe, hasJobs: st.hasJobs }),
