@@ -134,7 +134,7 @@ for (const mode of ['campaign', 'online']) {
     await g.teleport(S.cx + 600, S.cz + 300); const far = d();
     await C.mapTeleport(g, S.cx + 55, S.cz - 40, null, { town: true }); const inTown = d();
     await C.mapTeleport(g, S.cx + 600, S.cz + 300, null, { town: true }); const outside = d();
-    const ws = g.waystones.find((w) => w.place === 'elaia'); ws.active = true; await g.fastTravel(ws); const fast = d();
+    const ws = g.waystones.find((w) => w.place === 'elaia'); ws.active = true; g.hero.addItem('drachma', 700); /* (Roy 19.11: fast travel costs 700 drachmas) */ await g.fastTravel(ws); const fast = d();
     // the map, code 20 on (campaign; online it is the admin's), a click on Elaia's sign
     let sign = null;
     if (!C.cheatOn(g, 'tp')) { (g.flags.cheats ||= {}).tp = true; }

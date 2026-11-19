@@ -2799,7 +2799,7 @@ export function createUI(root) {
       ${fl ? `<p class="more">${esc(fmt(t(UI.mkTip.more), { list: fl }))}</p><button type="button" class="slab zm">${ico('target', 2)}<span>${tx(UI.zoomIn)}</span></button>` : ''}
       ${m.next ? `<p class="nextline">${ico('gstar', 1)}<span>${esc(ch ? ch + ' · ' + t(UI.nextDest) : t(UI.nextDest))}</span></p>` : ''}
       ${m.text ? `<p>${tx(m.text)}</p>` : ''}${m.sub && /^q/.test(kind) ? `<p>${esc(m.sub)}</p>` : ''}
-      ${kind === 'waystone' ? (canTravel ? `<button type="button" class="slab go">${ico('waystone', 2)}<span>${tx(UI.travelTo)}</span></button>` : (!known ? `<p class="dim">${tx(UI.notAttuned)}</p>` : ''))
+      ${kind === 'waystone' ? (canTravel ? `<button type="button" class="slab go">${ico('waystone', 2)}<span>${tx(UI.travelTo)}</span>${M.opts.travelCost ? `<span class="coin tcost"><i class="tic" ${iconAttr(M.opts.travelCost.icon, M.opts.travelCost.id, 'diamond')}></i><b>${esc(M.opts.travelCost.n)}</b><span class="sr">${tx(M.opts.travelCost.name)}</span></span>` : '' /* Roy 19.11: fast travel's price, the shops' coin chip */}</button>` : (!known ? `<p class="dim">${tx(UI.notAttuned)}</p>` : ''))
         : !known ? `<p class="dim">${tx(UI.notVisited)}</p>` : ''}`;
     M.pop.classList.remove('hidden'); M.popFor = m; placePop();
     const zm = $('.zm', M.pop);

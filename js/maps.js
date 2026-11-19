@@ -247,12 +247,12 @@ export class WorldMap {
       markers: this.markers().filter((m) => m.x == null || !onIsle(m.x, m.z)), player,
     };
   }
-  open({ onPick, onGround, groundHint } = {}) {
+  open({ onPick, onGround, groundHint, travelCost } = {}) {
     if (!this.done && !this.building) this.startBuilding();
     if (this.isleShown()) this.startIsleBuilding();
     this.onPick = onPick;
     // onGround(x, z): a click on open ground (the teleport cheat); waystone clicks still go to onPick
-    this.g.ui.openMap({ ...this.options(), onGround, groundHint, onPick: (id, m) => { const w = (this.g.waystones || []).find((q) => q.id === id) || m; this.onPick?.(w); } });
+    this.g.ui.openMap({ ...this.options(), onGround, groundHint, travelCost, onPick: (id, m) => { const w = (this.g.waystones || []).find((q) => q.id === id) || m; this.onPick?.(w); } });
     this.g.waypoint?.attachMap(); // round 33: V's own mark (waypoint.js): right-click / long-press on the map
     this.g.partyMap?.attachMap(); // online only (js/online/social/partymap.js): my party's members, wherever they are
   }

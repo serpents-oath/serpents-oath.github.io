@@ -2484,14 +2484,35 @@ function openMap() {
   if (g.world.realm) { ui.toast(t(TX.noMapHere), 2500); return; } // (Roy 07.11: on the starting island the map opens too and shows the island alone: maps.js isleShown)
   g.map.open({
     onPick: (wp) => fastTravel(wp),
+    travelCost: { id: 'drachma', n: FAST_TRAVEL_FEE, name: ITEMS.drachma.name, icon: iconFor('drachma') }, // (Roy 19.11: the price on the map's "Travel here")
     onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap, { town: true }) : g.staff?.tpMode && staffAny() ? (x, z) => { const q = townSpot(g, x, z) || { x, z }; g.staff.logTp(q.x, q.z); mapTeleport(g, q.x, q.z, closeMap); } : null, // (STAFF: "/tp" alone, online/staff.js; the server logs it)
     groundHint: t(CX.tpHint), // code 20
   });
 }
 function closeMap() { ui.closeMap(); clock.getDelta(); clearEdges(); }
+// Roy 19.11 ("make teleporting to a city cost 700 money"): a waystone's fast travel (the only way a player teleports to a town;
+// free until now) costs FAST_TRAVEL_FEE drachmas. The map's "Travel here" shows the price (ui.js showPop, opts.travelCost); with
+// less in the purse she is told so (the satchel's "Not enough drachmas: 700 needed.") and stays; the drachmas go only when the
+// journey starts. Campaign: from the satchel. Online: the server takes them from the character's purse (g.fastTravelPay,
+// js/online/travelfee.js: rpc fast_travel_pay) and the purse here follows its answer. Not charged: the staff's /warp /tp and the
+// map's code-20 click (mapTeleport), deaths, the story's and quests' own moves, doors, portals, ferries, dungeons.
+const FAST_TRAVEL_FEE = 700;
+g.fastTravelFee = FAST_TRAVEL_FEE;
+let travelPaying = false;
+async function payFastTravel() {
+  const H = g.hero, fee = FAST_TRAVEL_FEE;
+  const broke = () => { ui.toast(satFmt(SAT.TX.noMoney, { p: fee.toLocaleString('en-US') }), 3500); audio.sfxPlay('ui'); return false; };
+  if (H.count('drachma') < fee) return broke();
+  if (g.fastTravelPay) { const r = await g.fastTravelPay(fee); if (r === 'broke') return broke(); return !!r; }
+  H.takeItem('drachma', fee); g.syncHud?.(true);
+  return true;
+}
 async function fastTravel(wp) {
   closeMap();
   if (g.inCombat() || g.storyFight || g.enemies.some((e) => e.state === 'chase' && e.pos.distanceTo(g.player.pos) < 20)) { ui.toast(t(TX.noTravelFight), 3000); return; } // round 30 (Roy): no fast travel in a fight
+  if (travelPaying) return;
+  travelPaying = true;
+  try { if (!(await payFastTravel())) return; } finally { travelPaying = false; }
   g.cutscene = true; audio.sfxPlay('fast_travel');
   await fade(1, .5);
   // Roy 3.11: a town's waystone brings her into the town itself, the middle of its square (the stone stands on the square's
