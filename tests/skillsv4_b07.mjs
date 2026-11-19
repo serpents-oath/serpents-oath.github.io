@@ -120,7 +120,7 @@ try {
     chk(['SKL-128'], 'SKL-128 Flame Blink: moves her about 7 m, no damage', R['SKL-128'].moved > 5.5 && !R['SKL-128'].got, R['SKL-128']);
     chk(['SKL-129'], 'SKL-129 Heat Engine: power up', R['SKL-129'].power > 0, R['SKL-129']);
     chk(['SKL-130'], 'SKL-130 Ash Prison: the foe held fast (root), no damage', R['SKL-130'].slow >= 1 && R['SKL-130'].slowT > 0 && !R['SKL-130'].got, R['SKL-130']);
-    chk(['SKL-131', 'SKL-132', 'SKL-134'], 'pulses: Inferno Ribbon 4, Scorch Field 6, Furnace Pulse 3', R['SKL-131'].n === 4 && R['SKL-132'].n === 6 && R['SKL-134'].n === 3, [R['SKL-131'].n, R['SKL-132'].n, R['SKL-134'].n]);
+    chk(['SKL-131', 'SKL-132', 'SKL-134'], 'pulses: Inferno Ribbon 4, Scorch Field 3 (Roy 19.11: a job-2 skill at most 4 ticks), Furnace Pulse 3', R['SKL-131'].n === 4 && R['SKL-132'].n === 3 && R['SKL-134'].n === 3, [R['SKL-131'].n, R['SKL-132'].n, R['SKL-134'].n]);
     chk(['SKL-133'], 'SKL-133 Ember Shield: a shell of 12% of her health and guard +10%', Math.abs(R['SKL-133'].shield - R['SKL-133'].maxHp * .12) <= 2 && Math.abs(R['SKL-133'].guard - .1) < .001, R['SKL-133']);
     chk(['SKL-135'], 'SKL-135 Prometheus\' Wrath: the blow and the burn', R['SKL-135'].n >= 3, R['SKL-135']);
     chk(['SKL-137'], 'SKL-137 Static Crown: crit +12% and casting speed +10%', Math.abs(R['SKL-137'].crit - .12) < .005 && Math.abs(R['SKL-137'].atkSpeed - .1) < .005, R['SKL-137']);

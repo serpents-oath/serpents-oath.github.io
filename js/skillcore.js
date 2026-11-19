@@ -36,11 +36,14 @@ import { Kit } from './skillkit.js';
 import { dmgMulOf } from './skillrules.js';
 import { AoeLedger } from './combatcore.js';
 import { DOT_TICKS, DOT_EVERY } from './dotticks.js'; // dmg155 (Roy 13.11): a damage-over-time in 4 ticks, one every half second
-import { skillV4 } from './skillsv4/index.js'; // (Roy 19.11: a v4 skill's job tier, for its bleed / poison ticks: dotPlan)
-// Roy 19.11: a v4 skill's bleed or poison ticks every .4 s, 4 times (10 for a job-5 skill); every other damage-over-time keeps
-// dmg155's 4 ticks half a second apart. Only the split changes: what it owes is paid in full over its ticks, as before
+import { skillV4 } from './skillsv4/index.js'; // (Roy 19.11: a v4 skill's job tier, for its damage-over-time ticks: dotPlan)
+import { dotTicks } from './skillsv4/ticks.js';
+// Roy 19.11: a v4 skill's damage-over-time is paid in the ticks its job tier allows (skillsv4/ticks.js dotTicks: 1 at job 1, 2 at
+// job 2, 4 at job 3, 6 at job 4, 10 at job 5, or the skill's own count; with its blows never over the tier's tick cap), a bleed
+// or a poison every .4 s, any other kind every half second; every other damage-over-time keeps dmg155's 4 ticks half a second
+// apart. Only the split changes: what it owes is paid in full over its ticks, as before
 const V4_DOT_KINDS = new Set(['bleed', 'poison']), V4_DOT_EVERY = .4; let DOT_COL = 0;
-export const dotPlan = (id, kind) => { const r = V4_DOT_KINDS.has(kind) ? skillV4(id) : null; return r ? [r.tier === 5 ? 10 : 4, V4_DOT_EVERY] : [DOT_TICKS, DOT_EVERY]; };
+export const dotPlan = (id, kind) => { const r = skillV4(id); return r ? [dotTicks(id, r.tier), V4_DOT_KINDS.has(kind) ? V4_DOT_EVERY : DOT_EVERY] : [DOT_TICKS, DOT_EVERY]; };
 import { hitR } from './hitbox.js'; // Roy 13.11: the monsters' hitbox x1.3 (her hit tests only)
 
 const L = (he, en) => ({ he, en });
@@ -250,7 +253,7 @@ export class SkillCore {
     else list.push((st = mk()));
     // dmg155 (Roy 13.11, dotticks.js): what it owes (owe: in its old ticks) is paid in DOT_TICKS ticks DOT_EVERY s apart, one
     // number for all of a kind on this foe; a new application of that kind starts the 4 over with the whole debt (Roy 19.11: a v4
-    // skill's bleed / poison in its dotPlan's ticks instead)
+    // skill's damage-over-time in its dotPlan's ticks instead)
     { const Q = e._skq || (e._skq = {}), [n, every] = dotPlan(c.id, spec.kind), q0 = Q[spec.kind]; if (q0) { q0.q = n; if (q0.every !== every) { q0.every = every; q0.next = Math.min(q0.next, every); } } else Q[spec.kind] = { q: n, next: every, every }; const q = Q[spec.kind]; q.n0 = n; q.ck = -(++DOT_COL); } // (Roy 19.11: dotPlan; its ticks' numbers a column of their own, ui.js, a new one when the ticks start over; a negative key: never a line's, main.js colSerial, also on the wire, authority.js)
     this.tracked.add(e);
     this.emit('status', { cast: c, e, st, stacks: list.filter((s) => s.key === key).length });
