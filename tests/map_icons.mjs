@@ -44,8 +44,8 @@ for (const k of OWN) {
 // (Roy 13.11, gm157: the halls show as halls only from Chiron's first talk until the first oath (and again for the second);
 // before that they are plain villages under their own names, so a fresh character's Den is a village marker)
 ok('2.1: the Den is a marker of the world map for a fresh character (a plain village until Chiron\'s first talk, Roy 13.11)', R.den && R.den.kind === 'village', R.den);
-const R2 = await page.evaluate(async () => { (__g.flags.jp ||= {}).hallsMarked = 1; const JP = __g.jobPlaces; for (let i = 0; i < 360 && Object.values(JP.HALLS).some((h) => !h.place.beacon); i++) await new Promise((r) => setTimeout(r, 250)); const mk = __g.map.markers(); const r = mk.filter((m) => /^(marathon|grove|hecate|den|chiron)/.test(m.id)).map((m) => m.id + ':' + m.kind); delete __g.flags.jp.hallsMarked; return r; });
-ok('2.2: after Chiron\'s first talk the four halls are among the map\'s markers as halls', ['marathon', 'grove', 'hecate', 'den'].every((i) => R2.some((x) => x.startsWith(i + ':hall_'))), R2);
+const R2 = await page.evaluate(async () => { (__g.flags.jp ||= {}).hallsMarked = 1; const JP = __g.jobPlaces; for (let i = 0; i < 360 && Object.values(JP.HALLS).some((h) => !h.place.beacon); i++) await new Promise((r) => setTimeout(r, 250)); const mk = __g.map.markers(); const r = mk.filter((m) => /^(marathon|grove|hecate|den|chiron)/.test(m.id)).map((m) => m.id + ':' + m.kind + (m.hall ? ':hall_' + m.hall : '') + (m.beacon ? ':beacon' : '')); delete __g.flags.jp.hallsMarked; return r; });
+ok('2.2: after Chiron\'s first talk the four halls are plain village markers with their small hall mark, no beacon (Roy 19.11)', ['marathon', 'grove', 'hecate', 'den'].every((i) => R2.some((x) => x.startsWith(i + ':village:hall_') && !x.includes('beacon'))), R2);
 if (SHEET) {
   await page.evaluate(async ({ MK, OWN }) => {
     const cs = getComputedStyle(document.documentElement);

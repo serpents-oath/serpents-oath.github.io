@@ -4085,6 +4085,12 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 .mapmarks .mk.beacon .lb.lbup { top: auto; bottom: 60px; }
 .legend li.lg-hall .pi { border-radius: 50%; background-color: #3d2428; box-shadow: 0 0 0 2px var(--hb, var(--gold)); }
 @media (prefers-reduced-motion: reduce) { .mk.beacon .ring.hb { animation: none; transform: scale(1.1); opacity: .9; } .mk.beacon .ring.hb.r2 { display: none; } .mk.beacon .hpin { animation: none; } }
+/* Roy 19.11 ("the MASTER villages: tone them down!! ... like a normal city/village, just with a different marking"): a marked
+   master's village is the plain village pin (same icon, size, name plate); its one mark is this small diamond in the hall's
+   colour at the icon's upper left corner (the "+N" of folded pins keeps the upper right; ui.js .hmark; maps.js markers `hall`). No ring, no disc, no motion. The legend names each. */
+.mk.hall .hmark { position: absolute; left: calc(50% - 15px * var(--mks, 1)); top: calc(50% - 14px * var(--mks, 1)); width: 9px; height: 9px; box-sizing: border-box; pointer-events: none;
+  background: var(--hb, var(--gold)); border: 2px solid var(--night); rotate: 45deg; }
+.legend li.lg-hmark .hmark { flex: none; width: 12px; height: 12px; margin: 0 6px; box-sizing: border-box; background: var(--hb, var(--gold)); border: 2px solid var(--night); rotate: 45deg; }
 /* Roy 08.11: the shops' quantity stepper (shopqty.js) on a buy row (ui.js openShop) and a sale row (sellwin.js), and their hover cards */
 .shopov .qty { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; }
 .shopov .qty .qb { min-width: 30px; min-height: 30px; padding: 2px 7px; font: 700 15px/1 var(--font-num); color: var(--ink, #2a1b12); background: rgba(255, 248, 228, .8); border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(120, 80, 30, .55); cursor: var(--cur-hand, pointer); }

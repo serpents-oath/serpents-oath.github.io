@@ -1572,7 +1572,7 @@ export function createUI(root) {
   mm.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') ui.minimapTipAt(e.clientX, e.clientY); });
   mm.addEventListener('pointerleave', () => tipPaintOff());
   mm.addEventListener('pointerdown', () => tipPaintOff());
-  ui.minimapPins = () => ({ pins: MMS.pins || [], gap: MMS.gap, w: ui.minimapCanvas?.width || 0, beacons: MMS.beacons || [] }); // the pins the minimap drew last, most important first (tests)
+  ui.minimapPins = () => ({ pins: MMS.pins || [], gap: MMS.gap, w: ui.minimapCanvas?.width || 0, beacons: MMS.beacons || [], halls: MMS.halls || [] }); // the pins the minimap drew last, most important first (tests)
   ui.updateMinimap = (o = {}) => {
     MMS.last = o; MMS.goal = null; MMS.hov = [];
     if (o.image !== MMS.imgSrc) {
@@ -1602,6 +1602,7 @@ export function createUI(root) {
     const blit = (name, sx, sy, k = 1) => { const im = ART.cnv['pi-' + name]; if (!im) return; const w = im.width * k, hh = im.height * k; x.drawImage(im, Math.round(sx - w / 2), Math.round(sy - hh / 2), w, hh); };
     const list = [...(o.markers || [])].sort((m1, m2) => (m1.next ? 2 : m1.qnext ? 1 : m1.beacon ? .5 : 0) - (m2.next ? 2 : m2.qnext ? 1 : m2.beacon ? .5 : 0));
     MMS.beacons = []; // (tests: the hall beacons drawn, and whether on the rim)
+    MMS.halls = []; // (tests: the marked masters' villages drawn as plain pins with their small mark, Roy 19.11)
     // Roy 3.11 ("arrange the icons, many sit on top of each other in the town"): in a town the trades, its waystone, its
     // own sign and the quest marks fall within a few pixels of one another. The plain pins are gathered first; the more
     // important one keeps its spot (a quest to hand in, then one to take, then the waystone and the trades, the town's own
@@ -1629,7 +1630,11 @@ export function createUI(root) {
       // Roy 06.11: a thin line from where a pin that stepped aside really is
       x.strokeStyle = 'rgba(28, 16, 24, .7)'; x.lineWidth = 1;
       for (const q of kept) if (Math.hypot(q.sx - q.ox, q.sy - q.oy) > 2) { x.beginPath(); x.moveTo(q.ox, q.oy); x.lineTo(q.sx, q.sy); x.stroke(); }
-      for (let i = kept.length - 1; i >= 0; i--) { const q = kept[i]; x.globalAlpha = q.known ? 1 : 0.6; blit(MK_ICON[q.kind], q.sx, q.sy, q.kind === 'city' && W >= 140 ? 1.5 : 1); }
+      for (let i = kept.length - 1; i >= 0; i--) {
+        const q = kept[i]; x.globalAlpha = q.known ? 1 : 0.6; blit(MK_ICON[q.kind], q.sx, q.sy, q.kind === 'city' && W >= 140 ? 1.5 : 1);
+        // Roy 19.11: a marked master's village is a village pin like any other, with one small square in the hall's hue at its corner
+        if (q.m.hall) { const hx = Math.round(q.sx) + 4, hy = Math.round(q.sy) - 9; x.globalAlpha = 1; x.fillStyle = '#1c1018'; x.fillRect(hx, hy, 6, 6); x.fillStyle = q.m.hue || '#f2cf72'; x.fillRect(hx + 1, hy + 1, 4, 4); MMS.halls.push({ kind: q.kind, x: Math.round(q.sx), y: Math.round(q.sy) }); }
+      }
       x.globalAlpha = 1;
     };
     for (const m of list) {
@@ -2556,15 +2561,15 @@ export function createUI(root) {
     for (const m of list) {
       const kind = mkKind(m), known = mkKnown(m), place = PLACE_KINDS.includes(kind);
       const name = mkName(m, kind), named = (m.label ?? m.name) != null;
-      const cls = ['mk', 't-' + kind, place ? 'place' : '', TRADE_KINDS.includes(kind) ? 'trade' : '', known ? '' : 'unknown', m.next ? 'next' : '', m.active ? 'active' : '', m.tracked ? 'tracked' : '', m.beacon ? 'beacon' : ''].filter(Boolean).join(' ');
+      const cls = ['mk', 't-' + kind, place ? 'place' : '', TRADE_KINDS.includes(kind) ? 'trade' : '', known ? '' : 'unknown', m.next ? 'next' : '', m.active ? 'active' : '', m.tracked ? 'tracked' : '', m.beacon ? 'beacon' : '', m.hall ? 'hall' : ''].filter(Boolean).join(' ');
       const aria = [name, t(UI.mk[kind] || ''), m.next ? (chapterOf(m) || t(UI.nextDest)) : '', known ? '' : t(UI.mk.unexplored)].filter(Boolean).join(', ');
       // a hall beacon (online/jobplaces.js): rings in the hall's hue (--hb), a disc and a pin under its bigger icon
       const hb = m.beacon ? '<span class="ring hb" aria-hidden="true"></span><span class="ring hb r2" aria-hidden="true"></span><span class="hdisc" aria-hidden="true"></span><span class="hpin" aria-hidden="true"></span>' : '';
       const e = add(`<button type="button" class="${cls}" aria-label="${esc(aria)}">
-        ${m.next ? '<span class="ring" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>' : ''}${hb}${ico(MK_ICON[kind], m.beacon ? 3 : MK_SCALE[kind] || 2)}
+        ${m.next ? '<span class="ring" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>' : ''}${hb}${ico(MK_ICON[kind], m.beacon ? 3 : MK_SCALE[kind] || 2)}${m.hall ? '<span class="hmark" aria-hidden="true"></span>' : '' /* Roy 19.11: a master's village: the plain pin and one small mark in its hue */}
         ${m.next ? `<span class="nstar" aria-hidden="true">${ico('gstar', 2)}</span>` : ''}${m.lvl ? `<span class="lvtag">${esc(m.lvl)}</span>` : ''}${named || m.next ? `<span class="lb">${esc(name)}</span>` : ''}</button>`, m, toUV(m.ax != null ? { x: m.ax, z: m.az } : m));
       if (m.ax != null) e.style.cssText = `--i:${m.i | 0};--n:${m.n || 1}`; // a town's trades in a row under its name
-      if (m.beacon && m.hue) e.style.setProperty('--hb', m.hue);
+      if ((m.beacon || m.hall) && m.hue) e.style.setProperty('--hb', m.hue);
       e.addEventListener('click', (ev) => {
         ev.stopPropagation();
         // the "+N" on an icon that holds others (Roy 06.11): closer in, round it, until they part
@@ -2600,6 +2605,7 @@ export function createUI(root) {
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
     for (const m of ms) if (m.beacon) rows.push(`<li class="lg-hall" style="--hb:${esc(m.hue || '')}">${ico(MK_ICON[mkKind(m)], 2)}<span>${esc(t(m.name))}</span></li>`);
+    for (const m of ms) if (m.hall) rows.push(`<li class="lg-hmark" style="--hb:${esc(m.hue || '')}"><span class="hmark" aria-hidden="true"></span><span>${esc(t(m.hallName || m.name))}</span></li>`); // (Roy 19.11: the small mark and whose hall it is)
     $('.legend ul', M.el).innerHTML = rows.join('');
   }
   // Roy 06.11 ("see how to arrange the icons better, it's very crowded on the map"; before him, 3.11's step-aside ring):
