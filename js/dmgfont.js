@@ -12,7 +12,14 @@
 // painted height (white outline included; the box has 2.5 atlas px of clear margin a side) is ~3% under the old Silkscreen
 // digits' painted height with their outline (35 px against 36 px on a 50 px dmg float, 46 against 46 on a crit); a word's box
 // is WORD_EM of the MISS float's font-size: painted ~24 px against the old MISS's 25.
-import { W, H, DH, WH, R, URL } from './dmgfont_data.js';
+// Option B (Roy 19.11: "a little less drawn: 20% toward the previous font"): ?dmgfont=b swaps in js/dmgfont_data_b.js (the same
+// tool, --old 0.2 --suffix _b: flatter gloss, a little more upright, thinner white outline, crisper edge, same sizes). Dev pages
+// only: the import path is joined at run time, so the release bundle neither carries nor needs it; no flag = the font as shipped.
+import * as D0 from './dmgfont_data.js';
+let D = D0;
+const VARIANT = (() => { try { const v = new URLSearchParams(location.search).get('dmgfont'); return /^[a-z]$/.test(v || '') ? v : null; } catch { return null; } })();
+if (VARIANT) import(['.', `dmgfont_data_${VARIANT}.js`].join('/')) // (a joined path: esbuild leaves it out of the bundle)
+  .then((m) => { D = m; if (ready) build(); }).catch((e) => console.warn('[dmgfont]', e));
 
 export const DIGIT_EM = .75;
 export const WORD_EM = .8;
@@ -24,13 +31,19 @@ let ready = false;
 const f = (v) => +v.toFixed(4);
 function ensure() {
   if (ready || typeof document === 'undefined') return; ready = true;
+  build();
+}
+function build() {
+  const { W, H, DH, WH, R, URL } = D;
   const rules = [`.gf{display:inline-flex;align-items:flex-end;text-shadow:none;color:transparent}`,
     `.gf>i{display:block;flex:none;background:url(${URL}) no-repeat}`, `.gf>i+i{margin-left:${f(-OVERLAP_PX * DIGIT_EM / DH)}em}`];
   for (const [n, [x, y, w, h]] of Object.entries(R)) {
     const word = n.length > 2, k = (word ? WORD_EM / WH : DIGIT_EM / DH);
     rules.push(`.gf>i.${cls(n)}{width:${f(w * k)}em;height:${f(h * k)}em;background-position:${f(-x * k)}em ${f(-y * k)}em;background-size:${f(W * k)}em ${f(H * k)}em}`);
   }
-  const st = document.createElement('style'); st.id = 'dmgfont'; st.textContent = rules.join('\n'); document.head.appendChild(st);
+  let st = document.getElementById('dmgfont');
+  if (!st) { st = document.createElement('style'); st.id = 'dmgfont'; document.head.appendChild(st); }
+  st.textContent = rules.join('\n');
 }
 // the class of glyph n ('o3', 'g+', 'oMISS'): ASCII, CSS-safe
 const cls = (n) => 'q' + n.replace('+', 'P');
