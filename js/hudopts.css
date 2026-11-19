@@ -487,6 +487,19 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .num { display: block; right: 8px; z-index: 2; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp::after { position: absolute; left: 50%; top: 0; bottom: 0; z-index: 2; display: none; align-items: center; transform: translateX(-50%); }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum)::after { display: flex; }
+/* the rail's ends take the plate's corners (Roy 19.11, later 3: "the EXP doesn't round with the HUD as I asked ... it should
+   take the shape of the HUD's bottom part"): the rail runs out to 3 px from the plate's sides as from its bottom, and each
+   bottom corner is the plate's own 16 px corner drawn 3 px in (13 px across, the rail's 12 px down: the arc's height in
+   the rail), so both ends follow the frame's inner curve. "EXP" and current / needed keep their places on the plate. With
+   no MP the rail stands 1 px from the bottom: 1 px from the sides, the 15 px corner. */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp { left: 3px; right: 3px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track { border-radius: 0 0 13px 13px / 0 0 12px 12px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .lab { left: 7px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .num { right: 15px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) .bar.exp { left: 1px; right: 1px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) .bar.exp .track { border-radius: 0 0 15px 15px / 0 0 11px 11px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) #stats .bar.exp .lab { left: 9px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) #stats .bar.exp .num { right: 17px; }
 
 /* ONE SPACING (Roy 19.11, later 2: "all the spacings in the HUD the same; the gap between HP and MP is perfect, it should
    be the gap between the skills, between everything"): 3 px between HP | MP | ST, the medallion and the bars, the bars
@@ -498,10 +511,14 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
    tighter gaps free goes to the HP / MP / ST bars, --o8b = 281 px + 3 px for each gap between skill squares (2 px when
    there are more than 8, the squares' gap was 5 px; more than 13 keep their 4 px gap and row gap), less 6 px when the
    quick slots show (that group keeps its own spacing). The quick slots and the drag-in "+" keep theirs. */
-#ui.exp-b3.hud-o8:not(:has(#touch)) .dock { --skn: 6; --skd: 3px; --o8b: calc(281px + (var(--skn) - 1) * var(--skd) + var(--o8q, 0px)); }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock { --skn: 6; --skd: 3px; --o8b: calc(281px + (var(--skn) - 1) * var(--skd) + var(--o8q, 0px) + var(--qp, 0) * 3px); }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#skillbar.many) { --skd: 2px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#skillbar.lots) { --skd: 0px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.qslots.has) { --o8q: -6px; }
+/* hudpotions (Roy 19.11): a potion put on the bar stands with the HP / MP potions, 3 px apart like them (ui.js setQuick), not
+   in the quick group 6 px apart behind its divider; the 3 px each one frees (and the divider's 15 px when only potions were
+   there) go to the bars, so the plate keeps its size (--qp: the potions that moved) */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#skillbar > .slot.quick):not(:has(.qslots.has)) { --o8q: 9px; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(1):last-child) { --skn: 1; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(2):last-child) { --skn: 2; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(.skslots > :nth-child(3):last-child) { --skn: 3; }

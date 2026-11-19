@@ -41,6 +41,8 @@ import { registerStaffItems, isStaffItem } from './staffitems.js';
 const fightStyle = (c) => ot(safeAppearance(c.appearance).weapon);
 
 const STAGE_W = 1280, STAGE_H = 720, SLOTS = 5, HOLD_MS = 2000;
+// (Roy 19.11) the band of the stage's height, top and bottom in stage px, that a window may not cut, per screen (sanctuary fit)
+const FIT_SAFE = { select: [196, 596], create: [52, 716] };
 // every hero faces us the same way (Roy 27.10: "the way Thalia looks is spot on"): her turn in the round-1 screen
 export const FACING = -.1;
 // a few more 9x9 pixel icons for these screens
@@ -158,8 +160,43 @@ export function openSanctuary(root, opts) {
   el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><canvas class="kfrieze" aria-hidden="true"></canvas><div class="shade"></div><div class="heroes"></div><div class="scene"></div></div>`;
   root.appendChild(el);
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene'), heroesEl = el.querySelector('.heroes');
-  const fit = () => { const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H); stage.style.transform = `translate(-50%, -50%) scale(${k})`; };
+  // Roy 19.11 ("the character select must scale with the screen; I see two blue bars at the sides"): the stage fills the
+  // window (cover) instead of fitting inside it, as far as its picture can be cut without cutting what is used there: on
+  // the select, the heroes, their windows and the annex's buttons stand across the stage's whole width and within
+  // FIT_SAFE.select of its height, so a wide window cuts only sky and floor; the creator's panel reaches from top to bottom,
+  // so it keeps (nearly) the whole stage. What the stage cannot cover (a tall 5:4 window, a very wide one, the creator) is
+  // filled by the scene carried on (its edge rows or columns stretched over the rest, softened: .sfill), never by bare
+  // colour. --vy: the stage px cut off at the top (and at the bottom), so the notes and a bottom bar keep their margins.
+  const fillC = document.createElement('canvas'); fillC.className = 'sfill'; fillC.setAttribute('aria-hidden', 'true'); el.prepend(fillC);
+  let fitK = 0, fitCover = true;
+  const drawFill = () => { // (the stage drawn where it stands, its outer rows and columns stretched over the rest: the scene carries on, softly)
+    if (fitCover || !fitK) return; const q = 6, w = Math.max(1, Math.ceil(innerWidth / q)), h = Math.max(1, Math.ceil(innerHeight / q));
+    if (fillC.width !== w || fillC.height !== h) { fillC.width = w; fillC.height = h; }
+    const x = fillC.getContext('2d'), sw = STAGE_W * fitK / q, sh = STAGE_H * fitK / q, sx = (w - sw) / 2, sy = (h - sh) / 2, e = 6;
+    x.clearRect(0, 0, w, h); x.filter = 'blur(5px) brightness(.78)';
+    for (const c of stage.querySelectorAll('canvas.sea, canvas.ktemple')) {
+      const cw = c.width, ch = c.height; if (!cw || !ch) continue;
+      try {
+        x.drawImage(c, sx, sy, sw, sh);
+        if (sy > 0) { x.drawImage(c, 0, 0, cw, e, sx, 0, sw, sy + 1); x.drawImage(c, 0, ch - e, cw, e, sx, sy + sh - 1, sw, h - sy - sh + 1); }
+        if (sx > 0) { x.drawImage(c, 0, 0, e, ch, 0, 0, sx + 1, h); x.drawImage(c, cw - e, 0, e, ch, sx + sw - 1, 0, w - sx - sw + 1, h); }
+      } catch { /* not drawn yet */ }
+    }
+    x.filter = 'none';
+  };
+  const fit = () => {
+    const vw = innerWidth, vh = innerHeight, kc = Math.min(vw / STAGE_W, vh / STAGE_H), kv = Math.max(vw / STAGE_W, vh / STAGE_H);
+    const [t, b] = FIT_SAFE[stage.dataset.screen] || FIT_SAFE.select, need = 2 * Math.max(STAGE_H / 2 - t, b - STAGE_H / 2); // (the cut is even, top and bottom)
+    const k = Math.min(kv, Math.max(kc, Math.min(vw / STAGE_W, vh / need)));
+    fitK = k; fitCover = k >= kv - 1e-6;
+    stage.style.transform = `translate(-50%, -50%) scale(${k})`;
+    stage.style.setProperty('--vy', `${Math.max(0, (STAGE_H - vh / k) / 2)}px`);
+    fillC.hidden = fitCover; drawFill();
+  };
   addEventListener('resize', fit); fit();
+  // the creator opens and closes on the same stage: its own fit, eased like its camera (style.css .hstage.refit)
+  new MutationObserver(() => { stage.classList.add('refit'); fit(); setTimeout(() => stage.classList.remove('refit'), 600); }).observe(stage, { attributes: true, attributeFilter: ['data-screen'] });
+  const fillT = setInterval(drawFill, 4000); // (the hour's light moves slowly; the blurred edges follow)
   const still = opts.still || matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (!still) { stage.classList.add('intro'); setTimeout(() => stage.classList.remove('intro'), 2000); } // (the plates and the annex's tablets rise into place once, when the screen opens)
   const cssX = (sx) => sx * 2; // a scene x on the stage
@@ -432,7 +469,7 @@ export function openSanctuary(root, opts) {
   let leaving = false;
   function finish(fn) {
     if (leaving) return; leaving = true;
-    removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); removeEventListener('pointerup', holdStop); removeEventListener('resize', fit);
+    removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); removeEventListener('pointerup', holdStop); removeEventListener('resize', fit); clearInterval(fillT);
     st.creator?.destroy(); for (const x of st.rigs) if (x) dropHero(x.r); HS.dispose(); HSW?.dispose();
     el.remove(); fn?.();
   }

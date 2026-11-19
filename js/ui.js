@@ -1848,7 +1848,11 @@ export function createUI(root) {
   // ---------------- the bar's quick slots + drag and drop (Roy 09.11, quickbar.js) ----------------
   // quick slots: an item (a draught, the EXP potion, a scroll) or a default action (roll, sprint, guard ...) put on the bar. They sit after the
   // two potion keys and exist only once something is put there; while something is dragged a "+" slot shows to add one.
-  const qRow = $('.qslots', hud), qNew = $('.qnew', qRow), qEls = [];
+  // hudpotions (Roy 19.11, "don't split the potions by kind: every potion together, apart from the skills"): a quick slot holding a
+  // potion (any draught, the EXP potion) joins the HP / MP potion keys, in place order; the rest (scrolls, maps, actions) keep the
+  // quick group behind its divider. The dock's --qp counts the potions that moved (hudopts.css keeps the plate's size with it).
+  const qRow = $('.qslots', hud), qNew = $('.qnew', qRow), qEls = [], qDock = qRow.closest('.dock');
+  const qPotion = (q) => q.k === 'i' && ITEMS[q.id]?.kind === 'potion';
   let qKey = '';
   const qLabel = (q) => `${q.key ? q.key + ': ' : ''}${label(q.name)}${q.count != null ? ` ×${q.count}` : ''}`;
   ui.setQuick = (list = []) => {
@@ -1863,7 +1867,7 @@ export function createUI(root) {
         el.addEventListener('click', () => ui.onQuick?.(q.i));
         qEls[q.i] = el;
       }
-      qRow.insertBefore(el, qNew); // (in place order)
+      if (qPotion(q)) qRow.before(el); else qRow.insertBefore(el, qNew); // (in place order)
       el.dataset.k = q.k; el.dataset.id = q.id; el.classList.toggle('act', q.k === 'a');
       setIconVar(el, q.k === 'i' ? q.icon : null, '--icon');
       if (q.k === 'a') { el.style.setProperty('--icon', q.pi ? `var(--pi-${q.pi})` : 'none'); $('.qa', el).textContent = q.pi ? '' : t(q.short || ''); }
@@ -1873,7 +1877,8 @@ export function createUI(root) {
       el.classList.toggle('empty', q.k === 'i' && !q.count);
       el.setAttribute('aria-label', qLabel(q)); el.title = qLabel(q);
     }
-    qRow.classList.toggle('has', list.length > 0);
+    const np = list.filter(qPotion).length;
+    qRow.classList.toggle('has', list.length > np); qDock?.style.setProperty('--qp', np);
   };
   // the bar's drop targets and sources: every element with data-bz (the HUD's slots, the skills window's loadout row, the keyboard window's
   // mini bar) is a slot of the zone it names

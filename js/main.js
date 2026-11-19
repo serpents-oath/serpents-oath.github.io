@@ -2980,7 +2980,7 @@ function titleUpdate(dt) {
 // The language is not chosen here (the launcher's, v31b-lang); no "press any button" step (audio.js wakes on the first gesture).
 function showTitle() {
   g.state = 'title'; buildTitle();
-  audio.init(); audio.play('theme', { fade: 2.5 });
+  audio.init(); audio.play('home', { fade: 2.5 });
   ui.pauseBtn.setAttribute('aria-label', t(isOnline() ? UI.settings : UI.paused)); // nopause: online the button opens settings that don't pause
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
   { const p0 = player(); if (p0.music === false) audio.setMusic(false); if (p0.sfx === false) audio.setSfx(false); }
@@ -3038,7 +3038,7 @@ async function showSanctuary(n = {}) {
     busy: homeBusy,
     onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
     canQuit: !!window.soShell?.launcher, onQuit: () => { try { window.close(); } catch { /* */ } },
-    onSignOut: () => { audio.play('theme', { fade: 2.5 }); createHome(document.getElementById('ui'), homeOpts({ notice: { key: 'onOutDone', kind: 'ok' } })); },
+    onSignOut: () => { audio.play('home', { fade: 2.5 }); createHome(document.getElementById('ui'), homeOpts({ notice: { key: 'onOutDone', kind: 'ok' } })); },
     onEnter: (row) => startOnline(row.id),
   });
 }
@@ -3049,7 +3049,8 @@ async function startOnline(id) {
   // now, in the same task, so the title's 3D scene behind the select is never seen. startGame keeps it; an error takes the
   // select back under it first, then lifts it
   const ld = loadingScreen();
-  const back = async (n) => { try { await showSanctuary(n); } finally { ld.done(); } };
+  musicAhead(true); // Roy 19.11 (the select's music plays on under the loading screen; see musicAhead)
+  const back = async (n) => { musicAhead(false); try { await showSanctuary(n); } finally { ld.done(); } };
   const { P, M } = await onlineMods();
   ensureTouch();
   let data;
@@ -3092,6 +3093,16 @@ function loadingScreen() {
   return (el.__ld = { set: (k, sub) => { el.querySelector('.ld-fill').style.width = Math.round(k * 100) + '%'; if (sub) el.querySelector('.ld-sub').textContent = t(sub); }, done: () => el.remove() });
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+// Roy 19.11 ("while the game loads after choosing a character, the music gets stuck"): the world's build blocks the main
+// thread for seconds at a time, and the music is scheduled from it. While loading, the song is laid down LOAD_AHEAD seconds
+// ahead on the audio clock (audio.js setAhead), so it plays on through every stall; off again AHEAD_TAIL ms into the world
+const LOAD_AHEAD = 45, AHEAD_TAIL = 6000;
+let aheadT = 0;
+function musicAhead(on) {
+  clearTimeout(aheadT);
+  if (on) audio.setAhead(LOAD_AHEAD);
+  else aheadT = setTimeout(() => audio.setAhead(0), AHEAD_TAIL);
+}
 
 async function startGame(sv) {
   // saves from before the world shrank: scale stored positions to the new size
@@ -3109,6 +3120,7 @@ async function startGame(sv) {
     if (sv.quests) sv.quests.spots = {};
   }
   g.state = 'loading';
+  musicAhead(true); // Roy 19.11: the music plays on through the load (audio.js setAhead)
   const ld = loadingScreen();
   ld.set(.03, TX.ldLand); await frame();
   T.initTerrain();
@@ -3235,6 +3247,7 @@ async function startGame(sv) {
   snapCam();
   ld.done();
   g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
+  musicAhead(false); // (a few seconds on: the first frames in the world still compile and warm)
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   herculesUiReady({ round: BUILD_ROUND, mode: isOnline() ? 'online' : 'campaign' }); // the HUD is up: the HERCULES badge, once per launch (js/hercules.js)
   g.fadeV = 1; fade(0, 1.2);
