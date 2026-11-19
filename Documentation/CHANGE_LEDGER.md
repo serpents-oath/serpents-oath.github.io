@@ -3,6 +3,33 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — The world in the character's painted style, part 7: the ground (branch `worldlook7`)
+- **Asked:** after part 6: the ground (terrain surface, paths, grass/dirt/rock transitions, field edges), clearly visible at the default camera. No new draws, materials or programs; layouts kept.
+  - Revision 2 (review: the first fields read as debug grids): organic beds, a stalk texture for grain, softer ridges, rows fading before the outline, and visible grass tufts.
+- **Changed (js/chunks.js, in the existing ground shader and the worker's existing edge attribute):**
+  - How fields are encoded:
+    - field cells carry their kind group and row angle in `aEdge.x` (values above 40);
+    - they carry 40 + their distance in from the outline (or from a road or bank) in `aEdge.z`;
+    - the paint fades out over 1.2-2.8 m from the outline, and never on a triangle that reaches outside the field.
+  - What each field kind shows:
+    - tilled land, vines and olives: soft ridges with lit crowns and shaded trenches;
+    - wheat and barley: close-set stalks on the screen grid, pale at the ear, rows only a faint tone band, painted only where the ground is gold;
+    - green crops, gardens and flax: a planted bed of wavy soil furrows with uneven leafy clumps of varied size and shade, each lit on top and shading the soil under it.
+  - Open grass: three-blade tufts with lit, warm tips and a soft shadow at the foot, in yellower and cooler shades, with broad darker and sunnier patches. They are kept off trodden earth.
+  - Loose stones on flat rock.
+  - Roads, town paving and cliff banks are left out. `?wl=0` turns it all off; the shader holds the switch, because the worker's location has no query.
+- **Kept:** terrain heights, field outlines, paths, colliders and the meadow instances. The old (non-WVU) material block is untouched.
+- **Performance:** no new draws, materials or programs, and the same per-vertex data. Draw calls and programs at the default camera (master -> worldlook7):
+
+  | View | Calls | Programs |
+  |---|---|---|
+  | Wheat field (600,-188) | 39-40 -> 39-40 | 87 -> 87 |
+  | Vineyard road (611,-135) | 127-298 -> 107-285 | 78 -> 78 |
+  | Hamlet (71,-480) | 139-159 -> 83-257 | 75 -> 67 |
+
+  The ranges are streaming noise. The open grass reads about 10% lighter on average (tuft tips), never darker.
+- **Verified:** `node --check`, plus a `?wl=0` shot matching master. Sheets are in `shots/worldlook7-fields.jpg` and `shots/worldlook7-ground.jpg`.
+
 ## 2026-11-19 — Skills v4 look, Phase C (option 2): the wizard's 64 skills in soft glow (branch `v4lookW`)
 - **Asked (Roy 18.11):** option 2 for every skill, "no more designs with unclear squares", higher-level skills richer (brief v4lookC, docs/skills-rework.md §9).
 - **Changed (js/skillsv4/skills/b07.js-b10.js only, look only):** each cast's kit view (`glowKit`, by `glowPack` round every run) draws the kit's sprite pieces as soft glow
