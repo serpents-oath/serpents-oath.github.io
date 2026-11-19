@@ -18,18 +18,21 @@
 //   sfx  { name: audio.js def }: registered with addSfx when the switch installs v4
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
-import { voxel, setOpacity } from '../../skillkit.js';
+import { voxel } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal, debt, pull } from '../prims.js';
-import { fl } from '../vfx.js';
+import { glowArc, glowBeam, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowStreak, emit } from '../vfx.js';
+import { mote, beat, pop } from './b01.js';
 
 const PI = Math.PI;
 const L = (he, en, es) => ({ he, en, es });
 const play = (n, vol = 1) => { try { audio?.sfxPlay(n, { vol }); } catch { /* audio not ready */ } };
 const at = (p, f, d, y) => ({ x: p.pos.x + Math.sin(f) * d, y: p.pos.y + y, z: p.pos.z + Math.cos(f) * d });
 
-// ------------------------------------------------------------------------------------------------ voxel masks (cached geometry)
-// an Atlantic salmon seen from the side, nose to +x: silver-pink belly, blue-green back, dark spots, a forked tail
+// ------------------------------------------------------------------------------------------------ the soft-glow look (Phase C)
+// Roy 18.11, option 2 (docs/skills-rework.md §9): the warrior's skills here are drawn with glow.js (via ../vfx.js), no voxel props;
+// the salmon is the one model left (a real fish, the skill's whole joke), drawn in smooth light (skillkit.js SMOOTH). mote / beat:
+// b01.js (a light riding a moving thing, streamed into the one shared particle draw).
 const SALMON = [
   '..............GG.....',
   '.T.......GGGGGBBGG...',
@@ -41,34 +44,9 @@ const SALMON = [
   '.T......FF...FF......',
 ];
 const SALMON_PAL = { G: '#3e7a78', B: '#5a9a96', d: '#1e3a3a', S: '#c8d4dc', P: '#f0b8b0', T: '#4a8a84', E: '#101418', K: '#e8e0d8', F: '#d89a90' };
-// the crocodile's upper jaw, seen from the side, snout to +x: dark bronze-green hide, a row of bone teeth, a red eye
-const JAW = [
-  '..RR...............',
-  '.HHHHHH............',
-  'HHHHHHHHHHHHHHH....',
-  'HMMMMMMMMMMMMMMMHH.',
-  'HMMMMMMMMMMMMMMMMMH',
-  'WW.WW.WW.WW.WW.WW..',
-];
-const JAW_PAL = { H: '#2e3a24', M: '#4a5a34', R: '#ff4a2a', W: '#f0e6c8' };
-const LOWER = [
-  'WW.WW.WW.WW.WW.WW..',
-  'HMMMMMMMMMMMMMMMMH.',
-  '.HHHHHHHHHHHHHHHH..',
-];
-// a bronze round shield, seen from the front
-const SHIELD = [
-  '...BBBBB...',
-  '.BBYYYYYBB.',
-  '.BYYDDDYYB.',
-  'BYYDYYYDYYB',
-  'BYDYYOYYDYB',
-  'BYYDYYYDYYB',
-  '.BYYDDDYYB.',
-  '.BBYYYYYBB.',
-  '...BBBBB...',
-];
-const SHIELD_PAL = { B: '#6a4218', Y: '#d8a048', D: '#8a5a20', O: '#fff0b0' };
+const HOOK = '#f0b060';
+// the eclipse's dark disc: a soft glow that covers (solid) in near-black bronze, emitted after its gold so it lies over it
+const MS0 = { p: { x: 0, y: 0, z: 0 }, life: .18, size: 1.9, shape: 1, c0: [.08, .055, .035], c1: [.07, .05, .03], e: 1, solid: .95 };
 
 // ------------------------------------------------------------------------------------------------ the skills
 export default {
@@ -81,17 +59,16 @@ export default {
       play('sv4_000_swing', .8);
       runStd(c, {
         launch(c, from) {
-          const fish = voxel(SALMON, SALMON_PAL, { px: .05, depth: 2, outline: '#0e1a1a' }), grp = new THREE.Group(); grp.add(fish); fish.position.x = -.5;
+          const fish = voxel(SALMON, SALMON_PAL, { px: .05, depth: 2 }), grp = new THREE.Group(); grp.add(fish); fish.position.x = -.5;
           grp.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(grp, 1.2, (e) => { fish.rotation.z = Math.sin(e.t * 22) * .35; grp.position.y += Math.sin(Math.min(1, e.t / .4) * PI) * .012; });
           return ent;
         },
-        fly(c, pos, dir) { if (Math.random() < .35) c.g.fx?.spawn?.(new THREE.Vector3(pos.x, pos.y, pos.z), 1, { colors: ['#bfe8ff', '#ffffff'], speed: .6, gravity: 6, life: .35, size: .07 }); void dir; },
+        fly(c, pos, dir) { if (Math.random() < .5) mote(c.g, pos.x, pos.y, pos.z, '#bfe8ff', .1, .35, 1, 1, 0, -1, 0); void dir; }, // (drops shaken off it)
         contact(c, P, foe) {
           const Y = foe ? foe.pos.y + 1 : P.y;
-          c.kit.flash({ x: P.x, y: Y, z: P.z }, { color: '#bfe8ff', r: 1.1, life: .18 });
-          c.kit.debris({ x: P.x, y: Y, z: P.z }, { n: 6, colors: ['#bfe8ff', '#ffffff', '#5a9a96'], size: .07, speed: 2.6, up: 3.5, life: .5 });
-          c.kit.groundMark({ x: P.x, y: P.y, z: P.z }, { kind: 'scorch', r: .6, color: '#7fc8e8', life: 1.1 });
+          pop(c, { x: P.x, y: Y, z: P.z }, '#3aa8f0', .8); glowBurst(c, { x: P.x, y: Y, z: P.z }, { color: '#6ac0f0', size: 1, r: 1.3, n: 12, speed: 4, ring: false }); // (the splash: a burst of sea light, drops flung)
+          c.kit.groundMark({ x: P.x, y: P.y, z: P.z }, { kind: 'venom', r: .6, color: '#7fc8e8', life: 1.1 }); // (a splash of drops)
           play(foe ? 'sv4_000_slap' : 'sv4_000_splash'); if (foe) c.g.hitstop?.(.03);
         },
       });
@@ -111,11 +88,12 @@ export default {
     run(c) {
       play('sv4_001_whoosh', .9);
       const p = c.p;
-      c.at(.12, null, () => c.kit.shock(at(p, p.facing, 1.3, 0), { color: '#e8b060', r0: .4, r1: 1.4, life: .2, y: p.pos.y + 1.05 }));
+      // one short sharp gold crescent, a little diagonal, through the foe; a small burst where it bites
+      c.at(.12, null, () => glowArc(c, at(p, p.facing, 0, 1.15), p.facing, { r0: .55, r1: 3.3, span: 1.7, roll: -.35, thick: 1, color: '#ffb850', head: .13, tail: 1.4, life: .55, n: 20 }));
       runStd(c, {
         impact(c, h, ctr, foes) {
-          const tg = foes[0], P = tg ? { x: tg.pos.x, y: tg.pos.y, z: tg.pos.z } : at(p, p.facing, 1.8, 0);
-          c.kit.impact(P, { color: '#ffcf70', r: 1.2, h: 1.05, chips: tg ? 4 : 0, chipColors: ['#ffcf70', '#a86a28'] });
+          const tg = foes[0], P = tg ? { x: tg.pos.x, y: tg.pos.y + 1.05, z: tg.pos.z } : at(p, p.facing, 1.8, 1.05);
+          if (tg) pop(c, P, '#ffb850', .9); glowBurst(c, P, { color: '#ffcf70', size: tg ? 1.1 : .8, r: 1.3, n: tg ? 12 : 6, speed: 5 });
           play(tg ? 'sv4_001_hit' : 'sv4_001_miss', .9);
         },
       });
@@ -134,11 +112,13 @@ export default {
       desc: L('שלוש סיבובים מהירים: טבעת ארד נקרעת סביבך ופוגעת בכל אויב קרוב בכל סיבוב.', 'Three fast turns: a bronze ring tears round you and strikes every foe near you on each turn.', 'Tres giros rápidos: un anillo de bronce gira a tu alrededor y golpea a cada enemigo cercano en cada vuelta.') },
     run(c) {
       const p = c.p;
+      // three turns, each a near-whole ring of bronze light sweeping round her at the waist (a new start each turn), its ring of
+      // light on the ground; the ground cracks on the third
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          c.kit.wall(p.pos, { color: '#e0a850', r0: .6, r1: 3.2, h: .5, layers: 2, life: .3 });
+          glowArc(c, { x: p.pos.x, y: p.pos.y + .9, z: p.pos.z }, p.facing + i * 2.1, { r0: .7, r1: 3.5, span: 5.4, thick: .9, lift: .12, color: '#ffc060', head: .16, tail: 1.2, life: .26, n: 18 });
+          glowRing(c, p.pos, { color: '#e0a850', r0: .6, r: 3.4, life: .35, e: 1.3 });
           if (i === 2) c.kit.groundMark(p.pos, { kind: 'crack', r: 2.4, color: '#c89048', life: 1.2 });
-          for (const f of foes) c.kit.flash({ x: f.pos.x, y: f.pos.y + 1, z: f.pos.z }, { color: '#ffd890', r: .8, life: .15 });
           play('sv4_012_spin', .7 + i * .15);
         },
       });
@@ -154,7 +134,13 @@ export default {
       desc: L('נשימת קרב עמוקה: כוח ההתקפה עולה ב-20% למשך 10 שניות.', 'A deep battle breath: your attack power rises by 20% for 10 s.', 'Un hondo aliento de guerra: tu poder de ataque sube un 20 % durante 10 s.') },
     run(c) {
       play('sv4_003_breath', .9);
-      runStd(c, { buffAt: .3, buff(c) { c.kit.runes(c.p.pos, { n: 5, r: .9, color: '#ffb84a', life: .9, rise: 1.2 }); c.kit.wall(c.p.pos, { color: '#ff9a3a', r0: .3, r1: 1.4, h: 1, layers: 3, life: .5 }); play('sv4_003_roar', .8); } });
+      // a deep breath: a gold ring wall rises round her and gold sparks rise through it
+      runStd(c, { buffAt: .3, buff(c) {
+        const P = c.p.pos; c.kit.wall(P, { color: '#ff8a2a', r0: .3, r1: 1.8, h: 1.6, layers: 3, life: .6, hot: .4 });
+        glowSparks(c, { x: P.x, y: P.y + .2, z: P.z }, { color: '#ffb84a', n: 20, speed: 1.6, up: 6, gravity: .2, life: .9 });
+        pop(c, { x: P.x, y: P.y + 1.3, z: P.z }, '#ff9a3a', 1.2); // (the breath drawn: a flame of war light round her, embers rising)
+        play('sv4_003_roar', .8);
+      } });
     },
     sfx: {
       sv4_003_breath: { rv: .2, f(A, t) { A.nz(t, { buf: 'pink', type: 'bandpass', q: 1, fc: [[0, 400], [.3, 900]], a: .15, d: .2, v: .25 }); } },
@@ -168,15 +154,17 @@ export default {
       hits: [{ at: .24, beu: 1.9, heavy: true }], cc: [{ k: 'mark', dur: 6 }], cost: 22,
       desc: L('מכת שפת מגן שסודקת את השריון: האויב מקבל יותר נזק מכל מקור למשך 6 שניות.', 'A blow with the shield\'s rim that cracks the armour: the foe takes more damage from every source for 6 s.', 'Un golpe con el borde del escudo que agrieta la armadura: el enemigo recibe más daño de toda fuente durante 6 s.') },
     run(c) {
-      const p = c.p;
+      const p = c.p, F = { x: 0, y: 0, z: 0 };
       play('sv4_010_lift', .8);
-      const s = voxel(SHIELD, SHIELD_PAL, { px: .09, depth: 2 });
-      c.kit.add(s, .45, (e) => { const q = Math.min(1, e.t / .22), P = at(p, p.facing, .6 + q * .9, 1.1); s.position.set(P.x, P.y, P.z); s.rotation.set(0, p.facing, 0); setOpacity(s, e.t < .3 ? 1 : Math.max(0, 1 - (e.t - .3) / .15)); });
+      // the shield rim: an upright ring of bronze light driven forward into the foe's guard (a whole crescent rolled upright)
+      const rim = (q) => { const P = at(p, p.facing, .6 + q * .9, 1.1); F.x = P.x - Math.sin(p.facing) * .55; F.y = P.y; F.z = P.z - Math.cos(p.facing) * .55; return F; };
+      const ent = glowArc(c, rim(0), p.facing, { r0: .6, r1: 1.15, span: 6.2, roll: PI / 2, thick: 1.4, lift: 0, color: '#ffd080', head: .1, tail: 1.2, life: .45, light: false, follow: () => rim(Math.min(1, c.t / .22)) });
+      { const u0 = ent.upd; ent.upd = (e, k, dt, cam) => { const r = u0(e, k, dt, cam); e.obj.rotation.y = p.facing; return r; }; }
       runStd(c, {
         impact(c, h, ctr, foes) {
           const tg = foes[0]; if (!tg) return;
           const P = { x: tg.pos.x, y: tg.pos.y, z: tg.pos.z };
-          c.kit.impact(P, { color: '#ffe08a', r: 1.4, h: 1.1, chips: 5, chipColors: ['#c8a050', '#6a4218'] });
+          pop(c, { x: P.x, y: P.y + 1.1, z: P.z }, '#ffc050', 1.1); glowBurst(c, { x: P.x, y: P.y + 1.1, z: P.z }, { color: '#ffe08a', size: 1.4, r: 1.8, n: 16, speed: 5, rays: 6 });
           c.kit.groundMark(P, { kind: 'crack', r: .9, color: '#e0b070', life: 1.6 });
           play('sv4_010_crack'); c.g.hitstop?.(.05); c.g.shake?.(.12);
         },
@@ -194,15 +182,18 @@ export default {
       hits: [{ at: .3, beu: .6 }], cc: [{ k: 'root', dur: .6, elite: .5, boss: 0 }], cost: 18,
       desc: L('וו ארד נזרק לאורך הקרקע, ננעץ באויבים שבקו וגורר אותם אליך. הם נתקעים במקום לרגע.', 'A bronze hook flung along the ground bites the foes in its line and drags them to you. They are held in place for a moment.', 'Un garfio de bronce lanzado a ras de suelo muerde a los enemigos en su línea y los arrastra hacia ti. Quedan sujetos un instante.') },
     run(c) {
-      const p = c.p, f = p.facing;
+      const p = c.p, f = p.facing, g = c.g;
       play('sv4_006_throw', .8);
-      c.kit.trail(() => { const q = Math.min(1, c.t / .3); return at(p, f, .5 + q * 6.5, .3); }, { color: '#c89048', size: .14, life: .35, dur: .45, every: .02 });
+      // the hook: a bright head of light flung 7 m along the ground, a flat bronze line of light behind it; it bites and drags
+      const a = at(p, f, .5, .3), b = at(p, f, 7, .3);
+      glowBeam(c, a, b, { w: 1.3, flat: true, reach: .3, life: .7, color: '#ffb850' });
+      const st = { a: 0 }; c.kit.add(null, .42, (e, k, dt) => { if (!beat(st, dt, .05)) return; const q = Math.min(1, e.t / .3), H = at(p, f, .5 + q * 6.5, .35); mote(g, H.x, H.y, H.z, '#ffd080', 1.1, .12, 1, 1.3); mote(g, H.x, H.y, H.z, '#fff0c0', .4, .08, 4, 1.3); });
       runStd(c, {
         impact(c, h, ctr, foes) {
           const to = at(p, p.facing, 1.2, 0);
           pull(c, foes, to, { amt: 5.5 });
-          for (const e of foes) c.kit.flash({ x: e.pos.x, y: e.pos.y + .8, z: e.pos.z }, { color: '#e0b070', r: .9, life: .2 });
           c.kit.groundMark(at(p, p.facing, 3.5, 0), { kind: 'crack', r: 1.6, color: '#a87038', life: 1, rot: p.facing });
+          glowSparks(c, at(p, p.facing, 3.5, .2), { color: HOOK, n: 14, speed: 3.5, life: .45 }); for (const e of foes) pop(c, { x: e.pos.x, y: e.pos.y + 1, z: e.pos.z }, '#ffb850', .8, { ground: false });
           play(foes.length ? 'sv4_006_drag' : 'sv4_001_miss', .9);
         },
       });
@@ -223,8 +214,10 @@ export default {
       play('sv4_015_raise', .9);
       runStd(c, { buffAt: .28, buff(c) {
         shield(g, { pct: .12, time: 8 }); debt(g, { share: .33, time: 8, r: 10 });
+        // a bronze crest on the ground under her and a ring wall of its light rolling out over the party
         c.kit.groundMark(p.pos, { kind: 'shield', r: 2.2, color: '#e0a850', life: 1.2, grow: .3, rot: p.facing });
-        c.kit.wall(p.pos, { color: '#ffe08a', r0: .5, r1: 10, h: .4, layers: 2, life: .6 });
+        c.kit.wall(p.pos, { color: '#ffd070', r0: .5, r1: 10, h: .6, layers: 2, life: .7 });
+        pop(c, { x: p.pos.x, y: p.pos.y + 2, z: p.pos.z }, '#ffd070', 1.3); glowSparks(c, { x: p.pos.x, y: p.pos.y + .3, z: p.pos.z }, { color: '#ffd070', n: 16, speed: 3, up: 3, life: .7 }); // (her shield raised: a bronze sun over her, sparks flung over the party)
         play('sv4_015_bond', .8);
       } });
     },
@@ -242,12 +235,12 @@ export default {
       const p = c.p, shoved = new Set();
       play('sv4_009_go', .9);
       runStd(c, {
-        dashStart(c) { c.kit.afterimage(p.rig, { color: '#e0a850', op: .4, life: .3 }); },
+        dashStart(c) { c.kit.afterimage(p.rig, { color: '#e0a850', op: .4, life: .3 }); glowStreak(c, at(p, p.facing, .6, 1), p.facing, { len: 4, life: .24, size: .36, color: '#ffc860', e: 1.8 }); pop(c, at(p, p.facing, .4, 1), '#ffc860', .9, { ground: false }); },
         dashStep(c, pos) {
-          if (Math.random() < .5) c.g.fx?.spawn?.(new THREE.Vector3(pos.x, pos.y + .15, pos.z), 1, { colors: ['#c8a878', '#8a7058'], speed: .8, gravity: 2, life: .4, size: .1 });
-          for (const e of c.core.targets({ kind: 'circle', x: pos.x, z: pos.z, r: 1.2, cap: 6, los: false })) if (!shoved.has(e)) { shoved.add(e); c.core.cc(c, e, { k: 'push', amt: 2.2, side: true, elite: .5, boss: 0 }, pos); play('sv4_009_shove', .6); }
+          mote(c.g, pos.x, pos.y + 1, pos.z, '#ffc860', 1.3, .25, 1, 1.1); mote(c.g, pos.x + Math.sin(p.facing) * .7, pos.y + 1, pos.z + Math.cos(p.facing) * .7, '#fff0c0', .7, .1, 4, 1.2); mote(c.g, pos.x, pos.y + .05, pos.z, '#ffb850', 1.6, .3, 7, .5); if (Math.random() < .6) mote(c.g, pos.x + (Math.random() - .5) * .5, pos.y + .2, pos.z + (Math.random() - .5) * .5, '#c8a878', .45, .5, 3, 1, 0, .4, 0); // (her gold wake, dust in it)
+          for (const e of c.core.targets({ kind: 'circle', x: pos.x, z: pos.z, r: 1.2, cap: 6, los: false })) if (!shoved.has(e)) { shoved.add(e); c.core.cc(c, e, { k: 'push', amt: 2.2, side: true, elite: .5, boss: 0 }, pos); glowSparks(c, { x: e.pos.x, y: e.pos.y + 1, z: e.pos.z }, { color: '#ffd080', n: 5, speed: 3, life: .3 }); play('sv4_009_shove', .6); }
         },
-        dashEnd(c, pos) { c.kit.shock(pos, { color: '#c8a878', r0: .3, r1: 1.4, life: .3 }); },
+        dashEnd(c, pos) { c.kit.wall(pos, { color: '#ffd080', r0: .4, r1: 2.4, h: .9, life: .35 }); pop(c, { x: pos.x, y: pos.y + 1, z: pos.z }, '#ffc860', 1); glowSmoke(c, pos, { force: true, n: 3, r: .8, color: '#b8a080', warm: '#d8c0a0', size: .5 }); },
       });
     },
     sfx: {
@@ -264,15 +257,21 @@ export default {
     run(c) {
       const p = c.p, g = c.g, top = { x: p.pos.x, y: p.pos.y + 6, z: p.pos.z };
       play('sv4_016_dark', 1);
-      const disc = voxel(SHIELD, { ...SHIELD_PAL, Y: '#2a2018', D: '#120c08', O: '#ffd24a' }, { px: .32, depth: 1 });
-      c.kit.add(disc, 1.6, (e) => { const q = Math.min(1, e.t / .95); disc.position.set(top.x, top.y - q * q * 5, top.z); disc.rotation.set(-PI / 2, 0, e.t * 2); setOpacity(disc, e.t < 1.4 ? 1 : Math.max(0, 1 - (e.t - 1.4) / .2)); });
+      // the eclipse: a dark disc swallowing a gold sun over her (a gold halo and corona flare, a soft dark disc covering its
+      // heart, streamed), falling onto her; at the first blow a dark ring wall and the ground cracking, at the second it breaks
+      // in a blinding ring: a wall of white-gold light, the rune ring and the ultimate's ray burst
+      const st = { a: 0 };
+      c.kit.add(null, 1.6, (e, k, dt) => {
+        if (!beat(st, dt, .05)) return; const t = e.t, q = Math.min(1, t / .95), y = top.y - q * q * 5, op = t < 1.35 ? 1 : Math.max(0, 1 - (t - 1.35) / .2), sz = 1 + q * .5;
+        mote(g, top.x, y, top.z, '#ffb83a', 2.4 * sz * op, .05, 1, .5); mote(g, top.x, y, top.z, '#ffe890', 3 * sz * op, .04, 4, .4);
+        MS0.p.x = top.x; MS0.p.y = y; MS0.p.z = top.z; MS0.size = 1.7 * sz * op; MS0.e = .5; emit(g, MS0);
+      });
       runStd(c, {
         impact(c, h, ctr, foes, i) {
-          if (h.beu < 2) { c.kit.wall(p.pos, { color: '#5a3a1a', r0: .5, r1: 5.5, h: .8, layers: 3, life: .45 }); c.kit.groundMark(p.pos, { kind: 'crack', r: 3.6, color: '#3a2412', life: 2.4 }); play('sv4_016_fall'); g.shake?.(.35); return; }
-          c.kit.wall(p.pos, { color: '#fff2c0', r0: .8, r1: 6.5, h: 1.4, layers: 3, life: .55 });
-          fl(c, { x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z }, { color: '#fff6d8', r: 5, life: .3 }); // (with the foes' flashes: one run)
-          c.kit.runes(p.pos, { n: 8, r: 4, color: '#ffd24a', life: 1, rise: .6, out: .3 });
-          for (const f of foes) fl(c, { x: f.pos.x, y: f.pos.y + 1.2, z: f.pos.z }, { color: '#ffe9a0', r: 1.1, life: .2 }); // (under the HP plates: one draw for all, vfx.js fl)
+          if (h.beu < 2) { c.kit.wall(p.pos, { color: '#5a3a1a', r0: .5, r1: 5.5, h: .8, layers: 3, life: .45, light: false }); c.kit.groundMark(p.pos, { kind: 'crack', r: 3.6, color: '#c89048', life: 2.4 }); glowSmoke(c, p.pos, { n: 5, r: 3, size: .7 }); play('sv4_016_fall'); g.shake?.(.35); return; }
+          c.kit.wall(p.pos, { color: '#fff2c0', r0: .8, r1: 6.5, h: 1.4, layers: 3, life: .55, light: false });
+          c.kit.runeRing(p.pos, { r: 6.5, life: .7, color: '#ffd24a', spin: 1.4 });
+          glowBurst(c, { x: p.pos.x, y: p.pos.y + 1.8, z: p.pos.z }, { color: '#ffd24a', size: 3.6, r: 6, n: 20, speed: 8, rays: 14, i: 8 });
           g.flash?.(.12, '#fff2c0'); g.shake?.(.5); g.hitstop?.(.08); play('sv4_016_burst');
           void i; void ctr;
         },
@@ -316,15 +315,19 @@ export default {
       const g = c.g;
       play('sv4_192_rumble', .9);
       runStd(c, {
-        telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 3.5, life, color: '#ff5a2a' }); c.kit.groundMark(pt, { kind: 'crack', r: 3.2, color: '#5a1a0a', life: 2.2, grow: .5 }); },
+        telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 3.5, life, color: '#ff5a2a' }); c.kit.groundMark(pt, { kind: 'crack', r: 3.2, color: '#ff5a2a', life: 2.2, grow: .5 }); },
         impact(c, h, ctr, foes) {
           const P = { x: ctr.x, y: g.world?.ground?.(ctr.x, ctr.z) ?? ctr.y, z: ctr.z }, f = Math.atan2(c.p.pos.x - P.x, c.p.pos.z - P.z);
-          const up = voxel(JAW, JAW_PAL, { px: .2, depth: 3 }), lo = voxel(LOWER, JAW_PAL, { px: .2, depth: 3 }), head = new THREE.Group();
-          up.position.set(-1.8, .25, 0); lo.position.set(-1.8, -.65, 0); head.add(up, lo); head.position.set(P.x, P.y - 1.5, P.z); head.rotation.y = f - PI / 2;
-          c.kit.add(head, .9, (e) => { const t = e.t, rise = t < .18 ? t / .18 : t < .6 ? 1 : Math.max(0, 1 - (t - .6) / .3); head.position.y = P.y - 1.5 + rise * 2.1; up.rotation.z = t < .12 ? .7 : Math.max(0, .7 - (t - .12) * 9); lo.rotation.z = -up.rotation.z * .6; });
-          c.kit.debris({ x: P.x, y: P.y + .3, z: P.z }, { n: 10, colors: ['#5a3a24', '#8a5a34', '#2a1a10'], size: .2, speed: 4.5, up: 7, life: 1.1 });
+          // the crocodile of the underworld: its maw opens under the foes (a deep red light in the ground) and its two rows of
+          // bone fangs of light shoot up from either side and close over them; dust and the ground's light
+          groundLight(c, P, { color: '#ff3a1a', r: 3.2, life: .8, e: .5, i: 26 });
+          for (let j = 0; j < 14; j++) {
+            const side = j < 7 ? 1 : -1, u = (j % 7) / 6 - .5, cx = Math.cos(f), cz = -Math.sin(f), x = P.x + cx * side * 1.9 + Math.sin(f) * u * 3.4, z = P.z + cz * side * 1.9 + Math.cos(f) * u * 3.4;
+            mote(g, x, P.y + .1, z, '#fff0d0', .34, .34, 2, 1.8, -cx * side * 5, 11, -cz * side * 5, .14);
+          }
+          glowBurst(c, { x: P.x, y: P.y + .8, z: P.z }, { color: '#ff6a3a', size: 2.2, r: 3, n: 16, speed: 6, ring: false });
+          glowSmoke(c, P, { n: 5, r: 2, color: '#6a5040', warm: '#a0705a', size: .6 });
           c.kit.wall(P, { color: '#ff6a3a', r0: .6, r1: 3.6, h: .6, layers: 2, life: .4 });
-          for (const e of foes) c.kit.flash({ x: e.pos.x, y: e.pos.y + 1, z: e.pos.z }, { color: '#ffb08a', r: 1, life: .18 });
           g.shake?.(.45); g.hitstop?.(.06); play('sv4_192_bite');
         },
       });

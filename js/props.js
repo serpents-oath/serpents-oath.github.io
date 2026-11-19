@@ -383,6 +383,11 @@ function crate(parent, x, y, z, s = 1, ry = 0, color = PAL.wood3) {
   for (const sy of [-1, 1]) for (const sz of [-1, 1]) box(g, e, t, t, dk, 0, s / 2 + sy * (s / 2 - t / 2), sz * (s / 2 - t / 2));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, t, e, t, dk, sx * (s / 2 - t / 2), s / 2, sz * (s / 2 - t / 2));
   beam(g, [-s / 2, t, s / 2 + .01], [s / 2, s - t, s / 2 + .01], t * .9, t * .4, dk);
+  if (WORLDLOOK.on) { // worldlook6 (Roy 19.11): the lid's boards and a batten across them, a painted merchant's mark on the front
+    for (const u of [-1, 1]) box(g, s * .8, s * .012, s * .03, '#3a2616', 0, s + s * .003, u * s / 6);
+    box(g, s * .14, s * .05, s * .8, dk, 0, s + s * .02, 0);
+    box(g, s * .3, s * .3, s * .012, '#7a2a1a', s * .18, s * .45, s / 2 + s * .045);
+  }
   return g;
 }
 // the kit's small dressing as builders on any group (js/online/mastervil.js, Roy 06.11: the masters' villages): each takes
@@ -395,6 +400,12 @@ function barrel(parent, x, y, z, s = 1) {
   tcyl(g, .3, .3, .8, PAL.wood3, 0, .4, 0, 8);
   tcyl(g, .34, .34, .4, PAL.wood3, 0, .4, 0, 8);
   for (const y2 of [.12, .4, .68]) tcyl(g, .345, .345, .05, PAL.iron, 0, y2, 0, 8, { noShadow: true });
+  if (WORLDLOOK.on) { // worldlook6: the head sunk in its chime, its boards and bung; dark staves down the belly
+    tcyl(g, .31, .31, .04, '#9a7448', 0, .81, 0, 8); tcyl(g, .25, .25, .02, PAL.wood3, 0, .825, 0, 8);
+    for (const u of [-.09, .09]) box(g, .48, .012, .02, '#3a2616', 0, .838, u);
+    tcyl(g, .045, .045, .02, '#2a1a10', .12, .84, .17, 5);
+    for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU; box(g, .025, .62, .02, '#4a3020', Math.cos(a) * .35, .4, Math.sin(a) * .35).rotation.y = -a; }
+  }
   return g;
 }
 function ropeCoil(parent, x, y, z, s = 1) {
@@ -764,6 +775,16 @@ export function makeDock(len = 12, W = 2.4) {
   for (const [dx, dz] of [[-.1, -.1], [.1, -.1], [-.1, .1], [.1, .1]]) box(r, .03, .36, .03, PAL.iron, lx + .42 + dx, Y + 1.8, lz + dz, { noShadow: true });
   const glow = dyn(box(r, .16, .26, .16, '#ffcf6a', lx + .42, Y + 1.8, lz, { basic: true, noShadow: true }));
   p.lamp = glow; p.light = anchor(r, lx + .42, Y + 1.8, lz); p.lightColor = '#ffb860';
+  if (WORLDLOOK.on) { // worldlook6 (Roy 19.11, detail the camera sees): a timber kerb along both edges with a lit top, the piles
+    // standing up through it as short posts, a row of iron nails over each stringer on every plank, and a hawser lashed round the outermost piles (no dice)
+    for (const sx of [-1, 1]) {
+      box(r, .22, .18, len - .1, PAL.woodD, sx * (W / 2 - .06), Y + .09, len / 2 + .05); box(r, .2, .03, len - .14, '#8a6a46', sx * (W / 2 - .06), Y + .19, len / 2 + .05, { noShadow: true });
+      for (let z = .5; z <= len - .2; z += 2.3) { tcyl(r, .16, .17, .42, '#4a3424', sx * (W / 2 + .02), Y + .21, Math.min(z, len - .25), 6); tcyl(r, .12, .12, .03, '#9a7a52', sx * (W / 2 + .02), Y + .43, Math.min(z, len - .25), 6, { noShadow: true }); }
+      for (let i = 0; i < n; i++) box(r, .05, .02, .05, PAL.iron, sx * (W / 2 - .12), Y + .01, (i + .5) * len / n, { noShadow: true });
+      mk(r, torusGeo(.2, .045, 4, 8), PAL.rope, sx * (W / 2 + .02), Y - .1, len - .25).rotation.x = HP;
+    }
+    for (let i = 0; i < n; i += 3) box(r, W - .3, .015, .03, '#4a3020', 0, Y + .004, i * len / n + .02, { noShadow: true }); // the darker gaps between some boards
+  }
   p.moor = anchor(r, W / 2 + 1.25, 0, len - 3);
   p.deck = { x: 0, z: len / 2, hw: W / 2, hd: len / 2, y: Y };
   circ(p, -.6 - e, 1.0, .5); circ(p, .55 + e, .7, .42); circ(p, -.7 - e, 2.4, .32); circ(p, lx + .1, lz, .2);
@@ -1792,6 +1813,11 @@ export function makeFence(len = 4, seed = 1) {
   const n = Math.max(1, Math.round(len / 2)), step = len / n, tops = [];
   for (let i = 0; i <= n; i++) { const x = -len / 2 + i * step, h = 1.1 + (R() - .5) * .15; const po = box(r, .14, h, .14, PAL.wood2, x, h / 2, 0); po.rotation.z = (R() - .5) * .08; tops.push([x, h]); }
   for (const y of [.45, .85]) for (let i = 0; i < n; i++) beam(r, [tops[i][0], y + (R() - .5) * .06, 0], [tops[i + 1][0], y + (R() - .5) * .06, 0], .08, .1, R() < .5 ? PAL.wood : PAL.wood3);
+  if (WORLDLOOK.on) for (const [x, h] of tops) { // worldlook6: each post sharpened to a lit point, a dark peg through it at each rail
+    cone(r, .1, .22, '#8a6a46', x, h + .1, 0, 4);
+    for (const [dx, dz, s2] of [[-.12, .08, 1], [.1, -.1, .8]]) cone(r, .14 * s2, .34 * s2, '#5a8a3a', x + dx, .15 * s2, dz, 4); // a tuft of grass at its foot
+    for (const y of [.45, .85]) box(r, .05, .05, .2, '#2e1e12', x, y, 0);
+  }
   rect(p, 0, 0, len / 2 + .08, .12);
   return done(p);
 }
@@ -1808,6 +1834,13 @@ export function makeCart(seed = 0) {
     for (const a of [0, HP]) rbox(r, .04, 1.1, .08, PAL.wood2, sx * 1.07, .62, -.2, a, 0, 0, { noShadow: true });
     cyl(r, .1, .3, PAL.iron, sx * 1.05, .62, -.2, 6).rotation.z = HP;
     beam(r, [sx * .5, .85, .9], [sx * .45, .12, 2.7], .1, .1, PAL.wood2);
+  }
+  if (WORLDLOOK.on) { // worldlook6 (Roy 19.11): the bed's floor boards, a lit cap on the side boards, stakes at the corners, an iron
+    // strap round the tailboard
+    for (let i = 1; i < 6; i++) box(r, .02, .01, 2.4, '#3a2616', -.8 + i * 1.6 / 6, .965, -.2, { noShadow: true });
+    for (const sx of [-1, 1]) { box(r, .14, .05, 2.54, '#c8a070', sx * .78, 1.37, -.2, { noShadow: true }); for (const z of [-1.4, 1.0]) box(r, .1, .7, .1, PAL.wood2, sx * .82, 1.25, z);
+      box(r, .02, .16, 2.4, '#2a5a8a', sx * .83, 1.16, -.2, { noShadow: true }); for (let i = 0; i < 6; i++) box(r, .03, .07, .07, '#e8b83a', sx * .84, 1.16, -1.25 + i * .42, { noShadow: true }); } // a painted blue band with ochre dots down each side
+    box(r, 1.64, .06, .1, PAL.iron, 0, 1.2, -1.47, { noShadow: true }); box(r, 1.4, .16, .02, '#2a5a8a', 0, 1.06, -1.5, { noShadow: true });
   }
   if (kind === 0) { ball(r, .95, PAL.straw, 0, 1.25, -.2, 1).scale.set(.85, .55, 1.35); for (let i = 0; i < 4; i++) box(r, .5, .04, .04, PAL.straw2, (R() - .5) * 1, 1.6, -.9 + i * .5, { noShadow: true }); }
   else if (kind === 1) { for (let i = 0; i < 5; i++) amphora(r, -.45 + (i % 2) * .9, .96, -1.1 + Math.floor(i / 2) * .75, .6, i % 2 ? PAL.terra : '#c8743a', i); }
@@ -2882,8 +2915,19 @@ function sgable(p, kind, L, D, RH, tint, x, y, z, o = {}) {
     poly(p, kind, [A, B, C, Dd], tint, { n: Nv(0, hd, s * RH), uv: [[-hl / S + uo[0], uo[1]], [hl / S + uo[0], uo[1]], [hl / S + uo[0], sl / S + uo[1]], [-hl / S + uo[0], sl / S + uo[1]]], ao: o.ao });
     poly(p, 'flat', [P(-hl, -th, s * hd), P(hl, -th, s * hd), P(hl, 0, s * hd), P(-hl, 0, s * hd)], edge, { n: Nv(0, 0, s) });
     for (const e of [-1, 1]) poly(p, 'flat', [P(e * hl, -th, s * hd), P(e * hl, 0, s * hd), P(e * hl, RH, 0), P(e * hl, RH - th, 0)], edge, { n: Nv(e, 0, 0) });
+    if (WORLDLOOK.on && kind === 'tile' && hd >= 1 && o.ribs !== false) { // worldlook5 (Roy 19.11, architectural detail): modelled cover
+      // tiles down the slope over the pan tiles' joints, one every .75 m, plain (they catch the light and the outline), each one's dark
+      // round mouth at the eave
+      const n = Math.max(2, Math.round(L / .75)), w = .09, hh = .085, oy = hh * hd / sl, oz = hh * s * RH / sl;
+      for (let i = 0; i < n; i++) {
+        const u = -hl + (i + .5) * L / n, E = [u, 0, s * hd], T = [u, RH, 0];
+        for (const e of [-1, 1]) poly(p, 'flat', [P(E[0] + e * w, .01, E[2]), P(T[0] + e * w, RH + .01, 0), P(T[0], RH + oy, oz), P(E[0], oy, E[2] + oz)], tint, { n: Nv(e * .7, hd / sl, s * RH / sl), k: e > 0 ? .8 : 1.14 });
+        poly(p, 'flat', [P(E[0] - w, .01, E[2]), P(E[0] + w, .01, E[2]), P(E[0], oy, E[2] + oz)], '#3a1c10', { n: Nv(0, 0, s) });
+      }
+    }
   }
   if (o.ridge !== false) sbox(p, 'flat', L + .06, .2, .36, o.ridge || edge, ...P(0, RH + .02, 0), { ry, skip: 'ny' });
+  if (WORLDLOOK.on && o.ridge !== false && kind === 'tile' && hd >= 1) for (let i = 0, n = Math.max(1, Math.round(L / .9)); i <= n; i++) sbox(p, 'flat', .14, .26, .44, o.ridge || edge, ...P(-hl + i * L / n, RH + .01, 0), { ry, skip: 'ny' }); // worldlook5: the ridge tiles' collars
 }
 // hipped roof: like sgable but the ends slope too (L >= D); o.ry turns it
 function ship(p, kind, L, D, RH, tint, x, y, z, o = {}) {
@@ -2897,6 +2941,10 @@ function ship(p, kind, L, D, RH, tint, x, y, z, o = {}) {
     poly(p, 'flat', [P(s * hl, -th, -hd), P(s * hl, -th, hd), P(s * hl, 0, hd), P(s * hl, 0, -hd)], edge, { n: Nv(s, 0, 0) });
   }
   if (rl > 0) sbox(p, 'flat', rl * 2 + .1, .2, .34, o.ridge || edge, ...P(0, RH + .02, 0), { ry, skip: 'ny' });
+  if (WORLDLOOK.on) for (const s of [-1, 1]) for (const t of [-1, 1]) { // worldlook4 (Roy 19.11, architectural detail): a cap of ridge tiles down each hip
+    const dx = s * (rl - hl), dz = -t * hd, l = Math.hypot(dx, dz), qx = -dz / l * .1, qz = dx / l * .1;
+    poly(p, 'flat', [P(s * hl + qx, .05, t * hd + qz), P(s * hl - qx, .05, t * hd - qz), P(s * rl - qx, RH + .06, -qz), P(s * rl + qx, RH + .06, qz)], o.ridge || edge, { n: Nv(s * hl, 2, t * hd) });
+  }
 }
 // square pyramid roof (half-width hw, height h) with eave edges
 function spyr(p, kind, hw, h, tint, x, y, z, o = {}) {
@@ -4278,6 +4326,18 @@ function gCurtain(p, S, L, o = {}) {
   if (S.id === 'myc') sbox(p, 'flat', L, .3, T * 2 + .1, CC.woodD, 0, H - .5, 0, { skip: 'ny py' });
   crenel(p, S, L, 0, H, T - .25, 0, R);
   sbox(p, mk, L, .45, .28, W, 0, H + .225, -T + .14, { top: S.cap });
+  if (WORLDLOOK.on) { // worldlook6 (Roy 19.11, architectural detail on what the camera sees): the wall walk laid in slabs (two staggered
+    // courses of joints), a moulded string course along both faces, and every ~3 m a stone spout through the breastwork with the
+    // dark streak the rain left down the outer face; no dice used, so the wall's own extras stay as they were
+    const wy = H + .006, half = T - .5, nj = Math.max(2, Math.round(L / 1.3));
+    for (let i = 0; i <= nj; i++) for (const [z0, z1, o2] of [[-T + .28, -.05, 0], [.05, half, .5]]) { const u = -hl + Math.min(nj, i + o2) * L / nj; if (u <= -hl + .05 || u >= hl - .05) continue; poly(p, 'flat', [[u - .04, wy, z1], [u + .04, wy, z1], [u + .04, wy, z0], [u - .04, wy, z0]], '#8a7e6a', { n: [0, 1, 0] }); }
+    poly(p, 'flat', [[-hl, wy, .05], [hl, wy, .05], [hl, wy, -.05], [-hl, wy, -.05]], '#8a7e6a', { n: [0, 1, 0] });
+    sbox(p, S.ck, L, .2, T * 2 + .18, S.cap, 0, H * .52, 0, { skip: 'ny py' });
+    const ns = Math.max(1, Math.round(L / 3));
+    for (let i = 0; i < ns; i++) { const u = -hl + (i + .5) * L / ns;
+      sbox(p, S.ck, .22, .16, .55, S.cap, u, H + .12, T + .02);
+      frect(p, 'flat', u, H - 1.1, T + .006, 0, 1, .3, 1.9, W, { tints: ['#9a907c', '#9a907c', '#5e5648', '#5e5648'] }); }
+  }
   if (o.extras === false) return;
   if (S.id === 'rus' || S.id === 'ath') { const ni = S.id === 'rus' ? 2 + Math.floor(R() * 2) : Math.floor(R() * 1.6); for (let i = 0; i < ni; i++) ivy(p, (R() - .5) * (L - 2), BH - .15, T, 0, 1, 1.0 + R() * 2.4, R, .8 + R() * .7); }
   if (S.id === 'rus') for (let k = 0; k < 3; k++) { const mx = (R() - .5) * (L - 1.5), w = .7 + R() * 1.1; poly(p, 'flat', [[mx - w / 2, .05, BT + .05], [mx + w / 2, .05, BT + .05], [mx + w * .2, .5 + R() * .4, BT - .15], [mx - w * .3, .45, BT - .12]], k % 2 ? CC.moss : '#9aa25a', { n: [0, .3, 1] }); }
@@ -4409,6 +4469,12 @@ function gPortal(p, S, o) {
   }
   // parapets along the top, front and back
   crenel(p, S, X * 2, 0, HB, D - .25, 0, R); crenel(p, S, X * 2, 0, HB, -D + .25, 0, R);
+  if (WORLDLOOK.on) { // worldlook6 (Roy 19.11): the gate's top laid in slabs like the wall walk; cart ruts worn down the passage
+    const wy = HB + .006, nj = Math.max(2, Math.round(X * 2 / 1.3)), J = '#8a7e6a';
+    for (let i = 1; i < nj; i++) for (const [z0, z1, o2] of [[-D + .5, 0, 0], [0, D - .5, .5]]) { const u = -X + (i + o2) * X * 2 / nj; if (u >= X - .05) continue; poly(p, 'flat', [[u - .04, wy, z1], [u + .04, wy, z1], [u + .04, wy, z0], [u - .04, wy, z0]], J, { n: [0, 1, 0] }); }
+    poly(p, 'flat', [[-X, wy, .05], [X, wy, .05], [X, wy, -.05], [-X, wy, -.05]], J, { n: [0, 1, 0] });
+    if (!o.water) for (const s of [-1, 1]) poly(p, 'flat', [[s * PW * .32 - .14, .05, D + .4], [s * PW * .32 + .14, .05, D + .4], [s * PW * .32 + .14, .05, -D - .4], [s * PW * .32 - .14, .05, -D - .4]], '#7a6e5c', { n: [0, 1, 0], k: .9 });
+  }
   // the outer face
   const F = { x: 0, z: D, nx: 0, nz: 1 };
   if (kind === 'lintel') { // Doric antae, a great lintel with a meander, a triglyph frieze and a pediment with an owl shield
@@ -4620,6 +4686,7 @@ function hHouse(variant, seed, color, o = {}) {
     sbox(p, 'plas', W, H - SOC, D, PL, x, SOC + (H - SOC) / 2, z, { skip: 'ny py', jit: .04, ao: [SOC, SOC + 1.4, .92] });
     sbox(p, 'flat', W + .02, .1, D + .02, S.tr[0], x, H - .3, z, { skip: 'ny py' });
     if (o.storey) sbox(p, 'flat', W + .08, .1, D + .08, S.cap, x, o.storey, z, { skip: 'ny py' });
+    if (WORLDLOOK.on) { sbox(p, 'iso', W + .2, .14, D + .2, S.cap, x, H - .07, z, { skip: 'ny' }); sbox(p, 'iso', W + .1, .08, D + .1, S.cap, x, SOC + .04, z, { skip: 'ny py' }); } // worldlook4: a stone cornice under the eaves, a string course over the socle
     // worldlook: dressed-stone antae up the four corners, a pale lit edge on every corner of the block as a sprite's lit rim
     if (WORLDLOOK.on) for (const sx of [-1, 1]) for (const sz of [-1, 1]) sbox(p, 'iso', .22, H - SOC - .36, .22, S.cap, x + sx * (W / 2 - .07), SOC + (H - SOC - .36) / 2, z + sz * (D / 2 - .07), { skip: 'ny py' });
     return o.noRoof ? H : hroof(W, D, H, x, z);
@@ -4632,7 +4699,13 @@ function hHouse(variant, seed, color, o = {}) {
     sgable(p, 'tile', L, .5, .14, RF, x, h, z, { ry, ridge: false, edge: S.rfE, th: .08 });
   };
   const court = (xa, xb, za, zb, k = 'cob') => poly(p, k, [[xa, .03, za], [xb, .03, za], [xb, .03, zb], [xa, .03, zb]], k === 'cob' ? S.cob : EARTH, { n: [0, 1, 0] });
-  const win = (F, u, y, w = .42, h = .5) => { ff(p, 'flat', F, u, y, .012, w + .18, h + .18, S.cap); ff(p, 'flat', F, u, y, .024, w, h, DARK); ff(p, 'flat', F, u, y, .03, .05, h, CC.woodD); };
+  const win = (F, u, y, w = .42, h = .5) => { ff(p, 'flat', F, u, y, .012, w + .18, h + .18, S.cap); ff(p, 'flat', F, u, y, .024, w, h, DARK); ff(p, 'flat', F, u, y, .03, .05, h, CC.woodD);
+    if (WORLDLOOK.on) { // worldlook4 (Roy 19.11, architectural detail): a projecting stone sill and lintel, and on most windows a pair of
+      // painted plank shutters folded back (picked by a hash of the window's place, not the house's dice: the layout stays as it was)
+      fbx(p, 'iso', F, u, y - h / 2 - .13, .07, w + .36, .08, .16, S.cap); fbx(p, 'iso', F, u, y + h / 2 + .15, .05, w + .32, .11, .1, S.cap);
+      const hh = Math.abs(Math.sin(u * 12.9898 + y * 78.233 + F.x * 3.1 + F.z * 1.7 + seed) * 43758.5453) % 1;
+      if (hh < .75) { const sc = S.shut[Math.floor(hh / .75 * S.shut.length)]; for (const sd of [-1, 1]) { ff(p, 'plank', F, u + sd * (w / 2 + .2), y, .035, w / 2 + .02, h + .1, sc); ff(p, 'flat', F, u + sd * (w / 2 + .2), y, .04, w / 2 - .04, .05, CC.woodD); } }
+    } };
   const door = (F, u, o = {}) => { // plain plank door in stone jambs under a lintel block, a threshold step
     const w = o.w ?? .95, h = o.h ?? 2.0;
     ff(p, 'flat', F, u, h / 2 + .05, .012, w + .3, h + .1, S.cap);
@@ -5442,6 +5515,14 @@ export function makeStatueBase(kind = 0, seed = 1) {
   sbox(p, WK, 1.2, 1.5, 1.2, M2, 0, 1.19, 0, { jit: .04 }); sbox(p, 'flat', 1.45, .16, 1.45, M, 0, 2.02, 0); sbox(p, 'flat', 1.3, .1, 1.3, M2, 0, 2.15, 0);
   const F = { x: 0, z: .6, nx: 0, nz: 1 }; for (let i = 0; i < 3; i++) ff(p, 'flat', F, (R() - .5) * .1, 1.55 - i * .2, .01, .8 - i * .12, .05, '#6a6050');
   ff(p, 'flat', F, 0, 1.85, .012, 1.0, .07, S.gold || '#d9a63a');
+  if (WORLDLOOK.on) { // worldlook6 (Roy 19.11): a laurel wreath hung on the front with its ribbon, offerings on the step
+    // (all in the prop's own baked buffers: no meshes of their own)
+    const FW = { x: 0, z: .6, nx: 0, nz: 1 };
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; ff(p, 'flat', FW, Math.cos(a) * .24, 1.22 + Math.sin(a) * .24, .02, .13, .11, i % 2 ? '#4f7a34' : '#6a9a44'); }
+    for (const s2 of [-1, 1]) ff(p, 'flat', FW, s2 * .07, .88, .025, .07, .36, '#b8302a');
+    for (const [x, c] of [[-.55, '#e8b83a'], [.5, '#d8344a']]) { sbox(p, 'flat', .16, .12, .16, c, x, .5, .72); sbox(p, 'flat', .12, .08, .12, '#4f7a34', x + .12, .48, .7); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) sbox(p, 'flat', .22, .14, .22, M, sx * .56, 2.27, sz * .56);
+  }
   const col = [CC.bronze, '#ece6d8', '#d9a63a', '#e2dccb'][kind], rig = makeStatue(col, kind !== 1), P = (o, x, y, z) => o.rotation.set(x, y, z);
   if (kind === 0) { P(rig.armR, -2.7, 0, -.15); P(rig.elbowR, -.3, 0, 0); P(rig.armL, -.5, 0, .35); P(rig.legL, -.3, 0, 0); P(rig.legR, .2, 0, 0); const sh = new THREE.Group(); rig.elbowL.add(sh); sh.position.set(.1, -.2, .06); cyl(sh, .32, .06, col, 0, 0, 0, 10).rotation.z = HP; rod(rig.handR, [0, -1.2, 0], [0, 1.4, 0], .03, col, 4); }
   else if (kind === 1) { P(rig.armR, -1.2, 0, -.2); P(rig.elbowR, -.6, 0, 0); P(rig.armL, -.2, 0, .15); }

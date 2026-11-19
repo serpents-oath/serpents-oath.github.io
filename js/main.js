@@ -483,7 +483,7 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   const H = g.hero, W = H.W;
   if (g.statDamage) mul *= g.statDamage(extra); // BETA ONLINE Phase E: STR on physical hits, INT on magic ones (js/online/stats.js); never set in the campaign
   // round 31 (Roy): a skill's blow rolls its crit like a swing does (her crit, her weapon's, a skill's own critAdd)
-  const { dmg, crit } = swingDamage(H, mul, Math.random, (g.critBonus || 0) + (extra.critAdd || 0) + (extra.tick2 ? 0 : g.items?.critAdd(e) || 0), extra.skill ? skillBase(W) : undefined);
+  const { dmg, crit, top } = swingDamage(H, mul, Math.random, (g.critBonus || 0) + (extra.critAdd || 0) + (extra.tick2 ? 0 : g.items?.critAdd(e) || 0), extra.skill ? skillBase(W) : undefined);
   if (crit && !extra.skill) g.feelCrit = true; // feel62: playerHit's camera jolt on a crit (combatfeel.js CAM)
   let amount = dmg;
   // round 33: the worn sets' and the weapon family's effect on this blow (passives.js)
@@ -499,7 +499,7 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   if (cheatOn(g, 'onehit')) { amount = Math.max(amount, e.hp * 4 + 10); if (e.T?.mimic) extra = { ...extra, magic: true }; }
   // round 33: what this blow should be (her level and gear, the move's weight; no roll, no crit, no short blessing): the number's shade
   const expect = (extra.skill ? skillBase(W) : W.dmg) * Math.max(.01, H.stats.power - (H.temp?.power || 0)) * mul;
-  const r = e.damage(amount, from, { heavy, crit, style: W.style, el: W.element, expect, ...extra });
+  const r = e.damage(amount, from, { heavy, crit, style: W.style, el: W.element, expect, ...extra, rollTop: !!top }); // (rollTop: the roll's top 5%, the purple number: dmgfont, rpg.js TOP_BAND)
   g.fightAt = g.time; g.hasAttacked = true; // she's fighting (see combatTick), and has struck
   if (r !== true) return r;
   if (!extra.tick2) g.items?.post(e, amount, info); // (a skill's second tick never procs)
@@ -551,7 +551,7 @@ function hitLines(e, mul, heavy, from, extra, n) {
   let ex = 1; for (const s of SPECIALS) if (s.type === 'execute' && e.hp / e.maxHp < s.below) { ex *= s.mult; audio.sfxPlay('proc_execute'); }
   const amt = rolls.map((r, i) => (r.dmg * P.mul + (i ? 0 : P.add)) * edge * ex);
   if (cheatOn(g, 'onehit')) { amt[0] = Math.max(amt[0], e.hp * 4 + 10); if (e.T?.mimic) extra = { ...extra, magic: true }; }
-  const col = { k: ++colSerial, n }, line = (i) => ({ heavy, crit: rolls[i].crit, style: W.style, el: W.element, expect: expect / n, ...extra, col: { ...col, i } });
+  const col = { k: ++colSerial, n }, line = (i) => ({ heavy, crit: rolls[i].crit, style: W.style, el: W.element, expect: expect / n, ...extra, rollTop: !!rolls[i].top, col: { ...col, i } });
   const r = e.damage(amt[0], from, line(0));
   g.fightAt = g.time; g.hasAttacked = true;
   if (r !== true) return r; // (a miss, a ward, a block: the whole blow, as before)

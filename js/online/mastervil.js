@@ -76,6 +76,36 @@ export const PAL = { stone: '#d6cdb8', stone2: '#c4bba6', marble: '#e6dfcf', rub
   wood: '#5e3d22', wood2: '#6a4a2a', wood3: '#7a5230', wood4: '#8a6a42', wood5: '#4a3220', thatch: '#c9ab6e', plaster: '#e8dcc4', pave: '#b8ad96', pave2: '#a89e88', pave3: '#c8bea8', paveD: '#8f8a96', paveD2: '#7a7684' };
 const TEX = { [PAL.stone]: ['iso', 1, 'flute'], [PAL.stone2]: ['ash', 1, 'flute'], [PAL.marble]: ['marb', 1, 'flute'], [PAL.rub]: 'rub', [PAL.rub2]: 'rub', [PAL.rub3]: 'rub', [PAL.bas]: ['iso', 1.1], [PAL.bas2]: ['iso', 1.1, 'flute'], [PAL.bas3]: ['ash', 1.1],
   [PAL.grey]: 'rub', [PAL.grey2]: 'rub', [PAL.wood]: 'grain', [PAL.wood2]: 'grain', [PAL.wood3]: 'plank', [PAL.wood4]: 'plank', [PAL.wood5]: 'grain', [PAL.thatch]: 'thatch', [PAL.plaster]: 'plas', [PAL.pave]: 'cob', [PAL.pave2]: 'cob', [PAL.pave3]: 'cob', [PAL.paveD]: 'cob', [PAL.paveD2]: 'cob' };
+// worldlook5 (Roy 19.11 "all buildings need to look much better"): Hecate's basalt temple dressed, its shape kept (Roy 06.11:
+// "the temple kept as it stands"); the same footprint, height, door and colliders. The low gable gets slates (PAL.basT, the
+// kit's slate texture in basalt) and cover-tile ribs where it shows over the entablature, a ridge cap with a silver acroterion
+// at each end and the gap under each gable filled; the entablature's open top a lit coping with antefixes along its edges and
+// an acroterion at each corner; echinus capitals and torus bases on the columns; a pale nosing on each step's front.
+// Baked with the rest of the village (no extra draws).
+PAL.basT = '#3a3744'; TEX[PAL.basT] = ['slate', 1.1];
+function basaltDress(tp, BS, BS2, BS3) {
+  const A = .2, ca = Math.cos(A), sa = Math.sin(A), MOON = '#cfd3de', LIP = '#5a5566', U0 = -2.98, U1 = .2, UM = (U0 + U1) / 2, UL = U1 - U0;
+  for (const sx of [-1, 1]) {
+    // the slab (6.2 x .25 x 9 at x = sx*2.9, y 6.6, z-rotation -sx*A): the point at distance u along its top, lifted by o
+    const nx = sx * sa, ny = ca, at = (u, o) => [sx * 2.9 + sx * ca * u + nx * (.125 + o), 6.6 - sa * u + ny * (.125 + o)];
+    const tl = box(tp, UL, .06, 9.04, PAL.basT, ...at(UM, .03), 0); tl.rotation.z = -sx * A;
+    for (let i = 0; i < 12; i++) { const rb = box(tp, UL, .11, .14, BS2, ...at(UM, .08), -4.2 + i * 8.4 / 11); rb.rotation.z = -sx * A; }
+    // the entablature's top beyond the slab (|x| 3.06..5.9): a lit coping on its edges, antefixes along the flank
+    box(tp, .3, .14, 9.1, LIP, sx * 5.95, 6.8, 0);
+    for (const e of [-1, 1]) box(tp, 2.95, .14, .3, LIP, sx * 4.5, 6.8, e * 4.45);
+    for (let i = 0; i < 11; i++) box(tp, .1, .3, .24, BS2, sx * 6.0, 7.0, -3.8 + i * 7.6 / 10);
+    for (const e of [-1, 1]) { cone(tp, .24, .5, MOON, sx * 5.75, 7.12, e * 4.3, 5); }
+  }
+  box(tp, .5, .24, 9.3, BS2, 0, 7.44, 0); box(tp, .34, .08, 9.34, LIP, 0, 7.58, 0);
+  for (const e of [-1, 1]) {
+    cone(tp, .3, .64, MOON, 0, 7.94, e * 4.55, 6); ball(tp, .15, MOON, 0, 8.28, e * 4.55, 0);
+    // the gap under the gable, over the frieze: a flat triangle (a three-sided prism)
+    const ty = cyl(tp, 1, .16, BS, 0, 6.853, e * 4.38, 3); ty.rotation.x = -PI / 2; ty.scale.set(1.77, 1, .207);
+  }
+  for (let i = 0; i < 4; i++) for (const sz of [-3.6, 3.6]) { const x = -4.2 + i * 2.8; tcyl(tp, .5, .36, .2, BS2, x, 4.9, sz, 10); tcyl(tp, .46, .46, .12, BS3, x, 1.36, sz, 10); }
+  for (const sx of [-5, 5]) for (const sz of [-1.2, 1.2]) { tcyl(tp, .5, .36, .2, BS2, sx, 4.9, sz, 10); box(tp, .9, .2, .9, BS3, sx, 5.1, sz); }
+  for (const [w, d, y] of [[12.5, 9.5, .4], [11.8, 8.8, .8], [11, 8, 1.1]]) box(tp, w + .04, .07, .1, LIP, 0, y - .035, d / 2 - .03);
+}
 export function kit(g, h) {
   const root = new THREE.Group(), stat = new THREE.Group(), lay = new THREE.Group(); root.name = 'mastervil_' + h.id;
   root.add(lay); lay.add(stat); lay.position.set(h.x, 0, h.z); lay.rotation.y = VIEW;
@@ -215,6 +245,7 @@ export function kit(g, h) {
       for (const sx of [-5, 5]) for (const sz of [-1.2, 1.2]) { cyl(tp, .36, 4, BS2, sx, 3.1, sz, 10); box(tp, .86, .2, .86, BS3, sx, 1.2, sz); }
       box(tp, 11.6, .5, 8.6, BS3, 0, 5.45, 0); box(tp, 11.8, 1.3, 8.8, BS, 0, 6.1, 0); for (let i = 0; i < 14; i++) box(tp, .25, .9, .06, '#e2b84a', -5.4 + i * .83, 6.1, 4.42); for (const sx of [-1, 1]) { const rf = box(tp, 6.2, .25, 9, BS3, sx * 2.9, 6.6, 0); rf.rotation.z = -sx * .2; }
       box(tp, 9, 3.6, .2, BS3, 0, 3, -3.4);
+      if (PR.WORLDLOOK.on) basaltDress(tp, BS, BS2, BS3);
       const cr = new THREE.Mesh(new THREE.TorusGeometry(.6, .08, 6, 20, PI * 1.3), new THREE.MeshBasicMaterial({ color: '#c9cfdc' })); cr.position.set(0, 6.2, 4.45); cr.rotation.z = PI * .85; tp.add(cr);
       const st = new THREE.Group(); st.position.set(0, 1.1, -1.5); tp.add(st); cyl(st, .7, .6, BS2, 0, .3, 0, 10);
       for (let i = 0; i < 3; i++) { const f = new THREE.Group(); f.rotation.y = i / 3 * TAU; st.add(f); tcyl(f, .18, .28, 1.9, '#c8c4d0', 0, 1.55, .2, 7); ball(f, .16, '#d8d4e0', 0, 2.65, .22, 1); }
