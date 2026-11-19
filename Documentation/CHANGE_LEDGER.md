@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — The world in the character's painted style, part 4: architectural detail on the buildings (branch `worldlook4`)
+- **Asked:** after part 3's review ("small steps; the warrior hall and hamlet look almost the same"): baked geometry detail is allowed. Footprint, position, size, doorways, collision, names and layout stay the same, and the detail merges into the existing baked meshes.
+- **Changed (geometry, all merged into the existing bakes):**
+  - The four class halls (js/online/masterhouse.js `dressRoof`): a cap of ridge tiles down every hip of both hipped roofs, a fascia board along the eaves, antefixes along the front eave, a row of dentils under the trim band and a frieze in the master's colour.
+  - Houses of the class villages and Athens (js/props.js): projecting stone sills and lintels on the windows, and painted plank shutters folded back on most of them. The shutters are picked by a hash of the window's place, not the house's dice, so the layouts are unchanged. Also a stone cornice under the eaves, a string course over the socle, and ridge-tile caps down every hip of the kit's hipped roofs (`ship`).
+  - Hamlet huts, farmhouses and coast houses (js/wvu/buildings.js): a plinth course (a timber sill where there is no socle); oak corner posts and a wall plate on rubble, adobe and log walls; thick thatch courses and barge boards on gable roofs; a planter box under shuttered windows; a timber hood on brackets over doors. The thatch texture is now painted with strands.
+- **Not changed:** footprints, colliders, doors, anchors, names, layouts, the RNG sequence of every builder.
+- **Performance:**
+  - Meshes per village, the built feature counted (master -> worldlook4, before the hip caps were added): warrior 945 -> 945, archer 698 -> 698, rogue 622 -> 622, mage 453 -> 453. Shadow casters are unchanged.
+  - Triangles: warrior +2.5k (342k), archer +1.0k (613k), rogue +3.2k (256k), mage 0.
+  - Main-view draws are the same within run-to-run noise: warrior houses 35/34, warrior hall from the back 36/36-37, archer 65/65-66, hamlet 151-158/158-159, Athens 63-172/148-171.
+  - No new programs and no new materials: everything uses the existing kit tiles, the wvu atlas and the painted toon bake.
+- **Pictures:** `/mnt/project-files/serpents-oath/shots/worldlook4_{halls,houses_hut}_before_after.jpg`.
+- **Limits:**
+  - At the default camera the halls' roofs are cut away while she stands under them; the roof detail shows from outside.
+  - The windows, shutters and cornices of the village houses are mostly on faces turned away from the fixed camera. The hip caps are what shows.
+  - The mages' hall (Hecate's temple) is unchanged.
+
 ## 2026-11-19 — The world in the character's painted style, part 3: halls pushed further, trees and rocks (branch `worldlook3`)
 - **Asked:** after the review of part 2: make the halls look much better (stronger values, lit rims, shade at wall bases and under eaves, painted detail on the big flat stone, banners with folds and trims, a readable rogue hall), then field props, rocks, trees and ground.
 - **Changed (js/worldpal.js, surfaces only):**
