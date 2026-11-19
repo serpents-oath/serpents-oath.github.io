@@ -1238,7 +1238,7 @@ function syncHud(force) {
     const blocked = !meetsNeeds(s, H.W.style, H) || !!lockLv; // round 23: a shield skill needs a worn shield
     const rc = !!g.skillFx?.recasts?.[id]?.ready; // round 31: a double cast's second cast is waiting (free)
     // (Roy 05.11: a skill with no cooldown shows the short wait of its own animation as its ring; cdTotal 0 hides the tooltip's cooldown line)
-    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
+    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIconOf(id), color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
   }), barSlots()); }
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
@@ -1275,6 +1275,13 @@ window.addEventListener('beforeunload', (e) => { if (g.state !== 'play' || g.lea
 g.onNoStamina = () => { ui.staminaFlash?.(); };
 const skillIcons = {};
 for (const id of Object.keys(SKILLS)) iconFor(id).then((u) => { skillIcons[id] = u; }).catch(() => {});
+// hotfix (Roy 19.11, "no skill icons"): a skill registered after this file loaded (SKILLS V4 online, skillsv4/registry.js) was
+// never asked for its icon, so the bar showed empty tiles; ask once, on first sight, and redraw when it is ready
+const skillIconAsked = new Set();
+function skillIconOf(id) {
+  if (id && !(id in skillIcons) && SKILLS[id] && !skillIconAsked.has(id)) { skillIconAsked.add(id); iconFor(id).then((u) => { skillIcons[id] = u; syncHud(true); redrawKeyboard(); }).catch(() => {}); }
+  return skillIcons[id];
+}
 
 // ---------------- player death ----------------
 g.onPlayerDeath = async () => {
@@ -2606,7 +2613,7 @@ function describeAction(a) {
   if (A.group !== 'skill') return A;
   const id = g.hero?.slots[A.slot], s = id && SKILLS[id];
   if (!s) return { name: KX.emptySlot, short: '', pi: null, empty: true };
-  return { name: s.name, short: '', icon: skillIconFor(id, weaponCat(g.hero, itemInfo)) || skillIcons[id] || null, pi: 'bolt', color: s.color };
+  return { name: s.name, short: '', icon: skillIconFor(id, weaponCat(g.hero, itemInfo)) || skillIconOf(id) || null, pi: 'bolt', color: s.color };
 }
 // actions the tray can hold: every fixed action, and the skill places that hold a skill (round 30: however many there are)
 const bindable = () => [...Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill'), ...(g.hero?.slots || []).map((id, i) => (id ? 'skill' + i : null)).filter(Boolean), ...(g.bar?.list() || []).map((e, i) => (e && e.k === 'i' ? 'quick' + i : null)).filter(Boolean)]; // (a quick slot holding an action mirrors that action's own key: it has none of its own to wait for)
@@ -2660,7 +2667,7 @@ function barView() {
   const H = g.hero, out = [];
   for (const i of barSlots()) {
     const id = H.slots[i], s = id && SKILLS[id];
-    out.push({ zone: 'S', i, id: id || '', empty: !s, name: s?.name, icon: s ? skillIconFor(id, weaponCat(H, itemInfo)) || skillIcons[id] || null : null, key: keys.keyOf('skill' + i), color: s?.color });
+    out.push({ zone: 'S', i, id: id || '', empty: !s, name: s?.name, icon: s ? skillIconFor(id, weaponCat(H, itemInfo)) || skillIconOf(id) || null : null, key: keys.keyOf('skill' + i), color: s?.color });
   }
   for (const p of [0, 1]) out.push({ zone: 'P', i: p, id: 'potion' + p, empty: false, name: ACTION['potion' + p].name, pi: p ? 'potion-mp' : 'potion', key: keys.keyOf('potion' + p) });
   for (const q of g.bar.view()) out.push({ zone: 'Q', i: q.i, id: q.id, empty: false, name: q.name, icon: q.icon, pi: q.pi, short: q.short, key: q.key, count: q.count });
@@ -2688,7 +2695,7 @@ function openKeys(skillId, itemId) {
   audio.sfxPlay('ui');
   return openKeyboard(document.getElementById('ui'), {
     describe: describeAction, tray: () => keys.unbound(bindable()), bindSkill,
-    pickSkill: s ? { id: s.id, name: s.name, icon: skillIcons[s.id], color: s.color } : null,
+    pickSkill: s ? { id: s.id, name: s.name, icon: skillIconOf(s.id), color: s.color } : null,
     pickItem: itemId && ITEMS[itemId] ? { id: itemId, name: ITEMS[itemId].name } : null,
     bar: g.bar, barView,
     onChange: keysChanged,
