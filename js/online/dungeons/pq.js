@@ -9,6 +9,10 @@
 // each round's song by sound only (pqear.js; no light, glyph or order on the stones), three songs of 3, 4 and 5 notes, the host
 // checks every note (apply); a wrong note: the red NOPE of the damage font over her head and a comic boing (event); while it is
 // open and she is in its room the camera steps back just enough to show every stone and the party (pqear.js).
+// nopebig (Roy 20.11: "the NOPE should be huge on the screen, and everyone in the PQ should see it, everyone in the same room"):
+// the host's check sends the wrong note's event to every page of the run as before (send: { nope, r, t, w: who played it });
+// each page decides by its own room (nopeHere: her hero in that room, or she played it) and shows the big red NOPE in the
+// middle of the screen (pqear.js bigNope) with the boing; pages in another room show neither (the toast stays as it was).
 import * as THREE from '../../three.module.min.js';
 import { t } from '../../i18n.js';
 import { ETYPES } from '../../entities.js';
@@ -19,6 +23,7 @@ import { CONTENT, TASK_TX } from './content.js';
 import { BOSSES } from './data.js';
 import { seeded } from './rules.js';
 import { inShape } from './boss.js';
+import { roomAt } from './realm.js';
 import { fill } from './texts.js';
 import { dungeonCss } from './ui.js';
 import { taskBeacon, TASK_LOOKS, TASK_KINDS } from './pqtasks.js';
@@ -26,7 +31,7 @@ import { dressProp } from './pqprops.js';
 import { MobRoles } from './pqroles.js';
 import { ArenaHazards } from './pqhazards.js';
 import { bossVoice } from './pqsound.js';
-import { sing, earStep, earOff } from './pqear.js'; // (pq1melody: the grove's song by ear, three rounds, the camera's step back)
+import { sing, earStep, earOff, bigNope } from './pqear.js'; // (pq1melody: the grove's song by ear, three rounds, the camera's step back)
 
 function sticks(t_, e, a = "#4a3a20") {
   for (let o = 0; o < 5; o++) tcyl(t_, 0.05, 0.08, 1.4, a, Math.sin(o * 1.3) * 0.5, 0.5, Math.cos(o * 1.3) * 0.5, 4).rotation.set(o * 0.7, o, 0.9);
@@ -337,7 +342,7 @@ export const PartyQuest = class {
         if (n.ok) return;
         let l = this.seqOf(s, n.rd || 0);
         if (s.rounds) { // (pq1melody: by ear, three songs; a song done starts the next, the last one ends the task; a wrong note: NOPE)
-          if (l[n.n || 0] !== e.i) { n.n = s.again && l[0] === e.i ? 1 : 0; i = { wrong: 1, nope: 1, r: e.r, t: e.t }; }
+          if (l[n.n || 0] !== e.i) { n.n = s.again && l[0] === e.i ? 1 : 0; i = { wrong: 1, nope: 1, r: e.r, t: e.t, w: e.who || null }; }
           else if (n.n = (n.n || 0) + 1, i = { note: e.i, r: e.r, t: e.t }, n.n >= l.length) (n.rd || 0) + 1 < s.rounds.length ? (n.rd = (n.rd || 0) + 1, n.n = 0, i.round = [n.rd + 1, s.rounds.length], i.snd = "glyph") : (n.ok = 1, i.say = s.say || null, i.snd = "quest_done");
         } else
         l[n.n || 0] === e.i ? (n.n = (n.n || 0) + 1, i = { note: e.i, r: e.r, t: e.t }, n.n >= l.length && (n.ok = 1, i.say = s.say || null, i.snd = "quest_done")) : (n.n = s.again && l[0] === e.i ? 1 : 0, i = { wrong: 1 });
@@ -482,8 +487,8 @@ export const PartyQuest = class {
       this.arena.event(e);
       return;
     }
-    if (e.nope) { // (pq1melody: a wrong note: NOPE in the damage font's red over her head, a boing; the song starts again)
-      a.player && a.floatAt?.(a.player.pos, "", "miss", 2.6, { word: "NOPE", c: "n", up: true }), sfx("boing", "deflect"), a.ui?.toast?.(t(TASK_TX.seqWrong), 3e3);
+    if (e.nope) { // (pq1melody: a wrong note: the red NOPE, a boing; the song starts again. nopebig: big, mid-screen, for the room)
+      this.nopeHere(e) && (bigNope(), sfx("boing", "deflect")), a.ui?.toast?.(t(TASK_TX.seqWrong), 3e3);
       return;
     }
     if (e.round) { // (pq1melody: a song played right: the next one, sung by the echo stone a moment later: pqear.js)
@@ -501,6 +506,12 @@ export const PartyQuest = class {
       o && (this.flash(e.r, e.t, "stone", e.note), this.note(o, e.note));
     }
     e.ward && this.wardEvent(e);
+  }
+  // nopebig: does this page show a wrong note's NOPE? she played it, or her hero stands in the room of its task (this dungeon)
+  nopeHere(e) {
+    if (e.w && e.w === this.run.me()) return true;
+    let H = this.g.player, LY = this.run.R?.layout, i = this.roomI(e.r);
+    return !!(H && LY && i >= 0 && this.g.world?.realm === this.run.R && roomAt(LY, H.pos.x, H.pos.z) === LY.rooms[i]);
   }
   changed() {
     this.dirty = true;

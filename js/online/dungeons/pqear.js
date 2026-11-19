@@ -8,8 +8,13 @@
 //     and deep.js hold it; she keeps her controls) looks at the middle of every stone, the echo stone and every living party
 //     member in the room, and steps back by the least that keeps them all on the screen (inside a margin for the HUD); never
 //     nearer than the player's own zoom; it eases back onto her once the songs are played or she leaves the room.
+//   * bigNope (nopebig, Roy 20.11: "the NOPE should be huge on the screen"): a wrong note's red NOPE of the damage font
+//     (dmgfont.js row 'n') in the middle of the screen, huge (about a third of the screen's width), a short pop, a moment held,
+//     then a fade (1.1 s in all; only a fade under reduced motion); one element made once and reused, never mirrored by
+//     language, above the floating numbers and under the HUD's banners, never in the way of a click. pq.js event decides who.
 import * as THREE from '../../three.module.min.js';
 import { t } from '../../i18n.js';
+import { glyphWord } from '../../dmgfont.js';
 
 const GAP = .75;     // s between the notes of a song
 const FIRST = 1.8;   // s after the task opens (or a round ends) before the echo stone sings by itself
@@ -107,4 +112,25 @@ export function earStep(pq, dt) {
 export function earOff(pq) {
   if (pq._focus && pq.g.cam?.focus === pq._focus) pq.g.cam.focus = null;
   pq._focus = null;
+}
+
+// nopebig: the big NOPE in the middle of the screen (a wrong note, pq.js event); made on first use, restarted on the next
+let NOPE = null;
+const NOPE_CSS = '#pq-nope{position:fixed;left:50%;top:42%;z-index:16;pointer-events:none;direction:ltr;opacity:0;transform:translate(-50%,-50%);' +
+  'font-size:clamp(56px,min(20vw,26vh),220px);line-height:0}#pq-nope>i{image-rendering:pixelated}' +
+  '#pq-nope.on{animation:pqnope 1.1s ease-out both}' +
+  '@keyframes pqnope{0%{opacity:0;transform:translate(-50%,-50%) scale(.35)}10%{opacity:1;transform:translate(-50%,-50%) scale(1.18)}' +
+  '20%{transform:translate(-50%,-50%) scale(.96)}28%{transform:translate(-50%,-50%) scale(1)}62%{opacity:1;transform:translate(-50%,-50%) scale(1)}' +
+  '100%{opacity:0;transform:translate(-50%,-58%) scale(1.04)}}' +
+  '@media (prefers-reduced-motion:reduce){#pq-nope.on{animation:pqnopef 1.1s linear both}@keyframes pqnopef{0%,60%{opacity:1}100%{opacity:0}}}';
+export function bigNope() {
+  if (typeof document === 'undefined') return null;
+  if (!NOPE || !NOPE.isConnected) {
+    if (!document.getElementById('pq-nope-css')) { const st = document.createElement('style'); st.id = 'pq-nope-css'; st.textContent = NOPE_CSS; document.head.appendChild(st); }
+    NOPE = document.createElement('div'); NOPE.id = 'pq-nope'; NOPE.setAttribute('role', 'img');
+    if (!glyphWord(NOPE, 'NOPE', 'n')) { NOPE = null; return null; }
+    (document.getElementById('ui') || document.body).appendChild(NOPE);
+  }
+  NOPE.classList.remove('on'); void NOPE.offsetWidth; NOPE.classList.add('on'); // (restart the pop: a second wrong note in a row)
+  return NOPE;
 }

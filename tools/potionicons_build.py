@@ -7,6 +7,9 @@
 #   48 px (the drawing fits 40 px: weapons.js ICON_EDGE 4 clear on each side) for every item square (satchel, shops, tooltips,
 #        loot float, trade, bank, quick slots; 24 / 96 px squares are exact halves / doubles)
 #   36 px (the drawing fits 32 px) for the HUD's potion keys (style.css .slot.potion .ic: 36 px)
+# nopebig (Roy 20.11: "the potions look really good, maybe pixelate them 10% more"): each drawing is shrunk to COARSE (90%) of
+# its fit (40 -> 36 px, 32 -> 29 px) and then grown back to the fit by nearest neighbour, so its pixels are ~10% larger at the
+# same picture size (alpha stays 0 / 255, no blur); cells and ids unchanged.
 #   python3 -I tools/potionicons_build.py [--pkg DIR]
 # writes assets/ui/potions_v1.png (the atlas, kept for looking at) and js/potionart_data.js (the same atlas as ONE PNG data URL,
 # plus each id's cell): the launcher ships game.js / style.css only, no loose images (as tools/dmgfont_extract.py), so the
@@ -41,6 +44,7 @@ CELLS = [
 ]
 COLS, BIG, SMALL = 8, 48, 36
 FIT = {BIG: 40, SMALL: 32}
+COARSE = .9  # nopebig (Roy 20.11): the drawing's own resolution, as a share of its fit
 
 def keep_mask(m):
     # the 4-connected pieces of the drawing; pieces under 2% of the drawn pixels are dropped
@@ -65,13 +69,14 @@ def shrink(path, cell):
     h, w = a.shape[:2]; s = max(h, w)
     sq = np.zeros((s, s, 4), np.float32); sq[(s - h) // 2:(s - h) // 2 + h, (s - w) // 2:(s - w) // 2 + w] = a
     sq[..., :3] *= sq[..., 3:4] / 255  # premultiplied: no dark fringe from the cleared background
-    fit = FIT[cell]
-    r = np.stack([np.array(Image.fromarray(sq[..., k], 'F').resize((fit, fit), Image.BOX)) for k in range(4)], -1)
+    fit = FIT[cell]; lo = round(fit * COARSE)  # (nopebig: drawn at lo px, shown at fit px)
+    r = np.stack([np.array(Image.fromarray(sq[..., k], 'F').resize((lo, lo), Image.BOX)) for k in range(4)], -1)
     al = r[..., 3]
-    out = np.zeros((fit, fit, 4), np.uint8)
+    out = np.zeros((lo, lo, 4), np.uint8)
     out[..., :3] = np.clip(np.where(al[..., None] > 1, r[..., :3] * 255 / np.maximum(al[..., None], 1), 0), 0, 255)
     out[..., 3] = np.where(al >= 110, 255, 0)  # a hard edge: crisp at any whole-pixel scale
-    c = Image.new('RGBA', (cell, cell)); o = (cell - fit) // 2; c.paste(Image.fromarray(out, 'RGBA'), (o, o))
+    big = Image.fromarray(out, 'RGBA').resize((fit, fit), Image.NEAREST)  # (nopebig: whole pixels, ~10% coarser)
+    c = Image.new('RGBA', (cell, cell)); o = (cell - fit) // 2; c.paste(big, (o, o))
     return c
 
 assert len({i for i, _ in CELLS}) == len(CELLS) and len({c for _, c in CELLS}) == len(CELLS), 'an id or a candidate twice'
