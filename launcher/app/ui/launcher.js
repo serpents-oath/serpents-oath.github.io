@@ -654,9 +654,9 @@
   // click / key press instead.
   // (Roy 19.11, 1.7.8: "it must also be the song in the LAUNCHER, and turn it down a bit") the track is now the game's own
   // home-screen song (assets/home.ogg: js/audio.js HOME_MUSIC, its whole 104-bar cycle as a seamless loop, made by
-  // tools/home-music.mjs), and MUSIC_VOL is .44 (was .55, -20%). ----------
+  // tools/home-music.mjs), and MUSIC_VOL is .57 (the new song is mastered ~3.7 dB softer than the trailer, so .57 sounds ~20% under the old music). ----------
   const music = { on: true, want: false, blocked: false, vol: 0, target: 0, timer: null, page: null, loaded: false, game: false };
-  const MUSIC_VOL = .44; // (Roy 19.11: was .55)
+  const MUSIC_VOL = .57; // (Roy 19.11: "a bit quieter": ~20% under the old music as heard)
   function musicLabel() {
     const b = $('#music-btn'); if (!b) return;
     b.setAttribute('aria-pressed', String(music.on));
