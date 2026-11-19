@@ -11,6 +11,10 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Asked (Roy 19.11):** "on the HUD don't separate the kinds of potions; everything that is a potion together, apart from the skills".
 - **Changed (`js/ui.js` setQuick, `js/hudopts.css`):** a quick slot that holds a potion (any draught: HP, MP, both, %, and the EXP potion; ITEMS kind `potion`) now stands right after the HP / MP potion keys, 3 px apart like them, in its bar order; the quick group behind the divider keeps only the rest (actions, scrolls, maps) and hides when it has none. The plate keeps its exact size: the width the tighter spacing frees goes to the HP / MP / ST bars (`--qp`, as the ONE SPACING block does).
 - **Verified:** dock rect identical to master at 1920x1080 for no quick slots, potions only, potions + actions + map, 3 potions + 2 actions; gaps 3 px inside the potion group. esbuild OK. Sheet: shots/hudpotions.jpg.
+## 2026-11-19 — HUD: the EXP rail's ends take the plate's rounded corners (branch `expbarround`)
+- **Asked (Roy 19.11, live build screenshot):** "the EXP doesn't round with the HUD as I asked; it should take the shape of the HUD's bottom part" (both ends).
+- **Changed (`js/hudopts.css`, option 3 rail):** the rail runs to 3 px from the plate's sides (as from its bottom) and its bottom corners are the plate's 16 px corner drawn 3 px in (13 px across, 12 px down), so both ends follow the frame's inner curve instead of ending in pills. "EXP" and current / needed stay where they were on the plate. No-MP heroes: the rail stands 1 px from the bottom, so 1 px from the sides with the 15 px corner.
+- **Verified:** dock rect identical to master (with and without MP); label and value rects unchanged; no page errors; esbuild OK. Sheet: shots/expbar_round.jpg.
 
 ## 2026-11-19 — Damage numbers no longer stay after the monster dies (branch `dmgstick`)
 - **Asked (Roy 19.11):** "the DMG often stays after the monster dies".

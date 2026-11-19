@@ -487,6 +487,19 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .num { display: block; right: 8px; z-index: 2; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp::after { position: absolute; left: 50%; top: 0; bottom: 0; z-index: 2; display: none; align-items: center; transform: translateX(-50%); }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp:is(:hover, .shownum)::after { display: flex; }
+/* the rail's ends take the plate's corners (Roy 19.11, later 3: "the EXP doesn't round with the HUD as I asked ... it should
+   take the shape of the HUD's bottom part"): the rail runs out to 3 px from the plate's sides as from its bottom, and each
+   bottom corner is the plate's own 16 px corner drawn 3 px in (13 px across, the rail's 12 px down: the arc's height in
+   the rail), so both ends follow the frame's inner curve. "EXP" and current / needed keep their places on the plate. With
+   no MP the rail stands 1 px from the bottom: 1 px from the sides, the 15 px corner. */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp { left: 3px; right: 3px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track { border-radius: 0 0 13px 13px / 0 0 12px 12px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .lab { left: 7px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .num { right: 15px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) .bar.exp { left: 1px; right: 1px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) .bar.exp .track { border-radius: 0 0 15px 15px / 0 0 11px 11px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) #stats .bar.exp .lab { left: 9px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) #stats .bar.exp .num { right: 17px; }
 
 /* ONE SPACING (Roy 19.11, later 2: "all the spacings in the HUD the same; the gap between HP and MP is perfect, it should
    be the gap between the skills, between everything"): 3 px between HP | MP | ST, the medallion and the bars, the bars
