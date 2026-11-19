@@ -1153,22 +1153,33 @@ const NEEDS_ICON = { shield: 'shield', blade: 'shield', spear: 'shield', twohand
 const iconCache = new Map();
 let iconSeq = 0;
 function iconAttr(icon, key, fb) {
-  if (key != null && iconCache.has(key)) return `style="background-image:url('${iconCache.get(key)}')"`;
+  const ick = key != null ? ` data-ick="${esc(key)}"` : ''; // (itemicons: the id it shows, so an icon drawn again later finds it, below)
+  if (key != null && iconCache.has(key)) return `style="background-image:url('${iconCache.get(key)}')"${ick}`;
   // pixel-sprite stand-in shown until the rendered icon arrives (or for good if none comes)
   const fbs = fb ? ` style="background-image:var(--pi-${fb})"` : '';
-  if (!icon) return fbs;
-  if (typeof icon === 'string') { if (key != null) iconCache.set(key, icon); return `style="background-image:url('${icon}')"`; }
-  if (icon instanceof HTMLCanvasElement) { const u = icon.toDataURL(); if (key != null) iconCache.set(key, u); return `style="background-image:url('${u}')"`; }
+  if (!icon) return fbs + ick;
+  if (typeof icon === 'string') { if (key != null) iconCache.set(key, icon); return `style="background-image:url('${icon}')"${ick}`; }
+  if (icon instanceof HTMLCanvasElement) { const u = icon.toDataURL(); if (key != null) iconCache.set(key, u); return `style="background-image:url('${u}')"${ick}`; }
   if (typeof icon.then === 'function') {
     const tok = 'ic' + ++iconSeq;
     icon.then((u) => {
       if (!u) return; if (key != null) iconCache.set(key, u);
       for (const el of $$(`[data-ictok="${tok}"]`)) el.style.backgroundImage = `url('${u}')`;
     }).catch(() => {});
-    return `data-ictok="${tok}"${fbs}`;
+    return `data-ictok="${tok}"${fbs}${ick}`;
   }
-  return fbs;
+  return fbs + ick;
 }
+// itemicons (Roy 19.11, "the items' icons are not always visible"): an icon first shown as its stand-in (weapons.js iconFor: asked
+// before its item was registered, or its drawing failed) that is drawn properly later replaces the stand-in here and in every
+// open window (satchel, shops, tooltips, sale window, craft, trade, bank)
+if (typeof document !== 'undefined') document.addEventListener('so:icon', (ev) => {
+  const { url, ids } = ev.detail || {}; if (!url) return;
+  for (const k of ids || []) {
+    iconCache.set(k, url);
+    for (const el of $$(`[data-ick="${CSS.escape(k)}"]`)) el.style.backgroundImage = `url('${url}')`;
+  }
+});
 // generic sprite for a weapon / gear / item / skill record
 const GEAR_FB = { head: 'helm', neck: 'amulet', body: 'armor', feet: 'boots', shield: 'shield', back: 'chevrons', mount: 'horse' };
 function fbIcon(o) {
