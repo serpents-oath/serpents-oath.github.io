@@ -34,6 +34,19 @@ export const HOUSE_STYLE = {
 const W0 = 13, D0 = 12, PORCH = 3.2, H1 = 5.4, H2 = 3.2, B = .22; // (B: the porch floor's height)
 // village175b (Roy 15.11: "the master's house in the middle, and it need not be so big from outside"): sc scales the whole house
 // (its look, its colliders, its door and torches); 1 is the size it had
+// worldlook4 (Roy 19.11: "all the buildings need to look much better", architectural detail): a hipped roof's dressing, on the
+// roof's own lines (no change to its size): a cap of round ridge tiles down each hip, a fascia board along the eaves, and
+// antefixes standing along the front eave. w x d at the eaves, h high, eaves at y, centred on z.
+function dressRoof(q, w, d, h, y, z, S) {
+  const up = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3(0, y + h + .05, z);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const C = new THREE.Vector3(sx * w / 2, y + .05, z + sz * d / 2), dir = A.clone().sub(C), L = dir.length();
+    const m = box(q, .26, L, .26, S.roof2 || S.roof, 0, 0, 0, { noShadow: true }); m.position.copy(C).add(A).multiplyScalar(.5); m.quaternion.setFromUnitVectors(up, dir.normalize());
+  }
+  for (const sz of [-1, 1]) box(q, w + .1, .2, .12, S.trim, 0, y - .02, z + sz * (d / 2 + .02), { noShadow: true });
+  for (const sx of [-1, 1]) box(q, .12, .2, d + .1, S.trim, sx * (w / 2 + .02), y - .02, z, { noShadow: true });
+  for (let x = -w / 2 + .6; x < w / 2 - .3; x += 1.1) { const a = cone(q, .16, .34, S.trim, x, y + .2, z + d / 2 - .05, 4, { noShadow: true }); a.rotation.y = Math.PI / 4; }
+}
 export function houseExterior(K, job, lx, lz, ry, sc = 1, o = {}) {
   const S = { ...(HOUSE_STYLE[job] || HOUSE_STYLE.warrior), ...(o.style || {}) }, c = Math.cos(ry), s = Math.sin(ry);
   const L = (x, z) => [lx + (c * x + s * z) * sc, lz + (-s * x + c * z) * sc]; // the house's own x/z to the layout's
@@ -69,10 +82,14 @@ export function houseExterior(K, job, lx, lz, ry, sc = 1, o = {}) {
   for (let i = 0; i < 4; i++) box(q, W0 - 2 - i * 2.6, .5, .6, i % 2 ? S.wall : S.wall2, 0, B + ph + .9 + i * .5, -.3);
   // the roofs: a hipped roof over the body (a four-sided cone, stretched), the upper storey and its own roof
   const hip = (w, d, h, y, z, col) => { const p = pivot(q, 0, y + h / 2, z); p.scale.set(w, 1, d); const r = cone(p, Math.SQRT1_2, h, col, 0, 0, 0, 4); r.rotation.y = PI / 4; return r; }; // (turned inside, stretched outside: a true rectangle)
-  hip(W0 + 1.4, BD + 1.4, 2.2, B + H1 + .1, bz, S.roof);
+  hip(W0 + 1.4, BD + 1.4, 2.2, B + H1 + .1, bz, S.roof); dressRoof(q, W0 + 1.4, BD + 1.4, 2.2, B + H1 + .1, bz, S);
   box(q, W0 - 4, H2, BD - 4.5, S.wall, 0, B + H1 + 1.6 + H2 / 2 - .6, bz - .5); box(q, W0 - 3.7, .25, BD - 4.2, S.trim, 0, B + H1 + 1 + H2, bz - .5);
   for (const sx of [-1, 1]) win(sx * 2.2, B + H1 + 2.6, bz - .5 + (BD - 4.5) / 2 + .02, 0);
-  hip(W0 - 2.6, BD - 3.2, 2.4, B + H1 + 1.1 + H2, bz - .5, S.roof2);
+  hip(W0 - 2.6, BD - 3.2, 2.4, B + H1 + 1.1 + H2, bz - .5, S.roof2); dressRoof(q, W0 - 2.6, BD - 3.2, 2.4, B + H1 + 1.1 + H2, bz - .5, S);
+  // worldlook4: a row of dentils under the trim band along the front and the sides, a frieze of the master's cloth colour
+  for (let x = -W0 / 2 + .4; x <= W0 / 2 - .3; x += .55) box(q, .22, .2, .14, S.trim, x, B + H1 - .52, -PORCH + .1, { noShadow: true });
+  for (const sx of [-1, 1]) for (let z = bz - BD / 2 + .4; z <= bz + BD / 2 - .3; z += .55) box(q, .14, .2, .22, S.trim, sx * (W0 / 2 + .1), B + H1 - .52, z, { noShadow: true });
+  box(q, W0 + .04, .3, BD + .04, S.cloth, 0, B + H1 - .82, bz);
   // banners either side of the door, hanging from the porch's architrave
   for (const sx of [-1, 1]) { box(q, 1.1, 3.4, .06, S.cloth, sx * 3.2, B + ph - 1.9, -.05); box(q, 1.2, .14, .1, S.trim, sx * 3.2, B + ph - .2, -.05); for (let i = 0; i < 4; i++) box(q, .14, .26, .06, S.cloth2, sx * 3.2 - .42 + i * .28, B + ph - 3.7, -.05, { noShadow: true }); box(q, .5, .5, .07, S.cloth2, sx * 3.2, B + ph - 1.6, -.02); }
   // the touch of each master
