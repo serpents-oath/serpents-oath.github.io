@@ -5,7 +5,7 @@ import { ITEMS } from './weapons.js';
 import { disposeInfo, questText } from './dispose.js';
 import { QTY } from './shopqty.js';
 import { SX, DEAR } from './sellwin.js';
-import { raise } from './winmgr.js';
+import { raise, winOf } from './winmgr.js';
 
 const L3 = (t, e, a) => ({ he: t, en: e, es: a });
 const fill = (t, e) => String(t).replace(/\{(\w+)\}/g, (a, o) => e[o] ?? "");
@@ -46,6 +46,7 @@ export function createShopDock(g) {
         let C = H.querySelector(".invside"), B = H.classList.contains("pvon") && C ? C.offsetWidth + 8 : 0, q = P.width + DOCK_GAP + H.offsetWidth + B, G = q <= innerWidth - 8 ? (innerWidth - q) / 2 : Math.max(4, Math.min(P.left, innerWidth - q));
         Object.assign(D.style, { position: "fixed", left: Math.round(Math.max(4, G)) + "px", top: Math.round(P.top) + "px", width: Math.round(P.width) + "px", margin: "0", transform: "none", boxSizing: "border-box" });
       }
+      winOf(D)?.addHandle(H.querySelector(".invhead")); // dragall (Roy 19.11): the docked satchel's head drags the shop, the satchel follows (ui.js)
       M();
     }
   }

@@ -2192,12 +2192,23 @@ export function createUI(root) {
 
   // ---------------- generic menus (pause, how to play, game over) ----------------
   const crest = '<i class="crest" aria-hidden="true"></i>';
+  // dragall (Roy 19.11: "all the windows in the game can be moved"): each of these frames is a window (winmgr.js), dragged by its
+  // title (a frame with no title: by the frame itself; its buttons, fields and sliders never start a drag). It opens where it
+  // always did (or where she last dragged it, within 10 minutes). Not the death screen: it is the whole screen's moment.
+  const ovWins = new Map(), OV_FIXED = new Set(['gameover']);
+  const ovDrop = (id) => { ovWins.get(id)?.destroy(); ovWins.delete(id); };
   ui.overlay = (id, html) => {
     let o = document.getElementById(id); if (o) o.remove();
+    ovDrop(id);
     o = h(`<div id="${id}" class="overlay" role="dialog" aria-modal="true"><div class="frame">${crest}${html}</div></div>`);
-    root.appendChild(o); return o;
+    root.appendChild(o);
+    if (!OV_FIXED.has(id)) {
+      const fr = $('.frame', o), w = makeDraggable(fr, { id: 'ov:' + id, handle: $(':scope > h2', fr) || fr, layer: o, onMove: () => { fr.style.height = ''; } }); // (its height stays free: a settings tab can be taller)
+      ovWins.set(id, w); w.restore();
+    }
+    return o;
   };
-  ui.closeOverlay = (id) => document.getElementById(id)?.remove();
+  ui.closeOverlay = (id) => { ovDrop(id); document.getElementById(id)?.remove(); };
   // volume sliders (pause menu): master, music, effects; audio.setVolume saves them in this browser
   ui.volumePanel = () => {
     const rows = [['master', UI.volMaster], ['music', UI.volMusic], ['sfx', UI.volSfx]].map(([k, lbl]) => {
@@ -2910,7 +2921,16 @@ export function createUI(root) {
     $('.purse', el).addEventListener('click', (e) => { if (e.target.closest('.pdrop')) coinAsk(); }); // coins171: the coin by the number
     wireGrid();
     renderInv();
+    // dragall (Roy 19.11: "all the windows in the game can be moved"): the satchel is a window like the others (winmgr.js),
+    // dragged by its head; it opens where it always did (or where she last dragged it, within 10 minutes). Docked beside a shop
+    // or the trade window it moves with that window: its head then drags the pair (shopdock.js, trade.js hand it to the host).
+    inv.book.style.position = 'fixed'; // (the very place it had in its full-screen backdrop; winmgr keeps its own size)
+    const docked = () => el.classList.contains('shopdock') || el.classList.contains('trading');
+    inv.win = makeDraggable(inv.book, { id: 'inventory', handle: $('.invhead', el), layer: el, canDrag: () => !docked(),
+      onMove: () => { if (!inv) return; const was = inv.moved; inv.moved = true; if (!was || pv.side) sidePlace(); } });
+    { let was = false; new MutationObserver(() => { const d = docked(); if (was && !d && inv?.el === el) { inv.moved = false; inv.win.restore(); sidePlace(); } was = d; }).observe(el, { attributes: true, attributeFilter: ['class'] }); }
     ui.invHook?.dock?.(el, inv.book);
+    if (!docked()) inv.win.restore();
     requestAnimationFrame(() => { sidePlace(); requestAnimationFrame(() => inv?.book.classList.remove('pvinst')); });
     if (!opts.noFocus) setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
@@ -2930,7 +2950,7 @@ export function createUI(root) {
     itemTipHide(); cfmClose();
     pvShow(false); // (her figure goes with the drawer, kept for the next opening)
     removeEventListener('resize', onSideResize);
-    inv.el.remove(); inv = null; ui.invOpen = false;
+    inv.win?.destroy(); inv.el.remove(); inv = null; ui.invOpen = false;
     ui.invHook?.closed?.(); // (trading: the trade window's Satchel button shows)
     if (pf && pf.isConnected && pf !== document.body) pf.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
   };
@@ -3633,7 +3653,7 @@ export function createUI(root) {
     book.classList.remove('pvover', 'pvshift'); book.style.removeProperty('--pvshift');
     if (!pv.side) return;
     const r = book.getBoundingClientRect(), w = side.offsetWidth, gap = 8, vw = innerWidth;
-    if (el.classList.contains('trading') || el.classList.contains('shopdock')) { if (r.right + gap + w > vw - 4) book.classList.add('pvover'); return; }
+    if (el.classList.contains('trading') || el.classList.contains('shopdock') || inv.moved) { if (r.right + gap + w > vw - 4) book.classList.add('pvover'); return; } // (dragall: a satchel she moved stays where she put it)
     if (r.width + gap + w <= vw - 8) { book.style.setProperty('--pvshift', -Math.round((gap + w) / 2) + 'px'); book.classList.add('pvshift'); } else book.classList.add('pvover');
   }
   // drawn from ui.update (the game's one loop) only while the drawer is open: closed, it costs nothing

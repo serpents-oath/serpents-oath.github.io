@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — All windows can be dragged by their head (branch `dragall`)
+- **Asked (Roy 19.11):** "we agreed that ALL the windows in the game can be moved; it didn't happen even though we said it did."
+- **Audit:** `docs/windows_drag_audit.md` lists every window, panel and dialog (campaign and online) with whether it could be dragged before and after, plus what stays fixed and why (world map, death screen, loading / home / character screens, cinematics, the HUD, chat, the NPC dialogue box, notifications, pop-ups, the gamepad drawer, dev overlays).
+- **Changed (now dragged by the head through `winmgr.js makeDraggable`, as the others: front on click, kept on screen, snapping, remembered per window for 10 minutes, Escape order unchanged):**
+  - Satchel (`ui.js`). When it is docked beside a shop or the trade window, its head drags the pair (`shopdock.js`, `online/trade.js` hand the head to the host window).
+  - Sell window (`sellwin.js`), fusion (`fusion.js`) and the online craft window (`online/craft/window.js`).
+  - Every `ui.overlay` frame except the death screen: settings / pause, how to play, skills how-to, controls picker, mount note, Second Oath, Lethe question, job tour.
+  - Bug report (`bugreport.js`), the knucklebones table (`astragaloi.js`) and the master's demo bar (`online/startisle/masterdemo.js`).
+  - Stats window (`online/statswin.js`): it was made draggable but stopped moving at once, because it redraws its head (the first redraw comes with the server's answer right after it opens) and only the first head was hooked. Each new head is now handed over.
+  - `winmgr.js`: a `canDrag` option (the docked satchel), `winOf(el)`, and `addHandle` lets go of a handle that is no longer in the page.
+- **Not changed:** the windows' look, size, content and default position. `tests/r33_win.mjs`' satchel check now expects the drag (it asserted the old fixed satchel).
+- **Seen, not fixed (pre-existing on master, not asked):** after a click on a shop, the shop's full-screen backdrop comes in front of the docked satchel (z order), so the satchel cannot be clicked until it is raised again.
+- **Verified:** `tests/windows_drag.mjs` (real mouse drags on each window's head, campaign + online dev start). Bundle check with esbuild OK.
+
 ## 2026-11-19 — Level-up, shapeless light: soft outburst to the sides, aura, softer column and rune, title 90% (branch `levelup4`)
 - **Asked (Roy 19.11):** "still too shape-y; more shapeless, really light bursting out of you to the sides, with a little light wrapping around you"; LEVEL UP 10% less opaque.
 - **Changed (`js/levelupfx.js`, test):**
