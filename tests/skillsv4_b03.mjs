@@ -9,7 +9,8 @@
 //            its own x.8, an ultimate its own); its effect: mark, slow, root, bleed / stacking poison, power, crit, the bow's
 //            reach, Eagle Oath's +30% on a marked foe, the glide, the traps; nothing of a cast left in the scene once it is over
 //   cut      a cast cut by another skill leaves none of its pose's pieces behind (only what already left her)
-//   draws    the GL draw calls the skill's pieces add mid-cast (kit pieces shown vs hidden, the same frame phase), heaviest three
+//   draws    the GL draw calls the skill's pieces add mid-cast (kit pieces shown vs hidden, the same frame phase; the shared
+//            glow draw glowp counted too, Phase C), heaviest three
 //   node tests/skillsv4_b03.mjs [locks|shop|cast|cut|draws ...]   Env: PORT (default 9873), PW_CORE, CHROMIUM
 import { ok, tally, serve, browserUp, openGame, quiet, freshServer, sleep, ROOT } from './jobs_testkit.mjs';
 
@@ -41,7 +42,7 @@ const BENCH = `window.__B = (() => {
   const ready = () => { const H = g.hero, p = g.player; for (const c of g.skillCore?.casts || []) c.cancel?.('bench'); H.cds = {}; H.gcd = 0; H.mp = H.maxMp; p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true; H.hp = H.maxHp; for (const b of g.skillFx?.buffs || []) b.until = 0; };
   // the GL draws the live kit pieces add (shown vs hidden, the same phase of the renderer's two-frame cycle)
   const draws = () => { const R = g.R, info = R.renderer.info, cnt = () => { info.autoReset = false; info.reset(); R.render(g.scene); const n = info.render.calls; info.autoReset = true; return n; };
-    const objs = g.skillCore.kit.live.map((e) => e.obj).filter((o) => o && o.visible), hide = (v) => objs.forEach((o) => { o.visible = !v; });
+    const gp = g.scene.getObjectByName('glowp'), objs = g.skillCore.kit.live.map((e) => e.obj).filter((o) => o && o.visible).concat(gp?.visible ? [gp] : []), hide = (v) => objs.forEach((o) => { o.visible = !v; });
     const s1 = cnt(); hide(true); const h1 = cnt(), h2 = cnt(); hide(false); const s2 = cnt(); return Math.max(s1 - h2, s2 - h1); };
   return { foes, spawn, move, wear, ready, draws, pool };
 })();`;

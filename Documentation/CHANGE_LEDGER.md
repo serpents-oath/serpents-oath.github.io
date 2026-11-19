@@ -3,6 +3,30 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Skills v4 look, Phase C (option 2, the column-2 bar): archer b03-b04 and rogue b05-b06 (branch `v4lookAR`)
+- **Asked (Roy 18.11 / coordinator):** option 2, soft glowing shapes, no squares, for every skill. Then (19.11) the bar is column 2 of `shots/skilllook_options.jpg`: big bright crescents, bright beams, thick glowing rings. Every skill clearly seen, buffs too. RULE ZERO: look only.
+- **Changed (b03.js wrappers, inherited by b04-b06):**
+  - `trG`: a shot's line of light, laid along each frame's path, with a hot core, a soft halo, a head streak and light on the ground.
+  - `flyG`: dense glow along a flight, with a thick head streak.
+  - `flG` / `kflash`: the hit flare, halo, sparks and ground light. Under SMOOTH these are glow only, with no kit flash draw.
+  - `glowCol`: a near-white glow colour takes the skill's element colour (no white smears).
+  - `withAura`: every buff gets thick glowing rings, ground light and rising sparks.
+  - `vivid` + `arcGate`: rogue crescents (b05 `slash`, b03 `swing`) in a bright element tone, since the shadow palette was too dark to read. One live arc per cast (three for an ultimate); extra cuts become streak bursts.
+  - Per skill:
+    - 070: eclipse corona.
+    - 079: a column of light instead of the pillar slab.
+    - `band()`: a flat glow beam.
+    - 076: its landing line becomes ground light.
+    - 102: the soul is a glow line.
+    - 109: the wake is a glow line.
+    - 088 and 087/101: the dash and the thrown pieces leave lines of light.
+    - 051/053/054/055/057/063/068/071/073/076/079: glow toned down where it whited out.
+- **Not changed:** damage, hitboxes, timing, mana, cooldowns, mechanics. No new program; everything is the toolkit's glow pieces (the glowp draw, glowArc/glowBeam/glowRing). b08's imports from b03/b04 keep the vfx originals.
+- **Draws** (peak per cast, glowp included; at most 3 for a normal skill, 6 for an ultimate), all in budget. b03: 040 3, 051 2, 053 2, 057 3, 060 3; ultimates 055 5, 063 4. b04: every normal skill 3 or less; ultimates 071 6, 079 5. b05: every normal skill 3 or less; ultimate 095 6. b06: every normal skill 3 or less; ultimate 119 4. Phase B crowd items: 042 flash is glow only (3 pieces with glowp); 066 and 075 props hide when the trap fires.
+- **Tests:** `skillsv4_b03 cast cut draws` 45/0. `skillsv4_b04 cast cut` 37/0 and `draws` 3/0. `skillsv4_b05 cast extras` 51/0 and `shots` 8/0 (the new check: every skill lights glow pieces mid-cast). `skillsv4_b06 cast extras` 41/0 and `shots` 9/0. `skillsv4_wiring` 48/0.
+- **multihit `lines` (fails on master, not from this work):** the v4 kit watcher (`js/skillsv4/online.js`, batch 0 d274a5a, on by default since 532d692) turns the old `rog_backstab` / `rog_coup_de_grace` the test adds into their v4 successors, so `castSkill` is refused (the skill is not hers). The test needs updating, or v4 off for it.
+- **Pictures:** `shots/skillsv4_b0{3,4,5,6}_look.jpg`.
+
 ## 2026-11-19 — DMG font 30% back toward the previous font, now the default (branch `dmgfont20`)
 - **Asked (Roy 19.11):** an option of the new font "a little less drawn": on a scale from the previous font (0) to the new one (100), 20% toward the previous; then "make it 50%"; then (50% too extreme/cheap) 30%, as THE game font.
 - **Changed:** `tools/dmgfont_extract.py` gets `--old t` (default 0.3, what ships) and `--suffix`: each glyph's fill gloss and highlight blobs blend min(2t, 0.85) toward the fill's flat colour (60% at 0.3), the italic lean comes back t (30% more upright), the white outline is thinned t of its ~3.5 sheet px, the alpha edge t crisper; every glyph is scaled back to its painted height on a box with the same clear margins. Plain `python3 -I tools/dmgfont_extract.py` rewrites the shipped `assets/ui/dmgfont.png` and `js/dmgfont_data.js` (DH 65 / WH 41 and every rect height as before; colours, MISS/DODGE/FAIL and the green `+` kept). `--old 0` rebuilds the previous (unpulled) atlas. `js/dmgfont.js` and the call sites are unchanged; the preview-only `?dmgfont=b` loader and `_b` files are gone.

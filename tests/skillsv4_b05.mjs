@@ -6,7 +6,8 @@
 //            (behind -> +50% and expose, poison + slow, bleed stacks, mark, root by the trap, speed / crit / attack speed up, the
 //            crit ranks, evasion, weaken, the dash), nothing left in the scene after, a cut cast leaves nothing, no page error
 //   extras   the whole-batch checks: Backcut from behind, the crit ranks, the evasion rate, the bleed stacks, a cut cast, cleanup
-//   shots    each skill paused mid-cast: the draw calls its pieces add (kit pieces shown vs hidden), and one labelled contact
+//   shots    each skill paused mid-cast: the draw calls its pieces add (kit pieces shown vs hidden, the shared glow draw glowp
+//            included; Phase C: every skill lights glow pieces), and one labelled contact
 //            sheet (OUT, default the scratchpad) of all 24 (+ the two ultimates' second moment)
 //   PORT=<port> node tests/skillsv4_b05.mjs [cast|shots ...] [SKL-0NN ...]   (ids: cast / shoot only those; the whole-batch checks need all)   Env: PORT (default 9851), PW_CORE, CHROMIUM, OUT, FX2D=0 (the game's 2D layer off: only this batch's pieces)
 import { ok, tally, serve, browserUp, openGame, quiet, freshServer, ROOT } from './jobs_testkit.mjs';
@@ -176,7 +177,7 @@ try {
       'SKL-092': .55, 'SKL-093': .36, 'SKL-094': .4, 'SKL-095': [1.0, 1.5], 'SKL-096': .5, 'SKL-097': .4, 'SKL-098': .32, 'SKL-099': .5, 'SKL-100': .36, 'SKL-101': .36, 'SKL-102': .42, 'SKL-103': [1.15, 1.88] };
     const RING = new Set(['SKL-099', 'SKL-103', 'SKL-083', 'SKL-085', 'SKL-090', 'SKL-098', 'SKL-100']);
     const TILES = path.join(path.dirname(OUT), 'tiles'); await mkdir(TILES, { recursive: true });
-    const draws = {};
+    const draws = {}, glows = {}; // (Phase C: the draws count the shared glow draw, glowp, too)
     for (const id of RUN) {
       const times = [].concat(SHOT[id]);
       await page.evaluate(([id, ring]) => {
@@ -190,10 +191,10 @@ try {
         await page.waitForFunction((T) => __g.time - window.__c0 >= T, T, { timeout: 60000, polling: 16 });
         await page.evaluate(() => { __g.paused = true; });
         const d = await page.evaluate(() => {
-          const g = __g, R = g.R, info = R.renderer.info, objs = window.__B.kitObjs().filter((o) => o.visible), pn = performance.now;
+          const g = __g, R = g.R, info = R.renderer.info, gp = g.scene.getObjectByName('glowp'), objs = window.__B.kitObjs().filter((o) => o.visible).concat(gp?.visible ? [gp] : []), pn = performance.now;
           const calls = () => { info.autoReset = false; info.reset(); R.render(g.scene); const n = info.render.calls; info.autoReset = true; return n; };
           let on = 0, off = 0; try { calls(); on = calls(); for (const o of objs) o.visible = false; calls(); off = calls(); } finally { for (const o of objs) o.visible = true; }
-          return { draws: on - off, pieces: objs.length, t: +(g.time - window.__c0).toFixed(2), ok: window.__ok };
+          return { draws: on - off, pieces: objs.length, glow: !!gp?.visible, t: +(g.time - window.__c0).toFixed(2), ok: window.__ok };
         });
         await page.evaluate(() => { document.getElementById('ui').style.visibility = 'hidden'; });
         await new Promise((r) => setTimeout(r, 250));
@@ -201,13 +202,15 @@ try {
         await page.evaluate(() => { document.getElementById('ui').style.visibility = ''; });
         await writeFile(path.join(TILES, `${id}_${times.indexOf(T)}.jpg`), b); await writeFile(path.join(TILES, `${id}_${times.indexOf(T)}.json`), JSON.stringify(d));
         draws[id] = Math.max(draws[id] || 0, d.draws);
+        if (d.glow) glows[id] = true;
         console.log('      shot', id, JSON.stringify(d));
         await page.evaluate(() => { __g.paused = false; });
       }
       await gwait(page, 1.6);
     }
     const ult = new Set(['SKL-095', 'SKL-103']);
-    ok('draws: each normal skill adds at most 3 draw calls mid-cast, an ultimate at most 6 at its peak', RUN.every((id) => draws[id] <= (ult.has(id) ? 6 : 3)), draws);
+    ok('glow: every skill lights glow pieces mid-cast (the shared glow draw, glowp, Phase C soft glow)', RUN.every((id) => glows[id]), Object.fromEntries(RUN.map((id) => [id, !!glows[id]])));
+    ok('draws: each normal skill adds at most 3 draw calls mid-cast, an ultimate at most 6 at its peak (the shared glow draw included)', RUN.every((id) => draws[id] <= (ult.has(id) ? 6 : 3)), draws);
     // the contact sheet: 7 x 4 tiles, labelled, one JPEG (from every tile on disk: shots of the ids in pieces add up)
     const tiles = [];
     for (const id of IDS) for (let n = 0; n < [].concat(SHOT[id]).length; n++) { try { const b = await readFile(path.join(TILES, `${id}_${n}.jpg`)), d = JSON.parse(await readFile(path.join(TILES, `${id}_${n}.json`), 'utf8')); tiles.push({ id, t: d.t, b: b.toString('base64') }); } catch { /* not shot yet */ } }
