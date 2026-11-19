@@ -277,11 +277,17 @@ export const WEAPON_GRACE = 3;
 export const weaponEdge = (w, monLvl) => { const wl = Math.max(1, itemLevel(w) || 1), m = Math.max(1, monLvl || 1); if (m <= wl) return 1; return weaponLevelAdequacyMultiplier(1, 1 + ladderGap(wl, m), weaponDmgRef(wl) / weaponDmgRef(m)); };
 // how hard a swing lands: weapon damage x level power x the combo's weight, maybe a critical
 // (a skill passes its own base: skillBase below)
+// dmgfont (Roy 19.11: purple "when it's the MAX DMG the character can do in that hit, should come out once in a while"): the roll
+// is continuous (x .92-1.08), so its exact top never comes; top = the roll in the top TOP_BAND of that range (x >= 1.072), one hit
+// in 20, crit or not (ui.js floatText: purple wins over a crit's red). Look only: the same two rolls, the same damage
+export const TOP_BAND = .05;
 export function swingDamage(hero, comboMul = 1, rnd = Math.random, critBonus = 0, base) {
   const w = hero.W, crit = rnd() < Math.max(CRIT_BASE, w.crit || 0) + (hero.stats.crit || 0) + critBonus;
   let mult = CRIT_FROM(w);
-  const dmg = (base ?? w.dmg) * hero.stats.power * comboMul * (crit ? mult : 1) * (.92 + rnd() * .16);
-  return { dmg: Math.max(1, Math.round(dmg)), crit };
+  const u = rnd(), dmg = (base ?? w.dmg) * hero.stats.power * comboMul * (crit ? mult : 1) * (.92 + u * .16);
+  const out = { dmg: Math.max(1, Math.round(dmg)), crit };
+  if (u >= 1 - TOP_BAND) out.top = true; // (only when set: the object is as before otherwise)
+  return out;
 }
 // skills ride the weapon in her hand: its damage, its pace (a quick weapon's lighter blows count sqrt(speed) when it's
 // faster than a sword, so a pair of daggers doesn't cast at a third of a maul's strength; slow ones lose nothing)

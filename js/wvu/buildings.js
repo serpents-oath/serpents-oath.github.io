@@ -29,7 +29,10 @@ const P2 = {
   // snow: near-white with blue shade pockets and sparkle
   snow: () => (P, R) => { const C = tones('#e9f0f6'); P.fill(C[3]); for (let i = 0; i < P.w * P.h / 30; i++) P.patch(R() * P.w, R() * P.h, 1 + Math.floor(R() * 2), R() < .6 ? C[2] : C[4], R, .5); for (let i = 0; i < P.w * P.h / 90; i++) P.set(R() * P.w, R() * P.h, [255, 255, 255]); },
   // thatch: straw courses down the slope
-  thatch: (base) => (P, R) => { const C = tones(base), ch = 8; for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) { const k = y % ch; let c = k === 0 ? C[4] : k >= ch - 2 ? C[0 + (k === ch - 1 ? 0 : 1)] : C[2]; if (((x * 3 + Math.floor(y / ch) * 7) % 5) === 0 && k < ch - 2) c = C[3]; P.set(x, y, c); } },
+  thatch: (base) => (P, R) => { const C = tones(base), ch = 8; for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) { const k = y % ch; let c = k === 0 ? C[4] : k >= ch - 2 ? C[0 + (k === ch - 1 ? 0 : 1)] : C[2]; if (((x * 3 + Math.floor(y / ch) * 7) % 5) === 0 && k < ch - 2) c = C[3]; P.set(x, y, c); }
+    // worldlook4 (Roy 19.11): every strand its own stroke down the course, lit tips hanging over the lip, dark gaps between bundles
+    for (let i = 0; i < P.w * P.h / 10; i++) { const x = Math.floor(R() * P.w), y0 = Math.floor(R() * P.h), L = 2 + Math.floor(R() * 4), c = R() < .45 ? C[3] : R() < .6 ? C[1] : C[4]; for (let k = 0; k < L; k++) if ((y0 + k) % ch < ch - 2) P.set(x, y0 + k, c); }
+    for (let y = 0; y < P.h; y += ch) for (let x = 0; x < P.w; x++) if (R() < .35) { P.set(x, y + ch - 2, C[3]); if (R() < .4) P.set(x, y + ch - 1, C[2]); } },
   // slate shingles: small overlapping courses in blue-grey
   slate: (base) => (P, R) => { const C = tones(base), ch = 5, cw = 6; for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) { const r = Math.floor(y / ch), k = y % ch, xx = (x + (r % 2) * 3) % cw; const t = ((Math.floor((x + (r % 2) * 3) / cw) * 13 + r * 7) % 5) / 5; let c = k === ch - 1 ? C[0] : xx === 0 ? C[1] : k === 0 ? C[3] : t < .3 ? C[1] : C[2]; P.set(x, y, c); } },
   // awning cloth: broad stripes with a lit fold and a shaded fold
@@ -115,6 +118,12 @@ export class Bld {
     if (socle) this.box(socle, w + .16, sh + .6, d + .16, x, (sh - .6) / 2, z);
     this.box(wall, w, h - (socle ? sh : 0), d, x, (h + (socle ? sh : 0)) / 2, z);
     if (cornice) this.box(cornice, w + .1, .14, d + .1, x, h - .07, z);
+    // worldlook4 (Roy 19.11: the buildings "much better", architectural detail): a plinth course at the foot of the wall (a
+    // timber sill where there is no socle), and on rubble, adobe and log walls oak corner posts and a wall plate under the eaves
+    const b0 = socle ? sh : 0, rough = /^(rubble|adobe|adobeL|log)$/.test(wall);
+    this.box(socle ? (cornice || 'ashlar') : 'woodD', w + .08, .12, d + .08, x, b0 + .06, z);
+    if (rough && !quoin) { for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box('woodD', .2, h - b0, .2, x + sx * (w / 2 - .06), (h + b0) / 2, z + sz * (d / 2 - .06)); if (!cornice) this.box('woodD', w + .12, .16, d + .12, x, h - .08, z); }
+    if (!quoin && /^plaster/.test(wall) && h > 2.4) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 0, y = b0 + .12; y < h - .45; k++, y += .4) { const L = k % 2 ? .26 : .42; this.box('ashlar', L, .32, .05, x + sx * (w / 2 - L / 2 + .02), y + .16, z + sz * (d / 2 + .01)); this.box('ashlar', .05, .32, k % 2 ? .42 : .26, x + sx * (w / 2 + .01), y + .16, z + sz * (d / 2 - (k % 2 ? .21 : .13) + .02)); } // worldlook5: stone quoins up a plastered block's corners
     if (quoin) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 0, y = sh; y < h - .3; k++, y += .34) { const L = k % 2 ? .3 : .5; this.box(quoin, L, .3, .06, x + sx * (w / 2 - L / 2 + .03), y + .15, z + sz * (d / 2 + .01)); this.box(quoin, .06, .3, k % 2 ? .5 : .3, x + sx * (w / 2 + .01), y + .15, z + sz * (d / 2 - (k % 2 ? .25 : .15) + .03)); }
     if (col) this.cols.push({ type: 'box', x, z, hw: w / 2 + .1, hd: d / 2 + .1, rot: 0 });
     return { x, z, w, d, h, sh: socle ? sh : 0 };
@@ -134,10 +143,21 @@ export class Bld {
           for (let i = 0; i < n; i++) S.add(t2, pipe, xform(b.x - W / 2 + (i + .5) * W / n, ridge - Math.sin(pitch) * L / 2 + .07, b.z + side * Math.cos(pitch) * L / 2, -(Math.PI / 2 - side * pitch), 0, 0), 'box');
           for (let k = 1, c = Math.floor(L / .5); k < c; k++) { const f = k / c; S.box(t2, W, .07, .07, b.x, ridge - Math.sin(pitch) * L * f + .1, b.z + side * Math.cos(pitch) * L * f, 0, { rx: side * pitch }); }
         }
+        if (mk === 'thatch') for (let k = 1, c = Math.max(2, Math.round(L / .55)); k <= c; k++) { const f = k / c - .02; S.box('thatch', W + .04, .1, .16, b.x, ridge - Math.sin(pitch) * L * f + .1, b.z + side * Math.cos(pitch) * L * f, 0, { rx: side * pitch }); } // worldlook4: the thatch laid in thick courses, each lip catching the light
+        for (const ex of [-1, 1]) S.box(o.fascia || 'woodD', .1, .2, L + .04, b.x + ex * (W / 2 + .03), ridge - Math.sin(pitch) * L / 2 + .04, b.z + side * Math.cos(pitch) * L / 2, 0, { rx: side * pitch }); // worldlook4: barge boards along both gables
         if (o.snow) S.box('snow', W - .1, .14, L * .92, b.x, ridge - Math.sin(pitch) * L * .46 + .14, b.z + side * Math.cos(pitch) * L * .46, 0, { rx: side * pitch });
         S.box(o.fascia || 'woodD', W, .12, .1, b.x, ridge - Math.sin(pitch) * L - .02, b.z + side * (Math.cos(pitch) * L - .03));
       }
       S.add(o.snow ? 'snow' : mk === 'tile' ? 'tile2' : mk, new THREE.CylinderGeometry(.13, .13, W + .06, 6), xform(b.x, ridge + .08, b.z, 0, 0, Math.PI / 2), 'box');
+      // worldlook5 (Roy 19.11, architectural detail): on each gable end a timber tie beam along its foot and, where the gable is
+      // tall enough, a louvred vent in a timber frame under the ridge
+      if (o.gableDress !== false && b.w > 2) for (const ex of [-1, 1]) {
+        const gx = b.x + ex * (b.w / 2 + .03);
+        S.box('woodD', .1, .14, b.d + .14, gx, y0 + .07, b.z);
+        if (rise > .9) { const vh = Math.min(.5, rise * .36), vy = y0 + rise * .42;
+          S.box('woodD', .08, vh + .14, vh * .9 + .14, gx, vy, b.z); S.box('dark', .1, vh, vh * .9, gx + ex * .01, vy, b.z);
+          for (let k = 0; k < 3; k++) S.box('woodD', .12, .04, vh * .9, gx + ex * .02, vy - vh / 3 + k * vh / 3, b.z); }
+      }
       this.top = Math.max(this.top, ridge + .2); return ridge;
     }
     if (kind === 'hip' || kind === 'pyramid') {
@@ -177,7 +197,7 @@ export class Bld {
     if (o.open !== true) this.box(o.leaf || 'blue', DW, DH, .06, b.x + u, y + DH / 2, rz(.005));
     for (const s of [-1, 1]) this.box(fr, .18, DH + .1, .14, b.x + u + s * (DW / 2 + .09), y + (DH + .1) / 2, rz(.04));
     if (o.arch) this.add(fr, new THREE.TorusGeometry(DW / 2 + .09, .1, 4, 8, Math.PI), xform(b.x + u, y + DH, rz(.04)));
-    else this.box(fr, DW + .6, .24, .18, b.x + u, y + DH + .17, rz(.05));
+    else { this.box(fr, DW + .6, .24, .18, b.x + u, y + DH + .17, rz(.05)); if (o.hood !== false && b.h > y + DH + .7) { this.box('woodD', DW + .9, .08, .62, b.x + u, y + DH + .48, rz(.32), 0, { rx: f * .22 }); for (const s of [-1, 1]) this.box('woodD', .08, .08, .5, b.x + u + s * (DW / 2 + .3), y + DH + .38, rz(.26), 0, { rx: -f * .6 }); } } // (worldlook4: a small timber hood over the door, on brackets)
     if (y > .1) { this.box(fr, 1.5, Math.min(.22, y / 2), .55, b.x + u, y / 4, rz(.5)); this.box(fr, 1.3, Math.min(.22, y / 2), .3, b.x + u, y * .75, rz(.16)); }
     if (!this.doorAt) this.doorAt = [b.x + u, 0, rz(.9), f > 0 ? 0 : Math.PI];
   }
@@ -191,6 +211,7 @@ export class Bld {
       put(o.lit ? 'glow' : 'dark', ww, wh, .06, 0, 0, -.01); put(o.frame || 'ashlar', ww + .2, .08, .2, 0, -wh / 2 - .04, .06); put(o.frame || 'ashlar', ww + .16, .12, .1, 0, wh / 2 + .06, .03);
       if (o.arch) this.add(o.frame || 'ashlar', new THREE.TorusGeometry(ww / 2, .06, 3, 6, Math.PI), new THREE.Matrix4().compose(new THREE.Vector3(x, y + wh / 2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1)));
       if (sh) for (const s of [-1, 1]) put(sh, ww / 2 - .01, wh, .04, s * (ww * .78), 0, .04);
+      if (sh && !o.lit && y > 1.2) { put('wood', ww + .1, .16, .18, 0, -wh / 2 - .17, .14); for (const s of [-1, 0, 1]) put(this.R() < .5 ? 'bloom' : 'leaf', .2, .16, .16, s * ww * .32, -wh / 2 - .03, .15); } // worldlook4: a planter box under it
     }
   }
   column(x, z, y0, h, r = .2, mk = 'marble', o = {}) {
