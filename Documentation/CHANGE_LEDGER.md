@@ -3,6 +3,17 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Skills v4 look, Phase C (option 2): the wizard's 64 skills in soft glow (branch `v4lookW`)
+- **Asked (Roy 18.11):** option 2 for every skill, "no more designs with unclear squares", higher-level skills richer (brief v4lookC, docs/skills-rework.md §9).
+- **Changed (js/skillsv4/skills/b07.js-b10.js only, look only):** each cast's kit view (`glowKit`, by `glowPack` round every run) draws the kit's sprite pieces as soft glow
+  in the shared particle draw (flash = flare + halo + ground light, shock = thick ring of light, trail = glow wake, runes = motes, debris = lit chips); the
+  vector props in smooth light (pxSmooth) with gradient discs; bursts = glowBurst; b08's threads and bands = glowBeam, pillars = columns of light (`column`);
+  b10's sky beams = glowBeam; blessings get an `aura` (thick ring, light, rising motes; AURA tables, bigger by tier); a few decals and second beams dropped for draws.
+- **Not changed:** damage, hit timing, mana, cooldowns, mechanics; no shared file; no new program (glow.js / pxify only).
+- **Draws (8-foe crowd, glow draw counted, crowd max):** 121 3, 128 2, 130 3, 134 3, 135 3, 143 3, 149 3, 151 3, 159 3, 165 2, 167 3, 172 2, 175 5, 183 5, 186 2, 188 3, 191 4.
+- **Tests:** b07 cast/extras 53/0 + shots; b08 cast (all 16) / cut / draws / shots; b09 cast (16) / extras (new glow check) / shots; b10 cast (16) / extras / shots; skillsv4_wiring 49/0 (run in parts: the machine is loaded).
+- **Sheets:** `/mnt/project-files/serpents-oath/shots/skillsv4_b07_look.jpg` ... `skillsv4_b10_look.jpg`.
+
 ## 2026-11-19 — The world in the character's painted style, part 2: village halls and buildings everywhere (branch `worldlook2`)
 - **Asked (Roy):** "geography, buildings, everything"; first the four class village halls (they looked as before), then the other building types.
 - **Changed (surfaces only, js/worldpal.js `wpPaint`, the shader every baked building in the world is painted with):** a roof (a broad sloped face of a thick slab or of a pyramid, the halls' hipped roofs) is now drawn as barrel tiles in its own colour (warriors' red, archers' green, rogues' dusk), and was a cloth fold or leaf pattern before; a straw roof gets thatch courses; a dome (the mages' blue cupola) gets rings of tiles (clay and ochre jars are excluded); a broad coloured block (the archers' green podium) is dressed stone; a thick painted part gets brush strokes and worn paint; pale stone gets ashlar courses on its upright faces and blocks with joints along beam, coping and step tops; faceted column shafts are fluted. js/props.js cityTex (worldlook on): thatch strand tips, a sheen beside the timber grain, straw flecks and pebbles in cob. js/chunks.js: the wild rocks are painted per facet (warm-lit tops with pale chips, strata on the flanks, cool undersides).
