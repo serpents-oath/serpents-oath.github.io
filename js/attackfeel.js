@@ -35,8 +35,9 @@ export const rollCost = (stance) => Math.round(ROLL_COST * (stance === 'mastery'
 export const turnRate = (style, phase, stance = null) => (FACE.turn[phase] ?? FACE.turn.recovery) * (STYLE_FEEL[style]?.turn ?? 1) * (stance === 'mastery' ? MASTERY.turn : 1);
 export const jobOfStyle = (style) => JOB_OF[style] || 'warrior';
 export const motionOf = (job) => MOTION[job] || MOTION.warrior;
-// the attack presses queued while a blow plays (up to max), each kept for window s
-export const ATK_QUEUE = Object.freeze({ max: 4, window: .15 });
+// the attack press: one at most, taken only when the next blow may start, kept window s while a roll / drink / skill holds her.
+// atkqueue (Roy 19.11): presses made while a blow is in progress are dropped, never queued (was: up to 4 queued in a swing)
+export const ATK_QUEUE = Object.freeze({ max: 1, window: .15 });
 // the phases of a blow each action may cut into
 const CANCEL = Object.freeze({
   dodge: Object.freeze(['startup', 'active', 'followThrough', 'recovery']),
