@@ -206,7 +206,7 @@ export default withAura({
         for (let j = 0; j < N; j++) {
           const f = fs.length ? fs[j % fs.length] : null, a = { x: p.pos.x + Math.sin(j * TAU / N) * .9, y: p.pos.y + 1.3, z: p.pos.z + Math.cos(j * TAU / N) * .9 };
           const b = f ? chest(f) : at(p, p.facing + (j - 1) * .3, 9, 1.2), m = voxelTwin('b068', ARROW, ASTRAL, { z: true, px: .12 });
-          fly(c, m, a, b, .18, { h: .5 }); tr(c, () => (m.parent ? m.position : null), { color: '#bcd4ff', size: .07, life: .22, dur: .2, every: .01 });
+          fly(c, m, a, b, .18, { h: .5, gc: '#6a7aff', gs: .45 }); tr(c, () => (m.parent ? m.position : null), { color: '#bcd4ff', size: .07, life: .22, dur: .2, every: .01, gc: '#8a7aff', gs: .6 });
         }
       });
       runStd(c, { impact(c, h, ctr, foes) { for (const f of foes) fl(c, chest(f), { color: '#d8e4ff', r: 1, life: .15 }); if (foes.length) play('sv4_068_hit'); } });
@@ -437,7 +437,7 @@ export default withAura({
         if (!fig?.parent) return;
         const o = c.origin, a = { x: fig.position.x, y: fig.position.y + 2.2, z: fig.position.z }, b = { x: o.x + Math.sin(o.f) * 24, y: p.pos.y + 1, z: o.z + Math.cos(o.f) * 24 };
         const m = voxelTwin('sarrow', ARROW, { F: '#5a7aff', S: '#e8f0ff', H: '#ffffff' }, { z: true, px: .24 });
-        fly(c, m, a, b, .3, {}); tr(c, () => (m.parent ? m.position : null), { color: '#bcd4ff', size: .22, life: .35, dur: .32, every: .012 });
+        fly(c, m, a, b, .3, { gc: '#5a7aff', gs: .5 }); tr(c, () => (m.parent ? m.position : null), { color: '#bcd4ff', size: .22, life: .35, dur: .32, every: .012, gc: '#5a7aff', gs: .35 });
         play('sv4_071_loose');
       });
     },
@@ -490,7 +490,7 @@ export default withAura({
           c.at(.25, null, () => { sun = voxelTwin('tsun', SUN, SUN_PAL, { px: .13 }); c.kit.add(sun, 1.1, (e, k, dt, cam) => { const q = Math.min(1, e.t / .45); sun.position.set(S0.x, S0.y, S0.z); face(sun, cam); sun.scale.setScalar((.3 + .7 * q) * (1 + Math.sin(e.t * 20) * .04) * (k > .85 ? 1 + (k - .85) * 4 : 1)); fade(sun, k > .85 ? (1 - k) / .15 : 1); }); });
         },
         impact(c, h, ctr, foes, i) {
-          for (let j = 0; j < 4; j++) { const q = inCircle(c, ctr, R); fly(c, voxelTwin('lneedle', NEEDLE, pal, { z: true, px: .075 }), { x: S0.x + rnd(-.4, .4), y: S0.y - .3, z: S0.z + rnd(-.4, .4) }, { x: q.x, y: q.y + .15, z: q.z }, .1, { stick: .22 }); }
+          for (let j = 0; j < 4; j++) { const q = inCircle(c, ctr, R); fly(c, voxelTwin('lneedle', NEEDLE, pal, { z: true, px: .075 }), { x: S0.x + rnd(-.4, .4), y: S0.y - .3, z: S0.z + rnd(-.4, .4) }, { x: q.x, y: q.y + .15, z: q.z }, .1, { stick: .22, gc: '#ffa020', gs: .3 }); }
           for (const f of foes) fl(c, chest(f), { color: '#fff4c0', r: .7, life: .1 });
           play('sv4_073_rain', .5 + i * .08);
           if (i === 5) { fl(c, S0, { color: '#fffbe8', r: 2.6, life: .25 }); burst(c, S0, { col: '#ffd24a', r: 2.4, life: .3 }); g.shake?.(.15); }
@@ -642,7 +642,7 @@ export default withAura({
         c.at(T - .16, null, () => {
           for (let j = 0; j < 6; j++) {
             const side = (j / 5 - .5) * (W - .6), along = d0 + rnd(.4, len - .4), x = o.x + sx * along + cz * side, z = o.z + cz * along - sx * side, y = gy(c, x, z, Y0);
-            fly(c, voxelTwin('dawnarrow', ARROW, pal, { z: true, px: .1 }), { x: x - sx * 3, y: y + 7, z: z - cz * 3 }, { x, y: y + .3, z }, .16, { stick: .35 });
+            fly(c, voxelTwin('dawnarrow', ARROW, pal, { z: true, px: .1 }), { x: x - sx * 3, y: y + 7, z: z - cz * 3 }, { x, y: y + .3, z }, .16, { stick: .35, gc: '#ffa020', gs: .3 });
           }
           play('sv4_076_band', .6 + i * .12);
         });
