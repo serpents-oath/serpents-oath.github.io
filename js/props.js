@@ -2897,6 +2897,10 @@ function ship(p, kind, L, D, RH, tint, x, y, z, o = {}) {
     poly(p, 'flat', [P(s * hl, -th, -hd), P(s * hl, -th, hd), P(s * hl, 0, hd), P(s * hl, 0, -hd)], edge, { n: Nv(s, 0, 0) });
   }
   if (rl > 0) sbox(p, 'flat', rl * 2 + .1, .2, .34, o.ridge || edge, ...P(0, RH + .02, 0), { ry, skip: 'ny' });
+  if (WORLDLOOK.on) for (const s of [-1, 1]) for (const t of [-1, 1]) { // worldlook4 (Roy 19.11, architectural detail): a cap of ridge tiles down each hip
+    const dx = s * (rl - hl), dz = -t * hd, l = Math.hypot(dx, dz), qx = -dz / l * .1, qz = dx / l * .1;
+    poly(p, 'flat', [P(s * hl + qx, .05, t * hd + qz), P(s * hl - qx, .05, t * hd - qz), P(s * rl - qx, RH + .06, -qz), P(s * rl + qx, RH + .06, qz)], o.ridge || edge, { n: Nv(s * hl, 2, t * hd) });
+  }
 }
 // square pyramid roof (half-width hw, height h) with eave edges
 function spyr(p, kind, hw, h, tint, x, y, z, o = {}) {
@@ -4620,6 +4624,7 @@ function hHouse(variant, seed, color, o = {}) {
     sbox(p, 'plas', W, H - SOC, D, PL, x, SOC + (H - SOC) / 2, z, { skip: 'ny py', jit: .04, ao: [SOC, SOC + 1.4, .92] });
     sbox(p, 'flat', W + .02, .1, D + .02, S.tr[0], x, H - .3, z, { skip: 'ny py' });
     if (o.storey) sbox(p, 'flat', W + .08, .1, D + .08, S.cap, x, o.storey, z, { skip: 'ny py' });
+    if (WORLDLOOK.on) { sbox(p, 'iso', W + .2, .14, D + .2, S.cap, x, H - .07, z, { skip: 'ny' }); sbox(p, 'iso', W + .1, .08, D + .1, S.cap, x, SOC + .04, z, { skip: 'ny py' }); } // worldlook4: a stone cornice under the eaves, a string course over the socle
     // worldlook: dressed-stone antae up the four corners, a pale lit edge on every corner of the block as a sprite's lit rim
     if (WORLDLOOK.on) for (const sx of [-1, 1]) for (const sz of [-1, 1]) sbox(p, 'iso', .22, H - SOC - .36, .22, S.cap, x + sx * (W / 2 - .07), SOC + (H - SOC - .36) / 2, z + sz * (D / 2 - .07), { skip: 'ny py' });
     return o.noRoof ? H : hroof(W, D, H, x, z);
@@ -4632,7 +4637,13 @@ function hHouse(variant, seed, color, o = {}) {
     sgable(p, 'tile', L, .5, .14, RF, x, h, z, { ry, ridge: false, edge: S.rfE, th: .08 });
   };
   const court = (xa, xb, za, zb, k = 'cob') => poly(p, k, [[xa, .03, za], [xb, .03, za], [xb, .03, zb], [xa, .03, zb]], k === 'cob' ? S.cob : EARTH, { n: [0, 1, 0] });
-  const win = (F, u, y, w = .42, h = .5) => { ff(p, 'flat', F, u, y, .012, w + .18, h + .18, S.cap); ff(p, 'flat', F, u, y, .024, w, h, DARK); ff(p, 'flat', F, u, y, .03, .05, h, CC.woodD); };
+  const win = (F, u, y, w = .42, h = .5) => { ff(p, 'flat', F, u, y, .012, w + .18, h + .18, S.cap); ff(p, 'flat', F, u, y, .024, w, h, DARK); ff(p, 'flat', F, u, y, .03, .05, h, CC.woodD);
+    if (WORLDLOOK.on) { // worldlook4 (Roy 19.11, architectural detail): a projecting stone sill and lintel, and on most windows a pair of
+      // painted plank shutters folded back (picked by a hash of the window's place, not the house's dice: the layout stays as it was)
+      fbx(p, 'iso', F, u, y - h / 2 - .13, .07, w + .36, .08, .16, S.cap); fbx(p, 'iso', F, u, y + h / 2 + .15, .05, w + .32, .11, .1, S.cap);
+      const hh = Math.abs(Math.sin(u * 12.9898 + y * 78.233 + F.x * 3.1 + F.z * 1.7 + seed) * 43758.5453) % 1;
+      if (hh < .75) { const sc = S.shut[Math.floor(hh / .75 * S.shut.length)]; for (const sd of [-1, 1]) { ff(p, 'plank', F, u + sd * (w / 2 + .2), y, .035, w / 2 + .02, h + .1, sc); ff(p, 'flat', F, u + sd * (w / 2 + .2), y, .04, w / 2 - .04, .05, CC.woodD); } }
+    } };
   const door = (F, u, o = {}) => { // plain plank door in stone jambs under a lintel block, a threshold step
     const w = o.w ?? .95, h = o.h ?? 2.0;
     ff(p, 'flat', F, u, h / 2 + .05, .012, w + .3, h + .1, S.cap);

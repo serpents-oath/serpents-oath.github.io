@@ -94,7 +94,7 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
   vec3 an = abs(n); bool top = an.y > .7071;
   vec2 uv = top ? p.xz : (an.x > an.z ? p.zy : p.xy);
   bool aligned = max(an.x, max(an.y, an.z)) > .985;
-  float f = .5; float edges = 1.; float warm = 0.;
+  float f = .5; float edges = 1.; float warm = 0.; float rim = 0.;
 #ifdef WP_LOW
   // the low quality tier (render.js GFX, weak phones): one cheap speckle, no families, no finishes
   float s0 = wh3(floor(p * 12.)); return wpTone(base, .5 + (s0 > .85 ? .14 : (s0 < .12 ? -.12 : 0.)) * fine);
@@ -181,11 +181,11 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
     vec2 q = top ? uv * vec2(2.3, 2.9) : vec2(uv.x * 1.9, uv.y * 3.3);
     q.x += floor(q.y) * .5 + wh2(vec2(floor(q.y), 5.)) * .35;
     vec2 c = floor(q), fr = fract(q); float t = wh2(c);
-    f = .4 + t * .24;
+    f = .3 + t * .42; if (t > .82 && fr.y < .5) f -= .12; // (worldlook3: three or four shades from block to block, a weathered foot on some, not a flat grid)
     float jx = .055, jy = .075;
     if (fr.x < jx || fr.y < jy) f = mix(f, .05, coarse);
     else if (fr.y > .84 || fr.x < jx * 2.) f = mix(f, .8, coarse);
-    else if (fr.y < jy * 2.2) f = mix(f, .28, coarse);
+    else if (fr.y < jy * 2.2 || fr.x > 1. - jx * 1.6) f = mix(f, .28, coarse); // (worldlook3: each block pillow-shaded: lit top and left, shaded foot and right)
     float s = wh3(floor(p * 22.)); f += (s > .94 ? -.16 : (s < .05 ? .14 : 0.)) * fine;
     // worldlook (Roy 18.11: the buildings as finely painted as the character): a block now and then with a hairline crack
     // down it, others with a lit chip on the upper corner (as the kit's tiles, props.js cityTex)
@@ -217,7 +217,7 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
     vec3 ac = cross(n, gd); if (dot(ac, ac) < .04) ac = cross(n, vec3(.6, 0., .8)); ac = normalize(ac);
     float along = dot(p, gd), across = dot(p, ac);
     float pl = across * 5.2, fp = fract(pl), t = wh2(vec2(floor(pl), 3.));
-    float k = .4 + t * .2;
+    float k = .34 + t * .32; // (worldlook3: board to board three shades, as the character's leather straps)
     float gl = wh2(vec2(floor(across * 14.), floor(along * 1.7 + t * 7.)));
     k += gl > .74 ? -.15 : (gl < .1 ? .12 : 0.);
     if (wh2(vec2(floor(along * 2.6), floor(pl)) + 9.) > .96 && abs(fract(along * 2.6) - .5) < .14 && abs(fp - .5) < .22) k = .12; // a knot
@@ -235,6 +235,14 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
     float b = wh2(floor(vec2(uv.x * 9., uv.y * 2.4)) + 21.), w0 = wvn(uv * 2.6 + 5.);
     f = .5 + (b > .78 ? .1 : (b < .2 ? -.08 : 0.)) * fine;
     if (w0 > .8) f = mix(f, .26, coarse); else if (w0 > .77) f = mix(f, .7, coarse);
+  } else if (hs.x > 0. && hs.y > .3 && an.y < .5) { // worldlook3: a hanging cloth (a banner, a curtain) as the character's cloak is
+    // painted: folds hanging down it (a lit ridge, a shaded hollow), a hem band at the top and the foot with a dark seam, darker selvedges
+    float wd = hs.x > hs.z ? bx.x : bx.z, nf = max(2., floor(max(hs.x, hs.z) * 2.6)), c = cos(wd * nf * 3.1416 + bx.y * .6);
+    float k = c > .55 ? .68 : (c < -.55 ? .28 : .5);
+    if (bx.y > .88) k = .8; else if (bx.y > .8) k = .18; else if (bx.y < -.88) k = .74; else if (bx.y < -.8) k = .2; else if (abs(wd) > .9) k = .32;
+    f = mix(.5, k, clamp(min(hs.x, hs.y) * .4 / fw - 1., 0., 1.));
+    f += (mod(floor(uv.x * 14.) + floor(uv.y * 14.), 2.) < .5 ? .04 : -.02) * fine;
+    edges = 0.;
   } else { // cloth and paint: broad folds, a fine weave
     float fo = wvn(vec2(uv.x * 2.6 + 7., uv.y * .7));
     f = mix(.5, fo < .34 ? .3 : (fo > .7 ? .68 : .5), fine);
@@ -262,13 +270,19 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
   if (edges > 0. && hs.x > 0.) {
     vec3 d = (1. - abs(bx)) * hs;
     float mn = min(d.x, min(d.y, d.z)), mx = max(d.x, max(d.y, d.z)), mid = d.x + d.y + d.z - mn - mx;
-    if (curv < 4. && mx > fw * 5. && mid < fw * 1.6) {
+    if (curv < 4. && mx > fw * 5. && mid < fw * 2.6) { // (worldlook3: two pixels wide, brighter, as the character's rims)
       bool yEdge = abs(d.y - mid) < 1e-4 && d.y > mn + 1e-5;
-      float k = yEdge ? (bx.y > 0. ? .86 : .1) : (wh3(floor(p * 9.)) > .55 ? .76 : .5);
-      f = mix(f, k, edges);
+      float k = yEdge ? (bx.y > 0. ? .92 : .06) : (wh3(floor(p * 9.)) > .55 ? .78 : .5);
+      f = mix(f, k, edges); if (yEdge && bx.y > 0.) rim = edges;
+    } else if (an.y < .3 && hs.y > .5 && curv < 4.) { // worldlook3: shade where light does not reach, in steps: the foot of a
+      // wall or a pier where it meets the ground, and a band under its top (under the eaves, a cornice's shadow)
+      float fromB = (bx.y + 1.) * hs.y, fromT = (1. - bx.y) * hs.y;
+      if (fromB < .14) f -= .2 * edges; else if (fromB < .36) f -= .1 * edges;
+      else if (fromT > fw * 2.6 && fromT < .3) f -= .12 * edges;
     }
   }
-  return warm > .5 ? wpToneW(base, f) : wpTone(base, f);
+  vec3 col = warm > .5 ? wpToneW(base, f) : wpTone(base, f);
+  return col + (rim * vec3(.1, .09, .08) + max(f - .55, 0.) * vec3(.26, .23, .2)) * (1. - val) * (1. - val); // (and its lit steps lifted a little: a tile's crown, a chip, a block's lip) // (worldlook3: a dark building's lit rims read even in a dim village)
 }`;
 const VS_DECL = 'attribute vec3 aGr; attribute vec3 aBx; attribute vec3 aHs;\nvarying vec3 vWpP; varying vec3 vWpN; varying vec3 vWpG; varying vec3 vWpB; varying vec3 vWpS; varying vec3 vWpW;';
 const VS_BODY = 'vWpP = position; vWpN = normal; vWpG = aGr; vWpB = aBx; vWpS = aHs; vWpW = (modelMatrix * vec4(transformed, 1.)).xyz;';

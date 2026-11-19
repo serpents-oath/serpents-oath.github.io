@@ -11,6 +11,62 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Draws** (8 foes, peak, incl. the shared glow draw): b01 normal 1-3, SKL-024 5; b02 normal <= 3, ultimates within 6. Squares 0 in every skill.
 - **Tests:** `skillsv4_b01` / `b02` draws and cast (fx2d checks replaced by glow checks: SMOOTH on, v4 casts draw nothing in fx2d, hits are hitGlow; IDS / CPART env split a run into foreground chunks): b01 draws 13/0 + cast 25/0, b02 draws 15/0 + cast 24/0, `skillsv4_wiring` 48/0 after merging master. Sheets: `shots/skillsv4_b01_look.jpg`, `shots/skillsv4_b02_look.jpg`.
 
+## 2026-11-19 — The DMG font: Roy's bitmap digits for the combat numbers (branch `dmgfont`)
+- **Asked (Roy 19.11):** his sheet (`refs/dmgfont_ref2.png`, replacing `dmgfont_ref.png`) is the DMG font. Orange is a normal hit and the MISS word, red is a crit, and purple is a hit at the top of its roll ("MAX DMG, should come out once in a while"). Blue is a monster's hit on her and green is a heal. All colours are 15% softer. The size is the same as now, or up to 5% smaller. DODGE and FAIL are kept for later.
+- **Atlas:** `tools/dmgfont_extract.py` (rerunnable, `--soften 0.15`) keys the sheet's top five rows. Anything outside the white outline is backdrop, and the outer edge gets alpha from its brightness with a white colour, so there is no dark halo. The script softens the colours (saturation ×0.85, bright pixels down by up to 15%) and draws a green `+` in the sheet's style, because the example "+1250" has its plus fused to the 1. It writes `assets/ui/dmgfont.png` (1009x344, kept for viewing) and `js/dmgfont_data.js` (the same atlas as one WebP data URL of 166 KB plus the rects). The launcher ships no loose images.
+- **Drawing (`js/dmgfont.js`, `ui.js floatText`):** each number is a span with one `<i>` CSS sprite per glyph, sized in em, so `--ftk`, the dmg/crit/hurt sizes and every animation, column and stacking stay as they were. A digit's painted height is 35 px against the old 36 (crit 46 against 46), and the MISS word is 24 against 25.
+  - Glyphs are used only for a plain number of dmg, crit, hurt or heal, and for `{word:'MISS'}` (the two levelGate misses in `entities.js`).
+  - Status words, EXP, levels, "312k" and blocked damage stay as text.
+  - The round-33 darker-yellow tones (t1/t2) no longer show on glyph numbers, because Roy asked for three colours.
+  - The Hebrew MISS uses the same glyph at the English size.
+  - In a skill's line column, a glyph line steps .045em, so the overlap stays at 6-8% (Roy's limit is 10%).
+- **Max:** `rpg.js swingDamage` sets `top` when its continuous roll (×.92-1.08) falls in the top 5% (`TOP_BAND`, ×1.072 or more), crit or not. It uses the same two rolls, so damage and odds are unchanged, and the object only gains `top` when that is true. `main.js` hitEnemy and hitLines pass it on as `rollTop`, and `Enemy.damage` passes it to the float as `max`, where purple wins over red. Online, her own hits take the same path through `authority.js hurt`. Other players' hits carry no roll, so they show orange or red.
+  - Measured in game: 115 purple in 2400 basic hits (4.8%, 1 in 21).
+- **Perf:** no WebGL and no per-frame JS. Each number costs one element per glyph more.
+  - A/B in one page, crowd load of 8 numbers every 80 ms for 6 s ×2: creating a number took 10-11 µs before and 19.8 µs after.
+  - Live nodes went from 47 to 235. Style recalc was 302/347 ms before and 204/256 ms after; layout was 28/261 before and 26/35 after; main-thread task time was 2.18/2.53 s before and 1.75/1.75 s after. The frame median was 16.7 ms both ways, and p95 is load noise.
+  - In-game crowd fights (8 foes, all hit every 80 ms) were too noisy on the loaded SwiftShader box to compare frames: floatText took 82-346 µs before and 127-489 µs after.
+- **Tests:** `dmg155_dot` 44/0. `multihit numbers` passes after the .045em step; it was 0.11 under a crit line before that.
+- **Picture:** `/mnt/project-files/serpents-oath/shots/dmgfont_before_after.jpg`.
+
+## 2026-11-19 — The world in the character's painted style, part 4: architectural detail on the buildings (branch `worldlook4`)
+- **Asked:** after part 3's review ("small steps; the warrior hall and hamlet look almost the same"): baked geometry detail is allowed. Footprint, position, size, doorways, collision, names and layout stay the same, and the detail merges into the existing baked meshes.
+- **Changed (geometry, all merged into the existing bakes):**
+  - The four class halls (js/online/masterhouse.js `dressRoof`): a cap of ridge tiles down every hip of both hipped roofs, a fascia board along the eaves, antefixes along the front eave, a row of dentils under the trim band and a frieze in the master's colour.
+  - Houses of the class villages and Athens (js/props.js): projecting stone sills and lintels on the windows, and painted plank shutters folded back on most of them. The shutters are picked by a hash of the window's place, not the house's dice, so the layouts are unchanged. Also a stone cornice under the eaves, a string course over the socle, and ridge-tile caps down every hip of the kit's hipped roofs (`ship`).
+  - Hamlet huts, farmhouses and coast houses (js/wvu/buildings.js): a plinth course (a timber sill where there is no socle); oak corner posts and a wall plate on rubble, adobe and log walls; thick thatch courses and barge boards on gable roofs; a planter box under shuttered windows; a timber hood on brackets over doors. The thatch texture is now painted with strands.
+- **Not changed:** footprints, colliders, doors, anchors, names, layouts, the RNG sequence of every builder.
+- **Performance:**
+  - Meshes per village, the built feature counted (master -> worldlook4, before the hip caps were added): warrior 945 -> 945, archer 698 -> 698, rogue 622 -> 622, mage 453 -> 453. Shadow casters are unchanged.
+  - Triangles: warrior +2.5k (342k), archer +1.0k (613k), rogue +3.2k (256k), mage 0.
+  - Main-view draws are the same within run-to-run noise: warrior houses 35/34, warrior hall from the back 36/36-37, archer 65/65-66, hamlet 151-158/158-159, Athens 63-172/148-171.
+  - No new programs and no new materials: everything uses the existing kit tiles, the wvu atlas and the painted toon bake.
+- **Pictures:** `/mnt/project-files/serpents-oath/shots/worldlook4_{halls,houses_hut}_before_after.jpg`.
+- **Limits:**
+  - At the default camera the halls' roofs are cut away while she stands under them; the roof detail shows from outside.
+  - The windows, shutters and cornices of the village houses are mostly on faces turned away from the fixed camera. The hip caps are what shows.
+  - The mages' hall (Hecate's temple) is unchanged.
+
+## 2026-11-19 — The world in the character's painted style, part 3: halls pushed further, trees and rocks (branch `worldlook3`)
+- **Asked:** after the review of part 2: make the halls look much better (stronger values, lit rims, shade at wall bases and under eaves, painted detail on the big flat stone, banners with folds and trims, a readable rogue hall), then field props, rocks, trees and ground.
+- **Changed (js/worldpal.js, surfaces only):**
+  - dressed stone blocks are in three or four shades and pillow-shaded (lit top and left, shaded foot and right), with a weathered foot on some;
+  - worn edges are two pixels wide and brighter;
+  - walls and piers get a stepped shade band at the foot and under the top;
+  - hanging cloth (banners, curtains) gets folds, top and foot hems with a seam, and darker selvedges;
+  - dark buildings get their lit rims and lit steps lifted, so their shapes read in a dim village;
+  - boards are in three shades (fences, carts, crates and porches).
+- **Changed (js/chunks.js, the wild):** tree crowns get a lit cap and a shaded underside, and the lit clumps of dark crowns (pines, firs) are lifted toward a warm green. The boulders' grain is broader and softer, so they no longer show a checkerboard.
+- **Not changed:** geometry, colliders, the colours as authored, the ground shader, lighting and the villages' mood grades. No new program; the same keys are used.
+- **Draws (main view, min-max over 8 frames):**
+  - Same tree before and after: warrior hall 65-229, archer hall 85-165, mage hall 66-82, rogue hall 86-373 (master 86-376), forest 159-359 (master 159-359), hamlet 83-257 (master 157-159; the shadow frame fell outside the window).
+  - The rogue view 2 m further up reads 98 to 729 between runs of the same code, because of streaming and the villagers.
+- **Pictures:** `/mnt/project-files/serpents-oath/shots/worldlook3_{halls_warrior_archer,halls_rogue_mage,trees_rocks}_before_after.jpg`. The halls are compared with the look before part 2.
+- **Honest limits:**
+  - The rogue hall is only a little clearer: the village's dark grade dominates, and only a lighting or grade change would make it bright.
+  - The mages' dark hall roof is a flat box top; it reads as boards, not tiles.
+  - The ground is unchanged.
+
 ## 2026-11-19 — The world in the character's painted style, part 2: village halls and buildings everywhere (branch `worldlook2`)
 - **Asked (Roy):** "geography, buildings, everything"; first the four class village halls (they looked as before), then the other building types.
 - **Changed (surfaces only, js/worldpal.js `wpPaint`, the shader every baked building in the world is painted with):** a roof (a broad sloped face of a thick slab or of a pyramid, the halls' hipped roofs) is now drawn as barrel tiles in its own colour (warriors' red, archers' green, rogues' dusk), and was a cloth fold or leaf pattern before; a straw roof gets thatch courses; a dome (the mages' blue cupola) gets rings of tiles (clay and ochre jars are excluded); a broad coloured block (the archers' green podium) is dressed stone; a thick painted part gets brush strokes and worn paint; pale stone gets ashlar courses on its upright faces and blocks with joints along beam, coping and step tops; faceted column shafts are fluted. js/props.js cityTex (worldlook on): thatch strand tips, a sheen beside the timber grain, straw flecks and pebbles in cob. js/chunks.js: the wild rocks are painted per facet (warm-lit tops with pale chips, strata on the flanks, cool undersides).

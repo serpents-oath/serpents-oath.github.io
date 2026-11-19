@@ -4132,6 +4132,11 @@ html.dnd-on #skillwin .ls[data-bz], html.dnd-held #skillwin .ls[data-bz] { point
 .ft.hurt.crit { font-size: calc(40px * var(--ftk, 1)); }
 .ft.exp, .ft.miss { font-size: calc(16px * var(--ftk, 1)); }
 html[lang="he"] .ft.miss { font-size: calc(18px * var(--ftk, 1)); }
+/* dmgfont (Roy 19.11, js/dmgfont.js): the MISS word is his sheet's glyph in every language: the size of the English one */
+html[lang="he"] .ft.miss.gf { font-size: calc(16px * var(--ftk, 1)); }
+/* ...and a skill's lines in glyphs (Roy 07.11: each overlapping the one below, at most 10%): a glyph line is .75em tall, not 1em,
+   so its step down is .045em: 6% of a plain line's height, 8% under a crit line (was .06em of a 1em line) */
+.ftstack > .ft.ln.gf { margin-bottom: -.045em; }
 @keyframes ftlift { 0% { transform: translateY(0); } 100% { transform: translateY(calc(-64px * var(--ftk, 1))); } }
 /* Roy 11.11: the quest steps' marks are circles. An objective not started: an empty circle; under way (1/3 boars): the
    circle turns yellow (li.go, quests.js stepsOf started); done: struck through, as before (li.ok, unchanged) */

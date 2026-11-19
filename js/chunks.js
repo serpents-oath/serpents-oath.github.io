@@ -897,7 +897,11 @@ if (vK > .5) { float k = 0.;
     float lh = vh3(floor(vWq * 3.)); // (the low tier: lit tops, shaded sides and a cheap speckle instead of the clumps)
     diffuseColor.rgb = wpTone(diffuseColor.rgb, clamp(.42 + vLn.y * .2 + (lh > .8 ? .14 : (lh < .15 ? -.14 : 0.)), 0., 1.));
 #else
-    diffuseColor.rgb = wpTone(diffuseColor.rgb, mix(.5, wpLeaf(vWq, vLn.y, 1.), clamp(.07 / fw - 1., 0., 1.)));
+    // worldlook3 (Roy: the trees as painted as the character): the crown's sunlit top a step up, its underside a step down,
+    // and the lit steps of a dark crown (pines, firs) lifted toward a warm yellow-green so its clumps read
+    float lf = mix(.5, wpLeaf(vWq, vLn.y, 1.), clamp(.1 / fw - 1., 0., 1.)) + (vLn.y > .55 ? .1 : (vLn.y < -.25 ? -.1 : 0.));
+    float lv = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+    diffuseColor.rgb = wpTone(diffuseColor.rgb, lf) + max(lf - .55, 0.) * vec3(.34, .4, .12) * (1. - lv) * (1. - lv);
 #endif
   } else if (vK < 2.5) {
     float h = vh3(floor(vec3((vLp.x * .8 + vLp.z) * 12., vLp.y * 2.2, vLp.z * 3.)));
@@ -909,8 +913,8 @@ if (vK > .5) { float k = 0.;
     float f = .62 + (h - .5) * .1 + (h > .96 ? .3 : 0.) - (1. - clamp(vLn.y * 1.6, 0., 1.)) * .32;
     diffuseColor.rgb = wpTone(diffuseColor.rgb * vec3(.97, .98, 1.02), f);
   } else {
-    float h = vh3(floor(vLp * vec3(6., 9., 6.))), cr = vh3(floor(vec3((vLp.x - vLp.z) * 2.5, vLp.y * 8., 1.)));
-    k = (h - .5) * .16 - step(.86, cr) * .2 + step(.8, h) * step(.3, vLn.y) * .08;
+    float h = vh3(floor(vLp * vec3(3., 4.5, 3.))), cr = vh3(floor(vec3((vLp.x - vLp.z) * 2.5, vLp.y * 8., 1.)));
+    k = (h - .5) * .08 - step(.86, cr) * .2 + step(.8, h) * step(.3, vLn.y) * .08; // (worldlook3: broader, softer grain: no checkerboard on a boulder)
     // worldlook2 (Roy 19.11: rocks painted as the character is): each facet a step of the ramp by how it faces, the tops
     // in the warm light with a pale chip here and there, the flanks banded by strata with a dark seam, the undersides cool
     float st = fract(vLp.y * 4.2 + h * .25);
