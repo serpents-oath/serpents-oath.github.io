@@ -1815,8 +1815,8 @@ export function makeFence(len = 4, seed = 1) {
   for (const y of [.45, .85]) for (let i = 0; i < n; i++) beam(r, [tops[i][0], y + (R() - .5) * .06, 0], [tops[i + 1][0], y + (R() - .5) * .06, 0], .08, .1, R() < .5 ? PAL.wood : PAL.wood3);
   if (WORLDLOOK.on) for (const [x, h] of tops) { // worldlook6: each post sharpened to a lit point, a dark peg through it at each rail
     cone(r, .1, .22, '#8a6a46', x, h + .1, 0, 4);
-    for (const [dx, dz, s2] of [[-.12, .08, 1], [.1, -.1, .8]]) cone(r, .14 * s2, .34 * s2, '#5a8a3a', x + dx, .15 * s2, dz, 4, { noShadow: true }); // a tuft of grass at its foot
-    for (const y of [.45, .85]) box(r, .05, .05, .2, '#2e1e12', x, y, 0, { noShadow: true });
+    for (const [dx, dz, s2] of [[-.12, .08, 1], [.1, -.1, .8]]) cone(r, .14 * s2, .34 * s2, '#5a8a3a', x + dx, .15 * s2, dz, 4); // a tuft of grass at its foot
+    for (const y of [.45, .85]) box(r, .05, .05, .2, '#2e1e12', x, y, 0);
   }
   rect(p, 0, 0, len / 2 + .08, .12);
   return done(p);
@@ -4469,6 +4469,12 @@ function gPortal(p, S, o) {
   }
   // parapets along the top, front and back
   crenel(p, S, X * 2, 0, HB, D - .25, 0, R); crenel(p, S, X * 2, 0, HB, -D + .25, 0, R);
+  if (WORLDLOOK.on) { // worldlook6 (Roy 19.11): the gate's top laid in slabs like the wall walk; cart ruts worn down the passage
+    const wy = HB + .006, nj = Math.max(2, Math.round(X * 2 / 1.3)), J = '#8a7e6a';
+    for (let i = 1; i < nj; i++) for (const [z0, z1, o2] of [[-D + .5, 0, 0], [0, D - .5, .5]]) { const u = -X + (i + o2) * X * 2 / nj; if (u >= X - .05) continue; poly(p, 'flat', [[u - .04, wy, z1], [u + .04, wy, z1], [u + .04, wy, z0], [u - .04, wy, z0]], J, { n: [0, 1, 0] }); }
+    poly(p, 'flat', [[-X, wy, .05], [X, wy, .05], [X, wy, -.05], [-X, wy, -.05]], J, { n: [0, 1, 0] });
+    if (!o.water) for (const s of [-1, 1]) poly(p, 'flat', [[s * PW * .32 - .14, .05, D + .4], [s * PW * .32 + .14, .05, D + .4], [s * PW * .32 + .14, .05, -D - .4], [s * PW * .32 - .14, .05, -D - .4]], '#7a6e5c', { n: [0, 1, 0], k: .9 });
+  }
   // the outer face
   const F = { x: 0, z: D, nx: 0, nz: 1 };
   if (kind === 'lintel') { // Doric antae, a great lintel with a meander, a triglyph frieze and a pediment with an owl shield
