@@ -1135,7 +1135,7 @@ const GROUND_FS_BODY = `
     float stp = clamp((1. - vWn.y) * 2.4, 0., 1.), kr = 0.;
     if (grass > .4) { vec2 tq = r * vec2(1.25, 1.6); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq) - vec2(.5, .45);
       float th = gh(tc + 61.), tr = .3 + th * .16, td = length(tf * vec2(1., 1.25));
-      if (th > .3 && td < tr) kr += tf.y < -tr * .45 ? .14 : (tf.y > tr * .55 ? -.15 : 0.); else if (th > .3 && td < tr + .08 && tf.y > 0.) kr -= .13;
+      if (th > .3 && td < tr) kr += tf.y < -tr * .45 ? .17 : (tf.y > tr * .55 ? -.1 : .03); else if (th > .3 && td < tr + .08 && tf.y > 0.) kr -= .09;
       kr *= smoothstep(.4, .7, grass); }
     if (rock > .4 && stp < .5) { vec2 pq = r * vec2(2.6, 3.2); pq.x += floor(pq.y) * .5; vec2 pf = fract(pq) - vec2(.5, .45); float ph = gh(floor(pq) + 91.);
       if (ph > .72) { float o = length(pf * vec2(1., 1.3)), pr = .18 + (ph - .72) * .8;
