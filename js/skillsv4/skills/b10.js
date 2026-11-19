@@ -30,6 +30,8 @@
 //                               2.5% every half second (the first drop also washes a debuff off)
 //   Sanctify All (BUFF, decisions.js): the group cleanse: a ring of white light rises from the ground through everyone near her,
 //                               every debuff off and none can take hold for 3 s
+// v4look B (Roy 17.11, "keep the line of the skills before v4"): every voxel mask below has a smooth twin (b07.js pv: stepped
+// tones, pxify's dithered fade), drawn by the same calls at the same size; the ultimates' moment adds a ray starburst (b07.js burst).
 // Pose: each skill its own variant of its pose (e.pv 50-65: posevar.js, the registry sets POSE_VAR).
 // Performance (Roy 14.11): every look is a kit piece owned by the cast; the voxel models come from the shared pool (../vfx.js:
 // no material or geometry made per cast after the first casts; generated masks are made once at load); a big look is one big
@@ -39,11 +41,11 @@
 // column of light facing the camera), rainOf (a pooled rain of one mask over a disc, no allocation).
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
-import { setOpacity } from '../../skillkit.js';
+import { setOpacity, SMOOTH } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield } from '../prims.js';
-import { vox, bill } from '../vfx.js';
-import { disc, voxZ, lasting } from './b07.js';
+import { vox as vox0, bill, burn, glowBeam, groundLight, palColor, glowDot } from '../vfx.js';
+import { disc, voxZ, lasting, pv as spv, burst, glowPack, sparks as gsparks } from './b07.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const L = (he, en, es) => ({ he, en, es });
@@ -55,7 +57,7 @@ const ease = (k) => 1 - (1 - k) * (1 - k);
 const camYaw = (cam, x, z) => (cam ? Math.atan2(cam.position.x - x, cam.position.z - z) : 0);
 const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
 const V = new THREE.Vector3(); // (a scratch point for g.fx.spawn: no allocation in a frame)
-const sparks = (g, P, n, o) => g.fx?.spawn?.(V.set(P.x, P.y, P.z), n, o);
+const sparks = gsparks; // (b07.js: soft glow sparks while SMOOTH is on)
 const allies = (g, o) => (g.mageAllies ? g.mageAllies.list(o) : []);
 const yOf = (h, p) => (h.pos.y ?? p.pos.y);
 
@@ -203,6 +205,71 @@ const GOBLET = [
 ];
 const GOBLET_PAL = { H: '#ffb43a', G: '#c8902a', Y: '#ffd24a', C: '#fff2c0', W: '#ffffff' };
 
+// ------------------------------------------------------------------------------------------------ the props, smooth (v4look B)
+// Roy 17.11 ("keep the line of the skills from before v4"): each voxel mask above has a smooth twin (b07.js vgeo builders, unit size
+// -1 to 1 along the mask's longer side, the same centre and facing), in stepped tones with pxify's dithered fade; vox() below is
+// the old call's drop-in (same size by o.px), so every piece keeps its placement, timing and animation and only its look changes.
+const AEGIS_V = (P) => (B) => { // the aegis: a silver rim, a navy band, a blue field, Athena's owl face on it
+  B.disc(0, 0, 1, [P.S, P.N, P.b, P.B, P.B], 40);
+  for (const s of [-1, 1]) { B.disc(s * .29, .1, .26, [P.W, P.A, P.A], 16); B.disc(s * .29, .1, .09, [P.K], 10); B.disc(s * .26, .14, .035, ['#ffffff'], 6); }
+  B.poly([[-.09, -.08], [.09, -.08], [0, -.3]], P.Y); B.poly([[-.5, -.34], [.5, -.34], [.18, -.56], [-.18, -.56]], P.W);
+};
+const OWL_V = (P) => (B) => { // a heraldic owl of light, wings spread
+  for (const s of [-1, 1]) { B.poly([[.12 * s, .42], [1 * s, .62], [.95 * s, .2], [.6 * s, -.25], [.15 * s, -.5]], P.B); B.poly([[.15 * s, .35], [.82 * s, .48], [.72 * s, .12], [.45 * s, -.22], [.15 * s, -.4]], P.S);
+    for (let i = 0; i < 3; i++) B.ray(.45 * s + i * .14 * s, .1 - i * .12, -PI / 2 + s * .5, 0, .3, .1, P.S, P.B); }
+  B.disc(0, 0, .42, [P.S, P.W, P.W], 20, 1.25); for (const s of [-1, 1]) { B.disc(s * .16, .22, .12, [P.A, P.A], 12); B.disc(s * .16, .22, .05, [P.K], 8); B.tri(s * .1, .58, P.S, s * .2, .78, P.W, s * .28, .5, P.S); }
+  B.poly([[-.05, .12], [.05, .12], [0, -.02]], P.Y); B.seg(-.1, -.62, -.16, -.82, .05, .04, P.Y); B.seg(.1, -.62, .16, -.82, .05, .04, P.Y);
+};
+const BELL_V = (P) => (B) => { // a silver temple bell, a blue band, a gold clapper
+  const S = 1 / 7; B.ring(0, 6 * S, .7 * S, 1.2 * S, P.K, P.K, 0, TAU, 14);
+  B.poly([[-1.6 * S, 4.6 * S], [1.6 * S, 4.6 * S], [2.8 * S, 2 * S], [3.6 * S, -2 * S], [6.4 * S, -4.6 * S], [-6.4 * S, -4.6 * S], [-3.6 * S, -2 * S], [-2.8 * S, 2 * S]], P.S);
+  B.poly([[-1 * S, 4 * S], [-.2 * S, 4 * S], [-2.2 * S, -2 * S], [-4.8 * S, -4.3 * S], [-3.2 * S, -1.8 * S]], P.W);
+  B.seg(-3.2 * S, -1.6 * S, 3.2 * S, -1.6 * S, .8 * S, .8 * S, P.B); B.seg(-6.6 * S, -4.9 * S, 6.6 * S, -4.9 * S, .9 * S, .9 * S, P.D); B.disc(0, -6 * S, .8 * S, [P.Y], 10);
+};
+const TRI_V = (P) => (B) => { const t = [[0, .94], [-1, -.94], [1, -.94]]; for (let i = 0; i < 3; i++) { const [x0, y0] = t[i], [x1, y1] = t[(i + 1) % 3]; B.seg(x0, y0, x1, y1, .26, .26, P.G); B.seg(x0, y0, x1, y1, .12, .12, P.W); } for (const [x, y] of t) B.disc(x, y, .14, [P.G, P.W], 10); };
+const DIADEM_V = (P) => (B) => { // a silver diadem: the owl's-eye gem, olive sprigs, a navy-and-blue band
+  B.quad(-1, -.62, 1, -.62, 1, -.38, -1, -.38, P.N, P.B); B.poly([[-1, -.38], [1, -.38], [.6, -.08], [.2, .3], [0, .5], [-.2, .3], [-.6, -.08]], P.S);
+  B.poly([[-.5, -.3], [.5, -.3], [.15, .2], [0, .36], [-.15, .2]], P.W); B.disc(0, .12, .12, [P.A, P.A, '#ffffff'], 12); B.disc(0, .5, .07, [P.W], 8);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const x = s * (.72 + i * .1), y = -.28 + i * .12; B.disc(x, y, .1, [P.o, P.O], 8, .6); }
+};
+const STARLET_V = (P) => (B) => { B.star(0, 0, 4, 1, .25, P.C, P.W); B.disc(0, 0, .22, [P.W], 10); };
+const RAYM_V = (P) => (B) => B.both(() => { B.seg(-1, 0, 1, 0, .1, .1, P.L); B.seg(-1, 0, 1, 0, .04, .04, '#ffffff'); });
+const LSPEAR_V = (P) => (B) => CROSS(B, () => { // Athena's spear of light, point down
+  B.seg(0, 1, 0, -.4, .1, .1, P.S); B.disc(0, .96, .07, [P.B], 8); B.seg(-.18, -.22, .18, -.22, .07, .07, P.Y);
+  B.poly([[0, -1], [-.17, -.45], [0, -.38], [.17, -.45]], P.S); B.poly([[0, -.96], [-.08, -.5], [.08, -.5]], P.W);
+});
+const STAR8_V = (P) => (B) => { B.star(0, 0, 4, 1, .2, P.Y, P.O); B.star(0, 0, 4, .7, .16, P.Y, P.O, PI / 4); B.disc(0, 0, .34, [P.Y, P.C, P.C, P.W], 18); };
+const LANCE_V = (P) => (B) => B.both(() => { // a lance of white-gold light, nose to +x, a rose tail, a gold guard
+  B.seg(-1, 0, .6, 0, .2, .2, P.C); B.seg(-.95, 0, 1, 0, .08, .05, P.W, '#ffffff'); B.poly([[1, 0], [.6, .14], [.6, -.14]], P.C);
+  B.seg(.42, -.28, .42, .28, .07, .07, P.Y); B.poly([[-1, 0], [-1.06, .28], [-.82, .08]], P.R); B.poly([[-1, 0], [-.82, -.08], [-1.06, -.28]], P.R);
+});
+const BEAM_V = (P) => (B) => { B.quad(-.27, -1, .27, -1, .27, 1, -.27, 1, P.Y); B.quad(-.17, -1, .17, -1, .17, 1, -.17, 1, P.C); B.quad(-.06, -1, .06, -1, .06, 1, -.06, 1, P.W); };
+const SUNDISC_V = (P) => (B) => { // twelve rays round a gold band, an inner ring of marks, open in the middle
+  for (let i = 0; i < 12; i++) B.ray(0, 0, i / 12 * TAU, .66, .98, .26, P.Y, P.O);
+  B.ring(0, 0, .58, .68, P.W, P.W, 0, TAU, 48); B.ring(0, 0, .52, .58, P.Y, P.Y, 0, TAU, 48);
+  for (let i = 0; i < 24; i++) B.ring(0, 0, .36, .42, P.C, P.C, i / 24 * TAU, (i + .6) / 24 * TAU, 2);
+};
+const HALO_V = (P) => (B) => { B.ring(0, 0, .81, .93, P.Y, P.W, 0, PI, 30); B.ring(0, 0, .81, .93, P.Y, P.Y, PI, TAU, 30); B.ring(0, 0, .93, 1, P.O, P.O, 0, TAU, 48); };
+const GCLOUD_V = (P) => (B) => { for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; B.disc(Math.cos(a) * .66, Math.sin(a) * .66, .32, [P.W, P.C, P.Y], 14); } B.disc(0, 0, .74, [P.C, P.Y, P.Y], 28); };
+const DROP_V = (P) => (B) => B.both(() => { B.disc(0, -.3, .55, [P.O, P.Y, P.W], 14); B.poly([[-.5, -.15], [0, 1], [.5, -.15]], P.C); });
+const GOBLET_V = (P) => (B) => { // a kylix: a wide bowl, two handles, a stem, a foot, ambrosia at its brim
+  const S = 1 / 10.5, Y = (y) => (5 - y) * S;
+  for (const s of [-1, 1]) B.ring(s * 9.2 * S, Y(1.2), .9 * S, 1.7 * S, P.H, P.H, 0, TAU, 12);
+  B.poly([[-9.5 * S, Y(.6)], [9.5 * S, Y(.6)], [8 * S, Y(3)], [4.5 * S, Y(5)], [-4.5 * S, Y(5)], [-8 * S, Y(3)]], P.G);
+  B.poly([[-8.6 * S, Y(1)], [8.6 * S, Y(1)], [7 * S, Y(3)], [3.6 * S, Y(4.6)], [-3.6 * S, Y(4.6)], [-7 * S, Y(3)]], P.Y);
+  B.seg(-9 * S, Y(.5), 9 * S, Y(.5), 1 * S, 1 * S, P.W, P.C); B.seg(0, Y(5), 0, Y(8.5), 1.6 * S, 1.6 * S, P.G); B.seg(0, Y(5), 0, Y(8.5), .6 * S, .6 * S, P.Y);
+  B.poly([[-1.5 * S, Y(8.4)], [1.5 * S, Y(8.4)], [4.5 * S, Y(9.6)], [-4.5 * S, Y(9.6)]], P.G);
+};
+const CROSS = (B, f) => { for (const p of ['xy', 'yz']) { B.plane(p); f(); } B.plane('xy'); };
+const TWIN = new Map([[AEGIS, AEGIS_V], [OWL, OWL_V], [BELL, BELL_V], [TRI, TRI_V], [DIADEM, DIADEM_V], [STARLET, STARLET_V], [RAYM, RAYM_V], [LSPEAR, LSPEAR_V], [STAR8, STAR8_V],
+  [LANCE, LANCE_V], [BEAM, BEAM_V], [SUNDISC, SUNDISC_V], [HALO, HALO_V], [GCLOUD, GCLOUD_V], [DROP, DROP_V], [GOBLET, GOBLET_V]]);
+const _pk = new WeakMap();
+const vox = (key, rows, pal, o = {}) => {
+  const T = TWIN.get(rows); if (!T) return vox0(key, rows, pal, o);
+  let pk = _pk.get(pal); if (!pk) _pk.set(pal, (pk = Object.values(pal).join('')));
+  return spv('b10' + key + pk, T(pal), { r: Math.max(rows[0].length, rows.length) * (o.px ?? .12) / 2, z: o.z });
+};
+
 // ------------------------------------------------------------------------------------------------ local helpers
 // a straight thread of light from A() to B() (both read each frame: pass the pieces' own positions, no allocation); o.draw: it
 // is drawn from A to B over that time
@@ -219,6 +286,8 @@ function ray(c, getA, getB, o = {}) {
 // a straight column of light standing at P, hgt tall, facing the camera; o.drop: it comes down from its top over that time
 function beam(c, P, hgt, o = {}) {
   const px = o.px ?? .14, rows = BEAM, w = o.w ?? 1, life = o.life ?? .3, y0 = P.y, sy = hgt / (rows.length * px);
+  if (SMOOTH.on) { const col = palColor(o.pal || BEAM_DAWN, '#ffd24a'); // (Phase C: a soft beam of light down from the sky, its foot lit)
+    groundLight(c, P, { color: col, r: 1.6 * w, life: life * 1.4, e: .45 }); return glowBeam(c, { x: P.x, y: y0 + hgt, z: P.z }, { x: P.x, y: y0, z: P.z }, { color: col, w: px * 3 * w * 1.6, life: life * 1.2, reach: o.drop ?? .06, sparks: true }); }
   const m = vox('beam' + (o.pk || 'd') + px, rows, o.pal || BEAM_DAWN, { px, depth: 1, outline: false });
   m.position.set(P.x, y0 + hgt / 2, P.z); m.scale.set(w, sy, 1);
   return c.kit.add(m, life, (e, k, dt, cam) => {
@@ -244,7 +313,7 @@ function rainOf(c, P, o) {
 }
 
 // ------------------------------------------------------------------------------------------------ the skills
-export default {
+export default glowPack({
   // ================================================================================== job 4: Aegis Bearer (Athena)
   // ---- Sanctified Strike (STRIKE): Athena's aegis appears high over one foe, face up, turning, and comes down on it like a
   // seal: a burst of holy silver light where it lands
@@ -538,7 +607,7 @@ export default {
           const s = vox('lspear.3', LSPEAR, LSPEAR_PAL, { px: .3, depth: 2, outline: false }), top = cy + 9, y = c.kit.raw.ground(cx, cz, cy);
           c.kit.add(s, .7, (e, k, dt, cam) => { const q = Math.min(1, e.t / .1); s.position.set(cx, top - (top - y - 2.2) * q, cz); s.rotation.y = camYaw(cam, cx, cz); setOpacity(s, k > .6 ? (1 - k) / .4 : 1); });
           c.kit.wall({ x: cx, y: cy, z: cz }, { color: '#cfe4ff', r0: 1, r1: 6.6, h: 1.4, layers: 2, life: .5 });
-          c.kit.groundMark({ x: cx, y: cy, z: cz }, { kind: 'crack', r: 3.4, color: '#9ac8ff', life: 2 });
+          burst(c, { x: cx, y: cy + 3, z: cz }, { col: '#cfe4ff', r: 4.4, life: .5, n: 16, opacity: .8 }); burst(c, { x: cx, y: c.kit.raw.ground(cx, cz, cy) + .1, z: cz }, { col: '#9ac8ff', r: 3.6, life: 1.4, n: 12, flat: true, spin: .2, order: 4 });
           g.flash?.(.12, '#e8f0ff'); g.shake?.(.55); g.hitstop?.(.08); play('sv4_183_final', 1);
         },
       });
@@ -570,7 +639,7 @@ export default {
       const g = c.g, p = c.p, LEN = 12;
       play('sv4_184_form', .9);
       c.at(.04, null, () => {
-        const f = c.origin.f, sx = Math.sin(f), sz = Math.cos(f), m = voxZ('lance.13', LANCE, LANCE_PAL, { px: .13, depth: 2, outline: false });
+        const f = c.origin.f, sx = Math.sin(f), sz = Math.cos(f), m = vox('lance.13z', LANCE, LANCE_PAL, { px: .13, z: true });
         const star = vox('star8.07', STAR8, STAR_PAL, { px: .07, depth: 1, outline: false }); let x = 0, y = 0, z = 0;
         c.kit.add(m, .75, (e, k) => {
           const t = e.t, grow = ease(Math.min(1, t / .3)), fly = t < .44 ? 0 : Math.min(1, (t - .44) / .12);
@@ -675,10 +744,12 @@ export default {
         impact(c, h, ctr, foes, i) {
           const T = c.markTgt, P = alive(T) ? T.pos : ctr, gy = c.kit.raw.ground(P.x, P.z, P.y);
           beam(c, { x: P.x, y: gy, z: P.z }, 9, { px: .2, life: .34, drop: .06, w: i === 3 ? 1.5 : 1.1 });
-          const st = vox('star8.09', STAR8, STAR_PAL, { px: .09, depth: 1, outline: false }), sx = P.x, sz = P.z;
-          c.kit.add(st, .34, (e, k, dt, cam) => { st.position.set(sx, gy + 9, sz); bill(st, cam); st.rotateZ(e.t * 4); const s = 1 + k; st.scale.set(s, s, s); setOpacity(st, 1 - k); });
+          if (SMOOTH.on) glowDot(c, { x: P.x, y: gy + 9, z: P.z }, { color: '#ffe08a', size: 1.6, life: .34, flare: true }); // (Phase C: the star a soft flare)
+          const st = SMOOTH.on ? null : vox('star8.09', STAR8, STAR_PAL, { px: .09, depth: 1, outline: false }), sx = P.x, sz = P.z;
+          if (st) c.kit.add(st, .34, (e, k, dt, cam) => { st.position.set(sx, gy + 9, sz); bill(st, cam); st.rotateZ(e.t * 4); const s = 1 + k; st.scale.set(s, s, s); setOpacity(st, 1 - k); });
           c.kit.shock({ x: P.x, y: gy, z: P.z }, { color: '#ffc8a0', r0: .3, r1: 1.9, life: .3 });
-          if (have) { const A0 = { x: lx, y: ly, z: lz }, B0 = { x: P.x, y: gy + .1, z: P.z }; ray(c, () => A0, () => B0, { life: .3, pal: RAY_GOLD, pk: 'g', w: 2.5, draw: .05 }); }
+          if (have && SMOOTH.on) { for (let q = 0; q <= 1.001; q += .1) glowDot(c, { x: lx + (P.x - lx) * q, y: ly + .2, z: lz + (P.z - lz) * q }, { color: '#ffd24a', size: .7, life: .32, delay: q * .05 }); } // (Phase C: the dawn's line runs on the ground in soft light)
+          else if (have) { const A0 = { x: lx, y: ly, z: lz }, B0 = { x: P.x, y: gy + .1, z: P.z }; ray(c, () => A0, () => B0, { life: .3, pal: RAY_GOLD, pk: 'g', w: 2.5, draw: .05 }); }
           lx = P.x; lz = P.z; ly = gy + .1; have = true;
           if (foes.length) g.hitstop?.(.03);
           play('sv4_188_column', .7 + i * .1);
@@ -820,7 +891,7 @@ export default {
           const s = vox('star8.3', STAR8, STAR_PAL, { px: .3, depth: 2, outline: false });
           c.kit.add(s, .6, (e, k, dt, cam) => { s.position.set(P.x, gy + 4.2 - k * 2, P.z); bill(s, cam); s.rotateZ(e.t * 2); const q = .6 + ease(k) * 1.6; s.scale.set(q, q, q); setOpacity(s, k < .4 ? 1 : (1 - k) / .6); });
           c.kit.wall(P, { color: '#ffd24a', r0: 1, r1: 7, h: 1.6, layers: 2, life: .55 });
-          c.kit.groundMark(P, { kind: 'scorch', r: 4.6, color: '#ffd24a', life: 2 });
+          burn(c, P, { r: 4.6, life: 2, color: '#ffc040' }); burst(c, { x: P.x, y: gy + 3.2, z: P.z }, { col: '#ffd24a', r: 4.6, life: .5, n: 16, opacity: .8 });
           g.flash?.(.15, '#fff6d8'); g.shake?.(.6); g.hitstop?.(.09); play('sv4_191_burst', 1);
         },
       });
@@ -848,4 +919,4 @@ export default {
       sv4_191_burst: { rv: .9, f(A, t) { A.tone(t, { fc: [[0, 120], [.6, 36]], a: .002, d: .6, v: .9 }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 1000, d: .6, v: .9 }); for (const [i, f] of [1047, 1319, 1568, 2093].entries()) A.tone(t + i * .03, { w: 'triangle', f, a: .003, d: .9, v: .05 }); } },
     },
   },
-};
+}, { 'SKL-176': [.36, '#cfe4ff', 1.4], 'SKL-181': [.46, '#ffd24a', 1.4], 'SKL-185': [.32, '#ffc040', 1.6], 'SKL-187': [.36, '#ffe08a', 1.4], 'SKL-190': [.45, '#d8e8ff', 1.6] });
