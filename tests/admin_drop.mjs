@@ -136,9 +136,10 @@ if (want('campaign')) {
   const help = await page.evaluate(() => document.querySelector('#pause .codemsg')?.innerText || '');
   ok('/? lists /drop with its usage and the codes', /\/drop name \[count\]/.test(help) && /MAX/.test(help) && /UNDEAD/.test(help), help.slice(0, 200));
   await shot(page, 'campaign_help_en.png');
-  await page.fill('#pause .codebox input', '/drop potion'); await page.press('#pause .codebox input', 'Enter'); await sleep(300);
+  // (potions v1, Roy 19.11: the draughts' names are the package's; two of them hold "pomegranate")
+  await page.fill('#pause .codebox input', '/drop pomegranate'); await page.press('#pause .codebox input', 'Enter'); await sleep(300);
   const amb = await page.evaluate(() => ({ t: document.querySelector('#pause .codemsg')?.innerText || '', bad: document.querySelector('#pause .codemsg')?.classList.contains('bad'), n: __g.pickups.length }));
-  ok('/drop potion: asks which, lists both, drops nothing', /Which one/.test(amb.t) && /Healing Draught/.test(amb.t) && /Nectar/.test(amb.t) && amb.bad, amb.t);
+  ok('/drop pomegranate: asks which, lists both, drops nothing', /Which one/.test(amb.t) && /Cracked Pomegranate/.test(amb.t) && /Pomegranate Tribute/.test(amb.t) && amb.bad, amb.t);
   await shot(page, 'campaign_ambiguous_en.png');
   const n0 = await page.evaluate(() => __g.pickups.length);
   await page.fill('#pause .codebox input', '/drop exp potion 5'); await page.press('#pause .codebox input', 'Enter'); await sleep(300);

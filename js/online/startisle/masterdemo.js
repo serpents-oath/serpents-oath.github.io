@@ -23,6 +23,7 @@ import { reelOf } from '../jobtour.js';
 import { T1 } from '../jobt1data.js';
 import { JOB_SKILLS } from '../jobskills.js';
 import { TX } from './content.js';
+import { makeDraggable } from '../../winmgr.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // the path's first weapon (the job's starter piece, online/jobarms.js STARTERS; the warrior keeps the village spear)
@@ -109,6 +110,8 @@ export function openDemo(g, master, c) {
       <button type="button" data-a="mute" aria-pressed="false">${esc(t(TX.mute))}</button><button type="button" data-a="close">${esc(t(TX.close))}</button>
     </div>`;
   document.body.appendChild(el);
+  // dragall (Roy 19.11: "all the windows in the game can be moved"): the bar is a window (winmgr.js), dragged by its title
+  const demoWin = makeDraggable(el, { id: 'si-demo', handle: el.querySelector('h2') }); demoWin.restore();
   const capImg = el.querySelector('[data-cap]'), nm = el.querySelector('.cap b'), lv = el.querySelector('.cap small'), ds = el.querySelector('.cap p');
   const icons = {};
   for (const id of ids) if (id !== '__basic') Promise.resolve(iconFor(id)).then((u) => { icons[id] = u; if (ids[idx] === id) capImg.src = u; }).catch(() => {});
@@ -160,7 +163,7 @@ export function openDemo(g, master, c) {
   const close = () => {
     if (closed) return; closed = true;
     removeEventListener('keydown', key, true);
-    el.remove(); rig.root.removeFromParent(); dum.root.removeFromParent();
+    demoWin.destroy(); el.remove(); rig.root.removeFromParent(); dum.root.removeFromParent();
     try { RFX.clear(); } catch { /* */ }
     audio.sfxPlay = sfx0;
     if (g.cam) g.cam.focus = prevFocus;

@@ -54,6 +54,10 @@ export function openCraft(g, { npc, forge, where = 'town' } = {}) {
     K.root.appendChild(el);
     ui.questOpen = true; ui._adv = null;
     const sheet = el.querySelector('.sheet'), prevFocus = document.activeElement;
+    // dragall (Roy 19.11: "all the windows in the game can be moved"): a window like the shop's (winmgr.js), dragged by its rods
+    // and by its title (the title is drawn again with the sheet: draw() hands the new one over)
+    const rods = el.querySelectorAll('.qscroll > .rod'), cWin = K.makeDraggable(el.querySelector('.qscroll'), { id: 'craft', handle: rods[0], layer: el });
+    cWin.addHandle(rods[1]);
     const rumours = where === 'town' ? rumoursFor(g) : [];
     let selR = null, selP = null, result = null;
     const icon = (id, cls = 'bigic') => `<span class="${cls} r-${rar(itemOf(id)?.rarity || ITEMS[id]?.rarity)}"><span class="tic" ${iconAttr(iconFor(id), id, K.fbIcon(itemOf(id) || ITEMS[id]))}></span></span>`;
@@ -138,6 +142,7 @@ export function openCraft(g, { npc, forge, where = 'town' } = {}) {
       const ok = sheet.querySelector('.cr-ok'); if (ok) ok.onclick = (e) => { e.stopPropagation(); result = null; draw(); };
       sheet.querySelector('.close').onclick = (e) => { e.stopPropagation(); done(); };
       const sw = sheet.querySelector('.sellwin'); if (sw) sw.onclick = (e) => { e.stopPropagation(); done('sell'); };
+      { const kk = sheet.querySelector('.kicker'); if (kk) { kk.dataset.drag = ''; cWin.addHandle(kk); } } // (data-drag: inside the scrolling sheet)
       setTimeout(() => (sheet.querySelector(focus || '.cr-ok, .cr-do:not([disabled])') || sheet.querySelector('.close'))?.focus({ preventScroll: true }), 20);
     };
     // the craft moment in the world too: the anvil rings, sparks fly from her hands (or the forge's fire)
@@ -149,7 +154,7 @@ export function openCraft(g, { npc, forge, where = 'town' } = {}) {
     };
     const done = (v) => {
       if (!el.isConnected) return;
-      el.remove(); ui.questOpen = false; ui.closeShop = null; K.sfx('ui'); window.removeEventListener('keydown', keyClose, true);
+      cWin.destroy(); el.remove(); ui.questOpen = false; ui.closeShop = null; K.sfx('ui'); window.removeEventListener('keydown', keyClose, true);
       if (npc) { npc.talking = false; if (npc.anim) npc.anim.talk = false; }
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
       g.autosave?.();
@@ -161,6 +166,7 @@ export function openCraft(g, { npc, forge, where = 'town' } = {}) {
     window.addEventListener('keydown', keyClose, true);
     el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); });
     draw();
+    cWin.restore();
   });
 }
 

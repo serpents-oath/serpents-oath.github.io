@@ -6,8 +6,9 @@
 //             a flyer, a turret, a copy, a busy one, a skill or a tick), the knockback distances, the launch numbers (corpse.js)
 //   latency   a real left-button press on the canvas -> the frame where her weapon's tip first moves (> 3 cm), per weapon family
 //   swing     the swing's length (s), its hit frame (s after the press), the tip's swept arc (degrees round her) and path (m)
-//   buffer    a click in the finisher's end / in the pause after it is not lost (it starts the next combo when the pause ends);
-//             a click in the end of a move chains the next one; held (online, no charge gate) it keeps striking
+//   buffer    atkqueue (Roy 19.11: "as long as I keep clicking and the next attack has not started yet, the next attack simply will not
+//             happen"; tests/atkqueue.mjs): a click in the finisher's end, or in the gap between two blows, is DROPPED (no blow comes
+//             of it), and a click once the finisher is over starts the next combo at once
 //   knock     a training foe's slide (m) after one plain blow; a boss does not move
 //   death     the corpse's phases: launched along the blow (m back, m up), lands, a bounce, holds, crumbles; sparks; a cap on many deaths
 //   errors    no page errors
@@ -109,24 +110,29 @@ async function gameChecks(mode) {
   chk(`${mode}: swing length (s), hit (s), arc (deg), tip path (m)`, true, res.map((r) => [r.wpn, r.durS, r.hitS, r.arcDeg, r.pathM]));
   chk(`${mode}: no bone turns more than 70 degrees in one game frame through the swing (tests/motion.mjs caps 40-68; measured in the world, so the body's own turn counts)`, res.every((r) => r.maxTurn <= 70), res.map((r) => [r.wpn, r.maxTurn, r.maxAt]));
 
-  // ---- the buffer: a click in the finisher's last frames is not lost; nor one in the pause after it
+  // ---- no buffer (atkqueue, Roy 19.11): a click in the finisher's last frames, or in the gap between blows, is dropped; one after it strikes
+  const pressNext = async () => { for (let i = 0; i < 240; i++) { if (await page.evaluate(() => { const p = __g.player; return p.atkCd <= 0 && p.atkGapT <= 0 && (p.atk < 0 || (!p.charged && !!p.move && p.hitIx >= p.move.h.length)); })) break; await adv(page, 1); } await press(); };
   const run = async (fn) => { await swingOf(page, 'village_blade', { frames: 1 }); await page.evaluate(() => { __g.player.cancelAttack(); __g.player.atkCd = 0; }); await adv(page, 60); return fn(); };
   const lateFin = await run(async () => {
-    await press(); await adv(page, 30); await press(); await adv(page, 30); await press(); // the finisher
-    for (let i = 0; i < 200; i++) { await adv(page, 1); const s = await page.evaluate(() => ({ atk: __g.player.atk, c: __g.player.combo })); if (s.c === 2 && s.atk > .88) break; }
+    await press(); await adv(page, 2); await pressNext(); await adv(page, 2); await pressNext(); // the finisher
+    let at = null;
+    for (let i = 0; i < 300; i++) { await adv(page, 1); const s = await page.evaluate(() => ({ atk: __g.player.atk, c: __g.player.combo })); if (s.c === 2 && s.atk > .88) { at = s; break; } }
     await press(); let started = false;
     for (let i = 0; i < 90 && !started; i++) { await adv(page, 1); started = await page.evaluate(() => __g.player.atk >= 0 && __g.player.combo === 0); }
-    return started;
+    await pressNext(); await adv(page, 2); const next = await page.evaluate(() => __g.player.atk >= 0 && __g.player.combo === 0);
+    return { inFinisher: !!at, started, next };
   });
-  chk(`${mode}: a click in the finisher's last 12% starts the next combo after its pause (not lost)`, lateFin, lateFin);
-  const inPause = await run(async () => {
-    await press(); await adv(page, 30); await press(); await adv(page, 30); await press();
-    for (let i = 0; i < 200; i++) { await adv(page, 1); if (await page.evaluate(() => __g.player.atk < 0 && __g.player.atkCd > 0)) break; }
-    await adv(page, 2); await press(); let started = false;
-    for (let i = 0; i < 60 && !started; i++) { await adv(page, 1); started = await page.evaluate(() => __g.player.atk >= 0); }
-    return started;
+  chk(`${mode}: a click in the finisher's last 12% is dropped (no blow comes of it); a click after it starts the next combo`, lateFin.inFinisher && !lateFin.started && lateFin.next, lateFin);
+  // (the finisher's pause is gone since the v1.121126 recovery: a plain blow ends with atkCd 0; what holds the next blow back is the
+  // gap between blows, atkGapT. So: a click after the blow's hit, while the gap still runs)
+  const inGap = await run(async () => {
+    await press(); let gap = false;
+    for (let i = 0; i < 300 && !gap; i++) { await adv(page, 1); gap = await page.evaluate(() => { const p = __g.player; return p.atk >= 0 && !!p.move && p.hitIx >= p.move.h.length && p.atkGapT > 0; }); }
+    const inst = await page.evaluate(() => __g.player.atkInst); await press(); let started = false;
+    for (let i = 0; i < 120 && !started; i++) { await adv(page, 1); started = await page.evaluate((inst) => __g.player.atkInst !== inst, inst); }
+    return { gap, started };
   });
-  chk(`${mode}: a click early in the finisher's pause starts the next combo when the pause ends (not lost)`, inPause, inPause);
+  chk(`${mode}: a click after the blow's hit, in the gap before the next blow may start, is dropped (no blow comes of it)`, inGap.gap && !inGap.started, inGap);
 
   // ---- knockback: one plain blow on a still humanoid foe; a boss does not move
   const kn = res.find((r) => r.wpn === 'village_blade');

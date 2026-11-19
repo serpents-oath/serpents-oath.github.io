@@ -92,10 +92,11 @@ if (needsGame) {
       ok('items: kind potion, stackable, sellable (not noSell)', R.stackSell);
       ok('items: 20 distinct colours', R.colors === 20, R.colors);
       ok('items: each description says its number or its percentage in he / en / es', R.descAmount);
-      ok('items: tier 1 unchanged (ids, 40% / 50%, texts, names, colours)', R.tier1.hp.hpPct === .4 && Object.keys(R.tier1.hp).join() === 'hpPct' && R.tier1.mp.mpPct === .5 && Object.keys(R.tier1.mp).join() === 'mpPct'
-        && R.tier1.hpEn === "Red wine from Asclepius' temple, thick with herbs. Restores 40% of your health." && R.tier1.hpHe === 'יין אדום ממקדש אסקלפיוס, סמיך מעשבים. משיב 40% מהחיים.'
-        && R.tier1.mpEn === 'A sip of the drink of the gods. Restores 50% of your mana.' && R.tier1.mpHe === 'לגימה ממשקה האלים. משיבה 50% מהמאנה.'
-        && R.tier1.hpName.he === 'שיקוי ריפוי' && R.tier1.hpName.en === 'Healing Draught' && R.tier1.mpName.he === 'צוף האלים' && R.tier1.mpName.en === 'Nectar' && R.tier1.hpColor === '#d42a36' && R.tier1.mpColor === '#2f6dff', R.tier1);
+      // (potions v1, Roy 19.11: tier 1 keeps its ids, effect and colours; its names and flavour are the package's: js/potionlook.js)
+      ok('items: tier 1 unchanged (ids, 40% / 50%, amount texts, colours); names and flavour from potions v1', R.tier1.hp.hpPct === .4 && Object.keys(R.tier1.hp).join() === 'hpPct' && R.tier1.mp.mpPct === .5 && Object.keys(R.tier1.mp).join() === 'mpPct'
+        && R.tier1.hpEn === 'A ripe pomegranate split open, full of red seeds. Restores 40% of your health.' && R.tier1.hpHe === 'רימון בשל שנבקע, מלא גרגרים אדומים. משיב 40% מהחיים.'
+        && R.tier1.mpEn === 'Blue flowers from the cold slopes; their scent clears the mind. Restores 50% of your mana.' && R.tier1.mpHe === 'פרחים כחולים מהמדרונות הקרים, ניחוחם מבהיר את הראש. משיבות 50% מהמאנה.'
+        && R.tier1.hpName.he === 'רימון סדוק' && R.tier1.hpName.en === 'Cracked Pomegranate' && R.tier1.mpName.he === 'פעמוניות הצפון' && R.tier1.mpName.en === 'Boreal Bluebells' && R.tier1.hpColor === '#d42a36' && R.tier1.mpColor === '#2f6dff', R.tier1);
       ok('items: the EXP potion is untouched (yellow, noSell, no restore)', R.exp.color === '#ffd23a' && R.exp.noSell === true && !R.exp.restore, R.exp);
       ok('items: 20 distinct 3D pickup models (colours)', R.modelsDistinct === 20, R.modelsDistinct);
       ok('items: 20 distinct UI sprites for the HUD slot', R.spritesAll && R.spritesDistinct === 20, [R.spritesAll, R.spritesDistinct]);
@@ -159,7 +160,7 @@ if (needsGame) {
       r = await press(0);
       ok('hotkey: then tier 1; tier 5 (band not reached) is kept for last', r.used.join() === 'potion_hp', r);
       s = await slotState(0);
-      ok('hotkey: with only potion_hp (1) and potion_hp5 left the slot still shows tier 1 (count 1)', s.cnt === '1' && s.ic === 'var(--pi-potion)', s);
+      ok('hotkey: with only potion_hp (1) and potion_hp5 left the slot still shows tier 1 (count 1)', s.cnt === '1' && s.ic === 'var(--pi-pot-hp)', s);
       r = await press(0); r = await press(0);
       ok('hotkey: none reached: the lowest she carries (tier 5), then the slot is empty', r.used.join() === 'potion_hp5' || (await slotState(0)).empty, r);
       r = await press(1);

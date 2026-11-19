@@ -109,15 +109,17 @@ ok('skills window: 9 minutes later still there', c.x === moved.x && c.y === move
 await closeSk(); await later(11); await openSk(); c = await ctr('#skillwin');
 ok('skills window: more than 10 minutes after the move, centred again', near0(c), JSON.stringify(c));
 await closeSk(); await later(0);
-// the satchel (v31b, Roy's option 4; nopause 26.10: fixed in the middle of the screen), not a window to drag: it always opens
-// there, and a drag on its head does not move it (nothing to remember)
+// the satchel (v31b, Roy's option 4; nopause 26.10: in the middle of the screen). dragall (Roy 19.11: "all the windows can be
+// moved"): a window like the others now: it opens in the middle, a drag on its head moves it, reopened it comes back there
 const openInv = async () => { await page.evaluate(() => __g.ui.invBtn.click()); await sleep(700); }, closeInv = async () => { await page.evaluate(() => __g.ui.closeInventory()); await sleep(300); };
 const edge = () => page.evaluate(() => { const r = document.querySelector('#inventory .invbook').getBoundingClientRect(); return { dx: Math.round(r.left + r.width / 2 - innerWidth / 2), dy: Math.round(r.top + r.height / 2 - innerHeight / 2), t: Math.round(r.top), w: Math.round(r.width) }; });
 await openInv(); let e0 = await edge();
 ok('satchel opens in the middle of the screen', Math.abs(e0.dx) <= 2 && Math.abs(e0.dy) <= 2 && e0.t >= 0, JSON.stringify(e0)); // (nopause: was "a drawer at the right edge, full height")
 await dragBy('#inventory .invhead h2', -60, 30); let e1 = await edge(); await closeInv(); await openInv(); let e2 = await edge();
-ok('satchel: a drag does not move it, and it reopens at the same place', JSON.stringify(e1) === JSON.stringify(e0) && JSON.stringify(e2) === JSON.stringify(e0), `${JSON.stringify(e1)} ${JSON.stringify(e2)}`);
-await closeInv(); await page.setViewportSize({ width: 1700, height: 900 }); await sleep(400); await openInv(); e2 = await edge();
+ok('satchel: a drag moves it, and it reopens where it was dragged', e1.dx < e0.dx - 30 && JSON.stringify(e2) === JSON.stringify(e1), `${JSON.stringify(e0)} ${JSON.stringify(e1)} ${JSON.stringify(e2)}`);
+await closeInv(); await page.evaluate(() => { try { localStorage.removeItem('so_winpos_v2'); } catch { /* */ } location.reload(); });
+await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 180000 }); await sleep(1500); // (a fresh page: nothing remembered)
+await page.setViewportSize({ width: 1700, height: 900 }); await sleep(400); await openInv(); e2 = await edge();
 ok('satchel: a wider screen, the same slim satchel in the middle', Math.abs(e2.dx) <= 2 && Math.abs(e2.dy) <= 2 && e2.w === e0.w, JSON.stringify(e2)); // (nopause: was "at the edge")
 await closeInv(); await page.setViewportSize({ width: 1280, height: 720 }); await sleep(300);
 // a remembered spot is clamped on screen when the screen shrank
