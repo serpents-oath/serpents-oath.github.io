@@ -40,21 +40,21 @@ const PI = Math.PI, TAU = PI * 2;
 export function flG(c, pos, o = {}) {
   const e = vfl(c, pos, o);
   if (SMOOTH.on && o.glow !== false) { const col = o.color || '#ffd890', r = o.r ?? 1.2, t = c.e ? tierOf(c) : 'mid';
-    glowDot(c, pos, { color: col, size: r * 1.3, life: Math.max(.22, (o.life ?? .2) * 1.4), flare: true, tier: t });
-    glowSparks(c, pos, { color: col, n: Math.round(4 + r * 5), speed: 2.5 + r * 2, up: 2, life: .4, tier: t }); }
+    glowDot(c, pos, { color: col, size: Math.min(2.2, r * 1.2), life: Math.max(.22, (o.life ?? .2) * 1.4), flare: true, tier: t });
+    glowSparks(c, pos, { color: col, n: Math.round(4 + Math.min(r, 3) * 4), speed: 2.5 + r * 2, up: 2, life: .4, tier: t }); }
   return e;
 }
 // kflash(c, pos, o) / kflashR (the kit's raw flash, outliving the cast): the kit's flash plus flG's glow (b04-b06 call these)
 function glowFl(c, pos, o) { if (!SMOOTH.on || o?.glow === false) return; const col = o?.color || '#ffd890', r = o?.r ?? 1.2, t = c.e ? tierOf(c) : 'mid';
-  glowDot(c, pos, { color: col, size: r * 1.3, life: Math.max(.22, (o?.life ?? .2) * 1.4), flare: true, tier: t });
-  glowSparks(c, pos, { color: col, n: Math.round(4 + r * 5), speed: 2.5 + r * 2, up: 2, life: .4, tier: t }); }
+  glowDot(c, pos, { color: col, size: Math.min(2.2, r * 1.2), life: Math.max(.22, (o?.life ?? .2) * 1.4), flare: true, tier: t });
+  glowSparks(c, pos, { color: col, n: Math.round(4 + Math.min(r, 3) * 4), speed: 2.5 + r * 2, up: 2, life: .4, tier: t }); }
 export const kflash = (c, pos, o = {}) => { const e = c.kit.flash(pos, o); glowFl(c, pos, o); return e; };
 export const kflashR = (c, pos, o = {}) => { const e = c.kit.raw.flash(pos, o); glowFl(c, pos, o); return e; };
 // trG(c, getPos, o): vfx.js tr (the kit's trail) and with SMOOTH on (Phase C) a soft glow laid where the shot is every o.gap
 // (.03 s) while it flies, fading behind it: the shot's line of light. One reused spec (no allocation a frame), the one shared draw
 const TRS = { p: [0, 0, 0], life: .22, size: .4, shape: 1, c0: null, c1: null, e: 1.15 };
 export function trG(c, getPos, o = {}) {
-  const e = vtr(c, getPos, o);
+  const e = o.glowOnly ? null : vtr(c, getPos, o);
   if (SMOOTH.on && o.glow !== false) { const g = c.g, col = o.gc || (o.color && !/^#f[0-9a-f]f[0-9a-f]f/i.test(o.color) ? o.color : '#ffd890'), R = ramp(col), t = c.e ? tierOf(c) : 'mid', k = t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1, gap = o.gap ?? .025;
     const size = Math.max(.4, (o.size ?? .05) * 7) * k, life = .26 * k; let next = 0;
     c.kit.add(null, (o.dur ?? .6) + .05, (en) => { if (en.t < next) return; next = en.t + gap; const P = getPos(); if (!P) return false;
@@ -70,7 +70,7 @@ export function flyG(c, obj, a, b, T, o = {}) {
     const g = c.g, R = ramp(o.gc || obj?.userData?.gcol || '#ffd890'), t = c.e ? tierOf(c) : 'mid', k = t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1, h = o.h ?? 0;
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz), n = Math.max(4, Math.min(16, Math.round(L * 1.3)));
     for (let i = 0; i <= n; i++) { const q = i / n;
-      emit(g, { p: [a.x + dx * q, a.y + dy * q + Math.sin(q * PI) * h, a.z + dz * q], delay: T * q, life: .32 * k, size: .5 * k * (o.gs ?? 1), shape: 1, c0: R.hot, c1: R.mid, e: 1.1 }); }
+      emit(g, { p: [a.x + dx * q, a.y + dy * q + Math.sin(q * PI) * h, a.z + dz * q], delay: T * q, life: .3 * k, size: .45 * Math.min(k, 1.2) * (o.gs ?? 1), shape: 1, c0: R.hot, c1: R.mid, e: 1.1 }); }
     if (h < .6 && T > .02) emit(g, { p: [a.x, a.y, a.z], v: [dx / T, dy / T, dz / T], life: T, size: .13 * k * (o.gs ?? 1), shape: 2, c0: R.hot, c1: R.mid, e: 1.5, trail: Math.min(.18, T * .8) });
   }
   return ent;
@@ -352,7 +352,7 @@ export default {
           if (!i) { play('sv4_040_loose'); fl(c, from, { color: '#b8f0a8', r: .55, life: .12 }); }
           const m = voxelTwin('a040', ARROW, pal, { z: true, px: .08 }); m.position.set(from.x, from.y + (i ? .07 : -.07), from.z);
           const ent = c.kit.add(m, 1);
-          tr(c, () => (ent.dead ? null : m.position), { color: i ? '#a8f098' : '#ffffff', size: .045, life: .2, dur: .7, every: .014 });
+          tr(c, () => (ent.dead ? null : m.position), { color: i ? '#a8f098' : '#ffffff', size: .045, life: .2, dur: .7, every: .014, gc: '#c8f08a' });
           return ent;
         },
         contact(c, P, foe, wall, i) {
@@ -494,7 +494,7 @@ export default {
           play('sv4_041_loose');
           const m = voxelTwin('a041', THORN_ARROW, pal, { z: true, px: .07 }); m.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(m, 1.2, (e) => { m.rotateZ(.25); });
-          tr(c, () => (ent.dead ? null : m.position), { color: '#8a1a1a', size: .05, life: .35, dur: 1, every: .03, rise: -1.2 });
+          tr(c, () => (ent.dead ? null : m.position), { color: '#8a1a1a', size: .05, life: .35, dur: 1, every: .03, rise: -1.2, gc: '#ff4a3a' });
           return ent;
         },
         contact(c, P, foe) {
@@ -526,7 +526,7 @@ export default {
           play('sv4_044_loose');
           const m = voxelTwin('a044', ARROW, pal, { z: true, px: .085 }); m.position.set(from.x, from.y, from.z);
           const ent = c.kit.add(m, 1.2);
-          tr(c, () => (ent.dead ? null : m.position), { color: '#4a4a52', size: .045, life: .55, dur: 1.2, every: .02, jitter: .1 });
+          tr(c, () => (ent.dead ? null : m.position), { color: '#4a4a52', size: .045, life: .55, dur: 1.2, every: .02, jitter: .1, gc: '#a8b8e0' });
           return ent;
         },
         contact(c, P, foe) {
@@ -778,7 +778,7 @@ export default {
           const o = c.origin, f = o.f, a = { x: o.x + Math.sin(f) * .6, y: p.pos.y + 1.25, z: o.z + Math.cos(f) * .6 };
           for (let j = 0; j < 4; j++) { // (four a burst, a third of a second down the line: a stream of them is in the air at once)
             const sd = (Math.random() - .5) * 1.6, up = (Math.random() - .5) * .5, b = { x: o.x + Math.sin(f) * 14 + Math.cos(f) * sd, y: a.y + up, z: o.z + Math.cos(f) * 14 - Math.sin(f) * sd };
-            fly(c, voxelTwin('needle', NEEDLE, pal, { z: true, px: .06 }), { x: a.x + Math.cos(f) * sd * .1, y: a.y + up * .2, z: a.z - Math.sin(f) * sd * .1 }, b, .3 + j * .03, {});
+            fly(c, voxelTwin('needle', NEEDLE, pal, { z: true, px: .06 }), { x: a.x + Math.cos(f) * sd * .1, y: a.y + up * .2, z: a.z - Math.sin(f) * sd * .1 }, b, .3 + j * .03, { gc: '#6ad0ff', gs: .55 });
           }
           if (!i) fl(c, a, { color: '#bfefff', r: .9, life: .2 });
           for (const e of foes) fl(c, chest(e), { color: '#9ae8ff', r: .5, life: .1 });
@@ -818,7 +818,7 @@ export default {
         impact(c, h, ctr, foes, i) {
           const Y = gy(c, ctr.x, ctr.z, ctr.y), top = { x: ctr.x, y: Y + 7.5, z: ctr.z };
           if (!h.heavy) {
-            for (let j = 0; j < 5; j++) { const a = (j / 5 + i * .13) * TAU, r = 1 + (j % 3) * 1.3, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r; fly(c, voxelTwin('a055', ARROW, pal, { z: true, px: .085 }), top, { x: X, y: gy(c, X, Z, Y) + .25, z: Z }, .14, { stick: .35 }); }
+            for (let j = 0; j < 5; j++) { const a = (j / 5 + i * .13) * TAU, r = 1 + (j % 3) * 1.3, X = ctr.x + Math.sin(a) * r, Z = ctr.z + Math.cos(a) * r; fly(c, voxelTwin('a055', ARROW, pal, { z: true, px: .085 }), top, { x: X, y: gy(c, X, Z, Y) + .25, z: Z }, .14, { stick: .35, gc: '#7aa8ff', gs: .5 }); }
             for (const f of foes) fl(c, chest(f), { color: '#d8ecff', r: .7, life: .12 });
             play('sv4_051_rain', .7); return;
           }
@@ -952,6 +952,7 @@ export default {
           const m = voxelTwin('a061', ARROW, pal, { z: true, px: i === 6 ? .1 : .075 }); m.position.set(from.x, from.y + (i % 2 ? .1 : -.06), from.z);
           const ent = c.kit.add(m, 1);
           if (i === 6) tr(c, () => (ent.dead ? null : m.position), { color: '#ffb84a', size: .07, life: .25, dur: 1, every: .012 });
+          else if (SMOOTH.on) trG(c, () => (ent.dead ? null : m.position), { color: '#e8a050', size: .05, dur: .6, glowOnly: true }); // (Phase C: each arrow its line of light)
           return ent;
         },
         contact(c, P, foe, wall, i) {
@@ -1079,7 +1080,7 @@ export default {
             const q = sp[j]; if (!q) continue;
             const f = foes.length ? foes[j % foes.length] : null, a = { x: q.x, y: q.y + 1.1, z: q.z };
             const b = f ? chest(f) : { x: q.x + Math.sin(q.a) * 5, y: q.y + (h.heavy ? 6 : .4), z: q.z + Math.cos(q.a) * 5 };
-            fly(c, voxelTwin('a063', ARROW, pal, { z: true, px: h.heavy ? .11 : .08 }), a, b, .12, {});
+            fly(c, voxelTwin('a063', ARROW, pal, { z: true, px: h.heavy ? .11 : .08 }), a, b, .12, { gc: h.heavy ? '#c8ff8a' : '#6ad88a', gs: h.heavy ? .7 : .45 });
             q.s.rotation.y = Math.atan2(b.x - a.x, b.z - a.z) - PI / 2;
           }
           for (const f of foes) fl(c, chest(f), { color: h.heavy ? '#f0ffd0' : '#a8ffb0', r: h.heavy ? 1.3 : .8, life: .16 });
