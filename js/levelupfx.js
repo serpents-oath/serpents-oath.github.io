@@ -15,13 +15,14 @@
 //   L4 streaks  0.625-1.22 s rays of light bursting out to the sides from her waist to 2.6-4.25 H, each a soft core in a wide
 //                            feathered glow (light, not a drawn shape), round a soft flare at her waist at the peak
 //   L5 ribbons  0.41-1.38 s  two ribbons of light with a bright edge spiralling round her hips and legs (one draw for both)
-//   swirl       0.43-1.35 s  Roy 19.11 (2): a small column of light circling her 1.6 times, leaving a curling trail (glowp)
+//   swirl       0.43-1.35 s  Roy 19.11 (2): a column of light 1.3 H tall circling her 1.8 times (a bright core in a soft wide glow,
+//                            a light line running up it), trailing a ribbon of light round her (glowp: no draw)
 //   L6 shaft    0.405-1.24 s a faint shaft of light with rising light lines standing up the screen from her feet (one draw: it
 //                            faces the camera, so the steep game camera sees it), and light lines rising from the circle
 //   L7 embers   0.55-2.07 s  gold motes rising from the circle
 //   L8 title    0.69-1.70 s  "LEVEL UP" (no number) in heavy gold serif caps (gradient fill, dark outline, warm glow) with a
 //                            diamond and thin lines above and below, ANCHORED IN THE WORLD over her head (Roy 19.11: "above the
-//                            character, not on the screen"): it follows her, about 2.5x her width (sized from the camera's
+//                            character, not on the screen"): it follows her, about 1.9 H wide (sized from the camera's
 //                            projection each frame, like the names over the players), scale .91 -> 1.04 -> 1 (a DOM element: no draw)
 // H is her standing height. Colours: saturated gold and amber that cover the ground under them (see GOLD below: added light
 // alone clips to cream-grey in this renderer). No light, no shadow, no
@@ -159,13 +160,14 @@ function ribbonGeo() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
 }
 const RQ = 2.0; // the ground quad's radius in H (the rune's 1.75 H and the light pool)
-export const SWIRL = { t: [430, 1350], r: .85, turns: 1.6 }; // Roy 19.11 (2): the light column circling her: when (ms), radius (H), turns
+export const SWIRL = { t: [430, 1350], r: .85, turns: 1.8, h: 1.3 }; // Roy 19.11 (2): the light column circling her: when (ms), radius (H), turns, height (H) (coordinator 19.11: taller, brighter, 1.8 turns)
 const WAIST = .55; // the burst's height (H): her waist
-export const TITLE = { foot: 1.45, w: 1.2 }; // the world title: its foot over her feet and its text's width, in H (Roy 19.11)
+export const TITLE = { foot: 1.45, w: 1.9 }; // the world title: its foot over her feet and its text's width, in H (Roy 19.11)
 
 export function installLevelUpFx(g) {
   // particle colours (glowp: c0 -> c1 over its life, x e; a streak's head is drawn up to ~2x, so the cores stay amber-gold)
   const PC = { hi: gc('hi', .85), core: gc('core', .8), amber: gc('amber', .8), deep: gc('deep') };
+  const SW_CORE = [1, .93, .7]; // (the light column's core: the one near-white gold, so it reads over the gold rune)
   const SPARK = [[PC.hi, PC.core], [PC.core, PC.amber], [PC.core, PC.amber], [PC.amber, PC.deep]];
   let M = null; // the three meshes, made once
   const build = () => {
@@ -247,8 +249,8 @@ export function installLevelUpFx(g) {
     }
     const wy = gy + WAIST * H; // Roy 19.11 (2): the burst at her waist, light flying out to the sides (not a shape on the floor)
     if (due(16, CFG.burst - 40)) { // the peak: a soft hot flare at her waist (flash diameter 2.4 H) and a warm glow round it
-      put({ p: [P.x, wy, P.z], delay: .08, life: .4, size: .9 * H * k, grow: .5, shape: 4, c0: PC.hi, c1: PC.amber, e: .9 });
-      put({ p: [P.x, wy, P.z], delay: .04, life: .55, size: .6 * H * k, grow: .4, shape: 1, c0: PC.core, c1: PC.deep, e: .8 });
+      put({ p: [P.x, wy, P.z], delay: .08, life: .4, size: .9 * H * k, grow: .5, shape: 4, c0: PC.hi, c1: PC.amber, e: .55 });
+      put({ p: [P.x, wy, P.z], delay: .04, life: .55, size: .6 * H * k, grow: .4, shape: 1, c0: PC.core, c1: PC.deep, e: .45 });
     }
     if (due(32, CFG.sparks.t[0])) { // L3: the 360-degree burst from her waist, front-loaded, stratified angles; they arc down to the ground
       const n = Math.round(q.sparks * k), SP = CFG.sparks;
@@ -256,7 +258,7 @@ export function installLevelUpFx(g) {
         const a = (i + rr(-.35, .35)) / n * PI2, v = rr(SP.v[0], SP.v[1]) * H * k, el = rr(SP.elev[0], SP.elev[1]) * Math.PI / 180, [c0, c1] = SPARK[(i * 7) % 4];
         const hi = i % 9 === 0; // (a few minor ones a little higher: up to 1.35 H)
         put({ p: [P.x + Math.sin(a) * .25 * H, wy + rr(-.08, .08) * H, P.z + Math.cos(a) * .25 * H], v: [Math.sin(a) * v * Math.cos(el), v * Math.sin(el) * (hi ? 2.6 : 1) + (hi ? .8 * H : .15 * H), Math.cos(a) * v * Math.cos(el)],
-          delay: rr(0, .16) * (i % 3 === 0 ? 1 : .35), life: rr(.5, .9), size: rr(.05, .08) * H, shape: 2, gmul: hi ? .35 : .22, c0, c1, e: rr(1.2, 1.5), floor: gy + .03, trail: rr(.06, .11) });
+          delay: rr(0, .16) * (i % 3 === 0 ? 1 : .35), life: rr(.5, .9), size: rr(.05, .08) * H, shape: 2, gmul: hi ? .35 : .22, c0, c1, e: rr(.9, 1.15), floor: gy + .03, trail: rr(.06, .11) });
       }
       for (let i = 0, n = Math.round(q.sparks * .2 * k); i < n; i++) { const a = rr(0, PI2), v = rr(1.5, 4) * H * k; // little glints between them
         put({ p: [P.x, wy, P.z], v: [Math.sin(a) * v, rr(-.2, .4) * H, Math.cos(a) * v], delay: rr(0, .2), life: rr(.4, .75), size: .1 * H, shape: 1, gmul: .2, c0: PC.core, c1: PC.amber, e: .8, floor: gy + .05 }); }
@@ -266,8 +268,8 @@ export function installLevelUpFx(g) {
       for (let i = 0; i < n; i++) {
         const a = (i + .5 + rr(-.25, .25)) / n * PI2, life = rr(.42, .58), reach = rr(ST.reach[0], ST.reach[1]) * H * k, v = reach / ((1 - Math.exp(-.9 * life)) / .9), vy = rr(-.25, .2) * H;
         const p0 = [P.x + Math.sin(a) * .3 * H, wy + rr(-.1, .1) * H, P.z + Math.cos(a) * .3 * H], v0 = [Math.sin(a) * v, vy, Math.cos(a) * v], d = rr(0, .06);
-        put({ p: p0, v: v0, delay: d, life, size: rr(.12, .16) * H, shape: 2, c0: i % 3 ? PC.core : PC.hi, c1: PC.amber, e: 2, trail: life * .5 });
-        put({ p: p0, v: v0, delay: d, life: life * .9, size: rr(.3, .4) * H, shape: 2, c0: PC.core, c1: PC.amber, e: .45, trail: life * .45, solid: .25 }); // (its feathered glow)
+        put({ p: p0, v: v0, delay: d, life, size: rr(.12, .16) * H, shape: 2, c0: i % 3 ? PC.core : PC.hi, c1: PC.amber, e: 1.15, trail: life * .5 });
+        put({ p: p0, v: v0, delay: d, life: life * .9, size: rr(.3, .4) * H, shape: 2, c0: PC.core, c1: PC.amber, e: .22, trail: life * .45, solid: .15 }); // (its feathered glow)
       }
     }
     if (due(128, CFG.embers.t[0])) { // L7: gold motes drifting up from the circle
@@ -286,9 +288,12 @@ export function installLevelUpFx(g) {
     const [a0, a1] = SWIRL.t, H = S.H, P = S.P; if (ms < a0) { S.sw = a0; return; }
     for (; S.sw <= Math.min(ms, a1); S.sw += 1000 / 60) {
       const t = (S.sw - a0) / 1000, k = span(S.sw, a0, a0 + 150) * (1 - span(S.sw, a1 - 250, a1)), ang = t * SWIRL.turns * PI2 / ((a1 - a0) / 1000), r = SWIRL.r * H;
-      const x = P.x + Math.sin(ang) * r, z = P.z + Math.cos(ang) * r, y = S.gy + (.15 + .25 * t) * H;
-      put({ p: [x, y + .45 * H, z], life: .3, size: .7 * H, shape: 1, c0: PC.core, c1: PC.amber, e: .8 * k, solid: .35 });
-      put({ p: [x, y, z], v: [0, 3.6 * H, 0], life: .32, size: .16 * H, shape: 2, c0: PC.hi, c1: PC.core, e: 1.3 * k, trail: .22, solid: .5 });
+      const x = P.x + Math.sin(ang) * r, z = P.z + Math.cos(ang) * r, y = S.gy + .05 * H, CH = SWIRL.h * H;
+      for (let j = 0; j < 4; j++) put({ p: [x, y + CH * (j + .5) / 4, z], life: .16, size: .26 * H, shape: 1, c0: SW_CORE, c1: PC.hi, e: 1.05 * k, solid: .6 }); // (the column's bright core, its height in four)
+      put({ p: [x, y + CH * .5, z], life: .2, size: .6 * H, shape: 1, c0: PC.core, c1: PC.amber, e: .2 * k, solid: .15 }); // (its soft wide glow)
+      put({ p: [x, y + CH * .3, z], life: .45, size: .3 * H, shape: 1, c0: PC.core, c1: PC.deep, e: .3 * k, solid: .3 }); // (the ribbon it trails round her)
+      put({ p: [x, y + CH * .75, z], life: .45, size: .26 * H, shape: 1, c0: PC.core, c1: PC.deep, e: .26 * k, solid: .25 });
+      for (let j = 0; j < 2; j++) put({ p: [x, y + CH * j * .45, z], v: [0, 6 * H, 0], life: .2, size: .13 * H, shape: 2, c0: SW_CORE, c1: PC.core, e: 1.25 * k, trail: .18, solid: .6 }); // (light lines running up it)
     }
   }
   function update() {
@@ -310,9 +315,9 @@ export function installLevelUpFx(g) {
       sigil.visible = ms < a1;
       sU.uS.value = (CFG.sigil.r[0] + (CFG.sigil.r[1] - CFG.sigil.r[0]) * grow) / .9 / RQ;
       const hot = Math.max(0, 1 - Math.abs(ms - CFG.peak) / 260);
-      sU.uA.value = (.7 * span(ms, a0, 240) + .3 * span(ms, 240, 640)) * (1 - smooth(span(ms, 1350, a1))) * (1 + .3 * hot) * (k > 0 ? 1 : 0);
+      sU.uA.value = (.7 * span(ms, a0, 240) + .3 * span(ms, 240, 640)) * (1 - smooth(span(ms, 1350, a1))) * (1 + .1 * hot) * (k > 0 ? 1 : 0);
       sU.uRev.value = 1.1 * smooth(span(ms, 120, 560)); sU.uHot.value = hot; sU.uRot.value = (ms / 1000) * .35;
-      sU.uPool.value = .35 * span(ms, 0, 240) + .2 * hot - .35 * smooth(span(ms, 1000, 1500));
+      sU.uPool.value = .28 * span(ms, 0, 240) + .12 * hot - .28 * smooth(span(ms, 1000, 1500));
     }
     // L5 the ribbons
     const rb = R ? 0 : S.q.ribbons;
@@ -329,7 +334,7 @@ export function installLevelUpFx(g) {
     } else shaft.visible = false;
     // L8 the title (Roy 19.11: "above the character, nicely, not on the screen itself"): a label in the world over her head, like
     // the names over the players (online/overhead.js) but grand: its foot TITLE.foot H over her feet, its text TITLE.w H wide in
-    // the world (about 2.5x her width), so it follows her and grows and shrinks with the camera's distance like she does
+    // the world (about 4x her width; coordinator 19.11: 1.6x the first size), so it follows her and grows and shrinks with the camera's distance like she does
     const el = T.el, [t0, t1] = R ? [120, 950] : CFG.title.t, fadeAt = R ? 750 : CFG.title.fadeAt;
     const o = span(ms, t0, t0 + 160) * (1 - smooth(span(ms, fadeAt, t1 + 20)));
     if (o <= 0) { if (el.style.visibility !== 'hidden') { el.style.visibility = 'hidden'; el.style.opacity = '0'; } return; }
