@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Character select fills any screen: no blue side bars (branch `selectscale`)
+- **Asked (Roy 19.11):** "the character selection page must scale with the screen; I see two blue bars on the sides".
+- **Changed (`js/online/sanctuary.js` fit, `style.css`):** the fixed 1280x720 stage now scales to cover the window as far as a per-screen safe band allows (select: rows 196-596 of 720 must stay visible; creator: 52-716). Wide windows (16:9, 21:9) are fully covered; the stage only crops top/bottom scenery. Where the stage still cannot cover (5:4, the creator at 21:9) a canvas (`.sfill`) shows the scene's own edges stretched and blurred instead of the page's blue. `--vy` keeps the top notes and the bottom bar inside the window. The stage eases between the select's and the creator's fit.
+- **Verified:** 1920x1080, 2560x1440, 1366x768 unchanged; 2560x1080 now full-bleed (was side bars); 1280x1024 letterboxed with scene fill. No page errors; esbuild OK. `tests/charsel66_enter.mjs`: the same boot-frame check fails on master too (flaky, 1-2 bare frames). Sheet: shots/selectscale.jpg.
+
 ## 2026-11-19 — Level-up, shapeless light: soft outburst to the sides, aura, softer column and rune, title 90% (branch `levelup4`)
 - **Asked (Roy 19.11):** "still too shape-y; more shapeless, really light bursting out of you to the sides, with a little light wrapping around you"; LEVEL UP 10% less opaque.
 - **Changed (`js/levelupfx.js`, test):**
