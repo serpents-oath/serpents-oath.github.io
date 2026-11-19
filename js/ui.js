@@ -15,7 +15,8 @@ import { LOW_BOOST_MAX } from './pacing.js';
 import { save, localLoad } from './save.js';
 import * as CAT from './catalog.js';
 import { SKILLS, ITEMS } from './weapons.js';
-import { TIERS as POTION_TIERS, LINES as POTION_LINES, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
+import { TIERS as POTION_TIERS, LINES as POTION_LINES, LADDER_LIVE as POTION_LADDER, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
+import { applyPotionVars } from './potionart.js'; // potions v1 (Roy 19.11): the draughts' pictures from the package's atlas
 import { surroundCanvas, SURR, grainTile } from './mapsurround.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
@@ -1037,6 +1038,12 @@ function installArt() {
   // Roy 1.11: the other nine tiers of each draught (js/potions.js): the same sprite in the tier's own liquid (pi-potion2 .. 10, pi-potion-mp2 .. 10)
   for (const T of POTION_TIERS.slice(1)) for (const k of ['hp', 'mp']) { const c = T[k].color; set('pi-' + potionIcon(T[k].id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); }
   for (const X of POTION_LINES) { const c = X.color; set('pi-' + potionIcon(X.id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); } // potions178: the new draughts (pi-pot-hp1, pi-pot-hpp25, pi-pot-both3, ...)
+  // potions v1 (Roy 19.11): the starting two have names of their own now (pi-pot-hp / pi-pot-mp, the shared pi-potion / pi-potion-mp stay
+  // the glyphs), the ladder's draughts when its flag is on; these flask sprites stand in until the atlas is decoded, then every
+  // draught's sprite becomes its 36 px picture (potionart.js)
+  set('pi-pot-hp', sprite(SPR.potion)); set('pi-pot-mp', sprite(SPR.potion, { r: '#3f7fe0', R: '#1d3a7a', w: '#cfe4ff' }));
+  for (const X of POTION_LADDER) { const c = X.color; set('pi-' + potionIcon(X.id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); }
+  applyPotionVars((name, u) => { ART.url[name] = u; st.setProperty('--' + name, `url("${u}")`); });
   // the quest marks, MapleStory's way (Roy 3.11, 06.11): '!' a quest to take at her level, '?' to hand in, a grey '?' under
   // way; the followed goal that is not a person: the quest arrow ('pi-quest-dim' stays for the crafting hints' pins)
   set('pi-qarrow', sprite(QARROW_ART, QARROW_PAL)); // Roy 06.11: the followed goal that is a place / a thing / a monster: the quest arrow (questarrow.js)

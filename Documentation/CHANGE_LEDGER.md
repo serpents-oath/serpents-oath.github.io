@@ -3,6 +3,18 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Potions v1: the package's names and pictures on the 43 existing draughts; a proposed ladder behind a flag (branch `potions`)
+- **Asked (Roy 19.11, refs/potions_v1 "HP/MP useables 160 v1"):** as with ETC: the existing items get the files' names and looks (ids, quests, saves, hotbars intact); add only what is missing.
+- **Changed:**
+  - **Names and flavour:** all 43 draughts (`potion_hp`, `potion_mp`, `potion_hp1`..`10`, `potion_mp1`..`10`, `potion_both1`..`10`, the % lines) take a package candidate's name, in he / en / es, plus a matching flavour line (`js/potionlook.js`, applied by `potions.js applyLook`; the old tables stay for rollback). Effects, prices, stacks, stock, drops, colours and ids are unchanged.
+  - **Icons:** one 85 KB atlas of the 51 icons used, 48 px and 36 px cells (`tools/potionicons_build.py` -> `assets/ui/potions_v1.png` + `js/potionart_data.js`; `js/potionart.js`).
+    - Item squares get theirs through `weapons.js EXTRA_ICONS` (via `iconFor`): satchel, shops, tooltips, loot float, trade, bank, quick slots, inspect.
+    - The HUD keys and stand-in sprites get theirs through `--pi-<iconName>` (`ui.js installArt` -> `applyPotionVars`).
+    - `iconName(potion_hp/mp)` is now `pot-hp`/`pot-mp`, so the shared `potion`/`potion-mp` glyphs stay as they were.
+    - The 3D ground flasks are unchanged.
+  - **Ladder (`LADDER_V1`, `LADDER_V1_ON = false`, `?potv1=1` in dev):** +4200 / +5800 HP, +3000 / 4000 / 5200 / 7700 MP, and 75% HP / MP as a rare boss-cave drop. While off, none of them is an item, sold or dropped (`potions.js` stock / `ladderDrops`, `weapons.js` ITEMS, `online/bosscaves.js` one line).
+  - **Server:** migration `20261226120000_potions_v1.sql` (the 8 ids in `private.ac_items`) + `setup.sql`.
+- **Verified:** listed under Tests in the commit message. `tests/potions_v1.mjs pure flagon` 22/22. Audit, map, quest CSV and balance: shared folder `potions_audit/`. Sheet: `shots/potions.jpg`.
 ## 2026-11-19 — HUD: EXP rail right tip mirrors the left; 16 steps, "EXP" in the first one, lines at 60% (branch `expright`)
 - **Asked (Roy 19.11):** "on the LEFT the EXP bar is really nice with the pointed tip, on the RIGHT it is not"; then "space the bar's lines a bit wider, put the EXP in the first rectangle, the lines at 60% opacity".
 - **Cause:** the rail and its corners were already symmetric (3.3 px to the frame on both sides); every step drew its 2 px line at its own right end, so the 20th line lay on the right tip (a dark sliver over the gold at full, a blunt tip when empty) and the left tip had none.

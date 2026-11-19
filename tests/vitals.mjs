@@ -166,7 +166,7 @@ if (want('live')) {
       await page.hover('#shop .offer[data-k="i:potion_hp2"] .otx');
       await page.waitForSelector('#itemtip.on', { timeout: 5000 });
       const tip1 = await page.evaluate(() => ({ txt: document.querySelector('#itemtip').textContent, foot: !!document.querySelector('#itemtip .tt-foot') }));
-      ok(`${tag}: hovering a draught shows its card: name, "+165 HP" (potions178), the description`, /Hygieia's Tonic/.test(tip1.txt) && /\+165 HP/.test(tip1.txt) && !tip1.foot, tip1.txt.slice(0, 160));
+      ok(`${tag}: hovering a draught shows its card: name, "+165 HP" (potions178), the description`, /Dried Dates/.test(tip1.txt) && /\+165 HP/.test(tip1.txt) && !tip1.foot, tip1.txt.slice(0, 160));
       await shot(page, `vitals-shop-buy-${mode}.png`);
       await page.mouse.move(5, 5); await sleep(300);
       const gone = await page.evaluate(() => !document.querySelector('#itemtip.on'));
@@ -175,7 +175,7 @@ if (want('live')) {
       await page.focus('#shop .offer[data-k="i:potion_hp2"] .qn'); await page.keyboard.press('Shift+Tab'); await sleep(200);
       await page.keyboard.press('Tab'); await sleep(250);
       const kt = await page.evaluate(() => ({ on: !!document.querySelector('#itemtip.on'), txt: document.querySelector('#itemtip')?.textContent.slice(0, 80), focus: document.activeElement?.className }));
-      ok(`${tag}: keyboard focus on a row shows the same card`, kt.on && /Tonic|Hygieia/.test(kt.txt), kt);
+      ok(`${tag}: keyboard focus on a row shows the same card`, kt.on && /Dried Dates/.test(kt.txt), kt);
       await page.keyboard.press('Escape'); await sleep(300);
 
       // ---- the sale window: sell M, Shift sells the stack, Max

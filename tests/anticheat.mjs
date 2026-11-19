@@ -30,7 +30,9 @@ const MIG = readFileSync(path.join(ROOT, 'server/supabase/migrations', FILE), 'u
 const between = (tag, src = MIG) => src.slice(src.indexOf(`-- ${tag}:begin`), src.indexOf(`-- ${tag}:end`));
 const POTIONS = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261118120000_potions.sql'), 'utf8'); // (the ten tiers of draughts add their rows: Roy 1.11)
 const POTIONS178 = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261216100000_potions178.sql'), 'utf8'); // (potions178, Roy 15.11: the 23 new draughts)
-const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions178', POTIONS178).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
+const POTIONS_V1 = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261226120000_potions_v1.sql'), 'utf8'); // (potions v1, Roy 19.11: the proposed ladder's 8 ids, listed while its flag is off)
+const ladderSql = [...between('ac_potions_v1', POTIONS_V1).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
+const sqlItems = [...[...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions178', POTIONS178).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]), ...ladderSql];
 
 // ------------------------------------------------------------------------------------------------ sql
 if (want('sql')) {
@@ -563,7 +565,10 @@ if (want('lists')) {
         help: helpLines({ online: true, staff: true }).join('\n'), helpPlayer: helpLines({ online: true }).join('\n'), ban: N.banLine({ n: 'A', k: 'kit_rate' }) };
     });
     const game = G.items.filter(([id]) => !['drachma', 'lethe_water'].includes(id) && !id.startsWith('qi_')).map(([i, k]) => `${i}:${k}`).sort();
-    const sql = sqlItems.map(([i, k]) => `${i}:${k}`).sort();
+    // (potions v1: the ladder's ids are listed ahead of its flag; while the flag is off the game has none of them)
+    const ladderOff = ladderSql.length === 8 && ladderSql.every(([i]) => !G.items.some(([id]) => id === i));
+    ok('lists: the potions v1 ladder\'s 8 ids are in the SQL and, its flag off, not items of the game', ladderOff);
+    const sql = sqlItems.filter(([i]) => !ladderOff || !ladderSql.some(([l]) => l === i)).map(([i, k]) => `${i}:${k}`).sort();
     ok('lists: private.ac_items is exactly the game\'s items and kinds (not drachma, lethe_water, qi_...)', JSON.stringify(game) === JSON.stringify(sql),
       { missing: game.filter((x) => !sql.includes(x)).slice(0, 20), extra: sql.filter((x) => !game.includes(x)).slice(0, 20) });
     ok('lists: every quest-only item of the game starts with qi_ or is listed as quest / key', G.items.filter(([, k]) => k === 'quest' || k === 'key').every(([id]) => id.startsWith('qi_') || id === 'lethe_water' || sqlItems.some(([i, k]) => i === id && (k === 'quest' || k === 'key'))));
