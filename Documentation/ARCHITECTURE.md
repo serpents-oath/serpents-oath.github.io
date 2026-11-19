@@ -63,8 +63,8 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
 
 ### Progression, items, economy (campaign)
 - **Files:** `progress.js` (levels, grades, `CHAPTER_LEVEL`), `pacing.js` (`killExp`, `questExp`), `drops.js` (one drop
-  table), `shops.js`, `fusion.js`, `potions.js`, `itemkit.js`/`gearkit.js`/`gear_*.js`, `satchel.js`, `sellwin.js`.
-- **Docs:** `PROGRESSION.md`. **Tests:** `pacing_sim.mjs`, `verify_pacing.mjs`, `items_test.mjs`, `shop_*.mjs`, `potions.mjs`.
+  table), `shops.js`, `fusion.js`, `potions.js` (+ `potionlook.js` names / `potionart.js` + generated `potionart_data.js` icon atlas, potions v1: `tools/potionicons_build.py`), `itemkit.js`/`gearkit.js`/`gear_*.js`, `satchel.js`, `sellwin.js`.
+- **Docs:** `PROGRESSION.md`. **Tests:** `pacing_sim.mjs`, `verify_pacing.mjs`, `items_test.mjs`, `shop_*.mjs`, `potions.mjs`, `potions178.mjs`, `potions_v1.mjs`.
 
 ### Story, quests, NPCs
 - **Files:** `story.js` (chapter beats, resumable), `quests.js` (side quests, tracker), `questlog.js`, `questitems.js`,

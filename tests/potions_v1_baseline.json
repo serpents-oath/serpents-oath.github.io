@@ -1,0 +1,564 @@
+{
+ "note": "potions v1 (Roy 19.11): the 43 draughts as master had them before the re-skin (ids, effects, prices, colours, sprite names, amount sentences, stock by town level); tests/potions_v1.mjs checks nothing but names, flavour and the two starting sprite names moved",
+ "draughts": {
+  "potion_hp": {
+   "kind": "hp",
+   "line": "old",
+   "tier": 1,
+   "restore": {
+    "hpPct": 0.4
+   },
+   "price": 3,
+   "color": "#d42a36",
+   "icon": "potion",
+   "amount": "Restores 40% of your health."
+  },
+  "potion_hp2": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 2,
+   "restore": {
+    "hpAdd": 165
+   },
+   "price": 7,
+   "color": "#ec5a2a",
+   "icon": "potion2",
+   "amount": "Restores 165 health."
+  },
+  "potion_hp3": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 3,
+   "restore": {
+    "hpAdd": 305
+   },
+   "price": 12,
+   "color": "#f08a28",
+   "icon": "potion3",
+   "amount": "Restores 305 health."
+  },
+  "potion_hp4": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 4,
+   "restore": {
+    "hpAdd": 510
+   },
+   "price": 20,
+   "color": "#e8b82a",
+   "icon": "potion4",
+   "amount": "Restores 510 health."
+  },
+  "potion_hp5": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 5,
+   "restore": {
+    "hpAdd": 765
+   },
+   "price": 29,
+   "color": "#8cc43a",
+   "icon": "potion5",
+   "amount": "Restores 765 health."
+  },
+  "potion_hp6": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 6,
+   "restore": {
+    "hpAdd": 1110
+   },
+   "price": 41,
+   "color": "#22b27a",
+   "icon": "potion6",
+   "amount": "Restores 1110 health."
+  },
+  "potion_hp7": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 7,
+   "restore": {
+    "hpAdd": 1560
+   },
+   "price": 57,
+   "color": "#e0489a",
+   "icon": "potion7",
+   "amount": "Restores 1560 health."
+  },
+  "potion_hp8": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 8,
+   "restore": {
+    "hpAdd": 2075
+   },
+   "price": 75,
+   "color": "#a54ae0",
+   "icon": "potion8",
+   "amount": "Restores 2075 health."
+  },
+  "potion_hp9": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 9,
+   "restore": {
+    "hpAdd": 2635
+   },
+   "price": 94,
+   "color": "#f4a0a0",
+   "icon": "potion9",
+   "amount": "Restores 2635 health."
+  },
+  "potion_hp10": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 10,
+   "restore": {
+    "hpAdd": 3180
+   },
+   "price": 113,
+   "color": "#ffd24a",
+   "icon": "potion10",
+   "amount": "Restores 3180 health."
+  },
+  "potion_mp": {
+   "kind": "mp",
+   "line": "old",
+   "tier": 1,
+   "restore": {
+    "mpPct": 0.5
+   },
+   "price": 4,
+   "color": "#2f6dff",
+   "icon": "potion-mp",
+   "amount": "Restores 50% of your mana."
+  },
+  "potion_mp2": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 2,
+   "restore": {
+    "mpAdd": 80
+   },
+   "price": 4,
+   "color": "#2f9bff",
+   "icon": "potion-mp2",
+   "amount": "Restores 80 mana."
+  },
+  "potion_mp3": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 3,
+   "restore": {
+    "mpAdd": 175
+   },
+   "price": 8,
+   "color": "#2fd0e8",
+   "icon": "potion-mp3",
+   "amount": "Restores 175 mana."
+  },
+  "potion_mp4": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 4,
+   "restore": {
+    "mpAdd": 310
+   },
+   "price": 14,
+   "color": "#34d6b0",
+   "icon": "potion-mp4",
+   "amount": "Restores 310 mana."
+  },
+  "potion_mp5": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 5,
+   "restore": {
+    "mpAdd": 480
+   },
+   "price": 21,
+   "color": "#5a5cff",
+   "icon": "potion-mp5",
+   "amount": "Restores 480 mana."
+  },
+  "potion_mp6": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 6,
+   "restore": {
+    "mpAdd": 710
+   },
+   "price": 31,
+   "color": "#7a3ae0",
+   "icon": "potion-mp6",
+   "amount": "Restores 710 mana."
+  },
+  "potion_mp7": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 7,
+   "restore": {
+    "mpAdd": 1010
+   },
+   "price": 44,
+   "color": "#b04ce8",
+   "icon": "potion-mp7",
+   "amount": "Restores 1010 mana."
+  },
+  "potion_mp8": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 8,
+   "restore": {
+    "mpAdd": 1355
+   },
+   "price": 59,
+   "color": "#e04ccc",
+   "icon": "potion-mp8",
+   "amount": "Restores 1355 mana."
+  },
+  "potion_mp9": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 9,
+   "restore": {
+    "mpAdd": 1730
+   },
+   "price": 75,
+   "color": "#a8d8ff",
+   "icon": "potion-mp9",
+   "amount": "Restores 1730 mana."
+  },
+  "potion_mp10": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 10,
+   "restore": {
+    "mpAdd": 2090
+   },
+   "price": 90,
+   "color": "#e8f0ff",
+   "icon": "potion-mp10",
+   "amount": "Restores 2090 mana."
+  },
+  "potion_hp1": {
+   "kind": "hp",
+   "line": "flat",
+   "tier": 1,
+   "restore": {
+    "hpAdd": 70
+   },
+   "price": 3,
+   "color": "#c81e4a",
+   "icon": "pot-hp1",
+   "amount": "Restores 70 health."
+  },
+  "potion_mp1": {
+   "kind": "mp",
+   "line": "flat",
+   "tier": 1,
+   "restore": {
+    "mpAdd": 40
+   },
+   "price": 2,
+   "color": "#5a8cff",
+   "icon": "pot-mp1",
+   "amount": "Restores 40 mana."
+  },
+  "potion_both1": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 1,
+   "restore": {
+    "hpAdd": 70,
+    "mpAdd": 40
+   },
+   "price": 6,
+   "color": "#a04ab8",
+   "icon": "pot-both1",
+   "amount": "Restores 70 health and 40 mana."
+  },
+  "potion_both2": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 2,
+   "restore": {
+    "hpAdd": 165,
+    "mpAdd": 80
+   },
+   "price": 13,
+   "color": "#b25ad0",
+   "icon": "pot-both2",
+   "amount": "Restores 165 health and 80 mana."
+  },
+  "potion_both3": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 3,
+   "restore": {
+    "hpAdd": 305,
+    "mpAdd": 175
+   },
+   "price": 24,
+   "color": "#9a3ab0",
+   "icon": "pot-both3",
+   "amount": "Restores 305 health and 175 mana."
+  },
+  "potion_both4": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 4,
+   "restore": {
+    "hpAdd": 510,
+    "mpAdd": 310
+   },
+   "price": 41,
+   "color": "#c06ae0",
+   "icon": "pot-both4",
+   "amount": "Restores 510 health and 310 mana."
+  },
+  "potion_both5": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 5,
+   "restore": {
+    "hpAdd": 765,
+    "mpAdd": 480
+   },
+   "price": 60,
+   "color": "#8a2aa0",
+   "icon": "pot-both5",
+   "amount": "Restores 765 health and 480 mana."
+  },
+  "potion_both6": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 6,
+   "restore": {
+    "hpAdd": 1110,
+    "mpAdd": 710
+   },
+   "price": 86,
+   "color": "#d07af0",
+   "icon": "pot-both6",
+   "amount": "Restores 1110 health and 710 mana."
+  },
+  "potion_both7": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 7,
+   "restore": {
+    "hpAdd": 1560,
+    "mpAdd": 1010
+   },
+   "price": 121,
+   "color": "#7a1a90",
+   "icon": "pot-both7",
+   "amount": "Restores 1560 health and 1010 mana."
+  },
+  "potion_both8": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 8,
+   "restore": {
+    "hpAdd": 2075,
+    "mpAdd": 1355
+   },
+   "price": 161,
+   "color": "#e08aff",
+   "icon": "pot-both8",
+   "amount": "Restores 2075 health and 1355 mana."
+  },
+  "potion_both9": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 9,
+   "restore": {
+    "hpAdd": 2635,
+    "mpAdd": 1730
+   },
+   "price": 203,
+   "color": "#6a0a80",
+   "icon": "pot-both9",
+   "amount": "Restores 2635 health and 1730 mana."
+  },
+  "potion_both10": {
+   "kind": "both",
+   "line": "flat",
+   "tier": 10,
+   "restore": {
+    "hpAdd": 3180,
+    "mpAdd": 2090
+   },
+   "price": 244,
+   "color": "#f0a0ff",
+   "icon": "pot-both10",
+   "amount": "Restores 3180 health and 2090 mana."
+  },
+  "potion_hpp25": {
+   "kind": "hp",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "hpPct": 0.25
+   },
+   "price": 64,
+   "color": "#f06070",
+   "icon": "pot-hpp25",
+   "amount": "Restores 25% of your health."
+  },
+  "potion_hpp30": {
+   "kind": "hp",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "hpPct": 0.3
+   },
+   "price": 76,
+   "color": "#e83a5a",
+   "icon": "pot-hpp30",
+   "amount": "Restores 30% of your health."
+  },
+  "potion_hpp50": {
+   "kind": "hp",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "hpPct": 0.5
+   },
+   "price": 124,
+   "color": "#c01830",
+   "icon": "pot-hpp50",
+   "amount": "Restores 50% of your health."
+  },
+  "potion_hpp100": {
+   "kind": "hp",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "hpPct": 1
+   },
+   "price": 239,
+   "color": "#ff4a1a",
+   "icon": "pot-hpp100",
+   "amount": "Restores 100% of your health."
+  },
+  "potion_mpp25": {
+   "kind": "mp",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "mpPct": 0.25
+   },
+   "price": 75,
+   "color": "#6ab0ff",
+   "icon": "pot-mpp25",
+   "amount": "Restores 25% of your mana."
+  },
+  "potion_mpp30": {
+   "kind": "mp",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "mpPct": 0.3
+   },
+   "price": 89,
+   "color": "#4a7af0",
+   "icon": "pot-mpp30",
+   "amount": "Restores 30% of your mana."
+  },
+  "potion_mpp50": {
+   "kind": "mp",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "mpPct": 0.5
+   },
+   "price": 144,
+   "color": "#2a40c0",
+   "icon": "pot-mpp50",
+   "amount": "Restores 50% of your mana."
+  },
+  "potion_mpp100": {
+   "kind": "mp",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "mpPct": 1
+   },
+   "price": 278,
+   "color": "#1a8aff",
+   "icon": "pot-mpp100",
+   "amount": "Restores 100% of your mana."
+  },
+  "potion_bothp30": {
+   "kind": "both",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "hpPct": 0.3,
+    "mpPct": 0.3
+   },
+   "price": 181,
+   "color": "#e86ad8",
+   "icon": "pot-bothp30",
+   "amount": "Restores 30% of your health and 30% of your mana."
+  },
+  "potion_bothp50": {
+   "kind": "both",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "hpPct": 0.5,
+    "mpPct": 0.5
+   },
+   "price": 295,
+   "color": "#d04ac0",
+   "icon": "pot-bothp50",
+   "amount": "Restores 50% of your health and 50% of your mana."
+  },
+  "potion_bothp100": {
+   "kind": "both",
+   "line": "pct",
+   "tier": 0,
+   "restore": {
+    "hpPct": 1,
+    "mpPct": 1
+   },
+   "price": 569,
+   "color": "#ff8af0",
+   "icon": "pot-bothp100",
+   "amount": "Restores 100% of your health and 100% of your mana."
+  }
+ },
+ "stock": {
+  "1": "potion_hp1,potion_hp2,potion_mp1,potion_mp2",
+  "5": "potion_hp1,potion_hp2,potion_mp1,potion_mp2",
+  "10": "potion_hp1,potion_hp2,potion_hp3,potion_mp1,potion_mp2,potion_mp3,potion_both1,potion_both2,potion_both3",
+  "15": "potion_hp1,potion_hp2,potion_hp3,potion_mp1,potion_mp2,potion_mp3,potion_both1,potion_both2,potion_both3,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100",
+  "18": "potion_hp1,potion_hp2,potion_hp3,potion_mp1,potion_mp2,potion_mp3,potion_both1,potion_both2,potion_both3,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "25": "potion_hp1,potion_hp2,potion_hp3,potion_hp4,potion_mp1,potion_mp2,potion_mp3,potion_mp4,potion_both2,potion_both3,potion_both4,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "45": "potion_hp2,potion_hp3,potion_hp4,potion_hp5,potion_mp2,potion_mp3,potion_mp4,potion_mp5,potion_both3,potion_both4,potion_both5,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "70": "potion_hp3,potion_hp4,potion_hp5,potion_hp6,potion_mp3,potion_mp4,potion_mp5,potion_mp6,potion_both4,potion_both5,potion_both6,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "100": "potion_hp4,potion_hp5,potion_hp6,potion_hp7,potion_mp4,potion_mp5,potion_mp6,potion_mp7,potion_both5,potion_both6,potion_both7,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "140": "potion_hp5,potion_hp6,potion_hp7,potion_hp8,potion_mp5,potion_mp6,potion_mp7,potion_mp8,potion_both6,potion_both7,potion_both8,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "185": "potion_hp6,potion_hp7,potion_hp8,potion_hp9,potion_mp6,potion_mp7,potion_mp8,potion_mp9,potion_both7,potion_both8,potion_both9,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "235": "potion_hp7,potion_hp8,potion_hp9,potion_hp10,potion_mp7,potion_mp8,potion_mp9,potion_mp10,potion_both8,potion_both9,potion_both10,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "280": "potion_hp8,potion_hp9,potion_hp10,potion_mp8,potion_mp9,potion_mp10,potion_both9,potion_both10,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "300": "potion_hp8,potion_hp9,potion_hp10,potion_mp8,potion_mp9,potion_mp10,potion_both9,potion_both10,potion_hpp25,potion_hpp30,potion_hpp50,potion_hpp100,potion_mpp25,potion_mpp30,potion_mpp50,potion_mpp100,potion_bothp30,potion_bothp50,potion_bothp100",
+  "1off": "potion_hp,potion_hp2,potion_mp,potion_mp2",
+  "5off": "potion_hp,potion_hp2,potion_mp,potion_mp2",
+  "10off": "potion_hp,potion_hp2,potion_hp3,potion_mp,potion_mp2,potion_mp3",
+  "15off": "potion_hp,potion_hp2,potion_hp3,potion_mp,potion_mp2,potion_mp3",
+  "18off": "potion_hp,potion_hp2,potion_hp3,potion_mp,potion_mp2,potion_mp3",
+  "25off": "potion_hp,potion_hp2,potion_hp3,potion_hp4,potion_mp,potion_mp2,potion_mp3,potion_mp4",
+  "45off": "potion_hp2,potion_hp3,potion_hp4,potion_hp5,potion_mp2,potion_mp3,potion_mp4,potion_mp5",
+  "70off": "potion_hp3,potion_hp4,potion_hp5,potion_hp6,potion_mp3,potion_mp4,potion_mp5,potion_mp6",
+  "100off": "potion_hp4,potion_hp5,potion_hp6,potion_hp7,potion_mp4,potion_mp5,potion_mp6,potion_mp7",
+  "140off": "potion_hp5,potion_hp6,potion_hp7,potion_hp8,potion_mp5,potion_mp6,potion_mp7,potion_mp8",
+  "185off": "potion_hp6,potion_hp7,potion_hp8,potion_hp9,potion_mp6,potion_mp7,potion_mp8,potion_mp9",
+  "235off": "potion_hp7,potion_hp8,potion_hp9,potion_hp10,potion_mp7,potion_mp8,potion_mp9,potion_mp10",
+  "280off": "potion_hp8,potion_hp9,potion_hp10,potion_mp8,potion_mp9,potion_mp10",
+  "300off": "potion_hp8,potion_hp9,potion_hp10,potion_mp8,potion_mp9,potion_mp10"
+ }
+}

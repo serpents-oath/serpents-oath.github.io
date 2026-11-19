@@ -19,7 +19,7 @@ import { BOOK, BOOK_DRAW, gradeOf as skillTier, STORY_GIFTS } from './skillbook.
 import { GRADES, MAX_LEVEL, weaponDmgRef } from './progress.js';
 import { CATALOG as PATH_SKILLS, toSkill as catSkill } from './skillcat.js';
 import { ruleCd, ruleDmg, ruleMana, minLevelFor } from './skillrules.js';
-import { TIERS as POTION_TIERS, LINES as POTION_LINES, amountText as potionAmount, restoreOf as potionRestore, lighter as potionLight } from './potions.js';
+import { TIERS as POTION_TIERS, LINES as POTION_LINES, LADDER_LIVE as POTION_LADDER, amountText as potionAmount, restoreOf as potionRestore, lighter as potionLight } from './potions.js';
 
 const PI = Math.PI, HP = PI / 2;
 // Round 33: the equipment catalog (catalog.js) plugs in here: resolve(id) registers a catalog id in WEAPONS / GEAR, migrateId(id)
@@ -796,6 +796,9 @@ export const ITEMS = Object.fromEntries([
   // potions178 (Roy 15.11): the ladder's first size (potion_hp1 / potion_mp1), the combined draughts (potion_both1 .. 10, potion_bothp30 / 50 / 100)
   // and the percentage line (potion_hpp25 .. potion_mpp100): potions.js LINES
   ...POTION_LINES.map((X) => { const A = potionAmount(X.id);
+    return I(X.id, 'potion', X.color, X.name, { he: `${X.flav.he} ${A.he}`, en: `${X.flav.en} ${A.en}`, es: `${X.flav.es} ${A.es}` }, { restore: potionRestore(X.id), tier: X.tier, line: X.line }); }),
+  // potions v1 (Roy 19.11): the proposed ladder (potions.js LADDER_V1): items only while its flag is on (LADDER_LIVE is empty otherwise)
+  ...POTION_LADDER.map((X) => { const A = potionAmount(X.id);
     return I(X.id, 'potion', X.color, X.name, { he: `${X.flav.he} ${A.he}`, en: `${X.flav.en} ${A.en}`, es: `${X.flav.es} ${A.es}` }, { restore: potionRestore(X.id), tier: X.tier, line: X.line }); }),
   // Roy 29.10: "add an item called exp potion: drinking it gives double EXP for half an hour" (a yellow test tube). Never in a
   // monster's, a cave's or a boss's drops, the random rolls or a shop (those lists name their potions one by one; noSell keeps
@@ -3513,7 +3516,7 @@ export const ITEM_BUILD = { // exported so a chapter's own key items can bring t
   potion_hp(g) { flask(g, '#d42a36', '#ff6a6a'); },
   ...Object.fromEntries(POTION_TIERS.slice(1).flatMap((T) => [[T.hp.id, (g) => { flask(g, T.hp.color, potionLight(T.hp.color)); if (T.tier >= 6) band0(g, .175, .12, .025, P.goldL); }], [T.mp.id, (g) => { flask(g, T.mp.color, potionLight(T.mp.color), false); for (const sx of [-1, 1]) { const w = flat(g, [[0, 0], [.08, .04], [.12, .1], [.05, .07]], .015, P.goldL); w.position.set(sx * .12, .3, 0); w.scale.x = sx; } if (T.tier >= 6) band0(g, .15, .12, .025, P.goldL); }]])),
   // potions178: the new draughts' flasks (a health one plain, a mana one winged, a combined one both; the percentage line and the big combined ones a gold band)
-  ...Object.fromEntries(POTION_LINES.map((X) => [X.id, (g) => { flask(g, X.color, potionLight(X.color), X.kind === 'hp'); if (X.kind !== 'hp') for (const sx of [-1, 1]) { const w = flat(g, [[0, 0], [.08, .04], [.12, .1], [.05, .07]], .015, P.goldL); w.position.set(sx * .12, .3, 0); w.scale.x = sx; } if (X.line === 'pct' || X.tier >= 6) band0(g, X.kind === 'hp' ? .175 : .15, .12, .025, P.goldL); }])),
+  ...Object.fromEntries([...POTION_LINES, ...POTION_LADDER].map((X) => [X.id, (g) => { flask(g, X.color, potionLight(X.color), X.kind === 'hp'); if (X.kind !== 'hp') for (const sx of [-1, 1]) { const w = flat(g, [[0, 0], [.08, .04], [.12, .1], [.05, .07]], .015, P.goldL); w.position.set(sx * .12, .3, 0); w.scale.x = sx; } if (X.line === 'pct' || X.tier >= 6) band0(g, X.kind === 'hp' ? .175 : .15, .12, .025, P.goldL); }])),
   potion_mp(g) { flask(g, '#2f6dff', '#8ad0ff', false); for (const sx of [-1, 1]) { const w = flat(g, [[0, 0], [.08, .04], [.12, .1], [.05, .07]], .015, P.goldL); w.position.set(sx * .12, .3, 0); w.scale.x = sx; } },
   moly_herb(g) {
     const r = ball(g, .08, '#1e1a1e', 0, .07, 0, 1); r.scale.set(1, 1.2, 1);
