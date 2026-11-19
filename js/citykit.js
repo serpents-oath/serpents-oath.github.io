@@ -887,6 +887,8 @@ function makeInsula(n = 3, seed = 1, d = 7.6) {
     const ranges = court ? [[d * .46, hd - d * .23, H], [d * .26, -hd + d * .13, H * .92]] : [[d, 0, H]];
     for (const [dd, zc, hh] of ranges) {
       box(r, W - .03, hh, dd, wall, xc, hh / 2, zc);
+      // worldlook (Roy 18.11, props.js WORLDLOOK): dressed-stone antae up each house's corners, the lit edge a sprite has
+      if (PR.WORLDLOOK.on) for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(r, .22, hh - .95, .22, st.cap, xc + sx * (W / 2 - .1), .7 + (hh - .95) / 2, zc + sz * (dd / 2 - .09), ns);
       if (flat) { box(r, W + .08, .2, dd + .1, pick(st.rf), xc, hh + .1, zc); box(r, W + .08, .42, .14, wall, xc, hh + .3, zc + dd / 2); }
       else roof(r, W + .45, dd + .5, Math.min(W, dd) / 2 * st.pitch * 1.5, st.roof === 'hip', pick(st.rf), xc, hh - .02, zc);
     }

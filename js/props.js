@@ -147,7 +147,8 @@ export function bake(group, opts = {}) {
     if (b.ct) b.items.sort((x, y) => ctLayer(x.material.userData.ctKind) - ctLayer(y.material.userData.ctKind)); // (each tile's parts together: a group each, for texArrSet)
     let nv = 0, ni = 0;
     for (const m of b.items) { const g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
-    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = b.useColor ? new Float32Array(nv * 3) : null, uv = b.useUv ? new Float32Array(nv * 2) : null, lay = b.ct ? new Float32Array(nv) : null;
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = b.useColor ? new Float32Array(nv * 3) : null, uv = b.useUv ? new Float32Array(nv * 2) : null, reCt = !b.ct && b.material.userData.ctArr, lay = b.ct || reCt ? new Float32Array(nv) : null;
+    // (worldlook: a second bake, a town's pooled statics, keeps each vertex's tile; it stays on the array with ?texarr toggled, as before)
     // round 33 (worldpal.js): each part's long axis, box position and half size, for the painted grain and worn edges
     const paint = b.cls && b.cls[0] === 'toon', gr = paint ? new Float32Array(nv * 3) : null, bxa = paint ? new Float32Array(nv * 3) : null, hsa = paint ? new Float32Array(nv * 3) : null;
     const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
@@ -189,7 +190,11 @@ export function bake(group, opts = {}) {
         const a = g.index ? g.index.getX(i) : i, b1 = g.index ? g.index.getX(i + 1) : i + 1, c1 = g.index ? g.index.getX(i + 2) : i + 2;
         idx[io++] = vo + a; idx[io++] = vo + (flip ? c1 : b1); idx[io++] = vo + (flip ? b1 : c1);
       }
-      if (lay) lay.fill(ctLayer(m.material.userData.ctKind), vo, vo + P.count);
+      if (lay && b.ct) lay.fill(ctLayer(m.material.userData.ctKind), vo, vo + P.count);
+      else if (lay) { // worldlook (Roy 18.11): the array's baked parts baked again (poi.js buildLots pools a town's statics) lost their
+        // tile index (aCt) and drew every tile as layer 0, the timber grain: the town's walls and roofs streaked like wood
+        const A = g.attributes.aCt; if (A) lay.set(A.array.subarray(0, P.count), vo);
+      }
       vo += P.count;
     }
     const geo = new THREE.BufferGeometry();
@@ -2587,10 +2592,17 @@ const CC = {
   plas: '#f2ece0', ivy: '#4f7c3c', ivy2: '#3b6530', moss: '#73904c', glass: '#1c212d', iron: '#3a3a42', gold: '#e2ab38', bronze: '#a8692e',
 };
 const CTEX = {}, CMAT = {};
+// worldlook (Roy 18.11: "I don't know what you did to the character that it looks so good now, but it needs to be done to the
+// whole game ... all the buildings need to look much better"): the kit's tiles painted the way the starting clothes are
+// (startwear.js, pxart.js): six tones per tile instead of five, the shades leaning cool violet and the lights warm and yellow as
+// in pxart.js ramp(), and the small hand-placed details a sprite artist adds (a lit chip on a block's corner, hairline cracks,
+// a darker weathered block now and then, trowel strokes and spalled patches in plaster, a glint on each roof tile, nail heads on
+// planks). The same 64 x 64 layers of the same texture array: no draw, program or texture is added. ?wl=0: the tiles as before.
+export const WORLDLOOK = { on: !(typeof location !== 'undefined' && /[?&]wl=0\b/.test(location.search)) };
 function cityTex(kind) {
   if (CTEX[kind]) return CTEX[kind];
   const N = 64, V = new Float32Array(N * N).fill(236), Hu = new Float32Array(N * N), R = rng(17 + kind.length * 31 + kind.charCodeAt(1));
-  const I = (x, y) => (((y % N) + N) % N) * N + (((x % N) + N) % N);
+  const I = (x, y) => (((y % N) + N) % N) * N + (((x % N) + N) % N), WL = WORLDLOOK.on;
   const rowsOf = (lo, hi) => { const r = []; let s = 0; while (s < N) { let h = lo + Math.floor(R() * (hi - lo + 1)); if (N - s - h < lo) h = N - s; r.push(h); s += h; } return r; };
   // running-bond blocks: mortar on the bottom row and left column of every block, lit top edge, shaded lower edge
   const blocks = (rowHs, wMin, wMax, tLo, tHi, mortar, bev, slate) => {
@@ -2608,9 +2620,25 @@ function cityTex(kind) {
           else if (yy === 0) v += bev; else if (yy === rh - 2) v -= bev * 1.3; else if (xx === a + 1) v += bev * .5; else if (xx === b - 1) v -= bev * .8;
           V[I(xx, y0 + yy)] = v; Hu[I(xx, y0 + yy)] = hue;
         }
+        if (WL && b - a > 4 && rh > 3) { // worldlook: the painter's touches on a block (slate: its own lit lip already)
+          const m0 = slate ? 1 : 0, top = y0 + (slate ? rh - 1 : 0), u = R();
+          if (u < .55) { V[I(a + 1 + m0, top)] = tone + bev * 2.4; if (u < .3) V[I(a + 2 + m0, top)] = tone + bev * 1.6; } // a lit chip on its upper corner
+          if (u > .86) { let cx = a + 2 + Math.floor(R() * (b - a - 4)), cy = y0 + 1; for (let k = 0; k < rh - 2; k++) { V[I(cx, cy + k)] = mortar + 18; if (R() < .45) cx += R() < .5 ? 1 : -1; cx = Math.max(a + 1, Math.min(b - 2, cx)); } } // a hairline crack
+          else if (u > .76) for (let yy = (rh >> 1); yy < rh - 1; yy++) for (let xx = a + 1; xx < b; xx++) if (!slate || yy > 1) V[I(xx, y0 + yy)] -= 14; // weathered: darker towards its foot
+        }
       }
       y0 += rh;
     }
+  };
+  // worldlook: plaster the way a sprite is painted: trowel strokes in two tones, a patch here and there where it has spalled
+  // off (the darker stone under it, lit along its lower lip, shaded along its upper one) and a branching hairline crack
+  const plaster = (k) => {
+    for (let i = 0; i < 34 * k; i++) { const y = Math.floor(R() * N), x0 = Math.floor(R() * N), l = 3 + Math.floor(R() * 7), d = R() < .5 ? 7 : -6; for (let x = 0; x < l; x++) V[I(x0 + x, y)] += d; }
+    for (let i = 0; i < Math.round(3 * k); i++) {
+      const cx = Math.floor(R() * N), cy = Math.floor(R() * N), w = 3 + Math.floor(R() * 4), h = 2 + Math.floor(R() * 3);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if ((x === 0 || x === w - 1) && (y === 0 || y === h - 1)) continue; V[I(cx + x, cy + y)] = y === 0 ? 150 : y === h - 1 ? 262 : 196; }
+    }
+    for (let i = 0; i < Math.round(2 * k); i++) { let x = R() * N, y = R() * N; const dx = R() < .5 ? 1 : -1; for (let j = 0; j < 7; j++) { V[I(Math.floor(x), Math.floor(y))] = 150; if (j === 3) { V[I(Math.floor(x) + dx, Math.floor(y) + 1)] = 160; } x += dx * (R() < .5 ? 1 : 0); y += 1; } }
   };
   if (kind === 'ash') blocks(Array(8).fill(8), 10, 20, 212, 242, 132, 13);
   else if (kind === 'iso') blocks(Array(8).fill(8), 14, 26, 222, 246, 178, 9); // Hellenistic isodomic ashlar: long even blocks, fine pale joints
@@ -2624,6 +2652,8 @@ function cityTex(kind) {
       const row = y >> 3, yy = y & 7, off = (row & 1) * 4, cx = (x + off) & 7, t = row * 8 + (((x + off) >> 3) & 7);
       let v = prof[cx] + tone[t];
       if (yy === 0) v *= .56; else if (yy === 1) v *= .82; else if (yy === 7) v *= 1.07;
+      if (WL && yy === 5 && (cx === 3 || cx === 4) && tone[t] > -8) v = 268; // worldlook: each tile's glaze catches the light
+      if (WL && yy === 2 && cx === 7) v *= .8; // and the shadow it throws on the next one down
       V[I(x, y)] = v; Hu[I(x, y)] = hue[t];
     }
   } else if (kind === 'cob') {
@@ -2642,11 +2672,16 @@ function cityTex(kind) {
       if (e < 1.2) v = 128; else if (e < 2.3) v -= 16;
       V[I(x, y)] = v; Hu[I(x, y)] = q[3];
     }
+    if (WL) { // worldlook2: straw chopped into the mud, bright flecks, and a pebble here and there, lit above and shaded below
+      for (let k = 0; k < 46; k++) { const x = Math.floor(R() * N), y = Math.floor(R() * N), d = R() < .5 ? 1 : -1; V[I(x, y)] = 262; V[I(x + d, y + 1)] = 250; Hu[I(x, y)] = Hu[I(x + d, y + 1)] = .06; }
+      for (let k = 0; k < 10; k++) { const x = Math.floor(R() * N), y = Math.floor(R() * N); V[I(x, y)] = V[I(x + 1, y)] = 252; V[I(x, y + 1)] = V[I(x + 1, y + 1)] = 150; }
+    }
   } else if (kind === 'wash') {
     // fresh whitewash: nearly even, faint brush strokes and a few soft patches
     for (let i = 0; i < N * N; i++) V[i] = 246 + (R() - .5) * 5;
     for (let k = 0; k < 40; k++) { const y = Math.floor(R() * N), x0 = Math.floor(R() * N), l = 6 + R() * 18, d = 3 + R() * 4; for (let x = 0; x < l; x++) V[I(x0 + x, y)] -= d; }
     for (let k = 0; k < 8; k++) { const cx = R() * N, cy = R() * N, r = 4 + R() * 6; for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) if (x * x + y * y < r * r) V[I(Math.floor(cx + x), Math.floor(cy + y))] -= 4 * (1 - Math.hypot(x, y) / r); }
+    if (WL) plaster(.6);
   } else if (kind === 'cyc') {
     // cyclopean masonry: big irregular blocks (Voronoi cells) with deep dark joints, each block lit from above
     const G = 4, C = N / G, pts = [];
@@ -2671,10 +2706,12 @@ function cityTex(kind) {
     }
     for (let k = 0; k < 40; k++) { const x = Math.floor(R() * N), y0 = Math.floor(R() * N), l = 4 + R() * 14; if ((x & 7) > 1) for (let y = 0; y < l; y++) V[I(x, y0 + y)] -= 20; }
     for (let k = 0; k < 4; k++) { const x = Math.floor(R() * 8) * 8, y = Math.floor(R() * N); for (let i = 1; i < 8; i++) V[I(x + i, y)] = 100; }
+    if (WL) for (let x = 0; x < N; x += 8) for (const y of [4, 36]) { V[I(x + 3, y)] = 84; V[I(x + 3, y - 1)] = 250; V[I(x + 4, y)] = 120; } // worldlook: nail heads
   } else if (kind === 'plas') {
     for (let i = 0; i < N * N; i++) V[i] = 242 + (R() - .5) * 7;
     for (let k = 0; k < 26; k++) { const cx = R() * N, cy = R() * N, r = 3 + R() * 8, d = 2 + R() * 4.5; /* (round 33: softer, they read as grey-blue stains under the pixel shading) */ for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) if (x * x + y * y < r * r) V[I(Math.floor(cx + x), Math.floor(cy + y))] -= d * (1 - Math.hypot(x, y) / r); }
     for (let k = 0; k < 3; k++) { let x = R() * N, y = R() * N; for (let i = 0; i < 9; i++) { V[I(Math.floor(x), Math.floor(y))] -= 42; x += (R() - .5) * 2; y += 1; } }
+    if (WL) plaster(1);
   } else if (kind === 'thatch') {
     // thatch (round 20): four courses of straw bundles, every strand a streak down the slope in its own tone, a lit top and a
     // ragged shaded lower lip to each course, and stray strands sticking out
@@ -2683,12 +2720,15 @@ function cityTex(kind) {
       for (let yy = 0; yy < 16; yy++) { let v = tone + (R() - .5) * 10; if (yy === 0) v += 12; else if (yy >= lip) v -= 46 + (yy - lip) * 10; else if (yy === lip - 1) v -= 18; V[I(x, y0 + yy)] = v; Hu[I(x, y0 + yy)] = hue; }
     }
     for (let k = 0; k < 70; k++) { const x = Math.floor(R() * N), y0 = Math.floor(R() * N), l = 3 + R() * 7, d = R() < .5 ? -30 : 20; for (let y = 0; y < l; y++) V[I(x, y0 + y)] += d; }
+    if (WL) for (let c = 0; c < 4; c++) for (let x = 0; x < N; x += 2 + Math.floor(R() * 3)) { // worldlook2: the sunlit ends of the strands along each course's lip, a tuft hanging past it now and then
+      const y = c * 16 + 12 + Math.floor(R() * 2); V[I(x, y)] = 268; if (R() < .3) { V[I(x, y + 1)] = 250; V[I(x, y + 2)] = 196; }
+    }
   } else if (kind === 'grain') {
     // timber along v (beams, posts, logs): each column a little different, wavy dark grain lines, checks along the grain and knots
     for (let x = 0; x < N; x++) { const t = 210 + Math.sin(x * .9) * 6 + (R() - .5) * 10; for (let y = 0; y < N; y++) V[I(x, y)] = t + (R() - .5) * 5; }
     for (let k = 0; k < 16; k++) {
       const x0 = Math.floor(R() * N), ph = R() * 6.283, a = 1 + R() * 1.5, d = 20 + R() * 24;
-      for (let y = 0; y < N; y++) { const x = x0 + Math.round(Math.sin(y / N * 6.283 * 2 + ph) * a); V[I(x, y)] -= d; if (R() < .3) V[I(x + 1, y)] -= d * .4; }
+      for (let y = 0; y < N; y++) { const x = x0 + Math.round(Math.sin(y / N * 6.283 * 2 + ph) * a); V[I(x, y)] -= d; if (R() < .3) V[I(x + 1, y)] -= d * .4; if (WL && k % 3 === 0) V[I(x - 1, y)] += 16; } // (worldlook2: a sheen beside every third line, as the character's leather)
     }
     for (let k = 0; k < 10; k++) { const x = Math.floor(R() * N), y0 = Math.floor(R() * N), l = 4 + R() * 12; for (let y = 0; y < l; y++) V[I(x, y0 + y)] = 96; }
     for (let k = 0; k < 3; k++) {
@@ -2712,9 +2752,15 @@ function cityTex(kind) {
   // posterized into five painted tones round its mean, the dark steps (mortar, joints, grooves) cool violet, the light
   // steps (bevels, lit edges) warm, so a wall or a roof reads as hand-shaded pixel art under the vertex tint
   const TONE = [.6, .8, .94, 1.03, 1.12], TH = [.7, .87, .985, 1.075], TS = [[.92, .88, 1.04], [.96, .94, 1.02], [1, 1, 1], [1.02, 1.01, .97], [1.04, 1.02, .94]];
+  if (WL) { // worldlook: six tones, hue-shifted as pxart.js ramp() shades a sprite: the darks cooler and more violet, the lights warmer
+    TONE.splice(0, 5, .5, .7, .86, .97, 1.06, 1.15); TH.splice(0, 4, .62, .8, .93, 1.02, 1.1);
+    // (pale stone and plaster keep warm umber darks, never lavender: Roy on the paving, worldpal.js wpToneW)
+    TS.splice(0, 5, ...(/^(plas|wash|marb|flute|iso|ash|fld)$/.test(kind) ? [[.9, .8, .7], [.95, .89, .82], [.99, .96, .93], [1, 1, 1], [1.03, 1.01, .95], [1.05, 1.03, .9]]
+      : [[.84, .78, 1.08], [.92, .87, 1.05], [.98, .96, 1.01], [1, 1, 1], [1.03, 1.01, .95], [1.06, 1.03, .88]]));
+  }
   let mu = 0; for (let i = 0; i < N * N; i++) mu += V[i]; mu /= N * N;
   const ST = new Uint8Array(N * N);
-  for (let i = 0; i < N * N; i++) { const q = V[i] / mu; let k = 0; while (k < 4 && q > TH[k]) k++; V[i] = Math.min(255, mu * TONE[k]); ST[i] = k; }
+  for (let i = 0; i < N * N; i++) { const q = V[i] / mu; let k = 0; while (k < TH.length && q > TH[k]) k++; V[i] = Math.min(255, mu * TONE[k]); ST[i] = k; }
   let lin = 0; for (let i = 0; i < N * N; i++) { const s = Math.min(1, Math.max(0, V[i] / 255)); lin += s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }
   const cv = document.createElement('canvas'); cv.width = cv.height = N;
   const g = cv.getContext('2d'), im = g.createImageData(N, N);
@@ -4574,6 +4620,8 @@ function hHouse(variant, seed, color, o = {}) {
     sbox(p, 'plas', W, H - SOC, D, PL, x, SOC + (H - SOC) / 2, z, { skip: 'ny py', jit: .04, ao: [SOC, SOC + 1.4, .92] });
     sbox(p, 'flat', W + .02, .1, D + .02, S.tr[0], x, H - .3, z, { skip: 'ny py' });
     if (o.storey) sbox(p, 'flat', W + .08, .1, D + .08, S.cap, x, o.storey, z, { skip: 'ny py' });
+    // worldlook: dressed-stone antae up the four corners, a pale lit edge on every corner of the block as a sprite's lit rim
+    if (WORLDLOOK.on) for (const sx of [-1, 1]) for (const sz of [-1, 1]) sbox(p, 'iso', .22, H - SOC - .36, .22, S.cap, x + sx * (W / 2 - .07), SOC + (H - SOC - .36) / 2, z + sz * (D / 2 - .07), { skip: 'ny py' });
     return o.noRoof ? H : hroof(W, D, H, x, z);
   };
   // a court wall of length L along x (o.ry turns it) with its socle, a stone coping and a ridge of cover tiles

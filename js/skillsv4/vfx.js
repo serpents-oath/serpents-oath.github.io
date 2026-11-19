@@ -457,4 +457,4 @@ export function installB03State(g) {
 }
 
 // ================================================================================================ the glow toolkit (Phase C)
-export { TIER, tierOf, ramp, palColor, emit, lamp, glowArc, glowBeam, glowWall, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowDot, glowStreak, hitGlow } from './glow.js';
+export { TIER, tierOf, ramp, palColor, emit, lamp, glowArc, glowBeam, glowWall, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowDot, glowStreak, hitGlow, mote, beat } from './glow.js';
