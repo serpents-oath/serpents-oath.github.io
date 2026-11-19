@@ -3,6 +3,8 @@
 // lead (one persistent voice per channel), pads and an "aah" choir, a frame-drum + tambourine kit
 // (rendered at init), a generated-impulse convolution reverb, ambience loops and one-shot sfx.
 // Every public method is a silent no-op before init() and for unknown names.
+// Roy 19.11: setAhead(secs) lays the songs that far ahead on the audio clock (the world load: main.js musicAhead), and the
+// home screen / character select play 'home' (HOME_MUSIC: candidate home_a or home_b).
 
 import { buildMusic } from './music.js';
 import { WEAPON_AUDIO, WEAPON_SOUND_PICK } from './audiodata.js';
@@ -396,6 +398,53 @@ const THEME = (() => {
   ] };
 })();
 
+// Roy 19.11 ("the home screen needs somewhat different music, more pleasant and less sad"): two candidates for the home
+// screen and the character select, in the same instruments as the old D-minor theme (which stays, unused there). Roy picks
+// one; HOME_MUSIC below is the one line that switches them.
+// A: F major, 66 bpm, a lullaby. The lyre rolls warm chords, the aulos sings a long, rising line, a soft choir under it,
+//    a frame drum on the downbeat only (26 bars, ~95 s loop)
+const HOME_A = (() => {
+  const VO = { F: V('F3 C4 F4 A4'), C: V('C3 G3 C4 E4'), Dm: V('D3 A3 D4 F4'), Bb: V('Bb2 F3 Bb3 D4'), Gm: V('G2 D3 G3 Bb3'), Am: V('A2 E3 A3 C4') };
+  const BASS = { F: 'F2:8 C3:8', C: 'C2:8 G2:8', Dm: 'D2:8 A2:8', Bb: 'Bb1:8 F2:8', Gm: 'G1:8 D2:8', Am: 'A1:8 E2:8' };
+  const CHO = { F: 'A3+C4+F4', C: 'G3+C4+E4', Dm: 'A3+D4+F4', Bb: 'Bb3+D4+F4', Gm: 'Bb3+D4+G4', Am: 'A3+C4+E4' };
+  const A = ['F', 'C', 'Dm', 'Bb', 'F', 'Bb', 'C', 'F'], B = ['Bb', 'F', 'Gm', 'C', 'Am', 'Dm', 'Bb', 'C'];
+  const prog = ['F', 'Bb', ...A, ...B, ...A];
+  const melA = 'A4:6 G4:2 F4:4 C5:4 E4:4 G4:4 C5:6 Bb4:2 A4:6 F4:2 D4:4 F4:4 D5:8 C5:4 Bb4:4 A4:4 C5:4 F5:6 E5:2 D5:4 F5:4 D5:4 Bb4:4 C5:6 D5:2 Bb4:4 G4:4 F4:12 r:4';
+  const melB = 'D5:4 F5:4 Bb5:6 A5:2 A5:4 F5:4 C5:8 Bb4:4 D5:4 G5:6 F5:2 E5:8 G5:4 E5:4 C5:6 E5:2 A5:4 G5:4 F5:6 E5:2 D5:4 A4:4 Bb4:4 D5:4 F5:4 D5:4 E5:8 C5:4 r:4';
+  const soft = 'k...............', p = 'k.......t.......', fl = 'k.......t...t.t.';
+  const drums = [soft, soft, p, p, p, p, p, p, p, fl, p, p, p, p, p, p, p, fl, p, p, p, p, p, p, p, soft].join('');
+  return { bpm: 66, rev: 1.3, ch: [
+    { w: 'aulos', v: .13, cut: 3000, vib: 1.1, pan: -.1, m: `r:32 ${melA} ${melB} ${melA}` },
+    { w: 'lyre', v: .19, pan: .22, ring: .8, m: prog.map((c) => arp(VO[c], [0, 1, 2, 3, 2, 1, 2, 3])).join(' ') },
+    { w: 'kith', v: .36, sub: .1, ring: 1.4, m: prog.map((c) => BASS[c]).join(' ') },
+    { w: 'choir', v: .04, att: 1.2, rel: 1.6, m: prog.map((c) => CHO[c] + ':16').join(' ') },
+    { d: drums, v: .3 },
+  ] };
+})();
+// B: G mixolydian (the major with a soft F natural), 72 bpm, a light shepherd's dance. The lyre carries the tune over
+//    rolled chords, the aulos answers in the middle part, frame drum and tambourine lilt (25 bars, ~83 s loop)
+const HOME_B = (() => {
+  const VO = { G: V('D3 G3 B3 D4'), F: V('C3 F3 A3 C4'), C: V('C3 G3 C4 E4'), Am: V('A2 E3 A3 C4'), Dm: V('D3 A3 D4 F4') };
+  const BASS = { G: 'G2:8 D2:8', F: 'F2:8 C2:8', C: 'C2:8 G2:8', Am: 'A1:8 E2:8', Dm: 'D2:8 A2:8' };
+  const PAD = { G: 'B3+D4+G4', F: 'A3+C4+F4', C: 'G3+C4+E4', Am: 'A3+C4+E4', Dm: 'A3+D4+F4' };
+  const A = ['G', 'F', 'C', 'G', 'G', 'Am', 'F', 'G'], B = ['C', 'G', 'F', 'G', 'C', 'Am', 'Dm', 'G'];
+  const prog = ['G', ...A, ...B, ...A];
+  const tune = 'D5:3 B4:1 G4:4 B4:2 D5:2 G5:4 F5:4 E5:2 D5:2 C5:4 A4:4 G4:2 A4:2 C5:4 E5:4 D5:2 C5:2 D5:12 r:4 B4:3 C5:1 D5:4 G5:4 F5:2 E5:2 E5:4 C5:4 A4:4 C5:4 F5:4 D5:2 C5:2 A4:4 F4:2 A4:2 G4:12 r:4';
+  const answer = 'E5:6 G5:2 E5:4 C5:4 D5:6 B4:2 G4:8 A4:4 C5:4 F5:6 E5:2 D5:12 r:4 C5:4 E5:4 G5:4 E5:4 A5:6 G5:2 E5:4 C5:4 D5:4 F5:4 A5:4 F5:4 G5:8 F5:4 D5:4';
+  const lilt = 'k.....t.k...t...', fl = 'k.....t.k...t.tt';
+  const drums = ['k...............', lilt, lilt, lilt, fl, lilt, lilt, lilt, fl, lilt, lilt, lilt, fl, lilt, lilt, lilt, fl, lilt, lilt, lilt, fl, lilt, lilt, lilt, 'k.......k.......'].join('');
+  return { bpm: 72, rev: 1.1, ch: [
+    { w: 'lyre', v: .3, pan: -.08, ring: .5, m: `r:16 ${tune} r:128 ${tune}` },
+    { w: 'aulos', v: .12, cut: 3000, vib: 1, pan: -.15, m: `r:144 ${answer} r:128` },
+    { w: 'lyre', v: .15, pan: .25, ring: .6, m: prog.map((c) => arp(VO[c], [0, 2, 1, 3, 2, 3, 1, 2])).join(' ') },
+    { w: 'kith', v: .36, sub: .1, ring: 1.2, m: prog.map((c) => BASS[c]).join(' ') },
+    { w: 'pad', v: .035, cut: 1300, att: 1, rel: 1.4, m: prog.map((c) => PAD[c] + ':16').join(' ') },
+    { d: drums, v: .32 },
+  ] };
+})();
+// the home screen's song (main.js showTitle, the character select): 'home_a' or 'home_b'
+export const HOME_MUSIC = 'home_a';
+
 export const SONGS = {
   // ----- story songs (melodies kept, re-voiced) -----
   title: { bpm: 84, rev: 1.1, ch: [
@@ -481,6 +530,8 @@ export const SONGS = {
   boss: BOSS,
   olympus: OLYMPUS,
   theme: THEME,
+  home_a: HOME_A, // Roy 19.11: the home screen's two candidates (HOME_MUSIC picks; played as 'home')
+  home_b: HOME_B,
   // ferry.js (round 30): the kraken. Drones a semitone apart (D against Eb) under a slow swell like the sea's heave,
   // low brass stabs, deep kithara strokes, a choir that never resolves, a low reed motif and far drums
   kraken: { bpm: 74, rev: 1.7, ch: [
@@ -537,6 +588,7 @@ function shapeOf(def, pass) {
 // round 33: the chip soundtrack (music.js): every region and realm, the five town themes, the ship and the Kraken
 try { Object.assign(SONGS, buildMusic()); } catch (e) { console.warn('music.js', e); }
 for (const s of Object.values(SONGS)) prepSong(s);
+SONGS.home = SONGS[HOME_MUSIC]; // (Roy 19.11: the home screen and the character select play 'home')
 // songs made later (a city's own variant of its town theme, sound.js); an id already there is kept
 export function addSongs(obj) { for (const [k, s] of Object.entries(obj || {})) if (!SONGS[k]) { try { SONGS[k] = prepSong(s); } catch (e) { /* a bad song is skipped */ } } }
 // round 33b: the package's score (songs33.js: 180 songs, each place's theme, its _night and _combat), always there;
@@ -2548,7 +2600,7 @@ class Audio {
     if (name && !SONGS[name]) return;
     if (this.song && this.song.name === name) return;
     if (!this.song && !name) return;
-    const t = this.ctx.currentTime, fade = clamp(opts && opts.fade != null ? opts.fade : this.song && this.song.name === 'theme' ? 3.5 : this.song && this.song.def.battle && SONGS[name] && SONGS[name].battle ? 2 : 1.2, .05, 10);
+    const t = this.ctx.currentTime, fade = clamp(opts && opts.fade != null ? opts.fade : this.song && (this.song.name === 'theme' || this.song.name === 'home') ? 3.5 : this.song && this.song.def.battle && SONGS[name] && SONGS[name].battle ? 2 : 1.2, .05, 10);
     if (this.song) this._endSong(this.song, t, fade);
     this.song = null;
     if (!name) return;
@@ -2566,6 +2618,7 @@ class Audio {
     const t0 = t + .08, m = this.memo[name], bar = def.bar || 16;
     const step = m && (!opts || opts.from !== 'top') && t - m.at < 60 ? m.step - (m.step % bar) : 0;
     this.song = { name, def, bus, send, step, next: t0, endAt: 0, chans: def.ch.map((c) => this._chan(c, bus, t0, def)) };
+    if (this.ahead) this._sched(this.song, t, this.ahead); // (Roy 19.11: a song started while the world loads is laid down ahead at once)
   }
   // round 33: how far the playing song has built (0 = its base, 1 = its first layer in, 2 = everything): the Kraken's
   // theme thickens as its arms strike (sound.js). Layers fade in and out over ~tc s.
@@ -2619,11 +2672,20 @@ class Audio {
     }
     return rc;
   }
+  // Roy 19.11 (the music got stuck while the world loads after choosing a character): the scheduler (a 25 ms timer on the
+  // main thread) keeps only ~.12 s of music ahead of the audio clock, so any long main-thread task (the terrain, the chunks,
+  // the shaders) left it with nothing to play. While the world loads (main.js startGame) the songs are scheduled this many
+  // seconds ahead instead, topped up whenever the main thread breathes; the audio thread plays them on through any stall.
+  // 0 = the normal horizon. Nothing else changes: a song change still fades its bus at once.
+  setAhead(secs = 0) {
+    this.ahead = clamp(Number(secs) || 0, 0, 90);
+    if (this.ahead && this.ctx) this.tick();
+  }
   tick(h = .12) {
     if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-    if (this.song) this._sched(this.song, now, h);
-    if (this.fading.length) this.fading = this.fading.filter((s) => { if (now > s.endAt) { this._stopSong(s, now); return false; } this._sched(s, now, Math.min(h, s.endAt - now)); return true; });
+    const now = this.ctx.currentTime, hs = Math.max(h, this.ahead || 0);
+    if (this.song) this._sched(this.song, now, hs);
+    if (this.fading.length) this.fading = this.fading.filter((s) => { if (now > s.endAt) { this._stopSong(s, now); return false; } this._sched(s, now, Math.min(hs, s.endAt - now)); return true; });
     this._loopTick(now, Math.max(h, .35));
   }
   _sched(s, now, h) {

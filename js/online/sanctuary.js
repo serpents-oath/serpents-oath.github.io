@@ -597,7 +597,7 @@ export function openSanctuary(root, opts) {
     }
   }
   sea.draw(7); temple.draw(7, { sel: -1 }); sharpen(); place(); requestAnimationFrame(frame);
-  opts.music?.('temple');
+  opts.music?.('home'); // Roy 19.11: the home screen's own song goes on here (audio.js HOME_MUSIC; was the story's 'temple')
   // the world clock: asked of the server once; the harbour is redrawn if that moves the hour
   if (forced == null && opts.clock && !opts.clock.synced) opts.clock.sync().then(() => { if (el.isConnected) { lastHour = 0; } });
   load({ select: opts.select, keepNote: true }); // (the notice the home handed over stays: "Your account is ready", an error)
