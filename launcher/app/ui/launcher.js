@@ -651,9 +651,12 @@
   // never overlaps itself (one element, one play), stops while the game starts or runs and while the window is hidden
   // (minimized), and the title bar's speaker mutes it; the choice is kept in the launcher's state (main.js 'music') and
   // comes back with the model on the next start. If sound may not start before a gesture, it starts on the first
-  // click / key press instead. ----------
+  // click / key press instead.
+  // (Roy 19.11, 1.7.8: "it must also be the song in the LAUNCHER, and turn it down a bit") the track is now the game's own
+  // home-screen song (assets/home.ogg: js/audio.js HOME_MUSIC, its whole 104-bar cycle as a seamless loop, made by
+  // tools/home-music.mjs), and MUSIC_VOL is .44 (was .55, -20%). ----------
   const music = { on: true, want: false, blocked: false, vol: 0, target: 0, timer: null, page: null, loaded: false, game: false };
-  const MUSIC_VOL = .55;
+  const MUSIC_VOL = .44; // (Roy 19.11: was .55)
   function musicLabel() {
     const b = $('#music-btn'); if (!b) return;
     b.setAttribute('aria-pressed', String(music.on));
