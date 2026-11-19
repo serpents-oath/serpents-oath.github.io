@@ -1,7 +1,7 @@
 // Roy 19.11: the official level-up animation (js/levelupfx.js, Golden Groundburst VFX-LEVELUP-001). Runs the real game in
 // headless Chromium (campaign, and the BETA ONLINE dev start) and checks:
 //   play     a real level-up (g.giveExp) plays it: the sigil, ribbons and shaft show inside their windows, the title shows
-//            "LEVEL UP" (no number) as a label in the world over her head (Roy 19.11: ~2.5x her width, follows her), the banner keeps its level medal and line but no
+//            "LEVEL UP" (no number) as a label in the world over her head (Roy 19.11: ~1.9 H wide, follows her), the banner keeps its level medal and line but no
 //            longer has the old "LVL UP!" title or rays, the old pillar burst (fx.js levelBurst) is not made
 //   timing   stepped on the game clock: nothing of it left at 2.35 s (every mesh hidden and out of the scene, title hidden)
 //   slowmo   Roy 19.11: her game runs at x0.7 exactly while the animation plays (game clock against the real clock)
@@ -64,7 +64,7 @@ async function playChecks(page, mode) {
     out.follow = Math.abs(((box2.left + box2.right) / 2 - out.titleX) - (f2[0] - f1[0])); return out; // (its anchor, TITLE.foot H over her feet, moved on the screen as much as the title)
   });
   ok(`${mode}: the title is a label in the world over her head: its foot above her head, centred on her, not in the screen banner`, wl.titleBottom <= wl.headY + 2 && Math.abs(wl.titleX - wl.headX) < 3 && !wl.inBanner, wl);
-  ok(`${mode}: the title is sized to her: its text ~2.5-3x her width (1.0-1.4 H)`, wl.textW_H > 1 && wl.textW_H < 1.4, wl);
+  ok(`${mode}: the title is sized to her: its text ~1.9 H wide (1.6-2.2 H)`, wl.textW_H > 1.6 && wl.textW_H < 2.2, wl);
   ok(`${mode}: the title follows her (moved 2 m: the title moves with her on the screen)`, wl.follow < 2, wl);
   s = await stepTo(page, 1600); ok(`${mode}: 1.6 s: sigil and shaft and ribbons done`, s.visible === 0, s);
   s = await stepTo(page, 2400); const tb2 = await titleBox(page);
@@ -133,7 +133,8 @@ try {
     const { page, ctx } = await openGame(browser, PORT, { mode: 'campaign', lvl: 12, label: 'sheet', w: 960, h: 600 });
     await prep(page);
     await page.evaluate(() => { __g.floatAt = () => {}; const st = document.createElement('style'); st.textContent = '#toast, #itemfeed { visibility: hidden !important; }'; document.head.appendChild(st); }); // (no "you can now wield" toast over the frames)
-    await sleep(2500);
+    await page.waitForFunction(() => (__g.fadeV ?? 0) < .02, null, { timeout: 60000 }).catch(() => page.evaluate(() => { __g.fadeV = 0; __g.fadeTarget = 0; })); // (the start's fade-in over: on a slow machine the frames came out dark)
+    await sleep(1500);
     const TMP = '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/lu/frames'; fs.mkdirSync(TMP, { recursive: true });
     const STRIP = [120, 400, 640, 760, 900, 1150, 1500, 2000], CLOSE = [760, 900, 1150], GIF = []; for (let ms = 0; ms <= 2350; ms += 100) GIF.push(ms);
     const all = [...new Set([...STRIP, ...GIF])].sort((a, b) => a - b);
@@ -151,7 +152,7 @@ try {
     row(STRIP.slice(4).map((ms) => cell(`${TMP}/f${pad(ms)}.png`, ms, 400)), `${TMP}/r2.png`);
     row(CLOSE.map((ms) => cell(`${TMP}/c${pad(ms)}.png`, ms, 533, ', closer crop')), `${TMP}/r3.png`);
     fs.mkdirSync(OUT, { recursive: true });
-    execSync(`convert ${TMP}/r1.png ${TMP}/r2.png \\( ${TMP}/r3.png -resize 1600x \\) -append -quality 80 ${OUT}/levelup_new.jpg`, { shell: '/bin/bash' });
+    execSync(`convert ${TMP}/r1.png ${TMP}/r2.png \\( ${TMP}/r3.png -resize 1600x \\) -append -quality 74 ${OUT}/levelup_new.jpg`, { shell: '/bin/bash' });
     execSync(`ffmpeg -y -loglevel error -framerate 10 -pattern_type glob -i '${TMP}/f*.png' -vf "fps=10,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" ${OUT}/levelup_new.gif`, { shell: '/bin/bash' });
     for (const f of fs.readdirSync(TMP)) fs.unlinkSync(`${TMP}/${f}`);
     console.log('      sheet', `${OUT}/levelup_new.jpg`, fs.statSync(`${OUT}/levelup_new.jpg`).size, `${OUT}/levelup_new.gif`, fs.statSync(`${OUT}/levelup_new.gif`).size);

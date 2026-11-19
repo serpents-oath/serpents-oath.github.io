@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Level-up polish: bigger world title, visible swirling light column (branch `levelup3`)
+- **Asked (coordinator for Roy):** at the default camera the title was too small (~120 px) and the light column could not be seen. Make the title about 1.6x (about 1.9 H wide). Make the circling column clearly visible: about 1.3 H tall, a brighter gold core, a soft wide glow and a trailing ribbon, 1.5-2 turns. Keep everything else.
+- **Changed (`js/levelupfx.js`, test):** the title text is now 1.9 H wide (was 1.2 H), ~195 px at 1280x720 by default. Swirl: 1.3 H tall (was 0.85 H), 1.8 turns (was 1.6). Each step lays a column of 4 bright gold cores, a wide soft amber glow, two trailing ribbon glows, and rising streaks. Still glowp particles, no new draw.
+- **Toned down:** the levelup2 proof frames were taken during the game's start fade-in, so they looked dark and the burst was tuned too bright. Burst rays, flare, core glow, sparks, rune glow and floor pool are now back to softer levels. The proof now waits for the fade-in to end.
+- **Not changed:** timing, x0.7 slow motion, local only, rune on the floor, burst at the waist, draws (+4 at peak).
+- **Verified:** `tests/levelupfx.mjs` 41/41 (title 1.6-2.2 H wide, follows her). Proof `shots/levelup_new.jpg` (385 KB) / `.gif`.
+
 ## 2026-11-19 — Level-up animation, Roy's notes: world title, swirling light column, burst at the waist (branch `levelup2`)
 - **Asked (Roy 19.11):** "LEVEL UP above the character, nicely, not on the screen itself"; "a small light column that spins around you for a moment"; "the floor is really pretty; I'd like it at the character's waist and bursting out to the sides, more like light, less like a defined shape".
 - **Changed (`js/levelupfx.js`, `style.css`, test):**
