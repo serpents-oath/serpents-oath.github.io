@@ -3,6 +3,49 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — The world in the character's painted style, part 6: walls, gates, docks, field props (branch `worldlook6`)
+- **Asked:** after part 5: walls and gates, docks and field props (carts, crates, fences, statues), then the ground. Baked detail only, with no new materials or draws. Footprints, colliders, names and layouts are kept. Bolder where it reads at the default camera.
+- **Changed (js/props.js, all in the props' existing bakes, no dice drawn):**
+  - City walls (`gCurtain`):
+    - the walk laid in slabs, in two staggered courses of joints;
+    - a string course along both faces at half height;
+    - a stone spout through the breastwork every ~3 m, with a dark rain streak down the outer face.
+  - Gates (`gPortal`): the top laid in slabs like the walk, and cart ruts worn down the passage floor. The propylon porch picks up part 5's ribbed tile roof.
+  - Docks (`makeDock`):
+    - a timber kerb with a lit top along both edges;
+    - the piles standing through it as short posts with lit heads;
+    - nail rows over the stringers, darker board gaps, and a hawser on the end piles.
+  - Crates: lid boards, a batten across the lid, and a painted mark on the front.
+  - Barrels: a sunk head with boards and a bung, and dark staves down the belly.
+  - Carts: floor boards, a lit cap on the side boards, corner stakes, a painted blue band with ochre dots down each side and across the tailboard, and an iron strap.
+  - Fences: sharpened post tops, dark pegs where the rails meet the posts, and grass tufts at each post foot.
+  - Statue bases: a laurel wreath with a red ribbon on the front, offerings on the step, and corner blocks on the top plinth. These go in the prop's own buffers.
+- **Performance:**
+  - One prop of each kind (meshes / triangles, master -> worldlook6). Mesh counts are all unchanged.
+
+    | Prop | Meshes | Triangles |
+    |---|---|---|
+    | City wall (22.5 m) | 1 | 156 -> 328 |
+    | Gate | 8 | 2555 -> 2555 |
+    | Dock (22 m) | 3 | 2.9k -> 5.8k |
+    | Cart | 2 | 560 -> 884 |
+    | Fence (6 m) | 1 | 120 -> 312 |
+    | Statue base | 11 | 1390 -> 1498 |
+
+    The gate's count is unchanged because this table builds it on the default path; the gate additions (slabs, ruts) still need a check on Athens' path, which the gate shot does not settle.
+  - Meshes per village are unchanged (warrior 945, archer 698, rogue 622, mage 453) and shadow casters are unchanged.
+  - Village triangles: warrior +0.1k, archer +7.9k (the barrels and crates), rogue +3.5k, mage +0.1k.
+  - Main-view draws (master/worldlook6), same spots in Athens: wall 55/55, gate 57/57, statue 73/73, cart 54/54, fence 47/47, plaza 169/169. The dock deck is 283-483 on both.
+  - Programs are identical at every step (79 to 89 through the Athens run).
+  - Two near-misses were caught by these probes and fixed before the commit:
+    - unshadowed extras made a new bucket in each village (+1 mesh);
+    - statue-base extras as loose meshes (+3 draws).
+- **Pictures:** `/mnt/project-files/serpents-oath/shots/worldlook6_{walls_gates,dock_statue,cart_fence}_before_after.jpg`.
+- **Limits:**
+  - Crates, barrels and fences are small at the default camera; the zoomed rows show the detail.
+  - The dock change reads mostly as its darker kerb.
+  - The ground is the next step.
+
 ## 2026-11-19 — The world in the character's painted style, part 5: temples, Athens gable roofs, hamlet houses (branch `worldlook5`)
 - **Asked:** continue the baked architectural detail: temples (with the mage hall, Hecate's temple), Athens gable-roof houses and hamlet barns first; favour what the default camera sees (roof tops, cornices, wall tops, faces toward the camera).
 - **Changed (geometry, all merged into the existing bakes):**
