@@ -4208,3 +4208,14 @@ html[lang="he"] #skillwin .whead .ribbon > span { font-size: 17px; }
   #skillwin .skbody { grid-template-columns: minmax(0, 1fr); }
   #skillwin .skload { padding-inline-end: 12px; }
 }
+
+/* Roy 19.11: the official level-up title (js/levelupfx.js, L8): "LEVEL UP" only, a delicate gold serif over her head, one tiny
+   diamond above and below on thin gold lines; placed and timed by the script (transform, opacity) */
+.lvlupfx { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; visibility: hidden; opacity: 0; pointer-events: none; z-index: 2; direction: ltr; unicode-bidi: isolate; will-change: transform, opacity; }
+.lvlupfx .lx-t { font: 600 clamp(30px, 3.6vw, 50px)/1 "Cinzel", "Trajan Pro", "Times New Roman", Georgia, serif; letter-spacing: .05em; white-space: nowrap; padding: 0 .1em;
+  color: #fbe8aa; background: linear-gradient(180deg, #fffdf1 0%, #fbe8aa 38%, #ffd778 62%, #f5b83f 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 1px #c68a32) drop-shadow(0 1px 0 #c68a32) drop-shadow(0 2px 3px rgba(40, 22, 6, .36)) drop-shadow(0 0 10px rgba(255, 215, 120, .45)); }
+.lvlupfx .lx-orn { display: flex; align-items: center; gap: 6px; }
+.lvlupfx .lx-orn i { width: 46px; height: 1px; background: linear-gradient(90deg, rgba(255, 215, 120, 0), #ffd778); box-shadow: 0 0 4px rgba(255, 215, 120, .7); }
+.lvlupfx .lx-orn i + b + i { background: linear-gradient(90deg, #ffd778, rgba(255, 215, 120, 0)); }
+.lvlupfx .lx-orn b { width: 7px; height: 7px; transform: rotate(45deg); border-radius: 1px; background: linear-gradient(135deg, #fffdf1, #ffd778 55%, #f5b83f); box-shadow: 0 0 6px rgba(255, 225, 150, .85); }

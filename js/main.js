@@ -72,6 +72,7 @@ import { installPerfBench, BENCH } from './perfbench.js'; // perfmd166: the owne
 import { reachTick } from './reach.js'; // perf86 (Roy 11.11): 10 s of her travel
 import { OPT167 } from './opt167.js'; // logic167: the frame's work outside rendering (?opt167=0: as before)
 import { installNightSky } from './nightsky.js';
+import { installLevelUpFx } from './levelupfx.js'; // Roy 19.11: the official level-up animation (Golden Groundburst, VFX-LEVELUP-001)
 import { fpsHtml, wireFps } from './fpsopts.js'; // Roy 05.11: the frame rate limit: Unlimited or the player's own number (Settings > Display)
 import { vsyncHtml, wireVsync, frameCap, nextFrame } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
@@ -165,6 +166,7 @@ const g = {
 };
 installQuestLog(g, ui); ui.onQuestLog = () => g.questLog?.toggle(); // (g.questLog: the window; it reads g.quests live, every game)
 window.__g = g; g.R = R; g.audio = audio; installPerfHud(g); installPerfBench(g); installNightSky(g); // (round 59: the stars and the moon over the game camera, nightsky.js)
+installLevelUpFx(g); ui.levelUpFx = (lv) => g.levelUpFx?.play(lv); // Roy 19.11: the official level-up animation, played from ui.levelUp (levelupfx.js)
 g.clickMove = new ClickMove(g, canvas, { ui }); // (clickmove.js: nothing runs in WASD mode)
 // Perf audit 07.11: the network diagnostics overlay (js/netdiag.js, F4) is loaded only when asked for (?netdiag, or
 // localStorage so_netdiag = 1); otherwise nothing of it runs
@@ -217,7 +219,8 @@ function idleWarm() {
     }
   })();
 }
-let slowT = 0, stopT = 0; const hitstop = (s) => (stopT = Math.max(stopT, s));
+const LEVEL_SLOW = .7; // Roy 19.11: the level-up slow motion: the game at x0.7 for exactly as long as the level-up animation plays (levelupfx.js)
+let stopT = 0; const hitstop = (s) => (stopT = Math.max(stopT, s));
 g.hitstop = hitstop;
 function fade(to, dur = 1) { g.fadeTarget = to; g.fadeSpeed = 1 / Math.max(.01, dur); return S.until(() => Math.abs(g.fadeV - to) < .01); }
 g.fade = fade;
@@ -684,17 +687,18 @@ function giveExp(n, pos) {
   if (up) {
     g.onlineProgress?.levelUp(); // BETA ONLINE Phase E: the new level goes to the server at once (js/online/progress.js)
     // round 29 (Roy): the blow that lifts her a level lands in slow motion, and the level-up plays right after it
+    // Roy 19.11: the slow motion is now 30% (x0.7) and lasts exactly as long as the level-up animation: it starts and ends with it,
+    // on every level-up, in her own game only (the loop: LEVEL_SLOW while g.levelUpFx is active)
     const celebrate = () => {
     ui.levelUp(H.level, TX.levelUpSub(H));
     g.player.cheerT = 0; audio.sfxPlay('levelup');
-    g.cfx.levelBurst(new THREE.Vector3(g.player.pos.x, g.player.pos.y, g.player.pos.z));
-    g.fx.spawn(new THREE.Vector3(g.player.pos.x, g.player.pos.y + 1, g.player.pos.z), 40, { colors: ['#ffe08a', '#fff6d0', '#34d1bf'], speed: 4, gravity: -3, life: 1.2, spread: 1.4 });
+    // (Roy 19.11: the old pillar burst and cube sparks gave way to the official level-up animation, which ui.levelUp plays: levelupfx.js)
     const newly = [...Object.values(WEAPONS).filter((w) => H.weapons.includes(w.id)), ...Object.values(GEAR).filter((x) => H.gearOwned.includes(x.id))]
       .filter((w) => w.minLevel > before && w.minLevel <= H.level);
     if (newly.length) ui.toast(t(TX.canWield(newly.map((w) => t(w.name)).join(', '))), 5000);
     autosave();
     };
-    if (pos) { slowT = .8; setTimeout(celebrate, 800); } else celebrate();
+    celebrate();
   }
   syncHud(true);
 }
@@ -1604,7 +1608,7 @@ function loop() {
   if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); BENCH.sec && BENCH.mark('render'); renderPortrait(); perfFrame(lt0); return; } // (the settings drop a wind-up)
   if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
   { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)
-  if (slowT > 0) { slowT -= dt; dt *= .22; } // the level-up beat (see giveExp)
+  if (g.levelUpFx?.active) dt *= LEVEL_SLOW; // the level-up beat (see giveExp): only while her level-up animation plays; the online layer took its real dt above (g.rtFrame)
   if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)
   combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
   g.time += dt;
