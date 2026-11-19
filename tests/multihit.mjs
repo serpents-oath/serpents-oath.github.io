@@ -1,8 +1,8 @@
 // Roy 07.11: a skill's blow lands in several lines ("ticks", today's MapleStory), each with its own crit roll, the numbers stacked
 // in a column over the foe (overlapping at most 10%); the total and everything else the blow does stay as they were.
 // (js/skilllines.js the table, js/main.js hitLines, js/entities.js / js/ui.js / style.css the column, js/online/authority.js the wire)
-//   table    every count 1..15, every listed id a real skill, ultimates 8-15 on their main blow, a v4 skill its predecessor's
-//            count (legacy.js), Charge / Call Mount / the mage's
+//   table    every count 1..15, every listed id a real skill, ultimates 8-15 on their main blow, a v4 skill its own count
+//            (skillsv4/ticks.js V4_LINES, by its job tier's tick cap; not selected: 1), Charge / Call Mount / the mage's
 //            basic spells one line, a smaller blow of a skill fewer lines (the share rule)
 //   lines    a cast of a table skill on a foe: its count of blows on the foe, one column key, lines 0..n-1, a quick beat apart
 //            (40-80 ms); a blow of no skill (and a basic blow) is one line
@@ -31,8 +31,9 @@ if (want('table')) {
   const vals = Object.entries(LN.LINES);
   ok('table: every count is a whole number 1..15', vals.every(([, n]) => Number.isInteger(n) && n >= 1 && n <= LN.MAX_LINES && LN.MAX_LINES === 15), vals.filter(([, n]) => !(n >= 1 && n <= 15)));
   ok('table: an unlisted skill (Charge, Call Mount, a basic spell) keeps one line', ['charge', 'call_mount', 'switch_main', 'mag_twin_bolt', 'heal_serpent_dart', 'mag_hecate_spark', 'nothing'].every((id) => LN.linesFor(id) === 1));
-  { const R = (await import(pathToFileURL(path.join(ROOT, 'js/skillsv4/legacy.js')).href)).REPLACES, bad = Object.entries(R).filter(([v4, old]) => LN.linesFor(v4) !== Math.max(1, ...old.map((id) => LN.LINES[id] | 0)));
-    ok(`table: a v4 skill lands in the lines of the old skill it replaces (legacy.js, ${Object.keys(R).length} ids; none in the table: 1)`, bad.length === 0 && LN.linesFor('SKL-080') === 6 && LN.linesFor('SKL-112') === 8, bad.slice(0, 5)); }
+  { // (Roy 19.11, later the same day: ticks by job tier. A v4 skill lands in its own lines, skillsv4/ticks.js; no longer its predecessor's)
+    const TK = await import(pathToFileURL(path.join(ROOT, 'js/skillsv4/ticks.js')).href), bad = Object.entries(TK.V4_LINES).filter(([id, n]) => LN.linesFor(id) !== n);
+    ok(`table: a v4 skill lands in its own lines (skillsv4/ticks.js, ${Object.keys(TK.V4_LINES).length} selected skills; the others: 1)`, bad.length === 0 && LN.linesFor('SKL-080') === 1 && LN.linesFor('SKL-112') === 1 && LN.linesFor('SKL-091') === 2, bad.slice(0, 5)); }
   ok('table: the beat between lines is 40-80 ms for any count', [2, 3, 5, 6, 8, 10, 12, 15].every((n) => LN.lineGap(n) >= .04 && LN.lineGap(n) <= .08));
   ok('table: a smaller blow of a skill gets fewer lines (share squared, at least 1)', LN.linesFor('skill_085') === 12 && LN.linesFor('skill_085', .35 / 2) === 1 && LN.linesFor('skill_089', .55 / 1.4) === 2 && LN.linesFor('pierce', 1.3) === 4 && LN.linesFor('pierce', 0) === 1);
 }
@@ -81,10 +82,10 @@ try {
       ok('table: ultimates land their main blow in 8-15 lines (the four that already strike many times aside)', T.ults.length === 0, T.ults);
     }
     if (want('lines')) {
-      // (online her kit is v4: the kit watcher, skillsv4/online.js, swaps an old rog_backstab / rog_coup_de_grace for its successor,
-      // so the cast goes to the successors, Backstab SKL-080 and Coup de grace SKL-112, through the game's own cast: their lines are
-      // the old ones', Roy 19.11)
-      for (const id of ['SKL-080', 'SKL-112']) {
+      // (online her kit is v4: the kit watcher, skillsv4/online.js, swaps an old rogue skill for its successor, so the cast goes to
+      // a v4 skill through the game's own cast. Roy 19.11, ticks by job tier: a v4 skill's lines are its own, skillsv4/ticks.js:
+      // Ebon Fan SKL-091, a job-2 skill, lands its one blow in 2)
+      for (const id of ['SKL-091']) {
         const R = await page.evaluate(async (id) => {
           const g = __g, H = g.hero, castSkill = (g, id) => g.castSkillId(id), { linesFor } = await import('/js/skilllines.js');
           g.skillFx.clear(); g.player.skillT = -1; for (const e of g.enemies) { e.dead = true; e.rig?.root?.removeFromParent(); } g.enemies.length = 0; window.__pins.clear();
@@ -138,10 +139,10 @@ try {
       const U = await batch({ id: 'skill_095', n: 60, bonus: -5 });
       const mU = mean(U.lines.map((x) => x.sum)), m1U = mean(U.ones.map((x) => x.sum));
       ok('total: an ultimate in 15 lines: the same total (crit off, within 1.5%)', U.lines.every((x) => x.n === 15) && Math.abs(mU / m1U - 1) < .015, { lines: Math.round(mU), one: Math.round(m1U) });
-      // (Roy 19.11: a v4 skill lands in its old predecessor's lines, legacy.js: Backstab SKL-080 in rog_backstab's 6; the same total)
-      const V = await batch({ id: 'SKL-080', n: 150, bonus: -5 });
+      // (Roy 19.11: a v4 skill lands in its own lines, skillsv4/ticks.js: Prism Rupture SKL-144 in 5; the same total)
+      const V = await batch({ id: 'SKL-144', n: 150, bonus: -5 });
       const mV = mean(V.lines.map((x) => x.sum)), m1V = mean(V.ones.map((x) => x.sum));
-      ok('total: a v4 skill (SKL-080) in its predecessor\'s 6 lines: the same total (crit off, within 1.5%)', V.lines.length === 150 && V.lines.every((x) => x.n === 6) && Math.abs(mV / m1V - 1) < .015, { lines: Math.round(mV), one: Math.round(m1V) });
+      ok('total: a v4 skill (SKL-144) in its 5 lines: the same total (crit off, within 1.5%)', V.lines.length === 150 && V.lines.every((x) => x.n === 5) && Math.abs(mV / m1V - 1) < .015, { lines: Math.round(mV), one: Math.round(m1V) });
     }
 
     if (want('crit')) {

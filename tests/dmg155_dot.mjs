@@ -7,7 +7,8 @@
 //      two kinds at once tick separately; a re-application while ticking merges (no extra numbers past 4 per restart)
 //   B3 (page): skillcore statuses (job / catalog skills, core.dot): 4 ticks 0.5 s apart, total = n x dotAmount as before;
 //      the status' old countdown (left) still runs as it did
-//   B5 (page, Roy 19.11): a v4 skill's bleed / poison every 0.4 s, 4 ticks (10 for a job-5 skill), same total; a v4 burn as B3;
+//   B5 (page, Roy 19.11): a v4 skill's damage-over-time in its job tier's ticks (skillsv4/ticks.js: 1 at job 1, 4 at job 3, 10 at
+//      job 5, Ares' Brand 7), a bleed / poison every 0.4 s, a burn every 0.5 s, same total;
 //      the ticks one column of numbers
 //   B4 (page): the tooltips say "in 4 ticks over 2s" in he / en / es (weapon special, set, family passive, skill pattern)
 // Usage: PORT=<free port> node tests/dmg155_dot.mjs   (serves the worktree itself; ~1 minute)
@@ -115,8 +116,9 @@ const B3 = await page.evaluate(async () => {
   ok('B3 ... the old countdown (left) still runs at its own rhythm', B3.lefts[0] === B3.spec.n && B3.lefts.at(-1) < B3.spec.n, B3.lefts.join(','));
   const two = B3.after; ok('B3 two skills\' poison on one foe: one number a tick, 4 ticks after the merge', two.length === 4, two.map((h) => h.t.toFixed(2) + ':' + h.amt.toFixed(1)).join(' ')); }
 
-// B5 (Roy 19.11): a v4 skill's bleed / poison (core.dot, skillcore.js dotPlan): every 0.4 s, 4 ticks (10 for a job-5 skill), the
-// same total; a v4 burn keeps dmg155's 4 ticks 0.5 s apart; a skill's ticks show as one column of numbers (ui.js)
+// B5 (Roy 19.11): a v4 skill's damage-over-time (core.dot, skillcore.js dotPlan) in the ticks its job tier allows (skillsv4/ticks.js
+// dotTicks: 1 at job 1, 4 at job 3, 10 at job 5; Ares' Brand, job 4, 7), a bleed / poison every 0.4 s, a burn every 0.5 s, the
+// same total; a skill's ticks show as one column of numbers (ui.js)
 const B5 = await page.evaluate(async () => {
   const g = __g, p = g.player, core = g.skillCore, wait = (s) => new Promise((r) => { const t0 = g.time; const k = () => (g.time - t0 >= s ? r() : setTimeout(k, 30)); k(); });
   const run = async (id, spec, secs) => {
@@ -127,11 +129,12 @@ const B5 = await page.evaluate(async () => {
     return { per, n: spec.n, hits: hits.map((h) => ({ ...h, t: h.t - t0 })) };
   };
   return { norm: await run('SKL-082', { kind: 'poison', n: 4, every: 1, beu: .2, rule: 'refresh' }, 2.4), bleed: await run('SKL-084', { kind: 'bleed', n: 4, every: 1, beu: .25, rule: 'refresh' }, 2.4),
-    five: await run('SKL-112', { kind: 'bleed', n: 6, every: 1, beu: .3, rule: 'refresh' }, 4.8), burn: await run('SKL-082', { kind: 'burn', n: 4, every: 1, beu: .2, rule: 'refresh' }, 2.8) };
+    five: await run('SKL-112', { kind: 'bleed', n: 6, every: 1, beu: .3, rule: 'refresh' }, 4.8), burn: await run('SKL-082', { kind: 'burn', n: 4, every: 1, beu: .2, rule: 'refresh' }, 2.8),
+    three: await run('SKL-056', { kind: 'poison', n: 4, every: 1, beu: .3, rule: 'stack', max: 3 }, 2.4), brand: await run('SKL-028', { kind: 'burn', n: 8, every: 1, beu: .35, rule: 'refresh' }, 4.4) };
 });
-for (const [k, want, gap] of [['norm', 4, .4], ['bleed', 4, .4], ['five', 10, .4], ['burn', 4, .5]]) {
+for (const [k, want, gap] of [['norm', 1, .4], ['bleed', 1, .4], ['three', 4, .4], ['five', 10, .4], ['burn', 1, .5], ['brand', 7, .5]]) {
   const R = B5[k], sum = R.hits.reduce((a, h) => a + h.amt, 0), exp = R.n * R.per;
-  ok(`B5 v4 ${k === 'five' ? 'job-5 bleed' : k}: ${want} ticks ${gap} s apart, the same total`, R.hits.length === want && R.hits.every((h, i) => i === 0 || Math.abs(h.t - R.hits[i - 1].t - gap) < .12) && Math.abs(sum - exp) < 1e-6 * Math.max(1, exp),
+  ok(`B5 v4 ${{ norm: 'job-1 poison', bleed: 'job-1 bleed', three: 'job-3 poison', five: 'job-5 bleed', burn: 'job-1 burn', brand: 'Ares\' Brand' }[k]}: ${want} tick(s) ${gap} s apart, the same total`, R.hits.length === want && Math.abs(R.hits[0].t - gap) < .25 && R.hits.every((h, i) => i === 0 || Math.abs(h.t - R.hits[i - 1].t - gap) < .12) && Math.abs(sum - exp) < 1e-6 * Math.max(1, exp),
     { n: R.hits.length, t: R.hits.map((h) => h.t.toFixed(2)).join(' '), sum: +sum.toFixed(3), exp: +exp.toFixed(3) });
   ok(`B5 v4 ${k}: its ticks one column of numbers, lines 0..${want - 1}`, R.hits.every((h, i) => h.col && h.col.k === R.hits[0].col.k && h.col.i === i && h.col.n === want), R.hits.map((h) => h.col && `${h.col.i}/${h.col.n}`).join(' '));
 }
