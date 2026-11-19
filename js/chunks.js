@@ -1026,7 +1026,7 @@ const GROUND_FS_BODY = `
 { vec2 r = vec2(vWp.x - vWp.z, vWp.x + vWp.z) * .7071;            // axes of the screen's pixel grid
   float g = gh(floor(r * vec2(5., 6.4))), g2 = gh(floor(r * vec2(2.2, 2.8)) + 17.);
   float n1 = vn(vWp.xz * .5), n2 = vn(vWp.xz * 1.6 + 3.1), n3 = vn(vWp.xz * .11 - 5.);
-  float rock = vMat.x, sand = vMat.y, snow = vMat.z, grass = clamp(1. - rock - sand - snow, 0., 1.) * (vEdge.x > 39.5 ? 0. : 1.);
+  float rock = vMat.x, sand = vMat.y, snow = vMat.z, grass = clamp(1. - rock - sand - snow, 0., 1.);
   float k = 0., blade = 0.;
   // grass: darker clumps and sunny patches, and over them (round 23, Roy's grass reference) a sward of upright blades
   // on the screen's pixel grid: two staggered layers of tapering blades, each lit at the tip and dark at the root, a few
@@ -1041,11 +1041,6 @@ const GROUND_FS_BODY = `
       if (abs(bf.x - .5 - lean) < w) { blade = 1.; tone = (bh2 - .5) * .16 + (1. - bf.y) * .13 - bf.y * .05 + (bh2 > .86 ? .07 : 0.); }
     }
     kg += tone + (g > .94 ? .08 : 0.);
-    // worldlook7 (Roy 19.11): the sward in clumps a hand wide and more, each lit along its top and shaded under its foot,
-    // with a dark gap of shade between, so the turf has relief at the game's zoom
-    { vec2 tq = r * vec2(1.25, 1.6); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq) - vec2(.5, .45);
-      float th = gh(tc + 61.), tr = .3 + th * .16, td = length(tf * vec2(1., 1.25));
-      if (th > .3 && td < tr) kg += tf.y < -tr * .45 ? .09 : (tf.y > tr * .55 ? -.11 : 0.); else if (th > .3 && td < tr + .07 && tf.y > 0.) kg -= .08; }
     k += kg * grass;
   }
   // sand: wind ripples and grains
@@ -1062,40 +1057,10 @@ const GROUND_FS_BODY = `
     vec2 sl = floor(sq), sf = fract(sq);
     float slab = gh(sl) - .5, seam = (sf.y < .08 && gh(sl + 11.) > .4 ? .75 : 0.) + (sf.x < .06 && gh(sl + 23.) > .5 ? .75 : 0.) - (sf.y > .08 && sf.y < .16 ? .4 : 0.);
     k += rock * (mix(slab * .2 - min(seam, 1.) * .14 + (g2 > .85 ? .1 : 0.), strata - crack * .22, steep) + (n2 - .5) * .14 + (g < .08 ? -.1 : 0.));
-    // worldlook7: loose stones over the flats, each lit on top and shaded below with a pixel of shadow under it, and a
-    // darker crevice along some slab seams
-    if (steep < .5) { vec2 pq = r * vec2(3.2, 4.); pq.x += floor(pq.y) * .5; vec2 pf = fract(pq) - vec2(.5, .45); float ph = gh(floor(pq) + 91.);
-      if (ph > .74) { float o = length(pf * vec2(1., 1.3)), pr = .2 + (ph - .74) * .9;
-        k += rock * (1. - steep * 2.) * (o < pr ? (pf.y < -.05 ? .2 : -.04) : (o < pr + .1 && pf.y > .05 ? -.2 : 0.)); }
-      k -= rock * (1. - steep * 2.) * (seam > .7 && gh(sl + 41.) > .55 ? .12 : 0.); }
   }
   // snow: soft drifts, sparkles and cool blue shade in the drifts and on slopes
   if (snow > .01) k += snow * ((n1 - .5) * .08 + (g > .97 ? .07 : 0.) - step(.72, n3) * .05);
   diffuseColor.rgb *= 1. + k;
-  // worldlook7 (Roy 19.11, the ground): crop fields in painted rows (chunks.js FIELD_GRP): tilled soil in ridges and trenches
-  // with clods, grain as close-set stalks lit at the ear between dark row gaps, green crops as round leafy clumps along the
-  // ridges over dark soil; the rows run along the field's own direction
-  if (vEdge.x > 39.5) {
-    float fc = vEdge.x - 40., grp = floor(fc / 20. + .001), ra = clamp(fc - grp * 20., 0., 19.9) / 19.9 * 3.14159265;
-    vec2 fdr = vec2(cos(ra), sin(ra));
-    float u = dot(vWp.xz, fdr), v = dot(vWp.xz, vec2(-fdr.y, fdr.x)), fu = fract(u * 1.6), cu = floor(u * 1.6);
-    vec3 base = diffuseColor.rgb; float f = .5 + (n1 - .5) * .2;
-    if (grp < .5) {
-      f = fu < .16 ? .1 : (fu < .3 ? .3 : (fu < .56 ? .78 + (g - .5) * .1 : .5 + (n2 - .5) * .14));
-      vec2 cq = vec2(u * 1.6, v * 3.2); float ch = gh(floor(cq) + 7.); vec2 cf2 = fract(cq);
-      if (ch > .83 && fu > .3) f = cf2.y > .5 ? .92 : .24; // a clod, lit on one side
-    } else if (grp < 1.5) {
-      vec2 bq = r * vec2(6.5, 2.6); bq.x += floor(bq.y) * .41; vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 5.);
-      float w = .12 + .3 * bf.y;
-      f = abs(bf.x - .5 - (bh - .5) * .3 * (1. - bf.y)) < w ? (bf.y < .28 ? .95 : (bf.y < .5 ? .7 : .45)) : .28;
-      if (fu < .1) f = .12; // the gap between two rows
-    } else {
-      float cv = fract(v * 1.9), d = length(vec2((fu - .55) * 1.25, cv - .5));
-      vec3 soil = vec3(.42, .31, .2);
-      if (d < .36) f = .62 + (fract(v * 1.9 + .5) > .5 ? .2 : -.04) + (d < .14 ? .1 : 0.) + (gh(vec2(cu, floor(v * 1.9))) - .5) * .14; else { base = soil; f = fu < .2 ? .14 : .4; }
-    }
-    diffuseColor.rgb = wpToneW(base, f);
-  }
   if (grass > .01 && blade > 0. && gh(floor(r * vec2(5.2, 2.1)) + 3.) > .72) diffuseColor.rgb *= mix(vec3(1.), vec3(.9, 1., 1.1), grass); // cooler blades
   if (snow > .01) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .9, 1.), snow * clamp(step(.66, n2) * .35 + steep * .7, 0., 1.));
   // roads: crisp packed earth (stone up in the mountains) with wheel ruts, pebbles and a worn rim
@@ -1138,6 +1103,44 @@ const GROUND_FS_BODY = `
     if (pv < .45) { vec2 kq = vWp.xz * .8; vec2 kf = fract(kq + vec2(floor(kq.y) * .5, 0.)); vec3 kb = mix(vec3(.68, .60, .49), vec3(.76, .67, .54), gh(floor(kq + vec2(floor(kq.y) * .5, 0.))));
       sc = wpToneW(kb, kf.x < .05 || kf.y < .06 ? .05 : (kf.x < .1 || kf.y < .12 ? .82 : (kf.y > .9 ? .3 : .5 + (n1 - .5) * .2))); }
     diffuseColor.rgb = mix(diffuseColor.rgb, sc, smoothstep(0., .12, pv));
+  }
+  // worldlook7 (Roy 19.11, the ground): crop fields in painted rows (chunks.js FIELD_GRP): tilled soil in ridges and trenches
+  // with clods, grain as close-set stalks lit at the ear between dark row gaps, green crops as round leafy clumps along the
+  // ridges over dark soil; the rows run along the field's own direction
+  if (vEdge.x > 39.5) {
+    float fc = vEdge.x - 40., grp = floor(fc / 20. + .001), ra = clamp(fc - grp * 20., 0., 19.9) / 19.9 * 3.14159265;
+    vec2 fdr = vec2(cos(ra), sin(ra));
+    float u = dot(vWp.xz, fdr), v = dot(vWp.xz, vec2(-fdr.y, fdr.x)), fu = fract(u * 1.6), cu = floor(u * 1.6);
+    vec3 base = diffuseColor.rgb; float f = .5 + (n1 - .5) * .2;
+    if (grp < .5) {
+      f = fu < .16 ? .1 : (fu < .3 ? .3 : (fu < .56 ? .78 + (g - .5) * .1 : .5 + (n2 - .5) * .14));
+      vec2 cq = vec2(u * 1.6, v * 3.2); float ch = gh(floor(cq) + 7.); vec2 cf2 = fract(cq);
+      if (ch > .83 && fu > .3) f = cf2.y > .5 ? .92 : .24; // a clod, lit on one side
+    } else if (grp < 1.5) {
+      vec2 bq = r * vec2(6.5, 2.6); bq.x += floor(bq.y) * .41; vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 5.);
+      float w = .12 + .3 * bf.y;
+      f = abs(bf.x - .5 - (bh - .5) * .3 * (1. - bf.y)) < w ? (bf.y < .28 ? .95 : (bf.y < .5 ? .7 : .45)) : .28;
+      if (fu < .1) f = .12; // the gap between two rows
+    } else {
+      float cv = fract(v * 1.9), d = length(vec2((fu - .55) * 1.25, cv - .5));
+      vec3 soil = vec3(.42, .31, .2);
+      if (d < .36) f = .62 + (fract(v * 1.9 + .5) > .5 ? .2 : -.04) + (d < .14 ? .1 : 0.) + (gh(vec2(cu, floor(v * 1.9))) - .5) * .14; else { base = soil; f = fu < .2 ? .14 : .4; }
+    }
+    diffuseColor.rgb = wpToneW(base, f);
+  }
+  // worldlook7: relief over the painted ground (the wvu materials and the older shader alike): the sward in clumps a
+  // hand wide and more, each lit along its top and shaded under its foot with a gap of shade below it, and loose stones on
+  // bare rock flats, lit on top with a pixel of shadow under each; never on roads, paving or the fields
+  if (vEdge.x < 39.5 && rd > 3.8 && pv < 0.) {
+    float stp = clamp((1. - vWn.y) * 2.4, 0., 1.), kr = 0.;
+    if (grass > .4) { vec2 tq = r * vec2(1.25, 1.6); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq) - vec2(.5, .45);
+      float th = gh(tc + 61.), tr = .3 + th * .16, td = length(tf * vec2(1., 1.25));
+      if (th > .3 && td < tr) kr += tf.y < -tr * .45 ? .1 : (tf.y > tr * .55 ? -.12 : 0.); else if (th > .3 && td < tr + .08 && tf.y > 0.) kr -= .1;
+      kr *= smoothstep(.4, .7, grass); }
+    if (rock > .4 && stp < .5) { vec2 pq = r * vec2(2.6, 3.2); pq.x += floor(pq.y) * .5; vec2 pf = fract(pq) - vec2(.5, .45); float ph = gh(floor(pq) + 91.);
+      if (ph > .72) { float o = length(pf * vec2(1., 1.3)), pr = .18 + (ph - .72) * .8;
+        kr += (1. - stp * 2.) * smoothstep(.4, .7, rock) * (o < pr ? (pf.y < -.05 ? .24 : -.03) : (o < pr + .1 && pf.y > .03 ? -.24 : 0.)); } }
+    diffuseColor.rgb *= 1. + kr;
   }
   // painted cliffs: where a river or lake runs below rock, its bank becomes a layered rock face with a grassy lip
   float e = vEdge.x + (n2 - .5) * .5 + (g - .5) * .2;
