@@ -56,11 +56,12 @@ if (want('sql')) {
     // ---- who is staff: the ONE helper
     const ua = user('athena_admin'), ca = mk(ua, 'Kalliope'), ug = user('hermes_gm'), cg = mk(ug, 'Lykon'), un = user('dolon'), cn = mk(un, 'Dolon'), uo = user('outsider'), co = mk(uo, 'Outsider');
     setRole(ca, 'admin'); setRole(cg, 'gm'); live(ca, ua); live(cg, ug);
-    ok('sql role: an admin character before the code is "gm"; after "/admin <code>" "admin"; a GM character "gm"; anyone else none', role(ua) === 'gm' && unlock(ua).ok === true && role(ua) === 'admin' && role(ug) === 'gm' && role(un) === '-', [role(ua), role(ug), role(un)]);
+    // (gmcmds, Roy 19.11: an ADMIN character is admin as soon as it is played, no code; "/admin <code>" still answers yes)
+    ok('sql role: an admin character is "admin" at once (no code); "/admin <code>" still yes; a GM character "gm"; anyone else none', role(ua) === 'admin' && unlock(ua).ok === true && role(ua) === 'admin' && role(ug) === 'gm' && role(un) === '-', [role(ua), role(ug), role(un)]);
     ok('sql role: one helper only (is_staff / is_admin_role read private.staff_role); none of them callable by players', pg.q(`select p.proname from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname in ('is_staff', 'is_admin_role') and p.prosrc like '%private.staff_role%' order by 1`).join() === 'is_admin_role,is_staff'
       && pg.one(`select has_function_privilege('authenticated', 'private.staff_role(uuid, uuid)', 'execute')`) === 'f');
     const ua2 = user('locked_admin'), ca2 = mk(ua2, 'Ianthe'); setRole(ca2, 'admin'); live(ca2, ua2);
-    ok('sql role: an admin character not unlocked is staff (gm) but not admin', role(ua2) === 'gm' && call(`select public.admin_code('${ca2}', '10')`, ua2) === 'NOT_ADMIN');
+    ok('sql role: an admin character never unlocked is admin all the same (gmcmds: kept forever, no code)', role(ua2) === 'admin' && call(`select public.admin_code('${ca2}', '10')`, ua2) !== 'NOT_ADMIN');
     const sib = mk(ua, 'Phaedra');
     ok('sql role: per character: the unlocked admin\'s NORMAL sibling has no role, gets no set, no codes', pg.one(`select coalesce(private.staff_role('${ua}', '${sib}'), '-')`) === '-' && pg.one(`select private.staff_role('${ua}', '${ca}')`) === 'admin'
       && call(`select public.staff_outfit('${sib}')`, ua) === 'NOT_STAFF' && call(`select public.admin_code('${sib}', '10')`, ua) === 'NOT_ADMIN' && role(ua) === 'admin');

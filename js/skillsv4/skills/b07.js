@@ -802,11 +802,12 @@ export default glowPack({
   },
 
   // ---- Scorch Field (AOE): a carpet of fire spreads over the circle she chooses (telegraphed): flame tongues lick up all over it
-  // for 3 s and every foe on it (8 at most) is burnt six times
+  // for 3 s and every foe on it (8 at most) is burnt three times (Roy 19.11: a job-2 skill at most 4 ticks, skillsv4/ticks.js:
+  // was six burns of .4 half a second apart, the same 2.4 in all)
   'SKL-132': {
     e: { tgt: 'point', range: 9, radius: 3.4, cap: 8, los: true, tele: true, anim: 'quake', pv: 78, dur: .7, el: 'fire', tags: ['magic', 'fire', 'aoe', 'zone'],
-      hits: [{ at: .5, beu: .4, n: 6, every: .5 }], cost: 34,
-      desc: L('שטיח של אש נפרש על השטח שנבחר: לשונות אש מתרוממות ממנו 3 שניות, וכל אויב עליו (עד 8) נשרף שש פעמים.', 'A carpet of fire spreads over the ground you choose: flame tongues lick up from it for 3 s, and every foe on it (8 at most) is burnt six times.', 'Una alfombra de fuego se extiende sobre el terreno que eliges: lenguas de llama brotan de ella durante 3 s y cada enemigo encima (8 como máximo) arde seis veces.') },
+      hits: [{ at: .5, beu: .8, n: 3, every: 1 }], cost: 34,
+      desc: L('שטיח של אש נפרש על השטח שנבחר: לשונות אש מתרוממות ממנו 3 שניות, וכל אויב עליו (עד 8) נשרף שלוש פעמים.', 'A carpet of fire spreads over the ground you choose: flame tongues lick up from it for 3 s, and every foe on it (8 at most) is burnt three times.', 'Una alfombra de fuego se extiende sobre el terreno que eliges: lenguas de llama brotan de ella durante 3 s y cada enemigo encima (8 como máximo) arde tres veces.') },
     run(c) {
       const g = c.g;
       const SPOT = [[0, 0], [.4, .55], [1.5, .7], [2.6, .62], [3.7, .75], [4.8, .58], [5.8, .7], [2.1, .3], [4.3, .32]];

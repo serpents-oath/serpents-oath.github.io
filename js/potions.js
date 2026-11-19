@@ -1,3 +1,13 @@
+// POTIONS V1 (Roy 19.11, the "HP/MP useables 160 v1" package; potionlook.js, potionart.js, tools/potionicons_build.py): every
+// draught below keeps its id, effect, price, stack, shops, drops and quests; it takes the NAME and the PICTURE of a package
+// candidate (applyLook below: potionlook.js LOOK; iconName: the per-draught sprite names, the starting two now pot-hp / pot-mp
+// so the shared 'potion' / 'potion-mp' glyphs of the HUD's empty keys and the stats stay as they were). And a PROPOSED LADDER,
+// LADDER_V1, OFF (LADDER_V1_ON; ?potv1=1 turns it on in a dev run): two larger health sizes, four larger mana sizes (the
+// measured pools of high-level warriors and mages outgrow the ladder's +3180 / +2090) and 75% of health / of mana as a rare
+// boss-cave drop. While it is off none of the eight is an item (not in DEF, ITEMS, a shop, a drop or a GM list); on, they are
+// registered, sold by stockFor and dropped by ladderDrops, online only once the server lists them (migration
+// 20261226120000_potions_v1.sql). Numbers and reasons: potions_audit/Balance_Simulations.md (shared folder).
+//
 // POTIONS178 (Roy 15.11, the whole spec: "skills above the character's level cannot be bought. There should be no high-level
 // potions: every potion can always be bought, just play with their price. Most potions should restore HP / mana not by
 // percentage but by a NUMBER; the bigger the number the dearer (but also a little better value), so someone with 500 HP has
@@ -74,6 +84,7 @@ export const HP_PCT = [.40, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 export const MP_PCT = [.50, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 export const PRICE_MUL = [1, 1.3, 1.6, 2, 2.4, 2.9, 3.5, 4.2, 5, 6]; // (the old price ladder; kept for the drops' and tests' sake, price() no longer reads it)
 import { meanHp, meanMp, neutralHp, neutralMp } from './vitals.js';
+import { LOOK, HE_VERB } from './potionlook.js';
 export const baseHp = (L) => neutralHp(L); // = 82 + 18 L, pacing.js heroStats with no job (checked by tests/potions.mjs)
 export const baseMp = (L) => neutralMp(L); // = 42 + 8 L
 const mid = (k) => Math.floor((TIER_FROM[k] + (k < 9 ? TIER_FROM[k + 1] - 1 : TIER_MAX_LEVEL)) / 2); // the middle of tier k's band (k from 0)
@@ -207,11 +218,44 @@ export const LINES = [
 export const NEW_IDS = LINES.map((x) => x.id);
 export const defOf = (id) => DEF.get(id) || null;
 
+// ---------------------------------------------------------------------------------------------------- potions v1: the ladder (OFF)
+// one flag for both modes. Off (the default): the eight below are data only. ?potv1=1 turns it on for a dev run (the launcher opens
+// the game from a file with no query, so a player cannot); a release that wants it sets LADDER_V1_ON = true and nothing else.
+export const LADDER_V1_ON = false || (typeof location !== 'undefined' && /[?&]potv1=1(&|$)/.test(location.search || ''));
+// from: the level it is meant for (the HUD key reaches for it from there, a seller of that level stocks it); amounts: about half the
+// pool of the job it is for at that level, with the recommended stat points (Balance_Simulations.md): health for a warrior, mana
+// for a mage. The 75% ones are sold nowhere: a boss of a boss cave of level LADDER_DROP_FROM or more drops one now and then
+export const LADDER_DROP_FROM = 150, LADDER_DROP_P = .08;
+export const LADDER_V1 = [
+  { id: 'potion_hp11', kind: 'hp', line: 'flat', tier: 11, from: 220, add: { hp: 4200 }, pct: {}, color: '#e83a3a' },
+  { id: 'potion_hp12', kind: 'hp', line: 'flat', tier: 12, from: 270, add: { hp: 5800 }, pct: {}, color: '#ff7a3a' },
+  { id: 'potion_mp11', kind: 'mp', line: 'flat', tier: 11, from: 140, add: { mp: 3000 }, pct: {}, color: '#3a8aff' },
+  { id: 'potion_mp12', kind: 'mp', line: 'flat', tier: 12, from: 170, add: { mp: 4000 }, pct: {}, color: '#5ab0ff' },
+  { id: 'potion_mp13', kind: 'mp', line: 'flat', tier: 13, from: 205, add: { mp: 5200 }, pct: {}, color: '#3ad0e0' },
+  { id: 'potion_mp14', kind: 'mp', line: 'flat', tier: 14, from: 265, add: { mp: 7700 }, pct: {}, color: '#8ab0ff' },
+  { id: 'potion_hpp75', kind: 'hp', line: 'pct', tier: 0, from: LADDER_DROP_FROM, add: {}, pct: { hp: .75 }, color: '#ff3a5a', drop: true },
+  { id: 'potion_mpp75', kind: 'mp', line: 'pct', tier: 0, from: LADDER_DROP_FROM, add: {}, pct: { mp: .75 }, color: '#4a6aff', drop: true },
+];
+export const LADDER_IDS = LADDER_V1.map((x) => x.id);
+export const LADDER_LIVE = LADDER_V1_ON ? LADDER_V1 : []; // (weapons.js makes items of these only)
+for (const X of LADDER_LIVE) def(X);
+
+// potions v1: the names and pictures of the package (potionlook.js); the old tables above stay, for going back
+function applyLook() {
+  for (const [id, L] of Object.entries(LOOK)) {
+    const D = DEF.get(id) || LADDER_V1.find((x) => x.id === id); if (!D) continue;
+    D.name = L.name; D.flav = L.flav; D.heVerb = HE_VERB[L.g]; D.cand = L.c;
+  }
+  for (const T of TIERS) for (const k of ['hp', 'mp']) { const D = DEF.get(T[k].id); T[k].name = D.name; T[k].flav = D.flav; }
+}
+applyLook();
+
 // { kind, tier, line } of a draught's id, or null (the EXP potion is not one of these)
 export const parseId = (id) => { const D = DEF.get(id); return D ? { kind: D.kind, tier: D.tier, line: D.line } : null; };
 // the name of the draught's small UI sprite (ui.js 'pi-' + this): the old twenty potion, potion2 .. potion10, potion-mp, potion-mp2 ..;
 // the new ones pot-<what follows potion_> (pot-hp1, pot-hpp25, pot-both3, ...)
-export const iconName = (id) => { const D = DEF.get(id); if (!D) return 'potion'; if (D.line === 'old' || (D.line === 'flat' && D.kind !== 'both' && D.tier > 1)) return (D.kind === 'mp' ? 'potion-mp' : 'potion') + (D.tier > 1 ? D.tier : ''); return 'pot-' + id.slice(7); };
+// (potions v1: the starting potion_hp / potion_mp are pot-hp / pot-mp, their own picture; 'potion' / 'potion-mp' stay the shared glyphs)
+export const iconName = (id) => { const D = DEF.get(id); if (!D) return 'potion'; if (D.line === 'flat' && D.kind !== 'both' && D.tier > 1 && D.tier <= 10) return (D.kind === 'mp' ? 'potion-mp' : 'potion') + D.tier; return 'pot-' + id.slice(7); };
 
 // the tier (1..10) meant for a level
 export function tierForLevel(lv) { lv = Math.max(1, Math.floor(+lv || 1)); let t = 1; for (let i = 0; i < 10; i++) if (lv >= TIER_FROM[i]) t = i + 1; return t; }
@@ -232,7 +276,7 @@ export function amountText(id) {
   const mp = R.mpAdd ? { he: `${R.mpAdd} מאנה`, en: `${R.mpAdd} mana`, es: `${R.mpAdd} de maná` } : R.mpPct ? { he: `${P(R.mpPct)}% מהמאנה`, en: `${P(R.mpPct)}% of your mana`, es: `el ${P(R.mpPct)}% de tu maná` } : null;
   const both = (l, and) => [hp?.[l], mp?.[l]].filter(Boolean).join(and);
   if (!D) return { he: '', en: '', es: '' };
-  return { he: `${D.kind === 'mp' ? 'משיבה' : 'משיב'} ${both('he', ' וגם ')}.`, en: `Restores ${both('en', ' and ')}.`, es: `Restaura ${both('es', ' y ')}.` };
+  return { he: `${D.heVerb || (D.kind === 'mp' ? 'משיבה' : 'משיב')} ${both('he', ' וגם ')}.`, en: `Restores ${both('en', ' and ')}.`, es: `Restaura ${both('es', ' y ')}.` };
 }
 export const levelText = (tier) => (tier > 1 ? { he: ` מיועד מרמה ${TIER_FROM[tier - 1]}.`, en: ` Meant for level ${TIER_FROM[tier - 1]} and up.`, es: ` Pensada para el nivel ${TIER_FROM[tier - 1]} en adelante.` } : { he: '', en: '', es: '' });
 
@@ -260,8 +304,16 @@ const oldPrice = (D) => { const hp = Math.max(2 + D.tier, Math.round(PRICE_KILL_
 // (the ladder's whole-drachma prices are rounded so that the price of a point never rises with the size: LADDER_PRICE)
 const LADDER_PRICE = {};
 for (const k of ['hp', 'mp']) { let last = Infinity; LADDER_PRICE[k] = FLAT[k].map((n) => { const v = Math.max(1, Math.min(Math.round(pointsCost(n, k)), Math.floor(last * n))); last = v / n; return v; }); }
+// potions v1, the ladder (when on): its sizes go on from the tenth by the same rule (a point never dearer in a bigger draught);
+// its 75% ones are priced as what they restore to the largest pool there is (a level-300 warrior's health, a level-300 mage's
+// mana, with the recommended stat points: MAX_POOL), x PCT_PREMIUM, so they are dearer than the largest size of their kind
+export const MAX_POOL = { hp: 10221, mp: 18397 }; // (tests/potions_v1.mjs checks them against vitals.js + online/balance.js)
+const LADDER_EXT_PRICE = {};
+for (const k of ['hp', 'mp']) { let last = LADDER_PRICE[k][9] / FLAT[k][9]; for (const X of LADDER_V1.filter((x) => x.kind === k && x.line === 'flat')) { const n = X.add[k], v = Math.max(1, Math.min(Math.round(pointsCost(n, k)), Math.floor(last * n))); last = v / n; LADDER_EXT_PRICE[X.id] = v; } }
+const ladderPrice = (D) => (D.line === 'flat' ? LADDER_EXT_PRICE[D.id] : Math.round(PCT_PREMIUM * pointsCost(D.pct[D.kind] * MAX_POOL[D.kind], D.kind)));
 export function price(id, lv) {
   const D = DEF.get(id); if (!D) return 0;
+  if (D.from) return ladderPrice(D); // (potions v1: only the ladder's draughts carry a from-level)
   if (D.line === 'old') return oldPrice(D);
   if (D.line === 'flat') return D.kind === 'both' ? Math.round(BOTH_PREMIUM * (LADDER_PRICE.hp[D.tier - 1] + LADDER_PRICE.mp[D.tier - 1])) : LADDER_PRICE[D.kind][D.tier - 1];
   return D.kind === 'both' ? Math.round(BOTHP_PREMIUM * (pctCost('hp', D.pct.hp) + pctCost('mp', D.pct.mp))) : Math.round(pctCost(D.kind, D.pct[D.kind]));
@@ -273,6 +325,8 @@ export function price(id, lv) {
 let SERVER_IDS = null;
 export const setServerIds = (list) => { SERVER_IDS = Array.isArray(list) ? new Set(list) : null; };
 export const serverKnows = () => !!SERVER_IDS && NEW_IDS.every((id) => SERVER_IDS.has(id));
+// potions v1: may the ladder be sold / dropped? Its flag on, and online the server lists its ids (the campaign never asks: null)
+const ladderOk = (online) => LADDER_V1_ON && (online ? !!SERVER_IDS && LADDER_IDS.every((id) => SERVER_IDS.has(id)) : SERVER_IDS === null || LADDER_IDS.every((id) => SERVER_IDS.has(id)));
 // the town levels each line starts at
 export const BOTH_FROM = 10, PCT_FROM = 15, BOTHP_FROM = 18; // (the campaign's towns run from 1 to about 21, the online ones to 100: both see every line)
 // what a town of this level sells, in the order the shop lists them: the ladder's tiers T-2 .. T+1 (health, then mana), the
@@ -286,7 +340,15 @@ export function stockFor(townLv, newOk = true) {
   if (lv >= BOTH_FROM) for (const t of span(T - 1, T + 1)) out.push(flatId('both', t));
   if (lv >= PCT_FROM) for (const k of ['hp', 'mp']) for (const [p] of PCT_LINE[k]) out.push(pctId(k, p));
   if (lv >= BOTHP_FROM) for (const [p] of PCT_LINE.both) out.push(pctId('both', p));
+  // potions v1 (the ladder, when on): of each kind, the two largest sizes meant for at most 20 levels above the seller's
+  if (ladderOk(false)) for (const k of ['hp', 'mp']) out.push(...LADDER_V1.filter((x) => x.kind === k && !x.drop && x.from <= lv + 20).slice(-2).map((x) => x.id));
   return out;
+}
+// potions v1 (the ladder, when on): what a boss cave's boss of level lv adds to its loot: [[id, n]] (none while it is off, below
+// LADDER_DROP_FROM, or before the server lists the ids). Online only (js/online/bosscaves.js)
+export function ladderDrops(lv, rnd = Math.random) {
+  if (!ladderOk(true) || lv < LADDER_DROP_FROM) return [];
+  return LADDER_V1.filter((x) => x.drop && rnd() < LADDER_DROP_P).map((x) => [x.id, 1]);
 }
 // may a hero of this level buy the draught? Always (Roy 15.11: "every potion can always be bought"); the price decides
 export const buyable = (id, heroLevel) => !!DEF.get(id);
@@ -296,10 +358,10 @@ export const buyable = (id, heroLevel) => !!DEF.get(id);
 // band she has reached; if she has reached none of them, the lowest she carries. null when she carries none. The percentage and
 // combined draughts are drunk from the satchel or a slot she puts them on (main.js keyPotion: the pin)
 export function bestPotion(kind, heroLevel, have) {
-  const list = [{ id: flatId(kind, 1), tier: 1 }, ...ids(kind).map((id, i) => ({ id, tier: i + 1 }))];
+  const list = [{ id: flatId(kind, 1), tier: 1 }, ...ids(kind).map((id, i) => ({ id, tier: i + 1 })), ...LADDER_LIVE.filter((x) => x.kind === kind && x.line === 'flat').map((x) => ({ id: x.id, from: x.from }))]; // (potions v1: the ladder's larger sizes, when on)
   const mine = list.map((x) => ({ ...x, n: have(x.id) | 0 })).filter((x) => x.n > 0);
   if (!mine.length) return null;
-  const reached = mine.filter((x) => TIER_FROM[x.tier - 1] <= heroLevel);
+  const reached = mine.filter((x) => (x.from ?? TIER_FROM[x.tier - 1]) <= heroLevel);
   return (reached.length ? reached[reached.length - 1] : mine[0]).id;
 }
 // the liquid's lighter and darker shades (icons, flasks)

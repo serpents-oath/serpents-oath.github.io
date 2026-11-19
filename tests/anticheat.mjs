@@ -30,7 +30,10 @@ const MIG = readFileSync(path.join(ROOT, 'server/supabase/migrations', FILE), 'u
 const between = (tag, src = MIG) => src.slice(src.indexOf(`-- ${tag}:begin`), src.indexOf(`-- ${tag}:end`));
 const POTIONS = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261118120000_potions.sql'), 'utf8'); // (the ten tiers of draughts add their rows: Roy 1.11)
 const POTIONS178 = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261216100000_potions178.sql'), 'utf8'); // (potions178, Roy 15.11: the 23 new draughts)
-const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions178', POTIONS178).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
+const ETC = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261225100000_etc_trophies.sql'), 'utf8'); // (ETC, Roy 19.11: the 18 outer-ring trophies the list lacked and the 5 new ones)
+const POTIONS_V1 = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261226120000_potions_v1.sql'), 'utf8'); // (potions v1, Roy 19.11: the proposed ladder's 8 ids, listed while its flag is off)
+const ladderSql = [...between('ac_potions_v1', POTIONS_V1).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
+const sqlItems = [...[...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions178', POTIONS178).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_etc', ETC).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]), ...ladderSql];
 
 // ------------------------------------------------------------------------------------------------ sql
 if (want('sql')) {
@@ -415,8 +418,8 @@ if (want('sql')) {
       && /permission denied/.test(asApi(`select public.admin_allow_add('alkinoos')`, ug)) && pg.err(`select public.admin_allow_add('alkinoos')`, ug) === 'FORBIDDEN'
       && pg.one(`select role from public.characters where id = '${ca1}'`) === 'normal');
     ok('sql rules admin: in the SQL editor -> on the list (by username), listed, logged', JSON.parse(pg.one(`select public.admin_allow_add('alkinoos', 'Roy')`)).username === 'alkinoos'
-      && JSON.parse(pg.one(`select public.admin_allow_list()`)).some((a) => a.username === 'alkinoos' && a.unlocked === false) && +pg.one(`select count(*) from private.admin_log where action = 'admin_allow'`) === 1);
-    ok('sql rules admin: on the list: a wrong code -> WRONG_CODE; the right one -> unlocked', unlock(ua1, 'nope').error === 'WRONG_CODE' && unlock(ua1, 'acrules-code-1').ok === true && isAdm(ua1)
+      && JSON.parse(pg.one(`select public.admin_allow_list()`)).some((a) => a.username === 'alkinoos' && a.unlocked === true) /* (gmcmds, Roy 19.11: an ADMIN character is admin at once, no code) */ && +pg.one(`select count(*) from private.admin_log where action = 'admin_allow'`) === 1);
+    ok('sql rules admin: on the list: admin with no code (gmcmds); any code answers yes and counts no try', unlock(ua1, 'nope').ok === true && unlock(ua1, 'acrules-code-1').ok === true && isAdm(ua1) && tries(ua1) === 0
       && pg.one('select public.is_admin()', ua1) === 't');
     ok('sql rules admin: another account with the right code, not on the list -> still NOT_ALLOWED', unlock(ua2, 'acrules-code-1').error === 'NOT_ALLOWED' && !isAdm(ua2));
     ok('sql rules admin: taken off the list (SQL) -> admin gone at once, and /admin refused again', pg.one(`select public.admin_allow_remove('alkinoos')`) === 't' && !isAdm(ua1)
@@ -563,7 +566,10 @@ if (want('lists')) {
         help: helpLines({ online: true, staff: true }).join('\n'), helpPlayer: helpLines({ online: true }).join('\n'), ban: N.banLine({ n: 'A', k: 'kit_rate' }) };
     });
     const game = G.items.filter(([id]) => !['drachma', 'lethe_water'].includes(id) && !id.startsWith('qi_')).map(([i, k]) => `${i}:${k}`).sort();
-    const sql = sqlItems.map(([i, k]) => `${i}:${k}`).sort();
+    // (potions v1: the ladder's ids are listed ahead of its flag; while the flag is off the game has none of them)
+    const ladderOff = ladderSql.length === 8 && ladderSql.every(([i]) => !G.items.some(([id]) => id === i));
+    ok('lists: the potions v1 ladder\'s 8 ids are in the SQL and, its flag off, not items of the game', ladderOff);
+    const sql = sqlItems.filter(([i]) => !ladderOff || !ladderSql.some(([l]) => l === i)).map(([i, k]) => `${i}:${k}`).sort();
     ok('lists: private.ac_items is exactly the game\'s items and kinds (not drachma, lethe_water, qi_...)', JSON.stringify(game) === JSON.stringify(sql),
       { missing: game.filter((x) => !sql.includes(x)).slice(0, 20), extra: sql.filter((x) => !game.includes(x)).slice(0, 20) });
     ok('lists: every quest-only item of the game starts with qi_ or is listed as quest / key', G.items.filter(([, k]) => k === 'quest' || k === 'key').every(([id]) => id.startsWith('qi_') || id === 'lethe_water' || sqlItems.some(([i, k]) => i === id && (k === 'quest' || k === 'key'))));

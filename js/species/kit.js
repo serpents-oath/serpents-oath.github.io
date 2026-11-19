@@ -1090,13 +1090,22 @@ export const PLANS = { beast: [mkBeast, animBeast], saurian: [mkSaurian, animSau
 // ------------------------------------------------------------------ the drops' small models (the bag's icons and the loot on the ground)
 // one per shape, coloured per material: a hide, a tooth, a claw, a horn, a plume, a plate, a scale, a sac, an orb, a shard, a bone,
 // a bundle, a spool, a mushroom, a pile, a branch, a medal
-export function matIcon(g, shape, c) {
-  const d = shade(c, -.18), l = shade(c, .18);
+// Roy 19.11 (ETC, js/etc.js: the "monster drops v1" files' art brief, "distinct silhouette per material family ... rare items
+// read richer than commons ... high-level variants may have subtle internal glow"): the families of the files that shared a
+// shape get their own (a spiral shell, an armour scrap, an essence wisp, a leaf, a gel, a cinder, a crystal cluster), and the
+// species' signature trophies theirs (a pearl in its shell, a venom vial, a raptor's talon, a long fang, an eye, a seed, a
+// pair of tusks, a hoof, an antler, a seal, a ringed core, a cracked tablet). o.rich (a signature trophy): a gold mount or
+// tip; o.glow (a trophy of a high-level species): its heart is drawn unlit, so it shines. Each stays a handful of small parts
+// (the same models lie on the ground as loot)
+const GOLD = '#e0b040';
+export function matIcon(g, shape, c, o) {
+  const d = shade(c, -.18), l = shade(c, .18), rich = !!o?.rich, lit = o?.glow ? GLOW : undefined, au = rich ? GOLD : d;
+  const run = (pts, r0, r1, col, sides = 6, tip) => { for (let i = 0; i < pts.length - 1; i++) { const k = (j) => r0 + (r1 - r0) * j / (pts.length - 1); seg(g, pts[i], pts[i + 1], k(i), k(i + 1), typeof col === 'function' ? col(i) : col, sides, i === pts.length - 2 ? tip : undefined); } }; // (a tapering curve through the points; tip: the last piece's material options)
   switch (shape) {
     case 'hide': { const b = box(g, .46, .06, .34, c, 0, .05, 0); b.rotation.y = .25; box(g, .4, .05, .28, l, .02, .1, .02).rotation.y = .12; for (const x of [-.14, .14]) box(g, .08, .05, .1, d, x, .06, .2, NS); break; }
     case 'tooth': { const t = cone(g, .07, .3, c, 0, .16, 0, 5); t.rotation.z = .35; ball(g, .07, d, -.05, .03, 0, 0); break; }
-    case 'claw': { let p = [0, .04, 0]; for (let i = 0; i < 4; i++) { const q = [i * .07, .06 + Math.sin(i * .7) * .1, 0]; seg(g, p, q, .05 - i * .01, .04 - i * .01, i < 3 ? c : l, 5); p = q; } break; }
-    case 'horn': { let p = [0, .02, 0]; for (let i = 0; i < 5; i++) { const a = i * .5, q = [Math.sin(a) * .16, .05 + i * .06, Math.cos(a) * .05 - .02]; seg(g, p, q, .07 - i * .012, .06 - i * .012, i % 2 ? c : l, 6); p = q; } break; }
+    case 'claw': { let p = [0, .04, 0]; for (let i = 0; i < 4; i++) { const q = [i * .07, .06 + Math.sin(i * .7) * .1, 0]; seg(g, p, q, .05 - i * .01, .04 - i * .01, i < 3 ? c : l, 5, i === 3 ? lit : undefined); p = q; } if (rich) { ball(g, .065, GOLD, -.01, .04, 0, 0); for (const z of [-.05, .05]) cone(g, .025, .09, d, .03, .0, z, 4).rotation.z = 2.4; } break; }
+    case 'horn': { let p = [0, .02, 0]; for (let i = 0; i < 5; i++) { const a = i * .5, q = [Math.sin(a) * .16, .05 + i * .06, Math.cos(a) * .05 - .02]; seg(g, p, q, .07 - i * .012, .06 - i * .012, i % 2 ? c : l, 6, i === 4 ? lit : undefined); p = q; } if (rich) { band(g, .075, .02, GOLD, 0, .03, -.02); band(g, .05, .016, GOLD, Math.sin(1.25) * .16, .2, Math.cos(1.25) * .05 - .02); } break; }
     case 'feather': { const f = blob(g, .06, .02, .26, c, 0, .06, 0); f.rotation.y = .4; seam(g, .52, l, 0, .08, 0, 0, .4, 0, .014); break; }
     case 'plate': { const p = blob(g, .22, .05, .18, c, 0, .06, 0); band(g, .2, .015, l, 0, .07, 0, PI / 2).scale.set(1, .8, 1); seam(g, .3, d, 0, .11, 0, 0, .3, 0, .014); break; }
     case 'scale': for (let i = 0; i < 3; i++) { const s = blob(g, .1, .025, .12, i % 2 ? c : l, (i - 1) * .1, .04 + i * .02, (i % 2) * .05); s.rotation.y = i * .5; } break;
@@ -1110,6 +1119,26 @@ export function matIcon(g, shape, c) {
     case 'pile': { blob(g, .2, .08, .18, c, 0, .05, 0); blob(g, .12, .07, .1, l, .05, .1, .02); break; }
     case 'branch': { seg(g, [0, 0, 0], [0, .3, 0], .04, .03, c, 5); seg(g, [0, .12, 0], [.12, .26, 0], .03, .02, c, 5); seg(g, [0, .18, 0], [-.1, .3, .03], .025, .015, l, 5); break; }
     case 'medal': { const m = tcyl(g, .14, .14, .04, c, 0, .14, 0, 12); m.rotation.x = PI / 2; band(g, .14, .015, l, 0, .14, .02, 0); ball(g, .05, d, 0, .14, .03, 0); break; }
+    // ---- Roy 19.11 (ETC): the files' families
+    case 'shell': { const p = pivot(g, 0, .16, 0); p.rotation.z = .4; const s = cone(p, .16, .36, c, 0, 0, 0, 8); s.rotation.z = -PI / 2; for (let i = 0; i < 3; i++) band(p, .125 - i * .04, .016, d, -.1 + i * .09, 0, 0, 0).rotation.y = PI / 2; blob(p, .03, .13, .13, l, -.18, 0, 0); break; }
+    case 'scrap': { const p = box(g, .3, .28, .05, c, 0, .17, 0); p.rotation.z = .2; const q = box(g, .2, .16, .055, l, .1, .09, .012); q.rotation.z = -.5; box(g, .27, .03, .06, d, -.01, .2, .012).rotation.z = .2; for (const [x, y] of [[-.11, .27], [.04, .3], [-.09, .08]]) ball(g, .024, d, x, y, .035, 0, NS); break; }
+    case 'essence': { for (let i = 0; i < 4; i++) ball(g, .105 - i * .024, i % 2 ? l : c, Math.sin(i * 1.2) * .05, .1 + i * .1, 0, 1, GLOW).userData.glow = true; band(g, .17, .016, au, 0, .12, 0, PI / 2 - .45); if (rich) band(g, .11, .014, GOLD, 0, .3, 0, PI / 2 + .45); break; }
+    case 'leaf': { for (const i of [-1, 1, 0]) { const y = .22 - Math.abs(i) * .04, f = blob(g, .075, .16, .022, i ? c : l, i * .11, y, i ? 0 : .02); f.rotation.z = -i * .7; seg(g, [i * .03, y - .12, .03], [i * .17, y + .1, .03], .01, .008, d, 4); } seg(g, [0, 0, 0], [0, .1, 0], .02, .016, d, 5); break; }
+    case 'gel': { blob(g, .2, .12, .17, c, 0, .11, 0); blob(g, .11, .1, .1, l, .06, .2, .02); ball(g, .035, '#ffffff', -.07, .17, .12, 0, NS); ball(g, .05, c, -.21, .04, .08, 0); break; }
+    case 'cinder': { const k = '#3a2c2a'; ball(g, .15, k, 0, .15, 0, 0); ball(g, .1, k, .13, .09, -.02, 0); const e = ball(g, .1, c, -.03, .17, .08, 0, GLOW); e.userData.glow = true; ball(g, .04, l, .13, .13, .07, 0, GLOW); break; }
+    case 'crystal': { for (const [x, h, r, a, k] of [[0, .3, .07, 0, c], [-.12, .18, .055, .5, l], [.11, .2, .05, -.45, d]]) { const p = pivot(g, x, 0, 0); p.rotation.z = a; tcyl(p, r, r, h, k, 0, h / 2, 0, 6, lit); cone(p, r, r * 1.5, shade(k, .14), 0, h + r * .75, 0, 6, lit); } if (rich) band(g, .15, .022, GOLD, 0, .03, 0); break; }
+    case 'pearl': { blob(g, .21, .05, .18, d, 0, .04, 0); blob(g, .17, .03, .14, l, 0, .06, 0); ball(g, .12, shade(c, .3), 0, .18, 0, 1, lit); ball(g, .035, '#ffffff', -.05, .23, .09, 0, NS); band(g, .2, .016, GOLD, 0, .05, 0); break; }
+    case 'vial': { ball(g, .13, c, 0, .14, 0, 1, lit); tcyl(g, .05, .06, .12, '#d8ece6', 0, .3, 0, 7); tcyl(g, .065, .055, .05, '#8a5a30', 0, .38, 0, 7); band(g, .062, .016, GOLD, 0, .25, 0); ball(g, .035, '#ffffff', -.06, .19, .1, 0, NS); break; }
+    case 'talon': { ball(g, .08, d, 0, .32, 0, 0); for (const sx of [-1, 0, 1]) run([[sx * .04, .3, 0], [sx * .12, .22, .02], [sx * .17, .12, .04], [sx * .15, .02, .07]], .042, .008, (i) => (i < 2 ? c : GOLD), 5, lit); break; }
+    case 'fang': { run([[-.11, .37, 0], [-.07, .26, 0], [-.01, .16, 0], [.07, .08, 0], [.15, .03, 0]], .075, .01, (i) => (i < 1 ? d : i < 3 ? c : l)); ball(g, .08, GOLD, -.12, .39, 0, 0, lit); band(g, .072, .018, GOLD, -.09, .31, 0, PI / 2 + .3).rotation.z = .35; break; }
+    case 'eye': { ball(g, .15, '#ece6d8', 0, .17, 0, 1); blob(g, .115, .115, .05, shade(c, -.1), 0, .17, .115, 1, lit); blob(g, .045, .09, .03, '#120c10', 0, .17, .16, 0, NS); band(g, .16, .022, GOLD, 0, .17, -.02, 0); break; }
+    case 'seed': { const s = blob(g, .12, .17, .1, c, 0, .17, 0); s.rotation.z = .3; seg(g, [.05, .05, .1], [-.05, .29, .09], .012, .012, d, 4); seg(g, [-.05, .32, 0], [-.02, .42, 0], .016, .012, '#7ab04a', 5); blob(g, .055, .028, .03, '#9ad05a', .035, .43, 0, 1, lit).rotation.z = .5; band(g, .1, .016, GOLD, .02, .1, 0, PI / 2 - .3); break; }
+    case 'tusk': { for (const sx of [-1, 1]) run([[sx * .05, .03, 0], [sx * .06, .12, 0], [sx * .09, .21, 0], [sx * .15, .3, 0], [sx * .24, .37, 0]], .05, .01, (i) => (i ? (i > 2 ? l : c) : GOLD), 6, lit); blob(g, .12, .05, .07, d, 0, .03, 0); break; }
+    case 'hoof': { const k = '#3a2e28'; for (const sx of [-1, 1]) tcyl(g, .06, .085, .16, k, sx * .075, .08, .02, 6).rotation.z = -sx * .12; tcyl(g, .12, .14, .12, c, 0, .22, 0, 7); for (const i of [-1, 0, 1]) cone(g, .04, .08, l, i * .08, .14, .1, 4).rotation.x = PI; band(g, .125, .018, GOLD, 0, .27, 0); if (lit) ball(g, .032, '#ffe9a0', 0, .27, .13, 0, lit); break; }
+    case 'antler': { run([[0, 0, 0], [.03, .14, 0], [.1, .27, 0], [.2, .38, 0]], .046, .02, c); seg(g, [.03, .14, 0], [-.1, .27, 0], .03, .01, l, 5, lit); seg(g, [.1, .27, 0], [0, .42, 0], .028, .01, l, 5, lit); seg(g, [.06, .2, 0], [.21, .22, 0], .026, .01, l, 5, lit); band(g, .05, .018, GOLD, 0, .03, 0); break; }
+    case 'seal': { const m = tcyl(g, .15, .15, .05, c, 0, .25, 0, 10); m.rotation.x = PI / 2; band(g, .15, .02, GOLD, 0, .25, .01, 0); box(g, .16, .04, .03, l, 0, .25, .035, lit); box(g, .04, .16, .03, l, 0, .25, .035, lit); for (const sx of [-1, 1]) box(g, .07, .16, .02, d, sx * .06, .06, -.01).rotation.z = sx * .25; break; }
+    case 'core': { const b = ball(g, .11, c, 0, .19, 0, 1, GLOW); b.userData.glow = true; band(g, .17, .02, GOLD, 0, .19, 0, PI / 2 - .35); band(g, .17, .02, d, 0, .19, 0, .25).rotation.y = .6; tcyl(g, .08, .11, .05, d, 0, .025, 0, 6); break; }
+    case 'tablet': { box(g, .28, .26, .06, c, 0, .13, 0); box(g, .17, .1, .06, c, -.055, .31, 0); seg(g, [.14, .2, .035], [-.02, .08, .035], .012, .008, d, 4); for (let i = 0; i < 3; i++) box(g, .16 - i * .02, .022, .02, GOLD, -.04, .31 - i * .07, .035, lit || NS); break; }
     default: ball(g, .12, c, 0, .12, 0, 1);
   }
 }

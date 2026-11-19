@@ -69,7 +69,10 @@ export { BASE_SPEED, FAST_RUN }; // (runblend.js: +10% since 09.11, was +30%)
 // her aim while the keys walk her in its frame. Forward (within 50 degrees of the aim: W, W+A, W+D) builds the auto-run as before;
 // a strafe or a backpedal is a walk and ends the streak. A backpedal is slower (x .7 straight back, eased in from the side), the
 // way the action RPGs and MMOs that steer with the mouse do it (WoW's backpedal 4.5 of 7 yd/s, ~.64; a strafe at full pace).
-export const AIM_REL = { runCos: Math.cos(50 * Math.PI / 180), back: .7 };
+// movefeel (Roy 19.11: "AWSD go the way they are meant to go, the mouse points where the character looks"): the keys walk her the
+// screen's way (main.js aimRelMove no longer turns them), she still faces the aim. With the keys free of the aim, the forward-only
+// run and the slower backpedal are off (runCos -1, back 1): any way she walks builds the auto-run, at one pace, as before run173.
+export const AIM_REL = { runCos: -1, back: 1 };
 export const AIM_LINGER = .6; // s: after a blow begun on the move she keeps facing the cursor this long (the chain's gap, comboWin .55)
 const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
 // Roy 09.11 (combat57): ONLINE there is no run on foot (no Shift sprint, no fast-run pose); her base walk is +10% (runblend.js BASE_SPEED). The campaign keeps its sprint (x1.5 of the new base = the old 8.9 m/s).
@@ -455,11 +458,16 @@ export class Player extends Actor {
     }
     this.snareT > 0 && (this.snareT -= dt2, Math.random() < dt2 * 9 && g6.fx.spawn(tmp.set(this.pos.x + (Math.random() - 0.5) * 0.7, this.pos.y + 0.15, this.pos.z + (Math.random() - 0.5) * 0.7), 1, { color: this.snareC, speed: 0.5, life: 0.5, gravity: -1, size: 0.09 })), this.drag && ctl && (ctl.attack || ctl.dodge || ctl.attackHeld) && (this.drag.letGo?.(), ctl.attack = ctl.dodge = ctl.attackHeld = false);
     let H7 = this.hero, B11 = H7.stats;
+    let atkOpen = this.atkCd <= 0 && this.atkGapT <= 0 && (this.atk < 0 || !this.charged && !!this.move && this.hitIx >= this.move.h.length); // the next blow may start now (the same test as where it starts, below)
     if (H7.mp = Math.min(H7.maxMp, H7.mp + dt2 * (0.5 * (1.1 + H7.level * 0.05 + B11.mpRegen) + H7.maxMp * MP_REGEN_PCT)), B11.hpRegen && !this.dead && (H7.hp = Math.min(H7.maxHp, H7.hp + dt2 * B11.hpRegen)), this.calmT > 6 && !this.dead && (H7.hp = Math.min(H7.maxHp, H7.hp + dt2 * H7.maxHp * 54e-4)), ctl && ctl.attack) {
-      let finP = this.atk >= 0 || this.atkGapT > 0 || this.atkCd > 0;
-      this.atkQ = Math.min(ATK_QUEUE.max, (finP && this.atkQ || 0) + 1), this.atkBuf = ATK_QUEUE.window;
+      // atkqueue (Roy 19.11: "if I click fast 3 times it does 3 attacks.. it can reach 5-6 extra attacks.. as long as I keep clicking and
+      // the next attack has not started yet, the next attack simply will not happen"): a press while a blow is in progress (the next
+      // one may not start yet: mid-move, the gap between blows, the finisher's pause) is DROPPED. It used to be counted (up to
+      // ATK_QUEUE.max = 4, kept for as long as she was busy), and the count then played out blow after blow with no button down.
+      // A press when the next blow may start is that blow (kept ATK_QUEUE.window s only while a roll / a drink / a skill holds her).
+      atkOpen ? (this.atkQ = 1, this.atkBuf = ATK_QUEUE.window) : 0;
     }
-    this.atkQ > 0 && this.atk < 0 && this.atkGapT <= 0 && this.atkCd <= 0 && this.atkBuf <= 0 && (this.atkQ = 0), (this.atk >= 0 || this.atkGapT > 0 || this.atkCd > 0) && (this.atkBuf = Math.max(this.atkBuf, this.atkQ > 0 ? ATK_QUEUE.window : 0)), this.dead && (this.atkQ = 0);
+    (!atkOpen || this.atkBuf <= 0 || this.dead) && (this.atkQ = 0, this.atkBuf = 0);
     let st6_2 = !!(ctl && ctl.attackHeld && this.g.chargeGate && this.charge < 0 && !this.canCharge());
     (!ctl || ctl.attackCancel) && this.cancelCharge(), ctl || (this.atkQ = 0), !ctl && this.atk >= 0 && this.cancelAttack();
     let mv2 = ctl ? ctl.move : { x: 0, y: 0 }, moving = Math.hypot(mv2.x, mv2.y) > 0.1;

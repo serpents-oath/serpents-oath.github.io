@@ -2,7 +2,8 @@
 // aren't just static". Checks (js/combatfeel.js, entities.js Player.startMove, main.js playerHit, hitreact.js recoil, models.js DRAMA / BREATH):
 //   pure     the hit-stop table (bounded 40-90 ms, finisher >= heavy >= light, the old values), the lunge (bounded, never into the foe, none
 //            while walking, the old cut off the cone), the soft lock (cone, reach, the dead), the recoil's order, the juice levels
-//   chain    three quick presses play combo moves 0, 1, 2 in order (the buffer), the finisher's pause (atkCd), and a press after the combo
+//   chain    three presses, each as the blow before lets go, play combo moves 0, 1, 2 in order (atkqueue, Roy 19.11: a press inside a blow is
+//            dropped, tests/atkqueue.mjs), the finisher's pause (atkCd), and a press after the combo
 //            window (.55 s) starts again at 0; a roll after the hit frame breaks the swing off (cancel) and the next press is move 0
 //   stop     every landed basic blow asks for a hit-stop of 40-90 ms (main.js g.hitstop, the local frame's dt: client-only), the finisher .085
 //   lunge    a foe 2.8 m ahead pulls her step in to LUNGE.max through Actor.moveBy; a wall (World.step refusing) stops it; none while walking
@@ -64,6 +65,8 @@ async function gameChecks(mode) {
   }, { dist, wpn });
   const setup = async (...a) => { const r = await setup0(...a); await adv(page, 3); return r; }; // (a few frames: the weapon's rig settles, rig.unarmed is cleared, before the first press)
   const press = (k = 'attack') => page.evaluate(async (k) => { const { input } = await import('/js/input.js'); input.edges.add(k); }, k);
+  // atkqueue (Roy 19.11): a press while a blow is in progress is dropped, so a combo is pressed blow by blow: wait until the next blow may start, then press
+  const pressNext = async () => { for (let i = 0; i < 240; i++) { if (await page.evaluate(() => { const p = __g.player; return p.atkCd <= 0 && p.atkGapT <= 0 && (p.atk < 0 || (!p.charged && !!p.move && p.hitIx >= p.move.h.length)); })) break; await adv(page, 1); } await press(); };
   // record, per frame: atk, combo, roll, position, the hit-stops asked for, the foe's root offset
   await page.evaluate(() => {
     const g = __g; window.__stops = []; const hs = g.hitstop; g.hitstop = (s) => { window.__stops.push(+s.toFixed(4)); return hs(s); };
@@ -72,13 +75,13 @@ async function gameChecks(mode) {
   const rec = () => page.evaluate(() => { const r = window.__rec; window.__rec = []; return r; });
   const stops = () => page.evaluate(() => { const s = window.__stops; window.__stops = []; return s; });
 
-  // ---- the chain: three quick presses (each 3 frames apart), then wait it out
+  // ---- the chain: three presses, each as soon as the next blow may start (atkqueue: a press inside a blow is dropped), then wait it out
   let s0 = await setup(2.8); await rec(); await stops();
   const p0 = await page.evaluate(() => ({ x: __g.player.pos.x, z: __g.player.pos.z }));
-  await press(); await adv(page, 3); await press(); await adv(page, 3); await press(); await adv(page, 150);
+  await press(); await adv(page, 3); await pressNext(); await adv(page, 3); await pressNext(); await adv(page, 150);
   let R = await rec();
   const starts = []; for (let i = 0; i < R.length; i++) if (R[i].atk >= 0 && (i === 0 || R[i - 1].atk < 0 || R[i].combo !== R[i - 1].combo)) starts.push({ i, combo: R[i].combo, t: +R[i].t.toFixed(3) });
-  ok(`${mode}: three quick presses play the combo 0, 1, 2 in order (the input buffer)`, starts.map((s) => s.combo).join() === '0,1,2', { starts, trace: R.filter((r, i) => i % 3 === 0).slice(0, 40).map((r) => `${r.t.toFixed(2)}:${r.atk.toFixed(2)}c${r.combo}q${r.q}b${r.buf}`).join(' ') });
+  ok(`${mode}: three presses, each as the blow before lets go, play the combo 0, 1, 2 in order`, starts.map((s) => s.combo).join() === '0,1,2', { starts, trace: R.filter((r, i) => i % 3 === 0).slice(0, 40).map((r) => `${r.t.toFixed(2)}:${r.atk.toFixed(2)}c${r.combo}q${r.q}b${r.buf}`).join(' ') });
   const finEnd = R.findIndex((r, i) => i > (starts[2]?.i ?? 1e9) && r.atk < 0);
   ok(`${mode}: the finisher ends in its pause (atkCd > 0)`, finEnd > 0 && R[finEnd].cd > 0, R[finEnd]);
   const S = await stops();
@@ -99,7 +102,7 @@ async function gameChecks(mode) {
   // ---- the reset: a press after the combo window is move 0 again; a press inside it chains
   await setup(2.2); await rec();
   await press(); await adv(page, 45); // move 0 ends (~.5 s with its hit-stop), its window .55 s still open
-  await press(); await adv(page, 6);
+  await pressNext(); await adv(page, 6);
   R = await rec(); const c1 = R[R.length - 1].combo;
   await adv(page, 150); await rec(); // past every window
   await press(); await adv(page, 4); R = await rec();
@@ -107,11 +110,11 @@ async function gameChecks(mode) {
 
   // ---- the roll cancel: after the hit frame, Space breaks the swing off; the next press is move 0
   await adv(page, 150); await setup(2.2); await rec();
-  await press(); await adv(page, 2); await press(); await adv(page, 20); // in move 0 past its hit (30% of ~.36 s), move 1 queued
+  await press(); await adv(page, 2); await press(); await adv(page, 20); // in move 0 past its hit (30% of ~.36 s); the second press, inside the blow, is dropped (atkqueue)
   const pre = await page.evaluate(() => ({ atk: __g.player.atk, combo: __g.player.combo, hits: __g.player.hitIx }));
   await press('dodge'); await adv(page, 1);
   const mid = await page.evaluate(() => ({ atk: __g.player.atk, roll: __g.player.roll, q: __g.player.atkQ }));
-  ok(`${mode}: Space after the hit frame cancels the swing into a roll (queued presses dropped)`, pre.hits >= 1 && mid.atk < 0 && mid.roll >= 0 && !mid.q, { pre, mid });
+  ok(`${mode}: Space after the hit frame cancels the swing into a roll (no press kept)`, pre.hits >= 1 && mid.atk < 0 && mid.roll >= 0 && !mid.q, { pre, mid });
   await adv(page, 60); await press(); await adv(page, 3);
   const after = await page.evaluate(() => ({ atk: __g.player.atk, combo: __g.player.combo }));
   ok(`${mode}: after the roll the next press starts the combo at move 0`, after.atk >= 0 && after.combo === 0, after);
@@ -131,7 +134,7 @@ async function gameChecks(mode) {
   // ---- juice off: no recoil, no jolt
   await adv(page, 150); await setup(2.2); await rec();
   await page.evaluate(async () => { const C = await import('/js/combatfeel.js'); C.JUICE.level = 'off'; __g.cam.imp = null; });
-  await press(); await adv(page, 2); await press(); await adv(page, 2); await press(); await adv(page, 120);
+  await press(); await adv(page, 2); await pressNext(); await adv(page, 2); await pressNext(); await adv(page, 120);
   R = await rec(); const imp = await page.evaluate(() => !!__g.cam.imp);
   ok(`${mode}: juice 'off': no recoil on the struck model, no camera jolt (the hit-stop stays: it is the cadence)`, Math.max(...R.map((r) => r.off)) < 1e-4 && !imp && (await stops()).length >= 3, Math.max(...R.map((r) => r.off)));
   await page.evaluate(async () => { const C = await import('/js/combatfeel.js'); C.JUICE.level = 'full'; });

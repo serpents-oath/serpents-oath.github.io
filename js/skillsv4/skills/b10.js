@@ -583,11 +583,12 @@ export default glowPack({
 
   // ---- Athena's Sanctuary (ULTIMATE IV): a ring of silver warns of it round her (6 m); the aegis rises enormous behind her and
   // tips over to roof a dome of light: the allies inside are shielded (20% of health) and take 15% less for 8 s; from its rim
-  // eight spears of light rain down on the foes inside (10 at most), and the ninth, the greatest, strikes the centre
+  // six spears of light rain down on the foes inside (10 at most), and the seventh, the greatest, strikes the centre (Roy 19.11: a
+  // job-4 skill at most 8 ticks, skillsv4/ticks.js: was eight spears of .45, the same 3.6 in the spears)
   'SKL-183': {
     e: { tgt: 'around', radius: 6, cap: 10, los: true, tele: true, anim: 'ult', pv: 57, dur: 2.9, el: 'light', tags: ['magic', 'holy', 'aoe', 'shield', 'party', 'ultimate'], ult: true,
-      hits: [{ at: 1.2, beu: .45, n: 8, every: .15 }, { at: 2.5, beu: 1.8, heavy: true }], cc: [{ k: 'stagger', dur: .6, every: 9, elite: .5, boss: 0 }], cost: 250, cd: 100,
-      desc: L('האגיס עולה ענק מאחוריך ונהפך לכיפת אור (6 מטרים): החברים בתוכה מקבלים מגן של 20% מהבריאות וסופגים 15% פחות נזק למשך 8 שניות, ומשפת הכיפה נופלות שמונה חניתות אור על האויבים בתוכה (עד 10), והתשיעית, הגדולה מכולן, במרכז.', 'The aegis rises enormous behind you and becomes a dome of light (6 m): the allies inside get a shell worth 20% of health and take 15% less damage for 8 s, and from its rim eight spears of light fall on the foes inside (10 at most), the ninth and greatest at its centre.', 'La égida se alza enorme detrás de ti y se convierte en una cúpula de luz (6 m): los aliados dentro reciben un escudo del 20 % de la salud y un 15 % menos de daño durante 8 s, y desde su borde caen ocho lanzas de luz sobre los enemigos dentro (10 como máximo), y la novena, la mayor, en el centro.') },
+      hits: [{ at: 1.2, beu: .6, n: 6, every: .21 }, { at: 2.5, beu: 1.8, heavy: true }], cc: [{ k: 'stagger', dur: .6, every: 9, elite: .5, boss: 0 }], cost: 250, cd: 100,
+      desc: L('האגיס עולה ענק מאחוריך ונהפך לכיפת אור (6 מטרים): החברים בתוכה מקבלים מגן של 20% מהבריאות וסופגים 15% פחות נזק למשך 8 שניות, ומשפת הכיפה נופלות שש חניתות אור על האויבים בתוכה (עד 10), והשביעית, הגדולה מכולן, במרכז.', 'The aegis rises enormous behind you and becomes a dome of light (6 m): the allies inside get a shell worth 20% of health and take 15% less damage for 8 s, and from its rim six spears of light fall on the foes inside (10 at most), the seventh and greatest at its centre.', 'La égida se alza enorme detrás de ti y se convierte en una cúpula de luz (6 m): los aliados dentro reciben un escudo del 20 % de la salud y un 15 % menos de daño durante 8 s, y desde su borde caen seis lanzas de luz sobre los enemigos dentro (10 como máximo), y la séptima, la mayor, en el centro.') },
     run(c) {
       const g = c.g, p = c.p, cx = p.pos.x, cz = p.pos.z, cy = p.pos.y;
       play('sv4_183_call', 1);

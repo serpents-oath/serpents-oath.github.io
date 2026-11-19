@@ -795,6 +795,7 @@ html[lang="he"] .nextban .nb-ch { font: 700 19px/1.1 var(--font-body); letter-sp
 .mappop p { margin: 8px 0 0; font-size: 16px; line-height: 1.4; color: var(--ink-2); }
 .mappop .dim { color: var(--ink-3); font-style: italic; }
 .mappop .slab { width: 100%; min-width: 0; margin-top: 10px; font-size: 20px; min-height: 44px; padding: 6px 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.mappop .slab .tcost { margin-left: 6px; color: inherit; } /* Roy 19.11: fast travel's price on "Travel here" (the shops' coin chip) */
 .rose {
   position: absolute; inset-inline-start: 10px; bottom: 10px; width: 54px; height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   pointer-events: none; background: rgba(231, 221, 196, .78); border: 2px solid rgba(24, 13, 24, .7);
@@ -1040,10 +1041,23 @@ html[lang="he"] .gsl { font: 700 16px/1.2 var(--font-body); letter-spacing: 0; }
 /* =====================================================================================
    loading screen (markup from main.js): #loading > .ld-box > .ld-title, .ld-bar > .ld-fill, .ld-sub
    ===================================================================================== */
+/* Roy 19.11 ("rather not see a loading screen; FADE OUT + FADE IN"): #loading is a black veil now (main.js loadingScreen /
+   veilOut): .clear is its start when it fades in over the home screen or the select; .ld-hint, the small green serpent
+   chasing its tail in the bottom-right corner (main.js serpentRing), shows once the load has run past --veil-hint and
+   spins (transform and opacity only: the compositor runs them while the main thread is busy; reduced motion: still). The .ld-box
+   rules below are the old loading screen's, no longer drawn. */
 #loading {
-  position: absolute; inset: 0; z-index: 70; display: grid; place-items: center; padding: calc(16px + var(--saT)) calc(16px + var(--sx)) calc(16px + var(--saB));
-  background: radial-gradient(ellipse at 50% 46%, #2e1d22 0, var(--night) 72%); pointer-events: auto;
+  position: absolute; inset: 0; z-index: 70; background: #000; pointer-events: auto; opacity: 1; will-change: opacity;
+  transition: opacity var(--veil-out, .4s) ease-in;
 }
+#loading.clear { opacity: 0; transition: none; }
+#loading.solid { opacity: 1; transition: none; }
+#loading .ld-hint { position: absolute; right: calc(18px + var(--sx)); bottom: calc(16px + var(--saB)); width: 34px; height: 34px; direction: ltr; }
+#loading .ld-snake { display: block; width: 100%; height: 100%; opacity: 0; will-change: transform, opacity;
+  animation: ld-snake-in .5s ease-out var(--veil-hint, 2.5s) both, ld-snake-spin 1.8s linear infinite; }
+@keyframes ld-snake-in { from { opacity: 0; } to { opacity: .9; } }
+@keyframes ld-snake-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #loading .ld-snake { animation: ld-snake-in .5s ease-out var(--veil-hint, 2.5s) both; } }
 #loading .ld-box {
   position: relative; width: min(517px, 100%); display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 30px 26px; text-align: center;
   color: var(--ink); background-color: var(--parch);
@@ -2247,7 +2261,7 @@ html[lang="he"] #inventory .invhead h2 { font-size: 21px; letter-spacing: 0; }
 #inventory .invbook.pvover .invside { left: 8px; right: 8px; top: 52px; bottom: 8px; width: auto; z-index: 4; }
 #inventory .invside h3 { margin: 2px 4px 0; font: 700 15px/1 var(--font-title); color: var(--gold); letter-spacing: .05em; text-shadow: 0 2px 0 #000; }
 html[lang="he"] #inventory .invside h3 { letter-spacing: 0; font-size: 17px; }
-#inventory .pvtg { position: absolute; right: -15px; bottom: 26px; z-index: 5; width: 30px; height: 70px; padding: 0; border: 0; border-radius: 10px;
+#inventory .pvtg { position: absolute; right: var(--pvtgr, -15px); bottom: 26px; z-index: 5; width: 30px; height: 70px; padding: 0; border: 0; border-radius: 10px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--gold); cursor: var(--cur-hand, pointer);
   background: linear-gradient(#4a3322, #2e1f17); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .6), 0 4px 12px rgba(0, 0, 0, .5); transition: right .22s ease-out, left .22s ease-out; }
 #inventory .pvtg .pi { width: 18px !important; height: 18px !important; background-size: contain; }
@@ -3400,7 +3414,7 @@ html[lang="he"] .volbox legend { font-size: 14px; letter-spacing: 0; }
 .bugdone.queued::before { background: #4a3322; box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 1px var(--gold); }
 
 /* ---- the loading screen (main.js): the plate, a gold title, the bar a dark track filling gold ---- */
-#loading { background: radial-gradient(ellipse at 50% 46%, #2a1b22 0, #120a0f 72%); }
+/* (Roy 19.11: #loading is the black veil now, see its rules above; the plate rules below are no longer drawn) */
 #loading .ld-box { color: var(--gw-text); background: var(--gw-plate); border: 0; border-radius: var(--gw-rad); box-shadow: var(--gw-win); image-rendering: auto; padding: 22px 30px 22px; }
 #loading .ld-box::before, #loading .ld-box::after { display: none; }
 #loading .ld-title { font: 700 24px/1.15 var(--font-title); color: var(--gold); letter-spacing: .05em; text-shadow: var(--gw-title-sh); }
@@ -4084,6 +4098,12 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 .mapview.far .mapmarks .mk.beacon:not(.place):not(.next) .lb { font-size: 17px; }
 .mapmarks .mk.beacon .lb.lbup { top: auto; bottom: 60px; }
 .legend li.lg-hall .pi { border-radius: 50%; background-color: #3d2428; box-shadow: 0 0 0 2px var(--hb, var(--gold)); }
+/* Roy 19.11 ("the MASTER villages: tone them down!! ... like a normal city/village, just with a different marking"): a marked
+   master's village is the plain village pin (same icon, size, name plate); its one mark is this small diamond in the hall's
+   colour at the icon's upper left corner (the "+N" of folded pins keeps the upper right; ui.js .hmark; maps.js markers `hall`). No ring, no disc, no motion. The legend names each. */
+.mk.hall .hmark { position: absolute; left: calc(50% - 15px * var(--mks, 1)); top: calc(50% - 14px * var(--mks, 1)); width: 9px; height: 9px; box-sizing: border-box; pointer-events: none;
+  background: var(--hb, var(--gold)); border: 2px solid var(--night); rotate: 45deg; }
+.legend li.lg-hmark .hmark { flex: none; width: 12px; height: 12px; margin: 0 6px; box-sizing: border-box; background: var(--hb, var(--gold)); border: 2px solid var(--night); rotate: 45deg; }
 @media (prefers-reduced-motion: reduce) { .mk.beacon .ring.hb { animation: none; transform: scale(1.1); opacity: .9; } .mk.beacon .ring.hb.r2 { display: none; } .mk.beacon .hpin { animation: none; } }
 /* Roy 08.11: the shops' quantity stepper (shopqty.js) on a buy row (ui.js openShop) and a sale row (sellwin.js), and their hover cards */
 .shopov .qty { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; }

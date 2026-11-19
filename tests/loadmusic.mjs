@@ -64,7 +64,7 @@ async function run(tag, url, startSong, before) {
 }
 
 if (want('campaign')) await run('campaign', 'lang=en&nohow=1', null, async (page) => {
-  await page.evaluate(() => localStorage.clear()); await page.reload();
+  await page.evaluate(() => localStorage.clear()); await page.reload({ timeout: 300000 });
   await page.waitForSelector('#title [data-a=new]', { timeout: 300000 });
   await page.waitForFunction(() => __g.audio.current && __g.audio.ctx?.state === 'running' && __g.audio.ctx.currentTime > 2, null, { timeout: 120000 });
   await sleep(1500);

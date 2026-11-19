@@ -106,6 +106,7 @@ import { Vistas } from './vistas.js';
 import { installClimb, treeSpots, addClimbTree, cityLadders } from './climb.js'; // ladder176 (Roy 14.11): ladders and ropes, the climb trees, the city wall
 import { Encounters } from './encounters.js';
 import { Interiors } from './interiors.js';
+import { installMimic } from './mimic.js'; // Roy 19.11: the Cowardly Mimic, a chest variant that runs away (off by default: ?mimic=1)
 import { GiantsQuest } from './giants.js';
 import { Vehicles } from './vehicles.js';
 import { MOUNTS, MOUNT_SKILL } from './mounts.js';
@@ -1239,18 +1240,21 @@ function syncHud(force) {
     const rc = !!g.skillFx?.recasts?.[id]?.ready; // round 31: a double cast's second cast is waiting (free)
     // (Roy 05.11: a skill with no cooldown shows the short wait of its own animation as its ring; cdTotal 0 hides the tooltip's cooldown line)
     return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIconOf(id), color: s.color, cd: cd > 0 && !rc ? Math.min(1, cd / cdRing(s)) : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, lockLvl: lockLv, desc: s.desc, cdTotal: s.cd, cdRing: cdRing(s), power: s.power, ult: !!s.ult };
-  }), barSlots()); }
+  }), barSlots(true)); }
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
 }
 g.syncHud = syncHud;
 // round 30 (Roy: "the skill bar shows all bound skills"): the places on the bar, in order: every place on a key (a skill, or one of
-// the first six still empty), regular ones by place, the ultimate's last. A skill with no key waits in the satchel and the key tray.
-function barSlots() {
+// the first six still empty), regular ones by place, the ultimate's last (only once she has one). A skill with no key waits in the satchel and the key tray.
+// ulthide (Roy 19.11: "until there is a ULT skill there is no point showing it on the HUD"): she has an ultimate when one sits on
+// place 3 (rpg.js Hero.setUlt, online jobs.js / skillsv4 put it there) and the skill table knows it
+function hasUlt(H) { const id = H?.slots?.[3]; return !!(id && SKILLS[id]); }
+function barSlots(hud = false) { // hud: for the HUD's own bar (syncHud); the skills window's strip and the keys window's bar keep the ULT place
   const H = g.hero, out = [];
   const n = Math.max(H.slots.length, 6);
   for (let i = 0; i < n; i++) if (i !== 3 && keys.keyOf('skill' + i) && (H.slots[i] || i < 6)) out.push(i);
-  if (keys.keyOf('skill3')) out.push(3);
+  if (keys.keyOf('skill3') && (!hud || hasUlt(H))) out.push(3); // ulthide (Roy 19.11): no ULT square until she has an ultimate; F stays its key
   return out;
 }
 // the skill on a place, cast (the bar's own button, a key, the touch arc). Round 30: a skill marked anyState (the mount's call, which
@@ -1476,6 +1480,10 @@ g.worldMove = worldMove;
 // facing it while she moves). The cursor on her figure (aimOnHer; then until the mouse moves AIMREL.move px), or over a window / the
 // HUD: the last heading stays (no jitter as it crosses her); before the mouse has aimed at all: as before. Keyboard only, the controller, touch, a mount and a
 // boat: no ctl.rel, as before. ?aimrel=0 turns it off (A/B).
+// movefeel (Roy 19.11: "AWSD actively go the way they are meant to go, and the mouse points where the character looks"): the keys
+// are NOT turned into her aim's frame any more: W / A / S / D walk her up / left / down / right on the screen as before run173
+// (worldMove); the aim only sets where she faces while she walks (ctl.rel, entities.js; her legs stride the way she really goes,
+// models.js gaitPhase legFree). The latch on her figure and the heading kept over the HUD are as before.
 const AIMREL = { on: (() => { try { return new URLSearchParams(location.search).get('aimrel') !== '0'; } catch { return true; } })(), dead: 1.2, px: 28, h: 1.8, move: 6, lock: { on: false, x: 0, y: 0 } };
 let relYaw = null; const _rf = new THREE.Vector3(), _rh = new THREE.Vector3();
 // the cursor on her figure on the screen (within AIMREL.px of the line from her feet to her head) or its ground point within AIMREL.dead m
@@ -1498,8 +1506,7 @@ function aimRelMove(ctl, p) {
   else if (L.on && relYaw === null) relYaw = p.facing;
   AIMREL.yaw = relYaw; // (read by tests/run173.mjs)
   if (relYaw === null || !keys) return;
-  const d = relYaw - (g.cam.yawCur + Math.PI), c = Math.cos(d), s = Math.sin(d), x = m.x, z = m.y; // (W is the camera's yaw + pi: worldMove)
-  m.x = x * c + z * s; m.y = -x * s + z * c; ctl.rel = relYaw;
+  ctl.rel = relYaw; // (movefeel: the keys stay the screen's; only her facing reads the aim)
 }
 g.aimRel = AIMREL;
 
@@ -1643,7 +1650,7 @@ function loop() {
       // aim78 (Roy 10.11: "wherever the mouse is, the character looks there"): Mouse and keyboard only, the cursor on the game
       // (not over a window or the HUD): standing she turns to it (entities.js Player); the controller, Keyboard only and touch have none
       ctl.look = ctl.aim && mouseScheme() && input.mouseIn !== false && (ui.mapOpen ? ui.mapLook?.(input.mx, input.my) : !overUI(input.mx, input.my)) ? ctl.aim : null; // (the open map: she looks at the cursor where the map lets her, ui.mapLook)
-      aimRelMove(ctl, p); // run173: WASD in her aim's frame (Mouse and keyboard)
+      aimRelMove(ctl, p); // run173 / movefeel: Mouse and keyboard, she faces the aim while WASD walk her the screen's way
       // Roy 04.11 ("you can't click them"): the person under the mouse (hover.js, the speech-bubble cursor) is the one a click
       // in town, or [E], talks to when she is within their reach, even with someone else a step nearer
       // (Roy 06.11: a left click talks whatever the left button is bound to: then what the button holds does not fire)
@@ -2484,14 +2491,35 @@ function openMap() {
   if (g.world.realm) { ui.toast(t(TX.noMapHere), 2500); return; } // (Roy 07.11: on the starting island the map opens too and shows the island alone: maps.js isleShown)
   g.map.open({
     onPick: (wp) => fastTravel(wp),
+    travelCost: { id: 'drachma', n: FAST_TRAVEL_FEE, name: ITEMS.drachma.name, icon: iconFor('drachma') }, // (Roy 19.11: the price on the map's "Travel here")
     onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap, { town: true }) : g.staff?.tpMode && staffAny() ? (x, z) => { const q = townSpot(g, x, z) || { x, z }; g.staff.logTp(q.x, q.z); mapTeleport(g, q.x, q.z, closeMap); } : null, // (STAFF: "/tp" alone, online/staff.js; the server logs it)
     groundHint: t(CX.tpHint), // code 20
   });
 }
 function closeMap() { ui.closeMap(); clock.getDelta(); clearEdges(); }
+// Roy 19.11 ("make teleporting to a city cost 700 money"): a waystone's fast travel (the only way a player teleports to a town;
+// free until now) costs FAST_TRAVEL_FEE drachmas. The map's "Travel here" shows the price (ui.js showPop, opts.travelCost); with
+// less in the purse she is told so (the satchel's "Not enough drachmas: 700 needed.") and stays; the drachmas go only when the
+// journey starts. Campaign: from the satchel. Online: the server takes them from the character's purse (g.fastTravelPay,
+// js/online/travelfee.js: rpc fast_travel_pay) and the purse here follows its answer. Not charged: the staff's /warp /tp and the
+// map's code-20 click (mapTeleport), deaths, the story's and quests' own moves, doors, portals, ferries, dungeons.
+const FAST_TRAVEL_FEE = 700;
+g.fastTravelFee = FAST_TRAVEL_FEE;
+let travelPaying = false;
+async function payFastTravel() {
+  const H = g.hero, fee = FAST_TRAVEL_FEE;
+  const broke = () => { ui.toast(satFmt(SAT.TX.noMoney, { p: fee.toLocaleString('en-US') }), 3500); audio.sfxPlay('ui'); return false; };
+  if (H.count('drachma') < fee) return broke();
+  if (g.fastTravelPay) { const r = await g.fastTravelPay(fee); if (r === 'broke') return broke(); return !!r; }
+  H.takeItem('drachma', fee); g.syncHud?.(true);
+  return true;
+}
 async function fastTravel(wp) {
   closeMap();
   if (g.inCombat() || g.storyFight || g.enemies.some((e) => e.state === 'chase' && e.pos.distanceTo(g.player.pos) < 20)) { ui.toast(t(TX.noTravelFight), 3000); return; } // round 30 (Roy): no fast travel in a fight
+  if (travelPaying) return;
+  travelPaying = true;
+  try { if (!(await payFastTravel())) return; } finally { travelPaying = false; }
   g.cutscene = true; audio.sfxPlay('fast_travel');
   await fade(1, .5);
   // Roy 3.11: a town's waystone brings her into the town itself, the middle of its square (the stone stands on the square's
@@ -2642,6 +2670,8 @@ g.bindSkill = bindSkill;
 // ---------------- the bar takes everything (Roy 09.11; quickbar.js, dragdrop.js) ----------------
 const itemIconCache = {};
 function itemIconUrl(id) { if (itemIconCache[id]) return itemIconCache[id]; iconFor(id).then((u) => { if (u) { itemIconCache[id] = u; syncHud(true); redrawKeyboard(); } }).catch(() => {}); return null; }
+// itemicons (Roy 19.11): an icon first given as its stand-in and drawn properly later (weapons.js iconFor, "so:icon") takes its place on the bar and the keys screen
+document.addEventListener('so:icon', (ev) => { const { url, ids } = ev.detail || {}; let hit = false; for (const k of ids || []) if (k in itemIconCache) { itemIconCache[k] = url; hit = true; } if (hit) { syncHud(true); redrawKeyboard(); } });
 // a draught, the EXP potion, a map or scroll: what the Use tab does with it
 function useBarItem(id) {
   if (g.state !== 'play' || g.cutscene || g.paused) return false;
@@ -3016,6 +3046,7 @@ function homeOpts(extra = {}) {
     onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
     canQuit: !!window.soShell?.launcher, // the desktop app only (a browser tab cannot close itself)
     onQuit: () => { try { window.close(); } catch { /* */ } },
+    veil: veilOut, // Roy 19.11: the home screen fades out to black before the world loads (see loadingScreen)
     onPlay: (n, data) => { setActiveSlot(n); ensureTouch(); startSlot(data); },
     onNew: (n) => { setActiveSlot(n); ensureTouch(); startSlot(null); },
     ...extra,
@@ -3039,6 +3070,7 @@ async function showSanctuary(n = {}) {
     onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
     canQuit: !!window.soShell?.launcher, onQuit: () => { try { window.close(); } catch { /* */ } },
     onSignOut: () => { audio.play('home', { fade: 2.5 }); createHome(document.getElementById('ui'), homeOpts({ notice: { key: 'onOutDone', kind: 'ok' } })); },
+    veil: veilOut, // Roy 19.11: the select fades out to black as she enters (see loadingScreen)
     onEnter: (row) => startOnline(row.id),
   });
 }
@@ -3047,8 +3079,8 @@ async function startOnline(id) {
   // (Roy, v42: "after choosing a character the temple shows from the inside for a moment, before the loading screen") the
   // select screen has just gone (sanctuary.js finish) and the server calls below take a moment; the loading screen goes up
   // now, in the same task, so the title's 3D scene behind the select is never seen. startGame keeps it; an error takes the
-  // select back under it first, then lifts it
-  const ld = loadingScreen();
+  // select back under it first, then lifts it. (Roy 19.11: it is the black veil now, faded in over the select: sanctuary opts.veil)
+  const ld = loadingScreen(); ld.solid(); // (the select's fade has had its 450 ms; a busy machine's is finished at once)
   musicAhead(true); // Roy 19.11 (the select's music plays on under the loading screen; see musicAhead)
   const back = async (n) => { musicAhead(false); try { await showSanctuary(n); } finally { ld.done(); } };
   const { P, M } = await onlineMods();
@@ -3083,14 +3115,74 @@ function ensureTouch() {
 }
 
 // ---------------- loading the world ----------------
+// Roy 19.11 ("rather not see a loading screen; I prefer FADE OUT + FADE IN"): no loading screen. The home screen / the
+// character select fades out to black (VEIL_OUT s: homeOpts / sanctuary opts.veil), the world loads under the black veil,
+// and once its first frame is drawn (the scene's shaders compiled, warmWorld) the veil goes and the game's own fade brings
+// the world in (VEIL_IN s). A load that runs past VEIL_HINT s shows a small green serpent chasing its own tail in the
+// bottom-right corner (Roy 19.11: "a loading circle, in green, that is a snake trying to catch its own tail ... small, at the
+// side of the screen"), so it never looks frozen: a CSS rotation, which the compositor runs even while the main thread is
+// busy building the world.
+const VEIL_OUT = .4, VEIL_IN = .6, VEIL_HINT = 2.5, WARM_CAP = 4000;
 function loadingScreen() {
-  // (online: startOnline put it up already, on leaving the character select; the same one goes on)
+  // (online: the select's veil, or startOnline's; the same one goes on)
   const was = document.getElementById('loading');
   if (was?.__ld) return was.__ld;
-  const el = document.createElement('div'); el.id = 'loading';
-  el.innerHTML = `<div class="ld-box"><p class="ld-title">${t(TX.loadingWorld)}</p><div class="ld-bar"><div class="ld-fill"></div></div><p class="ld-sub"></p></div>`;
+  const el = document.createElement('div'); el.id = 'loading'; el.setAttribute('role', 'status'); el.setAttribute('aria-label', t(TX.loadingWorld));
+  el.style.setProperty('--veil-out', VEIL_OUT + 's'); el.style.setProperty('--veil-hint', VEIL_HINT + 's');
+  el.innerHTML = `<div class="ld-hint" aria-hidden="true">${serpentRing()}</div>`;
   document.getElementById('ui').appendChild(el);
-  return (el.__ld = { set: (k, sub) => { el.querySelector('.ld-fill').style.width = Math.round(k * 100) + '%'; if (sub) el.querySelector('.ld-sub').textContent = t(sub); }, done: () => el.remove() });
+  return (el.__ld = { shown: Promise.resolve(), set: () => {}, solid: () => el.classList.add('solid'), done: () => el.remove() });
+}
+// the loading serpent (an ouroboros that never quite closes): pixel art on a 20 x 20 grid, drawn once as crisp SVG squares
+// (crispEdges, so sharp at any DPI). The head leads clockwise, the way the ring spins, with a gap of ~50 degrees to the tail
+// tip it is chasing; the body tapers from the head's neck to a one-pixel tail; a dark outline, an inner shade, a light outer
+// edge and a scale pattern; an eye with a glint, and a forked red tongue flicking into the gap. The game's greens (--ally).
+let serpentSvg = '';
+function serpentRing() {
+  if (serpentSvg) return serpentSvg;
+  const N = 20, C = N / 2, R = 6.6, GAP = 1.05, aH = -Math.PI / 2, span = 2 * Math.PI - GAP, grid = [];
+  const wrap = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const hx = C + Math.cos(aH) * R, hy = C + Math.sin(aH) * R;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const px = x + .5 - C, py = y + .5 - C, r = Math.hypot(px, py), back = wrap(aH - Math.atan2(py, px)); // 0 at the head, growing toward the tail
+    let k = null;
+    if (back <= span) { const s = 1 - back / span, w = .55 + 1.25 * Math.pow(s, .8); if (Math.abs(r - R) <= w) k = r < R - w * .35 ? 'in' : r > R + w * .45 ? 'out' : (Math.round(back * R) % 3 === 0 ? 'sc' : 'b'); }
+    if (Math.hypot((x + .5 - hx) / 1.25, y + .5 - hy) <= 1.9 && x + .5 - hx > -2.6) k = (y + .5 - hy > .9 ? 'in' : 'b'); // the head: wider than the neck, longer than it is tall, its jaw shaded
+    grid.push(k);
+  }
+  const at = (x, y) => (x < 0 || y < 0 || x >= N || y >= N ? null : grid[y * N + x]);
+  const put = (xy, k) => { grid[xy[1] * N + xy[0]] = k; };
+  // the head sits at the top, facing right (clockwise): eye up and toward the snout, a forked tongue straight into the gap
+  const X = Math.floor(hx), Y = Math.floor(hy);
+  put([X + 1, Y - 1], 'eye');
+  for (const [dx, dy] of [[3, 0], [4, 0], [5, -1], [5, 1]]) put([X + dx, Y + dy], 'tg');
+  const COL = { o: '#10260e', b: '#56c051', sc: '#3f9a3b', in: '#2f7a2a', out: '#93e383', eye: '#0b0f08', tg: '#e8604f' };
+  const out = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!at(x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const k = at(x + dx, y + dy); return k && k !== 'tg'; })) out.push([x, y]);
+  for (const [x, y] of out) grid[y * N + x] = 'o';
+  let rects = '';
+  for (let y = 0; y < N; y++) for (let x = 0; x < N;) { const k = grid[y * N + x]; let e = x + 1; while (k && e < N && grid[y * N + e] === k) e++; if (k) rects += `<rect x="${x}" y="${y}" width="${e - x}" height="1" fill="${COL[k]}"/>`; x = e; }
+  return (serpentSvg = `<svg class="ld-snake" viewBox="0 0 ${N} ${N}" shape-rendering="crispEdges">${rects}<rect x="${X + 1.5}" y="${Y - 1}" width=".5" height=".5" fill="#e9ffd8"/></svg>`);
+}
+// the veil fading in over what is on screen (the home screen, the select); resolves once it is black
+function veilOut() {
+  if (document.getElementById('loading')?.__ld) return document.getElementById('loading').__ld.shown;
+  const ld = loadingScreen(), el = document.getElementById('loading');
+  el.classList.add('clear'); void el.offsetWidth; el.classList.remove('clear');
+  // black when its transition ends; a busy machine that has not drawn the fade by then (counted from its first frame) goes on
+  // anyway, and the veil is made solid at once, so the scene behind the home screen is never seen
+  return (ld.shown = new Promise((r) => {
+    let on = false; const go = () => { if (on) return; on = true; el.classList.add('solid'); r(); };
+    el.addEventListener('transitionend', go, { once: true });
+    requestAnimationFrame(() => setTimeout(go, VEIL_OUT * 1000 + 250));
+  }));
+}
+// the world's first frame under the veil: every material in the scene compiled (capped: a slow machine never waits long),
+// then one frame drawn, black through the game's fade, so lifting the veil shows black and the fade in starts without a hitch
+async function warmWorld() {
+  g.fadeV = g.fadeTarget = 1; R.post.uniforms.fade.value = 1;
+  try { await Promise.race([R.renderer.compileAsync(g.scene, R.camera), new Promise((r) => setTimeout(r, WARM_CAP))]); } catch { /* drawn below anyway */ }
+  await frame(); await frame();
 }
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 // Roy 19.11 ("while the game loads after choosing a character, the music gets stuck"): the world's build blocks the main
@@ -3209,6 +3301,7 @@ async function startGame(sv) {
   for (const f of g._mvLadders || []) { try { f(); } catch (e) { console.warn('mastervil ladders', e); } } // village175b (Roy 15.11): the masters' towns' ladders (mastervil.js), once the climbing is installed
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
+  try { installMimic(g); } catch (e) { console.warn('mimic.js', e); } // Roy 19.11 (mimic.js): the chests' Cowardly Mimic variant
   g.ferry = new Ferry(g);
   try { installCorpses(g); } catch (e) { console.warn('corpse.js', e); } // combat57 (Roy 09.11): monster death animations
   try { installHitReact(g); } catch (e) { console.warn('hitreact.js', e); } // v31b (before the sound director: it defers the hurt voice to it)
@@ -3245,12 +3338,13 @@ async function startGame(sv) {
   ld.set(.95, TX.ldReady); await frame();
   g.map.startBuilding();
   snapCam();
+  await warmWorld(); // Roy 19.11: the first world frame is ready (black) before the veil lifts
   ld.done();
   g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
   musicAhead(false); // (a few seconds on: the first frames in the world still compile and warm)
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   herculesUiReady({ round: BUILD_ROUND, mode: isOnline() ? 'online' : 'campaign' }); // the HUD is up: the HERCULES badge, once per launch (js/hercules.js)
-  g.fadeV = 1; fade(0, 1.2);
+  g.fadeV = 1; fade(0, VEIL_IN); // (Roy 19.11: the fade in from black, was 1.2 s after the loading screen)
   if (sv.online && g.flags?.ctl) initCtl(g.flags.ctl); // the character's own control mode (controls.js)
   if (!sv.online) g.story.run(); // (BETA ONLINE: online characters do not play the main story, Roy 26.10)
   else import('./online/tutorial.js').then((m) => { g.tutorial = m.runTutorial(g, S, { input, running: () => Math.hypot(moveVector().x, moveVector().y) > .3 }); }).catch((e) => console.warn('[tutorial]', e)); // BETA ONLINE: Elder Kleon's first steps (Roy 26.10)

@@ -19,6 +19,7 @@ import { installCaveCycle } from './cavecycle.js';
 import { installInspect } from './inspect.js';
 import { installTrade } from './trade.js';
 import { installBank, installBanker } from './bank.js'; // Roy 1.11: the Banker in Elaia and the account bank panel (bank.js)
+import { installTravelFee } from './travelfee.js'; // Roy 19.11: fast travel's 700 drachmas, taken by the server (travelfee.js)
 import { installTranslate } from './translate.js'; // Roy 30.10: spontaneous translation of what players write
 import { installAdminChat } from '../admindrop.js'; // Roy 29.10: /? /admin /drop in the chat (admin checked on the server)
 import { installAcNotice } from './acnotice.js'; // Roy 31.10: the anticheat's ban line to everyone, GM alerts, my own ban
@@ -56,6 +57,7 @@ export function startOnlineLayer(g, { audio } = {}) {
 
   const bank = installBank(g, { sfx }); // the account bank: 10 slots shared by the account's characters (the server moves things: bank.js)
   installBanker(g, bank, { sfx });
+  installTravelFee(g); // Roy 19.11: a waystone's fast travel is paid on the server (main.js fastTravel asks g.fastTravelPay)
   let busy = false, parked = false, kickedSaid = false;
   async function up() {
     clearTimeout(retryT); retryT = null;

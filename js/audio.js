@@ -1029,6 +1029,8 @@ function wSwing(A, t, o, k, { f, dur, q, v, pan }) {
 
 // ---------------- sound effects ----------------
 // Each entry: f(A, t, opts) builds nodes on A (engine) starting at t; rv = reverb send, duck = [level, secs].
+// pq1melody: a pan pipe's note (a breathy sine with a soft octave over it and a puff of air at its start), for the grove's stones
+const panPipe = (A, t, f) => { A.tone(t, { f, a: .03, h: .2, d: .3, v: .2, vib: [5, 9, .12] }); A.tone(t, { w: 'triangle', f: f * 2, a: .03, h: .12, d: .22, v: .03 }); A.nz(t, { type: 'bandpass', f: f * 3, q: 3, a: .008, d: .1, v: .05 }); };
 const SFX = {
   // ----- combat (kept names) -----
   swing: { f(A, t) { const k = rnd(.9, 1.1); A.nz(t, { type: 'bandpass', q: 1.6, fc: [[0, 700 * k], [.07, 2600 * k], [.18, 900 * k]], a: .05, d: .14, v: .8 }); } },
@@ -1119,6 +1121,17 @@ const SFX = {
   inv_open: { rv: .1, f(A, t) { A.crinkle(t, .3, .7, 1100, .9, .014, .03); A.metal(t + .12, 2900, [1, 1.41], [.6, .3], [.08, .06], .08); A.metal(t + .19, 3300, [1, 1.41], [.6, .3], [.08, .06], .06); } },
   inv_close: { rv: .1, f(A, t) { A.crinkle(t, .2, .6, 1000, .9, .014, .03); A.nz(t + .16, { type: 'lowpass', f: 350, d: .06, v: .4 }); A.metal(t + .05, 3100, [1, 1.41], [.6, .3], [.08, .06], .06); } },
   bell: { rv: .7, f(A, t) { A.metal(t, 330, [.5, 1, 1.19, 1.5, 2, 2.5, 3, 4.2], [.3, .45, .3, .2, .4, .15, .1, .06], [3.5, 2.8, 2.2, 1.8, 1.5, 1, .8, .5], .25); A.nz(t, { type: 'highpass', f: 2000, d: .015, v: .3 }); } },
+  // pq1melody (Roy 19.11, the grove's flute stones, copied by ear): four notes far apart and short, one per stone: a pan pipe low
+  // (D4), middle (G4) and high (D5), and a small bright chime (C6) for the bell stone; and a comic spring "boing" for a wrong song
+  pan_lo: { rv: .55, f(A, t) { panPipe(A, t, 293.66); } },
+  pan_mid: { rv: .55, f(A, t) { panPipe(A, t, 392); } },
+  pan_hi: { rv: .55, f(A, t) { panPipe(A, t, 587.33); } },
+  pan_bell: { rv: .6, f(A, t) { A.metal(t, 1046.5, [1, 2.76, 5.4], [.55, .22, .08], [.7, .35, .18], .2); A.nz(t, { type: 'highpass', f: 4000, d: .012, v: .12 }); } },
+  boing: { rv: .25, f(A, t) {
+    A.tone(t, { w: 'triangle', fc: [[0, 120], [.05, 340], [.65, 140]], a: .004, h: .08, d: .55, v: .3, vib: [17, 110, 0] });
+    A.tone(t, { fc: [[0, 240], [.05, 680], [.65, 280]], a: .004, h: .04, d: .45, v: .07, vib: [17, 110, 0] });
+    A.nz(t, { type: 'lowpass', f: 500, d: .04, v: .14 });
+  } },
   // round 22 (Roy: the doors don't sound good, and each kind of door needs its own sound): door_<kind>, opts.open
   // (default true; false = it shuts). audio.door(kind, open) picks one; 'door' alone (opts.kind) stays for old callers.
   door: { rv: .3, f(A, t, o) { SFX['door_' + doorKind(o.kind)].f(A, t, o); } },

@@ -573,7 +573,44 @@ export function updateHands(r, st) {
 // forearm, as a real arm turns the forearm rather than the wrist; what the wrist still bends is only its own play
 // (rigbatch.js bendOf: the wrist's share goes to the forearm with neither turn). Every other pose hangs straight.
 const _rlq = new THREE.Quaternion(), _ru = new THREE.Vector3();
+// daggerhand (Roy 19.11: "notice the character's HAND is simply flipped ... look at how the OTHER hand looks and do a MIRROR;
+// all that is needed after that is to arrange the fingers so they grip the weapon"): the hand that holds a dagger (weapons.js
+// style 'dagger') is no longer turned with the dagger (the turn about the handle above put it thumb down, palm away from her,
+// off the end of the forearm, wherever the blade pointed down or along the arm). It sits on its forearm as her empty hand
+// does, straight off the wrist, its palm to her side (the mirror of the other hand: the hand bone's turn taken out), the
+// fingers closed round the grip; then only the wrist gives, a little (DAGGER_WRIST), to lay the fist's line on the hilt's.
+// Fourth pass (Roy 19.11: "she still holds the weapon REVERSED"; his references): the hammer grip always, the blade out of the
+// thumb's side and the pommel under the little finger. The hung hand's thumb points in at her thigh, so first the forearm
+// turns the fist about its own length (as a real one does) until the thumb's side looks along the hilt toward the blade, her
+// palm to her thigh; the wrist then gives the rest (DAGGER_WRIST). Where the hilt lies nearly along the forearm that turn
+// has no direction and fades out (DAGGER_TWIST). A fist dagger (a katar, a push
+// dagger, claws: models.js seatGrip, r.fistR) closes round its cross bar instead (the weapon's x), the forearm turning as
+// far as that takes. The dagger itself is where the poses put it. Every frame, nothing built.
+export const DAGGER_WRIST = 42 * Math.PI / 180; // (60 at first; 25 in the third pass, when the fist did not turn to the hilt; 42 with the hammer grip: what a wrist gives toward the little finger)
+export const DAGGER_TWIST = .35; // (the hilt's share across the forearm under which the forearm's turn fades)
+const _dq = new THREE.Quaternion(), _dr = new THREE.Quaternion(), _da = new THREE.Vector3(), _dw = new THREE.Vector3(), _dI = new THREE.Quaternion(), _dy = new THREE.Vector3(), _dp = new THREE.Vector3();
+function daggerHand(r, side, h) {
+  const W = side === 'L' ? r.weaponL : r.weaponR, H = r['hand' + side];
+  if (!W || W.userData.style !== 'dagger' || W.parent !== H || W.visible === false || !h.pose.startsWith('grip:') || h.skin.parent !== H || H.parent !== r['elbow' + side]) return false;
+  _dq.copy(H.quaternion).invert(); // the forearm's frame in the hand bone's space: the hand as the empty one hangs
+  _da.set(0, 0, 1).applyQuaternion(_dq); // that fist's line
+  const fist = r['fist' + side] > 0;
+  if (fist) _dw.set(1, 0, 0).applyQuaternion(W.quaternion); else _dw.set(0, 0, 1).applyQuaternion(W.quaternion); // the bar, or the hilt
+  if (fist && _da.dot(_dw) < 0) _dw.negate(); // (a bar is held either way round; a hilt only in the hammer grip: the blade out of the thumb's side, fourth pass)
+  _dw.normalize();
+  if (!fist) { // the forearm's turn: the thumb's side round to the hilt's side of the forearm
+    _dy.set(0, 1, 0).applyQuaternion(_dq); _dp.copy(_dw).addScaledVector(_dy, -_dw.dot(_dy)); const l = _dp.length();
+    if (l > 1e-4) { _dr.setFromUnitVectors(_da, _dp.multiplyScalar(1 / l)); if (l < DAGGER_TWIST) _dr.slerp(_dI, 1 - l / DAGGER_TWIST); _dq.premultiply(_dr); _da.applyQuaternion(_dr); }
+  }
+  _dr.setFromUnitVectors(_da, _dw);
+  if (!fist) { const t = 2 * Math.acos(Math.min(1, Math.abs(_dr.w))); if (t > DAGGER_WRIST) _dr.slerp(_dI, 1 - DAGGER_WRIST / t); }
+  _dq.premultiply(_dr);
+  h.skin.quaternion.copy(_dq); if (h.nail) h.nail.quaternion.copy(_dq); if (h.wrap) h.wrap.quaternion.copy(_dq); if (h.line) h.line.quaternion.copy(_dq);
+  h.roll = NaN; // (the turn about the handle is set again when the hand holds something else)
+  return true;
+}
 function roll(r, side, h) {
+  if (daggerHand(r, side, h)) return;
   const H = r['hand' + side];
   let a = 0;
   if (h.pose.startsWith('grip:') && h.skin.parent === H && H.parent === r['elbow' + side]) {
@@ -581,7 +618,7 @@ function roll(r, side, h) {
     const l = Math.hypot(_ru.x, _ru.y);
     a = l > .25 ? Math.atan2(-_ru.x, _ru.y) : h.roll || 0; // (a handle along the forearm: no way round it is better, keep the last)
   }
-  if (a === (h.roll || 0)) return;
+  if (a === h.roll || a === (h.roll || 0) && h.roll === h.roll) return;
   h.roll = a;
-  for (const m of [h.skin, h.nail, h.wrap, h.line]) if (m) m.rotation.z = a;
+  for (const m of [h.skin, h.nail, h.wrap, h.line]) if (m) m.rotation.set(0, 0, a);
 }

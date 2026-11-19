@@ -13,7 +13,8 @@ const HD_PX = 13e5; // hd: the most pixels the canvas is drawn at
 // v31b (Roy's satchel, option 4 "Side Satchel"): the preview is a small figure inside the satchel drawer now; `size` is the
 // canvas's drawn size in css px (3:4), rendered at half that (shown 2x: hard pixels like the game), or at it with LOOK.native.
 // hd: drawn at the screen's own pixels (up to 2x them, within HD_PX), smooth, with a lit-from-the-side look
-export function createPreview(canvas, { size: css = [198, 264], hd = false } = {}) {
+// steady (invpreview, the satchel's figure): her frame from a fixed column of her body, drawn 0.8 of it (REF below)
+export function createPreview(canvas, { size: css = [198, 264], hd = false, steady = false } = {}) {
   let scale = 1;
   const size = (css) => {
     if (!hd) return LOOK.native ? css.map(Math.round) : css.map((v) => Math.round(v / 2));
@@ -38,13 +39,40 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
   // doesn't pump), and at once when her gear changes (refit). Round 33 INV2 (Roy: "she should be right in the middle of the
   // window"): the frame is centred on HER BODY: her hips sideways, her head-to-feet column (helmet included) up and down.
   // Wings, weapons and shields widen the frame only up to EXTRA x what her body needs; past that they are cut at the edge.
-  const FIT = { box: null, pts: [], body: [], samples: [], t: 0, d: 0, sx: 0, sy: 0, snap: true, tC: null, tBody: [], tPts: [] };
+  const FIT = { box: null, pts: [], body: [], samples: [], t: 0, d: 0, sx: 0, sy: 0, snap: true, tC: null, tBody: [], tPts: [], ref: null };
   const M = { top: .92, bot: .86, side: .92 }; // the share of the canvas she may fill (the bottom keeps room for the hint line)
-  const EXTRA = 1.3;
+  const EXTRA = 1.3; // (invpreview: not in the satchel's figure any more, see REF below)
   // pose170c (Roy 15.11: the spear's point up): a spear, staff or polearm stands upright beside her, its head well above her
   // own; the frame may widen further for it, so the head is not cut off at the top of the window
   const EXTRA_SHAFT = 1.6, SHAFTED = new Set(['spear', 'polearm', 'staff']);
   const TURN = { on: !/[?&]pvturn=0\b/.test(location.search), n: 36 }; // (pose170: the frame the same from every side, turnSets)
+  // invpreview (Roy 19.11: "every time you put a garment on her, her size changes a little"; "make her 20% smaller"): her
+  // body's frame came from the boxes of the meshes she wore, so a dress, a cuirass or a helmet changed the distance. Now the
+  // frame is solved for a fixed column of her own body, read from her skeleton (never from what she wears): round the line
+  // up through her hips, REF.rad wide, from her soles (her root, raised with her when flight wings lift her) to REF.top above
+  // the middle of her head. Then ONE framing for every loadout (coordinator for Roy, 19.11: a weapon swap must not change her
+  // size either): ROOM x that fit (the room a polearm's head and spread wings need), drawn SMALL (0.8) of it. Nothing she
+  // wears or holds moves the camera. The wheel only comes closer than this (ui.js). Only with `steady` (the satchel's
+  // figure); without it (online/inspect.js) the frame is as before.
+  // The column is read once per body (her own, or an online hero's build) and kept: how she stands with one weapon or
+  // another (a two-handed guard sinks her head a few cm) never changes it afterwards.
+  const REF = { rad: .46, top: .34 }, ROOM = 1.525, SMALL = steady ? .8 : 1, headC = new THREE.Vector3(), refOf = new Map();
+  function refRing(r) {
+    const hip = r.hip || r.torso; r.root.updateMatrixWorld(true); invM.copy(r.root.matrixWorld).invert();
+    const lift = r.wings?.length && r._hov ? r._hov.y || 0 : 0; // (flight wings lift her body .4 m: the column rises with her, the same height)
+    const key = `${r.isV ? 'v' : ''}|${r.look?.body || ''}`;
+    let k = refOf.get(key);
+    if (!k) {
+      k = { hx: 0, hz: 0, h: 1.85 };
+      if (hip) { hip.getWorldPosition(V3).applyMatrix4(invM); k.hx = V3.x; k.hz = V3.z; }
+      if (r.head) { r.head.localToWorld(headC.set(0, .19, 0)).applyMatrix4(invM); k.h = headC.y - lift + REF.top; }
+      refOf.set(key, k);
+    }
+    const { hx, hz } = k, top = lift + k.h;
+    const out = new Float32Array(TURN.n * 6);
+    for (let j = 0; j < TURN.n; j++) { const a = j / TURN.n * Math.PI * 2, x = hx + Math.sin(a) * REF.rad, z = hz + Math.cos(a) * REF.rad; out.set([x, lift, z, x, top, z], j * 6); }
+    return { sets: [out], c: new THREE.Vector3(hx, (lift + top) / 2, hz) };
+  }
   const tmpM = new THREE.Matrix4(), invM = new THREE.Matrix4(), V3 = new THREE.Vector3();
   // what is not her body: wings (the back socket), the weapons in or on her, the shield on her arm or back
   const extrasOf = (r) => new Set([r.backSock, r.weaponR, r.weaponL, r.shieldL, r.shieldBase, r.shieldBack, r.sword, r.shield].filter(Boolean));
@@ -76,6 +104,7 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     const m = measure(r); if (!m) return FIT.box;
     FIT.samples.push(m); if (FIT.samples.length > 6) FIT.samples.shift(); // ~2 s of her poses (wings beat, braids swing)
     FIT.box = FIT.samples.reduce((u, x) => u.union(x.box), new THREE.Box3()); FIT.pts = FIT.samples.map((x) => x.pts); FIT.body = FIT.samples.map((x) => x.body);
+    if (steady) FIT.ref = refRing(r); // (invpreview: her body's fixed column, from her skeleton)
     if (TURN.on) turnSets(r);
     return FIT.box;
   }
@@ -110,12 +139,14 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
     const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), tanH = tanV * cam.aspect;
     const dir = new THREE.Vector3(Math.sin(a), .2, Math.cos(a)).normalize(); // from the target towards the camera
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize(), up = new THREE.Vector3().crossVectors(dir, right).normalize();
-    const turn = TURN.on && FIT.tC, BODY = turn ? FIT.tBody : FIT.body, ALL = turn ? FIT.tPts : FIT.pts; // (pose170: the rings round her column)
-    const cl = turn ? FIT.tC.clone() : box.getCenter(new THREE.Vector3()), c = cl.clone().applyMatrix4(r.root.matrixWorld);
+    const turn = TURN.on && FIT.tC, ALL = turn ? FIT.tPts : FIT.pts; // (pose170: the rings round her column)
+    const BODY = steady ? FIT.ref.sets : turn ? FIT.tBody : FIT.body; // (invpreview: her body's fixed column, whatever she wears)
+    const cl = steady ? FIT.ref.c.clone() : turn ? FIT.tC.clone() : box.getCenter(new THREE.Vector3()), c = cl.clone().applyMatrix4(r.root.matrixWorld);
     r.root.getWorldQuaternion(qi).invert(); r.root.getWorldScale(wsc); const s = wsc.y || 1;
     const R0 = right.clone().applyQuaternion(qi).multiplyScalar(s), U0 = up.clone().applyQuaternion(qi).multiplyScalar(s), D0 = dir.clone().applyQuaternion(qi).multiplyScalar(s);
-    const fz = turn ? 0 : 1; // (the rings: their silhouette, width and height, without the depth a ring has and her shape has not)
-    const each = (sets, fn) => { for (const P of sets) for (let i = 0; i < P.length; i += 3) { const x = P[i] - cl.x, y = P[i + 1] - cl.y, z = P[i + 2] - cl.z; fn(x * R0.x + y * R0.y + z * R0.z, x * U0.x + y * U0.y + z * U0.z, fz * (x * D0.x + y * D0.y + z * D0.z)); } };
+    const fzA = turn ? 0 : 1; // (the rings: their silhouette, width and height, without the depth a ring has and her shape has not)
+    const fz = steady ? 0 : fzA; // (invpreview: her fixed column is a ring too)
+    const each = (sets, fn) => { const k = sets === BODY ? fz : fzA; for (const P of sets) for (let i = 0; i < P.length; i += 3) { const x = P[i] - cl.x, y = P[i + 1] - cl.y, z = P[i + 2] - cl.z; fn(x * R0.x + y * R0.y + z * R0.z, x * U0.x + y * U0.y + z * U0.z, k * (x * D0.x + y * D0.y + z * D0.z)); } };
     const solve = (sets, cx, cy) => { // the nearest distance at which every point fits, the target shifted (cx, cy) along right / up
       let d = 0;
       each(sets, (px, py, pz) => { const x = px - cx, y = py - cy; d = Math.max(d, pz + Math.abs(x) / (M.side * tanH), pz + (y > 0 ? y / (M.top * tanV) : -y / (M.bot * tanV))); });
@@ -133,9 +164,11 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false } = {
       cy += (y0 + y1) / 2 * d * tanV * (M.top + M.bot) / 2;
       d = solve(BODY, cx, cy);
     }
-    // her gear may widen the frame, up to EXTRA x her body's own fit (then the edge cuts it)
-    const dAll = solve(ALL, cx, cy);
-    d = Math.max(d, Math.min(dAll, d * (SHAFTED.has(r.weaponR?.userData?.style) ? EXTRA_SHAFT : EXTRA)));
+    // her gear may widen the frame, up to EXTRA x her body's own fit (then the edge cuts it). invpreview (steady): one fixed
+    // room instead, whatever she wears or holds (ROOM, above), drawn 0.8 of the fit (Roy: 20% smaller)
+    if (steady) d *= ROOM;
+    else d = Math.max(d, Math.min(solve(ALL, cx, cy), d * (SHAFTED.has(r.weaponR?.userData?.style) ? EXTRA_SHAFT : EXTRA)));
+    d /= SMALL;
     // smoothed (a turn or a new piece eases the frame rather than jumping it); the first frame and a refit snap
     const k = FIT.snap ? 1 : Math.min(1, dt * 6);
     FIT.d += (d - FIT.d) * k; FIT.sx += (cx - FIT.sx) * k; FIT.sy += (cy - FIT.sy) * k; FIT.snap = false;

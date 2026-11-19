@@ -2,14 +2,14 @@
 // "-- gm_registry:begin" and "-- gm_registry:end" of server/supabase/migrations/20261214100000_gm_commands.sql.
 //   node tools/gm/make-registry-sql.mjs           rewrite the block in the migration
 //   node tools/gm/make-registry-sql.mjs --check   exit 1 when the migration's block (or setup.sql's copy) is not what the registry makes
-// setup.sql is not rewritten here (it is appended to by hand, Documentation/GM_COMMANDS.md); --check reads it too.
+// setup.sql is rebuilt from the migrations by node server/supabase/make-setup.mjs; --check reads it too (its last block).
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMMANDS } from '../../js/online/gmcmd/registry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const MIG = path.join(ROOT, 'server/supabase/migrations/20261214100000_gm_commands.sql');
+const MIG = path.join(ROOT, 'server/supabase/migrations/20261224100000_gm_admin_events.sql');
 const SETUP = path.join(ROOT, 'server/supabase/setup.sql');
 const BEGIN = '-- gm_registry:begin', END = '-- gm_registry:end';
 
@@ -33,7 +33,8 @@ export function registryBlock(list = COMMANDS) {
     END,
   ].join('\n');
 }
-const blockOf = (text) => { const a = text.indexOf(BEGIN), b = text.indexOf(END); return a < 0 || b < a ? null : text.slice(a, b + END.length); };
+// (the LAST block of a file: setup.sql holds the older migration's block first and this one's after it)
+const blockOf = (text) => { const a = text.lastIndexOf(BEGIN), b = text.lastIndexOf(END); return a < 0 || b < a ? null : text.slice(a, b + END.length); };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const want = registryBlock(), mig = readFileSync(MIG, 'utf8');
@@ -48,6 +49,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   } else {
     const have = blockOf(mig); if (have == null) { console.error('no gm_registry block in ' + MIG); process.exit(1); }
     writeFileSync(MIG, mig.replace(have, want));
-    console.log(`written: ${path.relative(ROOT, MIG)} (${COMMANDS.length} commands); setup.sql: paste the same block by hand`);
+    console.log(`written: ${path.relative(ROOT, MIG)} (${COMMANDS.length} commands); then: node server/supabase/make-setup.mjs`);
   }
 }

@@ -393,18 +393,19 @@ export default withAura({
   },
 
   // ---- Dagger Rain (AOE, the job's 8th): a small volley: she flings a fistful upward; on the circle she chose (telegraphed),
-  // steel daggers drop tip-down in three waves and stand in the ground a moment; up to 6 foes, 3 blows each
+  // steel daggers drop tip-down in two waves and stand in the ground a moment; up to 6 foes, 2 blows each (Roy 19.11: a job-1
+  // skill at most 2 ticks, skillsv4/ticks.js: was three waves of .45, the same 1.35 in all)
   'SKL-087': {
     e: { tgt: 'point', range: 8, radius: 2.6, cap: 6, los: true, tele: true, anim: 'prophecy', dur: .9, el: 'shadow', tags: ['physical', 'aoe', 'thrown'],
-      hits: [{ at: .55, beu: .45, n: 3, every: .14 }], cost: 32, fx2d: false,
-      desc: L('מטח סכינים קטן נופל מהשמיים על המעגל שנבחר, בשלושה גלים, על עד 6 אויבים.', 'A small volley of daggers falls from the sky onto the circle you choose, in three waves, on up to 6 foes.', 'Una pequeña lluvia de dagas cae del cielo sobre el círculo que eliges, en tres oleadas, sobre hasta 6 enemigos.') },
+      hits: [{ at: .55, beu: .675, n: 2, every: .28 }], cost: 32, fx2d: false,
+      desc: L('מטח סכינים קטן נופל מהשמיים על המעגל שנבחר, בשני גלים, על עד 6 אויבים.', 'A small volley of daggers falls from the sky onto the circle you choose, in two waves, on up to 6 foes.', 'Una pequeña lluvia de dagas cae del cielo sobre el círculo que eliges, en dos oleadas, sobre hasta 6 enemigos.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
       play('sv4_087_toss', .9);
       c.kit.debris(at(p, p.facing, .3, 1.3), { n: 4, colors: ['#e8ecf2', '#9a8ad0'], size: .07, speed: .6, up: 9, gravity: 10, life: .45 });
-      // three waves of four daggers; each wave lands on its blow (.55, .69, .83), dropping from 4.5 m for .2 s
+      // two waves of four daggers; each wave lands on its blow (.55, .83), dropping from 4.5 m for .2 s
       const SPOT = [[.15, .3], [1.6, .55], [3.3, .7], [4.8, .4], [.9, .85], [2.4, .2], [4.1, .9], [5.6, .6], [.5, .62], [2.0, .9], [3.7, .25], [5.2, .8]];
-      for (let w = 0; w < 3; w++) c.at(.35 + w * .14, null, () => {
+      for (let w = 0; w < 2; w++) c.at(.35 + w * .28, null, () => {
         const P = c.point; if (!P) return;
         for (let j = 0; j < 4; j++) {
           const [a, r] = SPOT[w * 4 + j], x = P.x + Math.sin(a) * r * 2.4, z = P.z + Math.cos(a) * r * 2.4, gy = c.kit.raw.ground(x, z, P.y);
@@ -415,8 +416,8 @@ export default withAura({
       runStd(c, {
         telegraph(c, pt, life) { c.kit.telegraph(pt, { r: 2.6, life, color: '#b48aff' }); },
         impact(c, h, ctr, foes, i) {
-          if (i === 2) { c.kit.shock(ctr, { color: '#b48aff', r0: .4, r1: 2.8, life: .3 }); g.shake?.(.1); }
-          play('sv4_087_thunk', .6 + i * .15);
+          if (i === 1) { c.kit.shock(ctr, { color: '#b48aff', r0: .4, r1: 2.8, life: .3 }); g.shake?.(.1); }
+          play('sv4_087_thunk', .6 + i * .3);
         },
       });
     },
@@ -652,12 +653,13 @@ export default withAura({
     },
   },
 
-  // ---- Twilight Execution (ULTIMATE II): a dusk ring closes under one foe (the telegraph); eight shadow cuts fall on it from
+  // ---- Twilight Execution (ULTIMATE II): a dusk ring closes under one foe (the telegraph); three shadow cuts fall on it from
   // every side, stunning it, while she stands still; then a guillotine of dusk drops on it and strikes everyone round it
+  // (Roy 19.11: a job-2 skill at most 4 ticks, skillsv4/ticks.js: was eight cuts of .25, the same 2.0 in the cuts)
   'SKL-095': {
     e: { tgt: 'mark', range: 6, radius: 2.6, cap: 6, los: true, tele: true, anim: 'ult', dur: 1.9, el: 'shadow', tags: ['physical', 'single', 'ultimate', 'execute'], ult: true,
-      hits: [{ at: .75, beu: .25, n: 8, every: .08 }, { at: 1.45, beu: 1.0, heavy: true, r: 2.6 }], cc: [{ k: 'stun', dur: .9, elite: .5, boss: 0 }], cost: 250, cd: 90, fx2d: false,
-      desc: L('הדמדומים יורדים על אויב אחד: שמונה חיתוכי צל מכל הצדדים מהממים אותו, ואז להב גיליוטינה נופל עליו ופוגע גם בכל מי שסביבו (עד 6). בלי לזוז מהמקום.', 'Dusk falls on one foe: eight shadow cuts from every side stun it, then a guillotine blade falls on it and strikes everyone round it too (6 at most). All without moving from your place.', 'El crepúsculo cae sobre un enemigo: ocho cortes de sombra desde todos los lados lo aturden y luego una hoja de guillotina cae sobre él y golpea también a todos a su alrededor (6 como máximo). Sin moverte de tu sitio.') },
+      hits: [{ at: .75, beu: .6667, n: 3, every: .28 }, { at: 1.45, beu: 1.0, heavy: true, r: 2.6 }], cc: [{ k: 'stun', dur: .9, elite: .5, boss: 0 }], cost: 250, cd: 90, fx2d: false,
+      desc: L('הדמדומים יורדים על אויב אחד: שלושה חיתוכי צל מכל הצדדים מהממים אותו, ואז להב גיליוטינה נופל עליו ופוגע גם בכל מי שסביבו (עד 6). בלי לזוז מהמקום.', 'Dusk falls on one foe: three shadow cuts from every side stun it, then a guillotine blade falls on it and strikes everyone round it too (6 at most). All without moving from your place.', 'El crepúsculo cae sobre un enemigo: tres cortes de sombra desde todos los lados lo aturden y luego una hoja de guillotina cae sobre él y golpea también a todos a su alrededor (6 como máximo). Sin moverte de tu sitio.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
       play('sv4_095_dusk', 1);
@@ -671,11 +673,11 @@ export default withAura({
         impact(c, h, ctr, foes, i) {
           const T = alive(c.markTgt) ? c.markTgt : null, P = T ? topOf(T, .55) : { x: ctr.x, y: ctr.y + 1, z: ctr.z };
           if (!h.heavy) {
-            // a cut from the side i: the eight go round the foe, dusk and violet in turn
-            const a = i * TAU / 8 + .4;
+            // a cut from the side i: the three go round the foe, dusk and violet in turn
+            const a = i * TAU / 3 + .4;
             slash(c, { x: P.x - Math.sin(a) * .25, y: P.y + (i % 2 ? .2 : -.1), z: P.z - Math.cos(a) * .25 }, a, { pal: i % 2 ? P_DUSK2 : P_DUSK, pk: i % 2 ? 'dv' : 'dk', px: .08, roll: (i % 3 - 1) * .9, tilt: -.25, s0: .7, s1: 1.25, life: .18, kind: i % 3 ? 'cut' : 'cleave', thick: 1.2, motif: 'ember', mn: 2 });
             if (T) kflash(c, P, { color: i % 2 ? '#e080ff' : '#ffb08a', r: .7, life: .08 });
-            play('sv4_095_cut', .5 + i * .05);
+            play('sv4_095_cut', .5 + i * .15);
             return;
           }
           // the guillotine: a tall crescent drops from 3.4 m in .12 s
@@ -762,19 +764,20 @@ export default withAura({
     },
   },
 
-  // ---- Sevenfold Cut (STRIKE): seven blows at a changing rhythm: three fast, three short-and-sharp, one heavy to end (the
-  // crescents turn from silver to rose, the last a white-rose cross); up to 2 foes
+  // ---- Sevenfold Cut (STRIKE): six blows at a changing rhythm: three fast, two short-and-sharp, one heavy to end (the
+  // crescents turn from silver to rose, the last a white-rose cross); up to 2 foes (Roy 19.11: a job-3 skill at most 6 ticks,
+  // skillsv4/ticks.js: was seven, six of .45 and the heavy .7; the same 3.4 in all)
   'SKL-096': {
     e: { tgt: 'melee', range: 2.8, arc: 1.6, cap: 2, los: true, anim: 'flurry', dur: .9, el: 'shadow', tags: ['physical', 'cone', 'combo'],
-      hits: [{ at: .1, beu: .45 }, { at: .17, beu: .45 }, { at: .23, beu: .45 }, { at: .37, beu: .45 }, { at: .43, beu: .45 }, { at: .49, beu: .45 }, { at: .68, beu: .7, heavy: true }], cost: 40, fx2d: 'flare',
-      desc: L('שבע פגיעות בקצב משתנה: שלוש מהירות, שלוש חדות ואחת כבדה לסיום, על עד 2 אויבים.', 'Seven blows at a changing rhythm: three fast, three sharp and one heavy to end, at up to 2 foes.', 'Siete golpes a ritmo cambiante: tres rápidos, tres secos y uno pesado para terminar, a hasta 2 enemigos.') },
+      hits: [{ at: .1, beu: .54 }, { at: .17, beu: .54 }, { at: .23, beu: .54 }, { at: .37, beu: .54 }, { at: .49, beu: .54 }, { at: .68, beu: .7, heavy: true }], cost: 40, fx2d: 'flare',
+      desc: L('שש פגיעות בקצב משתנה: שלוש מהירות, שתיים חדות ואחת כבדה לסיום, על עד 2 אויבים.', 'Six blows at a changing rhythm: three fast, two sharp and one heavy to end, at up to 2 foes.', 'Seis golpes a ritmo cambiante: tres rápidos, dos secos y uno pesado para terminar, a hasta 2 enemigos.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
-      const ROLL = [.6, -.5, .2, 1.1, -1.0, .1, 0], hs = c.e.hits;
+      const ROLL = [.6, -.5, .2, 1.1, -1.0, 0], hs = c.e.hits;
       runStd(c, {
         impact(c, h, ctr, foes) {
           const i = hs.indexOf(h), f = foes[0], P = f ? topOf(f, .55) : at(p, p.facing, 1.6, 1);
-          if (i < 6) {
+          if (i < 5) {
             slash(c, P, p.facing + (i % 2 ? .25 : -.25), { pal: i < 3 ? P_SILVER : P_ROSE, pk: i < 3 ? 'sv' : 'ro', px: .07, roll: ROLL[i], tilt: -.6, s0: .55, s1: 1.1, life: .16, kind: 'flick', size: 2.4 + i * .25, thick: .8, motif: i === 6 ? 'star' : 'spark', mn: i === 6 ? 3 : 1 });
             if (f) kflash(c, P, { color: i < 3 ? '#ffffff' : '#ff9ac0', r: .55, life: .09 });
             play('sv4_096_cut', .55 + i * .06);
@@ -907,10 +910,11 @@ export default withAura({
 
   // ---- Dance of Twelve Blades (ULTIMATE III): a ring of light is drawn round her (the telegraph) while twelve shadow blades
   // rise round her one by one; they whirl out to 5 m, each striking every foe in the ring in turn, then fly up and plunge into
-  // the ground round her all at once: a last heavy blow that throws the light ones up (10 foes at most)
+  // the ground round her all at once: a last heavy blow that throws the light ones up (10 foes at most). Roy 19.11 (a job-3
+  // skill at most 6 ticks, skillsv4/ticks.js): the whirl of the twelve strikes in 4 beats of .6 (was 12 of .2, the same 2.4)
   'SKL-103': {
     e: { tgt: 'around', radius: 5, cap: 10, los: true, tele: true, anim: 'ult', dur: 2.3, el: 'shadow', tags: ['physical', 'aoe', 'ultimate'], ult: true,
-      hits: [{ at: .85, beu: .2, n: 12, every: .065 }, { at: 1.85, beu: 1.05, heavy: true }], cost: 250, cd: 100, fx2d: false,
+      hits: [{ at: .85, beu: .6, n: 4, every: .238 }, { at: 1.85, beu: 1.05, heavy: true }], cost: 250, cd: 100, fx2d: false,
       desc: L('תריסר להבי צל עולים סביבך אחד אחרי השני, מסתחררים ופוגעים בכל אויב ברדיוס 5 מטרים, ואז ננעצים באדמה בבת אחת ומעיפים את הקלים שבהם. עד 10 אויבים.', 'Twelve shadow blades rise round you one by one, whirl and strike every foe within 5 m, then plunge into the ground all at once and throw the light ones up. 10 foes at most.', 'Doce hojas de sombra se alzan a tu alrededor una a una, giran y golpean a todo enemigo a 5 m, y luego se clavan en el suelo a la vez y lanzan por el aire a los ligeros. 10 enemigos como máximo.') },
     run(c) {
       const p = c.p, g = c.g; pose(c);
@@ -932,7 +936,7 @@ export default withAura({
         telegraph(c, pt, life) { c.kit.telegraph(p.pos, { r: 5, life, color: '#ff6a9a' }); },
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) {
-            if (i % 3 === 0) play('sv4_103_whirl', .5 + i * .03);
+            play('sv4_103_whirl', .5 + i * .09);
             return;
           }
           // (the twelve blades standing in the ground are the picture; a wall of rose light and the crack under them, no more)

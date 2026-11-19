@@ -22,7 +22,7 @@
 // ONLINE ONLY: main.js installs this only in online play (installBossCaves); the campaign never loads it and its caves, world
 // and fights stay exactly as they were. BOSS_CAVES_ON is the switch (false: no boss caves online either).
 import * as THREE from '../three.module.min.js';
-import { forLevel as potionFor } from '../potions.js'; // Roy 1.11
+import { forLevel as potionFor, ladderDrops } from '../potions.js'; // Roy 1.11 (ladderDrops: potions v1, Roy 19.11: nothing while the ladder's flag is off)
 import * as T from '../terrain.js';
 import { isOnline } from '../mode.js';
 import { L } from '../text.js';
@@ -446,6 +446,7 @@ export class CaveBoss extends Enemy {
     const first = !g.flags?.['bcKill_' + B.id];
     if (first) drop.push([dropItem(lv, 1, Math.random, { heroLvl: H?.level }), 1]); // the first kill: a sure Epic of its level
     drop.push(['drachma', Math.round((60 + lv * 14) * (1 + .25 * (B.party - 1)))], [potionFor('hp', lv), 2 + Math.floor(lv / 100)], ['relic', 1 + Math.floor(lv / 100)]);
+    drop.push(...ladderDrops(lv)); // (potions v1: a 75% draught now and then from level 150, only with the ladder on and the server listing it)
     this.drop = drop.filter((d) => d && d[0]);
     if (g.flags) { if (!this._lootless) g.flags['bcKill_' + B.id] = (g.flags['bcKill_' + B.id] || 0) + 1; g.flags['bcNext_' + B.id] = Date.now() + respawnMin(lv) * 60000; } // (another player's kill: her sure first Epic waits for a kill of her own, Roy 28.10: one loot set, the killer's)
     this.disengage(); this.tele?.kill?.(); this.qTele?.kill(); this.qTele = null; for (const r of this.rain || []) r.tele?.kill(); this.rain = null;

@@ -151,6 +151,7 @@ export const hint = (keys, label) => `<span class="hint"><kbd>${keys}</kbd>${lab
 // online: opts.online (js/mode.js isOnline) and opts.auth (js/online/client.js: register, signIn, signOut, restore, signedIn)
 // opts: loadSlots() -> [{n, data|null}], thumb(n) -> dataURL|null, deleteSlot(n), cloud() -> bool, onPlay(n, data), onNew(n),
 // onSettings(returnFocus), canQuit, onQuit(), sfx(name, vol), busy() -> true while a window of the game is open over the home,
+// veil() -> a promise: the screen faded out to black before onPlay / onNew (Roy 19.11),
 // hour: a forced hour (else the computer's clock)
 export function createHome(root, opts) {
   const el = document.createElement('div'); el.id = 'title'; el.className = 'home';
@@ -384,6 +385,7 @@ export function createHome(root, opts) {
 
   function go(screen, focusSel) { st.screen = screen; render(); focusAt(focusSel ? scene.querySelector(focusSel) : focusables()[0]); }
   async function act(a, b) {
+    if (st.leaving) return; // (Roy 19.11: fading out into the world)
     if (a === 'hold' || a === 'login') return; // (held, not clicked: see below; login: the form's submit)
     if (a === 'toreg' || a === 'tosignin') { opts.sfx?.('ui'); return onlineView(a === 'toreg' ? 'register' : 'signin'); }
     if (a === 'signout') { opts.sfx?.('ui'); return signOut(); }
@@ -392,7 +394,7 @@ export function createHome(root, opts) {
     if (a === 'continue') return go('continue', '.row');
     if (a === 'new') {
       const free = st.slots.find((s) => !s.data);
-      if (free) return finish(() => opts.onNew(free.n));
+      if (free) return enterWorld(() => opts.onNew(free.n));
       return go('new', '.row');
     }
     if (a === 'settings') return opts.onSettings(() => focusAt(scene.querySelector('[data-a=settings]')));
@@ -401,13 +403,13 @@ export function createHome(root, opts) {
     if (a === 'keep') return go('new', `.row[data-slot="${st.del}"]`);
     if (b?.classList.contains('row')) {
       const n = +b.dataset.slot, s = st.slots.find((x) => x.n === n);
-      if (st.screen === 'continue') return finish(() => opts.onPlay(n, s.data));
+      if (st.screen === 'continue') return enterWorld(() => opts.onPlay(n, s.data));
       st.del = n; return go('confirm', '.mb.keep');
     }
   }
   // the delete button fills while it is held (the pointer, or Enter / Space on it); let go early and nothing happens
   let hold = null, holdT0 = 0;
-  async function holdDone() { clearTimeout(hold); hold = null; const n = st.del; if (!n || st.killing) return; st.killing = true; opts.sfx?.('hit_blade'); await opts.deleteSlot(n); finish(() => opts.onNew(n)); }
+  async function holdDone() { clearTimeout(hold); hold = null; const n = st.del; if (!n || st.killing) return; st.killing = true; opts.sfx?.('hit_blade'); await opts.deleteSlot(n); enterWorld(() => opts.onNew(n)); }
   function holdStart() {
     const b = scene.querySelector('.mb.hold'); if (!b || hold || st.killing) return;
     b.classList.add('holding'); b.style.setProperty('--hold', HOLD_MS + 'ms');
@@ -423,6 +425,9 @@ export function createHome(root, opts) {
     if (st.screen === 'confirm') return go('new', `.row[data-slot="${st.del}"]`);
     if (st.screen === 'continue' || st.screen === 'new') { const was = st.screen; go('home', was === 'continue' ? '[data-a=continue]' : '[data-a=new]'); }
   }
+  // Roy 19.11 (no loading screen: fade out, fade in): into the world, the home screen first fades out to black (opts.veil,
+  // main.js); nothing on it answers meanwhile
+  async function enterWorld(fn) { if (st.leaving) return; st.leaving = true; try { await opts.veil?.(); } finally { finish(fn); } }
   function finish(fn) { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); removeEventListener('pointerup', holdStop); removeEventListener('resize', fit); el.remove(); fn(); }
   scene.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   scene.addEventListener('input', (e) => { e.target.closest('.fld')?.classList.remove('bad'); });

@@ -2309,7 +2309,7 @@ function chestApi(g) {
       onBuild: (p) => {
         c.prop = p;
         if (c.opened) { p.lid.rotation.x = -(p.openAngle || 1.9); p.opened = true; if (p.shaft) p.shaft.visible = false; }
-        p.root.visible = !c.hidden || c.revealed || c.opened;
+        p.root.visible = (!c.hidden || c.revealed || c.opened) && !c.mimicAway; // (mimicAway: the Cowardly Mimic has it, mimic.js)
       },
       onDispose: () => { c.prop = null; } };
     c.lot = lot;
@@ -2317,7 +2317,7 @@ function chestApi(g) {
     c.feature = addFeature(g, 'chest_' + o.id, [lot], { r: 95 });
     c.interact = g.addInteract({
       pos: { x: o.x, z: o.z }, r: 2.3, h: 1.9, label: TX.open, kind: o.kind || (o.quest ? 'quest' : undefined),
-      cond: () => !c.opened && (!c.hidden || c.revealed),
+      cond: () => !c.opened && (!c.hidden || c.revealed) && !c.mimicAway,
       onUse: () => openIt(c),
     });
     chests.push(c);
@@ -2327,7 +2327,6 @@ function chestApi(g) {
   function openIt(c) {
     if (c.opened || c.opening) return;
     if (!c.guardsDone && alive(c)) { g.S?.toast?.(LOCKED, 2600); g.S?.sfx?.('clang'); return; }
-    c.opening = true; g.S?.sfx?.('chest');
     const give = () => {
       c.opened = true; c.opening = false; g.flags['chest_' + c.id] = true;
       if (!c.items || !c.items.length) g.S?.toast?.(TX.chestEmpty, 2200);
@@ -2336,6 +2335,9 @@ function chestApi(g) {
       c.onOpen?.(c);
       g.autosave?.();
     };
+    // the Cowardly Mimic (Roy 19.11, mimic.js): a chest that rolled the Mimic runs away instead; caught, `give` pays, once
+    if (g.mimic?.groundChest(c, give)) return;
+    c.opening = true; g.S?.sfx?.('chest');
     if (c.prop) PR.openChest(c.prop).then(give); else give();
   }
   g.revealHidden = (r = 60) => {

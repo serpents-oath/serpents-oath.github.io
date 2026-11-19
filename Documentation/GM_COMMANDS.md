@@ -42,6 +42,7 @@ sends the typed line. Three consequences that shape everything below:
 | `/code` | `js/online/staff.js` | `admin_code` | unlocked admin |
 | `/max` | `js/online/staff.js` | `staff_max` | staff |
 | `/skill` | `js/online/staff.js` | `staff_learn_all` | staff |
+| `/skills` | IMPLEMENT | GM | on | Every skill (the new skills, every tier) of every job, or of one job, learnt for free. Giving them to another character is an admin's. |
 | `/tp ...`, `/kill <player>` | `js/online/staff.js` | `staff_command` | staff |
 
 These are in the registry (disposition REUSE) so `/cmd` shows them with usage and examples; their code, functions and
@@ -50,17 +51,18 @@ permissions are not changed. `/kill` strikes a **player** down; it was never a m
 ## 3. Roles
 
 Existing: `public.characters.role` (`normal` / `gm` / `admin`, set only by the owner in SQL), `private.staff_role(uid)`,
-and the admin unlock (`/admin <code>` sets the session's `profiles.is_admin`). There is no finer split in the database,
+and (until gmcmds) the admin unlock (`/admin <code>` set the session's `profiles.is_admin`). Since gmcmds (Roy 19.11,
+`20261224100000_gm_admin_events.sql`) an `admin` character is admin as soon as it is played, no code. There is no finer split in the database,
 so the specification's seven levels map onto three, each command taking the **stricter** side:
 
 | Spec level | In this game | `private.gm_level` |
 |---|---|---|
 | 0 player | every character | 0 |
-| 1-3 (helper, GM, senior GM) | a `gm` character, or an `admin` character before the unlock | 3 |
-| 4-5 (admin, head admin) | an `admin` character after `/admin <code>` | 5 |
+| 1-3 (helper, GM, senior GM) | a `gm` character | 3 |
+| 4-5 (admin, head admin) | an `admin` character (always, since gmcmds) | 5 |
 | 6 owner | nobody in the game. SQL Editor / `service_role` only | never reached |
 
-A command's `min_role` is stored on the spec's 0-6 scale. So a level-4 command needs the unlocked admin, and every
+A command's `min_role` is stored on the spec's 0-6 scale. So a level-4 command needs an admin character, and every
 level-6 command answers UNAVAILABLE in the game with its reason. Adding real levels 1, 2 and 4 later needs only a change
 to `private.gm_level`.
 
@@ -97,13 +99,26 @@ player commands only; staff see theirs and a switch for the unavailable ones, ea
 and Spanish; Hebrew is written without a gendered "you"; the layout is the same in every language (only text lines run
 right to left).
 
-## 6. `/specialevent` (Tartarus)
+## 6. `/specialevent` and the special events (gmcmds, Roy 19.11)
 
-Searched: the code, every migration, `Documentation/`, `docs/` and the shared folder by file name. **The Tartarus
-special event does not exist in this project.** "Tartarus" appears only as lore (the boss Kampe, a music track).
-Following the brief, nothing was built and the name was not repurposed: `/specialevent`, `/eventcancel` and
-`/eventforceend` are registered as reserved and answer UNAVAILABLE with an honest message. `/eventstatus` works and
-reports that no event is installed (and the running timer, if any).
+Before gmcmds `/specialevent` was reserved for a Tartarus world event that does not exist in this project. Roy asked for it
+to be built ("SPECIAL EVENT - NOT BUILT YET??? build it"), so it is now the server's **special event**: a multiplier on
+EXP, drops, drachmas or boss spoils (x1.1 to x5) for the whole server or one zone, for a time (default 60 minutes, at most a
+week). Migration `20261224100000_gm_admin_events.sql`:
+
+- `private.gm_events` keeps them; a new event of a kind (and zone) replaces the one running; never stacked: the highest of a
+  kind counts. Every start asks for confirmation, every start and end is in the gm audit and `private.admin_log`.
+- The server's own limits follow them: `progress_rate` / `progress_cap` (EXP), `drachma_rate` / `drachma_cap`, `rw_hour`
+  (the world-save budgets) are multiplied by the running event, so the anticheat does not flag what an event gives.
+- Every page learns them from `gm_registry().events` and the server's `gm_event` message on `chat:global` (announced in the
+  chat and as a toast) and multiplies what a kill gives while one runs (`js/online/gmcmd/events.js`): EXP (after the EXP
+  potion's x2), the coins a monster leaves, a copy of each item left (chance x - 1), a copy of each boss spoil. A zone event
+  counts only while the player stands in that zone.
+
+Commands: `/specialevent <exp|drop|drachma|boss|all> <x> [minutes] [message]`, `/specialevent off [kind]`, `/specialevent`
+(what runs); `/startevent` (alias); `/endevent [kind]` (`/eventcancel`, `/eventforceend`); `/startmapevent` /
+`/stopmapevent` (the caller's zone); `/exprate` `/droprate` `/mesorate` `/bossdroprate <x> [minutes]` (1 or off ends it).
+`/eventstatus` lists the running events, the countdown and the open party dungeons.
 
 ## 7. What the owner runs
 
@@ -140,8 +155,9 @@ sense here but is not built or not safe yet; registered, answers UNAVAILABLE wit
 another game's systems; registered so the answer is honest, never a silent no-op.
 
 Counts over the specification's lists (F: 131, G: 12, 143 names): IMPLEMENT 21, EXTEND 3, REUSE 3, ADAPT 4, ALIAS 8,
-DISABLE 43, NOT_APPLICABLE 61. Whole registry: 156 commands (163 names with aliases); 52 run, 43 are off, 61 are not
-applicable.
+DISABLE 43, NOT_APPLICABLE 61 (gm157). Whole registry after gmcmds (Roy 19.11, docs/gm_commands_audit.md): 157 commands
+(164 names with aliases): IMPLEMENT 38, REUSE 15, ADAPT 4, EXTEND 3, ALIAS 9, DISABLE 33, NOT_APPLICABLE 55; 69 run, 33 are
+off, 55 are not applicable.
 
 "Role" is the least role that may use or see it. "State": on / off / n/a.
 
@@ -151,7 +167,7 @@ applicable.
 |---|---|---|---|---|
 | `/level` | IMPLEMENT | admin | on | Set a character's level (1 to 300); the stat points follow the level. |
 | `/levelpro` | NOT_APPLICABLE | admin | n/a | Legacy "advanced level" command. Derived from the level and the stats on the server; there is no separate number to set. Use /level or /setstat. |
-| `/job` | DISABLE | admin | off | Change a character's job (Warrior, Rogue, Archer, Wizard and their tiers). Planned, not built yet. Nothing runs. |
+| `/job` | IMPLEMENT | admin | on | Set a character's job and its tier (the wizard's calling from tier 2). The outgoing job is kept; the page re-enters the world to load the new one. |
 | `/setstat` | IMPLEMENT | admin | on | Set one spent stat (str, dex, int, luk, vit, hp, mp, spd) of your character, inside its level's points. |
 | `/maxstat` | ALIAS | admin | on | Every stat at its maximum: the older /max. |
 | `/hpmp` | ADAPT | admin | on | Set your current health and mana, clamped to your maxima. |
@@ -191,7 +207,7 @@ applicable.
 | `/kill` | REUSE | GM | on | Strike a named PLAYER down (the older staff command). It does not target monsters. |
 | `/killmap` | DISABLE | owner (SQL only) | off | Kill every player in the map. Disabled: too dangerous for a live world. |
 | `/mobskill` | DISABLE | admin | off | Trigger a monster's skill. Planned, not built yet. Nothing runs. |
-| `/checkdmg` | DISABLE | GM | off | Inspect a damage calculation. Planned, not built yet. Nothing runs. |
+| `/checkdmg` | IMPLEMENT | GM | on | Your damage numbers now: the weapon as held, power, crit, attack speed, guard. |
 | `/bomb` | DISABLE | admin | off | A controlled damage effect. Planned, not built yet. Nothing runs. |
 | `/zakum` | NOT_APPLICABLE | GM | n/a | MapleStory boss Zakum. A MapleStory boss, not part of this world. The Greek bosses: /search boss, then /spawn <id>. |
 | `/horntail` | NOT_APPLICABLE | GM | n/a | MapleStory boss Horntail. A MapleStory boss, not part of this world. The Greek bosses: /search boss, then /spawn <id>. |
@@ -205,8 +221,8 @@ applicable.
 | `/follow` | ALIAS of `/warpto` (EXTEND) | GM | on | Teleport yourself to a player. |
 | `/warphere` | EXTEND | GM | on | Bring a player to where you stand. |
 | `/summon` | ALIAS of `/warphere` (EXTEND) | GM | on | Bring a player to where you stand. |
-| `/warpmap` | DISABLE | admin | off | Move every player of a zone to a destination. Planned, not built yet. Nothing runs. |
-| `/warparea` | DISABLE | admin | off | Move the players inside a region. Planned, not built yet. Nothing runs. |
+| `/warpmap` | IMPLEMENT | admin | on | Summon every player of your zone (up to 50) to where you stand. |
+| `/warparea` | ALIAS | admin | on | The players of your zone to you: /warpmap. |
 | `/warpworld` | DISABLE | owner (SQL only) | off | Move every player in the world. Disabled: too dangerous for a live world. |
 | `/whereami` | IMPLEMENT | GM | on | Your place, zone and coordinates. |
 | `/pos` | IMPLEMENT | GM | on | Your coordinates, height and facing. |
@@ -218,16 +234,16 @@ applicable.
 | `/cleardrops` | DISABLE | admin | off | Clear ground drops. Planned, not built yet. Nothing runs. |
 | `/music` | NOT_APPLICABLE | GM | n/a | Change the music. NPCs, spawns, entrances and music are part of the world build; there is no store for placing them while the game runs. |
 | `/night` | DISABLE | GM | off | Change the time of day. The time of day is the same for everyone and comes from the server clock; there is no override. |
-| `/startevent` | NOT_APPLICABLE | GM | n/a | Start a registered regular event (never Tartarus). No regular events are registered in the game yet, so there is nothing to start or stop. /eventstatus shows what runs. |
-| `/endevent` | NOT_APPLICABLE | admin | n/a | End a registered regular event (never Tartarus). No regular events are registered in the game yet, so there is nothing to start or stop. /eventstatus shows what runs. |
-| `/startmapevent` | NOT_APPLICABLE | GM | n/a | Start a local event in this zone. No regular events are registered in the game yet, so there is nothing to start or stop. /eventstatus shows what runs. |
-| `/stopmapevent` | NOT_APPLICABLE | admin | n/a | Stop a local event. No regular events are registered in the game yet, so there is nothing to start or stop. /eventstatus shows what runs. |
-| `/reloadevents` | NOT_APPLICABLE | admin | n/a | Reload event configs. No regular events are registered in the game yet, so there is nothing to start or stop. /eventstatus shows what runs. |
+| `/startevent` | ALIAS | admin | on | Start a special event: /specialevent. |
+| `/endevent` | IMPLEMENT | admin | on | End the server-wide special events (of one kind, or all). |
+| `/startmapevent` | IMPLEMENT | admin | on | A special event for your zone only (the players standing in it). |
+| `/stopmapevent` | IMPLEMENT | admin | on | End your zone's special events. |
+| `/reloadevents` | NOT_APPLICABLE | admin | n/a | Reload event configs. Events live in the database (/specialevent); there are no event files to reload. |
 | `/timer` | NOT_APPLICABLE | GM | n/a | A private countdown. The game has no such system, and one is not invented for a command. |
 | `/timermap` | NOT_APPLICABLE | GM | n/a | A countdown for one zone. The chat is one global channel, not per map. Use /mute <name> <minutes>. |
 | `/timerall` | IMPLEMENT | admin | on | A countdown every online player sees, ending at the server's time (5 seconds to 1 hour). |
 | `/notice` | IMPLEMENT | GM | on | An announcement to every online player, sent by the server under your name. |
-| `/servermessage` | DISABLE | admin | off | A standing banner with an expiry. Planned, not built yet. Nothing runs. |
+| `/servermessage` | IMPLEMENT | admin | on | An announcement every player sees as a banner and in the chat. |
 | `/npc` | NOT_APPLICABLE | GM | n/a | Spawn a temporary NPC. NPCs, spawns, entrances and music are part of the world build; there is no store for placing them while the game runs. |
 | `/playernpc` | NOT_APPLICABLE | admin | n/a | A player-look NPC. NPCs, spawns, entrances and music are part of the world build; there is no store for placing them while the game runs. |
 | `/playernpcremove` | NOT_APPLICABLE | admin | n/a | Remove a player-look NPC. NPCs, spawns, entrances and music are part of the world build; there is no store for placing them while the game runs. |
@@ -238,11 +254,11 @@ applicable.
 | `/startquest` | DISABLE | GM | off | Start a quest for a character. Planned, not built yet. Nothing runs. |
 | `/completequest` | DISABLE | admin | off | Complete a quest and its grants once. Planned, not built yet. Nothing runs. |
 | `/resetquest` | DISABLE | admin | off | Reset a quest's state. Planned, not built yet. Nothing runs. |
-| `/exprate` | DISABLE | admin | off | Change the EXP multiplier. Rates are fixed inside the server functions and tied to the anticheat budgets; a change is the owner's, in the database. |
-| `/mesorate` | DISABLE | admin | off | Change the drachma multiplier. Rates are fixed inside the server functions and tied to the anticheat budgets; a change is the owner's, in the database. |
-| `/droprate` | DISABLE | admin | off | Change the drop multiplier. Rates are fixed inside the server functions and tied to the anticheat budgets; a change is the owner's, in the database. |
-| `/bossdroprate` | DISABLE | admin | off | Change the boss drop multiplier. Rates are fixed inside the server functions and tied to the anticheat budgets; a change is the owner's, in the database. |
-| `/questrate` | DISABLE | admin | off | Change the quest reward multiplier. Rates are fixed inside the server functions and tied to the anticheat budgets; a change is the owner's, in the database. |
+| `/exprate` | IMPLEMENT | admin | on | The EXP multiplier for everyone for a time (a special event of EXP; 1 ends it). |
+| `/mesorate` | IMPLEMENT | admin | on | The drachma multiplier for everyone for a time (1 ends it). |
+| `/droprate` | IMPLEMENT | admin | on | The drop multiplier for everyone for a time (1 ends it). |
+| `/bossdroprate` | IMPLEMENT | admin | on | The boss spoils multiplier for everyone for a time (1 ends it). |
+| `/questrate` | DISABLE | admin | off | Change the quest reward multiplier. Quest EXP is EXP: /exprate (or /specialevent exp) raises it too. |
 | `/travelrate` | NOT_APPLICABLE | admin | n/a | Change travel rates. The game has no such system, and one is not invented for a command. |
 | `/fishrate` | NOT_APPLICABLE | admin | n/a | Change fishing rates. The game has no such system, and one is not invented for a command. |
 | `/togglecoupon` | NOT_APPLICABLE | admin | n/a | Toggle a rate coupon. The game has no such system, and one is not invented for a command. |
@@ -286,10 +302,10 @@ applicable.
 | Command | Disposition | Role | State | Meaning in this game, and the reason |
 |---|---|---|---|---|
 | `/cmd` | IMPLEMENT | player | on | The command browser: every command you may use, with search, usage and examples. |
-| `/specialevent` | DISABLE | GM | off | TARTARUS: the server-wide world special event. Reserved name; it never starts any other event. RESERVED for the Tartarus world special event. The event is not installed in this build, so this command does nothing. It is never used for any other event. |
-| `/eventstatus` | IMPLEMENT | GM | on | What runs now: registered events, the Tartarus special event (read-only) and the open party dungeons. |
-| `/eventcancel` | NOT_APPLICABLE | admin | n/a | Cancel an ordinary event (never Tartarus). No regular events are registered in the game yet, so there is nothing to start or stop. /eventstatus shows what runs. |
-| `/eventforceend` | NOT_APPLICABLE | owner (SQL only) | n/a | Emergency clean-up of an ordinary event (never Tartarus). No regular events are registered in the game yet, so there is nothing to start or stop. /eventstatus shows what runs. |
+| `/specialevent` | IMPLEMENT | admin | on | A special event for the whole server: EXP, drops, drachmas or boss spoils x1.1 to x5 for a time (default 60 minutes), announced to every player. Off ends it; with no words: what runs. |
+| `/eventstatus` | IMPLEMENT | GM | on | What runs now: the special events (with their time left), the countdown and the open party dungeons. |
+| `/eventcancel` | ALIAS | admin | on | Cancel the special events: /endevent. |
+| `/eventforceend` | ALIAS | owner (SQL only) | on | End every special event at once: /endevent. |
 | `/bossphase` | DISABLE | admin | off | Test a boss phase. Staging only: never in production, and not built yet. |
 | `/testloot` | DISABLE | admin | off | Loot table dry run, nothing granted. Staging only: never in production, and not built yet. |
 | `/testpq` | DISABLE | admin | off | Stage a party quest test. Staging only: never in production, and not built yet. |
@@ -298,7 +314,7 @@ applicable.
 | `/auditcommand` | IMPLEMENT | admin | on | The latest audited commands, redacted (names, never account ids or addresses). |
 | `/commandstatus` | IMPLEMENT | admin | on | The command system's health: registry counts, environment, rate limits, the last day's results, the audit chain. |
 
-### Commands in the registry that the spec does not list (16)
+### Commands in the registry that the spec does not list (17)
 
 | Command | Disposition | Role | State | Meaning in this game, and the reason |
 |---|---|---|---|---|
@@ -310,7 +326,7 @@ applicable.
 | `/skill` | REUSE | GM | on | Every skill of every job learnt, for your own character. |
 | `/angel` | REUSE | GM | on | The staff-only Seraph set, worn at once. |
 | `/code` | REUSE | admin | on | A campaign code (MAX, 10, UNDEAD, CD, MAP...), each asked of the server. |
-| `/admin` | REUSE | GM | on | Unlock admin with the owner's code (only on a character whose role is admin), or lock it again. |
+| `/admin` | REUSE | GM | on | An ADMIN character is admin always, from the moment it enters the world (no code). /admin says so; the old code still answers yes there. |
 | `/givedrachma` | IMPLEMENT | admin | on | Add drachmas to a purse on the server: yours or a named player's (1 to 1,000,000). |
 | `/tp` | REUSE | GM | on | The older teleport: a point, the map's click mode, summon a player, or go to one. |
 | `/bans` | REUSE | GM | on | Who is banned now. |
