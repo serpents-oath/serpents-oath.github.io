@@ -73,7 +73,7 @@ export function glowKit(c) {
   const K = c?.kit; if (!SMOOTH.on || !K || K.glowView) return c; K.glowView = true;
   const g = c.g, gy = (P) => K.raw.ground(P.x, P.z, P.y - 1);
   K.flash = (pos, o = {}) => { const R = ramp(o.color || '#ffd24a'), r = o.r ?? 1.2, life = o.life ?? .22;
-    puff(g, pos.x, pos.y, pos.z, R, r * .62, life * 1.25, 1.15, 4); puff(g, pos.x, pos.y, pos.z, R, r * .95, life * 1.6, .55, 1);
+    puff(g, pos.x, pos.y, pos.z, R, Math.min(2, r * .62), life * 1.25, r > 3 ? .9 : 1.15, 4); puff(g, pos.x, pos.y, pos.z, R, Math.min(2.8, r * .95), life * 1.6, r > 3 ? .4 : .55, 1); // (big ones capped: a soft flare, never a white sheet)
     if (r >= 1.4) groundLight(c, pos, { color: o.color, r: r * 1.1, life: life * 2, e: .22, lamp: r >= 2.2 });
     return K.add(null, life); };
   K.shock = (pos, o = {}) => { const life = o.life ?? .45; glowRing(c, { x: pos.x, y: o.y ?? gy(pos), z: pos.z }, { color: o.color || '#ffd8a0', r0: o.r0 ?? .4, r: o.r1 ?? 3, life, e: .85 * (o.opacity ?? 1) });
@@ -197,7 +197,7 @@ const BURST_V = (col, n) => (B) => { const T = steps(col, 4); for (let i = 0; i 
 export function burst(c, P, o = {}) {
   if (SMOOTH.on) { // (Phase C: the ultimates' moment a soft gold-white flare, rays with trails, ground light, smoke by tier)
     const col = o.col || '#ffd24a', r = o.r ?? 3; if (o.flat) { glowRing(c, P, { color: col, r0: r * .2, r, life: (o.life ?? .35) * 1.2, e: (o.opacity ?? 1) * .9 }); return c.kit.add(null, o.life ?? .35); }
-    glowBurst(c, P, { color: col, size: r * .55 * (o.opacity ?? 1), rays: o.n ?? 12, n: 12, r: r * .7, speed: 6 + r }); return c.kit.add(null, o.life ?? .35);
+    glowBurst(c, P, { color: col, size: Math.min(2.2, r * .45) * (o.opacity ?? 1), rays: o.n ?? 12, n: 12, r: r * .7, speed: 6 + r }); return c.kit.add(null, o.life ?? .35);
   }
   const col = o.col || '#ffd24a', n = o.n ?? 12, m = pv('burst' + col + n, BURST_V(col, n), { order: o.order, opacity: o.opacity }), inner = m.userData.inner, r = o.r ?? 3, life = o.life ?? .35, spin = o.spin ?? .7;
   m.position.set(P.x, P.y, P.z); if (o.flat) m.rotation.set(-PI / 2, 0, 0);
@@ -541,7 +541,7 @@ export default glowPack({
         const P = at(p, p.facing, .55 - k * .4, 1.2 + Math.sin(k * PI) * .15); m.position.set(P.x, P.y, P.z); m.rotation.set(0, p.facing + e.t * 9, 0);
         const s = k < .25 ? k / .25 : k < .7 ? 1 : 1 - (k - .7) / .3 * .8; m.scale.set(s, s, s); fade(m, k < .8 ? 1 : (1 - k) / .2);
       });
-      c.kit.trail(() => m.position, { color: '#b49aff', size: .2, life: .3, dur: .42 }); // (Phase C: the focus leaves a violet glow)
+      c.kit.trail(() => m.position, { color: '#8a5aff', size: .34, life: .32, dur: .42, every: .02 }); // (Phase C: the focus leaves a violet glow)
       runStd(c, { buffAt: .36, buff(c) {
         if (SMOOTH.on) groundLight(c, p.pos, { color: '#9a7aff', r: 1.6, life: .6, e: .4 });
         c.kit.flash({ x: p.pos.x, y: p.pos.y + 1.15, z: p.pos.z }, { color: '#c8b8ff', r: 1.3, life: .2 });
@@ -1043,7 +1043,7 @@ export default glowPack({
         grow = Math.min(1, e.t / .45); const P = place(), j = 1 + (((e.t * 30) | 0) % 3) * .08; e.obj.position.set(P.x, P.y, P.z); e.obj.scale.setScalar(Math.max(.05, grow) * j);
         if (Math.random() < .06) sparks(g, P, 1, { colors: ['#ffffff', '#8ad0ff'], speed: 1.2, gravity: 0, life: .14, size: .05 });
       } }), 10.3);
-      lasting(c, c.kit.trail(() => (state === 'spent' || orb.dead ? null : hand), { color: '#8ad0ff', size: .22, life: .22, dur: 10.3, every: .07, jitter: .12 }), 10.3); // (Phase C: the held charge breathes light)
+      lasting(c, c.kit.trail(() => (state === 'spent' || orb.dead ? null : hand), { color: '#4aa8ff', size: .36, life: .26, dur: 10.3, every: .06, jitter: .14 }), 10.3); // (Phase C: the held charge breathes light)
       runStd(c, { buffAt: .4, buff(c) {
         state = 'held'; c.kit.flash(place(), { color: '#e8f4ff', r: .9, life: .16 }); play('sv4_140_hold', .7);
         const off = core.on((ev) => {
