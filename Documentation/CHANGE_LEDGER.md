@@ -3,6 +3,10 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — HUD: "EXP" exactly under the level circle; 12 steps; lines at 40% (branch `expright`, round 2)
+- **Asked (Roy 19.11):** "arrange the lines and the text so the text is exactly under the level circle"; the lines' opacity another 20% lower.
+- **Changed (`js/hudopts.css` only):** the first step is the label's box, centred on the medallion (rail's left end to twice the medallion centre's distance: 78 px, 82 px with no MP), its line after it, then 11 equal steps (78.6 px) to the right tip: 12 steps / 11 lines (were 16 / 15). Lines `rgba(20,11,18,.4)` (was .6). Tips stay bare.
+- **Verified:** in game, 1280x720 DSF 3, with and without MP: label centre x = medallion centre x (163.15 = 163.15 px; was 151.63); dock, rail, fill and current / needed rects identical to master; EXP 1% / 74% / full ends mirrored; no page errors; esbuild OK. Sheet: shots/expbar_right.jpg.
 ## 2026-11-19 — HUD: EXP rail right tip mirrors the left; 16 steps, "EXP" in the first one, lines at 60% (branch `expright`)
 - **Asked (Roy 19.11):** "on the LEFT the EXP bar is really nice with the pointed tip, on the RIGHT it is not"; then "space the bar's lines a bit wider, put the EXP in the first rectangle, the lines at 60% opacity".
 - **Cause:** the rail and its corners were already symmetric (3.3 px to the frame on both sides); every step drew its 2 px line at its own right end, so the 20th line lay on the right tip (a dark sliver over the gold at full, a blunt tip when empty) and the left tip had none.

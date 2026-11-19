@@ -502,15 +502,19 @@ html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) #stats .bar.exp .num { right: 17px; }
 /* the right end like the left; wider steps, "EXP" in the first one (Roy 19.11, later 4: "on the LEFT it is really nice with
    the pointed tip, on the RIGHT it is not"; later 5: "space the bar's lines a bit wider and put the EXP in the first
-   rectangle; the lines at 60% opacity"): each step drew its 2 px line at its own right end, so the last line lay on the
-   rail's right tip (a dark sliver over the gold at full, a blunt end when empty) and the left tip had none. The lines
-   now stand only BETWEEN the steps (--xpn steps, --xpn - 1 lines: the lines' box stops one step short of the right end),
-   so both tips are the bare track / fill. 16 steps (were 20), the lines at 60% (were 80%), "EXP" centred in the first
-   step (it stood in the medallion's column, across the first line). */
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp { --xpn: 16; }
-#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track::after { right: calc(100% / var(--xpn));
-  background: repeating-linear-gradient(90deg, transparent 0 calc(100% / (var(--xpn) - 1) - 2px), rgba(20, 11, 18, .6) calc(100% / (var(--xpn) - 1) - 2px) calc(100% / (var(--xpn) - 1))); }
-#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .lab, #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) #stats .bar.exp .lab { left: 0; width: calc(100% / var(--xpn) - 2px); }
+   rectangle; the lines at 60% opacity"; later 7: the lines another 20% lower; later 6: "arrange the lines and the text so the text is exactly under the level
+   circle"): each step drew its 2 px line at its own right end, so the last line lay on the rail's right tip (a dark
+   sliver over the gold at full, a blunt end when empty) and the left tip had none. The lines now stand only BETWEEN the
+   steps, so both tips are the bare track / fill, at 40% (were 80%, then 60%). The first step is the box of "EXP": it runs from the
+   rail's left end to as far beyond the medallion's centre (--xpc, from the rail's left end: 39 px, 41 px with no MP) as
+   that centre is in, so "EXP" stands centred in its box and under the level circle; its line follows, and the rest of
+   the rail to the right tip is --xpn equal steps (11, about the first one's width: 12 steps in all, were 20). */
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp { --xpc: 39px; --xpn: 11; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) .bar.exp { --xpc: 41px; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) .bar.exp .track::after { left: calc(2 * var(--xpc)); right: calc((100% - 2 * var(--xpc) - 2px) / var(--xpn));
+  background: linear-gradient(90deg, rgba(20, 11, 18, .4) 0 2px, transparent 2px) no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 calc(100% / (var(--xpn) - 1) - 2px), rgba(20, 11, 18, .4) calc(100% / (var(--xpn) - 1) - 2px) calc(100% / (var(--xpn) - 1))) 2px 0 / calc(100% - 2px) 100% no-repeat; }
+#ui.exp-b3.hud-o8:not(:has(#touch)) #stats .bar.exp .lab, #ui.exp-b3.hud-o8:not(:has(#touch)) .dock:has(#stats.nomp) #stats .bar.exp .lab { left: 0; width: calc(2 * var(--xpc)); }
 
 /* ONE SPACING (Roy 19.11, later 2: "all the spacings in the HUD the same; the gap between HP and MP is perfect, it should
    be the gap between the skills, between everything"): 3 px between HP | MP | ST, the medallion and the bars, the bars
