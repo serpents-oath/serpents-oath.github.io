@@ -83,6 +83,7 @@ export default {
           // (soft glows on the rim, streamed), holding those inside slowed
           glowBurst(c, { x: P.x, y: P.y + .5, z: P.z }, { color: '#f0d8a0', size: 2.2, r: 2.4, n: 16, speed: 6 });
           glowSmoke(c, P, { n: 5, r: 2.2, color: '#b0a690', warm: '#d8ccb0', size: .7, rise: .5 });
+          c.kit.wall(P, { color: '#e8d4a8', r0: .6, r1: 2.6, h: .35, life: .35, light: false }); // (the ground thrown up round the hollow)
           lasting(c, c.kit.groundMark(P, { kind: 'crack', r: 2.5, color: '#d8c8a0', life: 3.2, grow: .05 }), 3.2);
           const st = { a: 0 };
           lasting(c, c.kit.add(null, 3.2, (e, k, dt) => {
@@ -178,7 +179,7 @@ export default {
       play('sv4_029_swear', .8);
       // the oath: a pillar of marble-gold light rises behind her (a beam from the ground up), gold motes rising round her, and
       // the oath's band glows on the ground under her for 10 s
-      c.at(.1, null, () => { const B = at(p, p.facing + PI, .9, 0); glowBeam(c, B, { x: B.x, y: B.y + 3.4, z: B.z }, { w: 1.1, reach: .22, life: .9, color: '#f0d890', sparks: false }); });
+      c.at(.1, null, () => { const B = at(p, p.facing + PI, .9, 0); glowBeam(c, B, { x: B.x, y: B.y + 3.4, z: B.z }, { w: 1.8, reach: .3, life: 1, color: '#ffe0a0', sparks: false }); });
       c.at(.36, 'launch', () => {
         const A = g.mageAllies; if (A) A.many(A.list({ r: 10 }), { k: 'buff', id: 'sv4_oath', guard: .1, time: 10, color: GOLD, label: L('שבועה שלא נשברת', 'Unbroken Oath', 'Juramento inquebrantable') });
         glowSparks(c, { x: p.pos.x, y: p.pos.y + .2, z: p.pos.z }, { color: '#ffe080', n: 12, speed: 1.4, up: 4.5, gravity: .2, life: .8 });
@@ -450,7 +451,7 @@ export default {
       // the bastion: a curved wall of crimson light planted before her (a held crescent, the outer rim raised), turning with her
       // and shuddering before it breaks; then it bursts forward: five crimson streaks fanned ahead, a burst and its ring
       const F = { x: p.pos.x, y: p.pos.y + .1, z: p.pos.z };
-      const ent = glowArc(c, F, p.facing, { r0: 1.1, r1: 2.1, span: 1.8, lift: .75, thick: 1.5, color: '#ff6048', head: .16, life: .25, hold: .9, n: 8, follow: () => { const sh = c.t > .95 ? Math.sin(c.t * 90) * .04 : 0; F.x = p.pos.x + sh; F.y = p.pos.y + .1; F.z = p.pos.z; return F; } });
+      const ent = glowArc(c, F, p.facing, { r0: 1, r1: 2.8, span: 2.6, lift: .45, thick: 1.2, color: '#ff8058', head: .16, life: .25, hold: .9, n: 8, follow: () => { const sh = c.t > .95 ? Math.sin(c.t * 90) * .04 : 0; F.x = p.pos.x + sh; F.y = p.pos.y + .1; F.z = p.pos.z; return F; } });
       { const u0 = ent.upd; ent.upd = (e, k, dt, cam) => { const r = u0(e, k, dt, cam); e.obj.rotation.y = p.facing; return r; }; }
       let flash = 0;
       hurtMods(g).list.push({ until: (g.time || 0) + 1.15, ent, fn: (a, from) => {

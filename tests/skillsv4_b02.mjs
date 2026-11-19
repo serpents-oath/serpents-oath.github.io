@@ -110,6 +110,8 @@ try {
     const R = {};
     const run = async (id, o, secs, attack, check, label) => { const a = await castOne(id, o); await gwait(page, secs); const b = await read(); const r = { ...a, ...b }; R[id] = r; ok(`${line(id, r)}${label ? ' · ' + label : ''}`, basic(r, attack) && check(r), r); return r; };
     const firstOk = (r) => r.first >= .85 && r.first <= 1.2;
+    // (CPART=1 or 2 env: the first or second half of the casts, so a run fits one foreground chunk)
+    if (process.env.CPART !== '2') {
     {
       const r = await run('SKL-030', { dist: 2.2, extra: [[3.4, 1.1]] }, .7, true, (r) => r.n === 1 && r.cc.includes('pull'), 'the crater: struck, the foes round it dragged in');
       await gwait(page, 1); const b = await read();
@@ -131,6 +133,8 @@ try {
       await gwait(page, .8); const b = await read();
       ok('cast SKL-027 Earth Crown: the crown stands and slows the foe still inside', b.slow > 0, { slow: b.slow, n: r.n });
     }
+    }
+    if (process.env.CPART !== '1') {
     await run('SKL-031', { dist: 3, extra: [[7, 0], [11, 0], [6, 1.2]] }, 2.5, false, (r) => r.n === 3 && r.extra.join() === '3,3,0' && r.cc.includes('push') && r.cc.includes('stun') && r.cd >= 89, 'three ranks along the road, pushed, the third stuns');
     await run('SKL-032', { dist: 2.2, extra: [[5, 0], [8, 0], [10.5, 0]] }, 1.05, true, (r) => r.n >= 1 && firstOk(r) && r.extra.join() === '1,1,1' && r.burn > 0 && r.xtl[2] - r.tl[0] > .12, 'the rift runs out (the far foe struck later) and burns whoever is in it');
     await run('SKL-034', { dist: 2.4 }, 1, true, (r) => r.n === 1, 'a normal foe');
@@ -162,14 +166,17 @@ try {
     // Phase C (Roy 18.11, option 2): her own v4 cast of this batch draws nothing in the 2D layer (fx2d.js: its look is all glow.js)
     const fx = await after(async () => { const X = __g.fx2d, K = await import('/js/skillkit.js'); return { smooth: K.SMOOTH.on, v4: X?.on ? X.cast('SKL-032', __g.player, null) : false }; });
     ok('glow: the soft glow is on online (SMOOTH) and her cast of a batch 2 skill draws nothing in the 2D layer', fx.smooth === true && fx.v4 === false, fx);
+    }
     console.log('      cast', JSON.stringify(Object.fromEntries(Object.entries(R).map(([k, v]) => [k, { ratio: v.ratio, first: v.first, n: v.n, mana: v.mpSpent, cd: v.cd }]))));
   }
 
   if (want('draws')) {
+    // (IDS=SKL-002,SKL-004 env: a part of the batch, so a run fits one foreground chunk)
+    const DIDS = process.env.IDS ? B02.filter((id) => process.env.IDS.split(',').includes(id)) : B02;
     // each skill at its busiest moment (secs after the cast), the game paused there
     const PEAK = { 'SKL-030': .5, 'SKL-025': .4, 'SKL-026': .36, 'SKL-029': .45, 'SKL-028': .45, 'SKL-027': .6, 'SKL-031': 1.6, 'SKL-032': .7, 'SKL-034': .74, 'SKL-035': .74, 'SKL-038': 1.2, 'SKL-033': .55, 'SKL-036': .45, 'SKL-037': .78, 'SKL-039': 3.05 };
     const out = {}; const gcur = () => after(async () => (await import('/js/skillsv4/glow.js')).GLOWP.get()?.cur ?? -1);
-    for (const id of B02) {
+    for (const id of DIDS) {
       const g0 = await gcur();
       await castOne(id, { dist: DIST[id] ?? 2.4, extra: EXTRA[id] || [] });
       await gwait(page, PEAK[id], true);
@@ -178,10 +185,10 @@ try {
       await gwait(page, .3);
     }
     console.log('      draws', JSON.stringify(out));
-    ok('glow (Phase C, Roy 18.11 option 2): every skill draws in the soft glow (its own glow pieces or the shared glow draw), no voxel or lightProp model among its pieces', B02.every((id) => out[id].squares === 0 && (out[id].glow || out[id].emitted)), Object.fromEntries(B02.map((id) => [id, { squares: out[id].squares, glow: out[id].glow, emitted: out[id].emitted }])));
-    const normal = B02.filter((id) => !ULTS.includes(id));
+    ok('glow (Phase C, Roy 18.11 option 2): every skill draws in the soft glow (its own glow pieces or the shared glow draw), no voxel or lightProp model among its pieces', DIDS.every((id) => out[id].squares === 0 && (out[id].glow || out[id].emitted)), Object.fromEntries(DIDS.map((id) => [id, { squares: out[id].squares, glow: out[id].glow, emitted: out[id].emitted }])));
+    const normal = DIDS.filter((id) => !ULTS.includes(id));
     ok('draws: every normal skill <= 3 draws at its busiest moment', normal.every((id) => out[id].draws <= 3), Object.fromEntries(normal.map((id) => [id, out[id].draws])));
-    ok('draws: each ultimate <= 6 at its peak', ULTS.every((id) => out[id].draws <= 6), Object.fromEntries(ULTS.map((id) => [id, out[id]])));
+    ok('draws: each ultimate <= 6 at its peak', ULTS.filter((id) => out[id]).every((id) => out[id].draws <= 6), Object.fromEntries(ULTS.filter((id) => out[id]).map((id) => [id, out[id]])));
   }
 
   if (want('sheet')) {
