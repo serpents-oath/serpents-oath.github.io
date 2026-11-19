@@ -42,10 +42,15 @@ export function flG(c, pos, o = {}) {
   glowFl(c, pos, o);
   return e;
 }
+// the glow's colour: the one asked, but a near-white or missing one takes the skill's element colour (white light on bright ground
+// reads as a smear; Phase C wants coloured light)
+const EL_COL = { light: '#ffc83a', poison: '#7aff4a', wind: '#5affc8', celestial: '#7a8aff', shadow: '#b060ff', physical: '#ffc870', fire: '#ff8a3a', water: '#5ab8ff', ice: '#5ab8ff' };
+const isWhite = (h) => { if (!h || h[0] !== '#' || h.length < 7) return !h; const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16); return Math.min(r, g, b) >= 0xc0 && Math.max(r, g, b) - Math.min(r, g, b) < 0x50; };
+const glowCol = (c, h) => (isWhite(h) ? EL_COL[c.e?.el] || '#ffd890' : h);
 // the glow of a hit or a flash (Phase C at the column-2 bar, Roy 19.11: big and bright): a hot flare, a wide soft halo, sparks
 // with trails and its light on the ground, richer by tier. Particles only (the one shared draw)
 const TK = (c) => { const t = c.e ? tierOf(c) : 'mid'; return [t, t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1]; };
-function glowFl(c, pos, o) { if (!SMOOTH.on || o?.glow === false) return; const col = o?.color || '#ffd890', r = o?.r ?? 1.2, [t, k] = TK(c), life = Math.max(.26, (o?.life ?? .2) * 1.6);
+function glowFl(c, pos, o) { if (!SMOOTH.on || o?.glow === false) return; const col = o?.gc || glowCol(c, o?.color), r = o?.r ?? 1.2, [t, k] = TK(c), life = Math.max(.26, (o?.life ?? .2) * 1.6);
   glowDot(c, pos, { color: col, size: Math.min(2.6, .6 + r * 1.2) * k, life, flare: true, tier: t, e: 1.1 });
   glowHalo(c, pos, col, Math.min(3.2, 1 + r * 1.4) * k, life * 1.5);
   glowSparks(c, pos, { color: col, n: Math.round(8 + Math.min(r, 3) * 6), speed: 3 + r * 2.2, up: 2.4, life: .45, tier: t });
@@ -72,7 +77,7 @@ export function withAura(S) { for (const sk of Object.values(S)) if (sk?.e?.tags
 const TRS = { p: [0, 0, 0], life: .22, size: .4, shape: 1, c0: null, c1: null, e: 1.25 }, TRH = { p: [0, 0, 0], life: .3, size: 1, shape: 1, c0: null, c1: null, e: .3 }, TRV = { p: [0, 0, 0], v: [0, 0, 0], life: .14, size: .26, shape: 2, c0: null, c1: null, e: 1.8, trail: .13 };
 export function trG(c, getPos, o = {}) {
   const e = o.glowOnly ? null : vtr(c, getPos, o);
-  if (SMOOTH.on && o.glow !== false) { const g = c.g, col = o.gc || (o.color && !/^#f[0-9a-f]f[0-9a-f]f/i.test(o.color) ? o.color : '#ffd890'), R = ramp(col), [t, k] = TK(c);
+  if (SMOOTH.on && o.glow !== false) { const g = c.g, col = o.gc || glowCol(c, o.color), R = ramp(col), [t, k] = TK(c);
     const size = Math.max(.5, (o.size ?? .05) * 9) * k * (o.gs ?? 1), life = .3 * k, step = size * .4; let lx = NaN, ly = 0, lz = 0, n = 0, gl = 0;
     c.kit.add(null, (o.dur ?? .6) + .05, (en, kk, dt) => { const P = getPos(); if (!P) return false;
       if (lx !== lx) { lx = P.x; ly = P.y; lz = P.z; return; }
@@ -90,7 +95,7 @@ export function trG(c, getPos, o = {}) {
 export function flyG(c, obj, a, b, T, o = {}) {
   const ent = vfly(c, obj, a, b, T, o);
   if (SMOOTH.on && o.glow !== false) {
-    const g = c.g, R = ramp(o.gc || obj?.userData?.gcol || '#ffd890'), t = c.e ? tierOf(c) : 'mid', k = t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1, h = o.h ?? 0;
+    const g = c.g, R = ramp(o.gc || glowCol(c, obj?.userData?.gcol)), t = c.e ? tierOf(c) : 'mid', k = t === 'ult' ? 1.5 : t === 'high' ? 1.25 : t === 'mid' ? 1.1 : 1, h = o.h ?? 0;
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz), n = Math.max(6, Math.min(48, Math.round(L / (.6 * Math.min(k, 1.3) * (o.gs ?? 1) * .45)))); // (dense: one unbroken line of light)
     for (let i = 0; i <= n; i++) { const q = i / n;
       emit(g, { p: [a.x + dx * q, a.y + dy * q + Math.sin(q * PI) * h, a.z + dz * q], delay: T * q, life: .36 * k, size: .6 * Math.min(k, 1.3) * (o.gs ?? 1), shape: 1, c0: R.hot, c1: R.mid, e: 1.2 });
