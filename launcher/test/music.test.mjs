@@ -1,4 +1,4 @@
-// The trailer music (Roy 07.11): the launcher page's one <audio> (assets/trailer.ogg) plays behind the account page and the
+// The launcher music (Roy 07.11; since 1.7.8, Roy 19.11, the game's home song, assets/home.ogg): the launcher page's one <audio> plays behind the account page and the
 // main page, fades between them, stops while the game starts / runs and while the window is hidden, and the title bar's
 // speaker mutes it (the choice goes to main.js as the 'music' action and comes back in model.settings.music).
 // Loads app/ui/index.html in headless Chromium with a stubbed window.soLauncher (as test/ui-sweep.mjs); skipped where
@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadPlaywright, chromiumPath, UI } from './ui-sweep.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const TRACK = path.join(here, '..', 'app', 'ui', 'assets', 'trailer.ogg');
+const TRACK = path.join(here, '..', 'app', 'ui', 'assets', 'home.ogg');
 const pw = await loadPlaywright();
 const skip = pw ? false : 'playwright is not installed';
 
@@ -59,7 +59,7 @@ async function open(browser, m, lang = 'en') {
   return { ctx, page, errors };
 }
 
-test('the rendered track is in the launcher (assets/trailer.ogg, 2-4 MB)', () => {
+test('the rendered track is in the launcher (assets/home.ogg, 1.5-4.5 MB)', () => {
   assert.ok(fs.existsSync(TRACK), TRACK);
   const mb = fs.statSync(TRACK).size / 1048576;
   assert.ok(mb >= 1.5 && mb <= 4.5, `${mb.toFixed(2)} MB`);
@@ -72,7 +72,7 @@ test('the music plays on the main page, the speaker mutes it (action music=false
     const { ctx, page, errors } = await open(browser, model());
     await until(page, () => { const a = document.querySelector('#music'); return !a.paused && a.volume > .3; }, 'the music to start on the main page');
     let s = await audio(page);
-    assert.equal(s.pressed, 'true'); assert.match(s.label, /Mute/); assert.match(s.src, /trailer\.ogg$/);
+    assert.equal(s.pressed, 'true'); assert.match(s.label, /Mute/); assert.match(s.src, /home\.ogg$/);
     await page.click('#music-btn');
     await until(page, () => document.querySelector('#music').paused, 'the music to stop after the mute');
     s = await audio(page);
