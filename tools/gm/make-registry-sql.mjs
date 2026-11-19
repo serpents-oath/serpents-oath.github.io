@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { COMMANDS } from '../../js/online/gmcmd/registry.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const MIG = path.join(ROOT, 'server/supabase/migrations/20261224100000_gm_admin_events.sql');
+const MIG = path.join(ROOT, 'server/supabase/migrations/20261225100000_special_events.sql');
 const SETUP = path.join(ROOT, 'server/supabase/setup.sql');
 const BEGIN = '-- gm_registry:begin', END = '-- gm_registry:end';
 

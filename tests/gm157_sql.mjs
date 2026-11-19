@@ -31,7 +31,7 @@ ok('registry: the migration and setup.sql hold exactly what registry.js makes', 
 ok('registry: 157 commands, unique names, aliases unique too', COMMANDS.length === 157 && new Set(COMMANDS.flatMap((c) => [c.name, ...c.aliases])).size === 157 + COMMANDS.reduce((n, c) => n + c.aliases.length, 0));
 ok('registry: every alias row leads to a command that exists, with the same rules', COMMANDS.filter((c) => c.aliasOf).every((c) => resolve(c.name)?.name === c.aliasOf));
 ok('registry: every text in he, en and es', COMMANDS.every((c) => [c.sum, c.why, c.warn].filter(Boolean).every((o) => o.he && o.en && o.es)));
-ok('registry: /specialevent is built (gmcmds, Roy 19.11): on, run by the server, an admin\'s', (() => { const c = resolve('specialevent'); return c.avail === 'on' && c.handler === 'server' && c.min === 4 && resolve('startevent') === c; })());
+ok('registry: /specialevent (the special events\' list: specialevents, Roy 19.11) and /startevent (the rate events: gmcmds) are built: on, run by the server, an admin\'s', ['specialevent', 'startevent'].every((n) => { const c = resolve(n); return c.name === n && c.avail === 'on' && c.handler === 'server' && c.min === 4; }));
 
 if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or not root)', true); done(); }
 
@@ -75,7 +75,7 @@ ok('sql: a player asking for /spawn, /ban, /item, /setgmlevel, /shutdown: FORBID
 ok('sql: ... and each refusal is written down', +pg.one(`select count(*) from private.gm_audit where actor_id = '${uP}' and result = 'denied'`) === n0 + 5);
 ok('sql: an alias asks the same permission (/summon, /reach, /healperson as a player)', ['/summon Dolon', '/reach Dolon', '/healperson Dolon'].every((l) => exec(uP, l).error === 'FORBIDDEN'));
 ok('sql: /specialevent is forbidden to a player', exec(uP, '/specialevent').error === 'FORBIDDEN');
-ok('sql: /specialevent and its alias /startevent are an admin\'s: a GM is refused (gmcmds)', exec(uG, '/specialevent').error === 'FORBIDDEN' && exec(uG, '/startevent exp 2 5').error === 'FORBIDDEN');
+ok('sql: /specialevent and /startevent are an admin\'s: a GM is refused (gmcmds, specialevents)', exec(uG, '/specialevent').error === 'FORBIDDEN' && exec(uG, '/startevent exp 2 5').error === 'FORBIDDEN');
 ok('sql: an owner command for an unlocked admin: UNAVAILABLE with its reason, for a GM: FORBIDDEN', exec(uA, '/killmap').error === 'UNAVAILABLE' && exec(uG, '/killmap').error === 'FORBIDDEN');
 ok('sql: an admin command for a GM: FORBIDDEN (/level, /item, /givedrachma)', ['/level 5', '/item potion_hp', '/givedrachma 5'].every((l) => exec(uG, l).error === 'FORBIDDEN'));
 const w = exec(uP, '/w Dolon hi'), cm = exec(uP, '/cmd search warp');
@@ -160,5 +160,5 @@ ok('sql: the audit chain holds', +pg.one('select private.gm_audit_broken(1000)')
 ok('sql: no client role may read the private tables or run the owner\'s switch', pg.one(`select bool_or(has_table_privilege(r, t, 'select')) from unnest(array['anon','authenticated']) r, unnest(array['private.gm_audit','private.gm_commands','private.gm_confirm','private.gm_idem','private.chat_ignores']) t`) === 'f'
   && pg.one(`select has_function_privilege('authenticated', 'public.gm_command_set(text, boolean)', 'execute')`) === 'f'
   && pg.one(`select has_function_privilege('authenticated', 'public.gm_exec(text, jsonb, uuid, text)', 'execute') and has_function_privilege('authenticated', 'public.gm_registry()', 'execute') and not has_function_privilege('anon', 'public.gm_exec(text, jsonb, uuid, text)', 'execute')`) === 't');
-ok('sql: running the file again is safe (the switch kept, the rows the same)', (() => { pg.q(`select public.gm_command_set('spawn', false)`); pg.migrate('20261214100000_gm_commands.sql'); pg.migrate('20261224100000_gm_admin_events.sql'); return +pg.one('select count(*) from private.gm_commands') === 157 && pg.one(`select flag_on from private.gm_commands where name = 'spawn'`) === 'f'; })());
+ok('sql: running the file again is safe (the switch kept, the rows the same)', (() => { pg.q(`select public.gm_command_set('spawn', false)`); pg.migrate('20261214100000_gm_commands.sql'); pg.migrate('20261224100000_gm_admin_events.sql'); pg.migrate('20261225100000_special_events.sql'); return +pg.one('select count(*) from private.gm_commands') === 157 && pg.one(`select flag_on from private.gm_commands where name = 'spawn'`) === 'f'; })());
 done();

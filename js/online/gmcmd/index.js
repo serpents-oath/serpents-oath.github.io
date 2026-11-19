@@ -1,9 +1,12 @@
 // BETA ONLINE: THE GM / ADMIN COMMANDS in the chat (Roy 13.11, gm144: "Complete GM / admin command system"; rebuilt in gm157).
 // Documentation/GM_COMMANDS.md has the whole table. ONLINE ONLY (online/layer.js installs it once the chat is up).
 //   * "/cmd ..." opens the command browser (panel.js), whatever the server says: until the server part is installed the window
-//     says so. gmcmds (Roy 19.11: "SPECIAL EVENT - NOT BUILT YET??? build it"): "/specialevent" and its family (/endevent
-//     /startmapevent /stopmapevent /exprate /droprate /mesorate /bossdroprate) start and end the server's special events
-//     (EXP, drops, drachmas, boss spoils x N for a while; events.js follows them here); /job sets a job and tier (this page then
+//     says so. gmcmds (Roy 19.11: "SPECIAL EVENT - NOT BUILT YET??? build it"): "/startevent" and its family (/endevent
+//     /startmapevent /stopmapevent /exprate /droprate /mesorate /bossdroprate) start and end the server's rate events
+//     (EXP, drops, drachmas, boss spoils x N for a while; events.js follows them here). specialevents (Roy 19.11, the same day:
+//     "/specialevent should open a LIST of the possible EVENTS: TARTARUS and THE GOLDEN GOOSE"): "/specialevent" is the list of
+//     special events (online/events/: its answers go to g.specialEvents.answer, which draws the window), no longer a rate
+//     event; /job sets a job and tier (this page then
 //     saves and enters again), /skills gives the v4 skills, /servermessage, /warpmap, /checkdmg (CLIENT).
 //   * every other "/command args" line that no older chat command took (chat.js runs the registered ones first: /w /r /? /help
 //     /admin /drop /flags /bans /unban /confirm /angel /code /max /skill /tp /kill keep their own code) goes to the server:
@@ -135,7 +138,8 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
     notice: () => say(t(GX.noticeSent)),
     timerall: (d) => { say(d.secs ? fmt(t(GX.timerSet), { s: d.secs }) : t(GX.timerOff)); timer(d); },
     eventstatus: (d) => { if (Array.isArray(d.events)) ev.set(d.events); say(fmt(t(GX.events), { e: ev.describe(), d: (d.dungeons || []).map((x) => `${x.dungeon} ${x.state} ${x.n}`).join(', ') || '-' })); },
-    specialevent: (d) => event(d), endevent: (d) => event(d), startmapevent: (d) => event(d), stopmapevent: (d) => event(d),
+    specialevent: (d) => (g.specialEvents ? g.specialEvents.answer(d) : say(JSON.stringify(d).slice(0, 300))), // (specialevents, Roy 19.11: the list of special events; online/events/index.js draws the window and says the answer)
+    startevent: (d) => event(d), endevent: (d) => event(d), startmapevent: (d) => event(d), stopmapevent: (d) => event(d),
     exprate: (d) => event(d), droprate: (d) => event(d), mesorate: (d) => event(d), bossdroprate: (d) => event(d),
     servermessage: () => say(t(GX.bigSent)),
     warpmap: (d) => say(fmt(t(GX.warpmap), { n: d.n | 0, zone: d.zone })),
@@ -300,7 +304,10 @@ export function installGmCommands(g, chat, rt, { sfx = () => {} } = {}) {
 
   // ---------------------------------------------------------------- the chat's hooks
   offs.push(chat.registerCommand('cmd', async ({ args }) => { await panel.open(args); }));
-  offs.push(chat.registerCommand('specialevent', async ({ raw }) => { const r = await exec(raw); if (!r.handled) say(t(GX.special), true); }));
+  offs.push(chat.registerCommand('specialevent', async ({ raw }) => {
+    const no = await g.specialEvents?.precheck?.(raw); if (no) { say(no, true); return; } // (an event this build cannot play, Tartarus without its module, is not started from here)
+    const r = await exec(raw); if (!r.handled) say(t(GX.special), true);
+  }));
   offs.push(chat.registerCommand(async ({ raw }) => {
     if (redispatch) return false; // (an alias handed to an older command that is not here: the chat's own "no such command")
     const r = await exec(raw);
