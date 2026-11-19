@@ -795,6 +795,7 @@ html[lang="he"] .nextban .nb-ch { font: 700 19px/1.1 var(--font-body); letter-sp
 .mappop p { margin: 8px 0 0; font-size: 16px; line-height: 1.4; color: var(--ink-2); }
 .mappop .dim { color: var(--ink-3); font-style: italic; }
 .mappop .slab { width: 100%; min-width: 0; margin-top: 10px; font-size: 20px; min-height: 44px; padding: 6px 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.mappop .slab .tcost { margin-left: 6px; color: inherit; } /* Roy 19.11: fast travel's price on "Travel here" (the shops' coin chip) */
 .rose {
   position: absolute; inset-inline-start: 10px; bottom: 10px; width: 54px; height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   pointer-events: none; background: rgba(231, 221, 196, .78); border: 2px solid rgba(24, 13, 24, .7);
@@ -4097,6 +4098,12 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 .mapview.far .mapmarks .mk.beacon:not(.place):not(.next) .lb { font-size: 17px; }
 .mapmarks .mk.beacon .lb.lbup { top: auto; bottom: 60px; }
 .legend li.lg-hall .pi { border-radius: 50%; background-color: #3d2428; box-shadow: 0 0 0 2px var(--hb, var(--gold)); }
+/* Roy 19.11 ("the MASTER villages: tone them down!! ... like a normal city/village, just with a different marking"): a marked
+   master's village is the plain village pin (same icon, size, name plate); its one mark is this small diamond in the hall's
+   colour at the icon's upper left corner (the "+N" of folded pins keeps the upper right; ui.js .hmark; maps.js markers `hall`). No ring, no disc, no motion. The legend names each. */
+.mk.hall .hmark { position: absolute; left: calc(50% - 15px * var(--mks, 1)); top: calc(50% - 14px * var(--mks, 1)); width: 9px; height: 9px; box-sizing: border-box; pointer-events: none;
+  background: var(--hb, var(--gold)); border: 2px solid var(--night); rotate: 45deg; }
+.legend li.lg-hmark .hmark { flex: none; width: 12px; height: 12px; margin: 0 6px; box-sizing: border-box; background: var(--hb, var(--gold)); border: 2px solid var(--night); rotate: 45deg; }
 @media (prefers-reduced-motion: reduce) { .mk.beacon .ring.hb { animation: none; transform: scale(1.1); opacity: .9; } .mk.beacon .ring.hb.r2 { display: none; } .mk.beacon .hpin { animation: none; } }
 /* Roy 08.11: the shops' quantity stepper (shopqty.js) on a buy row (ui.js openShop) and a sale row (sellwin.js), and their hover cards */
 .shopov .qty { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; }

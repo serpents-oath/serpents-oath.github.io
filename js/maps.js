@@ -201,7 +201,10 @@ export class WorldMap {
     const g = this.g, out = [];
     for (const [id, p] of Object.entries(T.PLACES)) {
       if (p.x == null) continue;
-      if (p.beacon) { out.push({ id, kind: p.mk || PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.beaconName || p.name), sub: t(p.name), known: true, beacon: true, hue: p.beaconHue }); continue; }
+      // Roy 19.11 ("the MASTER villages: tone them down!! On the map they should look like a normal city/village, just with a
+      // different marking"): a marked hall is the same plain village pin under its own name, plus `hall` (the job), its hue and
+      // its hall name: ui.js draws one small mark in that hue beside the village icon (world map, minimap, legend), nothing more
+      if (p.beacon) { out.push({ id, kind: p.mkPlain || p.mk || PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.name), sub: p.sub ? t(p.sub) : '', known: true, hall: p.jobHall || true, hue: p.beaconHue, hallName: t(p.beaconName || p.name) }); continue; }
       out.push({ id, kind: p.mkPlain || p.mk || PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.name), sub: p.sub ? t(p.sub) : '', known: true }); // (map148: a hall without its beacon is a plain village)
     }
     for (const w of g.waystones || []) out.push({ id: w.id, kind: 'waystone', x: w.x, z: w.z, name: t(w.name), known: !!w.active, active: !!w.active });
@@ -244,12 +247,12 @@ export class WorldMap {
       markers: this.markers().filter((m) => m.x == null || !onIsle(m.x, m.z)), player,
     };
   }
-  open({ onPick, onGround, groundHint } = {}) {
+  open({ onPick, onGround, groundHint, travelCost } = {}) {
     if (!this.done && !this.building) this.startBuilding();
     if (this.isleShown()) this.startIsleBuilding();
     this.onPick = onPick;
     // onGround(x, z): a click on open ground (the teleport cheat); waystone clicks still go to onPick
-    this.g.ui.openMap({ ...this.options(), onGround, groundHint, onPick: (id, m) => { const w = (this.g.waystones || []).find((q) => q.id === id) || m; this.onPick?.(w); } });
+    this.g.ui.openMap({ ...this.options(), onGround, groundHint, travelCost, onPick: (id, m) => { const w = (this.g.waystones || []).find((q) => q.id === id) || m; this.onPick?.(w); } });
     this.g.waypoint?.attachMap(); // round 33: V's own mark (waypoint.js): right-click / long-press on the map
     this.g.partyMap?.attachMap(); // online only (js/online/social/partymap.js): my party's members, wherever they are
   }
