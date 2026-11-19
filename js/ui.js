@@ -2929,6 +2929,7 @@ export function createUI(root) {
     const pf = inv.prevFocus;
     itemTipHide(); cfmClose();
     pvShow(false); // (her figure goes with the drawer, kept for the next opening)
+    if (pvR) pvR.state.zoom = 1; // invpreview (Roy 19.11): the zoom always resets when the satchel closes
     removeEventListener('resize', onSideResize);
     inv.el.remove(); inv = null; ui.invOpen = false;
     ui.invHook?.closed?.(); // (trading: the trade window's Satchel button shows)
@@ -3566,8 +3567,10 @@ export function createUI(root) {
     const up = (e) => { if (drag && e.pointerId === drag.id) { drag = null; view.classList.remove('turning'); pvTurning = false; } };
     view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
     view.addEventListener('dblclick', () => { if (pvR) { pvR.state.yaw = pvR.state.yaw0 || 0; pvR.state.zoom = 1; } });
-    view.addEventListener('wheel', (e) => { if (!pvR) return; e.preventDefault(); e.stopPropagation(); pvR.state.zoom = clamp(pvR.state.zoom * (e.deltaY > 0 ? .92 : 1.08), .75, 2.2); }, { passive: false });
-    try { pvR = createPreview(cv, { size: PV_CSS, hd: true }); } catch (e) { console.warn('preview', e); }
+    // invpreview (Roy 19.11: "let her only ZOOM IN, and always reset when leaving the INVENTORY"): never further out than her
+    // own frame (zoom 1); ui.closeInventory puts it back to 1
+    view.addEventListener('wheel', (e) => { if (!pvR) return; e.preventDefault(); e.stopPropagation(); pvR.state.zoom = clamp(pvR.state.zoom * (e.deltaY > 0 ? .92 : 1.08), 1, 2.2); }, { passive: false });
+    try { pvR = createPreview(cv, { size: PV_CSS, hd: true, steady: true }); } catch (e) { console.warn('preview', e); }
     // the worn slots (round 33 INV): a click shows the piece's card (and its section in the bag), a double-click (or Delete)
     // takes it off, a drag carries it back into the bag; a bag item dropped on its slot (or on her) is worn
     pvEl.addEventListener('click', (ev) => {
@@ -3617,7 +3620,7 @@ export function createUI(root) {
     if (!quiet) try { localStorage.setItem(sideKey(), pv.side ? '1' : '0'); } catch {}
     if (!pv.side) { itemTipHide(); if (pvEl?.contains(document.activeElement)) b?.focus({ preventScroll: true }); }
     pvShow(pv.side); sidePlace();
-    removeEventListener('resize', onSideResize); if (pv.side) addEventListener('resize', onSideResize);
+    removeEventListener('resize', onSideResize); addEventListener('resize', onSideResize); // (invpreview: closed too, for the toggle's place)
   }
   ui.invSideOpen = () => !!inv && pv.side;
   ui.setInvSide = (on) => setSide(on);
@@ -3630,11 +3633,13 @@ export function createUI(root) {
   function sidePlace() {
     if (!inv) return;
     const book = inv.book, el = inv.el, side = $('.invside', el); if (!side) return;
-    book.classList.remove('pvover', 'pvshift'); book.style.removeProperty('--pvshift');
-    if (!pv.side) return;
+    book.classList.remove('pvover', 'pvshift'); book.style.removeProperty('--pvshift'); book.style.removeProperty('--pvtgr');
+    // invpreview (Roy 19.11: "the button that opens and closes the PREVIEW must stay where it is, open or closed: not move"):
+    // closed, the toggle stands where it stands open (on the panel's outer edge, the drawer centred again under it)
     const r = book.getBoundingClientRect(), w = side.offsetWidth, gap = 8, vw = innerWidth;
-    if (el.classList.contains('trading') || el.classList.contains('shopdock')) { if (r.right + gap + w > vw - 4) book.classList.add('pvover'); return; }
-    if (r.width + gap + w <= vw - 8) { book.style.setProperty('--pvshift', -Math.round((gap + w) / 2) + 'px'); book.classList.add('pvshift'); } else book.classList.add('pvover');
+    const shut = (x) => { if (!pv.side && x) book.style.setProperty('--pvtgr', -Math.round(x) + 'px'); };
+    if (el.classList.contains('trading') || el.classList.contains('shopdock')) { if (r.right + gap + w > vw - 4) { if (pv.side) book.classList.add('pvover'); } else shut(15 + w + gap); return; }
+    if (r.width + gap + w <= vw - 8) { const sh = -Math.round((gap + w) / 2); if (!pv.side) return shut(sh + 15 + w + gap); book.style.setProperty('--pvshift', sh + 'px'); book.classList.add('pvshift'); } else if (pv.side) book.classList.add('pvover');
   }
   // drawn from ui.update (the game's one loop) only while the drawer is open: closed, it costs nothing
   function pvFrame() {

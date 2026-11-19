@@ -3,6 +3,16 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Satchel preview: 20% smaller, zoom in only (reset on close), same size whatever she wears, toggle stays put (branch `invpreview`)
+- **Asked (Roy 19.11):** the inventory's character PREVIEW 20% smaller; only ZOOM IN, always reset when leaving the INVENTORY; bug: each garment put on changed her size a little; the open/close PREVIEW button must stay in the same place open or closed.
+- **Changed:**
+  - `js/preview.js`: new `steady` option (the satchel's figure only; `online/inspect.js` unchanged). Her frame is solved for a fixed column of her body read from her skeleton (hips line, head centre + `REF.top`, radius `REF.rad`), not from the meshes she wears, and drawn at 0.8 of that fit (`SMALL`). Gear (wings, cape, shield, sword) no longer widens the frame there; a spear/staff/polearm still may (pose170c), up to 1.6x her body.
+  - `js/ui.js`: wheel zoom clamped to 1..2.2 (was .75..2.2), so it only comes closer; `ui.closeInventory` resets zoom to 1. `sidePlace` also runs while the panel is closed and sets `--pvtgr`, so the closed toggle stands where the open one stands (outer edge of the panel); the resize listener is kept while the satchel is open.
+  - `style.css`: `.pvtg` `right: var(--pvtgr, -15px)`.
+- **Not changed:** turning, double-click reset, the worn slots, the panel's layout and slide, the online inspect window, the yaw on close.
+- **Verified (headless campaign, 1280x720):** camera distance over bare / Val's dress / leather chiton / Helios wings / fleece mantle / hunt helmet: before 10.91-11.16 (2.3% spread), after 13.641-13.655 with a polearm and 8.945-8.961 with a sword (<0.2%: only her idle sway); her figure ~0.8x the old size. Toggle at x=1046 open and closed (before: 1046 open, 872 closed). Wheel out from the default: zoom stays 1 (before 0.75); in: 1.59; closed and reopened: 1 (before it kept 1.19). No page errors. esbuild bundle OK. Sheet `shots/invpreview.jpg`. Not run: `tests/pose170.mjs preview` (machine overloaded).
+- **Trade-off:** in the satchel wings, capes and shields are now cut at the window's edge instead of widening the frame (that widening was the size change); a spear/staff/polearm still widens it, so changing the weapon type (not clothes) still changes the framing.
+
 ## 2026-11-19 — Level-up, shapeless light: soft outburst to the sides, aura, softer column and rune, title 90% (branch `levelup4`)
 - **Asked (Roy 19.11):** "still too shape-y; more shapeless, really light bursting out of you to the sides, with a little light wrapping around you"; LEVEL UP 10% less opaque.
 - **Changed (`js/levelupfx.js`, test):**
