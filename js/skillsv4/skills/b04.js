@@ -684,7 +684,7 @@ export default withAura({
         },
         impact(c, h, ctr, foes, i) {
           if (!h.heavy) {
-            for (let j = 0; j < 5; j++) { const q = inCircle(c, ctr, R); fly(c, voxelTwin('ray', NEEDLE, { S: '#ffd24a', W: '#fffbe8' }, { z: true, px: .11 }), { x: S.x + rnd(-.6, .6), y: S.y + rnd(-.6, .6), z: S.z }, { x: q.x, y: q.y + .2, z: q.z }, .12, { stick: .08 }); }
+            for (let j = 0; j < 5; j++) { const q = inCircle(c, ctr, R); fly(c, voxelTwin('ray', NEEDLE, { S: '#ffd24a', W: '#fffbe8' }, { z: true, px: .11 }), { x: S.x + rnd(-.6, .6), y: S.y + rnd(-.6, .6), z: S.z }, { x: q.x, y: q.y + .2, z: q.z }, .12, { stick: .08, gc: '#ffa020', gs: .3 }); }
             for (const f of foes) fl(c, chest(f), { color: '#fff4c0', r: .8, life: .1 });
             play('sv4_079_ray', .5 + i * .1); return;
           }
