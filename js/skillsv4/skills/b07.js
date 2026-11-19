@@ -77,7 +77,7 @@ export function glowKit(c) {
     if (r >= 1) groundLight(c, pos, { color: o.color, r: Math.min(4, r * 1.3), life: life * 2.2, e: .32, lamp: r >= 2 });
     return K.add(null, life); };
   K.shock = (pos, o = {}) => { const life = o.life ?? .45, Q = { x: pos.x, y: o.y ?? gy(pos), z: pos.z }, r0 = o.r0 ?? .4, r1 = o.r1 ?? 3, op = o.opacity ?? 1; // (a thick bright ring: a hot one, a wider soft one, its light on the ground)
-    glowRing(c, Q, { color: o.color || '#ffd8a0', r0, r: r1, life, e: 1.35 * op }); glowRing(c, Q, { color: o.color || '#ffd8a0', r0: r0 * .9, r: r1 * .93, life: life * 1.1, e: .9 * op, delay: .02 });
+    glowRing(c, Q, { color: o.color || '#ffd8a0', r0, r: r1, life, e: 1.35 * op, w: .16 }); glowRing(c, Q, { color: o.color || '#ffd8a0', r0: r0 * .9, r: r1 * .93, life: life * 1.1, e: .9 * op, delay: .02 });
     groundLight(c, Q, { color: o.color || '#ffd8a0', r: Math.max(r0, r1) * .85, life: life * 1.4, e: .3 * op, lamp: false });
     if (o.upd) { const r0 = o.r0 ?? .4, r1 = o.r1 ?? 3; return K.add(null, life, (e, k) => o.upd(e, k, r0 + (r1 - r0) * (1 - (1 - k) ** 2))); } return K.add(null, life); };
   K.trail = (getPos, o = {}) => { const R = ramp(o.color || '#ffb050'), every = Math.max(.022, (o.every ?? .025) * 1.3), size = Math.max(.3, (o.size ?? .16) * 3.4), life = (o.life ?? .35) * 1.1, rise = o.rise ?? 0, stop = o.stopAt ?? 1, j = o.jitter ?? .06; let acc = 0, n = 0;
@@ -113,7 +113,7 @@ export function column(c, P, h, o = {}) {
 export function aura(c, P, o = {}) {
   const g = c.g || c, R = ramp(o.color || '#ffd24a'), r = o.r ?? 1.2, life = o.life ?? .7, d = o.delay || 0, Q = { x: P.x, y: (P.y ?? 0), z: P.z }, gy0 = c.kit?.raw?.ground?.(Q.x, Q.z, Q.y) ?? Q.y;
   const G = { x: Q.x, y: gy0, z: Q.z }; // (three rings over each other: one thick bright band, as column 2's)
-  glowRing(c, G, { color: o.color, r0: r * .55, r, life: life * .8, e: 1.8, delay: d }); glowRing(c, G, { color: o.color, r0: r * .8, r: r * 1.05, life, e: 1.4, delay: d + .04 }); glowRing(c, G, { color: o.color, r0: r * .9, r: r * 1.12, life: life * 1.1, e: 1, delay: d + .09 });
+  glowRing(c, G, { color: o.color, r0: r * .55, r, life: life * .8, e: 1.8, delay: d, w: .22 }); glowRing(c, G, { color: o.color, r0: r * .8, r: r * 1.05, life, e: 1.4, delay: d + .04 }); glowRing(c, G, { color: o.color, r0: r * .9, r: r * 1.12, life: life * 1.1, e: 1, delay: d + .09 });
   groundLight(c, { x: Q.x, y: gy0, z: Q.z }, { color: o.color, r: r * 1.8, life: life * 1.3, e: .5, delay: d });
   _sp.delay = d; puff(g, Q.x, gy0 + 1.1, Q.z, R, r * 1.3, life * .6, .6, 1);
   for (let i = 0, n = o.n ?? 10; i < n; i++) { const a = i / n * TAU + Math.random() * .4; _sp.delay = d + Math.random() * life * .4; puff(g, Q.x + Math.sin(a) * r * .8, gy0 + .1, Q.z + Math.cos(a) * r * .8, R, .045, life, 1.4, 2, 0, (o.h ?? 1.8) * 1.6, 0, -.15); }
