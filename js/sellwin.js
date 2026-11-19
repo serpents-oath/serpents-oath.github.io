@@ -85,6 +85,8 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
     K.root.appendChild(el);
     ui.questOpen = true; ui._adv = null;
     const $ = (s) => el.querySelector(s), prevFocus = document.activeElement;
+    // dragall (Roy 19.11: "all the windows in the game can be moved"): a window like the shop's (winmgr.js), dragged by its head
+    const sellWin = K.makeDraggable($('.qscroll'), { id: 'sellwin', handle: $('.sphead'), layer: el });
     // rows: what is on the list, in the order it is shown; a row sold out stays (gone) until the next sort
     let rows = [], sel = null, armed = null, armT = 0, keptRows = [];
     const coins = () => g.hero?.count?.('drachma') || 0;
@@ -216,7 +218,7 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
       document.removeEventListener('shop:sold', onSold);
       clearTimeout(armT);
       if (typeof v === 'string') el.dataset.swap = '1'; // (inv156: back to the wares: shopdock.js keeps the satchel)
-      el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
+      sellWin.destroy(); el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
       ui.shopTip.hide(); ui.shopTip.data(null);
       try { flush?.(); } catch (e) { console.warn('sell flush', e); } // (online: the sales' save goes now, sellwin's caller)
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
@@ -240,5 +242,6 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
     lst.addEventListener('focusout', (ev) => { if (!rowOf(ev.relatedTarget)) ui.shopTip.hide(); });
     lst.addEventListener('scroll', () => ui.shopTip.calm(), { passive: true });
     resort(); draw();
+    sellWin.restore();
   });
 }
