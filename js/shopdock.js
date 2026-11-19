@@ -172,7 +172,16 @@ export function createShopDock(g) {
     D && shopEl() ? R() : H && on && !shopEl() && (clearTimeout(i), swap ? i = setTimeout(() => {
       shopEl() || I();
     }, 400) : I());
-  }).observe(root, { childList: true }), addEventListener("click", (F) => {
+  }).observe(root, { childList: true }), addEventListener("pointerdown", (F) => {
+    // sell3x (Roy 19.11: "after the first sale the INVENTORY is as if locked"): a press anywhere on the shop's scroll (the sale
+    // question's Yes, a ware, its head) brings the shop window to the front (winmgr.js), and the shop's full-screen backdrop then
+    // lay over the docked satchel and took every click meant for it. The satchel goes back on top once the press is done (after
+    // the shop's own bring-to-front, a capture listener on the scroll that runs after this one); the two stand side by side
+    !on || !ui.invOpen || !F.target?.closest?.("#shop") || setTimeout(() => {
+      let D = invEl();
+      on && D?.classList.contains("shopdock") && raise(D);
+    }, 0);
+  }, true), addEventListener("click", (F) => {
     !on || !ui.invOpen || !F.target?.closest?.("#shop") || (setTimeout(() => {
       x(), z();
     }, 80), setTimeout(() => {
