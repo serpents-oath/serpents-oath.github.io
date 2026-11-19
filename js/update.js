@@ -5,11 +5,11 @@
 // Offline, a slow site or a bad file: no notice, and the game carries on as usual.
 import { LANG } from './i18n.js';
 
-export const BUILD_ROUND = 51;
+export const BUILD_ROUND = 52;
 // The version players see (Roy 11.11: "call it v1.111126": 1, a dot, the release date 11.11.26). BUILD_ROUND stays the
 // internal number (update checks, bug reports' r<round>, HERCULES); the release tag is v<BUILD_VERSION>
 // (launcher/build/make-release.sh reads this line) and the launcher shows it from the manifest's game.version.
-export const BUILD_VERSION = '1.171126';
+export const BUILD_VERSION = '1.191126';
 const VERSION_URL = 'https://serpents-oath.github.io/version.json';
 const SITE_URL = 'https://serpents-oath.github.io/#run';
 
