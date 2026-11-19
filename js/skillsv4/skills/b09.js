@@ -20,8 +20,8 @@ import { runStd, resolveHit } from '../../skillstd.js';
 import { setOpacity } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal, healBoost } from '../prims.js';
-import { vox as vox0, bill } from '../vfx.js';
-import { pv as spv, burst, glowPack, aura, column } from './b07.js';
+import { vox as vox0, bill, glowBurst } from '../vfx.js';
+import { pv as spv, burst, glowPack, aura, column, halo } from './b07.js';
 import { SMOOTH } from '../../skillkit.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -451,14 +451,14 @@ export default glowPack({
         fly() { if (eye) bill(eye, c.g.skillFx?.camera); }, // (after the runner's lookAt: the eye always faces the camera)
         launch(c, from) {
           play('sv4_168_fly', .7);
-          const ey = vox('b9eye', EYE, EYE_PAL, { px: .14, depth: 1, outline: false }); ey.position.set(from.x, from.y, from.z);
+          const ey = vox('b9eye', EYE, EYE_PAL, { px: SMOOTH.on ? .19 : .14, depth: 1, outline: false }); // (Phase C: bigger, it reads from the far camera) ey.position.set(from.x, from.y, from.z);
           eye = ey; const ent = c.kit.add(ey, 1.2, (e) => { const s = 1 + Math.sin(e.t * 16) * .08; ey.scale.set(s, s, s); });
-          c.kit.trail(() => (ent.dead ? null : ey.position), { color: '#8a5aff', size: .2, life: .35, dur: 1 });
+          c.kit.trail(() => (ent.dead ? null : ey.position), { color: '#8a5aff', size: .3, life: .38, dur: 1, every: .016 });
           return ent;
         },
         contact(c, at, f) {
           c.kit.flash({ x: at.x, y: at.y, z: at.z }, { color: '#5affe8', r: f ? 1.5 : .9, life: .2 });
-          if (f) { c.kit.shock(f.pos, { color: '#8a5aff', r0: .2, r1: 1.6, life: .3 }); play('sv4_168_hit', .9); }
+          if (f) { c.kit.shock(f.pos, { color: '#8a5aff', r0: .2, r1: 1.6, life: .3 }); if (SMOOTH.on) glowBurst(c, { x: at.x, y: at.y, z: at.z }, { color: '#5affe8', size: 1.4, n: 12, r: 1.6 }); play('sv4_168_hit', .9); }
         },
       });
     },
@@ -604,6 +604,7 @@ export default glowPack({
           c.kit.flash(topOf(f, .6), { color: '#c8a8ff', r: .9, life: .14 });
           // the clock and the burst live with the prophecy, not with her pose (launched: a skill cut in leaves them)
           const cl = vox('b9clock', CLOCK, CLOCK_PAL, { px: .1, depth: 1, outline: false });
+          halo(c, () => (cl.parent ? cl.position : null), { color: '#8a5aff', size: 1.8, dur: 1.4 }).launched = true; // (Phase C: the prophecy's clock glows round the foe)
           // (its life is longer than the wait: the kit never calls a piece whose life ran out, so a long frame cannot skip the burst)
           const ent = c.kit.add(cl, 2, (e, k0, dt) => {
             if (!alive(f)) return false;
@@ -611,7 +612,7 @@ export default glowPack({
             cl.position.set(f.pos.x, gy + .9, f.pos.z); cl.rotation.set(-PI / 2, 0, -e.t * 4.6); cl.scale.set(s, s, s);
             setOpacity(cl, .55 + .45 * k);
             if (e.t >= 1.3) {
-              if (!e.burst) { e.burst = true; resolveHit(c, H[1], 0, null, true, [f]); c.kit.flash(topOf(f, .55), { color: '#5affe8', r: 2, life: .24 }); c.kit.shock(f.pos, { color: '#8a5aff', r0: .2, r1: 2.4, life: .3 }); g.hitstop?.(.05); play('sv4_173_burst', 1); }
+              if (!e.burst) { e.burst = true; resolveHit(c, H[1], 0, null, true, [f]); c.kit.flash(topOf(f, .55), { color: '#5affe8', r: 2, life: .24 }); c.kit.shock(f.pos, { color: '#8a5aff', r0: .2, r1: 2.4, life: .3 }); if (SMOOTH.on) glowBurst(c, topOf(f, .55), { color: '#8a5aff', size: 1.8, rays: 8, n: 14, r: 2.4 }); g.hitstop?.(.05); play('sv4_173_burst', 1); }
               return false;
             }
             if (Math.floor(e.t / .33) !== Math.floor((e.t - dt) / .33)) play('sv4_173_tick', .4 + k * .4);
