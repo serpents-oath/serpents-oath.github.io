@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — No loading screen: fade out to black, load under it, fade in (branch `loadfade`)
+- **Asked (Roy 19.11):** "if possible, not to see a loading screen; I prefer FADE OUT + FADE IN".
+- **Changed:** `main.js loadingScreen` is now a plain black veil (no box, bar or words; `role=status` keeps "Waking up the world" for screen readers). `veilOut()`: entering the world from the home screen (`home.js enterWorld`: New Game, Continue, New Game after deleting a save) or the online character select (`sanctuary.js enter`, during its own 450 ms leave) fades the veil in over that screen in 0.4 s (made solid at once if a busy machine has not drawn the fade by then), and only then is the screen removed, so the scene behind it is never seen. The world loads under the veil exactly as before (same steps, same order). `warmWorld()`: once loaded, the scene's shaders are compiled (`compileAsync`, capped at 4 s) and two frames drawn under the veil, black through the game's fade; then the veil goes and the game's fade brings the world in over 0.6 s (was 1.2 s after the loading screen; a new journey's prologue still sets its own 0.8 s fade as before). The `?play=1` dev start, with nothing to fade from, is black at once. The music plays on through it (setAhead).
+- **For Roy to veto:** a load that runs past 2.5 s shows three small pale dots pulsing in the bottom-right corner (a CSS animation, so it moves even while the main thread is building the world), so the black never looks frozen.
+- **Verified:** new `tests/loadfade.mjs`; `tests/loadmusic.mjs`, `tests/v31b_home.mjs`; esbuild bundle builds. Sheet `shots/loadfade.jpg`.
+
 ## 2026-11-19 — Damage numbers no longer stay after the monster dies (branch `dmgstick`)
 - **Asked (Roy 19.11):** "the DMG often stays after the monster dies".
 - **Cause:** a skill's blow lands in lines (main.js hitLines); its numbers stack in one column (ui.js floatText o.col) that is held unfaded until its last line, then fades. When the foe fell on an early line, the lines it still owed are dropped (`if (e.dead) return`), so the column never got its last line: it hung there at full opacity for 4 s (and 60 frames) and then blinked out. The same for a damage-over-time column (skillcore ticks) whose foe died.
