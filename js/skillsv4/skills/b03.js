@@ -59,7 +59,7 @@ export const kflashR = (c, pos, o = {}) => { const e = c.kit.raw.flash(pos, o); 
 // a pool of light on the ground, a rising column of sparks and a flare at her chest; o.r (2.6) its size. Particles only
 export function aura(c, col, o = {}) { if (!SMOOTH.on) return; const p = c.p, P = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, r = o.r ?? 2.6, [t, k] = TK(c), d = o.delay || 0;
   const R = ramp(col), y = gy(c, P.x, P.z, P.y) + .06; // (rings in the colour's own tones: a near-white ring is lost on bright ground)
-  for (let i = 0; i < 3; i++) { const r0 = .35, r1 = r * k * (1 - i * .22); emit(c.g, { p: [P.x, y, P.z], delay: d + i * .12, life: .65 + i * .1, size: r0 / .8, grow: (r1 - r0) / r0, shape: 8, c0: R.mid, c1: R.deep, e: 1.8 - i * .3 }); }
+  for (let i = 0; i < 3; i++) { const r0 = .35, r1 = r * k * (1 - i * .22); emit(c.g, { p: [P.x, y, P.z], delay: d + i * .12, life: .65 + i * .1, size: r0 / .72, grow: (r1 - r0) / r0, shape: 8, c0: R.mid, c1: R.deep, e: 1.8 - i * .3, trail: i ? .1 : .16 }); }
   groundLight(c, P, { color: col, r: r * 1.2 * k, life: 1, tier: t, e: .7, delay: d });
   glowSparks(c, { x: P.x, y: P.y + .2, z: P.z }, { color: col, n: 20, speed: 1.4, up: 6, life: .8, tier: t, delay: d });
   glowDot(c, { x: P.x, y: P.y + 1.2, z: P.z }, { color: col, size: 1.2 * k, life: .35, flare: true, delay: d, e: .9 }); }
