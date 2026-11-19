@@ -638,7 +638,10 @@ export default withAura({
       play('sv4_076_call', .9);
       for (let i = 0; i < N; i++) {
         const d0 = i * len, mid = d0 + len / 2, T = .6 + i * .28, cx = o.x + sx * mid, cz2 = o.z + cz * mid;
-        c.at(T - .3, null, () => band(c, 'dline', { Y: '#ffd88a' }, o.x + sx * (d0 + .2), o.z + cz * (d0 + .2), gy(c, cx, cz2, Y0), f + PI / 2, W, .5, .42, { opacity: .8 }));
+        c.at(T - .3, null, () => { const X = o.x + sx * (d0 + .2), Z = o.z + cz * (d0 + .2), Yl = gy(c, cx, cz2, Y0);
+          if (!SMOOTH.on) { band(c, 'dline', { Y: '#ffd88a' }, X, Z, Yl, f + PI / 2, W, .5, .42, { opacity: .8 }); return; }
+          const ux = Math.sin(f + PI / 2), uz = Math.cos(f + PI / 2); // (Phase C: the line it lands on lit on the ground, particles: no band draw)
+          for (let j = -2; j <= 2; j++) groundLight(c, { x: X + ux * W * j / 5, y: Yl, z: Z + uz * W * j / 5 }, { color: '#ffc040', r: W / 4, life: .6, lamp: false, e: .7 }); });
         c.at(T - .16, null, () => {
           for (let j = 0; j < 6; j++) {
             const side = (j / 5 - .5) * (W - .6), along = d0 + rnd(.4, len - .4), x = o.x + sx * along + cz * side, z = o.z + cz * along - sx * side, y = gy(c, x, z, Y0);
