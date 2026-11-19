@@ -1117,7 +1117,7 @@ const GROUND_FS_BODY = `
     if (grp < .5) {
       // tilled ridges: soft trenches and lit crowns, a clod here and there
       float rq = u * 1.6 + (vn(vec2(v * .5, 9.)) - .5) * .3, fu = fract(rq);
-      float m = 1. + .15 * smoothstep(.3, .5, fu) * smoothstep(.75, .55, fu) - .25 * smoothstep(.24, .05, abs(fu - .1)) + (n2 - .5) * .1;
+      float m = 1. + .2 * smoothstep(.3, .5, fu) * smoothstep(.75, .55, fu) - .3 * smoothstep(.26, .05, abs(fu - .1)) + (n2 - .5) * .1;
       vec2 cq = vec2(rq, v * 3.2); float ch = gh(floor(cq) + 7.); vec2 cf2 = fract(cq);
       if (ch > .84 && fu > .3 && fu < .8) m += cf2.y > .5 ? .1 : -.08;
       col = base * m;
@@ -1135,16 +1135,16 @@ const GROUND_FS_BODY = `
       // on its top and shading the soil just under it
       float rq = u * 1.1 + (vn(vec2(v * .45, 3.)) - .5) * .4, fr = fract(rq) - .5, ri = floor(rq);
       vec3 soil = L * vec3(1.2, .92, .68) * (.88 + n1 * .16);
-      col = mix(base * (.96 + (n3 - .5) * .16), mix(base, soil, .75), smoothstep(.2, .4, abs(fr) + (n2 - .5) * .16));
+      col = mix(base * (.96 + (n3 - .5) * .16), mix(base, soil, .85) * .92, smoothstep(.18, .36, abs(fr) + (n2 - .5) * .16));
       float cq = v * 2.4 + gh(vec2(ri, 5.)) * 7.; float ci = floor(cq);
       vec3 hh = vec3(gh(vec2(ri, ci)), gh(vec2(ci, ri) + 13.), gh(vec2(ri + 3., ci) * 1.3));
       if (hh.x > .16 && vn(vec2(ri * .7, ci * .3)) > .18) {
         vec2 dq = vec2((fr - (hh.y - .5) * .24) / 1.1, (fract(cq) - .3 - hh.z * .4) / 2.4);
-        float rad = .12 + hh.x * .14, dd = length(dq) + (gh(floor(vWp.xz * 14.)) - .5) * .045;
+        float rad = .15 + hh.x * .17, dd = length(dq) + (gh(floor(vWp.xz * 14.)) - .5) * .045;
         float sy = dot(fdr * dq.x + fdp * dq.y, vec2(.7071));
-        vec3 leaf = L * mix(vec3(.78, 1.12, .5), vec3(.95, 1.1, .45), hh.y) * (hh.z > .8 ? vec3(.88, 1., 1.15) : vec3(1.)) * (.95 + hh.z * .15);
-        if (dd < rad) col = leaf * (sy < -rad * .3 ? 1.16 : (sy > rad * .45 ? .86 : 1.));
-        else if (dd < rad + .07 && sy > 0.) col *= .88;
+        vec3 leaf = L * mix(vec3(.82, 1.3, .5), vec3(1.05, 1.28, .42), hh.y) * (hh.z > .8 ? vec3(.88, 1., 1.15) : vec3(1.)) * (.95 + hh.z * .15);
+        if (dd < rad) col = leaf * (sy < -rad * .3 ? 1.24 : (sy > rad * .45 ? .78 : 1.));
+        else if (dd < rad + .08 && sy > 0.) col *= .8;
       }
     }
     diffuseColor.rgb = mix(base, col, wgt);
@@ -1154,10 +1154,10 @@ const GROUND_FS_BODY = `
   // bare rock flats, lit on top with a pixel of shadow under each; never on roads, paving or the fields
   if (vEdge.x < 39.5 && rd > 3.8 && pv < 0.) {
     float stp = clamp((1. - vWn.y) * 2.4, 0., 1.), kr = 0.; vec3 tint = vec3(1.);
-    if (grass > .4) {
+    if (grass > .2) {
       // tufts standing up from the sward: three blades fanning out from a foot, pale at the tips, a soft shadow under the
       // foot; some yellower, some cooler; broad darker and sunnier patches that even out
-      float gw = smoothstep(.4, .7, grass);
+      float gw = smoothstep(.2, .45, grass);
       vec2 tq = r * vec2(1.7, 1.15); tq.x += floor(tq.y) * .5; vec2 tc = floor(tq), tf = fract(tq);
       float th = gh(tc + 61.), tj = gh(tc + 19.), x0 = tf.x - .5 - (tj - .5) * .4, top = .12 + th * .14, yb = .72;
       if (th > .3) {
