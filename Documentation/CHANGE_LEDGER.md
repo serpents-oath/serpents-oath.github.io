@@ -7,6 +7,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Asked (Roy 19.11, live build screenshot):** "the EXP doesn't round with the HUD as I asked; it should take the shape of the HUD's bottom part" (both ends).
 - **Changed (`js/hudopts.css`, option 3 rail):** the rail runs to 3 px from the plate's sides (as from its bottom) and its bottom corners are the plate's 16 px corner drawn 3 px in (13 px across, 12 px down), so both ends follow the frame's inner curve instead of ending in pills. "EXP" and current / needed stay where they were on the plate. No-MP heroes: the rail stands 1 px from the bottom, so 1 px from the sides with the 15 px corner.
 - **Verified:** dock rect identical to master (with and without MP); label and value rects unchanged; no page errors; esbuild OK. Sheet: shots/expbar_round.jpg.
+
 ## 2026-11-19 — Damage numbers no longer stay after the monster dies (branch `dmgstick`)
 - **Asked (Roy 19.11):** "the DMG often stays after the monster dies".
 - **Cause:** a skill's blow lands in lines (main.js hitLines); its numbers stack in one column (ui.js floatText o.col) that is held unfaded until its last line, then fades. When the foe fell on an early line, the lines it still owed are dropped (`if (e.dead) return`), so the column never got its last line: it hung there at full opacity for 4 s (and 60 frames) and then blinked out. The same for a damage-over-time column (skillcore ticks) whose foe died.
