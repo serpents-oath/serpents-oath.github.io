@@ -419,6 +419,14 @@ function buildTemple(g, S) {
   for (const z of [-8, 8]) box(root, 11.2, .5, .75, M2, 0, 5.53, z);
   for (const x of [-5, 5]) box(root, .75, .5, 16.6, M2, x, 5.53, 0);
   for (const z of [-8, 8]) for (let i = 0; i < 9; i++) box(root, .5, .32, .8, i % 2 ? M3 : M, -4.4 + i * 1.1, 5.94, z);
+  if (P.WORLDLOOK.on) { // worldlook5 (Roy 19.11 "all buildings need to look much better"): the same temple, its order finished:
+    // echinus capitals and torus bases, the frieze down the flanks too, a cornice over the frieze, a nosing on each step's front
+    for (const x of xs) for (const z of zs) { if (Math.abs(x) < 5 && Math.abs(z) < 8) continue; tcyl(root, .52, .38, .18, M, x, 4.97, z, 10); tcyl(root, .47, .47, .1, M3, x, .61, z, 10); }
+    for (const x of [-5, 5]) for (let i = 0; i < 15; i++) box(root, .8, .32, .5, i % 2 ? M3 : M, x, 5.94, -7.7 + i * 1.1);
+    for (const z of [-8, 8]) box(root, 11.9, .16, 1.05, M, 0, 6.18, z);
+    for (const x of [-5, 5]) box(root, 1.05, .16, 15, M, x, 6.18, 0);
+    for (const [w, d, y] of [[13.4, 19.4, .14], [12.6, 18.6, .28], [11.8, 17.8, .42]]) for (const e of [-1, 1]) box(root, w + .04, .05, .08, '#f2ecdf', 0, y - .025, e * (d / 2 - .02));
+  }
   // the cella's back wall and the faceless goddess
   box(root, 7.2, 3.6, .5, M2, 0, 2.15, -6.4); local.push({ type: 'box', x: 0, z: -6.4, hw: 3.6, hd: .3, rot: 0 });
   box(root, 2.2, 1, 1.6, M3, 0, .85, -5); local.push({ type: 'box', x: 0, z: -5, hw: 1.15, hd: .85, rot: 0 });

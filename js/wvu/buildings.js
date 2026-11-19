@@ -123,6 +123,7 @@ export class Bld {
     const b0 = socle ? sh : 0, rough = /^(rubble|adobe|adobeL|log)$/.test(wall);
     this.box(socle ? (cornice || 'ashlar') : 'woodD', w + .08, .12, d + .08, x, b0 + .06, z);
     if (rough && !quoin) { for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box('woodD', .2, h - b0, .2, x + sx * (w / 2 - .06), (h + b0) / 2, z + sz * (d / 2 - .06)); if (!cornice) this.box('woodD', w + .12, .16, d + .12, x, h - .08, z); }
+    if (!quoin && /^plaster/.test(wall) && h > 2.4) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 0, y = b0 + .12; y < h - .45; k++, y += .4) { const L = k % 2 ? .26 : .42; this.box('ashlar', L, .32, .05, x + sx * (w / 2 - L / 2 + .02), y + .16, z + sz * (d / 2 + .01)); this.box('ashlar', .05, .32, k % 2 ? .42 : .26, x + sx * (w / 2 + .01), y + .16, z + sz * (d / 2 - (k % 2 ? .21 : .13) + .02)); } // worldlook5: stone quoins up a plastered block's corners
     if (quoin) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 0, y = sh; y < h - .3; k++, y += .34) { const L = k % 2 ? .3 : .5; this.box(quoin, L, .3, .06, x + sx * (w / 2 - L / 2 + .03), y + .15, z + sz * (d / 2 + .01)); this.box(quoin, .06, .3, k % 2 ? .5 : .3, x + sx * (w / 2 + .01), y + .15, z + sz * (d / 2 - (k % 2 ? .25 : .15) + .03)); }
     if (col) this.cols.push({ type: 'box', x, z, hw: w / 2 + .1, hd: d / 2 + .1, rot: 0 });
     return { x, z, w, d, h, sh: socle ? sh : 0 };
@@ -148,6 +149,15 @@ export class Bld {
         S.box(o.fascia || 'woodD', W, .12, .1, b.x, ridge - Math.sin(pitch) * L - .02, b.z + side * (Math.cos(pitch) * L - .03));
       }
       S.add(o.snow ? 'snow' : mk === 'tile' ? 'tile2' : mk, new THREE.CylinderGeometry(.13, .13, W + .06, 6), xform(b.x, ridge + .08, b.z, 0, 0, Math.PI / 2), 'box');
+      // worldlook5 (Roy 19.11, architectural detail): on each gable end a timber tie beam along its foot and, where the gable is
+      // tall enough, a louvred vent in a timber frame under the ridge
+      if (o.gableDress !== false && b.w > 2) for (const ex of [-1, 1]) {
+        const gx = b.x + ex * (b.w / 2 + .03);
+        S.box('woodD', .1, .14, b.d + .14, gx, y0 + .07, b.z);
+        if (rise > .9) { const vh = Math.min(.5, rise * .36), vy = y0 + rise * .42;
+          S.box('woodD', .08, vh + .14, vh * .9 + .14, gx, vy, b.z); S.box('dark', .1, vh, vh * .9, gx + ex * .01, vy, b.z);
+          for (let k = 0; k < 3; k++) S.box('woodD', .12, .04, vh * .9, gx + ex * .02, vy - vh / 3 + k * vh / 3, b.z); }
+      }
       this.top = Math.max(this.top, ridge + .2); return ridge;
     }
     if (kind === 'hip' || kind === 'pyramid') {

@@ -2882,8 +2882,19 @@ function sgable(p, kind, L, D, RH, tint, x, y, z, o = {}) {
     poly(p, kind, [A, B, C, Dd], tint, { n: Nv(0, hd, s * RH), uv: [[-hl / S + uo[0], uo[1]], [hl / S + uo[0], uo[1]], [hl / S + uo[0], sl / S + uo[1]], [-hl / S + uo[0], sl / S + uo[1]]], ao: o.ao });
     poly(p, 'flat', [P(-hl, -th, s * hd), P(hl, -th, s * hd), P(hl, 0, s * hd), P(-hl, 0, s * hd)], edge, { n: Nv(0, 0, s) });
     for (const e of [-1, 1]) poly(p, 'flat', [P(e * hl, -th, s * hd), P(e * hl, 0, s * hd), P(e * hl, RH, 0), P(e * hl, RH - th, 0)], edge, { n: Nv(e, 0, 0) });
+    if (WORLDLOOK.on && kind === 'tile' && hd >= 1 && o.ribs !== false) { // worldlook5 (Roy 19.11, architectural detail): modelled cover
+      // tiles down the slope over the pan tiles' joints, one every .75 m, plain (they catch the light and the outline), each one's dark
+      // round mouth at the eave
+      const n = Math.max(2, Math.round(L / .75)), w = .09, hh = .085, oy = hh * hd / sl, oz = hh * s * RH / sl;
+      for (let i = 0; i < n; i++) {
+        const u = -hl + (i + .5) * L / n, E = [u, 0, s * hd], T = [u, RH, 0];
+        for (const e of [-1, 1]) poly(p, 'flat', [P(E[0] + e * w, .01, E[2]), P(T[0] + e * w, RH + .01, 0), P(T[0], RH + oy, oz), P(E[0], oy, E[2] + oz)], tint, { n: Nv(e * .7, hd / sl, s * RH / sl), k: e > 0 ? .8 : 1.14 });
+        poly(p, 'flat', [P(E[0] - w, .01, E[2]), P(E[0] + w, .01, E[2]), P(E[0], oy, E[2] + oz)], '#3a1c10', { n: Nv(0, 0, s) });
+      }
+    }
   }
   if (o.ridge !== false) sbox(p, 'flat', L + .06, .2, .36, o.ridge || edge, ...P(0, RH + .02, 0), { ry, skip: 'ny' });
+  if (WORLDLOOK.on && o.ridge !== false && kind === 'tile' && hd >= 1) for (let i = 0, n = Math.max(1, Math.round(L / .9)); i <= n; i++) sbox(p, 'flat', .14, .26, .44, o.ridge || edge, ...P(-hl + i * L / n, RH + .01, 0), { ry, skip: 'ny' }); // worldlook5: the ridge tiles' collars
 }
 // hipped roof: like sgable but the ends slope too (L >= D); o.ry turns it
 function ship(p, kind, L, D, RH, tint, x, y, z, o = {}) {

@@ -3,6 +3,36 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — The world in the character's painted style, part 5: temples, Athens gable roofs, hamlet houses (branch `worldlook5`)
+- **Asked:** continue the baked architectural detail: temples (with the mage hall, Hecate's temple), Athens gable-roof houses and hamlet barns first; favour what the default camera sees (roof tops, cornices, wall tops, faces toward the camera).
+- **Changed (geometry, all merged into the existing bakes):**
+  - Hecate's basalt temple in the mage village (js/online/mastervil.js `basaltDress`). The shape and height are kept, per Roy 06.11 ("the temple kept as it stands"). Added:
+    - slates (the kit's slate texture in basalt) and cover ribs where the low gable shows;
+    - a lit ridge cap with a silver acroterion at each end;
+    - the gable gap filled;
+    - a coping with antefixes along the entablature's open top, and an acroterion at each corner;
+    - echinus capitals and torus bases on the columns, and a nosing on each step's front.
+  - Athena's temple (js/story.js `buildTemple`): echinus capitals and torus bases, the triglyph frieze continued down both flanks, a cornice over the frieze, and step nosings.
+  - Every kit gable roof in tile (js/props.js `sgable`, deeper than 2 m): modelled cover tiles every .75 m down both slopes, each with its dark mouth at the eave, and ridge-tile collars along the ridge. This reaches Athens' and the towns' gable houses, stoas and temples.
+  - Hamlet farmhouses and other wvu houses (js/wvu/buildings.js):
+    - stone quoins up the corners of plastered blocks without quoins;
+    - on every gable end, a timber tie beam and (where the gable is tall enough) a louvred vent in a timber frame.
+- **Not changed:** footprints, heights, colliders, doors, anchors, names, layouts, the RNG sequence of every builder.
+- **Performance:**
+  - Meshes per village (master -> worldlook5): warrior 945 -> 945, archer 698 -> 698, rogue 622 -> 622, mage 453 -> 453. Shadow casters are unchanged.
+  - Triangles: mage 175.0k -> 176.7k, warrior +0.5k, archer +0.3k, rogue +0.3k.
+  - Main-view draws (master/worldlook5):
+    - mage temple 59/59-60, and from its side 62/62;
+    - hamlet farmhouse 43-243/41-243;
+    - Athens 132-301/120-299, plaza 169-170/126-300.
+    These are within run-to-run noise.
+  - Programs: 103-104 on both, the same view. No new materials or programs: the slate is one of the kit's existing array tiles.
+- **Pictures:** `/mnt/project-files/serpents-oath/shots/worldlook5_{temples,athens_farmhouse}_before_after.jpg`.
+- **Limits:**
+  - The farmhouse change is small at the default camera; its gable vents mostly face away.
+  - Athena's temple has no roof by design (a ruin), so only its order changed.
+  - Walls, gates, docks, field props and the ground are the next steps.
+
 ## 2026-11-19 — Skills v4 look, Phase C: the warrior in the soft glow (b01, b02, ref.js warrior; branch `v4look`)
 - **Roy (18.11), option 2 for every skill:** the 41 warrior skills (b01.js, b02.js, ref.js's warrior skills; SKL-126 untouched) drop every voxel prop, dither and square decal and are drawn with the glow.js helpers only (glowArc / Beam / Wall / Burst / Streak / Dot / Ring, glowSparks, glowSmoke, groundLight, the kit's wall / crack / runeRing / sigil in their smooth twins), each skill its own shape and colour, higher tiers and the ultimates richer. The salmon (SKL-000) is the one model left, in smooth light. The Phase B `gcrack` decal is dropped (it had no smooth twin); shared files are master's.
 - **Visibility pass (coordinator 19.11, against the mock-up's column 2):** every skill made clearly visible at the default camera: crescents wide and long-lived (r0 .55, the whole arc lit: tail 1.4-1.6), `b01.js pop` (a hot flare, the colour's halo, ground light) on every blow, buffs with a column of light (`pillar`), flares at the chest, orbiting / streamed lights larger, heartbeats and coals with light on the ground; pale colours moved to saturated ones (no white blobs). Master 049eb38 merged: mote / beat now come from glow.js (b01.js re-exports them).
