@@ -3,6 +3,16 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-19 — Level-up animation, Roy's notes: world title, swirling light column, burst at the waist (branch `levelup2`)
+- **Asked (Roy 19.11):** "LEVEL UP above the character, nicely, not on the screen itself"; "a small light column that spins around you for a moment"; "the floor is really pretty; I'd like it at the character's waist and bursting out to the sides, more like light, less like a defined shape".
+- **Changed (`js/levelupfx.js`, `style.css`, test):**
+  - Title: now a label anchored in the world over her head (like the names over players). Its foot is 1.45 H over her feet and its text is 1.2 H wide (about 2.5-3x her width), sized from the camera's projection each frame. It follows her and is first in `#ui`, under the windows. It is no longer a big screen overlay, and the banner clamp is gone. Gold styling, diamonds and timing kept.
+  - New swirl (0.43-1.35 s): a small column of light circles her 1.6 times at 0.85 H, leaving a curling trail (glowp particles, no draw).
+  - Burst (sparks, rays, peak flare) now comes from her waist (0.55 H). Each ray is a soft core in a wide feathered glow flying out to the sides. The hard 44-ray star drawn in the ground quad is removed, so the quad shrank from 4.4 H to 2 H.
+  - The Greek-key rune circle and the light pool stay on the floor (Roy: "the floor is really pretty"). The pool is a little softer.
+- **Not changed:** timing, the x0.7 slow motion, online behaviour (local only), draws (+4 at peak).
+- **Verified:** `tests/levelupfx.mjs` 41/41: world label over her head, sized 1.0-1.4 H, follows her. Proof `shots/levelup_new.jpg` / `.gif` at the default camera.
+
 ## 2026-11-19 — Chat channels: ALL / PARTY / GUILD / FRIENDS / WHISPER picker (branch `chatch`)
 - **Asked (Roy 19.11):** when Enter opens the chat, a choice on the LEFT of the text box of where to write (PARTY, GUILD, FRIENDS, WHISPER), ALL by default; a click opens a list to pick from.
 - **Changed:** `js/online/chat.js`: the old channel label at the field's left is now a pill button (same place, the channel's colour, a caret) that opens a list upward; Tab / Shift+Tab cycle the channel, in the open list the arrows + Enter pick and Esc closes only the list; the field keeps the focus throughout. The choice lasts for the page's session (module-level, survives a chat rebuild). Labels in he/en/es; layout not mirrored. `style.css`: the button, the list, the party / guild / friends line colours. Chat box size and place unchanged.
