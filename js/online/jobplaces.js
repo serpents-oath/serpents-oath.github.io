@@ -661,7 +661,7 @@ export function dummyOf(g, h, dum, grp0) { // (exported: online/mastervil.js put
     damage(amount, from, o = {}) {
       amount = Math.max(1, Math.round(amount)); log.push([g.time || 0, amount]); idle = 0; wob = 1;
       g.floatAt?.(D.pos, amount, o.crit ? 'crit' : 'dmg', 2.1);
-      if (h.id === 'den' && from) { const a = Math.atan2(from.x - D.pos.x, from.z - D.pos.z), df = Math.abs(Math.atan2(Math.sin(a - D.facing), Math.cos(a - D.facing))); if (df > 2.2) g.floatAt?.(D.pos, t(L('מאחור!', 'Behind!')), 'crit', 2.7); }
+      if (h.id === 'den' && from) { const a = Math.atan2(from.x - D.pos.x, from.z - D.pos.z), df = Math.abs(Math.atan2(Math.sin(a - D.facing), Math.cos(a - D.facing))); if (df > 2.2) g.floatAt?.(D.pos, t(L('מאחור!', 'Behind!')), 'crit', 2.7, { word: 'BEHIND' }); /* behindfont (Roy 19.11): the yellow BEHIND word */ }
       if (h.id === 'hecate' && o.el) g.floatAt?.(D.pos, t({ fire: L('אש', 'Fire'), frost: L('קרח', 'Frost'), lightning: L('ברק', 'Lightning'), poison: L('רעל', 'Poison'), shadow: L('צל', 'Shadow'), holy: L('אור', 'Holy') }[o.el] || L(o.el, o.el)), 'miss', 2.7);
       try { audioHit(); } catch { /* */ }
       return true;

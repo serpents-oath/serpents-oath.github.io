@@ -38,7 +38,8 @@ function ensure() {
     const word = n.length > 2, k = n[0] === 'w' ? (word ? EXP_WORD_EM / WH : EXP_DIGIT_EM / DH) : (word ? WORD_EM / WH : DIGIT_EM / DH);
     rules.push(`.gf>i.${cls(n)}{width:${f(w * k)}em;height:${f(h * k)}em;background-position:${f(-x * k)}em ${f(-y * k)}em;background-size:${f(W * k)}em ${f(H * k)}em}`);
   }
-  rules.push(`.gf>i.${cls('wEXP')}{margin-left:${f(EXP_GAP_EM)}em}`);   // (a small space between the number and EXP)
+  rules.push(`.gf>i.${cls('wEXP')}{margin-left:${f(EXP_GAP_EM)}em}`);
+  rules.push(`.ft.gf.gwd{font-size:calc(16px * var(--ftk, 1))}`);   // behindfont: a word on a crit float at the MISS word's size (style.css .ft.miss)   // (a small space between the number and EXP)
   rules.push(`.gf.gx>i{opacity:${EXP_OPACITY}}`);   // (on the glyphs, so the float's own fade animation still multiplies with it)
   const st = document.createElement('style'); st.id = 'dmgfont'; st.textContent = rules.join('\n'); document.head.appendChild(st);
 }
@@ -47,6 +48,7 @@ const cls = (n) => 'q' + n.replace('+', 'P');
 // pre-made class names: no string building per glyph per hit
 const CLS = {}; for (const c of COLOURS) { for (let d = 0; d < 10; d++) CLS[c + d] = cls(c + d); CLS[c + '+'] = cls(c + '+'); for (const w of WORDS) CLS[c + w] = cls(c + w); }
 for (let d = 0; d < 10; d++) CLS['w' + d] = cls('w' + d); CLS['w+'] = cls('w+'); CLS.wEXP = cls('wEXP');   // expfont
+CLS.yBEHIND = cls('yBEHIND');   // behindfont
 
 // can s be drawn in glyphs of colour c? digits (and a leading '+' on green) only; "312k" and the like stay text
 export const fits = (s, c) => (c === 'g' ? /^\+?\d{1,7}$/ : /^\d{1,7}$/).test(s);
@@ -77,5 +79,13 @@ export function glyphExp(el, s) {
   glyphNumber(el, '+' + m[1], 'w');
   const g = document.createElement('i'); g.className = CLS.wEXP; el.appendChild(g);
   el.classList.add('gx'); el.setAttribute('aria-label', s);
+  return el;
+}
+// behindfont (Roy 19.11: "the BEHIND text in our font too, in yellow"): the yellow BEHIND word of the atlas's last row (drawn by
+// the tool in the style of the sheet's words), on the crit float a blow from behind shows (o.word 'BEHIND'), at the MISS word's
+// size; every language shows the word, as with MISS
+export function glyphBehind(el) {
+  if (!glyphWord(el, 'BEHIND', 'y')) return null;
+  el.classList.add('gwd');
   return el;
 }

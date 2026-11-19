@@ -218,7 +218,7 @@ export default withAura({
           const R0 = f ? Math.max(1.2, Math.hypot(f.pos.x - p.pos.x, f.pos.z - p.pos.z) + .25) : 1.7; // (v4look B: her own rising arc, smooth, through the foe)
           swing(c, { x: p.pos.x, y: P.y - .1, z: p.pos.z }, p.facing, bk ? { col: '#ff5a8a', hot: '#fff0f4', r: R0 + .35, arc: 2.5, th: .42, roll: 1.2, dir: -1, life: .3 } : { col: '#9a6aff', r: R0, arc: 2.1, th: .34, roll: 1.2, dir: -1, life: .26 });
           kflash(c, P, { color: bk ? '#ff5a8a' : '#b48aff', r: bk ? 1.4 : f ? 1 : .6, life: bk ? .22 : .16 });
-          if (bk) { g.jobT1?.T1S?.expose?.(g, f); g.floatAt?.(f.pos, L('מאחור!', 'Behind!', '¡Por detrás!'), 'crit', 2.8); g.hitstop?.(.05); play('sv4_080_back', .8); }
+          if (bk) { g.jobT1?.T1S?.expose?.(g, f); g.floatAt?.(f.pos, L('מאחור!', 'Behind!', '¡Por detrás!'), 'crit', 2.8, { word: 'BEHIND' }); /* behindfont (Roy 19.11): the yellow BEHIND word (ui.js floatText, js/dmgfont.js) */ g.hitstop?.(.05); play('sv4_080_back', .8); }
           play(f ? 'sv4_080_cut' : 'sv4_001_miss', .9);
         },
       });
