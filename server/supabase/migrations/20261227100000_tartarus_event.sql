@@ -303,9 +303,24 @@ begin
 end $$;
 
 -- every page is told (only the server writes 'tartarus' on chat:global): what happened and the event as everyone may see it
+-- The special events' frame (20261225100000_special_events.sql) holds one live run at a time: when this event is over by its
+-- own rules (sealed, failed, nobody in the ring) the frame's run of it is ended too, so the next special is not kept waiting.
+-- (Not while the frame itself is telling us to stop: private.tartarus_hook sets tartarus.in_hook for its transaction.)
+drop function if exists private.tartarus_tell(uuid, text);
 create or replace function private.tartarus_tell(p_event uuid, p_what text) returns void
-language sql volatile security definer set search_path = ''
-as $$ select realtime.send(private.tartarus_view(p_event) || jsonb_build_object('k', p_what), 'tartarus', 'chat:global', true) $$;
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare fid bigint; st text;
+begin
+  perform realtime.send(private.tartarus_view(p_event) || jsonb_build_object('k', p_what), 'tartarus', 'chat:global', true);
+  if p_what in ('cancel', 'failed', 'defeated') and coalesce(current_setting('tartarus.in_hook', true), '') = '' and to_regclass('private.special_events') is not null then
+    execute $q$ select s.id from private.special_events s where s.event_id = 'tartarus' and s.state in ('announced', 'running') and s.params ->> 'tartarus_id' = $1 limit 1 $q$ into fid using p_event::text;
+    if fid is not null then
+      select t.state into st from private.tartarus_events t where t.id = p_event;
+      execute 'select private.special_event_finish($1, $2, $3, null)' using fid, 'ended', case st when 'defeated' then 'sealed' when 'failed' then 'failed' else 'cancelled' end;
+    end if;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- the state machine's clock: every transition that is due, under the row's lock. Returns the row as it now stands.
@@ -458,6 +473,41 @@ begin
   insert into private.admin_log (user_id, action, detail) values (p_uid, 'tartarus_cancel', jsonb_build_object('event', e.id, 'char', p_char, 'was', e.state, 'why', p_reason));
   perform private.tartarus_tell(e.id, 'cancel');
   return private.tartarus_view(e.id) || jsonb_build_object('cancelled', true);
+end $$;
+
+-- The special events' frame calls this at each step of its run of 'tartarus' (private.special_event_defs.hook): begin (the
+-- announcement: this event starts with the frame's own lead time, and the frame's run gets the site for its map mark), run
+-- (the lead is over: the lock), cancel / end (the frame stops it: cancelled here; nothing live here: nothing happens).
+create or replace function private.tartarus_hook(p_instance bigint, p_what text) returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare by_a uuid; by_c uuid; ev text; prm jsonb; lead numeric; v jsonb; opts jsonb := jsonb_build_object('force', true);
+begin
+  if to_regclass('private.special_events') is null then return; end if;
+  execute 'select s.by_account, s.by_char, s.event_id, s.params from private.special_events s where s.id = $1' into by_a, by_c, ev, prm using p_instance;
+  if ev is null then return; end if;
+  perform set_config('tartarus.in_hook', '1', true);
+  if p_what = 'begin' then
+    execute 'select d.lead_s from private.special_event_defs d where d.id = $1' into lead using ev;
+    if prm ? 'site' then opts := opts || jsonb_build_object('site', prm ->> 'site'); end if;
+    if lead is not null and lead <> private.tartarus_num('notice_s', 300) then opts := opts || jsonb_build_object('notice_s', lead); end if;
+    v := private.tartarus_start(by_a, by_c, opts);
+    if not coalesce((v ->> 'ok')::boolean, false) then perform set_config('tartarus.in_hook', '', true); raise exception '%', coalesce(v ->> 'code', 'NO_SITE') using errcode = 'P0001'; end if;
+    execute $q$ update private.special_events set site = $2, params = params || $3 where id = $1 $q$
+      using p_instance, jsonb_build_object('id', v ->> 'site', 'x', (v ->> 'x')::numeric, 'z', (v ->> 'z')::numeric),
+            jsonb_build_object('tartarus_id', v ->> 'id', 'site', v ->> 'site', 'lock_at', v -> 'lock_at', 'fight_at', v -> 'fight_at');
+  elsif p_what = 'run' then
+    perform private.tartarus_current();
+  elsif p_what in ('cancel', 'end') then
+    perform private.tartarus_cancel(null, null, case when p_what = 'cancel' then 'gm' else 'frame_end' end);
+  end if;
+  perform set_config('tartarus.in_hook', '', true);
+end $$;
+revoke all on function private.tartarus_hook(bigint, text) from public, anon, authenticated;
+do $$ begin
+  if to_regclass('private.special_event_defs') is not null then
+    execute $q$ update private.special_event_defs set hook = 'tartarus_hook' where id = 'tartarus' and hook is distinct from 'tartarus_hook' $q$; -- (lead 300 s and run 1800 s as the frame has them; the Daily switch is left as it is: off until Roy turns it on)
+  end if;
 end $$;
 
 create or replace function public.tartarus_admin_start(p_char uuid, p_opts jsonb default '{}'::jsonb) returns jsonb

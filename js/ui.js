@@ -15,7 +15,8 @@ import { LOW_BOOST_MAX } from './pacing.js';
 import { save, localLoad } from './save.js';
 import * as CAT from './catalog.js';
 import { SKILLS, ITEMS } from './weapons.js';
-import { TIERS as POTION_TIERS, LINES as POTION_LINES, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
+import { TIERS as POTION_TIERS, LINES as POTION_LINES, LADDER_LIVE as POTION_LADDER, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
+import { applyPotionVars } from './potionart.js'; // potions v1 (Roy 19.11): the draughts' pictures from the package's atlas
 import { surroundCanvas, SURR, grainTile } from './mapsurround.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
@@ -854,6 +855,21 @@ const SPR = {
     '...k...',
   ],
   // round 23 (Roy): the wandering trader on the maps: a fat coin purse, its drawstring tied, a gold coin stamped on it
+  // specialevents (Roy 19.11): the Golden Goose's mark on the maps: a small goose, side on
+  goose: [
+    '.......kk...',
+    '......kGGk..',
+    '......kGkGoo',
+    '......kGk...',
+    '......kGk...',
+    '.kk..kGGk...',
+    'kwGkkGGGGk..',
+    '.kGGGGGGGk..',
+    '..kGgGGgGk..',
+    '...kkkkkk...',
+    '....o..o....',
+    '...oo.oo....',
+  ],
   purse: [
     '...kkkk...',
     '..kGgGgk..',
@@ -1037,6 +1053,12 @@ function installArt() {
   // Roy 1.11: the other nine tiers of each draught (js/potions.js): the same sprite in the tier's own liquid (pi-potion2 .. 10, pi-potion-mp2 .. 10)
   for (const T of POTION_TIERS.slice(1)) for (const k of ['hp', 'mp']) { const c = T[k].color; set('pi-' + potionIcon(T[k].id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); }
   for (const X of POTION_LINES) { const c = X.color; set('pi-' + potionIcon(X.id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); } // potions178: the new draughts (pi-pot-hp1, pi-pot-hpp25, pi-pot-both3, ...)
+  // potions v1 (Roy 19.11): the starting two have names of their own now (pi-pot-hp / pi-pot-mp, the shared pi-potion / pi-potion-mp stay
+  // the glyphs), the ladder's draughts when its flag is on; these flask sprites stand in until the atlas is decoded, then every
+  // draught's sprite becomes its 36 px picture (potionart.js)
+  set('pi-pot-hp', sprite(SPR.potion)); set('pi-pot-mp', sprite(SPR.potion, { r: '#3f7fe0', R: '#1d3a7a', w: '#cfe4ff' }));
+  for (const X of POTION_LADDER) { const c = X.color; set('pi-' + potionIcon(X.id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); }
+  applyPotionVars((name, u) => { ART.url[name] = u; st.setProperty('--' + name, `url("${u}")`); });
   // the quest marks, MapleStory's way (Roy 3.11, 06.11): '!' a quest to take at her level, '?' to hand in, a grey '?' under
   // way; the followed goal that is not a person: the quest arrow ('pi-quest-dim' stays for the crafting hints' pins)
   set('pi-qarrow', sprite(QARROW_ART, QARROW_PAL)); // Roy 06.11: the followed goal that is a place / a thing / a monster: the quest arrow (questarrow.js)
@@ -1048,6 +1070,10 @@ function installArt() {
   // round 23 (Roy): the wandering trader's pin (g.mapPins, kind 'trader'): the purse on a disc of the trader's purple, so it
   // never reads as a town's trader (the amphora) or as V's own satchel
   { const d = ringSprite(18, { band: 2, fill: '#3e1a4e' }), x = d.getContext('2d'); x.drawImage(sprite(SPR.purse), 4, 4); set('pi-merchant', d); }
+  // specialevents (Roy 19.11): a special event's pin (g.mapPins, kind 'special': the gold star on a dark red disc) and the
+  // Golden Goose's own (kind 'goose': the goose on a deep blue one)
+  { const d = ringSprite(19, { band: 2, fill: '#5a1218' }), x = d.getContext('2d'); x.drawImage(sprite(SPR.star, { Y: '#ffe08a', G: '#e9a92a' }), 4, 4); set('pi-special', d); }
+  { const d = ringSprite(20, { band: 2, fill: '#1d2f5a' }), x = d.getContext('2d'); x.drawImage(sprite(SPR.goose, { G: '#f2c234', g: '#c98a14', o: '#f08a1c', w: '#f6ecd2' }), 4, 4); set('pi-goose', d); }
   installCursors(st);
   ART.ready = true;
   return ART;
@@ -1122,6 +1148,7 @@ const MK_ICON = {
   pq: 'party', // map148 (Roy 13.11): a party quest's entrance, an icon of its own (online/dungeons/lobby.js)
   skills: 'book', potions: 'potion', // village175 (Roy 14.11): a master village's skills and potions sellers (js/online/hallwares.js map pins; its weapons and clothes sellers wear the weaponsmith's and the armourer's)
   tutshop: 'qmark', // a tutorial seller V still has to buy from (npc.tutSign, story.js): the errand ends with her, so the gold '?' (Roy 06.11)
+  special: 'special', goose: 'goose', // specialevents (Roy 19.11): a special event where it happens, the Golden Goose (js/online/events/)
 };
 const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
 // the round badge a trade wears over the head (poi.js): its sign's icon on a bronze disc of the trade's colour
@@ -1153,22 +1180,38 @@ const NEEDS_ICON = { shield: 'shield', blade: 'shield', spear: 'shield', twohand
 const iconCache = new Map();
 let iconSeq = 0;
 function iconAttr(icon, key, fb) {
-  if (key != null && iconCache.has(key)) return `style="background-image:url('${iconCache.get(key)}')"`;
+  const ick = key != null ? ` data-ick="${esc(key)}"` : ''; // (itemicons: the id it shows, so an icon drawn again later finds it, below)
+  if (key != null && iconCache.has(key)) return `style="background-image:url('${iconCache.get(key)}')"${ick}`;
   // pixel-sprite stand-in shown until the rendered icon arrives (or for good if none comes)
   const fbs = fb ? ` style="background-image:var(--pi-${fb})"` : '';
-  if (!icon) return fbs;
-  if (typeof icon === 'string') { if (key != null) iconCache.set(key, icon); return `style="background-image:url('${icon}')"`; }
-  if (icon instanceof HTMLCanvasElement) { const u = icon.toDataURL(); if (key != null) iconCache.set(key, u); return `style="background-image:url('${u}')"`; }
+  if (!icon) return fbs + ick;
+  if (typeof icon === 'string') { if (key != null) iconCache.set(key, icon); return `style="background-image:url('${icon}')"${ick}`; }
+  if (icon instanceof HTMLCanvasElement) { const u = icon.toDataURL(); if (key != null) iconCache.set(key, u); return `style="background-image:url('${u}')"${ick}`; }
   if (typeof icon.then === 'function') {
     const tok = 'ic' + ++iconSeq;
+    // oldicons (Roy 19.11, "items still with an old icon, like two white axes"): while the real icon is drawn, the category sprite
+    // (a flat white double axe for every two-handed / polearm weapon, a ring for a shield, ...) read as an old item's icon; the cell
+    // now shows a quiet round placeholder instead (style.css .tic[data-icpend]); the sprite comes back only if no picture ever comes
+    const settle = () => { const els = $$(`[data-ictok="${tok}"]`); for (const el of els) delete el.dataset.icpend; return els; };
     icon.then((u) => {
+      const els = settle();
       if (!u) return; if (key != null) iconCache.set(key, u);
-      for (const el of $$(`[data-ictok="${tok}"]`)) el.style.backgroundImage = `url('${u}')`;
-    }).catch(() => {});
-    return `data-ictok="${tok}"${fbs}`;
+      for (const el of els) el.style.backgroundImage = `url('${u}')`;
+    }).catch(settle);
+    return `data-ictok="${tok}" data-icpend="1"${fbs}${ick}`;
   }
-  return fbs;
+  return fbs + ick;
 }
+// itemicons (Roy 19.11, "the items' icons are not always visible"): an icon first shown as its stand-in (weapons.js iconFor: asked
+// before its item was registered, or its drawing failed) that is drawn properly later replaces the stand-in here and in every
+// open window (satchel, shops, tooltips, sale window, craft, trade, bank)
+if (typeof document !== 'undefined') document.addEventListener('so:icon', (ev) => {
+  const { url, ids } = ev.detail || {}; if (!url) return;
+  for (const k of ids || []) {
+    iconCache.set(k, url);
+    for (const el of $$(`[data-ick="${CSS.escape(k)}"]`)) { delete el.dataset.icpend; el.style.backgroundImage = `url('${url}')`; }
+  }
+});
 // generic sprite for a weapon / gear / item / skill record
 const GEAR_FB = { head: 'helm', neck: 'amulet', body: 'armor', feet: 'boots', shield: 'shield', back: 'chevrons', mount: 'horse' };
 function fbIcon(o) {
@@ -1540,7 +1583,7 @@ export function createUI(root) {
     };
   });
   // the minimap's pins by importance (Roy 3.11): where two would sit on one another, the higher keeps its spot
-  const MM_RANK = { qturn: 9, qoffer: 8, tutshop: 8, quest: 7, story: 7, qwait: 6, qlock: 5, giant: 5, merchant: 5, waystone: 4, portal: 4, pq: 4, chiron: 3, dock: 3, ferry: 3, horse: 3, cave: 2, city: 2, town: 1, home: 1, village: 1, landmark: 1 };
+  const MM_RANK = { qturn: 9, qoffer: 8, tutshop: 8, quest: 7, story: 7, qwait: 6, qlock: 5, giant: 5, merchant: 5, special: 8, goose: 8, waystone: 4, portal: 4, pq: 4, chiron: 3, dock: 3, ferry: 3, horse: 3, cave: 2, city: 2, town: 1, home: 1, village: 1, landmark: 1 };
   const MM_A = [-135, -45, 135, 45, 180, 0, -90, 90].map((d) => (d * Math.PI) / 180);
   const mmRank = (m, kind) => (MM_RANK[kind] ?? 3) + (m.tracked ? 10 : 0);
   // Draws the minimap from the same data as the world map. Cheap enough to call every frame or a few times a second.
@@ -1572,7 +1615,7 @@ export function createUI(root) {
   mm.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') ui.minimapTipAt(e.clientX, e.clientY); });
   mm.addEventListener('pointerleave', () => tipPaintOff());
   mm.addEventListener('pointerdown', () => tipPaintOff());
-  ui.minimapPins = () => ({ pins: MMS.pins || [], gap: MMS.gap, w: ui.minimapCanvas?.width || 0, beacons: MMS.beacons || [] }); // the pins the minimap drew last, most important first (tests)
+  ui.minimapPins = () => ({ pins: MMS.pins || [], gap: MMS.gap, w: ui.minimapCanvas?.width || 0, beacons: MMS.beacons || [], halls: MMS.halls || [] }); // the pins the minimap drew last, most important first (tests)
   ui.updateMinimap = (o = {}) => {
     MMS.last = o; MMS.goal = null; MMS.hov = [];
     if (o.image !== MMS.imgSrc) {
@@ -1602,6 +1645,7 @@ export function createUI(root) {
     const blit = (name, sx, sy, k = 1) => { const im = ART.cnv['pi-' + name]; if (!im) return; const w = im.width * k, hh = im.height * k; x.drawImage(im, Math.round(sx - w / 2), Math.round(sy - hh / 2), w, hh); };
     const list = [...(o.markers || [])].sort((m1, m2) => (m1.next ? 2 : m1.qnext ? 1 : m1.beacon ? .5 : 0) - (m2.next ? 2 : m2.qnext ? 1 : m2.beacon ? .5 : 0));
     MMS.beacons = []; // (tests: the hall beacons drawn, and whether on the rim)
+    MMS.halls = []; // (tests: the marked masters' villages drawn as plain pins with their small mark, Roy 19.11)
     // Roy 3.11 ("arrange the icons, many sit on top of each other in the town"): in a town the trades, its waystone, its
     // own sign and the quest marks fall within a few pixels of one another. The plain pins are gathered first; the more
     // important one keeps its spot (a quest to hand in, then one to take, then the waystone and the trades, the town's own
@@ -1629,7 +1673,11 @@ export function createUI(root) {
       // Roy 06.11: a thin line from where a pin that stepped aside really is
       x.strokeStyle = 'rgba(28, 16, 24, .7)'; x.lineWidth = 1;
       for (const q of kept) if (Math.hypot(q.sx - q.ox, q.sy - q.oy) > 2) { x.beginPath(); x.moveTo(q.ox, q.oy); x.lineTo(q.sx, q.sy); x.stroke(); }
-      for (let i = kept.length - 1; i >= 0; i--) { const q = kept[i]; x.globalAlpha = q.known ? 1 : 0.6; blit(MK_ICON[q.kind], q.sx, q.sy, q.kind === 'city' && W >= 140 ? 1.5 : 1); }
+      for (let i = kept.length - 1; i >= 0; i--) {
+        const q = kept[i]; x.globalAlpha = q.known ? 1 : 0.6; blit(MK_ICON[q.kind], q.sx, q.sy, q.kind === 'city' && W >= 140 ? 1.5 : 1);
+        // Roy 19.11: a marked master's village is a village pin like any other, with one small square in the hall's hue at its corner
+        if (q.m.hall) { const hx = Math.round(q.sx) + 4, hy = Math.round(q.sy) - 9; x.globalAlpha = 1; x.fillStyle = '#1c1018'; x.fillRect(hx, hy, 6, 6); x.fillStyle = q.m.hue || '#f2cf72'; x.fillRect(hx + 1, hy + 1, 4, 4); MMS.halls.push({ kind: q.kind, x: Math.round(q.sx), y: Math.round(q.sy) }); }
+      }
       x.globalAlpha = 1;
     };
     for (const m of list) {
@@ -1818,7 +1866,7 @@ export function createUI(root) {
     }
     for (let i = 0; i < 4; i++) { // the touch arc: places 0 1 2 and the ultimate
       const tb = root.querySelector(`#touch .tb.s${i + 1}`);
-      if (tb) { if (skTouch[i].el !== tb) skTouch[i] = { el: tb }; applySkill(tb, skTouch[i], slots[i] || null, true); }
+      if (tb) { if (skTouch[i].el !== tb) skTouch[i] = { el: tb }; applySkill(tb, skTouch[i], slots[i] || null, true); if (i === 3 && tb.classList.contains('hidden') !== !slots[3]) tb.classList.toggle('hidden', !slots[3]); } // ulthide (Roy 19.11): no ULT button on the arc until she has an ultimate
     }
   };
   const potEls = $$('.slot.potion', hud);
@@ -1969,7 +2017,7 @@ export function createUI(root) {
     const gc = kind === 'dmg' || kind === 'crit' ? (o?.max ? 'p' : kind === 'crit' ? 'r' : 'o') : kind === 'hurt' || kind === 'hurt crit' ? 'b' : kind === 'heal' ? 'g' : null;
     if (gc && typeof s === 'string' && glyphFits(s, gc)) glyphNumber(el, s, gc);
     else if (o?.word === 'BEHIND') glyphBehind(el); // behindfont (Roy 19.11, js/dmgfont.js): a blow from behind: the yellow BEHIND word
-    else if (kind === 'miss' && o?.word) glyphWord(el, o.word, 'o');
+    else if (kind === 'miss' && o?.word) glyphWord(el, o.word, o.c || 'o'); // (pq1melody: o.c 'n', the red NOPE of a wrong song)
     else if (kind === 'exp' && fitsExp(s)) glyphExp(el, s); // expfont (Roy 19.11, js/dmgfont.js): an EXP gain in the DMG font, smaller, soft white
     else {
       el.textContent = s;
@@ -2209,12 +2257,23 @@ export function createUI(root) {
 
   // ---------------- generic menus (pause, how to play, game over) ----------------
   const crest = '<i class="crest" aria-hidden="true"></i>';
+  // dragall (Roy 19.11: "all the windows in the game can be moved"): each of these frames is a window (winmgr.js), dragged by its
+  // title (a frame with no title: by the frame itself; its buttons, fields and sliders never start a drag). It opens where it
+  // always did (or where she last dragged it, within 10 minutes). Not the death screen: it is the whole screen's moment.
+  const ovWins = new Map(), OV_FIXED = new Set(['gameover']);
+  const ovDrop = (id) => { ovWins.get(id)?.destroy(); ovWins.delete(id); };
   ui.overlay = (id, html) => {
     let o = document.getElementById(id); if (o) o.remove();
+    ovDrop(id);
     o = h(`<div id="${id}" class="overlay" role="dialog" aria-modal="true"><div class="frame">${crest}${html}</div></div>`);
-    root.appendChild(o); return o;
+    root.appendChild(o);
+    if (!OV_FIXED.has(id)) {
+      const fr = $('.frame', o), w = makeDraggable(fr, { id: 'ov:' + id, handle: $(':scope > h2', fr) || fr, layer: o, onMove: () => { fr.style.height = ''; } }); // (its height stays free: a settings tab can be taller)
+      ovWins.set(id, w); w.restore();
+    }
+    return o;
   };
-  ui.closeOverlay = (id) => document.getElementById(id)?.remove();
+  ui.closeOverlay = (id) => { ovDrop(id); document.getElementById(id)?.remove(); };
   // volume sliders (pause menu): master, music, effects; audio.setVolume saves them in this browser
   ui.volumePanel = () => {
     const rows = [['master', UI.volMaster], ['music', UI.volMusic], ['sfx', UI.volSfx]].map(([k, lbl]) => {
@@ -2556,15 +2615,15 @@ export function createUI(root) {
     for (const m of list) {
       const kind = mkKind(m), known = mkKnown(m), place = PLACE_KINDS.includes(kind);
       const name = mkName(m, kind), named = (m.label ?? m.name) != null;
-      const cls = ['mk', 't-' + kind, place ? 'place' : '', TRADE_KINDS.includes(kind) ? 'trade' : '', known ? '' : 'unknown', m.next ? 'next' : '', m.active ? 'active' : '', m.tracked ? 'tracked' : '', m.beacon ? 'beacon' : ''].filter(Boolean).join(' ');
+      const cls = ['mk', 't-' + kind, place ? 'place' : '', TRADE_KINDS.includes(kind) ? 'trade' : '', known ? '' : 'unknown', m.next ? 'next' : '', m.active ? 'active' : '', m.tracked ? 'tracked' : '', m.beacon ? 'beacon' : '', m.hall ? 'hall' : ''].filter(Boolean).join(' ');
       const aria = [name, t(UI.mk[kind] || ''), m.next ? (chapterOf(m) || t(UI.nextDest)) : '', known ? '' : t(UI.mk.unexplored)].filter(Boolean).join(', ');
       // a hall beacon (online/jobplaces.js): rings in the hall's hue (--hb), a disc and a pin under its bigger icon
       const hb = m.beacon ? '<span class="ring hb" aria-hidden="true"></span><span class="ring hb r2" aria-hidden="true"></span><span class="hdisc" aria-hidden="true"></span><span class="hpin" aria-hidden="true"></span>' : '';
       const e = add(`<button type="button" class="${cls}" aria-label="${esc(aria)}">
-        ${m.next ? '<span class="ring" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>' : ''}${hb}${ico(MK_ICON[kind], m.beacon ? 3 : MK_SCALE[kind] || 2)}
+        ${m.next ? '<span class="ring" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>' : ''}${hb}${ico(MK_ICON[kind], m.beacon ? 3 : MK_SCALE[kind] || 2)}${m.hall ? '<span class="hmark" aria-hidden="true"></span>' : '' /* Roy 19.11: a master's village: the plain pin and one small mark in its hue */}
         ${m.next ? `<span class="nstar" aria-hidden="true">${ico('gstar', 2)}</span>` : ''}${m.lvl ? `<span class="lvtag">${esc(m.lvl)}</span>` : ''}${named || m.next ? `<span class="lb">${esc(name)}</span>` : ''}</button>`, m, toUV(m.ax != null ? { x: m.ax, z: m.az } : m));
       if (m.ax != null) e.style.cssText = `--i:${m.i | 0};--n:${m.n || 1}`; // a town's trades in a row under its name
-      if (m.beacon && m.hue) e.style.setProperty('--hb', m.hue);
+      if ((m.beacon || m.hall) && m.hue) e.style.setProperty('--hb', m.hue);
       e.addEventListener('click', (ev) => {
         ev.stopPropagation();
         // the "+N" on an icon that holds others (Roy 06.11): closer in, round it, until they part
@@ -2595,11 +2654,12 @@ export function createUI(root) {
     const ms = M.opts.markers || [];
     const kinds = new Set(ms.map(mkKind));
     if (M.opts.player) kinds.add('player');
-    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'qturn', 'qwait', 'quest', 'qlock', 'waystone', 'portal', 'pq', 'dock', 'ferry', 'horse', ...TRADE_KINDS, 'merchant'];
+    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'qturn', 'qwait', 'quest', 'qlock', 'waystone', 'portal', 'pq', 'dock', 'ferry', 'horse', ...TRADE_KINDS, 'merchant', 'special', 'goose'];
     const rows = order.filter((k) => kinds.has(k)).map((k) => `<li>${ico(MK_ICON[k], 2)}<span>${tx(UI.mk[k])}</span></li>`);
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
     for (const m of ms) if (m.beacon) rows.push(`<li class="lg-hall" style="--hb:${esc(m.hue || '')}">${ico(MK_ICON[mkKind(m)], 2)}<span>${esc(t(m.name))}</span></li>`);
+    for (const m of ms) if (m.hall) rows.push(`<li class="lg-hmark" style="--hb:${esc(m.hue || '')}"><span class="hmark" aria-hidden="true"></span><span>${esc(t(m.hallName || m.name))}</span></li>`); // (Roy 19.11: the small mark and whose hall it is)
     $('.legend ul', M.el).innerHTML = rows.join('');
   }
   // Roy 06.11 ("see how to arrange the icons better, it's very crowded on the map"; before him, 3.11's step-aside ring):
@@ -2613,7 +2673,7 @@ export function createUI(root) {
   // A town's trades stand in a row under its name once zoomed in (style.css .mk.trade); until then they fold into the town's
   // own sign. Only screen positions change: nothing in the world moves.
   const SPREAD_A = [-135, -45, 180, 0, -90, 135, 45, 90, -112, -68, 158, 22, -158, -22, 112, 68].map((d) => (d * Math.PI) / 180);
-  const TIER = { qturn: 80, tutshop: 78, qoffer: 76, quest: 74, qwait: 70, qlock: 66, merchant: 56, giant: 55, horse: 54, waystone: 52, portal: 51, pq: 51, hall_warrior: 50, hall_archer: 50, hall_rogue: 50, hall_mage: 50, chiron: 49, ferry: 36, dock: 35, cave: 30 };
+  const TIER = { qturn: 80, tutshop: 78, qoffer: 76, quest: 74, qwait: 70, qlock: 66, special: 68, goose: 68, merchant: 56, giant: 55, horse: 54, waystone: 52, portal: 51, pq: 51, hall_warrior: 50, hall_archer: 50, hall_rogue: 50, hall_mage: 50, chiron: 49, ferry: 36, dock: 35, cave: 30 };
   const STEPS = 46; // from this tier up a pin steps aside; below it folds in
   const QUESTISH = (kind, m) => m.next || m.tracked || TIER[kind] >= 66;
   function mapArrange(M) {
@@ -2793,7 +2853,7 @@ export function createUI(root) {
       ${fl ? `<p class="more">${esc(fmt(t(UI.mkTip.more), { list: fl }))}</p><button type="button" class="slab zm">${ico('target', 2)}<span>${tx(UI.zoomIn)}</span></button>` : ''}
       ${m.next ? `<p class="nextline">${ico('gstar', 1)}<span>${esc(ch ? ch + ' · ' + t(UI.nextDest) : t(UI.nextDest))}</span></p>` : ''}
       ${m.text ? `<p>${tx(m.text)}</p>` : ''}${m.sub && /^q/.test(kind) ? `<p>${esc(m.sub)}</p>` : ''}
-      ${kind === 'waystone' ? (canTravel ? `<button type="button" class="slab go">${ico('waystone', 2)}<span>${tx(UI.travelTo)}</span></button>` : (!known ? `<p class="dim">${tx(UI.notAttuned)}</p>` : ''))
+      ${kind === 'waystone' ? (canTravel ? `<button type="button" class="slab go">${ico('waystone', 2)}<span>${tx(UI.travelTo)}</span>${M.opts.travelCost ? `<span class="coin tcost"><i class="tic" ${iconAttr(M.opts.travelCost.icon, M.opts.travelCost.id, 'diamond')}></i><b>${esc(M.opts.travelCost.n)}</b><span class="sr">${tx(M.opts.travelCost.name)}</span></span>` : '' /* Roy 19.11: fast travel's price, the shops' coin chip */}</button>` : (!known ? `<p class="dim">${tx(UI.notAttuned)}</p>` : ''))
         : !known ? `<p class="dim">${tx(UI.notVisited)}</p>` : ''}`;
     M.pop.classList.remove('hidden'); M.popFor = m; placePop();
     const zm = $('.zm', M.pop);
@@ -2927,7 +2987,16 @@ export function createUI(root) {
     $('.purse', el).addEventListener('click', (e) => { if (e.target.closest('.pdrop')) coinAsk(); }); // coins171: the coin by the number
     wireGrid();
     renderInv();
+    // dragall (Roy 19.11: "all the windows in the game can be moved"): the satchel is a window like the others (winmgr.js),
+    // dragged by its head; it opens where it always did (or where she last dragged it, within 10 minutes). Docked beside a shop
+    // or the trade window it moves with that window: its head then drags the pair (shopdock.js, trade.js hand it to the host).
+    inv.book.style.position = 'fixed'; // (the very place it had in its full-screen backdrop; winmgr keeps its own size)
+    const docked = () => el.classList.contains('shopdock') || el.classList.contains('trading');
+    inv.win = makeDraggable(inv.book, { id: 'inventory', handle: $('.invhead', el), layer: el, canDrag: () => !docked(),
+      onMove: () => { if (!inv) return; const was = inv.moved; inv.moved = true; if (!was || pv.side) sidePlace(); } });
+    { let was = false; new MutationObserver(() => { const d = docked(); if (was && !d && inv?.el === el) { inv.moved = false; inv.win.restore(); sidePlace(); } was = d; }).observe(el, { attributes: true, attributeFilter: ['class'] }); }
     ui.invHook?.dock?.(el, inv.book);
+    if (!docked()) inv.win.restore();
     requestAnimationFrame(() => { sidePlace(); requestAnimationFrame(() => inv?.book.classList.remove('pvinst')); });
     if (!opts.noFocus) setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
@@ -2948,7 +3017,7 @@ export function createUI(root) {
     pvShow(false); // (her figure goes with the drawer, kept for the next opening)
     if (pvR) pvR.state.zoom = 1; // invpreview (Roy 19.11): the zoom always resets when the satchel closes
     removeEventListener('resize', onSideResize);
-    inv.el.remove(); inv = null; ui.invOpen = false;
+    inv.win?.destroy(); inv.el.remove(); inv = null; ui.invOpen = false;
     ui.invHook?.closed?.(); // (trading: the trade window's Satchel button shows)
     if (pf && pf.isConnected && pf !== document.body) pf.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
   };
@@ -3655,7 +3724,7 @@ export function createUI(root) {
     // closed, the toggle stands where it stands open (on the panel's outer edge, the drawer centred again under it)
     const r = book.getBoundingClientRect(), w = side.offsetWidth, gap = 8, vw = innerWidth;
     const shut = (x) => { if (!pv.side && x) book.style.setProperty('--pvtgr', -Math.round(x) + 'px'); };
-    if (el.classList.contains('trading') || el.classList.contains('shopdock')) { if (r.right + gap + w > vw - 4) { if (pv.side) book.classList.add('pvover'); } else shut(15 + w + gap); return; }
+    if (el.classList.contains('trading') || el.classList.contains('shopdock') || inv.moved) { if (r.right + gap + w > vw - 4) { if (pv.side) book.classList.add('pvover'); } else shut(15 + w + gap); return; } // (dragall: a satchel she moved stays where she put it)
     if (r.width + gap + w <= vw - 8) { const sh = -Math.round((gap + w) / 2); if (!pv.side) return shut(sh + 15 + w + gap); book.style.setProperty('--pvshift', sh + 'px'); book.classList.add('pvshift'); } else if (pv.side) book.classList.add('pvover');
   }
   // drawn from ui.update (the game's one loop) only while the drawer is open: closed, it costs nothing

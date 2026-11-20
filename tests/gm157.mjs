@@ -111,7 +111,7 @@ if (want('game')) {
     if (SHOTS) await shot('gm157_cmd.png');
     await fill('#gmcmd .gmq', 'boss'); await sleep(150);
     const se = await T(() => [...document.querySelectorAll('#gmcmd .gmrow .gmname')].map((e) => e.textContent));
-    ok('game: search "boss" finds the boss commands (names and descriptions; gmcmds: the boss-spoils events too)', se.includes('/zakum') && se.includes('/specialevent'), se);
+    ok('game: search "boss" finds the boss commands (names and descriptions; gmcmds: the boss-spoils events too)', se.includes('/zakum') && se.includes('/startevent'), se);
     await fill('#gmcmd .gmq', ''); await click('#gmcmd .gmcat[data-v="moderation"]'); await click('#gmcmd .gmrow[data-v="ban"]'); await sleep(150);
     const det = await T(() => ({ warn: document.querySelector('#gmcmd .gmwarn')?.textContent, usage: document.querySelector('#gmcmd .gmcode code')?.textContent, ex: document.querySelectorAll('#gmcmd .gmcode').length, facts: document.querySelector('#gmcmd .gmfacts')?.textContent }));
     ok('game: the /ban page: the warning, the usage, 2 examples, the role it needs, confirmation', /Careful/.test(det.warn) && det.usage === '/ban <name> <minutes|perm> <reason>' && det.ex === 3 && /GM \(2: Moderator\)/.test(det.facts) && /Allowed for you/.test(det.facts) && /confirmation/.test(det.facts), det);
@@ -178,11 +178,11 @@ if (want('game')) {
     ok('game: an ignored player\'s line is not shown; others are', !ig.gold && ig.hello, ig);
     ok('game: the server\'s notice and countdown', ig.notice.length === 1 && /Notice · Arete: The gate opens at noon/.test(ig.notice[0]) && /^01:(2|3)\d/.test(ig.timer || ''), ig);
 
-    // ---- gmcmds (Roy 19.11): a special event (confirmed, then followed here), a zone's event elsewhere, /checkdmg, the big message
+    // ---- gmcmds (Roy 19.11): a rate event (confirmed, then followed here), a zone's event elsewhere, /checkdmg, the big message
     const evr = await T(async () => {
       const wait = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); };
       const m0 = __g.expMult?.() || 1;
-      const p = __T.chat.send('/specialevent exp 2 30'); await wait(() => document.querySelector('.gmconfirm'));
+      const p = __T.chat.send('/startevent exp 2 30'); await wait(() => document.querySelector('.gmconfirm'));
       document.querySelector('.gmconfirm [data-a="yes"]').click(); await p; await new Promise((r) => setTimeout(r, 100));
       const started = __T.last()[0], mult = (__g.expMult?.() || 1) / m0, live = __T.G.events.live().length;
       __T.rt.deliver('chat:global', { k: 'end', events: [], kinds: ['exp'], n: 'Arete' }, 'gm_event');
@@ -195,7 +195,7 @@ if (want('game')) {
       __T.rt.deliver('chat:global', { n: 'Arete', text: 'Server restarts soon', big: true, at: 5 }, 'gm_notice');
       return { started, mult, live, after, ended, elsewhere, here, cd, big: [...document.querySelectorAll('#rt-chat .gmnotice')].length };
     });
-    ok('game: /specialevent exp 2 30: confirmed, announced, x2 on her EXP; the server\'s end takes it off', /Event started: EXP ×2 for 30 minutes/.test(evr.started) && evr.mult === 2 && evr.live === 1 && evr.after === 1 && /is over/.test(evr.ended), evr);
+    ok('game: /startevent exp 2 30 (the rate events; /specialevent is the special events\' list since specialevents, tests/specialevents.mjs): confirmed, announced, x2 on her EXP; the server\'s end takes it off', /Event started: EXP ×2 for 30 minutes/.test(evr.started) && evr.mult === 2 && evr.live === 1 && evr.after === 1 && /is over/.test(evr.ended), evr);
     ok('game: a zone\'s event counts only in that zone', evr.elsewhere === 1 && evr.here === 3, evr);
     ok('game: /checkdmg: her damage numbers; /servermessage\'s big notice shows in the chat', /weapon damage [\d.]+ · power [\d.]+ · crit \d+%/.test(evr.cd) && evr.big === 2, evr);
     await T(() => __T.rt.deliver('chat:global', { k: 'end', events: [], kinds: ['drachma'], n: 'Arete' }, 'gm_event'));

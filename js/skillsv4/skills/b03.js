@@ -806,11 +806,12 @@ export default withAura({
   },
 
   // ---- Rain Needle (AOE, 72; the review: not a second rain): a LEVEL storm of thin silver needles out of the bow, piercing
-  // everything along a 14 m line, six bursts
+  // everything along a 14 m line, three bursts (Roy 19.11: a job-2 skill at most 4 ticks, skillsv4/ticks.js: was six of .42, the
+  // same 2.52 in all)
   'SKL-053': {
     e: { tgt: 'line', range: 14, width: 2, cap: 8, los: true, anim: 'bowshot', dur: .8, el: 'water', tags: ['physical', 'arrow', 'aoe', 'line', 'pierce'],
-      hits: [{ at: .3, beu: .42, n: 6, every: .07 }], cost: 40, cd: 6,
-      desc: L('סערה שטוחה של מחטי כסף דקות יוצאת מהקשת וחודרת כל אויב לאורך קו של 14 מטרים, בשישה פרצים.', 'A level storm of thin silver needles leaves your bow and pierces every foe along a 14 m line, in six bursts.', 'Una tormenta rasante de finas agujas de plata sale de tu arco y atraviesa a cada enemigo a lo largo de una línea de 14 m, en seis ráfagas.') },
+      hits: [{ at: .3, beu: .84, n: 3, every: .175 }], cost: 40, cd: 6,
+      desc: L('סערה שטוחה של מחטי כסף דקות יוצאת מהקשת וחודרת כל אויב לאורך קו של 14 מטרים, בשלושה פרצים.', 'A level storm of thin silver needles leaves your bow and pierces every foe along a 14 m line, in three bursts.', 'Una tormenta rasante de finas agujas de plata sale de tu arco y atraviesa a cada enemigo a lo largo de una línea de 14 m, en tres ráfagas.') },
     run(c) {
       const p = c.p, pal = { S: '#c8d8e8', W: '#ffffff' };
       play('sv4_040_draw', 1.1);
@@ -823,7 +824,7 @@ export default withAura({
           }
           if (!i) fl(c, a, { color: '#bfefff', r: .9, life: .2 });
           for (const e of foes) fl(c, chest(e), { color: '#9ae8ff', r: .5, life: .1 });
-          if (i === 5) c.kit.debris({ x: o.x + Math.sin(f) * 13, y: a.y - .6, z: o.z + Math.cos(f) * 13 }, { n: 6, colors: ['#9ae8ff', '#ffffff'], size: .06, speed: 3, up: 2, life: .5 });
+          if (i === 2) c.kit.debris({ x: o.x + Math.sin(f) * 13, y: a.y - .6, z: o.z + Math.cos(f) * 13 }, { n: 6, colors: ['#9ae8ff', '#ffffff'], size: .06, speed: 3, up: 2, life: .5 });
           play('sv4_053_hiss', .5 + (i % 2) * .2);
         },
       });
@@ -834,11 +835,12 @@ export default withAura({
   },
 
   // ---- Moonfall Barrage (ULTIMATE II, 79): the moon rises over the foe she chose, swells, then empties a quiver of moonlight on
-  // the ring round it (five waves) and falls apart in a last silver blow that slows what is left
+  // the ring round it (two waves) and falls apart in a last silver blow that slows what is left (Roy 19.11: a job-2 skill at
+  // most 4 ticks, skillsv4/ticks.js: was five waves of .32, the same 1.6 in the waves)
   'SKL-055': {
     e: { tgt: 'point', range: 18, radius: 4.5, cap: 10, los: true, tele: true, anim: 'ult', dur: 2.3, el: 'ice', tags: ['physical', 'arrow', 'aoe', 'ultimate'], ult: true,
-      hits: [{ at: 1.0, beu: .32, n: 5, every: .16 }, { at: 1.9, beu: 1.4, heavy: true }], cc: [{ k: 'slow', amt: .35, dur: 3, elite: .6, boss: .4 }], cost: 250, cd: 90, fx2d: false,
-      desc: L('הירח עולה מעל האויב שבחרת, מתנפח ומרוקן אשפת אור ירח על המעגל סביבו בחמישה גלים, ואז מתנפץ במכה כסופה אחרונה שמאטה את מי שנשאר.', 'The moon rises over the foe you chose, swells and empties a quiver of moonlight on the ring round it in five waves, then breaks in a last silver blow that slows whoever is left.', 'La luna se alza sobre el enemigo elegido, crece y vacía un carcaj de luz lunar sobre el círculo a su alrededor en cinco oleadas, y luego estalla en un último golpe plateado que ralentiza a los que quedan.') },
+      hits: [{ at: 1.0, beu: .8, n: 2, every: .5 }, { at: 1.9, beu: 1.4, heavy: true }], cc: [{ k: 'slow', amt: .35, dur: 3, elite: .6, boss: .4 }], cost: 250, cd: 90, fx2d: false,
+      desc: L('הירח עולה מעל האויב שבחרת, מתנפח ומרוקן אשפת אור ירח על המעגל סביבו בשני גלים, ואז מתנפץ במכה כסופה אחרונה שמאטה את מי שנשאר.', 'The moon rises over the foe you chose, swells and empties a quiver of moonlight on the ring round it in two waves, then breaks in a last silver blow that slows whoever is left.', 'La luna se alza sobre el enemigo elegido, crece y vacía un carcaj de luz lunar sobre el círculo a su alrededor en dos oleadas, y luego estalla en un último golpe plateado que ralentiza a los que quedan.') },
     run(c) {
       const g = c.g, pal = { F: '#bfe0ff', S: '#e8f0ff', H: '#ffffff' };
       let ctr0 = null, moon = null;
@@ -978,27 +980,27 @@ export default withAura({
     },
   },
 
-  // ---- Quiver Storm (STRIKE, 107): she empties her quiver at one foe: seven bronze arrows a beat apart, feathers bursting off
-  // the string, the last one heavier
+  // ---- Quiver Storm (STRIKE, 107): she empties her quiver at one foe: six bronze arrows a beat apart, feathers bursting off
+  // the string, the last one heavier (Roy 19.11: a job-3 skill at most 6 ticks, skillsv4/ticks.js: was seven of .48, the same 3.36)
   'SKL-061': {
     e: { tgt: 'proj', range: 18, speed: 46, cap: 1, los: true, anim: 'flurry', dur: 1.0, el: 'physical', tags: ['physical', 'arrow', 'projectile', 'single', 'rapid'],
-      hits: [{ at: .2, beu: .48, n: 7, every: .085, travel: true }], cost: 30, cd: 4,
-      desc: L('ריקון האשפה על אויב אחד: שבעה חצי ארד בזה אחר זה, נוצות מתפזרות מהמיתר.', 'You empty your quiver at one foe: seven bronze arrows one after another, feathers bursting off the string.', 'Vacías el carcaj sobre un enemigo: siete flechas de bronce una tras otra, con plumas saltando de la cuerda.') },
+      hits: [{ at: .2, beu: .56, n: 6, every: .102, travel: true }], cost: 30, cd: 4,
+      desc: L('ריקון האשפה על אויב אחד: שישה חצי ארד בזה אחר זה, נוצות מתפזרות מהמיתר.', 'You empty your quiver at one foe: six bronze arrows one after another, feathers bursting off the string.', 'Vacías el carcaj sobre un enemigo: seis flechas de bronce una tras otra, con plumas saltando de la cuerda.') },
     run(c) {
       const pal = { F: '#e8d0a0', S: '#a86a2a', H: '#ffb84a' };
       play('sv4_040_draw', 1.3);
       runStd(c, {
         launch(c, from, dir, i) {
-          play('sv4_061_shot', .7 + (i === 6 ? .3 : 0));
-          const m = voxelTwin('a061', ARROW, pal, { z: true, px: i === 6 ? .1 : .075 }); m.position.set(from.x, from.y + (i % 2 ? .1 : -.06), from.z);
+          play('sv4_061_shot', .7 + (i === 5 ? .3 : 0));
+          const m = voxelTwin('a061', ARROW, pal, { z: true, px: i === 5 ? .1 : .075 }); m.position.set(from.x, from.y + (i % 2 ? .1 : -.06), from.z);
           const ent = c.kit.add(m, 1);
-          if (i === 6) tr(c, () => (ent.dead ? null : m.position), { color: '#ffb84a', size: .07, life: .25, dur: 1, every: .012 });
+          if (i === 5) tr(c, () => (ent.dead ? null : m.position), { color: '#ffb84a', size: .07, life: .25, dur: 1, every: .012 });
           else if (SMOOTH.on) trG(c, () => (ent.dead ? null : m.position), { color: '#e8a050', size: .05, dur: .6, glowOnly: true }); // (Phase C: each arrow its line of light)
           return ent;
         },
         contact(c, P, foe, wall, i) {
-          fl(c, P, { color: i === 6 ? '#ffd890' : '#ffe0b0', r: i === 6 ? 1.1 : .55, life: .12 });
-          if (foe && i === 6) { c.kit.debris(P, { n: 4, colors: ['#a86a2a', '#ffb84a'], size: .06, speed: 2.5, up: 2, life: .4 }); c.g.hitstop?.(.03); play('sv4_040_hit', 1); }
+          fl(c, P, { color: i === 5 ? '#ffd890' : '#ffe0b0', r: i === 5 ? 1.1 : .55, life: .12 });
+          if (foe && i === 5) { c.kit.debris(P, { n: 4, colors: ['#a86a2a', '#ffb84a'], size: .06, speed: 2.5, up: 2, life: .4 }); c.g.hitstop?.(.03); play('sv4_040_hit', 1); }
         },
       });
     },

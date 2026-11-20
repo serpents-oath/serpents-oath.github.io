@@ -116,13 +116,13 @@ try {
     chk(['SKL-100'], 'SKL-100 Nightglass: the evasion runs ~6 s', R['SKL-100'].evade > 4.5, R['SKL-100']);
     chk(['SKL-082'], 'SKL-082 Venom Kiss: poisoned (its 4 ticks counted in the damage) and slowed', R['SKL-082'].n >= 3 && R['SKL-082'].slow > 0, R['SKL-082']);
     chk(['SKL-086'], 'SKL-086 Bleeding Thread: bleeds (the ticks in the damage)', R['SKL-086'].n >= 3, R['SKL-086']);
-    chk(['SKL-087'], 'SKL-087 Dagger Rain: three waves', R['SKL-087'].n === 3, R['SKL-087']);
-    chk(['SKL-089', 'SKL-096'], 'SKL-089 Razor Waltz: four stabs; SKL-096 Sevenfold Cut: seven', R['SKL-089'].n === 4 && R['SKL-096'].n === 7, [R['SKL-089'].n, R['SKL-096'].n]);
+    chk(['SKL-087'], 'SKL-087 Dagger Rain: two waves (Roy 19.11: a job-1 skill at most 2 ticks)', R['SKL-087'].n === 2, R['SKL-087']);
+    chk(['SKL-089', 'SKL-096'], 'SKL-089 Razor Waltz: four stabs; SKL-096 Sevenfold Cut: six (Roy 19.11: a job-3 skill at most 6 ticks)', R['SKL-089'].n === 4 && R['SKL-096'].n === 6, [R['SKL-089'].n, R['SKL-096'].n]);
     chk(['SKL-094'], 'SKL-094 Marked for Night: the foe marked (takes x1.25)', R['SKL-094'].marked, R['SKL-094']);
     chk(['SKL-092'], 'SKL-092 Sable Trap: laid, and the foe that walked onto it is held (root)', R['SKL-092'].trap && R['SKL-092'].slow >= 1 && R['SKL-092'].slowT > 0, R['SKL-092']);
     chk(['SKL-102'], 'SKL-102 Soul Nick: the foe weakened 25%, her side hooked', R['SKL-102'].weak === .25 && R['SKL-102'].hooked, R['SKL-102']);
     chk(['SKL-088'], 'SKL-088 Shade Slip: moves her about 6 m, no damage', R['SKL-088'].moved > 4.5 && !R['SKL-088'].got, R['SKL-088']);
-    chk(['SKL-095', 'SKL-103'], 'SKL-095 / SKL-103: the ultimates deal their whole budget (8 cuts + guillotine; 12 blades + plunge)', R['SKL-095'].n === 9 && R['SKL-103'].n === 13, [R['SKL-095'].n, R['SKL-103'].n]);
+    chk(['SKL-095', 'SKL-103'], 'SKL-095 / SKL-103: the ultimates deal their whole budget (3 cuts + guillotine; the blades\' 4 beats + plunge; Roy 19.11, the tick caps)', R['SKL-095'].n === 4 && R['SKL-103'].n === 5, [R['SKL-095'].n, R['SKL-103'].n]);
 
     if (has('SKL-102')) { // the weaken is real: the same blow from the weakened foe takes 25% less off her
       const wk = await page.evaluate(() => {

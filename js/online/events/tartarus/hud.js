@@ -9,7 +9,7 @@ import { TX, fill } from './texts.js';
 
 const CSS = `
 #tthud { position: fixed; inset: 0; pointer-events: none; z-index: 40; direction: ltr; font-family: var(--font-body, system-ui, sans-serif); color: #f4e6c8; }
-#tthud .tt-top { position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(540px, 56vw); display: none; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+#tthud .tt-top { position: absolute; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 38px); transform: translateX(-50%); width: min(540px, 56vw); display: none; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 #tthud .tt-top.on { display: flex; }
 #tthud .tt-plate { width: 100%; box-sizing: border-box; padding: 8px 14px 9px; border-radius: 10px; background: linear-gradient(180deg, rgba(26,12,14,.9), rgba(12,7,10,.86)); box-shadow: inset 0 0 0 1px rgba(255,122,34,.55), 0 4px 18px rgba(0,0,0,.55); }
 #tthud .tt-title { font-weight: 800; font-size: 17px; letter-spacing: .08em; color: #ffb040; text-shadow: 0 0 10px rgba(255,90,30,.7), 0 2px 0 #000; }

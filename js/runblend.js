@@ -16,8 +16,11 @@ export const speedPct = (up) => Math.round((up - 1) * 1000) / 10;
 // Roy 14.11: "after 3 seconds of continuous walking the ramp to the full run starts; the full run 90% of today's; the walk -> full
 // run ramp 20% shorter": wait 4.5 -> 3 s, ramp 4.5 -> 3.6 s, the top auto-run 10.4544 -> 9.40896 m/s (AR_MAX x .9). What breaks
 // the streak (autoRun: combat, a stop over .3 s, a roll / skill...) and the Shift sprint (8.91 m/s) are unchanged.
+// Roy 19.11 (movefeel): "the run - slow it by 40%, it is really too fast. It should be about 30% faster than the walk": the top
+// auto-run 9.40896 -> 8.06949 m/s, AR_MAX 1.516 -> 1.3 of the walk (the walk, the wait 3 s and the ramp 3.6 s unchanged). Speed
+// a player earns (gear, buffs, the speed stat: Player.speedK) still multiplies on top, as before.
 export const BASE_SPEED = 6.534 * .95; // her base speed on foot, m/s; entities.js re-exports it
-const AR_MAX = 1.6 / .95 * .9;
+const AR_MAX = 1.3;
 export const WALK_UP = 1.1, SPRINT_CAMPAIGN = 8.91 / BASE_SPEED;
 // the auto-run ramp (entities.js Player: runT / autoK): after `wait` s of running the speed eases up over `ramp` s to `max` x
 // trailRef: the factor her auto-run is read against for the trailing-weapon line (fastRun), the same point of the ramp as before

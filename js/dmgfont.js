@@ -16,6 +16,9 @@
 // 'w' (the orange glyphs recoloured soft white by the tool, plus a '+' and the word EXP drawn in the sheet's style) draws an EXP
 // gain "+123 EXP" (glyphExp); its digits are EXP_DIGIT_EM of the float's font-size (the .ft.exp size of style.css, two thirds of
 // a dmg float's), so they paint ~0.55 of a dmg number's height; EXP is EXP_WORD_EM / WH a px, its capitals ~3/4 of the digits.
+// pq1melody (Roy 19.11, a wrong song at the grove's flute stones: "NOPE in our font, in red"): the atlas's row 'n' holds the word
+// NOPE drawn by the tool in the words' style and recoloured to the damage-taken red; ui.js floatText shows it for kind 'miss' with
+// o.word 'NOPE' and o.c 'n' (pq.js event), sized as MISS.
 import { W, H, DH, WH, R, URL } from './dmgfont_data.js';
 
 export const DIGIT_EM = .75;
@@ -49,6 +52,7 @@ const cls = (n) => 'q' + n.replace('+', 'P');
 const CLS = {}; for (const c of COLOURS) { for (let d = 0; d < 10; d++) CLS[c + d] = cls(c + d); CLS[c + '+'] = cls(c + '+'); for (const w of WORDS) CLS[c + w] = cls(c + w); }
 for (let d = 0; d < 10; d++) CLS['w' + d] = cls('w' + d); CLS['w+'] = cls('w+'); CLS.wEXP = cls('wEXP');   // expfont
 CLS.yBEHIND = cls('yBEHIND');   // behindfont
+CLS.nNOPE = cls('nNOPE');   // pq1melody: the red NOPE (glyphWord(el, 'NOPE', 'n'))
 
 // can s be drawn in glyphs of colour c? digits (and a leading '+' on green) only; "312k" and the like stay text
 export const fits = (s, c) => (c === 'g' ? /^\+?\d{1,7}$/ : /^\d{1,7}$/).test(s);

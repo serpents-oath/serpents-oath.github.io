@@ -99,12 +99,17 @@ player commands only; staff see theirs and a switch for the unavailable ones, ea
 and Spanish; Hebrew is written without a gendered "you"; the layout is the same in every language (only text lines run
 right to left).
 
-## 6. `/specialevent` and the special events (gmcmds, Roy 19.11)
+## 6. The rate events (`/startevent`) and `/specialevent` (gmcmds and specialevents, Roy 19.11)
 
-Before gmcmds `/specialevent` was reserved for a Tartarus world event that does not exist in this project. Roy asked for it
-to be built ("SPECIAL EVENT - NOT BUILT YET??? build it"), so it is now the server's **special event**: a multiplier on
-EXP, drops, drachmas or boss spoils (x1.1 to x5) for the whole server or one zone, for a time (default 60 minutes, at most a
-week). Migration `20261224100000_gm_admin_events.sql`:
+**`/specialevent` is the list of special events** (specialevents, Roy 19.11: "When you run /specialevent it should open a
+LIST of the possible EVENTS": Tartarus and the Golden Goose): the Special Events window, `/specialevent <event>` to start
+one now, `/specialevent cancel [event]`, `/specialevent daily <event> on|off`, `/specialevent status`. Each one also comes
+by itself once a day at a random hour. All of it: `Documentation/SPECIAL_EVENTS.md` (migration
+`20261225100000_special_events.sql`).
+
+gmcmds had first built `/specialevent` as the server's **rate event**. That is unchanged, under its other names: a
+multiplier on EXP, drops, drachmas or boss spoils (x1.1 to x5) for the whole server or one zone, for a time (default 60
+minutes, at most a week). Migration `20261224100000_gm_admin_events.sql`:
 
 - `private.gm_events` keeps them; a new event of a kind (and zone) replaces the one running; never stacked: the highest of a
   kind counts. Every start asks for confirmation, every start and end is in the gm audit and `private.admin_log`.
@@ -115,10 +120,10 @@ week). Migration `20261224100000_gm_admin_events.sql`:
   potion's x2), the coins a monster leaves, a copy of each item left (chance x - 1), a copy of each boss spoil. A zone event
   counts only while the player stands in that zone.
 
-Commands: `/specialevent <exp|drop|drachma|boss|all> <x> [minutes] [message]`, `/specialevent off [kind]`, `/specialevent`
-(what runs); `/startevent` (alias); `/endevent [kind]` (`/eventcancel`, `/eventforceend`); `/startmapevent` /
+Commands: `/startevent <exp|drop|drachma|boss|all> <x> [minutes] [message]`, `/startevent off [kind]`, `/startevent`
+(what runs); `/endevent [kind]` (`/eventcancel`, `/eventforceend`); `/startmapevent` /
 `/stopmapevent` (the caller's zone); `/exprate` `/droprate` `/mesorate` `/bossdroprate <x> [minutes]` (1 or off ends it).
-`/eventstatus` lists the running events, the countdown and the open party dungeons.
+`/eventstatus` lists the running rate events, the live special event, the countdown and the open party dungeons.
 
 ## 7. What the owner runs
 
@@ -156,8 +161,8 @@ another game's systems; registered so the answer is honest, never a silent no-op
 
 Counts over the specification's lists (F: 131, G: 12, 143 names): IMPLEMENT 21, EXTEND 3, REUSE 3, ADAPT 4, ALIAS 8,
 DISABLE 43, NOT_APPLICABLE 61 (gm157). Whole registry after gmcmds (Roy 19.11, docs/gm_commands_audit.md): 157 commands
-(164 names with aliases): IMPLEMENT 38, REUSE 15, ADAPT 4, EXTEND 3, ALIAS 9, DISABLE 33, NOT_APPLICABLE 55; 69 run, 33 are
-off, 55 are not applicable.
+(164 names with aliases): IMPLEMENT 39, REUSE 15, ADAPT 4, EXTEND 3, ALIAS 8, DISABLE 33, NOT_APPLICABLE 55 (specialevents, Roy 19.11: `/startevent`
+is a command of its own, the rate events; `/specialevent` is the special events' list); 69 run, 33 are off, 55 are not applicable.
 
 "Role" is the least role that may use or see it. "State": on / off / n/a.
 
@@ -234,11 +239,11 @@ off, 55 are not applicable.
 | `/cleardrops` | DISABLE | admin | off | Clear ground drops. Planned, not built yet. Nothing runs. |
 | `/music` | NOT_APPLICABLE | GM | n/a | Change the music. NPCs, spawns, entrances and music are part of the world build; there is no store for placing them while the game runs. |
 | `/night` | DISABLE | GM | off | Change the time of day. The time of day is the same for everyone and comes from the server clock; there is no override. |
-| `/startevent` | ALIAS | admin | on | Start a special event: /specialevent. |
+| `/startevent` | IMPLEMENT | admin | on | A rate event for the whole server: EXP, drops, drachmas or boss spoils x1.1 to x5 for a time (default 60 minutes), announced to every player. Off ends it; with no words: what runs. |
 | `/endevent` | IMPLEMENT | admin | on | End the server-wide special events (of one kind, or all). |
 | `/startmapevent` | IMPLEMENT | admin | on | A special event for your zone only (the players standing in it). |
 | `/stopmapevent` | IMPLEMENT | admin | on | End your zone's special events. |
-| `/reloadevents` | NOT_APPLICABLE | admin | n/a | Reload event configs. Events live in the database (/specialevent); there are no event files to reload. |
+| `/reloadevents` | NOT_APPLICABLE | admin | n/a | Reload event configs. Events live in the database (/specialevent, /startevent); there are no event files to reload. |
 | `/timer` | NOT_APPLICABLE | GM | n/a | A private countdown. The game has no such system, and one is not invented for a command. |
 | `/timermap` | NOT_APPLICABLE | GM | n/a | A countdown for one zone. The chat is one global channel, not per map. Use /mute <name> <minutes>. |
 | `/timerall` | IMPLEMENT | admin | on | A countdown every online player sees, ending at the server's time (5 seconds to 1 hour). |
@@ -258,7 +263,7 @@ off, 55 are not applicable.
 | `/mesorate` | IMPLEMENT | admin | on | The drachma multiplier for everyone for a time (1 ends it). |
 | `/droprate` | IMPLEMENT | admin | on | The drop multiplier for everyone for a time (1 ends it). |
 | `/bossdroprate` | IMPLEMENT | admin | on | The boss spoils multiplier for everyone for a time (1 ends it). |
-| `/questrate` | DISABLE | admin | off | Change the quest reward multiplier. Quest EXP is EXP: /exprate (or /specialevent exp) raises it too. |
+| `/questrate` | DISABLE | admin | off | Change the quest reward multiplier. Quest EXP is EXP: /exprate (or /startevent exp) raises it too. |
 | `/travelrate` | NOT_APPLICABLE | admin | n/a | Change travel rates. The game has no such system, and one is not invented for a command. |
 | `/fishrate` | NOT_APPLICABLE | admin | n/a | Change fishing rates. The game has no such system, and one is not invented for a command. |
 | `/togglecoupon` | NOT_APPLICABLE | admin | n/a | Toggle a rate coupon. The game has no such system, and one is not invented for a command. |
@@ -302,7 +307,7 @@ off, 55 are not applicable.
 | Command | Disposition | Role | State | Meaning in this game, and the reason |
 |---|---|---|---|---|
 | `/cmd` | IMPLEMENT | player | on | The command browser: every command you may use, with search, usage and examples. |
-| `/specialevent` | IMPLEMENT | admin | on | A special event for the whole server: EXP, drops, drachmas or boss spoils x1.1 to x5 for a time (default 60 minutes), announced to every player. Off ends it; with no words: what runs. |
+| `/specialevent` | IMPLEMENT | admin | on | The special events (Tartarus, the Golden Goose): with no words, the list in a window (state, today's time, Start now, Cancel, the daily switch). With an event's name: start it now, announced to every player. Each one also comes by itself once a day at a random hour. |
 | `/eventstatus` | IMPLEMENT | GM | on | What runs now: the special events (with their time left), the countdown and the open party dungeons. |
 | `/eventcancel` | ALIAS | admin | on | Cancel the special events: /endevent. |
 | `/eventforceend` | ALIAS | owner (SQL only) | on | End every special event at once: /endevent. |

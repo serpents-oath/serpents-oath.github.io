@@ -1,4 +1,4 @@
-// BETA ONLINE, SPECIAL EVENT "TARTARUS": the server half (server/supabase/migrations/20261225100000_tartarus_event.sql) on a
+// BETA ONLINE, SPECIAL EVENT "TARTARUS": the server half (server/supabase/migrations/20261227100000_tartarus_event.sql) on a
 // plain local Postgres (tests/sql/pg.mjs: every migration in order, this one the last). What it checks:
 //   * the config row carries core.js's numbers (TT, SITES, LVW, REWARD): one rule set, two places; level weights and hit
 //     points answer as core.js does
@@ -22,7 +22,7 @@ const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.l
 const end = () => { console.log(`TARTARUS SQL: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0); };
 if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or not root)', true); end(); }
 
-const FILE = '20261225100000_tartarus_event.sql';
+const FILE = '20261227100000_tartarus_event.sql';
 const pg = await startPg({ db: 'tartarus' });
 ok('every migration applies, Tartarus among them', pg.files.includes(FILE), pg.files.slice(-2));
 pg.migrate(FILE);
@@ -219,4 +219,17 @@ ok('the private functions and tables are no player\'s', authErr(`select private.
 ok('signed out: NOT_SIGNED_IN', pg.err(`select public.tartarus_state()`) === 'NOT_SIGNED_IN');
 pg.migrate(FILE);
 ok('the migration over a database with events in it: runs, the config back to the file\'s (allow_test off), the rows kept', J(`select value from private.online_config where key = 'tartarus'`).allow_test === false && +pg.one('select count(*) from private.tartarus_events') >= 9);
+// ------------------------------------------------------------------ under the special events' frame (20261225100000_special_events.sql)
+pg.q(`update private.tartarus_events set state = 'cancelled', done_at = now() where state in ('announced', 'active')`);
+const def = pg.one(`select hook || '|' || lead_s || '|' || run_s || '|' || daily from private.special_event_defs where id = 'tartarus'`);
+ok('the frame knows the hook; lead 300 s, run 1800 s, the Daily switch still off', def === 'tartarus_hook|300|1800|false', def);
+const fr = JSON.parse(pg.one(`select to_jsonb(e) from private.special_event_begin('tartarus', 'gm', '${uAdm}', '${adm}') e`));
+const mineId = pg.one(`select id from private.tartarus_events where state = 'announced'`);
+ok('the frame announces: this event starts with it, the frame\'s run has the site and this event\'s id', !!mineId && fr.params.tartarus_id === mineId && SITES.some((s) => s.id === fr.site.id && s.x === fr.site.x) && +pg.one(`select extract(epoch from (lock_at - announced_at)) from private.tartarus_events where id = '${mineId}'`) === 300, fr.site);
+pg.q(`select private.special_event_finish(${fr.id}, 'cancelled', null, null)`); pg.q(`select private.special_event_finish(${fr.id}, 'cancelled', null, null)`);
+ok('the frame cancels (twice): this event is cancelled once', pg.one(`select state || '|' || end_reason from private.tartarus_events where id = '${mineId}'`) === 'cancelled|gm' && pg.one(`select state from private.special_events where id = ${fr.id}`) === 'cancelled');
+const fr2 = JSON.parse(pg.one(`select to_jsonb(e) from private.special_event_begin('tartarus', 'gm', '${uAdm}', '${adm}') e`));
+pg.q(`update private.tartarus_events set lock_at = now() - interval '1 second' where id = '${fr2.params.tartarus_id}'`); state(P[0]);
+ok('this event ends by its own rules (nobody in the ring): the frame\'s run is ended too, so the next special can start', pg.one(`select state || '|' || end_reason from private.tartarus_events where id = '${fr2.params.tartarus_id}'`) === 'cancelled|no_attendees'
+  && pg.one(`select state || '|' || outcome from private.special_events where id = ${fr2.id}`) === 'ended|cancelled' && +pg.one(`select count(*) from private.special_events where state in ('announced', 'running')`) === 0);
 end();

@@ -1,7 +1,7 @@
 // BETA ONLINE, SPECIAL EVENT "TARTARUS" (Roy 19.11: "build the TARTARUS special boss event"; spec: SerpentsOath_TARTARUS_
 // Special_Event_Implementation.md, GM spec section E). The rules as pure functions and numbers: no DOM, no three.js. Node
 // imports this file (tests/tartarus_rules.mjs plays a whole fight on paper; tests/tartarus_sql.mjs checks that the SQL of
-// server/supabase/migrations/20261225100000_tartarus_event.sql keeps the same numbers and answers alike).
+// server/supabase/migrations/20261227100000_tartarus_event.sql keeps the same numbers and answers alike).
 //   TT            the numbers (the notice, the 10 places, the arena, the hit points, the phases, the hands, the shield, the seal)
 //   SITES         the catalog of places the land can open (never a city: validated flat, dry, off the roads, 300 m+ from a place)
 //   levelW        what a character of a level adds to the boss's hit points (1 at level 200: the benchmark of the spec)

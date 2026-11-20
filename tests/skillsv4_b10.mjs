@@ -125,7 +125,7 @@ try {
     chk(['SKL-180'], 'SKL-180 Blessed Geometry: three triangles', R['SKL-180'].n === 3, R['SKL-180']);
     chk(['SKL-181'], 'SKL-181 Wisdom Crown: power +15% and guard +8% on her, guard on the ally', near(R['SKL-181'].power, .15, .01) && near(R['SKL-181'].guard, .08, .001) && near(R['SKL-181'].ally.guard, .08, .001), R['SKL-181']);
     chk(['SKL-182'], 'SKL-182 Owl\'s Verdict: one blow on an unmarked foe, and it leaves it marked', R['SKL-182'].n === 1 && R['SKL-182'].marked, R['SKL-182']);
-    chk(['SKL-183'], 'SKL-183 Athena\'s Sanctuary: 8 spears and the last, a shell of 20% on her and the ally, guard +15% on both', R['SKL-183'].n === 9 && near(R['SKL-183'].shield, .2) && near(R['SKL-183'].ally.shield, .2) && near(R['SKL-183'].guard, .15, .001) && near(R['SKL-183'].ally.guard, .15, .001), R['SKL-183']);
+    chk(['SKL-183'], 'SKL-183 Athena\'s Sanctuary: 6 spears and the last (Roy 19.11: a job-4 skill at most 8 ticks), a shell of 20% on her and the ally, guard +15% on both', R['SKL-183'].n === 7 && near(R['SKL-183'].shield, .2) && near(R['SKL-183'].ally.shield, .2) && near(R['SKL-183'].guard, .15, .001) && near(R['SKL-183'].ally.guard, .15, .001), R['SKL-183']);
     chk(['SKL-184'], 'SKL-184 Dawnstar Lance: one heavy blow', R['SKL-184'].n === 1, R['SKL-184']);
     chk(['SKL-185'], 'SKL-185 Solar Covenant: a first shell of 8% on her and the ally, guard +10%', near(R['SKL-185'].shield, .08) && near(R['SKL-185'].ally.shield, .08) && near(R['SKL-185'].guard, .1, .001), R['SKL-185']);
     chk(['SKL-186'], 'SKL-186 Ambrosia Rain: she and the ally under it healed (>= 12% in 3.2 s), the ally\'s debuffs washed off', R['SKL-186'].healed >= .12 && R['SKL-186'].ally.hp >= .62 && R['SKL-186'].ally.slowT === 0, R['SKL-186']);

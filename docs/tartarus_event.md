@@ -39,7 +39,7 @@ Roy 19.11: "build the TARTARUS special boss event". Spec: `SerpentsOath_TARTARUS
 | `.../arena.js` | the arena in the world, the hands as targets, the warnings, this hero's part of the fight |
 | `.../hud.js`, `texts.js` | the screen (he / en / es) |
 | `.../index.js` | the watcher on every page; `startTartarus(ctx)`, `cancelTartarus(ctx)`, `tartarusStatus()` |
-| `server/supabase/migrations/20261225100000_tartarus_event.sql` | config, tables, the state machine, rewards |
+| `server/supabase/migrations/20261227100000_tartarus_event.sql` | config, tables, the state machine, rewards |
 | `tests/tartarus_rules.mjs`, `tartarus_sql.mjs`, `tartarus_flow.mjs` | the rules and a fight on paper; the SQL; the game in a browser |
 
 ## Authority

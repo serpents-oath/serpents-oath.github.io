@@ -3,7 +3,9 @@
 // other towns. The PQS should be marked differently from all the other CAVES. Make it an icon of its own."), the real game
 // online in headless Chromium:
 //   1. a fresh character: the four halls are plain villages under their own names (no beacon), on the map and the minimap
-//   2. after Chiron's first talk (flags.jp.hallsMarked) and before the first oath: the four beacons
+//   2. after Chiron's first talk (flags.jp.hallsMarked) and before the first oath: the four halls marked. Roy 19.11 ("tone
+//      them down!! ... like a normal city/village, just with a different marking"): marked = the same plain village pin under
+//      its own name with one small mark in the hall's hue (marker.hall), no beacon (marker.beacon is never set)
 //   3. a job taken (the first oath): plain villages again
 //   4. the Second Oath open (flags.secondOath >= 1) with no second job: the beacons; with the second job: plain again
 //   5. every party quest's entrance is a 'pq' pin (its own three-companions icon, never the cave mouth), the legend says
@@ -25,10 +27,10 @@ try {
     const JP = __g.jobPlaces, want = () => JP.beaconOn();
     for (let i = 0; i < 360 && Object.values(JP.HALLS).some((h) => h.place.beacon !== want()); i++) await new Promise((r) => setTimeout(r, 250));
     const mk = __g.map.markers();
-    return H.map((id) => { const m = mk.find((x) => x.id === id); return m ? `${id}:${m.kind}${m.beacon ? '*' : ''}:${m.name}` : id + ':-'; });
+    return H.map((id) => { const m = mk.find((x) => x.id === id); return m ? `${id}:${m.kind}${m.hall ? '*' : ''}${m.beacon ? '!' : ''}:${m.name}` : id + ':-'; });
   }, HALLS);
   const plain = (r) => r.every((x) => /^\w+:village:[^*]/.test(x) && !x.includes('*'));
-  const lit = (r) => r.every((x) => /^\w+:hall_\w+\*:/.test(x));
+  const lit = (r) => r.every((x) => /^\w+:village\*:/.test(x)); // (Roy 19.11: marked = the plain village pin + its small mark (m.hall); never the loud beacon (m.beacon))
   const J = (o) => page.evaluate((o) => {
     const g = __g; g.flags.jp ||= {};
     if ('marked' in o) { if (o.marked) g.flags.jp.hallsMarked = 1; else delete g.flags.jp.hallsMarked; }
@@ -40,14 +42,14 @@ try {
   ok('1: a fresh character: the halls are plain villages under their own names', plain(r1) && r1.some((x) => /Plain of Marathon/.test(x)), r1);
   await J({ marked: true });
   const r2 = await read();
-  ok('2: after Chiron\'s first talk, before the first oath: the four beacons', lit(r2) && r2.some((x) => /Warrior Hall/.test(x)), r2);
+  ok('2: after Chiron\'s first talk, before the first oath: the four marked villages (plain pins, own names, a small mark)', lit(r2) && r2.some((x) => /Plain of Marathon/.test(x)), r2);
   if (SHOTS) { await page.evaluate(() => __g.map.open({})); await sleep(2500); await page.screenshot({ path: SHOTS + 'gm157_halls_on.png' }); await page.evaluate(() => __g.map.close?.()); await sleep(500); }
   await J({ activeJob: 'warrior' });
   const r3 = await read();
   ok('3: the first oath taken: plain villages again', plain(r3), r3);
   await J({ second: 1 });
   const r4 = await read();
-  ok('4: the Second Oath open with no second job: the beacons again', lit(r4), r4);
+  ok('4: the Second Oath open with no second job: the marked villages again', lit(r4), r4);
   await J({ secondJob: 'archer' });
   const r5 = await read();
   ok('4: the second job taken: plain villages', plain(r5), r5);

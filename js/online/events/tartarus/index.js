@@ -3,12 +3,11 @@
 //   core.js    the rules and numbers (pure; Node tests import it)          server.js  the RPCs, and the dev stand-in of them
 //   model.js   the land's body (2 draws)                                    arena.js   the arena in the world, this hero's fight
 //   hud.js     the screen                                                    texts.js   he / en / es
-// The seam with the special-events framework (js/online/events/registry.js registerSpecialEvent({ id: 'tartarus', start,
-// cancel, status })): it imports this file and calls
-//   startTartarus(ctx)    ctx: { g, eventRow? }  an ADMIN's page starts it (the server refuses anyone else and answers the
-//                         event that already runs: never a second one); any other page only begins to watch
-//   cancelTartarus(ctx)   an ADMIN's page cancels it (twice is once)
-//   tartarusStatus()      { state, stage, id, site, x, z, lock_at, fight_at, n, hp_left, boss_hp, phase, chosen } for a list
+// The seam with the special events' frame (js/online/events/registry.js, tartarus_link.js; Documentation/SPECIAL_EVENTS.md):
+//   startTartarus(ctx)    the frame calls it on every page when a run of 'tartarus' is announced (or found live on entering)
+//   cancelTartarus(ctx)   ...and when that run is over on the page. Both only make the page ask the server again.
+//   tartarusStatus()      { installed: true, state, stage, id, site, x, z, lock_at, fight_at, n, hp_left, boss_hp, phase, chosen }
+// The start and the stop themselves are the server's: /specialevent -> the frame's run -> private.tartarus_hook (migration).
 // Every page watches by itself (installTartarus, from main.js's online install): the server's 'tartarus' word on chat:global
 // starts it at once and a slow poll of tartarus_state catches a page that missed it (a login in the middle, a reconnect), so
 // the event does not depend on the framework being on a page, and a page that reloads comes back into the same event.
@@ -29,7 +28,7 @@ import { tartarusHud } from './hud.js';
 import { TX, fill } from './texts.js';
 
 let CTL = null; // this page's watcher (one)
-const POLL = { idle: 60, announced: 5, far: 10, near: 2, done: 4 }; // s between tartarus_state calls, by what is going on
+const POLL = { idle: 120, announced: 5, far: 10, near: 2, done: 4 }; // s between tartarus_state calls, by what is going on
 
 export function installTartarus(g, { rt: rt0 = null, client: client0 = null } = {}) {
   if (CTL) return CTL;
@@ -126,6 +125,7 @@ export function installTartarus(g, { rt: rt0 = null, client: client0 = null } = 
     }
   }
   function pin(v, on) {
+    if (on && CTL?.framed) on = false; // (the frame's own mark stands there)
     if (on && pinned !== v.id) { pinned = v.id; const s = siteById(v.site); g.mapPins?.set('tartarus', { x: v.x, z: v.z, kind: 'giant', name: TX.pin, sub: s ? s.name : TX.pinSub }); }
     if (!on && pinned) { pinned = null; g.mapPins?.delete('tartarus'); }
   }
@@ -155,7 +155,7 @@ export function installTartarus(g, { rt: rt0 = null, client: client0 = null } = 
     hud ||= tartarusHud();
     if (!arena || arena.site.id !== v.site) { arena?.dispose(); const site = siteById(v.site) || { id: v.site, x: v.x, z: v.z, name: TX.pinSub }; arena = createArena(g, site, { me, players: () => RT.players?.() || new Map(), grab }); }
     if (st !== lastStage) {
-      if (st === 'announced' && told !== v.id) { told = v.id; hud.big(t(TX.incoming), '', 4200); toast(fill(t(TX.at), { site: t(arena.site.name) }), 9000); try { g.chat?.system?.(t(TX.incoming) + ' · ' + fill(t(TX.at), { site: t(arena.site.name) }), true); } catch { /* no chat on this page */ } }
+      if (st === 'announced' && told !== v.id && !CTL?.framed) { told = v.id; hud.big(t(TX.incoming), '', 4200); toast(fill(t(TX.at), { site: t(arena.site.name) }), 9000); try { g.chat?.system?.(t(TX.incoming) + ' · ' + fill(t(TX.at), { site: t(arena.site.name) }), true); } catch { /* no chat on this page */ } }
       if (st === 'erupt') hud.big(t(TX.goodLuck), '', 3600);
       if (st === 'reward') { hud.big(t(TX.sealed), 'gold', 5000); if (S.chosen) claim(v); }
       if (st === 'restore' && v.state !== 'defeated') { hud.big(t(v.state === 'failed' ? TX.failed : v.end_reason === 'no_attendees' ? TX.nobody : TX.cancelled), 'dim', 5000); }
@@ -178,7 +178,7 @@ export function installTartarus(g, { rt: rt0 = null, client: client0 = null } = 
   }
 
   CTL = {
-    server, state: S, get arena() { return arena; }, update, // (update: once a frame from main.js, after the knights, who rewrite the camera's width)
+    framed: false, server, state: S, get arena() { return arena; }, update, // (update: once a frame from main.js, after the knights, who rewrite the camera's width)
     // an ADMIN's page (the server checks the role; nothing here can grant it)
     async start(opts = {}) { const v = await call('tartarus_admin_start', { p_opts: opts }); take(v); pollT = 1; return v; },
     async cancel() { const v = await call('tartarus_admin_cancel', {}); take(v); pollT = 1; return v; },
@@ -198,19 +198,27 @@ export function installTartarus(g, { rt: rt0 = null, client: client0 = null } = 
   return CTL;
 }
 
-// ------------------------------------------------------------------ the framework's three calls
+// ------------------------------------------------------------------ the special events' frame (js/online/events/registry.js)
+// The frame's server side starts and stops the event (private.tartarus_hook in the migration); on a page its registry calls
+// start(ctx) when a run of 'tartarus' is announced (or found live on entering), cancel(ctx) when the run is over on this
+// page. Both only make this page look at the server again: the event's own clock closes the arena (the spoils' window and
+// the land's closing outlast the frame's run, which ends the moment Tartarus is sealed).
 const gOf = (ctx) => ctx?.g || globalThis.__g || null;
 export async function startTartarus(ctx = {}) {
-  const g = gOf(ctx); if (!g) return { ok: false, code: 'NO_GAME' };
-  const C = installTartarus(g, { rt: ctx.rt || null, client: ctx.client || null });
-  // the framework's row may already carry the server's answer (its SQL called private.tartarus_start): then only watch
-  const P = ctx.eventRow?.params; if (P?.tartarus_id || (P?.id && P?.site && P?.lock_at)) { C.refresh(); return { ok: true, watching: true }; }
-  try { return await C.start(ctx.opts || (P?.site ? { site: P.site } : {})); } catch (e) { C.refresh(); return { ok: false, code: e?.code || e?.message || 'ERROR' }; }
+  const g = gOf(ctx); if (!g) return { installed: true, ok: false, code: 'NO_GAME' };
+  const C = installTartarus(g, { rt: ctx.rt || null });
+  C.framed = true; // (the frame shows the banner, the chat line and the map mark: this page does not repeat them)
+  // a dev start (no account): the frame's stand-in knows nothing of this module's, so its run starts one here with the same clock
+  if (!g.onlineChar?.id && C.server.mode === 'local' && ctx.run && C.status().state !== 'announced' && C.status().state !== 'active') {
+    try { C.dev({ notice: Math.max(10, ((ctx.run.starts || 0) - (ctx.now?.() || Date.now())) / 1000), site: ctx.run.params?.site || null }); } catch (e) { console.warn('[tartarus] dev', e); }
+  }
+  C.refresh(); return { installed: true, ok: true, watching: true };
 }
 export async function cancelTartarus(ctx = {}) {
-  const g = gOf(ctx); if (!g) return { ok: false, code: 'NO_GAME' };
-  const C = installTartarus(g, { rt: ctx.rt || null, client: ctx.client || null });
-  try { return await C.cancel(); } catch (e) { return { ok: false, code: e?.code || e?.message || 'ERROR' }; }
+  const g = gOf(ctx); if (!g) return { installed: true, ok: false, code: 'NO_GAME' };
+  const C = installTartarus(g, { rt: ctx.rt || null });
+  if (!g.onlineChar?.id && C.server.mode === 'local' && ctx.reason === 'cancelled') C.devCancel();
+  C.refresh(); return { installed: true, ok: true };
 }
-export function tartarusStatus() { return CTL ? CTL.status() : { state: 'none', stage: 'idle' }; }
+export function tartarusStatus() { return { installed: true, ...(CTL ? CTL.status() : { state: 'none', stage: 'idle' }) }; }
 export const TARTARUS = { id: 'tartarus', name: TX.boss, desc: TX.pinSub, sites: SITES.length };

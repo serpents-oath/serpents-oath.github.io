@@ -1,5 +1,5 @@
 // BETA ONLINE, SPECIAL EVENT "TARTARUS": the server's half as the page reaches it.
-//   devTartarusServer(o)   the page's stand-in: the migration's rules (server/supabase/migrations/20261225100000_tartarus_event.sql)
+//   devTartarusServer(o)   the page's stand-in: the migration's rules (server/supabase/migrations/20261227100000_tartarus_event.sql)
 //                          on Maps, for a dev start with no account (?mode=online&play=1&tartarus=...), the tests, and the
 //                          fight on paper (tests/tartarus_rules.mjs). Pure: no DOM. tests/tartarus_sql.mjs plays the same
 //                          script against the SQL and this and compares the answers.

@@ -50,24 +50,28 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false, stea
   // body's frame came from the boxes of the meshes she wore, so a dress, a cuirass or a helmet changed the distance. Now the
   // frame is solved for a fixed column of her own body, read from her skeleton (never from what she wears): round the line
   // up through her hips, REF.rad wide, from her soles (her root, raised with her when flight wings lift her) to REF.top above
-  // the middle of her head. Then she is drawn SMALL (0.8) of that fit. Her gear never moves the camera; only a spear, staff or
-  // polearm may still widen the frame for its head (pose170c), placed by the weapon's own length, up to EXTRA_SHAFT x her
-  // body's fit. The wheel only comes closer than this (ui.js). Only with `steady` (the satchel's figure); without it
-  // (online/inspect.js) the frame is as before.
-  const REF = { rad: .46, top: .34 }, SMALL = steady ? .8 : 1, headC = new THREE.Vector3();
+  // the middle of her head. Then ONE framing for every loadout (coordinator for Roy, 19.11: a weapon swap must not change her
+  // size either): ROOM x that fit (the room a polearm's head and spread wings need), drawn SMALL (0.8) of it. Nothing she
+  // wears or holds moves the camera. The wheel only comes closer than this (ui.js). Only with `steady` (the satchel's
+  // figure); without it (online/inspect.js) the frame is as before.
+  // The column is read once per body (her own, or an online hero's build) and kept: how she stands with one weapon or
+  // another (a two-handed guard sinks her head a few cm) never changes it afterwards.
+  const REF = { rad: .46, top: .34 }, ROOM = 1.525, SMALL = steady ? .8 : 1, headC = new THREE.Vector3(), refOf = new Map();
   function refRing(r) {
     const hip = r.hip || r.torso; r.root.updateMatrixWorld(true); invM.copy(r.root.matrixWorld).invert();
-    let hx = 0, hz = 0, top = 1.85;
     const lift = r.wings?.length && r._hov ? r._hov.y || 0 : 0; // (flight wings lift her body .4 m: the column rises with her, the same height)
-    if (hip) { hip.getWorldPosition(V3).applyMatrix4(invM); hx = V3.x; hz = V3.z; }
-    if (r.head) { r.head.localToWorld(headC.set(0, .19, 0)).applyMatrix4(invM); top = headC.y + REF.top; }
+    const key = `${r.isV ? 'v' : ''}|${r.look?.body || ''}`;
+    let k = refOf.get(key);
+    if (!k) {
+      k = { hx: 0, hz: 0, h: 1.85 };
+      if (hip) { hip.getWorldPosition(V3).applyMatrix4(invM); k.hx = V3.x; k.hz = V3.z; }
+      if (r.head) { r.head.localToWorld(headC.set(0, .19, 0)).applyMatrix4(invM); k.h = headC.y - lift + REF.top; }
+      refOf.set(key, k);
+    }
+    const { hx, hz } = k, top = lift + k.h;
     const out = new Float32Array(TURN.n * 6);
     for (let j = 0; j < TURN.n; j++) { const a = j / TURN.n * Math.PI * 2, x = hx + Math.sin(a) * REF.rad, z = hz + Math.cos(a) * REF.rad; out.set([x, lift, z, x, top, z], j * 6); }
-    // a shafted weapon's head, by the weapon's own length (stood upright on its butt beside her), never by how it hangs in
-    // her hand now (that leans with what she wears)
-    const W = r.weaponR, u = W?.userData; let shaft = [];
-    if (u && Number.isFinite(u.tip)) { W.getWorldScale(V3); const ws = V3.z; r.root.getWorldScale(V3); shaft = [new Float32Array([hx, lift + (u.tip - (u.butt || 0)) * ws / (V3.y || 1) + .08, hz])]; }
-    return { sets: [out], c: new THREE.Vector3(hx, (lift + top) / 2, hz), shaft };
+    return { sets: [out], c: new THREE.Vector3(hx, (lift + top) / 2, hz) };
   }
   const tmpM = new THREE.Matrix4(), invM = new THREE.Matrix4(), V3 = new THREE.Vector3();
   // what is not her body: wings (the back socket), the weapons in or on her, the shield on her arm or back
@@ -160,11 +164,10 @@ export function createPreview(canvas, { size: css = [198, 264], hd = false, stea
       cy += (y0 + y1) / 2 * d * tanV * (M.top + M.bot) / 2;
       d = solve(BODY, cx, cy);
     }
-    // her gear may widen the frame, up to EXTRA x her body's own fit (then the edge cuts it). invpreview (steady): no more
-    // (it changed her size with every garment); a shafted weapon's head still may, up to EXTRA_SHAFT x her body's own fit
-    // (pose170c). Then the whole is drawn 0.8 of the fit (Roy: 20% smaller)
-    const shaft = SHAFTED.has(r.weaponR?.userData?.style);
-    if (!steady || shaft) d = Math.max(d, Math.min(solve(steady ? FIT.ref.shaft : ALL, cx, cy), d * (shaft ? EXTRA_SHAFT : EXTRA))); // (steady: her weapon's head, by its length)
+    // her gear may widen the frame, up to EXTRA x her body's own fit (then the edge cuts it). invpreview (steady): one fixed
+    // room instead, whatever she wears or holds (ROOM, above), drawn 0.8 of the fit (Roy: 20% smaller)
+    if (steady) d *= ROOM;
+    else d = Math.max(d, Math.min(solve(ALL, cx, cy), d * (SHAFTED.has(r.weaponR?.userData?.style) ? EXTRA_SHAFT : EXTRA)));
     d /= SMALL;
     // smoothed (a turn or a new piece eases the frame rather than jumping it); the first frame and a refit snap
     const k = FIT.snap ? 1 : Math.min(1, dt * 6);
