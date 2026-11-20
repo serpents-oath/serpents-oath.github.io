@@ -3,6 +3,13 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — The orb and the book are the wizard's off hand online (branch `triage`)
+- **Asked (Roy 20.11 through the coordinator, triage bug 2: "Wizards only"):** Weapons 200's orbs and books are a wizard's off hand, with the wizard's requirements on her own, and the other jobs see the "Mage's off hand" line.
+- **Fix:** `js/online/jobs.js` OFF_JOB gains `orb` and `book` (both `mage`). Before, `offJob` fell to "a shield slot, so the warrior's": a warrior saw STR / DEX requirements on an orb and nobody saw the note. No SQL (the server has no off-hand job rule); the campaign has neither jobs nor these categories and is unchanged.
+- **Who already wears one:** nothing is taken off (a worn piece is never blocked, `patchHeroReqs`). A wizard under the orb's INT / LUK keeps it at 50% without its specials until she meets them, as her focus always did, and cannot put a new one on. A non-wizard keeps hers with no requirement and sees the note; a warrior no longer has his own STR / DEX requirement on it.
+- **Test:** `shop_sell` items: a wizard's off hand drops from 40 only (the 200's first orb / book, hand rules 16.11), so 0 at 12 and 30 is expected.
+- **Ran:** shop_fast 58/58, shop_sell 70/70, jobs_stats 75/75, weapons200_hands 18/18, weapons200_data 27/27, wsys_sources 54/54, weapon_stats 63/63, vitals 83/83. jobs_weapons 17/4 and jobs_mage `cast` fail the same way without this change (tests older than Weapons 200 / skills v4, not triaged here).
+
 ## 2026-11-20 — Selling fast: the Sell button stays under the pointer beside the docked satchel (branch `triage`)
 - **Asked (coordinator, triage bug 1):** after the first sale the next click at the same spot missed Sell; smallest fix, no other visual change, en/he/es.
 - **Cause:** beside the docked satchel the sale window is 744 px wide, its intro line wraps to two text lines, "Sold: ..." and an Epic's "Confirm?" line are one, so the head lost 28 px and the list slid up under a still pointer.
