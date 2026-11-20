@@ -4269,6 +4269,10 @@ export function iconFor(id) {
     return iconCache.get(id);
   }
   if (id === 'drachma') { const pr = fitURL(EXTRA_ICONS.drachma()); iconCache.set(id, pr); return pr; } // (Roy 30.10: a drawn picture, ready at once, not queued behind the renders)
+  // oldicons (Roy 19.11, "items still with an old icon, like two white axes"): a baked icon (WEAPONS 200's icons/<batch>.js, marked
+  // baked by weapons200/online.js) is a finished picture: given at once, not queued behind the 3D renders (where it waited, its cell
+  // showing the flat stand-in sprite meanwhile, though "the satchel shows it at once" was the point of baking it)
+  if (EXTRA_ICONS[id]?.baked) { const u = EXTRA_ICONS[id](); if (u) { const pr = Promise.resolve(u); iconCache.set(id, pr); return pr; } }
   const pr = new Promise((res) => queueIcon(id, (u, stand) => { res(u); settled(id, u, stand); }));
   iconCache.set(id, pr);
   return pr;

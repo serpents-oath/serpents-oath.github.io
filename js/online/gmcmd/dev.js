@@ -3,24 +3,25 @@
 // page sees: gm_registry's role filter, gm_exec's parse, resolve (aliases), permission first, availability, the hand-offs
 // (chat / panel / client), the confirmation nonce (once, bound to the line) and the idempotency key (once); a few server
 // commands answer as the server does (ignore, unignore, ignored, heal, notice, timerall, eventstatus, ban, level, givedrachma,
-// item, commandstatus; gmcmds: the special events, job, skills, servermessage); the others answer NOT_BUILT. tests/gm157_sql.mjs checks the real SQL on Postgres.
+// item, commandstatus; gmcmds: the rate events, job, skills, servermessage; specialevents: /specialevent, by events/dev.js as D.special); the others answer NOT_BUILT. tests/gm157_sql.mjs checks the real SQL on Postgres.
 // It decides nothing in the game: it is never installed by the game itself (only a test or the console passes it as rt.rpc).
 //   const D = devGmServer({ level: 0 | 3 | 5, me: {id, name}, players: [{id, name}], installed: true })
 //   D.rpc(fn, args)  -> what the server would answer (throws { status: 404 } for a missing function when installed is false)
 //   D.calls          every call made, D.flagOff(name)   the owner's switch
 import { COMMANDS, resolve } from './registry.js';
+import { devSpecialServer } from '../events/dev.js';
 
 const err = (code, extra = {}) => Object.assign(new Error(code), { code, ...extra });
 const state = (c, flags) => (c.avail === 'na' ? 'na' : c.avail === 'off' ? 'off' : flags.has(c.name) ? 'flag' : c.env === 'staging' ? 'env' : null);
 
 export function devGmServer({ level = 0, me = { id: 'me', name: 'Phaidra' }, players = [], installed = true } = {}) {
-  const D = { level, me, players, installed, calls: [], flags: new Set(), ignored: new Map(), nonces: new Map(), idem: new Map(), drachma: 0, levelNow: 1, grants: 0, bans: [], events: [], evId: 0 };
+  const D = { level, me, players, installed, calls: [], flags: new Set(), ignored: new Map(), nonces: new Map(), idem: new Map(), drachma: 0, levelNow: 1, grants: 0, bans: [], events: [], evId: 0, special: devSpecialServer() };
   const role = () => (D.level >= 5 ? 'admin' : D.level >= 3 ? 'gm' : 'player');
   const byName = (n) => [D.me, ...D.players].find((p) => p.name.toLowerCase() === String(n || '').toLowerCase()) || null;
   const target = (n) => { const p = byName(n); if (!p) throw err('NO_SUCH_PLAYER'); return p; };
   D.flagOff = (name, off = true) => { if (off) D.flags.add(name); else D.flags.delete(name); };
 
-  // the special events (20261224100000_gm_admin_events.sql gm_event_cmd): the same words and answers, kept in the page
+  // the rate events (20261224100000_gm_admin_events.sql gm_event_cmd; /startevent since specialevents, Roy 19.11): the same words and answers, kept in the page
   const KINDS = { exp: ['exp'], xp: ['exp'], drop: ['drop'], loot: ['drop'], drachma: ['drachma'], coin: ['drachma'], meso: ['drachma'], boss: ['boss'], all: ['exp', 'drop', 'drachma', 'boss'] };
   const RATE = { exprate: 'exp', droprate: 'drop', mesorate: 'drachma', bossdroprate: 'boss' };
   const live = () => D.events.filter((e) => e.ends > Date.now());
@@ -68,8 +69,9 @@ export function devGmServer({ level = 0, me = { id: 'me', name: 'Phaidra' }, pla
       case 'heal': if (!a0) return { self: true }; { const p = target(a0); return p.id === D.me.id ? { self: true } : { name: p.name, target: p.id }; }
       case 'notice': return { text: a.text };
       case 'timerall': { const n = +a0; if (!(n === 0 || (n >= 5 && n <= 3600))) throw err('SECONDS_INVALID'); return { ends: n ? Date.now() + n * 1000 : 0, secs: n, label: a.text.replace(/^\S+\s*/, '') || null, n: D.me.name }; }
-      case 'eventstatus': return { events: live(), dungeons: [], timer: null };
-      case 'specialevent': case 'endevent': case 'startmapevent': case 'stopmapevent': case 'exprate': case 'droprate': case 'mesorate': case 'bossdroprate': return event(c, a, confirmed);
+      case 'eventstatus': return { events: live(), dungeons: [], timer: null, special: (D.special.runs.find((e) => e.state === 'announced' || e.state === 'running') || null) };
+      case 'specialevent': return D.special.cmd(a.pos, confirmed);
+      case 'startevent': case 'endevent': case 'startmapevent': case 'stopmapevent': case 'exprate': case 'droprate': case 'mesorate': case 'bossdroprate': return event(c, a, confirmed);
       case 'servermessage': return { text: a.text };
       case 'job': {
         const J = { warrior: 'warrior', archer: 'archer', bowman: 'archer', rogue: 'rogue', thief: 'rogue', mage: 'mage', wizard: 'mage' }[String(a0 || '').toLowerCase()];
@@ -132,6 +134,7 @@ export function devGmServer({ level = 0, me = { id: 'me', name: 'Phaidra' }, pla
       if (!D.installed) throw Object.assign(new Error('UNEXPECTED: 404 PGRST202 Could not find the function'), { code: 'UNEXPECTED', status: 404, detail: '404 PGRST202 Could not find the function public.' + fn });
       return fn === 'gm_registry' ? registry() : exec(a);
     }
+    if (fn === 'special_event_tick' || fn === 'goose_ping') return D.special.rpc(fn, a);
     if (fn === 'staff_command') { const p = target(a.p_target); return { ok: true, name: p.name, target: p.id, x: p.x ?? 0, z: p.z ?? 0 }; }
     return null;
   };

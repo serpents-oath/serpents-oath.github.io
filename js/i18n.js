@@ -165,6 +165,7 @@ export const UI = {
     hall_rogue: { he: 'היכל הנוכלים', en: 'Rogues\' hall', es: 'Salón de pícaros' }, hall_mage: { he: 'היכל הקוסמים', en: 'Mages\' hall', es: 'Salón de magos' },
     chiron: { he: 'כירון', en: 'Chiron', es: 'Quirón' },
     pq: { he: 'מבוך קבוצתי (PQ)', en: 'Party dungeon (PQ)', es: 'Mazmorra de grupo (PQ)' }, // map148 (Roy 13.11): the party quests' own icon
+    special: { he: 'אירוע מיוחד', en: 'Special event', es: 'Evento especial' }, goose: { he: 'אווז הזהב', en: 'The Golden Goose', es: 'La Oca de Oro' }, // specialevents (Roy 19.11)
   },
   // Roy 06.11: the map's hover label, "Quest: <name>"; a town folded into one icon until zoomed in ("+3: ...")
   mkTip: {
