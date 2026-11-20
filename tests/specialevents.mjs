@@ -4,7 +4,7 @@
 //          description in en / he / es) and the stand-in server (js/online/events/dev.js) against the command's rules
 //   game   ?mode=online (a dev start) by Athens' goose road, a real chat on a stand-in realtime layer whose rpc is the stand-in
 //          server (the SQL itself: tests/specialevents_sql.mjs): /specialevent opens the window (two cards, their state, the
-//          daily switch; Tartarus says it is not in this build until its module is merged and cannot be started);
+//          daily switch; Tartarus' module is in the build (the tartarus merge) and can be started);
 //          Start now asks for the confirmation, then: the banner, the tracker, the chat line, the mark on the maps, the card
 //          "starts in"; at its time the goose is in the world (one rig, on the server's run), the mark follows it, the pings
 //          go out; the grab is the server's word (caught: said, the reward told once); a second run left alone: the egg;
@@ -92,9 +92,9 @@ if (want('game')) {
     const w = await T(() => ({ win: !!document.querySelector('#sewin.sewin'), title: document.querySelector('#sewin-t')?.textContent, cards: [...document.querySelectorAll('#sewin .secard')].map((c) => ({ id: c.dataset.id, name: c.querySelector('h3').textContent, st: c.querySelector('.st').textContent, desc: c.querySelector('p')?.textContent || '',
       warn: c.querySelector('.warn')?.textContent || '', start: c.querySelector('[data-a="start"]') ? !c.querySelector('[data-a="start"]').disabled : null, daily: c.querySelector('[data-a="daily"]').checked })) }));
     ok('game: /specialevent opens the Special Events window: two cards (Tartarus, the Golden Goose) with a description and a state', w.win && w.cards.length === 2 && w.cards[0].id === 'tartarus' && w.cards[1].id === 'golden_goose' && /Goose/.test(w.cards[1].name) && w.cards.every((c) => c.desc.length > 20 && c.st), w);
-    ok('game: the goose can be started, its daily switch is on; Tartarus (its module is not in this build) says so and cannot be started from here', w.cards[1].start === true && w.cards[1].daily === true && w.cards[0].start === false && /not (installed )?in this build/i.test(w.cards[0].warn) && w.cards[0].daily === false, w.cards[0]);
-    const tt = await send('/specialevent tartarus');
-    ok('game: /specialevent tartarus typed: refused here, nothing asked of the server', /not (installed )?in this build/i.test(tt.at(-1)) && await T(() => __T.D.special.runs.length === 0), tt);
+    ok('game: the goose can be started, its daily switch is on; Tartarus (its module is in the build since the tartarus merge) can be started too, its daily switch off', w.cards[1].start === true && w.cards[1].daily === true && w.cards[0].start === true && w.cards[0].warn === '' && w.cards[0].daily === false, w.cards[0]);
+    const tt = await T(async () => { const R = await import('/js/online/events/registry.js'), M = await R.tartarusModule(); return { module: !!M?.startTartarus && !!M?.cancelTartarus, status: M?.tartarusStatus?.() }; });
+    ok('game: the registry finds the Tartarus encounter (startTartarus, cancelTartarus, tartarusStatus)', tt.module && tt.status?.installed === true && await T(() => __T.D.special.runs.length === 0), tt);
     await T(() => document.querySelector('#sewin [data-a="daily"][data-v="golden_goose"]').click()); await sleep(400);
     const dl = await T(() => ({ on: document.querySelector('#sewin [data-a="daily"][data-v="golden_goose"]').checked, srv: __T.D.special.defs[1].daily, line: __T.last()[0] }));
     ok('game: the daily switch asks the server (/specialevent daily golden_goose off) and shows its answer', dl.on === false && dl.srv === false, dl);
