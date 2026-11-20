@@ -1,5 +1,6 @@
 // Shift-run (small-fixes): holding Shift runs, letting go of Shift while still walking stops the run. Real game in headless
-// Chromium with real key events (input.js), campaign and online:
+// Chromium with real key events (input.js), campaign and online (online: no run on foot since Roy 09.11, so steps 1 and 3 check
+// there that Shift / a latched toggle do NOT run her):
 //   1. W held, Shift pressed: she runs (player.sprinting, run animation, faster)
 //   2. Shift released with W still held: she walks again at once (no run animation, walk speed)
 //   3. a run that a gamepad / touch run toggle had latched (input.sprintHeld) also ends when Shift is released
@@ -39,9 +40,14 @@ try {
     const blurred = await state(); await page.keyboard.up('Shift'); await page.keyboard.up('w');
     const L = mode + ': ';
     ok(L + 'walking with W only: no run', walk.moving && !walk.sprinting && !walk.run, walk);
-    ok(L + 'Shift down: she runs', run.sprinting && run.run, run);
+    // ONLINE there is no run on foot (CHANGE_LEDGER "Speed", Roy 09.11 combat57: `CAN_SPRINT` false online: Shift and a latched
+    // pad / touch sprint do nothing there). The campaign keeps its Shift sprint.
+    const online = mode === 'online';
+    if (online) ok(L + 'Shift down: no run on foot online (Roy 09.11)', run.moving && !run.sprinting && !run.run, run);
+    else ok(L + 'Shift down: she runs', run.sprinting && run.run, run);
     ok(L + 'Shift released while W is held: running stops at once', after.moving && !after.sprinting && !after.run, after);
-    ok(L + 'a pad / touch toggle latched on runs on its own', latched.sprinting, latched);
+    if (online) ok(L + 'a latched pad / touch toggle does not run her online (Roy 09.11)', latched.moving && !latched.sprinting && !latched.run, latched);
+    else ok(L + 'a pad / touch toggle latched on runs on its own', latched.sprinting, latched);
     ok(L + 'Shift pressed and released ends a latched run too', afterLatch.moving && !afterLatch.sprinting && !afterLatch.run, afterLatch);
     ok(L + 'the pad run is still a toggle (input.sprintHeld flips, no key needed)', pad.a === false && pad.b === true && pad.keys === 0, pad);
     ok(L + 'a lost focus drops a Shift run', !blurred.sprinting, blurred);
