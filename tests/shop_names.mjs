@@ -48,7 +48,7 @@ for (const online of [false, true]) {
     g.shops.stock = (n) => ids.map((id) => ({ key: (/rog_(knuckle|twin)/.test(id) ? 'g:' : 'w:') + id, id, kind: /rog_(knuckle|twin)/.test(id) ? 'gear' : 'weapon', name: id, desc: '', icon: null, price: [{ id: 'drachma', n: 5, name: 'Drachma' }], can: true, min: 1 }));
     g.shops.open(npc);
     await new Promise((r) => setTimeout(r, 900));
-    const names = [...document.querySelectorAll('#shop .offer .nm')].map((b) => b.textContent);
+    const names = [...document.querySelectorAll('#shop .offer')].filter((li) => !String(li.dataset.k).startsWith('r:')).map((li) => li.querySelector('.nm').textContent); // (shopstock, Roy 20.11: the rotating stock's rows follow the staged ones; they are not this check's)
     g.ui.closeShop?.(); g.shops.stock = real;
     return names;
   });

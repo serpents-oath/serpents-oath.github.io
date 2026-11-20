@@ -4371,7 +4371,24 @@ export function createUI(root) {
     const qOf = (f) => clampQty(qn.get(f.key) || 1, f.qmax || 1);
     const qTotal = (f) => `<span class="qtl">${tx(QTY.total)}</span> ${price(f.price.map((c) => ({ ...c, n: c.n * qOf(f) })))}`;
     const showTip = (li, now) => { const f = li && S.offers.find((x) => x.key === li.dataset.k); if (!f) return; const fd = { kind: f.kind, id: f.id, icon: f.icon, name: f.name, desc: f.desc, rarity: f.rarity, min: f.min, mana: f.mana, cd: f.cd }; if (now) ui.shopTip.show(li, fd); else ui.shopTip.later(li, fd); };
+    // Roy 20.11 (shopstock.js): the rotating stock's own line, over its first offer: what it is and the time until new stock. The
+    // time is counted here from the moment the state arrived (S.rot.left ms); at zero the list is read again
+    let rotAt = performance.now();
+    const rotLeft = () => (S.rot ? Math.max(0, S.rot.left - (performance.now() - rotAt)) : 0);
+    const rotTxt = () => { const m = Math.ceil(rotLeft() / 60000), hh = Math.floor(m / 60), mm = m % 60;
+      return m <= 1 ? { he: 'מלאי חדש בעוד פחות מדקה', en: 'New stock in less than a minute', es: 'Nuevo surtido en menos de un minuto' }
+        : hh ? { he: `מלאי חדש בעוד ${hh} שע׳ ${mm} דק׳`, en: `New stock in ${hh} h ${mm} min`, es: `Nuevo surtido en ${hh} h ${mm} min` }
+          : { he: `מלאי חדש בעוד ${mm} דק׳`, en: `New stock in ${mm} min`, es: `Nuevo surtido en ${mm} min` }; };
+    const rotLine = () => `<li class="stockline"><b>${tx({ he: 'סחורה מתחלפת', en: 'Passing wares', es: 'Mercancía de paso' })}</b><span class="stockleft">${tx(rotTxt())}</span></li>`;
+    const rotTick = setInterval(() => {
+      if (!S.rot || !el.isConnected) return;
+      if (rotLeft() <= 0 && refresh) { const x = refresh(); if (x) { S = x; rotAt = performance.now(); draw(null, true); } return; }
+      const sp = $('.stockleft', offersEl), v = t(rotTxt()); if (sp && sp.textContent !== v) sp.textContent = v;
+    }, 1000);
+    let lastS = S;
     const draw = (focusKey, keepFocus = false) => {
+      if (S !== lastS) { lastS = S; rotAt = performance.now(); } // (a new state: its own time left)
+      const rotI = S.rot ? S.offers.findIndex((f) => f.rot != null) : -1;
       for (const f of S.offers || []) fixOfferName(f); // (a row's name is the item's own, as the hover card shows it: weapons.js)
       const top = offersEl.scrollTop;
       shead.innerHTML = `
@@ -4381,7 +4398,7 @@ export function createUI(root) {
         <div class="wallet">${S.wallet.map((w) => `<span class="coin"><i class="tic" ${iconAttr(w.icon, w.id, 'diamond')}></i><b>${esc(w.n)}</b><span>${tx(w.name)}</span></span>`).join('')}</div>
         <div class="mzr" aria-hidden="true"></div>`;
       ui.shopTip.hide();
-      offersEl.innerHTML = `${S.offers.length ? S.offers.map((f) => `<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}" data-k="${esc(f.key)}">
+      offersEl.innerHTML = `${S.offers.length ? S.offers.map((f, fi) => `${fi === rotI ? rotLine() : ''}<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}" data-k="${esc(f.key)}">
           <span class="bigic r-${rar(f.rarity)}"><span class="tic" ${iconAttr(f.icon, f.id, fbIcon(f))}></span></span>
           <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note${f.lowLv ? ' lowlv' : ''}">${tx(f.note)}</small>` : ''}${f.unfit ? `<small class="note unfit">${ico('warn', 1)}<span>${tx(f.unfit)}</span></small>` : ''}</span>
           <span class="obuy"><span class="price">${price(f.price)}</span>
@@ -4424,7 +4441,7 @@ export function createUI(root) {
     document.addEventListener('shop:sold', onSold);
     const done = (v) => {
       if (!el.isConnected) return;
-      document.removeEventListener('shop:sold', onSold);
+      document.removeEventListener('shop:sold', onSold); clearInterval(rotTick);
       if (typeof v === 'string') el.dataset.swap = '1'; // (inv156: on to the sale window: shopdock.js keeps the satchel)
       shopWin.destroy(); el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
       ui.shopTip.hide(); ui.shopTip.data(null);

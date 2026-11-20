@@ -42,6 +42,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   if (started) return started;
   const sfx = (n, v) => { try { audio?.sfxPlay?.(n, v); } catch { /* */ } };
   rt.attach(g);
+  g.shopClock = () => rt.serverNow(); // Roy 20.11: the towns' rotating stock is cut on the server's clock (shopstock.js), the same window for everyone
   const avatars = createAvatars(g, rt);
   const overhead = createOverhead(g, rt, avatars);
   let chat = null, menu = null, translate = null, tries = 0, retryT = null;
