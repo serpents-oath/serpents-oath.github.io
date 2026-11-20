@@ -40,9 +40,13 @@ const hoverOnce = async (page, key, tab = 'weapons', fresh = false) => {
   await page.evaluate(async (tab) => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); if (!__g.ui.invOpen) { __g.ui.invBtn.click(); await sleep(500); } document.querySelector(`#inventory .tab[data-tab="${tab}"]`)?.click(); await sleep(500); }, tab);
   const c = await page.evaluate((key) => { const b = [...document.querySelectorAll('#inventory .bcell[data-k]')].find((x) => x.dataset.k.includes(key)); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, key);
   if (!c) return null;
-  await page.mouse.move(5, 5); await sleep(200); await page.mouse.move(c.x - 2, c.y - 2); await page.mouse.move(c.x, c.y, { steps: 3 });
-  await page.waitForFunction(() => document.getElementById('itemtip').classList.contains('on'), null, { timeout: 15000 }).catch(() => {});
+  await page.mouse.move(5, 5); await sleep(200); await page.evaluate(() => __g.ui.itemTipHide?.()); // (the last square's card must not be read as this one's)
+  await page.mouse.move(c.x - 2, c.y - 2); await page.mouse.move(c.x, c.y, { steps: 3 });
+  // (the satchel may redraw its squares under a still pointer, and a still pointer sends no new hover: nudge it until the card is up)
+  const up = () => page.evaluate(() => document.getElementById('itemtip').classList.contains('on'));
+  for (let i = 0; i < 12 && !(await up()); i++) { await page.mouse.move(c.x + (i % 2 ? 1 : -1), c.y); await sleep(350); }
   await sleep(400);
+  if (!(await up())) return { on: false, rows: [] }; // (never read a hidden card's old rows)
   return page.evaluate(() => { const t = document.getElementById('itemtip'); const tc = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim(); const rows = [...t.querySelectorAll('.tt-row')].map((r) => tc(r)); return { on: t.classList.contains('on'), rows, statsText: tc(t.querySelector('.tt-stats')), legend: t.querySelector('.tt-leg')?.textContent || '', note: t.querySelector('.bownote')?.textContent || '', grp: [...t.querySelectorAll('.tt-grp')].map((x) => x.textContent), up: t.querySelectorAll('.tt-row .up').length, down: t.querySelectorAll('.tt-row .down').length, text: tc(t) }; });
 };
 // (a busy machine: the first hover can come before the card is built; try again, up to 4 times, until it has rows)
@@ -119,7 +123,7 @@ try {
           e.dead = true; e.rig?.root?.removeFromParent(); g.enemies.length = 0;
           return { amount: got[0], wdmg: w.dmg, style: w.style, noArrows: !!w.noArrows, power: H.stats.power };
         };
-        out.ok = r.ok; out.weapon = H.weapon; out.off = H.gear.shield;
+        out.ok = r.ok; out.weapon = H.weapon; out.off = H.gear.shield; out.cat = (await import('/js/catalog.js')).catOf(H.weapon);
         const info = (await import('/js/catalog.js')).itemInfo(H.weapon).rated;
         out.rated = info;
         out.withArrows = hitOnce(true);
@@ -130,7 +134,9 @@ try {
         return out;
       });
       const wa = C1.withArrows, bare = C1.bare;
-      ok('C: the archer has a bow (level 50) and arrows on', C1.ok && /bow/.test(C1.weapon) && /arrows/.test(C1.off), [C1.weapon, C1.off]);
+      // (online an old weapon handed out is given as its WEAPONS 200 counterpart, CHANGE_LEDGER 16.11 `wsys`, js/weapons200/sources.js
+      // "give": the horn bow becomes an sa_wpn_NNNN bow, so the kind is read from the catalog, not from the id's text)
+      ok('C: the archer has a bow and arrows on', C1.ok && C1.cat === 'bow' && /arrows/.test(C1.off), [C1.weapon, C1.cat, C1.off]);
       ok('C: with arrows on, the bow\'s blow is the combined Attack the card shows (within 1)', Math.abs(Math.round(wa.wdmg) - C1.rated.combined) <= 1 && wa.style === 'bow', { wdmg: wa.wdmg, combined: C1.rated.combined, style: wa.style });
       ok('C: a bow with no arrows deals the weak blow: the card\'s "bow alone" number (within 1), style bowmelee', bare.noArrows && bare.style === 'bowmelee' && Math.abs(Math.round(bare.wdmg) - C1.rated.alone) <= 1, { wdmg: bare.wdmg, alone: C1.rated.alone });
       ok('C: no arrows: the real hit is a small fraction of the arrow hit (under 20%)', bare.amount < wa.amount * .2 && bare.amount > 0, { bare: bare.amount, arrows: wa.amount });
@@ -152,13 +158,18 @@ try {
     for (const lang of ['en', 'he', 'es'].filter((l) => LSEL.includes(l) && !process.env.NOONLINE)) {
       const T = LANGS[lang], { page, errors } = await openGame(browser, PORT, { mode: 'online', lvl: 60, lang });
       await quiet(page); await freshServer(page, { level: 60 });
-      await page.evaluate(async () => {
+      // online each old weapon given is its WEAPONS 200 counterpart (CHANGE_LEDGER 16.11 `wsys`, js/weapons200/sources.js "give";
+      // the arrows stay as they were): the satchel's squares are found by the id she was really given (sources.swapped: old -> new)
+      const got = await page.evaluate(async () => {
         const g = __g, C = await import('/js/catalog.js'), ids = ['set_argive_sword1@37^e', 'set_argive_sword1@38', 'sa_rog_xiphidion@30', 'sa_rog_xiphidion@60', 'sa_mag_torch_staff@30', 'sa_arc_horn_bow@22', 'sa_arc_horn_bow@50', 'sa_arc_scythian_arrows@30', 'sa_arc_bronze_arrows@1'];
         for (const id of ids) { C.resolve(id); g.give(id, 1); }
         await g.jobs.advance('archer'); await new Promise((r) => setTimeout(r, 300));
+        const sw = g.weapons200?.sources?.swapped; return Object.fromEntries(ids.map((id) => [id, sw?.get(id) || id]));
       });
+      const KEY = { sword: got['set_argive_sword1@37^e'], dag30: got['sa_rog_xiphidion@30'], dag60: got['sa_rog_xiphidion@60'], staff: got['sa_mag_torch_staff@30'], bow: got['sa_arc_horn_bow@22'], arrows: 'scythian_arrows' };
+      console.log('      (given as: ' + JSON.stringify(got) + ')');
       const card = {};
-      for (const [k, key] of [['sword', 'sword1@37'], ['dag30', 'xiphidion@30'], ['dag60', 'xiphidion@60'], ['staff', 'torch_staff'], ['bow', 'horn_bow@22'], ['arrows', 'scythian_arrows']]) { card[k] = await hoverCard(page, key); if (lang === 'en' || card[k]?.on) await shot(page, `weapons-stats-${k}-inv-${lang}.png`); }
+      for (const [k, key] of Object.entries(KEY)) { card[k] = await hoverCard(page, key); if (lang === 'en' || card[k]?.on) await shot(page, `weapons-stats-${k}-inv-${lang}.png`); }
       ok(`D[${lang}]: the sword's card shows ${T.atk}, ${T.spd}, ${T.crt} as plain numbers, no % in the stat rows`, card.sword.rows.some((r) => r.startsWith(T.atk) && /\d/.test(r)) && card.sword.rows.some((r) => r.startsWith(T.spd) && /\d/.test(r)) && card.sword.rows.some((r) => r.startsWith(T.crt) && /\d/.test(r)) && NOPCT(card.sword), [card.sword?.statsText, card.sword?.legend]);
       ok(`D[${lang}]: the legend line is there (plain numbers, higher is better)`, T.leg.test(card.sword?.legend || ''), card.sword?.legend);
       const num = (c, lab) => { const r = c?.rows.find((x) => x.startsWith(lab)); const m = r && /([\d,]+)/.exec(r.slice(lab.length)); return m ? +m[1].replace(/,/g, '') : null; };
@@ -170,7 +181,7 @@ try {
       ok(`D[${lang}]: the arrows' card shows the Attack they add, in a plain number`, !!card.arrows?.on && num(card.arrows, T.adds) > 0 && NOPCT(card.arrows), card.arrows?.rows);
       // bow with no arrows worn: the card says the best arrows in the satchel, and the number is unchanged
       const bare = await page.evaluate(async () => { const H = __g.hero; window.__off = H.gear.shield; H.gear.shield = null; __g.player.wearGear(); return true; });
-      const bow2 = await hoverCard(page, 'horn_bow@22', 'weapons', true); if (lang === 'en') await shot(page, `weapons-stats-bow-noarrows-inv-${lang}.png`);
+      const bow2 = await hoverCard(page, KEY.bow, 'weapons', true); if (lang === 'en') await shot(page, `weapons-stats-bow-noarrows-inv-${lang}.png`);
       ok(`D[${lang}]: the same card with no arrows worn: same two numbers, and the best arrows of the satchel are named`, num(bow2, T.alone) === num(bow, T.alone) && num(bow2, T.with) === num(bow, T.with) && /Scythian|סקית|Escitas|esc/i.test(bow2?.note || ''), bow2?.note);
       await page.evaluate(() => { const H = __g.hero; H.wear(window.__off); __g.player.wearGear(); __g.ui.itemTipHide?.(); });
       // the satchel's own numbers (the drawer's head): flat, no percent for Attack / Speed / Crit
