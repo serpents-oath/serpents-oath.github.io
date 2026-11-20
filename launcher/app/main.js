@@ -819,6 +819,7 @@ function start() {
       case 'oauth': return account.oauth(f.provider, { remember: f.remember === true });
       case 'cancel': return account.cancel();
       case 'finish': return account.finish(f);
+      case 'rename': return account.changeName(f);
       case 'forgot': return account.forgot(f);
       case 'reset': return account.resetPassword(f);
       case 'end-reset': return account.endRecovery();

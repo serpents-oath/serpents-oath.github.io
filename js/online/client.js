@@ -231,7 +231,9 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
     // none yet. The server checks everything again (complete_profile); errors: TOO_YOUNG, TERMS_REQUIRED, USERNAME_TAKEN...
     async completeProfile({ username = null, birthDate, gender, acceptTerms, inviteCode = null }) {
       if (acceptTerms !== true) throw new OnlineError('TERMS_REQUIRED');
-      if (session?.user?.needUsername) { const bad = usernameProblem(String(username ?? '').trim()); if (bad) throw new OnlineError('USERNAME_INVALID:' + bad); }
+      // (Roy 20.11: a username is no longer asked for; with none, the server makes the public name, 20261230110000_auto_username.sql)
+      const wanted = session?.user?.needUsername ? String(username ?? '').trim() : '';
+      if (wanted) { const bad = usernameProblem(wanted); if (bad) throw new OnlineError('USERNAME_INVALID:' + bad); }
       const problem = profileProblem({ birth_date: birthDate, gender, terms_version: LEGAL.version });
       if (problem) throw new OnlineError(problem);
       if (session?.user?.needInvite) { // Google / Facebook: the invitation first (INVITE_REQUIRED / INVITE_INVALID)
@@ -241,7 +243,7 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
         await authed('/rest/v1/rpc/redeem_invite', { body: { p_code: invite } });
         keep({ ...session, user: { ...session.user, needInvite: false } });
       }
-      await authed('/rest/v1/rpc/complete_profile', { body: { p_username: session?.user?.needUsername ? String(username).trim().normalize('NFKC') : null, p_birth_date: birthDate, p_gender: gender, p_terms_version: LEGAL.version } });
+      await authed('/rest/v1/rpc/complete_profile', { body: { p_username: wanted ? wanted.normalize('NFKC') : null, p_birth_date: birthDate, p_gender: gender, p_terms_version: LEGAL.version } });
       return loadProfile();
     },
 

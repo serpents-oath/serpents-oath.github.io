@@ -182,14 +182,64 @@
     const a = m.account || {}, bar = $('#b-acct'), out = $('#logout');
     const on = !gate && (a.status === 'signed-in' || a.status === 'offline');
     bar.hidden = !on || !a.username; out.hidden = !on;
+    // (Roy 20.11) the name in the footer opens "Change name" (no new button: the footer is as wide as the smallest window);
+    // the name is changed on the server, so not while offline
+    const can = on && a.status === 'signed-in' && !!a.username;
+    bar.classList.toggle('can', can);
+    if (can) { bar.setAttribute('role', 'button'); bar.tabIndex = 0; } else { bar.removeAttribute('role'); bar.removeAttribute('tabindex'); }
+    if (!$('#nmodal').hidden) { if (can) nameDraw(); else nameClose(); }
     if (on) {
       const who = a.username || '';
       $('#b-acct-name').textContent = a.status === 'offline' ? fill(T.acct_offline, { who }) : who;
-      bar.title = fill(T.acct_aria, { who });
+      bar.title = fill(T.acct_aria, { who }) + (can ? ' · ' + T.acct_rename : '');
       out.querySelector('span').textContent = a.username ? T.acct_logout : T.acct_signin;
     }
   }
   $('#logout').onclick = () => api.auth(model?.account?.username ? 'signout' : 'to-signin');
+
+  // ---------- the public name (Roy 20.11): the server makes it at sign-up (Player4821); the name in the footer opens
+  // this window. The first change is immediate, then once in 3 months: while the account waits (account.nameChangeAt),
+  // the window says from which day and takes no name. The server checks everything again (public.change_username). ----------
+  let nameFocus = null, nameBusy = false;
+  const nameDate = (iso) => { try { return new Date(iso).toLocaleDateString(L === 'he' ? 'he-IL' : L === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); } catch { return String(iso); } };
+  function nameErr(code) {
+    $('#n-err').textContent = code ? (T['fe_' + code] || T['ae_' + code] || T.ae_ERROR) : '';
+    $('#nmodal .n-fld').classList.toggle('bad', !!code);
+  }
+  function nameDraw() {
+    const a = model?.account || {}, wait = a.nameChangeAt && Date.parse(a.nameChangeAt) > Date.now() ? a.nameChangeAt : null;
+    $('#n-cur').textContent = fill(T.name_cur, { who: a.username || '' });
+    $('#n-rule').textContent = wait ? fill(T.name_wait, { date: nameDate(wait) }) : T.name_rule;
+    $('#n-in').disabled = !!wait || nameBusy; $('#n-ok').disabled = !!wait || nameBusy;
+    $('#n-ok').setAttribute('aria-busy', String(nameBusy));
+  }
+  function nameOpen() { nameFocus = document.activeElement; $('#n-in').value = ''; nameErr(''); $('#nmodal').hidden = false; nameDraw(); ($('#n-in').disabled ? $('#n-cancel') : $('#n-in')).focus(); }
+  function nameClose() { $('#nmodal').hidden = true; if (nameFocus && nameFocus.focus && !nameFocus.hidden) nameFocus.focus(); }
+  $('#b-acct').addEventListener('click', () => { if ($('#b-acct').classList.contains('can')) nameOpen(); });
+  $('#b-acct').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && $('#b-acct').classList.contains('can')) { e.preventDefault(); nameOpen(); } });
+  $('#n-cancel').onclick = nameClose;
+  $('#nmodal').addEventListener('click', (e) => { if (e.target === $('#nmodal')) nameClose(); });
+  $('#n-in').addEventListener('input', () => nameErr(''));
+  $('#n-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (nameBusy || $('#n-ok').disabled) return;
+    const v = $('#n-in').value.trim(), bad = window.SO_RULES.usernameProblem(v);
+    if (bad) { nameErr(bad); $('#n-in').focus(); return; }
+    nameBusy = true; nameDraw();
+    let r; try { r = await api.auth('rename', { username: v }); } catch { r = null; }
+    nameBusy = false; nameDraw();
+    if (r && r.ok) return nameClose();
+    nameErr((r && r.fields && r.fields.username) || (r && r.error) || 'ERROR');
+    ($('#n-in').disabled ? $('#n-cancel') : $('#n-in')).focus();
+  });
+  document.addEventListener('keydown', (e) => {
+    if ($('#nmodal').hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); nameClose(); }
+    if (e.key === 'Tab') {
+      const f = [$('#n-in'), $('#n-cancel'), $('#n-ok')].filter((x) => !x.disabled), i = f.indexOf(document.activeElement);
+      e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus();
+    }
+  });
 
   function act(label, name, arg, cls = 'chip') { const b = el('button', cls, label); b.type = 'button'; b.dataset.a = name; b.onclick = () => api.action(name, arg); return b; }
 

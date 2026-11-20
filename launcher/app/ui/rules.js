@@ -104,10 +104,10 @@
   // every problem of the registration form, { field: code } (empty object = fine)
   // needInvite (Roy 20.11: the codes are off for now): false only when the server said sign-up needs no code
   // (legal_info.invite_required === false); the code is then not checked at all
+  // (Roy 20.11: no username is asked for; the server makes the public name, 20261230110000_auto_username.sql)
   function registerProblems(f, today, { needInvite = true } = {}) {
     const out = {};
     const put = (k, v) => { if (v) out[k] = v; };
-    put('username', usernameProblem(f.username));
     put('email', emailProblem(f.email));
     if (needInvite !== false) put('inviteCode', inviteProblem(f.inviteCode));
     put('password', passwordProblem(f.password, { username: f.username, email: f.email }));

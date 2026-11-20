@@ -125,14 +125,15 @@
       const pw = text('password', 'password', 'new-password', { max: 200 });
       // (Roy 20.11: no code field while the server says sign-up needs none; account.inviteRequired, lib/account.js)
       if (a.inviteRequired !== false) form.append(inviteField({ wide: true }));
+      // (Roy 20.11: no username field; the public name is made by the server and changed later from the footer)
       form.append(
-        field('username', T.g_username, text('username', 'text', 'username', { max: 32 }), { hint: T.g_username_hint }),
-        field('email', T.g_email, text('email', 'email', 'email')),
+        field('email', T.g_email, text('email', 'email', 'email'), { wide: true }),
         field('password', T.g_password, pw),
         field('password2', T.g_password2, text('password2', 'password', 'new-password', { max: 200 })),
         field('birthDate', T.g_birth, birth('birthDate')),
         field('gender', T.g_gender, gender('gender')),
         check('acceptTerms', termsLabel()),
+        el('p', { class: 'g-note wide', text: T.g_name_auto }),
         el('p', { class: 'g-note wide', text: T.g_parent }),
         el('div', { class: 'g-row wide' }, remember()),
         submit(T.g_register_btn));
@@ -156,7 +157,6 @@
       h.textContent = T.g_finish_title;
       sub.textContent = need.problem === 'TERMS_OUTDATED' ? T.g_finish_sub_terms : T.g_finish_sub;
       if (need.invite) form.append(inviteField({ wide: true }));
-      if (need.username) form.append(field('username', T.g_username, text('username', 'text', 'username', { max: 32 }), { hint: T.g_username_hint, wide: true }));
       form.append(field('birthDate', T.g_birth, birth('birthDate', { value: need.birthDate, locked: !!need.birthDate })),
         field('gender', T.g_gender, gender('gender', need.gender)), check('acceptTerms', termsLabel()), el('p', { class: 'g-note wide', text: T.g_parent }), submit(T.g_finish_btn));
       alt.append(el('p', { class: 'g-who', text: a.username || a.email ? fill(T.g_finish_who, { who: a.username || a.email }) : '' }), link(T.g_not_you, () => api.auth('signout'), 'g-notyou'));
@@ -280,7 +280,7 @@
     if (p === 'forgot') { const e = R.emailProblem(v.email); return e ? { email: e } : {}; }
     if (p === 'reset') return R.resetProblems({ ...v, code: acc && acc.recovery && acc.recovery.link ? '000000' : v.code, email: acc && acc.recovery && acc.recovery.email });
     if (p === 'confirm') { const c = R.codeProblem(v.code); return c ? { code: c } : {}; }
-    if (p === 'finish') return R.finishProblems({ ...v, birthDate: (acc.need && acc.need.birthDate) || v.birthDate }, { needUsername: !!(acc.need && acc.need.username), needInvite: !!(acc.need && acc.need.invite) }, today);
+    if (p === 'finish') return R.finishProblems({ ...v, birthDate: (acc.need && acc.need.birthDate) || v.birthDate }, { needInvite: !!(acc.need && acc.need.invite) }, today);
     return {};
   }
   const ACTION = { signin: 'signin', register: 'register', forgot: 'forgot', reset: 'reset', finish: 'finish', confirm: 'verify' };

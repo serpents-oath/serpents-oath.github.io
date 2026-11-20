@@ -76,7 +76,8 @@ else {
   ok('finish: the old account is finished (its username kept, the one sent ignored)', cp(OLD, 'ignored', isoYearsAgo(30), 'male', TV) === 'NO_ERROR' && prof(OLD) === `oldie|${isoYearsAgo(30)}|male|${TV}|true`);
   ok('finish: the birth date cannot be changed afterwards', cp(OLD, null, isoYearsAgo(40), 'male', TV) === 'BIRTH_DATE_LOCKED');
   ok('finished: its characters are readable again and it enters the world', seen(OLD) === 1 && pg.err(`select public.rt_hello('${VET}', '${KEY}')`, OLD) === 'NO_ERROR');
-  ok('finish (Google): a username is needed', cp(G, null, isoYearsAgo(25), 'other', TV) === 'USERNAME_INVALID');
+  // (Roy 20.11: with no username the server makes the name, tests/auto_username_sql.mjs; a username that IS given is checked as before)
+  ok('finish (Google): a bad username is refused', cp(G, '1x', isoYearsAgo(25), 'other', TV) === 'USERNAME_INVALID' && prof(G) === null);
   ok('finish (Google): a taken username is refused', cp(G, 'Newbie', isoYearsAgo(25), 'other', TV) === 'USERNAME_TAKEN');
   ok('finish (Google): under 13 is refused before anything is made', cp(G, 'gamer_g', isoYearsAgo(10), 'other', TV) === 'TOO_YOUNG' && prof(G) === null);
   ok('finish (Google): the profile is made, ready', cp(G, 'gamer_g', isoYearsAgo(25), 'other', TV) === 'NO_ERROR' && status(G).ready && status(G).username === 'gamer_g');

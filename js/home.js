@@ -269,6 +269,7 @@ export function createHome(root, opts) {
   // the invitation code (BETA): 8 letters and digits, capitals, no spaces; left to right in every language
   const inviteField = (v) => `<label class="fld" data-f="invite"><span>${tx('onInvite')} <i class="ohint">· ${tx('onInviteHint')}</i></span><input class="in oinvite" name="invite" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="16" dir="ltr" style="text-transform:uppercase;letter-spacing:.18em" value="${esc(v || '')}"></label>`;
   // "finish your account": the account may not play online until it has these (the server refuses it otherwise)
+  // (Roy 20.11: no username is asked for here; an account with no profile gets its public name from the server)
   function finishCard(msg, badge) {
     const u = opts.auth?.user || {}, d = st.on.fin || {};
     const L3 = LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en';
@@ -283,7 +284,6 @@ export function createHome(root, opts) {
     return `<form class="login fin" novalidate autocomplete="off">
       <div class="ohead">${badge}<b>${tx('onFinTitle')}</b></div><p class="osoon">${tx(u.problem === 'TERMS_OUTDATED' ? 'onFinTerms' : 'onFinSub')}</p>
       ${u.needInvite ? inviteField(d.invite) : ''}
-      ${u.needUsername ? `<label class="fld"><span>${tx('onUser')} <i class="ohint">· ${tx('onUserHint')}</i></span><input class="in" name="username" type="text" autocomplete="username" spellcheck="false" maxlength="32" dir="auto" value="${esc(d.username || '')}"></label>` : ''}
       <div class="fld" data-f="birth"><span>${tx('onBirth')}</span><div class="obirth">
         <select class="in" name="bd" aria-label="${tx('onDay')}"${lock}><option value="">${tx('onDay')}</option>${days}</select>
         <select class="in" name="bm" aria-label="${tx('onMonth')}"${lock}><option value="">${tx('onMonth')}</option>${months}</select>
@@ -305,7 +305,6 @@ export function createHome(root, opts) {
     for (const x of f.querySelectorAll('.fld.bad')) x.classList.remove('bad');
     let code = null;
     if (opts.auth?.user?.needInvite && !d.invite) { code = 'INVITE_REQUIRED'; bad('[name=invite]'); }
-    else if (opts.auth?.user?.needUsername && !d.username) { code = 'USERNAME_INVALID:EMPTY'; bad('[name=username]'); }
     else if (!d.birth) { code = 'BIRTH_DATE_INVALID'; bad('[name=bd]'); }
     else if (!d.gender) { code = 'GENDER_INVALID'; bad('[name=gender]'); }
     else if (!d.terms) { code = 'TERMS_REQUIRED'; bad('[name=terms]'); }
