@@ -3,6 +3,30 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — The other trader's figure beside the trade window (branch `tradeprev`)
+- **Asked (Roy 20.11):** "When you TRADE with someone, there's me with my INVENTORY on the right side.. show a PREVIEW of
+  them on the left side. Only the character, but in a window identical in size to mine (without the INVENTORY)."
+- **Added:** `js/online/tradepv.js`: while a trade window is open, a panel (`#trpv`) docked on its LEFT with the other
+  trader's figure (body, hair, outfit, worn gear, weapon: `heroOf` / `gearOf` / `weaponOf`, as the world and the Info
+  window), her name and level above it, nothing else. Size and look of the satchel's own figure panel (340 px, the
+  satchel's height). Opens and goes with the trade window (cancel, done, the other gone); follows the trade window until
+  dragged by its frame; drag on the figure turns it. Left in every language. Texts he / en / es.
+- **Changed:** `js/online/trade.js`: opens / closes / docks the panel; when it centres the pair, a screen with no room on
+  the left for the panel puts the pair further right (1280 wide: trade window at x 232 instead of 118, panel 218 px; from
+  1752 px wide the pair stands where it stood). Under 160 px of room the panel is not shown (never over the trade
+  window). Trade rules, the trade window's content and the satchel are untouched. `js/ui.js`: `ui.previewLend(css, draw)`
+  lends the satchel's figure renderer for one still and hands it back (view, size, my own picture redrawn at once).
+  `js/online/trade.css`: the panel's styles. `tests/testmap.mjs`: a row.
+- **Performance:** no WebGL context of its own and nothing per frame: a still on the satchel's renderer, copied to a 2D
+  canvas; drawn on open, on a new panel size, when what she wears changes, and once a frame while turned by hand
+  (test: 1 draw on open, +1 per change, 0 in 3 s idle). World pass: 0 draws added. Each draw of hers costs one redraw of
+  my own figure when my figure panel is open, and two render-target resizes when the two boxes differ in size (not at
+  1920x1080: both 314 x 647). ms not measured (software GL here); Roy's benchmark is the measure.
+- **Data:** nothing new sent or asked: name / look / level from `rt_who`, weapon / gear ids / outfit from presence. Not
+  shown because not sent: her mount; a piece her level or job may not wear (`gearOf` gate). No SQL.
+- **Verification:** `tests/trade_partner.mjs` 36/36 (two pages, en + he: 1280x720 layout, 1920x1080 equal size, redraw on
+  a gear change, drag, close with the trade, second trade). Neighbours: online_trade2 52/52, windows_drag 36/36, online_trade 57/1 (the one: "creation outfit never offered", `tradeable()`, not touched here; outfits trade since dress181).
+
 ## 2026-11-20 — The orb and the book are the wizard's off hand online (branch `triage`)
 - **Asked (Roy 20.11 through the coordinator, triage bug 2: "Wizards only"):** Weapons 200's orbs and books are a wizard's off hand, with the wizard's requirements on her own, and the other jobs see the "Mage's off hand" line.
 - **Fix:** `js/online/jobs.js` OFF_JOB gains `orb` and `book` (both `mage`). Before, `offJob` fell to "a shield slot, so the warrior's": a warrior saw STR / DEX requirements on an orb and nobody saw the note. No SQL (the server has no off-hand job rule); the campaign has neither jobs nor these categories and is unchanged.
