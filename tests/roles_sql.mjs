@@ -163,7 +163,9 @@ else {
   setRole(adam, 'normal'); setRole(gnome, 'normal');
   ok('top list: ... and are again once normal', top()[0] === 'Adam' && top()[1] === 'Gnome', top());
   pg.q(`insert into private.admin_accounts (account_id) values ('${ua}'); insert into private.gm_accounts (account_id) values ('${ug}')`);
-  ok('top list: an account on the old admin list or the old GM list is not ranked (any of its characters)', !top().includes('Adam') && !top().includes('Hysteria') && !top().includes('Gnome') && !top().includes('Gaia'), top());
+  // Roy 19.11 ("the account is not linked to ADMIN, it is only the character itself"; migration
+  // 20261223100000_hall_of_fame_roles_only.sql): the old account lists no longer keep anyone off the top list, only the character's role does
+  ok('top list: an account on the old admin list or the old GM list is still ranked while its characters are normal (roles only, Roy 19.11)', top()[0] === 'Adam' && top()[1] === 'Gnome' && top().includes('Hysteria') && top().includes('Gaia'), top());
   pg.q(`delete from private.admin_accounts; delete from private.gm_accounts`);
   setRole(adam, 'admin'); setRole(gnome, 'gm');
   ok('top list: still open to anon (the website) and returns rows', pg.one(`set role anon; select count(*) > 0 from public.leaderboard_top(5)`) === 't');

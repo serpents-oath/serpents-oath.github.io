@@ -47,17 +47,23 @@ try {
     }, [EP, HELM]);
     await page.waitForSelector('.sellov .sprow');
     await sleep(400);
+    // (the rows she may sell: since Roy 10.11, CHANGE_LEDGER "Unsellable items say why", the window also lists the pieces that are
+    // not for sale, as `.sprow.kept` rows under their own heading; they have no price and no Sell button and are not counted here)
     let r = await page.evaluate(() => {
-      const L = __g.shops.sellList(__g.shops.townLevel(_arm)), rows = [...document.querySelectorAll('.sellov .sprow')], b = (e) => e.getBoundingClientRect();
+      const L = __g.shops.sellList(__g.shops.townLevel(_arm)), rows = [...document.querySelectorAll('.sellov .sprow:not(.kept)')], b = (e) => e.getBoundingClientRect();
       const first = rows[0], ic = first.querySelector('.bigic'), nm = first.querySelector('.nm');
       return { n: rows.length, list: L.length, keys: rows.map((x) => x.dataset.k), each: Object.fromEntries(L.map((e) => [e.key, e.each * e.n])),
         h: Math.min(...rows.map((x) => b(x).height)), w: b(document.querySelector('.sellov .qscroll')).width, cols: getComputedStyle(document.querySelector('.sellov .splist')).gridTemplateColumns.split(' ').length,
         icon: !!ic && b(ic).width >= 48, iconLeft: b(ic).left < b(nm).left, dir: getComputedStyle(first.querySelector('.sppick')).direction,
         pile: !!document.querySelector('.sellov .salelist, .sellov .dosell, .sellov .sbcell, .sellov .saletotal'), sell: rows.every((x) => x.querySelector('.spsell')), price: rows.every((x) => x.querySelector('.spprice .coin b')),
+        docked: document.body.classList.contains('shopdocked'),
         intro: document.querySelector('.sellov .shead .qtext')?.textContent, sorts: [...document.querySelectorAll('.sellov .spsort')].map((x) => x.textContent) };
     });
     ok(`${tag}: one list of everything she may sell (${r.n} rows), each with its icon, name, price and a Sell button; no pile, no "Sell for N"`, r.n === r.list && r.n >= 4 && r.icon && r.sell && r.price && !r.pile, r);
-    ok(`${tag}: bigger and easier: rows >= 64 px high, the window ${Math.round(r.w)} px wide in two columns at 1280x720`, r.h >= 64 && r.w >= 1000 && r.cols === 2, { h: r.h, w: r.w, cols: r.cols });
+    // the satchel is docked beside every shop since inv156 / coins171 (Roy 13-14.11; style.css `body.shopdocked .sellov .sellscroll`:
+    // 100vw - 536 px): at 1280x720 the sale window is 744 px wide, one column; with no docked satchel it is the old two columns
+    if (r.docked) ok(`${tag}: bigger and easier: rows >= 64 px high, the window ${Math.round(r.w)} px wide beside the docked satchel (one column) at 1280x720`, r.h >= 64 && Math.round(r.w) === 1280 - 536 && r.cols === 1, { h: r.h, w: r.w, cols: r.cols });
+    else ok(`${tag}: bigger and easier: rows >= 64 px high, the window ${Math.round(r.w)} px wide in two columns at 1280x720`, r.h >= 64 && r.w >= 1000 && r.cols === 2, { h: r.h, w: r.w, cols: r.cols });
     ok(`${tag}: sorted by price first (the dearest line on top)`, r.keys.every((k, i) => i === 0 || r.each[r.keys[i - 1]] >= r.each[k]), r.keys.map((k) => [k, r.each[k]]));
     ok(`${tag}: the layout is the English one in every language (left to right, the icon left of the name)`, r.dir === 'ltr' && r.iconLeft, { dir: r.dir });
     if (lang === 'en') ok(`${tag}: the line says how ("Each click on Sell sells the chosen number at once (one, unless you change it). Shift+click: the whole stack. (Roy 08.11)")`, /Each click on Sell sells the chosen number at once/.test(r.intro || ''), r.intro);

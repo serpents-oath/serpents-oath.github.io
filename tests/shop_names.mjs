@@ -35,7 +35,10 @@ for (const online of [false, true]) {
     }
     return { n, hall: hall.length, bad: bad.slice(0, 20) };
   });
-  ok(`${tag}: no offer of any shop has an id-looking name`, r.n > 300 && r.bad.length === 0 && (!online || r.hall >= 4), r);
+  // (the floor only says "enough offers were looked at". The campaign's four Elaia shops gave 420 over the ten levels until potions178
+  // (Roy 15.11, CHANGE_LEDGER: the draughts are sold by town, so Elaia's priest lists 6 a level, not 22): 260 since then, measured
+  // at 234e88d^ and at head; online the halls keep it far above 300)
+  ok(`${tag}: no offer of any shop has an id-looking name`, r.n > (online ? 300 : 200) && r.bad.length === 0 && (!online || r.hall >= 4), r);
   // a staged offer whose name is the raw id (what the preview showed): the row still reads the item's own name
   const row = await page.evaluate(async () => {
     const g = __g, C = await import('/js/catalog.js'), ids = ['set_argive_sword1@37^e', 'sa_rog_knucklebone_charm', 'sa_rog_twin_keres', 'sa_rog_parazonium'];

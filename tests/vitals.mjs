@@ -123,7 +123,10 @@ if (want('live')) {
         ok(`${tag}: a level-100 warrior\'s are the warrior\'s (${V.maxHpFor(100, 'warrior')} HP, ${V.maxMpFor(100, 'warrior')} MP)`, W.job === 'warrior' && W.hp === V.maxHpFor(100, 'warrior') + W.gearHp && W.mp === V.maxMpFor(100, 'warrior') + W.gearMp, W);
         await freshServer(page, { level: 100, jobs: {}, active: null });
         const N = await page.evaluate(() => { const H = __g.hero; return { hp: H.stats.maxHp - (H.bonus.hp || 0), mp: H.stats.maxMp - (H.bonus.mp || 0) }; });
-        ok(`${tag}: with no job she is the neutral blend (${OLD.hp(100)} / ${OLD.mp(100)})`, N.hp === OLD.hp(100) && N.mp === OLD.mp(100), N);
+        // CHANGE_LEDGER jobs84 (Roy 11.11: "until level 10 the stats auto-raise only STR"): a jobless character carries 72 STR
+        // (balance.js joblessStrAdd), and a STR point is +0.02% max HP, so her health is the blend x 1.0144; the mana is the blend's
+        const strHp = OLD.hp(100) * (1 + 72 * .0002);
+        ok(`${tag}: with no job she is the neutral blend (${OLD.hp(100)} / ${OLD.mp(100)}) plus the jobless 72 STR's health (${strHp.toFixed(1)})`, Math.abs(N.hp - strHp) < 1e-6 && N.mp === OLD.mp(100), N);
       } else {
         const N = await page.evaluate(() => { const H = __g.hero; return { hp: H.stats.maxHp - (H.bonus.hp || 0), mp: H.stats.maxMp - (H.bonus.mp || 0) }; });
         ok(`${tag}: the campaign has no job: the neutral blend (${OLD.hp(100)} / ${OLD.mp(100)})`, N.hp === OLD.hp(100) && N.mp === OLD.mp(100), N);
@@ -204,7 +207,8 @@ if (want('live')) {
       ok(`${tag}: Max in the sale window is the whole stack`, qv === one1, { qv, one1 });
       await page.hover(`${srow} .sppick`); await page.waitForSelector('#itemtip.on', { timeout: 5000 });
       const stip = await page.evaluate(() => document.querySelector('#itemtip').textContent);
-      ok(`${tag}: hovering a sale row shows the card with its stats`, /Castalian Spring|Chiron|Paeon|Remedy|Salve/.test(stip) && /510/.test(stip), stip.slice(0, 150));
+      // (the +510 HP draught is "Spiced Olive Bowl" since Potions v1, CHANGE_LEDGER 19.11: names only, effects unchanged)
+      ok(`${tag}: hovering a sale row shows the card with its stats`, /Spiced Olive Bowl/.test(stip) && /510/.test(stip), stip.slice(0, 150));
       await shot(page, `vitals-sell-${mode}.png`);
       await page.click(`${srow} .spsell`, { modifiers: ['Shift'] }); await sleep(250);
       const allGone = await page.evaluate(() => __g.hero.count('potion_hp4'));
@@ -217,21 +221,24 @@ if (want('live')) {
       await page.keyboard.press('Escape'); await sleep(300);
 
       // ---- gear: the armourer's stats card, compared with what she wears
-      const gtip = await page.evaluate(async () => {
-        const g = __g, S = g.poiTowns.find((s) => s.id === 'elaia'); window._npc2 = { role: 'armourer', place: 'elaia', S, key: 'armourer' };
+      // ONLINE since Weapons 200 (CHANGE_LEDGER 16.11, js/weapons200/sources.js post: old weapons / off hands off every shelf,
+      // armour of 1-29 only at a master's village) Elaia's two stalls hold no weapon or gear; a town above 50 sells "today's way"
+      const town = mode === 'online' ? 'sparta' : 'elaia';
+      const gtip = await page.evaluate(async (town) => {
+        const g = __g, S = g.poiTowns.find((s) => s.id === town); window._npc2 = { role: 'armourer', place: town, S, key: 'armourer' };
         window._shop2 = g.shops.open(_npc2); await new Promise((r) => setTimeout(r, 700));
         const li = document.querySelector('#shop .offer[data-k^="g:"]'); return { has: !!li, k: li?.dataset.k, qty: !!li?.querySelector('.qty') };
-      });
+      }, town);
       ok(`${tag}: the armourer sells gear (one at a time, no stepper)`, gtip.has && !gtip.qty, gtip);
       await page.hover('#shop .offer[data-k^="g:"] .otx'); await page.waitForSelector('#itemtip.on', { timeout: 5000 });
       const gt = await page.evaluate(() => ({ stats: document.querySelectorAll('#itemtip .tt-row').length, txt: document.querySelector('#itemtip').textContent.slice(0, 200) }));
       ok(`${tag}: hovering a piece of gear shows the full stats rows (the satchel\'s card)`, gt.stats >= 2, gt);
       await shot(page, `vitals-shop-gear-${mode}.png`);
       await page.keyboard.press('Escape'); await sleep(300);
-      const weaponTip = await page.evaluate(async () => {
-        const g = __g, S = g.poiTowns.find((s) => s.id === 'elaia'); window._npc3 = { role: 'weaponsmith', place: 'elaia', S, key: 'weaponsmith' }; window._shop3 = g.shops.open(_npc3); await new Promise((r) => setTimeout(r, 700));
+      const weaponTip = await page.evaluate(async (town) => {
+        const g = __g, S = g.poiTowns.find((s) => s.id === town); window._npc3 = { role: 'weaponsmith', place: town, S, key: 'weaponsmith' }; window._shop3 = g.shops.open(_npc3); await new Promise((r) => setTimeout(r, 700));
         return !!document.querySelector('#shop .offer[data-k^="w:"]');
-      });
+      }, town);
       await page.hover('#shop .offer[data-k^="w:"] .otx'); await page.waitForSelector('#itemtip.on', { timeout: 5000 });
       const wt = await page.evaluate(() => ({ stats: document.querySelectorAll('#itemtip .tt-row, #itemtip .strow').length, txt: document.querySelector('#itemtip').textContent.slice(0, 200) }));
       ok(`${tag}: hovering a weapon shows its stats`, weaponTip && wt.stats >= 2, wt);

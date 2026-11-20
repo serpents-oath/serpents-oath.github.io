@@ -198,7 +198,11 @@ if (want('sync')) {
   ok('#5 B sees both of A\'s monsters (copies of A\'s, not hers to run)', onB.every((x) => x && !x.dead && !x.own && x.priv), { onB });
   const hpA = onA[1].hp, hpSame = await until(B.page, ({ id, h }) => { window.__step(.1, .1); const e = __g.netAuth.byNet.get(id); return !!e && Math.abs(e.hp - h) <= 1; }, { id: ids[1], h: hpA }, 30); // (B draws it a moment behind: A's last states still on their way)
   ok('#5 B sees A\'s fight: the boar A strikes shows A\'s hit points on B', !!onB[1] && hpA < onA[1].maxHp && onB[1].hp < onB[1].maxHp && hpSame, { a: onA[1], b: onB[1], hpSame });
-  ok('#5 ...at A\'s place for it (within 3 m)', !!onB[1] && Math.hypot(onB[1].x - onA[1].x, onB[1].z - onA[1].z) < 3, { a: onA[1], b: onB[1] });
+  // (both places are read again once B has caught up with A's hit points: since the knockback of 08.11, CHANGE_LEDGER "kbHit", every blow
+  // slides the boar .4-1.2 m, so B's copy read two blows behind A's (36 against 16 hp on a slow machine) stood 3-4 m off for that reason alone)
+  const atA = await A.page.evaluate(() => { const e = window.__mine[1]; return { x: e.pos.x, z: e.pos.z, hp: e.hp }; });
+  const atB = await B.page.evaluate((id) => { const e = __g.netAuth.byNet.get(id); return e ? { x: e.pos.x, z: e.pos.z, hp: e.hp } : null; }, ids[1]);
+  ok('#5 ...at A\'s place for it (within 3 m)', !!atB && Math.hypot(atB.x - atA.x, atB.z - atA.z) < 3, { a: atA, b: atB, firstRead: { a: onA[1], b: onB[1] } });
   // B's blow passes through it (hers to fight alone), it never turns on B
   const bb = await B.page.evaluate((id) => { const e = __g.netAuth.byNet.get(id); if (!e) return null; const h0 = e.hp; const r = e.damage(9999, __g.player.pos.clone(), { noLevel: true }); return { r, h0, h1: e.hp, dead: e.dead }; }, ids[0]);
   await sleep(1500);
