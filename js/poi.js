@@ -2048,11 +2048,15 @@ function planDen(ctx, free, make) {
   return make(x, z, ry, 3, lots, false, hill, { S, id: 'den', seed: 977, den: true, minLv: DEN_LV, name: L('מאורת דמאליס', "Damalis' Den") });
 }
 const CAVE_BIOMES = new Set([T.B.ROCK, T.B.SCRUB, T.B.PINE, T.B.FOREST, T.B.MEADOW, T.B.OLIVE, T.B.DARK, T.B.VOLCANIC, T.B.HEROES]);
+// caves2 (Roy 19.11: "there is no reason to make caves under level 15"): online, a plain cave whose level would be under
+// CAVES_MIN is not made. Its place is still taken (an unseen stub keeps the same spacing, numbering and random draws), so
+// every other cave keeps its spot, id and seed. g.cavesSkipped lists the ones left out. The campaign keeps all its caves.
+export const CAVES_MIN = 15;
 function planCaves(ctx) {
-  let g6 = ctx.g, R10 = PR.rng(5151), H7 = T.HALF, B11 = T.B;
-  g6.caves = [];
+  let g6 = ctx.g, R10 = PR.rng(5151), H7 = T.HALF, B11 = T.B, skipped = [];
+  g6.caves = []; g6.cavesSkipped = skipped;
   let free3 = (x2, z2, road, gap2) => {
-    if (!T.inWorld(x2, z2) || T.coastDist(x2, z2) < 45 || T.roadAt(x2, z2) < road || T.placeList.some((p2) => p2.kind !== "sea" && Math.hypot(p2.x - x2, p2.z - z2) < p2.r + 90) || ctx.claimed(x2, z2, 20) || ctx.hitsLot(x2, z2, 12, 10) || g6.caves.some((c4) => Math.hypot(c4.x - x2, c4.z - z2) < gap2)) return null;
+    if (!T.inWorld(x2, z2) || T.coastDist(x2, z2) < 45 || T.roadAt(x2, z2) < road || T.placeList.some((p2) => p2.kind !== "sea" && Math.hypot(p2.x - x2, p2.z - z2) < p2.r + 90) || ctx.claimed(x2, z2, 20) || ctx.hitsLot(x2, z2, 12, 10) || g6.caves.some((c4) => Math.hypot(c4.x - x2, c4.z - z2) < gap2) || skipped.some((c4) => Math.hypot(c4.x - x2, c4.z - z2) < gap2)) return null;
     let h3 = T.heightAt(x2, z2);
     if (h3 < 2.5) return null;
     let b3 = T.biomeAt(x2, z2, h3, 0, T.coastDist(x2, z2));
@@ -2080,7 +2084,12 @@ function planCaves(ctx) {
     }
     return null;
   }, make = (x2_3, z2_3, ry_2, variant, lots, road_2, hill, o2 = {}) => {
-    let n3 = g6.caves.length, S18 = o2.S || 1, seed = o2.seed ?? 100 + n3 * 7, id2 = o2.id || "cave" + n3, [fx4, fz] = turn(0, 3.3 * S18, ry_2);
+    let n3 = g6.caves.length + skipped.length, S18 = o2.S || 1, seed = o2.seed ?? 100 + n3 * 7, id2 = o2.id || "cave" + n3, [fx4, fz] = turn(0, 3.3 * S18, ry_2);
+    if (isOnline() && !o2.den && !o2.minLv && g6.mdb) { // (a plain cave: its level as its sign would show it)
+      let [mx0, mz0] = turn(0, 3.4, ry_2), stub = { id: id2, x: x2_3 + mx0, z: z2_3 + mz0, seed, variant, minLv: 0 }, lv0 = 99;
+      try { lv0 = g6.mdb.caveConfig(stub, g6.stage).recommendedLevel; } catch { /* (no level: keep it) */ }
+      if (lv0 < CAVES_MIN) { stub.level = lv0; skipped.push(stub); return stub; }
+    }
     {
       let [bx2_2, bz_2] = turn(0, -2 * (S18 - 1), ry_2);
       T.addCaveHill(x2_3 + bx2_2, z2_3 + bz_2, ry_2, hill.H, hill.Rh);
