@@ -3,6 +3,62 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — No username at sign-up: a generated public name, changed once in 3 months (branch `noinvite`)
+- **Asked (Roy 20.11):** "The username should be the email itself, no need to ask for a username." Then, since the username is
+  public on the forum: "Make it AUTO GENERATED, but give an option to change it every three months. (Of course the first time
+  is immediate.)"
+- **Server** (new `20261230110000_auto_username.sql`; `setup.sql` regenerated): a sign-up that brings no username gets
+  `Player` + 4 digits (`Player4821`; 6 digits after 8 taken draws, 8 digits after 16), valid by `username_problem` and unique
+  (the launcher's registration in `private.on_auth_user_created`, a Google account in `complete_profile(null, ...)`). A sign-up
+  that does bring a username is as before (the game's username + password form, the website, an older launcher). Existing
+  accounts are not renamed. `public.change_username(name)`: the first change at once, then 90 days (`USERNAME_CHANGE_WAIT`, the
+  time in the error's detail and in `account_status().username_next_change`); `USERNAME_INVALID:<rule>`, `USERNAME_SAME`,
+  `USERNAME_TAKEN` (also the name of an old in-game account's sign-in address). `profiles.username_changed_at`; every change in
+  `private.username_history`. The address is never shown: the public name stays `profiles.username`, read live by the forum,
+  `forum_user`, `login_email`, `admin_reset_password` and the GM commands, so all of them follow a change.
+- **Launcher:** "Create account" and "Finish your account" have no username field (the email field is the wide one; one line
+  says the name is automatic); nothing is sent as `username`. Sign-in is unchanged ("Username or email": the address, a
+  generated name and an old username all work). The name in the footer is now a button that opens "Your public name"
+  (`#nmodal`: new name, the rule, or the day from which the next change is allowed); no new footer button, the footer is as
+  wide as the smallest window. `lib/account.js changeName()`, `view().nameChangeAt`, IPC `auth('rename')`, texts in en / he / es.
+- **Game:** the "finish your account" card no longer asks a profile-less account for a username (`js/home.js`,
+  `js/online/client.js completeProfile`). The game's own "Create account" (username + password, no address) is unchanged: there
+  the username is the sign-in itself.
+- **Not done / to decide:** the website (separate repo: `account.js` sign-up still asks for a username and the code, and its
+  account page has no "change name"); the launcher's Electron e2e `launcher/test/e2e-account.mjs` still types a username
+  (no Electron here; it needs updating where it is run). Order of delivery matters: run the SQL before publishing the
+  launcher (a new launcher against the old server is refused at sign-up: `USERNAME_INVALID:EMPTY`).
+- **Verified:** `tests/auto_username_sql.mjs` 48/48; `tests/account_sql.mjs` 57/57 (one check reworded); `tests/security_sql.mjs`
+  28/28; `tests/bank_invite_sql.mjs` 34/34; `tests/invite_optional_sql.mjs` 21/21; `tests/forum_sql.mjs` 83/83;
+  `tests/gmcmds_sql.mjs` 53/53; `tests/gm157_sql.mjs` 59/59; `node --test launcher/test/account.test.mjs` 35/35; all launcher
+  unit tests 157 pass, 1 fails as on master (`news: the real site updates.js`); `tests/roles_sql.mjs` 63/64 as on master
+  (top list); `make-setup --check` clean. Headless Chromium, one at a time: `launcher/test/minsize.test.mjs` 3/3 (every screen in he / en / es
+  at 1020x680, with three new "change name" screens); new `launcher/test/name-ui.test.mjs` 1/1 (the real page, 960x540: the
+  forms' fields, the code field following the server, the name window in en / he / es). The game's finish card was not
+  opened in a browser.
+
+## 2026-11-20 — Invitation codes switched off for now (branch `noinvite`)
+- **Asked (Roy 20.11):** "I also want you to cancel, for now, the codes that must be entered in order to register."
+- **Changed:** the invitation system stays whole; it is only switched off. New `20261230100000_invite_optional.sql`: `update
+  private.invite_config set required = false;` and `public.legal_info()` now also returns `invite_required`
+  (`private.invite_required()`; same grants). The sign-up forms ask the server: only an exact `invite_required === false`
+  hides the code field and skips its check; a server that does not say, says true or cannot be reached asks for the code as
+  before. Launcher: `lib/account.js` (`_inviteCheck()` at the start and before every register / finish; `view().inviteRequired`;
+  `need.invite`), `ui/rules.js registerProblems(f, today, { needInvite })`, `ui/account.js` (register form, the page key). Game
+  (`js/home.js` "Create account", `js/online/client.js inviteRequired()`): the same rule. Texts and layout untouched.
+- **Back on (no new release):** `update private.invite_config set required = true;` in the SQL Editor; the field returns on the
+  next sign-up. Accounts made while the codes were off have no code: to keep them in, first run `insert into
+  private.invite_grandfathered (account_id) select id from auth.users on conflict do nothing;` (both lines are in the file's
+  header). Running the file (or `setup.sql`) again switches the codes off again.
+- **Google accounts waiting for a code:** let in by the server as soon as the SQL runs (`private.invited()`), nothing to do.
+- **Test harnesses:** `tests/sql/pg.mjs` and `server/supabase/test/stack.mjs` now set the switch both ways (`invites: true`
+  turns it on after the migrations, which now end with it off).
+- **Verified:** `node --test launcher/test/account.test.mjs` 31/31 (5 new: off, on / silent / down server, back on, Google
+  finish); `tests/invite_optional_sql.mjs` 21/21; `tests/bank_invite_sql.mjs` 34/34; `tests/account_sql.mjs` 57/57;
+  `tests/security_sql.mjs` 28/28; `tests/invite_optional_home.mjs` 17/17 (headless Chromium 960x540, the game's form against a
+  stand-in server); `make-setup --check` clean. **Not run:** the launcher's Electron e2e (`launcher/test/e2e-account.mjs`), the
+  docker stack tests, the live DB (never touched). The website's sign-up (separate repo) still shows the code field.
+
 ## 2026-11-20 — Tartarus: 43,200 hit points, up to 20 chosen, every blow a fixed count (branch `tart4`)
 - **Asked (Roy 20.11):** "Make the calculation: 20 people take part, each one deals about 12 every second, and the fight should be
   about 3 minutes. So Tartarus's HP = 12 x 20 x 60 x 3 = 43,200. That's it." (and earlier: "make the HP low and regardless of level").

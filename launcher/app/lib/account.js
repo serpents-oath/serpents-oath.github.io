@@ -14,7 +14,7 @@ const { startLoopback } = require('./loopback');
 const DEAD = new Set(['SESSION_EXPIRED', 'BAD_CREDENTIALS', 'FORBIDDEN', 'BAD_KEY']);
 // which form field an error belongs to (the page marks it)
 const FIELD = {
-  USERNAME_TAKEN: 'username', USERNAME_INVALID: 'username', EMAIL_TAKEN: 'email', EMAIL_INVALID: 'email',
+  USERNAME_TAKEN: 'username', USERNAME_INVALID: 'username', USERNAME_SAME: 'username', EMAIL_TAKEN: 'email', EMAIL_INVALID: 'email',
   TOO_YOUNG: 'birthDate', BIRTH_DATE_INVALID: 'birthDate', BIRTH_DATE_LOCKED: 'birthDate', GENDER_INVALID: 'gender',
   TERMS_REQUIRED: 'acceptTerms', TERMS_OUTDATED: 'acceptTerms', BAD_CREDENTIALS: 'password', PASSWORD_WEAK: 'password',
   SAME_PASSWORD: 'password', INVITE_REQUIRED: 'inviteCode', INVITE_INVALID: 'inviteCode', INVITE_FORMAT: 'inviteCode', CODE_INVALID: 'code', CODE_WRONG: 'code', CODE_EXPIRED: 'code',
@@ -39,6 +39,18 @@ class Account extends EventEmitter {
     this.recovery = null; // { email, link: false | true, session }
     this.confirmEmail = null; this.notice = null; this.busy = null; this.refreshing = null;
     this.confirm = null; // { email, remember, from: 'register' | 'signin', sentAt (ms | null), resendAt (ms) }
+    // Roy 20.11 (the codes are off for now): true only when the server said that sign-up needs no invitation code
+    // (legal_info.invite_required === false, 20261230100000_invite_optional.sql). A server that does not say, or says
+    // true, or cannot be reached: the code is asked for as before.
+    this.inviteOff = false;
+  }
+  // asks the server whether sign-up needs a code (at the start, and again before a sign-up or a "finish" is checked)
+  async _inviteCheck() {
+    let off = this.inviteOff;
+    try { const li = await this.auth.legalInfo(); off = !!li && typeof li === 'object' && li.invite_required === false; }
+    catch (e) { this.log('legal info', e && e.code); } // (not reached: what was known stays)
+    if (off !== this.inviteOff) { this.inviteOff = off; this.emit('change', this.view()); }
+    return off;
   }
 
   // what the page may know (never a token)
@@ -51,10 +63,13 @@ class Account extends EventEmitter {
       provider: (this.session && this.session.user.provider) || null,
       remember: this.remember, storage: this.vault.mode(),
       need: this.status === 'incomplete' ? {
-        username: !p.has_profile, invite: !!p.needs_invite, problem: p.problem || null,
+        invite: !!p.needs_invite && !this.inviteOff, problem: p.problem || null,
         birthDate: p.birth_date || null, gender: p.gender || null, termsVersion: p.terms_version || null,
       } : null,
       terms: { version: this.legal.version, minAge: this.legal.minAge },
+      inviteRequired: !this.inviteOff,
+      // the public name (Roy 20.11): null = it may be changed now, else the time from which it may (account_status)
+      nameChangeAt: (this.status === 'signed-in' && p.username_next_change) || null,
       oauth: this.pending && this.pending.kind === 'oauth' ? this.pending.provider : null,
       recovery: this.recovery ? { email: this.recovery.email, link: !!this.recovery.session } : null,
       confirmEmail: this.confirmEmail,
@@ -112,6 +127,7 @@ class Account extends EventEmitter {
   // ---------- start: the remembered session, if any ----------
   async start({ skip = false } = {}) {
     if (skip) return this._set({ status: 'skipped' });
+    this._inviteCheck(); // (not waited for: the forms are drawn with the code until the server says otherwise)
     const saved = this.vault.load();
     if (!saved || !saved.refresh_token) return this._set({ status: 'signed-out' });
     this.saved = saved; this.remember = true;
@@ -161,15 +177,13 @@ class Account extends EventEmitter {
   register(f) {
     return this._run('register', async () => {
       f = f || {};
-      const fields = R.registerProblems(f, this.today());
+      const needInvite = !(await this._inviteCheck());
+      const fields = R.registerProblems(f, this.today(), { needInvite });
       if (Object.keys(fields).length) return { ok: false, error: 'FORM', fields };
-      const username = nfkc(f.username);
-      const st = await this.auth.usernameStatus(username);
-      if (st === 'TAKEN') return { ok: false, error: 'USERNAME_TAKEN', fields: { username: 'TAKEN' } };
-      if (typeof st === 'string' && st.startsWith('INVALID:')) return { ok: false, error: 'USERNAME_INVALID', fields: { username: st.slice(8) } };
+      // (Roy 20.11: no username is asked for or sent; the server gives the account its public name)
       const r = await this.auth.signUp({
         email: String(f.email).trim(), password: f.password,
-        data: { username, birth_date: f.birthDate, gender: f.gender, terms_version: this.legal.version, invite_code: R.cleanInvite(f.inviteCode) },
+        data: { birth_date: f.birthDate, gender: f.gender, terms_version: this.legal.version, invite_code: R.cleanInvite(f.inviteCode) },
       });
       if (!r.session) return this._toConfirm(String(f.email).trim(), f.remember === true, 'register');
       await this._adopt(r.session, f.remember === true);
@@ -255,33 +269,54 @@ class Account extends EventEmitter {
   _cancelPending() { const p = this.pending; this.pending = null; if (p && p.close) p.close(); }
   cancel() { this._cancelPending(); this.emit('change', this.view()); return { ok: true }; }
 
-  // ---------- "finish your account": birth date, gender, username (OAuth), the terms ----------
+  // ---------- "finish your account": birth date, gender, the terms (Roy 20.11: no username; the server makes the name) ----------
   finish(f) {
     return this._run('finish', async () => {
       f = f || {};
       if (!this.session) return { ok: false, error: 'SIGNED_OUT' };
       const p = this.profile || {};
-      const needUsername = !p.has_profile;
       // a stored birth date cannot change (the server says BIRTH_DATE_LOCKED): it is sent as it is
       const birthDate = p.birth_date || f.birthDate;
-      const needInvite = !!p.needs_invite;
-      const fields = R.finishProblems({ ...f, birthDate }, { needUsername, needInvite }, this.today());
+      const needInvite = !!p.needs_invite && !(await this._inviteCheck()); // (codes off: the server lets the account in without one)
+      const fields = R.finishProblems({ ...f, birthDate }, { needInvite }, this.today());
       if (Object.keys(fields).length) return { ok: false, error: 'FORM', fields };
-      if (needUsername) {
-        const st = await this.auth.usernameStatus(nfkc(f.username));
-        if (st === 'TAKEN') return { ok: false, error: 'USERNAME_TAKEN', fields: { username: 'TAKEN' } };
-      }
       if (needInvite) {
-        // the code first (Google): a good one is used up for good, so it is spent only after the username was checked
+        // the code first (Google): a good one is used up for good, so it is spent only after the form was checked
         const r = await this._call((t) => this.auth.redeemInvite(t, R.cleanInvite(f.inviteCode)));
         this.profile = r || {};
         this._set({});
       }
-      const st = await this._call((t) => this.auth.completeProfile(t, { username: needUsername ? nfkc(f.username) : null, birthDate, gender: f.gender, termsVersion: this.legal.version }));
+      const st = await this._call((t) => this.auth.completeProfile(t, { username: null, birthDate, gender: f.gender, termsVersion: this.legal.version }));
       this.profile = st || {};
       this._persist();
       this._set({ status: this.profile.ready ? 'signed-in' : 'incomplete' });
       return { ok: !!this.profile.ready, status: this.status, error: this.profile.ready ? undefined : this.profile.problem };
+    });
+  }
+
+  // ---------- the public name (Roy 20.11): made by the server at sign-up, changed here; the first change at once, then
+  // once in 90 days (the server's rule: USERNAME_CHANGE_WAIT, and account_status.username_next_change says from when) ----------
+  changeName(f) {
+    return this._run('rename', async () => {
+      f = f || {};
+      if (!this.session || this.status !== 'signed-in') return { ok: false, error: 'SIGNED_OUT' };
+      const bad = R.usernameProblem(f.username);
+      if (bad) return { ok: false, error: 'FORM', fields: { username: bad } };
+      const name = nfkc(f.username);
+      if (name === (this.profile && this.profile.username)) return { ok: false, error: 'USERNAME_SAME', fields: { username: 'USERNAME_SAME' } };
+      try {
+        const st = await this._call((t) => this.auth.changeUsername(t, name));
+        this.profile = st || {};
+      } catch (e) {
+        if (!(e instanceof AuthError) || e.code !== 'USERNAME_CHANGE_WAIT') throw e;
+        // too soon: the page learns from when (the account's fresh status)
+        try { this.profile = (await this._call((t) => this.auth.accountStatus(t))) || this.profile; } catch (e2) { this.log('rename status', e2 && e2.code); }
+        this._set({});
+        return { ok: false, error: 'USERNAME_CHANGE_WAIT', nextChange: (this.profile && this.profile.username_next_change) || null };
+      }
+      this._persist();
+      this._set({});
+      return { ok: true, username: this.profile.username || name };
     });
   }
 

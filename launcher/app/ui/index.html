@@ -244,6 +244,22 @@
     <div class="ac-foot"><p class="ac-close-l" id="ac-close-l"></p><button type="button" class="slab" id="ac-ok"></button></div>
   </div>
 </div>
+<!-- (Roy 20.11) the public name: made by the server at sign-up, changed here (at once the first time, then once in 3 months) -->
+<div class="modal" id="nmodal" hidden>
+  <form class="m-card n-card" id="n-form" role="dialog" aria-modal="true" aria-labelledby="n-h" aria-describedby="n-p" novalidate>
+    <h2 id="n-h" data-t="name_h"></h2>
+    <p id="n-p" data-t="name_p"></p>
+    <p class="n-cur" id="n-cur"></p>
+    <div class="g-fld n-fld" data-f="username">
+      <label for="n-in" data-t="name_new"></label>
+      <input class="g-in" id="n-in" name="username" type="text" maxlength="32" autocomplete="off" spellcheck="false" autocapitalize="off" dir="auto" aria-describedby="n-hint n-err">
+      <p class="g-hint" id="n-hint" data-t="g_username_hint"></p>
+      <p class="g-err" id="n-err" role="status"></p>
+    </div>
+    <p class="n-rule" id="n-rule"></p>
+    <div class="n-acts"><button type="button" class="chip ghost" id="n-cancel" data-t="name_cancel"></button><button type="submit" class="slab" id="n-ok" data-t="name_save"></button></div>
+  </form>
+</div>
 <div class="modal" id="lmodal" hidden>
   <div class="m-card lcard" role="dialog" aria-modal="true" aria-labelledby="lm-h">
     <div class="m-crest" aria-hidden="true"></div>

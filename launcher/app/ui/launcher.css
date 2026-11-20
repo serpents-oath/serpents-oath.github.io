@@ -278,6 +278,19 @@ html[lang="he"] .sech { letter-spacing: 0; }
 html[lang="en"] .om-tag { font: 400 9.5px/1.5 var(--font-num); }
 .lopt[aria-checked="true"] .o-hint { color: var(--tx-2); }
 /* the first launch asks the language once */
+/* (Roy 20.11) the name in the footer opens "Change name": the same box and size as before, a dotted line under the name says it can be pressed */
+.b-acct.can { cursor: pointer; }
+.b-acct.can #b-acct-name { text-decoration: underline dotted; text-underline-offset: 3px; }
+.b-acct.can:hover #b-acct-name { text-decoration-style: solid; }
+.b-acct.can:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* (Roy 20.11) the public name's window: the card's own look, the sign-in page's field; the buttons keep their order in every language */
+.n-card .n-cur { font-weight: 600; color: var(--parch-hi); }
+.n-card .n-fld { width: 100%; text-align: start; }
+.n-card .n-rule { font-size: 12.5px; }
+.n-acts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; direction: ltr; }
+.n-acts .chip { min-height: 40px; }
+.n-card .slab:disabled { filter: grayscale(1) brightness(.6); cursor: default; }
+html[lang="he"] .n-card .n-fld :is(label, .g-hint, .g-err) { direction: rtl; }
 .lcard { gap: 12px; }
 .lcard .m-crest { display: none; }
 .globe.lg { width: 36px; height: 36px; filter: drop-shadow(0 2px 0 #000); }

@@ -103,6 +103,8 @@ function createAuth({ url, key, fetch, timeoutMs = 20000 }) {
     loginEmail: (username, password) => rpc('login_email', { p_username: username, p_password: password }),
     usernameStatus: (username) => rpc('username_status', { p_username: username }),
     legalInfo: () => rpc('legal_info'),
+    // the public name (Roy 20.11): the first change at once, then once in 90 days (returns account_status)
+    changeUsername: (token, username) => rpc('change_username', { p_username: username }, token),
     accountStatus: (token) => rpc('account_status', {}, token),
     // any of the game's player functions as the signed-in player (HERCULES: ac_client_report, hercules_attest)
     rpc: (fn, args, token) => rpc(fn, args, token),

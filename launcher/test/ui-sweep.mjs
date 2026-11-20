@@ -108,6 +108,9 @@ export const SCREENS = [
   { name: 'gate: checking', model: mk({ account: acct({ status: 'checking', username: 'Medusa' }) }), gate: true },
   { name: 'gate: waiting for the browser', model: mk({ account: out }), gate: true, act: "document.querySelector('#g-wait').hidden = false", root: '#g-wait' },
   { name: 'dialog: Terms reader', model: mk({ account: out }), act: "document.querySelector('.g-toreg').click(); document.querySelector('.g-link[data-doc=terms]').click()", root: '#legal' },
+  { name: 'dialog: change name', model: base, act: "document.querySelector('#b-acct').click()", root: '#nmodal' },
+  { name: 'dialog: change name (an error on the field)', model: base, act: "document.querySelector('#b-acct').click(); document.querySelector('#n-in').value = '9'; document.querySelector('#n-ok').click()", root: '#nmodal' },
+  { name: 'dialog: change name (waiting for the 3 months)', model: mk({ account: { ...base.account, nameChangeAt: '2099-02-18T10:00:00Z' } }), act: "document.querySelector('#b-acct').click()", root: '#nmodal' },
   { name: 'footer: offline account', model: mk({ account: { ...base.account, status: 'offline', username: 'Medusa99' }, hercules: { status: 'damaged' } }), main: true },
 ];
 export const LANGS = ['en', 'he', 'es'];

@@ -97,7 +97,7 @@ test('rules: the age gate is 13 (a 13th birthday today passes, tomorrow does not
 test('rules: the registration form needs everything, matching passwords, a gender and the terms', () => {
   assert.deepEqual(R.registerProblems(regForm(), TODAY), {});
   const p = R.registerProblems({ username: '', email: 'x', password: 'abcdefgh1', password2: 'abcdefgh2', birthDate: '', gender: '', acceptTerms: false }, TODAY);
-  assert.deepEqual(p, { username: 'EMPTY', email: 'FORMAT', inviteCode: 'EMPTY', password2: 'MISMATCH', birthDate: 'EMPTY', gender: 'EMPTY', acceptTerms: 'REQUIRED' });
+  assert.deepEqual(p, { email: 'FORMAT', inviteCode: 'EMPTY', password2: 'MISMATCH', birthDate: 'EMPTY', gender: 'EMPTY', acceptTerms: 'REQUIRED' });
   assert.equal(R.registerProblems(regForm({ acceptTerms: 'yes' }), TODAY).acceptTerms, 'REQUIRED');
 });
 
@@ -203,20 +203,19 @@ test('register: every field checked first (age gate 13, terms required, password
   assert.equal(r.fields.inviteCode, 'EMPTY');
   r = await acct.register(regForm({ inviteCode: 'ZZZZZZZZ' })); // (well formed, but the server has no such code)
   assert.equal(r.ok, false); assert.equal(r.error, 'SIGNUP_REJECTED');
-  assert.equal(fa.byName('perseus'), null, 'no account without a good code');
-  r = await acct.register(regForm({ username: 'medusa' }));
-  assert.equal(r.error, 'USERNAME_TAKEN'); assert.equal(r.fields.username, 'TAKEN');
+  assert.equal(fa.byEmail('perseus@example.com'), null, 'no account without a good code');
   r = await acct.register(regForm({ email: 'medusa@example.com' }));
   assert.equal(r.error, 'EMAIL_TAKEN'); assert.equal(r.fields.email, 'EMAIL_TAKEN');
   r = await acct.register(regForm());
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.status, 'signed-in');
   const sent = fa.log.filter((l) => l.path === '/auth/v1/signup' && l.body.email === 'perseus@example.com').pop().body.data;
-  assert.deepEqual(sent, { username: 'Perseus', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version, invite_code: CODE }, 'the accepted terms version and the invitation code go along');
-  assert.equal(fa.codes.get(CODE), fa.byName('perseus').id, 'the code is used up');
+  assert.deepEqual(sent, { birth_date: ADULT, gender: 'male', terms_version: LEGAL.version, invite_code: CODE }, 'the accepted terms version and the invitation code go along; no username (Roy 20.11), even when the form carries one');
+  assert.match(acct.view().username, /^Player\d{4}$/, 'the server gave the account its public name');
+  assert.equal(fa.codes.get(CODE), fa.byEmail('perseus@example.com').id, 'the code is used up');
   await acct.signOut();
   r = await acct.register(regForm({ username: 'perseus2', email: 'p2@example.com', inviteCode: ' abcd 2345 ' }));
   assert.equal(r.ok, false, 'a code works once');
-  const u = fa.byName('perseus');
+  const u = fa.byEmail('perseus@example.com');
   assert.equal(u.profile.terms_version, LEGAL.version); assert.ok(u.profile.terms_accepted_at);
 });
 
@@ -228,7 +227,8 @@ test('IPC forms: cleanForm keeps every field the page sends (the invitation code
   const page = fs.readFileSync(path.join(APP, 'ui', 'account.js'), 'utf8');
   const names = new Set([...page.matchAll(/\b(?:text|check)\('([A-Za-z0-9]+)'/g)].map((m) => m[1]));
   names.add('gender'); // the radio group (values() puts out.gender)
-  assert.ok(names.has('inviteCode') && names.has('username') && names.size >= 9, [...names].join(','));
+  assert.ok(names.has('inviteCode') && names.size >= 8, [...names].join(','));
+  assert.ok('username' in FORM, 'the "Change name" window sends username (ui/launcher.js)');
   for (const n of names) assert.ok(n in FORM, `cleanForm drops the page's field "${n}"`);
   assert.equal(cleanForm({ inviteCode: ' abcd-2345 ' }).inviteCode, ' abcd-2345 ', 'kept as typed (Account cleans it)');
   assert.equal(cleanForm({ inviteCode: 'X'.repeat(40) }).inviteCode.length, 16, 'length-capped');
@@ -239,7 +239,7 @@ test('IPC forms: cleanForm keeps every field the page sends (the invitation code
   const r = await acct.register(cleanForm(regForm({ inviteCode: CODE.toLowerCase() })));
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(fa.log.filter((l) => l.path === '/auth/v1/signup').pop().body.data.invite_code, CODE, 'the code reaches the sign-up as invite_code, in capitals');
-  assert.equal(fa.codes.get(CODE), fa.byName('perseus').id, 'and is used up');
+  assert.equal(fa.codes.get(CODE), fa.byEmail('perseus@example.com').id, 'and is used up');
 });
 
 test('register: a project that confirms addresses -> the code page; a wrong code, then the code from the mail signs in', async (t) => {
@@ -259,7 +259,7 @@ test('register: a project that confirms addresses -> the code page; a wrong code
   assert.equal((await acct.resendConfirm()).error, 'RESEND_WAIT');
   const code = fa.lastCode('perseus@example.com');
   const ok = await acct.verifyConfirm({ code: code.slice(0, 3) + ' ' + code.slice(3) });
-  assert.equal(ok.ok, true); assert.equal(acct.status, 'signed-in'); assert.equal(acct.view().username, 'Perseus'); assert.equal(acct.view().confirm, null);
+  assert.equal(ok.ok, true); assert.equal(acct.status, 'signed-in'); assert.match(acct.view().username, /^Player\d{4}$/); assert.equal(acct.view().confirm, null);
   assert.equal(fa.byEmail('perseus@example.com').unconfirmed, false);
   assert.ok(fs.existsSync(file), 'remember me (chosen on the register form) is kept');
   assert.ok(fa.log.some((l) => l.path === '/auth/v1/verify' && l.body.type === 'signup' && l.body.email === 'perseus@example.com'));
@@ -297,10 +297,11 @@ test('confirm: an expired code says so; back to sign in; signing in unconfirmed 
   acct.backFromConfirm();
   assert.equal(acct.status, 'signed-out'); assert.equal(acct.view().confirm, null);
   // a wrong password says nothing about the address; the right one (by username) leads to the code page and a new mail
-  assert.equal((await acct.signIn({ identifier: 'Perseus', password: 'Wrong-pass-11' })).error, 'BAD_CREDENTIALS');
+  const publicName = fa.byEmail('perseus@example.com').profile.username; // (the generated public name signs in too, as a username always did)
+  assert.equal((await acct.signIn({ identifier: publicName, password: 'Wrong-pass-11' })).error, 'BAD_CREDENTIALS');
   fa.otpTtl = 3600; acct.codeTtlMs = 3600000;
   const mails = fa.mail.length;
-  const r = await acct.signIn({ identifier: 'Perseus', password: 'Gorgon-slayer9', remember: false });
+  const r = await acct.signIn({ identifier: publicName, password: 'Gorgon-slayer9', remember: false });
   assert.equal(r.ok, true); assert.equal(r.confirm, true); assert.equal(r.sent, true);
   assert.equal(acct.status, 'confirm'); assert.equal(acct.view().confirm.from, 'signin'); assert.equal(acct.view().confirm.email, 'perseus@example.com');
   assert.equal(fa.mail.length, mails + 1);
@@ -335,7 +336,7 @@ test('Google: system browser + loopback + PKCE; no profile yet -> "finish your a
   assert.equal(opened.pathname, '/auth/v1/authorize'); assert.equal(opened.searchParams.get('provider'), 'google');
   assert.equal(opened.searchParams.get('code_challenge_method'), 's256'); assert.ok(opened.searchParams.get('code_challenge').length >= 43);
   assert.match(opened.searchParams.get('redirect_to'), /^http:\/\/127\.0\.0\.1:4761[5-7]\/auth\/callback\?s=/);
-  assert.equal(acct.status, 'incomplete'); assert.equal(acct.view().need.username, true);
+  assert.equal(acct.status, 'incomplete'); assert.ok(!('username' in acct.view().need), 'no username is asked for (Roy 20.11)');
   assert.equal(acct.view().need.invite, true, 'a Google account needs an invitation code (account_status.needs_invite)');
   assert.equal(acct.gameSession(), null, 'the game gets no session before the account is finished');
   // the finish step's checks
@@ -343,8 +344,6 @@ test('Google: system browser + loopback + PKCE; no profile yet -> "finish your a
   assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true, inviteCode: 'nope' })).fields.inviteCode, 'INVITE_FORMAT');
   assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: iso(2015, 3, 3), gender: 'other', acceptTerms: true, inviteCode: CODE })).fields.birthDate, 'TOO_YOUNG');
   assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: false })).fields.acceptTerms, 'REQUIRED');
-  assert.equal((await acct.finish({ username: '', birthDate: ADULT, gender: 'other', acceptTerms: true })).fields.username, 'EMPTY');
-  assert.equal((await acct.finish({ username: 'taken_ONE', birthDate: ADULT, gender: 'other', acceptTerms: true, inviteCode: CODE })).fields.username, 'TAKEN');
   assert.equal(fa.codes.get(CODE), null, 'nothing was redeemed while the form was wrong');
   const wrong = await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true, inviteCode: 'ZZZZZZZZ' });
   assert.equal(wrong.ok, false); assert.equal(wrong.error, 'INVITE_INVALID'); assert.equal(wrong.fields.inviteCode, 'INVITE_INVALID');
@@ -353,11 +352,44 @@ test('Google: system browser + loopback + PKCE; no profile yet -> "finish your a
   const calls = fa.log.filter((l) => /rpc\/(redeem_invite|complete_profile)$/.test(l.path)).map((l) => l.path.split('/').pop());
   assert.deepEqual(calls.slice(-2), ['redeem_invite', 'complete_profile'], 'redeem_invite first, then complete_profile');
   assert.equal(fa.log.filter((l) => l.path.endsWith('/redeem_invite')).pop().body.p_code, CODE);
-  assert.equal(f.ok, true, JSON.stringify(f)); assert.equal(acct.status, 'signed-in'); assert.equal(acct.view().username, 'Gamer_g');
-  assert.equal(fa.byName('gamer_g').profile.terms_version, LEGAL.version);
+  assert.equal(f.ok, true, JSON.stringify(f)); assert.equal(acct.status, 'signed-in'); assert.match(acct.view().username, /^Player\d{4}$/, 'the typed username is not used: the server makes the name');
+  assert.equal(fa.byEmail('g.player@gmail.com').profile.terms_version, LEGAL.version);
   // remembered: the next start goes straight in
   assert.ok(fs.existsSync(file));
   const again = mk(); await again.start(); assert.equal(again.status, 'signed-in');
+});
+
+// (Roy 20.11: the codes are off for now; the other tests of that are at the end of this file)
+test('codes off: a Google account that was waiting for a code finishes without one (no redeem_invite)', async (t) => {
+  const { fa, mk } = await setup(t);
+  const acct = mk();
+  await acct.start();
+  let r = await acct.oauth('google', { remember: false });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.view().need.invite, true, 'codes on: asked for');
+  fa.invites = false; fa.legalInvite = false; // update private.invite_config set required = false;
+  r = await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.status, 'signed-in');
+  assert.equal(fa.log.filter((l) => l.path.endsWith('/redeem_invite')).length, 0);
+  // and a new Google account while the codes are off is never asked for one
+  const b = mk(); await b.start(); await b._inviteCheck();
+  await new Promise((res) => setTimeout(res, 400)); // (the first sign-in's loopback port closes 300 ms after its answer)
+  fa.oauthIdentity.google = { ...fa.oauthIdentity.google, email: 'second.gamer@gmail.com' };
+  r = await b.oauth('google', { remember: false });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(b.status, 'incomplete'); assert.equal(b.view().need.invite, false);
+});
+
+// (Roy 20.11: the public name; the other tests of it are at the end of this file)
+test('change name: a Google account gets its name with no username asked, and may change it at once', async (t) => {
+  const { fa, mk } = await setup(t, { fa: { invites: false } });
+  const acct = mk(); await acct.start();
+  await new Promise((res) => setTimeout(res, 400)); // (the loopback port of the test before closes 300 ms after its answer)
+  assert.equal((await acct.oauth('google', { remember: false })).ok, true);
+  assert.equal(acct.status, 'incomplete');
+  const f = await acct.finish({ birthDate: ADULT, gender: 'other', acceptTerms: true });
+  assert.equal(f.ok, true, JSON.stringify(f));
+  assert.match(acct.view().username, /^Player\d{4}$/);
+  assert.equal(fa.log.filter((l) => l.path.endsWith('/complete_profile')).pop().body.p_username, null);
+  assert.equal((await acct.changeName({ username: 'Gaia_g' })).ok, true); assert.equal(acct.view().username, 'Gaia_g');
 });
 
 test('Facebook is gone (Roy 2.11, v5): refused before any browser opens; the loopback refuses a wrong nonce; cancel', async (t) => {
@@ -381,7 +413,7 @@ test('an old in-game account (no birth date / terms) and new terms: both are ask
   fa.addUser({ username: 'Oldie', email: 'oldie@players.serpents-oath.invalid', password: 'old-pass-12' });
   await acct.start();
   assert.equal((await acct.signIn({ identifier: 'oldie', password: 'old-pass-12' })).ok, true);
-  assert.equal(acct.status, 'incomplete'); assert.equal(acct.view().need.username, false);
+  assert.equal(acct.status, 'incomplete');
   assert.equal((await acct.finish({ birthDate: ADULT, gender: 'male', acceptTerms: true })).ok, true);
   await acct.signOut();
   fa.addUser({ username: 'Stale', email: 'stale@example.com', password: 'stale-pass-1', birth_date: ADULT, gender: 'male', terms_version: '2020-01-01' });
@@ -470,8 +502,133 @@ test('the launcher\'s legal texts are the game\'s (tools/sync-legal.mjs) and com
   const mig = fs.readFileSync(path.join(here, '..', '..', 'server', 'supabase', 'migrations', '20261109160000_account_profile.sql'), 'utf8');
   assert.ok(mig.includes(`"terms_version": "${LEGAL.version}", "min_age": ${LEGAL.minAge}`));
 });
+// ---------------------------------------------------------------------------------------------------- the codes off (Roy 20.11)
+test('rules: the registration form does not check the code only when needInvite is exactly false', () => {
+  assert.deepEqual(R.registerProblems(regForm({ inviteCode: '' }), TODAY, { needInvite: false }), {});
+  assert.deepEqual(R.registerProblems(regForm({ inviteCode: 'x' }), TODAY, { needInvite: false }), {}, 'not validated at all');
+  assert.equal(R.registerProblems(regForm({ inviteCode: '' }), TODAY, { needInvite: true }).inviteCode, 'EMPTY');
+  assert.equal(R.registerProblems(regForm({ inviteCode: '' }), TODAY, {}).inviteCode, 'EMPTY');
+  assert.equal(R.registerProblems(regForm({ inviteCode: '' }), TODAY).inviteCode, 'EMPTY', 'as before when nothing is said');
+});
+
+test('codes off (legal_info.invite_required = false): register asks for no code and signs up without one', async (t) => {
+  const { fa, acct } = await setup(t, { fa: { invites: false } });
+  fa.legalInvite = false;
+  assert.equal(acct.view().inviteRequired, true, 'before the server answers: the code is asked for');
+  await acct.start(); await acct._inviteCheck();
+  assert.equal(acct.view().inviteRequired, false);
+  const r = await acct.register(regForm({ inviteCode: '' }));
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.status, 'signed-in');
+  assert.ok(fa.byEmail('perseus@example.com'));
+  assert.equal(fa.codes.get(CODE), null, 'no code was used');
+});
+
+test('codes on: a server that says invite_required = true, one that does not say, and one that is down all ask for the code', async (t) => {
+  for (const says of [true, undefined, null, 'false', 0]) {
+    const { fa, acct } = await setup(t);
+    fa.legalInvite = says;
+    await acct.start(); await acct._inviteCheck();
+    assert.equal(acct.view().inviteRequired, true, String(says));
+    const r = await acct.register(regForm({ inviteCode: '' }));
+    assert.equal(r.ok, false); assert.equal(r.fields.inviteCode, 'EMPTY', String(says));
+    assert.equal(fa.log.filter((l) => l.path === '/auth/v1/signup').length, 0);
+  }
+  const { fa, acct } = await setup(t);
+  await acct.start(); fa.down = true;
+  assert.equal(await acct._inviteCheck(), false); assert.equal(acct.view().inviteRequired, true, 'not reached: asked for');
+});
+
+test('the codes are turned back on in the DB: the next sign-up asks for the code again (no new launcher)', async (t) => {
+  const { fa, acct } = await setup(t, { fa: { invites: false } });
+  fa.legalInvite = false;
+  await acct.start(); await acct._inviteCheck();
+  assert.equal(acct.view().inviteRequired, false);
+  const seen = []; acct.on('change', (v) => seen.push(v.inviteRequired));
+  fa.invites = true; fa.legalInvite = true; // update private.invite_config set required = true;
+  let r = await acct.register(regForm({ inviteCode: '' }));
+  assert.equal(r.ok, false); assert.equal(r.fields.inviteCode, 'EMPTY');
+  assert.equal(acct.view().inviteRequired, true); assert.ok(seen.includes(true), 'the page is told (the field comes back)');
+  r = await acct.register(regForm());
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(fa.codes.get(CODE), fa.byEmail('perseus@example.com').id);
+});
+
 test('the launcher talks to the game\'s own Supabase project (the same public URL and key as js/online/config.js)', () => {
   const cfg = fs.readFileSync(path.join(here, '..', '..', 'js', 'online', 'config.js'), 'utf8');
   assert.ok(cfg.includes(`'${OFFICIAL.supabaseUrl}'`)); assert.ok(cfg.includes(`'${OFFICIAL.supabaseKey}'`));
   assert.ok(!/service_role|secret/i.test(OFFICIAL.supabaseKey));
+});
+
+// ---------------------------------------------------------------------------------------------------- the public name (Roy 20.11)
+test('the public name: sign-up sends no username and gets Player####; the address signs in; nothing asks for a username', async (t) => {
+  const { fa, acct } = await setup(t);
+  await acct.start();
+  const r = await acct.register(regForm({ username: undefined }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const name = acct.view().username;
+  assert.match(name, /^Player\d{4}$/); assert.equal(R.usernameProblem(name), null, 'valid by the username rules');
+  assert.equal(acct.view().email, 'perseus@example.com'); assert.equal(acct.view().nameChangeAt, null, 'never changed: it may be changed now');
+  assert.equal(fa.log.filter((l) => l.path.endsWith('/username_status')).length, 0, 'no username to check');
+  await acct.signOut();
+  assert.equal((await acct.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' })).ok, true, 'sign-in with the address');
+  await acct.signOut();
+  assert.equal((await acct.signIn({ identifier: name, password: 'Gorgon-slayer9' })).ok, true, 'the public name still signs in, as a username did');
+  // two accounts never share a generated name
+  for (let i = 0; i < 40; i++) fa.addUser({ username: fa.newName(), email: `p${i}@example.com`, password: 'x' });
+  assert.equal(new Set([...fa.users.values()].map((u) => u.profile.username_norm)).size, fa.users.size);
+});
+
+test('the public name: an existing account keeps its name and signs in with it', async (t) => {
+  const { fa, acct } = await setup(t);
+  fa.addUser({ username: 'Atalanta', email: 'ata@example.com', password: 'Golden-apple1', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
+  await acct.start();
+  assert.equal((await acct.signIn({ identifier: 'atalanta', password: 'Golden-apple1' })).ok, true);
+  assert.equal(acct.view().username, 'Atalanta'); assert.equal(acct.view().nameChangeAt, null);
+});
+
+test('change name: the first change at once; a second inside 90 days refused with the day; allowed after; bad names refused', async (t) => {
+  const { fa, acct, mk, file } = await setup(t);
+  fa.addUser({ username: 'Medusa', email: 'medusa@example.com', password: 'Stone-gaze-1', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
+  await acct.start();
+  assert.equal((await acct.changeName({ username: 'Anyone' })).error, 'SIGNED_OUT');
+  assert.equal((await acct.register(regForm({ remember: true }))).ok, true);
+  const first = acct.view().username;
+  const calls = () => fa.log.filter((l) => l.path.endsWith('/change_username')).length;
+  // checked here first, nothing sent
+  for (const [name, why] of [['', 'EMPTY'], ['ab', 'LENGTH'], ['has space', 'CHARS'], ['9lives', 'START'], ['Admin', 'RESERVED'], ['x'.repeat(17), 'LENGTH']]) {
+    const r = await acct.changeName({ username: name });
+    assert.equal(r.ok, false); assert.equal(r.error, 'FORM'); assert.equal(r.fields.username, why, name);
+  }
+  let r = await acct.changeName({ username: first });
+  assert.equal(r.error, 'USERNAME_SAME'); assert.equal(r.fields.username, 'USERNAME_SAME');
+  assert.equal(calls(), 0);
+  r = await acct.changeName({ username: 'medusa' });
+  assert.equal(r.ok, false); assert.equal(r.error, 'USERNAME_TAKEN'); assert.equal(r.fields.username, 'USERNAME_TAKEN');
+  assert.equal(acct.view().username, first); assert.equal(acct.view().nameChangeAt, null, 'a refused change does not start the wait');
+  // the first change: immediate
+  const seen = []; acct.on('change', (v) => seen.push(v.username));
+  r = await acct.changeName({ username: '  Perseus_7 ' });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.username, 'Perseus_7');
+  assert.equal(acct.view().username, 'Perseus_7'); assert.ok(seen.includes('Perseus_7'), 'the page is told');
+  assert.equal(fa.log.filter((l) => l.path.endsWith('/change_username')).pop().body.p_username, 'Perseus_7');
+  const next = Date.parse(acct.view().nameChangeAt);
+  assert.ok(Math.abs(next - Date.now() - 90 * 86400e3) < 60000, 'the next change: 90 days on');
+  assert.equal(JSON.parse(JSON.stringify(acct.view())).username, 'Perseus_7');
+  // a second change too soon: the server refuses, with the day
+  r = await acct.changeName({ username: 'Perseus_8' });
+  assert.equal(r.ok, false); assert.equal(r.error, 'USERNAME_CHANGE_WAIT'); assert.equal(Date.parse(r.nextChange), next);
+  assert.equal(acct.view().username, 'Perseus_7');
+  fa.clockSkew = 89 * 86400e3;
+  assert.equal((await acct.changeName({ username: 'Perseus_8' })).error, 'USERNAME_CHANGE_WAIT', 'day 89: still too soon');
+  // after 90 days
+  fa.clockSkew = 90 * 86400e3 + 60000;
+  r = await acct.changeName({ username: 'Perseus_8' });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.view().username, 'Perseus_8');
+  // the old name is free for someone else; the new one signs in; the remembered account shows the new name
+  assert.equal(fa.byName('perseus_7'), null);
+  assert.ok(fs.existsSync(file));
+  const again = mk(); await again.start();
+  assert.equal(again.status, 'signed-in'); assert.equal(again.view().username, 'Perseus_8');
+  await again.signOut();
+  assert.equal((await again.signIn({ identifier: 'perseus_8', password: 'Gorgon-slayer9' })).ok, true);
+  assert.equal((await again.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' })).ok, true);
 });

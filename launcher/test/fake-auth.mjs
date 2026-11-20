@@ -69,11 +69,15 @@ export class FakeAuth {
     if (p.terms_version !== this.termsVersion) return 'TERMS_OUTDATED';
     return null;
   }
+  // 20261230110000_auto_username.sql: a free generated public name (Player + 4 digits), and when the name may next be changed
+  newName() { for (;;) { const c = 'Player' + crypto.randomInt(1000, 10000); if (!this.byName(c)) return c; } }
+  nextChange(p) { const at = p.username_changed_at ? p.username_changed_at + 90 * 86400e3 : 0; return at > this.now() ? new Date(at).toISOString() : null; }
+  now() { return Date.now() + (this.clockSkew || 0); } // (clockSkew: the tests move the server's clock forward)
   status(u) {
     const p = u.profile, inv = this.invited(u);
     if (!p) return { has_profile: false, ready: false, problem: inv ? 'NO_PROFILE' : 'INVITE_REQUIRED', needs_invite: !inv, terms_current: this.termsVersion, min_age: 13 };
     const pr = inv ? this.problem(p) : 'INVITE_REQUIRED';
-    return { has_profile: true, username: p.username, is_admin: p.is_admin, birth_date: p.birth_date, gender: p.gender, terms_version: p.terms_version, terms_accepted_at: p.terms_accepted_at, problem: pr, ready: !pr, needs_invite: !inv, terms_current: this.termsVersion, min_age: 13 };
+    return { has_profile: true, username: p.username, is_admin: p.is_admin, birth_date: p.birth_date, gender: p.gender, terms_version: p.terms_version, terms_accepted_at: p.terms_accepted_at, problem: pr, ready: !pr, needs_invite: !inv, terms_current: this.termsVersion, min_age: 13, username_next_change: this.nextChange(p) };
   }
   session(u) {
     const at = 'at_' + rid(), rt = 'rt_' + rid();
@@ -124,8 +128,10 @@ export class FakeAuth {
     if (P === '/auth/v1/signup') {
       if (this.byEmail(j.email)) return send(422, { error_code: 'user_already_exists', msg: 'User already registered' });
       if (R.emailProblem(j.email)) return send(400, { error_code: 'email_address_invalid', msg: 'Email address is invalid' });
-      const d = j.data || {};
+      const d = { ...(j.data || {}) };
       // the sign-up trigger (the invitation gate first: GoTrue shows only "Database error saving new user"): every detail checked; a refusal is GoTrue's 500 "Database error saving new user"
+      const auto = String(d.username ?? '').trim() === ''; // (no username: the server makes the public name)
+      if (auto) d.username = this.newName();
       const bad = R.usernameProblem(d.username) || this.byName(d.username) || this.problem({ birth_date: d.birth_date, gender: d.gender, terms_version: d.terms_version });
       if (bad) return send(500, { msg: 'Database error saving new user' });
       if (this.invites && this.useCode(d.invite_code, null)) return send(500, { msg: 'Database error saving new user' }); // (a code is used up only by a sign-up that works)
@@ -190,7 +196,8 @@ export class FakeAuth {
 
     // ---- the account functions (PostgREST /rpc)
     const fn = P.startsWith('/rest/v1/rpc/') ? P.slice(13) : null;
-    if (fn === 'legal_info') return send(200, { terms_version: this.termsVersion, min_age: 13 });
+    // (legalInvite: undefined = a server before 20261230100000_invite_optional.sql, which does not say; else what it says)
+    if (fn === 'legal_info') return send(200, { terms_version: this.termsVersion, min_age: 13, ...(this.legalInvite === undefined ? {} : { invite_required: this.legalInvite }) });
     if (fn === 'username_status') { const pr = R.usernameProblem(j.p_username); return send(200, pr ? 'INVALID:' + pr : this.byName(j.p_username) ? 'TAKEN' : 'AVAILABLE'); }
     if (fn === 'login_email') { const usr = this.byName(j.p_username); return send(200, usr && usr.password && usr.password === j.p_password ? usr.email : null); }
     if (fn === 'account_status') { const w = this.who(req); return w ? send(200, this.status(w)) : send(401, { code: 'PGRST301', message: 'JWT expired' }); }
@@ -209,10 +216,22 @@ export class FakeAuth {
         if (w.profile.birth_date && w.profile.birth_date !== j.p_birth_date) return p0001('BIRTH_DATE_LOCKED');
         Object.assign(w.profile, { birth_date: j.p_birth_date, gender: j.p_gender, terms_version: j.p_terms_version, terms_accepted_at: new Date().toISOString() });
       } else {
-        const up = R.usernameProblem(j.p_username); if (up) return p0001('USERNAME_INVALID:' + up);
-        if (this.byName(j.p_username)) return p0001('USERNAME_TAKEN');
-        w.profile = { username: j.p_username, username_norm: j.p_username.toLowerCase(), birth_date: j.p_birth_date, gender: j.p_gender, terms_version: j.p_terms_version, terms_accepted_at: new Date().toISOString(), is_admin: false };
+        const un = String(j.p_username ?? '').trim() === '' ? this.newName() : j.p_username; // (no username: the server makes the public name)
+        const up = R.usernameProblem(un); if (up) return p0001('USERNAME_INVALID:' + up);
+        if (this.byName(un)) return p0001('USERNAME_TAKEN');
+        w.profile = { username: un, username_norm: un.toLowerCase(), birth_date: j.p_birth_date, gender: j.p_gender, terms_version: j.p_terms_version, terms_accepted_at: new Date().toISOString(), is_admin: false };
       }
+      return send(200, this.status(w));
+    }
+    if (fn === 'change_username') { // 20261230110000_auto_username.sql: at once the first time, then once in 90 days
+      const w = this.who(req); if (!w) return send(401, { code: 'PGRST301', message: 'JWT expired' });
+      if (!w.profile) return p0001('NO_PROFILE');
+      if (this.nextChange(w.profile)) return p0001('USERNAME_CHANGE_WAIT');
+      const name = String(j.p_username ?? '').trim().normalize('NFKC'), up = R.usernameProblem(name);
+      if (up) return p0001('USERNAME_INVALID:' + up);
+      if (name === w.profile.username) return p0001('USERNAME_SAME');
+      const other = this.byName(name); if (other && other !== w) return p0001('USERNAME_TAKEN');
+      Object.assign(w.profile, { username: name, username_norm: name.toLowerCase(), username_changed_at: this.now() });
       return send(200, this.status(w));
     }
     // ---- HERCULES Anti-Cheat (server/supabase/migrations/20261110200000_hercules.sql) and ac_client_report (..._anticheat.sql):
