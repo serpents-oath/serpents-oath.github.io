@@ -91,6 +91,36 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   `perf_combat` 9/9; failing as on master (same checks fail there): `online_authority` f/f2/g (37/41; master 33/41), `online_mobs`
   'scale' (62/63), `online_mobs_r36` #5 + a three.js `isReady` page error (21/23), `combat57` float-text sizes (57/70; master
   56/70), `online_bestiary` 6 (vs its old ref 4689dcf; master fails the same two). esbuild bundle builds.
+## 2026-11-20 — Faster browser tests (branch `fasttests`)
+- **Asked (Roy 20.11):** every task takes long because the browser regression tests are slow; make the tests faster, once.
+- **Measured first (headless Chromium, software GL, 960x540, one page):** server 0 s, browser launch 0.2 s, boot to play ~12 s a
+  page (world build in JS; the `play=1` dev start already skips the home screen, the opening and the menus), then **one drawn
+  frame takes ~0.5 s**: the game runs at ~2 frames a second (0.4 game seconds in 3 real ones), every `page.evaluate` waits for
+  the frame in progress (~0.2 s), a screenshot 2-4 s. Viewport 1280x720 vs 960x540, `gfx=low`, `rscale=.5`, `hires=0`,
+  `--in-process-gpu`: no real difference (2.3-3.3 frames a second). With the 3D draw skipped: 27 frames a second, game time in
+  real time, a screenshot 0.3 s. So the time goes to drawing and to boot, not to fixed sleeps (most tests already wait on the
+  game's own clock).
+- **Changed (tests and docs only, no game file):** `tests/jobs_testkit.mjs`: `noDraw(page)` / `drawAgain(page)` (the test page
+  swaps `g.R.render` for a camera-matrix update), `openGame(..., { draw: false })`, `NODRAW=1` for every `openGame` page,
+  `until`, `frames`, `gameWait`, `settled` (conditions in place of fixed sleeps), `KIT_TIMING=1` (prints boot / sleeps /
+  screenshots), `--disable-dev-shm-usage` in `browserUp`. New `tests/testmap.mjs` (the one map from changed files to tests: the
+  regression-test skill's list moved in and extended, plus `NODRAW_OK`, the tests verified draw-free) and `tests/pick.mjs` (git
+  range -> smallest set; `--run`: one browser at a time, free port, static server where needed, pictures off, `NODRAW=1` for
+  the listed tests). `tests/windows_drag.mjs`: its three fixed sleeps per window wait on the window instead (shown and still /
+  gone, capped at the old sleep). `tests/fateforge.mjs` skips the draw (DOM and rules; `SHEET` or `NODRAW=0` draws). The skill
+  `regression-test` and `CLAUDE.md` point at the two new files.
+- **No new query parameter:** none was needed; skipping the draw from the first frame did not shorten boot (12.6 s vs 12.8 s).
+- **Before -> after (one run each, same PASS / FAIL lines both ways; the machine was shared, load ~4):** windows_drag 243 -> 75 s
+  (36/36); inv156_inventory 256 -> 77 s; shift_run 260 -> 45 s; shop_fast 218 -> 151 s; shop_sell 131 -> 82 s; vitals 125 -> 85 s;
+  skills_cd 95 -> 57 s; weapon_stats 80 -> 57 s; ult_hidden 65 -> 45 s; pq172 55 -> 36 s; hudbar 142 -> 112 s; fateforge 34 -> 28 s;
+  knockback 41 -> 38 s; sell3x_dock 30 -> 28 s; attack_speed, attack_rate, dmgstick unchanged (12-27 s, all boot). What is left is
+  boot: 11-14 s a page, and these tests open 1-8 pages.
+- **Not draw-free (left as they were):** potions (136 s; without the draw 2 checks fail: a heal is read 3 hp of regeneration
+  later), quest_ui (160 s; the touch tap on the fold button fails).
+- **Seen, not touched (the same on master, with and without the draw):** shift_run 14/2, vitals 76/4, shop_sell 58/12, shop_fast
+  49/9, attack_speed 16/1, weapon_stats 23/1, skills_cd 23/3, shop_names 5/1.
+- **Not verified:** the other ~100 browser tests under `NODRAW=1` (not in the list, so they run as before); tests that launch
+  their own browser do not read `NODRAW`; `pick.mjs --run` was run on 5 tests, not on a whole picked set; bundle check passes.
 
 ## 2026-11-20 — Tartarus: 43,200 hit points, up to 20 chosen, every blow a fixed count (branch `tart4`)
 - **Asked (Roy 20.11):** "Make the calculation: 20 people take part, each one deals about 12 every second, and the fight should be

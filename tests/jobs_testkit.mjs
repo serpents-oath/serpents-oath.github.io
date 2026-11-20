@@ -27,7 +27,38 @@ export async function tierGrowthBad(root = ROOT) {
 }
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
 export const SHOTS = process.env.SHOTS || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/jobs-shots'; // (the final pictures: SHOTS=/mnt/project-files/serpents-oath/fixes-2710/jobs)
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Roy 20.11 (faster tests). On this sandbox's software GL one drawn frame takes ~0.5 s, so the game runs at ~2 frames a second and
+// a page answers a test's call only between frames; with the 3D draw skipped the same page runs at real time (measured: 27 frames a
+// second, game time 10x faster, a screenshot 0.3 s for 2-4 s). Nothing in the game changes: the test page swaps g.R.render.
+//   NODRAW=1          every openGame page skips the 3D draw (only for tests listed as draw-free in tests/testmap.mjs)
+//   KIT_TIMING=1      at the end prints where the time went: pages booted, boot s, fixed sleeps s, screenshots s
+const NODRAW = process.env.NODRAW === '1', TIMING = process.env.KIT_TIMING === '1';
+const spent = { t0: Date.now(), pages: 0, boot: 0, sleep: 0, shots: 0, nshots: 0 };
+if (TIMING) process.on('exit', () => console.log(`KIT_TIMING total ${((Date.now() - spent.t0) / 1000).toFixed(1)} s | ${spent.pages} page(s) booted in ${(spent.boot / 1000).toFixed(1)} s | fixed sleeps ${(spent.sleep / 1000).toFixed(1)} s | ${spent.nshots} screenshot(s) ${(spent.shots / 1000).toFixed(1)} s${NODRAW ? ' | NODRAW' : ''}`));
+export const sleep = (ms) => { spent.sleep += ms; return new Promise((r) => setTimeout(r, ms)); };
+// the 3D draw off on this page (the camera's matrices are still brought up to date, as a draw would: picking and screen positions
+// keep working). The loop, the input, the HUD and every rule run as in play; what the canvas shows stays the last drawn frame, so
+// not for a test that looks at pixels or at what a draw leaves behind (draw calls, shadow maps, compiled programs)
+export const noDraw = (page) => page.evaluate(() => { const R = __g.R; if (R.__draw) return; R.__draw = R.render; R.render = () => { R.camera?.updateMatrixWorld(); }; });
+export const drawAgain = (page) => page.evaluate(() => { const R = __g.R; if (R.__draw) { R.render = R.__draw; delete R.__draw; } });
+// wait on a condition in the page instead of a fixed sleep: fn runs in the page (as page.waitForFunction), checked every 50 ms
+export const until = (page, fn, arg = null, timeout = 120000) => page.waitForFunction(fn, arg, { timeout, polling: 50 });
+// n more game frames have run (a click's effect, a window's first layout), however long a frame takes on this machine
+export const frames = (page, n = 2) => page.evaluate((n) => new Promise((r) => { let k = 0; const f = () => (++k > n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+// the element is shown and its box has stood still (2 frames and `still` ms): a window that has finished opening or landing.
+// Gives up after `max` ms, so in place of `sleep(max)` it is never slower; false = it never showed or never stood still
+export const settled = (page, sel, max = 700, still = 150) => page.evaluate(({ sel, max, still }) => new Promise((r) => {
+  const t0 = performance.now(); let last = null, since = 0, n = 0;
+  const f = () => {
+    const now = performance.now(), e = document.querySelector(sel), b = e && e.getClientRects().length ? e.getBoundingClientRect() : null;
+    const k = b ? [b.x, b.y, b.width, b.height].map((v) => v.toFixed(1)).join() : null;
+    if (k === null || k !== last) { last = k; since = now; n = 0; } else n++;
+    if (k !== null && n >= 2 && now - since >= still) r(true); else if (now - t0 >= max) r(false); else requestAnimationFrame(f);
+  };
+  f();
+}), { sel, max, still });
+// s seconds of GAME time have passed (a cooldown, a buff's length): the same wait on a slow and on a fast machine
+export const gameWait = (page, s, timeout = 600000) => page.waitForFunction(({ s, key }) => { const g = __g; window[key] ??= g.time; if (g.time - window[key] >= s) { delete window[key]; return true; } return false; }, { s, key: '__gw' + Math.random().toString(36).slice(2) }, { timeout, polling: 50 });
 
 let pass = 0, fail = 0;
 export const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`); return !!cond; };
@@ -51,17 +82,19 @@ export async function masterTree(ref, dir) {
 
 export async function browserUp() {
   const { chromium } = await import(PW);
-  return chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  return chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'] }); // (no /dev/shm: the container is short of memory)
 }
-// a page in play: mode 'online' or 'campaign'; q: more of the query
-export async function openGame(browser, port, { mode = 'online', lvl = 40, q = '', w = 1280, h = 720, label = '', lang = 'en' } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+// a page in play: mode 'online' or 'campaign'; q: more of the query; draw: false = the 3D draw skipped once in play (noDraw above)
+export async function openGame(browser, port, { mode = 'online', lvl = 40, q = '', w = 1280, h = 720, label = '', lang = 'en', draw = !NODRAW } = {}) {
+  const t0 = Date.now(), ctx = await browser.newContext({ viewport: { width: w, height: h } });
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', label, String(e.stack || e).slice(0, 400)); });
   await page.goto(`http://localhost:${port}/index.html?${/[?&]mouse=/.test(q) ? '' : 'mouse=0&'}play=1&nohow=1&nosave=1&lang=${lang}&mode=${mode}&lvl=${lvl}&story=ch2&place=elaia&hour=11${q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
-  await sleep(1200);
+  if (!draw) await noDraw(page);
+  await sleep(1200); spent.sleep -= 1200; spent.pages++; spent.boot += Date.now() - t0;
+  if (TIMING) { const wt = page.waitForTimeout.bind(page), sh = page.screenshot.bind(page); page.waitForTimeout = (ms) => { spent.sleep += ms; return wt(ms); }; page.screenshot = async (...a) => { const s = Date.now(); try { return await sh(...a); } finally { spent.nshots++; spent.shots += Date.now() - s; } }; }
   return { page, ctx, errors };
 }
 export async function shot(page, name) {

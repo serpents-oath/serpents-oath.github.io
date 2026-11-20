@@ -21,7 +21,7 @@
 //          whole chain (every source, recipes 01-05, the catalysts, the direct Divine): P10/P50/P90 days, active and casual.
 //   node tests/fateforge.mjs [rules|sim|ui]        Env: PORT (default 9781), SHEET
 // Prints one line per check and "FATEFORGE: n passed, m failed"; exits 1 on any failure.
-import { ok, tally, ROOT, serve, sleep } from './jobs_testkit.mjs';
+import { ok, tally, ROOT, serve, sleep, noDraw } from './jobs_testkit.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -214,15 +214,20 @@ if (want('ui')) {
   try {
     const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
     const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
+    // Roy 20.11 (faster tests): the checks read the window's DOM and the rules, not the picture, so the 3D draw is skipped (a
+    // drawn frame takes ~0.5 s here and every click waits for one). SHEET (the pictures) or NODRAW=0 keeps the draw
+    const fast = (page) => (process.env.SHEET || process.env.NODRAW === '0' ? null : noDraw(page));
     // Roy 20.11: the campaign's alchemist has no Fateforge; first a look at it, then the online dev start (no character: the
     // local roll stands in for the server's)
     await page.goto(`http://localhost:${PORT}/index.html?play=1&lang=en&nohow=1&nosave=1&lvl=60`, { timeout: 600000 });
-    await page.waitForFunction(() => window.__g?.hero && __g.fusion && __g.fateforge && !document.getElementById('loading'), null, { timeout: 600000, polling: 1000 });
+    await page.waitForFunction(() => window.__g?.hero && __g.fusion && __g.fateforge && !document.getElementById('loading'), null, { timeout: 600000, polling: 100 });
+    await fast(page);
     await page.evaluate(() => { __g.fusion.open(null); }); await page.waitForSelector('.fusion', { timeout: 60000 }); await sleep(400);
     const camp = await page.evaluate(() => ({ tabs: document.querySelectorAll('.fusion .ff-tab').length, avail: __g.fateforge.available() }));
     ok('ui: campaign: the alchemist\'s window has no Fateforge tab (Fusion only)', camp.tabs === 0 && camp.avail === false, camp);
     await page.goto(`http://localhost:${PORT}/index.html?play=1&lang=en&nohow=1&nosave=1&lvl=60&mode=online`, { timeout: 600000 });
-    await page.waitForFunction(() => window.__g?.hero && __g.fusion && __g.fateforge && !document.getElementById('loading'), null, { timeout: 600000, polling: 1000 });
+    await page.waitForFunction(() => window.__g?.hero && __g.fusion && __g.fateforge && !document.getElementById('loading'), null, { timeout: 600000, polling: 100 });
+    await fast(page);
     const sw = 'set_argive_sword1@37^e', bt = 'set_argive_boots@37';
     await page.evaluate(({ sw, bt }) => { const g = __g, H = g.hero; H.addWeapon(sw); H.addGear(bt); H.addGear(bt + ':ff1DVD'); H.wear(bt + ':ff1DVD', 'feet'); for (const [id, n] of [['ff_thr_001', 6], ['ff_thr_002', 4], ['ff_thr_005', 2], ['drachma', 20000]]) H.addItem(id, n); }, { sw, bt });
     await page.evaluate(() => { __g.fusion.open(null); });

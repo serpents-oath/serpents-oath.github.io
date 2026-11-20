@@ -23,20 +23,25 @@ argument-hint: "[changed files or system]"
 | **Launcher** | `cd launcher && node --test test/*.test.mjs` (unit). The e2e tests need Electron and xvfb (headers in `launcher/test/e2e*.mjs`) | account, hercules, install, manifest, minsize, selfupdate, stickykeys, winshape |
 
 ## Map changed files to tests (run the row, not the whole suite)
-- `js/online/jobs*`, `jobt1*`, `jobskills*`, `jobtree*` → the jobs_* tests for the affected job, plus jobs_core and jobs_synergy
-- `js/online/` trade, bank, social, craft, bestiary → online_trade/trade2, online_bank + bank_invite_sql, online_social, online_craft, online_bestiary
-- `js/online/realtime.js`, `layer.js`, `authority.js`, `mobs.js` → online_sync, online_authority, online_mobs, remote_vfx
-- `server/supabase/migrations/*` → the matching *_sql test, server_checks, and `node server/supabase/make-setup.mjs --check`
-- `js/skill*`, `js/cast.js`, `js/hitfx.js`, `js/hitreact.js` → skills_combat, skills_catalog, hitfx, hitreact, attack_speed
-- `js/satchel.js`, `itemkit.js`, `gear*`, `shops.js`, `potions.js` → items_test, inv_use, inv_drop, gear_ui, shop_sell, potions
-- `js/quest*`, `npcs.js`, `story.js` → quest_ui, quest_parallel, questmap, quest_exp
-- `js/pacing.js`, `progress.js`, `rpg.js` → pacing_sim, verify_pacing, online_balance, online_stats
-- `js/world.js`, `chunks.js`, `chunkworker.js`, `terrain.js` → chunk_worker, v31_world, trees, city_exits, wings_swim
-- `js/render.js`, `rigbatch.js`, `animlod.js`, `viewcull.js`, `seethru.js` → perfhud, see_through, crowd and perf probes (`/performance-audit`)
-- `js/ui.js`, `style.css`, `hudopts.*`, `i18n.js`, `winmgr.js` → readability, r33_ui, r33_win, hudbar, settings_v2
-- `js/input.js`, `controls.js`, `gamepad.js`, `keyboard.js` → gamepad, r33_cursor, r33_camera, shift_run, nopause
-- `hercules/` → hercules_badge, hercules_sql, anticheat, and launcher `hercules.test.mjs`
-- `launcher/**` → launcher node --test, then e2e only if the UI or install flow changed
+The map is data now: `tests/testmap.mjs` (one row per system: a path pattern and its tests). Do not keep a second list here.
+- `node tests/pick.mjs [git range]` prints the smallest set for what changed (default: against `master`, committed or not);
+  `--files a,b` takes file names instead. It also picks a changed test itself, the tests named after a changed file, and for a
+  migration the `*_sql` tests its file name names plus `make-setup --check`. Files nothing maps are listed as "not covered".
+- `node tests/pick.mjs [range] --run` runs them one after another: a free port each, a static server for the tests that need
+  one, pictures off, and before every browser test it waits until no other Chromium runs (one browser in the container).
+  `--only a,b` runs named tests under the same rules.
+- New system or new test: add a row to `tests/testmap.mjs`.
+
+## Faster browser runs (Roy 20.11)
+- On the sandbox's software GL a drawn frame takes about 0.5 s, so the game runs at ~2 frames a second and that, not the fixed
+  sleeps, is where a browser test's time goes (boot is ~12 s a page). `NODRAW=1` (read by `openGame` in
+  `tests/jobs_testkit.mjs`) skips the 3D draw on the test's pages: the game then runs in real time.
+- Only for tests that never look at the picture (pixels, draw calls, screenshots). The verified ones are `NODRAW_OK` in
+  `tests/testmap.mjs`; `pick.mjs --run` uses it for those by itself (`--draw` runs them as written). Before adding a test to the
+  list, run it both ways and compare the PASS/FAIL lines.
+- Writing or fixing a test: use the kit's `until(page, fn)`, `frames(page, n)` and `gameWait(page, seconds)` in place of fixed
+  sleeps, and `openGame(..., { draw: false })` or `noDraw(page)` when the test is about rules and DOM, not the picture.
+  `KIT_TIMING=1` prints where a test's time went (boot, fixed sleeps, screenshots).
 
 ## Output
 One line per test (name, pass/fail count, time), each failure with its first FAIL line, and whether it is a known flake (online_authority is flaky at double density) or new.
