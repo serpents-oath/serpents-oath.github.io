@@ -28,8 +28,10 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   shop runs one 1-second timer for the time left.
 - **Verified:** `node tests/shopstock.mjs` 48/48 (clock, determinism, band, rotation, 120+, hall / priest / trader, state = own list
   + shelf, buy, grace, refusals); an online dev start (headless, Hebrew, 960x540): 36 towns read, own lists identical, a buy and
-  a refused stale key at Rhodes, no page error; esbuild bundle ok. Not verified: a real server session, the campaign in a browser,
-  the gamepad on the new line, Spanish in the window.
+  a refused stale key at Rhodes, no page error; esbuild bundle ok. Browser tests: sell3x_dock 17/17, wsys_sources 54/54,
+  shop_names 6/6 (its staged-rows check now skips the rotating rows that follow them); shop_fast 49/9 and shop_sell 67/3 as on
+  master; shop_fixes 19/1, shop174 12/2, shops95 22/4 fail the same checks on master. Not verified: a real server session, a
+  campaign buy in a browser, the gamepad on the new line, Spanish in the window.
 
 ## 2026-11-20 — Test triage: stale expectations updated, real bugs listed (branch `triage`)
 - **Asked (coordinator):** decide for every browser test failing on master whether the test is stale, the game is wrong, or it is this machine. Tests only; no game file changed.
