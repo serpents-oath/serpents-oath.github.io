@@ -34,13 +34,13 @@
 --   5. The 18 threads on private.ac_items (kind 'fate'); private.ac_item_level reads the level of an upgraded id as of its plain
 --      one (the anticheat's equip_level judged it as no level at all); private.c93_parse (the dual-wield rule) reads its kind
 --      as of its plain one (it emptied the off hand of an upgraded one-hand weapon).
--- Settings: private.online_config 'fateforge' { "enabled": false } (the JSON's feature_flag: OFF until Roy turns it on:
---   update private.online_config set value = jsonb_set(value, '{enabled}', 'true') where key = 'fateforge';  ).
+-- Settings: private.online_config 'fateforge' { "enabled": true } (Roy 20.11: "turn the threads system on online"; to turn it off:
+--   update private.online_config set value = jsonb_set(value, '{enabled}', 'false') where key = 'fateforge';  ).
 -- PROVISIONAL numbers (Roy's call): the bonuses (the JSON's "design examples"), the fees. The chances are the spec's own.
 -- Nothing here grants a role. Re-runnable (if not exists, create or replace, on conflict). Paste it after the newest migration.
 -- =====================================================================================================================
 
-insert into private.online_config (key, value) values ('fateforge', '{"enabled": false}'::jsonb) on conflict (key) do nothing;
+insert into private.online_config (key, value) values ('fateforge', '{"enabled": true}'::jsonb) on conflict (key) do nothing;
 create or replace function private.ff_on() returns boolean
 language sql stable security definer set search_path = ''
 as $$ select coalesce((select (value ->> 'enabled')::boolean from private.online_config where key = 'fateforge' and jsonb_typeof(value -> 'enabled') = 'boolean'), false) $$;

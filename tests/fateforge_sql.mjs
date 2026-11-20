@@ -64,8 +64,10 @@ const u1 = mkU('ff_a'), c1 = mkC(u1, 'Daedalus'), u2 = mkU('ff_b'), c2 = mkC(u2,
 const H0 = { weapon: SW, weapons: [SW], spare: { [SW]: 2 }, gearOwned: [BT, HM, job, ARR], gear: { feet: BT, head: HM }, items: { ff_thr_001: 3, ff_thr_002: 1, ff_thr_004: 1 } };
 save(c1, u1, { hero: H0 }); setDr(c1, 100000);
 
-// off by default
-ok('OFF by default: FF_DISABLED, nothing taken', att(u1, c1, SW, 'power') === 'FF_DISABLED' && hero(c1).items.ff_thr_001 === 3);
+// on by default (Roy 20.11); switched off it refuses and takes nothing
+ok('ON by default', pg.one(`select private.ff_on()::text`) === 'true');
+pg.q(`update private.online_config set value = jsonb_set(value, '{enabled}', 'false') where key = 'fateforge'`);
+ok('switched OFF: FF_DISABLED, nothing taken', att(u1, c1, SW, 'power') === 'FF_DISABLED' && hero(c1).items.ff_thr_001 === 3);
 pg.q(`update private.online_config set value = jsonb_set(value, '{enabled}', 'true') where key = 'fateforge'`);
 
 // refusals: nothing changes
