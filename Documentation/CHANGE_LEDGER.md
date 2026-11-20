@@ -3,6 +3,24 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — Salmon Toss flies as a real 3D salmon (branch `salmon`)
+- **Asked (Roy 20.11):** "The Salmon skill needs real improvement; it looks like a piece of rectangle flying in the air. Make it look like a fish."
+- **Cause:** the projectile was a flat voxel mask (21 x 8 cubes, 2 deep, plus an ink hull) set side-on to its flight and spun round the
+  flight axis: from the game camera a teal strip.
+- **Changed (`js/skillsv4/skills/ref.js`, SKL-000 `launch` hook only):** `salmonFish()` builds a 3D Atlantic salmon once (module level)
+  and pools it: tapered spindle body of flat-faceted rings, forked tail, dorsal/adipose/pectoral/pelvic/anal fins, eyes, silver-pink
+  flank and pale belly under a green-blue back, small dark spots, gill line, scale checker; light baked into vertex colours; 1.4 m.
+  Two meshes (body; tail on a joint) on ONE shared MeshBasicMaterial with voxel()'s settings (same program; fxrun draws both as one).
+  In flight (visual only): nose first on a low arc (nose up, then down), tipped on its side, body wag + tail whip, slight roll. No
+  per-frame allocation; geometry/material never disposed, pooled groups re-used. `warm.js` adds the fish's material to the sample
+  set (every job: Salmon Toss is everyone's). Damage, range, speed, cooldown, timing, hitbox, sounds, icon, contact FX unchanged.
+  Remote players replay the same `run` (net.js), so they see the same fish. The campaign has no v4 skills (flags.js), so no change there.
+- **Draws (online dev start, Marathon road, mid-flight, main view; sun pass drawn every other render):** before 49/77 per render
+  (fish 2 draws, 6,888 verts), after 48/76 (fish 1 draw, 1,284 verts): -1 draw.
+- **Verified:** headless Chromium shots before/after (normal camera + close-up), sheet `shots/salmon.jpg`; `tests/skillsv4_wiring.mjs on cast`
+  29/0 (SKL-000 casts, damage x1.05 of its blow, 10 mana, cd 4; no page errors); esbuild bundle builds. `tests/skillsv4_net.mjs` (other
+  players' replay) NOT run (it needs 2-3 pages; one page at a time on this machine).  Unverified: real-GPU look and FPS.
+
 ## 2026-11-19 — Satchel: no "old" flat icons while icons are drawn; WEAPONS 200 baked icons at once (branch `oldicons`)
 - **Asked (Roy 19.11):** in `shots/invpreview.jpg` the satchel shows items "as if still with an old icon (like two white axes)": make sure they don't exist.
 - **Cause:** not old items. The flat white double axe (gold haft) is the satchel's stand-in sprite `--pi-axe`, shown for any two-handed / polearm weapon until its 3D icon is rendered (ring = shield, white sword = one-handed). The renders queue in idle time; on the overloaded headless machine they took seconds each, so the sheet caught them. WEAPONS 200's baked icons (made to "show at once") also waited in that queue behind the 3D renders.
