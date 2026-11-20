@@ -7,7 +7,7 @@
 //   start, ?mode=online with the page's stand-in server; slow on a loaded machine: PART=campaign or PART=online runs one page,
 //   ONLY=<regex> only the windows whose name matches)
 // Prints one line per check and "WINDOWS DRAG: n passed, m failed".
-import { serve, browserUp, openGame, sleep, ok, tally, quiet, freshServer } from './jobs_testkit.mjs';
+import { serve, browserUp, openGame, sleep, ok, tally, quiet, freshServer, settled } from './jobs_testkit.mjs';
 import { ROOT } from './jobs_testkit.mjs';
 
 const PORT = +(process.env.PORT || 9873);
@@ -36,7 +36,7 @@ async function dragHead(page, head, box, dx0 = 140, dy0 = 70) {
   await page.mouse.move(pt.x, pt.y); await page.mouse.down();
   await page.mouse.move(pt.x + want.dx / 3, pt.y + want.dy / 3, { steps: 4 });
   await page.mouse.move(pt.x + want.dx, pt.y + want.dy, { steps: 6 });
-  await page.mouse.up(); await sleep(350); await frames(page);
+  await page.mouse.up(); await settled(page, box, 350); await frames(page); // (Roy 20.11, faster tests: landed = its box stands still; 350 ms at most, as before)
   const after = await rect(page, box), vw = await page.evaluate(() => [innerWidth, innerHeight]);
   // where it should land: moved by the drag, but kept inside the screen (winmgr.js clamps; a tall window has little room)
   const fit = (v, size, view) => (size <= view ? Math.max(0, Math.min(view - size, v)) : v);
@@ -50,11 +50,11 @@ const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null; // (ON
 async function check(page, name, { open, head, box, close, wait = 700 }) {
   if (ONLY && !ONLY.test(name)) return null;
   try {
-    await page.evaluate(open); await sleep(wait);
+    await page.evaluate(open); await settled(page, head, wait); // (open = its head shown and still; `wait` ms at most, as before)
     if (!(await until(page, (s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, head, 60))) { ok(`${name}: opens`, false, `no ${head}; ` + await page.evaluate(() => JSON.stringify({ cut: !!__g.cutscene, state: __g.state, modal: __g.ui.modal, open: [...document.querySelectorAll('#ui > [id], body > [id]')].filter((e) => e.getClientRects().length && /overlay|win|dialog/.test(e.className + e.getAttribute('role'))).map((e) => e.id) })).catch(() => '')); RESULTS.push([name, false]); await page.evaluate(close).catch(() => {}); return null; }
     const d = await dragHead(page, head, box), good = movedBy(d);
     ok(`${name}: dragged by its head, it moves`, good, fmt(d)); RESULTS.push([name, good]);
-    await page.evaluate(close).catch((e) => console.log('   (close', name, String(e).slice(0, 120) + ')')); await sleep(350);
+    await page.evaluate(close).catch((e) => console.log('   (close', name, String(e).slice(0, 120) + ')')); await until(page, (s) => { const e = document.querySelector(s); return !e || !e.getClientRects().length; }, head, .35); // (closed = its head gone; 350 ms at most, as before)
     return d;
   } catch (e) { ok(`${name}: no error`, false, String(e.message || e).slice(0, 300)); RESULTS.push([name, false]); try { await page.evaluate(close); } catch { /* */ } return null; }
 }

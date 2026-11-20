@@ -47,6 +47,8 @@ More in `ENGINE.md`.
 - Server: `node server/supabase/test/db.test.mjs` (docker Supabase stack, ports 54340-54343, run one at a time).
 - Launcher unit tests: `node --test launcher/test/<name>.test.mjs`. E2E (`launcher/test/e2e*.mjs`) need Electron + xvfb.
 - Read a test's header comment before running it: it states its port, prerequisites and what it checks.
+- Which tests for a change: `node tests/pick.mjs [git range]` prints the smallest set (map: `tests/testmap.mjs`); `--run` runs
+  them one browser at a time and skips the 3D draw for the tests listed as draw-free (`NODRAW=1`, about 10x the game speed here).
 - Always run the tests nearest to what you changed; say exactly what ran and what did not.
 
 ## Database changes
