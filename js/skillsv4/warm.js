@@ -12,6 +12,7 @@
 //   glow.js               (Phase C) its three mesh programs (glowArc, glowBeam, glowWall) and the one shared particle draw (GLOWP,
 //                         compiled where it stands in the scene, never put in the sample box): every job, since every v4
 //                         blow strikes with hitGlow
+//   the salmon            (Roy 20.11) Salmon Toss's pooled 3D fish (skills/ref.js salmonFish): its shared material, every job
 // Then the kit's own materials go through skillkit.js release (one kept per program: three keeps the program), and fxrun keeps its
 // run materials. Nothing is drawn, nothing is added to the scene, nothing changes in a cast. Again when her job (or calling)
 // changes: only the programs not linked yet are new. g.sv4warm: { key, done, made, ms } (tests read it).
@@ -24,6 +25,7 @@ import { glowVox } from './vfx.js';
 import { glowSamples, glowMesh } from './glow.js';
 import { BY_ID, OLD_PATH } from './index.js';
 import { AUTHORED } from './skills/index.js';
+import { salmonSample } from './skills/ref.js';
 
 const ROWS = ['HH', 'HH'], PAL = { H: '#c0a070' };
 // a kit that keeps what it is given instead of putting it in the scene (no updates: a sample is never seen, never moves)
@@ -68,6 +70,7 @@ export function installWarm(g) {
       const R = g.R, ren = R?.renderer, cam = R?.camera; if (!ren?.compileAsync || !cam || !g.scene) return;
       const src = wordsOf(job, path), k = new Sample(g), P = { x: 0, y: 0, z: 0 };
       for (const [re, make] of USE) if (re.test(src)) { try { make(k, P); } catch (e) { console.warn('sv4 warm', e); } }
+      k.objs.push(salmonSample()); // (Salmon Toss, everyone's first skill: its pooled 3D fish's shared material, ref.js salmonFish, Roy 20.11)
       // every job's casts: the hit sparks they strike (hitfx.js: sprites over everything, plain and additive) and a plain opaque mesh
       const map = k.objs.find((o) => o.isSprite && o.material?.map)?.material.map || null;
       for (const blending of [THREE.NormalBlending, THREE.AdditiveBlending]) { const m = new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false, blending }); m.userData.own = true; k.objs.push(new THREE.Sprite(m)); }

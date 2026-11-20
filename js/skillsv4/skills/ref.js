@@ -18,7 +18,6 @@
 //   sfx  { name: audio.js def }: registered with addSfx when the switch installs v4
 import * as THREE from '../../three.module.min.js';
 import { runStd } from '../../skillstd.js';
-import { voxel } from '../../skillkit.js';
 import { audio } from '../../audio.js';
 import { shield, partyHeal, debt, pull } from '../prims.js';
 import { glowArc, glowBeam, glowBurst, glowSparks, glowSmoke, groundLight, glowRing, glowStreak, emit } from '../vfx.js';
@@ -31,19 +30,93 @@ const at = (p, f, d, y) => ({ x: p.pos.x + Math.sin(f) * d, y: p.pos.y + y, z: p
 
 // ------------------------------------------------------------------------------------------------ the soft-glow look (Phase C)
 // Roy 18.11, option 2 (docs/skills-rework.md §9): the warrior's skills here are drawn with glow.js (via ../vfx.js), no voxel props;
-// the salmon is the one model left (a real fish, the skill's whole joke), drawn in smooth light (skillkit.js SMOOTH). mote / beat:
+// the salmon is the one model left (a real fish, the skill's whole joke; Roy 20.11: a 3D salmon, salmonFish below). mote / beat:
 // b01.js (a light riding a moving thing, streamed into the one shared particle draw).
-const SALMON = [
-  '..............GG.....',
-  '.T.......GGGGGBBGG...',
-  'TTT...GGGBBBBBBBBBGG.',
-  '.TTGGBBdBBBBdBBBBBBGE',
-  '..TTSSSSSSSSSSSSSSSSK',
-  '.TTPPPPPPPPPPPPPPPPP.',
-  'TTT..PPPPPPPPPPPPPP..',
-  '.T......FF...FF......',
-];
-const SALMON_PAL = { G: '#3e7a78', B: '#5a9a96', d: '#1e3a3a', S: '#c8d4dc', P: '#f0b8b0', T: '#4a8a84', E: '#101418', K: '#e8e0d8', F: '#d89a90' };
+// ---- the salmon (Roy 20.11: "The Salmon skill needs real improvement; it looks like a piece of rectangle flying in the air. Make
+// it look like a fish."). It was a flat voxel mask (21 x 8 cubes, two deep) set side-on to its flight and spun round it: from the
+// game's camera a strip. Now a real 3D Atlantic salmon, built ONCE at module level and pooled: a tapered spindle body of flat-faceted
+// rings (the micro-pixel look), a forked tail, dorsal, adipose, pectoral, pelvic and anal fins, an eye each side, a silver-pink flank
+// and pale belly under a darker green-blue back, small dark spots on the back and upper flank, a faint scale checker, the gill cover
+// and the jaw line; the light baked into its vertex colours. Two meshes (the body; the tail on a joint behind it, for the flex) on
+// ONE shared MeshBasicMaterial with voxel()'s own settings (the same program: warm.js links it; transparent, so fxrun.js draws the
+// two as one run). +Z is its nose (the runner's lookAt turns +Z along the flight), +Y its back. In flight (visual only: the hit
+// still rides the runner's point): nose first along a low arc, nose up then down, tipped well over on its side (ROLL) with a slight
+// rocking, the body wagging and the tail whipping a beat behind it. Nothing allocates while it flies; the pooled fish leave the scene with the cast (kit drop) and are
+// taken again by the next one (geometry and material never disposed: not the kit's own).
+const FC = { back: '#285a63', teal: '#4a8a8c', silver: '#d3dee4', pink: '#f2aea4', belly: '#f8eeea', spot: '#15222a', gill: '#9fb0b8',
+  mouth: '#4a3436', fin: '#41666a', finP: '#cf9c95', eye: '#0c1012', iris: '#ead9a0' };
+// the body's rings, nose to tail root: [z, half height, half width, centre y] (m, before FISH_K)
+const RINGS = [[.5, 0, 0, -.005], [.47, .04, .026, 0], [.42, .068, .042, .004], [.35, .09, .052, .006], [.27, .106, .058, .008], [.18, .114, .061, .008],
+  [.09, .115, .06, .006], [0, .108, .056, .004], [-.08, .094, .048, .002], [-.15, .076, .038, 0], [-.21, .058, .028, 0], [-.27, .044, .019, 0],
+  [-.32, .036, .014, 0], [-.35, .04, .012, 0]];
+// (the tail turns from ring 10, z -.21; the fish x1.35: 1.4 m nose to tail tips, to read at the game's camera; ROLL: it flies tipped
+// well over on its side (a thrown fish), so the camera above sees its silver-pink flank and eye, not only the dark back)
+const JOINT = 10, FISH_K = 1.35, SEG = 12, ROLL = 1.3;
+const FISH = { body: null, tail: null, mat: null, pool: [] };
+function fishGeometry(tail) {
+  const pos = [], col = [], c = new THREE.Color(), L = new THREE.Vector3(.35, 1, .45).normalize(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  const z0 = tail ? RINGS[JOINT][0] : 0;
+  const put = (hex, k, ...ps) => { c.set(hex); for (const p of ps) { pos.push(p[0], p[1], p[2] - z0); col.push(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k)); } };
+  const lit = (nx, ny, nz) => .62 + .5 * Math.max(0, nx * L.x + ny * L.y + nz * L.z);
+  const flat = (hex, p0, p1, p2, k = 1) => { a.set(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]); b.set(p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]); n.crossVectors(a, b).normalize();
+    put(hex, k * (.66 + .42 * Math.abs(n.dot(L))), p0, p1, p2); }; // (a fin: seen from either side)
+  // the body: rings of SEG flat faces, coloured by where the face looks (its height round the ring)
+  const r0 = tail ? JOINT : 0, r1 = tail ? RINGS.length - 1 : JOINT;
+  const at = (i, j) => { const [z, hh, hw, y] = RINGS[i], t = j / SEG * PI * 2; return [hw * Math.sin(t), y + hh * Math.cos(t), z]; };
+  for (let i = r0; i < r1; i++) for (let j = 0; j < SEG; j++) {
+    const tm = (j + .5) / SEG * PI * 2, ny = Math.cos(tm), nx = Math.sin(tm);
+    let hex = ny > .7 ? FC.back : ny > .45 ? FC.teal : ny > -.12 ? FC.silver : ny > -.55 ? FC.pink : FC.belly, k = 1;
+    if (i === 3 && ny < .45 && ny > -.7) hex = FC.gill; // (the gill cover's edge)
+    else if (i === 0 && ny < .1 && ny > -.45) hex = FC.mouth; // (the jaw line)
+    else if (ny < .45 && ny > -.55 && (i + j) % 2) k = 1.07; // (a faint scale checker on the flank)
+    const s = k * lit(nx * .9, ny, (RINGS[i][1] - RINGS[i + 1][1]) * 3), p00 = at(i, j), p01 = at(i, j + 1), p10 = at(i + 1, j), p11 = at(i + 1, j + 1);
+    put(hex, s, p00, p10, p11, p00, p11, p01);
+  }
+  // the small dark spots of the back and upper flank: a diamond each, a hair proud of the skin
+  for (let i = tail ? JOINT : 2; i < (tail ? JOINT + 2 : JOINT); i++) for (const t of [.42, .78, 1.12]) for (const sx of [-1, 1]) {
+    if (((i * 5 + t * 10 + (sx > 0 ? 1 : 0)) | 0) % 3 === 0) continue;
+    const [za, ha, wa, ya] = RINGS[i], [zb, hb, wb, yb] = RINGS[i + 1], f = ((i * 7 + t * 13) % 5) / 10 + .3, z = za + (zb - za) * f, hh = ha + (hb - ha) * f, hw = wa + (wb - wa) * f, y = ya + (yb - ya) * f;
+    const th = sx * t, cx = (hw + .003) * Math.sin(th), cy = y + (hh + .003) * Math.cos(th), tx = hw * Math.cos(th), ty = -hh * Math.sin(th), tl = Math.hypot(tx, ty) || 1, d = .011;
+    const A = [cx, cy, z + d * 1.3], B = [cx + tx / tl * d, cy + ty / tl * d, z], C = [cx, cy, z - d * 1.3], D2 = [cx - tx / tl * d, cy - ty / tl * d, z];
+    put(FC.spot, 1, A, B, C, A, C, D2);
+  }
+  if (!tail) {
+    for (const sx of [-1, 1]) { // the eyes: a pale ring round a black pupil, a hair proud of the head; then the paired fins
+      const ex = sx * .046, ey = .02, ez = .425, hex6 = (r, x, hx) => { for (let q = 0; q < 6; q++) { const u = q / 6 * PI * 2, v = (q + 1) / 6 * PI * 2;
+        put(hx, 1, [x, ey, ez], [x, ey + r * Math.cos(u), ez + r * Math.sin(u)], [x, ey + r * Math.cos(v), ez + r * Math.sin(v)]); } };
+      hex6(.021, ex + sx * .002, FC.iris); hex6(.012, ex + sx * .005, FC.eye);
+      flat(FC.finP, [sx * .05, -.045, .32], [sx * .047, -.062, .27], [sx * .135, -.125, .19]); // pectoral
+      flat(FC.finP, [sx * .04, -.092, .03], [sx * .036, -.098, -.02], [sx * .085, -.145, -.065]); // pelvic
+    }
+    const D = [[0, .108, .13], [0, .205, .035], [0, .168, -.055], [0, .104, -.02]]; // dorsal
+    flat(FC.fin, D[0], D[1], D[2]); flat(FC.fin, D[0], D[2], D[3]); flat(FC.spot, [0, .15, .06], [0, .17, .035], [0, .145, .02], 1.1);
+    flat(FC.fin, [0, .07, -.13], [0, .1, -.18], [0, .056, -.2]); // adipose
+    flat(FC.finP, [0, -.07, -.1], [0, -.135, -.155], [0, -.105, -.19]); flat(FC.finP, [0, -.07, -.1], [0, -.105, -.19], [0, -.05, -.19]); // anal
+  } else { // the forked tail
+    const pt = [0, .045, -.33], pb = [0, -.045, -.33], top = [0, .155, -.53], notch = [0, 0, -.43], bot = [0, -.145, -.52];
+    flat(FC.fin, pt, top, notch); flat(FC.fin, pt, notch, pb, .95); flat(FC.fin, pb, notch, bot, .9); flat(FC.spot, [0, .06, -.38], [0, .09, -.42], [0, .05, -.41], 1.1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeBoundingSphere(); g.userData.cached = true; return g;
+}
+// the shared pieces (made on first use) and a free pooled fish, its pose reset
+function fishParts() {
+  if (!FISH.mat) {
+    FISH.mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: true, fog: false, side: THREE.DoubleSide, forceSinglePass: true }); // (voxel()'s settings: its program)
+    FISH.body = fishGeometry(false); FISH.tail = fishGeometry(true);
+  }
+  return FISH;
+}
+export function salmonFish() {
+  for (const f of FISH.pool) if (!f.parent) { const u = f.userData; u.swim.position.set(0, 0, 0); u.swim.rotation.set(0, 0, 0); u.body.rotation.set(0, 0, 0); u.tail.rotation.set(0, 0, 0); return f; }
+  const P = fishParts(), grp = new THREE.Group(), swim = new THREE.Group(), body = new THREE.Mesh(P.body, P.mat), tail = new THREE.Mesh(P.tail, P.mat);
+  body.renderOrder = tail.renderOrder = 3; tail.position.z = RINGS[JOINT][0]; body.add(tail); swim.add(body); swim.scale.setScalar(FISH_K); grp.add(swim);
+  grp.name = 'salmon'; grp.userData.swim = swim; grp.userData.body = body; grp.userData.tail = tail; FISH.pool.push(grp);
+  return grp;
+}
+// a mesh in the fish's material (warm.js links its program before her first cast)
+export const salmonSample = () => { const P = fishParts(); return new THREE.Mesh(P.tail, P.mat); };
 const HOOK = '#f0b060';
 // the eclipse's dark disc: a soft glow that covers (solid) in near-black bronze, emitted after its gold so it lies over it
 const MS0 = { p: { x: 0, y: 0, z: 0 }, life: .18, size: 1.9, shape: 1, c0: [.08, .055, .035], c1: [.07, .05, .03], e: 1, solid: .95 };
@@ -59,10 +132,13 @@ export default {
       play('sv4_000_swing', .8);
       runStd(c, {
         launch(c, from) {
-          const fish = voxel(SALMON, SALMON_PAL, { px: .05, depth: 2 }), grp = new THREE.Group(); grp.add(fish); fish.position.x = -.5;
+          // (Roy 20.11: a real salmon, pooled, salmonFish above): nose first on a low arc over its flight time, the body wagging, the tail
+          // whipping a beat behind, a slight roll. Only its inner pieces move here; the runner places and aims the group.
+          const grp = salmonFish(), u = grp.userData, T = (c.e.range || 12) / (c.e.speed || 20);
           grp.position.set(from.x, from.y, from.z);
-          const ent = c.kit.add(grp, 1.2, (e) => { fish.rotation.z = Math.sin(e.t * 22) * .35; grp.position.y += Math.sin(Math.min(1, e.t / .4) * PI) * .012; });
-          return ent;
+          return c.kit.add(grp, 1.2, (e) => { const k = Math.min(1, e.t / T), w = e.t * 30;
+            u.swim.position.y = Math.sin(k * PI) * .3; u.swim.rotation.x = -Math.cos(k * PI) * .3; u.swim.rotation.z = ROLL + Math.sin(e.t * 9) * .18;
+            u.body.rotation.y = Math.sin(w) * .2; u.tail.rotation.y = Math.sin(w - 1.2) * .6; });
         },
         fly(c, pos, dir) { if (Math.random() < .5) mote(c.g, pos.x, pos.y, pos.z, '#bfe8ff', .1, .35, 1, 1, 0, -1, 0); void dir; }, // (drops shaken off it)
         contact(c, P, foe) {
