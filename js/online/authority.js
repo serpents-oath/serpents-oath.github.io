@@ -505,7 +505,8 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     if (look) R.ex = kind === 'l' ? [R.ex[0], R.ex[1], look] : [0, null, look];
     if (kind === 'g') R.ex = packDeco(a[5], T);
     N.tl.set(id, R);
-    return { get alive() { return T.alive !== false; }, set: (k) => { R.k = k; T.set(k); }, move: (x, z, an) => { R.x = x; R.z = z; R.a = an; T.move?.(x, z, an); }, kill: () => { N.tl.delete(id); T.kill(); },
+    return { get alive() { return T.alive !== false; }, get x() { return T.x; }, get z() { return T.z; }, get a() { return T.a; }, get s() { return T.s; }, get P() { return T.P; }, get Q() { return T.Q; }, // (telegraph: a pattern's hit test reads the decal's own shape and place, species/patterns.js inT)
+      set: (k) => { R.k = k; T.set(k); }, move: (x, z, an) => { R.x = x; R.z = z; R.a = an; T.move?.(x, z, an); }, kill: () => { N.tl.delete(id); T.kill(); },
       param: (i, v) => { T.param?.(i, v); if (R.ex && kind === 'g') R.ex[4 + i] = r2(v); }, strike: () => { R.k = 2; T.strike?.(); }, sync: () => {} };
   }
 

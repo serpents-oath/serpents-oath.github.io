@@ -1456,6 +1456,7 @@ export class Enemy extends Actor {
     let vd = dt; if (this.visHold > 0) { this.visHold -= dt; vd = dt * VSTOP.poseK; } // (combat93: the struck body's pose holds for the visual hit-stop; its AI and position run on)
     const ad = this.cullR && !this.story ? animLod.step(this.rig, vd, this.pos, false, MOB_LOD, this.cullR, this.T.animate || animateRig, this.anim) : vd; // (perf: out of view and past 26 m, or far, a monster is animated less often or not at all: animlod.js; it catches up with the dt it saved)
     if (this.T.animate) { if (!this.rig.root.userData.rb) batchRig(this.rig); if (ad) { pxRig(this.rig.root); this.T.animate(this.rig, ad, this.anim); } } else if (ad) animateRig(this.rig, ad, this.anim); // (perf: a monster's still parts drawn merged, one draw per bone and material, as animateRig does for people: rigbatch.js)
+    if (this.anim.buff) this.g.mdb?.buffAura?.(this, dt); // Roy 20.11: a level 40+ monster's self-buff, its aura (species/patterns.js)
     this.markSafe();
     this.sync();
     if (this.T.aquatic) { const wl = this.g.world.waterLevel?.(this.pos.x, this.pos.z); if (wl != null) this.rig.root.position.y = Math.max(this.rig.root.position.y, wl - .3); }
@@ -1642,6 +1643,7 @@ export class Enemy extends Actor {
     if (this.leader) amount *= 1 - .1; // a leader's better hide
     if (this.shellUntil > g.time) { amount *= .15; sfx('deflect', 'clang', { vol: .7 }); } // in its shell
     if (this.wallUntil > g.time && from && angDiff(angTo(this.pos, from), this.facing) < 1.4) { amount *= this.wallK ?? .2; sfx('deflect', 'clang', { vol: .7 }); } // behind the shield wall
+    if (this.skinUntil > g.time) amount *= this.skinK ?? .65; // Roy 20.11: its stone skin (species/patterns.js BUFFS)
     if (this.marked > g.time) amount *= 1.25;
     // a shell, a shield wall or a golden hide: a light blow from in front mostly glances off (a heavy blow, a skill, or
     // one from the side or behind goes in)

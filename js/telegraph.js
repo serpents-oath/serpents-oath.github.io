@@ -4,7 +4,8 @@
 // Every red warning on the ground is one decal of ONE layer: one instanced mesh, one shader, ONE draw call for all of them
 // (PERFORMANCE_RULES: no draw per instance, no per-frame allocation, nothing compiled during play). A decal is a slot of a fixed
 // pool (MAX); its numbers live in six instanced vec4s, its ground in a row of a small float texture (NX x NZ heights over its
-// box, sampled when it is laid or moved), so it lies over a slope or a hump like the old meshes did.
+// box, sampled when it is laid, and again once a decal that rides with its monster has slid .35 m or turned ~3.5 deg away from
+// where they were read: at most four decals a frame, in update), so it lies over a slope or a hump like the old meshes did.
 // What a decal is:
 //   shape   circle, ring (donut), cone, arc (a band of a ring: a cleave), crescent, lane, multi (n lanes, side by side or fanned),
 //           cross, wave (a serpent's S-path), dial (a clock face whose hand sweeps), poly (a polygon prison: its border or its
@@ -15,7 +16,7 @@
 //           sweep (an angle sweeps round), rise (the whole of it brightens), seq (its parts one after another)
 //   appear  how it comes: grow, pop (with an overshoot), trace (the rim draws itself), sweep (wiped on round its centre), fade
 // All of it in reds only (#ff3a2a body, a deeper red rim, a hotter red for the drawing and the strike), in flat tones on a
-// 12.5 cm grid (the game's micro pixel art: no smooth gradients), the rim pulsing faster as the blow comes. strike() flashes
+// 16.7 cm grid (the game's micro pixel art: no smooth gradients), the rim pulsing faster as the blow comes. strike() flashes
 // it as the blow lands, and the slot is free again ~.28 s later. Old callers (projectiles.js circle / cone / lane) draw
 // through here too; ?teleold=1 draws them as before (meshes), for comparison.
 import * as THREE from './three.module.min.js';
@@ -44,9 +45,10 @@ export const LOOKS = {
 };
 // the design language every decal is drawn in (Roy 20.11: "give me 5 options ... I'll pick how I want to see the TELEGRAPH; it
 // needs a design language, and then every monster's telegraph uses that language"): 1 meander, 2 molten, 3 bold, 4 claw ink,
-// 5 sigil. ?tele=1..5 picks one for a run (tests, the options sheet); setStyle(n) at any time
+// 5 sigil. Roy picked 2 (molten), 15% subtler: the default and the only shipped look. ?tele=1..5 (a dev switch, no menu)
+// picks another for a run (tests, the options sheet); setStyle(n) at any time
 export const STYLES = ['meander', 'molten', 'bold', 'ink', 'sigil'];
-export const STYLE = { i: (() => { const m = /[?&]tele=([1-5])\b/.exec(globalThis.location?.search || ''); return m ? +m[1] - 1 : 2; })() };
+export const STYLE = { i: (() => { const m = /[?&]tele=([1-5])\b/.exec(globalThis.location?.search || ''); return m ? +m[1] - 1 : 1; })() }; // (Roy 20.11 picked 2, molten: the one shipped look)
 export const STRIKE_T = .28; // s: the flash as the blow lands
 const MAX = 128, NX = 8, NZ = 12, NH = NX * NZ, GRID = 16, LIFT = .1;
 
@@ -221,9 +223,10 @@ void main() {
     float crack = step(sqrt(f2) - sqrt(f1), .17), pr = fillM > 1.5 && fillM < 2.5 ? ang : fillM > .5 && fillM < 1.5 ? 1.0 - prog : prog, lit = step(pr, k * 1.05);
     al = .2 + .1 * k; col = c1;
     if (crack > .5) { al = lit > .5 ? .62 + .2 * pulse * step(.5, k) : .24; col = lit > .5 ? c2 : c0; }
-    float emb = step(.975, hash(floor(q / (PX * 2.0)) + floor(uTime * 5.0) * 3.1)) * lit; if (emb > .5) { al = .8; col = c2; }
+    float emb = step(.98, hash(floor(q / (PX * 2.0)) + floor(uTime * 5.0) * 3.1)) * lit; if (emb > .5) { al = .8; col = c2; }
     if (sd + rag > -.1) { al = max(al, .5); col = c1; }
     if (pm > 0.0 && crack < .5) { al = max(al, .28 * pm); col = mix(col, c0, pm); }
+    al *= .85; // (Roy 20.11: "a bit more subtle, by 15%")
   } else if (sty < 2.5) {
     // 3 BOLD: a thick clean rim with a dark keyline inside it, a flat fill sweeping on with a bright front, the drawing in hot red
     float rimW = max(PX * 2.0, .12 + R * .02);
@@ -342,7 +345,7 @@ class Tele {
   constructor(L, slot, gen) { this.L = L; this.slot = slot; this.gen = gen; this.x = 0; this.z = 0; this.a = 0; this.k = 0; this.s = 0; this.P = [0, 0, 0, 0]; this.Q = [0, 0, 0, 0]; }
   get alive() { return this.L.gens[this.slot] === this.gen && !this.L.dying[this.slot]; }
   set(k) { if (!this.alive) return; if (k >= 1.5) { this.strike(); return; } this.k = k; this.L.setK(this.slot, k); }
-  move(x, z, a = this.a) { if (!this.alive) return; if (Math.abs(x - this.x) + Math.abs(z - this.z) < .02 && Math.abs(a - this.a) < .002) return; this.x = x; this.z = z; this.a = a; this.L.place(this); }
+  move(x, z, a = this.a) { if (!this.alive) return; if (Math.abs(x - this.x) + Math.abs(z - this.z) < .02 && Math.abs(a - this.a) < .002) return; this.x = x; this.z = z; this.a = a; this.L.shift(this); }
   // a shape number of its own (a dial's hand, a sight's lock, a step's index): i 0..3 of P, 4..7 of Q
   param(i, v) { if (!this.alive) return; const A = i < 4 ? this.P : this.Q, j = i & 3; if (A[j] === v) return; A[j] = v; this.L.params(this, i < 4); }
   sync(ex) { if (!this.alive || !Array.isArray(ex)) return; for (let i = 0; i < 8; i++) { const v = +ex[4 + i]; if (Number.isFinite(v)) this.param(i, v); } }
@@ -365,7 +368,7 @@ export class TeleLayer {
     this.A = [];
     for (let i = 0; i < 6; i++) { const at = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); at.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aT' + i, at); this.A.push(at); }
     this.dirty = 0; // a bit per attribute
-    this.H = new Float32Array(NH * MAX); this.hDirty = false;
+    this.H = new Float32Array(NH * MAX); this.hDirty = false; this.stale = new Uint8Array(MAX); this.tOf = new Array(MAX).fill(null); this.rr = 0;
     this.tex = new THREE.DataTexture(this.H, NH, MAX, THREE.RedFormat, THREE.FloatType); this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.needsUpdate = true;
     this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uH: { value: this.tex }, uTime: { value: 0 }, uK: { value: K }, uStyle: { value: STYLE.i } } });
@@ -395,7 +398,9 @@ export class TeleLayer {
     const b = T.slot * 4, A = this.A[isP ? 3 : 5].array, S = isP ? T.P : T.Q;
     for (let i = 0; i < 4; i++) A[b + i] = S[i];
     this.dirty |= isP ? 8 : 32;
-    if (isP || T.s === SHP.multi || T.s === SHP.steps) this.place(T, true); // (its box may have changed)
+    if (isP || T.s === SHP.multi || T.s === SHP.steps) { // (its box may have changed: at once; the ground under it re-read in update)
+      const bx = bbox(T.s, T.P, T.Q, this.box), A1 = this.A[1].array; A1[b] = bx[0]; A1[b + 1] = bx[1]; A1[b + 2] = bx[2]; A1[b + 3] = bx[3]; this.dirty |= 2; this.stale[T.slot] = 1;
+    }
   }
   // where it lies: its frame, its box, and the ground under the box
   place(T) {
@@ -412,19 +417,26 @@ export class TeleLayer {
         H[o + j * NX + i] = Math.max(G.ground(wx, wz), G.ground(wx + hx, wz), G.ground(wx - hx, wz), G.ground(wx, wz + hz), G.ground(wx, wz - hz)) - y0;
       }
     }
-    this.dirty |= 1 | 2; this.hDirty = true;
+    this.dirty |= 1 | 2; this.hDirty = true; this.stale[T.slot] = 0; this.tOf[T.slot] = T; T.hx = T.x; T.hz = T.z; T.ha = T.a;
+  }
+  // a decal that turns or slides with its monster: its place at once, its ground heights (the costly part: NX x NZ x 5 ground
+  // reads) only once it has gone .35 m or ~3.5 deg from where they were read, and then in update, a few decals a frame
+  shift(T) {
+    const b = T.slot * 4, A0 = this.A[0].array; A0[b] = T.x; A0[b + 1] = T.z; A0[b + 2] = T.a; this.dirty |= 1;
+    if (Math.abs(T.x - T.hx) + Math.abs(T.z - T.hz) > .35 || Math.abs(T.a - T.ha) > .06) this.stale[T.slot] = 1;
   }
   setK(slot, k) { this.A[4].array[slot * 4] = k; this.dirty |= 16; }
   strike(slot) { const A4 = this.A[4].array, b = slot * 4; A4[b] = 1; A4[b + 3] = this.time + 1e-4; this.dying[slot] = 1; this.until[slot] = this.time + STRIKE_T; this.dirty |= 16; }
   free(slot) {
     if (!this.used[slot]) return;
-    this.used[slot] = 0; this.dying[slot] = 0; this.gens[slot]++; this.n--; this.A[4].array[slot * 4 + 2] = 0; this.dirty |= 16; this.freeList.push(slot);
+    this.used[slot] = 0; this.dying[slot] = 0; this.stale[slot] = 0; this.tOf[slot] = null; this.gens[slot]++; this.n--; this.A[4].array[slot * 4 + 2] = 0; this.dirty |= 16; this.freeList.push(slot);
     while (this.hi > 0 && !this.used[this.hi - 1]) this.hi--;
   }
   // once a frame (Projectiles.update): the clock, the flashes that are done, what changed goes up in one upload each
   update(dt) {
     this.time += dt; this.mat.uniforms.uTime.value = this.time;
     for (let i = 0; i < this.hi; i++) if (this.dying[i] && this.time >= this.until[i]) this.free(i);
+    for (let n = 0, k = 0; k < this.hi && n < 4; k++) { const i = (this.rr + k) % this.hi; if (this.stale[i] && this.used[i] && this.tOf[i]) { this.place(this.tOf[i]); n++; this.rr = i + 1; } }
     this.geo.instanceCount = this.hi;
     if (this.dirty) { for (let i = 0; i < 6; i++) if (this.dirty & (1 << i)) this.A[i].needsUpdate = true; this.dirty = 0; }
     if (this.hDirty) { this.tex.needsUpdate = true; this.hDirty = false; }
