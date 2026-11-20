@@ -4310,3 +4310,8 @@ html[lang="he"] #skillwin .whead .ribbon > span { font-size: 17px; }
 .ff-craft { margin-top: 10px; border-top: 2px dotted var(--parch-3, #c8b080); padding-top: 6px; }
 .ff-recs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ff-rec { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: center; font: 600 15px/1.4 var(--font-body); color: var(--gw-text-2, var(--ink-2)); }
+/* Roy 20.11 (fateforge sources): recipes 03-05 have several inputs; a short one shows red; the craft is sure (100%) */
+.ff-in { display: inline-flex; align-items: center; gap: 2px; } .ff-in.short small { color: var(--gw-red-text, #8a2a1a); }
+.ff-ctypes small { flex-basis: 100%; text-align: center; font: 600 13px/1.3 var(--font-body); color: var(--gw-text-2, var(--ink-2)); }
+.ff-sure { font: 700 12px/1.2 var(--font-body); color: var(--gw-text-hi, #2f5a22); }
+.ff-note { font-size: 13px; opacity: .85; }

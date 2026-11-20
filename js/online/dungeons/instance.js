@@ -502,6 +502,7 @@ export class DungeonRun {
     try {
       const r = await this.server.call('dungeon_claim', { p_inst: this.id });
       this.claimed = r;
+      this.g.ffLoot?.dungeon?.(this.id); // (Roy 20.11: the Fate Threads' completion claim, rolled by the server: online/fateforge.js)
       const out = applyReward(this.g, this.server, this.id, r.reward, { fresh: r.fresh, acked: r.acked });
       const gearId = (await out).gear;
       if (!quiet) this.hud.reward({ ...r.reward, gearId }, { again: !r.fresh && r.acked, onLeave: () => this.leave() });

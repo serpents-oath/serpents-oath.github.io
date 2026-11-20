@@ -5,6 +5,8 @@
 // THE FATEFORGE (Roy 19.11: "there is the NPC that combines ITEMS, so it can be used to also combine these threads"): the same
 // window has a second tab, "Fateforge" (fateforge.js: upgrading a piece with Fate Threads, spinning threads into finer ones);
 // "Fusion" opens first and is exactly as it was. An upgraded piece (+N) is never offered for fusion (its upgrades are its own).
+// Roy 20.11 ("In the campaign you turn this system off"): the campaign's window has no tabs at all, only Fusion, as before the
+// Fateforge (g.fateforge.available(): online only).
 import { L } from './text.js';
 import { moveKey } from './input.js';
 import { t, NAMES } from './i18n.js';
@@ -96,8 +98,9 @@ export class Fusion {
         for (const k of keys) rows.push([k, a.bonus?.[k] ?? 0, b.bonus?.[k] ?? 0]);
         return rows.filter(([, x, y]) => x || y).map(([k, x, y]) => `<div class="fz-row"><span>${tx(STAT[k] || { he: k, en: k })}</span><span>${esc(fmtv(k, x))} <i aria-hidden="true">→</i> <b>${esc(fmtv(k, y))}</b></span></div>`).join('');
       };
-      const tabs = () => `<div class="ff-tabs" role="tablist">${[['fuse', FFT.fusionTab], ['ff', FFT.tab]].map(([k, l]) => `<button type="button" role="tab" class="slab ff-tab${tab === k ? ' on' : ''}" data-tab="${k}" aria-selected="${tab === k}">${tx(l)}</button>`).join('')}</div>`;
+      const tabs = () => (!g.fateforge?.available?.() ? '' : `<div class="ff-tabs" role="tablist">${[['fuse', FFT.fusionTab], ['ff', FFT.tab]].map(([k, l]) => `<button type="button" role="tab" class="slab ff-tab${tab === k ? ' on' : ''}" data-tab="${k}" aria-selected="${tab === k}">${tx(l)}</button>`).join('')}</div>`);
       const draw = (focus) => {
+        if (tab === 'ff' && !g.fateforge?.available?.()) tab = 'fuse';
         if (tab === 'ff') { // the Fateforge tab (fateforge_ui.js draws and binds it)
           sheet.innerHTML = `<div class="kicker"><span id="fusettl">${tx(TXT.title)}</span></div>
             ${info ? `<div class="giver"><span class="name" style="--spk:${esc(info.c)}"><span class="rb">${esc(t(info.n))}</span></span></div>` : ''}${tabs()}

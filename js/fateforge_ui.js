@@ -1,4 +1,4 @@
-// THE FATEFORGE's tab in the alchemist's window (fusion.js draws the window, the tabs and the Goodbye button; this file the tab's
+// THE FATEFORGE's tab in the alchemist's window (online only, Roy 20.11: fusion.js shows no tab in the campaign) (fusion.js draws the window, the tabs and the Goodbye button; this file the tab's
 // body, with the same UI kit and the same classes as the fusion tab: .offers / .offer / .fz-* / .qtext / .qbtns / .slab).
 // Spec 7 "frontend and feedback": the item's +N, its 13 slots (the successes gold, the failed burnt, the rest open), the best it
 // can still reach, its upgrades one by one; ONLY the types its family allows (a type the piece cannot take, e.g. DEF on an item
@@ -7,7 +7,7 @@
 import { t } from './i18n.js';
 import { itemOf, iconFor, itemLevel, ITEMS } from './weapons.js';
 import * as R from './fateforge_rules.js';
-import { forgeList, checkFor, classify, FFTX, STAT_AB } from './fateforge.js';
+import { forgeList, checkFor, classify, craftCheck, FFTX, STAT_AB } from './fateforge.js';
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 const num = (n) => Number(n).toLocaleString('en-US');
@@ -66,19 +66,22 @@ function slotsHtml(st) {
   const cells = []; for (let i = 0; i < R.FF_SLOTS; i++) cells.push(`<i class="${i < st.level ? 'ok' : i < st.used ? 'burnt' : ''}"></i>`);
   return `<span class="ff-slots" aria-hidden="true">${cells.join('')}</span>`;
 }
-// spinning threads (the JSON's FF-CRAFT-01 / -02)
+// spinning threads (the JSON's FF-CRAFT-01..05; Roy 20.11: 03-05 with the Forge Embers and Moirai Splinters). One type picker for
+// the typed recipes (a typed recipe takes threads of that type only and makes that type: spec 4 "same type"); each row its inputs
+// (have/need), what it makes, "100%" (the craft is sure) and the fee. The line under them says the gear's chance is another thing.
 function craftHtml(g, K, S) {
   const { esc, tx, iconAttr } = K, H = g.hero;
   if (!S.ctype) S.ctype = 'power';
+  const ic = (id) => `<span class="ff-ic"><span class="tic" ${iconAttr(iconFor(id), id, 'diamond')}></span></span>`;
   const rows = R.RECIPES.map((rec) => {
-    const out = R.recipeOut(rec, S.ctype), have = H.count(rec.from), can = have >= rec.n && H.count('drachma') >= rec.fee;
-    const ic = (id) => `<span class="ff-ic"><span class="tic" ${iconAttr(iconFor(id), id, 'diamond')}></span></span>`;
-    const pick = rec.typed ? `<span class="ff-ctypes">${R.FF_TYPES.map((ty) => `<button type="button" class="slab ff-ctype${S.ctype === ty ? ' on' : ''}" data-ctype="${ty}" aria-pressed="${S.ctype === ty}">${tx(R.TYPE_NAME[ty])}</button>`).join('')}</span>` : '';
-    return `<li class="ff-rec">${ic(rec.from)}<small dir="ltr">${have}/${rec.n}</small><i aria-hidden="true">⇒</i>${ic(out)}<b>${tx(ITEMS[out].name)}</b>${pick}
+    const k = craftCheck(H, rec, S.ctype), out = k.out || R.recipeOut(rec, S.ctype), ins = k.ins || R.recipeIns(rec, S.ctype) || [];
+    const inHtml = ins.map(([id, n]) => `<span class="ff-in${H.count(id) >= n ? '' : ' short'}" title="${esc(t(ITEMS[id]?.name || { en: id }))}">${ic(id)}<small dir="ltr">${H.count(id)}/${n}</small></span>`).join('<i aria-hidden="true">+</i>');
+    return `<li class="ff-rec">${inHtml}<i aria-hidden="true">⇒</i>${ic(out)}<b>${tx(ITEMS[out].name)}</b><small class="ff-sure">${tx(FFTX.sure)}</small>
       <span class="coin"><i class="tic" ${iconAttr(iconFor('drachma'), 'drachma', 'diamond')}></i><b>${esc(num(rec.fee))}</b></span>
-      <button type="button" class="slab ff-make" data-rec="${rec.id}" ${can ? '' : 'disabled'}>${tx(FFTX.make)}</button></li>`;
+      <button type="button" class="slab ff-make" data-rec="${rec.id}" ${k.ok ? '' : `disabled title="${esc(t(R.WHY[k.code] || { en: k.code }))}"`}>${tx(FFTX.make)}</button></li>`;
   }).join('');
-  return `<div class="ff-craft"><div class="kicker"><span>${tx(FFTX.craft)}</span></div><ul class="ff-recs">${rows}</ul></div>`;
+  const pick = `<div class="ff-ctypes" role="group"><small>${tx(FFTX.type)} (${tx(FFTX.sameType)})</small>${R.FF_TYPES.map((ty) => `<button type="button" class="slab ff-ctype${S.ctype === ty ? ' on' : ''}" data-ctype="${ty}" aria-pressed="${S.ctype === ty}">${tx(R.TYPE_NAME[ty])}</button>`).join('')}</div>`;
+  return `<div class="ff-craft"><div class="kicker"><span>${tx(FFTX.craft)}</span></div>${pick}<ul class="ff-recs">${rows}</ul><p class="qtext ff-note">${tx(FFTX.craftSure)}</p></div>`;
 }
 
 export function ffTabBind(g, K, S, sheet, draw) {

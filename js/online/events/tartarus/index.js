@@ -79,7 +79,7 @@ export function installTartarus(g, { rt: rt0 = null, client: client0 = null } = 
   }
   async function claim(v) {
     if (claimed === v.id) return; claimed = v.id;
-    try { const r = await call('tartarus_claim', { p_event: v.id }); if (r?.reward) await pay(v.id, r.reward, !!r.acked); }
+    try { const r = await call('tartarus_claim', { p_event: v.id }); if (r?.reward) { await pay(v.id, r.reward, !!r.acked); g.ffLoot?.tartarus?.(v.id); } } // (ffLoot: the Fateforge's extra Divine, Roy 20.11: off on the server until he approves it)
     catch (e) { if (e?.code === 'NOT_ELIGIBLE') toast(t(TX.noReward)); else { claimed = null; console.warn('[tartarus] claim', e?.code || e); } }
   }
   function premiumIn(event, p, F) { // one rare find: into the satchel once, then the server is told

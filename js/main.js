@@ -605,6 +605,7 @@ g.onEnemyKilled = (e) => {
   if (e._rewarded) return;
   const H = g.hero, R = g.mdb ? g.mdb.reward(e) : null; e._rewarded = true;
   g.items?.onKill(e);
+  g.ffLoot?.onKill(e); // BETA ONLINE (Roy 20.11): the Fate Threads' kill / boss claim, rolled by the server (js/online/fateforge.js; never in the campaign)
   const exp = R ? R.exp : e.exp;
   if (exp && !e.noExp && !g.partyExp?.(exp, e)) giveExp(exp, e.pos); // (BETA ONLINE: a party shares it, js/online/social/index.js)
   for (const [id, n] of lootFor(e.type, e.level, Math.random, e.elite, H.level)) if (!(e.story && WEAPONS[id])) g.dropLoot(id, n, e.pos.x, e.pos.z);
