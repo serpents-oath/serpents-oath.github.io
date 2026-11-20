@@ -22,6 +22,31 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   (it expects to be the last migration; catalog.js halfOf vs the server's pair table, identical with the old `c93_parse`);
   `make-setup --check`; esbuild bundle builds. Nothing here runs per frame.
 
+## 2026-11-20 — Salmon Toss flies as a real 3D salmon (branch `salmon`)
+- **Asked (Roy 20.11):** "The Salmon skill needs real improvement; it looks like a piece of rectangle flying in the air. Make it look like a fish."
+- **Cause:** the projectile was a flat voxel mask (21 x 8 cubes, 2 deep, plus an ink hull) set side-on to its flight and spun round the
+  flight axis: from the game camera a teal strip.
+- **Changed (`js/skillsv4/skills/ref.js`, SKL-000 `launch` hook only):** `salmonFish()` builds a 3D Atlantic salmon once (module level)
+  and pools it: tapered spindle body of flat-faceted rings, forked tail, dorsal/adipose/pectoral/pelvic/anal fins, eyes, silver-pink
+  flank and pale belly under a green-blue back, small dark spots, gill line, scale checker; light baked into vertex colours; 1.4 m.
+  Two meshes (body; tail on a joint) on ONE shared MeshBasicMaterial with voxel()'s settings (same program; fxrun draws both as one).
+  In flight (visual only): nose first on a low arc (nose up, then down), tipped on its side, body wag + tail whip, slight roll. No
+  per-frame allocation; geometry/material never disposed, pooled groups re-used. `warm.js` adds the fish's material to the sample
+  set (every job: Salmon Toss is everyone's). Damage, range, speed, cooldown, timing, hitbox, sounds, icon, contact FX unchanged.
+  Remote players replay the same `run` (net.js), so they see the same fish. The campaign has no v4 skills (flags.js), so no change there.
+- **Draws (online dev start, Marathon road, mid-flight, main view; sun pass drawn every other render):** before 49/77 per render
+  (fish 2 draws, 6,888 verts), after 48/76 (fish 1 draw, 1,284 verts): -1 draw.
+- **Verified:** headless Chromium shots before/after (normal camera + close-up), sheet `shots/salmon.jpg`; `tests/skillsv4_wiring.mjs on cast`
+  29/0 (SKL-000 casts, damage x1.05 of its blow, 10 mana, cd 4; no page errors); esbuild bundle builds. `tests/skillsv4_net.mjs` (other
+  players' replay) NOT run (it needs 2-3 pages; one page at a time on this machine).  Unverified: real-GPU look and FPS.
+
+## 2026-11-19 — TARTARUS special boss event (branch `tartarus`)
+- **Asked (Roy 19.11):** build the TARTARUS special event of the spec (`refs/tartarus/docs/SerpentsOath_TARTARUS_Special_Event_Implementation.md`): "SPECIAL EVENT INCOMING — TARTARUS", a random non-city site on everyone's map, a 5:00 countdown, "GOOD LUCK", the land opens, at most 10 chosen inside a barrier, the rest watch, 7 min+ for a strong level-200 ten, real loot, the world restored.
+- **Changed:** new `js/online/events/tartarus/` (core, server + dev stand-in, model, arena, hud, texts, index: `startTartarus(ctx)` / `cancelTartarus(ctx)` / `tartarusStatus()` for the special-events framework); new migration `server/supabase/migrations/20261227100000_tartarus_event.sql` (config row, 5 private tables, a lazy state machine under a row lock, capped damage reports, rewards rolled once with claim / ack / pending, server-given premium drops; `setup.sql` regenerated); `js/main.js` +2 lines (install in the online boot, one update call after the knights). Doc: `docs/tartarus_event.md` (what was built, the authority split, the framework seam, deviations from the spec, what is not built).
+- **Not built (by the task's contract or for Roy to decide):** the GM chat command, the events list window and the scheduler (the framework's, branch `specialevents`); a free spectator camera; new music or voiced lines (the game's quake / slam / roar sounds are reused). Wild monsters are not cleared from the site. Tuning is from the project's own damage model (`tools/dungeon_calib.mjs`), not from ten real players.
+- **Performance (rule: <= 100 draw calls per view, measured):** the arena view in the fight DRAWS_FIGHT draw calls against DRAWS_BASE for the same view before the event (headless, gfx=low, 1280x720, level 200, thebai_se); the arena itself adds DRAWS_ARENA (stone + glow + the floor's warnings; +1 in the sun's shadow pass where shadows are on), plus one HP plate per struck hand. 14,644 triangles, 109 bones written by hand (not scene objects), no per-frame allocation in the arena. FPS could not be measured here (machine load ~80, headless software GL).
+- **Verified:** `tests/tartarus_rules.mjs` 55/55 (rules + a fight on paper: strong ten 7:42-8:18, ordinary ten 10:45-11:18); `tests/tartarus_sql.mjs` 70/70 on a local Postgres (lock of exactly 10 from 13, one per account, idempotent start / cancel, the unique live-event index, capped reports, gates, shield, seal, rewards once, premium one each, failed / abandoned, grants, migration twice); `tests/tartarus_flow.mjs` FLOW_RESULT in headless Chromium with the stand-in (notice, lock, eruption, hits, phases, shield, seal, reward once, premium, restore, a non-chosen player cast out, cancel twice); `make-setup.mjs --check` clean; esbuild bundle builds. Not run: the docker Supabase suite, the launcher tests (nothing of theirs changed), a real 10-player session. Sheet: shots/tartarus.jpg.
+
 ## 2026-11-19 — Satchel: no "old" flat icons while icons are drawn; WEAPONS 200 baked icons at once (branch `oldicons`)
 - **Asked (Roy 19.11):** in `shots/invpreview.jpg` the satchel shows items "as if still with an old icon (like two white axes)": make sure they don't exist.
 - **Cause:** not old items. The flat white double axe (gold haft) is the satchel's stand-in sprite `--pi-axe`, shown for any two-handed / polearm weapon until its 3D icon is rendered (ring = shield, white sword = one-handed). The renders queue in idle time; on the overloaded headless machine they took seconds each, so the sheet caught them. WEAPONS 200's baked icons (made to "show at once") also waited in that queue behind the 3D renders.
