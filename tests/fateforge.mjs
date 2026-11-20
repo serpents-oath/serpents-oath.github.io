@@ -9,7 +9,7 @@
 //          piece she wears stays worn; a save and a reload (and a plain old save) load the same; a +12 or a 0-slot item cannot go
 //          on even with 50 Divine threads; the fusion never takes an upgraded piece; the server's family table is the registry's.
 //   ui     the campaign booted in a browser (static server on PORT): the alchemist's window opens with Fusion as before and a
-//          Fateforge tab; only the family's types are offered; an attempt runs from the button; the tooltip shows +N.
+//          Fateforge tab; only the family's types are offered; the piece shows its +N and slots; an attempt runs from the button.
 //          SHEET=<path.jpg>: one picture sheet of the tab (the delivery's screenshot).
 //   node tests/fateforge.mjs [rules|ui]        Env: PORT (default 9781), SHEET
 // Prints one line per check and "FATEFORGE: n passed, m failed"; exits 1 on any failure.
