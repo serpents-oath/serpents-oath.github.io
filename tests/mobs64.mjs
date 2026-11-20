@@ -30,6 +30,9 @@ if (want('static')) {
   for (const [f, re] of [['js/online/dungeons/deep.js', /opacity: o \* TELE_ALPHA/], ['js/online/dungeons/deeprealm.js', /\* TELE_ALPHA : 0/], ['js/online/dungeons/kabeiroi.js', /\) \* TELE_ALPHA;/], ['js/bestiary.js', /opacity: TELE_ALPHA/]])
     ok(`static: ${f} draws its warning at TELE_ALPHA`, re.test(src(f)));
   ok('static: deep.js rings: all three per-frame opacities x TELE_ALPHA', (src('js/online/dungeons/deep.js').match(/\) \* TELE_ALPHA;/g) || []).length >= 3);
+  // telegraph (Roy 20.11): the warnings are one decal layer now (js/telegraph.js), drawn at TELE_K too; the live checks below
+  // measure the old meshes, which ?teleold=1 still draws
+  ok('static: the telegraph layer is made with TELE_K and multiplies every decal by it', /new TeleLayer\(g, TELE_K\)/.test(P) && /al \*= uK \* alphaK/.test(src('js/telegraph.js')));
   ok('static: HIT_IFRAMES = 1.5, HURT_GRACE = HIT_IFRAMES', /export const HIT_IFRAMES = 1\.5;/.test(E) && /export const HURT_GRACE = HIT_IFRAMES;/.test(E));
   ok('static: seg10 mirrors it (1.5)', /const GRACE = 1\.5;/.test(src('js/skillpacks/seg10.js')));
   ok('static: Enemy aim and the species volley pass reach: capReach(...)', /reach: capReach\(Rg\.max, Rg\.kind\)/.test(E) && /reach: capReach\(A\.max, kind\)/.test(src('js/species/abilities.js')));
@@ -40,7 +43,7 @@ if (want('static')) {
 // ------------------------------------------------------------------------------------------------ 2. live
 async function live(mode) {
   const srv = await serve(ROOT, PORT), b = await browserUp();
-  const { page, errors } = await openGame(b, PORT, { mode, label: mode });
+  const { page, errors } = await openGame(b, PORT, { mode, label: mode, q: '&teleold=1' }); // (the old telegraph meshes: see static)
   await quiet(page);
   await page.evaluate(() => { window.THREE_V = __g.player.pos.constructor; }); // (the game's own THREE.Vector3)
   const L = `${mode}:`;

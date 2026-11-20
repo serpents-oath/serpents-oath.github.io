@@ -10,6 +10,7 @@
 import * as THREE from '../three.module.min.js';
 import { audio } from '../audio.js';
 import { capReach, SHOTS } from '../projectiles.js'; // round 43: a volley flies no further than its range and a little over
+import { PAT_ABIL, BUFF_ABIL, patStart, patStep, patEnd, buffStep, setZone } from './patterns.js'; // Roy 20.11: the telegraph patterns and self-buffs
 const sfx = (n, alt, o) => { try { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); } catch (err) { /* a sound must never stop a move */ } };
 
 const tmp = new THREE.Vector3();
@@ -54,6 +55,7 @@ export const ABIL = {
   reinforce: { kind: 'reinforce', min: 0, max: 16, cd: 22, cd0: 4, wind: 1, rec: .6, n: 2, cap: 3, anim: 'rally', snd: 'boss_roar' },
   phase: { kind: 'phase', min: 2, max: 12, cd: 9, wind: .55, out: .7, strike: .75, rec: .5, r: 2.3, mul: 1.4, anim: 'summon' },
 };
+Object.assign(ABIL, PAT_ABIL, BUFF_ABIL); // (Roy 20.11, species/patterns.js: 'p_<pattern>' and 'b_<buff>'; given to a monster by monsterdb.initEnemy)
 export const ABIL_IDS = Object.keys(ABIL), FEAT_IDS = Object.keys(FEATS);
 
 // how far up a monster's moves are open to it: a low-level monster fights plainly (its basic blow, a hop or a lunge), its own
@@ -84,13 +86,15 @@ function start(e, m, tp) {
   else if (A.kind === 'gust') S.tele = pr.cone(e.pos.x, e.pos.z, a, A.len, A.half);
   else if (A.kind === 'drop') S.tele = pr.circle(tp.x, tp.z, A.r);
   else if (A.kind === 'cloud') { if (A.self) { S.x = e.pos.x; S.z = e.pos.z; } S.tele = pr.circle(S.x, S.z, A.r); }
+  else if (A.kind === 'pat') patStart(e, S, tp);
   else if (A.kind === 'shell' || A.kind === 'howl' || A.kind === 'wall' || A.kind === 'reinforce') g.skillFx?.ring?.(e.pos, { r0: .3, r1: 1.4, color: A.color || '#ffffff', life: .4 });
   e.state = 'mab';
-  sfx(A.snd || ({ howl: 'boss_roar', shell: 'deflect', wall: 'deflect', cloud: 'boss_hiss', pull: 'heavy_swing', quake: 'boss_roar', gust: 'heavy_swing', drop: 'caw', trample: 'pounce', volley: 'proj_bow', reinforce: 'boss_roar', phase: 'magic' })[A.kind], 'swing', { vol: .55 });
+  if (A.kind !== 'pat') sfx(A.snd || ({ howl: 'boss_roar', shell: 'deflect', wall: 'deflect', cloud: 'boss_hiss', pull: 'heavy_swing', quake: 'boss_roar', gust: 'heavy_swing', drop: 'caw', trample: 'pounce', volley: 'proj_bow', reinforce: 'boss_roar', phase: 'magic' })[A.kind], 'swing', { vol: .55 });
 }
 export function end(e, interrupted) {
   const S = e.mabS; if (!S) return;
   S.tele?.kill(); e.mabS = null;
+  if (S.A.kind === 'pat') patEnd(S, e);
   if (e.hidden && S.A.kind === 'phase') { e.hidden = false; e.rig.root.visible = true; e.rig.root.scale.setScalar(e.baseScale); }
   if (S.A.kind === 'trample') e.hop = 0;
   const lvK = 1 - Math.min(.3, (e.level || 1) / 200); // higher levels use their moves a little more often (spec 10)
@@ -240,6 +244,8 @@ export function step(e, dt, tgt, tp) {
       } else { anim.attackT = Math.min(1, .45 + S.t / A.rec * .55); if (S.t >= A.rec) end(e); }
       break;
     }
+    case 'pat': if (patStep(e, S, dt, tp)) end(e); break;
+    case 'buff': if (buffStep(e, S, dt)) end(e); break;
     default: end(e);
   }
 }
@@ -248,6 +254,7 @@ export function step(e, dt, tgt, tp) {
 // (a cloud stays where it was laid for its time even if what laid it falls). Each tick is A.tick of the layer's blow, as a tick
 // (no grace frames started, entities.js Player.damage o.tick).
 const ZONES = [];
+setZone(zone);
 function zone(g, e, x, z, A) {
   const tele = g.proj.circle(x, z, A.r); tele.set(1);
   ZONES.push({ g, x, z, A, t: 0, tk: A.every * .5, dmg: e.dmg, tele, realm0: g.world.realm });

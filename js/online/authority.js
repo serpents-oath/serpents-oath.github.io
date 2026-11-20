@@ -323,12 +323,15 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
       const [id, kind, x, z, a, p1, p2, kk, ex] = r; seen.add(id);
       let T = N.ptl.get(id);
       if (!T) {
-        if (kind === 'c') T = P.circle(x, z, p1);
-        else if (kind === 'o') T = P.cone(x, z, a, p1, p2);
-        else if (kind === 'l') T = P.lane(x, z, a, p1, p2, { end: ex?.[0] ? 'cap' : 'fade', fan: Array.isArray(ex?.[1]) ? ex[1].slice(0, 8) : null });
+        const look = typeof ex?.[2] === 'string' ? { look: ex[2] } : undefined; // (telegraph, Roy 20.11: the look its runner gave it)
+        if (kind === 'c') T = P.circle(x, z, p1, look);
+        else if (kind === 'o') T = P.cone(x, z, a, p1, p2, look);
+        else if (kind === 'l') T = P.lane(x, z, a, p1, p2, { end: ex?.[0] ? 'cap' : 'fade', fan: Array.isArray(ex?.[1]) ? ex[1].slice(0, 8) : null, look: look?.look });
+        else if (kind === 'g' && P.deco && Array.isArray(ex)) T = P.deco(unpackDeco(x, z, a, ex)); // telegraph: one of the new shapes (an older page skips it)
         if (!T) continue; N.ptl.set(id, T);
       }
       if (kind !== 'c') T.move?.(x, z, a);
+      if (kind === 'g') T.sync?.(ex); // (a dial's hand, a sight's lock: its shape numbers as they are now)
       T.set(kk);
     }
     for (const [id, T] of N.ptl) if (!seen.has(id)) { T.kill(); N.ptl.delete(id); }
@@ -484,6 +487,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     P.circle = (...a) => track(C(...a), 'c', a);
     P.cone = (...a) => track(O(...a), 'o', a);
     P.lane = (...a) => track(La(...a), 'l', a);
+    if (P.deco) { const D = P.deco.bind(P); P.deco = (o) => track(D(o), 'g', [o.x, o.z, o.a || 0, 0, 0, o]); } // telegraph (Roy 20.11): the new shapes
     P.fire = (kind, from, to, dmg, o = {}) => {
       firing++;
       try {
@@ -496,11 +500,25 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   function track(T, kind, a) {
     const e = cur; if (!e?._n || firing || !T || !on()) return T;
     const N = e._n, id = ++N.tid;
+    const look = kind === 'c' ? a[3]?.look : kind === 'o' ? a[5]?.look : kind === 'l' ? a[5]?.look : null; // (telegraph: a look rides as ex[2])
     const R = { id, kind, x: a[0], z: a[1], a: kind === 'c' ? 0 : a[2], p1: kind === 'c' ? a[2] : a[3], p2: kind === 'c' ? 0 : a[4], ex: kind === 'l' ? [a[5]?.end === 'cap' ? 1 : 0, a[5]?.fan || null] : null, k: 0, T };
+    if (look) R.ex = kind === 'l' ? [R.ex[0], R.ex[1], look] : [0, null, look];
+    if (kind === 'g') R.ex = packDeco(a[5], T);
     N.tl.set(id, R);
-    return { set: (k) => { R.k = k; T.set(k); }, move: (x, z, an) => { R.x = x; R.z = z; R.a = an; T.move?.(x, z, an); }, kill: () => { N.tl.delete(id); T.kill(); } };
+    return { get alive() { return T.alive !== false; }, get x() { return T.x; }, get z() { return T.z; }, get a() { return T.a; }, get s() { return T.s; }, get P() { return T.P; }, get Q() { return T.Q; }, // (telegraph: a pattern's hit test reads the decal's own shape and place, species/patterns.js inT)
+      set: (k) => { R.k = k; T.set(k); }, move: (x, z, an) => { R.x = x; R.z = z; R.a = an; T.move?.(x, z, an); }, kill: () => { N.tl.delete(id); T.kill(); },
+      param: (i, v) => { T.param?.(i, v); if (R.ex && kind === 'g') R.ex[4 + i] = r2(v); }, strike: () => { R.k = 2; T.strike?.(); }, sync: () => {} };
   }
 
+  // telegraph (Roy 20.11): a decal of the new shapes on the wire: [shape, pattern, fill, appear, P0..P3, Q0..Q3, alpha]
+  function packDeco(o, T) {
+    const P = T?.P || o?.P || [], Q = T?.Q || o?.Q || [], N = (v) => (typeof v === 'number' ? v : v ?? 0);
+    return [N(T?.s ?? o?.shape), o?.pat ?? 0, o?.fill ?? 0, o?.appear ?? 1, ...[0, 1, 2, 3].map((i) => r2(+P[i] || 0)), ...[0, 1, 2, 3].map((i) => r2(+Q[i] || 0)), r2(o?.alpha ?? 1)];
+  }
+  function unpackDeco(x, z, a, ex) {
+    const n = (v) => (Number.isFinite(+v) ? +v : 0), w = (v) => (typeof v === 'string' && v.length < 16 ? v : n(v));
+    return { shape: n(ex[0]), pat: w(ex[1]), fill: w(ex[2]), appear: w(ex[3]), x, z, a, P: [n(ex[4]), n(ex[5]), n(ex[6]), n(ex[7])], Q: [n(ex[8]), n(ex[9]), n(ex[10]), n(ex[11])], alpha: Math.max(0, Math.min(1, n(ex[12] ?? 1))) };
+  }
   // ---------------------------------------------------------------- what I send
   function packAnim(A) {
     const o = {};

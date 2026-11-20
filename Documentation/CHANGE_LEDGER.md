@@ -58,6 +58,39 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   `tests/security_sql.mjs` 28/28; `tests/invite_optional_home.mjs` 17/17 (headless Chromium 960x540, the game's form against a
   stand-in server); `make-setup --check` clean. **Not run:** the launcher's Electron e2e (`launcher/test/e2e-account.mjs`), the
   docker stack tests, the live DB (never touched). The website's sign-up (separate repo) still shows the code field.
+## 2026-11-20 — Monster telegraphs: one red decal layer, molten look, 32 attack patterns, level-40 self-buffs (branch `telegraph`)
+- **Asked (Roy 20.11):** "really upgrade the whole monster TELEGRAPH system ... most monsters attack pretty much the same ... DO keep
+  that they all mark the telegraph in RED"; picked look 2 (MOLTEN) of five, "a bit more subtle, by 15%"; "No problem at all if many
+  monsters give a plain hit ... But those that don't need to be varied. Monsters up to level 10: no reason they shouldn't attack
+  plainly"; ranged hits that cannot be dodged but are seen; some level-40+ families buff themselves.
+- **Changed:** NEW `js/telegraph.js` TeleLayer: every red ground warning (old circle / cone / lane callers too) is a slot of ONE
+  instanced decal mesh (13 shapes, 19 drawings, 5 fills, 5 entrances), its ground read into a float texture; molten is the
+  default and only shipped look (x .85 alpha, fewer embers); `?tele=1..5` dev switch, `?teleold=1` the old meshes. NEW
+  `js/species/patterns.js`: 32 patterns as monster moves (ABIL kind 'pat', ids `p_*`: rake, gore, cleave, sting, stomp,
+  crescent, glare, thunder, coil, teeth, vortex, echo, bloom, lunge, fan, sun, prison, dial, cross, chain, quakering, soulbolt
+  (beam locked on her: always lands, x .55), meteors, tide (knock-back), hook (drags in), riddle (two sets of triangles), tunnel
+  (under the ground, erupts), swoop (fliers), puddles (lingering ticks), punch, bite, mirror (two afterimage lanes)), the blow
+  tested against the decal's own shape (`shapeSd`); 4 buffs (`b_*`: enrage x1.15 dmg + speed, stoneskin -35 % taken, regen
+  1.6 %/s, haste +30 %), 6-7 s every ~22-24 s, a wind-up, an aura (synced as `anim.buff`) and a word. `monsterdb.initEnemy`
+  adds them AFTER a kind's own moves (none removed): level <= 10, bosses, Stone Knights, story spawns: nothing; over 10 a kind
+  with a special: its family's pattern (+ the fancier one for elites, leaders, large / huge, level 30+); a plain kind: only its
+  elites and leaders get the fancier one; buffs from level 40 for beasts / myths / golems / constructs / shells / plants / oozes /
+  wraiths / birds. `abilities.js` runs both (`zone` handed to patterns.js), `entities.js` the stone skin and the aura,
+  `online/authority.js` sends a decal as record 'g' (its shape, drawing, numbers) and its handle reads the decal's place and shape.
+  Damage band: x .55-1.5 of the monster's blow (its existing specials 1.1-1.5), one hit per pattern (HIT_IFRAMES). Who gets what
+  (at level 45): campaign 184 kinds, 154 with patterns, 30 plain (patterns only on their elites / leaders), 109 with a buff;
+  online 318 kinds over level 10: 293 with patterns, 25 elite-only, 135 with a buff. No SQL, no new table.
+- **Performance:** telegraphs are 1 draw whatever their number (master: 24 telegraphs +16 draws, 52 -> 68; branch 53 -> 1 layer
+  draw). The ground follow re-reads a decal's heights only after it slid .35 m / turned ~3.5 deg, at most 4 decals a frame: 24
+  decals moved every frame 0.21-0.27 ms a frame (master's meshes 0.56-0.63, the layer before this fix 1.18), 24 still 0.003 ms
+  (master 0.13) (swiftshader, relative only).
+- **Verified:** every pattern and buff run by a real monster beside her in the campaign (36 / 36 start and finish, no page
+  errors; contact sheet `shots/telegraph_attacks.jpg`); online, two pages: the runner lays sun / soulbolt / meteors / riddle, the
+  other page draws the same decals and her hero takes the blows (scratch check, 8/8). Tests: `mobs64` 57/57 (its live opacity
+  checks now open `?teleold=1`; a new static check that the layer draws at TELE_K), `mob_rings` 26/26, `combat93` 34/34,
+  `perf_combat` 9/9; failing as on master (same checks fail there): `online_authority` f/f2/g (37/41; master 33/41), `online_mobs`
+  'scale' (62/63), `online_mobs_r36` #5 + a three.js `isReady` page error (21/23), `combat57` float-text sizes (57/70; master
+  56/70), `online_bestiary` 6 (vs its old ref 4689dcf; master fails the same two). esbuild bundle builds.
 
 ## 2026-11-20 — Tartarus: 43,200 hit points, up to 20 chosen, every blow a fixed count (branch `tart4`)
 - **Asked (Roy 20.11):** "Make the calculation: 20 people take part, each one deals about 12 every second, and the fight should be

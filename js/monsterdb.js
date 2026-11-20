@@ -16,6 +16,7 @@ import * as THREE from './three.module.min.js';
 import { SPECIES, SIZE, ROLE, INTEL } from './species/list.js';
 import { PLANS, shade } from './species/kit.js';
 import { FEATS, ABIL, abilityLevel, tryStart, step, end, updateZones, clearZones } from './species/abilities.js';
+import { extraMoves, buffAura } from './species/patterns.js'; // Roy 20.11: the telegraph patterns and self-buffs over level 10
 import * as AI from './species/ai.js';
 import { leaderize } from './species/leader.js';
 import { LEADER, NIGHT_MUL, NIGHT_EXP, nightStats, rollLeader, dungeonBand, dungeonLevel, rng, hashStr, playerVsMonster } from './mlevels.js';
@@ -481,6 +482,10 @@ export function initEnemy(e, opts = {}) {
     e.aggro0 = e.aggro = e.aggro + 2;
     if (!M.isNew && !M.kitModel) { e.baseScale *= 1.12; if (e.state !== 'spawn') e.rig.root.scale.setScalar(e.baseScale); } // (the new kinds' leaders are built bigger, in their own proportions)
   }
+  // Roy 20.11 (species/patterns.js): over level 10, a kind with a move of its own also gets its family's telegraph pattern(s), a
+  // plain kind's elites and leaders its fancier one, and some families from level 40 a self-buff. Added after its own moves
+  // (their first wait from its place, not Math.random: the draws of the spawns after it stay the master's, online_bestiary 6)
+  for (const id of extraMoves(e, M, e.T)) if (ABIL[id] && !e.mabs.some((m) => m.id === id)) e.mabs.push({ id, def: ABIL[id], cd: ABIL[id].cd0 ?? 2 + Math.abs(Math.sin(e.pos.x * 12.9898 + e.pos.z * 78.233 + id.length)) * 3 });
 }
 // the leader's model for a kind whose maker has no leader build of its own (the old kinds)
 export function leaderModel(rig, type, T) { const M = META[type]; if (M?.isNew || M?.kitModel) return rig; return leaderize(rig, T, M?.cls || 'beast'); }
@@ -499,7 +504,7 @@ const nightCache = new WeakMap();
 function nightT(T, k) { let c = nightCache.get(T); if (!c) { c = Object.assign({}, T, nightStats(T, k), { __night: true, __day: T }); nightCache.set(T, c); } return c; }
 // a blow from her side: { miss, mul } (entities.js Enemy.damage and addDot apply it once)
 export function levelGate(e) { const H = e.g.hero; return H ? playerVsMonster(H.level, e.level) : { miss: false, mul: 1 }; }
-export { tryStart as abilityStart, step as abilityStep, end as abilityEnd, updateZones, clearZones };
+export { tryStart as abilityStart, step as abilityStep, end as abilityEnd, updateZones, clearZones, buffAura };
 export const ai = AI;
 // the per-frame part (main.js loop): the monsters' lingering zones and the level signs at the cave mouths
 let signs = null;

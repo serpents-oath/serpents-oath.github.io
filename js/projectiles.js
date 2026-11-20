@@ -7,6 +7,7 @@ import { box, ball, cone } from './models.js';
 import { audio } from './audio.js';
 import { addOutline } from './render.js';
 import { pxify } from './pxfx.js';
+import { TeleLayer, LOOKS, SHAPE } from './telegraph.js'; // telegraph (Roy 20.11): every red warning is a decal of one layer, one draw
 
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
 const tmp = new THREE.Vector3();
@@ -83,6 +84,10 @@ export const TELE_K = .8 * TELE_ALPHA;
 // dropped and compiled again). A finished telegraph's materials now go back to a pool and the next telegraph takes them,
 // its opacity set afresh: the same materials, the same look. (vc: the lane's per-vertex alpha; the circle and cone have none)
 const TPOOL = { true: [], false: [] };
+// telegraph (Roy 20.11, js/telegraph.js): circle / cone / lane draw as decals of the one telegraph layer (one draw call for all of
+// them, pixel-art reds, a look each: o.look, LOOKS); ?teleold=1 draws them as the meshes below did (comparison, tests)
+export const TELE_OLD = /[?&]teleold=1\b/.test(globalThis.location?.search || '');
+const lookOf = (o, d) => LOOKS[o?.look] || LOOKS[d];
 const TELE = (op = .2, vc = true) => {
   const m = TPOOL[vc].pop(); if (m) { m.userData.teleFree = false; m.opacity = op * TELE_K; return m; }
   return new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: op * TELE_K, depthWrite: false, fog: false, vertexColors: vc, side: THREE.DoubleSide });
@@ -100,12 +105,34 @@ function strip(n) {
 }
 
 export class Projectiles {
-  constructor(g) { this.g = g; this.list = []; this.teles = new Set(); }
+  constructor(g) { this.g = g; this.list = []; this.teles = new Set(); this.layer = TELE_OLD ? null : new TeleLayer(g, TELE_K); }
+  // telegraph (Roy 20.11): any decal of the layer (js/telegraph.js add: shape, x, z, a, P, Q, pat, fill, appear). The handle:
+  // set(k) (k >= 1.5: strike), move(x, z, a), param(i, v), strike(), kill(). Tracked in this.teles until its slot is free
+  deco(spec) {
+    if (!this.layer) return this.decoOld(spec);
+    const T = this.layer.add(spec); if (!T.alive) return T;
+    const kill = T.kill, strike = T.strike; this.teles.add(T);
+    T.kill = () => { kill.call(T); this.teles.delete(T); }; T.strike = () => { strike.call(T); this.teles.delete(T); };
+    return T;
+  }
+  // (?teleold=1: a new shape drawn the old way, as near as the three old shapes go)
+  decoOld(o) {
+    const s = typeof o.shape === 'number' ? o.shape : SHAPE[o.shape] ?? 0, P = o.P || [];
+    const T = s === SHAPE.cone ? this.cone(o.x, o.z, o.a || 0, P[0], P[1]) : s === SHAPE.lane ? this.lane(o.x, o.z, o.a || 0, P[0], P[1], { end: 'cap' })
+      : this.circle(o.x, o.z, s === SHAPE.ring || s === SHAPE.arc ? P[1] : s === SHAPE.poly ? P[1] : s === SHAPE.cross ? P[0] : s === SHAPE.steps ? 1 : P[0] || 1);
+    T.param = () => {}; T.sync = () => {}; T.strike = () => T.kill(); return T;
+  }
   // A red lane on the ground from (x, z) along angle a, len long and w wide: the whole reach shows at once, outlined,
   // and a brighter core widens down its full length as the attacker winds up (never a bar that stops halfway). o.end: 'cap' (a charge that stops right there:
   // a bar across the end) or 'fade' (a shot that flies on: the lane fades out). o.fan: angle offsets, one lane each
   // (a volley of feathers spreads, so each gets its own).
   lane(x, z, a, len, w = .8, o = {}) {
+    if (this.layer) { // telegraph: one lane, or a fan of them (a volley), as one decal; a charge's chevrons, a shot's feathers
+      const fan = o.fan, n = Math.min(8, fan?.length || 1), cap = o.end === 'cap', L = lookOf(o, cap ? 'charge' : 'shot');
+      const spread = n > 1 ? (fan[n - 1] - fan[0]) / (n - 1) : 0;
+      return this.deco(n > 1 ? { shape: 'multi', x, z, a: a + (fan[0] + fan[n - 1]) / 2, P: [n, len, w, 0], Q: [spread, 0, 0, cap ? 0 : 1], ...L }
+        : { shape: 'lane', x, z, a, P: [len, w, 0, 0], Q: [0, 0, 0, cap ? 0 : 1], ...L });
+    }
     const g = this.g, grp = new THREE.Group(), fan = o.fan || [0], cap = o.end === 'cap', n = Math.max(2, Math.ceil(len / STEP));
     const fadeAt = cap ? len : Math.max(len * .6, len - 4); // where the fade-out starts
     const legs = fan.map((da) => {
@@ -151,7 +178,8 @@ export class Projectiles {
   }
   // a red circle on the ground (a pounce's landing, a lobbed rock's splash): a rim, and a disc that grows as it comes;
   // tilted to the slope it lies on and raised over any hump, so no part of it sinks into the hill
-  circle(x, z, r) {
+  circle(x, z, r, o) {
+    if (this.layer) return this.deco({ shape: 'circle', x, z, a: 0, P: [r, 0, 0, 0], ...lookOf(o, 'plain') });
     const g = this.g, grp = new THREE.Group(), G = g.world, y0 = G.ground(x, z);
     const e = G.ground(x + r, z), wv = G.ground(x - r, z), s = G.ground(x, z + r), nn = G.ground(x, z - r);
     const up = Math.max(0, (e + wv) / 2 - y0, (s + nn) / 2 - y0);
@@ -164,7 +192,8 @@ export class Projectiles {
   }
   // a red cone on the ground from (x, z) along angle a, len long, half-angle half (a breath, a gaze): a rim and a fill that
   // grows out from the mouth as it comes. move(x, z, a) turns it with the monster while it still aims
-  cone(x, z, a, len, half) {
+  cone(x, z, a, len, half, o) {
+    if (this.layer) return this.deco({ shape: 'cone', x, z, a, P: [len, half, 0, 0], ...lookOf(o, 'plain'), appear: o?.look ? lookOf(o).appear : 'sweep' });
     // round 23 (Roy: "the cyclopes sometimes don't show their hit area"): this was a flat sheet at the height of the
     // monster's feet, so on a hillside its uphill half sank into the slope and was gone (scrub and rock, where cyclopes
     // live). Like the lane, it now lies over the ground: every vertex sits LIFT over the ground under it.
@@ -220,6 +249,7 @@ export class Projectiles {
   }
   update(dt) {
     const g = this.g, p = g.player;
+    this.layer?.update(dt);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const P = this.list[i], S = P.S; P.t += dt;
       if (P.realm !== g.world.realm) { this.kill(i); continue; }
@@ -271,5 +301,5 @@ export class Projectiles {
     }
   }
   kill(i) { const P = this.list[i]; P.tele?.kill(); P.root.removeFromParent(); this.list.splice(i, 1); }
-  clear() { for (let i = this.list.length - 1; i >= 0; i--) this.kill(i); for (const T of [...this.teles]) T.kill(); }
+  clear() { for (let i = this.list.length - 1; i >= 0; i--) this.kill(i); for (const T of [...this.teles]) T.kill(); this.layer?.clear(); }
 }
