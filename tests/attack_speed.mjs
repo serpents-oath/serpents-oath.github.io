@@ -64,7 +64,10 @@ try {
       ok(`${r.name}: combo ${r.secs?.toFixed(2)} s is within ${Math.round(TOL * 100)}% of three bow shots (${bow.toFixed(2)} s)`, r.secs != null && Math.abs(r.secs / bow - 1) <= TOL);
     }
     for (const r of rows.filter((x) => x.name.startsWith('village'))) ok(`${r.name} (an old named weapon): same cadence`, r.secs != null && Math.abs(r.secs / bow - 1) <= TOL);
-    ok('the bow itself: three shots, about 2.98 s (2.1 before Roy 07.11\'s 20% slower attacks, 2.58 before combat57\'s further 15%: the moves and the pause x1.4375, the hit-stops as they were)', Math.abs(bow - 2.98) < .15, bow.toFixed(3));
+    // since the published v1.121126 recovery (e00f904, 14.11; CHANGE_LEDGER 16.11 "Why (coordinator 16.11)": the game does what
+    // v1.121126 does) the basic attack is a loop of catalog.js LOOP_BLOWS = 4 even blows, each a third of the old three-shot combo
+    // (blowGap), so first move to first move is four blows: 2.98 s x 4 / 3 = 3.97 s; the pace of one blow (0.99 s) is unchanged
+    ok('the bow itself: a loop of four even shots, about 3.97 s = 0.99 s a shot (three shots 2.98 s: 2.1 before Roy 07.11\'s 20% slower attacks, 2.58 before combat57\'s further 15%)', Math.abs(bow - 2.98 * 4 / 3) < .15, bow.toFixed(3));
     ok('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
   }
 } finally { await browser.close(); srv.close(); }
