@@ -324,7 +324,10 @@ try {
     // Roy 27.10 ("the world must be the same world for everyone"): online the random ring is off (online/mobs.js RING_ONLINE);
     // every wild monster comes from a spot (big or small, online/mobspots.js), the same for every player
     ok('scale: online the random ring spawns nothing (the spots, the same for everyone, hold the land)', r.ring[1] === 0 && r.ring[3] === 0 && r.ring[6] === 0 && f[1].ring === 0, { ring: r.ring, withSpots: f[1].ring });
-    ok('scale: ring and spots together hold more with more players, up to the cap', f[3].all > f[1].all && f[6].all >= f[3].all - 4, [1, 3, 6].map((n) => f[n].all)); // (3 and 6 both at the wild cap: a few either way)
+    // (since Roy's "2x monsters", r36 02.11, js/online/mobspots.js DENSITY 2, the densest ground by Korinthos is already at the wild cap
+    // with one player: 52 packs x 3.46 = 180. More players can then only mean bigger packs in fewer spots, checked in the next line;
+    // below the cap, more players must still mean more monsters)
+    ok('scale: ring and spots together hold more with more players, up to the cap', (f[3].all > f[1].all || f[1].all === r.cap) && f[3].all >= f[1].all - 4 && f[6].all >= f[3].all - 4, [1, 3, 6].map((n) => f[n].all)); // (at the wild cap: a few either way)
     ok('scale: the spots\' packs grow with players (x2 at 6)', f[6].perSpot > f[1].perSpot * 1.5, { 1: f[1].perSpot, 3: f[3].perSpot, 6: f[6].perSpot });
     ok('scale: nothing passes the wild cap, even at 20 players', [1, 3, 6, 20].every((n) => f[n].all <= r.cap) && f[20].all <= f[6].all + 2, { cap: r.cap, all: [1, 3, 6, 20].map((n) => f[n].all) });
     ok('scale: no page errors', !G.errors.length, G.errors[0]?.slice(0, 160));
