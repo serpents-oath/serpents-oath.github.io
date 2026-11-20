@@ -5,7 +5,7 @@
 //   campaign      the attempt is rolled here and the hero changed here (the save keeps the new id).
 //   online        js/online/fateforge.js sets g.fateforge.remote: the SERVER checks, rolls, takes the thread, the fee and the
 //                 slot and writes the new id into the saved world (rpc ff_attempt / ff_craft, migration
-//                 20261227100000_fateforge.sql); the page then makes the same change to the hero it shows. A dev start with no
+//                 20261228100000_fateforge.sql); the page then makes the same change to the hero it shows. A dev start with no
 //                 character (?mode=online, no server) plays as the campaign.
 // What an attempt changes on the hero (swapCopy, the server's private.ff_swap does the same): ONE copy of the item becomes the new
 // id (a spare copy goes first; the one she wears is the one upgraded, so what she wears stays worn); nothing else.

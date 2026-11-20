@@ -1,4 +1,4 @@
-// THE FATEFORGE (Roy 19.11): the server's family table (private.ff_bases in server/supabase/migrations/20261227100000_fateforge.sql),
+// THE FATEFORGE (Roy 19.11): the server's family table (private.ff_bases in server/supabase/migrations/20261228100000_fateforge.sql),
 // printed as SQL rows from the game's own registry: every catalog base the ONLINE game knows (js/catalog.js BASES, plus what
 // online/jobarms.js, weapons200, the halls' wares, the staff's pieces and the jobs' own sets add), each with the family the rules
 // give it (js/fateforge_rules.js familyOfBase: bases with no family are left out, so the server refuses them), whether the piece

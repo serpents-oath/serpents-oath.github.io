@@ -1,4 +1,4 @@
-// THE FATEFORGE on a plain local Postgres (tests/sql/pg.mjs: every migration, 20261227100000_fateforge.sql among them):
+// THE FATEFORGE on a plain local Postgres (tests/sql/pg.mjs: every migration, 20261228100000_fateforge.sql among them):
 // public.ff_attempt / public.ff_craft, the world guard, the anticheat's lists (Roy 19.11; spec refs/fateforge_v3).
 //   * the rules: chances, fees and the thread of every target and type are js/fateforge_rules.js's (FF_CHANCE, FEE, threadFor)
 //   * OFF by default (FF_DISABLED); on: an attempt takes one thread, the fee, one slot, rev +1, and turns ONE copy of the piece
@@ -23,7 +23,7 @@ const end = () => { console.log(`FATEFORGE SQL: ${pass} passed, ${fail} failed`)
 if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or not root)', true); end(); }
 
 const pg = await startPg({ db: 'fateforge' });
-const MIGF = '20261227100000_fateforge.sql';
+const MIGF = '20261228100000_fateforge.sql';
 const MIGP = new URL('../server/supabase/migrations/' + MIGF, import.meta.url);
 ok('every migration applies, the Fateforge\'s among them', pg.files.includes(MIGF));
 const mig = readFileSync(MIGP, 'utf8').trim();

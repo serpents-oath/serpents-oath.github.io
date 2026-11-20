@@ -107,7 +107,7 @@ if (want('rules')) {
   ok('fusion: an upgraded piece is never offered or fused', !fu.list().some((x) => x.id.includes(':ff')) && fu.fuse(sw + ':ff0P') === null);
   // the server's family table is the registry's (tools/fateforge_bases.mjs)
   const { ffBaseRows } = await imp('tools/fateforge_bases.mjs'), rows = await ffBaseRows();
-  const mig = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261227100000_fateforge.sql'), 'utf8');
+  const mig = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261228100000_fateforge.sql'), 'utf8');
   const sqlRows = [...mig.slice(mig.indexOf('-- ff_bases:begin'), mig.indexOf('-- ff_bases:end')).matchAll(/\('([A-Za-z0-9_]+)', '([a-z]+)', (true|false), (?:'([a-z]+)'|null)\)/g)].map((m) => [m[1], m[2], m[3] === 'true', m[4] || null]);
   const gameRows = rows.map((r) => [r.id, r.family, r.defOk, r.job]);
   ok('server: private.ff_bases is exactly the registry\'s families', JSON.stringify(sqlRows) === JSON.stringify(gameRows), [sqlRows.length, gameRows.length]);

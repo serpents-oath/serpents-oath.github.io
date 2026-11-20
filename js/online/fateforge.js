@@ -1,5 +1,5 @@
 // BETA ONLINE: THE FATEFORGE (Roy 19.11; js/fateforge.js is the game's side). Online the server is the authority: every attempt
-// and every thread recipe is rpc ff_attempt / ff_craft (server/supabase/migrations/20261227100000_fateforge.sql), which checks
+// and every thread recipe is rpc ff_attempt / ff_craft (server/supabase/migrations/20261228100000_fateforge.sql), which checks
 // the same rules again, rolls, takes the thread, the fee and the slot and writes the new id into the SAVED world. The page holds
 // its saves around the call (as the arrows and the bank do: play.js freeze / thaw), then makes the same change to the hero it
 // shows (swapCopy, the server's ff_swap), and the purse follows the progress report (the server's). STATS exist online only

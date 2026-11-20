@@ -3,7 +3,7 @@
 // JSON SerpentsOath_Fateforge_Family_Upgrade_System_v3.json, the JSON being the source of truth). The rules as plain data and
 // pure functions, NO imports, so the catalog (catalog.js: an upgraded item's numbers), the forge (fateforge.js: the alchemist's
 // Fateforge tab, the campaign's local attempt), the tests and the server's generator read the same tables. The server's own copy
-// of every number and rule: server/supabase/migrations/20261227100000_fateforge.sql (tests/fateforge_sql.mjs holds them equal).
+// of every number and rule: server/supabase/migrations/20261228100000_fateforge.sql (tests/fateforge_sql.mjs holds them equal).
 //
 // The rules (spec 1-4):
 //   * family from the item's real catalog category (catalog.js BASES[base].cat), never from its name: a WEAPON takes POWER only;

@@ -13,7 +13,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   so trades, the bank and saves carry it; `catalog.js` gives it its numbers (POWER/DEF as % of its own, SPEED capped 8%/12% worn,
   STATS online only, the job's primary stat) and " +N" in its name; `ui.js` shows the forge lines in the item card. 18 threads
   (`ff_thr_001..018`, kind `fate`, icons from the spec's PNGs, `assets/items/fateforge/`, inlined by `tools/fateforge_icons.py`).
-  Online: `server/supabase/migrations/20261227100000_fateforge.sql` (`ff_attempt`, idempotent per attempt id; `ff_craft`; ids signed
+  Online: `server/supabase/migrations/20261228100000_fateforge.sql` (`ff_attempt`, idempotent per attempt id; `ff_craft`; ids signed
   by a server HMAC; a world-save trigger turns an unsigned upgrade back into its plain id and flags `ff_forged`; flag
   `online_config.fateforge` OFF by default; `ac_item_level` and the dual-wield rule's `c93_parse` read an upgraded id as its plain one).
   Bonus numbers and fees are PROVISIONAL; drop sources not wired (the spec only proposes them).
