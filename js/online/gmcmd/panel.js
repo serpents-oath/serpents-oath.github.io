@@ -21,7 +21,9 @@ export const PAGE = 8;
 const ROLE_TAG = { player: GX.roleEveryone, gm: GX.roleGm, admin: GX.roleAdmin, owner: GX.roleOwner };
 const STATE = { on: GX.stOn, off: GX.stOff, na: GX.stNa, flag: GX.stFlag, env: GX.stEnv };
 const PREVIEW = { name: L('שחקן', 'Player', 'Jugador'), level: L('רמה', 'Level', 'Nivel'), from: L('מרמה', 'From level', 'Desde nivel'), minutes: L('דקות', 'Minutes', 'Minutos'),
-  reason: L('סיבה', 'Reason', 'Motivo'), amount: L('דרכמות', 'Drachmas', 'Dracmas'), item: L('חפץ', 'Item', 'Objeto'), n: L('כמות', 'Count', 'Cantidad') };
+  reason: L('סיבה', 'Reason', 'Motivo'),
+  event: L('אירוע מיוחד', 'Special event', 'Evento especial'), starts_in_s: L('מתחיל בעוד (שניות)', 'Starts in (seconds)', 'Empieza en (segundos)'), // (specialevents: /specialevent <id>)
+  amount: L('דרכמות', 'Drachmas', 'Dracmas'), item: L('חפץ', 'Item', 'Objeto'), n: L('כמות', 'Count', 'Cantidad') };
 
 export function createPanel({ load, prefill = () => {}, sfx = () => {}, root = null } = {}) {
   installGmStyle();
