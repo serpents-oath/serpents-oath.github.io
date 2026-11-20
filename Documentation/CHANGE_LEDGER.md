@@ -3,6 +3,32 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — The new logo, logotype and desktop icon in the game and the launcher (branch `logo`)
+- **Asked (Roy 20.11):** "I brought a new logo + logotype + desktop icon logo; they need to be applied on all platforms."
+  (The website is another task; web-ready copies are in the shared folder `refs/logo_v2/web/`.)
+- **Masters:** `launcher/build/brand/emblem.png` (the temple with the Medusa, no text) and `logotype.png` (the gold wordmark),
+  Roy's PNGs cleaned (alpha 250-253 stretched to 255, faint stray specks dropped, trimmed). Everything below is drawn from
+  them by the new `launcher/build/make-brand.py` (+ `make-win-icon.py`, rewritten for the new art); re-run it to regenerate.
+- **Icons (the emblem):** `launcher/app/icon.ico` (16, 20, 24, 32, 40, 48, 64, 128, 256; 128 is new), `icon.png`,
+  `ui/assets/icon-64/128/256.png` (the macOS `.icns` is made from these at build time). The whole emblem is mush under 48 px,
+  so the 16-40 px entries of the `.ico` are a crop of her face (glowing eyes) on a rounded tile; 48 px and up is the whole emblem.
+- **Logotype (the wordmark):** the launcher's sign-in crest (`ui/assets/logotype.png`, now 702x344: the box is as tall as the
+  old crest's, `aspect-ratio` and the `height` attribute follow the picture); the setup splash (`installer/splash/logotype.png`,
+  702x275, and `SplashWin.dll` rebuilt with `splash/build-plugin.sh`); the game's home and loading screen (`js/home.js`: the
+  lettered gold name is now the picture, inlined in the new `js/logodata.js` as the frieze emblem is; same centre line, 132 px
+  tall = what fits above the rail, so it is narrower than the old one-line name; the glint still crosses it, cut to its shape).
+- **Medusa art:** CAMPAIGN's round medallion in the launcher (`ui/assets/medusa-emblem.png`, same 352x316) is her head from the
+  new emblem cut round (the temple's corners do not fit a round disc). Separate commit: the relief on the online temple's
+  frieze (`img/medusa-emblem.png`, `js/online/emblemdata.js`) is the same round head (the whole temple emblem was unreadable
+  as a relief at that size).
+- **Left as they are (text, not a picture; to decide):** the launcher's small title line over the clip ("The Serpent's Oath",
+  27 px), window titles, the game page has no favicon / web manifest. The full logo (temple + wordmark) has no place in the
+  game or launcher today (web copies only).
+- **Verified:** bundle check (esbuild) clean; launcher unit tests 161 pass, 1 fail (the known `news: the real site updates.js`),
+  1 skipped; home screen (en, he, online), launcher sign-in + main page and the frieze rendered in headless Chromium at 960x540
+  (`shots/logo_v2_applied.jpg`); the splash through its Linux preview. **Not verified:** the rebuilt `SplashWin.dll` and the
+  `.ico` on real Windows, the `.icns` on macOS (no release was built), `tests/v31b_home.mjs` was not run.
+
 ## 2026-11-20 — No username at sign-up: a generated public name, changed once in 3 months (branch `noinvite`)
 - **Asked (Roy 20.11):** "The username should be the email itself, no need to ask for a username." Then, since the username is
   public on the forum: "Make it AUTO GENERATED, but give an option to change it every three months. (Of course the first time

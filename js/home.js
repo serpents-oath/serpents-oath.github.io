@@ -8,9 +8,11 @@
 // saying it cannot be undone, and the delete button must be held for two seconds. Saves carry no letters (Roy).
 // Keys: arrows move, Enter / Space choose (hold to delete), Esc goes back; the mouse and touch work on everything.
 // ?hour=0..24 forces the hour (tests, screenshots).
+// Roy 20.11 (the new logo): the name is now the gold logotype (js/logodata.js, an inlined picture) in the lettered name's place.
 import { drawTitleArt, ART_H } from './titleart.js';
 import { PLACES, HALF } from './terrain.js';
 import { LANG } from './i18n.js';
+import { LOGOTYPE, LOGOTYPE_W, LOGOTYPE_H } from './logodata.js';
 import { createScene, renderV, LOOP } from './homescene.js';
 import { errorText } from './online/messages.js';
 import { cleanInvite } from './online/client.js';
@@ -158,6 +160,7 @@ export function createHome(root, opts) {
   el.innerHTML = `<div class="hstage" data-screen="loading"><canvas class="sea"></canvas><div class="val"></div><canvas class="frieze"></canvas><div class="shade"></div><div class="scene" role="presentation"></div></div>`;
   root.appendChild(el);
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene');
+  stage.style.setProperty('--home-logo', `url("${LOGOTYPE}")`); // (the glint over the logotype is cut to its shape: style.css .logo.art::after)
   const fit = () => { const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H); stage.style.transform = `translate(-50%, -50%) scale(${k})`; };
   addEventListener('resize', fit); fit();
 
@@ -206,7 +209,7 @@ export function createHome(root, opts) {
   function render() {
     stage.dataset.screen = st.screen;
     const list = saves();
-    const logo = `<div class="head"><h1 class="logo">The Serpent's Oath</h1><div class="logo-he">${tx('gameName')}</div></div>`;
+    const logo = `<div class="head"><h1 class="logo art"><img src="${LOGOTYPE}" alt="The Serpent's Oath" width="${LOGOTYPE_W}" height="${LOGOTYPE_H}" draggable="false"></h1><div class="logo-he">${tx('gameName')}</div></div>`;
     if (st.screen === 'loading') { scene.innerHTML = `${logo}<div class="rail"><p class="wait">${tx('loading')}</p></div>`; return; }
     const s0 = list[0], m0 = s0 && summaryOf(s0.data), used = list.length;
     const cont = s0 ? `<button type="button" class="cont" data-a="continue"><kbd>Enter</kbd><span class="shot"><img src="${pic(s0)}" alt=""></span><span class="ci"><b>${tx('continue')}</b><span class="m">${chapLabel(m0.ch)}: ${esc(chapName(m0.ch))}</span><span class="m2">${esc(areaTxt(m0))}${m0.area ? ' · ' : ''}${tx('lv')} <span class="num">${m0.lv}</span> · ${fmtWhen(m0.t)}</span></span></button>` : '';

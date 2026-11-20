@@ -1370,6 +1370,14 @@ html[lang="he"] #title.home .num { font-family: var(--font-body); font-weight: 6
   filter: drop-shadow(3px 0 0 #2c1620) drop-shadow(-3px 0 0 #2c1620) drop-shadow(0 3px 0 #2c1620) drop-shadow(0 -3px 0 #2c1620) drop-shadow(4px 5px 0 rgba(20, 8, 4, .55));
   animation: homeglint 12s steps(36) 1.2s infinite; }
 @keyframes homeglint { 0% { background-position: 120% 0, 0 0; } 30%, 100% { background-position: -20% 0, 0 0; } }
+/* Roy 20.11 (the new logo): the name is the gold logotype (a picture, js/logodata.js) in the lettered name's place: the same centre
+   line (y 88 of the stage), as tall as fits above the rail (132 px); its own dark outline, so only the cast shadow is kept; the
+   glint still crosses it, cut to the picture's shape */
+#title.home .logo.art { margin-top: -24px; font-size: 0; line-height: 0; background: none; -webkit-text-fill-color: currentColor; filter: drop-shadow(4px 5px 0 rgba(20, 8, 4, .55)); animation: none; }
+#title.home .logo.art img { display: block; width: auto; height: 132px; }
+#title.home .logo.art::after { content: ""; position: absolute; inset: 0; -webkit-mask: var(--home-logo) center / 100% 100% no-repeat; mask: var(--home-logo) center / 100% 100% no-repeat;
+  background: linear-gradient(105deg, transparent 0 44%, rgba(255, 255, 240, .95) 44% 47%, transparent 47% 49%, rgba(255, 255, 240, .7) 49% 50.5%, transparent 50.5%) 120% 0 / 300% 100% no-repeat;
+  animation: homeglint 12s steps(36) 1.2s infinite; }
 #title.home .logo-he { font: 600 22px/1 "Rubik", sans-serif; letter-spacing: .3em; color: var(--parch-2); text-shadow: 0 2px 0 rgba(6, 9, 26, .8); }
 html[lang="en"] #title.home .logo-he, html[lang="es"] #title.home .logo-he { display: none; }
 /* the rail */
@@ -1490,7 +1498,7 @@ html[lang="he"] #title.home .modal .top { letter-spacing: 0; font: 700 18px/1 va
 #title.home .mb.hold.holding::before { width: 100%; transition: width var(--hold, 2s) linear; }
 #title.home .mb.hold span, #title.home .mb.hold svg { position: relative; }
 #title.home .modal .hnote { display: block; margin-top: 14px; font: 500 15px/1 var(--font-body); color: rgba(206, 214, 255, .5); text-align: center; }
-@media (prefers-reduced-motion: reduce) { #title.home .logo, #title.home .drawer { animation: none; } #title.home .rail, #title.home .head { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #title.home .logo, #title.home .logo.art::after, #title.home .drawer { animation: none; } #title.home .rail, #title.home .head { transition: none; } }
 /* the settings window over the home screen (main.js togglePause, mode 'home') */
 #pause.homeset { background: rgba(8, 4, 10, .7); align-items: center; justify-content: center; padding: calc(12px + var(--saT)) 12px calc(12px + var(--saB)); } /* centred on the screen (Roy 26.10) */
 #pause.homeset .pfoot { grid-template-columns: 1fr; }

@@ -335,7 +335,8 @@ body:has(#gate:not([hidden])) .main { display: none; }
 html[dir="rtl"] .gate > * { direction: rtl; }
 /* (Roy 2.11, v5) no logotype over the video any more: the Medusa emblem sits in the card, centred above the heading, in
    proportion to it (about 80 px tall in a 1280x720 window, never more than 96), with a soft gold glow under it */
-.g-crest { flex: none; display: block; align-self: center; height: clamp(120px, 22vh, 190px); width: auto; max-width: 100%; aspect-ratio: 702 / 426; margin: 0 0 2px;
+/* (Roy 20.11, the new logo) the crest is the gold logotype: a wider picture (702 x 344) in a box as tall as before */
+.g-crest { flex: none; display: block; align-self: center; height: clamp(120px, 22vh, 190px); width: auto; max-width: 100%; aspect-ratio: 702 / 344; object-fit: contain; margin: 0 0 2px;
   filter: drop-shadow(0 0 10px rgba(246, 214, 122, .22)) drop-shadow(0 4px 8px rgba(0, 0, 0, .55)); -webkit-user-drag: none; user-select: none; pointer-events: none; }
 /* (the long "create an account" page keeps it a little smaller, so the form fits without scrolling) */
 .g-card:has(> .g-form.g-register) > .g-crest { height: clamp(72px, 12vh, 110px); }

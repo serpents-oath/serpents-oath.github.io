@@ -1,46 +1,50 @@
 #!/usr/bin/env python3
-"""Windows icon (launcher/app/icon.ico) from the Medusa emblem (launcher/app/ui/assets/medusa-emblem.png).
+"""Windows icon (launcher/app/icon.ico) from the game's emblem (launcher/build/brand/emblem.png).
 
-    python3 launcher/build/make-win-icon.py [EMBLEM.png] [OUT.ico]      (needs Pillow)
+    python3 launcher/build/make-win-icon.py [EMBLEM.png] [OUT.ico] [SIZES, e.g. 16,32,48]      (needs Pillow)
 
-The emblem is a round medallion with snake heads, a top knot and a bottom point sticking out of it. Windows draws the
-taskbar / title-bar icon into a fixed 24 px slot (100%; 32/40/48 at 125-200%), so the round medallion itself is sized to
-fill each canvas, keeping SAFE px of transparent margin round it; only the tips that stick out past the round silhouette
-(the side snake heads' snouts) run to the canvas edge. Same art, same colours, same centre: only the scale changed
-(round 63: 1.16x at 24 px, 1.19x at 32/48/64, 1.21x at 256 the old icon's linear size, about 1.4x its area; the old icon
-kept the whole emblem, heads included, inside the square, so its round medallion was only 78% of the canvas).
-
+Roy 20.11 (the new logo): the emblem is the temple with the Medusa (no text), about square. Windows draws the taskbar /
+title-bar icon into a fixed 24 px slot (100%; 32/40/48 at 125-200%), and the whole temple is mush below 48 px, so:
+  48, 64, 128, 256 px   the whole emblem, SAFE px of transparent margin on its tight side
+  24, 32, 40 px         her face with the nearest snakes, a full square tile with rounded corners
+  16, 20 px             her face closer still (the glowing eyes are what reads at that size)
 Every size is drawn straight from the full-size emblem (no chain of downscales); 16-48 px get a light unsharp mask
 (premultiplied, so the transparent edge gets no dark/light halo). Sizes below 256 are stored as classic 32-bit DIBs
 (the most compatible form for resedit, NSIS and the shell), 256 as PNG.
-The macOS .icns (make-icns.mjs) and icon.png / ui/assets/icon-*.png are not made here and are unchanged.
+The macOS .icns (make-icns.mjs, from ui/assets/icon-128/256.png) and the other PNGs are made by make-brand.py.
 """
 import io, struct, sys
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = __file__.rsplit('/', 1)[0]
-SRC = sys.argv[1] if len(sys.argv) > 1 else HERE + '/../app/ui/assets/medusa-emblem.png'
+SRC = sys.argv[1] if len(sys.argv) > 1 else HERE + '/brand/emblem.png'
 OUT = sys.argv[2] if len(sys.argv) > 2 else HERE + '/../app/icon.ico'
-SIZES = [16, 20, 24, 32, 40, 48, 64, 256]
-R_SRC = 147.0   # radius of the medallion's round silhouette in the 352x316 emblem (median edge radius 146 over 72 rays)
-SAFE = {16: 1, 20: 1, 24: 1, 32: 1, 40: 1.5, 48: 1.5, 64: 2, 256: 6}
+SIZES = [int(v) for v in sys.argv[3].split(',')] if len(sys.argv) > 3 else [16, 20, 24, 32, 40, 48, 64, 128, 256]
+SAFE = {48: 1, 64: 1, 128: 2, 256: 4}
+# her face in the emblem, as fractions of its width / height: centre x, centre y, half-size of the square cut
+FACE = {16: (0.5026, 0.4654, 0.130), 20: (0.5026, 0.4654, 0.130), 24: (0.5026, 0.4742, 0.174), 32: (0.5026, 0.4742, 0.174), 40: (0.5026, 0.4742, 0.174)}
 SHARPEN = {16: 45, 20: 40, 24: 35, 32: 30, 40: 25, 48: 20}   # unsharp mask percent (radius 0.7 px): a light touch
 
 def render(E, s):
-    """the emblem drawn into an s x s canvas, its round silhouette (radius R_SRC) inset SAFE[s] px"""
-    k = (s / 2 - SAFE[s]) / R_SRC                 # canvas px per emblem px
-    cx, cy = E.width / 2, E.height / 2
-    half = s / 2 / k
-    P = int(half) + 2                              # pad so the box never leaves the source
-    pad = Image.new('RGBA', (E.width + 2 * P, E.height + 2 * P), (0, 0, 0, 0)); pad.paste(E, (P, P))
-    # resample and sharpen premultiplied (RGBa), so transparent pixels add no fringe or halo
-    im = pad.convert('RGBa').resize((s, s), Image.LANCZOS, box=(cx - half + P, cy - half + P, cx + half + P, cy + half + P))
+    """the icon at s x s: the whole emblem (48 px and up) or her face on a rounded tile (below)"""
+    if s in FACE:
+        fx, fy, fr = FACE[s]; cx, cy, r = fx * E.width, fy * E.height, fr * E.width
+        im = E.convert('RGBa').resize((s, s), Image.LANCZOS, box=(cx - r, cy - r, cx + r, cy + r))
+    else:
+        k = min((s - 2 * SAFE[s]) / E.width, (s - 2 * SAFE[s]) / E.height)
+        w, h = round(E.width * k), round(E.height * k)
+        im = Image.new('RGBa', (s, s), (0, 0, 0, 0)); im.paste(E.convert('RGBa').resize((w, h), Image.LANCZOS), ((s - w) // 2, (s - h) // 2))
+    # sharpen premultiplied (RGBa), so transparent pixels add no fringe or halo
     if s in SHARPEN:
         r, g, b, a = im.split()
         rgb = Image.merge('RGB', (r, g, b)).filter(ImageFilter.UnsharpMask(radius=0.7, percent=SHARPEN[s], threshold=1))
         # (a premultiplied channel may not exceed alpha)
         im = Image.merge('RGBa', (*[ImageChops.darker(c, a) for c in rgb.split()], a))
-    return im.convert('RGBA')
+    im = im.convert('RGBA')
+    if s in FACE:   # the tile's rounded corners (drawn at 4x, so the curve is smooth)
+        m = Image.new('L', (s * 4, s * 4), 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, s * 4 - 1, s * 4 - 1), radius=round(s * 4 * 0.2), fill=255)
+        im.putalpha(ImageChops.darker(im.getchannel('A'), m.resize((s, s), Image.LANCZOS)))
+    return im
 
 def dib(im):
     """32-bit BGRA DIB with an AND mask, as an .ico entry"""
