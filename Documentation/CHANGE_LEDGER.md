@@ -3,6 +3,20 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — Tartarus: about 3 minutes at any level and party size (branch `tart3`)
+- **Asked (Roy 20.11):** "Lower the boss's HP, make it low regardless of level. It should take 3 minutes to kill him."
+- **Changed:** `base_hp` 6.5e9 -> 1.4e9; the pool = base x (sum of level weights / 10) x (n / 10) ^ (`hp_exp` - 1), so the levels
+  count linearly (was (sum / 10) ^ `hp_exp`, which bent the levels too); `hp_exp` 1.1 -> 1.15 (party size only); new `hand_exp` 1:
+  a hand = 3.5 % x (10 / n) ^ `hand_exp` of the pool (ten unchanged, fewer and bigger hands for a small party: `core.js handHpFor`);
+  `target_min_s` / `target_max_s` 420 / 660 -> 120 / 240. Same numbers in `core.js TT`, the stand-in, the migration's config row
+  (re-running it overwrites an older row), `private.tartarus_boss_hp` and the lock's hand HP; `setup.sql` regenerated. No fixed
+  timing changed (gates 6 s, shield 8 / 50 / 18 s, seal 8 % / 45 s, attacks, rewards, caps all as before). Doc: `docs/tartarus_event.md` § Tuning.
+- **Fight on paper (GOOD LUCK -> SEALED, ordinary / strong, levels 30, 100, 200 alike):** ten 3:04 / 2:33; five 2:34 / 1:53; one
+  alone melee 3:43 / 2:29, ranged 1:57 / 1:29 (was: ordinary ten 10:45-11:18, strong 7:42-8:18, one alone 14:05).
+- **Verified:** `tests/tartarus_rules.mjs` 57/57 (the table above, level-flatness, size band 2:00-4:00, cheat > 1 min);
+  `tests/tartarus_sql.mjs` 76/76 (config = TT, a re-run updates an older row, pool for levels 30 / 100 / mixed = core.js, hands of
+  two); `tests/specialevents_sql.mjs` 71/71; `tests/tartarus_flow.mjs` 38/38 (960x540, one page, the stand-in: phases, shield, seal, SEALED, reward); `make-setup --check` clean; esbuild bundle builds.
+
 ## 2026-11-20 — THE FATEFORGE: Fate Threads upgrade gear, a tab of the alchemist's window (branch `fateforge`)
 - **Asked (Roy 19.11):** "New system: there is the NPC that combines ITEMS, so it can be used to also combine these threads;
   everything else per the MD/JSON" (spec `refs/fateforge_v3`, the JSON the source of truth).

@@ -15,7 +15,7 @@
 //   PG_USER=pgtart PG_PORT=9812 node tests/tartarus_sql.mjs      (its own cluster: other tests may hold the default one)
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
-import { TT, SITES, LVW, REWARD, levelW, bossHpFor, handsFor, sealHandsFor } from '../js/online/events/tartarus/core.js';
+import { TT, SITES, LVW, REWARD, levelW, bossHpFor, handHpFor, handsFor, sealHandsFor } from '../js/online/events/tartarus/core.js';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`); };
@@ -25,8 +25,11 @@ if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or no
 const FILE = '20261227100000_tartarus_event.sql';
 const pg = await startPg({ db: 'tartarus' });
 ok('every migration applies, Tartarus among them', pg.files.includes(FILE), pg.files.slice(-2));
+// (Roy 20.11: the numbers were retuned in this same file; a row written by the older text must take the new ones on a re-run)
+pg.q(`update private.online_config set value = value || '{"base_hp": 6500000000, "hp_exp": 1.1, "target_min_s": 420}'::jsonb - 'hand_exp' where key = 'tartarus'`);
 pg.migrate(FILE);
 ok('the migration runs a second time (it can be pasted again)', true);
+ok('...and a re-run writes the new numbers over an older config row', (() => { const c = JSON.parse(pg.one(`select value from private.online_config where key = 'tartarus'`)); return c.base_hp === TT.baseHp && c.hp_exp === TT.hpExp && c.hand_exp === TT.handExp && c.target_min_s === TT.targetMinS; })());
 const MIG = readFileSync(new URL('../server/supabase/migrations/' + FILE, import.meta.url), 'utf8');
 ok('setup.sql carries it (node server/supabase/make-setup.mjs)', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').includes(MIG.trim().split('\n').slice(-6).join('\n')));
 
@@ -37,7 +40,7 @@ const cfg = J(`select value from private.online_config where key = 'tartarus'`);
 ok('the numbers are core.js TT', cfg.notice_s === TT.noticeS && cfg.erupt_s === TT.eruptS && cfg.max_participants === TT.maxPlayers && cfg.min_participants === TT.minPlayers && cfg.arena_r === TT.arenaR
   && cfg.attend_fresh_s === TT.attendFreshS && cfg.grace_s === TT.graceS && cfg.ref_dps === TT.refDps && cfg.base_hp === TT.baseHp && cfg.hp_exp === TT.hpExp && cfg.cap_mul === TT.capMul && cfg.burst_s === TT.burstS
   && cfg.hit_max === TT.hitMax && canon(cfg.phases) === canon(TT.phases) && cfg.phase_hold_s === TT.phaseHoldS && cfg.hands === TT.hands && canon(cfg.hands_by_phase) === canon(TT.handsByPhase)
-  && cfg.hand_hp_frac === TT.handHpFrac && cfg.hand_respawn_s === TT.handRespawnS && cfg.shield.first_s === TT.shield.firstS && cfg.shield.every_s === TT.shield.everyS && cfg.shield.max_s === TT.shield.maxS
+  && cfg.hand_hp_frac === TT.handHpFrac && cfg.hand_exp === TT.handExp && cfg.hand_respawn_s === TT.handRespawnS && cfg.shield.first_s === TT.shield.firstS && cfg.shield.every_s === TT.shield.everyS && cfg.shield.max_s === TT.shield.maxS
   && cfg.shield.anchor_hp_frac === TT.shield.anchorHpFrac && cfg.seal.frac === TT.seal.frac && cfg.seal.window_s === TT.seal.windowS && cfg.fight_max_s === TT.fightMaxS && cfg.loot_window_s === TT.lootWindowS
   && cfg.restore_s === TT.restoreS && cfg.cooldown_s === TT.cooldownS && cfg.premium_share === TT.premiumShare && cfg.target_min_s === TT.targetMinS && cfg.target_max_s === TT.targetMaxS && cfg.allow_test === false);
 ok('the site catalog is core.js SITES', canon(cfg.sites) === canon(SITES.map((s) => ({ id: s.id, x: s.x, z: s.z }))));
@@ -97,7 +100,14 @@ const chosenIds = v0.roster.map((r) => r.id);
 ok('never the one outside the ring, never the dead one, never two of one account', !chosenIds.includes(P[13].c) && !chosenIds.includes(P[5].c) && !(chosenIds.includes(P[11].c) && chosenIds.includes(second)), [chosenIds.includes(P[13].c), chosenIds.includes(P[5].c), chosenIds.includes(P[11].c) && chosenIds.includes(second)]);
 ok('the draw is logged with its seed (anyone can check the order)', +pg.one(`select count(*) from private.tartarus_log where event = 'lock' and event_id = '${s1.id}' and detail ? 'lock_seed' and jsonb_array_length(detail -> 'chosen') = 10`) === 1
   && pg.one(`select string_agg(a.character_id::text, ',' order by sha256(convert_to(e.lock_seed::text || a.character_id::text, 'UTF8')), a.character_id) from private.tartarus_attendees a join private.tartarus_events e on e.id = a.event_id where a.selected`) === pg.one(`select string_agg(character_id::text, ',' order by slot) from private.tartarus_attendees where selected`));
-ok('the hit points are core.js\'s for ten at level 200; six hands of 3.5% each', v0.boss_hp === bossHpFor(Array(10).fill(200)) && v0.hands.length === 6 && v0.hands.every((h) => h.mx === Math.round(v0.boss_hp * TT.handHpFrac)), v0.boss_hp);
+ok('the hit points are core.js\'s for ten at level 200 (base_hp); six hands of 3.5% each', v0.boss_hp === bossHpFor(Array(10).fill(200)) && v0.boss_hp === TT.baseHp && v0.hands.length === 6 && v0.hands.every((h) => h.mx === Math.round(v0.boss_hp * TT.handHpFrac) && h.mx === handHpFor(v0.boss_hp, 10)), v0.boss_hp);
+{ // the pool for other levels and sizes answers as core.js (the levels count linearly, hp_exp on the size): the chosen's levels set
+  // for a moment, private.tartarus_boss_hp asked, the levels put back
+  const sets = [Array(10).fill(30), Array(10).fill(100), [60, 80, 120, 150, 180, 200, 220, 240, 100, 30]], got = [];
+  for (const L of sets) { pg.q(`with r as (select character_id, row_number() over (order by slot) - 1 as k from private.tartarus_attendees where event_id = '${s1.id}' and selected) update private.tartarus_attendees a set level = (array[${L.join(',')}])[r.k + 1] from r where a.event_id = '${s1.id}' and a.character_id = r.character_id`); got.push([+pg.one(`select private.tartarus_boss_hp('${s1.id}')`), bossHpFor(L)]); }
+  pg.q(`update private.tartarus_attendees set level = 200 where event_id = '${s1.id}' and selected`);
+  ok('the pool for ten of level 30, ten of 100 and a mixed ten answers as core.js', got.every(([a, b]) => a === b) && +pg.one(`select private.tartarus_boss_hp('${s1.id}')`) === TT.baseHp, got);
+}
 const IN = P.filter((p) => chosenIds.includes(p.c)), OUT = P.slice(0, 13).filter((p) => !chosenIds.includes(p.c) && p !== P[5])[0] || P[13];
 attend(OUT, s1.x, s1.z); attend(P[14], s1.x, s1.z);
 ok('after the lock nobody is added: still ten, a late attend changes nothing', state(OUT).roster.length === 10 && state(OUT).me?.selected !== true && state(P[14]).me === null && +pg.one(`select count(*) from private.tartarus_attendees where selected`) === 10);
@@ -138,10 +148,10 @@ const s2 = J(`select private.tartarus_start('${uAdm}', '${adm}', '{"notice_s": 1
 attend(A, s2.x, s2.z); attend(B, s2.x + 2, s2.z); attend(P[13], s2.x + 100, s2.z);
 adv(11 + TT.eruptS + 1);
 let v = state(A); const hp = v.boss_hp, ev = s2.id;
-ok('two in the ring: both chosen, the hit points for two', v.state === 'active' && v.n === 2 && hp === bossHpFor([200, 200]) && s2.site === 'thebai_se', hp);
+ok('two in the ring: both chosen, the hit points for two (core.js), the hands of two (bigger: handHpFor)', v.state === 'active' && v.n === 2 && hp === bossHpFor([200, 200]) && s2.site === 'thebai_se' && v.hands.every((h) => h.mx === handHpFor(hp, 2)) && handHpFor(hp, 2) > Math.round(hp * TT.handHpFrac), [hp, v.hands[0].mx]);
 const pound = (untilPhase) => { let guard = 0; while (v.phase < untilPhase && !v.seal && guard++ < 300) { adv(2); v = state(A); if (v.shield.up) { hit(A, ev, 6, 4e9); hit(B, ev, 7, 4e9); v = state(A); } else if (v.active.length) v = hit(guard % 2 ? A : B, ev, v.active[0], Math.min(4e9, hp)); } };
 v = hit(A, ev, v.active[0], Math.min(4e9, hp));
-ok('one huge blow breaks one hand, never more than the hand has; it is down for 14 s', v.took === Math.round(hp * TT.handHpFrac) && v.hands.filter((h) => h.dn > 0).length === 1 && !v.active.includes(0), v.took);
+ok('one huge blow breaks one hand, never more than the hand has; it is down for 14 s', v.took === handHpFor(hp, 2) && v.hands.filter((h) => h.dn > 0).length === 1 && !v.active.includes(0), v.took);
 pound(1);
 ok('the pool stops at the 75% line and the gate holds (a hit in it takes nothing)', v.phase === 1 && v.hp_left === hp - Math.ceil(hp * .25) && hit(B, ev, 0, 1000).why === 'gate' && state(A).active.length === 0);
 pound(2); const hl2 = v.hp_left; pound(3);
