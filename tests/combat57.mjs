@@ -40,15 +40,19 @@ if (want('speed')) {
     };
     const w = await measure(false), s = await measure(true);
     console.log(mode, 'walk', JSON.stringify(w), 'sprint', JSON.stringify(s));
-    ok(`${mode}: base speed field is 5.94`, Math.abs(w.speed - 5.94) < 1e-9, w.speed);
+    // her walk since move154 (Roy 13.11, CHANGE_LEDGER "Speed": "the normal walk 5% slower", BASE_SPEED 6.534 -> 6.2073 m/s; combat57's was 5.94)
+    ok(`${mode}: base speed field is 6.2073 (6.534 x .95, Roy 13.11)`, Math.abs(w.speed - 6.534 * .95) < 1e-9, w.speed);
     // (the headless page's game clock runs ~.74 of the simulation's steps, so the absolute m/s below is read as a RATIO: sprint / walk; the field above is the speed itself)
     ok(`${mode}: she walks (measured ${w.v.toFixed(2)} m/s on the page's game clock, > 3)`, w.v > 3, w.v);
     if (mode === 'online') {
-      ok('online: holding the sprint key does NOT make her faster (no run on foot)', s.v < w.v * 1.06 && !s.run && !s.sprinting && !s.trail, s);
+      // the run pose and the pace she gains after 3 s of walking are the AUTO-RUN's (js/runblend.js AUTO_RUN, Roy 13.11 / 14.11 /
+      // 19.11: up to 1.3 x the walk, in both games; the plain walk above shows the same `run`), not a sprint: the Shift sprint
+      // itself stays off online (`sprinting` never set, no pace above the auto-run's top)
+      ok('online: holding the sprint key is no sprint (not `sprinting`, never above the auto-run\'s 1.3 x the walk)', !s.sprinting && s.v <= w.v * 1.3 * 1.06, s);
       const st = await page.evaluate(async () => {
         const I = await import('/js/input.js'); I.input.sprintHeld = true; await new Promise((r) => setTimeout(r, 600)); const v = { run: __g.player.anim.run, sp: __g.player.sprinting }; I.input.sprintHeld = false; return v;
       });
-      ok('online: the latched sprint (pad L3 / touch / quick slot) does nothing either, and clears again', !st.run && !st.sp, st);
+      ok('online: the latched sprint (pad L3 / touch / quick slot) does nothing either, and clears again', !st.sp, st); // (anim.run may be the auto-run's, as above; a fresh walk's run pose is tests/shift_run.mjs)
       const lab = await page.evaluate(async () => { const K = await import('/js/keys.js'); return K.ACTION.sprint.name.en; });
       ok('online: the key list calls it a mount / boat boost, not a sprint', /Mount \/ boat boost/.test(lab), lab);
     } else {
@@ -92,7 +96,7 @@ if (want('drama') || want('slow')) {
     for (const style of styles) { const W = { style }, S = E.STYLE[style]; out.dur[style] = S.steps.map((m) => m.dur / (C.paceOf(W) / C.ATK_SLOW) / (m.dur / (C.paceOf(W) / 1.3))); }
     return out;
   });
-  ok('BASIC_SLOW 1.15, ATK_SLOW = 1.3 x 1.15 / .8, BLOW_SLOW 1.3 (blow damage not rebalanced), BASE_SPEED 5.94', R.k.basic === 1.15 && Math.abs(R.k.slow - 1.3 * 1.15 / .8) < 1e-12 && R.k.blow === 1.3 && Math.abs(R.k.base - 5.94) < 1e-9, R.k);
+  ok('BASIC_SLOW 1.15, ATK_SLOW = 1.3 x 1.15 / .8, BLOW_SLOW 1.3 (blow damage not rebalanced), BASE_SPEED 6.2073 (Roy 13.11: 6.534 x .95)', R.k.basic === 1.15 && Math.abs(R.k.slow - 1.3 * 1.15 / .8) < 1e-12 && R.k.blow === 1.3 && Math.abs(R.k.base - 6.534 * .95) < 1e-9, R.k);
   if (want('drama')) {
     for (const [style, r] of Object.entries(R.styles)) {
       const more = r.on.ty > r.off.ty * 1.15 || r.on.tx > r.off.tx * 1.15 || r.on.hy < r.off.hy - .01;
@@ -155,8 +159,11 @@ if (want('death')) {
 }
 
 if (want('text')) {
-  const K = (await imp('js/combattext.js')).COMBAT_TEXT_K;
+  const K = (await imp('js/combattext.js')).COMBAT_TEXT_K, F = (await imp('js/combattext.js')).FLOAT_TEXT_K;
   ok('the combat text factor is 1.4', K === 1.4, K);
+  // the floating numbers and labels grew twice more on Roy's word (js/combattext.js FLOAT_TEXT_K, style.css --ftk): x1.15 (dmg155,
+  // Roy 13.11) and x1.3 (CHANGE_LEDGER 18.11 "DMG numbers x1.3", branch hpdmg): 1.4 x 1.15 x 1.3 = 2.093; the name tags keep 1.4
+  ok('the floating text factor is 1.4 x 1.15 x 1.3 = 2.093 (Roy 13.11, 18.11)', Math.abs(F - 1.4 * 1.15 * 1.3) < 1e-9, F);
   const { page, errors } = await openGame(b, PORT, { mode: 'campaign', lvl: 20, q: '&god=1' });
   await quiet(page);
   const R = await page.evaluate(async () => {
@@ -170,16 +177,20 @@ if (want('text')) {
     for (let i = 0; i < 5; i++) ui.floatText(x, y, 1000 + i * 111, i === 2 ? 'crit' : 'dmg', { col: { k: 'c57a', i, n: 5, t: 'c57' } });
     ui.floatText(x, y, 'MISS', 'miss', { col: { k: 'c57b', i: 0, n: 1, t: 'c57' } });
     await new Promise((r) => setTimeout(r, 450));
+    // (each line pops in at up to x1.15 for .2 s, style.css ftln; on a slow page the animation clock has not started by now, so the
+    // pop is finished by hand: the boxes are read at rest, as the rule is written)
+    for (const a of document.getElementById('floats').getAnimations({ subtree: true })) if (a.animationName === 'ftln') a.finish();
     const els = [...document.querySelectorAll('#floats .ft')].map((e) => e.getBoundingClientRect());
     let worst = 0; for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = els[i], b = els[j], ox = Math.min(a.right, b.right) - Math.max(a.left, b.left), oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (ox > 0 && oy > 0) worst = Math.max(worst, oy / Math.min(a.height, b.height)); }
     out.worst = +worst.toFixed(3); out.n = els.length;
     return out;
   });
   const exp = { dmg: 24, crit: 32, heal: 24, miss: 16, exp: 16, lvl: 32, hurt: 32, 'hurt crit': 40 };
-  for (const [c, v] of Object.entries(R.sizes)) ok(`.ft ${c}: ${v}px = ${exp[c]} x 1.4 (${(exp[c] * K).toFixed(1)})`, Math.abs(v - exp[c] * K) < .6, v);
+  for (const [c, v] of Object.entries(R.sizes)) ok(`.ft ${c}: ${v}px = ${exp[c]} x ${F} (${(exp[c] * F).toFixed(1)})`, Math.abs(v - exp[c] * F) < .6, v);
   ok('name tag font: names60 sizes (20 at 720p, 30 at 1080p; bigger than the old x1.4 21/24 at 1080)', R.tag[0] === 20 && R.tag[1] === 30, R.tag);
-  ok('--ftk is set on #floats', R.lift === '1.4', R.lift);
-  ok(`stacked lines overlap at most 10% (worst ${R.worst}, ${R.n} texts)`, R.worst <= .1, R);
+  ok('--ftk is set on #floats', R.lift === String(F), R.lift);
+  // Roy 19.11 (style.css `.ftstack > .ft.ln.gf`, tests/multihit.mjs): a skill's lines overlap the one below by 10-15% (was: at most 10%, 07.11)
+  ok(`stacked lines overlap at most 15% (worst ${R.worst}, ${R.n} texts)`, R.worst <= .155, R);
   await page.evaluate(() => {
     const ui = __g.ui, x = innerWidth / 2, y = innerHeight / 2 - 40; document.querySelectorAll('#floats .ft, #floats .ftcol').forEach((e) => e.remove());
     for (let i = 0; i < 4; i++) ui.floatText(x - 140, y, 1200 + i * 137, i === 2 ? 'crit' : 'dmg', { col: { k: 'c57s', i, n: 4, t: 'c57s' } });
