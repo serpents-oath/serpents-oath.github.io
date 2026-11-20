@@ -55,7 +55,7 @@ export const MAP = [
   [/^js\/(entities|aggression|spawner|horde)\.js$/, ['atkqueue', 'attack_speed', 'vitals', 'online_mobs']],
   // items, shops, potions
   [/^js\/(satchel|itemkit|gear[a-z_]*|gearkit|slimgear)\.js$/, ['items_test', 'inv_use', 'inv_drop', 'gear_ui', 'inv156_inventory']],
-  [/^js\/(shops|shopdock|shopqty|sellwin)\.js$/, ['shop_sell', 'shop_fast', 'shop_fixes', 'shop_names', 'sell3x_dock']],
+  [/^js\/(shops|shopdock|shopqty|sellwin|shopstock)\.js$/, ['shop_sell', 'shop_fast', 'shop_fixes', 'shop_names', 'sell3x_dock', 'shopstock']],
   [/^js\/(potions|potionart[a-z_]*|potionlook|exppotion)\.js$/, ['potions', 'potions178', 'potions_v1']],
   [/^js\/(etc|drops|toss)\.js$/, ['etc_names', 'inv_drop', 'item_dispose']],
   // quests and story

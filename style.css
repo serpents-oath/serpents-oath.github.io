@@ -3464,6 +3464,9 @@ html:not([lang="he"]) .qov h2 { font-weight: 700; }
 .offer { border: 0; border-radius: var(--gw-rad-md); background: var(--gw-box); box-shadow: var(--gw-box-line); }
 .offer .otx small { color: var(--gw-text-3); }
 .offer .otx small.note { color: var(--gw-red-text); }
+/* Roy 20.11 (shopstock.js): the rotating stock's line in a town shop's list: its name and the time until new stock */
+.offers .stockline { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 8px 0; font-size: 16px; line-height: 1.35; color: var(--gw-text-3); }
+.offers .stockline b { font-size: 16px; color: var(--gw-text-2, var(--gw-text-3)); }
 .shead { color: var(--gw-text); }
 .shopsheet .sfoot { border-top: 1px solid var(--gw-gold-faint); padding-top: 10px; }
 .tags span { border: 0; border-radius: var(--gw-rad-chip); color: var(--gw-text-2); background: var(--gw-quiet); box-shadow: var(--gw-quiet-ring); }

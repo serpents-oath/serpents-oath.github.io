@@ -10,6 +10,9 @@
 // What a town stocks follows its danger level, and the weaponsmith's rack changes every 24 real minutes (it was one game
 // day; since the clock runs ten times faster that is now ten game days, so the rack doesn't churn every few minutes).
 // (Before the split the armourer sold both weapons and gear; nothing of a shop is saved, so old saves simply meet the two.)
+// Roy 20.11 (shopstock.js): beside those lists, a town's weaponsmith and armourer show a few random pieces of the level of the
+// monsters round the town, every job's, new every 4 hours on a fixed clock (state() adds them after the list, buy() checks the
+// window); towns of level 120 and above show none. The lists above are exactly as they were.
 import * as PR from './props.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
@@ -29,6 +32,7 @@ import { gradeOf } from './skillbook.js';
 import { CATALOG, TEMPLE_PRICE } from './skillcat.js'; // v31: the Path of Ascent, taught by every temple priest
 import { horseOffer, horsePrice } from './vehicles.js';
 import { BASES, BASE_IDS, makeId, resolve as resolveItem, isWeaponType } from './catalog.js'; // round 33: the shops sell the new catalog
+import { stockOffers, windowOf, windowEnd, windowOk, parseKey, KEY as STOCK_KEY } from './shopstock.js'; // Roy 20.11: the rotating stock, beside the lists below
 
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 // what the weaponsmith and the armourer pay for the hunt
@@ -54,6 +58,7 @@ const BOUGHT_UNFIT = (x) => ({ he: `קנית: ${x.he ?? x.en}. שימי לב, ה
 // of gear above her level is sold; its row says "Requires level N" (wearing it still waits for the level: rpg.js canWield /
 // canWear), and so does a line as she buys it. markLevelReq also serves the halls' shops (online/jobshops.js)
 export const REQ_LINE = (n) => L(`דורש רמה ${n}`, `Requires level ${n}`, `Requiere nivel ${n}`);
+const STOCK_GONE = L('המלאי התחלף. הפריט הזה כבר לא נמכר כאן.', 'The stock has changed. This item is no longer sold here.', 'El surtido ha cambiado. Este objeto ya no se vende aquí.'); // Roy 20.11 (shopstock.js)
 const BOUGHT_LOW = (x, n) => ({ he: `קנית: ${x.he ?? x.en}. אפשר ללבוש מרמה ${n}.`, en: `Bought: ${x.en}. It can be worn from level ${n}.`, es: `Comprado: ${x.es ?? x.en}. Se puede llevar desde el nivel ${n}.` });
 export function markLevelReq(H, out) {
   for (const o of out) {
@@ -381,10 +386,38 @@ export class Shops {
     const wallet = role === 'trader' ? [{ id: 'relic', n: H.count('relic'), name: ITEMS.relic.name, icon: iconFor('relic') }, ...(horse ? [coins] : [])] : [coins];
     let sell = null;
     if (BUYS_HUNT.has(role)) { const n = this.huntList(this.townLevel(npc)).reduce((a, e) => a + e.n * e.each, 0); sell = { n, text: L(`למכור את השלל (${n} דרכמות)`, `Sell the hunt (${n} drachmas)`, `Vender el botín (${n} dracmas)`) }; }
-    return { level: H.level, who: npc.key, title: SHOP_TITLE[role], intro: horse ? INTRO_HORSE : INTRO[role], wallet, offers: this.stock(npc), sell };
+    // Roy 20.11: the rotating stock after the merchant's own list; rot: when the window ends (ui.js shows the time left)
+    const offers = this.stock(npc), now = this.now(), win = windowOf(now), rot = this.rotating(npc, win);
+    return { level: H.level, who: npc.key, title: SHOP_TITLE[role], intro: horse ? INTRO_HORSE : INTRO[role], wallet, offers: rot.length ? [...offers, ...rot] : offers, sell,
+      ...(rot.length ? { rot: { win, left: Math.max(0, windowEnd(win) - now) } } : {}) };
+  }
+  // ------------------------------------------------------------ the rotating stock (Roy 20.11, shopstock.js)
+  // the clock the windows are cut on: online the server's (online/layer.js sets g.shopClock), else this computer's
+  now() { try { const v = this.g.shopClock?.(); if (Number.isFinite(v)) return v; } catch { /* the local clock */ } return Date.now(); }
+  // a merchant's rotating offers of a window (none in the middle of the opening's shopping list: her purse is exactly that list's)
+  rotating(npc, win = windowOf(this.now())) {
+    const g = this.g; if (!npc || tutOf(g, npc)) return [];
+    const out = stockOffers(g, npc, win);
+    for (const o of out) fixOfferName(o);
+    return markLevelReq(g.hero, out);
+  }
+  // buying one: only in its own window (the one before it for a short grace) and only what that window's shelf holds here
+  buyRotating(npc, key) {
+    const g = this.g, H = g.hero, K = parseKey(key), gone = () => { g.ui.toast?.(escH(t(STOCK_GONE)), 4500, 'centre'); try { document.dispatchEvent(new Event('shop:sold')); } catch { /* no page */ } return false; };
+    if (!K || !windowOk(K.win, this.now())) return gone();
+    const o = this.rotating(npc, K.win).find((x) => x.key === key);
+    if (!o) return gone();
+    if (!o.can) return false;
+    for (const c of o.price) H.takeItem(c.id, c.n);
+    g.give(o.id, 1); this.putOn(o);
+    if (o.unfit) { const ttl = BOUGHT_UNFIT(o.name); g.ui.toast?.(`<b>${escH(t(ttl))}</b> ${escH(t(o.unfit))}`, 6500, 'centre'); }
+    else if (o.lowLv) g.ui.toast?.(`<b>${escH(t(BOUGHT_LOW(o.name, o.lowLv)))}</b>`, 5000, 'centre');
+    this.saveNow();
+    return this.state(npc);
   }
   // ------------------------------------------------------------ trading
   buy(npc, key, qty = 1) {
+    if (typeof key === 'string' && key.startsWith(STOCK_KEY)) return this.buyRotating(npc, key); // Roy 20.11: a piece of the rotating stock
     const g = this.g, H = g.hero, o = this.stock(npc).find((x) => x.key === key);
     if (!o || !o.can) return false;
     const n = o.qmax > 1 ? Math.max(1, Math.min(o.qmax, Math.floor(+qty) || 1)) : 1; // Roy 08.11: a number of a stackable item (qtyOffers)

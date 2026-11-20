@@ -3,6 +3,34 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — Rotating town stock: random gear of the town's level, new every 4 hours (branch `shopstock`)
+- **Asked (Roy 20.11):** "in the cities themselves, by level, items should be sold at random. In a city surrounded by level 100
+  monsters, no problem selling an item for level 100 (random, not necessarily sets and not necessarily only a warrior's). And
+  every few hours it changes, as if he has new stock. From level 120 you must obtain the items." (Crafting above 200 and weapon
+  quests from 120: NOT built, proposed to Roy only.)
+- **Built** (`js/shopstock.js` new; `js/shops.js` state / buy; `js/ui.js` + `style.css` one line in the shop list; `js/online/layer.js`
+  the server clock): a town's weaponsmith shows 4 random weapons / off hands and its armourer 4 random pieces of armour (a village
+  with no armourer: 4 + 2 at its weaponsmith), every job's, made at an item level in [town - 3, town + 5] and never above 119,
+  NORMAL grade, at the shops' own price (`drops.js drachmaPrice`). Town level = the area level its fixed shops follow, without
+  the online shops' cap of 100, online never under the monsters at its gate (`cityprofile.js` A). A town of level 120 or more,
+  a master's hall, a priest, a trader: none. The pool is whatever the catalog rolls today (no wings, signature, staff or retired
+  piece, no counted arrows). Window: `floor(clock / 4 h)` since the epoch, online on the server's clock, so everyone sees the same
+  shelf; the pick is FNV-ranked from (catalog, town, role, window): nothing stored, no SQL.
+- **Unchanged:** every fixed list, price and rule (`Shops.stock()` and every wrap of it are not touched: the rotating offers are
+  appended in `state()`); the weaponsmith's 24-minute rack; the opening's shopping list (no rotating offer until it is done).
+- **Buy check:** an offer's key carries its window (`r:<window>:<id>`); `Shops.buyRotating` refuses another window (the one
+  before is honoured for 60 s) and any item that is not on that merchant's shelf in that window, tells the player and reads the
+  list again. Online a gear purchase is settled in the page like every shop's (the server owns the purse and the save's
+  buckets, 20261211140000); there is no server call for a town's gear, so no server-side refusal exists for this or any shelf.
+- **Open for Roy:** with Weapons 200 the weapons and armour of 1-29 are sold only at the masters' villages and 30-50 only by the
+  city plan; the rotating shelf also shows pieces of those levels in the towns of those levels (the rule itself is not removed).
+- **Performance:** nothing per frame, nothing drawn in the world; the shelf is picked when a shop's state is read, and an open
+  shop runs one 1-second timer for the time left.
+- **Verified:** `node tests/shopstock.mjs` 48/48 (clock, determinism, band, rotation, 120+, hall / priest / trader, state = own list
+  + shelf, buy, grace, refusals); an online dev start (headless, Hebrew, 960x540): 36 towns read, own lists identical, a buy and
+  a refused stale key at Rhodes, no page error; esbuild bundle ok. Not verified: a real server session, the campaign in a browser,
+  the gamepad on the new line, Spanish in the window.
+
 ## 2026-11-20 — Test triage: stale expectations updated, real bugs listed (branch `triage`)
 - **Asked (coordinator):** decide for every browser test failing on master whether the test is stale, the game is wrong, or it is this machine. Tests only; no game file changed.
 - **Stale, expectation updated (each with the entry it follows in a comment):** `shift_run` (online no run on foot, 09.11), `vitals` (jobless 72 STR, Potions v1 names, online gear stalls since Weapons 200), `shop_sell` (kept rows 10.11, one column beside the docked satchel), `attack_speed` (loop of four blows, v1.121126 recovery), `weapon_stats` (old weapons given as their 200 counterparts; hover helper), `skills_cd` (Salmon Toss, dots per her unit, Hermes' Stride), `shop_names` (potions178), `combat57` (float text x2.093, lines overlap 10-15%, walk 6.2073, auto-run pose), `online_mobs` scale (at the cap with one player since DENSITY 2), `online_mobs_r36` #5 (read once synced), `online_authority` f / g (caves2: keeper 155 m from the way in, past AUTH.near 150), `roles_sql` (top list by role only, 19.11).
