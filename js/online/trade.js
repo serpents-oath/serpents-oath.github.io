@@ -8,6 +8,7 @@
 //      satchel (and types drachmas) into her side; both sides are shown to both as they change; the two talk in the trade
 //      window's own chat (whisper with the trade's tag, masked: profanity.js). Quest items, keys, the creation outfit and anything worn (the weapon in hand,
 //      the gear on, the shield put away) cannot go in (unequip first: a spare copy of a worn piece can).
+//      tradeprev (Roy 20.11): on the trade window's left stands the other trader's figure, with her name and level (tradepv.js).
 //   3. Each presses Lock; when both sides are locked, each presses Confirm. Any change (either side) unlocks both and takes
 //      back a confirm already sent.
 //   4. The trade is called off for both when either one: closes the window, walks farther than TRADE.far away, is drawn
@@ -29,6 +30,7 @@ import { gameWindow, putIcon, onlineCss } from './inspect.js';
 import { maskText } from './profanity.js'; // Roy 31.10: the trade chat's curse words come out as asterisks
 import { CHAT_TEXT } from './chat.js';
 import { tradeRoom, TX as SATX, TAB_NAME as SAT_TAB } from '../satchel.js'; // Roy 29.10: no trade into a full satchel tab
+import { tradePreview } from './tradepv.js'; // tradeprev (Roy 20.11): the other trader's figure, docked on the trade window's left
 
 export const TRADE = {
   reach: 10,     // m: Trade on the menu, and the card, only for a player this near
@@ -214,6 +216,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
   // goes only to the other trader (whisper with the trade's tag; masked: profanity.js).
   let W = null, invMine = false, lastH = 0;
   const GAP = 10;
+  const PV = tradePreview(g, rt); // tradeprev: the other trader's figure on the left (tradepv.js); it opens and goes with the trade window
   const invBook = () => document.querySelector('#inventory .invbook');
   const kOf = (e) => (e?.src === 'weapon' ? 'w' : e?.src === 'gear' ? 'g' : e?.src === 'item' ? 'i' : null);
   const offered = (k, id) => T?.mine?.i.find((q) => q[0] === k && q[1] === id)?.[2] || 0;
@@ -236,6 +239,8 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
     x = Math.max(4, Math.min(innerWidth - iw - 4, x));
     Object.assign(b.style, { inset: 'auto', margin: '0', left: Math.round(x - ov.left) + 'px', top: Math.round(r.top - ov.top) + 'px' });
   }
+  // tradeprev: the other trader's figure on the trade window's left, as tall as it (not where the satchel stands)
+  const followPv = () => { if (W) PV.dock(W.el.getBoundingClientRect(), GAP, invBook()?.getBoundingClientRect() || null); };
   // the trade window as tall as the satchel; centre = the pair centred on the screen (each opening)
   function size(centre = false) {
     if (!W) return;
@@ -244,9 +249,11 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
     W.el.style.height = Math.round(h) + 'px';
     if (centre) {
       const tw = W.el.offsetWidth, total = tw + (br ? GAP + br.width : 0);
-      W.win.place(Math.max(4, (innerWidth - total) / 2), Math.max(4, (innerHeight - h) / 2));
+      // tradeprev: where the screen has no room on the left for the other trader's figure, the pair stands further right (as far as it fits)
+      const x = Math.max(4, (innerWidth - total) / 2, Math.min(PV.room(GAP), innerWidth - 4 - total));
+      W.win.place(x, Math.max(4, (innerHeight - h) / 2));
     } else W.win.place();
-    follow(); showSatBtn();
+    follow(); followPv(); showSatBtn();
   }
   const showSatBtn = () => { const s = W?.el.querySelector('[data-a="satchel"]'); if (s) s.hidden = !!ui()?.invOpen; };
   const onResize = () => { if (!W) return; size(true); requestAnimationFrame(() => { if (W) size(true); }); }; // (a new screen size: the pair centred on it again)
@@ -279,8 +286,9 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
   }
   function openWindow() {
     Object.assign(T, { phase: 'open', mine: { d: 0, i: [] }, theirs: { d: 0, i: [] }, mv: 0, tv: 0, myLock: false, theirLock: null, theirConf: false, at: performance.now() });
-    W = gameWindow({ id: 'trwin', title: t(TX.trade), cls: 'trwin', onClose: () => { W = null; ui()?.itemTipHide?.(); undock(); if (T && T.phase !== 'end') end('cancel'); }, onMove: () => follow() });
+    W = gameWindow({ id: 'trwin', title: t(TX.trade), cls: 'trwin', onClose: () => { W = null; PV.close(); ui()?.itemTipHide?.(); undock(); if (T && T.phase !== 'end') end('cancel'); }, onMove: () => { follow(); followPv(); } });
     W.sub.textContent = T.name;
+    PV.open(T.other, T.name);
     W.body.innerHTML = `<div class="trd-cols"><section class="trd-side mine"><h3>${tx(iAmM() ? TX.youM : TX.you)}</h3><div class="trd-grid" data-side="mine"></div>
         <label class="trd-dr"><span class="trd-coin" aria-hidden="true"></span><input type="number" min="0" step="1" inputmode="numeric" name="trdrachma" value="0" aria-label="${tx(TX.drachma)}"><small>${tx(TX.drachma)}</small></label><p class="trd-st"></p></section>
       <section class="trd-side theirs"><h3></h3><div class="trd-grid" data-side="theirs"></div><p class="trd-dr them"><span class="trd-coin" aria-hidden="true"></span><b dir="ltr">0</b><small>${tx(TX.drachma)}</small></p><p class="trd-st"></p></section></div>
@@ -582,7 +590,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
   }, 500);
 
   registerAction({ id: 'trade', label: TX.menu, order: 12, show: (p) => !!me() && p.character_id !== me(), run: (p) => request(p) });
-  const api = { request, answer, confirm, end, setLock, change, hear, say: chatSend, openSatchel, get state() { return T; }, get win() { return W; }, tradeable: () => tradeable(H()), applied, last: null };
+  const api = { request, answer, confirm, end, setLock, change, hear, say: chatSend, openSatchel, get state() { return T; }, get win() { return W; }, preview: PV, tradeable: () => tradeable(H()), applied, last: null };
   g.trade = api;
   return api;
 }

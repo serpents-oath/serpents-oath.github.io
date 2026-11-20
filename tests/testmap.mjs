@@ -20,6 +20,7 @@ export const MAP = [
   [/^js\/online\/jobtour\.js$/, ['jobs_tour']],
   // online: trade, bank, social, craft, bestiary
   [/^js\/online\/trade(dev)?\.(js|css)$/, ['online_trade', 'online_trade2', 'trade_sql']],
+  [/^js\/online\/(trade|tradepv)\.(js|css)$|^js\/preview\.js$/, ['trade_partner']], // tradeprev: the other trader's figure beside the trade window
   [/^js\/online\/bank\.js$/, ['online_bank', 'bank_invite_sql']],
   [/^js\/online\/social\//, ['online_social', 'partymap', 'partyframe_snap']],
   [/^js\/online\/craft\//, ['online_craft']],

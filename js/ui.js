@@ -3696,6 +3696,20 @@ export function createUI(root) {
   ui.previewOpen = () => pv.open;
   ui.previewFrame = () => pvR?.frameNdc() || null; // (tests: where her bounds fall in the preview canvas, NDC)
   ui.previewState = () => pvR?.state || null; // (pose170 tests: the view's turn and zoom)
+  // tradeprev (Roy 20.11: the other trader's figure beside the trade window, online/tradepv.js): her renderer lent for one
+  // still of someone else at that picture's size (css px), then handed back as it was: the view's turn and zoom, the
+  // canvas's size, and her own picture drawn again at once (so the other window needs no WebGL context of its own).
+  // draw(pv) renders and copies the canvas out before it returns. False when there is no renderer.
+  ui.previewLend = (css, draw) => {
+    try { pvBuild(); } catch (e) { console.warn('preview', e); }
+    if (!pvR) return false;
+    const S = pvR.state, keep = { yaw: S.yaw, zoom: S.zoom, auto: S.auto, foot: S.foot };
+    pvR.setSize(css);
+    try { draw(pvR); } catch (e) { console.warn('preview lend', e); }
+    Object.assign(S, keep);
+    if (pv.open) { pvFit(); pvR.refit(); pvStill?.stillReset?.(); campaignStillReset(); pvN = 1; pvT = 0; pvFrame(); } else pvR.release();
+    return true;
+  };
   // the drawer opening takes her in (in place of its .pvslot), closing lets her go
   function pvShow(on) {
     pv.open = !!on && !!inv && pv.side;
