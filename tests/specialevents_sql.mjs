@@ -240,10 +240,11 @@ ok('rewards: a chase cancelled half way: cancelled, no outcome but "cancelled", 
 shift(id5, 100); tick(uP);
 ok('machine: a cancelled run is never ended again by a later tick', row(id5).state === 'cancelled' && told('end') === 0, [row(id5).state, told('end')]);
 
-// tartarus: generic (no hook): announced 5 minutes, running, its own params kept and told, ended by time
+// tartarus (its own rules: private.tartarus_hook, 20261227100000_tartarus_event.sql; tests/tartarus_sql.mjs): announced 5 minutes with its site,
+// running, its own params kept and told, ended by time
 wipe();
 const t1 = confirmed(uA, '/specialevent tartarus'), idT = t1.data.instance;
-ok('machine: tartarus (no rules of its own on the server yet): announced 300 s ahead, 30 minutes long', t1.ok && t1.first.preview.starts_in_s === 300 && t1.data.e.ends - t1.data.e.starts === 1800000 && JSON.stringify(t1.data.e.site) === '{}', t1.data.e);
+ok('machine: tartarus: announced 300 s ahead, 30 minutes long, its site and its own event in the run', t1.ok && t1.first.preview.starts_in_s === 300 && t1.data.e.ends - t1.data.e.starts === 1800000 && typeof t1.data.e.site.x === 'number' && !!t1.data.e.params.tartarus_id, t1.data.e);
 pg.q(`select private.special_event_patch(${idT}, '{"phase": 2, "boss_hp": 0.5}'::jsonb)`);
 ok('machine: an event keeps params of its own (special_event_patch): stored, told (upd), in every page\'s tick', row(idT).params.phase === 2 && told('upd') === 1 && tick(uP).live.params.boss_hp === 0.5);
 shift(idT, 301); const tT = tick(uP); shift(idT, 1801); const tT2 = tick(uG);
