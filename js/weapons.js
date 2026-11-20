@@ -20,6 +20,7 @@ import { GRADES, MAX_LEVEL, weaponDmgRef } from './progress.js';
 import { CATALOG as PATH_SKILLS, toSkill as catSkill } from './skillcat.js';
 import { ruleCd, ruleDmg, ruleMana, minLevelFor } from './skillrules.js';
 import { TIERS as POTION_TIERS, LINES as POTION_LINES, LADDER_LIVE as POTION_LADDER, amountText as potionAmount, restoreOf as potionRestore, lighter as potionLight } from './potions.js';
+import { hasFF, ffCore } from './fateforge_rules.js'; // the Fateforge (Roy 19.11): an upgraded item's id is its plain id + ':ff...'
 
 const PI = Math.PI, HP = PI / 2;
 // Round 33: the equipment catalog (catalog.js) plugs in here: resolve(id) registers a catalog id in WEAPONS / GEAR, migrateId(id)
@@ -602,11 +603,12 @@ const GRADE_DIGIT = [0, 3, 5], DIGIT_GRADE = [0, 0, 0, 1, 1, 2];
 export const isForged = (id) => typeof id === 'string' && id.startsWith('f~');
 export const gradeOf = (id) => {
   if (typeof id !== 'string') return 0;
+  if (hasFF(id)) id = ffCore(id); // (the Fateforge, Roy 19.11: an upgraded item keeps its grade)
   if (id.startsWith('f~')) return DIGIT_GRADE[+id.split('~')[3]] ?? 0;
   return id.endsWith('^e') ? 1 : id.endsWith('^l') ? 2 : 0;
 };
 // the grade-0 form of an item: the base id of a named item, the same pattern/level/salt of a forged one
-export const baseOf = (id) => (typeof id !== 'string' ? id : id.startsWith('f~') ? withGradeId(id, 0) : id.replace(/\^[el]$/, ''));
+export const baseOf = (id) => (typeof id !== 'string' ? id : hasFF(id) ? baseOf(ffCore(id)) : id.startsWith('f~') ? withGradeId(id, 0) : id.replace(/\^[el]$/, ''));
 export function withGrade(id, g) {
   g = Math.max(0, Math.min(2, g | 0));
   if (typeof id !== 'string') return id;
@@ -4259,6 +4261,7 @@ function settled(id, u, stand) {
 function redraw(id) { const s = standIns.get(id); if (!s) return; s.busy = true; queueIcon(id, (u, stand) => settled(id, u, stand)); }
 export function iconFor(id) {
   const asked = id;
+  if (hasFF(id)) id = ffCore(id); // (the Fateforge: an upgraded item looks as it did; its +N is in its name)
   if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id) && !LOOKS.eligible?.(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
   if (asked !== id) { let a = aliases.get(id); if (!a) aliases.set(id, (a = new Set())); a.add(asked); } // (itemicons: the windows know it by the id they asked with)
   if (iconCache.has(id)) {

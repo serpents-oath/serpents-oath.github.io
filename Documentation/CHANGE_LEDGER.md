@@ -3,6 +3,25 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — THE FATEFORGE: Fate Threads upgrade gear, a tab of the alchemist's window (branch `fateforge`)
+- **Asked (Roy 19.11):** "New system: there is the NPC that combines ITEMS, so it can be used to also combine these threads;
+  everything else per the MD/JSON" (spec `refs/fateforge_v3`, the JSON the source of truth).
+- **Changed:** the alchemist's window (`fusion.js`) has two tabs, Fusion (as before, opens first) and Fateforge
+  (`fateforge_ui.js`). Rules in `fateforge_rules.js` (the JSON's chances, the family matrix from the catalog categories, 13
+  slots, +12, neutral threads 001/002 to +4, typed threads from +5; a failure takes thread, fee and slot, never a level or the item;
+  an invalid attempt takes nothing). An upgraded piece's state lives in its id (`<id>:ff<fails><one letter per success>[.<sig>]`),
+  so trades, the bank and saves carry it; `catalog.js` gives it its numbers (POWER/DEF as % of its own, SPEED capped 8%/12% worn,
+  STATS online only, the job's primary stat) and " +N" in its name; `ui.js` shows the forge lines in the item card. 18 threads
+  (`ff_thr_001..018`, kind `fate`, icons from the spec's PNGs, `assets/items/fateforge/`, inlined by `tools/fateforge_icons.py`).
+  Online: `server/supabase/migrations/20261228100000_fateforge.sql` (`ff_attempt`, idempotent per attempt id; `ff_craft`; ids signed
+  by a server HMAC; a world-save trigger turns an unsigned upgrade back into its plain id and flags `ff_forged`; flag
+  `online_config.fateforge` OFF by default; `ac_item_level` and the dual-wield rule's `c93_parse` read an upgraded id as its plain one).
+  Bonus numbers and fees are PROVISIONAL; drop sources not wired (the spec only proposes them).
+- **Verified:** `tests/fateforge.mjs rules` 50/50, `ui` 6/6 (960x540; sheet `shots/fateforge.jpg`); `tests/fateforge_sql.mjs` 43/43;
+  `tests/anticheat.mjs sql` 119/119; `tests/combat93_core.mjs` all pass; `tests/combat93_sql.mjs` 26/28, its 2 failures pre-existing
+  (it expects to be the last migration; catalog.js halfOf vs the server's pair table, identical with the old `c93_parse`);
+  `make-setup --check`; esbuild bundle builds. Nothing here runs per frame.
+
 ## 2026-11-19 — Caves: bigger, wider, obstacles, crystals, a mini-boss in every cave; none under level 15 online (branch `caves2`)
 - **Asked (Roy 19.11):** caves harder, bigger and a bit wider (too cramped); a few obstacles; more invested graphics; no caves under level 15; every cave has a mini-boss of its strongest monster.
 - **Changed (`js/interiors.js` caveLayout / buildCave / stock):** "big" caves (every plain cave and every boss cave; Damalis' campaign den unchanged) get one more chamber, distances and radii x1.2-1.3, corridors x1.3-1.45 (entry r 6). Chambers hold 2-4 light obstacles (pits with a rock ring / ember pool, rock columns, stalagmite stands, crystal outcrops), each a collider, kept 2.4 m off the path line (the way to the deep chamber and the rope stays clear; the deep chamber has none); `realm.obstacles` lists them. Cliff faces get mineral bands and up to 22+3/node wall-crystal clusters in the cave's accent colour (fog-free basic bucket: +1 draw). Every hall is held (6 instead of 3). Mini-boss: the strongest type in the cave (BY_ID level online, else hp x dmg) as elite + leader (existing LEADER multipliers, title, plate, drops), `miniBoss = true`, in the deep chamber in place of the elite keeper. Boss caves keep their boss in the arena; the mini-boss (boss level - 6) stands in the hall before it and is not in `realm.boss`. `js/poi.js`: `CAVES_MIN = 15`; online plain caves whose recommended level is under 15 are not built (`g.cavesSkipped`): cave0, cave1, cave74 (all lv14, none on the start isle, none named by a quest). `js/online/bosscaves.js`: hall props avoid the obstacles. No server change (kills table / budgets unchanged).
@@ -32,6 +51,7 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Not built (by the task's contract or for Roy to decide):** the GM chat command, the events list window and the scheduler (the framework's, branch `specialevents`); a free spectator camera; new music or voiced lines (the game's quake / slam / roar sounds are reused). Wild monsters are not cleared from the site. Tuning is from the project's own damage model (`tools/dungeon_calib.mjs`), not from ten real players.
 - **Performance (rule: <= 100 draw calls per view, measured):** the arena view in the fight DRAWS_FIGHT draw calls against DRAWS_BASE for the same view before the event (headless, gfx=low, 1280x720, level 200, thebai_se); the arena itself adds DRAWS_ARENA (stone + glow + the floor's warnings; +1 in the sun's shadow pass where shadows are on), plus one HP plate per struck hand. 14,644 triangles, 109 bones written by hand (not scene objects), no per-frame allocation in the arena. FPS could not be measured here (machine load ~80, headless software GL).
 - **Verified:** `tests/tartarus_rules.mjs` 55/55 (rules + a fight on paper: strong ten 7:42-8:18, ordinary ten 10:45-11:18); `tests/tartarus_sql.mjs` 70/70 on a local Postgres (lock of exactly 10 from 13, one per account, idempotent start / cancel, the unique live-event index, capped reports, gates, shield, seal, rewards once, premium one each, failed / abandoned, grants, migration twice); `tests/tartarus_flow.mjs` FLOW_RESULT in headless Chromium with the stand-in (notice, lock, eruption, hits, phases, shield, seal, reward once, premium, restore, a non-chosen player cast out, cancel twice); `make-setup.mjs --check` clean; esbuild bundle builds. Not run: the docker Supabase suite, the launcher tests (nothing of theirs changed), a real 10-player session. Sheet: shots/tartarus.jpg.
+
 ## 2026-11-19 — Satchel: no "old" flat icons while icons are drawn; WEAPONS 200 baked icons at once (branch `oldicons`)
 - **Asked (Roy 19.11):** in `shots/invpreview.jpg` the satchel shows items "as if still with an old icon (like two white axes)": make sure they don't exist.
 - **Cause:** not old items. The flat white double axe (gold haft) is the satchel's stand-in sprite `--pi-axe`, shown for any two-handed / polearm weapon until its 3D icon is rendered (ring = shield, white sword = one-handed). The renders queue in idle time; on the overloaded headless machine they took seconds each, so the sheet caught them. WEAPONS 200's baked icons (made to "show at once") also waited in that queue behind the 3D renders.
