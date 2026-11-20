@@ -267,6 +267,10 @@ const enterBoss = (P) => P.page.evaluate(() => { const c = __g.bossCaves.byId('k
 await Promise.all([enterBoss(A), enterBoss(B)]);
 const inBoss = (P) => until(P.page, () => __g.world.realm?.id === 'interior:cave:boss_kithairon' && !!__g.bossCaves.boss() && !__g.interiors.busy, null, 120);
 ok('f. both are in the boss cave', (await Promise.all([inBoss(A), inBoss(B)])).every(Boolean));
+// caves2 (Roy 19.11, CHANGE_LEDGER "Caves: bigger, wider..."; distances x1.2-1.3) put the keeper ~155 m from the way in, past
+// AUTH.near (150 m: a runner sends a monster only to players within that of it), so two players standing at the entrance each
+// keep an idle keeper of their own until they walk in. Both step 40 m down the hall toward it, to where the old cave had them.
+for (const P of [A, B]) await P.page.evaluate(() => { const g = __g, b = g.bossCaves.boss(), p = g.player.pos, dx = b.pos.x - p.x, dz = b.pos.z - p.z, d = Math.hypot(dx, dz) || 1, k = Math.max(0, Math.min(1, (d - 115) / d)); p.set(p.x + dx * k, p.y, p.z + dz * k); p.y = g.world.ground(p.x, p.z); });
 await until(B.page, () => { const b = __g.bossCaves.boss(); return !!b?._n && !b._n.own; }, null, 30);
 const boss = (P) => P.page.evaluate(() => { const b = __g.bossCaves.boss(); return b && { id: b.netId, hp: b.hp, maxHp: b.maxHp, own: b._n?.own, engaged: !!b.engaged, bar: !!b.ui && !b.ui.hidden, state: b.state, x: b.pos.x, z: b.pos.z }; });
 let [ka, kb] = await Promise.all([boss(A), boss(B)]);
@@ -307,11 +311,14 @@ await Promise.all([enterCave(A), enterCave(B)]);
 const inCave = (P) => until(P.page, (id) => __g.world.realm?.id === 'interior:cave:' + id && !__g.interiors.busy && __g.enemies.some((e) => e.netId), CAVE, 120);
 ok('g. both in the same cave (' + CAVE + ')', (await Promise.all([inCave(A), inCave(B)])).every(Boolean));
 await sleep(3500);
-const cave = (P) => P.page.evaluate(() => __g.enemies.filter((e) => e.netId && !e.dead).map((e) => [e.netId, e.type, e._n ? (e._n.own ? 'own' : 'copy') : '-']).sort());
+const cave = (P) => P.page.evaluate(() => { const p = __g.player.pos; return __g.enemies.filter((e) => e.netId && !e.dead).map((e) => [e.netId, e.type, e._n ? (e._n.own ? 'own' : 'copy') : '-', Math.round(Math.hypot(e.pos.x - p.x, e.pos.z - p.z))]).sort(); });
 let [ca, cb] = await Promise.all([cave(A), cave(B)]);
 const same = ca.filter(([i, t]) => cb.some(([j, u]) => i === j && t === u)).length;
 ok('g. the same monsters in it (names and kinds) for both', ca.length >= 3 && same === ca.length && cb.length === ca.length, { a: ca.slice(0, 5), b: cb.slice(0, 5), n: [ca.length, cb.length], same });
-ok('g. A runs them, B shows them', ca.every((x) => x[2] === 'own') && cb.filter((x) => x[2] === 'copy').length >= cb.length - 1, { a: ca.map((x) => x[2]), b: cb.map((x) => x[2]) });
+// (caves2, Roy 19.11: the caves are bigger, and a runner sends a monster only to players within AUTH.near = 150 m of it: the ones
+// deeper in than that are each page's own until she walks in. B shows A's for every monster within 140 m of her.)
+const cbNear = cb.filter((x) => x[3] <= 140);
+ok('g. A runs them, B shows them (those within 140 m of her)', ca.every((x) => x[2] === 'own') && cbNear.length >= 3 && cbNear.filter((x) => x[2] === 'copy').length >= cbNear.length - 1, { a: ca.map((x) => x[2]), b: cb.map((x) => x[2] + '@' + x[3]) });
 const kill = await A.page.evaluate(() => { const e = __g.enemies.find((x) => x.netId && !x.dead); e.damage(9e9, __g.player.pos.clone(), { noLevel: true }); return e.netId; });
 ok('g. one A kills is gone on B too', await until(B.page, (id) => !__g.enemies.some((e) => e.netId === id && !e.dead), kill, 20), kill);
 // g2. B goes; A kills two more and goes too (nobody inside); B, knowing nothing of it (her own record wiped), comes back alone
