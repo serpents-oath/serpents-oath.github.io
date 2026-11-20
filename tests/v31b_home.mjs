@@ -84,7 +84,7 @@ const waitPlay = (page) => page.waitForFunction(() => window.__g && __g.state ==
   ok('one save: Esc goes back home, focus on Continue', v.screen === 'home' && v.focus === 'continue');
   await page.keyboard.press('ArrowDown'); await sleep(100);
   ok('one save: arrow down reaches New Game', (await view(page)).focus === 'new');
-  await page.keyboard.press('Enter'); await sleep(300);
+  await page.keyboard.press('Enter'); await page.waitForFunction(() => !document.getElementById('title'), null, { timeout: 8000 }).catch(() => {}); // (loadfade 19.11: the home screen first fades to black, about 0.6-0.9 s, then the slot is taken)
   ok('one save: New Game goes straight to a free slot (1), nothing deleted', (await ls(page, 'serpents-oath-active')) === 1 && (await ls(page, 'serpents-oath-save-2'))?.hero?.level === 7 && !(await page.$('#title')));
   ok('one save ran without page errors', errors.length === 0, errors[0]?.slice(0, 200));
   await page.close();

@@ -51,8 +51,10 @@ await page.mouse.wheel(0, 400);
 // (the scroll lands asynchronously; under load it can take well over the old fixed 300 ms, so wait for it, up to 8 s)
 const scrolled = await page.waitForFunction((sc) => document.querySelector('#inventory .invpane').scrollTop > sc, sc, { timeout: 8000 }).then(() => true, () => false);
 ok('...it scrolls the list instead', scrolled, `from ${sc} to ${await page.evaluate(() => document.querySelector('#inventory .invpane').scrollTop)}`);
+await page.evaluate(() => __g.ui.setInvSide(true)); await sleep(600); // (her figure's side panel is closed until its toggle opens it: the checks below need it open)
 w = await wheelAt('#previewwin .pdcol'); ok('wheel over her figure\'s slots (in the drawer) does not zoom', !w.changed, `target ${w.tgt}`);
 w = await wheelAt('#previewwin .pvview'); ok('wheel over the preview figure does not zoom the game', !w.changed, `target ${w.tgt}`);
+await page.evaluate(() => __g.ui.setInvSide(false)); await sleep(300);
 w = await wheelAt([6, 360]); ok('a full-screen menu open, wheel outside it (backdrop): no zoom', !w.changed, `target ${w.tgt}`);
 await page.evaluate(() => __g.ui.closeInventory()); await sleep(400);
 // the skills window (not full-screen: the game outside it may zoom)
