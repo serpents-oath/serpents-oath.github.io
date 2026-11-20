@@ -1169,11 +1169,16 @@ function iconAttr(icon, key, fb) {
   if (icon instanceof HTMLCanvasElement) { const u = icon.toDataURL(); if (key != null) iconCache.set(key, u); return `style="background-image:url('${u}')"${ick}`; }
   if (typeof icon.then === 'function') {
     const tok = 'ic' + ++iconSeq;
+    // oldicons (Roy 19.11, "items still with an old icon, like two white axes"): while the real icon is drawn, the category sprite
+    // (a flat white double axe for every two-handed / polearm weapon, a ring for a shield, ...) read as an old item's icon; the cell
+    // now shows a quiet round placeholder instead (style.css .tic[data-icpend]); the sprite comes back only if no picture ever comes
+    const settle = () => { const els = $$(`[data-ictok="${tok}"]`); for (const el of els) delete el.dataset.icpend; return els; };
     icon.then((u) => {
+      const els = settle();
       if (!u) return; if (key != null) iconCache.set(key, u);
-      for (const el of $$(`[data-ictok="${tok}"]`)) el.style.backgroundImage = `url('${u}')`;
-    }).catch(() => {});
-    return `data-ictok="${tok}"${fbs}${ick}`;
+      for (const el of els) el.style.backgroundImage = `url('${u}')`;
+    }).catch(settle);
+    return `data-ictok="${tok}" data-icpend="1"${fbs}${ick}`;
   }
   return fbs + ick;
 }
@@ -1184,7 +1189,7 @@ if (typeof document !== 'undefined') document.addEventListener('so:icon', (ev) =
   const { url, ids } = ev.detail || {}; if (!url) return;
   for (const k of ids || []) {
     iconCache.set(k, url);
-    for (const el of $$(`[data-ick="${CSS.escape(k)}"]`)) el.style.backgroundImage = `url('${url}')`;
+    for (const el of $$(`[data-ick="${CSS.escape(k)}"]`)) { delete el.dataset.icpend; el.style.backgroundImage = `url('${url}')`; }
   }
 });
 // generic sprite for a weapon / gear / item / skill record

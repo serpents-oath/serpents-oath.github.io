@@ -56,7 +56,7 @@ export function registerWeapons200() {
     if (weapon) { const f = RECIPES[r.id] || (ph && BUILD[ph]); if (f) BUILD[id] = f; }
     else if (r.cat === 'orb' || r.cat === 'book') { const o = { color: ACC[r.look?.acc] || '#9ff0ff' }; SHIELD_BUILD[id] = RECIPES[r.id] || (r.cat === 'orb' ? (F) => orbOff(F, o) : (F) => bookOff(F, o)); OFF_MOUNTS[id] = MOUNT.focus; }
     else { const f = RECIPES[r.id] || (ph && SHIELD_BUILD[ph]); if (f) SHIELD_BUILD[id] = f; if (ph && OFF_MOUNTS[ph]) OFF_MOUNTS[id] = OFF_MOUNTS[ph]; }
-    if (ICONS[r.id]) EXTRA_ICONS[id] = () => ICONS[r.id]; // (the baked icon of the Normal grade: icons/<batch>.js, rendered from this same model)
+    if (ICONS[r.id]) EXTRA_ICONS[id] = Object.assign(() => ICONS[r.id], { baked: true }); // (the baked icon of the Normal grade: icons/<batch>.js, rendered from this same model; baked: weapons.js iconFor gives it at once, oldicons 19.11)
     resolve(id); n++;
   }
   return n;
