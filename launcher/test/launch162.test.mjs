@@ -172,7 +172,7 @@ test('main.js: every exit writes a QUIT line; GPU and displays logged at start; 
   assert.match(src, /app\.getGPUInfo\('basic'\)/);
   assert.match(src, /screen\.getAllDisplays\(\)/);
   assert.ok(!/appendSwitch\('(ignore-gpu-blocklist|enable-gpu-rasterization|disable-gpu-vsync-?x?|use-angle)/.test(src.replace("app.commandLine.appendSwitch('disable-gpu-vsync')", '')), 'no new GPU switches');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8')).version, '1.7.8'); // (1.7.8: the home song, Roy 19.11)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8')).version, '1.7.9'); // (1.7.9: new logo and icons, sign-up without a username or invite field, Roy 20.11; 1.7.8: the home song, Roy 19.11)
   // 1.7.7 (vsync169): Chromium always without its V-Sync and frame rate limit, whatever gpu.json says; no restart for it
   assert.match(src, /\napp\.commandLine\.appendSwitch\('disable-gpu-vsync'\); app\.commandLine\.appendSwitch\('disable-frame-rate-limit'\);\n/);
   assert.ok(!/app\.relaunch\(\)/.test(src) && !/writeFile\(GPU_FILE/.test(src), 'gpu.json only read; nothing relaunches for V-Sync');

@@ -3,6 +3,14 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — Version 1.201126 (round 53), launcher 1.7.9
+- **Asked (Roy 20.11):** the release files, after everything else was finished.
+- **Changed:** `js/update.js` `BUILD_VERSION` 1.191126 -> 1.201126, `BUILD_ROUND` 52 -> 53. `launcher/app/package.json`
+  1.7.8 -> 1.7.9 (the launcher changed today: logo and icons, sign-up without a username or invitation field, the
+  8-character password rule, the public-name window); `launcher/test/launch162.test.mjs` expects 1.7.9.
+- **SQL for this version (Roy runs it):** the full setup.sql in parts, BEFORE publishing: `20261230100000_invite_optional`
+  and `20261230110000_auto_username` must be on the server before the new launcher is (its sign-up sends no username).
+
 ## 2026-11-20 — The other trader's figure beside the trade window (branch `tradeprev`)
 - **Asked (Roy 20.11):** "When you TRADE with someone, there's me with my INVENTORY on the right side.. show a PREVIEW of
   them on the left side. Only the character, but in a window identical in size to mine (without the INVENTORY)."
