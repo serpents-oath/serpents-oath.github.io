@@ -16,6 +16,25 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Verified:** `tests/tartarus_rules.mjs` 57/57 (the table above, level-flatness, size band 2:00-4:00, cheat > 1 min);
   `tests/tartarus_sql.mjs` 76/76 (config = TT, a re-run updates an older row, pool for levels 30 / 100 / mixed = core.js, hands of
   two); `tests/specialevents_sql.mjs` 71/71; `tests/tartarus_flow.mjs` 38/38 (960x540, one page, the stand-in: phases, shield, seal, SEALED, reward); `make-setup --check` clean; esbuild bundle builds.
+## 2026-11-20 — Fateforge: thread sources, catalysts, recipes 03-05; campaign off (branch `ffsrc`)
+- **Asked (Roy 20.11):** turn the Fateforge off in the campaign (saves load unchanged); an upgraded item sells at the plain price;
+  numbers approved; online thread drops from kills, elites/leaders, mid-tier and endgame boss/PQ completions, server-rolled, one
+  roll per kill/claim, nothing from summons, no Unspun on the start isle; Tartarus Divine and Golden Goose bonus present but OFF;
+  Forge Ember / Moirai Splinter as real tradeable items; recipes 03-05 100%, atomic, idempotent, same type.
+- **Changed:** `fateforge.js` `available()` = online only (campaign: no tab in `fusion.js`, attempt/craft refused FF_CAMPAIGN,
+  nothing removed). Sell price already used the plain id (3123 = 3123, no fix). `fateforge_rules.js`: MATS (`ff_mat_emb`,
+  `ff_mat_mor`, icons `assets/items/fateforge/FF-MAT-*.png`), recipes with `ins` (03: 3 woven + 2 ember 1,200; 04: 3 tempered + 4
+  ember 3,000; 05: 2 mythic + 30 splinter + 16 ember 8,000), SOURCES + `rollSource` (same bands as SQL). UI: one "same type
+  only" picker, have/need per input, "100% success" and a note that the gear's upgrade chance is separate. `online/fateforge.js`
+  `g.ffLoot` (kills batched to `ff_kills`, boss keeper -> `ff_boss_claim`, dungeon / Tartarus claims, pending drops applied once
+  and acked). Migration `20261229100000_fateforge_sources.sql`: config `ff_sources`, `ff_kills` (netId + time-window checks,
+  dedup per kill name, grey/over-level gaps, rate buckets, start isle), `ff_boss_claim` (per-cave respawn cooldown),
+  `ff_dungeon_claim` (needs a `dungeon_rewards` row), `ff_tartarus_claim` (off), `ff_drops_pending/ack` (admin_grants 'satchel'),
+  5-arg `ff_craft` with `ff_crafts` idempotency; catalysts in `ac_items`. Existing loot tables and drop rates untouched.
+- **Verified:** `tests/fateforge_sql.mjs` 103/103 (100k rolls JS = SQL draw for draw, rates within 5 sigma); `tests/fateforge.mjs`
+  rules 57/57, ui 11/11 (960x540; sheet `shots/ffsrc.jpg`); `tests/anticheat.mjs sql` 119/119; `tartarus_sql` 74/74;
+  `cave_cycles_sql` 8/8; `reward_budget_sql` 49/49; `dungeons_sql` 80/6, the same 6 fail on master; `make-setup --check`; esbuild
+  bundle builds. Per frame: nothing (one queue push per kill, a batched call every 4 s at most).
 
 ## 2026-11-20 — THE FATEFORGE: Fate Threads upgrade gear, a tab of the alchemist's window (branch `fateforge`)
 - **Asked (Roy 19.11):** "New system: there is the NPC that combines ITEMS, so it can be used to also combine these threads;

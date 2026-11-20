@@ -11,6 +11,12 @@
 //   ui     the campaign booted in a browser (static server on PORT): the alchemist's window opens with Fusion as before and a
 //          Fateforge tab; only the family's types are offered; the piece shows its +N and slots; an attempt runs from the button.
 //          SHEET=<path.jpg>: one picture sheet of the tab (the delivery's screenshot).
+//   Roy 20.11 (fateforge sources): the campaign has NO Fateforge (an attempt or a recipe there: FF_CAMPAIGN, nothing taken; the
+//          alchemist's window has no tabs; old saves with threads / upgraded pieces still load); an upgraded piece sells to an NPC
+//          at exactly its plain piece's price (shops.js sellList, online x1.5 alike); recipes 03-05 (inputs, same type, the
+//          catalysts, 100%), the two catalysts as items with their icons; rollSource's bands; the thread items say the craft
+//          is sure and the upgrade chance separate. The attempt rules above run with the forge opened for the test
+//          (Fateforge.available: the online dev start's local roll). The ui part runs the ONLINE dev start (?mode=online).
 //   node tests/fateforge.mjs [rules|ui]        Env: PORT (default 9781), SHEET
 // Prints one line per check and "FATEFORGE: n passed, m failed"; exits 1 on any failure.
 import { ok, tally, ROOT, serve, sleep } from './jobs_testkit.mjs';
@@ -74,6 +80,11 @@ if (want('rules')) {
   // a hero: the campaign's attempt
   const coins = 1e6, mk = (d) => new Hero({ level: 60, weapon: sw, weapons: [sw], gearOwned: [bt, 'set_argive_wings@37'], gear: { feet: bt }, items: { drachma: coins, ff_thr_001: 3, ff_thr_002: 2, ff_thr_015: 50 }, ...d });
   const H = mk(), g = { hero: H, player: { equip() {}, wearGear() {} }, syncHud() {}, autosave() {} }, F = new FF.Fateforge(g);
+  // Roy 20.11: the campaign has no Fateforge: an attempt or a recipe is refused and takes nothing
+  const snapH = () => JSON.stringify(H.toJSON());
+  const h0 = snapH(), ca = await F.attempt(sw, 'power'), cc = await F.craft('FF-CRAFT-01', null);
+  ok('campaign: the Fateforge is off (attempt and recipe: FF_CAMPAIGN), nothing taken', !FF.ffAvailable() && !ca.ok && ca.code === 'FF_CAMPAIGN' && cc.code === 'FF_CAMPAIGN' && snapH() === h0);
+  F.available = () => true; // (the rules below: the forge opened, as the online dev start's local roll)
   const pw0 = H.W.dmg, inv = await F.attempt(sw, 'def');
   ok('invalid attempt (DEF on a sword) takes nothing', !inv.ok && inv.code === 'FF_TYPE_NOT_ALLOWED' && H.count('ff_thr_001') === 3 && H.count('drachma') === coins && H.weapon === sw);
   const rnd = Math.random; Math.random = () => 0.5; // (+1 is 100%)
@@ -98,13 +109,36 @@ if (want('rules')) {
   const old = { level: 30, weapon: sw, weapons: [sw], gearOwned: [bt], gear: { feet: bt }, spare: { [sw]: 2 }, items: { drachma: 5 } }, Ho = new Hero(JSON.parse(JSON.stringify(old)));
   ok('an old save (no upgrades) loads as before', Ho.weapon === sw && Ho.copies(sw) === 3 && Ho.gear.feet === bt && JSON.stringify(Ho.toJSON().weapons) === JSON.stringify([sw]));
   // copies: a spare goes first, the one she holds is the one upgraded
-  const Hk = new Hero({ level: 60, weapon: sw, weapons: [sw], spare: { [sw]: 2 }, items: { drachma: 1e5, ff_thr_001: 1 } }), Fk = new FF.Fateforge({ hero: Hk, player: {} });
+  const Hk = new Hero({ level: 60, weapon: sw, weapons: [sw], spare: { [sw]: 2 }, items: { drachma: 1e5, ff_thr_001: 1 } }), Fk = new FF.Fateforge({ hero: Hk, player: {} }); Fk.available = () => true;
   await Fk.attempt(sw, 'power');
   ok('three copies, one upgraded: two plain copies left, the upgraded one in her hand', Hk.copies(sw) === 2 && Hk.copies(sw + ':ff0P') === 1 && Hk.weapon === sw + ':ff0P');
   // fusion never takes an upgraded piece
   const { Fusion } = await imp('js/fusion.js'), Hf = new Hero({ level: 60, weapons: [sw + ':ff0P'], spare: { [sw + ':ff0P']: 2 }, weapon: sw + ':ff0P', items: { drachma: 1e6 } });
   const fu = new Fusion({ hero: Hf });
   ok('fusion: an upgraded piece is never offered or fused', !fu.list().some((x) => x.id.includes(':ff')) && fu.fuse(sw + ':ff0P') === null);
+  // Roy 20.11: an upgraded piece sells to an NPC at exactly its plain piece's price (the campaign's and online's x1.5 alike)
+  { const { Shops } = await imp('js/shops.js'), dW = globalThis.document; globalThis.document = undefined;
+    const Hs = new Hero({ level: 60, weapons: [sw, sw + ':ff1PPPP', sw + ':ff0PPPPPPPPPPPP.0123abcd'], gearOwned: [bt, bt + ':ff0DDV', bt + ':ff2DSVD'], items: {} });
+    const L1 = new Shops({ hero: Hs, flags: {}, quests: { act: {} } }).sellList(60), each = (id) => L1.find((e) => e.id === id)?.each;
+    ok('sell: an upgraded weapon / boots sell for exactly the plain piece\'s price (+4, +12, +4 with fails)', each(sw) > 0 && each(sw + ':ff1PPPP') === each(sw) && each(sw + ':ff0PPPPPPPPPPPP.0123abcd') === each(sw)
+      && each(bt) > 0 && each(bt + ':ff0DDV') === each(bt) && each(bt + ':ff2DSVD') === each(bt), L1.map((e) => [e.id, e.each]));
+    globalThis.document = dW; }
+  // recipes 03-05, the catalysts, the roll
+  ok('catalysts: Forge Ember and Moirai Splinter are items (kind fate, stackable) with their icons', R.MATS.every((m) => W.ITEMS[m.id]?.kind === 'fate' && W.ITEMS[m.id].stack && /^data:image\/webp;base64,/.test(FF_ICONS[m.id]) && W.EXTRA_ICONS[m.id]?.() === FF_ICONS[m.id])
+    && W.ITEMS.ff_mat_emb.name.en === 'Forge Ember' && W.ITEMS.ff_mat_mor.name.en === 'Moirai Splinter');
+  ok('the words: thread and catalyst items say spinning is 100% and the gear\'s upgrade chance is separate', ['ff_thr_001', 'ff_thr_011', 'ff_mat_emb'].every((id) => /100%/.test(W.ITEMS[id].desc.en) && /separate chance/.test(W.ITEMS[id].desc.en) && /100%/.test(W.ITEMS[id].desc.he)));
+  const rec = (id) => R.RECIPES.find((x) => x.id === id);
+  ok('recipes 03-05: 3 Woven + 2 Ember -> Tempered, 3 Tempered + 4 Ember -> Mythic, 2 Mythic + 30 Splinter + 16 Ember -> Divine, each of ONE type', JSON.stringify(R.recipeIns(rec('FF-CRAFT-03'), 'def')) === '[["ff_thr_004",3],["ff_mat_emb",2]]' && R.recipeOut(rec('FF-CRAFT-03'), 'def') === 'ff_thr_008'
+    && JSON.stringify(R.recipeIns(rec('FF-CRAFT-04'), 'speed')) === '[["ff_thr_009",3],["ff_mat_emb",4]]' && R.recipeOut(rec('FF-CRAFT-04'), 'speed') === 'ff_thr_013'
+    && JSON.stringify(R.recipeIns(rec('FF-CRAFT-05'), 'power')) === '[["ff_thr_011",2],["ff_mat_mor",30],["ff_mat_emb",16]]' && R.recipeOut(rec('FF-CRAFT-05'), 'power') === 'ff_thr_015' && R.recipeIns(rec('FF-CRAFT-05'), 'luck') === null);
+  { const Hr = new Hero({ level: 200, items: { drachma: 1e5, ff_thr_011: 1, ff_thr_014: 1, ff_mat_mor: 30, ff_mat_emb: 16 } }), Fr = new FF.Fateforge({ hero: Hr, player: {} }); Fr.available = () => true;
+    const mix = await Fr.craft('FF-CRAFT-05', 'power');
+    Hr.addItem('ff_thr_011', 1); Hr.addItem('ff_mat_emb', -1); const noMat = await Fr.craft('FF-CRAFT-05', 'power');
+    Hr.addItem('ff_mat_emb', 1); const okc = await Fr.craft('FF-CRAFT-05', 'power');
+    ok('craft: a Mythic POWER and a Mythic STATS never make a Divine (FF_NO_THREAD); 15 Embers: FF_NO_MAT; the full set: a Divine POWER, every input and the fee taken', mix.code === 'FF_NO_THREAD' && noMat.code === 'FF_NO_MAT'
+      && okc.ok && okc.out === 'ff_thr_015' && Hr.count('ff_thr_015') === 1 && Hr.count('ff_thr_011') === 0 && Hr.count('ff_mat_mor') === 0 && Hr.count('ff_mat_emb') === 0 && Hr.count('ff_thr_014') === 1 && Hr.count('drachma') === 1e5 - 8000, [mix.code, noMat.code, okc]); }
+  ok('rollSource: one claim gives one thread at most, from the rarest band up; the island gives Frayed only', R.rollSource('endgame', 0.001, 0.9) === 'ff_thr_018' && R.rollSource('endgame', 0.0035, 0.1) === 'ff_thr_011' && R.rollSource('endgame', 0.5, 0) === null
+    && R.rollSource('kill', 0.0005, 0) === 'ff_thr_002' && R.rollSource('kill', 0.0095, 0) === 'ff_thr_001' && R.rollSource('kill', 0.0105, 0) === null && R.rollSource('kill', 0.0005, 0, { isle: true }) === null && R.rollSource('kill', 0.0095, 0, { isle: true }) === 'ff_thr_001');
   // the server's family table is the registry's (tools/fateforge_bases.mjs)
   const { ffBaseRows } = await imp('tools/fateforge_bases.mjs'), rows = await ffBaseRows();
   const mig = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261228100000_fateforge.sql'), 'utf8');
@@ -122,7 +156,14 @@ if (want('ui')) {
   try {
     const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
     const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
+    // Roy 20.11: the campaign's alchemist has no Fateforge; first a look at it, then the online dev start (no character: the
+    // local roll stands in for the server's)
     await page.goto(`http://localhost:${PORT}/index.html?play=1&lang=en&nohow=1&nosave=1&lvl=60`, { timeout: 600000 });
+    await page.waitForFunction(() => window.__g?.hero && __g.fusion && __g.fateforge && !document.getElementById('loading'), null, { timeout: 600000, polling: 1000 });
+    await page.evaluate(() => { __g.fusion.open(null); }); await page.waitForSelector('.fusion', { timeout: 60000 }); await sleep(400);
+    const camp = await page.evaluate(() => ({ tabs: document.querySelectorAll('.fusion .ff-tab').length, avail: __g.fateforge.available() }));
+    ok('ui: campaign: the alchemist\'s window has no Fateforge tab (Fusion only)', camp.tabs === 0 && camp.avail === false, camp);
+    await page.goto(`http://localhost:${PORT}/index.html?play=1&lang=en&nohow=1&nosave=1&lvl=60&mode=online`, { timeout: 600000 });
     await page.waitForFunction(() => window.__g?.hero && __g.fusion && __g.fateforge && !document.getElementById('loading'), null, { timeout: 600000, polling: 1000 });
     const sw = 'set_argive_sword1@37^e', bt = 'set_argive_boots@37';
     await page.evaluate(({ sw, bt }) => { const g = __g, H = g.hero; H.addWeapon(sw); H.addGear(bt); H.addGear(bt + ':ff1DVD'); H.wear(bt + ':ff1DVD', 'feet'); for (const [id, n] of [['ff_thr_001', 6], ['ff_thr_002', 4], ['ff_thr_005', 2], ['drachma', 20000]]) H.addItem(id, n); }, { sw, bt });
@@ -151,6 +192,28 @@ if (want('ui')) {
     const res = await page.evaluate(() => ({ worn: __g.hero.gear.feet, t: document.querySelector('.ff-done')?.textContent }));
     ok('ui: the Upgrade button runs the attempt; the worn boots are now +4', res.worn === 'set_argive_boots@37:ff1DVDV', res);
     if (process.env.SHEET) await page.screenshot({ path: process.env.SHEET.replace(/\.jpg$/, '_b.png') });
+    // Roy 20.11: recipes 03-05 with the catalysts; a craft is sure (100%); a thread drop into the satchel (g.ffLoot, online)
+    await page.click('.ff-ok'); await page.waitForSelector('.ff-recs', { timeout: 30000 });
+    await page.evaluate(() => { const H = __g.hero; for (const [id, n] of [['ff_thr_003', 3], ['ff_mat_emb', 18], ['ff_mat_mor', 30], ['ff_thr_011', 1]]) H.addItem(id, n); });
+    await page.click('.ff-ctype[data-ctype="power"]'); await sleep(300);
+    const recs = await page.$$eval('.ff-rec', (r) => r.map((x) => [x.querySelector('.ff-make').dataset.rec, !x.querySelector('.ff-make').disabled, x.querySelector('.ff-sure')?.textContent]));
+    ok('ui: five recipes, each "100% success"; 03 can be spun (3 Woven POWER + Embers), 05 cannot (1 Mythic of 2)', recs.length === 5 && recs.every((r) => r[2] === '100% success') && recs[2][1] === true && recs[4][1] === false, recs);
+    const note = await page.$eval('.ff-note', (e) => e.textContent), lab = await page.$$eval('.ff-plan .fz-row span', (e) => e.map((x) => x.textContent));
+    ok('ui: the words: spinning is sure, the gear\'s upgrade chance is separate (and labelled so)', /100%/.test(note) && /upgrade chance/.test(note) && lab.includes('Upgrade chance'), [note, lab]);
+    if (process.env.SHEET) {
+      await page.evaluate(async (ids) => { const W = await import('/js/weapons.js'); await Promise.all(ids.map((id) => W.iconFor(id))); }, ['ff_thr_004', 'ff_thr_005', 'ff_thr_006', 'ff_thr_007', 'ff_thr_011', 'ff_thr_015', 'ff_mat_emb', 'ff_mat_mor']);
+      await page.click('.ff-ctype[data-ctype="def"]'); await sleep(100); await page.click('.ff-ctype[data-ctype="power"]'); await sleep(300);
+      await page.evaluate(() => document.querySelector('.ff-craft')?.scrollIntoView({ block: 'start' })); await sleep(300);
+      await page.screenshot({ path: process.env.SHEET.replace(/\.jpg$/, '_c.png') });
+    }
+    await page.click('.ff-make[data-rec="FF-CRAFT-03"]'); await sleep(600);
+    const after = await page.evaluate(() => ({ t: __g.hero.count('ff_thr_007'), w: __g.hero.count('ff_thr_003'), e: __g.hero.count('ff_mat_emb') }));
+    ok('ui: Spin on 03: 3 Woven POWER + 2 Embers became a Tempered POWER', after.t === 1 && after.w === 0 && after.e === 16, after);
+    await page.evaluate(() => __g.fusion.close?.() || document.querySelector('.fusion .close')?.click()); await sleep(400);
+    const drop = await page.evaluate(async () => { const H = __g.hero, n0 = H.count('ff_thr_008'); const k = await __g.ffLoot.apply([{ id: 777, source: 'elite', items: [['ff_thr_008', 1]] }]);
+      const k2 = await __g.ffLoot.apply([{ id: 777, source: 'elite', items: [['ff_thr_008', 1]] }]); return { got: H.count('ff_thr_008') - n0, k, k2, flags: __g.flags.ffDrops }; });
+    ok('ui: a thread drop the server rolled goes into the satchel once (the same drop id twice: once)', drop.got === 1 && drop.flags.includes(777), drop);
+    if (process.env.SHEET) { await sleep(500); await page.screenshot({ path: process.env.SHEET.replace(/\.jpg$/, '_d.png') }); }
     ok('ui: no page errors', errs.length === 0, errs.slice(0, 3));
   } finally { await browser.close(); srv.close(); }
 }

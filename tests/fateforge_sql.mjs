@@ -12,6 +12,14 @@
 //   * the guard: a saved unsigned upgrade becomes its plain id and is flagged ff_forged; a signed one passes a save
 //   * ac_items lists the 18 threads; ac_item_level and the dual-wield rule read an upgraded id as its plain one
 //   * the file runs twice; setup.sql carries it; anon cannot call the functions
+//   SOURCES (Roy 20.11, 20261229100000_fateforge_sources.sql): the config is the game's (SOURCES, ENDGAME_LV, CATALYSTS, the boss
+//   caves' levels and respawn, the dungeons' tops); ff_src_roll = rollSource draw for draw on 100,000 low-discrepancy draws, and
+//   100,000 server-random rolls per class land on the spec's rates (category pools not x4; types a quarter each); ff_kills pays
+//   a kill name once (any character), refuses an invented / old / one-page name, grey and far-over monsters, the starting
+//   island gives Frayed only, the rate buckets; ff_boss_claim (one per keeper's life, the cave's respawn as cooldown, the level,
+//   the catalysts at an endgame cave), ff_dungeon_claim (only with her dungeon reward row; Starfall endgame), Tartarus off;
+//   pending / ack (the anticheat's grants once); ff_craft 01-05 (same type, catalysts, idempotent per craft id); the catalysts
+//   on ac_items; anon cannot call any of it
 //   PG_USER=pgff PG_PORT=9873 node tests/fateforge_sql.mjs
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
@@ -179,7 +187,180 @@ ok('the dual-wield rule reads an upgraded dagger as a dagger', pg.one(`select (p
 // grants
 const g = pg.q(`select p.proname || ':' || has_function_privilege('anon', p.oid, 'execute') || ':' || has_function_privilege('authenticated', p.oid, 'execute')
   from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname in ('ff_attempt', 'ff_craft') order by 1`);
-ok('anon cannot call ff_attempt / ff_craft; a signed-in player can', JSON.stringify(g) === '["ff_attempt:false:true","ff_craft:false:true"]', g);
+ok('anon cannot call ff_attempt / ff_craft; a signed-in player can', JSON.stringify([...new Set(g)]) === '["ff_attempt:false:true","ff_craft:false:true"]', g); // (ff_craft: the 4- and the 5-argument one, 20261229100000)
 const pv = pg.q(`select p.proname from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname like 'ff\\_%' and has_function_privilege('authenticated', p.oid, 'execute')`);
 ok('no private ff_ function is callable by a player', pv.length === 0, pv);
+
+// =====================================================================================================================
+// SOURCES (Roy 20.11): 20261229100000_fateforge_sources.sql
+// =====================================================================================================================
+{
+  const MIGS = '20261229100000_fateforge_sources.sql';
+  ok('the sources migration applies (after the Fateforge\'s)', pg.files.includes(MIGS) && pg.files.indexOf(MIGS) > pg.files.indexOf(MIGF));
+  const cfg = JSON.parse(pg.one(`select value::text from private.online_config where key = 'ff_sources'`));
+  const sortKeys = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((x) => [x, sortKeys(o[x])])) : o);
+  ok('config: the rates are js/fateforge_rules.js SOURCES', JSON.stringify(sortKeys(cfg.rates)) === JSON.stringify(sortKeys(R.SOURCES)), cfg.rates);
+  ok('config: Tartarus\'s extra Divine and the Golden Goose are DISABLED; the Goose has no Divine', cfg.tartarus.enabled === false && cfg.goose.enabled === false && cfg.goose.divine === 0 && R.SOURCES_OFF.includes('tartarus'));
+  ok('config: endgame level and catalysts = ENDGAME_LV, CATALYSTS', cfg.endgame_level === R.ENDGAME_LV && JSON.stringify(cfg.catalysts) === JSON.stringify(R.CATALYSTS));
+  const bsrc = readFileSync(new URL('../js/online/bosscaves.js', import.meta.url), 'utf8');
+  const kOf = (lv) => Math.max(0, Math.min(1, (lv - 30) / 270)), resp = (lv) => Math.round(15 + 45 * kOf(lv)); // (bosscaves.js kOf / respawnMin)
+  const caves = [...bsrc.matchAll(/\{ id: '([a-z]+)',(?: f: true,)? lv: (\d+),/g)].map((m) => [m[1], +m[2]]);
+  ok('config: every boss cave of bosscaves.js with its level and respawn minutes', caves.length === 16 && caves.every(([id, lv]) => JSON.stringify(cfg.bosscaves[id]) === JSON.stringify([lv, resp(lv)])) && Object.keys(cfg.bosscaves).length === 16, caves.length);
+  ok('bosscaves.js still has the respawn rule the config copies', /respawnMin = \(lv\) => Math\.round\(15 \+ 45 \* kOf\(lv\)\)/.test(bsrc) && /kOf = \(lv\) => clamp\(\(lv - 30\) \/ 270, 0, 1\)/.test(bsrc));
+  const { DUNGEONS } = await import('../js/online/dungeons/data.js');
+  ok('config: every dungeon with the top of its range (Starfall reaches endgame, the other four mid-tier)', DUNGEONS.every((d) => cfg.dungeons[d.id] === d.lv.max) && Object.keys(cfg.dungeons).length === DUNGEONS.length
+    && DUNGEONS.filter((d) => d.lv.max >= R.ENDGAME_LV).map((d) => d.id).join() === 'starfall');
+  ok('endgame boss caves: Hydra, Bronze Bull, Enceladus, Medusa, Typhon, Ladon', caves.filter(([, lv]) => lv >= R.ENDGAME_LV).map(([id]) => id).join() === 'hydra,khalkotauros,enceladus,medusa,typhon,ladon');
+
+  // the roll, draw for draw: 100,000 Weyl draws (the same doubles in JS and in SQL)
+  const N = 100000, A = 0.6180339887498949, B2 = 0.41421356237309515, CL = ['kill', 'elite', 'mid', 'endgame', 'tartarus'];
+  const fr = (x) => x - Math.floor(x);
+  for (const cls of CL) for (const isle of cls === 'kill' || cls === 'elite' ? [false, true] : [false]) {
+    const js = {}; for (let i = 1; i <= N; i++) { const it = R.rollSource(cls, fr(i * A), fr(i * B2), { isle }); if (it) js[it] = (js[it] || 0) + 1; }
+    const sq = Object.fromEntries(pg.q(`select it || ':' || count(*) from (select private.ff_src_roll('${cls}', (i * ${A}::float8) - floor(i * ${A}::float8), (i * ${B2}::float8) - floor(i * ${B2}::float8), ${isle}) it from generate_series(1, ${N}) i) x where it is not null group by it`).map((r) => r.split(':')).map(([a, b]) => [a, +b]));
+    ok(`roll ${cls}${isle ? ' (island)' : ''}: SQL = rollSource on ${N} draws`, JSON.stringify(Object.entries(js).sort()) === JSON.stringify(Object.entries(sq).sort()), [js, sq]);
+  }
+  // the rates: 100,000 server rolls (random()) per class, each tier within 5 sigma of the spec; typed tiers a quarter per type
+  const tierOf = (id) => R.THREAD_BY[id]?.tier;
+  for (const cls of CL) {
+    const rows = pg.q(`select it || ':' || count(*) from (select private.ff_src_roll('${cls}', random(), random(), false) it from generate_series(1, ${N})) x where it is not null group by it`).map((r) => r.split(':'));
+    const byTier = {}, byType = {}; for (const [it, n] of rows) { byTier[tierOf(it)] = (byTier[tierOf(it)] || 0) + +n; const ty = R.THREAD_BY[it].type; if (ty) (byType[tierOf(it)] ||= {})[ty] = +n; }
+    const fine = Object.entries(R.SOURCES[cls]).every(([tier, p]) => Math.abs((byTier[tier] || 0) - N * p) <= 5 * Math.sqrt(N * p * (1 - p)) + 1) && Object.keys(byTier).every((t) => R.SOURCES[cls][t]);
+    const quarter = Object.entries(byType).every(([tier, o]) => { const tot = Object.values(o).reduce((a, b) => a + b, 0); return Object.keys(o).length === 4 && Object.values(o).every((n) => Math.abs(n - tot / 4) <= 5 * Math.sqrt(tot * .1875) + 2); });
+    ok(`rates ${cls}: ${N} server rolls land on ${JSON.stringify(R.SOURCES[cls])} (a pool, not x4), types a quarter each`, fine && quarter, { byTier, byType });
+  }
+
+  // the kills
+  const u3 = mkU('ff_c'), c3 = mkC(u3, 'Atalanta'), u4 = mkU('ff_d'), c4 = mkC(u4, 'Meleager');
+  const lvl = (c, l) => pg.q(`update public.characters set level = ${l} where id = '${c}'`);
+  const pos = (c, x, z) => pg.q(`update public.characters set world = jsonb_set(coalesce(world, '{}'::jsonb), '{pos}', '[${x}, ${z}]') where id = '${c}'`);
+  const rates = (cls, o) => pg.q(`update private.online_config set value = jsonb_set(value, '{rates,${cls}}', ${lit(o)}) where key = 'ff_sources'`);
+  const kcfg = (o) => pg.q(`update private.online_config set value = jsonb_set(value, '{kill}', (value -> 'kill') || ${lit(o)}) where key = 'ff_sources'`);
+  const unrl = () => pg.q(`delete from private.rate_buckets where key like 'ff%'`);
+  const gen = () => +pg.one('select floor(extract(epoch from now()) / 90)::bigint'), ep = () => +pg.one('select floor(extract(epoch from now()) / 900)::bigint');
+  const kills = (uid, c, list) => { unrl(); return JSON.parse(pg.one(`select public.ff_kills('${c}', ${lit(list)})::text`, uid)); };
+  const killsE = (uid, c, list) => pg.err(`select public.ff_kills('${c}', ${lit(list)})`, uid);
+  lvl(c3, 50); lvl(c4, 50); pos(c3, 0, 0); pos(c4, 0, 0);
+  rates('kill', { frayed: 1 }); rates('elite', { woven: 1 });
+  let k = 0; const nm = () => `12:-7:${gen()}:${++k}`;
+  const a1 = nm(), r1 = kills(u3, c3, [[a1, 50, 0]]);
+  ok('a kill (a sure Frayed for the test): one drop row, Frayed', r1.drops.length === 1 && r1.drops[0].source === 'kill' && JSON.stringify(r1.drops[0].items) === '[["ff_thr_001",1]]' && r1.n.rolled === 1, r1);
+  const r1b = kills(u3, c3, [[a1, 50, 0]]), r1c = kills(u4, c4, [[a1, 50, 0]]);
+  ok('the same kill name again (her, or another character): paid once, never twice', r1b.drops.length === 0 && r1b.n.dup === 1 && r1c.drops.length === 0 && r1c.n.dup === 1, [r1b.n, r1c.n]);
+  const r2 = kills(u3, c3, [[`n:abc1:5`, 50, 0], [`12:-7:${gen() - 10}:1`, 50, 0], ['kn:3', 50, 0], [`cv:cave_7:${ep()}:2`, 50, 0], [`wl:w3_4:${gen()}:0`, 50, 0], ['m5:6:x:1', 50, 0], [`12:-7:${gen()}:99`, 20, 0], [`12:-7:${gen()}:98`, 95, 0]]);
+  ok('names: a one-page monster (n:), an old window and a malformed one are refused; a knight, a cave and a world scene pay; grey (30 under) and far-over (45 over) give nothing', r2.n.refused === 3 && r2.n.rolled === 3 && r2.n.grey === 2 && r2.drops.length === 3, r2.n);
+  ok('a knight\'s name pays once per 10 minutes', kills(u3, c3, [['kn:3', 50, 0]]).n.dup === 1);
+  const r3 = kills(u3, c3, [[nm(), 50, 1], [nm(), 50, 2]]);
+  ok('an elite and a leader roll as elites (Woven, a typed thread)', r3.drops.length === 2 && r3.drops.every((d) => d.source === 'elite' && R.THREAD_BY[d.items[0][0]]?.tier === 'woven'), r3.drops);
+  // the starting island: Frayed only
+  const isle = JSON.parse(pg.one(`select value::text from private.online_config where key = 'start_isle'`));
+  pos(c3, isle.centre[0] + 10, isle.centre[1]); lvl(c3, 5);
+  rates('kill', { unspun: 1 });
+  const ri = kills(u3, c3, [[nm(), 5, 0]]);
+  rates('kill', { frayed: 1 }); const rf = kills(u3, c3, [[nm(), 5, 0]]);
+  rates('elite', { unspun: 0.5, frayed: 0.5 }); const re = kills(u3, c3, Array.from({ length: 6 }, () => [nm(), 6, 1]));
+  ok('the starting island: a sure Unspun gives nothing, Frayed still drops, an elite there gives Frayed only', ri.isle && ri.drops.length === 0 && ri.n.rolled === 1 && rf.drops.length === 1 && rf.drops[0].items[0][0] === 'ff_thr_001'
+    && re.drops.every((d) => d.items[0][0] === 'ff_thr_001'), [ri, re.drops.length]);
+  pos(c3, 0, 0); lvl(c3, 50);
+  // the buckets: past the kill bucket nothing rolls; past the elite bucket an elite rolls as an ordinary kill
+  kcfg({ burst: 3, per_s: 0.0001, elite_burst: 1, elite_per_s: 0.0001 }); rates('kill', { frayed: 1 }); rates('elite', { woven: 1 });
+  const rb = kills(u3, c3, [[nm(), 50, 1], [nm(), 50, 1], [nm(), 50, 0], [nm(), 50, 0], [nm(), 50, 0]]);
+  ok('rate: 3 kills in the bucket roll, 2 more do not; the second elite rolls as a kill', rb.n.rolled === 3 && rb.n.rate === 2 && rb.drops.filter((d) => d.source === 'elite').length === 1 && rb.drops.filter((d) => d.source === 'kill').length === 2, rb.n);
+  kcfg({ burst: 120, per_s: 1, elite_burst: 6, elite_per_s: 0.008333 });
+  ok('kills: refusals (signed out, another\'s character, 41 at once, not an array)', killsE(null, c3, []) === 'NOT_SIGNED_IN' && killsE(u4, c3, []) === 'NOT_FOUND'
+    && killsE(u3, c3, Array.from({ length: 41 }, () => ['x', 1, 0])) === 'BAD_ARGS' && pg.err(`select public.ff_kills('${c3}', '{}'::jsonb)`, u3) === 'BAD_ARGS');
+  pg.q(`update private.online_config set value = jsonb_set(value, '{enabled}', 'false') where key = 'ff_sources'`);
+  ok('sources switched off: FF_DISABLED', killsE(u3, c3, [[nm(), 50, 0]]) === 'FF_DISABLED');
+  pg.q(`update private.online_config set value = jsonb_set(value, '{enabled}', 'true') where key = 'ff_sources'`);
+
+  // the boss caves
+  const boss = (uid, c, cave, ref) => JSON.parse(pg.one(`select public.ff_boss_claim('${c}', '${cave}', '${ref}')::text`, uid));
+  const bossE = (uid, c, cave, ref) => pg.err(`select public.ff_boss_claim('${c}', '${cave}', '${ref}')`, uid);
+  rates('endgame', { divine: 1 }); rates('mid', { woven: 1 }); lvl(c3, 300); lvl(c4, 290);
+  const L1 = `cv:boss_ladon:${ep()}:0`, b1 = boss(u3, c3, 'ladon', L1);
+  ok('Ladon (endgame): a Divine (sure for the test) + 1 Forge Ember + 1 Moirai Splinter', b1.source === 'bosscave' && b1.items.length === 3 && R.THREAD_BY[b1.items[0][0]]?.tier === 'divine'
+    && JSON.stringify(b1.items.slice(1)) === '[["ff_mat_emb",1],["ff_mat_mor",1]]', b1);
+  const b1r = boss(u3, c3, 'ladon', L1);
+  ok('the same claim again: the same row (repeat), nothing new', b1r.repeat === true && b1r.id === b1.id && +pg.one(`select count(*) from private.ff_drops where character_id = '${c3}' and source = 'bosscave'`) === 1);
+  ok('the next Ladon within its 60-minute respawn: FF_COOLDOWN', bossE(u3, c3, 'ladon', `cv:boss_ladon:${ep()}:1`) === 'FF_COOLDOWN');
+  const b2 = boss(u4, c4, 'ladon', L1);
+  ok('a party member (another character) claims the same keeper once too', b2.id !== b1.id && b2.items.length === 3);
+  ok('the keeper\'s name is no ordinary kill afterwards', kills(u3, c3, [[L1, 300, 3]]).n.dup === 1);
+  ok('refused: an unknown cave, a name of another cave, an old cycle, too low a level (Typhon 275 at level 254: more than 20 under)', bossE(u3, c3, 'nemo', `cv:boss_nemo:${ep()}:0`) === 'FF_BAD_SOURCE'
+    && bossE(u3, c3, 'typhon', `cv:boss_ladon:${ep()}:0`) === 'FF_BAD_SOURCE' && bossE(u3, c3, 'typhon', `cv:boss_typhon:${ep() - 9}:0`) === 'FF_BAD_SOURCE'
+    && (lvl(c4, 254), bossE(u4, c4, 'typhon', `cv:boss_typhon:${ep()}:0`) === 'FF_LEVEL'));
+  const b3 = boss(u3, c3, 'kithairon', `cv:boss_kithairon:${ep()}:0`);
+  ok('Kithairon (mid-tier): a Woven (sure for the test), no catalysts', b3.items.length === 1 && R.THREAD_BY[b3.items[0][0]]?.tier === 'woven', b3);
+  pg.q(`update private.ff_drops set at = at - interval '16 minutes' where character_id = '${c3}' and site = 'kithairon'`);
+  ok('after the cave\'s respawn (15 minutes at level 30) the next keeper claims again', boss(u3, c3, 'kithairon', `cv:boss_kithairon:${ep()}:1`).items.length === 1);
+
+  // the dungeons
+  const inst = (dg) => pg.one(`insert into private.dungeon_instances (dungeon, leader_id, state, boss_hp, done_at) values ('${dg}', '${c3}', 'done', 1, now()) returning id`);
+  const rew = (i, c) => pg.q(`insert into private.dungeon_rewards (instance_id, character_id, reward) values ('${i}', '${c}', '{}')`);
+  const dgc = (uid, c, i) => JSON.parse(pg.one(`select public.ff_dungeon_claim('${c}', '${i}')::text`, uid));
+  const i1 = inst('starfall'), i2 = inst('helike');
+  ok('a dungeon claim without her dungeon reward row: NOT_ELIGIBLE', pg.err(`select public.ff_dungeon_claim('${c3}', '${i1}')`, u3) === 'NOT_ELIGIBLE');
+  rew(i1, c3); rew(i2, c3);
+  const d1 = dgc(u3, c3, i1), d1r = dgc(u3, c3, i1), d2 = dgc(u3, c3, i2);
+  ok('Starfall (endgame): thread + both catalysts; once per run (repeat); Helike (mid): a Woven, no catalysts', d1.items.length === 3 && d1.items[1][0] === 'ff_mat_emb' && d1r.repeat && d1r.id === d1.id
+    && d2.items.length === 1 && R.THREAD_BY[d2.items[0][0]]?.tier === 'woven', [d1, d2]);
+  // Tartarus: off
+  const tt = JSON.parse(pg.one(`select public.ff_tartarus_claim('${c3}', '${uuid()}')::text`, u3));
+  ok('Tartarus\'s extra Divine is disabled: nothing rolled, no row', tt.disabled === true && tt.items.length === 0 && +pg.one(`select count(*) from private.ff_drops where source = 'tartarus'`) === 0);
+  pg.q(`update private.online_config set value = jsonb_set(value, '{tartarus,enabled}', 'true') where key = 'ff_sources'`);
+  ok('...switched on, it still needs her Tartarus reward row (NOT_ELIGIBLE)', pg.err(`select public.ff_tartarus_claim('${c3}', '${uuid()}')`, u3) === 'NOT_ELIGIBLE');
+  pg.q(`update private.online_config set value = jsonb_set(value, '{tartarus,enabled}', 'false') where key = 'ff_sources'`);
+
+  // pending and ack: into the satchel once, the anticheat's grants once
+  const pend = JSON.parse(pg.one(`select public.ff_drops_pending('${c4}')::text`, u4));
+  ok('pending: her unacked drops (the Ladon claim)', pend.length === 1 && pend[0].id === b2.id);
+  const grants = () => pg.q(`select item || ':' || count from private.admin_grants where character_id = '${c4}' order by item`);
+  const ack1 = JSON.parse(pg.one(`select public.ff_drops_ack('${c4}', array[${b2.id}]::bigint[])::text`, u4)), g1 = grants();
+  const ack2 = JSON.parse(pg.one(`select public.ff_drops_ack('${c4}', array[${b2.id}]::bigint[])::text`, u4));
+  ok('ack: the items become her satchel grants (once; a second ack grants nothing); nothing pending after', ack1.acked[0] === b2.id && g1.length === 3 && g1.includes('ff_mat_emb:1') && ack2.acked.length === 0 && grants().length === 3
+    && JSON.parse(pg.one(`select public.ff_drops_pending('${c4}')::text`, u4)).length === 0, g1);
+  ok('another account cannot read or ack her drops', pg.err(`select public.ff_drops_pending('${c4}')`, u3) === 'NOT_FOUND' && pg.err(`select public.ff_drops_ack('${c4}', array[1]::bigint[])`, u3) === 'NOT_FOUND');
+  const hb = { weapon: SW, weapons: [SW], items: { ff_thr_001: 1 } }; save(c4, u4, { hero: hb }); const before4 = flags(c4, 'item_unknown').length;
+  save(c4, u4, { hero: { ...hb, items: { ...hb.items, [b2.items[0][0]]: 1, ff_mat_emb: 1, ff_mat_mor: 1 } } });
+  ok('her next save with the drop in it: kept, no item_unknown flag (the catalysts are on the list)', hero(c4).items.ff_mat_mor === 1 && flags(c4, 'item_unknown').length === before4);
+
+  // the recipes 01-05 (the 5-argument ff_craft)
+  const cr = (uid, c, rec, type, id = uuid(), rev = row(c).rev) => { unbusy(); return JSON.parse(pg.one(`select public.ff_craft('${c}', '${rec}', ${type ? `'${type}'` : 'null'}, '${id}', ${rev})::text`, uid)); };
+  const crE = (uid, c, rec, type, id = uuid(), rev = row(c).rev) => { unbusy(); return pg.err(`select public.ff_craft('${c}', '${rec}', ${type ? `'${type}'` : 'null'}, '${id}', ${rev})`, uid); };
+  const sqlRec = (rec, ty) => pg.one(`select coalesce((select ins::text || '>' || outid || '>' || fee from private.ff_recipe('${rec}', ${ty ? `'${ty}'` : 'null'})), 'null')`);
+  ok('every recipe and type: SQL inputs, result and fee = recipeIns / recipeOut / fee', R.RECIPES.every((rec) => (rec.typed ? R.FF_TYPES : [null]).every((ty) => {
+    const s2 = sqlRec(rec.id, ty), want = `${JSON.stringify(R.recipeIns(rec, ty)).replace(/,/g, ', ')}>${R.recipeOut(rec, ty)}>${rec.fee}`; return s2 === want; })), sqlRec('FF-CRAFT-05', 'stats'));
+  setHero(c3, { weapon: SW, weapons: [SW], items: { ff_thr_003: 3, ff_thr_004: 3, ff_mat_emb: 22, ff_mat_mor: 30, ff_thr_011: 2 } }); setDr(c3, 20000);
+  const k0 = snap(c3);
+  ok('03 with the other type\'s Woven only: FF_NO_THREAD (no category swap), nothing taken', crE(u3, c3, 'FF-CRAFT-03', 'speed') === 'FF_NO_THREAD' && snap(c3) === k0);
+  const cid1 = uuid(), x3 = cr(u3, c3, 'FF-CRAFT-03', 'power', cid1);
+  ok('FF-CRAFT-03: 3 Woven POWER + 2 Embers + 1200 -> 1 Tempered POWER (100%)', x3.out === 'ff_thr_007' && hero(c3).items.ff_thr_003 === undefined && hero(c3).items.ff_mat_emb === 20 && hero(c3).items.ff_thr_007 === 1 && +row(c3).drachma === 18800, x3);
+  const rv = row(c3).rev, x3r = cr(u3, c3, 'FF-CRAFT-03', 'power', cid1, rv - 1);
+  ok('the same craft id again (a lost answer): the first answer, nothing twice', x3r.repeat === true && x3r.out === 'ff_thr_007' && row(c3).rev === rv && hero(c3).items.ff_thr_007 === 1);
+  ok('the same craft id with another payload: FF_CRAFT_MISMATCH', crE(u3, c3, 'FF-CRAFT-03', 'def', cid1) === 'FF_CRAFT_MISMATCH');
+  setHero(c3, { ...hero(c3), items: { ...hero(c3).items, ff_thr_008: 3, ff_mat_emb: 3 } });
+  const k1 = snap(c3);
+  ok('04 with 3 Embers of 4: FF_NO_MAT, nothing taken', crE(u3, c3, 'FF-CRAFT-04', 'def') === 'FF_NO_MAT' && snap(c3) === k1);
+  setHero(c3, { ...hero(c3), items: { ...hero(c3).items, ff_mat_emb: 20 } });
+  const x4 = cr(u3, c3, 'FF-CRAFT-04', 'def');
+  ok('FF-CRAFT-04: 3 Tempered DEF + 4 Embers + 3000 -> 1 Mythic DEF', x4.out === 'ff_thr_012' && hero(c3).items.ff_thr_008 === undefined && hero(c3).items.ff_mat_emb === 16 && +row(c3).drachma === 15800);
+  const k2 = snap(c3);
+  ok('05 Divine DEF with 1 Mythic DEF (and 2 Mythic POWER): FF_NO_THREAD, nothing taken', crE(u3, c3, 'FF-CRAFT-05', 'def') === 'FF_NO_THREAD' && snap(c3) === k2);
+  const x5 = cr(u3, c3, 'FF-CRAFT-05', 'power');
+  ok('FF-CRAFT-05: 2 Mythic POWER + 30 Splinters + 16 Embers + 8000 -> 1 Divine POWER', x5.out === 'ff_thr_015' && hero(c3).items.ff_thr_011 === undefined && hero(c3).items.ff_mat_mor === undefined
+    && hero(c3).items.ff_mat_emb === undefined && hero(c3).items.ff_thr_015 === 1 && hero(c3).items.ff_thr_012 === 1 && +row(c3).drachma === 7800, hero(c3).items);
+  setHero(c3, { ...hero(c3), items: { ff_thr_001: 5 } });
+  ok('01 / 02 through the 5-argument call too; refusals (no fee, bad type, bad recipe, stale rev)', cr(u3, c3, 'FF-CRAFT-01', null).out === 'ff_thr_002' && crE(u3, c3, 'FF-CRAFT-02', 'luck') === 'FF_BAD_TYPE'
+    && crE(u3, c3, 'FF-CRAFT-06', null) === 'FF_BAD_RECIPE' && crE(u3, c3, 'FF-CRAFT-01', null, uuid(), row(c3).rev - 1) === 'STALE_REV' && (setDr(c3, 10), setHero(c3, { ...hero(c3), items: { ff_thr_001: 5 } }), crE(u3, c3, 'FF-CRAFT-01', null) === 'FF_NO_FEE'));
+
+  ok('ac_items lists the two catalysts (kind fate)', pg.q(`select id from private.ac_items where kind = 'fate' and id like 'ff_mat_%' order by id`).join() === 'ff_mat_emb,ff_mat_mor');
+  const fns = ['ff_kills', 'ff_boss_claim', 'ff_dungeon_claim', 'ff_tartarus_claim', 'ff_drops_pending', 'ff_drops_ack', 'ff_craft'];
+  const gr2 = pg.q(`select p.proname || ':' || has_function_privilege('anon', p.oid, 'execute') || ':' || has_function_privilege('authenticated', p.oid, 'execute')
+    from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname in (${fns.map((f) => `'${f}'`).join()}) order by 1`);
+  ok('anon cannot call the sources\' functions (nor either ff_craft); a signed-in player can', gr2.length === 8 && gr2.every((x) => x.endsWith(':false:true')), gr2);
+  const pv2 = pg.q(`select p.proname from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname like 'ff\\_%' and has_function_privilege('authenticated', p.oid, 'execute')`);
+  ok('still no private ff_ function is callable by a player', pv2.length === 0, pv2);
+  pg.migrate(MIGS);
+  ok('the sources migration runs a second time; a tuned value is kept (re-run safe)', JSON.parse(pg.one(`select value::text from private.online_config where key = 'ff_sources'`)).rates.kill.frayed === 1);
+}
 end();

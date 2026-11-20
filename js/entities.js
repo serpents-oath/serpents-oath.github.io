@@ -1160,7 +1160,7 @@ export class Enemy extends Actor {
           for (let i = 0; i < (F.n || 2); i++) {
             const a = this.facing + (i - ((F.n || 2) - 1) / 2) * .9, x = this.pos.x + Math.sin(a) * 2.2, z = this.pos.z + Math.cos(a) * 2.2;
             if (g.world.realm?.blocked?.(x, z) || g.world.collide.blocked(x, z, .4)) continue;
-            try { const e = g.spawnEnemy(F.type, x, z, { level: Math.max(1, this.level - 1), story: this.story, aggroBonus: 10 }); e.wild = this.wild; e.pack = this.pack; if (e.state === 'idle' || e.state === 'lurk') e.state = 'chase'; this.brood.push(e); } catch (err) { console.warn('summon', err); }
+            try { const e = g.spawnEnemy(F.type, x, z, { level: Math.max(1, this.level - 1), story: this.story, aggroBonus: 10 }); e.wild = this.wild; e.pack = this.pack; e.ffSpawned = true; if (e.state === 'idle' || e.state === 'lurk') e.state = 'chase'; this.brood.push(e); } catch (err) { console.warn('summon', err); }
           }
         } else if (S.ph === 'rec') { anim.attackT = .5; if (S.t >= .6) this.endFeat(); }
         break;
@@ -1770,7 +1770,7 @@ export class Enemy extends Actor {
     if (Sp && !this.boomed) for (let i = 0; i < (Sp.n || 2); i++) {
       const a = Math.random() * Math.PI * 2, x = this.pos.x + Math.sin(a) * 1.2, z = this.pos.z + Math.cos(a) * 1.2;
       if (g.world.collide.blocked(x, z, .3) || g.world.realm?.blocked?.(x, z)) continue;
-      try { const e = g.spawnEnemy(Sp.type, x, z, { level: this.level, story: this.story, spawnFx: false }); e.wild = this.wild; e.pack = this.pack; e.state = 'chase'; } catch (err) { console.warn('split', err); }
+      try { const e = g.spawnEnemy(Sp.type, x, z, { level: this.level, story: this.story, spawnFx: false }); e.wild = this.wild; e.pack = this.pack; e.ffSpawned = true; e.state = 'chase'; } catch (err) { console.warn('split', err); }
     }
     g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .9, this.pos.z), 22, { colors: [this.T.color, '#2a2440', '#9fe8ff'], speed: 5, life: .9, gravity: -2, spread: 1, size: .07 }); // (v31b, Roy: the death squares half their old size)
     if (!g.corpses?.start(this)) this.remove(); // combat57 (Roy 09.11): a proper death of its body plan (corpse.js); else, as before, gone at once

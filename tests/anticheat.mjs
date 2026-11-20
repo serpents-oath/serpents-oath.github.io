@@ -32,9 +32,10 @@ const POTIONS = readFileSync(path.join(ROOT, 'server/supabase/migrations', '2026
 const POTIONS178 = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261216100000_potions178.sql'), 'utf8'); // (potions178, Roy 15.11: the 23 new draughts)
 const ETC = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261225100000_etc_trophies.sql'), 'utf8'); // (ETC, Roy 19.11: the 18 outer-ring trophies the list lacked and the 5 new ones)
 const FATE = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261228100000_fateforge.sql'), 'utf8'); // (THE FATEFORGE, Roy 19.11: its 18 threads)
+const FATE_SRC = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261229100000_fateforge_sources.sql'), 'utf8'); // (Roy 20.11: the two catalysts)
 const POTIONS_V1 = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261226120000_potions_v1.sql'), 'utf8'); // (potions v1, Roy 19.11: the proposed ladder's 8 ids, listed while its flag is off)
 const ladderSql = [...between('ac_potions_v1', POTIONS_V1).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
-const sqlItems = [...[...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions178', POTIONS178).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_etc', ETC).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_fateforge', FATE).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]), ...ladderSql];
+const sqlItems = [...[...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions178', POTIONS178).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_etc', ETC).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_fateforge', FATE).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_fateforge_sources', FATE_SRC).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]), ...ladderSql];
 
 // ------------------------------------------------------------------------------------------------ sql
 if (want('sql')) {

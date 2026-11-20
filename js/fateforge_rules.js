@@ -105,16 +105,74 @@ export const bonusAt = (type, target) => band(BALANCE[type] || [], target);
 // the fee in drachmas for an attempt at this target level (PROVISIONAL: the spec says "real-game fee" and gives no number)
 export const FEE = Object.freeze([0, 50, 80, 120, 200, 350, 500, 700, 1000, 1500, 2200, 3200, 5000]);
 export const feeAt = (target) => FEE[target] ?? null;
-// the thread recipes at the forge (the JSON's crafting FF-CRAFT-01 and -02: the ones made of threads alone; 03-05 ask for Forge
-// Embers and Moirai Splinters, items the game does not have yet). Fees PROVISIONAL, as above.
-export const RECIPES = Object.freeze([
-  Object.freeze({ id: 'FF-CRAFT-01', from: 'ff_thr_001', n: 5, tier: 'unspun', typed: false, fee: 100 }),
-  Object.freeze({ id: 'FF-CRAFT-02', from: 'ff_thr_002', n: 4, tier: 'woven', typed: true, fee: 400 }),
+// ---- the two catalysts (Roy 20.11, the acquisition spec's FF-MAT-EMB / FF-MAT-MOR: "add the two catalysts as real items";
+// tradeable like the threads). Their only source: an endgame boss's completion (SOURCES below), one of each, guaranteed.
+export const EMBER = 'ff_mat_emb', SPLINTER = 'ff_mat_mor';
+export const MATS = Object.freeze([
+  Object.freeze({ id: EMBER, design: 'FF-MAT-EMB', rarity: 'epic', name: L3('גחלת הכור', 'Forge Ember', 'Ascua de la Forja') }),
+  Object.freeze({ id: SPLINTER, design: 'FF-MAT-MOR', rarity: 'legendary', name: L3('רסיס המוירות', 'Moirai Splinter', 'Astilla de las Moiras') }),
 ]);
+export const MAT_BY = Object.freeze(Object.fromEntries(MATS.map((x) => [x.id, x])));
+export const isFateItem = (id) => !!(THREAD_BY[id] || MAT_BY[id]);
+// the thread recipes at the forge (the JSON's crafting FF-CRAFT-01..05; Roy 20.11: 03-05 with the catalysts). ins: what one craft
+// takes, [what, n]: a thread tier (a typed recipe: that tier's thread OF THE CHOSEN TYPE, so a Mythic POWER never mixes with a
+// Mythic STATS: spec 4 "same type only") or a catalyst's id. 100% success on valid inputs (the craft, never the gear's upgrade).
+// Fees PROVISIONAL, in the attempt fees' scale (Roy 20.11: "numbers approved as they are").
+export const RECIPES = Object.freeze([
+  Object.freeze({ id: 'FF-CRAFT-01', from: 'ff_thr_001', n: 5, ins: Object.freeze([['frayed', 5]]), tier: 'unspun', typed: false, fee: 100 }),
+  Object.freeze({ id: 'FF-CRAFT-02', from: 'ff_thr_002', n: 4, ins: Object.freeze([['unspun', 4]]), tier: 'woven', typed: true, fee: 400 }),
+  Object.freeze({ id: 'FF-CRAFT-03', ins: Object.freeze([['woven', 3], [EMBER, 2]]), tier: 'tempered', typed: true, fee: 1200 }),
+  Object.freeze({ id: 'FF-CRAFT-04', ins: Object.freeze([['tempered', 3], [EMBER, 4]]), tier: 'mythic', typed: true, fee: 3000 }),
+  Object.freeze({ id: 'FF-CRAFT-05', ins: Object.freeze([['mythic', 2], [SPLINTER, 30], [EMBER, 16]]), tier: 'divine', typed: true, fee: 8000 }),
+]);
+const tierThread = (tier, type) => THREADS.find((x) => x.tier === tier && (x.type === null || x.type === type))?.id || null;
 export function recipeOut(rec, type) {
   if (!rec) return null;
   if (!rec.typed) return THREADS.find((x) => x.tier === rec.tier && x.type === null)?.id || null;
   return FF_TYPES.includes(type) ? THREADS.find((x) => x.tier === rec.tier && x.type === type)?.id || null : null;
+}
+// what one craft of this recipe takes, as item ids: [[id, n]] (null: a typed recipe with no valid type)
+export function recipeIns(rec, type) {
+  if (!rec || (rec.typed && !FF_TYPES.includes(type))) return null;
+  return rec.ins.map(([w, n]) => [MAT_BY[w] ? w : tierThread(w, rec.typed ? type : null), n]);
+}
+
+// ---- where the threads come from (Roy 20.11: the acquisition spec, "of course style it to our game"). ONLINE ONLY: the server
+// rolls (migration 20261229100000_fateforge_sources.sql, config 'ff_sources', the same numbers: tests/fateforge_sql.mjs), once per
+// legitimate kill / completion claim; this table is its twin for the tests and the forge's words. The campaign has none.
+//   kill      an ordinary world monster the player felled (a named world spawn, not a summon, a split or a story one)
+//   elite     an elite or a pack leader (the caves' mini-bosses are both)
+//   mid       a boss cave under ENDGAME_LV, a party dungeon whose range tops out under it: its completion claim
+//   endgame   a boss cave from ENDGAME_LV, the dungeon whose range reaches it (Starfall): its claim, + CATALYSTS guaranteed
+//   tartarus  the special event's extra Divine: DISABLED (Roy's call); the Golden Goose has none (config only, disabled)
+// One claim = one roll: u picks the tier (bands from the rarest up: each tier's chance exact, never two threads from one claim),
+// v the type of a typed tier (uniform: the tier's chance is for the tier, 1/4 of it each type, spec 3).
+export const SOURCES = Object.freeze({
+  kill: Object.freeze({ frayed: 0.009, unspun: 0.0015 }),
+  elite: Object.freeze({ frayed: 0.04, unspun: 0.02, woven: 0.004 }),
+  mid: Object.freeze({ woven: 0.07, tempered: 0.025, mythic: 0.004 }),
+  endgame: Object.freeze({ tempered: 0.06, mythic: 0.018, divine: 0.003 }),
+  tartarus: Object.freeze({ divine: 0.004 }),
+});
+export const SOURCES_OFF = Object.freeze(['tartarus', 'goose']); // (config present on the server, enabled: false)
+export const ENDGAME_LV = 190; // a boss cave from this level (the crown of shards: bosscaves.js), a dungeon whose range reaches it
+export const CATALYSTS = Object.freeze([[EMBER, 1], [SPLINTER, 1]]); // per endgame completion claim, guaranteed
+const ROLL_ORDER = ['divine', 'mythic', 'tempered', 'woven', 'unspun', 'frayed'];
+// the thread one claim of class cls gives for the draws u, v in [0, 1) (null: none). isle: the starting island (Frayed only:
+// the other bands still count, so Frayed keeps its exact chance there and nothing rarer drops)
+export function rollSource(cls, u, v, { isle = false } = {}) {
+  const S = SOURCES[cls]; if (!S) return null;
+  let acc = 0;
+  for (const tier of ROLL_ORDER) {
+    if (!S[tier]) continue;
+    acc += S[tier];
+    if (u < acc) {
+      if (isle && tier !== 'frayed') return null;
+      const T = TIERS.find((x) => x.id === tier);
+      return T.min <= 4 ? tierThread(tier, null) : tierThread(tier, TYPED_ORDER[Math.min(3, Math.floor(v * 4))]);
+    }
+  }
+  return null;
 }
 
 // ---- the id
@@ -190,4 +248,6 @@ export const WHY = Object.freeze({
   FF_NO_FEE: L3('אין מספיק דרכמות.', 'Not enough drachmas.', 'No tienes suficientes dracmas.'),
   FF_DISABLED: L3('כור הגורל סגור כרגע.', 'The Fateforge is closed for now.', 'La Forja del Destino está cerrada por ahora.'),
   FF_BUSY: L3('לאט: נסיון אחד בכל פעם.', 'Slowly: one attempt at a time.', 'Despacio: un intento cada vez.'),
+  FF_NO_MAT: L3('חסרים לך זרזים (גחלות הכור או רסיסי המוירות).', 'You lack the catalysts (Forge Embers or Moirai Splinters).', 'Te faltan catalizadores (Ascuas de la Forja o Astillas de las Moiras).'),
+  FF_CAMPAIGN: L3('כור הגורל פתוח רק במשחק המקוון.', 'The Fateforge is open in the online game only.', 'La Forja del Destino solo abre en el juego en línea.'),
 });
