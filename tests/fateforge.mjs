@@ -17,7 +17,9 @@
 //          catalysts, 100%), the two catalysts as items with their icons; rollSource's bands; the thread items say the craft
 //          is sure and the upgrade chance separate. The attempt rules above run with the forge opened for the test
 //          (Fateforge.available: the online dev start's local roll). The ui part runs the ONLINE dev start (?mode=online).
-//   node tests/fateforge.mjs [rules|ui]        Env: PORT (default 9781), SHEET
+//   sim    (node, no browser; Roy 20.11 "Divine must be super rare", ~3 months for an active player) a seeded Monte-Carlo of the
+//          whole chain (every source, recipes 01-05, the catalysts, the direct Divine): P10/P50/P90 days, active and casual.
+//   node tests/fateforge.mjs [rules|sim|ui]        Env: PORT (default 9781), SHEET
 // Prints one line per check and "FATEFORGE: n passed, m failed"; exits 1 on any failure.
 import { ok, tally, ROOT, serve, sleep } from './jobs_testkit.mjs';
 import { readFileSync } from 'node:fs';
@@ -137,7 +139,7 @@ if (want('rules')) {
     Hr.addItem('ff_mat_emb', 1); const okc = await Fr.craft('FF-CRAFT-05', 'power');
     ok('craft: a Mythic POWER and a Mythic STATS never make a Divine (FF_NO_THREAD); 15 Embers: FF_NO_MAT; the full set: a Divine POWER, every input and the fee taken', mix.code === 'FF_NO_THREAD' && noMat.code === 'FF_NO_MAT'
       && okc.ok && okc.out === 'ff_thr_015' && Hr.count('ff_thr_015') === 1 && Hr.count('ff_thr_011') === 0 && Hr.count('ff_mat_mor') === 0 && Hr.count('ff_mat_emb') === 0 && Hr.count('ff_thr_014') === 1 && Hr.count('drachma') === 1e5 - 8000, [mix.code, noMat.code, okc]); }
-  ok('rollSource: one claim gives one thread at most, from the rarest band up; the island gives Frayed only', R.rollSource('endgame', 0.001, 0.9) === 'ff_thr_018' && R.rollSource('endgame', 0.0035, 0.1) === 'ff_thr_011' && R.rollSource('endgame', 0.5, 0) === null
+  ok('rollSource: one claim gives one thread at most, from the rarest band up; the island gives Frayed only', R.rollSource('endgame', 0.00005, 0.9) === 'ff_thr_018' && R.rollSource('endgame', 0.0002, 0.9) === 'ff_thr_014' && R.rollSource('endgame', 0.0035, 0.1) === 'ff_thr_011' && R.rollSource('endgame', 0.5, 0) === null
     && R.rollSource('kill', 0.0005, 0) === 'ff_thr_002' && R.rollSource('kill', 0.0095, 0) === 'ff_thr_001' && R.rollSource('kill', 0.0105, 0) === null && R.rollSource('kill', 0.0005, 0, { isle: true }) === null && R.rollSource('kill', 0.0095, 0, { isle: true }) === 'ff_thr_001');
   // the server's family table is the registry's (tools/fateforge_bases.mjs)
   const { ffBaseRows } = await imp('tools/fateforge_bases.mjs'), rows = await ffBaseRows();
@@ -146,6 +148,62 @@ if (want('rules')) {
   const gameRows = rows.map((r) => [r.id, r.family, r.defOk, r.job]);
   ok('server: private.ff_bases is exactly the registry\'s families', JSON.stringify(sqlRows) === JSON.stringify(gameRows), [sqlRows.length, gameRows.length]);
   ok('server: the longest upgraded id fits private.item_id_ok (80)', Math.max(...rows.map((r) => (r.id + '@300^l:ffcPPPPPPPPPPPP.0123abcd').length)) <= 80, Math.max(...rows.map((r) => r.id.length)));
+}
+
+if (want('sim')) {
+  // Roy 20.11 ("no way a player reaches DIVINE within 6 days; it must be super rare"; then: an ACTIVE player about 3 MONTHS on
+  // average for one Divine thread). A seeded Monte-Carlo of the whole chain with the game's own tables (SOURCES, rollSource,
+  // CATALYSTS, rollCatalysts, RECIPES): every day her kills and elites (Poisson counts of each tier), her mid-tier claims and her
+  // endgame claims (each rolled by rollSource, the catalysts by rollCatalysts); then she spins: 5 Frayed -> Unspun, 4 Unspun ->
+  // a Woven of the type she is furthest in, and in every type 3 Woven + 2 Embers -> Tempered, 3 Tempered + 4 Embers -> Mythic
+  // until that type has 2 Mythic; done on the day she holds a Divine (a direct drop) or 2 Mythic of one type + 30 Splinters + 16
+  // Embers (FF-CRAFT-05). Any type counts; fees and trading left out (drachmas are no gate at the endgame).
+  //   active: 15 endgame claims, 2 mid-tier claims, 1200 kills, 40 elites a day; casual: 3, 1, 300, 10.
+  const R = await imp('js/fateforge_rules.js');
+  const need = (id, w) => R.RECIPES.find((x) => x.id === id).ins.find(([k]) => k === w)[1];
+  const N3W = need('FF-CRAFT-03', 'woven'), N3E = need('FF-CRAFT-03', R.EMBER), N4T = need('FF-CRAFT-04', 'tempered'), N4E = need('FF-CRAFT-04', R.EMBER);
+  const N5M = need('FF-CRAFT-05', 'mythic'), N5S = need('FF-CRAFT-05', R.SPLINTER), N5E = need('FF-CRAFT-05', R.EMBER);
+  const N1 = R.RECIPES.find((x) => x.id === 'FF-CRAFT-01').n, N2 = R.RECIPES.find((x) => x.id === 'FF-CRAFT-02').n;
+  const TY = { power: 0, def: 1, speed: 2, stats: 3 };
+  const sim = (P, trials, seed) => {
+    let s = seed >>> 0; const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const pois = (l) => { let n = 0; const L = Math.exp(-l); let p = 1; for (;;) { p *= rnd(); if (p <= L) return n; n++; } };
+    const out = [];
+    for (let tr = 0; tr < trials; tr++) {
+      const H = { woven: [0, 0, 0, 0], tempered: [0, 0, 0, 0], mythic: [0, 0, 0, 0] }; let f = 0, u = 0, e = 0, sp = 0, got = false, d = 0;
+      const add = (id) => { const T = R.THREAD_BY[id]; if (!T) return; if (T.tier === 'divine') got = true; else if (T.tier === 'frayed') f++; else if (T.tier === 'unspun') u++; else H[T.tier][TY[T.type]]++; };
+      const typed = (tier) => R.THREADS.find((x) => x.tier === tier && x.type === R.FF_TYPES[Math.floor(rnd() * 4)])?.id;
+      while (!got && d < 20000) {
+        d++;
+        for (const [cls, n] of [['kill', P.kills], ['elite', P.elites]]) for (const [tier, p] of Object.entries(R.SOURCES[cls])) for (let k = pois(n * p); k--;) add(tier === 'frayed' ? 'ff_thr_001' : tier === 'unspun' ? 'ff_thr_002' : typed(tier));
+        for (let k = 0; k < P.mid; k++) add(R.rollSource('mid', rnd(), rnd()));
+        for (let k = 0; k < P.end; k++) { add(R.rollSource('endgame', rnd(), rnd())); for (const [id, n] of R.rollCatalysts([rnd(), rnd()])) { if (id === R.EMBER) e += n; else sp += n; } }
+        if (got) break;
+        while (f >= N1) { f -= N1; u++; }
+        const prog = (i) => H.mythic[i] * N4T * N3W + H.tempered[i] * N3W + H.woven[i];
+        let best = 0; for (let i = 1; i < 4; i++) if (prog(i) > prog(best)) best = i;
+        while (u >= N2) { u -= N2; H.woven[best]++; }
+        for (let i = 0; i < 4; i++) for (;;) {
+          if (H.mythic[i] >= N5M) break;
+          if (H.tempered[i] >= N4T && e >= N4E) { H.tempered[i] -= N4T; e -= N4E; H.mythic[i]++; continue; }
+          if (H.woven[i] >= N3W && e >= N3E && H.tempered[i] < N4T) { H.woven[i] -= N3W; e -= N3E; H.tempered[i]++; continue; }
+          break;
+        }
+        if (H.mythic.some((m) => m >= N5M) && sp >= N5S && e >= N5E) got = true;
+      }
+      out.push(d);
+    }
+    out.sort((a, b) => a - b); const q = (x) => out[Math.floor(x * (out.length - 1))];
+    return { p10: q(0.1), p50: q(0.5), p90: q(0.9) };
+  };
+  const act = sim({ end: 15, mid: 2, kills: 1200, elites: 40 }, 2000, 1), cas = sim({ end: 3, mid: 1, kills: 300, elites: 10 }, 1000, 2);
+  const directMedian = Math.log(2) / (15 * R.SOURCES.endgame.divine); // (days: the direct drop alone, 15 claims a day)
+  console.log(`  sim: active P10/P50/P90 ${act.p10}/${act.p50}/${act.p90} days; casual ${cas.p10}/${cas.p50}/${cas.p90}; the direct Divine alone (active): median ${Math.round(directMedian)} days`);
+  ok('sim: an ACTIVE player (15 endgame claims a day + hunting) needs about 3 months for one Divine (median 75-110 days)', act.p50 >= 75 && act.p50 <= 110, act);
+  ok('sim: even a lucky active player needs over 6 weeks (P10 >= 45 days); a casual one (3 claims a day) far longer (median >= 3x)', act.p10 >= 45 && cas.p50 >= 3 * act.p50, [act, cas]);
+  ok('sim: the direct Divine drop alone has a median well beyond 3 months for an active player (>= 1 year)', directMedian >= 365, Math.round(directMedian));
+  ok('the catalysts are chance drops now (none guaranteed): Splinter rarer than Ember; Mythic halved (endgame 0.9%, mid 0.2%)', R.CATALYSTS.every(([, n, p]) => n === 1 && p > 0 && p < 1)
+    && R.CATALYSTS.find(([id]) => id === R.SPLINTER)[2] < R.CATALYSTS.find(([id]) => id === R.EMBER)[2] && R.SOURCES.endgame.mythic === 0.009 && R.SOURCES.mid.mythic === 0.002);
 }
 
 if (want('ui')) {

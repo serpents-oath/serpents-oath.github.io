@@ -14,12 +14,13 @@
 //   * the file runs twice; setup.sql carries it; anon cannot call the functions
 //   SOURCES (Roy 20.11, 20261229100000_fateforge_sources.sql): the config is the game's (SOURCES, ENDGAME_LV, CATALYSTS, the boss
 //   caves' levels and respawn, the dungeons' tops); ff_src_roll = rollSource draw for draw on 100,000 low-discrepancy draws, and
-//   100,000 server-random rolls per class land on the spec's rates (category pools not x4; types a quarter each); ff_kills pays
+//   100,000 server-random rolls per class land on the spec's rates (category pools not x4; types a quarter each); ff_src_cats =
+//   rollCatalysts draw for draw, its server rolls on CATALYSTS' chances (Roy 20.11: chance drops, no longer sure); ff_kills pays
 //   a kill name once (any character), refuses an invented / old / one-page name, grey and far-over monsters, the starting
 //   island gives Frayed only, the rate buckets; ff_boss_claim (one per keeper's life, the cave's respawn as cooldown, the level,
 //   the catalysts at an endgame cave), ff_dungeon_claim (only with her dungeon reward row; Starfall endgame), Tartarus off;
 //   pending / ack (the anticheat's grants once); ff_craft 01-05 (same type, catalysts, idempotent per craft id); the catalysts
-//   on ac_items; anon cannot call any of it
+//   on ac_items; anon cannot call any of it; a re-run writes the file's rates and catalysts again and keeps the on/off switches
 //   PG_USER=pgff PG_PORT=9873 node tests/fateforge_sql.mjs
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
@@ -226,9 +227,16 @@ ok('no private ff_ function is callable by a player', pv.length === 0, pv);
     const rows = pg.q(`select it || ':' || count(*) from (select private.ff_src_roll('${cls}', random(), random(), false) it from generate_series(1, ${N})) x where it is not null group by it`).map((r) => r.split(':'));
     const byTier = {}, byType = {}; for (const [it, n] of rows) { byTier[tierOf(it)] = (byTier[tierOf(it)] || 0) + +n; const ty = R.THREAD_BY[it].type; if (ty) (byType[tierOf(it)] ||= {})[ty] = +n; }
     const fine = Object.entries(R.SOURCES[cls]).every(([tier, p]) => Math.abs((byTier[tier] || 0) - N * p) <= 5 * Math.sqrt(N * p * (1 - p)) + 1) && Object.keys(byTier).every((t) => R.SOURCES[cls][t]);
-    const quarter = Object.entries(byType).every(([tier, o]) => { const tot = Object.values(o).reduce((a, b) => a + b, 0); return Object.keys(o).length === 4 && Object.values(o).every((n) => Math.abs(n - tot / 4) <= 5 * Math.sqrt(tot * .1875) + 2); });
+    const quarter = Object.entries(byType).every(([tier, o]) => { const tot = Object.values(o).reduce((a, b) => a + b, 0); return tot < 100 || Object.keys(o).length === 4 && Object.values(o).every((n) => Math.abs(n - tot / 4) <= 5 * Math.sqrt(tot * .1875) + 2); });
     ok(`rates ${cls}: ${N} server rolls land on ${JSON.stringify(R.SOURCES[cls])} (a pool, not x4), types a quarter each`, fine && quarter, { byTier, byType });
   }
+
+  // the catalysts (Roy 20.11: a chance each per endgame claim, no longer guaranteed): draw for draw, then the server's own rolls
+  const jsc = {}; for (let i = 1; i <= N; i++) for (const [id] of R.rollCatalysts([fr(i * A), fr(i * B2)])) jsc[id] = (jsc[id] || 0) + 1;
+  const sqc = Object.fromEntries(pg.q(`select (e ->> 0) || ':' || count(*) from generate_series(1, ${N}) i, jsonb_array_elements(private.ff_src_cats(array[(i * ${A}::float8) - floor(i * ${A}::float8), (i * ${B2}::float8) - floor(i * ${B2}::float8)])) e group by e ->> 0`).map((r) => r.split(':')).map(([a, b]) => [a, +b]));
+  ok(`catalysts: SQL ff_src_cats = rollCatalysts on ${N} draws`, JSON.stringify(Object.entries(jsc).sort()) === JSON.stringify(Object.entries(sqc).sort()) && Object.keys(jsc).length === 2, [jsc, sqc]);
+  const src = Object.fromEntries(pg.q(`select (e ->> 0) || ':' || count(*) || ':' || sum((e ->> 1)::int) from generate_series(1, ${N}) i, jsonb_array_elements(private.ff_src_cats(array[random() + 0 * i, random() + 0 * i])) e group by e ->> 0`).map((r) => r.split(':')).map(([a, b, c]) => [a, [+b, +c]]));
+  ok(`catalysts: ${N} server rolls land on ${JSON.stringify(R.CATALYSTS)} (one each when it drops)`, R.CATALYSTS.every(([id, n, p]) => src[id] && src[id][1] === src[id][0] * n && Math.abs(src[id][0] - N * p) <= 5 * Math.sqrt(N * p * (1 - p)) + 1), src);
 
   // the kills
   const u3 = mkU('ff_c'), c3 = mkC(u3, 'Atalanta'), u4 = mkU('ff_d'), c4 = mkC(u4, 'Meleager');
@@ -276,9 +284,10 @@ ok('no private ff_ function is callable by a player', pv.length === 0, pv);
   // the boss caves
   const boss = (uid, c, cave, ref) => JSON.parse(pg.one(`select public.ff_boss_claim('${c}', '${cave}', '${ref}')::text`, uid));
   const bossE = (uid, c, cave, ref) => pg.err(`select public.ff_boss_claim('${c}', '${cave}', '${ref}')`, uid);
-  rates('endgame', { divine: 1 }); rates('mid', { woven: 1 }); lvl(c3, 300); lvl(c4, 290);
+  const cats = (pe, ps) => pg.q(`update private.online_config set value = jsonb_set(value, '{catalysts}', ${lit([['ff_mat_emb', 1, pe], ['ff_mat_mor', 1, ps]])}) where key = 'ff_sources'`);
+  rates('endgame', { divine: 1 }); rates('mid', { woven: 1 }); lvl(c3, 300); lvl(c4, 290); cats(1, 1);
   const L1 = `cv:boss_ladon:${ep()}:0`, b1 = boss(u3, c3, 'ladon', L1);
-  ok('Ladon (endgame): a Divine (sure for the test) + 1 Forge Ember + 1 Moirai Splinter', b1.source === 'bosscave' && b1.items.length === 3 && R.THREAD_BY[b1.items[0][0]]?.tier === 'divine'
+  ok('Ladon (endgame): a Divine + 1 Forge Ember + 1 Moirai Splinter (all sure for the test)', b1.source === 'bosscave' && b1.items.length === 3 && R.THREAD_BY[b1.items[0][0]]?.tier === 'divine'
     && JSON.stringify(b1.items.slice(1)) === '[["ff_mat_emb",1],["ff_mat_mor",1]]', b1);
   const b1r = boss(u3, c3, 'ladon', L1);
   ok('the same claim again: the same row (repeat), nothing new', b1r.repeat === true && b1r.id === b1.id && +pg.one(`select count(*) from private.ff_drops where character_id = '${c3}' and source = 'bosscave'`) === 1);
@@ -360,7 +369,11 @@ ok('no private ff_ function is callable by a player', pv.length === 0, pv);
   ok('anon cannot call the sources\' functions (nor either ff_craft); a signed-in player can', gr2.length === 8 && gr2.every((x) => x.endsWith(':false:true')), gr2);
   const pv2 = pg.q(`select p.proname from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname like 'ff\\_%' and has_function_privilege('authenticated', p.oid, 'execute')`);
   ok('still no private ff_ function is callable by a player', pv2.length === 0, pv2);
+  // (the rates and catalysts are tuned above; switch the sources off and Tartarus on, then run the file again)
+  cats(0.5, 0.5); kcfg({ burst: 3 }); pg.q(`update private.online_config set value = jsonb_set(jsonb_set(value, '{enabled}', 'false'), '{tartarus,enabled}', 'true') where key = 'ff_sources'`);
   pg.migrate(MIGS);
-  ok('the sources migration runs a second time; a tuned value is kept (re-run safe)', JSON.parse(pg.one(`select value::text from private.online_config where key = 'ff_sources'`)).rates.kill.frayed === 1);
+  const cfg2 = JSON.parse(pg.one(`select value::text from private.online_config where key = 'ff_sources'`));
+  ok('the sources migration runs a second time; the re-run writes the file\'s rates and catalysts again, the switches stay', JSON.stringify(sortKeys(cfg2.rates)) === JSON.stringify(sortKeys(R.SOURCES))
+    && JSON.stringify(cfg2.catalysts) === JSON.stringify(R.CATALYSTS) && cfg2.enabled === false && cfg2.tartarus.enabled === true && cfg2.goose.enabled === false && cfg2.kill.burst === 120, cfg2);
 }
 end();
