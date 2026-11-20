@@ -88,6 +88,7 @@ if (want('game')) {
     const shot = async (f, sel) => { if (!SHOTS) return; try { const b = sel ? await T((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? { x: Math.max(0, r.x), y: Math.max(0, r.y), width: r.width, height: r.height } : null; }, sel) : null; await page.screenshot({ path: SHOTS + f, ...(b ? { clip: b } : {}), timeout: 240000 }); } catch (e) { console.log('INFO  no picture ' + f + ': ' + String(e.message).split('\n')[0]); } };
 
     // ---- the window
+    await T(async () => { const R = await import('/js/online/events/registry.js'); await R.tartarusModule(); }); // (the encounter's module is loaded in the background at the start: the window is asked once it is there)
     await send('/specialevent'); await sleep(400);
     const w = await T(() => ({ win: !!document.querySelector('#sewin.sewin'), title: document.querySelector('#sewin-t')?.textContent, cards: [...document.querySelectorAll('#sewin .secard')].map((c) => ({ id: c.dataset.id, name: c.querySelector('h3').textContent, st: c.querySelector('.st').textContent, desc: c.querySelector('p')?.textContent || '',
       warn: c.querySelector('.warn')?.textContent || '', start: c.querySelector('[data-a="start"]') ? !c.querySelector('[data-a="start"]').disabled : null, daily: c.querySelector('[data-a="daily"]').checked })) }));
