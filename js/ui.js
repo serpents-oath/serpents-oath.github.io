@@ -855,6 +855,21 @@ const SPR = {
     '...k...',
   ],
   // round 23 (Roy): the wandering trader on the maps: a fat coin purse, its drawstring tied, a gold coin stamped on it
+  // specialevents (Roy 19.11): the Golden Goose's mark on the maps: a small goose, side on
+  goose: [
+    '.......kk...',
+    '......kGGk..',
+    '......kGkGoo',
+    '......kGk...',
+    '......kGk...',
+    '.kk..kGGk...',
+    'kwGkkGGGGk..',
+    '.kGGGGGGGk..',
+    '..kGgGGgGk..',
+    '...kkkkkk...',
+    '....o..o....',
+    '...oo.oo....',
+  ],
   purse: [
     '...kkkk...',
     '..kGgGgk..',
@@ -1055,6 +1070,10 @@ function installArt() {
   // round 23 (Roy): the wandering trader's pin (g.mapPins, kind 'trader'): the purse on a disc of the trader's purple, so it
   // never reads as a town's trader (the amphora) or as V's own satchel
   { const d = ringSprite(18, { band: 2, fill: '#3e1a4e' }), x = d.getContext('2d'); x.drawImage(sprite(SPR.purse), 4, 4); set('pi-merchant', d); }
+  // specialevents (Roy 19.11): a special event's pin (g.mapPins, kind 'special': the gold star on a dark red disc) and the
+  // Golden Goose's own (kind 'goose': the goose on a deep blue one)
+  { const d = ringSprite(19, { band: 2, fill: '#5a1218' }), x = d.getContext('2d'); x.drawImage(sprite(SPR.star, { Y: '#ffe08a', G: '#e9a92a' }), 4, 4); set('pi-special', d); }
+  { const d = ringSprite(20, { band: 2, fill: '#1d2f5a' }), x = d.getContext('2d'); x.drawImage(sprite(SPR.goose, { G: '#f2c234', g: '#c98a14', o: '#f08a1c', w: '#f6ecd2' }), 4, 4); set('pi-goose', d); }
   installCursors(st);
   ART.ready = true;
   return ART;
@@ -1129,6 +1148,7 @@ const MK_ICON = {
   pq: 'party', // map148 (Roy 13.11): a party quest's entrance, an icon of its own (online/dungeons/lobby.js)
   skills: 'book', potions: 'potion', // village175 (Roy 14.11): a master village's skills and potions sellers (js/online/hallwares.js map pins; its weapons and clothes sellers wear the weaponsmith's and the armourer's)
   tutshop: 'qmark', // a tutorial seller V still has to buy from (npc.tutSign, story.js): the errand ends with her, so the gold '?' (Roy 06.11)
+  special: 'special', goose: 'goose', // specialevents (Roy 19.11): a special event where it happens, the Golden Goose (js/online/events/)
 };
 const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
 // the round badge a trade wears over the head (poi.js): its sign's icon on a bronze disc of the trade's colour
@@ -1169,11 +1189,16 @@ function iconAttr(icon, key, fb) {
   if (icon instanceof HTMLCanvasElement) { const u = icon.toDataURL(); if (key != null) iconCache.set(key, u); return `style="background-image:url('${u}')"${ick}`; }
   if (typeof icon.then === 'function') {
     const tok = 'ic' + ++iconSeq;
+    // oldicons (Roy 19.11, "items still with an old icon, like two white axes"): while the real icon is drawn, the category sprite
+    // (a flat white double axe for every two-handed / polearm weapon, a ring for a shield, ...) read as an old item's icon; the cell
+    // now shows a quiet round placeholder instead (style.css .tic[data-icpend]); the sprite comes back only if no picture ever comes
+    const settle = () => { const els = $$(`[data-ictok="${tok}"]`); for (const el of els) delete el.dataset.icpend; return els; };
     icon.then((u) => {
+      const els = settle();
       if (!u) return; if (key != null) iconCache.set(key, u);
-      for (const el of $$(`[data-ictok="${tok}"]`)) el.style.backgroundImage = `url('${u}')`;
-    }).catch(() => {});
-    return `data-ictok="${tok}"${fbs}${ick}`;
+      for (const el of els) el.style.backgroundImage = `url('${u}')`;
+    }).catch(settle);
+    return `data-ictok="${tok}" data-icpend="1"${fbs}${ick}`;
   }
   return fbs + ick;
 }
@@ -1184,7 +1209,7 @@ if (typeof document !== 'undefined') document.addEventListener('so:icon', (ev) =
   const { url, ids } = ev.detail || {}; if (!url) return;
   for (const k of ids || []) {
     iconCache.set(k, url);
-    for (const el of $$(`[data-ick="${CSS.escape(k)}"]`)) el.style.backgroundImage = `url('${url}')`;
+    for (const el of $$(`[data-ick="${CSS.escape(k)}"]`)) { delete el.dataset.icpend; el.style.backgroundImage = `url('${url}')`; }
   }
 });
 // generic sprite for a weapon / gear / item / skill record
@@ -1558,7 +1583,7 @@ export function createUI(root) {
     };
   });
   // the minimap's pins by importance (Roy 3.11): where two would sit on one another, the higher keeps its spot
-  const MM_RANK = { qturn: 9, qoffer: 8, tutshop: 8, quest: 7, story: 7, qwait: 6, qlock: 5, giant: 5, merchant: 5, waystone: 4, portal: 4, pq: 4, chiron: 3, dock: 3, ferry: 3, horse: 3, cave: 2, city: 2, town: 1, home: 1, village: 1, landmark: 1 };
+  const MM_RANK = { qturn: 9, qoffer: 8, tutshop: 8, quest: 7, story: 7, qwait: 6, qlock: 5, giant: 5, merchant: 5, special: 8, goose: 8, waystone: 4, portal: 4, pq: 4, chiron: 3, dock: 3, ferry: 3, horse: 3, cave: 2, city: 2, town: 1, home: 1, village: 1, landmark: 1 };
   const MM_A = [-135, -45, 135, 45, 180, 0, -90, 90].map((d) => (d * Math.PI) / 180);
   const mmRank = (m, kind) => (MM_RANK[kind] ?? 3) + (m.tracked ? 10 : 0);
   // Draws the minimap from the same data as the world map. Cheap enough to call every frame or a few times a second.
@@ -2629,7 +2654,7 @@ export function createUI(root) {
     const ms = M.opts.markers || [];
     const kinds = new Set(ms.map(mkKind));
     if (M.opts.player) kinds.add('player');
-    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'qturn', 'qwait', 'quest', 'qlock', 'waystone', 'portal', 'pq', 'dock', 'ferry', 'horse', ...TRADE_KINDS, 'merchant'];
+    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'qturn', 'qwait', 'quest', 'qlock', 'waystone', 'portal', 'pq', 'dock', 'ferry', 'horse', ...TRADE_KINDS, 'merchant', 'special', 'goose'];
     const rows = order.filter((k) => kinds.has(k)).map((k) => `<li>${ico(MK_ICON[k], 2)}<span>${tx(UI.mk[k])}</span></li>`);
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
@@ -2648,7 +2673,7 @@ export function createUI(root) {
   // A town's trades stand in a row under its name once zoomed in (style.css .mk.trade); until then they fold into the town's
   // own sign. Only screen positions change: nothing in the world moves.
   const SPREAD_A = [-135, -45, 180, 0, -90, 135, 45, 90, -112, -68, 158, 22, -158, -22, 112, 68].map((d) => (d * Math.PI) / 180);
-  const TIER = { qturn: 80, tutshop: 78, qoffer: 76, quest: 74, qwait: 70, qlock: 66, merchant: 56, giant: 55, horse: 54, waystone: 52, portal: 51, pq: 51, hall_warrior: 50, hall_archer: 50, hall_rogue: 50, hall_mage: 50, chiron: 49, ferry: 36, dock: 35, cave: 30 };
+  const TIER = { qturn: 80, tutshop: 78, qoffer: 76, quest: 74, qwait: 70, qlock: 66, special: 68, goose: 68, merchant: 56, giant: 55, horse: 54, waystone: 52, portal: 51, pq: 51, hall_warrior: 50, hall_archer: 50, hall_rogue: 50, hall_mage: 50, chiron: 49, ferry: 36, dock: 35, cave: 30 };
   const STEPS = 46; // from this tier up a pin steps aside; below it folds in
   const QUESTISH = (kind, m) => m.next || m.tracked || TIER[kind] >= 66;
   function mapArrange(M) {

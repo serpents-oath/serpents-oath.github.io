@@ -30,7 +30,8 @@ regenerated):
   an ADMIN character sets `profiles.is_admin` (any other character clears it, as before); `admin_unlock` answers yes on an
   ADMIN character without comparing a code (no try counted), NOT_ALLOWED elsewhere; `admin_lock` leaves an ADMIN character
   admin. The role itself is still set only by the owner in the database. A NORMAL or GM sibling is unchanged.
-- **Special events**: `private.gm_events` and `private.gm_event_cmd`; `/specialevent`, `/startevent`, `/endevent`,
+- **Special events** (the rate events; since specialevents, Roy 19.11, `/specialevent` itself is the list of special events
+  and the rate events start with `/startevent`: `Documentation/SPECIAL_EVENTS.md`): `private.gm_events` and `private.gm_event_cmd`; `/specialevent`, `/startevent`, `/endevent`,
   `/eventcancel`, `/eventforceend`, `/startmapevent`, `/stopmapevent`, `/exprate`, `/droprate`, `/mesorate`,
   `/bossdroprate`. A start needs confirmation; every start / end is audited (gm audit chain + `admin_log`) and announced
   (`gm_event` on `chat:global`). The server's own EXP and drachma limits and the world-save budgets (`progress_rate`,
@@ -85,8 +86,8 @@ window lists every owned v4 skill of every job, at tier 5).
 | `/checkdmg` | GM | off | on | Your damage numbers now: the weapon as held, power, crit, attack speed, guard. |
 | `/warpmap` | admin | off | on | Summon every player of your zone (up to 50) to where you stand. |
 | `/warparea` | admin | off | on | The players of your zone to you: /warpmap. (alias of /warpmap) |
-| `/specialevent` | admin | off | on | A special event for the whole server: EXP, drops, drachmas or boss spoils x1.1 to x5 for a time (default 60 minutes), announced to every player. Off ends it; with no words: what runs. |
-| `/startevent` | admin | n/a | on | Start a special event: /specialevent. (alias of /specialevent) |
+| `/specialevent` | admin | off | on | (gmcmds built it as the rate event below; since specialevents, Roy 19.11, it is the special events' list: Documentation/SPECIAL_EVENTS.md.) The special events (Tartarus, the Golden Goose): with no words, the list in a window; with an event's name: start it now. |
+| `/startevent` | admin | n/a | on | A rate event for the whole server: EXP, drops, drachmas or boss spoils x1.1 to x5 for a time (default 60 minutes), announced to every player. Off ends it; with no words: what runs. (an alias of /specialevent in gmcmds; a command of its own since specialevents) |
 | `/endevent` | admin | n/a | on | End the server-wide special events (of one kind, or all). |
 | `/startmapevent` | admin | n/a | on | A special event for your zone only (the players standing in it). |
 | `/stopmapevent` | admin | n/a | on | End your zone's special events. |
@@ -188,7 +189,7 @@ window lists every owned v4 skill of every job, at tier 5).
 | `/startquest` | GM | off | off | Start a quest for a character. Planned, not built yet. Nothing runs. |
 | `/completequest` | admin | off | off | Complete a quest and its grants once. Planned, not built yet. Nothing runs. |
 | `/resetquest` | admin | off | off | Reset a quest's state. Planned, not built yet. Nothing runs. |
-| `/questrate` | admin | off | off | Change the quest reward multiplier. Quest EXP is EXP: /exprate (or /specialevent exp) raises it too. |
+| `/questrate` | admin | off | off | Change the quest reward multiplier. Quest EXP is EXP: /exprate (or /startevent exp) raises it too. |
 | `/dcall` | owner (SQL) | off | off | Disconnect every player. Disabled: too dangerous for a live world. |
 | `/hide` | GM | off | off | Hide your avatar from players. Not built yet: hiding needs a change in the realtime layer that every player runs. |
 | `/unhide` | GM | off | off | Show your avatar again. Not built yet: hiding needs a change in the realtime layer that every player runs. |
@@ -225,7 +226,7 @@ window lists every owned v4 skill of every job, at tier 5).
 | `/closeportal` | GM | n/a | n/a | Disable a portal. NPCs, spawns, entrances and music are part of the world build; there is no store for placing them while the game runs. |
 | `/reloadmap` | admin | n/a | n/a | Reload a map. That data ships with the game build; the server holds no copy to reload. |
 | `/music` | GM | n/a | n/a | Change the music. NPCs, spawns, entrances and music are part of the world build; there is no store for placing them while the game runs. |
-| `/reloadevents` | admin | n/a | n/a | Reload event configs. Events live in the database (/specialevent); there are no event files to reload. |
+| `/reloadevents` | admin | n/a | n/a | Reload event configs. Events live in the database (/specialevent, /startevent); there are no event files to reload. |
 | `/timer` | GM | n/a | n/a | A private countdown. The game has no such system, and one is not invented for a command. |
 | `/timermap` | GM | n/a | n/a | A countdown for one zone. The chat is one global channel, not per map. Use /mute <name> <minutes>. |
 | `/npc` | GM | n/a | n/a | Spawn a temporary NPC. NPCs, spawns, entrances and music are part of the world build; there is no store for placing them while the game runs. |

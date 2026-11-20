@@ -9,7 +9,14 @@
 //     3, 4 and 5 notes (the same on every page: the run's seed), no note twice in a row; the host checks every note (a
 //     non-host page sends its note, the host's apply decides); each stone has its own note (pan_lo / pan_mid / pan_hi /
 //     pan_bell, audio.js);
-//   * a wrong note: NOPE in the damage font's red (atlas row 'n') over her head and the boing sfx;
+//   * a wrong note (nopebig, Roy 20.11): a big NOPE in the damage font's red (atlas row 'n') in the middle of the screen (a
+//     third of its width or more, centred, a pop then a fade; no longer over her head) and the boing; the host sends the event
+//     to the whole run with the room and who played it; every page whose hero stands in that room shows it with the boing, a
+//     page in another room shows neither. A second client is not simulated (one page, the dev start): the event the host
+//     sent is handed to this page's own handler (pq.event, as net.js delivers it) as a party member's, with her hero moved
+//     into another room and back into the stones' room; after NOPE (Roy 20.11, "you can simply try again, you don't have
+//     to hear the melody again, but it's possible") the same song, not sung again by itself, sung when the echo stone is used,
+//     and the right notes at once finish it;
 //   * the camera: while the task is open and she is in the room, it looks at the middle of the stones and the party and steps
 //     back by the least that keeps them all on screen (all points inside the HUD-safe box, 4% nearer would leave one out); back
 //     on her when the songs are played.
@@ -102,6 +109,7 @@ try {
       window.__step = async (secs) => { const n = Math.round(secs * 30); for (let i = 0; i < n; i++) { const dt = 1 / 30; g.time += dt; run.update(dt); g.cam.autoZoom += ((g.camWide || 1) - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt)); if (i % 6 === 5) await new Promise((r) => setTimeout(r, 0)); } };
       window.__sfx = []; // (every sfx asked for)
     });
+    if (process.env.SHOT) await page.exposeFunction('__shot', () => page.screenshot({ path: process.env.SHOT })); // (SHOT=<png>: the big NOPE)
     const K = await page.evaluate(async () => {
       const g = __g, run = g.dungeons.run, pq = run.pq, d = pq.d, st = d.route.find((x) => x.id === 'gr_stones'), M = st.tasks.find((x) => x.id === 'melody'), R = run.R.layout.rooms.find((r) => r.id === 'gr_stones'), out = {};
       const A = g.audio; const pl = A?.sfxPlay?.bind(A); if (A && pl) A.sfxPlay = (n, o) => { window.__sfx.push(n); return pl(n, o); };
@@ -124,15 +132,38 @@ try {
       const yw = g.cam.yawCur, pi = g.cam.pitch, dir = new THREE.Vector3(Math.sin(yw) * Math.cos(pi), Math.sin(pi), Math.cos(yw) * Math.cos(pi)).multiplyScalar(g.camDist());
       const inBox = (k) => { if (!F) return false; cam.position.set(F.x, F.y, F.z).addScaledVector(dir, k); cam.lookAt(F.x, F.y, F.z); cam.updateMatrixWorld(true); return pts.every(([x, y, z]) => { const v = new THREE.Vector3(x, y, z).project(cam); return Math.abs(v.x) <= .865 && v.y <= .745 && v.y >= -.865; }); };
       out.fits = inBox(F?.k); out.fitsLess = inBox((F?.k || 1) * .96);
-      // a wrong note: NOPE (red, the font's row n) over her head, the boing; the host's check
+      // a wrong note (nopebig): the big NOPE mid-screen, the boing; the host's check sends it to the run with the room and who
       const song = pq.seqOf(M, 0), wrong = (song[0] + 1) % 4;
       window.__sfx.length = 0; document.querySelectorAll('#ui .ft, .ft').forEach((e) => e.remove());
       const fa = g.floatAt, calls = []; g.floatAt = (...a) => { calls.push(a); return fa(...a); };
-      pq.useStone(st, M, wrong); await new Promise((r) => setTimeout(r, 50)); g.floatAt = fa;
-      const c = calls.find((a) => a[4]?.word === 'NOPE'); out.nopeCall = c ? { over: c[0] === H.pos, kind: c[2], c: c[4].c } : null;
-      g.ui.floatText(innerWidth / 2, innerHeight / 2, '', 'miss', c?.[4]); // (what that call draws, wherever her head is on the screen)
-      const f = [...document.querySelectorAll('.ft.miss')].pop(); out.nope = f ? { aria: f.getAttribute('aria-label'), cls: f.querySelector('i')?.className, w: f.querySelector('i')?.getBoundingClientRect().width } : null;
+      const ns = run.net.send, sent = []; run.net.send = (k, b) => { sent.push([k, JSON.parse(JSON.stringify(b))]); return ns.call(run.net, k, b); };
+      pq.useStone(st, M, wrong); await new Promise((r) => setTimeout(r, 50)); g.floatAt = fa; run.net.send = ns;
+      out.overHead = calls.some((a) => a[4]?.word === 'NOPE');
+      const ev = sent.find(([k, b]) => k === 'pq' && b?.ev?.nope)?.[1].ev; out.ev = ev || null; out.me = run.me();
+      const big = (el) => { if (!el) return null; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { cx: +((r.left + r.right) / 2).toFixed(1), cy: +((r.top + r.bottom) / 2).toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1), op: +cs.opacity, on: el.classList.contains('on'), aria: el.getAttribute('aria-label'), cls: el.querySelector('i')?.className, anim: cs.animationName, dir: cs.direction }; };
+      // (its animation is read at fixed moments, paused there: a loaded machine's frame clock would make a timed read flaky)
+      const N = document.getElementById('pq-nope'), NA = N?.getAnimations()[0], seek = (ms) => { if (NA) { NA.pause(); NA.currentTime = ms; } };
+      out.dur = NA ? +NA.effect.getComputedTiming().duration : null;
+      seek(450); out.nope = big(N); out.vw = innerWidth; out.vh = innerHeight;
+      if (window.__shot) await window.__shot();
+      seek(out.dur || 1100); out.nopeLater = big(N); NA?.finish();
+      out.boing = window.__sfx.includes('boing');
+      // a party member's page: the same event (someone else played it), her hero in another room, then in the stones' room
+      const at0 = { x: H.pos.x, z: H.pos.z }, other = { ...ev, w: 'someone-else' }, put = (id) => { const Q = run.R.layout.rooms.find((r) => r.id === id); H.pos.x = Q.cx; H.pos.z = Q.cz; H.pos.y = g.world.ground(Q.cx, Q.cz); };
+      const shown = () => { N.classList.remove('on'); window.__sfx.length = 0; pq.event(other); return { nope: N.classList.contains('on'), boing: window.__sfx.includes('boing') }; };
+      put('gr_glade'); out.otherRoom = shown(); put('gr_stream'); out.otherRoom2 = shown(); put('gr_stones'); out.sameRoom = shown();
+      H.pos.x = at0.x; H.pos.z = at0.z; H.pos.y = g.world.ground(at0.x, at0.z);
       out.boing = window.__sfx.includes('boing'); out.afterWrong = ms.n;
+      // retry (Roy 20.11): after NOPE she simply plays again: the same song, no new one, the echo stone does not sing it again
+      // by itself (it still does when used), and the right notes at once finish the song
+      const before = JSON.stringify(song); window.__sfx.length = 0;
+      await __step(4); await new Promise((r) => setTimeout(r, 400 + song.length * 750 + 300));
+      out.resung = window.__sfx.filter((n) => /^pan_/.test(n)).length; out.sameSong = JSON.stringify(pq.seqOf(M, 0)) === before && (ms.rd || 0) === 0 && ms.n === 0;
+      window.__sfx.length = 0; pq._singUntil = 0; pq.playSeq(st, M); await new Promise((r) => setTimeout(r, 400 + song.length * 750 + 300));
+      out.onDemand = window.__sfx.filter((n) => /^pan_/.test(n));
+      for (const i of song) pq.useStone(st, M, i);
+      out.retryRd = ms.rd; out.retryN = ms.n;
+      Object.assign(ms, { n: 0, rd: 0 }); // (back to the first song for the rounds below)
       // a page that is not the host sends its note; the host's apply decides (here: the host page itself applies what it is sent)
       out.host = run.host();
       // the three songs
@@ -149,9 +180,18 @@ try {
     ok('the camera frames the stones and steps back while the task is open', K.focus?.k > 1.02, K.focus);
     ok('...every stone, the echo stone and her on screen', K.fits === true);
     ok('...and no further than that (4% nearer leaves one out)', K.fitsLess === false);
-    ok('a wrong note: NOPE in the red of the font (row n) over her head', K.nopeCall?.over && K.nopeCall.kind === 'miss' && K.nopeCall.c === 'n' && K.nope?.aria === 'NOPE' && /qnNOPE/.test(K.nope?.cls || '') && K.nope.w > 20, [K.nopeCall, K.nope]);
+    const B = K.nope;
+    ok('a wrong note: a big NOPE in the red of the font (row n), no longer over her head', !K.overHead && B?.on && B.aria === 'NOPE' && /qnNOPE/.test(B.cls || '') && B.anim === 'pqnope', [K.overHead, B]);
+    ok('...centred on the screen (left to right, never mirrored) and huge (a third of the screen wide or more)', B && Math.abs(B.cx - K.vw / 2) <= 2 && Math.abs(B.cy - K.vh * .42) <= K.vh * .03 && B.w >= K.vw / 3 && B.op > .95 && B.dir === 'ltr', [B, K.vw, K.vh]);
+    ok('...a short pop, then gone (faded out by the end of its 1.1 s)', K.dur > 0 && K.dur <= 1500 && K.nopeLater?.op < .05, [K.dur, K.nopeLater]);
     ok('...with the boing', K.boing === true);
+    ok('the host sends the wrong note to the whole run with its room, its task and who played it', K.ev?.nope && K.ev.r === 'gr_stones' && K.ev.t === 'melody' && K.ev.w === K.me, K.ev);
+    ok('a party member in the same room sees the big NOPE and hears the boing', K.sameRoom?.nope && K.sameRoom.boing, K.sameRoom);
+    ok('a party member in another room sees no NOPE and hears no boing', !K.otherRoom?.nope && !K.otherRoom.boing && !K.otherRoom2?.nope && !K.otherRoom2.boing, [K.otherRoom, K.otherRoom2]);
     ok('...and the song starts again', K.afterWrong === 0, K.afterWrong);
+    ok('...the same song (no new one), and the echo stone does not sing it again by itself', K.sameSong === true && K.resung === 0, [K.sameSong, K.resung]);
+    ok('...it still sings it when used (on demand)', JSON.stringify(K.onDemand) === JSON.stringify(K.song0), [K.onDemand, K.song0]);
+    ok('...and she can play it again at once: the right notes straight after NOPE finish the song', K.retryRd === 1 && K.retryN === 0, [K.retryRd, K.retryN]);
     ok('three songs, 3, 4 and 5 notes, each one opening the next; the last ends the task', JSON.stringify(K.lens) === '[3,4,5]' && K.rd0 === 1 && K.rd1 === 2 && K.done, K);
     ok('no note twice in a row; the songs come from the run\'s seed (the same on every page)', !K.rep0 && !K.rep1 && !K.rep2 && K.same);
     ok('the camera comes back onto her once the songs are played', K.after === 'free', K.after);

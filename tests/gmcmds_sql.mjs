@@ -4,7 +4,7 @@
 // server/supabase/migrations/20261224100000_gm_admin_events.sql:
 //   admin      an ADMIN character is admin on entering (no code): is_admin, gm_level 5, the account's flag; its NORMAL sibling
 //              is not; "/admin <code>" answers yes without a code; a role change in the database follows at once
-//   events     /specialevent (confirmation, replace, status, refusals), the server's EXP / drachma limits x the event,
+//   events     /startevent (confirmation; /specialevent until specialevents, Roy 19.11: now the list of special events, tests/specialevents_sql.mjs) (confirmation, replace, status, refusals), the server's EXP / drachma limits x the event,
 //              gm_registry().events, /endevent and its aliases, /exprate, /startmapevent / /stopmapevent (one zone), expiry
 //   job        /job: tier, the wizard's calling, back to a held job, the archive past two jobs, refusals, another character
 //   skills     /skills: a GM for herself, an admin for anyone (confirmation), free 'admin' rows, never refunded, once
@@ -75,12 +75,12 @@ ok('admin: a GM character stays a GM (level 3, not admin)', level(uG) === 3 && !
 // ------------------------------------------------------------------ 2. SPECIAL EVENTS
 const rate0 = +pg.one('select private.progress_rate(50)'), cap0 = +pg.one('select private.progress_cap(50)'), hour0 = +pg.one(`select private.rw_hour('exp', 50)`);
 const dr0 = +pg.one('select private.drachma_rate(50)'), dc0 = +pg.one('select private.drachma_cap(50)'), dh0 = +pg.one(`select private.rw_hour('dr', 50)`);
-ok('events: a player and a GM may not start one (FORBIDDEN)', exec(uP, '/specialevent exp 2 30').error === 'FORBIDDEN' && exec(uG, '/specialevent exp 2 30').error === 'FORBIDDEN');
+ok('events: a player and a GM may not start one (FORBIDDEN)', exec(uP, '/startevent exp 2 30').error === 'FORBIDDEN' && exec(uG, '/startevent exp 2 30').error === 'FORBIDDEN');
 fresh();
-const e1 = exec(uA, '/specialevent exp 2 30 Double EXP tonight!');
-ok('events: /specialevent exp 2 30 <message> asks for the confirmation first; nothing runs yet', e1.error === 'CONFIRM' && e1.preview.kinds.join() === 'exp' && +e1.preview.x === 2
+const e1 = exec(uA, '/startevent exp 2 30 Double EXP tonight!');
+ok('events: /startevent exp 2 30 <message> asks for the confirmation first; nothing runs yet', e1.error === 'CONFIRM' && e1.preview.kinds.join() === 'exp' && +e1.preview.x === 2
   && e1.preview.minutes === 30 && e1.preview.label === 'Double EXP tonight!' && mult('exp') === 1, e1);
-const e2 = exec(uA, '/specialevent exp 2 30 Double EXP tonight!', e1.nonce);
+const e2 = exec(uA, '/startevent exp 2 30 Double EXP tonight!', e1.nonce);
 ok('events: confirmed: it runs (one event, EXP x2, 30 minutes)', e2.ok && e2.data.started && e2.data.events.length === 1 && e2.data.events[0].kind === 'exp' && +e2.data.events[0].x === 2
   && Math.abs(e2.data.events[0].ends - Date.now() - 30 * 60000) < 120000 && e2.data.events[0].by === 'Adam' && mult('exp') === 2, e2);
 ok('events: the server\'s EXP limits follow it (progress_rate, progress_cap, the hour\'s budget x2); drachmas unchanged',
@@ -89,18 +89,18 @@ ok('events: the server\'s EXP limits follow it (progress_rate, progress_cap, the
 const regP = J('select public.gm_registry()', uP);
 ok('events: every page learns it (gm_registry().events, a player\'s too)', regP.events?.length === 1 && regP.events[0].kind === 'exp' && regP.events[0].label === 'Double EXP tonight!', regP.events);
 const e3 = confirmed(uA, '/startevent all 1.5 10');
-ok('events: /startevent (its alias) all 1.5 10: four kinds; the EXP one replaces the x2 (never stacked)', e3.ok && e3.data.events.length === 4 && mult('exp') === 1.5 && mult('drop') === 1.5 && mult('drachma') === 1.5 && mult('boss') === 1.5, e3);
+ok('events: /startevent all 1.5 10: four kinds; the EXP one replaces the x2 (never stacked)', e3.ok && e3.data.events.length === 4 && mult('exp') === 1.5 && mult('drop') === 1.5 && mult('drachma') === 1.5 && mult('boss') === 1.5, e3);
 ok('events: the drachma limits follow too (drachma_rate, drachma_cap, the hour\'s budget x1.5)', Math.abs(+pg.one('select private.drachma_rate(50)') - 1.5 * dr0) < 1e-6
   && Math.abs(+pg.one('select private.drachma_cap(50)') - 1.5 * dc0) < 1e-6 && Math.abs(+pg.one(`select private.rw_hour('dr', 50)`) - 1.5 * dh0) < 1e-6);
 fresh();
-const st = exec(uA, '/specialevent');
-ok('events: /specialevent with no words: what runs (nothing started)', st.ok && st.data.status && st.data.events.length === 4, st);
+const st = exec(uA, '/startevent');
+ok('events: /startevent with no words: what runs (nothing started)', st.ok && st.data.status && st.data.events.length === 4, st);
 fresh();
 const es = exec(uG, '/eventstatus');
 ok('events: /eventstatus (a GM) lists them', es.ok && es.data.events.length === 4, es.data);
 fresh();
-ok('events: refusals: a kind that does not exist, x9, 0 minutes, no multiplier', exec(uA, '/specialevent gems 2').error === 'EVENT_KIND' && (fresh(), exec(uA, '/specialevent exp 9')).error === 'MULT_INVALID'
-  && (fresh(), exec(uA, '/specialevent exp 2 0')).error === 'MINUTES_INVALID' && (fresh(), exec(uA, '/specialevent exp')).error === 'USAGE');
+ok('events: refusals: a kind that does not exist, x9, 0 minutes, no multiplier', exec(uA, '/startevent gems 2').error === 'EVENT_KIND' && (fresh(), exec(uA, '/startevent exp 9')).error === 'MULT_INVALID'
+  && (fresh(), exec(uA, '/startevent exp 2 0')).error === 'MINUTES_INVALID' && (fresh(), exec(uA, '/startevent exp')).error === 'USAGE');
 fresh();
 const en1 = exec(uA, '/endevent drop');
 ok('events: /endevent drop ends that one only', en1.ok && en1.data.ended === 1 && mult('drop') === 1 && mult('exp') === 1.5, en1);
@@ -119,8 +119,8 @@ ok('events: /endevent (the whole server) leaves a zone\'s event alone; /stopmape
   && (fresh(), exec(uA, '/stopmapevent')).data.ended === 1 && mult('drop') === 1);
 pg.q(`insert into private.gm_events (kind, mult, ends_at, starts_at) values ('exp', 4, now() - interval '1 minute', now() - interval '1 hour')`);
 ok('events: an event past its time counts for nothing (no process ends it: the time does)', mult('exp') === 1 && J('select public.gm_registry()', uP).events.length === 0);
-ok('events: written down: the audit rows (confirm and ok) and the admin log', +pg.one(`select count(*) from private.gm_audit where command = 'specialevent' and result = 'ok'`) >= 3
-  && +pg.one(`select count(*) from private.gm_audit where command = 'specialevent' and result = 'confirm'`) >= 2 && +pg.one(`select count(*) from private.admin_log where action = 'gm_event'`) === 4);
+ok('events: written down: the audit rows (confirm and ok) and the admin log', +pg.one(`select count(*) from private.gm_audit where command = 'startevent' and result = 'ok'`) >= 3
+  && +pg.one(`select count(*) from private.gm_audit where command = 'startevent' and result = 'confirm'`) >= 2 && +pg.one(`select count(*) from private.admin_log where action = 'gm_event'`) === 4);
 ok('events: no client role may read private.gm_events', pg.one(`select has_table_privilege('authenticated', 'private.gm_events', 'select') or has_table_privilege('anon', 'private.gm_events', 'select')`) === 'f');
 
 // ------------------------------------------------------------------ 3. /job
