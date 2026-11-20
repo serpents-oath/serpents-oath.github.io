@@ -145,7 +145,7 @@ export const FFTX = {
   worn: L3('לבוש', 'worn', 'equipado'), statOf: L3('תכונה', 'attribute', 'atributo'),
   family: { weapon: L3('נשק: כוח בלבד', 'Weapon: Power only', 'Arma: solo Poder'), other: L3('ציוד: הגנה או תכונות', 'Gear: Defense or Attribute', 'Equipo: Defensa o Atributo'),
     footwear: L3('נעליים: הגנה, תכונות או מהירות', 'Footwear: Defense, Attribute or Speed', 'Calzado: Defensa, Atributo o Velocidad'), wings: L3('כנפיים: הגנה, תכונות או מהירות', 'Wings: Defense, Attribute or Speed', 'Alas: Defensa, Atributo o Velocidad') },
-  effect: { power: L3('% מהכוח של הנשק', '% of the weapon\'s Power', '% del Poder del arma'), def: L3('% מההגנה של הפריט', '% of the item\'s Defense', '% de la Defensa del objeto'),
-    speed: L3('% מהירות תנועה', '% movement speed', '% velocidad de movimiento'), stats: L3('נקודות', 'points', 'puntos') },
+  effect: { power: L3('מהכוח של הנשק', 'of the weapon\'s Power', 'del Poder del arma'), def: L3('מההגנה של הפריט', 'of the item\'s Defense', 'de la Defensa del objeto'),
+    speed: L3('מהירות תנועה', 'movement speed', 'velocidad de movimiento'), stats: L3('נקודות', 'points', 'puntos') },
 };
 export const STAT_AB = { str: 'STR', dex: 'DEX', int: 'INT', luk: 'LUK' };

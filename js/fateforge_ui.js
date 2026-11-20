@@ -20,7 +20,7 @@ export function ffTabHtml(g, K, S) {
   const wallet = `<div class="wallet">${coin(H.count('drachma'))}</div>`;
   if (S.res) { // the result of the last attempt
     const r = S.res, d = itemOf(r.to);
-    return `${wallet}<div class="fz-done ff-done ${r.success ? 'win' : 'lose'}" role="status"><div class="kicker"><span>${tx(r.success ? FFTX.ok : FFTX.fail)}</span></div>
+    return `${wallet}<div class="fz-done ff-done ${r.success ? 'ff-won' : 'ff-lost'}" role="status"><div class="kicker"><span>${tx(r.success ? FFTX.ok : FFTX.fail)}</span></div>
       ${icon(r.to, 'bigic fz-big')}<h3 class="nm r-${rar(d?.rarity)}">${tx(d?.name || { en: r.to })}</h3>${slotsHtml(R.ffState(r.to))}
       <div class="qbtns"><button type="button" class="slab go ff-ok">${tx(FFTX.again)}</button></div></div>`;
   }

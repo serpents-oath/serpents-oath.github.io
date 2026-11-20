@@ -137,7 +137,12 @@ if (want('ui')) {
     await page.click('.ff-type[data-type="speed"]'); await sleep(200);
     const slotsTxt = await page.$eval('.ff-head', (e) => e.textContent);
     ok('ui: the piece shows its +N, slots and best possible', /\+3/.test(slotsTxt) && /9\/13/.test(slotsTxt) && /\+12/.test(slotsTxt), slotsTxt.replace(/\s+/g, ' '));
-    if (process.env.SHEET) await page.screenshot({ path: process.env.SHEET.replace(/\.jpg$/, '_a.png') });
+    if (process.env.SHEET) { // (the picture waits for the icons: they come from an idle-time queue, weapons.js iconFor)
+      await page.evaluate(async (ids) => { const W = await import('/js/weapons.js'); await Promise.all(ids.map((id) => W.iconFor(id))); }, ['ff_thr_001', 'ff_thr_002', 'ff_thr_003', 'drachma', bt, bt + ':ff1DVD', sw]);
+      await page.click('.ff-type[data-type="def"]'); await sleep(100); await page.click('.ff-type[data-type="speed"]'); await sleep(300);
+      await page.screenshot({ path: process.env.SHEET.replace(/\.jpg$/, '_a.png') });
+    }
+    if (process.env.SHEET) { await page.evaluate(() => document.querySelector('.ff-plan')?.scrollIntoView({ block: 'start' })); await sleep(200); await page.screenshot({ path: process.env.SHEET.replace(/\.jpg$/, '_p.png') }); }
     await page.evaluate(() => { Math.random = () => 0.01; }); // (the roll here is the campaign's: a sure success for the picture)
     await page.click('.ff-go'); await page.waitForSelector('.ff-done', { timeout: 30000 });
     const res = await page.evaluate(() => ({ worn: __g.hero.gear.feet, t: document.querySelector('.ff-done')?.textContent }));

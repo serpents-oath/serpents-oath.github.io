@@ -140,7 +140,13 @@ ok('+5 POWER with only Woven DEF threads: FF_NO_THREAD', att(u1, c1, p4, 'power'
 
 // the rate: 3 at once, then one a second
 setHero(c1, { ...hero(c1), spare: { ...hero(c1).spare, [HM]: 5 }, items: { ff_thr_001: 20 } }); unbusy(); // (spare helmets: each call aims at a plain one)
-const codes = []; for (let i = 0; i < 5; i++) codes.push(att(u1, c1, HM, 'def'));
+pg.q(`create or replace function public.__ff_burst(p_c uuid, p_item text, p_n int) returns text language plpgsql as $f$
+declare out text[] := '{}'; r int; begin
+  for i in 1 .. p_n loop
+    select rev into r from public.characters where id = p_c;
+    begin perform public.ff_attempt(p_c, p_item, 'def', gen_random_uuid(), r); out := out || 'NO_ERROR'::text; exception when others then out := out || sqlerrm; end;
+  end loop; return array_to_string(out, ','); end $f$`); // (one transaction: now() stands still, so the bucket cannot refill between calls)
+  const codes = pg.one(`select public.__ff_burst('${c1}', '${HM}', 5)`, u1).split(',');
 ok('more than 3 attempts at once: FF_BUSY (and a busy one takes nothing)', codes.slice(0, 3).every((x) => x === 'NO_ERROR') && codes.slice(3).every((x) => x === 'FF_BUSY') && hero(c1).items.ff_thr_001 === 17, codes);
 
 // a world save: a signed upgrade passes, an unsigned one turns back to its plain id and is flagged

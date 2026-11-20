@@ -4290,17 +4290,20 @@ html[lang="he"] #skillwin .whead .ribbon > span { font-size: 17px; }
 .ff-slots i { width: 11px; height: 11px; border: 2px solid var(--ink-2, #4a3a28); background: var(--parch-1, #f3e6c4); border-radius: 2px; }
 .ff-slots i.ok { background: var(--gold, #d29a3a); }
 .ff-slots i.burnt { background: #3a2a22; border-color: #1c120c; }
-.ff-histbox { max-width: 420px; margin: 4px auto; font: 600 15px/1.4 var(--font-body); color: var(--ink-2); }
+.ff-histbox { max-width: 420px; margin: 4px auto; font: 600 15px/1.4 var(--font-body); color: var(--gw-text-2, var(--ink-2)); }
 .ff-hist { margin: 2px 0; padding-inline-start: 18px; max-height: 10vh; overflow: auto; }
 .ff-none { margin: 2px 0; opacity: .75; }
 .ff-types, .ff-ctypes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .ff-type.on, .ff-ctype.on { outline: 3px solid var(--gold, #d29a3a); }
 .ff-type[disabled] { opacity: .45; }
 .ff-thr { display: inline-flex; align-items: center; gap: 6px; }
-.ff-ic { display: inline-block; width: 32px; height: 32px; } .ff-ic .tic { width: 32px; height: 32px; }
-.ff-warn { text-align: center; margin: 4px 0; font: 700 13px/1.35 var(--font-body); color: #8a2a1a; }
-.ff-warn.last { color: #a8302a; }
-.ff-done.lose h3 { opacity: .9; }
+.ff-ic { display: inline-block; flex: none; width: 32px; height: 32px; vertical-align: middle; }
+.ff-ic .tic { display: block; width: 32px; height: 32px; background: center / 32px 32px no-repeat; image-rendering: pixelated; }
+.ff-ctypes { flex-basis: 100%; } .ff-ctypes .slab, .ff-rec .ff-make { width: auto; min-width: 0; min-height: 0; padding: 4px 12px; font-size: 14px; }
+.ff-warn { text-align: center; margin: 4px 0; font: 700 13px/1.35 var(--font-body); color: var(--gw-red-text, #8a2a1a); }
+.ff-warn.last { color: var(--gw-red-hi, #a8302a); }
+.ff-plan .fz-row { color: var(--gw-text-2, var(--ink-2)); } .ff-plan .fz-row b { color: var(--gw-text-hi, #2f5a22); }
+.ff-done.ff-lost h3 { opacity: .9; } /* (not .win / .lose: .win is a window, winmgr.js) */
 .ff-craft { margin-top: 10px; border-top: 2px dotted var(--parch-3, #c8b080); padding-top: 6px; }
 .ff-recs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ff-rec { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: center; font: 600 15px/1.4 var(--font-body); color: var(--ink-2); }
+.ff-rec { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: center; font: 600 15px/1.4 var(--font-body); color: var(--gw-text-2, var(--ink-2)); }
