@@ -48,18 +48,13 @@
     s += kinds >= 3 ? 2 : kinds >= 2 ? 1 : 0;
     return Math.max(1, Math.min(4, s));
   }
-  // null or: EMPTY, SHORT, LONG, WEAK (needs a letter and a digit or symbol), SAME (the username or the address in it),
-  // REPEAT (one character over and over)
+  // null or: EMPTY, SHORT, LONG. (Roy 20.11: 8 characters of any kind are enough; no letter/digit/symbol, repeat or same-as-name rules.)
   function passwordProblem(p, { username = '', email = '' } = {}) {
     p = String(p == null ? '' : p);
     if (!p) return 'EMPTY';
     if ([...p].length < PASSWORD.min) return 'SHORT';
     const bytes = typeof TextEncoder === 'function' ? new TextEncoder().encode(p).length : Buffer.byteLength(p);
     if (bytes > PASSWORD.max) return 'LONG';
-    if (/^(.)\1+$/.test(p)) return 'REPEAT';
-    if (!/[A-Za-zא-ת]/.test(p) || !/[^A-Za-zא-ת]/.test(p)) return 'WEAK';
-    const low = p.toLowerCase(), u = String(username || '').trim().toLowerCase(), local = String(email || '').trim().toLowerCase().split('@')[0];
-    if ((u.length >= 3 && low.includes(u)) || (local.length >= 3 && low.includes(local))) return 'SAME';
     return null;
   }
 

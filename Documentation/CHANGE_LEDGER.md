@@ -2455,3 +2455,7 @@ Roy updated to v42 and still had click-to-move: prefs.js saves the WHOLE prefs o
   `Documentation/AI_SKILLS_CATALOG.md` are owned by other setup agents.
 - **Verification:** docs only; facts checked against the repository and the v37 handoff (`START-HERE.md`). No tests run.
 - 2026-11-04 — NPC overlap fix (branch npc-overlap): shopkeepers, temple keepers, crowd figures and wandering townsfolk keep apart; Chiron/Guild Master/Banker reserve separate square spots online; click/[E] picks the person under the cursor. Test: `tests/npc_overlap.mjs` (0 overlaps in 37 campaign + 42 online places).
+
+## 20.11 Password rule relaxed (Roy)
+- launcher/app/ui/rules.js `passwordProblem`: only EMPTY / SHORT (under 8) / LONG (over 72 bytes) remain; WEAK, REPEAT and SAME checks removed. Strength meter unchanged. launcher/test/account.test.mjs updated.
+- Not changed: Supabase Auth dashboard password settings (Roy), the website form (separate repo).

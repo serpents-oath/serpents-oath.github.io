@@ -76,10 +76,10 @@ test('rules: password strength (8+, a letter and a digit/symbol, not the usernam
   assert.equal(R.passwordProblem('Gorgon-slayer9'), null);
   assert.equal(R.passwordProblem(''), 'EMPTY');
   assert.equal(R.passwordProblem('Ab1'), 'SHORT');
-  assert.equal(R.passwordProblem('abcdefghij'), 'WEAK');
-  assert.equal(R.passwordProblem('1234567890'), 'WEAK');
-  assert.equal(R.passwordProblem('aaaaaaaaaa'), 'REPEAT');
-  assert.equal(R.passwordProblem('perseus123', { username: 'Perseus' }), 'SAME');
+  assert.equal(R.passwordProblem('abcdefghij'), null);
+  assert.equal(R.passwordProblem('1234567890'), null);
+  assert.equal(R.passwordProblem('aaaaaaaa'), null);
+  assert.equal(R.passwordProblem('perseus123', { username: 'Perseus' }), null);
   assert.equal(R.passwordProblem('x1' + 'ש'.repeat(40)), 'LONG'); // 82 bytes
   assert.ok(R.passwordScore('Gorgon-slayer9!') > R.passwordScore('gorgon12'));
 });
