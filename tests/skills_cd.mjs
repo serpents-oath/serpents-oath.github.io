@@ -28,11 +28,17 @@ const snap = (page) => page.evaluate(async () => {
   return out;
 });
 
+// her own damage unit (weapon x power x the stat layer, as js/online/jobt1.js refresh reads it): ONLINE a job skill's burn / poison is
+// a share of the skill's budget in HER numbers (jobt1.js: B x K x share x unit / time), so it moves with the weapon and the stats the
+// dev start gives her (WEAPONS 200 16.11, the jobless 72 STR of jobs84 11.11), not with the skill rules; compared per unit below
+const unitOf = (page) => page.evaluate(async () => { const { skillBase } = await import('/js/rpg.js'), g = __g, H = g.hero, W = H.W; return W ? skillBase(W) * Math.max(.01, H.stats.power) * (g.statDamage ? g.statDamage({ skill: true }) : 1) : 1; });
+
 for (const mode of ['campaign', 'online']) {
   const lvl = 40;
   const A = await openGame(browser, PORT, { mode, lvl, label: 'branch ' + mode });
   const B = await openGame(browser, PORT + 1, { mode, lvl, label: 'master ' + mode });
   const now = await snap(A.page), was = await snap(B.page);
+  const uK = mode === 'online' ? (await unitOf(A.page)) / (await unitOf(B.page)) : 1; // (her unit now / on master)
   await B.ctx.close(); allErrors.push(...B.errors.map((e) => 'master: ' + e));
 
   // ---- 1. levels
@@ -41,7 +47,10 @@ for (const mode of ['campaign', 'online']) {
     const low = Object.values(SKILLS).filter((s) => !s.ult && !s.mount && !s.switchMain && Math.min(ST.skillLevel(s.id), J[s.id]?.lvl ?? 999, s.unlock || 1) < 10).map((s) => s.id);
     return { low, charge: ST.skillLevel('charge') };
   });
-  ok(`${mode}: only Charge opens under level 10`, lvInfo.low.length === 1 && lvInfo.low[0] === 'charge' && lvInfo.charge === 1, lvInfo.low);
+  // online, Skills v4 (shipped ON 16.11, CHANGE_LEDGER "Skills v4 and Weapons 200 shipped ON online"; js/skillsv4/kit.js): Salmon
+  // Toss (SKL-000) is everyone's from the start, in Charge's place (legacy.js: it replaces the tutorial's first skill)
+  const first = mode === 'online' ? ['SKL-000', 'charge'] : ['charge'];
+  ok(`${mode}: only Charge${mode === 'online' ? ' and Salmon Toss, the v4 skill in its place,' : ''} opens under level 10`, JSON.stringify([...lvInfo.low].sort()) === JSON.stringify(first) && lvInfo.charge === 1, lvInfo.low);
   const lock = await A.page.evaluate(async () => {
     const g = __g, H = g.hero, p = g.player; Object.defineProperty(g, 'townPeace', { get: () => false, set() {}, configurable: true }); const lv0 = H.level; H.level = 5; H.mp = H.maxMp; H.cds = {}; H.gcd = 0; p.skillT = -1;
     for (const id of ['charge', 'whirl', 'skill_001']) if (!H.skills.includes(id)) H.skills.push(id);
@@ -84,12 +93,14 @@ for (const mode of ['campaign', 'online']) {
     const near = (x, y) => (x == null && y == null) || Math.abs((+x || 0) - (+y || 0)) <= 1e-6 + Math.abs(+y || 0) * 1e-3;
     if (s.cls === 'attack') {
       if (s.cd !== 0) bad.push(id + ' cd ' + s.cd);
-      for (const f of ['power', 'wave', 'burn', 'poison']) if (m[f] && !near(s[f], m[f] * R.ATTACK_DMG_MUL)) bad.push(`${id} ${f} ${s[f]} vs master ${m[f]}`);
+      for (const f of ['power', 'wave', 'burn', 'poison']) if (m[f] && !near(s[f], m[f] * R.ATTACK_DMG_MUL) && !((f === 'burn' || f === 'poison') && uK !== 1 && Math.abs(s[f] / (m[f] * R.ATTACK_DMG_MUL * uK) - 1) < .005)) bad.push(`${id} ${f} ${s[f]} vs master ${m[f]}${uK !== 1 ? ' (her unit x' + uK.toFixed(4) + ')' : ''}`);
       if (JSON.stringify(s.beu) !== JSON.stringify(m.beu) && id !== 'arc_piercing_arrow') bad.push(id + ' hits changed');
     } else if (s.cls === 'mobility') { if (s.cd !== 0) bad.push(id + ' (move) cd ' + s.cd); }
     else {
       if (!near(s.cd, m.cd)) bad.push(`${id} (${s.cls}) cd ${s.cd} vs ${m.cd}`);
-      for (const f of ['power', 'wave', 'burn', 'poison']) if (m[f] && !near(s[f], m[f])) bad.push(`${id} (${s.cls}) ${f} ${s[f]} vs ${m[f]}`);
+      // (online `dash` is the rogue's Hermes' Stride, a speed blessing with no damage since Roy 09.11, CHANGE_LEDGER "Rogue job 1:
+      // the winged-boot skill (Hermes' Stride) gives speed only": its power is gone on purpose)
+      for (const f of ['power', 'wave', 'burn', 'poison']) if (m[f] && !near(s[f], m[f]) && !(mode === 'online' && id === 'dash' && f === 'power' && s[f] == null)) bad.push(`${id} (${s.cls}) ${f} ${s[f]} vs ${m[f]}`);
     }
   }
   ok(`${mode}: attack skills cooldown 0 and damage x0.8 of master; moves cooldown 0; ultimates, buffs, heals, summons as on master`, !bad.length, bad.slice(0, 12));
@@ -130,7 +141,11 @@ for (const mode of ['campaign', 'online']) {
     // attack speed shortens the gate
     reset(); const t0 = H.temp; H.temp = { ...(H.temp || {}), atkSpeed: ((H.temp || {}).atkSpeed || 0) + .5 }; out.gapFast = SK.skillGate(H); H.temp = t0; out.gapBack = SK.skillGate(H);
     // the game clock: after the gate's time the other skill goes
-    reset(); g.castSkillId('charge'); const tA = g.time; while (H.gcd > 0 && g.time - tA < 3) await new Promise((r) => setTimeout(r, 30)); out.waited = g.time - tA; out.afterReal = g.castSkillId('whirl');
+    reset(); g.castSkillId('charge'); const tA = g.time; while (H.gcd > 0 && g.time - tA < 3) await new Promise((r) => setTimeout(r, 30)); out.waited = g.time - tA;
+    // online, Skills v4 (ON since 16.11, js/skillsv4/online.js: her skills are her kit's v4 skills plus the system ones) takes the
+    // hand-pushed old Whirl out of H.skills within a frame or two; the gate is what is tested here, so she is handed it again
+    if (!H.skills.includes('whirl')) H.skills.push('whirl');
+    out.afterReal = g.castSkillId('whirl');
     reset(); if (g.jobs) g.jobs.skillLock = lock;
     return out;
   });
