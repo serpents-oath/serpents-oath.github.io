@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — Selling fast: the Sell button stays under the pointer beside the docked satchel (branch `triage`)
+- **Asked (coordinator, triage bug 1):** after the first sale the next click at the same spot missed Sell; smallest fix, no other visual change, en/he/es.
+- **Cause:** beside the docked satchel the sale window is 744 px wide, its intro line wraps to two text lines, "Sold: ..." and an Epic's "Confirm?" line are one, so the head lost 28 px and the list slid up under a still pointer.
+- **Fix:** `js/sellwin.js` setLine keeps the head line's height once it has had it (a min-height from its own measured height, never shrinking until the window is drawn anew). Nothing else moves; a one-line "Sold" now sits in the two-line space the intro had.
+- **Ran:** shop_fast 55/3 and shop_sell 69/1: "ten clicks at one spot" x3, "stays under the pointer" x3 (campaign/en, online/en, online/he) and "two clicks sell the Epic sword" x2 pass; the four left are the off-hand checks of bug 2.
+
 ## 2026-11-20 — Test triage: stale expectations updated, real bugs listed (branch `triage`)
 - **Asked (coordinator):** decide for every browser test failing on master whether the test is stale, the game is wrong, or it is this machine. Tests only; no game file changed.
 - **Stale, expectation updated (each with the entry it follows in a comment):** `shift_run` (online no run on foot, 09.11), `vitals` (jobless 72 STR, Potions v1 names, online gear stalls since Weapons 200), `shop_sell` (kept rows 10.11, one column beside the docked satchel), `attack_speed` (loop of four blows, v1.121126 recovery), `weapon_stats` (old weapons given as their 200 counterparts; hover helper), `skills_cd` (Salmon Toss, dots per her unit, Hermes' Stride), `shop_names` (potions178), `combat57` (float text x2.093, lines overlap 10-15%, walk 6.2073, auto-run pose), `online_mobs` scale (at the cap with one player since DENSITY 2), `online_mobs_r36` #5 (read once synced), `online_authority` f / g (caves2: keeper 155 m from the way in, past AUTH.near 150), `roles_sql` (top list by role only, 19.11).
