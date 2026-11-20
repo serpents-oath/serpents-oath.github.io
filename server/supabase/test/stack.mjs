@@ -133,7 +133,8 @@ export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), 
     // leaves them as a real sign-up makes them (tests/launcher_session.mjs tests the "finish your account" step)
     if (completeProfiles) psql(TEST_COMPLETE_PROFILES);
     // invite codes (20261116120000_invite_codes.sql): off for the tests of the game, as tests/sql/pg.mjs does; invites: true keeps them
-    if (!invites) psql(`do $$ begin if to_regclass('private.invite_config') is not null then update private.invite_config set required = false; end if; end $$;`);
+    // (20261230100000_invite_optional.sql switches them off in the migrations: a test that asks for them switches them on)
+    psql(`do $$ begin if to_regclass('private.invite_config') is not null then update private.invite_config set required = ${invites ? 'true' : 'false'}; end if; end $$;`);
   }
 
   log('rest: starting');

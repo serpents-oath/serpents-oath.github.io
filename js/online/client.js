@@ -169,6 +169,13 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
 
     usernameStatus,
 
+    // Roy 20.11 (the codes are off for now): does sign-up need an invitation code? false only when the server says so
+    // (legal_info.invite_required === false, 20261230100000_invite_optional.sql); a server that does not say, says true,
+    // or cannot be reached: true, the code is asked for as before
+    async inviteRequired() {
+      try { return (await call('/rest/v1/rpc/legal_info', { body: {} }))?.invite_required !== false; } catch { return true; }
+    },
+
     // inviteCode: BETA, no account without one (20261116120000_invite_codes.sql); the server upper-cases and trims it
     async register(username, password, inviteCode) {
       const invite = cleanInvite(inviteCode);

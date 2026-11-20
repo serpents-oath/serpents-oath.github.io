@@ -189,7 +189,7 @@ export function createHome(root, opts) {
   };
 
   const st = { screen: 'loading', slots: [], del: null, cloud: false,
-    on: { view: 'signin', busy: false, msg: '', kind: '', u: '', inv: '', fin: null, terms: false } }; // online: signin | register | restoring | finish | in
+    on: { view: 'signin', busy: false, msg: '', kind: '', u: '', inv: '', fin: null, terms: false, code: true } }; // online: signin | register | restoring | finish | in
   const saves = () => st.slots.filter((s) => s.data).sort((a, b) => (b.data.t || 0) - (a.data.t || 0)); // newest first
   const pic = (s) => opts.thumb?.(s.n) || panelPic(summaryOf(s.data).ch);
   const areaTxt = (m) => (m.area ? L2(m.area.he, m.area.en) : '');
@@ -257,7 +257,7 @@ export function createHome(root, opts) {
       const reg = o.view === 'register';
       card = `<form class="login${reg ? ' reg' : ''}" novalidate autocomplete="on">
         <div class="ohead"><div class="orow">${badge}<button type="button" class="olink" data-a="${reg ? 'tosignin' : 'toreg'}">${tx(reg ? 'onToIn' : 'onToReg')}</button></div><b>${tx(reg ? 'onRegTitle' : 'onTitle')}</b></div>
-        ${reg ? inviteField(o.inv) : ''}
+        ${reg && o.code ? inviteField(o.inv) : ''}
         <label class="fld"><span>${tx('onUser')}${reg ? ` <i class="ohint">· ${tx('onUserHint')}</i>` : ''}</span><input class="in" name="username" type="text" autocomplete="username" spellcheck="false" autocapitalize="off" maxlength="32" dir="auto" value="${esc(o.u)}"></label>
         <label class="fld"><span>${tx('onPass')}</span><input class="in" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" maxlength="72" dir="auto"></label>
         ${reg ? `<label class="fld"><span>${tx('onPass2')}</span><input class="in" name="password2" type="password" autocomplete="new-password" maxlength="72" dir="auto"></label>` : ''}
@@ -334,6 +334,16 @@ export function createHome(root, opts) {
     Object.assign(st.on, { view, msg, kind, busy: false }); render();
     focusAt(scene.querySelector(focus || (view === 'in' ? '[data-a=signout]' : view === 'restoring' ? '[data-a=settings]' : '.in:not([disabled])')));
   }
+  // Roy 20.11 (the codes are off for now): "Create account" asks for the invitation code unless the server says sign-up
+  // needs none (auth.inviteRequired(): legal_info.invite_required). st.on.code: the field is shown and must be filled in.
+  function checkInvite() {
+    opts.auth?.inviteRequired?.().then((need) => {
+      if (!el.isConnected || st.on.code === need) return;
+      st.on.code = need;
+      if (st.on.view !== 'register' || st.on.busy) return;
+      if (need) onlineView('register'); else scene.querySelector('form.login [data-f=invite]')?.remove(); // (what was typed in the other fields stays)
+    }).catch(() => { /* the code is asked for as before */ });
+  }
   function onlineMsg(text, kind) { st.on.msg = text; st.on.kind = kind; const m = scene.querySelector('.omsg'); if (m) { m.className = 'omsg' + (kind ? ' ' + kind : ''); m.textContent = text; } }
   async function submit() {
     const f = scene.querySelector('form.login'); if (!f || st.on.busy) return;
@@ -350,7 +360,7 @@ export function createHome(root, opts) {
     onlineMsg(tx(reg ? 'onBusyReg' : 'onBusyIn'), '');
     try {
       if (!opts.auth) throw Object.assign(new Error('NOT_CONFIGURED'), { code: 'NOT_CONFIGURED' });
-      if (reg) await opts.auth.register(u.value, p.value, inv.value); else await opts.auth.signIn(u.value, p.value);
+      if (reg) await opts.auth.register(u.value, p.value, inv ? inv.value : ''); else await opts.auth.signIn(u.value, p.value);
       if (!el.isConnected) return;
       onlineView(nextView(), reg ? { msg: tx('onMade'), kind: 'ok' } : {});
     } catch (e) {
@@ -387,7 +397,7 @@ export function createHome(root, opts) {
   async function act(a, b) {
     if (st.leaving) return; // (Roy 19.11: fading out into the world)
     if (a === 'hold' || a === 'login') return; // (held, not clicked: see below; login: the form's submit)
-    if (a === 'toreg' || a === 'tosignin') { opts.sfx?.('ui'); return onlineView(a === 'toreg' ? 'register' : 'signin'); }
+    if (a === 'toreg' || a === 'tosignin') { opts.sfx?.('ui'); if (a === 'toreg') checkInvite(); return onlineView(a === 'toreg' ? 'register' : 'signin'); }
     if (a === 'signout') { opts.sfx?.('ui'); return signOut(); }
     if (a === 'terms') { opts.sfx?.('ui'); const f = scene.querySelector('form.login.fin'); if (f) st.on.fin = finRead(f); st.on.terms = !st.on.terms; render(); return focusAt(scene.querySelector(st.on.terms ? '.oterms' : '[data-a=terms]')); }
     opts.sfx?.('ui');
@@ -468,7 +478,7 @@ export function createHome(root, opts) {
 
   (async () => {
     render();
-    if (opts.online) { st.screen = 'home'; return restoreSession(); }
+    if (opts.online) { st.screen = 'home'; checkInvite(); return restoreSession(); }
     try { st.slots = await opts.loadSlots(); } catch (e) { console.warn('slots', e); st.slots = [1, 2, 3].map((n) => ({ n, data: null })); }
     try { st.cloud = !!(await opts.cloud?.()); } catch { /* */ }
     if (!el.isConnected) return;

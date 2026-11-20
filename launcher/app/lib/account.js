@@ -39,6 +39,18 @@ class Account extends EventEmitter {
     this.recovery = null; // { email, link: false | true, session }
     this.confirmEmail = null; this.notice = null; this.busy = null; this.refreshing = null;
     this.confirm = null; // { email, remember, from: 'register' | 'signin', sentAt (ms | null), resendAt (ms) }
+    // Roy 20.11 (the codes are off for now): true only when the server said that sign-up needs no invitation code
+    // (legal_info.invite_required === false, 20261230100000_invite_optional.sql). A server that does not say, or says
+    // true, or cannot be reached: the code is asked for as before.
+    this.inviteOff = false;
+  }
+  // asks the server whether sign-up needs a code (at the start, and again before a sign-up or a "finish" is checked)
+  async _inviteCheck() {
+    let off = this.inviteOff;
+    try { const li = await this.auth.legalInfo(); off = !!li && typeof li === 'object' && li.invite_required === false; }
+    catch (e) { this.log('legal info', e && e.code); } // (not reached: what was known stays)
+    if (off !== this.inviteOff) { this.inviteOff = off; this.emit('change', this.view()); }
+    return off;
   }
 
   // what the page may know (never a token)
@@ -51,10 +63,11 @@ class Account extends EventEmitter {
       provider: (this.session && this.session.user.provider) || null,
       remember: this.remember, storage: this.vault.mode(),
       need: this.status === 'incomplete' ? {
-        username: !p.has_profile, invite: !!p.needs_invite, problem: p.problem || null,
+        username: !p.has_profile, invite: !!p.needs_invite && !this.inviteOff, problem: p.problem || null,
         birthDate: p.birth_date || null, gender: p.gender || null, termsVersion: p.terms_version || null,
       } : null,
       terms: { version: this.legal.version, minAge: this.legal.minAge },
+      inviteRequired: !this.inviteOff,
       oauth: this.pending && this.pending.kind === 'oauth' ? this.pending.provider : null,
       recovery: this.recovery ? { email: this.recovery.email, link: !!this.recovery.session } : null,
       confirmEmail: this.confirmEmail,
@@ -112,6 +125,7 @@ class Account extends EventEmitter {
   // ---------- start: the remembered session, if any ----------
   async start({ skip = false } = {}) {
     if (skip) return this._set({ status: 'skipped' });
+    this._inviteCheck(); // (not waited for: the forms are drawn with the code until the server says otherwise)
     const saved = this.vault.load();
     if (!saved || !saved.refresh_token) return this._set({ status: 'signed-out' });
     this.saved = saved; this.remember = true;
@@ -161,7 +175,8 @@ class Account extends EventEmitter {
   register(f) {
     return this._run('register', async () => {
       f = f || {};
-      const fields = R.registerProblems(f, this.today());
+      const needInvite = !(await this._inviteCheck());
+      const fields = R.registerProblems(f, this.today(), { needInvite });
       if (Object.keys(fields).length) return { ok: false, error: 'FORM', fields };
       const username = nfkc(f.username);
       const st = await this.auth.usernameStatus(username);
@@ -264,7 +279,7 @@ class Account extends EventEmitter {
       const needUsername = !p.has_profile;
       // a stored birth date cannot change (the server says BIRTH_DATE_LOCKED): it is sent as it is
       const birthDate = p.birth_date || f.birthDate;
-      const needInvite = !!p.needs_invite;
+      const needInvite = !!p.needs_invite && !(await this._inviteCheck()); // (codes off: the server lets the account in without one)
       const fields = R.finishProblems({ ...f, birthDate }, { needUsername, needInvite }, this.today());
       if (Object.keys(fields).length) return { ok: false, error: 'FORM', fields };
       if (needUsername) {

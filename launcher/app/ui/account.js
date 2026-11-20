@@ -123,8 +123,9 @@
       h.textContent = T.g_title_register; sub.textContent = T.g_sub_register;
       form.append(el('p', { class: 'g-switch wide g-switch-top' }, T.g_have_account + ' ', link(T.g_signin_link, () => { keepDraft(); go('signin'); }, 'g-tosignin')));
       const pw = text('password', 'password', 'new-password', { max: 200 });
+      // (Roy 20.11: no code field while the server says sign-up needs none; account.inviteRequired, lib/account.js)
+      if (a.inviteRequired !== false) form.append(inviteField({ wide: true }));
       form.append(
-        inviteField({ wide: true }),
         field('username', T.g_username, text('username', 'text', 'username', { max: 32 }), { hint: T.g_username_hint }),
         field('email', T.g_email, text('email', 'email', 'email')),
         field('password', T.g_password, pw),
@@ -275,7 +276,7 @@
   function problems(p, v) {
     const today = new Date();
     if (p === 'signin') return R.signInProblems(v);
-    if (p === 'register') return R.registerProblems(v, today);
+    if (p === 'register') return R.registerProblems(v, today, { needInvite: !(acc && acc.inviteRequired === false) });
     if (p === 'forgot') { const e = R.emailProblem(v.email); return e ? { email: e } : {}; }
     if (p === 'reset') return R.resetProblems({ ...v, code: acc && acc.recovery && acc.recovery.link ? '000000' : v.code, email: acc && acc.recovery && acc.recovery.email });
     if (p === 'confirm') { const c = R.codeProblem(v.code); return c ? { code: c } : {}; }
@@ -376,7 +377,7 @@
     $('#gate').hidden = !p;
     cine(!!p);
     if (!p) { curPage = null; return false; }
-    const k = [p, L, a.status, a.need ? JSON.stringify(a.need) : '', a.recovery ? a.recovery.link : '', a.confirmEmail || '', a.confirm ? a.confirm.from + a.confirm.sent : '', a.storage].join('|');
+    const k = [p, L, a.status, a.need ? JSON.stringify(a.need) : '', a.recovery ? a.recovery.link : '', a.confirmEmail || '', a.confirm ? a.confirm.from + a.confirm.sent : '', a.storage, a.inviteRequired === false ? 'nocode' : ''].join('|');
     if (k !== key) {
       const wasIn = $('#gate').contains(document.activeElement);
       key = k; curPage = p; build(p);

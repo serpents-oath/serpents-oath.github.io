@@ -190,7 +190,8 @@ export class FakeAuth {
 
     // ---- the account functions (PostgREST /rpc)
     const fn = P.startsWith('/rest/v1/rpc/') ? P.slice(13) : null;
-    if (fn === 'legal_info') return send(200, { terms_version: this.termsVersion, min_age: 13 });
+    // (legalInvite: undefined = a server before 20261230100000_invite_optional.sql, which does not say; else what it says)
+    if (fn === 'legal_info') return send(200, { terms_version: this.termsVersion, min_age: 13, ...(this.legalInvite === undefined ? {} : { invite_required: this.legalInvite }) });
     if (fn === 'username_status') { const pr = R.usernameProblem(j.p_username); return send(200, pr ? 'INVALID:' + pr : this.byName(j.p_username) ? 'TAKEN' : 'AVAILABLE'); }
     if (fn === 'login_email') { const usr = this.byName(j.p_username); return send(200, usr && usr.password && usr.password === j.p_password ? usr.email : null); }
     if (fn === 'account_status') { const w = this.who(req); return w ? send(200, this.status(w)) : send(401, { code: 'PGRST301', message: 'JWT expired' }); }

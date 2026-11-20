@@ -57,7 +57,8 @@ export async function startPg({ db = 'jobs_test', upTo = null, completeProfiles 
   for (const f of all) if (!upTo || f.slice(0, upTo.length) <= upTo) file(path.join(dir, f));
   if (completeProfiles) psql(['-d', db], TEST_COMPLETE_PROFILES);
   // registration is closed by invitation codes in production (20261116120000_invite_codes.sql); the game's tests sign up freely
-  if (!invites) psql(['-d', db], `do $$ begin if to_regclass('private.invite_config') is not null then update private.invite_config set required = false; end if; end $$;`);
+  // (20261230100000_invite_optional.sql switches them off in the migrations: a test that asks for them switches them on)
+  psql(['-d', db], `do $$ begin if to_regclass('private.invite_config') is not null then update private.invite_config set required = ${invites ? 'true' : 'false'}; end if; end $$;`);
   const withUid = (sql, uid) => (uid ? `set test.uid = '${uid}';\n` : `set test.uid = '';\n`) + sql;
   return {
     db, files: all,

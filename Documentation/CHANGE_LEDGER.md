@@ -3,6 +3,28 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — Invitation codes switched off for now (branch `noinvite`)
+- **Asked (Roy 20.11):** "I also want you to cancel, for now, the codes that must be entered in order to register."
+- **Changed:** the invitation system stays whole; it is only switched off. New `20261230100000_invite_optional.sql`: `update
+  private.invite_config set required = false;` and `public.legal_info()` now also returns `invite_required`
+  (`private.invite_required()`; same grants). The sign-up forms ask the server: only an exact `invite_required === false`
+  hides the code field and skips its check; a server that does not say, says true or cannot be reached asks for the code as
+  before. Launcher: `lib/account.js` (`_inviteCheck()` at the start and before every register / finish; `view().inviteRequired`;
+  `need.invite`), `ui/rules.js registerProblems(f, today, { needInvite })`, `ui/account.js` (register form, the page key). Game
+  (`js/home.js` "Create account", `js/online/client.js inviteRequired()`): the same rule. Texts and layout untouched.
+- **Back on (no new release):** `update private.invite_config set required = true;` in the SQL Editor; the field returns on the
+  next sign-up. Accounts made while the codes were off have no code: to keep them in, first run `insert into
+  private.invite_grandfathered (account_id) select id from auth.users on conflict do nothing;` (both lines are in the file's
+  header). Running the file (or `setup.sql`) again switches the codes off again.
+- **Google accounts waiting for a code:** let in by the server as soon as the SQL runs (`private.invited()`), nothing to do.
+- **Test harnesses:** `tests/sql/pg.mjs` and `server/supabase/test/stack.mjs` now set the switch both ways (`invites: true`
+  turns it on after the migrations, which now end with it off).
+- **Verified:** `node --test launcher/test/account.test.mjs` 31/31 (5 new: off, on / silent / down server, back on, Google
+  finish); `tests/invite_optional_sql.mjs` 21/21; `tests/bank_invite_sql.mjs` 34/34; `tests/account_sql.mjs` 57/57;
+  `tests/security_sql.mjs` 28/28; `tests/invite_optional_home.mjs` 17/17 (headless Chromium 960x540, the game's form against a
+  stand-in server); `make-setup --check` clean. **Not run:** the launcher's Electron e2e (`launcher/test/e2e-account.mjs`), the
+  docker stack tests, the live DB (never touched). The website's sign-up (separate repo) still shows the code field.
+
 ## 2026-11-20 — Tartarus: 43,200 hit points, up to 20 chosen, every blow a fixed count (branch `tart4`)
 - **Asked (Roy 20.11):** "Make the calculation: 20 people take part, each one deals about 12 every second, and the fight should be
   about 3 minutes. So Tartarus's HP = 12 x 20 x 60 x 3 = 43,200. That's it." (and earlier: "make the HP low and regardless of level").

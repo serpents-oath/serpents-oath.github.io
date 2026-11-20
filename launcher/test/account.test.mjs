@@ -360,6 +360,25 @@ test('Google: system browser + loopback + PKCE; no profile yet -> "finish your a
   const again = mk(); await again.start(); assert.equal(again.status, 'signed-in');
 });
 
+// (Roy 20.11: the codes are off for now; the other tests of that are at the end of this file)
+test('codes off: a Google account that was waiting for a code finishes without one (no redeem_invite)', async (t) => {
+  const { fa, mk } = await setup(t);
+  const acct = mk();
+  await acct.start();
+  let r = await acct.oauth('google', { remember: false });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.view().need.invite, true, 'codes on: asked for');
+  fa.invites = false; fa.legalInvite = false; // update private.invite_config set required = false;
+  r = await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.status, 'signed-in');
+  assert.equal(fa.log.filter((l) => l.path.endsWith('/redeem_invite')).length, 0);
+  // and a new Google account while the codes are off is never asked for one
+  const b = mk(); await b.start(); await b._inviteCheck();
+  await new Promise((res) => setTimeout(res, 400)); // (the first sign-in's loopback port closes 300 ms after its answer)
+  fa.oauthIdentity.google = { ...fa.oauthIdentity.google, email: 'second.gamer@gmail.com' };
+  r = await b.oauth('google', { remember: false });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(b.status, 'incomplete'); assert.equal(b.view().need.invite, false);
+});
+
 test('Facebook is gone (Roy 2.11, v5): refused before any browser opens; the loopback refuses a wrong nonce; cancel', async (t) => {
   let opened = 0;
   const { acct } = await setup(t, { openUrl: async () => { opened++; } });
@@ -470,6 +489,56 @@ test('the launcher\'s legal texts are the game\'s (tools/sync-legal.mjs) and com
   const mig = fs.readFileSync(path.join(here, '..', '..', 'server', 'supabase', 'migrations', '20261109160000_account_profile.sql'), 'utf8');
   assert.ok(mig.includes(`"terms_version": "${LEGAL.version}", "min_age": ${LEGAL.minAge}`));
 });
+// ---------------------------------------------------------------------------------------------------- the codes off (Roy 20.11)
+test('rules: the registration form does not check the code only when needInvite is exactly false', () => {
+  assert.deepEqual(R.registerProblems(regForm({ inviteCode: '' }), TODAY, { needInvite: false }), {});
+  assert.deepEqual(R.registerProblems(regForm({ inviteCode: 'x' }), TODAY, { needInvite: false }), {}, 'not validated at all');
+  assert.equal(R.registerProblems(regForm({ inviteCode: '' }), TODAY, { needInvite: true }).inviteCode, 'EMPTY');
+  assert.equal(R.registerProblems(regForm({ inviteCode: '' }), TODAY, {}).inviteCode, 'EMPTY');
+  assert.equal(R.registerProblems(regForm({ inviteCode: '' }), TODAY).inviteCode, 'EMPTY', 'as before when nothing is said');
+});
+
+test('codes off (legal_info.invite_required = false): register asks for no code and signs up without one', async (t) => {
+  const { fa, acct } = await setup(t, { fa: { invites: false } });
+  fa.legalInvite = false;
+  assert.equal(acct.view().inviteRequired, true, 'before the server answers: the code is asked for');
+  await acct.start(); await acct._inviteCheck();
+  assert.equal(acct.view().inviteRequired, false);
+  const r = await acct.register(regForm({ inviteCode: '' }));
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.status, 'signed-in');
+  assert.ok(fa.byName('perseus'));
+  assert.equal(fa.codes.get(CODE), null, 'no code was used');
+});
+
+test('codes on: a server that says invite_required = true, one that does not say, and one that is down all ask for the code', async (t) => {
+  for (const says of [true, undefined, null, 'false', 0]) {
+    const { fa, acct } = await setup(t);
+    fa.legalInvite = says;
+    await acct.start(); await acct._inviteCheck();
+    assert.equal(acct.view().inviteRequired, true, String(says));
+    const r = await acct.register(regForm({ inviteCode: '' }));
+    assert.equal(r.ok, false); assert.equal(r.fields.inviteCode, 'EMPTY', String(says));
+    assert.equal(fa.log.filter((l) => l.path === '/auth/v1/signup').length, 0);
+  }
+  const { fa, acct } = await setup(t);
+  await acct.start(); fa.down = true;
+  assert.equal(await acct._inviteCheck(), false); assert.equal(acct.view().inviteRequired, true, 'not reached: asked for');
+});
+
+test('the codes are turned back on in the DB: the next sign-up asks for the code again (no new launcher)', async (t) => {
+  const { fa, acct } = await setup(t, { fa: { invites: false } });
+  fa.legalInvite = false;
+  await acct.start(); await acct._inviteCheck();
+  assert.equal(acct.view().inviteRequired, false);
+  const seen = []; acct.on('change', (v) => seen.push(v.inviteRequired));
+  fa.invites = true; fa.legalInvite = true; // update private.invite_config set required = true;
+  let r = await acct.register(regForm({ inviteCode: '' }));
+  assert.equal(r.ok, false); assert.equal(r.fields.inviteCode, 'EMPTY');
+  assert.equal(acct.view().inviteRequired, true); assert.ok(seen.includes(true), 'the page is told (the field comes back)');
+  r = await acct.register(regForm());
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(fa.codes.get(CODE), fa.byName('perseus').id);
+});
+
 test('the launcher talks to the game\'s own Supabase project (the same public URL and key as js/online/config.js)', () => {
   const cfg = fs.readFileSync(path.join(here, '..', '..', 'js', 'online', 'config.js'), 'utf8');
   assert.ok(cfg.includes(`'${OFFICIAL.supabaseUrl}'`)); assert.ok(cfg.includes(`'${OFFICIAL.supabaseKey}'`));
