@@ -14,7 +14,9 @@
 //     to the whole run with the room and who played it; every page whose hero stands in that room shows it with the boing, a
 //     page in another room shows neither. A second client is not simulated (one page, the dev start): the event the host
 //     sent is handed to this page's own handler (pq.event, as net.js delivers it) as a party member's, with her hero moved
-//     into another room and back into the stones' room;
+//     into another room and back into the stones' room; after NOPE (Roy 20.11, "you can simply try again, you don't have
+//     to hear the melody again, but it's possible") the same song, not sung again by itself, sung when the echo stone is used,
+//     and the right notes at once finish it;
 //   * the camera: while the task is open and she is in the room, it looks at the middle of the stones and the party and steps
 //     back by the least that keeps them all on screen (all points inside the HUD-safe box, 4% nearer would leave one out); back
 //     on her when the songs are played.
@@ -152,6 +154,16 @@ try {
       put('gr_glade'); out.otherRoom = shown(); put('gr_stream'); out.otherRoom2 = shown(); put('gr_stones'); out.sameRoom = shown();
       H.pos.x = at0.x; H.pos.z = at0.z; H.pos.y = g.world.ground(at0.x, at0.z);
       out.boing = window.__sfx.includes('boing'); out.afterWrong = ms.n;
+      // retry (Roy 20.11): after NOPE she simply plays again: the same song, no new one, the echo stone does not sing it again
+      // by itself (it still does when used), and the right notes at once finish the song
+      const before = JSON.stringify(song); window.__sfx.length = 0;
+      await __step(4); await new Promise((r) => setTimeout(r, 400 + song.length * 750 + 300));
+      out.resung = window.__sfx.filter((n) => /^pan_/.test(n)).length; out.sameSong = JSON.stringify(pq.seqOf(M, 0)) === before && (ms.rd || 0) === 0 && ms.n === 0;
+      window.__sfx.length = 0; pq._singUntil = 0; pq.playSeq(st, M); await new Promise((r) => setTimeout(r, 400 + song.length * 750 + 300));
+      out.onDemand = window.__sfx.filter((n) => /^pan_/.test(n));
+      for (const i of song) pq.useStone(st, M, i);
+      out.retryRd = ms.rd; out.retryN = ms.n;
+      Object.assign(ms, { n: 0, rd: 0 }); // (back to the first song for the rounds below)
       // a page that is not the host sends its note; the host's apply decides (here: the host page itself applies what it is sent)
       out.host = run.host();
       // the three songs
@@ -177,6 +189,9 @@ try {
     ok('a party member in the same room sees the big NOPE and hears the boing', K.sameRoom?.nope && K.sameRoom.boing, K.sameRoom);
     ok('a party member in another room sees no NOPE and hears no boing', !K.otherRoom?.nope && !K.otherRoom.boing && !K.otherRoom2?.nope && !K.otherRoom2.boing, [K.otherRoom, K.otherRoom2]);
     ok('...and the song starts again', K.afterWrong === 0, K.afterWrong);
+    ok('...the same song (no new one), and the echo stone does not sing it again by itself', K.sameSong === true && K.resung === 0, [K.sameSong, K.resung]);
+    ok('...it still sings it when used (on demand)', JSON.stringify(K.onDemand) === JSON.stringify(K.song0), [K.onDemand, K.song0]);
+    ok('...and she can play it again at once: the right notes straight after NOPE finish the song', K.retryRd === 1 && K.retryN === 0, [K.retryRd, K.retryN]);
     ok('three songs, 3, 4 and 5 notes, each one opening the next; the last ends the task', JSON.stringify(K.lens) === '[3,4,5]' && K.rd0 === 1 && K.rd1 === 2 && K.done, K);
     ok('no note twice in a row; the songs come from the run\'s seed (the same on every page)', !K.rep0 && !K.rep1 && !K.rep2 && K.same);
     ok('the camera comes back onto her once the songs are played', K.after === 'free', K.after);

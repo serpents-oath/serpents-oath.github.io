@@ -4,6 +4,9 @@
 // (apply: the host's check, one song per round; seqOf / drawSong: the songs). Here, on each page:
 //   * sing: the echo stone sings the round's song by sound alone (each stone's own note, no light, no glyph, no order shown);
 //     it sings by itself a moment after the task opens and after each round, and again whenever the echo stone is used;
+//     a wrong note (Roy 20.11: "after NOPE you can simply try again, you don't have to hear the melody again, but it's
+//     possible") keeps the round's song and does not make it sing again by itself (heard is per round, not per try): she
+//     plays again at once, or uses the echo stone to hear it;
 //   * the camera: while the task is open and her hero stands in its room, the follow camera (main.js g.cam.focus, as deathfx.js
 //     and deep.js hold it; she keeps her controls) looks at the middle of every stone, the echo stone and every living party
 //     member in the room, and steps back by the least that keeps them all on the screen (inside a margin for the HUD); never
