@@ -1,11 +1,13 @@
 // BETA ONLINE, SPECIAL EVENT "TARTARUS" (Roy 19.11: "build the TARTARUS special boss event"; spec: SerpentsOath_TARTARUS_
-// Special_Event_Implementation.md, GM spec section E). The rules as pure functions and numbers: no DOM, no three.js. Node
-// imports this file (tests/tartarus_rules.mjs plays a whole fight on paper; tests/tartarus_sql.mjs checks that the SQL of
+// Special_Event_Implementation.md, GM spec section E; Roy 20.11: "Lower the boss's HP, make it low regardless of level. It should
+// take 3 minutes to kill him" -> baseHp, hpExp, handExp, targetMinS/MaxS). The rules as pure functions and numbers: no DOM,
+// no three.js. Node imports this file (tests/tartarus_rules.mjs plays a whole fight on paper; tests/tartarus_sql.mjs checks that the SQL of
 // server/supabase/migrations/20261227100000_tartarus_event.sql keeps the same numbers and answers alike).
 //   TT            the numbers (the notice, the 10 places, the arena, the hit points, the phases, the hands, the shield, the seal)
 //   SITES         the catalog of places the land can open (never a city: validated flat, dry, off the roads, 300 m+ from a place)
 //   levelW        what a character of a level adds to the boss's hit points (1 at level 200: the benchmark of the spec)
-//   bossHpFor     the boss's hit points for the levels of the chosen (ten at level 200: TT.baseHp)
+//   bossHpFor     the boss's hit points for the levels of the chosen (ten at level 200: TT.baseHp); handHpFor: a hand's (bigger
+//                 for a small party)
 //   stageOf       the state machine's stage a view is in, by the server's clock (announced -> erupt -> fight -> ...)
 //   activeHands   which of the six hands are up (the server and every page agree: the view's hands, the phase, the size)
 //   shieldAt      the Chains of Erebus (phases III and IV): up or not, by the clock, until both anchors break
@@ -32,18 +34,20 @@ export const TT = {
   level: 200,          // the benchmark level
   refDps: 1965000,     // one level-200 character's single-target damage a second on a dummy, on-level gear: the mean of the four
                        // jobs (tools/dungeon_calib.mjs --dungeon starfall, 19.11: 1.87M / 1.99M / 2.25M / 1.75M)
-  baseHp: 6500000000,  // ten at level 200 (tests/tartarus_rules.mjs: the strong party's fight is 7 min+, an ordinary one's 9-11)
-  hpExp: 1.1,          // fewer than ten: hit points x (sum of the levels' weights / 10) ^ hpExp (a small party loses uptime too)
+  baseHp: 1400000000,  // ten at level 200. Roy 20.11 ("lower the boss's HP ... 3 minutes to kill him", at any level): an ordinary
+                       // ten ~3:05 from GOOD LUCK to TARTARUS SEALED, gates, shield, seal and dodging included (tests/tartarus_rules.mjs)
+  hpExp: 1.15,         // the party's size: hit points x (sum of the levels' weights / 10) x (n / 10) ^ (hpExp - 1) (a small party
+                       // loses more of its time to walking and dodging, so it gets a little less than its share)
   capMul: 3, burstS: 25, // a report is taken up to capMul x refDps x her level's weight a second, a bucket burstS deep
   phases: [1, .75, .5, .25], phaseHoldS: 6, // the phase gates: the pool stops at each one for phaseHoldS (no burst skips a phase)
-  hands: 6, handsByPhase: [3, 4, 4, 5], handHpFrac: .035, handRespawnS: 14,
+  hands: 6, handsByPhase: [3, 4, 4, 5], handHpFrac: .035, handExp: 1, handRespawnS: 14, // handExp: a small party's hands are bigger (handHpFor)
   shield: { firstS: 8, everyS: 50, maxS: 18, anchors: 2, anchorHpFrac: .011 }, // Chains of Erebus (from phase III)
   seal: { frac: .08, windowS: 45, restS: 5 },  // The Final Seal: the last 8% is the hands' own; a window missed heals the standing ones
   fightMaxS: 1200,     // s: the abyss closes by itself (failed)
   lootWindowS: 120,    // s after the seal: the premium drops lie in the arena
   restoreS: 15,        // s: the land closes (the pages restore the world)
   cooldownS: 900,      // s after an event before the next may start
-  targetMinS: 420, targetMaxS: 660,
+  targetMinS: 120, targetMaxS: 240, // Roy 20.11: about 3 minutes for any party of 1-10 at any level (was 7-11 minutes)
   reviveS: 12,         // s a fallen one waits before rising at the arena's near edge
   premiumShare: .3,    // premium drops = ceil(chosen x this), one per character at most
 };
@@ -77,9 +81,16 @@ export function levelW(L) {
 }
 export function bossHpFor(levels, { baseHp = TT.baseHp, hpExp = TT.hpExp, levelScale = true } = {}) {
   const n = levels.length; if (!n) return 0;
-  const sum = levelScale ? levels.reduce((a, L) => a + levelW(L), 0) : n;
-  return Math.max(1000, Math.round(baseHp * Math.pow(sum / TT.maxPlayers, hpExp) / 100) * 100);
+  const sum = levelScale ? levels.reduce((a, L) => a + levelW(L), 0) : n, M = TT.maxPlayers;
+  // Roy 20.11 ("3 minutes at any level"): the levels count linearly (the pool follows the party's damage, so a level-60 ten
+  // and a level-200 ten take alike); hpExp works on the party's size alone (a small party loses more time walking between
+  // hands and dodging every blow, so it gets less than its share). Ten of one level: baseHp x weight x (n / 10) ^ hpExp.
+  return Math.max(1000, Math.round(baseHp * (sum / M) * Math.pow(Math.min(n, M) / M, hpExp - 1) / 100) * 100);
 }
+// a hand's hit points (the same for the six; set at the lock). Roy 20.11: a small party has bigger hands, (10 / n) ^ handExp
+// times the share of ten: one alone has fewer hands to break and walk between, so she seals it in about the time ten do
+export const handHpFor = (hp, n, { handHpFrac = TT.handHpFrac, handExp = TT.handExp } = {}) =>
+  Math.max(1, Math.round(hp * handHpFrac * Math.pow(TT.maxPlayers / Math.max(1, Math.min(TT.maxPlayers, n)), handExp || 0)));
 // the most a character may report a second (the bucket's rate), and the bucket's depth
 export const capRate = (level, { refDps = TT.refDps, capMul = TT.capMul } = {}) => refDps * capMul * Math.max(levelW(level), .0005);
 

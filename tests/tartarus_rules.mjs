@@ -7,13 +7,14 @@
 //   * the phase gates hold the pool; a hand that is down takes nothing; the shield refuses the hands until the anchors break;
 //     the Final Seal: the last 8% is the hands' own, a missed window heals the standing ones
 //   * rewards: only the chosen who were there, the same roll on every claim, one premium each
-//   * THE FIGHT ON PAPER (the spec's 7-minute floor): ten level-200 characters with the project's own damage numbers
-//     (tools/dungeon_calib.mjs: TT.refDps) fight the stand-in server with the land's real schedule; time lost to dodging,
+//   * THE FIGHT ON PAPER (Roy 20.11: "It should take 3 minutes to kill him", at any level): parties of 1, 5 and 10 at levels
+//     30, 100 and 200 with the project's own damage numbers (tools/dungeon_calib.mjs: TT.refDps x levelW) fight the stand-in
+//     server with the land's real schedule, from GOOD LUCK (the eruption's end) to TARTARUS SEALED; time lost to dodging,
 //     walking between hands, the gates, the shield and the seal is played, not assumed. STRONG = +25% damage (best gear, party
-//     buffs) and clean dodging; ORDINARY = on-level gear, slower feet. Printed: the kill time and the phase times.
-//     This is a simulation of the rules, not ten real players (said so in docs/tartarus_event.md).
+//     buffs) and clean dodging; ORDINARY = on-level gear, slower feet. One alone is played twice: melee and ranged. Printed:
+//     the table of kill times (docs/tartarus_event.md keeps a copy). A simulation of the rules, not real players.
 //   node tests/tartarus_rules.mjs
-import { TT, SITES, PARTS, PHASE, HAND_SLOTS, ANCHORS, MAW, lint, attacksAt, resolve, inShape, bossHpFor, handsFor, sealHandsFor, levelW, phaseOf, partSpan, premiumCount, shieldAt } from '../js/online/events/tartarus/core.js';
+import { TT, SITES, PARTS, PHASE, HAND_SLOTS, ANCHORS, MAW, lint, attacksAt, resolve, inShape, bossHpFor, handHpFor, handsFor, sealHandsFor, levelW, phaseOf, partSpan, premiumCount, shieldAt } from '../js/online/events/tartarus/core.js';
 import { devTartarusServer } from '../js/online/events/tartarus/server.js';
 
 let pass = 0, fail = 0;
@@ -40,6 +41,9 @@ ok('lint: every blow warned, none over half her hit points, the shield down more
 }
 ok('hands up: 3 / 4 / 4 / 5 for ten, fewer for one; the seal 6 and 3', [0, 1, 2, 3].map((p) => handsFor(p, 10)).join() === '3,4,4,5' && handsFor(0, 1) === 1 && sealHandsFor(10) === 6 && sealHandsFor(1) === 3);
 ok('hit points: ten at 200 = base; fewer or lower = less', bossHpFor(Array(10).fill(200)) === TT.baseHp && bossHpFor([200]) < TT.baseHp / 10 && bossHpFor(Array(10).fill(150)) < TT.baseHp * .4, [bossHpFor([200]), bossHpFor(Array(10).fill(150))]);
+ok('hit points follow the levels linearly (ten of a level = base x its weight) and the size by (n / 10) ^ hpExp', [30, 60, 100, 150].every((L) => Math.abs(bossHpFor(Array(10).fill(L)) - TT.baseHp * levelW(L)) <= 50)
+  && [1, 5].every((n) => Math.abs(bossHpFor(Array(n).fill(100)) / (TT.baseHp * levelW(100) * Math.pow(n / 10, TT.hpExp)) - 1) < 1e-4), [1, 5, 10].map((n) => bossHpFor(Array(n).fill(100))));
+ok('a hand: 3.5% of the pool for ten, bigger for a small party ((10 / n) ^ handExp)', handHpFor(1e9, 10) === 35e6 && handHpFor(1e9, 5) === Math.round(35e6 * Math.pow(2, TT.handExp)) && handHpFor(1e9, 1) > handHpFor(1e9, 5));
 ok('the sites: ten, all different, none within 250 m of another', SITES.length >= 8 && SITES.every((a, i) => SITES.every((b, j) => i === j || Math.hypot(a.x - b.x, a.z - b.z) > 250)));
 
 // ------------------------------------------------------------------ the state machine (the stand-in)
@@ -95,14 +99,15 @@ const world = ({ levels = Array(14).fill(200), cfg = {}, seed = 7 } = {}) => {
 }
 
 // ------------------------------------------------------------------ the fight on paper
-// P: [{id, dps, melee}]; skill: 1 clean dodging .. 1.4 slow feet. Plays the stand-in server with the land's real schedule.
-function fight({ n = 10, level = 200, dpsMul = 1, skill = 1, seed = 11, cfg = {}, quiet = false } = {}) {
+// P: [{id, dps, melee}]; skill: 1 clean dodging .. 1.4 slow feet; ranged: the first is a ranged one (melee and ranged take turns)
+// Plays the stand-in server with the land's real schedule.
+function fight({ n = 10, level = 200, dpsMul = 1, skill = 1, seed = 11, cfg = {}, quiet = false, ranged = false } = {}) {
   const W = world({ levels: Array(n).fill(level), cfg, seed }), { sv, as } = W;
   const s = sv.start({ notice_s: 20 });
   W.adv(10); for (let i = 0; i < n; i++) as('c' + i, 'tartarus_attend', { p_x: s.x, p_z: s.z });
   W.adv(11 + TT.eruptS);
   let v = as('c0', 'tartarus_state'); if (v.state !== 'active') throw new Error('not active');
-  const fight0 = v.fight_at / 1000, P = v.roster.map((r, i) => ({ id: r.id, dps: TT.refDps * levelW(level) * dpsMul, melee: i % 2 === 0, busy: 0, tgt: -1, acc: 0, x: 0, z: 0, lost: 0 }));
+  const fight0 = v.fight_at / 1000, P = v.roster.map((r, i) => ({ id: r.id, dps: TT.refDps * levelW(level) * dpsMul, melee: (i + (ranged ? 1 : 0)) % 2 === 0, busy: 0, tgt: -1, acc: 0, x: 0, z: 0, lost: 0 }));
   const DT = .25, stand = (p) => { // where she stands to strike her target
     const S = p.tgt >= 6 ? ANCHORS[p.tgt - 6] : HAND_SLOTS[p.tgt] || { x: 0, z: 0 }, d = Math.hypot(S.x, S.z) || 1, back = p.melee ? 3.2 : 11;
     const side = ((P.indexOf(p) % 5) - 2) * (p.melee ? .5 : .28), cx = -S.x / d, cz = -S.z / d;
@@ -152,20 +157,26 @@ function fight({ n = 10, level = 200, dpsMul = 1, skill = 1, seed = 11, cfg = {}
   return { secs, state: v.state, v, W, s, phaseT, sealWaves };
 }
 {
-  console.log('  THE FIGHT ON PAPER (ten level-200, the project\'s damage numbers; a simulation of the rules, not ten players):');
-  const strong = [11, 12, 13].map((seed) => fight({ dpsMul: 1.25, skill: 1, seed }));
-  const ordinary = [11, 12, 13].map((seed) => fight({ dpsMul: 1, skill: 1.35, seed }));
-  const mean = (a) => a.reduce((x, y) => x + y.secs, 0) / a.length;
-  ok('STRONG coordinated ten at level 200 (+25% damage, clean dodging): sealed, never before 7:00', strong.every((r) => r.state === 'defeated' && r.secs >= TT.targetMinS), strong.map((r) => Math.round(r.secs)));
-  ok('...and inside the 7-11 minute band', mean(strong) >= TT.targetMinS && mean(strong) <= TT.targetMaxS, Math.round(mean(strong)));
-  ok('an ORDINARY ten at level 200 seals it too, within the 20 minutes', ordinary.every((r) => r.state === 'defeated' && r.secs < TT.fightMaxS && r.secs > mean(strong)), ordinary.map((r) => Math.round(r.secs)));
+  console.log('  THE FIGHT ON PAPER (from GOOD LUCK to TARTARUS SEALED; the project\'s damage numbers; a simulation of the rules, not players):');
+  const mm = (x) => `${Math.floor(Math.round(x) / 60)}:${String(Math.round(x) % 60).padStart(2, '0')}`, mean = (a) => a.reduce((x, y) => x + y.secs, 0) / a.length;
+  const KIND = { ordinary: { dpsMul: 1, skill: 1.35 }, strong: { dpsMul: 1.25, skill: 1 } }, SEEDS = [11, 12, 13], LV = [30, 100, 200], N = [1, 5, 10];
+  const runs = {}; // runs[kind][level][n | '1r'] = [fights]
+  for (const kind of Object.keys(KIND)) for (const level of LV) for (const n of [...N, '1r']) ((runs[kind] ||= {})[level] ||= {})[n] = SEEDS.map((seed) => fight({ n: n === '1r' ? 1 : n, level, seed, ranged: n === '1r', quiet: true, ...KIND[kind] }));
+  console.log('      | party | level | 1 alone (melee / ranged) | 5 | 10 |');
+  console.log('      |---|---|---|---|---|');
+  for (const kind of Object.keys(KIND)) for (const level of LV) { const R = runs[kind][level]; console.log(`      | ${kind} | ${level} | ${mm(mean(R[1]))} / ${mm(mean(R['1r']))} | ${mm(mean(R[5]))} | ${mm(mean(R[10]))} |`); }
+  const all = Object.values(runs).flatMap((a) => Object.values(a).flatMap((b) => Object.values(b).flat()));
+  ok('every party in the table seals it, within the 20 minutes', all.every((r) => r.state === 'defeated'), all.filter((r) => r.state !== 'defeated').length);
+  const O = runs.ordinary;
+  ok('an ORDINARY ten at level 200: about 3 minutes (2:45-3:20)', mean(O[200][10]) >= 165 && mean(O[200][10]) <= 200, Math.round(mean(O[200][10])));
+  ok(`every ORDINARY party of 1, 5 or 10 at levels 30, 100, 200: within ${mm(TT.targetMinS)}-${mm(TT.targetMaxS)} (one alone: melee and ranged together)`,
+    LV.every((L) => [mean([...O[L][1], ...O[L]['1r']]), mean(O[L][5]), mean(O[L][10])].every((x) => x >= TT.targetMinS && x <= TT.targetMaxS)));
+  ok('the level does not change the length (each size: levels 30, 100, 200 within 10% of each other)', Object.values(runs).every((K) => [...N, '1r'].every((n) => { const xs = LV.map((L) => mean(K[L][n])); return Math.max(...xs) / Math.min(...xs) <= 1.1; })));
+  const strong = runs.strong[200][10];
+  ok('a STRONG ten is quicker than an ordinary one, and still over two minutes', mean(strong) < mean(O[200][10]) && strong.every((r) => r.secs >= 120), strong.map((r) => Math.round(r.secs)));
   ok('every phase is played (no burst skips one): four phase times, each a gate apart or more', strong.every((r) => r.phaseT.length === 4 && r.phaseT.every((t, i) => !i || t - r.phaseT[i - 1] >= TT.phaseHoldS)));
-  const solo = fight({ n: 1, dpsMul: 1, skill: 1.2, seed: 5 }), five = fight({ n: 5, dpsMul: 1, skill: 1.2, seed: 5 });
-  ok('one alone and five: playable, scaled (sealed within the time)', solo.state === 'defeated' && five.state === 'defeated', [Math.round(solo.secs), Math.round(five.secs)]);
-  const low = fight({ n: 10, level: 100, dpsMul: 1, skill: 1.2, seed: 5 });
-  ok('ten at level 100: the hit points follow the levels of the chosen (sealed in a like time)', low.state === 'defeated' && low.v.boss_hp < TT.baseHp * .2, [Math.round(low.secs), low.v.boss_hp]);
   const cheat = fight({ dpsMul: 50, skill: 0, seed: 3, quiet: true });
-  ok('a forged page (x50 damage, never dodging): the allowances and the gates still hold it over a minute and a half', cheat.secs > 90, Math.round(cheat.secs));
+  ok('a forged page (x50 damage, never dodging): the allowances and the gates still hold it over a minute', cheat.secs > 60, Math.round(cheat.secs));
 
   // ---------------------------------------------------------------- the rewards of that fight
   const { W, s, v } = strong[0], { sv, as } = W, ids = v.roster.map((r) => r.id);
@@ -188,7 +199,7 @@ function fight({ n = 10, level = 200, dpsMul = 1, skill = 1, seed = 11, cfg = {}
 }
 {
   // a hand-made run of the gates, the shield and the seal with a small boss (one player, big allowance)
-  const W = world({ levels: [200], cfg: { capMul: 400, phaseHoldS: 6 } }), { sv, as } = W;
+  const W = world({ levels: [200], cfg: { capMul: 400, phaseHoldS: 6, handExp: 0 } }), { sv, as } = W; // (handExp 0: a hand smaller than a phase)
   const s = sv.start({ notice_s: 20 }); W.adv(10); as('c0', 'tartarus_attend', { p_x: s.x, p_z: s.z }); W.adv(11 + TT.eruptS + 40);
   let v = as('c0', 'tartarus_state'); const hp = v.boss_hp;
   const hit = (h, d) => (v = as('c0', 'tartarus_hit', { p_event: s.id, p_hand: h, p_dmg: d }));

@@ -18037,19 +18037,22 @@ on conflict (id) do update set kind = excluded.kind;
 -- Errors (raised): NOT_SIGNED_IN, NOT_FOUND, NO_EVENT, NOT_CHOSEN, NOT_ACTIVE, HIT_INVALID, NOT_DONE, NOT_ELIGIBLE,
 --   GEAR_INVALID. Refusals come back as {ok: false, code}: COOLDOWN, NO_SITE, SLOT_TAKEN, ALREADY_HAVE, WINDOW_OVER.
 -- Rollback: nothing else calls this file; without a start no row is ever made. It can be run again.
+-- Roy 20.11 ("Lower the boss's HP, make it low regardless of level. It should take 3 minutes to kill him"): base_hp 1.4e9,
+-- hp_exp 1.15 on the party's size only, hand_exp 1 (a small party's hands are bigger), target 120-240 s. Running this file
+-- again writes the whole 'tartarus' config row anew (on conflict ... do update), so an older row takes the new numbers.
 -- Paste it after 20261224100000_gm_admin_events.sql.
 -- =====================================================================================================================
 
 insert into private.online_config (key, value) values ('tartarus', '{
   "notice_s": 300, "erupt_s": 14, "max_participants": 10, "min_participants": 1, "arena_r": 30, "staging_r": 30,
-  "attend_fresh_s": 15, "grace_s": 120, "level": 200, "ref_dps": 1965000, "base_hp": 6500000000, "hp_exp": 1.1,
+  "attend_fresh_s": 15, "grace_s": 120, "level": 200, "ref_dps": 1965000, "base_hp": 1400000000, "hp_exp": 1.15,
   "level_scale": true, "cap_mul": 3, "burst_s": 25, "hit_max": 4000000000,
   "phases": [1, 0.75, 0.5, 0.25], "phase_hold_s": 6,
-  "hands": 6, "hands_by_phase": [3, 4, 4, 5], "hand_hp_frac": 0.035, "hand_respawn_s": 14,
+  "hands": 6, "hands_by_phase": [3, 4, 4, 5], "hand_hp_frac": 0.035, "hand_exp": 1, "hand_respawn_s": 14,
   "shield": {"first_s": 8, "every_s": 50, "max_s": 18, "anchors": 2, "anchor_hp_frac": 0.011},
   "seal": {"frac": 0.08, "window_s": 45},
   "fight_max_s": 1200, "loot_window_s": 120, "restore_s": 15, "cooldown_s": 900, "site_recent": 3, "premium_share": 0.3,
-  "target_min_s": 420, "target_max_s": 660, "allow_test": false,
+  "target_min_s": 120, "target_max_s": 240, "allow_test": false,
   "lvw": [[1, 0.0000215], [20, 0.0001664], [40, 0.001005], [60, 0.005286], [80, 0.02586], [100, 0.121], [120, 0.1912], [140, 0.2954],
           [160, 0.449], [180, 0.6736], [200, 1], [220, 1.472], [240, 2.15], [260, 3.123], [280, 4.511], [300, 6.487]],
   "sites": [
@@ -18202,13 +18205,16 @@ begin
   return (T #>> array[(jsonb_array_length(T) - 1)::text, '1'])::numeric;
 end $$;
 
--- the boss's hit points for the chosen (core.js bossHpFor): base_hp x (sum of their weights / max) ^ hp_exp, to the hundred
+-- the boss's hit points for the chosen (core.js bossHpFor): base_hp x (sum of their weights / max) x (n / max) ^ (hp_exp - 1),
+-- to the hundred (Roy 20.11, "3 minutes at any level": the levels count linearly, hp_exp works on the party's size alone)
 create or replace function private.tartarus_boss_hp(p_event uuid) returns bigint
 language sql stable security definer set search_path = ''
 as $$
-  select greatest(1000, (round(private.tartarus_num('base_hp', 6500000000)
-           * power((case when coalesce((private.tartarus_cfg() ->> 'level_scale')::boolean, true) then sum(private.tartarus_level_w(a.level)) else count(*)::numeric end)
-                   / private.tartarus_num('max_participants', 10), private.tartarus_num('hp_exp', 1.1)) / 100) * 100))::bigint
+  select greatest(1000, (round(private.tartarus_num('base_hp', 1400000000)
+           * (case when coalesce((private.tartarus_cfg() ->> 'level_scale')::boolean, true) then sum(private.tartarus_level_w(a.level)) else count(*)::numeric end)
+           / private.tartarus_num('max_participants', 10)
+           * power(least(count(*)::numeric, private.tartarus_num('max_participants', 10)) / private.tartarus_num('max_participants', 10),
+                   private.tartarus_num('hp_exp', 1.15) - 1) / 100) * 100))::bigint
     from private.tartarus_attendees a where a.event_id = p_event and a.selected
 $$;
 
@@ -18339,7 +18345,11 @@ begin
       return e;
     end if;
     update private.tartarus_events set n = n_ where id = e.id;
-    hp := private.tartarus_boss_hp(e.id); hmx := greatest(1, round(hp * coalesce((C ->> 'hand_hp_frac')::numeric, 0.035)))::bigint;
+    -- a hand's hit points (core.js handHpFor): a small party's are bigger, (max / n) ^ hand_exp times the share of ten
+    hp := private.tartarus_boss_hp(e.id);
+    hmx := greatest(1, round(hp * coalesce((C ->> 'hand_hp_frac')::numeric, 0.035)
+             * power(coalesce((C ->> 'max_participants')::numeric, 10) / greatest(1, least(coalesce((C ->> 'max_participants')::numeric, 10), n_)),
+                     coalesce((C ->> 'hand_exp')::numeric, 1))))::bigint;
     for i in 1 .. coalesce((C ->> 'hands')::int, 6) loop H := H || jsonb_build_array(jsonb_build_object('hp', hmx, 'mx', hmx, 'dn', 0)); end loop;
     update private.tartarus_events set state = 'active', lock_seed = ls, locked_at = now(), n = n_, boss_hp = hp, dmg = 0, phase = 0,
         phase_at = jsonb_build_array(extract(epoch from fight_at), null, null, null), hands = H,
