@@ -1,5 +1,5 @@
 // BETA ONLINE, SPECIAL EVENT "TARTARUS": what the player reads on the screen (Roy 19.11; the reference HUD of the spec: the
-// boss's bar with its phase lines, the clock, the ten, the notices). Plain DOM over the game's canvas: no draw call of the 3D
+// boss's bar with its phase lines, the clock, the chosen (up to 20: two columns past ten), the notices). Plain DOM over the game's canvas: no draw call of the 3D
 // scene. Every line is texts.js (he / en / es); the layout is never mirrored, only the text lines run right to left in Hebrew.
 // It writes to the page only when a value on it changed (no layout work in a frame that has nothing new).
 //   tartarusHud() -> { announce(v), fight(v), flashText(text, cls, ms), result(text, cls), hide(), dispose() }
@@ -29,6 +29,9 @@ const CSS = `
 #tthud .tt-pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 400 11px/1 var(--font-num, monospace); color: #fff; text-shadow: 0 1px 0 #000, 0 0 3px #000; }
 #tthud .tt-roster { position: absolute; right: max(8px, env(safe-area-inset-right)); top: 150px; width: 176px; display: none; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 8px; background: rgba(12,7,10,.72); box-shadow: inset 0 0 0 1px rgba(255,122,34,.35); }
 #tthud .tt-roster.on { display: flex; }
+#tthud .tt-roster.many.on { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; width: 300px; }
+#tthud .tt-roster.many .h { grid-column: 1 / -1; }
+#tthud .tt-roster.many .r { font-size: 11px; }
 #tthud .tt-roster .h { font-weight: 700; font-size: 11px; color: #ffb040; letter-spacing: .06em; }
 #tthud .tt-roster .r { display: flex; gap: 6px; font-size: 12px; line-height: 1.3; }
 #tthud .tt-roster .r .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
@@ -42,7 +45,7 @@ const CSS = `
 #tthud .tt-big.dim { color: #cfc0c8; text-shadow: 0 0 18px rgba(120,80,160,.8), 0 4px 0 #000; font-size: min(44px, 7vw); }
 @keyframes ttpop { from { transform: translate(-50%, -50%) scale(1.5); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #tthud .tt-big.on { animation: none; } }
-@media (max-width: 700px) { #tthud .tt-top { width: 92vw; top: 54px; } #tthud .tt-roster { top: auto; bottom: 150px; width: 140px; } #tthud .tt-clock { font-size: 26px; } #tthud .tt-title { font-size: 13px; } }
+@media (max-width: 700px) { #tthud .tt-top { width: 92vw; top: 54px; } #tthud .tt-roster { top: auto; bottom: 150px; width: 140px; } #tthud .tt-roster.many.on { width: min(300px, 70vw); } #tthud .tt-clock { font-size: 26px; } #tthud .tt-title { font-size: 13px; } }
 `;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
@@ -71,7 +74,7 @@ export function tartarusHud() {
       text('where', fill(t(TX.at), { site: S ? t(S.name) : v.site })); text('rule', fill(t(TX.rule), { n: TT.maxPlayers }));
       text('ring', dist > 150 ? fill(t(TX.far), { m: Math.round(dist / 10) * 10 }) : fill(t(inRing ? TX.inRing : TX.outRing), { k: v.attendees | 0 }));
     },
-    // the fight: the bar, the phase, the clock, the notices, the ten
+    // the fight: the bar, the phase, the clock, the notices, the chosen
     fight(v, nowMs, { chosen, me, stage }) {
       show('ann', false); show('boss', true); show('roster', true);
       const frac = v.boss_hp > 0 ? v.hp_left / v.boss_hp : 1, pct = Math.max(0, Math.round(frac * 1000) / 10), sh = !!v.shield?.up;
@@ -88,7 +91,7 @@ export function tartarusHud() {
       text('note', note); cls('note', c);
       let key = ''; for (const r of v.roster || []) key += r.id + (r.alive ? 1 : 0) + (r.here ? 1 : 0) + ';';
       if (last.roster !== key) {
-        last.roster = key;
+        last.roster = key; el.roster.classList.toggle('many', (v.roster || []).length > 10);
         el.roster.innerHTML = `<div class="h">${(v.roster || []).length} / ${TT.maxPlayers}</div>` + (v.roster || []).map((r) => `<div class="r${r.id === me ? ' me' : ''}${r.here ? '' : ' off'}${r.alive ? '' : ' dn'}"><span class="l">${r.level | 0}</span><span class="n">${esc(r.name)}</span><span>${r.here ? (r.alive ? '' : esc(t(TX.down))) : esc(t(TX.away))}</span></div>`).join('');
       }
     },

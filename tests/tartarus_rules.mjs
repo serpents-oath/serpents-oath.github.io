@@ -2,19 +2,22 @@
 // browser, no Postgres. What it checks:
 //   * the script is fair (lint: every blow has a warning of MIN_WIND or more, no blow takes half her hit points, the shield
 //     is down more than it is up) and the same on every page (attacksAt / resolve from the seed alone)
-//   * the state machine in the stand-in: start twice = one event; the lock chooses at most 10 of those in the ring, one per
+//   * the state machine in the stand-in: start twice = one event; the lock chooses at most 20 of those in the ring, one per
 //     account, nobody after the lock; nobody there = cancelled; cancel leaves no reward; a reconnect keeps the place
 //   * the phase gates hold the pool; a hand that is down takes nothing; the shield refuses the hands until the anchors break;
 //     the Final Seal: the last 8% is the hands' own, a missed window heals the standing ones
 //   * rewards: only the chosen who were there, the same roll on every claim, one premium each
-//   * THE FIGHT ON PAPER (Roy 20.11: "It should take 3 minutes to kill him", at any level): parties of 1, 5 and 10 at levels
-//     30, 100 and 200 with the project's own damage numbers (tools/dungeon_calib.mjs: TT.refDps x levelW) fight the stand-in
-//     server with the land's real schedule, from GOOD LUCK (the eruption's end) to TARTARUS SEALED; time lost to dodging,
-//     walking between hands, the gates, the shield and the seal is played, not assumed. STRONG = +25% damage (best gear, party
-//     buffs) and clean dodging; ORDINARY = on-level gear, slower feet. One alone is played twice: melee and ranged. Printed:
-//     the table of kill times (docs/tartarus_event.md keeps a copy). A simulation of the rules, not real players.
+//   * what a blow counts for (core.js hitWorth): dps x strikeK x its interval, split over its lines, at least 1
+//   * THE FIGHT ON PAPER (Roy 20.11, the model: "20 people take part, each one deals about 12 every second, and the fight
+//     should be about 3 minutes. So Tartarus's HP = 12 x 20 x 60 x 3 = 43,200"): parties of 1, 3, 4, 5, 10, 15 and 20, each
+//     fighter dps x strikeK (30) a second while she strikes (hitWorth: any level, any gear; about 12 over the whole fight for
+//     an ordinary one), fight the stand-in server with the land's real
+//     schedule, from GOOD LUCK (the eruption's end) to TARTARUS SEALED; time lost to dodging, walking between hands, the gates,
+//     the shield and the seal is played, not assumed. STRONG = +10% (the counts round up, quick hands) and clean dodging;
+//     ORDINARY = slower feet. One alone is played twice: melee and ranged. Printed: the table of kill times
+//     (docs/tartarus_event.md keeps a copy). A simulation of the rules, not real players.
 //   node tests/tartarus_rules.mjs
-import { TT, SITES, PARTS, PHASE, HAND_SLOTS, ANCHORS, MAW, lint, attacksAt, resolve, inShape, bossHpFor, handHpFor, handsFor, sealHandsFor, levelW, phaseOf, partSpan, premiumCount, shieldAt } from '../js/online/events/tartarus/core.js';
+import { TT, SITES, PARTS, PHASE, HAND_SLOTS, ANCHORS, MAW, lint, attacksAt, resolve, inShape, bossHpFor, handHpFor, handsFor, sealHandsFor, phaseOf, partSpan, premiumCount, shieldAt, hitWorth, capRate, periodFor } from '../js/online/events/tartarus/core.js';
 import { devTartarusServer } from '../js/online/events/tartarus/server.js';
 
 let pass = 0, fail = 0;
@@ -39,15 +42,18 @@ ok('lint: every blow warned, none over half her hit points, the shield down more
   let safe = 0; for (let r = 0; r < TT.arenaR; r += .5) if (!PS.some((S) => inShape(S, r, 0))) safe++;
   ok('the Underworld Pulse leaves a safe ring', safe >= 12, safe / 2 + ' m');
 }
-ok('hands up: 3 / 4 / 4 / 5 for ten, fewer for one; the seal 6 and 3', [0, 1, 2, 3].map((p) => handsFor(p, 10)).join() === '3,4,4,5' && handsFor(0, 1) === 1 && sealHandsFor(10) === 6 && sealHandsFor(1) === 3);
-ok('hit points: ten at 200 = base; fewer or lower = less', bossHpFor(Array(10).fill(200)) === TT.baseHp && bossHpFor([200]) < TT.baseHp / 10 && bossHpFor(Array(10).fill(150)) < TT.baseHp * .4, [bossHpFor([200]), bossHpFor(Array(10).fill(150))]);
-ok('hit points follow the levels linearly (ten of a level = base x its weight) and the size by (n / 10) ^ hpExp', [30, 60, 100, 150].every((L) => Math.abs(bossHpFor(Array(10).fill(L)) - TT.baseHp * levelW(L)) <= 50)
-  && [1, 5].every((n) => Math.abs(bossHpFor(Array(n).fill(100)) / (TT.baseHp * levelW(100) * Math.pow(n / 10, TT.hpExp)) - 1) < 1e-4), [1, 5, 10].map((n) => bossHpFor(Array(n).fill(100))));
-ok('a hand: 3.5% of the pool for ten, bigger for a small party ((10 / n) ^ handExp)', handHpFor(1e9, 10) === 35e6 && handHpFor(1e9, 5) === Math.round(35e6 * Math.pow(2, TT.handExp)) && handHpFor(1e9, 1) > handHpFor(1e9, 5));
+ok('hands up: 3 / 4 / 4 / 5 for ten (and for 11-20 alike), fewer for one; the seal 6 and 3', [0, 1, 2, 3].map((p) => handsFor(p, 10)).join() === '3,4,4,5' && [0, 1, 2, 3].every((p) => handsFor(p, 20) === handsFor(p, 10) && periodFor(p, 20) === periodFor(p, 10))
+  && handsFor(0, 1) === 1 && sealHandsFor(10) === 6 && sealHandsFor(20) === 6 && sealHandsFor(1) === 3);
+ok('up to 20 chosen; the hit points 12 x 20 x 60 x 3 = 43,200 (Roy 20.11)', TT.maxPlayers === 20 && TT.bossHp === 12 * 20 * 60 * 3 && TT.bossHp === 43200 && TT.dps === 12);
+ok('the hit points are the same for every party at every level', [[200], Array(5).fill(30), Array(10).fill(100), Array(20).fill(200), [1, 300, 150]].every((L) => bossHpFor(L) === 43200) && bossHpFor([]) === 0);
+ok('a hand: 3.5% of the pool for ten or more, bigger for a small party ((10 / n) ^ handExp)', handHpFor(43200, 10) === 1512 && handHpFor(43200, 20) === 1512 && handHpFor(43200, 5) === Math.round(1512 * Math.pow(2, TT.handExp)) && handHpFor(43200, 1) > handHpFor(43200, 5));
+ok('a blow counts dps x strikeK (30) x its interval: 0.6 s -> 18, 1 s -> 30, 2.5 s in 5 lines -> 15 each, never under 1', TT.dps * TT.strikeK === 30 && hitWorth(.6) === 18 && hitWorth(1) === 30 && hitWorth(2.5, 5) === 15 && hitWorth(.01) === 1 && hitWorth(0) === 1 && hitWorth(3, 100) === 1);
+ok('a steady fighter: about 30 a second of striking at any blow rate (0.35-1.6 s)', [.35, .42, .5, .6, .75, .9, 1.2, 1.6].every((I) => Math.abs(hitWorth(I) / I - 30) <= 1.5), [.35, .42, .5, .6, .75, .9, 1.2, 1.6].map((I) => (hitWorth(I) / I).toFixed(1)));
+ok('the allowance: capMul x dps x strikeK a second (60), the same at every level', capRate(1) === 60 && capRate(200) === 60 && capRate(300) === TT.dps * TT.strikeK * TT.capMul);
 ok('the sites: ten, all different, none within 250 m of another', SITES.length >= 8 && SITES.every((a, i) => SITES.every((b, j) => i === j || Math.hypot(a.x - b.x, a.z - b.z) > 250)));
 
 // ------------------------------------------------------------------ the state machine (the stand-in)
-const world = ({ levels = Array(14).fill(200), cfg = {}, seed = 7 } = {}) => {
+const world = ({ levels = Array(26).fill(200), cfg = {}, seed = 7 } = {}) => {
   let t = 1000, cur = 'c0';
   const chars = levels.map((level, i) => ({ id: 'c' + i, name: 'P' + i, level, account: 'a' + i }));
   const sv = devTartarusServer({ now: () => t, rnd: seeded(seed), cfg, who: { me: () => cur, admin: () => true, char: (id) => chars.find((c) => c.id === id) } });
@@ -60,19 +66,19 @@ const world = ({ levels = Array(14).fill(200), cfg = {}, seed = 7 } = {}) => {
   ok('start: an event; start again: the same one (no second)', s1.ok && s1.existing === false && s2.existing === true && s2.id === s1.id && sv.events.length === 1);
   ok('the site is one of the catalog, the clock is 5:00 + the eruption', SITES.some((s) => s.id === s1.site) && s1.lock_at - s1.announced_at === 300000 && s1.fight_at - s1.lock_at === TT.eruptS * 1000);
   W.adv(290);
-  for (let i = 0; i < 13; i++) as('c' + i, 'tartarus_attend', { p_x: s1.x + i, p_z: s1.z }); // 13 in the ring
-  as('c13', 'tartarus_attend', { p_x: s1.x + 200, p_z: s1.z });                              // one outside it
+  for (let i = 0; i < 25; i++) as('c' + i, 'tartarus_attend', { p_x: s1.x + (i % 13), p_z: s1.z + (i >> 2) }); // 25 in the ring
+  as('c25', 'tartarus_attend', { p_x: s1.x + 200, p_z: s1.z });                              // one outside it
   W.chars[12].account = 'a11';                                                               // (c12 is a second character of c11's account)
   sv.att.get(s1.id + '|c12').account = 'a11';
   as('c5', 'tartarus_attend', { p_x: s1.x, p_z: s1.z, p_alive: false });                      // one lies dead
   W.adv(11);
   const v = as('c0', 'tartarus_state');
-  ok('the lock: active, exactly 10 chosen of the 12 eligible accounts', v.state === 'active' && v.n === 10 && v.roster.length === 10, v.roster.map((r) => r.id).join(' '));
+  ok('the lock: active, exactly 20 chosen of the 23 eligible accounts', v.state === 'active' && v.n === 20 && v.roster.length === 20 && new Set(v.roster.map((r) => r.slot)).size === 20, v.roster.map((r) => r.id).join(' '));
   const ids = v.roster.map((r) => r.id);
-  ok('never the one outside the ring, never the dead one, never two of one account', !ids.includes('c13') && !ids.includes('c5') && !(ids.includes('c11') && ids.includes('c12')));
-  const out = ['c0', 'c1', 'c2', 'c3', 'c4', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12'].find((c) => !ids.includes(c));
+  ok('never the one outside the ring, never the dead one, never two of one account', !ids.includes('c25') && !ids.includes('c5') && !(ids.includes('c11') && ids.includes('c12')));
+  const out = Array.from({ length: 25 }, (_, i) => 'c' + i).filter((c) => c !== 'c5').find((c) => !ids.includes(c));
   as(out, 'tartarus_attend', { p_x: s1.x, p_z: s1.z });
-  ok('after the lock nobody is added (attend from one not chosen changes nothing)', as(out, 'tartarus_state').roster.length === 10 && as(out, 'tartarus_state').me.selected === false);
+  ok('after the lock nobody is added (attend from one not chosen changes nothing)', as(out, 'tartarus_state').roster.length === 20 && as(out, 'tartarus_state').me.selected === false);
   ok('one not chosen cannot hit: NOT_CHOSEN', code(() => as(out, 'tartarus_hit', { p_event: s1.id, p_hand: 0, p_dmg: 5 })) === 'NOT_CHOSEN');
   const A = ids[0];
   ok('before the fight begins a hit takes nothing', as(A, 'tartarus_hit', { p_event: s1.id, p_hand: 0, p_dmg: 1000 }).took === 0);
@@ -81,12 +87,13 @@ const world = ({ levels = Array(14).fill(200), cfg = {}, seed = 7 } = {}) => {
   ok('phase I: three hands up', act.length === 3, act);
   const down = [0, 1, 2, 3, 4, 5].find((h) => !act.includes(h));
   ok('a hand that is not up takes nothing', as(A, 'tartarus_hit', { p_event: s1.id, p_hand: down, p_dmg: 1000 }).why === 'hand_down');
-  const big = as(A, 'tartarus_hit', { p_event: s1.id, p_hand: act[0], p_dmg: 3e9 });
-  ok('a forged report is cut to the allowance (the bucket)', big.took > 0 && big.took <= TT.refDps * TT.capMul * TT.burstS + 1, big.took);
-  ok('bad reports are refused: HIT_INVALID', code(() => as(A, 'tartarus_hit', { p_event: s1.id, p_hand: 9, p_dmg: 5 })) === 'HIT_INVALID' && code(() => as(A, 'tartarus_hit', { p_event: s1.id, p_hand: 0, p_dmg: -1 })) === 'HIT_INVALID');
+  const big = as(A, 'tartarus_hit', { p_event: s1.id, p_hand: act[0], p_dmg: TT.hitMax });
+  ok('a forged report is cut to the allowance (the bucket: 60 a second, 1500 deep)', big.took > 0 && big.took <= capRate(200) * TT.burstS + 1, big.took);
+  ok('bad reports are refused: HIT_INVALID (a hand of 9, a negative, more than hitMax)', code(() => as(A, 'tartarus_hit', { p_event: s1.id, p_hand: 9, p_dmg: 5 })) === 'HIT_INVALID' && code(() => as(A, 'tartarus_hit', { p_event: s1.id, p_hand: 0, p_dmg: -1 })) === 'HIT_INVALID'
+    && code(() => as(A, 'tartarus_hit', { p_event: s1.id, p_hand: act[0], p_dmg: TT.hitMax + 1 })) === 'HIT_INVALID');
   // a reconnect: the place is hers, the roster is the same ten
   W.adv(60); const back = as(ids[3], 'tartarus_attend', { p_x: s1.x, p_z: s1.z });
-  ok('a chosen one who was away a minute still has her place; still ten', back.me.selected && back.roster.length === 10 && back.roster.find((r) => r.id === ids[3]).here);
+  ok('a chosen one who was away a minute still has her place; still twenty', back.me.selected && back.roster.length === 20 && back.roster.find((r) => r.id === ids[3]).here);
   const c1 = sv.cancel('gm'), c2 = sv.cancel('gm');
   ok('cancel: cancelled; cancel again: nothing to cancel', c1.cancelled === true && c1.state === 'cancelled' && c2.cancelled === false);
   ok('a cancelled event pays nothing: NOT_DONE', code(() => as(A, 'tartarus_claim', { p_event: s1.id })) === 'NOT_DONE' && sv.rewards.size === 0 && sv.premium.size === 0);
@@ -107,7 +114,7 @@ function fight({ n = 10, level = 200, dpsMul = 1, skill = 1, seed = 11, cfg = {}
   W.adv(10); for (let i = 0; i < n; i++) as('c' + i, 'tartarus_attend', { p_x: s.x, p_z: s.z });
   W.adv(11 + TT.eruptS);
   let v = as('c0', 'tartarus_state'); if (v.state !== 'active') throw new Error('not active');
-  const fight0 = v.fight_at / 1000, P = v.roster.map((r, i) => ({ id: r.id, dps: TT.refDps * levelW(level) * dpsMul, melee: (i + (ranged ? 1 : 0)) % 2 === 0, busy: 0, tgt: -1, acc: 0, x: 0, z: 0, lost: 0 }));
+  const fight0 = v.fight_at / 1000, P = v.roster.map((r, i) => ({ id: r.id, dps: TT.dps * TT.strikeK * dpsMul, melee: (i + (ranged ? 1 : 0)) % 2 === 0, busy: 0, tgt: -1, acc: 0, x: 0, z: 0, lost: 0 }));
   const DT = .25, stand = (p) => { // where she stands to strike her target
     const S = p.tgt >= 6 ? ANCHORS[p.tgt - 6] : HAND_SLOTS[p.tgt] || { x: 0, z: 0 }, d = Math.hypot(S.x, S.z) || 1, back = p.melee ? 3.2 : 11;
     const side = ((P.indexOf(p) % 5) - 2) * (p.melee ? .5 : .28), cx = -S.x / d, cz = -S.z / d;
@@ -157,30 +164,32 @@ function fight({ n = 10, level = 200, dpsMul = 1, skill = 1, seed = 11, cfg = {}
   return { secs, state: v.state, v, W, s, phaseT, sealWaves };
 }
 {
-  console.log('  THE FIGHT ON PAPER (from GOOD LUCK to TARTARUS SEALED; the project\'s damage numbers; a simulation of the rules, not players):');
+  console.log('  THE FIGHT ON PAPER (from GOOD LUCK to TARTARUS SEALED; every fighter 30 a second while she strikes; a simulation of the rules, not players):');
   const mm = (x) => `${Math.floor(Math.round(x) / 60)}:${String(Math.round(x) % 60).padStart(2, '0')}`, mean = (a) => a.reduce((x, y) => x + y.secs, 0) / a.length;
-  const KIND = { ordinary: { dpsMul: 1, skill: 1.35 }, strong: { dpsMul: 1.25, skill: 1 } }, SEEDS = [11, 12, 13], LV = [30, 100, 200], N = [1, 5, 10];
-  const runs = {}; // runs[kind][level][n | '1r'] = [fights]
-  for (const kind of Object.keys(KIND)) for (const level of LV) for (const n of [...N, '1r']) ((runs[kind] ||= {})[level] ||= {})[n] = SEEDS.map((seed) => fight({ n: n === '1r' ? 1 : n, level, seed, ranged: n === '1r', quiet: true, ...KIND[kind] }));
-  console.log('      | party | level | 1 alone (melee / ranged) | 5 | 10 |');
-  console.log('      |---|---|---|---|---|');
-  for (const kind of Object.keys(KIND)) for (const level of LV) { const R = runs[kind][level]; console.log(`      | ${kind} | ${level} | ${mm(mean(R[1]))} / ${mm(mean(R['1r']))} | ${mm(mean(R[5]))} | ${mm(mean(R[10]))} |`); }
-  const all = Object.values(runs).flatMap((a) => Object.values(a).flatMap((b) => Object.values(b).flat()));
-  ok('every party in the table seals it, within the 20 minutes', all.every((r) => r.state === 'defeated'), all.filter((r) => r.state !== 'defeated').length);
-  const O = runs.ordinary;
-  ok('an ORDINARY ten at level 200: about 3 minutes (2:45-3:20)', mean(O[200][10]) >= 165 && mean(O[200][10]) <= 200, Math.round(mean(O[200][10])));
-  ok(`every ORDINARY party of 1, 5 or 10 at levels 30, 100, 200: within ${mm(TT.targetMinS)}-${mm(TT.targetMaxS)} (one alone: melee and ranged together)`,
-    LV.every((L) => [mean([...O[L][1], ...O[L]['1r']]), mean(O[L][5]), mean(O[L][10])].every((x) => x >= TT.targetMinS && x <= TT.targetMaxS)));
-  ok('the level does not change the length (each size: levels 30, 100, 200 within 10% of each other)', Object.values(runs).every((K) => [...N, '1r'].every((n) => { const xs = LV.map((L) => mean(K[L][n])); return Math.max(...xs) / Math.min(...xs) <= 1.1; })));
-  const strong = runs.strong[200][10];
-  ok('a STRONG ten is quicker than an ordinary one, and still over two minutes', mean(strong) < mean(O[200][10]) && strong.every((r) => r.secs >= 120), strong.map((r) => Math.round(r.secs)));
+  const KIND = { ordinary: { dpsMul: 1, skill: 1.35 }, strong: { dpsMul: 1.1, skill: 1 } }, SEEDS = [11, 12, 13], N = [3, 4, 5, 10, 15, 20];
+  const runs = {}; // runs[kind][n | '1' | '1r'] = [fights]
+  for (const kind of Object.keys(KIND)) for (const n of ['1', '1r', ...N]) (runs[kind] ||= {})[n] = SEEDS.map((seed) => fight({ n: n === '1r' || n === '1' ? 1 : n, level: 200, seed, ranged: n === '1r', quiet: true, ...KIND[kind] }));
+  const cell = (R) => (R.every((r) => r.state === 'defeated') ? mm(mean(R)) : R.some((r) => r.state === 'defeated') ? `${R.filter((r) => r.state === 'defeated').length} of ${R.length} sealed (${mm(mean(R.filter((r) => r.state === 'defeated')))})` : `failed at 20:00 (${Math.round(100 - Math.min(...R.map((r) => r.v.hp_left)) / TT.bossHp * 100)}% done)`);
+  console.log('      | party | 1 alone (melee / ranged) | 3 | 4 | 5 | 10 | 15 | 20 |');
+  console.log('      |---|---|---|---|---|---|---|---|');
+  for (const kind of Object.keys(KIND)) { const R = runs[kind]; console.log(`      | ${kind} | ${cell(R['1'])} / ${cell(R['1r'])} | ${N.map((n) => cell(R[n])).join(' | ')} |`); }
+  const O = runs.ordinary, S = runs.strong;
+  ok(`an ORDINARY twenty: about 3 minutes (${mm(TT.targetMinS)}-${mm(TT.targetMaxS)}), about 12 a second each over the fight`, O[20].every((r) => r.state === 'defeated') && mean(O[20]) >= TT.targetMinS && mean(O[20]) <= TT.targetMaxS
+    && Math.abs(TT.bossHp / (20 * mean(O[20])) - TT.dps) <= 1.5, [Math.round(mean(O[20])), (TT.bossHp / (20 * mean(O[20]))).toFixed(1)]);
+  ok('a STRONG twenty is quicker than an ordinary one, and still over two minutes', mean(S[20]) < mean(O[20]) && S[20].every((r) => r.secs >= 120), S[20].map((r) => Math.round(r.secs)));
+  ok('fewer fighters fight longer (20 < 15 < 10 < 5), as the model says', [20, 15, 10, 5].every((n, i, a) => !i || mean(O[a[i - 1]]) < mean(O[n])) && [20, 15, 10, 5].every((n, i, a) => !i || mean(S[a[i - 1]]) < mean(S[n])));
+  ok('every party of 5 or more seals it inside the 20 minutes (ordinary and strong), with time to spare', [5, 10, 15, 20].every((n) => [...O[n], ...S[n]].every((r) => r.state === 'defeated' && r.secs < TT.fightMaxS - 60)), [5, 10, 15, 20].map((n) => Math.round(Math.max(...O[n].map((r) => r.secs)))));
+  ok('one alone cannot: 43,200 is too much for one; the 20 minutes run out (failed)', [...O['1'], ...O['1r'], ...S['1'], ...S['1r']].every((r) => r.state === 'failed'));
+  const lv = [30, 100, 200].map((level) => fight({ n: 20, level, seed: 11, quiet: true, ...KIND.ordinary }));
+  ok('the level changes nothing: the same twenty at levels 30, 100 and 200 fight the same fight', lv.every((r) => r.state === 'defeated' && r.v.boss_hp === 43200 && Math.abs(r.secs - lv[0].secs) < 1e-6), lv.map((r) => Math.round(r.secs)));
+  const strong = S[20];
   ok('every phase is played (no burst skips one): four phase times, each a gate apart or more', strong.every((r) => r.phaseT.length === 4 && r.phaseT.every((t, i) => !i || t - r.phaseT[i - 1] >= TT.phaseHoldS)));
-  const cheat = fight({ dpsMul: 50, skill: 0, seed: 3, quiet: true });
-  ok('a forged page (x50 damage, never dodging): the allowances and the gates still hold it over a minute', cheat.secs > 60, Math.round(cheat.secs));
+  const cheat = fight({ n: 20, dpsMul: 50, skill: 0, seed: 3, quiet: true });
+  ok('twenty forged pages (x50, never dodging): the allowance (60 a second each) holds them to 36 s of damage and the gates', cheat.state === 'defeated' && cheat.secs >= TT.bossHp / (20 * capRate(200)) + 3 * TT.phaseHoldS, Math.round(cheat.secs));
 
   // ---------------------------------------------------------------- the rewards of that fight
   const { W, s, v } = strong[0], { sv, as } = W, ids = v.roster.map((r) => r.id);
-  ok('sealed: all ten who were there are eligible; premium drops = ceil(10 x .3) = 3', v.roster.every((r) => r.eligible) && v.premium.length === premiumCount(10) && v.premium.length === 3, v.premium);
+  ok('sealed: all twenty who were there are eligible; premium drops = ceil(20 x .3) = 6', v.roster.length === 20 && v.roster.every((r) => r.eligible) && v.premium.length === premiumCount(20) && v.premium.length === 6, v.premium);
   const r1 = as(ids[0], 'tartarus_claim', { p_event: s.id }), r2 = as(ids[0], 'tartarus_claim', { p_event: s.id });
   ok('claim: a reward; claim again (a reconnect, a second window): the same one, not fresh', r1.fresh && !r2.fresh && JSON.stringify(r1.reward) === JSON.stringify(r2.reward) && r1.reward.exp > 0 && r1.reward.items.length > 0 && !!r1.reward.gear, r1.reward);
   ok('the gear is of her level (never over 200)', r1.reward.gear.lv <= 200 && r1.reward.gear.lv >= 185);
@@ -199,7 +208,7 @@ function fight({ n = 10, level = 200, dpsMul = 1, skill = 1, seed = 11, cfg = {}
 }
 {
   // a hand-made run of the gates, the shield and the seal with a small boss (one player, big allowance)
-  const W = world({ levels: [200], cfg: { capMul: 400, phaseHoldS: 6, handExp: 0 } }), { sv, as } = W; // (handExp 0: a hand smaller than a phase)
+  const W = world({ levels: [200], cfg: { capMul: 400, phaseHoldS: 6, handExp: 0, hitMax: 1e10 } }), { sv, as } = W; // (handExp 0: a hand smaller than a phase)
   const s = sv.start({ notice_s: 20 }); W.adv(10); as('c0', 'tartarus_attend', { p_x: s.x, p_z: s.z }); W.adv(11 + TT.eruptS + 40);
   let v = as('c0', 'tartarus_state'); const hp = v.boss_hp;
   const hit = (h, d) => (v = as('c0', 'tartarus_hit', { p_event: s.id, p_hand: h, p_dmg: d }));

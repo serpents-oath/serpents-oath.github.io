@@ -5,9 +5,9 @@
 //                          script against the SQL and this and compares the answers.
 //   tartarusServer(g, rt)  what the game calls: the real RPCs while connected, else the stand-in. Every call answers the
 //                          event's view ({ok, state, ...}) or throws an Error with .code (the SQL's codes, core.js CODES).
-// The server is the source of truth for the site, the clock, the ten, the hit points, the hands, the phases, the shield, the
+// The server is the source of truth for the site, the clock, the chosen (up to 20), the hit points, the hands, the phases, the shield, the
 // seal, the completion and the rewards (core.js header). The stand-in keeps the same numbers (core.js TT).
-import { TT, SITES, SITE_RECENT, REWARD, levelW, bossHpFor, handHpFor, capRate, handsFor, sealHandsFor, activeHands, shieldAt, expFor, gearBand, premiumCount } from './core.js';
+import { TT, SITES, SITE_RECENT, REWARD, bossHpFor, handHpFor, capRate, handsFor, sealHandsFor, activeHands, shieldAt, expFor, gearBand, premiumCount } from './core.js';
 import { rollLoot } from '../../dungeons/rules.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
@@ -56,8 +56,8 @@ export function devTartarusServer({ now = () => Date.now() / 1000, who = null, r
       E.lockedAt = t;
       if (pool.length < C.minPlayers) { E.state = 'cancelled'; E.doneAt = t; E.why = 'no_attendees'; note(E.id, null, 'cancelled', { why: 'no_attendees' }); say(E, 'cancel'); return E; }
       pool.forEach((m, i) => { m.selected = true; m.slot = i; m.beat = t; m.left = null; });
-      E.n = pool.length; E.hp = bossHpFor(pool.map((m) => m.level), { baseHp: C.baseHp, hpExp: C.hpExp, levelScale: C.levelScale !== false });
-      const hmx = handHpFor(E.hp, E.n, { handHpFrac: C.handHpFrac, handExp: C.handExp });
+      E.n = pool.length; E.hp = bossHpFor(pool.map((m) => m.level), { bossHp: C.bossHp }); // (Roy 20.11: 43,200 for any party)
+      const hmx = handHpFor(E.hp, E.n, { handHpFrac: C.handHpFrac, handExp: C.handExp, refN: C.refN });
       E.hands = Array.from({ length: C.hands }, () => ({ hp: hmx, mx: hmx, dn: 0 }));
       E.shield = { idx: -1, a: [0, 0], mx: Math.max(1, Math.round(E.hp * C.shield.anchorHpFrac)) };
       E.state = 'active'; E.dmg = 0; E.phase = 0; E.phaseAt = [E.fightAt, null, null, null];
@@ -122,7 +122,7 @@ export function devTartarusServer({ now = () => Date.now() / 1000, who = null, r
       const m = att.get(key(id, c)); if (!m?.selected) throw err('NOT_CHOSEN');
       const t = now();
       if (E.state !== 'active' || t < E.fightAt) return { ...view(E, c), took: 0, why: 'not_active' };
-      const rate = capRate(m.level, { refDps: C.refDps, capMul: C.capMul }), burst = rate * C.burstS;
+      const rate = capRate(m.level, { dps: C.dps, strikeK: C.strikeK, capMul: C.capMul }), burst = rate * C.burstS; // (capMul x dps x strikeK a second, any level)
       const cr = Math.min(burst, m.credit + rate * Math.min(60, Math.max(0, t - (m.creditAt ?? E.fightAt))));
       const want = Math.min(Math.round(dmg), Math.floor(cr)), seal = E.sealAt != null;
       let took = 0, why = null;
@@ -155,7 +155,7 @@ export function devTartarusServer({ now = () => Date.now() / 1000, who = null, r
       }
       Object.assign(m, { credit: cr - took, creditAt: t, dmg: m.dmg + took, refused: m.refused + (Math.round(dmg) - took), beat: t, left: null });
       if (E.sealAt != null && E.dmg >= E.hp) {
-        const minS = E.hp / Math.max(1, chosen(E).reduce((a, x) => a + capRate(x.level, { refDps: C.refDps, capMul: C.capMul }), 0)), fs = t - E.fightAt;
+        const minS = E.hp / Math.max(1, chosen(E).reduce((a, x) => a + capRate(x.level, { dps: C.dps, strikeK: C.strikeK, capMul: C.capMul }), 0)), fs = t - E.fightAt;
         if (fs < minS) { E.hands[hand].hp = 1; E.hands[hand].dn = 0; E.dmg = E.hp - 1; note(id, c, 'too_fast', { s: fs, min_s: minS }); }
         else {
           E.state = 'defeated'; E.doneAt = t; E.why = 'sealed';

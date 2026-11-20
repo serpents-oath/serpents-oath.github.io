@@ -1,27 +1,31 @@
 // BETA ONLINE, SPECIAL EVENT "TARTARUS" (Roy 19.11: "build the TARTARUS special boss event"; spec: SerpentsOath_TARTARUS_
 // Special_Event_Implementation.md, GM spec section E; Roy 20.11: "Lower the boss's HP, make it low regardless of level. It should
-// take 3 minutes to kill him" -> baseHp, hpExp, handExp, targetMinS/MaxS). The rules as pure functions and numbers: no DOM,
+// take 3 minutes to kill him" -> handExp, targetMinS/MaxS; Roy 20.11, the model: "20 people take part, each one deals about 12
+// every second, and the fight should be about 3 minutes. So Tartarus's HP = 12 x 20 x 60 x 3 = 43,200. That's it." -> bossHp,
+// dps, maxPlayers 20, hitWorth). The rules as pure functions and numbers: no DOM,
 // no three.js. Node imports this file (tests/tartarus_rules.mjs plays a whole fight on paper; tests/tartarus_sql.mjs checks that the SQL of
 // server/supabase/migrations/20261227100000_tartarus_event.sql keeps the same numbers and answers alike).
-//   TT            the numbers (the notice, the 10 places, the arena, the hit points, the phases, the hands, the shield, the seal)
+//   TT            the numbers (the notice, the 20 places, the arena, the hit points, the phases, the hands, the shield, the seal)
 //   SITES         the catalog of places the land can open (never a city: validated flat, dry, off the roads, 300 m+ from a place)
-//   levelW        what a character of a level adds to the boss's hit points (1 at level 200: the benchmark of the spec)
-//   bossHpFor     the boss's hit points for the levels of the chosen (ten at level 200: TT.baseHp); handHpFor: a hand's (bigger
-//                 for a small party)
+//   bossHpFor     the boss's hit points: TT.bossHp (43,200) for any party at any level; handHpFor: a hand's (bigger for a small
+//                 party); hitWorth: what one blow on Tartarus counts for (dps x strikeK x the blow's interval in seconds, split
+//                 over its lines, at least 1: about 12 a second from every fighter over the whole fight, at any level)
 //   stageOf       the state machine's stage a view is in, by the server's clock (announced -> erupt -> fight -> ...)
 //   activeHands   which of the six hands are up (the server and every page agree: the view's hands, the phase, the size)
 //   shieldAt      the Chains of Erebus (phases III and IV): up or not, by the clock, until both anchors break
 //   attacksAt     what the land does in second j of the fight: every page works the same attacks out of the event's seed, the
 //                 phase times and the roster (no page runs the boss: there is nothing to take over when a player drops)
 //   resolve       an attack's shapes in the world (circles, rings, cones, lanes), inShape: is a point in one
-// Authority: the server holds the state, the site, the ten, the hit points, the hands, the phases, the shield's anchors, the
-// seal, the completion and the rewards. A page reports only the damage its own blows did (capped, as a party dungeon's boss)
+// Authority: the server holds the state, the site, the chosen, the hit points, the hands, the phases, the shield's anchors, the
+// seal, the completion and the rewards. A page reports only what its own blows counted for (capped at capMul x dps x strikeK a second)
 // and judges the land's blows on its own hero, as every monster's blow is judged in this game (online/authority.js).
 export const TT = {
   id: 'tartarus',
   noticeS: 300,        // s: the announcement to the lock ("SPECIAL EVENT INCOMING — TARTARUS", 05:00)
   eruptS: 14,          // s: the lock to the fight (GOOD LUCK, the quake, the land opens, the barrier seals)
-  maxPlayers: 10, minPlayers: 1,
+  maxPlayers: 20, minPlayers: 1, // Roy 20.11: up to 20 chosen (was 10)
+  refN: 10,            // the party the land's attacks and the hands were made for: a bigger one meets them as ten do (handsFor,
+                       // sealHandsFor, periodFor, handHpFor, the Fingers' count), so nothing of the fight changes with 11-20
   arenaR: 30,          // m: the arena's floor; before the lock, the staging ring (who stands inside may be chosen)
   barrierR: 32.5,      // m: the ring of wrists and chains
   outR: 37,            // m: where one who was not chosen is put down
@@ -30,15 +34,20 @@ export const TT = {
   beatS: 5,            // s between a chosen one's heartbeats during the fight
   graceS: 120,         // s: a chosen one who dropped keeps the place (and the reward's right) this long after the last word
   hitS: 1.5,           // s between damage reports
-  hitMax: 4e9,         // the most one report may carry
-  level: 200,          // the benchmark level
-  refDps: 1965000,     // one level-200 character's single-target damage a second on a dummy, on-level gear: the mean of the four
-                       // jobs (tools/dungeon_calib.mjs --dungeon starfall, 19.11: 1.87M / 1.99M / 2.25M / 1.75M)
-  baseHp: 1400000000,  // ten at level 200. Roy 20.11 ("lower the boss's HP ... 3 minutes to kill him", at any level): an ordinary
-                       // ten ~3:05 from GOOD LUCK to TARTARUS SEALED, gates, shield, seal and dodging included (tests/tartarus_rules.mjs)
-  hpExp: 1.15,         // the party's size: hit points x (sum of the levels' weights / 10) x (n / 10) ^ (hpExp - 1) (a small party
-                       // loses more of its time to walking and dodging, so it gets a little less than its share)
-  capMul: 3, burstS: 25, // a report is taken up to capMul x refDps x her level's weight a second, a bucket burstS deep
+  hitMax: 3000,        // the most one report may carry (more: HIT_INVALID; an honest page sends ~45 every 1.5 s, 1500 after a long stall)
+  // Roy 20.11, the model: "20 people take part, each one deals about 12 every second, and the fight should be about 3 minutes.
+  // So Tartarus's HP = 12 x 20 x 60 x 3 = 43,200. That's it." No level, no party size: a smaller party simply fights longer.
+  bossHp: 43200,
+  dps: 12,             // what one fighter deals Tartarus a second over the whole fight, at any level, in any gear (Roy's 12)
+  strikeK: 2.5,        // ...but nobody strikes the whole fight: an ordinary fighter loses more than half of it to dodging, walking
+                       // between hands, the gates, the Chains and the seal (tests/tartarus_rules.mjs, the fight on paper), so a
+                       // second of striking counts strikeK x dps (30), and twenty ordinary fighters seal 43,200 in about 3:05, an
+                       // average of ~12 a second each. Every blow on a hand, an anchor or a seal hand counts hitWorth (dps x
+                       // strikeK x the blow's interval), whatever the game's own damage would have been. (strikeK 1: 12 a second
+                       // of striking, and the fight on paper takes about 6 minutes for twenty, and fails for five.)
+  chargeS: 1.6,        // s a charged strike or a kneeling shot is counted as (the hold, the wind-up and the blow)
+  capMul: 2, burstS: 25, // a report is taken up to capMul x dps x strikeK a second (60), a bucket burstS deep (1500): skills and
+                       // bursts pass, a forged page gets twice an honest one at most
   phases: [1, .75, .5, .25], phaseHoldS: 6, // the phase gates: the pool stops at each one for phaseHoldS (no burst skips a phase)
   hands: 6, handsByPhase: [3, 4, 4, 5], handHpFrac: .035, handExp: 1, handRespawnS: 14, // handExp: a small party's hands are bigger (handHpFor)
   shield: { firstS: 8, everyS: 50, maxS: 18, anchors: 2, anchorHpFrac: .011 }, // Chains of Erebus (from phase III)
@@ -47,7 +56,7 @@ export const TT = {
   lootWindowS: 120,    // s after the seal: the premium drops lie in the arena
   restoreS: 15,        // s: the land closes (the pages restore the world)
   cooldownS: 900,      // s after an event before the next may start
-  targetMinS: 120, targetMaxS: 240, // Roy 20.11: about 3 minutes for any party of 1-10 at any level (was 7-11 minutes)
+  targetMinS: 150, targetMaxS: 240, // Roy 20.11: about 3 minutes for 20 ordinary fighters (tests/tartarus_rules.mjs, the fight on paper)
   reviveS: 12,         // s a fallen one waits before rising at the arena's near edge
   premiumShare: .3,    // premium drops = ceil(chosen x this), one per character at most
 };
@@ -71,33 +80,25 @@ export const SITES = [
 export const siteById = (id) => SITES.find((s) => s.id === id) || null;
 export const SITE_RECENT = 3; // the last sites used are left out of the draw (never the same place twice running)
 
-// what a character of a level deals against the benchmark (level 200 = 1): weaponDmgRef(L) x levelPower(L) of js/progress.js
-// and js/online/balance.js (tools/dungeon_calib.mjs step 3), log-linear between the rows. The SQL keeps the same rows.
-export const LVW = [[1, .0000215], [20, .0001664], [40, .001005], [60, .005286], [80, .02586], [100, .121], [120, .1912], [140, .2954], [160, .449], [180, .6736], [200, 1], [220, 1.472], [240, 2.15], [260, 3.123], [280, 4.511], [300, 6.487]];
-export function levelW(L) {
-  L = Math.max(1, Math.min(300, +L || 1));
-  for (let i = 1; i < LVW.length; i++) if (L <= LVW[i][0]) { const [a, wa] = LVW[i - 1], [b, wb] = LVW[i]; return Math.exp(Math.log(wa) + (Math.log(wb) - Math.log(wa)) * (L - a) / (b - a)); }
-  return LVW[LVW.length - 1][1];
-}
-export function bossHpFor(levels, { baseHp = TT.baseHp, hpExp = TT.hpExp, levelScale = true } = {}) {
-  const n = levels.length; if (!n) return 0;
-  const sum = levelScale ? levels.reduce((a, L) => a + levelW(L), 0) : n, M = TT.maxPlayers;
-  // Roy 20.11 ("3 minutes at any level"): the levels count linearly (the pool follows the party's damage, so a level-60 ten
-  // and a level-200 ten take alike); hpExp works on the party's size alone (a small party loses more time walking between
-  // hands and dodging every blow, so it gets less than its share). Ten of one level: baseHp x weight x (n / 10) ^ hpExp.
-  return Math.max(1000, Math.round(baseHp * (sum / M) * Math.pow(Math.min(n, M) / M, hpExp - 1) / 100) * 100);
-}
-// a hand's hit points (the same for the six; set at the lock). Roy 20.11: a small party has bigger hands, (10 / n) ^ handExp
-// times the share of ten: one alone has fewer hands to break and walk between, so she seals it in about the time ten do
-export const handHpFor = (hp, n, { handHpFrac = TT.handHpFrac, handExp = TT.handExp } = {}) =>
-  Math.max(1, Math.round(hp * handHpFrac * Math.pow(TT.maxPlayers / Math.max(1, Math.min(TT.maxPlayers, n)), handExp || 0)));
-// the most a character may report a second (the bucket's rate), and the bucket's depth
-export const capRate = (level, { refDps = TT.refDps, capMul = TT.capMul } = {}) => refDps * capMul * Math.max(levelW(level), .0005);
+// the boss's hit points (Roy 20.11: "HP = 12 x 20 x 60 x 3 = 43,200. That's it."): the same for every party at every level.
+// (The levels and the size of the chosen are taken and ignored, so the server's call reads as it always did.)
+export const bossHpFor = (levels, { bossHp = TT.bossHp } = {}) => (levels?.length ? bossHp : 0);
+// a hand's hit points (the same for the six; set at the lock): handHpFrac of the pool for ten or more; a small party has bigger
+// hands, (10 / n) ^ handExp times that (one alone has fewer hands to break and walk between)
+export const handHpFor = (hp, n, { handHpFrac = TT.handHpFrac, handExp = TT.handExp, refN = TT.refN } = {}) =>
+  Math.max(1, Math.round(hp * handHpFrac * Math.pow(refN / Math.max(1, Math.min(refN, n)), handExp || 0)));
+// the most a fighter may report a second (the bucket's rate): the same for every level
+export const capRate = (level, { dps = TT.dps, strikeK = TT.strikeK, capMul = TT.capMul } = {}) => dps * strikeK * capMul;
+// what one blow on Tartarus counts for (Roy 20.11: "each one deals about 12 every second"): dps x strikeK x the blow's interval
+// in seconds (a basic blow: the weapon's blow interval; a skill: the time its cast takes her, never under one basic blow; a
+// charged strike: chargeS), split evenly over the blow's lines, rounded, never under 1. So a fighter who keeps striking counts
+// the same a second whatever her level, gear, weapon or skills (30; ~12 over the fight); the number over the hand shows it.
+export const hitWorth = (intervalS, lines = 1, rate = TT.dps * TT.strikeK) => Math.max(1, Math.round(rate * Math.max(0, +intervalS || 0) / Math.max(1, lines | 0 || 1)));
 
 // ------------------------------------------------------------------ the phases, the hands, the shield, the seal
 export const phaseOf = (frac) => { let k = 0; for (let i = 0; i < TT.phases.length; i++) if (frac <= TT.phases[i] + 1e-12) k = i; return k; };
-export const handsFor = (phase, n) => Math.max(1, Math.min(TT.hands - 1, Math.round(TT.handsByPhase[phase] * (.4 + .06 * Math.min(TT.maxPlayers, n)))));
-export const sealHandsFor = (n) => Math.max(2, Math.min(TT.hands, Math.round(TT.hands * (.4 + .06 * Math.min(TT.maxPlayers, n)))));
+export const handsFor = (phase, n) => Math.max(1, Math.min(TT.hands - 1, Math.round(TT.handsByPhase[phase] * (.4 + .06 * Math.min(TT.refN, n)))));
+export const sealHandsFor = (n) => Math.max(2, Math.min(TT.hands, Math.round(TT.hands * (.4 + .06 * Math.min(TT.refN, n)))));
 // hands: [{hp, mx, dn}] (dn: the second it is back up at; 0 up; -1 gone for good). The hands that are up now: the first
 // `count` standing ones in the phase's order (a broken one's place is taken by the next, so there is always something to strike)
 export function activeHands(hands, phase, n, nowS, seal = false) {
@@ -158,7 +159,7 @@ export const PHASE = [
   { name: { en: 'The Abyss Remembers', he: 'התהום זוכרת', es: 'El Abismo Recuerda' }, period: 4, mul: 1.15, parts: [['knuckle', 3], ['sweep', 3], ['fault', 3], ['fingers', 2], ['buried', 2]], heavy: [['inhale', 2], ['pulse', 3], ['prison', 1]], chain: true },
 ];
 // a small party gets the blows less often (the spec: "scale ... attack density"): the beat's period in whole seconds
-export const periodFor = (phase, n) => Math.max(2, Math.round(PHASE[phase].period * (1 + (TT.maxPlayers - Math.min(TT.maxPlayers, n)) * .05)));
+export const periodFor = (phase, n) => Math.max(2, Math.round(PHASE[phase].period * (1 + (TT.refN - Math.min(TT.refN, n)) * .05)));
 // one number in [0, 1) out of the event's seed, the fight's second and a salt: the same on every page
 export function h01(seed, j, salt = 0) {
   let x = (seed | 0) ^ Math.imul(j + 1, 0x9E3779B1) ^ Math.imul(salt + 7, 0x85EBCA6B);
@@ -204,7 +205,7 @@ export function resolve(A, env) {
     const lanes = A.p >= 1 ? Math.min(3, 1 + Math.floor(n / 4) + (A.p >= 3 ? 1 : 0)) : Math.min(2, 1 + Math.floor(n / 6));
     for (let k = 0; k < lanes; k++) { const p = tgt(A.u[0], k * 3); out.push({ s: 'l', x: MAW.x, z: MAW.z, a: Math.atan2(p.x - MAW.x, p.z - MAW.z), len: D.len, w: D.w, at: D.wind + k * .35, from: k * .35, frac: D.frac * mul, fx: 'fault' }); }
   } else if (A.kind === 'fingers') {
-    const cnt = 4 + A.p * 2 + Math.floor(n / 3);
+    const cnt = 4 + A.p * 2 + Math.floor(Math.min(TT.refN, n) / 3); // (11-20 as ten: the floor's 28 shapes hold every warning)
     for (let k = 0; k < cnt; k++) {
       const p = k < Math.min(3, n) ? tgt(A.u[0], k) : spot(h01(A.j * 31 + k, 11, A.u[1] * 1e6 | 0), h01(A.j * 31 + k, 12, A.u[2] * 1e6 | 0));
       if (!inMaw(p)) out.push({ s: 'c', x: p.x, z: p.z, r: D.r, at: D.wind + (k % 4) * .18, from: (k % 4) * .18, frac: D.frac * mul, fx: 'finger' });

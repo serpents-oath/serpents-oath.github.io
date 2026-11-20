@@ -3,13 +3,16 @@
 // (core.js header). index.js gives it the server's view every frame; nothing here decides who is chosen, what the boss has
 // left or what anyone is paid.
 //   createArena(g, site, o)   o: { server, hit(hand, dmg) -> the page's report, me() -> my character id, players() }
-//     .update(dt, S)          S: { view, stage, now (ms, the server's clock), chosen (am I one of the ten) }
+//     .update(dt, S)          S: { view, stage, now (ms, the server's clock), chosen (am I one of the chosen) }
 //     .dispose()              the world as it was: the model, the ring, the deck switched off, the hands, the drops
 // What is drawn (Documentation/PERFORMANCE_RULES.md): the land's body is 2 draws + 1 in the sun's shadow pass (model.js), every
 // red warning, crack and seal on the floor is ONE more (a single disc whose shader draws up to 28 shapes), the staging ring
 // with its beacons is 1 (and only before the land opens). The hands a player strikes are the game's own Enemy objects with
 // an empty rig (the body they stand for is a bone of the model), so every weapon, skill, number and hit effect of the game
 // works on them as on any monster; each shows the game's own HP plate (1 draw each while it is hurt).
+// What a blow counts for (Roy 20.11: "each one deals about 12 every second" against 43,200): not the game's damage. Every blow on
+// a hand, an anchor or a seal hand is worth core.js hitWorth: TT.dps x TT.strikeK x its interval (worthOf below), so the number over the hand,
+// the hand's plate and the report to the server are that value, the same at level 30 and 200.
 // The ground: the arena's floor stands LIFT over the highest ground of the site as a walkable deck (terrain.js addDeck: the
 // world's ground is the higher of the deck and the land), so nothing of the land is cut or changed and closing the event is
 // switching the deck off. A deck cannot be removed from terrain.js, so one is kept per site and reused.
@@ -20,7 +23,10 @@ import { ETYPES, Enemy } from '../../../entities.js';
 import { audio } from '../../../audio.js';
 import { dotTicks } from '../../../dotticks.js';
 import { t } from '../../../i18n.js';
-import { TT, MOUTH_A, HAND_SLOTS, ANCHORS, MAW, HEAD, REVIVE, PARTS, attacksAt, resolve, inShape, premiumSpot } from './core.js';
+import { SKILLS } from '../../../weapons.js';
+import { skillGate } from '../../../skills.js';
+import { castGap, skillClass } from '../../../skillrules.js';
+import { TT, MOUTH_A, HAND_SLOTS, ANCHORS, MAW, HEAD, REVIVE, PARTS, attacksAt, resolve, inShape, premiumSpot, hitWorth } from './core.js';
 import { buildTartarus, LIFT, SKIRT, skirtY, N_FIST, N_SMALL, N_PRISON } from './model.js';
 import { TX } from './texts.js';
 
@@ -55,6 +61,30 @@ export function registerTartarusParts(g) {
   ETYPES.tartarus_anchor ||= row(TX.anchor, 1.9, 6.4);
   g.enemyClass = Object.assign(g.enemyClass || {}, { tartarus_hand: TartarusPart, tartarus_anchor: TartarusPart });
 }
+// What one blow of this page's hero counts for on Tartarus (core.js hitWorth; Roy 20.11, about TT.dps a second at any level):
+//   a basic blow (a swing, an arrow, a wand's orb): dps x strikeK x one basic blow of the weapon in hand (skills.js skillGate: the style's
+//     blow interval at the weapon's pace, her attack speed included); a charged strike or a kneeling shot: dps x TT.chargeS
+//   a skill's blow: dps x strikeK x the time the cast takes her (skillrules.js castGap: its own animation, never under one basic blow; a
+//     mage's basic spell: its own cooldown), split evenly over the blow's lines; all the blows of one cast together never count
+//     for more than the cast (a skill of three waves: the first takes it, the rest count 1). Its cooldown is not counted: she
+//     keeps striking while it runs.
+//   a tick over time (burn, poison, a skill's damage-over-time), a proc's own blow (an echo, a chain, a shard, a spirit), an
+//     ally's: 1 (the least a blow counts for)
+const RIDER = ['echo', 'jumped', 'reaction', 'shard', 'chainZap', 'shade'];
+const CAST_SPENT = new Map(); // (a cast's key -> what its blows have counted for so far; the last few casts only)
+export function worthOf(g, o = {}) {
+  const H = g.hero, p = g.player; if (!H || !p || o.dot) return 1;
+  for (const k of RIDER) if (o[k]) return 1;
+  const gate = skillGate(H);
+  if (!o.skill) return o.style ? hitWorth(o.fin || o.charged ? Math.max(gate, TT.chargeS) : gate) : 1;
+  const tok = p.skillToken, id = o.sid ?? tok?.id ?? p.skillId, s = SKILLS[id], lines = Math.max(1, o.col?.n | 0);
+  if (!s) return hitWorth(gate, lines);
+  const I = Math.max(castGap(s), skillClass(s) === 'basic' ? +s.cd || 0 : gate), whole = TT.dps * TT.strikeK * I, key = (tok?.id === id ? tok.serial : 'x') + '|' + id;
+  const spent = CAST_SPENT.get(key) || 0, v = Math.max(1, Math.round(Math.min(whole / lines, whole - spent)));
+  if (!CAST_SPENT.has(key) && CAST_SPENT.size >= 12) CAST_SPENT.delete(CAST_SPENT.keys().next().value);
+  CAST_SPENT.set(key, spent + v);
+  return v;
+}
 // Its hit points are the server's: here they only show what the server said, less what this page struck and has not been
 // answered about yet. It never dies on a page (the server says when a hand breaks); no reward comes from it.
 export class TartarusPart extends Enemy {
@@ -65,11 +95,18 @@ export class TartarusPart extends Enemy {
     this.maxHp = 1; this._hp = 1; this.state = 'idle'; this.facing = opts.facing || 0; this.home.set(x, 0, z);
   }
   get hp() { return this._hp; }
-  set hp(v) { const d = this._hp - v; if (d > 0 && this.up) { this.mine += d; this.struck = .25; } this._hp = Math.max(1, v); }
+  set hp(v) { const d = this._hp - v; if (d > 0 && this.up) { this.mine += this._inHit ? d : Math.min(1, d); this.struck = .25; } this._hp = Math.max(1, v); } // (anything that lowers it outside damage(): 1)
   get dmg() { return 0; } set dmg(v) { this._dmg = v; }
   server(hp, mx, up) { this.srv = hp; this.maxHp = Math.max(1, mx); this.up = up; this.hidden = !up; this._hp = Math.max(1, Math.min(this.maxHp, hp - this.mine - this.sent)); }
   take() { const n = Math.round(this.mine); this.mine = 0; return n; }
-  damage(amount, from, o = {}) { if (!this.up || this.dead) return false; try { return super.damage(amount, from, { ...o, stun: 0, stagger: 0, knock: 0 }); } catch (e) { if (!TartarusPart.warned) { TartarusPart.warned = true; console.warn('[tartarus] hit', e); } return false; } }
+  // the blow lands as the game's own (its sound, its effect, its number), worth worthOf (no level rule, no crit, no mark: a fixed count)
+  damage(amount, from, o = {}) {
+    if (!this.up || this.dead) return false;
+    const mk = this.marked; this.marked = 0; this._inHit = true;
+    try { return super.damage(worthOf(this.g, o), from, { ...o, stun: 0, stagger: 0, knock: 0, noLevel: true, crit: false, rollTop: false, expect: 0 }); }
+    catch (e) { if (!TartarusPart.warned) { TartarusPart.warned = true; console.warn('[tartarus] hit', e); } return false; }
+    finally { this.marked = mk; this._inHit = false; }
+  }
   die() { /* the server's word alone breaks it */ }
   update(dt) {
     if (this.dead) return;
@@ -77,7 +114,7 @@ export class TartarusPart extends Enemy {
     if (this.flashT > 0) this.flashT -= dt;
     if (this._hr) { this._hr.on = false; this._hr.rc = 0; } // (no body of its own to flinch: its body is a bone of the model, arena.js pose)
     for (let i = this.dots.length - 1; i >= 0; i--) { const d = this.dots[i]; d.t -= dt; if (d.t <= 0) this.dots.splice(i, 1); }
-    if (this.up) for (const d of dotTicks(this, dt)) { this.hp -= d.n; this.g.floatAt?.(this.pos, d.n, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); }
+    if (this.up) for (const d of dotTicks(this, dt)) { this.hp -= 1; this.g.floatAt?.(this.pos, 1, d.kind === 'burn' ? 'burn' : 'poison', this.T.height); } // (a tick over time: 1, worthOf)
     this.pos.set(this.home.x, this.g.world.ground(this.home.x, this.home.z), this.home.z);
     this.rig.root.position.copy(this.pos);
     this.updateBar();
@@ -175,7 +212,7 @@ export function createArena(g, site, o) {
     M.meshStone.frustumCulled = false; M.meshGlow.frustumCulled = false; // (one body round the camera: its own bounds are the whole arena)
     g.scene.add(M.root); g.scene.userData.warm?.(M.root);
     A.overlay = buildOverlay(); A.overlay.mesh.position.set(site.x, H + .07, site.z); A.overlay.mesh.updateMatrix(); A.overlay.mesh.visible = false; g.scene.add(A.overlay.mesh);
-    const lvl = g.hero?.level || 1; // (the hands are every page's own level: the level rule would make a level-150 hero miss a level-200 hand; the server scales the hit points by the levels of the ten instead)
+    const lvl = g.hero?.level || 1; // (the hands are every page's own level: the level rule would make a level-150 hero miss a level-200 hand; the server's hit points are the same for every level, and worthOf counts every blow alike)
     HAND_SLOTS.forEach((S, i) => A.parts.push(g.spawnEnemy('tartarus_hand', site.x + S.x, site.z + S.z, { level: lvl, slot: i, night: false })));
     ANCHORS.forEach((S, i) => A.parts.push(g.spawnEnemy('tartarus_anchor', site.x + S.x, site.z + S.z, { level: lvl, slot: TT.hands + i, night: false })));
   }

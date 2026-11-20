@@ -7,12 +7,13 @@ Roy 19.11: "build the TARTARUS special boss event". Spec: `SerpentsOath_TARTARUS
 
 1. **Notice.** Every page shows `SPECIAL EVENT INCOMING — TARTARUS`, the site's name and a synchronized `05:00` clock;
    the site is pinned on both maps; a burning ring (30 m) with eight beacons stands on the land there.
-2. **Lock.** At `00:00` the server draws at most **10** of the characters standing alive inside the ring (one per
+2. **Lock.** At `00:00` the server draws at most **20** of the characters standing alive inside the ring (one per
    account, by a logged random seed). `GOOD LUCK`. Everyone else inside is thrown out past the chains.
 3. **Eruption (14 s).** The land quakes and the arena rises 4.5 m out of the ground: a cracked stone floor, the buried
    head with its maw on the far side, fourteen petrified wrists chained together round it (the barrier).
 4. **Fight.** Tartarus is the land. Players strike its **hands** (six slots, 3 to 5 up at once); every blow on a hand
-   takes the boss's pool down. About 3 minutes from GOOD LUCK to the seal, at any level (Roy 20.11). Four phases at
+   takes the boss's pool down. 43,200 hit points; about 3 minutes from GOOD LUCK to the seal for twenty, longer for
+   fewer, the same at any level (Roy 20.11; see Tuning). Every blow counts a fixed number (shown over the hand). Four phases at
    100 / 75 / 50 / 25 %; the pool stops at each line for 6 s.
    - Blows of the land, each with a red warning on the floor before it lands: Stone Knuckle (fist + aftershock ring),
      Grasping Sweep (a hand falls flat along a wedge), Faultline Pursuit (cracks from the maw at players), Fingers of
@@ -34,10 +35,10 @@ Roy 19.11: "build the TARTARUS special boss event". Spec: `SerpentsOath_TARTARUS
 
 | | |
 |---|---|
-| `js/online/events/tartarus/core.js` | numbers (`TT`), the ten sites, phases, attacks, shapes: pure, shared with the tests |
+| `js/online/events/tartarus/core.js` | numbers (`TT`), the ten sites, phases, attacks, shapes, `hitWorth`: pure, shared with the tests |
 | `.../server.js` | the RPC wrapper and the in-page stand-in of the SQL (dev start, tests) |
 | `.../model.js` | the land's body: one skinned stone mesh + one glow mesh on one skeleton |
-| `.../arena.js` | the arena in the world, the hands as targets, the warnings, this hero's part of the fight |
+| `.../arena.js` | the arena in the world, the hands as targets (`worthOf`: what a blow counts), the warnings, this hero's part of the fight |
 | `.../hud.js`, `texts.js` | the screen (he / en / es) |
 | `.../index.js` | the watcher on every page; `startTartarus(ctx)`, `cancelTartarus(ctx)`, `tartarusStatus()` |
 | `server/supabase/migrations/20261227100000_tartarus_event.sql` | config, tables, the state machine, rewards |
@@ -45,13 +46,14 @@ Roy 19.11: "build the TARTARUS special boss event". Spec: `SerpentsOath_TARTARUS
 
 ## Authority
 
-The server decides: who may start (ADMIN only), the site, the clock, the ten, the boss's hit points, which hands are
+The server decides: who may start (ADMIN only), the site, the clock, the chosen, the boss's hit points, which hands are
 up, the phases, the shield, the seal, defeat / failure, every reward. There is no server process: the state machine is
 advanced under a row lock by whichever call arrives next (`private.tartarus_tick`), and everything is timestamps in
 tables, so a server restart or a page reload changes nothing.
 
-A page reports only the damage its own blows did (`tartarus_hit`, capped by a bucket of 3 x the reference damage of her
-level, as the party dungeons' bosses) and judges the land's blows on its own hero, as every monster's blow is judged in
+A page reports only what its own blows counted for (`tartarus_hit`, capped by a bucket that fills at 2 x what an honest
+fighter counts a second of striking, 60 a second at any level, 25 s deep; one report over `hit_max` 3000 is refused) and
+judges the land's blows on its own hero, as every monster's blow is judged in
 this game. The land's attacks are not sent at all: every page works the same attacks out of the event's seed, the phase
 times and the roster, so no page "runs" the boss and nothing has to be handed over when someone drops.
 
@@ -76,47 +78,54 @@ The framework (branch `specialevents`) owns the GM command, the list window and 
 
 ## Tuning
 
-Roy 20.11: "Lower the boss's HP, make it low regardless of level. It should take 3 minutes to kill him." The whole fight,
-from `GOOD LUCK` / the eruption's end to `TARTARUS SEALED`, is about 3 minutes for an ordinary party of any level and size
-(it was 7-11 minutes). The 3 minutes include every fixed pause: the start (3 s), the three phase gates (6 s each), the Chains
-of Erebus, the Final Seal and the time lost to the land's warnings. None of those timings had to change to fit; only the hit
-points did:
+Roy 20.11, the model: "Make the calculation: 20 people take part, each one deals about 12 every second, and the fight
+should be about 3 minutes. So Tartarus's HP = 12 x 20 x 60 x 3 = 43,200. That's it." (Earlier the same day: "make the HP
+low and regardless of level.")
 
-- `base_hp` **1.4e9** for ten at level 200 (was 6.5e9).
-- The levels count **linearly**: hit points = `base_hp` x (sum of the chosen's level weights / 10) x (n / 10) ^ (`hp_exp` - 1).
-  A level-30, a level-100 and a level-200 party of the same size take the same time (the pool follows their damage, the weights
-  are `lvw`, the same as the damage allowance). Before, `hp_exp` also bent the levels, so low parties were quicker.
-- `hp_exp` **1.15** (was 1.1) now works on the party's size alone: a small party gets a little less than its share.
-- `hand_exp` **1** (new): a hand has `hand_hp_frac` (3.5 %) x (10 / n) ^ `hand_exp` of the pool, so a small party has fewer,
-  bigger hands to break and walk between (ten: 3.5 % as before; five: 7 %; one alone: 35 %, more than a phase, so she never
-  has to change hands inside a phase).
-- `target_min_s` / `target_max_s` 120 / 240 (were 420 / 660; they are only read by the tests).
+- `boss_hp` **43,200** for every party at every level (no level weights, no party size; `base_hp`, `hp_exp`, `lvw`,
+  `ref_dps`, `level_scale` are gone).
+- `max_participants` **20** (was 10). The land's attacks, the hands up per phase, the seal's hands and the hands' size are
+  a ten's for 11-20 (`ref_n` 10), so the fight itself is the one that was tuned; only more people strike.
+- **What a blow counts** (`core.js hitWorth`, `arena.js worthOf`): not the game's damage. Every blow on a hand, an anchor or
+  a seal hand counts `dps` x `strike_k` x its interval in seconds, rounded, at least 1, and the number over the hand is that:
+  - a basic blow (swing, arrow, wand orb): one basic blow of the weapon in hand (`skills.js skillGate`, her attack speed
+    included), so a quick dagger counts less a blow and a great axe more, the same a second; a charged strike or a kneeling
+    shot: 1.6 s;
+  - a skill: the time its cast takes her (`castGap`: its animation, never under one basic blow; a mage's basic spell: its own
+    cooldown), split evenly over its lines; a cast's blows together never count more than the cast; its cooldown is not
+    counted (she keeps striking meanwhile);
+  - a tick over time (burn, poison), a proc's own blow (echo, chain, shard, spirit), an ally's: 1.
+- `dps` **12** is Roy's number: what one fighter deals a second **over the whole fight**. Nobody strikes the whole fight: on
+  paper an ordinary fighter loses more than half of it to dodging, walking between hands, the gates, the Chains and the seal.
+  So a second of striking counts `strike_k` **2.5** x 12 = **30**, and twenty ordinary fighters seal 43,200 in about 3:05, an
+  average of ~12 a second each. With `strike_k` 1 (12 a second of striking) the same twenty take about 6:00 on paper and a
+  party of five does not finish inside the 20 minutes; `strike_k` is one number in the config row.
+- The allowance: `cap_mul` **2** x 12 x 2.5 = 60 a second, `burst_s` 25 (1,500 deep); `hit_max` 3,000 a report. The kill is
+  refused before 43,200 / (n x 60) seconds (36 s for twenty).
+- `target_min_s` / `target_max_s` 150 / 240: an ordinary twenty (only read by the tests).
+- No fixed timing changed: gates, the Chains, the seal, the respawn, the attacks, the rewards (premium drops are
+  ceil(0.3 x n): six for twenty).
 
-Source of the damage numbers: `tools/dungeon_calib.mjs` (one level-200 character on a dummy: 1.75 M to 2.25 M a second by job,
-mean 1.965 M = `ref_dps`; a level's weight scales it). The fight on paper (`tests/tartarus_rules.mjs`: the stand-in server, the
-real attack schedule, gates, shield, seal, walking and dodging played; 3 seeds each; ORDINARY = on-level gear and slower feet,
-STRONG = +25 % damage and clean dodging), from GOOD LUCK to TARTARUS SEALED:
+The fight on paper (`tests/tartarus_rules.mjs`: the stand-in server, the real attack schedule, gates, shield, seal, walking and
+dodging played; 3 seeds each; every fighter 30 a second while she strikes; ORDINARY = slower feet, STRONG = +10 % and clean
+dodging), from GOOD LUCK to TARTARUS SEALED, the same at every level:
 
-| party | level | 1 alone (melee / ranged) | 5 | 10 |
-|---|---|---|---|---|
-| ordinary | 30 | 3:43 / 1:57 | 2:34 | 3:05 |
-| ordinary | 100 | 3:43 / 1:57 | 2:34 | 3:04 |
-| ordinary | 200 | 3:43 / 1:57 | 2:34 | 3:04 |
-| strong | 30 | 2:29 / 1:29 | 1:53 | 2:33 |
-| strong | 100 | 2:29 / 1:29 | 1:53 | 2:33 |
-| strong | 200 | 2:29 / 1:29 | 1:53 | 2:33 |
+| party | 1 alone (melee / ranged) | 3 | 4 | 5 | 10 | 15 | 20 |
+|---|---|---|---|---|---|---|---|
+| ordinary | fails at 20:00 (57 % / 59 % done) | 1 of 3 sealed (19:47) | 11:12 | 10:02 | 4:56 | 3:46 | 3:07 |
+| strong | fails at 20:00 (63 % / 65 % done) | 14:07 | 8:51 | 7:43 | 4:10 | 3:05 | 2:42 |
 
-One alone is the widest: a melee hero is the target of every blow and spends most of phases III and IV dodging, a ranged one
-stands back. Ordinary parties of two to four land about 2:10-2:30, six to nine 2:40-3:05. A forged page (x50 damage, never
-dodging) is still held over a minute by the allowances and the gates. The numbers are in the config row, so Roy can change
-them in the SQL Editor without a release (`base_hp`, `hp_exp`, `hand_exp`, `phases`, `shield`, `seal`, `reward`, ...);
-running the migration again writes the whole row anew.
+Fewer fighters fight longer, as the model says; every party of five or more seals it well inside the 20 minutes (an ordinary
+five in about 10 minutes). One alone cannot: 43,200 is too much for one (the 20-minute clock ends it), and two or three are on
+the edge. Twenty forged pages (x50, never dodging) are held to about 1:15 by the allowance and the gates. The numbers are in the
+config row, so Roy can change them in the SQL Editor without a release (`boss_hp`, `strike_k`, `cap_mul`, `phases`, `shield`,
+`seal`, `reward`, ...); running the migration again writes the whole row anew.
 
 ## Deviations from the spec (and why)
 
 - **Hands' level and the boss's hit points.** The spec has a level-200 boss. The game's level rule makes anyone more than
-  20 levels under a monster miss every blow, so on each page the hands are that hero's own level and the server scales the
-  pool by the levels of the ten instead (ten at 200 = the base). `level_scale: false` in the config turns the scaling off.
+  20 levels under a monster miss every blow, so on each page the hands are that hero's own level, the level rule is not
+  applied to them, and every blow counts a fixed worth (Tuning): a level-30 and a level-200 fighter count the same.
 - **Positions are the pages' word.** This game has no server-side positions; "inside the ring" is each page's own
   report (as everywhere else online). The server takes one character per account and only fresh reports.
 - **No wipe.** The spec leaves failure open; here the fallen rise after 12 s and the event fails only on the 20 minute

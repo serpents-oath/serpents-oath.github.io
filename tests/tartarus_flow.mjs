@@ -3,7 +3,8 @@
 //   * every site of the catalog is fair ground in the game (dry, flat, no town, no place, no road under the arena)
 //   * the notice: the name on the screen, the clock, the pin on the map, the burning ring; the hero in the ring attends
 //   * the lock: GOOD LUCK, the land opens (the deck lifts her), she is chosen, three hands rise
-//   * the fight: the land's blows are drawn and hurt her; her blows on a hand reach the server; the phases, the Chains of
+//   * the fight: the land's blows are drawn and hurt her; her blows on a hand count their fixed worth (Roy 20.11: arena.js
+//     worthOf, not the game's damage) and reach the server; the phases, the Chains of
 //     Erebus, the Final Seal; TARTARUS SEALED; the reward goes into the satchel ONCE (a second claim pays nothing); a rare
 //     find is taken from its golden seal by the server's word
 //   * the draw calls of the arena view, and what the arena itself adds to a frame (Documentation/PERFORMANCE_RULES.md)
@@ -114,10 +115,12 @@ try {
   // her blows
   const hit = await T(async () => {
     const g = __g, e = g.enemies.find((x) => x.type === 'tartarus_hand' && x.up), down = g.enemies.find((x) => x.type === 'tartarus_hand' && !x.up), before = e.hp, srv0 = g.tartarus.state.view.hands[e.slot].hp;
-    const r = e.damage(500000, g.player.pos, {}), r2 = down ? down.damage(500000, g.player.pos, {}) : false;
-    return { r, r2, before, after: e.hp, mine: e.mine, slot: e.slot, srv0, level: e.level, heroLevel: g.hero.level };
+    const { worthOf } = await import('/js/online/events/tartarus/arena.js'), { hitWorth } = await import('/js/online/events/tartarus/core.js'), { skillGate } = await import('/js/skills.js');
+    const o = { style: g.hero.W.style }, want = worthOf(g, o);
+    const r = e.damage(500000, g.player.pos, o), r2 = down ? down.damage(500000, g.player.pos, o) : false;
+    return { r, r2, before, after: e.hp, mine: e.mine, want, byGate: hitWorth(skillGate(g.hero)), slot: e.slot, srv0, level: e.level, heroLevel: g.hero.level };
   });
-  ok('a blow on a hand that is up counts on the page; one on a hand under the ground does not', hit.r === true && hit.after < hit.before && hit.mine > 0 && hit.r2 === false && hit.level === hit.heroLevel, hit);
+  ok('a blow on a hand that is up counts its worth on the page (dps x strikeK x one basic blow, not the game\'s 500,000); one on a hand under the ground does not', hit.r === true && hit.after < hit.before && hit.mine === hit.want && hit.want === hit.byGate && hit.want >= 5 && hit.want <= 60 && hit.r2 === false && hit.level === hit.heroLevel, hit);
   ok('...and reaches the server with the next report', await until((h) => __g.tartarus.state.view.hands[h.slot].hp < h.srv0 && __g.tartarus.state.view.hp_left < __g.tartarus.state.view.boss_hp, hit, 30000), await T(() => ({ left: __g.tartarus.state.view.hp_left, of: __g.tartarus.state.view.boss_hp })));
   // she falls: no grave, she rises at the edge
   await T(() => { const g = __g; g.godmode = false; g.hero.hp = 1; g.player.inv = 0; g.player.hurtUntil = -1; g.player.damage(g.hero.maxHp * 5, g.player.pos, { pierce: true }); });
@@ -126,9 +129,9 @@ try {
   ok('...and she rises at the arena\'s near edge', await until(() => !__g.player.dead && __g.hero.hp > 1, null, 40000));
 
   // ---------------------------------------------------------------- the whole fight, quickly (the stand-in's allowance opened: the SQL test checks the cap)
-  await T(() => { const g = __g, L = g.tartarus.server.local; L.C.capMul = 1e7; g.godmode = true; if (g.player.dead) { g.player.dead = false; g.hero.hp = g.hero.maxHp; } window.__seen = { phases: new Set(), shield: false, seal: false, anchors: false, max: 0, shHands: -1, shNote: '', shFill: '' }; window.__anch = false;
+  await T(async () => { const g = __g, L = g.tartarus.server.local, C = await import('/js/online/events/tartarus/core.js'); L.C.capMul = 1e7; window.__ttK = C.TT.strikeK; C.TT.strikeK = 150; /* (a blow counts ~900 for this run) */ g.godmode = true; if (g.player.dead) { g.player.dead = false; g.hero.hp = g.hero.maxHp; } window.__seen = { phases: new Set(), shield: false, seal: false, anchors: false, max: 0, shHands: -1, shNote: '', shFill: '' }; window.__anch = false;
     window.__iv = setInterval(() => { const v = g.tartarus.state.view, S = window.__seen; if (!v || v.state !== 'active') return; S.phases.add(v.phase); if (v.shield?.up) { S.shield = true; const nt = document.querySelector('#tthud [data-k=note]').textContent; if (/CHAINS/.test(nt)) { S.shNote = nt; S.shFill = document.querySelector('#tthud [data-k=fill]').className; S.shHands = g.enemies.filter((e) => e.type === 'tartarus_hand' && e.up).length; } } if (v.seal) S.seal = true;
-      for (const e of g.enemies) if (/^tartarus_/.test(e.type) && e.up) { if (e.type === 'tartarus_anchor') { if (!window.__anch) continue; S.anchors = true; } e.damage(e.maxHp * .6, g.player.pos, { noLevel: true }); } }, 500); });
+      for (const e of g.enemies) if (/^tartarus_/.test(e.type) && e.up) { if (e.type === 'tartarus_anchor') { if (!window.__anch) continue; S.anchors = true; } e.damage(1, g.player.pos, { style: g.hero.W.style }); } }, 500); });
   ok('phase III: the Chains of Erebus go up', await until(() => window.__seen.shield, null, 240000), await T(() => ({ phase: __g.tartarus.state.view.phase })));
   await until(() => window.__seen.shHands >= 0, null, 15000); await snap('4. Phase III: the Chains of Erebus, the anchors');
   const sh = await T(() => { window.__anch = true; return { note: window.__seen.shNote, fill: window.__seen.shFill, handsUp: window.__seen.shHands }; });
@@ -136,7 +139,7 @@ try {
   ok('the Final Seal comes', await until(() => window.__seen.seal, null, 300000));
   await snap('5. The Final Seal: every marked hand');
   ok('TARTARUS SEALED', await until(() => __g.tartarus.state.stage === 'reward', null, 300000), await T(() => ({ st: __g.tartarus.state.view?.state, left: __g.tartarus.state.view?.hp_left })));
-  await T(() => clearInterval(window.__iv));
+  await T(async () => { clearInterval(window.__iv); (await import('/js/online/events/tartarus/core.js')).TT.strikeK = window.__ttK; });
   const seen = await T(() => ({ phases: [...window.__seen.phases], shield: window.__seen.shield, anchors: window.__seen.anchors, seal: window.__seen.seal, big: document.querySelector('#tthud [data-k=big]').textContent }));
   ok('all four phases were played, the anchors were struck, the words on the screen', seen.phases.length === 4 && seen.anchors && seen.big === 'TARTARUS SEALED', seen);
   // the reward
