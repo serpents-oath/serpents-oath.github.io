@@ -35,6 +35,21 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
 - **Verified:** `tests/tartarus_rules.mjs` 57/57 (the table above, level-flatness, size band 2:00-4:00, cheat > 1 min);
   `tests/tartarus_sql.mjs` 76/76 (config = TT, a re-run updates an older row, pool for levels 30 / 100 / mixed = core.js, hands of
   two); `tests/specialevents_sql.mjs` 71/71; `tests/tartarus_flow.mjs` 38/38 (960x540, one page, the stand-in: phases, shield, seal, SEALED, reward); `make-setup --check` clean; esbuild bundle builds.
+## 2026-11-20 — Fateforge: Divine made super rare (~3 months for an active player) (branch `ffrare`)
+- **Asked (Roy 20.11):** "No way that by our percentages a player reaches DIVINE within 6 days; it must be super rare"; target
+  chosen: an ACTIVE player (~15 endgame claims a day + hunting) about 3 months on average for one Divine; the direct Divine drop
+  must not make it faster. (The old numbers: 1 Ember + 1 Splinter guaranteed per endgame claim, so ~2 days to 30 Splinters.)
+- **Changed (same file, not yet run by Roy: `20261229100000_fateforge_sources.sql`, and its twin `fateforge_rules.js`):** endgame
+  Mythic 1.8% -> 0.9%, mid Mythic 0.4% -> 0.2%, direct Divine 0.3% -> 0.01% (alone: median ~15 months at 15 claims/day);
+  catalysts now chance drops per endgame claim, each its own draw: Forge Ember 12%, Moirai Splinter 2.1% (`CATALYSTS` [id, n,
+  chance], `rollCatalysts`; SQL `private.ff_src_cats`). Lower tiers, recipes, fees, everything else unchanged. A re-run of the
+  file now writes its rates/catalysts into the config row again (keeps the on/off switches `enabled`, `tartarus`/`goose`.enabled).
+- **Simulation (`tests/fateforge.mjs sim`, seeded Monte-Carlo of every source, recipes 01-05, catalysts, direct drop; any type):**
+  active (15 endgame + 2 mid claims, 1200 kills, 40 elites a day) P10/P50/P90 62/91/116 days; casual (3, 1, 300, 10) 301/451/583.
+  The Splinter chance is the knob (median ~ 1/it): 1.05% -> ~6 months; ~0.5% with direct Divine 0.005% -> ~1 year.
+- **Verified:** `tests/fateforge_sql.mjs` 105/105 (catalysts SQL = JS draw for draw, server rates within 5 sigma, re-run updates
+  the row); `tests/fateforge.mjs rules sim` 61/61; `tests/anticheat.mjs sql` 119/119; `make-setup --check`; esbuild bundle builds.
+
 ## 2026-11-20 — Fateforge: thread sources, catalysts, recipes 03-05; campaign off (branch `ffsrc`)
 - **Asked (Roy 20.11):** turn the Fateforge off in the campaign (saves load unchanged); an upgraded item sells at the plain price;
   numbers approved; online thread drops from kills, elites/leaders, mid-tier and endgame boss/PQ completions, server-rolled, one

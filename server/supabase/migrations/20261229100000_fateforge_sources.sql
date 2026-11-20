@@ -30,10 +30,16 @@
 --   MID-TIER: a boss cave under endgame_level (190) and a dungeon whose range tops out under it (Rootbound 30, Kabeiroi 60,
 --   Anemoi 100, Helike 150). ENDGAME: the boss caves from 190 (the Hydra 190, the Bronze Bull 215, Enceladus 235, Medusa 255,
 --   Typhon 275, Ladon 300: the keepers that wear the crown of shards, for parties of 6-8) and the Starfall Abyss (150-200, the
---   highest dungeon): Tempered / Mythic / Divine and, guaranteed, 1 Forge Ember + 1 Moirai Splinter per claim.
+--   highest dungeon): Tempered / Mythic / Divine and, each a chance of its own, 1 Forge Ember / 1 Moirai Splinter per claim.
+--   Roy 20.11 ("no way a player reaches DIVINE within 6 days; it must be super rare"; then about 3 MONTHS on average for an
+--   ACTIVE player, ~15 endgame claims a day plus her hunting): Mythic halved (endgame 0.9%, mid 0.2%), the direct Divine 0.01%,
+--   the catalysts chance drops (Ember 12%, Splinter 2.1%: the 30 Splinters of FF-CRAFT-05 are the gate). The whole chain's
+--   Monte-Carlo: tests/fateforge.mjs sim (active P50 ~91 days, casual ~450).
 --
---   1. private.online_config 'ff_sources': the rates and the rules (re-run: a tuned value is kept).
---   2. private.ff_src_roll(cls, u, v, isle): one claim's thread for the draws u, v (deterministic: the tests simulate it).
+--   1. private.online_config 'ff_sources': the rates and the rules (a re-run writes this file's numbers again, keeping only the
+--      on/off switches: 'enabled', 'tartarus'.enabled, 'goose'.enabled).
+--   2. private.ff_src_roll(cls, u, v, isle): one claim's thread for the draws u, v; private.ff_src_cats(us): an endgame claim's
+--      catalysts for the draws us (both deterministic: the tests simulate them).
 --   3. public.ff_kills(p_char, p_kills [[name, level, flags], ...]) -> { drops: [{id, source, items}], n }
 --      public.ff_boss_claim(p_char, p_cave, p_ref), public.ff_dungeon_claim(p_char, p_inst), public.ff_tartarus_claim(p_char,
 --      p_event) -> { id, source, items, repeat? }. Errors: NOT_SIGNED_IN, NOT_FOUND, BAD_ARGS, FF_DISABLED, FF_BUSY,
@@ -60,13 +66,13 @@ insert into private.online_config (key, value) values ('ff_sources', '{
   "rates": {
     "kill":     {"frayed": 0.009, "unspun": 0.0015},
     "elite":    {"frayed": 0.04, "unspun": 0.02, "woven": 0.004},
-    "mid":      {"woven": 0.07, "tempered": 0.025, "mythic": 0.004},
-    "endgame":  {"tempered": 0.06, "mythic": 0.018, "divine": 0.003},
+    "mid":      {"woven": 0.07, "tempered": 0.025, "mythic": 0.002},
+    "endgame":  {"tempered": 0.06, "mythic": 0.009, "divine": 0.0001},
     "tartarus": {"divine": 0.004}
   },
   "tartarus": {"enabled": false},
   "goose": {"enabled": false, "rates": {"frayed": 0.05}, "cap_per_event": 1, "divine": 0},
-  "catalysts": [["ff_mat_emb", 1], ["ff_mat_mor", 1]],
+  "catalysts": [["ff_mat_emb", 1, 0.12], ["ff_mat_mor", 1, 0.021]],
   "endgame_level": 190,
   "kill": {"grey_gap": 20, "over_gap": 40, "batch": 40, "burst": 120, "per_s": 1, "elite_burst": 6, "elite_per_s": 0.008333, "calls_burst": 6, "calls_per_s": 0.5},
   "boss_lv_gap": 20,
@@ -74,7 +80,12 @@ insert into private.online_config (key, value) values ('ff_sources', '{
     "sphinx": [120, 30], "antiphates": [135, 33], "python": [150, 35], "chimera": [170, 38], "hydra": [190, 42], "khalkotauros": [215, 46],
     "enceladus": [235, 49], "medusa": [255, 53], "typhon": [275, 56], "ladon": [300, 60]},
   "dungeons": {"rootbound": 30, "kabeiroi": 60, "anemoi": 100, "helike": 150, "starfall": 200}
-}'::jsonb) on conflict (key) do nothing;
+}'::jsonb) on conflict (key) do update set value = excluded.value  -- (Roy 20.11: a re-run brings the file's numbers; the switches stay)
+  || case when jsonb_typeof(private.online_config.value -> 'enabled') = 'boolean' then jsonb_build_object('enabled', private.online_config.value -> 'enabled') else '{}'::jsonb end
+  || jsonb_build_object('tartarus', (excluded.value -> 'tartarus') || case when jsonb_typeof(private.online_config.value #> '{tartarus,enabled}') = 'boolean'
+       then jsonb_build_object('enabled', private.online_config.value #> '{tartarus,enabled}') else '{}'::jsonb end)
+  || jsonb_build_object('goose', (excluded.value -> 'goose') || case when jsonb_typeof(private.online_config.value #> '{goose,enabled}') = 'boolean'
+       then jsonb_build_object('enabled', private.online_config.value #> '{goose,enabled}') else '{}'::jsonb end);
 
 create or replace function private.ff_src_cfg() returns jsonb
 language sql stable security definer set search_path = ''
@@ -113,6 +124,21 @@ begin
   end loop;
   return null;
 end $$;
+-- an endgame claim's catalysts (js/fateforge_rules.js rollCatalysts): config 'catalysts' [[id, n, chance], ...], row i drops when
+-- p_u[i] < its chance (each its own draw)
+create or replace function private.ff_src_cats(p_u double precision[]) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare cs jsonb := private.ff_src_cfg() -> 'catalysts'; out jsonb := '[]'::jsonb; i int;
+begin
+  if jsonb_typeof(cs) is distinct from 'array' or p_u is null then return out; end if;
+  for i in 0 .. jsonb_array_length(cs) - 1 loop
+    if jsonb_typeof(cs -> i -> 2) = 'number' and p_u[i + 1] is not null and p_u[i + 1] < (cs -> i ->> 2)::double precision then
+      out := out || jsonb_build_array(jsonb_build_array(cs -> i -> 0, cs -> i -> 1));
+    end if;
+  end loop;
+  return out;
+end $$;
 -- her last saved place is on the starting island
 create or replace function private.ff_on_isle(w jsonb) returns boolean
 language plpgsql stable security definer set search_path = ''
@@ -150,6 +176,7 @@ begin
   return null;
 end $$;
 revoke all on function private.ff_tier_thread(text, text), private.ff_src_roll(text, double precision, double precision, boolean),
+  private.ff_src_cats(double precision[]),
   private.ff_on_isle(jsonb), private.ff_kill_key(text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -234,7 +261,7 @@ end $$;
 revoke all on function public.ff_kills(uuid, jsonb) from public, anon;
 grant execute on function public.ff_kills(uuid, jsonb) to authenticated;
 
--- one completion claim's row: rolled once (class p_cls), the catalysts too for an endgame one; the same row ever after
+-- one completion claim's row: rolled once (class p_cls), the catalysts' own rolls too for an endgame one; the same row ever after
 create or replace function private.ff_claim_row(p_char uuid, p_source text, p_ref text, p_site text, p_cls text) returns private.ff_drops
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -242,7 +269,7 @@ declare d private.ff_drops; it text; items jsonb := '[]'::jsonb;
 begin
   it := private.ff_src_roll(p_cls, random(), random(), false);
   if it is not null then items := items || jsonb_build_array(jsonb_build_array(it, 1)); end if;
-  if p_cls = 'endgame' and jsonb_typeof(private.ff_src_cfg() -> 'catalysts') = 'array' then items := items || (private.ff_src_cfg() -> 'catalysts'); end if;
+  if p_cls = 'endgame' then items := items || private.ff_src_cats(array[random(), random(), random(), random()]); end if;
   insert into private.ff_drops (character_id, source, ref, site, items, acked_at)
     values (p_char, p_source, p_ref, p_site, items, case when jsonb_array_length(items) = 0 then now() end)
     on conflict on constraint ff_drops_character_id_source_ref_key do nothing returning * into d;

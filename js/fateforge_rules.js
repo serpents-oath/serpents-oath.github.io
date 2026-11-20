@@ -106,7 +106,8 @@ export const bonusAt = (type, target) => band(BALANCE[type] || [], target);
 export const FEE = Object.freeze([0, 50, 80, 120, 200, 350, 500, 700, 1000, 1500, 2200, 3200, 5000]);
 export const feeAt = (target) => FEE[target] ?? null;
 // ---- the two catalysts (Roy 20.11, the acquisition spec's FF-MAT-EMB / FF-MAT-MOR: "add the two catalysts as real items";
-// tradeable like the threads). Their only source: an endgame boss's completion (SOURCES below), one of each, guaranteed.
+// tradeable like the threads). Their only source: an endgame boss's completion (SOURCES below), each a chance of its own
+// (CATALYSTS; Roy 20.11 "Divine must be super rare": no longer guaranteed).
 export const EMBER = 'ff_mat_emb', SPLINTER = 'ff_mat_mor';
 export const MATS = Object.freeze([
   Object.freeze({ id: EMBER, design: 'FF-MAT-EMB', rarity: 'epic', name: L3('גחלת הכור', 'Forge Ember', 'Ascua de la Forja') }),
@@ -143,20 +144,28 @@ export function recipeIns(rec, type) {
 //   kill      an ordinary world monster the player felled (a named world spawn, not a summon, a split or a story one)
 //   elite     an elite or a pack leader (the caves' mini-bosses are both)
 //   mid       a boss cave under ENDGAME_LV, a party dungeon whose range tops out under it: its completion claim
-//   endgame   a boss cave from ENDGAME_LV, the dungeon whose range reaches it (Starfall): its claim, + CATALYSTS guaranteed
+//   endgame   a boss cave from ENDGAME_LV, the dungeon whose range reaches it (Starfall): its claim, + a CATALYSTS roll
+// Roy 20.11 ("no way a player reaches DIVINE within 6 days; it must be super rare"; then: an ACTIVE player, ~15 endgame claims a
+// day plus her hunting, about 3 MONTHS on average for one Divine): Mythic halved (endgame 1.8% -> 0.9%, mid 0.4% -> 0.2%), the
+// direct Divine 0.3% -> 0.01% (alone: a median of ~15 months at 15 claims a day), the catalysts chance drops (Ember 12%, Splinter
+// 2.1%: the 30 Splinters of FF-CRAFT-05 are the gate). tests/fateforge.mjs 'sim' runs the whole chain (Monte-Carlo, seeded):
+// active P10/P50/P90 ~62/91/116 days, casual (3 claims a day) ~300/450/585. The Splinter chance is the knob (median ~ 1 / it).
 //   tartarus  the special event's extra Divine: DISABLED (Roy's call); the Golden Goose has none (config only, disabled)
 // One claim = one roll: u picks the tier (bands from the rarest up: each tier's chance exact, never two threads from one claim),
 // v the type of a typed tier (uniform: the tier's chance is for the tier, 1/4 of it each type, spec 3).
 export const SOURCES = Object.freeze({
   kill: Object.freeze({ frayed: 0.009, unspun: 0.0015 }),
   elite: Object.freeze({ frayed: 0.04, unspun: 0.02, woven: 0.004 }),
-  mid: Object.freeze({ woven: 0.07, tempered: 0.025, mythic: 0.004 }),
-  endgame: Object.freeze({ tempered: 0.06, mythic: 0.018, divine: 0.003 }),
+  mid: Object.freeze({ woven: 0.07, tempered: 0.025, mythic: 0.002 }),
+  endgame: Object.freeze({ tempered: 0.06, mythic: 0.009, divine: 0.0001 }),
   tartarus: Object.freeze({ divine: 0.004 }),
 });
 export const SOURCES_OFF = Object.freeze(['tartarus', 'goose']); // (config present on the server, enabled: false)
 export const ENDGAME_LV = 190; // a boss cave from this level (the crown of shards: bosscaves.js), a dungeon whose range reaches it
-export const CATALYSTS = Object.freeze([[EMBER, 1], [SPLINTER, 1]]); // per endgame completion claim, guaranteed
+// per endgame completion claim: [id, n, chance], each its own draw (the server: private.ff_src_cats, the same order)
+export const CATALYSTS = Object.freeze([Object.freeze([EMBER, 1, 0.12]), Object.freeze([SPLINTER, 1, 0.021])]);
+// the catalysts one endgame claim gives for the draws us[i] in [0, 1) (one per CATALYSTS row): [[id, n], ...]
+export const rollCatalysts = (us) => CATALYSTS.filter((c, i) => us[i] < c[2]).map(([id, n]) => [id, n]);
 const ROLL_ORDER = ['divine', 'mythic', 'tempered', 'woven', 'unspun', 'frayed'];
 // the thread one claim of class cls gives for the draws u, v in [0, 1) (null: none). isle: the starting island (Frayed only:
 // the other bands still count, so Frayed keeps its exact chance there and nothing rarer drops)

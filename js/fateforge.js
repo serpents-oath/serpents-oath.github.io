@@ -38,7 +38,7 @@ export function registerThreads() {
     if (!ITEMS[T.id]) ITEMS[T.id] = { id: T.id, kind: FF_KIND, color: '#e9d3a0', name: T.name, desc, stack: true, rarity: T.rarity, fate: true, tier: T.tier, ffType: T.type, design: T.design };
     if (FF_ICONS[T.id]) EXTRA_ICONS[T.id] = () => FF_ICONS[T.id];
   }
-  // the two catalysts (Roy 20.11): stackable, tradeable like the threads; online, one of each from every endgame boss's completion
+  // the two catalysts (Roy 20.11): stackable, tradeable like the threads; online, a chance each from an endgame boss's completion (rules CATALYSTS)
   const MDESC = {
     [R.EMBER]: { he: 'זרז לשזירת חוטים מחושלים, מיתיים ואלוהיים בכור הגורל. מתקבל מבוס של סוף המשחק.', en: 'A catalyst for spinning Tempered, Mythic and Divine threads at the Fateforge. Earned from an endgame boss.', es: 'Un catalizador para hilar hilos Templados, Míticos y Divinos en la Forja. Se gana de un jefe de final de juego.' },
     [R.SPLINTER]: { he: 'רסיס מן הנול של המוירות: זרז לשזירת חוט אלוהי בכור הגורל. מתקבל מבוס של סוף המשחק.', en: 'A splinter of the Moirai\'s loom: a catalyst for spinning a Divine thread at the Fateforge. Earned from an endgame boss.', es: 'Una astilla del telar de las Moiras: catalizador para hilar un hilo Divino en la Forja. Se gana de un jefe de final de juego.' },
