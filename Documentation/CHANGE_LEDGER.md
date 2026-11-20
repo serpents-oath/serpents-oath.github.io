@@ -3,6 +3,25 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — THE FATEFORGE: Fate Threads upgrade gear, a tab of the alchemist's window (branch `fateforge`)
+- **Asked (Roy 19.11):** "New system: there is the NPC that combines ITEMS, so it can be used to also combine these threads;
+  everything else per the MD/JSON" (spec `refs/fateforge_v3`, the JSON the source of truth).
+- **Changed:** the alchemist's window (`fusion.js`) has two tabs, Fusion (as before, opens first) and Fateforge
+  (`fateforge_ui.js`). Rules in `fateforge_rules.js` (the JSON's chances, the family matrix from the catalog categories, 13
+  slots, +12, neutral threads 001/002 to +4, typed threads from +5; a failure takes thread, fee and slot, never a level or the item;
+  an invalid attempt takes nothing). An upgraded piece's state lives in its id (`<id>:ff<fails><one letter per success>[.<sig>]`),
+  so trades, the bank and saves carry it; `catalog.js` gives it its numbers (POWER/DEF as % of its own, SPEED capped 8%/12% worn,
+  STATS online only, the job's primary stat) and " +N" in its name; `ui.js` shows the forge lines in the item card. 18 threads
+  (`ff_thr_001..018`, kind `fate`, icons from the spec's PNGs, `assets/items/fateforge/`, inlined by `tools/fateforge_icons.py`).
+  Online: `server/supabase/migrations/20261227100000_fateforge.sql` (`ff_attempt`, idempotent per attempt id; `ff_craft`; ids signed
+  by a server HMAC; a world-save trigger turns an unsigned upgrade back into its plain id and flags `ff_forged`; flag
+  `online_config.fateforge` OFF by default; `ac_item_level` and the dual-wield rule's `c93_parse` read an upgraded id as its plain one).
+  Bonus numbers and fees are PROVISIONAL; drop sources not wired (the spec only proposes them).
+- **Verified:** `tests/fateforge.mjs rules` 50/50, `ui` 6/6 (960x540; sheet `shots/fateforge.jpg`); `tests/fateforge_sql.mjs` 43/43;
+  `tests/anticheat.mjs sql` 119/119; `tests/combat93_core.mjs` all pass; `tests/combat93_sql.mjs` 26/28, its 2 failures pre-existing
+  (it expects to be the last migration; catalog.js halfOf vs the server's pair table, identical with the old `c93_parse`);
+  `make-setup --check`; esbuild bundle builds. Nothing here runs per frame.
+
 ## 2026-11-19 — Satchel: no "old" flat icons while icons are drawn; WEAPONS 200 baked icons at once (branch `oldicons`)
 - **Asked (Roy 19.11):** in `shots/invpreview.jpg` the satchel shows items "as if still with an old icon (like two white axes)": make sure they don't exist.
 - **Cause:** not old items. The flat white double axe (gold haft) is the satchel's stand-in sprite `--pi-axe`, shown for any two-handed / polearm weapon until its 3D icon is rendered (ring = shield, white sword = one-handed). The renders queue in idle time; on the overloaded headless machine they took seconds each, so the sheet caught them. WEAPONS 200's baked icons (made to "show at once") also waited in that queue behind the 3D renders.

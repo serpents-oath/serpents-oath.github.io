@@ -13,7 +13,7 @@
 //          SHEET=<path.jpg>: one picture sheet of the tab (the delivery's screenshot).
 //   node tests/fateforge.mjs [rules|ui]        Env: PORT (default 9781), SHEET
 // Prints one line per check and "FATEFORGE: n passed, m failed"; exits 1 on any failure.
-import { ok, tally, ROOT, serve, browserUp, sleep } from './jobs_testkit.mjs';
+import { ok, tally, ROOT, serve, sleep } from './jobs_testkit.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -115,9 +115,12 @@ if (want('rules')) {
 }
 
 if (want('ui')) {
-  const srv = await serve(ROOT, PORT), browser = await browserUp();
+  // one small page, no /dev/shm (the shared machine's memory rule); otherwise as jobs_testkit.mjs browserUp
+  const { chromium } = await import(process.env.PW_CORE || '/opt/node-tools/node_modules/playwright-core/index.mjs');
+  const srv = await serve(ROOT, PORT), browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome',
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage'] });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
     const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
     await page.goto(`http://localhost:${PORT}/index.html?play=1&lang=en&nohow=1&nosave=1&lvl=60`, { timeout: 600000 });
     await page.waitForFunction(() => window.__g?.hero && __g.fusion && __g.fateforge && !document.getElementById('loading'), null, { timeout: 600000, polling: 1000 });
