@@ -3,6 +3,25 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-20 — Tartarus: 43,200 hit points, up to 20 chosen, every blow a fixed count (branch `tart4`)
+- **Asked (Roy 20.11):** "Make the calculation: 20 people take part, each one deals about 12 every second, and the fight should be
+  about 3 minutes. So Tartarus's HP = 12 x 20 x 60 x 3 = 43,200. That's it." (and earlier: "make the HP low and regardless of level").
+- **Changed:** `boss_hp` 43,200 for any party at any level (`base_hp`, `hp_exp`, `level_scale`, `ref_dps`, `lvw`,
+  `private.tartarus_level_w` removed); `max_participants` 10 -> 20 (the lock, the stand-in, the HUD's roster in two columns past
+  ten, the notice's "up to {n}"); `ref_n` 10: a party of 11-20 meets a ten's attacks, hands and seal (no fixed timing changed).
+  Every blow on Tartarus counts a fixed worth, not the game's damage (`core.js hitWorth`, `arena.js worthOf`): `dps` 12 x
+  `strike_k` 2.5 x the blow's interval (a basic blow: the weapon's blow interval; a skill: its cast time, never under one basic
+  blow, split over its lines, a cast never more than its whole; a charged strike 1.6 s; ticks and procs 1); the number over the
+  hand shows it. `strike_k` because nobody strikes the whole fight: 30 a second of striking = ~12 a second over the fight for an
+  ordinary twenty (with 1, the paper fight is ~6:00 for twenty and five run out the clock). Allowance `cap_mul` 2 x 30 = 60 a
+  second at any level, 25 s deep; `hit_max` 3,000. Same numbers in `core.js TT`, the stand-in, the migration (+ its fallbacks;
+  a re-run overwrites an older row); `setup.sql` regenerated. Doc: `docs/tartarus_event.md` § Tuning.
+- **Fight on paper (GOOD LUCK -> SEALED, ordinary / strong, any level):** twenty 3:07 / 2:42; fifteen 3:46 / 3:05; ten 4:56 /
+  4:10; five 10:02 / 7:43; four 11:12 / 8:51; three 1 of 3 sealed (19:47) / 14:07; one alone fails at the 20 minutes (57-65 % done).
+- **Verified:** `tests/tartarus_rules.mjs` 61/61; `tests/tartarus_sql.mjs` 76/76; `tests/specialevents_sql.mjs` 71/71;
+  `tests/tartarus_flow.mjs` 38/38 (960x540, one page: a blow counts its worth, phases, shield, seal, SEALED, reward); `make-setup
+  --check` clean; esbuild bundle builds. Draw calls: arena +3 as before (DRAWS 46 vs 43; the roster is DOM).
+
 ## 2026-11-20 — Tartarus: about 3 minutes at any level and party size (branch `tart3`)
 - **Asked (Roy 20.11):** "Lower the boss's HP, make it low regardless of level. It should take 3 minutes to kill him."
 - **Changed:** `base_hp` 6.5e9 -> 1.4e9; the pool = base x (sum of level weights / 10) x (n / 10) ^ (`hp_exp` - 1), so the levels

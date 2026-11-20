@@ -1,10 +1,10 @@
 // BETA ONLINE, SPECIAL EVENT "TARTARUS": the server half (server/supabase/migrations/20261227100000_tartarus_event.sql) on a
 // plain local Postgres (tests/sql/pg.mjs: every migration in order, this one the last). What it checks:
-//   * the config row carries core.js's numbers (TT, SITES, LVW, REWARD): one rule set, two places; level weights and hit
-//     points answer as core.js does
+//   * the config row carries core.js's numbers (TT, SITES, REWARD): one rule set, two places; the hit points (43,200 for any
+//     party at any level, Roy 20.11), the hands and the allowance answer as core.js does
 //   * start: only an ADMIN's page (or the framework's private call); a second start answers the same event (one live event:
 //     the unique index); the site is of the catalog and never one of the last three; the audit rows
-//   * the lock: of 13 in the ring, 1 outside, 1 dead, 2 of one account -> exactly 10 chosen, one per account, the seed logged;
+//   * the lock: of 25 in the ring, 1 outside, 1 dead, 2 of one account -> exactly 20 chosen, one per account, the seed logged;
 //     nobody is added after it; a reconnect keeps the place; nobody there -> cancelled (no_attendees)
 //   * tartarus_hit: NOT_CHOSEN, HIT_INVALID, the bucket, a hand that is down, the phase gates, the shield and its anchors,
 //     The Final Seal (a missed window heals the standing hands), the kill
@@ -15,7 +15,7 @@
 //   PG_USER=pgtart PG_PORT=9812 node tests/tartarus_sql.mjs      (its own cluster: other tests may hold the default one)
 import { startPg, pgAvailable } from './sql/pg.mjs';
 import { readFileSync } from 'node:fs';
-import { TT, SITES, LVW, REWARD, levelW, bossHpFor, handHpFor, handsFor, sealHandsFor } from '../js/online/events/tartarus/core.js';
+import { TT, SITES, REWARD, bossHpFor, handHpFor, handsFor, sealHandsFor, capRate } from '../js/online/events/tartarus/core.js';
 
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`); };
@@ -25,11 +25,12 @@ if (!pgAvailable()) { ok('sql: (skipped: no local Postgres server binaries or no
 const FILE = '20261227100000_tartarus_event.sql';
 const pg = await startPg({ db: 'tartarus' });
 ok('every migration applies, Tartarus among them', pg.files.includes(FILE), pg.files.slice(-2));
-// (Roy 20.11: the numbers were retuned in this same file; a row written by the older text must take the new ones on a re-run)
-pg.q(`update private.online_config set value = value || '{"base_hp": 6500000000, "hp_exp": 1.1, "target_min_s": 420}'::jsonb - 'hand_exp' where key = 'tartarus'`);
+// (Roy 20.11: the numbers were retuned in this same file twice; a row written by an older text must take the new ones on a re-run)
+pg.q(`update private.online_config set value = value || '{"base_hp": 1400000000, "hp_exp": 1.15, "max_participants": 10, "cap_mul": 3, "hit_max": 4000000000, "target_min_s": 120}'::jsonb - 'boss_hp' - 'strike_k' - 'dps' - 'ref_n' where key = 'tartarus'`);
 pg.migrate(FILE);
 ok('the migration runs a second time (it can be pasted again)', true);
-ok('...and a re-run writes the new numbers over an older config row', (() => { const c = JSON.parse(pg.one(`select value from private.online_config where key = 'tartarus'`)); return c.base_hp === TT.baseHp && c.hp_exp === TT.hpExp && c.hand_exp === TT.handExp && c.target_min_s === TT.targetMinS; })());
+ok('...and a re-run writes the new numbers over an older config row', (() => { const c = JSON.parse(pg.one(`select value from private.online_config where key = 'tartarus'`)); return c.boss_hp === TT.bossHp && c.dps === TT.dps && c.strike_k === TT.strikeK && c.ref_n === TT.refN && c.max_participants === 20 && c.cap_mul === TT.capMul && c.hit_max === TT.hitMax
+  && c.target_min_s === TT.targetMinS && !('base_hp' in c) && !('hp_exp' in c) && !('lvw' in c) && !('ref_dps' in c); })());
 const MIG = readFileSync(new URL('../server/supabase/migrations/' + FILE, import.meta.url), 'utf8');
 ok('setup.sql carries it (node server/supabase/make-setup.mjs)', readFileSync(new URL('../server/supabase/setup.sql', import.meta.url), 'utf8').includes(MIG.trim().split('\n').slice(-6).join('\n')));
 
@@ -37,22 +38,24 @@ const J = (sql, u) => JSON.parse(pg.one(sql, u));
 const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((y) => [y, x[y]])) : x));
 // ------------------------------------------------------------------ the config = core.js
 const cfg = J(`select value from private.online_config where key = 'tartarus'`);
-ok('the numbers are core.js TT', cfg.notice_s === TT.noticeS && cfg.erupt_s === TT.eruptS && cfg.max_participants === TT.maxPlayers && cfg.min_participants === TT.minPlayers && cfg.arena_r === TT.arenaR
-  && cfg.attend_fresh_s === TT.attendFreshS && cfg.grace_s === TT.graceS && cfg.ref_dps === TT.refDps && cfg.base_hp === TT.baseHp && cfg.hp_exp === TT.hpExp && cfg.cap_mul === TT.capMul && cfg.burst_s === TT.burstS
+ok('the numbers are core.js TT', cfg.notice_s === TT.noticeS && cfg.erupt_s === TT.eruptS && cfg.max_participants === TT.maxPlayers && cfg.max_participants === 20 && cfg.min_participants === TT.minPlayers && cfg.ref_n === TT.refN && cfg.arena_r === TT.arenaR
+  && cfg.attend_fresh_s === TT.attendFreshS && cfg.grace_s === TT.graceS && cfg.boss_hp === TT.bossHp && cfg.boss_hp === 43200 && cfg.dps === TT.dps && cfg.strike_k === TT.strikeK && cfg.cap_mul === TT.capMul && cfg.burst_s === TT.burstS
   && cfg.hit_max === TT.hitMax && canon(cfg.phases) === canon(TT.phases) && cfg.phase_hold_s === TT.phaseHoldS && cfg.hands === TT.hands && canon(cfg.hands_by_phase) === canon(TT.handsByPhase)
   && cfg.hand_hp_frac === TT.handHpFrac && cfg.hand_exp === TT.handExp && cfg.hand_respawn_s === TT.handRespawnS && cfg.shield.first_s === TT.shield.firstS && cfg.shield.every_s === TT.shield.everyS && cfg.shield.max_s === TT.shield.maxS
   && cfg.shield.anchor_hp_frac === TT.shield.anchorHpFrac && cfg.seal.frac === TT.seal.frac && cfg.seal.window_s === TT.seal.windowS && cfg.fight_max_s === TT.fightMaxS && cfg.loot_window_s === TT.lootWindowS
   && cfg.restore_s === TT.restoreS && cfg.cooldown_s === TT.cooldownS && cfg.premium_share === TT.premiumShare && cfg.target_min_s === TT.targetMinS && cfg.target_max_s === TT.targetMaxS && cfg.allow_test === false);
 ok('the site catalog is core.js SITES', canon(cfg.sites) === canon(SITES.map((s) => ({ id: s.id, x: s.x, z: s.z }))));
-ok('the level weights and the reward table are core.js\'s', canon(cfg.lvw) === canon(LVW) && canon(cfg.reward.exp_by_level) === canon(REWARD.expByLevel) && cfg.reward.drachma === REWARD.drachma && canon(cfg.reward.loot) === canon(REWARD.loot) && canon(cfg.reward.premium) === canon(REWARD.premium));
-ok('level weights answer as core.js (1, 35, 150, 200, 255, 300)', [1, 35, 150, 200, 255, 300].every((L) => Math.abs(+pg.one(`select private.tartarus_level_w(${L})`) / levelW(L) - 1) < 1e-9));
-ok('hands up answer as core.js for every phase and party size', [0, 1, 2, 3].every((p) => [1, 2, 3, 5, 8, 10].every((n) => +pg.one(`select private.tartarus_hands_for(${p}, ${n})`) === handsFor(p, n) && +pg.one(`select private.tartarus_seal_hands(${n})`) === sealHandsFor(n))));
+ok('the reward table is core.js\'s; no level weights any more', !('lvw' in cfg) && canon(cfg.reward.exp_by_level) === canon(REWARD.expByLevel) && cfg.reward.drachma === REWARD.drachma && canon(cfg.reward.loot) === canon(REWARD.loot) && canon(cfg.reward.premium) === canon(REWARD.premium));
+ok('the level weights\' function is gone', pg.one(`select to_regprocedure('private.tartarus_level_w(int)') is null`) === 't');
+ok('hands up answer as core.js for every phase and party size (11-20 as ten)', [0, 1, 2, 3].every((p) => [1, 2, 3, 5, 8, 10, 15, 20].every((n) => +pg.one(`select private.tartarus_hands_for(${p}, ${n})`) === handsFor(p, n) && +pg.one(`select private.tartarus_seal_hands(${n})`) === sealHandsFor(n))));
 
 // ------------------------------------------------------------------ people
 const LOOK = '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}';
 const mkU = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
 const mkC = (u, n, level = 200) => { const id = pg.one(`select (public.create_character('${n}', '${LOOK}'::jsonb)).id`, u); pg.q(`update public.characters set level = ${level} where id = '${id}'`); return id; };
-const NAMES = ['Agathe', 'Bion', 'Chloe', 'Damon', 'Eudora', 'Phaidon', 'Glauke', 'Hektor', 'Ione', 'Kleon', 'Lyra', 'Myron', 'Nike', 'Orion', 'Pelagia'];
+const NAMES = ['Agathe', 'Bion', 'Chloe', 'Damon', 'Eudora', 'Phaidon', 'Glauke', 'Hektor', 'Ione', 'Kleon', 'Lyra', 'Myron', 'Nike', 'Orion', 'Pelagia',
+  'Rhea', 'Sostratos', 'Thais', 'Xenia', 'Zenon', 'Alkis', 'Berenike', 'Kallias', 'Doris', 'Euphemia', 'Glaukos', 'Hermia', 'Kosmas'];
+const OUTSIDE = 25, LATE = 26; // (P[0..24] stand in the ring, P[25] outside it, P[26] comes after the lock)
 const P = NAMES.map((n, i) => { const u = mkU('tt' + i); return { u, c: mkC(u, n), n }; });
 const second = mkC(P[11].u, 'Xanthe'); // (a second character of P[11]'s account)
 const uAdm = mkU('ttadmin'), adm = mkC(uAdm, 'Adamas');
@@ -87,30 +90,30 @@ ok('every page sees it: the same clock for another player', state(P[3]).id === s
 adv(240);
 // one psql for all of them: on a loaded machine sixteen separate calls can take longer than the freshness window itself
 const many = (rows) => pg.q(rows.map(([p, x, z, alive = true]) => `set test.uid = '${p.u}'; select public.tartarus_attend('${p.c}', ${x}, ${z}, ${alive}) is not null;`).join('\n'));
-many([...P.slice(0, 13).map((p, i) => [p, s1.x + i, s1.z + 1]),      // 13 in the ring
-  [P[13], s1.x + 400, s1.z],                                            // one outside it
+many([...P.slice(0, 25).map((p, i) => [p, s1.x + (i % 13), s1.z + 1 + (i >> 2)]), // 25 in the ring
+  [P[OUTSIDE], s1.x + 400, s1.z],                                       // one outside it
   [{ u: P[11].u, c: second }, s1.x, s1.z],                              // a second character of P[11]'s account
   [P[5], s1.x, s1.z, false]]);                                          // one lies dead
 const pre = state(P[0]);
-ok('before the lock: attendance is counted, nobody is chosen yet', pre.state === 'announced' && pre.attendees === 14 && pre.roster.length === 0 && pre.me.attending === true && pre.me.selected === false, pre.attendees);
+ok('before the lock: attendance is counted, nobody is chosen yet', pre.state === 'announced' && pre.attendees === 26 && pre.roster.length === 0 && pre.me.attending === true && pre.me.selected === false, pre.attendees);
 pg.q(`update private.tartarus_events set lock_at = now() - interval '1 second', fight_at = now() + interval '900 seconds'; update private.tartarus_attendees set seen_at = now()`);
 const v0 = state(P[0]);
-ok('THE LOCK: active, exactly 10 chosen (12 accounts were eligible)', v0.state === 'active' && v0.n === 10 && v0.roster.length === 10 && new Set(v0.roster.map((r) => r.slot)).size === 10, v0.roster.map((r) => r.name).join(' '));
+ok('THE LOCK: active, exactly 20 chosen (24 accounts were eligible)', v0.state === 'active' && v0.n === 20 && v0.roster.length === 20 && new Set(v0.roster.map((r) => r.slot)).size === 20 && Math.max(...v0.roster.map((r) => r.slot)) === 19, v0.roster.map((r) => r.name).join(' '));
 const chosenIds = v0.roster.map((r) => r.id);
-ok('never the one outside the ring, never the dead one, never two of one account', !chosenIds.includes(P[13].c) && !chosenIds.includes(P[5].c) && !(chosenIds.includes(P[11].c) && chosenIds.includes(second)), [chosenIds.includes(P[13].c), chosenIds.includes(P[5].c), chosenIds.includes(P[11].c) && chosenIds.includes(second)]);
-ok('the draw is logged with its seed (anyone can check the order)', +pg.one(`select count(*) from private.tartarus_log where event = 'lock' and event_id = '${s1.id}' and detail ? 'lock_seed' and jsonb_array_length(detail -> 'chosen') = 10`) === 1
+ok('never the one outside the ring, never the dead one, never two of one account', !chosenIds.includes(P[OUTSIDE].c) && !chosenIds.includes(P[5].c) && !(chosenIds.includes(P[11].c) && chosenIds.includes(second)), [chosenIds.includes(P[OUTSIDE].c), chosenIds.includes(P[5].c), chosenIds.includes(P[11].c) && chosenIds.includes(second)]);
+ok('the draw is logged with its seed (anyone can check the order)', +pg.one(`select count(*) from private.tartarus_log where event = 'lock' and event_id = '${s1.id}' and detail ? 'lock_seed' and jsonb_array_length(detail -> 'chosen') = 20`) === 1
   && pg.one(`select string_agg(a.character_id::text, ',' order by sha256(convert_to(e.lock_seed::text || a.character_id::text, 'UTF8')), a.character_id) from private.tartarus_attendees a join private.tartarus_events e on e.id = a.event_id where a.selected`) === pg.one(`select string_agg(character_id::text, ',' order by slot) from private.tartarus_attendees where selected`));
-ok('the hit points are core.js\'s for ten at level 200 (base_hp); six hands of 3.5% each', v0.boss_hp === bossHpFor(Array(10).fill(200)) && v0.boss_hp === TT.baseHp && v0.hands.length === 6 && v0.hands.every((h) => h.mx === Math.round(v0.boss_hp * TT.handHpFrac) && h.mx === handHpFor(v0.boss_hp, 10)), v0.boss_hp);
-{ // the pool for other levels and sizes answers as core.js (the levels count linearly, hp_exp on the size): the chosen's levels set
-  // for a moment, private.tartarus_boss_hp asked, the levels put back
-  const sets = [Array(10).fill(30), Array(10).fill(100), [60, 80, 120, 150, 180, 200, 220, 240, 100, 30]], got = [];
+ok('the hit points: 43,200 (Roy 20.11, core.js); six hands of 3.5% each (1,512)', v0.boss_hp === bossHpFor(Array(20).fill(200)) && v0.boss_hp === 43200 && v0.hands.length === 6 && v0.hands.every((h) => h.mx === Math.round(v0.boss_hp * TT.handHpFrac) && h.mx === handHpFor(v0.boss_hp, 20) && h.mx === 1512), v0.boss_hp);
+{ // the pool for other levels answers as core.js (the same 43,200): the chosen's levels set for a moment, private.tartarus_boss_hp
+  // asked, the levels put back
+  const sets = [Array(20).fill(30), Array(20).fill(100), [60, 80, 120, 150, 180, 200, 220, 240, 100, 30, 1, 5, 300, 260, 45, 77, 199, 201, 150, 90]], got = [];
   for (const L of sets) { pg.q(`with r as (select character_id, row_number() over (order by slot) - 1 as k from private.tartarus_attendees where event_id = '${s1.id}' and selected) update private.tartarus_attendees a set level = (array[${L.join(',')}])[r.k + 1] from r where a.event_id = '${s1.id}' and a.character_id = r.character_id`); got.push([+pg.one(`select private.tartarus_boss_hp('${s1.id}')`), bossHpFor(L)]); }
   pg.q(`update private.tartarus_attendees set level = 200 where event_id = '${s1.id}' and selected`);
-  ok('the pool for ten of level 30, ten of 100 and a mixed ten answers as core.js', got.every(([a, b]) => a === b) && +pg.one(`select private.tartarus_boss_hp('${s1.id}')`) === TT.baseHp, got);
+  ok('the pool for twenty of level 30, twenty of 100 and a mixed twenty: 43,200 each, as core.js', got.every(([a, b]) => a === b && a === 43200) && +pg.one(`select private.tartarus_boss_hp('${s1.id}')`) === 43200, got);
 }
-const IN = P.filter((p) => chosenIds.includes(p.c)), OUT = P.slice(0, 13).filter((p) => !chosenIds.includes(p.c) && p !== P[5])[0] || P[13];
-attend(OUT, s1.x, s1.z); attend(P[14], s1.x, s1.z);
-ok('after the lock nobody is added: still ten, a late attend changes nothing', state(OUT).roster.length === 10 && state(OUT).me?.selected !== true && state(P[14]).me === null && +pg.one(`select count(*) from private.tartarus_attendees where selected`) === 10);
+const IN = P.filter((p) => chosenIds.includes(p.c)), OUT = P.slice(0, 25).filter((p) => !chosenIds.includes(p.c) && p !== P[5])[0] || P[OUTSIDE];
+attend(OUT, s1.x, s1.z); attend(P[LATE], s1.x, s1.z);
+ok('after the lock nobody is added: still twenty, a late attend changes nothing', state(OUT).roster.length === 20 && state(OUT).me?.selected !== true && state(P[LATE]).me === null && +pg.one(`select count(*) from private.tartarus_attendees where selected`) === 20);
 ok('one not chosen cannot hit (NOT_CHOSEN), claim or grab (NOT_DONE now)', err('tartarus_hit', OUT, `'${s1.id}'`, 0, 5) === 'NOT_CHOSEN' && err('tartarus_claim', OUT, `'${s1.id}'`) === 'NOT_DONE');
 const A = IN[0], B = IN[1];
 ok('before the fight begins (the eruption) a hit takes nothing', hit(A, s1.id, 0, 1000).took === 0);
@@ -118,12 +121,12 @@ pg.q(`update private.tartarus_events set fight_at = now() - interval '2 seconds'
 const act = state(A).active;
 ok('phase I: three hands up', act.length === 3 && canon(act) === '[0,1,2]', act);
 ok('a hand that is not up takes nothing; an anchor without a shield neither', hit(A, s1.id, 4, 1000).why === 'hand_down' && hit(A, s1.id, 6, 1000).why === 'no_shield');
-const big = hit(A, s1.id, 0, 3000000000);
-ok('a forged report is cut to the allowance and flagged', big.took > 0 && big.took <= TT.refDps * TT.capMul * TT.burstS + 1 && +pg.one(`select count(*) from private.anticheat_flags where character_id = '${A.c}'`) >= 0, big.took);
-ok('bad reports: HIT_INVALID', err('tartarus_hit', A, `'${s1.id}'`, 9, 5) === 'HIT_INVALID' && err('tartarus_hit', A, `'${s1.id}'`, 0, -1) === 'HIT_INVALID' && err('tartarus_hit', A, `'${s1.id}'`, 0, 5000000000) === 'HIT_INVALID');
+const big = hit(A, s1.id, 0, TT.hitMax);
+ok('a forged report is cut to the allowance (60 a second at any level, core.js capRate) and flagged', big.took > 0 && big.took <= capRate(200) * TT.burstS + 1 && capRate(200) === 60 && +pg.one(`select count(*) from private.anticheat_flags where character_id = '${A.c}'`) >= 0, big.took);
+ok('bad reports: HIT_INVALID (a hand of 9, a negative, more than hit_max)', err('tartarus_hit', A, `'${s1.id}'`, 9, 5) === 'HIT_INVALID' && err('tartarus_hit', A, `'${s1.id}'`, 0, -1) === 'HIT_INVALID' && err('tartarus_hit', A, `'${s1.id}'`, 0, TT.hitMax + 1) === 'HIT_INVALID');
 adv(60);
 const back = attend(IN[3], s1.x, s1.z);
-ok('a chosen one who dropped for a minute comes back to her own place; still ten', back.me.selected === true && back.roster.length === 10 && back.roster.find((r) => r.id === IN[3].c).here === true);
+ok('a chosen one who dropped for a minute comes back to her own place; still twenty', back.me.selected === true && back.roster.length === 20 && back.roster.find((r) => r.id === IN[3].c).here === true);
 // cancel
 ok('a player cannot cancel it', pg.err(`select public.tartarus_admin_cancel('${P[0].c}')`, P[0].u) !== 'NO_ERROR' && state(A).state === 'active');
 const c1 = J(`select public.tartarus_admin_cancel('${adm}')`, uAdm), c2 = J(`select public.tartarus_admin_cancel('${adm}')`, uAdm);
@@ -143,12 +146,12 @@ ok('seven events, seven sites, never one of the last three again', sites.every((
 ok('an asked site (a bug to play again) is taken; an unknown one is refused', J(`select private.tartarus_start(null, null, '{"site": "nowhere"}'::jsonb)`).code === 'NO_SITE');
 
 // ------------------------------------------------------------------ a whole fight (two players, a big allowance so the test is short)
-setCfg({ cap_mul: 4000 });
+setCfg({ cap_mul: 4000, hit_max: 1e10 });
 const s2 = J(`select private.tartarus_start('${uAdm}', '${adm}', '{"notice_s": 10, "site": "thebai_se"}'::jsonb)`);
-attend(A, s2.x, s2.z); attend(B, s2.x + 2, s2.z); attend(P[13], s2.x + 100, s2.z);
+attend(A, s2.x, s2.z); attend(B, s2.x + 2, s2.z); attend(P[OUTSIDE], s2.x + 100, s2.z);
 adv(11 + TT.eruptS + 1);
 let v = state(A); const hp = v.boss_hp, ev = s2.id;
-ok('two in the ring: both chosen, the hit points for two (core.js), the hands of two (bigger: handHpFor)', v.state === 'active' && v.n === 2 && hp === bossHpFor([200, 200]) && s2.site === 'thebai_se' && v.hands.every((h) => h.mx === handHpFor(hp, 2)) && handHpFor(hp, 2) > Math.round(hp * TT.handHpFrac), [hp, v.hands[0].mx]);
+ok('two in the ring: both chosen, the same 43,200 (core.js), the hands of two (bigger: handHpFor)', v.state === 'active' && v.n === 2 && hp === bossHpFor([200, 200]) && s2.site === 'thebai_se' && v.hands.every((h) => h.mx === handHpFor(hp, 2)) && handHpFor(hp, 2) > Math.round(hp * TT.handHpFrac), [hp, v.hands[0].mx]);
 const pound = (untilPhase) => { let guard = 0; while (v.phase < untilPhase && !v.seal && guard++ < 300) { adv(2); v = state(A); if (v.shield.up) { hit(A, ev, 6, 4e9); hit(B, ev, 7, 4e9); v = state(A); } else if (v.active.length) v = hit(guard % 2 ? A : B, ev, v.active[0], Math.min(4e9, hp)); } };
 v = hit(A, ev, v.active[0], Math.min(4e9, hp));
 ok('one huge blow breaks one hand, never more than the hand has; it is down for 14 s', v.took === handHpFor(hp, 2) && v.hands.filter((h) => h.dn > 0).length === 1 && !v.active.includes(0), v.took);
@@ -194,7 +197,7 @@ const g0 = +pg.one(`select count(*) from private.admin_grants where character_id
 const k1 = call('tartarus_ack', A, `'${ev}'`, gw), g1 = +pg.one(`select count(*) from private.admin_grants where character_id = '${A.c}'`);
 const k2 = call('tartarus_ack', A, `'${ev}'`, gw), g2 = +pg.one(`select count(*) from private.admin_grants where character_id = '${A.c}'`);
 ok('ack: its items, the gear and the drachmas written as grants; ack again writes nothing', k1.again === false && g1 - g0 === r1.reward.items.length + 2 && k2.again === true && g2 === g1 && call('tartarus_pending', A).rewards.length === 0, { g0, g1 });
-ok('one who was not chosen gets nothing: NOT_ELIGIBLE (claim, grab), nothing to ack', err('tartarus_claim', P[13], `'${ev}'`) === 'NOT_ELIGIBLE' && err('tartarus_grab', P[13], `'${ev}'`, 0) === 'NOT_ELIGIBLE' && err('tartarus_ack', P[13], `'${ev}'`, `'none'`) === 'NOT_ELIGIBLE');
+ok('one who was not chosen gets nothing: NOT_ELIGIBLE (claim, grab), nothing to ack', err('tartarus_claim', P[OUTSIDE], `'${ev}'`) === 'NOT_ELIGIBLE' && err('tartarus_grab', P[OUTSIDE], `'${ev}'`, 0) === 'NOT_ELIGIBLE' && err('tartarus_ack', P[OUTSIDE], `'${ev}'`, `'none'`) === 'NOT_ELIGIBLE');
 ok('nobody can claim for another\'s character: NOT_FOUND', pg.err(`select public.tartarus_claim('${B.c}', '${ev}')`, A.u) === 'NOT_FOUND');
 const p0 = +pg.one(`select count(*) from private.admin_grants where character_id = '${B.c}'`);
 const gb = call('tartarus_grab', B, `'${ev}'`, 0), gb2 = call('tartarus_grab', B, `'${ev}'`, 0), ga = call('tartarus_grab', A, `'${ev}'`, 0);
