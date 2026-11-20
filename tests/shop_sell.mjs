@@ -161,7 +161,10 @@ try {
     });
     console.log('      drops by profession (1500 rolls a level):', JSON.stringify(d));
     ok('items: drops (the one roll of monsters, bosses, chests and quests) give weapons of all four professions at every level', Object.values(d).every((x) => ['warrior', 'archer', 'rogue', 'mage'].every((j) => x.weapons[j] > 0)), d);
-    ok('items: ... and off hands of every profession (shield, charm, focus; arrows never drop: Teucer and quests, spec 6.2a)', Object.values(d).every((x) => ['warrior', 'rogue', 'mage'].every((j) => x.offhands[j] > 0) && x.offhands.archer === 0), d);
+    // (Weapons 200, ledger 16.11 "hand rules": "wizard wand/staff alone to 39, from 40 wand + orb or WPN staff + book"; the 200's
+    // first orb and book are at 40 and replaced the focus in the drops, so under 40 no wizard's off hand drops. The orb and
+    // the book count as the wizard's since Roy 20.11 "Wizards only", jobs.js OFF_JOB)
+    ok('items: ... and off hands of every profession (shield, charm, the wizard\'s orb / book from 40; arrows never drop: Teucer and quests, spec 6.2a)', Object.entries(d).every(([lvl, x]) => ['warrior', 'rogue'].every((j) => x.offhands[j] > 0) && (+lvl < 40 ? x.offhands.mage === 0 : x.offhands.mage > 0) && x.offhands.archer === 0), d);
     // a warrior at another profession's hall: Telchis sells her a wand; the trader's rack; the trade and the bank
     const s = await page.evaluate(async ([EP]) => {
       const g = __g, H = g.hero, { devServer } = await import('/js/online/jobsdev.js');

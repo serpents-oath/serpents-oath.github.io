@@ -40,8 +40,11 @@ export const SWITCH_CD = 10, LOADOUT_CD = 3; // s between Switch Main presses (s
 // (6.3: "all 11 existing pairs move to the rogue's line"); bow and greatbow the archer's; wand and staff the mage's (phase 4,
 // jobarms.js). bowmelee: a bow held with no arrows on (6.2a), still the archer's own weapon
 export const STYLE_JOB = { dual: 'rogue', dagger: 'rogue', bow: 'archer', greatbow: 'archer', bowmelee: 'archer', wand: 'mage', staff: 'mage' };
-// the off hand of each job (spec 6.1): shield / arrows / charm / focus (catalog categories; jobarms.js adds the last three)
-export const OFF_JOB = { shield: 'warrior', arrows: 'archer', charm: 'rogue', focus: 'mage' };
+// the off hand of each job (spec 6.1): shield / arrows / charm / focus (catalog categories; jobarms.js adds the last three).
+// Weapons 200's orb and book (weapons200/hands.js addHandCats) are the wizard's too (Roy 20.11, "Wizards only"): without them
+// offJob fell to "a shield slot, so the warrior's", a warrior saw his own STR / DEX requirement on an orb and nobody the
+// "Mage's off hand" note. With no Weapons 200 no piece has these categories, so the two keys change nothing
+export const OFF_JOB = { shield: 'warrior', arrows: 'archer', charm: 'rogue', focus: 'mage', orb: 'mage', book: 'mage' };
 
 // the job and tier names (spec 2), with the Hebrew feminine forms (the note under the table: by the character's body)
 export const JOB_NAME = {

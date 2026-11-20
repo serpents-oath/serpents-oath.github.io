@@ -110,7 +110,10 @@ export function openSellWin(g, { who, title, list, kept, sell, flush } = {}) {
       : `${icon(e)}<span class="otx"><b class="nm r-${rar(e.rarity)}">${tx(e.name)}${e.n > 1 ? ` <span class="cnt" dir="ltr">×${esc(e.n)}</span>` : ''}</b><small>${what(e)}</small></span>
             <span class="spprice">${coinTag(e.each)}${e.n > 1 ? `<small>${tx(SX.each)} · ${tx({ he: 'הכול', en: 'all', es: 'todo' })} <b dir="ltr">${esc(e.each * e.n)}</b></small>` : ''}</span>`;
     const pickLabel = (e) => `${t(e.name)}${e.n > 1 ? ` ×${e.n}` : ''}${e.gone ? `, ${t(SX.soldOut)}` : `, ${e.each} ${t(ITEMS.drachma.name)} ${t(SX.each)}`}`;
-    const setLine = (text, sold = false) => { const q = $('.sphead .qtext'); if (!q) return; q.textContent = text; q.classList.toggle('sold', sold); };
+    // (the head line keeps the height it has had: the intro wraps to two lines beside the docked satchel, "Sold: ..." is one, and a
+    // shorter head pulled the list up under a still pointer, so the next click at the same spot missed Sell; it never shrinks until
+    // the window is drawn anew)
+    const setLine = (text, sold = false) => { const q = $('.sphead .qtext'); if (!q) return; const h = q.offsetHeight; if (h > (parseFloat(q.style.minHeight) || 0)) q.style.minHeight = h + 'px'; q.textContent = text; q.classList.toggle('sold', sold); };
     const drawWallet = () => { const w = $('.spbar .wallet'); if (w) w.innerHTML = `${coinTag(coins())}<span class="wl">${tx(ITEMS.drachma.name)}</span>`; };
     const draw = (focusKey, keepFocus = false) => { // (keepFocus: a redraw from outside, focus stays where it is)
       ui.shopTip.hide();
