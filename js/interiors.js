@@ -5,6 +5,11 @@
 //           by tiers of dressed stone, braziers and bones, where she waits (giants.js caveBoss).
 //           Round 22: a cave V has really finished (the chest opened this visit, nothing alive, nothing holding her)
 //           lets her out by itself after a short beat; and every drop lands on open floor (g.dropSpot / realm.floorSpot).
+//           caves2 (Roy 19.11: "harder and bigger, a bit wider, some obstacles, more invested graphics, and a mini-boss of the
+//           strongest monster in every cave"): every cave but Damalis' den has one more chamber, bigger chambers and wider
+//           passages; columns, stalagmite stands, crystal outcrops and pits in the middle chambers (never on the way through);
+//           crystals and mineral bands in its own glow; every hall held; the deepest chamber's keeper is the strongest kind
+//           there as a mini-boss (elite + leader); a boss cave keeps its boss and gets its mini-boss in the hall before the arena.
 //   Temples a marble hall with two rows of columns, a cella with the cult statue, braziers, oil lamps, a mosaic floor,
 //           light shafts and incense; the town's priest stands by the altar and opens the priest's shop.
 // API (main.js keeps one as g.interiors and calls update(dt) every frame; poi.js calls the enter methods):
@@ -138,8 +143,10 @@ class Field {
   }
 }
 
-function caveLayout(seed, den = false, ar = ARENA_R) { // (ar: the arena's radius; a boss cave's grows with its keeper, online/bosscaves.js)
-  const R = P.rng(seed * 3 + 911);
+function caveLayout(seed, den = false, ar = ARENA_R, big = false) { // (ar: the arena's radius; a boss cave's grows with its keeper, online/bosscaves.js)
+  // caves2 (Roy 19.11: "harder and bigger, and a bit wider: it is too cramped in there"): big = every cave but Damalis' den
+  // (the story's own): one more chamber, chambers x1.3 (a boss cave's halls x1.2, its arena as before), passages x1.45 wider
+  const R = P.rng(seed * 3 + 911), K = big ? (den ? 1.2 : 1.3) : 1, WK = big ? (den ? 1.3 : 1.45) : 1;
   const nodes = [], paths = [];
   const shape = (r) => ({ r, ex: .78 + R() * .4, rot: R() * Math.PI, ph: [R() * TAU, R() * TAU, R() * TAU] });
   const corridor = (a, b, w0, w1, wiggle) => {
@@ -163,10 +170,10 @@ function caveLayout(seed, den = false, ar = ARENA_R) { // (ar: the arena's radiu
     pts.forEach((p) => { p.w = w0 + (w1 - w0) * (p.l / (len || 1)) + (vnoise(p.l * .12, ns) - .5) * 1.1; });
     const path = { pts, len, a, b }; paths.push(path); return path;
   };
-  const mouth = { x: 0, z: 11 }, entry = den ? { x: 0, z: -5, kind: 'entry', ...shape(7.5) } : { x: 0, z: -2, kind: 'entry', ...shape(4.8) };
+  const mouth = { x: 0, z: 11 }, entry = den ? { x: 0, z: -5, kind: 'entry', ...shape(7.5) } : { x: 0, z: -2, kind: 'entry', ...shape(big ? 6 : 4.8) };
   nodes.push(entry);
-  corridor({ x: 0, z: 13 }, entry, den ? 6.4 : 2.5, den ? 4.8 : 2.3, 0); // the den's mouth is three times as wide
-  const n = den ? 3 : 3 + (R() < .55 ? 1 : 0);
+  corridor({ x: 0, z: 13 }, entry, den ? 6.4 : big ? 2.9 : 2.5, den ? 4.8 : big ? 2.9 : 2.3, 0); // the den's mouth is three times as wide
+  const n = (den ? 3 : 3 + (R() < .55 ? 1 : 0)) + (big ? 1 : 0);
   let prev = entry, a = Math.PI;
   const clear = (c, r, skip) => nodes.every((o) => o === skip || Math.hypot(o.x - c.x, o.z - c.z) > o.r + r + 7)
     && paths.every((pa) => pa.b === skip || pa.a === skip || pa.pts.every((q) => Math.hypot(q.x - c.x, q.z - c.z) > r + q.w + 3));
@@ -175,13 +182,13 @@ function caveLayout(seed, den = false, ar = ARENA_R) { // (ar: the arena's radiu
     let c = null, r = 0, a2 = a;
     for (let tries = 0; tries < 40 && !c; tries++) {
       a2 = clamp(a + (R() - .5) * (1.3 + tries * .03), Math.PI - 1.3, Math.PI + 1.3);
-      const d = 22 + R() * 11 + (last ? (den ? 17 + ar - ARENA_R : 4) : 0); r = last ? (den ? ar : 8.6 + R() * 1.4) : 5.8 + R() * 2.6;
+      const d = (22 + R() * 11) * K + (last ? (den ? 17 + ar - ARENA_R : 4 * K) : 0); r = last ? (den ? ar : (8.6 + R() * 1.4) * K) : (5.8 + R() * 2.6) * K;
       const q = { x: prev.x + Math.sin(a2) * d, z: prev.z + Math.cos(a2) * d };
       if (clear(q, r, prev) || tries === 39) c = q;
     }
     const node = { ...c, kind: last ? 'deep' : 'chamber', ...shape(r), from: prev };
     if (last && den) Object.assign(node, { arena: true, round: true, ex: 1 }); // a true circle
-    nodes.push(node); corridor(prev, node, den ? 2.7 + R() * .4 : 2 + R() * .5, den ? 2.9 : 1.9 + R() * .6, .55);
+    nodes.push(node); corridor(prev, node, (den ? 2.7 + R() * .4 : 2 + R() * .5) * WK, (den ? 2.9 : 1.9 + R() * .6) * WK, .55);
     prev = node; a = a2;
   }
   // a side grotto off one of the middle chambers
@@ -189,10 +196,10 @@ function caveLayout(seed, den = false, ar = ARENA_R) { // (ar: the arena's radiu
     const mids = nodes.filter((q) => q.kind === 'chamber');
     for (let tries = 0; tries < 16 && mids.length; tries++) {
       const host = mids[Math.floor(R() * mids.length)], hd = Math.atan2(host.x - host.from.x, host.z - host.from.z);
-      const sa = hd + (R() < .5 ? -1 : 1) * (1.2 + R() * .7), d = host.r + 9 + R() * 6, r = 4 + R() * 1.2;
+      const sa = hd + (R() < .5 ? -1 : 1) * (1.2 + R() * .7), d = host.r + 9 + R() * 6, r = (4 + R() * 1.2) * K;
       const q = { x: host.x + Math.sin(sa) * d, z: host.z + Math.cos(sa) * d };
       if (!clear(q, r, host)) continue;
-      const node = { ...q, kind: 'grotto', ...shape(r), from: host }; nodes.push(node); corridor(host, node, 1.8, 1.7, .4);
+      const node = { ...q, kind: 'grotto', ...shape(r), from: host }; nodes.push(node); corridor(host, node, 1.8 * WK, 1.7 * WK, .4);
       break;
     }
   }
@@ -316,9 +323,12 @@ function buildArena(root, stat, own, o) {
 }
 
 function buildCave(g, I, def) {
-  const seed = def.seed ?? 1, R = P.rng(seed * 7 + 13), den = !!def.den, LY = caveLayout(seed, den, def.arenaR || ARENA_R);
+  const seed = def.seed ?? 1, R = P.rng(seed * 7 + 13), den = !!def.den, big = !den || !!def.bossCave, LY = caveLayout(seed, den, def.arenaR || ARENA_R, big);
   const A = den ? LY.deep : null, TOUT = (def.arenaR || ARENA_R) + .15 + TIERS * TIER_W; // the arena, and the outer edge of its tiers
   const inArena = (x, z, m = 0) => !!A && Math.hypot(x - A.x, z - A.z) < TOUT + m;
+  // caves2: each kind of cave its own glow (crystals, the mineral bands): amber in a plain one, blue-green in a wooded one,
+  // ice blue in the rock, violet in the dark, ember red in fire country; a boss cave's theme recolours it (online/bosscaves.js)
+  const ACC = def.fire ? '#ff7a34' : ['#ffc46e', '#64f0cc', '#86c4ff', '#b884ff'][(def.variant | 0) % 4], ACC_C = new THREE.Color(ACC);
   const root = new THREE.Group(), stat = new THREE.Group(); root.add(stat);
   const own = [], cols = [], lamps = [], pools = [], flames = new FlameSet();
   // ---------------- the field
@@ -349,6 +359,27 @@ function buildCave(g, I, def) {
     if (F.F[k] > -8) F.F[k] += ((vnoise(x * .45, z * .45, seed) - .5) * .9 + (vnoise(x * 1.3, z * 1.3, seed + 3) - .5) * .3) * keep;
   }
   const f = (x, z) => F.at(x, z);
+  // ---------------- caves2 (Roy 19.11: "with some obstacles"): in the middle chambers, things to walk round: dripstone
+  // columns, stands of stalagmites, crystal outcrops and pits. Never on a passage's line (the way from chamber to chamber runs
+  // through each one's middle: a clear 2.4 m stays either side of it, so the chest, the deepest chamber and the rope are always
+  // reachable), never in the entry hall, the deepest chamber or an arena
+  const obst = [];
+  if (big) {
+    const lineGap = (x, z) => { let d = 1e9; for (const pa of LY.paths) for (const q of pa.pts) d = Math.min(d, Math.hypot(q.x - x, q.z - z)); return d; };
+    for (const nd of LY.nodes) {
+      if (nd.kind !== 'chamber') continue;
+      const want = 2 + Math.floor(nd.r / 4.5);
+      for (let k = 0, made = 0; k < 50 && made < want; k++) {
+        const a = R() * TAU, d = nd.r * (.25 + R() * .5), x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d;
+        const roll = R(), kind = roll < .28 ? 'pit' : roll < .52 ? 'column' : roll < .78 ? 'stand' : 'crystal';
+        const r = kind === 'pit' ? 1.4 + R() * .9 : kind === 'column' ? .9 + R() * .5 : 1 + R() * .5;
+        if (f(x, z) < r + 1.8 || lineGap(x, z) < r + 2.4 || obst.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 2.6)) continue;
+        obst.push({ x, z, r, kind }); made++;
+      }
+    }
+  }
+  const inObst = (x, z, m = 0) => obst.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + m);
+  const pitAt = (x, z) => { for (const o of obst) if (o.kind === 'pit') { const d = Math.hypot(o.x - x, o.z - z); if (d < o.r + .6) return { o, d }; } return null; };
   // ---------------- the arena's tiers, in ARCS arcs round it: none where the tunnel comes in, two on the camera's side
   // (it looks from +x+z: there they must not hide her), four elsewhere. tiersAt: how many in the arc at angle a
   // (the gap follows the tunnel itself, wherever its last bend brings it in; A.ent/A.gw: where, and how wide, for the gate)
@@ -373,7 +404,7 @@ function buildCave(g, I, def) {
   for (let tries = 0; tries < 60 && puddles.length < 5 + (seed % 3); tries++) {
     const nd = LY.nodes[1 + Math.floor(R() * (LY.nodes.length - 1))], a = R() * TAU, d = R() * nd.r * .7; if (nd.arena) continue;
     const x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d, rx = .9 + R() * 1.4, rz = .6 + R() * .9;
-    if (f(x, z) < Math.max(rx, rz) + .6 || puddles.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue;
+    if (f(x, z) < Math.max(rx, rz) + .6 || puddles.some((p) => Math.hypot(p.x - x, p.z - z) < 4) || inObst(x, z, Math.max(rx, rz) + 1)) continue;
     puddles.push({ x, z, rx, rz, rot: R() * Math.PI });
   }
   const inPuddle = (x, z) => {
@@ -401,6 +432,7 @@ function buildCave(g, I, def) {
       y += (1 - Math.exp(fv * 1.1)) * (2.3 + 2.6 * vnoise(x * .18, z * .18, seed + 5)) * (1 - .5 * camSide);
       if (A && dA < TOUT + 9) y += tiersAt(x, z) * TIER_H * (1 - smooth(TOUT + 3, TOUT + 9, dA)); // the rock rises from the top tier
     } else { const pd = inPuddle(x, z); if (pd) y = Math.min(y, pd.p.y - .16 * (1 - pd.v)); }
+    const pt = obst.length ? pitAt(x, z) : null; if (pt) y -= 3.2 * smooth(pt.o.r + .6, pt.o.r - .9, pt.d); // a pit's shaft
     H[k] = y;
   }
   const ground = (x, z) => {
@@ -417,9 +449,11 @@ function buildCave(g, I, def) {
         c.set(FLOOR[Math.floor(vnoise(x * .5, z * .5, seed + 11) * 3.99 + r * .6) % 4]);
         c.multiplyScalar(.7 + .3 * smooth(.2, 1.6, fv));
         if (inPuddle(x, z)) c.set('#1c272b');
-      } else if (fv > -1.3) c.set(ROCK[Math.floor(r * 4)]).multiplyScalar(1 + .5 * smooth(-1.3, -.2, fv)); // the lit cliff face
+      } else if (fv > -1.3) { c.set(ROCK[Math.floor(r * 4)]).multiplyScalar(1 + .5 * smooth(-1.3, -.2, fv)); // the lit cliff face
+        if (big) { const vb = ((H[k] * 1.7 + vnoise(x * .2, z * .2, seed + 21) * 2.2) % 1 + 1) % 1; if (vb < .14) c.multiplyScalar(1.28); else if (vb < .22) c.lerp(ACC_C, .22); } } // caves2: mineral bands in the rock
       else c.set(ROCKTOP[Math.floor(r * 3)]).multiplyScalar(1 - .45 * smooth(-1.3, -4, fv)); // dark rock masses beyond
       if (z > 5 && fv > -.6) c.lerp(sand, smooth(5, 12.5, z) * (fv > .2 ? .9 : .5));
+      if (obst.length) { const pt = pitAt(x, z); if (pt) c.multiplyScalar(1 - .88 * smooth(pt.o.r + .5, pt.o.r - .8, pt.d)); } // the pit's dark throat
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
     }
     for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
@@ -449,7 +483,7 @@ function buildCave(g, I, def) {
   const spot = (nd, minF, maxF, rr = .85) => {
     for (let k = 0; k < 40; k++) {
       const a = R() * TAU, d = Math.sqrt(R()) * nd.r * rr, x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d, fv = f(x, z);
-      if (fv >= minF && fv <= maxF && !inPuddle(x, z)) return { x, z };
+      if (fv >= minF && fv <= maxF && !inPuddle(x, z) && !inObst(x, z, .7)) return { x, z };
     }
     return null;
   };
@@ -576,7 +610,7 @@ function buildCave(g, I, def) {
     }
   }
   for (let i = 0; i < 220; i++) { // rubble
-    const x = bx0 + R() * (bx1 - bx0), z = bz0 + R() * (bz1 - bz0), fv = f(x, z); if (fv < .4 || fv > 4 || inPuddle(x, z) || inArena(x, z, -TIERS * TIER_W)) continue;
+    const x = bx0 + R() * (bx1 - bx0), z = bz0 + R() * (bz1 - bz0), fv = f(x, z); if (fv < .4 || fv > 4 || inPuddle(x, z) || inArena(x, z, -TIERS * TIER_W) || inObst(x, z, .3)) continue;
     const r = .06 + R() * .16, m = new THREE.Mesh(rockGeo[i % 2], mat(i % 3 ? '#4e443b' : '#3a322c')); m.position.set(x, ground(x, z) + r * .3, z); m.scale.set(r, r * .6, r); m.rotation.y = R() * 3; stat.add(m);
   }
   for (let i = 0, made = 0; i < 400 && made < 26; i++) { // roots creeping down over the rock lip and across the floor
@@ -613,6 +647,50 @@ function buildCave(g, I, def) {
     for (let k = 0; k < 10; k++) ball(way, .085, '#6a4a2a', 0, .6 + k * .55, 0, 0);
     way.userData = { shaft: sm, pool: pm };
   }
+  // ---------------- caves2: the obstacles dressed, and crystals growing out of the walls (all baked into the cave's few draws)
+  if (big) {
+    const ROCKS = ['#4a3c32', '#524236', '#45382f', '#3e342c'], TIP = '#7a6c5e', XG = new THREE.OctahedronGeometry(1, 0); own.push(XG);
+    const crystal = (x, y, z, h, w, tilt, ry, col) => { const m = new THREE.Mesh(XG, mat(col, { basic: true, fog: false })); /* (unfogged: they glow through the cave's dark) */ m.position.set(x, y + h * .45, z); m.scale.set(w, h, w); m.rotation.set(tilt, ry, tilt * .5); m.castShadow = false; stat.add(m); return m; };
+    const glow = (x, z, r, i, k = .4) => { const y = ground(x, z); lamps.push({ x, y: y + 1.4, z, color: ACC, r: r * 1.6, i }); pools.push({ x, y: y + .07, z, r, color: ACC, k }); };
+    for (const o of obst) {
+      const y0 = ground(o.x, o.z);
+      if (o.kind === 'column') { // a dripstone column, floor to the dark: drums of flowstone, knobs and a skirt of little spikes
+        tcyl(stat, o.r * .72, o.r * 1.25, 1.6, ROCKS[0], o.x, y0 + .8, o.z, 7);
+        tcyl(stat, o.r * .55, o.r * .72, 2.4, ROCKS[1], o.x, y0 + 2.8, o.z, 7);
+        tcyl(stat, o.r * .9, o.r * .55, 2.2, ROCKS[2], o.x, y0 + 5.1, o.z, 7);
+        for (let i = 0; i < 5; i++) { const a = R() * TAU, d = o.r * (1.05 + R() * .45), h = .5 + R() * 1.1; cone(stat, .16 + R() * .14, h, ROCKS[3], o.x + Math.sin(a) * d, y0 + h / 2 - .05, o.z + Math.cos(a) * d, 5); }
+        for (let i = 0; i < 3; i++) { const a = R() * TAU; ball(stat, o.r * (.3 + R() * .2), ROCKS[i % 4], o.x + Math.sin(a) * o.r * .8, y0 + .6 + R() * 3, o.z + Math.cos(a) * o.r * .8, 0); }
+        cols.push({ type: 'circle', x: o.x, z: o.z, r: o.r * 1.15 });
+      } else if (o.kind === 'stand') { // a stand of tall stalagmites, wet tips
+        const n = 4 + Math.floor(R() * 3);
+        for (let i = 0; i < n; i++) {
+          const a = i / n * TAU + R() * .6, d = i ? o.r * (.35 + R() * .5) : 0, h = (i ? 1.3 : 2.6) + R() * 1.6, r = h * (.17 + R() * .05), x = o.x + Math.sin(a) * d, z = o.z + Math.cos(a) * d;
+          cone(stat, r, h, ROCKS[i % 4], x, y0 + h / 2 - .05, z, 6); cone(stat, r * .42, h * .3, TIP, x, y0 + h * .84, z, 6, { noShadow: true });
+        }
+        cols.push({ type: 'circle', x: o.x, z: o.z, r: o.r });
+      } else if (o.kind === 'crystal') { // a crystal outcrop on a rock heap, glowing in the cave's colour
+        rock(o.x, y0 + .1, o.z, o.r * .8, BOULDER[1], .55);
+        const n = 5 + Math.floor(R() * 4);
+        for (let i = 0; i < n; i++) { const a = R() * TAU, d = R() * o.r * .6, h = (i ? .7 : 1.6) + R() * 1.1; crystal(o.x + Math.sin(a) * d, y0 + o.r * .25, o.z + Math.cos(a) * d, h, h * (.16 + R() * .06), (R() - .5) * .9, R() * TAU, i % 3 ? ACC : '#ffffff'); }
+        glow(o.x, o.z, 5.5, 1.8, .45);
+        cols.push({ type: 'circle', x: o.x, z: o.z, r: o.r });
+      } else { // a pit: a ring of broken stones round a dark shaft (in fire country, embers far down)
+        const n = 9 + Math.floor(o.r * 3);
+        for (let i = 0; i < n; i++) { const a = i / n * TAU + R() * .3, d = o.r + .35 + R() * .25, x = o.x + Math.sin(a) * d, z = o.z + Math.cos(a) * d; rock(x, ground(x, z) + .05, z, .28 + R() * .22, BOULDER[i % 4], .6); }
+        if (def.fire) pools.push({ x: o.x, y: y0 - 2.4, z: o.z, r: o.r * 1.4, color: '#ff5a20', k: .5 });
+        cols.push({ type: 'circle', x: o.x, z: o.z, r: o.r + .2 });
+      }
+      used.push({ x: o.x, z: o.z, r: o.r + 1 });
+    }
+    // crystals out of the walls: clusters along the lit rock faces, a few with a glow round them
+    for (let i = 0, made = 0, lit = 0; i < 700 && made < 22 + LY.nodes.length * 3; i++) {
+      const x = bx0 + R() * (bx1 - bx0), z = bz0 + R() * (bz1 - bz0), fv = f(x, z); if (fv < -1 || fv > -.15 || onRim(x, z, 2) || z > 4) continue;
+      const y = ground(x, z), n = 2 + Math.floor(R() * 3), gx = f(x + .5, z) - f(x - .5, z), gz = f(x, z + .5) - f(x, z - .5), lean = Math.atan2(gx, gz);
+      for (let k = 0; k < n; k++) { const h = .45 + R() * .8; crystal(x + (R() - .5) * .5, y - .1, z + (R() - .5) * .5, h, h * .2, .5 + R() * .4, lean + (R() - .5) * .8, k ? ACC : '#ffffff'); }
+      if (lit < 6 + LY.nodes.length && R() < .45) { glow(x + gx * .8, z + gz * .8, 3.6, 1.1, .3); lit++; }
+      made++;
+    }
+  }
   // ---------------- the mouth: daylight falling in from outside
   const M = LY.mouth;
   lamps.push({ x: M.x, y: 3.2, z: M.z - .5, color: '#fff0d0', r: 14, i: 4.5, flicker: false });
@@ -643,7 +721,7 @@ function buildCave(g, I, def) {
     id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'cave', fogNear: den ? 4 : 1, fogFar: den ? 32 : 24, points: pts, floorSpot,
     music: 'rl_cave', // round 33b: the caves' theme (songs33.js; our own score plays rx_cave for it)
     sky: { sun: '#8a7c98', sunI: .35, sky: '#8a7c96', ground: '#3a2e24', hemiI: 1.25, fog: '#060508', night: 1, lamps: true },
-    ground, layout: LY, chest, own, arenaGate: AG, rope: way, ...(DZ?.realm || {}), // (rope: the way out's group, shaft and knotted rope: tests/cave_rope.mjs)
+    ground, layout: LY, chest, own, arenaGate: AG, rope: way, obstacles: obst, ...(DZ?.realm || {}), // (obstacles: caves2's columns, stands, crystals and pits; rope: the way out's group, shaft and knotted rope: tests/cave_rope.mjs)
     waterLevel: (x, z) => { const pd = inPuddle(x, z); return pd ? pd.p.y : null; },
     inBounds: (x, z) => x > bx0 && x < bx1 && z > bz0 && z < bz1,
     blocked: (x, z) => f(x, z) < .25 || z > M.z + 1.2 || gateShut(x, z),
@@ -733,11 +811,11 @@ function buildCave(g, I, def) {
     let nth = 0; // (online: each monster built on its own seeded stream, so a page that has built that kind before, its caches warm, draws the rest the same)
     const pool = def2.pool?.length ? def2.pool.filter((k) => ETYPES[k]) : RUN ? RUN.D.pool.filter((k) => ETYPES[k]) : lv < 6 ? ['skeleton', 'scorpion', 'hound', 'skeleton'] : lv < 12 ? ['skeleton', 'scorpion', 'shade', 'stoneSoldier', 'hound'] : ['skeleton', 'shade', 'stoneSoldier', 'scorpion', 'serpent', 'hound'];
     const pick = () => (RUN ? pool[Math.floor(RUN.r() * pool.length)] : pool[Math.floor(Math.random() * pool.length)]);
-    const halls = LY.nodes.filter((q) => q.kind === 'chamber' || q.kind === 'grotto').sort(() => Math.random() - .5).slice(0, 3);
+    const halls = LY.nodes.filter((q) => q.kind === 'chamber' || q.kind === 'grotto').sort(() => Math.random() - .5).slice(0, big ? 6 : 3); // (caves2: every hall of a bigger cave is held)
     const boss = [];
     const put = (nd, type, o = {}) => {
       let s = null;
-      for (let k = 0; k < 30 && !s; k++) { const a = Math.random() * TAU, d = Math.random() * nd.r * (FULL > 1 ? .62 : .55), x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.2 && Math.hypot(x - cp.x, z - cp.z) > 2) s = { x, z }; }
+      for (let k = 0; k < 30 && !s; k++) { const a = Math.random() * TAU, d = Math.random() * nd.r * (FULL > 1 ? .62 : .55), x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.2 && Math.hypot(x - cp.x, z - cp.z) > 2 && !inObst(x, z, .9)) s = { x, z }; }
       if (!s) return null;
       const lv0 = ETYPES[type]?.fixedLv || o.level || (RUN ? RUN.level() : lv), level = o.leader && !ETYPES[type]?.fixedLv ? leaderLevel(lv0) : lv0, r0 = Math.random; if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP + ':m' + nth++); // (a leader: +4, Roy 29.10; BETA ONLINE bestiary: a species' own level, online/bestiary.js)
       try { return g.spawnEnemy(type, s.x, s.z, { level, elite: !!o.elite, leader: !!o.leader, ...(CAVE_LV.on() && !def2.bossCave ? { cave: true } : {}) }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } finally { Math.random = r0; } // (round 33: the night layer follows the clock in here too)
@@ -745,10 +823,20 @@ function buildCave(g, I, def) {
     halls.forEach((nd, hi) => { const t0 = pick(), n = Math.round((nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5)) * FULL), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
     // the deepest chamber's keeper: a cyclops or a tough one of the pack, unless another story lives here (giants.js: Damalis)
     const lair = def2.keeper?.(def2, { deep, lv, realm, ground, floor: f }) || g.giants?.caveBoss?.(def2, { deep, lv, realm, ground, floor: f }); // (a boss cave's own keeper: online/bosscaves.js)
-    if (lair) boss.push(...lair);
-    else {
-      const bt = RUN?.D.keeper && ETYPES[RUN.D.keeper] ? RUN.D.keeper : lv >= 8 ? 'cyclops' : pick(); // (BETA ONLINE: the region's elite keeps its cave, online/bestiary.js)
-      const b = put(deep, bt, { elite: true, level: RUN ? RUN.D.max : lv + 1 }); if (b) boss.push(b); // (the keeper: the top of the band the sign shows)
+    // caves2 (Roy 19.11: "every cave should have a mini-boss of the strongest monster in the cave"): the mini-boss is the
+    // strongest kind the cave holds (its halls' pool and the keeper it had), an elite AND a group leader at once: the elite's
+    // size and numbers, the leader's +4 levels, hit points, blows, EXP, title and drops (monsterdb.js initEnemy, dropsFor)
+    const BYL = g.obest?.BY_ID, power = (k) => (BYL?.[k] ? 1e6 + BYL[k].lv : (ETYPES[k]?.hp || 0) * (ETYPES[k]?.dmg || 1));
+    const strongest = (list) => list.filter((k) => ETYPES[k]).reduce((a, k) => (!a || power(k) > power(a) ? k : a), null);
+    const mini = (nd, type, level, keep = true) => { const b = put(nd, type, { elite: true, leader: true, level }); if (b) { b.miniBoss = true; if (keep) boss.push(b); } return b; }; // (keep: the deepest chamber's keeper, realm.boss)
+    if (lair) {
+      boss.push(...lair);
+      // a boss cave keeps its boss in the arena; the mini-boss waits in the hall before it, the strongest of the halls' kind
+      if (big && def2.bossCave && deep.from && deep.from.kind === 'chamber') { const mt = strongest(pool); if (mt) mini(deep.from, mt, Math.max(1, lv - 6), false); } // (not realm.boss: the arena gate answers to the boss alone)
+    } else {
+      const k0 = RUN?.D.keeper && ETYPES[RUN.D.keeper] ? RUN.D.keeper : lv >= 8 ? 'cyclops' : pick(); // (BETA ONLINE: the region's elite keeps its cave, online/bestiary.js)
+      const bt = big ? strongest([k0, ...pool]) || k0 : k0;
+      const b = big ? mini(deep, bt, RUN ? RUN.D.max : lv + 1) : put(deep, bt, { elite: true, level: RUN ? RUN.D.max : lv + 1 }); if (b && !big) boss.push(b); // (the keeper: the top of the band the sign shows)
       for (let i = 0, n = Math.round((1 + (Math.random() < .5)) * FULL); i < n; i++) { const e = put(deep, pick()); if (e) boss.push(e); }
     }
     realm.boss = boss;

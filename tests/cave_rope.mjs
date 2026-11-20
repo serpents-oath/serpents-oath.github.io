@@ -42,8 +42,9 @@ const ropeState = (page) => page.evaluate(async () => {
 });
 const killAll = (page) => page.evaluate(() => { for (let k = 0; k < 4; k++) for (const e of [...__g.enemies]) if (!e.dead && !e.animal) e.damage(999999, __g.player, {}); });
 const enter = async (page) => {
-  await page.evaluate(() => { const c = __g.caves.find((q) => q.id === 'cave1'); window.__cave = c; return __g.interiors.enterCave(c); });
-  return until(page, () => __g.world.realm?.id === 'interior:cave:cave1' && !__g.interiors.busy, null, 120);
+  // cave1 (lv14) is not built online since caves2 (no caves under 15): the first plain cave there is used instead
+  const id = await page.evaluate(() => { const c = __g.caves.find((q) => q.id === 'cave1') || __g.caves.find((q) => !q.den && !q.bossCave); window.__cave = c; __g.interiors.enterCave(c); return c.id; });
+  return until(page, (id) => __g.world.realm?.id === 'interior:cave:' + id && !__g.interiors.busy, id, 120);
 };
 const nearRope = (page) => page.evaluate(async () => { const it = __g.interactables.find((q) => (typeof q.label === 'function' ? q.label() : q.label)?.en === 'Climb out of the cave'); await __g.teleport(it.pos.x + 3, it.pos.z + 3); __g.player.facing = Math.atan2(-3, -3); __g.cam.yaw = Math.atan2(3, 3); __g.snapCam?.(); });
 const climb = (page) => page.evaluate(() => __g.interactables.find((q) => (typeof q.label === 'function' ? q.label() : q.label)?.en === 'Climb out of the cave').onUse());
