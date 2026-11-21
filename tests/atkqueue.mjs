@@ -11,7 +11,9 @@
 //             never two starts closer than the style's own gap between blows
 //   key       the same burst on the attack key (J)
 //   slow      long frames (1/20 s, 4 clicks landing inside each frame, 6 frames), then nothing: 0 blows after the stop
-//   held      (online, where a held press repeats) the button held 2 s keeps striking, and stops with the release
+//   held      (online, where a held press repeats) motion221 (Roy 21.11: "holding the mouse button must not keep attacking
+//             forever"): the MOUSE button held 2 s strikes once; the attack KEY held 2 s keeps striking (as before) and stops
+//             with the release
 //   rhythm    a click after the blow is over starts the next one in the first frame (clicks are not swallowed)
 //   errors    no page errors
 //   PORT=9790 node tests/atkqueue.mjs [campaign|online]     MEASURE=1 prints the numbers only (the before / after table)
@@ -81,7 +83,9 @@ async function run(mode) {
     // held (where holding repeats): 2 s held, then released
     row.repeats = await page.evaluate(() => { const p = __g.player; return !!__g.chargeGate && !p.canCharge(); });
     if (row.repeats) { await fresh(w); await page.mouse.down(); await adv(page, 120); const h = await starts(); await page.mouse.up(); await adv(page, 1); stop = (await starts()).f; await adv(page, 240); r = await starts();
-      row.held = { during: h.s.length, afterStop: r.s.filter((f) => f > stop + 1).length }; }
+      row.held = { during: h.s.length, afterStop: r.s.filter((f) => f > stop + 1).length };
+      await fresh(w); await page.keyboard.down('KeyJ'); await adv(page, 120); const hk = await starts(); await page.keyboard.up('KeyJ'); await adv(page, 1); stop = (await starts()).f; await adv(page, 240); r = await starts();
+      row.heldKey = { during: hk.s.length, afterStop: r.s.filter((f) => f > stop + 1).length }; }
     rows.push(row); console.log('   ', mode, JSON.stringify(row));
   }
   const all = (f) => rows.every(f), list = (f) => rows.map((x) => [x.w, f(x)]);
@@ -94,7 +98,8 @@ async function run(mode) {
   chk(`${mode}: long frames (1/20 s, 4 clicks in each): no blow after the clicking stopped, never two in one frame`, all((x) => x.slow.afterStop === 0 && x.slow.sameFrame === 0), list((x) => [x.slow.total, x.slow.afterStop]));
   chk(`${mode}: a click after the blow is over starts the next one in the first frame`, all((x) => x.rhythm.total === 2 && x.rhythm.lag <= 1), list((x) => [x.rhythm.total, x.rhythm.lag]));
   const held = rows.filter((x) => x.held);
-  if (held.length) chk(`${mode}: the button held keeps striking (as before) and stops with the release`, held.every((x) => x.held.during >= 2 && x.held.afterStop === 0), held.map((x) => [x.w, x.held.during, x.held.afterStop]));
+  if (held.length) chk(`${mode}: the mouse button held 2 s strikes ONCE (motion221), nothing after the release`, held.every((x) => x.held.during === 1 && x.held.afterStop === 0), held.map((x) => [x.w, x.held.during, x.held.afterStop]));
+  if (held.length) chk(`${mode}: the attack key held keeps striking (as before) and stops with the release`, held.every((x) => x.heldKey.during >= 2 && x.heldKey.afterStop === 0), held.map((x) => [x.w, x.heldKey.during, x.heldKey.afterStop]));
   chk(`${mode}: no page errors`, errors.length === 0, errors.slice(0, 2));
   await page.context().close();
 }

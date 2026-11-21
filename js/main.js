@@ -1486,6 +1486,8 @@ g.worldMove = worldMove;
 // are NOT turned into her aim's frame any more: W / A / S / D walk her up / left / down / right on the screen as before run173
 // (worldMove); the aim only sets where she faces while she walks (ctl.rel, entities.js; her legs stride the way she really goes,
 // models.js gaitPhase legFree). The latch on her figure and the heading kept over the HUD are as before.
+// motion221 (Roy 21.11): ctl.rel no longer turns her while she walks; she faces the aim only while she attacks or holds the
+// attack button (entities.js aimHold / AIM_REL note). ctl.rel is still set here (the run's direction rule reads it).
 const AIMREL = { on: (() => { try { return new URLSearchParams(location.search).get('aimrel') !== '0'; } catch { return true; } })(), dead: 1.2, px: 28, h: 1.8, move: 6, lock: { on: false, x: 0, y: 0 } };
 let relYaw = null; const _rf = new THREE.Vector3(), _rh = new THREE.Vector3();
 // the cursor on her figure on the screen (within AIMREL.px of the line from her feet to her head) or its ground point within AIMREL.dead m
@@ -1511,6 +1513,14 @@ function aimRelMove(ctl, p) {
   ctl.rel = relYaw; // (movefeel: the keys stay the screen's; only her facing reads the aim)
 }
 g.aimRel = AIMREL;
+// motion221 (Roy 21.11: "holding the mouse button must not keep attacking forever"): is a mouse button that strikes held down?
+// (online a held strike repeated the blow for as long as it was held; a held mouse button is now one blow per press and only
+// turns her to the cursor. The campaign's hold-to-charge and the archer's Kneeling Shot are untouched: entities.js)
+const MOUSE_CODES = ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4'];
+function mouseAttackHeld() {
+  for (let i = 0; i < 5; i++) if (input.keys.has(MOUSE_CODES[i]) && keys.actionOf(MOUSE_CODES[i]) === 'attack') return true;
+  return false;
+}
 
 // round 33 (Roy: "I got stuck... if she presses every key and can't move, put her a bit aside where she can"):
 // while she pushes three or more different ways for 1.5 s and stays within 40 cm, she is set down on the nearest open spot.
@@ -1649,6 +1659,7 @@ function loop() {
     if (free) {
       ctl = { move: worldMove(), attack: consume('attack'), dodge: consume('dodge'), block: input.blockHeld, aim: aimPoint(),
         sprint: held('sprint') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
+      ctl.attackMouse = input.attackHeld && mouseAttackHeld(); // motion221: a held MOUSE button is one blow per press (entities.js)
       // aim78 (Roy 10.11: "wherever the mouse is, the character looks there"): Mouse and keyboard only, the cursor on the game
       // (not over a window or the HUD): standing she turns to it (entities.js Player); the controller, Keyboard only and touch have none
       ctl.look = ctl.aim && mouseScheme() && input.mouseIn !== false && (ui.mapOpen ? ui.mapLook?.(input.mx, input.my) : !overUI(input.mx, input.my)) ? ctl.aim : null; // (the open map: she looks at the cursor where the map lets her, ui.mapLook)

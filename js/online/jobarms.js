@@ -335,20 +335,24 @@ function addStyles() {
     [h, { h: [.1, .44, .64], d: [-.04, .05, 1], y: -.35, p: .16, dr: .1, hz: .09, f: .26, b: .2, eu: 0, e: 1 }],
     [h + .2, { h: [.12, .43, .58], y: -.25 }], [1, W_REST]);
   BASH_KEYS.wand = [bash(JOB_STYLE.wand.steps[0].h[0][0])];
-  // a dagger: low and forward; a slash right to left, the reverse cut left to right, then two quick stabs
+  // a dagger: low and forward; two jabs, then two quick stabs (until motion221: a slash right to left, the reverse cut, two stabs)
   // combat81 (Roy 11.11: "a real motion right-to-left, then left-to-right (alternating) for characters with faster attacks"; spec 5:
   // "single dagger: quick close slash -> reverse cut -> stab"): a compact forehand slash (drawn back by the right shoulder, across her
   // front at the blow, through to the left) and its mirror, the whole body turning with them (models.js BODY_SWING)
   const K_REST = pose(0, { h: [.28, .18, .24], d: [.1, -.15, .98], hl: [-.28, .16, .16], dl: [0, -1, .2], y: .1, p: .08, dr: .08, f: .16, b: .16 });
+  // motion221 (Roy 21.11: "dagger basic attacks should be a stab, a forward jab, and the hand must point the right way"): the two
+  // slashes are now two jabs (a chest-high one, then a low one to the gut): the fist drawn back by the ribs, point forward, then
+  // driven straight out with the right shoulder, the blade on the forearm's line (d along shoulder -> hand), and back. The stab
+  // pair (moves 3 and 4, and the heavy blow) keeps its timing; its blade now lies on the arm's line too. Hit frames unchanged.
   KEYS.dagger = [
-    seq(K_REST, [0, {}], [.15, { h: [.38, .5, .08], d: [.55, .55, .3], y: .55, p: -.02, dr: .06, f: .18, b: .2, eu: .3, e: 1 }],
-      [.35, { h: [.06, .36, .55], d: [-.45, -.1, .88], y: -.3, p: .16, dr: .1, f: .3, b: .2, hz: .08, eu: 0, e: 3 }],
-      [.52, { h: [-.16, .28, .4], d: [-.85, -.3, .42], y: -.6, p: .18, e: 1 }], [1, K_REST]),
-    seq(K_REST, [0, {}], [.15, { h: [-.16, .44, .3], d: [-.75, .35, .55], y: -.6, p: .06, dr: .07, f: .2, b: .18, e: 1 }],
-      [.35, { h: [.16, .4, .55], d: [.4, -.05, .92], y: .2, p: .14, dr: .1, f: .3, b: .2, hz: .07, e: 3 }],
-      [.52, { h: [.4, .34, .36], d: [.88, -.15, .45], y: .6, p: .1, e: 1 }], [1, K_REST]),
-    seq(K_REST, [0, {}], [.15, { h: [.3, .3, -.02], y: .4 }], [.3, { h: [.08, .36, .62], d: [-.05, 0, 1], y: -.45, p: .16, f: .3, b: .2, e: 1 }], [.45, { h: [.3, .3, .02], y: .35 }],
-      [.6, { h: [.06, .3, .66], d: [-.05, -.1, 1], y: -.55, p: .22, dr: .14, f: .38, b: .26, hz: .1, e: 1 }], [.8, { h: [.07, .3, .64] }], [1, K_REST]),
+    seq(K_REST, [0, {}], [.15, { h: [.32, .42, -.04], d: [.02, .1, 1], y: .42, p: -.02, dr: .06, f: .18, b: .22, e: 1 }],
+      [.35, { h: [.08, .5, .7], d: [-.14, -.1, .98], y: -.32, p: .16, dr: .1, f: .32, b: .22, hz: .09, e: 1 }],
+      [.52, { h: [.09, .49, .66], y: -.28, p: .15 }], [1, K_REST]),
+    seq(K_REST, [0, {}], [.15, { h: [.3, .28, -.02], d: [.02, .18, .98], y: .36, p: .04, dr: .08, f: .2, b: .22, e: 1 }],
+      [.35, { h: [.06, .36, .68], d: [-.14, -.22, .96], y: -.38, p: .22, dr: .14, f: .36, b: .24, hz: .1, e: 1 }],
+      [.52, { h: [.07, .36, .64], y: -.32, p: .2 }], [1, K_REST]),
+    seq(K_REST, [0, {}], [.15, { h: [.3, .38, -.02], d: [.02, .1, 1], y: .4 }], [.3, { h: [.08, .44, .66], d: [-.14, -.12, .98], y: -.45, p: .16, f: .3, b: .2, e: 1 }], [.45, { h: [.3, .34, .02], d: [.02, .14, .99], y: .35 }],
+      [.6, { h: [.06, .32, .68], d: [-.14, -.24, .96], y: -.55, p: .22, dr: .14, f: .38, b: .26, hz: .1, e: 1 }], [.8, { h: [.07, .32, .64] }], [1, K_REST]),
   ];
   // the dagger's archetypes (ARCH_KEYS): a punch dagger and two claws held in the fist, knuckles forward; a hooked dagger
   const F_REST = pose(0, { h: [.24, .32, .3], d: [0, .3, .95], hl: [-.2, .34, .3], dl: [0, .3, .95], y: .25, p: .08, dr: .08, f: .16, b: .16 });
