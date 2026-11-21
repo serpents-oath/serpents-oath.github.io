@@ -306,7 +306,7 @@ try {
       let r = await raw('GET', '/rest/v1/rpc/leaderboard_top');
       const top = r.body;
       ok('leaderboard: anyone (anon key, no session) can read it', r.status === 200 && Array.isArray(top) && top.length === 5, `${r.status} ${JSON.stringify(top).slice(0, 120)}`);
-      ok('leaderboard: exactly the agreed fields: name, level, weapon, portrait_png_base64, reached_at', top.every((x) => Object.keys(x).sort().join() === 'level,name,portrait_png_base64,reached_at,weapon'));
+      ok('leaderboard: exactly the agreed fields: name, level, weapon, portrait_png_base64, reached_at, job', top.every((x) => Object.keys(x).sort().join() === 'job,level,name,portrait_png_base64,reached_at,weapon'));
       ok('leaderboard: level, then EXP, then who reached the level first', top.slice(0, 4).map((x) => x.name).join() === [c4.name, c3.name, c2.name, c1.name].join(), top.map((x) => `${x.name}:${x.level}`).join());
       ok('leaderboard: an admin\'s characters are left out', !top.some((x) => x.level === 299));
       const all = JSON.stringify((await raw('POST', '/rest/v1/rpc/leaderboard_top', { body: { p_limit: 10 } })).body);
