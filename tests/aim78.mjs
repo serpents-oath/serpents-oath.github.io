@@ -8,6 +8,9 @@
 //   online   the same spam with a warrior job skill online (dev server)
 //   facing   the cursor at 4 places round her: standing she turns to each (within ~8 deg); over the HUD she does not;
 //            Keyboard only ignores the cursor; walking (W) she faces the walk; a click while walking snaps the blow to the cursor
+//            motion221 (Roy 21.11): she turns to the cursor only while she attacks or holds the attack button: standing she
+//            turns to each place with the button held (no blow: its press already struck) and NOT without it; walking she faces
+//            the walk; a click while walking still snaps the blow to the cursor; once the blow's linger is over, the walk again
 //   errors   no page errors
 //   PORT=9790 node tests/aim78.mjs [square|online|facing]
 import { serve, browserUp, openGame, quiet, freshServer, ok, tally, sleep, ROOT } from './jobs_testkit.mjs';
@@ -101,11 +104,19 @@ if (want('facing')) {
   await quiet(page); await helpers(page);
   const c = await page.evaluate(() => __T.scr());
   const pts = [[160, 0], [-160, 0], [0, -110], [0, 35]];
+  const btn = (on) => page.evaluate(async (on) => { const I = (await import('/js/input.js')).input; if (on) { __g.storyFight = true; __g._cg = __g.chargeGate; __g.chargeGate = () => false; I.keys.add('Mouse0'); I.attackHeld = true; } else { I.keys.delete('Mouse0'); I.attackHeld = false; __g.chargeGate = __g._cg; __g.storyFight = false; } }, on); // (the button held after its press: no blow, no charge; out of the town's peace, which drops a held strike)
+  { // motion221: no button: standing she does not turn to the cursor
+    const f0 = await page.evaluate(() => __g.player.facing);
+    const x = c.x - 160, y = c.y; await page.mouse.move(x - 5, y); await page.mouse.move(x, y); await frames(page, 25);
+    const r = await page.evaluate(([x, y]) => ({ f: __g.player.facing, want: __T.angTo(x, y) }), [x, y]);
+    ok('[facing] standing, no button: the cursor does not turn her (motion221)', dAng(r.f, f0) < .05 && dAng(f0, r.want) > .3, { f0, ...r });
+  }
+  await btn(true);
   for (const [dx, dy] of pts) {
     const x = c.x + dx, y = c.y + dy;
     await page.mouse.move(x - 5, y); await page.mouse.move(x, y); await frames(page, 25);
     const r = await page.evaluate(([x, y]) => ({ f: __g.player.facing, want: __T.angTo(x, y), at: [Math.round(x), Math.round(y)], el: document.elementFromPoint(x, y)?.tagName }), [x, y]);
-    ok(`[facing] standing, cursor at (${dx},${dy}): she faces it`, r.want != null && dAng(r.f, r.want) < .15, r);
+    ok(`[facing] standing, button held, cursor at (${dx},${dy}): she faces it`, r.want != null && dAng(r.f, r.want) < .15, r);
   }
   // smooth: one frame after a big jump of the cursor she has not snapped all the way
   {
@@ -132,8 +143,9 @@ if (want('facing')) {
     ok('[facing] Keyboard only: the cursor does not turn her', dAng(f0, f1) < .05, { f0, f1 });
     await page.evaluate(() => __T.C.setCtlMode('mouse', { store: false }));
   }
-  // walking (movefeel, Roy 19.11: "the mouse points where the character looks"; was: she faced the walk): W walks her up the screen,
-  // not toward the cursor, while she faces the cursor; a click snaps the blow to the cursor
+  await btn(false);
+  // walking (motion221, Roy 21.11: she faces the cursor only while attacking or holding the button; movefeel had her face the
+  // cursor): W walks her up the screen, not toward the cursor, and she faces the walk; a click snaps the blow to the cursor
   {
     const cx = c.x + 160, cy = c.y;
     await page.evaluate(() => { __g.storyFight = true; });
@@ -142,7 +154,7 @@ if (want('facing')) {
     await page.keyboard.down('KeyW'); await frames(page, 20);
     const r = await page.evaluate(([x, y]) => ({ f: __g.player.facing, x: __g.player.pos.x, z: __g.player.pos.z, cur: __T.angTo(x, y) }), [cx, cy]);
     const walk = Math.atan2(r.x - p0.x, r.z - p0.z);
-    ok('[facing] walking with W she faces the cursor, and W walks her the screen\'s way, not toward it', Math.hypot(r.x - p0.x, r.z - p0.z) > .5 && dAng(r.f, r.cur) < .3 && dAng(r.cur, walk) > .6, { ...r, walk });
+    ok('[facing] walking with W she faces the walk, not the cursor, and W walks her the screen\'s way, not toward it', Math.hypot(r.x - p0.x, r.z - p0.z) > .5 && dAng(r.f, walk) < .3 && dAng(r.cur, walk) > .6, { ...r, walk });
     await page.mouse.down(); await frames(page, 1); await page.mouse.up();
     const a = await page.evaluate(async ([x, y]) => { for (let i = 0; i < 1; i++) await new Promise((q) => requestAnimationFrame(q)); return { f: __g.player.facing, atk: __g.player.atk, cur: __T.angTo(x, y) }; }, [cx, cy]);
     ok('[facing] a click while walking: the blow goes toward the cursor', a.atk >= 0 && dAng(a.f, a.cur) < .3, a);
@@ -150,7 +162,7 @@ if (want('facing')) {
     // move154 (Roy 13.11): a blow begun on the move keeps her facing the cursor for AIM_LINGER s after it (the chain's gap): wait that out
     await page.evaluate(async () => { const { AIM_LINGER } = await import('/js/entities.js'), g = __g, t0 = g.time; await new Promise((r) => { const f = () => (g.time - t0 > AIM_LINGER + .4 ? r() : requestAnimationFrame(f)); f(); }); });
     const w = await page.evaluate(([x, y]) => ({ f: __g.player.facing, atk: __g.player.atk, cur: __T.angTo(x, y) }), [cx, cy]);
-    ok('[facing] after the blow, still walking: she faces the cursor again (movefeel)', w.atk < 0 && dAng(w.f, w.cur) < .35, { ...w, walk });
+    ok('[facing] after the blow and its linger, still walking: she faces the walk again (motion221)', w.atk < 0 && dAng(w.f, walk) < .35, { ...w, walk });
     await page.keyboard.up('KeyW');
   }
   allErr.push(...errors); await ctx.close();

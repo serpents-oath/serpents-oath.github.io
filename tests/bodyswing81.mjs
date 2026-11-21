@@ -115,7 +115,9 @@ if (want('rig')) {
   const orun = (style, steps, o) => O.page.evaluate(([s, st, o]) => __bsRun(s, st, o), [style, steps, o || {}]);
   const dg = await orun('dagger', [0, 1]), dgOff = await orun('dagger', [0, 1], { on: false });
   const dv0 = velAtHit(dg, 0, 'hipYaw'), dv1 = velAtHit(dg, 1, 'hipYaw');
-  ok('alt/dagger: the rogue\'s slash turns her right to left, the reverse cut left to right', dv0 * dv1 < 0 && Math.abs(dv0) > .05 && Math.abs(dv1) > .05, { v0: D(dv0), v1: D(dv1) });
+  // motion221 (Roy 21.11: the dagger's basic blows are jabs): both jabs drive the right shoulder forward, so the hips turn the same way
+  // through both (no longer the slash / reverse-cut alternation)
+  ok('alt/dagger (motion221): the rogue\'s two jabs both turn her into the thrust (same way, the body still turning)', dv0 * dv1 > 0 && Math.abs(dv0) > .05 && Math.abs(dv1) > .05, { v0: D(dv0), v1: D(dv1) });
   ok('whole/dagger: the whole body sweeps (chest range on vs off)', rng(dg, 'torso', 0) > rng(dgOff, 'torso', 0) + .2, { on: D(rng(dg, 'torso', 0)), off: D(rng(dgOff, 'torso', 0)) });
   ok('smooth/dagger: no new jumps (hips and chest within 3 degrees +25% of the keys\' own a frame, chained)', maxStep(dg, 'hipYaw') <= maxStep(dgOff, 'hipYaw') * 1.25 + .052 && maxStep(dg, 'torso') <= maxStep(dgOff, 'torso') * 1.25 + .052, { hip: D(maxStep(dg, 'hipYaw')), hipOff: D(maxStep(dgOff, 'hipYaw')), torso: D(maxStep(dg, 'torso')), torsoOff: D(maxStep(dgOff, 'torso')) });
   const sw = await orun('blade', [0]), wd = await orun('wand', [0, 1], { wpn: 'village_blade' }), st = await orun('staff', [1]);

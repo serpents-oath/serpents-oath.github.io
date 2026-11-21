@@ -9,6 +9,10 @@
 // movefeel (Roy 19.11): the full run is 1.3 x the walk (8.069 m/s, was 9.409); WASD walk her the screen's way (W up, A left, S down,
 // D right) and the mouse only sets where she faces: with the cursor to her right, D is forward, A a backpedal, W / S strafes, all at
 // one pace, and any of them builds the run.
+// motion221 (Roy 21.11): she faces the cursor only while she attacks or holds the attack button: walking with the keys alone she
+// faces the way she walks (W / A / S / D: up / left / down / right, forward), standing she does not turn to the cursor; with the
+// mouse button held (no blow: the press already struck; the campaign's charge kept off for the check) she faces the cursor, A
+// is a backpedal, W / S strafes, and every way still builds the run.
 //   PORT=9873 PW_CORE=/opt/node-tools/node_modules/playwright-core/index.mjs node tests/run173.mjs   (serves this folder itself)
 import { ok, tally, serve, browserUp, openGame, quiet, ROOT } from './jobs_testkit.mjs';
 import { AUTO_RUN } from '../js/runblend.js';
@@ -94,7 +98,8 @@ try {
   };
   // hold `keys` for s game seconds. rows [t, facing, legA]; way: her heading over the hold (from .4 s); sdx / sdy: that way on the screen
   // (px, y down); v: m/s; slip: how far the foot that is down (models.js gait phase) moves over the ground / how far she moves (one frame each)
-  const hold = async (keys, s) => {
+  const hold = async (keys, s, btn = false) => {
+    if (btn) await page.evaluate(async () => { const I = (await import('/js/input.js')).input; __g._cg = __g.chargeGate; __g.chargeGate = () => false; I.keys.add('Mouse0'); I.attackHeld = true; }); // (the button held after its press)
     for (const k of keys) await page.keyboard.down(k);
     const out = await page.evaluate((s) => new Promise((r) => {
       const g = __g, p = g.player, rows = [], F = p.pos.clone(), c = g.R.camera, A = p.pos.clone(), B = p.pos.clone(); let t0 = null, lt = -1, prev = null, slip = 0, way = 0, a0 = null, gv = 0, gn = 0, path = 0, pt = 0, rs = 0, rc = 0, sx = 0, sy = 0, lp = null;
@@ -117,38 +122,48 @@ try {
       }; f();
     }), s);
     for (const k of keys) await page.keyboard.up(k);
+    if (btn) await page.evaluate(async () => { const I = (await import('/js/input.js')).input; I.keys.delete('Mouse0'); I.attackHeld = false; __g.chargeGate = __g._cg; });
     await wait(.8);
     return out;
   };
   const yawTo = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-  const faces = (R, aim) => R.rows.every((q) => yawTo(q[1], aim) < .35);
+  const faces = (R, aim) => R.rows.every((q) => q[0] < .3 || yawTo(q[1], aim) < .35); // (motion221: standing she does not face the aim; the held button turns her within its first ~.2 s)
   const meanLa = (R) => { const q = R.rows.filter((q) => q[0] > .6); return q.reduce((a, b) => a + Math.abs(b[2]), 0) / Math.max(1, q.length); }; // (|stride heading| off her facing)
-  const run = async (keys, s = 1.6) => { await openLine(40, []); await wait(.8); const A = await aimRight(); return { A, R: await hold(keys, s) }; };
+  const run = async (keys, s = 1.6, btn = false) => { await openLine(40, []); await wait(.8); const A = await aimRight(); return { A, R: await hold(keys, s, btn) }; };
+  const facesWalk = (R) => R.rows.filter((q) => q[0] > .5).length > 0 && Math.abs(R.rel) < .3; // (her way within ~17 degrees of her facing)
 
-  const PACE = 6.2073, back = (R) => Math.abs(R.rel) > Math.PI - .25, side = (R) => near(Math.abs(R.rel), Math.PI / 2, .25), ahead = (R) => Math.abs(R.rel) < .5; // (ahead: the cursor's ground point is a little off her screen-right line and she nears it)
-  const W1 = await run(['w']);
-  ok(`the cursor to her right on the screen is the game's aim (${W1.A.aim?.toFixed(2)} rad), standing she faces it (${W1.A.facing.toFixed(2)})`, W1.A.aim !== null && yawTo(W1.A.facing, W1.A.aim) < .2, W1.A);
-  ok(`W: up the screen (${W1.R.sdx.toFixed(0)}, ${W1.R.sdy.toFixed(0)} px), not toward the cursor, a strafe off her facing (${W1.R.rel.toFixed(2)} rad), ${W1.R.v.toFixed(2)} m/s`, W1.R.sdy < -3 * Math.abs(W1.R.sdx) && side(W1.R) && near(W1.R.v, PACE, .5), W1.R);
-  ok('W: she faces the aim the whole way', faces(W1.R, W1.A.aim));
-  const A1 = await run(['a']);
-  ok(`A: left on the screen (${A1.R.sdx.toFixed(0)}, ${A1.R.sdy.toFixed(0)} px), away from the cursor: a backpedal (${A1.R.rel.toFixed(2)} rad), full pace ${A1.R.v.toFixed(2)} m/s`, A1.R.sdx < -3 * Math.abs(A1.R.sdy) && back(A1.R) && near(A1.R.v, PACE, .5), A1.R);
-  ok(`A: she keeps facing the aim, the stride runs backwards (gait ${A1.R.gait.toFixed(2)} m/s), the planted foot slips ${(A1.R.slip * 100).toFixed(0)}%`, faces(A1.R, A1.A.aim) && A1.R.gait < -3 && A1.R.slip < .3, A1.R.slip);
-  const D1 = await run(['d']);
-  ok(`D: right on the screen (${D1.R.sdx.toFixed(0)}, ${D1.R.sdy.toFixed(0)} px), toward the cursor: forward (${D1.R.rel.toFixed(2)} rad), facing the aim`, D1.R.sdx > 3 * Math.abs(D1.R.sdy) && ahead(D1.R) && faces(D1.R, D1.A.aim) && near(D1.R.v, PACE, .5), D1.R);
-  const S1 = await run(['s']);
-  ok(`S: down the screen (${S1.R.sdx.toFixed(0)}, ${S1.R.sdy.toFixed(0)} px), a strafe the other way to W (${S1.R.rel.toFixed(2)} rad), facing the aim`, S1.R.sdy > 3 * Math.abs(S1.R.sdx) && side(S1.R) && Math.sign(S1.R.rel) !== Math.sign(W1.R.rel) && faces(S1.R, S1.A.aim) && near(S1.R.v, PACE, .5), S1.R);
-  ok(`W / S: the legs step sideways (stride ${meanLa(W1.R).toFixed(2)} / ${meanLa(S1.R).toFixed(2)} rad off her facing), the planted foot slips ${(W1.R.slip * 100).toFixed(0)}% / ${(S1.R.slip * 100).toFixed(0)}% of her way`, Math.abs(meanLa(W1.R) - Math.PI / 2) < .3 && Math.abs(meanLa(S1.R) - Math.PI / 2) < .3 && W1.R.slip < .5 && S1.R.slip < .5, { w: W1.R.slip, s: S1.R.slip });
-  ok(`D: the planted foot slips ${(D1.R.slip * 100).toFixed(0)}% (the walk as before)`, D1.R.slip < .3, D1.R.slip);
-  const WA = await run(['w', 'a'], 4);
-  ok(`W + A (up-left on the screen, away from the cursor): the run builds after 3 s all the same (autoK ${WA.R.k.toFixed(3)}), facing the aim`, WA.R.sdx < 0 && WA.R.sdy < 0 && WA.R.k > 1.001 && faces(WA.R, WA.A.aim), { k: WA.R.k, sdx: WA.R.sdx, sdy: WA.R.sdy });
-  ok(`every way builds the run clock (W / A / D / S ${W1.R.rt.toFixed(2)} / ${A1.R.rt.toFixed(2)} / ${D1.R.rt.toFixed(2)} / ${S1.R.rt.toFixed(2)} s)`, [W1, A1, D1, S1].every((q) => q.R.rt > 1.2));
-  // the cursor on her: the last heading stays (no jitter)
+  const PACE = 6.2073, back = (R) => Math.abs(R.rel) > Math.PI - .25, side = (R) => near(Math.abs(R.rel), Math.PI / 2, .3), ahead = (R) => Math.abs(R.rel) < .5; // (ahead: the cursor's ground point is a little off her screen-right line and she nears it)
+  // keys alone: she faces the way she walks (motion221)
+  const W0 = await run(['w']);
+  ok(`the cursor to her right on the screen is the game's aim (${W0.A.aim?.toFixed(2)} rad); standing she does not turn to it (motion221)`, W0.A.aim !== null && yawTo(W0.A.facing, W0.A.aim) > .3, W0.A);
+  ok(`W alone: up the screen (${W0.R.sdx.toFixed(0)}, ${W0.R.sdy.toFixed(0)} px), she faces the walk (${W0.R.rel.toFixed(2)} rad off it), ${W0.R.v.toFixed(2)} m/s`, W0.R.sdy < -3 * Math.abs(W0.R.sdx) && facesWalk(W0.R) && near(W0.R.v, PACE, .5), W0.R);
+  const A0 = await run(['a']);
+  ok(`A alone: left on the screen (${A0.R.sdx.toFixed(0)}, ${A0.R.sdy.toFixed(0)} px), away from the cursor, she faces the walk (${A0.R.rel.toFixed(2)} rad), forward stride (gait ${A0.R.gait.toFixed(2)})`, A0.R.sdx < -3 * Math.abs(A0.R.sdy) && facesWalk(A0.R) && A0.R.gait > 3 && near(A0.R.v, PACE, .5), A0.R);
+  const S0 = await run(['s']);
+  ok(`S alone: down the screen (${S0.R.sdx.toFixed(0)}, ${S0.R.sdy.toFixed(0)} px), she faces the walk (${S0.R.rel.toFixed(2)} rad)`, S0.R.sdy > 3 * Math.abs(S0.R.sdx) && facesWalk(S0.R), S0.R);
+  // the mouse button held: she faces the cursor, the keys still walk her the screen's way
+  const W1 = await run(['w'], 1.6, true);
+  ok(`held, W: up the screen (${W1.R.sdx.toFixed(0)}, ${W1.R.sdy.toFixed(0)} px), not toward the cursor, a strafe off her facing (${W1.R.rel.toFixed(2)} rad), ${W1.R.v.toFixed(2)} m/s`, W1.R.sdy < -3 * Math.abs(W1.R.sdx) && side(W1.R) && near(W1.R.v, PACE, .5), W1.R);
+  ok('held, W: she faces the aim the whole way', faces(W1.R, W1.A.aim));
+  const A1 = await run(['a'], 1.6, true);
+  ok(`held, A: left on the screen (${A1.R.sdx.toFixed(0)}, ${A1.R.sdy.toFixed(0)} px), away from the cursor: a backpedal (${A1.R.rel.toFixed(2)} rad), full pace ${A1.R.v.toFixed(2)} m/s`, A1.R.sdx < -3 * Math.abs(A1.R.sdy) && back(A1.R) && near(A1.R.v, PACE, .5), A1.R);
+  ok(`held, A: she keeps facing the aim, the stride runs backwards (gait ${A1.R.gait.toFixed(2)} m/s), the planted foot slips ${(A1.R.slip * 100).toFixed(0)}%`, faces(A1.R, A1.A.aim) && A1.R.gait < -3 && A1.R.slip < .3, A1.R.slip);
+  const D1 = await run(['d'], 1.6, true);
+  ok(`held, D: right on the screen (${D1.R.sdx.toFixed(0)}, ${D1.R.sdy.toFixed(0)} px), toward the cursor: forward (${D1.R.rel.toFixed(2)} rad), facing the aim`, D1.R.sdx > 3 * Math.abs(D1.R.sdy) && ahead(D1.R) && faces(D1.R, D1.A.aim) && near(D1.R.v, PACE, .5), D1.R);
+  const S1 = await run(['s'], 1.6, true);
+  ok(`held, S: down the screen (${S1.R.sdx.toFixed(0)}, ${S1.R.sdy.toFixed(0)} px), a strafe the other way to W (${S1.R.rel.toFixed(2)} rad), facing the aim`, S1.R.sdy > 3 * Math.abs(S1.R.sdx) && side(S1.R) && Math.sign(S1.R.rel) !== Math.sign(W1.R.rel) && faces(S1.R, S1.A.aim) && near(S1.R.v, PACE, .5), S1.R);
+  ok(`held, W / S: the legs step sideways (stride ${meanLa(W1.R).toFixed(2)} / ${meanLa(S1.R).toFixed(2)} rad off her facing), the planted foot slips ${(W1.R.slip * 100).toFixed(0)}% / ${(S1.R.slip * 100).toFixed(0)}% of her way`, Math.abs(meanLa(W1.R) - Math.PI / 2) < .3 && Math.abs(meanLa(S1.R) - Math.PI / 2) < .3 && W1.R.slip < .5 && S1.R.slip < .5, { w: W1.R.slip, s: S1.R.slip });
+  ok(`held, D: the planted foot slips ${(D1.R.slip * 100).toFixed(0)}% (the walk as before)`, D1.R.slip < .3, D1.R.slip);
+  const WA = await run(['w', 'a'], 4, true);
+  ok(`held, W + A (up-left on the screen, away from the cursor): the run builds after 3 s all the same (autoK ${WA.R.k.toFixed(3)}), facing the aim (motion221: the held button no longer cuts the run)`, WA.R.sdx < 0 && WA.R.sdy < 0 && WA.R.k > 1.001 && faces(WA.R, WA.A.aim), { k: WA.R.k, sdx: WA.R.sdx, sdy: WA.R.sdy });
+  ok(`every way builds the run clock (held W / A / D / S ${W1.R.rt.toFixed(2)} / ${A1.R.rt.toFixed(2)} / ${D1.R.rt.toFixed(2)} / ${S1.R.rt.toFixed(2)} s; A alone ${A0.R.rt.toFixed(2)})`, [W1, A1, D1, S1, A0].every((q) => q.R.rt > 1.2));
+  // the cursor on her: walking off it she faces the walk, no jitter
   await openLine(40, []); await wait(.8); const A2 = await aimRight();
   const her = await page.evaluate(() => { const g = __g, v = g.player.pos.clone(); v.y += 1; v.project(g.R.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; });
   await page.mouse.move(her.x, her.y); await wait(.3); // (on her body, where she is on the screen now)
   const onHer = await page.evaluate(() => __g.aimRel.onHer);
-  const Dz = await hold(['w'], 1.6), turn = Dz.rows.slice(1).reduce((m, q, i) => (q[0] > .5 ? Math.max(m, yawTo(q[1], Dz.rows[i][1])) : m), 0); // (standing she looked at the cursor on her, as before: the first turn back is not a jitter)
-  ok(`the cursor on her (${onHer}): she keeps the last heading as W walks her off it (up the screen ${Dz.sdx.toFixed(0)}, ${Dz.sdy.toFixed(0)} px), no jitter (largest turn in a frame ${turn.toFixed(3)} rad)`, onHer && Dz.sdy < -3 * Math.abs(Dz.sdx) && turn < .1 && faces({ rows: Dz.rows.filter((q) => q[0] > .5) }, A2.aim), { turn });
+  const Dz = await hold(['w'], 1.6), turn = Dz.rows.slice(1).reduce((m, q, i) => (q[0] > .5 ? Math.max(m, yawTo(q[1], Dz.rows[i][1])) : m), 0);
+  ok(`the cursor on her (${onHer}): W walks her off it (up the screen ${Dz.sdx.toFixed(0)}, ${Dz.sdy.toFixed(0)} px) with no jitter (largest turn in a frame ${turn.toFixed(3)} rad)`, onHer && Dz.sdy < -3 * Math.abs(Dz.sdx) && turn < .1, { turn });
   // Keyboard only: no mouse aim, W walks up the screen as before
   await page.evaluate(async () => { (await import('/js/controls.js')).setCtlMode('keyboard', { store: false }); });
   await openLine(40, []); await wait(.8);

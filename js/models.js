@@ -3016,7 +3016,7 @@ function animateRig0(r7, dt2, st0) {
   } else r7.body.rotation.x = wrap(r7.body.rotation.x) * (1 - k3), r7.body.position.multiplyScalar(1 - k3), r7.body.scale.setScalar(r7.body.scale.x + (1 - r7.body.scale.x) * k3);
   r7.body.rotation.z = st6.stagger ? Math.sin(st6.stagger * 30) * 0.15 : 0, st6.flinch ? r7.body.rotation.x = -st6.flinch * 1.6 : st6.lean && (st6.lean.x || st6.lean.z) && !(st6.roll >= 0) && (r7.body.rotation.x = st6.lean.x, r7.body.rotation.z += st6.lean.z);
   let style = bare2 ? "blade" : st6.style || r7.style || "blade";
-  style !== "blade" && r7.elbowR || (st6.move || st6.style && on(st6.attackT)) && r7.elbowR || st6.block && r7.isV && r7.elbowR || st6.skill || st6.ride || st6.sit || on(st6.drink) || on(st6.cheer) || r7.holds || st6.drag ? animateExt(r7, dt2, st6, style, k3) : r7._ext && relaxExt(r7, k3), runPose(r7, dt2, st6, style, moving), r7.isV && poiseV(r7, dt2, st6, k3, idle2 && !slip && !st6.block && !st6.kneel && !st6.reach && !st6.sit && !st6.ride && !st6.skill && !on(st6.drink) && !on(st6.cheer) && !on(st6.windup) && !r7.holds && (bare2 || style === "blade"), bare2), on(st6.roll) && !st6.ride && (ROLL.on && r7.isV ? rollPoseV : rollTuck)(r7, st6.roll, style, bare2), r7.snakes && wiggleSnakes(r7, dt2, st6), r7.isV && (carryV(r7, dt2, st6, style, bare2), strainV(r7, dt2, st6, style, bare2), trailV(r7, dt2, st6, style, bare2), axeRoll(r7, dt2, st6, bare2)), r7._bowS && bowDraw(r7, dt2, st6, bare2), r7._bowS && !bare2 && kneelShot(r7, st6), xfApply(r7, dt2), bodyDyn(r7, dt2, st6, idle2), r7.hands && wristAim(r7, dt2, st6), bareCaps(r7), ROLL.on && r7.isV && rollRise(r7, dt2, st6), r7.wings?.length && hoverRig(r7, dt2, st0), r7.tick && r7.tick(r7, dt2, st6), r7.dress?.visible && (fitDress(r7, dt2, st6), on(st6.roll) && !st6.ride && groundDress(r7, st6.roll)), (r7.flaps || r7.gearFlaps || r7.backFlaps) && fitFlaps(r7, dt2), r7.robes && (!st6.sit && !st6.ride && !r7._pk && robeStride(r7, r7.longRobe ? 0.5 : 0.75), fitRobes(r7, dt2)), r7.isV && (r7._liveT = performance.now(), _vLive.add(r7)), on(st6.roll) && !st6.ride && (r7.flaps || r7.gearFlaps || r7.backFlaps) && groundFlaps(r7);
+  style !== "blade" && r7.elbowR || (st6.move || st6.style && on(st6.attackT)) && r7.elbowR || st6.block && r7.isV && r7.elbowR || st6.skill || st6.ride || st6.sit || on(st6.drink) || on(st6.cheer) || r7.holds || st6.drag ? animateExt(r7, dt2, st6, style, k3) : r7._ext && relaxExt(r7, k3), runPose(r7, dt2, st6, style, moving), r7.isV && poiseV(r7, dt2, st6, k3, idle2 && !slip && !st6.block && !st6.kneel && !st6.reach && !st6.sit && !st6.ride && !st6.skill && !on(st6.drink) && !on(st6.cheer) && !on(st6.windup) && !r7.holds && (bare2 || style === "blade"), bare2), on(st6.roll) && !st6.ride && (ROLL.on && r7.isV ? rollPoseV : rollTuck)(r7, st6.roll, style, bare2), r7.snakes && wiggleSnakes(r7, dt2, st6), r7.isV && (carryV(r7, dt2, st6, style, bare2), strainV(r7, dt2, st6, style, bare2), trailV(r7, dt2, st6, style, bare2), axeRoll(r7, dt2, st6, bare2)), r7._bowS && bowDraw(r7, dt2, st6, bare2), r7._bowS && !bare2 && kneelShot(r7, st6), xfApply(r7, dt2), bodyDyn(r7, dt2, st6, idle2), r7.isV && driveV(r7, dt2, st6), r7.hands && wristAim(r7, dt2, st6), bareCaps(r7), ROLL.on && r7.isV && rollRise(r7, dt2, st6), r7.wings?.length && hoverRig(r7, dt2, st0), r7.tick && r7.tick(r7, dt2, st6), r7.dress?.visible && (fitDress(r7, dt2, st6), on(st6.roll) && !st6.ride && groundDress(r7, st6.roll)), (r7.flaps || r7.gearFlaps || r7.backFlaps) && fitFlaps(r7, dt2), r7.robes && (!st6.sit && !st6.ride && !r7._pk && robeStride(r7, r7.longRobe ? 0.5 : 0.75), fitRobes(r7, dt2)), r7.isV && (r7._liveT = performance.now(), _vLive.add(r7)), on(st6.roll) && !st6.ride && (r7.flaps || r7.gearFlaps || r7.backFlaps) && groundFlaps(r7);
 }
 // Round 22 (Roy): with the dragon wings on, V hovers a little above the ground and that is her walk and run. She floats
 // ~.36 m up (round 26; .3 before) with a slow bob in time with the wing beats, her legs in a flier's pose (one long, one
@@ -3223,7 +3223,10 @@ function rollRise(t, e, a) {
   s && (o.y = l), t.body.position.y = Math.max(l, o.y * r - 0.02) * Math.min(1, r * 3);
 }
 // (right hand; the left mirrors x), b = how much the hand beats with the words.
-const ROLL = { on: !/[?&]roll=0\b/.test(typeof location < "u" ? location.search : ""), t0: 0.02, t1: 0.96, rise: 0.3, tilt: 0.5, yaw: 0.45, dive: 0.4, land: 0.46 };
+// motion221 (Roy 21.11: "the dodge roll should be more upright; it tilts too much to the side"): the roll's axis is tipped less off
+// her left-right line (tilt 0.5 -> 0.16 rad up, yaw 0.45 -> 0.14 rad round), so she goes over head-first, nearly straight, instead
+// of half a cartwheel; keys, timing, distance and i-frames unchanged
+const ROLL = { on: !/[?&]roll=0\b/.test(typeof location < "u" ? location.search : ""), t0: 0.02, t1: 0.96, rise: 0.3, tilt: 0.16, yaw: 0.14, dive: 0.4, land: 0.46 };
 const ROLL_AXIS = new THREE.Vector3(Math.cos(ROLL.tilt) * Math.cos(ROLL.yaw), Math.sin(ROLL.tilt), Math.cos(ROLL.tilt) * Math.sin(ROLL.yaw)).normalize();
 const ROLL_T = [0, 0.14, 0.3, 0.5, 0.68, 0.84, 1];
 const ROLL_KEYS = { fL: [0.55, 0.05, -0.15, 0.4, 0.6, 1.1, 1.2], kL: [0.95, 0.2, 0.25, 0.8, 0.9, 1.4, 1.45], fR: [0.45, -0.1, -0.25, 0.2, 0.8, 1.15, 0.8], kR: [0.85, 0.15, 0.35, 0.7, 1.3, 1.5, 1.25], s: [0.25, 0.3, 0.15, 0.45, 0.5, 0.55, 0.45], n: [0.1, 0.2, 0.45, 0.6, 0.5, 0.25, 0.05], ny: [0, 0.1, 0.4, 0.5, 0.4, 0.15, 0], nz: [0, -0.1, -0.4, -0.45, -0.35, -0.12, 0], lead: [[-0.22, 0.3, 0.34], [-0.2, 0.5, 0.44], [-0.04, 0.86, 0.36], [0.12, 0.5, 0.3], [0.1, 0.32, 0.3], [-0.1, 0.25, 0.32], [-0.2, 0.22, 0.3]], arm: [[0.3, 0.25, 0.25], [0.34, 0.3, 0.2], [0.36, 0.34, 0.16], [0.34, 0.3, 0.2], [0.33, 0.28, 0.22], [0.3, 0.25, 0.25], [0.3, 0.25, 0.25]] };
@@ -3805,6 +3808,32 @@ function bodyDyn(r7, dt2, st6, idle2) {
     }
   }
   D4.amp = br3 * BREATH.chest;
+}
+// motion221 (Roy 21.11: "more body motion when walking and running, so it looks like she means it"): a layer over the walk and
+// the run of V and the online heroes (isV): the chest leans into the way she goes (more at a run), the shoulders counter-turn
+// over the stride, the chest bobs a little on each step, the arms swing against the legs (the free arm fully, the weapon arm
+// less, so the weapon stays steady), and the head stays steady (it takes back the lean and the counter-turn). Read from the
+// rig's own stride (gaitPhase: r._gait, r.phase, r.runK), so the Player, other players and the creator's figure all get it.
+// Off (eased out) while she strikes, blocks, rolls, casts, drinks, rides, sits, swims, hovers, drags or slips, and under the
+// fast run's own pose (trailV r._tw). Walking backwards (a backpedal, G.bk) leans her back a touch instead of forward.
+// Nothing new is drawn (bones only); per frame nothing allocated beyond the undo list's first entry for a bone (as bodyDyn).
+export const DRIVE = { on: !/[?&]drive=0\b/.test(typeof location < "u" ? location.search : ""), lean: .07, leanRun: .14, back: -.04, turn: .07, turnRun: .05, bob: .012, bobRun: .02, arm: .32, armRun: .22, armW: .35, head: .85 };
+function driveV(r7, dt2, st6) {
+  const G = r7._gait, T7 = r7.torso, Hd = r7.head; if (!DRIVE.on || !G || !T7 || !Hd || !r7.kneeL || !(dt2 > 0)) return;
+  const want = st6.moving && !st6.ride && !st6.sit && !st6.kneel && !on(st6.roll) && !st6.skill && !st6.dead && !st6.drag && !r7.hovering && !(st6.slip > .05) && !on(st6.attackT) && !st6.block && !on(st6.windup) && !on(st6.drink) && !on(st6.cheer) && !st6.swim && !r7._swim ? (G.w || 0) : 0;
+  r7._dv = (r7._dv || 0) + (want - (r7._dv || 0)) * (1 - Math.exp(-dt2 * 8));
+  const w = r7._dv * (1 - (r7._tw || 0)); if (w < 3e-3) return;
+  const U = r7._undo ||= [];
+  for (const o of [T7, Hd, r7.armL, r7.armR]) if (o && !U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
+  const rk = clamp(r7.runK || 0, 0, 1), s = Math.sin(r7.phase || 0), c = Math.cos(r7.phase || 0), bk = !!G.bk;
+  const lean = (bk ? DRIVE.back : DRIVE.lean + DRIVE.leanRun * rk) * w, turn = -s * (DRIVE.turn + DRIVE.turnRun * rk) * w;
+  T7.rotation.x += lean; T7.rotation.y += turn; T7.position.y -= Math.abs(c) * (DRIVE.bob + DRIVE.bobRun * rk) * w;
+  Hd.rotation.x -= lean * DRIVE.head; Hd.rotation.y -= turn * DRIVE.head;
+  if (!r7.armL || !r7.armR) return;
+  if ((r7.style === "twohand" || r7.style === "polearm" || r7.style === "staff" || r7._bowS) && !r7._stowed && !r7.unarmed) return; // (both hands on one weapon: no swing that would pull them apart)
+  const sw = s * (DRIVE.arm + DRIVE.armRun * rk) * w * (bk ? -1 : 1);
+  const armed = !!r7.weaponR && r7.weaponR.visible !== false && !r7._stowed && !r7.unarmed, kR = armed ? DRIVE.armW : 1, kL = r7.weaponL || r7.shieldL ? DRIVE.armW : 1;
+  r7.armL.rotation.x -= sw * kL; r7.armR.rotation.x += sw * kR;
 }
 function poiseClass(t) {
   if (t.unarmed || t._stowed || !t.weaponR) return null;
@@ -4826,9 +4855,29 @@ function skillPose(r7, id2, t6, style, seated, v5 = 0) {
     default:
       break;
   }
+  style === "dagger" && DAGGER_SKILL[id2] && daggerSkill(r7, id2, t6);
   v5 && poseVar(r7, id2, v5, t6, style, legs);
 }
 const PI2 = Math.PI * 2, PI = Math.PI;
+// motion221 (Roy 21.11: "dagger skills should be a stab / thrust motion, the hand pointing the right way"): with one dagger in hand
+// (style 'dagger'), the skill poses that strike with the weapon (sweep: a cut across; smash: a two-handed overhead chop, ult's
+// too; charge: the weapon trailed back) put the weapon arm into a thrust instead: the fist drawn back (DAGGER_SKILL[id] [0..a]),
+// driven straight out at the foe with the blade on the forearm's line (a..h, held to e), and back. The body, legs and timing are
+// the pose's own; the free hand stays up by the chest (not on the dagger's hilt). Two daggers (dual) and the other weapons:
+// unchanged. [a, h, e, chamber hand, chamber dir, thrust hand, thrust dir] in torso space (x her right, y up, z ahead)
+const DAGGER_SKILL = {
+  sweep: [.3, .5, .78, [.3, .42, -.04], [.02, .1, 1], [.08, .5, .7], [-.14, -.1, .98]],
+  smash: [.42, .55, .8, [.26, .84, -.02], [.02, .25, .97], [.08, .38, .68], [-.12, -.4, .9]],
+  charge: [.06, .14, .85, [.3, .4, 0], [.02, .1, 1], [.12, .46, .6], [-.12, -.08, .99]],
+};
+function daggerSkill(r7, id2, t6) {
+  const D = DAGGER_SKILL[id2], a = D[0], h = D[1], e = D[2];
+  const ch = smooth(t6 / Math.max(.01, a * .8)) * (1 - smooth((t6 - a) / (h - a))), th = smooth((t6 - a) / (h - a)) * (1 - smooth((t6 - e) / (1 - e)));
+  if (ch > 1e-3) armIK(r7, "R", _hR.fromArray(D[3]), ch), aimHand(r7, "R", _dR.fromArray(D[4]).normalize(), ch);
+  if (th > 1e-3) armIK(r7, "R", _hR.fromArray(D[5]), th), aimHand(r7, "R", _dR.fromArray(D[6]).normalize(), th);
+  const fw = Math.max(ch, th);
+  fw > 1e-3 && (id2 === "smash" || id2 === "sweep") && armIK(r7, "L", _hL.set(-.24, .44, .22), fw);
+}
 
 function makeFlask(hand) {
   const g = new THREE.Group(); hand.add(g); g.position.set(0, 0, .02);
