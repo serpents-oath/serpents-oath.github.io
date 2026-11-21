@@ -82,7 +82,9 @@ const lastSet = (uid, id) => { try { if (uid && id) localStorage.setItem(LAST_KE
 // between the columns"): tk 1.3 (temple.js tgeo). At 1.3x the temple is taller than the screen from its floor to its frieze, so
 // it stands 7 px lower (its column tops at the screen's top edge, the heroes' soles within 3 px of where they stood) and 20 px
 // to the right (the leftmost hero whole on the screen); the annex keeps its size and place and stands before the temple.
-export const LAYOUT = { geo: { tx: 240, sy: 300, k: 2.15, hill: false, land: true, annex: true, emblem: true, tk: 1.3, tdx: 20, tdy: 7 }, hk: 1.1, win: 'above' }; // (Roy 2.11: the window over the hero again, lighter and see-through; the + places gone, Create character with the buttons)
+// Roy 21.11 ("the leftmost character must not sit right against the screen's edge; widen the temple a little"): tdx 20 -> 28,
+// the temple and its five bays 8 px further right (16 stage px), more of its left end on the screen before the first hero.
+export const LAYOUT = { geo: { tx: 240, sy: 300, k: 2.15, hill: false, land: true, annex: true, emblem: true, tk: 1.3, tdx: 28, tdy: 7 }, hk: 1.1, win: 'above' }; // (Roy 2.11: the window over the hero again, lighter and see-through; the + places gone, Create character with the buttons)
 export const HERO_HALF = .32; // (metres: half a hero's width on the select, arms and a weapon at the side included)
 export const WINGED = { w: 2.2, h: 1.4, up: .5 * .74, seraph: .26 }; // a winged hero's canvas, x the usual one (same scale: the lift and the wings in frame); up: v5, the float lowered with selectposes.js SEL_HOVER; seraph: the ADMIN's six wings rise over her head, her window clears their tips
 
@@ -634,7 +636,7 @@ export function openSanctuary(root, opts) {
     }
   }
   sea.draw(7); temple.draw(7, { sel: -1 }); sharpen(); place(); requestAnimationFrame(frame);
-  opts.music?.('temple');
+  opts.music?.('home'); // Roy 19.11 / 21.11: the home screen's song (option 1, audio.js HOME_MUSIC) here too; was 'temple'
   // the world clock: asked of the server once; the harbour is redrawn if that moves the hour
   if (forced == null && opts.clock && !opts.clock.synced) opts.clock.sync().then(() => { if (el.isConnected) { lastHour = 0; } });
   load({ select: opts.select, keepNote: true }); // (the notice the home handed over stays: "Your account is ready", an error)

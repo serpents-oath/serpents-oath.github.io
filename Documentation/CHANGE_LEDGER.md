@@ -3,6 +3,17 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-21 — Black hero, vanishing monsters, ghost NPC; select music and temple (branch `bugs221`)
+- **Asked (Roy 21.11):** the hero black until hit; monsters vanish; another see-through NPC; the select screen's music
+  (the song he chose); the leftmost hero not against the screen's edge.
+- **Cause (items 1-3, one bug):** `js/rigbatch.js` pools (RBPOOL) made while the main view draws the home screen's title scene
+  (main.js 'loading') stayed in that scene after `startGame` made a new one; rigs of the world that joined them hid their own
+  merged parts and were drawn by a pool mesh outside the scene drawn. Measured (sandbox, title then Continue): master hero
+  5 of 6 pooled parts in stale pools, 2 rigs affected; fixed 0. **Changed:** `poolPre` puts a pool into the scene drawn
+  (no new draws, no per-frame allocation). Test `tests/rigbatch_scene221.mjs`.
+- **Music:** Roy 19.11 chose "option 1" (`home_a`) for the select too; `sanctuary.js` plays `'home'` there (was `'temple'`).
+- **Select:** `LAYOUT.geo.tdx` 20 -> 28 (temple 16 stage px further right); the annex keeps its size and place.
+
 ## 2026-11-21 — Hall of Fame shows the job (site redesign)
 - **Asked (Roy 20.11):** Hall of Fame on the site shows name, level and job.
 - **Changed:** migration `20261231100000_hall_of_fame_job.sql`: `leaderboard_top` returns `job` (`characters.active_job`) as a last column; setup.sql regenerated; db.test field list updated. Not run against a DB here (no docker).

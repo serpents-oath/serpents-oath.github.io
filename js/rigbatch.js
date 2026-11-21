@@ -1131,7 +1131,12 @@ function poolPre(scene, check, cam) {
   // what each pool draws: a rig's ranges in the view where three would draw its own mesh (its bounds in the camera's
   // frustum, three's own test), and every rig drawn this frame for the shadow pass (a culled monster is not among them)
   cam.updateMatrixWorld(); _pm4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm4);
-  for (const P of pools.values()) { P.lv.length = 0; P.la.length = 0; }
+  // bugs221 (Roy 21.11: the hero black until hit, monsters gone, an NPC a faint ghost): a pool lives on after the scene it was
+  // made in is replaced (the home screen's title scene, drawn while the world loads, then main.js startGame's new scene; a
+  // sign-out and a new start), and a rig of the new scene that wears its material joined it: its own merged meshes hidden,
+  // drawn by a pool mesh no longer in the scene drawn, so not at all (a body without its parts: only the outline hull's
+  // black shell, or the face's own pieces, or nothing). A pool is drawn in the scene the main view draws now.
+  for (const P of pools.values()) { P.lv.length = 0; P.la.length = 0; if (P.mesh.parent !== scene) { scene.add(P.mesh); P.mesh.updateMatrixWorld(true); } }
   for (const S of slots.values()) {
     if (!S.on) continue;
     let mw = null;
