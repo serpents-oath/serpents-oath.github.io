@@ -7,11 +7,13 @@
 //             on-level foe <= 95% of its HP (a signature / ultimate one <= 110%); her regular skill (the median of her own tier's
 //             regular skills; the damage calling's for the wizard) 95% +-1; the kit's order kept (a skill weaker than another
 //             before stays not stronger)
-//   campaign  at 10 ... 300 every 10: every campaign skill <= its cap; the skills under it untouched
+//   campaign  at every level 10-300 (the factor read at the hero's level, js/skillcap.js capAt): every campaign skill <= its cap;
+//             one over it before lands on it (+-0.5); the skills under it untouched (never raised)
 // Part 2 (headless Chromium, the online dev start; NODE_ONLY=1 skips it): the game against the tool, per job at 30 / 100 / 200:
 //   unit      the reference character in the page (her job, tier, recommended stats, the weapon and the armour set at L): one
 //             unit of skill damage (g.hitEnemy mul 1, no crit, the roll's middle) on a foe of her level = the tool's, +-2%
 //   foe       a real monster of the reference body (a 26 hp medium species) made at L: its max HP = the tool's, +-2%
+//   campaign  (campaign start) at 30 / 100 / 300 every capped skill's factor in the game = skillcap.js capAt at her level
 //   k         every authored skill of her kit: the game's k (SKILLS[id].cat.k) = the tool's capped k, +-0.5%, and the game's attack
 //             rule on it (skillrules.js dmgMulOf) = the tool's
 //   PW_CORE=<.../playwright-core/index.mjs> PORT=<free port> node tests/skill_pct.mjs
@@ -33,12 +35,20 @@ for (let L = 10; L <= 300; L++) for (const [j, c] of [['warrior'], ['archer'], [
 ok('v4: at every level 10-300, every job: no cast over 95% (a signature / ultimate over 110%)', !over.length, over.slice(0, 8));
 ok('v4: at every level 10-300, every job: her regular skill (median of her own tier\'s) at 95% +-1', !off.length, off.slice(0, 8));
 ok('v4: the kit\'s order kept under the cap (a weaker regular skill never passes a stronger one)', !order.length, order.slice(0, 8));
-const cOver = [], cTouched = [], caps = (await import('../js/skillcap.js')).CAMPAIGN_CAP;
-for (const L of T.CAMPAIGN_LEVELS) for (const x of T.campaignPct(L)) { if (x.pct > (x.sig ? CV.PCT_CAP.signature : CV.PCT_CAP.regular) + 1e-4) cOver.push({ L, id: x.id, pct: +x.pct.toFixed(3) }); }
-for (const L of T.CAMPAIGN_LEVELS) for (const x of T.campaignPct(L, { cap: false })) if (!caps[x.id] && x.pct > (x.sig ? CV.PCT_CAP.signature : CV.PCT_CAP.regular) + 1e-4) cTouched.push({ L, id: x.id });
-ok('campaign: at 10-300 no skill over its cap (95%, an ultimate 110%)', !cOver.length, cOver.slice(0, 8));
-ok('campaign: every skill over its cap before has its factor (and only those: factors < 1)', !cTouched.length && Object.values(caps).every((v) => v > 0 && v < 1), cTouched.slice(0, 8));
-
+const cOver = [], cTouched = [], cOff = [], SK = await import('../js/skillcap.js'), caps = SK.CAMPAIGN_CAP;
+for (let L = 10; L <= 300; L++) {
+  const raw = Object.fromEntries(T.campaignPct(L, { cap: false }).map((x) => [x.id, x]));
+  for (const x of T.campaignPct(L)) {
+    const c = x.sig ? CV.PCT_CAP.signature : CV.PCT_CAP.regular, r = raw[x.id];
+    if (x.pct > c + 1e-4) cOver.push({ L, id: x.id, pct: +x.pct.toFixed(3) });
+    if (r.pct > c + 1e-4 && Math.abs(x.pct - c) > .005) cOff.push({ L, id: x.id, pct: +x.pct.toFixed(3) });       // over before: on its cap
+    if (r.pct <= c && Math.abs(x.pct - r.pct) > 1e-9) cOff.push({ L, id: x.id, raised: +x.pct.toFixed(3), was: +r.pct.toFixed(3) }); // under: as it was
+    if (!caps[x.id] && r.pct > c + 1e-4) cTouched.push({ L, id: x.id });
+  }
+}
+ok('campaign: at every level 10-300 no skill over its cap (95%, an ultimate 110%)', !cOver.length, cOver.slice(0, 8));
+ok('campaign: by the hero\'s level, a skill over its cap before lands on it (+-0.5), one under it stays as it was', !cOff.length, cOff.slice(0, 8));
+ok('campaign: every skill over its cap before has its factor (factors in (0, 1] at every level)', !cTouched.length && Object.values(caps).every((v) => { for (let L = 1; L <= 320; L++) { const f = SK.capAt(v, L); if (!(f > 0 && f <= 1)) return false; } return true; }), cTouched.slice(0, 8));
 if (!process.env.NODE_ONLY) {
   const PORT = +(process.env.PORT || 9000 + Math.floor(Math.random() * 900));
   const srv = await serve(ROOT, PORT), browser = await browserUp();
@@ -72,7 +82,16 @@ if (!process.env.NODE_ONLY) {
       ok(`game ${job} ${L}: every skill of her kit (${want.length}): the game's k and attack rule = the tool's`, !bad.length, bad.slice(0, 5));
       if (job === 'warrior' && L === 30) console.log('      e.g. warrior 30:', want.map((x) => `${x.name} ${Math.round(x.budget * x.mul * (G.k[x.id]?.k || 0) * G.unit / G.hp * 100)}%`).join(', '));
     }
-    ok('game: no page error', !errors.length, errors.slice(0, 3));
+    // the campaign: the factor follows the hero's level (skillcap.js capAt on SKILLS[id].dmgCap, read by skillrules.js dmgMulOf)
+    const cg = await openGame(browser, PORT, { mode: 'campaign', lvl: 30, label: 'skill-pct-campaign' }), ids = Object.keys(caps);
+    for (const L of [30, 100, 300]) {
+      const got = await cg.page.evaluate(async ({ L, ids }) => { __g.hero.level = L; const W = await import('/js/weapons.js'), SR = await import('/js/skillrules.js');
+        return Object.fromEntries(ids.filter((id) => W.SKILLS[id]).map((id) => [id, SR.capOf(W.SKILLS[id])])); }, { L, ids });
+      const bad = ids.filter((id) => got[id] != null && Math.abs(got[id] - SK.capAt(caps[id], L)) > 1e-9).map((id) => ({ id, game: got[id], tool: SK.capAt(caps[id], L) }));
+      ok(`game campaign ${L}: every capped skill (${Object.keys(got).length}) carries the factor of her level`, Object.keys(got).length > 0 && !bad.length, bad.slice(0, 5));
+    }
+    await cg.ctx.close();
+    ok('game: no page error', !errors.length && !cg.errors.length, [...errors, ...cg.errors].slice(0, 3));
   } finally { await browser.close(); srv.close?.(); }
 }
 const t = tally(); console.log(`SKILL PCT: ${t.pass} passed, ${t.fail} failed`); process.exit(t.fail ? 1 : 0);

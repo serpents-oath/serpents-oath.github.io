@@ -29,9 +29,9 @@ const stub = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m
 globalThis.localStorage ||= stub(); globalThis.location ||= { search: '', hash: '', href: 'http://localhost/' }; globalThis.window ||= globalThis;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
-const [W2, D, C, RPG, B, P, I4, S4, CV, T1, SC, SR, WP, ST] = await Promise.all(['js/weapons200/online.js', 'js/weapons200/data.js', 'js/catalog.js', 'js/rpg.js',
+const [W2, D, C, RPG, B, P, I4, S4, CV, T1, SC, SR, WP, ST, SK] = await Promise.all(['js/weapons200/online.js', 'js/weapons200/data.js', 'js/catalog.js', 'js/rpg.js',
   'js/online/balance.js', 'js/pacing.js', 'js/skillsv4/index.js', 'js/skillsv4/skills/index.js', 'js/skillsv4/curve.js', 'js/online/jobt1data.js', 'js/skillcat.js',
-  'js/skillrules.js', 'js/weapons.js', 'js/skilltree.js'].map(imp));
+  'js/skillrules.js', 'js/weapons.js', 'js/skilltree.js', 'js/skillcap.js'].map(imp));
 W2.registerWeapons200();
 
 export const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
@@ -107,37 +107,51 @@ export function scaleAt(job, L, uh = unitHp(job, L)) {
 // ---- the campaign: every damaging skill the hero can own (weapons.js SKILLS: the core, the book, the Path of Ascent), its
 // damage profile (skilltree.js damageProfile: totalDamage in units of skillBase x power, the .8 attack rule inside)
 export function campaignPct(L, { cap = true } = {}) {
-  const uh = unitHp(null, L), out = [];
-  for (const [id, s] of Object.entries(WP.SKILLS)) {
-    if (s.v4 || s.job || s.online) continue;
-    const keep = s.dmgCap; if (!cap) delete s.dmgCap; // (before: the skill as written, its cap factor off for the reading)
-    let p; try { p = ST.damageProfile(s); } finally { if (!cap && keep != null) s.dmgCap = keep; }
-    if (!p || !(p.totalDamage > 0)) continue;
-    const unlock = s.lockLvl || s.unlock || 1; if (unlock > L) continue;
-    // (an old skill's profile reads its numbers through skillrules.js's getters, the .8 and the cap inside; a catalog skill's own
-    // profile is budget x k: the rule's share, and the cap, are put on here)
-    const total = s.prof ? p.totalDamage * SR.dmgMulOf(s) / (cap ? 1 : SR.capOf(s)) : p.totalDamage;
-    out.push({ id, name: s.name?.en || id, sig: !!s.ult, unlock, total, pct: total * uh });
-  }
+  const uh = unitHp(null, L), out = []; SK.pinCapLevel(L); // (the factor is read at the hero's level: here, L)
+  try {
+    for (const [id, s] of Object.entries(WP.SKILLS)) {
+      if (s.v4 || s.job || s.online) continue;
+      const keep = Object.getOwnPropertyDescriptor(s, 'dmgCap'), f = SR.capOf(s); if (keep) delete s.dmgCap; // (read as written,
+      let p; try { p = ST.damageProfile(s); } finally { if (keep) Object.defineProperty(s, 'dmgCap', keep); } // the factor put on after:
+      if (!p || !(p.totalDamage > 0)) continue; // a profile rounds the numbers it reads, the game's blow does not)
+      const unlock = s.lockLvl || s.unlock || 1; if (unlock > L) continue;
+      // (an old skill's profile reads its numbers through skillrules.js's getters, the .8 inside; a catalog skill's own profile is
+      // budget x k: the rule's share is put on here)
+      const total = (s.prof ? p.totalDamage * SR.dmgMulOf(s) / f : p.totalDamage) * (cap ? f : 1);
+      out.push({ id, name: s.name?.en || id, sig: !!s.ult, unlock, total, pct: total * uh });
+    }
+  } finally { SK.pinCapLevel(null); }
   return out;
 }
-// js/skillcap.js (generated): each campaign skill's factor, so that at no level (10 ... 300, every 10) one cast takes more
-// than its cap of the reference foe (a campaign skill's share of the foe barely moves with the level: its numbers stop growing
-// at 30 and the foe grows with the weapon x the level's power). Never above 1: the campaign is only brought down
+// js/skillcap.js (generated), level-aware (Roy 21.11 follow-up: a capped skill lands on its cap at every level): a campaign skill's
+// one cast is its total (level-free: damageProfile) x the share of the foe one unit takes at the hero's level (unitHp(null, L)).
+// So the file holds that share a level (CAMPAIGN_UNIT, 10 ... 300) and, for each skill that went over its cap (95%; an ultimate
+// 110%) at some level, its cap / total; skillcap.js capAt = min(1, that / the level's share): on its cap wherever it was over,
+// never raised (the campaign is only brought down)
 export const CAMPAIGN_LEVELS = Array.from({ length: 30 }, (_, i) => 10 + 10 * i);
 export function campaignCaps() {
-  const top = {}, sig = {};
-  for (const L of CAMPAIGN_LEVELS) for (const x of campaignPct(L, { cap: false })) { top[x.id] = Math.max(top[x.id] || 0, x.pct); sig[x.id] = x.sig; }
-  const out = {};
-  for (const id of Object.keys(top).sort()) { const c = (sig[id] ? CV.PCT_CAP.signature : CV.PCT_CAP.regular) / top[id]; if (c < 1) out[id] = Math.floor(c * 1e4) / 1e4; }
-  return out;
+  const unit = [], top = {}, tot = {}, sig = {};
+  for (let L = FIRST; L <= LAST; L++) { const u = +unitHp(null, L).toPrecision(7); unit.push(u);
+    for (const x of campaignPct(L, { cap: false })) { tot[x.id] = x.total; sig[x.id] = x.sig; top[x.id] = Math.max(top[x.id] || 0, x.total * u); } }
+  const skills = {};
+  for (const id of Object.keys(top).sort()) { const c = sig[id] ? CV.PCT_CAP.signature : CV.PCT_CAP.regular; if (top[id] > c) skills[id] = Math.floor(c / tot[id] * 1e6) / 1e6; }
+  return { unit, skills };
 }
-export const campaignFile = (caps) => `// Roy 21.11, the skill damage cap in the CAMPAIGN: GENERATED by tools/skill_pct.mjs --write, do not edit by hand. Each campaign
-// skill whose one cast took more than its cap (95%; an ultimate 110%) of a normal monster of the hero's level, at the reference
-// tools/skill_pct.mjs states (the hero's level, a set sword and her level's armour set at item level L, Normal), at any level
-// 10-300, and the factor that brings it to the cap. weapons.js puts it on the skill (dmgCap) in the campaign only; skillrules.js
-// dmgMulOf reads it with the attack rule's .8. Skills not listed are untouched.
-export const CAMPAIGN_CAP = {\n${Object.entries(caps).map(([k, v]) => `  ${/^[a-z_][a-z0-9_]*$/i.test(k) ? k : JSON.stringify(k)}: ${String(v).replace(/^0\./, '.')},`).join('\n')}\n};
+const fnum = (v) => String(v).replace(/^0\./, '.');
+export const campaignFile = ({ unit, skills }) => `// Roy 21.11, the skill damage cap in the CAMPAIGN: GENERATED by tools/skill_pct.mjs --write, do not edit by hand. At the reference
+// tools/skill_pct.mjs states (the hero's level, a set sword and her level's armour set at item level L, Normal; a normal monster of
+// her level), CAMPAIGN_UNIT is the share of the foe's HP one unit of skill damage takes, a level from CAP_FIRST; CAMPAIGN_CAP holds,
+// for each campaign skill whose one cast went over its cap (95%; an ultimate 110%) at some level 10-300, its cap / its total.
+// capAt: the factor at the hero's level (follow-up: so it lands on its cap at every level), never above 1. weapons.js puts it on
+// the skill (dmgCap) in the campaign only; skillrules.js dmgMulOf reads it with the attack rule's .8. Skills not listed: untouched.
+export const CAP_FIRST = ${FIRST};
+export const CAMPAIGN_UNIT = [${unit.map(fnum).join(', ')}];
+export const CAMPAIGN_CAP = {\n${Object.entries(skills).map(([k, v]) => `  ${/^[a-z_][a-z0-9_]*$/i.test(k) ? k : JSON.stringify(k)}: ${fnum(v)},`).join('\n')}\n};
+// the hero's level (main.js window.__g) unless a level is pinned (tools/skill_pct.mjs)
+let pinned = null;
+export const pinCapLevel = (L) => { pinned = L; };
+export const capLevel = () => pinned ?? (globalThis.__g?.hero?.level || CAP_FIRST);
+export const capAt = (c, L = capLevel()) => Math.min(1, c / CAMPAIGN_UNIT[Math.min(CAMPAIGN_UNIT.length - 1, Math.max(0, Math.round(L) - CAP_FIRST))]);
 `;
 
 // ---- capdata.js (generated)
