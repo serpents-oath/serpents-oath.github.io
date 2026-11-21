@@ -1,10 +1,11 @@
 # Change ledger
 
-## Hall of Fame shows the job (site redesign)
-- `server/supabase/migrations/20261231100000_hall_of_fame_job.sql`: `leaderboard_top` returns `job` (`characters.active_job`) as a last column; setup.sql regenerated; db.test field list updated.
-
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
+
+## 2026-11-21 — Hall of Fame shows the job (site redesign)
+- **Asked (Roy 20.11):** Hall of Fame on the site shows name, level and job.
+- **Changed:** migration `20261231100000_hall_of_fame_job.sql`: `leaderboard_top` returns `job` (`characters.active_job`) as a last column; setup.sql regenerated; db.test field list updated. Not run against a DB here (no docker).
 
 ## 2026-11-20 — Version 1.201126 (round 53), launcher 1.7.9
 - **Asked (Roy 20.11):** the release files, after everything else was finished.
