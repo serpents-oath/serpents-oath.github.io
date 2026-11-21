@@ -54,7 +54,11 @@ export function skillClass(s) {
   return 'buff'; // a shield, a stance, a mark, a control or utility skill with no damage: a blessing's rule (it keeps its cooldown)
 }
 export const keepsCd = (cls) => cls !== 'attack' && cls !== 'mobility';
-export const dmgMulOf = (s) => (skillClass(s) === 'attack' ? ATTACK_DMG_MUL : 1);
+// Roy 21.11 (the damage cap): a campaign skill whose one cast took more than its cap of an on-level monster carries its factor
+// (dmgCap: skillcap.js, put on in the campaign only by weapons.js); read here with the attack rule, so every blow, burn and tick
+// of it (the getters below, skillcore.js) takes it
+export const capOf = (s) => (s && s.dmgCap > 0 ? s.dmgCap : 1);
+export const dmgMulOf = (s) => (skillClass(s) === 'attack' ? ATTACK_DMG_MUL : 1) * capOf(s);
 // how long a skill with no cooldown waits before it can be cast again: its own animation
 export const castGap = (s) => Math.max(CAST_GAP_MIN, +s?.dur || .5);
 // Roy 05.11 (B): "no cooldown, but a skill is never cast faster than the character's basic attack". One gate for every skill

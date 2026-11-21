@@ -14,8 +14,8 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
-const [W200, ALL, C, T1, S4, I4, V, WP, CV, WR] = await Promise.all(['tools/weapons200_sim.mjs', 'tools/jobsim_all.mjs', 'js/catalog.js', 'js/online/jobt1data.js',
-  'js/skillsv4/skills/index.js', 'js/skillsv4/index.js', 'js/vitals.js', 'js/weapons.js', 'js/skillsv4/curve.js', 'js/weapons200/rules.js'].map(imp));
+const [W200, ALL, C, T1, S4, I4, V, WP, CV, WR, SC] = await Promise.all(['tools/weapons200_sim.mjs', 'tools/jobsim_all.mjs', 'js/catalog.js', 'js/online/jobt1data.js',
+  'js/skillsv4/skills/index.js', 'js/skillsv4/index.js', 'js/vitals.js', 'js/weapons.js', 'js/skillsv4/curve.js', 'js/weapons200/rules.js', 'js/skillcat.js'].map(imp));
 
 export const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
 export const REP = { 1: 25, 2: 60, 3: 115, 4: 175, 5: 250 };
@@ -23,7 +23,12 @@ export const tierAt = (L) => (L >= 200 ? 5 : L >= 150 ? 4 : L >= 80 ? 3 : L >= 4
 const CLS = { warrior: 'warrior', archer: 'archer', rogue: 'rogue', mage: 'wizard' };
 const GATE = { warrior: 'blade', archer: 'bow', rogue: 'dagger', mage: 'wand' };
 const REACH = { around: 6, point: 5, cone: 4, line: 4 };
-const EXTRA = { 'SKL-034': { boss: 1.6 } }; // (run-only effects the entry does not say: Titan's Sentence x1.6 on a boss / elite)
+const EXTRA = { 'SKL-034': { boss: 1.6 } };
+// Roy 21.11: a skill's k as the game plays it, held under the damage cap (curve.js pctK; registry.js entryOf); CAP false
+// (SKILLS_V4_NOCAP=1) reads the curve's k alone, as before 21.11
+export let CAP = process.env.SKILLS_V4_NOCAP !== '1';
+export const setCap = (v) => { CAP = !!v; };
+const k0 = (job, L, r, support) => T1.tierK(L, r.tier) * T1.JOB_MUL[job] * CV.v4K(job, L, r.tier, r.path, job === 'mage' ? (support ? 'asclepius' : 'hecate') : null); // (run-only effects the entry does not say: Titan's Sentence x1.6 on a boss / elite)
 const TB = W200.tableB(), LV = [...new Set(TB.map((r) => r.L))].sort((a, b) => a - b);
 // the class's best weapon factor at L (support: the wizard's staff loadout), straight lines between the table's levels
 export function factor(job, L, support = false) {
@@ -43,7 +48,7 @@ export function sim(job, L, { secs = 120, foes = 1, support = false } = {}) {
   const T = tierAt(L), f = factor(job, L, support && job === 'mage' && L >= 40), gcd = C.blowGap(GATE[job], C.TEMPO_FIT[GATE[job]], C.ATK_SLOW);
   const crowd = CV.crowdK(job, L), maxMp = V.maxMpFor(L, job), regen = .5 * (1.1 + .05 * L) + maxMp * V.MP_REGEN_PCT, basic = T1.BASIC_BEU[job] * (job === 'mage' ? WR.basicSpellK(T) : 1); // (her basic spell with a 200 wand: rules.js BASIC_SPELL, wsys)
   const sk = kit(job, T, L, support).map(({ id, e, r }) => {
-    const ult = r.cat === 'ULTIMATE', c = classOf(e, ult), k = T1.tierK(L, r.tier) * T1.JOB_MUL[job] * CV.v4K(job, L, r.tier, r.path, job === 'mage' ? (support ? 'asclepius' : 'hecate') : null) * (c === 'attack' ? .8 : 1);
+    const ult = r.cat === 'ULTIMATE', c = classOf(e, ult), k = (CAP ? CV.pctK(k0(job, L, r, support), e.budget ?? SC.budgetOf(e), CV.v4DmgMul(r, e), job, L, r) : k0(job, L, r, support)) * (c === 'attack' ? .8 : 1);
     const hitBeu = (e.hits || []).filter((h) => h.cond !== 'others').reduce((a, h) => a + h.beu * (h.n || 1), 0) + (e.dot ? e.dot.beu * e.dot.n : 0);
     const reach = foes > 1 ? Math.min(e.cap ?? REACH[e.tgt] ?? 1, REACH[e.tgt] ?? 1, foes) : 1;
     const mana = Math.max(1, Math.round((ult ? 250 : T1.manaFor(e.cost || 0, L, r.tier)) * .5));
