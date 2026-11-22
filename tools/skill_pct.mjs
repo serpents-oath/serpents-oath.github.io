@@ -32,6 +32,7 @@ const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
 const [W2, D, C, RPG, B, P, I4, S4, CV, T1, SC, SR, WP, ST, SK] = await Promise.all(['js/weapons200/online.js', 'js/weapons200/data.js', 'js/catalog.js', 'js/rpg.js',
   'js/online/balance.js', 'js/pacing.js', 'js/skillsv4/index.js', 'js/skillsv4/skills/index.js', 'js/skillsv4/curve.js', 'js/online/jobt1data.js', 'js/skillcat.js',
   'js/skillrules.js', 'js/weapons.js', 'js/skilltree.js', 'js/skillcap.js'].map(imp));
+const RO = await import('./skillsv4_roles.mjs'); // (the role rule's rotation sim: capData brings SCALE down to it)
 W2.registerWeapons200();
 
 export const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
@@ -90,7 +91,7 @@ export function kitPct(job, L, calling = null, { cap = true, u = null } = {}) {
   const uh = u ?? unitHp(job, L);
   return kit(job, L, calling).map((x) => {
     const k0 = T1.tierK(Math.max(L, x.r.lvl), x.r.tier) * (T1.JOB_MUL[job] || 1) * CV.v4K(job, Math.max(L, x.r.lvl), x.r.tier, x.r.path, calling);
-    const k = cap ? CV.pctK(k0, x.budget, x.mul, job, L, x.r) : k0;
+    const k = cap ? CV.pctK(k0, x.budget, x.mul, job, L, x.r, calling) : k0;
     return { ...x, k0, k, pct: x.budget * x.mul * k * uh };
   });
 }
@@ -101,7 +102,7 @@ export function kitPct(job, L, calling = null, { cap = true, u = null } = {}) {
 export function scaleAt(job, L, uh = unitHp(job, L)) {
   const k = kitPct(job, L, job === 'mage' ? 'hecate' : null, { cap: false, u: uh }).filter((x) => !x.sig);
   const mine = k.filter((x) => x.tier === tierAt(L)), use = (mine.length ? mine : k).map((x) => x.pct).sort((a, b) => a - b);
-  return use.length ? CV.PCT_CAP.regular / use[Math.floor((use.length - 1) / 2)] : 1;
+  return use.length ? CV.pctCapOf(job, false) / use[Math.floor((use.length - 1) / 2)] : 1;
 }
 
 // ---- the campaign: every damaging skill the hero can own (weapons.js SKILLS: the core, the book, the Path of Ascent), its
@@ -155,10 +156,42 @@ export const capAt = (c, L = capLevel()) => Math.min(1, c / CAMPAIGN_UNIT[Math.m
 `;
 
 // ---- capdata.js (generated)
+// Roy 22.11 ("keep roles"): SCALE starts at the target (her regular skill on pctCapOf: 95% for the archer and the rogue, the
+// damage wizard .90 of it, the warrior .80) and is then brought DOWN, a level at a time, until the role rule's rotation sim
+// (tools/skillsv4_roles.mjs, decisions.js ROLE) holds: archer = rogue (5%) on top against a boss, the damage wizard <= .90 and the
+// warrior <= .80 of them, the support wizard (her own row) <= .75 and under the damage wizard. Never raised past the target: the
+// cap stays the ceiling. The clear (the archer's and the rogue's <= .75 of the wizard's and the warrior's) is the crowd knob's
+// (curvedata.js AOE_K, a cast's damage on every foe after the first: no single target moves), retuned after it on these SCALE rows
+const MARGIN = .995;
+function roleFit(L, R, i) {
+  // (a floor: a third of where the row started. Some rotations are mostly basic blows, which SCALE does not move: the support
+  // wizard's at 80, for one; there the row stops at its floor and the rest of the gap is the basic blows', not the skills')
+  const R0 = Object.fromEntries(Object.keys(R).map((j) => [j, R[j][i]]));
+  const set = (j, f) => { const v = Math.max(R0[j] / 10, R[j][i] * f); if (v >= R[j][i]) return false; R[j][i] = v; CV.SCALE[j][i] = v; return true; };
+  const T = RO.tierAt(L), have = ['warrior', 'archer', 'rogue', 'mage'].filter((j) => RO.hasTier(j, T));
+  for (let n = 0; n < 200; n++) {
+    const b = {}; for (const j of have) b[j] = RO.boss(j, L);
+    const top = Math.max(b.archer, b.rogue); let moved = false;
+    const down = (j, have_, want) => { if (have_ > want && set(j, Math.max(.5, Math.min(.995, (want / have_) ** 1.1)))) moved = true; };
+    if (b.archer > b.rogue * 1.03) down("archer", b.archer, b.rogue * 1.01); else if (b.rogue > b.archer * 1.03) down("rogue", b.rogue, b.archer * 1.01);
+    if (have.includes('mage')) down('mage', b.mage, top * CV.ROLE.boss.mage * MARGIN);
+    if (have.includes('warrior')) down('warrior', b.warrior, top * CV.ROLE.boss.warrior * MARGIN);
+    if (L >= 40) { const s = RO.boss('mage', L, true); down('support', s, Math.min(top * CV.ROLE.boss.support, b.mage) * MARGIN); }
+    if (process.env.FITDBG && L === +process.env.FITDBG && n < 25) console.log(L, n, JSON.stringify(Object.fromEntries(Object.entries(b).map(([k, v]) => [k, +(v / top).toFixed(3)]))), JSON.stringify(Object.fromEntries(Object.keys(R).map((k) => [k, +R[k][i].toFixed(3)]))));
+    if (!moved) return;
+  }
+  throw new Error(`role fit did not settle at ${L}`);
+}
 export function capData() {
   const U = {}, R = {};
   for (const j of JOBS) { U[j] = []; R[j] = []; for (let L = FIRST; L <= LAST; L++) { const u = unitHp(j, L); U[j].push(u); R[j].push(scaleAt(j, L, u)); } }
-  return { U, R };
+  R.support = R.mage.slice();
+  const keep = Object.fromEntries(Object.entries(CV.SCALE).map(([k, v]) => [k, v.slice()]));
+  for (const k of Object.keys(R)) CV.SCALE[k] = R[k].slice();
+  let A;
+  try { for (let L = FIRST; L <= LAST; L++) roleFit(L, R, L - FIRST); RO.tuneAreas(CV.AOE_K); A = CV.AOE_K; }
+  finally { for (const k of Object.keys(CV.SCALE)) if (!keep[k]) delete CV.SCALE[k]; Object.assign(CV.SCALE, keep); }
+  return { U, R, A };
 }
 const num = (v, d) => String(+(+v).toPrecision(d)).replace(/^0\./, '.');
 const arr = (a, d) => { let s = '['; for (let i = 0; i < a.length; i += 15) s += `\n    ${a.slice(i, i + 15).map((v) => num(v, d)).join(', ')},`; return s + '\n  ]'; };
@@ -167,10 +200,11 @@ export function capFile({ U, R }) {
 // level from FIRST (10) to 300, per job, at the reference character and foe tools/skill_pct.mjs states (her level's recommended
 // stats, her job's Weapons 200 main weapon and her level's armour set at item level L, Normal; a normal monster of level L).
 // UNIT_HP: the share of that monster's max HP one unit of skill damage (k x budget = 1, before the .8 attack rule) takes off;
-// SCALE: the one factor on her kit's k that puts her regular skill (the median of her own tier's) on PCT_CAP.regular.
+// SCALE: the one factor on her kit's k that puts her regular skill (the median of her own tier's) on her job's cap (pctCapOf),
+// brought down where the role rule (decisions.js ROLE, Roy 16.11; kept 22.11) needs it; support: the support wizard's own row.
 export const FIRST = ${FIRST};
 export const UNIT_HP = {\n${JOBS.map((j) => `  ${j}: ${arr(U[j], 5)},`).join('\n')}\n};
-export const SCALE = {\n${JOBS.map((j) => `  ${j}: ${arr(R[j], 4)},`).join('\n')}\n};
+export const SCALE = {\n${[...JOBS, 'support'].map((j) => `  ${j}: ${arr(R[j], 4)},`).join('\n')}\n};
 `;
 }
 
@@ -197,9 +231,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
   const levels = opt('--levels') ? opt('--levels').split(',').map(Number) : LEVELS, file = path.join(ROOT, 'js/skillsv4/capdata.js');
   if (args.includes('--write') || args.includes('--check')) {
-    const files = [[file, capFile(capData())], [path.join(ROOT, 'js/skillcap.js'), campaignFile(campaignCaps())]];
+    const cd = capData(), curve = path.join(ROOT, 'js/skillsv4/curvedata.js');
+    const files = [[file, capFile(cd)], [path.join(ROOT, 'js/skillcap.js'), campaignFile(campaignCaps())], [curve, RO.curveDataText({ V4_K: CV.V4_K, AOE_K: cd.A, CALLING_K: CV.CALLING_K })]];
     if (args.includes('--check')) { const stale = files.filter(([f, t]) => { try { return readFileSync(f, 'utf8') !== t; } catch { return true; } }).map(([f]) => path.relative(ROOT, f));
-      console.log(stale.length ? `STALE: ${stale.join(', ')} (node tools/skill_pct.mjs --write)` : 'capdata.js and skillcap.js are current'); process.exit(stale.length ? 1 : 0); }
+      console.log(stale.length ? `STALE: ${stale.join(', ')} (node tools/skill_pct.mjs --write)` : 'capdata.js, skillcap.js and curvedata.js are current'); process.exit(stale.length ? 1 : 0); }
     for (const [f, t] of files) { writeFileSync(f, t); console.log('written:', path.relative(ROOT, f)); }
   } else if (args.includes('--campaign')) {
     const before = args.includes('--before');

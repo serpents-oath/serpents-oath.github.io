@@ -3,6 +3,11 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-22 — Skill cap keeps the job roles (branch `balance`)
+- **Asked (Roy 22.11, card):** "Keep roles": 95% / 110% is the ceiling of the archer and the rogue; the others sit under it by the 16.11 role rule.
+- **Changed:** `curve.js` `pctCapOf` (cap x ROLE.boss), the wizard's support calling has its own SCALE row; `tools/skill_pct.mjs` brings SCALE down per level until the role sim holds (floor: a tenth of the start), then retunes AOE_K; tables regenerated.
+- **Verified:** skill_pct 47/0. skillsv4_roles 2/3: the support wizard sits .78-.92 of the top at 105 levels between 80 and 199 (her rotation is mostly basic spells, which the cap does not move), the archer / rogue gap is 5-7% at levels 32 and 99, and the clear rule misses by .01-.03 at 213 and 215. Open for Roy.
+
 ## 2026-11-21 — Skill damage cap: a regular skill ~95% of an on-level monster, a signature one <= 110% (branch `balance`)
 - **Asked (Roy 21.11):** "the skills feel too strong: a level-30 character with a level-30 set takes ~95% of a level-30 monster's HP with a regular skill, an especially strong one 110% at most; every job".
 - **Reference** (`tools/skill_pct.mjs`, new): one cast, one target; her level's recommended stats, her job's Weapons 200 main weapon + her level's armour set at item level L (Normal, no Fateforge, no buffs, middle roll, no crit) vs a normal monster of her level (26 base HP, the median species; online x1.5; kills 0). Checked against the game: `tests/skill_pct.mjs` (unit of damage, a real monster's HP, every skill's k: exact).

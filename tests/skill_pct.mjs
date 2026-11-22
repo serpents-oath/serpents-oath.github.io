@@ -25,15 +25,17 @@ const CV = await import('../js/skillsv4/curve.js');
 let fresh = true; try { execFileSync('node', [ROOT + '/tools/skill_pct.mjs', '--check'], { stdio: 'pipe' }); } catch { fresh = false; }
 ok('data: capdata.js and skillcap.js are the tool\'s output', fresh);
 
-const over = [], off = [], order = [];
+const over = [], off = [], order = [], tops = {};
 for (let L = 10; L <= 300; L++) for (const [j, c] of [['warrior'], ['archer'], ['rogue'], ['mage', 'hecate'], ['mage', 'asclepius']]) {
   const u = T.unitHp(j, L), k = T.kitPct(j, L, c, { u }), k0 = T.kitPct(j, L, c, { u, cap: false });
-  for (const x of k) if (x.pct > (x.sig ? CV.PCT_CAP.signature : CV.PCT_CAP.regular) + 1e-4) over.push({ L, j, id: x.id, pct: +x.pct.toFixed(3) });
+  for (const x of k) if (x.pct > CV.pctCapOf(j, x.sig) + 1e-4) over.push({ L, j, id: x.id, pct: +x.pct.toFixed(3) });
   for (let a = 0; a < k.length; a++) for (let b = 0; b < k.length; b++) if (k0[a].pct < k0[b].pct - 1e-9 && k[a].pct > k[b].pct + 1e-6 && !(k[a].sig && !k[b].sig)) order.push({ L, j, weaker: k[a].id, stronger: k[b].id });
-  if (c !== 'asclepius') { const s = T.summary(L, j, c); if (Math.abs(s.regMed - CV.PCT_CAP.regular) > .01) off.push({ L, j, med: +s.regMed.toFixed(3) }); }
+  if (c !== 'asclepius') { const s = T.summary(L, j, c); if (s.regMed > CV.pctCapOf(j, false) + .01) off.push({ L, j, med: +s.regMed.toFixed(3) }); tops[L] = Math.max(tops[L] || 0, j === 'archer' || j === 'rogue' ? s.regMed : 0); }
 }
+// Roy 22.11 ("keep roles"): the cap is the ceiling; the top against bosses (archer / rogue) sits on it, the others under it by the role rule
+for (let L = 10; L <= 300; L++) if (tops[L] < .90) off.push({ L, top: +tops[L].toFixed(3) });
 ok('v4: at every level 10-300, every job: no cast over 95% (a signature / ultimate over 110%)', !over.length, over.slice(0, 8));
-ok('v4: at every level 10-300, every job: her regular skill (median of her own tier\'s) at 95% +-1', !off.length, off.slice(0, 8));
+ok('v4: at every level 10-300, every job: her regular skill (median of her own tier\'s) never over her role cap, and the archer\'s or the rogue\'s at 90-96%', !off.length, off.slice(0, 8));
 ok('v4: the kit\'s order kept under the cap (a weaker regular skill never passes a stronger one)', !order.length, order.slice(0, 8));
 const cOver = [], cTouched = [], cOff = [], SK = await import('../js/skillcap.js'), caps = SK.CAMPAIGN_CAP;
 for (let L = 10; L <= 300; L++) {

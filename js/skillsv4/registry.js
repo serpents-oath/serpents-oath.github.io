@@ -40,7 +40,7 @@ export function entryOf(id, L = 1, job = null, calling = null) {
     k: 0, crowdK: crowdK(j, Math.max(L, r.lvl)), ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id };
   // Roy 21.11: the curve's k, put on the damage target and cap (curve.js pctK: one factor a job and level puts her regular skill
   // on 95% of an on-level foe's HP; no regular skill above 95%, no signature / ultimate one above 110%)
-  e.k = pctK(tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1) * v4K(j, Math.max(L, r.lvl), tier, r.path, calling), e.budget, v4DmgMul(r, d), j, L, r);
+  e.k = pctK(tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1) * v4K(j, Math.max(L, r.lvl), tier, r.path, calling), e.budget, v4DmgMul(r, d), j, L, r, calling);
   e.mana = r.cat === 'ULTIMATE' ? 250 : manaFor(d.cost || 0, Math.max(L, r.lvl), tier);
   e.cdS = fixedCd(id) ?? (d.cd || .01);
   if (r.cat === 'ULTIMATE') e.ult = tier;
