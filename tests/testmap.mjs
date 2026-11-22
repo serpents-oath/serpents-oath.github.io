@@ -49,7 +49,9 @@ export const MAP = [
   // combat and skills
   [/^js\/(skill[a-z]*|cast|skilldata\/|skillpacks\/)/, ['skills_combat', 'skills_catalog', 'skills_cd', 'attack_speed']],
   [/^js\/skillsv2\//, ['skillsv2_catalog', 'skillsv2_runtime', 'skillsv2_tree', 'skillsv2_buffs', 'skillsv2_stats']],
-  [/^js\/skillsv4\//, ['skillsv4_wiring', 'skillsv4_ticks', 'skillsv4_roles', 'skillsv4_net']],
+  [/^js\/skillsv4\//, ['skillsv4_wiring', 'skillsv4_ticks', 'skillsv4_roles', 'skillsv4_net', 'skill_pct']],
+  // Roy 21.11 the skill damage cap: its data, its tool and what feeds the reference (weapons, sets, monsters, job multipliers)
+  [/^(js\/(skillcap|skillrules|pacing|catalog|online\/jobt1data|online\/balance)\.js|js\/weapons200\/data\.js|js\/species\/list\.js|tools\/(skill_pct|skillsv4_roles)\.mjs)$/, ['skill_pct']],
   [/^js\/(hitfx|hitreact|impact|knockback|combat[a-z]*|attack[a-z]*|dotticks)\.js$/, ['hitfx', 'hitreact', 'knockback', 'attack_speed', 'attack_rate', 'atkqueue', 'multihit']],
   [/^js\/(weapons|weaponstats|weaponlooks[a-z_]*|hands)\.js$/, ['weapon_stats', 'weapon_looks', 'hands', 'attack_looks']],
   [/^js\/weapons200\//, ['weapons200_data', 'weapons200_wiring', 'weapons200_models', 'weapons200_hands', 'wsys_parity', 'wsys_sources']],
@@ -85,6 +87,7 @@ export const MAP = [
 
 // verified on 20.11 with NODRAW=1: the same PASS / FAIL lines as with the draw (see Documentation/CHANGE_LEDGER.md for the times)
 export const NODRAW_OK = [
+  'skill_pct',
   'hudbar', 'shift_run', 'ult_hidden', 'vitals', 'shop_sell', 'shop_fast', 'sell3x_dock', 'weapon_stats', 'skills_cd', 'inv156_inventory',
   'pq172', 'knockback', 'attack_speed', 'attack_rate', 'dmgstick', 'windows_drag',
 ];

@@ -9,7 +9,8 @@
 //   the icon        EXTRA_ICONS[id] for ALL 193 (the authored and the "soon" ones alike): its cell cut from the one sheet
 //                   (icons.js), so the bar, the skill window, the shop and the tooltips all show the sheet (weapons.js iconFor)
 // refresh(g): the numbers by her level and job (jobt1data.js, the job tables' rule): k = tierK(level, tier) x JOB_MUL[job] x
-// curve.js v4K(job, level, tier, path, calling) (the level curve, coordinator 16.11), and crowdK (the role rule: a cast's damage on
+// curve.js v4K(job, level, tier, path, calling) (the level curve, coordinator 16.11), held under curve.js pctK (Roy 21.11: one cast
+// <= 95% of an on-level monster's HP, a signature / ultimate <= 110%), and crowdK (the role rule: a cast's damage on
 // every foe after the first it strikes, skillcore.js),
 // mana = manaFor(cost, level, tier) (an ultimate: a flat 250); Salmon Toss (no job) counts as job 1 of her active job.
 import { SKILLS, EXTRA_ICONS } from '../weapons.js';
@@ -19,8 +20,8 @@ import { PACKS, castCatalog } from '../skillpacks/index.js';
 import { addCast } from '../skills.js';
 import { POSE_VAR } from '../posevar.js';
 import { addSfx, SFX_NAMES } from '../audio.js';
-import { tierK, manaFor, JOB_MUL } from '../online/jobt1data.js';
-import { v4K, crowdK } from './curve.js';
+import { tierK, manaFor, JOB_MUL_BASE as JOB_MUL } from '../online/jobt1data.js'; // (the written values: mage.js turns JOB_MUL.mage for the old tables)
+import { v4K, crowdK, pctK, v4DmgMul } from './curve.js';
 import { SKILLS_V4, BY_ID } from './index.js';
 import { FIXED_CD, PURE_MOBILITY, MOBILITY_CD } from './decisions.js';
 import { AUTHORED } from './skills/index.js';
@@ -36,7 +37,10 @@ export function entryOf(id, L = 1, job = null, calling = null) {
   const r = BY_ID.get(id), a = AUTHORED[id]; if (!r || !a) return null;
   const tier = Math.max(1, r.tier), d = a.e, j = r.job || job;
   const e = { ...d, id, lvl: r.lvl, name: r.name, desc: d.desc, budget: d.budget ?? +budgetOf(d).toFixed(3), slot: r.cat === 'ULTIMATE' ? 'ult' : 'job', seg: 0,
-    k: tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1) * v4K(j, Math.max(L, r.lvl), tier, r.path, calling), crowdK: crowdK(j, Math.max(L, r.lvl)), ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id };
+    k: 0, crowdK: crowdK(j, Math.max(L, r.lvl)), ready: true, node: { req: [] }, vfx: 'vfx_' + id, sfx: 'sfx_' + id, icon: 'icon_' + id };
+  // Roy 21.11: the curve's k, put on the damage target and cap (curve.js pctK: one factor a job and level puts her regular skill
+  // on 95% of an on-level foe's HP; no regular skill above 95%, no signature / ultimate one above 110%)
+  e.k = pctK(tierK(Math.max(L, r.lvl), tier) * (JOB_MUL[j] || 1) * v4K(j, Math.max(L, r.lvl), tier, r.path, calling), e.budget, v4DmgMul(r, d), j, L, r, calling);
   e.mana = r.cat === 'ULTIMATE' ? 250 : manaFor(d.cost || 0, Math.max(L, r.lvl), tier);
   e.cdS = fixedCd(id) ?? (d.cd || .01);
   if (r.cat === 'ULTIMATE') e.ult = tier;

@@ -24,7 +24,7 @@ const snap = (page) => page.evaluate(async () => {
   const { SKILLS } = await import('/js/weapons.js'); let R = null; try { R = await import('/js/skillrules.js'); } catch { /* master */ }
   const g = __g; for (let i = 0; i < 2; i++) { g.jobs?.refresh?.(true); g.jobT1?.refresh?.(true); g.mage?.refresh?.(true); g.jobArcher?.refresh?.(); g.jobRogue?.refresh?.(true); await new Promise((r) => setTimeout(r, 600)); }
   const out = {};
-  for (const [id, s] of Object.entries(SKILLS)) out[id] = { cd: s.cd, power: s.power, wave: s.wavePower, burn: s.burn, poison: s.poison, ult: !!s.ult, cls: R ? R.skillClass(s) : null, unlock: s.unlock, lvl: s.cat?.lvl, beu: (s.cat?.hits || []).map((h) => h.beu), mana: s.mana };
+  for (const [id, s] of Object.entries(SKILLS)) out[id] = { cd: s.cd, power: s.power, wave: s.wavePower, burn: s.burn, poison: s.poison, ult: !!s.ult, cls: R ? R.skillClass(s) : null, unlock: s.unlock, lvl: s.cat?.lvl, beu: (s.cat?.hits || []).map((h) => h.beu), mana: s.mana, cap: R?.capOf ? R.capOf(s) : 1 }; // (cap: Roy 21.11, the campaign's damage cap, skillcap.js; 1 elsewhere)
   return out;
 });
 
@@ -93,17 +93,17 @@ for (const mode of ['campaign', 'online']) {
     const near = (x, y) => (x == null && y == null) || Math.abs((+x || 0) - (+y || 0)) <= 1e-6 + Math.abs(+y || 0) * 1e-3;
     if (s.cls === 'attack') {
       if (s.cd !== 0) bad.push(id + ' cd ' + s.cd);
-      for (const f of ['power', 'wave', 'burn', 'poison']) if (m[f] && !near(s[f], m[f] * R.ATTACK_DMG_MUL) && !((f === 'burn' || f === 'poison') && uK !== 1 && Math.abs(s[f] / (m[f] * R.ATTACK_DMG_MUL * uK) - 1) < .005)) bad.push(`${id} ${f} ${s[f]} vs master ${m[f]}${uK !== 1 ? ' (her unit x' + uK.toFixed(4) + ')' : ''}`);
+      for (const f of ['power', 'wave', 'burn', 'poison']) if (m[f] && !near(s[f], m[f] * R.ATTACK_DMG_MUL * s.cap) && !((f === 'burn' || f === 'poison') && uK !== 1 && Math.abs(s[f] / (m[f] * R.ATTACK_DMG_MUL * s.cap * uK) - 1) < .005)) bad.push(`${id} ${f} ${s[f]} vs master ${m[f]}${uK !== 1 ? ' (her unit x' + uK.toFixed(4) + ')' : ''}`);
       if (JSON.stringify(s.beu) !== JSON.stringify(m.beu) && id !== 'arc_piercing_arrow') bad.push(id + ' hits changed');
     } else if (s.cls === 'mobility') { if (s.cd !== 0) bad.push(id + ' (move) cd ' + s.cd); }
     else {
       if (!near(s.cd, m.cd)) bad.push(`${id} (${s.cls}) cd ${s.cd} vs ${m.cd}`);
       // (online `dash` is the rogue's Hermes' Stride, a speed blessing with no damage since Roy 09.11, CHANGE_LEDGER "Rogue job 1:
       // the winged-boot skill (Hermes' Stride) gives speed only": its power is gone on purpose)
-      for (const f of ['power', 'wave', 'burn', 'poison']) if (m[f] && !near(s[f], m[f]) && !(mode === 'online' && id === 'dash' && f === 'power' && s[f] == null)) bad.push(`${id} (${s.cls}) ${f} ${s[f]} vs ${m[f]}`);
+      for (const f of ['power', 'wave', 'burn', 'poison']) if (m[f] && !near(s[f], m[f] * s.cap) && !(mode === 'online' && id === 'dash' && f === 'power' && s[f] == null)) bad.push(`${id} (${s.cls}) ${f} ${s[f]} vs ${m[f]}`);
     }
   }
-  ok(`${mode}: attack skills cooldown 0 and damage x0.8 of master; moves cooldown 0; ultimates, buffs, heals, summons as on master`, !bad.length, bad.slice(0, 12));
+  ok(`${mode}: attack skills cooldown 0 and damage x0.8 of master (x the campaign's damage cap, Roy 21.11, where a skill has one); moves cooldown 0; ultimates, buffs, heals, summons as on master`, !bad.length, bad.slice(0, 12));
   console.log('      classes', JSON.stringify(counts));
   // the blows a catalog attack lands, live: 80% of beu x k through skillcore.strike, an ultimate's 100%
   const live = await A.page.evaluate(async () => {
@@ -111,9 +111,9 @@ for (const mode of ['campaign', 'online']) {
     const h0 = g.hitEnemy; g.hitEnemy = (e, mul) => { seen.push(mul); return true; };
     const fake = { pos: g.player.pos.clone(), dead: false, state: 'idle', hidden: false, hp: 1e9, maxHp: 1e9, level: 1, T: {}, damage() { return true; } };
     const one = (id) => { seen.length = 0; const s = SKILLS[id]; const c = { s, id, k: 1.5, e: s.cat, done: false, hitsOn: new Map() }; try { core.strike(c, fake, 1, {}); } catch (err) { return 'err ' + err.message; } return seen[0]; };
-    const r = { attack: one('skill_003'), ult: one('skill_085') }; g.hitEnemy = h0; return r;
+    const { capOf } = await import('/js/skillrules.js'); const r = { attack: one('skill_003') / capOf(SKILLS.skill_003), ult: one('skill_085') / capOf(SKILLS.skill_085) }; g.hitEnemy = h0; return r; // (Roy 21.11: the campaign's damage cap taken out)
   });
-  ok(`${mode}: live strike: an attack skill lands 0.8 x beu x k, an ultimate 1 x`, Math.abs(live.attack - 1.2) < 1e-9 && Math.abs(live.ult - 1.5) < 1e-9, live);
+  ok(`${mode}: live strike: an attack skill lands 0.8 x beu x k, an ultimate 1 x (x its damage cap)`, Math.abs(live.attack - 1.2) < 1e-9 && Math.abs(live.ult - 1.5) < 1e-9, live);
 
   // with no cooldowns, a skill's own blows give no mana back (basic blows still +2): nothing casts for free
   const mana = await A.page.evaluate(() => {
