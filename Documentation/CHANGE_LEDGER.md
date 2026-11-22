@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-22 — Version 1.221126 (round 54), launcher 1.7.9 (unchanged)
+- **Asked (Roy 22.11):** new release files now.
+- **Changed:** `js/update.js` `BUILD_VERSION` 1.201126 -> 1.221126, `BUILD_ROUND` 53 -> 54. The launcher did not change.
+- **In it since 1.201126:** black hero / vanishing monsters / ghost NPCs (rig pools), select-screen song, temple shift, motion (facing, run backwards, roll, one blow per press, dagger jabs, body drive), skill cap 95% / 110% with the job roles, Hall of Fame portraits facing forward.
+- **SQL:** only `20261231100000_hall_of_fame_job` (Roy ran it on 21.11).
+
 ## 2026-11-22 — Skill cap keeps the job roles (branch `balance`)
 - **Asked (Roy 22.11, card):** "Keep roles": 95% / 110% is the ceiling of the archer and the rogue; the others sit under it by the 16.11 role rule.
 - **Changed:** `curve.js` `pctCapOf` (cap x ROLE.boss), the wizard's support calling has its own SCALE row; `tools/skill_pct.mjs` brings SCALE down per level until the role sim holds (floor: a tenth of the start), then retunes AOE_K; tables regenerated.
