@@ -25,13 +25,14 @@ await page.goto(`http://localhost:${PORT}/index.html?mouse=0&play=1&nohow=1&nosa
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 600000 });
 if (!DRAW) await noDraw(page);
 if (process.env.HOOK) await page.evaluate(await readFile(process.env.HOOK, 'utf8'));
-await page.evaluate(({ sides }) => {
-  const g = __g, B = window.__bot = { log: [], beats: new Set(g.story.done), calls: 0, n: 0 };
+await page.evaluate(({ sides, draw }) => {
+  const g = __g, B = window.__bot = { log: [], beats: new Set(g.story.done), calls: 0, n: 0, nf: 0, chg: 0 };
   setInterval(() => {
     try {
       const ui = g.ui, p = g.player; B.n++;
       for (const k of g.story.done) if (!B.beats.has(k)) { B.beats.add(k); B.log.push('beat ' + k + ' @' + g.time.toFixed(0) + 's realm=' + (g.world.realm?.id || '-')); }
-      if (g.world.realm?.id?.startsWith('camp_')) B.calls = Math.max(B.calls, g.R?.renderer?.info?.render?.calls || 0);
+      const nf = g.enemies.length + Object.keys(g.npcs).length; if (nf !== B.nf) { B.nf = nf; B.chg = B.n; } // (a rig's first frames draw part by part until rigbatch has merged it: the count is read 3 s after the cast last changed)
+      if (draw && B.n % 8 === 0 && B.n - B.chg > 25 && g.world.realm?.id?.startsWith('camp_')) { const inf = g.R.renderer.info; inf.autoReset = false; inf.reset(); g.R.render(g.scene); if (inf.render.calls > B.calls) { B.calls = inf.render.calls; B.at = `${[...g.story.done].pop()} foes=${g.enemies.filter((e) => !e.dead).map((e) => e.type).join(',')} cut=${g.cutscene}`; if (window.__botWhy) { const by = {}, rr = g.R.renderer, f0 = rr.renderBufferDirect; rr.renderBufferDirect = function (c, sc, ge, ma, o, gr) { let n = o, d = 0; while (n.parent && n.parent !== g.scene && !n.parent.isScene) n = n.parent; const top = n === g.world.realm?.root ? 'stage' : n === g.player.rig?.root ? 'hero' : g.enemies.find((e) => e.rig?.root === n)?.type || n.name || n.type; const k = top + ':' + (o.name || o.parent?.name || ge.type) + (o.isInstancedMesh ? '*' : ''); by[k] = (by[k] || 0) + 1; return f0.apply(this, arguments); }; inf.reset(); g.R.render(g.scene); rr.renderBufferDirect = f0; B.at += ' ' + JSON.stringify(Object.entries(by).sort((x, y) => y[1] - x[1]).slice(0, 22)); } } inf.autoReset = true; }
       const btn = document.querySelector('.choices button'); if (btn && btn.offsetParent) { btn.click(); return; }
       if (ui._adv) { ui._adv(); return; }
       if (g.cutscene || g.state !== 'play') return;
@@ -45,11 +46,11 @@ await page.evaluate(({ sides }) => {
       const m = g.markTarget; if (m && Math.hypot(m.x - p.pos.x, m.z - p.pos.z) > .5) { p.pos.x = m.x; p.pos.z = m.z - .2; p.snapGround(); }
     } catch (e) { B.log.push('BOT ERROR ' + (e.stack || e)); }
   }, 120);
-}, { sides: process.env.SIDES === '1' });
+}, { sides: process.env.SIDES === '1', draw: DRAW });
 const t0 = Date.now(); let seen = 0, last = '', lastT = Date.now(), end = null;
 while (Date.now() - t0 < MAXS * 1000) {
   await sleep(1500);
-  const s = await page.evaluate(() => ({ log: __bot.log, ch: __g.story.ch, obj: document.querySelector('#objective, .objective')?.textContent || '', realm: __g.world.realm?.id || '-', cut: __g.cutscene, fight: !!__g.storyFight, calls: __bot.calls, t: __g.time,
+  const s = await page.evaluate(() => ({ log: __bot.log, ch: __g.story.ch, obj: document.querySelector('#objective, .objective')?.textContent || '', realm: __g.world.realm?.id || '-', cut: __g.cutscene, fight: !!__g.storyFight, calls: __bot.calls, at: __bot.at, t: __g.time,
     boss: __g.enemies.filter((e) => e.D).map((e) => `${e.type} hp ${(e.hp / e.maxHp * 100).toFixed(0)}% ph ${e.phase} ${e.shield ? 'shield' : ''} ${e.act?.id || ''}`).join(' | ') }));
   for (; seen < s.log.length; seen++) console.log(' ', s.log[seen]);
   const st = `${s.ch} ${s.realm} cut=${s.cut} fight=${s.fight} obj="${s.obj.slice(0, 60)}" ${s.boss}`;
@@ -60,6 +61,6 @@ while (Date.now() - t0 < MAXS * 1000) {
 }
 ok(`chapter ${CH} played through to chapter ${CH + 1}`, !!end, end ? `game time ${end.t.toFixed(0)} s` : last);
 ok('no page errors', errors.length === 0, errors[0]?.slice(0, 300) || '');
-if (DRAW) ok('draw calls in the stage <= 100', (end?.calls ?? 999) <= 100, 'max ' + (end?.calls ?? '?'));
+if (DRAW) ok('draw calls in the stage <= 100 (settled frames)', (end?.calls ?? 999) <= 100, 'max ' + (end?.calls ?? '?') + ' at ' + (end?.at || '-'));
 await browser.close(); srv.close?.();
 const T = tally(); console.log(`${T.pass} passed, ${T.fail} failed`); process.exit(T.fail ? 1 : 0);

@@ -15,6 +15,7 @@
 import * as THREE from '../three.module.min.js';
 import { Enemy, ETYPES, angTo, lerpAng } from '../entities.js';
 import { animateRig } from '../models.js';
+import { batchRig } from '../rigbatch.js';
 import { audio } from '../audio.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
@@ -251,7 +252,7 @@ export class CBoss extends Enemy {
   }
   finish(dt) {
     if (this.flying) this.pos.y += (this.groundY() - this.pos.y) * Math.min(1, dt * 6);
-    if (this.T.animate) this.T.animate(this.rig, dt, this.anim, this); else animateRig(this.rig, dt, this.anim);
+    if (this.T.animate) { if (!this.rig.root.userData.rb) batchRig(this.rig); this.T.animate(this.rig, dt, this.anim, this); } else animateRig(this.rig, dt, this.anim); // (a boss's own rig drawn merged like every monster's: rigbatch.js)
     this.rig.tick?.(this.rig, dt);
     this.markSafe(); this.sync();
   }
