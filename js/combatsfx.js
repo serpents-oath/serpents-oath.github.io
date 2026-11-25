@@ -28,6 +28,14 @@ export const packOn = (t = Q) => !/[?&]sfx=old(&|$)/.test(t) || /[?&]sfxlab=1(&|
 export const PACK_SHIPPED = { weapons: ["sword1", "axe2", "spear2", "dagger", "bow", "staff"], materials: ["fur", "bone", "metal", "flesh"], monsters: ["boar_44c3e45", "wolf_279ede0", "skeleton_6ab48f7", "bronze_automaton_0f1aee3", "cyclops_1a1ea04"] };
 export const PACK_MIX = { swing: 0.55, impact: 0.4, body: 0.23, hurt: 0.4, death: 0.55, zbang: 0.3, hurtDelay: 0.028, deathDelay: 0.035, pitch: 0.035, db: 1.5, hurtMax: 3, reach: 40, master: 1 };
 const FAMILY_GAIN = { sword1: 0.65 };
+// Roy 25.11 ("the sound of the thief's weapon should have less bass, more like a light weapon"): the pack's dagger files are as
+// low as a sword's (a fifth of the swing and half of a blow on flesh or fur lies under 400 Hz) and every blow adds the pack's
+// thump (makeZbang: a sine falling from 150 to 48 Hz), which for a dagger was 28% of the blow's energy under 200 Hz. The dagger
+// family alone (the rogue's daggers, one or two; online only: the campaign has no dagger) is played lighter: its swing and its
+// blow a little faster and higher (rate), with the lows cut (hp: a high-pass, Hz), and the thump shorter, higher and quieter
+// (zbRate / zbGain / zbHp); swing / impact: the levels that keep it about as loud as before. The monster's own sounds (body,
+// hurt, death) and every other weapon family are untouched.
+export const FAMILY_TONE = { dagger: { rate: 1.18, hp: 420, swing: 1.05, impact: 1.1, zbRate: 1.6, zbGain: 0.6, zbHp: 160 } };
 const HEFT = { fists: 0.5, dagger: 0.55, rogPair: 0.6, wand: 0.4, staff: 0.6, bow: 0.5, greatbow: 0.65, sword1: 0.7, dualSword: 0.75, spear2: 0.8, axe1: 0.85, dualAxe: 0.9, sword2: 1, axe2: 1.1 };
 const BUF_MAX = 160;
 export const PACK_ALIAS = { giant_erymanthos: "The Erymanthian Boar", giant_polyphemos: "Polyphemus", giant_lykaon: "Lykaon", giant_talos: "Talos", giant_colossus: "The Wandering Colossus", giant_knight: "The Knight Who Found Peace", heifer: "Damalis' Heifer", krakenArm: "Kraken's arm (x8)" };
@@ -210,7 +218,11 @@ class Pack {
     let p1 = (s10.rate || 1) * (1 + (Math.random() * 2 - 1) * this.mix.pitch), m = (g1) => {
       if (!g1) return;
       let y = i2.S(g1, false, p1), b = i2.G(c2), w = b;
-      if (y.connect(b), f2) {
+      if (y.connect(b), s10.hp) {
+        let v0 = i2.F("highpass", s10.hp, 0.707);
+        w.connect(v0), w = v0;
+      }
+      if (f2) {
         let v = i2.F("lowpass", f2, 0.6);
         w.connect(v), w = v;
       }
@@ -235,12 +247,14 @@ class Pack {
   }
   swing(e20 = "swing") {
     let a13 = this.family(), o11 = this.man?.weapons?.[a13];
-    return o11 ? (this.play(e20, o11.swing, this.mix.swing * this.fgain(a13), { fam: a13 }), true) : (this.miss("weapon:" + a13), false);
+    let T = FAMILY_TONE[a13];
+    return o11 ? (this.play(e20, o11.swing, this.mix.swing * this.fgain(a13) * (T?.swing ?? 1), { fam: a13, rate: T?.rate, hp: T?.hp }), true) : (this.miss("weapon:" + a13), false);
   }
   hit(e21, a14, o12) {
     this.hits = (this.hits || 0) + 1;
     let s11 = this.fgain(a14.f), n8 = HEFT[a14.f] ?? 0.7, r4 = { fam: a14.f, mon: a14.m ? a14.m.name : String(e21.type), mat: a14.mat, pos: e21.pos, id: e21._pkId || (e21._pkId = ++Pack.n) };
-    if (this.play("impact", a14.impact, this.mix.impact * s11, r4), this.play("zbang", null, this.mix.zbang * n8 * s11 * (o12 ? 1.15 : 1), { ...r4, buffer: this.zbang(), rate: 1 / (0.75 + 0.35 * n8) }), !a14.m) return;
+    let T = FAMILY_TONE[a14.f];
+    if (this.play("impact", a14.impact, this.mix.impact * s11 * (T?.impact ?? 1), { ...r4, rate: T?.rate, hp: T?.hp }), this.play("zbang", null, this.mix.zbang * n8 * s11 * (o12 ? 1.15 : 1) * (T?.zbGain ?? 1), { ...r4, buffer: this.zbang(), rate: (T?.zbRate ?? 1) / (0.75 + 0.35 * n8), hp: T?.zbHp }), !a14.m) return;
     if (this.play("body", a14.m.body_contact, this.mix.body, r4), o12) {
       e21._pkDeath || (e21._pkDeath = true, this.play("death", a14.m.death, this.mix.death, { ...r4, delay: this.mix.deathDelay }));
       return;

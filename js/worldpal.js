@@ -102,10 +102,10 @@ vec3 wpPaint(vec3 base, vec3 vc, vec3 p, vec3 n, vec3 grain, vec3 bx, vec3 hs){
   // the family: 0 near-black, 1 marble/plaster, 2 dressed stone, 3 rough stone, 4 leaves, 5 terracotta, 6 wood,
   // 7 gold/bronze, 8 straw, 9 cloth/paint (WP_FORCE: a material that says what it is)
   int cls = 9;
+  float mnh = min(hs.x, min(hs.y, hs.z)), mxw = max(hs.x, hs.z); // (declared for both branches: with WP_FORCE the finishes below still read them, and the shader did not compile: a realm's painted ground was not drawn)
 #ifdef WP_FORCE
   cls = WP_FORCE;
 #else
-  float mnh = min(hs.x, min(hs.y, hs.z)), mxw = max(hs.x, hs.z);
   // worldlook2 (Roy 19.11: the halls as finely painted as the character): a roof (a broad sloped plane of a thick part: a
   // hipped roof, a porch roof) is tiled in whatever colour it was given: the warriors' red, the archers' green, the
   // rogues' dusk, not a red cloth or a green leaf

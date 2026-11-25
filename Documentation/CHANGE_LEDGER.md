@@ -3,6 +3,12 @@
 Durable record of intentional changes. One entry per piece of work (newest at the top): date, branch/commit,
 what changed, why, verification. Keep entries to a few lines; details belong in commits and system docs.
 
+## 2026-11-25 — Arms hang when standing; the dagger's sound lighter (branch `idle-arms`)
+- **Asked (Roy 25.11):** "the characters, with all weapons, when standing: hands down with a slight bend of the elbow, no more, arms about 85% straight"; "the sound of the thief's weapon should have less bass, more like a light weapon".
+- **Standing (`js/models.js` `hangV`, `HANG`; `?hang=0`: as before):** a hero (`rig.isV`: V, the online heroes, other players, the satchel's figure, the chosen hero of the select screen) standing still out of a fight hangs both arms with the elbow at 13.5 degrees, whatever is in hand and with empty hands. Before (elbow, left / right): empty hands 0 / 0 (35 / 35 with the weapon slung in town), sword 0 / 72, great sword 66 / 91 (both hands, in front), two-handed spear 58 / 80 (both hands), spear 7 / 88, a pair 69 / 69, dagger 89 / 49, bow 71 / 75, wand 89 / 69, staff 7 / 73; after: 13.5 / 13.5 for all, man's and woman's body. The weapon keeps its at-ease line, found again from the lower hand (clear of the ground): a great weapon now in the right hand alone; a great weapon, a pair and a wand point forward and ~35 degrees down (the dagger's line) instead of straight down, which along a hanging forearm bends the wrist square (tests/pose170 wrist check); a two-handed spear upright beside her in the right hand, butt on the ground; a bow's upper limb forward and up (was upright: it would run up her arm). An overlay like `carryV` (undone each frame, eased in ~0.3 s, out ~0.2 s; its own store, no per-frame garbage): walking, running, blows, skills, the guard, sitting, riding and the stance in a fight (weapon up) are not changed.
+- **Not changed, Roy to say:** standing still IN a fight (a monster after her, or 4 s after a blow) she keeps the fighting stance.
+- **Dagger sound (`js/combatsfx.js` `FAMILY_TONE`):** cause: the pack's dagger files are as low as the sword's and every blow adds the pack's thump (150 -> 48 Hz). The `dagger` family alone plays 18% faster / higher with a 420 Hz high-pass, the thump 1.6x higher, .6 of its level, 160 Hz high-pass. Measured (OfflineAudioContext through `Pack.play`, swing + blow on fur): energy under 200 Hz 11.3% -> 1.1%, under 400 Hz 27.1% -> 7.1%, centroid 1061 -> 1327 Hz, A-weighted level -24.2 -> -24.2 dB (RMS -22.7 -> -23.6), length .43 -> .36 s. Online only (the campaign has no dagger family); other weapons and the monsters' sounds untouched. The synthesised fallback (`?sfx=old`) is not changed.
+
 ## 2026-11-25 — Version 1.251126 (round 54), launcher 1.7.9 (unchanged)
 - **Asked (Roy 22.11):** new release files now.
 - **Changed:** `js/update.js` `BUILD_VERSION` 1.201126 -> 1.251126 (named for the day it is published; first built 22.11 as 1.221126, never published), `BUILD_ROUND` 53 -> 54. The launcher did not change.
@@ -2670,3 +2676,23 @@ Roy updated to v42 and still had click-to-move: prefs.js saves the WHOLE prefs o
 ## 20.11 Password rule relaxed (Roy)
 - launcher/app/ui/rules.js `passwordProblem`: only EMPTY / SHORT (under 8) / LONG (over 72 bytes) remain; WEAK, REPEAT and SAME checks removed. Strength meter unchanged. launcher/test/account.test.mjs updated.
 - Not changed: Supabase Auth dashboard password settings (Roy), the website form (separate repo).
+
+## 25.11 Campaign chapters 5-20 (Roy: the 20-chapter campaign package)
+- **Added:** `js/campaign/` (campaign only, loaded by `story.js` when the story passes chapter 4): `stage.js` (a chapter's own
+  stage realm: one painted ground sheet, baked props), `cboss.js` (data-driven bosses: phases, telegraphed attacks, yield),
+  `chapter.js` (runs a chapter: saved beats `cN_*`, flags `cf_*`, side errands, boss retries, the story door in the world),
+  `ch05.js` ... `ch20.js` (one chapter each: stage, boss, he/en lines, 1-2 side errands). `tests/campaign_play.mjs` (a bot plays
+  a chapter, or `TO=20` several in one session; reports page errors and settled draw calls).
+- **Changed:** `story.js` (`CHAPTERS` runs to ch20; chapter 4 no longer waits for ever; `g.stage` stays capped at 4 so the wild
+  world is unchanged), `isle.js` (the "to be continued" card and "next update" toast at the end of chapter 4 removed: the story
+  goes on), `boss.js` (telegraph helpers exported, no behaviour change).
+- **Fixed (existing bug found on the way):** `worldpal.js` painted ground with a forced kind (`paintWorld(m, {kind})`: the Last
+  Island, interiors, portal realms) did not compile since worldlook2 (`mnh`/`mxw` declared only in the other branch), so those
+  floors were not drawn. One declaration moved.
+- **Story decisions:** the King with No Name is Deucalion (named first in chapter 12); chapter 7 is Medusa's sanctuary (the
+  third thing); the coin, thread and stone open the way out in chapter 12; only Val is playable, Roye follows from chapter 13;
+  foe levels follow the hero (`C.lv`), no forced grind.
+- **Not changed:** chapters 1-4's content, Online (the story never runs there; no SQL, no shared table), saves format (beats
+  and flags only).
+- **Verification:** see the commit message of the merge for the bot's results per chapter. Not tested: real play (balance,
+  pacing), dying and retrying a boss, the Hebrew lines on screen, frame times (draw calls only).
