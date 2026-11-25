@@ -4,7 +4,7 @@
 //   C.g, C.S (the story API; whatever it waits for holds still while she is out of the stage), C.st (the stage), C.PT (its points),
 //   C.p (the player), C.story, C.done(id), C.beat(id, fn) (a saved step: a reload resumes at the first unfinished one),
 //   C.lv(off) (the chapter's foe level: follows the hero, never under chapter 4's), C.checkpoint('point'),
-//   C.npc(key, rig, pt, facing) / C.removeNpc(key), C.follower(key, rig) (walks behind her, never fights),
+//   C.npc(key, rig, pt, facing) / C.removeNpc(key), C.follower(key, rig) (walks behind her; Roye also strikes ordinary foes lightly),
 //   C.scene(async fn) (cutscene on, fn, camera back, cutscene off), C.shot(look, dx, dy, dz, k), C.reach(pt, r, objective),
 //   C.use(pt, label, objective) (an interact she must use), C.side(id, {at, label, run}) (an optional errand, saved once done),
 //   C.fight(spawns) (a story fight, flow.js), C.boss({...}) (the boss loop: retries, reset, yield), C.flag(k, v) (campaign flags),
@@ -60,12 +60,31 @@ export async function runChapter(story, S0, g, n) {
     if (here()) { g.npcs[key] = nn; g.scene.add(rig.root); } g.speakers[key] = rig; return nn;
   };
   C.removeNpc = (key) => { const nn = npcs.get(key); if (!nn) return; nn.rig.root.removeFromParent(); if (g.npcs[key] === nn) delete g.npcs[key]; npcs.delete(key); const i = followers.indexOf(nn); if (i >= 0) followers.splice(i, 1); };
-  // someone who walks with her (Roye from chapter 14): keeps a few steps behind, stands still in a cutscene or a boss fight
-  C.follower = (key, rig, o = {}) => { const nn = C.npc(key, rig, off(p.pos, p.facing + Math.PI, 2)); nn.gap = o.gap || 2.6; nn.hold = false; followers.push(nn); return nn; };
+  // someone who walks with her (Roye from chapter 13): keeps a few steps behind, stands still in a cutscene or where a chapter holds him
+  C.follower = (key, rig, o = {}) => { const nn = C.npc(key, rig, off(p.pos, p.facing + Math.PI, 2)); nn.gap = o.gap || 2.6; nn.hold = false; nn.fights = o.fights ?? key === 'rain'; nn.atk = -1; nn.foe = null; followers.push(nn); return nn; };
+  // Roy 26.11: Roye fights beside her in the campaign, he just does not take much off: he goes for the nearest ordinary foe
+  // by her (never a boss: the chapters stand him aside for those), a light blow about every 1.3 s for 2% of the foe's life,
+  // and he never lands the last one. Foes do not target him.
+  const fight = (f, dt) => {
+    let e = f.foe; if (e && (e.dead || e.yielded || e.hp <= 1 || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > 16)) e = f.foe = null;
+    if (!e) { let bd = 13; for (const q of g.enemies) { if (q.dead || q.yielded || q.D || q.T?.boss || q.hp <= 1) continue; const d = Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z); if (d < bd) { bd = d; e = q; } } f.foe = e; }
+    if (!e) { if (f.atk >= 0) { f.atk = -1; f.anim.attackT = -1; } return false; }
+    const dx = e.pos.x - f.pos.x, dz = e.pos.z - f.pos.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz), reach = 1.5 + (e.T?.radius || .5);
+    f.rig.root.rotation.y = a; f.cool = (f.cool || 0) - dt;
+    if (f.atk >= 0) { // the blow: lands at .45 of its half second
+      const was = f.atk; f.atk += dt / .5; f.anim.attackT = Math.min(1, f.atk); f.anim.moving = false;
+      if (was < .45 && f.atk >= .45 && d < reach + .8 && !e.dead) { const amt = Math.min(e.maxHp * .02, e.hp - 1); if (amt > 0) e.damage(amt, f.pos, {}); }
+      if (f.atk >= 1) { f.atk = -1; f.anim.attackT = -1; f.cool = .8; }
+    } else if (d > reach) { const s = Math.min(5.6 * dt, d - reach + .1), nx = f.pos.x + Math.sin(a) * s, nz = f.pos.z + Math.cos(a) * s;
+      if (!st.realm.blocked(nx, nz)) { f.pos.x = nx; f.pos.z = nz; } f.pos.y = st.realm.ground(f.pos.x, f.pos.z); f.anim.moving = true; f.anim.speed = 1.1; f.anim.run = true;
+    } else { f.anim.moving = false; if (f.cool <= 0) f.atk = 0; }
+    return true;
+  };
   const fu = { fn: (dt) => {
     if (fu.dead) return false; if (!here()) return true;
     for (const f of followers) {
-      if (f.hold || g.cutscene) { f.anim.moving = false; continue; }
+      if (f.hold || g.cutscene) { f.anim.moving = false; f.anim.attackT = -1; f.atk = -1; continue; }
+      if (f.fights && fight(f, dt)) continue;
       const d = Math.hypot(p.pos.x - f.pos.x, p.pos.z - f.pos.z);
       if (d > 30) { const q = off(p.pos, p.facing + Math.PI, 2); f.pos.x = q.x; f.pos.z = q.z; }
       if (d > f.gap) { const a = Math.atan2(p.pos.x - f.pos.x, p.pos.z - f.pos.z), sp = Math.min(d - f.gap + .5, d > 7 ? 8.5 : 5.2) * 1, s = Math.min(sp * dt, d - f.gap), nx = f.pos.x + Math.sin(a) * s, nz = f.pos.z + Math.cos(a) * s;
