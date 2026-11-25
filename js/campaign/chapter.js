@@ -25,6 +25,7 @@ const FILES = { 5: './ch05.js', 6: './ch06.js', 7: './ch07.js', 8: './ch08.js', 
 export const LAST = 20;
 
 export async function runChapter(story, S0, g, n) {
+  if (story.done.has('c' + n + '_end')) return; // (a save from after this chapter's last step, the last chapter's above all: nothing to play again)
   let mod;
   try { mod = (await import(FILES[n])).default; } catch (e) { console.warn('campaign chapter', n, e); mod = null; }
   if (!mod) { // a chapter that is not in this build yet: the story waits here

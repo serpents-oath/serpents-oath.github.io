@@ -56,10 +56,10 @@ while (Date.now() - t0 < MAXS * 1000) {
   const st = `${s.ch} ${s.realm} cut=${s.cut} fight=${s.fight} obj="${s.obj.slice(0, 60)}" ${s.boss}`;
   if (st !== last) { last = st; lastT = Date.now(); console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${st}`); }
   if (process.env.SHOT && DRAW && seen) await page.screenshot({ path: `${process.env.SHOT}/ch${CH}_${String(seen).padStart(2, '0')}.png` }).catch(() => {});
-  if (s.ch === 'ch' + (CH + 1) && s.realm !== 'camp_c' + CH) { end = s; break; }
+  if ((s.ch === 'ch' + (CH + 1) || (CH === 20 && s.log.some((l) => l.startsWith('beat c20_end ')))) && s.realm !== 'camp_c' + CH) { end = s; break; } // (the last chapter: its last step saved and she is out of the stage)
   if (Date.now() - lastT > 150000) { console.log('STUCK for 150 s at:', st); break; }
 }
-ok(`chapter ${CH} played through to chapter ${CH + 1}`, !!end, end ? `game time ${end.t.toFixed(0)} s` : last);
+ok(CH === 20 ? 'chapter 20 played through to its last step' : `chapter ${CH} played through to chapter ${CH + 1}`, !!end, end ? `game time ${end.t.toFixed(0)} s` : last);
 ok('no page errors', errors.length === 0, errors[0]?.slice(0, 300) || '');
 if (DRAW) ok('draw calls in the stage <= 100 (settled frames)', (end?.calls ?? 999) <= 100, 'max ' + (end?.calls ?? '?') + ' at ' + (end?.at || '-'));
 await browser.close(); srv.close?.();
